@@ -1141,7 +1141,7 @@
   function pnsSection() {
     const src = data.sources.pns; if (!venue || !src || ["na", "off"].includes(src.state)) return "";
     const ups = pnsUpdatesNow(), right = ups.length ? ups.length + " update" + (ups.length === 1 ? "" : "s") : src.state === "pending" ? "Checking" : src.state === "failed" ? "Not responding" : "None";
-    let h = `<div class="px-h" data-pns="${ups.length}"><span>NWS storm updates near the venue · last 7 days</span><span>${esc(right)}</span></div>`;
+    let h = `<div class="px-h" data-pns="${ups.length}"><span>NWS storm updates near the venue</span><span>${esc(right)} · 7 days</span></div>`;
     if (!ups.length) return h + `<p class="px-empty" data-pns-empty>${src.state === "pending" ? "Checking NWS Public Information Statements…" : src.state === "failed" ? "NWS Public Information Statements are not responding, so damage surveys and storm totals near the venue can't be checked right now." : "No NWS damage surveys or snowfall or rainfall summaries near the venue in the last 7 days."}</p>`;
     h += ups.slice(0, 3).map(pnsCard).join("");
     if (ups.length > 3) h += `<details class="px-pns-more"><summary>${ups.length - 3} more NWS update${ups.length - 3 === 1 ? "" : "s"}</summary>${ups.slice(3).map(pnsCard).join("")}</details>`;
@@ -1303,7 +1303,7 @@
     if (winterView()) { const w = curWin(), o = w ? venueWssi().get(w.start) || {} : {}, lv = topLevel(o); return ["Winter outlook at " + venue.name, w ? winShort(w) + " · " + (lv ? pctTxt(o[lv]) + " at least " + (lv === "WWA" ? "winter weather" : WLEVEL_LABEL[lv]) : "under 30% for any level") : "Loading"]; }
     if (viewDay()) { const o = T.outlookAt(outlooks(viewDay()), [venue.lon, venue.lat]); return ["Day " + viewDay() + " at " + venue.name, o ? "Highest: " + T.outlookLabel(o.category) : olUnknown(viewDay()) || "No severe risk area"]; }
     const L = statusLines();
-    if (!L.length) { const q = quietText(); return [q.big.replace("at the venue", "at " + venue.name), lapsed().length ? "A warning reached its expiration · NWS status unknown" : !srcOn("alerts") ? "Open Layers to add warnings" : activeKnown() ? "NWS checked " + t(data.sources.alerts.lastOk) : known("alerts") ? "NWS checked " + t(data.sources.alerts.lastOk) + " · MD status unknown" : "NWS warnings not confirmed"]; }
+    if (!L.length) { const q = quietText(); return [q.big.replace("at the venue", "at " + venue.name), lapsed().length ? "A warning reached its expiration · NWS status unknown" : !srcOn("alerts") ? "Open Layers to add warnings" : activeKnown() ? (data.sources.alerts.lastOk ? "NWS checked " + t(data.sources.alerts.lastOk) : isArchive() ? "Archived sample · no NWS alerts in it" : "NWS checked") : known("alerts") ? "NWS checked " + t(data.sources.alerts.lastOk) + " · MD status unknown" : "NWS warnings not confirmed"]; }
     // line 1: what applies at the venue; line 2: its expiration (always kept); line 3: a nearby warning, if any
     const a = L[0], b = L.find((l, i) => i > 0 && l.p.kind === "warning");
     return [a.head.replace("at the venue", "at " + venue.name), a.sub, b ? b.head + (b.at ? "" : " · venue outside it") : ""];
