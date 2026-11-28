@@ -301,6 +301,10 @@
     const A = BUI.attention({ b, V, S, thr }); // the same hourly values and venue limit feed the screen tracks and the printout
     const prevUpdate = lastView && lastView.update;
     lastView = { b, V, PS, peak, lightAll, nwsTh, R: null, checks, top, A, daylight: daylight(), op, mu, next };
+    /* Ask Forecast Ops: answers from this briefing (every render, including a day with no guidance yet); a new event,
+       venue or day clears the old answer */
+    lastAsk = { b, V, PS, lightAll, thr, tz };
+    if (ask) ask.update([ev.id || "", ev.name, ev.loc && ev.loc.lat, ev.loc && ev.loc.lon, ev.day ? ev.day.date : (dayList.length > 1 ? dayPick || "all" : "one"), JSON.stringify(ev.times || {}), JSON.stringify(ev.slots || [])].join("|"));
     if (recovered && prevUpdate) lastView.update = prevUpdate; // a late source is a coverage change, not a new visit
     /* ---- the decision, then the three facts that support it ---- */
     /* ---- how much of the event the guidance reaches: pending, partly covered or ready ---- */
@@ -422,6 +426,12 @@
      hour, the warning and everything else stay as they are. Runs each minute, when the tab is shown again, and exactly
      at the next checkpoint or gate time. */
   let opTimer = null;
+  /* Ask Forecast Ops (EventAsk): reads the briefing already on the page; no weather request of its own */
+  let lastAsk = null;
+  const ask = window.EventAsk ? window.EventAsk.mount($("askHelper"), {
+    getX: () => (lastAsk && lastRes ? { C, S, ctx: lastRes.ctx, b: lastAsk.b, V: lastAsk.V, op: S.opCheck({ now: Date.now() }, lastAsk.b), alerts: lastRes.alerts, alertsAvailable: lastRes.alertsAvailable,
+      thr: lastAsk.thr, ev, tz: lastAsk.tz, now: Date.now(), multiDayAll: dayList.length > 1 && (!ev.day), lightning: lastAsk.lightAll && lastAsk.lightAll.word } : null),
+    onLink: (href) => { if (href === "#secHourly") { $("hourlyLink").click(); return; } const t = document.querySelector(href); if (t) { if (t.tagName === "DETAILS") t.open = true; t.scrollIntoView({ behavior: "smooth", block: "start" }); } } }) : null;
   function refreshCheck() {
     clearTimeout(opTimer); if (!lastView || !lastView.b || !ev) return;
     const now = Date.now(), tz = ev.tz, op = S.opCheck({ now }, lastView.b), dd = document.querySelector("#keys dd.ev-next");
