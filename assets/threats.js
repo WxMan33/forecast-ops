@@ -1111,6 +1111,8 @@
      when its own survey section gives the rating) and snowfall or rainfall summaries. Shown after the warnings, never above
      them; the observed reports keep their own layer. The newest revision of each survey wins and says what it replaced. */
   const pnsDay = (d) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  // an ALL CAPS headline in sentence case, keeping day and month names, AM/PM and time zones as written
+  const pnsTitle = (x) => x !== x.toUpperCase() ? x : (x.charAt(0) + x.slice(1).toLowerCase()).replace(/\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|nws|noaa)\b/g, (w) => (w === "nws" || w === "noaa" ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1))).replace(/\b(am|pm|[ecmp][sd]t)\b/g, (w) => w.toUpperCase());
   function pnsUpdatesNow() {
     const src = data.sources.pns; if (!venue || !src || !Array.isArray(src.statements)) return [];
     return FX.pnsUpdates(src.statements, { lat: venue.lat, lon: venue.lon, office: src.office || null }, { now });
@@ -1126,7 +1128,7 @@
     } else {
       const r = u.top, at = (x) => { const d = /\s*(\d+(?:\.\d+)?)\s*([NSEW]{1,3})$/i.exec(x.place || ""), nm = (x.place || "").slice(0, d ? d.index : undefined).toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase()); return (nm ? nm + (d ? " (" + d[1] + " mi " + d[2].toUpperCase() + ")" : "") : x.county + " County") + ", " + x.st; };
       facts.push((Math.round(r.amount * 10) / 10) + " in at " + at(r) + (rel ? ", " + T.distanceText(rel.km) + " " + rel.dir + " of the venue" : ""));
-      facts.push(u.count + " report" + (u.count === 1 ? "" : "s") + " within " + Math.round(u.reachKm / T.KM_PER_MI) + " mi · " + u.title.charAt(0) + u.title.slice(1).toLowerCase());
+      facts.push(u.count + " report" + (u.count === 1 ? "" : "s") + " within " + Math.round(u.reachKm / T.KM_PER_MI) + " mi · " + pnsTitle(u.title));
     }
     const rev = u.type === "survey" && u.revisions > 1 ? (u.update ? "Update #" + u.update : "Revised") + " · " + (u.priorRatings.length ? "rating revised from " + u.priorRatings.join(", ") + " to " + (u.rating || "no rating") : u.firstRated === false && u.rating ? "the first statement (" + t(u.firstIssued) + ") gave no rating" : "first statement " + t(u.firstIssued)) : "";
     const quote = u.type === "survey" && !u.rating && u.note ? `<div class="px-pns-q">“${esc(u.note)}”</div>` : "";
@@ -1729,7 +1731,7 @@
     else { const lead = OL.highlightLead(HLs, tz());
       h = `<div class="px-olhead" data-ol-state="ok" data-lead="highlights" style="--ol-c:var(--accent)">${where}<div class="px-big">${esc(lead.text)}</div>${lead.timing ? `<div class="px-sub" data-hl-timing>${esc(lead.timing)}</div>` : ""}${lead.more ? `<div class="px-sub" data-hl-more>${esc(lead.more)}</div>` : ""}${(r.highlights.unchecked || []).length ? `<div class="px-sub" data-hl-lead-unchecked>Not fully checked: ${esc(r.highlights.unchecked.join("; "))}</div>` : ""}<div class="px-sub">Forecast highlights · NWS forecast for this site · not an alert or outlook${hl.level ? " · also: " + esc(hl.text) + " (" + esc(hl.source) + ")" : ""}</div></div>`; }
     h += forecastHighlights(r, HLs);
-    h += alertStrip(A);
+    h += alertStrip(A) + pnsSection(); // NWS storm updates after the official alerts
     if (false) h += `<div class="px-h"><span>NWS alerts at the venue</span><span>${r.alerts.length}</span></div>` + r.alerts.map((a) => `<div class="px-olalert" style="--ol-c:${LEVEL_COLOR[Math.max(a.level, 1)]}"><b>${esc(a.event)}</b><span>${esc(a.start > Date.now() ? "from " + t(new Date(a.start).toISOString(), true) + " " : "now ")}until ${esc(t(new Date(a.end).toISOString(), true))}</span></div>`).join("");
     h += `<div class="px-h"><span>Day by day</span><span>${esc(tzName(tz(), 7))}</span></div><div class="px-oldays">`;
     for (const d of r.days) {
