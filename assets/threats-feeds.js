@@ -981,6 +981,137 @@
     return obs.some((o) => o.cat === want && Math.abs(Date.parse(o.observed) - t) <= 10 * 60e3 && Math.abs(o.point[1] - spc.point[1]) < 0.03 && Math.abs(o.point[0] - spc.point[0]) < 0.04);
   }
 
+  /* ---------- NWS Public Information Statements (PNS): damage surveys, snowfall and rainfall summaries ----------
+     api.weather.gov keeps about the last 7 days of PNS products: /products/types/PNS lists them (office, issuance time),
+     /products/<id> holds the text. Every office writes damage surveys in the same layout (a section per tornado with
+     Rating, Start Date, Start Location, Start Lat/Lon ...), and spotter summaries end with a **METADATA** block of CSV rows
+     (date, time, state, county, place, , , lat, lon, type, amount, unit, source, remark). Anything else (weather radio
+     outages, climate notes, history) is "other" and never shown. A tornado is called confirmed only when its own section
+     names a tornado and gives an EF rating. */
+  const PNS_LIST_URL = "https://api.weather.gov/products/types/PNS";
+  const PNS_PRODUCT_URL = (id) => "https://api.weather.gov/products/" + encodeURIComponent(id);
+  const PNS_TEXT_URL = (pid) => "https://mesonet.agron.iastate.edu/p.php?pid=" + encodeURIComponent(pid);
+  // NWS forecast offices (from the IEM WFO network table): which offices' statements can concern a venue
+  const WFO_LL = {ABQ:[-106.62,35.03],ABR:[-98.41,45.45],AFC:[-149.98,61.15],AFG:[-147.83,64.85],AJK:[-134.59,58.37],AKQ:[-77,36.98],ALY:[-73.83,42.69],AMA:[-101.7,35.23],APX:[-84.71,44.9],ARX:[-91.19,43.82],BGM:[-75.98,42.21],BIS:[-100.75,46.77],BMX:[-86.78,33.17],BOI:[-116.21,43.56],BOU:[-105.26,40],BOX:[-71.13,41.95],BRO:[-97.41,25.91],BTV:[-73.15,44.46],BUF:[-78.71,42.94],BYZ:[-108.57,45.75],CAE:[-81.12,33.94],CAR:[-68.62,45.78],CHS:[-80.02,32.89],CLE:[-81.86,41.41],CRP:[-97.5,27.77],CTP:[-77.86,40.79],CYS:[-104.8,41.15],DDC:[-99.96,37.76],DLH:[-92.21,46.83],DMX:[-93.72,41.73],DTX:[-83.47,42.68],DVN:[-90.58,41.61],EAX:[-94.26,38.8],EKA:[-124.16,40.8],EPZ:[-106.7,31.87],EWX:[-98.03,29.7],FFC:[-84.56,33.36],FGF:[-97.1,47.92],FGZ:[-111.82,35.23],FSD:[-96.73,43.59],FWD:[-97.3,32.83],GGW:[-106.62,48.2],GID:[-98.38,40.64],GJT:[-108.52,39.11],GLD:[-101.7,39.36],GRB:[-88.11,44.49],GRR:[-85.54,42.89],GSP:[-82.22,34.88],GUM:[144.8,13.48],GYX:[-70.25,43.89],HFO:[-157.82,21.3],HGX:[-95.07,29.47],HNX:[-119.63,36.31],HUN:[-86.65,34.72],ICT:[-97.44,37.65],ILM:[-77.91,34.27],ILN:[-83.82,39.42],ILX:[-89.33,40.15],IND:[-86.28,39.7],IWX:[-85.7,41.35],JAN:[-90.08,32.31],JAX:[-81.7,30.48],JKL:[-83.31,37.59],KEY:[-81.7,24.58],LBF:[-100.7,41.13],LCH:[-93.21,30.12],LIX:[-89.82,30.33],LKN:[-115.74,40.86],LMK:[-85.64,38.11],LOT:[-88.08,41.6],LOX:[-119.13,34.2],LSX:[-90.68,38.69],LUB:[-101.87,33.52],LWX:[-77.47,38.97],LZK:[-92.25,34.83],MAF:[-102.18,31.94],MEG:[-89.8,35.13],MFL:[-80.38,25.75],MFR:[-122.88,42.37],MHX:[-76.87,34.77],MKX:[-88.54,42.96],MLB:[-80.65,28.11],MOB:[-88.23,30.67],MPX:[-93.57,44.85],MQT:[-87.54,46.53],MRX:[-83.4,36.16],MSO:[-114.09,46.92],MTR:[-121.85,36.59],OAX:[-96.37,41.32],OHX:[-86.56,36.24],OKX:[-72.86,40.86],OTX:[-117.62,47.68],OUN:[-97.46,35.23],PAH:[-88.77,37.06],PBZ:[-80.21,40.53],PDT:[-118.85,45.69],PHI:[-74.82,40.01],PIH:[-112.58,42.9],PQR:[-122.53,45.56],PSR:[-112.02,33.43],PUB:[-104.52,38.27],RAH:[-78.68,35.77],REV:[-119.79,39.56],RIW:[-108.47,43.06],RLX:[-81.71,38.31],RNK:[-80.41,37.2],SEW:[-122.25,47.68],SGF:[-93.4,37.23],SGX:[-117.06,32.91],SHV:[-93.84,32.45],SJT:[-100.49,31.37],SJU:[-66,18.43],SLC:[-111.95,40.77],STO:[-121.38,38.6],TAE:[-84.3,30.45],TBW:[-82.4,27.71],TFX:[-111.38,47.46],TOP:[-95.63,39.07],TSA:[-95.86,36.14],TWC:[-110.95,32.22],UNR:[-103.21,44.07],VEF:[-115.18,36.04]};
+  const pnsOffice = (cccc) => String(cccc || "").trim().toUpperCase().replace(/^[KP]([A-Z]{3})$/, "$1");
+  const MON3 = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+  const ymd = (y, m, d) => (y > 1990 && m >= 1 && m <= 12 && d >= 1 && d <= 31 ? y + "-" + String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0") : null);
+  // 11/21/2026, 05/21/24, May 24, 2024, November 20-21, 2026 -> YYYY-MM-DD (the first day of a range); null if none
+  function pnsDate(s) {
+    s = String(s || "");
+    let m = /\b(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})\b/.exec(s); if (m) return ymd(m[3].length === 2 ? 2000 + +m[3] : +m[3], +m[1], +m[2]);
+    m = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:\s*-\s*\d{1,2}(?:st|nd|rd|th)?)?,?\s+(\d{4})\b/i.exec(s);
+    return m ? ymd(+m[3], MON3.indexOf(m[1].toLowerCase()) + 1, +m[2]) : null;
+  }
+  // "3 S Boca Raton Equestrian / Palm Beach / FL" -> { place: "Boca Raton Equestrian", county: "Palm Beach", st: "FL", text }
+  function pnsPlace(v) {
+    if (!v) return null; const parts = String(v).split("/").map((x) => x.trim());
+    return { text: String(v).replace(/\s+/g, " ").trim(), place: parts[0].replace(/^\d+(\.\d+)?\s+[NSEW]{1,3}\s+/i, "").trim(), county: (parts[1] || "").replace(/\s+(County|Parish|Borough)$/i, "").trim(), st: (parts[2] || "").trim().toUpperCase() };
+  }
+  function pnsLL(v) {
+    const m = /(-?\d{1,2}(?:\.\d+)?)\s*\/\s*(-?\d{1,3}(?:\.\d+)?)/.exec(String(v || "")); if (!m) return null;
+    const lat = +m[1], lon = +m[2]; return lat >= 13 && lat <= 72 && lon >= -180 && lon <= -60 ? [lon, lat] : null;
+  }
+  function pnsRating(v) {
+    const s = String(v || "").trim(); let m = /^EF\s*-?\s*([0-5])\b/i.exec(s); if (m) return "EF" + m[1];
+    return /^EF\s*-?\s*(U\b|unknown)/i.test(s) ? "EFU" : null;
+  }
+  const KV = /^\s*([A-Za-z][A-Za-z _/().#-]{1,30}?)\s*:\s+(\S.*?)\s*$/;
+  const kvKey = (k) => k.toLowerCase().replace(/[^a-z]/g, "");
+  function parsePNS(prod) {
+    const text = String(prod.productText || "").replace(/\r/g, ""), lines = text.split("\n"), office = pnsOffice(prod.issuingOffice);
+    const wmo = lines.find((l) => /^[A-Z]{4}\d{2} [A-Z]{4} \d{6}/.test(l.trim())) || "", awips = (lines.find((l) => /^PNS[A-Z0-9]{2,3}\s*$/.test(l.trim())) || "").trim();
+    const nameLine = lines.find((l) => /^\s*National Weather Service\s+\S/i.test(l)), officeName = nameLine ? "NWS " + nameLine.trim().replace(/^National Weather Service\s+/i, "") : "NWS " + office;
+    // the headline: the first line that starts with "..." (it may wrap); the statement's own words, kept as written
+    let ti = lines.findIndex((l) => /^\s*\.\.\.[A-Za-z0-9]/.test(l)), title = "";
+    if (ti >= 0) for (let i = ti; i < lines.length && i < ti + 4; i++) { title += " " + lines[i].trim(); if (/\S\.\.\.\s*$/.test(title.replace(/^\s*\.\.\./, ""))) break; }
+    title = title.replace(/\s+/g, " ").trim().replace(/^\.\.\./, "").replace(/\.\.\.$/, "").trim();
+    const issued = new Date(prod.issuanceTime).toISOString(), u = /\bupdate[d]?\s*#?\s*(\d+)/i.exec(title);
+    const pid = issued.slice(0, 16).replace(/[-:T]/g, "") + "-" + (String(prod.issuingOffice || "").toUpperCase()) + "-" + (wmo.trim().split(/\s+/)[0] || "NOUS4X") + "-" + (awips || "PNS" + office);
+    const out = { id: prod.id, office, officeName, issued, title, update: u ? +u[1] : /\bupdate/i.test(title) ? 1 : null, corrected: /\b(CC[A-Z]|RR[A-Z])\b/.test(wmo.trim().split(/\s+/).slice(3).join(" ")),
+      preliminary: /\bpreliminary\b/i.test(text), titleDate: pnsDate(title), apiUrl: PNS_PRODUCT_URL(prod.id), textUrl: PNS_TEXT_URL(pid), surveys: [], reports: [], kind: "other" };
+    // sections: ".Name..." or "...Name..." header lines after the headline, each with its key: value rows and prose
+    const body = lines.slice(ti >= 0 ? ti + 1 : 0), secs = []; let cur = null;
+    for (const l of body) {
+      if (/^\s*\$\$/.test(l) || /^\s*\*\*METADATA\*\*/.test(l)) break;
+      const h = /^\s*\.{1,3}([A-Za-z0-9][^.]{1,80}?)\.{3}\s*$/.exec(l);
+      if (h) { cur = { name: h[1].replace(/\s+/g, " ").trim(), kv: {}, prose: [] }; secs.push(cur); continue; }
+      if (!cur) continue; const kv = KV.exec(l);
+      if (kv && !/[.!?]\s/.test(kv[2].slice(0, 40)) && kv[1].split(/\s+/).length <= 5) { const k = kvKey(kv[1]); if (!(k in cur.kv)) cur.kv[k] = kv[2]; } else if (l.trim() && l.trim() !== "&&") cur.prose.push(l.trim());
+    }
+    const surveyTitle = /\b(damage|storm|tornado)\s+survey\b|\bsurvey\b.*\b(tornado|damage)\b/i.test(title);
+    for (const s of secs) {
+      const k = s.kv, rating = pnsRating(k.rating), isSurveySec = rating || k.startlocation || k.startlatlon || (surveyTitle && /tornado|downburst|microburst|straight[- ]?line|wind damage|funnel/i.test(s.name));
+      if (!isSurveySec || /^(overview|update|summary|note)$/i.test(s.name)) continue;
+      const tornado = /\btornado\b/i.test(s.name) || /\btornado\b/i.test(k.eventtype || "") || (!!rating && !/downburst|microburst|straight|wind damage/i.test(s.name + " " + (k.eventtype || "")));
+      const start = pnsPlace(k.startlocation), end = pnsPlace(k.endlocation), pts = [pnsLL(k.startlatlon), pnsLL(k.endlatlon)].filter(Boolean);
+      const prose = s.prose.join(" ").replace(/\s+/g, " ").trim(), first = (/^(.+?[.!?])(\s|$)/.exec(prose) || [null, prose.slice(0, 200)])[1];
+      out.surveys.push({ name: s.name, tornado, rating, ratingRaw: k.rating || null, peakWind: k.estimatedpeakwind || k.peakwind || null, pathLength: k.pathlengthstatute || k.pathlength || null, pathWidth: k.pathwidthmaximum || k.pathwidth || null,
+        fatalities: k.fatalities != null ? k.fatalities : null, injuries: k.injuries != null ? k.injuries : null, eventDate: pnsDate(k.startdate) || out.titleDate, startTime: k.starttime || null, start, end, points: pts, note: first || null });
+    }
+    // spotter summaries: the **METADATA** rows
+    const mi = lines.findIndex((l) => /^\s*\*\*METADATA\*\*/.test(l));
+    if (mi >= 0) for (const l of lines.slice(mi + 1)) {
+      if (/^\s*\$\$/.test(l)) break; const c = l.split(",").map((x) => x.trim()); if (c.length < 12) continue;
+      const lat = +c[7], lon = +c[8], amt = parseFloat(c[10]), type = c[9].toUpperCase();
+      if (!isFinite(lat) || !isFinite(lon) || !isFinite(amt) || !c[7] || !c[8]) continue;
+      out.reports.push({ date: pnsDate(c[0]), time: c[1], st: c[2], county: c[3], place: c[4] || null, point: [lon, lat], type, amount: amt, unit: c[11], source: c[12] || null, remark: c[13] || null });
+    }
+    const snow = out.reports.filter((r) => r.type === "SNOW").length, rain = out.reports.filter((r) => r.type === "RAIN").length;
+    out.kind = out.surveys.length || surveyTitle ? "survey" : snow && (/snow/i.test(title) || snow >= rain) ? "snow" : rain && (/rain|precip/i.test(title) || rain > snow) ? "rain" : "other";
+    return out;
+  }
+  const normKey = (s) => String(s || "").toLowerCase().replace(/\bupdate[d]?\b.*$/, "").replace(/[^a-z0-9]/g, "");
+  /* the updates that concern a venue: { lat, lon, office } (office = the venue's NWS office, for surveys that give no
+     coordinates yet). Newest revision per survey section (office + section + event date) wins and lists the ratings it
+     replaced; for spotter summaries the newest statement per office and kind with reports within reachKm. */
+  function pnsUpdates(statements, venue, opts = {}) {
+    const now = opts.now != null ? opts.now : Date.now(), days = opts.days || 7, nearKm = opts.nearKm || 80, reachKm = opts.reachKm || 40;
+    const vp = [venue.lon, venue.lat], dist = (p) => T.pointDistance(vp, p).km;
+    // the nearest point of a survey's path to the venue: on the line from start to end (equirectangular, fine at this scale)
+    const kx = Math.cos(venue.lat * Math.PI / 180) * 111.32, ky = 110.57;
+    const nearestOn = (pts) => { if (pts.length < 2) return pts[0] || null; const [a, b] = pts, ax = (a[0] - vp[0]) * kx, ay = (a[1] - vp[1]) * ky, bx = (b[0] - vp[0]) * kx, by = (b[1] - vp[1]) * ky, dx = bx - ax, dy = by - ay;
+      const t = dx || dy ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy))) : 0; return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]; };
+    const recent = statements.filter((s) => s && Date.parse(s.issued) <= now + 5 * 60e3 && now - Date.parse(s.issued) <= days * 864e5).sort((a, b) => Date.parse(a.issued) - Date.parse(b.issued));
+    const bySec = new Map();
+    for (const s of recent) if (s.kind === "survey") for (const v of s.surveys) {
+      const key = s.office + "|" + normKey(v.name) + "|" + (v.eventDate || s.titleDate || ""); if (!bySec.has(key)) bySec.set(key, []); bySec.get(key).push({ s, v });
+    }
+    const out = [];
+    for (const [key, vs] of bySec) {
+      const last = vs[vs.length - 1], paths = vs.map((x) => nearestOn(x.v.points)).filter(Boolean), d = paths.length ? Math.min(...paths.map(dist)) : null;
+      if (d == null ? !(venue.office && last.s.office === venue.office) : d > nearKm) continue;
+      const prior = [...new Set(vs.slice(0, -1).map((x) => x.v.rating).filter((r) => r && r !== last.v.rating))];
+      const sp = pnsLL && last.v.points, where = last.v.start && last.v.end && sp.length === 2 ? (dist(sp[1]) < dist(sp[0]) ? last.v.end : last.v.start) : last.v.start || last.v.end, nearPt = nearestOn(last.v.points) || (paths.length ? paths.reduce((b, p) => (dist(p) < dist(b) ? p : b)) : null);
+      out.push({ type: "survey", key, office: last.s.office, officeName: last.s.officeName, issued: last.s.issued, firstIssued: vs[0].s.issued, revisions: vs.length, update: last.s.update, corrected: last.s.corrected,
+        firstRated: !!vs[0].v.rating, title: last.s.title, section: last.v.name, tornado: last.v.tornado, rating: last.v.rating, confirmed: !!(last.v.tornado && last.v.rating), priorRatings: prior, eventDate: last.v.eventDate || last.s.titleDate,
+        where, peakWind: last.v.peakWind, pathLength: last.v.pathLength, fatalities: last.v.fatalities, injuries: last.v.injuries, note: last.v.note, distanceKm: d, point: nearPt,
+        preliminary: last.s.preliminary, id: last.s.id, textUrl: last.s.textUrl, apiUrl: last.s.apiUrl });
+    }
+    const best = new Map();
+    for (const s of recent) if (s.kind === "snow" || s.kind === "rain") {
+      const want = s.kind === "snow" ? "SNOW" : "RAIN", near = s.reports.filter((r) => r.type === want).map((r) => ({ ...r, km: dist(r.point) })).filter((r) => r.km <= reachKm);
+      if (near.length) best.set(s.office + "|" + s.kind, { s, near }); // later statements replace earlier ones
+    }
+    for (const { s, near } of best.values()) {
+      const top = near.reduce((b, r) => (r.amount > b.amount ? r : b)), nearest = near.reduce((b, r) => (r.km < b.km ? r : b));
+      out.push({ type: s.kind, key: s.office + "|" + s.kind, office: s.office, officeName: s.officeName, issued: s.issued, title: s.title, count: near.length, top, nearest, reachKm,
+        eventDate: near.map((r) => r.date).filter(Boolean).sort().pop() || s.titleDate, preliminary: s.preliminary, id: s.id, textUrl: s.textUrl, apiUrl: s.apiUrl });
+    }
+    // confirmed tornadoes first, then other surveys, then totals; newest first within each
+    const rank = (u) => (u.type === "survey" ? (u.confirmed ? 0 : 1) : 2);
+    return out.sort((a, b) => rank(a) - rank(b) || Date.parse(b.issued) - Date.parse(a.issued));
+  }
+  // the offices whose statements can concern a venue: its own office and any office within km
+  const pnsOffices = (lat, lon, own, km = 350) => [...new Set([own, ...Object.entries(WFO_LL).filter(([, p]) => T.pointDistance([lon, lat], p).km <= km).map(([o]) => o)].filter(Boolean))];
+  /* one line of plain words for an update: the headline never says more than the statement does */
+  function pnsHeadline(u) {
+    const near = u.where && u.where.place ? " near " + u.where.place + (u.where.st ? ", " + u.where.st : "") : "";
+    if (u.type === "survey") return u.confirmed ? (u.rating === "EFU" ? "NWS confirms tornado" + near + " (rating EF-Unknown)" : "NWS confirms " + u.rating + " tornado" + near) : "NWS damage survey: " + u.section + (u.tornado ? "" : near);
+    const amt = (r) => (Math.round(r.amount * 10) / 10) + " in";
+    return "NWS " + (u.type === "snow" ? "snowfall" : "rainfall") + " reports: up to " + amt(u.top) + " within " + Math.round(u.reachKm / T.KM_PER_MI) + " mi";
+  }
+
   /* ---------- the venue's next hours: the NWS forecast grid (api.weather.gov /gridpoints) ----------
      Each element is a list of { validTime: "start/ISO-duration", value } in its own unit (uom). Hourly rows from the current
      hour: wind and gusts in mph, temperature, heat index and feels-like in °F, rain chance in %. A missing value stays null
@@ -1085,5 +1216,6 @@
     parseOutlook, createOutlookStore, parseMDList, parseMD, parseLatLon, parseMDService, mdFromService, parseUGC, wouToAlert, labelPoint, mergeGeometries, dissolve, zoneShape,
     HAZARD, WINTER_EVENTS, FIRE_EVENTS, TROPICAL_EVENTS, COASTAL_EVENTS, EVENT_NAME, tcvToAlerts, pointZones, NAQFC_ENABLED, AWC_URL, FLT_ORDER, fltCat, parseMETAR, parseTAF, NHC_URL, NHC_WSP_AT, parseNHC, parseNHCWsp, TCWW, FIRE_CATS, DRYT_CATS, FIRE38_CATS, FIRE_NAME, FIRE_MEANING, SPC_FIRE_URL, parseFireOutlook, createFireStore,
     NIFC_INC_URL, NIFC_PER_URL, INCIDENT_TYPE, parseNIFC, zTime,
-    HMS_DENSITY, HMS_URL, parseHMS, AQI_CATS, AQI_CAT_ORDER, aqiCat, AIRNOW_MON_URL, AIRNOW_MON_ALL_URL, parseAirNowMonitors, parseReportingArea, aqForecastProducts, AIRNOW_AREA_AT, NAQFC_SMOKE_AT, parseNAQFC, WSSI_LEVELS, WSSI_NAME, WSSI_MEANING, WSSIP_URL, parseWSSIP, combineWSSI, ERO_CATS, ERO_NAME, ERO_PCT, WPC_ERO_URL, MAPSVC_ERO_URL, parseERO, createEROStore, SOURCES, covers };
+    HMS_DENSITY, HMS_URL, parseHMS, AQI_CATS, AQI_CAT_ORDER, aqiCat, AIRNOW_MON_URL, AIRNOW_MON_ALL_URL, parseAirNowMonitors, parseReportingArea, aqForecastProducts, AIRNOW_AREA_AT, NAQFC_SMOKE_AT, parseNAQFC, WSSI_LEVELS, WSSI_NAME, WSSI_MEANING, WSSIP_URL, parseWSSIP, combineWSSI, ERO_CATS, ERO_NAME, ERO_PCT, WPC_ERO_URL, MAPSVC_ERO_URL, parseERO, createEROStore, SOURCES, covers,
+    PNS_LIST_URL, PNS_PRODUCT_URL, PNS_TEXT_URL, WFO_LL, pnsOffice, pnsDate, parsePNS, pnsUpdates, pnsOffices, pnsHeadline };
 });

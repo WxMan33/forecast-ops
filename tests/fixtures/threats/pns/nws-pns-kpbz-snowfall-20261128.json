@@ -1,0 +1,10 @@
+{
+ "@id": "https://api.weather.gov/products/c602e94a-7dc7-4134-bb66-9226ab5bc884",
+ "id": "c602e94a-7dc7-4134-bb66-9226ab5bc884",
+ "wmoCollectiveId": "NOUS41",
+ "issuingOffice": "KPBZ",
+ "issuanceTime": "2026-11-28T19:46:00+00:00",
+ "productCode": "PNS",
+ "productName": "Public Information Statement",
+ "productText": "\n000\nNOUS41 KPBZ 281946\nPNSPBZ\nOHZ039>041-048>050-057>059-068-069-PAZ007>009-013>016-020>022-029-\n031-073>078-WVZ001>004-012-021-509>514-290746-\n\nPublic Information Statement\nNational Weather Service Pittsburgh PA\n246 PM EST Sat Nov 28 2026\n\n...SNOWFALL REPORTS OVER THE PAST 24 HOURS ENDING AT 7 AM SATURDAY...\n\nLocation                     Amount    Time/Date       Provider            \n\n...West Virginia...\n\n...Tucker County...\nCanaan Hgts                  3.6 Inch  0700 AM 11/28   Co-Op Observer\n4 S Canaan Hgts              1.7 Inch  0700 AM 11/28   Co-Op Observer\n\n&&\n\n**METADATA**\n11/28/2026, 0700 AM, WV, Tucker, , , , 39.0483, -79.4406, SNOW, 1.7, Inch, Co-Op Observer, Storm total snowfall,\n11/28/2026, 0700 AM, WV, Tucker, DAVIS 3SE, , , 39.098, -79.4322, SNOW, 3.601, Inch, COOPAB, Storm total snowfall,\n\n\nObservations are collected from a variety of sources with varying\nequipment and exposures. We thank all volunteer weather observers \nfor their dedication. Not all data listed are considered official.\n\n$$\nWM\n\n\n"
+}
