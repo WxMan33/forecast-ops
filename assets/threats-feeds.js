@@ -1098,9 +1098,9 @@
       out.push({ type: s.kind, key: s.office + "|" + s.kind, office: s.office, officeName: s.officeName, issued: s.issued, title: s.title, count: near.length, top, nearest, reachKm,
         eventDate: near.map((r) => r.date).filter(Boolean).sort().pop() || s.titleDate, preliminary: s.preliminary, id: s.id, textUrl: s.textUrl, apiUrl: s.apiUrl });
     }
-    // confirmed tornadoes first, then other surveys, then totals; newest first within each
-    const rank = (u) => (u.type === "survey" ? (u.confirmed ? 0 : 1) : 2);
-    return out.sort((a, b) => rank(a) - rank(b) || Date.parse(b.issued) - Date.parse(a.issued));
+    // confirmed tornadoes first, then other surveys, then totals; nearest the venue first within each, then newest
+    const rank = (u) => (u.type === "survey" ? (u.confirmed ? 0 : 1) : 2), km = (u) => (u.type === "survey" ? (u.distanceKm == null ? 1e9 : u.distanceKm) : u.top.km);
+    return out.sort((a, b) => rank(a) - rank(b) || Math.round(km(a) / 5) - Math.round(km(b) / 5) || Date.parse(b.issued) - Date.parse(a.issued));
   }
   // the offices whose statements can concern a venue: its own office and any office within km
   const pnsOffices = (lat, lon, own, km = 350) => [...new Set([own, ...Object.entries(WFO_LL).filter(([, p]) => T.pointDistance([lon, lat], p).km <= km).map(([o]) => o)].filter(Boolean))];

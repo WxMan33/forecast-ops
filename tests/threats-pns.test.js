@@ -43,7 +43,7 @@ ok("a revised survey: the newest statement for each tornado wins and says the fi
   const u = F.pnsUpdates(DMX, GREENFIELD, { now: Date.parse("2024-05-24T00:00:00Z") }), g = u.find((x) => x.section === "Greenfield Tornado");
   assert.ok(g); assert.strictEqual(g.rating, "EF4"); assert.strictEqual(g.confirmed, true); assert.strictEqual(g.update, 2); assert.strictEqual(g.revisions, 2);
   assert.strictEqual(g.firstRated, false); assert.strictEqual(g.firstIssued, "2024-05-22T17:07:00.000Z"); assert.strictEqual(g.issued, "2024-05-23T20:58:00.000Z");
-  assert.strictEqual(F.pnsHeadline(g), "NWS confirms EF4 tornado near Greenfield, IA"); assert.strictEqual(u.filter((x) => x.section === "Greenfield Tornado").length, 1);
+  assert.strictEqual(F.pnsHeadline(g), "NWS confirms EF4 tornado near Greenfield, IA"); assert.strictEqual(u[0], g, "the tornado at the venue comes first"); assert.strictEqual(u.filter((x) => x.section === "Greenfield Tornado").length, 1);
   // the same tornado given a different rating by a later statement: the change is named
   const later = F.parsePNS({ ...load("iem-pns-kdmx-202405232058"), id: "later", issuanceTime: "2024-05-23T23:30:00+00:00", productText: load("iem-pns-kdmx-202405232058").productText.replace("Rating:                 EF4", "Rating:                 EF3") });
   const r = F.pnsUpdates([...DMX, later], GREENFIELD, { now: Date.parse("2024-05-24T00:00:00Z") }).find((x) => x.section === "Greenfield Tornado");
