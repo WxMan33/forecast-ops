@@ -232,7 +232,7 @@ def _regions(coords, keep):
 def scorecard(dirpath, title):
     days = [json.loads(f.read_text()) for f in sorted(dirpath.glob("20*.json"))]
     days = [d for d in days if d.get("status") == "scored"]
-    lines = [f"# {title}", "", f"{len(days)} scored on-time forecasts.", ""]
+    lines = [f"# {title}", "", f"{len(days)} scored on-time forecasts.", ""] + progress_section(dirpath, days)
     if not days:
         (dirpath / "scorecard.md").write_text("\n".join(lines + ["No scored days yet."]) + "\n")
         return
@@ -264,6 +264,54 @@ def scorecard(dirpath, title):
     (dirpath / "scorecard.md").write_text("\n".join(lines) + "\n")
 
 
+REVIEW_PAIRED_DAYS, REVIEW_REPORT_DAYS = 60, 20  # hrrr-lag/PROSPECTIVE.md, review checkpoint 2
+
+
+def progress_section(dirpath, days):
+    """Progress toward the first review (paired scored days, national report days), archive coverage and the reason
+    for every archive day that is not a paired scored day. Display only; no score is computed here."""
+    ledger_path = dirpath.parent / "ledger.json"
+    entries = json.loads(ledger_path.read_text()) if ledger_path.exists() else []
+    entries = entries["entries"] if isinstance(entries, dict) else entries
+    scored = {d["issue_date"]: d for d in days}
+    prelim = {f.stem: json.loads(f.read_text()) for f in sorted(dirpath.glob("20*.json"))}
+
+    def paired(d):
+        v = d["variants"].get("spc_all_wind", {})
+        return all(sum(r[0] for r in v.get(k, {}).values()) > 0 for k in LAG_ARMS)
+
+    def national_reports(d):
+        v = d["variants"].get("spc_all_wind", {}).get("lag_full") or d["variants"].get("spc_all_wind", {}).get("conus_gbt_96", {})
+        return sum(r[1] for r in v.values()) > 0
+
+    pd_ = [d for d in days if paired(d)]
+    rd = [d for d in pd_ if national_reports(d)]
+    on_time = [e for e in entries if e.get("status") == "on_time"]
+    L = ["## Progress toward the first review (hrrr-lag/PROSPECTIVE.md)", "",
+         f"- **Paired scored days:** {len(pd_)} of {REVIEW_PAIRED_DAYS} (all three lagged-HRRR arms issued on time and preliminary-scored)",
+         f"- **Paired days with national SPC wind reports:** {len(rd)} of {REVIEW_REPORT_DAYS}",
+         f"- **Archive coverage:** {len(on_time)} on-time of {len(entries)} archive days; "
+         f"{sum(1 for e in on_time if e.get('lagged_candidates') == 'ok')} with all three lagged arms", ""]
+    reasons = []
+    for e in entries:
+        d = e["issue_date"]
+        if d in scored and paired(scored[d]):
+            continue
+        if e.get("status") != "on_time":
+            why = f"archive record {e.get('status')}"
+        elif e.get("lagged_candidates") != "ok":
+            why = ("record predates the lagged-HRRR arms" if e.get("lagged_candidates") == "not_in_record"
+                   else f"lagged-HRRR arms {e.get('lagged_candidates')}") + ("; preliminary-scored for base models only" if d in scored else "")
+        elif d in prelim and prelim[d].get("status") != "scored":
+            why = f"preliminary score {prelim[d].get('status')}"
+        else:
+            why = "not yet eligible (valid window plus 36 h wait has not passed)"
+        reasons.append(f"| {d} | {why} |")
+    if reasons:
+        L += ["| Issue date | Not a paired scored day because |", "|---|---|"] + reasons + [""]
+    return L
+
+
 def lagged_section(days):
     """Paired comparison of the frozen time-lagged candidates (hrrr-lag/PROSPECTIVE.md): only days where all three
     arms were issued on time. National and Florida/Gulf are reported separately."""
@@ -284,7 +332,8 @@ def lagged_section(days):
             for k in LAG_ARMS:
                 a = arr[k]
                 obs = a[:, 1].sum()
-                L.append(f"| {k} | {a[:, 2].sum() / a[:, 0].sum():.6f} | {(a[:, 3].sum() / obs) if obs else float('nan'):.3f} | "
+                fo = f"{a[:, 3].sum() / obs:.3f}" if obs else "n/a (0 observed)"
+                L.append(f"| {k} | {a[:, 2].sum() / a[:, 0].sum():.6f} | {fo} | "
                          f"{int(a[:, 4].sum())} | {a[:, 5].sum() * SAMPLE_KM2:,.0f} |")
             rng = np.random.default_rng(20261125)
             for m1, m2 in (("lag_full", "lag_hrrr"), ("lag_full", "lag_12z18")):
@@ -321,6 +370,12 @@ def score_prelim(a):
         if sha(npz) != meta["probabilities"]["sha256"]:
             raise ValueError(f"{npz}: probabilities changed after archiving")
         reps, rsha = spc_reports(vs, cache)
+        if reps is not None:
+            # keep the exact SPC snapshot used for this score next to the scorecard (replays verify it by SHA-256)
+            snap = out / "reports" / f"spc-{vs:%y%m%d}-wind.csv"
+            if not snap.exists():
+                snap.parent.mkdir(parents=True, exist_ok=True)
+                snap.write_bytes((cache / f"spc-{vs:%y%m%d}-wind.csv").read_bytes())
         if reps is None:
             dest.write_text(json.dumps({"issue_date": meta["issue_date"], "status": "reports_unavailable", "checked_at": now.isoformat()}, indent=1) + "\n")
             continue

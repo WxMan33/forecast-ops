@@ -214,12 +214,14 @@ jobs:
         with: { ref: '${{ github.ref_name }}' }
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
-      - run: pip install -r tools/severe/requirements.txt scikit-learn==1.9.1 shapely==2.2.0
+      - run: pip install -r tools/severe/requirements.txt scikit-learn==1.9.1 shapely==2.2.0 matplotlib==3.11.2
       - name: Ledger and preliminary scorecard
         run: |
           git pull -q --ff-only origin "$GITHUB_REF_NAME"
           PYTHONPATH=tools/severe python3 tools/severe/conus_prospective.py ledger
           PYTHONPATH=tools/severe python3 tools/severe/conus_prospective.py score-prelim
+          # replay maps are display only: a failure here never blocks the scores above
+          PYTHONPATH=tools/severe python3 tools/severe/conus_prospective_replay.py || echo "::warning::replay maps failed (display only)"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add research/severe/conus-v1/prospective

@@ -1,0 +1,6 @@
+{
+ "request": 1,
+ "purpose": "Read-only feasibility check for a fresh NadoCast Day 2 wind comparison: recent files, verified posting times, 18Z cutoff",
+ "start": "2026-10-29",
+ "end": "2026-11-28"
+}

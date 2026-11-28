@@ -2,6 +2,20 @@
 
 1 scored on-time forecasts.
 
+## Progress toward the first review (hrrr-lag/PROSPECTIVE.md)
+
+- **Paired scored days:** 0 of 60 (all three lagged-HRRR arms issued on time and preliminary-scored)
+- **Paired days with national SPC wind reports:** 0 of 20
+- **Archive coverage:** 5 on-time of 5 archive days; 3 with all three lagged arms
+
+| Issue date | Not a paired scored day because |
+|---|---|
+| 2026-11-24 | lagged-HRRR arms not_in_record; preliminary-scored for base models only |
+| 2026-11-25 | lagged-HRRR arms not_in_record |
+| 2026-11-26 | not yet eligible (valid window plus 36 h wait has not passed) |
+| 2026-11-27 | not yet eligible (valid window plus 36 h wait has not passed) |
+| 2026-11-28 | not yet eligible (valid window plus 36 h wait has not passed) |
+
 ## Labels: spc_all_wind
 
 | Model | Region | n | events | BSS vs 0.01084 | mean p | obs rate |
