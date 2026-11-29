@@ -3,7 +3,7 @@
      GET /api/spc/reports/today        -> https://www.spc.noaa.gov/climo/reports/today_filtered.csv
      GET /api/spc/reports/yesterday    -> https://www.spc.noaa.gov/climo/reports/yesterday_filtered.csv
      GET /api/spc/md/<NNNN>            -> https://www.spc.noaa.gov/products/md/md<NNNN>.html (one Mesoscale Discussion's bulletin,
-                                          for its topic; SPC's pages send no CORS header; cached 10 minutes)
+                                          for its topic; identified, since SPC refuses some automated browsers; cached 10 minutes)
    Nothing else is forwarded (404). Freshness: cached 2 minutes; every answer carries X-Upstream-Fetched-At (a cache hit keeps the
    original time). Failures are never cached: an upstream error, timeout or a body that is not SPC's report CSV returns 502 with a
    JSON reason. */
