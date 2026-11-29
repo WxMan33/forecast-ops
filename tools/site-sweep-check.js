@@ -113,6 +113,10 @@ async function measure(p, W) {
         const jump = moves.some((b) => Math.abs(b.nav - a.nav) > 2 || (a.after != null && Math.abs(b.after - a.after) > 2)), wide = [a, ...moves].some((b) => b.sw > 1 || b.wide);
         check(!jump && !wide, `${label}: paging the ${what} keeps the layout still and inside the page${jump || wide ? ` (${JSON.stringify([a, ...moves])})` : ''}`);
       }
+      /* a visitor who did not come from a beta sees no usage notice or Feedback button: nothing is counted for them */
+      const fb = await p.evaluate(() => ({ fb: !!document.getElementById('bxFeedback'), pv: !!document.getElementById('bxPrivacy') }));
+      if (/-beta\.html/.test(page)) check(fb.fb, `${label}: the beta keeps its Feedback button`);
+      if (!/-beta\.html/.test(page)) check(!fb.fb && !fb.pv, `${label}: no beta Feedback button or usage notice for a visitor who did not come from a beta (${JSON.stringify(fb)})`);
       check(m.overflow <= 1, `${label}: no horizontal page overflow${m.overflow > 1 ? ` (+${m.overflow}px: ${m.top.join(', ')})` : ''}`);
       check(!m.cut.length && !m.offscreen.length, `${label}: controls are not clipped or off screen${m.cut.length || m.offscreen.length ? ` (${[...m.cut, ...m.offscreen].join('; ')})` : ''}`);
       if (m.heads) check(!m.wrappedHeads, `${label}: hourly headers stay on one line (${m.wrappedHeads} of ${m.heads} wrap)`);

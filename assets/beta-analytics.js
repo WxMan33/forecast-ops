@@ -97,7 +97,14 @@
     on("#linesBtn", "click", "models_compared"); on("#tabs", "click", "models_compared"); on("#modelTrendCard", "click", "models_compared");
   }
   function boot() { if (AUD && (page === "meteorologist-beta.html" || page === "event-beta.html")) { notice(); feedback(); } toolHooks(); }
-  if (root.document) { if (root.document.readyState === "loading") root.document.addEventListener("DOMContentLoaded", boot); else boot(); root.setTimeout(() => { notice(); feedback(); }, 1500); }
+  /* for beta visitors the notice and the Feedback button also go in at startup, not only on the 1.5 s pass: a button that arrives after the
+     page looks finished can wrap the header's utility row and push the whole page down (the site sweep caught a 26 px
+     jump on a phone). The later pass stays for pages that redraw their footer or header; it is a no-op when both exist. */
+  /* beta visitors only (a beta page, or a full tool opened from one in the same tab): elsewhere nothing is counted, so a
+     usage notice or a Feedback button that sends nothing would only mislead */
+  const late = () => { if (AUD) { notice(); feedback(); } };
+  const start = () => { boot(); late(); }; // both skip when their element is already there
+  if (root.document) { if (root.document.readyState === "loading") root.document.addEventListener("DOMContentLoaded", start); else start(); root.setTimeout(late, 1500); }
 
   root.BetaAnalytics = { track, flush, optedOut, enabled, internal, TYPES, CTX, clean, _queue: () => queue };
 })(typeof globalThis !== "undefined" ? globalThis : this);
