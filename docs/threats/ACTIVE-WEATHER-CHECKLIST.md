@@ -77,7 +77,7 @@ When SPC has an active Mesoscale Discussion:
 
 | Check | Status |
 |---|---|
-| Live tornado or severe thunderstorm **warning** drawn from the feed (section 1) | **Open**, kept for the shared-beta navigation decision: none active in a usable spot during the checks |
+| Live tornado or severe thunderstorm **warning** drawn from the feed (section 1) | **Open**: validates live warning behavior; none active in a usable spot during the checks. No longer tied to a navigation release: the THREATS tab, map and Overview card shipped on main (`3368a9e`) and shared beta (`f532efd`) on 2026-11-24 |
 | Live **Flash Flood Warning** reaching Event Planner through `/api/nws` | **Done 2026-11-21 04:24Z (live):** KJAX FF.W.0055 (Gilchrist County, FL; 10:26 p.m.–12:30 a.m. EST). For a test point inside the polygon (29.67, -82.865) and an event inside the window, Planner showed "Flash Flood Warning until 12:30 a.m. Saturday · Covers the venue during the event", via `/api/nws` with its upstream time. Evidence: `live-checks/2026-11-21/live-planner-ffw-kjax-0055.json` and `.png`; official payload `tests/fixtures/threats/nws-live-kjax-ff-w-0055.json`. **Complete.** |
 | Live NWS **watch** message (section 2) | Pending |
 | NOAA map service with an **active MD** (section 3) | **Seen live 2026-11-25 22:29Z (MD 2465, heavy snow):** source row, outline, number and SPC link pass. Open: a winter MD is shown as severe (the service has no topic), and "Issued" shows a 1970 date when the time is missing. Evidence: `live-checks/2026-11-25/LIVE-2026-11-25T2229Z-*` |
