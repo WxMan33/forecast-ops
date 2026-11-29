@@ -130,6 +130,11 @@
   ["archive-smoke-chicago", "archive-smoke-metlife", "archive-smoke-forecast-0714", "archive-smoke-forecast-0715"].forEach((k) => { ARCHIVE_VENUES[k] = SMOKE_VENUES; });
   ["archive-winter-advisory", "archive-winter-warning", "archive-winter-outlook"].forEach((k) => { ARCHIVE_VENUES[k] = WINTER_VENUES; });
   ARCHIVE_VENUES["archive-flood-day"] = FLOOD_VENUES; ARCHIVE_VENUES["archive-flood-afternoon"] = FLOOD_VENUES; ARCHIVE_VENUES["archive-flood-outage"] = FLOOD_VENUES; ARCHIVE_VENUES["archive-flood-night"] = FLOOD_VENUES;
+  // NWS storm updates (Public Information Statements): venues near each replayed statement, and one far away
+  ARCHIVE_VENUES["archive-pns-tornado-survey"] = [{ id: "fau", name: "FAU Stadium", city: "Boca Raton, FL", lat: 26.3756, lon: -80.1012, tz: "America/New_York", label: "FAU Stadium, Boca Raton (near the tornado)" }, { id: "hardrock", name: "Hard Rock Stadium", city: "Miami Gardens, FL", lat: 25.958, lon: -80.2389, tz: "America/New_York", label: "Hard Rock Stadium, Miami Gardens (about 30 mi away)" }];
+  ["archive-pns-survey-first", "archive-pns-survey-revised"].forEach((k) => { ARCHIVE_VENUES[k] = [{ id: "greenfield", name: "Adair County Fairgrounds", city: "Greenfield, IA", lat: 41.3053, lon: -94.4613, tz: "America/Chicago", label: "Greenfield, Iowa" }, { id: "wellsfargo", name: "Wells Fargo Arena", city: "Des Moines, IA", lat: 41.5917, lon: -93.6213, tz: "America/Chicago", label: "Wells Fargo Arena, Des Moines" }]; });
+  ARCHIVE_VENUES["archive-pns-snowfall"] = [{ id: "canaan", name: "Canaan Valley Resort", city: "Davis, WV", lat: 39.0234, lon: -79.4598, tz: "America/New_York", label: "Canaan Valley Resort, WV (near the reports)" }, { id: "acrisure", name: "Acrisure Stadium", city: "Pittsburgh, PA", lat: 40.4468, lon: -80.0158, tz: "America/New_York", label: "Acrisure Stadium, Pittsburgh (no reports nearby)" }];
+  ARCHIVE_VENUES["archive-pns-unrelated"] = [{ id: "macomb", name: "Western Illinois University", city: "Macomb, IL", lat: 40.4709, lon: -90.6807, tz: "America/Chicago", label: "Western Illinois University, Macomb" }];
   const archiveData = new Map();
   function loadArchive() {
     const key = S.scenario + "|" + S.step;
@@ -1102,6 +1107,46 @@
     const top = all.slice().sort((a, b) => ({ tornado: 0, hail: 1, wind: 2 }[a.type] - { tornado: 0, hail: 1, wind: 2 }[b.type]) || (b.magnitude || 0) - (a.magnitude || 0)).slice(0, 4);
     return `<div class="px-h" data-reports="national"><span>Storm reports · last 24 h</span><span>${by("tornado")} tornado · ${by("wind")} wind · ${by("hail")} hail</span></div>` + top.map(spotItem).join("");
   }
+  /* NWS storm updates near the venue, from Public Information Statements: damage surveys (a tornado is "confirmed" only
+     when its own survey section gives the rating) and snowfall or rainfall summaries. Shown after the warnings, never above
+     them; the observed reports keep their own layer. The newest revision of each survey wins and says what it replaced. */
+  const pnsDay = (d) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  // an ALL CAPS headline in sentence case, keeping day and month names, AM/PM and time zones as written
+  const pnsTitle = (x) => x !== x.toUpperCase() ? x : (x.charAt(0) + x.slice(1).toLowerCase()).replace(/\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|nws|noaa)\b/g, (w) => (w === "nws" || w === "noaa" ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1))).replace(/\b(am|pm|[ecmp][sd]t)\b/g, (w) => w.toUpperCase());
+  function pnsUpdatesNow() {
+    const src = data.sources.pns; if (!venue || !src || !Array.isArray(src.statements)) return [];
+    return FX.pnsUpdates(src.statements, { lat: venue.lat, lon: venue.lon, office: src.office || null }, { now });
+  }
+  function pnsCard(u) {
+    const tag = u.type === "survey" ? (u.confirmed ? "TORNADO CONFIRMED" : u.tornado ? "DAMAGE SURVEY · NO RATING YET" : "DAMAGE SURVEY") : u.type === "snow" ? "SNOWFALL REPORTS" : "RAINFALL REPORTS";
+    const color = u.type === "survey" ? (u.confirmed ? "#e0262b" : "#f08c00") : u.type === "snow" ? "#73aff0" : "#4fc3f7", facts = [], pt = u.type === "survey" ? u.point : u.top && u.top.point;
+    const rel = pt ? T.pointDistance([venue.lon, venue.lat], pt) : null;
+    if (u.type === "survey") {
+      if (u.peakWind) facts.push("Peak wind " + u.peakWind); if (u.pathLength) facts.push("path " + u.pathLength);
+      if (u.fatalities != null || u.injuries != null) facts.push((u.fatalities || "0") + " killed, " + (u.injuries || "0") + " injured");
+      if (rel) facts.push("path passes " + (rel.km < 1.6 ? "at" : T.distanceText(rel.km) + " " + rel.dir + " of") + " the venue");
+    } else {
+      const r = u.top, at = (x) => { const d = /\s*(\d+(?:\.\d+)?)\s*([NSEW]{1,3})$/i.exec(x.place || ""), nm = (x.place || "").slice(0, d ? d.index : undefined).toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase()); return (nm ? nm + (d ? " (" + d[1] + " mi " + d[2].toUpperCase() + ")" : "") : x.county + " County") + ", " + x.st; };
+      facts.push((Math.round(r.amount * 10) / 10) + " in at " + at(r) + (rel ? ", " + T.distanceText(rel.km) + " " + rel.dir + " of the venue" : ""));
+      facts.push(u.count + " report" + (u.count === 1 ? "" : "s") + " within " + Math.round(u.reachKm / T.KM_PER_MI) + " mi · " + pnsTitle(u.title));
+    }
+    const rev = u.type === "survey" && u.revisions > 1 ? (u.update ? "Update #" + u.update : "Revised") + " · " + (u.priorRatings.length ? "rating revised from " + u.priorRatings.join(", ") + " to " + (u.rating || "no rating") : u.firstRated === false && u.rating ? "the first statement (" + t(u.firstIssued) + ") gave no rating" : "first statement " + t(u.firstIssued)) : "";
+    const quote = u.type === "survey" && !u.rating && u.note ? `<div class="px-pns-q">“${esc(u.note)}”</div>` : "";
+    const caveat = u.preliminary ? "Preliminary: subject to change pending NWS final review." : u.type !== "survey" ? "Reports compiled by the NWS from observers and spotters; not all are official." : "";
+    return `<div class="px-pns" data-pns-card="${esc(u.type)}" data-pns-key="${esc(u.key)}" style="--tx-c:${color}"><span class="tx-kind">${esc(tag)}</span><b class="px-pns-h">${esc(FX.pnsHeadline(u))}</b>`
+      + (facts.length ? `<div class="px-pns-f">${facts.map(esc).join(" · ")}</div>` : "") + quote + (rev ? `<div class="px-pns-r" data-pns-rev>${esc(rev)}</div>` : "")
+      + `<div class="px-pns-m">${esc(u.officeName)} · Event ${esc(u.eventDate ? pnsDay(u.eventDate) : "date not given")} · Statement ${u.revisions > 1 ? "updated" : "issued"} ${esc(t(u.issued))}</div>`
+      + (caveat ? `<div class="px-pns-m">${esc(caveat)}</div>` : "") + `<a class="px-pns-a" href="${esc(u.textUrl)}" target="_blank" rel="noopener">Read the statement</a></div>`;
+  }
+  function pnsSection() {
+    const src = data.sources.pns; if (!venue || !src || ["na", "off"].includes(src.state)) return "";
+    const ups = pnsUpdatesNow(), right = ups.length ? ups.length + " update" + (ups.length === 1 ? "" : "s") : src.state === "pending" ? "Checking" : src.state === "failed" ? "Not responding" : "None";
+    let h = `<div class="px-h" data-pns="${ups.length}"><span>NWS storm updates near the venue</span><span>${esc(right)} · 7 days</span></div>`;
+    if (!ups.length) return h + `<p class="px-empty" data-pns-empty>${src.state === "pending" ? "Checking NWS Public Information Statements…" : src.state === "failed" ? "NWS Public Information Statements are not responding, so damage surveys and storm totals near the venue can't be checked right now." : "No NWS damage surveys or snowfall or rainfall summaries near the venue in the last 7 days."}</p>`;
+    h += ups.slice(0, 3).map(pnsCard).join("");
+    if (ups.length > 3) h += `<details class="px-pns-more"><summary>${ups.length - 3} more NWS update${ups.length - 3 === 1 ? "" : "s"}</summary>${ups.slice(3).map(pnsCard).join("")}</details>`;
+    return h + `<p class="lg-note" data-pns-src>From NWS Public Information Statements${src.lastOk ? " · checked " + esc(t(src.lastOk)) : ""}${src.partial ? " · " + esc(src.error || "") : ""}. Observed reports stay on the map as their own layer.</p>`;
+  }
   function nationalActive() {
     if (avOnly()) return avSummaryCard() + notices() + avControls() + airportsSection() + enrouteSection() + avOnlyNote();
     const groups = groupsNow();
@@ -1112,6 +1157,7 @@
       const counts = ["warning", "watch", "md"].map((k) => [k, g.items.filter((p) => p.kind === k).length]).filter(([, n]) => n).map(([k, n]) => n + " " + ({ warning: "warning", watch: "watch", md: "MD" }[k]) + (n > 1 ? (k === "watch" ? "es" : "s") : "")).join(" · ");
       h += `<div class="px-group"><div class="px-group-h">${esc(g.name)}<span>${esc(counts)}</span></div>${g.items.map((p) => item(p, { rel: false })).join("")}${o ? `<div class="px-group-f">Inside the Day 1 ${esc(T.outlookLabel(o.category).toLowerCase())} area</div>` : ""}</div>`;
     }
+    h += pnsSection();
     h += reportsSection(false) + (S.layers.aviation ? avControls() : "") + airportsSection() + enrouteSection() + tropicsSection();
     if (S.layers.smoke) { const bad = monitorsShown().filter((p) => FX.AQI_CAT_ORDER.indexOf(p.category) >= 2).sort((a, b) => b.aqi - a.aqi); h += `<div class="px-h"><span>Air quality now · AirNow</span><span>${bad.length} monitor${bad.length === 1 ? "" : "s"} at USG or worse</span></div>` + (bad.length ? bad.slice(0, 5).map((p) => aqItem(p, null)).join("") : `<p class="px-empty">${data.state.monitors && ["current", "empty"].includes(data.state.monitors.kind) ? "No U.S. monitor at Unhealthy for Sensitive Groups or worse in the last 3 hours." : "AirNow monitors not confirmed."}</p>`) + `<p class="lg-note">${hmsShown().length} smoke areas in NOAA's satellite analysis (last 24 h). Satellite smoke is overhead smoke, not a ground reading.</p>`; }
     if (S.layers.fire) { const wf = incidents().filter((p) => p.category !== "RX"); if (wf.length) h += `<div class="px-h"><span>Largest active wildfires · NIFC</span><span>${wf.length} current</span></div>` + wf.slice().sort((a, b) => (b.acres || 0) - (a.acres || 0)).slice(0, 5).map((p) => incItem(p, null)).join(""); }
@@ -1126,7 +1172,7 @@
     if (covers.length) h += `<div class="px-h">At the venue</div>` + covers.map((p) => item(p)).join("");
     if (near.length) h += `<div class="px-h"><span>Nearby · the venue is outside these</span><span>within ${Math.round(T.miles(T.NEAR_KM))} mi</span></div>` + near.map((p) => item(p)).join("");
     if (unknown.length) h += `<div class="px-h">Area not drawn</div>` + unknown.map((p) => item(p)).join("");
-    h += upcomingSection();
+    h += upcomingSection() + pnsSection();
     if (!covers.length && !near.length && activeKnown()) h += `<p class="lg-note">${esc(SCOPE_NOTE)}</p>`;
     h += reportsSection(true);
     if (S.layers.flood) { const near = data.products.filter((p) => p.kind === "gauge" && p.rank >= 1 && T.miles(T.pointDistance([venue.lon, venue.lat], p.point).km) <= 25); if (near.length) h += `<div class="px-h" data-gauges="venue"><span>River gauges within 25 mi · at or above action stage</span><span>${near.length}</span></div>` + near.sort((a, b) => b.rank - a.rank).slice(0, 6).map(spotItem).join(""); h += siteGaugesHtml() + rainVenueHtml(); }
@@ -1257,7 +1303,7 @@
     if (winterView()) { const w = curWin(), o = w ? venueWssi().get(w.start) || {} : {}, lv = topLevel(o); return ["Winter outlook at " + venue.name, w ? winShort(w) + " · " + (lv ? pctTxt(o[lv]) + " at least " + (lv === "WWA" ? "winter weather" : WLEVEL_LABEL[lv]) : "under 30% for any level") : "Loading"]; }
     if (viewDay()) { const o = T.outlookAt(outlooks(viewDay()), [venue.lon, venue.lat]); return ["Day " + viewDay() + " at " + venue.name, o ? "Highest: " + T.outlookLabel(o.category) : olUnknown(viewDay()) || "No severe risk area"]; }
     const L = statusLines();
-    if (!L.length) { const q = quietText(); return [q.big.replace("at the venue", "at " + venue.name), lapsed().length ? "A warning reached its expiration · NWS status unknown" : !srcOn("alerts") ? "Open Layers to add warnings" : activeKnown() ? "NWS checked " + t(data.sources.alerts.lastOk) : known("alerts") ? "NWS checked " + t(data.sources.alerts.lastOk) + " · MD status unknown" : "NWS warnings not confirmed"]; }
+    if (!L.length) { const q = quietText(); return [q.big.replace("at the venue", "at " + venue.name), lapsed().length ? "A warning reached its expiration · NWS status unknown" : !srcOn("alerts") ? "Open Layers to add warnings" : activeKnown() ? (data.sources.alerts.lastOk ? "NWS checked " + t(data.sources.alerts.lastOk) : isArchive() ? "Archived sample · no NWS alerts in it" : "NWS checked") : known("alerts") ? "NWS checked " + t(data.sources.alerts.lastOk) + " · MD status unknown" : "NWS warnings not confirmed"]; }
     // line 1: what applies at the venue; line 2: its expiration (always kept); line 3: a nearby warning, if any
     const a = L[0], b = L.find((l, i) => i > 0 && l.p.kind === "warning");
     return [a.head.replace("at the venue", "at " + venue.name), a.sub, b ? b.head + (b.at ? "" : " · venue outside it") : ""];
@@ -1685,7 +1731,7 @@
     else { const lead = OL.highlightLead(HLs, tz());
       h = `<div class="px-olhead" data-ol-state="ok" data-lead="highlights" style="--ol-c:var(--accent)">${where}<div class="px-big">${esc(lead.text)}</div>${lead.timing ? `<div class="px-sub" data-hl-timing>${esc(lead.timing)}</div>` : ""}${lead.more ? `<div class="px-sub" data-hl-more>${esc(lead.more)}</div>` : ""}${(r.highlights.unchecked || []).length ? `<div class="px-sub" data-hl-lead-unchecked>Not fully checked: ${esc(r.highlights.unchecked.join("; "))}</div>` : ""}<div class="px-sub">Forecast highlights · NWS forecast for this site · not an alert or outlook${hl.level ? " · also: " + esc(hl.text) + " (" + esc(hl.source) + ")" : ""}</div></div>`; }
     h += forecastHighlights(r, HLs);
-    h += alertStrip(A);
+    h += alertStrip(A) + pnsSection(); // NWS storm updates after the official alerts
     if (false) h += `<div class="px-h"><span>NWS alerts at the venue</span><span>${r.alerts.length}</span></div>` + r.alerts.map((a) => `<div class="px-olalert" style="--ol-c:${LEVEL_COLOR[Math.max(a.level, 1)]}"><b>${esc(a.event)}</b><span>${esc(a.start > Date.now() ? "from " + t(new Date(a.start).toISOString(), true) + " " : "now ")}until ${esc(t(new Date(a.end).toISOString(), true))}</span></div>`).join("");
     h += `<div class="px-h"><span>Day by day</span><span>${esc(tzName(tz(), 7))}</span></div><div class="px-oldays">`;
     for (const d of r.days) {
@@ -2026,7 +2072,7 @@
      ?lat=..&lon=..&name=..[&tz=..]) opens Venue centred there. Review links: ?scenario= ?venue= ?view= ?scope= ?model=1 ?sel= ?sheet= */
   try {
     const q = new URLSearchParams(location.search);
-    if (["live", "overlap", "multi", "quiet", "unavailable", "outage-expired", "archive-lox", "archive-reports-delaware", "archive-mtr", "archive-ww705", "archive-flood-day", "archive-flood-afternoon", "archive-flood-outage", "archive-flood-night", "archive-winter-advisory", "archive-winter-warning", "archive-winter-outlook", "archive-fire-day4", "archive-fire-day2", "archive-fire-day1", "archive-fire-watch", "archive-fire-warning", "archive-fire-incidents", "archive-smoke-chicago", "archive-smoke-metlife", "archive-smoke-forecast-0714", "archive-smoke-forecast-0715", "archive-tropical-watch", "archive-tropical-warning", "archive-coastal-flagler", "archive-aviation-chicago", "archive-aviation-enroute"].includes(q.get("scenario"))) S.scenario = q.get("scenario");
+    if (["live", "overlap", "multi", "quiet", "unavailable", "outage-expired", "archive-lox", "archive-reports-delaware", "archive-mtr", "archive-ww705", "archive-flood-day", "archive-flood-afternoon", "archive-flood-outage", "archive-flood-night", "archive-pns-tornado-survey", "archive-pns-survey-first", "archive-pns-survey-revised", "archive-pns-snowfall", "archive-pns-unrelated", "archive-winter-advisory", "archive-winter-warning", "archive-winter-outlook", "archive-fire-day4", "archive-fire-day2", "archive-fire-day1", "archive-fire-watch", "archive-fire-warning", "archive-fire-incidents", "archive-smoke-chicago", "archive-smoke-metlife", "archive-smoke-forecast-0714", "archive-smoke-forecast-0715", "archive-tropical-watch", "archive-tropical-warning", "archive-coastal-flagler", "archive-aviation-chicago", "archive-aviation-enroute"].includes(q.get("scenario"))) S.scenario = q.get("scenario");
     if (["inside", "edge", "outside"].includes(q.get("venue"))) S.venueKey = q.get("venue");
     const lat = parseFloat(q.get("lat")), lon = parseFloat(q.get("lon"));
     if (isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
