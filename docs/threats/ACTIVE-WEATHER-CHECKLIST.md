@@ -69,13 +69,20 @@ When SPC has an active Mesoscale Discussion:
 - [ ] **In the preview:**
   - [x] the MD source row says how it was checked: via SPC, or via the NOAA map service; ("Checked 5:29 PM EST via NOAA map service")
   - [x] the MD outline is drawn;
-  - [ ] the detail shows the number, valid time (or "Unavailable"), and a working link to the SPC bulletin.
-        **2026-11-25 (MD 2465): partly.** Number and SPC link correct; Valid "Unavailable". **Fails:** "Issued" reads
-        "Wed, Dec 31, 7:00 PM EST 0000Z" (an empty time shown as the 1970 epoch; it should say Unavailable). The service's
-        "Active Till 0300 UTC" is not used for the end time. Not fixed: reported for a decision.
+  - [x] the detail shows the number, valid time (or "Unavailable"), and a working link to the SPC bulletin.
+        **2026-11-25 (MD 2465): partly** (number and SPC link correct; "Issued" showed the 1970 epoch for an empty time; the
+        service's "Active Till" was not used). **Fixed on shared beta in `09980ae` (2026-11-26):** a missing issue time reads
+        "Unavailable from the map service" (never an empty time shown as a date), and the end time comes from the service's
+        `folderpath` ("MD 2474 Active Till 2245 UTC"). **2026-11-29 (live, MD 2474):** source row "Checked 4:30 PM EST via NOAA map
+        service", outline drawn, number 2474 and the SPC bulletin link in the detail
+        (`live-checks/2026-11-29/LIVE-2026-11-29T2101Z-3-md-desktop.png`, `...-md-service.json`).
 
   Screenshot of the national view and the MD detail.
 - [ ] **Winter MDs** (snow, freezing rain): check whether the service lets them be told apart from severe MDs. They must not appear here.
+      **Still open: topic classification.** Labelled since `09980ae`: when only the NOAA map service answers (no topic), the MD is
+      marked "· TOPIC UNAVAILABLE" on the map, "(topic unavailable)" in its title, and its detail has a "Topic" row instead of
+      "Hazard", so it isn't presented as a severe MD. It is still drawn on the Severe Storms layer: telling winter MDs apart needs
+      SPC's own text (the MD page or index), which the browser can't read directly.
       **2026-11-25: fails.** MD 2465 is "Concerning...Heavy snow" (SE Missouri, SW Illinois; valid 252130Z–260300Z, per SPC's
       page saved as `LIVE-2026-11-25T2229Z-spc-md2465.html`). The service's fields carry no topic, so it can't be told apart and
       it was drawn on the severe layer. Telling them apart needs SPC's text (the MD page or index), which the browser can't
