@@ -317,8 +317,8 @@
       if (mode === "event" && w && w.win) M.setSpan(s.valid[w.win[0]], s.valid[w.win[1]]); else M.setSpan(null); };
     /* ---- slider, chips, coverage note (Event Manager) ---- */
     /* the map time readout right above the slider: day, hour and time zone, updated on every input and Play frame */
-    const showNow = (ms, off = false) => { const el = $("mpNow"); if (!el) return;
-      el.innerHTML = ms == null ? `<span>Your event is outside this model run</span>` : `<i>Map time</i> <b>${esc(fmt.time(ms, tz))} ${esc(fmt.zone(ms, tz))}</b>${off ? ` <i>not the selected time</i>` : ""}`;
+    const showNow = (ms, off = false, parts = "") => { const el = $("mpNow"); if (!el) return;
+      el.innerHTML = ms == null ? `<span>Your event is outside this model run</span>` : `<i>Map time</i> <b>${esc(at(ms))}</b>${off ? ` <i>not the selected time</i>` : parts ? ` <i>· ${esc(parts)} (hourly model frame)</i>` : ""}`;
       el.classList.toggle("oor", !!off); el.dataset.ms = ms == null ? "" : String(ms); };
     const drawSlider = () => {
       const s = last, sl = $("mpSlider"), trk = $("mpTrack"), ticks = $("mpTicks"), ends = $("mpEnds"), chips = $("mpChips"), cov = $("mpCover");
@@ -327,17 +327,20 @@
       host.dataset.mode = mode; host.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
       sl.disabled = !ok;
       if (r) { sl.min = String(r[0]); sl.max = String(r[1]); const sel = bus && bus.get() != null ? bus.get() : s.validMs, k = Math.min(r[1], Math.max(r[0], nearest(s, sel)));
-        sl.value = String(k); sl.setAttribute("aria-valuetext", `${at(s.valid[k])}${Math.abs(s.valid[k] - sel) > HALF ? " (not the selected time)" : ""}`);
-        showNow(s.valid[k], Math.abs(s.valid[k] - sel) > HALF);
+        const frameTime = s.valid[k], off = Math.abs(frameTime - sel) > HALF;
+        const parts = w.reach.filter((p) => p.at === frameTime && p.startMs !== frameTime).map((p) => `${p.label} at ${fmt.clock(p.startMs, tz)}`).join(", ");
+        sl.value = String(k); sl.setAttribute("aria-valuetext", `${at(frameTime)}${off ? " (not the selected time)" : parts ? `; ${parts} (hourly model frame)` : ""}`);
+        showNow(frameTime, off, parts);
         host.dataset.slider = `${s.valid[r[0]]}-${s.valid[r[1]]}`; }
       else { sl.min = "0"; sl.max = "0"; sl.value = "0"; sl.setAttribute("aria-valuetext", "Your event is outside this model run"); host.dataset.slider = ""; showNow(null); }
-      /* the event shaded on the track, with a labelled tick at each part's start */
+      /* Shade the scheduled window. Each tick marks the frame the corresponding chip opens. */
       const a = r ? s.valid[r[0]] : 0, b = r ? s.valid[r[1]] : 1, f = (ms) => (b > a ? Math.min(1, Math.max(0, (ms - a) / (b - a))) : 0), pos = (x) => `calc(var(--th) / 2 + ${(x * 100).toFixed(2)}% - ${(x).toFixed(4)} * var(--th))`;
-      const inSpan = (ms) => r && ms >= a - HALF && ms <= b + HALF;
       const bandS = f(w.first), bandE = f(w.last);
       trk.innerHTML = r && w.last > a && w.first < b ? `<i class="band" style="left:${pos(bandS)};width:calc(${((bandE - bandS) * 100).toFixed(2)}% - ${(bandE - bandS).toFixed(4)} * var(--th))"></i>` : "";
-      const tk = r ? (mode === "event" ? w.reach.filter((p) => inSpan(p.startMs)).map((p) => ({ x: f(p.startMs), t: p.label })) : (inSpan(w.first) ? [{ x: f(w.first), t: "Your event" }] : [])) : [];
-      trk.innerHTML += tk.map((t) => `<b style="left:${pos(t.x)}"></b>`).join("");
+      const parts = mode === "event" ? w.reach : w.reach.slice(0, 1);
+      const tk = r ? parts.map((p) => ({ part: p.key, k: s.valid.indexOf(p.at), t: mode === "event" ? p.label : "Your event" }))
+        .filter(({ k }) => k >= r[0] && k <= r[1]).map((t) => ({ ...t, x: r[1] > r[0] ? (t.k - r[0]) / (r[1] - r[0]) : 0.5 })) : [];
+      trk.innerHTML += tk.map((t) => `<b data-part="${esc(t.part)}" style="left:${pos(t.x)}"></b>`).join("");
       ticks.innerHTML = tk.map((t) => `<span style="left:${pos(t.x)}" class="${t.x > 0.85 ? "r" : t.x < 0.15 ? "l" : ""}">${esc(t.t)}</span>`).join("");
       ends.innerHTML = r ? `<span>${esc(at(a))}</span><span>${esc(at(b))}</span>` : "";
       declutter(ticks);
