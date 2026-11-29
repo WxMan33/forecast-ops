@@ -6,7 +6,8 @@
         expiration matching the source, relationship, official bulletin text, source link); then, for WATCH_MIN minutes, the open
         page is watched for an update ("What changed") or the end ("cancelled by NWS" / "no longer listed"), nothing left drawn;
      2. a live tornado or severe thunderstorm WATCH: geometry, affectedZones kinds, messages per office; drawn as one outline with
-        "Area drawn from N counties"; a venue just outside;
+        "Area drawn from N counties"; expiration and counties against SPC's own watch and WOU pages (saved); a venue inside and one
+        just outside, desktop and phone;
      3. an active SPC Mesoscale Discussion in the NOAA map service: service response saved; the MD row says how it was checked;
         the outline is drawn; the detail has the number and a bulletin link.
    Evidence (all labelled LIVE) goes to docs/threats/live-checks/<UTC date>/.
@@ -14,7 +15,7 @@
    Exit: 0 all checks run passed; 1 a check failed; 3 nothing active (no checks run). */
 "use strict";
 const { chromium } = require("playwright"), fs = require("fs"), path = require("path");
-const T = require("../assets/threats-core.js");
+const T = require("../assets/threats-core.js"), F = require("../assets/threats-feeds.js");
 const HOST = (process.argv[2] || "").replace(/\/$/, ""), WATCH_MIN = +(process.argv[3] || 20);
 if (!HOST) { console.error("usage: threats-live-warning-check.js https://<host> [WATCH_MIN]"); process.exit(2); }
 const UA = { "User-Agent": "(forecast-ops, github.com/WxMan33/forecast-ops)", Accept: "application/geo+json" };
@@ -111,9 +112,33 @@ const DEV = { desktop: { viewport: { width: 1440, height: 900 } }, phone: { view
     out.watch = { vtec: v, messages: msgs.length, offices: [...new Set(msgs.map((f) => f.properties.senderName))], geometryNull: msgs.every((f) => !f.geometry), zoneKinds: zones.reduce((o, z) => { const k = /\/county\//.test(z) ? "county" : /\/forecast\//.test(z) ? "forecast" : "other"; o[k] = (o[k] || 0) + 1; return o; }, {}) };
     console.log("watch:", JSON.stringify(out.watch));
     const { ctx, p, errs } = await open(DEV.desktop, "layers=" + LAYER + "&scope=national&view=active"); await p.waitForTimeout(8000);
-    const r = await p.evaluate(() => { const T = window.__threats, ws = T.data.products.filter((x) => x.kind === "watch"), drawn = new Set((T.map.getSource("active")._data.features || []).map((f) => f.properties.id)); const w = ws[0]; if (!w) return { n: 0 }; T.S.sel = w.id; T.drawAll(); return { n: ws.length, drawn: drawn.has(w.id), title: w.title, area: (document.getElementById("txPanelBody").innerText.match(/(Incomplete area|Area drawn from)[^\n]*/) || [""])[0] }; });
+    const r = await p.evaluate(() => { const T = window.__threats, ws = T.data.products.filter((x) => x.kind === "watch"), drawn = new Set((T.map.getSource("active")._data.features || []).map((f) => f.properties.id)); const w = ws[0]; if (!w) return { n: 0 }; T.S.sel = w.id; T.drawAll(); return { n: ws.length, drawn: drawn.has(w.id), title: w.title, event: w.event, expires: w.expires, geometry: w.geometry, area: (document.getElementById("txPanelBody").innerText.match(/(Incomplete area|Area drawn from)[^\n]*/) || [""])[0] }; });
     await shot(p, "2-watch-desktop"); out.watch.map = r;
-    check(`LIVE WATCH: ${r.title || "?"} drawn as one outline; '${r.area}'`, r.n >= 1 && r.drawn && /Area drawn from|Incomplete area/.test(r.area) && !errs.length, { r, errs }); await ctx.close();
+    check(`LIVE WATCH: ${r.title || "?"} drawn as one outline; '${r.area}'`, r.n >= 1 && r.drawn && /Area drawn from|Incomplete area/.test(r.area) && !errs.length, { r, errs });
+    // SPC's own pages for the watch: the valid period (the WW page header) and the counties (the latest WOU), against the NWS messages
+    const etn = v.split(".")[3], text = (h) => h.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&gt;/g, ">").replace(/&lt;/g, "<");
+    const getT = async (u) => { const res = await fetch(u, { headers: { "User-Agent": UA["User-Agent"] } }); if (!res.ok) throw Error(u + " HTTP " + res.status); return res.text(); };
+    try {
+      const [wwH, wouH] = await Promise.all([getT(`https://www.spc.noaa.gov/products/watch/ww${etn}.html`), getT(`https://www.spc.noaa.gov/products/watch/wou${etn}.html`)]);
+      save(`spc-ww${etn}.html`, wwH); save(`spc-wou${etn}.html`, wouH);
+      const hdr = /WW\s+(\d+)\s+(TORNADO|SEVERE TSTM)[^\n]*?(\d{6})Z\s*-\s*(\d{6})Z/.exec(text(wwH)), pre = (/<pre>([\s\S]*?)<\/pre>/i.exec(wouH) || [null, text(wouH)])[1];
+      const wou = F.wouToAlert(text(pre)), spcEnd = Date.parse(wou.properties.expires), nwsEnd = Math.max(...msgs.map((f) => Date.parse(f.properties.expires)));
+      const cnty = (zs) => new Set(zs.map((z) => (/\/zones\/county\/([A-Z]{2}C\d{3})$/.exec(z) || [])[1]).filter(Boolean));
+      const nwsC = cnty(zones), spcC = cnty(wou.properties.affectedZones), missing = [...spcC].filter((c) => !nwsC.has(c)), extra = [...nwsC].filter((c) => !spcC.has(c));
+      out.watch.spc = { header: hdr && hdr[0], spcEnd: new Date(spcEnd).toISOString(), nwsEnd: new Date(nwsEnd).toISOString(), mapEnd: r.expires, spcCounties: spcC.size, nwsCounties: nwsC.size, missing, extra };
+      check(`LIVE WATCH vs SPC: expiration NWS ${new Date(nwsEnd).toISOString()} · SPC WOU ${new Date(spcEnd).toISOString()} (${hdr ? hdr[0].trim() : "WW header not found"}) · map ${r.expires}`, Math.abs(nwsEnd - spcEnd) <= 60e3 && Math.abs(Date.parse(r.expires) - spcEnd) <= 60e3, out.watch.spc);
+      check(`LIVE WATCH vs SPC: counties NWS ${nwsC.size} · SPC WOU ${spcC.size}${missing.length ? " · missing from NWS " + missing.join(",") : ""}${extra.length ? " · extra in NWS " + extra.join(",") : ""}`, spcC.size > 0 && !missing.length && !extra.length, out.watch.spc);
+    } catch (e) { check(`LIVE WATCH vs SPC: SPC watch pages not compared (${e.message})`, false, { error: e.message }); }
+    await ctx.close();
+    // the venue: inside the watch area and just outside it, desktop and phone (sheet closed)
+    const wIn = r.geometry ? insidePoint(r.geometry) : null, wOut = r.geometry ? outsidePoint(r.geometry) : null; out.watch.inside = wIn; out.watch.outside = wOut;
+    for (const [where, pt] of [["inside", wIn], ["outside", wOut]]) { if (!pt) { check(`LIVE WATCH venue ${where}: no test point (the watch area isn't drawn)`, false, null); continue; }
+      for (const [d, o] of Object.entries(DEV)) { const q = `layers=${LAYER}&scope=venue&lat=${pt[1].toFixed(4)}&lon=${pt[0].toFixed(4)}&name=LIVE%20watch%20test%20(${where})&sheet=${d === "phone" ? "peek" : "open"}`;
+        const vv = await open(o, q); const t = await vv.p.evaluate(() => ({ brief: (document.querySelector(".px-brief") || {}).innerText || "", peek: [1, 2, 3].map((i) => document.getElementById("txPeek" + i).textContent).join(" | ") }));
+        await shot(vv.p, `2-watch-venue-${where}-${d}`); (out.watch.venue = out.watch.venue || {})[where + "-" + d] = t;
+        const txt = (d === "phone" ? t.peek : t.brief).replace(/\s+/g, " "), here = new RegExp(r.event + " (in effect )?at (the venue|LIVE watch test)", "i").test(txt);
+        check(`LIVE WATCH venue ${where} (${d}): ${where === "inside" ? "'" + r.event + " in effect at the venue'" : "not in effect at the venue"} (${txt.slice(0, 140)})`, (where === "inside" ? here : !here) && !vv.errs.length, { t, errs: vv.errs });
+        await vv.ctx.close(); } }
   } else console.log("section 2 skipped: no tornado or severe thunderstorm watch is active");
 
   /* 3. an MD in the NOAA map service */
