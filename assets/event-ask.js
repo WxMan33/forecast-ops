@@ -18,7 +18,10 @@
   const span = (a, z, tz) => { const x = clock(a, tz), y = clock(z, tz), ax = x.split(" "), ay = y.split(" "); return ax[1] && ax[1] === ay[1] ? `${ax[0]}–${y}` : `${x}–${y}`; };
   const day = (ms, tz) => new Date(ms).toLocaleDateString("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric" });
   const inch = (v) => (v < 0.005 ? "less than 0.01 in" : `${v.toFixed(2)} in`);
-  const pct = (v) => `${Math.round(v / 5) * 5}%`;
+  /* percentages read as everywhere else in the briefing (BetaStory.formatPrecipPercent, the same rule as the hourly
+     charts): nearest 5 points, a small real chance "<5%", a verified zero "0%" */
+  const BS = root.BetaStory || (typeof module !== "undefined" && module.exports ? require("./beta-story.js") : null);
+  const pct = (v) => BS.formatPrecipPercent(v);
   const norm = (s) => String(s || "").toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9: ]+/g, " ").replace(/\s+/g, " ").trim();
   const words = (s) => norm(s).split(" ").filter((w) => w.length >= 4 && !["event", "time", "slot", "with", "from", "into", "that", "this"].includes(w));
 
@@ -190,7 +193,7 @@
       for (const v of matches) if (v.s <= through && v.e > through) through = v.e;
       return through < endMs;
     });
-    const forecast = matches.map(({ s, e, v }) => ({ value: `${v}%`, time: day(s, X.tz) === day(e, X.tz) ? span(s, e, X.tz)
+    const forecast = matches.map(({ s, e, v }) => ({ value: pct(v), time: day(s, X.tz) === day(e, X.tz) ? span(s, e, X.tz)
       : `${day(s, X.tz)} at ${clock(s, X.tz)} to ${day(e, X.tz)} at ${clock(e, X.tz)}` }));
     const status = X.ctx.nws?.status;
     const availability = [matches.length && "NWS publishes these values in forecast intervals. Multi-hour values are listed once.",
