@@ -1,0 +1,11 @@
+{
+ "@id": "https://mesonet.agron.iastate.edu/p.php?pid=202405232058-KDMX-NOUS43-PNSDMX",
+ "id": "iem-202405232058-KDMX-NOUS43-PNSDMX",
+ "wmoCollectiveId": "NOUS43",
+ "issuingOffice": "KDMX",
+ "issuanceTime": "2024-05-23T20:58:00+00:00",
+ "productCode": "PNS",
+ "productName": "Public Information Statement",
+ "productText": "072 \nNOUS43 KDMX 232058\nPNSDMX\nIAZ004>007-015>017-023>028-033>039-044>050-057>062-070>075-\n081>086-092>097-240900-\n\nPublic Information Statement\nNational Weather Service Des Moines IA\n358 PM CDT Thu May 23 2024\n\n\n...NWS Damage Survey for 05/21/2024 Tornado Event Update #2...\n\n.Update...\n\nAfter completing damage assessments across Adams and Adair Counties, \nincluding Greenfield, survey teams have identified damage consistent with \nEF4 tornado damage, with peak wind speeds of 175-185 mph. EF4 damage was \nlocated within the community of Greenfield and across rural portions of \nsouthern Adair County. Additional analysis of data will occur through the\ncoming days and weeks, so further refinement of the tornado statistics \nare possible.\n\n\n.Greenfield Tornado...\n\nRating:                 EF4\nEstimated Peak Wind:    175-185 mph\nPath Length /statute/:  43.98 miles\nPath Width /maximum/:   1000 yards\nFatalities:             5\nInjuries:               35\n\nStart Date:             05/21/2024\nStart Time:             02:57 PM CDT\nStart Location:         3 SSE Villisca / Page County / IA\nStart Lat/Lon:          40.8866 / -94.9571\n\nEnd Date:               05/21/2024\nEnd Time:               03:43 PM CDT\nEnd Location:           4 ENE Greenfield / Adair County / IA\nEnd Lat/Lon:            41.337 / -94.3825\n\n\n&&\n\nEF Scale: The Enhanced Fujita Scale classifies tornadoes into the\nfollowing categories:\n\nEF0.....65 to 85 mph\nEF1.....86 to 110 mph\nEF2.....111 to 135 mph\nEF3.....136 to 165 mph\nEF4.....166 to 200 mph\nEF5.....>200 mph\n\nNOTE:\nThe information in this statement is preliminary and subject to\nchange pending final review of the event and publication in\nNWS Storm Data.\n\n\n$$\n\nTEAM DMX\n",
+ "source": "IEM AFOS archive (verbatim NWS text)"
+}

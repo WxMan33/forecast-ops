@@ -215,6 +215,7 @@
       const fireP = FIRE_DAYS.flatMap((d) => FIRE_PARTS.flatMap((part) => fire[d][part].current(now).products));
       // WSSI-P at the point, by window: the chance of each level
       const wins = new Map(); for (const p of wssi.products) if (p.pointHit && Math.abs(p.pointHit[0] - lon) < 1e-3 && Math.abs(p.pointHit[1] - lat) < 1e-3) { const w = wins.get(p.validStart) || { start: p.validStart, end: p.validEnd, levels: {} }; w.levels[p.category] = Math.max(w.levels[p.category] || 0, p.prob); wins.set(p.validStart, w); }
+      pnsFor(+lat, +lon, gridR.status === "fulfilled" ? gridR.value.office : null); // NWS storm updates near the venue, in the background
       const s123 = [1, 2, 3].map(spcDay), grid = gridR.status === "fulfilled" ? F.parseGrid(gridR.value.raw, now, 168) : null;
       const data = { at: new Date(now).toISOString(),
         states: { gauges: gaugeR.status === "fulfilled" ? "ok" : "failed", spc: { 1: s123[0].state, 2: s123[1].state, 3: s123[2].state }, fire: fire[1].windrh.sourceInfo().lastOk ? "ok" : "failed", wssi: wssi.state === "ok" || wssi.lastOk ? "ok" : "failed", grid: grid ? "ok" : "failed", alerts: alertsR.status === "fulfilled" ? "ok" : "failed", aq: aq.fcst && aq.fcst.state },
@@ -478,6 +479,40 @@
     catch (e) { Object.assign(monAll, { state: "failed", error: e.message }); }
     emit();
   }
+  /* NWS Public Information Statements for the venue (damage surveys, snowfall and rainfall summaries): the national list
+     of the last ~7 days, then the text of each statement from offices within 350 km of the venue (a statement never
+     changes, so each text is fetched once and kept). Kept 15 minutes. Through the identifying NWS function where it
+     answers these routes; directly from api.weather.gov (which allows browsers) where it does not yet (HTTP 404). */
+  const pns = { key: null, state: "never", lastOk: null, error: null, at: 0, venue: null, partial: 0, texts: new Map() };
+  let pnsPending = null;
+  const pnsGet = async (u) => { try { return await get(nwsUrl(u), "json"); } catch (e) { if (NWS.mode !== "direct" && /HTTP 404/.test(e.message)) return get(u, "json"); throw e; } };
+  function pnsFor(lat, lon, office) {
+    const key = lat.toFixed(3) + "," + lon.toFixed(3) + "," + (office || "");
+    if (pns.key === key && pns.at && Date.now() - pns.at < 15 * 60e3) return Promise.resolve();
+    if (pnsPending && pnsPending.key === key) return pnsPending.p;
+    if (pns.key !== key) Object.assign(pns, { key, state: "pending", lastOk: null, error: null, at: 0, venue: { lat, lon, office: office || null }, partial: 0 });
+    const p = (async () => {
+      const at = nowIso();
+      try {
+        const offices = new Set(F.pnsOffices(lat, lon, office)), list = await pnsGet(F.PNS_LIST_URL), g = list && list["@graph"];
+        if (!Array.isArray(g)) throw Error("unrecognized NWS statement list");
+        const want = g.filter((x) => x && x.id && offices.has(F.pnsOffice(x.issuingOffice)) && Date.now() - Date.parse(x.issuanceTime) <= 7 * 864e5);
+        let failed = 0; const todo = want.filter((x) => !pns.texts.has(x.id));
+        for (let i = 0; i < todo.length; i += 4) await Promise.all(todo.slice(i, i + 4).map(async (x) => {
+          try { const j = await pnsGet(F.PNS_PRODUCT_URL(x.id)); if (!j || typeof j.productText !== "string") throw Error("statement without text"); pns.texts.set(x.id, F.parsePNS({ ...x, ...j })); } catch (e) { failed++; }
+        }));
+        Object.assign(pns, { state: "ok", lastOk: at, error: failed ? failed + " of " + want.length + " statements did not load" : null, at: Date.now(), partial: failed, ids: want.map((x) => x.id) });
+      } catch (e) { Object.assign(pns, { state: "failed", error: e.message, at: Date.now() }); }
+      emit();
+    })();
+    pnsPending = { key, p: p.finally(() => { if (pnsPending && pnsPending.key === key) pnsPending = null; }) }; return pnsPending.p;
+  }
+  // the statements read so far; the page picks the updates for its venue (FX.pnsUpdates), live and in replays alike
+  const pnsSnapshot = () => {
+    if (pns.state === "never") return { state: "pending", lastOk: null, count: 0, statements: [] };
+    const st = (pns.ids || []).map((id) => pns.texts.get(id)).filter(Boolean);
+    return { state: pns.state, lastOk: pns.lastOk, count: st.length, error: pns.error, statements: st, partial: pns.partial, office: pns.venue && pns.venue.office, at: pns.venue && [pns.venue.lon, pns.venue.lat] };
+  };
   /* the venue: monitors within 25 miles, its AirNow forecast area (polygon lookup, then that area's rows), NOAA smoke
      guidance at the point. Each part has its own state; a slow part never holds up the others. Kept 10 minutes. */
   let aqPending = null;
@@ -580,6 +615,7 @@
         gauges: gauges.state === "never" ? { state: "pending", lastOk: null, count: 0 } : { state: gauges.state, lastOk: gauges.lastOk, count: gauges.byId.size, error: gauges.error },
         reports: lsr.state === "never" ? { state: "pending", lastOk: null, count: 0 } : { state: lsr.state, lastOk: lsr.lastOk, count: lsrP.length, error: lsr.error },
         obs: obs.state === "never" ? { state: "pending", lastOk: null, count: 0 } : { state: obs.state, lastOk: obs.lastOk, count: obsP.length, error: obs.error, other: obs.other },
+        pns: pnsSnapshot(),
         aqobs: aqSrc(aq.obs, aq.products.filter((p) => p.kind === "aqobs").length), aqfcst: aqSrc(aq.fcst, aq.products.filter((p) => p.kind === "aqfcst").length), naqfc: F.NAQFC_ENABLED ? aqSrc(aq.naqfc, aq.products.filter((p) => p.kind === "smokefcst").length) : { state: "na" },
         monitors: monAll.state === "never" ? { state: "pending", lastOk: null, count: 0 } : { state: monAll.state, lastOk: monAll.lastOk, count: monAll.products.length, error: monAll.error },
         nifc: nifc.state === "never" ? { state: "pending", lastOk: null, count: 0 } : src({ state: nifc.state, lastOk: nifc.lastOk, error: nifc.error }, nifc.products.length),
@@ -665,6 +701,14 @@
       label: "Aviation Weather Center METARs, TAFs, pilot reports, SIGMETs, G-AIRMETs and CWAs, and FAA airport status, Nov 22, 2026 at 4:19 p.m. EST (captured live)" },
     "archive-aviation-chicago": { kind: "mix", clock: "2026-11-22T16:35:00Z", nws: [], ero: [], awc: ["tests/fixtures/threats/awc-metar-kord-kmke-kmdw-20261122.json", "tests/fixtures/threats/awc-taf-kord-kmke-kmdw-20261122.json"], label: "Aviation Weather Center METARs and TAFs for KORD, KMDW and KMKE, Nov 22, 2026 at 10:35 a.m. CST (captured live)" },
     "archive-flood-night": { kind: "mix", clock: "2026-11-20T20:30:00Z", nws: ["tests/fixtures/threats/nws-archive-kmlb-ff-w-0036.json", "tests/fixtures/threats/nws-archive-kjax-ff-w-0054.json"], ero: [1, 2, 3].map((d) => "tests/fixtures/threats/wpc-ero-day" + d + "-20261120.geojson"), label: "NWS Flash Flood Warnings and WPC Excessive Rainfall Outlooks, Florida, Nov 20, 2026 at 3:30 p.m. EST" },
+    // NWS Public Information Statements, replayed at their own times: a real damage survey (NWS Miami, Nov 22, 2026), the
+    // Greenfield, Iowa survey and its revision (NWS Des Moines, May 22-24, 2024, from the IEM text archive), a snowfall summary
+    // (NWS Pittsburgh, Nov 28, 2026) and an unrelated statement (a NOAA Weather Radio outage, NWS Quad Cities, Nov 23, 2026)
+    "archive-pns-tornado-survey": { kind: "mix", clock: "2026-11-23T01:00:00Z", nws: [], ero: [], pns: ["tests/fixtures/threats/pns/nws-pns-kmfl-tornado-survey-20261122.json"], pnsOffice: "MFL", label: "NWS Miami damage survey: Southern Palm Beach County tornado, Nov 21, 2026 (statement of Nov 22)" },
+    "archive-pns-survey-first": { kind: "mix", clock: "2024-05-22T18:00:00Z", nws: [], ero: [], pns: ["iem-pns-kdmx-202405221707"].map((f) => "tests/fixtures/threats/pns/" + f + ".json"), pnsOffice: "DMX", label: "NWS Des Moines damage survey, first statement: Greenfield tornado, May 21, 2024 (statement of May 22, 12:07 p.m. CDT)" },
+    "archive-pns-survey-revised": { kind: "mix", clock: "2024-05-24T00:00:00Z", nws: [], ero: [], pns: ["iem-pns-kdmx-202405221707", "iem-pns-kdmx-202405222138", "iem-pns-kdmx-202405231617", "iem-pns-kdmx-202405232058", "iem-pns-kdmx-202405232219"].map((f) => "tests/fixtures/threats/pns/" + f + ".json"), pnsOffice: "DMX", label: "NWS Des Moines damage surveys for May 21, 2024, through Update #3 (May 23, 5:19 p.m. CDT)" },
+    "archive-pns-snowfall": { kind: "mix", clock: "2026-11-28T20:30:00Z", nws: [], ero: [], pns: ["tests/fixtures/threats/pns/nws-pns-kpbz-snowfall-20261128.json"], pnsOffice: "PBZ", label: "NWS Pittsburgh snowfall reports, 24 hours ending 7 a.m. Nov 28, 2026" },
+    "archive-pns-unrelated": { kind: "mix", clock: "2026-11-23T22:00:00Z", nws: [], ero: [], pns: ["tests/fixtures/threats/pns/nws-pns-kdvn-weather-radio-outage-20261123.json"], pnsOffice: "DVN", label: "NWS Quad Cities statement: NOAA Weather Radio WXJ92 off the air, Nov 23, 2026" },
   };
   const archiveCache = new Map();
   async function archiveMessages(name) {
@@ -710,12 +754,14 @@
     const wsp = (await Promise.all((a.wssip || []).map(getJ))).flatMap((j) => F.parseWSSIP(j)).filter((p) => (!p.issued || Date.parse(p.issued) <= clock) && Date.parse(p.validEnd) > clock);
     const eroSrc = (d) => { const o = eros.find((x) => x.products[0] && x.products[0].day === d); return o ? { state: "ok", lastOk: a.clock, count: o.products.length, outlook: "current", validEnd: o.validEnd, issued: o.issued, via: "wpc" } : na; };
     const pointsA = a.points ? Object.fromEntries(Object.entries((await getJ(a.points)).points).map(([k, v]) => { const [la, lo] = k.split(",").map(Number); return [la.toFixed(4) + "," + lo.toFixed(4), F.pointZones({ properties: v })]; })) : null;
+    const pnsSt = (await Promise.all((a.pns || []).map(getJ))).map((j) => F.parsePNS(j)).filter((x) => Date.parse(x.issued) <= clock);
     return { live: false, points: pointsA, archive: { name, label: a.label, step: 1, steps: 1, messages: [] }, clock: a.clock,
       products: [...ps.filter((p) => p.status === "active" || p.status === "lapsed"), ...eros.flatMap((o) => o.products), ...wsp, ...fireP, ...nifcP, ...hmsP, ...monP, ...raP, ...nhcP, ...awcP, ...enP, ...faaP, ...lsrP], ended: ps.filter((p) => p.status === "ended"),
       sources: { alerts: !a.nws.length && !(a.tcv || []).length ? { state: "na" } : { state: a.alertsFailAfter ? "failed" : "ok", lastOk: si.lastOk, count: ps.filter((p) => p.status === "active").length, error: si.error }, md: na, day1: na, day2: na, day3: na, ero1: eroSrc(1), ero2: eroSrc(2), ero3: eroSrc(3),
         hms: a.hms ? { state: "ok", lastOk: a.clock, count: hmsP.length } : { state: "na" }, nhc: a.nhc ? { state: "ok", lastOk: a.clock, count: nhcP.length } : { state: "na" }, awc: a.awc ? { state: "ok", lastOk: a.clock, count: awcP.length } : { state: "na" }, enroute: a.enroute ? { state: "ok", lastOk: a.clock, count: enP.length } : { state: "na" }, faa: a.faa ? { state: "ok", lastOk: a.clock, count: faaP.length } : { state: "na" }, aqobs: a.mons ? { state: "ok", lastOk: a.clock, count: monP.length } : { state: "na" },
         aqfcst: a.ra ? { state: "ok", lastOk: a.clock, count: raP.length } : { state: "na" }, naqfc: { state: "na" }, monitors: a.mons ? { state: "ok", lastOk: a.clock, count: monP.length } : { state: "na" },
         ...fireSrc, nifc: a.nifc ? { state: "ok", lastOk: a.clock, count: nifcP.length } : { state: "na" }, reports: a.lsr ? { state: "ok", lastOk: a.clock, count: lsrP.length } : { state: "na" },
+        pns: a.pns ? { state: "ok", lastOk: a.clock, count: pnsSt.length, statements: pnsSt, office: a.pnsOffice || null } : { state: "na", statements: [] },
         wssip: (a.wssip || []).length ? (wsp.length ? { state: "ok", lastOk: a.clock, count: wsp.length, validEnd: wsp.map((x) => x.validEnd).sort().pop(), issued: wsp[0].issued } : { state: "na" }) : { state: "na" } } };
   }
   async function archiveSnapshot(name, step) {
@@ -758,5 +804,5 @@
       "wpc-ero": { ...worst(["ero1", "ero2", "ero3"]), reachEnd: reach(["ero1", "ero2", "ero3"]), reach: ["ero1", "ero2", "ero3"].map((k, i) => d.sources[k] && d.sources[k].issued ? "Day " + (i + 1) + " issued " + window.ThreatsCore.fmtZ(d.sources[k].issued) : "").filter(Boolean).join(", ") } };
   }
 
-  window.ThreatsLive = { gaugeDetail, rainObsMeta, rainObsAt, rainObsLegend, rainFcstMeta, rainFcstAt, rainFcstLegend, MRMS_TILE_URL: F.MRMS_TILE_URL, WPC_TILE_URL: F.WPC_TILE_URL, MRMS_WINDOWS: F.MRMS_WINDOWS, WPC_PERIODS: F.WPC_PERIODS, archiveSnapshot, ARCHIVES, NWS, refresh: refreshAlerts, registryState, aqFor, tropicalFor, pointZones, airportsFor, enrouteFor, faaFor, setFeeds, setZoneFamilies, setZoneArea, pointTz, venueForecast, outlookFor, gaugesIn, radarTime, RADAR_TILE_URL: F.RADAR_TILE_URL, previousFor: (id) => fetchPrevious(id).then((c) => { if (c) emit(); return c; }), mapFeeds: () => (mapFeeds ? [...mapFeeds] : null), monitorsAll: () => monAll.products, wssiFor, wssiArea, wssiWindows, start, startModel, snapshot, onUpdate: (f) => listeners.push(f), diag, _stores: { alerts, outlooks, md, model } };
+  window.ThreatsLive = { pnsFor, gaugeDetail, rainObsMeta, rainObsAt, rainObsLegend, rainFcstMeta, rainFcstAt, rainFcstLegend, MRMS_TILE_URL: F.MRMS_TILE_URL, WPC_TILE_URL: F.WPC_TILE_URL, MRMS_WINDOWS: F.MRMS_WINDOWS, WPC_PERIODS: F.WPC_PERIODS, archiveSnapshot, ARCHIVES, NWS, refresh: refreshAlerts, registryState, aqFor, tropicalFor, pointZones, airportsFor, enrouteFor, faaFor, setFeeds, setZoneFamilies, setZoneArea, pointTz, venueForecast, outlookFor, gaugesIn, radarTime, RADAR_TILE_URL: F.RADAR_TILE_URL, previousFor: (id) => fetchPrevious(id).then((c) => { if (c) emit(); return c; }), mapFeeds: () => (mapFeeds ? [...mapFeeds] : null), monitorsAll: () => monAll.products, wssiFor, wssiArea, wssiWindows, start, startModel, snapshot, onUpdate: (f) => listeners.push(f), diag, _stores: { alerts, outlooks, md, model } };
 })();

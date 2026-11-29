@@ -179,3 +179,29 @@ Before enabling, verify:
 - zone and polygon coverage: snow squall warnings are storm-based polygons; tsunami alerts use coastal land and marine zones.
 
 The label priority already treats both warnings as urgent.
+
+## NWS storm updates: Public Information Statements (verified 2026-11-28)
+
+- **What:** damage surveys and snowfall or rainfall summaries the NWS publishes as Public Information Statements (PNS), shown as
+  a compact card after the warnings ("NWS storm updates near the venue"). Observed reports (Local Storm Reports) keep their own
+  map layer; this card never replaces them.
+- **Source:** `api.weather.gov/products/types/PNS` (about the last 7 days, every office; CORS `*`), then
+  `api.weather.gov/products/<id>` for each statement from an office within 350 km of the venue (office locations: the IEM WFO
+  network table, `WFO_LL` in `assets/threats-feeds.js`). A statement never changes, so each text is fetched once. On Pages
+  previews both go through the NWS function (`/api/nws/products/types/PNS`, `/api/nws/products/<uuid>`, PNS texts only); where
+  the function doesn't have those routes yet (the shared beta uses main's), the page reads api.weather.gov directly.
+- **Damage surveys:** the standard NWS survey layout, a section per tornado with `Rating`, `Start Date`, `Start Location`,
+  `Start Lat/Lon`, `End Lat/Lon`. "NWS confirms EF1 tornado near …" only when the tornado's own section gives an EF rating
+  (EF0-EF5 or EF-Unknown). Without a rating: "NWS damage survey: <section>" with the statement's own first sentence. A
+  non-tornado section (downburst, straight-line wind) never says "tornado". "Preliminary" kept whenever the statement says so.
+- **Revisions:** newest statement per office + section + event date; the card says what it replaced (an earlier rating, or that
+  the first statement gave none). Shown when the path passes within 80 km (50 mi) of the venue, or, for a survey with no
+  coordinates yet, when the venue is in the issuing office's area.
+- **Snowfall and rainfall summaries:** the statement's `**METADATA**` rows (date, time, state, county, place, lat, lon, type,
+  amount, unit, source). The most within 25 mi of the venue and the count; the newest statement per office and kind. Labelled as
+  reports compiled by the NWS, not all official (the statements' own caveat).
+- **Not shown:** anything else (NOAA Weather Radio outages, climate notes, weather history).
+- **Replays (Data menu):** NWS Miami EF1 survey (Nov 22, 2026); NWS Des Moines Greenfield first statement (May 22, 2024) and
+  the revision through Update #3 (IEM text archive, verbatim NWS text); NWS Pittsburgh snowfall reports (Nov 28, 2026);
+  NWS Quad Cities weather radio outage (Nov 23, 2026). Fixtures: `tests/fixtures/threats/pns/`. Tests: `tests/threats-pns.test.js`;
+  browser: `tools/threats-pns-check.js`.
