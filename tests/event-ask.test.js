@@ -80,6 +80,10 @@ const DRY = /No measurable rain|isn.t expected|Little or no rain|\b0%/;
   const missing = A.answer("Could there be lightning during the game?", { ...x, ctx: {} });
   ok(!missing.forecast.length && /No NWS thunder probabilities/.test(missing.lead), "missing grids give no fabricated odds");
   eq(A.answer("Lightning this weekend?", { ...x, multiDayAll: true }).kind, "which-day", "choose a day for a broad multi-day lightning question");
+  /* the helper rounds NWS thunder chances as the Lightning potential chart does: nearest 5, "<5%" for a small real chance */
+  const odd = A.answer("Could there be lightning during the game?", { ...x, ctx: { nws: { parts: { grid: { properties: { probabilityOfThunder: { values: [g(13, 1, 2), g(14, 1, 7), g(15, 1, 13), g(16, 1, 0)] } } } } } } });
+  eq(odd.forecast.map((f) => f.value), ["<5%", "5%", "15%", "0%"], "thunder chances: <5% for a small chance, nearest 5 otherwise, a verified zero stays 0%");
+  ok(!/\b0%/.test(A.answer("Will it rain during the ceremony?", X(wed, { 17: { qpf: 0.12, pop: 2 } })).lead), "a small rain chance reads <5%, never 0%");
 }
 /* ---------- "What if I move the ceremony from 4 to 5 PM?": read-only comparison (synthetic hours) ---------- */
 { for (const [q, k] of [["What if I move the ceremony from 4 to 5 PM?", "what-if"], ["What if we push the ceremony an hour later?", "what-if"], ["Move the reception to 6:30", "what-if"],
