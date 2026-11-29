@@ -46,6 +46,8 @@
   }
   const NW = { ok: true, office: "ILN", gridX: 37, gridY: 42, hourly: [], parts: { grid: { properties: { weather: { values: wx } } } },
     periods: [{ s: t0 + 30 * H, e: t0 + 42 * H, name: "Tomorrow", short: mode === "allrain" ? "Rain likely" : heavy ? "Rain, heavy at times. A brief mix with snow possible in the evening" : "Rain, then rain and snow, then snow", temp: 40, pop: 80 }] };
+  if (q.has("lightning")) NW.parts.grid.properties.probabilityOfThunder = { uom: "wmoUnit:percent", values: [[14, 2, 12], [16, 1, 2], [17, 1, 0], [18, 1, null]]
+    .map(([hr, length, value]) => ({ validTime: `${new Date(at(hr)).toISOString()}/PT${length}H`, value })) };
   const ctx = S.context({ C, T: ModelTrends, B, ws: Object.fromEntries(ids.map((id) => [id, 1])), rules: null, nws: NW, now });
   ctx.th = { at: (m) => "normal", perModel: () => null, ids: [] };
   const ev = { n: "FC Cincinnati evening match (winter sample)", v: { name: "TQL Stadium, Cincinnati, OH", lat: 39.1113, lon: -84.5222 }, z: tz,
