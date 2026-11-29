@@ -9,6 +9,8 @@
      festival  a shower Saturday 2–4 PM; the guidance ends Saturday night, so a Sunday slot has none yet
      dry       quiet throughout
      sunny-wind dry, with gusts above the venue's limit tomorrow afternoon
+     norain    other guidance everywhere, but no rain amount or chance for 4–5 PM tomorrow (labelled 5 PM) and no rain
+               chance for 3–4 PM (labelled 4 PM): missing rain values, never dry
    &meta=a|b gives synthetic model run times (two browsers with different forecast updates); omitted, none. */
 (function () {
   const C = OpsCore, S = BetaStory, H = 3600e3, tz = "America/New_York", q = new URLSearchParams(location.search), wx = q.get("wx") || "ceremony";
@@ -26,6 +28,8 @@
     if (wx === "night" && ((tm && hr >= 22) || (nx && hr <= 2))) gust = 31;
     if (wx === "sunny-wind" && tm && hr >= 16 && hr <= 19) gust = 31;
     if (wx === "festival" && local(m).slice(0, 10) === local(t0 + 78 * H).slice(0, 10) && hr >= 14 && hr <= 15) { pop = 60; qpf = 0.1; }
+    const noQ = wx === "norain" && tm && hr === 17, noP = wx === "norain" && tm && (hr === 16 || hr === 17);
+    if (noQ) qpf = null; if (noP) pop = null;
     const v = { temperature_2m: temp, apparent_temperature: temp - 2, precipitation_probability: pop, precipitation: qpf, wind_speed_10m: 8, wind_gusts_10m: gust, snowfall: 0 };
     Object.keys(h).forEach((k) => h[k].push(v[k]));
   });
@@ -34,6 +38,12 @@
   const sunny = wx === "dry" || wx === "sunny-wind";
   const NW = { ok: true, office: "ILN", gridX: 36, gridY: 38, hourly: [], periods: [{ s: t0 + 30 * H, e: t0 + 42 * H, name: "Tomorrow", short: sunny ? "Mostly sunny" : "Chance of showers", temp: 67, pop: sunny ? 5 : 50 },
     { s: t0 + 42 * H, e: t0 + 54 * H, name: "Tomorrow night", short: "Mostly cloudy", temp: 52, pop: 20 }] };
+  if (q.has("thunder")) {
+    const start = (h) => new Date(C.time.toUtc(`${tomorrow}T${h}:00`, tz)).toISOString();
+    NW.parts = { grid: { properties: { probabilityOfThunder: { uom: "wmoUnit:percent", values: [
+      { validTime: `${start("12")}/PT3H`, value: 90 }, { validTime: `${start("15")}/PT2H`, value: 10 }, { validTime: `${start("17")}/PT3H`, value: 30 }
+    ] } } } };
+  }
   /* &meta=a|b: model run times as two browsers might hold them (synthetic): the next model update differs, the
      schedule's operational check must not */
   const mk = q.get("meta"), runAgo = mk === "a" ? 1 : mk === "b" ? 4.5 : null;

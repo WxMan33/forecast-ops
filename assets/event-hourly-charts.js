@@ -53,7 +53,7 @@
   }
   const TYPE = { rain: { sym: "☂", cls: "rain" }, mix: { sym: "✱", cls: "mix" }, snow: { sym: "❄", cls: "snow" } };
 
-  function render(host, { view: V, selected, onSelect, gustLimit = 25, tz, nwsTypes = [] }) {
+  function render(host, { view: V, selected, onSelect, gustLimit = 25, tz, nwsTypes = [], nwsThunder = [] }) {
     let sel = selected, start = 0, width = 0, first = true;
     const rows = Object.fromEntries(V.rows.map((r) => [r.key, r]));
     const types = precipTypes(V.hrs, nwsTypes), tsum = typeSummary(types);
@@ -64,6 +64,12 @@
       { key: "lightning", name: "Lightning potential", unit: "", color: "lightning", type: "tier", max: 3 },
     ];
     const text = (key, i) => rows[key]?.cells[i]?.text ?? "No data";
+    const thunder = V.span.map((ms) => nwsThunder.find((v) => ms >= v.s && ms < v.e && fin(v.v) && v.v >= 0 && v.v <= 100));
+    const thunderPct = (i) => thunder[i] ? root.HourlyViews.pct(thunder[i].v) : "";
+    const thunderDetail = (i) => {
+      const v = thunder[i];
+      return v ? `NWS thunder chance · ${root.EventBriefingUI.dateSpan(v.s, v.e, tz)}` : "NWS thunder chance unavailable";
+    };
     const hasBetween = !!(rows.phase && rows.phase.cells.some((c) => c && c.text === "Between slots"));
     /* planner-defined slots: "3–4 PM" for the hour ending at a column's time */
     const hhmm = (ms) => new Date(ms).toLocaleTimeString("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).replace(":00", ""), hourText = (L) => { const a = hhmm(L - H), b = hhmm(L), ma = a.match(/^(.*) (AM|PM)$/), mb = b.match(/^(.*) (AM|PM)$/); return ma && mb && ma[2] === mb[2] ? `${ma[1]}–${b}` : `${a}–${b}`; };
@@ -117,9 +123,12 @@
       runs(flags).forEach((r) => { const [tier, word] = r.key.split("|"), x0 = left + r.a * bw + 3, x1 = left + (r.b + 1) * bw - 3, label = `${s.hazardWord}: ${word}`;
         over += `<g class="evc-flag evc-flag-${tier === "action" ? "high" : "watch"}" data-flag="${esc(tier)}"><path d="M${x0},${top - 6} V${top - 12} H${x1} V${top - 6}"/><text x="${x0}" y="${top - 16}">${esc(x1 - x0 >= label.length * 6.8 ? label : word)}</text></g>`; });
       /* the series */
-      if (s.type === "tier") ids.forEach((i, j) => { const v = value(s, i); if (v === null) return;
-        const lab = ["", "Low", "Moderate", "High"][v], short = ["", "L", "M", "H"][v];
-        marks += `<rect x="${x(j) - bw * 0.36}" y="${y(v)}" width="${bw * 0.72}" height="${base - y(v)}" rx="3" class="evc-tier evc-tier-${v}"/><text x="${x(j)}" y="${base - 7}" text-anchor="middle" class="evc-tiertext">${bw >= 64 ? lab : short}</text>`; });
+      if (s.type === "tier") ids.forEach((i, j) => {
+        const v = value(s, i), prob = thunderPct(i);
+        if (v !== null) marks += `<rect x="${x(j) - bw * 0.36}" y="${y(v)}" width="${bw * 0.72}" height="${base - y(v)}" rx="3" class="evc-tier evc-tier-${v}"/>`;
+        const label = prob || (v === null ? "" : bw >= 64 ? text(s.key, i) : text(s.key, i)[0]);
+        if (label) marks += `<text x="${x(j)}" y="${base - 7}" text-anchor="middle" class="${v === null ? "evc-gaptext" : "evc-tiertext"}"${prob ? ' data-thunder-pct' : ''}>${esc(label)}</text>`;
+      });
       const line = (key, secondary) => { let path = "", open = false;
         ids.forEach((i, j) => { const v = key === s.key ? value(s, i) : V.hrs[i]?.state === "ok" && fin(V.hrs[i][key]) ? V.hrs[i][key] : null; if (v === null) { open = false; return; } path += (open ? " L" : " M") + x(j) + "," + y(v); open = true; });
         return `<path d="${path}" class="evc-line${secondary ? " evc-second" : ""}"/>`; };
@@ -131,10 +140,11 @@
         ticks.map((v) => `<line x1="${left}" x2="${w - right}" y1="${y(v)}" y2="${y(v)}" class="evc-rule"/><text x="${left - 7}" y="${y(v) + 5}" text-anchor="end" class="evc-axis">${s.type === "tier" ? ["", "Low", "Mod", "High"][v] : Math.round(v) + (s.unit === "%" ? "%" : "")}</text>`).join("");
       const every = phone ? 1 : bw >= 52 ? 1 : 2;
       const buttons = ids.map((i, j) => { const a = V.axis[i], on = V.span[i] === sel, show = j % every === 0 || on;
-        return `<g role="button" tabindex="0" aria-label="${esc(`${a.date} ${a.hourText} ${a.zone}, ${s.name}: ${text(s.key, i)}`)}" aria-pressed="${on}" data-hour="${a.ms}"><rect x="${left + j * bw}" y="${top - 4}" width="${bw}" height="${base - top + 36}" fill="transparent"/>${on ? `<rect x="${left + j * bw + 1}" y="${top}" width="${bw - 2}" height="${base - top}" class="evc-selcol"/>` : ""}${show ? `<text x="${x(j)}" y="${base + 22}" text-anchor="middle" class="evc-hour${on ? " evc-hour-sel" : ""}">${esc(a.hourText)}${a.repeated || a.zoneChange ? `<tspan x="${x(j)}" dy="14" class="evc-zone">${esc(a.zone)}</tspan>` : ""}</text>` : ""}</g>`; }).join("");
+        const odds = s.type === "tier" ? `; ${thunderPct(i) ? `${thunderPct(i)} ${thunderDetail(i)}` : thunderDetail(i)}` : "";
+        return `<g role="button" tabindex="0" aria-label="${esc(`${a.date} ${a.hourText} ${a.zone}, ${s.name}: ${text(s.key, i)}${odds}`)}" aria-pressed="${on}" data-hour="${a.ms}"><rect x="${left + j * bw}" y="${top - 4}" width="${bw}" height="${base - top + 36}" fill="transparent"/>${on ? `<rect x="${left + j * bw + 1}" y="${top}" width="${bw - 2}" height="${base - top}" class="evc-selcol"/>` : ""}${show ? `<text x="${x(j)}" y="${base + 22}" text-anchor="middle" class="evc-hour${on ? " evc-hour-sel" : ""}">${esc(a.hourText)}${a.repeated || a.zoneChange ? `<tspan x="${x(j)}" dy="14" class="evc-zone">${esc(a.zone)}</tspan>` : ""}</text>` : ""}</g>`; }).join("");
       /* the header: the selected hour's value, large; amount separate from chance */
       const amount = s.key === "pop" ? `<span>${V.custom && V.span[iSel] != null ? `Rain ${esc(hourText(V.span[iSel]))}` : "This hour"} <b data-amount>${esc(text("qpf", iSel))}${text("qpf", iSel) === "No data" ? "" : " in."}</b>${tsum.mode !== "none" && types[iSel] && !["dry"].includes(types[iSel].kind) ? ` · <b data-sel-type>${esc(types[iSel].word || "")}</b>` : ""}</span>` : "";
-      const head = s.type === "tier" ? `<b data-value="${s.key}">${esc(text(s.key, iSel))}</b><span>Forecast potential, not detected lightning or a warning</span>`
+      const head = s.type === "tier" ? `<b data-value="${s.key}">${esc(thunderPct(iSel) || text(s.key, iSel))}</b><span>${esc(thunderDetail(iSel))}${thunderPct(iSel) ? ` · Model tier: ${esc(text(s.key, iSel))}` : ""}</span><span>Forecast potential, not detected lightning or a warning</span>`
         : `<b data-value="${s.key}">${esc(text(s.key, iSel))}${s.unit === "°F" ? "F" : s.unit && s.unit !== "%" ? " " + esc(s.unit) : ""}</b>${s.second ? `<span>${esc(s.secondLabel)} <b>${esc(text(s.second, iSel))}${s.unit === "mph" ? " mph" : s.unit === "°F" ? "F" : ""}</b></span>` : amount}`;
       return `<section class="evc-card evc-${s.color}" data-variable="${s.key}"><header><h3>${esc(s.name)}</h3><div class="evc-val">${head}</div></header>${legend(s)}<svg viewBox="0 0 ${w} ${height}" role="group" aria-label="${esc(s.name)} by hour">${under}${axes}${marks}${over}${buttons}</svg></section>`;
     }
@@ -144,7 +154,7 @@
       if (s.key === "pop") return `<p class="evc-legend">${sw("k-line k-dots", "Chance of precipitation each hour (0–100%)")}${tsum.mode === "bands" ? sw("k-band k-rain", "☂ Rain") + sw("k-band k-mix", "✱ Mix") + sw("k-band k-snow", "❄ Snow") + sw("k-band k-unc", "? Type uncertain (unshaded)") : `<span class="evc-key evc-type" data-type-summary="${tsum.mode}">${esc(tsum.text)}</span>`}${sw("k-gap", "No data: guidance missing, not 0%")}${hasBetween ? sw("k-between", "Gap: between your time slots, not in the event totals") : ""}${V.custom ? `<span class="evc-key" data-interval-note>Chance, amount and gusts: the hour ending at each time</span>` : ""}</p>`;
       if (s.key === "temp") return `<p class="evc-legend">${sw("k-line", "Temperature")}${sw("k-line k-dash", "Feels like")}</p>`;
       if (s.key === "wind") return `<p class="evc-legend">${sw("k-line", "Sustained wind")}${sw("k-line k-dash", "Gusts")}${sw("k-limit", "Venue gust limit")}</p>`;
-      return `<p class="evc-legend">${sw("k-tier k-t1", "Low")}${sw("k-tier k-t2", "Moderate")}${sw("k-tier k-t3", "High")}<span class="evc-key">Low is not zero</span></p>`;
+      return `<p class="evc-legend"><span class="evc-key">Model tier</span>${sw("k-tier k-t1", "Low")}${sw("k-tier k-t2", "Moderate")}${sw("k-tier k-t3", "High")}<span class="evc-key">NWS percentages rounded to the nearest 5%. Multi-hour values repeat within their forecast interval.</span></p>`;
     }
     draw();
     let frame = null;
