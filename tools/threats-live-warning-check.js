@@ -71,6 +71,7 @@ const DEV = { desktop: { viewport: { width: 1440, height: 900 } }, phone: { view
       check(`LIVE WARNING national (desktop): ${P.event} drawn; first item in Most urgent now is a warning (${r.firstText})`, r.found && r.drawn && r.firstId && /Warning/.test(r.firstText || "") && !errs.length, { r, errs });
       await ctx.close(); }
     // venue inside and just outside, desktop and phone (sheet closed)
+    let pendingWatch = null;
     for (const [where, pt] of [["inside", inP], ["outside", outP]]) { if (!pt) { check(`LIVE WARNING venue ${where}: no test point found`, false, null); continue; }
       for (const [d, o] of Object.entries(DEV)) { const q = `layers=${LAYER}&scope=venue&lat=${pt[1].toFixed(4)}&lon=${pt[0].toFixed(4)}&name=LIVE%20test%20(${where})&sheet=${d === "phone" ? "peek" : "open"}`;
         const { ctx, p, errs } = await open(o, q);
@@ -86,8 +87,9 @@ const DEV = { desktop: { viewport: { width: 1440, height: 900 } }, phone: { view
           await p.locator("#txPanelBody .px-bulletin summary").first().click().catch(() => {}); await shot(p, "1-detail-desktop"); out.warning.detail = { ...det, text: det.text.slice(0, 600) };
           check(`LIVE WARNING detail: headline, expiration equal to the source's (${P.expires}), relationship, official bulletin text (${det.bulletin} chars), source link`,
             Date.parse(det.expires) === Date.parse(P.expires) && /In effect at the venue/i.test(det.text) && det.bulletin > 100 && det.links.some((h) => /weather\.gov|alerts/.test(h)) && new RegExp(P.event).test(det.text), det);
-          // watch the open page for an update or the end
-          if (WATCH_MIN > 0) { const until = Date.now() + WATCH_MIN * 60e3, seen = []; let last = null;
+          // watch the open page for an update or the end: after every venue check (desktop and phone, inside and outside),
+          // so those run against this warning while it is still in effect
+          if (WATCH_MIN > 0) pendingWatch = async () => { const until = Date.now() + WATCH_MIN * 60e3, seen = []; let last = null;
             while (Date.now() < until) { await p.waitForTimeout(60e3);
               const s = await p.evaluate((key) => { const T = window.__threats, x = T.data.products.find((y) => y.kind === "warning" && String(y.id).startsWith(key)); T.S.sel = null; T.drawAll();
                 return { present: !!x, expires: x && x.expires, changed: !!(x && x.previous), notices: [...document.querySelectorAll(".px-notice")].map((n) => n.innerText.replace(/\s+/g, " ")).filter((t) => /cancelled|no longer listed|expired|upgraded/i.test(t)), drawn: (T.map.getSource("active")._data.features || []).filter((f) => f.properties.kind === "warning").length }; }, key);
@@ -96,9 +98,10 @@ const DEV = { desktop: { viewport: { width: 1440, height: 900 } }, phone: { view
             const ended = seen.find((x) => !x.present), upd = seen.find((x) => x.changed);
             if (ended) check(`LIVE WARNING ended while open: the venue says '${(ended.notices[0] || "").slice(0, 80)}'; the warning is no longer drawn`, ended.notices.some((t) => /cancelled by NWS|no longer listed|expired/i.test(t)), ended);
             if (upd) check(`LIVE WARNING updated while open: 'What changed' available (new expiration ${upd.expires})`, upd.changed, upd);
-            if (!ended && !upd) console.log(`  (no update or end within ${WATCH_MIN} min: those two checklist items stay open)`); }
+            if (!ended && !upd) console.log(`  (no update or end within ${WATCH_MIN} min: those two checklist items stay open)`); await ctx.close(); };
         }
-        await ctx.close(); } }
+        if (!(where === "inside" && d === "desktop" && pendingWatch)) await ctx.close(); } }
+    if (pendingWatch) await pendingWatch();
   } else console.log("section 1 skipped: no tornado or severe thunderstorm warning with a polygon is active");
 
   /* 2. a watch */

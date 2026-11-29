@@ -1,0 +1,229 @@
+{
+ "host": "https://claude-threats-em-combined.forecast-ops-beta.pages.dev",
+ "at": "2026-11-29T20:40:59.975Z",
+ "source": "docs/threats/live-checks/2026-11-29/LIVE-2026-11-29T2040Z-alerts.json",
+ "warning": {
+  "id": "urn:oid:2.49.0.1.840.0.4ba8eaeec812ce118683079f71469e86c7f7e92f.001.1",
+  "key": "KPAH.TO.W.0095.",
+  "event": "Tornado Warning",
+  "sender": "NWS Paducah KY",
+  "expires": "2026-11-29T15:00:00-06:00",
+  "ends": "2026-11-29T15:00:00-06:00",
+  "vtec": "/O.CON.KPAH.TO.W.0095.000000T0000Z-261129T2100Z/",
+  "inside": [
+   -87.55,
+   37.63375
+  ],
+  "outside": [
+   -87.27840937714895,
+   37.705
+  ],
+  "national": {
+   "found": "KPAH.TO.W.0095.2026",
+   "drawn": true,
+   "firstId": "KPAH.TO.W.0095.2026",
+   "firstText": "WARNINGTornado Warning Until 4:00 PM EST · 19 min left",
+   "warnings": 22
+  },
+  "venue": {
+   "inside-desktop": {
+    "brief": "AT LIVE TEST (INSIDE)\nTornado Warning in effect at the venue\nUntil 3:00 PM CST · 19 min left",
+    "peek": "Tornado Warning in effect at LIVE test (inside) | Until 3:00 PM CST · 19 min left | "
+   },
+   "inside-phone": {
+    "brief": "At LIVE test (inside)Tornado Warning 7 miles east of the venueThe venue is outside the warning area · until 3:30 PM CSTSevere Thunderstorm Warning 12 miles southeast of the venueThe venue is outside the warning area · until 3:30 PM CST",
+    "peek": "Tornado Warning 7 miles east of the venue | The venue is outside the warning area · until 3:30 PM CST | Severe Thunderstorm Warning 12 miles southeast of the venue · venue outside it"
+   },
+   "outside-desktop": {
+    "brief": "AT LIVE TEST (OUTSIDE)\nTornado Warning in effect at the venue\nUntil 3:30 PM CST · 29 min left\nSevere Thunderstorm Warning 14 miles south of the venue\nThe venue is outside the warning area · until 3:30 PM CST",
+    "peek": "Tornado Warning in effect at LIVE test (outside) | Until 3:30 PM CST · 29 min left | Severe Thunderstorm Warning 14 miles south of the venue · venue outside it"
+   },
+   "outside-phone": {
+    "brief": "At LIVE test (outside)Tornado Warning in effect at the venueUntil 3:30 PM CST · 29 min leftSevere Thunderstorm Warning 14 miles south of the venueThe venue is outside the warning area · until 3:30 PM CST",
+    "peek": "Tornado Warning in effect at LIVE test (outside) | Until 3:30 PM CST · 29 min left | Severe Thunderstorm Warning 14 miles south of the venue · venue outside it"
+   }
+  },
+  "detail": {
+   "id": "KPAH.TO.W.0095.2026",
+   "expires": "2026-11-29T21:00:00.000Z",
+   "text": "← Back WARNING Tornado Warning At 239 PM CST, a tornado producing storm was located over Robards, or 13 miles south of Henderson, moving northeast at 40 mph. Hazard Tornado observed · hail 0.00 in Area Daviess, KY; Henderson, KY; McLean, KY; Webster, KY Issued Sun, Nov 29, 2:39 PM CST 2039Z Expires Sun, Nov 29, 3:00 PM CST · 19 min left Venue In effect at the venue (LIVE test (inside)) Issued by NWS Paducah KY Source NWS alerts (api.weather.gov) Read the official bulletin NWS warnings, watches and advisories Checked 2:41 PM CST SPC Mesoscale Discussions Checked 2:41 PM CST via NOAA map service",
+   "links": [
+    "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.4ba8eaeec812ce118683079f71469e86c7f7e92f.001.1",
+    "https://api.weather.gov/alerts/active?event=Tornado%20Warning,Severe%20Thunderstorm%20Warning,Tornado%20Watch,Severe%20Thunderstorm%20Watch",
+    "https://www.spc.noaa.gov/products/md/",
+    "https://www.spc.noaa.gov/products/outlook/day1otlk.html",
+    "https://www.spc.noaa.gov/climo/reports/"
+   ],
+   "bulletin": 809
+  },
+  "watched": {
+   "minutes": 20,
+   "states": [
+    {
+     "at": "2026-11-29T20:42:16.447Z",
+     "present": true,
+     "expires": "2026-11-29T21:00:00.000Z",
+     "changed": true,
+     "notices": [],
+     "drawn": 1
+    },
+    {
+     "at": "2026-11-29T21:00:17.493Z",
+     "present": false,
+     "changed": false,
+     "notices": [
+      "Tornado Warning no longer listed by NWS at 3:00 PM CST. It was near the venue."
+     ],
+     "drawn": 2
+    }
+   ]
+  }
+ },
+ "watch": null,
+ "md": {
+  "service": [
+   {
+    "name": "MD 2474",
+    "popupinfo": "http://www.spc.noaa.gov/products/md/md2474.html",
+    "folderpath": "MD 2474 Active Till 2245 UTC",
+    "idp_filedate": 1795984686000
+   }
+  ],
+  "map": {
+   "n": 1,
+   "drawn": true,
+   "row": "SPC Mesoscale Discussions Checked 4:00 PM EST via NOAA map service",
+   "number": 2474,
+   "links": [
+    "https://www.spc.noaa.gov/products/md/md2474.html",
+    "https://www.spc.noaa.gov/products/md/md2474.html",
+    "https://www.spc.noaa.gov/products/md/",
+    "https://www.spc.noaa.gov/products/outlook/day1otlk.html",
+    "https://www.spc.noaa.gov/climo/reports/"
+   ]
+  }
+ },
+ "section1Satisfied": false,
+ "results": [
+  {
+   "check": "LIVE WARNING national (desktop): Tornado Warning drawn; first item in Most urgent now is a warning (WARNINGTornado Warning Until 4:00 PM EST · 19 min left)",
+   "pass": true,
+   "detail": {
+    "r": {
+     "found": "KPAH.TO.W.0095.2026",
+     "drawn": true,
+     "firstId": "KPAH.TO.W.0095.2026",
+     "firstText": "WARNINGTornado Warning Until 4:00 PM EST · 19 min left",
+     "warnings": 22
+    },
+    "errs": []
+   }
+  },
+  {
+   "check": "LIVE WARNING venue inside (desktop): 'In effect at the venue' (AT LIVE TEST (INSIDE) Tornado Warning in effect at the venue Until 3:00 PM CST · 19 min left)",
+   "pass": true,
+   "detail": {
+    "r": {
+     "brief": "AT LIVE TEST (INSIDE)\nTornado Warning in effect at the venue\nUntil 3:00 PM CST · 19 min left",
+     "peek": "Tornado Warning in effect at LIVE test (inside) | Until 3:00 PM CST · 19 min left | "
+    },
+    "errs": []
+   }
+  },
+  {
+   "check": "LIVE WARNING detail: headline, expiration equal to the source's (2026-11-29T15:00:00-06:00), relationship, official bulletin text (809 chars), source link",
+   "pass": true,
+   "detail": {
+    "id": "KPAH.TO.W.0095.2026",
+    "expires": "2026-11-29T21:00:00.000Z",
+    "text": "← Back WARNING Tornado Warning At 239 PM CST, a tornado producing storm was located over Robards, or 13 miles south of Henderson, moving northeast at 40 mph. Hazard Tornado observed · hail 0.00 in Area Daviess, KY; Henderson, KY; McLean, KY; Webster, KY Issued Sun, Nov 29, 2:39 PM CST 2039Z Expires Sun, Nov 29, 3:00 PM CST · 19 min left Venue In effect at the venue (LIVE test (inside)) Issued by NWS Paducah KY Source NWS alerts (api.weather.gov) Read the official bulletin NWS warnings, watches and advisories Checked 2:41 PM CST SPC Mesoscale Discussions Checked 2:41 PM CST via NOAA map service SPC Day 1 outlook Checked 2:41 PM CST SPC storm reports (preliminary, last 24 h) Checked 2:41 PM CST Live official feeds, fetched by your browser. Refreshes: warnings and MDs every minute, outlooks every 10 minutes. Times in Central Time (CST). A failed refresh never clears a product.",
+    "links": [
+     "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.4ba8eaeec812ce118683079f71469e86c7f7e92f.001.1",
+     "https://api.weather.gov/alerts/active?event=Tornado%20Warning,Severe%20Thunderstorm%20Warning,Tornado%20Watch,Severe%20Thunderstorm%20Watch",
+     "https://www.spc.noaa.gov/products/md/",
+     "https://www.spc.noaa.gov/products/outlook/day1otlk.html",
+     "https://www.spc.noaa.gov/climo/reports/"
+    ],
+    "bulletin": 809
+   }
+  },
+  {
+   "check": "LIVE WARNING ended while open: the venue says 'Tornado Warning no longer listed by NWS at 3:00 PM CST. It was near the venue.'; the warning is no longer drawn",
+   "pass": true,
+   "detail": {
+    "at": "2026-11-29T21:00:17.493Z",
+    "present": false,
+    "changed": false,
+    "notices": [
+     "Tornado Warning no longer listed by NWS at 3:00 PM CST. It was near the venue."
+    ],
+    "drawn": 2
+   }
+  },
+  {
+   "check": "LIVE WARNING updated while open: 'What changed' available (new expiration 2026-11-29T21:00:00.000Z)",
+   "pass": true,
+   "detail": {
+    "at": "2026-11-29T20:42:16.447Z",
+    "present": true,
+    "expires": "2026-11-29T21:00:00.000Z",
+    "changed": true,
+    "notices": [],
+    "drawn": 1
+   }
+  },
+  {
+   "check": "LIVE WARNING venue inside (phone): 'In effect at the venue' (Tornado Warning 7 miles east of the venue | The venue is outside the warning area · until 3:30 PM CST | Severe Thunderstorm Warning 12 miles)",
+   "pass": false,
+   "detail": {
+    "r": {
+     "brief": "At LIVE test (inside)Tornado Warning 7 miles east of the venueThe venue is outside the warning area · until 3:30 PM CSTSevere Thunderstorm Warning 12 miles southeast of the venueThe venue is outside the warning area · until 3:30 PM CST",
+     "peek": "Tornado Warning 7 miles east of the venue | The venue is outside the warning area · until 3:30 PM CST | Severe Thunderstorm Warning 12 miles southeast of the venue · venue outside it"
+    },
+    "errs": []
+   }
+  },
+  {
+   "check": "LIVE WARNING venue outside (desktop): 'N miles <dir> · the venue is outside the warning area' (AT LIVE TEST (OUTSIDE) Tornado Warning in effect at the venue Until 3:30 PM CST · 29 min left Severe Thunderstorm Warning 14 miles south of )",
+   "pass": true,
+   "detail": {
+    "r": {
+     "brief": "AT LIVE TEST (OUTSIDE)\nTornado Warning in effect at the venue\nUntil 3:30 PM CST · 29 min left\nSevere Thunderstorm Warning 14 miles south of the venue\nThe venue is outside the warning area · until 3:30 PM CST",
+     "peek": "Tornado Warning in effect at LIVE test (outside) | Until 3:30 PM CST · 29 min left | Severe Thunderstorm Warning 14 miles south of the venue · venue outside it"
+    },
+    "errs": []
+   }
+  },
+  {
+   "check": "LIVE WARNING venue outside (phone): 'N miles <dir> · the venue is outside the warning area' (Tornado Warning in effect at LIVE test (outside) | Until 3:30 PM CST · 29 min left | Severe Thunderstorm Warning 14 miles south of the venue)",
+   "pass": false,
+   "detail": {
+    "r": {
+     "brief": "At LIVE test (outside)Tornado Warning in effect at the venueUntil 3:30 PM CST · 29 min leftSevere Thunderstorm Warning 14 miles south of the venueThe venue is outside the warning area · until 3:30 PM CST",
+     "peek": "Tornado Warning in effect at LIVE test (outside) | Until 3:30 PM CST · 29 min left | Severe Thunderstorm Warning 14 miles south of the venue · venue outside it"
+    },
+    "errs": []
+   }
+  },
+  {
+   "check": "LIVE MD: row says how it was checked ('SPC Mesoscale Discussions Checked 4:00 PM EST via NOAA map service'); outline drawn; detail has number 2474 and an SPC bulletin link",
+   "pass": true,
+   "detail": {
+    "r": {
+     "n": 1,
+     "drawn": true,
+     "row": "SPC Mesoscale Discussions Checked 4:00 PM EST via NOAA map service",
+     "number": 2474,
+     "links": [
+      "https://www.spc.noaa.gov/products/md/md2474.html",
+      "https://www.spc.noaa.gov/products/md/md2474.html",
+      "https://www.spc.noaa.gov/products/md/",
+      "https://www.spc.noaa.gov/products/outlook/day1otlk.html",
+      "https://www.spc.noaa.gov/climo/reports/"
+     ]
+    },
+    "errs": []
+   }
+  }
+ ]
+}

@@ -1,0 +1,145 @@
+{
+ "@context": [
+  "https://geojson.org/geojson-ld/geojson-context.jsonld",
+  {
+   "@version": "1.1",
+   "wx": "https://api.weather.gov/ontology#",
+   "@vocab": "https://api.weather.gov/ontology#"
+  }
+ ],
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.4ba8eaeec812ce118683079f71469e86c7f7e92f.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -87.57,
+       37.61
+      ],
+      [
+       -87.59,
+       37.65
+      ],
+      [
+       -87.47,
+       37.8
+      ],
+      [
+       -87.27,
+       37.61
+      ],
+      [
+       -87.57,
+       37.61
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.4ba8eaeec812ce118683079f71469e86c7f7e92f.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.4ba8eaeec812ce118683079f71469e86c7f7e92f.001.1",
+    "areaDesc": "Daviess, KY; Henderson, KY; McLean, KY; Webster, KY",
+    "geocode": {
+     "SAME": [
+      "021059",
+      "021101",
+      "021149",
+      "021233"
+     ],
+     "UGC": [
+      "KYC059",
+      "KYC101",
+      "KYC149",
+      "KYC233"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/KYC059",
+     "https://api.weather.gov/zones/county/KYC101",
+     "https://api.weather.gov/zones/county/KYC149",
+     "https://api.weather.gov/zones/county/KYC233"
+    ],
+    "references": [
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.09bf839c48dbfc8cfb820c1865676c0a00a397b4.001.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.09bf839c48dbfc8cfb820c1865676c0a00a397b4.001.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-11-29T14:36:00-06:00"
+     }
+    ],
+    "sent": "2026-11-29T14:39:00-06:00",
+    "effective": "2026-11-29T14:39:00-06:00",
+    "onset": "2026-11-29T14:39:00-06:00",
+    "expires": "2026-11-29T15:00:00-06:00",
+    "ends": "2026-11-29T15:00:00-06:00",
+    "status": "Actual",
+    "messageType": "Update",
+    "category": "Met",
+    "severity": "Extreme",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Tornado Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Paducah KY",
+    "headline": "Tornado Warning issued November 29 at 2:39PM CST until November 29 at 3:00PM CST by NWS Paducah KY",
+    "description": "At 239 PM CST, a tornado producing storm was located over Robards, or\n13 miles south of Henderson, moving northeast at 40 mph.\n\nHAZARD...Damaging tornado.\n\nSOURCE...Radar confirmed tornado.\n\nIMPACT...Flying debris will be dangerous to those caught without\nshelter. Mobile homes will be damaged or destroyed. Damage\nto roofs, windows and vehicles will occur. Tree damage is\nlikely.\n\nLocations impacted include...\nSebree, Robards and Beech Grove.",
+    "instruction": "Move to an interior room on the lowest floor of a well-built building\naway from windows. If you are outdoors, in a mobile home, or in a\nvehicle, move to the closest substantial shelter and protect yourself\nfrom flying debris.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "SVSPAH"
+     ],
+     "WMOidentifier": [
+      "WWUS53 KPAH 292039"
+     ],
+     "NWSheadline": [
+      "TORNADO WARNING REMAINS IN EFFECT UNTIL 3 PM CST FOR WEST CENTRAL DAVIESS, SOUTHEASTERN HENDERSON, NORTHWESTERN MCLEAN AND NORTH CENTRAL WEBSTER COUNTIES"
+     ],
+     "eventMotionDescription": [
+      "2026-11-29T20:36:00-00:00...storm...243DEG...35KT...37.63,-87.58"
+     ],
+     "maxHailSize": [
+      "0.00"
+     ],
+     "tornadoDetection": [
+      "OBSERVED"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.CON.KPAH.TO.W.0095.000000T0000Z-261129T2100Z/"
+     ],
+     "eventEndingTime": [
+      "2026-11-29T15:00:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "SVS"
+     ],
+     "NationalWeatherService": [
+      "TOW"
+     ]
+    }
+   }
+  }
+ ],
+ "title": "Current watches, warnings, and advisories",
+ "updated": "2026-11-29T20:39:21+00:00"
+}
