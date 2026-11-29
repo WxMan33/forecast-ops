@@ -45,7 +45,7 @@ const layout = (p) => p.evaluate(() => { const dd = [...document.querySelectorAl
   try {
     for (const [dev, device] of [['phone', PHONE], ['desktop', DESK]]) {
       /* the closed helper: below the callouts; the warning and Next check sit exactly where they would without it */
-      { const { ctx, p, errors } = await open(browser, srv, { query: stadium + '&wx=ceremony&meta=a&alerts=warn', device }), L = await layout(p);
+      { const { ctx, p, errors } = await open(browser, srv, { query: stadium + '&wx=ceremony&meta=a&alerts=warn&thunder=1', device }), L = await layout(p);
         check(L.next === L.nextWithout && L.alert === L.alertWithout && L.helperTop >= L.next && !L.hs && !errors.length, `${dev} closed helper: warning (${L.alert} px) and Next check (${L.next} px) unchanged with or without it; helper starts below at ${L.helperTop} px`);
         const closed = await p.evaluate(() => { const b = document.querySelector('#askHelper .ask-open'); return { label: b.innerText.trim(), expanded: b.getAttribute('aria-expanded'), panel: document.getElementById('askPanel').hidden, mascot: !!b.querySelector('svg.ask-mascot'), anim: getComputedStyle(b.querySelector('svg')).animationName }; });
         check(closed.label === 'Ask Forecast Ops' && closed.expanded === 'false' && closed.panel && closed.mascot && closed.anim === 'none', `${dev} closed helper: a still mascot and a visible "Ask Forecast Ops" button; the panel stays shut until tapped`);
@@ -61,6 +61,8 @@ const layout = (p) => p.evaluate(() => { const dd = [...document.querySelectorAl
         check(/Rain is most likely [0-9–: APM]+, during (the event|gates)/.test(t.text) && t.warn && t.warnFirst, `${dev} stadium: rain timing, after the warning (${t.text.slice(0, 170)})`);
         const g = await ask(p, 'Is it going to rain before gates?');
         check(g.kind === 'rain-gap' && /before gates open, during setup \(12–4 PM\)/.test(g.text) && /these hours are part of your schedule \(setup\) and count in the event totals/.test(g.text) && !/outside your scheduled slots|not in the event totals/.test(g.text), `${dev} stadium: before gates, scheduled setup hours counted as scheduled (${g.text.slice(0, 200)})`);
+        const lightning = await ask(p, 'Could there be lightning during the game?');
+        check(lightning.warnFirst && lightning.kind === 'lightning-forecast' && /NWS thunder chance for the game/.test(lightning.text) && /30% · 5–8 PM/.test(lightning.text) && !/90%/.test(lightning.text) && /Multi-hour values are listed once/.test(lightning.text) && /no live strike feed/.test(lightning.text) && lightning.links.includes('#opsHandoff'), `${dev} stadium: game-only probabilities and a separate live monitoring link (${lightning.text})`);
         check(!errors.length, `${dev} stadium: no page errors ${errors.join('; ')}`); await ctx.close(); }
       /* single-window reception */
       { const { ctx, p } = await open(browser, srv, { query: E({ n: 'Smith reception', t: { start: `${D}T18:00`, end: `${D}T22:00` }, s: [['Reception', `${D}T18:00`, `${D}T22:00`]] }) + '&wx=evening&meta=a', device }), a = await ask(p, 'How much rain during the event?');
@@ -109,6 +111,8 @@ const layout = (p) => p.evaluate(() => { const dd = [...document.querySelectorAl
         const s = await ask(p, 'Is it safe to stay outside with lightning?');
         check(w.warnFirst && /Flash Flood Warning in effect until .* Follow it first\. NWS forecast for this venue ↗/.test(w.text) && !/NWS bulletin/.test(w.text) && /Gusts reach your 25 mph limit during your scheduled hours, 3–7 PM, up to 31 mph\./.test(w.text), `${dev} sunny and gusty with a warning: warning first, then gusts against the venue limit (${w.text.slice(0, 220)})`);
         check(/follow your venue.s weather policy, live lightning detection and NWS warnings/.test(s.text) && /can.t give an all-clear/.test(s.text), `${dev} safety question: points to the venue policy and live monitoring, no all-clear`);
+        const noLightning = await ask(p, 'Could there be lightning?');
+        check(noLightning.warnFirst && /No NWS thunder probabilities are available/.test(noLightning.text) && !/0%/.test(noLightning.text), `${dev} no NWS thunder grid: missing probabilities do not read as zero`);
         const f = await ask(p, 'What should I wear?');
         check(f.kind === 'fallback' && /Try one of the examples/.test(f.text), `${dev} out-of-scope question: suggests what it can answer`); await ctx.close(); }
     }

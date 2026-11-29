@@ -38,6 +38,12 @@
   const sunny = wx === "dry" || wx === "sunny-wind";
   const NW = { ok: true, office: "ILN", gridX: 36, gridY: 38, hourly: [], periods: [{ s: t0 + 30 * H, e: t0 + 42 * H, name: "Tomorrow", short: sunny ? "Mostly sunny" : "Chance of showers", temp: 67, pop: sunny ? 5 : 50 },
     { s: t0 + 42 * H, e: t0 + 54 * H, name: "Tomorrow night", short: "Mostly cloudy", temp: 52, pop: 20 }] };
+  if (q.has("thunder")) {
+    const start = (h) => new Date(C.time.toUtc(`${tomorrow}T${h}:00`, tz)).toISOString();
+    NW.parts = { grid: { properties: { probabilityOfThunder: { uom: "wmoUnit:percent", values: [
+      { validTime: `${start("12")}/PT3H`, value: 90 }, { validTime: `${start("15")}/PT2H`, value: 10 }, { validTime: `${start("17")}/PT3H`, value: 30 }
+    ] } } } };
+  }
   /* &meta=a|b: model run times as two browsers might hold them (synthetic): the next model update differs, the
      schedule's operational check must not */
   const mk = q.get("meta"), runAgo = mk === "a" ? 1 : mk === "b" ? 4.5 : null;

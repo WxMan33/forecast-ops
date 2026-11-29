@@ -67,4 +67,18 @@ const DRY = /No measurable rain|isn.t expected|Little or no rain|\b0%/;
   ok(/>NWS forecast for this venue ↗</.test(A.html(noUrl, tz)) && !/NWS bulletin/.test(A.html(noUrl, tz)), "the rendered fallback link never says bulletin");
   eq([withUrl.warning[0].label, withUrl.warning[0].url], ["NWS bulletin", "https://api.weather.gov/alerts/urn:oid:sample"], "the alert's own link is the bulletin");
   eq(noLoc.warning[0].label, "weather.gov", "no venue: weather.gov, labelled as such"); }
+{
+  const phases = [{ key: "setup", label: "Setup", startMs: U(9), endMs: U(11.5) }, { key: "event", label: "Event", startMs: U(13), endMs: U(17) }];
+  const g = (hour, dur, value) => ({ validTime: `${new Date(U(hour)).toISOString()}/PT${dur}H`, value });
+  const nw = { parts: { grid: { properties: { probabilityOfThunder: { values: [g(9, 3, 90), g(12, 3, 20), g(15, 1, 0), g(16, 1, null)] } } } } };
+  const x = { ...sx, b: { phases }, C: Core, ctx: { nws: nw }, tz };
+  const a = A.answer("Could there be lightning during the game?", x);
+  eq(a.forecast, [{ time: "12–3 PM", value: "20%" }, { time: "3–4 PM", value: "0%" }], "game odds preserve the source interval and verified zero; setup and missing values are excluded");
+  ok(/Some scheduled hours have no NWS thunder probability/.test(a.why), "partial coverage is called out");
+  ok(/no live strike feed/.test(a.observed) && a.links.some((l) => l.href === '#opsHandoff'), "the forecast has a separate observed status and live monitoring link");
+  ok(A.html(a, tz).indexOf("Flash Flood Warning") < A.html(a, tz).indexOf("NWS thunder chance"), "the active warning still comes first");
+  const missing = A.answer("Could there be lightning during the game?", { ...x, ctx: {} });
+  ok(!missing.forecast.length && /No NWS thunder probabilities/.test(missing.lead), "missing grids give no fabricated odds");
+  eq(A.answer("Lightning this weekend?", { ...x, multiDayAll: true }).kind, "which-day", "choose a day for a broad multi-day lightning question");
+}
 console.log(`ok - ${n} ask checks passed`);

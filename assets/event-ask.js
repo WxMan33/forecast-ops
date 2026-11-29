@@ -13,7 +13,7 @@
   const H = 3600e3, fin = Number.isFinite;
   const URGENT = /Warning$/i;
   const LINKS = { hourly: { href: "#secHourly", label: "Hourly chart" }, rain: { href: "#keys", label: "Rain summary" }, phases: { href: "#secPhases", label: "By phase" },
-    alerts: { href: "#alerts", label: "Official alerts" }, next: { href: "#keys", label: "Next check" }, schedule: { href: "#secTimeline", label: "Schedule" } };
+    alerts: { href: "#alerts", label: "Official alerts" }, monitoring: { href: "#opsHandoff", label: "Live lightning monitoring in OPE" }, next: { href: "#keys", label: "Next check" }, schedule: { href: "#secTimeline", label: "Schedule" } };
   const clock = (ms, tz) => new Date(ms).toLocaleTimeString("en-US", { timeZone: tz, hour: "numeric", minute: new Date(ms).getUTCMinutes() ? "2-digit" : undefined });
   const span = (a, z, tz) => { const x = clock(a, tz), y = clock(z, tz), ax = x.split(" "), ay = y.split(" "); return ax[1] && ax[1] === ay[1] ? `${ax[0]}–${y}` : `${x}–${y}`; };
   const day = (ms, tz) => new Date(ms).toLocaleDateString("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric" });
@@ -175,18 +175,45 @@
     const L = X.lightning;
     return { kind: "safety", lead: `${dayNote(X)}For lightning and other safety calls, follow your venue's weather policy, live lightning detection and NWS warnings on the day.`, why: `${L ? `Forecast lightning potential for your event is ${L.toLowerCase()}; that is forecast potential, not detected lightning. ` : ""}I can't give an all-clear.`, links: [LINKS.alerts, LINKS.hourly] };
   }
+  function lightningForecast(X, q) {
+    const slots = slotsNamed(q, X.b.phases);
+    if (X.multiDayAll && slots.length !== 1) return slots.length > 1 ? whichDay(X, slots)
+      : { kind: "which-day", lead: "Which day do you want the lightning forecast for?", why: "Pick a day above, then ask again.", links: [] };
+    const game = /\bgame\b/.test(norm(q)), slot = slots[0] || (game ? mainOf(X.b) : null);
+    const windows = slot ? [slot] : X.b.phases;
+    const where = slot ? (game && slot.label === "Event" ? "the game" : named(slot)) : "your scheduled hours";
+    const grid = X.C.nws.onAxis(X.ctx.nws, []);
+    const available = (grid?.thunderIv || []).filter((v) => fin(v.v) && v.v >= 0 && v.v <= 100 && v.e > v.s).sort((a, b) => a.s - b.s);
+    const matches = available.filter((v) => windows.some((p) => v.s < p.endMs && v.e > p.startMs));
+    const incomplete = windows.some(({ startMs, endMs }) => {
+      let through = startMs;
+      for (const v of matches) if (v.s <= through && v.e > through) through = v.e;
+      return through < endMs;
+    });
+    const forecast = matches.map(({ s, e, v }) => ({ value: `${v}%`, time: day(s, X.tz) === day(e, X.tz) ? span(s, e, X.tz)
+      : `${day(s, X.tz)} at ${clock(s, X.tz)} to ${day(e, X.tz)} at ${clock(e, X.tz)}` }));
+    const status = X.ctx.nws?.status;
+    const availability = [matches.length && "NWS publishes these values in forecast intervals. Multi-hour values are listed once.",
+      matches.length && incomplete && "Some scheduled hours have no NWS thunder probability.",
+      matches.length && status?.stale?.grid && "The NWS grid may be stale."].filter(Boolean).join(" ");
+    return { kind: "lightning-forecast", lead: matches.length ? `${dayNote(X)}NWS thunder chance for ${where}` : `${dayNote(X)}No NWS thunder probabilities are available for ${where}.`,
+      forecast, observed: "Observed lightning: this briefing has no live strike feed, so it can’t verify a count within 25 miles.",
+      why: `${availability ? availability + " " : ""}Use live lightning detection and your venue’s weather policy for decisions on site.`,
+      links: [LINKS.hourly, LINKS.alerts, ...(X.ev?.loc && !X.ev.loc.approximate ? [LINKS.monitoring] : [])] };
+  }
   function whichDay(X, slots) {
     return { kind: "which-day", lead: `${slots[0].label} is on more than one day. Which day do you mean?`, why: "Pick a day above, then ask again.", ask: slots.map((p) => day(p.startMs, X.tz)), links: [] };
   }
   function fallback() {
     return { kind: "fallback", lead: "I can answer questions about rain, wind and your schedule for this event.", why: "Try one of the examples below, or ask about a slot by name.", links: [] };
   }
-  const SUGGEST = ["How much rain during the event?", "When will rain likely arrive?", "Will wind be a problem?", "Should we move indoors?"];
+  const SUGGEST = ["How much rain during the event?", "When will rain likely arrive?", "Could there be lightning during the event?", "Will wind be a problem?", "Should we move indoors?"];
 
   /* ---------- the question ---------- */
   function intent(q) {
     const n = norm(q);
-    if (/\b(lightning|thunder|safe|safety|tornado|evacuat)/.test(n)) return "safety";
+    if (/\b(safe|unsafe|safety|tornado|evacuat|all clear|resume|stop play)/.test(n)) return "safety";
+    if (/\b(lightning|thunder(?:storms?)?|strikes?)\b/.test(n)) return "lightning-forecast";
     if (/\b(move|moving|indoors|inside|tent|tents|cancel|postpone|backup|plan b|relocate)\b/.test(n)) return "decision";
     if (/\b(wind|windy|gust|gusts|breez)/.test(n)) return "wind";
     if (/\b(how much|how wet|total|amount|inches|accumulat)/.test(n) && /\b(rain|wet|precip|water)/.test(n)) return "rain-amount";
@@ -196,7 +223,7 @@
   function answer(question, X) {
     const q = String(question || "").trim(); if (!q) return null;
     const kind = intent(q), urgent = (X.alerts || []).filter((a) => URGENT.test(a.event || ""));
-    const out = !kind ? fallback() : kind === "safety" ? safety(X) : kind === "decision" ? decision(X, q) : kind === "wind" ? wind(X, q) : kind === "rain-amount" ? rainAmount(X, q) : rainTiming(X, q);
+    const out = !kind ? fallback() : kind === "safety" ? safety(X) : kind === "lightning-forecast" ? lightningForecast(X, q) : kind === "decision" ? decision(X, q) : kind === "wind" ? wind(X, q) : kind === "rain-amount" ? rainAmount(X, q) : rainTiming(X, q);
     /* the bulletin itself when the alert carries its link; otherwise say what the link opens instead */
     if (urgent.length) out.warning = urgent.map((a) => { const own = a.url && /^https?:/.test(a.url), loc = X.ev && X.ev.loc;
       return { event: a.event, ends: a.ends ? Date.parse(a.ends) : null, url: own ? a.url : loc ? `https://forecast.weather.gov/MapClick.php?lat=${loc.lat}&lon=${loc.lon}` : "https://www.weather.gov",
@@ -217,7 +244,8 @@
     if (!a) return "";
     const warn = (a.warning || []).map((w) => `<p class="ask-warn" role="alert"><b>${esc(w.event)} in effect</b>${w.ends ? ` until ${esc(clock(w.ends, tz))}` : ""}. Follow it first. <a href="${esc(w.url)}" target="_blank" rel="noopener">${esc(w.label || "NWS bulletin")} ↗</a></p>`).join("");
     const links = (a.links || []).map((l) => `<a href="${esc(l.href)}" data-ask-link>${esc(l.label)}</a>`).join(" · ");
-    return `${warn}<p class="ask-lead">${esc(a.lead)}</p>${a.why ? `<p class="ask-why">${esc(a.why)}</p>` : ""}${a.ask && a.ask.length ? `<p class="ask-why">${a.ask.map(esc).join(" · ")}</p>` : ""}${links ? `<p class="ask-links">${links}</p>` : ""}`;
+    const forecast = a.forecast?.length ? `<ul class="ask-forecast">${a.forecast.map((x) => `<li><b>${esc(x.value)}</b> · ${esc(x.time)}</li>`).join("")}</ul>` : "";
+    return `${warn}<p class="ask-lead">${esc(a.lead)}</p>${forecast}${a.observed ? `<p class="ask-why">${esc(a.observed)}</p>` : ""}${a.why ? `<p class="ask-why">${esc(a.why)}</p>` : ""}${a.ask && a.ask.length ? `<p class="ask-why">${a.ask.map(esc).join(" · ")}</p>` : ""}${links ? `<p class="ask-links">${links}</p>` : ""}`;
   }
   /* mount(host, { getX, onLink }) -> { update(key) }: update(key) clears the answer when the event, venue or day changes */
   function mount(host, { getX, onLink } = {}) {
