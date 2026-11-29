@@ -511,8 +511,9 @@
   }
   function hourGrid(V, now, res) {
     const G = window.HourlyGrid;
-    /* NWS hourly weather wording by hour, as a second opinion on precipitation type in the chart */
-    let nwsTypes = []; try { const ax = res && res.NW && res.NW.ok ? window.OpsCore.nws.onAxis(res.NW, V.span) : null; nwsTypes = (ax && ax.ptype) || []; } catch (e) { nwsTypes = []; }
+    /* Keep the original NWS thunder intervals beside the hourly precipitation type. */
+    let nwsAxis = null; try { if (res?.NW?.ok) nwsAxis = C.nws.onAxis(res.NW, V.span); } catch (e) { /* the charts can still draw model guidance */ }
+    const nwsTypes = nwsAxis?.ptype || [], nwsThunder = nwsAxis?.thunderIv || [];
     if (chartController) chartController.destroy();
     const showHour = (ms) => { const i = V.span.indexOf(ms), d = $("evGridDetail"); if (i < 0) { d.hidden = true; return; } d.hidden = false; d.innerHTML = V.detail(i); };
     const pick = (ms) => (fin(ms) ? Math.min(V.span[V.span.length - 1], Math.max(V.span[0], Math.floor(ms / H) * H)) : V.span[0]);
@@ -520,7 +521,7 @@
     const grid = G.render($("evGrid"), { axis: V.axis, rows: V.rows, selected: sel0, now, label: "Event hour by hour", caption: C.event.hasSlots(ev) ? "Event weather hour by hour, across your time slots" : "Event weather hour by hour, setup through teardown",
       onSelect: (ms) => { if (bus) bus.set(ms, "grid"); showHour(ms); } });
     $("evGridLegend").innerHTML = `<p class="bx-note">Swipe for more hours · tap an hour for details.</p><details class="bx-more"><summary>How to read these hours</summary>${G.legend(V.legend)}<p class="bx-note">${esc(V.note)}</p><p class="bx-note">Follow NWS warnings and your venue's lightning policy for live decisions.</p></details>`;
-    chartController = window.EventHourlyCharts.render($("evCharts"), { view: V, selected: sel0, tz: ev.tz, gustLimit: ev.gust || 25, nwsTypes, onSelect: ms => { if (bus) bus.set(ms, "variable-charts"); showHour(ms); } });
+    chartController = window.EventHourlyCharts.render($("evCharts"), { view: V, selected: sel0, tz: ev.tz, gustLimit: ev.gust || 25, nwsTypes, nwsThunder, onSelect: ms => { if (bus) bus.set(ms, "variable-charts"); showHour(ms); } });
     /* the dashboard under the callouts: the same view, the same selected hour */
     if (dashController) dashController.destroy();
     $("evDash").hidden = false;
