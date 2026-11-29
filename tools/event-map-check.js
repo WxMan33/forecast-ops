@@ -10,7 +10,7 @@ const fs = require('node:fs'), path = require('node:path'), http = require('node
 const root = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(require('node:os').tmpdir(), 'event-map')); fs.mkdirSync(out, { recursive: true });
 const FIX = fs.readFileSync(path.join(root, 'tests/fixtures/event-winter-data.js'), 'utf8');
 /* the winter sample stubs the map out of its design sample; this check puts the real map panel back */
-const PAGE_JS = () => 'window.__realMapPanel = BetaUI.mapPanel;\n' + FIX + '\nBetaUI.mapPanel = window.__realMapPanel;\n' + fs.readFileSync(path.join(root, 'assets/beta-event.js'), 'utf8');
+const PAGE_JS = (fixture) => 'window.__realMapPanel = BetaUI.mapPanel;\n' + fixture + '\nBetaUI.mapPanel = window.__realMapPanel;\n' + fs.readFileSync(path.join(root, 'assets/beta-event.js'), 'utf8');
 const MAPFIX = path.join(root, 'tests/fixtures/maps/2026110500'), BASE_MAN = JSON.parse(fs.readFileSync(path.join(MAPFIX, 'manifest.json'), 'utf8'));
 const H = 3600e3, NY = 'America/New_York';
 const server = http.createServer((req, res) => { const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\//, ''); const file = path.resolve(root, rel || 'event-beta.html');
@@ -54,14 +54,14 @@ async function routeMaps(r) {
   await r.fulfill({ status: 404, body: '' }); return true;
 }
 
-async function open(browser, base, { device = DESK, theme = 'light' } = {}) {
+async function open(browser, base, { device = DESK, theme = 'light', fixture = FIX } = {}) {
   const ctx = await browser.newContext({ ...device, timezoneId: NY }), p = await ctx.newPage(), errors = [];
   p.on('pageerror', (e) => errors.push(e.message));
   await p.addInitScript((t) => { localStorage.setItem('ops_theme', JSON.stringify(t)); localStorage.setItem('beta_analytics_optout', '1'); }, theme);
   await ctx.route('**/*', async (r) => { const u = new URL(r.request().url());
     if (await routeMaps(r)) return;
     if (u.origin !== base) return r.fulfill({ status: 200, body: '' });
-    if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: PAGE_JS() });
+    if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: PAGE_JS(fixture) });
     return r.continue(); });
   await p.goto(`${base}/event-beta.html`);
   await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 30000 });
@@ -234,6 +234,28 @@ const shot = async (p, name) => { await p.evaluate(() => document.querySelectorA
     await p.click('[data-mode="full"]'); await p.waitForTimeout(400); const y = await state(p);
     check(!y.disabled && span(y)[1] === at('09:00'), 'Full run still lets you scrub the run');
     check(!errors.length, 'no page errors' + (errors.length ? ': ' + errors.join('; ') : ''));
+    await ctx.close();
+  }
+  /* Gates can open between model frames. Its tick should be under the thumb after tapping the chip. */
+  const halfHourGates = FIX.replace('T13:00`, gates: `${tomorrow}T17:00`, start: `${tomorrow}T19:30`, end: `${tomorrow}T21:30`, teardown: `${tomorrow}T23:30',
+    'T09:00`, gates: `${tomorrow}T11:30`, start: `${tomorrow}T13:00`, end: `${tomorrow}T16:00`, teardown: `${tomorrow}T18:00');
+  RUNS = [runTo(at('18:00'))];
+  for (const [name, device] of [['desktop', DESK], ['phone', PHONE]]) {
+    const { ctx, p, errors } = await open(browser, base, { device, fixture: halfHourGates });
+    for (const [part, time] of [['gates', '11:00'], ['setup', '09:00'], ['event', '13:00'], ['teardown', '16:00']]) {
+      await p.locator(`#mpChips [data-part="${part}"]`).click();
+      await p.waitForFunction((ms) => +document.getElementById('map').dataset.mapValid === ms, at(time));
+      const x = await state(p), offset = await p.evaluate((key) => {
+        const sl = document.getElementById('mpSlider'), tick = document.querySelector(`#mpTrack [data-part="${key}"]`);
+        if (!tick) return Infinity;
+        const r = sl.getBoundingClientRect(), t = tick.getBoundingClientRect(), thumb = parseFloat(getComputedStyle(sl).getPropertyValue('--th'));
+        const f = (+sl.value - +sl.min) / (+sl.max - +sl.min);
+        return Math.abs(t.left + t.width / 2 - (r.left + thumb / 2 + f * (r.width - thumb)));
+      }, part);
+      check(x.nowMs === at(time) && offset <= 1, `${name}: ${part} tick lines up with the ${time} frame (${offset.toFixed(2)} px)`);
+      if (part === 'gates') check(/Gates at 11:30 AM \(hourly model frame\)/.test(x.now) && /Gates at 11:30 AM/.test(x.valuetext), `${name}: the readout distinguishes the 11 AM frame from the 11:30 AM gate time`);
+    }
+    check(!errors.length, `${name}: no page errors jumping to the event parts`);
     await ctx.close();
   }
   await browser.close(); server.close();
