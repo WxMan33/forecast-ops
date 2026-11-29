@@ -74,6 +74,18 @@ const layout = (p) => p.evaluate(() => { const dd = [...document.querySelectorAl
         if (dev === 'phone') await capture(p, path.join(out, 'phone-answer-ceremony.png'));
         const d = await ask(p, 'Should I move the wedding indoors?');
         check(d.kind === 'decision' && /^.*I’?'?d get the indoor backup ready\. The most likely rain window, 4–5 PM, overlaps your 4 PM Outdoor ceremony\. Check the hourly chart again at your 3:30 PM check, before Outdoor ceremony\./.test(d.text) && /What would change this/.test(d.text), `${dev} wedding: move indoors (${d.text.slice(0, 220)})`);
+        /* "what if I move the ceremony from 4 to 5 PM?": both windows side by side from the same loaded forecast; nothing saved */
+        const before = await p.evaluate(() => JSON.stringify(localStorage) + location.search);
+        const wi = await ask(p, 'What if I move the ceremony from 4 to 5 PM?');
+        const tbl = await p.evaluate(() => { const t = document.querySelector('#askHelper .ask-compare'); if (!t) return null; const r = t.getBoundingClientRect();
+          return { head: [...t.querySelectorAll('thead th')].map((x) => x.innerText.trim()), rows: [...t.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((c) => c.innerText.trim())), right: r.right, card: document.getElementById('askHelper').querySelector('.ask-panel').getBoundingClientRect().right, spill: [...t.querySelectorAll('th, td')].filter((c) => { const g = document.createRange(); g.selectNodeContents(c); return g.getBoundingClientRect().right > c.getBoundingClientRect().right + 1; }).length, vw: document.documentElement.clientWidth, sx: document.documentElement.scrollWidth > document.documentElement.clientWidth }; });
+        const after = await p.evaluate(() => JSON.stringify(localStorage) + location.search);
+        const row = (l) => (tbl && tbl.rows.find((x) => x[0] === l)) || [];
+        check(wi.kind === 'what-if' && /Outdoor ceremony at 4–4:30 PM compared with 5–5:30 PM\. Your schedule isn.t changed\./.test(wi.text) && /overlap Reception \(5–10 PM\)/.test(wi.text), `${dev} wedding what-if: side by side, schedule untouched, overlap named (${wi.text.slice(0, 200)})`);
+        check(tbl && tbl.head[1] === 'Now, 4–4:30 PM' && tbl.head[2] === 'If moved, 5–5:30 PM' && /^up to \d+%$/.test(row('Rain chance, likeliest hour')[1]) && /^0\.1\d in$/.test(row('Rain amount')[1]) && /^(less than 0\.01 in|0\.0\d in)$/.test(row('Rain amount')[2]), `${dev} wedding what-if: the rain the ceremony would miss by moving (${JSON.stringify(tbl && tbl.rows)})`);
+        check(before === after, `${dev} wedding what-if: read-only, nothing saved or changed`);
+        check(tbl && tbl.right <= tbl.card && !tbl.spill && !tbl.sx, `${dev} wedding what-if: the comparison fits inside the panel: no cell spills, no sideways scroll (${tbl && JSON.stringify({ right: tbl.right, card: tbl.card, spill: tbl.spill })})`);
+        if (dev === 'phone') await capture(p, path.join(out, 'phone-answer-whatif.png'));
         check(extReq.length === n0, `${dev} wedding: answers make no weather request (${extReq.length - n0})`); await ctx.close(); }
       /* the same wedding with rain only in the gap before the ceremony */
       { const { ctx, p } = await open(browser, srv, { query: wedding + '&wx=gap&meta=a', device });

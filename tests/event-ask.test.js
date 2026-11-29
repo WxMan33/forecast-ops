@@ -39,7 +39,7 @@ const Core = require("../assets/ops-core.js"), H = 3600e3, tz = "America/New_Yor
 const wed = [{ key: "s1", label: "Vendor setup", startMs: U(13), endMs: U(15) }, { key: "event", label: "Outdoor ceremony", startMs: U(16), endMs: U(16.5) }, { key: "s3", label: "Reception", startMs: U(17), endMs: U(22) }];
 const Cx = { event: Core.event, blend: { windowRow: (B, ws, idx, acc) => ({ qpf: acc.reduce((t, i) => t + B.q[i], 0), qpfR: null }) } };
 /* hours ending at each label from 12 PM to 10 PM; o: { [label hour]: { qpf, pop } } overrides, null = not in the guidance */
-function mk(o = {}) { const hrs = [], q = []; for (let k = 12; k <= 22; k++) { const v = { qpf: 0, pop: 10, ...(o[k] || {}) }; q.push(v.qpf); hrs.push({ ms: U(k), i: hrs.length, state: "ok", temp: 60, gust: 12, qpf: v.qpf, pop: v.pop }); } return { hrs, q }; }
+function mk(o = {}) { const hrs = [], q = []; for (let k = 12; k <= 22; k++) { const v = { qpf: 0, pop: 10, ...(o[k] || {}) }; q.push(v.qpf); hrs.push({ ms: U(k), i: hrs.length, state: "ok", temp: 60, gust: v.gust ?? 12, qpf: v.qpf, pop: v.pop }); } return { hrs, q }; }
 function X(phases, o, extra = {}) { const { hrs, q } = mk(o), spans = phases.map((p) => ({ s: p.startMs, e: p.endMs }));
   return { C: Cx, S: { precipTimingIn: () => ({}) }, ctx: { B: { q } }, b: { custom: true, phases, spans, all: { startMs: phases[0].startMs, endMs: phases[phases.length - 1].endMs, spans, gaps: 1 }, concerns: [], coverage: "full" }, V: { hrs, totals: { qpf: q.reduce((t, x) => t + (x || 0), 0), gap: 0 } }, tz, alerts: [], ...extra }; }
 const DRY = /No measurable rain|isn.t expected|Little or no rain|\b0%/;
@@ -85,4 +85,40 @@ const DRY = /No measurable rain|isn.t expected|Little or no rain|\b0%/;
   eq(odd.forecast.map((f) => f.value), ["<5%", "5%", "15%", "0%"], "thunder chances: <5% for a small chance, nearest 5 otherwise, a verified zero stays 0%");
   ok(!/\b0%/.test(A.answer("Will it rain during the ceremony?", X(wed, { 17: { qpf: 0.12, pop: 2 } })).lead), "a small rain chance reads <5%, never 0%");
 }
+/* ---------- "What if I move the ceremony from 4 to 5 PM?": read-only comparison (synthetic hours) ---------- */
+{ for (const [q, k] of [["What if I move the ceremony from 4 to 5 PM?", "what-if"], ["What if we push the ceremony an hour later?", "what-if"], ["Move the reception to 6:30", "what-if"],
+    ["What if the game started 30 minutes earlier?", "what-if"], ["Should I move the wedding indoors?", "decision"], ["Can we move it to the tent?", "decision"], ["How much rain in 2 hours?", "rain-amount"]]) eq(A.intent(q), k, `intent: ${q}`);
+  /* the slot's hours through any window: a stand-in for HourlyModel.blendHours that serves the synthetic hours, and
+     reports hours outside them as beyond the loaded guidance */
+  const W = (o, extra = {}) => { const x = X(wed, o, extra); x.C = { ...x.C, time: Core.time, nws: Core.nws }; x.M = { blendHours: (C, B, ws, opts, list) => list.map((L) => x.V.hrs.find((h) => h.ms === L) || { ms: L, state: "beyond" }) }; x.thr = { gust: 25 }; return x; };
+  const wx = W({ 17: { qpf: 0.12, pop: 70 } });
+  const m = A.answer("What if I move the ceremony from 4 to 5 PM?", wx), r = (w) => Object.fromEntries(w.compare.rows.map((x) => [x.label, [x.now, x.moved]]));
+  eq(m.kind, "what-if"); ok(/^Outdoor ceremony at 4–4:30 PM compared with 5–5:30 PM\. Your schedule isn't changed\.$/.test(m.lead), `side by side, schedule untouched (${m.lead})`);
+  eq(m.compare.head, ["Now, 4–4:30 PM", "If moved, 5–5:30 PM"], "column heads name both windows");
+  eq(r(m)["Rain chance, likeliest hour"], ["up to 70%", "up to 10%"], "rain chance now and moved");
+  eq(r(m)["Rain amount"], ["0.12 in", "less than 0.01 in"], "rain amount now and moved");
+  ok(/overlap Reception \(5–10 PM\)/.test(m.why), `the move's overlap with another slot is said (${m.why})`);
+  ok(!/better|safer|recommend|should/i.test(m.lead + m.why), "a comparison, not a recommendation");
+  eq(A.answer("What if we push the ceremony an hour later?", wx).compare.head, m.compare.head, "an hour later: the same comparison");
+  eq(A.answer("What if I move the ceremony to 5?", wx).compare.head[1], "If moved, 5–5:30 PM", "no AM/PM: the reading nearest the slot's own start");
+  eq(A.answer("What if the ceremony started 30 minutes earlier?", wx).compare.head[1], "If moved, 3:30–4 PM", "minutes earlier");
+  /* missing values at the new time are "not available", never zero; a time beyond the loaded hours says so */
+  const gap = A.answer("What if I move the ceremony to 5 PM?", W({ 18: { qpf: null, pop: null } }));
+  eq(r(gap)["Rain chance, likeliest hour"][1], "not available"); eq(r(gap)["Rain amount"][1], "not available"); ok(/"not available" is not zero/.test(gap.why), "missing values named");
+  const late = A.answer("What if I move the ceremony to 11 PM?", wx);
+  ok(r(late)["Peak gust"][1] === "not available" && /outside the loaded forecast hours/.test(late.why), `beyond the loaded hours (${late.why})`);
+  /* gusts against the venue limit, and NWS thunder chances from the grid intervals that overlap each window */
+  const gx = W({ 18: { gust: 31 } }); gx.ctx.nws = { parts: { grid: { properties: { probabilityOfThunder: { values: [{ validTime: `${new Date(U(15)).toISOString()}/PT2H`, value: 60 }, { validTime: `${new Date(U(17)).toISOString()}/PT1H`, value: 20 }] } } } } };
+  const g = A.answer("What if I move the ceremony to 5 PM?", gx);
+  eq(r(g)["Peak gust"], ["up to 12 mph", "up to 31 mph (at or above your 25 mph limit)"], "gusts against the venue limit");
+  eq(r(g)["NWS thunder chance"], ["up to 60%", "up to 20%"], "NWS thunder chance over each window");
+  eq(r(m)["NWS thunder chance"], ["not available", "not available"], "no grid: not available");
+  /* questions it can't place */
+  ok(/What time would you move Outdoor ceremony to/.test(A.answer("What if I move the ceremony earlier?", wx).lead) || A.intent("What if I move the ceremony earlier?") !== "what-if", "no new time: asks for one");
+  eq(A.answer("What if I move the ceremony to 4 PM?", wx).lead, "Outdoor ceremony already starts at 4 PM.", "same time: says so");
+  const am = A.answer("What if we move it to 5 PM?", wx); ok(/Which part of your schedule/.test(am.lead), "no slot named among several: asks which");
+  eq(A.answer("What if I move the ceremony to 5 PM?", { b: { phases: dup, concerns: [] }, multiDayAll: true, tz, alerts: [] }).kind, "which-day", "a slot on two days: which day?");
+  /* the rendered answer: the warning first, then a real table */
+  const h = A.html(A.answer("What if I move the ceremony to 5 PM?", { ...wx, alerts: [{ event: "Flash Flood Warning" }] }), tz);
+  ok(h.indexOf("Flash Flood Warning") < h.indexOf("<table class=\"ask-compare\"") && /<th scope="col">If moved, 5–5:30 PM<\/th>/.test(h), "warning above the comparison table"); }
 console.log(`ok - ${n} ask checks passed`);
