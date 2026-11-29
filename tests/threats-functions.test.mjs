@@ -34,6 +34,15 @@ await ok("NWS: Public Information Statements (the list and one statement's text)
   assert.strictEqual((await get(nws, "/api/nws/products/00000000-0000-0000-0000-000000000001")).status, 502); // not a PNS: refused
   answer = () => new Response(JSON.stringify({ type: "FeatureCollection", features: [] }), { status: 200 });
 });
+await ok("SPC: one MD's bulletin (/api/spc/md/NNNN) is forwarded and checked to be that MD; other paths are not", async () => {
+  const page = fs.readFileSync(path.join(ROOT, "tests/fixtures/threats/md/spc-md2474.html"), "utf8");
+  answer = (u) => new Response(/md2474\.html$/.test(u) ? page : "<html>Mesoscale Discussion 2475</html>", { status: 200 });
+  const r = await get(spcf, "/api/spc/md/2474"); assert.strictEqual(r.status, 200); assert.ok(/Mesoscale Discussion 2474/.test(await r.text()));
+  assert.ok(sent.some((x) => /\/products\/md\/md2474\.html$/.test(x.url) && /forecast-ops/.test(x.ua || "")));
+  assert.strictEqual((await get(spcf, "/api/spc/md/2499")).status, 502); // the answer isn't MD 2499
+  assert.strictEqual((await get(spcf, "/api/spc/md/24")).status, 404); assert.strictEqual((await get(spcf, "/api/spc/md/2474?x=1")).status, 404);
+  answer = () => new Response(JSON.stringify({ type: "FeatureCollection", features: [] }), { status: 200 });
+});
 await ok("NWS: Flash Flood Warning, winter and fire weather alerts and fire weather zones are allowed; other events and paths are not forwarded", async () => {
   assert.strictEqual((await get(nws, "/api/nws/alerts/active?event=Flash%20Flood%20Warning")).status, 200);
   for (const ev of ["Flood Warning", "Flood Watch", "Heat Advisory", "Extreme Cold Warning", "Wind Advisory", "Dense Fog Advisory"]) assert.strictEqual((await get(nws, "/api/nws/alerts/active?event=" + encodeURIComponent(ev))).status, 200, ev); // added 2026-11-24
