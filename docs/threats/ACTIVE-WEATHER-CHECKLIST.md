@@ -23,14 +23,23 @@ always carry `tz=`.
 
 When NWS has an active tornado or severe thunderstorm warning in the contiguous U.S.:
 
-- [ ] **Source response:** save `https://api.weather.gov/alerts/active?event=Tornado%20Warning,Severe%20Thunderstorm%20Warning,Tornado%20Watch,Severe%20Thunderstorm%20Watch` as JSON. Note the time.
-- [ ] **National view (desktop):** the warning marker shows at national zoom, and it is the first item in "Most urgent now". Screenshot.
-- [ ] **Venue view:** pick a venue inside or near the polygon (Venue menu, or `?lat=…&lon=…&name=…`). Check "in effect at the venue" or
+**Passed 2026-11-29 (live):** NWS Paducah Tornado Warning **KPAH.TO.W.0096** (Spencer, IN; Daviess, Henderson, Hopkins, McLean,
+Webster, KY; issued 2:54 PM CST, until 3:30 PM CST), checked 21:01-21:31Z on `claude-threats-em-combined`, 9 of 9:
+national view (first in Most urgent now); venue inside and just outside on desktop and phone with the sheet closed; detail
+(expiration equal to the source's, bulletin text, source link); "What changed" on the open page; at 3:30 PM CST "Tornado
+Warning no longer listed by NWS at 3:30 PM CST" and the polygon gone (the two still drawn were the newer TO.W.0097 and
+KLMK SV.W.0248). Caught by the five-minute watcher at 20:40Z (TO.W.0095, saved response
+`nws-active-warnings-20261129T204052Z.json`); the first run on 0095 passed 7 of 9, its two phone checks having run after
+0095 ended (the check now watches the open page only after every venue check). Evidence: `live-checks/2026-11-29/`.
+
+- [x] **Source response:** save `https://api.weather.gov/alerts/active?event=Tornado%20Warning,Severe%20Thunderstorm%20Warning,Tornado%20Watch,Severe%20Thunderstorm%20Watch` as JSON. Note the time.
+- [x] **National view (desktop):** the warning marker shows at national zoom, and it is the first item in "Most urgent now". Screenshot.
+- [x] **Venue view:** pick a venue inside or near the polygon (Venue menu, or `?lat=…&lon=…&name=…`). Check "in effect at the venue" or
       "N miles <direction> · the venue is outside the warning area". Screenshot on desktop and on phone with the sheet closed.
-- [ ] **Detail:** headline, expires, venue relationship, the official bulletin text, and the source link to the alert record. Screenshot.
-- [ ] **If it updates while open:** "What changed" appears with the right expiration and area change, and the venue relationship
+- [x] **Detail:** headline, expires, venue relationship, the official bulletin text, and the source link to the alert record. Screenshot.
+- [x] **If it updates while open:** "What changed" appears with the right expiration and area change, and the venue relationship
       follows the new polygon. Save the second JSON response.
-- [ ] **When it ends:** "cancelled by NWS at …" or "no longer listed" for a nearby venue. Nothing stays drawn.
+- [x] **When it ends:** "cancelled by NWS at …" or "no longer listed" for a nearby venue. Nothing stays drawn.
 
 ## 2. A real NWS watch message
 
@@ -77,7 +86,7 @@ When SPC has an active Mesoscale Discussion:
 
 | Check | Status |
 |---|---|
-| Live tornado or severe thunderstorm **warning** drawn from the feed (section 1) | **Open**: validates live warning behavior; none active in a usable spot during the checks. No longer tied to a navigation release: the THREATS tab, map and Overview card shipped on main (`3368a9e`) and shared beta (`f532efd`) on 2026-11-24 |
+| Live tornado or severe thunderstorm **warning** drawn from the feed (section 1) | **Done 2026-11-29 21:01-21:31Z (live):** NWS Paducah TO.W.0096, 9 of 9 on desktop and phone, including the update and the end on the open page (see section 1). Not tied to a navigation release: the THREATS tab, map and Overview card shipped on main (`3368a9e`) and shared beta (`f532efd`) on 2026-11-24 |
 | Live **Flash Flood Warning** reaching Event Planner through `/api/nws` | **Done 2026-11-21 04:24Z (live):** KJAX FF.W.0055 (Gilchrist County, FL; 10:26 p.m.–12:30 a.m. EST). For a test point inside the polygon (29.67, -82.865) and an event inside the window, Planner showed "Flash Flood Warning until 12:30 a.m. Saturday · Covers the venue during the event", via `/api/nws` with its upstream time. Evidence: `live-checks/2026-11-21/live-planner-ffw-kjax-0055.json` and `.png`; official payload `tests/fixtures/threats/nws-live-kjax-ff-w-0055.json`. **Complete.** |
 | Live NWS **watch** message (section 2) | Pending |
 | NOAA map service with an **active MD** (section 3) | **Seen live 2026-11-25 22:29Z (MD 2465, heavy snow):** source row, outline, number and SPC link pass. Open: a winter MD is shown as severe (the service has no topic), and "Issued" shows a 1970 date when the time is missing. Evidence: `live-checks/2026-11-25/LIVE-2026-11-25T2229Z-*` |
