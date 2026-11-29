@@ -60,7 +60,7 @@ const layout = (p) => p.evaluate(() => { const dd = [...document.querySelectorAl
         const t = await ask(p, 'When will rain likely arrive?');
         check(/Rain is most likely [0-9–: APM]+, during (the event|gates)/.test(t.text) && t.warn && t.warnFirst, `${dev} stadium: rain timing, after the warning (${t.text.slice(0, 170)})`);
         const g = await ask(p, 'Is it going to rain before gates?');
-        check(g.kind === 'rain-gap' && /before gates open, during setup \(12–4 PM\)/.test(g.text) && /not in the event totals/.test(g.text), `${dev} stadium: before gates (${g.text.slice(0, 200)})`);
+        check(g.kind === 'rain-gap' && /before gates open, during setup \(12–4 PM\)/.test(g.text) && /these hours are part of your schedule \(setup\) and count in the event totals/.test(g.text) && !/outside your scheduled slots|not in the event totals/.test(g.text), `${dev} stadium: before gates, scheduled setup hours counted as scheduled (${g.text.slice(0, 200)})`);
         check(!errors.length, `${dev} stadium: no page errors ${errors.join('; ')}`); await ctx.close(); }
       /* single-window reception */
       { const { ctx, p } = await open(browser, srv, { query: E({ n: 'Smith reception', t: { start: `${D}T18:00`, end: `${D}T22:00` }, s: [['Reception', `${D}T18:00`, `${D}T22:00`]] }) + '&wx=evening&meta=a', device }), a = await ask(p, 'How much rain during the event?');
@@ -79,6 +79,16 @@ const layout = (p) => p.evaluate(() => { const dd = [...document.querySelectorAl
         check(/Rain isn’?'?t expected during Outdoor ceremony/.test(a.text), `${dev} gap wedding: none during the ceremony (${a.text.slice(0, 140)})`);
         check(b.kind === 'rain-gap' && /About 0\.1\d in of rain between Vendor setup and Outdoor ceremony \(3–4 PM\)/.test(b.text), `${dev} gap wedding: the gap itself, from the hourly chart (${b.text.slice(0, 160)})`);
         check(/No measurable rain in the forecast during your scheduled hours|About 0\.0\d in/.test(c.text) && /Gaps between your slots are left out|No measurable/.test(c.text), `${dev} gap wedding: the event total leaves the gap out (${c.text.slice(0, 160)})`); await ctx.close(); }
+      /* the same wedding with other guidance but no rain amount or chance for 4–5 PM and no chance for 3–4 PM:
+         unavailable rain values are named, never read as dry or 0% */
+      { const { ctx, p } = await open(browser, srv, { query: wedding + '&wx=norain&meta=a', device });
+        const a = await ask(p, 'Will it rain during the ceremony?'), c = await ask(p, 'How much rain during the event?'), d = await ask(p, 'Should I move the wedding indoors?'), b = await ask(p, 'Will it rain between the setup and the ceremony?');
+        const dry = /No measurable rain|isn.t expected|Little or no rain|\b0%/;
+        check(a.kind === 'rain-slot' && /I can.t say yet whether it will rain during Outdoor ceremony\. Rain amount and rain chance aren.t available for 4–5 PM\./.test(a.text) && !dry.test(a.text), `${dev} missing rain data: the ceremony is not read as dry (${a.text.slice(0, 200)})`);
+        check(/Less than 0\.01 in of rain during your scheduled hours that have a rain amount; the rest isn.t known yet\./.test(c.text) && /Rain amount and rain chance aren.t available for 4–5 PM\./.test(c.text) && !dry.test(c.text), `${dev} missing rain data: the event amount names which values are unavailable (${c.text.slice(0, 220)})`);
+        check(d.kind === 'decision' && /I can.t make a call on Outdoor ceremony yet: rain amount and rain chance aren.t available for 4–5 PM\./.test(d.text), `${dev} missing rain data: no recommendation (${d.text.slice(0, 200)})`);
+        check(b.kind === 'rain-gap' && /rain chance isn.t available for 3–4 PM/i.test(b.text) && !/\b0%/.test(b.text), `${dev} missing rain data: the gap names the missing chance (${b.text.slice(0, 220)})`);
+        await ctx.close(); }
       /* multi-day festival: Sunday has no guidance yet; a new day clears the old answer */
       { const fest = E({ n: 'Riverside weekend festival', t: { start: '2026-11-27T17:00', end: '2026-11-29T18:00' }, s: [['Friday set', '2026-11-27T17:00', '2026-11-27T23:00'], ['Main day', '2026-11-28T10:00', '2026-11-28T23:00', { m: 1 }], ['Closing day', '2026-11-29T10:00', '2026-11-29T18:00']] });
         const { ctx, p } = await open(browser, srv, { query: fest + '&wx=festival&meta=a&day=2026-11-28', device });
@@ -97,7 +107,7 @@ const layout = (p) => p.evaluate(() => { const dd = [...document.querySelectorAl
         const w = await ask(p, 'Will wind be a problem?');
         if (dev === 'phone') await capture(p, path.join(out, 'phone-answer-warning.png'));
         const s = await ask(p, 'Is it safe to stay outside with lightning?');
-        check(w.warnFirst && /Flash Flood Warning in effect until .* Follow it first\. NWS bulletin/.test(w.text) && /Gusts reach your 25 mph limit during your scheduled hours, 3–7 PM, up to 31 mph\./.test(w.text), `${dev} sunny and gusty with a warning: warning first, then gusts against the venue limit (${w.text.slice(0, 220)})`);
+        check(w.warnFirst && /Flash Flood Warning in effect until .* Follow it first\. NWS forecast for this venue ↗/.test(w.text) && !/NWS bulletin/.test(w.text) && /Gusts reach your 25 mph limit during your scheduled hours, 3–7 PM, up to 31 mph\./.test(w.text), `${dev} sunny and gusty with a warning: warning first, then gusts against the venue limit (${w.text.slice(0, 220)})`);
         check(/follow your venue.s weather policy, live lightning detection and NWS warnings/.test(s.text) && /can.t give an all-clear/.test(s.text), `${dev} safety question: points to the venue policy and live monitoring, no all-clear`);
         const f = await ask(p, 'What should I wear?');
         check(f.kind === 'fallback' && /Try one of the examples/.test(f.text), `${dev} out-of-scope question: suggests what it can answer`); await ctx.close(); }

@@ -34,11 +34,28 @@
   /* the blend over a set of hours: the same windowRow the briefing's totals use; missing hours named, never zero */
   function amountOver(X, hrs) {
     const ok = hrs.filter((h) => h.state === "ok" && fin(h.i)), miss = hrs.filter((h) => !(h.state === "ok" && fin(h.i)));
-    const T = ok.length ? X.C.blend.windowRow(X.ctx.B, X.ctx.ws, ok.map((h) => h.i), ok.map((h) => h.i), X.ctx.opts) : null;
-    const pop = ok.reduce((m, h) => (fin(h.pop) && (m == null || h.pop > m.v) ? { v: h.pop, ms: h.ms } : m), null);
+    /* an hour can carry other guidance (temperature, wind) without a rain amount or a rain chance: each rain value has
+       its own coverage, and an hour without it is never read as dry or 0% */
+    const qOk = ok.filter((h) => fin(h.qpf)), qMiss = ok.filter((h) => !fin(h.qpf)), pOk = ok.filter((h) => fin(h.pop)), pMiss = ok.filter((h) => !fin(h.pop));
+    const T = qOk.length ? X.C.blend.windowRow(X.ctx.B, X.ctx.ws, qOk.map((h) => h.i), qOk.map((h) => h.i), X.ctx.opts) : null;
+    const pop = pOk.reduce((m, h) => (m == null || h.pop > m.v ? { v: h.pop, ms: h.ms } : m), null);
     const gust = ok.reduce((m, h) => (fin(h.gust) && (m == null || h.gust > m.v) ? { v: h.gust, ms: h.ms } : m), null);
-    return { qpf: T ? T.qpf : null, qpfR: T ? T.qpfR : null, pop, gust, ok, miss };
+    return { qpf: T && fin(T.qpf) ? T.qpf : null, qpfR: T ? T.qpfR : null, pop, gust, ok, miss, qOk, qMiss, pOk, pMiss };
   }
+  /* hours as their own intervals, contiguous runs joined: "3–5 PM" or "1–2 PM and 4–5 PM" */
+  function runsText(X, hs) {
+    const rs = [];
+    hs.slice().sort((a, z) => a.ms - z.ms).forEach((h) => { const r = rs[rs.length - 1]; if (r && h.ms - r.z === H) r.z = h.ms; else rs.push({ a: h.ms - H, z: h.ms }); });
+    return rs.map((r) => span(r.a, r.z, X.tz)).join(" and ");
+  }
+  /* which rain values are unavailable, and for which hours: "Rain amount isn't available for 4–5 PM; rain chance isn't
+     available for 3–5 PM." Empty when both are there for every hour that has guidance. */
+  function rainUnavailable(X, A) {
+    const q = A.qMiss.length ? runsText(X, A.qMiss) : "", p = A.pMiss.length ? runsText(X, A.pMiss) : "";
+    if (q && q === p) return `Rain amount and rain chance aren't available for ${q}.`;
+    return [q && `Rain amount isn't available for ${q}`, p && `rain chance isn't available for ${p}`].filter(Boolean).join("; ").replace(/^r/, "R") + (q || p ? "." : "");
+  }
+  const rainGap = (A) => A.qMiss.length > 0 || A.pMiss.length > 0;
   /* "the 4–6 PM hours have no guidance yet": missing hours by their own interval (hour ending at the label) */
   function missingText(X, miss) {
     if (!miss.length) return "";
@@ -61,23 +78,30 @@
     if (slots.length) {
       const p = slots[0], hrs = hoursIn(X, p.startMs, p.endMs), A = amountOver(X, hrs), mt = missingText(X, A.miss);
       if (!A.ok.length) return { kind: "rain-amount", lead: `${dayNote(X)}I can't give a rain amount for ${named(p)} yet. ${mt || "There is no forecast data for those hours yet"}.`, why: "Forecast data fills in as the date gets closer; missing hours are not counted as dry.", links: [LINKS.hourly] };
-      const rng = A.qpfR && fin(A.qpfR[0]) && fin(A.qpfR[1]) && A.qpfR[1] - A.qpfR[0] >= 0.01 ? ` (forecast range ${A.qpfR[0].toFixed(2)}–${A.qpfR[1].toFixed(2)} in)` : "";
-      return { kind: "rain-amount", lead: (A.qpf || 0) < 0.005 && !A.miss.length ? `${dayNote(X)}No measurable rain in the forecast during ${named(p)} (${span(p.startMs, p.endMs, X.tz)}).` : `${dayNote(X)}${A.miss.length ? "At least " : "About "}${inch(A.qpf || 0)} of rain during ${named(p)} (${span(p.startMs, p.endMs, X.tz)})${rng}.`,
-        why: `${A.pop ? `Highest hourly rain chance ${pct(A.pop.v)}. ` : ""}${mt ? `${mt}, so the amount could be higher.` : "Totals use the hours your slot covers."}`, links: [LINKS.hourly, LINKS.rain] };
+      const ua = rainUnavailable(X, A);
+      if (!A.qOk.length || A.qpf == null) return { kind: "rain-amount", lead: `${dayNote(X)}I can't give a rain amount for ${named(p)} yet. ${ua || "Rain amount isn't available for those hours."}`, why: `${A.pop ? `Highest hourly rain chance where it's available: ${pct(A.pop.v)}. ` : ""}Hours without a rain amount are not counted as dry.`, links: [LINKS.hourly] };
+      const rng = A.qpfR && fin(A.qpfR[0]) && fin(A.qpfR[1]) && A.qpfR[1] - A.qpfR[0] >= 0.01 ? ` (forecast range ${A.qpfR[0].toFixed(2)}–${A.qpfR[1].toFixed(2)} in)` : "", short = A.miss.length || A.qMiss.length;
+      return { kind: "rain-amount", lead: A.qpf < 0.005 && !short ? `${dayNote(X)}No measurable rain in the forecast during ${named(p)} (${span(p.startMs, p.endMs, X.tz)}).` : short && A.qpf < 0.005 ? `${dayNote(X)}Less than 0.01 in of rain during ${named(p)} (${span(p.startMs, p.endMs, X.tz)}) in the hours that have a rain amount; the rest isn't known yet.` : `${dayNote(X)}${short ? "At least " : "About "}${inch(A.qpf)} of rain during ${named(p)} (${span(p.startMs, p.endMs, X.tz)})${rng}.`,
+        why: `${A.pop ? `Highest hourly rain chance${A.pMiss.length ? " where it's available" : ""} ${pct(A.pop.v)}. ` : ""}${ua ? `${ua} ` : ""}${mt ? `${mt}, so the amount could be higher.` : A.qMiss.length ? "The amount could be higher." : "Totals use the hours your slot covers."}`, links: [LINKS.hourly, LINKS.rain] };
     }
-    const T = X.V.totals;
+    const T = X.V.totals, evA = amountOver(X, X.b.custom ? X.V.hrs.filter((h) => X.C.event.covers(X.b.spans, h.ms, "end")) : X.V.hrs), evUa = rainUnavailable(X, evA);
+    if (evA.ok.length && (!evA.qOk.length || evA.qpf == null)) return { kind: "rain-amount", lead: `${dayNote(X)}I can't give a rain amount for your scheduled hours yet. ${evUa}`, why: `${evA.pop ? `Highest hourly rain chance where it's available: ${pct(evA.pop.v)}. ` : ""}Hours without a rain amount are not counted as dry.`, links: [LINKS.hourly] };
+    if (evA.qMiss.length) {
+      /* the briefing's total would count an hour without a rain amount as none; give the hours that have one, as a floor */
+      return { kind: "rain-amount", lead: evA.qpf < 0.005 ? `${dayNote(X)}Less than 0.01 in of rain during your scheduled hours that have a rain amount; the rest isn't known yet.` : `${dayNote(X)}At least ${inch(evA.qpf)} of rain during your scheduled hours.`, why: `${evUa} The total could be higher.${X.b.all.gaps ? " Gaps between your slots are left out." : ""}`, links: [LINKS.rain, LINKS.hourly] };
+    }
     if (!T || !fin(T.qpf)) return { kind: "rain-amount", lead: `${dayNote(X)}I can't give a rain amount yet: the forecast doesn't cover your scheduled hours.`, why: "Forecast data fills in as the date gets closer; missing hours are not counted as dry.", links: [LINKS.hourly] };
     const evHrs = X.b.custom ? X.V.hrs.filter((h) => X.C.event.covers(X.b.spans, h.ms, "end")) : X.V.hrs, mt = missingText(X, evHrs.filter((h) => !(h.state === "ok" && fin(h.i))));
     const rng = T.qpfR && fin(T.qpfR[0]) && fin(T.qpfR[1]) && T.qpfR[1] - T.qpfR[0] >= 0.01 ? ` (forecast range ${T.qpfR[0].toFixed(2)}–${T.qpfR[1].toFixed(2)} in)` : "";
     return { kind: "rain-amount", lead: T.qpf < 0.005 && !T.gap ? `${dayNote(X)}No measurable rain in the forecast during your scheduled hours.` : `${dayNote(X)}${T.gap ? "At least " : "About "}${inch(T.qpf)} of rain during your scheduled hours${rng}.`,
-      why: `${T.peakQ ? `Heaviest around ${clock(T.peakQ.ms - H, X.tz)}–${clock(T.peakQ.ms, X.tz)}. ` : ""}${X.b.all.gaps ? "Gaps between your slots are left out. " : ""}${mt ? `${mt}, so the total could be higher.` : ""}`.trim(), links: [LINKS.rain, LINKS.hourly] };
+      why: `${T.peakQ ? `Heaviest around ${clock(T.peakQ.ms - H, X.tz)}–${clock(T.peakQ.ms, X.tz)}. ` : ""}${X.b.all.gaps ? "Gaps between your slots are left out. " : ""}${evUa ? `${evUa} ` : ""}${mt ? `${mt}, so the total could be higher.` : ""}`.trim(), links: [LINKS.rain, LINKS.hourly] };
   }
   function rainTiming(X, q) {
     const slots = slotsNamed(q, X.b.phases), n = norm(q);
     if (slots.length > 1 && X.multiDayAll) return whichDay(X, slots);
     /* a gap between two named slots, or "before gates": the hourly chart's values for that interval */
     if (/\bbetween\b/.test(n) && slots.length >= 2) { const [p1, p2] = slots.slice().sort((a, z) => a.startMs - z.startMs); return intervalRain(X, p1.endMs, p2.startMs, `between ${named(p1)} and ${named(p2)}`); }
-    if (/before (the )?gates?/.test(n)) { const g = X.b.phases.find((p) => p.key === "gates" || /^gates?$/i.test(String(p.label).trim())); if (g) { const first = X.b.phases[0]; return g === first ? intervalRain(X, g.startMs - 3 * H, g.startMs, "in the three hours before gates open") : intervalRain(X, first.startMs, g.startMs, `before gates open, during ${named(first)}`); } }
+    if (/before (the )?gates?/.test(n)) { const g = X.b.phases.find((p) => p.key === "gates" || /^gates?$/i.test(String(p.label).trim())); if (g) { const first = X.b.phases[0]; return g === first ? intervalRain(X, g.startMs - 3 * H, g.startMs, "in the three hours before gates open") : intervalRain(X, first.startMs, g.startMs, "before gates open"); } }
     if (slots.length) return slotRain(X, slots[0]);
     const all = X.b.all, spans = all.spans || [{ s: all.startMs, e: all.endMs }];
     const t = X.S.precipTimingIn(X.ctx, spans, all.startMs, all.endMs), c = rainConcern(X.b);
@@ -88,23 +112,42 @@
     if (t.active) return { kind: "rain-timing", lead: `${dayNote(X)}Some sources already have rain falling as your schedule starts.`, why: "It stays below the briefing's planning threshold for now.", links: [LINKS.hourly] };
     if (t.wet && fin(t.first)) return { kind: "rain-timing", lead: `${dayNote(X)}${t.wet} of ${t.usable} sources bring some rain, starting between ${clock(t.first, X.tz)} and ${clock(t.last, X.tz)}.`, why: "That is below the briefing's planning threshold for rain right now. A shift in the next update would change that.", links: [LINKS.hourly] };
     if (X.b.coverage !== "full") return { kind: "rain-timing", lead: `${dayNote(X)}I can't time the rain yet: the forecast doesn't cover all of your scheduled hours.`, why: "Hours without forecast data are not counted as dry.", links: [LINKS.hourly] };
+    { const evA = amountOver(X, X.b.custom ? X.V.hrs.filter((h) => X.C.event.covers(X.b.spans, h.ms, "end")) : X.V.hrs);
+      if (rainGap(evA)) return { kind: "rain-timing", lead: `${dayNote(X)}No rain signal in the hours with rain data, but I can't rule rain out yet. ${rainUnavailable(X, evA)}`, why: "Hours without rain data are not counted as dry.", links: [LINKS.hourly] }; }
     return { kind: "rain-timing", lead: `${dayNote(X)}No rain signal during your scheduled hours in the current forecast.`, why: "This is a forecast, not a guarantee; a new signal in the next update would change it.", links: [LINKS.hourly] };
   }
   function slotRain(X, p) {
     const A = amountOver(X, hoursIn(X, p.startMs, p.endMs)), mt = missingText(X, A.miss), c = rainConcern(X.b), hit = c && (c.phases || []).includes(p.label);
     if (!A.ok.length) return { kind: "rain-slot", lead: `${dayNote(X)}I can't say yet whether it will rain during ${named(p)}. ${mt || "There is no forecast data for those hours yet"}.`, why: "Missing hours are not counted as dry.", links: [LINKS.hourly] };
-    const lead = hit ? `${dayNote(X)}Rain is likely during ${named(p)} (${span(p.startMs, p.endMs, X.tz)}): up to ${pct(A.pop ? A.pop.v : 0)} in the likeliest hour, about ${inch(A.qpf || 0)}.`
-      : A.qpf >= 0.01 ? `${dayNote(X)}Some rain is possible during ${named(p)}: up to ${pct(A.pop ? A.pop.v : 0)} in the likeliest hour, about ${inch(A.qpf)}.`
-      : `${dayNote(X)}Rain isn't expected during ${named(p)} (${span(p.startMs, p.endMs, X.tz)}) in the current forecast: the highest hourly chance is ${pct(A.pop ? A.pop.v : 0)}.`;
-    return { kind: "rain-slot", lead, why: `${hit ? `${c.word} by the briefing's rain rule. ` : ""}${mt ? `${mt}.` : ""}`.trim() || "This is a forecast, not a guarantee.", links: [LINKS.hourly, LINKS.phases] };
+    const ua = rainUnavailable(X, A), hasQ = A.qOk.length && A.qpf != null;
+    if (!hasQ && !A.pop) return { kind: "rain-slot", lead: `${dayNote(X)}I can't say yet whether it will rain during ${named(p)}. ${ua}`, why: "Hours without rain data are not counted as dry.", links: [LINKS.hourly] };
+    /* only the values that exist: "up to 70% in the likeliest hour, about 0.12 in"; a missing one is named in why */
+    const vals = [A.pop && `up to ${pct(A.pop.v)} in the likeliest hour`, hasQ && `about ${inch(A.qpf)}`].filter(Boolean).join(", ");
+    const lead = hit ? `${dayNote(X)}Rain is likely during ${named(p)} (${span(p.startMs, p.endMs, X.tz)}): ${vals}.`
+      : hasQ && A.qpf >= 0.01 ? `${dayNote(X)}Some rain is possible during ${named(p)}: ${vals}.`
+      : rainGap(A) && A.pop ? `${dayNote(X)}During ${named(p)} (${span(p.startMs, p.endMs, X.tz)}): ${vals}, but part of the rain guidance is missing, so I can't rule rain out.`
+      : rainGap(A) ? `${dayNote(X)}No rain shows during ${named(p)} (${span(p.startMs, p.endMs, X.tz)}) in the hours with a rain amount, but I can't rule it out yet.`
+      : `${dayNote(X)}Rain isn't expected during ${named(p)} (${span(p.startMs, p.endMs, X.tz)}) in the current forecast: the highest hourly chance is ${pct(A.pop.v)}.`;
+    return { kind: "rain-slot", lead, why: `${hit ? `${c.word} by the briefing's rain rule. ` : ""}${ua ? `${ua} ` : ""}${mt ? `${mt}.` : ""}`.trim() || "This is a forecast, not a guarantee.", links: [LINKS.hourly, LINKS.phases] };
   }
   function intervalRain(X, s, e, what) {
     const hrs = X.V.hrs.filter((h) => h.ms > s && h.ms <= e);
     if (!hrs.length) return { kind: "rain-gap", lead: `${dayNote(X)}There's less than an hour ${what}, so the hourly chart has no separate value for it.`, why: "Rain and chance are hourly values.", links: [LINKS.hourly] };
-    const A = amountOver(X, hrs), mt = missingText(X, A.miss);
+    const A = amountOver(X, hrs), mt = missingText(X, A.miss), ua = rainUnavailable(X, A), hasQ = A.qOk.length && A.qpf != null;
     if (!A.ok.length) return { kind: "rain-gap", lead: `${dayNote(X)}No forecast data yet ${what}.`, why: "Missing hours are not counted as dry.", links: [LINKS.hourly] };
-    return { kind: "rain-gap", lead: `${dayNote(X)}${A.qpf >= 0.01 ? `About ${inch(A.qpf)} of rain ${what}` : `Little or no rain ${what}`} (${span(hrs[0].ms - H, hrs[hrs.length - 1].ms, X.tz)}), up to ${pct(A.pop ? A.pop.v : 0)} in the likeliest hour.`,
-      why: `From the hourly chart; this interval is outside your scheduled slots and is not in the event totals.${mt ? ` ${mt}.` : ""}`, links: [LINKS.hourly] };
+    /* whether these hours are part of the schedule is read the way the event totals read it: every hour for the fixed
+       parts, the hours whose own interval overlaps a slot for a planner's slots */
+    const spans = X.b.spans || (X.b.all && X.b.all.spans), inSched = (h) => !X.b.custom || X.C.event.covers(spans, h.ms, "end");
+    const inH = hrs.filter(inSched), outH = hrs.filter((h) => !inSched(h));
+    const slotsOf = (hs) => X.b.phases.filter((p) => hs.some((h) => X.C.event.covers([{ s: p.startMs, e: p.endMs }], h.ms, "end")));
+    const touched = slotsOf(inH), names = touched.map(named).join(" and ");
+    const where = inH.length && !outH.length && touched.length === 1 ? `${what}, during ${names}` : what;
+    const amt = hasQ && A.qpf >= 0.01 ? `About ${inch(A.qpf)} of rain` : hasQ && !A.qMiss.length ? "Little or no rain" : hasQ ? "No measurable rain in the hours with a rain amount" : "No rain amount yet";
+    const sched = !inH.length ? "this interval is outside your scheduled slots and is not in the event totals."
+      : !outH.length ? `these hours are part of your schedule (${names}) and count in the event totals.`
+      : `${runsText(X, inH)} is during ${names} and counts in the event totals; ${runsText(X, outH)} is outside your slots and is not counted.`;
+    return { kind: "rain-gap", lead: `${dayNote(X)}${amt} ${where} (${span(hrs[0].ms - H, hrs[hrs.length - 1].ms, X.tz)})${A.pop ? `, up to ${pct(A.pop.v)} in the likeliest hour` : ""}.`,
+      why: `From the hourly chart; ${sched}${ua ? ` ${ua}` : ""}${mt ? ` ${mt}.` : ""}`, links: [LINKS.hourly] };
   }
   function wind(X, q) {
     const slots = slotsNamed(q, X.b.phases); if (slots.length > 1 && X.multiDayAll) return whichDay(X, slots);
@@ -121,6 +164,7 @@
     const lc1 = (t) => t.charAt(0).toLowerCase() + t.slice(1);
     const op = X.op && X.op.state === "upcoming" ? ` Check the hourly chart again at your ${clock(X.op.at, X.tz)} check, ${lc1(X.op.what)}.` : X.op && X.op.state === "now" ? " Check the latest radar and alerts now." : "";
     if (!A.ok.length || A.miss.length) return { kind: "decision", lead: `${dayNote(X)}I can't make a call on ${named(p)} yet: ${lc1(missingText(X, A.miss)) || "the forecast doesn't cover it"}.`, why: "Missing hours are not counted as dry. Plan for the indoor backup until the forecast fills in if your setup needs a decision sooner.", links: [LINKS.hourly] };
+    if (rainGap(A)) return { kind: "decision", lead: `${dayNote(X)}I can't make a call on ${named(p)} yet: ${lc1(rainUnavailable(X, A))}`, why: "Hours without rain data are not counted as dry. Plan for the indoor backup until the forecast fills in if your setup needs a decision sooner.", links: [LINKS.hourly] };
     const hit = c && (c.phases || []).includes(p.label);
     if (hit) return { kind: "decision", lead: `${dayNote(X)}I'd get the indoor backup ready. The most likely rain window, ${span(c.from, c.to, X.tz)}, overlaps your ${slotTime(p, X.tz)} ${p.label === "Event" ? "start" : partName(p.label)}.${op}`, why: `${c.word} by the briefing's rain rule: up to ${pct(A.pop ? A.pop.v : 0)} in the likeliest hour, about ${inch(A.qpf || 0)}. What would change this: the rain window moving away from ${named(p)} in the next update.`, links: [LINKS.hourly, LINKS.phases] };
     if (c) return { kind: "decision", lead: `${dayNote(X)}The forecast rain, ${span(c.from, c.to, X.tz)}, misses ${named(p)}; it affects ${c.phases.map(partName).join(" and ")}. Keep the plan for ${named(p)} for now.${op}`, why: `What would change this: the rain window shifting toward ${named(p)}. Your venue's own policy and live conditions decide on the day.`, links: [LINKS.hourly, LINKS.phases] };
@@ -153,7 +197,10 @@
     const q = String(question || "").trim(); if (!q) return null;
     const kind = intent(q), urgent = (X.alerts || []).filter((a) => URGENT.test(a.event || ""));
     const out = !kind ? fallback() : kind === "safety" ? safety(X) : kind === "decision" ? decision(X, q) : kind === "wind" ? wind(X, q) : kind === "rain-amount" ? rainAmount(X, q) : rainTiming(X, q);
-    if (urgent.length) out.warning = urgent.map((a) => ({ event: a.event, ends: a.ends ? Date.parse(a.ends) : null, url: a.url && /^https?:/.test(a.url) ? a.url : X.ev && X.ev.loc ? `https://forecast.weather.gov/MapClick.php?lat=${X.ev.loc.lat}&lon=${X.ev.loc.lon}` : "https://www.weather.gov" }));
+    /* the bulletin itself when the alert carries its link; otherwise say what the link opens instead */
+    if (urgent.length) out.warning = urgent.map((a) => { const own = a.url && /^https?:/.test(a.url), loc = X.ev && X.ev.loc;
+      return { event: a.event, ends: a.ends ? Date.parse(a.ends) : null, url: own ? a.url : loc ? `https://forecast.weather.gov/MapClick.php?lat=${loc.lat}&lon=${loc.lon}` : "https://www.weather.gov",
+        label: own ? "NWS bulletin" : loc ? "NWS forecast for this venue" : "weather.gov" }; });
     if (X.alertsAvailable === false && kind && kind !== "fallback") out.why = `${out.why} Official alerts could not be checked just now; check weather.gov.`.trim();
     if (!kind) out.suggest = SUGGEST;
     return out;
@@ -168,7 +215,7 @@
     `<path d="M17 35l-1.5 3M24 35l-1.5 3M31 35l-1.5 3" stroke="#2f80d0" stroke-width="2" stroke-linecap="round"/></svg>`;
   function html(a, tz) {
     if (!a) return "";
-    const warn = (a.warning || []).map((w) => `<p class="ask-warn" role="alert"><b>${esc(w.event)} in effect</b>${w.ends ? ` until ${esc(clock(w.ends, tz))}` : ""}. Follow it first. <a href="${esc(w.url)}" target="_blank" rel="noopener">NWS bulletin ↗</a></p>`).join("");
+    const warn = (a.warning || []).map((w) => `<p class="ask-warn" role="alert"><b>${esc(w.event)} in effect</b>${w.ends ? ` until ${esc(clock(w.ends, tz))}` : ""}. Follow it first. <a href="${esc(w.url)}" target="_blank" rel="noopener">${esc(w.label || "NWS bulletin")} ↗</a></p>`).join("");
     const links = (a.links || []).map((l) => `<a href="${esc(l.href)}" data-ask-link>${esc(l.label)}</a>`).join(" · ");
     return `${warn}<p class="ask-lead">${esc(a.lead)}</p>${a.why ? `<p class="ask-why">${esc(a.why)}</p>` : ""}${a.ask && a.ask.length ? `<p class="ask-why">${a.ask.map(esc).join(" · ")}</p>` : ""}${links ? `<p class="ask-links">${links}</p>` : ""}`;
   }

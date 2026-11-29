@@ -34,4 +34,37 @@ const f = A.answer("What should I wear?", sx);
 eq(f.kind, "fallback", "out of scope"); eq(f.suggest, A.SUGGEST, "it suggests the questions it can answer");
 eq(A.answer("   ", sx), null, "an empty question gets no answer");
 ok(/<svg class="ask-mascot"/.test(A.MASCOT) && !/animate/.test(A.MASCOT), "the mascot is a still inline SVG");
+/* ---------- regressions from review (synthetic hours; the real Core.event.covers, a summing stand-in for the blend) ---------- */
+const Core = require("../assets/ops-core.js"), H = 3600e3, tz = "America/New_York", U = (h) => Date.UTC(2026, 10, 26, 5) + h * H;
+const wed = [{ key: "s1", label: "Vendor setup", startMs: U(13), endMs: U(15) }, { key: "event", label: "Outdoor ceremony", startMs: U(16), endMs: U(16.5) }, { key: "s3", label: "Reception", startMs: U(17), endMs: U(22) }];
+const Cx = { event: Core.event, blend: { windowRow: (B, ws, idx, acc) => ({ qpf: acc.reduce((t, i) => t + B.q[i], 0), qpfR: null }) } };
+/* hours ending at each label from 12 PM to 10 PM; o: { [label hour]: { qpf, pop } } overrides, null = not in the guidance */
+function mk(o = {}) { const hrs = [], q = []; for (let k = 12; k <= 22; k++) { const v = { qpf: 0, pop: 10, ...(o[k] || {}) }; q.push(v.qpf); hrs.push({ ms: U(k), i: hrs.length, state: "ok", temp: 60, gust: 12, qpf: v.qpf, pop: v.pop }); } return { hrs, q }; }
+function X(phases, o, extra = {}) { const { hrs, q } = mk(o), spans = phases.map((p) => ({ s: p.startMs, e: p.endMs }));
+  return { C: Cx, S: { precipTimingIn: () => ({}) }, ctx: { B: { q } }, b: { custom: true, phases, spans, all: { startMs: phases[0].startMs, endMs: phases[phases.length - 1].endMs, spans, gaps: 1 }, concerns: [], coverage: "full" }, V: { hrs, totals: { qpf: q.reduce((t, x) => t + (x || 0), 0), gap: 0 } }, tz, alerts: [], ...extra }; }
+const DRY = /No measurable rain|isn.t expected|Little or no rain|\b0%/;
+/* 1. an hour with other guidance but no rain amount or chance is never read as dry; each missing value is named */
+{ const x = X(wed, { 17: { qpf: null, pop: null }, 16: { pop: null } });
+  const a = A.answer("Will it rain during the ceremony?", x), m = A.answer("How much rain during the ceremony?", x), e = A.answer("How much rain during the event?", x), d = A.answer("Should we move the ceremony indoors?", x);
+  ok(!DRY.test(a.lead + a.why) && /Rain amount and rain chance aren't available for 4–5 PM\./.test(a.lead), `ceremony without rain values: not dry (${a.lead})`);
+  ok(!DRY.test(m.lead + m.why) && /can't give a rain amount for Outdoor ceremony yet/.test(m.lead), `ceremony amount without a rain amount: says so (${m.lead})`);
+  ok(!DRY.test(e.lead) && /Rain amount and rain chance aren't available for 4–5 PM\./.test(e.why), `event amount: the unavailable hours are named (${e.lead} ${e.why})`);
+  eq(d.kind, "decision"); ok(/can't make a call/.test(d.lead), "no recommendation without rain values");
+  const x2 = X(wed, { 17: { qpf: 0.12, pop: null } }), c2 = A.answer("Will it rain during the ceremony?", x2);
+  ok(/about 0\.12 in/.test(c2.lead) && !/\d+% in the likeliest/.test(c2.lead) && /rain chance isn't available for 4–5 PM/i.test(c2.why), `amount without a chance: amount given, chance named as unavailable, never 0% (${c2.lead} ${c2.why})`);
+  const x3 = X(wed, { 17: { qpf: null, pop: 70 } }), c3 = A.answer("Will it rain during the ceremony?", x3);
+  ok(/up to 70%/.test(c3.lead) && !/about \d/.test(c3.lead) && /Rain amount isn't available for 4–5 PM/.test(c3.why), `chance without an amount: the amount is named as unavailable (${c3.lead} ${c3.why})`); }
+/* 2. "before gates" says whether the hours are scheduled: scheduled setup counts; a gap does not */
+{ const g = (setupEnd) => [{ key: "s1", label: "Setup", startMs: U(13), endMs: U(setupEnd) }, { key: "s2", label: "Gates", startMs: U(16), endMs: U(16.5) }, { key: "event", label: "Show", startMs: U(17), endMs: U(21) }];
+  const full = A.answer("Is it going to rain before gates?", X(g(16)));
+  ok(/before gates open, during setup \(1–4 PM\)/.test(full.lead) && /part of your schedule \(setup\) and count in the event totals/.test(full.why) && !/outside|not in the event totals/.test(full.why), `setup up to gates: scheduled (${full.lead} ${full.why})`);
+  const mixed = A.answer("Is it going to rain before gates?", X(g(15)));
+  ok(!/during setup/.test(mixed.lead) && /1–3 PM is during setup and counts in the event totals; 3–4 PM is outside your slots and is not counted/.test(mixed.why), `setup, then a gap before gates: each part labelled (${mixed.lead} ${mixed.why})`); }
+/* 3. the warning link says what it opens: the bulletin when the alert carries one, otherwise the venue's NWS forecast */
+{ const base = { ...sx, alerts: [{ event: "Flash Flood Warning", ends: "2026-11-26T20:00:00Z" }] };
+  const noUrl = A.answer("Is it safe?", base), withUrl = A.answer("Is it safe?", { ...base, alerts: [{ event: "Flash Flood Warning", url: "https://api.weather.gov/alerts/urn:oid:sample" }] }), noLoc = A.answer("Is it safe?", { ...base, ev: null });
+  eq(noUrl.warning[0].label, "NWS forecast for this venue", "fallback link labelled as the venue forecast");
+  ok(/>NWS forecast for this venue ↗</.test(A.html(noUrl, tz)) && !/NWS bulletin/.test(A.html(noUrl, tz)), "the rendered fallback link never says bulletin");
+  eq([withUrl.warning[0].label, withUrl.warning[0].url], ["NWS bulletin", "https://api.weather.gov/alerts/urn:oid:sample"], "the alert's own link is the bulletin");
+  eq(noLoc.warning[0].label, "weather.gov", "no venue: weather.gov, labelled as such"); }
 console.log(`ok - ${n} ask checks passed`);
