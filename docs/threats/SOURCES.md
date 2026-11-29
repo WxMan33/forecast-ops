@@ -205,3 +205,21 @@ The label priority already treats both warnings as urgent.
   the revision through Update #3 (IEM text archive, verbatim NWS text); NWS Pittsburgh snowfall reports (Nov 28, 2026);
   NWS Quad Cities weather radio outage (Nov 23, 2026). Fixtures: `tests/fixtures/threats/pns/`. Tests: `tests/threats-pns.test.js`;
   browser: `tools/threats-pns-check.js`.
+
+## SPC Mesoscale Discussion topics (2026-11-29)
+
+- **Topic:** from the bulletin's own "Concerning..." line (`mdTopic` in `assets/threats-feeds.js`): severe storms (severe potential,
+  tornado or severe thunderstorm watches, hail, damaging wind), winter weather (snow, freezing rain or drizzle, sleet, ice,
+  blizzard, snow squalls) or heavy rain (heavy rain, flash flooding). Severe wins when a line names both. Anything else, or a
+  bulletin that can't be read, is "Topic unavailable", never guessed.
+- **Layers:** severe MDs on Severe storms; winter MDs on Winter (never on Severe storms); heavy-rain MDs on Flooding. An MD
+  with its topic unavailable has its own family: it is shown with any MD layer (Severe storms, Winter or Flooding), labelled
+  "TOPIC UNAVAILABLE", and is never counted as severe. MDs never drive Auto.
+- **Reading the bulletin:** SPC's pages send no CORS header. When only the NOAA map service answers (outline and number, no
+  topic), the page reads each MD's bulletin through the SPC function, `/api/spc/md/<NNNN>` (identified, cached 10 minutes, the
+  answer checked to be that MD). A failed bulletin is retried after 5 minutes; meanwhile the MD keeps the service's outline,
+  number, end time ("Active Till") and SPC link.
+- **Shared beta and main:** they use main's functions, which don't have `/api/spc/md/` until main is updated, so there every
+  map-service MD reads "Topic unavailable" (and is shown with any MD layer) until then.
+- **Replays:** `archive-md-winter` (MD 2465, heavy snow), `archive-md-severe` (MD 2474), `archive-md-outage` (MD 2474, bulletin
+  unreadable). Tests: `tests/threats-md.test.js`; browser: `tools/threats-md-check.js`.
