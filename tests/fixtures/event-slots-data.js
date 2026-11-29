@@ -9,6 +9,8 @@
      festival  a shower Saturday 2–4 PM; the guidance ends Saturday night, so a Sunday slot has none yet
      dry       quiet throughout
      sunny-wind dry, with gusts above the venue's limit tomorrow afternoon
+     norain    other guidance everywhere, but no rain amount or chance for 4–5 PM tomorrow (labelled 5 PM) and no rain
+               chance for 3–4 PM (labelled 4 PM): missing rain values, never dry
    &meta=a|b gives synthetic model run times (two browsers with different forecast updates); omitted, none. */
 (function () {
   const C = OpsCore, S = BetaStory, H = 3600e3, tz = "America/New_York", q = new URLSearchParams(location.search), wx = q.get("wx") || "ceremony";
@@ -26,6 +28,8 @@
     if (wx === "night" && ((tm && hr >= 22) || (nx && hr <= 2))) gust = 31;
     if (wx === "sunny-wind" && tm && hr >= 16 && hr <= 19) gust = 31;
     if (wx === "festival" && local(m).slice(0, 10) === local(t0 + 78 * H).slice(0, 10) && hr >= 14 && hr <= 15) { pop = 60; qpf = 0.1; }
+    const noQ = wx === "norain" && tm && hr === 17, noP = wx === "norain" && tm && (hr === 16 || hr === 17);
+    if (noQ) qpf = null; if (noP) pop = null;
     const v = { temperature_2m: temp, apparent_temperature: temp - 2, precipitation_probability: pop, precipitation: qpf, wind_speed_10m: 8, wind_gusts_10m: gust, snowfall: 0 };
     Object.keys(h).forEach((k) => h[k].push(v[k]));
   });

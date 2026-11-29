@@ -1159,3 +1159,25 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 /* Event Manager: the operational check when its time has come, and the next model update on its own line */
 .bx .ev-checknow { color: var(--action, #c2410c); font-weight: 800; letter-spacing: .02em; }
 .bx .ev-model { margin: 4px 0 0; }
+
+/* Ask Forecast Ops: a still mascot and a visible button under the callouts; the panel opens inline */
+.bx .ev-ask { margin: 10px 0 4px; }
+.bx .ask-open { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 12px 4px 6px; border: 1.5px solid var(--line, #cbd5e1); border-radius: 999px; background: var(--panel, #fff); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
+.bx .ask-open:hover, .bx .ask-open:focus-visible { border-color: var(--accent, #2563eb); }
+.bx .ask-open[aria-expanded="true"] { border-color: var(--accent, #2563eb); }
+.bx .ask-mascot { flex: none; color: var(--text); }
+.bx .ask-panel { margin-top: 8px; padding: 12px; border: 1px solid var(--line, #cbd5e1); border-radius: 12px; background: var(--panel, #fff); }
+.bx .ask-label { display: block; font-weight: 700; margin-bottom: 6px; }
+.bx .ask-row { display: flex; gap: 8px; }
+.bx .ask-row .input { flex: 1; min-width: 0; min-height: 44px; font-size: 16px; }
+.bx .ask-row .btn { min-height: 44px; }
+.bx .ask-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+.bx .ask-chip { min-height: 36px; padding: 4px 10px; border: 1px solid var(--line, #cbd5e1); border-radius: 999px; background: transparent; color: var(--text); font: inherit; font-size: 14px; cursor: pointer; text-align: left; }
+.bx .ask-answer:empty { display: none; }
+.bx .ask-answer { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line, #cbd5e1); }
+.bx .ask-q { margin: 0 0 6px; color: var(--muted); font-style: italic; }
+.bx .ask-lead { margin: 0 0 4px; font-weight: 700; font-size: 16px; line-height: 1.4; }
+.bx .ask-why { margin: 0 0 6px; color: var(--muted); line-height: 1.45; }
+.bx .ask-links { margin: 0; }
+.bx .ask-warn { margin: 0 0 8px; padding: 8px 10px; border-left: 4px solid var(--action, #c2410c); background: color-mix(in srgb, var(--action, #c2410c) 10%, transparent); }
+.bx .ask-foot { margin: 10px 0 0; font-size: 12.5px; color: var(--muted); }
