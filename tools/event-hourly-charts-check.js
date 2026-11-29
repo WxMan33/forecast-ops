@@ -15,13 +15,13 @@ const server = http.createServer((req, res) => { const rel = decodeURIComponent(
 let failed = 0; const check = (ok, name) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
 const PHONE = { viewport: { width: 390, height: 664 }, deviceScaleFactor: 2 }, DESK = { viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 };
 
-async function open(browser, base, wx, device, theme) {
+async function open(browser, base, wx, device, theme, lightning = false) {
   const ctx = await browser.newContext({ ...device, timezoneId: 'America/New_York' }), p = await ctx.newPage(), errors = [];
   p.on('pageerror', (e) => errors.push(e.message));
   await p.addInitScript((t) => { localStorage.setItem('ops_theme', JSON.stringify(t)); localStorage.setItem('beta_analytics_optout', '1'); window.print = () => {}; }, theme);
   await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.origin !== base) return r.fulfill({ status: 200, body: '' });
     if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: FIX + '\n' + fs.readFileSync(path.join(root, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
-  await p.goto(`${base}/event-beta.html?wx=${wx}`);
+  await p.goto(`${base}/event-beta.html?wx=${wx}${lightning ? '&lightning=1' : ''}`);
   await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 20000 });
   await p.evaluate(() => { const d = document.getElementById('secHourly'); d.open = true; d.scrollIntoView(); }); await p.waitForTimeout(400);
   return { ctx, p, errors };
@@ -72,6 +72,20 @@ const facts = (p) => p.evaluate(() => {
       check(s.cols.every((h) => +h === s.sel), `${L} selecting an hour in one chart selects it in all four and on the page`);
       await p.locator('#evCharts').screenshot({ path: path.join(out, `hourly-${wx}-${dev}-${theme}.png`) });
       check(errors.length === 0, `${L} no script errors ${errors.join('; ')}`);
+      await ctx.close();
+    }
+    for (const [dev, device] of [['phone', PHONE], ['desktop', DESK]]) {
+      const { ctx, p, errors } = await open(browser, base, 'allrain', device, 'dark', true);
+      const card = p.locator('#evCharts [data-variable=lightning]'), hour = (time) => card.getByRole('button', { name: new RegExp(`^\\d{4}-\\d{2}-\\d{2} ${time} E[SD]T,`) });
+      while (!(await hour('2 PM').count()) && await p.locator('#evCharts [data-move="-1"]').isEnabled()) await p.locator('#evCharts [data-move="-1"]').click();
+      const labels = await card.locator('[data-thunder-pct]').allTextContents();
+      check(labels.join() === '10%,10%,<5%,0%', `${dev}: NWS intervals repeat, nearest-5 rounding, positive trace and genuine zero (${labels.join(', ')})`);
+      await hour('2 PM').click();
+      const header = await card.locator('header').innerText();
+      check(/10%/.test(header) && /2 PM.*4 PM/.test(header) && /Model tier: Low/.test(header) && /10%.*NWS thunder chance/.test(await hour('2 PM').getAttribute('aria-label')), `${dev}: selected percentage names the original 2–4 PM interval and model tier (${header.replace(/\n/g, ' ')})`);
+      await hour('6 PM').click();
+      const missing = await card.locator('header').innerText();
+      check(/NWS thunder chance unavailable/.test(missing) && !/%/.test(missing) && !errors.length, `${dev}: missing NWS probability falls back to the model tier (${missing.replace(/\n/g, ' ')})`);
       await ctx.close();
     }
     /* ---- "At a glance" dashboard under the callouts: tiles, the flagged-hours window, tap to select ---- */
