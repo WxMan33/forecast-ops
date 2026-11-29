@@ -201,6 +201,68 @@
       why: `${availability ? availability + " " : ""}Use live lightning detection and your venue’s weather policy for decisions on site.`,
       links: [LINKS.hourly, LINKS.alerts, ...(X.ev?.loc && !X.ev.loc.approximate ? [LINKS.monitoring] : [])] };
   }
+  /* ---------- "What if I move the ceremony from 4 to 5 PM?": read-only, side by side ---------- */
+  /* the new start a question asks for: "to 5 PM", "to 5:30", "to noon", "an hour later", "30 minutes earlier".
+     A time without AM/PM takes the reading nearest the slot's own start. null when the question gives none. */
+  function movedStart(q, p, X) {
+    const n = norm(q).replace(/\b([ap]) m\b/g, "$1m");
+    const W = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, half: 0.5 };
+    const rel = n.match(/\b(\d+(?:\.\d+)?|an?|one|two|three|four|half an?)\s*(hours?|hrs?|minutes?|mins?)\s*(later|earlier|sooner|back|forward)\b/);
+    if (rel) { const k = rel[1].startsWith("half") ? 0.5 : W[rel[1]] ?? +rel[1], unit = /^h/.test(rel[2]) ? H : 60e3, sign = /later|back/.test(rel[3]) ? 1 : -1;
+      return fin(k) && k > 0 ? p.startMs + sign * k * unit : null; }
+    const m = n.match(/\bto\s+(noon|midnight|(\d{1,2})(?::(\d{2}))?\s*(am|pm)?)\b(?!\s*(?:hours?|minutes?))/);
+    if (!m) return null;
+    const hm = m[1] === "noon" ? [12, 0] : m[1] === "midnight" ? [0, 0] : [+m[2], +(m[3] || 0)];
+    if (hm[0] > 23 || hm[1] > 59) return null;
+    const date = X.C.time.toLocal(p.startMs, X.tz).slice(0, 10), at = (h) => X.C.time.toUtc(`${date}T${String(h).padStart(2, "0")}:${String(hm[1]).padStart(2, "0")}`, X.tz);
+    if (m[4] && hm[0] >= 1 && hm[0] <= 12) return at((hm[0] % 12) + (m[4] === "pm" ? 12 : 0));
+    if (m[1] === "noon" || m[1] === "midnight" || hm[0] > 12 || hm[0] === 0) return at(hm[0]);
+    const cands = [hm[0] % 12, (hm[0] % 12) + 12].map(at);
+    return cands.reduce((a, c) => (Math.abs(c - p.startMs) < Math.abs(a - p.startMs) ? c : a));
+  }
+  /* the hourly values for any window, the same hour-ending reading as the hourly chart: each hour whose own interval
+     overlaps [s, e). Hours outside the loaded guidance come back missing, never dry or calm. */
+  function hoursAny(X, s, e) {
+    const M = X.M || root.HourlyModel, list = [];
+    for (let L = Math.floor(s / H) * H + H; L - H < e; L += H) if (X.C.event.covers([{ s, e }], L, "end")) list.push(L);
+    return M.blendHours(X.C, X.ctx.B, X.ctx.ws, X.ctx.opts, list, X.ctx.th);
+  }
+  /* NWS thunder chance over [s, e): the highest of the grid intervals that overlap it, and whether any hour is uncovered */
+  function thunderOver(X, s, e) {
+    let grid = null; try { grid = X.ctx.nws ? X.C.nws.onAxis(X.ctx.nws, []) : null; } catch (err) { grid = null; }
+    const iv = ((grid && grid.thunderIv) || []).filter((v) => fin(v.v) && v.v >= 0 && v.v <= 100 && v.e > v.s && v.s < e && v.e > s).sort((a, b) => a.s - b.s);
+    let through = s; for (const v of iv) if (v.s <= through && v.e > through) through = v.e;
+    return { max: iv.length ? Math.max(...iv.map((v) => v.v)) : null, gap: through < e };
+  }
+  function whatIf(X, q) {
+    const slots = slotsNamed(q, X.b.phases);
+    if (slots.length > 1 && X.multiDayAll) return whichDay(X, slots);
+    const p = slots[0] || (X.b.phases.length === 1 ? X.b.phases[0] : null);
+    if (!p) return { kind: "what-if", lead: "Which part of your schedule would you move?", why: "Name it and the new time, for example: “What if I move the ceremony to 5 PM?”", links: [LINKS.schedule] };
+    const ns = movedStart(q, p, X);
+    if (ns == null) return { kind: "what-if", lead: `What time would you move ${named(p)} to?`, why: `Ask with the new start, for example: “What if I move ${named(p)} to ${clock(p.startMs + H, X.tz)}?” or “an hour later”.`, links: [LINKS.schedule] };
+    const dur = p.endMs - p.startMs, ne = ns + dur;
+    if (ns === p.startMs) return { kind: "what-if", lead: `${named(p)} already starts at ${clock(p.startMs, X.tz)}.`, why: "Ask with a different start time to compare.", links: [LINKS.schedule] };
+    const win = (s, e) => { const A = amountOver(X, hoursAny(X, s, e)); return { s, e, A, T: thunderOver(X, s, e) }; };
+    const a = win(p.startMs, p.endMs), b = win(ns, ne), lim = X.thr && X.thr.gust;
+    const cell = {
+      pop: (w) => (w.A.pop ? `up to ${pct(w.A.pop.v)}` : "not available"),
+      qpf: (w) => (w.A.qOk.length && w.A.qpf != null ? `${w.A.qMiss.length || w.A.miss.length ? "at least " : ""}${inch(w.A.qpf)}` : "not available"),
+      gust: (w) => (w.A.gust ? `up to ${Math.round(w.A.gust.v)} mph${lim && w.A.gust.v >= lim ? ` (at or above your ${lim} mph limit)` : ""}` : "not available"),
+      thunder: (w) => (w.T.max != null ? `up to ${pct(w.T.max)}${w.T.gap ? " (some hours not covered)" : ""}` : "not available"),
+    };
+    const rows = [["Rain chance, likeliest hour", "pop"], ["Rain amount", "qpf"], ["Peak gust", "gust"], ["NWS thunder chance", "thunder"]]
+      .map(([label, k]) => ({ label, now: cell[k](a), moved: cell[k](b) }));
+    const when = (w) => (day(w.s, X.tz) === day(p.startMs, X.tz) ? span(w.s, w.e, X.tz) : `${day(w.s, X.tz)}, ${span(w.s, w.e, X.tz)}`);
+    /* what the move would run into: the other parts of the schedule it would overlap */
+    const clash = X.b.phases.filter((o) => o !== p && o.startMs < ne && o.endMs > ns).map((o) => `${named(o)} (${span(o.startMs, o.endMs, X.tz)})`);
+    const missing = [a, b].some((w) => w.A.miss.length || rainGap(w.A)), outside = b.A.miss.length && b.A.miss.length === hoursAny(X, ns, ne).length;
+    const notes = [clash.length ? `At the new time it would overlap ${clash.join(" and ")}.` : "",
+      outside ? "The new time is outside the loaded forecast hours, so there are no values for it yet." : missing ? "Some hours have no forecast value; \"not available\" is not zero." : "",
+      "Values are the hourly chart's (each hour ending at its label), the highest over each window; this is a forecast, not a guarantee."].filter(Boolean).join(" ");
+    return { kind: "what-if", lead: `${dayNote(X)}${named(p).charAt(0).toUpperCase() + named(p).slice(1)} at ${when(a)} compared with ${when(b)}. Your schedule isn't changed.`,
+      compare: { head: [`Now, ${when(a)}`, `If moved, ${when(b)}`], rows }, why: notes, links: [LINKS.hourly, LINKS.schedule] };
+  }
   function whichDay(X, slots) {
     return { kind: "which-day", lead: `${slots[0].label} is on more than one day. Which day do you mean?`, why: "Pick a day above, then ask again.", ask: slots.map((p) => day(p.startMs, X.tz)), links: [] };
   }
@@ -212,6 +274,8 @@
   /* ---------- the question ---------- */
   function intent(q) {
     const n = norm(q);
+    /* "what if I move the ceremony to 5 PM / an hour later": a read-only comparison, not a recommendation */
+    if (/\b(move|moved|moving|shift|push|pushed|start|started|bump)\b/.test(n) && (/\bto (noon|midnight|\d{1,2}(:\d{2})?( ?[ap] ?m)?\b)(?! ?(hours?|minutes?))/.test(n) || /\b(\d+|an?|one|two|three|four|half an?) ?(hours?|hrs?|minutes?|mins?) (later|earlier|sooner|back|forward)\b/.test(n))) return "what-if";
     if (/\b(safe|unsafe|safety|tornado|evacuat|all clear|resume|stop play)/.test(n)) return "safety";
     if (/\b(lightning|thunder(?:storms?)?|strikes?)\b/.test(n)) return "lightning-forecast";
     if (/\b(move|moving|indoors|inside|tent|tents|cancel|postpone|backup|plan b|relocate)\b/.test(n)) return "decision";
@@ -223,7 +287,7 @@
   function answer(question, X) {
     const q = String(question || "").trim(); if (!q) return null;
     const kind = intent(q), urgent = (X.alerts || []).filter((a) => URGENT.test(a.event || ""));
-    const out = !kind ? fallback() : kind === "safety" ? safety(X) : kind === "lightning-forecast" ? lightningForecast(X, q) : kind === "decision" ? decision(X, q) : kind === "wind" ? wind(X, q) : kind === "rain-amount" ? rainAmount(X, q) : rainTiming(X, q);
+    const out = !kind ? fallback() : kind === "safety" ? safety(X) : kind === "lightning-forecast" ? lightningForecast(X, q) : kind === "what-if" ? whatIf(X, q) : kind === "decision" ? decision(X, q) : kind === "wind" ? wind(X, q) : kind === "rain-amount" ? rainAmount(X, q) : rainTiming(X, q);
     /* the bulletin itself when the alert carries its link; otherwise say what the link opens instead */
     if (urgent.length) out.warning = urgent.map((a) => { const own = a.url && /^https?:/.test(a.url), loc = X.ev && X.ev.loc;
       return { event: a.event, ends: a.ends ? Date.parse(a.ends) : null, url: own ? a.url : loc ? `https://forecast.weather.gov/MapClick.php?lat=${loc.lat}&lon=${loc.lon}` : "https://www.weather.gov",
@@ -244,8 +308,9 @@
     if (!a) return "";
     const warn = (a.warning || []).map((w) => `<p class="ask-warn" role="alert"><b>${esc(w.event)} in effect</b>${w.ends ? ` until ${esc(clock(w.ends, tz))}` : ""}. Follow it first. <a href="${esc(w.url)}" target="_blank" rel="noopener">${esc(w.label || "NWS bulletin")} ↗</a></p>`).join("");
     const links = (a.links || []).map((l) => `<a href="${esc(l.href)}" data-ask-link>${esc(l.label)}</a>`).join(" · ");
+    const compare = a.compare ? `<table class="ask-compare"><thead><tr><th scope="col"><span class="sr-only">Forecast</span></th>${a.compare.head.map((h) => `<th scope="col">${esc(h)}</th>`).join("")}</tr></thead><tbody>${a.compare.rows.map((r) => `<tr><th scope="row">${esc(r.label)}</th><td>${esc(r.now)}</td><td>${esc(r.moved)}</td></tr>`).join("")}</tbody></table>` : "";
     const forecast = a.forecast?.length ? `<ul class="ask-forecast">${a.forecast.map((x) => `<li><b>${esc(x.value)}</b> · ${esc(x.time)}</li>`).join("")}</ul>` : "";
-    return `${warn}<p class="ask-lead">${esc(a.lead)}</p>${forecast}${a.observed ? `<p class="ask-why">${esc(a.observed)}</p>` : ""}${a.why ? `<p class="ask-why">${esc(a.why)}</p>` : ""}${a.ask && a.ask.length ? `<p class="ask-why">${a.ask.map(esc).join(" · ")}</p>` : ""}${links ? `<p class="ask-links">${links}</p>` : ""}`;
+    return `${warn}<p class="ask-lead">${esc(a.lead)}</p>${compare}${forecast}${a.observed ? `<p class="ask-why">${esc(a.observed)}</p>` : ""}${a.why ? `<p class="ask-why">${esc(a.why)}</p>` : ""}${a.ask && a.ask.length ? `<p class="ask-why">${a.ask.map(esc).join(" · ")}</p>` : ""}${links ? `<p class="ask-links">${links}</p>` : ""}`;
   }
   /* mount(host, { getX, onLink }) -> { update(key) }: update(key) clears the answer when the event, venue or day changes */
   function mount(host, { getX, onLink } = {}) {
@@ -264,7 +329,7 @@
     out.addEventListener("click", (e) => { const a = e.target.closest("a[data-ask-link]"); if (a && onLink) { e.preventDefault(); onLink(a.getAttribute("href")); } });
     return { update(k) { if (k !== key) { key = k; last = ""; out.innerHTML = ""; input.value = ""; host.dataset.answer = ""; } else if (last) show(last); }, ask: (q) => { panel.hidden = false; btn.setAttribute("aria-expanded", "true"); input.value = q; show(q); } };
   }
-  const api = { answer, intent, slotsNamed, SUGGEST, URGENT, mount, html, MASCOT };
+  const api = { answer, intent, movedStart, slotsNamed, SUGGEST, URGENT, mount, html, MASCOT };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.EventAsk = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

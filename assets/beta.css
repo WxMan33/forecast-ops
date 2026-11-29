@@ -1178,6 +1178,12 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .bx .ask-q { margin: 0 0 6px; color: var(--muted); font-style: italic; }
 .bx .ask-lead { margin: 0 0 4px; font-weight: 700; font-size: 16px; line-height: 1.4; }
 .bx .ask-why { margin: 0 0 6px; color: var(--muted); line-height: 1.45; }
+/* "what if I move it": now and moved side by side; on a phone the three columns stay readable without sideways scroll */
+.bx .ask-compare { width: 100%; border-collapse: collapse; margin: 4px 0 8px; font-size: 14px; table-layout: fixed; }
+.bx .ask-compare th, .bx .ask-compare td { padding: 6px 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.bx .ask-compare th, .bx .ask-compare td { text-transform: none; letter-spacing: normal; white-space: normal; }
+.bx .ask-compare thead th { font-weight: 700; font-size: 13px; }
+.bx .ask-compare tbody th { font-weight: 600; color: var(--muted); width: 34%; }
 .bx .ask-links { margin: 0; }
 .bx .ask-warn { margin: 0 0 8px; padding: 8px 10px; border-left: 4px solid var(--action, #c2410c); background: color-mix(in srgb, var(--action, #c2410c) 10%, transparent); }
 .bx .ask-foot { margin: 10px 0 0; font-size: 12.5px; color: var(--muted); }
