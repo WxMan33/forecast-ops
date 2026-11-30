@@ -78,7 +78,9 @@ const read = (p, tile) => p.evaluate(async ([z, x, y]) => {
       labelsAbove: ["labels", "lsr"].every((id) => !ids.includes(id) || ids.indexOf(id) > ri), radar: ri },
     bar, expectBar: window.ThreatsRadar.legend(T.radarPalette()).map((x) => x.rgba) };
 }, tile);
-const normBar = (a) => a.map((s) => s.replace(/\s+/g, "").replace(/^rgb\((\d+,\d+,\d+)\)$/, "rgba($1,1.000)"));
+/* the browser reports the legend's colours its own way (rgb() when opaque, alpha to 2 decimals): compare the numbers */
+const nums = (x) => { const m = x.match(/[\d.]+/g).map(Number); return m.length === 3 ? [...m, 1] : m; };
+const sameBar = (a, b) => a.length === b.length && a.every((x, i) => { const p = nums(x), q = nums(b[i]); return p.every((v, k) => Math.abs(v - q[k]) <= (k === 3 ? 0.005 : 0.5)); });
 async function sideBySide(b, imgs, label, file) {
   const p = await b.newPage({ viewport: { width: 1200, height: 400 }, deviceScaleFactor: 1 });
   const src = (f) => "data:image/png;base64," + fs.readFileSync(f).toString("base64");
@@ -99,9 +101,9 @@ async function sideBySide(b, imgs, label, file) {
       await p.waitForFunction(() => /p=bright/.test(window.__threats.radar.tiles || ""), null, { timeout: 20000 }).catch(() => {}); await p.waitForTimeout(3500);
       const k = await read(p, tile); await p.screenshot({ path: path.join(OUT, `${tag}-bright.png`) });
       const snowSame = c.mode !== "ptype" || (a.snow.length > 0 && JSON.stringify(a.snow) === JSON.stringify(k.snow));
-      check(`${c.key} (${dev}, ${theme} basemap): selector shown; ${a.palette} -> ${k.palette}; same scan ${new Date(a.scan).toISOString()} (no new download: ${dl.length === dl0}); opacity ${a.opacity} -> ${k.opacity}; covered pixels ${a.covered} -> ${k.covered}, same mask ${a.covHash === k.covHash}; rain blue pixels ${c.mode === "ptype" ? "n/a" : a.blue + "/" + k.blue}; snow pixels ${c.mode === "ptype" ? a.blue + ", identical " + snowSame : "n/a"}; legend matches ${JSON.stringify(normBar(k.bar)) === JSON.stringify(normBar(k.expectBar))}; lines/outlines/labels above, fills below`,
+      check(`${c.key} (${dev}, ${theme} basemap): selector shown; ${a.palette} -> ${k.palette}; same scan ${new Date(a.scan).toISOString()} (no new download: ${dl.length === dl0}); opacity ${a.opacity} -> ${k.opacity}; covered pixels ${a.covered} -> ${k.covered}, same mask ${a.covHash === k.covHash}; rain blue pixels ${c.mode === "ptype" ? "n/a" : a.blue + "/" + k.blue}; snow pixels ${c.mode === "ptype" ? a.blue + ", identical " + snowSame : "n/a"}; legend matches ${sameBar(a.bar, a.expectBar) && sameBar(k.bar, k.expectBar)} (and changed ${!sameBar(a.bar, k.bar)}); lines/outlines/labels above, fills below`,
         a.selectorShown && a.palette === "current" && k.palette === "bright" && a.scan === k.scan && a.loads === k.loads && dl.length === dl0 && a.opacity === 0.7 && k.opacity === 0.7 && a.covered > 500 && a.covHash === k.covHash &&
-        (c.mode === "ptype" ? snowSame : a.blue === 0 && k.blue === 0) && JSON.stringify(normBar(k.bar)) === JSON.stringify(normBar(k.expectBar)) && JSON.stringify(normBar(a.bar)) === JSON.stringify(normBar(a.expectBar)) &&
+        (c.mode === "ptype" ? snowSame : a.blue === 0 && k.blue === 0) && sameBar(k.bar, k.expectBar) && sameBar(a.bar, a.expectBar) && !sameBar(a.bar, k.bar) &&
         k.order.linesAbove && k.order.fillsBelow && k.order.outlinesAbove && k.order.labelsAbove && !errs.length, { a: { ...a, snow: a.snow.length }, k: { ...k, snow: k.snow.length }, errs, dl });
       await sideBySide(b, [["Current", path.join(OUT, `${tag}-current.png`)], ["Bright (candidate)", path.join(OUT, `${tag}-bright.png`)]], `${c.label} · ${dev === "phone" ? "390 px phone" : "desktop"} · ${theme} basemap · same scan, 70% opacity`, path.join(OUT, `${tag}-side-by-side.png`));
       await ctx.close();
