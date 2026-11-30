@@ -100,7 +100,9 @@
     const wet = usable.filter((t) => t.status === "wet" || (t.status === "ensemble" && !t.partial && t.wet >= t.members / 2));
     const onsets = wet.filter((t) => !t.onsetClipped && fin(t.onset)).map((t) => t.onset);
     const active = wet.filter((t) => t.onsetClipped).length;
-    return { rows, usable: usable.length, wet: wet.length, onsets, active, spreadH: onsets.length > 1 ? (Math.max(...onsets) - Math.min(...onsets)) / H : 0,
+    /* a window that doesn't start and end on the hour can't be read by any source (they are compared hour by hour) */
+    const offGrid = s % H !== 0 || e % H !== 0, unread = offGrid ? rows.filter((t) => t.status === "limited").length : 0;
+    return { rows, usable: usable.length, wet: wet.length, dry: usable.length - wet.length, unread, limitedSpans: unread ? [{ s, e }] : [], onsets, active, spreadH: onsets.length > 1 ? (Math.max(...onsets) - Math.min(...onsets)) / H : 0,
       first: onsets.length ? Math.min(...onsets) : null, last: onsets.length ? Math.max(...onsets) : null };
   }
   /* precipitation timing over an event with gaps between its slots: each source's timing is read slot span by slot
@@ -110,13 +112,19 @@
     const parts = spans.map((x) => ({ s: Math.max(x.s, s), e: Math.min(x.e, e) })).filter((x) => x.e > x.s);
     if (parts.length <= 1) return precipTiming(ctx, parts.length ? parts[0].s : s, parts.length ? parts[0].e : e);
     const wetLike = (t) => t.status === "wet" || (t.status === "ensemble" && !t.partial && t.wet >= t.members / 2);
+    /* a slot that doesn't start and end on the hour (a 4:00–4:30 ceremony) can't be read: sources are compared on whole
+       hours. A source that shows no rain in the slots it could read, but couldn't read such a slot, has not said "dry"
+       there: it is counted apart (unread), never with the sources that read every slot and found no rain (dry). */
+    const offGrid = (x) => x.s % H !== 0 || x.e % H !== 0, limitedSpans = parts.filter(offGrid);
     const rows = PRECIP_SOURCES(ctx.B).map(([id, md]) => { const per = parts.map((x) => ctx.T.timing(md, ctx.B.ms, x.s, x.e));
-      const pick = per.find(wetLike) || per.find((t) => t.status !== "limited" && t.status !== "intervals") || per[0]; return { id, ...pick }; });
+      const pick = per.find(wetLike) || per.find((t) => t.status !== "limited" && t.status !== "intervals") || per[0];
+      const unread = !per.some(wetLike) && per.some((t, i) => t.status === "limited" && offGrid(parts[i])); return { id, ...pick, unread }; });
     const usable = rows.filter((t) => t.status !== "limited" && t.status !== "intervals");
     const wet = usable.filter(wetLike);
     const onsets = wet.filter((t) => !t.onsetClipped && fin(t.onset)).map((t) => t.onset);
     const active = wet.filter((t) => t.onsetClipped).length;
-    return { rows, usable: usable.length, wet: wet.length, onsets, active, spreadH: onsets.length > 1 ? (Math.max(...onsets) - Math.min(...onsets)) / H : 0,
+    return { rows, usable: usable.length, wet: wet.length, dry: usable.filter((t) => !wetLike(t) && !t.unread).length, unread: rows.filter((t) => t.unread).length, limitedSpans,
+      onsets, active, spreadH: onsets.length > 1 ? (Math.max(...onsets) - Math.min(...onsets)) / H : 0,
       first: onsets.length ? Math.min(...onsets) : null, last: onsets.length ? Math.max(...onsets) : null };
   }
   function disagreement(ctx, s, e) {
@@ -165,7 +173,7 @@
     /* planner-defined slots (spans): each hour is read by its own interval (Core.event.KIND); a value outside every slot
        is not event time, and an hour-ending value's first time is the start of its hour */
     const kind = ctx.C.event.HAZARD_KIND[key], out = (m) => !!spans && !ctx.C.event.covers(spans, m, kind), sh = spans && kind === "end" ? H : 0;
-    if (key === "rain") { const p = spans ? precipTimingIn(ctx, spans, s, e) : precipTiming(ctx, s, e); return { first: p.first, last: p.last, spreadH: p.spreadH, show: p.wet + 0, of: p.usable, active: p.active }; }
+    if (key === "rain") { const p = spans ? precipTimingIn(ctx, spans, s, e) : precipTiming(ctx, s, e); return { first: p.first, last: p.last, spreadH: p.spreadH, show: p.wet + 0, of: p.usable, active: p.active, unread: p.unread || 0, limitedSpans: p.limitedSpans || [] }; }
     const firsts = []; let of = 0;
     if (key === "lightning") {
       if (!ctx.th) return { show: 0, of: 0, spreadH: 0, first: null };
@@ -178,6 +186,8 @@
     return { show: firsts.length, of, first: firsts.length ? Math.min(...firsts) : null, last: firsts.length ? Math.max(...firsts) : null, spreadH: firsts.length > 1 ? (Math.max(...firsts) - Math.min(...firsts)) / H : 0 };
   }
   function certainty(t) {
+    /* sources that couldn't read a slot shorter than an hour are not counted as showing no rain */
+    if (t && t.unread && !t.show) return { level: null, word: "Limited guidance: a slot shorter than an hour can't be compared across sources" };
     if (!t || !t.of) return { level: null, word: "Not enough guidance to judge timing" };
     if (t.show / t.of < 0.5) return { level: "low", word: `Low: only ${t.show} of ${t.of} model sources show it` };
     if (t.spreadH <= 2) return { level: "high", word: "Fairly consistent: sources within about 2 hours" };
@@ -222,7 +232,10 @@
     const out = [];
     brief.concerns.forEach((c) => {
       const t = c.timing;
-      if (c.key === "rain" && t.of && t.show / t.of < 0.5) out.push(`Rain is in only ${t.show} of ${t.of} model sources. If more sources pick it up, plan for wet setup and covered areas.`);
+      const unreadWhere = () => { const ps = (t.limitedSpans || []).map((x) => brief.phases.find((p) => p.startMs === x.s && p.endMs === x.e)).filter(Boolean);
+        return ps.length ? listWords(ps.map((p) => `the ${p.label} slot`)) : "a slot shorter than an hour"; };
+      if (c.key === "rain" && t.unread && !t.show) out.push(`Model guidance is limited for ${unreadWhere()}: it is shorter than an hour, and sources are compared hour by hour, so none could be checked there. The rain shown comes from the blend's hourly forecast.`);
+      else if (c.key === "rain" && t.of && t.show / t.of < 0.5) out.push(`Rain is in only ${t.show} of ${t.of} model sources${t.unread ? `; ${t.unread} couldn't evaluate ${unreadWhere()} (shorter than an hour), so they are not counted as dry there` : ""}. If more sources pick it up, plan for wet setup and covered areas.`);
       if (c.key === "rain" && t.first != null && t.spreadH > 2) out.push(`If rain arrives at the early end (${fmt(t.first)}) instead of ${fmt(t.last)}, it reaches ${phaseAt(brief, t.first) || "the event"}.`);
       if (c.key === "wind") out.push(`Gusts are expected to reach about ${Math.round(brief.phases.reduce((m, p) => Math.max(m, p.r && fin(p.r.gust) ? p.r.gust : 0), 0))} mph. Tents, banners and stage rigging have their own limits; check them against your equipment.`);
       if (c.key === "lightning") out.push("Forecast thunder is not detected lightning. Your venue's lightning policy (for example, pausing when lightning is within about 10 miles) governs on the day.");
