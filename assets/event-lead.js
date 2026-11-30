@@ -235,7 +235,9 @@
     /* hourly guidance can't split an hour: say which partly covered hours are counted with which slot */
     if (b.custom && V && V.totals && V.totals.partial && V.totals.partial.length) spread.push(`Hourly data: ${V.totals.partial.slice(0, 3).map((x) => `${span(x.s, x.e, tz)} counted with ${listWords(x.labels.map((l) => PS(l)))}`).join('; ')}; the forecast can’t separate parts of an hour.`);
     if (T && fin(T.qpf)) spread.push(`Rain over the event ${inch(T.qpf)} in the blend${T.qpfR && fin(T.qpfR[0]) && fin(T.qpfR[1]) ? (T.qpfR[1] - T.qpfR[0] >= 0.005 ? `; sources range ${inch(T.qpfR[0])}–${inch(T.qpfR[1])} (10th–90th percentile, weighted)` : '; the sources agree on that amount') : ''}${T.gap ? `, with ${T.gap} hour${T.gap > 1 ? 's' : ''} missing` : ''}.`);
-    if (top && top.timing && top.timing.of) spread.push(`${top.timing.show} of ${top.timing.of} sources show ${top.noun} in these hours${fin(top.timing.first) && top.key !== 'lightning' ? `, first between ${clock(top.timing.first, tz)} and ${clock(top.timing.last, tz)}` : ''}. Timing: ${top.certainty.word.replace(/^./, (c) => c.toLowerCase())}.`);
+    const unreadAt = () => { const ps = ((top && top.timing && top.timing.limitedSpans) || []).map((x) => b.phases.find((p) => p.startMs === x.s && p.endMs === x.e)).filter(Boolean); return ps.length ? listWords(ps.map((p) => PS(p.label))) : 'a slot shorter than an hour'; };
+    if (top && top.timing && top.timing.unread && !top.timing.show) spread.push(`Sources couldn't be compared for ${unreadAt()}: it is shorter than an hour and sources are compared hour by hour, so guidance is limited there. Timing: ${top.certainty.word}.`);
+    else if (top && top.timing && top.timing.of) spread.push(`${top.timing.show} of ${top.timing.of} sources show ${top.noun} in these hours${fin(top.timing.first) && top.key !== 'lightning' ? `, first between ${clock(top.timing.first, tz)} and ${clock(top.timing.last, tz)}` : ''}${top.timing.unread ? `; ${top.timing.unread} couldn't evaluate ${unreadAt()} (shorter than an hour) and are not counted as dry there` : ''}. Timing: ${top.certainty.word.replace(/^./, (c) => c.toLowerCase())}.`);
     const ev = b.phases.find((p) => p.key === 'event'), er = ev && ev.r;
     if (er && fin(er.hiR[0]) && fin(er.hiR[1])) spread.push(`Temperature during ${ev.slot ? PS(ev.label) : `the ${ev.label.toLowerCase()}`}: ${Math.round(er.hiR[0]) === Math.round(er.hiR[1]) ? `${Math.round(er.hiR[1])}° in every source` : `${Math.round(er.hiR[0])}–${Math.round(er.hiR[1])}° across sources`} (${er.ag.word.toLowerCase()}).`);
     rows.push(['Model spread', spread.join(' ') || 'Not enough sources to show a spread.']);
@@ -282,17 +284,19 @@
       : O.state === 'none' ? `<div class="pv-alerts pv-alerts-none" data-pv="official"><span><b>Official NWS alerts:</b> none active for the site${checkedAt ? ` (checked ${esc(clock(checkedAt, tz))})` : ''}. This doesn’t mean no weather concern.</span></div>`
       : `<div class="pv-alerts" data-pv="official"><b>Official NWS alert${O.all.length > 1 ? 's' : ''} in effect</b>${O.all.slice(0, 3).map((x) => `<span>${esc(x.event)}${x.ends ? ` until ${esc(wd(Date.parse(x.ends), tz))} ${esc(clock(Date.parse(x.ends), tz))}` : ''}</span>`).join('')}</div>`;
     /* page 1 is a handout: the gap in plain words (model names and counts are in the "why" summary on page 2) */
-    const G = L.gaps, plain = [G.thin ? 'Only part of the usual forecast data reaches these hours, so timing could shift.' : '', G.missingHours.length ? `${cap(G.missingHours.length === 1 ? `the ${clock(G.missingHours[0], tz)} hour has` : `${span(G.missingHours[0], G.missingHours[G.missingHours.length - 1] + H, tz)} (${G.missingHours.length} hours) have`)} no forecast data: missing, not zero.` : '', G.partial ? `${G.partial} Check again for the rest.` : '', G.alertsOff ? 'Official alerts could not be checked.' : ''].filter(Boolean);
+    const G = L.gaps, plain = [G.thin ? 'Only part of the usual forecast data reaches these hours, so timing could shift.' : '', G.missingHours.length ? `${cap(G.missingHours.length === 1 ? `the ${clock(G.missingHours[0], tz)} hour has` : `${span(G.missingHours[0], G.missingHours[G.missingHours.length - 1] + H, tz)} (${G.missingHours.length} hours) have`)} no forecast data: missing, not zero.` : '', G.partial ? `${String(G.partial).replace(/[.\s]*$/, '.')} Check again for the rest.` : '', G.alertsOff ? 'Official alerts could not be checked.' : ''].filter(Boolean);
     const gap = plain.length ? `<p class="pv-gap" data-pv="missing"><b>Missing guidance:</b> ${esc(plain.join(' '))}</p>` : '';
     const P = L.phases, hit = P.filter((p) => p.hit), all = P.length > 1 && hit.length === P.length;
     const thru = () => (P.length === 1 ? PW(P[0].label) : `${PW(P[0].label)} through ${PW(P[P.length - 1].label)}`); // one part: named once
     const where = L.kind === 'forecast' ? (all ? thru() : hit.map((p) => `${PW(p.label)} ${p.time}`).join(', ') || 'exact time uncertain')
       : `checked ${P.length ? thru() : 'the event'}`;
-    return `<div class="pv-takeaway pv-takeaway-lead"><div class="pv-lead" data-pv="lead"><span class="pv-kind">${esc(KIND[L.kind])}</span><h2 class="pv-dec">${esc(headline)}</h2>
-      <p class="pv-lead-when">${L.when ? `<b>${esc(L.when)}</b>, ${esc(where)}` : esc(cap(where))}. ${L.top && L.top.word ? `<b>${esc(L.top.word)}.</b> ` : ''}${esc(L.implication)}</p>
+    const lead = `<div class="pv-takeaway pv-takeaway-lead"><div class="pv-lead" data-pv="lead"><span class="pv-kind">${esc(KIND[L.kind])}</span><h2 class="pv-dec">${esc(headline)}</h2>
+      <p class="pv-lead-when">${L.when ? `<b>${esc(L.when)}</b>, ${esc(where)}. ` : `${esc(cap(where))}: `}${L.top && L.top.word ? `<b>${esc(L.top.word)}.</b> ` : ''}${esc(L.when || (L.top && L.top.word) ? cap(L.implication) : L.implication)}</p>
       <p class="pv-lead-watch"><b>Watch for:</b> ${esc(L.watch)}</p>
       <p class="pv-lead-change"><b>What would change the plan:</b> ${esc(L.kind === 'missing' ? 'If the missing forecast data returns at the next check, the assessment could change.' : L.changes[0] || '')}</p>
-      <p class="pv-lead-next"><b>Next weather check:</b> ${esc(nextTxt)}</p></div></div>${official}${gap}`;
+      <p class="pv-lead-next"><b>Next weather check:</b> ${esc(nextTxt)}</p></div></div>`;
+    /* an active warning leads the page, above the forecast concern; otherwise the alert check follows it */
+    return O.urgent && O.urgent.length ? `${official}${lead}${gap}` : `${lead}${official}${gap}`;
   }
   function printWhy(W) {
     return `<div class="pv-why" data-pv="why"><b>Why this is flagged</b> ${W.print.map((t) => `<span>${esc(t)}</span>`).join(' ')}</div>`;

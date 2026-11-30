@@ -194,7 +194,7 @@
     const sch = v ? scheduleAt(v.defaults, s, e, tz) : tz ? { times: { start: wallAt(s, tz), end: wallAt(e, tz) }, fold: foldsFor({ start: wallAt(s, tz), end: wallAt(e, tz) }, { start: Date.parse(s), end: Date.parse(e) }, tz) } : { times: { start: wallAt(s, "UTC"), end: wallAt(e, "UTC") }, fold: {} };
     return { id: `cal_${g.id}`, name: String(g.summary || "Calendar event").slice(0, 80), venueId: v ? v.id : null,
       loc: v ? { name: v.name, lat: v.lat, lon: v.lon } : { name: location || "Venue not set", lat: null, lon: null }, tz,
-      times: sch.times, fold: sch.fold, gust: v && v.defaults && v.defaults.gust ? v.defaults.gust : STD.gust, overrides: [],
+      times: sch.times, fold: sch.fold, gust: v && v.defaults && v.defaults.gust ? v.defaults.gust : STD.gust, ...(v && v.defaults && v.defaults.gust ? {} : { gustStd: true }), overrides: [],
       match: { status: m.status, via: m.via || null, candidates: (m.candidates || []).map((c) => c.id) },
       source: { kind: "calendar", calendarId: calendarId || null, eventId: g.id, etag: g.etag || null, start: s, end: e, location, calTz: calTz || null },
       created: Date.now(), updated: Date.now() };
@@ -269,12 +269,13 @@
   }
   /* confirm an imported event's venue: it takes the venue's place and defaults (the calendar's start/end stay) */
   function confirmVenue(ev, v) {
+    const ownGust = !!(v.defaults && v.defaults.gust);
     v = { ...v, defaults: { ...STD, ...(v.defaults || {}) } };
     /* times come from the calendar's original instants in the venue's time zone (never relabel another zone's clock) */
     const src = ev.source || {};
     const sch = src.start && src.end ? scheduleAt(v.defaults, src.start, src.end, v.tz) : schedule(v.defaults, { start: ev.times.start, end: ev.times.end, tz: v.tz });
-    const { preset, ...rest } = ev; // a preset belongs to the old venue
-    return { ...rest, ...(preset != null ? { preset: null } : {}), venueId: v.id, loc: { name: v.name, lat: v.lat, lon: v.lon }, tz: v.tz, times: sch.times, fold: sch.fold, gust: (v.defaults && v.defaults.gust) || ev.gust, overrides: [], match: { status: "matched", via: "confirmed", candidates: [] } };
+    const { preset, gustStd: _std, ...rest } = ev; // a preset belongs to the old venue
+    return { ...rest, ...(preset != null ? { preset: null } : {}), venueId: v.id, loc: { name: v.name, lat: v.lat, lon: v.lon }, tz: v.tz, times: sch.times, fold: sch.fold, gust: (v.defaults && v.defaults.gust) || ev.gust, overrides: [], match: { status: "matched", via: "confirmed", candidates: [] } , ...(ownGust ? {} : { gustStd: true }) }; // no venue limit: the standard stands in
   }
 
   /* ---- browser storage ---- */
@@ -378,7 +379,7 @@
     const fold = Object.fromEntries(Object.entries(e.fold || {}).filter(([k, x]) => k in times && (x === 0 || x === 1)));
     const source = src.kind === "calendar" ? { kind: "calendar", calendarId: str(src.calendarId, 300), eventId: str(src.eventId, 300), etag: str(src.etag, 120), start: ISO(src.start) ? src.start : null, end: ISO(src.end) ? src.end : null, location: str(src.location, 300) || "", calTz: str(src.calTz, 64) } : { kind: "manual" };
     const out = { id: str(e.id, 400), name: str(e.name, 80), venueId: str(e.venueId, 120), loc: { name: str(e.loc && e.loc.name, 200) || "", lat: num(e.loc && e.loc.lat), lon: num(e.loc && e.loc.lon) }, tz: str(e.tz, 64),
-      times, gust: num(e.gust), overrides: Array.isArray(e.overrides) ? e.overrides.filter((k) => PHASE_KEYS.includes(k)) : [], source, created: num(e.created), updated: num(e.updated) };
+      times, gust: num(e.gust), ...(e.gustStd === true ? { gustStd: true } : {}), overrides: Array.isArray(e.overrides) ? e.overrides.filter((k) => PHASE_KEYS.includes(k)) : [], source, created: num(e.created), updated: num(e.updated) };
     if (e.loc?.approximate === true) out.loc.approximate = true;
     if (e.fold) out.fold = fold; // optional fields stay optional, so a record round-trips exactly
     if (e.preset !== undefined) out.preset = str(e.preset, 80);

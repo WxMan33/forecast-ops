@@ -26,7 +26,7 @@ async function open(browser, srv, { query, device = PHONE, clock }) {
   await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 25000 }); await p.waitForTimeout(600);
   return { ctx, p, errors };
 }
-const read = (p) => p.evaluate(() => { const dd = [...document.querySelectorAll('#keys dd')], last = dd[dd.length - 1], r = (e) => e && e.getBoundingClientRect(), alert = document.querySelector('.bx-alert, #alerts .bx-alert, [data-alert]');
+const read = (p) => p.evaluate(() => { const last = document.querySelector('#keys dd.ev-next'), /* the Next check row, found by its own class (it follows the concern rows, not always last) */ r = (e) => e && e.getBoundingClientRect(), alert = document.querySelector('.bx-alert, #alerts .bx-alert, [data-alert]');
   return { next: last ? last.innerText.replace(/\s+/g, ' ').trim() : '', op: (document.querySelector('#keys [data-op-check]') || {}).textContent || '', model: (() => { const m = document.querySelector('#modelNext'); return m && !m.hidden ? m.textContent : ''; })(),
     checkNow: !!document.querySelector('#keys [data-op-check="now"]'), nextBottom: last ? Math.round(r(last).bottom) : null, vh: innerHeight, hs: document.documentElement.scrollWidth > innerWidth + 1,
     alert: alert ? { text: alert.innerText.replace(/\s+/g, ' ').trim().slice(0, 80), top: Math.round(r(alert).top), bottom: Math.round(r(alert).bottom) } : null,

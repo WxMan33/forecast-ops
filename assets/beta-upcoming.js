@@ -235,7 +235,8 @@
         loc = { name: approximate ? point.name : vname, lat: +lat.toFixed(5), lon: +lon.toFixed(5), ...(approximate ? { approximate: true } : {}) };
       }
       const gust = Math.min(60, Math.max(10, +$("fGust").value || 25));
-      const draft = { name: $("fName").value.trim() || (base && !base.sample ? base.name : "My event"), loc, tz, times, gust };
+      const draft = { name: $("fName").value.trim() || (base && !base.sample ? base.name : "My event"), loc, tz, times, gust,
+        gustStd: stored && stored.gustStd && gust === stored.gust ? true : undefined }; // the 25 mph standard stays labeled as such until a limit is set here
       if (useSlots) { draft.slots = own.map((x) => { const c = E.cleanSlot(x); if (own.length < 2) delete c.main; return c; }); draft.times = C.event.outerTimes(draft.slots, tz); }
       /* times that happen twice on a fall-back night: settled from the calendar's own instants, the times as saved, or
          the venue defaults; a repeated time typed by hand is still left for validation to flag */

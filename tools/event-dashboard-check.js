@@ -23,9 +23,10 @@ async function open(browser, base, { fixture, query = '', device = PHONE, theme 
   await p.waitForTimeout(300);
   return { ctx, p, errors };
 }
-const firstScreen = (p) => p.evaluate(() => { const vh = innerHeight, dd = [...document.querySelectorAll('#keys dd')], last = dd[dd.length - 1], r = (e) => e && e.getBoundingClientRect();
+const row = (f, label) => f.callouts[f.keys.indexOf(label)] || '';
+const firstScreen = (p) => p.evaluate(() => { const vh = innerHeight, dd = [...document.querySelectorAll('#keys dd')], last = dd[dd.length - 1], nextDd = document.querySelector('#keys dd.ev-next'), r = (e) => e && e.getBoundingClientRect();
   return { decision: document.getElementById('decision').innerText, keys: [...document.querySelectorAll('#keys dt')].map((d) => d.textContent), callouts: [...document.querySelectorAll('#keys dd')].map((d) => d.innerText.replace(/\s+/g, ' ')),
-    decisionBottom: r(document.getElementById('decision')).bottom, nextBottom: last ? r(last).bottom : 9999, vh, hscroll: document.documentElement.scrollWidth > innerWidth + 1,
+    decisionBottom: r(document.getElementById('decision')).bottom, nextBottom: nextDd ? r(nextDd).bottom : 9999, calloutsBottom: last ? r(last).bottom : 9999, tiers: [...document.querySelectorAll('#keys dt')].map((d) => !!d.dataset.tier), vh, hscroll: document.documentElement.scrollWidth > innerWidth + 1,
     printTop: r(document.getElementById('printTop')).bottom <= vh && !document.getElementById('printTop').disabled }; });
 
 (async () => {
@@ -35,7 +36,7 @@ const firstScreen = (p) => p.evaluate(() => { const vh = innerHeight, dd = [...d
     const L = `orlando ${dev} ${theme}:`, { ctx, p, errors } = await open(browser, base, { fixture: ORL, device, theme });
     const f = await firstScreen(p);
     if (dev === 'phone') {
-      check(f.nextBottom <= f.vh, `${L} decision, callouts and next check fit the first 390×664 screen (next check ends at ${Math.round(f.nextBottom)} px)`);
+      check(f.nextBottom <= f.vh && f.calloutsBottom <= f.vh, `${L} decision, callouts and next check fit the first 390×664 screen (next check ends at ${Math.round(f.nextBottom)} px, the last callout at ${Math.round(f.calloutsBottom)} px)`);
       check(f.printTop, `${L} Print / PDF is on the first screen and ready`);
     }
     check(!f.hscroll, `${L} no sideways page scroll`);
@@ -45,12 +46,12 @@ const firstScreen = (p) => p.evaluate(() => { const vh = innerHeight, dd = [...d
       check(f.keys.join('|') === 'Rain chance|Lightning potential|Gusts|Next check', `${L} three callouts then the next check (${f.keys.join(', ')})`);
       /* the rain number and the planning impact are separate lines; the concern's hours and parts are in the lead line */
       const leadWhen = await p.locator('[data-lead=when]').innerText();
-      check(/^Up to 60% in the likeliest hour/.test(f.callouts[0]) && /Plan for it\. Cover gear and protect power\./.test(f.callouts[0]) && !/Plan for it · up to/.test(f.callouts[0]) && /setup through teardown/.test(leadWhen), `${L} rain chance and planning impact on separate lines; the lead says rain affects setup through teardown (${f.callouts[0]} | ${leadWhen.replace(/\s+/g, ' ')})`);
-      check(/^(Moderate|High)/.test(f.callouts[1]) && /(Mainly|During) setup/.test(f.callouts[1]) && /not detected/.test(f.callouts[1]), `${L} lightning potential is mainly a setup concern, labelled as forecast potential`);
-      check(/Reach your 25 mph limit/.test(f.callouts[2]) && /(Mainly|During) setup/.test(f.callouts[2]), `${L} gusts reach the 25 mph venue limit, mainly during setup`);
+      check(/^Up to 60% in the likeliest hour/.test(row(f, 'Rain chance')) && /Plan for it\. Cover gear and protect power\./.test(row(f, 'Rain chance')) && !/Plan for it · up to/.test(row(f, 'Rain chance')) && /setup through teardown/.test(leadWhen), `${L} rain chance and planning impact on separate lines; the lead says rain affects setup through teardown (${row(f, 'Rain chance')} | ${leadWhen.replace(/\s+/g, ' ')})`);
+      check(/^(Moderate|High)/.test(row(f, 'Lightning potential')) && /(Mainly|During) setup/.test(row(f, 'Lightning potential')) && /not detected/.test(row(f, 'Lightning potential')), `${L} lightning potential is mainly a setup concern, labelled as forecast potential`);
+      check(/Reach your 25 mph limit/.test(row(f, 'Gusts')) && /(Mainly|During) setup/.test(row(f, 'Gusts')), `${L} gusts reach the 25 mph venue limit, mainly during setup`);
       const keysText = await p.locator('#keys').innerText();
       check(/Rain chance/.test(keysText) && /Lightning potential\s*(Low|Moderate|High|Unavailable|Not available yet)/.test(keysText) && /Next check/.test(keysText), `${L} callout labels read in sentence case as rendered (the live preview check matches this text)`);
-      check(f.callouts[3].length > 0, `${L} next check with its reason: ${f.callouts[3]}`);
+      check(row(f, 'Next check').length > 0, `${L} next check with its reason: ${row(f, 'Next check')}`);
       /* the event schedule: each part once with its times, in plain text; no weather bars, legend, badges or hour card */
       const sch = await p.evaluate(() => ({ items: [...document.querySelectorAll('#secTimeline .ev-schedule li')].map((li) => li.innerText.replace(/\s+/g, ' ')),
         strips: document.querySelectorAll('#briefView .sch-bar, #briefView .sch-visual').length, weather: document.querySelectorAll('#secTimeline .at, #secTimeline .at-key, #secTimeline .sch-number, #hourReadout').length,
@@ -89,9 +90,9 @@ const firstScreen = (p) => p.evaluate(() => { const vh = innerHeight, dd = [...d
     const L = `${name} ${dev}:`, { ctx, p, errors } = await open(browser, base, { ...o, device });
     const f = await firstScreen(p);
     if (dev === 'phone') check(f.nextBottom <= f.vh || /partly/.test(name), `${L} decision and next check on the first screen (${Math.round(f.nextBottom)} px)`);
-    check(f.keys[f.keys.length - 1] === 'Next check' && f.keys.includes('Rain chance') && f.keys.includes('Lightning potential'), `${L} callouts end with the next check (${f.keys.join(', ')})`);
+    { const ni = f.keys.indexOf('Next check'); check(ni >= 0 && f.keys.filter((k) => k === 'Next check').length === 1 && f.keys.includes('Rain chance') && f.keys.includes('Lightning potential') && f.tiers.slice(0, ni).every(Boolean) && f.tiers.slice(ni + 1).every((t) => !t), `${L} callouts: the concern rows, then one Next check, then the rows that are not a concern (${f.keys.join(', ')})`); }
     check(!f.hscroll, `${L} no sideways page scroll`);
-    if (name === 'orlando quiet') check(/No weather concern/.test(f.decision) && /below your 25 mph/i.test(f.callouts[2]) && !(await p.locator('#keys dd[data-tier]').count()), `${L} quiet: no concern, nothing highlighted (${f.decision})`);
+    if (name === 'orlando quiet') check(/No weather concern/.test(f.decision) && /below your 25 mph/i.test(row(f, 'Gusts')) && !(await p.locator('#keys dd[data-tier]').count()), `${L} quiet: no concern, nothing highlighted (${f.decision})`);
     if (name === 'orlando partly covered') check(/partly covered|pending/i.test(await p.locator('#coverage').innerText()), `${L} partial coverage is stated next to the decision: ${(await p.locator('#coverage').innerText()).replace(/\s+/g, ' ').slice(0, 120)}`);
     if (name === 'cincinnati missing hour') { await p.locator('#hourlyLink').click(); await p.waitForTimeout(300); await p.locator('#evCharts [data-variable=pop] [data-hour="' + Date.parse('2026-11-12T19:00Z') + '"]').click();
       const v = await p.locator('#evCharts [data-value=pop]').innerText(); check(v === 'No data', `${L} a missing hour stays missing ("No data", never 0%) one tap away in the hourly forecast`); }

@@ -112,11 +112,16 @@
       const spread = t.spreadH >= 2 && fin(t.first) && fin(t.last) ? ` Sources differ on the start, from about ${clock(t.first, X.tz)} to ${clock(t.last, X.tz)}.` : "";
       return { kind: "rain-timing", lead: `${dayNote(X)}Rain is most likely ${span(c.from, c.to, X.tz)}, during ${c.phases.map(partName).join(" and ")}.`, why: `${c.word} by the briefing's rain rule.${spread}`, links: [LINKS.hourly, LINKS.phases] };
     }
+    /* a slot shorter than an hour can't be read by any source: say so, and never count those sources as dry there */
+    const unreadSlots = () => { const ps = (t.limitedSpans || []).map((x) => X.b.phases.find((p) => p.startMs === x.s && p.endMs === x.e)).filter(Boolean);
+      return ps.length ? ps.map((p) => partName(p.label)).join(" and ") : "a slot shorter than an hour"; };
+    const unreadNote = t.unread ? ` ${t.unread} other ${t.unread === 1 ? "source" : "sources"} couldn't evaluate ${unreadSlots()} (shorter than an hour), so ${t.unread === 1 ? "it is" : "they are"} not counted as dry there.` : "";
     if (t.active) return { kind: "rain-timing", lead: `${dayNote(X)}Some sources already have rain falling as your schedule starts.`, why: "It stays below the briefing's planning threshold for now.", links: [LINKS.hourly] };
-    if (t.wet && fin(t.first)) return { kind: "rain-timing", lead: `${dayNote(X)}${t.wet} of ${t.usable} sources bring some rain, starting between ${clock(t.first, X.tz)} and ${clock(t.last, X.tz)}.`, why: "That is below the briefing's planning threshold for rain right now. A shift in the next update would change that.", links: [LINKS.hourly] };
+    if (t.wet && fin(t.first)) return { kind: "rain-timing", lead: `${dayNote(X)}${t.wet} of ${t.usable} sources bring some rain, starting between ${clock(t.first, X.tz)} and ${clock(t.last, X.tz)}.${unreadNote}`, why: "That is below the briefing's planning threshold for rain right now. A shift in the next update would change that.", links: [LINKS.hourly] };
     if (X.b.coverage !== "full") return { kind: "rain-timing", lead: `${dayNote(X)}I can't time the rain yet: the forecast doesn't cover all of your scheduled hours.`, why: "Hours without forecast data are not counted as dry.", links: [LINKS.hourly] };
     { const evA = amountOver(X, X.b.custom ? X.V.hrs.filter((h) => X.C.event.covers(X.b.spans, h.ms, "end")) : X.V.hrs);
       if (rainGap(evA)) return { kind: "rain-timing", lead: `${dayNote(X)}No rain signal in the hours with rain data, but I can't rule rain out yet. ${rainUnavailable(X, evA)}`, why: "Hours without rain data are not counted as dry.", links: [LINKS.hourly] }; }
+    if (t.unread) return { kind: "rain-timing", lead: `${dayNote(X)}Guidance is limited for ${unreadSlots()}: it is shorter than an hour, and sources are compared hour by hour, so none could evaluate it.`, why: "No rain signal in the hours the sources could read. A slot no source could evaluate is not counted as dry.", links: [LINKS.hourly] };
     return { kind: "rain-timing", lead: `${dayNote(X)}No rain signal during your scheduled hours in the current forecast.`, why: "This is a forecast, not a guarantee; a new signal in the next update would change it.", links: [LINKS.hourly] };
   }
   function slotRain(X, p) {

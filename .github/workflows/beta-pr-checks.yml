@@ -53,6 +53,8 @@ jobs:
           node tools/event-days-check.js /tmp/event-days
           node tools/event-checkin-check.js /tmp/event-checkin
           node tools/event-ask-check.js /tmp/event-ask
+          node tools/event-firstscreen-check.js /tmp/event-firstscreen
+          node tools/event-print-check.js /tmp/event-print
       - name: Hourly grid fixtures (offline)
         run: |
           python3 -m http.server 8765 >/dev/null 2>&1 &
