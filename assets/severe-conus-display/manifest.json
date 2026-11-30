@@ -2,20 +2,20 @@
  "description": "Prebuilt, land-clipped display contours for the CONUS preview (see tools/build-conus-display.py).",
  "land_sha256": "db6227b78f564ddbb65d7cc63a43588ab8e0821d300b7716b4d42d6503e37292",
  "cases": {
-  "current-2026-11-29": {
-   "file": "current-2026-11-29.json",
-   "sha256": "9deb4406e4ec91a2ef86b30316e2bf735db86134351d507f4f78acfdafa3a64d",
-   "case_sha256": "c8f3a097a254da8923cf86a06912f5a9370bdaabc46573c2516c3c6b6e73fcd5",
-   "bytes": 237697,
-   "raw_polygons": 18820,
-   "raw_vertices": 77655,
-   "polygons": 254,
-   "vertices": 6519
+  "current-2026-11-30": {
+   "file": "current-2026-11-30.json",
+   "sha256": "f027a53c21cdaf78e2105dadc34139da8e0efc98b6295a8ea0f01fa52a96d357",
+   "case_sha256": "eed7f3c77b4e1a9334818aa65d7ff3dfe5842ccc48c886bc426678728d6897fc",
+   "bytes": 181987,
+   "raw_polygons": 19575,
+   "raw_vertices": 80527,
+   "polygons": 156,
+   "vertices": 4639
   },
   "replay-2024-05-25": {
    "file": "replay-2024-05-25.json",
-   "sha256": "a7528158ae5b5016ff9daf41fc125cecf3b82da6f0745f1a3d48047a9d49be33",
-   "case_sha256": "96ba9e2e864e28ca9ca99f70142601cdb8b038fc36b79b6885a35a46ec06e715",
+   "sha256": "9af5d78404719b5ad4c19fc879481133f10f4f791aba65b38e0fe6e127b48187",
+   "case_sha256": "7201c91944c5b2e533e6ba6cb4179480592e649ddd93ed7882dc5029e0162f9f",
    "bytes": 774711,
    "raw_polygons": 165196,
    "raw_vertices": 670362,
@@ -34,9 +34,9 @@
   },
   "replay-2024-05-14": {
    "file": "replay-2024-05-14.json",
-   "sha256": "c8a229da7ca55e6c0d4a925f7417f8425ca09eea1c8726e0d373dffc0492465b",
-   "case_sha256": "d32d239e6912fa68f363b0b9ffb94b3c5015915e490896b4becba5da316df16b",
-   "bytes": 828839,
+   "sha256": "8a82347afb95f578f8786766e92ee1b4801f90d6dcbcc082d25356b22c07db11",
+   "case_sha256": "bf27173f24ed3e4c865c1b9cd4976be017e29b7b8540ad4fe8ddfd0b52952ff2",
+   "bytes": 828841,
    "raw_polygons": 129413,
    "raw_vertices": 527550,
    "polygons": 493,
