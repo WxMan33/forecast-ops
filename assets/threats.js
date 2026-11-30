@@ -52,10 +52,10 @@
   }
   const isTor = (p) => /tornado/i.test(p.event || "");
   const URGENT = /^(Tornado|Severe Thunderstorm|Flash Flood|Extreme Wind|Hurricane|Storm Surge|Tsunami|Snow Squall|Blizzard|Ice Storm|Extreme Heat|Extreme Cold|Typhoon) Warning$/;
-  const LSR_COLOR = { tornado: "#e0262b", wind: "#2f6fe0", hail: "#2fa84f" };
+  const LSR_COLOR = { tornado: "#e0262b", wind: "#2f6fe0", hail: "#5ec8ff" }; // hail an ice blue (user, Nov 30), apart from wind's deeper blue
   /* observed reports (NWS LSRs): severe kinds match the SPC dots; flooding teal, heavy rain light blue, snow white; sleet or mix
      purple and freezing rain pink, as points only (no radar product maps them as an area) */
-  const OBS_COLOR = { tornado: "#e0262b", hail: "#2fa84f", wind: "#2f6fe0", flood: "#00897b", rain: "#4fc3f7", snow: "#ffffff", sleet: "#9b5de5", fzra: "#ff4fa3" };
+  const OBS_COLOR = { tornado: "#e0262b", hail: "#5ec8ff", wind: "#2f6fe0", flood: "#00897b", rain: "#32cc2e", snow: "#ffffff", sleet: "#9b5de5", fzra: "#ff4fa3" }; // rain green like the radar's rain; hail ice blue (user, Nov 30)
   /* NOAA river gauges by flood category (NWPS colours); grey when no stages are set or the data isn't current */
   const GAUGE_COLOR = { no_flooding: "#3aa757", action: "#ffd400", minor: "#ff8c00", moderate: "#e0262b", major: "#b000b5" };
   function colorOf(p) {
@@ -83,13 +83,43 @@
     if (p.kind === "md") return c.md;
     return OUTLOOK_COLOR[p.category];
   }
+  /* report icons (user, Nov 30: "simple, single colours, understandable"): one glyph per report type on a 24 px grid, drawn in the
+     type's colour with a thin edge; the map images and the list and legend swatches share these paths. Strokes are lines, fills solid. */
+  const REPORT_GLYPH = {
+    tornado: { s: ["M3 5h18", "M5.5 9h13", "M8 13h8", "M10 17h4", "M11.5 21h1"] },
+    wind: { s: ["M3 8h10.5a2.6 2.6 0 1 0-2.6-2.6", "M3 12.5h15a3 3 0 1 1-3 3", "M3 17h7"] },
+    hail: { f: ["M3.6 8.6a3.9 3.9 0 1 0 7.8 0a3.9 3.9 0 1 0-7.8 0z", "M12.6 8.6a3.9 3.9 0 1 0 7.8 0a3.9 3.9 0 1 0-7.8 0z", "M8.1 16.6a3.9 3.9 0 1 0 7.8 0a3.9 3.9 0 1 0-7.8 0z"] },
+    flood: { s: ["M2.5 7.5c2-1.6 3.6-1.6 5.3 0s3.4 1.6 5.2 0 3.4-1.6 5.2 0 2.7 1.3 3.3 0", "M2.5 12.5c2-1.6 3.6-1.6 5.3 0s3.4 1.6 5.2 0 3.4-1.6 5.2 0 2.7 1.3 3.3 0", "M2.5 17.5c2-1.6 3.6-1.6 5.3 0s3.4 1.6 5.2 0 3.4-1.6 5.2 0 2.7 1.3 3.3 0"] },
+    rain: { f: ["M12 3c3.2 5 6 8.4 6 11.8a6 6 0 0 1-12 0C6 11.4 8.8 8 12 3z"] },
+    snow: { s: ["M12 2.8v18.4", "M4 7.4l16 9.2", "M4 16.6l16-9.2", "M9.6 4.2l2.4 2.2 2.4-2.2", "M9.6 19.8l2.4-2.2 2.4 2.2"] },
+    sleet: { f: ["M12 4.2l8.4 15H3.6z"] },
+    fzra: { f: ["M12 2.6c2.7 4.2 5.1 7.1 5.1 10a5.1 5.1 0 0 1-10.2 0c0-2.9 2.4-5.8 5.1-10z"], s: ["M4.5 21h15"] } };
+  const REPORT_EDGE = { lsr: "#111111", obs: "#111111" }; // one thin dark edge: it reads on both basemaps (a white edge vanished on the light one); the detail says SPC or NWS
+  /* the glyph as an image for the map: 48 px (shown at 24), the edge drawn under the colour */
+  function reportIcon(type, color, edge) {
+    const g = REPORT_GLYPH[type] || REPORT_GLYPH.hail, c = document.createElement("canvas"); c.width = c.height = 48; const x = c.getContext("2d"); x.scale(2, 2); x.lineCap = "round"; x.lineJoin = "round";
+    const paths = (k) => (g[k] || []).map((d) => new Path2D(d));
+    x.strokeStyle = edge; x.lineWidth = 4.6; paths("s").forEach((p) => x.stroke(p)); x.lineWidth = 2.6; paths("f").forEach((p) => x.stroke(p));
+    x.strokeStyle = color; x.lineWidth = 2.2; paths("s").forEach((p) => x.stroke(p)); x.fillStyle = color; paths("f").forEach((p) => x.fill(p));
+    return x.getImageData(0, 0, 48, 48);
+  }
+  /* every report icon, under names rpt-<type>-<lsr|obs>; re-added when the basemap style is swapped (the theme), like the hatch */
+  function addReportIcons() {
+    for (const [src, colors] of [["lsr", LSR_COLOR], ["obs", OBS_COLOR]]) for (const [type, color] of Object.entries(colors)) { const id = "rpt-" + type + "-" + src;
+      if (map.hasImage(id)) map.removeImage(id); map.addImage(id, reportIcon(type, color, REPORT_EDGE[src]), { pixelRatio: 2 }); }
+  }
+  /* the same glyph as inline SVG for lists and the legend */
+  const glyphSvg = (type, color, edge, w) => { const g = REPORT_GLYPH[type] || REPORT_GLYPH.hail, vw = w * 1.5, tx = (vw - 24) / 2;
+    return `<svg class="tx-sw" width="${w}" height="16" viewBox="0 0 ${vw} 24" aria-hidden="true"><g transform="translate(${tx},0)" fill="none" stroke-linecap="round" stroke-linejoin="round">`
+      + (g.s || []).map((d) => `<path d="${d}" stroke="${edge}" stroke-width="4.6"/><path d="${d}" stroke="${color}" stroke-width="2.2"/>`).join("")
+      + (g.f || []).map((d) => `<path d="${d}" stroke="${edge}" stroke-width="2.6"/><path d="${d}" fill="${color}"/>`).join("") + `</g></svg>`; };
   const KIND_WORD = { metar: "METAR", taf: "TAF", statement: "STATEMENT", tcoutlook: "NHC OUTLOOK", tctrack: "NHC", incident: "WILDFIRE", warning: "WARNING", watch: "WATCH", advisory: "ADVISORY", md: "MD", outlook: "OUTLOOK" };
   /* a small line sample matching the map style, so the list and the map read the same way without color */
   function swatch(p, w = 30) {
     const c = colorOf(p);
     if (p.kind === "gauge") return `<svg class="tx-sw" width="${w}" height="16" aria-hidden="true"><circle cx="${w / 2}" cy="8" r="5" fill="${GAUGE_COLOR[p.category] ? c : "none"}" stroke="${GAUGE_COLOR[p.category] ? "#fff" : "#8a8f98"}" stroke-width="1.4"/></svg>`;
-    if (p.kind === "obs") return `<svg class="tx-sw" width="${w}" height="16" aria-hidden="true">${p.cat === "tornado" ? `<path d="M${w / 2} 2 L${w / 2 + 6} 14 L${w / 2 - 6} 14 Z" fill="${c}" stroke="#111" stroke-width="1.2"/>` : `<rect x="${w / 2 - 5}" y="3" width="10" height="10" rx="2" fill="${c}" stroke="#111" stroke-width="1.2"/>`}</svg>`;
-    if (p.kind === "lsr") return `<svg class="tx-sw" width="${w}" height="16" aria-hidden="true">${p.type === "tornado" ? `<path d="M${w / 2} 2 L${w / 2 + 6} 14 L${w / 2 - 6} 14 Z" fill="${c}" stroke="#111" stroke-width="1"/>` : `<circle cx="${w / 2}" cy="8" r="5" fill="${c}" stroke="#111" stroke-width="1"/>`}</svg>`;
+    if (p.kind === "obs") return glyphSvg(p.cat, c, REPORT_EDGE.obs, w);
+    if (p.kind === "lsr") return glyphSvg(p.type, c, REPORT_EDGE.lsr, w);
     if (p.kind === "warning") return `<svg class="tx-sw" width="${w}" height="16" aria-hidden="true"><rect x="2" y="2" width="${w - 4}" height="12" rx="2" fill="${c}" fill-opacity=".35" stroke="${c}" stroke-width="3"/></svg>`;
     if (p.kind === "incident") return `<svg class="tx-sw" width="${w}" height="16" aria-hidden="true"><rect x="2" y="2" width="${w - 4}" height="12" rx="2" fill="${c}" fill-opacity=".3" stroke="${c}" stroke-width="2"/><circle cx="${w / 2}" cy="8" r="3.4" fill="${c}" stroke="${pal().halo}" stroke-width="1.2"/></svg>`;
     if (p.kind === "advisory" || p.kind === "statement") return `<svg class="tx-sw" width="${w}" height="16" aria-hidden="true"><rect x="2" y="2" width="${w - 4}" height="12" rx="2" fill="${c}" fill-opacity=".18" stroke="${c}" stroke-width="2"/></svg>`;
@@ -774,12 +804,13 @@
       L({ id: "later-line", type: "line", source: "active", filter: ["==", ["get", "later"], true], layout: { "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": 2.6, "line-dasharray": [1.5, 1.5] } }); // starts later: dashed
       L({ id: "warn-line", type: "line", source: "active", filter: ["all", ["==", ["get", "kind"], "warning"], ["!=", ["get", "later"], true]], layout: { "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": 3.4 } });
       L({ id: "aqmon", type: "circle", source: "aqmon", paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 3, 3.2, 8, 6.5], "circle-color": ["get", "color"], "circle-stroke-color": "#222", "circle-stroke-width": 0.8, "circle-opacity": 0.95 } });
-      // SPC storm reports: tornado red, wind blue, hail green; small dots, a white edge
+      // SPC storm reports: tornado red, wind blue, hail green; simple icons (funnel, wind streaks, hailstones) with a thin dark edge
       // NOAA river gauges (Flooding, regional zoom): filled by flood category, a grey ring when no category applies
       L({ id: "gauge", type: "circle", source: "gauge", minzoom: 5.5, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, ["match", ["get", "rank"], -1, 3, 4.5], 10, ["match", ["get", "rank"], -1, 5, 7.5]], "circle-color": ["get", "color"], "circle-opacity": ["match", ["get", "rank"], -1, 0, 0.95], "circle-stroke-color": ["match", ["get", "rank"], -1, "#8a8f98", "#fff"], "circle-stroke-width": ["match", ["get", "rank"], -1, 1.4, 1] } });
-      L({ id: "lsr", type: "circle", source: "lsr", paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 3, ["match", ["get", "type"], "tornado", 4.5, 3.2], 8, ["match", ["get", "type"], "tornado", 7, 5.5]], "circle-color": ["get", "color"], "circle-stroke-color": "#fff", "circle-stroke-width": 1, "circle-opacity": 0.95 } });
-      // observed reports (NWS LSRs): a dark edge and a larger dot than SPC's, so the two read apart; tornado reports bigger still
-      L({ id: "obs", type: "circle", source: "obs", paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 3, ["match", ["get", "cat"], "tornado", 5, 3.6], 8, ["match", ["get", "cat"], "tornado", 8, 6]], "circle-color": ["get", "color"], "circle-stroke-color": "#111", "circle-stroke-width": 1.3, "circle-opacity": 0.95 } });
+      addReportIcons();
+      L({ id: "lsr", type: "symbol", source: "lsr", layout: { "icon-image": ["concat", "rpt-", ["get", "type"], "-lsr"], "icon-size": ["interpolate", ["linear"], ["zoom"], 3, ["match", ["get", "type"], "tornado", 0.75, 0.6], 8, ["match", ["get", "type"], "tornado", 1.15, 0.95]], "icon-allow-overlap": true, "icon-ignore-placement": true } });
+      // observed reports (NWS LSRs): the same icons, a little larger than SPC's; tornado bigger still
+      L({ id: "obs", type: "symbol", source: "obs", layout: { "icon-image": ["concat", "rpt-", ["get", "cat"], "-obs"], "icon-size": ["interpolate", ["linear"], ["zoom"], 3, ["match", ["get", "cat"], "tornado", 0.8, 0.65], 8, ["match", ["get", "cat"], "tornado", 1.2, 1]], "icon-allow-overlap": true, "icon-ignore-placement": true } });
       L({ id: "inc-pt", type: "circle", source: "inc-pt", paint: { "circle-radius": ["get", "r"], "circle-color": ["get", "color"], "circle-stroke-color": p.halo, "circle-stroke-width": 1.4, "circle-opacity": 0.92 } });
       L({ id: "apt", type: "circle", source: "apt", paint: { "circle-radius": 9, "circle-color": ["get", "color"], "circle-stroke-color": "#111", "circle-stroke-width": 2 } });
       L({ id: "apt-label", type: "symbol", source: "apt", layout: { "text-field": ["get", "label"], "text-font": FONT, "text-size": 12, "text-offset": [0, 1.4], "text-anchor": "top" }, paint: { "text-color": p.text, "text-halo-color": p.halo, "text-halo-width": 2 } });
@@ -2054,6 +2085,7 @@
     set("warn-dot", "circle-stroke-color", c.halo); set("warn-dot-core", "circle-color", c.halo);
     set("cnty-lines", "line-color", c.muted); set("cnty-case", "line-color", c.halo); set("cnty-labels", "text-color", c.muted); set("cnty-labels", "text-halo-color", c.halo);
     if (map.hasImage("hatch")) map.removeImage("hatch"); map.addImage("hatch", hatch(), { pixelRatio: 2 });
+    addReportIcons();
   }
   window.addEventListener("ops:theme", async () => {
     if (!ready) return; const c = pal();
