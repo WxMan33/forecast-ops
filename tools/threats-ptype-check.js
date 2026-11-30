@@ -187,7 +187,7 @@ const ptRoute = (gz, scanIso) => async (p) => {
   const probes = [[-84.6, 38.3, 1], [-84.6, W.edge(-84.6) - 0.25, 10], [-84.6, 40.2, 3], [-86.5, 37.8, 6], [-83.0, 40.5, 3]];
   /* what the replay painted: convective rain 32 dBZ, warm rain 25, cool rain 20, snow 25 fading to 15 northward */
   const dbzOf = { 6: 32, 1: 25, 10: 20 }, snowLut = RD.snowPalette(new Uint8Array(256).fill(255)), snowAt = (d) => { const k = Math.round((d + 32) * 2) * 4; return [snowLut[k], snowLut[k + 1], snowLut[k + 2], snowLut[k + 3]]; };
-  const wantOf = (c) => c === 3 ? [snowAt(15), snowAt(20), snowAt(25)] : [(({ r, g, b, a }) => [r, g, b, a])(RD.rainRgba(dbzOf[c], RD.DEFAULT_PALETTE, "rain"))];
+  const wantOf = (c) => c === 3 ? Array.from({ length: 21 }, (_, i) => snowAt(15 + i / 2)) /* the replay paints snow 15-25 dBZ; the default palette blends within bands */ : [(({ r, g, b, a }) => [r, g, b, a])(RD.rainRgba(dbzOf[c], RD.DEFAULT_PALETTE, "rain"))];
   const nearPx = (x, y) => x.every((v, k) => Math.abs(v - y[k]) <= 2);
   const replayRoute = async (p) => { await ptRoute(W.pf, new Date(W.scan).toISOString())(p);
     await p.route(/mrms\/lcref\.png/, (r) => r.fulfill({ status: 200, headers: { "content-type": "image/png", "access-control-allow-origin": "*" }, body: W.lcref.png }));
