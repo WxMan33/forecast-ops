@@ -42,6 +42,8 @@
   const OUTLOOK_URL = (day) => "https://www.spc.noaa.gov/products/outlook/day" + day + "otlk_cat.nolyr.geojson";
   const MD_LIST_URL = "https://www.spc.noaa.gov/products/md/";
   const MD_URL = (n) => "https://www.spc.noaa.gov/products/md/md" + String(n).padStart(4, "0") + ".html";
+  /* the bulletin's own year page: md<NNNN>.html is reused every year (md1803.html is now a 2026 MD), the year path never is */
+  const MD_YEAR_URL = (y, n) => "https://www.spc.noaa.gov/products/md/" + y + "/md" + String(n).padStart(4, "0") + ".html";
   const MD_SERVICE_URL = "https://mapservices.weather.noaa.gov/vector/rest/services/outlooks/spc_mesoscale_discussion/MapServer/0/query?where=1%3D1&outFields=*&f=geojson";
   const ACTIVE_ACTIONS = new Set(["NEW", "CON", "EXT", "EXA", "EXB", "COR"]);
   const iso = (s) => (s ? new Date(s).toISOString() : null);
@@ -828,20 +830,22 @@
   function parseMD(htmlOrText, number) {
     const pre = /<pre>([\s\S]*?)<\/pre>/i.exec(htmlOrText);
     const text = (pre ? pre[1] : htmlOrText).replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&gt;/g, ">").replace(/&lt;/g, "<");
-    const n = /Mesoscale Discussion (\d+)/.exec(text), when = /(\d{3,4}) (AM|PM) ([A-Z]{3}) [A-Z][a-z]{2} ([A-Z][a-z]{2}) (\d{1,2}) (\d{4})/.exec(text);
-    const valid = /Valid (\d{2})(\d{2})(\d{2})Z - (\d{2})(\d{2})(\d{2})Z/.exec(text), geometry = parseLatLon(text);
+    /* SPC's bulletins have been mixed case since 2014; older ones (and the archive) are all capitals: match either */
+    const n = /Mesoscale Discussion (\d+)/i.exec(text), when = /(\d{3,4}) (AM|PM) ([A-Z]{3}) [A-Z][a-z]{2} ([A-Z][a-z]{2}) (\d{1,2}) (\d{4})/i.exec(text);
+    const valid = /Valid (\d{2})(\d{2})(\d{2})Z - (\d{2})(\d{2})(\d{2})Z/i.exec(text), geometry = parseLatLon(text);
     if (!n || !valid || !when || !geometry) throw Error("unrecognized MD text" + (number ? " (MD " + number + ")" : ""));
-    const year = +when[6], month = MONTHS[when[4]], issueDay = +when[5];
+    const year = +when[6], month = MONTHS[when[4][0].toUpperCase() + when[4].slice(1, 3).toLowerCase()], issueDay = +when[5];
     const at = (d, h, mi) => { let mo = month, y = year; if (d < issueDay - 15) { mo++; if (mo > 11) { mo = 0; y++; } } return new Date(Date.UTC(y, mo, d, h, mi)).toISOString(); };
     const field = (re) => { const m = re.exec(text); return m ? m[1].replace(/\s+/g, " ").trim() : ""; };
-    const concerning = field(/Concerning\.\.\.(.+?)\n\s*\n/s) || field(/Concerning\.\.\.([^\n]+)/);
-    const summary = field(/SUMMARY\.\.\.(.+?)\n\s*\n/s);
+    const concerning = field(/Concerning\.\.\.(.+?)\n\s*\n/si) || field(/Concerning\.\.\.([^\n]+)/i);
+    /* older bulletins have no SUMMARY line: their first paragraph after "Valid" is the summary */
+    const summary = field(/SUMMARY\.\.\.(.+?)\n\s*\n/si) || field(/Valid \d{6}Z - \d{6}Z\s*\n\s*\n(?![^\n]*Probability of Watch)(.+?)\n\s*\n/si);
     const topic = mdTopic(concerning);
     return { id: "spc-md-" + n[1], kind: "md", family: topic ? MD_FAMILY[topic] : "md", topic, topicUnknown: !topic, sourceId: "spc-md", event: "Mesoscale Discussion", title: "Mesoscale Discussion (MD) " + n[1], number: +n[1],
       headline: summary, hazard: topic ? "Concerning " + concerning.replace(/\.\.\./g, " · ").toLowerCase() : "Topic unavailable: SPC's bulletin says \u201cConcerning " + (concerning || "(blank)") + "\u201d, which doesn't say whether it is about severe storms, winter weather or heavy rain.", concerning,
-      area: field(/Areas affected\.\.\.([^\n]+)/), office: "NWS Storm Prediction Center",
+      area: field(/Areas affected\.\.\.([^\n]+)/i), office: "NWS Storm Prediction Center",
       issued: at(+valid[1], +valid[2], +valid[3]), updated: at(+valid[1], +valid[2], +valid[3]), validStart: at(+valid[1], +valid[2], +valid[3]), expires: at(+valid[4], +valid[5], +valid[6]),
-      geometry, label: labelPoint(geometry), source: { name: "SPC Mesoscale Discussions", url: MD_URL(n[1]) }, bulletin: text.trim(),
+      geometry, label: labelPoint(geometry), source: { name: "SPC Mesoscale Discussions", url: MD_YEAR_URL(year, n[1]) }, bulletin: text.trim(),
       severe: topic === "severe" };
   }
   /* NOAA map service: the known "NoArea" placeholder means none */

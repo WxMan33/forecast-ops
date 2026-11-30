@@ -18,7 +18,7 @@ ok("MD 2465 (heavy snow): winter, on the Winter layer, never severe; outline, nu
   const p = F.parseMD(FX("LIVE-2026-11-25T2229Z-spc-md2465.html"), 2465);
   assert.strictEqual(p.topic, "winter"); assert.strictEqual(p.family, "winter"); assert.strictEqual(p.severe, false); assert.strictEqual(p.topicUnknown, false);
   assert.strictEqual(p.number, 2465); assert.strictEqual(p.validStart, "2026-11-25T21:30:00.000Z"); assert.strictEqual(p.expires, "2026-11-26T03:00:00.000Z");
-  assert.ok(T.contains(p.geometry, [-90.1928, 38.6226])); assert.strictEqual(p.source.url, "https://www.spc.noaa.gov/products/md/md2465.html"); assert.ok(/Heavy snow/.test(p.bulletin));
+  assert.ok(T.contains(p.geometry, [-90.1928, 38.6226])); assert.strictEqual(p.source.url, "https://www.spc.noaa.gov/products/md/2026/md2465.html"); assert.ok(/Heavy snow/.test(p.bulletin));
 });
 ok("MD 2474 (severe potential): severe, on the Severe Storms layer", () => {
   const p = F.parseMD(FX("spc-md2474.html"), 2474);
@@ -33,5 +33,15 @@ ok("the map service alone (bulletin unreadable): topic unavailable, its own fami
 ok("a bulletin whose Concerning line is unclear keeps the topic unavailable and stays out of Severe", () => {
   const p = F.parseMD(FX("spc-md2474.html").replace("Concerning...Severe potential...Watch unlikely", "Concerning...Fire weather"), 2474);
   assert.strictEqual(p.topic, null); assert.strictEqual(p.topicUnknown, true); assert.strictEqual(p.family, "md"); assert.strictEqual(p.severe, false); assert.ok(/^Topic unavailable/.test(p.hazard));
+});
+ok("MD 1803 (heavy rainfall, Sep 8, 2010; SPC's archived all-capitals bulletin): heavy rain, on the Flooding layer, never severe; times, area, summary, outline and its own year's link", () => {
+  const p = F.parseMD(fs.readFileSync(path.join(__dirname, "fixtures", "threats", "md", "ARCHIVE-2010-09-08-spc-md1803.html"), "latin1"), 1803);
+  assert.strictEqual(p.topic, "rain"); assert.strictEqual(p.family, "flood"); assert.strictEqual(F.MD_FAMILY[p.topic], "flood"); assert.strictEqual(p.topicUnknown, false); assert.strictEqual(p.severe, false);
+  assert.strictEqual(p.number, 1803); assert.strictEqual(p.hazard, "Concerning heavy rainfall"); assert.strictEqual(p.area, "SE OK...NE TX");
+  assert.strictEqual(p.validStart, "2010-09-08T21:34:00.000Z"); assert.strictEqual(p.expires, "2010-09-08T23:00:00.000Z");
+  assert.ok(/^HEAVY RAIN WILL BE POSSIBLE/.test(p.headline)); assert.strictEqual(p.source.url, "https://www.spc.noaa.gov/products/md/2010/md1803.html");
+  const iem = JSON.parse(FX("ARCHIVE-2010-09-08-iem-mcd1803.geojson")).features[0]; assert.strictEqual(iem.properties.CONCERN, "HEAVY RAINFALL");
+  assert.deepStrictEqual(p.geometry.coordinates, iem.geometry.coordinates); // the bulletin's LAT...LON is IEM's archived outline
+  assert.ok(T.contains(p.geometry, [-96.8103, 32.7905])); assert.ok(!T.contains(p.geometry, [-93.7926, 32.4757])); // Dallas inside, Shreveport outside
 });
 console.log("# pass " + n); console.log("# fail 0");

@@ -40,6 +40,8 @@ await ok("SPC: one MD's bulletin (/api/spc/md/NNNN) is forwarded and checked to 
   const r = await get(spcf, "/api/spc/md/2474"); assert.strictEqual(r.status, 200); assert.ok(/Mesoscale Discussion 2474/.test(await r.text()));
   assert.ok(sent.some((x) => /\/products\/md\/md2474\.html$/.test(x.url) && /forecast-ops/.test(x.ua || "")));
   assert.strictEqual((await get(spcf, "/api/spc/md/2499")).status, 502); // the answer isn't MD 2499
+  answer = () => new Response("<pre>\n   MESOSCALE DISCUSSION 1803\n   NWS STORM PREDICTION CENTER NORMAN OK\n</pre>", { status: 200 });
+  assert.strictEqual((await get(spcf, "/api/spc/md/1803")).status, 200); // an all-capitals bulletin is still that MD
   assert.strictEqual((await get(spcf, "/api/spc/md/24")).status, 404); assert.strictEqual((await get(spcf, "/api/spc/md/2474?x=1")).status, 404);
   answer = () => new Response(JSON.stringify({ type: "FeatureCollection", features: [] }), { status: 200 });
 });
