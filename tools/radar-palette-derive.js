@@ -92,6 +92,7 @@ function build(dir) {
     stops: derive(ref, positions, extra.adjust), ...(ref.rf ? { rangeFolded: even(ref.rf.map((c) => Math.round(c * 0.96))) } : {}) }; };
   const vel = [-160, -140, -120, -100, -80, -60, -58, -50, -45, -30, -15, -10, -5, 0, 5, 10, 15, 30, 45, 50, 58, 60, 70, 80, 100, 120, 140, 160];
   P.VELOCITY = only("BV_Enhanced.pal", "Base velocity", "mph", vel, { below: "first", note: "inbound negative, outbound positive" });
+  P.VELOCITY.rangeFolded = [124, 44, 156]; // the reference has no range-folded colour; ours is a violet no velocity colour uses (SRV has none: its decoder drops range folding)
   P.SRV = only("SRV_Enhanced.pal", "Storm-relative velocity", "mph", vel, { below: "first" });
   P.SPECTRUM_WIDTH = { ...only("SW_Enhanced.pal", "Spectrum width", "kt", [0, 4, 8, 12, 16, 20, 26, 30, 35, 40]), interpolation: "step" };
   P.CC = only("CC_Shine.pal", "Correlation coefficient", "%", [20, 30, 45, 65, 72, 80, 85, 90, 93, 95, 96, 97.5, 99, 100, 102, 103, 104, 105], { note: "units are percent (0.97 = 97)" });
