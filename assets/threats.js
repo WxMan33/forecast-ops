@@ -52,10 +52,10 @@
   }
   const isTor = (p) => /tornado/i.test(p.event || "");
   const URGENT = /^(Tornado|Severe Thunderstorm|Flash Flood|Extreme Wind|Hurricane|Storm Surge|Tsunami|Snow Squall|Blizzard|Ice Storm|Extreme Heat|Extreme Cold|Typhoon) Warning$/;
-  const LSR_COLOR = { tornado: "#e0262b", wind: "#2f6fe0", hail: "#2fa84f" };
+  const LSR_COLOR = { tornado: "#e0262b", wind: "#2f6fe0", hail: "#5ec8ff" }; // hail an ice blue (user, Nov 30), apart from wind's deeper blue
   /* observed reports (NWS LSRs): severe kinds match the SPC dots; flooding teal, heavy rain light blue, snow white; sleet or mix
      purple and freezing rain pink, as points only (no radar product maps them as an area) */
-  const OBS_COLOR = { tornado: "#e0262b", hail: "#2fa84f", wind: "#2f6fe0", flood: "#00897b", rain: "#4fc3f7", snow: "#ffffff", sleet: "#9b5de5", fzra: "#ff4fa3" };
+  const OBS_COLOR = { tornado: "#e0262b", hail: "#5ec8ff", wind: "#2f6fe0", flood: "#00897b", rain: "#32cc2e", snow: "#ffffff", sleet: "#9b5de5", fzra: "#ff4fa3" }; // rain green like the radar's rain; hail ice blue (user, Nov 30)
   /* NOAA river gauges by flood category (NWPS colours); grey when no stages are set or the data isn't current */
   const GAUGE_COLOR = { no_flooding: "#3aa757", action: "#ffd400", minor: "#ff8c00", moderate: "#e0262b", major: "#b000b5" };
   function colorOf(p) {
