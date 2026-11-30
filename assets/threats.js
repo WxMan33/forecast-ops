@@ -1427,9 +1427,10 @@
       ? `<div data-lg="ptype"><div class="lg-h">Radar · precipitation type (dBZ)</div>`
         + `<div class="lg-ptrow"><span class="lg-ptlbl">Rain</span><div class="lg-r26" aria-hidden="true">${RD.legend(radarPalette(), "rain").map((x) => `<span style="background:${x.rgba}"></span>`).join("")}</div></div>`
         + `<div class="lg-ptrow"><span class="lg-ptlbl">Snow</span><div class="lg-snow" aria-hidden="true">${RD.snowLegend(radarPalette()).map((x) => `<span style="background:${x.rgba}"></span>`).join("")}</div></div>`
+        + (RD.iceLegend ? [["SLEET_MIX", "Sleet/mix"], ["FREEZING_RAIN", "Freezing rain"]].map(([k, n]) => `<div class="lg-ptrow" data-lg-ice="${k}"><span class="lg-ptlbl">${n}</span><div class="lg-snow" aria-hidden="true">${RD.iceLegend(k).map((x) => `<span style="background:${x.rgba}"></span>`).join("")}</div></div>`).join("") : "")
         + `<div class="lg-ptrow"><span class="lg-ptlbl"></span><div class="lg-r26n" aria-hidden="true">${RD.legend(radarPalette()).filter((x, i) => i % 2 === 0).map((x) => `<span>${x.dbz}</span>`).join("")}</div></div>`
         + `<div class="lg-pt"><span><i class="lg-ptnc"></i>No radar coverage</span>${radar.pt && radar.pt.state.unknown.length ? `<span data-ptype-unknown><i class="lg-ptuk"></i>Code not in NOAA's table (${esc(radar.pt.state.unknown.join(", "))})</span>` : ""}</div>`
-        + `<div class="lg-note">Rain from green to red; snow in blue. Both are shaded by intensity. Type from NOAA MRMS for the same scan. It has no sleet, freezing-rain or mixed category, so those appear only as ground reports where reported. Below 5 dBZ not shown${radar.valid ? " · scan " + esc(t(radar.valid)) : ""}</div></div>`
+        + `<div class="lg-note">Rain from green to red; snow in blue; sleet/mix purple; freezing rain pink. All shaded by measured intensity. Rain and snow from NOAA MRMS for the same scan. ${ptIceNote()} Below 5 dBZ not shown${radar.valid ? " · scan " + esc(t(radar.valid)) : ""}</div></div>`
       : radar.via === "noaa" || !RD
       ? `<div><div class="lg-h">Radar · NOAA MRMS (fallback)</div><div class="lg-radar" aria-hidden="true"></div><div class="lg-note">NOAA’s own reflectivity colours. Colours show intensity only${radar.valid ? " · image " + esc(t(radar.valid)) : ""}</div></div>`
       : `<div data-lg="radar"><div class="lg-h">Radar · MRMS reflectivity (dBZ)</div><div class="lg-r26" aria-hidden="true">${RD.legend(radarPalette()).map((x) => `<span style="background:${x.rgba}"></span>`).join("")}</div><div class="lg-r26n" aria-hidden="true">${RD.legend(radarPalette()).filter((x, i) => i % 2 === 0).map((x) => `<span>${x.dbz}</span>`).join("")}</div><div class="lg-note">Lowest-elevation reflectivity, measured values; below 5 dBZ not shown. Green to red shows echo intensity only${radar.valid ? " · scan " + esc(t(radar.valid)) : ""}</div></div>`);
@@ -1681,6 +1682,11 @@
   function syncRadarPalette() { const box = document.getElementById("txRadarPal"); if (box) box.hidden = !PAL_PREVIEW; const p = radarPalette(); document.querySelectorAll("[data-radar-pal]").forEach((i) => { i.checked = i.value === p; }); }
   const RD = window.ThreatsRadar, radar = { state: "off", valid: null, lastOk: null, error: null, timer: null, tiles: null, via: null, client: null, pt: null, ptFallback: false, ptError: null, proto: false };
   const radarAgeMin = () => (radar.valid ? Math.round((Date.now() - Date.parse(radar.valid)) / 60e3) : null);
+  /* sleet and freezing rain come from the HRRR model (MRMS has no such category): say which run and valid time, or why there are none */
+  const ptIceNote = () => { const h = radar.pt && radar.pt.state.hrrr;
+    if (!h) return "Sleet and freezing rain: waiting for the HRRR model.";
+    if (h.error) return "Sleet and freezing rain unavailable (HRRR model frame not found for this scan): they appear only as ground reports.";
+    return `Sleet and freezing rain where the HRRR model forecasts them (run ${esc(t(h.init))}, valid ${esc(t(h.valid))}) and MRMS measures an echo; a model call, not observed.`; };
   const PT_UNAVAILABLE = "Precipitation type unavailable · showing reflectivity";
   const radarText = () => (radar.ptFallback ? PT_UNAVAILABLE + " · " : "") + (radar.via === "noaa" ? "NOAA MRMS radar image (fallback) " : radar.via === "ptype" ? "MRMS reflectivity with precipitation type, scan " : "MRMS lowest-elevation reflectivity, scan ") + t(radar.valid) + " (" + radarAgeMin() + " min old" + (radarAgeMin() > 20 ? ", delayed" : "") + ")";
   function radarTick() {
@@ -1723,7 +1729,7 @@
     const paint = own ? { "raster-opacity": radarOp(), "raster-resampling": "nearest", "raster-fade-duration": 0 } : { "raster-opacity": radarOp(), "raster-fade-duration": 0 };
     if (map.getSource("radar") && radar.srcVia !== srcKey) { map.removeLayer("radar"); map.removeSource("radar"); radar.tiles = null; }
     /* the map's own credit line names what is drawn, including when precipitation type has fallen back to reflectivity */
-    const credit = (radar.via === "ptype" ? "Precipitation type: MRMS reflectivity via Iowa Environmental Mesonet, type NOAA MRMS PrecipFlag" : radar.via === "iem" ? "Reflectivity: MRMS via Iowa Environmental Mesonet" : "Reflectivity: NOAA MRMS radar") + (radar.ptFallback ? " (precipitation type unavailable)" : "");
+    const credit = (radar.via === "ptype" ? "Precipitation type: MRMS reflectivity via Iowa Environmental Mesonet, type NOAA MRMS PrecipFlag" + (radar.pt && radar.pt.state.hrrr && !radar.pt.state.hrrr.error ? ", sleet and freezing rain NOAA HRRR model via IEM" : "") : radar.via === "iem" ? "Reflectivity: MRMS via Iowa Environmental Mesonet" : "Reflectivity: NOAA MRMS radar") + (radar.ptFallback ? " (precipitation type unavailable)" : "");
     if (!map.getSource("radar")) { map.addSource("radar", { type: "raster", tiles: [url], tileSize: 256, maxzoom: own ? 10 : 22, attribution: credit }); map.addLayer({ id: "radar", type: "raster", source: "radar", paint }, radarBeforeLayer()); radar.srcVia = srcKey; }
     else if (radar.tiles !== url) map.getSource("radar").setTiles([url]);
     radar.tiles = url; map.setLayoutProperty("radar", "visibility", "visible");
