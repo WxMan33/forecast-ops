@@ -35,6 +35,12 @@ test('empty and reversed windows never produce all-clear coverage',()=>{A.equal(
 test('half-hour phase boundaries include both overlapping hours',()=>{const d=run(i=>{i.start=t+H/2;i.end=t+1.5*H});A.deepEqual(d.hours,[t,t+H])});
 test('HTML escapes source labels',()=>{const d=run(i=>i.names.a='<img src=x onerror=bad()>');A.ok(!F.html(d).includes('<img'));A.match(F.html(d),/&lt;img/)});
 test('print contains coverage and agreement, without long source list',()=>{const s=F.html(run(),{compact:true});A.match(s,/Guidance support/);A.match(s,/Coverage is not forecast confidence/);A.ok(!s.includes('fs-source-list'))});
+/* slots shorter than an hour: the panel follows the briefing's rain-timing state (SYNTHETIC inputs) */
+test('a sub-hour slot no source could evaluate reads as limited guidance, never "first wet hour aligns"',()=>{const d=run(i=>{i.rainLimited={unread:4,show:0,where:'the Outdoor ceremony slot'}});
+ A.equal(d.fields[1].agreement,'Limited guidance');A.match(d.fields[1].detail,/No source could evaluate the Outdoor ceremony slot: it is shorter than an hour/);A.doesNotMatch(d.fields[1].agreement,/aligns/)});
+test('mixed: sources that could not evaluate the slot are named apart, the whole-hour comparison is kept',()=>{const d=run(i=>{i.rainLimited={unread:2,show:1,where:'the Outdoor ceremony slot'}});
+ A.equal(d.fields[1].agreement,'First wet hour aligns');A.match(d.fields[1].detail,/2 sources couldn't evaluate the Outdoor ceremony slot \(shorter than an hour\) and are not counted as dry there/)});
+test('whole-hour slots (no limited state) still report alignment',()=>{const d=run(i=>{i.rainLimited=null});A.equal(d.fields[1].agreement,'First wet hour aligns');A.doesNotMatch(d.fields[1].detail,/couldn't evaluate|shorter than an hour/)});
 test('diagnostics do not mutate data, recipe or model values',()=>{const i=input(),copy=JSON.stringify(i);F.analyze(i);A.equal(JSON.stringify(i),copy)});
 test('ensemble fields not requested from the provider do not count as missing',()=>{const d=run(i=>{i.requested={a:1,ecmwf_ens:1};i.B.models.ecmwf_ens={kind:'ens',h:model().h,members:[model()]}});A.equal(d.fields[3].total,1);A.equal(d.fields[2].total,1)});
 test('missing hourly rain probabilities limit coverage even when rain amounts exist',()=>{const d=run(i=>i.B.models.b.h.precipitation_probability=[null,null,null]);A.equal(d.status,'Limited coverage');A.equal(d.fields[2].agreement,'Unavailable')});

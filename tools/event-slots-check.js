@@ -93,6 +93,8 @@ const RECEPTION = [['Reception', `${D}T17:00`, `${D}T22:00`]], NIGHT = [['Night 
       check(/Outdoor ceremony/.test(x.phases) && /Vendor setup/.test(x.phases) && /Reception/.test(x.phases), `${L} By phase lists the slots by name`);
       /* a 30-minute slot can't be read by any source (they are compared hour by hour): say guidance is limited there, never "0 of 4 model sources" */
       { const all = await p.evaluate(() => document.body.textContent.replace(/\s+/g, ' '));
+        const rt = await p.evaluate(() => { const m = [...document.querySelectorAll('#sourceCoverage .fs-metrics > div')].find((x) => /Rain timing/.test(x.textContent)); return m ? m.querySelector('b').textContent : ''; });
+        check(rt === 'Limited guidance', `${L} Sources and model details agrees: rain timing reads "Limited guidance", not "First wet hour aligns" (${rt})`);
         check(!/\b0 of \d+ (model )?sources/.test(all) && /Model guidance is limited for the Outdoor ceremony slot/.test(all) && /Limited guidance: a slot shorter than an hour/.test(all),
           `${L} the half-hour ceremony reads as limited guidance, not as sources predicting no rain (${(all.match(/[^.]{0,60}(\b0 of \d+ (model )?sources|guidance is limited)[^.]{0,60}/) || [''])[0]})`); }
       check(/Totals cover your slots: 1–3 PM, 4–4:30 PM, 5–10 PM/.test(x.why) && /Hourly data: 4–5 PM counted with the Outdoor ceremony; the forecast can’t separate parts of an hour/.test(x.why), `${L} Why this is flagged says which hours the totals cover and that 4–5 PM counts with the ceremony`);
@@ -108,6 +110,12 @@ const RECEPTION = [['Reception', `${D}T17:00`, `${D}T22:00`]], NIGHT = [['Night 
       check(!errors.length, `${L} no page errors ${errors.join('; ')}`); await ctx.close(); }
 
     /* ---- owner case 2: rain falling 3–4 PM only (labelled 4 PM), between Vendor setup and the Outdoor ceremony ---- */
+    /* control: the same shower with a whole-hour ceremony (4–5 PM) is a valid hour-by-hour comparison, so alignment is still reported */
+    { const W1 = WEDDING.map((x) => (x[0] === 'Outdoor ceremony' ? [x[0], x[1], `${D}T17:00`, x[3]] : x[0] === 'Reception' ? [x[0], `${D}T17:00`, x[2]] : x));
+      const { ctx, p } = await open(browser, srv, { fixture: 'event-slots-data.js', query: link('Wedding', W1) + '&wx=ceremony' }), L = 'wedding, whole-hour ceremony (control):';
+      const r = await p.evaluate(() => { const m = [...document.querySelectorAll('#sourceCoverage .fs-metrics > div')].find((x) => /Rain timing/.test(x.textContent)); return { rt: m ? m.querySelector('b').textContent : '', all: document.body.textContent }; });
+      check(/First wet hour/.test(r.rt) && !/couldn't evaluate|shorter than an hour|guidance is limited/i.test(r.all), `${L} whole-hour slots still report first-wet-hour alignment and never mention limited guidance (${r.rt})`);
+      await ctx.close(); }
     { const { ctx, p, errors } = await open(browser, srv, { fixture: 'event-slots-data.js', query: link('Wedding', WEDDING) + '&wx=gap' }); const x = await texts(p), L = 'wedding, rain only in a gap:';
       console.log('   decision: ' + x.decision); console.log('   why: ' + x.why.slice(0, 400));
       check(!/rain/i.test(x.decision) || /No weather concern/i.test(x.decision), `${L} no rain concern for any slot (${x.decision})`);

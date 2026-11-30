@@ -8,7 +8,7 @@ const FIELDS=[['temp','Temperature','temperature_2m'],['rain','Rain amount','pre
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const stamp=(ms,tz)=>fin(ms)?new Date(ms).toLocaleString('en-US',{timeZone:tz,month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}):'Unknown';
 const age=(ms,now)=>!fin(ms)?'unknown':now-ms<60e3?'less than a minute ago':now-ms<H?`${Math.floor((now-ms)/60e3)} min ago`:`${((now-ms)/H).toFixed(1)} h ago`;
-function analyze({C,B,requested={},rules=null,start,end,now=Date.now(),names={},meta={},nws=null}){
+function analyze({C,B,requested={},rules=null,start,end,now=Date.now(),names={},meta={},nws=null,rainLimited=null}){
  const hours=[];
  if(fin(start)&&fin(end)&&end>start)for(let m=Math.floor(start/H)*H;m<end&&hours.length<24*14;m+=H)hours.push(m);
  const ix=new Map((B.ms||[]).map((m,i)=>[m,i])), weightData={...B,ms:hours}, models=B.models||{};
@@ -50,6 +50,13 @@ function analyze({C,B,requested={},rules=null,start,end,now=Date.now(),names={},
     else {const starts=wet.map(s=>hours[s.values.findIndex(v=>v>=0.01)]),span=(Math.max(...starts)-Math.min(...starts))/H;
      agreement=wet.length<eligible.length?'Sources differ on rain':span===0?'First wet hour aligns':`First wet hours span ${span} h`;
      detail=`${wet.length} of ${eligible.length} complete systems reaches 0.01″ in an hour${wet.length<eligible.length?`; others stay below that amount. Wet systems’ first hours span ${span} h`:''}. First wet hour in this window, not necessarily storm onset.`;}
+   }
+   /* the briefing's own state for slots shorter than an hour (sources are compared hour by hour): when no source could
+      evaluate such a slot, timing is not called aligned here either; when only some couldn't, they are named apart */
+   if(rainLimited&&rainLimited.unread>0){
+    const where=rainLimited.where||'a slot shorter than an hour';
+    if(!rainLimited.show){agreement='Limited guidance';detail=`No source could evaluate ${where}: it is shorter than an hour and sources are compared hour by hour. Whole-hour values: ${detail.charAt(0).toLowerCase()+detail.slice(1)}`;}
+    else detail+=` ${rainLimited.unread} ${rainLimited.unread===1?'source':'sources'} couldn't evaluate ${where} (shorter than an hour) and ${rainLimited.unread===1?'is':'are'} not counted as dry there.`;
    }
    detail+=' NWS interval totals are excluded from this hourly timing comparison.';
   }

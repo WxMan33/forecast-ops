@@ -235,10 +235,17 @@
     const D = daylight(); $("daylight").innerHTML = window.EventDaylight ? window.EventDaylight.rowHtml(D) : ""; $("hourlyDaylight").innerHTML = window.EventDaylight ? window.EventDaylight.lineHtml(D) : ""; document.body.dataset.daylight = D ? (D.note ? "note" : "times") : "";
     $("schedule").innerHTML = BUI.scheduleHtml(phases, ev.tz); $("secTimeline").hidden = false;
   }
+  /* the rain-timing state the briefing uses for slots shorter than an hour, so the support panel says the same thing */
+  function rainLimitedOf(b) {
+    const t = b && (b.concerns || []).map((c) => c.key === "rain" && c.timing).find(Boolean);
+    if (!t || !t.unread) return null;
+    const ps = (t.limitedSpans || []).map((x) => b.phases.find((p) => p.startMs === x.s && p.endMs === x.e)).filter(Boolean);
+    return { unread: t.unread, show: t.show || 0, where: ps.length ? ps.map((p) => `the ${p.label} slot`).join(" and ") : "a slot shorter than an hour" };
+  }
   function renderSupport(res,b,now=Date.now()) {
     const open=$("sourceCoverage").querySelector('details')?.open;
     res.support=window.ForecastSupport.analyze({C,B:res.ctx.B,requested:res.RB?.ws||res.ctx.ws,rules:res.ctx.rules,
-      start:Math.max(b.all.startMs,Math.floor(now/3600e3)*3600e3),end:b.all.endMs,now,names:U.NAMES,meta:res.ctx.meta||{},nws:res.NW});
+      start:Math.max(b.all.startMs,Math.floor(now/3600e3)*3600e3),end:b.all.endMs,now,names:U.NAMES,meta:res.ctx.meta||{},nws:res.NW,rainLimited:rainLimitedOf(b)});
     $("sourceCoverage").innerHTML=BUI.sourceHtml({...res,feeds:res.eventFeeds||res.feeds})+window.ForecastSupport.html(res.support);
     if(open)$("sourceCoverage").querySelector('details').open=true;
   }
