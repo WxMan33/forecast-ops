@@ -108,3 +108,13 @@ Checks:
 ### Follow-ups (not in this change)
 Velocity and correlation coefficient are out of scope for Threats (they belong to Predictable).
 - **Cores at 65 dBZ and above:** none of the three scans reached 65 dBZ (strongest: 59). The warm-white cores are checked by unit tests only, and need a scan with hail cores for a visual check.
+
+## Palette decisions (Nov 30, 2026)
+- **Reflectivity direction:** the look of the "Base Reflectivity Z-STORM TWC" table on Noah's Weather World's GR2Analyst colour tables page (https://www.dgnoahwx.com/files/gr2analyst/gr2-color-tables). It's a visual reference only. The page states no licence, and the table is labelled as a recreation of another company's palette, so its values aren't copied. Threats will get its own table with its own name once reference data arrives. Until then, "Bright" stays a preview candidate and the default stays Current.
+- **Precipitation type colours:**
+  - **Rain:** the reflectivity ramp (green → yellow → orange → red).
+  - **Snow:** blue (`SNOW_STOPS`, unchanged).
+  - **Sleet and mix:** purple, matching the observed-report markers.
+  - **Freezing rain:** pink, matching the observed-report markers.
+  - The page uses the opposite (purple for freezing rain, pink for mix); Threats keeps its own convention.
+- **Velocity and CC:** Predictable only.
