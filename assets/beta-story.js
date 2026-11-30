@@ -315,10 +315,10 @@
        t keeps the outer start and end, so a page from before slots opens the link as one window over the same hours */
     const sl = ev.slots && ev.slots.length ? ev.slots.map((x) => { const fl = {}; if (x.main === true) fl.m = 1; if (x.fold && x.fold.start === 1) fl.s = 1; if (x.fold && x.fold.end === 1) fl.e = 1;
       return Object.keys(fl).length ? [x.name, x.start, x.end, fl] : [x.name, x.start, x.end]; }) : null;
-    return JSON.stringify({ n: ev.name, v: ev.loc, z: ev.tz, t: ev.times, g: ev.gust || 25, ...(Object.keys(f).length ? { f } : {}), ...(sl ? { s: sl } : {}) });
+    return JSON.stringify({ n: ev.name, v: ev.loc, z: ev.tz, t: ev.times, ...(ev.gustStd === true ? {} : { g: ev.gust || 25 }), ...(Object.keys(f).length ? { f } : {}), ...(sl ? { s: sl } : {}) });
   }
   function eventFromParam(str, C) {
-    try { const x = JSON.parse(str); const ev = { id: "link", name: String(x.n || "Shared event").slice(0, 80), loc: { name: String(x.v.name || "Venue").slice(0, 80), lat: +x.v.lat, lon: +x.v.lon }, tz: x.z, times: x.t, gust: +x.g || 25 };
+    try { const x = JSON.parse(str); const ev = { id: "link", name: String(x.n || "Shared event").slice(0, 80), loc: { name: String(x.v.name || "Venue").slice(0, 80), lat: +x.v.lat, lon: +x.v.lon }, tz: x.z, times: x.t, gust: +x.g || 25, ...(+x.g ? {} : { gustStd: true }) }; // gustStd: no limit was shared, the 25 mph standard stands in
       if (x.v.approximate === true) ev.loc.approximate = true;
       if (x.f && typeof x.f === "object") { const f = Object.fromEntries(Object.entries(x.f).filter(([k, v]) => ev.times && ev.times[k] && (v === 0 || v === 1))); if (Object.keys(f).length) ev.fold = f; }
       if (Array.isArray(x.s) && x.s.length) {

@@ -116,7 +116,12 @@ const CASES = [
     const pr = await print(p, `${name}-print`), p1 = pr.p1.replace(/\s+/g, ' ');
     check(pr.pages === 2, `${L} prints exactly two US Letter pages (got ${pr.pages})`);
     const at = (re) => { const m = p1.search(re); return m < 0 ? Infinity : m; };
-    check(at(/(FORECAST CONCERN|NO FORECAST CONCERN|MISSING GUIDANCE)/) < at(/Official NWS alert/i) && at(/What would change the plan/) < at(/Official NWS alert/i) && at(/Next weather check/) < at(/What to plan for/), `${L} page 1 leads with the concern, what would change and the next check, then official alerts`);
+    /* an active warning leads the page; otherwise the concern leads and official alert status follows it */
+    /* the PDF text letter-spaces the uppercase tags ("M I SS I N G"), so tags match with optional spaces between letters */
+    const sp = (...ws) => new RegExp(ws.map((w) => w.split('').map((ch) => (ch === ' ' ? '\\s+' : ch + '\\s?')).join('')).join('|'), 'i');
+    const tag = at(sp('FORECAST CONCERN', 'NO FORECAST CONCERN', 'MISSING GUIDANCE')), off = at(/Official NWS alert/i);
+    if (name === 'warning') check(off < tag && tag < at(/Next weather check/) && at(/Next weather check/) < at(/What to plan for/), `${L} page 1 leads with the active warning, then the concern and the next check`);
+    else check(tag < off && at(/What would change the plan/) < off && at(/Next weather check/) < at(/What to plan for/), `${L} page 1 leads with the concern, what would change and the next check, then official alerts`);
     check(p1.includes('Watch for: ' + s.watch.replace(/^Watch for: /, '')) && p1.includes(s.decision), `${L} page 1 carries the same headline and "Watch for" line as the phone`);
     check(/Why this is flagged/i.test(p1) && /(Newest model run|Model run times)/.test(p1) && /Coverage/.test(p1), `${L} page 1 carries a compact "Why this is flagged" summary`);
     if (name === 'replay' || name === 'quiet') check(/Official NWS alerts: none active for the site/.test(p1), `${L} page 1 states no active official alerts, separately`);
