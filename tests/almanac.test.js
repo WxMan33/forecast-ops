@@ -102,4 +102,12 @@ eq([A.metSeason("2026-11-02").start, A.metSeason("2027-02-28").start, A.metSeaso
   const rk = A.rank(J("acis-mtd2-CVGthr-11-02.json").data, 2026);
   eq([rk.available, rk.of >= 150, Array.isArray(rk.ties)], [true, true, true], "month-to-date rank with period and ties");
 }
+/* the season-to-date mean averages the included days; ACIS's "Average of months" weights each month equally.
+   CVG fall 2026 through Nov 29 (from ACIS daily maxt/mint): 61.87 by days vs 61.73 by months (Sep 73.90, Oct 62.10, Nov 49.19). */
+{ const days = { "09": [30, 73.9], "10": [31, 62.1], "11": [29, 49.19] }, w = Object.values(days);
+  const byDays = w.reduce((t, [n, v]) => t + n * v, 0) / w.reduce((t, [n]) => t + n, 0), byMonths = w.reduce((t, [, v]) => t + v, 0) / w.length;
+  eq([byDays.toFixed(1), byMonths.toFixed(1)], ["61.9", "61.7"], "the two weightings give 61.9°F (days) and 61.7°F (months) for the CVG fall-to-date example");
+  eq(/each day counts equally/.test(A.monthWeightingNote("2026-09-01", "2026-11-29")) && /Average of months/.test(A.monthWeightingNote("2026-09-01", "2026-11-29")), true, "season to date: the note explains days vs ACIS's Average of months");
+  eq(A.monthWeightingNote("2026-11-01", "2026-11-29"), "", "month to date: no note (both methods agree within one month)");
+  eq(A.monthWeightingNote("2026-12-01", "2027-01-15") !== "", true, "a season that crosses the year still gets the note"); }
 console.log(`ok - ${n} almanac checks passed`);
