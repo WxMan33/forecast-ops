@@ -306,7 +306,9 @@
       const result = request.empty ? { v: { data: [] } } : await cached(`acisPeriodRecords1:${JSON.stringify(request.body)}`, 24 * H, () => acis(request.body));
       return window.ClimatePeriodRecords.collect(A, request, result.v);
     }));
-    const rk = await cached(`acisRank3:${CLIM.recordsSid}:${cutoff}`, 6 * H, () => acis({ sid: CLIM.recordsSid, sdate: `${CLIM.firstYear + 1}-${cutoff.slice(5)}`, edate: cutoff, elems: [
+    /* rankings start in the record's first year: a period that year is ranked only if ACIS reports it complete (no missing
+       days), so a partial first year is still excluded, but a complete one (fall 1872 at CVG) is no longer skipped */
+    const rk = await cached(`acisRank4:${CLIM.recordsSid}:${cutoff}`, 6 * H, () => acis({ sid: CLIM.recordsSid, sdate: `${CLIM.firstYear}-${cutoff.slice(5)}`, edate: cutoff, elems: [
         { name: "pcpn", interval: [1, 0, 0], duration: "mtd", reduce: { reduce: "sum", add: "mcnt" } },
         { name: "pcpn", interval: [1, 0, 0], duration: "std", season_start: cutoffSeason.startMD, reduce: { reduce: "sum", add: "mcnt" } },
         { name: "avgt", interval: [1, 0, 0], duration: "std", season_start: cutoffSeason.startMD, reduce: { reduce: "mean", add: "mcnt" } },
