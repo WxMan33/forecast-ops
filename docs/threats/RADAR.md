@@ -106,5 +106,5 @@ Checks:
 - `tools/threats-radar-palette-check.js` (hosted page) uses three real archived scans: weak rain (Nov 29 21:00Z, Missouri Ozarks), strong echoes (Nov 29 21:00Z, western Kentucky and Tennessee), and rain to snow (Nov 26 06:00Z, east-central Missouri, Precipitation type). Each runs on desktop (dark and light basemaps) and a 390 px phone, with side-by-side screenshots.
 
 ### Follow-ups (not in this change)
-- **Velocity and correlation coefficient:** Threats doesn't render either. It draws MRMS composite reflectivity and NOAA precipitation type, and MRMS has no velocity or CC product. Both would need single-site Level II or Level III data, with a decoder, a site picker and their own palettes.
+Velocity and correlation coefficient are out of scope for Threats (they belong to Predictable).
 - **Cores at 65 dBZ and above:** none of the three scans reached 65 dBZ (strongest: 59). The warm-white cores are checked by unit tests only, and need a scan with hail cores for a visual check.
