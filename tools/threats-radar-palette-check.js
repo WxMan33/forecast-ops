@@ -107,15 +107,7 @@ async function sideBySide(b, imgs, label, file) {
         a.selectorShown && a.palette === "current" && k.palette === "twc" && a.scan === k.scan && a.loads === k.loads && dl.length === dl0 && a.opacity === 0.7 && k.opacity === 0.7 && a.covered > 500 && a.covHash === k.covHash &&
         (c.mode === "ptype" ? snowSame : a.blue === 0 && k.blue === 0) && sameBar(k.bar, k.expectBar) && sameBar(a.bar, a.expectBar) && !sameBar(a.bar, k.bar) &&
         k.order.linesAbove && k.order.fillsBelow && k.order.outlinesAbove && k.order.labelsAbove && !errs.length, { a: { ...a, snow: a.snow.length }, k: { ...k, snow: k.snow.length }, errs, dl });
-      /* Reflectivity: also the green weak-echo option (differs from TWC style only below 21 dBZ) */
-      const panels = [["Current", path.join(OUT, `${tag}-current.png`)], ["Predictable, grey weak echoes", path.join(OUT, `${tag}-twc.png`)]];
-      if (c.mode === "refl") {
-        await p.evaluate(() => { const i = document.querySelector('[data-radar-pal][value="twcg"]'); i.checked = true; i.dispatchEvent(new Event("change", { bubbles: true })); });
-        await p.waitForFunction(() => /p=twcg/.test(window.__threats.radar.tiles || ""), null, { timeout: 20000 }).catch(() => {}); await p.waitForTimeout(3500);
-        const g = await read(p, tile); await p.screenshot({ path: path.join(OUT, `${tag}-twcg.png`) }); panels.push(["Predictable, green weak echoes", path.join(OUT, `${tag}-twcg.png`)]);
-        check(`${c.key} (${dev}, ${theme} basemap): green weak echoes: palette ${g.palette}; same scan, no new download ${dl.length === dl0}; same mask ${a.covHash === g.covHash}; legend matches ${sameBar(g.bar, g.expectBar)} and differs from grey ${!sameBar(k.bar, g.bar)}; no blue ${g.blue === 0}`,
-          g.palette === "twcg" && g.scan === a.scan && dl.length === dl0 && g.opacity === 0.7 && a.covHash === g.covHash && sameBar(g.bar, g.expectBar) && !sameBar(k.bar, g.bar) && g.blue === 0 && !errs.length, { g: { ...g, snow: 0 }, errs });
-      }
+      const panels = [["Current", path.join(OUT, `${tag}-current.png`)], ["Predictable", path.join(OUT, `${tag}-twc.png`)]];
       await sideBySide(b, panels, `${c.label} · ${dev === "phone" ? "390 px phone" : "desktop"} · ${theme} basemap · same scan, 70% opacity`, path.join(OUT, `${tag}-side-by-side.png`));
       await ctx.close();
     }

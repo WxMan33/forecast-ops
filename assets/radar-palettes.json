@@ -1,5 +1,5 @@
 {
- "name": "Predictable radar palettes",
+ "name": "Predictable Color Palettes",
  "version": 1,
  "updated": "2026-11-30",
  "format": "stops are [value, [r,g,b], alpha 0-255, optional end [r,g,b]]: the colour at value, linear to the end colour (or the next stop's colour) just before the next stop; alpha runs linearly to the next stop's alpha, except that a stop with its own end colour holds its own alpha (a deliberate edge); interpolation 'step' holds each colour flat; below the first stop transparent (or the first colour where below is 'first'); above the last stop, the last colour",
@@ -20,30 +20,34 @@
     "predictable"
    ],
    "below": "transparent",
-   "method": "original stops; a visual reference was consulted, values not copied; weak grey visible from 5 dBZ; dark greens and reds floored for the dark basemap; 33-36 dBZ transition",
+   "method": "original stops; a visual reference was consulted, values not copied; pale green weak echoes fading to transparent; dark greens and reds floored for the dark basemap; 33-36 dBZ transition",
    "stops": [
     [
      5,
      [
-      116,
-      116,
-      116
+      150,
+      232,
+      140
      ],
-     95
+     55
     ],
     [
-     13,
+     10,
      [
-      126,
-      126,
-      126
+      120,
+      222,
+      110
      ],
-     120,
+     105
+    ],
+    [
+     15,
      [
-      132,
-      132,
-      132
-     ]
+      90,
+      220,
+      80
+     ],
+     160
     ],
     [
      21,
@@ -2387,174 +2391,6 @@
       255,
       255,
       255
-     ],
-     255
-    ]
-   ]
-  }
- },
- "candidates": {
-  "REFLECTIVITY_GREEN_WEAK": {
-   "label": "Predictable Reflectivity (green weak echoes, candidate)",
-   "units": "dBZ",
-   "usedBy": [
-    "threats",
-    "predictable"
-   ],
-   "below": "transparent",
-   "method": "original stops; a visual reference was consulted, values not copied; pale translucent green weak echoes blending into 21 dBZ; dark greens and reds floored for the dark basemap; 33-36 dBZ transition",
-   "stops": [
-    [
-     5,
-     [
-      150,
-      230,
-      140
-     ],
-     95
-    ],
-    [
-     13,
-     [
-      120,
-      214,
-      112
-     ],
-     125
-    ],
-    [
-     21,
-     [
-      36,
-      255,
-      32
-     ],
-     255
-    ],
-    [
-     25,
-     [
-      24,
-      196,
-      22
-     ],
-     255
-    ],
-    [
-     29,
-     [
-      14,
-      136,
-      12
-     ],
-     255
-    ],
-    [
-     33,
-     [
-      6,
-      128,
-      4
-     ],
-     255
-    ],
-    [
-     36,
-     [
-      255,
-      242,
-      32
-     ],
-     255
-    ],
-    [
-     42,
-     [
-      248,
-      180,
-      18
-     ],
-     255
-    ],
-    [
-     49,
-     [
-      240,
-      108,
-      0
-     ],
-     255
-    ],
-    [
-     51,
-     [
-      230,
-      8,
-      0
-     ],
-     255
-    ],
-    [
-     55,
-     [
-      160,
-      8,
-      4
-     ],
-     255,
-     [
-      136,
-      14,
-      14
-     ]
-    ],
-    [
-     60,
-     [
-      250,
-      0,
-      208
-     ],
-     255
-    ],
-    [
-     65,
-     [
-      146,
-      0,
-      146
-     ],
-     255,
-     [
-      122,
-      0,
-      194
-     ]
-    ],
-    [
-     70,
-     [
-      216,
-      206,
-      242
-     ],
-     255
-    ],
-    [
-     80,
-     [
-      168,
-      158,
-      204
-     ],
-     255
-    ],
-    [
-     95,
-     [
-      54,
-      26,
-      156
      ],
      255
     ]

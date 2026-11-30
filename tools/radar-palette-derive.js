@@ -55,12 +55,12 @@ function build(dir) {
   const provenance = (file, note) => ({ method: "original stops; a visual reference was consulted, values not copied" + (note ? "; " + note : "") });
 
   /* Reflectivity (both apps): the Z-Storm TWC look. Grey translucent weak echoes, bright green to deep green, yellow to orange,
-     red to dark red, magenta to purple, white to purple. Ours: weak grey visible from 5 dBZ (the reference starts fully
+     red to dark red, magenta to purple, white to purple. Ours: pale green weak echoes fading to transparent toward 5 dBZ (the reference starts with
      transparent); the deep greens and reds stop at a floor so they stay visible on the dark basemap; the green -> yellow change
      spread over 33-36 dBZ instead of 34-36; edges kept at 21 (grey -> green), 60 (red -> magenta) and 70 (purple -> white). */
   const br = R("BR_ZStorm_TWC.pal");
-  P.REFLECTIVITY = { label: "Predictable Reflectivity", units: "dBZ", usedBy: ["threats", "predictable"], below: "transparent", ...provenance("BR_ZStorm_TWC.pal", "weak grey visible from 5 dBZ; dark greens and reds floored for the dark basemap; 33-36 dBZ transition"),
-    stops: [[5, [116, 116, 116], 95], [13, [126, 126, 126], 120, [132, 132, 132]], // translucent grey (user, Nov 30: "transparent-ish grey"), held to the edge at 21
+  P.REFLECTIVITY = { label: "Predictable Reflectivity", units: "dBZ", usedBy: ["threats", "predictable"], below: "transparent", ...provenance("BR_ZStorm_TWC.pal", "pale green weak echoes fading to transparent; dark greens and reds floored for the dark basemap; 33-36 dBZ transition"),
+    stops: [[5, [150, 232, 140], 55], [10, [120, 222, 110], 105], [15, [90, 220, 80], 160], // weak echoes: pale green fading to transparent as returns get lighter (user, Nov 30)
       ...derive(br, [21, 25, 29], (s) => ({ ...s, rgb: floor(s.rgb, 92), a: 255 })),
       [33, even(floor(sample(br, 33).rgb, 92)), 255], [36, even(sample(br, 36).rgb), 255], ...derive(br, [42, 49], (s) => ({ ...s, a: 255 })),
       /* each core band holds its own hue to its edge: red to dark red until 60, magenta to dark purple until 70 */
@@ -107,21 +107,16 @@ function build(dir) {
   P.NROT = only("NROT_Orange_Green.pal", "Normalized rotation", "NROT", [-4, -3, -2.5, -2.25, -2, -1.5, -1.25, -1, -0.1, 0, 0.1, 1, 1.25, 1.5, 2, 2.25, 2.5, 3, 4]);
   P.PTDS = only("PTDS_Thermal.pal", "Probability of tornadic debris signature", "%", [60, 65, 70, 75, 80, 85, 90, 95, 100]);
 
-  /* the weak end is undecided (user, Nov 30: "lighter or semi transparent green, or transparent-ish grey"): REFLECTIVITY has the
-     grey; this candidate has a pale translucent green blending into the 21 dBZ green, everything above 21 dBZ identical */
-  const candidates = { REFLECTIVITY_GREEN_WEAK: { ...P.REFLECTIVITY, label: "Predictable Reflectivity (green weak echoes, candidate)", method: P.REFLECTIVITY.method.replace("weak grey visible from 5 dBZ", "pale translucent green weak echoes blending into 21 dBZ"),
-    stops: [[5, [150, 230, 140], 95], [13, [120, 214, 112], 125], ...P.REFLECTIVITY.stops.filter((st) => st[0] >= 21)] } };
-  return { name: "Predictable radar palettes", version: 1, updated: "2026-11-30",
+  return { name: "Predictable Color Palettes", version: 1, updated: "2026-11-30",
     format: "stops are [value, [r,g,b], alpha 0-255, optional end [r,g,b]]: the colour at value, linear to the end colour (or the next stop's colour) just before the next stop; alpha runs linearly to the next stop's alpha, except that a stop with its own end colour holds its own alpha (a deliberate edge); interpolation 'step' holds each colour flat; below the first stop transparent (or the first colour where below is 'first'); above the last stop, the last colour",
     owner: "WxMan33/forecast-ops (canonical); every product copies this file unchanged",
     reserved: { snow: "blue", sleetMix: "purple", freezingRain: "pink", note: "Threats reserves these for precipitation type and its observed-report markers" },
     exceptions: [],
-    products: P,
-    candidates };
+    products: P };
 }
 if (require.main === module) {
   const dir = process.argv[2]; if (!dir) { console.error("usage: node tools/radar-palette-derive.js <dir with the reference .pal files>"); process.exit(2); }
   const spec = build(dir), out = path.join(__dirname, "..", "assets", "radar-palettes.json");
-  fs.writeFileSync(out, JSON.stringify(spec, null, 1) + "\n"); console.log("wrote", out, Object.keys(spec.products).join(", "), "| candidates:", Object.keys(spec.candidates).join(", "));
+  fs.writeFileSync(out, JSON.stringify(spec, null, 1) + "\n"); console.log("wrote", out, Object.keys(spec.products).join(", "));
 }
 module.exports = { parsePal, sample, build };

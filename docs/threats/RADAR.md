@@ -162,3 +162,11 @@ The palettes are named under the Predictable programme, and the shipped file nam
 - **In the file:** `name` is "Predictable radar palettes", each product's label is "Predictable …", and `method` reads "original stops; a visual reference was consulted, values not copied". There's no reference field.
 - **In Threats:** the preview selector reads **Current | Predictable | Predictable, green weak**.
 - **Where the reference record lives:** only here (the table above) and in `tools/radar-palette-derive.js`. Neither ships in a product.
+
+### Decisions, Nov 30 (later)
+- **Weak echoes:** grey would be confusing, so pale green that grows more transparent as returns get lighter.
+  - **Stops:** 5 dBZ (150,232,140) at alpha 55, 10 dBZ (120,222,110) at alpha 105, 15 dBZ (90,220,80) at alpha 160, blending into the 21 dBZ green.
+  - **Visibility at 70%:** the lightest returns are faint on purpose (5 dBZ ΔE 17.9 on the dark basemap, 8.2 on the light one, with roads keeping 85% of their contrast). Visibility grows steadily with intensity.
+  - **Grey option:** dropped, along with `candidates`.
+- **Snow:** the user's Snow Blue table, already `SNOW`.
+- **Family name:** "Predictable Color Palettes" (`name` in the file). Products are "Predictable …".

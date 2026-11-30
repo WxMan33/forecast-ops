@@ -131,12 +131,12 @@ function indexedPng(w, h, rows, filters, trns) {
     assert.deepStrictEqual(R.palette(alpha), R.palette(alpha, R.THRESHOLD, "current")); assert.deepStrictEqual(R.palette(alpha), R.palette(alpha, R.THRESHOLD, "nope"));
     for (let i = 0; i < 256; i++) { const c = R.dbzToRgba(R.indexDbz(i)); if (R.indexDbz(i) < 5) continue; assert.deepStrictEqual([...R.palette(alpha).slice(i * 4, i * 4 + 4)], [c.r, c.g, c.b, c.a], "index " + i); }
     assert.deepStrictEqual(R.legend().map((x) => x.dbz), R.STOPS.map((x) => x[0]));
-    assert.deepStrictEqual(Object.keys(R.RAIN_PALETTES), ["current", "twc", "twcg"]);
+    assert.deepStrictEqual(Object.keys(R.RAIN_PALETTES), ["current", "twc"]);
   });
   const SPEC = require("../assets/radar-palettes.json");
   await ok("shared palette file: every product is well formed (ascending values, colours and alpha in range, end colours of 3)", () => {
     assert.strictEqual(SPEC.version, 1); assert.ok(Object.keys(SPEC.products).length >= 17);
-    for (const [id, p] of Object.entries({ ...SPEC.products, ...SPEC.candidates })) { assert.ok(p.label && p.units && Array.isArray(p.usedBy) && p.method, id); assert.ok(!/gr2|twc|z-?storm|\.pal\b|dgnoahwx/i.test(JSON.stringify(p)), id + ": no third-party names in the shipped file");
+    for (const [id, p] of Object.entries(SPEC.products)) { assert.ok(p.label && p.units && Array.isArray(p.usedBy) && p.method, id); assert.ok(!/gr2|twc|z-?storm|\.pal\b|dgnoahwx/i.test(JSON.stringify(p)), id + ": no third-party names in the shipped file");
       let prev = -Infinity; for (const st of p.stops) { assert.ok(typeof st[0] === "number" && st[0] > prev, id + " ascending at " + st[0]); prev = st[0];
         for (const c of [st[1], st[3]].filter(Boolean)) { assert.strictEqual(c.length, 3, id); c.forEach((v) => assert.ok(Number.isInteger(v) && v >= 0 && v <= 255, id)); }
         assert.ok(Number.isInteger(st[2]) && st[2] >= 0 && st[2] <= 255, id + " alpha"); } }
@@ -144,32 +144,31 @@ function indexedPng(w, h, rows, filters, trns) {
   });
   await ok("Threats' TWC-style tables are exactly the shared file's (no drift)", () => {
     for (const k of ["REFLECTIVITY", "RAIN", "SNOW"]) assert.deepStrictEqual(R.TWC[k], SPEC.products[k].stops, k);
-    assert.deepStrictEqual(R.TWC.REFLECTIVITY_GREEN_WEAK, SPEC.candidates.REFLECTIVITY_GREEN_WEAK.stops);
-    assert.deepStrictEqual(SPEC.candidates.REFLECTIVITY_GREEN_WEAK.stops.filter((st) => st[0] >= 21), SPEC.products.REFLECTIVITY.stops.filter((st) => st[0] >= 21), "the candidates differ only below 21 dBZ");
-    assert.deepStrictEqual(Object.keys(R.RAIN_PALETTES), ["current", "twc", "twcg"]);
+    assert.ok(!("candidates" in SPEC), "no undecided candidates left in the file"); assert.strictEqual(SPEC.name, "Predictable Color Palettes");
+    assert.deepStrictEqual(Object.keys(R.RAIN_PALETTES), ["current", "twc"]);
   });
   const hueOf = ({ r, g, b }) => { const M = Math.max(r, g, b), m = Math.min(r, g, b), d = M - m; if (!d) return null; let h = M === r ? ((g - b) / d) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4; return (h * 60 + 360) % 360; };
   await ok("TWC style, rain (Precipitation type): green -> yellow -> red, never blue (snow), purple (sleet and mix) or pink (freezing rain)", () => {
     for (let d = 5; d <= 80; d += 0.5) { const c = R.rainRgba(d, "twc", "rain"), h = hueOf(c);
       assert.ok(c.b < Math.max(c.r, c.g) - 30 && (h === null || h <= 125 || h >= 355), "rain at " + d + ": " + JSON.stringify(c)); }
   });
-  await ok("TWC style, reflectivity: grey weak echoes (5-20 dBZ), then green, yellow, orange, red; magenta and purple cores only from 60 dBZ; edges at 21, 60 and 70", () => {
-    for (let d = 5; d < 21; d += 0.5) { const c = R.rainRgba(d, "twc", "refl"); assert.ok(Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b) <= 4 && c.a > 0, "grey at " + d); }
+  await ok("Predictable reflectivity: weak echoes pale green fading to transparent toward 5 dBZ, then green, yellow, orange, red; magenta and purple cores only from 60 dBZ; edges at 60 and 70", () => {
+    let prevA = -1; for (let d = 5; d < 21; d += 0.5) { const c = R.rainRgba(d, "twc", "refl"); assert.ok(c.g > c.r + 20 && c.g > c.b + 20 && c.a > 0 && c.a < 255 && c.a >= prevA, "fading green at " + d + ": " + JSON.stringify(c)); prevA = c.a; }
+    assert.ok(R.rainRgba(5, "twc", "refl").a <= 60, "the lightest returns are mostly transparent");
     for (let d = 21; d < 60; d += 0.5) { const c = R.rainRgba(d, "twc", "refl"); assert.ok(c.b < Math.max(c.r, c.g) - 30, "no blue, purple or pink below 60 at " + d); }
     const e = (a, b) => { const x = R.rainRgba(a, "twc", "refl"), y = R.rainRgba(b, "twc", "refl"); return Math.hypot(x.r - y.r, x.g - y.g, x.b - y.b); };
-    assert.ok(e(20.5, 21) > 100 && e(59.5, 60) > 100 && e(69.5, 70) > 100, "deliberate edges");
-    for (let d = 5; d < 21; d += 0.5) { const c = R.rainRgba(d, "twcg", "refl"); assert.ok(c.g > c.r + 20 && c.g > c.b + 20 && c.a > 0 && c.a < 255, "pale translucent green at " + d); }
-    const g = (a, b) => { const x = R.rainRgba(a, "twcg", "refl"), y = R.rainRgba(b, "twcg", "refl"); return Math.hypot(x.r - y.r, x.g - y.g, x.b - y.b); };
-    assert.ok(g(20.5, 21) < 30, "green weak echoes blend into 21 dBZ (no edge)"); for (let d = 21; d <= 80; d += 0.5) assert.deepStrictEqual(R.rainRgba(d, "twcg", "refl"), R.rainRgba(d, "twc", "refl"), "same as TWC style from 21 at " + d); assert.ok(e(33.5, 34) < 60 && e(34.5, 35) < 60 && e(35.5, 36) < 90, "33-36 is a ramp, not a step");
+    assert.ok(e(59.5, 60) > 100 && e(69.5, 70) > 100, "deliberate edges"); assert.ok(e(20.5, 21) < 40, "weak green blends into 21 dBZ"); assert.ok(e(33.5, 34) < 60 && e(34.5, 35) < 60 && e(35.5, 36) < 90, "33-36 is a ramp, not a step");
   });
   await ok("TWC style: snow blue throughout; every rain, snow and reflectivity colour visible on both basemaps at 70% (no near-black)", () => {
     for (let d = 5; d <= 80; d += 0.5) { const c = R.snowPalette(new Uint8Array(256).fill(255), 5, "twc"), i = (d + 32) * 2, px = { r: c[i * 4], g: c[i * 4 + 1], b: c[i * 4 + 2], a: c[i * 4 + 3] };
       assert.ok(px.a > 0 && px.b > px.r && px.b > px.g, "snow blue at " + d); }
-    for (const [kind, pid] of [["rain", "twc"], ["refl", "twc"], ["refl", "twcg"]]) for (let d = 5; d <= 80; d += 0.5) { const c = R.rainRgba(d, pid, kind);
+    /* weak reflectivity fades out on purpose (user, Nov 30): visible on both basemaps and growing more visible up to 15 dBZ; every other colour at least the floor */
+    let prevV = 0; for (let d = 5; d < 15; d += 0.5) { const c = R.rainRgba(d, "twc", "refl"), v = Math.min(dE(over(c, BASE.dark, 0.7), BASE.dark), dE(over(c, BASE.light, 0.7), BASE.light)); assert.ok(v >= 6 && v >= prevV - 0.5, "weak echo at " + d + ": " + v.toFixed(1)); prevV = v; }
+    for (const [kind, pid, from] of [["rain", "twc", 5], ["refl", "twc", 15]]) for (let d = from; d <= 80; d += 0.5) { const c = R.rainRgba(d, pid, kind);
       for (const th of ["dark", "light"]) assert.ok(dE(over(c, BASE[th], 0.7), BASE[th]) >= 12, kind + " at " + d + " on the " + th + " basemap: " + dE(over(c, BASE[th], 0.7), BASE[th]).toFixed(1)); }
   });
   await ok("TWC style: the legends show the colours the tiles use (reflectivity, rain and snow); tiles from the same scan cover the same pixels", () => {
-    for (const [kind, pid] of [["refl", "twc"], ["rain", "twc"], ["refl", "twcg"]]) R.legend(pid, kind).forEach((x) => { const c = R.rainRgba(x.dbz + 0.25, pid, kind); assert.strictEqual(x.rgba, `rgba(${c.r},${c.g},${c.b},${(c.a / 255).toFixed(3)})`); });
+    for (const [kind, pid] of [["refl", "twc"], ["rain", "twc"]]) R.legend(pid, kind).forEach((x) => { const c = R.rainRgba(x.dbz + 0.25, pid, kind); assert.strictEqual(x.rgba, `rgba(${c.r},${c.g},${c.b},${(c.a / 255).toFixed(3)})`); });
     R.snowLegend("twc").forEach((x) => { const c = R.gradientRgba(R.TWC.SNOW, x.dbz + 0.25); assert.strictEqual(x.rgba, `rgba(${c.r},${c.g},${c.b},${(c.a / 255).toFixed(3)})`); });
     assert.deepStrictEqual(R.snowLegend(), R.snowLegend("current"));
     const alpha = new Uint8Array(256).fill(255), lc = R.palette(alpha, R.THRESHOLD, "current"), lt = R.palette(alpha, R.THRESHOLD, "twc"), lr = R.palette(alpha, R.THRESHOLD, "twc", "rain");
