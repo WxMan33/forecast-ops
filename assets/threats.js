@@ -1425,14 +1425,14 @@
     h += rainLegendHtml();
     if (S.radar && isLive()) h += (radar.ptFallback ? `<div class="lg-note lg-ptfb" data-ptype-fallback>${esc(PT_UNAVAILABLE)}</div><div class="lg-note" data-ptype-last>${esc(radar.ptLast ? "Last precipitation-type scan " + t(new Date(radar.ptLast).toISOString()) + " (" + Math.round((Date.now() - radar.ptLast) / 60e3) + " min old); retried every minute" : "Precipitation type not answering; retried every minute")}</div>` : "") + (radar.via === "ptype" && RD
       ? `<div data-lg="ptype"><div class="lg-h">Radar · precipitation type (dBZ)</div>`
-        + `<div class="lg-ptrow"><span class="lg-ptlbl">Rain</span><div class="lg-r26" aria-hidden="true">${RD.legend().map((x) => `<span style="background:${x.rgba}"></span>`).join("")}</div></div>`
-        + `<div class="lg-ptrow"><span class="lg-ptlbl">Snow</span><div class="lg-snow" aria-hidden="true">${RD.snowLegend().map((x) => `<span style="background:${x.rgba}"></span>`).join("")}</div></div>`
-        + `<div class="lg-ptrow"><span class="lg-ptlbl"></span><div class="lg-r26n" aria-hidden="true">${RD.legend().filter((x, i) => i % 2 === 0).map((x) => `<span>${x.dbz}</span>`).join("")}</div></div>`
+        + `<div class="lg-ptrow"><span class="lg-ptlbl">Rain</span><div class="lg-r26" aria-hidden="true">${RD.legend(radarPalette(), "rain").map((x) => `<span style="background:${x.rgba}"></span>`).join("")}</div></div>`
+        + `<div class="lg-ptrow"><span class="lg-ptlbl">Snow</span><div class="lg-snow" aria-hidden="true">${RD.snowLegend(radarPalette()).map((x) => `<span style="background:${x.rgba}"></span>`).join("")}</div></div>`
+        + `<div class="lg-ptrow"><span class="lg-ptlbl"></span><div class="lg-r26n" aria-hidden="true">${RD.legend(radarPalette()).filter((x, i) => i % 2 === 0).map((x) => `<span>${x.dbz}</span>`).join("")}</div></div>`
         + `<div class="lg-pt"><span><i class="lg-ptnc"></i>No radar coverage</span>${radar.pt && radar.pt.state.unknown.length ? `<span data-ptype-unknown><i class="lg-ptuk"></i>Code not in NOAA's table (${esc(radar.pt.state.unknown.join(", "))})</span>` : ""}</div>`
         + `<div class="lg-note">Rain from green to red; snow in blue. Both are shaded by intensity. Type from NOAA MRMS for the same scan. It has no sleet, freezing-rain or mixed category, so those appear only as ground reports where reported. Below 5 dBZ not shown${radar.valid ? " · scan " + esc(t(radar.valid)) : ""}</div></div>`
       : radar.via === "noaa" || !RD
       ? `<div><div class="lg-h">Radar · NOAA MRMS (fallback)</div><div class="lg-radar" aria-hidden="true"></div><div class="lg-note">NOAA’s own reflectivity colours. Colours show intensity only${radar.valid ? " · image " + esc(t(radar.valid)) : ""}</div></div>`
-      : `<div data-lg="radar"><div class="lg-h">Radar · MRMS reflectivity (dBZ)</div><div class="lg-r26" aria-hidden="true">${RD.legend().map((x) => `<span style="background:${x.rgba}"></span>`).join("")}</div><div class="lg-r26n" aria-hidden="true">${RD.legend().filter((x, i) => i % 2 === 0).map((x) => `<span>${x.dbz}</span>`).join("")}</div><div class="lg-note">Lowest-elevation reflectivity, measured values; below 5 dBZ not shown. Green to red shows echo intensity only${radar.valid ? " · scan " + esc(t(radar.valid)) : ""}</div></div>`);
+      : `<div data-lg="radar"><div class="lg-h">Radar · MRMS reflectivity (dBZ)</div><div class="lg-r26" aria-hidden="true">${RD.legend(radarPalette()).map((x) => `<span style="background:${x.rgba}"></span>`).join("")}</div><div class="lg-r26n" aria-hidden="true">${RD.legend(radarPalette()).filter((x, i) => i % 2 === 0).map((x) => `<span>${x.dbz}</span>`).join("")}</div><div class="lg-note">Lowest-elevation reflectivity, measured values; below 5 dBZ not shown. Green to red shows echo intensity only${radar.valid ? " · scan " + esc(t(radar.valid)) : ""}</div></div>`);
     if (S.layers.fire && !winterView()) h += `<div><div class="lg-h">Fire</div>${lgLine({ kind: "warning", family: "fire", event: "Red Flag Warning" }, "<b>Red Flag Warning</b>")}${lgLine({ kind: "watch", family: "fire", event: "Fire Weather Watch" }, "<b>Fire Weather Watch</b> · dashed")}${lgLine({ kind: "incident", category: "WF" }, "<b>Wildfire</b> (NIFC): perimeter where mapped, dot sized by acres")}<label class="lg-toggle"><input type="checkbox" id="rxChk"${S.rx ? " checked" : ""}> Prescribed fires</label><label class="lg-toggle"><input type="checkbox" id="ctnChk"${S.ctn ? " checked" : ""}> Fully contained fires</label>${fireView() ? `<div class="lg-bands">${(S.fday >= 3 ? ["P40", "P70"] : ["ELEV", "CRIT", "EXTM", "IDRT", "SDRT"]).map((c) => `<span class="lg-band" title="${esc(FX.FIRE_NAME[c])}"><i style="background:${FIRE_COLOR[c]}"></i>${c === "P40" ? "40%" : c === "P70" ? "70%" : c}</span>`).join("")}</div><div class="lg-note">${S.fday >= 3 ? "Probability of critical fire weather within 12 miles of a point." : "ELEV elevated · CRIT critical · EXTM extremely critical (wind and humidity) · IDRT/SDRT isolated/scattered dry thunderstorms."}</div>` : ""}</div>`;
     if (winterView()) h += `<div><div class="lg-h">WPC WSSI-P · chance of at least ${esc(S.wlevel === "WWA" ? "winter weather" : WLEVEL_LABEL[S.wlevel])}</div><div class="lg-bands">${WSSI_PROBS.map((v) => `<span class="lg-band"><i style="background:${WSSI_COLOR[v]}"></i>${v}%</span>`).join("")}</div><div class="lg-note">24-hour window. Levels: Minor, Moderate, Major, Extreme winter storm impacts (WPC definitions).</div></div>`;
     if (!day && !winterView()) h += `<label class="lg-toggle"><input type="checkbox" id="ctxChk"${S.ctx ? " checked" : ""}> Day 1 outlook outlines</label>`;
@@ -1671,6 +1671,14 @@
     if (/\.forecast-ops-beta\.pages\.dev$/.test(location.hostname)) return new URL("api/mrms", location.href).href;
     if (["wxman33.github.io", "raw.githack.com"].includes(location.hostname)) return "https://forecast-ops-beta.pages.dev/api/mrms"; } catch (e) { /* none */ } return ""; })();
   const PT_STALE_MS = 15 * 60e3;
+  /* radar palette: Predictable Color Palettes everywhere (assets/radar-palettes.json; user, Nov 30). On branch previews
+     (claude-*.forecast-ops-beta.pages.dev) or with ?radarPalette= a selector also offers the previous palette for comparison on the
+     same scan at the same opacity; everywhere else the palette is always Predictable, whatever was saved. */
+  const RADAR_PAL_KEY = "tx_radar_palette", PAL_PREVIEW = (() => { try { return /^claude-[^.]+\.forecast-ops-beta\.pages\.dev$/.test(location.hostname) || new URLSearchParams(location.search).has("radarPalette"); } catch (e) { return false; } })();
+  const radarPalette = () => { const RDp = window.ThreatsRadar; if (!RDp) return "current"; if (!PAL_PREVIEW) return RDp.DEFAULT_PALETTE; let v = null; try { v = new URLSearchParams(location.search).get("radarPalette") || localStorage.getItem(RADAR_PAL_KEY); } catch (e) { /* no storage */ } return RDp.RAIN_PALETTES[v] ? v : RDp.DEFAULT_PALETTE; };
+  function setRadarPalette(pid) { if (!PAL_PREVIEW) return; try { localStorage.setItem(RADAR_PAL_KEY, pid); const u = new URL(location.href); if (u.searchParams.has("radarPalette")) { u.searchParams.set("radarPalette", pid); history.replaceState(null, "", u); } } catch (e) { /* no storage */ }
+    const p = radarPalette(); Promise.all([radar.client && radar.client.setPalette(p), radar.pt && radar.pt.setPalette(p)]).then(() => drawAll(), () => drawAll()); syncRadarPalette(); }
+  function syncRadarPalette() { const box = document.getElementById("txRadarPal"); if (box) box.hidden = !PAL_PREVIEW; const p = radarPalette(); document.querySelectorAll("[data-radar-pal]").forEach((i) => { i.checked = i.value === p; }); }
   const RD = window.ThreatsRadar, radar = { state: "off", valid: null, lastOk: null, error: null, timer: null, tiles: null, via: null, client: null, pt: null, ptFallback: false, ptError: null, proto: false };
   const radarAgeMin = () => (radar.valid ? Math.round((Date.now() - Date.parse(radar.valid)) / 60e3) : null);
   const PT_UNAVAILABLE = "Precipitation type unavailable · showing reflectivity";
@@ -1687,7 +1695,7 @@
       return Live.radarTime().then((v) => { radar.valid = v; radar.via = "noaa"; }); };
     const reflectivity = () => (RD && radar.client ? viaIem().catch(viaNoaa) : Live.radarTime().then((v) => { radar.valid = v; radar.via = "noaa"; }));
     if (radarMode() === "ptype" && RD && RD.createPtypeClient) {
-      if (!radar.pt) radar.pt = RD.createPtypeClient({ base: MRMS_BASE });
+      if (!radar.pt) radar.pt = RD.createPtypeClient({ base: MRMS_BASE, palette: radarPalette() });
       return done(radar.pt.refresh().then(() => null, (e) => e.message).then((err) => {
         const s = radar.pt.state.scan, fresh = s && Date.now() - s < PT_STALE_MS;
         if (fresh) { radar.ptFallback = false; radar.ptError = err; radar.valid = new Date(s).toISOString(); radar.via = "ptype"; if (radar.client) radar.client.dispose(); return; }
@@ -1704,7 +1712,7 @@
     const casings = (v) => { for (const id of ["hu-state-case", "cnty-case"]) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", v); };
     if (!on) { if (radar.timer) { clearInterval(radar.timer); radar.timer = null; } radar.state = "off"; if (map.getLayer("radar")) map.setLayoutProperty("radar", "visibility", "none"); casings("none"); return; }
     casings("visible");
-    if (RD && !radar.client) radar.client = RD.createClient();
+    if (RD && !radar.client) radar.client = RD.createClient({ palette: radarPalette() });
     if (RD && !radar.proto && window.maplibregl && maplibregl.addProtocol) { maplibregl.addProtocol("lcref", (params) => radar.client.tile(params)); maplibregl.addProtocol("ptype", (params) => (radar.pt ? radar.pt.tile(params) : Promise.reject(Error("precipitation type is off")))); radar.proto = true; }
     if (!radar.timer) { radar.state = radar.lastOk ? radar.state : "loading"; radarTick(); radar.timer = setInterval(radarTick, 60e3); }
     if (!radar.valid) return;
@@ -2001,8 +2009,8 @@
   /* the opacity slider moves the map as it is dragged (input), without redrawing anything else */
   $("txLayersPop").addEventListener("input", (e) => { if (e.target.matches("[data-radar-op]")) setRadarOp(+e.target.value / 100); });
   syncRadarOp();
-  syncRadarMode();
-  $("txLayersPop").addEventListener("change", (e) => { if (e.target.matches("[data-radar-op]")) return; if (e.target.matches("[data-radar-mode]")) { setRadarMode(e.target.value); return; }
+  syncRadarMode(); syncRadarPalette();
+  $("txLayersPop").addEventListener("change", (e) => { if (e.target.matches("[data-radar-op]")) return; if (e.target.matches("[data-radar-mode]")) { setRadarMode(e.target.value); return; } if (e.target.matches("[data-radar-pal]")) { setRadarPalette(e.target.value); return; }
     const i = e.target; if (!i.matches("input, select")) return;
     if (i.dataset.rain) { S.auto = false; S.rain[i.dataset.rain] = i.checked; if (i.checked) { S.rain[i.dataset.rain === "obs" ? "fcst" : "obs"] = false; S.layers.flood = true; } } // one rainfall overlay at a time
     else if (i.hasAttribute("data-rain-win")) { S.rain.win = +i.value; if (!S.rain.obs) { S.auto = false; S.rain.obs = true; S.rain.fcst = false; S.layers.flood = true; } }
@@ -2211,5 +2219,5 @@
     drawAll();
     return true;
   }
-  window.__threats = { S, drawAll, radar, get radarStats() { return radar.client ? radar.client.state : null; }, get ptypeStats() { return radar.pt ? radar.pt.state : null; }, radarMode, setRadarMode, rain: R, setVenue, siteAssess, get outlook() { return vo; }, get basemap() { return carto ? "carto" : "fallback"; }, retryCarto, get venue() { return venue; }, get vfc() { return vfc; }, ifi: { get state() { return ifi.state; }, get reason() { return ifi.reason; }, get key() { return ifi.key; }, get latest() { return ifi.latest; }, get dec() { return ifi.dec; }, at: (lon, lat) => ifiAt([lon, lat]) }, gtg: { get state() { return gtg.state; }, get error() { return gtg.error; }, get key() { return gtg.key; }, get latest() { return gtg.latest; }, get dec() { return gtg.dec; }, at: (lon, lat) => gtgAt([lon, lat]) }, frameAirport, get map() { return map; }, get ready() { return ready; }, get liveReady() { return liveReady; }, get data() { return data; }, errors: drawErrors, diag: Live.diag };
+  window.__threats = { S, drawAll, radar, get radarStats() { return radar.client ? radar.client.state : null; }, get ptypeStats() { return radar.pt ? radar.pt.state : null; }, radarMode, setRadarMode, radarPalette, setRadarPalette, palPreview: PAL_PREVIEW, rain: R, setVenue, siteAssess, get outlook() { return vo; }, get basemap() { return carto ? "carto" : "fallback"; }, retryCarto, get venue() { return venue; }, get vfc() { return vfc; }, ifi: { get state() { return ifi.state; }, get reason() { return ifi.reason; }, get key() { return ifi.key; }, get latest() { return ifi.latest; }, get dec() { return ifi.dec; }, at: (lon, lat) => ifiAt([lon, lat]) }, gtg: { get state() { return gtg.state; }, get error() { return gtg.error; }, get key() { return gtg.key; }, get latest() { return gtg.latest; }, get dec() { return gtg.dec; }, at: (lon, lat) => gtgAt([lon, lat]) }, frameAirport, get map() { return map; }, get ready() { return ready; }, get liveReady() { return liveReady; }, get data() { return data; }, errors: drawErrors, diag: Live.diag };
 })();

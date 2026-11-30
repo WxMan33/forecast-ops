@@ -187,7 +187,7 @@ const ptRoute = (gz, scanIso) => async (p) => {
   const probes = [[-84.6, 38.3, 1], [-84.6, W.edge(-84.6) - 0.25, 10], [-84.6, 40.2, 3], [-86.5, 37.8, 6], [-83.0, 40.5, 3]];
   /* what the replay painted: convective rain 32 dBZ, warm rain 25, cool rain 20, snow 25 fading to 15 northward */
   const dbzOf = { 6: 32, 1: 25, 10: 20 }, snowLut = RD.snowPalette(new Uint8Array(256).fill(255)), snowAt = (d) => { const k = Math.round((d + 32) * 2) * 4; return [snowLut[k], snowLut[k + 1], snowLut[k + 2], snowLut[k + 3]]; };
-  const wantOf = (c) => c === 3 ? [snowAt(15), snowAt(20), snowAt(25)] : [(({ r, g, b, a }) => [r, g, b, a])(RD.dbzToRgba(dbzOf[c]))];
+  const wantOf = (c) => c === 3 ? Array.from({ length: 21 }, (_, i) => snowAt(15 + i / 2)) /* the replay paints snow 15-25 dBZ; the default palette blends within bands */ : [(({ r, g, b, a }) => [r, g, b, a])(RD.rainRgba(dbzOf[c], RD.DEFAULT_PALETTE, "rain"))];
   const nearPx = (x, y) => x.every((v, k) => Math.abs(v - y[k]) <= 2);
   const replayRoute = async (p) => { await ptRoute(W.pf, new Date(W.scan).toISOString())(p);
     await p.route(/mrms\/lcref\.png/, (r) => r.fulfill({ status: 200, headers: { "content-type": "image/png", "access-control-allow-origin": "*" }, body: W.lcref.png }));
@@ -215,9 +215,9 @@ const ptRoute = (gz, scanIso) => async (p) => {
     check(`(${dev}, ${theme}) unknown code 50: drawn as the dark/light checker (${[...new Set(uk)].join(" | ")}), legend '${s.unknownLegend}'`, ukOk && /Code not in NOAA's table \(50\)/.test(s.unknownLegend || ""), { uk, s: s.legend });
     check(`(${dev}, ${theme}) no-coverage stripes ${stripe.slice(0, 3).join()} over the Gulf; on the basemap water ${water} at ${Math.round(s.paint.opacity * 100)}% the stripe/water contrast is ${ratio && ratio.toFixed(2)}:1`, ncOk && ratio >= 2.5, { nc, water, ratio });
     await pickMode(p, "refl"); await p.evaluate(() => window.__threats.map.jumpTo({ center: [-84.7, 39.1], zoom: 6.6 })); await p.waitForTimeout(3500);
-    const r = await read(p), rp = await pixel(p, -84.6, 40.2), want = RD.dbzToRgba(Math.round(((15 + 0) + 32) * 2) * 0.5 - 32); // snow band: 15-25 dBZ
+    const r = await read(p), rp = await pixel(p, -84.6, 40.2), want = RD.rainRgba(15, RD.DEFAULT_PALETTE, "refl"); // snow band: 15-25 dBZ
     await p.screenshot({ path: path.join(OUT, `winter-${dev}-${theme}-refl.png`) }); if (dev !== "desktop" || theme === "dark") await layersShot(p, `winter-${dev}-${theme}-refl-layers.png`);
-    check(`(${dev}, ${theme}) winter replay in Reflectivity: via ${r.via}, green-to-red reflectivity legend ${r.legend.refl}; snow area drawn ${rp.join()} (a 15-25 dBZ band colour)`, r.via === "iem" && r.legend.refl && rp[3] > 0 && [15, 20].some((v) => { const c = RD.dbzToRgba(v); return Math.abs(c.r - rp[0]) <= 2 && Math.abs(c.g - rp[1]) <= 2 && Math.abs(c.b - rp[2]) <= 2; }) && !errs.length, { r, rp, want, errs });
+    check(`(${dev}, ${theme}) winter replay in Reflectivity: via ${r.via}, green-to-red reflectivity legend ${r.legend.refl}; snow area drawn ${rp.join()} (a 15-25 dBZ band colour)`, r.via === "iem" && r.legend.refl && rp[3] > 0 && Array.from({ length: 21 }, (_, i) => 15 + i / 2).some((v) => { const c = RD.rainRgba(v, RD.DEFAULT_PALETTE, "refl"); return Math.abs(c.r - rp[0]) <= 2 && Math.abs(c.g - rp[1]) <= 2 && Math.abs(c.b - rp[2]) <= 2; }) && !errs.length, { r, rp, want, errs });
     await ctx.close(); }
   await b.close();
   fs.writeFileSync(path.join(OUT, "ptype-check.json"), JSON.stringify({ host: HOST, at: new Date().toISOString(), results, info }, null, 1));
