@@ -402,7 +402,7 @@
      layout steps in (pv-fit1: the gust column widens so a venue-limit note sits beside the value instead of under it;
      pv-fit2..3: tighter rows and margins; never below 9 pt table text, never dropping content).
      host.dataset.fit records the result per page ("ok", "fit1".."fit3", or "over"). */
-  const PAGE_PX = (11 - 2 * 0.52) * 96; const FIT_ROOM = 12; // px kept free on each page
+  const PAGE_PX = (11 - 2 * 0.52) * 96; const FIT_ROOM = 32; // px kept free on each page (about 3%: CI fonts printed a page the frame measured at 930 px onto a third sheet)
   function printCss(doc) {
     const out = [], walk = (rs) => { for (const r of rs) {
       if (r.media && r.cssRules && r.conditionText !== undefined || (r.media && r.cssRules)) {
@@ -421,7 +421,7 @@
     doc.documentElement.appendChild(fr); const result = [], heights = []; // outside <body>: the print rule that hides everything but the printout (it applies when beforeprint re-renders) must not hide the frame
     try {
       const d = fr.contentDocument; d.open();
-      d.write(`<!doctype html><html><head><meta charset="utf-8"><style>${printCss(doc)}\nhtml,body{margin:0;background:#fff}#${host.id || 'printView'}{width:${8.5 - 2 * 0.55}in}</style></head><body>${host.outerHTML}</body></html>`); d.close();
+      d.write(`<!doctype html><html><head><meta charset="utf-8"><style>${printCss(doc)}\nhtml,body{margin:0;background:#fff}#${host.id || 'printView'}{width:${8.5 - 2 * 0.55}in}</style></head><body class="${String(doc.body.className).replace(/"/g, '')}">${host.outerHTML}</body></html>`); // the page's body classes: print rules scoped to them apply here too d.close();
       const copies = [...d.querySelectorAll('.pv-page')];
       /* measured at its natural height (the page's min-height would hide how close it is to the edge), with a little room
          left for font metrics that differ between the measuring frame and the printer */
