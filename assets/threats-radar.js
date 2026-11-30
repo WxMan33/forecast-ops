@@ -24,10 +24,12 @@
      "Rain TWC" for MRMS rain, "Snow Blue" for snow; our own stops, see tools/radar-palette-derive.js), shown only on preview
      hosts. Precipitation type draws rain from RAIN and snow from SNOW; Reflectivity draws from REFLECTIVITY. These are copies of
      the file's stops (a test keeps them identical), because the radar workers are built from this file's source. */
-  const TWC = { REFLECTIVITY: [[5,[100,100,100],120],[13,[112,112,112],165,[128,128,128]],[21,[36,255,32],255],[25,[24,196,22],255],[29,[14,136,12],255],[33,[6,128,4],255],[36,[255,242,32],255],[42,[248,180,18],255],[49,[240,108,0],255],[51,[230,8,0],255],[55,[160,8,4],255,[136,14,14]],[60,[250,0,208],255],[65,[146,0,146],255,[122,0,194]],[70,[216,206,242],255],[80,[168,158,204],255],[95,[54,26,156],255]],
+  const TWC = { REFLECTIVITY: [[5,[116,116,116],95],[13,[126,126,126],120,[132,132,132]],[21,[36,255,32],255],[25,[24,196,22],255],[29,[14,136,12],255],[33,[6,128,4],255],[36,[255,242,32],255],[42,[248,180,18],255],[49,[240,108,0],255],[51,[230,8,0],255],[55,[160,8,4],255,[136,14,14]],[60,[250,0,208],255],[65,[146,0,146],255,[122,0,194]],[70,[216,206,242],255],[80,[168,158,204],255],[95,[54,26,156],255]],
+    REFLECTIVITY_GREEN_WEAK: [[5,[150,230,140],95],[13,[120,214,112],125],[21,[36,255,32],255],[25,[24,196,22],255],[29,[14,136,12],255],[33,[6,128,4],255],[36,[255,242,32],255],[42,[248,180,18],255],[49,[240,108,0],255],[51,[230,8,0],255],[55,[160,8,4],255,[136,14,14]],[60,[250,0,208],255],[65,[146,0,146],255,[122,0,194]],[70,[216,206,242],255],[80,[168,158,204],255],[95,[54,26,156],255]],
     RAIN: [[5,[152,254,140],150],[10,[50,204,46],185],[15,[30,146,30],210],[20,[16,114,16],228],[25,[4,96,6],242],[30,[8,96,6],255],[35,[220,220,56],255],[40,[226,148,16],255],[45,[250,2,2],255],[50,[182,10,10],255],[55,[148,12,6],255],[60,[152,10,8],255],[70,[156,10,6],255]],
     SNOW: [[5,[0,216,244],170],[15,[0,168,220],210],[25,[0,120,196],235],[35,[0,72,172],255],[50,[24,40,188],255]] };
-  const RAIN_PALETTES = { current: "Current", twc: "TWC style (candidate)" };
+  /* "twc" and "twcg" differ only below 21 dBZ in Reflectivity mode: translucent grey or pale translucent green (the user's two options, Nov 30) */
+  const RAIN_PALETTES = { current: "Current", twc: "TWC style (candidate)", twcg: "TWC style, green weak echoes (candidate)" };
   const THRESHOLD = 5, OPACITY = 0.7; // the starting opacity; the page lets the viewer change it (Layers → Radar) and remembers it
   /* the colour for a dBZ value: the last band whose lower bound it reaches; below the first band, transparent */
   function dbzToRgba(dbz) { let c = null; for (const s of STOPS) { if (dbz >= s[0]) c = s; else break; } return c ? { r: c[1][0], g: c[1][1], b: c[1][2], a: c[2] } : { r: 0, g: 0, b: 0, a: 0 }; }
@@ -37,7 +39,7 @@
       return { r: l(s[1][0], to[0]), g: l(s[1][1], to[1]), b: l(s[1][2], to[2]), a: s[3] ? s[2] : l(s[2], n[2]) }; } } // a stop with its own end colour holds its own alpha
     const z = G[G.length - 1]; return { r: z[1][0], g: z[1][1], b: z[1][2], a: z[2] }; }
   /* a rain colour under a palette id: "refl" for Reflectivity mode, "rain" for rain in Precipitation type; an unknown id is "current" */
-  const rainRgba = (dbz, pid, kind) => (pid === "twc" ? gradientRgba(kind === "rain" ? TWC.RAIN : TWC.REFLECTIVITY, dbz) : dbzToRgba(dbz));
+  const rainRgba = (dbz, pid, kind) => (pid === "twc" || pid === "twcg" ? gradientRgba(kind === "rain" ? TWC.RAIN : pid === "twcg" ? TWC.REFLECTIVITY_GREEN_WEAK : TWC.REFLECTIVITY, dbz) : dbzToRgba(dbz));
   const indexDbz = (i) => i * 0.5 - 32; // IEM's documented lcref lookup: index 0 = -32 dBZ, 64 = 0 dBZ
   /* index -> RGBA, honouring the source's own transparency (tRNS) as Predictable does */
   function palette(alpha, threshold = THRESHOLD, pid = "current", kind = "refl") {
@@ -135,7 +137,7 @@
   function snowPalette(alpha, threshold = THRESHOLD, pid = "current") {
     const lut = new Uint8Array(256 * 4);
     for (let i = 0; i < 256; i++) { const dbz = indexDbz(i); if (dbz < threshold || !alpha[i]) continue; let c = null;
-      if (pid === "twc") { const g = gradientRgba(TWC.SNOW, dbz); if (g.a) c = [0, [g.r, g.g, g.b], g.a]; } else for (const s of SNOW_STOPS) { if (dbz >= s[0]) c = s; else break; }
+      if (pid === "twc" || pid === "twcg") { const g = gradientRgba(TWC.SNOW, dbz); if (g.a) c = [0, [g.r, g.g, g.b], g.a]; } else for (const s of SNOW_STOPS) { if (dbz >= s[0]) c = s; else break; }
       if (!c) continue;
       lut[i * 4] = c[1][0]; lut[i * 4 + 1] = c[1][1]; lut[i * 4 + 2] = c[1][2]; lut[i * 4 + 3] = Math.round(c[2] * alpha[i] / 255); }
     return lut;
@@ -179,9 +181,9 @@
     return { scan, width: w, height: h, scaling, png: g.subarray(s7 + 5, s7 + dv.getUint32(s7)), world: { dx: di, dy: -dj, firstLon: lo1 > 180 ? lo1 - 360 : lo1, firstLat: la1 } };
   }
   /* the snow ramp on the same dBZ bands as the rain legend, so the two bars line up */
-  const snowLegend = (pid) => STOPS.map(([v]) => { let c = SNOW_STOPS[0]; if (pid === "twc") { const g = gradientRgba(TWC.SNOW, v + 0.25); c = [v, [g.r, g.g, g.b], g.a]; } else for (const s of SNOW_STOPS) if (v >= s[0]) c = s; return { dbz: v, rgba: `rgba(${c[1][0]},${c[1][1]},${c[1][2]},${(c[2] / 255).toFixed(3)})` }; });
+  const snowLegend = (pid) => STOPS.map(([v]) => { let c = SNOW_STOPS[0]; if (pid === "twc" || pid === "twcg") { const g = gradientRgba(TWC.SNOW, v + 0.25); c = [v, [g.r, g.g, g.b], g.a]; } else for (const s of SNOW_STOPS) if (v >= s[0]) c = s; return { dbz: v, rgba: `rgba(${c[1][0]},${c[1][1]},${c[1][2]},${(c[2] / 255).toFixed(3)})` }; });
   /* the legend: the colour each band's value is drawn with under the palette (the same function the tiles use) */
-  const legend = (pid, kind = "refl") => STOPS.map(([v, c, a]) => { if (pid === "twc") { const g = rainRgba(v + 0.25, pid, kind); c = [g.r, g.g, g.b]; a = g.a; } return { dbz: v, rgba: `rgba(${c[0]},${c[1]},${c[2]},${(a / 255).toFixed(3)})` }; });
+  const legend = (pid, kind = "refl") => STOPS.map(([v, c, a]) => { if (pid === "twc" || pid === "twcg") { const g = rainRgba(v + 0.25, pid, kind); c = [g.r, g.g, g.b]; a = g.a; } return { dbz: v, rgba: `rgba(${c[0]},${c[1]},${c[2]},${(a / 255).toFixed(3)})` }; });
 
   /* ---------- in the browser: a worker holds the grid and draws tiles; the page asks for tiles through the lcref:// protocol ---------- */
   function workerSource() {

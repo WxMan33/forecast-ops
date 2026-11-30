@@ -148,3 +148,11 @@ In Threats the preview selector (Layers → Radar → Palette) now offers **Curr
 Conflicts with Predictable's current rules, for the user and Predictable's review:
 - **Darker as heavier:** in the TWC look, heavier rain gets darker green (21 → 33 dBZ in reflectivity, 5 → 30 in rain). Predictable's rule wants 20–34 dBZ to look steadily stronger on both basemaps.
 - **Weak end:** reflectivity's weak end is grey, not Predictable's blue.
+
+### Decisions, Nov 30 (afternoon)
+- **Darker as heavier:** the TWC look wins over the "20–34 dBZ steadily stronger" rule. Heavier rain gets darker green, as in the reference.
+- **Weak echoes (under 21 dBZ):** undecided between two options, both in the preview selector:
+  - **TWC style:** translucent grey (5 dBZ at alpha 95 to 13 dBZ at alpha 120), held to the edge at 21. `REFLECTIVITY` in the palette file.
+  - **TWC, green weak:** pale translucent green blending into the 21 dBZ green. `candidates.REFLECTIVITY_GREEN_WEAK`.
+
+  Both are identical from 21 dBZ up. Both stay visible on both basemaps at 70% (ΔE ≥ 12). The user picks one, and it becomes `REFLECTIVITY`.

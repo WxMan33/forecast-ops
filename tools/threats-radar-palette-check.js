@@ -83,10 +83,10 @@ const read = (p, tile) => p.evaluate(async ([z, x, y]) => {
 const nums = (x) => { const m = x.match(/[\d.]+/g).map(Number); return m.length === 3 ? [...m, 1] : m; };
 const sameBar = (a, b) => a.length === b.length && a.every((x, i) => { const p = nums(x), q = nums(b[i]); return p.every((v, k) => Math.abs(v - q[k]) <= (k === 3 ? 0.005 : 0.5)); });
 async function sideBySide(b, imgs, label, file) {
-  const p = await b.newPage({ viewport: { width: 1200, height: 400 }, deviceScaleFactor: 1 });
+  const p = await b.newPage({ viewport: { width: 600 * imgs.length, height: 400 }, deviceScaleFactor: 1 });
   const src = (f) => "data:image/png;base64," + fs.readFileSync(f).toString("base64");
   await p.setContent(`<html><body style="margin:0;background:#111;color:#eee;font:14px system-ui"><div style="padding:8px 10px;font-weight:700">${label}</div><div style="display:flex;gap:8px;padding:0 8px 8px">${imgs.map(([t, f]) => `<figure style="margin:0;flex:1"><figcaption style="padding:4px 0">${t}</figcaption><img src="${src(f)}" style="width:100%;display:block"></figure>`).join("")}</div></body></html>`);
-  await p.waitForTimeout(300); const h = await p.evaluate(() => document.body.scrollHeight); await p.setViewportSize({ width: 1200, height: h });
+  await p.waitForTimeout(300); const h = await p.evaluate(() => document.body.scrollHeight); await p.setViewportSize({ width: 600 * imgs.length, height: h });
   await p.screenshot({ path: file, fullPage: true }); await p.close();
 }
 
@@ -107,7 +107,16 @@ async function sideBySide(b, imgs, label, file) {
         a.selectorShown && a.palette === "current" && k.palette === "twc" && a.scan === k.scan && a.loads === k.loads && dl.length === dl0 && a.opacity === 0.7 && k.opacity === 0.7 && a.covered > 500 && a.covHash === k.covHash &&
         (c.mode === "ptype" ? snowSame : a.blue === 0 && k.blue === 0) && sameBar(k.bar, k.expectBar) && sameBar(a.bar, a.expectBar) && !sameBar(a.bar, k.bar) &&
         k.order.linesAbove && k.order.fillsBelow && k.order.outlinesAbove && k.order.labelsAbove && !errs.length, { a: { ...a, snow: a.snow.length }, k: { ...k, snow: k.snow.length }, errs, dl });
-      await sideBySide(b, [["Current", path.join(OUT, `${tag}-current.png`)], ["TWC style (candidate)", path.join(OUT, `${tag}-twc.png`)]], `${c.label} · ${dev === "phone" ? "390 px phone" : "desktop"} · ${theme} basemap · same scan, 70% opacity`, path.join(OUT, `${tag}-side-by-side.png`));
+      /* Reflectivity: also the green weak-echo option (differs from TWC style only below 21 dBZ) */
+      const panels = [["Current", path.join(OUT, `${tag}-current.png`)], ["TWC style, grey weak echoes", path.join(OUT, `${tag}-twc.png`)]];
+      if (c.mode === "refl") {
+        await p.evaluate(() => { const i = document.querySelector('[data-radar-pal][value="twcg"]'); i.checked = true; i.dispatchEvent(new Event("change", { bubbles: true })); });
+        await p.waitForFunction(() => /p=twcg/.test(window.__threats.radar.tiles || ""), null, { timeout: 20000 }).catch(() => {}); await p.waitForTimeout(3500);
+        const g = await read(p, tile); await p.screenshot({ path: path.join(OUT, `${tag}-twcg.png`) }); panels.push(["TWC style, green weak echoes", path.join(OUT, `${tag}-twcg.png`)]);
+        check(`${c.key} (${dev}, ${theme} basemap): green weak echoes: palette ${g.palette}; same scan, no new download ${dl.length === dl0}; same mask ${a.covHash === g.covHash}; legend matches ${sameBar(g.bar, g.expectBar)} and differs from grey ${!sameBar(k.bar, g.bar)}; no blue ${g.blue === 0}`,
+          g.palette === "twcg" && g.scan === a.scan && dl.length === dl0 && g.opacity === 0.7 && a.covHash === g.covHash && sameBar(g.bar, g.expectBar) && !sameBar(k.bar, g.bar) && g.blue === 0 && !errs.length, { g: { ...g, snow: 0 }, errs });
+      }
+      await sideBySide(b, panels, `${c.label} · ${dev === "phone" ? "390 px phone" : "desktop"} · ${theme} basemap · same scan, 70% opacity`, path.join(OUT, `${tag}-side-by-side.png`));
       await ctx.close();
     }
   }
