@@ -1640,11 +1640,11 @@
     if (/\.forecast-ops-beta\.pages\.dev$/.test(location.hostname)) return new URL("api/mrms", location.href).href;
     if (["wxman33.github.io", "raw.githack.com"].includes(location.hostname)) return "https://forecast-ops-beta.pages.dev/api/mrms"; } catch (e) { /* none */ } return ""; })();
   const PT_STALE_MS = 15 * 60e3;
-  /* rain palette (preview only): a candidate palette beside the current one, for comparison on the same scan at the same
-     opacity. The selector shows only on branch previews (claude-*.forecast-ops-beta.pages.dev) or with ?radarPalette= in the
-     address; everywhere else (production, shared beta) the palette is always "current", whatever was saved. */
+  /* radar palette: Predictable Color Palettes everywhere (assets/radar-palettes.json; user, Nov 30). On branch previews
+     (claude-*.forecast-ops-beta.pages.dev) or with ?radarPalette= a selector also offers the previous palette for comparison on the
+     same scan at the same opacity; everywhere else the palette is always Predictable, whatever was saved. */
   const RADAR_PAL_KEY = "tx_radar_palette", PAL_PREVIEW = (() => { try { return /^claude-[^.]+\.forecast-ops-beta\.pages\.dev$/.test(location.hostname) || new URLSearchParams(location.search).has("radarPalette"); } catch (e) { return false; } })();
-  const radarPalette = () => { if (!PAL_PREVIEW || !window.ThreatsRadar) return "current"; let v = null; try { v = new URLSearchParams(location.search).get("radarPalette") || localStorage.getItem(RADAR_PAL_KEY); } catch (e) { /* no storage */ } return window.ThreatsRadar.RAIN_PALETTES[v] ? v : "current"; };
+  const radarPalette = () => { const RDp = window.ThreatsRadar; if (!RDp) return "current"; if (!PAL_PREVIEW) return RDp.DEFAULT_PALETTE; let v = null; try { v = new URLSearchParams(location.search).get("radarPalette") || localStorage.getItem(RADAR_PAL_KEY); } catch (e) { /* no storage */ } return RDp.RAIN_PALETTES[v] ? v : RDp.DEFAULT_PALETTE; };
   function setRadarPalette(pid) { if (!PAL_PREVIEW) return; try { localStorage.setItem(RADAR_PAL_KEY, pid); const u = new URL(location.href); if (u.searchParams.has("radarPalette")) { u.searchParams.set("radarPalette", pid); history.replaceState(null, "", u); } } catch (e) { /* no storage */ }
     const p = radarPalette(); Promise.all([radar.client && radar.client.setPalette(p), radar.pt && radar.pt.setPalette(p)]).then(() => drawAll(), () => drawAll()); syncRadarPalette(); }
   function syncRadarPalette() { const box = document.getElementById("txRadarPal"); if (box) box.hidden = !PAL_PREVIEW; const p = radarPalette(); document.querySelectorAll("[data-radar-pal]").forEach((i) => { i.checked = i.value === p; }); }

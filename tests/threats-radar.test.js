@@ -31,7 +31,7 @@ function indexedPng(w, h, rows, filters, trns) {
   });
   await ok("IEM lcref index lookup (0 = -32 dBZ, 64 = 0 dBZ, 0.5 dBZ steps); the palette honours the source's own transparency", () => {
     assert.strictEqual(R.indexDbz(0), -32); assert.strictEqual(R.indexDbz(64), 0); assert.strictEqual(R.indexDbz(74), 5); assert.strictEqual(R.indexDbz(73), 4.5);
-    const alpha = new Uint8Array(256).fill(255); alpha[140] = 0; alpha[150] = 128; const lut = R.palette(alpha);
+    const alpha = new Uint8Array(256).fill(255); alpha[140] = 0; alpha[150] = 128; const lut = R.palette(alpha, R.THRESHOLD, "current");
     assert.deepStrictEqual([...lut.subarray(73 * 4, 74 * 4)], [0, 0, 0, 0]); assert.deepStrictEqual([...lut.subarray(74 * 4, 75 * 4)], [24, 132, 51, 150]);
     assert.strictEqual(lut[140 * 4 + 3], 0); assert.strictEqual(lut[150 * 4 + 3], Math.round(255 * 128 / 255)); // 43 dBZ at half the source's alpha
   });
@@ -76,7 +76,7 @@ function indexedPng(w, h, rows, filters, trns) {
     for (const b of [5, 7, 8, 11, 50, 200]) assert.strictEqual(cls[b], 2, "byte " + b); // 2, 4, 5, 8, 47, 197: undocumented
   });
   await ok("snow ramp: blue, deeper with intensity, below 5 dBZ transparent; the legend's snow bar uses the rain bar's dBZ bands", () => {
-    const alpha = new Uint8Array(256).fill(255), lut = R.snowPalette(alpha), at = (dbz) => [...lut.subarray(Math.round((dbz + 32) * 2) * 4, Math.round((dbz + 32) * 2) * 4 + 4)];
+    const alpha = new Uint8Array(256).fill(255), lut = R.snowPalette(alpha, R.THRESHOLD, "current"), at = (dbz) => [...lut.subarray(Math.round((dbz + 32) * 2) * 4, Math.round((dbz + 32) * 2) * 4 + 4)];
     assert.deepStrictEqual(at(4.5), [0, 0, 0, 0]); assert.deepStrictEqual(at(5), [205, 230, 255, 170]); assert.deepStrictEqual(at(27), [45, 105, 225, 245]); assert.deepStrictEqual(at(60), [40, 30, 130, 255]);
     for (let d = 5; d < 40; d += 5) { const a = at(d), c = at(d + 5); assert.ok(c[0] + c[1] + c[2] < a[0] + a[1] + a[2], "darker at " + (d + 5)); assert.ok(a[2] >= a[0] && a[2] >= a[1], "blue at " + d); }
     assert.strictEqual(R.snowLegend().length, R.legend().length); assert.deepStrictEqual(R.snowLegend().map((x) => x.dbz), R.legend().map((x) => x.dbz));
@@ -126,10 +126,11 @@ function indexedPng(w, h, rows, filters, trns) {
   const dE = (a, b) => { const A = lab(a), B = lab(b); return Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]); };
   const over = (c, bg, op) => [c.r, c.g, c.b].map((v, i) => Math.round(v * (c.a / 255) * op + bg[i] * (1 - (c.a / 255) * op)));
   const BASE = { dark: [14, 14, 14], light: [250, 250, 248] }; // CARTO dark-matter and positron backgrounds
-  await ok("rain palettes: 'current' is exactly the 14 bands it was; an unknown palette id is 'current'", () => {
+  await ok("rain palettes: Predictable is the default; 'current' (previous) is exactly the 14 bands it was; an unknown palette id draws as 'current'", () => {
     const alpha = new Uint8Array(256).fill(255);
-    assert.deepStrictEqual(R.palette(alpha), R.palette(alpha, R.THRESHOLD, "current")); assert.deepStrictEqual(R.palette(alpha), R.palette(alpha, R.THRESHOLD, "nope"));
-    for (let i = 0; i < 256; i++) { const c = R.dbzToRgba(R.indexDbz(i)); if (R.indexDbz(i) < 5) continue; assert.deepStrictEqual([...R.palette(alpha).slice(i * 4, i * 4 + 4)], [c.r, c.g, c.b, c.a], "index " + i); }
+    assert.strictEqual(R.DEFAULT_PALETTE, "twc", "Predictable Color Palettes is the default (user, Nov 30)"); assert.deepStrictEqual(R.palette(alpha), R.palette(alpha, R.THRESHOLD, "twc"));
+    assert.deepStrictEqual(R.palette(alpha, R.THRESHOLD, "current"), R.palette(alpha, R.THRESHOLD, "nope"));
+    for (let i = 0; i < 256; i++) { const c = R.dbzToRgba(R.indexDbz(i)); if (R.indexDbz(i) < 5) continue; assert.deepStrictEqual([...R.palette(alpha, R.THRESHOLD, "current").slice(i * 4, i * 4 + 4)], [c.r, c.g, c.b, c.a], "index " + i); }
     assert.deepStrictEqual(R.legend().map((x) => x.dbz), R.STOPS.map((x) => x[0]));
     assert.deepStrictEqual(Object.keys(R.RAIN_PALETTES), ["current", "twc"]);
   });
@@ -170,7 +171,7 @@ function indexedPng(w, h, rows, filters, trns) {
   await ok("TWC style: the legends show the colours the tiles use (reflectivity, rain and snow); tiles from the same scan cover the same pixels", () => {
     for (const [kind, pid] of [["refl", "twc"], ["rain", "twc"]]) R.legend(pid, kind).forEach((x) => { const c = R.rainRgba(x.dbz + 0.25, pid, kind); assert.strictEqual(x.rgba, `rgba(${c.r},${c.g},${c.b},${(c.a / 255).toFixed(3)})`); });
     R.snowLegend("twc").forEach((x) => { const c = R.gradientRgba(R.TWC.SNOW, x.dbz + 0.25); assert.strictEqual(x.rgba, `rgba(${c.r},${c.g},${c.b},${(c.a / 255).toFixed(3)})`); });
-    assert.deepStrictEqual(R.snowLegend(), R.snowLegend("current"));
+    assert.deepStrictEqual(R.snowLegend(), R.snowLegend("twc"), "the default snow legend is Predictable's");
     const alpha = new Uint8Array(256).fill(255), lc = R.palette(alpha, R.THRESHOLD, "current"), lt = R.palette(alpha, R.THRESHOLD, "twc"), lr = R.palette(alpha, R.THRESHOLD, "twc", "rain");
     for (let i = 0; i < 256; i++) { assert.strictEqual(lc[i * 4 + 3] > 0, lt[i * 4 + 3] > 0, "same pixels drawn, index " + i); assert.strictEqual(lc[i * 4 + 3] > 0, lr[i * 4 + 3] > 0, "rain, index " + i); }
   });

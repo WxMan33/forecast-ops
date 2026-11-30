@@ -1,4 +1,4 @@
-/* Rain palette comparison (preview only): "current" beside the candidate "twc" (TWC style, from assets/radar-palettes.json), on the same real scans at the same opacity.
+/* Radar palette comparison (preview only): the previous palette ("current") beside Predictable Color Palettes ("twc", the default, assets/radar-palettes.json), on the same real scans at the same opacity.
    Three archived MRMS scans, replayed through the page's own radar path (IEM lcref, and for the transition NOAA PrecipFlag
    through the page's /api/mrms forwarder), with the page clock set 3 minutes after each scan so it is drawn as current:
      weak rain    Nov 29, 2026 21:00Z, Missouri Ozarks (every echo under 30 dBZ), Reflectivity
@@ -112,9 +112,9 @@ async function sideBySide(b, imgs, label, file) {
       await ctx.close();
     }
   }
-  /* shared beta: no ?radarPalette=, a saved "twc": the selector stays hidden and the palette "current" (githack hosts only) */
-  if (/raw\.githack\.com/.test(HOST) && CASES.length) { const { ctx, p, errs } = await open(b, "desktop", CASES[0], { query: "", saved: "twc" }); const r = await read(p, [8, ...tileXY(CASES[0].center[0], CASES[0].center[1], 8)]);
-    check(`shared beta (no ?radarPalette=, "twc" saved): selector hidden ${!r.selectorShown}, palette ${r.palette}, tiles ${String(r.tiles).replace(/.*\?/, "?")}`, !r.selectorShown && !r.preview && r.palette === "current" && /p=current/.test(r.tiles) && !errs.length, { r: { ...r, snow: 0 }, errs }); await ctx.close(); }
+  /* shared beta: no ?radarPalette=, the previous palette saved: the selector stays hidden and the palette is Predictable, the default (githack hosts only) */
+  if (/raw\.githack\.com/.test(HOST) && CASES.length) { const { ctx, p, errs } = await open(b, "desktop", CASES[0], { query: "", saved: "current" }); const r = await read(p, [8, ...tileXY(CASES[0].center[0], CASES[0].center[1], 8)]);
+    check(`shared beta (no ?radarPalette=, the previous palette saved): selector hidden ${!r.selectorShown}, palette ${r.palette}, tiles ${String(r.tiles).replace(/.*\?/, "?")}`, !r.selectorShown && !r.preview && r.palette === "twc" && /p=twc/.test(r.tiles) && !errs.length, { r: { ...r, snow: 0 }, errs }); await ctx.close(); }
   await b.close();
   fs.writeFileSync(path.join(OUT, "palette-check.json"), JSON.stringify({ host: HOST, at: new Date().toISOString(), results }, null, 1));
   console.log(`${results.length - fails} of ${results.length} passed`); process.exit(fails ? 1 : 0);

@@ -27,7 +27,9 @@
   const TWC = { REFLECTIVITY: [[5,[150,232,140],55],[10,[120,222,110],105],[15,[90,220,80],160],[21,[36,255,32],255],[25,[24,196,22],255],[29,[14,136,12],255],[33,[6,128,4],255],[36,[255,242,32],255],[42,[248,180,18],255],[49,[240,108,0],255],[51,[230,8,0],255],[55,[160,8,4],255,[136,14,14]],[60,[250,0,208],255],[65,[146,0,146],255,[122,0,194]],[70,[216,206,242],255],[80,[168,158,204],255],[95,[54,26,156],255]],
     RAIN: [[5,[152,254,140],150],[10,[50,204,46],185],[15,[30,146,30],210],[20,[16,114,16],228],[25,[4,96,6],242],[30,[8,96,6],255],[35,[220,220,56],255],[40,[226,148,16],255],[45,[250,2,2],255],[50,[182,10,10],255],[55,[148,12,6],255],[60,[152,10,8],255],[70,[156,10,6],255]],
     SNOW: [[5,[0,216,244],170],[15,[0,168,220],210],[25,[0,120,196],235],[35,[0,72,172],255],[50,[24,40,188],255]] };
-  const RAIN_PALETTES = { current: "Current", twc: "Predictable (candidate)" };
+  /* "twc" is Predictable Color Palettes, the default everywhere (user, Nov 30); "current" is the previous 14-band palette, kept
+     behind the preview selector for comparison */
+  const RAIN_PALETTES = { current: "Previous", twc: "Predictable" }, DEFAULT_PALETTE = "twc";
   const THRESHOLD = 5, OPACITY = 0.7; // the starting opacity; the page lets the viewer change it (Layers → Radar) and remembers it
   /* the colour for a dBZ value: the last band whose lower bound it reaches; below the first band, transparent */
   function dbzToRgba(dbz) { let c = null; for (const s of STOPS) { if (dbz >= s[0]) c = s; else break; } return c ? { r: c[1][0], g: c[1][1], b: c[1][2], a: c[2] } : { r: 0, g: 0, b: 0, a: 0 }; }
@@ -40,7 +42,7 @@
   const rainRgba = (dbz, pid, kind) => (pid === "twc" ? gradientRgba(kind === "rain" ? TWC.RAIN : TWC.REFLECTIVITY, dbz) : dbzToRgba(dbz));
   const indexDbz = (i) => i * 0.5 - 32; // IEM's documented lcref lookup: index 0 = -32 dBZ, 64 = 0 dBZ
   /* index -> RGBA, honouring the source's own transparency (tRNS) as Predictable does */
-  function palette(alpha, threshold = THRESHOLD, pid = "current", kind = "refl") {
+  function palette(alpha, threshold = THRESHOLD, pid = DEFAULT_PALETTE, kind = "refl") {
     const lut = new Uint8Array(256 * 4);
     for (let i = 0; i < 256; i++) { const dbz = indexDbz(i); if (dbz < threshold || !alpha[i]) continue; const c = rainRgba(dbz, pid, kind); if (!c.a) continue;
       lut[i * 4] = c.r; lut[i * 4 + 1] = c.g; lut[i * 4 + 2] = c.b; lut[i * 4 + 3] = Math.round(c.a * alpha[i] / 255); }
@@ -132,7 +134,7 @@
     return cls;
   }
   /* reflectivity index -> snow RGBA, honouring the source's transparency as palette() does */
-  function snowPalette(alpha, threshold = THRESHOLD, pid = "current") {
+  function snowPalette(alpha, threshold = THRESHOLD, pid = DEFAULT_PALETTE) {
     const lut = new Uint8Array(256 * 4);
     for (let i = 0; i < 256; i++) { const dbz = indexDbz(i); if (dbz < threshold || !alpha[i]) continue; let c = null;
       if (pid === "twc") { const g = gradientRgba(TWC.SNOW, dbz); if (g.a) c = [0, [g.r, g.g, g.b], g.a]; } else for (const s of SNOW_STOPS) { if (dbz >= s[0]) c = s; else break; }
@@ -179,17 +181,17 @@
     return { scan, width: w, height: h, scaling, png: g.subarray(s7 + 5, s7 + dv.getUint32(s7)), world: { dx: di, dy: -dj, firstLon: lo1 > 180 ? lo1 - 360 : lo1, firstLat: la1 } };
   }
   /* the snow ramp on the same dBZ bands as the rain legend, so the two bars line up */
-  const snowLegend = (pid) => STOPS.map(([v]) => { let c = SNOW_STOPS[0]; if (pid === "twc") { const g = gradientRgba(TWC.SNOW, v + 0.25); c = [v, [g.r, g.g, g.b], g.a]; } else for (const s of SNOW_STOPS) if (v >= s[0]) c = s; return { dbz: v, rgba: `rgba(${c[1][0]},${c[1][1]},${c[1][2]},${(c[2] / 255).toFixed(3)})` }; });
+  const snowLegend = (pid = DEFAULT_PALETTE) => STOPS.map(([v]) => { let c = SNOW_STOPS[0]; if (pid === "twc") { const g = gradientRgba(TWC.SNOW, v + 0.25); c = [v, [g.r, g.g, g.b], g.a]; } else for (const s of SNOW_STOPS) if (v >= s[0]) c = s; return { dbz: v, rgba: `rgba(${c[1][0]},${c[1][1]},${c[1][2]},${(c[2] / 255).toFixed(3)})` }; });
   /* the legend: the colour each band's value is drawn with under the palette (the same function the tiles use) */
-  const legend = (pid, kind = "refl") => STOPS.map(([v, c, a]) => { if (pid === "twc") { const g = rainRgba(v + 0.25, pid, kind); c = [g.r, g.g, g.b]; a = g.a; } return { dbz: v, rgba: `rgba(${c[0]},${c[1]},${c[2]},${(a / 255).toFixed(3)})` }; });
+  const legend = (pid = DEFAULT_PALETTE, kind = "refl") => STOPS.map(([v, c, a]) => { if (pid === "twc") { const g = rainRgba(v + 0.25, pid, kind); c = [g.r, g.g, g.b]; a = g.a; } return { dbz: v, rgba: `rgba(${c[0]},${c[1]},${c[2]},${(a / 255).toFixed(3)})` }; });
 
   /* ---------- in the browser: a worker holds the grid and draws tiles; the page asks for tiles through the lcref:// protocol ---------- */
   function workerSource() {
     return `"use strict";
-      const indexDbz = ${indexDbz.toString()}; const STOPS = ${JSON.stringify(STOPS)}, TWC = ${JSON.stringify(TWC)}; const THRESHOLD = ${THRESHOLD};
+      const indexDbz = ${indexDbz.toString()}; const STOPS = ${JSON.stringify(STOPS)}, TWC = ${JSON.stringify(TWC)}, DEFAULT_PALETTE = ${JSON.stringify(DEFAULT_PALETTE)}; const THRESHOLD = ${THRESHOLD};
       ${dbzToRgba.toString()} ${gradientRgba.toString()} const rainRgba = ${rainRgba.toString()}; ${palette.toString()} ${decodeIndexedPng.toString()} ${renderTile.toString()}
       const inflate = async (z) => new Uint8Array(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
-      let grid = null, lut = null, pal = "current";
+      let grid = null, lut = null, pal = DEFAULT_PALETTE;
       onmessage = async (e) => { const m = e.data;
         try {
           if (m.type === "palette") { pal = m.palette; if (grid) lut = palette(grid.alpha, THRESHOLD, pal); postMessage({ id: m.id, ok: true }); }
@@ -204,13 +206,13 @@
   /* the precipitation-type worker: holds the reflectivity grid and the PrecipFlag grid of the same minute, draws combined tiles */
   function ptypeWorkerSource() {
     return `"use strict";
-      const indexDbz = ${indexDbz.toString()}; const STOPS = ${JSON.stringify(STOPS)}, TWC = ${JSON.stringify(TWC)}, SNOW_STOPS = ${JSON.stringify(SNOW_STOPS)}, THRESHOLD = ${THRESHOLD};
+      const indexDbz = ${indexDbz.toString()}; const STOPS = ${JSON.stringify(STOPS)}, TWC = ${JSON.stringify(TWC)}, DEFAULT_PALETTE = ${JSON.stringify(DEFAULT_PALETTE)}, SNOW_STOPS = ${JSON.stringify(SNOW_STOPS)}, THRESHOLD = ${THRESHOLD};
       const PTYPE = ${JSON.stringify(PTYPE)}, NO_PRECIP = ${NO_PRECIP}, NO_COVERAGE = ${NO_COVERAGE}, HATCH = ${JSON.stringify(HATCH)}, UNKNOWN = ${JSON.stringify(UNKNOWN)};
       const CLS_REFL = ${CLS_REFL}, CLS_NOCOV = ${CLS_NOCOV}, CLS_UNKNOWN = ${CLS_UNKNOWN}, CLS_SNOW = ${CLS_SNOW};
       const gribValue = ${gribValue.toString()};
       ${dbzToRgba.toString()} ${gradientRgba.toString()} const rainRgba = ${rainRgba.toString()}; ${palette.toString()} ${snowPalette.toString()} ${ptypeClasses.toString()} ${parsePrecipFlag.toString()} ${decodeIndexedPng.toString()} ${renderPtypeTile.toString()}
       const unz = (kind) => async (z) => new Uint8Array(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream(kind))).arrayBuffer());
-      let ref = null, lut = null, snow = null, pf = null, cls = null, theme = "dark", pal = "current";
+      let ref = null, lut = null, snow = null, pf = null, cls = null, theme = "dark", pal = DEFAULT_PALETTE;
       const pat = () => ({ hatch: HATCH[theme === "light" ? "light" : "dark"] });
       onmessage = async (e) => { const m = e.data;
         try {
@@ -236,7 +238,7 @@
   function createPtypeClient(opts = {}) {
     const base = String(opts.base || "").replace(/\/$/, "");
     const fetchFn = opts.fetch || ((u) => fetch(u, { cache: "no-store", signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(opts.timeoutMs || 15000) : undefined }));
-    const state = { scan: null, pfScan: null, checkedAt: null, error: null, unaligned: false, bytes: null, pfBytes: null, downloadMs: null, decodeMs: null, size: null, codes: null, unknown: [], tileMs: [], loads: 0, turnovers: 0, theme: opts.theme === "light" ? "light" : "dark", palette: RAIN_PALETTES[opts.palette] ? opts.palette : "current" };
+    const state = { scan: null, pfScan: null, checkedAt: null, error: null, unaligned: false, bytes: null, pfBytes: null, downloadMs: null, decodeMs: null, size: null, codes: null, unknown: [], tileMs: [], loads: 0, turnovers: 0, theme: opts.theme === "light" ? "light" : "dark", palette: RAIN_PALETTES[opts.palette] ? opts.palette : DEFAULT_PALETTE };
     let worker = null, seq = 0, pending = new Map(), loading = null;
     const call = (msg, transfer) => new Promise((res, rej) => { const id = ++seq; pending.set(id, { res, rej }); worker.postMessage({ ...msg, id }, transfer || []); });
     function ensureWorker() { if (worker) return; const url = URL.createObjectURL(new Blob([ptypeWorkerSource()], { type: "text/javascript" })); worker = new Worker(url);
@@ -275,13 +277,13 @@
     /* the no-coverage stripes follow the basemap theme; a new theme is a new tile URL, so the map redraws */
     async function setTheme(th) { th = th === "light" ? "light" : "dark"; if (th === state.theme) return false; state.theme = th; if (worker) await call({ type: "theme", theme: th }); return true; }
     /* a rain palette is a new tile URL too; the decoded scan is kept, so the comparison is on the same scan */
-    async function setPalette(pid) { pid = RAIN_PALETTES[pid] ? pid : "current"; if (pid === state.palette) return false; state.palette = pid; if (worker) await call({ type: "palette", palette: pid }); return true; }
+    async function setPalette(pid) { pid = RAIN_PALETTES[pid] ? pid : DEFAULT_PALETTE; if (pid === state.palette) return false; state.palette = pid; if (worker) await call({ type: "palette", palette: pid }); return true; }
     return { state, refresh, tile, dispose, setTheme, setPalette, tileUrl: () => "ptype://{z}/{x}/{y}?t=" + state.scan + "&th=" + state.theme + "&p=" + state.palette };
   }
   function createClient(opts = {}) {
     /* 15 s per request, as Predictable (source.ts AbortSignal.timeout(15_000)): a slow IEM falls back to NOAA's tiles and retries next minute */
     const fetchFn = opts.fetch || ((u) => fetch(u, { cache: "no-store", signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(opts.timeoutMs || 15000) : undefined }));
-    const state = { scan: null, checkedAt: null, error: null, bytes: null, downloadMs: null, decodeMs: null, size: null, tileMs: [], loads: 0, palette: RAIN_PALETTES[opts.palette] ? opts.palette : "current" };
+    const state = { scan: null, checkedAt: null, error: null, bytes: null, downloadMs: null, decodeMs: null, size: null, tileMs: [], loads: 0, palette: RAIN_PALETTES[opts.palette] ? opts.palette : DEFAULT_PALETTE };
     let worker = null, seq = 0, pending = new Map(), loading = null;
     const call = (msg, transfer) => new Promise((res, rej) => { const id = ++seq; pending.set(id, { res, rej }); worker.postMessage({ ...msg, id }, transfer || []); });
     function ensureWorker() { if (worker) return; const url = URL.createObjectURL(new Blob([workerSource()], { type: "text/javascript" })); worker = new Worker(url);
@@ -315,9 +317,9 @@
       return { data: r.png };
     }
     function dispose() { if (worker) { worker.terminate(); worker = null; } for (const p of pending.values()) p.rej(Error("stopped")); pending.clear(); state.scan = null; }
-    async function setPalette(pid) { pid = RAIN_PALETTES[pid] ? pid : "current"; if (pid === state.palette) return false; state.palette = pid; if (worker) await call({ type: "palette", palette: pid }); return true; }
+    async function setPalette(pid) { pid = RAIN_PALETTES[pid] ? pid : DEFAULT_PALETTE; if (pid === state.palette) return false; state.palette = pid; if (worker) await call({ type: "palette", palette: pid }); return true; }
     return { state, refresh, tile, dispose, setPalette, tileUrl: () => "lcref://{z}/{x}/{y}?t=" + state.scan + "&p=" + state.palette };
   }
-  return { BASE, STOPS, TWC, RAIN_PALETTES, gradientRgba, rainRgba, THRESHOLD, OPACITY, dbzToRgba, indexDbz, palette, parseWorldFile, parseMeta, decodeIndexedPng, renderTile, legend, createClient,
+  return { BASE, STOPS, TWC, RAIN_PALETTES, DEFAULT_PALETTE, gradientRgba, rainRgba, THRESHOLD, OPACITY, dbzToRgba, indexDbz, palette, parseWorldFile, parseMeta, decodeIndexedPng, renderTile, legend, createClient,
     PTYPE, NO_PRECIP, NO_COVERAGE, SNOW_STOPS, HATCH, UNKNOWN, PTYPE_URL, gribValue, ptypeClasses, snowPalette, renderPtypeTile, pfStamp, parsePrecipFlag, snowLegend, createPtypeClient };
 });

@@ -170,3 +170,11 @@ The palettes are named under the Predictable programme, and the shipped file nam
   - **Grey option:** dropped, along with `candidates`.
 - **Snow:** the user's Snow Blue table, already `SNOW`.
 - **Family name:** "Predictable Color Palettes" (`name` in the file). Products are "Predictable …".
+
+### Default (user, Nov 30)
+**Predictable Color Palettes is the default radar palette everywhere** Threats runs (`DEFAULT_PALETTE = "twc"` in `assets/threats-radar.js`):
+- **Reflectivity:** reflectivity mode.
+- **Rain and snow:** precipitation type mode.
+- **Legends:** follow the same palette.
+
+The previous 14-band palette stays in the code as "current". On branch previews, the selector (Layers → Radar → Palette) offers **Predictable | Previous** for comparison. Everywhere else, including production and shared beta once merged, the palette is always Predictable. `tools/threats-radar-check.js` and `tools/threats-ptype-check.js` compute their expected colours from the default palette.
