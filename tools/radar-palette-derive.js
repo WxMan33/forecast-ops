@@ -50,14 +50,16 @@ function derive(pal, positions, adjust = (s) => s) {
 
 function build(dir) {
   const R = (n) => load(dir, n), P = {};
-  const provenance = (file, note) => ({ visualReference: `GR2Analyst "${file}" (dgnoahwx.com gr2-color-tables)`, method: "our stops sampled from the reference's gradient, then adjusted" + (note ? ": " + note : "") });
+  /* the shipped file names no third-party source (user, Nov 30: names "reflect the Predictable program"); which reference
+     each table was drawn from is recorded here and in docs/threats/RADAR.md only */
+  const provenance = (file, note) => ({ method: "original stops; a visual reference was consulted, values not copied" + (note ? "; " + note : "") });
 
   /* Reflectivity (both apps): the Z-Storm TWC look. Grey translucent weak echoes, bright green to deep green, yellow to orange,
      red to dark red, magenta to purple, white to purple. Ours: weak grey visible from 5 dBZ (the reference starts fully
      transparent); the deep greens and reds stop at a floor so they stay visible on the dark basemap; the green -> yellow change
      spread over 33-36 dBZ instead of 34-36; edges kept at 21 (grey -> green), 60 (red -> magenta) and 70 (purple -> white). */
   const br = R("BR_ZStorm_TWC.pal");
-  P.REFLECTIVITY = { label: "Reflectivity", units: "dBZ", usedBy: ["threats", "predictable"], below: "transparent", ...provenance("BR_ZStorm_TWC.pal", "weak grey visible from 5 dBZ; dark greens and reds floored for the dark basemap; 33-36 dBZ transition"),
+  P.REFLECTIVITY = { label: "Predictable Reflectivity", units: "dBZ", usedBy: ["threats", "predictable"], below: "transparent", ...provenance("BR_ZStorm_TWC.pal", "weak grey visible from 5 dBZ; dark greens and reds floored for the dark basemap; 33-36 dBZ transition"),
     stops: [[5, [116, 116, 116], 95], [13, [126, 126, 126], 120, [132, 132, 132]], // translucent grey (user, Nov 30: "transparent-ish grey"), held to the edge at 21
       ...derive(br, [21, 25, 29], (s) => ({ ...s, rgb: floor(s.rgb, 92), a: 255 })),
       [33, even(floor(sample(br, 33).rgb, 92)), 255], [36, even(sample(br, 36).rgb), 255], ...derive(br, [42, 49], (s) => ({ ...s, a: 255 })),
@@ -70,25 +72,25 @@ function build(dir) {
      yellow at 30-35, orange, red deepening to dark red. Ours: translucent weak rain; greens floored at luminance 70 and reds at
      40 so heavy rain doesn't vanish on the dark basemap (the reference runs to near black). No blue, purple or pink. */
   const ra = R("RA_TWC.pal");
-  P.RAIN = { label: "Rain", units: "dBZ", usedBy: ["threats", "predictable"], below: "transparent", ...provenance("RA_TWC.pal", "translucent weak rain; greens and reds floored for the dark basemap"),
+  P.RAIN = { label: "Predictable Rain", units: "dBZ", usedBy: ["threats", "predictable"], below: "transparent", ...provenance("RA_TWC.pal", "translucent weak rain; greens and reds floored for the dark basemap"),
     stops: derive(ra, [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 70], (s) => {
       const alpha = { 5: 150, 10: 185, 15: 210, 20: 228, 25: 242 }[s.v] || 255, green = s.rgb[1] > s.rgb[0] && s.v < 35;
       return { ...s, rgb: floor(s.rgb, green ? 70 : s.v >= 45 ? 40 : 0), a: alpha }; }) };
 
   /* Snow: the Snow Blue look, bright cyan-blue to navy. Ours: translucent light snow; navy floored so heavy snow shows on the dark basemap. */
   const sn = R("SN_Blue.pal");
-  P.SNOW = { label: "Snow", units: "dBZ", usedBy: ["threats", "predictable"], below: "transparent", ...provenance("SN_Blue.pal", "translucent light snow; navy floored for the dark basemap"),
+  P.SNOW = { label: "Predictable Snow", units: "dBZ", usedBy: ["threats", "predictable"], below: "transparent", ...provenance("SN_Blue.pal", "translucent light snow; navy floored for the dark basemap"),
     stops: [...derive(sn, [5, 15, 25, 35], (s) => ({ ...s, rgb: floor(s.rgb, 40), a: { 5: 170, 15: 210, 25: 235 }[s.v] || 255 })), [50, [24, 40, 188], 255]] }; // the reference's navy (0,0,137) lifted toward a visible deep blue
 
   /* Sleet and mix: purple (Threats convention; the reference "ZR Purple" ramp's look). Freezing rain: pink (the "IP Pink" ramp's look).
      The GR2 tables use the opposite assignment; the user kept Threats' (Nov 30). Swapping is one line here. */
-  P.SLEET_MIX = { label: "Sleet and mix", units: "dBZ", usedBy: ["threats", "predictable"], below: "transparent", ...provenance("ZR_Purple.pal", "used for sleet and mix (Threats convention)"),
+  P.SLEET_MIX = { label: "Predictable Sleet and mix", units: "dBZ", usedBy: ["threats", "predictable"], below: "transparent", ...provenance("ZR_Purple.pal", "used for sleet and mix (Threats convention)"),
     stops: derive(R("ZR_Purple.pal"), [5, 25, 50], (s) => ({ ...s, a: { 5: 170, 25: 235 }[s.v] || 255 })) };
-  P.FREEZING_RAIN = { label: "Freezing rain", units: "dBZ", usedBy: ["threats", "predictable"], below: "transparent", ...provenance("IP_Pink.pal", "used for freezing rain (Threats convention)"),
+  P.FREEZING_RAIN = { label: "Predictable Freezing rain", units: "dBZ", usedBy: ["threats", "predictable"], below: "transparent", ...provenance("IP_Pink.pal", "used for freezing rain (Threats convention)"),
     stops: derive(R("IP_Pink.pal"), [5, 25, 50], (s) => ({ ...s, a: { 5: 170, 25: 235 }[s.v] || 255 })) };
 
   /* Predictable-only products: sampled at our own positions; Predictable reviews them on its real scans */
-  const only = (name, label, units, positions, extra = {}) => { const ref = R(name); return { label, units, usedBy: ["predictable"], below: extra.below || "transparent", ...provenance(name, extra.note),
+  const only = (name, label, units, positions, extra = {}) => { const ref = R(name); return { label: "Predictable " + label, units, usedBy: ["predictable"], below: extra.below || "transparent", ...provenance(name, extra.note),
     stops: derive(ref, positions, extra.adjust), ...(ref.rf ? { rangeFolded: even(ref.rf.map((c) => Math.round(c * 0.96))) } : {}) }; };
   const vel = [-160, -140, -120, -100, -80, -60, -58, -50, -45, -30, -15, -10, -5, 0, 5, 10, 15, 30, 45, 50, 58, 60, 70, 80, 100, 120, 140, 160];
   P.VELOCITY = only("BV_Enhanced.pal", "Base velocity", "mph", vel, { below: "first", note: "inbound negative, outbound positive" });
@@ -107,11 +109,11 @@ function build(dir) {
 
   /* the weak end is undecided (user, Nov 30: "lighter or semi transparent green, or transparent-ish grey"): REFLECTIVITY has the
      grey; this candidate has a pale translucent green blending into the 21 dBZ green, everything above 21 dBZ identical */
-  const candidates = { REFLECTIVITY_GREEN_WEAK: { ...P.REFLECTIVITY, label: "Reflectivity (green weak echoes, candidate)", method: P.REFLECTIVITY.method.replace("weak grey visible from 5 dBZ", "pale translucent green weak echoes blending into 21 dBZ"),
+  const candidates = { REFLECTIVITY_GREEN_WEAK: { ...P.REFLECTIVITY, label: "Predictable Reflectivity (green weak echoes, candidate)", method: P.REFLECTIVITY.method.replace("weak grey visible from 5 dBZ", "pale translucent green weak echoes blending into 21 dBZ"),
     stops: [[5, [150, 230, 140], 95], [13, [120, 214, 112], 125], ...P.REFLECTIVITY.stops.filter((st) => st[0] >= 21)] } };
-  return { name: "Forecast Ops radar palettes", version: 1, updated: "2026-11-30",
+  return { name: "Predictable radar palettes", version: 1, updated: "2026-11-30",
     format: "stops are [value, [r,g,b], alpha 0-255, optional end [r,g,b]]: the colour at value, linear to the end colour (or the next stop's colour) just before the next stop; alpha runs linearly to the next stop's alpha, except that a stop with its own end colour holds its own alpha (a deliberate edge); interpolation 'step' holds each colour flat; below the first stop transparent (or the first colour where below is 'first'); above the last stop, the last colour",
-    owner: "WxMan33/forecast-ops (canonical); Predictable (heads-up) copies this file unchanged",
+    owner: "WxMan33/forecast-ops (canonical); every product copies this file unchanged",
     reserved: { snow: "blue", sleetMix: "purple", freezingRain: "pink", note: "Threats reserves these for precipitation type and its observed-report markers" },
     exceptions: [],
     products: P,

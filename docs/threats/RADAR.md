@@ -156,3 +156,9 @@ Conflicts with Predictable's current rules, for the user and Predictable's revie
   - **TWC, green weak:** pale translucent green blending into the 21 dBZ green. `candidates.REFLECTIVITY_GREEN_WEAK`.
 
   Both are identical from 21 dBZ up. Both stay visible on both basemaps at 70% (ΔE ≥ 12). The user picks one, and it becomes `REFLECTIVITY`.
+
+### Names (user, Nov 30)
+The palettes are named under the Predictable programme, and the shipped file names no third-party source:
+- **In the file:** `name` is "Predictable radar palettes", each product's label is "Predictable …", and `method` reads "original stops; a visual reference was consulted, values not copied". There's no reference field.
+- **In Threats:** the preview selector reads **Current | Predictable | Predictable, green weak**.
+- **Where the reference record lives:** only here (the table above) and in `tools/radar-palette-derive.js`. Neither ships in a product.

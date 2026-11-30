@@ -136,7 +136,7 @@ function indexedPng(w, h, rows, filters, trns) {
   const SPEC = require("../assets/radar-palettes.json");
   await ok("shared palette file: every product is well formed (ascending values, colours and alpha in range, end colours of 3)", () => {
     assert.strictEqual(SPEC.version, 1); assert.ok(Object.keys(SPEC.products).length >= 17);
-    for (const [id, p] of Object.entries({ ...SPEC.products, ...SPEC.candidates })) { assert.ok(p.label && p.units && Array.isArray(p.usedBy) && p.visualReference, id);
+    for (const [id, p] of Object.entries({ ...SPEC.products, ...SPEC.candidates })) { assert.ok(p.label && p.units && Array.isArray(p.usedBy) && p.method, id); assert.ok(!/gr2|twc|z-?storm|\.pal\b|dgnoahwx/i.test(JSON.stringify(p)), id + ": no third-party names in the shipped file");
       let prev = -Infinity; for (const st of p.stops) { assert.ok(typeof st[0] === "number" && st[0] > prev, id + " ascending at " + st[0]); prev = st[0];
         for (const c of [st[1], st[3]].filter(Boolean)) { assert.strictEqual(c.length, 3, id); c.forEach((v) => assert.ok(Number.isInteger(v) && v >= 0 && v <= 255, id)); }
         assert.ok(Number.isInteger(st[2]) && st[2] >= 0 && st[2] <= 255, id + " alpha"); } }

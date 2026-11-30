@@ -29,7 +29,7 @@
     RAIN: [[5,[152,254,140],150],[10,[50,204,46],185],[15,[30,146,30],210],[20,[16,114,16],228],[25,[4,96,6],242],[30,[8,96,6],255],[35,[220,220,56],255],[40,[226,148,16],255],[45,[250,2,2],255],[50,[182,10,10],255],[55,[148,12,6],255],[60,[152,10,8],255],[70,[156,10,6],255]],
     SNOW: [[5,[0,216,244],170],[15,[0,168,220],210],[25,[0,120,196],235],[35,[0,72,172],255],[50,[24,40,188],255]] };
   /* "twc" and "twcg" differ only below 21 dBZ in Reflectivity mode: translucent grey or pale translucent green (the user's two options, Nov 30) */
-  const RAIN_PALETTES = { current: "Current", twc: "TWC style (candidate)", twcg: "TWC style, green weak echoes (candidate)" };
+  const RAIN_PALETTES = { current: "Current", twc: "Predictable (candidate)", twcg: "Predictable, green weak echoes (candidate)" };
   const THRESHOLD = 5, OPACITY = 0.7; // the starting opacity; the page lets the viewer change it (Layers → Radar) and remembers it
   /* the colour for a dBZ value: the last band whose lower bound it reaches; below the first band, transparent */
   function dbzToRgba(dbz) { let c = null; for (const s of STOPS) { if (dbz >= s[0]) c = s; else break; } return c ? { r: c[1][0], g: c[1][1], b: c[1][2], a: c[2] } : { r: 0, g: 0, b: 0, a: 0 }; }

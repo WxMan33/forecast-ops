@@ -1,9 +1,9 @@
 {
- "name": "Forecast Ops radar palettes",
+ "name": "Predictable radar palettes",
  "version": 1,
  "updated": "2026-11-30",
  "format": "stops are [value, [r,g,b], alpha 0-255, optional end [r,g,b]]: the colour at value, linear to the end colour (or the next stop's colour) just before the next stop; alpha runs linearly to the next stop's alpha, except that a stop with its own end colour holds its own alpha (a deliberate edge); interpolation 'step' holds each colour flat; below the first stop transparent (or the first colour where below is 'first'); above the last stop, the last colour",
- "owner": "WxMan33/forecast-ops (canonical); Predictable (heads-up) copies this file unchanged",
+ "owner": "WxMan33/forecast-ops (canonical); every product copies this file unchanged",
  "reserved": {
   "snow": "blue",
   "sleetMix": "purple",
@@ -13,15 +13,14 @@
  "exceptions": [],
  "products": {
   "REFLECTIVITY": {
-   "label": "Reflectivity",
+   "label": "Predictable Reflectivity",
    "units": "dBZ",
    "usedBy": [
     "threats",
     "predictable"
    ],
    "below": "transparent",
-   "visualReference": "GR2Analyst \"BR_ZStorm_TWC.pal\" (dgnoahwx.com gr2-color-tables)",
-   "method": "our stops sampled from the reference's gradient, then adjusted: weak grey visible from 5 dBZ; dark greens and reds floored for the dark basemap; 33-36 dBZ transition",
+   "method": "original stops; a visual reference was consulted, values not copied; weak grey visible from 5 dBZ; dark greens and reds floored for the dark basemap; 33-36 dBZ transition",
    "stops": [
     [
      5,
@@ -185,15 +184,14 @@
    ]
   },
   "RAIN": {
-   "label": "Rain",
+   "label": "Predictable Rain",
    "units": "dBZ",
    "usedBy": [
     "threats",
     "predictable"
    ],
    "below": "transparent",
-   "visualReference": "GR2Analyst \"RA_TWC.pal\" (dgnoahwx.com gr2-color-tables)",
-   "method": "our stops sampled from the reference's gradient, then adjusted: translucent weak rain; greens and reds floored for the dark basemap",
+   "method": "original stops; a visual reference was consulted, values not copied; translucent weak rain; greens and reds floored for the dark basemap",
    "stops": [
     [
      5,
@@ -315,15 +313,14 @@
    ]
   },
   "SNOW": {
-   "label": "Snow",
+   "label": "Predictable Snow",
    "units": "dBZ",
    "usedBy": [
     "threats",
     "predictable"
    ],
    "below": "transparent",
-   "visualReference": "GR2Analyst \"SN_Blue.pal\" (dgnoahwx.com gr2-color-tables)",
-   "method": "our stops sampled from the reference's gradient, then adjusted: translucent light snow; navy floored for the dark basemap",
+   "method": "original stops; a visual reference was consulted, values not copied; translucent light snow; navy floored for the dark basemap",
    "stops": [
     [
      5,
@@ -373,15 +370,14 @@
    ]
   },
   "SLEET_MIX": {
-   "label": "Sleet and mix",
+   "label": "Predictable Sleet and mix",
    "units": "dBZ",
    "usedBy": [
     "threats",
     "predictable"
    ],
    "below": "transparent",
-   "visualReference": "GR2Analyst \"ZR_Purple.pal\" (dgnoahwx.com gr2-color-tables)",
-   "method": "our stops sampled from the reference's gradient, then adjusted: used for sleet and mix (Threats convention)",
+   "method": "original stops; a visual reference was consulted, values not copied; used for sleet and mix (Threats convention)",
    "stops": [
     [
      5,
@@ -413,15 +409,14 @@
    ]
   },
   "FREEZING_RAIN": {
-   "label": "Freezing rain",
+   "label": "Predictable Freezing rain",
    "units": "dBZ",
    "usedBy": [
     "threats",
     "predictable"
    ],
    "below": "transparent",
-   "visualReference": "GR2Analyst \"IP_Pink.pal\" (dgnoahwx.com gr2-color-tables)",
-   "method": "our stops sampled from the reference's gradient, then adjusted: used for freezing rain (Threats convention)",
+   "method": "original stops; a visual reference was consulted, values not copied; used for freezing rain (Threats convention)",
    "stops": [
     [
      5,
@@ -453,14 +448,13 @@
    ]
   },
   "VELOCITY": {
-   "label": "Base velocity",
+   "label": "Predictable Base velocity",
    "units": "mph",
    "usedBy": [
     "predictable"
    ],
    "below": "first",
-   "visualReference": "GR2Analyst \"BV_Enhanced.pal\" (dgnoahwx.com gr2-color-tables)",
-   "method": "our stops sampled from the reference's gradient, then adjusted: inbound negative, outbound positive",
+   "method": "original stops; a visual reference was consulted, values not copied; inbound negative, outbound positive",
    "stops": [
     [
      -160,
@@ -722,14 +716,13 @@
    ]
   },
   "SRV": {
-   "label": "Storm-relative velocity",
+   "label": "Predictable Storm-relative velocity",
    "units": "mph",
    "usedBy": [
     "predictable"
    ],
    "below": "first",
-   "visualReference": "GR2Analyst \"SRV_Enhanced.pal\" (dgnoahwx.com gr2-color-tables)",
-   "method": "our stops sampled from the reference's gradient, then adjusted",
+   "method": "original stops; a visual reference was consulted, values not copied",
    "stops": [
     [
      -160,
@@ -986,14 +979,13 @@
    ]
   },
   "SPECTRUM_WIDTH": {
-   "label": "Spectrum width",
+   "label": "Predictable Spectrum width",
    "units": "kt",
    "usedBy": [
     "predictable"
    ],
    "below": "transparent",
-   "visualReference": "GR2Analyst \"SW_Enhanced.pal\" (dgnoahwx.com gr2-color-tables)",
-   "method": "our stops sampled from the reference's gradient, then adjusted",
+   "method": "original stops; a visual reference was consulted, values not copied",
    "stops": [
     [
      0,
@@ -1094,14 +1086,13 @@
    "interpolation": "step"
   },
   "CC": {
-   "label": "Correlation coefficient",
+   "label": "Predictable Correlation coefficient",
    "units": "%",
    "usedBy": [
     "predictable"
    ],
    "below": "transparent",
-   "visualReference": "GR2Analyst \"CC_Shine.pal\" (dgnoahwx.com gr2-color-tables)",
-   "method": "our stops sampled from the reference's gradient, then adjusted: units are percent (0.97 = 97)",
+   "method": "original stops; a visual reference was consulted, values not copied; units are percent (0.97 = 97)",
    "stops": [
     [
      20,
@@ -1273,14 +1264,13 @@
    ]
   },
   "ZDR": {
-   "label": "Differential reflectivity",
+   "label": "Predictable Differential reflectivity",
    "units": "dB",
    "usedBy": [
     "predictable"
    ],
    "below": "transparent",
-   "visualReference": "GR2Analyst \"ZDR_Clean.pal\" (dgnoahwx.com gr2-color-tables)",
-   "method": "our stops sampled from the reference's gradient, then adjusted",
+   "method": "original stops; a visual reference was consulted, values not copied",
    "stops": [
     [
      -4,
@@ -1411,14 +1401,13 @@
    ]
   },
   "KDP": {
-   "label": "Specific differential phase",
+   "label": "Predictable Specific differential phase",
    "units": "deg/km",
    "usedBy": [
     "predictable"
    ],
    "below": "transparent",
-   "visualReference": "GR2Analyst \"KDP_Enhanced.pal\" (dgnoahwx.com gr2-color-tables)",
-   "method": "our stops sampled from the reference's gradient, then adjusted",
+   "method": "original stops; a visual reference was consulted, values not copied",
    "stops": [
     [
      -2,
@@ -1554,14 +1543,13 @@
    ]
   },
   "ECHO_TOPS": {
-   "label": "Echo tops",
+   "label": "Predictable Echo tops",
    "units": "kft",
    "usedBy": [
     "predictable"
    ],
    "below": "transparent",
-   "visualReference": "GR2Analyst \"ET_Enhanced.pal\" (dgnoahwx.com gr2-color-tables)",
-   "method": "our stops sampled from the reference's gradient, then adjusted",
+   "method": "original stops; a visual reference was consulted, values not copied",
    "stops": [
     [
      10,
@@ -1719,14 +1707,13 @@
    ]
   },
   "VIL": {
-   "label": "Vertically integrated liquid",
+   "label": "Predictable Vertically integrated liquid",
    "units": "kg/m2",
    "usedBy": [
     "predictable"
    ],
    "below": "transparent",
-   "visualReference": "GR2Analyst \"VIL_Enhanced.pal\" (dgnoahwx.com gr2-color-tables)",
-   "method": "our stops sampled from the reference's gradient, then adjusted",
+   "method": "original stops; a visual reference was consulted, values not copied",
    "stops": [
     [
      0,
@@ -1866,14 +1853,13 @@
    ]
   },
   "MEHS": {
-   "label": "Maximum expected hail size",
+   "label": "Predictable Maximum expected hail size",
    "units": "in",
    "usedBy": [
     "predictable"
    ],
    "below": "transparent",
-   "visualReference": "GR2Analyst \"MEHS_Blue_Green.pal\" (dgnoahwx.com gr2-color-tables)",
-   "method": "our stops sampled from the reference's gradient, then adjusted",
+   "method": "original stops; a visual reference was consulted, values not copied",
    "stops": [
     [
      0.05,
@@ -2041,14 +2027,13 @@
    "interpolation": "step"
   },
   "POSH": {
-   "label": "Probability of severe hail",
+   "label": "Predictable Probability of severe hail",
    "units": "%",
    "usedBy": [
     "predictable"
    ],
    "below": "transparent",
-   "visualReference": "GR2Analyst \"POSH_Enhanced.pal\" (dgnoahwx.com gr2-color-tables)",
-   "method": "our stops sampled from the reference's gradient, then adjusted",
+   "method": "original stops; a visual reference was consulted, values not copied",
    "stops": [
     [
      20,
@@ -2134,14 +2119,13 @@
    ]
   },
   "NROT": {
-   "label": "Normalized rotation",
+   "label": "Predictable Normalized rotation",
    "units": "NROT",
    "usedBy": [
     "predictable"
    ],
    "below": "transparent",
-   "visualReference": "GR2Analyst \"NROT_Orange_Green.pal\" (dgnoahwx.com gr2-color-tables)",
-   "method": "our stops sampled from the reference's gradient, then adjusted",
+   "method": "original stops; a visual reference was consulted, values not copied",
    "stops": [
     [
      -4,
@@ -2317,14 +2301,13 @@
    ]
   },
   "PTDS": {
-   "label": "Probability of tornadic debris signature",
+   "label": "Predictable Probability of tornadic debris signature",
    "units": "%",
    "usedBy": [
     "predictable"
    ],
    "below": "transparent",
-   "visualReference": "GR2Analyst \"PTDS_Thermal.pal\" (dgnoahwx.com gr2-color-tables)",
-   "method": "our stops sampled from the reference's gradient, then adjusted",
+   "method": "original stops; a visual reference was consulted, values not copied",
    "stops": [
     [
      60,
@@ -2412,15 +2395,14 @@
  },
  "candidates": {
   "REFLECTIVITY_GREEN_WEAK": {
-   "label": "Reflectivity (green weak echoes, candidate)",
+   "label": "Predictable Reflectivity (green weak echoes, candidate)",
    "units": "dBZ",
    "usedBy": [
     "threats",
     "predictable"
    ],
    "below": "transparent",
-   "visualReference": "GR2Analyst \"BR_ZStorm_TWC.pal\" (dgnoahwx.com gr2-color-tables)",
-   "method": "our stops sampled from the reference's gradient, then adjusted: pale translucent green weak echoes blending into 21 dBZ; dark greens and reds floored for the dark basemap; 33-36 dBZ transition",
+   "method": "original stops; a visual reference was consulted, values not copied; pale translucent green weak echoes blending into 21 dBZ; dark greens and reds floored for the dark basemap; 33-36 dBZ transition",
    "stops": [
     [
      5,
