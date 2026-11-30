@@ -108,10 +108,10 @@ const purple = (t) => { let n = 0; for (let i = 0; i < t.length; i += 4) if (t[i
     check(`(${dev}, ${theme}) tile ${TILE.join("/")}: ${c1.same} of 65536 pixels match the expected render with HRRR (${c1.diff} differ); ${sl} sleet (purple) pixels, expected ${slWant}; ${c0.diff} pixels differ from the render without HRRR`,
       c1.diff === 0 && sl > 200 && sl === slWant && c0.diff >= sl, { c1, sl, slWant });
     check(`(${dev}, ${theme}) legend: ${s.rows.map((r) => r.label).join(" and ")} rows in the palette's colours; note names the HRRR run and valid time; credit names HRRR`,
-      s.rows.length === 2 && s.rows[0].label === "Sleet/mix" && s.rows[1].label === "Freezing rain" && s.rows.every((r, i) => sameBar(r.bar, s.expectRows[i].bar)) && /HRRR model forecasts them \(run .*20:00.*valid .*22:15/i.test(s.note.replace(/\s+/g, " ")) && /HRRR/.test(s.credit),
+      s.rows.length === 2 && s.rows[0].label === "Sleet/mix" && s.rows[1].label === "Freezing rain" && s.rows.every((r, i) => sameBar(r.bar, s.expectRows[i].bar)) && /HRRR model forecasts them \(run 2:00 PM CST, valid 4:15 PM CST\)/.test(s.note.replace(/\s+/g, " ")) && /HRRR/.test(s.credit),
       { rows: s.rows.map((r) => r.label), note: s.note, credit: s.credit });
     check(`(${dev}, ${theme}) layer order: state and county lines and alert outlines above radar, fills below`, s.order.linesAbove && s.order.outlinesAbove && s.order.fillsBelow, s.order);
-    if (dev === "desktop" && theme === "dark") { const lg = await p.$("[data-lg=ptype]"); if (lg) await lg.screenshot({ path: path.join(OUT, `ice-legend-${tag}.png`) }); }
+    if (dev === "desktop" && theme === "dark") { const lg = await p.$("[data-lg=ptype]"); if (lg && await lg.isVisible()) await lg.screenshot({ path: path.join(OUT, `ice-legend-${tag}.png`), timeout: 10000 }).catch(() => {}); }
     await ctx.close();
   }
   { const { ctx, p, errs } = await open(b, "phone", { hrrrDown: true }), s = await read(p, TILE), e = await expected("dark"), c0 = cmp(s.d, e.without);
