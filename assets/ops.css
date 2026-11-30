@@ -742,7 +742,7 @@ body:not(.almanac-page) .statusbar:has(.site-id) { display:grid; grid-template-c
  .statusbar:has(.site-id) .hl-label { grid-column:1/-1; }
  .statusbar:has(.site-id) .hl-label>div { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 12px; }
  .statusbar:has(.site-id) .hl-word { font-size:18px; }
- .statusbar:has(.site-id) .hl-num { font-size:20px; }
+ .statusbar:has(.site-id) .hl-num { font-size:20px; white-space:normal; overflow-wrap:break-word; } /* a paired value ("0.0 / 0.0") wraps at its slash instead of running into the next tile */
  .statusbar:has(.site-id) .hl-unit { font-size:10px; }
  .navbar { padding:6px 12px; gap:4px; scrollbar-width:thin; }
  .navbar a { padding:8px 10px; font-size:11px; }
@@ -830,6 +830,7 @@ body.embed .mapstage .maplibregl-ctrl-bottom-right { bottom: 4px; }
 .tt-ic { grid-row: 1 / span 3; color: var(--accent); padding-top: 2px; display: flex; }
 .tt-name { font-family: var(--font-display); font-size: 17px; letter-spacing: .3px; line-height: 1.15; }
 .tt-what { font-size: 12.5px; color: var(--muted); line-height: 1.35; }
+.tt-short { display: none; }
 .tt-status { font-size: 12px; margin-top: 4px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 20px; }
 .tt-status .badge { font-size: 10px; padding: 2px 7px; }
 .tooltile:hover { border-color: var(--accent); background: var(--raised); }
@@ -916,6 +917,7 @@ body.embed .mapstage .maplibregl-ctrl-bottom-right { bottom: 4px; }
   body.winter-page .side-extra { order: 5; }
   body.winter-page #locCard > .section-title, body.winter-page #winCard > .section-title { display: none; }
   body.winter-page #locCard .stack { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  body.winter-page #locCard .stack > :first-child { grid-column: 1 / -1; } /* the search box gets its own line so its placeholder reads in full */
   body.winter-page #locCard .stack > :not(:nth-child(-n+2)) { grid-column: 1 / -1; }
   body.winter-page #locCard .stack > p:empty { display: none; }
   body.winter-page #locCard .field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -933,13 +935,14 @@ body.embed .mapstage .maplibregl-ctrl-bottom-right { bottom: 4px; }
   .tooltile .tt-ic { grid-row: 1; padding-top: 0; align-items: center; }
   .tooltile > .tt-name { grid-column: 2; align-self: center; }
   .tooltile > .tt-what, .tooltile > .tt-status { grid-column: 1 / -1; }
-  .tt-what { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .tt-what { -webkit-line-clamp: 1; }
+  /* a phone shows a short description that fits one line, never a sentence cut off mid-word; the full one stays for screen readers */
+  .tt-what { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .tooltile > .tt-short { display: block; grid-column: 1 / -1; font-size: 12px; color: var(--muted); line-height: 1.35; }
   .tt-status { margin-top: 2px; line-height: 1.4; font-size: 11.5px; }
   .home-start .group-title { display: none; }
 }
 /* narrowest phones (iPhone SE): the name and its live status; the status is never cut off */
-@media (max-width: 360px) { .tt-what { display: none; } .tt-name { font-size: 14.5px; } }
+@media (max-width: 360px) { .tt-what, .tooltile > .tt-short { display: none; } .tt-name { font-size: 14.5px; } }
 /* Overview: the embedded Weather threats map and 7-day panel */
 .ov-threats { position: relative; height: 620px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
 .ov-threats iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
