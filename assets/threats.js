@@ -768,9 +768,9 @@
       /* outlooks (broadcast style): one product filled as stacked categories with a darker edge; a second product shown with it is a
          crisp outline over a dark casing, never a second fill. Outlines sit above either product's fill. */
       L({ id: "ero-fill", type: "fill", source: "ero", paint: { "fill-color": ["get", "color"], "fill-opacity": ["get", "fill"] } });
-      L({ id: "outlook-case", type: "line", source: "outlook", layout: { "line-join": "round" }, paint: { "line-color": p.halo, "line-width": ["+", ["get", "w"], 2.6], "line-opacity": ["get", "case"] } });
+      L({ id: "outlook-case", type: "line", source: "outlook", layout: { "line-join": "round" }, paint: { "line-color": p.halo, "line-width": ["+", ["get", "w"], 1.8], "line-opacity": ["get", "case"] } });
       L({ id: "outlook-line", type: "line", source: "outlook", layout: { "line-join": "round" }, paint: { "line-color": ["get", "edge"], "line-width": ["get", "w"], "line-opacity": 0.95 } });
-      L({ id: "ero-case", type: "line", source: "ero", layout: { "line-join": "round" }, paint: { "line-color": p.halo, "line-width": ["+", ["get", "w"], 2.6], "line-opacity": ["get", "case"] } });
+      L({ id: "ero-case", type: "line", source: "ero", layout: { "line-join": "round" }, paint: { "line-color": p.halo, "line-width": ["+", ["get", "w"], 1.8], "line-opacity": ["get", "case"] } });
       L({ id: "ero-line", type: "line", source: "ero", layout: { "line-join": "round" }, paint: { "line-color": ["get", "edge"], "line-width": ["get", "w"], "line-opacity": 0.95 } });
       L({ id: "wssi-fill", type: "fill", source: "wssi", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.62 } });
       L({ id: "wssi-line", type: "line", source: "wssi", paint: { "line-color": ["get", "color"], "line-width": 0.8, "line-opacity": 0.9 } });
@@ -917,8 +917,8 @@
     /* which outlook is filled: the one with the higher risk level (SPC 1-5, WPC 1-4; SPC general thunder is 0); a tie keeps SPC.
        The other is drawn as an outline. Our research model keeps both as outlines over its own fill. */
     const pri = outlookPrimary(day, ol, el), eroFill = pri === "ero", filled = pri === "spc";
-    map.getSource("ero").setData({ type: "FeatureCollection", features: el.map((p) => feature(p, { color: ERO_COLOR[p.category], edge: eroFill ? shade(ERO_COLOR[p.category]) : ERO_COLOR[p.category], fill: eroFill ? OUTLOOK_FILL_OP : 0, w: eroFill ? 1.2 : 2.4, case: eroFill ? 0 : 0.9 })) });
-    map.getSource("outlook").setData({ type: "FeatureCollection", features: ol.map((p) => feature(p, { color: OUTLOOK_COLOR[p.category], edge: filled ? shade(OUTLOOK_COLOR[p.category]) : OUTLOOK_COLOR[p.category], w: filled ? 1.2 : day ? 2.4 : 1.4, case: filled || !day ? 0 : 0.9 })) });
+    map.getSource("ero").setData({ type: "FeatureCollection", features: el.map((p) => feature(p, { color: ERO_COLOR[p.category], edge: eroFill ? shade(ERO_COLOR[p.category]) : ERO_COLOR[p.category], fill: eroFill ? OUTLOOK_FILL_OP : 0, w: eroFill ? 1.2 : 1.8, case: eroFill ? 0 : 0.55 })) });
+    map.getSource("outlook").setData({ type: "FeatureCollection", features: ol.map((p) => feature(p, { color: OUTLOOK_COLOR[p.category], edge: filled ? shade(OUTLOOK_COLOR[p.category]) : OUTLOOK_COLOR[p.category], w: filled ? 1.2 : day ? 1.8 : 1.4, case: filled || !day ? 0 : 0.55 })) });
     renderKey(day, pri, ol, el); fitOutlooks(day, pri, ol, el);
     map.setLayoutProperty("outlook-fill", "visibility", filled ? "visible" : "none");
     map.setPaintProperty("warn-line", "line-dasharray", day === 1 ? [2, 1] : [1, 0]); // Day 1: current warnings dashed, "Active now"
@@ -952,7 +952,7 @@
     drawModel();
   }
   /* ---------- outlook presentation: which product is filled, labels, the key bar and framing ---------- */
-  const OUTLOOK_FILL_OP = 0.6;
+  const OUTLOOK_FILL_OP = 0.74; // rich enough to read as colour on the dark basemap, still showing state lines through it
   const spcLevel = (c) => T.OUTLOOK_LEVEL[c] || 0, eroLevel = (c) => FX.ERO_CATS.indexOf(c) + 1;
   function outlookPrimary(day, ol, el) {
     if (!day || winterView() || fireView() || S.model) return null;
