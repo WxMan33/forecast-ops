@@ -118,3 +118,33 @@ Velocity and correlation coefficient are out of scope for Threats (they belong t
   - **Freezing rain:** pink, matching the observed-report markers.
   - The page uses the opposite (purple for freezing rain, pink for mix); Threats keeps its own convention.
 - **Velocity and CC:** Predictable only.
+
+## Shared palette file and the TWC-style candidate (supersedes Bright)
+`assets/radar-palettes.json` is the canonical radar palette file for all Forecast Ops products. Predictable (heads-up) copies it unchanged, with a checksum test. `tools/radar-palette-derive.js` builds it from the user's GR2Analyst reference tables (Nov 30, 2026). Those are a visual reference only and aren't committed: the page states no licence, and some tables are labelled recreations of commercial palettes. Each product uses our own stop positions, colours sampled from the reference's gradient, then our adjustments.
+
+| Product | Reference look | Our adjustments |
+|---|---|---|
+| Reflectivity (both apps) | Z-Storm TWC: grey weak echoes, green, yellow, orange, red, magenta and purple cores, pale core | grey visible from 5 dBZ (the reference fades in from transparent); deep greens and reds floored so they don't vanish on the dark basemap; green to yellow spread over 33–36 dBZ; the 70 dBZ core pale lilac instead of white (white vanishes on the light basemap) |
+| Rain (Threats Precipitation type; MRMS rain) | Rain TWC: light green deepening to dark green, yellow, orange, red deepening to dark red | translucent weak rain; greens and reds floored for the dark basemap (the reference runs to near black) |
+| Snow | Snow Blue: cyan to navy | translucent light snow; navy lifted to a visible deep blue |
+| Sleet and mix | the "ZR Purple" ramp | used for sleet and mix, Threats' convention (the GR2 tables use it for freezing rain) |
+| Freezing rain | the "IP Pink" ramp | used for freezing rain, Threats' convention (the GR2 tables use it for sleet) |
+| Velocity, SRV, spectrum width, CC, ZDR, KDP, echo tops, VIL, MEHS, POSH, NROT, PTDS | the GR2 "Enhanced" and related tables | sampled at our own positions; Predictable only, reviewed on its real scans |
+
+In Threats the preview selector (Layers → Radar → Palette) now offers **Current | TWC style**:
+- **Reflectivity mode:** draws `REFLECTIVITY`.
+- **Precipitation type mode:** draws rain from `RAIN` and snow from `SNOW`.
+
+`tests/threats-radar.test.js` checks:
+- the file is well formed, and Threats' copy is identical to it;
+- rain never uses blue, purple or pink;
+- reflectivity is grey to 20 dBZ, with no blue, purple or pink below 60;
+- the deliberate edges sit at 21, 60 and 70;
+- 33–36 dBZ ramps rather than steps;
+- snow is blue throughout;
+- every colour is visible on both basemaps at 70%;
+- the legends match the tiles.
+
+Conflicts with Predictable's current rules, for the user and Predictable's review:
+- **Darker as heavier:** in the TWC look, heavier rain gets darker green (21 → 33 dBZ in reflectivity, 5 → 30 in rain). Predictable's rule wants 20–34 dBZ to look steadily stronger on both basemaps.
+- **Weak end:** reflectivity's weak end is grey, not Predictable's blue.

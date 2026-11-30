@@ -1,4 +1,4 @@
-/* Rain palette comparison (preview only): "current" beside the candidate "bright", on the same real scans at the same opacity.
+/* Rain palette comparison (preview only): "current" beside the candidate "twc" (TWC style, from assets/radar-palettes.json), on the same real scans at the same opacity.
    Three archived MRMS scans, replayed through the page's own radar path (IEM lcref, and for the transition NOAA PrecipFlag
    through the page's /api/mrms forwarder), with the page clock set 3 minutes after each scan so it is drawn as current:
      weak rain    Nov 29, 2026 21:00Z, Missouri Ozarks (every echo under 30 dBZ), Reflectivity
@@ -6,9 +6,9 @@
      transition   Nov 26, 2026 06:00Z, east-central Missouri (the MD 2465 storm overnight): NOAA's own rain and snow classes meet
                   across the St. Louis area, Precipitation type
    Each case on desktop (1440 px) and a 390 px phone, both basemaps on desktop: a screenshot with "current", the palette switched
-   to "bright" with the selector, a second screenshot, and one side-by-side image. Checked: the selector shows; the switch reuses
+   to "twc" with the selector, a second screenshot, and one side-by-side image. Checked: the selector shows; the switch reuses
    the decoded scan (same scan time, no new download) at the same opacity; a tile drawn from the scan has the same pixels covered
-   in both palettes; no blue in the rain colours of either; the snow pixels identical in both (blue is snow's); the legend shows
+   in both palettes; no blue in the rain colours of either; in Precipitation type the snow pixels stay blue in both; the legend shows
    the palette's colours; state and county lines, alert outlines, labels and observed reports above radar, alert fills below.
    Also: shared beta (githack without ?radarPalette=) hides the selector and stays "current" whatever was saved.
    Usage: node tools/threats-radar-palette-check.js https://<host> [outDir]      ONLY=weak,strong,transition runs just those cases
@@ -77,7 +77,7 @@ const read = (p, tile) => p.evaluate(async ([z, x, y]) => {
     opacity: m.getPaintProperty("radar", "raster-opacity"), covered, blue, covHash: covMask.join("").length + ":" + covMask.reduce((h, v, i) => (h * 31 + v * (i + 1)) % 1000000007, 7), snow,
     order: { linesAbove: ri >= 0 && lines.length === 2 && lines.every((id) => ids.indexOf(id) > ri), fillsBelow: ["watch-fill", "adv-fill", "warn-fill"].every((id) => ids.includes(id) && ids.indexOf(id) < ri), outlinesAbove: act.every((id) => ids.indexOf(id) > ri),
       labelsAbove: ["labels", "lsr"].every((id) => !ids.includes(id) || ids.indexOf(id) > ri), radar: ri },
-    bar, expectBar: window.ThreatsRadar.legend(T.radarPalette()).map((x) => x.rgba) };
+    bar, expectBar: window.ThreatsRadar.legend(T.radarPalette(), r.via === "ptype" ? "rain" : "refl").map((x) => x.rgba) };
 }, tile);
 /* the browser reports the legend's colours its own way (rgb() when opaque, alpha to 2 decimals): compare the numbers */
 const nums = (x) => { const m = x.match(/[\d.]+/g).map(Number); return m.length === 3 ? [...m, 1] : m; };
@@ -98,21 +98,22 @@ async function sideBySide(b, imgs, label, file) {
       const { ctx, p, errs, dl } = await open(b, dev, c, { theme }), z = 8, tile = [z, ...tileXY(c.center[0], c.center[1], z)], tag = `${c.key}-${dev}-${theme}`;
       const a = await read(p, tile); await p.screenshot({ path: path.join(OUT, `${tag}-current.png`) });
       const dl0 = dl.length;
-      await p.evaluate(() => { const i = document.querySelector('[data-radar-pal][value="bright"]'); i.checked = true; i.dispatchEvent(new Event("change", { bubbles: true })); });
-      await p.waitForFunction(() => /p=bright/.test(window.__threats.radar.tiles || ""), null, { timeout: 20000 }).catch(() => {}); await p.waitForTimeout(3500);
-      const k = await read(p, tile); await p.screenshot({ path: path.join(OUT, `${tag}-bright.png`) });
-      const snowSame = c.mode !== "ptype" || (a.snow.length > 0 && JSON.stringify(a.snow) === JSON.stringify(k.snow));
-      check(`${c.key} (${dev}, ${theme} basemap): selector shown; ${a.palette} -> ${k.palette}; same scan ${new Date(a.scan).toISOString()} (no new download: ${dl.length === dl0}); opacity ${a.opacity} -> ${k.opacity}; covered pixels ${a.covered} -> ${k.covered}, same mask ${a.covHash === k.covHash}; rain blue pixels ${c.mode === "ptype" ? "n/a" : a.blue + "/" + k.blue}; snow pixels ${c.mode === "ptype" ? a.blue + ", identical " + snowSame : "n/a"}; legend matches ${sameBar(a.bar, a.expectBar) && sameBar(k.bar, k.expectBar)} (and changed ${!sameBar(a.bar, k.bar)}); lines/outlines/labels above, fills below`,
-        a.selectorShown && a.palette === "current" && k.palette === "bright" && a.scan === k.scan && a.loads === k.loads && dl.length === dl0 && a.opacity === 0.7 && k.opacity === 0.7 && a.covered > 500 && a.covHash === k.covHash &&
+      await p.evaluate(() => { const i = document.querySelector('[data-radar-pal][value="twc"]'); i.checked = true; i.dispatchEvent(new Event("change", { bubbles: true })); });
+      await p.waitForFunction(() => /p=twc/.test(window.__threats.radar.tiles || ""), null, { timeout: 20000 }).catch(() => {}); await p.waitForTimeout(3500);
+      const k = await read(p, tile); await p.screenshot({ path: path.join(OUT, `${tag}-twc.png`) });
+      const where = (sn) => sn.filter((x, i) => i % 5 === 0).join(","); // the snow pixels' positions (each pixel is [index, r, g, b, a])
+      const snowSame = c.mode !== "ptype" || (a.snow.length > 0 && where(a.snow) === where(k.snow) && a.blue === k.blue);
+      check(`${c.key} (${dev}, ${theme} basemap): selector shown; ${a.palette} -> ${k.palette}; same scan ${new Date(a.scan).toISOString()} (no new download: ${dl.length === dl0}); opacity ${a.opacity} -> ${k.opacity}; covered pixels ${a.covered} -> ${k.covered}, same mask ${a.covHash === k.covHash}; rain blue pixels ${c.mode === "ptype" ? "n/a" : a.blue + "/" + k.blue}; snow pixels ${c.mode === "ptype" ? a.blue + " -> " + k.blue + ", same pixels and blue in both " + snowSame : "n/a"}; legend matches ${sameBar(a.bar, a.expectBar) && sameBar(k.bar, k.expectBar)} (and changed ${!sameBar(a.bar, k.bar)}); lines/outlines/labels above, fills below`,
+        a.selectorShown && a.palette === "current" && k.palette === "twc" && a.scan === k.scan && a.loads === k.loads && dl.length === dl0 && a.opacity === 0.7 && k.opacity === 0.7 && a.covered > 500 && a.covHash === k.covHash &&
         (c.mode === "ptype" ? snowSame : a.blue === 0 && k.blue === 0) && sameBar(k.bar, k.expectBar) && sameBar(a.bar, a.expectBar) && !sameBar(a.bar, k.bar) &&
         k.order.linesAbove && k.order.fillsBelow && k.order.outlinesAbove && k.order.labelsAbove && !errs.length, { a: { ...a, snow: a.snow.length }, k: { ...k, snow: k.snow.length }, errs, dl });
-      await sideBySide(b, [["Current", path.join(OUT, `${tag}-current.png`)], ["Bright (candidate)", path.join(OUT, `${tag}-bright.png`)]], `${c.label} · ${dev === "phone" ? "390 px phone" : "desktop"} · ${theme} basemap · same scan, 70% opacity`, path.join(OUT, `${tag}-side-by-side.png`));
+      await sideBySide(b, [["Current", path.join(OUT, `${tag}-current.png`)], ["TWC style (candidate)", path.join(OUT, `${tag}-twc.png`)]], `${c.label} · ${dev === "phone" ? "390 px phone" : "desktop"} · ${theme} basemap · same scan, 70% opacity`, path.join(OUT, `${tag}-side-by-side.png`));
       await ctx.close();
     }
   }
-  /* shared beta: no ?radarPalette=, a saved "bright": the selector stays hidden and the palette "current" (githack hosts only) */
-  if (/raw\.githack\.com/.test(HOST) && CASES.length) { const { ctx, p, errs } = await open(b, "desktop", CASES[0], { query: "", saved: "bright" }); const r = await read(p, [8, ...tileXY(CASES[0].center[0], CASES[0].center[1], 8)]);
-    check(`shared beta (no ?radarPalette=, "bright" saved): selector hidden ${!r.selectorShown}, palette ${r.palette}, tiles ${String(r.tiles).replace(/.*\?/, "?")}`, !r.selectorShown && !r.preview && r.palette === "current" && /p=current/.test(r.tiles) && !errs.length, { r: { ...r, snow: 0 }, errs }); await ctx.close(); }
+  /* shared beta: no ?radarPalette=, a saved "twc": the selector stays hidden and the palette "current" (githack hosts only) */
+  if (/raw\.githack\.com/.test(HOST) && CASES.length) { const { ctx, p, errs } = await open(b, "desktop", CASES[0], { query: "", saved: "twc" }); const r = await read(p, [8, ...tileXY(CASES[0].center[0], CASES[0].center[1], 8)]);
+    check(`shared beta (no ?radarPalette=, "twc" saved): selector hidden ${!r.selectorShown}, palette ${r.palette}, tiles ${String(r.tiles).replace(/.*\?/, "?")}`, !r.selectorShown && !r.preview && r.palette === "current" && /p=current/.test(r.tiles) && !errs.length, { r: { ...r, snow: 0 }, errs }); await ctx.close(); }
   await b.close();
   fs.writeFileSync(path.join(OUT, "palette-check.json"), JSON.stringify({ host: HOST, at: new Date().toISOString(), results }, null, 1));
   console.log(`${results.length - fails} of ${results.length} passed`); process.exit(fails ? 1 : 0);
