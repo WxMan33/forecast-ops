@@ -728,6 +728,11 @@
     // bulletin unreadable (an outage): outline and number from the service, topic unavailable
     "archive-md-winter": { kind: "mix", clock: "2026-11-25T22:29:00Z", nws: [], ero: [], md: { service: "tests/fixtures/threats/md/LIVE-2026-11-25T2229Z-md-service.json", pages: { 2465: "tests/fixtures/threats/md/LIVE-2026-11-25T2229Z-spc-md2465.html" } }, label: "SPC MD 2465 (heavy snow), SE Missouri and SW Illinois, Nov 25, 2026, from the NOAA map service and SPC's bulletin" },
     "archive-md-severe": { kind: "mix", clock: "2026-11-29T21:01:00Z", nws: [], ero: [], md: { service: "tests/fixtures/threats/md/LIVE-2026-11-29T2101Z-md-service.json", pages: { 2474: "tests/fixtures/threats/md/spc-md2474.html" } }, label: "SPC MD 2474 (severe potential), middle Tennessee into Alabama, Nov 29, 2026, from the NOAA map service and SPC's bulletin" },
+    // MD 1803 (heavy rainfall, SE Oklahoma and NE Texas, Sep 8, 2010; Tropical Depression Hermine): the only SPC MD concerning
+    // heavy rain in IEM's archive (2005 on; WPC has written the heavy-rain discussions since). The bulletin is SPC's own archive page;
+    // the outline is IEM's archived polygon for it (the same points as the bulletin's LAT...LON), wrapped in the NOAA map service's
+    // shape, which keeps no archive
+    "archive-md-rain": { kind: "mix", clock: "2010-09-08T22:00:00Z", nws: [], ero: [], md: { service: "tests/fixtures/threats/md/ARCHIVE-2010-09-08-md-service.json", pages: { 1803: "tests/fixtures/threats/md/ARCHIVE-2010-09-08-spc-md1803.html" } }, label: "SPC MD 1803 (heavy rainfall), SE Oklahoma and NE Texas, Sep 8, 2010, from SPC's archived bulletin and IEM's archived outline" },
     "archive-md-outage": { kind: "mix", clock: "2026-11-29T21:01:00Z", nws: [], ero: [], md: { service: "tests/fixtures/threats/md/LIVE-2026-11-29T2101Z-md-service.json" }, label: "SPC MD 2474 from the NOAA map service with SPC's bulletin unreadable (outage), Nov 29, 2026" },
   };
   const archiveCache = new Map();

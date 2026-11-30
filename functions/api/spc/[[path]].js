@@ -31,7 +31,7 @@ export async function handle(request, env = {}) {
     catch (e) { return json(502, { error: "SPC " + (ctl.signal.aborted ? "did not answer in time" : "request failed") }, head); }
     finally { clearTimeout(timer); }
     if (!res.ok) return json(502, { error: "SPC answered HTTP " + res.status }, { ...head, "X-Upstream-Status": String(res.status) });
-    if (md ? !new RegExp("Mesoscale Discussion\\s+0*" + +md[1] + "\\b").test(body) : !/^Time,(F_Scale|Speed|Size),/.test(body.trim())) return json(502, { error: md ? "SPC answer was not MD " + md[1] + "'s bulletin" : "SPC answer was not the storm report CSV" }, head);
+    if (md ? !new RegExp("Mesoscale Discussion\\s+0*" + +md[1] + "\\b", "i").test(body) : !/^Time,(F_Scale|Speed|Size),/.test(body.trim())) return json(502, { error: md ? "SPC answer was not MD " + md[1] + "'s bulletin" : "SPC answer was not the storm report CSV" }, head);
     rec = { body, at: now }; memory.set(key, rec);
   }
   return new Response(rec.body, { status: 200, headers: { ...head, "Content-Type": type, "X-Upstream-Fetched-At": new Date(rec.at).toISOString(), "X-Forecast-Ops-Cache": cache, "X-Upstream-User-Agent": USER_AGENT } });

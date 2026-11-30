@@ -222,5 +222,11 @@ The label priority already treats both warnings as urgent.
 - **Shared beta:** the githack links use the functions on forecast-ops-beta.pages.dev, which Cloudflare Pages builds from
   beta-previews, so `/api/spc/md/` reaches them when this merges into beta-previews. Before that, or whenever the route fails,
   a map-service MD reads "Topic unavailable" (and is shown with any MD layer).
-- **Replays:** `archive-md-winter` (MD 2465, heavy snow), `archive-md-severe` (MD 2474), `archive-md-outage` (MD 2474, bulletin
+- **Bulletin format:** SPC's bulletins have been mixed case since 2014; older ones are all capitals ("CONCERNING...HEAVY
+  RAINFALL"). The page and the function read either. The bulletin link is the MD's own year page
+  (`products/md/<year>/md<NNNN>.html`): `md<NNNN>.html` is reused every year.
+- **Heavy rain:** SPC has issued one MD concerning heavy rain since IEM's archive starts (2005): MD 1803, Sep 8, 2010. WPC writes
+  the heavy-rain discussions now, so a live one is rare.
+- **Replays:** `archive-md-winter` (MD 2465, heavy snow), `archive-md-severe` (MD 2474), `archive-md-rain` (MD 1803, heavy rainfall:
+  SPC's archived bulletin and IEM's archived outline, wrapped in the map service's shape), `archive-md-outage` (MD 2474, bulletin
   unreadable). Tests: `tests/threats-md.test.js`; browser: `tools/threats-md-check.js`.

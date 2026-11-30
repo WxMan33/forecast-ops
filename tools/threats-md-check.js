@@ -1,6 +1,8 @@
 /* SPC Mesoscale Discussion topics on the Threats page, desktop and 390 px phone (sheet open):
      MD 2465 (heavy snow, replay): "MD 2465 · WINTER", Topic "Winter weather"; on the Winter layer, off the Severe Storms layer;
      MD 2474 (severe potential, replay): Topic "Severe storms"; on Severe Storms, not on Winter;
+     MD 1803 (heavy rainfall, Sep 8, 2010, archive replay): "MD 1803 · HEAVY RAIN", Topic "Heavy rain"; on Flooding only; valid
+       4:34 to 6:00 PM CDT; links SPC's 2010 page;
      MD 2474 with its bulletin unreadable (replay): "TOPIC UNAVAILABLE", Topic unavailable; outline, number, end time and SPC
        link still there; shown whichever MD layer is on; the venue headline isn't a severe one;
      live, Auto, at a quiet venue inside a TEST REPLAY MD outline (the NOAA map service's answer replaced): bulletin readable as
@@ -25,7 +27,7 @@ const read = (p, layersToTry) => p.evaluate((tries) => {
   for (const [name, set] of Object.entries(tries)) { Object.assign(T.S.layers, set); T.drawAll(); layers[name] = drawn(); }
   Object.assign(T.S.layers, save); T.drawAll();
   T.S.sel = md.id; T.drawAll(); const body = document.getElementById("txPanelBody"), rows = {}; body.querySelectorAll(".px-rows dt").forEach((dt) => { rows[dt.textContent.trim()] = dt.nextElementSibling ? dt.nextElementSibling.innerText.replace(/\s+/g, " ").trim() : ""; });
-  const out = { found: true, id: md.id, number: md.number, topic: md.topic, family: md.family, topicUnknown: !!md.topicUnknown, expires: md.expires, drawn: drawn(), rows, links: [...body.querySelectorAll("a[href]")].map((a) => a.href).filter((h) => /spc\.noaa\.gov\/products\/md\/md\d+/.test(h)), layers };
+  const out = { found: true, id: md.id, number: md.number, topic: md.topic, family: md.family, topicUnknown: !!md.topicUnknown, expires: md.expires, drawn: drawn(), rows, links: [...body.querySelectorAll("a[href]")].map((a) => a.href).filter((h) => /spc\.noaa\.gov\/products\/md\/(\d{4}\/)?md\d+/.test(h)), layers };
   T.S.sel = null; T.drawAll(); out.brief = ((document.querySelector(".px-brief") || {}).innerText || "").replace(/\s+/g, " ");
   out.peek = [1, 2, 3].map((i) => (document.getElementById("txPeek" + i) || {}).textContent || "").join(" | ");
   out.label = (T.map.getSource("active")._data.features || []).filter((f) => f.properties.id === md.id).map((f) => f.properties.text || "").join(" ");
@@ -40,6 +42,8 @@ const TRY = { severeOnly: { severe: true, winter: false, flood: false }, winterO
         test: (r) => r.topic === "winter" && r.family === "winter" && !r.topicUnknown && r.number === 2465 && /^Winter weather/.test(r.rows.Topic || "") && /heavy snow/i.test(r.rows.Topic || "") && r.layers.winterOnly && !r.layers.severeOnly && !r.layers.floodOnly && r.links.length > 0 && /Valid/.test(Object.keys(r.rows).join()) },
       { name: "MD 2474 severe potential (replay)", q: "scenario=archive-md-severe&scope=venue&avenue=vbc&view=active", shot: "md2474-severe",
         test: (r) => r.topic === "severe" && r.family === "severe" && !r.topicUnknown && r.number === 2474 && /^Severe storms/.test(r.rows.Topic || "") && r.layers.severeOnly && !r.layers.winterOnly && r.links.length > 0 },
+      { name: "MD 1803 heavy rainfall (archive replay)", q: "scenario=archive-md-rain&scope=venue&avenue=aac&view=active", shot: "md1803-rain",
+        test: (r) => r.topic === "rain" && r.family === "flood" && !r.topicUnknown && r.number === 1803 && /^Heavy rain/.test(r.rows.Topic || "") && /heavy rainfall/i.test(r.rows.Topic || "") && r.layers.floodOnly && !r.layers.severeOnly && !r.layers.winterOnly && r.drawn && r.links.some((h) => /\/products\/md\/2010\/md1803\.html$/.test(h)) && /Sep 8, 4:34 PM CDT/.test(r.rows.Valid || "") && /6:00 PM CDT/.test(r.rows.Valid || "") && /HEAVY RAIN/.test(r.label) },
       { name: "MD 2474 bulletin unreadable (replay)", q: "scenario=archive-md-outage&scope=venue&avenue=vbc&view=active", shot: "md2474-outage",
         test: (r) => r.topicUnknown && r.family === "md" && r.number === 2474 && /^Topic unavailable/.test(r.rows.Topic || "") && r.expires === "2026-11-29T22:45:00.000Z" && /Until/.test(r.rows.Valid || "") && r.links.length > 0 && r.drawn && r.layers.severeOnly && r.layers.winterOnly && r.layers.floodOnly && !/Severe|Tornado|Thunderstorm|Warning/i.test(dev === "phone" ? r.peek.split(" | ")[0] : r.big) },
     ]) {
