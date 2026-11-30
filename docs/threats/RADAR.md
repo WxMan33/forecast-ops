@@ -68,3 +68,43 @@ The colour shows type, not intensity; Reflectivity shows intensity.
 `tools/precipflag-grib.js` builds PrecipFlag files for the tests and the replay.
 
 Warning, watch and advisory polygon fills sit below the radar. Their outlines, labels and markers sit above it.
+
+## Rain palette comparison (preview only)
+
+Branch `claude/threats-radar-palette`. Layers → Radar → **Palette (preview): Current | Bright** shows only on branch previews (`claude-*.forecast-ops-beta.pages.dev`) or with `?radarPalette=current|bright` in the address. Production and shared beta always draw Current, whatever a browser saved.
+
+| | Current | Bright (candidate) |
+|---|---|---|
+| Order | green → yellow → orange → red | the same; no blue (reserved for snow in Precipitation type) and no purple or pink (the sleet and freezing-rain report markers) |
+| Steps | 14 flat 5 dBZ bands | smooth between its own stops (`BRIGHT_STOPS`), so 30 to 35 dBZ arrives near yellow with no band edge |
+| Weak echoes (5–10 dBZ) | dark green | a brighter, more saturated green at about the same opacity |
+| Cores | dark red to 70 dBZ | dark-red ring, then warm white at 65 dBZ and above |
+| Snow (Precipitation type) | blue ramp (`SNOW_STOPS`) | unchanged |
+
+Visibility at the default 70% opacity on CARTO's backgrounds (CIELAB ΔE between an echo and the bare map; road contrast kept under the echo):
+
+| dBZ | Current dark / light | Bright dark / light | Roads keep (Current → Bright) |
+|---|---|---|---|
+| 5 | 34.8 / 31.8 | 53.6 / 41.9 | 59% → 56% |
+| 10 | 50.3 / 43.8 | 60.1 / 49.4 | 49% → 49% |
+| 15 | 66.5 / 56.4 | 69.7 / 58.0 | 41% → 42% |
+| 20 | 77.8 / 63.7 | 78.4 / 64.4 | 36% → 37% |
+| 25 | 83.9 / 66.5 | 83.9 / 66.6 | 34% → 34% |
+
+Predictable's latest presets (heads-up `claude/radar-palette-presets`, c270162) were the reference for the approach: smooth gradients, translucent but visible weak returns, steady brightening from 20 to 34 dBZ, distinct cores. Its colours were not reused: its weak returns are blue and teal, and its cores magenta and violet, which Threats reserves for snow and report markers. The Bright stops are our own.
+
+Switching palettes rebuilds the 256-entry colour table in the radar worker from the scan it already decoded. Nothing is downloaded again, and the threshold, opacity, layer order and snow colours stay the same. A new palette is a new tile URL, so the map redraws.
+
+Checks:
+- `tests/threats-radar.test.js` (offline):
+  - Current unchanged;
+  - Bright's hue order, with no blue, purple or pink;
+  - weak-echo visibility and road contrast;
+  - smoothness from 20 to 50 dBZ;
+  - the legend matches the tiles;
+  - the snow ramp untouched.
+- `tools/threats-radar-palette-check.js` (hosted page) uses three real archived scans: weak rain (Nov 29 21:00Z, Missouri Ozarks), strong echoes (Nov 29 21:00Z, western Kentucky and Tennessee), and rain to snow (Nov 26 06:00Z, east-central Missouri, Precipitation type). Each runs on desktop (dark and light basemaps) and a 390 px phone, with side-by-side screenshots.
+
+### Follow-ups (not in this change)
+- **Velocity and correlation coefficient:** Threats doesn't render either. It draws MRMS composite reflectivity and NOAA precipitation type, and MRMS has no velocity or CC product. Both would need single-site Level II or Level III data, with a decoder, a site picker and their own palettes.
+- **Cores at 65 dBZ and above:** none of the three scans reached 65 dBZ (strongest: 59). The warm-white cores are checked by unit tests only, and need a scan with hail cores for a visual check.
