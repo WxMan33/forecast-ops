@@ -1187,3 +1187,20 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .bx .ask-links { margin: 0; }
 .bx .ask-warn { margin: 0 0 8px; padding: 8px 10px; border-left: 4px solid var(--action, #c2410c); background: color-mix(in srgb, var(--action, #c2410c) 10%, transparent); }
 .bx .ask-foot { margin: 10px 0 0; font-size: 12.5px; color: var(--muted); }
+
+/* Event Manager, first phone screen: what matters, when, and the next check. A callout that isn't a concern (no tier:
+   lightning low, gusts below the venue limit, no rain concern) keeps its value and its note on one line, so the concern,
+   its timing and the Next check stay on the first screen even under an active warning. Concern rows are unchanged. */
+@media (max-width: 600px) {
+  .event-planner .ev-callouts dd.ev-c:not([data-tier]) { font-size: 15px; padding-bottom: 7px; }
+  .event-planner .ev-callouts dd.ev-c:not([data-tier]) > .bx-note { display: inline; margin: 0; }
+  .event-planner .ev-callouts dd.ev-c:not([data-tier]) > .bx-note::before { content: " · "; }
+  .event-planner .ev-callouts dt:not([data-tier]) { padding-top: 7px; }
+}
+/* Next check sits after the concern rows; when rows follow it, it keeps its rule and the last row drops its own */
+.event-planner .ev-callouts .ev-next:not(:last-child) { border-bottom: 1px solid var(--bx-rule); }
+.event-planner .ev-callouts dd:last-child { border-bottom: 0; }
+/* the missing-guidance flag: one line visible; each source's reason one tap away */
+.ev-gap .ev-gapwhy { margin-top: 4px; }
+.ev-gap .ev-gapwhy summary { cursor: pointer; color: var(--muted); }
+.ev-gap .ev-gapwhy ul { margin: 4px 0 0; padding-left: 18px; }

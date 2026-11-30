@@ -54,6 +54,7 @@ jobs:
           node tools/event-nav-check.js /tmp/event-nav
           node tools/event-checkin-check.js /tmp/event-checkin
           node tools/event-ask-check.js /tmp/event-ask
+          node tools/event-firstscreen-check.js /tmp/event-firstscreen
           node tools/records-check.js /tmp/records
       - name: Hourly grid fixtures (offline)
         run: |
