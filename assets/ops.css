@@ -989,3 +989,25 @@ body.embed .mapstage .maplibregl-ctrl-bottom-right { bottom: 4px; }
 .rec-src { font-size: 12px; }
 @media (max-width: 600px) { .rec-ov-list { grid-template-columns: 1fr; } .rec-fact-h b { font-size: 15px; } }
 @media print { .rec-copy button { display: none; } }
+
+/* ---------- site frame: one page width, one tool row ----------
+   Header, tool row, alerts and footer line up with the page content on wide screens (the same left and right edges),
+   so every page sits in one centred column. A page with a wider or narrower layout sets --page-max. */
+:root { --page-max: 1320px; }
+body:has(.workspace.single) { --page-max: 1180px; }
+body:has(.workspace.maps2) { --page-max: 1500px; }
+body.forecast-focus { --page-max: 1440px; }
+body.forecast-focus.brief-view { --page-max: 1160px; }
+@media (min-width: 1101px) {
+  body:not(.bx):not(.threats-page):not(.embed) :is(.statusbar, .navbar, .alerts) { padding-left: max(16px, calc((100% - var(--page-max)) / 2 + 16px)); padding-right: max(16px, calc((100% - var(--page-max)) / 2 + 16px)); }
+  body:not(.bx):not(.threats-page) .foot { max-width: var(--page-max); padding-left: 16px; padding-right: 16px; }
+}
+/* phone: one row of tools that scrolls sideways (44 px targets, icon beside the label) instead of a two-row grid that
+   took a quarter of the first screen; the current tool starts in view and the right edge fades to show there is more */
+@media (max-width: 560px) {
+  body:not(.threats-page) .navbar { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 4px; padding: 6px 8px; scrollbar-width: none; scroll-snap-type: x proximity;
+    -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); }
+  body:not(.threats-page) .navbar::-webkit-scrollbar { display: none; }
+  body:not(.threats-page) .navbar a { flex: none; flex-direction: row; gap: 6px; min-height: 44px; padding: 0 12px; font-size: 11px; letter-spacing: .03em; white-space: nowrap; scroll-snap-align: start; }
+  body:not(.threats-page) .navbar a svg { width: 16px; height: 16px; }
+}
