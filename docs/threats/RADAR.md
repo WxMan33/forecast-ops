@@ -52,7 +52,8 @@ Layers → Radar → **Show: Precipitation type | Reflectivity**. The choice is 
 | No precipitation | 0 is transparent. |
 | No coverage | −3 is drawn as grey stripes, so outside radar coverage never looks dry: light grey on the dark basemap, dark grey on the light one. |
 | Unknown codes | Any other code is drawn as a dark-and-light checker, and the legend adds "Code not in NOAA's table (n)". It can't pass for no precipitation or a category. The codes are counted in `ptypeStats.unknown`. |
-| Not in the product | Sleet and freezing rain. The legend says so. |
+| Not in the product | Sleet and freezing rain: PrecipFlag has no such class. They come from the HRRR model (next row). |
+| Sleet and freezing rain | NOAA **HRRR** model precipitation type, from IEM's `refp` images: `https://mesonet.agron.iastate.edu/data/gis/images/4326/hrrr/refp_MMMM.{json,png,wld}` (CORS `*`; about 170 KB; 3050 × 1340 at 0.02°; one frame per 15 forecast minutes). IEM's encoding (`scripts/hrrr/hrrr_ref2raster.py`): index = 1 + group start + dBZ / 2.5, groups of 22 in the order rain, snow, freezing rain (45–66), ice pellets (67–88); 157 is no data. The page reads `refp_0000.json` for the latest run IEM has posted (usually about 2 hours behind), takes the frame nearest the radar scan, and uses it only if it is valid within 10 minutes of the scan. Where that frame has freezing rain or ice pellets **and MRMS measures an echo** (5 dBZ or more, inside coverage, a known code), the pixel is drawn pink (freezing rain) or purple (sleet/mix), shaded by MRMS's measured intensity from the shared palette's `FREEZING_RAIN` and `SLEET_MIX` ramps. HRRR never adds echo, and its rain and snow are ignored. A frame is downloaded once and kept while it stays the nearest. If IEM doesn't answer, or has no frame near the scan, rain and snow are drawn as before and the legend says sleet and freezing rain are unavailable. The legend names the run and valid time and says it is a model call, not observed; the map credit adds HRRR. |
 | Rendering | Decoded in a Web Worker; nearest-neighbour into 256 px tiles through a `ptype://` protocol; the same `radar` layer, so the layer order is unchanged. |
 | Fallback | A scan over 15 minutes old, or the forwarder failing, switches to the reflectivity layer. The map credit, the legend (reflectivity with its scan time), the source row and the Layers note all say "Precipitation type unavailable · showing reflectivity" and give the reflectivity scan time. The legend also gives the last precipitation-type scan. |
 | Recovery | Precipitation type is retried every minute. When a fresh scan arrives the map switches back without a reload, keeping the saved opacity. |
@@ -64,6 +65,8 @@ The colour shows type, not intensity; Reflectivity shows intensity.
 - 360 and 390 px phones at 4× slower CPU on a throttled network;
 - both fallbacks;
 - a TEST REPLAY rain-to-snow transition at CVG in both modes, read pixel by pixel from tiles the page drew.
+
+`tools/threats-ice-check.js` replays archived files, with the page clock set to the scan: Nov 25, 2026 22:20Z MRMS reflectivity and PrecipFlag, with the HRRR 20Z run's 135-minute frame (valid 22:15Z). HRRR's sleet falls under MRMS echo over southeast Missouri and southern Illinois. In this frame none of its freezing rain does, so freezing rain is covered by the unit tests. On desktop (both basemaps) and a 390 px phone, a tile the page drew must match this script's own render of the same files pixel for pixel. The legend, the credit and an HRRR outage are also checked.
 
 `tools/precipflag-grib.js` builds PrecipFlag files for the tests and the replay.
 

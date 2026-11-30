@@ -26,7 +26,9 @@
      the file's stops (a test keeps them identical), because the radar workers are built from this file's source. */
   const TWC = { REFLECTIVITY: [[5,[150,232,140],55],[10,[120,222,110],105],[15,[90,220,80],160],[21,[36,255,32],255],[25,[24,196,22],255],[29,[14,136,12],255],[33,[6,128,4],255],[36,[255,242,32],255],[42,[248,180,18],255],[49,[240,108,0],255],[51,[230,8,0],255],[55,[160,8,4],255,[136,14,14]],[60,[250,0,208],255],[65,[146,0,146],255,[122,0,194]],[70,[216,206,242],255],[80,[168,158,204],255],[95,[54,26,156],255]],
     RAIN: [[5,[152,254,140],150],[10,[50,204,46],185],[15,[30,146,30],210],[20,[16,114,16],228],[25,[4,96,6],242],[30,[8,96,6],255],[35,[220,220,56],255],[40,[226,148,16],255],[45,[250,2,2],255],[50,[182,10,10],255],[55,[148,12,6],255],[60,[152,10,8],255],[70,[156,10,6],255]],
-    SNOW: [[5,[0,216,244],170],[15,[0,168,220],210],[25,[0,120,196],235],[35,[0,72,172],255],[50,[24,40,188],255]] };
+    SNOW: [[5,[0,216,244],170],[15,[0,168,220],210],[25,[0,120,196],235],[35,[0,72,172],255],[50,[24,40,188],255]],
+    SLEET_MIX: [[5,[194,170,232],170],[25,[160,126,210],235],[50,[116,70,182],255]],
+    FREEZING_RAIN: [[5,[254,190,246],170],[25,[255,106,210],235],[50,[255,0,162],255]] };
   /* "twc" is Predictable Color Palettes, the default everywhere (user, Nov 30); "current" is the previous 14-band palette, kept
      behind the preview selector for comparison */
   const RAIN_PALETTES = { current: "Previous", twc: "Predictable" }, DEFAULT_PALETTE = "twc";
@@ -114,7 +116,7 @@
        - PrecipFlag 3 (snow): a blue intensity ramp (SNOW_STOPS);
        - every rain class NOAA documents (1, 6, 7, 10, 91, 96) and 0: the same green-to-red colours as Reflectivity mode;
        - any code NOAA doesn't document: a dark-and-light checker with its own legend line.
-     PrecipFlag has no sleet, freezing-rain or mixed class, so none is drawn as an area; those come from ground reports. */
+     PrecipFlag has no sleet, freezing-rain or mixed class; those come from the HRRR model where MRMS has echo (below), and from ground reports. */
   const PTYPE = [[1, "Warm stratiform rain", "rain"], [10, "Cool stratiform rain", "rain"], [6, "Convective rain", "rain"], [7, "Rain with hail", "rain"],
     [91, "Tropical/stratiform rain mix", "rain"], [96, "Tropical/convective rain mix", "rain"], [3, "Snow", "snow"]];
   const NO_PRECIP = 0, NO_COVERAGE = -3;
@@ -124,6 +126,22 @@
   /* no-coverage stripes per theme (light grey on the dark basemap, dark grey on the light one); unknown-code checker tones */
   const HATCH = { dark: [215, 215, 215, 170], light: [20, 20, 20, 200] }, UNKNOWN = [[25, 25, 25, 235], [250, 250, 250, 235]];
   const PTYPE_URL = "https://mrms.ncep.noaa.gov/2D/PrecipFlag/MRMS_PrecipFlag.latest.grib2.gz";
+  /* Sleet and freezing rain (NOAA's MRMS precipitation type has neither): the HRRR model's precipitation type, from Iowa
+     Environmental Mesonet's "refp" images (browser-readable, Access-Control-Allow-Origin: *), one per 15 forecast minutes of each
+     hourly run, an indexed PNG on a 0.02-degree grid (refp_MMMM.png/.wld/.json, MMMM = forecast minute). IEM's encoding
+     (scripts/hrrr/hrrr_ref2raster.py): index = 1 + group start + dBZ / 2.5, groups of 22 in the order rain 1-22, snow 23-44, freezing
+     rain 45-66, ice pellets 67-88 (a later group wins where HRRR flags several types); 157 is no data. Only the two ice groups are
+     used: where HRRR says freezing rain or ice pellets and MRMS measures an echo, that pixel is drawn as freezing rain (pink) or
+     sleet (purple) by MRMS's intensity; everywhere else MRMS's own rain or snow stands. */
+  const HRRR_BASE = "https://mesonet.agron.iastate.edu/data/gis/images/4326/hrrr/refp_", HRRR_MAX_MIN = 1080, HRRR_TOLERANCE_MS = 10 * 60e3;
+  const iceGroup = (v) => (v >= 45 && v <= 66 ? 1 : v >= 67 && v <= 88 ? 2 : 0); // 1 freezing rain, 2 ice pellets (sleet), 0 anything else
+  /* reflectivity index -> sleet or freezing-rain RGBA by MRMS intensity (the shared palette's purple and pink ramps) */
+  function icePalette(alpha, threshold = THRESHOLD, kind = "SLEET_MIX") {
+    const lut = new Uint8Array(256 * 4);
+    for (let i = 0; i < 256; i++) { const dbz = indexDbz(i); if (dbz < threshold || !alpha[i]) continue; const c = gradientRgba(TWC[kind], dbz); if (!c.a) continue;
+      lut[i * 4] = c.r; lut[i * 4 + 1] = c.g; lut[i * 4 + 2] = c.b; lut[i * 4 + 3] = Math.round(c.a * alpha[i] / 255); }
+    return lut;
+  }
   /* GRIB2 simple scaling: value = (R + X * 2^E) / 10^D */
   const gribValue = (x, p) => Math.round((p.R + x * 2 ** p.E) / 10 ** p.D);
   const CLS_REFL = 0, CLS_NOCOV = 1, CLS_UNKNOWN = 2, CLS_SNOW = 3;
@@ -144,18 +162,20 @@
   }
   /* one 256 px tile from reflectivity (ref, with its reflectivity lut and snow lut) and PrecipFlag (pf, with its classes),
      both on the same grid, nearest-neighbour; where PrecipFlag says rain the pixel is exactly renderTile's */
-  function renderPtypeTile(ref, lut, snow, pf, cls, z, x, y, size = 256, pat = null) {
-    const rgba = new Uint8ClampedArray(size * size * 4), n = 2 ** z, cols = new Int32Array(size);
-    for (let px = 0; px < size; px++) { const lon = (x + (px + 0.5) / size) / n * 360 - 180; cols[px] = Math.round((lon - ref.firstLon) / ref.dx); }
+  function renderPtypeTile(ref, lut, snow, pf, cls, z, x, y, size = 256, pat = null, ice = null) {
+    const rgba = new Uint8ClampedArray(size * size * 4), n = 2 ** z, cols = new Int32Array(size), icols = new Int32Array(size), G = ice && ice.grid;
+    for (let px = 0; px < size; px++) { const lon = (x + (px + 0.5) / size) / n * 360 - 180; cols[px] = Math.round((lon - ref.firstLon) / ref.dx); if (G) icols[px] = Math.round((lon - G.firstLon) / G.dx); }
     for (let py = 0; py < size; py++) {
-      const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + (py + 0.5) / size) / n))) * 180 / Math.PI, row = Math.round((lat - ref.firstLat) / ref.dy);
+      const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + (py + 0.5) / size) / n))) * 180 / Math.PI, row = Math.round((lat - ref.firstLat) / ref.dy), irow = G ? Math.round((lat - G.firstLat) / G.dy) : -1;
       if (row < 0 || row >= ref.height) continue;
       for (let px = 0; px < size; px++) { const col = cols[px]; if (col < 0 || col >= ref.width) continue;
         const i = row * ref.width + col, c = cls[pf.indices[i]], d = (py * size + px) * 4;
         if (c === CLS_NOCOV) { if (pat && ((x * size + px) + (y * size + py)) % 9 < 2) { rgba[d] = pat.hatch[0]; rgba[d + 1] = pat.hatch[1]; rgba[d + 2] = pat.hatch[2]; rgba[d + 3] = pat.hatch[3]; } continue; }
         const k = ref.indices[i] * 4; if (!lut[k + 3]) continue; // below 5 dBZ: nothing, whatever the type
         if (c === CLS_UNKNOWN) { const u = (((x * size + px) >> 1) + ((y * size + py) >> 1)) & 1 ? UNKNOWN[0] : UNKNOWN[1]; rgba[d] = u[0]; rgba[d + 1] = u[1]; rgba[d + 2] = u[2]; rgba[d + 3] = u[3]; continue; }
-        const L = c === CLS_SNOW ? snow : lut; rgba[d] = L[k]; rgba[d + 1] = L[k + 1]; rgba[d + 2] = L[k + 2]; rgba[d + 3] = L[k + 3]; }
+        let L = c === CLS_SNOW ? snow : lut;
+        if (G && irow >= 0 && irow < G.height && icols[px] >= 0 && icols[px] < G.width) { const g = iceGroup(G.indices[irow * G.width + icols[px]]); if (g === 1) L = ice.fzra; else if (g === 2) L = ice.sleet; } // HRRR's ice where MRMS has echo
+        rgba[d] = L[k]; rgba[d + 1] = L[k + 1]; rgba[d + 2] = L[k + 2]; rgba[d + 3] = L[k + 3]; }
     }
     return rgba;
   }
@@ -183,6 +203,8 @@
   /* the snow ramp on the same dBZ bands as the rain legend, so the two bars line up */
   const snowLegend = (pid = DEFAULT_PALETTE) => STOPS.map(([v]) => { let c = SNOW_STOPS[0]; if (pid === "twc") { const g = gradientRgba(TWC.SNOW, v + 0.25); c = [v, [g.r, g.g, g.b], g.a]; } else for (const s of SNOW_STOPS) if (v >= s[0]) c = s; return { dbz: v, rgba: `rgba(${c[1][0]},${c[1][1]},${c[1][2]},${(c[2] / 255).toFixed(3)})` }; });
   /* the legend: the colour each band's value is drawn with under the palette (the same function the tiles use) */
+  /* sleet/mix or freezing rain legend swatches from the shared palette's purple and pink ramps, at the same dBZ steps as rain */
+  const iceLegend = (kind = "SLEET_MIX") => STOPS.map(([v]) => { const g = gradientRgba(TWC[kind], v + 0.25); return { dbz: v, rgba: `rgba(${g.r},${g.g},${g.b},${(g.a / 255).toFixed(3)})` }; });
   const legend = (pid = DEFAULT_PALETTE, kind = "refl") => STOPS.map(([v, c, a]) => { if (pid === "twc") { const g = rainRgba(v + 0.25, pid, kind); c = [g.r, g.g, g.b]; a = g.a; } return { dbz: v, rgba: `rgba(${c[0]},${c[1]},${c[2]},${(a / 255).toFixed(3)})` }; });
 
   /* ---------- in the browser: a worker holds the grid and draws tiles; the page asks for tiles through the lcref:// protocol ---------- */
@@ -210,9 +232,9 @@
       const PTYPE = ${JSON.stringify(PTYPE)}, NO_PRECIP = ${NO_PRECIP}, NO_COVERAGE = ${NO_COVERAGE}, HATCH = ${JSON.stringify(HATCH)}, UNKNOWN = ${JSON.stringify(UNKNOWN)};
       const CLS_REFL = ${CLS_REFL}, CLS_NOCOV = ${CLS_NOCOV}, CLS_UNKNOWN = ${CLS_UNKNOWN}, CLS_SNOW = ${CLS_SNOW};
       const gribValue = ${gribValue.toString()};
-      ${dbzToRgba.toString()} ${gradientRgba.toString()} const rainRgba = ${rainRgba.toString()}; ${palette.toString()} ${snowPalette.toString()} ${ptypeClasses.toString()} ${parsePrecipFlag.toString()} ${decodeIndexedPng.toString()} ${renderPtypeTile.toString()}
+      ${dbzToRgba.toString()} ${gradientRgba.toString()} const rainRgba = ${rainRgba.toString()}; ${palette.toString()} ${snowPalette.toString()} const iceGroup = ${iceGroup.toString()}; ${icePalette.toString()} ${ptypeClasses.toString()} ${parsePrecipFlag.toString()} ${decodeIndexedPng.toString()} ${renderPtypeTile.toString()}
       const unz = (kind) => async (z) => new Uint8Array(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream(kind))).arrayBuffer());
-      let ref = null, lut = null, snow = null, pf = null, cls = null, theme = "dark", pal = DEFAULT_PALETTE;
+      let ref = null, lut = null, snow = null, pf = null, cls = null, theme = "dark", pal = DEFAULT_PALETTE, iceGrid = null, ice = null;
       const pat = () => ({ hatch: HATCH[theme === "light" ? "light" : "dark"] });
       onmessage = async (e) => { const m = e.data;
         try {
@@ -223,10 +245,14 @@
             const w = m.world, near = (a, b) => Math.abs(a - b) < 1e-6;
             if (g.width !== q.width || g.height !== q.height || !near(w.dx, f.world.dx) || !near(w.dy, f.world.dy) || !near(w.firstLon, f.world.firstLon) || !near(w.firstLat, f.world.firstLat)) throw Error("the reflectivity and precipitation-type grids don't match");
             ref = Object.assign(g, w); lut = palette(g.alpha, THRESHOLD, pal, "rain"); snow = snowPalette(g.alpha, THRESHOLD, pal); pf = q; cls = ptypeClasses(f.scaling);
+            /* HRRR's ice: a new frame replaces the grid, null clears it, absent keeps the one already loaded (frames change every 15 minutes) */
+            if (m.refp === null) iceGrid = null; else if (m.refp) { const h = await decodeIndexedPng(new Uint8Array(m.refp), unz("deflate")); iceGrid = Object.assign(h, m.refpWorld); }
+            ice = iceGrid ? { grid: iceGrid, sleet: icePalette(g.alpha, THRESHOLD, "SLEET_MIX"), fzra: icePalette(g.alpha, THRESHOLD, "FREEZING_RAIN") } : null;
+            let iceCells = null; if (iceGrid && m.refp) { iceCells = { fzra: 0, sleet: 0 }; for (const v of iceGrid.indices) { const k = iceGroup(v); if (k === 1) iceCells.fzra++; else if (k === 2) iceCells.sleet++; } }
             const counts = new Uint32Array(256); for (const v of q.indices) counts[v]++;
             const codes = {}; for (let i = 0; i < 256; i++) if (counts[i]) codes[gribValue(i, f.scaling)] = counts[i];
-            postMessage({ id: m.id, ok: true, pfScan: f.scan, decodeMs: Math.round(performance.now() - t0), width: g.width, height: g.height, codes }); }
-          else if (m.type === "tile") { if (!ref) throw Error("no radar grid yet"); const t0 = performance.now(); const rgba = renderPtypeTile(ref, lut, snow, pf, cls, m.z, m.x, m.y, 256, pat());
+            postMessage({ id: m.id, ok: true, pfScan: f.scan, decodeMs: Math.round(performance.now() - t0), width: g.width, height: g.height, codes, iceCells, ice: !!iceGrid }); }
+          else if (m.type === "tile") { if (!ref) throw Error("no radar grid yet"); const t0 = performance.now(); const rgba = renderPtypeTile(ref, lut, snow, pf, cls, m.z, m.x, m.y, 256, pat(), ice);
             const c = new OffscreenCanvas(256, 256); c.getContext("2d").putImageData(new ImageData(rgba, 256, 256), 0, 0);
             const buf = await (await c.convertToBlob({ type: "image/png" })).arrayBuffer(); postMessage({ id: m.id, ok: true, png: buf, ms: performance.now() - t0 }, [buf]); }
         } catch (err) { postMessage({ id: m.id, ok: false, error: String(err && err.message || err) }); }
@@ -238,12 +264,28 @@
   function createPtypeClient(opts = {}) {
     const base = String(opts.base || "").replace(/\/$/, "");
     const fetchFn = opts.fetch || ((u) => fetch(u, { cache: "no-store", signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(opts.timeoutMs || 15000) : undefined }));
-    const state = { scan: null, pfScan: null, checkedAt: null, error: null, unaligned: false, bytes: null, pfBytes: null, downloadMs: null, decodeMs: null, size: null, codes: null, unknown: [], tileMs: [], loads: 0, turnovers: 0, theme: opts.theme === "light" ? "light" : "dark", palette: RAIN_PALETTES[opts.palette] ? opts.palette : DEFAULT_PALETTE };
+    const state = { scan: null, pfScan: null, checkedAt: null, error: null, unaligned: false, bytes: null, pfBytes: null, downloadMs: null, decodeMs: null, size: null, codes: null, unknown: [], tileMs: [], loads: 0, turnovers: 0, hrrr: null, theme: opts.theme === "light" ? "light" : "dark", palette: RAIN_PALETTES[opts.palette] ? opts.palette : DEFAULT_PALETTE };
     let worker = null, seq = 0, pending = new Map(), loading = null;
     const call = (msg, transfer) => new Promise((res, rej) => { const id = ++seq; pending.set(id, { res, rej }); worker.postMessage({ ...msg, id }, transfer || []); });
     function ensureWorker() { if (worker) return; const url = URL.createObjectURL(new Blob([ptypeWorkerSource()], { type: "text/javascript" })); worker = new Worker(url);
       worker.onmessage = (e) => { const p = pending.get(e.data.id); if (!p) return; pending.delete(e.data.id); e.data.ok ? p.res(e.data) : p.rej(Error(e.data.error)); }; }
     const get = async (ext) => { const r = await fetchFn(BASE + "." + ext); if (!r.ok) throw Error("IEM MRMS " + ext + " HTTP " + r.status); return r; };
+    /* the HRRR frame nearest the radar scan from the latest run IEM has posted (about 2 hours behind real time): within 10 minutes
+       of the scan, or none. A frame already loaded is kept ({ keep: true }); a new one is downloaded once. Never throws. */
+    const hrrrBase = opts.hrrrBase || HRRR_BASE;
+    async function hrrrFor(scan) {
+      try {
+        const j0 = await (await fetchFn(hrrrBase + "0000.json")).json(), init = Date.parse(j0.model_init_utc); if (!Number.isFinite(init)) throw Error("no HRRR run time");
+        const minute = Math.round((scan - init) / 900e3) * 15; if (minute < 0 || minute > HRRR_MAX_MIN) throw Error("no HRRR frame for this scan (run " + j0.model_init_utc + ")");
+        const mm = String(minute).padStart(4, "0"), key = init + ":" + minute;
+        if (state.hrrr && state.hrrr.key === key && !state.hrrr.error) return { keep: true };
+        const j = await (await fetchFn(hrrrBase + mm + ".json")).json(), valid = Date.parse(j.model_forecast_utc);
+        if (!(Math.abs(valid - scan) <= HRRR_TOLERANCE_MS)) throw Error("HRRR frame valid " + j.model_forecast_utc + " is not within 10 minutes of the scan");
+        const [pr, wr] = await Promise.all([fetchFn(hrrrBase + mm + ".png"), fetchFn(hrrrBase + mm + ".wld")]); if (!pr.ok || !wr.ok) throw Error("HRRR image HTTP " + (pr.ok ? wr.status : pr.status));
+        const png = await pr.arrayBuffer(); state.hrrr = { key, init: new Date(init).toISOString(), valid: new Date(valid).toISOString(), minute, bytes: png.byteLength, error: null };
+        return { png, world: parseWorldFile(await wr.text()) };
+      } catch (e) { state.hrrr = { error: String(e && e.message || e), at: Date.now() }; return {}; }
+    }
     async function refresh() {
       if (!base) throw Error("no MRMS forwarder on this host");
       if (loading) return loading;
@@ -260,7 +302,10 @@
         if (r.status === 404) { state.unaligned = true; const e = Error("no precipitation-type scan for the radar scan of " + new Date(scan).toISOString().slice(11, 16) + " UTC yet"); e.unaligned = true; throw e; }
         if (!r.ok) throw Error("MRMS precipitation type HTTP " + r.status);
         const gz = await r.arrayBuffer(); state.downloadMs = Math.round(performance.now() - t0); state.bytes = png.byteLength; state.pfBytes = gz.byteLength;
-        ensureWorker(); const d = await call({ type: "load", png, world: parseWorldFile(wld), gz, theme: state.theme, palette: state.palette }, [png, gz]);
+        const ice = await hrrrFor(scan); // never throws: no HRRR leaves rain and snow as they are
+        const extra = ice.png ? { refp: ice.png, refpWorld: ice.world } : ice.keep ? {} : { refp: null };
+        ensureWorker(); const d = await call({ type: "load", png, world: parseWorldFile(wld), gz, theme: state.theme, palette: state.palette, ...extra }, [png, gz, ...(ice.png ? [ice.png] : [])]);
+        if (d.iceCells) state.hrrr = { ...state.hrrr, cells: d.iceCells }; if (!d.ice && state.hrrr && !state.hrrr.error) state.hrrr = { ...state.hrrr, error: "no HRRR grid" };
         if (d.pfScan !== scan) { state.unaligned = true; throw Error("precipitation-type scan " + new Date(d.pfScan).toISOString() + " doesn't match the radar scan " + new Date(scan).toISOString()); }
         const known = new Set([0, -3, ...PTYPE.map((c) => c[0])]);
         Object.assign(state, { scan, pfScan: d.pfScan, unaligned: false, decodeMs: d.decodeMs, size: d.width + "x" + d.height, codes: d.codes, unknown: Object.keys(d.codes).map(Number).filter((c) => !known.has(c)), error: null }); state.loads++;
@@ -321,5 +366,5 @@
     return { state, refresh, tile, dispose, setPalette, tileUrl: () => "lcref://{z}/{x}/{y}?t=" + state.scan + "&p=" + state.palette };
   }
   return { BASE, STOPS, TWC, RAIN_PALETTES, DEFAULT_PALETTE, gradientRgba, rainRgba, THRESHOLD, OPACITY, dbzToRgba, indexDbz, palette, parseWorldFile, parseMeta, decodeIndexedPng, renderTile, legend, createClient,
-    PTYPE, NO_PRECIP, NO_COVERAGE, SNOW_STOPS, HATCH, UNKNOWN, PTYPE_URL, gribValue, ptypeClasses, snowPalette, renderPtypeTile, pfStamp, parsePrecipFlag, snowLegend, createPtypeClient };
+    PTYPE, NO_PRECIP, NO_COVERAGE, SNOW_STOPS, HATCH, UNKNOWN, PTYPE_URL, HRRR_BASE, iceGroup, icePalette, gribValue, ptypeClasses, snowPalette, renderPtypeTile, pfStamp, parsePrecipFlag, snowLegend, iceLegend, createPtypeClient };
 });

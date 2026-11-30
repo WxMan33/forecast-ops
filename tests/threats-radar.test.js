@@ -119,6 +119,69 @@ function indexedPng(w, h, rows, filters, trns) {
     await assert.rejects(c.refresh(), /doesn't match the radar scan/); assert.strictEqual(c.state.unaligned, true);
     delete globalThis.Worker;
   });
+  /* ---- sleet and freezing rain from the HRRR model (IEM refp) ---- */
+  await ok("HRRR refp groups: 45-66 freezing rain, 67-88 ice pellets (sleet); rain, snow and no data (157) are neither", () => {
+    for (let v = 0; v < 256; v++) assert.strictEqual(R.iceGroup(v), v >= 45 && v <= 66 ? 1 : v >= 67 && v <= 88 ? 2 : 0, "index " + v);
+    assert.strictEqual(R.iceGroup(157), 0); assert.ok(/mesonet\.agron\.iastate\.edu\/data\/gis\/images\/4326\/hrrr\/refp_$/.test(R.HRRR_BASE));
+  });
+  await ok("sleet/mix and freezing rain colours: the shared palette's purple and pink ramps by MRMS intensity; below 5 dBZ nothing; legends match rain's steps", () => {
+    const alpha = new Uint8Array(256).fill(255), sl = R.icePalette(alpha, R.THRESHOLD, "SLEET_MIX"), fz = R.icePalette(alpha, R.THRESHOLD, "FREEZING_RAIN");
+    const at = (L, d) => { const k = Math.round((d + 32) * 2) * 4; return [L[k], L[k + 1], L[k + 2], L[k + 3]]; };
+    assert.deepStrictEqual(at(sl, 4.5), [0, 0, 0, 0]); assert.deepStrictEqual(at(fz, 4.5), [0, 0, 0, 0]);
+    assert.deepStrictEqual(at(sl, 5), [194, 170, 232, 170]); assert.deepStrictEqual(at(sl, 50), [116, 70, 182, 255]);
+    assert.deepStrictEqual(at(fz, 5), [254, 190, 246, 170]); assert.deepStrictEqual(at(fz, 50), [255, 0, 162, 255]);
+    for (let d = 5; d <= 60; d += 5) { const a = at(sl, d), b = at(fz, d); assert.ok(a[2] > a[1] && a[0] > a[1], "purple at " + d + ": " + a); assert.ok(b[0] > b[1] && b[2] > b[1] && b[0] >= b[2], "pink at " + d + ": " + b); }
+    for (const k of ["SLEET_MIX", "FREEZING_RAIN"]) assert.deepStrictEqual(R.iceLegend(k).map((x) => x.dbz), R.legend().map((x) => x.dbz));
+  });
+  await ok("precipitation-type tiles with HRRR ice: freezing rain and sleet replace rain or snow only where MRMS has an echo; below 5 dBZ, no coverage and unknown codes unchanged; without HRRR identical", () => {
+    const w = 4, h = 4, geo = { dx: 90, dy: -45, firstLon: -180, firstLat: 90 }, alpha = new Uint8Array(256).fill(255);
+    const ref = { width: w, height: h, indices: new Uint8Array([140, 140, 140, 140, 100, 120, 160, 70, 140, 140, 140, 140, 140, 140, 140, 140]), alpha, ...geo };
+    const pf = { width: w, height: h, indices: new Uint8Array([0, 0, 0, 0, 4, 6, 9, 6, 13, 13, 13, 13, 50, 50, 50, 50]) };
+    const lut = R.palette(alpha), snow = R.snowPalette(alpha), cls = R.ptypeClasses({ R: -3, E: 0, D: 0 }), pat = { hatch: R.HATCH.dark };
+    /* HRRR on a finer grid (8 x 8, same extent): row 1 freezing rain under the rain/snow row, row 2 sleet, row 0 (no coverage) and row 3 (unknown) ice too */
+    const hg = { width: 8, height: 8, dx: 45, dy: -22.5, firstLon: -180, firstLat: 90, indices: new Uint8Array(64) };
+    for (let c = 0; c < 8; c++) { hg.indices[c] = 50; hg.indices[8 + c] = 50; hg.indices[16 + c] = 50; hg.indices[24 + c] = 50; hg.indices[32 + c] = 70; hg.indices[40 + c] = 70; hg.indices[48 + c] = 70; hg.indices[56 + c] = 70; }
+    const ice = { grid: hg, sleet: R.icePalette(alpha, R.THRESHOLD, "SLEET_MIX"), fzra: R.icePalette(alpha, R.THRESHOLD, "FREEZING_RAIN") };
+    const plain = R.renderPtypeTile(ref, lut, snow, pf, cls, 0, 0, 0, 64, pat), none = R.renderPtypeTile(ref, lut, snow, pf, cls, 0, 0, 0, 64, pat, null);
+    assert.deepStrictEqual(none, plain);
+    const t = R.renderPtypeTile(ref, lut, snow, pf, cls, 0, 0, 0, 64, pat, ice); let fz = 0, sl = 0, kept = 0;
+    for (let py = 0; py < 64; py++) for (let px = 0; px < 64; px++) { const k = (py * 64 + px) * 4;
+      const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (py + 0.5) / 64))) * 180 / Math.PI, row = Math.round((lat - 90) / -45), col = Math.round(((px + 0.5) / 64 * 360) / 90);
+      if (row < 0 || row > 3 || col < 0 || col > 3) continue; const i = row * 4 + col, c = cls[pf.indices[i]], hr = Math.round((lat - 90) / -22.5), hc = Math.round(((px + 0.5) / 64 * 360) / 45);
+      const g = hr >= 0 && hr < 8 && hc >= 0 && hc < 8 ? R.iceGroup(hg.indices[hr * 8 + hc]) : 0, idx = ref.indices[i] * 4, px4 = [0, 1, 2, 3].map((j) => t[k + j]), was = [0, 1, 2, 3].map((j) => plain[k + j]);
+      if (c === 1 || c === 2 || !lut[idx + 3] || !g) { assert.deepStrictEqual(px4, was, `unchanged at row ${row} col ${col}`); kept++; continue; }
+      const L = g === 1 ? ice.fzra : ice.sleet; assert.deepStrictEqual(px4, [L[idx], L[idx + 1], L[idx + 2], L[idx + 3]], `ice at row ${row} col ${col}`); if (g === 1) fz++; else sl++; }
+    assert.ok(fz > 50 && sl > 50 && kept > 50, JSON.stringify({ fz, sl, kept }));
+  });
+  await ok("precipitation-type client and HRRR: the frame nearest the scan from IEM's latest run, within 10 minutes; downloaded once per frame; a missing or distant frame leaves rain and snow as they are", async () => {
+    let t1 = "2026-11-25T22:20:00Z", init = "2026-11-25T20:00:00Z", fvalid = "2026-11-25T22:15:00Z", hrrrDown = false; const meta = { meta: { start_valid: t1, end_valid: t1, product: "lcref", units: "0.5 dBZ" } }, asked = [], sent = [];
+    const fetch = async (u) => { asked.push(u); if (/lcref\.json$/.test(u)) return { ok: true, json: async () => meta };
+      if (/refp_0000\.json$/.test(u)) { if (hrrrDown) throw Error("offline"); return { ok: true, json: async () => ({ model_init_utc: init, forecast_minute: 0 }) }; }
+      if (/refp_\d{4}\.json$/.test(u)) return { ok: true, json: async () => ({ model_init_utc: init, model_forecast_utc: fvalid }) };
+      if (/refp_\d{4}\.png$/.test(u)) return { ok: true, arrayBuffer: async () => new ArrayBuffer(16) };
+      if (/refp_\d{4}\.wld$/.test(u)) return { ok: true, text: async () => "0.02\n0.0\n0.0\n-0.02\n-126.0\n50.0" };
+      return { ok: true, arrayBuffer: async () => new ArrayBuffer(8), text: async () => "0.01\n0\n0\n-0.01\n-129.995\n54.995" }; };
+    globalThis.Worker = class { postMessage(m) { if (m.type === "load") sent.push(m); setTimeout(() => this.onmessage({ data: { id: m.id, ok: true, pfScan: Date.parse(meta.meta.start_valid), decodeMs: 1, width: 7000, height: 3500, codes: { "0": 5 }, ice: m.refp !== null && (m.refp !== undefined || sent.length > 1), iceCells: m.refp ? { fzra: 3, sleet: 7 } : null } }), 0); } };
+    globalThis.URL.createObjectURL = () => "blob:x";
+    const c = R.createPtypeClient({ base: "https://x.test/api/mrms", fetch });
+    assert.strictEqual(await c.refresh(), true);
+    assert.ok(asked.some((u) => /refp_0135\.png$/.test(u)), "the 20Z run's 135-minute frame (valid 22:15) for the 22:20 scan");
+    assert.ok(sent[0].refp instanceof ArrayBuffer && sent[0].refpWorld.dx === 0.02 && sent[0].refpWorld.firstLon === -126);
+    assert.deepStrictEqual({ ...c.state.hrrr, key: undefined }, { key: undefined, init: "2026-11-25T20:00:00.000Z", valid: "2026-11-25T22:15:00.000Z", minute: 135, bytes: 16, error: null, cells: { fzra: 3, sleet: 7 } });
+    /* the next scan two minutes later: same frame, not downloaded again, the worker keeps its grid */
+    meta.meta.start_valid = meta.meta.end_valid = t1 = "2026-11-25T22:22:00Z"; const n = asked.filter((u) => /refp_\d{4}\.png$/.test(u)).length;
+    assert.strictEqual(await c.refresh(), true); assert.strictEqual(asked.filter((u) => /refp_\d{4}\.png$/.test(u)).length, n); assert.ok(!("refp" in sent[1]), "frame kept"); assert.strictEqual(c.state.hrrr.minute, 135);
+    /* a frame more than 10 minutes from the scan: none, and the worker's grid is cleared */
+    fvalid = "2026-11-25T22:00:00Z"; meta.meta.start_valid = meta.meta.end_valid = "2026-11-25T22:30:00Z";
+    assert.strictEqual(await c.refresh(), true); assert.strictEqual(sent[2].refp, null); assert.ok(/not within 10 minutes/.test(c.state.hrrr.error));
+    /* IEM not answering: precipitation type still draws, without ice */
+    hrrrDown = true; meta.meta.start_valid = meta.meta.end_valid = "2026-11-25T22:32:00Z";
+    assert.strictEqual(await c.refresh(), true); assert.strictEqual(sent[3].refp, null); assert.ok(/offline/.test(c.state.hrrr.error));
+    /* a scan before the latest run: no frame */
+    hrrrDown = false; init = "2026-11-25T23:00:00Z"; meta.meta.start_valid = meta.meta.end_valid = "2026-11-25T22:34:00Z";
+    assert.strictEqual(await c.refresh(), true); assert.ok(/no HRRR frame/.test(c.state.hrrr.error));
+    delete globalThis.Worker;
+  });
   /* ---- rain palettes: "current" unchanged; "bright" (preview candidate) ---- */
   const lin = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
   const lab = ([r, g, b]) => { const R_ = lin(r), G = lin(g), B = lin(b); let x = (0.4124 * R_ + 0.3576 * G + 0.1805 * B) / 0.95047, y = 0.2126 * R_ + 0.7152 * G + 0.0722 * B, z = (0.0193 * R_ + 0.1192 * G + 0.9505 * B) / 1.08883;
