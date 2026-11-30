@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Verification</title>
+<meta name="description" content="Private forecast verification workspace. Data loads only from your private data repository.">
+<link rel="icon" href="assets/icon.svg?v=05c4bd5103" type="image/svg+xml">
+<!--load-guard--><script>/* Load guard (managed by tools/stamp-assets.js). Shown only if a page script fails to download or throws. */
+(function () { var shown = false;
+  function show(msg) { if (shown) return; shown = true;
+    var go = function () { var b = document.createElement("div"); b.setAttribute("role", "alert"); b.id = "loadGuard";
+      b.style.cssText = "position:sticky;top:0;z-index:9999;margin:0;padding:10px 16px;background:#7a1f12;color:#fff;font:600 14px/1.4 system-ui,sans-serif;display:flex;gap:12px;align-items:center;flex-wrap:wrap";
+      b.innerHTML = '<span>This page didn\u2019t finish loading. <span style="font-weight:400"></span></span><button type="button" style="font:inherit;padding:4px 12px;border-radius:6px;border:1px solid #fff;background:#fff;color:#7a1f12;cursor:pointer">Reload</button>';
+      b.querySelector("span span").textContent = msg; b.querySelector("button").onclick = function () { location.reload(); };
+      document.body.insertBefore(b, document.body.firstChild); };
+    if (document.body) go(); else document.addEventListener("DOMContentLoaded", go); }
+  window.addEventListener("error", function (e) { var t = e.target;
+    if (t && (t.tagName === "SCRIPT" || (t.tagName === "LINK" && t.rel === "stylesheet")) && (t.src || t.href || "").indexOf(location.origin) === 0) show("A site file (" + (t.src || t.href).split("/").pop().split("?")[0] + ") could not be downloaded.");
+    else if (e.filename && e.filename.indexOf(location.origin) === 0) show("A script error stopped it (" + e.message + ").");
+  }, true);
+  window.addEventListener("unhandledrejection", function (e) { var r = e.reason, st = (r && r.stack) || "";
+    if (st.indexOf(location.origin) >= 0) show("A script error stopped it (" + (r.message || r) + ").");
+  });
+})();</script><!--/load-guard-->
+<link rel="stylesheet" href="assets/ops.css?v=868752e779">
+<style>
+  .vwrap { max-width: 1280px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; }
+  .vgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+  .slots { display: flex; flex-wrap: wrap; gap: 3px; }
+  .slot { width: 14px; height: 14px; border-radius: 3px; background: var(--raised); border: 1px solid var(--line); }
+  .slot.on_time { background: var(--normal); } .slot.late { background: var(--monitor); } .slot.off_schedule { background: var(--prepare); }
+  .slot.missed, .slot.failed { background: var(--action); } .slot.partial { background: linear-gradient(to top, var(--normal) 50%, var(--action) 50%); } .slot.pending { background: transparent; border-style: dashed; }
+  .ev { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+  .ev img { width: 100%; border-radius: 8px; border: 1px solid var(--line); }
+  .ev pre { white-space: pre-wrap; font-size: 12px; max-height: 360px; overflow: auto; background: var(--raised); padding: 8px; border-radius: 8px; }
+  @media (max-width: 760px) { .ev { grid-template-columns: 1fr; } }
+  td.bad { color: var(--action); } td.warn { color: var(--monitor); }
+  .vtabs { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+<link rel="stylesheet" href="assets/verify-dashboard.css?v=8207e139a0">
+</head>
+<body>
+<main class="vwrap">
+  <section class="card">
+    <div class="row" style="justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap">
+      <div class="section-title" style="margin:0">CVG forecast verification</div>
+      <a class="msg" href="index.html">← forecast tools</a>
+    </div>
+    <p class="msg">This page holds no data. It reads the private data repository with a GitHub token you enter here; by default the token is kept only while this page is open. Results are private pilot evidence: no rankings or "most accurate" claims.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:end">
+      <div><label class="field-label" for="repo">Data repository</label><input class="input mono" id="repo" placeholder="WxMan33/forecast-ops-data"></div>
+      <div style="flex:1;min-width:220px"><label class="field-label" for="tok">Fine-grained token (Contents: read, or read &amp; write for reviews)</label><input class="input mono" id="tok" type="password" autocomplete="off"></div>
+      <div><label class="field-label" for="branch">Branch</label><input class="input mono" id="branch" placeholder="main" style="width:110px"></div>
+      <div><label class="field-label" for="root">Data folder</label><input class="input mono" id="root" placeholder="(repo root)" style="width:130px"></div>
+      <div><label class="field-label" for="tokMode">Keep token</label><select class="input" id="tokMode" style="width:auto">
+        <option value="page">Only while this page is open</option>
+        <option value="session">Until this tab closes</option>
+        <option value="device">On this device (opt-in)</option></select></div>
+      <button class="btn" id="load" type="button">LOAD</button>
+      <button class="btn ghost" id="forget" type="button">FORGET TOKEN</button>
+    </div>
+    <p class="msg" id="msg"></p>
+  </section>
+  <div id="out"></div>
+</main>
+<script src="assets/precip-core.js?v=d95b72192e"></script>
+<script src="assets/precip-ui.js?v=7d6dd3579a"></script>
+<script src="assets/my-forecast-core.js?v=5900bd2753"></script>
+<script src="assets/my-forecast.js?v=02c9f82a42"></script>
+<script src="assets/verify-core.js?v=216378fa08"></script>
+<script src="assets/verify-panels.js?v=bf9ea88e07"></script>
+<script src="assets/verify-compare.js?v=49a6e7c5ff"></script>
+<script src="assets/token-store.js?v=97756d24e3"></script>
+<script src="assets/verify-ui.js?v=d2b7be0a48"></script>
+</body>
+</html>
+

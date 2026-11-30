@@ -1,0 +1,190 @@
+/* A climate worksheet: shared column positions make the daily report quick to scan. */
+.almanac-page .almtop {grid-template-columns:repeat(2,minmax(0,1fr))}
+.almanac-page .almtop>section {min-width:0}
+.climo-title {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.climo-title h2 {font:700 23px/1.25 var(--font-body);letter-spacing:-.02em;margin:4px 0 0}
+.climo-tag {font-size:11px;font-weight:600;padding:5px 8px;border:1px solid var(--line);border-radius:6px;color:var(--muted)}
+.climo-context {font-size:12px;color:var(--muted);margin:9px 0 12px}
+.climo-context b {color:var(--text)}
+.climo-periods {display:flex;flex-wrap:wrap;gap:7px 24px;padding:10px 0 14px;border-bottom:1px solid var(--line);font-size:11px;color:var(--muted)}
+.climo-periods b {font-weight:600;color:var(--text);margin-left:5px}
+.climo-table-wrap {min-width:0;max-width:100%}
+.climo-table {table-layout:fixed;width:100%;font-size:14px}
+.climo-table thead th:first-child {width:25%;text-align:left}
+.climo-table thead th {white-space:normal;text-align:right;padding:12px 10px;font-size:10px;letter-spacing:.05em}
+.climo-table th small,.climo-table td small {display:block;font:400 10.5px/1.4 var(--font-body);color:var(--muted);letter-spacing:0;text-transform:none;white-space:normal;overflow-wrap:anywhere;margin-top:3px}
+.climo-table tbody tr:not(.climo-group)>th {text-align:left;font:500 13px/1.4 var(--font-body);white-space:normal}
+.climo-table tbody td {text-align:right;font:500 14px/1.4 var(--font-mono);white-space:normal}
+.climo-table th,.climo-table td {padding:7px 10px;border-color:var(--line);vertical-align:top;overflow-wrap:anywhere}
+.climo-table .climo-group th {padding:13px 10px 9px;text-align:left;font:700 12px/1.4 var(--font-body);letter-spacing:.04em;text-transform:uppercase;background:var(--raised);border-bottom:1px solid var(--line);color:var(--text)}
+.climo-group span {color:var(--muted);font-weight:500;font-size:10px;margin-left:8px;letter-spacing:0;text-transform:none}
+.climo-table td.climo-observed {font-weight:800;color:var(--text)}
+.climo-table td.climo-above {color:var(--warm)}
+.climo-table td.climo-below {color:var(--cold)}
+.climo-missing {color:var(--faint)}
+.climo-foot {font-size:10.5px;line-height:1.6;color:var(--muted);margin:14px 0 0;max-width:110ch}
+@media(max-width:700px){
+ .almanac-page .almtop {grid-template-columns:minmax(0,1fr)}
+ .climo-title h2 {font-size:20px}
+ .climo-table thead {display:none}
+ .climo-table,.climo-table tbody {display:block}
+ .climo-table tbody tr {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-bottom:1px solid var(--line);padding:8px 0}
+ .climo-table tbody tr:not(.climo-group)>th {grid-column:1/-1;border:0;padding:0 0 7px;font-weight:700;font-size:13px}
+ .climo-table tbody tr:not(.climo-group)>th small {display:inline;margin-left:7px;font-size:10px}
+ .climo-table tbody td {border:0;padding:3px 2px;text-align:left;font-size:12px}
+ .climo-table tbody td::before {content:attr(data-label);display:block;font:500 9px/1.3 var(--font-body);color:var(--muted);margin-bottom:4px}
+ .climo-table tbody td small {font-size:9px}
+ .climo-table .climo-group {display:block;padding:0;border:0;margin-top:9px}
+ .climo-table .climo-group th {display:block;padding:9px;border-radius:5px}
+ .climo-periods {gap:5px 12px}
+}
+@media print{
+ .climo-title h2 {font-size:18px}
+ .climo-tag {font-size:9px}
+ .climo-table {display:table;font-size:11px}
+ .climo-table thead {display:table-header-group}
+ .climo-table tbody {display:table-row-group}
+ .climo-table tbody tr,.climo-table .climo-group {display:table-row;padding:0;margin:0}
+ .climo-table th,.climo-table td,.climo-table tbody tr:not(.climo-group)>th,.climo-table .climo-group th {display:table-cell;padding:5px 7px;border-bottom:1px solid #ccc;font-size:10px}
+ .climo-table tbody td::before {display:none}
+ .climo-table .climo-group th {background:#edf0f4!important}
+ .climo-table tbody td {font-size:11px}
+ .climo-table tbody {break-inside:avoid}
+ .climo-table small,.climo-table th small,.climo-table td small {font-size:8px}
+ .climo-foot {font-size:8px}
+ .almanac-page .almtop {grid-template-columns:1fr 1fr}
+ .climo-table .climo-above {color:#8d241f!important}
+ .climo-table .climo-below {color:#075985!important}
+}
+/* Astronomy leads the sheet; both panels share the selected calendar date. */
+.astronomy-top {display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:16px;align-items:start}
+.astronomy-top>section {min-width:0}
+.sky-heading {display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.sky-heading h2 {font:700 21px/1.3 var(--font-body);margin:4px 0 8px}
+.sky-label,.sky-source {font-size:10px;color:var(--muted)}
+.sky-group+.sky-group {border-top:1px solid var(--line);margin-top:16px;padding-top:14px}
+.sky-group h3 {font-size:13px;margin:6px 0 10px}
+.sky-group p,.sky-event p {font-size:12px;line-height:1.6}
+.sky-group a,.sky-event a {font-size:11px}
+.sky-empty {color:var(--muted);padding:10px 0}
+.iss-pass {padding:12px;background:var(--raised);border:1px solid var(--line);border-radius:8px;margin-bottom:8px}
+.iss-pass-head {display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.iss-pass-head b {font:700 20px/1.3 var(--font-mono)}
+.iss-pass-head>span {font-size:10px;color:var(--muted)}
+.iss-details {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0;font:600 13px/1.5 var(--font-mono)}
+.iss-details small {display:block;color:var(--muted);font:500 10px/1.4 var(--font-body);margin-bottom:3px}
+.iss-pass .btn {white-space:normal;text-align:left}
+.sky-next {padding-top:12px;margin-top:12px;border-top:1px solid var(--line)}
+.sky-next summary {cursor:pointer;font-size:12px;font-weight:600}
+.sky-upcoming {display:grid;gap:6px;margin-top:10px}
+.sky-date {border:1px solid var(--line);border-radius:6px;background:var(--raised);color:var(--text);padding:9px 10px;text-align:left;font:400 12px/1.4 var(--font-body);cursor:pointer}
+.sky-date b {margin-right:7px}
+.wnbadge.standing.quiet {font-size:12px;font-weight:700}
+.wnbadge.standing.noteworthy {background:color-mix(in srgb,currentColor 6%,transparent);font-size:12px}
+.wncard.notable {border-color:var(--faint)}
+@media(max-width:900px){.astronomy-top {grid-template-columns:minmax(0,1fr)}}
+@media print{
+ .astronomy-top {grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr)}
+ .sky-group .msg,.sky-source,.sky-group a,.iss-pass button,.sky-next {display:none}
+ .iss-pass {padding:7px;break-inside:avoid}
+ .iss-pass-head b {font-size:15px}
+ .sky-group p {font-size:10px}
+}
+
+.sky-help summary {cursor:pointer;font-size:11px;color:var(--muted)}
+.sky-help {margin:6px 0}
+@media print{.sky-help {display:none}}
+
+.sky-next-pass {display:block;width:100%;text-align:left;cursor:pointer;background:var(--raised);color:var(--text);border:1px solid var(--accent);border-radius:7px;padding:9px 11px;margin-bottom:10px;font:400 12px/1.5 var(--font-body)}
+@media print {.sky-next-pass {display:none}}
+
+/* Compact astronomy workspace, with all rank directions visible at a glance. */
+.almanac-page .astronomy-top {grid-template-columns:minmax(0,.85fr) minmax(0,1.65fr);gap:14px}
+.almanac-page .sky-heading {padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:14px}
+.almanac-page .sky-heading h2 {margin-bottom:0;font-size:20px}
+.sky-columns {display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px}
+.sky-columns>.sky-group {min-width:0;margin:0;padding:0;border:0}
+.sky-columns>.sky-group+.sky-group {padding-left:18px;border-left:1px solid var(--line)}
+.sky-columns h3 {margin:0 0 12px;font-size:12px;color:var(--muted);font-weight:700}
+.sky-event {padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--raised)}
+.sky-event>b {font-size:14px;line-height:1.4;display:block}
+.sky-event p {margin:8px 0 10px;line-height:1.55}
+.sky-event+.sky-event {margin-top:8px}
+.sky-columns .iss-details {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sky-next-pass {border-color:color-mix(in srgb,var(--accent) 45%,var(--line));background:color-mix(in srgb,var(--accent) 7%,var(--raised));padding:10px 12px;line-height:1.6}
+.sky-next-pass b {display:block}
+.iss-pass:has(button:disabled) {background:transparent}
+.iss-pass button:disabled {display:none}
+.sky-help {margin:9px 0 0}
+.sky-help summary {padding:4px 0}
+.sky-source {line-height:1.5}
+.wnbadge.standing {border-color:currentColor;background:color-mix(in srgb,currentColor 8%,transparent);line-height:1.4}
+.wnbadge.standing.emph {background:color-mix(in srgb,currentColor 14%,transparent)}
+@media(min-width:901px) and (max-width:1100px){.almanac-page .astronomy-top {grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr)}.sky-columns {grid-template-columns:minmax(0,1fr)}.sky-columns>.sky-group+.sky-group {padding:14px 0 0;border-left:0;border-top:1px solid var(--line)}}
+@media(max-width:900px){.almanac-page .astronomy-top {grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.sky-columns {grid-template-columns:minmax(0,1fr)}.sky-columns>.sky-group+.sky-group {padding:14px 0 0;border-left:0;border-top:1px solid var(--line)}.sky-heading .sky-label {display:none}}
+@media print{.sky-columns {grid-template-columns:minmax(0,1fr)}.sky-columns>.sky-group+.sky-group {padding:8px 0 0;border-left:0;border-top:1px solid var(--line)}.sky-event {padding:8px}.almanac-page .astronomy-top {grid-template-columns:minmax(0,.85fr) minmax(0,1.65fr)}}
+
+.sky-next-pass {position:relative;padding-right:30px}
+.sky-next-arrow {position:absolute;right:12px;top:50%;transform:translateY(-50%)}
+
+/* One shared astronomy panel: internal dividers replace uneven card outlines. */
+.astronomy-panel>.astronomy-top {align-items:stretch;gap:20px}
+.astronomy-panel .astronomy-section {min-width:0}
+.astronomy-panel #skyCard {padding-left:20px;border-left:1px solid var(--line)}
+.astronomy-panel .sky-heading {padding-bottom:10px;margin-bottom:12px}
+.astronomy-panel .sky-heading h2 {font-size:16px}
+.astronomy-panel .sky-heading .kick {font-size:10px}
+@media(max-width:900px){.astronomy-panel #skyCard {padding:18px 0 0;border-left:0;border-top:1px solid var(--line)}}
+@media print{.astronomy-panel #skyCard {padding:0 0 0 16px;border-top:0;border-left:1px solid #ccc}}
+
+/* Local weather anniversaries */
+#weatherHistoryEntries {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 12px;
+}
+.weather-history-entry {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raised);
+}
+.weather-history-entry h3 { margin: 5px 0; font-size: 1rem; }
+.weather-history-entry p { margin: 0 0 6px; line-height: 1.5; }
+.weather-history-entry a { font-size: .8rem; }
+
+/* Archive links and documentary photographs retain their own dates and credits. */
+.weather-history-links { display:flex; flex-wrap:wrap; gap:6px 16px; margin:8px 0 0; padding:0; list-style:none; }
+.weather-history-links li { min-width:0; }
+.weather-history-entry a { overflow-wrap:anywhere; }
+.weather-history-photo { margin:12px 0; }
+.weather-history-photo img { display:block; width:100%; max-width:640px; height:auto; border-radius:5px; }
+.weather-history-photo figcaption { margin-top:6px; font-size:.75rem; line-height:1.45; color:var(--muted); }
+.weather-history-photo figcaption span { display:block; margin-top:3px; }
+@media print { .weather-history-photo { break-inside:avoid; } .weather-history-photo img { max-width:360px; } }
+/* Daily reports: yesterday's weather and today's NWS climate update, side by side (stacked on phones) */
+.dly-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.dly {border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--raised);min-width:0}
+.dly h2 {font:700 14px/1.3 var(--font-body);margin:0 0 8px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.dly h2 span {font-weight:500;font-size:12px;color:var(--muted)}
+.dly-items {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:8px 0}
+.dly-items dt {font-size:10.5px;color:var(--muted)}
+.dly-items dd {margin:2px 0 0;font:700 18px/1.2 var(--font-body)}
+.dly-items dd small {display:block;font:400 10.5px/1.35 var(--font-body);color:var(--muted);margin-top:2px}
+.dly-tag {display:inline-block;font-size:11px;font-weight:600;padding:3px 7px;border:1px solid var(--line);border-radius:6px;color:var(--muted)}
+.dly-tag[data-kind="final"] {color:var(--text)}
+.dly-tag[data-kind="interim"] {border-style:dashed}
+@media (max-width:720px) {.dly-grid {grid-template-columns:1fr} .dly-items {grid-template-columns:repeat(2,minmax(0,1fr))}}
+.dly-card > p.msg {margin-top:10px}
+
+/* Keep the Almanac shell inside phone widths; links wrap instead of widening the document. */
+@media (max-width:600px) {
+  .almanac-page .navbar { flex-wrap:wrap; overflow-x:visible; }
+  .almanac-page .statusbar { flex-wrap:wrap; min-width:0; }
+  .almanac-page .statusbar > * { min-width:0; max-width:100%; }
+}
+
+.climo-record-ties { font-size:11px; white-space:normal; }
+.climo-record-ties summary { cursor:pointer; color:var(--muted); }
+.climo-record-ties small { overflow-wrap:anywhere; }

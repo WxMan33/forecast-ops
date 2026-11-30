@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Forecast Ops</title>
+<meta name="description" content="Point-forecast summary and tools: multi-model blend, thunder signal, severe environment and ensemble snow odds.">
+<link rel="icon" href="assets/icon.svg?v=05c4bd5103" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&display=swap">
+<!--load-guard--><script>/* Load guard (managed by tools/stamp-assets.js). Shown only if a page script fails to download or throws. */
+(function () { var shown = false;
+  function show(msg) { if (shown) return; shown = true;
+    var go = function () { var b = document.createElement("div"); b.setAttribute("role", "alert"); b.id = "loadGuard";
+      b.style.cssText = "position:sticky;top:0;z-index:9999;margin:0;padding:10px 16px;background:#7a1f12;color:#fff;font:600 14px/1.4 system-ui,sans-serif;display:flex;gap:12px;align-items:center;flex-wrap:wrap";
+      b.innerHTML = '<span>This page didn\u2019t finish loading. <span style="font-weight:400"></span></span><button type="button" style="font:inherit;padding:4px 12px;border-radius:6px;border:1px solid #fff;background:#fff;color:#7a1f12;cursor:pointer">Reload</button>';
+      b.querySelector("span span").textContent = msg; b.querySelector("button").onclick = function () { location.reload(); };
+      document.body.insertBefore(b, document.body.firstChild); };
+    if (document.body) go(); else document.addEventListener("DOMContentLoaded", go); }
+  window.addEventListener("error", function (e) { var t = e.target;
+    if (t && (t.tagName === "SCRIPT" || (t.tagName === "LINK" && t.rel === "stylesheet")) && (t.src || t.href || "").indexOf(location.origin) === 0) show("A site file (" + (t.src || t.href).split("/").pop().split("?")[0] + ") could not be downloaded.");
+    else if (e.filename && e.filename.indexOf(location.origin) === 0) show("A script error stopped it (" + e.message + ").");
+  }, true);
+  window.addEventListener("unhandledrejection", function (e) { var r = e.reason, st = (r && r.stack) || "";
+    if (st.indexOf(location.origin) >= 0) show("A script error stopped it (" + (r.message || r) + ").");
+  });
+})();</script><!--/load-guard-->
+<link rel="stylesheet" href="assets/ops.css?v=868752e779">
+</head>
+<body class="home-page">
+<main class="workspace">
+  <aside class="side">
+    <section class="card tight" id="locCard"></section>
+    <section class="card rec-ov" id="recordsCard" aria-label="Weather records and milestones" hidden></section>
+  </aside>
+
+  <div class="main">
+    <section class="home-start" aria-labelledby="startTitle">
+      <h2 class="group-title" id="startTitle">Core tools</h2>
+      <nav class="tooltiles" aria-label="Core tools">
+        <a class="tooltile" href="blend.html" data-tool="blend"><span class="tt-ic" data-icon="layers"></span><span class="tt-name">Model Blend</span><span class="tt-what">Your weighted forecast and where the models disagree.</span><span class="tt-status" data-status="blend"></span></a>
+        <a class="tooltile" href="severe.html" data-tool="severe"><span class="tt-ic" data-icon="tornado"></span><span class="tt-name">Severe</span><span class="tt-what">When storms might happen, and what could make them severe.</span><span class="tt-status" data-status="severe"></span></a>
+        <a class="tooltile" href="winter.html" data-tool="winter"><span class="tt-ic" data-icon="snow"></span><span class="tt-name">Winter</span><span class="tt-what">How much snow could fall, what could stick, and when.</span><span class="tt-status" data-status="winter"></span></a>
+        <a class="tooltile" href="almanac.html" data-tool="almanac"><span class="tt-ic" data-icon="sun"></span><span class="tt-name">Almanac</span><span class="tt-what">Sun and moon, skywatch, and climate records.</span><span class="tt-status" data-status="almanac">Today's records and sky</span></a>
+      </nav>
+    </section>
+    <!-- Weather threats: the Threats map and its 7-day panel for the forecast point, embedded (loads when scrolled into view) -->
+    <section class="card" id="threatsCard">
+      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px">
+        <div style="flex:1 1 160px"><div class="section-title" style="margin:0">Weather threats · next 7 days</div>
+          <div class="msg" id="txFor">Official warnings, watches, outlooks and radar for the forecast point</div></div>
+        <a class="btn ghost sm" id="txOpen" href="threats.html" style="flex:none">Open the threats map →</a>
+      </div>
+      <div class="ov-threats"><iframe id="txFrame" title="Weather threats map and 7-day outlook" loading="lazy"></iframe></div>
+    </section>
+    <section class="card" id="changes" hidden></section>
+    <section class="card">
+      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px">
+        <div style="flex:1 1 160px">
+          <div class="section-title" style="margin:0">Next 48 hours</div>
+          <div class="msg" id="overviewPoint"></div>
+        </div>
+        <button class="infobtn" type="button" id="ovHow" aria-expanded="false" aria-controls="ovHowPanel" style="flex:none">ⓘ How this summary is built</button>
+      </div>
+      <p class="msg" id="remainingToday" hidden></p>
+      <div class="daycards" id="days"><div class="state loading">Loading guidance…</div></div>
+      <p class="msg" id="sumMsg" style="margin-top:8px"></p>
+      <div class="infopanel" id="ovHowPanel" hidden><p>Rows marked NWS are NWS's own day (≈6a–6p) and night (≈6p–6a) periods. NWS is also one weighted source inside the blend values. Every other value uses the same sources, weights and calculation as its tool page: temperatures, precip and gusts from MODEL BLEND (models, ECMWF ENS, GEFS and NWS, using the blend recipe you picked there), snow chances from WINTER, the thunder signal from THUNDER. Change a model's weight on a tool page and this summary follows it. Overview cards use the printed local planning periods, with night lows and daytime highs explicitly labeled. At 2 PM, tonight and tomorrow lead; a smaller rest-of-today summary remains visible until 5 PM. Partial current-hour precipitation is counted in full and may include the elapsed part of that hour. The daily Blend table retains calendar days, so it can differ from these period values.</p></div>
+    </section>
+    <nav class="moretools" aria-label="More">
+      <a class="moretool" href="maps.html" data-tool="maps"><span class="tt-ic" data-icon="map"></span><span><b>Model Maps</b><span class="msg">Animate HRRR, NBM and RRFS guidance on the map</span></span></a>
+      <a class="moretool" href="blend.html?view=brief" data-tool="brief"><span class="tt-ic" data-icon="layers"></span><span><b>Decision briefing</b><span class="msg">One-page summary from the blend</span></span></a>
+      <a class="moretool quiet" href="event-beta.html#upcoming" data-tool="events"><span class="tt-ic" data-icon="calendar"></span><span><b>Events</b><span class="msg">For event managers: venue briefings</span></span></a>
+    </nav>
+  </div>
+
+  <aside class="side-extra">
+    <details class="card tight fold">
+      <summary><span class="section-title" style="margin:0">What the colors mean</span></summary>
+      <div class="stack" style="font-size:12.5px;color:var(--muted);margin-top:10px">
+        <div>These are the fixed Heads-Up status colors. In these forecast tools they show <b>signal strength in model guidance</b>, from LOW to HIGH. They don't tell anyone to act. Detected lightning and clearance decisions stay in Heads-Up.</div>
+        <div class="row" style="gap:6px;flex-wrap:wrap">
+          <span class="badge" style="--b:var(--normal);flex:none">Low</span>
+          <span class="badge" style="--b:var(--monitor);flex:none">Marginal</span>
+          <span class="badge" style="--b:var(--prepare);flex:none">Elevated</span>
+          <span class="badge" style="--b:var(--action);flex:none">High</span>
+          <span class="ltd" style="flex:none">LTD = limited data</span>
+        </div>
+      </div>
+    </details>
+    <details class="card tight fold">
+      <summary><span class="section-title" style="margin:0">About</span></summary>
+      <p class="msg" style="margin-top:10px">Each page pulls free model data from Open-Meteo straight into your browser. Nothing is stored on a server. Your location, saved places, weights and "last check" snapshots stay on this device. Use the printer button for a clean one-page briefing.</p>
+    </details>
+  </aside>
+</main>
+<script src="assets/ops-core.js?v=e1094fa657"></script>
+<script src="assets/ops-data.js?v=68a540c59e"></script>
+<script src="assets/ops.js?v=0d6cbb6f52"></script>
+<script src="assets/forecast-clock.js?v=c6df9f20b7"></script>
+<script src="assets/records-ui.js?v=d161af30c3"></script>
+<script src="assets/overview.js?v=0eb7a6e9f2"></script>
+<script src="assets/table-pages.js?v=5852a434bf"></script>
+</body>
+</html>
+

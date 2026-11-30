@@ -1,0 +1,183 @@
+# Runs the math tests on every push, and the live Open-Meteo check on push, daily and on demand.
+# This only tests; the website itself is published by GitHub Pages from the main branch.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "17 11 * * *"   # daily, about 6-7 AM Eastern
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node tests/threats-core.test.js && node tests/threats-feeds.test.js && node tests/threats-pns.test.js && node tests/threats-md.test.js && node tests/threats-match.test.js && node tests/threats-outlook.test.js && node tests/threats-rain.test.js && node tests/threats-site.test.js && node tests/threats-radar.test.js && node tests/threats-functions.test.mjs
+      - run: node tests/severe-research.test.js
+      - run: node tests/severe-daily.test.js
+      - run: node tests/severe-contours.test.js
+      - run: python tests/severe-daily.test.py
+      - run: python tools/severe/model_registry.py --check
+      - run: pip install numpy==2.3.5 scipy==1.17.0 shapely==2.2.0 && python tests/severe-display-mask.test.py
+      - run: python tests/severe-guidance.test.py
+      - run: python tests/severe-guidance-archive.test.py
+      - run: python tests/severe-publish.test.py
+      - run: node tests/severe-feed-health.test.js
+      - run: python tests/severe-restore-inputs.test.py
+      - run: python tests/severe-replay-source.test.py
+      - run: node tests/calendar-provider.test.js
+      - run: node tests/forecast-support.test.js
+      - run: node tests/core.test.js
+      - run: node tests/fixtures.test.js
+      - run: node verify/tests/verify.test.js
+      - run: node tests/almanac.test.js
+      - run: node tests/rrfs.test.js
+      - run: node tests/verify-dashboard.test.js
+      - run: node tests/verify-compare.test.js
+      - run: node tests/precip.test.js
+      - run: node tests/broadcast-pop.test.js
+      - run: node verify/tests/personal.test.js
+      - run: node verify/tests/review-fixes.test.js
+      - run: node verify/tests/scoped-recipe.test.js
+      - run: node verify/tests/context.test.js
+      - run: node tests/token-store.test.js
+      - run: node tests/coverage.test.js
+      - run: node tests/source-failure.test.js
+      - run: node tests/forecast-cache.test.js
+      - run: node tests/wind-direction.test.js
+      - run: node tests/model-trends.test.js
+      - run: node tests/climate-report.test.js
+      - run: node tests/climate-daily.test.js
+      - run: node tests/climate-period-records.test.js
+      - run: node tests/astronomy.test.js
+      - run: node tests/record-watch.test.js
+      - run: node tests/impact-flags.test.js
+      - run: node tests/next48-heads-up.test.js
+      - run: python tools/rrfs-point-test.py
+      - run: node tests/forecast-clock.test.js
+      - run: node tests/scoped-weights.test.js
+      - run: node tests/maps.test.js
+      - run: node tests/maps-loader.test.js
+      - run: node tests/maps-surface.test.js
+      - run: node tests/trend-archive.test.js
+      - run: node tests/beta-story.test.js
+      - run: node tests/beta-analytics.test.js
+      - run: node tests/event-store.test.js
+      - run: node tests/event-times.test.js
+      - run: node tests/event-backup.test.js
+      - run: node tests/event-daylight.test.js
+      - run: node tests/event-hourly-charts.test.js
+      - run: node tests/event-outlook.test.js
+      - run: node tests/event-lead.test.js
+      - run: node tests/hourly-model.test.js
+      - run: node tests/event-presets.test.js
+      - run: node tests/venue-search.test.js
+      - run: node tests/climate-station.test.js
+      - run: node tools/analytics/build.js --check
+      - run: node tools/stamp-assets.js --check
+
+  live:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node tests/live.test.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-summary
+          path: tests/out/live-summary.json
+
+  upp:
+    # Runs the ORIGINAL NCEP UPP Fortran (pinned in tests/upp/SOURCE.md) on the same layer inputs as
+    # this site's code and compares energies and categories (tests/upp/compare.js).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Verify the pinned UPP source is unmodified
+        run: echo "db74db92c6617a31d6fb65015a5841d0235e8637d851cc6283e3c64afd19d4ad  tests/upp/CALWXT_BOURG.f" | sha256sum -c -
+      - name: Find or install gfortran
+        run: |
+          FC=$(command -v gfortran || ls /usr/bin/gfortran-* 2>/dev/null | head -1 || true)
+          if [ -z "$FC" ]; then sudo apt-get update -qq && sudo apt-get install -y -qq gfortran && FC=$(command -v gfortran); fi
+          echo "FC=$FC" >> "$GITHUB_ENV"; $FC --version | head -1
+      - name: Build the energy copy (subroutine renamed + one write line; original untouched)
+        working-directory: tests/upp
+        run: |
+          sed -e 's/subroutine calwxt_bourg_post/subroutine calwxt_bourg_energy/' \
+              -e '/^!     decision tree time/i\           write(*,"(a,4es18.9)") " E ", areape, areane, surfw, tlmhk' \
+              CALWXT_BOURG.f > CALWXT_BOURG_energy.f
+          diff CALWXT_BOURG.f CALWXT_BOURG_energy.f || true
+      - name: Compile
+        working-directory: tests/upp
+        run: $FC -ffree-form -ffree-line-length-none -O0 -o upp driver.f90 CALWXT_BOURG.f CALWXT_BOURG_energy.f
+      - name: Run original UPP and compare
+        working-directory: tests/upp
+        run: node cases.js && ./upp < cases.txt > fortran.out && head -4 fortran.out && node compare.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: upp-comparison
+          path: tests/out/upp-summary.json
+
+
+
+  dashboard-browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python tests/verify-browser.py
+      - run: python tests/verify-compare-browser.py
+      - run: python tests/forecast-focus-browser.py
+      - run: python tests/climate-report-browser.py
+      - run: python tests/skywatch-race-browser.py
+      - run: python tests/maps-browser.py
+      - run: python tests/severe-current-browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dashboard-browser
+          path: |
+            tests/out/dashboard-*.png
+            tests/out/focus-*.png
+            tests/out/climo-*.png
+            tests/out/maps-demand-*.png
+
+  # The browser's own path from the main site's real origin to the providers (no cache, no interception). A provider that
+  # does not answer the runner at all is reported as unverified with a warning; any other browser failure fails the job,
+  # with its evidence (page, browser network layer, DevTools protocol, the runner's later request). The cause is not inferred.
+  main-origin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: |
+          npm install --no-save playwright@1.48.2
+          npx playwright install --with-deps chromium || npx playwright install chromium
+      - name: Direct-origin evidence and verdicts (offline, simulated provider)
+        run: node tests/direct-origin-diag.test.js
+      - name: Direct browser requests from https://wxman33.github.io (main site)
+        run: node tools/direct-origin-check.js https://wxman33.github.io/forecast-ops/ index.html

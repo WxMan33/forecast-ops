@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Model Maps</title>
+<meta name="description" content="HRRR model guidance across the Cincinnati Tri-State: temperature, dew point, wind, gusts, cloud cover, precipitation and simulated reflectivity on the native grid.">
+<link rel="icon" href="assets/icon.svg?v=05c4bd5103" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&display=swap">
+<!--load-guard--><script>/* Load guard (managed by tools/stamp-assets.js). Shown only if a page script fails to download or throws. */
+(function () { var shown = false;
+  function show(msg) { if (shown) return; shown = true;
+    var go = function () { var b = document.createElement("div"); b.setAttribute("role", "alert"); b.id = "loadGuard";
+      b.style.cssText = "position:sticky;top:0;z-index:9999;margin:0;padding:10px 16px;background:#7a1f12;color:#fff;font:600 14px/1.4 system-ui,sans-serif;display:flex;gap:12px;align-items:center;flex-wrap:wrap";
+      b.innerHTML = '<span>This page didn\u2019t finish loading. <span style="font-weight:400"></span></span><button type="button" style="font:inherit;padding:4px 12px;border-radius:6px;border:1px solid #fff;background:#fff;color:#7a1f12;cursor:pointer">Reload</button>';
+      b.querySelector("span span").textContent = msg; b.querySelector("button").onclick = function () { location.reload(); };
+      document.body.insertBefore(b, document.body.firstChild); };
+    if (document.body) go(); else document.addEventListener("DOMContentLoaded", go); }
+  window.addEventListener("error", function (e) { var t = e.target;
+    if (t && (t.tagName === "SCRIPT" || (t.tagName === "LINK" && t.rel === "stylesheet")) && (t.src || t.href || "").indexOf(location.origin) === 0) show("A site file (" + (t.src || t.href).split("/").pop().split("?")[0] + ") could not be downloaded.");
+    else if (e.filename && e.filename.indexOf(location.origin) === 0) show("A script error stopped it (" + e.message + ").");
+  }, true);
+  window.addEventListener("unhandledrejection", function (e) { var r = e.reason, st = (r && r.stack) || "";
+    if (st.indexOf(location.origin) >= 0) show("A script error stopped it (" + (r.message || r) + ").");
+  });
+})();</script><!--/load-guard-->
+<link rel="stylesheet" href="assets/vendor/maplibre-gl-4.7.1.css?v=576b085fdd">
+<link rel="stylesheet" href="assets/ops.css?v=868752e779">
+<link rel="stylesheet" href="assets/maps-conus.css?v=bdc62975a7">
+</head>
+<body class="maps-page">
+<main class="workspace single maps2">
+  <div class="main">
+    <section class="mapstage" id="stage" aria-label="Model map">
+      <div id="map" class="mapgl"></div>
+      <canvas id="labels" class="maplabels" aria-hidden="true"></canvas>
+      <div class="mapinfo" id="mapInfo" aria-live="polite">Loading…</div>
+      <div class="mapctl2 noprint" id="mapCtl">
+        <div class="ctlrow">
+          <label class="sr-only" for="modelSel">Model</label><select class="input inline" id="modelSel" hidden></select><label class="sr-only" for="fieldSel">Field</label><select class="input inline" id="fieldSel"></select>
+          <label class="sr-only" for="winSel">Precipitation window</label><select class="input inline" id="winSel"><option value="1">1 h</option><option value="6">6 h</option><option value="24">24 h</option><option value="run">Since run start</option></select>
+          <label class="sr-only" for="runSel">Run</label><select class="input inline" id="runSel"></select>
+        </div>
+        <div class="ctlrow">
+          <div class="seg" role="group" aria-label="Map view"><button type="button" class="segb" data-view="tristate">Tri-State</button><button type="button" class="segb" data-view="dma" title="Closer regional view; keeps the existing model zoom limit">Cincinnati area</button><button type="button" class="segb" data-view="venue" id="venueBtn">Venue</button></div>
+          <label class="chk smoothchk"><input type="checkbox" id="smoothChk"> Smooth<span class="wide-only"> display</span></label>
+          <button type="button" class="btn ghost sm" id="valBtn" hidden aria-pressed="true" title="Forecast values at cities and a sparse grid, from the model's own grid cells">VALUES ON</button>
+          <div class="shadectl" id="shadeCtl" hidden><label for="shadeSl">Shading</label><input type="range" id="shadeSl" min="0" max="100" step="5" value="100" aria-valuetext="100%" title="Fade the forecast colours; numbers, names, boundaries and legend stay as they are"><output id="shadeOut" for="shadeSl">100%</output><button type="button" class="btn ghost sm" id="shadeReset" title="Back to full shading" disabled>RESET</button></div>
+          <button type="button" class="btn ghost sm" id="cmpBtn" hidden title="Compare this run with the previous model cycle, side by side at the same valid time">COMPARE</button>
+          <button type="button" class="btn ghost sm" id="pngBtn" hidden title="Save this view as a PNG with its run, valid time, units and source credit">PNG</button>
+          <button type="button" class="btn ghost sm" id="fsBtn" aria-pressed="false">FULLSCREEN</button>
+        </div>
+      </div>
+      <div class="maplegend2" id="legend"></div>
+      <div class="timeline noprint" id="timeline">
+        <button type="button" class="btn sm" id="playBtn" aria-pressed="false">PLAY</button>
+        <div class="tlwrap"><input type="range" id="hourSl" min="0" max="18" value="0" step="1" aria-label="Forecast hour"><div class="tlticks" id="tlTicks" aria-hidden="true"></div></div>
+        <div class="tlvalid mono" id="tlValid"></div>
+      </div>
+      <div class="mapnote2" id="mapNote" hidden></div>
+    </section>
+    <section class="card">
+      <div class="row" style="justify-content:space-between;gap:10px;align-items:end;flex-wrap:wrap">
+        <div class="section-title" style="margin:0">Point values</div>
+        <div><label class="field-label" for="placeSel">Inspect a place</label><select class="input inline" id="placeSel"><option value="">Click or tap the map, or choose…</option></select></div>
+      </div>
+      <div id="inspect" class="inspect" aria-live="polite"><p class="msg">Click or tap the map to read the model value in that grid cell. Values come from the original grid, never from the smoothed display.</p></div>
+    </section>
+    <section class="card">
+      <div class="section-title">About these maps</div>
+      <p class="msg">NOAA HRRR, 3 km. Every model grid cell is drawn as its own shape at its exact position (corners from the model's Lambert conformal projection), so cells look like cells at any zoom: zooming never adds model detail. "Smooth display" blends colours between cell centres for readability only; it never crosses missing data, and point values always come from the original cells. Wind speed is calculated from compatible 10-m wind components; gusts are the separate surface gust diagnostic at the valid hour. Total cloud cover is for the entire atmosphere, not cloud ceiling. Composite reflectivity is the model's column maximum; 1 km reflectivity is the model at 1,000 m above ground; both are simulated, not radar. Precipitation windows are read from the GRIB accumulation intervals and are blank unless every hour is present. The closest zoom is limited to a Cincinnati-area regional view. City labels are deliberately sparse; venue labels appear when selected. Roads are shown without route-number badges. Weather fields download only when selected; up to two runs are kept in memory for quick switching. Geography: US Census boundaries (us-atlas) and Natural Earth (public domain); towns from GeoNames (CC BY 4.0). Model guidance only, not an official forecast.</p>
+      <div id="runInfo" class="msg"></div>
+    </section>
+  </div>
+</main>
+<script src="assets/ops-core.js?v=e1094fa657"></script>
+<script src="assets/ops-data.js?v=68a540c59e"></script>
+<script src="assets/ops.js?v=0d6cbb6f52"></script>
+<script src="assets/vendor/maplibre-gl-4.7.1.js?v=be9633c4d8"></script>
+<script src="assets/maps-core.js?v=1b83c79b60"></script>
+<script src="assets/maps-loader.js?v=21d2de8d6c"></script>
+<script src="assets/maps-conus-core.js?v=4bb1b24b76"></script>
+<script src="assets/maps-conus.js?v=a538241042"></script>
+<script src="assets/maps-conus-compare.js?v=6e8b235c43"></script>
+<script src="assets/maps.js?v=5fd0540a26"></script>
+<script src="assets/table-pages.js?v=5852a434bf"></script>
+</body>
+</html>
