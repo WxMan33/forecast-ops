@@ -42,6 +42,32 @@ ok(!b.concerns.some((c) => c.key === "wind"), "a single gusty source does not ma
 eq(S.certainty({ show: 1, of: 4, spreadH: 0 }).level, "low", "only a minority of sources: low");
 eq(S.certainty({ show: 4, of: 4, spreadH: 1 }).level, "high", "sources within 2 h: fairly consistent");
 eq(S.certainty({ show: 4, of: 4, spreadH: 8 }).level, "low", "8 h apart: uncertain");
+/* sub-hour slots (a 4:00–4:30 ceremony): sources are compared hour by hour, so none can read such a slot. A source that
+   couldn't evaluate it is "unread", never counted with sources that read every slot and showed no rain. SYNTHETIC timing. */
+{ const Hh = 3600e3, d0 = Date.UTC(2026, 10, 26, 18), sl = (a, z) => ({ s: d0 + a * Hh, e: d0 + z * Hh });
+  const setup = sl(0, 2), cer = sl(3, 3.5), rec = sl(4, 9), cerHour = sl(3, 4);
+  const mk = (wet) => ({ B: { ms: [], models: Object.fromEntries(["gfs", "ecmwf", "nbm", "hrrr"].map((id) => [id, { wet: wet.includes(id) }])) },
+    T: { timing: (md, ms, s0, e0) => ((e0 - s0) % Hh || s0 % Hh ? { status: "limited" } : md.wet && s0 >= rec.s ? { status: "wet", onset: s0 } : { status: "dry" }) } });
+  const none = S.precipTimingIn(mk([]), [setup, cer, rec], setup.s, rec.e);
+  eq([none.wet, none.dry, none.unread, none.limitedSpans.length], [0, 0, 4, 1], "half-hour slot, no source wet elsewhere: all 4 couldn't evaluate it (unread), none counted as dry");
+  const mixed = S.precipTimingIn(mk(["gfs"]), [setup, cer, rec], setup.s, rec.e);
+  eq([mixed.wet, mixed.dry, mixed.unread], [1, 0, 3], "mixed: 1 source wet in the reception, 3 couldn't evaluate the half-hour ceremony (not dry)");
+  const hour = S.precipTimingIn(mk(["gfs", "ecmwf"]), [setup, cerHour, rec], setup.s, rec.e);
+  eq([hour.wet, hour.dry, hour.unread], [2, 2, 0], "control: with an on-the-hour ceremony, the other 2 sources read every slot and predict no rain (dry)");
+  const one = S.precipTimingIn(mk([]), [cer], cer.s, cer.e);
+  eq([one.usable, one.unread], [0, 4], "a single 30-minute event: no source can evaluate it");
+  /* wording: none can evaluate → guidance is limited for that window; mixed → the unread sources are named apart */
+  const tOf = (p) => ({ show: p.wet, of: p.usable, spreadH: 0, first: null, unread: p.unread, limitedSpans: p.limitedSpans });
+  const phases = [{ key: "setup", label: "Vendor setup", startMs: setup.s, endMs: setup.e }, { key: "event", label: "Outdoor ceremony", startMs: cer.s, endMs: cer.e }, { key: "event2", label: "Reception", startMs: rec.s, endMs: rec.e }];
+  const brief = (p) => ({ phases, concerns: [{ key: "rain", timing: tOf(p) }] }), fmt = (m) => new Date(m).toISOString();
+  ok(/^Limited guidance/.test(S.certainty(tOf(none)).word) && S.certainty(tOf(none)).level === null, "none can evaluate the slot: certainty says guidance is limited, not 'only 0 of 4'");
+  ok(S.certainty(tOf(one)).word.startsWith("Limited guidance"), "single 30-minute event: guidance is limited");
+  eq(S.certainty(tOf(mixed)).level, "low", "mixed: one source showing rain is still a low-confidence minority");
+  const cNone = S.planChanges(brief(none), fmt).join(" "), cMixed = S.planChanges(brief(mixed), fmt).join(" "), cHour = S.planChanges(brief(hour), fmt).join(" ");
+  ok(/Model guidance is limited for the Outdoor ceremony slot/.test(cNone) && !/0 of 4/.test(cNone), "none can evaluate: 'guidance is limited for the Outdoor ceremony slot', never '0 of 4 model sources'");
+  ok(/Rain is in only 1 of 4 model sources; 3 couldn't evaluate the Outdoor ceremony slot/.test(cMixed) && /not counted as dry/.test(cMixed), "mixed: sources that couldn't evaluate the slot are named apart from the count");
+  eq(S.planChanges(brief(hour), fmt).filter((x) => /model sources/.test(x)), [], "control: 2 of 4 wet is not a minority, so no minority line; nothing about unread sources");
+  ok(!/couldn't evaluate|guidance is limited/i.test(cHour), "control: on-the-hour slots never mention limited guidance"); }
 /* what could change: the early end of the spread is named, nothing invented */
 const changes = S.planChanges(b, (m) => C.time.toLocal(m, TZ));
 ok(changes.some((t) => /early end/.test(t)), "early-arrival consequence listed");

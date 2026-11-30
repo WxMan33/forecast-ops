@@ -91,6 +91,10 @@ const RECEPTION = [['Reception', `${D}T17:00`, `${D}T22:00`]], NIGHT = [['Night 
       const lanes = await p.evaluate(() => [...document.querySelectorAll('#evDash .evd-part')].map((e) => e.getAttribute('title')));
       check(lanes.length === 3 && /^Vendor setup/.test(lanes[0]) && /^Outdoor ceremony/.test(lanes[1]) && /^Reception/.test(lanes[2]), `${L} the timeline ("When conditions could affect the event") lanes use the slot names (${lanes.join(' · ')})`);
       check(/Outdoor ceremony/.test(x.phases) && /Vendor setup/.test(x.phases) && /Reception/.test(x.phases), `${L} By phase lists the slots by name`);
+      /* a 30-minute slot can't be read by any source (they are compared hour by hour): say guidance is limited there, never "0 of 4 model sources" */
+      { const all = await p.evaluate(() => document.body.textContent.replace(/\s+/g, ' '));
+        check(!/\b0 of \d+ (model )?sources/.test(all) && /Model guidance is limited for the Outdoor ceremony slot/.test(all) && /Limited guidance: a slot shorter than an hour/.test(all),
+          `${L} the half-hour ceremony reads as limited guidance, not as sources predicting no rain (${(all.match(/[^.]{0,60}(\b0 of \d+ (model )?sources|guidance is limited)[^.]{0,60}/) || [''])[0]})`); }
       check(/Totals cover your slots: 1–3 PM, 4–4:30 PM, 5–10 PM/.test(x.why) && /Hourly data: 4–5 PM counted with the Outdoor ceremony; the forecast can’t separate parts of an hour/.test(x.why), `${L} Why this is flagged says which hours the totals cover and that 4–5 PM counts with the ceremony`);
       check(await tvShot(p, path.join(out, 'wedding-tv-export.png')), `${L} hourly image (TV) exported with the slot names`);
       check(x.nextBottom != null && x.nextBottom <= x.vh && !x.hscroll, `${L} decision, callouts and next check on the first 375×667 screen (next check ends at ${x.nextBottom} px; decision at ${x.decisionBottom})`);
