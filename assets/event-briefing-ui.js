@@ -402,7 +402,7 @@
      layout steps in (pv-fit1: the gust column widens so a venue-limit note sits beside the value instead of under it;
      pv-fit2..3: tighter rows and margins; never below 9 pt table text, never dropping content).
      host.dataset.fit records the result per page ("ok", "fit1".."fit3", or "over"). */
-  const PAGE_PX = (11 - 2 * 0.52) * 96;
+  const PAGE_PX = (11 - 2 * 0.52) * 96; const FIT_ROOM = 12; // px kept free on each page
   function printCss(doc) {
     const out = [], walk = (rs) => { for (const r of rs) {
       if (r.media && r.cssRules && r.conditionText !== undefined || (r.media && r.cssRules)) {
@@ -423,8 +423,11 @@
       const d = fr.contentDocument; d.open();
       d.write(`<!doctype html><html><head><meta charset="utf-8"><style>${printCss(doc)}\nhtml,body{margin:0;background:#fff}#${host.id || 'printView'}{width:${8.5 - 2 * 0.55}in}</style></head><body>${host.outerHTML}</body></html>`); d.close();
       const copies = [...d.querySelectorAll('.pv-page')];
-      copies.forEach((pg, k) => { let step = 0;
-        while (pg.getBoundingClientRect().height > PAGE_PX + 0.5 && step < 3) { if (step) pg.classList.remove(`pv-fit${step}`); step++; pg.classList.add(`pv-fit${step}`); }
+      /* measured at its natural height (the page's min-height would hide how close it is to the edge), with a little room
+         left for font metrics that differ between the measuring frame and the printer */
+      const tall = (pg) => pg.getBoundingClientRect().height > PAGE_PX - FIT_ROOM;
+      copies.forEach((pg, k) => { let step = 0; pg.style.minHeight = '0';
+        while (tall(pg) && step < 3) { if (step) pg.classList.remove(`pv-fit${step}`); step++; pg.classList.add(`pv-fit${step}`); }
         if (step && pages[k]) pages[k].classList.add(`pv-fit${step}`);
         heights.push(Math.round(pg.getBoundingClientRect().height));
         result.push(pg.getBoundingClientRect().height > PAGE_PX + 0.5 ? 'over' : step ? `fit${step}` : 'ok'); });
