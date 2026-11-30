@@ -19,14 +19,32 @@
     [5, [24, 132, 51], 150], [10, [26, 158, 51], 185], [15, [32, 184, 51], 215], [20, [56, 202, 47], 232], [25, [96, 215, 43], 242],
     [30, [161, 221, 33], 248], [35, [244, 221, 20], 255], [40, [255, 170, 17], 255], [45, [250, 116, 20], 255], [50, [239, 53, 25], 255],
     [55, [221, 28, 23], 255], [60, [198, 17, 21], 255], [65, [174, 10, 18], 255], [70, [150, 5, 15], 255]];
+  /* Rain palettes. "current" is STOPS above (14 flat bands). "bright" is a candidate on its own original stops, shown only on
+     preview hosts for comparison: the same green -> yellow -> orange -> red order, no blue (snow's) and no purple or pink (the
+     sleet and freezing-rain report markers'). Colours run smoothly between stops (no band edges), weak returns (5-10 dBZ) are a
+     brighter, more saturated green than "current" at about the same opacity, so they stand out on both basemaps and roads keep
+     most of their contrast under them (see tests/threats-radar.test.js), 20-34 dBZ brighten steadily so 35 dBZ arrives already near yellow (no flash), and 65 dBZ+ cores turn warm white
+     inside their dark-red ring. Only the colours change: the same scan, threshold, opacity and snow ramp. */
+  const BRIGHT_STOPS = [
+    [5, [50, 190, 50], 160], [10, [52, 184, 40], 186], [15, [56, 190, 36], 210], [20, [66, 204, 40], 228], [25, [100, 216, 40], 242],
+    [30, [164, 222, 32], 250], [35, [240, 220, 24], 255], [40, [252, 168, 22], 255], [45, [244, 108, 24], 255], [50, [228, 46, 28], 255],
+    [55, [192, 26, 20], 255, [142, 14, 10]], [60, [118, 8, 6], 255, [100, 5, 4]], [65, [252, 232, 214], 255, [255, 250, 244]], [75, [255, 250, 244], 255]];
+  const RAIN_PALETTES = { current: "Current", bright: "Bright (candidate)" };
   const THRESHOLD = 5, OPACITY = 0.7; // the starting opacity; the page lets the viewer change it (Layers → Radar) and remembers it
   /* the colour for a dBZ value: the last band whose lower bound it reaches; below the first band, transparent */
   function dbzToRgba(dbz) { let c = null; for (const s of STOPS) { if (dbz >= s[0]) c = s; else break; } return c ? { r: c[1][0], g: c[1][1], b: c[1][2], a: c[2] } : { r: 0, g: 0, b: 0, a: 0 }; }
+  /* the "bright" colour at a dBZ value: linear between stops (to a stop's own end colour when it has one); transparent below 5 */
+  function gradientRgba(dbz) { const G = BRIGHT_STOPS; if (!(dbz >= G[0][0])) return { r: 0, g: 0, b: 0, a: 0 };
+    for (let i = 0; i < G.length - 1; i++) { const s = G[i], n = G[i + 1]; if (dbz < n[0]) { const t = (dbz - s[0]) / (n[0] - s[0]), to = s[3] || n[1], l = (a, b) => Math.round(a + (b - a) * t);
+      return { r: l(s[1][0], to[0]), g: l(s[1][1], to[1]), b: l(s[1][2], to[2]), a: l(s[2], n[2]) }; } }
+    const z = G[G.length - 1]; return { r: z[1][0], g: z[1][1], b: z[1][2], a: z[2] }; }
+  /* a rain colour under a palette id; an unknown id is "current" */
+  const rainRgba = (dbz, pid) => (pid === "bright" ? gradientRgba(dbz) : dbzToRgba(dbz));
   const indexDbz = (i) => i * 0.5 - 32; // IEM's documented lcref lookup: index 0 = -32 dBZ, 64 = 0 dBZ
   /* index -> RGBA, honouring the source's own transparency (tRNS) as Predictable does */
-  function palette(alpha, threshold = THRESHOLD) {
+  function palette(alpha, threshold = THRESHOLD, pid = "current") {
     const lut = new Uint8Array(256 * 4);
-    for (let i = 0; i < 256; i++) { const dbz = indexDbz(i); if (dbz < threshold || !alpha[i]) continue; const c = dbzToRgba(dbz); if (!c.a) continue;
+    for (let i = 0; i < 256; i++) { const dbz = indexDbz(i); if (dbz < threshold || !alpha[i]) continue; const c = rainRgba(dbz, pid); if (!c.a) continue;
       lut[i * 4] = c.r; lut[i * 4 + 1] = c.g; lut[i * 4 + 2] = c.b; lut[i * 4 + 3] = Math.round(c.a * alpha[i] / 255); }
     return lut;
   }
@@ -162,18 +180,20 @@
   }
   /* the snow ramp on the same dBZ bands as the rain legend, so the two bars line up */
   const snowLegend = () => STOPS.map(([v]) => { let c = SNOW_STOPS[0]; for (const s of SNOW_STOPS) if (v >= s[0]) c = s; return { dbz: v, rgba: `rgba(${c[1][0]},${c[1][1]},${c[1][2]},${(c[2] / 255).toFixed(3)})` }; });
-  const legend = () => STOPS.map(([v, c, a]) => ({ dbz: v, rgba: `rgba(${c[0]},${c[1]},${c[2]},${(a / 255).toFixed(3)})` }));
+  /* the legend: the colour each band's value is drawn with under the palette (the same function the tiles use) */
+  const legend = (pid) => STOPS.map(([v, c, a]) => { if (pid === "bright") { const g = gradientRgba(v + 0.25); c = [g.r, g.g, g.b]; a = g.a; } return { dbz: v, rgba: `rgba(${c[0]},${c[1]},${c[2]},${(a / 255).toFixed(3)})` }; });
 
   /* ---------- in the browser: a worker holds the grid and draws tiles; the page asks for tiles through the lcref:// protocol ---------- */
   function workerSource() {
     return `"use strict";
-      const indexDbz = ${indexDbz.toString()}; const STOPS = ${JSON.stringify(STOPS)}; const THRESHOLD = ${THRESHOLD};
-      ${dbzToRgba.toString()} ${palette.toString()} ${decodeIndexedPng.toString()} ${renderTile.toString()}
+      const indexDbz = ${indexDbz.toString()}; const STOPS = ${JSON.stringify(STOPS)}, BRIGHT_STOPS = ${JSON.stringify(BRIGHT_STOPS)}; const THRESHOLD = ${THRESHOLD};
+      ${dbzToRgba.toString()} ${gradientRgba.toString()} const rainRgba = ${rainRgba.toString()}; ${palette.toString()} ${decodeIndexedPng.toString()} ${renderTile.toString()}
       const inflate = async (z) => new Uint8Array(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
-      let grid = null, lut = null;
+      let grid = null, lut = null, pal = "current";
       onmessage = async (e) => { const m = e.data;
         try {
-          if (m.type === "load") { const t0 = performance.now(); const g = await decodeIndexedPng(new Uint8Array(m.png), inflate); grid = Object.assign(g, m.world); lut = palette(g.alpha, THRESHOLD);
+          if (m.type === "palette") { pal = m.palette; if (grid) lut = palette(grid.alpha, THRESHOLD, pal); postMessage({ id: m.id, ok: true }); }
+          else if (m.type === "load") { if (m.palette) pal = m.palette; const t0 = performance.now(); const g = await decodeIndexedPng(new Uint8Array(m.png), inflate); grid = Object.assign(g, m.world); lut = palette(g.alpha, THRESHOLD, pal);
             postMessage({ id: m.id, ok: true, decodeMs: Math.round(performance.now() - t0), width: g.width, height: g.height }); }
           else if (m.type === "tile") { if (!grid) throw Error("no radar grid yet"); const t0 = performance.now(); const rgba = renderTile(grid, lut, m.z, m.x, m.y);
             const c = new OffscreenCanvas(256, 256); c.getContext("2d").putImageData(new ImageData(rgba, 256, 256), 0, 0);
@@ -184,22 +204,23 @@
   /* the precipitation-type worker: holds the reflectivity grid and the PrecipFlag grid of the same minute, draws combined tiles */
   function ptypeWorkerSource() {
     return `"use strict";
-      const indexDbz = ${indexDbz.toString()}; const STOPS = ${JSON.stringify(STOPS)}, SNOW_STOPS = ${JSON.stringify(SNOW_STOPS)}, THRESHOLD = ${THRESHOLD};
+      const indexDbz = ${indexDbz.toString()}; const STOPS = ${JSON.stringify(STOPS)}, BRIGHT_STOPS = ${JSON.stringify(BRIGHT_STOPS)}, SNOW_STOPS = ${JSON.stringify(SNOW_STOPS)}, THRESHOLD = ${THRESHOLD};
       const PTYPE = ${JSON.stringify(PTYPE)}, NO_PRECIP = ${NO_PRECIP}, NO_COVERAGE = ${NO_COVERAGE}, HATCH = ${JSON.stringify(HATCH)}, UNKNOWN = ${JSON.stringify(UNKNOWN)};
       const CLS_REFL = ${CLS_REFL}, CLS_NOCOV = ${CLS_NOCOV}, CLS_UNKNOWN = ${CLS_UNKNOWN}, CLS_SNOW = ${CLS_SNOW};
       const gribValue = ${gribValue.toString()};
-      ${dbzToRgba.toString()} ${palette.toString()} ${snowPalette.toString()} ${ptypeClasses.toString()} ${parsePrecipFlag.toString()} ${decodeIndexedPng.toString()} ${renderPtypeTile.toString()}
+      ${dbzToRgba.toString()} ${gradientRgba.toString()} const rainRgba = ${rainRgba.toString()}; ${palette.toString()} ${snowPalette.toString()} ${ptypeClasses.toString()} ${parsePrecipFlag.toString()} ${decodeIndexedPng.toString()} ${renderPtypeTile.toString()}
       const unz = (kind) => async (z) => new Uint8Array(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream(kind))).arrayBuffer());
-      let ref = null, lut = null, snow = null, pf = null, cls = null, theme = "dark";
+      let ref = null, lut = null, snow = null, pf = null, cls = null, theme = "dark", pal = "current";
       const pat = () => ({ hatch: HATCH[theme === "light" ? "light" : "dark"] });
       onmessage = async (e) => { const m = e.data;
         try {
           if (m.type === "theme") { theme = m.theme; postMessage({ id: m.id, ok: true }); }
-          else if (m.type === "load") { if (m.theme) theme = m.theme; const t0 = performance.now();
+          else if (m.type === "palette") { pal = m.palette; if (ref) lut = palette(ref.alpha, THRESHOLD, pal); postMessage({ id: m.id, ok: true }); }
+          else if (m.type === "load") { if (m.theme) theme = m.theme; if (m.palette) pal = m.palette; const t0 = performance.now();
             const g = await decodeIndexedPng(new Uint8Array(m.png), unz("deflate")), f = parsePrecipFlag(await unz("gzip")(new Uint8Array(m.gz))), q = await decodeIndexedPng(f.png, unz("deflate"));
             const w = m.world, near = (a, b) => Math.abs(a - b) < 1e-6;
             if (g.width !== q.width || g.height !== q.height || !near(w.dx, f.world.dx) || !near(w.dy, f.world.dy) || !near(w.firstLon, f.world.firstLon) || !near(w.firstLat, f.world.firstLat)) throw Error("the reflectivity and precipitation-type grids don't match");
-            ref = Object.assign(g, w); lut = palette(g.alpha, THRESHOLD); snow = snowPalette(g.alpha, THRESHOLD); pf = q; cls = ptypeClasses(f.scaling);
+            ref = Object.assign(g, w); lut = palette(g.alpha, THRESHOLD, pal); snow = snowPalette(g.alpha, THRESHOLD); pf = q; cls = ptypeClasses(f.scaling);
             const counts = new Uint32Array(256); for (const v of q.indices) counts[v]++;
             const codes = {}; for (let i = 0; i < 256; i++) if (counts[i]) codes[gribValue(i, f.scaling)] = counts[i];
             postMessage({ id: m.id, ok: true, pfScan: f.scan, decodeMs: Math.round(performance.now() - t0), width: g.width, height: g.height, codes }); }
@@ -215,7 +236,7 @@
   function createPtypeClient(opts = {}) {
     const base = String(opts.base || "").replace(/\/$/, "");
     const fetchFn = opts.fetch || ((u) => fetch(u, { cache: "no-store", signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(opts.timeoutMs || 15000) : undefined }));
-    const state = { scan: null, pfScan: null, checkedAt: null, error: null, unaligned: false, bytes: null, pfBytes: null, downloadMs: null, decodeMs: null, size: null, codes: null, unknown: [], tileMs: [], loads: 0, turnovers: 0, theme: opts.theme === "light" ? "light" : "dark" };
+    const state = { scan: null, pfScan: null, checkedAt: null, error: null, unaligned: false, bytes: null, pfBytes: null, downloadMs: null, decodeMs: null, size: null, codes: null, unknown: [], tileMs: [], loads: 0, turnovers: 0, theme: opts.theme === "light" ? "light" : "dark", palette: RAIN_PALETTES[opts.palette] ? opts.palette : "current" };
     let worker = null, seq = 0, pending = new Map(), loading = null;
     const call = (msg, transfer) => new Promise((res, rej) => { const id = ++seq; pending.set(id, { res, rej }); worker.postMessage({ ...msg, id }, transfer || []); });
     function ensureWorker() { if (worker) return; const url = URL.createObjectURL(new Blob([ptypeWorkerSource()], { type: "text/javascript" })); worker = new Worker(url);
@@ -237,7 +258,7 @@
         if (r.status === 404) { state.unaligned = true; const e = Error("no precipitation-type scan for the radar scan of " + new Date(scan).toISOString().slice(11, 16) + " UTC yet"); e.unaligned = true; throw e; }
         if (!r.ok) throw Error("MRMS precipitation type HTTP " + r.status);
         const gz = await r.arrayBuffer(); state.downloadMs = Math.round(performance.now() - t0); state.bytes = png.byteLength; state.pfBytes = gz.byteLength;
-        ensureWorker(); const d = await call({ type: "load", png, world: parseWorldFile(wld), gz, theme: state.theme }, [png, gz]);
+        ensureWorker(); const d = await call({ type: "load", png, world: parseWorldFile(wld), gz, theme: state.theme, palette: state.palette }, [png, gz]);
         if (d.pfScan !== scan) { state.unaligned = true; throw Error("precipitation-type scan " + new Date(d.pfScan).toISOString() + " doesn't match the radar scan " + new Date(scan).toISOString()); }
         const known = new Set([0, -3, ...PTYPE.map((c) => c[0])]);
         Object.assign(state, { scan, pfScan: d.pfScan, unaligned: false, decodeMs: d.decodeMs, size: d.width + "x" + d.height, codes: d.codes, unknown: Object.keys(d.codes).map(Number).filter((c) => !known.has(c)), error: null }); state.loads++;
@@ -253,12 +274,14 @@
     function dispose() { if (worker) { worker.terminate(); worker = null; } for (const p of pending.values()) p.rej(Error("stopped")); pending.clear(); state.scan = null; }
     /* the no-coverage stripes follow the basemap theme; a new theme is a new tile URL, so the map redraws */
     async function setTheme(th) { th = th === "light" ? "light" : "dark"; if (th === state.theme) return false; state.theme = th; if (worker) await call({ type: "theme", theme: th }); return true; }
-    return { state, refresh, tile, dispose, setTheme, tileUrl: () => "ptype://{z}/{x}/{y}?t=" + state.scan + "&th=" + state.theme };
+    /* a rain palette is a new tile URL too; the decoded scan is kept, so the comparison is on the same scan */
+    async function setPalette(pid) { pid = RAIN_PALETTES[pid] ? pid : "current"; if (pid === state.palette) return false; state.palette = pid; if (worker) await call({ type: "palette", palette: pid }); return true; }
+    return { state, refresh, tile, dispose, setTheme, setPalette, tileUrl: () => "ptype://{z}/{x}/{y}?t=" + state.scan + "&th=" + state.theme + "&p=" + state.palette };
   }
   function createClient(opts = {}) {
     /* 15 s per request, as Predictable (source.ts AbortSignal.timeout(15_000)): a slow IEM falls back to NOAA's tiles and retries next minute */
     const fetchFn = opts.fetch || ((u) => fetch(u, { cache: "no-store", signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(opts.timeoutMs || 15000) : undefined }));
-    const state = { scan: null, checkedAt: null, error: null, bytes: null, downloadMs: null, decodeMs: null, size: null, tileMs: [], loads: 0 };
+    const state = { scan: null, checkedAt: null, error: null, bytes: null, downloadMs: null, decodeMs: null, size: null, tileMs: [], loads: 0, palette: RAIN_PALETTES[opts.palette] ? opts.palette : "current" };
     let worker = null, seq = 0, pending = new Map(), loading = null;
     const call = (msg, transfer) => new Promise((res, rej) => { const id = ++seq; pending.set(id, { res, rej }); worker.postMessage({ ...msg, id }, transfer || []); });
     function ensureWorker() { if (worker) return; const url = URL.createObjectURL(new Blob([workerSource()], { type: "text/javascript" })); worker = new Worker(url);
@@ -279,7 +302,7 @@
           scan = after; state.turnovers = (state.turnovers || 0) + 1;
         }
         state.downloadMs = Math.round(performance.now() - t0); state.bytes = png.byteLength;
-        ensureWorker(); const r = await call({ type: "load", png, world: parseWorldFile(wld) }, [png]);
+        ensureWorker(); const r = await call({ type: "load", png, world: parseWorldFile(wld), palette: state.palette }, [png]);
         Object.assign(state, { scan, decodeMs: r.decodeMs, size: r.width + "x" + r.height, error: null }); state.loads++;
         return true;
       })().catch((e) => { state.error = e.message; throw e; }).finally(() => { loading = null; });
@@ -292,8 +315,9 @@
       return { data: r.png };
     }
     function dispose() { if (worker) { worker.terminate(); worker = null; } for (const p of pending.values()) p.rej(Error("stopped")); pending.clear(); state.scan = null; }
-    return { state, refresh, tile, dispose, tileUrl: () => "lcref://{z}/{x}/{y}?t=" + state.scan };
+    async function setPalette(pid) { pid = RAIN_PALETTES[pid] ? pid : "current"; if (pid === state.palette) return false; state.palette = pid; if (worker) await call({ type: "palette", palette: pid }); return true; }
+    return { state, refresh, tile, dispose, setPalette, tileUrl: () => "lcref://{z}/{x}/{y}?t=" + state.scan + "&p=" + state.palette };
   }
-  return { BASE, STOPS, THRESHOLD, OPACITY, dbzToRgba, indexDbz, palette, parseWorldFile, parseMeta, decodeIndexedPng, renderTile, legend, createClient,
+  return { BASE, STOPS, BRIGHT_STOPS, RAIN_PALETTES, gradientRgba, rainRgba, THRESHOLD, OPACITY, dbzToRgba, indexDbz, palette, parseWorldFile, parseMeta, decodeIndexedPng, renderTile, legend, createClient,
     PTYPE, NO_PRECIP, NO_COVERAGE, SNOW_STOPS, HATCH, UNKNOWN, PTYPE_URL, gribValue, ptypeClasses, snowPalette, renderPtypeTile, pfStamp, parsePrecipFlag, snowLegend, createPtypeClient };
 });

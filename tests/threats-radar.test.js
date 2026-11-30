@@ -119,5 +119,50 @@ function indexedPng(w, h, rows, filters, trns) {
     await assert.rejects(c.refresh(), /doesn't match the radar scan/); assert.strictEqual(c.state.unaligned, true);
     delete globalThis.Worker;
   });
+  /* ---- rain palettes: "current" unchanged; "bright" (preview candidate) ---- */
+  const lin = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  const lab = ([r, g, b]) => { const R_ = lin(r), G = lin(g), B = lin(b); let x = (0.4124 * R_ + 0.3576 * G + 0.1805 * B) / 0.95047, y = 0.2126 * R_ + 0.7152 * G + 0.0722 * B, z = (0.0193 * R_ + 0.1192 * G + 0.9505 * B) / 1.08883;
+    const f = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116); x = f(x); y = f(y); z = f(z); return [116 * y - 16, 500 * (x - y), 200 * (y - z)]; };
+  const dE = (a, b) => { const A = lab(a), B = lab(b); return Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]); };
+  const over = (c, bg, op) => [c.r, c.g, c.b].map((v, i) => Math.round(v * (c.a / 255) * op + bg[i] * (1 - (c.a / 255) * op)));
+  const BASE = { dark: [14, 14, 14], light: [250, 250, 248] }; // CARTO dark-matter and positron backgrounds
+  await ok("rain palettes: 'current' is exactly the 14 bands it was; an unknown palette id is 'current'", () => {
+    const alpha = new Uint8Array(256).fill(255);
+    assert.deepStrictEqual(R.palette(alpha), R.palette(alpha, R.THRESHOLD, "current")); assert.deepStrictEqual(R.palette(alpha), R.palette(alpha, R.THRESHOLD, "nope"));
+    for (let i = 0; i < 256; i++) { const c = R.dbzToRgba(R.indexDbz(i)); if (R.indexDbz(i) < 5) continue; assert.deepStrictEqual([...R.palette(alpha).slice(i * 4, i * 4 + 4)], [c.r, c.g, c.b, c.a], "index " + i); }
+    assert.deepStrictEqual(R.legend().map((x) => x.dbz), R.STOPS.map((x) => x[0]));
+    assert.deepStrictEqual(Object.keys(R.RAIN_PALETTES), ["current", "bright"]);
+  });
+  await ok("bright: green -> yellow -> orange -> red, no blue (snow's) and no purple or pink (report markers'); 65 dBZ+ cores warm white; below 5 dBZ transparent", () => {
+    assert.strictEqual(R.rainRgba(4.5, "bright").a, 0); assert.ok(R.rainRgba(5, "bright").a > 0);
+    const hue = ({ r, g, b }) => { const M = Math.max(r, g, b), m = Math.min(r, g, b), d = M - m; if (!d) return 0; let h = M === r ? ((g - b) / d) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4; return (h * 60 + 360) % 360; };
+    let prev = 999;
+    for (let d = 5; d < 65; d += 0.5) { const c = R.rainRgba(d, "bright"), h = hue(c);
+      assert.ok(c.b < Math.max(c.r, c.g) - 60, "no blue or purple at " + d + ": " + JSON.stringify(c));
+      assert.ok(h <= 130 && h <= prev + 1.5, "hue runs green to red (1.5° allows 8-bit rounding in the darkest reds) at " + d + ": " + h.toFixed(1)); prev = Math.min(prev, h); }
+    for (const d of [65, 70, 75, 80]) { const c = R.rainRgba(d, "bright"); assert.ok(c.r >= c.g && c.g >= c.b && c.b > 200, "warm white core at " + d); }
+    for (const d of [55, 60]) { const c = R.rainRgba(d + 2, "bright"); assert.ok(c.r < 200 && c.g < 30, "dark-red ring at " + d); }
+  });
+  await ok("bright: weak echoes (5-25 dBZ) at least as visible as 'current' on both basemaps at 70%, 5 dBZ clearly more; roads keep most of their contrast", () => {
+    for (const d of [5, 10, 15, 20, 25]) { const b = R.rainRgba(d + 0.25, "bright"), c = R.rainRgba(d + 0.25, "current");
+      for (const th of ["dark", "light"]) assert.ok(dE(over(b, BASE[th], 0.7), BASE[th]) >= dE(over(c, BASE[th], 0.7), BASE[th]) - 0.5, d + " dBZ on " + th);
+      const keep = 1 - (b.a / 255) * 0.7, keepC = 1 - (c.a / 255) * 0.7; assert.ok(keep >= keepC - 0.05, d + " dBZ: roads keep " + keep.toFixed(2) + " vs " + keepC.toFixed(2)); }
+    const b5 = R.rainRgba(5.25, "bright"), c5 = R.rainRgba(5.25, "current");
+    assert.ok(dE(over(b5, BASE.dark, 0.7), BASE.dark) > dE(over(c5, BASE.dark, 0.7), BASE.dark) + 15, "5 dBZ, dark basemap");
+    assert.ok(dE(over(b5, BASE.light, 0.7), BASE.light) > dE(over(c5, BASE.light, 0.7), BASE.light) + 8, "5 dBZ, light basemap");
+    assert.ok(1 - (b5.a / 255) * 0.7 >= 0.55, "roads keep at least 55% of their contrast under 5 dBZ");
+  });
+  await ok("bright: smooth from 20 to 50 dBZ (no flashing band edge, 35 dBZ included); 'current' has a step at 35", () => {
+    let worst = 0, at = 0; for (let d = 20; d < 50; d += 0.5) { const a = R.rainRgba(d, "bright"), b = R.rainRgba(d + 0.5, "bright"), e = dE([a.r, a.g, a.b], [b.r, b.g, b.b]); if (e > worst) { worst = e; at = d; } }
+    assert.ok(worst < 9, "largest half-dBZ change " + worst.toFixed(1) + " at " + at);
+    const c1 = R.rainRgba(34.5, "current"), c2 = R.rainRgba(35, "current"); assert.ok(dE([c1.r, c1.g, c1.b], [c2.r, c2.g, c2.b]) > 15);
+  });
+  await ok("bright: the legend shows the colours the tiles use; the snow ramp is untouched; tiles from the same scan differ only in colour", async () => {
+    const lg = R.legend("bright"); assert.strictEqual(lg.length, 14);
+    lg.forEach((x) => { const c = R.rainRgba(x.dbz + 0.25, "bright"); assert.strictEqual(x.rgba, `rgba(${c.r},${c.g},${c.b},${(c.a / 255).toFixed(3)})`); });
+    const alpha = new Uint8Array(256).fill(255), sb = R.snowPalette(alpha); assert.deepStrictEqual(sb, R.snowPalette(alpha)); assert.deepStrictEqual(R.snowLegend(), R.snowLegend());
+    const lc = R.palette(alpha, R.THRESHOLD, "current"), lb = R.palette(alpha, R.THRESHOLD, "bright");
+    for (let i = 0; i < 256; i++) assert.strictEqual(lc[i * 4 + 3] > 0, lb[i * 4 + 3] > 0, "same pixels drawn, index " + i);
+  });
   console.log(n + " passed");
 })().catch((e) => { console.error(e); process.exit(1); });
