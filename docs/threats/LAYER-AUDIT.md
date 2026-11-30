@@ -25,7 +25,7 @@ No page errors. All shots and `shots.json` are listed in `docs/threats/layer-aud
    - On Active now and in every archive it shows about 30 rows: every warning type, all SPC categories, flooding, heat/cold, winter… That happens even when the map shows a single watch or nothing at all.
    - It covers about a quarter of the desktop map, and the row you need is easy to miss.
    - The Day views already show only their two outlooks, which is the right model.
-3. **Gauges flood the map** (`live-day1-all-*`, `live-active-all-*`).
+3. **Air-quality monitors flood the map** (`live-day1-all-*`, `live-active-all-*`; corrected: these are AirNow monitors reading "Good", not river gauges, which already appear only from regional zoom).
    - With Flooding on, over a thousand "below flood stage" gauges are drawn as bright green dots coast to coast.
    - That is the loudest thing on the map, and it means "nothing is happening".
    - Wildfire labels ("Willow · 7,359 ac", "Benson · 0 ac") add clutter; a 0-acre fire gets a label.

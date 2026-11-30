@@ -70,6 +70,13 @@
 .tx-valid { background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px; font-size: 12.5px; color: var(--text); max-width: 100%; }
 .tx-valid b { font-weight: 700; }
 .tx-valid .z { color: var(--muted); font-family: var(--font-mono); font-size: 11.5px; margin-left: 4px; }
+/* the outlook key bar (broadcast style): the filled product's categories as coloured number chips, then the outlined product */
+.tx-key { pointer-events: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; background: color-mix(in srgb, var(--panel) 94%, transparent); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; font-size: 11.5px; font-weight: 700; color: var(--text); letter-spacing: .02em; max-width: 100%; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+.tx-key .kt { text-transform: uppercase; letter-spacing: .06em; font-size: 10.5px; color: var(--muted); margin-right: 2px; }
+.tx-key .k { display: inline-flex; align-items: center; gap: 5px; text-transform: uppercase; }
+.tx-key .k b { display: inline-grid; place-items: center; min-width: 20px; height: 18px; border-radius: 4px; color: #111; font-size: 11.5px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.35); }
+.tx-key .ks { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); font-weight: 600; margin-left: 4px; padding-left: 8px; border-left: 1px solid var(--line); }
+.tx-key .ko { display: inline-block; width: 12px; height: 10px; border: 2px solid; border-radius: 3px; }
 .tx-model { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px; font-size: 12.5px; }
 .tx-check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600; }
 .tx-hz { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
@@ -254,6 +261,8 @@
   .tx-lyrsum { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; vertical-align: bottom; }
   /* the "Next 7 days at … updated …" line repeats the sheet's own status lines: shown there only */
   .tx-valid { display: none; }
+  .tx-top > .tx-key { order: 3; flex-basis: 100%; font-size: 11px; padding: 3px 6px; gap: 3px 5px; }
+  .tx-key .kt { display: none; }
   /* the collapsed sheet keeps its lead lines (warnings first) and Details; the map-area switch and status lines show once it opens */
   .tx-panel[data-sheet="peek"] .tx-scope, .tx-panel[data-sheet="peek"] .tx-pstate { display: none; }
   .tx-panel-body { padding: 10px 12px 16px; }
