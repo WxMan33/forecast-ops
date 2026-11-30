@@ -805,23 +805,24 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
   .pv .pv-legend { font-size: 9pt; color: #333; margin: 8pt 0 0; }
   .pv .pv-src { font-size: 8.5pt; color: #444; border-top: 0; margin-top: 6pt; padding-top: 0; }
   /* fit steps (EventBriefingUI.fitPrint): applied only to a page that would otherwise spill onto another sheet.
-     Step 1 keeps "Reaches N mph venue limit" on the gust value's line: the gust column takes width from Phase and Lightning. */
+     Step 1 keeps "Reaches N mph venue limit" on the gust value's line: the gust column takes width from Phase and Lightning,
+     only when the table carries such a note (.pv-gustnotes); without one, Phase keeps its width so its names don't wrap. */
   .pv .pv-fit1 .pv-hours td small, .pv .pv-fit2 .pv-hours td small, .pv .pv-fit3 .pv-hours td small { display: inline; margin-left: 3pt; font-size: 7.5pt; }
-  .pv .pv-fit1 .pv-hours:not(.pv-snowy) col:nth-child(1), .pv .pv-fit2 .pv-hours:not(.pv-snowy) col:nth-child(1), .pv .pv-fit3 .pv-hours:not(.pv-snowy) col:nth-child(1) { width: 13% !important; }
-  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours:not(.pv-snowy) col:nth-child(2) { width: 14% !important; }
-  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours:not(.pv-snowy) col:nth-child(3) { width: 8% !important; }
-  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours:not(.pv-snowy) col:nth-child(4) { width: 9% !important; }
-  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours:not(.pv-snowy) col:nth-child(5) { width: 10% !important; }
-  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours:not(.pv-snowy) col:nth-child(6) { width: 34% !important; }
-  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours:not(.pv-snowy) col:nth-child(7) { width: 12% !important; }
-  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours.pv-snowy col:nth-child(1) { width: 12% !important; }
-  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours.pv-snowy col:nth-child(2) { width: 12% !important; }
-  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours.pv-snowy col:nth-child(3) { width: 8% !important; }
-  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours.pv-snowy col:nth-child(4) { width: 9% !important; }
-  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours.pv-snowy col:nth-child(5) { width: 9% !important; }
-  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours.pv-snowy col:nth-child(6) { width: 8% !important; }
-  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours.pv-snowy col:nth-child(7) { width: 31% !important; }
-  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours.pv-snowy col:nth-child(8) { width: 11% !important; }
+  .pv .pv-fit1 .pv-hours.pv-gustnotes:not(.pv-snowy) col:nth-child(1), .pv .pv-fit2 .pv-hours.pv-gustnotes:not(.pv-snowy) col:nth-child(1), .pv .pv-fit3 .pv-hours.pv-gustnotes:not(.pv-snowy) col:nth-child(1) { width: 13% !important; }
+  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours.pv-gustnotes:not(.pv-snowy) col:nth-child(2) { width: 14% !important; }
+  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours.pv-gustnotes:not(.pv-snowy) col:nth-child(3) { width: 8% !important; }
+  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours.pv-gustnotes:not(.pv-snowy) col:nth-child(4) { width: 9% !important; }
+  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours.pv-gustnotes:not(.pv-snowy) col:nth-child(5) { width: 10% !important; }
+  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours.pv-gustnotes:not(.pv-snowy) col:nth-child(6) { width: 34% !important; }
+  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours.pv-gustnotes:not(.pv-snowy) col:nth-child(7) { width: 12% !important; }
+  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours.pv-gustnotes.pv-snowy col:nth-child(1) { width: 12% !important; }
+  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours.pv-gustnotes.pv-snowy col:nth-child(2) { width: 12% !important; }
+  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours.pv-gustnotes.pv-snowy col:nth-child(3) { width: 8% !important; }
+  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours.pv-gustnotes.pv-snowy col:nth-child(4) { width: 9% !important; }
+  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours.pv-gustnotes.pv-snowy col:nth-child(5) { width: 9% !important; }
+  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours.pv-gustnotes.pv-snowy col:nth-child(6) { width: 8% !important; }
+  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours.pv-gustnotes.pv-snowy col:nth-child(7) { width: 31% !important; }
+  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours.pv-gustnotes.pv-snowy col:nth-child(8) { width: 11% !important; }
   .pv .pv-fit1.pv-p1 { line-height: 1.25; }
   .pv .pv-fit1 .pv-nws { font-size: 10pt; }
   .pv .pv-fit1 .pv-section { margin-top: 5px !important; }
@@ -1204,3 +1205,30 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .ev-gap .ev-gapwhy { margin-top: 4px; }
 .ev-gap .ev-gapwhy summary { cursor: pointer; color: var(--muted); }
 .ev-gap .ev-gapwhy ul { margin: 4px 0 0; padding-left: 18px; }
+
+/* printout page 2: the hourly outlook bars sit above the table; on a dense page (more than 16 hours) the bars are shorter so
+   the chart, the short callouts and a full day of hours stay on one sheet */
+@media print {
+  .pv .pv-chart-h { margin: 6pt 0 2pt; }
+  .pv-dense .at-track { height: 12pt; } .pv-dense .at-sched { height: 11pt; } .pv-dense .at-lightning { height: 8pt; } .pv-dense .at-p2 { height: 8pt; }
+  .pv-dense .at-row + .at-row { margin-top: 1pt; }
+  .pv-dense .pv-watch { padding-top: 3pt; padding-bottom: 3pt; }
+}
+/* the fit steps (EventBriefingUI.fitPrint) also tighten the new page 2 parts before the table: shorter bars, then the chart
+   heading and the page-1 pointer give way; the table, the hours-shown coverage note and the legend keep their content */
+@media print {
+  .pv :is(.pv-fit2, .pv-fit3) .at-track { height: 10pt; } .pv :is(.pv-fit2, .pv-fit3) .at-sched { height: 10pt; }
+  .pv :is(.pv-fit2, .pv-fit3) .at-lightning { height: 7pt; } .pv :is(.pv-fit2, .pv-fit3) .at-p2 { height: 7pt; }
+  .pv :is(.pv-fit2, .pv-fit3) .at-axis { height: 8pt; font-size: 6.5pt; } .pv :is(.pv-fit2, .pv-fit3) .at-key { margin-top: 1pt; }
+  .pv :is(.pv-fit2, .pv-fit3) .at-row + .at-row { margin-top: 1pt; }
+  .pv .pv-fit3 .pv-chart-h, .pv .pv-fit3 .pv-watch-more { display: none; }
+  .pv .pv-fit3 .pv-watch { margin: 2pt 0 3pt; padding: 2pt 6pt; }
+  .pv .pv-fit3 .pv-watch ul { margin: 0; }
+}
+@media print {
+  .pv .pv-fit3 .at-p2row { display: none; } /* the hours-shown note above the table says the same */
+  .pv .pv-fit3 .pv-legend { margin-top: 3pt; } .pv .pv-fit3 .pv-src { margin-top: 1pt; margin-bottom: 0; }
+  .pv .pv-dense.pv-fit3 .at { margin: 1pt 0 2pt; }
+  /* last step for long, windy events: tighter rows (text stays 9 pt) so the chart and 24 rows share page 2 */
+  .pv .pv-dense.pv-fit3 .pv-hours td, .pv .pv-dense.pv-fit3 .pv-hours th { padding-top: 0.8pt; padding-bottom: 0.8pt; line-height: 1.12; }
+}

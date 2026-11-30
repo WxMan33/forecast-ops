@@ -53,6 +53,13 @@ const g = E.fromCalendar({ id: "abc", etag: "e1", summary: "FC Cincinnati vs. Te
 eq([g.venueId, g.times.gates, g.times.teardown, (({ kind, calendarId, eventId, etag }) => ({ kind, calendarId, eventId, etag }))(g.source)], ["vn_t", "2026-11-28T18:00", "2026-11-28T23:30", { kind: "calendar", calendarId: "primary", eventId: "abc", etag: "e1" }], "a calendar event at a saved venue gets that venue's defaults");
 const u = E.fromCalendar({ id: "x", summary: "Away match", location: "Somewhere Field", start: { dateTime: "2026-12-01T18:00:00-06:00", timeZone: "America/Chicago" }, end: { dateTime: "2026-12-01T20:00:00-06:00" } }, venues);
 eq([u.loc.lat, E.statusOf(u, {}).key, u.times.start], [null, "venue", "2026-12-01T18:00"], "unknown location: venue needs confirmation, times kept in the event's zone");
+/* gust limit provenance: a venue's own limit is the venue's; with none, the 25 mph standard stands in and is flagged as such */
+eq([g.gust, g.gustStd], [30, undefined], "calendar event at a venue with its own gust limit uses it (not flagged as the standard)");
+eq([u.gust, u.gustStd], [25, true], "calendar event without a venue limit: 25 mph standard, flagged so the printout can call it the default");
+{ const kept = E.saveEvent({ ...u }); eq(E.getEvent(kept.id).gustStd, true, "the standard-limit flag survives saving and reloading");
+  eq(E.confirmVenue(u, venues[0]).gustStd, undefined, "confirming a venue with its own limit clears the flag");
+  eq(E.confirmVenue(u, { ...venues[0], defaults: { setup: 240, gates: 90, teardown: 120 } }).gustStd, true, "confirming a venue without a limit keeps the standard flagged");
+  E.removeEvent(kept.id); }
 eq(E.fromCalendar({ id: "d", summary: "Holiday", start: { date: "2026-12-25" }, end: { date: "2026-12-26" } }, venues), null, "all-day items are skipped");
 
 

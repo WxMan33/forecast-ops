@@ -116,6 +116,9 @@ eq(dw.find((w) => w.key === "teardown").endLocal.slice(0, 16), "2026-11-13T02:30
 const back = S.eventFromParam(S.eventToParam(den), C);
 eq([back.tz, back.times.end, back.loc.name], ["America/Denver", "2026-11-13T01:00", "Red Rocks"], "event survives a link round trip");
 eq(S.eventFromParam("{not json", C), null, "a broken link is ignored");
+{ const noG = S.eventFromParam(JSON.stringify({ n: "No limit", v: den.loc, z: den.tz, t: den.times }), C), withG = S.eventFromParam(S.eventToParam({ ...den, gust: 30 }), C);
+  eq([noG.gust, noG.gustStd, withG.gust, withG.gustStd], [25, true, 30, undefined], "a link without a gust limit uses the 25 mph standard, flagged; a shared limit is kept as the venue's");
+  eq(S.eventFromParam(S.eventToParam(noG), C).gustStd, true, "the standard stays flagged through another link round trip"); }
 const s2 = S.sampleEvent(C, now, "America/Denver", 1, { name: "Denver, CO", lat: 39.74, lon: -104.98 });
 eq([s2.loc.name, s2.tz, C.event.validate(s2).length], ["Denver, CO", "America/Denver", 0], "sample event at another city uses its venue and time zone");
 

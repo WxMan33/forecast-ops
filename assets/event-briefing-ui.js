@@ -153,7 +153,7 @@
   }
   /* Four aligned rows on one time axis. Kept deliberately plain: a bar per hour, darker where that hour needs
      attention (the briefing's own hourly rule; gusts at or above the venue limit), hatched where there is no data. */
-  function attentionHtml(A, { tz, pageHours = null, idPrefix = 'at', interactive = false } = {}) {
+  function attentionHtml(A, { tz, pageHours = null, idPrefix = 'at', interactive = false, defaultLimit = false } = {}) {
     const s = A.startMs, e = A.endMs, span = e - s, pr = idPrefix === 'pv'; // the printout keeps its established pv-time-* hooks
     if (!(span > 0)) return '';
     const pos = ms => 100 * (Math.max(s, Math.min(e, ms)) - s) / span;
@@ -174,19 +174,23 @@
     const midnights = []; for (let m = Math.ceil(s / H) * H + H; m < e; m += H) if (dayKey(m, tz) !== dayKey(m - H, tz)) midnights.push(m);
     /* ticks: schedule changes, midnights and the end, thinned so labels never collide or run off the page */
     const cand = [...A.phases.map(p => ({ ms: p.startMs, pri: 2 })), ...midnights.map(m => ({ ms: m, pri: 1, day: true })), { ms: e, pri: 3 }].sort((a, b) => a.ms - b.ms || b.pri - a.pri);
-    const kept = []; cand.forEach(c => { const p = pos(c.ms), prev = kept[kept.length - 1];
-      if (prev && p - pos(prev.ms) < 12) { if (c.pri > prev.pri && (kept.length > 1 || c.ms === e)) kept[kept.length - 1] = c; return; } kept.push(c); });
+    /* collisions are judged on each label's estimated extent, by its anchor (a start label runs right of its tick, an end
+       label left, the rest are centered); about 0.9% of the axis per character at the printed size, plus a small gap */
+    const ext = (c, first) => { const p = pos(c.ms), w = 0.9 * (c.day ? 11 : first ? 13 : 9), a = p >= 88 || c.ms === e ? 'end' : first || p <= 12 ? 'start' : 'mid';
+      return a === 'start' ? [p, p + w] : a === 'end' ? [p - w, p] : [p - w / 2, p + w / 2]; };
+    const kept = []; cand.forEach(c => { const prev = kept[kept.length - 1];
+      if (prev && ext(c, false)[0] - ext(prev, kept.length === 1)[1] < 1.5) { if (c.pri > prev.pri && (kept.length > 1 || c.ms === e)) kept[kept.length - 1] = c; return; } kept.push(c); });
     const ticks = kept.map((c, k) => { const p = pos(c.ms), cls = k === kept.length - 1 || p >= 88 ? 'end' : k === 0 || p <= 12 ? 'start' : 'mid';
       const lab = c.day ? shortDay(c.ms, tz) : `${k === 0 || dayKey(c.ms, tz) !== dayKey(kept[k - 1].ms, tz) ? shortDay(c.ms, tz).replace(/^\w+, /, '') + ' ' : ''}${clock(c.ms, tz)}`;
       return `<span class="${cls}" style="left:${p.toFixed(3)}%">${esc(lab)}</span>`; }).join('');
     const day = midnights.map(m => `<span class="at-midnight" style="left:${pos(m).toFixed(3)}%"></span>`).join('');
     const page2 = pageHours && pageHours.clipped ? `<div class="at-row at-p2row"><b>Page 2</b><div class="at-track at-p2"><span style="${box(pageHours.from, pageHours.to)}">hours on page 2</span></div></div>` : '';
     const row = (key, name, sub, extra = '') => `<div class="at-row" data-track="${key}"><b>${name}<small>${sub}</small></b><div class="at-track at-${key}">${day}${bars(key)}${extra}</div></div>`;
-    return `<figure class="at" id="${esc(idPrefix)}Tracks" aria-label="The event schedule with hourly rain chance, gusts against your ${A.limit} mph limit, and lightning potential on one time axis. What needs attention is listed after the graphic.">
+    return `<figure class="at" id="${esc(idPrefix)}Tracks" aria-label="The event schedule with hourly rain chance, gusts against ${defaultLimit ? `the ${A.limit} mph default limit (no venue limit saved)` : `your ${A.limit} mph limit`}, and lightning potential on one time axis. What needs attention is listed after the graphic.">
       <div class="at-rows">
       <div class="at-row" data-track="schedule"><b>Schedule</b><div class="at-track at-sched${pr ? '' : ' sch-bar'}">${phases}</div></div>
       ${row('rain', 'Rain', 'chance')}
-      ${row('wind', 'Gusts', `- - ${A.limit} mph limit`, limitPct <= 100 ? `<span class="at-limit" style="bottom:${limitPct.toFixed(1)}%"></span>` : '')}
+      ${row('wind', 'Gusts', `- - ${A.limit} mph ${defaultLimit ? 'default ' : ''}limit`, limitPct <= 100 ? `<span class="at-limit" data-limit="${A.limit}"${defaultLimit ? ' data-default=""' : ''} style="bottom:${limitPct.toFixed(1)}%"></span>` : '')}
       ${row('lightning', 'Lightning', 'forecast potential')}
       ${interactive ? `<div class="at-hitlayer"><span class="at-cursor" hidden></span>${inView.map((x) => `<button type="button" class="at-hb" data-hour="${x.ms}" style="${box(x.ms, x.ms + H)}" aria-label="${esc(hourWindow(x.ms, tz))}: rain ${x.rain.v == null ? 'no data' : Math.round(x.rain.v) + '%'}, gusts ${x.wind.v == null ? 'no data' : Math.round(x.wind.v) + ' mph'}, lightning potential ${x.lightning.v ? x.lightning.v.toLowerCase() : 'no data'}"></button>`).join('')}</div>` : ''}
       </div>
@@ -369,7 +373,7 @@
       const newDay = i === 0 || dayKey(ms, tz) !== dayKey(hours[i - 1], tz);
       const time = `${newDay ? `<span class="pv-day">${esc(shortDay(ms, tz))}</span>` : ''}${esc(a.hourText)}${a.showZone || i === 0 ? ` ${esc(a.zone)}` : ''}`;
       const pop = ok && Number.isFinite(h.pop) ? esc(cellText('pop', j)) : nd;
-      const gust = ok && Number.isFinite(h.gust) ? `${Math.round(h.gust)} mph${x.wind && x.wind.signal ? `<small>Reaches ${A.limit} mph venue limit</small>` : ''}` : nd;
+      const gust = ok && Number.isFinite(h.gust) ? `${Math.round(h.gust)} mph${x.wind && x.wind.signal ? `<small>Reaches ${A.limit} mph ${!ev.gust || ev.gustStd === true ? 'default' : 'venue'} limit</small>` : ''}` : nd;
       const lc = row('lightning') && row('lightning').cells[j], light = !ok || !lc || lc.state === 'missing' ? nd : esc(lc.state === 'concern' ? lc.text : 'Low');
       const rc = row('hz-rain') && row('hz-rain').cells[j], rainHit = !!(rc && rc.state === 'concern'), lightHit = !!(lc && lc.state === 'concern'), windHit = !!(x.wind && x.wind.signal);
       const amt = (v, d) => (ok && Number.isFinite(v) ? (v < 0.005 ? '0 in.' : `${v.toFixed(d)} in.`) : nd);
@@ -378,10 +382,15 @@
     const span1 = hours.length ? dateSpan(hours[0], hours[hours.length - 1] + H, tz) : 'No hours available';
     const p2 = `<section class="pv-page pv-p2${hours.length > 16 ? ' pv-dense' : ''}">
       <header class="pv-head"><div><span class="pv-kicker">Hour-by-hour forecast</span><h2 class="pv-title">${esc(name)}</h2><div class="pv-venue">${esc(ev.loc.name)}</div></div><div class="pv-iss"><b>Issued</b><br>${esc(issue)}</div></header>
-      <div class="pv-watch" data-watchbox><b>Watch for</b>${watch.length ? `<ul>${watch.map((l) => `<li data-key="${esc(l.key)}">${esc(l.text)}</li>`).join('')}</ul>` : `<p>${esc(gapTxt ? `${gapTxt}; no weather concern in the hours that have guidance.` : 'No weather concern for the event in the current forecast.')}</p>`}${amountsHtml}</div>
+      <h3 class="pv-section pv-chart-h">Hourly outlook</h3>
+      ${attentionHtml(A, { tz, idPrefix: 'pv', defaultLimit: !ev.gust || ev.gustStd === true, pageHours: clipped && hours.length ? { clipped: true, from: hours[0], to: hours[hours.length - 1] + H } : null })}
+      ${(() => { /* short callouts under the bars: what page 1 doesn't already say (the amounts, and what snow could stick); the plan lines themselves are on page 1 */
+        const winter = watch.filter((l) => l.key === 'winter'), concern = watch.some((l) => l.key !== 'winter');
+        const head = concern ? '' : `<p>${esc(gapTxt ? `${gapTxt}; no weather concern in the hours that have guidance.` : 'No weather concern for the event in the current forecast.')}</p>`;
+        return `<div class="pv-watch" data-watchbox><b>${concern ? 'Amounts and timing' : 'Watch for'}</b>${head}${amountsHtml}${winter.length ? `<ul>${winter.map((l) => `<li data-key="winter">${esc(l.text)}</li>`).join('')}</ul>` : ''}${concern ? '<p class="pv-watch-more">What to plan for is on page 1.</p>' : ''}</div>`; })()}
       <p class="pv-hours-window" data-page-hours="${PH.start}-${PH.start + PH.count}"><b>Hours shown:</b> ${esc(span1)}${clipped ? `<br><b>${PH.fromStart ? 'First 24 hours only' : `24 of ${PH.total} planning hours`}</b>${PH.fromStart ? ` (24 of ${PH.total})` : ', chosen to include the first concern on page 1'}; open the briefing for the rest.` : ''}</p>
-      <table class="pv-t pv-hours${snowy ? ' pv-snowy' : ''}"><colgroup><col style="width:14%"><col style="width:${snowy ? 17 : 20}%"><col style="width:9%"><col style="width:11%"><col style="width:${snowy ? 10 : 12}%">${snowy ? '<col style="width:9%">' : ''}<col style="width:${snowy ? 16 : 19}%"><col style="width:${snowy ? 14 : 15}%"></colgroup><thead><tr><th>Local time</th><th>Phase</th><th>Temp</th><th>Rain chance</th><th>Rain amount</th>${snowy ? '<th>Snow</th>' : ''}<th>Wind gusts</th><th>Lightning</th></tr></thead><tbody>${body}</tbody></table>
-      <p class="pv-legend">Times are the venue's local time (${esc(tz)}). ${V.custom ? 'Rain chance, rain amount and gusts are for the hour ending at the time shown (4 PM: 3 to 4 PM); temperature is at that time. Phase names the time slot that hour falls in; “Between slots” hours are not in the event totals.' : 'Rain chance is the chance of rain at the venue in that hour; rain amount is how much is forecast to fall in that hour.'}${snowy ? ' Snow is forecast snowfall in that hour, before melting.' : ''} Lightning is forecast potential, not detected lightning; low is not zero. Marked rows are hours with a weather concern. “No data” means no forecast was available for that hour, not zero.${gap ? ` ${esc(gap)}` : ''}</p>
+      <table class="pv-t pv-hours${snowy ? ' pv-snowy' : ''}${hours.some((ms, i) => { const x = A.hours[i + off]; return x && x.wind && x.wind.signal; }) ? ' pv-gustnotes' : ''}"><colgroup><col style="width:14%"><col style="width:${snowy ? 17 : 20}%"><col style="width:9%"><col style="width:11%"><col style="width:${snowy ? 10 : 12}%">${snowy ? '<col style="width:9%">' : ''}<col style="width:${snowy ? 16 : 19}%"><col style="width:${snowy ? 14 : 15}%"></colgroup><thead><tr><th>Local time</th><th>Phase</th><th>Temp</th><th>Rain chance</th><th>Rain amount</th>${snowy ? '<th>Snow</th>' : ''}<th>Wind gusts</th><th>Lightning</th></tr></thead><tbody>${body}</tbody></table>
+      <p class="pv-legend">Times are the venue's local time (${esc(tz)}). ${V.custom ? 'Rain chance, rain amount and gusts are for the hour ending at the time shown (4 PM: 3 to 4 PM); “Between slots” hours are not in the event totals.' : 'Rain chance and rain amount are for that hour at the venue.'}${snowy ? ' Snow is forecast snowfall in that hour, before melting.' : ''} Lightning is forecast potential, not detected lightning; low is not zero. Dark bars and marked rows need attention; “No data” means no forecast for that hour, not zero.${gap && !(LD && LD.L.gaps.partial) ? ` ${esc(gap)}` : ''}</p>
       <p class="pv-src">Data: Open-Meteo (CC BY 4.0), National Weather Service, NOAA. Model guidance only, not an official forecast or warning.${area ? ' City-area forecast, not site-specific.' : ''}</p>
       ${foot(2)}</section>`;
     return p1 + p2;
@@ -409,7 +418,7 @@
     pages.forEach((pg) => pg.classList.remove('pv-fit1', 'pv-fit2', 'pv-fit3'));
     const fr = doc.createElement('iframe'); fr.setAttribute('aria-hidden', 'true'); fr.tabIndex = -1;
     fr.style.cssText = 'display:block !important;position:fixed;left:-10000px;top:0;width:8.5in;height:11in;border:0;visibility:hidden;pointer-events:none';
-    doc.documentElement.appendChild(fr); const result = []; // outside <body>: the print rule that hides everything but the printout (it applies when beforeprint re-renders) must not hide the frame
+    doc.documentElement.appendChild(fr); const result = [], heights = []; // outside <body>: the print rule that hides everything but the printout (it applies when beforeprint re-renders) must not hide the frame
     try {
       const d = fr.contentDocument; d.open();
       d.write(`<!doctype html><html><head><meta charset="utf-8"><style>${printCss(doc)}\nhtml,body{margin:0;background:#fff}#${host.id || 'printView'}{width:${8.5 - 2 * 0.55}in}</style></head><body>${host.outerHTML}</body></html>`); d.close();
@@ -417,9 +426,10 @@
       copies.forEach((pg, k) => { let step = 0;
         while (pg.getBoundingClientRect().height > PAGE_PX + 0.5 && step < 3) { if (step) pg.classList.remove(`pv-fit${step}`); step++; pg.classList.add(`pv-fit${step}`); }
         if (step && pages[k]) pages[k].classList.add(`pv-fit${step}`);
+        heights.push(Math.round(pg.getBoundingClientRect().height));
         result.push(pg.getBoundingClientRect().height > PAGE_PX + 0.5 ? 'over' : step ? `fit${step}` : 'ok'); });
     } catch (e) { result.length = 0; } finally { fr.remove(); }
-    host.dataset.fit = result.join(' ');
+    host.dataset.fit = result.join(' '); host.dataset.fitPx = `${heights.join(' ')} of ${Math.round(PAGE_PX)}`; // the measured page heights, for checks
     return result;
   }
   const api={anchored,date,dateSpan,hourWindow,windowText,headline,coverage,eventFeeds,sourceHtml,rainAmount,nwsPrint,focusOf,clockSpan,scheduleHtml,phaseWords,planLines,phaseCellText,attention,attentionText,attentionHtml,attentionList,pageHours,printMarkup,fitPrint};
