@@ -3,14 +3,15 @@
    through the page's /api/mrms forwarder), with the page clock set 3 minutes after each scan so it is drawn as current:
      weak rain    Nov 29, 2026 21:00Z, Missouri Ozarks (every echo under 30 dBZ), Reflectivity
      strong       Nov 29, 2026 21:00Z, western Kentucky and Tennessee (to 59 dBZ), Reflectivity
-     transition   Nov 25, 2026 22:20Z, SE Missouri (SPC MD 2465): rain to the south, snow to the north, Precipitation type
+     transition   Nov 26, 2026 06:00Z, east-central Missouri (the MD 2465 storm overnight): NOAA's own rain and snow classes meet
+                  across the St. Louis area, Precipitation type
    Each case on desktop (1440 px) and a 390 px phone, both basemaps on desktop: a screenshot with "current", the palette switched
    to "bright" with the selector, a second screenshot, and one side-by-side image. Checked: the selector shows; the switch reuses
    the decoded scan (same scan time, no new download) at the same opacity; a tile drawn from the scan has the same pixels covered
    in both palettes; no blue in the rain colours of either; the snow pixels identical in both (blue is snow's); the legend shows
    the palette's colours; state and county lines, alert outlines, labels and observed reports above radar, alert fills below.
    Also: shared beta (githack without ?radarPalette=) hides the selector and stays "current" whatever was saved.
-   Usage: node tools/threats-radar-palette-check.js https://<host> [outDir]
+   Usage: node tools/threats-radar-palette-check.js https://<host> [outDir]      ONLY=weak,strong,transition runs just those cases
    The scans are downloaded from IEM's archive at run time (mesonet.agron.iastate.edu, mtarchive.geol.iastate.edu). */
 "use strict";
 const { chromium, devices } = require("playwright");
@@ -27,8 +28,8 @@ const DEVICES = { desktop: { viewport: { width: 1440, height: 900 } }, phone: { 
 const CASES = [
   { key: "weak", label: "Weak rain · Missouri Ozarks · Nov 29, 2026 21:00Z", scan: "202611292100", mode: "refl", center: [-92.05, 37.45], zoom: 7.2 },
   { key: "strong", label: "Strong echoes · western Kentucky and Tennessee · Nov 29, 2026 21:00Z", scan: "202611292100", mode: "refl", center: [-88.95, 36.75], zoom: 7.2 },
-  { key: "transition", label: "Rain to snow · SE Missouri (SPC MD 2465) · Nov 25, 2026 22:20Z", scan: "202611252220", mode: "ptype", center: [-90.35, 37.85], zoom: 7.4 },
-];
+  { key: "transition", label: "Rain to snow · east-central Missouri · Nov 26, 2026 06:00Z (the MD 2465 storm, overnight)", scan: "202611260600", mode: "ptype", center: [-91.0, 38.6], zoom: 7.2 },
+].filter((c) => !process.env.ONLY || process.env.ONLY.split(",").includes(c.key));
 const files = {};
 function scanFiles(t) {
   if (files[t]) return files[t];
@@ -110,7 +111,7 @@ async function sideBySide(b, imgs, label, file) {
     }
   }
   /* shared beta: no ?radarPalette=, a saved "bright": the selector stays hidden and the palette "current" (githack hosts only) */
-  if (/raw\.githack\.com/.test(HOST)) { const { ctx, p, errs } = await open(b, "desktop", CASES[0], { query: "", saved: "bright" }); const r = await read(p, [8, ...tileXY(CASES[0].center[0], CASES[0].center[1], 8)]);
+  if (/raw\.githack\.com/.test(HOST) && CASES.length) { const { ctx, p, errs } = await open(b, "desktop", CASES[0], { query: "", saved: "bright" }); const r = await read(p, [8, ...tileXY(CASES[0].center[0], CASES[0].center[1], 8)]);
     check(`shared beta (no ?radarPalette=, "bright" saved): selector hidden ${!r.selectorShown}, palette ${r.palette}, tiles ${String(r.tiles).replace(/.*\?/, "?")}`, !r.selectorShown && !r.preview && r.palette === "current" && /p=current/.test(r.tiles) && !errs.length, { r: { ...r, snow: 0 }, errs }); await ctx.close(); }
   await b.close();
   fs.writeFileSync(path.join(OUT, "palette-check.json"), JSON.stringify({ host: HOST, at: new Date().toISOString(), results }, null, 1));
