@@ -813,6 +813,18 @@
     const a = pts[0], b = pts[pts.length - 1]; if (a[0] !== b[0] || a[1] !== b[1]) pts.push(a);
     return { type: "Polygon", coordinates: [pts] };
   }
+  /* An MD's topic, from SPC's own "Concerning..." line: "severe" (storms, watches), "winter" (snow, ice, freezing rain, blizzard,
+     snow squalls) or "rain" (heavy rain, flash flooding); null when the line doesn't say clearly (the topic then stays
+     unavailable, never guessed). Severe wins when a line names both, so a severe risk is never filed as winter weather. */
+  function mdTopic(concerning) {
+    const c = String(concerning || "");
+    if (/severe|tornado|thunderstorm|hail|damaging wind|supercell|\bwatch\b/i.test(c)) return "severe";
+    if (/snow|freezing (rain|drizzle)|sleet|\bice\b|icing|blizzard|wintry|winter/i.test(c)) return "winter";
+    if (/heavy rain|rainfall|flash flood|excessive rain/i.test(c)) return "rain";
+    return null;
+  }
+  const MD_FAMILY = { severe: "severe", winter: "winter", rain: "flood" }, MD_TOPIC_WORD = { severe: "severe storms", winter: "winter weather", rain: "heavy rain" };
+  const MD_TOPIC_UNAVAILABLE = "Topic unavailable: SPC's bulletin couldn't be read, so it isn't known whether this MD is about severe storms, winter weather or heavy rain. See the SPC bulletin.";
   function parseMD(htmlOrText, number) {
     const pre = /<pre>([\s\S]*?)<\/pre>/i.exec(htmlOrText);
     const text = (pre ? pre[1] : htmlOrText).replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&gt;/g, ">").replace(/&lt;/g, "<");
@@ -824,12 +836,13 @@
     const field = (re) => { const m = re.exec(text); return m ? m[1].replace(/\s+/g, " ").trim() : ""; };
     const concerning = field(/Concerning\.\.\.(.+?)\n\s*\n/s) || field(/Concerning\.\.\.([^\n]+)/);
     const summary = field(/SUMMARY\.\.\.(.+?)\n\s*\n/s);
-    return { id: "spc-md-" + n[1], kind: "md", family: "severe", sourceId: "spc-md", event: "Mesoscale Discussion", title: "Mesoscale Discussion (MD) " + n[1], number: +n[1],
-      headline: summary, hazard: "Concerning " + concerning.replace(/\.\.\./g, " · ").toLowerCase(), concerning,
+    const topic = mdTopic(concerning);
+    return { id: "spc-md-" + n[1], kind: "md", family: topic ? MD_FAMILY[topic] : "md", topic, topicUnknown: !topic, sourceId: "spc-md", event: "Mesoscale Discussion", title: "Mesoscale Discussion (MD) " + n[1], number: +n[1],
+      headline: summary, hazard: topic ? "Concerning " + concerning.replace(/\.\.\./g, " · ").toLowerCase() : "Topic unavailable: SPC's bulletin says \u201cConcerning " + (concerning || "(blank)") + "\u201d, which doesn't say whether it is about severe storms, winter weather or heavy rain.", concerning,
       area: field(/Areas affected\.\.\.([^\n]+)/), office: "NWS Storm Prediction Center",
       issued: at(+valid[1], +valid[2], +valid[3]), updated: at(+valid[1], +valid[2], +valid[3]), validStart: at(+valid[1], +valid[2], +valid[3]), expires: at(+valid[4], +valid[5], +valid[6]),
       geometry, label: labelPoint(geometry), source: { name: "SPC Mesoscale Discussions", url: MD_URL(n[1]) }, bulletin: text.trim(),
-      severe: !/winter|snow|freezing|heavy rain|blizzard|ice/i.test(concerning) || /watch|severe|tornado/i.test(concerning) };
+      severe: topic === "severe" };
   }
   /* NOAA map service: the known "NoArea" placeholder means none */
   function parseMDService(gj) {
@@ -850,12 +863,14 @@
     /* "MD 2465 Active Till 0300 UTC" (the service's folderpath): the end time, the next 03:00Z from now; the start isn't given */
     const till = !end && /Active Till (\d{2})(\d{2}) ?UTC/i.exec(text);
     if (till) { const d = new Date(now); let e = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), +till[1], +till[2]); if (e < now - 3 * 3600e3) e += 86400e3; end = new Date(e).toISOString(); }
-    const n = num ? +num[1] : null, topicKnown = /severe|tornado|thunderstorm|hail|wind|winter|snow|freezing|blizzard|heavy rain|flash flood/i.test(text);
-    return { id: "spc-md-svc-" + (n || P.objectid || f.id), kind: "md", family: "severe", sourceId: "spc-md", event: "Mesoscale Discussion", title: "Mesoscale Discussion (MD)" + (n ? " " + n : ""), number: n,
-      headline: "", hazard: topicKnown ? "" : "Topic unavailable: the NOAA map service doesn't say what this MD is about (severe storms, winter weather or heavy rain). See the SPC bulletin.", topicUnknown: !topicKnown,
+    /* the service never names the topic: it stays unavailable (its own family, "md", so it is shown with any MD layer and is
+       never counted as a severe storm) unless SPC's bulletin is read (parseMD) */
+    const n = num ? +num[1] : null;
+    return { id: "spc-md-svc-" + (n || P.objectid || f.id), kind: "md", family: "md", topic: null, sourceId: "spc-md", event: "Mesoscale Discussion", title: "Mesoscale Discussion (MD)" + (n ? " " + n : ""), number: n,
+      headline: "", hazard: MD_TOPIC_UNAVAILABLE, topicUnknown: true,
       area: "Unavailable from the map service", office: "NWS Storm Prediction Center", issued: start, updated: start, validStart: start, expires: end, validUnknown: !valid,
       geometry: f.geometry, label: labelPoint(f.geometry), detailsUnavailable: true, viaService: true,
-      source: { name: "NOAA map service (SPC MDs)", url: n ? MD_URL(n) : MD_LIST_URL }, bulletin: "", severe: !/winter|snow|freezing|blizzard/i.test(text) };
+      source: { name: "NOAA map service (SPC MDs)", url: n ? MD_URL(n) : MD_LIST_URL }, bulletin: "", severe: false };
   }
 
   /* ---------- NOAA river gauges (National Water Prediction Service): observed and forecast stage and flood category ----------
@@ -1217,5 +1232,5 @@
     HAZARD, WINTER_EVENTS, FIRE_EVENTS, TROPICAL_EVENTS, COASTAL_EVENTS, EVENT_NAME, tcvToAlerts, pointZones, NAQFC_ENABLED, AWC_URL, FLT_ORDER, fltCat, parseMETAR, parseTAF, NHC_URL, NHC_WSP_AT, parseNHC, parseNHCWsp, TCWW, FIRE_CATS, DRYT_CATS, FIRE38_CATS, FIRE_NAME, FIRE_MEANING, SPC_FIRE_URL, parseFireOutlook, createFireStore,
     NIFC_INC_URL, NIFC_PER_URL, INCIDENT_TYPE, parseNIFC, zTime,
     HMS_DENSITY, HMS_URL, parseHMS, AQI_CATS, AQI_CAT_ORDER, aqiCat, AIRNOW_MON_URL, AIRNOW_MON_ALL_URL, parseAirNowMonitors, parseReportingArea, aqForecastProducts, AIRNOW_AREA_AT, NAQFC_SMOKE_AT, parseNAQFC, WSSI_LEVELS, WSSI_NAME, WSSI_MEANING, WSSIP_URL, parseWSSIP, combineWSSI, ERO_CATS, ERO_NAME, ERO_PCT, WPC_ERO_URL, MAPSVC_ERO_URL, parseERO, createEROStore, SOURCES, covers,
-    PNS_LIST_URL, PNS_PRODUCT_URL, PNS_TEXT_URL, WFO_LL, pnsOffice, pnsDate, parsePNS, pnsUpdates, pnsOffices, pnsHeadline };
+    mdTopic, MD_FAMILY, MD_TOPIC_WORD, PNS_LIST_URL, PNS_PRODUCT_URL, PNS_TEXT_URL, WFO_LL, pnsOffice, pnsDate, parsePNS, pnsUpdates, pnsOffices, pnsHeadline };
 });

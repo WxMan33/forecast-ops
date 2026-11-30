@@ -37,7 +37,7 @@
   const smokeUrl = (p) => NWS.base.replace(/\/api\/nws$/, "/api/smoke") + p;
   const md = { state: "never", lastOk: null, lastTry: null, error: null, products: [], service: null, list: null };
   const model = { state: "never", error: null, index: null, registry: null, grid: null, hidden: null, hull: null, runs: {} };
-  const zoneGeo = new Map(), zonePending = new Map(), refDone = new Set(), mdText = new Map();
+  const zoneGeo = new Map(), zonePending = new Map(), refDone = new Set(), mdText = new Map(), mdBulletinFail = new Map(); // mdBulletinFail: MD number -> when its bulletin last failed
   const diag = { requests: [] };
   /* NWS route. Default: the browser calls api.weather.gov directly (no app identifier possible). ?nws=function sends
      NWS requests through the Forecast Ops Pages Function on the same host (identifying User-Agent, 30 s cache);
@@ -45,7 +45,7 @@
   /* Cloudflare Pages previews of this branch carry the functions, so they use them by default (?nws=direct overrides) */
   const NWS = (() => { try { const q = new URLSearchParams(location.search); if (q.get("nwsBase")) return { mode: "function", base: q.get("nwsBase").replace(/\/$/, "") }; if (q.get("nws") === "function" || (q.get("nws") !== "direct" && /\.forecast-ops-beta\.pages\.dev$/.test(location.hostname))) return { mode: "function", base: new URL("api/nws", location.href).href };
     /* hosts that can't run functions (the main site on GitHub Pages, the githack beta links): the identifying functions on the
-       Cloudflare Pages site (forecast-ops-beta.pages.dev, built from main), which allow both origins */
+       Cloudflare Pages site (forecast-ops-beta.pages.dev, built from beta-previews), which allow both origins */
     if (q.get("nws") !== "direct" && ["wxman33.github.io", "raw.githack.com"].includes(location.hostname)) return { mode: "function", base: "https://forecast-ops-beta.pages.dev/api/nws" }; } catch (e) { /* default */ } return { mode: "direct", base: "https://api.weather.gov" }; })();
   const nwsUrl = (u) => NWS.mode === "direct" ? u : u.replace(/^https:\/\/api\.weather\.gov/, NWS.base);
   /* WPC has no CORS header: through the function, WPC's own file; directly, the NOAA map service mirror (whose empty
@@ -263,7 +263,7 @@
       for (const n of list.numbers) {
         if (!mdText.has(n)) mdText.set(n, await get(F.MD_URL(n), "text"));
         const p = F.parseMD(mdText.get(n), n);            // throws on unrecognized text: the whole refresh counts as failed
-        if (p.severe) products.push(p);
+        products.push(p);                                  // every topic: the page files each MD under its own layer
       }
       md.products = products; md.state = "ok"; md.lastOk = at; md.error = null; md.via = "spc";
     } catch (e) { spcError = e.message; }
@@ -272,7 +272,21 @@
     catch (e) { md.service = { state: "failed", error: e.message, at }; }
     if (spcError) {
       if (svc && svc.state === "empty") { md.products = []; md.state = "ok"; md.lastOk = at; md.via = "service"; md.error = null; }
-      else if (svc && svc.state === "list") { md.products = svc.features.map((f) => F.mdFromService(f, Date.now())).filter((p) => p.severe); md.state = "ok"; md.lastOk = at; md.via = "service"; md.error = null; }
+      else if (svc && svc.state === "list") {
+        /* the service has the outline and number but no topic: read each MD's own bulletin through the identifying SPC function
+           (SPC refuses some automated browsers), which gives the topic, valid times and text. An MD whose bulletin can't be read
+           keeps the service's outline with the topic unavailable; a failed bulletin is retried after 5 minutes. */
+        const fromSvc = svc.features.map((f) => F.mdFromService(f, Date.now())); let read = 0, unread = 0;
+        md.products = await Promise.all(fromSvc.map(async (sp) => {
+          const n = sp.number; if (!n || NWS.mode !== "function") { unread++; return sp; }
+          if (!mdText.has(n) && !(mdBulletinFail.get(n) > Date.now() - 5 * 60e3)) {
+            try { mdText.set(n, await get(NWS.base.replace(/\/api\/nws$/, "/api/spc") + "/md/" + String(n).padStart(4, "0"), "text")); mdBulletinFail.delete(n); } catch (e) { mdBulletinFail.set(n, Date.now()); }
+          }
+          if (mdText.has(n)) { try { const p = F.parseMD(mdText.get(n), n); read++; return { ...p, viaBulletin: true }; } catch (e) { mdText.delete(n); } }
+          unread++; return sp;
+        }));
+        md.bulletins = { read, unread }; md.state = "ok"; md.lastOk = at; md.via = "service"; md.error = null;
+      }
       else { md.state = "failed"; md.error = "SPC: " + spcError + "; NOAA map service: " + (md.service.error || md.service.state); }
     }
     emit();
@@ -599,7 +613,7 @@
       ended: ps.filter((p) => p.status === "ended" && now - Date.parse(p.ended || p.expires) < 30 * 60e3),
       sources: {
         alerts: src(ai, ps.filter((p) => p.status === "active").length),
-        md: src({ state: md.state === "ok" ? "ok" : "failed", lastOk: md.lastOk, error: md.error }, mdList.length, { service: md.service, list: md.list, via: md.via }),
+        md: src({ state: md.state === "ok" ? "ok" : "failed", lastOk: md.lastOk, error: md.error }, mdList.length, { service: md.service, list: md.list, via: md.via, bulletins: md.bulletins }),
         day1: src(outlooks[1].sourceInfo(), o[1].products.length, { outlook: o[1].status, validEnd: o[1].validEnd }),
         day2: src(outlooks[2].sourceInfo(), o[2].products.length, { outlook: o[2].status, validEnd: o[2].validEnd }),
         day3: src(outlooks[3].sourceInfo(), o[3].products.length, { outlook: o[3].status, validEnd: o[3].validEnd }),
@@ -709,6 +723,12 @@
     "archive-pns-survey-revised": { kind: "mix", clock: "2024-05-24T00:00:00Z", nws: [], ero: [], pns: ["iem-pns-kdmx-202405221707", "iem-pns-kdmx-202405222138", "iem-pns-kdmx-202405231617", "iem-pns-kdmx-202405232058", "iem-pns-kdmx-202405232219"].map((f) => "tests/fixtures/threats/pns/" + f + ".json"), pnsOffice: "DMX", label: "NWS Des Moines damage surveys for May 21, 2024, through Update #3 (May 23, 5:19 p.m. CDT)" },
     "archive-pns-snowfall": { kind: "mix", clock: "2026-11-28T20:30:00Z", nws: [], ero: [], pns: ["tests/fixtures/threats/pns/nws-pns-kpbz-snowfall-20261128.json"], pnsOffice: "PBZ", label: "NWS Pittsburgh snowfall reports, 24 hours ending 7 a.m. Nov 28, 2026" },
     "archive-pns-unrelated": { kind: "mix", clock: "2026-11-23T22:00:00Z", nws: [], ero: [], pns: ["tests/fixtures/threats/pns/nws-pns-kdvn-weather-radio-outage-20261123.json"], pnsOffice: "DVN", label: "NWS Quad Cities statement: NOAA Weather Radio WXJ92 off the air, Nov 23, 2026" },
+    // SPC Mesoscale Discussions from the NOAA map service, with each MD's own SPC bulletin read for its topic: MD 2465 (heavy snow,
+    // SE Missouri and SW Illinois, Nov 25) and MD 2474 (severe potential, middle Tennessee into Alabama, Nov 29); and MD 2474 with its
+    // bulletin unreadable (an outage): outline and number from the service, topic unavailable
+    "archive-md-winter": { kind: "mix", clock: "2026-11-25T22:29:00Z", nws: [], ero: [], md: { service: "tests/fixtures/threats/md/LIVE-2026-11-25T2229Z-md-service.json", pages: { 2465: "tests/fixtures/threats/md/LIVE-2026-11-25T2229Z-spc-md2465.html" } }, label: "SPC MD 2465 (heavy snow), SE Missouri and SW Illinois, Nov 25, 2026, from the NOAA map service and SPC's bulletin" },
+    "archive-md-severe": { kind: "mix", clock: "2026-11-29T21:01:00Z", nws: [], ero: [], md: { service: "tests/fixtures/threats/md/LIVE-2026-11-29T2101Z-md-service.json", pages: { 2474: "tests/fixtures/threats/md/spc-md2474.html" } }, label: "SPC MD 2474 (severe potential), middle Tennessee into Alabama, Nov 29, 2026, from the NOAA map service and SPC's bulletin" },
+    "archive-md-outage": { kind: "mix", clock: "2026-11-29T21:01:00Z", nws: [], ero: [], md: { service: "tests/fixtures/threats/md/LIVE-2026-11-29T2101Z-md-service.json" }, label: "SPC MD 2474 from the NOAA map service with SPC's bulletin unreadable (outage), Nov 29, 2026" },
   };
   const archiveCache = new Map();
   async function archiveMessages(name) {
@@ -755,9 +775,15 @@
     const eroSrc = (d) => { const o = eros.find((x) => x.products[0] && x.products[0].day === d); return o ? { state: "ok", lastOk: a.clock, count: o.products.length, outlook: "current", validEnd: o.validEnd, issued: o.issued, via: "wpc" } : na; };
     const pointsA = a.points ? Object.fromEntries(Object.entries((await getJ(a.points)).points).map(([k, v]) => { const [la, lo] = k.split(",").map(Number); return [la.toFixed(4) + "," + lo.toFixed(4), F.pointZones({ properties: v })]; })) : null;
     const pnsSt = (await Promise.all((a.pns || []).map(getJ))).map((j) => F.parsePNS(j)).filter((x) => Date.parse(x.issued) <= clock);
+    // SPC MDs: the NOAA map service's answer, each MD's bulletin where the sample has it (topic, times, text); without one
+    // (an archived bulletin outage) the MD keeps the service's outline with its topic unavailable
+    const mdA = a.md ? await (async () => { const svcJ = F.parseMDService(await getJ(a.md.service));
+      const ps = await Promise.all(svcJ.features.map(async (f) => { const sp = F.mdFromService(f, clock), page = (a.md.pages || {})[sp.number];
+        if (!page) return sp; const r = await fetch(page, { cache: "no-store" }); if (!r.ok) throw Error("archive file " + r.status); return { ...F.parseMD(await r.text(), sp.number), viaBulletin: true }; }));
+      return ps.filter((p) => p.expires == null || Date.parse(p.expires) > clock); })() : [];
     return { live: false, points: pointsA, archive: { name, label: a.label, step: 1, steps: 1, messages: [] }, clock: a.clock,
-      products: [...ps.filter((p) => p.status === "active" || p.status === "lapsed"), ...eros.flatMap((o) => o.products), ...wsp, ...fireP, ...nifcP, ...hmsP, ...monP, ...raP, ...nhcP, ...awcP, ...enP, ...faaP, ...lsrP], ended: ps.filter((p) => p.status === "ended"),
-      sources: { alerts: !a.nws.length && !(a.tcv || []).length ? { state: "na" } : { state: a.alertsFailAfter ? "failed" : "ok", lastOk: si.lastOk, count: ps.filter((p) => p.status === "active").length, error: si.error }, md: na, day1: na, day2: na, day3: na, ero1: eroSrc(1), ero2: eroSrc(2), ero3: eroSrc(3),
+      products: [...mdA, ...ps.filter((p) => p.status === "active" || p.status === "lapsed"), ...eros.flatMap((o) => o.products), ...wsp, ...fireP, ...nifcP, ...hmsP, ...monP, ...raP, ...nhcP, ...awcP, ...enP, ...faaP, ...lsrP], ended: ps.filter((p) => p.status === "ended"),
+      sources: { alerts: !a.nws.length && !(a.tcv || []).length ? { state: "na" } : { state: a.alertsFailAfter ? "failed" : "ok", lastOk: si.lastOk, count: ps.filter((p) => p.status === "active").length, error: si.error }, md: a.md ? { state: "ok", lastOk: a.clock, count: mdA.length, via: "service", service: { state: "list", count: mdA.length }, bulletins: { read: mdA.filter((p) => p.viaBulletin).length, unread: mdA.filter((p) => !p.viaBulletin).length } } : na, day1: na, day2: na, day3: na, ero1: eroSrc(1), ero2: eroSrc(2), ero3: eroSrc(3),
         hms: a.hms ? { state: "ok", lastOk: a.clock, count: hmsP.length } : { state: "na" }, nhc: a.nhc ? { state: "ok", lastOk: a.clock, count: nhcP.length } : { state: "na" }, awc: a.awc ? { state: "ok", lastOk: a.clock, count: awcP.length } : { state: "na" }, enroute: a.enroute ? { state: "ok", lastOk: a.clock, count: enP.length } : { state: "na" }, faa: a.faa ? { state: "ok", lastOk: a.clock, count: faaP.length } : { state: "na" }, aqobs: a.mons ? { state: "ok", lastOk: a.clock, count: monP.length } : { state: "na" },
         aqfcst: a.ra ? { state: "ok", lastOk: a.clock, count: raP.length } : { state: "na" }, naqfc: { state: "na" }, monitors: a.mons ? { state: "ok", lastOk: a.clock, count: monP.length } : { state: "na" },
         ...fireSrc, nifc: a.nifc ? { state: "ok", lastOk: a.clock, count: nifcP.length } : { state: "na" }, reports: a.lsr ? { state: "ok", lastOk: a.clock, count: lsrP.length } : { state: "na" },

@@ -135,6 +135,9 @@
   ["archive-pns-survey-first", "archive-pns-survey-revised"].forEach((k) => { ARCHIVE_VENUES[k] = [{ id: "greenfield", name: "Adair County Fairgrounds", city: "Greenfield, IA", lat: 41.3053, lon: -94.4613, tz: "America/Chicago", label: "Greenfield, Iowa" }, { id: "wellsfargo", name: "Wells Fargo Arena", city: "Des Moines, IA", lat: 41.5917, lon: -93.6213, tz: "America/Chicago", label: "Wells Fargo Arena, Des Moines" }]; });
   ARCHIVE_VENUES["archive-pns-snowfall"] = [{ id: "canaan", name: "Canaan Valley Resort", city: "Davis, WV", lat: 39.0234, lon: -79.4598, tz: "America/New_York", label: "Canaan Valley Resort, WV (near the reports)" }, { id: "acrisure", name: "Acrisure Stadium", city: "Pittsburgh, PA", lat: 40.4468, lon: -80.0158, tz: "America/New_York", label: "Acrisure Stadium, Pittsburgh (no reports nearby)" }];
   ARCHIVE_VENUES["archive-pns-unrelated"] = [{ id: "macomb", name: "Western Illinois University", city: "Macomb, IL", lat: 40.4709, lon: -90.6807, tz: "America/Chicago", label: "Western Illinois University, Macomb" }];
+  // SPC Mesoscale Discussions with their topic read from SPC's bulletin (or unavailable during a bulletin outage)
+  ARCHIVE_VENUES["archive-md-winter"] = [{ id: "busch", name: "Busch Stadium", city: "St. Louis, MO", lat: 38.6226, lon: -90.1928, tz: "America/Chicago", label: "Busch Stadium, St. Louis (inside MD 2465)" }, { id: "capeg", name: "Show Me Center", city: "Cape Girardeau, MO", lat: 37.3083, lon: -89.5299, tz: "America/Chicago", label: "Show Me Center, Cape Girardeau (outside)" }];
+  ["archive-md-severe", "archive-md-outage"].forEach((k) => { ARCHIVE_VENUES[k] = [{ id: "vbc", name: "Von Braun Center", city: "Huntsville, AL", lat: 34.7262, lon: -86.5886, tz: "America/Chicago", label: "Von Braun Center, Huntsville (inside MD 2474)" }, { id: "mbs", name: "Mercedes-Benz Stadium", city: "Atlanta, GA", lat: 33.7554, lon: -84.4008, tz: "America/New_York", label: "Mercedes-Benz Stadium, Atlanta (outside)" }]; });
   const archiveData = new Map();
   function loadArchive() {
     const key = S.scenario + "|" + S.step;
@@ -587,7 +590,7 @@
     if (wa.length) h += `<div class="px-h">Winter alerts in effect at the venue</div>` + wa.map((p) => item(p)).join("");
     return h;
   }
-  const shortTitle = (p) => p.kind === "watch" ? p.event : p.kind === "md" ? "Mesoscale Discussion " + p.title.replace(/\D+/g, "") + (p.topicUnknown ? " (topic unavailable)" : "") : p.title;
+  const shortTitle = (p) => p.kind === "watch" ? p.event : p.kind === "md" ? "Mesoscale Discussion " + p.title.replace(/\D+/g, "") + (p.topicUnknown ? " (topic unavailable)" : p.topic && p.topic !== "severe" ? " (" + FX.MD_TOPIC_WORD[p.topic] + ")" : "") : p.title;
   const venueCovers = () => T.sort(active().filter((p) => rel(p).kind === "covers"));
   const venueNear = () => T.sort(active().filter((p) => rel(p).kind === "near"));
   const known = (k) => ["current", "empty", "na", "off"].includes(data.state[k].kind);
@@ -908,7 +911,7 @@
     const u = (unconfirmed(p) ? " (last known)" : "") + (p.geometryIncomplete && p.zoneInfo && p.zoneInfo.counties ? " (area incomplete)" : "");
     if (p.kind === "warning") return p.event.toUpperCase() + u;
     if (p.kind === "watch" || p.kind === "advisory") return (p.kind === "advisory" ? p.event : p.title).toUpperCase() + u;
-    if (p.kind === "md") return "MD " + p.title.replace(/\D+/g, "") + (p.topicUnknown ? " · TOPIC UNAVAILABLE" : "") + u;
+    if (p.kind === "md") return "MD " + p.title.replace(/\D+/g, "") + (p.topicUnknown ? " · TOPIC UNAVAILABLE" : p.topic === "winter" ? " · WINTER" : p.topic === "rain" ? " · HEAVY RAIN" : "") + u;
     return p.category;
   }
 
@@ -988,7 +991,7 @@
   let gaugeRow = null; // what the river gauge row last showed ("on" / "off"), so a pan into or out of a flood warning redraws it
   function sources() {
     const vd = viewDay() || 1;
-    const rows = (winterView() ? ["alerts", "wssip"] : fireView() ? ["alerts", "fire" + S.fday, "nifc"] : ["alerts", ...(S.layers.severe ? ["md", "day" + vd, ...(!viewDay() || viewDay() === 1 ? ["reports"] : [])] : []), ...(S.layers.flood ? ["ero" + vd, ...(!viewDay() || viewDay() === 1 ? ["gauges"] : [])] : []), ...(S.layers.fire ? ["nifc"] : []), ...(S.layers.smoke ? ["hms", "aqobs", "aqfcst", ...(FX.NAQFC_ENABLED ? ["naqfc"] : []), ...(isLive() ? ["monitors"] : [])] : []), ...(S.layers.tropical ? ["nhc"] : []), ...(S.layers.aviation && (S.air.length || avProducts().length) ? ["awc"] : []), ...(enOn() ? ["enroute"] : []), ...(S.layers.aviation && (S.air.length || S.route) ? ["faa"] : []), ...(obsOn() ? ["obs"] : [])]).filter((k) => data.sources[k] && data.state[k] && data.state[k].kind !== "off").map((k) => {
+    const rows = (winterView() ? ["alerts", "wssip"] : fireView() ? ["alerts", "fire" + S.fday, "nifc"] : ["alerts", ...((S.layers.severe || S.layers.winter || S.layers.flood) && (!viewDay() || viewDay() === 1) ? ["md"] : []), ...(S.layers.severe ? ["day" + vd, ...(!viewDay() || viewDay() === 1 ? ["reports"] : [])] : []), ...(S.layers.flood ? ["ero" + vd, ...(!viewDay() || viewDay() === 1 ? ["gauges"] : [])] : []), ...(S.layers.fire ? ["nifc"] : []), ...(S.layers.smoke ? ["hms", "aqobs", "aqfcst", ...(FX.NAQFC_ENABLED ? ["naqfc"] : []), ...(isLive() ? ["monitors"] : [])] : []), ...(S.layers.tropical ? ["nhc"] : []), ...(S.layers.aviation && (S.air.length || avProducts().length) ? ["awc"] : []), ...(enOn() ? ["enroute"] : []), ...(S.layers.aviation && (S.air.length || S.route) ? ["faa"] : []), ...(obsOn() ? ["obs"] : [])]).filter((k) => data.sources[k] && data.state[k] && data.state[k].kind !== "off").map((k) => {
       const off = k === "gauges" && isLive() && !gaugeWarn(); if (k === "gauges") gaugeRow = off ? "off" : "on";
       const s = off ? { kind: "off", text: "Not loaded · no flood warning in view" } : data.state[k], src = data.sources[k];
       const right = k === "obs" && ["current", "empty", "stale"].includes(s.kind) ? (s.kind === "stale" ? "Not responding · last checked " + t(src.lastOk) : "Checked " + t(src.lastOk) + " · " + (src.count ? src.count + " report" + (src.count === 1 ? "" : "s") + " in the last 24 h" : "no reports in the last 24 h")) + obsOtherText(src) : s.kind === "na" ? "Not part of this archived sample" : isArchive() ? "Archived official messages, replayed" : k === "md" && src.via === "service" && s.kind !== "stale" ? "Checked " + t(src.lastOk) + " via NOAA map service" + (s.kind === "empty" ? " · none active" : "") : s.kind === "off" ? s.text : s.kind === "loading" ? "Loading…" : s.kind === "unavailable" ? "Not responding · status unknown" : s.kind === "stale" ? "Last confirmed " + t(src.lastOk) : "Checked " + t(src.lastOk) + (k.startsWith("day") ? (src.outlook === "expired" ? " · expired, awaiting next issuance" : "") : s.kind === "empty" ? " · none active" : "");
@@ -1270,7 +1273,8 @@
     if (isLive() && Live.previousFor && !p.previous && (p.references || []).length && !prevAsked.has(p.id)) { prevAsked.add(p.id); Live.previousFor(p.id); }
     const ch = T.changes(p, (iso) => t(iso)), u = unconfirmed(p);
     const rows = [];
-    if (p.hazard) rows.push([p.topicUnknown ? "Topic" : "Hazard", esc(p.hazard)]);
+    if (p.kind === "md") rows.push(["Topic", p.topicUnknown ? esc(p.hazard) : esc(FX.MD_TOPIC_WORD[p.topic].replace(/^./, (c) => c.toUpperCase())) + ` <span style="color:var(--muted)">(SPC's bulletin: ${esc(p.hazard.replace(/^Concerning /, "concerning "))})</span>`]);
+    else if (p.hazard) rows.push(["Hazard", esc(p.hazard)]);
     rows.push(["Area", esc(p.kind === "outlook" ? olabel(p) + " area" : p.area)]);
     if (p.geometrySource === "counties") rows.push(["Area shape", esc(countyText(p)) + (p.geometryIncomplete ? "<br>Venue relationship is unknown where counties are missing." : "")]);
     rows.push(["Issued", p.issued ? esc(t(p.issued, true)) + ` <span class="mono" style="color:var(--muted)">${esc(T.fmtZ(p.issued))}</span>` : "Unavailable from the map service"]); /* never an empty time shown as a date */
@@ -1430,7 +1434,7 @@
   const drawErrors = [];
   function stage(name, fn) { try { fn(); } catch (e) { drawErrors.push({ stage: name, message: e.message, stack: e.stack, at: new Date().toISOString() }); if (drawErrors.length > 50) drawErrors.shift(); console.error("Weather threats: " + name + " failed", e); } }
   /* each layer's official feeds: loaded when the layer is turned on, no longer refreshed when it is off (nothing loads with none) */
-  const LAYER_FEEDS = { heat: ["alerts"], wind: ["alerts"], severe: ["alerts", "md", "spc", "reports"], flood: ["alerts", "ero"], winter: ["alerts"], fire: ["alerts", "fire", "nifc"], smoke: ["hms", "monitors"], tropical: ["alerts", "nhc"], coastal: ["alerts"], aviation: [] };
+  const LAYER_FEEDS = { heat: ["alerts"], wind: ["alerts"], severe: ["alerts", "md", "spc", "reports"], flood: ["alerts", "ero", "md"], winter: ["alerts", "md"], fire: ["alerts", "fire", "nifc"], smoke: ["hms", "monitors"], tropical: ["alerts", "nhc"], coastal: ["alerts"], aviation: [] };
   let feedKey = null, zoneFamKey = null;
   const anyLayer = () => Object.keys(LAYER_FEEDS).some((k) => S.layers[k]);
   /* Automatic layers (a fresh visit, until the layer picker is used): radar and the NWS warnings, watches and advisories always;
@@ -1511,7 +1515,7 @@
   }
   function syncFeeds() {
     autoLayers();
-    const extra = { severe: ["md", "spc", "reports"], flood: ["ero"], tropical: ["nhc"] }, need = S.auto && isLive() ? S.autoNeed || {} : null;
+    const extra = { severe: ["spc", "reports"], flood: ["ero"], tropical: ["nhc"] } /* MDs aren't gated by Auto: they never switch a layer on, but one in view stays reachable */, need = S.auto && isLive() ? S.autoNeed || {} : null;
     const feedsOf = (k) => (need && extra[k] ? LAYER_FEEDS[k].filter((f) => !extra[k].includes(f) || need[k]) : LAYER_FEEDS[k]);
     const keys = isLive() ? [...new Set([...Object.keys(LAYER_FEEDS).filter((k) => S.layers[k]).flatMap(feedsOf), ...(S.obs ? ["obs"] : [])])].sort() : [], k = keys.join(",");
     syncZoneArea();
@@ -2072,7 +2076,7 @@
      ?lat=..&lon=..&name=..[&tz=..]) opens Venue centred there. Review links: ?scenario= ?venue= ?view= ?scope= ?model=1 ?sel= ?sheet= */
   try {
     const q = new URLSearchParams(location.search);
-    if (["live", "overlap", "multi", "quiet", "unavailable", "outage-expired", "archive-lox", "archive-reports-delaware", "archive-mtr", "archive-ww705", "archive-flood-day", "archive-flood-afternoon", "archive-flood-outage", "archive-flood-night", "archive-pns-tornado-survey", "archive-pns-survey-first", "archive-pns-survey-revised", "archive-pns-snowfall", "archive-pns-unrelated", "archive-winter-advisory", "archive-winter-warning", "archive-winter-outlook", "archive-fire-day4", "archive-fire-day2", "archive-fire-day1", "archive-fire-watch", "archive-fire-warning", "archive-fire-incidents", "archive-smoke-chicago", "archive-smoke-metlife", "archive-smoke-forecast-0714", "archive-smoke-forecast-0715", "archive-tropical-watch", "archive-tropical-warning", "archive-coastal-flagler", "archive-aviation-chicago", "archive-aviation-enroute"].includes(q.get("scenario"))) S.scenario = q.get("scenario");
+    if (["live", "overlap", "multi", "quiet", "unavailable", "outage-expired", "archive-lox", "archive-reports-delaware", "archive-mtr", "archive-ww705", "archive-flood-day", "archive-flood-afternoon", "archive-flood-outage", "archive-flood-night", "archive-md-winter", "archive-md-severe", "archive-md-outage", "archive-pns-tornado-survey", "archive-pns-survey-first", "archive-pns-survey-revised", "archive-pns-snowfall", "archive-pns-unrelated", "archive-winter-advisory", "archive-winter-warning", "archive-winter-outlook", "archive-fire-day4", "archive-fire-day2", "archive-fire-day1", "archive-fire-watch", "archive-fire-warning", "archive-fire-incidents", "archive-smoke-chicago", "archive-smoke-metlife", "archive-smoke-forecast-0714", "archive-smoke-forecast-0715", "archive-tropical-watch", "archive-tropical-warning", "archive-coastal-flagler", "archive-aviation-chicago", "archive-aviation-enroute"].includes(q.get("scenario"))) S.scenario = q.get("scenario");
     if (["inside", "edge", "outside"].includes(q.get("venue"))) S.venueKey = q.get("venue");
     const lat = parseFloat(q.get("lat")), lon = parseFloat(q.get("lon"));
     if (isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
