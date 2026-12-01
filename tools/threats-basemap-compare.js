@@ -28,8 +28,10 @@ async function shot(b, host, dev, theme, q, cam, file) {
     /* ours: every layer on our own GeoJSON/image/raster sources, plus the state lines we draw from the basemap's tiles */
     T.isOurLayer = (l) => ["hu-state", "hu-state-case", "radar", "rain-obs", "rain-fcst"].includes(l.id) || (!!l.source && st.sources[l.source] && ["geojson", "image"].includes(st.sources[l.source].type)) || l.source === "radar";
     const ids = st.layers.map((l) => l.id), base = st.layers.filter((l) => !T.isOurLayer(l)).map((l) => l.id);
-    const mine = st.layers.filter((l) => T.isOurLayer(l)).map((l) => l.id), firstBaseLabel = st.layers.findIndex((l) => !T.isOurLayer(l) && l.type === "symbol");
-    return { basemap: T.basemap, mine, below: mine.filter((id) => ids.indexOf(id) < firstBaseLabel), baseCount: base.length, attribution: (document.querySelector(".maplibregl-ctrl-attrib-inner") || {}).textContent || "" }; });
+    const mine = st.layers.filter((l) => T.isOurLayer(l)).map((l) => l.id), lowest = ids.indexOf("watch-fill");
+    /* what the street map draws on top of our lowest hazard fill: only labels may sit above our data (no roads, water, land or lines) */
+    const above = st.layers.filter((l, i) => i > lowest && !T.isOurLayer(l)).map((l) => l.type + ":" + l.id);
+    return { basemap: T.basemap, mine, aboveTypes: [...new Set(above.map((x) => x.split(":")[0]))], above, baseCount: base.length, attribution: (document.querySelector(".maplibregl-ctrl-attrib-inner") || {}).textContent || "" }; });
   await p.screenshot({ path: path.join(OUT, file) }); await ctx.close(); return { ...info, errs };
 }
 async function pair(b, f1, f2, label, out) {
@@ -42,9 +44,9 @@ async function pair(b, f1, f2, label, out) {
   const b = await chromium.launch();
   for (const [key, q, cam] of VIEWS) for (const [dev, theme] of [["desktop", "dark"], ["desktop", "light"], ["phone", "dark"]]) {
     const tag = `${key}-${dev}-${theme}`, a = await shot(b, A, dev, theme, q, cam, `${tag}-A.png`), z = await shot(b, B, dev, theme, q, cam, `${tag}-B.png`);
-    const same = JSON.stringify(a.mine) === JSON.stringify(z.mine), belowSame = JSON.stringify(a.below) === JSON.stringify(z.below);
-    check(`${tag}: basemap ${a.basemap} -> ${z.basemap}; our ${z.mine.length} layers in the same order: ${same}; same layers under the basemap labels: ${belowSame}; credit "${z.attribution.trim().slice(0, 90)}"`,
-      z.basemap === "openfreemap" && same && belowSame && /OpenFreeMap/.test(z.attribution) && /OpenStreetMap/.test(z.attribution) && !z.errs.length, { onlyA: a.mine.filter((x) => !z.mine.includes(x)), onlyB: z.mine.filter((x) => !a.mine.includes(x)), belowA: a.below, belowB: z.below, errs: z.errs });
+    const same = JSON.stringify(a.mine) === JSON.stringify(z.mine), labelsOnly = (x) => x.aboveTypes.every((t) => t === "symbol");
+    check(`${tag}: basemap ${a.basemap} -> ${z.basemap}; our ${z.mine.length} layers in the same order: ${same}; street-map layers above our data: before ${a.above.length} (${a.aboveTypes.join("/") || "none"}), after ${z.above.length} (${z.aboveTypes.join("/") || "none"}); credit names OpenFreeMap and OpenStreetMap: ${/OpenFreeMap/.test(z.attribution) && /OpenStreetMap/.test(z.attribution)}`,
+      z.basemap === "openfreemap" && same && labelsOnly(a) && labelsOnly(z) && /OpenFreeMap/.test(z.attribution) && /OpenStreetMap/.test(z.attribution) && !z.errs.length, { onlyA: a.mine.filter((x) => !z.mine.includes(x)), onlyB: z.mine.filter((x) => !a.mine.includes(x)), aboveA: a.above, aboveB: z.above, errs: z.errs });
     if (dev === "desktop" || key === "day2") await pair(b, `${tag}-A.png`, `${tag}-B.png`, `${key} · ${dev} · ${theme}`, `${tag}-compare.jpg`);
     fs.writeFileSync(path.join(OUT, `${tag}-layers.json`), JSON.stringify({ before: a, after: z }, null, 1));
   }
