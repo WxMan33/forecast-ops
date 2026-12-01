@@ -319,9 +319,18 @@ async function eventBackupChecks(base) {
   check(n1.vis && n1.top < 900, 'event backup: on a phone the notice is visible near the top (' + n1.top + ' px)');
   await p.setViewportSize({ width: 1280, height: 960 });
   check(await p.evaluate(() => /class="pv-backup"/.test(document.getElementById('printView').innerHTML) && /Not a new forecast/.test(document.getElementById('printView').textContent)), 'event backup: the printed brief says Backup guidance with the retrieval time');
+  /* one time everywhere: the header, the notice and the printout name the same retrieval time (the oldest backup in use) */
+  { const t = await p.evaluate(() => ({ upd: document.getElementById('bxUpd').textContent, note: document.getElementById('backupNote').textContent, pv: (document.querySelector('#printView .pv-backup') || {}).textContent || '' }));
+    const hm = (x) => ((x.match(/\d{1,2}(:\d\d)? ?[AP]M/) || [''])[0]).replace(/:00/, '').replace(' ', '');
+    check(hm(t.upd) && hm(t.upd) === hm(t.note) && hm(t.note) === hm(t.pv), `event backup: header, notice and printout give the same retrieval time (${hm(t.upd)} / ${hm(t.note)} / ${hm(t.pv)})`); }
   await p.evaluate(() => sessionStorage.clear()); await p.goto(base + '/index.html');
   await waitFor(p, () => /BACKUP DATA|PARTIAL DATA|NO DATA/.test(document.body.textContent), null, 40000);
   check(/BACKUP DATA/.test(await p.evaluate(() => document.body.textContent)), 'overview backup: the home page chip says BACKUP DATA from the same kept copies');
+  /* a source with no kept copy (the global ensembles are too large to keep) is named as not available, never implied */
+  await p.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('ops_bk:') && /ensemble-api/.test(k)) localStorage.removeItem(k); sessionStorage.clear(); });
+  await p.goto(base + '/event-beta.html?ev=ev_sim'); await settled(p, 45000);
+  { const t = await p.evaluate(() => document.getElementById('backupNote').textContent);
+    check(/Not available now: .*(ENS|GEFS|ensemble)/i.test(t), 'event backup: ensembles without a kept copy are named as not available in the notice (' + t.slice(-90) + ')'); }
   /* past 12 hours: no kept copy is used, and the outage is reported as before */
   state.now = NOW + 13 * 3600e3;
   await p.evaluate(() => sessionStorage.clear()); await p.clock.fastForward(11 * 3600e3);

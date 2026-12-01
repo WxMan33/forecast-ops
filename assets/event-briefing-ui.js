@@ -351,7 +351,7 @@
       <header class="pv-head"><div><span class="pv-kicker">Event weather briefing</span><h1 class="pv-title">${esc(name)}</h1><div class="pv-venue">${esc(ev.loc.name)}</div>
         <div class="pv-when">${esc(ev.slots && ev.slots.length > 1 ? dateSpan(b.all.startMs, b.all.endMs, tz) : dateSpan(main.startMs, main.endMs, tz))}</div>${area ? '<div class="pv-area">City-area forecast for planning, not a site-specific venue forecast.</div>' : ''}</div>
         <div class="pv-iss"><b>Issued</b><br>${esc(issue)}</div></header>
-      ${res.feeds && Number.isFinite(res.feeds.backupAt) ? `<p class="pv-backup"><b>Backup guidance</b> Open-Meteo was not answering when this was issued; the model guidance was retrieved ${esc(date(res.feeds.backupAt, tz))} · ${esc(clock(res.feeds.backupAt, tz))} ${esc(zone(res.feeds.backupAt, tz))}. Not a new forecast.</p>` : ''}
+      ${res.feeds && Number.isFinite(res.feeds.backupAt) ? `<p class="pv-backup"><b>Backup guidance</b> Open-Meteo was not answering when this was issued; the model guidance was retrieved ${esc(date(res.feeds.backupAt, tz))} · ${esc(clock(res.feeds.backupAt, tz))} ${esc(zone(res.feeds.backupAt, tz))}. Not a new forecast.${(() => { const out = (res.feeds.missing || []).filter((m) => !m.range); return out.length ? ` Not available: ${esc(out.map((m) => m.name).join(', '))}.` : ''; })()}</p>` : ''}
       ${LD ? root.EventLead.printLead(LD.L, { tz, next: nextCk, checkedAt: LD.o.checkedAt, headline: decision }) : `${alertBox}
       <div class="pv-takeaway"><h2 class="pv-dec">${esc(decision)}</h2></div>`}
       <h2 class="pv-section">What to plan for</h2>

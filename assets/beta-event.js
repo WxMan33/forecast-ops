@@ -296,11 +296,13 @@
     const saved = got.some((m) => m.fromCache && ctx.B.viewedAt - Date.parse(m.retrievedAt) > 60e3);
     const backup = !!(res.feeds && res.feeds.backups && res.feeds.backups.length);
     /* backup guidance never reads as a new forecast: say so under the decision (the header's time is hidden on phones) */
+    /* "Not available now": sources that failed (e.g. the global ensembles, too large to keep as backups), not those that simply end before the event */
     { const n = $("backupNote"), at = res.feeds && res.feeds.backupAt;
       if (backup && fin(at)) { const h = Math.max(0, (Date.now() - at) / 3600e3);
-        n.innerHTML = `<b>Backup guidance.</b> Open-Meteo isn’t answering, so this briefing uses model guidance retrieved ${esc(fmt.time(at, ev.tz))} ${esc(fmt.zone(at, ev.tz))} (${h < 1 ? "under 1 hour" : `${Math.round(h)} hour${Math.round(h) === 1 ? "" : "s"}`} ago). It is not a new forecast; check again once the service is back.`;
+        n.innerHTML = `<b>Backup guidance.</b> Open-Meteo isn’t answering, so this briefing uses model guidance retrieved ${esc(fmt.time(at, ev.tz))} ${esc(fmt.zone(at, ev.tz))} (${h < 1 ? "under 1 hour" : `${Math.round(h)} hour${Math.round(h) === 1 ? "" : "s"}`} ago). It is not a new forecast; check again once the service is back.${(() => { const out = (res.feeds.missing || []).filter((m) => !m.range); return out.length ? ` Not available now: ${esc(out.map((m) => m.name).join(", "))}.` : ""; })()}`;
         n.hidden = false; } else { n.hidden = true; n.textContent = ""; } }
-    head.setUpdated(saved && fin(oldest) ? oldest : ctx.B.viewedAt, { saved: saved && fin(oldest), backup }); updatedMs = saved && fin(oldest) ? oldest : ctx.B.viewedAt;
+    const bkAt = backup && res.feeds && fin(res.feeds.backupAt) ? res.feeds.backupAt : null; // with backups: one time everywhere, the oldest backup in use
+    updatedMs = bkAt != null ? bkAt : saved && fin(oldest) ? oldest : ctx.B.viewedAt; head.setUpdated(updatedMs, { saved: saved && fin(oldest), backup });
     const b = S.eventBrief(ctx, ev, thr);
     if (b.error) { $("decision").textContent = b.error; return; }
     /* the operational check comes from the schedule and the clock (S.opCheck); the next model update is shown on its own,
@@ -653,7 +655,7 @@
       const data = { title: $("evName").textContent, venue: $("evVenue").textContent, when: $("evWhen").textContent, takeaway: $("decision").textContent,
         daylight: lastView && lastView.daylight && lastView.daylight.note ? lastView.daylight.note : "",
         daylightLine: lastView && lastView.daylight && window.EventDaylight ? window.EventDaylight.lineText(lastView.daylight) : "",
-        updated: when(updatedMs) + (lastRes && lastRes.feeds && lastRes.feeds.backupAt ? " (backup copy)" : ""), zone: fmt.zone(lastHourly.V.span[0], ev.tz), view: lastHourly.V, nwsTypes: lastHourly.nwsTypes, gustLimit: ev.gust || 25,
+        updated: when(updatedMs) + (lastRes && lastRes.feeds && fin(lastRes.feeds.backupAt) ? " (backup copy)" : ""), zone: fmt.zone(lastHourly.V.span[0], ev.tz), view: lastHourly.V, nwsTypes: lastHourly.nwsTypes, gustLimit: ev.gust || 25,
         stamp: `${l.slice(0, 10)}-${l.slice(11, 13)}${l.slice(14, 16)}`,
         /* Match page theme (default), or an explicit Light / Dark PNG without switching the site */
         theme: themeSel.value === "match" ? (document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark") : themeSel.value };
