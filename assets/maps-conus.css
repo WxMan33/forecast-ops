@@ -2,8 +2,10 @@
 #regionSeg a.segb { text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
 #regionSeg small { font-size: 10px; opacity: .75; text-transform: uppercase; letter-spacing: .04em; }
 @media (max-width: 700px) {
-  body.maps-conus #mapCtl .ctlrow { flex-wrap: nowrap; }
-  body.maps-conus #fieldSel, body.maps-conus #runSel { min-width: 0; flex: 1 1 0; }
+  /* the region switch gets its own line, so the field and run menus are wide enough to read ("2-m temperature", "11/30 15Z") */
+  body.maps-page #mapCtl .ctlrow:has(#regionSeg) { flex-wrap: wrap; }
+  body.maps-page #mapCtl .ctlrow > #regionSeg { flex: 1 1 100%; }
+  body.maps-page #mapCtl #fieldSel, body.maps-page #mapCtl #runSel, body.maps-page #mapCtl #winSel { min-width: 0; flex: 1 1 30%; }
 }
 body.maps-conus .mapctl2 [hidden], body.maps-conus .mapctl2 .ctlrow[hidden] { display: none !important; }
 /* CONUS model maps: stepped / categorical legends, missing-hour marks, field notes */
