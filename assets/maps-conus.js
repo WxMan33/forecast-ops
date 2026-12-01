@@ -6,7 +6,8 @@
    ~2 screen pixels; every click reads the native cell at full precision. */
 (function () {
   "use strict";
-  const O = window.Ops, $ = O.$, esc = O.esc, MC = window.MapsCore, K = window.MapsConusCore, ML = window.maplibregl;
+  const O = window.Ops, $ = O.$, esc = O.esc, MC = window.MapsCore, K = window.MapsConusCore, ML = window.maplibregl, SB = window.StreetBasemap;
+  const themeName = () => (document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark");
   const TZ = "America/New_York", H = 3600e3, Q = new URLSearchParams(location.search);
   /* Data host: the isolated Model Maps preview (raw.githack.com) reads the R2 bucket, refreshed alongside the GitHub Pages
      build and the only host with RRFS, ECMWF and NBM through Day 3; everywhere else keeps GitHub Pages. ?data= overrides both. */
@@ -320,7 +321,7 @@
   }
   /* a city that carries a value shows its name with the number, so the plain name label is hidden for it */
   function setPlaceFilter(names) {
-    try { st.map.setFilter("places", names.length ? ["all", placeFilter, ["!", ["in", ["get", "name"], ["literal", names]]]] : placeFilter); } catch (e) { /* style not ready */ }
+    if (st.map.getLayer("places")) try { st.map.setFilter("places", names.length ? ["all", placeFilter, ["!", ["in", ["get", "name"], ["literal", names]]]] : placeFilter); } catch (e) { /* style not ready */ }
   }
   /* Shading opacity: fades only the coloured forecast layer (it is drawn under boundaries, names and numbers); 100% is the
      standard look, 0% leaves the numbers on the plain basemap. A uniform in the draw call: nothing is fetched or re-decoded. */
@@ -638,14 +639,45 @@
     ? { land: "#151a22", county: "#748294", state: "#cfd5de", border: "#e6eaf0", coast: "#8fa3b8", lake: "#6f8fae", edge: "#9aa4b2" }
     : { land: "#f1f2ee", county: "#525e6b", state: "#353c47", border: "#1d232b", coast: "#4b6b8a", lake: "#5f8db8", edge: "#55606e" });
   function footprint() { const s = st.map && st.map.getSource("footprint"); if (s && st.mesh) s.setData({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: st.mesh.ring } }); }
-  function initMap(base, countyLines) {
+  /* the street map the Threat Map uses (assets/street-basemap.js), in its order: model field → boundaries (street map's, its
+     clearer state lines, our counties) → see-through roads → footprint and selection outlines → street labels → our values */
+  const STACK = { fills: ["hrrr"], boundaries: ["counties"], outlines: ["footprint", "sel"], labels: ["places", "vals"] };
+  async function initMap(base, countyLines) {
+    const street = SB ? await SB.load(themeName(), 6000, { variant: "model" }) : null; st.street = !!street; // without it in 6 s, our own outline map below
     const C = palette(), view = (Q.get("map") || "").split(",").map(Number), hasView = view.length === 3 && view.every(Number.isFinite);
-    const map = new ML.Map({ container: "map", fadeDuration: 0, style: { version: 8, glyphs: new URL("assets/maps/fonts/open-sans-v1/{fontstack}/{range}.pbf", location.href).href.replace(/%7B/g, "{").replace(/%7D/g, "}"), sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": C.land } }] },
+    const map = new ML.Map({ container: "map", fadeDuration: 0, style: street || { version: 8, glyphs: new URL("assets/maps/fonts/open-sans-v1/{fontstack}/{range}.pbf", location.href).href.replace(/%7B/g, "{").replace(/%7D/g, "}"), sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": C.land } }] },
       center: hasView ? [view[1], view[0]] : [-97.5, 38.6], zoom: hasView ? view[2] : PHONE() ? 2.6 : 3.7, minZoom: 1.5, maxZoom: 10.5, attributionControl: false, dragRotate: false, pitchWithRotate: false, renderWorldCopies: false,
       maxBounds: [[-175, -5], [-25, 72]] });
     map.touchZoomRotate.disableRotation(); map.addControl(new ML.NavigationControl({ showCompass: false }), "bottom-right");
     map.addControl(new ML.AttributionControl({ compact: true, customAttribution: `Data: ${M.credit} · Forecast Ops output · US Census (us-atlas) · Natural Earth · GeoNames (CC BY 4.0)` }), "bottom-right");
     st.map = map;
+    if (street) return new Promise((res) => map.on("load", () => {
+      map.addLayer(layer);
+      map.addSource("footprint", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addLayer({ id: "footprint", type: "line", source: "footprint", paint: { "line-color": C.edge, "line-width": 1, "line-dasharray": [3, 2], "line-opacity": 0.8 } });
+      map.addSource("counties", { type: "geojson", data: countyLines });
+      map.addLayer({ id: "counties", type: "line", source: "counties", minzoom: 4.5, paint: { "line-color": C.county, "line-width": ["interpolate", ["linear"], ["zoom"], 4.5, 0.5, 9, 1.05], "line-opacity": ["interpolate", ["linear"], ["zoom"], 4.5, 0, 6, 0.78] } });
+      map.addSource("sel", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addLayer({ id: "sel", type: "line", source: "sel", paint: { "line-color": "#ffffff", "line-width": 2 } });
+      /* city names (ours: the model map shows no street-map labels); a city with a plotted value is named in its value label */
+      map.addSource("places", { type: "geojson", data: { ...base.layers.places, features: [...base.layers.places.features, ...st.towns] } });
+      map.addLayer({ id: "places", type: "symbol", source: "places", filter: placeFilter,
+        layout: { "text-field": ["get", "name"], "text-font": SB.FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 3, 10.5, 8, 13], "symbol-sort-key": ["-", 0, ["get", "pop"]], "text-padding": 6, "text-max-width": 10 },
+        paint: { "text-color": getComputedStyle(document.body).getPropertyValue("--text").trim() || "#e8eaee", "text-halo-color": getComputedStyle(document.body).getPropertyValue("--bg").trim() || "#0b0d12", "text-halo-width": 1.4 } });
+      map.addSource("vals", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addLayer({ id: "vals", type: "symbol", source: "vals",
+        layout: { "text-field": ["case", ["==", ["get", "city"], 1], ["format", ["get", "n"], { "font-scale": 0.78 }, "\n", {}, ["get", "t"], { "font-scale": 1.12 }], ["get", "t"]],
+          "text-font": SB.FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 3, 12, 8, 14.5], "text-allow-overlap": true, "text-ignore-placement": false, "text-line-height": 1.05, "text-max-width": 14 },
+        paint: { "text-color": getComputedStyle(document.body).getPropertyValue("--text").trim() || "#e8eaee", "text-halo-color": getComputedStyle(document.body).getPropertyValue("--bg").trim() || "#0b0d12", "text-halo-width": 1.8 } });
+      SB.stateLines(map, themeName() === "light", { strong: true }); SB.stack(map, STACK);
+      const repaint = () => { const P = palette(), cs = getComputedStyle(document.body); [["footprint", "line-color", "edge"], ["counties", "line-color", "county"]].forEach(([id, p, k]) => map.setPaintProperty(id, p, P[k]));
+        for (const id of ["vals", "places"]) { map.setPaintProperty(id, "text-color", cs.getPropertyValue("--text").trim() || "#e8eaee"); map.setPaintProperty(id, "text-halo-color", cs.getPropertyValue("--bg").trim() || "#0b0d12"); } };
+      let swapping = 0;
+      window.addEventListener("ops:theme", async () => { const my = ++swapping, next = await SB.load(themeName(), 6000, { variant: "model" }); if (my !== swapping) return;
+        if (next) { SB.swapTheme(map, next); SB.stateLines(map, themeName() === "light", { strong: true }); SB.stack(map, STACK); } repaint(); });
+      if (window.ResizeObserver) { let t = null; new ResizeObserver(() => { clearTimeout(t); t = setTimeout(() => map.resize(), 60); }).observe(map.getContainer()); }
+      res();
+    }));
     return new Promise((res) => map.on("load", () => {
       Object.entries(base.layers).forEach(([k, v]) => {
         const data = k === "places" ? { ...v, features: [...v.features, ...st.towns] } : v;
