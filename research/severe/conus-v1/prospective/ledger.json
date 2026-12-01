@@ -102,5 +102,10 @@
     }
    }
   }
+ },
+ {
+  "issue_date": "2026-12-01",
+  "status": "pending",
+  "generated_at": null
  }
 ]
