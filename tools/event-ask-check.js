@@ -119,6 +119,19 @@ const layout = (p) => p.evaluate(() => { const dd = document.querySelector('#key
         check(d.kind === 'decision' && /I can.t make a call on Outdoor ceremony yet: rain amount and rain chance aren.t available for 4–5 PM\./.test(d.text), `${dev} missing rain data: no recommendation (${d.text.slice(0, 200)})`);
         check(b.kind === 'rain-gap' && /rain chance isn.t available for 3–4 PM/i.test(b.text) && !/\b0%/.test(b.text), `${dev} missing rain data: the gap names the missing chance (${b.text.slice(0, 220)})`);
         await ctx.close(); }
+      /* a planner's own window and activity questions (synthetic weather): "rain between 6 and 9", "the tee box", "the pitching game" */
+      { const { ctx, p } = await open(browser, srv, { query: wedding + '&wx=ceremony&meta=a', device });
+        const w1 = await ask(p, 'How much rain between 6p and 9p?'), w2 = await ask(p, 'How much rain between 6 and 9?'), w3 = await ask(p, 'How windy from 5 to 8 pm?');
+        check(w1.kind === 'rain-window' && /in that window, during Reception \(6–9 PM\)/.test(w1.text) && w2.kind === 'rain-window' && /\(6–9 PM\)/.test(w2.text) && w3.kind === 'wind-window' && /mph 5–8 PM/.test(w3.text),
+          `${dev} time windows: "6p–9p" and a bare "6 and 9" read 6–9 PM; "5 to 8 pm" reads 5–8 PM (${w1.text.slice(0, 120)} | ${w3.text.slice(0, 90)})`);
+        await ctx.close(); }
+      { const golf = E({ n: 'Member-guest golf', t: { start: `${D}T12:00`, end: `${D}T18:00` } }), ball = E({ n: 'Ballgame (synthetic)', t: { start: `${D}T18:00`, end: `${D}T22:00` } });
+        let o = await open(browser, srv, { query: golf + '&wx=ceremony&meta=a', device }); const g = await ask(o.p, 'How will this impact the tee box?'); await o.ctx.close();
+        o = await open(browser, srv, { query: ball + '&wx=night&meta=a', device }); const b = await ask(o.p, 'Will this impact the pitching game?'); await o.ctx.close();
+        check(g.kind === 'activity-golf' && /^“How will this impact the tee box\?” For golf during your scheduled hours \(12–6 PM\): rain about 0\.\d\d in/.test(g.text) && /gusts up to \d+ mph/.test(g.text) && /lightning potential \w+ \(a forecast, not detected lightning\)/.test(g.text) && /Turf, bunker and green conditions .* aren.t in the forecast/.test(g.text),
+          `${dev} golf: the tee box gets rain, gusts, lightning and temperature from the forecast, and says what it can't know (${g.text.slice(0, 160)})`);
+        check(b.kind === 'activity-ball' && /For the game during your scheduled hours \(6–10 PM\)/.test(b.text) && /depends on which way your field faces/.test(b.text),
+          `${dev} baseball: the pitching game reads the game's hours and names what the forecast can't know (${b.text.slice(0, 160)})`); }
       /* multi-day festival: Sunday has no guidance yet; a new day clears the old answer */
       { const fest = E({ n: 'Riverside weekend festival', t: { start: '2026-11-27T17:00', end: '2026-11-29T18:00' }, s: [['Friday set', '2026-11-27T17:00', '2026-11-27T23:00'], ['Main day', '2026-11-28T10:00', '2026-11-28T23:00', { m: 1 }], ['Closing day', '2026-11-29T10:00', '2026-11-29T18:00']] });
         const { ctx, p } = await open(browser, srv, { query: fest + '&wx=festival&meta=a&day=2026-11-28', device });

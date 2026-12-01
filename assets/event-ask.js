@@ -274,17 +274,101 @@
   function whichDay(X, slots) {
     return { kind: "which-day", lead: `${slots[0].label} is on more than one day. Which day do you mean?`, why: "Pick a day above, then ask again.", ask: slots.map((p) => day(p.startMs, X.tz)), links: [] };
   }
+  /* ---------- a time window named in the question: "between 6 and 9 PM", "6p-9p", "from 6 to 9", "after 7", "before 5 PM" ----------
+     Times are read on the event's own day, in the venue's time zone; a bare "6" takes AM or PM from whichever reading falls
+     in or nearest the event's hours. Returns { s, e, label } or null. Nothing outside the question is assumed. */
+  const TOK = "(noon|midnight|\\d{1,2}(?::\\d{2})?)\\s*(a|p)?\\.?\\s*m?\\.?";
+  function windowIn(q, X) {
+    const n = String(q || "").toLowerCase().replace(/[’']/g, "").replace(/\s+/g, " ");
+    if (/\b(hours?|hrs?|minutes?|mins?)\b/.test(n) && !/\b(between|from|after|before|until|till)\b/.test(n)) return null;
+    const pair = n.match(new RegExp(`\\b(?:between|from)\\s+${TOK}\\s*(?:and|to|-|–|until|till|thru|through)\\s*${TOK}`)) || n.match(new RegExp(`\\b${TOK}\\s*(?:-|–|to|until|till)\\s*${TOK}(?![\\w:])`));
+    const one = !pair && n.match(new RegExp(`\\b(after|before|until|till|by)\\s+${TOK}`));
+    if (!pair && !one) return null;
+    const all = X.b.all, tz = X.tz, date = X.C.time.toLocal(all.startMs, tz).slice(0, 10);
+    const tok = (t, ap) => { if (t === "noon") return { m: 720, fixed: true }; if (t === "midnight") return { m: 0, fixed: true }; const [h, mm] = t.split(":").map(Number); if (!(h >= 0 && h <= 23) || (mm || 0) > 59) return null;
+      return h > 12 || h === 0 ? { m: h * 60 + (mm || 0), fixed: true } : { h: h % 12, mm: mm || 0, ap }; };
+    const at = (min, dayShift = 0) => { const d = new Date(Date.parse(date + "T00:00:00Z") + dayShift * 864e5).toISOString().slice(0, 10); return X.C.time.toUtc(`${d}T${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`, tz); };
+    const opts = (t) => (t.fixed ? [t.m] : t.ap ? [t.h * 60 + t.mm + (t.ap === "p" ? 720 : 0)] : [t.h * 60 + t.mm, t.h * 60 + t.mm + 720]);
+    const lo = all.startMs - 3 * H, hi = all.endMs + 3 * H, overlap = (s, e) => Math.max(0, Math.min(e, hi) - Math.max(s, lo));
+    let best = null;
+    if (pair) {
+      const a = tok(pair[1], pair[2]), b = tok(pair[3], pair[4]); if (!a || !b) return null;
+      const mins = (t, ap) => (t.fixed ? t.m : t.h * 60 + t.mm + (ap === "p" ? 720 : 0)), flip = (ap) => (ap === "p" ? "a" : "p");
+      /* one side says AM or PM: the other follows it unless the end would come before the start ("11 to 2 PM" is 11 AM);
+         neither says: both read alike, AM or PM, whichever overlaps the event's hours (a tie reads PM) */
+      const reads = a.fixed || b.fixed || a.ap || b.ap ? [[a.ap || b.ap || "p", b.ap || a.ap || "p"]] : [["a", "a"], ["p", "p"]];
+      for (let [ap1, ap2] of reads) {
+        if (!a.fixed && !b.fixed && !a.ap && b.ap && mins(a, ap1) >= mins(b, ap2)) ap1 = flip(ap1);
+        if (!a.fixed && !b.fixed && a.ap && !b.ap && mins(b, ap2) <= mins(a, ap1)) ap2 = flip(ap2);
+        const am = mins(a, ap1), bm = mins(b, ap2), st = at(am), en = bm > am ? at(bm) : at(bm, 1), len = (en - st) / H;
+        if (!(len > 0 && len <= 18)) continue; const sc = overlap(st, en) + (ap1 === "p" ? 1 : 0);
+        if (!best || sc > best.sc) best = { s: st, e: en, sc }; }
+    } else {
+      const t = tok(one[2], one[3]); if (!t) return null;
+      for (const m of opts(t)) { const x = at(m), sc = overlap(x - H, x + H) * 10 + (m >= 720 ? 0.5 : 0); if (!best || sc > best.sc) best = { x, sc }; }
+      const after = one[1] === "after"; best = after ? { s: best.x, e: Math.max(all.endMs, best.x + H) } : { s: Math.min(all.startMs, best.x - H), e: best.x };
+    }
+    if (!best || !(best.e > best.s)) return null;
+    return { s: best.s, e: best.e, label: span(best.s, best.e, tz) };
+  }
+  /* rain, or gusts, over a named window: the hourly chart's values for exactly those hours (hour-ending), never zero-filled */
+  function windowRain(X, w) { const a = intervalRain(X, w.s, w.e, `in that window`); return { ...a, kind: "rain-window" }; }
+  function windowWind(X, w) {
+    const hrs = X.V.hrs.filter((h) => h.ms > w.s && h.ms <= w.e), A = amountOver(X, hrs), lim = X.thr && X.thr.gust, mt = missingText(X, A.miss);
+    if (!A.gust) return { kind: "wind-window", lead: `${dayNote(X)}I can't give gusts for ${w.label} yet: there is no forecast data for those hours.`, why: "Missing hours are not counted as calm.", links: [LINKS.hourly] };
+    const over = A.ok.filter((h) => fin(h.gust) && lim && h.gust >= lim), dir = compass(A.ok.find((h) => h.ms === A.gust.ms));
+    return { kind: "wind-window", lead: `${dayNote(X)}Gusts up to about ${Math.round(A.gust.v)} mph${dir ? ` from the ${dir}` : ""} ${w.label}, around ${clock(A.gust.ms, X.tz)}${lim ? (over.length ? `, at or above your ${lim} mph limit ${span(over[0].ms - H, over[over.length - 1].ms, X.tz)}` : `, below your ${lim} mph limit`) : ""}.`,
+      why: mt ? `${mt}, so gusts there aren't known.` : "Gusts are the blend's highest hourly values.", links: [LINKS.hourly] };
+  }
+  /* wind direction in words, from the hour's direction in degrees (where the wind comes from) */
+  const COMPASS = ["north", "north-northeast", "northeast", "east-northeast", "east", "east-southeast", "southeast", "south-southeast", "south", "south-southwest", "southwest", "west-southwest", "west", "west-northwest", "northwest", "north-northwest"];
+  const compass = (h) => (h && fin(h.windDir) && !h.windVariable ? COMPASS[Math.round((((h.windDir % 360) + 360) % 360) / 22.5) % 16] : null);
+
+  /* ---------- activities: what a golfer, a ballgame, a stage or a ceremony cares about, read from this briefing ----------
+     Every number is the forecast's; each profile only chooses which values to lead with and names what the forecast
+     cannot know (turf, field orientation, rigging ratings). No threshold is invented: the only limit is the event's gust limit. */
+  const ACTIVITIES = [
+    { key: "golf", re: /\b(golf|tee ?box(es)?|tee ?times?|tees|fairways?|greens?|putting|course|caddie|driving range|round of golf)\b/, who: "golf",
+      notes: "Courses clear play at the first lightning or siren; follow your course's policy and live lightning detection. Turf, bunker and green conditions (drainage, firmness) aren't in the forecast." },
+    { key: "ball", re: /\b(pitch|pitching|pitcher|pitchers|mound|innings?|batting|baseball|softball|ballgame|ball game|dugout|bullpen|infield|outfield)\b/, who: "the game",
+      notes: "A wet ball and mound affect grip and footing; play typically stops for lightning under your league's policy. Whether the wind blows in or out depends on which way your field faces, which isn't in the event." },
+    { key: "stage", re: /\b(stage|concert|band|rigging|truss|sound ?board|speakers|performers?|show)\b/, who: "the stage",
+      notes: "Check rigging, banners and backdrops against their own wind ratings; your venue limit is the event's gust limit. Lightning stoppages follow your venue's policy." },
+    { key: "ceremony", re: /\b(wedding|vows|aisle|officiant|guests?|chairs|arch|veil|decor|decorations|flowers?)\b/, who: "the ceremony",
+      notes: "Light decor, arches and veils feel gusts well below tent limits; seating and aisle runners get slick when wet." },
+  ];
+  const activityOf = (q) => { const n = norm(q); return ACTIVITIES.find((a) => a.re.test(n)) || null; };
+  function activity(X, q, act, w) {
+    const slots = slotsNamed(q, X.b.phases), p = !w && slots.length === 1 ? slots[0] : null;
+    const s = w ? w.s : p ? p.startMs : X.b.all.startMs, e = w ? w.e : p ? p.endMs : X.b.all.endMs;
+    const hrs = w ? X.V.hrs.filter((h) => h.ms > s && h.ms <= e) : p ? hoursIn(X, s, e) : (X.b.custom ? X.V.hrs.filter((h) => X.C.event.covers(X.b.spans, h.ms, "end")) : X.V.hrs.filter((h) => h.ms > s && h.ms <= e));
+    const where = w ? w.label : p ? `during ${named(p)} (${span(p.startMs, p.endMs, X.tz)})` : `during your scheduled hours (${span(s, e, X.tz)})`;
+    const A = amountOver(X, hrs), lim = X.thr && X.thr.gust, mt = missingText(X, A.miss);
+    if (!A.ok.length) return { kind: `activity-${act.key}`, lead: `${dayNote(X)}I can't say how the weather affects ${act.who} ${where} yet: there is no forecast data for those hours.`, why: "Missing hours are not counted as dry or calm.", links: [LINKS.hourly] };
+    const temps = A.ok.map((h) => h.temp).filter(fin), RANKT = { normal: 0, monitor: 1, prepare: 2, action: 3 };
+    const th = A.ok.filter((h) => h.thunder && h.thunder !== "nodata").reduce((m, h) => (m == null || RANKT[h.thunder] > RANKT[m] ? h.thunder : m), null);
+    const parts = [];
+    const wetH = A.ok.filter((h) => fin(h.qpf) && h.qpf >= 0.01);
+    parts.push(A.qpf != null && A.qpf >= 0.01 ? `rain about ${inch(A.qpf)}${wetH.length ? `, mostly ${runsText(X, wetH)}` : ""}${A.pop ? ` (up to ${pct(A.pop.v)})` : ""}` : A.qpf != null ? `little or no rain${A.pop ? ` (up to ${pct(A.pop.v)} chance)` : ""}` : "no rain amount yet");
+    if (A.gust) { const dir = compass(A.ok.find((h) => h.ms === A.gust.ms)); parts.push(`gusts up to ${Math.round(A.gust.v)} mph${dir ? ` from the ${dir}` : ""}${lim ? (A.gust.v >= lim ? `, reaching your ${lim} mph limit` : `, below your ${lim} mph limit`) : ""}`); }
+    if (th) parts.push(`lightning potential ${(BS.lightningWord ? BS.lightningWord(th) : th).toLowerCase()} (a forecast, not detected lightning)`);
+    if (temps.length) { const lo = Math.round(Math.min(...temps)), hi = Math.round(Math.max(...temps)); parts.push(lo === hi ? `about ${lo}°` : `${lo}–${hi}°`); }
+    return { kind: `activity-${act.key}`, lead: `${dayNote(X)}For ${act.who} ${where}: ${parts.join("; ")}.`, why: `${act.notes}${mt ? ` ${mt}.` : ""}`, links: [LINKS.hourly] };
+  }
   function fallback() {
     return { kind: "fallback", lead: "I can answer questions about rain, wind and your schedule for this event.", why: "Try one of the examples below, or ask about a slot by name.", links: [] };
   }
   const SUGGEST = ["How much rain during the event?", "When will rain likely arrive?", "Could there be lightning during the event?", "Will wind be a problem?", "Should we move indoors?"];
 
   /* ---------- the question ---------- */
+  /* questions about an activity's weather in general ("how will this impact the tee box?") rather than one element */
+  const GENERAL = /\b(impact|affect|effect|problem|issue|ok|okay|alright|fine|conditions|weather|look like|how will|will (this|it|the weather))\b/;
   function intent(q) {
     const n = norm(q);
     /* "what if I move the ceremony to 5 PM / an hour later": a read-only comparison, not a recommendation */
     if (/\b(move|moved|moving|shift|push|pushed|start|started|bump)\b/.test(n) && (/\bto (noon|midnight|\d{1,2}(:\d{2})?( ?[ap] ?m)?\b)(?! ?(hours?|minutes?))/.test(n) || /\b(\d+|an?|one|two|three|four|half an?) ?(hours?|hrs?|minutes?|mins?) (later|earlier|sooner|back|forward)\b/.test(n))) return "what-if";
     if (/\b(safe|unsafe|safety|tornado|evacuat|all clear|resume|stop play)/.test(n)) return "safety";
+    if (activityOf(q) && GENERAL.test(n) && !/\b(lightning|thunder|wind|windy|gusts?|rain|wet|shower|how much|indoors|inside|move|cancel|postpone)\b/.test(n)) return "activity";
     if (/\b(lightning|thunder(?:storms?)?|strikes?)\b/.test(n)) return "lightning-forecast";
     if (/\b(move|moving|indoors|inside|tent|tents|cancel|postpone|backup|plan b|relocate)\b/.test(n)) return "decision";
     if (/\b(wind|windy|gust|gusts|breez)/.test(n)) return "wind";
@@ -295,7 +379,8 @@
   function answer(question, X) {
     const q = String(question || "").trim(); if (!q) return null;
     const kind = intent(q), urgent = (X.alerts || []).filter((a) => URGENT.test(a.event || ""));
-    const out = !kind ? fallback() : kind === "safety" ? safety(X) : kind === "lightning-forecast" ? lightningForecast(X, q) : kind === "what-if" ? whatIf(X, q) : kind === "decision" ? decision(X, q) : kind === "wind" ? wind(X, q) : kind === "rain-amount" ? rainAmount(X, q) : rainTiming(X, q);
+    const w = kind && kind !== "what-if" && kind !== "safety" && kind !== "decision" ? windowIn(q, X) : null;
+    const out = !kind ? fallback() : kind === "activity" ? activity(X, q, activityOf(q), w) : w && (kind === "rain-amount" || kind === "rain-timing") ? windowRain(X, w) : w && kind === "wind" ? windowWind(X, w) : kind === "safety" ? safety(X) : kind === "lightning-forecast" ? lightningForecast(X, q) : kind === "what-if" ? whatIf(X, q) : kind === "decision" ? decision(X, q) : kind === "wind" ? wind(X, q) : kind === "rain-amount" ? rainAmount(X, q) : rainTiming(X, q);
     /* the bulletin itself when the alert carries its link; otherwise say what the link opens instead */
     if (urgent.length) out.warning = urgent.map((a) => { const own = a.url && /^https?:/.test(a.url), loc = X.ev && X.ev.loc;
       return { event: a.event, ends: a.ends ? Date.parse(a.ends) : null, url: own ? a.url : loc ? `https://forecast.weather.gov/MapClick.php?lat=${loc.lat}&lon=${loc.lon}` : "https://www.weather.gov",
@@ -381,7 +466,7 @@
     return { update(k) { if (k !== key) { key = k; last = ""; out.innerHTML = ""; input.value = ""; host.dataset.answer = ""; } else if (last) show(last); },
       ask: (q) => { setOpen(true); input.value = q; show(q); }, open: () => setOpen(true), close: () => setOpen(false) };
   }
-  const api = { answer, intent, movedStart, slotsNamed, SUGGEST, URGENT, mount, html, MASCOT, BUDDIES, buddyArt, cleanName };
+  const api = { answer, intent, movedStart, slotsNamed, windowIn, activityOf, SUGGEST, URGENT, mount, html, MASCOT, BUDDIES, buddyArt, cleanName };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.EventAsk = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
