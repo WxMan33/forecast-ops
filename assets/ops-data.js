@@ -176,7 +176,7 @@
   }
   /* One model, one request. If Open-Meteo rejects a variable (or a whole pressure level) for
      this model, drop it and retry, so one unsupported field never sinks the whole model. */
-  async function fetchModel(base, params, model, hourly, daily, loc, { backup = false } = {}) {
+  async function fetchModel(base, params, model, hourly, daily, loc, { backup = true } = {}) {
     // The native CVG feed is preferred when current; other locations keep their own API grid.
     if (RRFS.has(model) && Math.hypot((+loc.lat - 39.04456) * 111.2, (+loc.lon + 84.67229) * 86.4) <= 3) {
       try { return await loadDirectRrfs(model, params, loc); } catch (e) { /* try provider below */ }
@@ -286,7 +286,7 @@
      result (not enumerable, so it is never copied or serialized): a later retry of one model can rebuild from these
      in memory, on the same time axis, without asking the provider or the tab's cache for the others again */
   const keepOutcomes = (out, outcomes) => Object.defineProperty(out, "outcomes", { value: outcomes, enumerable: false });
-  async function loadModels(spec, { lat, lon, days, ids, backup = false } = {}) {
+  async function loadModels(spec, { lat, lon, days, ids, backup = true } = {}) {
     const list = spec.models.filter((m) => !ids || ids.includes(m.id));
     const params = { ...spec.params, forecast_days: days || spec.days };
     const res = await Promise.allSettled(list.map((m) => fetchModel(spec.base, params, m.id, [...spec.hourly, ...((spec.extraHourly || {})[m.id] || [])], spec.daily, { lat, lon }, { backup })));
@@ -328,7 +328,7 @@
   }
 
   /* Ensembles for a config spec. Returns {times, tz, ens: {id: {var: [member arrays]}}, status, problems} */
-  async function loadEnsemble(spec, { lat, lon, days, ids, backup = false } = {}) {
+  async function loadEnsemble(spec, { lat, lon, days, ids, backup = true } = {}) {
     const list = spec.models.filter((m) => !ids || ids.includes(m.id));
     const params = { ...spec.params, forecast_days: days || spec.days };
     const res = await Promise.allSettled(list.map((m) => fetchModel(spec.base, params, m.id, spec.hourly, null, { lat, lon }, { backup })));

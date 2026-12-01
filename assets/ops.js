@@ -175,8 +175,9 @@
   function dataStatus(problems) {
     const t = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(" ", "").toUpperCase();
     /* every gap filled by a kept backup: say BACKUP DATA (with each source's age on hover), not that it all loaded fresh */
-    if (problems.length && problems.every((p) => /^Backup · /.test(p))) setChip(`BACKUP DATA · ${t}`, "warn", problems.map((p) => p.replace(/^Backup · /, "")).join("\n"));
-    else if (problems.length) setChip(`PARTIAL DATA · ${t}`, "warn", problems.map((p) => p.replace(/^Backup · /, "")).join("\n"));
+    const isBk = (p) => /(^|· )Backup · /.test(p), tip = () => problems.map((p) => p.replace(/(^|· )Backup · /, "$1")).join("\n");
+    if (problems.length && problems.every(isBk)) setChip(`BACKUP DATA · ${t}`, "warn", tip());
+    else if (problems.length) setChip(`PARTIAL DATA · ${t}`, "warn", tip());
     else setChip(`GUIDANCE LOADED · ${t}`, "live", "All requested models returned data.");
   }
 
