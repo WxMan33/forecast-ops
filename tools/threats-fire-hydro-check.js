@@ -45,10 +45,10 @@ async function open(b, dev, q) {
       await p.waitForFunction(() => document.querySelector(".px-hydro svg.hg") || /Hydrograph not available/.test((document.querySelector(".px-hydro") || {}).textContent || ""), null, { timeout: 45000 }).catch(() => {});
       await p.waitForTimeout(800);
       const h = await p.evaluate(() => { const el = document.querySelector(".px-hydro"); if (!el) return { panel: (document.getElementById("txPanelBody") || {}).innerText?.slice(0, 200) };
-        return { svg: !!el.querySelector("svg.hg"), obs: !!el.querySelector(".hg-obs"), fc: !!el.querySelector(".hg-fc"), stages: [...el.querySelectorAll(".hg-stages span")].map((x) => x.textContent), sum: (el.querySelector(".hg-sum") || {}).textContent || el.textContent.slice(0, 160) }; });
+        return { svg: !!el.querySelector("svg.hg"), obs: !!el.querySelector(".hg-obs"), fc: !!el.querySelector(".hg-fc"), tiles: el.querySelectorAll(".hg-tile").length, stages: [...el.querySelectorAll(".hg-stages span")].map((x) => x.textContent), sum: (el.querySelector(".hg-sum") || {}).textContent || el.textContent.slice(0, 160) }; });
       const box = await p.$(".px-hydro"); if (box) { await box.scrollIntoViewIfNeeded().catch(() => {}); await p.waitForTimeout(300); }
       await p.screenshot({ path: path.join(OUT, `hydrograph-${dev}.png`) }); if (box) await box.screenshot({ path: path.join(OUT, `hydrograph-${dev}-panel.png`) }).catch(() => {});
-      check(`(${dev}) CCNO1 hydrograph: svg ${h.svg}, observed ${h.obs}, forecast ${h.fc}, flood stages [${(h.stages || []).join(" | ")}]; "${(h.sum || "").trim().slice(0, 140)}"`, h.svg && h.obs && (h.stages || []).length >= 1 && !errs.length, { h, opened, sel, errs });
+      check(`(${dev}) CCNO1 hydrograph: svg ${h.svg}, observed ${h.obs}, forecast ${h.fc}, flood stages [${(h.stages || []).join(" | ")}]; "${(h.sum || "").trim().slice(0, 140)}"`, h.svg && h.obs && (h.stages || []).length >= 1 && h.tiles === 2 && !errs.length, { h, opened, sel, errs });
       await ctx.close(); }
     /* quick selects */
     { const { ctx, p, errs } = await open(b, dev, "scenario=live&view=active&scope=national&lat=39.0446&lon=-84.6723&name=CVG%20airport");
