@@ -28,7 +28,7 @@
 })();</script><!--/load-guard-->
 <link rel="stylesheet" href="assets/vendor/maplibre-gl-4.7.1.css?v=576b085fdd">
 <link rel="stylesheet" href="assets/ops.css?v=110930bc8c">
-<link rel="stylesheet" href="assets/threats.css?v=3a9204fc33">
+<link rel="stylesheet" href="assets/threats.css?v=541ca5107a">
 </head>
 <body class="threats-page">
 <main class="tx" id="tx">
@@ -145,21 +145,22 @@
               <div class="tx-lt tx-sub tx-radmode" id="txRadarPal" role="radiogroup" aria-label="Radar palette (preview comparison)" hidden><span class="tx-ltn">Palette (preview)</span><span class="tx-seg"><label><input type="radio" name="txRadarPal" value="twc" data-radar-pal checked><span>Predictable</span></label><label><input type="radio" name="txRadarPal" value="current" data-radar-pal><span>Previous</span></label></span></div>
               <label class="tx-lt tx-sub tx-radop" id="txRadarOp"><span class="tx-ltn">Radar opacity</span><input type="range" min="20" max="100" step="5" value="70" data-radar-op aria-label="Radar opacity"><output data-radar-op-val>70%</output></label>
             </fieldset>
+            <div class="tx-model" id="txModel" hidden>
+              <label class="tx-check"><input type="checkbox" id="modelChk"> Our research model</label>
+              <div class="tx-hz" role="group" aria-label="Model hazard" id="modelHz" hidden>
+                <button type="button" class="tx-hb" data-hz="tornado" aria-pressed="true">Tornado</button>
+                <button type="button" class="tx-hb" data-hz="wind" aria-pressed="false">Wind</button>
+                <button type="button" class="tx-hb" data-hz="hail" aria-pressed="false">Hail</button>
+              </div>
+            </div>
             <div class="tx-lyrmore" id="txLyrMore" aria-hidden="true">More below ▾ scroll for Aviation's parts</div>
             <div class="tx-lyract"><button type="button" class="tx-fb" data-layers-all>Show all</button><button type="button" class="tx-fb" data-layers-reset>Clear all</button><button type="button" class="tx-fb tx-done" data-layers-close>Done</button></div>
           </div>
         </div>
         <div class="tx-valid" id="txValid" aria-live="polite"></div>
-        <div class="tx-model" id="txModel" hidden>
-          <label class="tx-check"><input type="checkbox" id="modelChk"> Our research model</label>
-          <div class="tx-hz" role="group" aria-label="Model hazard" id="modelHz" hidden>
-            <button type="button" class="tx-hb" data-hz="tornado" aria-pressed="true">Tornado</button>
-            <button type="button" class="tx-hb" data-hz="wind" aria-pressed="false">Wind</button>
-            <button type="button" class="tx-hb" data-hz="hail" aria-pressed="false">Hail</button>
-          </div>
-        </div>
       </div>
       <div class="tx-mapchips" id="txChips"></div>
+      <div class="tx-key" id="txKey" hidden role="note" aria-label="Map key"></div>
       <details class="tx-legend" id="txLegend">
         <summary>Legend</summary>
         <div id="txLegendBody"></div>
@@ -199,6 +200,6 @@
 <script src="assets/threats-outlook.js?v=a686bcbe44"></script>
 <script src="assets/threats-radar.js?v=7a32bc1cd8"></script>
 <script src="assets/threats-live.js?v=19e850d6ed"></script>
-<script src="assets/threats.js?v=97e73d4582"></script>
+<script src="assets/threats.js?v=af982b969d"></script>
 </body>
 </html>
