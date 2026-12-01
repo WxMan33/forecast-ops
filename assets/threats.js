@@ -648,14 +648,17 @@
 
   /* ---------- map ---------- */
   async function getJSON(path) { const r = await fetch(path); if (!r.ok) throw Error(path + " " + r.status); return r.json(); }
-  /* ---------- basemap: CARTO Voyager (light) or Dark Matter (dark), the vector street map Heads-Up uses (OpenStreetMap data:
-     streets, towns, counties, water). If CARTO doesn't answer in 6 s, the simple outline map (states, lakes, major cities). ---------- */
-  const CARTO = { light: "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json", dark: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json" };
+  /* ---------- basemap: OpenFreeMap Positron (light) or Dark, the street map Predictable uses (OpenStreetMap data via OpenMapTiles;
+     commercial use allowed, no keys or request limits, credit required: MapLibre shows the style's own attribution). Tuned for
+     weather (tuneBasemap). If OpenFreeMap doesn't answer in 6 s, the simple outline map (Census states, lakes, major cities) and a
+     retry every 5 minutes. (The variable names still say "carto": the street-map path, whichever provider serves it.) ---------- */
+  const CARTO = { light: "https://tiles.openfreemap.org/styles/positron", dark: "https://tiles.openfreemap.org/styles/dark" };
+  const BASEMAP_NAME = "openfreemap";
   let carto = false, FONT = ["Open Sans Semibold"], OUR = [], attrib = null, cartoRetry = null;
   /* the fallback map is up: try CARTO again; on success swap to it, keeping our sources and layers (labels move to CARTO's fonts) */
   async function retryCarto() {
     if (carto || !map || !ready) return; const next = await cartoStyle(light() ? "light" : "dark"); if (!next || carto) return;
-    clearInterval(cartoRetry); cartoRetry = null; carto = true; FONT = ["Montserrat SemiBold"];
+    clearInterval(cartoRetry); cartoRetry = null; carto = true; FONT = ["Noto Sans Bold"];
     const prev = map.getStyle(), keepSrc = Object.fromEntries(Object.entries(prev.sources).filter(([k]) => !next.sources[k]));
     const ours = prev.layers.filter((l) => (OUR.includes(l.id) || ["radar", "rain-obs", "rain-fcst"].includes(l.id)) && !["lakes", "states", "cities"].includes(l.id))
       .map((l) => (l.type === "symbol" && l.layout && l.layout["text-font"] ? { ...l, layout: { ...l.layout, "text-font": FONT } } : l));
@@ -663,9 +666,25 @@
       if (attrib) map.removeControl(attrib); attrib = new maplibregl.AttributionControl({ compact: true }); map.addControl(attrib, "bottom-left"); drawAll(); });
     map.setStyle(next, { diff: false, transformStyle: () => ({ ...next, sources: { ...next.sources, ...keepSrc }, layers: [...next.layers, ...ours] }) });
   }
+  /* the street map tuned for weather (as Predictable): no buildings, points of interest, airports, rail, house numbers, one-way
+     arrows or minor road names; quieter roads on dark; place names bright enough to read over radar */
+  function tuneBasemap(st, theme) {
+    const dark = theme === "dark", drop = new Set(["poi", "building", "aeroway", "housenumber", "aerialway", "mountain_peak"]);
+    st.layers = st.layers.filter((l) => !drop.has(l["source-layer"]) && !/^(road_oneway|railway|highway_name_other|highway-name-path|highway-name-minor|highway_path|airport)/.test(l.id));
+    for (const l of st.layers) {
+      const p = l.paint || (l.paint = {});
+      if (l.type === "background" && dark) p["background-color"] = "#121519";
+      if (dark && l.type === "line" && l["source-layer"] === "transportation") p["line-color"] = /casing/.test(l.id) ? "#1B1F25" : /motorway/.test(l.id) ? "#3A424C" : "#2A3038";
+      if (l.type === "symbol" && l["source-layer"] === "place") { const big = /city|state|country/.test(l.id);
+        p["text-color"] = dark ? (big ? "#D3D9E0" : "#AEB7C1") : (big ? "#2F3843" : "#4A5562"); p["text-halo-color"] = dark ? "rgba(10,13,17,0.9)" : "#ffffff"; p["text-halo-width"] = 1.3; }
+    }
+    return st;
+  }
+  /* state lines from the street map's own vector tiles: OpenMapTiles ("boundary", admin_level 4) or Protomaps ("boundaries", kind_detail 4) */
+  function stateFilter(src) { const omt = src === "openmaptiles"; return { layer: omt ? "boundary" : "boundaries", filter: omt ? ["all", ["==", ["get", "admin_level"], 4], ["!=", ["get", "maritime"], 1]] : ["==", ["get", "kind_detail"], 4] }; }
   async function cartoStyle(theme) {
     const c = new AbortController(), timer = setTimeout(() => c.abort(), 6000);
-    try { const r = await fetch(CARTO[theme], { signal: c.signal }); if (!r.ok) throw Error("HTTP " + r.status); const j = await r.json(); if (!j.layers || !j.sources) throw Error("not a style"); return j; }
+    try { const r = await fetch(CARTO[theme], { signal: c.signal }); if (!r.ok) throw Error("HTTP " + r.status); const j = await r.json(); if (!j.layers || !j.sources) throw Error("not a style"); return tuneBasemap(j, theme); }
     catch (e) { return null; } finally { clearTimeout(timer); }
   }
   /* river gauges for the map's view, at regional zoom with Flooding on (queried by area, kept 15 minutes per area) */
@@ -731,20 +750,21 @@
     const src = Object.keys(map.getStyle().sources).find((k) => map.getStyle().sources[k].type === "vector"); if (!src) return;
     const lt = light(), first = map.getStyle().layers.find((l) => l.type === "symbol");
     /* a casing under the state lines, shown only with radar on: a contrasting edge keeps the line readable over any echo colour */
-    if (!map.getLayer("hu-state-case")) map.addLayer({ id: "hu-state-case", type: "line", source: src, "source-layer": "boundaries", minzoom: 3, filter: ["==", ["get", "kind_detail"], 4], layout: { visibility: S.radar ? "visible" : "none" },
+    const sf = stateFilter(src);
+    if (!map.getLayer("hu-state-case")) map.addLayer({ id: "hu-state-case", type: "line", source: src, "source-layer": sf.layer, minzoom: 3, filter: sf.filter, layout: { visibility: S.radar ? "visible" : "none" },
       paint: { "line-color": lt ? "#ffffff" : "#0b0f15", "line-opacity": lt ? 0.75 : 0.7, "line-width": ["interpolate", ["linear"], ["zoom"], 3, 2.4, 8, 4] } }, first && first.id);
     for (const [id, kd, mz, col, w] of [["hu-state", 4, 3, lt ? "#52606d" : "#b8c2cc", [3, 0.8, 8, 1.8]]])
-      if (!map.getLayer(id)) map.addLayer({ id, type: "line", source: src, "source-layer": "boundaries", minzoom: mz, filter: ["==", ["get", "kind_detail"], kd], paint: { "line-color": col, "line-opacity": 0.85, "line-width": ["interpolate", ["linear"], ["zoom"], w[0], w[1], w[2], w[3]] } }, first && first.id);
+      if (!map.getLayer(id)) map.addLayer({ id, type: "line", source: src, "source-layer": sf.layer, minzoom: mz, filter: sf.filter, paint: { "line-color": col, "line-opacity": 0.85, "line-width": ["interpolate", ["linear"], ["zoom"], w[0], w[1], w[2], w[3]] } }, first && first.id);
   }
   async function createMap() {
     const [states, lakes, base] = await Promise.all([getJSON("assets/severe-research/states.json"), getJSON("assets/severe-research/lakes.json"), cartoStyle(light() ? "light" : "dark")]);
-    const p = pal(); carto = !!base; if (carto) FONT = ["Montserrat SemiBold"];
+    const p = pal(); carto = !!base; if (carto) FONT = ["Noto Sans Bold"];
     map = new maplibregl.Map({ container: "txMap", bounds: CONUS, fitBoundsOptions: { padding: pad() }, minZoom: 1.5, maxZoom: carto ? 14 : 11, renderWorldCopies: false, dragRotate: false, pitchWithRotate: false, attributionControl: false,
       style: base || { version: 8, glyphs: new URL("assets/maps/fonts/open-sans-v1/{fontstack}/{range}.pbf", location.href).href.replace(/%7B/g, "{").replace(/%7D/g, "}"), sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": p.land } }] } });
     map.touchZoomRotate.disableRotation();
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     attrib = new maplibregl.AttributionControl({ compact: true, customAttribution: carto ? "" : "US Census / us-atlas · Natural Earth" }); map.addControl(attrib, "bottom-left");
-    if (!carto) cartoRetry = setInterval(retryCarto, 5 * 60e3); // as in OPE: CARTO is tried again every 5 minutes while the fallback is up
+    if (!carto) cartoRetry = setInterval(retryCarto, 5 * 60e3); // the street map is tried again every 5 minutes while the fallback is up
     map.on("load", () => {
       const src = (id, d) => map.addSource(id, { type: "geojson", data: d || empty });
       src("states", states); src("lakes", lakes); src("pin-guard"); src("cnty-lines"); src("cnty-labels");
@@ -2299,5 +2319,5 @@
     drawAll();
     return true;
   }
-  window.__threats = { S, drawAll, radar, get radarStats() { return radar.client ? radar.client.state : null; }, get ptypeStats() { return radar.pt ? radar.pt.state : null; }, radarMode, setRadarMode, radarPalette, setRadarPalette, palPreview: PAL_PREVIEW, rain: R, setVenue, siteAssess, get outlook() { return vo; }, get basemap() { return carto ? "carto" : "fallback"; }, retryCarto, get venue() { return venue; }, get vfc() { return vfc; }, ifi: { get state() { return ifi.state; }, get reason() { return ifi.reason; }, get key() { return ifi.key; }, get latest() { return ifi.latest; }, get dec() { return ifi.dec; }, at: (lon, lat) => ifiAt([lon, lat]) }, gtg: { get state() { return gtg.state; }, get error() { return gtg.error; }, get key() { return gtg.key; }, get latest() { return gtg.latest; }, get dec() { return gtg.dec; }, at: (lon, lat) => gtgAt([lon, lat]) }, frameAirport, get map() { return map; }, get ready() { return ready; }, get liveReady() { return liveReady; }, get data() { return data; }, errors: drawErrors, diag: Live.diag };
+  window.__threats = { S, drawAll, radar, get radarStats() { return radar.client ? radar.client.state : null; }, get ptypeStats() { return radar.pt ? radar.pt.state : null; }, radarMode, setRadarMode, radarPalette, setRadarPalette, palPreview: PAL_PREVIEW, rain: R, setVenue, siteAssess, get outlook() { return vo; }, get basemap() { return carto ? BASEMAP_NAME : "fallback"; }, retryCarto, get venue() { return venue; }, get vfc() { return vfc; }, ifi: { get state() { return ifi.state; }, get reason() { return ifi.reason; }, get key() { return ifi.key; }, get latest() { return ifi.latest; }, get dec() { return ifi.dec; }, at: (lon, lat) => ifiAt([lon, lat]) }, gtg: { get state() { return gtg.state; }, get error() { return gtg.error; }, get key() { return gtg.key; }, get latest() { return gtg.latest; }, get dec() { return gtg.dec; }, at: (lon, lat) => gtgAt([lon, lat]) }, frameAirport, get map() { return map; }, get ready() { return ready; }, get liveReady() { return liveReady; }, get data() { return data; }, errors: drawErrors, diag: Live.diag };
 })();
