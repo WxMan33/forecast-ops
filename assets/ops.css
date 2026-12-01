@@ -993,6 +993,7 @@ body.embed .mapstage .maplibregl-ctrl-bottom-right { bottom: 4px; }
 @media (max-width: 600px) { .rec-ov-list { grid-template-columns: 1fr; } .rec-fact-h b { font-size: 15px; } }
 @media print { .rec-copy button { display: none; } }
 
+<<<<<<< HEAD
 /* ---------- site frame: one page width, one tool row ----------
    Header, tool row, alerts and footer line up with the page content on wide screens (the same left and right edges),
    so every page sits in one centred column. A page with a wider or narrower layout sets --page-max. */
@@ -1013,4 +1014,19 @@ body.forecast-focus.brief-view { --page-max: 1160px; }
   body:not(.threats-page) .navbar::-webkit-scrollbar { display: none; }
   body:not(.threats-page) .navbar a { flex: none; flex-direction: row; gap: 6px; min-height: 44px; padding: 0 12px; font-size: 11px; letter-spacing: .03em; white-space: nowrap; scroll-snap-align: start; }
   body:not(.threats-page) .navbar a svg { width: 16px; height: 16px; }
+=======
+/* ---------- phone readability: tap targets and a text floor ----------
+   Controls a thumb has to hit are at least 44 px tall (header icon chips 40 px), and no text is set below 11 px.
+   Event Manager keeps its own tuned first screen; the Threat Map has its own styles. */
+@media (max-width: 560px) {
+  body:not(.bx):not(.threats-page) :is(.btn, .tab, .segb, .infobtn, select.input, input.input) { min-height: 44px; }
+  body:not(.bx):not(.threats-page) :is(a.btn, button.btn, .infobtn) { display: inline-flex; align-items: center; justify-content: center; }
+  body:not(.bx):not(.threats-page) details > summary { min-height: 44px; display: flex; align-items: center; }
+  body:not(.bx):not(.threats-page) .statusbar button.chip { min-height: 40px; min-width: 40px; justify-content: center; }
+  body:not(.bx):not(.threats-page) :is(.chip, .kicker, .badge, .flag, .ltd, .field-label, .btn, .site-sub, .heads-up-label, .repsens) { font-size: 11px; }
+  /* the status chip is a short label in a narrow column: 10 px with tight tracking keeps "GUIDANCE LOADED · 3:48 PM" on its line */
+  body:not(.bx):not(.threats-page) .utility #dataChip { font-size: 10px; letter-spacing: .02em; white-space: nowrap; }
+  body:not(.bx):not(.threats-page) .statusbar:has(.site-id) .utility { max-width: 176px; }
+  body:not(.bx):not(.threats-page) .statusbar .utility { flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
+>>>>>>> origin/claude/site-type-targets
 }
