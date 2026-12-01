@@ -615,6 +615,7 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 /* Print / PDF sits right under the event name, before the decision, so it is easy to find. */
 .bx-printbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 10px 0 4px; }
 .bx-print { font-weight: 600; border-width: 1.5px; }
+.bx-head .bx-ask { font-weight: 600; }
 .bx-print span { font-size: 1.15em; margin-right: 2px; }
 .bx-print:disabled { opacity: .5; cursor: default; }
 /* phones: the button stays at the top; its note is kept for screen readers only, so the decision and next check still fit the first screen */
@@ -1101,6 +1102,10 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 @media (max-width: 600px) {
   .event-planner .bx-head-in { gap: 5px; row-gap: 4px; padding-top: 3px; padding-bottom: 4px; }
   .event-planner .bx-head-in > .bx-btn { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0 10px; }
+  /* on a phone the floating buddy is the way in; the toolbar's Ask appears only after Hide (so the toolbar stays on one row) */
+  .event-planner:not(.ask-tucked) .bx-head .bx-ask { display: none !important; }
+  .event-planner .bx-head .bx-ask span { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+  .event-planner .bx-head .bx-ask .bx-ico { width: 17px; height: 17px; }
   .event-planner .bx-head .bx-print span { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
   .event-planner .bx-head .bx-print .bx-ico { width: 17px; height: 17px; }
   .event-planner #bxFeedback { font-size: 0; }
@@ -1232,3 +1237,31 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
   /* last step for long, windy events: tighter rows (text stays 9 pt) so the chart and 24 rows share page 2 */
   .pv .pv-dense.pv-fit3 .pv-hours td, .pv .pv-dense.pv-fit3 .pv-hours th { padding-top: 0.8pt; padding-bottom: 0.8pt; line-height: 1.12; }
 }
+
+/* ---------- Ask: the floating weather buddy ----------
+   Bottom right on a desktop (a pill; the panel opens above it), a bottom sheet on a phone. It floats over the page and
+   never moves the briefing; "Hide the helper" tucks it away and the toolbar's Ask button brings it back. */
+.bx .ev-ask.ask-float { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: max(16px, env(safe-area-inset-bottom, 0px)); z-index: 40; margin: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
+.bx .ask-float > * { pointer-events: auto; }
+.bx .ask-float.ask-hidden { display: none; }
+.bx .ask-float .ask-open { order: 2; box-shadow: 0 6px 20px rgb(15 23 42 / .18); padding-right: 14px; font-weight: 700; }
+.bx .ask-float .ask-panel { order: 1; margin: 0; width: min(420px, calc(100vw - 32px)); max-height: min(72vh, 640px); overflow: auto; box-shadow: 0 12px 36px rgb(15 23 42 / .22); }
+.bx .ask-head { display: flex; align-items: center; gap: 8px; margin: -2px 0 10px; }
+.bx .ask-who { display: inline-flex; align-items: center; gap: 6px; flex: 1; min-width: 0; font-size: 16px; }
+.bx .ask-mascot.sm { width: 28px; height: 28px; }
+.bx .ask-gear, .bx .ask-x { min-height: 36px; min-width: 36px; border: 1px solid var(--line, #cbd5e1); border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; padding: 0 10px; }
+.bx .ask-x { font-size: 20px; line-height: 1; padding: 0; }
+.bx .ask-buddy { margin: 0 0 12px; padding: 10px; border: 1px solid var(--line, #cbd5e1); border-radius: 10px; }
+.bx .ask-picks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
+.bx .ask-pick { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 64px; padding: 6px 2px; border: 1.5px solid var(--line, #cbd5e1); border-radius: 10px; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.bx .ask-pick[aria-checked="true"] { border-color: var(--accent, #2563eb); background: color-mix(in srgb, var(--accent, #2563eb) 10%, transparent); }
+.bx .ask-hide { margin-top: 10px; min-height: 36px; padding: 0 10px; border: 0; background: transparent; color: var(--muted); text-decoration: underline; font: inherit; font-size: 13px; cursor: pointer; }
+@media (max-width: 600px) {
+  /* phone: a round buddy button; the panel is a bottom sheet across the screen */
+  .bx .ask-float .ask-open { padding: 4px; min-width: 52px; min-height: 52px; justify-content: center; }
+  .bx .ask-float .ask-open > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .bx .ask-float.ask-on { left: 0; right: 0; bottom: 0; }
+  .bx .ask-float.ask-on .ask-open { display: none; }
+  .bx .ask-float .ask-panel { width: 100%; max-height: 78vh; border-radius: 14px 14px 0 0; padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)); }
+}
+@media print { .bx .ev-ask { display: none !important; } }
