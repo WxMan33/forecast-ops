@@ -4,8 +4,8 @@
  "cases": {
   "current-2026-11-30": {
    "file": "current-2026-11-30.json",
-   "sha256": "f027a53c21cdaf78e2105dadc34139da8e0efc98b6295a8ea0f01fa52a96d357",
-   "case_sha256": "eed7f3c77b4e1a9334818aa65d7ff3dfe5842ccc48c886bc426678728d6897fc",
+   "sha256": "19590de2e94b9edb876feb6e2e4a507286585a9e3add8ce3168430e4100e67a6",
+   "case_sha256": "a9c642ebd3a42dee0e189a6c4cf4302870f9a0bd33536fa1584ac1f5a1793f7c",
    "bytes": 181987,
    "raw_polygons": 19575,
    "raw_vertices": 80527,
