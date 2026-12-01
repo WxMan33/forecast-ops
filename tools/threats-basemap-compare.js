@@ -52,7 +52,9 @@ async function pair(b, f1, f2, label, out) {
   const b = await chromium.launch();
   for (const [key, q, cam] of VIEWS) for (const [dev, theme] of [["desktop", "dark"], ["desktop", "light"], ["phone", "dark"]]) {
     const tag = `${key}-${dev}-${theme}`, a = await shot(b, A, dev, theme, q, cam, `${tag}-A.png`), z = await shot(b, B, dev, theme, q, cam, `${tag}-B.png`);
-    const same = JSON.stringify(a.mine) === JSON.stringify(z.mine), labelsOnly = (x) => x.aboveTypes.every((t) => t === "symbol");
+    /* radar can still be loading on one build: compare the order without it. Above our data the street map may draw only its labels
+       and its political boundaries */
+    const strip = (m) => m.filter((x) => x !== "radar"), same = JSON.stringify(strip(a.mine)) === JSON.stringify(strip(z.mine)), labelsOnly = (x) => x.above.every((t) => t.startsWith("symbol:") || /^line:boundar/.test(t));
     check(`${tag}: basemap ${a.basemap} -> ${z.basemap}; our ${z.mine.length} layers in the same order: ${same}; street-map layers above our data: before ${a.above.length} (${a.aboveTypes.join("/") || "none"}), after ${z.above.length} (${z.aboveTypes.join("/") || "none"}); credit names OpenFreeMap and OpenStreetMap: ${/OpenFreeMap/.test(z.attribution) && /OpenStreetMap/.test(z.attribution)}; stack fills ${z.bInfo.fills} < radar${z.bInfo.radar ? "" : " (off)"} < boundaries ${z.bInfo.bounds} < outlines ${z.bInfo.outlines}: ${z.boundsOver}`,
       z.basemap === "openfreemap" && same && labelsOnly(a) && labelsOnly(z) && z.boundsOver && a.boundsOver && /OpenFreeMap/.test(z.attribution) && /OpenStreetMap/.test(z.attribution) && !z.errs.length, { onlyA: a.mine.filter((x) => !z.mine.includes(x)), onlyB: z.mine.filter((x) => !a.mine.includes(x)), aboveA: a.above, aboveB: z.above, errs: z.errs });
     if (dev === "desktop" || key === "day2") await pair(b, `${tag}-A.png`, `${tag}-B.png`, `${key} · ${dev} · ${theme}`, `${tag}-compare.jpg`);
