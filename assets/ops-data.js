@@ -148,9 +148,35 @@
   }
 
 
+  /* ---------- the last good forecast, kept as a backup ----------
+     Every model answer that arrives fresh is also kept in this browser (localStorage, so it survives a reload) for the same
+     request. If that request later fails (Open-Meteo overloaded, rate limited or unreachable), the kept answer stands in
+     for up to BACKUP_MAX_H hours, marked __backup with its original retrieval time: it is never presented as current, and
+     the page says which sources are backups and how old they are. Older than that, the source counts as missing and the
+     NWS forecast is the fallback. Room is limited (BACKUP_BYTES); the oldest backups go first, and nothing else stored in
+     the browser is touched. */
+  const BACKUP = "ops_bk:", BACKUP_MAX_H = 12, BACKUP_KEEP_H = 16, BACKUP_BYTES = 3e6;
+  const backupStore = () => { try { return root.localStorage || null; } catch (e) { return null; } };
+  const backupKeys = (st) => { const out = []; try { for (let i = 0; i < st.length; i++) { const k = st.key(i); if (k && k.startsWith(BACKUP)) out.push(k); } } catch (e) { /* none */ } return out; };
+  function backupSave(url, json) {
+    const st = backupStore(); if (!st) return;
+    const at = Date.parse(json.__retrievedAt) || Date.now(), body = {}; Object.keys(json).forEach((k) => { if (!k.startsWith("__")) body[k] = json[k]; });
+    let val; try { val = JSON.stringify({ at, json: body }); } catch (e) { return; }
+    if (val.length > BACKUP_BYTES / 2) return;
+    const entries = backupKeys(st).filter((k) => k !== BACKUP + url).map((k) => { const v = st.getItem(k) || ""; let a = 0; try { a = JSON.parse(v).at || 0; } catch (e) { a = 0; } return { k, a, n: k.length + v.length }; }).sort((x, y) => x.a - y.a);
+    let total = entries.reduce((t, e) => t + e.n, 0) + val.length;
+    for (const e of entries) { if (e.a > Date.now() - BACKUP_KEEP_H * 3600e3 && total <= BACKUP_BYTES) continue; try { st.removeItem(e.k); } catch (x) { /* none */ } total -= e.n; }
+    for (let i = 0; i < 6; i++) { try { st.setItem(BACKUP + url, val); return; } catch (e) { const old = backupKeys(st).filter((k) => k !== BACKUP + url).map((k) => { let a = 0; try { a = JSON.parse(st.getItem(k)).at || 0; } catch (x) { a = 0; } return { k, a }; }).sort((x, y) => x.a - y.a)[0]; if (!old) return; try { st.removeItem(old.k); } catch (x) { return; } } }
+  }
+  function backupFor(url, reason, status) {
+    const st = backupStore(); if (!st) return null;
+    let b = null; try { b = JSON.parse(st.getItem(BACKUP + url) || "null"); } catch (e) { b = null; }
+    if (!b || !Number.isFinite(b.at) || !b.json || Date.now() - b.at > BACKUP_MAX_H * 3600e3) return null;
+    return { ...b.json, __retrievedAt: new Date(b.at).toISOString(), __fromCache: true, __dropped: [], __backup: { at: b.at, reason: reason || "request failed", status: status || null } };
+  }
   /* One model, one request. If Open-Meteo rejects a variable (or a whole pressure level) for
      this model, drop it and retry, so one unsupported field never sinks the whole model. */
-  async function fetchModel(base, params, model, hourly, daily, loc) {
+  async function fetchModel(base, params, model, hourly, daily, loc, { backup = true } = {}) {
     // The native CVG feed is preferred when current; other locations keep their own API grid.
     if (RRFS.has(model) && Math.hypot((+loc.lat - 39.04456) * 111.2, (+loc.lon + 84.67229) * 86.4) <= 3) {
       try { return await loadDirectRrfs(model, params, loc); } catch (e) { /* try provider below */ }
@@ -166,17 +192,19 @@
       if (dv.length) p.set("daily", order(dv).join(","));
       /* ensembles run every 6 to 12 hours: an hour-old copy is still the newest run, so they are kept for 60 minutes
          (deterministic models stay at 15); the retrieval time shown on the page is unchanged */
-      const json = await getJSON(`${base}?${p.toString().replace(/%2C/g, ",")}`);
+      const url = `${base}?${p.toString().replace(/%2C/g, ",")}`;
+      let json; try { json = await getJSON(url); } catch (e) { const b = backup && backupFor(url, e.message); if (b) return b; throw e; }
       if (!json.error) {
         if (RRFS.has(model) && !S.hasData(json.hourly && json.hourly.temperature_2m)) {
           try { return await loadDirectRrfs(model, params, loc); } catch (e) { json.__rrfsUnavailable = e.message; }
         }
+        if (backup && !json.__fromCache) backupSave(url, json);
         json.__dropped = dropped; return json;
       }
       const why = String(json.reason || "");
       const levels = [...why.matchAll(/(\d{3,4})\s*hPa/gi)].map((m) => `_${m[1]}hPa`);
       const bad = [...hv, ...dv].filter((v) => why.includes(v) || levels.some((l) => v.endsWith(l)));
-      if (!bad.length || json.httpStatus >= 429) { const err = new Error(why || "Request failed"); err.httpStatus = json.httpStatus || null; err.retryAfter = json.retryAfter ?? null; throw err; }
+      if (!bad.length || json.httpStatus >= 429) { const b = backup && backupFor(url, why || `HTTP ${json.httpStatus}`, json.httpStatus); if (b) return b; const err = new Error(why || "Request failed"); err.httpStatus = json.httpStatus || null; err.retryAfter = json.retryAfter ?? null; throw err; }
       dropped.push(...bad);
       hv = hv.filter((v) => !bad.includes(v)); dv = dv.filter((v) => !bad.includes(v));
     }
@@ -258,13 +286,16 @@
      result (not enumerable, so it is never copied or serialized): a later retry of one model can rebuild from these
      in memory, on the same time axis, without asking the provider or the tab's cache for the others again */
   const keepOutcomes = (out, outcomes) => Object.defineProperty(out, "outcomes", { value: outcomes, enumerable: false });
-  async function loadModels(spec, { lat, lon, days, ids } = {}) {
+  async function loadModels(spec, { lat, lon, days, ids, backup = true } = {}) {
     const list = spec.models.filter((m) => !ids || ids.includes(m.id));
     const params = { ...spec.params, forecast_days: days || spec.days };
-    const res = await Promise.allSettled(list.map((m) => fetchModel(spec.base, params, m.id, [...spec.hourly, ...((spec.extraHourly || {})[m.id] || [])], spec.daily, { lat, lon })));
+    const res = await Promise.allSettled(list.map((m) => fetchModel(spec.base, params, m.id, [...spec.hourly, ...((spec.extraHourly || {})[m.id] || [])], spec.daily, { lat, lon }, { backup })));
     return buildModels(spec, Object.fromEntries(list.map((m, i) => [m.id, res[i]])));
   }
   /* outcomes: {modelId: settled result}; models are taken in the spec's order, whatever order the outcomes arrived in */
+  /* a backup stands in: the page names it, with the time it was retrieved and its age */
+  function backupNote(m, bk) { const ageH = Math.max(0, (Date.now() - bk.at) / 3600e3);
+    return `Backup · ${m.name}: ${bk.status ? `Open-Meteo answered HTTP ${bk.status}` : String(bk.reason || "request failed").replace(/^HTTP \d+$/, "Open-Meteo $&")}; using its forecast retrieved ${new Date(bk.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} (${ageH < 1 ? "under 1 h" : `${Math.round(ageH)} h`} old)`; }
   function buildModels(spec, outcomes) {
     const list = spec.models.filter((m) => outcomes[m.id]), res = list.map((m) => outcomes[m.id]);
     const status = {}, problems = [], ok = [], failures = {};
@@ -279,6 +310,7 @@
       const missing = spec.require.filter((v) => !S.hasData(h[v]));
       if (missing.length) problems.push(`${m.name}: no ${missing.join(", ")}`);
       status[m.id] = "ok";
+      if (r.value.__backup) problems.push(backupNote(m, r.value.__backup));
       ok.push({ m, j: r.value, h, d, names });
     });
     const waits = Object.values(failures).map((f) => f.retryAfter).filter((x) => x != null);
@@ -296,10 +328,10 @@
   }
 
   /* Ensembles for a config spec. Returns {times, tz, ens: {id: {var: [member arrays]}}, status, problems} */
-  async function loadEnsemble(spec, { lat, lon, days, ids } = {}) {
+  async function loadEnsemble(spec, { lat, lon, days, ids, backup = true } = {}) {
     const list = spec.models.filter((m) => !ids || ids.includes(m.id));
     const params = { ...spec.params, forecast_days: days || spec.days };
-    const res = await Promise.allSettled(list.map((m) => fetchModel(spec.base, params, m.id, spec.hourly, null, { lat, lon })));
+    const res = await Promise.allSettled(list.map((m) => fetchModel(spec.base, params, m.id, spec.hourly, null, { lat, lon }, { backup })));
     return buildEnsemble(spec, Object.fromEntries(list.map((m, i) => [m.id, res[i]])));
   }
   function buildEnsemble(spec, outcomes) {
@@ -314,6 +346,7 @@
       const byVar = {}; spec.hourly.forEach((v) => (byVar[v] = members(r.value.hourly, v)));
       if (!byVar[spec.require[0]].some(S.hasData)) { status[m.id] = "empty"; problems.push(`${m.name}: no members here`); return; }
       status[m.id] = "ok";
+      if (r.value.__backup) problems.push(backupNote(m, r.value.__backup));
       ok.push({ m, j: r.value, byVar });
     });
     if (!ok.length) return keepOutcomes({ times: [], tz: null, ens: {}, status, problems, failures, empty: true }, outcomes);

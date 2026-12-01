@@ -386,6 +386,11 @@ table.daily .thd:focus-visible { outline: 2px solid var(--accent); outline-offse
 table.daily .detbtn { all: unset; cursor: pointer; display: none; width: 1.3em; color: var(--muted); }
 table.daily .detbtn:focus-visible { outline: 2px solid var(--accent); }
 table.daily tr.detrow td { white-space: normal; text-align: left; background: var(--raised); }
+/* secondary backup on Model Blend: NWS forecast days the models do not reach, set apart from the blend */
+.nws-only { margin-top: 14px; }
+.nws-only table.daily caption { caption-side: top; text-align: left; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; font-size: 12px; color: var(--warn, var(--muted)); padding: 0 0 6px; }
+.nws-only table.daily th[scope=row] { text-align: left; white-space: nowrap; font-size: 12px; }
+.nws-only table.daily td:last-child, .nws-only table.daily thead th:last-child, .nws-only table.daily thead th:first-child { text-align: left; white-space: normal; }
 .detlist { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; font-size: 12.5px; }
 .detlist div { display: none; } .detlist dt { color: var(--muted); font-size: 11px; font-weight: 700; } .detlist dd { margin: 0; font-family: var(--font-mono); }
 @container (max-width: 879px) {

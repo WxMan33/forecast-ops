@@ -64,7 +64,7 @@
     const apply = (t) => { document.documentElement.setAttribute("data-theme", t); O.$("bxTheme").textContent = t === "dark" ? "Light" : "Dark"; window.dispatchEvent(new CustomEvent("ops:theme")); };
     apply(O.store.get("ops_theme", "dark"));
     O.$("bxTheme").addEventListener("click", () => { const t = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark"; O.store.set("ops_theme", t); apply(t); });
-    return { setPlace, setUpdated(ms, { saved = false } = {}) { O.$("bxUpd").textContent = ms ? `${saved ? "Guidance from" : "Loaded"} ${new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}${saved ? " · saved copy" : ""}` : ""; }, onRefresh(f) { O.$("bxRefresh").addEventListener("click", f); } };
+    return { setPlace, setUpdated(ms, { saved = false, backup = false } = {}) { O.$("bxUpd").textContent = ms ? `${saved || backup ? "Guidance from" : "Loaded"} ${new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}${backup ? " · backup copy, Open-Meteo unavailable" : saved ? " · saved copy" : ""}` : ""; }, onRefresh(f) { O.$("bxRefresh").addEventListener("click", f); } };
   }
 
   /* ---------- data: the same requests and recipe as Model Blend / overview ---------- */
@@ -112,7 +112,9 @@
     const requested = Object.keys(RB.ws).filter((id) => RB.ws[id] > 0);
     const why = (id) => id === "nws" ? (NW && NW.reason) || "unavailable" : B.status && B.status[id] === "empty" ? "no coverage here" : B.status && B.status[id] === "failed" ? `request failed${B.failures && B.failures[id] ? ` (${B.failures[id].error})` : ""}` : BE && BE.status && Object.entries(BE.status).some(([e, st]) => st !== "ok" && (CFG.blendEns.models.find((m) => m.id === e) || {}).source === id) ? "ensemble unavailable" : BE && BE.empty ? "ensemble did not answer in time" : "no data returned";
     const feeds = { usedIds: requested.filter((id) => ws[id]), used: requested.filter((id) => ws[id]).map((id) => FEED_NAMES[id] || id), missing: requested.filter((id) => !ws[id]).map((id) => ({ id, name: FEED_NAMES[id] || id, why: why(id) })) };
-    const problems = [...(B.problems || []), ...(NW && !NW.ok ? [`NWS: ${NW.reason}`] : [])];
+    const problems = [...(B.problems || []), ...((BE && BE.problems) || []).filter((p) => /^Backup · /.test(p)), ...(NW && !NW.ok ? [`NWS: ${NW.reason}`] : [])];
+    /* sources standing in from their last good copy (Open-Meteo failed): named with their age, never shown as current */
+    feeds.backups = problems.filter((p) => /^Backup · /.test(p)).map((p) => { const m = p.match(/^Backup · ([^:]+):.*\((under 1 h|\d+ h) old\)$/); return m ? `${m[1]} (${m[2]} old)` : p.replace(/^Backup · /, ""); });
     return { ctx, RB, NW, problems, feeds, market: mk, recipe: RB.label, verified: RB.verified, parts };
   }
 
@@ -163,7 +165,7 @@
     return { log, parts };
   }
   /* "Model blend: default recipe · 9 of 13 sources · missing RRFS 3 km (no coverage here)" */
-  const blendLine = (res) => `${res.recipe}${res.market.tuned ? "" : " · unverified for this market"} · ${res.feeds.used.length} of ${res.feeds.used.length + res.feeds.missing.length} sources${res.feeds.missing.length ? ` · missing ${res.feeds.missing.map((m) => `${m.name} (${m.why})`).join(", ")}` : ""}`;
+  const blendLine = (res) => `${res.recipe}${res.market.tuned ? "" : " · unverified for this market"} · ${res.feeds.used.length} of ${res.feeds.used.length + res.feeds.missing.length} sources${res.feeds.backups && res.feeds.backups.length ? ` · backup copies (Open-Meteo unavailable): ${res.feeds.backups.join(", ")}` : ""}${res.feeds.missing.length ? ` · missing ${res.feeds.missing.map((m) => `${m.name} (${m.why})`).join(", ")}` : ""}`;
   /* the official NWS point forecast, labelled as NWS and kept separate from the blend */
   function nwsBlock(res, tz, { from = null, to = null, max = 4 } = {}) {
     const NW = res.NW;
