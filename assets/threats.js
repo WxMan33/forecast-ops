@@ -670,10 +670,13 @@
      arrows or minor road names; quieter roads on dark; place names bright enough to read over radar */
   function tuneBasemap(st, theme) {
     const dark = theme === "dark", drop = new Set(["poi", "building", "aeroway", "housenumber", "aerialway", "mountain_peak"]);
-    st.layers = st.layers.filter((l) => !drop.has(l["source-layer"]) && !/^(road_oneway|railway|highway_name_other|highway-name-path|highway-name-minor|highway_path|airport)/.test(l.id));
+    /* the shaded-relief image (a raster source) mottles the land under radar and hazard fills: dropped, so land is one clean tone */
+    st.layers = st.layers.filter((l) => !drop.has(l["source-layer"]) && !(st.sources[l.source] && st.sources[l.source].type === "raster") && !/^(road_oneway|railway|highway_name_other|highway-name-path|highway-name-minor|highway_path|airport)/.test(l.id));
     for (const l of st.layers) {
       const p = l.paint || (l.paint = {});
       if (l.type === "background" && dark) p["background-color"] = "#121519";
+      if (!dark && l.type === "fill" && l["source-layer"] === "water") p["fill-color"] = "#cfe0ee"; // Positron's water is near-grey: a light blue keeps coasts, lakes and rivers clear
+      if (!dark && l.type === "line" && l["source-layer"] === "waterway") p["line-color"] = "#b5cfe4";
       if (dark && l.type === "line" && l["source-layer"] === "transportation") p["line-color"] = /casing/.test(l.id) ? "#1B1F25" : /motorway/.test(l.id) ? "#3A424C" : "#2A3038";
       if (l.type === "symbol" && l["source-layer"] === "place") { const big = /city|state|country/.test(l.id);
         p["text-color"] = dark ? (big ? "#D3D9E0" : "#AEB7C1") : (big ? "#2F3843" : "#4A5562"); p["text-halo-color"] = dark ? "rgba(10,13,17,0.9)" : "#ffffff"; p["text-halo-width"] = 1.3; }
