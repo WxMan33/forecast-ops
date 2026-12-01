@@ -39,7 +39,7 @@
     tune(st, theme);
     const dark = theme === "dark";
     st.layers = st.layers.filter((l) => l.type === "background" || (l.type === "fill" && l["source-layer"] === "water"));
-    st.layers.push({ id: "fo-interstate", type: "line", source: "openmaptiles", "source-layer": "transportation", minzoom: 4, filter: ["all", ["==", ["get", "class"], "motorway"], ["!=", ["get", "ramp"], 1]],
+    st.layers.push({ id: "fo-interstate", type: "line", source: "openmaptiles", "source-layer": "transportation", minzoom: 4, filter: ["all", ["==", ["get", "class"], "motorway"], ["==", ["get", "network"], "us-interstate"], ["!=", ["get", "ramp"], 1]], // interstates only: other freeways (state routes, parkways, US highways built as freeways) share the motorway class
       layout: { "line-join": "round", "line-cap": "round" },
       paint: { "line-color": dark ? "#9aa5b3" : "#4a5361", "line-opacity": dark ? 0.6 : 0.7, "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.5, 7, 1, 10, 1.8] }, metadata: { "fo:street": 1 } });
     return st;
