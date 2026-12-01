@@ -34,6 +34,10 @@ const f = A.answer("What should I wear?", sx);
 eq(f.kind, "fallback", "out of scope"); eq(f.suggest, A.SUGGEST, "it suggests the questions it can answer");
 eq(A.answer("   ", sx), null, "an empty question gets no answer");
 ok(/<svg class="ask-mascot"/.test(A.MASCOT) && !/animate/.test(A.MASCOT), "the mascot is a still inline SVG");
+/* the weather buddies: five originals with default names; a planner's name never carries markup */
+ok(Object.keys(A.BUDDIES).join(",") === "cloud,bolt,drop,flake,tornado" && Object.values(A.BUDDIES).map((b) => b.name).join(",") === "Neil,Carl,Larry,Fran,Gus", "five buddies: Neil the cloud, Carl the bolt, Larry the drop, Fran the snowflake, Gus the tornado");
+ok(Object.keys(A.BUDDIES).every((k) => /^<svg class="ask-mascot"/.test(A.buddyArt(k)) && !/animate|<script/i.test(A.buddyArt(k))), "every buddy is a still inline SVG");
+ok(A.cleanName("  Twister <b>Tess</b>  ") === "Twister bTess/b" && A.cleanName("x".repeat(40)).length === 20 && A.cleanName("") === "", "names are trimmed, capped at 20 characters and carry no markup");
 /* ---------- regressions from review (synthetic hours; the real Core.event.covers, a summing stand-in for the blend) ---------- */
 const Core = require("../assets/ops-core.js"), H = 3600e3, tz = "America/New_York", U = (h) => Date.UTC(2026, 10, 26, 5) + h * H;
 const wed = [{ key: "s1", label: "Vendor setup", startMs: U(13), endMs: U(15) }, { key: "event", label: "Outdoor ceremony", startMs: U(16), endMs: U(16.5) }, { key: "s3", label: "Reception", startMs: U(17), endMs: U(22) }];

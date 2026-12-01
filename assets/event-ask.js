@@ -306,12 +306,24 @@
   }
   /* ---------- the panel: a still mascot and a visible button; the panel opens inline (it never covers the briefing) ---------- */
   const esc = (x) => String(x == null ? "" : x).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  /* an original mascot: a small rain cloud wearing a headset (inline SVG, follows the text colour for the outline) */
-  const MASCOT = `<svg class="ask-mascot" viewBox="0 0 48 40" width="40" height="34" aria-hidden="true" focusable="false"><path d="M14 31h22a8 8 0 0 0 1-15.9A11 11 0 0 0 16 12a7.5 7.5 0 0 0-2 19z" fill="#dbe8f6" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>` +
-    `<path d="M10 20a14 14 0 0 1 28 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><rect x="7" y="18" width="5" height="8" rx="2.5" fill="currentColor"/><rect x="36" y="18" width="5" height="8" rx="2.5" fill="currentColor"/>` +
-    `<path d="M38.5 25.5c0 4-3 6-7 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="30.5" cy="31.5" r="1.8" fill="currentColor"/>` +
-    `<circle cx="20" cy="22" r="1.6" fill="#1f2937"/><circle cx="28" cy="22" r="1.6" fill="#1f2937"/><path d="M21 26q3 2.4 6 0" fill="none" stroke="#1f2937" stroke-width="1.6" stroke-linecap="round"/>` +
-    `<path d="M17 35l-1.5 3M24 35l-1.5 3M31 35l-1.5 3" stroke="#2f80d0" stroke-width="2" stroke-linecap="round"/></svg>`;
+  /* ---------- the weather buddies: five original mascots, each with a default name; a planner picks one and can rename it ----------
+     Still inline SVGs (no animation); the outline follows the text colour, fills stay readable in light and dark. */
+  const FACE = (x, y, s = 1) => `<circle cx="${x - 4 * s}" cy="${y}" r="${1.6 * s}" fill="#1f2937"/><circle cx="${x + 4 * s}" cy="${y}" r="${1.6 * s}" fill="#1f2937"/><path d="M${x - 3 * s} ${y + 4 * s}q${3 * s} ${2.4 * s} ${6 * s} 0" fill="none" stroke="#1f2937" stroke-width="${1.6 * s}" stroke-linecap="round"/>`;
+  const SVG = (inner, cls = "ask-mascot") => `<svg class="${cls}" viewBox="0 0 48 48" width="40" height="40" aria-hidden="true" focusable="false">${inner}</svg>`;
+  const BUDDIES = {
+    cloud: { name: "Neil", what: "a rain cloud", art: `<path d="M13 34h23a8 8 0 0 0 1.5-15.9A11 11 0 0 0 16 15a7.5 7.5 0 0 0-3 19z" fill="#dbe8f6" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>${FACE(24, 25)}<path d="M18 39l-1.5 4M25 39l-1.5 4M32 39l-1.5 4" stroke="#2f80d0" stroke-width="2.2" stroke-linecap="round"/>` },
+    bolt: { name: "Carl", what: "a lightning bolt", art: `<path d="M28 3L10 27h11l-4 18 21-27H26z" fill="#ffd23f" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>${FACE(23, 24, 0.85)}` },
+    drop: { name: "Larry", what: "a raindrop", art: `<path d="M24 4C24 4 10 20 10 30a14 14 0 0 0 28 0C38 20 24 4 24 4z" fill="#7fb9f0" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>${FACE(24, 30)}` },
+    flake: { name: "Fran", what: "a snowflake", art: `<g stroke="#5aa7e0" stroke-width="3" stroke-linecap="round"><path d="M24 3v42M5.8 13.5l36.4 21M5.8 34.5l36.4-21"/><path d="M19 7l5 5 5-5M19 41l5-5 5 5M8 20l7-2-2-7M40 28l-7 2 2 7M8 28l7 2-2 7M40 20l-7-2 2-7"/></g><circle cx="24" cy="24" r="10" fill="#eef7ff" stroke="currentColor" stroke-width="2"/>${FACE(24, 23, 0.8)}` },
+    tornado: { name: "Gus", what: "a tornado", art: `<path d="M6 7h36M9 14h30M13 21h22M17 28h15M20 35h9M22 41h4" stroke="#8a94a6" stroke-width="4.5" stroke-linecap="round"/><path d="M6 7h36M9 14h30M13 21h22M17 28h15M20 35h9M22 41h4" stroke="currentColor" stroke-width="1" stroke-linecap="round" opacity=".35"/>${FACE(24, 16, 0.8)}` },
+  };
+  const BUDDY_KEY = "fo_ask_buddy";
+  const prefs = () => { try { const p = JSON.parse(localStorage.getItem(BUDDY_KEY) || "null") || {}; return { kind: BUDDIES[p.kind] ? p.kind : "cloud", name: typeof p.name === "string" ? p.name : "", hidden: p.hidden === true }; } catch (e) { return { kind: "cloud", name: "", hidden: false }; } };
+  const savePrefs = (p) => { try { localStorage.setItem(BUDDY_KEY, JSON.stringify(p)); } catch (e) { /* no storage: the choice lasts this visit */ } };
+  const cleanName = (n) => String(n || "").replace(/[<>"'`]/g, "").replace(/\s+/g, " ").trim().slice(0, 20);
+  const buddyName = (p) => cleanName(p.name) || BUDDIES[p.kind].name;
+  const buddyArt = (kind, cls) => SVG(BUDDIES[kind].art, cls);
+  const MASCOT = buddyArt("cloud");
   function html(a, tz) {
     if (!a) return "";
     const warn = (a.warning || []).map((w) => `<p class="ask-warn" role="alert"><b>${esc(w.event)} in effect</b>${w.ends ? ` until ${esc(clock(w.ends, tz))}` : ""}. Follow it first. <a href="${esc(w.url)}" target="_blank" rel="noopener">${esc(w.label || "NWS bulletin")} ↗</a></p>`).join("");
@@ -320,24 +332,56 @@
     const forecast = a.forecast?.length ? `<ul class="ask-forecast">${a.forecast.map((x) => `<li><b>${esc(x.value)}</b> · ${esc(x.time)}</li>`).join("")}</ul>` : "";
     return `${warn}<p class="ask-lead">${esc(a.lead)}</p>${compare}${forecast}${a.observed ? `<p class="ask-why">${esc(a.observed)}</p>` : ""}${a.why ? `<p class="ask-why">${esc(a.why)}</p>` : ""}${a.ask && a.ask.length ? `<p class="ask-why">${a.ask.map(esc).join(" · ")}</p>` : ""}${links ? `<p class="ask-links">${links}</p>` : ""}`;
   }
-  /* mount(host, { getX, onLink }) -> { update(key) }: update(key) clears the answer when the event, venue or day changes */
-  function mount(host, { getX, onLink } = {}) {
+  /* mount(host, { getX, onLink }) -> { update(key), ask(q), open(), close() }
+     The helper floats at the bottom right (a bottom sheet on a phone) and never moves the briefing. Its buddy and name are
+     the planner's: picked and renamed in the panel, remembered in this browser. "Hide" tucks it away; the toolbar's Ask
+     button (askTop) brings it back. update(key) clears the answer when the event, venue or day changes. */
+  function mount(host, { getX, onLink, topButton } = {}) {
     if (!host) return null;
-    host.innerHTML = `<button type="button" class="ask-open" aria-expanded="false" aria-controls="askPanel">${MASCOT}<span>Ask Forecast Ops</span></button>` +
-      `<div class="ask-panel" id="askPanel" hidden><form class="ask-form" autocomplete="off"><label class="ask-label" for="askQ">Ask about this event's weather</label>` +
+    let P = prefs();
+    host.classList.add("ask-float");
+    host.innerHTML = `<button type="button" class="ask-open" aria-expanded="false" aria-controls="askPanel"></button>` +
+      `<div class="ask-panel" id="askPanel" role="dialog" aria-label="Ask your weather buddy" hidden>` +
+      `<div class="ask-head"><span class="ask-who"></span><button type="button" class="ask-gear" aria-expanded="false" aria-controls="askBuddy">Change</button><button type="button" class="ask-x" aria-label="Close">×</button></div>` +
+      `<div class="ask-buddy" id="askBuddy" hidden><p class="ask-label">Pick your weather buddy</p><div class="ask-picks" role="radiogroup" aria-label="Weather buddy">` +
+      Object.keys(BUDDIES).map((k) => `<button type="button" class="ask-pick" role="radio" data-kind="${k}" aria-label="${esc(BUDDIES[k].name)}, ${esc(BUDDIES[k].what)}">${buddyArt(k, "ask-mascot sm")}<span>${esc(BUDDIES[k].name)}</span></button>`).join("") +
+      `</div><label class="ask-label" for="askName">Name</label><div class="ask-row"><input id="askName" class="input" type="text" maxlength="20" autocomplete="off"><button type="button" class="btn sm ghost ask-reset">Reset</button></div>` +
+      `<button type="button" class="ask-hide">Hide the helper</button><p class="ask-foot">Your buddy, name and choice to hide it are saved in this browser only. Ask from the toolbar any time.</p></div>` +
+      `<form class="ask-form" autocomplete="off"><label class="ask-label" for="askQ">Ask about this event's weather</label>` +
       `<div class="ask-row"><input id="askQ" class="input" type="text" maxlength="160" placeholder="e.g. Will it rain during the ceremony?"><button class="btn sm" type="submit">Ask</button></div></form>` +
       `<div class="ask-chips" role="group" aria-label="Example questions">${SUGGEST.map((s) => `<button type="button" class="ask-chip" data-q="${esc(s)}">${esc(s)}</button>`).join("")}</div>` +
       `<div class="ask-answer" aria-live="polite"></div><p class="ask-foot">Answers come from this briefing's forecast and schedule. Official warnings and your venue's policy govern safety decisions.</p></div>`;
-    const btn = host.querySelector(".ask-open"), panel = host.querySelector(".ask-panel"), out = host.querySelector(".ask-answer"), input = host.querySelector("#askQ");
+    const $q = (s) => host.querySelector(s), btn = $q(".ask-open"), panel = $q(".ask-panel"), out = $q(".ask-answer"), input = $q("#askQ"), buddy = $q(".ask-buddy"), gear = $q(".ask-gear"), nameIn = $q("#askName");
+    const paint = () => {
+      const n = buddyName(P);
+      btn.innerHTML = `${buddyArt(P.kind)}<span>Ask ${esc(n)}</span>`;
+      btn.setAttribute("aria-label", `Ask ${n}, your weather buddy`);
+      $q(".ask-who").innerHTML = `${buddyArt(P.kind, "ask-mascot sm")}<b>${esc(n)}</b>`;
+      host.querySelectorAll(".ask-pick").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.kind === P.kind)));
+      if (document.activeElement !== nameIn) { nameIn.value = cleanName(P.name); nameIn.placeholder = BUDDIES[P.kind].name; }
+      host.classList.toggle("ask-hidden", P.hidden && panel.hidden);
+      document.body.classList.toggle("ask-tucked", !!P.hidden); // phones show the toolbar Ask only while the buddy is tucked away
+    };
+    const setOpen = (open) => { if (!open) { buddy.hidden = true; gear.setAttribute("aria-expanded", "false"); } panel.hidden = !open; btn.setAttribute("aria-expanded", String(open)); host.classList.toggle("ask-on", open); if (topButton) topButton.setAttribute("aria-expanded", String(open)); paint(); if (open) input.focus(); };
     let last = "", key = null;
     const show = (q) => { last = q; const X = getX && getX(); const a = X ? answer(q, X) : null; out.innerHTML = a ? `<p class="ask-q">“${esc(q)}”</p>${html(a, X.tz)}` : ""; host.dataset.answer = a ? a.kind : ""; };
-    btn.addEventListener("click", () => { const open = panel.hidden; panel.hidden = !open; btn.setAttribute("aria-expanded", String(open)); if (open) input.focus(); });
-    host.querySelector(".ask-form").addEventListener("submit", (e) => { e.preventDefault(); if (input.value.trim()) show(input.value.trim()); });
+    btn.addEventListener("click", () => setOpen(panel.hidden));
+    $q(".ask-x").addEventListener("click", () => { setOpen(false); btn.focus(); });
+    host.addEventListener("keydown", (e) => { if (e.key === "Escape" && !panel.hidden) { setOpen(false); btn.focus(); } });
+    gear.addEventListener("click", () => { buddy.hidden = !buddy.hidden; gear.setAttribute("aria-expanded", String(!buddy.hidden)); });
+    host.querySelectorAll(".ask-pick").forEach((b) => b.addEventListener("click", () => { P = { ...P, kind: b.dataset.kind }; savePrefs(P); paint(); }));
+    nameIn.addEventListener("input", () => { P = { ...P, name: cleanName(nameIn.value) }; savePrefs(P); paint(); });
+    $q(".ask-reset").addEventListener("click", () => { P = { ...P, name: "" }; savePrefs(P); nameIn.value = ""; paint(); });
+    $q(".ask-hide").addEventListener("click", () => { P = { ...P, hidden: true }; savePrefs(P); setOpen(false); if (topButton) topButton.focus(); });
+    if (topButton) topButton.addEventListener("click", () => { if (P.hidden) { P = { ...P, hidden: false }; savePrefs(P); } setOpen(panel.hidden); });
+    $q(".ask-form").addEventListener("submit", (e) => { e.preventDefault(); if (input.value.trim()) show(input.value.trim()); });
     host.querySelectorAll(".ask-chip").forEach((c) => c.addEventListener("click", () => { input.value = c.dataset.q; show(c.dataset.q); }));
     out.addEventListener("click", (e) => { const a = e.target.closest("a[data-ask-link]"); if (a && onLink) { e.preventDefault(); onLink(a.getAttribute("href")); } });
-    return { update(k) { if (k !== key) { key = k; last = ""; out.innerHTML = ""; input.value = ""; host.dataset.answer = ""; } else if (last) show(last); }, ask: (q) => { panel.hidden = false; btn.setAttribute("aria-expanded", "true"); input.value = q; show(q); } };
+    paint();
+    return { update(k) { if (k !== key) { key = k; last = ""; out.innerHTML = ""; input.value = ""; host.dataset.answer = ""; } else if (last) show(last); },
+      ask: (q) => { setOpen(true); input.value = q; show(q); }, open: () => setOpen(true), close: () => setOpen(false) };
   }
-  const api = { answer, intent, movedStart, slotsNamed, SUGGEST, URGENT, mount, html, MASCOT };
+  const api = { answer, intent, movedStart, slotsNamed, SUGGEST, URGENT, mount, html, MASCOT, BUDDIES, buddyArt, cleanName };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.EventAsk = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
