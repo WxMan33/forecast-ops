@@ -4,7 +4,8 @@
    original grid (maps-core), never from the display. Data: WxMan33/forecast-ops-maps. */
 (function () {
   "use strict";
-  const O = window.Ops, $ = O.$, MC = window.MapsCore, esc = O.esc, ML = window.maplibregl;
+  const O = window.Ops, $ = O.$, MC = window.MapsCore, esc = O.esc, ML = window.maplibregl, SB = window.StreetBasemap;
+  const themeName = () => (document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark");
   const Q = new URLSearchParams(location.search);
   if (Q.get("domain") === "conus" && window.MapsConus) { window.MapsConus.start(); return; } // full-CONUS beta: a separate viewer (maps-conus.js)
   const DATA = (Q.get("data") || "https://wxman33.github.io/forecast-ops-maps/data").replace(/\/$/, ""); // read before the shell rewrites the URL
@@ -131,18 +132,21 @@
     const map = st.map;
     map.addSource("map-labels", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
     map.addLayer({ id: "place-labels", type: "symbol", source: "map-labels", layout: {
-      "text-field": ["get", "name"], "text-font": ["Open Sans Semibold"],
+      "text-field": ["get", "name"], "text-font": st.street ? SB.FONT : ["Open Sans Semibold"],
       "text-size": ["case", ["==", ["get", "kind"], "venue"], 11.5, [">=", ["get", "pop"], 250000], 13, 11.5],
       "symbol-sort-key": ["-", 0, ["get", "pop"]], "text-padding": 20,
       "text-variable-anchor": ["top", "right", "bottom", "left"], "text-radial-offset": 0.65,
       "text-max-width": 12, "text-allow-overlap": false, "text-ignore-placement": false,
     }, paint: { "text-color": css("--text", "#e8eaee"), "text-halo-color": css("--bg", "#0b0d12"), "text-halo-width": 1.5, "text-halo-blur": 0.3 } });
+    if (st.street) map.setFilter("place-labels", ["==", ["get", "kind"], "venue"]); // on the street map its own place names stand in for ours (as on the Threat Map)
     map.on("moveend", syncLabels); map.on("resize", syncLabels); syncLabels();
   }
 
   /* ---------- map, basemap and views ---------- */
-  function initMap() {
-    const map = new ML.Map({ container: "map", style: { version: 8, glyphs: new URL("assets/maps/fonts/open-sans-v1/{fontstack}/{range}.pbf", location.href).href.replace(/%7B/g, "{").replace(/%7D/g, "}"), sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": palette().land } }] },
+  async function initMap() {
+    /* the street map the Threat Map uses (assets/street-basemap.js); without it in 6 s, our own outline map below */
+    const street = SB ? await SB.load(themeName()) : null; st.street = !!street;
+    const map = new ML.Map({ container: "map", style: street || { version: 8, glyphs: new URL("assets/maps/fonts/open-sans-v1/{fontstack}/{range}.pbf", location.href).href.replace(/%7B/g, "{").replace(/%7D/g, "}"), sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": palette().land } }] },
       center: [-84.5, 39.1], zoom: 6.6, minZoom: 5, maxZoom: 9, attributionControl: false, dragRotate: false, pitchWithRotate: false, renderWorldCopies: false });
     map.touchZoomRotate.disableRotation(); map.addControl(new ML.NavigationControl({ showCompass: false }), "bottom-right");
     map.addControl(new ML.AttributionControl({ compact: true, customAttribution: "NOAA HRRR · US Census (us-atlas) · Natural Earth · GeoNames (CC BY 4.0)" }), "bottom-right");
@@ -155,7 +159,26 @@
     : { land: "#f1f2ee", county: "#b9bec6", state: "#353c47", road: "#c08436", road2: "#d8b98c", river: "#5f9bd0", dma: "#1f6fb0", mask: "#ffffff", maskOp: 0.65 });
   const PAINT = { bg: ["background-color", "land"], mask: ["fill-color", "mask"], "mask-edge": ["line-color", "state"], "rivers-minor": ["line-color", "river"], rivers: ["line-color", "river"], counties: ["line-color", "county"], roads2: ["line-color", "road2"], roads: ["line-color", "road"], states: ["line-color", "state"] };
   function applyPalette() { const C = palette(), map = st.map; Object.entries(PAINT).forEach(([id, [prop, k]]) => map.getLayer(id) && map.setPaintProperty(id, prop, C[k])); if (map.getLayer("mask")) map.setPaintProperty("mask", "fill-opacity", C.maskOp); if (map.getLayer("place-labels")) { map.setPaintProperty("place-labels", "text-color", css("--text", "#e8eaee")); map.setPaintProperty("place-labels", "text-halo-color", css("--bg", "#0b0d12")); } drawLabels(); }
+  /* our layers on the street map, in the Threat Map's order: model field and mask → boundaries (street map's, its clearer
+     state lines, our counties) → see-through roads → the outside-area edge → the street map's labels → our venue label */
+  const STACK = { fills: ["weather", "mask"], boundaries: ["counties"], outlines: ["mask-edge"], labels: ["place-labels"] };
+  function addStreetBasemap() {
+    const map = st.map, b = st.base.layers, C = palette();
+    ["counties"].forEach((k) => b[k] && map.addSource(k, { type: "geojson", data: b[k] }));
+    map.addLayer(layer);
+    map.addSource("mask", { type: "geojson", data: { type: "Feature", geometry: { type: "Polygon", coordinates: [[[-100, 30], [-70, 30], [-70, 48], [-100, 48], [-100, 30]], st.mesh.extent.slice().reverse()] } } });
+    map.addLayer({ id: "mask", type: "fill", source: "mask", paint: { "fill-color": C.mask, "fill-opacity": C.maskOp } });
+    map.addLayer({ id: "mask-edge", type: "line", source: "mask", paint: { "line-color": C.state, "line-width": 1, "line-dasharray": [2, 2], "line-opacity": 0.6 } });
+    if (b.counties) map.addLayer({ id: "counties", type: "line", source: "counties", paint: { "line-color": C.county, "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.3, 9, 0.9], "line-opacity": 0.8 } });
+    SB.stateLines(map, themeName() === "light");
+    addMapLabels(); SB.stack(map, STACK); applyPalette();
+    let swapping = 0;
+    window.addEventListener("ops:theme", async () => { const my = ++swapping, next = await SB.load(themeName()); if (my !== swapping) return;
+      if (next) { SB.swapTheme(map, next); SB.stateLines(map, themeName() === "light"); SB.stack(map, STACK); } applyPalette(); });
+    map.on("render", drawLabels);
+  }
   function addBasemap() {
+    if (st.street) return addStreetBasemap();
     const map = st.map, b = st.base.layers, C = palette();
     Object.entries(b).filter(([k]) => k !== "dma").forEach(([k, v]) => map.addSource(k, { type: "geojson", data: v }));
     map.addLayer(layer);
