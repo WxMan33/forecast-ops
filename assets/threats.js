@@ -283,34 +283,36 @@
     return `<div class="px-hydro">${hydroSvg(h.series, h.cats)}</div>`;
   }
   function hydroSvg(sr, cats) {
-    const W = 340, H = 196, L = 40, R = 10, Tp = 14, B = 26, now = Date.parse(data.clock) || Date.now(), all = [...sr.obs, ...sr.fcst];
+    const W = 340, H = 200, L = 36, R = 8, Tp = 16, B = 30, now = Date.parse(data.clock) || Date.now(), all = [...sr.obs, ...sr.fcst];
     const tMin = Math.min(all[0][0], now - 72 * 3600e3), tMax = Math.max(all[all.length - 1][0], now + 6 * 3600e3);
     const stages = sr.isStage && cats ? [["action", cats.action], ["minor", cats.minor], ["moderate", cats.moderate], ["major", cats.major]].filter(([, v]) => v != null) : [];
     let vMin = Math.min(...all.map((x) => x[1])), vMax = Math.max(...all.map((x) => x[1]));
     const next = stages.find(([, v]) => v > vMax); if (next) vMax = Math.max(vMax, next[1]); // show the next flood stage above the data, for context
-    for (const [, v] of stages) if (v >= vMin && v <= vMax) { /* in range already */ }
-    const padV = Math.max((vMax - vMin) * 0.08, 0.5); vMin -= padV; vMax += padV;
+    const shown = stages.filter(([, v]) => v <= vMax); if (shown.length) vMax = Math.max(vMax, shown[shown.length - 1][1]);
+    const padV = Math.max((vMax - vMin) * 0.12, 0.5); vMin -= padV * 0.6; vMax += padV; // headroom: the crest and the top stage never touch the frame
     const X = (tm) => L + ((tm - tMin) / (tMax - tMin)) * (W - L - R), Y = (v) => Tp + (1 - (v - vMin) / (vMax - vMin)) * (H - Tp - B);
     const path = (pts) => pts.map(([tm, v], i) => (i ? "L" : "M") + X(tm).toFixed(1) + " " + Y(v).toFixed(1)).join("");
     const step = ((r) => { const raw = r / 4, m = 10 ** Math.floor(Math.log10(raw)), f = raw / m; return (f >= 5 ? 5 : f >= 2 ? 2 : 1) * m; })(vMax - vMin);
     let ticks = ""; for (let v = Math.ceil(vMin / step) * step; v <= vMax; v += step) ticks += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" class="hg-grid"/><text x="${L - 4}" y="${Y(v) + 3.5}" text-anchor="end" class="hg-ax">${+v.toFixed(2)}</text>`;
     const tz = venue && venue.tz ? { timeZone: venue.tz } : {}, day = new Intl.DateTimeFormat("en-US", { weekday: "short", ...tz });
-    let days = ""; for (let tm = tMin - (tMin % 864e5) + 864e5 * 0.5; tm < tMax; tm += 864e5) { if (tm < tMin) continue; days += `<text x="${X(tm)}" y="${H - 8}" text-anchor="middle" class="hg-ax">${day.format(new Date(tm))}</text>`; }
+    let days = ""; for (let tm = tMin - (tMin % 864e5) + 864e5 * 0.5; tm < tMax; tm += 864e5) { if (tm < tMin) continue; days += `<text x="${X(tm)}" y="${H - 3}" text-anchor="middle" class="hg-ax">${day.format(new Date(tm))}</text>`; }
     // flood-stage bands: each category from its stage up to the next (the top one to the chart's top), tinted, with a labelled line
+    /* flood stages: soft bands and thin lines only (stages are often within a foot of each other, so their names go in the key below) */
     let bands = ""; stages.forEach(([k, v], i) => { const top = i + 1 < stages.length ? stages[i + 1][1] : vMax; if (v > vMax) return;
-      bands += `<rect x="${L}" width="${W - L - R}" y="${Y(Math.min(top, vMax))}" height="${Math.max(0, Y(v) - Y(Math.min(top, vMax)))}" fill="${GAUGE_COLOR[k === "action" ? "action" : k]}" opacity=".14"/>`
-        + `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${GAUGE_COLOR[k]}" stroke-width="1.4" stroke-dasharray="4 3"/><text x="${W - R - 2}" y="${Y(v) - 3}" text-anchor="end" class="hg-st" fill="${GAUGE_COLOR[k]}">${esc(FX.GAUGE_WORD[k === "minor" ? "minor" : k] || k)} ${v}</text>`; });
+      bands += `<rect x="${L}" width="${W - L - R}" y="${Y(Math.min(top, vMax))}" height="${Math.max(0, Y(v) - Y(Math.min(top, vMax)))}" fill="${GAUGE_COLOR[k]}" opacity=".1"/>`
+        + `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${GAUGE_COLOR[k]}" stroke-width="1.2" opacity=".9"/>`; });
+    const stageKey = stages.length ? `<div class="hg-stages">${stages.map(([k, v]) => `<span><i style="background:${GAUGE_COLOR[k]}"></i>${esc({ action: "Action", minor: "Minor", moderate: "Moderate", major: "Major" }[k])} ${v}</span>`).join("")}</div>` : "";
     const lastObs = sr.obs[sr.obs.length - 1], fc = sr.fcst.length && lastObs ? [lastObs, ...sr.fcst] : sr.fcst;
     const crest = sr.fcst.length ? sr.fcst.reduce((a, x) => (x[1] > a[1] ? x : a)) : null, at = (tm) => t(new Date(tm).toISOString());
     const catOf = (v) => stages.reduce((c, [k, s]) => (v >= s ? k : c), null);
     const summary = [lastObs ? `Now <b>${lastObs[1]} ${esc(sr.unit)}</b> (${esc(at(lastObs[0]))})` : "No recent reading",
       crest ? `forecast crest <b>${crest[1]} ${esc(sr.unit)}</b> ${esc(at(crest[0]))}${catOf(crest[1]) ? " · " + esc(FX.GAUGE_WORD[catOf(crest[1])]) : stages.length ? " · below flood stages" : ""}` : "no NWS forecast for this gauge"].join(" · ");
     return `<svg class="hg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Hydrograph: ${esc(sr.name)} observed for 3 days${sr.fcst.length ? " and forecast" : ""}">${bands}${ticks}`
-      + `<line x1="${X(now)}" x2="${X(now)}" y1="${Tp}" y2="${H - B}" class="hg-now"/><text x="${X(now) + 3}" y="${Tp + 8}" class="hg-ax">Now</text>`
+      + `<line x1="${X(now)}" x2="${X(now)}" y1="${Tp}" y2="${H - B}" class="hg-now"/><text x="${X(now)}" y="${H - B + 9}" text-anchor="middle" class="hg-now-t">NOW</text>`
       + (sr.obs.length ? `<path d="${path(sr.obs)}" class="hg-obs"/>` : "") + (fc.length ? `<path d="${path(fc)}" class="hg-fc"/>` : "")
       + (crest ? `<circle cx="${X(crest[0])}" cy="${Y(crest[1])}" r="3.2" class="hg-crest"/>` : "") + days
       + `<text x="4" y="${Tp - 3}" class="hg-ax">${esc(sr.name)} (${esc(sr.unit)})</text></svg>`
-      + `<div class="hg-key"><span><i class="hg-k-obs"></i>Observed</span><span><i class="hg-k-fc"></i>NWS forecast${sr.fcstIssued ? " · issued " + esc(t(sr.fcstIssued)) : ""}</span></div>`
+      + stageKey + `<div class="hg-key"><span><i class="hg-k-obs"></i>Observed</span><span><i class="hg-k-fc"></i>NWS forecast${sr.fcstIssued ? " · issued " + esc(t(sr.fcstIssued)) : ""}</span></div>`
       + `<p class="hg-sum">${summary}</p>`;
   }
   function lsrDetail(p) {

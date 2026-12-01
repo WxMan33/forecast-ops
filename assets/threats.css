@@ -471,3 +471,6 @@
 .hg-key i { display: inline-block; width: 18px; height: 0; vertical-align: middle; margin-right: 5px; border-top: 2.2px solid var(--text); }
 .hg-key i.hg-k-fc { border-top: 2.2px dashed #8f7cff; }
 .hg-sum { font-size: 12.5px; margin: 6px 0 0; }
+.hg-now-t { font: 800 8.5px var(--font-body); fill: var(--muted); letter-spacing: .06em; }
+.hg-stages { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11.5px; font-weight: 700; color: var(--text); margin: 4px 0 2px; }
+.hg-stages i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
