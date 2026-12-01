@@ -26,7 +26,7 @@ async function open(base, { phone = false, theme = 'light' } = {}) {
     if (u.origin === base) return r.continue();
     if (u.hostname === 'geocoding-api.open-meteo.com') return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(GEO) });
     if (/^(api|ensemble-api)\.open-meteo\.com$|^api\.weather\.gov$/.test(u.hostname)) {
-      const a = await sim.answer(url, state.scenario, NOW, state.log).catch(() => null);
+      const a = await sim.answer(url, state.scenario, state.now || NOW, state.log).catch(() => null);
       if (!a) return r.fulfill({ status: 404, headers: CORS, body: '' });
       if (a.hang) return; // never answers: the page's own timeout has to cope
       return r.fulfill({ status: a.status, headers: { ...CORS, ...(a.headers || {}) }, contentType: 'application/json', body: a.body }).catch(() => {});
@@ -60,6 +60,9 @@ async function waitFor(p, fn, arg, ms) { const end = Date.now() + ms; let last =
 const settled = async (p, ms = 30000) => { if (!(await waitFor(p, () => { const d = document.getElementById('decision')?.textContent || ''; return document.body.dataset.loaded || /could not be loaded|slow to answer|ended|pending|needs confirmation/i.test(d); }, null, ms))) throw new Error(`settled: timeout ${ms}ms exceeded`); };
 const requests = (st, host) => st.log.filter((x) => !host || x.host === host).length;
 
+/* the failure checks below are about what a page says when there is no kept copy to fall back on, so they clear the
+   kept copies (ops_bk:) along with the tab's short cache; backupChecks covers the kept copies themselves */
+const clearCaches = () => { sessionStorage.clear(); Object.keys(localStorage).filter((k) => k.startsWith('ops_bk:')).forEach((k) => localStorage.removeItem(k)); };
 async function eventChecks(base) {
   const { ctx, p, state } = await open(base);
   await p.goto(base + '/event-beta.html'); await settled(p);
@@ -72,7 +75,7 @@ async function eventChecks(base) {
 
   /* ---- one model rate-limited ---- */
   state.scenario = { forecast: { gfs_seamless: { status: 429 } } };
-  await p.goto(base + '/event-beta.html?ev=ev_sim'); await p.evaluate(() => sessionStorage.clear()); await p.reload(); await settled(p);
+  await p.goto(base + '/event-beta.html?ev=ev_sim'); await p.evaluate(clearCaches); await p.reload(); await settled(p);
   let cov = await text(p, '#sourceCoverage'), line = await text(p, '#blendLine');
   check(await p.locator('#sourceCoverage [data-support]').getAttribute('data-support')==='Limited coverage','event: rate limit leaves support limited, not improving weather');
   check(cov.includes(`${total - 1} of ${total}`) && /GFS/.test(cov), 'event: one rate-limited model is excluded from the count and named');
@@ -80,17 +83,17 @@ async function eventChecks(base) {
 
   /* ---- several missing: two HTTP 500s and an ensemble timeout ---- */
   state.scenario = { forecast: { ecmwf_ifs025: { status: 500 }, ncep_nbm_conus: { status: 500 } }, ensemble: { gfs025: { hang: true } } };
-  await p.evaluate(() => sessionStorage.clear()); await p.reload(); await settled(p, 45000);
+  await p.evaluate(clearCaches); await p.reload(); await settled(p, 45000);
   cov = await text(p, '#sourceCoverage'); line = await text(p, '#blendLine');
   check(cov.includes(`${total - 3} of ${total}`) && /ECMWF IFS/.test(cov) && /NBM/.test(cov) && /GEFS/.test(cov), 'event: several missing sources are excluded and each is named (' + (cov.match(/\d+ of \d+/) || [''])[0] + ')');
   check(/ECMWF IFS \(request failed[^)]*500/.test(line) && /NBM \(request failed[^)]*500/.test(line), 'event: HTTP 500 failures are recorded per model');
 
   /* ---- everything fails: never an all-clear, never the previous briefing ---- */
-  state.scenario = {}; await p.evaluate(() => sessionStorage.clear()); await p.reload(); await settled(p);
+  state.scenario = {}; await p.evaluate(clearCaches); await p.reload(); await settled(p);
   const before = await text(p, '#evCharts');
   check(before.length > 0, 'event: baseline hourly charts are drawn');
   state.scenario = { forecast: { '*': { status: 500 } } };
-  await p.evaluate(() => sessionStorage.clear()); await p.locator('#bxRefresh').click(); await settled(p);
+  await p.evaluate(clearCaches); await p.locator('#bxRefresh').click(); await settled(p);
   let dec = await text(p, '#decision');
   check(!/No weather concern|all clear/i.test(dec) && /slow to answer|could not be loaded/i.test(dec), 'event: all models failing never reads as an all-clear (' + dec + ')');
   check(!(await text(p, '#evCharts')).trim() && !(await text(p, '#nwsEv')).trim() && !(await p.locator('#printView').innerHTML()).trim(), 'event: the previous briefing\'s charts, NWS block and printout are cleared while guidance is unavailable');
@@ -103,7 +106,7 @@ async function eventChecks(base) {
 
   /* ---- provider retry guidance: Retry-After 45 s is respected, not the fixed 20 s ---- */
   state.scenario = { forecast: { '*': { status: 429, retryAfter: 45 } } };
-  await p.evaluate(() => sessionStorage.clear()); await p.locator('#bxRefresh').click(); await settled(p);
+  await p.evaluate(clearCaches); await p.locator('#bxRefresh').click(); await settled(p);
   const n1 = requests(state, 'api.open-meteo.com');
   await p.clock.fastForward(25000); await pass(p, 500);
   check(requests(state, 'api.open-meteo.com') === n1, 'event: no automatic retry before the provider\'s Retry-After (45 s)');
@@ -118,8 +121,8 @@ async function eventChecks(base) {
   await openHourly(p); await pass(p, 200);
   await p.locator(`#evCharts [data-variable=pop] [data-hour="${hour}"]`).click();
   check(await p.evaluate((h) => +document.body.dataset.selected === h, hour), 'event: an hour can be selected');
-  state.scenario = { forecast: { '*': { status: 500 } } }; await p.evaluate(() => sessionStorage.clear()); await p.locator('#bxRefresh').click(); await settled(p);
-  state.scenario = {}; await p.evaluate(() => sessionStorage.clear()); await p.locator('#bxRefresh').click(); await settled(p);
+  state.scenario = { forecast: { '*': { status: 500 } } }; await p.evaluate(clearCaches); await p.locator('#bxRefresh').click(); await settled(p);
+  state.scenario = {}; await p.evaluate(clearCaches); await p.locator('#bxRefresh').click(); await settled(p);
   await waitFor(p, () => document.body.dataset.loaded, null, 20000);
   dec = await text(p, '#decision');
   check(!/slow to answer|could not be loaded/i.test(dec) && !/Try/.test(await text(p, '#keys')), 'event: recovery clears the obsolete failure message');
@@ -127,13 +130,15 @@ async function eventChecks(base) {
   check(/Synthetic Riverfront Night/.test(await text(p, '#evName')), 'event: recovery keeps the selected event');
 
   /* ---- cached guidance keeps its original time; a failed refresh after it expires is not shown as fresh ---- */
-  state.scenario = {}; await p.evaluate(() => sessionStorage.clear()); await p.locator('#bxRefresh').click(); await settled(p);
+  state.scenario = {}; await p.evaluate(clearCaches); await p.locator('#bxRefresh').click(); await settled(p);
   const firstAt = await p.evaluate(() => Date.now());
   await p.clock.fastForward(10 * 60e3); state.scenario = { forecast: { '*': { status: 500 } } };
   await p.locator('#bxRefresh').click(); await settled(p);
   const upd = await text(p, '#bxUpd'), stamp = new Date(firstAt).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
   check(await p.evaluate(() => !!document.body.dataset.loaded), 'event: guidance still within its cache window is reused when a refresh fails');
   check(upd.includes(stamp) && /saved|cached/i.test(upd), `event: reused guidance shows its original retrieval time and says it is a saved copy (${upd})`);
+  /* no kept copy here (eventBackupChecks covers the labelled backup): an expired cache plus a failed refresh is a failure */
+  await p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('ops_bk:')).forEach((k) => localStorage.removeItem(k)));
   await p.clock.fastForward(10 * 60e3); await p.locator('#bxRefresh').click(); await settled(p);
   dec = await text(p, '#decision');
   check(/slow to answer|could not be loaded/i.test(dec), 'event: expired cache plus a failed refresh is reported as unavailable, not as current guidance');
@@ -143,7 +148,7 @@ async function eventChecks(base) {
 
   /* ---- NWS forecast and alerts down, models fine ---- */
   state.scenario = { nws: { status: 503 }, alerts: { status: 500 } };
-  await p.evaluate(() => { sessionStorage.clear(); Object.keys(localStorage).filter((k) => k.startsWith('ops_nwspt')).forEach((k) => localStorage.removeItem(k)); });
+  await p.evaluate(() => { sessionStorage.clear(); Object.keys(localStorage).filter((k) => k.startsWith('ops_bk:')).forEach((k) => localStorage.removeItem(k)); Object.keys(localStorage).filter((k) => k.startsWith('ops_nwspt')).forEach((k) => localStorage.removeItem(k)); });
   await p.locator('#bxRefresh').click(); await settled(p);
   check(/Official NWS forecast unavailable/.test(await text(p, '#nwsEv')), 'event: NWS forecast outage is stated in the NWS section');
   check(/NWS point forecast/.test(await text(p, '#sourceCoverage')), 'event: the NWS point forecast is not counted as an available source');
@@ -155,13 +160,13 @@ async function eventChecks(base) {
   check(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'event: phone layout with the alert notice has no horizontal overflow');
   if (shots) await p.screenshot({ path: path.join(shots, 'source-failure-nws-down-phone-dark.png') });
   await p.locator('#bxTheme').click(); await p.setViewportSize({ width: 1280, height: 960 });
-  state.scenario = {}; await p.evaluate(() => sessionStorage.clear()); await p.locator('#bxRefresh').click(); await settled(p);
+  state.scenario = {}; await p.evaluate(clearCaches); await p.locator('#bxRefresh').click(); await settled(p);
   check(!/could not be checked/i.test(await text(p, '#alerts')), 'event: recovered alert check clears the warning');
 
   /* ---- partial hours and a shorter horizon: missing never becomes zero; every view agrees ---- */
   const gapFrom = 24 + 17, gapTo = 24 + 20; // Nov 12, 5 PM to 8 PM local: the event phase
   state.scenario = { forecast: { '*': { nullFrom: [gapFrom, gapTo], nullVars: ['precipitation_probability'] }, gfs_hrrr: { hoursAvailable: 30 } }, ensemble: { '*': { nullFrom: [gapFrom, gapTo] } } };
-  await p.evaluate(() => sessionStorage.clear()); await p.locator('#bxRefresh').click(); await settled(p);
+  await p.evaluate(clearCaches); await p.locator('#bxRefresh').click(); await settled(p);
   const gapHour = sim.DAY0 + (gapFrom + 1) * H;
   await openHourly(p); await pass(p, 200);
   await p.locator(`#evCharts [data-variable=pop] [data-hour="${gapHour}"]`).click();
@@ -188,7 +193,7 @@ async function historyChecks(base) {
   await p.clock.fastForward(2 * H);
   // the wet, windy contributors fail; what is left is drier and calmer only because it is different guidance
   state.scenario = { forecast: { ecmwf_ifs025: { status: 500 }, gfs_seamless: { status: 429 }, ncep_nbm_conus: { hang: true } } };
-  await p.evaluate(() => sessionStorage.clear()); await p.reload(); await settled(p, 45000);
+  await p.evaluate(clearCaches); await p.reload(); await settled(p, 45000);
   const t = await text(p, '#briefUpdate');
   check(!/Improved|Better:|no longer|fell from|below your/i.test(t), 'history: losing sources never reads as improving weather (' + t.replace(/\s+/g, ' ').slice(0, 120) + ')');
   check(/source coverage changed/i.test(t), 'history: the summary says source coverage changed');
@@ -241,6 +246,9 @@ async function blendChecks(base) {
     if (label === 'all models unreachable') check(/Couldn't reach Open-Meteo/.test(m), 'blend: requests that never answer are reported as unreachable (' + m.slice(0, 100) + ')');
     if (label === 'all models 429') { check(/limiting requests/i.test(m) && /HTTP 429/.test(m) && !/connection/i.test(m), 'blend: every model rate-limited is reported as provider rate limiting (HTTP 429), not as a connection problem (' + m.slice(0, 140) + ')'); check(!/No (additional )?flags|all clear/i.test(await text(p, '#next48HeadsUp')), 'blend: no all-clear while every model is rate-limited'); }
     if (label === 'all models 500') { check(/error for every model \(HTTP 500\)/.test(m) && !/connection/i.test(m), 'blend: all models failing says so, naming the provider error rather than the connection (' + m.slice(0, 120) + ')'); check(!/No (additional )?flags|all clear/i.test(await text(p, '#next48HeadsUp')), 'blend: no all-clear while every model is down'); }
+    if (label === 'all models 500') { const o = await p.evaluate(() => { const h = document.getElementById('nwsOnly'); return h && !h.hidden ? { t: h.textContent, rows: h.querySelectorAll('tbody tr').length } : null; });
+      check(o && /NWS only/.test(o.t) && /Showing 0 of \d+ days from the models/.test(o.t) && /HTTP|answer/.test(o.t) && o.rows >= 3, 'blend: with every model down, the NWS forecast fills the days in its own table labelled NWS only (' + (o ? o.rows + ' rows; ' + o.t.slice(0, 120) : 'not shown') + ')'); }
+    if (label === 'one model 429') check(await p.evaluate(() => { const h = document.getElementById('nwsOnly'); return !h || h.hidden; }), 'blend: no NWS-only table while the models cover every requested day');
     if (label === 'NWS down') { check(/NWS unavailable/.test(m), 'blend: NWS outage is named while models load'); check(/NWS alert check unavailable/.test(await text(p, '#next48HeadsUp')), 'blend: alert-check failure is stated'); }
     if(!/^all models/.test(label)){
       check(await p.locator('#guidanceSupport [data-support]').count()===1, `blend (${label}): shared coverage and agreement panel renders`);
@@ -261,11 +269,67 @@ async function blendChecks(base) {
   }
 }
 
+/* the primary backup: the last good copy of each model (kept in this browser up to 12 hours) stands in when Open-Meteo fails */
+async function backupChecks(base) {
+  const { ctx, p, state } = await open(base);
+  await p.goto(base + '/blend.html');
+  await waitFor(p, () => !document.getElementById('runBtn')?.disabled && /models/.test(document.getElementById('runMsg')?.textContent || ''), null, 40000);
+  const rows0 = await p.locator('#daily tbody tr').count(), days0 = await p.evaluate(() => [...document.querySelectorAll('#daily tbody tr')].map((r) => r.cells[0]?.textContent.trim().slice(0, 12)).join('|'));
+  check(await p.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('ops_bk:'))), 'backup: a good model answer is kept in this browser');
+  state.scenario = { forecast: { '*': { status: 503 } }, ensemble: { '*': { status: 503 } } };
+  await p.evaluate(() => sessionStorage.clear()); await p.clock.fastForward(3 * 3600e3); await p.reload();
+  await waitFor(p, () => !document.getElementById('runBtn')?.disabled && /models|Couldn't/.test(document.getElementById('runMsg')?.textContent || ''), null, 40000);
+  const chip = await p.evaluate(() => document.querySelector('.chip, #chip, [data-chip]')?.textContent || document.body.textContent.match(/BACKUP DATA[^\n]{0,20}/)?.[0] || '');
+  const rows1 = await p.locator('#daily tbody tr').count();
+  check(/BACKUP DATA/.test(chip), 'backup: the status chip says BACKUP DATA while kept copies stand in (' + chip.slice(0, 40) + ')');
+  const days1 = await p.evaluate(() => [...document.querySelectorAll('#daily tbody tr')].map((r) => r.cells[0]?.textContent.trim().slice(0, 12)).join('|'));
+  /* the clock moved 3 hours into the evening, so today's row is folded away by design; every later day must still be there */
+  const later = (d) => d.split('|').filter((x) => /^▸/.test(x) && !/NOV 11/.test(x)).join('|');
+  check(rows1 > 0 && later(days1) === later(days0), `backup: the daily table keeps every later day from the kept copies (${later(days0)} || ${later(days1)})`);
+  /* 13 hours later the kept copies are too old to stand in: the NWS forecast fills the days, labelled NWS only */
+  state.now = NOW + 13 * 3600e3; // the simulated NWS issues a fresh forecast for the later time, as the real one would
+  await p.evaluate(() => sessionStorage.clear()); await p.clock.fastForward(10 * 3600e3); await p.reload();
+  await waitFor(p, () => !document.getElementById('runBtn')?.disabled && /models|Couldn't/.test(document.getElementById('runMsg')?.textContent || ''), null, 40000);
+  const o = await p.evaluate(() => { const h = document.getElementById('nwsOnly'); return { shown: !!h && !h.hidden, t: h ? h.textContent : '', backup: /BACKUP DATA/.test(document.body.textContent) }; });
+  check(o.shown && /NWS only/.test(o.t) && /HTTP 503/.test(o.t) && !o.backup, 'backup: past 12 hours the kept copies are not used and the NWS forecast fills in, naming the outage (' + o.t.slice(0, 110) + ')');
+  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/nws-only.png', fullPage: true });
+  check(state.errors.length === 0, 'backup: no script errors ' + state.errors.join('; '));
+  await ctx.close();
+}
+
+/* Event Manager and the other pages use the same kept copies: labelled as a backup, and never past 12 hours */
+async function eventBackupChecks(base) {
+  const { ctx, p, state } = await open(base);
+  await p.goto(base + '/event-beta.html'); await settled(p);
+  await p.evaluate((e) => window.EventStore.saveEvent(e), EVENT);
+  await p.goto(base + '/event-beta.html?ev=ev_sim'); await settled(p);
+  await p.goto(base + '/index.html'); await waitFor(p, () => /GUIDANCE LOADED|PARTIAL DATA/.test(document.body.textContent), null, 40000);
+  state.scenario = { forecast: { '*': { status: 503 } }, ensemble: { '*': { status: 503 } } };
+  await p.evaluate(() => sessionStorage.clear()); await p.clock.fastForward(2 * 3600e3);
+  await p.goto(base + '/event-beta.html?ev=ev_sim'); await settled(p, 45000);
+  const upd = await text(p, '#bxUpd'), line = await text(p, '#blendLine'), dec = await text(p, '#decision');
+  check(/backup copy, Open-Meteo unavailable/.test(upd), 'event backup: the header says the guidance is a backup copy and gives its time (' + upd + ')');
+  check(/backup copies \(Open-Meteo unavailable\): .*\((under 1 h|\d+ h) old\)/.test(line), 'event backup: the blend line names each backup source with its age (' + line.slice(0, 160) + ')');
+  check(!/could not be loaded/i.test(dec) && !!(await p.evaluate(() => document.body.dataset.loaded)), 'event backup: the briefing still loads from the kept copies');
+  check(/Backup data:/.test(await text(p, '#foot')), 'event backup: the footer says Backup data, not current data');
+  await p.evaluate(() => sessionStorage.clear()); await p.goto(base + '/index.html');
+  await waitFor(p, () => /BACKUP DATA|PARTIAL DATA|NO DATA/.test(document.body.textContent), null, 40000);
+  check(/BACKUP DATA/.test(await p.evaluate(() => document.body.textContent)), 'overview backup: the home page chip says BACKUP DATA from the same kept copies');
+  /* past 12 hours: no kept copy is used, and the outage is reported as before */
+  state.now = NOW + 13 * 3600e3;
+  await p.evaluate(() => sessionStorage.clear()); await p.clock.fastForward(11 * 3600e3);
+  await p.goto(base + '/event-beta.html?ev=ev_sim'); await settled(p, 45000);
+  await waitFor(p, () => /could not be loaded/i.test(document.getElementById('decision')?.textContent || ''), null, 60000);
+  check(!/backup/i.test(await text(p, '#bxUpd')) && /could not be loaded/i.test(await text(p, '#decision')), 'event backup: after 12 hours the kept copies are not used and the outage is stated');
+  check(state.errors.length === 0, 'event backup: no script errors ' + state.errors.join('; '));
+  await ctx.close();
+}
+
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r)); const base = 'http://127.0.0.1:' + server.address().port;
   browser = await chromium.launch();
   const only = process.env.ONLY;
-  for (const [k, f] of [['event', eventChecks], ['history', historyChecks], ['race', raceChecks], ['blend', blendChecks]]) {
+  for (const [k, f] of [['event', eventChecks], ['history', historyChecks], ['race', raceChecks], ['blend', blendChecks], ['backup', backupChecks], ['eventbackup', eventBackupChecks]]) {
     if (only && only !== k) continue;
     try { await f(base); } catch (e) { failed++; console.log('FAIL ' + k + ' threw: ' + String(e.message || e).split('\n')[0]); }
   }

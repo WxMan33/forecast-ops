@@ -180,13 +180,23 @@
     };
     const p = chain.then(run, run); chain = p.catch(() => {}); return p;
   }
-  /* ---------------- browser: drop a pin (Leaflet + OpenStreetMap tiles, loaded on first use) ---------------- */
-  let leaflet = null;
-  const loadLeaflet = () => leaflet || (leaflet = new Promise((ok, no) => {
-    if (root.L) return ok(root.L);
-    const css = root.document.createElement("link"); css.rel = "stylesheet"; css.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"; root.document.head.append(css);
-    const s = root.document.createElement("script"); s.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"; s.onload = () => ok(root.L); s.onerror = () => { leaflet = null; no(new Error("The map didn't load.")); }; root.document.head.append(s);
+  /* ---------------- browser: drop a pin (MapLibre, vendored, + OpenFreeMap: the standard basemap in every product; loaded on first use) ----------------
+     OpenFreeMap: commercial use allowed, no keys or request limits, attribution shown by MapLibre from the style. The style is
+     fetched with a 6 s deadline; without it the picker says so and coordinates can still be typed. */
+  let mapLib = null;
+  const loadMapLibre = () => mapLib || (mapLib = new Promise((ok, no) => {
+    if (root.maplibregl) return ok(root.maplibregl);
+    const base = (root.document.querySelector('script[src*="venue-search.js"]') || {}).src || "assets/venue-search.js", dir = base.replace(/venue-search\.js.*$/, "");
+    const css = root.document.createElement("link"); css.rel = "stylesheet"; css.href = dir + "vendor/maplibre-gl-4.7.1.css"; root.document.head.append(css);
+    const s = root.document.createElement("script"); s.src = dir + "vendor/maplibre-gl-4.7.1.js"; s.onload = () => ok(root.maplibregl); s.onerror = () => { mapLib = null; no(new Error("The map didn't load.")); }; root.document.head.append(s);
   }));
+  const OFM = { light: "https://tiles.openfreemap.org/styles/positron", dark: "https://tiles.openfreemap.org/styles/dark" };
+  async function ofmStyle() {
+    const dark = (root.document.documentElement.dataset.theme || "") === "dark" || (!root.document.documentElement.dataset.theme && root.matchMedia && root.matchMedia("(prefers-color-scheme: dark)").matches);
+    const c = new AbortController(), timer = setTimeout(() => c.abort(), 6000);
+    try { const r = await fetch(OFM[dark ? "dark" : "light"], { signal: c.signal }); if (!r.ok) throw Error("HTTP " + r.status); const j = await r.json(); if (!j.layers) throw Error("not a style"); return j; }
+    finally { clearTimeout(timer); }
+  }
   function pinDialog(start) {
     return new Promise((done) => {
       const d = root.document.createElement("dialog"); d.className = "vs-pin";
@@ -194,15 +204,15 @@
         <div class="vs-map" id="vsMap"></div><p class="bx-note" id="vsPinAt" style="margin:0">No pin yet.</p>
         <div style="display:flex;gap:8px;justify-content:flex-end"><button class="bx-btn" value="cancel">Cancel</button><button class="bx-btn primary" value="ok" id="vsPinOk" disabled>Use this point</button></div></form>`;
       root.document.body.append(d); d.showModal();
-      let pin = null;
-      loadLeaflet().then((L) => {
-        const map = L.map(d.querySelector("#vsMap")).setView(start ? [start.lat, start.lon] : [39.1, -84.51], start ? 16 : 11);
-        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap contributors" }).addTo(map);
-        let m = null; const set = (ll) => { pin = { lat: +ll.lat.toFixed(5), lon: +ll.lng.toFixed(5) }; if (!m) { m = L.marker(ll, { draggable: true }).addTo(map); m.on("dragend", () => set(m.getLatLng())); } else m.setLatLng(ll); d.querySelector("#vsPinAt").textContent = `Pin at ${pin.lat}, ${pin.lon}`; d.querySelector("#vsPinOk").disabled = false; };
-        map.on("click", (e) => set(e.latlng)); if (start) set({ lat: start.lat, lng: start.lon });
-        setTimeout(() => map.invalidateSize(), 50);
-      }).catch((e) => { d.querySelector("#vsMap").innerHTML = `<p class="err" style="padding:12px">${String(e.message)} Enter coordinates instead.</p>`; });
-      d.addEventListener("close", () => { const v = d.returnValue === "ok" ? pin : null; d.remove(); done(v); });
+      let pin = null, map = null;
+      Promise.all([loadMapLibre(), ofmStyle()]).then(([ml, style]) => {
+        map = new ml.Map({ container: d.querySelector("#vsMap"), style, center: start ? [start.lon, start.lat] : [-84.51, 39.1], zoom: start ? 15.5 : 10.5, dragRotate: false, pitchWithRotate: false, attributionControl: false });
+        map.addControl(new ml.AttributionControl({ compact: true }), "bottom-right"); map.addControl(new ml.NavigationControl({ showCompass: false }), "top-right"); map.touchZoomRotate.disableRotation();
+        let m = null; const set = (ll) => { pin = { lat: +ll.lat.toFixed(5), lon: +ll.lng.toFixed(5) }; if (!m) { m = new ml.Marker({ draggable: true, color: "#e0262b" }).setLngLat(ll).addTo(map); m.on("dragend", () => set(m.getLngLat())); } else m.setLngLat(ll); d.querySelector("#vsPinAt").textContent = `Pin at ${pin.lat}, ${pin.lon}`; d.querySelector("#vsPinOk").disabled = false; };
+        map.on("click", (e) => set(e.lngLat)); if (start) set({ lat: start.lat, lng: start.lon });
+        setTimeout(() => map.resize(), 50);
+      }).catch((e) => { d.querySelector("#vsMap").innerHTML = `<p class="err" style="padding:12px">${String(e.message || "The map didn't load")}. Enter coordinates instead.</p>`; });
+      d.addEventListener("close", () => { const v = d.returnValue === "ok" ? pin : null; if (map) map.remove(); d.remove(); done(v); });
     });
   }
 
