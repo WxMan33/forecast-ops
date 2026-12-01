@@ -233,6 +233,11 @@
   function gaugeDetail(lid) { const c = gaugeDet.get(lid); if (c && (c.pending || Date.now() - c.at < 3600e3)) return c.pending || Promise.resolve(c.value);
     const pending = get(F.GAUGE_DETAIL_URL(lid), "json").then(F.parseGaugeDetail).then((value) => { gaugeDet.set(lid, { at: Date.now(), value }); return value; }, (e) => { gaugeDet.delete(lid); throw e; });
     gaugeDet.set(lid, { pending }); return pending; }
+  /* a gauge's hydrograph series (kept 15 minutes; a failure isn't kept) */
+  const gaugeSer = new Map();
+  function gaugeSeries(lid) { const c = gaugeSer.get(lid); if (c && (c.pending || Date.now() - c.at < 15 * 60e3)) return c.pending || Promise.resolve(c.value);
+    const pending = get(F.GAUGE_SERIES_URL(lid), "json").then((j) => F.parseGaugeSeries(j, Date.now())).then((value) => { gaugeSer.set(lid, { at: Date.now(), value }); return value; }, (e) => { gaugeSer.delete(lid); throw e; });
+    gaugeSer.set(lid, { pending }); return pending; }
   /* rainfall: MRMS window ends, WPC issuance and period, the venue's values, and each legend; each answer kept a short while
      (catalog 5 min, WPC times 10 min, point values 10 min, legends for the session). A failure is not cached. */
   const rainMemo = new Map();
@@ -835,5 +840,5 @@
       "wpc-ero": { ...worst(["ero1", "ero2", "ero3"]), reachEnd: reach(["ero1", "ero2", "ero3"]), reach: ["ero1", "ero2", "ero3"].map((k, i) => d.sources[k] && d.sources[k].issued ? "Day " + (i + 1) + " issued " + window.ThreatsCore.fmtZ(d.sources[k].issued) : "").filter(Boolean).join(", ") } };
   }
 
-  window.ThreatsLive = { pnsFor, gaugeDetail, rainObsMeta, rainObsAt, rainObsLegend, rainFcstMeta, rainFcstAt, rainFcstLegend, MRMS_TILE_URL: F.MRMS_TILE_URL, WPC_TILE_URL: F.WPC_TILE_URL, MRMS_WINDOWS: F.MRMS_WINDOWS, WPC_PERIODS: F.WPC_PERIODS, archiveSnapshot, ARCHIVES, NWS, refresh: refreshAlerts, registryState, aqFor, tropicalFor, pointZones, airportsFor, enrouteFor, faaFor, setFeeds, setZoneFamilies, setZoneArea, pointTz, venueForecast, outlookFor, gaugesIn, radarTime, RADAR_TILE_URL: F.RADAR_TILE_URL, previousFor: (id) => fetchPrevious(id).then((c) => { if (c) emit(); return c; }), mapFeeds: () => (mapFeeds ? [...mapFeeds] : null), monitorsAll: () => monAll.products, wssiFor, wssiArea, wssiWindows, start, startModel, snapshot, onUpdate: (f) => listeners.push(f), diag, _stores: { alerts, outlooks, md, model } };
+  window.ThreatsLive = { pnsFor, gaugeDetail, gaugeSeries, rainObsMeta, rainObsAt, rainObsLegend, rainFcstMeta, rainFcstAt, rainFcstLegend, MRMS_TILE_URL: F.MRMS_TILE_URL, WPC_TILE_URL: F.WPC_TILE_URL, MRMS_WINDOWS: F.MRMS_WINDOWS, WPC_PERIODS: F.WPC_PERIODS, archiveSnapshot, ARCHIVES, NWS, refresh: refreshAlerts, registryState, aqFor, tropicalFor, pointZones, airportsFor, enrouteFor, faaFor, setFeeds, setZoneFamilies, setZoneArea, pointTz, venueForecast, outlookFor, gaugesIn, radarTime, RADAR_TILE_URL: F.RADAR_TILE_URL, previousFor: (id) => fetchPrevious(id).then((c) => { if (c) emit(); return c; }), mapFeeds: () => (mapFeeds ? [...mapFeeds] : null), monitorsAll: () => monAll.products, wssiFor, wssiArea, wssiWindows, start, startModel, snapshot, onUpdate: (f) => listeners.push(f), diag, _stores: { alerts, outlooks, md, model } };
 })();
