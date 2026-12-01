@@ -231,10 +231,17 @@
     const D = daylight(); $("daylight").innerHTML = window.EventDaylight ? window.EventDaylight.rowHtml(D) : ""; $("hourlyDaylight").innerHTML = window.EventDaylight ? window.EventDaylight.lineHtml(D) : ""; document.body.dataset.daylight = D ? (D.note ? "note" : "times") : "";
     $("schedule").innerHTML = BUI.scheduleHtml(phases, ev.tz); $("secTimeline").hidden = false;
   }
+  /* the rain-timing state the briefing uses for slots shorter than an hour, so the support panel says the same thing */
+  function rainLimitedOf(b) {
+    const t = b && (b.concerns || []).map((c) => c.key === "rain" && c.timing).find(Boolean);
+    if (!t || !t.unread) return null;
+    const ps = (t.limitedSpans || []).map((x) => b.phases.find((p) => p.startMs === x.s && p.endMs === x.e)).filter(Boolean);
+    return { unread: t.unread, show: t.show || 0, where: ps.length ? ps.map((p) => `the ${p.label} slot`).join(" and ") : "a slot shorter than an hour" };
+  }
   function renderSupport(res,b,now=Date.now()) {
     const open=$("sourceCoverage").querySelector('details')?.open;
     res.support=window.ForecastSupport.analyze({C,B:res.ctx.B,requested:res.RB?.ws||res.ctx.ws,rules:res.ctx.rules,
-      start:Math.max(b.all.startMs,Math.floor(now/3600e3)*3600e3),end:b.all.endMs,now,names:U.NAMES,meta:res.ctx.meta||{},nws:res.NW});
+      start:Math.max(b.all.startMs,Math.floor(now/3600e3)*3600e3),end:b.all.endMs,now,names:U.NAMES,meta:res.ctx.meta||{},nws:res.NW,rainLimited:rainLimitedOf(b)});
     $("sourceCoverage").innerHTML=BUI.sourceHtml({...res,feeds:res.eventFeeds||res.feeds})+window.ForecastSupport.html(res.support);
     if(open)$("sourceCoverage").querySelector('details').open=true;
   }
@@ -410,7 +417,13 @@
         : `${dt("Gusts", wind)}<dd${tierCls(wind)}>${fin(gmax) ? `Up to ${esc(mph(gmax))}${gapAll ? " in hours with guidance" : ""}` : "Unavailable"}<span class="bx-note">${fin(gmax) ? `${gapAll ? `Below your ${A.limit} mph limit` : `Below your ${A.limit} mph venue limit`}` : "No gust guidance for these hours (not zero)"}</span></dd>`;
     }
     const nextDd = nextCheckHtml(op, tz, now);
-    return `${dt("Rain chance", rain)}${rainDd}${dt("Lightning potential", light)}${lightDd}${third}<dt>Next check</dt><dd class="ev-next">${nextDd}</dd>`;
+    /* what matters, then when to check again: the rows that are a concern (a tier) come first, then Next check, then the
+       rows that are not (lightning low, gusts below the venue limit, no rain concern), so the concern and the next check
+       share the first phone screen even under an active warning. Each row's own content is unchanged. */
+    const rows = [[dt("Rain chance", rain) + rainDd, !!(rain && rain.tier)], [dt("Lightning potential", light) + lightDd, !!(light && light.tier)],
+      [third, /<dt[^>]*data-tier/.test(third)]];
+    const next = `<dt>Next check</dt><dd class="ev-next">${nextDd}</dd>`;
+    return rows.filter((r) => r[1]).map((r) => r[0]).join("") + next + rows.filter((r) => !r[1]).map((r) => r[0]).join("");
   }
   /* the operational check: the same for everyone with this schedule (the next model update has its own line below) */
   function nextCheckHtml(op, tz, now) {
@@ -443,7 +456,9 @@
     const f = res.eventFeeds || res.feeds, host = $("gapFlag"); if (!f || !host) return;
     const total = f.used.length + f.missing.length, material = total && f.used.length / total < 0.7;
     host.hidden = !material;
-    if (material) host.innerHTML = `<span class="ev-kind" data-kind="missing">Missing guidance</span> Limited guidance: ${esc(f.used.length)} of ${esc(total)} model sources reach these hours (missing ${esc(f.missing.slice(0, 3).map((m) => `${m.name}${m.why ? ` (${m.why})` : ""}`).join(", "))}${f.missing.length > 3 ? " and more" : ""}). Treat timing as rough.`;
+    /* one line: what is missing and the hours it affects; each source's own reason sits one tap away */
+    if (material) host.innerHTML = `<span class="ev-kind" data-kind="missing">Missing guidance</span> ${esc(f.used.length)} of ${esc(total)} model sources reach these hours (missing ${esc(f.missing.slice(0, 3).map((m) => m.name).join(", "))}${f.missing.length > 3 ? ` and ${f.missing.length - 3} more` : ""}). Treat timing as rough.`
+      + `<details class="ev-gapwhy"><summary>Why each source is missing</summary><ul>${f.missing.map((m) => `<li>${esc(m.name)}: ${esc(m.why || "no answer")}</li>`).join("")}</ul></details>`;
   }
   /* lightning potential across the event: the strongest hourly tier, said plainly; missing guidance never reads Low */
   function lightningOf(PS) {

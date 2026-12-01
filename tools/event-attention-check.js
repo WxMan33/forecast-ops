@@ -42,7 +42,7 @@ const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - 
     const pageText = n => execFileSync('pdftotext', ['-layout', '-f', String(n), '-l', String(n), pdfPath, '-'], { encoding: 'utf8' });
     if (pages >= 2) { const t1 = pageText(1), t2 = pageText(2);
       check(/What to plan for/.test(t1) && /Event schedule/.test(t1) && /Next weather check/.test(t1) && /Official NWS forecast/.test(t1) && /1 ?\/ ?2/.test(t1), L + ' PDF page 1 holds the headline, what to plan for, the schedule, the next check, NWS wording and its own footer');
-      check(/Hours shown/.test(t2) && /Local time/.test(t2) && /Lightning/.test(t2) && /2 ?\/ ?2/.test(t2) && !/What to plan for/.test(t2), L + ' PDF page 2 holds the hourly table and nothing from page 1'); }
+      check(/Hours shown/.test(t2) && /Local time/.test(t2) && /Lightning/.test(t2) && /2 ?\/ ?2/.test(t2) && !/What to plan for(?! is on page 1)/.test(t2), L + ' PDF page 2 holds the hourly outlook and table and nothing from page 1 (a pointer back to it is fine)'); }
     try { execFileSync('pdftoppm', ['-r', '70', '-gray', '-png', pdfPath, path.join(out, `attention-${file}`)]); } catch (e) { console.log('note: grayscale render skipped (' + e.message + ')'); }
     /* clipping: nothing on a page extends past its sides, and page-one content ends above its footer */
     const clip = await p.evaluate(() => [...document.querySelectorAll('.pv-page')].map(pg => { const r = pg.getBoundingClientRect(), f = pg.querySelector('.pv-footer').getBoundingClientRect();
@@ -57,14 +57,15 @@ const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - 
     const line = (k) => (plan.find((x) => x.key === k) || {}).text || '';
     /* the lead (headline, timing, what would change, next weather check) comes first; then what to plan for and the schedule */
     check(p1.indexOf('Next weather check') > 0 && p1.indexOf('Next weather check') < p1.indexOf('What to plan for') && p1.indexOf('What to plan for') < p1.indexOf('Event schedule'), L + ' page 1 reads lead (headline → what would change → next weather check) → what to plan for → schedule');
-    check(await p.locator('.pv-p1 .pv-sched li').count() === 4 && await p.locator('#printView .at, #printView .pv-keys, #printView .pv-phases').count() === 0, L + ' one four-part schedule; no bar chart, key facts list or phase table');
+    check(await p.locator('.pv-p1 .pv-sched li').count() === 4 && await p.locator('.pv-p1 .at').count() === 0 && await p.locator('.pv-p2 .at').count() === 1 && await p.locator('#printView .pv-keys, #printView .pv-phases').count() === 0, L + ' one four-part schedule on page 1; the hourly outlook bars once, on page 2; no key facts list or phase table');
     check(/not detected lightning/.test(p1) && /not detected lightning/.test(p2), L + ' lightning is labelled a forecast, not detection, on both pages');
     check(!/model sources|ensemble|Guidance support|\d+\.\d{3,}/i.test(p1 + p2), L + ' model counts, ensemble names, diagnostics and coordinates stay on the website');
     check(/Hours shown:/.test(p2), L + ' page 2 states which hours it shows');
     /* black-and-white: no fills behind text, dark text, and labels that work without colour */
-    const bw = await p.evaluate(() => { const els = [...document.querySelectorAll('#printView .pv-page *')], lum = (c) => { const m = (c.match(/[\d.]+/g) || []).map(Number); return m.length >= 3 ? (m.length > 3 && m[3] === 0 ? 1 : (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255) : 1; };
+    /* the page 2 outlook bars are drawn as fills on purpose (their grayscale contrast is checked in event-print-check); everything else stays unshaded */
+    const bw = await p.evaluate(() => { const els = [...document.querySelectorAll('#printView .pv-page *')].filter((e) => !e.closest('.at')), lum = (c) => { const m = (c.match(/[\d.]+/g) || []).map(Number); return m.length >= 3 ? (m.length > 3 && m[3] === 0 ? 1 : (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255) : 1; };
       return { fills: els.filter((e) => { const bg = getComputedStyle(e).backgroundColor; return !/rgba\(0, 0, 0, 0\)|transparent/.test(bg) && lum(bg) < 0.97; }).length, lightText: els.filter((e) => e.childNodes.length && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && lum(getComputedStyle(e).color) > 0.5).length }; });
-    check(bw.fills === 0 && bw.lightText === 0, L + ` black-and-white safe: no shaded fills (${bw.fills}), no pale text (${bw.lightText})`);
+    check(bw.fills === 0 && bw.lightText === 0, L + ` black-and-white safe outside the outlook bars: no shaded fills (${bw.fills}), no pale text (${bw.lightText})`);
     if (sc === 'quiet') {
       check(/^No weather concern/.test(plan[0] && plan[0].text) && await p.locator('.pv-hours td[data-over]').count() === 0, L + ' quiet event says so plainly on page 1: ' + (plan[0] && plan[0].text));
     }

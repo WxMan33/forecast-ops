@@ -82,7 +82,7 @@ const pick = async (p, d) => { await p.click(`#dayPick [data-day="${d}"]`); awai
       if (dev === 'phone') { check(x.nextBottom != null && x.nextBottom <= x.vh, `${L} Saturday: decision, callouts and next check on the first 375×667 screen (next check ends at ${x.nextBottom} px)`); await p.screenshot({ path: path.join(out, 'days-phone-saturday.png') }); await p.locator('#dayPick').screenshot({ path: path.join(out, 'days-phone-picker.png') }); }
       if (dev === 'desktop') {
         const P = await pdf(p, path.join(out, 'days-saturday.pdf'));
-        check(P.pages === 2, `${L} Saturday prints two US Letter pages (${P.pages})`);
+        check(P.pages === 2, `${L} Saturday prints two US Letter pages (${P.pages}) ${await p.evaluate(() => { const v = document.getElementById("printView"); return (v.dataset.fit || "") + " / " + (v.dataset.fitPx || ""); })}`);
         const title = await p.evaluate(() => (document.querySelector('#printView .pv-p1 .pv-title') || {}).textContent || '');
         check(title === 'Riverside weekend festival · Sat, Nov 28' && /Main day/.test(P.p1) && !/Friday set|Closing day/.test(P.p1), `${L} the printout is Saturday's: titled with the day (${title}), its slot only`);
         check(/Hours shown: Sat, Nov 28, 2026 · 10 AM – Sun, Nov 29, 2026 · 12 AM/.test(P.p2) && !/Fri, Nov 27/.test(P.p2) && (P.p2.match(/Sun, Nov 29/g) || []).length === 1, `${L} page 2's hours are Saturday's, 10 AM to midnight (the 11 PM hour ends at 12 AM)`);

@@ -182,6 +182,13 @@
   }
   const ordinal = (n) => { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
 
+  /* Why a multi-month mean differs from ACIS's default: the to-date mean averages the included days, so each day counts
+     equally; ACIS's "Average of months" gives each included month equal weight, so a partial month counts as much as a full
+     one. Same data, different weighting. Empty for a period inside one calendar month, where the two agree. */
+  function monthWeightingNote(from, to) {
+    if (!from || !to || String(from).slice(0, 7) === String(to).slice(0, 7)) return "";
+    return "This value averages every included day, so each day counts equally. ACIS's Average of months option gives each included month equal weight instead (a partial month counts as much as a full one), so its value can differ by a few tenths of a degree.";
+  }
   /* Meteorological season containing a date: DJF (from Dec 1), MAM, JJA, SON. */
   function metSeason(d) {
     const y = +d.slice(0, 4), m = +d.slice(5, 7);
@@ -210,7 +217,7 @@
       normalHigh: r1(nh), normalLow: r1(nl), normalMean: nh == null ? null : r1((nh + nl) / 2),
       departure: complete ? r1((mh + ml) / 2 - (nh + nl) / 2) : null };
   }
-  const API = { rankBoth, leadRank, ordinal, metSeason, meanTemps, noaaSun, eventMs, solarNoonMs, roundMin, fmtHMS, fmtDelta, jdOf, usnoInstant, parseOneDay, daylightMin, fmtDur, daylightChange, nextPhase, val, show, records, accumulate, dryStreak, countDays, rank, addDays, dayDiff };
+  const API = { rankBoth, leadRank, ordinal, monthWeightingNote, metSeason, meanTemps, noaaSun, eventMs, solarNoonMs, roundMin, fmtHMS, fmtDelta, jdOf, usnoInstant, parseOneDay, daylightMin, fmtDur, daylightChange, nextPhase, val, show, records, accumulate, dryStreak, countDays, rank, addDays, dayDiff };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   root.AlmanacCore = API;
 })(typeof self !== "undefined" ? self : globalThis);

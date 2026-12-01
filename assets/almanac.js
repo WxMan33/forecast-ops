@@ -305,7 +305,9 @@
       const result = request.empty ? { v: { data: [] } } : await cached(`acisPeriodRecords1:${JSON.stringify(request.body)}`, 24 * H, () => acis(request.body));
       return window.ClimatePeriodRecords.collect(A, request, result.v);
     }));
-    const rk = await cached(`acisRank3:${CLIM.recordsSid}:${cutoff}`, 6 * H, () => acis({ sid: CLIM.recordsSid, sdate: `${CLIM.firstYear + 1}-${cutoff.slice(5)}`, edate: cutoff, elems: [
+    /* rankings start in the record's first year: a period that year is ranked only if ACIS reports it complete (no missing
+       days), so a partial first year is still excluded, but a complete one (fall 1872 at CVG) is no longer skipped */
+    const rk = await cached(`acisRank4:${CLIM.recordsSid}:${cutoff}`, 6 * H, () => acis({ sid: CLIM.recordsSid, sdate: `${CLIM.firstYear}-${cutoff.slice(5)}`, edate: cutoff, elems: [
         { name: "pcpn", interval: [1, 0, 0], duration: "mtd", reduce: { reduce: "sum", add: "mcnt" } },
         { name: "pcpn", interval: [1, 0, 0], duration: "std", season_start: cutoffSeason.startMD, reduce: { reduce: "sum", add: "mcnt" } },
         { name: "avgt", interval: [1, 0, 0], duration: "std", season_start: cutoffSeason.startMD, reduce: { reduce: "mean", add: "mcnt" } },
@@ -417,7 +419,8 @@
         dep: t.complete ? { v: t.departure, txt: t.departure === 0 ? "at normal" : `${sgn(t.departure, 1, "°F")} ${t.departure > 0 ? "above" : "below"} normal`, cls: t.departure > 0 ? "warm" : t.departure < 0 ? "cold" : "" } : null,
         support: t.meanHigh != null ? `Mean high ${t.meanHigh.toFixed(1)}° · mean low ${t.meanLow.toFixed(1)}°${t.normalMean != null && !t.normalMissing.length ? ` · normal ${t.normalMean.toFixed(1)}°` : ""}` : "",
         incomplete: !t.complete ? `${t.missing.length ? `${t.missing.length} of ${days} days missing` : ""}${t.normalMissing.length ? `${t.missing.length ? "; " : ""}no normal for ${t.normalMissing.length} days` : ""}` : null,
-        method: "Mean temperature = average of the daily (high + low) / 2 over the same elapsed dates. Departure uses NCEI 1991–2020 daily normals for exactly those dates." }));
+        method: "Mean temperature = average of the daily (high + low) / 2 over the same elapsed dates. Departure uses NCEI 1991–2020 daily normals for exactly those dates.",
+        note: A.monthWeightingNote(p.from, d.thru) }));
       /* precipitation */
       const rp = p.rankP ? A.rankBoth(p.rankP, y) : null, lp = pr.complete ? A.leadRank(rp, pr.departure) : null;
       const pct = pr.complete && pr.normal ? Math.round((pr.total / pr.normal) * 100) : null;
@@ -477,7 +480,7 @@
         ${r && r.available ? `<dt>${esc(o.words.high[0].toUpperCase() + o.words.high.slice(1))} rank</dt><dd>${A.ordinal(r.high.rank)} of ${r.n}</dd><dt>${esc(o.words.low[0].toUpperCase() + o.words.low.slice(1))} rank</dt><dd>${A.ordinal(r.low.rank)} of ${r.n}</dd>
           <dt>Value used for ranking</dt><dd>${r.value}${o.kind === "Temperature" ? "°F" : "″"}</dd><dt>Tied years</dt><dd>${r.ties.length ? esc(r.ties.join(", ")) : "none"}</dd>` : ""}
         ${r ? `<dt>Excluded years</dt><dd>${r.excludedCount ? `${r.excludedCount} (missing days)` : "none"}</dd>` : ""}
-      </dl><p class="msg" style="margin-top:6px">${esc(o.method)}</p></div>
+      </dl><p class="msg" style="margin-top:6px">${esc(o.method)}</p>${o.note ? `<p class="msg" data-note="month-weighting" style="margin-top:4px">${esc(o.note)}</p>` : ""}</div>
     </article>`;
   }
 
