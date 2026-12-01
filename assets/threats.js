@@ -713,8 +713,11 @@
   const isBoundary = (l) => OUR_BOUNDS.includes(l.id) || (!OUR.includes(l.id) && l.type === "line" && /^boundar(y|ies)$/.test(l["source-layer"] || ""));
   /* radar goes on top of every fill, directly under the political boundaries */
   function radarBeforeLayer() { return map.getStyle().layers.find(isBoundary)?.id; }
+  /* the street map's roads (CARTO "roads", OpenMapTiles "transportation") and their names */
+  const isRoad = (l) => !OUR.includes(l.id) && l.type === "line" && /^(roads|transportation)$/.test(l["source-layer"] || "") && !/^aeroway/.test(l.id);
+  const isRoadName = (l) => !OUR.includes(l.id) && l.type === "symbol" && /^(roads|transportation_name)$/.test(l["source-layer"] || "");
   /* the stack, bottom to top (the forecaster's order): colour fills (alerts, outlooks, winter, smoke, fire, aviation guidance) →
-     radar and rainfall → political boundaries → outlines and markers → labels (everything from the highlight layer up stays as is) */
+     radar and rainfall → political boundaries → roads → outlines and markers → labels (road names join the labels) */
   function stackOurLayers() {
     if (!map.getLayer("hl")) return;
     const st = map.getStyle(), top = st.layers.findIndex((l) => l.id === "hl"), below = st.layers.slice(0, top);
@@ -722,7 +725,10 @@
     for (const l of below) if (ours(l) && isFill(l)) map.moveLayer(l.id, "hl");
     for (const id of ["rain-obs", "rain-fcst", "radar"]) if (map.getLayer(id)) map.moveLayer(id, "hl");
     for (const l of below) if (isBoundary(l)) map.moveLayer(l.id, "hl");
+    for (const l of below) if (isRoad(l)) map.moveLayer(l.id, "hl");
     for (const l of below) if (ours(l) && !isFill(l) && !isBoundary(l) && !["radar", "rain-obs", "rain-fcst"].includes(l.id)) map.moveLayer(l.id, "hl");
+    const firstLabel = map.getLayer("cnty-labels") ? "cnty-labels" : null; // road names sit with the labels, above every line
+    if (firstLabel) for (const l of map.getStyle().layers) if (isRoadName(l)) map.moveLayer(l.id, firstLabel);
   }
   /* our hazard fills and lines go under the basemap's labels (towns and streets stay readable); our own labels stay on top */
   function orderOverBase() {
