@@ -22,7 +22,13 @@
      charts): nearest 5 points, a small real chance "<5%", a verified zero "0%" */
   const BS = root.BetaStory || (typeof module !== "undefined" && module.exports ? require("./beta-story.js") : null);
   const pct = (v) => BS.formatPrecipPercent(v);
-  const norm = (s) => String(s || "").toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9: ]+/g, " ").replace(/\s+/g, " ").trim();
+  /* question words are read forgivingly: common misspellings and one-letter slips of the weather words count ("lightening",
+     "rian", "tempature"), so a planner typing fast still gets an answer */
+  const KEYWORDS = ["rain", "raining", "rainy", "wind", "windy", "gusts", "lightning", "thunder", "thunderstorm", "temperature", "cold", "freezing", "frost", "snow", "snowing", "forecast", "weather", "sunset", "sunrise", "warning", "advisory", "update", "confident", "indoors", "inside", "ceremony", "reception", "pitching", "concert", "tornado", "precipitation", "showers", "drizzle", "storms"];
+  const FIX = { lightening: "lightning", rian: "rain", tempature: "temperature", temprature: "temperature", temp: "temperature", temps: "temperature", precip: "precipitation", wx: "weather", tstorm: "thunderstorm", tstorms: "thunderstorm" };
+  const lev1 = (a, b) => { if (Math.abs(a.length - b.length) > 1) return false; let i = 0, j = 0, d = 0; while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; continue; } if (++d > 1) return false; if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; } } return d + (a.length - i) + (b.length - j) <= 1; };
+  const fixWord = (w) => FIX[w] || (w.length >= 5 && !KEYWORDS.includes(w) ? KEYWORDS.find((k) => k.length >= 5 && lev1(w, k)) || w : w);
+  const norm = (s) => String(s || "").toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9: ]+/g, " ").replace(/\s+/g, " ").trim().split(" ").map(fixWord).join(" ");
   const words = (s) => norm(s).split(" ").filter((w) => w.length >= 4 && !["event", "time", "slot", "with", "from", "into", "that", "this"].includes(w));
 
   /* the slots (phases) of the brief a question names: the full label, or a distinctive word of it ("ceremony") */
@@ -282,7 +288,7 @@
     const n = String(q || "").toLowerCase().replace(/[’']/g, "").replace(/\s+/g, " ");
     if (/\b(hours?|hrs?|minutes?|mins?)\b/.test(n) && !/\b(between|from|after|before|until|till)\b/.test(n)) return null;
     const pair = n.match(new RegExp(`\\b(?:between|from)\\s+${TOK}\\s*(?:and|to|-|–|until|till|thru|through)\\s*${TOK}`)) || n.match(new RegExp(`\\b${TOK}\\s*(?:-|–|to|until|till)\\s*${TOK}(?![\\w:])`));
-    const one = !pair && n.match(new RegExp(`\\b(after|before|until|till|by)\\s+${TOK}`));
+    const one = !pair && (n.match(new RegExp(`\\b(after|before|until|till|by|at|around|about|for)\\s+${TOK}`)) || (() => { const m = n.match(/\b(noon|midnight|\d{1,2}(?::\d{2})?)\s*(a|p)\.?\s*m\b/); return m ? ["", "at", m[1], m[2]] : null; })());
     if (!pair && !one) return null;
     const all = X.b.all, tz = X.tz, date = X.C.time.toLocal(all.startMs, tz).slice(0, 10);
     const tok = (t, ap) => { if (t === "noon") return { m: 720, fixed: true }; if (t === "midnight") return { m: 0, fixed: true }; const [h, mm] = t.split(":").map(Number); if (!(h >= 0 && h <= 23) || (mm || 0) > 59) return null;
@@ -306,10 +312,12 @@
     } else {
       const t = tok(one[2], one[3]); if (!t) return null;
       for (const m of opts(t)) { const x = at(m), sc = overlap(x - H, x + H) * 10 + (m >= 720 ? 0.5 : 0); if (!best || sc > best.sc) best = { x, sc }; }
-      const after = one[1] === "after"; best = after ? { s: best.x, e: Math.max(all.endMs, best.x + H) } : { s: Math.min(all.startMs, best.x - H), e: best.x };
+      const after = one[1] === "after", point = one[1] === "at" || one[1] === "around" || one[1] === "about" || one[1] === "for";
+      if (point && !(one[3] || /:|noon|midnight/.test(one[2]) || /\b(pm|am|oclock|o clock)\b/.test(n))) return null; // "at the ceremony", "at 2 locations": only a clock time
+      best = point ? { s: best.x, e: best.x + H, hour: true } : after ? { s: best.x, e: Math.max(all.endMs, best.x + H) } : { s: Math.min(all.startMs, best.x - H), e: best.x };
     }
     if (!best || !(best.e > best.s)) return null;
-    return { s: best.s, e: best.e, label: span(best.s, best.e, tz) };
+    return { s: best.s, e: best.e, label: span(best.s, best.e, tz), hour: !!best.hour };
   }
   /* rain, or gusts, over a named window: the hourly chart's values for exactly those hours (hour-ending), never zero-filled */
   function windowRain(X, w) { const a = intervalRain(X, w.s, w.e, `in that window`); return { ...a, kind: "rain-window" }; }
@@ -355,8 +363,78 @@
     if (temps.length) { const lo = Math.round(Math.min(...temps)), hi = Math.round(Math.max(...temps)); parts.push(lo === hi ? `about ${lo}°` : `${lo}–${hi}°`); }
     return { kind: `activity-${act.key}`, lead: `${dayNote(X)}For ${act.who} ${where}: ${parts.join("; ")}.`, why: `${act.notes}${mt ? ` ${mt}.` : ""}`, links: [LINKS.hourly] };
   }
+  /* ---------- more of what the briefing holds: temperature, snow, one hour, the best stretch, a summary, confidence,
+     the next update, daylight and official alerts. Each reads the briefing's own values for the hours asked about. ---------- */
+  /* the hours a question is about: a named window, else a named slot, else the scheduled hours */
+  function scope(X, q, w) {
+    const slots = slotsNamed(q, X.b.phases), p = !w && slots.length === 1 ? slots[0] : null;
+    const s = w ? w.s : p ? p.startMs : X.b.all.startMs, e = w ? w.e : p ? p.endMs : X.b.all.endMs;
+    const hrs = w ? X.V.hrs.filter((h) => h.ms > s && h.ms <= e) : p ? hoursIn(X, s, e) : (X.b.custom ? X.V.hrs.filter((h) => X.C.event.covers(X.b.spans, h.ms, "end")) : X.V.hrs.filter((h) => h.ms > s && h.ms <= e));
+    const where = w ? w.label : p ? `during ${named(p)} (${span(p.startMs, p.endMs, X.tz)})` : `during your scheduled hours (${span(s, e, X.tz)})`;
+    return { s, e, hrs, where, p };
+  }
+  const okHrs = (hrs) => hrs.filter((h) => h.state === "ok" && fin(h.i));
+  function temperature(X, q, w) {
+    const S = scope(X, q, w), ok = okHrs(S.hrs).filter((h) => fin(h.temp)), miss = S.hrs.length - ok.length;
+    if (!ok.length) return { kind: "temperature", lead: `${dayNote(X)}I can't give temperatures ${S.where} yet: there is no forecast data for those hours.`, why: "", links: [LINKS.hourly] };
+    const lo = ok.reduce((m, h) => (h.temp < m.temp ? h : m)), hi = ok.reduce((m, h) => (h.temp > m.temp ? h : m)), fr = ok.filter((h) => h.temp <= 32);
+    const range = Math.round(lo.temp) === Math.round(hi.temp) ? `About ${Math.round(lo.temp)}°` : `${Math.round(lo.temp)}–${Math.round(hi.temp)}°`;
+    return { kind: "temperature", lead: `${dayNote(X)}${range} ${S.where}; coldest around ${clock(lo.ms, X.tz)}${Math.round(hi.temp) !== Math.round(lo.temp) ? `, warmest around ${clock(hi.ms, X.tz)}` : ""}.${fr.length ? ` At or below freezing ${runsText(X, fr)}.` : ""}`,
+      why: `Air temperature from the blend${miss ? `; ${miss} hour${miss > 1 ? "s have" : " has"} no temperature yet` : ""}. Wind chill and feels-like aren't in this briefing.`, links: [LINKS.hourly] };
+  }
+  function snow(X, q, w) {
+    const S = scope(X, q, w), ok = okHrs(S.hrs).filter((h) => fin(h.sn)), miss = S.hrs.length - ok.length, tot = ok.reduce((t, h) => t + h.sn, 0), wet = ok.filter((h) => h.sn >= 0.05);
+    if (!ok.length) return { kind: "snow", lead: `${dayNote(X)}I can't give snowfall ${S.where} yet: there is no snow amount for those hours.`, why: "Missing hours are not counted as snow-free.", links: [LINKS.hourly] };
+    const lead = tot >= 0.05 ? `About ${tot.toFixed(1)} in of snow ${S.where}${wet.length ? `, mostly ${runsText(X, wet)}` : ""}.` : `No measurable snow in the forecast ${S.where}.`;
+    return { kind: "snow", lead: `${dayNote(X)}${lead}`, why: `Snowfall is the blend's hourly amount${miss ? `; ${miss} hour${miss > 1 ? "s have" : " has"} no snow amount yet` : ""}. What sticks depends on ground temperatures; the Winter page reads that.`, links: [LINKS.hourly] };
+  }
+  function oneHour(X, w) {
+    const h = X.V.hrs.find((x) => x.ms === w.e), tz = X.tz;
+    if (!h || h.state !== "ok") return { kind: "hour", lead: `${dayNote(X)}No forecast data for ${w.label} yet.`, why: "Missing hours are not counted as dry or calm.", links: [LINKS.hourly] };
+    const bits = [fin(h.temp) ? `${Math.round(h.temp)}°` : null, fin(h.pop) ? `rain chance ${pct(h.pop)}` : null, fin(h.qpf) ? (h.qpf >= 0.01 ? `about ${inch(h.qpf)} of rain` : "no measurable rain") : null,
+      fin(h.gust) ? `gusts to ${Math.round(h.gust)} mph${compass(h) ? ` from the ${compass(h)}` : ""}` : null, h.thunder && h.thunder !== "nodata" ? `lightning potential ${(BS.lightningWord ? BS.lightningWord(h.thunder) : h.thunder).toLowerCase()}` : null].filter(Boolean);
+    return { kind: "hour", lead: `${dayNote(X)}${w.label}: ${bits.join(", ")}.`, why: "The hourly chart's values for that hour (rain, chance and gusts are for the hour ending at its label).", links: [LINKS.hourly] };
+  }
+  function bestTime(X, q, w) {
+    const S = scope(X, q, w), ok = okHrs(S.hrs).filter((h) => fin(h.pop));
+    if (ok.length < 1) return { kind: "best-time", lead: `${dayNote(X)}I can't pick the best stretch ${S.where} yet: there is no rain chance for those hours.`, why: "", links: [LINKS.hourly] };
+    const len = Math.min(2, ok.length); let best = null;
+    for (let i = 0; i + len <= ok.length; i++) { const run = ok.slice(i, i + len); if (run[len - 1].ms - run[0].ms !== (len - 1) * H) continue;
+      const sc = Math.max(...run.map((h) => h.pop)) * 100 + Math.max(...run.map((h) => (fin(h.gust) ? h.gust : 0))); if (!best || sc < best.sc) best = { run, sc }; }
+    if (!best) best = { run: [ok[0]] };
+    const r = best.run, pmax = Math.max(...r.map((h) => h.pop)), g = r.map((h) => h.gust).filter(fin), worst = Math.max(...ok.map((h) => h.pop));
+    const lead = worst <= pmax ? `No stretch stands out ${S.where}: rain chances stay at or below ${pct(worst)} throughout.` : `The driest stretch ${S.where} is ${span(r[0].ms - H, r[r.length - 1].ms, X.tz)}: rain chance up to ${pct(pmax)}${g.length ? `, gusts to ${Math.round(Math.max(...g))} mph` : ""}.`;
+    return { kind: "best-time", lead: `${dayNote(X)}${lead}`, why: "Picked by the lowest rain chance, then the lightest gusts, from the hourly chart.", links: [LINKS.hourly] };
+  }
+  function summary(X, q, w) {
+    const a = activity(X, q, { key: "summary", who: "your event", notes: "" }, w), op = X.op;
+    const next = op && op.state === "upcoming" && fin(op.at) ? ` Next weather check: ${clock(op.at, X.tz)}.` : "";
+    return { ...a, kind: "summary", lead: a.lead.replace(/^(.*?)For your event /, "$1Overall, "), why: `${(a.why || "").trim()}${next}`.trim() };
+  }
+  function confidence(X) {
+    const c = rainConcern(X.b), t = c && c.timing, cert = X.b.top && X.b.top.certainty;
+    if (!c) return { kind: "confidence", lead: `${dayNote(X)}There's no rain concern to time, so there's no timing call to be more or less sure of.`, why: "Timing confidence compares when each model source first shows rain.", links: [LINKS.hourly] };
+    const word = (c.certainty && c.certainty.word) || (cert && cert.word) || "Not enough guidance to judge timing";
+    return { kind: "confidence", lead: `${dayNote(X)}Rain timing: ${word.charAt(0).toLowerCase() + word.slice(1)}.`, why: `${t && t.of && !(t.unread && !t.show) ? `${t.show} of ${t.of} model sources show rain in these hours. ` : ""}This compares when each source first shows rain; it isn't a forecast skill score.`, links: [LINKS.hourly] };
+  }
+  function updates(X) {
+    const mu = X.S && X.S.nextModelUpdate && X.ctx ? X.S.nextModelUpdate(X.ctx, X.names || {}, Infinity) : null, op = X.op;
+    const parts = [mu ? `The next model update is ${String(mu.name).replace(/ \(.*\)$/, "")} around ${clock(mu.at, X.tz)}${day(mu.at, X.tz) !== day(X.now || Date.now(), X.tz) ? ` ${day(mu.at, X.tz)}` : ""}.` : "The next model update time isn't known right now.",
+      op && op.state === "upcoming" && fin(op.at) ? `Your next weather check is ${clock(op.at, X.tz)}.` : ""].filter(Boolean);
+    return { kind: "update", lead: `${dayNote(X)}${parts.join(" ")}`, why: "This page refreshes its guidance when you reload it; times are when the providers publish new runs.", links: [LINKS.next] };
+  }
+  function daylightAns(X) {
+    const D = X.daylight; if (!D || !D.shown || !D.shown.length) return { kind: "daylight", lead: "Sunrise and sunset aren't available for this venue.", why: "", links: [LINKS.schedule] };
+    const d = D.shown.map((x) => `${D.shown.length > 1 ? `${x.date}: ` : ""}sunrise ${D.hm(x.rise)}, sunset ${D.hm(x.set)}`).join("; ");
+    return { kind: "daylight", lead: `${dayNote(X)}${d.charAt(0).toUpperCase() + d.slice(1)}.${D.note ? ` ${D.note}` : ""}`, why: "NOAA's sunrise and sunset calculation for the venue.", links: [LINKS.schedule] };
+  }
+  function alertsAns(X) {
+    if (X.alertsAvailable === false) return { kind: "alerts", lead: "Official alerts couldn't be checked just now.", why: "That is not the same as none in effect; check weather.gov.", links: [LINKS.alerts] };
+    const al = X.alerts || [];
+    return { kind: "alerts", lead: al.length ? `In effect for the venue: ${[...new Set(al.map((a) => a.event))].join(", ")}.` : "No official NWS alerts are in effect for the venue right now.", why: al.length ? "Follow official warnings first." : "This doesn't mean there is no weather concern; see the briefing.", links: [LINKS.alerts] };
+  }
   function fallback() {
-    return { kind: "fallback", lead: "I can answer questions about rain, wind and your schedule for this event.", why: "Try one of the examples below, or ask about a slot by name.", links: [] };
+    return { kind: "fallback", lead: "I can answer questions about rain, wind, lightning, temperature, snow, sunset, official alerts and your schedule for this event.", why: "Try one of the examples below, ask about a slot by name or a time (\"rain between 6 and 9 PM\", \"what about 7 PM?\"), or about your activity (\"the tee box\", \"the pitching game\").", links: [] };
   }
   const SUGGEST = ["How much rain during the event?", "When will rain likely arrive?", "Could there be lightning during the event?", "Will wind be a problem?", "Should we move indoors?"];
 
@@ -370,17 +448,27 @@
     if (/\b(safe|unsafe|safety|tornado|evacuat|all clear|resume|stop play)/.test(n)) return "safety";
     if (activityOf(q) && GENERAL.test(n) && !/\b(lightning|thunder|wind|windy|gusts?|rain|wet|shower|how much|indoors|inside|move|cancel|postpone)\b/.test(n)) return "activity";
     if (/\b(lightning|thunder(?:storms?)?|strikes?)\b/.test(n)) return "lightning-forecast";
+    if (/\b(alerts?|warnings?|watch(es)?|advisor(y|ies)|nws)\b/.test(n) && !/\b(watch for|keep watch)\b/.test(n)) return "alerts";
+    if (/\b(next update|new data|new run|next run|model update|updated?|refresh|check again|next check)\b/.test(n)) return "update";
+    if (/\b(sure|confident|confidence|certain|certainty|agree|agreement|reliable|trust|accurate|accuracy)\b/.test(n)) return "confidence";
+    if (/\b(sunset|sunrise|dark|darkness|daylight|daytime|lights)\b/.test(n)) return "daylight";
     if (/\b(move|moving|indoors|inside|tent|tents|cancel|postpone|backup|plan b|relocate)\b/.test(n)) return "decision";
+    if (/\b(snow|snowing|snowfall|flurr\w*|sleet|ice|icy|slick|plow|salt)\b/.test(n)) return "snow";
+    if (/\b(temperature|cold|colder|chilly|freezing|freeze|frost|degrees|hot|warm|warmer|heat|jackets?|coats?|layers|sweaters?|bundle up|gloves|hats?|feels like|bundle)\b/.test(n)) return "temperature";
     if (/\b(wind|windy|gust|gusts|breez)/.test(n)) return "wind";
     if (/\b(how much|how wet|total|amount|inches|accumulat)/.test(n) && /\b(rain|wet|precip|water)/.test(n)) return "rain-amount";
     if (/\b(rain|wet|shower|storm|precip|drizzle|dry)/.test(n)) return "rain-timing";
+    if (/\b(best|driest|calmest|nicest|ideal|good time|window|least)\b/.test(n)) return "best-time";
+    if (/\b(forecast|weather|summary|overview|outlook|conditions|look like|looking|expect|know|update me|brief me|tell me|happening|going on|hows|how is|how are|whats it like|anything)\b/.test(n) || /\bat \d/.test(n)) return "summary";
     return null;
   }
   function answer(question, X) {
     const q = String(question || "").trim(); if (!q) return null;
-    const kind = intent(q), urgent = (X.alerts || []).filter((a) => URGENT.test(a.event || ""));
-    const w = kind && kind !== "what-if" && kind !== "safety" && kind !== "decision" ? windowIn(q, X) : null;
-    const out = !kind ? fallback() : kind === "activity" ? activity(X, q, activityOf(q), w) : w && (kind === "rain-amount" || kind === "rain-timing") ? windowRain(X, w) : w && kind === "wind" ? windowWind(X, w) : kind === "safety" ? safety(X) : kind === "lightning-forecast" ? lightningForecast(X, q) : kind === "what-if" ? whatIf(X, q) : kind === "decision" ? decision(X, q) : kind === "wind" ? wind(X, q) : kind === "rain-amount" ? rainAmount(X, q) : rainTiming(X, q);
+    let kind = intent(q); const urgent = (X.alerts || []).filter((a) => URGENT.test(a.event || ""));
+    const w = kind !== "what-if" && kind !== "safety" && kind !== "decision" ? windowIn(q, X) : null;
+    if (!kind && w && w.hour) kind = "summary"; // "what about 7 PM?": that hour's picture
+    const out = !kind ? fallback() : kind === "summary" && w && w.hour ? oneHour(X, w) : kind === "summary" ? summary(X, q, w) : kind === "temperature" ? temperature(X, q, w) : kind === "snow" ? snow(X, q, w) : kind === "best-time" ? bestTime(X, q, w)
+      : kind === "confidence" ? confidence(X) : kind === "update" ? updates(X) : kind === "daylight" ? daylightAns(X) : kind === "alerts" ? alertsAns(X) : kind === "activity" ? activity(X, q, activityOf(q), w) : w && (kind === "rain-amount" || kind === "rain-timing") ? windowRain(X, w) : w && kind === "wind" ? windowWind(X, w) : kind === "safety" ? safety(X) : kind === "lightning-forecast" ? lightningForecast(X, q) : kind === "what-if" ? whatIf(X, q) : kind === "decision" ? decision(X, q) : kind === "wind" ? wind(X, q) : kind === "rain-amount" ? rainAmount(X, q) : rainTiming(X, q);
     /* the bulletin itself when the alert carries its link; otherwise say what the link opens instead */
     if (urgent.length) out.warning = urgent.map((a) => { const own = a.url && /^https?:/.test(a.url), loc = X.ev && X.ev.loc;
       return { event: a.event, ends: a.ends ? Date.parse(a.ends) : null, url: own ? a.url : loc ? `https://forecast.weather.gov/MapClick.php?lat=${loc.lat}&lon=${loc.lon}` : "https://www.weather.gov",

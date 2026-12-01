@@ -144,4 +144,10 @@ eq(I("Will rain affect the tee box?"), "rain-timing", "golf, but a rain question
 eq(I("Is it too windy for the stage?"), "wind", "stage, but a wind question stays a wind question");
 eq(I("Should we move the ceremony inside?"), "decision", "the indoor call stays the decision answer");
 eq([A.activityOf("tee box").key, A.activityOf("pitching").key, A.activityOf("the band").key, A.activityOf("the arch and chairs").key, A.activityOf("the reception")], ["golf", "ball", "stage", "ceremony", null], "activity words");
+/* broader questions, each to the part of the briefing that holds its answer; typing slips still land */
+for (const [q, k] of [["How cold will it be during the reception?", "temperature"], ["Do we need jackets?", "temperature"], ["Will it freeze tonight?", "temperature"],
+  ["Any chance of snow?", "snow"], ["Will the walkways be icy?", "snow"], ["When is the best time for photos?", "best-time"], ["What's the forecast?", "summary"],
+  ["Anything I should worry about?", "summary"], ["How sure are you about the rain timing?", "confidence"], ["When does the forecast update next?", "update"],
+  ["When is sunset?", "daylight"], ["Any warnings?", "alerts"], ["Is there lightening risk?", "lightning-forecast"], ["Will it rian during the ceremony?", "rain-timing"],
+  ["What's the tempature at 9 pm?", "temperature"], ["Watch for what?", null], ["What is the meaning of life?", null]]) eq(I(q), k, `"${q}" -> ${k}`);
 console.log(`ok - ${n} ask checks passed`);

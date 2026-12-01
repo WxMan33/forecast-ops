@@ -445,7 +445,7 @@
   let lastAsk = null;
   const ask = window.EventAsk ? window.EventAsk.mount($("askHelper"), { topButton: $("askTop"),
     getX: () => (lastAsk && lastRes ? { C, S, ctx: lastRes.ctx, b: lastAsk.b, V: lastAsk.V, op: S.opCheck({ now: Date.now() }, lastAsk.b), alerts: lastRes.alerts, alertsAvailable: lastRes.alertsAvailable,
-      thr: lastAsk.thr, ev, tz: lastAsk.tz, now: Date.now(), multiDayAll: dayList.length > 1 && (!ev.day), lightning: lastAsk.lightAll && lastAsk.lightAll.word } : null),
+      thr: lastAsk.thr, ev, tz: lastAsk.tz, now: Date.now(), multiDayAll: dayList.length > 1 && (!ev.day), lightning: lastAsk.lightAll && lastAsk.lightAll.word, names: U.NAMES, daylight: daylight() } : null),
     onLink: (href) => { if (href === "#secHourly") { $("hourlyLink").click(); return; } const t = document.querySelector(href); if (t) { if (t.tagName === "DETAILS") t.open = true; t.scrollIntoView({ behavior: "smooth", block: "start" }); } } }) : null;
   function refreshCheck() {
     clearTimeout(opTimer); if (!lastView || !lastView.b || !ev) return;

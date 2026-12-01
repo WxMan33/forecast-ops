@@ -122,6 +122,10 @@ const layout = (p) => p.evaluate(() => { const dd = document.querySelector('#key
       /* a planner's own window and activity questions (synthetic weather): "rain between 6 and 9", "the tee box", "the pitching game" */
       { const { ctx, p } = await open(browser, srv, { query: wedding + '&wx=ceremony&meta=a', device });
         const w1 = await ask(p, 'How much rain between 6p and 9p?'), w2 = await ask(p, 'How much rain between 6 and 9?'), w3 = await ask(p, 'How windy from 5 to 8 pm?');
+        const hr = await ask(p, 'What about 7 PM?'), tmp = await ask(p, 'Do we need jackets for the reception?'), sun = await ask(p, 'When is sunset?'), sumq = await ask(p, 'Anything I should worry about?'), typo = await ask(p, 'Will it rian during the ceremony?');
+        check(hr.kind === 'hour' && /^“What about 7 PM\?” 7–8 PM: \d+°, rain chance/.test(hr.text) && tmp.kind === 'temperature' && /during Reception \(5–10 PM\); coldest around/.test(tmp.text) && /feels-like aren.t in this briefing/.test(tmp.text)
+          && sun.kind === 'daylight' && /sunset \d+:\d\d PM/i.test(sun.text) && sumq.kind === 'summary' && /^“Anything I should worry about\?” Overall, during your scheduled hours/.test(sumq.text) && typo.kind === 'rain-slot',
+          `${dev} broader questions: one hour, temperature for a slot, sunset, an overall summary and a typo all answer from the briefing (${hr.text.slice(0, 90)} | ${tmp.text.slice(0, 80)} | ${sun.text.slice(0, 70)})`);
         check(w1.kind === 'rain-window' && /in that window, during Reception \(6–9 PM\)/.test(w1.text) && w2.kind === 'rain-window' && /\(6–9 PM\)/.test(w2.text) && w3.kind === 'wind-window' && /mph 5–8 PM/.test(w3.text),
           `${dev} time windows: "6p–9p" and a bare "6 and 9" read 6–9 PM; "5 to 8 pm" reads 5–8 PM (${w1.text.slice(0, 120)} | ${w3.text.slice(0, 90)})`);
         await ctx.close(); }
