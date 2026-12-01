@@ -960,6 +960,7 @@
          advisories, advisories on top of each other, a dot inside a warning): list them all to choose from */
       const areas = spotAreas(pt).filter((p) => !ids.includes(p.id));
       if (ids.length === 1 && !areas.length) { S.sel = ids[0]; S.point = null; S.pointHits = null; openSheet(); drawAll(); return; }
+      rainAtSpot(pt);
       S.point = pt; S.pointHits = ids; S.sel = null; openSheet(); drawAll(); });
     const hits = ["gauge", "obs", "lsr", "pirep-turb", "pirep-ice", "enr-fill", "apt", "tpts", "tcone-fill", "two-fill", "aqmon", "hms-fill", "inc-pt", "inc-fill", "fireo-fill", "warn-fill", "adv-fill", "watch-fill", "outlook-fill", "wssi-fill", "warn-dot"];
     map.on("mousemove", (e) => { if (!ready) return; const f = map.queryRenderedFeatures(e.point, { layers: hits.filter((l) => map.getLayer(l)) }); map.getCanvas().style.cursor = f.length ? "pointer" : ""; });
@@ -1444,6 +1445,7 @@
     const list = spotAreas(pt);
     let h = `<button type="button" class="px-back" data-back>← ${S.scope === "venue" ? "Venue" : "All threats"}</button>`;
     h += `<div class="px-h"><span>At this spot</span><span>${pt[1].toFixed(2)}°, ${pt[0].toFixed(2)}°</span></div>`;
+    if (spotRain.pt && spotRain.pt[0] === pt[0] && spotRain.pt[1] === pt[1]) h += rainSpotHtml(false);
     if (S.ifi.on && ifi.state === "ok") { const a = ifiAt(pt); h += `<p class="lg-note" data-ifi-point>IFI model guidance at ${esc(IF.levelLabel(S.gtg.ft))}, valid ${esc(t(ifi.dec.validTime))}: ${esc(!a || !a.inside ? "outside the IFI grid" : a.text)}.</p>`; }
     if (S.gtg.on && gtg.state === "ok") h += `<p class="lg-note" data-gtg-point>GTG model guidance at ${esc(GT.levelLabel(gtgHeight().ft))}, valid ${esc(t(gtg.dec.validTime))}: ${esc(gtgWord(gtgAt(pt)))}.</p>`;
     const under = (S.pointHits || []).map(byId).filter(Boolean), seen = new Set(under.map((p) => p.id)), rest = list.filter((p) => !seen.has(p.id));
@@ -1792,6 +1794,34 @@
       if (!gDet.has(g.lid)) { gDet.set(g.lid, null); Live.gaugeDetail(g.lid).then((d) => { gDet.set(g.lid, d); rainSoon(); }, () => { gDet.set(g.lid, { err: true }); rainSoon(); }); }
       const d = gDet.get(g.lid), th = !d ? "flood stages loading…" : d.err ? "flood stages not available" : [d.action != null ? "action " + d.action + " " + d.units : "", d.minor != null ? "flood stage " + d.minor + " " + d.units : "", d.moderate != null ? "moderate " + d.moderate : "", d.major != null ? "major " + d.major : ""].filter(Boolean).join(" · ");
       return `<div class="px-item-sub" data-gauge="${esc(g.lid)}"><b>${esc(g.name)}</b> (gauge reading, NWPS): now ${esc(val(g.obs))}${g.obs && g.obs.category ? " (" + esc(W[g.obs.category] || g.obs.category) + ")" : ""}; forecast ${esc(val(g.fcst))}${g.fcst && g.fcst.time ? " at " + esc(t(g.fcst.time, true)) : ""}${g.fcst && g.fcst.category ? " (" + esc(W[g.fcst.category] || g.fcst.category) + ")" : ""} · ${esc(th)} · <a href="${esc(g.source.url)}" target="_blank" rel="noopener">hydrograph</a></div>`; }).join("");
+  }
+  /* the rainfall overlays answer a click (user, Dec 1: an estimate at the click, not the legend alone): the same point lookups the
+     venue uses, shown in a small popup at the spot and at the top of "At this spot" */
+  const spotRain = { key: null, pt: null, obs: null, fcst: null, fmeta: null, popup: null };
+  function rainSpotText(kind) {
+    const v = spotRain, per = fcstPeriod();
+    if (kind === "obs") return !v.obs ? "…" : v.obs.err ? "not available" : v.obs.noEstimate ? "no radar estimate" : inchTxt(v.obs.inches);
+    return !v.fcst ? "…" : v.fcst.err ? "not available" : v.fcst.none ? "less than 0.01 in" : v.fcst.high ? v.fcst.low.toFixed(2) + "–" + v.fcst.high.toFixed(2) + " in" : "at least " + v.fcst.low.toFixed(2) + " in";
+  }
+  function rainSpotHtml(compact) {
+    if (!spotRain.pt || !isLive()) return ""; const rows = [], per = fcstPeriod();
+    if (rainShown("obs")) rows.push([`Rain that has fallen · ${rainWinLabel() === "1 hour" ? "past hour" : "past " + rainWinLabel()}`, rainSpotText("obs"), "NOAA MRMS radar estimate"]);
+    if (rainShown("fcst")) rows.push([`Rain still to come${spotRain.fmeta ? " · " + fcstWindowText(spotRain.fmeta, per) : ""}`, rainSpotText("fcst"), "WPC forecast"]);
+    if (!rows.length) return "";
+    if (compact) return rows.map(([k, v]) => `<div class="tx-rpop-r"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("");
+    return `<div class="px-h" data-rain="spot"><span>Rainfall at this spot</span><span></span></div><div class="px-rain">${rows.map(([k, v, src]) => `<div class="px-item-sub"><b>${esc(k)}</b> (${esc(src)}): <span class="px-rv">${esc(v)}</span></div>`).join("")}</div>`;
+  }
+  function rainAtSpot(pt) {
+    if (spotRain.popup) { spotRain.popup.remove(); spotRain.popup = null; }
+    if (!isLive() || !(rainShown("obs") || rainShown("fcst"))) { spotRain.pt = null; return; }
+    const per = fcstPeriod(), key = [pt[1].toFixed(3), pt[0].toFixed(3), S.rain.win, per].join("|");
+    Object.assign(spotRain, { key, pt, obs: null, fcst: null, fmeta: null });
+    const show = () => { if (spotRain.key !== key) return; const html = rainSpotHtml(true); if (!html) return;
+      if (!spotRain.popup) spotRain.popup = new maplibregl.Popup({ closeButton: true, closeOnClick: false, className: "tx-rpop", offset: 10, maxWidth: "260px" }).setLngLat(pt).addTo(map);
+      spotRain.popup.setHTML(html); stage("panel", renderPanel); };
+    show();
+    if (rainShown("obs")) Live.rainObsAt(S.rain.win, pt[1], pt[0]).then((x) => { if (spotRain.key === key) spotRain.obs = x; }, (e) => { if (spotRain.key === key) spotRain.obs = { err: e.message }; }).finally(show);
+    if (rainShown("fcst")) Promise.all([Live.rainFcstAt(per, pt[1], pt[0]), Live.rainFcstMeta(per)]).then(([x, m]) => { if (spotRain.key === key) { spotRain.fcst = x; spotRain.fmeta = m; } }, (e) => { if (spotRain.key === key) spotRain.fcst = { err: e.message }; }).finally(show);
   }
   function rainVenueHtml() {
     const v = R.venue, want = isLive() && S.layers.flood && (S.rain.obs || S.rain.fcst || (S.auto && S.autoNeed && S.autoNeed.flood)); if (!want || !venue) return "";
