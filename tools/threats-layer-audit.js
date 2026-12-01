@@ -58,6 +58,7 @@ const passNotice = async (p) => { if (/External Content Notice/.test(await p.tit
   for (const [key, title, q] of SHOTS) for (const [dev, theme] of [["desktop", "dark"], ["desktop", "light"], ["phone", "dark"]]) {
     const ctx = await b.newContext(DEV[dev]), p = await ctx.newPage(), errs = [];
     p.on("pageerror", (e) => errs.push(e.message));
+    p.on("console", (m) => { if (m.type() === "error" && /layers\.|expression|style/i.test(m.text())) errs.push("style: " + m.text().split("\n")[0]); }); // MapLibre reports a rejected layer style on the console
     await p.addInitScript((th) => { try { localStorage.setItem("ops_theme", JSON.stringify(th)); } catch (e) { /* none */ } }, theme);
     try {
       await p.goto(`${HOST}/threats.html?${q}`, { waitUntil: "domcontentloaded", timeout: 90000 }); await passNotice(p);

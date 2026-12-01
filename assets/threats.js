@@ -810,7 +810,8 @@
       /* AirNow monitors: Good is the quiet case, so it is tiny and faded and only appears from regional zoom; Moderate is small; Unhealthy for
          Sensitive Groups and worse are full size */
       L({ id: "aqmon", type: "circle", source: "aqmon", paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 3, ["match", ["get", "q"], 2, 1.6, 1, 2.4, 4], 8, ["match", ["get", "q"], 2, 3.2, 1, 4.5, 7]], "circle-color": ["get", "color"], "circle-stroke-color": p.halo, "circle-stroke-width": ["match", ["get", "q"], 0, 1, 0.5],
-        "circle-opacity": ["match", ["get", "q"], 2, ["interpolate", ["linear"], ["zoom"], 4.5, 0, 5.5, 0.45], 1, 0.75, 0.95], "circle-stroke-opacity": ["match", ["get", "q"], 2, ["interpolate", ["linear"], ["zoom"], 4.5, 0, 5.5, 0.5], 1] } });
+        "circle-opacity": ["interpolate", ["linear"], ["zoom"], 4.5, ["match", ["get", "q"], 2, 0, 1, 0.75, 0.95], 5.5, ["match", ["get", "q"], 2, 0.45, 1, 0.75, 0.95]],
+        "circle-stroke-opacity": ["interpolate", ["linear"], ["zoom"], 4.5, ["match", ["get", "q"], 2, 0, 1], 5.5, ["match", ["get", "q"], 2, 0.5, 1]] } }); // zoom only at the top level (MapLibre)
       // SPC storm reports: tornado red, wind blue, hail green; simple icons (funnel, wind streaks, hailstones) with a thin dark edge
       // NOAA river gauges (Flooding, regional zoom): filled by flood category, a grey ring when no category applies
       L({ id: "gauge", type: "circle", source: "gauge", minzoom: 5.5, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, ["match", ["get", "rank"], -1, 2.4, 0, 2.6, 4.8], 10, ["match", ["get", "rank"], -1, 4, 0, 4.2, 7.5]], "circle-color": ["get", "color"], "circle-opacity": ["match", ["get", "rank"], -1, 0, 0, 0.5, 0.95], "circle-stroke-color": ["match", ["get", "rank"], -1, "#8a8f98", 0, p.halo, "#fff"], "circle-stroke-width": ["match", ["get", "rank"], -1, 1, 0, 0.6, 1], "circle-stroke-opacity": ["match", ["get", "rank"], -1, 0.6, 0, 0.5, 1] } }); // below flood stage and no data: small and muted; action stage and above stand out
@@ -820,7 +821,8 @@
       L({ id: "obs", type: "symbol", source: "obs", layout: { "icon-image": ["concat", "rpt-", ["get", "cat"], "-obs"], "icon-size": ["interpolate", ["linear"], ["zoom"], 3, ["match", ["get", "cat"], "tornado", 0.8, 0.65], 8, ["match", ["get", "cat"], "tornado", 1.2, 1]], "icon-allow-overlap": true, "icon-ignore-placement": true } });
       /* wildfires sized by acres; under 100 acres small and faded, under 10 acres only from regional zoom */
       L({ id: "inc-pt", type: "circle", source: "inc-pt", paint: { "circle-radius": ["get", "r"], "circle-color": ["get", "color"], "circle-stroke-color": p.halo, "circle-stroke-width": ["match", ["get", "q"], 0, 1.4, 0.6],
-        "circle-opacity": ["match", ["get", "q"], 2, ["interpolate", ["linear"], ["zoom"], 4.5, 0, 5.5, 0.55], 1, 0.6, 0.92], "circle-stroke-opacity": ["match", ["get", "q"], 2, ["interpolate", ["linear"], ["zoom"], 4.5, 0, 5.5, 0.6], 1] } });
+        "circle-opacity": ["interpolate", ["linear"], ["zoom"], 4.5, ["match", ["get", "q"], 2, 0, 1, 0.6, 0.92], 5.5, ["match", ["get", "q"], 2, 0.55, 1, 0.6, 0.92]],
+        "circle-stroke-opacity": ["interpolate", ["linear"], ["zoom"], 4.5, ["match", ["get", "q"], 2, 0, 1], 5.5, ["match", ["get", "q"], 2, 0.6, 1]] } });
       L({ id: "apt", type: "circle", source: "apt", paint: { "circle-radius": 9, "circle-color": ["get", "color"], "circle-stroke-color": "#111", "circle-stroke-width": 2 } });
       L({ id: "apt-label", type: "symbol", source: "apt", layout: { "text-field": ["get", "label"], "text-font": FONT, "text-size": 12, "text-offset": [0, 1.4], "text-anchor": "top" }, paint: { "text-color": p.text, "text-halo-color": p.halo, "text-halo-width": 2 } });
       L({ id: "ring", type: "line", source: "ring", paint: { "line-color": p.text, "line-width": 1.2, "line-dasharray": [2, 3], "line-opacity": 0.7 } });
@@ -995,7 +997,7 @@
   function shade(hex) { if (typeof hex !== "string" || !/^#[0-9a-f]{6}$/i.test(hex)) return "#888888"; const n = parseInt(hex.slice(1), 16), f = 0.62; return "rgb(" + [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v * f)).join(",") + ")"; }
   function labelText(p) {
     const u = (unconfirmed(p) ? " (last known)" : "") + (p.geometryIncomplete && p.zoneInfo && p.zoneInfo.counties ? " (area incomplete)" : "");
-    if (p.kind === "warning") return p.event.toUpperCase() + u;
+    if (p.kind === "warning") return p.event.replace(/^Severe Thunderstorm/i, "Severe T-storm").toUpperCase() + u; // the map label only; the panel keeps NWS's full name
     if (p.kind === "watch" || p.kind === "advisory") return (p.kind === "advisory" ? p.event : p.title).toUpperCase() + u;
     if (p.kind === "md") return "MD " + p.title.replace(/\D+/g, "") + (p.topicUnknown ? " · TOPIC UNAVAILABLE" : p.topic === "winter" ? " · WINTER" : p.topic === "rain" ? " · HEAVY RAIN" : "") + u;
     return p.category;
@@ -2135,7 +2137,12 @@
   function fitArchive() {
     if (!map || !ready || !isArchive() || S.fitted === S.scenario) return; S.fitted = S.scenario;
     if (S.scope === "venue") { map.jumpTo(venueCamera()); return; }
-    const p = data.products.find((x) => x.geometry); if (p) { const b = T.bbox(p.geometry); map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: pad(), maxZoom: 8.5, duration: 0 }); }
+    /* frame everything the sample draws (areas and points) with its venue; a spread wider than the lower 48 falls back to the first area */
+    const bs = []; for (const x of data.products) { if (x.geometry) bs.push(T.bbox(x.geometry)); else if (Array.isArray(x.point)) bs.push([x.point[0], x.point[1], x.point[0], x.point[1]]); }
+    if (venue && Number.isFinite(venue.lon)) bs.push([venue.lon, venue.lat, venue.lon, venue.lat]);
+    let b = bs.length ? bs.reduce((a, x) => [Math.min(a[0], x[0]), Math.min(a[1], x[1]), Math.max(a[2], x[2]), Math.max(a[3], x[3])]) : null;
+    if (b && (b[2] - b[0] > 60 || b[3] - b[1] > 28)) { const p = data.products.find((x) => x.geometry); b = p ? T.bbox(p.geometry) : null; }
+    if (b) { const pt = b[2] - b[0] < 0.2 && b[3] - b[1] < 0.2; map.fitBounds([[b[0] - (pt ? 1 : 0), b[1] - (pt ? 1 : 0)], [b[2] + (pt ? 1 : 0), b[3] + (pt ? 1 : 0)]], { padding: pad(), maxZoom: 8, duration: 0 }); }
   }
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || e.defaultPrevented) return; // the Layers picker handled it
