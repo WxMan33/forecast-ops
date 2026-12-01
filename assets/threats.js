@@ -2203,6 +2203,10 @@
     if (["outlook", "active", "day1", "day2", "day3", "winter", "fire"].includes(q.get("view"))) S.view = q.get("view");
     // a fresh live visit (no view, layers, selection or aviation in the link) opens on the venue's next 7 days
     else if (S.scenario === "live" && !q.get("layers") && !q.get("sel") && !q.get("air") && !q.get("rt") && !q.get("gtg") && !q.get("ifi") && !q.get("focus")) S.view = "outlook";
+    // an archived outlook sample (no view in the link) opens on the view that draws it: SPC fire outlooks on Fire at their day, WSSI on Winter
+    else if (Live.ARCHIVES && Live.ARCHIVES[S.scenario]) { const a = Live.ARCHIVES[S.scenario], fd = /fire-day(\d)/.exec(S.scenario);
+      if (a.fire && a.fire.length && !(a.nws || []).length) { S.view = "fire"; if (fd && !q.get("fday")) S.fday = +fd[1]; }
+      else if (a.wssip) S.view = "winter"; }
     if (q.get("air")) S.air = q.get("air").toUpperCase().split(",").filter((x) => /^[A-Z][A-Z0-9]{3}$/.test(x)).slice(0, 4);
     if (/^[A-Z][A-Z0-9]{3}$/i.test(q.get("ap") || "")) S.ap = q.get("ap").toUpperCase();
     try { const r = JSON.parse(q.get("rt") || "null"); if (r && /^[A-Z][A-Z0-9]{3}$/i.test(r.o || "") && /^[A-Z][A-Z0-9]{3}$/i.test(r.d || "") && Number.isInteger(r.lo) && Number.isInteger(r.hi) && r.hi > r.lo) S.route = { o: r.o.toUpperCase(), d: r.d.toUpperCase(), lo: r.lo, hi: r.hi }; } catch (x) { /* ignored */ }
