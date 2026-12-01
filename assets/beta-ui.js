@@ -114,6 +114,7 @@
     const feeds = { usedIds: requested.filter((id) => ws[id]), used: requested.filter((id) => ws[id]).map((id) => FEED_NAMES[id] || id), missing: requested.filter((id) => !ws[id]).map((id) => ({ id, name: FEED_NAMES[id] || id, why: why(id) })) };
     const problems = [...(B.problems || []), ...((BE && BE.problems) || []).filter((p) => /^Backup · /.test(p)), ...(NW && !NW.ok ? [`NWS: ${NW.reason}`] : [])];
     /* sources standing in from their last good copy (Open-Meteo failed): named with their age, never shown as current */
+    feeds.backupAt = (() => { const t = feeds.usedIds.map((id) => B.models[id] && B.models[id].backupAt).filter((x) => Number.isFinite(x)); return t.length ? Math.min(...t) : null; })(); // oldest backup in use
     feeds.backups = problems.filter((p) => /^Backup · /.test(p)).map((p) => { const m = p.match(/^Backup · ([^:]+):.*\((under 1 h|\d+ h) old\)$/); return m ? `${m[1]} (${m[2]} old)` : p.replace(/^Backup · /, ""); });
     return { ctx, RB, NW, problems, feeds, market: mk, recipe: RB.label, verified: RB.verified, parts };
   }

@@ -116,7 +116,7 @@
     lastHourly = null; ["shareImage", "tvExport"].forEach((id) => { $(id).disabled = true; $(id).title = "Available once the hourly forecast covers this event"; });
     if ($("map")._dispose) $("map")._dispose();
     ["alerts", "leadUrgent", "leadBody", "leadAfter", "evDash", "evCharts", "evGrid", "evGridDetail", "evGridLegend", "nwsEv", "blendLine", "hourlyValid", "map", "printView"].forEach((id) => { const el = $(id); if (el) el.innerHTML = ""; });
-    head.setUpdated(null);
+    head.setUpdated(null); $("backupNote").hidden = true; $("backupNote").textContent = "";
     $("decision").textContent = "Reading the guidance…"; $("coverage").hidden = true; document.body.dataset.readiness = ""; ["sourceCoverage", "keys", "schedule", "daylight", "hourlyDaylight", "detailBody", "phases", "changes", "checks", "timeline"].forEach((id) => { $(id).innerHTML = ""; });
     /* the schedule and daylight need no forecast: shown now, while the briefing loads, is pending or fails */
     showSchedule(C.event.windows(ev).filter((w) => w.key !== "all"));
@@ -295,6 +295,11 @@
     const got = Object.keys(ctx.ws).map((id) => ctx.B.models[id]).filter(Boolean), oldest = Math.min(...got.map((m) => Date.parse(m.retrievedAt)).filter(fin));
     const saved = got.some((m) => m.fromCache && ctx.B.viewedAt - Date.parse(m.retrievedAt) > 60e3);
     const backup = !!(res.feeds && res.feeds.backups && res.feeds.backups.length);
+    /* backup guidance never reads as a new forecast: say so under the decision (the header's time is hidden on phones) */
+    { const n = $("backupNote"), at = res.feeds && res.feeds.backupAt;
+      if (backup && fin(at)) { const h = Math.max(0, (Date.now() - at) / 3600e3);
+        n.innerHTML = `<b>Backup guidance.</b> Open-Meteo isn’t answering, so this briefing uses model guidance retrieved ${esc(fmt.time(at, ev.tz))} ${esc(fmt.zone(at, ev.tz))} (${h < 1 ? "under 1 hour" : `${Math.round(h)} hour${Math.round(h) === 1 ? "" : "s"}`} ago). It is not a new forecast; check again once the service is back.`;
+        n.hidden = false; } else { n.hidden = true; n.textContent = ""; } }
     head.setUpdated(saved && fin(oldest) ? oldest : ctx.B.viewedAt, { saved: saved && fin(oldest), backup }); updatedMs = saved && fin(oldest) ? oldest : ctx.B.viewedAt;
     const b = S.eventBrief(ctx, ev, thr);
     if (b.error) { $("decision").textContent = b.error; return; }
@@ -648,7 +653,7 @@
       const data = { title: $("evName").textContent, venue: $("evVenue").textContent, when: $("evWhen").textContent, takeaway: $("decision").textContent,
         daylight: lastView && lastView.daylight && lastView.daylight.note ? lastView.daylight.note : "",
         daylightLine: lastView && lastView.daylight && window.EventDaylight ? window.EventDaylight.lineText(lastView.daylight) : "",
-        updated: when(updatedMs), zone: fmt.zone(lastHourly.V.span[0], ev.tz), view: lastHourly.V, nwsTypes: lastHourly.nwsTypes, gustLimit: ev.gust || 25,
+        updated: when(updatedMs) + (lastRes && lastRes.feeds && lastRes.feeds.backupAt ? " (backup copy)" : ""), zone: fmt.zone(lastHourly.V.span[0], ev.tz), view: lastHourly.V, nwsTypes: lastHourly.nwsTypes, gustLimit: ev.gust || 25,
         stamp: `${l.slice(0, 10)}-${l.slice(11, 13)}${l.slice(14, 16)}`,
         /* Match page theme (default), or an explicit Light / Dark PNG without switching the site */
         theme: themeSel.value === "match" ? (document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark") : themeSel.value };
