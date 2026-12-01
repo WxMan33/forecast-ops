@@ -725,6 +725,14 @@
       map.moveLayer("radar", radarBeforeLayer());
       for (const id of ["rain-obs", "rain-fcst"]) if (map.getLayer(id)) map.moveLayer(id, "radar");
     }
+    /* political boundaries draw over radar and over every colour fill (alerts, outlooks, winter, smoke, fire), under our outlines,
+       labels and markers: the street map's own country and state lines (CARTO "boundaries", OpenMapTiles "boundary"), then our
+       state lines (with their casing) and county lines, all moved to just under the highlight layer */
+    const top = map.getLayer("hl") ? "hl" : radarBeforeLayer();
+    if (top) {
+      for (const l of map.getStyle().layers) if (!OUR.includes(l.id) && l.type === "line" && /^boundar(y|ies)$/.test(l["source-layer"] || "") && !/^hu-state/.test(l.id)) map.moveLayer(l.id, top);
+      for (const id of ["hu-state-case", "hu-state", "cnty-case", "cnty-lines"]) if (map.getLayer(id)) map.moveLayer(id, top);
+    }
   }
   /* clearer state lines and county lines from zoom 6 (the basemap's own county lines start at zoom 9) */
   function baseLines() {
