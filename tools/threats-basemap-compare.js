@@ -36,9 +36,12 @@ async function shot(b, host, dev, theme, q, cam, file) {
     const fills = st.layers.filter((l) => T.isOurLayer(l) && (l.type === "fill" || (l.type === "raster" && !["radar", "rain-obs", "rain-fcst"].includes(l.id))) && l.id !== "lakes").map((l) => idx(l.id));
     const bounds = st.layers.filter((l) => l.type === "line" && (/^boundar(y|ies)$/.test(l["source-layer"] || "") || ["hu-state", "hu-state-case", "cnty-case", "cnty-lines"].includes(l.id))).map((l) => idx(l.id));
     const outlines = st.layers.filter((l, i) => T.isOurLayer(l) && i < hl && l.type === "line" && !["hu-state", "hu-state-case", "cnty-case", "cnty-lines", "states"].includes(l.id)).map((l) => idx(l.id));
-    const r = idx("radar"), maxFill = Math.max(...fills), minB = Math.min(...bounds), maxB = Math.max(...bounds), minO = Math.min(...outlines);
-    const boundsOver = bounds.length > 0 && maxFill < minB && (r < 0 || (maxFill < r && r < minB)) && maxB < minO;
-    const bInfo = { fills: fills.length, radar: r >= 0, bounds: bounds.length, outlines: outlines.length };
+    const roads = st.layers.filter((l) => !T.isOurLayer(l) && l.type === "line" && /^(roads|transportation)$/.test(l["source-layer"] || "") && !/^aeroway/.test(l.id)).map((l) => idx(l.id));
+    const roadNames = st.layers.filter((l) => l.type === "symbol" && /^(roads|transportation_name)$/.test(l["source-layer"] || "")).map((l) => idx(l.id));
+    const r = idx("radar"), maxFill = Math.max(...fills), minB = Math.min(...bounds), maxB = Math.max(...bounds), minR = Math.min(...roads), maxR = Math.max(...roads), minO = Math.min(...outlines), maxO = Math.max(...outlines);
+    /* fills < radar < political boundaries < roads < outlines < road names (labels) */
+    const boundsOver = bounds.length > 0 && roads.length > 0 && maxFill < minB && (r < 0 || (maxFill < r && r < minB)) && maxB < minR && maxR < minO && roadNames.every((i) => i > maxO);
+    const bInfo = { fills: fills.length, radar: r >= 0, bounds: bounds.length, roads: roads.length, outlines: outlines.length, roadNames: roadNames.length };
     return { basemap: T.basemap, mine, boundsOver, bInfo, bounds: bounds.map((i) => ids[i]), aboveTypes: [...new Set(above.map((x) => x.split(":")[0]))], above, baseCount: base.length, attribution: (document.querySelector(".maplibregl-ctrl-attrib-inner") || {}).textContent || "" }; });
   await p.screenshot({ path: path.join(OUT, file) }); await ctx.close(); return { ...info, errs };
 }
@@ -54,8 +57,8 @@ async function pair(b, f1, f2, label, out) {
     const tag = `${key}-${dev}-${theme}`, a = await shot(b, A, dev, theme, q, cam, `${tag}-A.png`), z = await shot(b, B, dev, theme, q, cam, `${tag}-B.png`);
     /* radar can still be loading on one build: compare the order without it. Above our data the street map may draw only its labels
        and its political boundaries */
-    const strip = (m) => m.filter((x) => x !== "radar"), same = JSON.stringify(strip(a.mine)) === JSON.stringify(strip(z.mine)), labelsOnly = (x) => x.above.every((t) => t.startsWith("symbol:") || /^line:boundar/.test(t));
-    check(`${tag}: basemap ${a.basemap} -> ${z.basemap}; our ${z.mine.length} layers in the same order: ${same}; street-map layers above our data: before ${a.above.length} (${a.aboveTypes.join("/") || "none"}), after ${z.above.length} (${z.aboveTypes.join("/") || "none"}); credit names OpenFreeMap and OpenStreetMap: ${/OpenFreeMap/.test(z.attribution) && /OpenStreetMap/.test(z.attribution)}; stack fills ${z.bInfo.fills} < radar${z.bInfo.radar ? "" : " (off)"} < boundaries ${z.bInfo.bounds} < outlines ${z.bInfo.outlines}: ${z.boundsOver}`,
+    const strip = (m) => m.filter((x) => x !== "radar"), same = JSON.stringify(strip(a.mine)) === JSON.stringify(strip(z.mine)), labelsOnly = (x) => x.above.every((t) => t.startsWith("symbol:") || /^line:/.test(t)); // labels, boundaries and roads (checked by the stack test)
+    check(`${tag}: basemap ${a.basemap} -> ${z.basemap}; our ${z.mine.length} layers in the same order: ${same}; street-map layers above our data: before ${a.above.length} (${a.aboveTypes.join("/") || "none"}), after ${z.above.length} (${z.aboveTypes.join("/") || "none"}); credit names OpenFreeMap and OpenStreetMap: ${/OpenFreeMap/.test(z.attribution) && /OpenStreetMap/.test(z.attribution)}; stack fills ${z.bInfo.fills} < radar${z.bInfo.radar ? "" : " (off)"} < boundaries ${z.bInfo.bounds} < roads ${z.bInfo.roads} < outlines ${z.bInfo.outlines} < road names ${z.bInfo.roadNames}: before ${a.boundsOver}, after ${z.boundsOver}`,
       z.basemap === "openfreemap" && same && labelsOnly(a) && labelsOnly(z) && z.boundsOver && a.boundsOver && /OpenFreeMap/.test(z.attribution) && /OpenStreetMap/.test(z.attribution) && !z.errs.length, { onlyA: a.mine.filter((x) => !z.mine.includes(x)), onlyB: z.mine.filter((x) => !a.mine.includes(x)), aboveA: a.above, aboveB: z.above, errs: z.errs });
     if (dev === "desktop" || key === "day2") await pair(b, `${tag}-A.png`, `${tag}-B.png`, `${key} · ${dev} · ${theme}`, `${tag}-compare.jpg`);
     fs.writeFileSync(path.join(OUT, `${tag}-layers.json`), JSON.stringify({ before: a, after: z }, null, 1));
