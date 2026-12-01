@@ -35,8 +35,10 @@ async function ask(p, q) {
 }
 /* a phone capture of the answer as a planner sees it: the page scrolled so the question sits just under the sticky header */
 const capture = async (p, file) => { await p.evaluate(() => { const q = document.querySelector('#askHelper .ask-answer'), head = document.querySelector('.bx-top, header'); const h = head ? head.getBoundingClientRect().height : 120; window.scrollTo(0, q.getBoundingClientRect().top + scrollY - h - 16); }); await p.waitForTimeout(150); await p.screenshot({ path: file }); };
-const layout = (p) => p.evaluate(() => { const dd = [...document.querySelectorAll('#keys dd')].pop(), al = document.querySelector('.bx-alert'), h = document.getElementById('askHelper'), r = (e) => e && Math.round(e.getBoundingClientRect().bottom);
-  const a = { next: r(dd), alert: r(al), helperTop: Math.round(h.getBoundingClientRect().top), vh: innerHeight, hs: document.documentElement.scrollWidth > innerWidth + 1 };
+const layout = (p) => p.evaluate(() => { const dd = document.querySelector('#keys dd.ev-next') || [...document.querySelectorAll('#keys dd')].pop(), al = document.querySelector('.bx-alert'), h = document.getElementById('askHelper'), r = (e) => e && Math.round(e.getBoundingClientRect().bottom);
+  /* the floating buddy: does its button cover any text of the warning or of the Next check row? */
+  const bb = h.querySelector('.ask-open').getBoundingClientRect(), hit = (e) => { if (!e) return false; const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { if (!n.textContent.trim()) continue; const rg = document.createRange(); rg.selectNodeContents(n); for (const q of rg.getClientRects()) if (q.right > bb.left && q.left < bb.right && q.bottom > bb.top && q.top < bb.bottom) return true; } return false; };
+  const a = { next: r(dd), alert: r(al), covers: hit(dd) || hit(dd && dd.previousElementSibling) || hit(al), fixed: getComputedStyle(h).position === 'fixed', vh: innerHeight, hs: document.documentElement.scrollWidth > innerWidth + 1 };
   h.style.display = 'none'; const b = { next: r(dd), alert: r(al) }; h.style.display = ''; return { ...a, nextWithout: b.next, alertWithout: b.alert }; });
 (async () => {
   const browser = await chromium.launch(), srv = await serve();
@@ -46,9 +48,23 @@ const layout = (p) => p.evaluate(() => { const dd = [...document.querySelectorAl
     for (const [dev, device] of [['phone', PHONE], ['desktop', DESK]]) {
       /* the closed helper: below the callouts; the warning and Next check sit exactly where they would without it */
       { const { ctx, p, errors } = await open(browser, srv, { query: stadium + '&wx=ceremony&meta=a&alerts=warn&thunder=1', device }), L = await layout(p);
-        check(L.next === L.nextWithout && L.alert === L.alertWithout && L.helperTop >= L.next && !L.hs && !errors.length, `${dev} closed helper: warning (${L.alert} px) and Next check (${L.next} px) unchanged with or without it; helper starts below at ${L.helperTop} px`);
+        check(L.next === L.nextWithout && L.alert === L.alertWithout && L.fixed && !L.covers && !L.hs && !errors.length, `${dev} closed helper: it floats (fixed) and never moves or covers the warning (${L.alert} px) or Next check (${L.next} px)`);
         const closed = await p.evaluate(() => { const b = document.querySelector('#askHelper .ask-open'); return { label: b.innerText.trim(), expanded: b.getAttribute('aria-expanded'), panel: document.getElementById('askPanel').hidden, mascot: !!b.querySelector('svg.ask-mascot'), anim: getComputedStyle(b.querySelector('svg')).animationName }; });
-        check(closed.label === 'Ask Forecast Ops' && closed.expanded === 'false' && closed.panel && closed.mascot && closed.anim === 'none', `${dev} closed helper: a still mascot and a visible "Ask Forecast Ops" button; the panel stays shut until tapped`);
+        check(closed.label === 'Ask Neil' && closed.expanded === 'false' && closed.panel && closed.mascot && closed.anim === 'none', `${dev} closed helper: a still mascot (Neil, the default buddy) and an "Ask Neil" button; the panel stays shut until tapped (${closed.label})`);
+        /* the buddy is the planner's: pick one of five, rename it, hide it; the toolbar's Ask brings it back; all remembered here */
+        { await p.click('#askHelper .ask-open'); await p.click('#askHelper .ask-gear'); const picks = await p.$$eval('#askHelper .ask-pick', (b) => b.map((x) => x.innerText.trim()));
+          await p.click('#askHelper .ask-pick[data-kind="tornado"]'); await p.fill('#askName', 'Twister <b>Tess</b>'); await p.click('#askHelper .ask-x');
+          const r1 = await p.evaluate(() => ({ label: document.querySelector('#askHelper .ask-open').innerText.trim(), tag: !!document.querySelector('#askHelper b b, #askHelper .ask-open b'), top: document.querySelector('#askTop').innerText.trim() }));
+          await p.reload(); await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 25000 });
+          const kept = await p.evaluate(() => document.querySelector('#askHelper .ask-open').innerText.trim());
+          await p.click('#askHelper .ask-open'); await p.click('#askHelper .ask-gear'); await p.click('#askHelper .ask-hide');
+          const hidden = await p.evaluate(() => getComputedStyle(document.getElementById('askHelper')).display === 'none');
+          await p.click('#askTop'); await p.waitForTimeout(100);
+          const back = await p.evaluate(() => ({ shown: getComputedStyle(document.getElementById('askHelper')).display !== 'none', open: !document.getElementById('askPanel').hidden }));
+          await p.click('#askHelper .ask-gear'); await p.click('#askHelper .ask-reset'); await p.click('#askHelper .ask-pick[data-kind="cloud"]'); await p.click('#askHelper .ask-x');
+          const reset = await p.evaluate(() => document.querySelector('#askHelper .ask-open').innerText.trim());
+          check(picks.join(',') === 'Neil,Carl,Larry,Fran,Gus' && /^Ask Twister bTess\/b$|^Ask Twister Tess$/.test(r1.label) && !r1.tag && r1.top === 'Ask' && kept === r1.label && hidden && back.shown && back.open && reset === 'Ask Neil',
+            `${dev} buddy: five to pick (${picks.join(', ')}), renamed without markup (${r1.label}), kept after a reload, hidden, brought back by the toolbar's Ask (${r1.top}), reset to Neil`); }
         if (dev === 'phone') await p.screenshot({ path: path.join(out, 'phone-closed.png') });
         /* keyboard: focus the button, Enter opens and focuses the field, Enter asks */
         await p.focus('#askHelper .ask-open'); await p.keyboard.press('Enter'); await p.waitForTimeout(100);
@@ -103,10 +119,28 @@ const layout = (p) => p.evaluate(() => { const dd = [...document.querySelectorAl
         check(d.kind === 'decision' && /I can.t make a call on Outdoor ceremony yet: rain amount and rain chance aren.t available for 4–5 PM\./.test(d.text), `${dev} missing rain data: no recommendation (${d.text.slice(0, 200)})`);
         check(b.kind === 'rain-gap' && /rain chance isn.t available for 3–4 PM/i.test(b.text) && !/\b0%/.test(b.text), `${dev} missing rain data: the gap names the missing chance (${b.text.slice(0, 220)})`);
         await ctx.close(); }
+      /* a planner's own window and activity questions (synthetic weather): "rain between 6 and 9", "the tee box", "the pitching game" */
+      { const { ctx, p } = await open(browser, srv, { query: wedding + '&wx=ceremony&meta=a', device });
+        const w1 = await ask(p, 'How much rain between 6p and 9p?'), w2 = await ask(p, 'How much rain between 6 and 9?'), w3 = await ask(p, 'How windy from 5 to 8 pm?');
+        const hr = await ask(p, 'What about 7 PM?'), tmp = await ask(p, 'Do we need jackets for the reception?'), sun = await ask(p, 'When is sunset?'), sumq = await ask(p, 'Anything I should worry about?'), typo = await ask(p, 'Will it rian during the ceremony?');
+        check(hr.kind === 'hour' && /^“What about 7 PM\?” 7–8 PM: \d+°, rain chance/.test(hr.text) && tmp.kind === 'temperature' && /during Reception \(5–10 PM\); coldest around/.test(tmp.text) && /feels-like aren.t in this briefing/.test(tmp.text)
+          && sun.kind === 'daylight' && /sunset \d+:\d\d PM/i.test(sun.text) && sumq.kind === 'summary' && /^“Anything I should worry about\?” Overall, during your scheduled hours/.test(sumq.text) && typo.kind === 'rain-slot',
+          `${dev} broader questions: one hour, temperature for a slot, sunset, an overall summary and a typo all answer from the briefing (${hr.text.slice(0, 90)} | ${tmp.text.slice(0, 80)} | ${sun.text.slice(0, 70)})`);
+        check(w1.kind === 'rain-window' && /in that window, during Reception \(6–9 PM\)/.test(w1.text) && w2.kind === 'rain-window' && /\(6–9 PM\)/.test(w2.text) && w3.kind === 'wind-window' && /mph 5–8 PM/.test(w3.text),
+          `${dev} time windows: "6p–9p" and a bare "6 and 9" read 6–9 PM; "5 to 8 pm" reads 5–8 PM (${w1.text.slice(0, 120)} | ${w3.text.slice(0, 90)})`);
+        await ctx.close(); }
+      { const golf = E({ n: 'Member-guest golf', t: { start: `${D}T12:00`, end: `${D}T18:00` } }), ball = E({ n: 'Ballgame (synthetic)', t: { start: `${D}T18:00`, end: `${D}T22:00` } });
+        let o = await open(browser, srv, { query: golf + '&wx=ceremony&meta=a', device }); const g = await ask(o.p, 'How will this impact the tee box?'); await o.ctx.close();
+        o = await open(browser, srv, { query: ball + '&wx=night&meta=a', device }); const b = await ask(o.p, 'Will this impact the pitching game?'); await o.ctx.close();
+        check(g.kind === 'activity-golf' && /^“How will this impact the tee box\?” For golf during your scheduled hours \(12–6 PM\): rain about 0\.\d\d in/.test(g.text) && /gusts up to \d+ mph/.test(g.text) && /lightning potential \w+ \(a forecast, not detected lightning\)/.test(g.text) && /Turf, bunker and green conditions .* aren.t in the forecast/.test(g.text),
+          `${dev} golf: the tee box gets rain, gusts, lightning and temperature from the forecast, and says what it can't know (${g.text.slice(0, 160)})`);
+        check(b.kind === 'activity-ball' && /For the game during your scheduled hours \(6–10 PM\)/.test(b.text) && /depends on which way your field faces/.test(b.text),
+          `${dev} baseball: the pitching game reads the game's hours and names what the forecast can't know (${b.text.slice(0, 160)})`); }
       /* multi-day festival: Sunday has no guidance yet; a new day clears the old answer */
       { const fest = E({ n: 'Riverside weekend festival', t: { start: '2026-11-27T17:00', end: '2026-11-29T18:00' }, s: [['Friday set', '2026-11-27T17:00', '2026-11-27T23:00'], ['Main day', '2026-11-28T10:00', '2026-11-28T23:00', { m: 1 }], ['Closing day', '2026-11-29T10:00', '2026-11-29T18:00']] });
         const { ctx, p } = await open(browser, srv, { query: fest + '&wx=festival&meta=a&day=2026-11-28', device });
         const sat = await ask(p, 'When will rain likely arrive?');
+        await p.click('#askHelper .ask-x'); // the helper floats over the page (a bottom sheet on a phone): close it before picking a day
         await p.click('#dayPick [data-day="2026-11-29"]'); await p.waitForFunction(() => document.body.dataset.day === '2026-11-29' && document.body.dataset.loaded, null, { timeout: 25000 }); await p.waitForTimeout(500);
         const cleared = await p.evaluate(() => document.querySelector('#askHelper .ask-answer').innerText.trim());
         const sun = await ask(p, 'How much rain during the event?'), move = await ask(p, 'Should we move indoors?');
