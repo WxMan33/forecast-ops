@@ -185,9 +185,14 @@ changes, then the next 48 hours.
 
 ## Basemap
 
-CARTO Voyager (light) and Dark Matter (dark) vector street maps. If CARTO doesn't answer in 6 s, the map uses the built-in outline
-map and retries CARTO every 5 minutes, keeping every overlay. This matches the OPE lightning program. **Licence:** free for
-non-commercial use within CARTO's monthly view limit; a paid or high-traffic launch needs a CARTO plan or self-hosted tiles.
+OpenFreeMap Positron (light) and Dark (dark) vector street maps (OpenStreetMap data via OpenMapTiles), tuned for weather in
+`tuneBasemap`. If OpenFreeMap doesn't answer in 6 s, the map uses the built-in outline map and retries every 5 minutes, keeping
+every overlay. **Licence:** commercial use allowed, no keys or request limits; attribution required (shown from the style); no SLA,
+so the weekly OpenFreeMap downloads are the self-hosting fallback. Terms and dates in `SOURCES.md`.
+
+**Layer order, bottom to top** (the forecaster's rule, Dec 1): colour fills (alerts, outlooks, winter, smoke, fire, aviation
+guidance) → radar and rainfall → political boundaries → roads (see-through over data) → outlines and markers → labels.
+`stackOurLayers` applies it on every basemap, the offline map included; `tools/threats-basemap-compare.js` checks it.
 
 ## Stability (2026-11-24)
 

@@ -30,7 +30,7 @@
 
 /* time switch and its valid time, top left */
 /* one control card: the time tabs, then Layers and the valid time on one line */
-.tx-top { position: absolute; top: 10px; left: 10px; max-width: calc(100% - 66px); display: grid; grid-template-columns: auto minmax(0, auto); justify-content: start; align-items: center; gap: 4px 8px; padding: 4px; background: color-mix(in srgb, var(--panel) 94%, transparent); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.28); pointer-events: auto; }
+.tx-top { position: absolute; top: 10px; left: 10px; max-width: calc(100% - 66px); display: grid; grid-template-columns: max-content minmax(0, 1fr); justify-content: start; align-items: center; gap: 4px 8px; padding: 4px; background: color-mix(in srgb, var(--panel) 94%, transparent); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.28); pointer-events: auto; }
 .tx-top > .tx-time { grid-column: 1 / -1; background: transparent; border: 0; box-shadow: none; padding: 0; }
 .tx-top > .tx-lyr .tx-lyrbtn { background: transparent; }
 .tx-top > .tx-valid { background: transparent; border: 0; padding: 0 6px 0 0; justify-self: start; }
@@ -440,10 +440,63 @@
   .tx-top { right: 8px; left: 8px; max-width: none; border-radius: 10px; }
   .tx-top > .tx-time { flex-basis: auto; }
   .tx-top { display: flex; }
-  .tx-key { left: 8px; right: 8px; max-width: none; bottom: calc(var(--sheet-h, 64px) + 8px); font-size: 10.5px; padding: 4px 6px; gap: 3px 7px; flex-wrap: nowrap; justify-content: space-between; }
+  .tx-key { left: 8px; right: 8px; max-width: none; bottom: calc(var(--sheet-h, 64px) + 8px); font-size: 10.5px; padding: 4px 6px; gap: 3px 7px; flex-wrap: nowrap; justify-content: flex-start; gap: 3px 12px; }
   .tx-chip-more { display: none; }
   .tx-key .k b { min-width: 17px; height: 16px; font-size: 10.5px; }
   .tx-mapwrap:has(#txKey:not([hidden])) .tx-legend { bottom: calc(var(--sheet-h, 64px) + 44px); }
   .tx-key .kt, .tx-key .ks { display: none; }
   .tx-mapwrap:has(#txKey:not([hidden])) .tx-mapchips { bottom: calc(var(--sheet-h, 64px) + 44px); }
 }
+
+/* quick selects (Layers menu and the no-layers prompt): one tap shows a hazard's layers */
+.tx-quick { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 2px 10px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+.px-panel .tx-quick, .tx-panel-body .tx-quick { border-bottom: 0; margin-bottom: 4px; }
+.tx-qb { font: 700 12.5px var(--font-body); color: var(--text); background: color-mix(in srgb, var(--text) 6%, transparent); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; cursor: pointer; }
+.tx-qb:hover { border-color: var(--text); }
+.tx-qb[aria-pressed="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
+
+/* our hydrograph in the gauge panel */
+.px-hydro { margin: 10px 0 12px; padding: 8px 8px 6px; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--text) 3%, transparent); }
+.px-hydro-wait, .px-hydro-none { font-size: 12.5px; color: var(--muted); padding: 10px 4px; }
+.px-hydro-none { margin: 10px 0; }
+.hg { width: 100%; height: auto; display: block; }
+.hg-grid { stroke: var(--line); stroke-width: .7; }
+.hg-ax { font: 600 10px var(--font-body); fill: var(--muted); }
+.hg-st { font: 800 9.5px var(--font-body); text-transform: uppercase; letter-spacing: .04em; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; }
+.hg-now { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 3; }
+.hg-obs { fill: none; stroke: var(--text); stroke-width: 2.2; stroke-linejoin: round; }
+.hg-fc { fill: none; stroke: #8f7cff; stroke-width: 2.2; stroke-dasharray: 5 3; stroke-linejoin: round; }
+.hg-crest { fill: #8f7cff; stroke: var(--panel); stroke-width: 1.5; }
+.hg-key { display: flex; gap: 14px; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.hg-key i { display: inline-block; width: 18px; height: 0; vertical-align: middle; margin-right: 5px; border-top: 2.2px solid var(--text); }
+.hg-key i.hg-k-fc { border-top: 2.2px dashed #8f7cff; }
+.hg-sum { font-size: 12.5px; margin: 6px 0 0; }
+.hg-now-t { font: 800 8.5px var(--font-body); fill: var(--muted); letter-spacing: .06em; }
+.hg-stages { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11.5px; font-weight: 700; color: var(--text); margin: 4px 0 2px; }
+.hg-stages i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+
+/* hydrograph, broadcast-compressed */
+.hg-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
+.hg-tile { --hg-c: var(--line); border: 1px solid var(--line); border-left: 4px solid var(--hg-c); border-radius: 8px; padding: 5px 8px; background: var(--panel); display: flex; flex-direction: column; }
+.hg-tile .hg-tl { font: 800 10px var(--font-body); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.hg-tile b { font: 800 20px var(--font-body); line-height: 1.15; color: var(--text); }
+.hg-tile b small { font-size: 12px; font-weight: 700; color: var(--muted); }
+.hg-tile .hg-tt { font-size: 11px; color: var(--muted); }
+.hg-axs { font-weight: 800; fill: var(--text); }
+.hg-nowdot { fill: var(--text); stroke: var(--panel); stroke-width: 1.5; }
+.hg-strip { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin: 4px 0 6px; }
+.hg-strip > div { --hg-c: transparent; text-align: center; padding: 3px 2px; border-radius: 6px; background: color-mix(in srgb, var(--text) 5%, transparent); border-bottom: 3px solid var(--hg-c); }
+.hg-strip b { display: block; font: 800 13px var(--font-body); color: var(--text); }
+.hg-strip span { display: block; font-size: 10px; color: var(--muted); white-space: nowrap; }
+.hg-key span:last-child { margin-left: auto; }
+
+/* rainfall at a clicked spot: a small popup in the app's panel style */
+.tx-rpop .maplibregl-popup-content { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 8px 26px 8px 10px; box-shadow: 0 6px 18px rgba(0,0,0,.35); font-family: var(--font-body); }
+.tx-rpop .maplibregl-popup-tip { border-top-color: var(--panel); border-bottom-color: var(--panel); }
+.tx-rpop .maplibregl-popup-close-button { color: var(--muted); font-size: 16px; }
+.tx-rpop-r { display: flex; flex-direction: column; }
+.tx-rpop-r + .tx-rpop-r { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.tx-rpop-r span { font-size: 11px; color: var(--muted); }
+.tx-rpop-r b { font: 800 18px var(--font-body); }
+.tx-rpop, .tx-rpop .maplibregl-popup-content, .tx-rpop .maplibregl-popup-tip { pointer-events: none; } /* clicks pass through to the map (a gauge under it stays clickable); MapLibre sets the content clickable, so it is overridden too */
+.tx-rpop .maplibregl-popup-close-button { pointer-events: auto; }
