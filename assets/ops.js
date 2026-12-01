@@ -135,6 +135,8 @@
     alerts.className = "alerts";
     alerts.hidden = true;
     document.body.prepend(header, nav, alerts);
+    /* phone: the tool row scrolls sideways; start it with the current tool in view */
+    requestAnimationFrame(() => { const cur = nav.querySelector('[aria-current="page"]'); if (cur && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = Math.max(0, cur.offsetLeft - (nav.clientWidth - cur.offsetWidth) / 2); });
     { const h = $("headline"); shellHeadline = h ? h.innerHTML : null; }
 
     const foot = document.createElement("footer");
