@@ -112,14 +112,17 @@
       boxes.push([r.left - cr.left - 24, r.top - cr.top - 24, r.right - cr.left + 24, r.bottom - cr.top + 24]);
     });
     const clean = (name) => String(name).normalize("NFKD").replace(/[^\x20-\x7e]/g, "").trim();
-    const features = [], anchors = [], phone = W < 700, max = phone ? 8 : 22, gap = phone ? 115 : 125, z = map.getZoom();
+    const features = [], anchors = [], phone = W < 700, z = map.getZoom(), dense = st.street, max = phone ? (dense ? 12 : 8) : dense ? 34 : 22, gap = phone ? (dense ? 85 : 115) : dense ? 92 : 125; // the model-map look plots a value at more places
     const visible = (lo, la) => { const p = map.project([lo, la]);
       return p.x > 24 && p.y > 20 && p.x < W - 24 && p.y < Hh - 20 && !boxes.some(([a,b,c,d]) => p.x >= a && p.x <= c && p.y >= b && p.y <= d) ? p : null;
     };
     const L = O.location, selected = SITES.find((s) => s[0] === st.selName), venue = selected || (st.view === "venue" && L ? [L.name, +L.lat, +L.lon] : null);
-    const add = (name, lo, la, pop, kind) => features.push({ type: "Feature", geometry: { type: "Point", coordinates: [lo, la] }, properties: { name: clean(name) || "Selected site", pop, kind } });
+    /* the value plotted under each name: the native cell at that place, this hour (the same value the inspector reads) */
+    const F = FIELDS[st.field], plot = (lo, la) => { const c = st.P && st.man && st.P.nearest(la, lo); if (!c) return ""; const r = valueAt(st.h, c[0], c[1]);
+      if (r.v == null || !Number.isFinite(r.v)) return ""; if (st.field.startsWith("ref") && r.v < 5) return ""; return r.v.toFixed(F.units === "in" ? 2 : 0); };
+    const add = (name, lo, la, pop, kind) => features.push({ type: "Feature", geometry: { type: "Point", coordinates: [lo, la] }, properties: { name: clean(name) || "Selected site", pop, kind, t: plot(lo, la) } });
     if (venue && visible(venue[2],venue[1])) add(venue[0],venue[2],venue[1],1e12,"venue");
-    const minPop = z < 6.3 ? 250000 : z < 7 ? 75000 : 15000;
+    const minPop = dense ? (z < 6.3 ? 40000 : z < 7 ? 20000 : 8000) : z < 6.3 ? 250000 : z < 7 ? 75000 : 15000;
     st.base.layers.places.features.filter((f) => f.properties.pop >= minPop).slice().sort((a,b) => b.properties.pop-a.properties.pop).forEach((f) => {
       if (anchors.length >= max) return;
       const [lo,la] = f.geometry.coordinates, p = visible(lo,la);
@@ -132,20 +135,19 @@
     const map = st.map;
     map.addSource("map-labels", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
     map.addLayer({ id: "place-labels", type: "symbol", source: "map-labels", layout: {
-      "text-field": ["get", "name"], "text-font": st.street ? SB.FONT : ["Open Sans Semibold"],
+      "text-field": ["case", ["!=", ["get", "t"], ""], ["format", ["get", "name"], { "font-scale": 0.82 }, "\n", {}, ["get", "t"], { "font-scale": 1.18 }], ["get", "name"]], "text-font": st.street ? SB.FONT : ["Open Sans Semibold"], "text-line-height": 1.05,
       "text-size": ["case", ["==", ["get", "kind"], "venue"], 11.5, [">=", ["get", "pop"], 250000], 13, 11.5],
       "symbol-sort-key": ["-", 0, ["get", "pop"]], "text-padding": 20,
       "text-variable-anchor": ["top", "right", "bottom", "left"], "text-radial-offset": 0.65,
       "text-max-width": 12, "text-allow-overlap": false, "text-ignore-placement": false,
     }, paint: { "text-color": css("--text", "#e8eaee"), "text-halo-color": css("--bg", "#0b0d12"), "text-halo-width": 1.5, "text-halo-blur": 0.3 } });
-    if (st.street) map.setFilter("place-labels", ["==", ["get", "kind"], "venue"]); // on the street map its own place names stand in for ours (as on the Threat Map)
     map.on("moveend", syncLabels); map.on("resize", syncLabels); syncLabels();
   }
 
   /* ---------- map, basemap and views ---------- */
   async function initMap() {
     /* the street map the Threat Map uses (assets/street-basemap.js); without it in 6 s, our own outline map below */
-    const street = SB ? await SB.load(themeName()) : null; st.street = !!street;
+    const street = SB ? await SB.load(themeName(), 6000, { variant: "model" }) : null; st.street = !!street;
     const map = new ML.Map({ container: "map", style: street || { version: 8, glyphs: new URL("assets/maps/fonts/open-sans-v1/{fontstack}/{range}.pbf", location.href).href.replace(/%7B/g, "{").replace(/%7D/g, "}"), sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": palette().land } }] },
       center: [-84.5, 39.1], zoom: 6.6, minZoom: 5, maxZoom: 9, attributionControl: false, dragRotate: false, pitchWithRotate: false, renderWorldCopies: false });
     map.touchZoomRotate.disableRotation(); map.addControl(new ML.NavigationControl({ showCompass: false }), "bottom-right");
@@ -170,11 +172,11 @@
     map.addLayer({ id: "mask", type: "fill", source: "mask", paint: { "fill-color": C.mask, "fill-opacity": C.maskOp } });
     map.addLayer({ id: "mask-edge", type: "line", source: "mask", paint: { "line-color": C.state, "line-width": 1, "line-dasharray": [2, 2], "line-opacity": 0.6 } });
     if (b.counties) map.addLayer({ id: "counties", type: "line", source: "counties", paint: { "line-color": C.county, "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.3, 9, 0.9], "line-opacity": 0.8 } });
-    SB.stateLines(map, themeName() === "light");
+    SB.stateLines(map, themeName() === "light", { strong: true });
     addMapLabels(); SB.stack(map, STACK); applyPalette();
     let swapping = 0;
-    window.addEventListener("ops:theme", async () => { const my = ++swapping, next = await SB.load(themeName()); if (my !== swapping) return;
-      if (next) { SB.swapTheme(map, next); SB.stateLines(map, themeName() === "light"); SB.stack(map, STACK); } applyPalette(); });
+    window.addEventListener("ops:theme", async () => { const my = ++swapping, next = await SB.load(themeName(), 6000, { variant: "model" }); if (my !== swapping) return;
+      if (next) { SB.swapTheme(map, next); SB.stateLines(map, themeName() === "light", { strong: true }); SB.stack(map, STACK); } applyPalette(); });
     map.on("render", drawLabels);
   }
   function addBasemap() {

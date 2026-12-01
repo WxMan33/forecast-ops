@@ -641,9 +641,9 @@
   function footprint() { const s = st.map && st.map.getSource("footprint"); if (s && st.mesh) s.setData({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: st.mesh.ring } }); }
   /* the street map the Threat Map uses (assets/street-basemap.js), in its order: model field → boundaries (street map's, its
      clearer state lines, our counties) → see-through roads → footprint and selection outlines → street labels → our values */
-  const STACK = { fills: ["hrrr"], boundaries: ["counties"], outlines: ["footprint", "sel"], labels: ["vals"] };
+  const STACK = { fills: ["hrrr"], boundaries: ["counties"], outlines: ["footprint", "sel"], labels: ["places", "vals"] };
   async function initMap(base, countyLines) {
-    const street = SB ? await SB.load(themeName()) : null; st.street = !!street; // without it in 6 s, our own outline map below
+    const street = SB ? await SB.load(themeName(), 6000, { variant: "model" }) : null; st.street = !!street; // without it in 6 s, our own outline map below
     const C = palette(), view = (Q.get("map") || "").split(",").map(Number), hasView = view.length === 3 && view.every(Number.isFinite);
     const map = new ML.Map({ container: "map", fadeDuration: 0, style: street || { version: 8, glyphs: new URL("assets/maps/fonts/open-sans-v1/{fontstack}/{range}.pbf", location.href).href.replace(/%7B/g, "{").replace(/%7D/g, "}"), sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": C.land } }] },
       center: hasView ? [view[1], view[0]] : [-97.5, 38.6], zoom: hasView ? view[2] : PHONE() ? 2.6 : 3.7, minZoom: 1.5, maxZoom: 10.5, attributionControl: false, dragRotate: false, pitchWithRotate: false, renderWorldCopies: false,
@@ -659,17 +659,22 @@
       map.addLayer({ id: "counties", type: "line", source: "counties", minzoom: 4.5, paint: { "line-color": C.county, "line-width": ["interpolate", ["linear"], ["zoom"], 4.5, 0.5, 9, 1.05], "line-opacity": ["interpolate", ["linear"], ["zoom"], 4.5, 0, 6, 0.78] } });
       map.addSource("sel", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addLayer({ id: "sel", type: "line", source: "sel", paint: { "line-color": "#ffffff", "line-width": 2 } });
+      /* city names (ours: the model map shows no street-map labels); a city with a plotted value is named in its value label */
+      map.addSource("places", { type: "geojson", data: { ...base.layers.places, features: [...base.layers.places.features, ...st.towns] } });
+      map.addLayer({ id: "places", type: "symbol", source: "places", filter: placeFilter,
+        layout: { "text-field": ["get", "name"], "text-font": SB.FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 3, 10.5, 8, 13], "symbol-sort-key": ["-", 0, ["get", "pop"]], "text-padding": 6, "text-max-width": 10 },
+        paint: { "text-color": getComputedStyle(document.body).getPropertyValue("--text").trim() || "#e8eaee", "text-halo-color": getComputedStyle(document.body).getPropertyValue("--bg").trim() || "#0b0d12", "text-halo-width": 1.4 } });
       map.addSource("vals", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addLayer({ id: "vals", type: "symbol", source: "vals",
         layout: { "text-field": ["case", ["==", ["get", "city"], 1], ["format", ["get", "n"], { "font-scale": 0.78 }, "\n", {}, ["get", "t"], { "font-scale": 1.12 }], ["get", "t"]],
           "text-font": SB.FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 3, 12, 8, 14.5], "text-allow-overlap": true, "text-ignore-placement": false, "text-line-height": 1.05, "text-max-width": 14 },
         paint: { "text-color": getComputedStyle(document.body).getPropertyValue("--text").trim() || "#e8eaee", "text-halo-color": getComputedStyle(document.body).getPropertyValue("--bg").trim() || "#0b0d12", "text-halo-width": 1.8 } });
-      SB.stateLines(map, themeName() === "light"); SB.stack(map, STACK);
+      SB.stateLines(map, themeName() === "light", { strong: true }); SB.stack(map, STACK);
       const repaint = () => { const P = palette(), cs = getComputedStyle(document.body); [["footprint", "line-color", "edge"], ["counties", "line-color", "county"]].forEach(([id, p, k]) => map.setPaintProperty(id, p, P[k]));
-        map.setPaintProperty("vals", "text-color", cs.getPropertyValue("--text").trim() || "#e8eaee"); map.setPaintProperty("vals", "text-halo-color", cs.getPropertyValue("--bg").trim() || "#0b0d12"); };
+        for (const id of ["vals", "places"]) { map.setPaintProperty(id, "text-color", cs.getPropertyValue("--text").trim() || "#e8eaee"); map.setPaintProperty(id, "text-halo-color", cs.getPropertyValue("--bg").trim() || "#0b0d12"); } };
       let swapping = 0;
-      window.addEventListener("ops:theme", async () => { const my = ++swapping, next = await SB.load(themeName()); if (my !== swapping) return;
-        if (next) { SB.swapTheme(map, next); SB.stateLines(map, themeName() === "light"); SB.stack(map, STACK); } repaint(); });
+      window.addEventListener("ops:theme", async () => { const my = ++swapping, next = await SB.load(themeName(), 6000, { variant: "model" }); if (my !== swapping) return;
+        if (next) { SB.swapTheme(map, next); SB.stateLines(map, themeName() === "light", { strong: true }); SB.stack(map, STACK); } repaint(); });
       if (window.ResizeObserver) { let t = null; new ResizeObserver(() => { clearTimeout(t); t = setTimeout(() => map.resize(), 60); }).observe(map.getContainer()); }
       res();
     }));

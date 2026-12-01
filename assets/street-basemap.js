@@ -33,10 +33,21 @@
     st.layers.forEach((l) => { l.metadata = { ...(l.metadata || {}), "fo:street": 1 }; }); // marks the street map's own layers (theme swaps)
     return st;
   }
-  async function load(theme, ms = 6000) {
+  /* the model-map look (Maps page and the Event Manager map): a plain land tone, water, interstates and nothing else from the
+     street map; the page draws its own state and county lines, city names and the values plotted at the major cities */
+  function modelTune(st, theme) {
+    tune(st, theme);
+    const dark = theme === "dark";
+    st.layers = st.layers.filter((l) => l.type === "background" || (l.type === "fill" && l["source-layer"] === "water"));
+    st.layers.push({ id: "fo-interstate", type: "line", source: "openmaptiles", "source-layer": "transportation", minzoom: 4, filter: ["all", ["==", ["get", "class"], "motorway"], ["!=", ["get", "ramp"], 1]],
+      layout: { "line-join": "round", "line-cap": "round" },
+      paint: { "line-color": dark ? "#9aa5b3" : "#4a5361", "line-opacity": dark ? 0.6 : 0.7, "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.5, 7, 1, 10, 1.8] }, metadata: { "fo:street": 1 } });
+    return st;
+  }
+  async function load(theme, ms = 6000, { variant = "street" } = {}) {
     const c = typeof AbortController === "function" ? new AbortController() : null, timer = setTimeout(() => c && c.abort(), ms);
     try { const r = await fetch(URLS[theme === "dark" ? "dark" : "light"], c ? { signal: c.signal } : {}); if (!r.ok) throw Error("HTTP " + r.status);
-      const j = await r.json(); if (!j || !j.layers || !j.sources || !j.sources.openmaptiles) throw Error("not a style"); return tune(j, theme === "dark" ? "dark" : "light"); }
+      const j = await r.json(); if (!j || !j.layers || !j.sources || !j.sources.openmaptiles) throw Error("not a style"); const t = theme === "dark" ? "dark" : "light"; return variant === "model" ? modelTune(j, t) : tune(j, t); }
     catch (e) { return null; } finally { clearTimeout(timer); }
   }
   const isStreet = (l) => !!(l && l.metadata && l.metadata["fo:street"]);
@@ -45,29 +56,31 @@
   const ROAD_OPACITY = ["interpolate", ["linear"], ["zoom"], 4, 0.25, 7, 0.45, 10, 0.7, 13, 0.85]; // threats.js stackOurLayers
 
   /* clearer state lines than the street map's own (threats.js baseLines: "hu-state", from the same vector tiles) */
-  function stateLines(map, light) {
-    const col = light ? "#52606d" : "#b8c2cc";
-    if (!map.getLayer("hu-state")) map.addLayer({ id: "hu-state", type: "line", source: "openmaptiles", "source-layer": "boundary", minzoom: 3, filter: ["all", ["==", ["get", "admin_level"], 4], ["!=", ["get", "maritime"], 1]],
-      paint: { "line-color": col, "line-opacity": 0.85, "line-width": ["interpolate", ["linear"], ["zoom"], 3, 0.8, 8, 1.8] } });
-    else map.setPaintProperty("hu-state", "line-color", col);
+  /* strong: the model-map look, with firm state and country lines (country: admin_level 2) */
+  function stateLines(map, light, { strong = false } = {}) {
+    const col = strong ? (light ? "#1d232b" : "#e6eaf0") : light ? "#52606d" : "#b8c2cc";
+    const add = (id, level, w) => { if (!map.getLayer(id)) map.addLayer({ id, type: "line", source: "openmaptiles", "source-layer": "boundary", minzoom: level === 2 ? 0 : 3, filter: ["all", ["==", ["get", "admin_level"], level], ["!=", ["get", "maritime"], 1]],
+      layout: { "line-join": "round" }, paint: { "line-color": col, "line-opacity": strong ? 0.95 : 0.85, "line-width": ["interpolate", ["linear"], ["zoom"], 3, w[0], 8, w[1]] } }); else map.setPaintProperty(id, "line-color", col); };
+    add("hu-state", 4, strong ? [1, 2.2] : [0.8, 1.8]);
+    if (strong) add("hu-country", 2, [1.4, 2.8]);
   }
   /* put every layer in the forecaster's order. ours = { fills, boundaries, outlines, labels }: our own layer ids per group */
   function stack(map, ours) {
-    const layers = map.getStyle().layers, have = (id) => !!map.getLayer(id), mine = new Set([].concat(ours.fills || [], ours.boundaries || [], ours.outlines || [], ours.labels || [], ["hu-state"]));
+    const layers = map.getStyle().layers, have = (id) => !!map.getLayer(id), mine = new Set([].concat(ours.fills || [], ours.boundaries || [], ours.outlines || [], ours.labels || [], ["hu-state", "hu-country"]));
     const street = layers.filter((l) => isStreet(l));
     const base = street.filter((l) => l.type !== "symbol" && !isBoundary(l) && !isRoad(l)).map((l) => l.id);
     const order = [
       ...layers.filter((l) => !isStreet(l) && !mine.has(l.id) && l.type === "background").map((l) => l.id),
       ...base,
       ...(ours.fills || []),
-      ...street.filter(isBoundary).map((l) => l.id), "hu-state", ...(ours.boundaries || []),
+      ...street.filter(isBoundary).map((l) => l.id), ...(ours.boundaries || []), "hu-state", "hu-country",
       ...street.filter(isRoad).map((l) => l.id),
       ...(ours.outlines || []),
       ...street.filter((l) => l.type === "symbol").map((l) => l.id),
       ...(ours.labels || []),
     ].filter(have);
     for (const id of order) map.moveLayer(id); // each to the top in turn: the list becomes the stack
-    for (const l of street) if (isRoad(l)) map.setPaintProperty(l.id, "line-opacity", ROAD_OPACITY);
+    for (const l of street) if (isRoad(l) && l.id !== "fo-interstate") map.setPaintProperty(l.id, "line-opacity", ROAD_OPACITY); // the model map's interstates keep their own firm line
   }
   /* light/dark: both styles share tiles, fonts and icons, so only the street map's layers are swapped (our layers, including a
      custom WebGL layer, stay where they are) */
@@ -76,6 +89,6 @@
     const first = map.getStyle().layers[0];
     for (const l of next.layers) map.addLayer(l, first && first.id);
   }
-  const api = { URLS, FONT, tune, load, stack, swapTheme, stateLines, isStreet, isBoundary, isRoad };
+  const api = { URLS, FONT, tune, modelTune, load, stack, swapTheme, stateLines, isStreet, isBoundary, isRoad };
   if (typeof module === "object" && module.exports) module.exports = api; else root.StreetBasemap = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
