@@ -733,9 +733,21 @@
     if (!S.counties || countiesAsked || map.getZoom() < 4.3) return; countiesAsked = true;
     Promise.all([getJSON("assets/geo/county-lines.json"), getJSON("assets/geo/county-labels.json")]).then(([l, n]) => { map.getSource("cnty-lines").setData(l); map.getSource("cnty-labels").setData(n); }).catch(() => { countiesAsked = false; });
   }
-  function radarBeforeLayer() {
-    const aboveRadar = ["hu-state-case", "hu-state", "states", "cnty-case", "cnty-lines", "outlook-fill"];
-    return map.getStyle().layers.find((layer) => aboveRadar.includes(layer.id))?.id;
+  /* political boundaries: the street map's country and state lines (CARTO "boundaries", OpenMapTiles "boundary") and ours */
+  const OUR_BOUNDS = ["hu-state-case", "hu-state", "states", "cnty-case", "cnty-lines"];
+  const isBoundary = (l) => OUR_BOUNDS.includes(l.id) || (!OUR.includes(l.id) && l.type === "line" && /^boundar(y|ies)$/.test(l["source-layer"] || ""));
+  /* radar goes on top of every fill, directly under the political boundaries */
+  function radarBeforeLayer() { return map.getStyle().layers.find(isBoundary)?.id; }
+  /* the stack, bottom to top (the forecaster's order): colour fills (alerts, outlooks, winter, smoke, fire, aviation guidance) →
+     radar and rainfall → political boundaries → outlines and markers → labels (everything from the highlight layer up stays as is) */
+  function stackOurLayers() {
+    if (!map.getLayer("hl")) return;
+    const st = map.getStyle(), top = st.layers.findIndex((l) => l.id === "hl"), below = st.layers.slice(0, top);
+    const ours = (l) => OUR.includes(l.id) && l.id !== "lakes" && !["cities"].includes(l.id), isFill = (l) => l.type === "fill" || (l.type === "raster" && !["radar", "rain-obs", "rain-fcst"].includes(l.id));
+    for (const l of below) if (ours(l) && isFill(l)) map.moveLayer(l.id, "hl");
+    for (const id of ["rain-obs", "rain-fcst", "radar"]) if (map.getLayer(id)) map.moveLayer(id, "hl");
+    for (const l of below) if (isBoundary(l)) map.moveLayer(l.id, "hl");
+    for (const l of below) if (ours(l) && !isFill(l) && !isBoundary(l) && !["radar", "rain-obs", "rain-fcst"].includes(l.id)) map.moveLayer(l.id, "hl");
   }
   /* our hazard fills and lines go under the basemap's labels (towns and streets stay readable); our own labels stay on top */
   function orderOverBase() {
@@ -746,18 +758,7 @@
     if (!firstLabel) return;
     for (const l of st.layers) if (OUR.includes(l.id) && (l.type !== "symbol" || l.id === "cnty-labels")) map.moveLayer(l.id, firstLabel.id);
     for (const id of ["hu-state-case", "hu-state"]) if (map.getLayer(id)) map.moveLayer(id, map.getLayer("cnty-case") ? "cnty-case" : firstLabel.id); // above alert fills, below the other boundary lines
-    if (map.getLayer("radar")) {
-      map.moveLayer("radar", radarBeforeLayer());
-      for (const id of ["rain-obs", "rain-fcst"]) if (map.getLayer(id)) map.moveLayer(id, "radar");
-    }
-    /* political boundaries draw over radar and over every colour fill (alerts, outlooks, winter, smoke, fire), under our outlines,
-       labels and markers: the street map's own country and state lines (CARTO "boundaries", OpenMapTiles "boundary"), then our
-       state lines (with their casing) and county lines, all moved to just under the highlight layer */
-    const top = map.getLayer("hl") ? "hl" : radarBeforeLayer();
-    if (top) {
-      for (const l of map.getStyle().layers) if (!OUR.includes(l.id) && l.type === "line" && /^boundar(y|ies)$/.test(l["source-layer"] || "") && !/^hu-state/.test(l.id)) map.moveLayer(l.id, top);
-      for (const id of ["hu-state-case", "hu-state", "cnty-case", "cnty-lines"]) if (map.getLayer(id)) map.moveLayer(id, top);
-    }
+    stackOurLayers();
   }
   /* clearer state lines and county lines from zoom 6 (the basemap's own county lines start at zoom 9) */
   function baseLines() {
@@ -879,7 +880,7 @@
          keeps map labels from landing on it */
       L({ id: "pin-guard", type: "symbol", source: "pin-guard", layout: { "text-field": ["get", "t"], "text-font": FONT, "text-size": 12, "text-anchor": "top", "text-offset": [0, -0.9], "text-line-height": 1.6, "text-max-width": 30, "text-allow-overlap": true, "text-ignore-placement": false, "symbol-sort-key": -10 }, paint: { "text-opacity": 0 } });
       L({ id: "cnty-labels", type: "symbol", source: "cnty-labels", minzoom: 7.5, layout: { "text-field": ["get", "n"], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 7.5, 10, 11, 12], "text-transform": "uppercase", "text-letter-spacing": 0.08, "text-max-width": 8, "symbol-sort-key": 1 }, paint: { "text-color": p.muted, "text-halo-color": p.halo, "text-halo-width": 1.4, "text-opacity": 0.85 } });
-      if (carto) { for (const id of ["lakes", "states", "cities"]) map.setLayoutProperty(id, "visibility", "none"); baseLines(); orderOverBase(); }
+      if (carto) { for (const id of ["lakes", "states", "cities"]) map.setLayoutProperty(id, "visibility", "none"); baseLines(); orderOverBase(); } else stackOurLayers(); // the outline map: the same stack
       map.on("moveend", ensureCounties); map.on("moveend", ensureGauges); map.on("moveend", syncZoneArea); map.on("error", (e) => { const id = e && e.sourceId; if (id === "rain-obs" || id === "rain-fcst") { R[id === "rain-obs" ? "obs" : "fcst"].tileErr = Date.now(); rainSoon(); } }); /* a rainfall image that didn't load is named in the source list */ map.on("moveend", () => { if (gaugeRow && gaugeRow !== (gaugeWarn() ? "on" : "off")) drawAll(); }); // a flood warning came into or left the view // the street map has its own water, borders and places
       ready = true; drawAll();
     });
@@ -1700,7 +1701,7 @@
       rainMeta(k); rainLegend(k); r.state = rainStateOf(k);
       if (!r.meta || r.state === "failed") { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "none"); continue; }
       const url = k === "obs" ? Live.MRMS_TILE_URL(S.rain.win, Date.parse(r.meta.end)) : Live.WPC_TILE_URL(fcstPeriod(), Date.parse(r.meta.issued)); // a new window or issuance is a new URL
-      const before = map.getLayer("radar") ? "radar" : map.getLayer("outlook-fill") ? "outlook-fill" : undefined;
+      const before = map.getLayer("radar") ? "radar" : radarBeforeLayer(); // with radar: under it; without: on top of the fills, under the boundaries
       if (!map.getSource(id)) { map.addSource(id, { type: "raster", tiles: [url], tileSize: 256, attribution: k === "obs" ? "NOAA MRMS rainfall" : "NOAA WPC rainfall forecast" }); map.addLayer({ id, type: "raster", source: id, paint: { "raster-opacity": k === "obs" ? 0.75 : 0.6, "raster-fade-duration": 0 } }, before); }
       else if (r.tiles !== url) { map.getSource(id).setTiles([url]); r.tileErr = 0; }
       r.tiles = url; map.setLayoutProperty(id, "visibility", "visible");
