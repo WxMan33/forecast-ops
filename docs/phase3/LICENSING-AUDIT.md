@@ -1,392 +1,486 @@
-# Forecast Ops: commercial-licensing audit
+# Forecast Ops: commercial-licensing audit (revision 2)
 
-- **Repository:** WxMan33/forecast-ops, checkout at `/home/user/fo-audit2`
-- **Code reviewed:** the worktree's HEAD is `7bfaf66` on `claude/phase3-review`. That is one commit after the briefed `4521ed6e` (beta-previews). The extra commit adds only `tools/threats-scenario-review.js`, and `tools/threats-heat-cold-check.js` is untracked. Neither file adds a runtime service, so the findings apply to `4521ed6e`.
-- **Reviewed on:** 2026-12-01. Every "Reviewed" date below is this date.
-- **Changes made:** none. No code or services were modified.
+- **Repository:** WxMan33/forecast-ops, checkout at `/home/user/fo-audit2`.
+- **Code reviewed:** the worktree's HEAD is `7bfaf66` on `claude/phase3-review`. That is one commit after the briefed `4521ed6e` (beta-previews). The extra commit adds only `tools/threats-scenario-review.js`, and `tools/threats-heat-cold-check.js` is untracked. Neither changes runtime services, so the findings apply to `4521ed6e`.
+- **Reviewed:** 2026-12-01. Every "reviewed" date below is this date.
+- **Changes made:** none. No code or services were changed.
 
-> **Source-verification caveat (read first).** This session's network allowlist blocked several publishers' own sites, including open-meteo.com, operations.osmfoundation.org and weather-gov.github.io. After repeated blocks I stopped requesting new hosts. Each source is therefore marked with one of three labels:
-> - **[F]**: fetched first-hand from the publisher's page, or from the publisher's own source repository on GitHub. That covers OpenFreeMap, Open-Meteo's website source, Open-Meteo's README, IEM's site source, Natural Earth and the Archivo OFL.
-> - **[S]**: wording taken from search-engine excerpts of the publisher's official page. Each [S] item cites the official URL, but its exact wording needs a first-hand check.
-> - **[R]**: read from the licence files in the repository.
->
-> **Re-run with these hosts allowed:** open-meteo.com, operations.osmfoundation.org, locationiq.com, docs.airnowapi.org, rcc-acis.org, aa.usno.navy.mil, weather.gov, aviationweather.gov, developers.cloudflare.com, docs.github.com and developers.google.com. That would turn every [S] into [F].
+## 0. Evidence rules
+
+- **Verified** means I read the publisher's own page or document first-hand. The route is named:
+  - **live**: the publisher's live URL.
+  - **source**: the publisher's own source repository for that page, e.g. the Open-Meteo website repo or the OSMF operations website repo.
+  - **API metadata**: the publisher's own service metadata, e.g. ArcGIS item `licenseInfo`.
+  - **repo licence file**: a licence file inside this repository.
+- **Provisional (unverified)** means anything else: search-engine excerpts, third-party summaries, my own inference, or estimates. Search excerpts are never treated as evidence of rights.
+- Verdicts that rest on provisional evidence carry the word **Provisional**.
+- Archived copies: web.archive.org could not be reached from this session, so no archived copy was used.
+- **Costs** are marked **(verified price)** only where I read the publisher's pricing page or pricing source first-hand. All other figures are **(estimate)**.
 
 ---
 
 ## 1. Inventory: what is actually called
 
-Calls are split three ways:
+This section is unchanged from revision 1, with small corrections. Calls fall into three groups:
 
-- **Runtime (browser):** `fetch` or tile requests made from each visitor's browser. Traffic grows with every end user.
-- **Runtime (server):** Cloudflare Pages Functions under `functions/api/*`. These forward and cache upstream requests with the User-Agent `(forecast-ops, github.com/WxMan33/forecast-ops)`, so upstream load is roughly bounded by cache TTLs rather than by the number of users.
-- **Build/CI:** `tools/*` and `.github/workflows/*`, which run on a schedule or by hand. Upstream load is fixed and does not grow with users.
+- **Browser:** called from every visitor's browser, so load grows with page views.
+- **Server:** called through the Cloudflare Pages Functions in `functions/api/{nws,spc,wpc,awc,faa,smoke,mrms,gtg,ifi}`. These send User-Agent `(forecast-ops, github.com/WxMan33/forecast-ops)` and cache results, so upstream load is bounded by cache TTLs.
+- **Build:** called by `tools/` scripts and GitHub Actions.
 
-### 1a. Data services and APIs called at runtime
+**Runtime calls.** The "Where" column shows the main code file(s) or path; it is not a complete list of callers.
 
-| Service | Where in code | Mode |
+| Service | Where | Mode |
 |---|---|---|
-| NWS API `api.weather.gov` (points, gridpoints, alerts, products CLI/PNS, zones) | `assets/ops.js`, `ops-data.js`, `almanac.js`, `beta-ui.js`, `threats-live.js`, `threats-feeds.js`, `climate-station.js`; `functions/api/nws` | Browser (direct) **and** server (forwarder) |
-| SPC (`www.spc.noaa.gov`): outlooks, MDs, watches, fire wx, storm-report CSV | `threats-feeds.js`, `threats-live.js`; `functions/api/spc` | Browser + server |
-| WPC ERO GeoJSON (`www.wpc.ncep.noaa.gov`) | `functions/api/wpc`, `threats-live.js` | Server (browser fallback) |
-| NOAA `mapservices.weather.noaa.gov` (radar base reflectivity, MRMS QPE, NDGD smoke, NHC summary, WPC QPF/precip hazards/WSSI-P, SPC MD) | `threats-feeds.js` | Browser |
-| MRMS PrecipFlag GRIB (`mrms.ncep.noaa.gov`) | `functions/api/mrms`, `threats-radar.js` | Server |
-| NOMADS DAFS GTG/IFI GRIB (`nomads.ncep.noaa.gov`) | `functions/api/gtg`, `functions/api/ifi` | Server (byte ranges) |
-| NWPS gauges (`api.water.noaa.gov/nwps/v1`) | `threats-feeds.js` | Browser |
-| NESDIS HMS smoke KML (`satepsanone.nesdis.noaa.gov`) | `functions/api/smoke`, `threats-feeds.js` | Server |
-| AWC Data API METAR/TAF (`aviationweather.gov/api/data`) | `functions/api/awc` | Server |
-| FAA NAS Status (`nasstatus.faa.gov/api/airport-events`, `operations-plan`) | `functions/api/faa` | Server |
-| AirNow `files.airnowtech.org` reportingarea.dat | `functions/api/smoke`, `threats-live.js` | Server (browser fallback) |
-| AirNow on ArcGIS Online (`services.arcgis.com/cJ9YHowT8TU7DUyn/...` "Air Now Current Monitor Data Public", "AirNow National AQI Forecast") | `threats-feeds.js` | Browser |
-| NIFC WFIGS perimeters/incidents (`services3.arcgis.com/T4QMspbfLg3qTGWY/...`) | `threats-feeds.js` | Browser |
-| IEM (Iowa State): MRMS `lcref` and HRRR `refp_` radar PNG composites; LSR GeoJSON; `p.php` product text | `threats-radar.js`, `threats-feeds.js` | Browser |
+| NWS API `api.weather.gov` | `ops.js`, `ops-data.js`, `almanac.js`, `beta-ui.js`, `threats-live.js`, `threats-feeds.js`, `climate-station.js`; `/api/nws` | Browser (direct) and server |
+| SPC outlooks, MDs, watches, fire weather, storm-report CSV | `threats-feeds.js`, `threats-live.js`; `/api/spc` | Browser and server |
+| WPC ERO GeoJSON | `/api/wpc` (browser fallback) | Server |
+| NOAA `mapservices.weather.noaa.gov` (radar, MRMS QPE, NDGD smoke, NHC, WPC QPF/WSSI-P, SPC MD) | `threats-feeds.js` | Browser |
+| MRMS PrecipFlag (`mrms.ncep.noaa.gov`) | `/api/mrms` | Server |
+| NOMADS DAFS GTG/IFI | `/api/gtg`, `/api/ifi` | Server |
+| NWPS (`api.water.noaa.gov/nwps/v1`) | `threats-feeds.js` | Browser |
+| NESDIS HMS smoke KML | `/api/smoke` | Server |
+| AWC Data API METAR/TAF | `/api/awc` | Server |
+| FAA NAS Status `/api/airport-events`, `/api/operations-plan` | `/api/faa` | Server |
+| AirNow `files.airnowtech.org/airnow/today/reportingarea.dat` | `/api/smoke` (browser fallback) | Server |
+| AirNow EPA ArcGIS layers (owner `OAR_OSAP_EPA`) | `threats-feeds.js` | Browser |
+| NIFC WFIGS ArcGIS layers (owner `NIFC_Authoritative`) | `threats-feeds.js` | Browser |
+| IEM radar/HRRR PNG composites, LSR GeoJSON, `p.php` text | `threats-radar.js`, `threats-feeds.js` | Browser |
 | ACIS `data.rcc-acis.org/StnData` | `almanac.js`, `record-watch.js`, `climate-station.js` | Browser |
-| Open-Meteo forecast, ensemble, geocoding and `/data/.../meta.json` | `ops-core.js`, `ops-data.js`, `ops.js`, `blend.js` (via ops-core), `broadcast-pop.js`, `airport-visibility.js`, `almanac.js` | Browser. This is the core of Model Blend, Event Manager hourly and Almanac timezone. |
-| Nominatim `nominatim.openstreetmap.org/search` | `venue-search.js` (fallback provider), `ops.js` | Browser, user-initiated, at most 1 req per 1.1 s per browser, 30-day local cache |
-| LocationIQ `us1.locationiq.com/v1/search` (token `pk.373d…` restricted to `forecast-ops-beta.pages.dev`) | `venue-search.js`, `beta-config.js` | Browser, user-initiated, 48 h cache |
-| OpenFreeMap styles/tiles (`tiles.openfreemap.org`, Positron/Dark) | `threats.js`, `street-basemap.js`, `venue-search.js`, `severe-research.js` | Browser |
-| USNO API (`aa.usno.navy.mil/api/rstt/oneday`, `/api/moon/phases/date`) | `almanac.js` | Browser |
-| Google Fonts CSS (Archivo, Archivo Black) | every `*.html` | Browser |
-| Google Identity Services and Calendar API v3 (`calendar.events.readonly`, `calendar.calendarlist.readonly`) | `calendar-import.js`, `beta-config.js` | Browser, opt-in |
-| Google Apps Script web app (owner's beta analytics collector) | `beta-config.js`, `beta-analytics.js` | Browser |
-| Owner-hosted data: `raw.githubusercontent.com/WxMan33/forecast-ops/main/feeds/*.json` and `assets/severe-daily/`; `wxman33.github.io/forecast-ops-maps/data`; `pub-d40aeef…r2.dev/data` (Cloudflare R2 dev URL) | `ops-data.js`, `skywatch.js`, `severe-research.js`, `threats-live.js`, `maps.js`, `maps-conus.js`, `trend-archive-ui.js` | Browser |
-| GitHub REST `api.github.com/repos/.../contents` | `verify-ui.js` | Browser (verify page) |
+| Open-Meteo forecast (6 deterministic models per Blend view), **ensemble** (ECMWF ENS, GEFS, RRFS ens; Winter), geocoding, meta | `ops-core.js`, `ops-data.js`, `ops.js`, `broadcast-pop.js`, `airport-visibility.js`, `almanac.js` | Browser |
+| Nominatim search (fallback) | `venue-search.js`, `ops.js` | Browser, user-started, ≤1 per 1.1 s per browser, 30-day cache |
+| LocationIQ search (token restricted to `forecast-ops-beta.pages.dev`) | `venue-search.js`, `beta-config.js` | Browser, user-started, 48 h cache |
+| OpenFreeMap Positron/Dark | `threats.js`, `street-basemap.js`, `venue-search.js`, `severe-research.js` | Browser |
+| USNO API (`rstt/oneday`, `moon/phases/date`) | `almanac.js` | Browser |
+| Google Fonts CSS (Archivo, Archivo Black) | all `*.html` | Browser |
+| Google Identity Services and Calendar API (read-only scopes) | `calendar-import.js` | Browser, opt-in |
+| Google Apps Script (owner's analytics collector) | `beta-analytics.js`, `beta-config.js` | Browser |
+| Owner data: `raw.githubusercontent.com/WxMan33/forecast-ops/main/...`, `wxman33.github.io/forecast-ops-maps/data`, `pub-…r2.dev/data` | `ops-data.js`, `skywatch.js`, `severe-research.js`, `threats-live.js`, `maps*.js`, `trend-archive-ui.js` | Browser |
+| `api.github.com` contents | `verify-ui.js` | Browser (verify page only) |
 
-**Third-party content inside owner-hosted data:**
+**Build/CI calls:**
 
-- `feeds/iss-cincinnati.json`: NASA ISS sightings, scraped by `tools/refresh-astronomy.js`.
-- `feeds/rrfs-cvg.json`: NOAA RRFS via NODD/AWS.
-- `feeds/insights/*`: ACIS and NCEI.
-- `assets/severe-daily/*`: products derived from HRRR and NCEI.
-- `forecast-ops-maps` and R2 data: HRRR, RRFS and NBM from NOAA NODD, plus **ECMWF IFS open data**. These are produced in a separate repository that this audit did not cover.
+- NOAA NODD on S3 (HRRR, RRFS, NBM): `tools/severe/*`, `tools/rrfs-point.py`
+- NCEI Storm Events and Access Data Service
+- NASA `iss-sts.hqmce.nasa.gov` (4×/day, republished as `feeds/iss-cincinnati.json`)
+- `tools/capture-*.py` fixtures: NHC, NIFC, SPC, WPC, HMS, AirNow
+- IEM `mtarchive` test fixtures
+- The separate `forecast-ops-maps` pipeline (HRRR, RRFS, NBM, **ECMWF open data**) was not in this checkout.
 
-### 1b. Build/CI-only fetches (GitHub Actions and tools)
+**Links only.** These are opened by the user; nothing is fetched or embedded:
 
-| Fetch | Used by |
-|---|---|
-| NOAA NODD on AWS S3 (`noaa-hrrr-bdp-pds`, `noaa-rrfs-ops-pds`, `noaa-nbm-grib2-pds`) | `tools/severe/*` in the severe-* workflows; `tools/rrfs-point.py` in `rrfs-point.yml` (every 2 h) |
-| NCEI Storm Events CSV and NCEI Access Data Service | `tools/severe/labels.py`, `tools/build-insights.js` |
-| NASA `iss-sts.hqmce.nasa.gov` city sightings HTML | `tools/refresh-astronomy.js` in `astronomy.yml` (4×/day) |
-| NHC GIS archive, NIFC, SPC fire shapefiles, WPC WSSI-P, HMS, AirNow archives | `tools/capture-*.py` (manual test fixtures) |
-| IEM `mtarchive.geol.iastate.edu` and other `mesonet.agron.iastate.edu` endpoints | `tools/threats-*-check.js` (test fixtures) |
-| Private GitHub release archives (owner's) | `tools/severe/guidance_archive.py`, `stage_report_source.py` |
+- weather.gov event pages and `wxhistory/*.PNG`. These are link targets in `cincinnati-weather-history.js`, not `<img>` sources.
+- data.nadocast.com, nasa.gov/spot-the-station.
+- WCPO, WLWT, Bengals, nkyviews, StoryMaps, Cincinnati Library, Ohio Memory, Oregon News, ND archives, Newport Beach Library, USGS, NOAA repository, MRCC, loc.gov, imo.net, calendar.google.com.
 
-### 1c. Hyperlinks only (opened by the user; nothing fetched or embedded)
+**Shipped assets:**
 
-- forecast.weather.gov, alerts.weather.gov, airquality.weather.gov, www.weather.gov/iln/* event pages
-- www.weather.gov/images/iln/wxhistory/*.PNG (these are link targets in `cincinnati-weather-history.js`, **not** `<img>` sources), NHC, OSPO HMS, water.noaa.gov, mrms.nssl.noaa.gov, airnow.gov, data-nifc.opendata.arcgis.com, aviationweather.gov GFA pages
-- `http://data.nadocast.com/viewer.html` (severe.html), nasa.gov/spot-the-station
-- History links: cincinnatilibrary (apps/digital), ohiomemory.org, oregonnews.uoregon.edu, wcpo.com, wlwt.com, bengals.com, nkyviews.com, storymaps.arcgis.com, archives.nd.edu, archive.newportbeachlibrary.org, pubs.usgs.gov, repository.library.noaa.gov, mrcc.purdue.edu, loc.gov, imo.net, calendar.google.com (an "add to calendar" link)
-
-**Not in shipped runtime code:** `googletagmanager`, `facebook`, `bootstrapcdn`, `fox19`, `local12` and `gray.tv` appear only in `docs/`, `tests/` and `verify/` fixtures.
-
-### 1d. Shipped third-party assets
-
-| Asset | Licence / rights | Licence file shipped? |
-|---|---|---|
-| `assets/vendor/maplibre-gl-4.7.1.js/.css` | BSD-3-Clause | Yes: `maplibre-gl-LICENSE.txt`; JS banner retained [R] |
-| `assets/vendor/chart.umd-4.4.1.js` | MIT | Yes: `chart.js-LICENSE.md`; banner retained [R] |
-| d3-array 3.2.4, d3-contour 4.0.2, d3-delaunay 6.0.4 (+ delaunator ISC, robust-predicates Unlicense) | ISC / Unlicense | Yes: four LICENSE files [R] |
-| `assets/maps/fonts/open-sans-v1/Open Sans Semibold/0-255.pbf` (MapLibre demotiles glyphs from openmaptiles/fonts) | Apache-2.0 | Yes: `LICENSE.txt` plus provenance README [R] |
-| `assets/maps/basemap*.json`, `conus-detail.geojson.gz`, `tristate-boundaries.json`, `assets/geo/county-*.json` | us-atlas 3.0.1 (ISC; US Census boundaries, public domain); Natural Earth (public domain [F]); GeoNames cities via all-the-cities 3.1.0 (**CC BY 4.0**) | `us-atlas-LICENSE` yes [R]. No GeoNames/Natural Earth file, but on-map credit is shown (`maps.js:154`, `maps-conus.js:652`). |
-| `assets/history/cincinnati-flood-1913-bain.jpg` | Library of Congress, Bain News Service, 1913: "No known restrictions on publication" [S] | Credit shown in caption (`almanac.js:152`) |
-| `assets/icon.svg` | Owner's own (no third-party markers) | n/a |
-| Google Fonts Archivo / Archivo Black (loaded remotely, not shipped) | SIL OFL 1.1 [F] | n/a |
-| `assets/radar-palettes.json` | Derived by `tools/radar-palette-derive.js` from IEM/NWS imagery | n/a. Colour scales are not generally copyrightable. Low risk. |
-
-**Dev/CI-only (not distributed to users):**
-
-- Playwright 1.48.2 (`npm install --no-save` in workflows; Apache-2.0)
-- Python: numpy, scipy, shapely, scikit-learn, joblib, threadpoolctl (BSD-family); eccodes (Apache-2.0)
-
-There is no `package.json`. These licence identifiers are from upstream package metadata and were not re-fetched in this review. None of these tools is shipped, so none needs an in-app notice.
-
-**Not covered:** the repository has **no top-level LICENSE** for the owner's own code. That is the owner's decision; it is relevant when sharing the code with customers.
+- MapLibre GL 4.7.1 (BSD-3), Chart.js 4.4.1 (MIT), d3-array, d3-contour and d3-delaunay (ISC; delaunator ISC; robust-predicates Unlicense). LICENSE files are in `assets/vendor`.
+- Open Sans Semibold glyph PBF (Apache-2.0; `LICENSE.txt` and provenance README shipped).
+- Basemap JSON from us-atlas 3.0.1 (ISC, licence file shipped), Natural Earth, and GeoNames via all-the-cities.
+- `assets/history/cincinnati-flood-1913-bain.jpg`, a Library of Congress Bain photo. This is the only embedded third-party image.
+- `assets/icon.svg` is the owner's own.
+- Dev/CI only: Playwright and Python packages (numpy, scipy, shapely, scikit-learn, joblib, threadpoolctl, eccodes). These are not distributed.
+- The repository has no top-level LICENSE for the owner's code.
 
 ---
 
 ## 2. At-a-glance table
 
-**Column meanings:**
+**Column notes:**
 
-- **Free commercial?** answers "free for commercial use" (a licence question) separately from "free access with usage limits" (an operational question).
-- **Scales?** means: does the current set-up scale to a growing commercial customer base? Browser-side calls multiply with every end-user browser.
+- "Free commercial?" is the licence question.
+- "Usage limits" covers access limits: rate limits, caps, fair use and revocable keys.
+- **Scales?** asks: does the current set-up scale to a growing commercial customer base? Browser-side calls grow with every end-user browser.
 
-| # | Service | Used for / where | Runtime or link | Commercial use | Attribution | Redistribution / caching | Rate limits / key / subscription | Scales? | Verdict | Source (reviewed 2026-12-01) |
-|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | **Open-Meteo** forecast/ensemble/geocoding API | Model Blend, Event Manager hourly, Almanac TZ, broadcast PoP, airport visibility (`ops-core.js` etc.) | Browser | **No on free API.** "Websites or apps that have subscriptions or display advertisements" and "Commercial products" are commercial [F] | CC BY 4.0 with a link next to the data [F]. Footer has it (`ops.js:151`); briefing/event panels say "Open-Meteo (CC BY 4.0)" | CC BY 4.0 data, redistributable with credit | Free: <10,000/day, 5,000/h, 600/min per IP and app; 300k/month [F]. Paid needs an API key | **Only with paid plan or self-hosting** | **Not OK for commercial** | github.com/open-meteo/open-meteo-website `src/routes/en/terms`, `pricing`, `licence` [F]; open-meteo.com/en/terms (blocked) |
-| 2 | **Nominatim** (OSMF public server) | Venue search fallback (`venue-search.js`) | Browser, user-initiated | Policy text not fetched; it governs *use of the server*, data is ODbL | "© OpenStreetMap contributors" shown (`venue-search.js` attribution) | Caching of results expected | **Absolute max 1 req/s per application (all users combined)**, identifying Referer/UA; heavy use forbidden [S] | **No.** A per-application cap shared across all customers | **Not OK at commercial scale** (OK for a demo) | operations.osmfoundation.org/policies/nominatim/ [S] |
-| 3 | **LocationIQ** free plan | Venue search on beta origin | Browser, user-initiated | **Yes, "limited commercial use"**, conditional on a prominent link back [S] | "Search by LocationIQ.com" link: present | Cache ≤48 h on free plan (third-party summaries; official clause not verified) [S] | 5,000 req/day, 2/s, 60/min per token (sources disagree: 5k vs 10k/day) [S]; token visible in client JS (referrer-restricted) | **Only with paid plan** beyond the daily cap | **OK with conditions / Ambiguous (limits unverified)** | locationiq.com/pricing; help.locationiq.com article 36000216093 [S] |
-| 4 | **OpenFreeMap** | Street basemap (Threat Map, venue picker, severe research) | Browser | **Yes**: "Commercial use: Yes" [F] | "Attribution is required"; MapLibre adds it automatically from the style [F]. Code keeps an `AttributionControl` | OSM data ODbL; offline downloads ≤3,000 tiles/50 MB, ≤4 parallel [F] | "no limits on the number of map views or requests"; no keys; **no SLA** [F]. ToS updated 24 Nov 2026 [F] | **Yes** (no limits), but best-effort | **OK with conditions** | openfreemap.org; openfreemap.org/tos/ [F] |
-| 5 | **NWS API** api.weather.gov | Points, gridpoints, alerts, CLI/PNS products | Browser direct (ops/almanac/beta-ui) + server forwarder | Yes: public domain, "free to use for any purpose" [S] | Not required; **no implied endorsement**; do not present edited content as official; name/logo protected [S] | Free | **User-Agent required**; unpublished rate limit (~1 req/s suggested by third parties); abusive clients blocked [S] | **Yes via the cached forwarder.** Direct browser calls rise with users and cannot set UA | **OK with conditions** | weather.gov/documentation/services-web-api; weather.gov/disclaimer [S] |
-| 6 | SPC, WPC, NHC, `mapservices.weather.noaa.gov`, MRMS (NCEP/NSSL), NWPS API, NESDIS HMS, NCEI | Threat Map layers, ptype, gauges, smoke | Browser + server | Yes (US Gov works, 17 USC 105; NWS/NOAA disclaimer) [S] | No endorsement; NOAA requests attribution | Free | No published limits for most. NWPS API has no published terms (contact `nwps.webmaster@noaa.gov`) [S] | Yes with forwarder caching. **Browser calls to mapservices/NWPS grow per user** | **OK with conditions** | weather.gov/disclaimer; water.noaa.gov/about/api [S] |
-| 7 | NOMADS (DAFS GTG/IFI) | Turbulence/icing en-route | Server | Yes (US Gov) | – | Free | **120 hits/min per IP** across NCEP sites (2021 SCN); IP blocks [S] | Yes, if caching holds. Cloudflare egress IPs are shared | **OK with conditions** | weather.gov/media/notification/pdf2/scn21-32nomad_changes.pdf [S] |
-| 8 | AWC Data API | METAR/TAF | Server | Yes (US Gov) | – | Free | ~100 req/min per IP reported (third-party; official page not fetched) [S] | Yes with caching | **OK with conditions** | aviationweather.gov/data/api/ [S] |
-| 9 | FAA NAS Status | Airport events, ops plan | Server | Federal data; **no published API terms**; endpoint undocumented [S] | – | – | Unknown; could change or block without notice | Unknown | **OK with conditions** (operational risk) | nasstatus.faa.gov; faa.gov FAA_DATA_DISCLAIMER [S] |
-| 10 | **AirNow** (files.airnowtech.org + EPA ArcGIS layers) | AQI monitors, reporting areas, smoke | Server + browser | US Gov data; guidelines found say nothing explicit on commercial use | **Must label data "preliminary"** (done: "EPA AirNow (preliminary data)"); later guideline versions mention **notifying** agencies of products relying on the data [S] | – | AirNow API needs a key; file/ArcGIS feeds need none | ArcGIS browser calls grow per user | **Ambiguous** (guideline PDF not fetched) | docs.airnowapi.org/docs/DataUseGuidelines.pdf [S] |
-| 11 | **NIFC WFIGS** (ArcGIS) | Fire perimeters/incidents | Browser | Likely public domain (federal interagency), but **no licence field confirmed** [S] | Disclaimer: user responsible | – | ArcGIS Online public service | Grows per user; NIFC pays hosting | **Ambiguous (low risk)** | data-nifc.opendata.arcgis.com dataset page (not fetched); nwcg.gov PMS936 [S] |
-| 12 | **IEM** (Iowa State Univ.) | Radar/HRRR composites, LSRs, product text | Browser | **Yes**: "any lawful purpose (including commercial…)"; materials "in the public domain" [F] | "would be appreciated" [F]. App credits LSRs "via Iowa Environmental Mesonet" | Free | No published limits; download service has throttling; as-is, no warranty [F] | **Yes, as a courtesy.** A university server with tile requests per user browser; no SLA | **OK with conditions** | github.com/akrherz/iem `htdocs/disclaimer.php`, `htdocs/api/index.php` (live: mesonet.agron.iastate.edu/disclaimer.php) [F] |
-| 13 | **ACIS** (Regional Climate Centers) | Almanac records, record watch, climate station | Browser | **Terms not found** [S] | Unknown | Unknown | Unknown | Unknown | **Ambiguous** | rcc-acis.org / docs.rcc-acis.org (not fetched) [S] |
-| 14 | **USNO API** | Sun/moon times, moon phases | Browser | US Navy (federal work), likely public domain; "Public Use" page not fetched [S] | – | – | Not published | Grows per user | **OK with conditions** (verify) | aa.usno.navy.mil/data/api [S] |
-| 15 | NASA ISS sightings (scraped HTML → `feeds/iss-cincinnati.json`) | Skywatch | Build (4×/day) | Generally not copyrighted; **no NASA insignia or endorsement**; no scraping terms found [S] | Source credited; NASA name used only factually | Re-published as JSON in repo | Fixed load | Yes | **OK with conditions** | nasa.gov/nasa-brand-center/images-and-media [S] |
-| 16 | NOAA NODD (AWS: HRRR, RRFS, NBM) | Model maps, severe research, RRFS point feed | Build/CI and separate maps repo | **Yes**: CC0-1.0, "can be used as desired" [S] | NOAA **requests** attribution; **no implied endorsement** (app shows "Not endorsed by NOAA") | Free | Free egress (AWS-sponsored) | Yes | **OK** | registry.opendata.aws/noaa-hrrr-pds; registry.opendata.aws/collab/noaa/ [S] |
-| 17 | **ECMWF IFS open data** (in R2 maps) | CONUS ECMWF maps (r2-only) | Runtime via owner data (produced in `forecast-ops-maps`) | **Yes**: whole real-time catalogue CC BY 4.0 since 1 Oct 2025 [S] | **Mandatory** credit; app shows "© ECMWF, CC BY 4.0 … cropped and encoded by Forecast Ops" and "Not endorsed by ECMWF" | Allowed with credit | ECMWF Terms of Use also apply | Yes (served from R2) | **OK with conditions** | ecmwf.int/en/forecasts/datasets/open-data; forum.ecmwf.int attribution post [S] |
-| 18 | Google Fonts (Archivo, Archivo Black) | Display type on every page | Browser | **Yes**: OFL 1.1 allows commercial use and bundling [F] | Keep OFL notice if self-hosted | Self-hosting allowed | None; Google logs visitor IP (GDPR consideration in the EU) [S] | Yes | **OK** (privacy note) | raw.githubusercontent.com/google/fonts/main/ofl/archivo/OFL.txt [F]; developers.google.com/fonts/faq/privacy [S] |
-| 19 | **Google Calendar API / Identity Services** | Opt-in calendar import | Browser (OAuth) | Allowed (Google API ToS + User Data Policy) | – | Data handling bound by Google API Services User Data Policy | **Sensitive scope: unverified app capped at 100 users for the life of the project**; verification needs a privacy policy and demo video [S] | **No until verified** | **OK with conditions** | support.google.com/cloud/answer/7454865; developers.google.com/identity/protocols/oauth2/production-readiness/sensitive-scope-verification [S] |
-| 20 | Google Apps Script (beta analytics collector) | Usage analytics | Browser → owner's script | Owner's own service; Google quotas apply | – | Personal data: needs a privacy notice | Apps Script quotas (not verified) | Probably not at scale | **OK with conditions** | (Google Apps Script quotas page not fetched) |
-| 21 | **GitHub Pages** (wxman33.github.io main site and `forecast-ops-maps` data) | Hosting | Runtime host | **Not for commercial SaaS**: "not intended for or allowed to be used as a free web-hosting service to run your online business … or providing commercial software as a service (SaaS)" [S] | – | 100 GB/month soft bandwidth; 1 GB site [S] | Soft limits | **No** for a commercial SaaS | **Not OK for commercial** | docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits [S] |
-| 22 | `raw.githubusercontent.com` (runtime JSON feeds), `api.github.com` (verify page) | Feeds, severe daily, ISS | Browser | GitHub ToS; not a CDN | – | – | Unauthenticated API: 60 req/h per IP (general GitHub knowledge, not re-fetched) | **No** (not a production CDN) | **OK with conditions** (move for production) | docs.github.com (not fetched) |
-| 23 | **Cloudflare R2 `r2.dev` public URL** | ECMWF/RRFS map data | Browser | Allowed, but r2.dev "is rate-limited and should only be used for development purposes" [S] | – | No caching/WAF on r2.dev [S] | 429 when throttled [S] | **No.** Use a custom domain | **OK with conditions** (dev-only URL) | developers.cloudflare.com/r2/buckets/public-buckets/ [S] |
-| 24 | Cloudflare Pages + Functions | Beta host and 9 forwarders | Server | Commercial OK | – | Static assets free and unlimited [S] | Functions share the Workers Free quota: **100,000 req/day**; Workers Paid $5/month min, 10M req included, then $0.30 per extra million [S] | **Only with paid plan** at volume | **OK with conditions** | developers.cloudflare.com/pages/functions/pricing; /workers/platform/pricing [S] |
-| 25 | raw.githack.com | Demo host only | Host (demo) | Third-party free proxy, no terms reviewed | – | – | – | No | **OK for demo only** | – |
-| 26 | Basemap data: us-atlas/Census, Natural Earth, GeoNames (all-the-cities) | Model maps, outline maps | Shipped asset | Yes: ISC [R], public domain [F], CC BY 4.0 [S] | GeoNames credit required, and shown on map/PNG export | Yes | – | Yes | **OK** | assets/maps/us-atlas-LICENSE; github.com/nvkelso/natural-earth-vector LICENSE.md [F]; geonames.org/export [S] |
-| 27 | Vendored libraries (MapLibre, Chart.js, d3-*), Open Sans glyphs | All maps and charts | Shipped asset | Yes (BSD-3, MIT, ISC, Apache-2.0) | Keep notices: done | Yes | – | Yes | **OK** | `assets/vendor/*LICENSE*`, `assets/maps/fonts/open-sans-v1/LICENSE.txt` [R] |
-| 28 | LOC Bain 1913 photo (embedded) | Almanac history card | Shipped image | "No known restrictions on publication"; 1913 publication, so US public domain by age [S] | Credit shown: "Bain News Service / Library of Congress" | Yes | – | Yes | **OK** | loc.gov/item/2014691624/; loc.gov/pictures/collection/ggbain/about.html [S] |
-| 29 | Nadocast | Link plus "interface inspired by" note | Link only | Nothing copied (repo code MIT [F]); no terms for data.nadocast.com | – | Not fetched or embedded | – | n/a | **OK** (link). Do not embed its data without permission | github.com/brianhempel/nadocast [F] |
-| 30 | News and archive sites (WCPO, WLWT, Bengals, nkyviews, StoryMaps, Cincinnati Library, Ohio Memory, Oregon News, ND archives, Newport Beach Library, USGS, NOAA repository) | Almanac "more" links | Link only | No licence needed to link | – | Not embedded | – | n/a | **OK** | – |
-| 31 | Dev/CI tools (Playwright, numpy, scipy, shapely, scikit-learn, eccodes, …) | Tests, research | CI only | Yes (Apache-2.0/BSD) | Not distributed | – | GitHub Actions minutes | n/a | **OK** | upstream package metadata (not re-fetched) |
+| # | Service | Runtime / link | Free for commercial use? | Attribution / redistribution / caching | Usage limits / key / subscription | Scales? | Evidence | Verdict | Source URL (reviewed 2026-12-01) |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | **Open-Meteo** (forecast, **ensemble**, geocoding) | Browser | **No** on the free API: "You may only use the free API services for non-commercial purposes." Commercial examples include "Websites or apps that have subscriptions or display advertisements." | CC BY 4.0; "You must include a link next to any location Open-Meteo data are displayed" | Free: "Less than 10'000 API calls per day, 5'000 per hour and 600 per minute"; "Rate limits are applied by IP addresses and application"; 300,000/month. **"Historical, climate, ensemble, and satellite radiation APIs require the Professional API Plan or higher."** | **Only with paid plan or self-hosting** | **Verified** (source + README); prices Provisional | **Not OK for commercial** (free API) | github.com/open-meteo/open-meteo-website `src/routes/en/{terms,pricing,licence}/+page.svelte`; github.com/open-meteo/open-meteo |
+| 2 | **Nominatim** (OSMF server) | Browser, user-started | Not forbidden, but the policy warns that "the service runs on donated servers and has a very limited capacity. Commercial applications should keep that in mind when relying on this API for serving paying customers." | "Clearly display attribution as suitable for your medium" (shown); "Results must be cached on your side" (30-day cache) | "an absolute maximum of 1 request per second" per application; valid Referer/UA; no client-side autocomplete; "you might have your access withdrawn"; "may change without notice" | **No** for paying customers at scale | **Verified** (source) | **OK with conditions**: low volume only, not as the sole provider | github.com/openstreetmap/owg-website `policies/nominatim.md` (live: operations.osmfoundation.org/policies/nominatim/) |
+| 3 | **LocationIQ** free plan | Browser, user-started | Reportedly "limited commercial use" with a prominent link back | "Search by LocationIQ.com" is shown; ≤48 h cache (reported) | 5,000/day, 2/s (reported; some sources say 10,000/day); token in client JS, restricted by referrer | Only with paid plan beyond the cap | Provisional | **Provisional: OK with conditions** | locationiq.com/pricing (not reachable) |
+| 4 | **OpenFreeMap** | Browser | **Yes**: "Commercial use: Yes" | "Attribution is required"; MapLibre adds it from the style | "no limits on the number of map views or requests"; no keys; no SLA ("I don't offer SLA guarantees"); ToS dated 24 Nov 2026 | **Yes** (best effort) | **Verified** (live) | **OK with conditions** | openfreemap.org; openfreemap.org/tos/ |
+| 5 | **NWS API** | Browser (direct) + server | **Yes**: "open data, free to use for any purpose" | No endorsement; no editing then presenting as official; NWS name and logo protected; caching encouraged ("cache-friendly") | "A User Agent is required to identify your application"; "The rate limit is not public information" | Yes via the cached forwarder. Direct browser calls (no custom UA) grow per user | **Verified** (live) | **OK with conditions** | weather.gov/documentation/services-web-api; weather.gov/disclaimer |
+| 6 | NWS/NCEP web services: SPC, WPC, NHC, `mapservices.weather.noaa.gov`, MRMS (NCEP), NWPS | Browser + server | **Yes**: "The information on National Weather Service (NWS) Web pages are in the public domain, unless specifically noted otherwise, and may be used without charge for any lawful purpose". NHC: "The information on government servers are in the public domain, unless specifically annotated otherwise, and may be used freely by the public." | Same conditions as row 5; "Third-party information and imagery are used under license by the individual third-party provider." | No published limits. NWPS Swagger lists only a contact (`nws.nwc.ops@noaa.gov`) | Yes with caching; browser calls to mapservices and NWPS grow per user | **Verified** (live) | **OK with conditions** | weather.gov/disclaimer; nhc.noaa.gov/disclaimer.shtml; api.water.noaa.gov/nwps/v1/docs/swagger.json |
+| 7 | NOMADS (GTG/IFI) | Server | Yes (as row 6) | – | "restrict individual user access to 120 hits/minute … applied as a sum of hits per user Internet Protocol (IP) address" (SCN 21-32, effective 20 Apr 2021) | Yes if the cache holds; Cloudflare egress IPs are shared | **Verified** (live PDF) | **OK with conditions** | weather.gov/media/notification/pdf2/scn21-32nomad_changes.pdf |
+| 8 | AWC Data API | Server | Yes (AWC is an NWS/NCEP centre, row 6) | "consider using cache files for larger requests" | "All requests are rate limited to 100 requests per minute"; "Exceeding request limits will result in access being blocked"; "Cross-origin resource sharing is not permitted"; custom UA advised | Yes via the cached forwarder | **Verified** (live) | **OK with conditions** | aviationweather.gov/data/api/ |
+| 9 | FAA NAS Status | Server | No published terms found | – | Undocumented endpoints; could change or block | Unknown | Provisional | **Provisional: Ambiguous** | nasstatus.faa.gov (single-page app; no terms visible) |
+| 10 | AirNow EPA ArcGIS layers (monitors, AQI forecast) | Browser | **Yes**: "Use constraints: None." | "Acknowledgement of the EPA would be appreciated." airnow.gov: data "are not subjected to the full validation" (app labels it "preliminary") | ArcGIS Online public service | Grows per user; EPA hosts it | **Verified** (API metadata + live) | **OK with conditions** | arcgis.com items `2d718d2733a74d1689d72b922c0ac4f4`, `ec63f6f7f7b4460792ce83764c131c7a` (`licenseInfo`); airnow.gov/about-the-data/ |
+| 11 | AirNow `files.airnowtech.org` reportingarea.dat | Server | Data Exchange/Use Guidelines PDF not read | Reportedly: label data preliminary; possibly notify agencies of products | None seen | Yes (cached) | Provisional | **Provisional: Ambiguous** | docs.airnowapi.org/docs/DataUseGuidelines.pdf (not reachable) |
+| 12 | NIFC WFIGS (perimeters, incidents) | Browser | No restriction stated. `licenseInfo` is a disclaimer only: "shall not be held liable for improper or incorrect use … It is the responsibility of the data user to use the data appropriately" | No credit required; app cites NIFC | Public ArcGIS service | Grows per user | **Verified** (API metadata) | **OK with conditions** | arcgis.com items `d1c32af3212341869b3c810f1a215824`, `4181a117dc9e43db8598533e29972015` |
+| 13 | NESDIS HMS smoke | Server | NESDIS/OSPO page not read | – | – | Yes (cached) | Provisional | **Provisional: OK with conditions** | ospo.noaa.gov (not reachable) |
+| 14 | **IEM** (Iowa State) | Browser | **Yes**: "in the public domain and may be used freely by anyone for any lawful purpose"; API page: "any lawful purpose (including commercial whereby your company makes lots of money using these)" | "Attributing the Iowa Environmental Mesonet of Iowa State University would be appreciated." | No published limits; "provided as-is and without warranty" | Yes as a courtesy; university server, no SLA, per-browser radar tiles | **Verified** (live + source) | **OK with conditions** | mesonet.agron.iastate.edu/disclaimer.php; github.com/akrherz/iem `htdocs/api/index.php` |
+| 15 | ACIS | Browser | Terms not read | – | – | Unknown | Provisional | **Provisional: Ambiguous** | rcc-acis.org/docs_webservices.html (not reachable) |
+| 16 | USNO API | Browser | Terms not read; US Navy | – | – | Unknown | Provisional | **Provisional: OK with conditions** | aa.usno.navy.mil/data/api (not reachable) |
+| 17 | NASA ISS sightings (scraped, republished as JSON) | Build | Terms not read | No NASA insignia; no endorsement (reported) | Fixed load | Yes | Provisional | **Provisional: OK with conditions** | nasa.gov/nasa-brand-center/images-and-media (not reachable) |
+| 18 | NOAA NODD (HRRR, RRFS, NBM) | Build + owner data | **Yes**: "can be used as desired". RRFS entry: "CC0-1.0 … There are no restrictions on the use of the data." | "NOAA requests attribution … not permissible to state or imply endorsement … If you modify NOAA data, you may not state or imply that it is original" (app says "Not endorsed by NOAA") | Free | Yes | **Verified** (NOAA-managed registry entries, source) | **OK** | github.com/awslabs/open-data-registry `datasets/noaa-{hrrr-pds,rrfs,nbm}.yaml` |
+| 19 | NCEI (Storm Events, Access Data Service) | Build | NCEI page not read | – | – | Yes | Provisional | **Provisional: OK** | ncei.noaa.gov (not reachable) |
+| 20 | ECMWF IFS open data | Owner R2 data | "By downloading data from the ECMWF open data dataset, you agree to the terms: Attribution 4.0 International (CC BY 4.0)." | Credit shown: "© ECMWF, CC BY 4.0 … Not endorsed by ECMWF". ECMWF general terms page not read | – | Yes | **Verified** (ECMWF's own repo README); ToS page Provisional | **OK with conditions** | github.com/ecmwf/ecmwf-opendata README; apps.ecmwf.int/datasets/licences/general/ (not reachable) |
+| 21 | Google Fonts (Archivo, Archivo Black) | Browser | **Yes**: SIL OFL 1.1 | Keep OFL notice if self-hosted. Google's privacy/IP-logging details are Provisional | None | Yes | **Verified** (licence file in google/fonts repo) | **OK** | raw.githubusercontent.com/google/fonts/main/ofl/archivo/OFL.txt |
+| 22 | Google Calendar API / OAuth | Browser, opt-in | Allowed under Google API terms (not read) | Google User Data Policy (not read) | Reportedly: unverified apps using sensitive scopes are capped at 100 users for the life of the project | No until verified | Provisional | **Provisional: OK with conditions** | support.google.com/cloud/answer/7454865 (not reachable) |
+| 23 | Google Apps Script analytics | Browser | Owner's own; quotas not read | Personal data: needs a privacy notice | Quotas unknown | Probably not at scale | Provisional | **Provisional: OK with conditions** | developers.google.com/apps-script/guides/services/quotas (not reachable) |
+| 24 | **GitHub Pages** (main site and maps data) | Host | **No** for commercial SaaS: "not intended for or allowed to be used as a free web-hosting service to run your online business, e-commerce site … or providing commercial software as a service (SaaS)" | – | "soft bandwidth limit of 100 GB per month"; site ≤1 GB | **No** | **Verified** (source) | **Not OK for commercial** | github.com/github/docs `content/pages/getting-started-with-github-pages/github-pages-limits.md` |
+| 25 | `raw.githubusercontent.com` feeds; `api.github.com` | Browser | GitHub ToS not read | – | API: "The primary rate limit for unauthenticated requests is 60 requests per hour" (Verified). raw.githubusercontent.com limits not documented | No (not a CDN) | Provisional (API limit Verified) | **Provisional: OK with conditions** (move for production) | github.com/github/docs `data/reusables/rest-api/primary-rate-limit-unauthenticated-users.md` |
+| 26 | Cloudflare R2 `r2.dev` URL | Browser | Allowed for development only | "These capabilities [caching, WAF…] are not available when using the r2.dev development url" | "rate-limited and should only be used for development purposes"; "intended for non-production traffic" | **No**; use a custom domain | **Verified** (source) | **OK with conditions** | github.com/cloudflare/cloudflare-docs `src/content/docs/r2/buckets/public-buckets.mdx` |
+| 27 | Cloudflare Pages / Functions / Workers / R2 pricing | Host + server | Yes | "requests to static assets are free and unlimited" | Free: "100,000 per day" (shared with Functions). Paid: "$5 USD per month", "10 million included per month", "+$0.30 per additional million", "30 million CPU milliseconds included". R2: 10 GB-month, 1M Class A, 10M Class B free; egress free; $0.015/GB-month, $4.50/M Class A, $0.36/M Class B | Only with paid plan at volume | **Verified** (source) | **OK with conditions** | cloudflare-docs `pages/functions/pricing.mdx`, `workers/platform/pricing.mdx`, `r2/pricing.mdx` |
+| 28 | raw.githack.com | Demo host | Not read | – | – | No | Provisional | **Provisional: demo only** | – |
+| 29 | us-atlas (Census boundaries) and Natural Earth | Shipped | Yes: ISC (us-atlas); Natural Earth: "Everything here is public domain." | Credit shown | – | Yes | **Verified** (repo licence file + Natural Earth source) | **OK** | `assets/maps/us-atlas-LICENSE`; github.com/nvkelso/natural-earth-vector LICENSE.md |
+| 30 | GeoNames (via all-the-cities) | Shipped | Reported CC BY 4.0 | "GeoNames (CC BY 4.0)" is shown on maps and exports | – | Yes | Provisional | **Provisional: OK with conditions** | geonames.org/export (not reachable) |
+| 31 | Vendored libraries; Open Sans glyphs | Shipped | Yes: BSD-3, MIT, ISC, Apache-2.0 | Notices shipped; banners retained | – | Yes | **Verified** (repo licence files) | **OK** | `assets/vendor/*LICENSE*`; `assets/maps/fonts/open-sans-v1/LICENSE.txt` |
+| 32 | LoC Bain 1913 photo (embedded) | Shipped | Reported "No known restrictions on publication" | Credit shown | – | Yes | Provisional | **Provisional: OK** | loc.gov/item/2014691624/ (not reachable) |
+| 33 | Nadocast | Link only | Code is MIT; nothing copied or fetched | – | – | n/a | **Verified** (repo) | **OK** | github.com/brianhempel/nadocast |
+| 34 | News and archive sites | Link only | No licence needed to link; nothing embedded | – | – | n/a | **Verified** (code inspection) | **OK** | – |
+| 35 | Dev/CI tools | CI only | Apache-2.0 / BSD (package metadata, not re-read) | Not distributed | – | n/a | Provisional | **Provisional: OK** | – |
 
-**Verdict counts (31 rows):**
+**Verdict counts (35 rows):**
 
-| Verdict | Count | Rows |
-|---|---|---|
-| OK | 8 | 16, 18, 26, 27, 28, 29, 30, 31 |
-| OK with conditions | 16 | 3, 4, 5, 6, 7, 8, 9, 12, 14, 15, 17, 19, 20, 22, 23, 24 |
-| OK for demo only | 1 | 25 |
-| Ambiguous | 3 | 10, 11, 13 |
-| Not OK for commercial | 3 | 1, 2, 21 |
+| Evidence | Total | OK | OK with conditions | Demo only | Ambiguous | Not OK for commercial |
+|---|---|---|---|---|---|---|
+| **Verified** | **20** | 6 (rows 18, 21, 29, 31, 33, 34) | 12 (rows 2, 4, 5, 6, 7, 8, 10, 12, 14, 20, 26, 27) | 0 | 0 | 2 (rows 1, 24) |
+| **Provisional** | **15** | 3 (rows 19, 32, 35) | 8 (rows 3, 13, 16, 17, 22, 23, 25, 30) | 1 (row 28) | 3 (rows 9, 11, 15) | 0 |
 
-LocationIQ (row 3) is counted as OK with conditions, but its limits are unverified.
+**What changed from revision 1:**
 
----
-
-## 3. Items that need action: not OK or ambiguous
-
-### 3.1 Open-Meteo: Not OK for commercial use on the free API (highest impact)
-
-**Terms** (Open-Meteo website source, `src/routes/en/terms` [F]):
-
-- Non-commercial: "Private or non-profit websites or apps that do not have subscriptions or advertising."
-- Commercial: "Websites or apps that have subscriptions or display advertisements." / "Commercial products or promotional activities." / "Undisclosed research at commercial entities."
-- Free limits: "Less than 10'000 API calls per day, 5'000 per hour and 600 per minute." / "Rate limits are applied by IP addresses and application." / "300.000 calls / month".
-- "The data obtained through the API is provided under the terms of the CC-BY 4.0 licence". Licence page: "You must include a link next to any location Open-Meteo data are displayed".
-
-**Paid plans and self-hosting:**
-
-- Pricing page source [F]: "A subscription grants a commercial use licence and an API key". Plans are API Standard (1M calls/month), API Professional (5M) and API Enterprise (>50M).
-- Prices are rendered by an embedded Stripe table, so they are not in the page source. Open-Meteo's own Substack announcement gives **Standard $29/month** and **Professional $99/month** [S]. Confirm on open-meteo.com/en/pricing.
-- README [F]: "Open-Meteo APIs are free for open-source developers and non-commercial use." / "For commercial use of Open-Meteo APIs, please contact us." / "You can self-host Open-Meteo with Docker or the prebuilt package for Ubuntu 22.04." Server code is **AGPLv3**.
-
-**Underlying model data** (licence page [F]):
-
-- CC-BY: DWD (ICON), ECMWF, MetNO, KNMI, DMI, BOM, CMA, MeteoSwiss
-- **CC-BY-SA**: UK Met Office (share-alike)
-- Licence type not stated: NOAA NCEP, CMC (GEM), Météo-France, JMA
-- GeoNames geocoding: CC-BY
-
-The app enables ECMWF IFS/AIFS, GFS, HRRR, ICON, GEM, UKMO, Météo-France and JMA (`ops-core.js:144-190`). UKMO and Météo-France are off by default.
-
-**Risk:**
-
-- A subscription or advertising product on the free API breaches the terms, and the app can be blocked.
-- Every page view from every customer browser counts against limits applied per IP *and per application*.
-
-**Cheapest compliant paths** (no new infrastructure first):
-
-1. **API Standard, $29/month** (1M calls/month, commercial licence, API key) [S]. Recurring cost: about $29/month.
-   - The key would be exposed in browser code. Either route the calls through a Cloudflare Function, which reuses the existing forwarder pattern, or accept a restricted key.
-   - Measure calls per page view: Model Blend issues several model and ensemble calls. That number determines when you outgrow 1M.
-2. **Self-host the AGPLv3 server.** There is no licence fee and the data stays CC BY 4.0.
-   - Rough infrastructure (my estimate, not a published price): one VPS with 4 to 8 vCPU, 16 GB RAM and 200 to 500 GB disk for the models you use, about **$25 to $80/month**, plus data-sync and operations time.
-   - AGPL obligations apply if you modify the server and offer it over a network.
-3. **Replace with free US Government sources** for US-only output: NWS gridpoints/NBM via the existing `/api/nws` forwarder, HRRR/RRFS/GFS/NBM from NOAA NODD (CC0), and ECMWF open data (CC BY 4.0). This is free, but it is a large re-engineering effort, because you would have to build the multi-model point time-series and ensemble processing yourself.
-
-### 3.2 Nominatim (public OSMF server): Not OK at commercial scale
-
-**Terms** (search excerpts of operations.osmfoundation.org/policies/nominatim/ [S]; page blocked):
-
-- "an absolute maximum of 1 request per second"
-- Limits are per application, summed across all its users.
-- Provide a valid HTTP Referer or User-Agent; stock library UAs are not accepted.
-- Not for heavy use or client-side autocomplete.
-- The policy covers only the OSMF server, not self-run instances.
-
-The app already limits searches to user-started ones, 1 per 1.1 s **per browser**, with a 30-day cache. With many customers the combined rate will exceed 1/s.
-
-**Alternatives:**
-
-1. Make LocationIQ the only provider in production (see 3.3).
-2. **US Census Geocoder** for street addresses: free, no key, US Government [S]. It does **not** find venue or POI names, so it cannot replace venue search on its own.
-3. Self-host Nominatim (US extract): roughly a 64 GB RAM / 1 TB SSD class server, about $80 to $150/month by my estimate. This is not "no new infrastructure".
-
-### 3.3 LocationIQ free plan: OK with conditions; limits unverified
-
-**Terms** [S]: "You can use our free plan in commercial projects if you spread the love by adding a prominent link back to us on your website or app." The help centre calls this "limited commercial use".
-
-- Free quota: 5,000 requests/day, 2/s, 60/min. Some listings say 10,000/day.
-- Cache ≤48 h (third-party summaries; official clause not verified).
-- The app shows "Search by LocationIQ.com" and caches for 48 h, which matches.
-
-**Risk:**
-
-- The daily cap is shared across all customers.
-- The token is visible in client JS, but restricted by referrer.
-- The token covers only `forecast-ops-beta.pages.dev`, so a production domain needs its own token.
-
-**Path:** stay on the free plan while under the cap, then move to the cheapest paid plan. Reported entry prices range from **$45 to $100/month** ("Developer $100/month" appears in an official-page snippet) [S]. **Confirm on locationiq.com/pricing.**
-
-### 3.4 GitHub Pages as the production host: Not OK for commercial SaaS
-
-**Terms** [S]: "GitHub Pages is not intended for or allowed to be used as a free web-hosting service to run your online business, e-commerce site, or any other website that is primarily directed at either facilitating commercial transactions or providing commercial software as a service (SaaS)." There is also a 100 GB/month soft bandwidth limit.
-
-- The main site `wxman33.github.io` and the map data at `wxman33.github.io/forecast-ops-maps/data` are both on GitHub Pages.
-- Runtime JSON also comes from `raw.githubusercontent.com`.
-
-**Path:** serve production from **Cloudflare Pages**, which already hosts the beta, plus R2 on a custom domain.
-
-- Static asset requests are free and unlimited [S].
-- Recurring cost: $0 for hosting, plus a domain (typically about $10 to $15/year; not verified here).
-- Functions: free up to 100k/day, then Workers Paid at **$5/month minimum** (10M requests included, $0.30 per extra million) [S].
-
-### 3.5 Cloudflare `r2.dev` URL: development only
-
-**Terms** [S]: r2.dev public access "is rate-limited and should only be used for development purposes". There is no caching or WAF on it. Fix: attach a custom domain to the bucket at no extra cost. R2 storage is billed per GB above the free tier and egress is free (verify current R2 pricing).
-
-### 3.6 AirNow: Ambiguous
-
-**Terms:**
-
-- [S] "AirNow observational data are not fully verified or validated … should be considered preliminary." Displays "must indicate that these data are preliminary". The app does this.
-- A later version of the Data Exchange Guidelines says products relying on the data "must be made known to the relevant … air quality agencies and the EPA AirNow program".
-- No explicit commercial-use clause was found.
-
-**Risk:** low on licensing (EPA data), but there may be a notification obligation. The ArcGIS org `cJ9YHowT8TU7DUyn` is presumed to be EPA/AirNow's; verify the owner.
-
-**Action:** read docs.airnowapi.org/docs/DataUseGuidelines.pdf first-hand, and send the notification email if it is required. For validated historical data, EPA AQS is public domain [S].
-
-### 3.7 NIFC WFIGS: Ambiguous, low risk
-
-- No explicit licence was found; the metadata access constraint reads "otherRestrictions" [S].
-- The disclaimer says "NIFC shall not be held liable for improper or incorrect use of the data" [S].
-- **Action:** check the licence field on the WFIGS dataset pages at data-nifc.opendata.arcgis.com.
-- **Alternative:** NOAA HMS fire points or the NWS fire-weather layers already in use.
-
-### 3.8 ACIS: Ambiguous
-
-- No terms page could be reached or found by search [S]. ACIS is run by the NOAA Regional Climate Centers and is free and unauthenticated.
-- **Risk:** unknown commercial position. The RCCs are university-hosted and NOAA-funded.
-- **Action:** email the ACIS/RCC contact (via rcc-acis.org) to ask about commercial use and expected volume.
-- **Free alternatives:**
-  - The NWS CLI products already pulled via `api.weather.gov/products/types/CLI` cover daily climate.
-  - The NCEI Access Data Service (GHCN-Daily) covers records and history. It is public domain NOAA data and is already used in `tools/build-insights.js`.
-
-### 3.9 Other conditions worth noting (OK, but act on them)
-
-- **Direct browser calls to api.weather.gov** (`ops.js`, `almanac.js`, `beta-ui.js`): browsers cannot set the required User-Agent, and the calls multiply per user. Route them through the existing `/api/nws` forwarder.
-- **Google Calendar import:** the sensitive scope caps an unverified app at 100 users for the lifetime of the project [S]. Verification (privacy policy, homepage, demo video) is free but can take weeks to months.
-- **IEM:** commercial use is explicitly allowed, but it runs on a university server with no SLA, and radar PNGs are fetched per browser. Tell IEM about commercial use and expected volume. Fallback: the NOAA `mapservices` radar already wired in `threats-feeds.js`.
-- **Google Fonts:** OK. For EU visitors, self-hosting Archivo removes the IP transfer to Google [S]. OFL permits self-hosting; keep OFL.txt.
-- **FAA NAS Status:** the endpoints are undocumented with no published terms. Expect breakage, and keep the fallback messaging.
+- Nominatim and NIFC are now verified, and both moved to OK with conditions.
+- AirNow is split into two rows: the ArcGIS layers are verified OK with conditions; the file feed is provisional and ambiguous.
+- The key new verified fact: **Open-Meteo's ensemble API needs the Professional plan or higher**, so the $29 Standard plan is not enough for this app.
 
 ---
 
-## 4. Attribution and credit lines the app must show
+## 3. Verified problems in detail
 
-1. **Open-Meteo:** "Weather data by Open-Meteo.com (CC BY 4.0)", linked, next to every place its data is shown. The footer does this now; also cover Blend, Event and Almanac panels where they are shown standalone or exported.
-2. **OpenStreetMap / OpenMapTiles / OpenFreeMap:** on every street basemap. MapLibre adds it from the style; never set `attributionControl:false` without re-adding the control. Print and PNG exports need it added manually.
-3. **OpenStreetMap search:** "© OpenStreetMap contributors" (Nominatim). This is present.
-4. **LocationIQ:** "Search by LocationIQ.com", a prominent link wherever its results appear. This is present.
-5. **ECMWF:** "© ECMWF, CC BY 4.0. Cropped and encoded by Forecast Ops. Not endorsed by ECMWF." This is present.
-6. **GeoNames:** "GeoNames (CC BY 4.0)", plus credit for US Census (us-atlas) and Natural Earth on model maps and exports. This is present.
-7. **NOAA/NWS:** source credit, plus "Not endorsed by NOAA" and "Model guidance, not an official forecast". This is present on maps. Do not use NWS/NOAA logos. Do not present edited NWS text as official.
-8. **AirNow:** "EPA AirNow (preliminary data)". This is present.
-9. **IEM** (requested, not required): "via Iowa Environmental Mesonet". Present for LSRs; add it for the radar and HRRR composite layers.
-10. **Library of Congress:** "Bain News Service / Library of Congress". This is present. LoC's suggested form is "Library of Congress, Prints & Photographs Division, [reproduction number]".
-11. **Open-source notices:** keep `assets/vendor/*LICENSE*`, the Open Sans `LICENSE.txt` and the us-atlas licence deployed. An "Open-source licences / Data sources" page linking them would make this explicit.
+### 3.1 Open-Meteo (Verified: not OK for commercial use on the free API)
+
+**Quoted terms** (`terms/+page.svelte`, `pricing/+page.svelte`, `licence/+page.svelte`, main branch, read 2026-12-01):
+
+- "You may only use the free API services for non-commercial purposes."
+- "Websites or apps that have subscriptions or display advertisements." / "Commercial products or promotional activities." (examples of commercial use)
+- "We reserve the right to block applications and IP addresses that misuse our service without prior notice."
+- "A subscription grants a commercial use licence and an API key for the dedicated customer endpoint at customer-api.open-meteo.com."
+- Plan table: Standard "1M calls / month"; Professional "5M calls / month"; Enterprise ">50M calls / month".
+- **"Historical, climate, ensemble, and satellite radiation APIs require the Professional API Plan or higher."**
+- "Requests for data covering more than 10 weather variables or extending over a period of more than 2 weeks for a single location are considered multiple API calls."
+- "A usage statistics portal is under development. Until it is available, monthly limits are not enforced."
+- "For workloads in the billions, self-hosting the open-source server is the practical path." The server code is AGPLv3 (README).
+- "Commercial plans add a dedicated endpoint, an API key, and a 99.9% uptime target."
+
+**Prices: Provisional.** The pricing page renders prices from Stripe pricing tables (`prctbl_1NL5gcLNZMSyEuRUSx6dv3vF`, `prctbl_1MJg0iLNZMSyEuRUvpoeTHOb`), which could not be read. Open-Meteo's own blog post, seen only as a search excerpt, gives Standard $29/month and Professional $99/month. Treat both as **estimates** until open-meteo.com/en/pricing is opened in a browser.
+
+**What this app uses.** Model Blend, Winter, broadcast PoP and the Event Manager use `ensemble-api.open-meteo.com` (ECMWF ENS, GEFS, RRFS ensemble). The minimum compliant plan is therefore **Professional**, or Standard if every ensemble feature is removed.
+
+**Underlying data** (licence page, Verified):
+
+- CC-BY: ECMWF, DWD, KNMI, DMI, MetNO, BOM, CMA, MeteoSwiss.
+- **UK Met Office: CC-BY-SA.**
+- No licence type stated: NOAA NCEP, CMC, Météo-France, JMA.
+
+### 3.2 GitHub Pages (Verified: not OK for commercial)
+
+Quoted in row 24. The fix is to serve production from Cloudflare Pages, which already hosts the beta. Static requests there are "free and unlimited" (verified).
+
+### 3.3 Nominatim (Verified: OK with conditions)
+
+The policy permits low-volume use with caching and attribution. It explicitly warns commercial apps serving paying customers about limited capacity and possible withdrawal of access. Keep it as a fallback only, and never in an autocomplete flow.
+
+### 3.4 Verified operating conditions to keep
+
+- **NWS:** the forwarder sends a User-Agent, but the direct browser calls cannot.
+- **AWC:** 100 requests/minute and no CORS. The forwarder is required.
+- **NOMADS:** 120 hits/minute per IP.
+- **r2.dev:** development only.
+- **Cloudflare Workers Free:** 100,000 requests/day.
+- **IEM, NWS and EPA:** no endorsement, plus attribution where requested.
 
 ---
 
-## 5. Open questions for the owner
+## 4. Unresolved providers
 
-1. What is the commercial model: subscription, ads, or B2B? Open-Meteo, GitHub Pages and LocationIQ all turn on this.
-2. Expected users and page views per month? This decides Open-Meteo Standard ($29) vs Professional ($99) vs self-hosting.
-3. Will the production domain be on Cloudflare? Is a custom domain available for the R2 bucket?
-4. Are you willing to proxy Open-Meteo through a Cloudflare Function, so the paid key is not exposed in the browser?
-5. Is venue search required at scale, or are street addresses enough? If addresses suffice, the Census Geocoder is free.
-6. Do you need UKMO (CC-BY-SA) in the commercial blend? Share-alike may attach to derived outputs.
-7. Should Calendar import ship to customers? If so, start Google OAuth verification now.
-8. Do EU visitors matter? If so, self-host fonts and add a privacy notice for the Apps Script analytics.
-9. `forecast-ops-maps` (the HRRR/RRFS/NBM/ECMWF pipeline) was outside this checkout. Should it be audited next?
-10. Licence for your own code: there is no top-level LICENSE.
+### Per-page-view assumptions
 
----
+These are estimates from reading the code; no traffic was measured.
 
-## 6. Prioritised remediation plan
+- **Page mix:** 30% forecast pages (Model Blend, Winter, Severe, Thunder); 40% Threat Map and Event Manager; 30% Almanac, Maps and other.
+- **Open-Meteo:**
+  - A Blend view makes about 9 requests (6 deterministic + 3 ensemble). An event view makes about 2 to 6. Almanac makes 1.
+  - Averaged over the mix, with the browser's 15 to 60 minute caches, that is about **4 Open-Meteo requests per page view, 1 of them ensemble**.
+  - Each request is about 1 weighted call: 10 hourly variables for 7 days stays inside Open-Meteo's published 10-variable / 14-day unit.
+  - Sensitivity: a code comment in `ops-data.js:189` says an ensemble call "costs Open-Meteo ~9–15 times a plain one". That weighting is **not** in Open-Meteo's published rules. If it applies, multiply the ensemble share by about 12, giving roughly 15 weighted calls per view.
+- **Geocoder (LocationIQ or Nominatim):** 0.02 user searches per view.
+- **ACIS:** 0.3 requests per view. **USNO:** 0.1 per view.
+- **Server-side providers (FAA, AirNow files, HMS) and NASA:** bounded by cache TTLs or the fixed schedule, so they do not scale with views.
+- **Cloudflare Functions:** about 8 requests per view, including Threat Map refreshes.
+- **R2 reads:** about 1.5 per view. **raw.githubusercontent.com:** about 1 per view.
+- **Google Calendar sign-ins:** about 1 per customer, not per view.
+- **Analytics events:** about 3 per view.
 
-| Pri | Item | Risk if left | Recommended action | Effort | Recurring cost |
+### Volume levels
+
+| Level | Customers | Page views/month | Open-Meteo calls/month (4/view; ensemble-weighted 15/view) | Geocoder searches/month | Functions requests/month |
 |---|---|---|---|---|---|
-| 1 | Open-Meteo free API in a commercial product | Terms breach; blocking; core Model Blend fails | Subscribe to API Standard and move calls behind a Cloudflare Function with the key. Revisit self-hosting if volume exceeds 1M/month | M | ~$29/month [S] (Professional $99/month); self-host ~$25–80/month (est.) |
-| 2 | Production hosted on GitHub Pages / raw.githubusercontent | GitHub ToS prohibits commercial SaaS; bandwidth soft limits | Serve production and feeds from Cloudflare Pages; publish feeds into the Pages build or R2 | M | $0 hosting + domain ~$10–15/year (unverified) |
-| 3 | Nominatim fallback | Per-app 1 req/s cap breached at scale; IP or app blocked | Use LocationIQ (with a production-origin token) as the only provider in production; keep Nominatim for the demo only | S | $0 under the free cap; ~$45–100/month paid (unverified) |
-| 4 | r2.dev data URL | Throttling (429), no caching | Attach a custom domain to the R2 bucket | S | $0 (R2 storage above free tier per Cloudflare pricing) |
-| 5 | Cloudflare Functions on Free plan | 100k req/day ceiling, then errors | Move to Workers Paid when traffic nears the cap | S | $5/month min + $0.30 per extra 1M [S] |
-| 6 | Direct browser api.weather.gov calls | No User-Agent; per-user load; possible blocks | Route all NWS calls through `/api/nws` | S | Covered by item 5 |
-| 7 | Google Calendar OAuth unverified | Hard 100-user lifetime cap | Submit sensitive-scope verification (privacy policy, demo video) | M | $0 |
-| 8 | ACIS terms unknown | Unclear commercial position | Email ACIS/RCC; fall back to NWS CLI or NCEI if refused | S | $0 |
-| 9 | AirNow guidelines (notification) | Possible guideline non-compliance | Read the guidelines PDF; send the notification if required; keep the "preliminary" label | S | $0 |
-| 10 | IEM radar per-browser load | Throttling; no SLA on a university server | Notify IEM; cache tiles via a Function, or use the NOAA mapservices radar fallback | S–M | $0 (within Workers usage) |
-| 11 | NIFC WFIGS licence | Low | Confirm the dataset licence field | S | $0 |
-| 12 | UKMO CC-BY-SA in the blend | Share-alike on derived output | Leave it off by default for commercial use, or accept SA terms on the derived data | S | $0 |
-| 13 | Google Fonts / analytics privacy | GDPR exposure in the EU | Self-host Archivo (OFL); publish a privacy notice | S | $0 |
-| 14 | Credits page | Attribution gaps in exports and print | Add a "Data sources & licences" page; add OSM/OFM credit to exports | S | $0 |
-| 15 | Re-verify [S] items first-hand | Wording drift | Re-run this audit with the blocked hosts allowed | S | $0 |
+| (a) Pilot | ~25 | ~5k | 20k (75k) | ~100 | ~40k (~1.3k/day) |
+| (b) Growth | ~250 | ~100k | 400k (1.5M) | ~2k | ~800k (~27k/day) |
+| (c) Scale | ~2,500 | ~2M | 8M (30M) | ~40k (~1.3k/day) | ~16M (~530k/day) |
 
-**Minimum recurring cost for a compliant commercial launch at modest scale:**
+### Per provider
 
-- About **$29/month** (Open-Meteo Standard)
-- **+ $5/month** (Workers Paid, once the Functions cap is reached)
-- **+ a domain**
-- **+ LocationIQ**: $0 while under the free cap, about $45–100/month after that (unverified)
+**Open-Meteo: pricing unresolved (licence terms verified).**
+
+- Terms URLs: open-meteo.com/en/terms, /en/pricing, /en/licence. Verified via the source repository.
+- Still unverified: the dollar prices (Stripe table), whether ensemble calls carry extra weight, and the Enterprise price.
+- Restrictions: commercial use needs a plan; ensembles need Professional or higher; UK Met Office data is CC-BY-SA.
+- Free commercial alternatives: NWS gridpoints/NBM, NOAA NODD (HRRR, RRFS, GFS, NBM, GEFS; CC0) and ECMWF open data (CC BY 4.0). All are free, but you would need your own point-extraction service, which is new infrastructure.
+- Self-hosting: the AGPLv3 Open-Meteo server on a VPS with about 8 vCPU, 32 GB RAM and 0.5 to 1 TB disk is **about $60–150/month (estimate)**, plus operations time.
+- Cost by level:
+  - (a) Pilot: **Professional, about $99/month (estimate)**. The free tier's volume would be enough, but it cannot be used commercially.
+  - (b) Growth: 0.4M to 1.5M calls fits Professional's 5M, so **about $99/month (estimate)**.
+  - (c) Scale: 8M to 30M calls exceeds Professional. Enterprise is ">50M" and its price is unpublished. Options:
+    - Self-host at about $60–150/month (estimate).
+    - **Proxy and cache server-side** by location. 200 distinct locations, deterministic refresh every 15 minutes and ensembles every 60 minutes, come to about 200 × (6×96 + 3×24) ≈ 130k calls/day, or about 3.9M/month. That fits Professional at **about $99/month (estimate)**.
+
+**LocationIQ.**
+
+- Terms URLs: locationiq.com/pricing, locationiq.com/tos, help.locationiq.com.
+- Still unverified: the free-plan commercial clause, the daily cap (5k or 10k), the 48 h caching limit, and all paid prices.
+- Restrictions: a link-back is required; the cap may be hard; the token is visible in client code.
+- Free alternatives:
+  - US Census Geocoder: street addresses only, no venues. Its terms are also provisional.
+  - Nominatim (verified): low volume, as a fallback.
+- Cost by level: (a) **$0**; (b) **$0**; (c) **$0** while under about 1.3k/day against the reported 5k/day cap. If the free plan is not usable commercially, the cheapest paid plan is **about $45–100/month (estimate)**.
+
+**ACIS (Regional Climate Centers).**
+
+- Terms URLs: rcc-acis.org/docs_webservices.html, rcc-acis.org.
+- Still unverified: everything — the commercial position, attribution, and limits.
+- Restrictions: unknown. The RCCs are university-hosted and NOAA-funded, and tolerance for automated browser traffic is unknown.
+- Free alternatives: NWS CLI products via api.weather.gov (verified free for any purpose) for daily climate. NCEI GHCN-Daily via the Access Data Service for records; its terms are provisional.
+- Cost by level: **$0 / $0 / $0** (estimate; no published fees). At 600k requests/month in the scale case, contact ACIS first.
+
+**AirNow file feed (files.airnowtech.org).**
+
+- Terms URL: docs.airnowapi.org/docs/DataUseGuidelines.pdf.
+- Still unverified: the exact labelling and notification obligations, and the commercial wording.
+- Restrictions: possibly a duty to notify agencies of products built on the data.
+- Free alternative: the EPA ArcGIS layers (verified "Use constraints: None") already in use.
+- Cost by level: **$0 / $0 / $0**. It is server-cached, so it does not scale with views.
+
+**FAA NAS Status.**
+
+- Terms URLs: nasstatus.faa.gov; faa.gov data disclaimer pages.
+- Still unverified: whether any terms exist for the JSON endpoints.
+- Restrictions: undocumented API; risk of change or blocking.
+- Free alternatives: the FAA SWIM services (registration required; terms not read).
+- Cost by level: **$0 / $0 / $0** (server-cached).
+
+**USNO API.**
+
+- Terms URLs: aa.usno.navy.mil/data/api and its "Public Use" page.
+- Still unverified: the terms text, any request ID, and limits.
+- Restrictions: probably none (federal), but unconfirmed.
+- Free alternative: compute sun and moon times locally. `almanac-core.js` already implements the NOAA solar algorithm. Moon phases are computable without a service.
+- Cost by level: **$0 / $0 / $0**. The local alternative is a one-off development cost only.
+
+**NASA ISS sightings.**
+
+- Terms URLs: nasa.gov/nasa-brand-center/images-and-media; spotthestation.nasa.gov.
+- Still unverified: reuse and scraping terms.
+- Restrictions: probably no NASA insignia or endorsement allowed.
+- Free alternatives: compute passes from public TLEs with an open-source library (licence to be checked).
+- Cost by level: **$0 / $0 / $0** (fixed 4 fetches/day).
+
+**NESDIS HMS smoke.**
+
+- Terms URL: ospo.noaa.gov.
+- Still unverified: NESDIS's own data-use statement.
+- Restrictions: probably none (federal).
+- Free alternative: the NDGD smoke layer on `mapservices.weather.noaa.gov` (verified NWS) already in use.
+- Cost by level: **$0 / $0 / $0** (server-cached).
+
+**Google Calendar OAuth.**
+
+- Terms URLs: support.google.com/cloud/answer/7454865; Google API Services User Data Policy.
+- Still unverified: the 100-user cap and the verification requirements.
+- Restrictions: the cap blocks growth until the app is verified.
+- Free alternative: ICS file or URL import, with no OAuth.
+- Cost by level: (a) **$0**, under 100 users; (b) and (c) **$0** in fees but verification work is needed (estimate). Verification may take weeks or months.
+
+**Google Apps Script analytics.**
+
+- Terms URL: Apps Script quotas page.
+- Still unverified: quotas and terms for this use.
+- Restrictions: quota exhaustion at scale.
+- Free alternative: log to the owner's Cloudflare Workers and R2. This is within the plan costs already listed (estimate).
+- Cost by level: (a) **$0**; (b) **$0**; (c) **$0–5/month (estimate)** if moved to Workers.
+
+**GeoNames.**
+
+- Terms URL: geonames.org/export.
+- Still unverified: the CC BY 4.0 text itself.
+- Restrictions: attribution, which is already shown.
+- Free alternative: Natural Earth populated places (verified public domain).
+- Cost by level: **$0 / $0 / $0**.
+
+**Library of Congress Bain photo.**
+
+- Terms URL: loc.gov/item/2014691624/.
+- Still unverified: the rights advisory text.
+- Restrictions: probably none. A 1913 publication is public domain in the US by age, but that is my inference, not a verified source.
+- Free alternative: none needed.
+- Cost by level: **$0**.
+
+**raw.githubusercontent.com and raw.githack.com.**
+
+- Terms URL: GitHub Terms of Service; githack.com.
+- Still unverified: GitHub's raw-content limits and the githack terms.
+- Restrictions: not production CDNs.
+- Free alternative: serve the feeds from Cloudflare Pages static hosting (verified free and unlimited).
+- Cost by level: **$0**.
+
+**NCEI.**
+
+- Terms URL: ncei.noaa.gov.
+- Still unverified: NCEI's data-use text.
+- Restrictions: probably none (federal).
+- Free alternative: none needed.
+- Cost by level: **$0** (build-time only).
+
+### Verified-price infrastructure at the three levels
+
+| Item | (a) Pilot | (b) Growth | (c) Scale |
+|---|---|---|---|
+| Cloudflare Pages static hosting | $0 | $0 | $0 |
+| Pages Functions | $0 (free, 100k/day) | $0 (~27k/day average; move to paid if peak days approach 100k) | $5 + 6M × $0.30 = **$6.80/month (verified prices; volume estimate)** + CPU above 30M ms at $0.02/M ms |
+| R2 reads (~1.5/view) | $0 | $0 | $0 (3M < 10M free Class B) |
+| R2 storage (5–20 GB, estimate) | $0–0.15 | $0–0.15 | $0–0.15 |
+| Domain for production and the R2 custom domain | ~$10–15/year (estimate) | same | same |
+| **Infrastructure total** | **about $0/month + domain** | **about $0–5/month + domain** | **about $7–10/month + domain** |
+
+**Total recurring cost** (infrastructure + Open-Meteo Professional + LocationIQ free; all estimates):
+
+| Level | Monthly total | Open-Meteo assumption |
+|---|---|---|
+| (a) Pilot | about $99 | Professional |
+| (b) Growth | about $99–105 | Professional |
+| (c) Scale | about $105–110 | Professional, with server-side cache |
+| (c) Scale | about $70–160 | Self-hosting instead |
 
 ---
 
-### Sources consulted (reviewed 2026-12-01)
+## 5. Attribution and credit lines the app must show
 
-**[F] fetched first-hand:**
+**Verified requirement:**
 
-- https://openfreemap.org/
-- https://openfreemap.org/tos/
-- https://github.com/open-meteo/open-meteo
-- https://raw.githubusercontent.com/open-meteo/open-meteo-website/main/src/routes/en/terms/+page.svelte
-- https://raw.githubusercontent.com/open-meteo/open-meteo-website/main/src/routes/en/pricing/+page.svelte
-- https://raw.githubusercontent.com/open-meteo/open-meteo-website/main/src/routes/en/licence/+page.svelte
-- https://github.com/akrherz/iem/blob/main/htdocs/disclaimer.php
+- **Open-Meteo:** "Weather data by Open-Meteo.com (CC BY 4.0)", with a link, next to the data.
+- **OpenFreeMap / OpenMapTiles / OpenStreetMap:** credit on every street map and on exports.
+- **Nominatim:** "© OpenStreetMap contributors".
+- **ECMWF:** "© ECMWF, CC BY 4.0, modified (cropped and encoded) by Forecast Ops. Not endorsed by ECMWF".
+- **NOAA/NWS:** no endorsement, no logo, and never present edited material as official. Keep "Not endorsed by NOAA" and "Model guidance, not an official forecast".
+
+**Verified request (not mandatory):**
+
+- NOAA NODD attribution.
+- "Iowa Environmental Mesonet of Iowa State University". Add this credit to the radar/HRRR layers.
+- "Acknowledgement of the EPA" on the AirNow layers, plus the "preliminary" label (keep it).
+
+**Provisional:**
+
+- "Search by LocationIQ.com"
+- "GeoNames (CC BY 4.0)"
+- "Bain News Service / Library of Congress"
+
+**Licence files:** keep `assets/vendor/*LICENSE*`, the Open Sans `LICENSE.txt` and `us-atlas-LICENSE` deployed. If Archivo is self-hosted, ship its OFL.txt with it.
+
+---
+
+## 6. Open questions for the owner
+
+1. What is the business model: subscriptions, ads or B2B? Open-Meteo, GitHub Pages and LocationIQ depend on it.
+2. Must the ensemble features stay? Keeping them means Open-Meteo Professional; dropping them allows Standard.
+3. Will you route Open-Meteo through a cached Cloudflare Function? That hides the key and caps the number of calls.
+4. Is a production domain on Cloudflare available, for the site and the R2 custom domain?
+5. Is venue search essential, or are street addresses enough?
+6. Should UK Met Office (CC-BY-SA) data be in commercial outputs?
+7. Should Calendar import ship to customers? If so, start Google verification.
+8. Should the `forecast-ops-maps` pipeline be audited next?
+9. What licence applies to your own code? There is no top-level LICENSE.
+
+---
+
+## 7. Prioritised remediation plan (updated)
+
+| Pri | Item | Evidence | Risk if left | Recommended action | Effort | Recurring cost |
+|---|---|---|---|---|---|---|
+| 1 | Open-Meteo free API in a commercial product, including the **ensemble API** | Verified | Breach of terms; blocking without notice; core pages fail | Subscribe to **Professional**, or Standard only if ensembles are dropped. Proxy calls through a cached Cloudflare Function holding the key. Re-assess self-hosting at scale | M | ~$99/month (estimate; price unverified) |
+| 2 | Production on GitHub Pages, plus feeds on raw.githubusercontent.com | Verified (Pages) | GitHub prohibits commercial SaaS on Pages; 100 GB/month soft limit | Serve the site and feeds from Cloudflare Pages | M | $0 (verified) + domain ~$10–15/year (estimate) |
+| 3 | r2.dev data URL | Verified | Throttling; no cache or WAF | Attach a custom domain to the bucket | S | $0 within the R2 free tier (verified) |
+| 4 | Nominatim as a provider for paying customers | Verified | Access may be withdrawn | Use LocationIQ in production with a production-origin token; keep Nominatim as a rare fallback | S | $0 at all three levels if LocationIQ's free plan holds (provisional) |
+| 5 | Cloudflare Functions quota | Verified | Errors after 100k requests/day | Move to Workers Paid when nearing the cap (about the scale level) | S | $5/month + $0.30 per extra million (verified) |
+| 6 | Direct browser calls to the NWS API | Verified | No User-Agent; per-user load | Route all NWS calls through `/api/nws` | S | covered by item 5 |
+| 7 | ACIS terms | Provisional | Unknown commercial position | Email ACIS; plan a fallback to NWS CLI or NCEI | S | $0 |
+| 8 | AirNow file-feed guidelines | Provisional | Possible notification duty | Read the guidelines PDF; notify if required | S | $0 |
+| 9 | Google Calendar OAuth | Provisional | Reported 100-user cap | Start verification, or offer ICS import | M | $0 |
+| 10 | FAA NAS Status | Provisional | Undocumented API | Keep fallbacks; ask FAA, or evaluate SWIM | S | $0 |
+| 11 | IEM per-browser radar | Verified | Courtesy and load on a university server | Notify IEM; cache through a Function, or use the NOAA mapservices radar | S–M | within item 5 |
+| 12 | USNO and NASA ISS | Provisional | Low | Compute locally, or confirm their terms | S–M | $0 |
+| 13 | UK Met Office CC-BY-SA in the blend | Verified (Open-Meteo licence page) | Share-alike may apply to derived outputs | Keep it off by default in the commercial product | S | $0 |
+| 14 | Google Fonts and analytics privacy | Partly provisional | GDPR exposure | Self-host Archivo (OFL, verified); publish a privacy notice | S | $0 |
+| 15 | Credits page | – | Missing credits on exports and print | Add a "Data sources and licences" page; add OSM, OFM and IEM credits to exports | S | $0 |
+| 16 | Finish verification | – | Provisional findings | Allow the hosts below and re-run this audit | S | $0 |
+
+### Hosts that must be reachable to finish verification
+
+These failed DNS resolution from this session's network policy on 2026-12-01:
+
+| Host | Needed for |
+|---|---|
+| open-meteo.com | Live terms and pricing; prices also need the Stripe pricing-table embed, so a real browser is required |
+| locationiq.com, help.locationiq.com | LocationIQ plan terms and limits |
+| docs.airnowapi.org | AirNow Data Use Guidelines |
+| www.rcc-acis.org | ACIS terms |
+| aa.usno.navy.mil | USNO API terms |
+| www.nasa.gov, spotthestation.nasa.gov | NASA reuse terms |
+| www.faa.gov | FAA data terms |
+| www.ospo.noaa.gov, www.nesdis.noaa.gov | HMS smoke data-use statement |
+| www.ncei.noaa.gov, www.noaa.gov | NCEI and NOAA policies |
+| www.geonames.org | GeoNames licence |
+| www.loc.gov | Bain photo rights advisory |
+| developers.google.com, support.google.com | Google Fonts privacy, OAuth verification, Apps Script quotas |
+| www.ecmwf.int, apps.ecmwf.int, forum.ecmwf.int | ECMWF terms of use and attribution guidance |
+| creativecommons.org | CC BY 4.0 and CC-BY-SA legal code |
+| operations.osmfoundation.org | Live Nominatim policy (the source copy was verified) |
+| www.census.gov, geocoding.geo.census.gov | Census geocoder terms |
+| registry.opendata.aws | Live NODD entries (the source copy was verified) |
+| docs.github.com | Live GitHub docs (the source copy was verified) |
+| web.archive.org | Archived copies of any of the above |
+
+---
+
+### Sources read first-hand (Verified), 2026-12-01
+
+**Publisher source repositories:**
+
+- https://raw.githubusercontent.com/open-meteo/open-meteo-website/main/src/routes/en/terms/+page.svelte, `…/pricing/+page.svelte`, `…/licence/+page.svelte`; https://github.com/open-meteo/open-meteo
+- https://raw.githubusercontent.com/openstreetmap/owg-website/master/policies/nominatim.md
 - https://github.com/akrherz/iem/blob/main/htdocs/api/index.php
-- https://github.com/nvkelso/natural-earth-vector/blob/master/LICENSE.md
+- https://raw.githubusercontent.com/awslabs/open-data-registry/main/datasets/noaa-hrrr-pds.yaml, `noaa-rrfs.yaml`, `noaa-nbm.yaml`
+- https://raw.githubusercontent.com/ecmwf/ecmwf-opendata/main/README.md
+- https://raw.githubusercontent.com/github/docs/main/content/pages/getting-started-with-github-pages/github-pages-limits.md; https://raw.githubusercontent.com/github/docs/main/data/reusables/rest-api/primary-rate-limit-unauthenticated-users.md
+- https://raw.githubusercontent.com/cloudflare/cloudflare-docs/production/src/content/docs/r2/buckets/public-buckets.mdx, `…/pages/functions/pricing.mdx`, `…/workers/platform/pricing.mdx`, `…/r2/pricing.mdx`
 - https://raw.githubusercontent.com/google/fonts/main/ofl/archivo/OFL.txt
+- https://github.com/nvkelso/natural-earth-vector/blob/master/LICENSE.md
 - https://github.com/brianhempel/nadocast
 
-**[S] search excerpts of official pages:**
+**Live publisher pages:**
 
-- https://open-meteo.com/en/terms, https://open-meteo.com/en/pricing, https://openmeteo.substack.com/p/api-subscriptions-for-commercial
-- https://operations.osmfoundation.org/policies/nominatim/
-- https://locationiq.com/pricing, https://help.locationiq.com/support/solutions/articles/36000216093-what-is-limited-commercial-use-
-- https://www.weather.gov/documentation/services-web-API, https://www.weather.gov/disclaimer
+- https://openfreemap.org/, https://openfreemap.org/tos/
+- https://www.weather.gov/documentation/services-web-api, https://www.weather.gov/disclaimer
+- https://www.nhc.noaa.gov/disclaimer.shtml
 - https://www.weather.gov/media/notification/pdf2/scn21-32nomad_changes.pdf
 - https://aviationweather.gov/data/api/
-- https://docs.airnowapi.org/docs/DataUseGuidelines.pdf
-- https://nwcg.gov/publications/pms936/national-incident-feature-services/public-distribution
-- https://aa.usno.navy.mil/data/api
-- https://www.nasa.gov/nasa-brand-center/images-and-media/
-- https://registry.opendata.aws/noaa-hrrr-pds, https://registry.opendata.aws/collab/noaa/
-- https://www.ecmwf.int/en/forecasts/datasets/open-data
-- https://developers.google.com/fonts/faq/privacy
-- https://support.google.com/cloud/answer/7454865, https://developers.google.com/identity/protocols/oauth2/production-readiness/sensitive-scope-verification
-- https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits
-- https://developers.cloudflare.com/r2/buckets/public-buckets/
-- https://developers.cloudflare.com/pages/functions/pricing/, https://developers.cloudflare.com/workers/platform/pricing/
-- https://www.loc.gov/pictures/collection/ggbain/about.html
-- https://www.geonames.org/export/
-- https://census.gov/data/developers/terms-of-service.html
-- https://water.noaa.gov/about/api
-- https://www.faa.gov/air_traffic/flight_info/aeronav/FAA_DATA_DISCLAIMER/
+- https://api.water.noaa.gov/nwps/v1/docs/swagger.json
+- https://mesonet.agron.iastate.edu/disclaimer.php
+- https://www.airnow.gov/about-the-data/
+
+**ArcGIS Online item metadata** (`https://www.arcgis.com/sharing/rest/content/items/<id>?f=json`):
+
+- `d1c32af3212341869b3c810f1a215824`, `4181a117dc9e43db8598533e29972015` (NIFC)
+- `2d718d2733a74d1689d72b922c0ac4f4`, `ec63f6f7f7b4460792ce83764c131c7a` (EPA AirNow)
+
+**Repository licence files:** `assets/vendor/*LICENSE*`, `assets/maps/us-atlas-LICENSE`, `assets/maps/fonts/open-sans-v1/LICENSE.txt`.
