@@ -298,9 +298,11 @@
     let bands = "", axis = "", lastY = -99; const shown = stages.filter(([, v]) => v <= vMax);
     shown.forEach(([k, v], i) => { const top = i + 1 < shown.length ? shown[i + 1][1] : vMax;
       bands += `<rect x="${L}" width="${W - L - R}" y="${Y(top)}" height="${Math.max(0, Y(v) - Y(top))}" fill="${GAUGE_COLOR[k]}" opacity=".3"/>`; });
-    for (const [k, v] of [...shown].reverse()) { const y = Y(v); if (y - lastY < 11) continue; lastY = y; axis += `<text x="${L - 4}" y="${y + 3.5}" text-anchor="end" class="hg-ax hg-axs">${+v.toFixed(1)}</text><line x1="${L - 2}" x2="${L}" y1="${y}" y2="${y}" stroke="${GAUGE_COLOR[k]}" stroke-width="2"/>`; }
-    if (!shown.length) { const step = ((r) => { const raw = r / 3, m = 10 ** Math.floor(Math.log10(raw)), f = raw / m; return (f >= 5 ? 5 : f >= 2 ? 2 : 1) * m; })(vMax - vMin);
-      for (let v = Math.ceil(vMin / step) * step; v <= vMax; v += step) axis += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" class="hg-grid"/><text x="${L - 4}" y="${Y(v) + 3.5}" text-anchor="end" class="hg-ax">${+v.toFixed(2)}</text>`; }
+    const used = []; // label y positions: stage heights first (bold, in their colour), then light reference values where there's room
+    for (const [k, v] of [...shown].reverse()) { const y = Y(v); if (used.some((u) => Math.abs(u - y) < 11)) continue; used.push(y); axis += `<text x="${L - 4}" y="${y + 3.5}" text-anchor="end" class="hg-ax hg-axs">${+v.toFixed(1)}</text><line x1="${L - 2}" x2="${L}" y1="${y}" y2="${y}" stroke="${GAUGE_COLOR[k]}" stroke-width="2"/>`; }
+    { const step = ((r) => { const raw = r / 4, m = 10 ** Math.floor(Math.log10(raw)), f = raw / m; return (f >= 5 ? 5 : f >= 2 ? 2 : 1) * m; })(vMax - vMin);
+      for (let v = Math.ceil(vMin / step) * step; v <= vMax; v += step) { const y = Y(v); if (used.some((u) => Math.abs(u - y) < 12)) continue; used.push(y);
+        axis += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" class="hg-grid"/><text x="${L - 4}" y="${y + 3.5}" text-anchor="end" class="hg-ax">${+v.toFixed(2)}</text>`; } }
     const tz = venue && venue.tz ? { timeZone: venue.tz } : {}, day = new Intl.DateTimeFormat("en-US", { weekday: "short", ...tz });
     let days = ""; for (let tm = tMin - (tMin % 864e5) + 864e5 * 0.5; tm < tMax; tm += 864e5) { if (tm < tMin) continue; days += `<text x="${X(tm)}" y="${H - 5}" text-anchor="middle" class="hg-ax">${day.format(new Date(tm))}</text>`; }
     const lastObs = sr.obs[sr.obs.length - 1], fc = sr.fcst.length && lastObs ? [lastObs, ...sr.fcst] : sr.fcst;
@@ -311,7 +313,8 @@
     const tiles = `<div class="hg-tiles">${lastObs ? tile("Now", lastObs[1], lastObs[0], "now") : `<div class="hg-tile"><span class="hg-tl">Now</span><b>—</b><span class="hg-tt">no recent reading</span></div>`}`
       + (crest ? tile("Forecast crest", crest[1], crest[0], "crest") : `<div class="hg-tile"><span class="hg-tl">Forecast</span><b>—</b><span class="hg-tt">no NWS forecast</span></div>`) + `</div>`;
     /* the next five forecast points, spread over the forecast */
-    const pick = sr.fcst.length <= 5 ? sr.fcst : [0, 1, 2, 3, 4].map((k) => sr.fcst[Math.round((k * (sr.fcst.length - 1)) / 4)]);
+    let pick = sr.fcst.length <= 5 ? sr.fcst : [0, 1, 2, 3, 4].map((k) => sr.fcst[Math.round((k * (sr.fcst.length - 1)) / 4)]);
+    if (crest && !pick.includes(crest)) { const near = pick.reduce((a, x, i) => (Math.abs(x[0] - crest[0]) < Math.abs(pick[a][0] - crest[0]) ? i : a), 0); pick = pick.slice(); pick[near] = crest; pick.sort((a, b) => a[0] - b[0]); } // the crest always shows
     const strip = pick.length ? `<div class="hg-strip">${pick.map(([tm, v]) => `<div${catOf(v) ? ` style="--hg-c:${GAUGE_COLOR[catOf(v)]}"` : ""}><b>${v}</b><span>${esc(when(tm))}</span></div>`).join("")}</div>` : "";
     const key = stages.length ? `<div class="hg-stages">${stages.map(([k, v]) => `<span><i style="background:${GAUGE_COLOR[k]}"></i>${NAME[k]} ${v}</span>`).join("")}</div>` : "";
     return tiles + `<svg class="hg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Hydrograph: ${esc(sr.name)} in ${esc(sr.unit)}, observed for 3 days${sr.fcst.length ? " and the NWS forecast" : ""}">${bands}${axis}`
