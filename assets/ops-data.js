@@ -159,8 +159,13 @@
     const dropped = [];
     for (let attempt = 0; attempt < 8; attempt++) {
       const p = new URLSearchParams({ ...params, ...(RRFS.has(model) ? { cell_selection: "nearest", elevation: "nan" } : {}), latitude: loc.lat, longitude: loc.lon, timezone: "auto", models: model });
-      if (hv.length) p.set("hourly", hv.join(","));
-      if (dv.length) p.set("daily", dv.join(","));
+      /* ensemble fields in one fixed order, so pages that ask for the same fields share one cached response (an ensemble
+         call costs Open-Meteo ~9–15 times a plain one; Winter and Model Blend used to fetch each ensemble twice) */
+      const ens = /ensemble-api\./.test(base), order = (a) => (ens ? a.slice().sort() : a);
+      if (hv.length) p.set("hourly", order(hv).join(","));
+      if (dv.length) p.set("daily", order(dv).join(","));
+      /* ensembles run every 6 to 12 hours: an hour-old copy is still the newest run, so they are kept for 60 minutes
+         (deterministic models stay at 15); the retrieval time shown on the page is unchanged */
       const json = await getJSON(`${base}?${p.toString().replace(/%2C/g, ",")}`);
       if (!json.error) {
         if (RRFS.has(model) && !S.hasData(json.hourly && json.hourly.temperature_2m)) {

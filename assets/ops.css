@@ -465,7 +465,8 @@ textarea.notes { width: 100%; resize: vertical; font: 13px/1.45 var(--font-body,
   .wnbadge.wet, .wndep.wet { color: #0F766E !important; } .wnbadge.dry, .wndep.dry { color: #A16207 !important; }
 }
 
-/* =====================================================================
+/* ==============================================================}
+
    Design system v2 — reference: the Almanac "Weather numbers" cards.
    Calm structure, large readable values, small uppercase kickers only for
    labels, sentence-case headings, strong color reserved for real conditions.
@@ -742,7 +743,7 @@ body:not(.almanac-page) .statusbar:has(.site-id) { display:grid; grid-template-c
  .statusbar:has(.site-id) .hl-label { grid-column:1/-1; }
  .statusbar:has(.site-id) .hl-label>div { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 12px; }
  .statusbar:has(.site-id) .hl-word { font-size:18px; }
- .statusbar:has(.site-id) .hl-num { font-size:20px; }
+ .statusbar:has(.site-id) .hl-num { font-size:20px; white-space:normal; overflow-wrap:break-word; } /* a paired value ("0.0 / 0.0") wraps at its slash instead of running into the next tile */
  .statusbar:has(.site-id) .hl-unit { font-size:10px; }
  .navbar { padding:6px 12px; gap:4px; scrollbar-width:thin; }
  .navbar a { padding:8px 10px; font-size:11px; }
@@ -830,6 +831,7 @@ body.embed .mapstage .maplibregl-ctrl-bottom-right { bottom: 4px; }
 .tt-ic { grid-row: 1 / span 3; color: var(--accent); padding-top: 2px; display: flex; }
 .tt-name { font-family: var(--font-display); font-size: 17px; letter-spacing: .3px; line-height: 1.15; }
 .tt-what { font-size: 12.5px; color: var(--muted); line-height: 1.35; }
+.tt-short { display: none; }
 .tt-status { font-size: 12px; margin-top: 4px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 20px; }
 .tt-status .badge { font-size: 10px; padding: 2px 7px; }
 .tooltile:hover { border-color: var(--accent); background: var(--raised); }
@@ -916,6 +918,7 @@ body.embed .mapstage .maplibregl-ctrl-bottom-right { bottom: 4px; }
   body.winter-page .side-extra { order: 5; }
   body.winter-page #locCard > .section-title, body.winter-page #winCard > .section-title { display: none; }
   body.winter-page #locCard .stack { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  body.winter-page #locCard .stack > :first-child { grid-column: 1 / -1; } /* the search box gets its own line so its placeholder reads in full */
   body.winter-page #locCard .stack > :not(:nth-child(-n+2)) { grid-column: 1 / -1; }
   body.winter-page #locCard .stack > p:empty { display: none; }
   body.winter-page #locCard .field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -933,13 +936,14 @@ body.embed .mapstage .maplibregl-ctrl-bottom-right { bottom: 4px; }
   .tooltile .tt-ic { grid-row: 1; padding-top: 0; align-items: center; }
   .tooltile > .tt-name { grid-column: 2; align-self: center; }
   .tooltile > .tt-what, .tooltile > .tt-status { grid-column: 1 / -1; }
-  .tt-what { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .tt-what { -webkit-line-clamp: 1; }
+  /* a phone shows a short description that fits one line, never a sentence cut off mid-word; the full one stays for screen readers */
+  .tt-what { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .tooltile > .tt-short { display: block; grid-column: 1 / -1; font-size: 12px; color: var(--muted); line-height: 1.35; }
   .tt-status { margin-top: 2px; line-height: 1.4; font-size: 11.5px; }
   .home-start .group-title { display: none; }
 }
 /* narrowest phones (iPhone SE): the name and its live status; the status is never cut off */
-@media (max-width: 360px) { .tt-what { display: none; } .tt-name { font-size: 14.5px; } }
+@media (max-width: 360px) { .tt-what, .tooltile > .tt-short { display: none; } .tt-name { font-size: 14.5px; } }
 /* Overview: the embedded Weather threats map and 7-day panel */
 .ov-threats { position: relative; height: 620px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
 .ov-threats iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
@@ -989,3 +993,39 @@ body.embed .mapstage .maplibregl-ctrl-bottom-right { bottom: 4px; }
 .rec-src { font-size: 12px; }
 @media (max-width: 600px) { .rec-ov-list { grid-template-columns: 1fr; } .rec-fact-h b { font-size: 15px; } }
 @media print { .rec-copy button { display: none; } }
+
+/* ---------- site frame: one page width, one tool row ----------
+   Header, tool row, alerts and footer line up with the page content on wide screens (the same left and right edges),
+   so every page sits in one centred column. A page with a wider or narrower layout sets --page-max. */
+:root { --page-max: 1320px; }
+body:has(.workspace.single) { --page-max: 1180px; }
+body:has(.workspace.maps2) { --page-max: 1500px; }
+body.forecast-focus { --page-max: 1440px; }
+body.forecast-focus.brief-view { --page-max: 1160px; }
+@media (min-width: 1101px) {
+  body:not(.bx):not(.threats-page):not(.embed) :is(.statusbar, .navbar, .alerts) { padding-left: max(16px, calc((100% - var(--page-max)) / 2 + 16px)); padding-right: max(16px, calc((100% - var(--page-max)) / 2 + 16px)); }
+  body:not(.bx):not(.threats-page) .foot { max-width: var(--page-max); padding-left: 16px; padding-right: 16px; }
+}
+/* phone: one row of tools that scrolls sideways (44 px targets, icon beside the label) instead of a two-row grid that
+   took a quarter of the first screen; the current tool starts in view and the right edge fades to show there is more */
+@media (max-width: 560px) {
+  body:not(.threats-page) .navbar { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 4px; padding: 6px 8px; scrollbar-width: none; scroll-snap-type: x proximity;
+    -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); }
+  body:not(.threats-page) .navbar::-webkit-scrollbar { display: none; }
+  body:not(.threats-page) .navbar a { flex: none; flex-direction: row; gap: 6px; min-height: 44px; padding: 0 12px; font-size: 11px; letter-spacing: .03em; white-space: nowrap; scroll-snap-align: start; }
+  body:not(.threats-page) .navbar a svg { width: 16px; height: 16px; }
+=======
+/* ---------- phone readability: tap targets and a text floor ----------
+   Controls a thumb has to hit are at least 44 px tall (header icon chips 40 px), and no text is set below 11 px.
+   Event Manager keeps its own tuned first screen; the Threat Map has its own styles. */
+@media (max-width: 560px) {
+  body:not(.bx):not(.threats-page) :is(.btn, .tab, .segb, .infobtn, select.input, input.input) { min-height: 44px; }
+  body:not(.bx):not(.threats-page) :is(a.btn, button.btn, .infobtn) { display: inline-flex; align-items: center; justify-content: center; }
+  body:not(.bx):not(.threats-page) details > summary { min-height: 44px; display: flex; align-items: center; }
+  body:not(.bx):not(.threats-page) .statusbar button.chip { min-height: 40px; min-width: 40px; justify-content: center; }
+  body:not(.bx):not(.threats-page) :is(.chip, .kicker, .badge, .flag, .ltd, .field-label, .btn, .site-sub, .heads-up-label, .repsens) { font-size: 11px; }
+  /* the status chip is a short label in a narrow column: 10 px with tight tracking keeps "GUIDANCE LOADED · 3:48 PM" on its line */
+  body:not(.bx):not(.threats-page) .utility #dataChip { font-size: 10px; letter-spacing: .02em; white-space: nowrap; }
+  body:not(.bx):not(.threats-page) .statusbar:has(.site-id) .utility { max-width: 176px; }
+  body:not(.bx):not(.threats-page) .statusbar .utility { flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
+}

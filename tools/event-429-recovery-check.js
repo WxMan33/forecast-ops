@@ -185,7 +185,7 @@ const sentFor = (log, model, kind = 'model', venue = 'paycor', spec = null) => l
     const first = await state(), sentBefore = log.length;
     if (clearMidway) await p.evaluate(() => sessionStorage.clear());
     await until(() => document.body.dataset.recovery === 'done', 60000); const s = await state();
-    const after = log.slice(sentBefore), counts = perRequest(log), refused = ['model:ecmwf_ifs025:paycor:temperature_2m', 'model:gfs_seamless:paycor:temperature_2m', 'ens:gfs025:paycor:temperature_2m'];
+    const after = log.slice(sentBefore), counts = perRequest(log), refused = ['model:ecmwf_ifs025:paycor:temperature_2m', 'model:gfs_seamless:paycor:temperature_2m', 'ens:gfs025:paycor:precipitation']; // ensemble fields are requested in sorted order, so the GEFS request's first field is precipitation
     check(after.length === 3 && after.every((x) => refused.includes(`${x.kind}:${x.model}:${x.venue}:${x.spec}`)), `after the first briefing only the 3 refused requests went back over the network (${after.map((x) => `${x.kind}:${x.model}@${x.at}ms→${x.status}`).join(', ')})`);
     check([...counts].every(([k, n]) => (refused.includes(k) ? n === 2 : n === 1)), `every other request was sent exactly once (${counts.size} distinct requests)`);
     check(/6 of 10/.test(first.cov) && /9 of 10/.test(s.cov) && s.printMatches, `previously loaded sources stay, and the printout matches the updated screen (${first.cov} → ${s.cov})`);

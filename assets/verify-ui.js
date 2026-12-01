@@ -46,6 +46,7 @@
     catch (e) { $("msg").className = "msg err"; $("msg").textContent = `Couldn't load: ${e.message}. Check the repository, branch, folder and token.`; return; }
     try { DASH = await getJSON("reports/dashboard/index.json"); } catch (e) { DASH = null; }
     $("msg").textContent = `Reports generated ${IDX.at}.`;
+    try { localStorage.setItem("fo_verify", "1"); } catch (e) { /* no storage: links stay hidden */ } // this browser has loaded verification: show its links on the tools
     render();
   }
 
