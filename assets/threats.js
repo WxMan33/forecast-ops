@@ -676,9 +676,11 @@
     for (const l of st.layers) {
       const p = l.paint || (l.paint = {});
       if (l.type === "background" && dark) p["background-color"] = "#121519";
-      if (!dark && l.type === "fill" && l["source-layer"] === "water") p["fill-color"] = "#cfe0ee"; // Positron's water is near-grey: a light blue keeps coasts, lakes and rivers clear
-      if (!dark && l.type === "line" && l["source-layer"] === "waterway") p["line-color"] = "#b5cfe4";
+      if (!dark && l.type === "fill" && l["source-layer"] === "water") p["fill-color"] = "#b8d4ea"; // Positron's water is near-grey: a light blue keeps coasts, lakes and rivers clear
+      if (!dark && l.type === "line" && l["source-layer"] === "waterway") p["line-color"] = "#9fc3e0";
       if (dark && l.type === "line" && l["source-layer"] === "transportation") p["line-color"] = /casing/.test(l.id) ? "#1B1F25" : /motorway/.test(l.id) ? "#3A424C" : "#2A3038";
+      /* place names step in with zoom, as CARTO's did: the national view keeps the data readable (states from 5, cities from 4.5, towns from 7) */
+      if (l.type === "symbol" && l["source-layer"] === "place") { const mz = /state/.test(l.id) ? 5 : /city/.test(l.id) ? 4.5 : /country/.test(l.id) ? 0 : 7; if (mz > (l.minzoom || 0)) l.minzoom = mz; }
       if (l.type === "symbol" && l["source-layer"] === "place") { const big = /city|state|country/.test(l.id);
         p["text-color"] = dark ? (big ? "#D3D9E0" : "#AEB7C1") : (big ? "#2F3843" : "#4A5562"); p["text-halo-color"] = dark ? "rgba(10,13,17,0.9)" : "rgba(255,255,255,0.9)"; p["text-halo-width"] = 1.3; p["text-halo-blur"] = 0.3; } // Predictable's values
     }
