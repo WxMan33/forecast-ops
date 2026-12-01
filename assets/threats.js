@@ -1806,9 +1806,10 @@
   function rainSpotHtml(compact) {
     if (!spotRain.pt || !isLive()) return ""; const rows = [], per = fcstPeriod();
     if (rainShown("obs")) rows.push([`Rain that has fallen · ${rainWinLabel() === "1 hour" ? "past hour" : "past " + rainWinLabel()}`, rainSpotText("obs"), "NOAA MRMS radar estimate"]);
-    if (rainShown("fcst")) rows.push([`Rain still to come${spotRain.fmeta ? " · " + fcstWindowText(spotRain.fmeta, per) : ""}`, rainSpotText("fcst"), "WPC forecast"]);
+    const perLabel = ((Live.WPC_PERIODS || {})[per] || {}).label || "";
+    if (rainShown("fcst")) rows.push([`Rain still to come${spotRain.fmeta ? " · " + fcstWindowText(spotRain.fmeta, per) : ""}`, rainSpotText("fcst"), "WPC forecast", `Rain still to come${perLabel ? " · " + perLabel : ""}`]);
     if (!rows.length) return "";
-    if (compact) return rows.map(([k, v]) => `<div class="tx-rpop-r"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("");
+    if (compact) return rows.map(([k, v, , short]) => `<div class="tx-rpop-r"><span>${esc(short || k)}</span><b>${esc(v)}</b></div>`).join(""); // the popup keeps it short; the panel has the full window
     return `<div class="px-h" data-rain="spot"><span>Rainfall at this spot</span><span></span></div><div class="px-rain">${rows.map(([k, v, src]) => `<div class="px-item-sub"><b>${esc(k)}</b> (${esc(src)}): <span class="px-rv">${esc(v)}</span></div>`).join("")}</div>`;
   }
   function rainAtSpot(pt) {
