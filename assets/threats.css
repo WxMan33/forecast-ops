@@ -498,3 +498,5 @@
 .tx-rpop-r + .tx-rpop-r { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
 .tx-rpop-r span { font-size: 11px; color: var(--muted); }
 .tx-rpop-r b { font: 800 18px var(--font-body); }
+.tx-rpop { pointer-events: none; } /* clicks pass through to the map (a gauge under it stays clickable) */
+.tx-rpop .maplibregl-popup-close-button { pointer-events: auto; }

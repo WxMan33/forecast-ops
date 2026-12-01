@@ -959,7 +959,8 @@
       /* exactly one thing here (one dot or one advisory, and no other area): open it. Several overlap (reports on top of
          advisories, advisories on top of each other, a dot inside a warning): list them all to choose from */
       const areas = spotAreas(pt).filter((p) => !ids.includes(p.id));
-      if (ids.length === 1 && !areas.length) { S.sel = ids[0]; S.point = null; S.pointHits = null; openSheet(); drawAll(); return; }
+      /* one dot under the click (a gauge, fire, report…) opens it, even inside a warning: the warning is one click away beside it */
+      if (ids.length === 1 && (!areas.length || f.length)) { if (spotRain.popup) { spotRain.popup.remove(); spotRain.popup = null; } spotRain.pt = null; S.sel = ids[0]; S.point = null; S.pointHits = null; openSheet(); drawAll(); return; }
       rainAtSpot(pt);
       S.point = pt; S.pointHits = ids; S.sel = null; openSheet(); drawAll(); });
     const hits = ["gauge", "obs", "lsr", "pirep-turb", "pirep-ice", "enr-fill", "apt", "tpts", "tcone-fill", "two-fill", "aqmon", "hms-fill", "inc-pt", "inc-fill", "fireo-fill", "warn-fill", "adv-fill", "watch-fill", "outlook-fill", "wssi-fill", "warn-dot"];
