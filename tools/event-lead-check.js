@@ -27,7 +27,7 @@ const state = (p) => p.evaluate(() => { const r = (s) => { const e = document.qu
   const pos = (a, b) => { const x = document.querySelector(a), y = document.querySelector(b); return x && y ? !!(x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING) : null; };
   return { vh: innerHeight, kind: document.body.dataset.leadKind, decision: t('#decision'), when: t('[data-lead=when]'), change: t('[data-lead=change]'), alerts: t('#alerts'), gapFlag: document.getElementById('gapFlag').hidden ? '' : t('#gapFlag'),
     decisionBottom: (r('#decision') || {}).bottom, whenBottom: (r('[data-lead=when]') || {}).bottom, watch: t('[data-lead=watch]'), watchBottom: (r('[data-lead=watch]') || {}).bottom, urgentBottom: (r('[data-lead=urgent]') || {}).bottom, kindTag: t('[data-lead=when] .ev-kind'),
-    leadBeforeAlerts: pos('#decision', '#alerts'), leadBeforeThreats: pos('#lead', '#secThreats'), whyOpen: document.getElementById('whyFlagged').open, hscroll: document.documentElement.scrollWidth > innerWidth + 1,
+    leadBeforeAlerts: pos('#decision', '#alerts'), leadBeforeThreats: !document.getElementById('secThreats') || pos('#lead', '#secThreats'), // production: no on-page threats section whyOpen: document.getElementById('whyFlagged').open, hscroll: document.documentElement.scrollWidth > innerWidth + 1,
     evidence: [...document.querySelectorAll('[data-evidence]')].map((a) => ({ k: a.dataset.evidence, at: +a.dataset.at, text: a.innerText })), radarNote: t('[data-lead=radar-note]') }; });
 async function print(p, file) {
   await p.emulateMedia({ media: 'print' }); await p.setViewportSize({ width: Math.round(7.4 * 96), height: 1056 }); await p.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
@@ -63,6 +63,9 @@ const CASES = [
       check(s.evidence.length === 2 && s.evidence.every((e) => e.at === Date.parse('2026-11-26T11:00:00Z')) && /6 AM Thu/.test(s.evidence[0].text), `${L} hourly charts and forecast radar links open at the concern's hour (6 AM Thu)`);
     }
     if (name === 'replay') {
+      { const o = await p.evaluate(() => { const a = [...document.querySelectorAll('#alerts a')].find((x) => /Outlooks and other official products/.test(x.textContent)); return { section: !!document.getElementById('secThreats'), href: a ? a.getAttribute('href') : null, lat: document.body.dataset.place }; });
+        const u = o.href && !o.section ? new URL(o.href, 'http://x/') : null;
+        check(o.section ? o.href === '#secThreats' : !!u && u.pathname === '/threats.html' && u.searchParams.get('lat') && u.searchParams.get('lon') && u.searchParams.get('name'), `${L} "Outlooks and other official products" opens ${o.section ? 'the threats section on this page' : `the Threats page for this venue (${o.href})`}`); }
       check(/No active official alerts/.test(s.alerts) && /doesn’t mean no weather concern/.test(s.alerts) && !/no threats/i.test(s.alerts), `${L} the empty official-alert set reads as "No active official alerts", never as no threats: ${s.alerts.replace(/\s+/g, ' ')}`);
       /* one tap: the disclosure opens and carries the guidance, rule, spread, timing, coverage and trend */
       await p.locator('#whyFlagged > summary').click(); await p.waitForTimeout(150);

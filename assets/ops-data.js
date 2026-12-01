@@ -190,8 +190,6 @@
       const ens = /ensemble-api\./.test(base), order = (a) => (ens ? a.slice().sort() : a);
       if (hv.length) p.set("hourly", order(hv).join(","));
       if (dv.length) p.set("daily", order(dv).join(","));
-      /* ensembles run every 6 to 12 hours: an hour-old copy is still the newest run, so they are kept for 60 minutes
-         (deterministic models stay at 15); the retrieval time shown on the page is unchanged */
       const url = `${base}?${p.toString().replace(/%2C/g, ",")}`;
       let json; try { json = await getJSON(url); } catch (e) { const b = backup && backupFor(url, e.message); if (b) return b; throw e; }
       if (!json.error) {

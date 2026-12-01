@@ -42,8 +42,6 @@
   const OUTLOOK_URL = (day) => "https://www.spc.noaa.gov/products/outlook/day" + day + "otlk_cat.nolyr.geojson";
   const MD_LIST_URL = "https://www.spc.noaa.gov/products/md/";
   const MD_URL = (n) => "https://www.spc.noaa.gov/products/md/md" + String(n).padStart(4, "0") + ".html";
-  /* the bulletin's own year page: md<NNNN>.html is reused every year (md1803.html is now a 2026 MD), the year path never is */
-  const MD_YEAR_URL = (y, n) => "https://www.spc.noaa.gov/products/md/" + y + "/md" + String(n).padStart(4, "0") + ".html";
   const MD_SERVICE_URL = "https://mapservices.weather.noaa.gov/vector/rest/services/outlooks/spc_mesoscale_discussion/MapServer/0/query?where=1%3D1&outFields=*&f=geojson";
   const ACTIVE_ACTIONS = new Set(["NEW", "CON", "EXT", "EXA", "EXB", "COR"]);
   const iso = (s) => (s ? new Date(s).toISOString() : null);
@@ -133,19 +131,6 @@
     if (P.thunderstormDamageThreat) out.push("damage threat " + first(P.thunderstormDamageThreat).toLowerCase());
     return out.join(" · ");
   }
-  /* NWS impact tags, as NWS supplies them (CAP parameters; the bulletin text for emergencies):
-     tornadoDamageThreat CATASTROPHIC = Tornado Emergency, CONSIDERABLE; flashFloodDamageThreat CATASTROPHIC = Flash Flood
-     Emergency, CONSIDERABLE; thunderstormDamageThreat DESTRUCTIVE, CONSIDERABLE. null when the message carries none. */
-  function impactOf(p) {
-    const P = p.parameters || {}, up = (k) => String(first(P[k]) || "").toUpperCase(), text = ((p.headline || "") + " " + (p.description || "")).toUpperCase();
-    if (up("tornadoDamageThreat") === "CATASTROPHIC" || /TORNADO EMERGENCY/.test(text)) return { tag: "Tornado Emergency", level: 5 };
-    if (up("flashFloodDamageThreat") === "CATASTROPHIC" || /FLASH FLOOD EMERGENCY/.test(text)) return { tag: "Flash Flood Emergency", level: 5 };
-    if (up("thunderstormDamageThreat") === "DESTRUCTIVE") return { tag: "Destructive", level: 4 };
-    if (up("tornadoDamageThreat") === "CONSIDERABLE") return { tag: "Considerable tornado damage threat", level: 4 };
-    if (up("flashFloodDamageThreat") === "CONSIDERABLE") return { tag: "Considerable flash flood damage threat", level: 4 };
-    if (up("thunderstormDamageThreat") === "CONSIDERABLE") return { tag: "Considerable", level: 3 };
-    return null;
-  }
   function plainHeadline(p) {
     const d = (p.description || "").replace(/\s+/g, " ");
     const m = /\* ?(At \d{1,4} ?[AP]M [A-Z]{3,4},[^.]+\.)/.exec(d) || /(At \d{1,4} ?[AP]M [A-Z]{3,4},[^.]+\.)/.exec(d);
@@ -160,7 +145,7 @@
     const title = kind === "watch" && (v.phen === "TO" || v.phen === "SV") ? p.event + " " + Number(v.etn) : p.event; // SPC-numbered convective watches only
     return {
       id: keyOf(v, p.sent), messageId: p.id, kind, family: HAZARD[v.phen] || "severe", sourceId: "nws-alerts", event: p.event, title, action: v.action, vtec: v,
-      headline: plainHeadline(p), hazard: hazardText(p), impact: impactOf(p), area: p.areaDesc || "", office: p.senderName || "NWS",
+      headline: plainHeadline(p), hazard: hazardText(p), area: p.areaDesc || "", office: p.senderName || "NWS",
       issued: iso(p.onset || p.effective || p.sent), sent: iso(p.sent), updated: iso(p.sent), expires: iso(ends), messageExpires: iso(p.expires),
       geometry: f.geometry || null, geometrySource: f.geometry ? "polygon" : "counties", zones: p.affectedZones || [], ugc: (p.geocode || {}).UGC || [],
       references: (p.references || []).map((r) => ({ id: r.identifier, url: r["@id"], sent: iso(r.sent) })),
@@ -815,38 +800,23 @@
     const a = pts[0], b = pts[pts.length - 1]; if (a[0] !== b[0] || a[1] !== b[1]) pts.push(a);
     return { type: "Polygon", coordinates: [pts] };
   }
-  /* An MD's topic, from SPC's own "Concerning..." line: "severe" (storms, watches), "winter" (snow, ice, freezing rain, blizzard,
-     snow squalls) or "rain" (heavy rain, flash flooding); null when the line doesn't say clearly (the topic then stays
-     unavailable, never guessed). Severe wins when a line names both, so a severe risk is never filed as winter weather. */
-  function mdTopic(concerning) {
-    const c = String(concerning || "");
-    if (/severe|tornado|thunderstorm|hail|damaging wind|supercell|\bwatch\b/i.test(c)) return "severe";
-    if (/snow|freezing (rain|drizzle)|sleet|\bice\b|icing|blizzard|wintry|winter/i.test(c)) return "winter";
-    if (/heavy rain|rainfall|flash flood|excessive rain/i.test(c)) return "rain";
-    return null;
-  }
-  const MD_FAMILY = { severe: "severe", winter: "winter", rain: "flood" }, MD_TOPIC_WORD = { severe: "severe storms", winter: "winter weather", rain: "heavy rain" };
-  const MD_TOPIC_UNAVAILABLE = "Topic unavailable: SPC's bulletin couldn't be read, so it isn't known whether this MD is about severe storms, winter weather or heavy rain. See the SPC bulletin.";
   function parseMD(htmlOrText, number) {
     const pre = /<pre>([\s\S]*?)<\/pre>/i.exec(htmlOrText);
     const text = (pre ? pre[1] : htmlOrText).replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&gt;/g, ">").replace(/&lt;/g, "<");
-    /* SPC's bulletins have been mixed case since 2014; older ones (and the archive) are all capitals: match either */
-    const n = /Mesoscale Discussion (\d+)/i.exec(text), when = /(\d{3,4}) (AM|PM) ([A-Z]{3}) [A-Z][a-z]{2} ([A-Z][a-z]{2}) (\d{1,2}) (\d{4})/i.exec(text);
-    const valid = /Valid (\d{2})(\d{2})(\d{2})Z - (\d{2})(\d{2})(\d{2})Z/i.exec(text), geometry = parseLatLon(text);
+    const n = /Mesoscale Discussion (\d+)/.exec(text), when = /(\d{3,4}) (AM|PM) ([A-Z]{3}) [A-Z][a-z]{2} ([A-Z][a-z]{2}) (\d{1,2}) (\d{4})/.exec(text);
+    const valid = /Valid (\d{2})(\d{2})(\d{2})Z - (\d{2})(\d{2})(\d{2})Z/.exec(text), geometry = parseLatLon(text);
     if (!n || !valid || !when || !geometry) throw Error("unrecognized MD text" + (number ? " (MD " + number + ")" : ""));
-    const year = +when[6], month = MONTHS[when[4][0].toUpperCase() + when[4].slice(1, 3).toLowerCase()], issueDay = +when[5];
+    const year = +when[6], month = MONTHS[when[4]], issueDay = +when[5];
     const at = (d, h, mi) => { let mo = month, y = year; if (d < issueDay - 15) { mo++; if (mo > 11) { mo = 0; y++; } } return new Date(Date.UTC(y, mo, d, h, mi)).toISOString(); };
     const field = (re) => { const m = re.exec(text); return m ? m[1].replace(/\s+/g, " ").trim() : ""; };
-    const concerning = field(/Concerning\.\.\.(.+?)\n\s*\n/si) || field(/Concerning\.\.\.([^\n]+)/i);
-    /* older bulletins have no SUMMARY line: their first paragraph after "Valid" is the summary */
-    const summary = field(/SUMMARY\.\.\.(.+?)\n\s*\n/si) || field(/Valid \d{6}Z - \d{6}Z\s*\n\s*\n(?![^\n]*Probability of Watch)(.+?)\n\s*\n/si);
-    const topic = mdTopic(concerning);
-    return { id: "spc-md-" + n[1], kind: "md", family: topic ? MD_FAMILY[topic] : "md", topic, topicUnknown: !topic, sourceId: "spc-md", event: "Mesoscale Discussion", title: "Mesoscale Discussion (MD) " + n[1], number: +n[1],
-      headline: summary, hazard: topic ? "Concerning " + concerning.replace(/\.\.\./g, " · ").toLowerCase() : "Topic unavailable: SPC's bulletin says \u201cConcerning " + (concerning || "(blank)") + "\u201d, which doesn't say whether it is about severe storms, winter weather or heavy rain.", concerning,
-      area: field(/Areas affected\.\.\.([^\n]+)/i), office: "NWS Storm Prediction Center",
+    const concerning = field(/Concerning\.\.\.(.+?)\n\s*\n/s) || field(/Concerning\.\.\.([^\n]+)/);
+    const summary = field(/SUMMARY\.\.\.(.+?)\n\s*\n/s);
+    return { id: "spc-md-" + n[1], kind: "md", family: "severe", sourceId: "spc-md", event: "Mesoscale Discussion", title: "Mesoscale Discussion (MD) " + n[1], number: +n[1],
+      headline: summary, hazard: "Concerning " + concerning.replace(/\.\.\./g, " · ").toLowerCase(), concerning,
+      area: field(/Areas affected\.\.\.([^\n]+)/), office: "NWS Storm Prediction Center",
       issued: at(+valid[1], +valid[2], +valid[3]), updated: at(+valid[1], +valid[2], +valid[3]), validStart: at(+valid[1], +valid[2], +valid[3]), expires: at(+valid[4], +valid[5], +valid[6]),
-      geometry, label: labelPoint(geometry), source: { name: "SPC Mesoscale Discussions", url: MD_YEAR_URL(year, n[1]) }, bulletin: text.trim(),
-      severe: topic === "severe" };
+      geometry, label: labelPoint(geometry), source: { name: "SPC Mesoscale Discussions", url: MD_URL(n[1]) }, bulletin: text.trim(),
+      severe: !/winter|snow|freezing|heavy rain|blizzard|ice/i.test(concerning) || /watch|severe|tornado/i.test(concerning) };
   }
   /* NOAA map service: the known "NoArea" placeholder means none */
   function parseMDService(gj) {
@@ -864,17 +834,11 @@
     const valid = /Valid (\d{2})(\d{2})(\d{2})Z\s*-\s*(\d{2})(\d{2})(\d{2})Z/.exec(text);
     let start = null, end = null;
     if (valid) { const d = new Date(now), y = d.getUTCFullYear(), mo = d.getUTCMonth(), at = (dd, h, mi) => { let t = Date.UTC(y, mo, dd, h, mi); if (t - now > 15 * 86400e3) t = Date.UTC(y, mo - 1, dd, h, mi); return new Date(t).toISOString(); }; start = at(+valid[1], +valid[2], +valid[3]); end = at(+valid[4], +valid[5], +valid[6]); }
-    /* "MD 2465 Active Till 0300 UTC" (the service's folderpath): the end time, the next 03:00Z from now; the start isn't given */
-    const till = !end && /Active Till (\d{2})(\d{2}) ?UTC/i.exec(text);
-    if (till) { const d = new Date(now); let e = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), +till[1], +till[2]); if (e < now - 3 * 3600e3) e += 86400e3; end = new Date(e).toISOString(); }
-    /* the service never names the topic: it stays unavailable (its own family, "md", so it is shown with any MD layer and is
-       never counted as a severe storm) unless SPC's bulletin is read (parseMD) */
     const n = num ? +num[1] : null;
-    return { id: "spc-md-svc-" + (n || P.objectid || f.id), kind: "md", family: "md", topic: null, sourceId: "spc-md", event: "Mesoscale Discussion", title: "Mesoscale Discussion (MD)" + (n ? " " + n : ""), number: n,
-      headline: "", hazard: MD_TOPIC_UNAVAILABLE, topicUnknown: true,
-      area: "Unavailable from the map service", office: "NWS Storm Prediction Center", issued: start, updated: start, validStart: start, expires: end, validUnknown: !valid,
+    return { id: "spc-md-svc-" + (n || P.objectid || f.id), kind: "md", family: "severe", sourceId: "spc-md", event: "Mesoscale Discussion", title: "Mesoscale Discussion (MD)" + (n ? " " + n : ""), number: n,
+      headline: "", hazard: "", area: "Unavailable from the map service", office: "NWS Storm Prediction Center", issued: start, updated: start, validStart: start, expires: end, validUnknown: !valid,
       geometry: f.geometry, label: labelPoint(f.geometry), detailsUnavailable: true, viaService: true,
-      source: { name: "NOAA map service (SPC MDs)", url: n ? MD_URL(n) : MD_LIST_URL }, bulletin: "", severe: false };
+      source: { name: "NOAA map service (SPC MDs)", url: n ? MD_URL(n) : MD_LIST_URL }, bulletin: "", severe: !/winter|snow|freezing|blizzard/i.test(text) };
   }
 
   /* ---------- NOAA river gauges (National Water Prediction Service): observed and forecast stage and flood category ----------
@@ -895,25 +859,6 @@
     });
   }
 
-  /* one gauge's flood stages (NWPS /gauges/{lid}): { units, action, minor, moderate, major } in the gauge's stage units; a missing
-     category is null (-9999 and absent values are not thresholds) */
-  const GAUGE_DETAIL_URL = (lid) => "https://api.water.noaa.gov/nwps/v1/gauges/" + encodeURIComponent(lid);
-  function parseGaugeDetail(j) {
-    const f = j && j.flood; if (!f || !f.categories) throw Error("no flood categories for this gauge");
-    const st = (k) => { const v = f.categories[k] && f.categories[k].stage; return v == null || !isFinite(+v) || +v <= -999 ? null : +v; };
-    return { units: f.stageUnits || "ft", action: st("action"), minor: st("minor"), moderate: st("moderate"), major: st("major") };
-  }
-  /* ---------- a gauge's hydrograph: NWPS stageflow (observed about 30 days, the official forecast), browser-readable (CORS *) ----------
-     The primary series is usually stage (ft); a few gauges report flow as primary, and then flood stages don't apply. */
-  const GAUGE_SERIES_URL = (lid) => "https://api.water.noaa.gov/nwps/v1/gauges/" + encodeURIComponent(lid) + "/stageflow";
-  function parseGaugeSeries(j, nowMs, hoursBack = 72) {
-    const pts = (s) => (s && Array.isArray(s.data) ? s.data : []).map((d) => [Date.parse(d.validTime), d.primary == null ? NaN : +d.primary])
-      .filter(([t, v]) => Number.isFinite(t) && Number.isFinite(v) && v > -900).sort((a, b) => a[0] - b[0]);
-    const obs = pts(j && j.observed).filter(([t]) => !nowMs || t >= nowMs - hoursBack * 3600e3), fcst = pts(j && j.forecast);
-    if (!obs.length && !fcst.length) throw Error("no stage readings or forecast for this gauge");
-    const meta = (j.observed && j.observed.primaryName ? j.observed : j.forecast) || {};
-    return { name: meta.primaryName || "Stage", unit: meta.primaryUnits || "ft", isStage: !/flow/i.test(meta.primaryName || "Stage"), obs, fcst, fcstIssued: (j.forecast && j.forecast.issuedTime) || null };
-  }
   /* ---------- SPC Days 4-8 severe probability (any severe, within 25 miles): 15% or 30% areas, or a statement for the day ----------
      With no area, SPC's one feature says why: "Potential Too Low" (no area expected: quiet) or "Predictability Too Low" (SPC
      can't say yet: unknown, never quiet). */
@@ -957,254 +902,10 @@
     return out;
   }
 
-  /* ---------- observed reports: NWS Local Storm Reports, the last 24 hours, from Iowa Environmental Mesonet ----------
-     https://mesonet.agron.iastate.edu/geojson/lsr.geojson?hours=N (Access-Control-Allow-Origin: *; free, no key). Every LSR the
-     NWS issued, preliminary: tornadoes, hail, wind damage and severe gusts, flooding, heavy rain, snow, ice and freezing rain,
-     each with where, when it was observed, who reported it and remarks. Only the categories below are drawn; the rest (fog,
-     non-thunderstorm gusts, surf, ...) are counted as "other" and listed in the source row. */
-  const OBS_URL = (hours) => "https://mesonet.agron.iastate.edu/geojson/lsr.geojson?hours=" + hours;
-  const OBS_PRODUCT_URL = (pid) => "https://mesonet.agron.iastate.edu/p.php?pid=" + encodeURIComponent(pid);
-  /* IEM's typetext -> our category; order matters only for the legend */
-  const OBS_CATS = {
-    tornado: { name: "Tornado", types: ["TORNADO", "FUNNEL CLOUD", "WALL CLOUD", "WATERSPOUT"] },
-    hail: { name: "Hail", types: ["HAIL"] },
-    wind: { name: "Wind damage or severe gust", types: ["TSTM WND DMG", "TSTM WND GST", "NON-TSTM WND DMG", "DOWNBURST", "HIGH SUST WINDS"] },
-    flood: { name: "Flooding", types: ["FLOOD", "FLASH FLOOD", "COASTAL FLOOD", "LAKESHORE FLOOD", "STORM SURGE"] },
-    rain: { name: "Heavy rain", types: ["RAIN", "HEAVY RAIN"] },
-    snow: { name: "Snow", types: ["SNOW", "HEAVY SNOW", "BLIZZARD", "LAKE-EFFECT SNOW", "SNOW SQUALL"] },
-    sleet: { name: "Sleet or wintry mix", types: ["SLEET", "HEAVY SLEET", "ICE PELLETS", "WINTRY MIX", "MIXED PRECIP", "MIXED PRECIPITATION"] },
-    fzra: { name: "Freezing rain or ice", types: ["FREEZING RAIN", "FREEZING DRIZZLE", "ICE STORM", "ICE ACCUMULATION", "SNOW/ICE DAMAGE"] },
-  };
-  const OBS_CAT_OF = Object.fromEntries(Object.entries(OBS_CATS).flatMap(([k, c]) => c.types.map((t) => [t, k])));
-  const obsCat = (typetext) => OBS_CAT_OF[String(typetext || "").trim().toUpperCase()] || null;
-  function obsMagText(pr, cat) {
-    const m = pr.magnitude != null && pr.magnitude !== "" ? Number(pr.magf != null ? pr.magf : pr.magnitude) : null, u = String(pr.unit || "").trim(), q = { E: "estimated", M: "measured", U: "" }[String(pr.qualifier || "").toUpperCase()] || "";
-    if (cat === "tornado" || m == null || !isFinite(m) || m === 0 && !["snow", "sleet", "fzra", "rain"].includes(cat)) return "";
-    if (m === 0) return "trace"; // NWS LSRs carry a trace of snow, ice or rain as 0
-    const unit = /^INCH/i.test(u) ? " in" : /^MPH/i.test(u) ? " mph" : /^KNOT|^KT/i.test(u) ? " kt" : u ? " " + u.toLowerCase() : "";
-    return (unit === " in" ? m.toFixed(m < 1 ? 2 : 1).replace(/\.0$/, "") : String(m)) + unit + (q ? " (" + q + ")" : "");
-  }
-  /* GeoJSON from IEM -> reports ({ kind: "obs" }); anything that isn't IEM's LSR shape is refused (throws), a bad row is skipped */
-  function parseObsReports(gj) {
-    if (!gj || gj.type !== "FeatureCollection" || !Array.isArray(gj.features)) throw Error("unrecognized Local Storm Report feed");
-    const out = [], other = {};
-    for (const f of gj.features) {
-      const pr = f && f.properties, c = f && f.geometry && f.geometry.coordinates; if (!pr || !Array.isArray(c)) continue;
-      const lon = +c[0], lat = +c[1], t = Date.parse(pr.valid || ""); if (!isFinite(lon) || !isFinite(lat) || !isFinite(t)) continue;
-      const type = String(pr.typetext || "").trim().toUpperCase(), cat = obsCat(type);
-      if (!cat) { other[type || "UNKNOWN"] = (other[type || "UNKNOWN"] || 0) + 1; continue; }
-      const magText = obsMagText(pr, cat), place = [pr.city, pr.st || pr.state].filter(Boolean).join(", "), observed = new Date(t).toISOString();
-      const words = type.toLowerCase().replace(/\btstm\b/g, "thunderstorm").replace(/\bwnd\b/g, "wind").replace(/\bdmg\b/g, "damage").replace(/\bgst\b/g, "gust").replace(/\bsust\b/g, "sustained"), typeName = words.charAt(0).toUpperCase() + words.slice(1);
-      out.push({ id: "obs-" + (pr.product_id || "") + "-" + type + "-" + observed + "-" + lat + "," + lon, kind: "obs", family: ["snow", "sleet", "fzra"].includes(cat) ? "winter" : cat === "flood" || cat === "rain" ? "flood" : "severe",
-        sourceId: "iem-lsr", program: "lsr", cat, lsrType: type, typeName, magnitude: magText ? Number(pr.magf != null ? pr.magf : pr.magnitude) : null, magText,
-        title: typeName + (magText ? " · " + magText : "") + (place ? " · " + place : ""),
-        observed, issued: observed, location: pr.city || "", county: pr.county || "", state: pr.st || pr.state || "", office: pr.wfo || null, reporter: String(pr.source || "").trim(), comments: /^[&\s.]*$/.test(pr.remark || "") ? "" : String(pr.remark).trim(),
-        productId: pr.product_id || null, point: [lon, lat], geometry: null, label: [lon, lat],
-        source: { name: "NWS Local Storm Report (preliminary), via Iowa Environmental Mesonet", url: pr.product_id ? OBS_PRODUCT_URL(pr.product_id) : "https://mesonet.agron.iastate.edu/lsr/" } });
-    }
-    out.other = other; return out;
-  }
-  /* an SPC storm report already shown as an observed report: same kind (tornado, hail, wind), within 3 km and 10 minutes */
-  const SPC_TO_OBS = { tornado: "tornado", hail: "hail", wind: "wind" };
-  function obsCovers(spc, obs) {
-    const want = SPC_TO_OBS[spc.type], t = Date.parse(spc.observed); if (!want) return false;
-    return obs.some((o) => o.cat === want && Math.abs(Date.parse(o.observed) - t) <= 10 * 60e3 && Math.abs(o.point[1] - spc.point[1]) < 0.03 && Math.abs(o.point[0] - spc.point[0]) < 0.04);
-  }
-
-  /* ---------- NWS Public Information Statements (PNS): damage surveys, snowfall and rainfall summaries ----------
-     api.weather.gov keeps about the last 7 days of PNS products: /products/types/PNS lists them (office, issuance time),
-     /products/<id> holds the text. Every office writes damage surveys in the same layout (a section per tornado with
-     Rating, Start Date, Start Location, Start Lat/Lon ...), and spotter summaries end with a **METADATA** block of CSV rows
-     (date, time, state, county, place, , , lat, lon, type, amount, unit, source, remark). Anything else (weather radio
-     outages, climate notes, history) is "other" and never shown. A tornado is called confirmed only when its own section
-     names a tornado and gives an EF rating. */
-  const PNS_LIST_URL = "https://api.weather.gov/products/types/PNS";
-  const PNS_PRODUCT_URL = (id) => "https://api.weather.gov/products/" + encodeURIComponent(id);
-  const PNS_TEXT_URL = (pid) => "https://mesonet.agron.iastate.edu/p.php?pid=" + encodeURIComponent(pid);
-  // NWS forecast offices (from the IEM WFO network table): which offices' statements can concern a venue
-  const WFO_LL = {ABQ:[-106.62,35.03],ABR:[-98.41,45.45],AFC:[-149.98,61.15],AFG:[-147.83,64.85],AJK:[-134.59,58.37],AKQ:[-77,36.98],ALY:[-73.83,42.69],AMA:[-101.7,35.23],APX:[-84.71,44.9],ARX:[-91.19,43.82],BGM:[-75.98,42.21],BIS:[-100.75,46.77],BMX:[-86.78,33.17],BOI:[-116.21,43.56],BOU:[-105.26,40],BOX:[-71.13,41.95],BRO:[-97.41,25.91],BTV:[-73.15,44.46],BUF:[-78.71,42.94],BYZ:[-108.57,45.75],CAE:[-81.12,33.94],CAR:[-68.62,45.78],CHS:[-80.02,32.89],CLE:[-81.86,41.41],CRP:[-97.5,27.77],CTP:[-77.86,40.79],CYS:[-104.8,41.15],DDC:[-99.96,37.76],DLH:[-92.21,46.83],DMX:[-93.72,41.73],DTX:[-83.47,42.68],DVN:[-90.58,41.61],EAX:[-94.26,38.8],EKA:[-124.16,40.8],EPZ:[-106.7,31.87],EWX:[-98.03,29.7],FFC:[-84.56,33.36],FGF:[-97.1,47.92],FGZ:[-111.82,35.23],FSD:[-96.73,43.59],FWD:[-97.3,32.83],GGW:[-106.62,48.2],GID:[-98.38,40.64],GJT:[-108.52,39.11],GLD:[-101.7,39.36],GRB:[-88.11,44.49],GRR:[-85.54,42.89],GSP:[-82.22,34.88],GUM:[144.8,13.48],GYX:[-70.25,43.89],HFO:[-157.82,21.3],HGX:[-95.07,29.47],HNX:[-119.63,36.31],HUN:[-86.65,34.72],ICT:[-97.44,37.65],ILM:[-77.91,34.27],ILN:[-83.82,39.42],ILX:[-89.33,40.15],IND:[-86.28,39.7],IWX:[-85.7,41.35],JAN:[-90.08,32.31],JAX:[-81.7,30.48],JKL:[-83.31,37.59],KEY:[-81.7,24.58],LBF:[-100.7,41.13],LCH:[-93.21,30.12],LIX:[-89.82,30.33],LKN:[-115.74,40.86],LMK:[-85.64,38.11],LOT:[-88.08,41.6],LOX:[-119.13,34.2],LSX:[-90.68,38.69],LUB:[-101.87,33.52],LWX:[-77.47,38.97],LZK:[-92.25,34.83],MAF:[-102.18,31.94],MEG:[-89.8,35.13],MFL:[-80.38,25.75],MFR:[-122.88,42.37],MHX:[-76.87,34.77],MKX:[-88.54,42.96],MLB:[-80.65,28.11],MOB:[-88.23,30.67],MPX:[-93.57,44.85],MQT:[-87.54,46.53],MRX:[-83.4,36.16],MSO:[-114.09,46.92],MTR:[-121.85,36.59],OAX:[-96.37,41.32],OHX:[-86.56,36.24],OKX:[-72.86,40.86],OTX:[-117.62,47.68],OUN:[-97.46,35.23],PAH:[-88.77,37.06],PBZ:[-80.21,40.53],PDT:[-118.85,45.69],PHI:[-74.82,40.01],PIH:[-112.58,42.9],PQR:[-122.53,45.56],PSR:[-112.02,33.43],PUB:[-104.52,38.27],RAH:[-78.68,35.77],REV:[-119.79,39.56],RIW:[-108.47,43.06],RLX:[-81.71,38.31],RNK:[-80.41,37.2],SEW:[-122.25,47.68],SGF:[-93.4,37.23],SGX:[-117.06,32.91],SHV:[-93.84,32.45],SJT:[-100.49,31.37],SJU:[-66,18.43],SLC:[-111.95,40.77],STO:[-121.38,38.6],TAE:[-84.3,30.45],TBW:[-82.4,27.71],TFX:[-111.38,47.46],TOP:[-95.63,39.07],TSA:[-95.86,36.14],TWC:[-110.95,32.22],UNR:[-103.21,44.07],VEF:[-115.18,36.04]};
-  const pnsOffice = (cccc) => String(cccc || "").trim().toUpperCase().replace(/^[KP]([A-Z]{3})$/, "$1");
-  const MON3 = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-  const ymd = (y, m, d) => (y > 1990 && m >= 1 && m <= 12 && d >= 1 && d <= 31 ? y + "-" + String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0") : null);
-  // 11/21/2026, 05/21/24, May 24, 2024, November 20-21, 2026 -> YYYY-MM-DD (the first day of a range); null if none
-  function pnsDate(s) {
-    s = String(s || "");
-    let m = /\b(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})\b/.exec(s); if (m) return ymd(m[3].length === 2 ? 2000 + +m[3] : +m[3], +m[1], +m[2]);
-    m = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:\s*-\s*\d{1,2}(?:st|nd|rd|th)?)?,?\s+(\d{4})\b/i.exec(s);
-    return m ? ymd(+m[3], MON3.indexOf(m[1].toLowerCase()) + 1, +m[2]) : null;
-  }
-  // "3 S Boca Raton Equestrian / Palm Beach / FL" -> { place: "Boca Raton Equestrian", county: "Palm Beach", st: "FL", text }
-  function pnsPlace(v) {
-    if (!v) return null; const parts = String(v).split("/").map((x) => x.trim());
-    return { text: String(v).replace(/\s+/g, " ").trim(), place: parts[0].replace(/^\d+(\.\d+)?\s+[NSEW]{1,3}\s+/i, "").trim(), county: (parts[1] || "").replace(/\s+(County|Parish|Borough)$/i, "").trim(), st: (parts[2] || "").trim().toUpperCase() };
-  }
-  function pnsLL(v) {
-    const m = /(-?\d{1,2}(?:\.\d+)?)\s*\/\s*(-?\d{1,3}(?:\.\d+)?)/.exec(String(v || "")); if (!m) return null;
-    const lat = +m[1], lon = +m[2]; return lat >= 13 && lat <= 72 && lon >= -180 && lon <= -60 ? [lon, lat] : null;
-  }
-  function pnsRating(v) {
-    const s = String(v || "").trim(); let m = /^EF\s*-?\s*([0-5])\b/i.exec(s); if (m) return "EF" + m[1];
-    return /^EF\s*-?\s*(U\b|unknown)/i.test(s) ? "EFU" : null;
-  }
-  const KV = /^\s*([A-Za-z][A-Za-z _/().#-]{1,30}?)\s*:\s+(\S.*?)\s*$/;
-  const kvKey = (k) => k.toLowerCase().replace(/[^a-z]/g, "");
-  function parsePNS(prod) {
-    const text = String(prod.productText || "").replace(/\r/g, ""), lines = text.split("\n"), office = pnsOffice(prod.issuingOffice);
-    const wmo = lines.find((l) => /^[A-Z]{4}\d{2} [A-Z]{4} \d{6}/.test(l.trim())) || "", awips = (lines.find((l) => /^PNS[A-Z0-9]{2,3}\s*$/.test(l.trim())) || "").trim();
-    const nameLine = lines.find((l) => /^\s*National Weather Service\s+\S/i.test(l)), officeName = nameLine ? "NWS " + nameLine.trim().replace(/^National Weather Service\s+/i, "") : "NWS " + office;
-    // the headline: the first line that starts with "..." (it may wrap); the statement's own words, kept as written
-    let ti = lines.findIndex((l) => /^\s*\.\.\.[A-Za-z0-9]/.test(l)), title = "";
-    if (ti >= 0) for (let i = ti; i < lines.length && i < ti + 4; i++) { title += " " + lines[i].trim(); if (/\S\.\.\.\s*$/.test(title.replace(/^\s*\.\.\./, ""))) break; }
-    title = title.replace(/\s+/g, " ").trim().replace(/^\.\.\./, "").replace(/\.\.\.$/, "").trim();
-    const issued = new Date(prod.issuanceTime).toISOString(), u = /\bupdate[d]?\s*#?\s*(\d+)/i.exec(title);
-    const pid = issued.slice(0, 16).replace(/[-:T]/g, "") + "-" + (String(prod.issuingOffice || "").toUpperCase()) + "-" + (wmo.trim().split(/\s+/)[0] || "NOUS4X") + "-" + (awips || "PNS" + office);
-    const out = { id: prod.id, office, officeName, issued, title, update: u ? +u[1] : /\bupdate/i.test(title) ? 1 : null, corrected: /\b(CC[A-Z]|RR[A-Z])\b/.test(wmo.trim().split(/\s+/).slice(3).join(" ")),
-      preliminary: /\bpreliminary\b/i.test(text), titleDate: pnsDate(title), apiUrl: PNS_PRODUCT_URL(prod.id), textUrl: PNS_TEXT_URL(pid), surveys: [], reports: [], kind: "other" };
-    // sections: ".Name..." or "...Name..." header lines after the headline, each with its key: value rows and prose
-    const body = lines.slice(ti >= 0 ? ti + 1 : 0), secs = []; let cur = null;
-    for (const l of body) {
-      if (/^\s*\$\$/.test(l) || /^\s*\*\*METADATA\*\*/.test(l)) break;
-      const h = /^\s*\.{1,3}([A-Za-z0-9][^.]{1,80}?)\.{3}\s*$/.exec(l);
-      if (h) { cur = { name: h[1].replace(/\s+/g, " ").trim(), kv: {}, prose: [] }; secs.push(cur); continue; }
-      if (!cur) continue; const kv = KV.exec(l);
-      if (kv && !/[.!?]\s/.test(kv[2].slice(0, 40)) && kv[1].split(/\s+/).length <= 5) { const k = kvKey(kv[1]); if (!(k in cur.kv)) cur.kv[k] = kv[2]; } else if (l.trim() && l.trim() !== "&&") cur.prose.push(l.trim());
-    }
-    const surveyTitle = /\b(damage|storm|tornado)\s+survey\b|\bsurvey\b.*\b(tornado|damage)\b/i.test(title);
-    for (const s of secs) {
-      const k = s.kv, rating = pnsRating(k.rating), isSurveySec = rating || k.startlocation || k.startlatlon || (surveyTitle && /tornado|downburst|microburst|straight[- ]?line|wind damage|funnel/i.test(s.name));
-      if (!isSurveySec || /^(overview|update|summary|note)$/i.test(s.name)) continue;
-      const tornado = /\btornado\b/i.test(s.name) || /\btornado\b/i.test(k.eventtype || "") || (!!rating && !/downburst|microburst|straight|wind damage/i.test(s.name + " " + (k.eventtype || "")));
-      const start = pnsPlace(k.startlocation), end = pnsPlace(k.endlocation), pts = [pnsLL(k.startlatlon), pnsLL(k.endlatlon)].filter(Boolean);
-      const prose = s.prose.join(" ").replace(/\s+/g, " ").trim(), first = (/^(.+?[.!?])(\s|$)/.exec(prose) || [null, prose.slice(0, 200)])[1];
-      out.surveys.push({ name: s.name, tornado, rating, ratingRaw: k.rating || null, peakWind: k.estimatedpeakwind || k.peakwind || null, pathLength: k.pathlengthstatute || k.pathlength || null, pathWidth: k.pathwidthmaximum || k.pathwidth || null,
-        fatalities: k.fatalities != null ? k.fatalities : null, injuries: k.injuries != null ? k.injuries : null, eventDate: pnsDate(k.startdate) || out.titleDate, startTime: k.starttime || null, start, end, points: pts, note: first || null });
-    }
-    // spotter summaries: the **METADATA** rows
-    const mi = lines.findIndex((l) => /^\s*\*\*METADATA\*\*/.test(l));
-    if (mi >= 0) for (const l of lines.slice(mi + 1)) {
-      if (/^\s*\$\$/.test(l)) break; const c = l.split(",").map((x) => x.trim()); if (c.length < 12) continue;
-      const lat = +c[7], lon = +c[8], amt = parseFloat(c[10]), type = c[9].toUpperCase();
-      if (!isFinite(lat) || !isFinite(lon) || !isFinite(amt) || !c[7] || !c[8]) continue;
-      out.reports.push({ date: pnsDate(c[0]), time: c[1], st: c[2], county: c[3], place: c[4] || null, point: [lon, lat], type, amount: amt, unit: c[11], source: c[12] || null, remark: c[13] || null });
-    }
-    const snow = out.reports.filter((r) => r.type === "SNOW").length, rain = out.reports.filter((r) => r.type === "RAIN").length;
-    out.kind = out.surveys.length || surveyTitle ? "survey" : snow && (/snow/i.test(title) || snow >= rain) ? "snow" : rain && (/rain|precip/i.test(title) || rain > snow) ? "rain" : "other";
-    return out;
-  }
-  const normKey = (s) => String(s || "").toLowerCase().replace(/\bupdate[d]?\b.*$/, "").replace(/[^a-z0-9]/g, "");
-  /* the updates that concern a venue: { lat, lon, office } (office = the venue's NWS office, for surveys that give no
-     coordinates yet). Newest revision per survey section (office + section + event date) wins and lists the ratings it
-     replaced; for spotter summaries the newest statement per office and kind with reports within reachKm. */
-  function pnsUpdates(statements, venue, opts = {}) {
-    const now = opts.now != null ? opts.now : Date.now(), days = opts.days || 7, nearKm = opts.nearKm || 80, reachKm = opts.reachKm || 40;
-    const vp = [venue.lon, venue.lat], dist = (p) => T.pointDistance(vp, p).km;
-    // the nearest point of a survey's path to the venue: on the line from start to end (equirectangular, fine at this scale)
-    const kx = Math.cos(venue.lat * Math.PI / 180) * 111.32, ky = 110.57;
-    const nearestOn = (pts) => { if (pts.length < 2) return pts[0] || null; const [a, b] = pts, ax = (a[0] - vp[0]) * kx, ay = (a[1] - vp[1]) * ky, bx = (b[0] - vp[0]) * kx, by = (b[1] - vp[1]) * ky, dx = bx - ax, dy = by - ay;
-      const t = dx || dy ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy))) : 0; return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]; };
-    const recent = statements.filter((s) => s && Date.parse(s.issued) <= now + 5 * 60e3 && now - Date.parse(s.issued) <= days * 864e5).sort((a, b) => Date.parse(a.issued) - Date.parse(b.issued));
-    const bySec = new Map();
-    for (const s of recent) if (s.kind === "survey") for (const v of s.surveys) {
-      const key = s.office + "|" + normKey(v.name) + "|" + (v.eventDate || s.titleDate || ""); if (!bySec.has(key)) bySec.set(key, []); bySec.get(key).push({ s, v });
-    }
-    const out = [];
-    for (const [key, vs] of bySec) {
-      const last = vs[vs.length - 1], paths = vs.map((x) => nearestOn(x.v.points)).filter(Boolean), d = paths.length ? Math.min(...paths.map(dist)) : null;
-      if (d == null ? !(venue.office && last.s.office === venue.office) : d > nearKm) continue;
-      const prior = [...new Set(vs.slice(0, -1).map((x) => x.v.rating).filter((r) => r && r !== last.v.rating))];
-      const sp = pnsLL && last.v.points, where = last.v.start && last.v.end && sp.length === 2 ? (dist(sp[1]) < dist(sp[0]) ? last.v.end : last.v.start) : last.v.start || last.v.end, nearPt = nearestOn(last.v.points) || (paths.length ? paths.reduce((b, p) => (dist(p) < dist(b) ? p : b)) : null);
-      out.push({ type: "survey", key, office: last.s.office, officeName: last.s.officeName, issued: last.s.issued, firstIssued: vs[0].s.issued, revisions: vs.length, update: last.s.update, corrected: last.s.corrected,
-        firstRated: !!vs[0].v.rating, title: last.s.title, section: last.v.name, tornado: last.v.tornado, rating: last.v.rating, confirmed: !!(last.v.tornado && last.v.rating), priorRatings: prior, eventDate: last.v.eventDate || last.s.titleDate,
-        where, peakWind: last.v.peakWind, pathLength: last.v.pathLength, fatalities: last.v.fatalities, injuries: last.v.injuries, note: last.v.note, distanceKm: d, point: nearPt,
-        preliminary: last.s.preliminary, id: last.s.id, textUrl: last.s.textUrl, apiUrl: last.s.apiUrl });
-    }
-    const best = new Map();
-    for (const s of recent) if (s.kind === "snow" || s.kind === "rain") {
-      const want = s.kind === "snow" ? "SNOW" : "RAIN", near = s.reports.filter((r) => r.type === want).map((r) => ({ ...r, km: dist(r.point) })).filter((r) => r.km <= reachKm);
-      if (near.length) best.set(s.office + "|" + s.kind, { s, near }); // later statements replace earlier ones
-    }
-    for (const { s, near } of best.values()) {
-      const top = near.reduce((b, r) => (r.amount > b.amount ? r : b)), nearest = near.reduce((b, r) => (r.km < b.km ? r : b));
-      out.push({ type: s.kind, key: s.office + "|" + s.kind, office: s.office, officeName: s.officeName, issued: s.issued, title: s.title, count: near.length, top, nearest, reachKm,
-        eventDate: near.map((r) => r.date).filter(Boolean).sort().pop() || s.titleDate, preliminary: s.preliminary, id: s.id, textUrl: s.textUrl, apiUrl: s.apiUrl });
-    }
-    // confirmed tornadoes first, then other surveys, then totals; nearest the venue first within each, then newest
-    const rank = (u) => (u.type === "survey" ? (u.confirmed ? 0 : 1) : 2), km = (u) => (u.type === "survey" ? (u.distanceKm == null ? 1e9 : u.distanceKm) : u.top.km);
-    return out.sort((a, b) => rank(a) - rank(b) || Math.round(km(a) / 5) - Math.round(km(b) / 5) || Date.parse(b.issued) - Date.parse(a.issued));
-  }
-  // the offices whose statements can concern a venue: its own office and any office within km
-  const pnsOffices = (lat, lon, own, km = 350) => [...new Set([own, ...Object.entries(WFO_LL).filter(([, p]) => T.pointDistance([lon, lat], p).km <= km).map(([o]) => o)].filter(Boolean))];
-  /* one line of plain words for an update: the headline never says more than the statement does */
-  function pnsHeadline(u) {
-    const near = u.where && u.where.place ? " near " + u.where.place + (u.where.st ? ", " + u.where.st : "") : "";
-    if (u.type === "survey") return u.confirmed ? (u.rating === "EFU" ? "NWS confirms tornado" + near + " (rating EF-Unknown)" : "NWS confirms " + u.rating + " tornado" + near) : "NWS damage survey: " + u.section + (u.tornado ? "" : near);
-    const amt = (r) => (Math.round(r.amount * 10) / 10) + " in";
-    return "NWS " + (u.type === "snow" ? "snowfall" : "rainfall") + " reports: up to " + amt(u.top) + " within " + Math.round(u.reachKm / T.KM_PER_MI) + " mi";
-  }
-
   /* ---------- the venue's next hours: the NWS forecast grid (api.weather.gov /gridpoints) ----------
      Each element is a list of { validTime: "start/ISO-duration", value } in its own unit (uom). Hourly rows from the current
      hour: wind and gusts in mph, temperature, heat index and feels-like in °F, rain chance in %. A missing value stays null
      (heat index is only forecast when warm), never zero. */
-  /* ---------- rainfall (verified 2026-11-25; see docs/threats/SOURCES.md) ----------
-     MRMS QPE (rain that has fallen): NOAA image service obs/mrms_qpe, radar-only estimates in inches, 1 km, CONUS, Alaska, Hawaii
-     and the Caribbean; one catalog item per region and window (e.g. conus_QPE_24H) with idp_validendtime = when the window
-     ended (UTC ms). Usually updated about 4 minutes after the hour; the 3-72 h windows can lag the 1 h window by an hour.
-     Pixel values below 0 mean no radar estimate there. Drawn with NOAA's own colour scale (raster function rft_<N>hr).
-     WPC QPF (rain still to come): NOAA map service precip/wpc_qpf, inches of liquid, CONUS. Layer 1-3 = Day 1-3 (24 h each),
-     layer 9 = Days 1-3 (72 h). Each area carries issue_time, start_time and end_time as "YYYY-MM-DD hh:mm:ss" in UTC
-     (the file is written after the issue time, so the stamps are UTC, not Eastern). Areas are nested thresholds
-     (0.01, 0.1, 0.25 ... inches): the highest one containing a point is that point's lower bound. */
-  const MRMS_SVC = "https://mapservices.weather.noaa.gov/raster/rest/services/obs/mrms_qpe/ImageServer";
-  const WPC_QPF_SVC = "https://mapservices.weather.noaa.gov/vector/rest/services/precip/wpc_qpf/MapServer";
-  const MRMS_WINDOWS = { 1: { rft: "rft_1hr", tag: "01H", label: "1 hour" }, 24: { rft: "rft_24hr", tag: "24H", label: "24 hours" }, 72: { rft: "rft_72hr", tag: "72H", label: "72 hours" } };
-  const WPC_PERIODS = { "1-3": { layer: 9, label: "Days 1–3" }, 1: { layer: 1, label: "Day 1" }, 2: { layer: 2, label: "Day 2" }, 3: { layer: 3, label: "Day 3" } };
-  const WPC_STEPS = [0.01, 0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5, 7, 10, 15, 20];
-  const enc = encodeURIComponent;
-  const mrmsMosaic = (win) => enc(JSON.stringify({ mosaicMethod: "esriMosaicAttribute", sortField: "idp_validendtime", ascending: false, where: "name LIKE '%_QPE_" + MRMS_WINDOWS[win].tag + "'" }));
-  const MRMS_CATALOG_URL = MRMS_SVC + "/query?where=" + enc("name LIKE '%_QPE_%'") + "&outFields=name,idp_validendtime,idp_filedate&returnGeometry=false&f=json";
-  const MRMS_TILE_URL = (win, endMs) => MRMS_SVC + "/exportImage?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=256,256&format=png32&transparent=true&renderingRule=" + enc(JSON.stringify({ rasterFunction: MRMS_WINDOWS[win].rft })) + "&mosaicRule=" + mrmsMosaic(win) + "&f=image&t=" + endMs;
-  const MRMS_LEGEND_URL = (win) => MRMS_SVC + "/legend?renderingRule=" + enc(JSON.stringify({ rasterFunction: MRMS_WINDOWS[win].rft })) + "&f=json";
-  const MRMS_POINT_URL = (win, lat, lon) => MRMS_SVC + "/identify?geometry=" + enc(JSON.stringify({ x: +(+lon).toFixed(4), y: +(+lat).toFixed(4), spatialReference: { wkid: 4326 } })) + "&geometryType=esriGeometryPoint&mosaicRule=" + mrmsMosaic(win) + "&renderingRule=" + enc(JSON.stringify({ rasterFunction: "None" })) + "&returnCatalogItems=true&f=json";
-  const WPC_TILE_URL = (per, issued) => WPC_QPF_SVC + "/export?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=256,256&format=png32&transparent=true&layers=show:" + WPC_PERIODS[per].layer + "&f=image&t=" + (issued || 0);
-  const WPC_META_URL = (per) => WPC_QPF_SVC + "/" + WPC_PERIODS[per].layer + "/query?where=1%3D1&outFields=issue_time,start_time,end_time&returnGeometry=false&resultRecordCount=1&f=json";
-  const WPC_POINT_URL = (per, lat, lon) => WPC_QPF_SVC + "/" + WPC_PERIODS[per].layer + "/query?where=1%3D1&outFields=qpf,issue_time,start_time,end_time&geometry=" + (+(+lon).toFixed(4)) + "," + (+(+lat).toFixed(4)) + "&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&returnGeometry=false&orderByFields=qpf+DESC&f=json";
-  const WPC_LEGEND_URL = WPC_QPF_SVC + "/legend?f=json";
-  const wpcIso = (s) => { const m = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})$/.exec(String(s || "").trim()); return m ? m[1] + "T" + m[2] + "Z" : null; };
-  const arcErr = (j) => { if (!j || typeof j !== "object") throw new Error("not JSON"); if (j.error) throw new Error((j.error.message || "service error") + (j.error.code ? " (" + j.error.code + ")" : "")); if (j.status === "error") throw new Error((j.messages || []).join(" ").trim() || "service error"); };
-  /* catalog -> { [win]: { end: ISO (CONUS window end), regions: { conus|alaska|hawaii|carib: ISO } } } */
-  function parseMrmsCatalog(j) {
-    arcErr(j); if (!Array.isArray(j.features)) throw new Error("no catalog items");
-    const out = {};
-    for (const f of j.features) { const a = f.attributes || {}, m = /^(\w+?)_QPE_(\d\d)H$/.exec(a.name || ""); if (!m || !a.idp_validendtime) continue;
-      const win = +m[2]; if (!MRMS_WINDOWS[win]) continue; const iso = new Date(a.idp_validendtime).toISOString(), w = (out[win] = out[win] || { end: null, regions: {} });
-      if (!w.regions[m[1]] || iso > w.regions[m[1]]) w.regions[m[1]] = iso; }
-    for (const w of Object.values(out)) w.end = w.regions.conus || Object.values(w.regions).sort().pop() || null;
-    if (!Object.keys(out).length) throw new Error("no rainfall windows listed");
-    return out;
-  }
-  /* identify -> { inches: number|null, noEstimate: bool, item, end: ISO|null }
-     The raw pixel values are MILLIMETRES, although the service and its legend say inches: NOAA's own rendering (rft_*hr)
-     paints each point in the inch class of value / 25.4 (checked 2026-11-25 at CVG, Louisville, Dallas and Nashville; CVG's
-     72 h 5.9 = 0.23 in against 0.24 in measured at the airport). So the value is converted here. */
-  function parseMrmsPoint(j) {
-    arcErr(j); const v = j.value === "NoData" || j.value == null ? null : +j.value, it = ((j.catalogItems || {}).features || [])[0], a = it ? it.attributes || {} : {};
-    return { inches: v == null || !isFinite(v) || v < 0 ? null : Math.round((v / 25.4) * 100) / 100, mm: v == null || !isFinite(v) || v < 0 ? null : v, noEstimate: v == null || !isFinite(v) || v < 0, item: a.name || null, end: a.idp_validendtime ? new Date(a.idp_validendtime).toISOString() : null };
-  }
-  /* point query -> { low, high, issued, start, end } (low: highest threshold area containing the point; none: under 0.01 in) */
-  function parseWpcPoint(j) {
-    arcErr(j); if (!Array.isArray(j.features)) throw new Error("no answer");
-    const fs = j.features.map((f) => f.attributes || {}).filter((a) => isFinite(+a.qpf)).sort((a, b) => b.qpf - a.qpf), top = fs[0];
-    if (!top) return { low: 0, high: 0.01, issued: null, start: null, end: null, none: true };
-    const low = +top.qpf, high = WPC_STEPS.find((x) => x > low + 1e-9) || null;
-    return { low, high, issued: wpcIso(top.issue_time), start: wpcIso(top.start_time), end: wpcIso(top.end_time), none: false };
-  }
-  function parseWpcMeta(j) { arcErr(j); const a = ((j.features || [])[0] || {}).attributes; if (!a) throw new Error("no forecast areas"); const r = { issued: wpcIso(a.issue_time), start: wpcIso(a.start_time), end: wpcIso(a.end_time) }; if (!r.issued || !r.start || !r.end) throw new Error("forecast times missing"); return r; }
-  /* legend -> [{ label, img }] (img: the service's own swatch, a data URL) */
-  function parseLegend(j, layerId) {
-    arcErr(j); const L = (j.layers || []).find((l) => layerId == null || l.layerId === layerId); if (!L || !Array.isArray(L.legend) || !L.legend.length) throw new Error("no legend");
-    return L.legend.filter((x) => x.imageData && x.label && !/^0(\.0+)?$/.test(String(x.label).trim())).map((x) => ({ label: String(x.label).replace(/\s*\(inches\)\s*/i, "").trim(), img: "data:" + (x.contentType || "image/png") + ";base64," + x.imageData }));
-  }
   const RADAR_SVC = "https://mapservices.weather.noaa.gov/eventdriven/rest/services/radar/radar_base_reflectivity/MapServer";
   const RADAR_TIME_URL = RADAR_SVC + "/2/query?where=" + encodeURIComponent("name LIKE 'CONUS%'") + "&outFields=name,idp_validtime&returnGeometry=false&f=json";
   const RADAR_TILE_URL = RADAR_SVC + "/export?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=256,256&format=png32&transparent=true&f=image";
@@ -1214,38 +915,25 @@
     return new Date(Math.max(...f.map((a) => +a.idp_validtime))).toISOString();
   }
   const durMs = (d) => { const m = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?$/.exec(d || ""); return m ? ((+m[1] || 0) * 24 + (+m[2] || 0)) * 3600e3 + (+m[3] || 0) * 60e3 : 0; };
-  const CONV = { "wmoUnit:km_h-1": (v) => v * 0.621371, "wmoUnit:m_s-1": (v) => v * 2.23694, "wmoUnit:degC": (v) => v * 9 / 5 + 32, "wmoUnit:degF": (v) => v, "wmoUnit:percent": (v) => v, "wmoUnit:mm": (v) => v / 25.4 };
-  /* amounts (rain, snow, ice) come in blocks of several hours: spread evenly over the block's hours, in inches */
-  function amountSeries(el) { const l = gridSeries(el); return l ? l.map((x) => ({ ...x, v: x.v == null ? null : x.v / Math.max(1, (x.t1 - x.t0) / 3600e3) })) : null; }
-  /* precipitation type by period: [{ type, coverage, intensity }] for rain, snow, sleet, freezing rain or drizzle, thunderstorms */
-  const WX_COVER = { slight_chance: 1, chance: 2, likely: 3, definite: 4, occasional: 3, frequent: 4, widespread: 4, numerous: 3, scattered: 2, isolated: 1, areas: 2, patchy: 1 };
-  function wxSeries(el) { if (!el || !Array.isArray(el.values)) return null;
-    return el.values.map((x) => { const [s0, d] = String(x.validTime).split("/"), t0 = Date.parse(s0); return { t0, t1: t0 + durMs(d), v: (x.value || []).filter((w) => w && w.weather).map((w) => ({ type: w.weather, coverage: w.coverage || null, cov: WX_COVER[w.coverage] || 0, intensity: w.intensity || null })) }; }).filter((x) => isFinite(x.t0) && x.t1 > x.t0); }
+  const CONV = { "wmoUnit:km_h-1": (v) => v * 0.621371, "wmoUnit:m_s-1": (v) => v * 2.23694, "wmoUnit:degC": (v) => v * 9 / 5 + 32, "wmoUnit:degF": (v) => v, "wmoUnit:percent": (v) => v };
   function gridSeries(el) {
     if (!el || !Array.isArray(el.values)) return null; const cv = CONV[el.uom] || ((v) => v);
     return el.values.map((x) => { const [s, d] = String(x.validTime).split("/"), t0 = Date.parse(s); return { t0, t1: t0 + durMs(d), v: x.value == null ? null : cv(x.value) }; }).filter((x) => isFinite(x.t0) && x.t1 > x.t0);
   }
   function parseGrid(gj, nowMs, hours = 12) {
     const P = gj && gj.properties; if (!P || !P.updateTime || !P.windGust) throw Error("unrecognized NWS forecast grid");
-    const el = { gust: gridSeries(P.windGust), wind: gridSeries(P.windSpeed), temp: gridSeries(P.temperature), heat: gridSeries(P.heatIndex), feels: gridSeries(P.apparentTemperature), pop: gridSeries(P.probabilityOfPrecipitation), rh: gridSeries(P.relativeHumidity),
-      qpf: amountSeries(P.quantitativePrecipitation), snow: amountSeries(P.snowfallAmount), ice: amountSeries(P.iceAccumulation), wx: wxSeries(P.weather) };
-    const amt = (k, t) => { const l = el[k]; if (!l) return null; const x = l.find((y) => t >= y.t0 && t < y.t1); return x && x.v != null ? x.v : null; };
-    // the NWS interval each spread rain amount came from (usually 6 hours): timing inside it is not resolved
-    const qpfBlock = (t) => { const x = el.qpf && el.qpf.find((y) => t >= y.t0 && t < y.t1); return x && x.v != null ? { qpfFrom: new Date(x.t0).toISOString(), qpfTo: new Date(x.t1).toISOString() } : {}; };
-    const wxAt = (t) => { const l = el.wx; if (!l) return null; const x = l.find((y) => t >= y.t0 && t < y.t1); return x ? x.v : null; };
-    const through = (k) => { const l = el[k]; if (!l || !l.length) return null; const last = l.filter((x) => x.v != null).reduce((m, x) => Math.max(m, x.t1), 0); return last ? new Date(last).toISOString() : null; };
+    const el = { gust: gridSeries(P.windGust), wind: gridSeries(P.windSpeed), temp: gridSeries(P.temperature), heat: gridSeries(P.heatIndex), feels: gridSeries(P.apparentTemperature), pop: gridSeries(P.probabilityOfPrecipitation) };
     const at = (k, t) => { const l = el[k]; if (!l) return null; const x = l.find((y) => t >= y.t0 && t < y.t1); return x && x.v != null ? Math.round(x.v) : null; };
     const h0 = Math.floor(nowMs / 3600e3) * 3600e3, rows = [];
-    for (let i = 0; i < hours; i++) { const t = h0 + i * 3600e3; rows.push({ t: new Date(t).toISOString(), gust: at("gust", t), wind: at("wind", t), temp: at("temp", t), heat: at("heat", t), feels: at("feels", t), pop: at("pop", t), rh: at("rh", t), qpf: amt("qpf", t), ...qpfBlock(t), snow: amt("snow", t), ice: amt("ice", t), wx: wxAt(t) }); }
+    for (let i = 0; i < hours; i++) { const t = h0 + i * 3600e3; rows.push({ t: new Date(t).toISOString(), gust: at("gust", t), wind: at("wind", t), temp: at("temp", t), heat: at("heat", t), feels: at("feels", t), pop: at("pop", t) }); }
     const peak = (k) => rows.reduce((b, r) => (r[k] != null && (!b || r[k] > b[k]) ? r : b), null);
     const covered = rows.filter((r) => r.gust != null || r.temp != null).length;
-    return { updated: new Date(P.updateTime).toISOString(), rows, covered, qpfThrough: through("qpf"), wxThrough: through("wx"), heatThrough: through("heat"), peakGust: peak("gust"), peakHeat: peak("heat"), peakFeels: peak("feels"), peakPop: peak("pop"), lowFeels: rows.reduce((b, r) => (r.feels != null && (!b || r.feels < b.feels) ? r : b), null) };
+    return { updated: new Date(P.updateTime).toISOString(), rows, covered, peakGust: peak("gust"), peakHeat: peak("heat"), peakFeels: peak("feels"), peakPop: peak("pop"), lowFeels: rows.reduce((b, r) => (r.feels != null && (!b || r.feels < b.feels) ? r : b), null) };
   }
 
-  return { GAUGE_SERIES_URL, parseGaugeSeries, MRMS_SVC, WPC_QPF_SVC, MRMS_WINDOWS, WPC_PERIODS, WPC_STEPS, MRMS_CATALOG_URL, MRMS_TILE_URL, MRMS_LEGEND_URL, MRMS_POINT_URL, WPC_TILE_URL, WPC_META_URL, WPC_POINT_URL, WPC_LEGEND_URL, wpcIso, parseMrmsCatalog, parseMrmsPoint, parseWpcPoint, parseWpcMeta, parseLegend, GAUGES_URL, GAUGE_DETAIL_URL, parseGaugeDetail, GAUGE_CATS, GAUGE_WORD, parseGauges, DAY48_URL, parseDay48, REPORTS_URL, parseStormReports, OBS_URL, OBS_PRODUCT_URL, OBS_CATS, obsCat, parseObsReports, obsCovers, RADAR_TIME_URL, RADAR_TILE_URL, parseRadarTime, parseGrid, EVENTS, ALERTS_URL, OUTLOOK_URL, MD_LIST_URL, MD_URL, MD_SERVICE_URL, parseVTEC, normalizeAlert, impactOf, createAlertStore, resolveZones,
+  return { GAUGES_URL, GAUGE_CATS, GAUGE_WORD, parseGauges, DAY48_URL, parseDay48, REPORTS_URL, parseStormReports, RADAR_TIME_URL, RADAR_TILE_URL, parseRadarTime, parseGrid, EVENTS, ALERTS_URL, OUTLOOK_URL, MD_LIST_URL, MD_URL, MD_SERVICE_URL, parseVTEC, normalizeAlert, createAlertStore, resolveZones,
     parseOutlook, createOutlookStore, parseMDList, parseMD, parseLatLon, parseMDService, mdFromService, parseUGC, wouToAlert, labelPoint, mergeGeometries, dissolve, zoneShape,
     HAZARD, WINTER_EVENTS, FIRE_EVENTS, TROPICAL_EVENTS, COASTAL_EVENTS, EVENT_NAME, tcvToAlerts, pointZones, NAQFC_ENABLED, AWC_URL, FLT_ORDER, fltCat, parseMETAR, parseTAF, NHC_URL, NHC_WSP_AT, parseNHC, parseNHCWsp, TCWW, FIRE_CATS, DRYT_CATS, FIRE38_CATS, FIRE_NAME, FIRE_MEANING, SPC_FIRE_URL, parseFireOutlook, createFireStore,
     NIFC_INC_URL, NIFC_PER_URL, INCIDENT_TYPE, parseNIFC, zTime,
-    HMS_DENSITY, HMS_URL, parseHMS, AQI_CATS, AQI_CAT_ORDER, aqiCat, AIRNOW_MON_URL, AIRNOW_MON_ALL_URL, parseAirNowMonitors, parseReportingArea, aqForecastProducts, AIRNOW_AREA_AT, NAQFC_SMOKE_AT, parseNAQFC, WSSI_LEVELS, WSSI_NAME, WSSI_MEANING, WSSIP_URL, parseWSSIP, combineWSSI, ERO_CATS, ERO_NAME, ERO_PCT, WPC_ERO_URL, MAPSVC_ERO_URL, parseERO, createEROStore, SOURCES, covers,
-    mdTopic, MD_FAMILY, MD_TOPIC_WORD, PNS_LIST_URL, PNS_PRODUCT_URL, PNS_TEXT_URL, WFO_LL, pnsOffice, pnsDate, parsePNS, pnsUpdates, pnsOffices, pnsHeadline };
+    HMS_DENSITY, HMS_URL, parseHMS, AQI_CATS, AQI_CAT_ORDER, aqiCat, AIRNOW_MON_URL, AIRNOW_MON_ALL_URL, parseAirNowMonitors, parseReportingArea, aqForecastProducts, AIRNOW_AREA_AT, NAQFC_SMOKE_AT, parseNAQFC, WSSI_LEVELS, WSSI_NAME, WSSI_MEANING, WSSIP_URL, parseWSSIP, combineWSSI, ERO_CATS, ERO_NAME, ERO_PCT, WPC_ERO_URL, MAPSVC_ERO_URL, parseERO, createEROStore, SOURCES, covers };
 });

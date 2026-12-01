@@ -28,7 +28,7 @@
 })();</script><!--/load-guard-->
 <link rel="stylesheet" href="assets/vendor/maplibre-gl-4.7.1.css?v=576b085fdd">
 <link rel="stylesheet" href="assets/ops.css?v=c6f8c5e15b">
-<link rel="stylesheet" href="assets/threats.css?v=55a9c6427f">
+<link rel="stylesheet" href="assets/threats.css?v=0c1e7d410d">
 </head>
 <body class="threats-page">
 <main class="tx" id="tx">
@@ -64,15 +64,6 @@
           <option value="archive-fire-warning">Upgrade to Red Flag Warning, Colorado, Nov 18</option>
           <option value="archive-fire-incidents">NIFC wildfire incidents (snapshot Nov 21)</option>
           <option value="archive-reports-delaware">Storm reports, Delaware Valley tornadoes and hail, Nov 12</option>
-          <option value="archive-md-winter">SPC MD 2465: heavy snow (Winter), Missouri, Nov 25</option>
-          <option value="archive-md-severe">SPC MD 2474: severe potential, Tennessee and Alabama, Nov 29</option>
-          <option value="archive-md-rain">SPC MD 1803: heavy rainfall (Flooding), Oklahoma and Texas, Sep 8, 2010</option>
-          <option value="archive-md-outage">SPC MD 2474 with its bulletin unreadable (topic unavailable)</option>
-          <option value="archive-pns-tornado-survey">NWS damage survey: EF1 tornado, Palm Beach County, Nov 22</option>
-          <option value="archive-pns-survey-first">NWS damage survey, first statement: Greenfield, Iowa, May 22, 2024</option>
-          <option value="archive-pns-survey-revised">NWS damage survey revised: Greenfield EF4, May 23, 2024</option>
-          <option value="archive-pns-snowfall">NWS snowfall reports, West Virginia, Nov 28</option>
-          <option value="archive-pns-unrelated">NWS statement: weather radio outage, Illinois, Nov 23</option>
           <option value="archive-smoke-chicago">Smoke and Hazardous air, Chicago, Jul 16</option>
           <option value="archive-smoke-metlife">Smoke overhead, New York area, Jul 14</option>
           <option value="archive-smoke-forecast-0714">AirNow forecasts issued Jul 14</option>
@@ -111,13 +102,6 @@
             <fieldset class="tx-lyrfs"><legend>Hazards on the map <span class="tx-lyrhint">several can be on together</span></legend>
               <label class="tx-lt"><input type="checkbox" data-layer="severe"><span class="tx-ltn">Severe storms</span><span class="tx-ltnote" data-note="severe"></span></label>
               <label class="tx-lt"><input type="checkbox" data-layer="flood"><span class="tx-ltn">Flooding</span><span class="tx-ltnote" data-note="flood"></span></label>
-              <div class="tx-rain" id="txRain" role="group" aria-label="Rainfall overlays (with Flooding)">
-                <div class="tx-rainrow"><label class="tx-lt tx-sub"><input type="checkbox" data-rain="obs"><span class="tx-ltn">Rain that has fallen</span><span class="tx-ltnote" id="txRainObsNote">NOAA MRMS radar estimate</span></label>
-                  <select class="input inline" data-rain-win aria-label="Rain that has fallen: period"><option value="1">Past hour</option><option value="24">Past 24 hours</option><option value="72">Past 72 hours</option></select></div>
-                <div class="tx-rainrow"><label class="tx-lt tx-sub"><input type="checkbox" data-rain="fcst"><span class="tx-ltn">Rain still to come</span><span class="tx-ltnote" id="txRainFcstNote">WPC forecast totals</span></label>
-                  <select class="input inline" data-rain-per aria-label="Rain still to come: period"><option value="auto">Follow the Time tab</option><option value="1-3">Days 1–3</option><option value="1">Day 1</option><option value="2">Day 2</option><option value="3">Day 3</option></select></div>
-                <p class="tx-ltnote tx-rainnote">One rainfall overlay at a time: both use NOAA's rainfall colours. The venue view lists both amounts.</p>
-              </div>
               <label class="tx-lt"><input type="checkbox" data-layer="winter"><span class="tx-ltn">Winter</span><span class="tx-ltnote" data-note="winter"></span></label>
               <label class="tx-lt"><input type="checkbox" data-layer="heat"><span class="tx-ltn">Heat &amp; cold</span><span class="tx-ltnote" data-note="heat"></span></label>
               <label class="tx-lt"><input type="checkbox" data-layer="wind"><span class="tx-ltn">Wind &amp; visibility</span><span class="tx-ltnote" data-note="wind"></span></label>
@@ -135,32 +119,27 @@
               </fieldset>
             </fieldset>
             <fieldset class="tx-lyrfs"><legend>On the map</legend>
-              <label class="tx-lt"><input type="checkbox" data-obs><span class="tx-ltn">Observed reports</span><span class="tx-ltnote" id="txObsNote">NWS Local Storm Reports (preliminary) · last 24 h · every 5 minutes · via Iowa Environmental Mesonet</span></label>
               <label class="tx-lt"><input type="checkbox" data-counties><span class="tx-ltn">County lines</span><span class="tx-ltnote">from regional zoom; names when zoomed in (US Census)</span></label>
               <label class="tx-lt"><input type="checkbox" data-pin><span class="tx-ltn">Venue marker</span><span class="tx-ltnote">the venue's pin, label and 15-mile ring; off for just the map</span></label>
             </fieldset>
             <fieldset class="tx-lyrfs"><legend>Under the hazards</legend>
-              <label class="tx-lt"><input type="checkbox" data-radar><span class="tx-ltn">Radar</span><span class="tx-ltnote" id="txRadarNote">MRMS reflectivity with NOAA precipitation type · new scan about every 2 minutes · about 1.4 MB per scan while on</span></label>
-              <div class="tx-lt tx-sub tx-radmode" id="txRadarMode" role="radiogroup" aria-label="Radar shows"><span class="tx-ltn">Show</span><span class="tx-seg"><label><input type="radio" name="txRadarMode" value="ptype" data-radar-mode checked><span>Precipitation type</span></label><label><input type="radio" name="txRadarMode" value="refl" data-radar-mode><span>Reflectivity</span></label></span></div>
-              <div class="tx-lt tx-sub tx-radmode" id="txRadarPal" role="radiogroup" aria-label="Radar palette (preview comparison)" hidden><span class="tx-ltn">Palette (preview)</span><span class="tx-seg"><label><input type="radio" name="txRadarPal" value="twc" data-radar-pal checked><span>Predictable</span></label><label><input type="radio" name="txRadarPal" value="current" data-radar-pal><span>Previous</span></label></span></div>
-              <label class="tx-lt tx-sub tx-radop" id="txRadarOp"><span class="tx-ltn">Radar opacity</span><input type="range" min="20" max="100" step="5" value="70" data-radar-op aria-label="Radar opacity"><output data-radar-op-val>70%</output></label>
+              <label class="tx-lt"><input type="checkbox" data-radar><span class="tx-ltn">Radar</span><span class="tx-ltnote" id="txRadarNote">NOAA MRMS base reflectivity · refreshed every 5 minutes while on · about 0.3 MB per view</span></label>
             </fieldset>
-            <div class="tx-model" id="txModel" hidden>
-              <label class="tx-check"><input type="checkbox" id="modelChk"> Our research model</label>
-              <div class="tx-hz" role="group" aria-label="Model hazard" id="modelHz" hidden>
-                <button type="button" class="tx-hb" data-hz="tornado" aria-pressed="true">Tornado</button>
-                <button type="button" class="tx-hb" data-hz="wind" aria-pressed="false">Wind</button>
-                <button type="button" class="tx-hb" data-hz="hail" aria-pressed="false">Hail</button>
-              </div>
-            </div>
             <div class="tx-lyrmore" id="txLyrMore" aria-hidden="true">More below ▾ scroll for Aviation's parts</div>
             <div class="tx-lyract"><button type="button" class="tx-fb" data-layers-all>Show all</button><button type="button" class="tx-fb" data-layers-reset>Clear all</button><button type="button" class="tx-fb tx-done" data-layers-close>Done</button></div>
           </div>
         </div>
         <div class="tx-valid" id="txValid" aria-live="polite"></div>
+        <div class="tx-model" id="txModel" hidden>
+          <label class="tx-check"><input type="checkbox" id="modelChk"> Our research model</label>
+          <div class="tx-hz" role="group" aria-label="Model hazard" id="modelHz" hidden>
+            <button type="button" class="tx-hb" data-hz="tornado" aria-pressed="true">Tornado</button>
+            <button type="button" class="tx-hb" data-hz="wind" aria-pressed="false">Wind</button>
+            <button type="button" class="tx-hb" data-hz="hail" aria-pressed="false">Hail</button>
+          </div>
+        </div>
       </div>
       <div class="tx-mapchips" id="txChips"></div>
-      <div class="tx-key" id="txKey" hidden role="note" aria-label="Map key"></div>
       <details class="tx-legend" id="txLegend">
         <summary>Legend</summary>
         <div id="txLegendBody"></div>
@@ -183,7 +162,7 @@
   </div>
 </main>
 <script src="assets/ops-core.js?v=360ffe53f7"></script>
-<script src="assets/ops-data.js?v=e62d849fe2"></script>
+<script src="assets/ops-data.js?v=21c8ed6d04"></script>
 <script src="assets/ops.js?v=c2a5c43c24"></script>
 <script src="assets/vendor/maplibre-gl-4.7.1.js?v=be9633c4d8"></script>
 <script src="assets/vendor/d3-array-3.2.4.js?v=80aa70d0cd"></script>
@@ -193,13 +172,12 @@
 <script src="assets/threats-core.js?v=082bdb6545"></script>
 <script src="assets/threats-demo.js?v=ecef6ab463"></script>
 <script src="assets/severe-daily-core.js?v=8b3bc7c800"></script>
-<script src="assets/threats-feeds.js?v=f88c810d31"></script>
+<script src="assets/threats-feeds.js?v=721413b747"></script>
 <script src="assets/threats-enroute.js?v=aa01a5cebb"></script>
 <script src="assets/threats-gtg.js?v=90a6946eed"></script>
 <script src="assets/threats-ifi.js?v=1a8301f4fa"></script>
-<script src="assets/threats-outlook.js?v=a686bcbe44"></script>
-<script src="assets/threats-radar.js?v=7a32bc1cd8"></script>
-<script src="assets/threats-live.js?v=870a44dc05"></script>
-<script src="assets/threats.js?v=863c99c129"></script>
+<script src="assets/threats-outlook.js?v=d971d2938c"></script>
+<script src="assets/threats-live.js?v=88256aeffb"></script>
+<script src="assets/threats.js?v=4560e5fa33"></script>
 </body>
 </html>

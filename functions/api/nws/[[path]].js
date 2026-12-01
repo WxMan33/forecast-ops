@@ -8,8 +8,6 @@
      GET /api/nws/alerts/active?point=<lat>,<lon>   (every active alert covering the venue, for its 7-day dashboard)
      GET /api/nws/points/<lat>,<lon>   (NWS's own zones for a venue: forecast zone, county, fire weather zone)
      GET /api/nws/gridpoints/<WFO>/<x>,<y>   (the venue's hourly forecast grid: wind gusts, heat index, rain chance)
-     GET /api/nws/products/types/PNS, /api/nws/products/<uuid>   (Public Information Statements: damage surveys, storm totals;
-         the list kept 5 minutes, a statement's text a day; only PNS texts are passed on)
      GET /api/nws/zones/county/<XXC###>, /api/nws/zones/forecast/<XXZ###>, /api/nws/zones/fire/<XXZ###>   (county, forecast,
          marine and fire weather zone shapes for zone-based alerts)
 
@@ -29,7 +27,7 @@ const EVENTS = new Set(["Tornado Warning", "Severe Thunderstorm Warning", "Torna
   "Extreme Heat Warning", "Extreme Heat Watch", "Heat Advisory", "Excessive Heat Warning", "Excessive Heat Watch", "Extreme Cold Warning", "Extreme Cold Watch", "Cold Weather Advisory", "Wind Chill Warning", "Wind Chill Watch", "Wind Chill Advisory", "Freeze Warning", "Freeze Watch", "Frost Advisory",
   "High Wind Warning", "High Wind Watch", "Wind Advisory", "Extreme Wind Warning", "Dust Storm Warning", "Blowing Dust Advisory", "Lake Wind Advisory", "Dense Fog Advisory", "Dense Smoke Advisory"]);
 const ORIGINS = [/^https:\/\/wxman33\.github\.io$/, /^https:\/\/([a-z0-9-]+\.)?forecast-ops-beta\.pages\.dev$/, /^https:\/\/raw\.githack\.com$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
-const TTL_S = { alerts: 30, alert: 3600, zone: 86400, point: 86400, grid: 900, pnslist: 300, product: 86400 };
+const TTL_S = { alerts: 30, alert: 3600, zone: 86400, point: 86400, grid: 900 };
 const memory = new Map(); // per-isolate cache; the Cache API is used too where the platform provides it
 
 function route(url) {
@@ -47,10 +45,6 @@ function route(url) {
   if (m && [...url.searchParams.keys()].length === 0) return { kind: "point", path: "/points/" + m[1] + "," + m[2] };
   m = /^\/gridpoints\/([A-Z]{3})\/(\d{1,3}),(\d{1,3})$/.exec(p);
   if (m && [...url.searchParams.keys()].length === 0) return { kind: "grid", path: "/gridpoints/" + m[1] + "/" + m[2] + "," + m[3] };
-  // NWS Public Information Statements (damage surveys, snowfall and rainfall summaries): the list, and one statement's text
-  if (p === "/products/types/PNS" && [...url.searchParams.keys()].length === 0) return { kind: "pnslist", path: "/products/types/PNS" };
-  m = /^\/products\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(p);
-  if (m && [...url.searchParams.keys()].length === 0) return { kind: "product", path: "/products/" + m[1] };
   m = /^\/zones\/(county|forecast|fire)\/([A-Z]{2}[CZ]\d{3})$/.exec(p);
   if (m && (m[1] === "county") === (m[2][2] === "C")) return { kind: "zone", path: "/zones/" + m[1] + "/" + m[2] };
   return null;
@@ -61,8 +55,6 @@ function check(kind, j) {
   if (kind === "alert" && !(j.properties && j.properties.id)) return "alert without properties";
   if (kind === "zone" && !(j.geometry && j.geometry.type)) return "zone without a shape";
   if (kind === "point" && !(j.properties && j.properties.forecastZone)) return "point without a forecast zone";
-  if (kind === "pnslist" && !Array.isArray(j["@graph"])) return "statement list without @graph";
-  if (kind === "product" && !(typeof j.productText === "string" && j.productCode === "PNS")) return "not a Public Information Statement";
   if (kind === "grid" && !(j.properties && j.properties.updateTime && j.properties.windGust)) return "forecast grid without its update time or wind gusts";
   return null;
 }

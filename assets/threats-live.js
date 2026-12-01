@@ -17,10 +17,6 @@
      per venue (like WSSI-P); all monitors for the map */
   const hms = { state: "never", lastOk: null, error: null, products: [], days: [] };
   const lsr = { state: "never", lastOk: null, error: null, products: [] };
-  /* observed reports (NWS Local Storm Reports via IEM): the full 24 h when turned on and every 30 minutes; in between, every 5
-     minutes, the last 6 hours (about 60 KB instead of 500 KB), merged; a report filed late with an older time arrives at the
-     next full read at the latest */
-  const obs = { state: "never", lastOk: null, lastFull: 0, error: null, byId: new Map(), other: {}, otherFull: {} };
   /* NOAA river gauges: queried by area (the map's view at regional zoom, or around the venue), kept by gauge id */
   const gauges = { state: "never", lastOk: null, error: null, byId: new Map(), asked: new Map() };
   async function gaugesIn(b) {
@@ -37,7 +33,7 @@
   const smokeUrl = (p) => NWS.base.replace(/\/api\/nws$/, "/api/smoke") + p;
   const md = { state: "never", lastOk: null, lastTry: null, error: null, products: [], service: null, list: null };
   const model = { state: "never", error: null, index: null, registry: null, grid: null, hidden: null, hull: null, runs: {} };
-  const zoneGeo = new Map(), zonePending = new Map(), refDone = new Set(), mdText = new Map(), mdBulletinFail = new Map(); // mdBulletinFail: MD number -> when its bulletin last failed
+  const zoneGeo = new Map(), zonePending = new Map(), refDone = new Set(), mdText = new Map();
   const diag = { requests: [] };
   /* NWS route. Default: the browser calls api.weather.gov directly (no app identifier possible). ?nws=function sends
      NWS requests through the Forecast Ops Pages Function on the same host (identifying User-Agent, 30 s cache);
@@ -45,7 +41,7 @@
   /* Cloudflare Pages previews of this branch carry the functions, so they use them by default (?nws=direct overrides) */
   const NWS = (() => { try { const q = new URLSearchParams(location.search); if (q.get("nwsBase")) return { mode: "function", base: q.get("nwsBase").replace(/\/$/, "") }; if (q.get("nws") === "function" || (q.get("nws") !== "direct" && /\.forecast-ops-beta\.pages\.dev$/.test(location.hostname))) return { mode: "function", base: new URL("api/nws", location.href).href };
     /* hosts that can't run functions (the main site on GitHub Pages, the githack beta links): the identifying functions on the
-       Cloudflare Pages site (forecast-ops-beta.pages.dev, built from beta-previews), which allow both origins */
+       Cloudflare Pages site (forecast-ops-beta.pages.dev, built from main), which allow both origins */
     if (q.get("nws") !== "direct" && ["wxman33.github.io", "raw.githack.com"].includes(location.hostname)) return { mode: "function", base: "https://forecast-ops-beta.pages.dev/api/nws" }; } catch (e) { /* default */ } return { mode: "direct", base: "https://api.weather.gov" }; })();
   const nwsUrl = (u) => NWS.mode === "direct" ? u : u.replace(/^https:\/\/api\.weather\.gov/, NWS.base);
   /* WPC has no CORS header: through the function, WPC's own file; directly, the NOAA map service mirror (whose empty
@@ -190,18 +186,14 @@
   /* ---------- the venue's next 7 days (the dashboard): what it needs, once per venue every 10 minutes ----------
      NWS alerts at the point, the NWS forecast grid (7 days), SPC Days 1-3 and 4-8, WPC rainfall Days 1-5, SPC fire Days 1-8, WPC
      WSSI-P at the point, NHC, AirNow forecast. Feeds the map already has fresh are not downloaded again. */
-  /* one entry per site (answer and request in flight), so a slow answer for an earlier site can never be stored as, or
-     returned for, the site now shown; kept 10 minutes, at most 12 sites */
-  const outlookCache = new Map();
+  const outlookCache = { key: null, at: 0, data: null, pending: null };
   const fresh = (info, min = 10) => info && info.lastOk && Date.now() - Date.parse(info.lastOk) < min * 60e3;
   async function outlookFor(lat, lon) {
     const key = (+lat).toFixed(4) + "," + (+lon).toFixed(4);
-    const c = outlookCache.get(key) || {};
-    if (c.data && Date.now() - c.at < 10 * 60e3) return c.data;
-    if (c.pending) return c.pending;
-    if (outlookCache.size >= 12) outlookCache.delete(outlookCache.keys().next().value);
-    const entry = { data: c.data || null, at: c.at || 0, pending: null }; outlookCache.set(key, entry);
-    entry.pending = (async () => {
+    if (outlookCache.key === key && outlookCache.data && Date.now() - outlookCache.at < 10 * 60e3) return outlookCache.data;
+    if (outlookCache.pending && outlookCache.key === key) return outlookCache.pending;
+    outlookCache.key = key;
+    outlookCache.pending = (async () => {
       const now = Date.now(), errs = {};
       const shared = [fresh(outlooks[1].sourceInfo()) ? null : refreshOutlooks(), fresh(ero[1].sourceInfo()) ? null : refreshERO(), fresh(fire[1].windrh.sourceInfo(), 30) ? null : refreshFire(), nhc.lastOk && Date.now() - Date.parse(nhc.lastOk) < 30 * 60e3 ? null : refreshNHC()].filter(Boolean);
       const [, wssiR, aqR, spc48, ero45, alertsR, gridR, gaugeR] = await Promise.allSettled([
@@ -215,7 +207,6 @@
       const fireP = FIRE_DAYS.flatMap((d) => FIRE_PARTS.flatMap((part) => fire[d][part].current(now).products));
       // WSSI-P at the point, by window: the chance of each level
       const wins = new Map(); for (const p of wssi.products) if (p.pointHit && Math.abs(p.pointHit[0] - lon) < 1e-3 && Math.abs(p.pointHit[1] - lat) < 1e-3) { const w = wins.get(p.validStart) || { start: p.validStart, end: p.validEnd, levels: {} }; w.levels[p.category] = Math.max(w.levels[p.category] || 0, p.prob); wins.set(p.validStart, w); }
-      pnsFor(+lat, +lon, gridR.status === "fulfilled" ? gridR.value.office : null); // NWS storm updates near the venue, in the background
       const s123 = [1, 2, 3].map(spcDay), grid = gridR.status === "fulfilled" ? F.parseGrid(gridR.value.raw, now, 168) : null;
       const data = { at: new Date(now).toISOString(),
         states: { gauges: gaugeR.status === "fulfilled" ? "ok" : "failed", spc: { 1: s123[0].state, 2: s123[1].state, 3: s123[2].state }, fire: fire[1].windrh.sourceInfo().lastOk ? "ok" : "failed", wssi: wssi.state === "ok" || wssi.lastOk ? "ok" : "failed", grid: grid ? "ok" : "failed", alerts: alertsR.status === "fulfilled" ? "ok" : "failed", aq: aq.fcst && aq.fcst.state },
@@ -224,34 +215,10 @@
         nhc: nhc.products || [], aq: aq.products.filter((p) => p.kind === "aqfcst"), gauges: gaugeR.status === "fulfilled" ? gaugeR.value : [], alerts: alertsR.status === "fulfilled" ? (alertsR.value.features || []).map((f) => f.properties) : [],
         grid, gridInfo: gridR.status === "fulfilled" ? { office: gridR.value.office, cell: gridR.value.grid, updated: gridR.value.updated } : null,
         errors: { alerts: alertsR.status === "rejected" ? alertsR.reason.message : null, grid: gridR.status === "rejected" ? gridR.reason.message : null } };
-      entry.data = data; entry.at = Date.now(); return data;
-    })().finally(() => { entry.pending = null; });
-    return entry.pending;
+      outlookCache.data = data; outlookCache.at = Date.now(); return data;
+    })().finally(() => { outlookCache.pending = null; });
+    return outlookCache.pending;
   }
-  /* a gauge's flood stages, for the few gauges flagged near a site (kept an hour; a failure isn't kept) */
-  const gaugeDet = new Map();
-  function gaugeDetail(lid) { const c = gaugeDet.get(lid); if (c && (c.pending || Date.now() - c.at < 3600e3)) return c.pending || Promise.resolve(c.value);
-    const pending = get(F.GAUGE_DETAIL_URL(lid), "json").then(F.parseGaugeDetail).then((value) => { gaugeDet.set(lid, { at: Date.now(), value }); return value; }, (e) => { gaugeDet.delete(lid); throw e; });
-    gaugeDet.set(lid, { pending }); return pending; }
-  /* a gauge's hydrograph series (kept 15 minutes; a failure isn't kept) */
-  const gaugeSer = new Map();
-  function gaugeSeries(lid) { const c = gaugeSer.get(lid); if (c && (c.pending || Date.now() - c.at < 15 * 60e3)) return c.pending || Promise.resolve(c.value);
-    const pending = get(F.GAUGE_SERIES_URL(lid), "json").then((j) => F.parseGaugeSeries(j, Date.now())).then((value) => { gaugeSer.set(lid, { at: Date.now(), value }); return value; }, (e) => { gaugeSer.delete(lid); throw e; });
-    gaugeSer.set(lid, { pending }); return pending; }
-  /* rainfall: MRMS window ends, WPC issuance and period, the venue's values, and each legend; each answer kept a short while
-     (catalog 5 min, WPC times 10 min, point values 10 min, legends for the session). A failure is not cached. */
-  const rainMemo = new Map();
-  function rainGet(key, ttl, fn) {
-    const c = rainMemo.get(key); if (c && (c.pending || Date.now() - c.at < ttl)) return c.pending || Promise.resolve(c.value);
-    const pending = fn().then((value) => { rainMemo.set(key, { at: Date.now(), value }); return value; }, (e) => { rainMemo.delete(key); throw e; });
-    rainMemo.set(key, { pending }); return pending;
-  }
-  const rainObsMeta = () => rainGet("mrms-cat", 5 * 60e3, () => get(F.MRMS_CATALOG_URL, "json").then(F.parseMrmsCatalog));
-  const rainObsAt = (win, lat, lon) => rainGet("mrms-pt|" + win + "|" + (+lat).toFixed(3) + "," + (+lon).toFixed(3), 10 * 60e3, () => get(F.MRMS_POINT_URL(win, lat, lon), "json").then(F.parseMrmsPoint));
-  const rainObsLegend = (win) => rainGet("mrms-leg|" + win, 864e5, () => get(F.MRMS_LEGEND_URL(win), "json").then((j) => F.parseLegend(j)));
-  const rainFcstMeta = (per) => rainGet("wpc-meta|" + per, 10 * 60e3, () => get(F.WPC_META_URL(per), "json").then(F.parseWpcMeta));
-  const rainFcstAt = (per, lat, lon) => rainGet("wpc-pt|" + per + "|" + (+lat).toFixed(3) + "," + (+lon).toFixed(3), 10 * 60e3, () => get(F.WPC_POINT_URL(per, lat, lon), "json").then(F.parseWpcPoint));
-  const rainFcstLegend = (per) => rainGet("wpc-leg|" + per, 864e5, () => get(F.WPC_LEGEND_URL, "json").then((j) => F.parseLegend(j, F.WPC_PERIODS[per].layer)));
   /* the newest CONUS radar image time (NOAA MRMS via the NOAA map service) */
   const radarTime = () => get(F.RADAR_TIME_URL, "json").then(F.parseRadarTime);
   let mdPageBlocked = false;
@@ -268,7 +235,7 @@
       for (const n of list.numbers) {
         if (!mdText.has(n)) mdText.set(n, await get(F.MD_URL(n), "text"));
         const p = F.parseMD(mdText.get(n), n);            // throws on unrecognized text: the whole refresh counts as failed
-        products.push(p);                                  // every topic: the page files each MD under its own layer
+        if (p.severe) products.push(p);
       }
       md.products = products; md.state = "ok"; md.lastOk = at; md.error = null; md.via = "spc";
     } catch (e) { spcError = e.message; }
@@ -277,21 +244,7 @@
     catch (e) { md.service = { state: "failed", error: e.message, at }; }
     if (spcError) {
       if (svc && svc.state === "empty") { md.products = []; md.state = "ok"; md.lastOk = at; md.via = "service"; md.error = null; }
-      else if (svc && svc.state === "list") {
-        /* the service has the outline and number but no topic: read each MD's own bulletin through the identifying SPC function
-           (SPC refuses some automated browsers), which gives the topic, valid times and text. An MD whose bulletin can't be read
-           keeps the service's outline with the topic unavailable; a failed bulletin is retried after 5 minutes. */
-        const fromSvc = svc.features.map((f) => F.mdFromService(f, Date.now())); let read = 0, unread = 0;
-        md.products = await Promise.all(fromSvc.map(async (sp) => {
-          const n = sp.number; if (!n || NWS.mode !== "function") { unread++; return sp; }
-          if (!mdText.has(n) && !(mdBulletinFail.get(n) > Date.now() - 5 * 60e3)) {
-            try { mdText.set(n, await get(NWS.base.replace(/\/api\/nws$/, "/api/spc") + "/md/" + String(n).padStart(4, "0"), "text")); mdBulletinFail.delete(n); } catch (e) { mdBulletinFail.set(n, Date.now()); }
-          }
-          if (mdText.has(n)) { try { const p = F.parseMD(mdText.get(n), n); read++; return { ...p, viaBulletin: true }; } catch (e) { mdText.delete(n); } }
-          unread++; return sp;
-        }));
-        md.bulletins = { read, unread }; md.state = "ok"; md.lastOk = at; md.via = "service"; md.error = null;
-      }
+      else if (svc && svc.state === "list") { md.products = svc.features.map((f) => F.mdFromService(f, Date.now())).filter((p) => p.severe); md.state = "ok"; md.lastOk = at; md.via = "service"; md.error = null; }
       else { md.state = "failed"; md.error = "SPC: " + spcError + "; NOAA map service: " + (md.service.error || md.service.state); }
     }
     emit();
@@ -397,17 +350,6 @@
     } catch (e) { Object.assign(lsr, { state: "failed", error: e.message }); }
     emit();
   }
-  async function refreshObs() {
-    const at = nowIso(), full = !obs.lastFull || Date.now() - obs.lastFull >= 30 * 60e3;
-    try {
-      const got = F.parseObsReports(await get(F.OBS_URL(full ? 24 : 6), "json"));
-      if (full) { obs.byId = new Map(); obs.lastFull = Date.now(); obs.otherFull = got.other; }
-      for (const p of got) obs.byId.set(p.id, p);
-      const cut = Date.now() - 24 * 3600e3; for (const [k, p] of obs.byId) if (Date.parse(p.observed) < cut) obs.byId.delete(k);
-      Object.assign(obs, { state: "ok", lastOk: at, error: null, other: obs.otherFull });
-    } catch (e) { Object.assign(obs, { state: "failed", error: e.message }); }
-    emit();
-  }
   async function refreshNHC() {
     const at = nowIso();
     try { const parts = await Promise.all(["two", "cone", "track", "points", "watchwarning"].map(async (L) => F.parseNHC(await get(F.NHC_URL(L), "json"), L))); Object.assign(nhc, { state: "ok", lastOk: at, error: null, products: parts.flat() }); }
@@ -498,40 +440,6 @@
     catch (e) { Object.assign(monAll, { state: "failed", error: e.message }); }
     emit();
   }
-  /* NWS Public Information Statements for the venue (damage surveys, snowfall and rainfall summaries): the national list
-     of the last ~7 days, then the text of each statement from offices within 350 km of the venue (a statement never
-     changes, so each text is fetched once and kept). Kept 15 minutes. Through the identifying NWS function where it
-     answers these routes; directly from api.weather.gov (which allows browsers) where it does not yet (HTTP 404). */
-  const pns = { key: null, state: "never", lastOk: null, error: null, at: 0, venue: null, partial: 0, texts: new Map() };
-  let pnsPending = null;
-  const pnsGet = async (u) => { try { return await get(nwsUrl(u), "json"); } catch (e) { if (NWS.mode !== "direct" && /HTTP 404/.test(e.message)) return get(u, "json"); throw e; } };
-  function pnsFor(lat, lon, office) {
-    const key = lat.toFixed(3) + "," + lon.toFixed(3) + "," + (office || "");
-    if (pns.key === key && pns.at && Date.now() - pns.at < 15 * 60e3) return Promise.resolve();
-    if (pnsPending && pnsPending.key === key) return pnsPending.p;
-    if (pns.key !== key) Object.assign(pns, { key, state: "pending", lastOk: null, error: null, at: 0, venue: { lat, lon, office: office || null }, partial: 0 });
-    const p = (async () => {
-      const at = nowIso();
-      try {
-        const offices = new Set(F.pnsOffices(lat, lon, office)), list = await pnsGet(F.PNS_LIST_URL), g = list && list["@graph"];
-        if (!Array.isArray(g)) throw Error("unrecognized NWS statement list");
-        const want = g.filter((x) => x && x.id && offices.has(F.pnsOffice(x.issuingOffice)) && Date.now() - Date.parse(x.issuanceTime) <= 7 * 864e5);
-        let failed = 0; const todo = want.filter((x) => !pns.texts.has(x.id));
-        for (let i = 0; i < todo.length; i += 4) await Promise.all(todo.slice(i, i + 4).map(async (x) => {
-          try { const j = await pnsGet(F.PNS_PRODUCT_URL(x.id)); if (!j || typeof j.productText !== "string") throw Error("statement without text"); pns.texts.set(x.id, F.parsePNS({ ...x, ...j })); } catch (e) { failed++; }
-        }));
-        Object.assign(pns, { state: "ok", lastOk: at, error: failed ? failed + " of " + want.length + " statements did not load" : null, at: Date.now(), partial: failed, ids: want.map((x) => x.id) });
-      } catch (e) { Object.assign(pns, { state: "failed", error: e.message, at: Date.now() }); }
-      emit();
-    })();
-    pnsPending = { key, p: p.finally(() => { if (pnsPending && pnsPending.key === key) pnsPending = null; }) }; return pnsPending.p;
-  }
-  // the statements read so far; the page picks the updates for its venue (FX.pnsUpdates), live and in replays alike
-  const pnsSnapshot = () => {
-    if (pns.state === "never") return { state: "pending", lastOk: null, count: 0, statements: [] };
-    const st = (pns.ids || []).map((id) => pns.texts.get(id)).filter(Boolean);
-    return { state: pns.state, lastOk: pns.lastOk, count: st.length, error: pns.error, statements: st, partial: pns.partial, office: pns.venue && pns.venue.office, at: pns.venue && [pns.venue.lon, pns.venue.lat] };
-  };
   /* the venue: monitors within 25 miles, its AirNow forecast area (polygon lookup, then that area's rows), NOAA smoke
      guidance at the point. Each part has its own state; a slow part never holds up the others. Kept 10 minutes. */
   let aqPending = null;
@@ -610,15 +518,14 @@
     const wsp = wssi.products.filter((p) => Date.parse(p.validEnd) > now);
     const fireP = FIRE_DAYS.flatMap((d) => FIRE_PARTS.flatMap((part) => fire[d][part].current(now).products));
     const lsrP = lsr.products.filter((p) => now - Date.parse(p.observed) < 24 * 3600e3 && Date.parse(p.observed) <= now + 5 * 60e3);
-    const obsP = [...obs.byId.values()].filter((p) => now - Date.parse(p.observed) < 24 * 3600e3 && Date.parse(p.observed) <= now + 5 * 60e3);
-    const products = [...gauges.byId.values(), ...lsrP, ...obsP, ...ps.filter((p) => p.status === "active" || p.status === "lapsed").map(withZones), ...wsp, ...mdList, ...o[1].products, ...o[2].products, ...o[3].products, ...e[1].products, ...e[2].products, ...e[3].products, ...fireP, ...nifc.products, ...hms.products, ...aq.products, ...nhc.products, ...tcw.products, ...av.products, ...enr.products, ...faa.products];
+    const products = [...gauges.byId.values(), ...lsrP, ...ps.filter((p) => p.status === "active" || p.status === "lapsed").map(withZones), ...wsp, ...mdList, ...o[1].products, ...o[2].products, ...o[3].products, ...e[1].products, ...e[2].products, ...e[3].products, ...fireP, ...nifc.products, ...hms.products, ...aq.products, ...nhc.products, ...tcw.products, ...av.products, ...enr.products, ...faa.products];
     const src = (info, count, extra) => ({ state: info.state === "ok" ? "ok" : "failed", lastOk: info.lastOk, count, error: info.error, ...extra });
     return {
       live: true, clock: new Date(now).toISOString(), products,
       ended: ps.filter((p) => p.status === "ended" && now - Date.parse(p.ended || p.expires) < 30 * 60e3),
       sources: {
         alerts: src(ai, ps.filter((p) => p.status === "active").length),
-        md: src({ state: md.state === "ok" ? "ok" : "failed", lastOk: md.lastOk, error: md.error }, mdList.length, { service: md.service, list: md.list, via: md.via, bulletins: md.bulletins }),
+        md: src({ state: md.state === "ok" ? "ok" : "failed", lastOk: md.lastOk, error: md.error }, mdList.length, { service: md.service, list: md.list, via: md.via }),
         day1: src(outlooks[1].sourceInfo(), o[1].products.length, { outlook: o[1].status, validEnd: o[1].validEnd }),
         day2: src(outlooks[2].sourceInfo(), o[2].products.length, { outlook: o[2].status, validEnd: o[2].validEnd }),
         day3: src(outlooks[3].sourceInfo(), o[3].products.length, { outlook: o[3].status, validEnd: o[3].validEnd }),
@@ -633,8 +540,6 @@
         hms: hms.state === "never" ? { state: "pending", lastOk: null, count: 0 } : { state: hms.state, lastOk: hms.lastOk, count: hms.products.length, error: hms.error },
         gauges: gauges.state === "never" ? { state: "pending", lastOk: null, count: 0 } : { state: gauges.state, lastOk: gauges.lastOk, count: gauges.byId.size, error: gauges.error },
         reports: lsr.state === "never" ? { state: "pending", lastOk: null, count: 0 } : { state: lsr.state, lastOk: lsr.lastOk, count: lsrP.length, error: lsr.error },
-        obs: obs.state === "never" ? { state: "pending", lastOk: null, count: 0 } : { state: obs.state, lastOk: obs.lastOk, count: obsP.length, error: obs.error, other: obs.other },
-        pns: pnsSnapshot(),
         aqobs: aqSrc(aq.obs, aq.products.filter((p) => p.kind === "aqobs").length), aqfcst: aqSrc(aq.fcst, aq.products.filter((p) => p.kind === "aqfcst").length), naqfc: F.NAQFC_ENABLED ? aqSrc(aq.naqfc, aq.products.filter((p) => p.kind === "smokefcst").length) : { state: "na" },
         monitors: monAll.state === "never" ? { state: "pending", lastOk: null, count: 0 } : { state: monAll.state, lastOk: monAll.lastOk, count: monAll.products.length, error: monAll.error },
         nifc: nifc.state === "never" ? { state: "pending", lastOk: null, count: 0 } : src({ state: nifc.state, lastOk: nifc.lastOk, error: nifc.error }, nifc.products.length),
@@ -663,7 +568,7 @@
   }
   /* the map: each layer's feeds load when it is turned on and stop refreshing when it is off (Event Manager keeps start()) */
   let mapFeeds = null; const feedTimers = {}, feedAt = {}, QUICK = new Set(["alerts", "md", "spc", "ero"]);
-  const FEEDS = { obs: [() => refreshObs(), 5 * 60e3], reports: [() => refreshReports(), 5 * 60e3], alerts: [() => refreshAlerts(), 60e3], md: [() => refreshMD(), 60e3], spc: [() => refreshOutlooks(), 10 * 60e3], ero: [() => refreshERO(), 10 * 60e3], fire: [() => refreshFire(), 10 * 60e3], nifc: [() => refreshNIFC(), 5 * 60e3], hms: [() => refreshHMS(), 10 * 60e3], monitors: [() => refreshMonitorsAll(), 10 * 60e3], nhc: [() => refreshNHC(), 10 * 60e3] };
+  const FEEDS = { reports: [() => refreshReports(), 5 * 60e3], alerts: [() => refreshAlerts(), 60e3], md: [() => refreshMD(), 60e3], spc: [() => refreshOutlooks(), 10 * 60e3], ero: [() => refreshERO(), 10 * 60e3], fire: [() => refreshFire(), 10 * 60e3], nifc: [() => refreshNIFC(), 5 * 60e3], hms: [() => refreshHMS(), 10 * 60e3], monitors: [() => refreshMonitorsAll(), 10 * 60e3], nhc: [() => refreshNHC(), 10 * 60e3] };
   function setFeeds(keys) {
     const want = new Set((keys || []).filter((k) => FEEDS[k])), first = [];
     if (!mapFeeds) { mapFeeds = new Set(); document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (mapFeeds.has("alerts")) refreshAlerts(); if (mapFeeds.has("md")) refreshMD(); } }); }
@@ -720,25 +625,6 @@
       label: "Aviation Weather Center METARs, TAFs, pilot reports, SIGMETs, G-AIRMETs and CWAs, and FAA airport status, Nov 22, 2026 at 4:19 p.m. EST (captured live)" },
     "archive-aviation-chicago": { kind: "mix", clock: "2026-11-22T16:35:00Z", nws: [], ero: [], awc: ["tests/fixtures/threats/awc-metar-kord-kmke-kmdw-20261122.json", "tests/fixtures/threats/awc-taf-kord-kmke-kmdw-20261122.json"], label: "Aviation Weather Center METARs and TAFs for KORD, KMDW and KMKE, Nov 22, 2026 at 10:35 a.m. CST (captured live)" },
     "archive-flood-night": { kind: "mix", clock: "2026-11-20T20:30:00Z", nws: ["tests/fixtures/threats/nws-archive-kmlb-ff-w-0036.json", "tests/fixtures/threats/nws-archive-kjax-ff-w-0054.json"], ero: [1, 2, 3].map((d) => "tests/fixtures/threats/wpc-ero-day" + d + "-20261120.geojson"), label: "NWS Flash Flood Warnings and WPC Excessive Rainfall Outlooks, Florida, Nov 20, 2026 at 3:30 p.m. EST" },
-    // NWS Public Information Statements, replayed at their own times: a real damage survey (NWS Miami, Nov 22, 2026), the
-    // Greenfield, Iowa survey and its revision (NWS Des Moines, May 22-24, 2024, from the IEM text archive), a snowfall summary
-    // (NWS Pittsburgh, Nov 28, 2026) and an unrelated statement (a NOAA Weather Radio outage, NWS Quad Cities, Nov 23, 2026)
-    "archive-pns-tornado-survey": { kind: "mix", clock: "2026-11-23T01:00:00Z", nws: [], ero: [], pns: ["tests/fixtures/threats/pns/nws-pns-kmfl-tornado-survey-20261122.json"], pnsOffice: "MFL", label: "NWS Miami damage survey: Southern Palm Beach County tornado, Nov 21, 2026 (statement of Nov 22)" },
-    "archive-pns-survey-first": { kind: "mix", clock: "2024-05-22T18:00:00Z", nws: [], ero: [], pns: ["iem-pns-kdmx-202405221707"].map((f) => "tests/fixtures/threats/pns/" + f + ".json"), pnsOffice: "DMX", label: "NWS Des Moines damage survey, first statement: Greenfield tornado, May 21, 2024 (statement of May 22, 12:07 p.m. CDT)" },
-    "archive-pns-survey-revised": { kind: "mix", clock: "2024-05-24T00:00:00Z", nws: [], ero: [], pns: ["iem-pns-kdmx-202405221707", "iem-pns-kdmx-202405222138", "iem-pns-kdmx-202405231617", "iem-pns-kdmx-202405232058", "iem-pns-kdmx-202405232219"].map((f) => "tests/fixtures/threats/pns/" + f + ".json"), pnsOffice: "DMX", label: "NWS Des Moines damage surveys for May 21, 2024, through Update #3 (May 23, 5:19 p.m. CDT)" },
-    "archive-pns-snowfall": { kind: "mix", clock: "2026-11-28T20:30:00Z", nws: [], ero: [], pns: ["tests/fixtures/threats/pns/nws-pns-kpbz-snowfall-20261128.json"], pnsOffice: "PBZ", label: "NWS Pittsburgh snowfall reports, 24 hours ending 7 a.m. Nov 28, 2026" },
-    "archive-pns-unrelated": { kind: "mix", clock: "2026-11-23T22:00:00Z", nws: [], ero: [], pns: ["tests/fixtures/threats/pns/nws-pns-kdvn-weather-radio-outage-20261123.json"], pnsOffice: "DVN", label: "NWS Quad Cities statement: NOAA Weather Radio WXJ92 off the air, Nov 23, 2026" },
-    // SPC Mesoscale Discussions from the NOAA map service, with each MD's own SPC bulletin read for its topic: MD 2465 (heavy snow,
-    // SE Missouri and SW Illinois, Nov 25) and MD 2474 (severe potential, middle Tennessee into Alabama, Nov 29); and MD 2474 with its
-    // bulletin unreadable (an outage): outline and number from the service, topic unavailable
-    "archive-md-winter": { kind: "mix", clock: "2026-11-25T22:29:00Z", nws: [], ero: [], md: { service: "tests/fixtures/threats/md/LIVE-2026-11-25T2229Z-md-service.json", pages: { 2465: "tests/fixtures/threats/md/LIVE-2026-11-25T2229Z-spc-md2465.html" } }, label: "SPC MD 2465 (heavy snow), SE Missouri and SW Illinois, Nov 25, 2026, from the NOAA map service and SPC's bulletin" },
-    "archive-md-severe": { kind: "mix", clock: "2026-11-29T21:01:00Z", nws: [], ero: [], md: { service: "tests/fixtures/threats/md/LIVE-2026-11-29T2101Z-md-service.json", pages: { 2474: "tests/fixtures/threats/md/spc-md2474.html" } }, label: "SPC MD 2474 (severe potential), middle Tennessee into Alabama, Nov 29, 2026, from the NOAA map service and SPC's bulletin" },
-    // MD 1803 (heavy rainfall, SE Oklahoma and NE Texas, Sep 8, 2010; Tropical Depression Hermine): the only SPC MD concerning
-    // heavy rain in IEM's archive (2005 on; WPC has written the heavy-rain discussions since). The bulletin is SPC's own archive page;
-    // the outline is IEM's archived polygon for it (the same points as the bulletin's LAT...LON), wrapped in the NOAA map service's
-    // shape, which keeps no archive
-    "archive-md-rain": { kind: "mix", clock: "2010-09-08T22:00:00Z", nws: [], ero: [], md: { service: "tests/fixtures/threats/md/ARCHIVE-2010-09-08-md-service.json", pages: { 1803: "tests/fixtures/threats/md/ARCHIVE-2010-09-08-spc-md1803.html" } }, label: "SPC MD 1803 (heavy rainfall), SE Oklahoma and NE Texas, Sep 8, 2010, from SPC's archived bulletin and IEM's archived outline" },
-    "archive-md-outage": { kind: "mix", clock: "2026-11-29T21:01:00Z", nws: [], ero: [], md: { service: "tests/fixtures/threats/md/LIVE-2026-11-29T2101Z-md-service.json" }, label: "SPC MD 2474 from the NOAA map service with SPC's bulletin unreadable (outage), Nov 29, 2026" },
   };
   const archiveCache = new Map();
   async function archiveMessages(name) {
@@ -784,20 +670,12 @@
     const wsp = (await Promise.all((a.wssip || []).map(getJ))).flatMap((j) => F.parseWSSIP(j)).filter((p) => (!p.issued || Date.parse(p.issued) <= clock) && Date.parse(p.validEnd) > clock);
     const eroSrc = (d) => { const o = eros.find((x) => x.products[0] && x.products[0].day === d); return o ? { state: "ok", lastOk: a.clock, count: o.products.length, outlook: "current", validEnd: o.validEnd, issued: o.issued, via: "wpc" } : na; };
     const pointsA = a.points ? Object.fromEntries(Object.entries((await getJ(a.points)).points).map(([k, v]) => { const [la, lo] = k.split(",").map(Number); return [la.toFixed(4) + "," + lo.toFixed(4), F.pointZones({ properties: v })]; })) : null;
-    const pnsSt = (await Promise.all((a.pns || []).map(getJ))).map((j) => F.parsePNS(j)).filter((x) => Date.parse(x.issued) <= clock);
-    // SPC MDs: the NOAA map service's answer, each MD's bulletin where the sample has it (topic, times, text); without one
-    // (an archived bulletin outage) the MD keeps the service's outline with its topic unavailable
-    const mdA = a.md ? await (async () => { const svcJ = F.parseMDService(await getJ(a.md.service));
-      const ps = await Promise.all(svcJ.features.map(async (f) => { const sp = F.mdFromService(f, clock), page = (a.md.pages || {})[sp.number];
-        if (!page) return sp; const r = await fetch(page, { cache: "no-store" }); if (!r.ok) throw Error("archive file " + r.status); return { ...F.parseMD(await r.text(), sp.number), viaBulletin: true }; }));
-      return ps.filter((p) => p.expires == null || Date.parse(p.expires) > clock); })() : [];
     return { live: false, points: pointsA, archive: { name, label: a.label, step: 1, steps: 1, messages: [] }, clock: a.clock,
-      products: [...mdA, ...ps.filter((p) => p.status === "active" || p.status === "lapsed"), ...eros.flatMap((o) => o.products), ...wsp, ...fireP, ...nifcP, ...hmsP, ...monP, ...raP, ...nhcP, ...awcP, ...enP, ...faaP, ...lsrP], ended: ps.filter((p) => p.status === "ended"),
-      sources: { alerts: !a.nws.length && !(a.tcv || []).length ? { state: "na" } : { state: a.alertsFailAfter ? "failed" : "ok", lastOk: si.lastOk, count: ps.filter((p) => p.status === "active").length, error: si.error }, md: a.md ? { state: "ok", lastOk: a.clock, count: mdA.length, via: "service", service: { state: "list", count: mdA.length }, bulletins: { read: mdA.filter((p) => p.viaBulletin).length, unread: mdA.filter((p) => !p.viaBulletin).length } } : na, day1: na, day2: na, day3: na, ero1: eroSrc(1), ero2: eroSrc(2), ero3: eroSrc(3),
+      products: [...ps.filter((p) => p.status === "active" || p.status === "lapsed"), ...eros.flatMap((o) => o.products), ...wsp, ...fireP, ...nifcP, ...hmsP, ...monP, ...raP, ...nhcP, ...awcP, ...enP, ...faaP, ...lsrP], ended: ps.filter((p) => p.status === "ended"),
+      sources: { alerts: !a.nws.length && !(a.tcv || []).length ? { state: "na" } : { state: a.alertsFailAfter ? "failed" : "ok", lastOk: si.lastOk, count: ps.filter((p) => p.status === "active").length, error: si.error }, md: na, day1: na, day2: na, day3: na, ero1: eroSrc(1), ero2: eroSrc(2), ero3: eroSrc(3),
         hms: a.hms ? { state: "ok", lastOk: a.clock, count: hmsP.length } : { state: "na" }, nhc: a.nhc ? { state: "ok", lastOk: a.clock, count: nhcP.length } : { state: "na" }, awc: a.awc ? { state: "ok", lastOk: a.clock, count: awcP.length } : { state: "na" }, enroute: a.enroute ? { state: "ok", lastOk: a.clock, count: enP.length } : { state: "na" }, faa: a.faa ? { state: "ok", lastOk: a.clock, count: faaP.length } : { state: "na" }, aqobs: a.mons ? { state: "ok", lastOk: a.clock, count: monP.length } : { state: "na" },
         aqfcst: a.ra ? { state: "ok", lastOk: a.clock, count: raP.length } : { state: "na" }, naqfc: { state: "na" }, monitors: a.mons ? { state: "ok", lastOk: a.clock, count: monP.length } : { state: "na" },
         ...fireSrc, nifc: a.nifc ? { state: "ok", lastOk: a.clock, count: nifcP.length } : { state: "na" }, reports: a.lsr ? { state: "ok", lastOk: a.clock, count: lsrP.length } : { state: "na" },
-        pns: a.pns ? { state: "ok", lastOk: a.clock, count: pnsSt.length, statements: pnsSt, office: a.pnsOffice || null } : { state: "na", statements: [] },
         wssip: (a.wssip || []).length ? (wsp.length ? { state: "ok", lastOk: a.clock, count: wsp.length, validEnd: wsp.map((x) => x.validEnd).sort().pop(), issued: wsp[0].issued } : { state: "na" }) : { state: "na" } } };
   }
   async function archiveSnapshot(name, step) {
@@ -840,5 +718,5 @@
       "wpc-ero": { ...worst(["ero1", "ero2", "ero3"]), reachEnd: reach(["ero1", "ero2", "ero3"]), reach: ["ero1", "ero2", "ero3"].map((k, i) => d.sources[k] && d.sources[k].issued ? "Day " + (i + 1) + " issued " + window.ThreatsCore.fmtZ(d.sources[k].issued) : "").filter(Boolean).join(", ") } };
   }
 
-  window.ThreatsLive = { pnsFor, gaugeDetail, gaugeSeries, rainObsMeta, rainObsAt, rainObsLegend, rainFcstMeta, rainFcstAt, rainFcstLegend, MRMS_TILE_URL: F.MRMS_TILE_URL, WPC_TILE_URL: F.WPC_TILE_URL, MRMS_WINDOWS: F.MRMS_WINDOWS, WPC_PERIODS: F.WPC_PERIODS, archiveSnapshot, ARCHIVES, NWS, refresh: refreshAlerts, registryState, aqFor, tropicalFor, pointZones, airportsFor, enrouteFor, faaFor, setFeeds, setZoneFamilies, setZoneArea, pointTz, venueForecast, outlookFor, gaugesIn, radarTime, RADAR_TILE_URL: F.RADAR_TILE_URL, previousFor: (id) => fetchPrevious(id).then((c) => { if (c) emit(); return c; }), mapFeeds: () => (mapFeeds ? [...mapFeeds] : null), monitorsAll: () => monAll.products, wssiFor, wssiArea, wssiWindows, start, startModel, snapshot, onUpdate: (f) => listeners.push(f), diag, _stores: { alerts, outlooks, md, model } };
+  window.ThreatsLive = { archiveSnapshot, ARCHIVES, NWS, refresh: refreshAlerts, registryState, aqFor, tropicalFor, pointZones, airportsFor, enrouteFor, faaFor, setFeeds, setZoneFamilies, setZoneArea, pointTz, venueForecast, outlookFor, gaugesIn, radarTime, RADAR_TILE_URL: F.RADAR_TILE_URL, previousFor: (id) => fetchPrevious(id).then((c) => { if (c) emit(); return c; }), mapFeeds: () => (mapFeeds ? [...mapFeeds] : null), monitorsAll: () => monAll.products, wssiFor, wssiArea, wssiWindows, start, startModel, snapshot, onUpdate: (f) => listeners.push(f), diag, _stores: { alerts, outlooks, md, model } };
 })();

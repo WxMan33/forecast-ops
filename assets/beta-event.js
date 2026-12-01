@@ -262,7 +262,9 @@
     /* without a lead (alerts answered first, or the briefing is pending): no forecast concern to point to, so the card keeps
        only the caution ("This doesn't mean no weather concern."), never "the forecast concern is above" */
     const lead = L || { kind: "missing", official: LEAD.official(a, a.available !== false) };
-    $("alerts").innerHTML = LEAD.officialHtml(lead, { tz: ev.tz, lat: ev.loc.lat, lon: ev.loc.lon, checkedAt: alertsCheckedAt });
+    /* without the on-page threats section, "Outlooks" opens the Threats page for this venue */
+    const outlooks = document.getElementById("secThreats") ? null : `threats.html?${new URLSearchParams({ lat: ev.loc.lat, lon: ev.loc.lon, name: ev.loc.name })}`;
+    $("alerts").innerHTML = LEAD.officialHtml(lead, { tz: ev.tz, lat: ev.loc.lat, lon: ev.loc.lon, checkedAt: alertsCheckedAt, outlooks });
   }
   /* the last hour the HRRR (the forecast radar's model) has guidance for, from the loaded data */
   function hrrrEnd(B) { const h = B.models.gfs_hrrr && B.models.gfs_hrrr.h, a = h && (h.precipitation || h.precipitation_probability); if (!a) return null;

@@ -13,38 +13,13 @@ const faa = await import(pathToFileURL(path.join(ROOT, "functions/api/faa/[[path
 const ifif = await import(pathToFileURL(path.join(ROOT, "functions/api/ifi/[[path]].js")).href);
 const gtgf = await import(pathToFileURL(path.join(ROOT, "functions/api/gtg/[[path]].js")).href);
 const spcf = await import(pathToFileURL(path.join(ROOT, "functions/api/spc/[[path]].js")).href);
-const mrmsf = await import(pathToFileURL(path.join(ROOT, "functions/api/mrms/[[path]].js")).href);
-import { createRequire } from "node:module"; import zlibm from "node:zlib";
-const PFB = createRequire(import.meta.url)("../tools/precipflag-grib.js");
 import fs from "node:fs";
 let n = 0; const ok = async (name, fn) => { await fn(); n++; console.log("ok -", name); };
 let clock = Date.parse("2026-11-20T20:00:00Z"), answer = () => new Response(JSON.stringify({ type: "FeatureCollection", features: [] }), { status: 200 }); const sent = [];
 globalThis.fetch = async (url, init) => { sent.push({ url: String(url), ua: new Headers(init.headers).get("user-agent") }); return answer(String(url)); };
-const env = { __harness: true, NOW: () => clock, UPSTREAM: "https://upstream.test", TIMEOUT_MS: 500, JITTER: () => 0 };
+const env = { __harness: true, NOW: () => clock, UPSTREAM: "https://upstream.test", TIMEOUT_MS: 500 };
 const get = (h, p, origin = "https://claude-threats-planner-flood.forecast-ops-beta.pages.dev") => h.handle(new Request("https://x.test" + p, { headers: { Origin: origin } }), env);
 
-await ok("NWS: Public Information Statements (the list and one statement's text) are forwarded; other product paths are not", async () => {
-  answer = (u) => new Response(JSON.stringify(/products\/types\/PNS$/.test(u) ? { "@graph": [] } : { id: "x", productCode: "PNS", productText: "TEXT" }), { status: 200 });
-  assert.strictEqual((await get(nws, "/api/nws/products/types/PNS")).status, 200);
-  assert.strictEqual((await get(nws, "/api/nws/products/34a1a87b-54ef-4720-88cb-173758a0be68")).status, 200);
-  assert.strictEqual((await get(nws, "/api/nws/products/types/AFD")).status, 404);
-  assert.strictEqual((await get(nws, "/api/nws/products/types/PNS?limit=5")).status, 404);
-  assert.strictEqual((await get(nws, "/api/nws/products/../alerts")).status, 404);
-  answer = () => new Response(JSON.stringify({ id: "y", productCode: "AFD", productText: "TEXT" }), { status: 200 });
-  assert.strictEqual((await get(nws, "/api/nws/products/00000000-0000-0000-0000-000000000001")).status, 502); // not a PNS: refused
-  answer = () => new Response(JSON.stringify({ type: "FeatureCollection", features: [] }), { status: 200 });
-});
-await ok("SPC: one MD's bulletin (/api/spc/md/NNNN) is forwarded and checked to be that MD; other paths are not", async () => {
-  const page = fs.readFileSync(path.join(ROOT, "tests/fixtures/threats/md/spc-md2474.html"), "utf8");
-  answer = (u) => new Response(/md2474\.html$/.test(u) ? page : "<html>Mesoscale Discussion 2475</html>", { status: 200 });
-  const r = await get(spcf, "/api/spc/md/2474"); assert.strictEqual(r.status, 200); assert.ok(/Mesoscale Discussion 2474/.test(await r.text()));
-  assert.ok(sent.some((x) => /\/products\/md\/md2474\.html$/.test(x.url) && /forecast-ops/.test(x.ua || "")));
-  assert.strictEqual((await get(spcf, "/api/spc/md/2499")).status, 502); // the answer isn't MD 2499
-  answer = () => new Response("<pre>\n   MESOSCALE DISCUSSION 1803\n   NWS STORM PREDICTION CENTER NORMAN OK\n</pre>", { status: 200 });
-  assert.strictEqual((await get(spcf, "/api/spc/md/1803")).status, 200); // an all-capitals bulletin is still that MD
-  assert.strictEqual((await get(spcf, "/api/spc/md/24")).status, 404); assert.strictEqual((await get(spcf, "/api/spc/md/2474?x=1")).status, 404);
-  answer = () => new Response(JSON.stringify({ type: "FeatureCollection", features: [] }), { status: 200 });
-});
 await ok("NWS: Flash Flood Warning, winter and fire weather alerts and fire weather zones are allowed; other events and paths are not forwarded", async () => {
   assert.strictEqual((await get(nws, "/api/nws/alerts/active?event=Flash%20Flood%20Warning")).status, 200);
   for (const ev of ["Flood Warning", "Flood Watch", "Heat Advisory", "Extreme Cold Warning", "Wind Advisory", "Dense Fog Advisory"]) assert.strictEqual((await get(nws, "/api/nws/alerts/active?event=" + encodeURIComponent(ev))).status, 200, ev); // added 2026-11-24
@@ -190,60 +165,5 @@ await ok("SPC: only today's and yesterday's filtered storm reports; identifying 
   answer = () => new Response("<html>Forbidden</html>", { status: 200 }); const r3 = await get(spcf, "/api/spc/reports/yesterday"); assert.strictEqual(r3.status, 502);
   answer = () => new Response(csv, { status: 200 }); const r4 = await get(spcf, "/api/spc/reports/yesterday"); assert.strictEqual(r4.status, 200); // the failure was not cached
   answer = () => new Response("x", { status: 503 }); clock += 300e3; const r5 = await get(spcf, "/api/spc/reports/today"); assert.strictEqual(r5.status, 502);
-});
-await ok("MRMS PrecipFlag: /time and /latest only; identified; checked as PrecipFlag before serving; one upstream read per minute; failures 502 and not cached", async () => {
-  mrmsf._reset(); sent.length = 0; const scan = "2026-01-12T18:04:00.000Z";
-  const gz = zlibm.gzipSync(PFB.build({ scan: Date.parse(scan), width: 7000, height: 3500, bytes: new Uint8Array(7000 * 3500).fill(3) }));
-  answer = () => new Response(gz, { status: 200 });
-  const r1 = await get(mrmsf, "/api/mrms/precipflag/time"); assert.strictEqual(r1.status, 200); const j = await r1.json();
-  assert.strictEqual(j.scan, scan); assert.strictEqual(j.product, "PrecipFlag"); assert.strictEqual(sent.at(-1).url, "https://upstream.test/2D/PrecipFlag/MRMS_PrecipFlag.latest.grib2.gz"); assert.match(sent.at(-1).ua, /forecast-ops/);
-  assert.ok(r1.headers.get("Access-Control-Allow-Origin"));
-  const r2 = await get(mrmsf, "/api/mrms/precipflag/latest"); assert.strictEqual(r2.status, 200); assert.strictEqual(r2.headers.get("X-MRMS-Scan"), scan); assert.strictEqual(r2.headers.get("X-Forecast-Ops-Cache"), "MEMORY");
-  assert.deepStrictEqual(new Uint8Array(await r2.arrayBuffer()), new Uint8Array(gz)); assert.strictEqual(sent.length, 1);
-  for (const bad of ["/api/mrms/precipflag", "/api/mrms/precipflag/latest?x=1", "/api/mrms/lcref/latest", "/api/mrms/../nws"]) assert.strictEqual((await get(mrmsf, bad)).status, 404, bad);
-  clock += 61e3; answer = () => new Response("<html>maintenance</html>", { status: 200 }); assert.strictEqual((await get(mrmsf, "/api/mrms/precipflag/time")).status, 502);
-  answer = () => new Response(zlibm.gzipSync(PFB.build({ scan: Date.parse(scan), width: 4, height: 2, bytes: new Uint8Array(8) })), { status: 200 }); const r3 = await get(mrmsf, "/api/mrms/precipflag/time"); assert.strictEqual(r3.status, 502); assert.match((await r3.json()).error, /grid/);
-  answer = () => new Response("x", { status: 503 }); assert.strictEqual((await get(mrmsf, "/api/mrms/precipflag/latest")).status, 502);
-  answer = () => new Response(gz, { status: 200 }); assert.strictEqual((await get(mrmsf, "/api/mrms/precipflag/latest")).status, 200); // the failures were not cached
-});
-await ok("MRMS PrecipFlag sharing: 25 simultaneous requests at expiry make one NOAA read; a second worker in the same data centre reads the data-centre cache, not NOAA; a failed read is shared by those waiting and then retried", async () => {
-  const store = new Map(), CACHE = { match: async (k) => { const v = store.get(k); return v ? v.clone() : undefined; }, put: async (k, r) => { store.set(k, r); } };
-  const envC = { ...env, CACHE, JITTER: () => 0 }, getC = (p) => mrmsf.handle(new Request("https://x.test" + p, { headers: { Origin: "https://claude-threats-radar-style.forecast-ops-beta.pages.dev" } }), envC);
-  mrmsf._reset(); sent.length = 0; const scan = Date.parse("2026-01-12T18:06:00Z");
-  const gz = zlibm.gzipSync(PFB.build({ scan, width: 7000, height: 3500, bytes: new Uint8Array(7000 * 3500).fill(3) }));
-  let release; const gate = new Promise((r) => (release = r));
-  answer = async () => { await gate; return new Response(gz, { status: 200 }); };
-  clock += 120e3; const all = Promise.all(Array.from({ length: 25 }, (_, i) => getC(i % 2 ? "/api/mrms/precipflag/time" : "/api/mrms/precipflag/latest")));
-  await new Promise((r) => setTimeout(r, 20)); release(); const rs = await all;
-  assert.strictEqual(sent.length, 1); assert.ok(rs.every((r) => r.status === 200));
-  const kinds = rs.map((r) => r.headers.get("X-Forecast-Ops-Cache")); assert.strictEqual(kinds.filter((k) => k === "MISS").length, 1); assert.strictEqual(kinds.filter((k) => k === "JOINED").length, 24);
-  assert.strictEqual(new Set(rs.map((r) => r.headers.get("X-Upstream-Fetched-At"))).size, 1);
-  mrmsf._reset(); clock += 10e3; const r2 = await getC("/api/mrms/precipflag/latest"); // another worker, same data centre, same minute
-  assert.strictEqual(r2.headers.get("X-Forecast-Ops-Cache"), "COLO"); assert.strictEqual(sent.length, 1); assert.deepStrictEqual(new Uint8Array(await r2.arrayBuffer()), new Uint8Array(gz));
-  clock += 80e3; let rel2; const gate2 = new Promise((r) => (rel2 = r)); answer = async () => { await gate2; return new Response("x", { status: 503 }); };
-  const bad = Promise.all(Array.from({ length: 5 }, () => getC("/api/mrms/precipflag/time"))); await new Promise((r) => setTimeout(r, 20)); rel2(); const bs = await bad;
-  assert.ok(bs.every((r) => r.status === 502)); assert.strictEqual(sent.length, 2);
-  answer = () => new Response(gz, { status: 200 }); assert.strictEqual((await getC("/api/mrms/precipflag/time")).status, 200); assert.strictEqual(sent.length, 3);
-});
-await ok("MRMS PrecipFlag staggered expiry: three workers sharing a data-centre cache, each with its own random delay, make one NOAA read a minute", async () => {
-  const store = new Map(), CACHE = { match: async (k) => { const v = store.get(k); return v ? v.clone() : undefined; }, put: async (k, r) => { store.set(k, r); } };
-  const scan = Date.parse("2026-01-12T18:08:00Z"), gz = zlibm.gzipSync(PFB.build({ scan, width: 7000, height: 3500, bytes: new Uint8Array(7000 * 3500).fill(3) }));
-  answer = () => new Response(gz, { status: 200 }); sent.length = 0; clock += 300e3;
-  /* simulate 3 workers (separate memory) by loading three copies of the module */
-  const workers = await Promise.all([1, 2, 3].map((i) => import(pathToFileURL(path.join(ROOT, "functions/api/mrms/[[path]].js")).href + "?w=" + i)));
-  const jit = [0.1, 0.5, 0.9]; const start = clock;
-  for (let s2 = 0; s2 <= 300; s2 += 1) { clock = start + s2 * 1000; await Promise.all(workers.map((w, i) => w.handle(new Request("https://x.test/api/mrms/precipflag/time"), { ...env, CACHE, JITTER: () => jit[i] }))); }
-  const minutes = 300 / 60, reads = sent.length; assert.ok(reads <= Math.ceil(minutes * 60 / 60) + 1, "NOAA reads in 5 minutes: " + reads);
-});
-await ok("MRMS PrecipFlag by scan time: /precipflag/at/YYYYMMDD-HHMM forwards that scan's file, checks its time, keeps it an hour; NOAA's 404 stays a 404; bad stamps refused", async () => {
-  mrmsf._reset(); sent.length = 0; const scan = Date.parse("2026-11-27T19:30:00Z");
-  const gz = zlibm.gzipSync(PFB.build({ scan, width: 7000, height: 3500, bytes: new Uint8Array(7000 * 3500).fill(3) }));
-  answer = (u) => /_20261127-193000\.grib2\.gz$/.test(u) ? new Response(gz, { status: 200 }) : new Response("Not Found", { status: 404 });
-  const r1 = await get(mrmsf, "/api/mrms/precipflag/at/20261127-1930"); assert.strictEqual(r1.status, 200); assert.strictEqual(r1.headers.get("X-MRMS-Scan"), "2026-11-27T19:30:00.000Z");
-  assert.strictEqual(sent.at(-1).url, "https://upstream.test/2D/PrecipFlag/MRMS_PrecipFlag_00.00_20261127-193000.grib2.gz");
-  clock += 30 * 60e3; const r2 = await get(mrmsf, "/api/mrms/precipflag/at/20261127-1930"); assert.strictEqual(r2.headers.get("X-Forecast-Ops-Cache"), "MEMORY"); assert.strictEqual(sent.length, 1);
-  const r3 = await get(mrmsf, "/api/mrms/precipflag/at/20261127-1932"); assert.strictEqual(r3.status, 404); assert.match((await r3.json()).error, /no precipitation-type scan/);
-  answer = () => new Response(gz, { status: 200 }); const r4 = await get(mrmsf, "/api/mrms/precipflag/at/20261127-1934"); assert.strictEqual(r4.status, 502); assert.match((await r4.json()).error, /another scan time/);
-  for (const bad of ["/api/mrms/precipflag/at/2026112-1930", "/api/mrms/precipflag/at/20261127-1990", "/api/mrms/precipflag/at/20261127-1930/x", "/api/mrms/precipflag/at/20261127-1930?x=1"]) assert.strictEqual((await get(mrmsf, bad)).status, 404, bad);
 });
 console.log(n + " passed");
