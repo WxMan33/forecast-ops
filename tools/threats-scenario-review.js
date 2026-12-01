@@ -65,7 +65,7 @@ const passNotice = async (p) => { if (/External Content Notice/.test(await p.tit
     const ctx = await b.newContext(DEV[dev]), p = await ctx.newPage(), errs = [];
     p.on("pageerror", (e) => errs.push("page: " + e.message.slice(0, 160)));
     p.on("console", (m) => { if (m.type() === "error" && /layers\.|expression|style|TypeError|ReferenceError/i.test(m.text())) errs.push("console: " + m.text().split("\n")[0].slice(0, 160)); });
-    await p.addInitScript(() => { try { localStorage.setItem("ops_theme", JSON.stringify("dark")); } catch (e) { /* none */ } });
+    await p.addInitScript((th) => { try { localStorage.setItem("ops_theme", JSON.stringify(th)); } catch (e) { /* none */ } }, process.env.THEME || "dark");
     let info = null;
     try {
       await p.goto(`${HOST}/threats.html?${q}`, { waitUntil: "domcontentloaded", timeout: 90000 }); await passNotice(p);
