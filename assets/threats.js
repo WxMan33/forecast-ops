@@ -725,7 +725,8 @@
     for (const l of below) if (ours(l) && isFill(l)) map.moveLayer(l.id, "hl");
     for (const id of ["rain-obs", "rain-fcst", "radar"]) if (map.getLayer(id)) map.moveLayer(id, "hl");
     for (const l of below) if (isBoundary(l)) map.moveLayer(l.id, "hl");
-    for (const l of below) if (isRoad(l)) map.moveLayer(l.id, "hl");
+    /* roads cross our data: see-through, faint at national zoom and firmer close in, so they guide without staining radar or fills */
+    for (const l of below) if (isRoad(l)) { map.moveLayer(l.id, "hl"); map.setPaintProperty(l.id, "line-opacity", ["interpolate", ["linear"], ["zoom"], 4, 0.25, 7, 0.45, 10, 0.7, 13, 0.85]); }
     for (const l of below) if (ours(l) && !isFill(l) && !isBoundary(l) && !["radar", "rain-obs", "rain-fcst"].includes(l.id)) map.moveLayer(l.id, "hl");
     const firstLabel = map.getLayer("cnty-labels") ? "cnty-labels" : null; // road names sit with the labels, above every line
     if (firstLabel) for (const l of map.getStyle().layers) if (isRoadName(l)) map.moveLayer(l.id, firstLabel);
@@ -2221,7 +2222,7 @@
     // an archived outlook sample (no view in the link) opens on the view that draws it: SPC fire outlooks on Fire at their day, WSSI on Winter
     else if (Live.ARCHIVES && Live.ARCHIVES[S.scenario]) { const a = Live.ARCHIVES[S.scenario], fd = /fire-day(\d)/.exec(S.scenario);
       if (a.fire && a.fire.length && !(a.nws || []).length) { S.view = "fire"; if (fd && !q.get("fday")) S.fday = +fd[1]; }
-      else if (a.wssip) S.view = "winter"; }
+      else if (a.wssip && /-outlook$/.test(S.scenario)) S.view = "winter"; } // the WSSI file covers the outlook sample's time only
     if (q.get("air")) S.air = q.get("air").toUpperCase().split(",").filter((x) => /^[A-Z][A-Z0-9]{3}$/.test(x)).slice(0, 4);
     if (/^[A-Z][A-Z0-9]{3}$/i.test(q.get("ap") || "")) S.ap = q.get("ap").toUpperCase();
     try { const r = JSON.parse(q.get("rt") || "null"); if (r && /^[A-Z][A-Z0-9]{3}$/i.test(r.o || "") && /^[A-Z][A-Z0-9]{3}$/i.test(r.d || "") && Number.isInteger(r.lo) && Number.isInteger(r.hi) && r.hi > r.lo) S.route = { o: r.o.toUpperCase(), d: r.d.toUpperCase(), lo: r.lo, hi: r.hi }; } catch (x) { /* ignored */ }
