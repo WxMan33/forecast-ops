@@ -138,12 +138,9 @@
     alerts.className = "alerts";
     alerts.hidden = true;
     document.body.prepend(header, nav, alerts);
-<<<<<<< HEAD
     /* phone: the tool row scrolls sideways; start it with the current tool in view */
     requestAnimationFrame(() => { const cur = nav.querySelector('[aria-current="page"]'); if (cur && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = Math.max(0, cur.offsetLeft - (nav.clientWidth - cur.offsetWidth) / 2); });
-=======
     if (!VERIFY_USER) document.querySelectorAll('a[href^="verify.html"]').forEach((a) => { a.hidden = true; });
->>>>>>> origin/claude/hide-verify
     { const h = $("headline"); shellHeadline = h ? h.innerHTML : null; }
 
     const foot = document.createElement("footer");

@@ -465,7 +465,8 @@ textarea.notes { width: 100%; resize: vertical; font: 13px/1.45 var(--font-body,
   .wnbadge.wet, .wndep.wet { color: #0F766E !important; } .wnbadge.dry, .wndep.dry { color: #A16207 !important; }
 }
 
-/* =====================================================================
+/* ==============================================================}
+
    Design system v2 — reference: the Almanac "Weather numbers" cards.
    Calm structure, large readable values, small uppercase kickers only for
    labels, sentence-case headings, strong color reserved for real conditions.
@@ -993,7 +994,6 @@ body.embed .mapstage .maplibregl-ctrl-bottom-right { bottom: 4px; }
 @media (max-width: 600px) { .rec-ov-list { grid-template-columns: 1fr; } .rec-fact-h b { font-size: 15px; } }
 @media print { .rec-copy button { display: none; } }
 
-<<<<<<< HEAD
 /* ---------- site frame: one page width, one tool row ----------
    Header, tool row, alerts and footer line up with the page content on wide screens (the same left and right edges),
    so every page sits in one centred column. A page with a wider or narrower layout sets --page-max. */
@@ -1028,5 +1028,4 @@ body.forecast-focus.brief-view { --page-max: 1160px; }
   body:not(.bx):not(.threats-page) .utility #dataChip { font-size: 10px; letter-spacing: .02em; white-space: nowrap; }
   body:not(.bx):not(.threats-page) .statusbar:has(.site-id) .utility { max-width: 176px; }
   body:not(.bx):not(.threats-page) .statusbar .utility { flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
->>>>>>> origin/claude/site-type-targets
 }
