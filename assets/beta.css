@@ -179,6 +179,9 @@ body.bx * { font-variant-numeric: tabular-nums; }
 .bx-evctx { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; font-size: 13.5px; color: var(--muted); }
 .bx-evctx b { color: var(--text); font-weight: 600; }
 .bx-label { font: 600 10.5px var(--bx-font); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--bx-rule); border-radius: 5px; padding: 1px 5px; }
+/* backup guidance (Open-Meteo down): plain, visible on every screen size, right under the decision */
+.ev-backup { margin: 6px 0 10px; padding: 8px 12px; border: 1px dashed var(--warn, #b45309); border-radius: 8px; font-size: 14px; line-height: 1.4; color: var(--text); background: color-mix(in srgb, var(--warn, #b45309) 8%, transparent); }
+.ev-backup b { color: var(--warn, #b45309); }
 .bx-decision { font: 400 clamp(27px, 7vw, 40px)/1.12 var(--bx-display) !important; letter-spacing: -.01em; margin: 14px 0 4px !important; }
 .bx-decision .hz { color: var(--tier, var(--text)); }
 .bx-keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 14px 0 0; font-size: 15px; }
@@ -775,6 +778,8 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
   .pv .pv-alerts { margin: 10pt 0 0; padding: 7pt 10pt; border: 2pt solid #111; display: flex; flex-direction: column; gap: 2pt; font-size: 11pt; }
   .pv .pv-alerts b { text-transform: uppercase; letter-spacing: .6pt; font-size: 9pt; }
   .pv .pv-alerts-off { border-style: dashed; border-width: 1pt; }
+  .pv .pv-backup { margin: 8pt 0 0; padding: 5pt 9pt; border: 1.5pt dashed #111; font-size: 10pt; }
+  .pv .pv-backup b { text-transform: uppercase; letter-spacing: .6pt; font-size: 9pt; margin-right: 4pt; }
   .pv .pv-p1 .pv-takeaway { background: none !important; border: 0; border-left: 4pt solid #111; padding: 2pt 0 2pt 10pt; margin: 14pt 0 6pt; }
   .pv .pv-dec { font-size: 19pt !important; line-height: 1.2 !important; }
   .pv .pv-section { font-size: 12.5pt !important; margin: 16pt 0 6pt !important; padding-bottom: 3pt; border-bottom: .75pt solid #bbb; }
