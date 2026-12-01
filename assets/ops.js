@@ -174,7 +174,9 @@
   /* Standard chip after a fetch: "GUIDANCE · 2:15P" or "PARTIAL · 2:15P" with the reasons on hover. */
   function dataStatus(problems) {
     const t = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(" ", "").toUpperCase();
-    if (problems.length) setChip(`PARTIAL DATA · ${t}`, "warn", problems.join("\n"));
+    /* every gap filled by a kept backup: say BACKUP DATA (with each source's age on hover), not that it all loaded fresh */
+    if (problems.length && problems.every((p) => /^Backup · /.test(p))) setChip(`BACKUP DATA · ${t}`, "warn", problems.map((p) => p.replace(/^Backup · /, "")).join("\n"));
+    else if (problems.length) setChip(`PARTIAL DATA · ${t}`, "warn", problems.map((p) => p.replace(/^Backup · /, "")).join("\n"));
     else setChip(`GUIDANCE LOADED · ${t}`, "live", "All requested models returned data.");
   }
 

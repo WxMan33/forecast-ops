@@ -99,9 +99,9 @@
     const where = { lat: O.location.lat, lon: O.location.lon }, days = +$("days").value;
     // Native IFS 9 km visibility is a separate diagnostic; never add it to blend sources or weights.
     const visibilitySpec = { id: "visibility", base: SPEC.base, params: SPEC.params, days: 3, require: ["visibility"], models: [{ id: "ecmwf_ifs", name: "ECMWF IFS 9 km visibility" }], hourly: ["visibility", "temperature_2m", "dew_point_2m", "precipitation", "snowfall", "weather_code"], daily: [] };
-    const [res, nw, en, vis, airports] = await Promise.all([O.Data.loadModels(SPEC, { ...where, days }), O.Data.loadNWS(where),
-      O.Data.loadEnsemble(C.config.blendEns, { ...where, days }).catch(() => ({ empty: true, problems: ["ensembles unavailable"], status: {} })),
-      O.Data.loadModels(visibilitySpec, { ...where, days: Math.min(days, 7) }).catch(() => ({ empty: true })),
+    const [res, nw, en, vis, airports] = await Promise.all([O.Data.loadModels(SPEC, { ...where, days, backup: true }), O.Data.loadNWS(where),
+      O.Data.loadEnsemble(C.config.blendEns, { ...where, days, backup: true }).catch(() => ({ empty: true, problems: ["ensembles unavailable"], status: {} })),
+      O.Data.loadModels(visibilitySpec, { ...where, days: Math.min(days, 7), backup: true }).catch(() => ({ empty: true })),
       window.AirportVisibility.load(where, days, O.Data, C).catch(() => [])]);
     if (myRun !== runGen) return;
     $("runBtn").disabled = false;
@@ -122,6 +122,7 @@
         : "Couldn't reach Open-Meteo. Check your connection and try again.";
       O.headline({ tier: "nodata", word: "NO DATA" });
       render();
+      renderNwsOnly(null, res); // every model failed (and no backup young enough): the NWS forecast still shows, labelled
       return;
     }
     data = res;
@@ -340,6 +341,32 @@
     const html = c.station ? window.RecordWatch.card(c.items, { esc: O.esc, station: c.station, approxDays: c.approx }) : "";
     host.innerHTML = html; host.hidden = !html; host.dataset.items = String(c.items.length);
   }
+  /* ---------- the secondary backup: the NWS forecast for days the models don't reach ----------
+     When fewer days load than were asked for (Open-Meteo down or limiting, and any kept backup more than 12 hours old),
+     the days past the last model day come from the NWS point forecast, in their own table labelled "NWS only" so they are
+     never mistaken for the blend. The note above says how many days came from the models and why the rest are missing. */
+  function renderNwsOnly(lastModelDay, emptyRes) {
+    let host = $("nwsOnly");
+    if (!host) { host = document.createElement("section"); host.id = "nwsOnly"; host.className = "nws-only"; host.setAttribute("aria-label", "NWS forecast for days the models don't reach"); const w = $("daily").closest(".dailywrap") || $("daily"); w.after(host); }
+    const want = +$("days").value || 7, P = (nws && nws.periods) || [], zone = data ? data.tz : (nws && nws.tz) || O.location.tz || "America/New_York";
+    const modelDays = data && data.rows ? data.rows.length : 0;
+    const today = C.time.toLocal(Date.now(), zone).slice(0, 10), lastWanted = new Date(Date.parse(today + "T12:00:00Z") + (want - 1) * 864e5).toISOString().slice(0, 10);
+    const keys = [...new Set(P.map((p) => C.time.toLocal(p.s, zone).slice(0, 10)))].filter((k) => k >= today && k <= lastWanted && (!lastModelDay || k > lastModelDay)).sort();
+    if (modelDays >= want || !keys.length) { host.hidden = true; host.innerHTML = ""; return; }
+    const fails = Object.values(((data || emptyRes) && (data || emptyRes).failures) || {}), st = [...new Set(fails.map((f) => f.status).filter(Boolean))];
+    const backups = data && data.problems ? data.problems.filter((p) => /^Backup · /.test(p)).length : 0;
+    const why = st.includes(503) ? "Open-Meteo is overloaded right now (HTTP 503)" : st.includes(429) ? "Open-Meteo is limiting requests (HTTP 429)" : fails.length ? "some model sources didn't answer" : "the model sources that loaded don't reach these days";
+    const dayOf = (p) => C.time.toLocal(p.s, zone).slice(0, 10), prev = (k) => new Date(Date.parse(k + "T12:00:00Z") - 864e5).toISOString().slice(0, 10);
+    /* same convention as the main table: the low is the night that ends that morning, the high is that day's daytime period */
+    const dn = (k) => ({ day: P.find((p) => p.isDaytime && dayOf(p) === k), night: P.find((p) => !p.isDaytime && dayOf(p) === prev(k)), eve: P.find((p) => !p.isDaytime && dayOf(p) === k) });
+    const t = (v) => (v == null ? "—" : `${Math.round(v)}°`), pc = (v) => (v == null ? "—" : `${Math.round(v)}%`);
+    const rows = keys.map((k) => { const x = dn(k), pops = [x.day && x.day.pop, x.eve && x.eve.pop].filter((v) => v != null);
+      return `<tr><th scope="row">${O.esc(O.fmtDay(k))}</th><td class="num">${t(x.night && x.night.temp)}</td><td class="num">${t(x.day && x.day.temp)}</td><td class="num">${pops.length ? pc(Math.max(...pops)) : "—"}</td><td>${O.esc((x.day || x.eve || {}).short || "")}</td></tr>`; }).join("");
+    host.hidden = false;
+    host.innerHTML = `<p class="msg warn nws-only-note"><b>Showing ${modelDays} of ${want} days from the models.</b> ${O.esc(why)}${backups ? `; ${backups} source${backups > 1 ? "s use their" : " uses its"} last good copy from the past 12 hours` : ""}. The ${keys.length} day${keys.length > 1 ? "s" : ""} below come${keys.length > 1 ? "" : "s"} from the NWS forecast only, until the models answer again.</p>` +
+      `<div class="dailywrap"><table class="daily nws-only-table"><caption>NWS only · models unavailable</caption><thead><tr><th scope="col">Day</th><th scope="col" class="num">NWS low</th><th scope="col" class="num">NWS high</th><th scope="col" class="num">Rain chance</th><th scope="col">NWS forecast</th></tr></thead><tbody>${rows}</tbody></table></div>` +
+      `<p class="msg">NWS low is the overnight low ending that morning (the same convention as the blend table); rain chance is the higher of that day's daytime and evening periods. These are the official NWS point forecast values, not the blend.</p>`;
+  }
   function renderDaily() {
     if (!data) return;
     const expandedDays=new Set([...$("daily").querySelectorAll('tr.detrow:not([hidden])')].map(r=>r.dataset.for));
@@ -417,6 +444,7 @@
       data.snapPair = O.trackChanges("blend", snap);
     }
 
+    renderNwsOnly(rows.length ? rows[rows.length - 1].k : null);
   }
 
   const agTxt = (r) => (r.ag.lo == null ? "—" : r.ag.n > 1 ? `${r.ag.lo.toFixed(0)}–${r.ag.hi.toFixed(0)}°` : `${r.ag.lo.toFixed(0)}°`);

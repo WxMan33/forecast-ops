@@ -26,7 +26,7 @@ async function open(base, { phone = false, theme = 'light' } = {}) {
     if (u.origin === base) return r.continue();
     if (u.hostname === 'geocoding-api.open-meteo.com') return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(GEO) });
     if (/^(api|ensemble-api)\.open-meteo\.com$|^api\.weather\.gov$/.test(u.hostname)) {
-      const a = await sim.answer(url, state.scenario, NOW, state.log).catch(() => null);
+      const a = await sim.answer(url, state.scenario, state.now || NOW, state.log).catch(() => null);
       if (!a) return r.fulfill({ status: 404, headers: CORS, body: '' });
       if (a.hang) return; // never answers: the page's own timeout has to cope
       return r.fulfill({ status: a.status, headers: { ...CORS, ...(a.headers || {}) }, contentType: 'application/json', body: a.body }).catch(() => {});
@@ -241,6 +241,9 @@ async function blendChecks(base) {
     if (label === 'all models unreachable') check(/Couldn't reach Open-Meteo/.test(m), 'blend: requests that never answer are reported as unreachable (' + m.slice(0, 100) + ')');
     if (label === 'all models 429') { check(/limiting requests/i.test(m) && /HTTP 429/.test(m) && !/connection/i.test(m), 'blend: every model rate-limited is reported as provider rate limiting (HTTP 429), not as a connection problem (' + m.slice(0, 140) + ')'); check(!/No (additional )?flags|all clear/i.test(await text(p, '#next48HeadsUp')), 'blend: no all-clear while every model is rate-limited'); }
     if (label === 'all models 500') { check(/error for every model \(HTTP 500\)/.test(m) && !/connection/i.test(m), 'blend: all models failing says so, naming the provider error rather than the connection (' + m.slice(0, 120) + ')'); check(!/No (additional )?flags|all clear/i.test(await text(p, '#next48HeadsUp')), 'blend: no all-clear while every model is down'); }
+    if (label === 'all models 500') { const o = await p.evaluate(() => { const h = document.getElementById('nwsOnly'); return h && !h.hidden ? { t: h.textContent, rows: h.querySelectorAll('tbody tr').length } : null; });
+      check(o && /NWS only/.test(o.t) && /Showing 0 of \d+ days from the models/.test(o.t) && /HTTP|answer/.test(o.t) && o.rows >= 3, 'blend: with every model down, the NWS forecast fills the days in its own table labelled NWS only (' + (o ? o.rows + ' rows; ' + o.t.slice(0, 120) : 'not shown') + ')'); }
+    if (label === 'one model 429') check(await p.evaluate(() => { const h = document.getElementById('nwsOnly'); return !h || h.hidden; }), 'blend: no NWS-only table while the models cover every requested day');
     if (label === 'NWS down') { check(/NWS unavailable/.test(m), 'blend: NWS outage is named while models load'); check(/NWS alert check unavailable/.test(await text(p, '#next48HeadsUp')), 'blend: alert-check failure is stated'); }
     if(!/^all models/.test(label)){
       check(await p.locator('#guidanceSupport [data-support]').count()===1, `blend (${label}): shared coverage and agreement panel renders`);
@@ -261,11 +264,39 @@ async function blendChecks(base) {
   }
 }
 
+/* the primary backup: the last good copy of each model (kept in this browser up to 12 hours) stands in when Open-Meteo fails */
+async function backupChecks(base) {
+  const { ctx, p, state } = await open(base);
+  await p.goto(base + '/blend.html');
+  await waitFor(p, () => !document.getElementById('runBtn')?.disabled && /models/.test(document.getElementById('runMsg')?.textContent || ''), null, 40000);
+  const rows0 = await p.locator('#daily tbody tr').count(), days0 = await p.evaluate(() => [...document.querySelectorAll('#daily tbody tr')].map((r) => r.cells[0]?.textContent.trim().slice(0, 12)).join('|'));
+  check(await p.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('ops_bk:'))), 'backup: a good model answer is kept in this browser');
+  state.scenario = { forecast: { '*': { status: 503 } }, ensemble: { '*': { status: 503 } } };
+  await p.evaluate(() => sessionStorage.clear()); await p.clock.fastForward(3 * 3600e3); await p.reload();
+  await waitFor(p, () => !document.getElementById('runBtn')?.disabled && /models|Couldn't/.test(document.getElementById('runMsg')?.textContent || ''), null, 40000);
+  const chip = await p.evaluate(() => document.querySelector('.chip, #chip, [data-chip]')?.textContent || document.body.textContent.match(/BACKUP DATA[^\n]{0,20}/)?.[0] || '');
+  const rows1 = await p.locator('#daily tbody tr').count();
+  check(/BACKUP DATA/.test(chip), 'backup: the status chip says BACKUP DATA while kept copies stand in (' + chip.slice(0, 40) + ')');
+  const days1 = await p.evaluate(() => [...document.querySelectorAll('#daily tbody tr')].map((r) => r.cells[0]?.textContent.trim().slice(0, 12)).join('|'));
+  /* the clock moved 3 hours into the evening, so today's row is folded away by design; every later day must still be there */
+  const later = (d) => d.split('|').filter((x) => /^▸/.test(x) && !/NOV 11/.test(x)).join('|');
+  check(rows1 > 0 && later(days1) === later(days0), `backup: the daily table keeps every later day from the kept copies (${later(days0)} || ${later(days1)})`);
+  /* 13 hours later the kept copies are too old to stand in: the NWS forecast fills the days, labelled NWS only */
+  state.now = NOW + 13 * 3600e3; // the simulated NWS issues a fresh forecast for the later time, as the real one would
+  await p.evaluate(() => sessionStorage.clear()); await p.clock.fastForward(10 * 3600e3); await p.reload();
+  await waitFor(p, () => !document.getElementById('runBtn')?.disabled && /models|Couldn't/.test(document.getElementById('runMsg')?.textContent || ''), null, 40000);
+  const o = await p.evaluate(() => { const h = document.getElementById('nwsOnly'); return { shown: !!h && !h.hidden, t: h ? h.textContent : '', backup: /BACKUP DATA/.test(document.body.textContent) }; });
+  check(o.shown && /NWS only/.test(o.t) && /HTTP 503/.test(o.t) && !o.backup, 'backup: past 12 hours the kept copies are not used and the NWS forecast fills in, naming the outage (' + o.t.slice(0, 110) + ')');
+  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/nws-only.png', fullPage: true });
+  check(state.errors.length === 0, 'backup: no script errors ' + state.errors.join('; '));
+  await ctx.close();
+}
+
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r)); const base = 'http://127.0.0.1:' + server.address().port;
   browser = await chromium.launch();
   const only = process.env.ONLY;
-  for (const [k, f] of [['event', eventChecks], ['history', historyChecks], ['race', raceChecks], ['blend', blendChecks]]) {
+  for (const [k, f] of [['event', eventChecks], ['history', historyChecks], ['race', raceChecks], ['blend', blendChecks], ['backup', backupChecks]]) {
     if (only && only !== k) continue;
     try { await f(base); } catch (e) { failed++; console.log('FAIL ' + k + ' threw: ' + String(e.message || e).split('\n')[0]); }
   }
