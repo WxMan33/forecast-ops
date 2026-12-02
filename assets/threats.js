@@ -209,7 +209,7 @@
       data = Live.snapshot(); data.loading = !liveReady; now = Date.parse(data.clock);
       venue = withTz(S.entryVenue || liveVenues().find((v) => v.id === S.liveVenue) || liveVenues()[0]);
     } else { data = Demo.scenario(S.scenario); now = Date.parse(data.clock); venue = S.entryVenue ? withTz(S.entryVenue) : data.venues[S.venueKey]; }
-    data.state = {}; for (const k of Object.keys(data.sources)) data.state[k] = data.sources[k].state === "off" ? { kind: "off", text: S.auto && isLive() ? "Not loaded · nothing near the venue calls for it" : "Layer off" } : data.sources[k].state === "pending" ? { kind: "loading", text: "Loading" } : data.sources[k].state === "na" ? { kind: "na", text: "Not part of this sample" } : data.loading ? { kind: "loading", text: "Loading" } : isArchive() ? { kind: data.sources[k].count ? "current" : "empty", text: "Archived" } : T.sourceState(data.sources[k], now, STALE_MIN[k]);
+    data.state = {}; for (const k of Object.keys(data.sources)) data.state[k] = data.sources[k].state === "off" ? { kind: "off", text: S.auto && isLive() ? "Not loaded · nothing near the venue calls for it" : "Layer off" } : data.sources[k].state === "pending" ? { kind: "loading", text: "Loading" } : data.sources[k].state === "na" ? { kind: "na", text: "Not part of this sample" } : data.loading ? { kind: "loading", text: "Loading" } : isArchive() ? { kind: data.sources[k].count ? "current" : "empty", text: "Archived" } : outlookEnded(data.sources[k]) ? { kind: "stale", text: "Valid time ended " + t(data.sources[k].validEnd), expired: data.sources[k].validEnd } : T.sourceState(data.sources[k], now, STALE_MIN[k]);
   }
   const tz = () => venue.tz;
   /* a time zone as people say it: "Eastern Time (EST)", never the database name (America/New_York) */
@@ -685,6 +685,32 @@
   const venueNear = () => T.sort(active().filter((p) => rel(p).kind === "near"));
   const known = (k) => ["current", "empty", "na", "off"].includes(data.state[k].kind);
   const srcOn = (k) => data.state[k] && data.state[k].kind !== "off";
+  /* THR-01 source-state rule: what a summary may say about one source at the venue.
+       confirmed     the source answered and is current: a found area is named; only here may "no …" be said plainly
+       stale         last known: anything said carries "last confirmed <time>"
+       unknown       failed, still loading, or the outlook's valid time has ended: the status is unknown, never "no …"
+       notRequested  the layer is off, so the source was not loaded: say so, never "no …"
+       na            not part of this archived sample
+     sayNone() is the only way the outlook and fire summaries below state an absence. */
+  function outlookEnded(src) { return !!(src && src.state === "ok" && src.outlook === "expired" && src.validEnd); }
+  function srcStatus(k) {
+    const st = data.state[k], src = data.sources[k] || {};
+    if (!st) return { status: "unknown", note: "not loaded" };
+    if (st.expired) return { status: "unknown", note: "valid time ended " + t(st.expired) };
+    if (st.kind === "current" || st.kind === "empty") return { status: "confirmed", note: "" };
+    if (st.kind === "stale") return { status: "stale", note: src.lastOk ? "last confirmed " + t(src.lastOk) : "not confirmed" };
+    if (st.kind === "off") return { status: "notRequested", note: "layer off" };
+    if (st.kind === "na") return { status: "na", note: "not part of this sample" };
+    if (st.kind === "loading") return { status: "unknown", note: "loading" };
+    return { status: "unknown", note: "not responding" };
+  }
+  function sayNone(k, clearText, what) {
+    const s = srcStatus(k);
+    return s.status === "confirmed" ? clearText : s.status === "stale" ? clearText + " · " + s.note : s.status === "na" ? "Not part of this sample"
+      : s.status === "notRequested" ? what + " not checked · " + s.note : what + " unknown · " + s.note;
+  }
+  /* a found area from a last-known (stale) answer is still named, with its age */
+  const staleNote = (k) => { const s = srcStatus(k); return s.status === "stale" ? " · " + s.note : ""; };
   /* the hazards whose NWS warnings, watches and advisories are loaded now, in words ("severe storm and winter") */
   const ALERT_WORD = { heat: "heat or cold", wind: "wind or visibility", severe: "severe storm", flood: "flood", winter: "winter", fire: "fire weather", tropical: "tropical", coastal: "coastal" };
   const alertWords = () => { const w = Object.keys(ALERT_WORD).filter((k) => S.layers[k]).map((k) => ALERT_WORD[k]); return w.length <= 2 ? w.join(" or ") : w.slice(0, -1).join(", ") + " or " + w[w.length - 1]; };
@@ -1188,7 +1214,7 @@
     const rows = (winterView() ? ["alerts", "wssip"] : fireView() ? ["alerts", "fire" + S.fday, "nifc"] : ["alerts", ...((S.layers.severe || S.layers.winter || S.layers.flood) && (!viewDay() || viewDay() === 1) ? ["md"] : []), ...(S.layers.severe ? ["day" + vd, ...(!viewDay() || viewDay() === 1 ? ["reports"] : [])] : []), ...(S.layers.flood ? ["ero" + vd, ...(!viewDay() || viewDay() === 1 ? ["gauges"] : [])] : []), ...(S.layers.fire ? ["nifc"] : []), ...(S.layers.smoke ? ["hms", "aqobs", "aqfcst", ...(FX.NAQFC_ENABLED ? ["naqfc"] : []), ...(isLive() ? ["monitors"] : [])] : []), ...(S.layers.tropical ? ["nhc"] : []), ...(S.layers.aviation && (S.air.length || avProducts().length) ? ["awc"] : []), ...(enOn() ? ["enroute"] : []), ...(S.layers.aviation && (S.air.length || S.route) ? ["faa"] : []), ...(obsOn() ? ["obs"] : [])]).filter((k) => data.sources[k] && data.state[k] && data.state[k].kind !== "off").map((k) => {
       const off = k === "gauges" && isLive() && !gaugeWarn(); if (k === "gauges") gaugeRow = off ? "off" : "on";
       const s = off ? { kind: "off", text: "Not loaded · no flood warning in view" } : data.state[k], src = data.sources[k];
-      const right = k === "obs" && ["current", "empty", "stale"].includes(s.kind) ? (s.kind === "stale" ? "Not responding · last checked " + t(src.lastOk) : "Checked " + t(src.lastOk) + " · " + (src.count ? src.count + " report" + (src.count === 1 ? "" : "s") + " in the last 24 h" : "no reports in the last 24 h")) + obsOtherText(src) : s.kind === "na" ? "Not part of this archived sample" : isArchive() ? "Archived official messages, replayed" : k === "md" && src.via === "service" && s.kind !== "stale" ? "Checked " + t(src.lastOk) + " via NOAA map service" + (s.kind === "empty" ? " · none active" : "") : s.kind === "off" ? s.text : s.kind === "loading" ? "Loading…" : s.kind === "unavailable" ? "Not responding · status unknown" : s.kind === "stale" ? "Last confirmed " + t(src.lastOk) : "Checked " + t(src.lastOk) + (k.startsWith("day") ? (src.outlook === "expired" ? " · expired, awaiting next issuance" : "") : s.kind === "empty" ? " · none active" : "");
+      const right = k === "obs" && ["current", "empty", "stale"].includes(s.kind) ? (s.kind === "stale" ? "Not responding · last checked " + t(src.lastOk) : "Checked " + t(src.lastOk) + " · " + (src.count ? src.count + " report" + (src.count === 1 ? "" : "s") + " in the last 24 h" : "no reports in the last 24 h")) + obsOtherText(src) : s.kind === "na" ? "Not part of this archived sample" : isArchive() ? "Archived official messages, replayed" : k === "md" && src.via === "service" && s.kind !== "stale" ? "Checked " + t(src.lastOk) + " via NOAA map service" + (s.kind === "empty" ? " · none active" : "") : s.kind === "off" ? s.text : s.kind === "loading" ? "Loading…" : s.kind === "unavailable" ? "Not responding · status unknown" : s.expired ? "Checked " + t(src.lastOk) + " · valid time ended " + t(s.expired) + " · risk unknown" : s.kind === "stale" ? "Last confirmed " + t(src.lastOk) : "Checked " + t(src.lastOk) + (k.startsWith("day") ? (src.outlook === "expired" ? " · expired, awaiting next issuance" : "") : s.kind === "empty" ? " · none active" : "");
       const name = official() && s.kind !== "na" ? `<a href="${esc(SRC_LINK[k])}" target="_blank" rel="noopener">${esc(SRC_NAME[k])}</a>` : esc(SRC_NAME[k]);
       return `<div class="px-src ${s.kind}"${src.error ? ` title="${esc(src.error)}"` : ""}><span><b>${name}</b></span><span>${esc(right)}</span></div>`;
     }).join("");
@@ -1200,6 +1226,7 @@
     for (const k of ["alerts", "md"]) {
       const s = data.state[k];
       if (s.kind === "unavailable") out.push(`<div class="px-notice"><b>${esc(SRC_NAME[k])}: status unknown.</b> The source has not responded since this page opened, so we can't say whether any are active. Other sources are still shown.</div>`);
+      else if (s.expired) out.push(`<div class="px-notice"><b>${esc(SRC_NAME[k])}: valid time ended ${esc(t(s.expired))}.</b> No newer issuance has been received, so the current risk is unknown, not none.</div>`);
       else if (s.kind === "stale") out.push(`<div class="px-notice"><b>${esc(SRC_NAME[k])}: last confirmed ${esc(t(data.sources[k].lastOk))}.</b> The source is not responding. Products from the last good check stay on the map as "last known" until their published expiration.</div>`);
     }
     for (const p of data.ended || []) { const r = rel(p); if (!["covers", "near"].includes(r.kind)) continue;
@@ -1243,7 +1270,7 @@
   function laterButtons(pt) {
     return `<div class="px-later">` + [1, 2].map((d) => {
       const o = pt ? T.outlookAt(outlooks(d), pt) : T.highestOutlook(outlooks(d));
-      const what = o ? `<span class="px-oc" style="background:${OUTLOOK_COLOR[o.category]}"></span>${esc(T.outlookLabel(o.category))}` : "No severe or thunder area";
+      const what = o ? `<span class="px-oc" style="background:${OUTLOOK_COLOR[o.category]}"></span>${esc(T.outlookLabel(o.category) + staleNote("day" + d))}` : esc(sayNone("day" + d, "No severe or thunder area", "Severe risk"));
       return `<button type="button" data-view-go="day${d}"><span><b>Day ${d}</b> · ${what}</span><span>${esc(o ? t(o.validStart, true).replace(/,.*$/, "") : "")} →</span></button>`;
     }).join("") + `</div>`;
   }
@@ -1384,14 +1411,14 @@
   const nestedBelow = (ol, at) => at ? ol.filter((o) => T.OUTLOOK.indexOf(o.category) < T.OUTLOOK.indexOf(at.category) && T.contains(o.geometry, [venue.lon, venue.lat])) : [];
   /* an SPC day with no confirmed answer: never "no risk" (null when the outlook is confirmed) */
   const olUnknown = (day) => { const st = data.state["day" + day]; if (!st || ["current", "empty", "na"].includes(st.kind) || (st.kind === "stale" && outlooks(day).length)) return null;
-    return st.kind === "loading" ? "Loading the SPC Day " + day + " outlook…" : st.kind === "stale" ? "Risk unknown · SPC Day " + day + " outlook last confirmed " + t(data.sources["day" + day].lastOk) : "Risk unknown · SPC Day " + day + " outlook not responding"; };
+    return st.expired ? "Risk unknown · SPC Day " + day + " outlook valid time ended " + t(st.expired) : st.kind === "loading" ? "Loading the SPC Day " + day + " outlook…" : st.kind === "stale" ? "Risk unknown · SPC Day " + day + " outlook last confirmed " + t(data.sources["day" + day].lastOk) : "Risk unknown · SPC Day " + day + " outlook not responding"; };
   function dayPanel(day) {
     const ol = outlooks(day), top = T.highestOutlook(ol), st = data.state["day" + day], unk = olUnknown(day);
     const at = T.outlookAt(ol, [venue.lon, venue.lat]), lower = nestedBelow(ol, at);
     let h = "";
     const sev = S.layers.severe;
     if (S.scope === "venue" && sev) {
-      h += `<div class="px-brief"><div class="px-where">Day ${day} at ${esc(venue.name)} · highest SPC category</div><div class="px-big">${at ? esc(T.outlookLabel(at.category)) : unk ? esc(unk) : "No severe risk area"}</div>`
+      h += `<div class="px-brief"><div class="px-where">Day ${day} at ${esc(venue.name)} · highest SPC category</div><div class="px-big">${at ? esc(T.outlookLabel(at.category) + staleNote("day" + day)) : unk ? esc(unk) : esc(sayNone("day" + day, "No severe risk area", "Severe risk"))}</div>`
         + `<div class="px-sub">${top ? "Valid " + esc(t(top.validStart, true)) + " → " + esc(t(top.validEnd, true)) : ""}</div>`;
       if (lower.length) h += `<div class="px-also">The venue is also inside the surrounding lower areas (${lower.map((o) => esc(T.OUTLOOK_NAME[o.category].toLowerCase())).join(", ")}). Details below.</div>`;
       if (S.model) {
@@ -1498,9 +1525,9 @@
     if (avOnly() && !S.sel && !S.point) { const a = avSummary(); return [a.head, a.sub]; }
     if (!S.pin && !S.sel && !S.point && !viewDay() && !winterView() && !fireView()) { const n = active().length; return ["National map", n ? n + " active · tap for the list" : srcOn("alerts") ? "Nothing active for the layers on" : "Open Layers to add warnings"]; }
     if (S.sel) { const p = byId(S.sel); return p ? [p.kind === "outlook" ? "Day " + p.day + " · " + olabel(p) : p.title, "Tap for details"] : ["", ""]; }
-    if (fireView()) { const a = fireAt(S.fday), top = a.windrh || a.dryt; return ["Fire weather at " + venue.name + " · " + FDAY_NAME(S.fday), top ? fireCatText(top) : "No fire weather area at the venue"]; }
+    if (fireView()) { const a = fireAt(S.fday), top = a.windrh || a.dryt; return ["Fire weather at " + venue.name + " · " + FDAY_NAME(S.fday), top ? fireCatText(top) + staleNote("fire" + S.fday) : sayNone("fire" + S.fday, "No fire weather area at the venue", "Fire weather")]; }
     if (winterView()) { const w = curWin(), o = w ? venueWssi().get(w.start) || {} : {}, lv = topLevel(o); return ["Winter outlook at " + venue.name, w ? winShort(w) + " · " + (lv ? pctTxt(o[lv]) + " at least " + (lv === "WWA" ? "winter weather" : WLEVEL_LABEL[lv]) : "under 30% for any level") : "Loading"]; }
-    if (viewDay()) { const o = T.outlookAt(outlooks(viewDay()), [venue.lon, venue.lat]); return ["Day " + viewDay() + " at " + venue.name, o ? "Highest: " + T.outlookLabel(o.category) : olUnknown(viewDay()) || "No severe risk area"]; }
+    if (viewDay()) { const o = T.outlookAt(outlooks(viewDay()), [venue.lon, venue.lat]); return ["Day " + viewDay() + " at " + venue.name, o ? "Highest: " + T.outlookLabel(o.category) + staleNote("day" + viewDay()) : olUnknown(viewDay()) || sayNone("day" + viewDay(), "No severe risk area", "Severe risk")]; }
     const L = statusLines();
     if (!L.length) { const q = quietText(); return [q.big.replace("at the venue", "at " + venue.name), lapsed().length ? "A warning reached its expiration · NWS status unknown" : !srcOn("alerts") ? "Open Layers to add warnings" : activeKnown() ? (data.sources.alerts.lastOk ? "NWS checked " + t(data.sources.alerts.lastOk) : isArchive() ? "Archived sample · no NWS alerts in it" : "NWS checked") : known("alerts") ? "NWS checked " + t(data.sources.alerts.lastOk) + " · MD status unknown" : "NWS warnings not confirmed"]; }
     // line 1: what applies at the venue; line 2: its expiration (always kept); line 3: a nearby warning, if any
