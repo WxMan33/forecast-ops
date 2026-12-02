@@ -1,133 +1,163 @@
 {
+ "summary": {
+  "daily_runs": 10,
+  "records": 8,
+  "rrfs_sidecars": 6,
+  "confirmed_mismatches": 0,
+  "off_slot_writes": [],
+  "failed_record_checks": [],
+  "expected_missing_slots": [
+   {
+    "slot_date": "2026-12-01",
+    "run_id": "46678207849",
+    "ledger_status": "missed",
+    "rrfs_collected_for_slot": false
+   }
+  ],
+  "unattributed_items": [
+   {
+    "kind": "record",
+    "date": "2026-11-24",
+    "run_id": null,
+    "why": "no run id in the item"
+   },
+   {
+    "kind": "record",
+    "date": "2026-11-25",
+    "run_id": null,
+    "why": "no run id in the item"
+   }
+  ]
+ },
  "runs": [
   {
    "run_id": "45411580531",
    "event": "push",
    "started": "2026-11-24T14:12:53Z",
    "slot_date": "2026-11-23",
-   "record_written": null,
-   "rrfs_written": null,
-   "ledger_status_for_slot": null,
-   "record_matches_slot": true,
-   "rrfs_matches_slot": true
+   "records_written": [],
+   "rrfs_written": [],
+   "ledger_status_for_slot": null
   },
   {
    "run_id": "45425433097",
    "event": "workflow_dispatch",
    "started": "2026-11-24T15:25:58Z",
    "slot_date": "2026-11-24",
-   "record_written": null,
-   "rrfs_written": null,
-   "ledger_status_for_slot": "on_time",
-   "record_matches_slot": true,
-   "rrfs_matches_slot": true
+   "records_written": [],
+   "rrfs_written": [],
+   "ledger_status_for_slot": "on_time"
   },
   {
    "run_id": "45538419142",
    "event": "workflow_dispatch",
    "started": "2026-11-25T03:13:04Z",
    "slot_date": "2026-11-24",
-   "record_written": null,
-   "rrfs_written": null,
-   "ledger_status_for_slot": "on_time",
-   "record_matches_slot": true,
-   "rrfs_matches_slot": true
+   "records_written": [],
+   "rrfs_written": [],
+   "ledger_status_for_slot": "on_time"
   },
   {
    "run_id": "45643428624",
    "event": "workflow_dispatch",
    "started": "2026-11-25T15:17:11Z",
    "slot_date": "2026-11-25",
-   "record_written": null,
-   "rrfs_written": null,
-   "ledger_status_for_slot": "on_time",
-   "record_matches_slot": true,
-   "rrfs_matches_slot": true
+   "records_written": [],
+   "rrfs_written": [],
+   "ledger_status_for_slot": "on_time"
   },
   {
    "run_id": "45847486766",
    "event": "workflow_dispatch",
    "started": "2026-11-26T15:16:50Z",
    "slot_date": "2026-11-26",
-   "record_written": "2026-11-26",
-   "rrfs_written": "2026-11-26",
-   "ledger_status_for_slot": "on_time",
-   "record_matches_slot": true,
-   "rrfs_matches_slot": true
+   "records_written": [
+    "2026-11-26"
+   ],
+   "rrfs_written": [
+    "2026-11-26"
+   ],
+   "ledger_status_for_slot": "on_time"
   },
   {
    "run_id": "46023538980",
    "event": "workflow_dispatch",
    "started": "2026-11-27T15:17:13Z",
    "slot_date": "2026-11-27",
-   "record_written": "2026-11-27",
-   "rrfs_written": "2026-11-27",
-   "ledger_status_for_slot": "on_time",
-   "record_matches_slot": true,
-   "rrfs_matches_slot": true
+   "records_written": [
+    "2026-11-27"
+   ],
+   "rrfs_written": [
+    "2026-11-27"
+   ],
+   "ledger_status_for_slot": "on_time"
   },
   {
    "run_id": "46158901053",
    "event": "workflow_dispatch",
    "started": "2026-11-28T15:15:26Z",
    "slot_date": "2026-11-28",
-   "record_written": "2026-11-28",
-   "rrfs_written": "2026-11-28",
-   "ledger_status_for_slot": "on_time",
-   "record_matches_slot": true,
-   "rrfs_matches_slot": true
+   "records_written": [
+    "2026-11-28"
+   ],
+   "rrfs_written": [
+    "2026-11-28"
+   ],
+   "ledger_status_for_slot": "on_time"
   },
   {
    "run_id": "46277291103",
    "event": "workflow_dispatch",
    "started": "2026-11-29T15:14:34Z",
    "slot_date": "2026-11-29",
-   "record_written": "2026-11-29",
-   "rrfs_written": "2026-11-29",
-   "ledger_status_for_slot": "on_time",
-   "record_matches_slot": true,
-   "rrfs_matches_slot": true
+   "records_written": [
+    "2026-11-29"
+   ],
+   "rrfs_written": [
+    "2026-11-29"
+   ],
+   "ledger_status_for_slot": "on_time"
   },
   {
    "run_id": "46448704794",
    "event": "workflow_dispatch",
    "started": "2026-11-30T15:18:01Z",
    "slot_date": "2026-11-30",
-   "record_written": "2026-11-30",
-   "rrfs_written": "2026-11-30",
-   "ledger_status_for_slot": "on_time",
-   "record_matches_slot": true,
-   "rrfs_matches_slot": true
+   "records_written": [
+    "2026-11-30"
+   ],
+   "rrfs_written": [
+    "2026-11-30"
+   ],
+   "ledger_status_for_slot": "on_time"
   },
   {
    "run_id": "46678207849",
    "event": "workflow_dispatch",
    "started": "2026-12-01T15:22:02Z",
    "slot_date": "2026-12-01",
-   "record_written": null,
-   "rrfs_written": null,
-   "ledger_status_for_slot": "missed",
-   "record_matches_slot": true,
-   "rrfs_matches_slot": true,
-   "finding": "no record for slot 2026-12-01: the run archived nothing for its own date; RRFS also not collected for it"
+   "records_written": [],
+   "rrfs_written": [],
+   "ledger_status_for_slot": "missed"
   },
   {
    "run_id": "46913464172",
    "event": "workflow_dispatch",
    "started": "2026-12-02T15:20:55Z",
    "slot_date": "2026-12-02",
-   "record_written": "2026-12-02",
-   "rrfs_written": "2026-12-02",
-   "ledger_status_for_slot": "on_time",
-   "record_matches_slot": true,
-   "rrfs_matches_slot": true
+   "records_written": [
+    "2026-12-02"
+   ],
+   "rrfs_written": [
+    "2026-12-02"
+   ],
+   "ledger_status_for_slot": "on_time"
   }
  ],
  "records": [
   {
    "issue_date": "2026-11-24",
    "generated_at": "2026-11-25T03:17:19.333268+00:00",
-   "run_id": null,
    "issue_cycle_12z": true,
    "valid_window_exact": true,
    "on_time_flag_consistent": true,
@@ -136,7 +166,6 @@
   {
    "issue_date": "2026-11-25",
    "generated_at": "2026-11-25T15:19:04.215647+00:00",
-   "run_id": null,
    "issue_cycle_12z": true,
    "valid_window_exact": true,
    "on_time_flag_consistent": true,
@@ -145,7 +174,6 @@
   {
    "issue_date": "2026-11-26",
    "generated_at": "2026-11-26T15:18:59.934121+00:00",
-   "run_id": "45847486766",
    "issue_cycle_12z": true,
    "valid_window_exact": true,
    "on_time_flag_consistent": true,
@@ -154,7 +182,6 @@
   {
    "issue_date": "2026-11-27",
    "generated_at": "2026-11-27T15:20:02.625899+00:00",
-   "run_id": "46023538980",
    "issue_cycle_12z": true,
    "valid_window_exact": true,
    "on_time_flag_consistent": true,
@@ -163,7 +190,6 @@
   {
    "issue_date": "2026-11-28",
    "generated_at": "2026-11-28T15:17:51.008089+00:00",
-   "run_id": "46158901053",
    "issue_cycle_12z": true,
    "valid_window_exact": true,
    "on_time_flag_consistent": true,
@@ -172,7 +198,6 @@
   {
    "issue_date": "2026-11-29",
    "generated_at": "2026-11-29T15:16:19.509299+00:00",
-   "run_id": "46277291103",
    "issue_cycle_12z": true,
    "valid_window_exact": true,
    "on_time_flag_consistent": true,
@@ -181,7 +206,6 @@
   {
    "issue_date": "2026-11-30",
    "generated_at": "2026-11-30T15:21:19.758906+00:00",
-   "run_id": "46448704794",
    "issue_cycle_12z": true,
    "valid_window_exact": true,
    "on_time_flag_consistent": true,
@@ -190,25 +214,10 @@
   {
    "issue_date": "2026-12-02",
    "generated_at": "2026-12-02T15:22:48.485238+00:00",
-   "run_id": "46913464172",
    "issue_cycle_12z": true,
    "valid_window_exact": true,
    "on_time_flag_consistent": true,
    "ledger_consistent": true
   }
- ],
- "issues": [
-  "no record for slot 2026-12-01: the run archived nothing for its own date; RRFS also not collected for it"
- ],
- "summary": {
-  "daily_runs": 10,
-  "records": 8,
-  "rrfs_sidecars": 6,
-  "all_record_checks_pass": true,
-  "runs_whose_record_is_not_their_slot": [],
-  "runs_whose_rrfs_is_not_their_slot": [],
-  "slots_without_record": [
-   "2026-12-01"
-  ]
- }
+ ]
 }

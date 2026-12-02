@@ -304,6 +304,71 @@ class EndToEndLedger(unittest.TestCase):
         self.assertNotIn("reason", o["prospective_score"][D])           # ...but the live ledger drops it (the gap flagged in review)
 
 
+class IssuanceAudit(unittest.TestCase):
+    """Round 6b: the issuance audit keeps every date a run wrote, reports off-slot writes and fails on them."""
+
+    def make(self, tmp, items):
+        import prospective_issuance_audit as A
+        arch, rrfs = Path(tmp) / "prospective", Path(tmp) / "rrfs"
+        (arch / "forecasts").mkdir(parents=True); rrfs.mkdir()
+        ledger = []
+        for kind, d, rid in items:
+            body = {"generator": {"run_id": rid}} if rid else {}
+            if kind == "record":
+                D = datetime.fromisoformat(d + "T00:00:00+00:00")
+                body.update({"issue_cycle": (D + timedelta(hours=12)).isoformat(), "valid_start": (D + timedelta(days=1, hours=12)).isoformat(),
+                             "valid_end": (D + timedelta(days=2, hours=12)).isoformat(), "on_time": True,
+                             "generated_at": (D + timedelta(hours=15, minutes=20)).isoformat()})
+                (arch / "forecasts" / f"{d}.json").write_text(json.dumps(body))
+                ledger.append({"issue_date": d, "status": "on_time"})
+            else:
+                (rrfs / f"{d}.json").write_text(json.dumps(body))
+        (arch / "ledger.json").write_text(json.dumps(ledger))
+        runs = [{"run_id": "R1", "event": "workflow_dispatch", "run_started_at": "2026-12-05T15:20:00Z"},
+                {"run_id": "R2", "event": "workflow_dispatch", "run_started_at": "2026-12-06T15:20:00Z"}]
+        return A.audit(arch, rrfs, runs)
+
+    def test_same_run_correct_and_wrong_date_both_kept_and_mismatch_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # R1 (slot Dec 5) wrote its own record AND a record + RRFS sidecar for Dec 4 (off-slot); R2 (slot Dec 6) wrote nothing.
+            out = self.make(tmp, [("record", "2026-12-05", "R1"), ("record", "2026-12-04", "R1"), ("rrfs", "2026-12-05", "R1"),
+                                  ("rrfs", "2026-12-04", "R1"), ("record", "2026-11-24", None)])
+            s = out["summary"]
+            r1 = next(r for r in out["runs"] if r["run_id"] == "R1")
+            self.assertEqual(r1["records_written"], ["2026-12-04", "2026-12-05"])  # both kept, none overwritten
+            self.assertEqual(r1["rrfs_written"], ["2026-12-04", "2026-12-05"])
+            self.assertEqual(sorted((o["kind"], o["date_written"]) for o in s["off_slot_writes"]),
+                             [("records", "2026-12-04"), ("rrfs", "2026-12-04")])
+            self.assertEqual(s["confirmed_mismatches"], 2)
+            # Visible as their own results, not as failures:
+            self.assertEqual([m["slot_date"] for m in s["expected_missing_slots"]], ["2026-12-06"])
+            self.assertEqual([(u["kind"], u["date"]) for u in s["unattributed_items"]], [("record", "2026-11-24")])
+
+    def test_clean_archive_has_no_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = self.make(tmp, [("record", "2026-12-05", "R1"), ("rrfs", "2026-12-05", "R1"),
+                                  ("record", "2026-12-06", "R2"), ("rrfs", "2026-12-06", "R2")])
+            self.assertEqual(out["summary"]["confirmed_mismatches"], 0)
+            self.assertEqual(out["summary"]["expected_missing_slots"], [])
+
+    def test_exit_status_fails_on_mismatch(self):
+        import subprocess
+        import shutil
+        with tempfile.TemporaryDirectory() as tmp:
+            # Run the real command against a scratch copy of the repo layout with one off-slot write injected.
+            repo = Path(tmp) / "repo"
+            shutil.copytree(ROOT / "tools/severe", repo / "tools/severe", ignore=shutil.ignore_patterns("__pycache__"))
+            for sub in ("research/severe/conus-v1/prospective", "research/severe/conus-v1/rrfs/collection"):
+                shutil.copytree(ROOT / sub, repo / sub)
+            cmd = [sys.executable, str(repo / "tools/severe/prospective_issuance_audit.py")]
+            env = {"PYTHONPATH": str(repo / "tools/severe"), "PATH": "/usr/bin:/bin"}
+            self.assertEqual(subprocess.run(cmd, env=env, capture_output=True).returncode, 0)  # real archive: clean
+            side = repo / "research/severe/conus-v1/rrfs/collection"
+            rid = json.loads((side / "2026-12-02.json").read_text())["generator"]["run_id"]
+            (side / "2026-11-15.json").write_text(json.dumps({"generator": {"run_id": rid}}))  # off-slot write by that run
+            self.assertEqual(subprocess.run(cmd, env=env, capture_output=True).returncode, 1)
+
+
 class FrozenRules(unittest.TestCase):
     """Round 3 review: the prototype against the frozen 15:10 input cutoff, the publication deadline and the record rule."""
 

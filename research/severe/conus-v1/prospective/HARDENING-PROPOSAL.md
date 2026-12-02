@@ -112,3 +112,15 @@ The review-only workflow is [`proposed/severe-conus-preview.yml`](proposed/sever
   - The only gap is slot **2026-12-01**: its run (46678207849) archived neither a record nor RRFS for its own date (the HRRR fallback with coupled RRFS, as diagnosed).
   - The Nov 24–25 records predate the record's run-id field, so they are not tied to a run.
 - **Tests:** `tests/severe-missed-day.test.py`, **20/20**.
+
+## Round 6b: issuance audit corrected (offline)
+- **Every write kept:** `prospective_issuance_audit.py` now keeps **every** date a run wrote, records and RRFS sidecars alike. Nothing is overwritten.
+- **Off-slot writes:** any write for a date other than the run's slot date is reported, and any such write or failed record check makes the command **exit 1**.
+- **Reported as their own results, not failures:**
+  - `expected_missing_slots` (2026-12-01, ledger `missed`, RRFS not collected);
+  - `unattributed_items` (the 2026-11-24 and 2026-11-25 records, which predate the run-id field).
+- **Synthetic tests** (`IssuanceAudit`):
+  - one run writing both a correct-date and a wrong-date record and sidecar: both kept, 2 mismatches reported;
+  - a clean archive: 0 mismatches;
+  - the real command exits 0 on the archive and 1 after one injected off-slot write.
+- **Real archive:** 0 confirmed mismatches; exit 0. Tests: **23/23**.
