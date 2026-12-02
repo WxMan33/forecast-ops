@@ -118,11 +118,14 @@ def write_blocker(archive, issue_date, detail):
 
 
 def annotate_ledger(rows, archive):
-    """Add a 'reason' to missed ledger rows that have a blocker file. Rows without one are returned unchanged."""
+    """Add the blocker's 'reason' (and 'ended_by') to ledger rows that have no record ('pending' on the same day,
+    'missed' once the record cutoff passes). The status itself is never changed, and rows with a record (on_time or
+    late) are never annotated. Rows without a blocker file are returned unchanged."""
     out = []
     for r in rows:
         b = Path(archive) / "blockers" / f"{r['issue_date']}.json"
-        if r.get("status") == "missed" and b.exists():
-            r = {**r, "reason": json.loads(b.read_text()).get("reason")}
+        if r.get("status") in ("missed", "pending") and b.exists():
+            blk = json.loads(b.read_text())
+            r = {**r, "reason": blk.get("reason"), "ended_by": blk.get("ended_by")}
         out.append(r)
     return out

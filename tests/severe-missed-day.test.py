@@ -227,6 +227,83 @@ class ArchivePushes(unittest.TestCase):
             self.assertEqual((t / "check/research/severe/conus-v1/prospective/ledger.json").read_text(), '["first"]\n')
 
 
+E2E_SCRIPT = r"""
+import argparse, json, sys
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+import conus_prospective as C
+import missed_day as M
+arch = Path(sys.argv[1]); out = {}
+today = datetime.now(timezone.utc).date()
+D, prev, old = today, today - timedelta(days=1), today - timedelta(days=2)
+(arch / "forecasts").mkdir(parents=True)
+# The fallback date already has its on-time record (the HRRR fallback builds it again but never overwrites it).
+(arch / "forecasts" / f"{prev}.json").write_text(json.dumps({"on_time": True, "generated_at": f"{prev}T15:20:00+00:00"}))
+rec_before = (arch / "forecasts" / f"{prev}.json").read_bytes()
+# current job, proposed: bound date D; the 12Z HRRR never completes -> retry_exhausted -> blocker persisted.
+t = [datetime(D.year, D.month, D.day, 15, 23, tzinfo=timezone.utc)]
+st, det = M.wait_for_hrrr(D, lambda d: ["hrrr.t12z.wrfsfcf48.grib2"], lambda: t[0], lambda s: t.__setitem__(0, t[0] + timedelta(seconds=s)))
+M.write_blocker(arch, D, det)
+M.write_blocker(arch, old, {"reason": "older blocked day", "ended_by": "publication_deadline"})
+ns = argparse.Namespace(archive=arch, now=None)
+for job in ("current", "prospective_score"):   # both jobs rewrite the ledger
+    C.ledger(ns)
+    out[job] = {r["issue_date"]: r for r in json.loads((arch / "ledger.json").read_text())}
+out["status"] = st
+out["blocker"] = {d: json.loads((arch / "blockers" / f"{d}.json").read_text()) for d in (str(D), str(old))}
+out["fallback_record_unchanged"] = (arch / "forecasts" / f"{prev}.json").read_bytes() == rec_before
+out["dates"] = {"D": str(D), "prev": str(prev), "old": str(old)}
+print(json.dumps(out))
+"""
+
+
+class EndToEndLedger(unittest.TestCase):
+    """Round 6: does a saved blocker's reason reach the FINAL ledger after both the current and scoring jobs?
+    Runs the proposed ledger patch on a scratch copy of the tools, and the live (unpatched) code for contrast."""
+
+    def run_e2e(self, patched):
+        import shutil
+        import subprocess
+        with tempfile.TemporaryDirectory() as tmp:
+            tools = Path(tmp) / "repo/tools/severe"
+            shutil.copytree(ROOT / "tools/severe", tools, ignore=shutil.ignore_patterns("__pycache__"))
+            for extra in ("research/severe/conus-v1/frozen", "research/severe/conus-v1/hrrr-lag/frozen"):
+                if (ROOT / extra).exists():
+                    shutil.copytree(ROOT / extra, Path(tmp) / "repo" / extra)
+            if patched:
+                subprocess.run(["git", "apply", str(ROOT / "research/severe/conus-v1/prospective/proposed/conus_prospective-ledger.patch")],
+                               cwd=Path(tmp) / "repo", check=True)
+            res = subprocess.run([sys.executable, "-c", E2E_SCRIPT, str(Path(tmp) / "archive")], cwd=tmp, capture_output=True,
+                                 text=True, env={"PYTHONPATH": str(tools), "PATH": "/usr/bin:/bin"})
+            self.assertEqual(res.returncode, 0, res.stderr)
+            return json.loads(res.stdout.strip().splitlines()[-1])
+
+    def test_reason_reaches_final_ledger_after_both_jobs_with_patch(self):
+        o = self.run_e2e(patched=True)
+        D, prev, old = o["dates"]["D"], o["dates"]["prev"], o["dates"]["old"]
+        self.assertEqual(o["status"], "retry_exhausted")
+        for job in ("current", "prospective_score"):
+            led = o[job]
+            # Same day: no record yet -> 'pending' (cutoff 12Z D+1 not passed), carrying the blocker's exact reason.
+            self.assertEqual(led[D]["status"], "pending")
+            self.assertEqual(led[D]["reason"], o["blocker"][D]["reason"])
+            self.assertEqual(led[D]["ended_by"], "retry_window")
+            # Past day without record: 'missed' + its blocker reason. Status never relabelled.
+            self.assertEqual(led[old]["status"], "missed")
+            self.assertEqual(led[old]["reason"], "older blocked day")
+            # The fallback date keeps its own on-time record and gets no blocker reason.
+            self.assertEqual(led[prev]["status"], "on_time")
+            self.assertNotIn("reason", led[prev])
+        self.assertEqual(o["current"], o["prospective_score"])  # the scoring job's rewrite keeps the reason
+        self.assertTrue(o["fallback_record_unchanged"])
+
+    def test_without_patch_the_reason_is_lost(self):
+        o = self.run_e2e(patched=False)
+        D = o["dates"]["D"]
+        self.assertEqual(o["blocker"][D]["ended_by"], "retry_window")  # the blocker JSON is saved...
+        self.assertNotIn("reason", o["prospective_score"][D])           # ...but the live ledger drops it (the gap flagged in review)
+
+
 class FrozenRules(unittest.TestCase):
     """Round 3 review: the prototype against the frozen 15:10 input cutoff, the publication deadline and the record rule."""
 

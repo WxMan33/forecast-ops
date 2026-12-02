@@ -97,3 +97,18 @@ The review-only workflow is [`proposed/severe-conus-preview.yml`](proposed/sever
 
   It does **not** require weather or data availability on any given day, or byte-identical new-day score tables.
 - **Tests:** `tests/severe-missed-day.test.py`, **18/18**.
+
+## Round 6: ledger reason propagation and issuance audit (offline; still not wired)
+- **Gap closed in the proposal:** the live `ledger()` is called by both `current` and `prospective-score` and rewrites `ledger.json` each time, so a saved blocker's reason never reached the ledger.
+  - Proposed one-line wiring: [`proposed/conus_prospective-ledger.patch`](proposed/conus_prospective-ledger.patch). `git apply --check` is clean on the live file; it is not applied.
+  - It routes every ledger rewrite through `missed_day.annotate_ledger`.
+  - The annotation now also covers **same-day `pending`** rows, since on the day of a fallback the record cutoff (12Z D+1) has not passed yet. Status is never changed, and rows that have a record are never annotated.
+- **End-to-end test** (`EndToEndLedger`): runs the patched tools from a scratch copy in a separate process, through current job → scoring job, with an HRRR fallback.
+  - **With the patch:** the final ledger shows the bound date as `pending`, with the blocker's exact reason and `ended_by: retry_window`. An older blocked day shows `missed` with its reason, and the fallback date keeps its own on-time record, unchanged and with no reason. The ledger is identical after both jobs.
+  - **Without the patch (live code):** the blocker JSON is saved, but the ledger drops the reason.
+- **Issuance audit:** [`audit/issuance.json`](audit/issuance.json), from `tools/severe/prospective_issuance_audit.py` and the committed run-metadata snapshot [`audit/runs.json`](audit/runs.json).
+  - All 8 records: issue cycle 12Z D, valid window exactly 12Z D+1 → 12Z D+2, the on-time flag consistent with `generated_at < valid start`, and the ledger consistent.
+  - Every run that wrote a record or RRFS sidecar wrote it for its own 15:10 slot date (Nov 26 – Dec 2, excluding Dec 1).
+  - The only gap is slot **2026-12-01**: its run (46678207849) archived neither a record nor RRFS for its own date (the HRRR fallback with coupled RRFS, as diagnosed).
+  - The Nov 24–25 records predate the record's run-id field, so they are not tied to a run.
+- **Tests:** `tests/severe-missed-day.test.py`, **20/20**.
