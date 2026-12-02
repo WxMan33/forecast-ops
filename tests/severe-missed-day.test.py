@@ -375,6 +375,82 @@ class IssuanceAudit(unittest.TestCase):
             self.assertEqual(subprocess.run(cmd, env=env, capture_output=True).returncode, 1)
 
 
+STUB_BUILD = r"""
+import argparse, json, os, sys
+from pathlib import Path
+p = argparse.ArgumentParser(); sub = p.add_subparsers(dest="cmd"); c = sub.add_parser("current")
+c.add_argument("--issue-date"); c.add_argument("--prospective", type=Path, default=None)
+c.add_argument("--work"); c.add_argument("--output")
+a = p.parse_args()
+if a.issue_date in os.environ.get("HRRR_MISSING", "").split():
+    print("HTTP Error 404: Not Found"); sys.exit(1)
+Path(a.output).parent.mkdir(parents=True, exist_ok=True); Path(a.output).write_text("{}")
+if a.prospective is not None:                       # what conus_preview_build does: write the record if absent
+    f = a.prospective / "forecasts" / f"{a.issue_date}.json"
+    if not f.exists():
+        f.parent.mkdir(parents=True, exist_ok=True); f.write_text(json.dumps({"issue_date": a.issue_date}))
+"""
+
+
+class FallbackNeverWritesArchive(unittest.TestCase):
+    """Correction to candidate 14c8a8c (review 7360009676): the previous-date preview fallback must never write to the
+    prospective archive, whether or not the previous date already has a record."""
+
+    def loop(self, workflow):
+        import yaml
+        step = next(st for st in yaml.safe_load(workflow.read_text())["jobs"]["current"]["steps"]
+                    if st.get("name", "").startswith("Current audited HRRR extraction"))
+        lines = step["run"].splitlines()
+        i = next(k for k, l in enumerate(lines) if l.strip().startswith("rm -f tests/out/current/blocker.txt"))
+        j = next(k for k in range(i, len(lines)) if lines[k].strip() == "done")
+        return "\n".join(lines[i:j + 1])
+
+    def run_case(self, workflow, prev_record_present, hrrr_today_missing=True):
+        import subprocess
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            (t / "tools/severe").mkdir(parents=True)
+            (t / "tools/severe/conus_preview_build.py").write_text(STUB_BUILD)
+            arch = t / "research/severe/conus-v1/prospective/forecasts"
+            arch.mkdir(parents=True)
+            D, prev = "2026-12-01", "2026-11-30"
+            if prev_record_present:
+                (arch / f"{prev}.json").write_text('{"issue_date": "2026-11-30", "original": true}')
+            before = {f.name: f.read_bytes() for f in arch.glob("*.json")}
+            script = (f'set -e; mkdir -p tests/out/current; D="{D}"; days="$D {prev}"\n' + self.loop(workflow))
+            env = {"PATH": "/usr/bin:/bin", "HRRR_MISSING": D if hrrr_today_missing else ""}
+            r = subprocess.run(["bash", "-c", script], cwd=t, env=env, capture_output=True, text=True)
+            after = {f.name: f.read_bytes() for f in arch.glob("*.json")}
+            built = sorted(p.name for p in (t / "tests/out/current").glob("current-*.json"))
+            return r, before, after, built
+
+    def test_proposed_fallback_never_writes_previous_date_record_absent(self):
+        r, before, after, built = self.run_case(ROOT / "research/severe/conus-v1/prospective/proposed/severe-conus-preview.yml", False)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(built, ["current-2026-11-30.json"])  # the preview fallback still builds
+        self.assertEqual(after, before)                        # ...but nothing is written to the archive
+        self.assertNotIn("2026-11-30.json", after)
+
+    def test_proposed_fallback_never_writes_previous_date_record_present(self):
+        r, before, after, built = self.run_case(ROOT / "research/severe/conus-v1/prospective/proposed/severe-conus-preview.yml", True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(built, ["current-2026-11-30.json"])
+        self.assertEqual(after, before)                        # the existing record is byte-unchanged
+
+    def test_proposed_bound_date_still_writes_its_own_record(self):
+        r, before, after, built = self.run_case(ROOT / "research/severe/conus-v1/prospective/proposed/severe-conus-preview.yml",
+                                                False, hrrr_today_missing=False)
+        self.assertEqual(built, ["current-2026-12-01.json"])
+        self.assertEqual(sorted(after), ["2026-12-01.json"])  # only the bound slot date
+
+    def test_live_loop_has_the_flaw_when_previous_record_absent(self):
+        # Documents the pre-existing live behaviour the correction removes (the live workflow is not changed here).
+        r, before, after, built = self.run_case(ROOT / ".github/workflows/severe-conus-preview.yml", False)
+        if "pros=()" in self.loop(ROOT / ".github/workflows/severe-conus-preview.yml"):
+            self.skipTest("live workflow already carries the correction")
+        self.assertIn("2026-11-30.json", after)  # live: the fallback writes an after-the-fact previous-date record
+
+
 class FrozenRules(unittest.TestCase):
     """Round 3 review: the prototype against the frozen 15:10 input cutoff, the publication deadline and the record rule."""
 

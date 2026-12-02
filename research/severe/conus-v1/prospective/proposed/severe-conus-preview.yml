@@ -112,8 +112,11 @@ jobs:
           rm -f tests/out/current/blocker.txt
           for day in $days; do
             rm -rf tests/out/cwork
+            # PROPOSED (NAD-01a): only the run's bound slot date may write to the prospective archive. The previous-date
+            # fallback still builds the preview but never writes a record (no off-slot or after-the-fact record).
+            pros=(); if [ "$day" = "$D" ]; then pros=(--prospective research/severe/conus-v1/prospective); fi
             if PYTHONPATH=tools/severe python3 tools/severe/conus_preview_build.py current --issue-date "$day" \
-                 --prospective research/severe/conus-v1/prospective \
+                 "${pros[@]}" \
                  --work tests/out/cwork --output "tests/out/current/current-$day.json" > tests/out/current/log.txt 2>&1; then
               echo "current run built for $day"; rm -f tests/out/current/blocker.txt; break
             fi
