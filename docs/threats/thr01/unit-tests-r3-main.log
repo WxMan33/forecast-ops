@@ -1,0 +1,5 @@
+PASS threats-core
+PASS threats-feeds
+PASS threats-match
+PASS threats-outlook
+PASS stamp-check
