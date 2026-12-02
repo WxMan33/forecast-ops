@@ -1,0 +1,14 @@
+Threats hotfix (THR-01 B1/B2): no clear message from an unconfirmed outlook
+
+The Day 1/2 buttons, the Day-view phone line and headline, and the fire
+summaries said "No severe or thunder area" / "No fire weather area at the
+venue" when the SPC outlook had failed, was never requested, was stale, had
+passed its valid time, was missing, or was not part of an archived sample.
+One source-state rule (srcStatus/sayNone/lastKnownArea/outlookNotice) decides
+what they say; a missing state no longer crashes the panel draw.
+
+Evidence: WxMan33/heads-up#76 comments 7359113034 (hotfix on main d3199703,
+34/34; unpatched 8/34) and 7358174351.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuwsTd1ts8sKppqNdRhNWw
