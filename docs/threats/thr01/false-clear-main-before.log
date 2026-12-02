@@ -1,0 +1,9 @@
+FAIL (desktop) b1-down (3 SPC requests): no clear claim · buttons ["Day 1 · No severe or thunder area →","Day 2 · No severe or thunder area →"] · day view ["Day 1 at CVG airport (TEST)","Risk 
+FAIL (phone) b1-down (3 SPC requests): no clear claim · buttons ["Day 1 · No severe or thunder area →","Day 2 · No severe or thunder area →"] · day view ["Day 1 at CVG airport (TEST)","Risk un
+FAIL (desktop) b1-expired (3 SPC requests): no clear claim · buttons ["Day 1 · No severe or thunder area →","Day 2 · No severe or thunder area →"] · day view ["Day 1 at CVG airport (TEST)","No
+FAIL (phone) b1-expired (3 SPC requests): no clear claim · buttons ["Day 1 · No severe or thunder area →","Day 2 · No severe or thunder area →"] · day view ["Day 1 at CVG airport (TEST)","No s
+FAIL (desktop) b1-heatonly (0 SPC requests): no clear claim · buttons ["Day 1 · No severe or thunder area →","Day 2 · No severe or thunder area →"] · day view null :: {"later":["Day 1 · No se
+FAIL (phone) b1-heatonly (0 SPC requests): no clear claim · buttons ["Day 1 · No severe or thunder area →","Day 2 · No severe or thunder area →"] · day view null :: {"later":["Day 1 · No seve
+FAIL (desktop) b2-down (4 fire requests): no clear claim · 'Fire weather at CVG airport (TEST) · Day 1 / No fire weather area at the venue' · brief 'FIRE WEATHER AT CVG AIRPORT (TEST) · SPC DAY 1 
+FAIL (phone) b2-down (4 fire requests): no clear claim · 'Fire weather at CVG airport (TEST) · Day 1 / No fire weather area at the venue' · brief 'Fire weather at CVG airport (TEST) · SPC Day 1 ·
+0 of 8 passed

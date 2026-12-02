@@ -1,0 +1,23 @@
+PASS (desktop) b1-inside: buttons name the risk ["Day 1 · Slight risk (2 of 5) Wed →","Day 2 · Slight risk (2 of 5) Thu →"]
+PASS (phone) b1-inside: buttons name the risk ["Day 1 · Slight risk (2 of 5)Wed →","Day 2 · Slight risk (2 of 5)Thu →"]
+PASS (desktop) b1-clear: confirmed clear may say so ["Day 1 · No severe or thunder area →","Day 2 · No severe or thunder area →"]
+PASS (phone) b1-clear: confirmed clear may say so ["Day 1 · No severe or thunder area →","Day 2 · No severe or thunder area →"]
+PASS (desktop) b1-down (3 SPC requests): no clear claim · buttons ["Day 1 · Severe risk unknown · not responding →","Day 2 · Severe risk unknown · not responding →"] · day view ["Day 1 at CVG airport (TEST)","Risk unknown · SPC Day 1 outlook not responding"]
+PASS (phone) b1-down (3 SPC requests): no clear claim · buttons ["Day 1 · Severe risk unknown · not responding →","Day 2 · Severe risk unknown · not responding →"] · day view ["Day 1 at CVG airport (TEST)","Risk unknown · SPC Day 1 outlook not responding"]
+PASS (desktop) b1-503 (3 SPC requests): no clear claim · buttons ["Day 1 · Severe risk unknown · not responding →","Day 2 · Severe risk unknown · not responding →"] · day view ["Day 1 at CVG airport (TEST)","Risk unknown · SPC Day 1 outlook not responding"]
+PASS (phone) b1-503 (3 SPC requests): no clear claim · buttons ["Day 1 · Severe risk unknown · not responding →","Day 2 · Severe risk unknown · not responding →"] · day view ["Day 1 at CVG airport (TEST)","Risk unknown · SPC Day 1 outlook not responding"]
+PASS (desktop) b1-expired (3 SPC requests): no clear claim · buttons ["Day 1 · Severe risk unknown · valid time ended 2:23 PM EST →","Day 2 · Severe risk unknown · valid time ended 2:23 PM EST →"] · day view ["Day 1 at CVG airport (TEST)","Risk unknown · SPC Day 1 outlook valid time ended 2:23 PM EST"]
+PASS (phone) b1-expired (3 SPC requests): no clear claim · buttons ["Day 1 · Severe risk unknown · valid time ended 2:23 PM EST →","Day 2 · Severe risk unknown · valid time ended 2:23 PM EST →"] · day view ["Day 1 at CVG airport (TEST)","Risk unknown · SPC Day 1 outlook valid time ended 2:23 PM EST"]
+PASS (desktop) b1-heatonly (0 SPC requests): no clear claim · buttons ["Day 1 · Severe risk not checked · layer off →","Day 2 · Severe risk not checked · layer off →"] · day view null
+PASS (phone) b1-heatonly (0 SPC requests): no clear claim · buttons ["Day 1 · Severe risk not checked · layer off →","Day 2 · Severe risk not checked · layer off →"] · day view null
+PASS (desktop) b1-stale (6 SPC requests): no clear claim · buttons ["Day 1 · No severe or thunder area · last confirmed 12:24 PM EST →","Day 2 · No severe or thunder area · last confirmed 12:24 PM EST →"] · day view ["Day 1 at CVG airport (TEST)","No severe risk area · last confirmed 12:24 PM EST"]
+PASS (phone) b1-stale (6 SPC requests): no clear claim · buttons ["Day 1 · No severe or thunder area · last confirmed 12:24 PM EST →","Day 2 · No severe or thunder area · last confirmed 12:24 PM EST →"] · day view ["Day 1 at CVG airport (TEST)","No severe risk area · last confirmed 12:24 PM EST"]
+PASS (desktop) b2-inside: names the fire area · 'Fire weather at CVG airport (TEST) · Wed, Dec 2 / Elevated (wind and humidity)'
+PASS (phone) b2-inside: names the fire area · 'Fire weather at CVG airport (TEST) · Wed, Dec 2 / Elevated (wind and humidity)'
+PASS (desktop) b2-clear: confirmed clear may say so · 'Fire weather at CVG airport (TEST) · Wed, Dec 2 / No fire weather area at the venue'
+PASS (phone) b2-clear: confirmed clear may say so · 'Fire weather at CVG airport (TEST) · Wed, Dec 2 / No fire weather area at the venue'
+PASS (desktop) b2-down (4 fire requests): no clear claim · 'Fire weather at CVG airport (TEST) · Day 1 / Fire weather unknown · not responding' · brief 'FIRE WEATHER AT CVG AIRPORT (TEST) · SPC DAY 1 · DAY 1 Not confirmed'
+PASS (phone) b2-down (4 fire requests): no clear claim · 'Fire weather at CVG airport (TEST) · Day 1 / Fire weather unknown · not responding' · brief 'Fire weather at CVG airport (TEST) · SPC Day 1 · Day 1Not confirmed'
+PASS (desktop) b2-503 (4 fire requests): no clear claim · 'Fire weather at CVG airport (TEST) · Day 1 / Fire weather unknown · not responding' · brief 'FIRE WEATHER AT CVG AIRPORT (TEST) · SPC DAY 1 · DAY 1 Not confirmed'
+PASS (phone) b2-503 (4 fire requests): no clear claim · 'Fire weather at CVG airport (TEST) · Day 1 / Fire weather unknown · not responding' · brief 'Fire weather at CVG airport (TEST) · SPC Day 1 · Day 1Not confirmed'
+22 of 22 passed

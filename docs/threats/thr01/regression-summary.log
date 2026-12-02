@@ -1,0 +1,36 @@
+=== data-integrity
+32 passed, 0 failed, 4 not exercised
+=== data-integrity exit 0
+=== heat-cold
+=== heat-cold exit 1
+=== gauge-failure
+=== gauge-failure exit 1
+=== alertlayout
+FAIL (desktop) Show on map draws the upcoming warning on demand: dashed and faint, 'null' :: {"a1":{"sv":{"later":true,"fill":0.07},"svLabel":null,"to":true,"sel":"KMTR.SV.W.0904.2026","upcoming":false,"upText":""}}
+FAIL (p390) Show on map draws the upcoming warning on demand: dashed and faint, 'null' :: {"a1":{"sv":{"later":true,"fill":0.07},"svLabel":null,"to":true,"sel":"KMTR.SV.W.0904.2026","upcoming":false,"upText":""}}
+FAIL (p360) Show on map draws the upcoming warning on demand: dashed and faint, 'null' :: {"a1":{"sv":{"later":true,"fill":0.07},"svLabel":null,"to":true,"sel":"KMTR.SV.W.0904.2026","upcoming":false,"upText":""}}
+29 of 32 passed
+=== alertlayout exit 1
+=== auto
+FAIL (desktop) WPC-ONLY RAINFALL RISK (ero Day 2 MRGL at 32.19, -97.46; 2 alert answers rewritten, 21 flood alerts removed, 0 failed): Auto needs flood from the forecast only (cause: ["Excessive rainfall: Marginal (1 of 4) · WPC Day 2 · Tomorrow"]; summary 'Auto · Flooding + Radar') :: {"a":{"lat":32.19073236308251,"lon":-97.45848565495666,"what":"ero Day 2 MRGL"},"s":{"alertsState":"failed","a
+FAIL (phone) WPC-ONLY RAINFALL RISK (ero Day 2 MRGL at 32.19, -97.46; 2 alert answers rewritten, 21 flood alerts removed, 0 failed): Auto needs flood from the forecast only (cause: ["Excessive rainfall: Marginal (1 of 4) · WPC Day 2 · Tomorrow"]; summary 'Auto · Flooding + Radar') :: {"a":{"lat":32.19073236308251,"lon":-97.45848565495666,"what":"ero Day 2 MRGL"},"s":{"alertsState":"failed","aut
+FAIL (desktop) SPC-ONLY SEVERE RISK (spc Day 2 MRGL at 29.12, -97.08; 2 alert answers rewritten, 1 severe alerts removed, 0 failed): Auto needs severe from the forecast only (cause: ["Severe storms: Marginal risk (1 of 5) · SPC Day 2 · Tomorrow"]; summary 'Auto · Severe storms + Radar') :: {"a":{"lat":29.120100599997876,"lon":-97.08066666666666,"what":"spc Day 2 MRGL"},"s":{"alertsState":"faile
+FAIL (phone) SPC-ONLY SEVERE RISK (spc Day 2 MRGL at 29.12, -97.08; 2 alert answers rewritten, 1 severe alerts removed, 0 failed): Auto needs severe from the forecast only (cause: ["Severe storms: Marginal risk (1 of 5) · SPC Day 2 · Tomorrow"]; summary 'Auto · Severe storms + Radar') :: {"a":{"lat":29.120100599997876,"lon":-97.08066666666666,"what":"spc Day 2 MRGL"},"s":{"alertsState":"failed"
+FAIL (desktop) CRITICAL-ALERT REPLAY (synthetic: saved KMTR Tornado Warning moved to now, catastrophic tag; added to 2 answers): first in the strip 'Tornado Warning TORNADO EMERGENCY Covers this site · until Wed, Dec 2, 10:22 AM PST · NWS San Francisco CA Show on map · NWS bulletin'; urgent labels 2; rewrite failures 0 :: {"s":{"alertsState":"failed","auto":true,"scope":"venue","view":"outlook"
+FAIL (phone) CRITICAL-ALERT REPLAY (synthetic: saved KMTR Tornado Warning moved to now, catastrophic tag; added to 2 answers): first in the strip 'Tornado WarningTornado EmergencyCovers this site · until Wed, Dec 2, 10:22 AM PST · NWS San Francisco CAShow on map · NWS bulletin'; urgent labels 2; rewrite failures 0 :: {"s":{"alertsState":"failed","auto":true,"scope":"venue","view":"outlook","nee
+12 of 18 passed
+=== auto exit 1
+=== fire-hydro
+6 of 6 passed
+=== fire-hydro exit 0
+=== md
+FAIL (desktop) live Auto, bulletin read (heavy snow): topic unavailable · drawn true · Auto true · severe need false · Auto's severe sources (SPC outlook, storm reports): day1 off, reports off · headline 'Venue status not confirmed' :: {"before":{"auto":true,"severe":true,"need":{"severe":false,"flood":false,"tropical":false,"fire":false,"smoke":false},"sevFeeds":"day1 off, reports off","why"
+FAIL (phone) live Auto, bulletin read (heavy snow): topic unavailable · drawn true · Auto true · severe need false · Auto's severe sources (SPC outlook, storm reports): day1 off, reports off · headline 'Venue status not confirmed' :: {"before":{"auto":true,"severe":true,"need":{"severe":false,"flood":false,"tropical":false,"fire":false,"smoke":false},"sevFeeds":"day1 off, reports off","why":{
+10 of 12 passed
+=== md exit 1
+=== pns
+16 of 16 passed
+=== pns exit 0
+=== scenario
+70 of 70 captured; stack broken in 0; errors in 0
+=== scenario exit 0
