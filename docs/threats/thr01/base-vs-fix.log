@@ -1,0 +1,40 @@
+=== base auto
+FAIL (desktop) WPC-ONLY RAINFALL RISK (ero Day 2 MRGL at 32.19, -97.46; 2 alert answers rewritten, 21 flood alerts removed, 0 failed): Auto needs flood from the forecast only (cause: ["Excessive rainfall: Marginal (1 of 4) · WPC Day 2 · Tomorrow"]; summary 'Auto · Flooding + Radar') :: {"a":{"lat
+FAIL (phone) WPC-ONLY RAINFALL RISK (ero Day 2 MRGL at 32.19, -97.46; 2 alert answers rewritten, 21 flood alerts removed, 0 failed): Auto needs flood from the forecast only (cause: ["Excessive rainfall: Marginal (1 of 4) · WPC Day 2 · Tomorrow"]; summary 'Auto · Flooding + Radar') :: {"a":{"lat":
+FAIL (desktop) SPC-ONLY SEVERE RISK (spc Day 2 MRGL at 29.12, -97.08; 2 alert answers rewritten, 0 severe alerts removed, 0 failed): Auto needs severe from the forecast only (cause: ["Severe storms: Marginal risk (1 of 5) · SPC Day 2 · Tomorrow"]; summary 'Auto · Severe storms + Radar') :: {"a":{
+FAIL (phone) SPC-ONLY SEVERE RISK (spc Day 2 MRGL at 29.12, -97.08; 2 alert answers rewritten, 0 severe alerts removed, 0 failed): Auto needs severe from the forecast only (cause: ["Severe storms: Marginal risk (1 of 5) · SPC Day 2 · Tomorrow"]; summary 'Auto · Severe storms + Radar') :: {"a":{"l
+FAIL (desktop) CRITICAL-ALERT REPLAY (synthetic: saved KMTR Tornado Warning moved to now, catastrophic tag; added to 2 answers): first in the strip 'Tornado Warning TORNADO EMERGENCY Covers this site · until Wed, Dec 2, 10:42 AM PST · NWS San Francisco CA Show on map · NWS bulletin'; urgent label
+FAIL (phone) CRITICAL-ALERT REPLAY (synthetic: saved KMTR Tornado Warning moved to now, catastrophic tag; added to 2 answers): first in the strip 'Tornado WarningTornado EmergencyCovers this site · until Wed, Dec 2, 10:42 AM PST · NWS San Francisco CAShow on map · NWS bulletin'; urgent labels 2; 
+12 of 18 passed
+=== base auto exit 1
+=== base md
+FAIL (desktop) live Auto, bulletin read (heavy snow): topic unavailable · drawn true · Auto true · severe need false · Auto's severe sources (SPC outlook, storm reports): day1 off, reports off · headline 'Venue status not confirmed' :: {"before":{"auto":true,"severe":true,"need":{"severe":false
+FAIL (phone) live Auto, bulletin read (heavy snow): topic unavailable · drawn true · Auto true · severe need false · Auto's severe sources (SPC outlook, storm reports): day1 off, reports off · headline 'Venue status not confirmed' :: {"before":{"auto":true,"severe":true,"need":{"severe":false,"
+10 of 12 passed
+=== base md exit 1
+=== base heat-cold
+8 of 8 passed
+=== base heat-cold exit 0
+=== base gauge-failure
+6 of 6 passed
+=== base gauge-failure exit 0
+=== fix auto
+FAIL (desktop) WPC-ONLY RAINFALL RISK (ero Day 2 MRGL at 32.19, -97.46; 2 alert answers rewritten, 21 flood alerts removed, 0 failed): Auto needs flood from the forecast only (cause: ["Excessive rainfall: Marginal (1 of 4) · WPC Day 2 · Tomorrow"]; summary 'Auto · Flooding + Radar') :: {"a":{"lat
+FAIL (phone) WPC-ONLY RAINFALL RISK (ero Day 2 MRGL at 32.19, -97.46; 2 alert answers rewritten, 21 flood alerts removed, 0 failed): Auto needs flood from the forecast only (cause: ["Excessive rainfall: Marginal (1 of 4) · WPC Day 2 · Tomorrow"]; summary 'Auto · Flooding + Radar') :: {"a":{"lat":
+FAIL (desktop) SPC-ONLY SEVERE RISK (spc Day 2 MRGL at 29.12, -97.08; 2 alert answers rewritten, 0 severe alerts removed, 0 failed): Auto needs severe from the forecast only (cause: ["Severe storms: Marginal risk (1 of 5) · SPC Day 2 · Tomorrow"]; summary 'Auto · Severe storms + Radar') :: {"a":{
+FAIL (phone) SPC-ONLY SEVERE RISK (spc Day 2 MRGL at 29.12, -97.08; 2 alert answers rewritten, 0 severe alerts removed, 0 failed): Auto needs severe from the forecast only (cause: ["Severe storms: Marginal risk (1 of 5) · SPC Day 2 · Tomorrow"]; summary 'Auto · Severe storms + Radar') :: {"a":{"l
+FAIL (desktop) CRITICAL-ALERT REPLAY (synthetic: saved KMTR Tornado Warning moved to now, catastrophic tag; added to 2 answers): first in the strip 'Tornado Warning TORNADO EMERGENCY Covers this site · until Wed, Dec 2, 10:55 AM PST · NWS San Francisco CA Show on map · NWS bulletin'; urgent label
+FAIL (phone) CRITICAL-ALERT REPLAY (synthetic: saved KMTR Tornado Warning moved to now, catastrophic tag; added to 2 answers): first in the strip 'Tornado WarningTornado EmergencyCovers this site · until Wed, Dec 2, 10:55 AM PST · NWS San Francisco CAShow on map · NWS bulletin'; urgent labels 2; 
+12 of 18 passed
+=== fix auto exit 1
+=== fix md
+FAIL (desktop) live Auto, bulletin read (heavy snow): topic unavailable · drawn true · Auto true · severe need false · Auto's severe sources (SPC outlook, storm reports): day1 off, reports off · headline 'Venue status not confirmed' :: {"before":{"auto":true,"severe":true,"need":{"severe":false
+FAIL (phone) live Auto, bulletin read (heavy snow): topic unavailable · drawn true · Auto true · severe need false · Auto's severe sources (SPC outlook, storm reports): day1 off, reports off · headline 'Venue status not confirmed' :: {"before":{"auto":true,"severe":true,"need":{"severe":false,"
+10 of 12 passed
+=== fix md exit 1
+=== fix heat-cold
+8 of 8 passed
+=== fix heat-cold exit 0
+=== fix gauge-failure
+6 of 6 passed
+=== fix gauge-failure exit 0
