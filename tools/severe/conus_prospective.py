@@ -161,6 +161,8 @@ def ledger(a):
                          "lagged_candidates": lag, "lagged_detail": (m.get("lagged_candidates") or {}).get("detail")})
         else:
             rows.append({"issue_date": str(d), "status": "missed" if now >= cutoff else "pending", "generated_at": None})
+    from missed_day import annotate_ledger  # NAD-01a: carry a saved blocker's reason into every ledger rewrite
+    rows = annotate_ledger(rows, a.archive)
     (a.archive / "ledger.json").write_text(json.dumps(rows, indent=1) + "\n")
     counts = {s: sum(r["status"] == s for r in rows) for s in ("on_time", "late", "missed", "pending")}
     counts["lagged_candidates_ok"] = sum(r.get("lagged_candidates") == "ok" for r in rows)
