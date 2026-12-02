@@ -84,5 +84,72 @@ class MissedDay(unittest.TestCase):
                          ["hrrr.20261201/conus/hrrr.t12z.wrfsfcf48.grib2", "hrrr.20261201/conus/hrrr.t12z.wrfsfcf48.grib2.idx"])
 
 
+class FrozenRules(unittest.TestCase):
+    """Round 3 review: the prototype against the frozen 15:10 input cutoff, the publication deadline and the record rule."""
+
+    def test_late_hrrr_after_1510_gives_on_time_record_but_unpaired_lagged_arms(self):
+        import numpy as np
+        import conus_hrrr_lag as L
+        import conus_prospective as C
+        self.assertEqual(L.CUTOFF_UTC, (15, 10))  # frozen lagged-input cutoff
+        # HRRR f48 appears at 15:35; the bounded retry finds it at the 15:38 poll.
+        clock = Clock(datetime(2026, 12, 1, 15, 23, tzinfo=UTC))
+        ready_at = datetime(2026, 12, 1, 15, 35, tzinfo=UTC)
+        status, _ = M.wait_for_hrrr(date(2026, 12, 1), lambda d: [] if clock.now() >= ready_at else ["f48"], clock.now, clock.sleep)
+        self.assertEqual(status, "ready")
+        # Frozen record rule (conus_prospective.record): on_time = generated before valid start (12Z D+1).
+        generated = clock.now() + timedelta(minutes=5)
+        self.assertLess(generated, M.record_cutoff(date(2026, 12, 1)))
+        # Lagged arms: a 12Z listing at 15:35 > 15:10 is 'listed_after_cutoff', and lagged_candidates writes NaN.
+        orig = L.live_lag
+        L.live_lag = lambda d, c: ({"date": d, "status": "listed_after_cutoff", "runs": {"12z": {"latest_listed": "2026-12-01T15:35:00Z",
+                                    "listed_before_cutoff": False}}}, None, None)
+        try:
+            keep = np.ones(5, bool)
+            arrays, meta = C.lagged_candidates("2026-12-01", np.zeros((5, 3)), np.zeros((5, 2)), keep)
+        finally:
+            L.live_lag = orig
+        if meta["status"] != "not_frozen":
+            self.assertEqual(meta["status"], "listed_after_cutoff")
+        self.assertTrue(all(np.isnan(a).all() for a in arrays.values()))
+
+    def test_rrfs_cycles_judged_on_their_own_1510_cutoff_for_today(self):
+        import conus_rrfs as R
+        self.assertEqual(R.CUTOFF_UTC, (15, 10))
+        today = M.rrfs_collection_date(datetime(2026, 12, 1, 15, 23, tzinfo=UTC)).isoformat()
+        keys = lambda cyc: [f"rrfs.20261201/{cyc:02d}/rrfs.t{cyc:02d}z.2dfld.3km.f{f:03d}.conus.grib2{s}"  # noqa: E731
+                            for f in range(R.RUNS[cyc], R.RUNS[cyc] + R.HOURS + 1) for s in ("", ".idx")]
+        orig = R.listing
+        try:
+            R.listing = lambda day, cyc: {k: ("2026-12-01T15:40:00.000Z" if cyc == 12 else "2026-12-01T08:20:00.000Z") for k in keys(cyc)}
+            st12, arr12 = R.collect_cycle(today, 12, None, {})
+            self.assertEqual(st12["status"], "listed_after_cutoff")  # late 12Z: not collected, reason recorded
+            self.assertIsNone(arr12)
+            R.listing = lambda day, cyc: {}
+            st06, _ = R.collect_cycle(today, 6, None, {})
+            self.assertEqual(st06["status"], "missing")
+        finally:
+            R.listing = orig
+
+    def test_no_retrospective_on_time_relabel(self):
+        import argparse
+        import conus_prospective as C
+        with tempfile.TemporaryDirectory() as tmp:
+            arch = Path(tmp)
+            (arch / "forecasts").mkdir()
+            # 2026-11-24: a record generated after its cutoff stays 'late'; 2026-11-25: no record stays 'missed'.
+            (arch / "forecasts/2026-11-24.json").write_text(json.dumps({"on_time": False, "generated_at": "2026-11-25T13:00:00+00:00"}))
+            M.write_blocker(arch, date(2026, 11, 24), {"reason": "x"})
+            M.write_blocker(arch, date(2026, 11, 25), {"reason": "12Z HRRR incomplete"})
+            rows = C.ledger(argparse.Namespace(archive=arch, now=date(2026, 11, 26)))
+            rows = M.annotate_ledger(rows, arch)
+            by = {r["issue_date"]: r for r in rows}
+            self.assertEqual(by["2026-11-24"]["status"], "late")
+            self.assertNotIn("reason", by["2026-11-24"])
+            self.assertEqual(by["2026-11-25"]["status"], "missed")
+            self.assertEqual(by["2026-11-25"]["reason"], "12Z HRRR incomplete")
+            self.assertFalse((arch / "forecasts/2026-11-25.json").exists())  # nothing is back-filled
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
