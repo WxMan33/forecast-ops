@@ -34,8 +34,8 @@ Surfaces still deciding their own wording, found by a sweep of the "No …" lite
 | Day 3 outlook (Day panel, Day line, national headline "No severe risk") | `olUnknown(3)` | Covered by the rule in code since this round, but **untested** for expired / stale / missing |
 | WPC excessive rainfall (Day panel "No excessive rainfall area at the venue", list "No excessive rainfall areas") | source `current`/`empty` | An expired ERO now counts as stale-expired, but the wording says "WPC source unavailable" instead of "valid time ended"; stale-positive is unworded |
 | Winter (WSSI-P headline) | map-service error or stale → "Not confirmed" | In live mode the fallback reads "No winter outlook **in this sample**"; there are no expired or stale-positive cases, and the venue chance line ("under 30% for any level") has no source-state check |
-| National map summary ("No active alerts …", "Nothing active for the layers on") | `activeKnown()` | Passed the Phase 3 feed-failure test; needs stale (last known), expired-warning and missing-state cases on desktop and phone |
-| Fire Days 3–8, fire list "No areas." | `na` / SPC phrase | Expired and stale cases |
+| National map summary ("No active alerts …", "Nothing active for the layers on") | `activeKnown()` | Passed the Phase 3 feed-failure test; needs stale (last known), expired-warning and missing-state cases on desktop and phone; the review (7358336155) asks to keep the **missing and stale input** cases explicitly |
+| Fire outlook list, all days ("No areas." under "Outlook areas · Day N") and Fire Days 3–8 | `na` or the SPC phrase only; **"No areas." is unguarded**: shown for any state that is not `na` and has no SPC phrase, including failed, stale, expired and missing (review 7358336155) | Route through `sayNone`; cases for not responding, 503, expired, stale and missing |
 
 **Synthetic regression matrix** (each cell: desktop + 390 px phone; TEST REPLAY fixtures; failure injected by route abort / 503 / clock shift / state removal):
 
@@ -47,7 +47,7 @@ Surfaces still deciding their own wording, found by a sweep of the "No …" lite
 | WPC ERO Days 1–3 | b | b | b | b | b | b | b | b | b | b |
 | WPC WSSI-P (winter) | b | b | b | b | b | b | b | b | b | b |
 | National map line / panel | b | b | b | b | b (expired warning) | b | b | b | b | b |
-| Fire Days 3–8 | b | b | b | b | b | b | b | — | b | b |
+| Fire outlook list ("No areas.") and Fire Days 3–8 | b | b | b | b | b | b | b | b | b | b |
 
 ✅ R3 = covered by `tools/threats-false-clear-check.js` now; b = to add in THR-01b; — = not applicable.
 
