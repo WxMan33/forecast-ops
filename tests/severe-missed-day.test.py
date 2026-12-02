@@ -270,7 +270,8 @@ class EndToEndLedger(unittest.TestCase):
             for extra in ("research/severe/conus-v1/frozen", "research/severe/conus-v1/hrrr-lag/frozen"):
                 if (ROOT / extra).exists():
                     shutil.copytree(ROOT / extra, Path(tmp) / "repo" / extra)
-            if patched:
+            wired = "annotate_ledger" in (tools / "conus_prospective.py").read_text()  # already activated?
+            if patched and not wired:
                 subprocess.run(["git", "apply", str(ROOT / "research/severe/conus-v1/prospective/proposed/conus_prospective-ledger.patch")],
                                cwd=Path(tmp) / "repo", check=True)
             res = subprocess.run([sys.executable, "-c", E2E_SCRIPT, str(Path(tmp) / "archive")], cwd=tmp, capture_output=True,
@@ -297,11 +298,16 @@ class EndToEndLedger(unittest.TestCase):
         self.assertEqual(o["current"], o["prospective_score"])  # the scoring job's rewrite keeps the reason
         self.assertTrue(o["fallback_record_unchanged"])
 
-    def test_without_patch_the_reason_is_lost(self):
+    def test_live_code_behaviour(self):
+        """Before activation the live ledger drops the reason (the gap flagged in review); after activation the live
+        ledger itself must carry it. Works on either side of the switch."""
         o = self.run_e2e(patched=False)
         D = o["dates"]["D"]
-        self.assertEqual(o["blocker"][D]["ended_by"], "retry_window")  # the blocker JSON is saved...
-        self.assertNotIn("reason", o["prospective_score"][D])           # ...but the live ledger drops it (the gap flagged in review)
+        self.assertEqual(o["blocker"][D]["ended_by"], "retry_window")  # the blocker JSON is saved either way
+        if "annotate_ledger" in (ROOT / "tools/severe/conus_prospective.py").read_text():
+            self.assertEqual(o["prospective_score"][D]["reason"], o["blocker"][D]["reason"])  # activated: carried
+        else:
+            self.assertNotIn("reason", o["prospective_score"][D])  # not activated: dropped
 
 
 class IssuanceAudit(unittest.TestCase):
