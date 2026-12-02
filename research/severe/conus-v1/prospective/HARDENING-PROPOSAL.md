@@ -40,3 +40,30 @@ Status: the prototype is committed and tested, but **not wired into any workflow
 - The next three daily runs each produce an on-time record and both RRFS cycles, or a missed day with an explicit reason.
 - Preliminary score tables stay identical to before.
 - No change on `main`, to the live feed, the publisher, the registry or the regional collector.
+
+## Round 4 refinements (review only; still not wired)
+The review-only workflow is [`proposed/severe-conus-preview.yml`](proposed/severe-conus-preview.yml). It sits outside `.github/workflows`, so it is never run. Diff it against the live file.
+
+- **Date bound once per run:** `plan` outputs `issue_date` (`date -u +%F`, evaluated once).
+  - `current` and `rrfs-collect` use only that value, never their own clock.
+  - Test: a run that starts at 23:58 UTC with later jobs after midnight still uses one date. A retry started after that date's 18:00 deadline stops at once and says so.
+- **Retry exhaustion vs deadline:** `wait_for_hrrr` returns one of:
+  - `ready`;
+  - `retry_exhausted`: our own 30-minute budget ran out before any frozen deadline;
+  - `deadline_reached`: the 18:00 UTC publication deadline, or the 12Z D+1 record cutoff, ended it.
+
+  The blocker records `ended_by`.
+- **Independent RRFS:** in the proposed file, `rrfs-collect` has `needs: plan` and `if: needs.plan.result == 'success'`, and no longer reads the `current` artifact. It runs when `current` fails, is skipped, or is still retrying.
+  - Each RRFS cycle is still judged on its own 15:10 listing cutoff. Tested with the real `conus_rrfs.collect_cycle`.
+- **Blocker persistence:**
+  - a blocker is never overwritten, so the first explanation survives later runs;
+  - the `current` commit step is `if: always()`, so a blocker is committed even when the build step fails.
+- **Dec 1 replay (actual S3 listing metadata, read-only):** the 12Z HRRR f24–f48 completed listing at **15:34:10 UTC**, against a usual 13:46–13:57.
+  - A retry starting at about 15:23 finds it at the 15:38 poll. That gives an on-time base record, with lagged arms NaN because the listing came after 15:10 (an unpaired day).
+- **Actions minutes, measured from 8 recent daily runs:** each run uses 8.7–15.4 runner-minutes in total; `current` takes 1.5–4.5 min and `rrfs-collect` 0.7–6.3 min.
+  - **Normal day:** about +0.1 min for one S3 listing check. `rrfs-collect` no longer downloads the `current` artifact.
+  - **Late day:** the retry adds wall-clock wait inside `current`, up to 30 min. Dec 1 would have added about 15 min.
+  - **Worst case:** +30 min per day.
+  - **Observed rate:** 1 late day in 9, which is roughly +2 min per day on average.
+  - **Cost:** `WxMan33/forecast-ops` is a public repository, where standard GitHub-hosted runner minutes are not billed.
+- **Tests:** `tests/severe-missed-day.test.py`, 14 of 14 passing. The prelim scorecard regenerates byte-identical.

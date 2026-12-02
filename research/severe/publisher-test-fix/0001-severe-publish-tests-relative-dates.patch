@@ -1,0 +1,123 @@
+From 53e295ab230830cc0c6b60ab028da180232b4af2 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 2 Dec 2026 17:24:41 +0000
+Subject: [PATCH] Severe publish tests: derive candidate dates from the seeded
+ feed (fixes 5 failures blocking FOP #115)
+
+The five Publishers tests seed each case's remote with this checkout's live feed and then published candidates
+with fixed dates (2026-11-18/19). Once the live feed passed those dates, the publisher's no-older-run guard
+correctly refused them ("A newer Day 1 run is already published"), so all five failed on main and on #115.
+Candidates are now dated one and two days after the newest seeded run. Test-only: publish_feed.sh,
+export_daily.py and the registry are unchanged.
+
+Evidence: on a detached checkout of #115's head (e7a07284, feed at 2026-12-01) the unpatched test fails
+(5 failures, 1 error) and the patched test passes (5/5 OK, 85 s). On this branch (feed at 2026-11-19) the patched
+tests pass individually; the full class run needs more local disk than the sandbox has (each case copies the
+2.4 GB research checkout).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuwsTcZd4j5boEScEJHSkm
+---
+ tests/severe-publish.test.py | 31 +++++++++++++++++++------------
+ 1 file changed, 19 insertions(+), 12 deletions(-)
+
+diff --git a/tests/severe-publish.test.py b/tests/severe-publish.test.py
+index b6957976..3e7c8ee3 100644
+--- a/tests/severe-publish.test.py
++++ b/tests/severe-publish.test.py
+@@ -14,6 +14,7 @@ import subprocess
+ import sys
+ import tempfile
+ import unittest
++from datetime import datetime, timedelta
+ from pathlib import Path
+ 
+ import numpy as np
+@@ -75,9 +76,15 @@ class Publishers(unittest.TestCase):
+     @classmethod
+     def setUpClass(cls):
+         cls.work = Path(tempfile.mkdtemp(prefix="severe-publish-"))
++        # Candidates must be newer than the feed each case seeds from this checkout, or the publisher's
++        # no-older-run guard (correctly) refuses them. Derive their dates from that feed rather than fixing
++        # calendar dates, which went stale once the live feed passed them.
++        latest = max(datetime.fromisoformat(json.loads((ROOT / FEED / f"day{d}.json").read_text())["model_init_time"])
++                     for d in (1, 2)).date()
++        cls.d0, cls.d1 = ((latest + timedelta(days=k)).isoformat() for k in (1, 2))
+         cls.candidates = {
+             (date, day): candidate(cls.work / f"candidate-{date}-day{day}", date, day, seed)
+-            for seed, (date, day) in enumerate([("2026-11-18", 1), ("2026-11-18", 2), ("2026-11-19", 1)])}
++            for seed, (date, day) in enumerate([(cls.d0, 1), (cls.d0, 2), (cls.d1, 1)])}
+ 
+     @classmethod
+     def tearDownClass(cls):
+@@ -150,17 +157,17 @@ class Publishers(unittest.TestCase):
+ 
+     def test_rejected_push_recovers_both_forecasts_and_unrelated_change(self):
+         # B (Day 2) and an unrelated commit both land while A (Day 1) is between commit and push.
+-        b_cmd = (f"bash tools/severe/publish_feed.sh --source {self.candidates[('2026-11-18', 2)]} --model {MODEL} "
++        b_cmd = (f"bash tools/severe/publish_feed.sh --source {self.candidates[(self.d0, 2)]} --model {MODEL} "
+                  f"--branch main --retry-delay 0 --report {self.case}/report-b.json")
+         hook = (f"if [ \"$PUBLISH_ATTEMPT\" = 1 ]; then (cd {self.clones['b']} && env -u PUBLISH_BEFORE_PUSH {b_cmd}) "
+                 f"&& ({self.unrelated_commit_hook(1)}); fi")
+-        result, report = self.publish("a", ("2026-11-18", 1), hook)
++        result, report = self.publish("a", (self.d0, 1), hook)
+         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+         self.assertEqual([a["result"] for a in report["attempts"]], ["push_rejected", "pushed"])
+         self.assertIn("rejected; retrying", result.stdout)
+         b = json.loads((self.case / "report-b.json").read_text())
+         self.assertEqual([a["result"] for a in b["attempts"]], ["pushed"])
+-        self.assert_published({1: "2026-11-18T06:00:00+00:00", 2: "2026-11-18T12:00:00+00:00"})
++        self.assert_published({1: f"{self.d0}T06:00:00+00:00", 2: f"{self.d0}T12:00:00+00:00"})
+         self.assertEqual(self.tip("feeds/unrelated-test-change.txt").read_text(), "1\n")
+         log = git(self.case / "check", "log", "--format=%s", "main").splitlines()
+         self.assertEqual(log[:3], ["data: update audited daily severe research feed", "unrelated",
+@@ -172,7 +179,7 @@ class Publishers(unittest.TestCase):
+     def test_truly_simultaneous_publishers(self):
+         env = {k: v for k, v in os.environ.items() if k != "PUBLISH_BEFORE_PUSH"}
+         procs = []
+-        for clone, key in (("a", ("2026-11-18", 1)), ("b", ("2026-11-18", 2))):
++        for clone, key in (("a", (self.d0, 1)), ("b", (self.d0, 2))):
+             procs.append(subprocess.Popen(
+                 ["bash", "tools/severe/publish_feed.sh", "--source", str(self.candidates[key]), "--model", MODEL,
+                  "--branch", "main", "--retry-delay", "1", "--report", str(self.case / f"sim-{clone}.json")],
+@@ -180,21 +187,21 @@ class Publishers(unittest.TestCase):
+         for proc in procs:
+             output = proc.communicate(timeout=300)[0]
+             self.assertEqual(proc.returncode, 0, output)
+-        self.assert_published({1: "2026-11-18T06:00:00+00:00", 2: "2026-11-18T12:00:00+00:00"})
++        self.assert_published({1: f"{self.d0}T06:00:00+00:00", 2: f"{self.d0}T12:00:00+00:00"})
+ 
+     def test_newer_run_published_during_race_is_not_replaced(self):
+         # While A holds the 18th, a later run for the 19th is published. A's retry must refuse.
+         hook = (f"if [ \"$PUBLISH_ATTEMPT\" = 1 ]; then cd {self.clones['b']} && env -u PUBLISH_BEFORE_PUSH "
+-                f"bash tools/severe/publish_feed.sh --source {self.candidates[('2026-11-19', 1)]} --model {MODEL} "
++                f"bash tools/severe/publish_feed.sh --source {self.candidates[(self.d1, 1)]} --model {MODEL} "
+                 f"--branch main --retry-delay 0; fi")
+-        result, report = self.publish("a", ("2026-11-18", 1), hook)
++        result, report = self.publish("a", (self.d0, 1), hook)
+         self.assertEqual(result.returncode, 1)
+         self.assertEqual([a["result"] for a in report["attempts"]], ["push_rejected", "export_refused"])
+         self.assertIn("::error::Export refused", result.stdout)
+-        self.assert_published({1: "2026-11-19T06:00:00+00:00", 2: self.seed_day[2]["model_init_time"]})
++        self.assert_published({1: f"{self.d1}T06:00:00+00:00", 2: self.seed_day[2]["model_init_time"]})
+ 
+     def test_exhausted_retries_fail_loudly_and_leave_remote_consistent(self):
+-        result, report = self.publish("a", ("2026-11-18", 1), self.unrelated_commit_hook(3), attempts=3)
++        result, report = self.publish("a", (self.d0, 1), self.unrelated_commit_hook(3), attempts=3)
+         self.assertEqual(result.returncode, 1)
+         self.assertEqual(report["outcome"], "failed")
+         self.assertEqual([a["result"] for a in report["attempts"]], ["push_rejected"] * 3)
+@@ -203,8 +210,8 @@ class Publishers(unittest.TestCase):
+         self.assertEqual(self.tip("feeds/unrelated-test-change.txt").read_text(), "1\n2\n3\n")
+ 
+     def test_republishing_same_run_is_a_no_op(self):
+-        self.assertEqual(self.publish("a", ("2026-11-18", 1))[0].returncode, 0)
+-        result, report = self.publish("b", ("2026-11-18", 1))
++        self.assertEqual(self.publish("a", (self.d0, 1))[0].returncode, 0)
++        result, report = self.publish("b", (self.d0, 1))
+         self.assertEqual(result.returncode, 0)
+         self.assertEqual(report["outcome"], "already_current")
+ 
+-- 
+2.43.0
+

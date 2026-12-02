@@ -28,10 +28,10 @@ class Clock:
 class MissedDay(unittest.TestCase):
     def test_rrfs_date_is_independent_of_hrrr_fallback(self):
         # 2026-12-01 15:23 UTC: HRRR "auto" fell back to 2026-11-30; RRFS must still collect 2026-12-01.
-        now = datetime(2026, 12, 1, 15, 23, tzinfo=UTC)
+        bound = M.bound_issue_date(datetime(2026, 12, 1, 15, 14, tzinfo=UTC))
         hrrr_fallback_date = date(2026, 11, 30)
-        self.assertEqual(M.rrfs_collection_date(now), date(2026, 12, 1))
-        self.assertNotEqual(M.rrfs_collection_date(now), hrrr_fallback_date)
+        self.assertEqual(M.rrfs_collection_date(bound), date(2026, 12, 1))
+        self.assertNotEqual(M.rrfs_collection_date(bound), hrrr_fallback_date)
 
     def test_missing_hrrr_file_appears_within_retry(self):
         clock = Clock(datetime(2026, 12, 1, 15, 23, tzinfo=UTC))
@@ -46,9 +46,10 @@ class MissedDay(unittest.TestCase):
         clock = Clock(datetime(2026, 12, 1, 15, 23, tzinfo=UTC))
         check = lambda d: ["hrrr.20261201/conus/hrrr.t12z.wrfsfcf48.grib2"]  # noqa: E731
         status, detail = M.wait_for_hrrr(date(2026, 12, 1), check, clock.now, clock.sleep)
-        self.assertEqual(status, "missed")
+        self.assertEqual(status, "retry_exhausted")  # our 30-min budget, not a frozen deadline
+        self.assertEqual(detail["ended_by"], "retry_window")
         self.assertIn("wrfsfcf48.grib2", detail["reason"])
-        self.assertIn("retry window ended 15:53 UTC", detail["reason"])
+        self.assertIn("retry budget ended the retry at 15:53 UTC", detail["reason"])
         self.assertLessEqual(clock.now(), datetime(2026, 12, 1, 15, 53, tzinfo=UTC))
 
     def test_retry_never_crosses_publication_deadline(self):
@@ -56,7 +57,8 @@ class MissedDay(unittest.TestCase):
         clock = Clock(datetime(2026, 12, 1, 17, 45, tzinfo=UTC))
         check = lambda d: ["x"]  # noqa: E731
         status, detail = M.wait_for_hrrr(date(2026, 12, 1), check, clock.now, clock.sleep)
-        self.assertEqual(status, "missed")
+        self.assertEqual(status, "deadline_reached")  # the frozen publication deadline ended it
+        self.assertEqual(detail["ended_by"], "publication_deadline")
         self.assertEqual(detail["deadline"], "2026-12-01T18:00:00+00:00")
         self.assertLessEqual(clock.now(), datetime(2026, 12, 1, 18, 0, tzinfo=UTC))
 
@@ -82,6 +84,64 @@ class MissedDay(unittest.TestCase):
         listed = {f"hrrr.20261201/conus/hrrr.t12z.wrfsfcf{f:02d}.grib2{s}": 1 for f in range(24, 48) for s in ("", ".idx")}
         self.assertEqual(M.hrrr_missing(date(2026, 12, 1), listing=lambda day: listed),
                          ["hrrr.20261201/conus/hrrr.t12z.wrfsfcf48.grib2", "hrrr.20261201/conus/hrrr.t12z.wrfsfcf48.grib2.idx"])
+
+
+class Round4(unittest.TestCase):
+    """Round 4 review points: date binding, retry vs deadline, independent RRFS, blocker persistence, Dec 1 replay."""
+
+    def test_date_bound_once_survives_midnight(self):
+        # The run starts 23:58 UTC on Dec 1; its later jobs execute after midnight. Everything uses the bound date.
+        bound = M.bound_issue_date(datetime(2026, 12, 1, 23, 58, tzinfo=UTC))
+        later = Clock(datetime(2026, 12, 2, 0, 3, tzinfo=UTC))
+        self.assertEqual(bound, date(2026, 12, 1))
+        self.assertEqual(M.rrfs_collection_date(bound), date(2026, 12, 1))
+        status, detail = M.wait_for_hrrr(bound, lambda d: ["x"], later.now, later.sleep)
+        # The retry for Dec 1 started after Dec 1's 18:00 publication deadline: it stops at once and says so.
+        self.assertEqual(status, "deadline_reached")
+        self.assertEqual(detail["ended_by"], "publication_deadline")
+        self.assertEqual(len(detail["polls"]), 1)
+
+    def test_dec1_replay_with_actual_listing_times(self):
+        # Actual S3 listing (read-only metadata): Dec 1 12Z HRRR f24-f48 complete at 15:34:10 UTC; the run started ~15:23.
+        clock = Clock(datetime(2026, 12, 1, 15, 23, tzinfo=UTC))
+        complete = datetime(2026, 12, 1, 15, 34, 10, tzinfo=UTC)
+        status, detail = M.wait_for_hrrr(date(2026, 12, 1), lambda d: [] if clock.now() >= complete else ["f47"], clock.now, clock.sleep)
+        self.assertEqual(status, "ready")
+        self.assertEqual(detail["polls"][-1]["at"], "2026-12-01T15:38:00+00:00")
+        self.assertGreater(complete, datetime(2026, 12, 1, 15, 10, tzinfo=UTC))  # lagged arms would be NaN (after 15:10)
+
+    def test_blocker_persists_and_is_never_overwritten(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = M.write_blocker(tmp, date(2026, 12, 1), {"reason": "first", "ended_by": "retry_window"})
+            M.write_blocker(tmp, date(2026, 12, 1), {"reason": "second"})
+            rec = json.loads(p.read_text())
+            self.assertEqual(rec["reason"], "first")
+            self.assertEqual(rec["ended_by"], "retry_window")
+
+    def test_proposed_workflow_structure(self):
+        import yaml
+        wf = yaml.safe_load((ROOT / "research/severe/conus-v1/prospective/proposed/severe-conus-preview.yml").read_text())
+        live = yaml.safe_load((ROOT / ".github/workflows/severe-conus-preview.yml").read_text())
+        jobs = wf["jobs"]
+        self.assertIn("issue_date", jobs["plan"]["outputs"])
+        rr = jobs["rrfs-collect"]
+        self.assertEqual(rr["needs"], "plan")  # independent of current: runs if current fails, is skipped or still retrying
+        self.assertIn("needs.plan.result == 'success'", rr["if"])
+        rr_text = json.dumps(rr)
+        self.assertIn("needs.plan.outputs.issue_date", rr_text)
+        self.assertNotIn("current-*.json", rr_text)
+        self.assertNotIn("date -u", rr_text)  # no job-local clock
+        cur = json.dumps(jobs["current"])
+        self.assertIn("needs.plan.outputs.issue_date", cur)
+        self.assertIn("wait_for_hrrr", cur)
+        self.assertIn("write_blocker", cur)
+        commit = next(st for st in jobs["current"]["steps"] if st.get("name", "").startswith("Commit the prospective record"))
+        self.assertEqual(commit.get("if"), "always()")
+        self.assertGreaterEqual(jobs["current"]["timeout-minutes"], M.RETRY_MINUTES + 15)  # retry fits the job timeout
+        # Everything else is unchanged from the live workflow.
+        self.assertEqual(set(jobs), set(live["jobs"]))
+        for name in ("reports", "build", "prospective-score"):
+            self.assertEqual(jobs[name], live["jobs"][name])
 
 
 class FrozenRules(unittest.TestCase):
@@ -116,7 +176,7 @@ class FrozenRules(unittest.TestCase):
     def test_rrfs_cycles_judged_on_their_own_1510_cutoff_for_today(self):
         import conus_rrfs as R
         self.assertEqual(R.CUTOFF_UTC, (15, 10))
-        today = M.rrfs_collection_date(datetime(2026, 12, 1, 15, 23, tzinfo=UTC)).isoformat()
+        today = M.rrfs_collection_date(M.bound_issue_date(datetime(2026, 12, 1, 15, 14, tzinfo=UTC))).isoformat()
         keys = lambda cyc: [f"rrfs.20261201/{cyc:02d}/rrfs.t{cyc:02d}z.2dfld.3km.f{f:03d}.conus.grib2{s}"  # noqa: E731
                             for f in range(R.RUNS[cyc], R.RUNS[cyc] + R.HOURS + 1) for s in ("", ".idx")]
         orig = R.listing

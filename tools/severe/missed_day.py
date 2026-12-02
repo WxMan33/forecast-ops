@@ -27,9 +27,15 @@ PUBLICATION_DEADLINE_UTC = (18, 0)  # rrfs/TRAINING-VERIFICATION-PLAN.md issuanc
 HRRR_HOURS = range(24, 49)          # 12Z f24-f48: the Day 2 window
 
 
-def rrfs_collection_date(now):
-    """RRFS is collected for today's UTC issue date, whatever date the HRRR 'current' build fell back to."""
-    return now.astimezone(timezone.utc).date()
+def bound_issue_date(run_started_at):
+    """Bind the UTC issue date ONCE per scheduled run (in the plan job). Every later job and step uses this value,
+    never its own clock, so a run that crosses 00:00 UTC cannot split one issue date across two dates."""
+    return run_started_at.astimezone(timezone.utc).date()
+
+
+def rrfs_collection_date(bound_date):
+    """RRFS is collected for the run's bound issue date, whatever date the HRRR 'current' build fell back to."""
+    return bound_date
 
 
 def record_cutoff(issue_date):
@@ -37,9 +43,18 @@ def record_cutoff(issue_date):
     return datetime(issue_date.year, issue_date.month, issue_date.day, 12, tzinfo=timezone.utc) + timedelta(hours=24)
 
 
+def publication_deadline(issue_date):
+    return datetime(issue_date.year, issue_date.month, issue_date.day, *PUBLICATION_DEADLINE_UTC, tzinfo=timezone.utc)
+
+
+def retry_limits(issue_date, started_at, minutes=RETRY_MINUTES):
+    """The three bounds on the retry; the earliest one ends it."""
+    return {"retry_window": started_at + timedelta(minutes=minutes), "publication_deadline": publication_deadline(issue_date),
+            "record_cutoff": record_cutoff(issue_date)}
+
+
 def retry_deadline(issue_date, started_at, minutes=RETRY_MINUTES):
-    pub = datetime(issue_date.year, issue_date.month, issue_date.day, *PUBLICATION_DEADLINE_UTC, tzinfo=timezone.utc)
-    return min(started_at + timedelta(minutes=minutes), pub, record_cutoff(issue_date))
+    return min(retry_limits(issue_date, started_at, minutes).values())
 
 
 def hrrr_missing(issue_date, listing=None):
@@ -57,7 +72,8 @@ def wait_for_hrrr(issue_date, check, now_fn, sleep_fn, minutes=RETRY_MINUTES, po
     """Poll check(issue_date) -> list of missing objects until none are missing or the bounded deadline passes.
     Returns (status, detail): status "ready" or "missed"; detail records every poll."""
     started = now_fn()
-    deadline = retry_deadline(issue_date, started, minutes)
+    limits = retry_limits(issue_date, started, minutes)
+    ended_by, deadline = min(limits.items(), key=lambda kv: kv[1])
     polls = []
     while True:
         t = now_fn()
@@ -66,20 +82,29 @@ def wait_for_hrrr(issue_date, check, now_fn, sleep_fn, minutes=RETRY_MINUTES, po
         if not missing:
             return "ready", {"started_at": started.isoformat(), "deadline": deadline.isoformat(), "polls": polls}
         if t + timedelta(minutes=poll) > deadline:
-            return "missed", {"started_at": started.isoformat(), "deadline": deadline.isoformat(), "polls": polls,
-                              "reason": f"12Z HRRR incomplete at {t:%H:%M} UTC: {len(missing)} object(s) not listed "
-                                        f"(first: {missing[0]}); retry window ended {deadline:%H:%M} UTC"}
+            # "retry_exhausted": our own retry budget ran out before any frozen deadline;
+            # "deadline_reached": the publication deadline or the record cutoff ended the retry.
+            status = "retry_exhausted" if ended_by == "retry_window" else "deadline_reached"
+            what = {"retry_window": "retry budget", "publication_deadline": "publication deadline",
+                    "record_cutoff": "record cutoff"}[ended_by]
+            return status, {"started_at": started.isoformat(), "deadline": deadline.isoformat(), "ended_by": ended_by,
+                            "polls": polls,
+                            "reason": f"12Z HRRR incomplete at {t:%H:%M} UTC: {len(missing)} object(s) not listed "
+                                      f"(first: {missing[0]}); {what} ended the retry at {deadline:%H:%M} UTC"}
         sleep_fn(poll * 60)
 
 
 def blocker_record(issue_date, detail):
     return {"issue_date": issue_date.isoformat(), "status": "missed", "reason": detail.get("reason"),
+            "ended_by": detail.get("ended_by"),
             "retry": {k: detail[k] for k in ("started_at", "deadline", "polls") if k in detail},
             "note": "explains a missed day; never turns it into an on-time record"}
 
 
 def write_blocker(archive, issue_date, detail):
     p = Path(archive) / "blockers" / f"{issue_date.isoformat()}.json"
+    if p.exists():  # persisted, never overwritten: a later run cannot erase or rewrite the first explanation
+        return p
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(blocker_record(issue_date, detail), indent=1) + "\n")
     return p
