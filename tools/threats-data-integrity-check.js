@@ -21,7 +21,7 @@ const CASES = [
   ["reports", "SPC storm reports", /\/spc\/reports|climo\/reports/, `scenario=live&scope=venue&layers=severe&${CVG}`, /no (storm )?reports?/i, "abort"],
   ["wssi", "WPC winter outlook (WSSI)", /wpc_wssi_p/, `scenario=live&view=winter&scope=venue&layers=winter&${CVG}`, /no winter (impact|weather)|less than 5% chance|under 5%/i, "abort"],
   ["fire-outlook", "SPC fire weather outlook", /fire_wx/, `scenario=live&view=fire&scope=venue&layers=fire&${CVG}`, /no (critical |elevated )?fire (weather )?(risk|area)|no fire outlook area/i, "abort"],
-  ["nifc", "NIFC wildfires", /WFIGS/, `scenario=live&scope=venue&layers=fire&${CVG}`, /no (active )?(wild)?fires?\b/i, "abort"],
+  ["nifc", "NIFC wildfires", /WFIGS/, `scenario=live&scope=venue&layers=fire&${CVG}`, /no (active )?(wild)?fires?\b(?! weather)/i, "abort"], // "no active fire weather alerts" is about NWS alerts, not NIFC fires
   ["hms", "NOAA satellite smoke", /\/smoke\/hms|hms_smoke/, `scenario=live&scope=venue&layers=smoke&${CVG}`, /no smoke/i, "abort"],
   ["airnow", "AirNow monitors and forecast", /AirNow|Air%20Now/, `scenario=live&scope=venue&layers=smoke&${CVG}`, /aqi[^.]{0,20}good|no (air quality|aqi) (concern|alert)/i, "abort"],
   ["nhc", "NHC tropical", /NHC_tropical|nhc\.noaa/, `scenario=live&scope=venue&layers=tropical&${CVG}`, /no (tropical|storm|system)s?\b[^.]{0,30}(active|expected|threat)/i, "abort"],
