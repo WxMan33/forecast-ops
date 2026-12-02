@@ -90,15 +90,17 @@ async function run(b, dev, [key, surf, kind]) {
   await p.waitForTimeout(14000);
   if (staleish) { failNow = true; await p.clock.fastForward("03:00:00"); await p.waitForTimeout(9000); await p.evaluate(() => window.__threats.drawAll()); await p.waitForTimeout(1500); }
   const SRC = { d3: "day3", ero: "ero1", wssi: "wssip", nat: "alerts", fire: "fire1" }[surf];
-  await p.evaluate(([surf, kind, src]) => { const T = window.__threats; if (surf === "d3") T.S.view = "day3"; if (surf === "nat") { T.S.pin = null; T.S.scope = "national"; T.S.sel = null; T.S.point = null; } if (kind === "missing") delete T.data.state[src]; T.drawAll(); }, [surf, kind, SRC]);
-  await p.waitForTimeout(1500);
-  const r = await p.evaluate(() => { const T = window.__threats, body = document.getElementById("txPanelBody");
-    return { view: T.S.view, peek: ["txPeek1", "txPeek2"].map((i) => (document.getElementById(i) || {}).textContent || ""),
+  /* change the state and read the page in one synchronous step, so a live refresh cannot rebuild the state in between */
+  const r = await p.evaluate(([surf, kind, src]) => { const T = window.__threats;
+    if (surf === "d3") T.S.view = "day3"; if (surf === "nat") { T.S.pin = null; T.S.scope = "national"; T.S.sel = null; T.S.point = null; }
+    if (kind === "missing") delete T.data.state[src]; T.drawAll();
+    const body = document.getElementById("txPanelBody");
+    return { view: T.S.view, missingHeld: kind !== "missing" || !(src in T.data.state), peek: ["txPeek1", "txPeek2"].map((i) => (document.getElementById(i) || {}).textContent || ""),
       brief: ((body.querySelector(".px-brief") || {}).innerText || "").replace(/\s+/g, " "), text: body.innerText.replace(/\s+/g, " "),
       levels: ((body.querySelector(".px-wlv") || {}).innerText || "").replace(/\s+/g, " "),
       wdays: ((body.querySelector(".px-wdays") || {}).innerText || "").replace(/\s+/g, " "),
       notices: [...body.querySelectorAll(".px-notice")].map((e) => e.innerText.replace(/\s+/g, " ").slice(0, 200)),
-      drawErrors: (T.errors || []).map((e) => String(e.message || e).slice(0, 160)) }; });
+      drawErrors: (T.errors || []).map((e) => String(e.message || e).slice(0, 160)) }; }, [surf, kind, SRC]);
   await p.screenshot({ path: path.join(OUT, `${key}-${dev}.png`) }); await ctx.close();
   return { ...r, asked, errs };
 }

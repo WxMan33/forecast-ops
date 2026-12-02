@@ -1234,7 +1234,7 @@
   function notices() {
     const out = [];
     for (const k of ["alerts", "md"]) {
-      const s = data.state[k];
+      const s = data.state[k] || { kind: "unavailable" }; // a missing state entry is not known: treated as not responding
       if (s.kind === "unavailable") out.push(`<div class="px-notice"><b>${esc(SRC_NAME[k])}: status unknown.</b> The source has not responded since this page opened, so we can't say whether any are active. Other sources are still shown.</div>`);
       else if (s.kind === "stale") out.push(`<div class="px-notice"><b>${esc(SRC_NAME[k])}: last confirmed ${esc(t(data.sources[k].lastOk))}.</b> The source is not responding. Products from the last good check stay on the map as "last known" until their published expiration.</div>`);
     }
@@ -1532,7 +1532,8 @@
   /* collapsed phone sheet: two lines so a warning's expiration always survives */
   function peek() {
     if (avOnly() && !S.sel && !S.point) { const a = avSummary(); return [a.head, a.sub]; }
-    if (!S.pin && !S.sel && !S.point && !viewDay() && !winterView() && !fireView()) { const n = active().length; return ["National map", n ? n + " active · tap for the list" : !srcOn("alerts") ? "Open Layers to add warnings" : activeKnown() ? "Nothing active for the layers on" : known("alerts") ? "No NWS alerts for the layers on · MD status unknown" : lapsed().length ? "A warning reached its expiration · NWS status unknown" : "NWS warnings not confirmed · status unknown"]; }
+    if (!S.pin && !S.sel && !S.point && !viewDay() && !winterView() && !fireView()) { const n = active().length; const alertsOn = srcOn("alerts") || (!data.state.alerts && Object.keys(ALERT_WORD).some((k) => S.layers[k])); // a missing alerts state with alert layers on is unknown, not "off"
+      return ["National map", n ? n + " active · tap for the list" : !alertsOn ? "Open Layers to add warnings" : activeKnown() ? "Nothing active for the layers on" : known("alerts") ? "No NWS alerts for the layers on · MD status unknown" : lapsed().length ? "A warning reached its expiration · NWS status unknown" : "NWS warnings not confirmed · status unknown"]; }
     if (S.sel) { const p = byId(S.sel); return p ? [p.kind === "outlook" ? "Day " + p.day + " · " + olabel(p) : p.title, "Tap for details"] : ["", ""]; }
     if (fireView()) { const a = fireAt(S.fday), top = a.windrh || a.dryt; return ["Fire weather at " + venue.name + " · " + FDAY_NAME(S.fday), top ? lastKnownArea("fire" + S.fday, fireCatText(top)) : sayNone("fire" + S.fday, "No fire weather area at the venue", "Fire weather")]; }
     if (winterView()) { const w = curWin(), o = w ? venueWssi().get(w.start) || {} : {}, lv = topLevel(o); const ws2 = srcStatus("wssip"), ok2 = ws2.status === "confirmed" || (ws2.status === "stale" && venueWssi().size);
