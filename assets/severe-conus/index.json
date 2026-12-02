@@ -33,16 +33,16 @@
  },
  "cases": [
   {
-   "id": "current-2026-11-30",
-   "file": "current-2026-11-30.json",
-   "sha256": "a9c642ebd3a42dee0e189a6c4cf4302870f9a0bd33536fa1584ac1f5a1793f7c",
+   "id": "current-2026-12-02",
+   "file": "current-2026-12-02.json",
+   "sha256": "629b053f8bd80ede593a48236ef1205e02015f9124c6cac14b52cabff106b184",
    "kind": "current",
-   "label": "Current run \u00b7 2026-11-30 12Z",
+   "label": "Current run \u00b7 2026-12-02 12Z",
    "description": "Current research run from today's audited HRRR inputs (no observed reports yet)",
-   "issue_date": "2026-11-30",
-   "model_init_time": "2026-11-30T12:00:00+00:00",
-   "valid_start": "2026-12-01T12:00:00+00:00",
-   "valid_end": "2026-12-02T12:00:00+00:00",
+   "issue_date": "2026-12-02",
+   "model_init_time": "2026-12-02T12:00:00+00:00",
+   "valid_start": "2026-12-03T12:00:00+00:00",
+   "valid_end": "2026-12-04T12:00:00+00:00",
    "report_points": null,
    "reports": {
     "status": "not_applicable",
@@ -52,7 +52,7 @@
   {
    "id": "replay-2024-05-25",
    "file": "replay-2024-05-25.json",
-   "sha256": "7201c91944c5b2e533e6ba6cb4179480592e649ddd93ed7882dc5029e0162f9f",
+   "sha256": "96ba9e2e864e28ca9ca99f70142601cdb8b038fc36b79b6885a35a46ec06e715",
    "kind": "replay",
    "case_type": "active",
    "label": "Active \u00b7 May 25, 2024",
@@ -94,7 +94,7 @@
   {
    "id": "replay-2024-05-14",
    "file": "replay-2024-05-14.json",
-   "sha256": "bf27173f24ed3e4c865c1b9cd4976be017e29b7b8540ad4fe8ddfd0b52952ff2",
+   "sha256": "d32d239e6912fa68f363b0b9ffb94b3c5015915e490896b4becba5da316df16b",
    "kind": "replay",
    "case_type": "weakness",
    "label": "Florida/Gulf weakness \u00b7 May 14, 2024",
@@ -278,12 +278,12 @@
     "2024-12-15"
    ],
    "archived_brier": 0.011891122250193942,
-   "recomputed_brier": 0.011891122335281284,
-   "abs_difference": 8.508734168632959e-11,
+   "recomputed_brier": 0.011891122250193942,
+   "abs_difference": 0.0,
    "passes": true
   }
  },
- "built_at": "2026-12-01T15:34:20.433887+00:00",
+ "built_at": "2026-12-02T15:29:53.793797+00:00",
  "protected_2025_outcomes_accessed": false,
  "reports_source": {
   "file": "StormEvents_details-ftp_v1.0_d2024_c20260728.csv.gz",
