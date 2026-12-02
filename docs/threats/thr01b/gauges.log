@@ -1,0 +1,7 @@
+PASS (desktop) gauges ok: 1 gauge requests, 288 gauges drawn, TEST REPLAY shown true; source row: NOAA river gauges (in view) Checked 6:23 PM EST
+PASS (desktop) gauges abort: 1 requests failed, 0 drawn; no claim of normal/absent gauges (0); gauge source flagged true · rows ["NOAA river gauges (in view) Not responding · status unknown"] · flagged ["⚠ 1 source not responding","NOAA river gauges (in view) Not responding · status unknown"]
+PASS (desktop) gauges 503: 1 requests failed, 0 drawn; no claim of normal/absent gauges (0); gauge source flagged true · rows ["NOAA river gauges (in view) Not responding · status unknown"] · flagged ["⚠ 1 source not responding","NOAA river gauges (in view) Not responding · status unknown"]
+PASS (phone) gauges ok: 2 gauge requests, 191 gauges drawn, TEST REPLAY shown true; source row: NOAA river gauges (in view) Checked 6:24 PM EST
+PASS (phone) gauges abort: 2 requests failed, 0 drawn; no claim of normal/absent gauges (0); gauge source flagged true · rows ["NOAA river gauges (in view) Not responding · status unknown"] · flagged ["⚠ 1 source not responding","NOAA river gauges (in view) Not responding · status unknown"]
+PASS (phone) gauges 503: 2 requests failed, 0 drawn; no claim of normal/absent gauges (0); gauge source flagged true · rows ["NOAA river gauges (in view) Not responding · status unknown"] · flagged ["⚠ 1 source not responding","NOAA river gauges (in view) Not responding · status unknown"]
+6 of 6 passed

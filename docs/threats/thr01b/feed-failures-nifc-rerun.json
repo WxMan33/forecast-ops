@@ -1,0 +1,36 @@
+{
+ "host": "http://127.0.0.1:8740",
+ "at": "2026-12-02T23:26:12.601Z",
+ "results": [
+  {
+   "key": "nifc",
+   "dev": "desktop",
+   "feed": "NIFC wildfires",
+   "blocked": 2,
+   "ok": true,
+   "flagged": true,
+   "unqualified": [],
+   "sources": [
+    "⚠ 1 source not responding",
+    "NIFC wildfire incidents (WFIGS) Not responding · status unknown"
+   ],
+   "peek": "No active fire weather alerts at CVG airport · NWS checked 6:25 PM EST · ",
+   "errs": []
+  },
+  {
+   "key": "nifc",
+   "dev": "phone",
+   "feed": "NIFC wildfires",
+   "blocked": 2,
+   "ok": true,
+   "flagged": true,
+   "unqualified": [],
+   "sources": [
+    "⚠ 1 source not responding",
+    "NIFC wildfire incidents (WFIGS) Not responding · status unknown"
+   ],
+   "peek": "No active fire weather alerts at CVG airport · NWS checked 6:25 PM EST · ",
+   "errs": []
+  }
+ ]
+}

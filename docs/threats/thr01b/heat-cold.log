@@ -1,0 +1,9 @@
+PASS (desktop) Phoenix: TEST REPLAY shown true; venue card names the Extreme Heat Warning; 4 synthetic areas drawn; heat legend true
+PASS (desktop) Minneapolis: venue card names the Extreme Cold Warning; cold drawn; legend
+PASS (desktop) Miami (outside both): no heat/cold alert claimed at the venue; synthetic areas still drawn (4)
+PASS (desktop) alerts feed down (503): never "no alerts"; says alerts can't be confirmed · "AT CHASE FIELD, PHOENIX (TEST) Venue status not confirmed No product covers the venue in the data we have, but NWS warnings and watches are not confir"
+PASS (phone) Phoenix: TEST REPLAY shown true; venue card names the Extreme Heat Warning; 4 synthetic areas drawn; heat legend true
+PASS (phone) Minneapolis: venue card names the Extreme Cold Warning; cold drawn; legend
+PASS (phone) Miami (outside both): no heat/cold alert claimed at the venue; synthetic areas still drawn (4)
+PASS (phone) alerts feed down (503): never "no alerts"; says alerts can't be confirmed · "AT CHASE FIELD, PHOENIX (TEST) Venue status not confirmed No product covers the venue in the data we have, but NWS warnings and watches are not confir"
+8 of 8 passed

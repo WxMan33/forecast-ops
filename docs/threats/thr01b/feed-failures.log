@@ -1,0 +1,37 @@
+PASS alerts desktop (NWS warnings, watches, advisories; 2 requests failed): flagged: ⚠ 1 source not responding
+PASS alerts phone (NWS warnings, watches, advisories; 2 requests failed): flagged: ⚠ 1 source not responding
+PASS alerts-503 desktop (NWS warnings (HTTP 503); 2 requests failed): flagged: ⚠ 1 source not responding
+PASS alerts-503 phone (NWS warnings (HTTP 503); 2 requests failed): flagged: ⚠ 1 source not responding
+PASS spc-day1 desktop (SPC Day 1 outlook; 2 requests failed): flagged: ⚠ 3 sources not responding
+PASS spc-day1 phone (SPC Day 1 outlook; 2 requests failed): flagged: ⚠ 2 sources not responding
+PASS spc-all desktop (SPC Day 1-3 outlooks; 3 requests failed): flagged: ⚠ 4 sources not responding
+PASS spc-all phone (SPC Day 1-3 outlooks; 3 requests failed): flagged: ⚠ 3 sources not responding
+PASS ero desktop (WPC excessive rainfall; 3 requests failed): flagged: ⚠ 3 sources not responding
+PASS ero phone (WPC excessive rainfall; 3 requests failed): flagged: ⚠ 3 sources not responding
+PASS md desktop (SPC mesoscale discussions; 2 requests failed): flagged: ⚠ 2 sources not responding
+PASS md phone (SPC mesoscale discussions; 2 requests failed): flagged: ⚠ 1 source not responding
+PASS reports desktop (SPC storm reports; 1 requests failed): flagged: ⚠ 1 source not responding
+PASS reports phone (SPC storm reports; 1 requests failed): flagged: ⚠ 1 source not responding
+PASS wssi desktop (WPC winter outlook (WSSI); 11 requests failed): flagged: ⚠ 1 source not responding
+PASS wssi phone (WPC winter outlook (WSSI); 11 requests failed): flagged: ⚠ 1 source not responding
+PASS fire-outlook desktop (SPC fire weather outlook; 16 requests failed): flagged: ⚠ 8 sources not responding
+PASS fire-outlook phone (SPC fire weather outlook; 16 requests failed): flagged: ⚠ 8 sources not responding
+FAIL nifc desktop (NIFC wildfires; 2 requests failed): claims none: ["AT CVG AIRPORT No active fire weather alerts at the venue No fire weather warning, watch or advisory is in effect at the venue.","No active fire weather alerts at CVG airport ·"]
+FAIL nifc phone (NIFC wildfires; 2 requests failed): claims none: ["AT CVG AIRPORT No active fire weather alerts at the venue No fire weather warning, watch or advisory is in effect at the venue.","No active fire weather alerts at CVG airport ·"]
+SKIP hms desktop (NOAA satellite smoke; 0 requests failed): flagged: ⚠ 1 source not responding
+SKIP hms phone (NOAA satellite smoke; 0 requests failed): flagged: ⚠ 1 source not responding
+PASS airnow desktop (AirNow monitors and forecast; 3 requests failed): flagged: ⚠ 4 sources not responding
+PASS airnow phone (AirNow monitors and forecast; 3 requests failed): flagged: ⚠ 4 sources not responding
+PASS nhc desktop (NHC tropical; 5 requests failed): flagged: ⚠ 1 source not responding
+PASS nhc phone (NHC tropical; 5 requests failed): flagged: ⚠ 1 source not responding
+SKIP gauges desktop (NOAA river gauges; 0 requests failed): flagged: text says unknown
+SKIP gauges phone (NOAA river gauges; 0 requests failed): flagged: text says unknown
+PASS radar desktop (Radar (IEM MRMS); 1 requests failed): flagged: text says unknown
+PASS radar phone (Radar (IEM MRMS); 1 requests failed): flagged: text says unknown
+PASS rain-obs desktop (MRMS rain fallen; 3 requests failed): flagged: NOAA MRMS rain that has fallen Not responding · not drawn
+PASS rain-obs phone (MRMS rain fallen; 3 requests failed): flagged: NOAA MRMS rain that has fallen Not responding · not drawn
+PASS rain-fcst desktop (WPC rain to come; 3 requests failed): flagged: WPC rain still to come Not responding · not drawn
+PASS rain-fcst phone (WPC rain to come; 3 requests failed): flagged: WPC rain still to come Not responding · not drawn
+PASS nws-point desktop (NWS forecast for the venue; 2 requests failed): flagged: text says unknown
+PASS nws-point phone (NWS forecast for the venue; 2 requests failed): flagged: text says unknown
+30 passed, 2 failed, 4 not exercised
