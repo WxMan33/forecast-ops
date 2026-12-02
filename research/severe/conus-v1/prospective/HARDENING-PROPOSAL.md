@@ -67,3 +67,33 @@ The review-only workflow is [`proposed/severe-conus-preview.yml`](proposed/sever
   - **Observed rate:** 1 late day in 9, which is roughly +2 min per day on average.
   - **Cost:** `WxMan33/forecast-ops` is a public repository, where standard GitHub-hosted runner minutes are not billed.
 - **Tests:** `tests/severe-missed-day.test.py`, 14 of 14 passing. The prelim scorecard regenerates byte-identical.
+
+## Round 5 review (review only; still not wired)
+- **Scheduled date vs actual delayed start:** `main`'s cron is `10 15 * * *`. Actual starts so far were 15:14–15:21 UTC, and the dispatch carries no scheduled time.
+  - The `plan` job now binds the run to its **15:10 UTC schedule slot**: the date of the latest slot at or before the start (`missed_day.bound_issue_date`).
+  - A start delayed by minutes, by hours, or past midnight keeps the right issue date.
+  - A manual start before 15:10 UTC belongs to the previous day's slot. That day's record, if it exists, is never overwritten, and a missing one would still be judged by the frozen record rule.
+  - Tested at 15:21, 23:50, 00:30 the next day, exactly 15:10, and 15:09.
+- **Concurrent pushes to the shared research branch:**
+  - `current` writes `prospective/`;
+  - `prospective-score` writes `prospective/`, but `needs: current`, so the two are sequential;
+  - `rrfs-collect` writes only `rrfs/collection/` and now runs in parallel with `current`.
+  - Synthetic tests use the **exact retry loop** from the proposed YAML against a local bare repository:
+    - parallel `current` (with a blocker) and `rrfs-collect` pushes both land through rebase-and-retry, with linear history and no merges or force;
+    - a same-file conflict, which the job ordering prevents, fails loudly (`exit 1`) and leaves the remote's first write intact.
+- **RRFS independence when `current` fails:** `rrfs-collect` has `needs: plan` and `if: needs.plan.result == 'success'`, and reads no `current` output. GitHub's `needs` semantics therefore schedule it regardless of whether `current` succeeds, fails or is skipped. Asserted structurally; GitHub Actions itself is not executed offline.
+- **Deadlines vs cutoffs (terms used in statuses and reasons):**
+
+| Term | Time | Governs | Effect if missed |
+|---|---|---|---|
+| Input cutoff | 15:10 UTC on D (S3 listing time) | lagged-HRRR inputs; each RRFS cycle | lagged arms NaN (unpaired day); RRFS cycle `listed_after_cutoff` |
+| Retry budget | 30 min from the `current` start | our own bounded wait | `retry_exhausted` (a blocker reason; the day is then `missed`) |
+| Publication deadline | 18:00 UTC on D | when the retry must stop | `deadline_reached` with `ended_by: publication_deadline` |
+| Record cutoff | 12Z on D+1 (valid start) | the prospective record's frozen on-time rule | no record means ledger `missed`; a record after it is `late` |
+
+- **Acceptance for any later live rollout** (revised per review). The rollout passes when:
+  - each run's ledger status and reason are correct for what happened, whether `on_time`, `missed` with `ended_by`, or a RRFS `ok` / `listed_after_cutoff` / `missing`;
+  - historical scores are unchanged: `tools/severe/prospective_audit.py` re-derives every re-derivable scored record identically.
+
+  It does **not** require weather or data availability on any given day, or byte-identical new-day score tables.
+- **Tests:** `tests/severe-missed-day.test.py`, **18/18**.

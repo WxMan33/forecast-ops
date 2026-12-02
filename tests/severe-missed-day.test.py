@@ -89,6 +89,14 @@ class MissedDay(unittest.TestCase):
 class Round4(unittest.TestCase):
     """Round 4 review points: date binding, retry vs deadline, independent RRFS, blocker persistence, Dec 1 replay."""
 
+    def test_slot_date_for_delayed_and_early_starts(self):
+        b = M.bound_issue_date
+        self.assertEqual(b(datetime(2026, 12, 1, 15, 21, tzinfo=UTC)), date(2026, 12, 1))   # normal 4-11 min delay
+        self.assertEqual(b(datetime(2026, 12, 1, 23, 50, tzinfo=UTC)), date(2026, 12, 1))   # 8.7 h delay
+        self.assertEqual(b(datetime(2026, 12, 2, 0, 30, tzinfo=UTC)), date(2026, 12, 1))    # delayed past midnight
+        self.assertEqual(b(datetime(2026, 12, 2, 15, 10, tzinfo=UTC)), date(2026, 12, 2))   # exactly on the slot
+        self.assertEqual(b(datetime(2026, 12, 2, 15, 9, tzinfo=UTC)), date(2026, 12, 1))    # manual start before the slot
+
     def test_date_bound_once_survives_midnight(self):
         # The run starts 23:58 UTC on Dec 1; its later jobs execute after midnight. Everything uses the bound date.
         bound = M.bound_issue_date(datetime(2026, 12, 1, 23, 58, tzinfo=UTC))
@@ -142,6 +150,81 @@ class Round4(unittest.TestCase):
         self.assertEqual(set(jobs), set(live["jobs"]))
         for name in ("reports", "build", "prospective-score"):
             self.assertEqual(jobs[name], live["jobs"][name])
+
+
+class ArchivePushes(unittest.TestCase):
+    """Concurrent pushes to the shared research branch, using the exact retry loop from the proposed workflow."""
+
+    @classmethod
+    def setUpClass(cls):
+        import yaml
+        wf = yaml.safe_load((ROOT / "research/severe/conus-v1/prospective/proposed/severe-conus-preview.yml").read_text())
+        cls.jobs = wf["jobs"]
+        step = next(st for st in wf["jobs"]["current"]["steps"] if st.get("name", "").startswith("Commit the prospective record"))
+        lines = step["run"].splitlines()
+        i = next(k for k, l in enumerate(lines) if l.strip().startswith("for i in 1 2 3 4"))
+        # The exact retry loop and the line after it (the loud failure), with a shorter back-off for the test.
+        cls.loop = "\n".join(lines[i:i + 2]).replace("sleep $((i*15))", "sleep 0.2")
+
+    def git(self, cwd, *a):
+        import subprocess
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@e", *a], cwd=cwd, check=True,
+                              capture_output=True, text=True).stdout
+
+    def setup_repos(self, tmp):
+        tmp = Path(tmp)
+        self.git(tmp, "init", "-q", "--bare", "-b", "main", "remote.git")
+        self.git(tmp, "clone", "-q", "remote.git", "seed")
+        (tmp / "seed/research/severe/conus-v1/prospective").mkdir(parents=True)
+        (tmp / "seed/research/severe/conus-v1/rrfs/collection").mkdir(parents=True)
+        (tmp / "seed/research/severe/conus-v1/prospective/ledger.json").write_text("[]\n")
+        (tmp / "seed/research/severe/conus-v1/rrfs/collection/tally.json").write_text("{}\n")
+        self.git(tmp / "seed", "add", "-A"); self.git(tmp / "seed", "commit", "-qm", "seed"); self.git(tmp / "seed", "push", "-q", "origin", "main")
+        for n in ("current", "rrfs"):
+            self.git(tmp, "clone", "-q", "remote.git", n)
+        return tmp
+
+    def run_loop(self, cwd):
+        import subprocess
+        return subprocess.Popen(["bash", "-c", "export GITHUB_REF_NAME=main GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@e "
+                                 "GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@e; " + self.loop], cwd=cwd,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+    def test_jobs_writing_the_same_paths_are_sequential(self):
+        import re
+        writers = {n: re.findall(r"git add ([\w/.-]+)", json.dumps(j)) for n, j in self.jobs.items()}
+        self.assertEqual(writers["rrfs-collect"], ["research/severe/conus-v1/rrfs/collection"])
+        self.assertEqual(writers["current"], ["research/severe/conus-v1/prospective"])
+        self.assertIn("current", self.jobs["prospective-score"]["needs"])  # the only other prospective/ writer waits
+
+    def test_concurrent_disjoint_pushes_both_land_via_retry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = self.setup_repos(tmp)
+            (t / "current/research/severe/conus-v1/prospective/blockers").mkdir()
+            (t / "current/research/severe/conus-v1/prospective/blockers/2026-12-01.json").write_text('{"status": "missed"}\n')
+            (t / "rrfs/research/severe/conus-v1/rrfs/collection/2026-12-01.json").write_text("{}\n")
+            self.git(t / "current", "add", "-A"); self.git(t / "current", "commit", "-qm", "record")
+            self.git(t / "rrfs", "add", "-A"); self.git(t / "rrfs", "commit", "-qm", "rrfs")
+            procs = [self.run_loop(t / "current"), self.run_loop(t / "rrfs")]
+            for p in procs:
+                out = p.communicate(timeout=60)[0]
+                self.assertEqual(p.returncode, 0, out)
+            self.git(t, "clone", "-q", "remote.git", "check")
+            self.assertTrue((t / "check/research/severe/conus-v1/prospective/blockers/2026-12-01.json").exists())  # blocker persisted
+            self.assertTrue((t / "check/research/severe/conus-v1/rrfs/collection/2026-12-01.json").exists())
+            self.assertEqual(self.git(t / "check", "rev-list", "--merges", "--count", "main").strip(), "0")  # linear, no force
+
+    def test_same_file_conflict_fails_loudly_without_overwriting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = self.setup_repos(tmp)
+            for n, body in (("rrfs", '["first"]\n'), ("current", '["second"]\n')):
+                (t / n / "research/severe/conus-v1/prospective/ledger.json").write_text(body)
+                self.git(t / n, "commit", "-qam", n)
+            p = self.run_loop(t / "rrfs"); p.communicate(timeout=60); self.assertEqual(p.returncode, 0)
+            p = self.run_loop(t / "current"); p.communicate(timeout=60)
+            self.assertNotEqual(p.returncode, 0)  # conflict: never resolved silently, never force-pushed
+            self.git(t, "clone", "-q", "remote.git", "check")
+            self.assertEqual((t / "check/research/severe/conus-v1/prospective/ledger.json").read_text(), '["first"]\n')
 
 
 class FrozenRules(unittest.TestCase):

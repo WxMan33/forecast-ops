@@ -27,10 +27,17 @@ PUBLICATION_DEADLINE_UTC = (18, 0)  # rrfs/TRAINING-VERIFICATION-PLAN.md issuanc
 HRRR_HOURS = range(24, 49)          # 12Z f24-f48: the Day 2 window
 
 
+SCHEDULE_SLOT_UTC = (15, 10)  # main's severe-conus-preview-schedule.yml cron '10 15 * * *'
+
+
 def bound_issue_date(run_started_at):
-    """Bind the UTC issue date ONCE per scheduled run (in the plan job). Every later job and step uses this value,
-    never its own clock, so a run that crosses 00:00 UTC cannot split one issue date across two dates."""
-    return run_started_at.astimezone(timezone.utc).date()
+    """Bind the issue date ONCE per run (in the plan job) to the daily 15:10 UTC schedule slot the run belongs to:
+    the date of the latest slot at or before the start. A schedule delayed past midnight still belongs to the
+    previous day's slot, so a late start can never shift a forecast to the wrong issue date. Every later job and
+    step uses this value, never its own clock. (A manual start before 15:10 UTC belongs to the previous day's slot;
+    that day's record, if it exists, is never overwritten.)"""
+    t = run_started_at.astimezone(timezone.utc)
+    return (t - timedelta(hours=SCHEDULE_SLOT_UTC[0], minutes=SCHEDULE_SLOT_UTC[1])).date()
 
 
 def rrfs_collection_date(bound_date):

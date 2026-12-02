@@ -28,8 +28,9 @@ jobs:
       - id: r
         run: |
           echo "stage=$(jq -r '.stage // "feed"' research/severe/conus-preview/request.json)" >> "$GITHUB_OUTPUT"
-          # PROPOSED (NAD-01a): bind the UTC issue date ONCE per run; later jobs never read their own clock.
-          echo "issue_date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+          # PROPOSED (NAD-01a): bind the issue date ONCE per run to its 15:10 UTC schedule slot (robust to a delayed
+          # start, even past midnight); later jobs never read their own clock.
+          echo "issue_date=$(PYTHONPATH=tools/severe python3 -c 'from datetime import datetime, timezone; import missed_day as M; print(M.bound_issue_date(datetime.now(timezone.utc)))')" >> "$GITHUB_OUTPUT"
   reports:
     # Original qualifying Storm Events wind records for each replay (pinned 2024 source, scoring window and filter).
     needs: plan
