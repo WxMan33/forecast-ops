@@ -1,0 +1,6 @@
+PASS threats-core
+PASS threats-feeds
+PASS threats-match
+PASS threats-outlook
+PASS stamp-check
+candidate: main d31997032d2b5dc6a1604f1d37680a741355b7aa + PROD-HOTFIX-main-5c15d94a.patch
