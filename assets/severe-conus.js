@@ -140,6 +140,9 @@ const DUE_MS=(24+19.25)*3600e3;
 function freshness(c,now=Date.now()){if(c.kind!=='current')return'replay';if(now>=Date.parse(c.valid_end))return'expired';
  const init=Date.parse(c.model_init_time);return now>=Math.floor(init/864e5)*864e5+DUE_MS?'stale':'current';}
 const savedExpired=c=>freshness(c)==='expired';
+/* A feed with no saved forecast means the latest daily run was not published (blocked, or its fallback failed too).
+   Say so whenever a replay is shown from such a feed, so a replay is never mistaken for the current outlook. */
+const noSaved=ix=>!ix||ix.cases.some(c=>c.kind==='current')?'':'NO SAVED FORECAST: the latest daily run was not published'+(ix.current_run&&ix.current_run.status==='unavailable'?' (run blocked)':'')+'. Showing a replay, not a current outlook';
 /* These labels describe the loaded snapshot only. The page does not poll for newer cycles, so the text never claims
    that none was published: it says what the loaded forecast is and that a reload checks for a newer one. */
 const expiredMsg=c=>'The loaded saved forecast ('+utc(c.valid_start)+' – '+utc(c.valid_end)+') has expired: its valid window has ended. This page does not check for newer runs; reload to see the latest.';
@@ -186,7 +189,7 @@ async function loadCase(fromRetry){if(fromRetry!==true){retry=0;clearTimeout(ret
  const w=data.probabilities&&data.probabilities.wind;if(!Array.isArray(w)||w.length!==grid.length||data.id!==c.id||Number(data.day)!==2)throw feedError('invalid','case identity or size mismatch');
  const dt=timesOf(data),ct=timesOf(c);if(!dt||dt.some((t,i)=>t!==ct[i]))throw feedError('invalid','the payload\'s run or valid window does not match index.json');
  if(freshness(c)==='expired'){retry=0;showProblem('expired',expiredMsg(c));return;}/* the request may have crossed the cutoff while fetching */
- retry=0;values=w;active={...c,data};meta();draw();restore();status((c.kind==='current'?(freshness(c)==='stale'?STALE_STATUS:'Saved forecast (does not update)'):'Replay of '+c.issue_date)+' · click the map to read a point.');
+ retry=0;values=w;active={...c,data};meta();draw();restore();const ns=c.kind==='current'?'':noSaved(index);status((c.kind==='current'?(freshness(c)==='stale'?STALE_STATUS:'Saved forecast (does not update)'):(ns?ns+' · ':'')+'Replay of '+c.issue_date)+' · click the map to read a point.',!!ns);
  loadReports(c,seq);
 }catch(e){if(seq!==request)return;if(!retryLater(e,async()=>{try{if(!await refreshIndex(seq)||seq!==request)return;await loadCase(true);}catch(err){if(seq!==request)return;if(!retryLater(err,()=>loadCase(true),seq))showProblem(err.feedKind||'invalid','Could not load this CONUS case: '+err.message+'.');}}))showProblem(e.feedKind||'invalid','Could not load this CONUS case: '+e.message+'.');}}
 /* An open tab re-checks the shown saved forecast each minute and when it becomes visible again: it is relabeled
