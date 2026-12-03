@@ -1,0 +1,45 @@
+# REVIEW COPY ONLY (never run). New job for .github/workflows/severe-conus-preview-host.yml (preview branch), run after
+# each publication: GitHub Raw must serve the data branch's exact commit, with CORS, and the current case must be in date.
+  feed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      FEED_BRANCH: severe-conus-feed
+      RAW: https://raw.githubusercontent.com/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: severe-conus-feed }
+      - name: Data branch holds data paths only
+        run: |
+          bad=$(git ls-files | grep -vE '^assets/severe-conus(/|-display/|-land\.json$)' || true)
+          [ -z "$bad" ] || { echo "::error::non-data paths on $FEED_BRANCH: $bad"; exit 1; }
+      - name: Commit-qualified URLs serve this commit (immutable) and allow any origin
+        run: |
+          sha=$(git rev-parse HEAD); echo "feed commit $sha"
+          for f in $(git ls-files); do
+            h=$(curl -fsS -D hdr.txt "$RAW/$sha/$f" | sha256sum | cut -c1-64)
+            [ "$h" = "$(sha256sum < "$f" | cut -c1-64)" ] || { echo "::error::$f differs at $sha"; exit 1; }
+            grep -qi '^access-control-allow-origin: \*' hdr.txt || { echo "::error::no CORS on $f"; exit 1; }
+          done
+      - name: Branch URLs converge within the 5-minute cache (max-age=300)
+        run: |
+          for i in $(seq 1 24); do stale=""
+            for f in $(git ls-files); do [ "$(curl -fsS "$RAW/$FEED_BRANCH/$f?cb=$i" | sha256sum | cut -c1-16)" = "$(sha256sum < "$f" | cut -c1-16)" ] || stale="$stale $f"; done
+            [ -z "$stale" ] && { echo "branch URLs serve HEAD"; exit 0; }; echo "waiting for:$stale"; sleep 30; done
+          echo "::error::branch URLs still stale after 12 minutes:$stale"; exit 1
+      - name: Saved forecast in date; index and display self-consistent
+        run: |
+          python3 - <<'PY'
+          import json, hashlib, sys, datetime as dt
+          sha = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
+          idx = json.load(open('assets/severe-conus/index.json')); man = json.load(open('assets/severe-conus-display/manifest.json'))
+          now = dt.datetime.now(dt.timezone.utc); bad = []
+          if sha('assets/severe-conus/grid.json') != idx['grid']['sha256']: bad.append('grid')
+          for c in idx['cases']:
+              if sha('assets/severe-conus/' + c['file']) != c['sha256']: bad.append(c['id'])
+              e = man['cases'].get(c['id'])
+              if not e or e['case_sha256'] != c['sha256'] or sha('assets/severe-conus-display/' + e['file']) != e['sha256']: bad.append(c['id'] + ' display')
+              if c['kind'] == 'current' and dt.datetime.fromisoformat(c['valid_end']) < now: bad.append(c['id'] + ' expired')
+          if bad: print('::error::', bad); sys.exit(1)
+          print('feed ok:', [c['id'] for c in idx['cases']])
+          PY

@@ -1,0 +1,30 @@
+# REVIEW COPY ONLY (never run). Replaces the "Push the feed to the preview branch" step of the build job in
+# .github/workflows/severe-conus-preview.yml on claude/severe-phase2-training. Phase 1 = dual write: the preview branch
+# keeps getting exactly today's commit; the data-only branch gets the same feed. FEED_BRANCH lives in the workflow (not
+# request.json) so that a rollback revert does not itself trigger a run (request.json is the push trigger).
+      - name: Push the feed to the preview branch (unchanged) and the data-only feed branch
+        env:
+          FEED_BRANCH: severe-conus-feed
+        run: |
+          branch=$(jq -r .preview_branch research/severe/conus-preview/request.json)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch -q origin "$branch" "$FEED_BRANCH"
+          git worktree add -q ../preview "origin/$branch"
+          # (1) preview branch: today's block, byte for byte
+          (
+            mkdir -p ../preview/assets/severe-conus
+            rm -f ../preview/assets/severe-conus/*.json
+            cp tests/out/feed/*.json ../preview/assets/severe-conus/
+            cd ../preview
+            rm -f assets/severe-conus-display/*.json
+            python3 tools/build-conus-display.py
+            git add assets/severe-conus assets/severe-conus-display
+            git commit -q -m "CONUS research preview feed (run $GITHUB_RUN_ID)" || exit 0
+            for i in 1 2 3; do git push origin "HEAD:$branch" && exit 0; git pull -q --rebase origin "$branch"; sleep 5; done
+            exit 1
+          )
+          # (2) data-only branch: the same built feed, display rebuilt by the source checkout's builder with explicit paths
+          git worktree add -q -B "$FEED_BRANCH" ../feed "origin/$FEED_BRANCH"
+          bash ../preview/tools/publish-conus-feed.sh tests/out/feed ../feed ../preview "$FEED_BRANCH" \
+            "CONUS research preview feed (run $GITHUB_RUN_ID)"
