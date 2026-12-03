@@ -40,12 +40,17 @@ function ero(kind, now) {
 }
 /* WPC WSSI-P (map service): the windows list, the venue's point values per level, the area shapes */
 const LAYER_LEVEL = { 10: "WWA", 1: "MINOR", 2: "MODERATE", 3: "MAJOR", 4: "EXTREME" };
-function wssiWindows(now) { const s = now + 6 * H, e = s + 24 * H; return { features: [{ attributes: { validstart: zt(s), validend: zt(e), idp_filedate: now - H } }] }; }
+/* two windows starting on the next 00Z/12Z boundaries (the 7-day list shows windows starting at 00Z and 12Z) */
+const winStarts = (now) => { const b = Math.ceil(now / (12 * H)) * 12 * H; return [b, b + 12 * H]; };
+function wssiWindows(now) { return { features: winStarts(now).map((s) => ({ attributes: { validstart: zt(s), validend: zt(s + 24 * H), idp_filedate: now - H } })) }; }
+/* the venue's point answer for one level: positives (WWA 70%, Minor 40%) in the windows the case names; nothing = under 5% there */
 function wssiPoint(kind, level, now) {
-  const s = now + 6 * H, e = s + 24 * H;
-  if (!(kind === "inside" || kind === "stalepos") || !["WWA", "MINOR"].includes(level)) return { features: [] }; // confirmed: under 5% at the venue
-  return { features: [{ attributes: { prob: level === "WWA" ? 70 : 40, impact: level, fcsthr: 24, validstart: zt(s), validend: zt(e), idp_filedate: now - H } }] };
+  const [w0, w1] = winStarts(now), wins = kind === "inside" || kind === "stalepos" || kind === "higherfail" ? [w0, w1] : kind === "stalediff" ? [w1] : [];
+  if (!["WWA", "MINOR"].includes(level) || !wins.length) return { features: [] };
+  return { features: wins.map((s) => ({ attributes: { prob: level === "WWA" ? 70 : 40, impact: level, fcsthr: 24, validstart: zt(s), validend: zt(s + 24 * H), idp_filedate: now - H } })) };
 }
+/* which level's point request fails, per case (partial failure: the other levels answer) */
+const FAIL_LEVEL = { wwafail: "WWA", higherfail: "MAJOR", "higherfail-clear": "MAJOR" };
 /* NWS alerts: an empty confirmed answer (clear) */
 const alertsBody = () => ({ type: "FeatureCollection", features: [], updated: new Date().toISOString() });
 /* SPC fire Day 1/2 (for the fire list cases) */
@@ -60,7 +65,7 @@ const K = (surface, kinds) => kinds.map((k) => [surface + "-" + k, surface, k]);
 const CASES = [
   ...K("d3", ["inside", "clear", "down", "503", "expired", "stale", "stalepos", "missing"]),
   ...K("ero", ["inside", "clear", "down", "503", "expired", "stale", "stalepos", "missing"]),
-  ...K("wssi", ["inside", "clear", "pointdown", "point503", "stale", "stalepos", "missing"]),
+  ...K("wssi", ["inside", "clear", "pointdown", "point503", "stale", "stalepos", "missing", "wwafail", "higherfail", "higherfail-clear", "stalediff"]),
   ...K("nat", ["clear", "down", "503", "stale", "missing"]),
   ...K("fire", ["down", "503", "stale", "missing"]),
 ].filter((c) => !process.env.ONLY || process.env.ONLY.split(",").includes(c[0]));
@@ -70,9 +75,9 @@ async function run(b, dev, [key, surf, kind]) {
   const ctx = await b.newContext(dev === "phone" ? { ...devices["iPhone 13"] } : { viewport: { width: 1440, height: 900 } }), p = await ctx.newPage(), errs = []; let asked = 0, failNow = false;
   p.on("pageerror", (e) => errs.push(e.message.slice(0, 160)));
   await p.addInitScript(() => { try { localStorage.setItem("ops_theme", JSON.stringify("dark")); } catch (e) { /* none */ } });
-  const staleish = kind === "stale" || kind === "stalepos";
+  const staleish = kind === "stale" || kind === "stalepos" || kind === "stalediff";
   if (staleish) await p.clock.install({ time: Date.now() });
-  const served = kind === "stale" || kind === "missing" ? "clear" : kind === "stalepos" ? "inside" : kind;
+  const served = kind === "stale" || kind === "missing" || kind === "higherfail-clear" || kind === "wwafail" ? "clear" : kind === "stalepos" ? "inside" : kind;
   /* the surface under test fails as the case says; every other source of that kind answers "clear" */
   const fail = (r) => { if (kind === "down" || failNow) return r.abort("failed"); if (kind === "503") return r.fulfill({ status: 503, headers: { "content-type": "application/json", ...CORS }, body: '{"error":"unavailable"}' }); return null; };
   await p.route(/day([123])otlk_cat/, (r) => { const d = +r.request().url().match(/day([123])otlk_cat/)[1]; if (surf === "d3" && d === 3) { asked++; return fail(r) || r.fulfill(ok(spc(served, Date.now(), 3))); } return r.fulfill(ok(spc("clear", Date.now(), d))); });
@@ -80,7 +85,7 @@ async function run(b, dev, [key, surf, kind]) {
   await p.route(/\/api\/wpc\/ero\//, (r) => r.abort("failed")); // function path not used on this host
   await p.route(/wpc_wssi_p\/MapServer\/(\d+)\/query/, (r) => { const u = r.request().url(), lv = LAYER_LEVEL[+u.match(/MapServer\/(\d+)\//)[1]];
     if (/returnDistinctValues=true/.test(u)) return r.fulfill(ok(wssiWindows(Date.now())));
-    if (/esriGeometryPoint/.test(u)) { if (surf === "wssi") { asked++; if ((kind === "pointdown" || failNow)) return r.abort("failed"); if (kind === "point503") return r.fulfill({ status: 503, headers: CORS, body: "{}" }); } return r.fulfill(ok(wssiPoint(surf === "wssi" ? served : "clear", lv, Date.now()))); }
+    if (/esriGeometryPoint/.test(u)) { if (surf === "wssi") { asked++; if ((kind === "pointdown" || failNow || FAIL_LEVEL[kind] === lv)) return r.abort("failed"); if (kind === "point503") return r.fulfill({ status: 503, headers: CORS, body: "{}" }); } return r.fulfill(ok(wssiPoint(surf === "wssi" ? served : "clear", lv, Date.now()))); }
     return r.fulfill(ok({ type: "FeatureCollection", features: [] })); });
   await p.route(/\/alerts\/active/, (r) => { if (surf === "nat") { asked++; return fail(r) || r.fulfill(ok(alertsBody())); } return r.fulfill(ok(alertsBody())); });
   await p.route(/fire_wx\/day([12])fw_(windrh|dryt)/, (r) => { const m = r.request().url().match(/day([12])fw_(windrh|dryt)/); if (surf === "fire") { asked++; return fail(r) || r.fulfill(ok(fireBody(served, m[2], Date.now()))); } return r.fulfill(ok(fireBody("clear", m[2], Date.now()))); });
@@ -88,6 +93,7 @@ async function run(b, dev, [key, surf, kind]) {
   await p.goto(`${HOST}${PAGE}?scenario=live&${q}${surf === "nat" ? "" : `&scope=venue&lat=${V.lat}&lon=${V.lon}&name=${encodeURIComponent(V.name)}`}&radar=0&testreplay=false-clear-matrix`, { waitUntil: "domcontentloaded", timeout: 90000 });
   await p.waitForFunction(() => window.__threats && window.__threats.ready, null, { timeout: 90000 }).catch(() => {});
   await p.waitForTimeout(14000);
+  await p.waitForFunction(() => !/Loading official feeds/.test((document.getElementById("txPanelBody") || {}).innerText || ""), null, { timeout: 30000 }).catch(() => {});
   if (staleish) { failNow = true; await p.clock.fastForward("03:00:00"); await p.waitForTimeout(9000); await p.evaluate(() => window.__threats.drawAll()); await p.waitForTimeout(1500); }
   const SRC = { d3: "day3", ero: "ero1", wssi: "wssip", nat: "alerts", fire: "fire1" }[surf];
   /* change the state and read the page in one synchronous step, so a live refresh cannot rebuild the state in between */
@@ -130,6 +136,14 @@ const UNK = /(unknown|not confirmed|not responding|not loaded|loading|valid time
       if (kind === "inside") check(`${tag}: names the chance · '${line}' · '${head.slice(0, 80)}'`, /70%/.test(line + head) && clean, r);
       else if (kind === "clear") check(`${tag}: confirmed under 5% / 30% · '${line}' · '${head.slice(0, 80)}'`, /under 30% for any level/.test(line) && /Under 5%|under 5%/.test(head) && clean, r);
       else if (kind === "stalepos") check(`${tag}: last known · '${line}' · '${head.slice(0, 90)}'`, /Last known:/.test(line) && /Last known:/.test(head) && clean, r);
+      else if (kind === "higherfail") check(`${tag}: a valid positive is kept and marked incomplete · '${line}' · '${head.slice(0, 120)}' · days '${r.wdays.slice(0, 120)}' · levels '${r.levels.slice(0, 90)}'`,
+        /70% at least Winter weather|40% at least Minor|70%|40%/.test(line) && /incomplete/i.test(line) && /incomplete: Major did not answer/i.test(head) && /incomplete/i.test(r.wdays) && /Major unknown/i.test(r.levels) && !/Under 30%|under 5% for|Under 5% for/i.test(line + " " + head + " " + r.wdays) && clean, r);
+      else if (kind === "higherfail-clear") check(`${tag}: WWA answered (none), Major failed: the low claim is allowed · '${line}' · '${head.slice(0, 90)}' · levels '${r.levels.slice(0, 90)}'`,
+        /under 30% for any level/.test(line) && /Under 5% for winter weather/.test(head) && /Major unknown/i.test(r.levels) && clean, r);
+      else if (kind === "wwafail") check(`${tag}: winter weather level failed: no aggregate low claim; its row unknown; levels that answered keep their own values · '${line}' · '${head.slice(0, 100)}' · days '${r.wdays.slice(0, 100)}' · levels '${r.levels.slice(0, 100)}'`,
+        /unknown/i.test(line) && /unknown/i.test(head) && !/under 30%|Under 5%|Under 30%/i.test(line + " " + head.replace(r.levels, "") + " " + r.wdays) && /Unknown/.test(r.wdays) && /Winter weather unknown/i.test(r.levels) && clean, r);
+      else if (kind === "stalediff") check(`${tag}: stale positive only in the other window: shown window unknown, other window last known · '${line}' · '${head.slice(0, 100)}' · days '${r.wdays.slice(0, 140)}'`,
+        /unknown/i.test(line) && /unknown/i.test(head) && !/Under 30%|under 30%|Under 5%|under 5%/.test(line + " " + head + " " + r.wdays + " " + r.levels) && /Unknown/.test(r.wdays) && /last known/i.test(r.wdays) && clean, r);
       else check(`${tag}: unknown, never "under 5%/30%" · '${line}' · '${head.slice(0, 100)}' · levels '${r.levels.slice(0, 80)}'`, !/under 30% for any level|Under 5% for winter weather|under 5%|Under 30%/i.test(line + " " + head + " " + r.levels + " " + r.wdays) && UNK.test(line) && UNK.test(head) && clean, r);
     } else if (surf === "nat") {
       const line = r.peek[1];

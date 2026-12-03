@@ -658,6 +658,28 @@
   const winSpan = (w) => t(w.start, true) + " → " + t(w.end, true);
   const winShort = (w) => new Date(w.start).toLocaleString("en-US", { timeZone: tz(), weekday: "short", hour: "numeric" }) + " → " + new Date(w.end).toLocaleString("en-US", { timeZone: tz(), weekday: "short", hour: "numeric" });
   function topLevel(o) { let lv = null; for (const L of FX.WSSI_LEVELS) if (o && o[L] >= 30) lv = L; return lv; }
+  /* THR-01b: what may be said about one WSSI-P window at the venue. The levels are nested (the chance of at least Minor cannot exceed
+     the chance of winter weather), so a low-chance claim needs the WWA level's answer, and naming the highest level reached needs the
+     levels above it; a level that did not answer is listed. A stale answer speaks only for the windows it holds, each labelled last
+     known; a window it does not hold is unknown, never "under 5%". */
+  function wssiAt(start) {
+    const vw = venueWssi(), v = vw.get(start) || {}, lv = topLevel(v), s = srcStatus("wssip");
+    const un = s.status === "confirmed" ? (data.sources.wssip || {}).unavailable || [] : [];
+    const kind = s.status === "confirmed" ? (un.length ? "partial" : "ok") : s.status === "stale" && vw.has(start) ? "stale" : "unknown";
+    const name = (L) => (L === "WWA" ? "winter weather" : WLEVEL_LABEL[L] + " impacts"), short = (L) => (L === "WWA" ? "Winter weather" : WLEVEL_LABEL[L]);
+    const positive = !!(lv || v.WWA), wwaMissing = un.includes("WWA");
+    const above = un.filter((L) => FX.WSSI_LEVELS.indexOf(L) > FX.WSSI_LEVELS.indexOf(lv || "WWA")); // levels that could raise the named one
+    const incomplete = positive && lv ? above.length > 0 : false, gap = (lst) => lst.map((L) => short(L)).join(", ");
+    const unknownLow = kind === "unknown" || (!positive && (kind === "stale" || wwaMissing));
+    const tag = (x) => (kind === "stale" ? lastKnownArea("wssip", x) : x) + (incomplete ? " · incomplete: " + gap(above) + " did not answer" : "");
+    return {
+      kind, v, unknownLow,
+      head: unknownLow ? (kind === "unknown" ? sayNone("wssip", "", "Winter outlook at the venue") : "Winter weather chance unknown · " + (wwaMissing ? "the winter weather level did not answer" : "not in the last confirmed answer")) : tag(lv ? pctTxt(v[lv]) + " chance of at least " + name(lv) : v.WWA ? pctTxt(v.WWA) + " chance of winter weather" : "Under 5% for winter weather"),
+      phone: unknownLow ? (kind === "unknown" ? sayNone("wssip", "", "chances at the venue") : "chances at the venue unknown · " + (wwaMissing ? "winter weather level did not answer" : "not in the last confirmed answer")) : tag(lv ? pctTxt(v[lv]) + " at least " + short(lv) : "under 30% for any level"),
+      day: unknownLow ? "Unknown" : (lv ? short(lv) + " " + v[lv] + "%" : v.WWA ? "Winter weather " + pctTxt(v.WWA) : "Under 30%") + (incomplete ? " · incomplete" : "") + (kind === "stale" ? " · last known" : ""),
+      row: (L) => (kind === "unknown" || un.includes(L) || (kind === "stale" && !vw.has(start)) ? "unknown" : pctTxt(v[L] || 0)),
+    };
+  }
   function winterPanel() {
     const ws = wssiWins(), w = curWin(), vw = venueWssi(), st = data.state.wssip;
     let h = S.scope !== "venue" ? venueStrip() : "";
@@ -665,16 +687,16 @@
       h += `<div class="px-brief"><div class="px-where">Winter outlook · WPC WSSI-P</div><div class="px-big">${st && st.kind === "loading" || (isLive() && !W.wins && !W.err) ? "Loading…" : W.err || (st && ["unavailable", "stale"].includes(st.kind)) ? "Not confirmed" : isLive() ? "No WSSI-P outlook published now" : "No winter outlook in this sample"}</div><div class="px-sub">${esc(W.err ? "The NOAA map service did not answer (" + W.err + ")." : isArchive() && !wssiProducts().length ? "WSSI-P was not captured for this time; it is shown in the Nov 20 archived sample." : "")}</div></div>`;
       return h;
     }
-    const o = vw.get(w.start) || {}, lv = topLevel(o), wst = srcStatus("wssip"), wok = wst.status === "confirmed" || (wst.status === "stale" && vw.size);
+    const at = wssiAt(w.start);
     h += `<div class="px-brief"><div class="px-where">Winter outlook at ${esc(venue.name)} · WPC WSSI-P</div>`
-      + `<div class="px-big">${!wok ? esc(sayNone("wssip", "", "Winter outlook at the venue")) : esc(lastKnownArea("wssip", lv ? pctTxt(o[lv]) + " chance of at least " + (lv === "WWA" ? "winter weather" : WLEVEL_LABEL[lv] + " impacts") : o.WWA ? pctTxt(o.WWA) + " chance of winter weather" : "Under 5% for winter weather"))}</div>`
+      + `<div class="px-big">${esc(at.head)}</div>`
       + `<div class="px-sub">24 hours ${esc(winSpan(w))}</div>`
-      + `<div class="px-wlv">${FX.WSSI_LEVELS.map((L) => `<span><b>${esc(L === "WWA" ? "Winter weather" : WLEVEL_LABEL[L])}</b> ${esc(!wok || ((data.sources.wssip || {}).unavailable || []).includes(L) ? "unknown" : pctTxt(o[L] || 0))}</span>`).join("")}</div></div>` + outlookNotice("wssip");
+      + `<div class="px-wlv">${FX.WSSI_LEVELS.map((L) => `<span><b>${esc(L === "WWA" ? "Winter weather" : WLEVEL_LABEL[L])}</b> ${esc(at.row(L))}</span>`).join("")}</div></div>` + outlookNotice("wssip");
     h += `<label class="px-wsel"><span>24-hour window</span><select id="wssiWin">${ws.map((x) => `<option value="${esc(x.start)}"${x.start === w.start ? " selected" : ""}>${esc(winShort(x))}</option>`).join("")}</select></label>`;
     h += `<div class="px-wlevels" role="group" aria-label="Impact level drawn on the map">${FX.WSSI_LEVELS.map((L) => `<button type="button" data-wlevel="${L}" aria-pressed="${L === S.wlevel}">${esc(L === "WWA" ? "Any" : WLEVEL_LABEL[L])}</button>`).join("")}</div>`;
     h += `<p class="lg-note">Map: chance of at least <b>${esc(S.wlevel === "WWA" ? "winter weather" : WLEVEL_LABEL[S.wlevel] + " impacts")}</b> in this window. ${esc(FX.WSSI_MEANING[S.wlevel])}</p>`;
     h += `<div class="px-h"><span>Next 7 days at the venue</span><span>highest level with at least a 30% chance</span></div><div class="px-wdays">`
-      + ws.filter((x) => +new Date(x.start).getUTCHours() % 12 === 0).map((x) => { const v = vw.get(x.start) || {}, l = topLevel(v); return `<button type="button" data-wwin="${esc(x.start)}" aria-pressed="${x.start === w.start}"><span>${esc(winShort(x))}</span><b>${!wok ? "Unknown" : l ? esc((l === "WWA" ? "Winter weather" : WLEVEL_LABEL[l]) + " " + v[l] + "%") : v.WWA ? "Winter weather " + esc(pctTxt(v.WWA)) : "Under 30%"}</b></button>`; }).join("") + `</div>`;
+      + ws.filter((x) => +new Date(x.start).getUTCHours() % 12 === 0).map((x) => { return `<button type="button" data-wwin="${esc(x.start)}" aria-pressed="${x.start === w.start}"><span>${esc(winShort(x))}</span><b>${esc(wssiAt(x.start).day)}</b></button>`; }).join("") + `</div>`;
     const last = ws[ws.length - 1];
     h += `<p class="lg-note">WPC publishes rolling 24-hour windows every 6 hours out to Day 7; the last one ends ${esc(t(last.end, true))}. Issued ${esc(T.fmtZ(w.issued || ""))}. A chance for the whole 24 hours, not timing within it. <a href="${esc(SRC_LINK.wssip)}" target="_blank" rel="noopener">WPC WSSI-P</a></p>`;
     const wa = active().filter((p) => p.family === "winter" && rel(p).kind === "covers");
@@ -1536,8 +1558,7 @@
       return ["National map", n ? n + " active · tap for the list" : !alertsOn ? "Open Layers to add warnings" : activeKnown() ? "Nothing active for the layers on" : known("alerts") ? "No NWS alerts for the layers on · MD status unknown" : lapsed().length ? "A warning reached its expiration · NWS status unknown" : "NWS warnings not confirmed · status unknown"]; }
     if (S.sel) { const p = byId(S.sel); return p ? [p.kind === "outlook" ? "Day " + p.day + " · " + olabel(p) : p.title, "Tap for details"] : ["", ""]; }
     if (fireView()) { const a = fireAt(S.fday), top = a.windrh || a.dryt; return ["Fire weather at " + venue.name + " · " + FDAY_NAME(S.fday), top ? lastKnownArea("fire" + S.fday, fireCatText(top)) : sayNone("fire" + S.fday, "No fire weather area at the venue", "Fire weather")]; }
-    if (winterView()) { const w = curWin(), o = w ? venueWssi().get(w.start) || {} : {}, lv = topLevel(o); const ws2 = srcStatus("wssip"), ok2 = ws2.status === "confirmed" || (ws2.status === "stale" && venueWssi().size);
-      return ["Winter outlook at " + venue.name, w ? winShort(w) + " · " + (!ok2 ? sayNone("wssip", "", "chances at the venue") : lastKnownArea("wssip", lv ? pctTxt(o[lv]) + " at least " + (lv === "WWA" ? "winter weather" : WLEVEL_LABEL[lv]) : "under 30% for any level")) : "Loading"]; }
+    if (winterView()) { const w = curWin(); return ["Winter outlook at " + venue.name, w ? winShort(w) + " · " + wssiAt(w.start).phone : "Loading"]; }
     if (viewDay()) { const o = T.outlookAt(outlooks(viewDay()), [venue.lon, venue.lat]); return ["Day " + viewDay() + " at " + venue.name, o ? lastKnownArea("day" + viewDay(), "Highest: " + T.outlookLabel(o.category)) : olUnknown(viewDay()) || sayNone("day" + viewDay(), "No severe risk area", "Severe risk")]; }
     const L = statusLines();
     if (!L.length) { const q = quietText(); return [q.big.replace("at the venue", "at " + venue.name), lapsed().length ? "A warning reached its expiration · NWS status unknown" : !srcOn("alerts") ? "Open Layers to add warnings" : activeKnown() ? (data.sources.alerts.lastOk ? "NWS checked " + t(data.sources.alerts.lastOk) : isArchive() ? "Archived sample · no NWS alerts in it" : "NWS checked") : known("alerts") ? "NWS checked " + t(data.sources.alerts.lastOk) + " · MD status unknown" : "NWS warnings not confirmed"]; }

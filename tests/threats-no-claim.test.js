@@ -14,9 +14,9 @@ const ALLOWED = {
   '"No excessive rainfall area at the venue."': "sayNone(",
   '"No excessive rainfall areas."': 'srcStatus("ero" + day).status === "confirmed"',
   '"No areas."': 'srcStatus("fire" + d).status !== "confirmed"',
-  '"Under 5% for winter weather"': "!wok ?",
-  '"Under 30%"': "!wok ?",
-  '"under 30% for any level"': "!ok2 ?",
+  '"Under 5% for winter weather"': "unknownLow ?", // wssiAt(): only from a confirmed answer that includes the winter weather level
+  '"Under 30%"': "unknownLow ?", // wssiAt(): only from a confirmed answer that includes the winter weather level
+  '"under 30% for any level"': "unknownLow ?", // wssiAt(): only from a confirmed answer that includes the winter weather level
   '"No outlook areas."': "unk ?",
   '"No severe risk"': "unk ?",
   // NWS alerts: guarded by activeKnown() / known("alerts")
