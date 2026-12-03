@@ -85,7 +85,12 @@
         if (g != null && g >= 25) d.items.push({ key: "wind", level: g >= 58 ? 3 : g >= 40 ? 2 : g >= 30 ? 1 : 0, text: "Gusts to " + g + " mph", source: "NWS forecast", link: null });
         if (h != null && h >= 90) d.items.push({ key: "heat", level: h >= 125 ? 3 : h >= 103 ? 2 : 1, text: "Heat index to " + h + "°F", source: "NWS forecast", link: null });
         if (c != null && c <= 20) d.items.push({ key: "cold", level: c <= -30 ? 3 : c <= -15 ? 2 : c <= 10 ? 1 : 0, text: "Feels like " + c + "°F", source: "NWS forecast", link: null });
-        if (pop != null && pop >= 40) d.items.push({ key: "precip", level: 0, text: "Rain or snow chance " + pop + "%", source: "NWS forecast", link: null }); }
+        /* the day's forecast liquid amount (NWS grid), only when the amounts cover every hour of the day we hold; forecast
+           information, never a threat level: official heavy-rain threats come from WPC's ERO and NWS flood alerts above */
+        const Q = inp.grid.qpf || [], seg = (t) => Q.find((x) => t >= x.t0 && t < x.t1);
+        const amt = Q.length && rs.every((r) => seg(Date.parse(r.t))) ? rs.reduce((s, r) => { const x = seg(Date.parse(r.t)); return s + x.in * 3600e3 / (x.t1 - x.t0); }, 0) : null;
+        const amtText = amt != null && amt >= 0.05 ? " · about " + (Math.round(amt * 20) / 20).toFixed(2) + " in" + (d === days[0] ? " for the rest of today" : "") : "";
+        if (pop != null && pop >= 40) d.items.push({ key: "precip", level: 0, text: "Rain or snow chance " + pop + "%" + amtText, source: "NWS forecast", link: null, amountIn: amtText ? amt : null }); }
     } else if (inp.states.grid === "failed") unknownOn(now, "NWS forecast for the venue not confirmed");
     // NOAA river gauges within 25 miles: forecast (or observed) at or above action stage, on the day it is expected
     const GL = { action: 0, minor: 1, moderate: 2, major: 3 }, GW = { action: "action stage", minor: "minor flooding", moderate: "moderate flooding", major: "major flooding" };
