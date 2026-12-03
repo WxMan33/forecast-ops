@@ -1,0 +1,735 @@
+{
+ "@context": [
+  "https://geojson.org/geojson-ld/geojson-context.jsonld",
+  {
+   "@version": "1.1",
+   "wx": "https://api.weather.gov/ontology#",
+   "@vocab": "https://api.weather.gov/ontology#"
+  }
+ ],
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.4c4cc421aa478376691bd2cd2908882ef7b3c6c2.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -93.39,
+       31.41
+      ],
+      [
+       -93.19,
+       31.72
+      ],
+      [
+       -92.96,
+       31.59
+      ],
+      [
+       -93.2,
+       31.36
+      ],
+      [
+       -93.31,
+       31.36
+      ],
+      [
+       -93.39,
+       31.41
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.4c4cc421aa478376691bd2cd2908882ef7b3c6c2.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.4c4cc421aa478376691bd2cd2908882ef7b3c6c2.001.1",
+    "areaDesc": "Natchitoches, LA; Sabine, LA",
+    "geocode": {
+     "SAME": [
+      "022069",
+      "022085"
+     ],
+     "UGC": [
+      "LAC069",
+      "LAC085"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/LAC069",
+     "https://api.weather.gov/zones/county/LAC085"
+    ],
+    "references": [],
+    "sent": "2026-12-03T15:07:00-06:00",
+    "effective": "2026-12-03T15:07:00-06:00",
+    "onset": "2026-12-03T15:07:00-06:00",
+    "expires": "2026-12-03T15:45:00-06:00",
+    "ends": "2026-12-03T15:45:00-06:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Severe Thunderstorm Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Shreveport LA",
+    "headline": "Severe Thunderstorm Warning issued December 3 at 3:07PM CST until December 3 at 3:45PM CST by NWS Shreveport LA",
+    "description": "SVRSHV\n\nThe National Weather Service in Shreveport has issued a\n\n* Severe Thunderstorm Warning for...\nSouthwestern Natchitoches Parish in northwestern Louisiana...\nEast Central Sabine Parish in northwestern Louisiana...\n\n* Until 345 PM CST.\n\n* At 307 PM CST, a severe thunderstorm was located 16 miles southeast\nof Many, or 24 miles southwest of Natchitoches, moving northeast at\n35 mph.\n\nHAZARD...60 mph wind gusts and small hail.\n\nSOURCE...Radar indicated.\n\nIMPACT...Expect damage to roofs, siding, and trees.\n\n* Locations impacted include...\nProvencal, Bellwood, Kisatchie, Flora, Cypress and Melrose.",
+    "instruction": "Seek shelter inside a well-built structure and stay away from\nwindows. This storm is capable of producing damaging winds.\n\nTornadoes can develop quickly from severe thunderstorms. Seek shelter\nimmediately in an interior room on the lowest floor of a well-built\nstructure.\n\nA Tornado Watch remains in effect until 1000 PM CST Thursday for a\nportion of northwest Louisiana.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "SVRSHV"
+     ],
+     "WMOidentifier": [
+      "WUUS54 KSHV 032107"
+     ],
+     "eventMotionDescription": [
+      "2026-12-03T21:07:00-00:00...storm...211DEG...30KT...31.41,-93.27"
+     ],
+     "windThreat": [
+      "RADAR INDICATED"
+     ],
+     "maxWindGust": [
+      "60 MPH"
+     ],
+     "hailThreat": [
+      "RADAR INDICATED"
+     ],
+     "tornadoDetection": [
+      "POSSIBLE"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KSHV.SV.W.0307.261203T2107Z-261203T2145Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-03T15:45:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "SVR"
+     ],
+     "NationalWeatherService": [
+      "SVW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.b87cc0320f097a5ed9015a02e2bf3e22fac29534.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -93.31,
+       31.17
+      ],
+      [
+       -93.46,
+       31.18
+      ],
+      [
+       -93.43,
+       31.3
+      ],
+      [
+       -93.35,
+       31.36
+      ],
+      [
+       -93,
+       31.36
+      ],
+      [
+       -93.31,
+       31.17
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.b87cc0320f097a5ed9015a02e2bf3e22fac29534.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.b87cc0320f097a5ed9015a02e2bf3e22fac29534.001.1",
+    "areaDesc": "Vernon, LA",
+    "geocode": {
+     "SAME": [
+      "022115"
+     ],
+     "UGC": [
+      "LAC115"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/LAC115"
+    ],
+    "references": [],
+    "sent": "2026-12-03T15:04:00-06:00",
+    "effective": "2026-12-03T15:04:00-06:00",
+    "onset": "2026-12-03T15:04:00-06:00",
+    "expires": "2026-12-03T15:45:00-06:00",
+    "ends": "2026-12-03T15:45:00-06:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Severe Thunderstorm Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Lake Charles LA",
+    "headline": "Severe Thunderstorm Warning issued December 3 at 3:04PM CST until December 3 at 3:45PM CST by NWS Lake Charles LA",
+    "description": "SVRLCH\n\nThe National Weather Service in Lake Charles has issued a\n\n* Severe Thunderstorm Warning for...\nNorthwestern Vernon Parish in west central Louisiana...\n\n* Until 345 PM CST.\n\n* At 304 PM CST, a severe thunderstorm was located over Anacoco,\nmoving northeast at 40 mph.\n\nHAZARD...60 mph wind gusts and small hail.\n\nSOURCE...Radar indicated.\n\nIMPACT...Expect damage to roofs, siding, and trees.\n\n* Locations impacted include...\nAnacoco, Hornbeck and Kurthwood.",
+    "instruction": "Seek shelter inside a well-built structure and stay away from\nwindows. This storm is capable of producing damaging winds.\n\nTornadoes can develop quickly from severe thunderstorms. Seek shelter\nimmediately in an interior room on the lowest floor of a well-built\nstructure.\n\nA Tornado Watch remains in effect until 1000 PM CST Thursday for a\nportion of west central Louisiana.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "SVRLCH"
+     ],
+     "WMOidentifier": [
+      "WUUS54 KLCH 032104"
+     ],
+     "eventMotionDescription": [
+      "2026-12-03T21:04:00-00:00...storm...229DEG...34KT...31.26,-93.32"
+     ],
+     "windThreat": [
+      "RADAR INDICATED"
+     ],
+     "maxWindGust": [
+      "60 MPH"
+     ],
+     "hailThreat": [
+      "RADAR INDICATED"
+     ],
+     "tornadoDetection": [
+      "POSSIBLE"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KLCH.SV.W.0103.261203T2104Z-261203T2145Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-03T15:45:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "SVR"
+     ],
+     "NationalWeatherService": [
+      "SVW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.9946daf1c5191302b40ce0613757f285de9821b7.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -93.13,
+       31.97
+      ],
+      [
+       -93.12,
+       31.97
+      ],
+      [
+       -93.13,
+       31.98
+      ],
+      [
+       -93.07,
+       32.06
+      ],
+      [
+       -92.92,
+       32
+      ],
+      [
+       -93.07,
+       31.88
+      ],
+      [
+       -93.16,
+       31.92
+      ],
+      [
+       -93.13,
+       31.97
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.9946daf1c5191302b40ce0613757f285de9821b7.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.9946daf1c5191302b40ce0613757f285de9821b7.001.1",
+    "areaDesc": "Natchitoches, LA",
+    "geocode": {
+     "SAME": [
+      "022069"
+     ],
+     "UGC": [
+      "LAC069"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/LAC069"
+    ],
+    "references": [
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.60cacb1c7d39d2a1347851f9b7f45f25ab1d047f.001.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.60cacb1c7d39d2a1347851f9b7f45f25ab1d047f.001.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-03T14:30:00-06:00"
+     },
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.f5561411e6e5f13f6a8c0bbfc6acc6eb44b22a7b.001.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.f5561411e6e5f13f6a8c0bbfc6acc6eb44b22a7b.001.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-03T14:47:00-06:00"
+     }
+    ],
+    "sent": "2026-12-03T15:00:00-06:00",
+    "effective": "2026-12-03T15:00:00-06:00",
+    "onset": "2026-12-03T15:00:00-06:00",
+    "expires": "2026-12-03T15:15:00-06:00",
+    "ends": "2026-12-03T15:15:00-06:00",
+    "status": "Actual",
+    "messageType": "Update",
+    "category": "Met",
+    "severity": "Extreme",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Tornado Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Shreveport LA",
+    "headline": "Tornado Warning issued December 3 at 3:00PM CST until December 3 at 3:15PM CST by NWS Shreveport LA",
+    "description": "At 300 PM CST, a severe thunderstorm capable of producing a tornado\nwas located near Campti, or 14 miles north of Natchitoches, moving\nnortheast at 35 mph.\n\nHAZARD...Tornado.\n\nSOURCE...Radar indicated rotation.\n\nIMPACT...Flying debris will be dangerous to those caught without\nshelter. Mobile homes will be damaged or destroyed. Damage\nto roofs, windows and vehicles will occur. Tree damage is\nlikely.\n\nLocations impacted include...\nCampti, Creston and Black Lake.",
+    "instruction": "Move to an interior room on the lowest floor of a well-built building\naway from windows. If you are outdoors, in a mobile home, or in a\nvehicle, move to the closest substantial shelter and protect yourself\nfrom flying debris.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "SVSSHV"
+     ],
+     "WMOidentifier": [
+      "WWUS54 KSHV 032100"
+     ],
+     "NWSheadline": [
+      "TORNADO WARNING REMAINS IN EFFECT UNTIL 315 PM CST FOR NORTH CENTRAL NATCHITOCHES PARISH"
+     ],
+     "eventMotionDescription": [
+      "2026-12-03T20:47:00-00:00...storm...211DEG...30KT...31.84,-93.15"
+     ],
+     "maxHailSize": [
+      "0.00"
+     ],
+     "tornadoDetection": [
+      "RADAR INDICATED"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.CON.KSHV.TO.W.0058.000000T0000Z-261203T2115Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-03T15:15:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "SVS"
+     ],
+     "NationalWeatherService": [
+      "TOW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.2fdceafa827a2256e6c664b4121c49230a5ac105.001.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.2fdceafa827a2256e6c664b4121c49230a5ac105.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.2fdceafa827a2256e6c664b4121c49230a5ac105.001.1",
+    "areaDesc": "Liberty, TX; Montgomery, TX; Polk, TX; San Jacinto, TX; Trinity, TX; Walker, TX",
+    "geocode": {
+     "SAME": [
+      "048291",
+      "048339",
+      "048373",
+      "048407",
+      "048455",
+      "048471"
+     ],
+     "UGC": [
+      "TXC291",
+      "TXC339",
+      "TXC373",
+      "TXC407",
+      "TXC455",
+      "TXC471"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/TXC291",
+     "https://api.weather.gov/zones/county/TXC339",
+     "https://api.weather.gov/zones/county/TXC373",
+     "https://api.weather.gov/zones/county/TXC407",
+     "https://api.weather.gov/zones/county/TXC455",
+     "https://api.weather.gov/zones/county/TXC471"
+    ],
+    "references": [],
+    "sent": "2026-12-03T14:34:00-06:00",
+    "effective": "2026-12-03T14:34:00-06:00",
+    "onset": "2026-12-03T14:34:00-06:00",
+    "expires": "2026-12-03T22:00:00-06:00",
+    "ends": "2026-12-03T22:00:00-06:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Extreme",
+    "certainty": "Possible",
+    "urgency": "Future",
+    "event": "Tornado Watch",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Houston/Galveston TX",
+    "headline": "Tornado Watch issued December 3 at 2:34PM CST until December 3 at 10:00PM CST by NWS Houston/Galveston TX",
+    "description": "The National Weather Service has issued Tornado Watch 707 in\neffect until 10 PM CST this evening for the following areas\n\nIn Texas this watch includes 6 counties\n\nIn southeast Texas\n\nLiberty               Montgomery            Polk\nSan Jacinto           Trinity               Walker\n\nThis includes the cities of Cleveland, Coldspring, Conroe,\nCorrigan, Dayton, Groveton, Huntsville, Liberty, Livingston,\nShepherd, The Woodlands, and Trinity.",
+    "instruction": null,
+    "response": "Monitor",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "WCNHGX"
+     ],
+     "WMOidentifier": [
+      "WWUS64 KHGX 032034"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KHGX.TO.A.0707.261203T2034Z-261204T0400Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-03T22:00:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "TOA"
+     ],
+     "NationalWeatherService": [
+      "TOA"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.448382ac1bd10dd9c4d90317c8266a604a8a4cea.001.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.448382ac1bd10dd9c4d90317c8266a604a8a4cea.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.448382ac1bd10dd9c4d90317c8266a604a8a4cea.001.1",
+    "areaDesc": "Allen, LA; Beauregard, LA; Rapides, LA; Vernon, LA; Hardin, TX; Jasper, TX; Newton, TX; Tyler, TX",
+    "geocode": {
+     "SAME": [
+      "022003",
+      "022011",
+      "022079",
+      "022115",
+      "048199",
+      "048241",
+      "048351",
+      "048457"
+     ],
+     "UGC": [
+      "LAC003",
+      "LAC011",
+      "LAC079",
+      "LAC115",
+      "TXC199",
+      "TXC241",
+      "TXC351",
+      "TXC457"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/LAC003",
+     "https://api.weather.gov/zones/county/LAC011",
+     "https://api.weather.gov/zones/county/LAC079",
+     "https://api.weather.gov/zones/county/LAC115",
+     "https://api.weather.gov/zones/county/TXC199",
+     "https://api.weather.gov/zones/county/TXC241",
+     "https://api.weather.gov/zones/county/TXC351",
+     "https://api.weather.gov/zones/county/TXC457"
+    ],
+    "references": [],
+    "sent": "2026-12-03T14:33:00-06:00",
+    "effective": "2026-12-03T14:33:00-06:00",
+    "onset": "2026-12-03T14:33:00-06:00",
+    "expires": "2026-12-03T22:00:00-06:00",
+    "ends": "2026-12-03T22:00:00-06:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Extreme",
+    "certainty": "Possible",
+    "urgency": "Future",
+    "event": "Tornado Watch",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Lake Charles LA",
+    "headline": "Tornado Watch issued December 3 at 2:33PM CST until December 3 at 10:00PM CST by NWS Lake Charles LA",
+    "description": "THE NATIONAL WEATHER SERVICE HAS ISSUED TORNADO WATCH 707 IN\nEFFECT UNTIL 10 PM CST THIS EVENING FOR THE FOLLOWING AREAS\n\nIN LOUISIANA THIS WATCH INCLUDES 4 PARISHES\n\nIN CENTRAL LOUISIANA\n\nRAPIDES\n\nIN SOUTHWEST LOUISIANA\n\nALLEN                 BEAUREGARD\n\nIN WEST CENTRAL LOUISIANA\n\nVERNON\n\nIN TEXAS THIS WATCH INCLUDES 4 COUNTIES\n\nIN SOUTHEAST TEXAS\n\nHARDIN                JASPER                NEWTON\nTYLER\n\nTHIS INCLUDES THE CITIES OF ALEXANDRIA, BLEAKWOOD, BUNA,\nBUNDICK LAKE, BURKEVILLE, CALL, DE RIDDER, FARRSVILLE, FIELDS,\nFORT POLK, FRED, GIST, HILLISTER, HOLLY SPRINGS, IVANHOE,\nJAMESTOWN, JASPER, KINDER, KIRBYVILLE, LEESVILLE, LUMBERTON,\nMAGNOLIA SPRINGS, MT. UNION, NEWTON, OAKDALE, ORETTA, PICKERING,\nPINEVILLE, SILSBEE, SLAGLE, SPURGER, TOWN BLUFF, WARREN,\nWIERGATE, AND WOODVILLE.",
+    "instruction": null,
+    "response": "Monitor",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "WCNLCH"
+     ],
+     "WMOidentifier": [
+      "WWUS64 KLCH 032033"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KLCH.TO.A.0707.261203T2033Z-261204T0400Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-03T22:00:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "TOA"
+     ],
+     "NationalWeatherService": [
+      "TOA"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.d55d4fef4727a0026f7ea753b558d9ba85181fcf.001.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.d55d4fef4727a0026f7ea753b558d9ba85181fcf.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.d55d4fef4727a0026f7ea753b558d9ba85181fcf.001.1",
+    "areaDesc": "Columbia, AR; Union, AR; Bienville, LA; Bossier, LA; Caddo, LA; Caldwell, LA; Claiborne, LA; De Soto, LA; Grant, LA; Jackson, LA; La Salle, LA; Lincoln, LA; Natchitoches, LA; Ouachita, LA; Red River, LA; Sabine, LA; Union, LA; Webster, LA; Winn, LA; Angelina, TX; Nacogdoches, TX; Panola, TX; Sabine, TX; San Augustine, TX; Shelby, TX",
+    "geocode": {
+     "SAME": [
+      "005027",
+      "005139",
+      "022013",
+      "022015",
+      "022017",
+      "022021",
+      "022027",
+      "022031",
+      "022043",
+      "022049",
+      "022059",
+      "022061",
+      "022069",
+      "022073",
+      "022081",
+      "022085",
+      "022111",
+      "022119",
+      "022127",
+      "048005",
+      "048347",
+      "048365",
+      "048403",
+      "048405",
+      "048419"
+     ],
+     "UGC": [
+      "ARC027",
+      "ARC139",
+      "LAC013",
+      "LAC015",
+      "LAC017",
+      "LAC021",
+      "LAC027",
+      "LAC031",
+      "LAC043",
+      "LAC049",
+      "LAC059",
+      "LAC061",
+      "LAC069",
+      "LAC073",
+      "LAC081",
+      "LAC085",
+      "LAC111",
+      "LAC119",
+      "LAC127",
+      "TXC005",
+      "TXC347",
+      "TXC365",
+      "TXC403",
+      "TXC405",
+      "TXC419"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/ARC027",
+     "https://api.weather.gov/zones/county/ARC139",
+     "https://api.weather.gov/zones/county/LAC013",
+     "https://api.weather.gov/zones/county/LAC015",
+     "https://api.weather.gov/zones/county/LAC017",
+     "https://api.weather.gov/zones/county/LAC021",
+     "https://api.weather.gov/zones/county/LAC027",
+     "https://api.weather.gov/zones/county/LAC031",
+     "https://api.weather.gov/zones/county/LAC043",
+     "https://api.weather.gov/zones/county/LAC049",
+     "https://api.weather.gov/zones/county/LAC059",
+     "https://api.weather.gov/zones/county/LAC061",
+     "https://api.weather.gov/zones/county/LAC069",
+     "https://api.weather.gov/zones/county/LAC073",
+     "https://api.weather.gov/zones/county/LAC081",
+     "https://api.weather.gov/zones/county/LAC085",
+     "https://api.weather.gov/zones/county/LAC111",
+     "https://api.weather.gov/zones/county/LAC119",
+     "https://api.weather.gov/zones/county/LAC127",
+     "https://api.weather.gov/zones/county/TXC005",
+     "https://api.weather.gov/zones/county/TXC347",
+     "https://api.weather.gov/zones/county/TXC365",
+     "https://api.weather.gov/zones/county/TXC403",
+     "https://api.weather.gov/zones/county/TXC405",
+     "https://api.weather.gov/zones/county/TXC419"
+    ],
+    "references": [],
+    "sent": "2026-12-03T14:31:00-06:00",
+    "effective": "2026-12-03T14:31:00-06:00",
+    "onset": "2026-12-03T14:31:00-06:00",
+    "expires": "2026-12-03T22:00:00-06:00",
+    "ends": "2026-12-03T22:00:00-06:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Extreme",
+    "certainty": "Possible",
+    "urgency": "Future",
+    "event": "Tornado Watch",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Shreveport LA",
+    "headline": "Tornado Watch issued December 3 at 2:31PM CST until December 3 at 10:00PM CST by NWS Shreveport LA",
+    "description": "THE NATIONAL WEATHER SERVICE HAS ISSUED TORNADO WATCH 707 IN\nEFFECT UNTIL 10 PM CST THIS EVENING FOR THE FOLLOWING AREAS\n\nIN ARKANSAS THIS WATCH INCLUDES 2 COUNTIES\n\nIN SOUTH CENTRAL ARKANSAS\n\nUNION\n\nIN SOUTHWEST ARKANSAS\n\nCOLUMBIA\n\nIN LOUISIANA THIS WATCH INCLUDES 17 PARISHES\n\nIN NORTH CENTRAL LOUISIANA\n\nCALDWELL              GRANT                 JACKSON\nLA SALLE              LINCOLN               OUACHITA\nUNION                 WINN\n\nIN NORTHWEST LOUISIANA\n\nBIENVILLE             BOSSIER               CADDO\nCLAIBORNE             DE SOTO               NATCHITOCHES\nRED RIVER             SABINE                WEBSTER\n\nIN TEXAS THIS WATCH INCLUDES 6 COUNTIES\n\nIN NORTHEAST TEXAS\n\nANGELINA              NACOGDOCHES           PANOLA\nSABINE                SAN AUGUSTINE         SHELBY\n\nTHIS INCLUDES THE CITIES OF ARCADIA, BERNICE, BOSSIER CITY,\nCARTHAGE, CENTER, CLARKS, COLFAX, COLUMBIA, COUSHATTA, DRY PRONG,\nEL DORADO, FARMERVILLE, GIBSLAND, GRAYSON, HAYNESVILLE, HEMPHILL,\nHOMER, JENA, JONESBORO, LOGANSPORT, LUFKIN, MAGNOLIA, MANSFIELD,\nMANY, MARTIN, MIDWAY, MINDEN, MONROE, MONTGOMERY, NACOGDOCHES,\nNATCHITOCHES, OLLA, PINELAND, PLEASANT HILL, RINGGOLD, RUSTON,\nSAN AUGUSTINE, SHREVEPORT, SPRINGHILL, STONEWALL, WINNFIELD,\nAND ZWOLLE.",
+    "instruction": null,
+    "response": "Monitor",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "WCNSHV"
+     ],
+     "WMOidentifier": [
+      "WWUS64 KSHV 032031"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KSHV.TO.A.0707.261203T2031Z-261204T0400Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-03T22:00:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "TOA"
+     ],
+     "NationalWeatherService": [
+      "TOA"
+     ]
+    }
+   }
+  }
+ ],
+ "title": "Current watches, warnings, and advisories",
+ "updated": "2026-12-03T21:09:00+00:00"
+}

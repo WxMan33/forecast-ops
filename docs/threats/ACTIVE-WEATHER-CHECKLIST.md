@@ -45,14 +45,32 @@ KLMK SV.W.0248). Caught by the five-minute watcher at 20:40Z (TO.W.0095, saved r
 
 When SPC issues a tornado or severe thunderstorm watch:
 
-- [ ] **Source response:** save the alert list JSON. Record whether watch messages have `geometry: null`, what `affectedZones` lists
+- [x] **Source response:** save the alert list JSON. Record whether watch messages have `geometry: null`, what `affectedZones` lists
       (county `…/zones/county/…`, forecast zones `…/zones/forecast/…`, marine zones), and whether one watch arrives as one message or
       one per issuing office.
+      **Passed 2026-12-03 21:09Z, Tornado Watch 707** (`TO.A.0707`, issued 20:30Z, until 04:00Z Dec 4 = 10 PM CST): **one message per
+      issuing office**: NWS Shreveport (SHV), Lake Charles (LCH) and Houston/Galveston (HGX), each `/O.NEW.K<office>.TO.A.0707…/`. All three
+      have `geometry: null`; `affectedZones` are county zones only (39 in all: 25 + 8 + 6), with no forecast or marine zones. Evidence:
+      `docs/threats/live-checks/2026-12-03/LIVE-2026-12-03T2109Z-alerts.json`, `docs/threats/live-checks/2026-12-03/LIVE-2026-12-03T2109Z-results.json`.
 - [ ] **Map:** a single outline with no internal county lines; the label "Area drawn from N counties and M marine zones". Screenshot of the
       national view and of a venue inside.
-- [ ] **Venue just outside the watch:** "Nothing active", or the venue relationship. If any zone fails, the label reads "Incomplete area" and
+      **Open (2026-12-03):** each office's message is drawn as one dissolved outline labelled "Area drawn from N counties" (SHV: 25), and
+      a venue inside reads "Tornado Watch in effect at the venue" on desktop and phone. But the map holds **three** "Tornado Watch 707"
+      products, one per office, not one outline for the whole 39-county watch. Whether to merge them is an owner question.
+      Screenshots: `docs/threats/live-checks/2026-12-03/LIVE-2026-12-03T2109Z-2-watch-desktop.png`, `docs/threats/live-checks/2026-12-03/LIVE-2026-12-03T2109Z-2-watch-venue-inside-desktop.png`, `…-inside-phone.png`.
+- [x] **Venue just outside the watch:** "Nothing active", or the venue relationship. If any zone fails, the label reads "Incomplete area" and
       a venue that a missing zone could cover shows "unknown". Screenshot.
-- [ ] Compare with SPC's own watch page (`https://www.spc.noaa.gov/products/watch/ww####.html`): same number, end time and counties.
+      **Passed 2026-12-03 21:09Z (WW 707)**, desktop and phone: "Tornado Watch 707 · 4 miles west of the venue · the venue is outside the
+      watch area · Area drawn from 25 counties". NWS alerts were slow on that page load ("source has not responded since this page
+      opened"), so the venue headline read "Venue status not confirmed", correctly, with no clear claim. `docs/threats/live-checks/2026-12-03/LIVE-2026-12-03T2109Z-2-watch-venue-outside-desktop.png`,
+      `…-outside-phone.png`.
+- [x] Compare with SPC's own watch page (`https://www.spc.noaa.gov/products/watch/ww####.html`): same number, end time and counties.
+      **Passed 2026-12-03 21:09Z:** WW 707 TORNADO AR LA TX 032030Z – 040400Z. The end time is 04:00Z in the NWS messages, SPC's WOU and the
+      map. **Counties: 39 in NWS = 39 in SPC's WOU** (2 AR, 21 LA parishes, 16 TX). Saved: `docs/threats/live-checks/2026-12-03/LIVE-2026-12-03T2109Z-spc-ww0707.html`, `…spc-wou0707.html`.
+      The first run (21:06Z) failed on three test-tool bugs, now fixed in `tools/threats-live-warning-check.js`: it treated each office's
+      message as its own watch, it checked a Freeze Watch, and it didn't join SPC's wrapped UGC lines. That run's evidence is kept.
+      **App bug found (not changed here):** `F.wouToAlert` reads only UGC lines that end in the expiry. So a WOU whose UGC list wraps onto
+      a second line loses the counties on the first line (WW 707 parsed as 2 counties, not 39). Only the `archive-ww705` replay uses it.
 - [ ] **Then:** add the saved JSON as a fixture and replace the WOU conversion in the watch tests with it.
 
 ## 3. The NOAA map service with an active MD
@@ -95,7 +113,7 @@ When SPC has an active Mesoscale Discussion:
 |---|---|
 | Live tornado or severe thunderstorm **warning** drawn from the feed (section 1) | **Done 2026-11-29 21:01-21:31Z (live):** NWS Paducah TO.W.0096, 9 of 9 on desktop and phone, including the update and the end on the open page (see section 1). Not tied to a navigation release: the THREATS tab, map and Overview card shipped on main (`3368a9e`) and shared beta (`f532efd`) on 2026-11-24 |
 | Live **Flash Flood Warning** reaching Event Planner through `/api/nws` | **Done 2026-11-21 04:24Z (live):** KJAX FF.W.0055 (Gilchrist County, FL; 10:26 p.m.–12:30 a.m. EST). For a test point inside the polygon (29.67, -82.865) and an event inside the window, Planner showed "Flash Flood Warning until 12:30 a.m. Saturday · Covers the venue during the event", via `/api/nws` with its upstream time. Evidence: `live-checks/2026-11-21/live-planner-ffw-kjax-0055.json` and `.png`; official payload `tests/fixtures/threats/nws-live-kjax-ff-w-0055.json`. **Complete.** |
-| Live NWS **watch** message (section 2) | Pending |
+| Live NWS **watch** message (section 2) | Partly passed 2026-12-03 (WW 707): source, SPC compare and venue outside; one-outline map and fixture open |
 | NOAA map service with an **active MD** (section 3) | **Seen live 2026-11-25 22:29Z (MD 2465, heavy snow):** source row, outline, number and SPC link pass. Open: a winter MD is shown as severe (the service has no topic), and "Issued" shows a 1970 date when the time is missing. Evidence: `live-checks/2026-11-25/LIVE-2026-11-25T2229Z-*` |
 | **Same storm**: WSSI-P in Planner several days before an event, then the NWS alert for that storm | Pending: WPC's WSSI-P shapes are not archived (ftp-wpc keeps images only), so it needs captures days apart. Capture with `python3 tools/capture-wssi-p.py NAME W S E N OUT.json` |
 | Live **Red Flag Warning / Fire Weather Watch** reaching Planner through `/api/nws` | Pending: none active on Nov 20–21; proven on archived NWS Denver/Boulder messages |

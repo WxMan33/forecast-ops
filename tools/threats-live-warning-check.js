@@ -80,7 +80,7 @@ const DEV = { desktop: { viewport: { width: 1440, height: 900 } }, phone: { view
         await shot(p, `1-venue-${where}-${d}`); (out.warning.venue = out.warning.venue || {})[where + "-" + d] = r;
         const txt = d === "phone" ? r.peek : r.brief;
         check(`LIVE WARNING venue ${where} (${d}): ${where === "inside" ? "'In effect at the venue'" : "'N miles <dir> · the venue is outside the warning area'"} (${txt.replace(/\s+/g, " ").slice(0, 140)})`,
-          (where === "inside" ? /In effect at the venue|at LIVE test/i.test(txt) && new RegExp(P.event).test(txt) : /miles? (north|south|east|west|northeast|northwest|southeast|southwest)[^·]*· the venue is outside the warning area|outside the warning/i.test(txt)) && !errs.length, { r, errs });
+          (where === "inside" ? /In effect at the venue|at LIVE test/i.test(txt) && new RegExp(P.event).test(txt) : /miles? (north|south|east|west|northeast|northwest|southeast|southwest)[^·]*· the venue is outside the warning area|outside the warning|· venue outside it/i.test(txt)) && !errs.length, { r, errs });
         if (where === "inside" && d === "desktop") {
           // the detail: headline, expiration (same as the source), relationship, bulletin text, source link
           const det = await p.evaluate((key) => { const T = window.__threats, x = T.data.products.find((y) => y.kind === "warning" && String(y.id).startsWith(key)); T.S.sel = x.id; T.drawAll();
@@ -107,22 +107,25 @@ const DEV = { desktop: { viewport: { width: 1440, height: 900 } }, phone: { view
 
   /* 2. a watch */
   if (watches.length) {
-    const byEvent = {}; for (const f of watches) { const v = (((f.properties.parameters || {}).VTEC || [])[0] || "").split(".").slice(2, 6).join("."); (byEvent[v] = byEvent[v] || []).push(f); }
+    // one watch is phenomenon.significance.number (TO.A.0707); each issuing office sends its own message for its counties
+    const byEvent = {}; for (const f of watches) { const v = (((f.properties.parameters || {}).VTEC || [])[0] || "").split(".").slice(3, 6).join("."); (byEvent[v] = byEvent[v] || []).push(f); }
     const [v, msgs] = Object.entries(byEvent)[0], zones = [...new Set(msgs.flatMap((f) => f.properties.affectedZones || []))];
     out.watch = { vtec: v, messages: msgs.length, offices: [...new Set(msgs.map((f) => f.properties.senderName))], geometryNull: msgs.every((f) => !f.geometry), zoneKinds: zones.reduce((o, z) => { const k = /\/county\//.test(z) ? "county" : /\/forecast\//.test(z) ? "forecast" : "other"; o[k] = (o[k] || 0) + 1; return o; }, {}) };
     console.log("watch:", JSON.stringify(out.watch));
     const { ctx, p, errs } = await open(DEV.desktop, "layers=" + LAYER + "&scope=national&view=active"); await p.waitForTimeout(8000);
-    const r = await p.evaluate(() => { const T = window.__threats, ws = T.data.products.filter((x) => x.kind === "watch"), drawn = new Set((T.map.getSource("active")._data.features || []).map((f) => f.properties.id)); const w = ws[0]; if (!w) return { n: 0 }; T.S.sel = w.id; T.drawAll(); return { n: ws.length, drawn: drawn.has(w.id), title: w.title, event: w.event, expires: w.expires, geometry: w.geometry, area: (document.getElementById("txPanelBody").innerText.match(/(Incomplete area|Area drawn from)[^\n]*/) || [""])[0] }; });
+    const EV = msgs[0].properties.event, ETN = v.split(".")[2];
+    // the watch this run is about (its event and number), not the first watch of any kind (a Freeze Watch came first on Dec 3)
+    const r = await p.evaluate(([EV, ETN]) => { const T = window.__threats, ws = T.data.products.filter((x) => x.kind === "watch" && x.event === EV), drawn = new Set((T.map.getSource("active")._data.features || []).map((f) => f.properties.id)); const w = ws.find((x) => JSON.stringify(x).includes(ETN)) || ws[0]; if (!w) return { n: 0, event: EV }; T.S.sel = w.id; T.drawAll(); return { n: ws.length, drawn: drawn.has(w.id), title: w.title, event: w.event, expires: w.expires, geometry: w.geometry, area: (document.getElementById("txPanelBody").innerText.match(/(Incomplete area|Area drawn from)[^\n]*/) || [""])[0] }; }, [EV, ETN]);
     await shot(p, "2-watch-desktop"); out.watch.map = r;
     check(`LIVE WATCH: ${r.title || "?"} drawn as one outline; '${r.area}'`, r.n >= 1 && r.drawn && /Area drawn from|Incomplete area/.test(r.area) && !errs.length, { r, errs });
     // SPC's own pages for the watch: the valid period (the WW page header) and the counties (the latest WOU), against the NWS messages
-    const etn = v.split(".")[3], text = (h) => h.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&gt;/g, ">").replace(/&lt;/g, "<");
+    const etn = v.split(".")[2], text = (h) => h.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&gt;/g, ">").replace(/&lt;/g, "<");
     const getT = async (u) => { const res = await fetch(u, { headers: { "User-Agent": UA["User-Agent"] } }); if (!res.ok) throw Error(u + " HTTP " + res.status); return res.text(); };
     try {
       const [wwH, wouH] = await Promise.all([getT(`https://www.spc.noaa.gov/products/watch/ww${etn}.html`), getT(`https://www.spc.noaa.gov/products/watch/wou${etn}.html`)]);
       save(`spc-ww${etn}.html`, wwH); save(`spc-wou${etn}.html`, wouH);
       const hdr = /WW\s+(\d+)\s+(TORNADO|SEVERE TSTM)[^\n]*?(\d{6})Z\s*-\s*(\d{6})Z/.exec(text(wwH)), pre = (/<pre>([\s\S]*?)<\/pre>/i.exec(wouH) || [null, text(wouH)])[1];
-      const wou = F.wouToAlert(text(pre)), spcEnd = Date.parse(wou.properties.expires), nwsEnd = Math.max(...msgs.map((f) => Date.parse(f.properties.expires)));
+      const wou = F.wouToAlert(text(pre).replace(/-[ \t]*\r?\n[ \t]*(?=\d{3}[->]|[A-Z]{2}[CZ]\d{3})/g, "-")), spcEnd = Date.parse(wou.properties.expires), nwsEnd = Math.max(...msgs.map((f) => Date.parse(f.properties.expires)));
       const cnty = (zs) => new Set(zs.map((z) => (/\/zones\/county\/([A-Z]{2}C\d{3})$/.exec(z) || [])[1]).filter(Boolean));
       const nwsC = cnty(zones), spcC = cnty(wou.properties.affectedZones), missing = [...spcC].filter((c) => !nwsC.has(c)), extra = [...nwsC].filter((c) => !spcC.has(c));
       out.watch.spc = { header: hdr && hdr[0], spcEnd: new Date(spcEnd).toISOString(), nwsEnd: new Date(nwsEnd).toISOString(), mapEnd: r.expires, spcCounties: spcC.size, nwsCounties: nwsC.size, missing, extra };

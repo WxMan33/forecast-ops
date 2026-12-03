@@ -1,0 +1,303 @@
+{
+ "host": "https://claude-threats-em-combined.forecast-ops-beta.pages.dev",
+ "at": "2026-12-03T21:06:37.170Z",
+ "source": "docs/threats/live-checks/2026-12-03/LIVE-2026-12-03T2106Z-alerts.json",
+ "warning": {
+  "id": "urn:oid:2.49.0.1.840.0.9946daf1c5191302b40ce0613757f285de9821b7.001.1",
+  "key": "KSHV.TO.W.0058.",
+  "event": "Tornado Warning",
+  "sender": "NWS Shreveport LA",
+  "expires": "2026-12-03T15:15:00-06:00",
+  "ends": "2026-12-03T15:15:00-06:00",
+  "vtec": "/O.CON.KSHV.TO.W.0058.000000T0000Z-261203T2115Z/",
+  "inside": [
+   -93.13,
+   31.925
+  ],
+  "outside": [
+   -92.86458022561342,
+   31.97
+  ],
+  "national": {
+   "found": "KSHV.TO.W.0058.2026",
+   "drawn": true,
+   "firstId": "KSHV.TO.W.0058.2026",
+   "firstText": "WARNINGTornado Warning Until 4:15 PM EST · 8 min left",
+   "warnings": 33
+  },
+  "venue": {
+   "inside-desktop": {
+    "brief": "AT LIVE TEST (INSIDE)\nTornado Warning in effect at the venue\nUntil 3:15 PM CST · 8 min left\nTornado Watch in effect at the venue\nUntil 10:00 PM CST · 6 h 53 min left\nMesoscale Discussion 2483 (topic unavailable): discussion area includes the venue",
+    "peek": "Tornado Warning in effect at LIVE test (inside) | Until 3:15 PM CST · 8 min left | "
+   },
+   "inside-phone": {
+    "brief": "At LIVE test (inside)Tornado Warning in effect at the venueUntil 3:15 PM CST · 8 min leftTornado Watch in effect at the venueUntil 10:00 PM CST · 6 h 53 min leftMesoscale Discussion 2483 (topic unavailable): discussion area includes the venue",
+    "peek": "Tornado Warning in effect at LIVE test (inside) | Until 3:15 PM CST · 8 min left | "
+   },
+   "outside-desktop": {
+    "brief": "AT LIVE TEST (OUTSIDE)\nTornado Watch in effect at the venue\nUntil 10:00 PM CST · 6 h 53 min left\nTornado Warning 4 miles northwest of the venue\nThe venue is outside the warning area · until 3:15 PM CST\nMesoscale Discussion 2483 (topic unavailable): discussion area includes the venue",
+    "peek": "Tornado Watch in effect at LIVE test (outside) | Until 10:00 PM CST · 6 h 53 min left | Tornado Warning 4 miles northwest of the venue · venue outside it"
+   },
+   "outside-phone": {
+    "brief": "At LIVE test (outside)Tornado Watch in effect at the venueUntil 10:00 PM CST · 6 h 53 min leftTornado Warning 4 miles northwest of the venueThe venue is outside the warning area · until 3:15 PM CSTMesoscale Discussion 2483 (topic unavailable): discussion area includes the venue",
+    "peek": "Tornado Watch in effect at LIVE test (outside) | Until 10:00 PM CST · 6 h 53 min left | Tornado Warning 4 miles northwest of the venue · venue outside it"
+   }
+  },
+  "detail": {
+   "id": "KSHV.TO.W.0058.2026",
+   "expires": "2026-12-03T21:15:00.000Z",
+   "text": "← Back WARNING Tornado Warning At 300 PM CST, a severe thunderstorm capable of producing a tornado was located near Campti, or 14 miles north of Natchitoches, moving northeast at 35 mph. Hazard Tornado radar indicated · hail 0.00 in Area Natchitoches, LA Issued Thu, Dec 3, 3:00 PM CST 2100Z Expires Thu, Dec 3, 3:15 PM CST · 8 min left Venue In effect at the venue (LIVE test (inside)) Issued by NWS Shreveport LA Source NWS alerts (api.weather.gov) Read the official bulletin NWS warnings, watches and advisories Not responding · status unknown SPC Mesoscale Discussions Checked 3:06 PM CST via NOA",
+   "links": [
+    "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.9946daf1c5191302b40ce0613757f285de9821b7.001.1",
+    "https://api.weather.gov/alerts/active?event=Tornado%20Warning,Severe%20Thunderstorm%20Warning,Tornado%20Watch,Severe%20Thunderstorm%20Watch",
+    "https://www.spc.noaa.gov/products/md/",
+    "https://www.spc.noaa.gov/products/outlook/day1otlk.html",
+    "https://www.spc.noaa.gov/climo/reports/"
+   ],
+   "bulletin": 830
+  }
+ },
+ "watch": {
+  "vtec": "KHGX.TO.A.0707",
+  "messages": 1,
+  "offices": [
+   "NWS Houston/Galveston TX"
+  ],
+  "geometryNull": true,
+  "zoneKinds": {
+   "county": 6
+  },
+  "map": {
+   "n": 16,
+   "drawn": false,
+   "title": "Freeze Watch",
+   "event": "Freeze Watch",
+   "expires": "2026-12-06T15:00:00.000Z",
+   "geometry": null,
+   "area": "Incomplete area: drawn from 0 of 4 NWS forecast zones"
+  },
+  "spc": {
+   "header": "WW 707 TORNADO AR LA TX 032030Z - 040400Z",
+   "spcEnd": "2026-12-04T04:00:00.000Z",
+   "nwsEnd": "2026-12-04T04:00:00.000Z",
+   "mapEnd": "2026-12-06T15:00:00.000Z",
+   "spcCounties": 2,
+   "nwsCounties": 6,
+   "missing": [
+    "ARC027",
+    "ARC139"
+   ],
+   "extra": [
+    "TXC291",
+    "TXC339",
+    "TXC373",
+    "TXC407",
+    "TXC455",
+    "TXC471"
+   ]
+  },
+  "inside": null,
+  "outside": null
+ },
+ "md": {
+  "service": [
+   {
+    "name": "MD 2483",
+    "popupinfo": "http://www.spc.noaa.gov/products/md/md2483.html",
+    "folderpath": "MD 2483 Active Till 2145 UTC",
+    "idp_filedate": 1796331544000
+   },
+   {
+    "name": "MD 2482",
+    "popupinfo": "http://www.spc.noaa.gov/products/md/md2482.html",
+    "folderpath": "MD 2482 Active Till 2100 UTC",
+    "idp_filedate": 1796331544000
+   }
+  ],
+  "map": {
+   "n": 1,
+   "drawn": true,
+   "row": "SPC Mesoscale Discussions Checked 4:07 PM EST via NOAA map service",
+   "number": 2483,
+   "links": [
+    "https://www.spc.noaa.gov/products/md/md2483.html",
+    "https://www.spc.noaa.gov/products/md/md2483.html",
+    "https://www.spc.noaa.gov/products/md/",
+    "https://www.spc.noaa.gov/products/outlook/day1otlk.html",
+    "https://www.spc.noaa.gov/climo/reports/"
+   ]
+  }
+ },
+ "section1Satisfied": false,
+ "results": [
+  {
+   "check": "LIVE WARNING national (desktop): Tornado Warning drawn; first item in Most urgent now is a warning (WARNINGTornado Warning Until 4:15 PM EST · 8 min left)",
+   "pass": true,
+   "detail": {
+    "r": {
+     "found": "KSHV.TO.W.0058.2026",
+     "drawn": true,
+     "firstId": "KSHV.TO.W.0058.2026",
+     "firstText": "WARNINGTornado Warning Until 4:15 PM EST · 8 min left",
+     "warnings": 33
+    },
+    "errs": []
+   }
+  },
+  {
+   "check": "LIVE WARNING venue inside (desktop): 'In effect at the venue' (AT LIVE TEST (INSIDE) Tornado Warning in effect at the venue Until 3:15 PM CST · 8 min left Tornado Watch in effect at the venue Until 10:00)",
+   "pass": true,
+   "detail": {
+    "r": {
+     "brief": "AT LIVE TEST (INSIDE)\nTornado Warning in effect at the venue\nUntil 3:15 PM CST · 8 min left\nTornado Watch in effect at the venue\nUntil 10:00 PM CST · 6 h 53 min left\nMesoscale Discussion 2483 (topic unavailable): discussion area includes the venue",
+     "peek": "Tornado Warning in effect at LIVE test (inside) | Until 3:15 PM CST · 8 min left | "
+    },
+    "errs": []
+   }
+  },
+  {
+   "check": "LIVE WARNING detail: headline, expiration equal to the source's (2026-12-03T15:15:00-06:00), relationship, official bulletin text (830 chars), source link",
+   "pass": true,
+   "detail": {
+    "id": "KSHV.TO.W.0058.2026",
+    "expires": "2026-12-03T21:15:00.000Z",
+    "text": "← Back WARNING Tornado Warning At 300 PM CST, a severe thunderstorm capable of producing a tornado was located near Campti, or 14 miles north of Natchitoches, moving northeast at 35 mph. Hazard Tornado radar indicated · hail 0.00 in Area Natchitoches, LA Issued Thu, Dec 3, 3:00 PM CST 2100Z Expires Thu, Dec 3, 3:15 PM CST · 8 min left Venue In effect at the venue (LIVE test (inside)) Issued by NWS Shreveport LA Source NWS alerts (api.weather.gov) Read the official bulletin NWS warnings, watches and advisories Not responding · status unknown SPC Mesoscale Discussions Checked 3:06 PM CST via NOAA map service SPC Day 1 outlook Checked 3:06 PM CST SPC storm reports (preliminary, last 24 h) Checked 3:06 PM CST · none active Live official feeds, fetched by your browser. Refreshes: warnings and MDs every minute, outlooks every 10 minutes. Times in Central Time (CST). A failed refresh never clears a product.",
+    "links": [
+     "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.9946daf1c5191302b40ce0613757f285de9821b7.001.1",
+     "https://api.weather.gov/alerts/active?event=Tornado%20Warning,Severe%20Thunderstorm%20Warning,Tornado%20Watch,Severe%20Thunderstorm%20Watch",
+     "https://www.spc.noaa.gov/products/md/",
+     "https://www.spc.noaa.gov/products/outlook/day1otlk.html",
+     "https://www.spc.noaa.gov/climo/reports/"
+    ],
+    "bulletin": 830
+   }
+  },
+  {
+   "check": "LIVE WARNING venue inside (phone): 'In effect at the venue' (Tornado Warning in effect at LIVE test (inside) | Until 3:15 PM CST · 8 min left | )",
+   "pass": true,
+   "detail": {
+    "r": {
+     "brief": "At LIVE test (inside)Tornado Warning in effect at the venueUntil 3:15 PM CST · 8 min leftTornado Watch in effect at the venueUntil 10:00 PM CST · 6 h 53 min leftMesoscale Discussion 2483 (topic unavailable): discussion area includes the venue",
+     "peek": "Tornado Warning in effect at LIVE test (inside) | Until 3:15 PM CST · 8 min left | "
+    },
+    "errs": []
+   }
+  },
+  {
+   "check": "LIVE WARNING venue outside (desktop): 'N miles <dir> · the venue is outside the warning area' (AT LIVE TEST (OUTSIDE) Tornado Watch in effect at the venue Until 10:00 PM CST · 6 h 53 min left Tornado Warning 4 miles northwest of the ve)",
+   "pass": true,
+   "detail": {
+    "r": {
+     "brief": "AT LIVE TEST (OUTSIDE)\nTornado Watch in effect at the venue\nUntil 10:00 PM CST · 6 h 53 min left\nTornado Warning 4 miles northwest of the venue\nThe venue is outside the warning area · until 3:15 PM CST\nMesoscale Discussion 2483 (topic unavailable): discussion area includes the venue",
+     "peek": "Tornado Watch in effect at LIVE test (outside) | Until 10:00 PM CST · 6 h 53 min left | Tornado Warning 4 miles northwest of the venue · venue outside it"
+    },
+    "errs": []
+   }
+  },
+  {
+   "check": "LIVE WARNING venue outside (phone): 'N miles <dir> · the venue is outside the warning area' (Tornado Watch in effect at LIVE test (outside) | Until 10:00 PM CST · 6 h 53 min left | Tornado Warning 4 miles northwest of the venue · ven)",
+   "pass": false,
+   "detail": {
+    "r": {
+     "brief": "At LIVE test (outside)Tornado Watch in effect at the venueUntil 10:00 PM CST · 6 h 53 min leftTornado Warning 4 miles northwest of the venueThe venue is outside the warning area · until 3:15 PM CSTMesoscale Discussion 2483 (topic unavailable): discussion area includes the venue",
+     "peek": "Tornado Watch in effect at LIVE test (outside) | Until 10:00 PM CST · 6 h 53 min left | Tornado Warning 4 miles northwest of the venue · venue outside it"
+    },
+    "errs": []
+   }
+  },
+  {
+   "check": "LIVE WATCH: Freeze Watch drawn as one outline; 'Incomplete area: drawn from 0 of 4 NWS forecast zones'",
+   "pass": false,
+   "detail": {
+    "r": {
+     "n": 16,
+     "drawn": false,
+     "title": "Freeze Watch",
+     "event": "Freeze Watch",
+     "expires": "2026-12-06T15:00:00.000Z",
+     "geometry": null,
+     "area": "Incomplete area: drawn from 0 of 4 NWS forecast zones"
+    },
+    "errs": []
+   }
+  },
+  {
+   "check": "LIVE WATCH vs SPC: expiration NWS 2026-12-04T04:00:00.000Z · SPC WOU 2026-12-04T04:00:00.000Z (WW 707 TORNADO AR LA TX 032030Z - 040400Z) · map 2026-12-06T15:00:00.000Z",
+   "pass": false,
+   "detail": {
+    "header": "WW 707 TORNADO AR LA TX 032030Z - 040400Z",
+    "spcEnd": "2026-12-04T04:00:00.000Z",
+    "nwsEnd": "2026-12-04T04:00:00.000Z",
+    "mapEnd": "2026-12-06T15:00:00.000Z",
+    "spcCounties": 2,
+    "nwsCounties": 6,
+    "missing": [
+     "ARC027",
+     "ARC139"
+    ],
+    "extra": [
+     "TXC291",
+     "TXC339",
+     "TXC373",
+     "TXC407",
+     "TXC455",
+     "TXC471"
+    ]
+   }
+  },
+  {
+   "check": "LIVE WATCH vs SPC: counties NWS 6 · SPC WOU 2 · missing from NWS ARC027,ARC139 · extra in NWS TXC291,TXC339,TXC373,TXC407,TXC455,TXC471",
+   "pass": false,
+   "detail": {
+    "header": "WW 707 TORNADO AR LA TX 032030Z - 040400Z",
+    "spcEnd": "2026-12-04T04:00:00.000Z",
+    "nwsEnd": "2026-12-04T04:00:00.000Z",
+    "mapEnd": "2026-12-06T15:00:00.000Z",
+    "spcCounties": 2,
+    "nwsCounties": 6,
+    "missing": [
+     "ARC027",
+     "ARC139"
+    ],
+    "extra": [
+     "TXC291",
+     "TXC339",
+     "TXC373",
+     "TXC407",
+     "TXC455",
+     "TXC471"
+    ]
+   }
+  },
+  {
+   "check": "LIVE WATCH venue inside: no test point (the watch area isn't drawn)",
+   "pass": false,
+   "detail": null
+  },
+  {
+   "check": "LIVE WATCH venue outside: no test point (the watch area isn't drawn)",
+   "pass": false,
+   "detail": null
+  },
+  {
+   "check": "LIVE MD: row says how it was checked ('SPC Mesoscale Discussions Checked 4:07 PM EST via NOAA map service'); outline drawn; detail has number 2483 and an SPC bulletin link",
+   "pass": true,
+   "detail": {
+    "r": {
+     "n": 1,
+     "drawn": true,
+     "row": "SPC Mesoscale Discussions Checked 4:07 PM EST via NOAA map service",
+     "number": 2483,
+     "links": [
+      "https://www.spc.noaa.gov/products/md/md2483.html",
+      "https://www.spc.noaa.gov/products/md/md2483.html",
+      "https://www.spc.noaa.gov/products/md/",
+      "https://www.spc.noaa.gov/products/outlook/day1otlk.html",
+      "https://www.spc.noaa.gov/climo/reports/"
+     ]
+    },
+    "errs": []
+   }
+  }
+ ]
+}
