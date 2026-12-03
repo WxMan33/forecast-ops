@@ -1386,18 +1386,31 @@
     Live.outlookFor(venue.lat, venue.lon).then((d) => { if (vo.key === k) { vo.state = "ok"; vo.data = d; } }).catch((e) => { if (vo.key === k) { vo.state = "failed"; vo.err = e.message; vo.failedAt = Date.now(); setTimeout(() => { if (vo.key === k && vo.state === "failed") drawAll(); }, 61e3); } }).finally(() => drawAll());
   }
   const OL_ICON = { river: "🌊", severe: "⛈", rain: "🌧", winter: "❄", fire: "🔥", tropical: "🌀", wind: "💨", heat: "🌡", cold: "🥶", precip: "☂", air: "😷", alert: "⚠" };
+  function dayLead(d) {
+    const it = d.items, ev = [], pop = it.find((x) => x.key === "precip"), tstm = it.find((x) => x.key === "severe" && !x.near && x.level === 0);
+    if (pop) { const v = +((String(pop.text).match(/(\d+)%/) || [])[1] || 0); ev.push(v >= 70 ? "Rain or snow likely" : "Rain or snow possible"); }
+    if (tstm) ev.push("Thunderstorms possible");
+    if (it.some((x) => x.key === "hl-rain")) ev.push("Locally heavy rain possible");
+    for (const x of it) if (x.level === 0 && !x.highlight && x !== pop && x !== tstm) ev.push(x.text); // a nearby outlook risk, winter possible, gusts, humidity
+    if (ev.length) return { kind: "evidence", text: [...new Set(ev)].slice(0, 3).join(" · ") };
+    if (it.some((x) => x.highlight)) return { kind: "evidence", text: "" }; // the highlight chips already lead the card
+    return d.unknown.length ? { kind: "unknown", text: "" } : { kind: "quiet", text: "No alerts or outlook risks shown at this venue" };
+  }
   function outlookPanel() {
     loadOutlook(false);
     if (!vo.data) return vo.state === "failed" ? `<p class="px-empty">The 7-day outlook didn't load (${esc(vo.err)}). <button type="button" class="tx-fb" data-ol-refresh>Try again</button></p>` : `<p class="px-empty" data-ol-state="loading">Loading the next 7 days at ${esc(venue.name)}: NWS alerts and forecast, SPC, WPC, NHC and AirNow outlooks…</p>`;
-    const r = OL.build({ ...vo.data, now: Date.now(), tz: tz(), venue, days: 7 }), hl = r.headline;
+    const r = OL.build({ ...vo.data, now: Date.now(), tz: tz(), venue, days: 7 });
+    const firstEvidence = r.days.map((d) => ({ day: d, lead: dayLead(d) })).find(({ lead }) => lead.kind === "evidence" && lead.text);
+    const hl = r.headline.level ? r.headline : { ...r.headline, text: firstEvidence ? firstEvidence.lead.text + " · " + firstEvidence.day.label : r.unknown.length ? "Outlook not fully confirmed" : "No alerts or outlook risks shown at this venue in the next 7 days" };
     let h = `<div class="px-olhead" data-ol-state="ok" style="--ol-c:${LEVEL_COLOR[hl.level]}"><div class="px-where">Next 7 days at ${esc(venue.name)}${venue.city ? " · " + esc(venue.city) : ""}</div>`
       + `<div class="px-big">${hl.level ? esc(hl.text) : esc(hl.text)}</div><div class="px-sub">${hl.level ? esc(hl.when + " · " + hl.source + " · " + LEVEL_WORD[hl.level] + " concern") : r.unknown.length ? "Not confirmed: " + esc(r.unknown.join("; ")) : "From NWS, SPC, WPC, NHC and AirNow"}</div></div>`;
     if (r.alerts.length) h += `<div class="px-h"><span>NWS alerts at the venue</span><span>${r.alerts.length}</span></div>` + r.alerts.map((a) => `<div class="px-olalert" style="--ol-c:${LEVEL_COLOR[Math.max(a.level, 1)]}"><b>${esc(a.event)}</b><span>${esc(a.start > Date.now() ? "from " + t(new Date(a.start).toISOString(), true) + " " : "now ")}until ${esc(t(new Date(a.end).toISOString(), true))}</span></div>`).join("");
     h += `<div class="px-h"><span>Day by day</span><span>${esc(tzName(tz(), 7))}</span></div><div class="px-oldays">`;
     for (const d of r.days) {
       const top = d.items.reduce((m, x) => Math.max(m, x.level), 0), sig = d.items.filter((x) => x.level >= 1), info = d.items.filter((x) => x.level < 1);
+      const lead = dayLead(d);
       h += `<div class="px-olday" data-ol-day="${d.date}" style="--ol-c:${LEVEL_COLOR[top]}"><div class="px-olday-h"><b>${esc(d.label)}</b>${top ? `<span class="px-ollv">${LEVEL_WORD[top]}</span>` : ""}</div>`
-        + (sig.length ? sig.map((x) => `<button type="button" class="px-olchip" data-ol-go="${esc(x.link || "")}" data-ol-key="${x.key}" style="--ol-c:${LEVEL_COLOR[x.level]}"><span aria-hidden="true">${OL_ICON[x.key] || "•"}</span> ${esc(x.text)} <small>${esc(x.source)}</small></button>`).join("") : `<div class="px-olquiet">${d.unknown.length ? "No threat in the sources that answered" : "No threats expected"}</div>`)
+        + (sig.length ? sig.map((x) => `<button type="button" class="px-olchip" data-ol-go="${esc(x.link || "")}" data-ol-key="${x.key}" style="--ol-c:${LEVEL_COLOR[x.level]}"><span aria-hidden="true">${OL_ICON[x.key] || "•"}</span> ${esc(x.text)} <small>${esc(x.source)}</small></button>`).join("") : (lead.text ? `<div class="${lead.kind === "quiet" ? "px-olquiet" : "px-oldlead"}">${esc(lead.text)}</div>` : ""))
         + (info.length ? `<div class="px-olinfo">${info.map((x) => esc(x.text)).join(" · ")}</div>` : "")
         + (d.unknown.length ? `<div class="px-olunk">Not confirmed: ${d.unknown.map(esc).join("; ")}</div>` : "") + (d.limits.length ? `<div class="px-olinfo">${d.limits.map(esc).join("; ")}</div>` : "") + `</div>`;
     }
