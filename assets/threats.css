@@ -301,6 +301,7 @@
 .px-olchip[data-ol-go=""] { cursor: default; }
 .px-olchip small { color: var(--muted); margin-left: auto; white-space: nowrap; font-size: 11px; }
 .px-olquiet { color: var(--muted); font-size: 13px; }
+.px-oldlead { color: var(--text); font-size: 13px; font-weight: 600; }
 .px-olinfo { color: var(--muted); font-size: 12px; margin-top: 2px; }
 .px-olunk { color: #c8a200; font-size: 12px; margin-top: 2px; }
 /* embed=1: inside the Overview page's threats card */
