@@ -363,6 +363,7 @@
 .px-olchip small { grid-column: 2; color: var(--muted); font-size: 11px; }
 .px-olchip .px-olchip-text, .px-olchip small { overflow-wrap: anywhere; white-space: normal; }
 .px-olquiet { color: var(--muted); font-size: 13px; }
+.px-oldlead { color: var(--text); font-size: 13px; font-weight: 600; }
 .px-olinfo { color: var(--muted); font-size: 12px; margin-top: 2px; }
 .px-olunk { color: #c8a200; font-size: 12px; margin-top: 2px; }
 /* embed=1: inside the Overview page's threats card */
