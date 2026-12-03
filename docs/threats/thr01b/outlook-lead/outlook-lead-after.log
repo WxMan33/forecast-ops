@@ -1,0 +1,13 @@
+PASS (desktop) friday · Fri, Dec 4: lead 'Rain or snow likely · Thunderstorms possible' · week 'Rain or snow likely · Thunderstorms possible · Fri, Dec 4'
+PASS (desktop) friday-heavy · Fri, Dec 4: lead 'Rain or snow likely · Thunderstorms possible · Locally heavy rain possible' · week 'Rain or snow likely · Thunderstorms possible · Locally heavy rain possible · Fri, Dec 4'
+PASS (desktop) nearby · Fri, Dec 4: lead 'Nearby: excessive rainfall Marginal (1 of 4), 18 mi NW' · week 'Nearby: excessive rainfall Marginal (1 of 4), 18 mi NW · Fri, Dec 4'
+PASS (desktop) official · Fri, Dec 4: lead '' · week 'Severe storms: Slight risk (2 of 5)' · chips hl-rain,severe
+PASS (desktop) missing · Fri, Dec 4: lead '' · week 'Outlook not fully confirmed' · 'Not confirmed: SPC Day 3 outlook not confirmed'
+PASS (desktop) quiet · Fri, Dec 4: lead 'No alerts or outlook risks shown at this venue' · week 'No alerts or outlook risks shown at this venue in the next 7 days'
+PASS (phone) friday · Fri, Dec 4: lead 'Rain or snow likely · Thunderstorms possible' · week 'Rain or snow likely · Thunderstorms possible · Fri, Dec 4'
+PASS (phone) friday-heavy · Fri, Dec 4: lead 'Rain or snow likely · Thunderstorms possible · Locally heavy rain possible' · week 'Rain or snow likely · Thunderstorms possible · Locally heavy rain possible · Fri, Dec 4'
+PASS (phone) nearby · Fri, Dec 4: lead 'Nearby: excessive rainfall Marginal (1 of 4), 18 mi NW' · week 'Nearby: excessive rainfall Marginal (1 of 4), 18 mi NW · Fri, Dec 4'
+PASS (phone) official · Fri, Dec 4: lead '' · week 'Severe storms: Slight risk (2 of 5)' · chips hl-rain,severe
+PASS (phone) missing · Fri, Dec 4: lead '' · week 'Outlook not fully confirmed' · 'Not confirmed: SPC Day 3 outlook not confirmed'
+PASS (phone) quiet · Fri, Dec 4: lead 'No alerts or outlook risks shown at this venue' · week 'No alerts or outlook risks shown at this venue in the next 7 days'
+12 of 12 passed

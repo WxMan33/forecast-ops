@@ -34,6 +34,9 @@ const ALLOWED = {
   '"No WSSI-P outlook published now"': "W.err ||",
   '"No winter outlook in this sample"': "W.err ||",
   '"No significant hazards identified"': "d.unknown.length ?",
+  // 7-day outlook quiet lines (dayLead / week headline): only when every source answered and there is no forecast evidence
+  '"No alerts or outlook risks shown at this venue"': "d.unknown.length ?",
+  '"No alerts or outlook risks shown at this venue in the next 7 days"': "r.unknown.length ?",
   '"No NWS alert in effect at this site now."': "A.pointFailed ?",
   '"No NWS warning, watch or advisory in effect at this site."': "A.pointFailed ?",
   '"No radar estimate at the venue"': "v.obs.err ?",
