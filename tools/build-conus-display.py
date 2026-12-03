@@ -8,16 +8,18 @@ the ~15 km sample spacing). Writes assets/severe-conus-display/<case>.json plus 
 the sha256 of the case file it was built from, so the viewer can tell when it is stale and fall back to
 computing contours in the browser). Display only: values, readouts, storm reports and the 25-mile definition
 come from the unchanged feed."""
-import hashlib, json, subprocess, sys, tempfile
+import argparse, hashlib, json, subprocess, sys, tempfile
 from pathlib import Path
 from shapely.geometry import shape, mapping, MultiPolygon, Polygon
 from shapely.ops import unary_union
 
 ROOT = Path(__file__).resolve().parents[1]
-FEED, OUT = ROOT / "assets/severe-conus", ROOT / "assets/severe-conus-display"
+# Defaults are the checkout this script lives in (unchanged behaviour). --feed/--out/--land let a build job run the
+# script from a source checkout against a separate data-only worktree (feed-path plan, heads-up #76 addendum 7384476082).
+FEED, OUT, LAND = ROOT / "assets/severe-conus", ROOT / "assets/severe-conus-display", ROOT / "assets/severe-conus-land.json"
 TOL = 0.003
 sha = lambda b: hashlib.sha256(b).hexdigest()
-land = shape(json.loads((ROOT / "assets/severe-conus-land.json").read_text())["land"]).buffer(0)
+land = None
 rnd = lambda cs: [[round(x, 4), round(y, 4)] for x, y in cs]
 
 
@@ -32,7 +34,8 @@ def ccw(coords, outer):
 
 def build(case):
     raw_path = Path(tempfile.mkdtemp()) / "raw.json"
-    subprocess.run(["node", str(ROOT / "tools/conus-contours-raw.js"), str(FEED / case["file"]), str(raw_path)], check=True)
+    subprocess.run(["node", str(ROOT / "tools/conus-contours-raw.js"), str(FEED / case["file"]), str(raw_path), str(FEED / "grid.json")],
+                   check=True)
     raw = json.loads(raw_path.read_text())
     fills = []
     for f in raw["fills"]["features"]:
@@ -59,11 +62,19 @@ def build(case):
                   "polygons": sum(len(f["geometry"]["coordinates"]) for f in fills), "vertices": new_v}
 
 
-def main():
+def main(argv=None):
+    global FEED, OUT, LAND, land
+    ap = argparse.ArgumentParser(description="Prebuild CONUS preview display contours")
+    ap.add_argument("--feed", type=Path, default=FEED, help="feed directory with index.json, grid.json and the cases")
+    ap.add_argument("--out", type=Path, default=OUT, help="display output directory")
+    ap.add_argument("--land", type=Path, default=LAND, help="lower-48 land mask JSON")
+    a = ap.parse_args(argv)
+    FEED, OUT, LAND = a.feed.resolve(), a.out.resolve(), a.land.resolve()
+    land = shape(json.loads(LAND.read_text())["land"]).buffer(0)
     index = json.loads((FEED / "index.json").read_text())
     OUT.mkdir(exist_ok=True)
     man = {"description": "Prebuilt, land-clipped display contours for the CONUS preview (see tools/build-conus-display.py).",
-           "land_sha256": sha((ROOT / "assets/severe-conus-land.json").read_bytes()), "cases": {}}
+           "land_sha256": sha(LAND.read_bytes()), "cases": {}}
     for case in index["cases"]:
         blob, stats = build(case)
         name = case["id"] + ".json"
