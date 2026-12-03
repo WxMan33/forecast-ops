@@ -664,8 +664,10 @@
      known; a window it does not hold is unknown, never "under 5%". */
   function wssiAt(start) {
     const vw = venueWssi(), v = vw.get(start) || {}, lv = topLevel(v), s = srcStatus("wssip");
-    const un = s.status === "confirmed" ? (data.sources.wssip || {}).unavailable || [] : [];
+    const un = s.status === "confirmed" || s.status === "stale" ? (data.sources.wssip || {}).unavailable || [] : []; // levels the (last) answer lacked: kept when it goes stale
     const kind = s.status === "confirmed" ? (un.length ? "partial" : "ok") : s.status === "stale" && vw.has(start) ? "stale" : "unknown";
+    const lastAt = (data.sources.wssip || {}).lastOk, notHeld = s.status === "stale" && !vw.has(start); // stale, and no record for this window
+    const unk = (what) => notHeld ? what + " unknown · source not responding; no current answer for this window" + (lastAt ? " (last answer " + t(lastAt) + ")" : "") : sayNone("wssip", "", what);
     const name = (L) => (L === "WWA" ? "winter weather" : WLEVEL_LABEL[L] + " impacts"), short = (L) => (L === "WWA" ? "Winter weather" : WLEVEL_LABEL[L]);
     const positive = !!(lv || v.WWA), wwaMissing = un.includes("WWA");
     const above = un.filter((L) => FX.WSSI_LEVELS.indexOf(L) > FX.WSSI_LEVELS.indexOf(lv || "WWA")); // levels that could raise the named one
@@ -674,8 +676,8 @@
     const tag = (x) => (kind === "stale" ? lastKnownArea("wssip", x) : x) + (incomplete ? " · incomplete: " + gap(above) + " did not answer" : "");
     return {
       kind, v, unknownLow,
-      head: unknownLow ? (kind === "unknown" ? sayNone("wssip", "", "Winter outlook at the venue") : "Winter weather chance unknown · " + (wwaMissing ? "the winter weather level did not answer" : "not in the last confirmed answer")) : tag(lv ? pctTxt(v[lv]) + " chance of at least " + name(lv) : v.WWA ? pctTxt(v.WWA) + " chance of winter weather" : "Under 5% for winter weather"),
-      phone: unknownLow ? (kind === "unknown" ? sayNone("wssip", "", "chances at the venue") : "chances at the venue unknown · " + (wwaMissing ? "winter weather level did not answer" : "not in the last confirmed answer")) : tag(lv ? pctTxt(v[lv]) + " at least " + short(lv) : "under 30% for any level"),
+      head: unknownLow ? (kind === "unknown" ? unk("Winter outlook at the venue") : "Winter weather chance unknown · " + (wwaMissing ? "the winter weather level did not answer" : "not in the last confirmed answer")) : tag(lv ? pctTxt(v[lv]) + " chance of at least " + name(lv) : v.WWA ? pctTxt(v.WWA) + " chance of winter weather" : "Under 5% for winter weather"),
+      phone: unknownLow ? (kind === "unknown" ? unk("chances at the venue") : "chances at the venue unknown · " + (wwaMissing ? "winter weather level did not answer" : "not in the last confirmed answer")) : tag(lv ? pctTxt(v[lv]) + " at least " + short(lv) : "under 30% for any level"),
       day: unknownLow ? "Unknown" : (lv ? short(lv) + " " + v[lv] + "%" : v.WWA ? "Winter weather " + pctTxt(v.WWA) : "Under 30%") + (incomplete ? " · incomplete" : "") + (kind === "stale" ? " · last known" : ""),
       row: (L) => (kind === "unknown" || un.includes(L) || (kind === "stale" && !vw.has(start)) ? "unknown" : pctTxt(v[L] || 0)),
     };

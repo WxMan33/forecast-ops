@@ -45,12 +45,12 @@ const winStarts = (now) => { const b = Math.ceil(now / (12 * H)) * 12 * H; retur
 function wssiWindows(now) { return { features: winStarts(now).map((s) => ({ attributes: { validstart: zt(s), validend: zt(s + 24 * H), idp_filedate: now - H } })) }; }
 /* the venue's point answer for one level: positives (WWA 70%, Minor 40%) in the windows the case names; nothing = under 5% there */
 function wssiPoint(kind, level, now) {
-  const [w0, w1] = winStarts(now), wins = kind === "inside" || kind === "stalepos" || kind === "higherfail" ? [w0, w1] : kind === "stalediff" ? [w1] : [];
+  const [w0, w1] = winStarts(now), wins = kind === "inside" || kind === "stalepos" || kind === "higherfail" || kind === "stalepartial" ? [w0, w1] : kind === "stalediff" ? [w1] : [];
   if (!["WWA", "MINOR"].includes(level) || !wins.length) return { features: [] };
   return { features: wins.map((s) => ({ attributes: { prob: level === "WWA" ? 70 : 40, impact: level, fcsthr: 24, validstart: zt(s), validend: zt(s + 24 * H), idp_filedate: now - H } })) };
 }
 /* which level's point request fails, per case (partial failure: the other levels answer) */
-const FAIL_LEVEL = { wwafail: "WWA", higherfail: "MAJOR", "higherfail-clear": "MAJOR" };
+const FAIL_LEVEL = { wwafail: "WWA", higherfail: "MAJOR", "higherfail-clear": "MAJOR", stalepartial: "MAJOR" };
 /* NWS alerts: an empty confirmed answer (clear) */
 const alertsBody = () => ({ type: "FeatureCollection", features: [], updated: new Date().toISOString() });
 /* SPC fire Day 1/2 (for the fire list cases) */
@@ -65,7 +65,7 @@ const K = (surface, kinds) => kinds.map((k) => [surface + "-" + k, surface, k]);
 const CASES = [
   ...K("d3", ["inside", "clear", "down", "503", "expired", "stale", "stalepos", "missing"]),
   ...K("ero", ["inside", "clear", "down", "503", "expired", "stale", "stalepos", "missing"]),
-  ...K("wssi", ["inside", "clear", "pointdown", "point503", "stale", "stalepos", "missing", "wwafail", "higherfail", "higherfail-clear", "stalediff"]),
+  ...K("wssi", ["inside", "clear", "pointdown", "point503", "stale", "stalepos", "missing", "wwafail", "higherfail", "higherfail-clear", "stalediff", "stalepartial"]),
   ...K("nat", ["clear", "down", "503", "stale", "missing"]),
   ...K("fire", ["down", "503", "stale", "missing"]),
 ].filter((c) => !process.env.ONLY || process.env.ONLY.split(",").includes(c[0]));
@@ -75,7 +75,7 @@ async function run(b, dev, [key, surf, kind]) {
   const ctx = await b.newContext(dev === "phone" ? { ...devices["iPhone 13"] } : { viewport: { width: 1440, height: 900 } }), p = await ctx.newPage(), errs = []; let asked = 0, failNow = false;
   p.on("pageerror", (e) => errs.push(e.message.slice(0, 160)));
   await p.addInitScript(() => { try { localStorage.setItem("ops_theme", JSON.stringify("dark")); } catch (e) { /* none */ } });
-  const staleish = kind === "stale" || kind === "stalepos" || kind === "stalediff";
+  const staleish = kind === "stale" || kind === "stalepos" || kind === "stalediff" || kind === "stalepartial";
   if (staleish) await p.clock.install({ time: Date.now() });
   const served = kind === "stale" || kind === "missing" || kind === "higherfail-clear" || kind === "wwafail" ? "clear" : kind === "stalepos" ? "inside" : kind;
   /* the surface under test fails as the case says; every other source of that kind answers "clear" */
@@ -143,7 +143,11 @@ const UNK = /(unknown|not confirmed|not responding|not loaded|loading|valid time
       else if (kind === "wwafail") check(`${tag}: winter weather level failed: no aggregate low claim; its row unknown; levels that answered keep their own values · '${line}' · '${head.slice(0, 100)}' · days '${r.wdays.slice(0, 100)}' · levels '${r.levels.slice(0, 100)}'`,
         /unknown/i.test(line) && /unknown/i.test(head) && !/under 30%|Under 5%|Under 30%/i.test(line + " " + head.replace(r.levels, "") + " " + r.wdays) && /Unknown/.test(r.wdays) && /Winter weather unknown/i.test(r.levels) && clean, r);
       else if (kind === "stalediff") check(`${tag}: stale positive only in the other window: shown window unknown, other window last known · '${line}' · '${head.slice(0, 100)}' · days '${r.wdays.slice(0, 140)}'`,
-        /unknown/i.test(line) && /unknown/i.test(head) && !/Under 30%|under 30%|Under 5%|under 5%/.test(line + " " + head + " " + r.wdays + " " + r.levels) && /Unknown/.test(r.wdays) && /last known/i.test(r.wdays) && clean, r);
+        /unknown/i.test(line) && /unknown/i.test(head) && !/Under 30%|under 30%|Under 5%|under 5%/.test(line + " " + head + " " + r.wdays + " " + r.levels) && /Unknown/.test(r.wdays) && /last known/i.test(r.wdays)
+        && !/no area|when last confirmed/i.test(line + " " + head) && /no current answer for this window/.test(line) && /no current answer for this window/.test(head) && clean, r);
+      else if (kind === "stalepartial") check(`${tag}: a partial answer that went stale keeps its missing level unknown and its incomplete label · '${line}' · '${head.slice(0, 160)}' · levels '${r.levels.slice(0, 110)}'`,
+        /^.*Last known: 40% at least Minor/.test(line) && /incomplete: Major did not answer/.test(line) && /Last known: 40% chance of at least Minor/.test(head) && /incomplete: Major did not answer/.test(head)
+        && /Major unknown/i.test(r.levels) && !/Major under 5%/i.test(r.levels) && clean, r);
       else check(`${tag}: unknown, never "under 5%/30%" · '${line}' · '${head.slice(0, 100)}' · levels '${r.levels.slice(0, 80)}'`, !/under 30% for any level|Under 5% for winter weather|under 5%|Under 30%/i.test(line + " " + head + " " + r.levels + " " + r.wdays) && UNK.test(line) && UNK.test(head) && clean, r);
     } else if (surf === "nat") {
       const line = r.peek[1];
