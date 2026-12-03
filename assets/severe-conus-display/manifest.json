@@ -2,15 +2,15 @@
  "description": "Prebuilt, land-clipped display contours for the CONUS preview (see tools/build-conus-display.py).",
  "land_sha256": "db6227b78f564ddbb65d7cc63a43588ab8e0821d300b7716b4d42d6503e37292",
  "cases": {
-  "current-2026-12-02": {
-   "file": "current-2026-12-02.json",
-   "sha256": "55623e00f2d4c9b6dee2260021a602cac4f6807213a8347ddc2eb883cda76ad1",
-   "case_sha256": "629b053f8bd80ede593a48236ef1205e02015f9124c6cac14b52cabff106b184",
-   "bytes": 445550,
-   "raw_polygons": 51191,
-   "raw_vertices": 209791,
-   "polygons": 347,
-   "vertices": 12154
+  "current-2026-12-03": {
+   "file": "current-2026-12-03.json",
+   "sha256": "5b27e959db94755ae8eec0a350be03f571f06c2fa29ca15c318e50e301838bd7",
+   "case_sha256": "c4fbff2991f8d1c3613e1458b15c444a8422d7513c803ae8ad8ca88b9501f5e9",
+   "bytes": 535237,
+   "raw_polygons": 65614,
+   "raw_vertices": 268735,
+   "polygons": 357,
+   "vertices": 14378
   },
   "replay-2024-05-25": {
    "file": "replay-2024-05-25.json",
