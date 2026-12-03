@@ -6,7 +6,11 @@
 'use strict';
 const host=document.getElementById('severe-daily');if(!host)return;
 const O=window.Ops,C=window.SevereResearchCore,G=window.SevereResearchContours,$=id=>document.getElementById(id);
-const PREVIEW='https://claude-severe-conus-preview.forecast-ops-beta.pages.dev/', BASE=PREVIEW+'assets/severe-conus/', DISPLAY=PREVIEW+'assets/severe-conus-display/',none=()=>({type:'FeatureCollection',features:[]});let empty=none();
+/* Feed location: the one maintained address in severe.html (<meta name="severe-conus-feed">). It must be an
+   https URL or a same-origin path ending in "/". Missing or malformed: the view says so and draws nothing. */
+const FEED=(()=>{const m=document.querySelector('meta[name="severe-conus-feed"]'),v=((m&&m.content)||'').trim();if(!v)return null;
+ try{const u=new URL(v,location.href);return (u.protocol==='https:'||u.origin===location.origin)&&u.pathname.endsWith('/')?u.href:null;}catch(e){return null;}})();
+const BASE=FEED&&FEED+'assets/severe-conus/',DISPLAY=FEED&&FEED+'assets/severe-conus-display/',none=()=>({type:'FeatureCollection',features:[]});let empty=none();
 const HZ={tornado:'Tornado',wind:'Damaging wind',hail:'Severe hail'};
 const SEL='#22d3ee';
 const NCEI_EVENT='https://www.ncdc.noaa.gov/stormevents/eventdetails.jsp?id=';
@@ -22,9 +26,15 @@ const utc=t=>new Date(t).toISOString().slice(0,16).replace('T',' ')+'Z';
 const n=x=>Number(x).toLocaleString('en-US');
 async function fetchBytes(url,ms=30000){const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),ms);try{const r=await fetch(url,{signal:ctl.signal,cache:'no-cache'});if(!r.ok)throw Error('request failed ('+r.status+')');return new Uint8Array(await r.arrayBuffer());}finally{clearTimeout(timer);}}
 async function sha256(bytes){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');}
-async function fetchJsonAt(url,hash){const bytes=await fetchBytes(url);if(hash&&crypto.subtle&&await sha256(bytes)!==hash)throw Error('display file checksum changed');return JSON.parse(new TextDecoder().decode(bytes));}
-async function fetchJson(file,hash){let bytes;try{bytes=await fetchBytes(BASE+file);}catch(e){throw Error('CONUS preview data '+e.message);}
- if(hash&&crypto.subtle&&await sha256(bytes)!==hash)throw Error('CONUS preview file checksum changed; refresh');return JSON.parse(new TextDecoder().decode(bytes));}
+/* Feed problems the view names: failed (cannot fetch), checksum (bytes differ from index.json), invalid (wrong shape),
+   unconfigured (no usable feed address). */
+const feedError=(kind,msg)=>Object.assign(Error(msg),{feedKind:kind});
+const HEX64=/^[0-9a-f]{64}$/;
+async function fetchJsonAt(url,hash){if(!HEX64.test(hash||''))throw Error('display file has no published checksum');const bytes=await fetchBytes(url);if(!crypto.subtle||await sha256(bytes)!==hash)throw Error('display file checksum changed');return JSON.parse(new TextDecoder().decode(bytes));}
+async function fetchJson(file,hash){if(!BASE)throw feedError('unconfigured','no CONUS feed address is configured');/* Every file except index.json (which carries the checksums) must have a published sha256 and match it byte for byte. */
+ if(file!=='index.json'&&!HEX64.test(hash||''))throw feedError('checksum',file+' has no published checksum');
+ let bytes;try{bytes=await fetchBytes(BASE+file);}catch(e){throw feedError('failed','CONUS preview data '+e.message);}
+ if(file!=='index.json'&&(!crypto.subtle||await sha256(bytes)!==hash))throw Object.assign(feedError('checksum',file+' does not match its published checksum'),{race:!!crypto.subtle});try{return JSON.parse(new TextDecoder().decode(bytes));}catch(e){throw feedError('invalid',file+' is not valid JSON');}}
 /* County lines for all of CONUS (us-atlas, same file as the Maps page). Some hosts already decompress .gz. */
 async function counties(){try{let b=await fetchBytes('assets/maps/conus-detail.geojson.gz',20000);
   if(b[0]===0x1f&&b[1]===0x8b)b=new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
@@ -54,11 +64,13 @@ function syncButtons(){
  host.querySelectorAll('[data-sc-hazard]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.scHazard===hazard)));
  $('scDay').value=String(day);
 }
-function showUnavailable(){const box=$('scUnavailable');box.hidden=available();if(!available()){box.querySelector('p').textContent=(day===1?'Day 1':'Day 2')+' '+HZ[hazard].toLowerCase()+' is not available in CONUS research. Only Day 2 damaging wind has a national candidate; Day 1 and tornado/hail stay Regional.';}}
+function showUnavailable(){const box=$('scUnavailable');$('scBack').hidden=false;
+ if(problem){box.hidden=false;box.dataset.state=problem.kind;box.querySelector('p').textContent=problem.msg+' No probability is shown.';$('scWind').hidden=true;return;}
+ delete box.dataset.state;$('scWind').hidden=false;box.hidden=available();if(!available()){box.querySelector('p').textContent=(day===1?'Day 1':'Day 2')+' '+HZ[hazard].toLowerCase()+' is not available in CONUS research. Only Day 2 damaging wind has a national candidate; Day 1 and tornado/hail stay Regional.';}}
 
 /* ---------- map ---------- */
 function palette(){const light=document.documentElement.dataset.theme!=='dark';return{land:light?'#f4f5f2':'#151a22',line:light?'#3d4450':'#c9d0da',county:light?'#8d949e':'#6c7583',water:light?'#e2ebf5':'#192b3b',text:light?'#172438':'#e7ecf3',outside:light?'#dde1e6':'#262d37',report:'#0b0f14',reportEdge:'#ffffff'};}
-async function createMap(view){const [states,lakes,cty,land]=await Promise.all([fetch('assets/severe-research/states.json').then(r=>r.json()),fetch('assets/severe-research/lakes.json').then(r=>r.json()),counties(),fetch(PREVIEW+'assets/severe-conus-land.json').then(r=>r.ok?r.json():null).catch(()=>null)]);
+async function createMap(view){const [states,lakes,cty,land]=await Promise.all([fetch('assets/severe-research/states.json').then(r=>r.json()),fetch('assets/severe-research/lakes.json').then(r=>r.json()),counties(),fetch(FEED+'assets/severe-conus-land.json').then(r=>r.ok?r.json():null).catch(()=>null)]);
  if(land&&Array.isArray(land.grid_on_land))setLand(land);
  const p=palette(),compact=$('scMap').clientWidth<560;
  map=new maplibregl.Map({container:'scMap',center:view?.center||[-96,38.5],zoom:view?.zoom??3.4,minZoom:1.8,maxZoom:10,renderWorldCopies:false,dragRotate:false,pitchWithRotate:false,attributionControl:false,style:{version:8,glyphs:new URL('assets/maps/fonts/open-sans-v1/{fontstack}/{range}.pbf',location.href).href.replace(/%7B/g,'{').replace(/%7D/g,'}'),sources:{},layers:[{id:'sc-bg',type:'background',paint:{'background-color':p.land}}]}});
@@ -78,6 +90,9 @@ async function createMap(view){const [states,lakes,cty,land]=await Promise.all([
  // Always thinner than state borders (core 0.45-1.0 px vs states 0.9-1.8 px); same zoom fade-in as before.
  if(cty){map.addLayer({id:'sc-counties-edge',type:'line',source:'sc-counties',minzoom:4.8,layout:{visibility:showCounties?'visible':'none'},paint:{'line-color':'#0b0f14','line-width':['interpolate',['linear'],['zoom'],5,1.2,8,2],'line-opacity':['interpolate',['linear'],['zoom'],4.8,0,5.8,.28,8,.35]}});
   map.addLayer({id:'sc-counties',type:'line',source:'sc-counties',minzoom:4.8,layout:{visibility:showCounties?'visible':'none'},paint:{'line-color':'#dfe5ee','line-width':['interpolate',['linear'],['zoom'],5,.45,8,1],'line-opacity':['interpolate',['linear'],['zoom'],4.8,0,5.8,.6,8,.78]}});}
+ // The original regional box (100°W–75°W, 30°N–45°N): the only area where this candidate was verified against live v0.7.
+ map.addSource('sc-box',{type:'geojson',data:{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:[[-100,30],[-75,30],[-75,45],[-100,45],[-100,30]]}}});
+ map.addLayer({id:'sc-box',type:'line',source:'sc-box',paint:{'line-color':p.text,'line-width':1.6,'line-dasharray':[4,3],'line-opacity':.85}});
  map.addLayer({id:'sc-states',type:'line',source:'sc-states',paint:{'line-color':'#f3f6fa','line-width':['interpolate',['linear'],['zoom'],3,.9,8,1.8],'line-opacity':.95}});
  map.addLayer({id:'sc-labels',type:'symbol',source:'sc-lines',filter:['>=',['get','threshold'],.05],layout:{'symbol-placement':'line','symbol-spacing':300,'text-field':['concat',['to-string',['*',['get','threshold'],100]],'%'],'text-font':['Open Sans Semibold'],'text-size':10,'text-padding':12},paint:{'text-color':'#171717','text-halo-color':'#fff','text-halo-width':1.5}});
  map.addLayer({id:'sc-unavail',type:'circle',source:'sc-unavail',paint:{'circle-radius':['interpolate',['linear'],['zoom'],3,1.5,7,3.5],'circle-color':'rgba(0,0,0,0)','circle-stroke-color':'#7a2a8c','circle-stroke-width':1}});
@@ -119,26 +134,71 @@ async function loadReports(c,seq){reports=null;reportUi();const meta=c.reports;i
  reportUi();draw();}
 
 /* ---------- loading ---------- */
-const savedExpired=c=>c.kind==='current'&&Date.parse(c.valid_end)<Date.now();
+/* The saved forecast is the 12Z HRRR run published daily. The next day's run is due by 19:15Z (the same Day 2
+   deadline the Regional feed check uses); after that it is stale, and after its valid window it is expired. */
+const DUE_MS=(24+19.25)*3600e3;
+function freshness(c,now=Date.now()){if(c.kind!=='current')return'replay';if(now>=Date.parse(c.valid_end))return'expired';
+ const init=Date.parse(c.model_init_time);return now>=Math.floor(init/864e5)*864e5+DUE_MS?'stale':'current';}
+const savedExpired=c=>freshness(c)==='expired';
+/* These labels describe the loaded snapshot only. The page does not poll for newer cycles, so the text never claims
+   that none was published: it says what the loaded forecast is and that a reload checks for a newer one. */
+const expiredMsg=c=>'The loaded saved forecast ('+utc(c.valid_start)+' – '+utc(c.valid_end)+') has expired: its valid window has ended. This page does not check for newer runs; reload to see the latest.';
+const STALE_STATUS='Loaded saved forecast is STALE: its next daily run was due by 19:15Z. This page does not check for newer runs; reload to see the latest';
+/* Times are validated before use: finite, and initialization < valid start < valid end. */
+const timesOf=x=>{const t=[x&&x.model_init_time,x&&x.valid_start,x&&x.valid_end].map(v=>typeof v==='string'?Date.parse(v):NaN);return t.every(Number.isFinite)&&t[0]<t[1]&&t[1]<t[2]?t:null;};
+function checkIndex(ix){if(ix.schema_version!==1||ix.status!=='research_preview'||ix.operational_forecast_eligible!==false||!Array.isArray(ix.cases)||!ix.cases.length||!ix.grid)throw feedError('invalid','unsupported CONUS preview feed');
+ for(const c of ix.cases)if(!timesOf(c))throw feedError('invalid','case '+String(c&&c.id)+' has missing or out-of-order times');}
+/* A checksum mismatch right after a publish is usually two files cached at different moments (raw.githubusercontent.com
+   caches each file for up to 5 minutes and ignores query strings). Re-read index.json and retry, bounded; draw only
+   when every byte matches. A missing checksum is a feed defect and is not retried. */
+const RETRY_S=[20,60,120,150];let retry=0,retryTimer=null;
+/* A retry belongs to the request that failed: if the person picks another case meanwhile (request moves on), the
+   pending retry and any index it re-read are dropped, so a late retry never overwrites a newer selection. */
+function retryLater(e,again,seq=request){if(!e.race||retry>=RETRY_S.length){retry=0;return false;}const wait=RETRY_S[retry++];
+ showProblem('updating','The feed is being republished ('+e.message+'). Checking again in '+wait+' s, attempt '+retry+' of '+RETRY_S.length+'.');
+ clearTimeout(retryTimer);retryTimer=setTimeout(()=>{if(seq===request)again();},wait*1000);return true;}
+const KIND={failed:'FEED UNAVAILABLE',checksum:'CHECKSUM FAILED',invalid:'FEED INVALID',unconfigured:'FEED NOT CONFIGURED',expired:'EXPIRED',updating:'FEED UPDATING'};
+let problem=null;
+/* One place for "no probability is shown": window line, map panel (with the way back to Regional) and status. */
+function showProblem(kind,msg){problem={kind,msg};values=null;active=null;
+ $('scWindow').innerHTML='<span class="sc-kind sc-kind-bad">'+esc(KIND[kind]||'UNAVAILABLE')+'</span> No probability is shown';
+ $('scCycle').textContent=msg;$('scMapState').hidden=true;status(msg+' No probability is shown.',true);showUnavailable();if(ready)draw();}
 const caseLabel=c=>c.kind==='current'?'SAVED FORECAST'+(savedExpired(c)?' · EXPIRED':'')+' · valid '+new Date(c.valid_start).toLocaleDateString('en-US',{timeZone:'UTC',month:'short',day:'numeric'})+'–'+new Date(c.valid_end).toLocaleDateString('en-US',{timeZone:'UTC',month:'short',day:'numeric',year:'numeric'}):'REPLAY · '+c.label;
-async function init(){if(loaded)return;loaded=true;host.setAttribute('aria-busy','true');status('Loading CONUS research preview…');try{
- index=await fetchJson('index.json');if(index.schema_version!==1||index.status!=='research_preview'||index.operational_forecast_eligible!==false)throw Error('Unsupported CONUS preview feed');
- const g=await fetchJson(index.grid.file,index.grid.sha256);grid=g.coordinates;supported=g.supported.map(Boolean);if(grid.length!==index.coverage.samples||supported.length!==grid.length)throw Error('CONUS grid size mismatch');
+async function init(){if(loaded)return;loaded=true;problem=null;showUnavailable();host.setAttribute('aria-busy','true');status('Loading CONUS research preview…');try{
+ index=await fetchJson('index.json');checkIndex(index);
+ const g=await fetchJson(index.grid.file,index.grid.sha256);grid=g.coordinates;supported=g.supported.map(Boolean);if(grid.length!==index.coverage.samples||supported.length!==grid.length)throw feedError('invalid','CONUS grid size mismatch');
  try{display=await fetch(DISPLAY+'manifest.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null);}catch(e){display=null;}
  $('scCase').innerHTML=index.cases.map(c=>'<option value="'+esc(c.id)+'">'+esc(caseLabel(c))+'</option>').join('');$('scCase').disabled=false;
- const first=index.cases.find(c=>c.kind==='current'&&!savedExpired(c))||index.cases.find(c=>c.case_type==='active')||index.cases[0];$('scCase').value=first.id;
+ const first=index.cases.find(c=>c.kind==='current'&&freshness(c)==='current')||index.cases.find(c=>c.kind==='current'&&!savedExpired(c))||index.cases.find(c=>c.case_type==='active')||index.cases[0];$('scCase').value=first.id;
  benchmark();coverageNote();
- await createMap(lastView);await loadCase();
-}catch(e){loaded=false;status('CONUS research preview unavailable: '+e.message,true);}finally{host.setAttribute('aria-busy','false');}}
-async function loadCase(){const seq=++request,c=index.cases.find(x=>x.id===$('scCase').value);values=null;active=null;reports=null;if(popup)popup.remove();draw();try{
+ if(!map)await createMap(lastView);retry=0;await loadCase(true);
+}catch(e){loaded=false;if(!retryLater(e,()=>init()))showProblem(e.feedKind||'invalid','CONUS research preview unavailable: '+e.message+'.');}finally{host.setAttribute('aria-busy','false');}}
+/* Re-reads index.json for a retry. Returns false, changing nothing, when the request it serves is no longer current.
+   A republished grid is not swapped into an open page: a changed grid sha256 stops with FEED INVALID and asks for
+   a reload (not retried). */
+async function refreshIndex(seq){const fresh=await fetchJson('index.json');checkIndex(fresh);if(seq!==request)return false;if(fresh.grid.sha256!==index.grid.sha256)throw feedError('invalid','the grid changed since this page loaded; reload the page');
+ const keep=$('scCase').value;index=fresh;cache.clear();contourCache.clear();
+ $('scCase').innerHTML=index.cases.map(c=>'<option value="'+esc(c.id)+'">'+esc(caseLabel(c))+'</option>').join('');
+ $('scCase').value=index.cases.some(c=>c.id===keep)?keep:(index.cases.find(c=>c.kind==='current')||index.cases[0]).id;return true;}
+async function loadCase(fromRetry){if(fromRetry!==true){retry=0;clearTimeout(retryTimer);}const seq=++request,c=index.cases.find(x=>x.id===$('scCase').value);values=null;active=null;reports=null;problem=null;if(popup)popup.remove();draw();try{
+ if(freshness(c)==='expired'){showProblem('expired',expiredMsg(c));return;}
  if(!cache.has(c.id))cache.set(c.id,fetchJson(c.file,c.sha256).catch(e=>{cache.delete(c.id);throw e;}));const data=await cache.get(c.id);if(seq!==request)return;
- const w=data.probabilities&&data.probabilities.wind;if(!Array.isArray(w)||w.length!==grid.length||data.id!==c.id||Number(data.day)!==2)throw Error('Case identity or size mismatch');
- values=w;active={...c,data};meta();draw();restore();status((c.kind==='current'?(savedExpired(c)?'Saved forecast EXPIRED: its valid window has ended':'Saved forecast (does not update)'):'Replay of '+c.issue_date)+' · click the map to read a point.');
+ const w=data.probabilities&&data.probabilities.wind;if(!Array.isArray(w)||w.length!==grid.length||data.id!==c.id||Number(data.day)!==2)throw feedError('invalid','case identity or size mismatch');
+ const dt=timesOf(data),ct=timesOf(c);if(!dt||dt.some((t,i)=>t!==ct[i]))throw feedError('invalid','the payload\'s run or valid window does not match index.json');
+ if(freshness(c)==='expired'){retry=0;showProblem('expired',expiredMsg(c));return;}/* the request may have crossed the cutoff while fetching */
+ retry=0;values=w;active={...c,data};meta();draw();restore();status((c.kind==='current'?(freshness(c)==='stale'?STALE_STATUS:'Saved forecast (does not update)'):'Replay of '+c.issue_date)+' · click the map to read a point.');
  loadReports(c,seq);
-}catch(e){if(seq!==request)return;status('Could not load this CONUS case: '+e.message+'. No probability is shown.',true);}}
-function meta(){const c=active,d=c.data;
- $('scWindow').innerHTML=(c.kind==='current'?'<span class="sc-kind sc-kind-saved">SAVED FORECAST'+(savedExpired(c)?' · EXPIRED':'')+'</span>':'<span class="sc-kind">REPLAY</span>')+' Valid '+esc(eastern(d.valid_start))+' → '+esc(eastern(d.valid_end));
- $('scCycle').textContent='HRRR '+utc(d.model_init_time)+' run (f24–48) · Day 2 · '+utc(d.valid_start)+' – '+utc(d.valid_end)+(c.kind==='current'?(savedExpired(c)?' · EXPIRED: valid window has ended; the daily refresh did not run':' · fixed snapshot, does not update'):'');
+}catch(e){if(seq!==request)return;if(!retryLater(e,async()=>{try{if(!await refreshIndex(seq)||seq!==request)return;await loadCase(true);}catch(err){if(seq!==request)return;if(!retryLater(err,()=>loadCase(true),seq))showProblem(err.feedKind||'invalid','Could not load this CONUS case: '+err.message+'.');}}))showProblem(e.feedKind||'invalid','Could not load this CONUS case: '+e.message+'.');}}
+/* An open tab re-checks the shown saved forecast each minute and when it becomes visible again: it is relabeled
+   STALE when its successor was due, and cleared from the map when its valid window ends. */
+function recheck(){if(!active||active.kind!=='current'||problem)return;const f=freshness(active);
+ if(f==='expired'){showProblem('expired',expiredMsg(active));return;}
+ if(f!==active.shown){meta();status((f==='stale'?STALE_STATUS:'Saved forecast (does not update)')+' · click the map to read a point.');}}
+setInterval(recheck,60e3);document.addEventListener('visibilitychange',()=>{if(!document.hidden)recheck();});
+function meta(){const c=active,d=c.data,f=freshness(c);c.shown=f;const cyc='HRRR '+utc(d.model_init_time)+' run';
+ $('scWindow').innerHTML='<span class="sc-kind sc-kind-exp">EXPERIMENTAL</span>'+(c.kind==='current'?'<span class="sc-kind sc-kind-saved">SAVED FORECAST</span>'+(f==='stale'?'<span class="sc-kind sc-kind-bad">STALE</span>':''):'<span class="sc-kind">REPLAY</span>')+' Valid '+esc(eastern(d.valid_start))+' → '+esc(eastern(d.valid_end));
+ $('scCycle').textContent=cyc+' (f24–48) · Day 2 · '+utc(d.valid_start)+' – '+utc(d.valid_end)+(c.kind==='current'?(f==='stale'?' · STALE: the next daily run was due by 19:15Z; this page does not check for it, reload to see the latest':' · fixed snapshot, does not update'):'');
+ const ms=$('scMapState');ms.hidden=false;ms.dataset.state=f;ms.textContent=(f==='stale'?'STALE · ':'EXPERIMENTAL · ')+cyc+(c.kind==='replay'?' · replay':'');
  $('scCaseNote').textContent=c.description;reportUi();}
 function coverageNote(){const v=index.coverage;$('scCoverage').textContent='Coverage: '+n(v.supported)+' of '+n(v.samples)+' grid points (within 25 miles of US land). The map shades lower-48 land only; water and areas outside the US are plain background. Blank inside coverage means below 0.1%.';$('scDefinition').textContent='Chance of a ≥50 kt thunderstorm wind report within 25 miles of a point during the 24-hour window. Unshaded inside the US: below 0.1%. Water and areas outside the lower 48 are not shaded.';}
 function benchmark(){const b=index.benchmark,names={conus:'All CONUS',original_box:'Old regional box',plains_outside_box:'Plains (outside box)',northeast_outside_box:'Northeast (outside box)',west:'West',florida_gulf_south:'Florida / Gulf'};const f=x=>x==null?'—':(x*100).toFixed(1)+'%',s=x=>x==null?'—':(x>=0?'+':'')+x.toFixed(3);
@@ -162,7 +222,7 @@ function loadContours(c){if(contourLoads.has(c.id))return;const e=display&&displ
  contourLoads.set(c.id,job);}
 
 /* ---------- drawing ---------- */
-function draw(){if(!ready)return;showUnavailable();const ok=available()&&values;
+function draw(){if(active&&!problem&&freshness(active)==='expired'){showProblem('expired',expiredMsg(active));return;}showUnavailable();if(!ready)return;const ok=available()&&values&&!problem;
  if(ok){const s=contourCache.get(active.id);if(s){map.getSource('sc-fill').setData(s.fills);map.getSource('sc-lines').setData(s.lines);}else{map.getSource('sc-fill').setData(none());map.getSource('sc-lines').setData(none());loadContours(active);}}
  else{map.getSource('sc-fill').setData(none());map.getSource('sc-lines').setData(none());}
  const pts=(f)=>({type:'FeatureCollection',features:grid.map((c,i)=>f(i)?{type:'Feature',properties:{},geometry:{type:'Point',coordinates:c}}:null).filter(Boolean)});
@@ -215,5 +275,6 @@ window.SevereConusPreview={state:()=>({mode,day,hazard,selected,case:active&&act
  view:(center,zoom)=>new Promise(res=>{if(!map)return res(false);map.once('idle',()=>res(true));map.jumpTo({center,zoom});}),
  project:(lon,lat)=>{const p=map.project([lon,lat]),r=map.getCanvas().getBoundingClientRect();return[r.left+p.x,r.top+p.y];},
  debug:()=>({showReports,src:map&&map.getSource('sc-reports')?(map.getSource('sc-reports').serialize().data.features||[]).length:null}),style:()=>({compact:$('scMap').clientWidth<560,clusterRadius:map.getPaintProperty('sc-clusters','circle-radius'),selColor:map.getPaintProperty('sc-sel','circle-stroke-color'),selFill:map.getPaintProperty('sc-sel','circle-color'),reportColor:map.getPaintProperty('sc-report','circle-color'),attribOpen:!!map.getContainer().querySelector('.maplibregl-compact-show')}),inLand:(x,y)=>inLand(x,y),gridPoint:i=>grid&&i!=null?grid[i]:null,landReady:()=>!!landPolys,bounds:()=>map.getBounds().toArray(),contourSource:()=>{const s=active&&contourCache.get(active.id);return s?s.source:null;},meshBuilt:()=>!!mesh,rendered:(layer)=>map&&map.getLayer(layer)?map.queryRenderedFeatures({layers:[layer]}).length:-1,
+ feed:()=>({base:FEED,problem:problem&&problem.kind,freshness:active?freshness(active):null}),freshness:(c,now)=>freshness(c,now),
  report:(id)=>reports&&reports.byId.get(String(id))||null,reportList:()=>reports?reports.list:null};
 })();
