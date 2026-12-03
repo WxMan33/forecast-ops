@@ -928,7 +928,10 @@
     for (let i = 0; i < hours; i++) { const t = h0 + i * 3600e3; rows.push({ t: new Date(t).toISOString(), gust: at("gust", t), wind: at("wind", t), temp: at("temp", t), heat: at("heat", t), feels: at("feels", t), pop: at("pop", t) }); }
     const peak = (k) => rows.reduce((b, r) => (r[k] != null && (!b || r[k] > b[k]) ? r : b), null);
     const covered = rows.filter((r) => r.gust != null || r.temp != null).length;
-    return { updated: new Date(P.updateTime).toISOString(), rows, covered, peakGust: peak("gust"), peakHeat: peak("heat"), peakFeels: peak("feels"), peakPop: peak("pop"), lowFeels: rows.reduce((b, r) => (r.feels != null && (!b || r.feels < b.feels) ? r : b), null) };
+    /* rain amounts: NWS gives liquid amounts per interval (usually 6 h); kept as intervals in inches, never spread or summed here,
+       so a caller can add up exactly the hours it covers and say when the amounts stop */
+    const qpfIn = P.quantitativePrecipitation && P.quantitativePrecipitation.uom === "wmoUnit:mm" ? (gridSeries(P.quantitativePrecipitation) || []).filter((x) => x.v != null).map((x) => ({ t0: x.t0, t1: x.t1, in: x.v / 25.4 })) : [];
+    return { updated: new Date(P.updateTime).toISOString(), rows, covered, qpf: qpfIn, peakGust: peak("gust"), peakHeat: peak("heat"), peakFeels: peak("feels"), peakPop: peak("pop"), lowFeels: rows.reduce((b, r) => (r.feels != null && (!b || r.feels < b.feels) ? r : b), null) };
   }
 
   return { GAUGES_URL, GAUGE_CATS, GAUGE_WORD, parseGauges, DAY48_URL, parseDay48, REPORTS_URL, parseStormReports, RADAR_TIME_URL, RADAR_TILE_URL, parseRadarTime, parseGrid, EVENTS, ALERTS_URL, OUTLOOK_URL, MD_LIST_URL, MD_URL, MD_SERVICE_URL, parseVTEC, normalizeAlert, createAlertStore, resolveZones,

@@ -80,4 +80,24 @@ ok("DASHBOARD: approaching: a higher SPC area within 100 miles shows as 'Nearby'
   assert.ok(/^Nearby: Enhanced risk \(3 of 5\), \d+ mi west$/.test(nb.text), nb.text); assert.strictEqual(nb.level, 2);
   assert.ok(r.days[0].items.some((x) => x.text === "Severe storms: Marginal risk (1 of 5)"));
 });
+ok("RAIN AMOUNT: Friday Dec 4 at CVG (the real ILN 35,38 grid, updated 2026-12-03 09Z): 'about 0.60 in' from the NWS 6-hour amounts over the local day; forecast information at level 0, never a threat; today's dry rest of day shows no amount", () => {
+  const now = Date.parse("2026-12-03T16:00:00Z"), g = F.parseGrid(JSON.parse(fs.readFileSync(FX("nws-gridpoints-ILN-35-38-20261203.json"), "utf8")), now, 168);
+  assert.ok(g.qpf.length > 0 && g.qpf.every((x) => x.t1 > x.t0 && x.in >= 0), "amounts kept as intervals in inches");
+  const fri = g.qpf.find((x) => x.t0 === Date.parse("2026-12-04T12:00:00Z")); assert.ok(Math.abs(fri.in - 10.414 / 25.4) < 1e-9, "10.414 mm is 0.41 in");
+  const i = { ...base(), now, grid: g }, r = O.build(i);
+  assert.strictEqual(r.days[1].label, "Tomorrow"); assert.strictEqual(r.days[1].date, "2026-12-04");
+  const p = r.days[1].items.find((x) => x.key === "precip");
+  assert.strictEqual(p.text, "Rain or snow chance 100% · about 0.60 in"); assert.strictEqual(p.level, 0); assert.strictEqual(p.source, "NWS forecast");
+  assert.ok(Math.abs(p.amountIn - (2.54 + 10.414 + 2.54 + 0.254 * 5 / 6) / 25.4) < 1e-9, "05Z Fri to 05Z Sat: three full 6-hour amounts and 5 of the next 6 hours");
+  assert.ok(r.days[1].items.every((x) => x.key !== "precip" || x.level === 0), "a forecast amount never raises the day's level");
+  const t = r.days[0].items.find((x) => x.key === "precip"); assert.ok(!t || !/about/.test(t.text), "no amount for a dry rest of today");
+});
+ok("RAIN AMOUNT: amounts that stop part way through a day give no amount for that day (never a partial total read as the day's)", () => {
+  const now = Date.parse("2026-12-03T16:00:00Z"), g = F.parseGrid(JSON.parse(fs.readFileSync(FX("nws-gridpoints-ILN-35-38-20261203.json"), "utf8")), now, 168);
+  g.qpf = g.qpf.filter((x) => x.t0 < Date.parse("2026-12-04T18:00:00Z"));
+  const p = O.build({ ...base(), now, grid: g }).days[1].items.find((x) => x.key === "precip");
+  assert.strictEqual(p.text, "Rain or snow chance 100%"); assert.strictEqual(p.amountIn, null);
+  const old = O.build(base()).days.map((d) => (d.items.find((x) => x.key === "precip") || {}).text || "");
+  assert.deepStrictEqual(old.slice(2, 5), ["Rain or snow chance 40% · about 0.05 in", "Rain or snow chance 99%", "Rain or snow chance 79%"], "Nov 23 grid: its amounts end on Nov 26, so Nov 26-27 show the chance without an amount");
+});
 console.log(n + " passed");
