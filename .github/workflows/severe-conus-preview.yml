@@ -72,8 +72,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add assets/severe-conus
-          git commit -q -m "CONUS research preview: original Storm Events report records for replays (run $GITHUB_RUN_ID)" || exit 0
+          if git diff --cached --quiet; then echo "report records unchanged: nothing to publish"; exit 0; fi
+          git commit -q -m "CONUS research preview: original Storm Events report records for replays (run $GITHUB_RUN_ID)"
           for i in 1 2 3; do git push origin "HEAD:$branch" && exit 0; git pull -q --rebase origin "$branch"; sleep 5; done
+          echo "::error::report records NOT published: push to $branch failed 3 times"
           exit 1
   current:
     needs: plan
@@ -216,8 +218,11 @@ jobs:
           rm -f assets/severe-conus-display/*.json
           python3 tools/build-conus-display.py
           git add assets/severe-conus assets/severe-conus-display
-          git commit -q -m "CONUS research preview feed (run $GITHUB_RUN_ID)" || exit 0
+          # Only an unchanged feed may end here without a push; any other commit error fails the step.
+          if git diff --cached --quiet; then echo "feed unchanged: nothing to publish"; exit 0; fi
+          git commit -q -m "CONUS research preview feed (run $GITHUB_RUN_ID)"
           for i in 1 2 3; do git push origin "HEAD:$branch" && exit 0; git pull -q --rebase origin "$branch"; sleep 5; done
+          echo "::error::CONUS feed NOT published: push to $branch failed 3 times; the previous feed stays up (the viewer marks it STALE after 19:15Z)"
           exit 1
       - name: Run the hosted checks on the new feed (a bot push does not trigger them by itself)
         env:
