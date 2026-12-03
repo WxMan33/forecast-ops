@@ -93,6 +93,8 @@ function refresh(){if(!host.open||document.hidden||host.getAttribute('aria-busy'
 host.addEventListener('toggle',()=>{if(host.open){init();if(map)requestAnimationFrame(()=>map.resize());}});
 function anchor(){if(location.hash==='#'+hostId){host.open=true;init();}}
 window.addEventListener('hashchange',anchor);anchor();
+// A card that is open in the page source (the daily card) loads at once: its toggle event fires before this script runs.
+if(host.open)init();
 if(daily){setInterval(refresh,300000);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastRefresh>=300000)refresh();});}
 if(daily)setInterval(()=>{if(activeRun&&['expired','unavailable'].includes(D.freshness(activeRun))){clearValues();status('This daily research window has expired. Retry for updated guidance.',true);$('srRetry').hidden=false;}},30000);
 }
