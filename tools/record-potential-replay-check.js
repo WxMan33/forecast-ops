@@ -27,7 +27,10 @@ async function open(b, base, { vp = { width: 1366, height: 900 }, theme = 'light
   p.on('pageerror', (e) => errors.push(e.message)); await p.clock.install({ time: new Date(clock) });
   await p.addInitScript((t) => { localStorage.setItem('ops_theme', JSON.stringify(t)); localStorage.setItem('beta_analytics_optout', '1'); }, theme);
   await ctx.route('**/*', (rt) => { const q = rt.request(), u = new URL(q.url()); if (u.origin === base) return rt.continue();
-    const hit = F.requests.find((x) => x.method === q.method() && x.url === q.url() && (x.body || '') === (q.postData() || ''));
+    /* the page now lists ensemble fields in a fixed (sorted) order so pages share one cached response (ops-data.js); a recording made
+       before that has the same fields in another order. Same request, same answer: ensemble URLs compare with their field lists sorted. */
+    const key = (url) => { const v = new URL(url); if (/^ensemble-api\./.test(v.hostname)) for (const k of ['hourly', 'daily']) { const x = v.searchParams.get(k); if (x) v.searchParams.set(k, x.split(',').sort().join(',')); } return v.toString(); };
+    const hit = F.requests.find((x) => x.method === q.method() && key(x.url) === key(q.url()) && (x.body || '') === (q.postData() || ''));
     if (!hit) return rt.fulfill({ status: 503, body: '' }); used.add(hit);
     const body = edit && /StnData/.test(u.pathname) && /interval/.test(hit.body || '') && JSON.parse(hit.body).edate.slice(5) === edit.md ? editHigh(hit.text, edit.top) : hit.text;
     return rt.fulfill({ status: 200, headers: { 'content-type': hit.type, 'access-control-allow-origin': '*' }, body }); });

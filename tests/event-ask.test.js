@@ -34,6 +34,10 @@ const f = A.answer("What should I wear?", sx);
 eq(f.kind, "fallback", "out of scope"); eq(f.suggest, A.SUGGEST, "it suggests the questions it can answer");
 eq(A.answer("   ", sx), null, "an empty question gets no answer");
 ok(/<svg class="ask-mascot"/.test(A.MASCOT) && !/animate/.test(A.MASCOT), "the mascot is a still inline SVG");
+/* the weather buddies: five originals with default names; a planner's name never carries markup */
+ok(Object.keys(A.BUDDIES).join(",") === "cloud,bolt,drop,flake,tornado" && Object.values(A.BUDDIES).map((b) => b.name).join(",") === "Neil,Carl,Larry,Fran,Gus", "five buddies: Neil the cloud, Carl the bolt, Larry the drop, Fran the snowflake, Gus the tornado");
+ok(Object.keys(A.BUDDIES).every((k) => /^<svg class="ask-mascot"/.test(A.buddyArt(k)) && !/animate|<script/i.test(A.buddyArt(k))), "every buddy is a still inline SVG");
+ok(A.cleanName("  Twister <b>Tess</b>  ") === "Twister bTess/b" && A.cleanName("x".repeat(40)).length === 20 && A.cleanName("") === "", "names are trimmed, capped at 20 characters and carry no markup");
 /* ---------- regressions from review (synthetic hours; the real Core.event.covers, a summing stand-in for the blend) ---------- */
 const Core = require("../assets/ops-core.js"), H = 3600e3, tz = "America/New_York", U = (h) => Date.UTC(2026, 10, 26, 5) + h * H;
 const wed = [{ key: "s1", label: "Vendor setup", startMs: U(13), endMs: U(15) }, { key: "event", label: "Outdoor ceremony", startMs: U(16), endMs: U(16.5) }, { key: "s3", label: "Reception", startMs: U(17), endMs: U(22) }];
@@ -121,4 +125,29 @@ const DRY = /No measurable rain|isn.t expected|Little or no rain|\b0%/;
   /* the rendered answer: the warning first, then a real table */
   const h = A.html(A.answer("What if I move the ceremony to 5 PM?", { ...wx, alerts: [{ event: "Flash Flood Warning" }] }), tz);
   ok(h.indexOf("Flash Flood Warning") < h.indexOf("<table class=\"ask-compare\"") && /<th scope="col">If moved, 5–5:30 PM<\/th>/.test(h), "warning above the comparison table"); }
+/* time windows: read on the event's day in the venue's zone; AM/PM follows the other end, or the event's hours */
+{ const Core = require("../assets/ops-core.js"), tz = "America/New_York", s0 = Core.time.toUtc("2026-11-26T13:00", tz), e0 = Core.time.toUtc("2026-11-26T22:00", tz);
+  const X = { C: Core, tz, b: { all: { startMs: s0, endMs: e0 } } }, W = (q) => { const w = A.windowIn(q, X); return w && [Core.time.toLocal(w.s, tz).slice(11, 16), Core.time.toLocal(w.e, tz).slice(11, 16)].join("-"); };
+  eq(W("How much rain between 6p and 9p?"), "18:00-21:00", "6p-9p");
+  eq(W("How much rain between 6 and 9?"), "18:00-21:00", "bare 6 and 9: both PM, the reading inside the event");
+  eq(W("How windy from 5 to 8 pm?"), "17:00-20:00", "the PM carries to the start");
+  eq(W("Rain from 11 to 2 pm?"), "11:00-14:00", "11 to 2 PM starts in the morning");
+  eq(W("Will it rain after 7?"), "19:00-22:00", "after 7: to the end of the event");
+  eq(W("Any rain before 3 pm?"), "13:00-15:00", "before 3 PM: from the start of the event");
+  eq(W("How much rain in 2 hours?"), null, "a duration is not a window");
+  eq(W("How much rain during the event?"), null, "no times named"); }
+/* activities: a general question about the tee box or the pitching game reads the whole picture; an element question keeps its own answer */
+eq(I("How will this impact the tee box?"), "activity", "golf, general");
+eq(I("Will this impact the pitching game?"), "activity", "baseball, general");
+eq(I("Is the stage okay tonight?"), "activity", "stage, general");
+eq(I("Will rain affect the tee box?"), "rain-timing", "golf, but a rain question stays a rain question");
+eq(I("Is it too windy for the stage?"), "wind", "stage, but a wind question stays a wind question");
+eq(I("Should we move the ceremony inside?"), "decision", "the indoor call stays the decision answer");
+eq([A.activityOf("tee box").key, A.activityOf("pitching").key, A.activityOf("the band").key, A.activityOf("the arch and chairs").key, A.activityOf("the reception")], ["golf", "ball", "stage", "ceremony", null], "activity words");
+/* broader questions, each to the part of the briefing that holds its answer; typing slips still land */
+for (const [q, k] of [["How cold will it be during the reception?", "temperature"], ["Do we need jackets?", "temperature"], ["Will it freeze tonight?", "temperature"],
+  ["Any chance of snow?", "snow"], ["Will the walkways be icy?", "snow"], ["When is the best time for photos?", "best-time"], ["What's the forecast?", "summary"],
+  ["Anything I should worry about?", "summary"], ["How sure are you about the rain timing?", "confidence"], ["When does the forecast update next?", "update"],
+  ["When is sunset?", "daylight"], ["Any warnings?", "alerts"], ["Is there lightening risk?", "lightning-forecast"], ["Will it rian during the ceremony?", "rain-timing"],
+  ["What's the tempature at 9 pm?", "temperature"], ["Watch for what?", null], ["What is the meaning of life?", null]]) eq(I(q), k, `"${q}" -> ${k}`);
 console.log(`ok - ${n} ask checks passed`);

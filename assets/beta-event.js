@@ -45,8 +45,13 @@
     return u.toString(); };
   /* Print / PDF sits in the toolbar with the other page controls (before Feedback); live once a briefing is ready */
   const PRINT_ICON = '<svg class="bx-ico" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 6V1.5h8V6M4 12H2.5A1 1 0 0 1 1.5 11V7a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H12M4 9.5h8v5H4z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
-  const head = U.header({ audience: "Event", other: { self: "event-beta.html", href: "meteorologist-beta.html", label: "Met" }, ctx: `<div id="picker" class="bx-ctx" style="flex:1 1 auto"></div>`,
-    actions: `<button class="bx-btn bx-print" type="button" id="printTop" disabled title="Available once the briefing loads">${PRINT_ICON}<span>Print / PDF</span></button>` });
+  /* Ask: a question mark beside Print (Feedback keeps the speech bubble); it opens the floating helper (and brings it back after Hide) */
+  const ASK_ICON = '<svg class="bx-ico" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6.2 6.2a1.9 1.9 0 1 1 2.6 1.8c-.5.2-.8.6-.8 1.1v.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="11.6" r=".9" fill="currentColor"/></svg>';
+  /* the normal Forecast Ops navigation: the logo opens Overview; the tab row (desktop) or the Forecast Ops menu (phones) has
+     the same destinations, with Events current; tools that take a forecast point open on the venue. Meteorologist view
+     stays its own action. */
+  const head = U.header({ audience: "Event", other: { self: "event-beta.html", href: "meteorologist-beta.html", label: "Meteorologist view" }, site: { pageId: "events", place: ev.loc }, ctx: `<div id="picker" class="bx-ctx" style="flex:1 1 auto"></div>`,
+    actions: `<button class="bx-btn bx-ask" type="button" id="askTop" aria-expanded="false" aria-controls="askPanel" title="Ask about this event's weather">${ASK_ICON}<span>Ask</span></button><button class="bx-btn bx-print" type="button" id="printTop" disabled title="Available once the briefing loads">${PRINT_ICON}<span>Print / PDF</span></button>` });
   document.title = "Event Manager · Forecast Ops";
   const picker = U.placePicker($("picker"), { current: { name: ev.loc.name }, link, label: "Venue city",
     async onPick(p) { const my = ++pickSeq; const tz = p.tz || await O.zoneFor(p.lat, p.lon).catch(() => null); if (my !== pickSeq) return; // a later pick wins, even over a slow time-zone lookup
@@ -111,7 +116,7 @@
     lastHourly = null; ["shareImage", "tvExport"].forEach((id) => { $(id).disabled = true; $(id).title = "Available once the hourly forecast covers this event"; });
     if ($("map")._dispose) $("map")._dispose();
     ["alerts", "leadUrgent", "leadBody", "leadAfter", "evDash", "evCharts", "evGrid", "evGridDetail", "evGridLegend", "nwsEv", "blendLine", "hourlyValid", "map", "printView"].forEach((id) => { const el = $(id); if (el) el.innerHTML = ""; });
-    head.setUpdated(null);
+    head.setUpdated(null); $("backupNote").hidden = true; $("backupNote").textContent = "";
     $("decision").textContent = "Reading the guidance…"; $("coverage").hidden = true; document.body.dataset.readiness = ""; ["sourceCoverage", "keys", "schedule", "daylight", "hourlyDaylight", "detailBody", "phases", "changes", "checks", "timeline"].forEach((id) => { $(id).innerHTML = ""; });
     /* the schedule and daylight need no forecast: shown now, while the briefing loads, is pending or fails */
     showSchedule(C.event.windows(ev).filter((w) => w.key !== "all"));
@@ -219,6 +224,7 @@
     $("evWhen").textContent = slotted && ph.all ? BUI.dateSpan(ph.all.startMs, ph.all.endMs, tz) : main ? `${BUI.dateSpan(main.startMs, main.endMs, tz)}${ph.setup ? ` · setup from ${fmt.clock(ph.setup.startMs, tz)}` : ""}` : "";
     const pn = $("secPhases") && $("secPhases").querySelector("summary .bx-note"); if (pn) pn.textContent = C.event.hasSlots(ev) ? w.filter((x) => x.key !== "all").map((x) => x.label).join(", ") : "setup, gates, event, teardown";
     if (window.EventThreats) window.EventThreats.update(ev); // weather threats follow the venue and schedule on screen
+    if (head && head.setPlace) head.setPlace(ev.loc); // site links open the other tools on this venue
   }
 
   /* the event schedule, once: each part with its venue-local times. The weather for these times is in the briefing above
@@ -290,7 +296,15 @@
        (a copy under a minute old is simply current) */
     const got = Object.keys(ctx.ws).map((id) => ctx.B.models[id]).filter(Boolean), oldest = Math.min(...got.map((m) => Date.parse(m.retrievedAt)).filter(fin));
     const saved = got.some((m) => m.fromCache && ctx.B.viewedAt - Date.parse(m.retrievedAt) > 60e3);
-    head.setUpdated(saved && fin(oldest) ? oldest : ctx.B.viewedAt, { saved: saved && fin(oldest) }); updatedMs = saved && fin(oldest) ? oldest : ctx.B.viewedAt;
+    const backup = !!(res.feeds && res.feeds.backups && res.feeds.backups.length);
+    /* backup guidance never reads as a new forecast: say so under the decision (the header's time is hidden on phones) */
+    /* "Not available now": sources that failed (e.g. the global ensembles, too large to keep as backups), not those that simply end before the event */
+    { const n = $("backupNote"), at = res.feeds && res.feeds.backupAt;
+      if (backup && fin(at)) { const h = Math.max(0, (Date.now() - at) / 3600e3);
+        n.innerHTML = `<b>Backup guidance.</b> Open-Meteo isn’t answering, so this briefing uses model guidance retrieved ${esc(fmt.time(at, ev.tz))} ${esc(fmt.zone(at, ev.tz))} (${h < 1 ? "under 1 hour" : `${Math.round(h)} hour${Math.round(h) === 1 ? "" : "s"}`} ago). It is not a new forecast; check again once the service is back.${(() => { const out = (res.feeds.missing || []).filter((m) => !m.range); return out.length ? ` Not available now: ${esc(out.map((m) => m.name).join(", "))}.` : ""; })()}`;
+        n.hidden = false; } else { n.hidden = true; n.textContent = ""; } }
+    const bkAt = backup && res.feeds && fin(res.feeds.backupAt) ? res.feeds.backupAt : null; // with backups: one time everywhere, the oldest backup in use
+    updatedMs = bkAt != null ? bkAt : saved && fin(oldest) ? oldest : ctx.B.viewedAt; head.setUpdated(updatedMs, { saved: saved && fin(oldest), backup });
     const b = S.eventBrief(ctx, ev, thr);
     if (b.error) { $("decision").textContent = b.error; return; }
     /* the operational check comes from the schedule and the clock (S.opCheck); the next model update is shown on its own,
@@ -439,9 +453,9 @@
   let opTimer = null;
   /* Ask Forecast Ops (EventAsk): reads the briefing already on the page; no weather request of its own */
   let lastAsk = null;
-  const ask = window.EventAsk ? window.EventAsk.mount($("askHelper"), {
+  const ask = window.EventAsk ? window.EventAsk.mount($("askHelper"), { topButton: $("askTop"),
     getX: () => (lastAsk && lastRes ? { C, S, ctx: lastRes.ctx, b: lastAsk.b, V: lastAsk.V, op: S.opCheck({ now: Date.now() }, lastAsk.b), alerts: lastRes.alerts, alertsAvailable: lastRes.alertsAvailable,
-      thr: lastAsk.thr, ev, tz: lastAsk.tz, now: Date.now(), multiDayAll: dayList.length > 1 && (!ev.day), lightning: lastAsk.lightAll && lastAsk.lightAll.word } : null),
+      thr: lastAsk.thr, ev, tz: lastAsk.tz, now: Date.now(), multiDayAll: dayList.length > 1 && (!ev.day), lightning: lastAsk.lightAll && lastAsk.lightAll.word, names: U.NAMES, daylight: daylight() } : null),
     onLink: (href) => { if (href === "#secHourly") { $("hourlyLink").click(); return; } const t = document.querySelector(href); if (t) { if (t.tagName === "DETAILS") t.open = true; t.scrollIntoView({ behavior: "smooth", block: "start" }); } } }) : null;
   function refreshCheck() {
     clearTimeout(opTimer); if (!lastView || !lastView.b || !ev) return;
@@ -620,7 +634,7 @@
       <details><summary>Sources and how recent they are</summary><table class="bx-age"><tbody>${ages.map((a) => `<tr><td>${esc(a.name)}</td><td class="n ${a.late ? "bx-late" : ""}">${a.unknown ? "run time unknown" : esc(fmt.age(a.ageH)) + " old" + (a.late ? " · late" : "")}</td></tr>`).join("")}</tbody></table></details>
       <p style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><a class="bx-btn" href="meteorologist-beta.html?${mq}">Meteorologist view of this venue</a><button class="bx-btn" type="button" id="printBtn">Print / PDF</button></p>`;
     $("printBtn").addEventListener("click", () => { printView(lastRes); window.print(); });
-    $("foot").innerHTML = `<span>Model guidance only, not an official forecast or warning. Follow NWS warnings and your venue's lightning policy.</span><span>Data: Open-Meteo (CC BY 4.0), NWS, NOAA HRRR. ${lastRes.problems.length ? `Partial data: ${esc(lastRes.problems.slice(0, 3).join("; "))}.` : ""}</span><span>Beta for colleague testing. Your events and venues are stored only in this browser.</span>`;
+    $("foot").innerHTML = `<span>Model guidance only, not an official forecast or warning. Follow NWS warnings and your venue's lightning policy.</span><span>Data: Open-Meteo (CC BY 4.0), NWS, NOAA HRRR. ${lastRes.problems.length ? `${lastRes.problems.every((p) => /^Backup · /.test(p)) ? "Backup data" : "Partial data"}: ${esc(lastRes.problems.slice(0, 3).map((p) => p.replace(/^Backup · /, "")).join("; "))}.` : ""}</span><span>Beta for colleague testing. Your events and venues are stored only in this browser.</span>`;
   }
 
   /* ---- printout: two US Letter pages for a typical single-day event, built from the same values as the screen ---- */
@@ -643,7 +657,7 @@
       const data = { title: $("evName").textContent, venue: $("evVenue").textContent, when: $("evWhen").textContent, takeaway: $("decision").textContent,
         daylight: lastView && lastView.daylight && lastView.daylight.note ? lastView.daylight.note : "",
         daylightLine: lastView && lastView.daylight && window.EventDaylight ? window.EventDaylight.lineText(lastView.daylight) : "",
-        updated: when(updatedMs), zone: fmt.zone(lastHourly.V.span[0], ev.tz), view: lastHourly.V, nwsTypes: lastHourly.nwsTypes, gustLimit: ev.gust || 25,
+        updated: when(updatedMs) + (lastRes && lastRes.feeds && fin(lastRes.feeds.backupAt) ? " (backup copy)" : ""), zone: fmt.zone(lastHourly.V.span[0], ev.tz), view: lastHourly.V, nwsTypes: lastHourly.nwsTypes, gustLimit: ev.gust || 25,
         stamp: `${l.slice(0, 10)}-${l.slice(11, 13)}${l.slice(14, 16)}`,
         /* Match page theme (default), or an explicit Light / Dark PNG without switching the site */
         theme: themeSel.value === "match" ? (document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark") : themeSel.value };

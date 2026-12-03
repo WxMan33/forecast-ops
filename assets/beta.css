@@ -179,6 +179,9 @@ body.bx * { font-variant-numeric: tabular-nums; }
 .bx-evctx { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; font-size: 13.5px; color: var(--muted); }
 .bx-evctx b { color: var(--text); font-weight: 600; }
 .bx-label { font: 600 10.5px var(--bx-font); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--bx-rule); border-radius: 5px; padding: 1px 5px; }
+/* backup guidance (Open-Meteo down): plain, visible on every screen size, right under the decision */
+.ev-backup { margin: 6px 0 10px; padding: 8px 12px; border: 1px dashed var(--warn, #b45309); border-radius: 8px; font-size: 14px; line-height: 1.4; color: var(--text); background: color-mix(in srgb, var(--warn, #b45309) 8%, transparent); }
+.ev-backup b { color: var(--warn, #b45309); }
 .bx-decision { font: 400 clamp(27px, 7vw, 40px)/1.12 var(--bx-display) !important; letter-spacing: -.01em; margin: 14px 0 4px !important; }
 .bx-decision .hz { color: var(--tier, var(--text)); }
 .bx-keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 14px 0 0; font-size: 15px; }
@@ -615,6 +618,7 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 /* Print / PDF sits right under the event name, before the decision, so it is easy to find. */
 .bx-printbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 10px 0 4px; }
 .bx-print { font-weight: 600; border-width: 1.5px; }
+.bx-head .bx-ask { font-weight: 600; }
 .bx-print span { font-size: 1.15em; margin-right: 2px; }
 .bx-print:disabled { opacity: .5; cursor: default; }
 /* phones: the button stays at the top; its note is kept for screen readers only, so the decision and next check still fit the first screen */
@@ -774,6 +778,8 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
   .pv .pv-alerts { margin: 10pt 0 0; padding: 7pt 10pt; border: 2pt solid #111; display: flex; flex-direction: column; gap: 2pt; font-size: 11pt; }
   .pv .pv-alerts b { text-transform: uppercase; letter-spacing: .6pt; font-size: 9pt; }
   .pv .pv-alerts-off { border-style: dashed; border-width: 1pt; }
+  .pv .pv-backup { margin: 8pt 0 0; padding: 5pt 9pt; border: 1.5pt dashed #111; font-size: 10pt; }
+  .pv .pv-backup b { text-transform: uppercase; letter-spacing: .6pt; font-size: 9pt; margin-right: 4pt; }
   .pv .pv-p1 .pv-takeaway { background: none !important; border: 0; border-left: 4pt solid #111; padding: 2pt 0 2pt 10pt; margin: 14pt 0 6pt; }
   .pv .pv-dec { font-size: 19pt !important; line-height: 1.2 !important; }
   .pv .pv-section { font-size: 12.5pt !important; margin: 16pt 0 6pt !important; padding-bottom: 3pt; border-bottom: .75pt solid #bbb; }
@@ -1101,6 +1107,10 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 @media (max-width: 600px) {
   .event-planner .bx-head-in { gap: 5px; row-gap: 4px; padding-top: 3px; padding-bottom: 4px; }
   .event-planner .bx-head-in > .bx-btn { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0 10px; }
+  /* on a phone the floating buddy is the way in; the toolbar's Ask appears only after Hide (so the toolbar stays on one row) */
+  .event-planner:not(.ask-tucked) .bx-head .bx-ask { display: none !important; }
+  .event-planner .bx-head .bx-ask span { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+  .event-planner .bx-head .bx-ask .bx-ico { width: 17px; height: 17px; }
   .event-planner .bx-head .bx-print span { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
   .event-planner .bx-head .bx-print .bx-ico { width: 17px; height: 17px; }
   .event-planner #bxFeedback { font-size: 0; }
@@ -1134,6 +1144,28 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .event-planner .ev-day-all { border-left-width: 1px; }
 .event-planner .ev-day:focus-visible { outline: 2px solid var(--accent, #2563eb); outline-offset: 2px; }
 @media print { .event-planner .ev-days { display: none !important; } }
+
+/* Forecast Ops navigation in pages with their own header (Event Manager): the standard tab row on wider screens; on
+   phones a labelled Forecast Ops menu with the same destinations, then Meteorologist view as its own item */
+.bx-sitenav { position: relative; z-index: 2; }
+.bx-sitemenu, .bx details.bx-sitemenu { display: none; position: relative; padding: 0; border: 0; } /* not the generic .bx details panel */
+.bx-sitemenu:not([open]) .bx-sitemenu-pop { display: none; } /* closed: no boxes at all (Chromium sizes closed <details> content) */
+.bx-sitemenu > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; font-weight: 600; }
+.bx-sitemenu > summary::-webkit-details-marker { display: none; }
+.bx-sitemenu-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; width: min(320px, calc(100vw - 24px)); padding: 10px; border-radius: 12px;
+  background: var(--bg); border: 1px solid var(--bx-rule); box-shadow: 0 10px 30px rgba(0, 0, 0, .22); display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.bx-sitemenu-h { grid-column: 1 / -1; margin: 0 0 2px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.bx-sitemenu-pop a { display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--bx-rule); color: var(--text); text-decoration: none; font-size: 12.5px; font-weight: 600; letter-spacing: .03em; }
+.bx-sitemenu-pop a[aria-current="page"] { border-color: var(--accent); background: var(--accent-dim); }
+.bx-sitemenu-pop a svg { flex: none; }
+.bx-sitemenu-pop .bx-sitemenu-met { grid-column: 1 / -1; justify-content: center; margin-top: 4px; letter-spacing: 0; color: var(--accent, #2563eb); }
+@media (max-width: 760px) {
+  .bx-sitenav { display: none !important; }
+  .bx-sitemenu, .bx details.bx-sitemenu { display: flex; align-items: center; } /* flex: the closed <details> adds no extra line box below its summary */
+  .bx-head-in > a.bx-metview { display: none !important; } /* on phones it sits in the Forecast Ops menu */
+  .event-planner .bx-head-in > .bx-sitemenu > summary { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0 10px; box-sizing: border-box; }
+}
+@media print { .bx-sitenav, .bx-sitemenu { display: none !important; } }
 
 /* Event Manager: the operational check when its time has come, and the next model update on its own line */
 .bx .ev-checknow { color: var(--action, #c2410c); font-weight: 800; letter-spacing: .02em; }
@@ -1210,3 +1242,31 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
   /* last step for long, windy events: tighter rows (text stays 9 pt) so the chart and 24 rows share page 2 */
   .pv .pv-dense.pv-fit3 .pv-hours td, .pv .pv-dense.pv-fit3 .pv-hours th { padding-top: 0.8pt; padding-bottom: 0.8pt; line-height: 1.12; }
 }
+
+/* ---------- Ask: the floating weather buddy ----------
+   Bottom right on a desktop (a pill; the panel opens above it), a bottom sheet on a phone. It floats over the page and
+   never moves the briefing; "Hide the helper" tucks it away and the toolbar's Ask button brings it back. */
+.bx .ev-ask.ask-float { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: max(16px, env(safe-area-inset-bottom, 0px)); z-index: 40; margin: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
+.bx .ask-float > * { pointer-events: auto; }
+.bx .ask-float.ask-hidden { display: none; }
+.bx .ask-float .ask-open { order: 2; box-shadow: 0 6px 20px rgb(15 23 42 / .18); padding-right: 14px; font-weight: 700; }
+.bx .ask-float .ask-panel { order: 1; margin: 0; width: min(420px, calc(100vw - 32px)); max-height: min(72vh, 640px); overflow: auto; box-shadow: 0 12px 36px rgb(15 23 42 / .22); }
+.bx .ask-head { display: flex; align-items: center; gap: 8px; margin: -2px 0 10px; }
+.bx .ask-who { display: inline-flex; align-items: center; gap: 6px; flex: 1; min-width: 0; font-size: 16px; }
+.bx .ask-mascot.sm { width: 28px; height: 28px; }
+.bx .ask-gear, .bx .ask-x { min-height: 36px; min-width: 36px; border: 1px solid var(--line, #cbd5e1); border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; padding: 0 10px; }
+.bx .ask-x { font-size: 20px; line-height: 1; padding: 0; }
+.bx .ask-buddy { margin: 0 0 12px; padding: 10px; border: 1px solid var(--line, #cbd5e1); border-radius: 10px; }
+.bx .ask-picks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
+.bx .ask-pick { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 64px; padding: 6px 2px; border: 1.5px solid var(--line, #cbd5e1); border-radius: 10px; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.bx .ask-pick[aria-checked="true"] { border-color: var(--accent, #2563eb); background: color-mix(in srgb, var(--accent, #2563eb) 10%, transparent); }
+.bx .ask-hide { margin-top: 10px; min-height: 36px; padding: 0 10px; border: 0; background: transparent; color: var(--muted); text-decoration: underline; font: inherit; font-size: 13px; cursor: pointer; }
+@media (max-width: 600px) {
+  /* phone: a round buddy button; the panel is a bottom sheet across the screen */
+  .bx .ask-float .ask-open { padding: 4px; min-width: 52px; min-height: 52px; justify-content: center; }
+  .bx .ask-float .ask-open > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .bx .ask-float.ask-on { left: 0; right: 0; bottom: 0; }
+  .bx .ask-float.ask-on .ask-open { display: none; }
+  .bx .ask-float .ask-panel { width: 100%; max-height: 78vh; border-radius: 14px 14px 0 0; padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)); }
+}
+@media print { .bx .ev-ask { display: none !important; } }

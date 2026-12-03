@@ -197,9 +197,10 @@
     },
     /* Ensembles used inside the blend (temperature and precipitation). */
     /* Open-Meteo metadata ids (static/meta.json) per blend source: provider-reported latest run. Seamless
-       products combine several runs; the listed component is the global one. */
+       products combine several runs; the listed component is the global one. The RRFS ensemble has no published
+       metadata (static/meta.json is 404), so it is not asked for and its run time reads as unknown. */
     metaIds: { ecmwf_ifs025: "ecmwf_ifs025", ecmwf_aifs025_single: "ecmwf_aifs025_single", gfs_seamless: "ncep_gfs013", ncep_nbm_conus: "ncep_nbm_conus", gfs_hrrr: "ncep_hrrr_conus",
-      ncep_rrfs_conus: "ncep_rrfs_conus", rrfs_ens: "ncep_rrfs_conus_ensemble", icon_seamless: "dwd_icon", gem_seamless: "cmc_gem_gdps", ukmo_seamless: "ukmo_global_deterministic_10km",
+      ncep_rrfs_conus: "ncep_rrfs_conus", icon_seamless: "dwd_icon", gem_seamless: "cmc_gem_gdps", ukmo_seamless: "ukmo_global_deterministic_10km",
       ecmwf_ens: "ecmwf_ifs025_ensemble", gefs: "ncep_gefs025" },
     blendEns: {
       id: "blendEns", base: ENSEMBLE, params: US, days: 7, ensemble: true, require: ["temperature_2m"],

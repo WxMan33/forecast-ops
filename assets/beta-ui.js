@@ -33,18 +33,38 @@
   }
 
   /* ---------- header: brand, page context, theme ---------- */
-  function header({ audience, other, ctx = "", actions = "" }) {
+  /* site: { pageId, place } puts the page in the normal Forecast Ops navigation: the logo opens Overview, the standard tab
+     row (desktop) or a labelled Forecast Ops menu (phones) lists the same destinations, and tools that take a forecast
+     point open on place ({ lat, lon, name }; setPlace updates it). Without site the header is as before. */
+  const SITE_POINT = new Set(["home", "threats", "blend", "severe", "winter", "almanac"]);
+  function siteHref(p, place) {
+    if (!place || !SITE_POINT.has(p.id) || !Number.isFinite(+place.lat) || !Number.isFinite(+place.lon)) return p.href;
+    return `${p.href}?${new URLSearchParams({ lat: (+place.lat).toFixed(5), lon: (+place.lon).toFixed(5), name: place.name || "" })}`;
+  }
+  function header({ audience, other, ctx = "", actions = "", site = null }) {
     const el = document.createElement("header"); el.className = "bx-head";
-    el.innerHTML = `<div class="bx-head-in"><a class="bx-brand" href="${esc(other.self)}"><span class="bx-mark" aria-hidden="true">F</span><b>Forecast Ops</b><span class="tag">${esc(audience === "Event" ? "Event Manager" : `${audience} beta`)}</span></a>
+    const home = site ? siteHref({ id: "home", href: "index.html" }, site.place) : other.self;
+    el.innerHTML = `<div class="bx-head-in"><a class="bx-brand" href="${esc(home)}"${site ? ' title="Forecast Ops: Overview" data-home' : ""}><span class="bx-mark" aria-hidden="true">F</span><b>Forecast Ops</b><span class="tag">${esc(audience === "Event" ? "Event Manager" : `${audience} beta`)}</span></a>
       <div class="bx-ctx" id="bxCtx">${ctx}</div><span class="bx-upd" id="bxUpd"></span>${actions}
       <button class="bx-btn" type="button" id="bxRefresh" title="Reload guidance" aria-label="Reload guidance">↻</button>
       <button class="bx-btn" type="button" id="bxTheme" aria-label="Switch light or dark">Light</button>
-      <a class="bx-btn" href="${esc(other.href)}">${esc(other.label)}</a></div>`;
-    document.body.prepend(el);
+      ${site ? `<details class="bx-sitemenu" id="bxSiteMenu"><summary class="bx-btn" aria-label="Forecast Ops menu"><span aria-hidden="true">☰</span> Menu</summary><nav class="bx-sitemenu-pop" aria-label="Forecast Ops"><p class="bx-sitemenu-h">Forecast Ops</p>${O.navLinks(site.pageId, (p) => siteHref(p, site.place))}<a class="bx-metview bx-sitemenu-met" href="${esc(siteHref({ id: "home", href: other.href }, site.place))}">${esc(other.label)}</a></nav></details>` : ""}
+      <a class="bx-btn${site ? " bx-metview" : ""}" href="${esc(site ? siteHref({ id: "home", href: other.href }, site.place) : other.href)}"${site ? ` title="${esc(other.label)}: the same forecast point in the meteorologist tools"` : ""}>${esc(other.label)}</a></div>`;
+    let tabs = null;
+    if (site) { tabs = document.createElement("nav"); tabs.className = "navbar bx-sitenav"; tabs.setAttribute("aria-label", "Forecast Ops"); tabs.innerHTML = O.navLinks(site.pageId, (p) => siteHref(p, site.place)); }
+    document.body.prepend(...(tabs ? [el, tabs] : [el]));
+    const setPlace = (place) => { if (!site) return; site.place = place;
+      const b = el.querySelector("[data-home]"); if (b) b.href = siteHref({ id: "home", href: "index.html" }, place);
+      el.querySelectorAll(".bx-metview").forEach((m) => { m.href = siteHref({ id: "home", href: other.href }, place); });
+      document.querySelectorAll(".bx-sitenav [data-nav], .bx-sitemenu [data-nav]").forEach((a) => { const p = O.PAGES.find((x) => x.id === a.dataset.nav); if (p) a.href = siteHref(p, place); }); };
+    /* the phone menu closes when a link is chosen, on Escape, or on a tap outside it */
+    const menu = el.querySelector("#bxSiteMenu");
+    if (menu) { document.addEventListener("click", (e) => { if (menu.open && !menu.contains(e.target)) menu.open = false; });
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape" && menu.open) { menu.open = false; menu.querySelector("summary").focus(); } }); }
     const apply = (t) => { document.documentElement.setAttribute("data-theme", t); O.$("bxTheme").textContent = t === "dark" ? "Light" : "Dark"; window.dispatchEvent(new CustomEvent("ops:theme")); };
     apply(O.store.get("ops_theme", "dark"));
     O.$("bxTheme").addEventListener("click", () => { const t = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark"; O.store.set("ops_theme", t); apply(t); });
-    return { setUpdated(ms, { saved = false } = {}) { O.$("bxUpd").textContent = ms ? `${saved ? "Guidance from" : "Loaded"} ${new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}${saved ? " · saved copy" : ""}` : ""; }, onRefresh(f) { O.$("bxRefresh").addEventListener("click", f); } };
+    return { setPlace, setUpdated(ms, { saved = false, backup = false } = {}) { O.$("bxUpd").textContent = ms ? `${saved || backup ? "Guidance from" : "Loaded"} ${new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}${backup ? " · backup copy, Open-Meteo unavailable" : saved ? " · saved copy" : ""}` : ""; }, onRefresh(f) { O.$("bxRefresh").addEventListener("click", f); } };
   }
 
   /* ---------- data: the same requests and recipe as Model Blend / overview ---------- */
@@ -92,7 +112,10 @@
     const requested = Object.keys(RB.ws).filter((id) => RB.ws[id] > 0);
     const why = (id) => id === "nws" ? (NW && NW.reason) || "unavailable" : B.status && B.status[id] === "empty" ? "no coverage here" : B.status && B.status[id] === "failed" ? `request failed${B.failures && B.failures[id] ? ` (${B.failures[id].error})` : ""}` : BE && BE.status && Object.entries(BE.status).some(([e, st]) => st !== "ok" && (CFG.blendEns.models.find((m) => m.id === e) || {}).source === id) ? "ensemble unavailable" : BE && BE.empty ? "ensemble did not answer in time" : "no data returned";
     const feeds = { usedIds: requested.filter((id) => ws[id]), used: requested.filter((id) => ws[id]).map((id) => FEED_NAMES[id] || id), missing: requested.filter((id) => !ws[id]).map((id) => ({ id, name: FEED_NAMES[id] || id, why: why(id) })) };
-    const problems = [...(B.problems || []), ...(NW && !NW.ok ? [`NWS: ${NW.reason}`] : [])];
+    const problems = [...(B.problems || []), ...((BE && BE.problems) || []).filter((p) => /^Backup · /.test(p)), ...(NW && !NW.ok ? [`NWS: ${NW.reason}`] : [])];
+    /* sources standing in from their last good copy (Open-Meteo failed): named with their age, never shown as current */
+    feeds.backupAt = (() => { const t = feeds.usedIds.map((id) => B.models[id] && B.models[id].backupAt).filter((x) => Number.isFinite(x)); return t.length ? Math.min(...t) : null; })(); // oldest backup in use
+    feeds.backups = problems.filter((p) => /^Backup · /.test(p)).map((p) => { const m = p.match(/^Backup · ([^:]+):.*\((under 1 h|\d+ h) old\)$/); return m ? `${m[1]} (${m[2]} old)` : p.replace(/^Backup · /, ""); });
     return { ctx, RB, NW, problems, feeds, market: mk, recipe: RB.label, verified: RB.verified, parts };
   }
 
@@ -143,7 +166,7 @@
     return { log, parts };
   }
   /* "Model blend: default recipe · 9 of 13 sources · missing RRFS 3 km (no coverage here)" */
-  const blendLine = (res) => `${res.recipe}${res.market.tuned ? "" : " · unverified for this market"} · ${res.feeds.used.length} of ${res.feeds.used.length + res.feeds.missing.length} sources${res.feeds.missing.length ? ` · missing ${res.feeds.missing.map((m) => `${m.name} (${m.why})`).join(", ")}` : ""}`;
+  const blendLine = (res) => `${res.recipe}${res.market.tuned ? "" : " · unverified for this market"} · ${res.feeds.used.length} of ${res.feeds.used.length + res.feeds.missing.length} sources${res.feeds.backups && res.feeds.backups.length ? ` · backup copies (Open-Meteo unavailable): ${res.feeds.backups.join(", ")}` : ""}${res.feeds.missing.length ? ` · missing ${res.feeds.missing.map((m) => `${m.name} (${m.why})`).join(", ")}` : ""}`;
   /* the official NWS point forecast, labelled as NWS and kept separate from the blend */
   function nwsBlock(res, tz, { from = null, to = null, max = 4 } = {}) {
     const NW = res.NW;
@@ -297,8 +320,8 @@
       if (mode === "event" && w && w.win) M.setSpan(s.valid[w.win[0]], s.valid[w.win[1]]); else M.setSpan(null); };
     /* ---- slider, chips, coverage note (Event Manager) ---- */
     /* the map time readout right above the slider: day, hour and time zone, updated on every input and Play frame */
-    const showNow = (ms, off = false) => { const el = $("mpNow"); if (!el) return;
-      el.innerHTML = ms == null ? `<span>Your event is outside this model run</span>` : `<i>Map time</i> <b>${esc(fmt.time(ms, tz))} ${esc(fmt.zone(ms, tz))}</b>${off ? ` <i>not the selected time</i>` : ""}`;
+    const showNow = (ms, off = false, parts = "") => { const el = $("mpNow"); if (!el) return;
+      el.innerHTML = ms == null ? `<span>Your event is outside this model run</span>` : `<i>Map time</i> <b>${esc(at(ms))}</b>${off ? ` <i>not the selected time</i>` : parts ? ` <i>· ${esc(parts)} (hourly model frame)</i>` : ""}`;
       el.classList.toggle("oor", !!off); el.dataset.ms = ms == null ? "" : String(ms); };
     const drawSlider = () => {
       const s = last, sl = $("mpSlider"), trk = $("mpTrack"), ticks = $("mpTicks"), ends = $("mpEnds"), chips = $("mpChips"), cov = $("mpCover");
@@ -307,17 +330,20 @@
       host.dataset.mode = mode; host.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
       sl.disabled = !ok;
       if (r) { sl.min = String(r[0]); sl.max = String(r[1]); const sel = bus && bus.get() != null ? bus.get() : s.validMs, k = Math.min(r[1], Math.max(r[0], nearest(s, sel)));
-        sl.value = String(k); sl.setAttribute("aria-valuetext", `${at(s.valid[k])}${Math.abs(s.valid[k] - sel) > HALF ? " (not the selected time)" : ""}`);
-        showNow(s.valid[k], Math.abs(s.valid[k] - sel) > HALF);
+        const frameTime = s.valid[k], off = Math.abs(frameTime - sel) > HALF;
+        const parts = w.reach.filter((p) => p.at === frameTime && p.startMs !== frameTime).map((p) => `${p.label} at ${fmt.clock(p.startMs, tz)}`).join(", ");
+        sl.value = String(k); sl.setAttribute("aria-valuetext", `${at(frameTime)}${off ? " (not the selected time)" : parts ? `; ${parts} (hourly model frame)` : ""}`);
+        showNow(frameTime, off, parts);
         host.dataset.slider = `${s.valid[r[0]]}-${s.valid[r[1]]}`; }
       else { sl.min = "0"; sl.max = "0"; sl.value = "0"; sl.setAttribute("aria-valuetext", "Your event is outside this model run"); host.dataset.slider = ""; showNow(null); }
-      /* the event shaded on the track, with a labelled tick at each part's start */
+      /* Shade the scheduled window. Each tick marks the frame the corresponding chip opens. */
       const a = r ? s.valid[r[0]] : 0, b = r ? s.valid[r[1]] : 1, f = (ms) => (b > a ? Math.min(1, Math.max(0, (ms - a) / (b - a))) : 0), pos = (x) => `calc(var(--th) / 2 + ${(x * 100).toFixed(2)}% - ${(x).toFixed(4)} * var(--th))`;
-      const inSpan = (ms) => r && ms >= a - HALF && ms <= b + HALF;
       const bandS = f(w.first), bandE = f(w.last);
       trk.innerHTML = r && w.last > a && w.first < b ? `<i class="band" style="left:${pos(bandS)};width:calc(${((bandE - bandS) * 100).toFixed(2)}% - ${(bandE - bandS).toFixed(4)} * var(--th))"></i>` : "";
-      const tk = r ? (mode === "event" ? w.reach.filter((p) => inSpan(p.startMs)).map((p) => ({ x: f(p.startMs), t: p.label })) : (inSpan(w.first) ? [{ x: f(w.first), t: "Your event" }] : [])) : [];
-      trk.innerHTML += tk.map((t) => `<b style="left:${pos(t.x)}"></b>`).join("");
+      const parts = mode === "event" ? w.reach : w.reach.slice(0, 1);
+      const tk = r ? parts.map((p) => ({ part: p.key, k: s.valid.indexOf(p.at), t: mode === "event" ? p.label : "Your event" }))
+        .filter(({ k }) => k >= r[0] && k <= r[1]).map((t) => ({ ...t, x: r[1] > r[0] ? (t.k - r[0]) / (r[1] - r[0]) : 0.5 })) : [];
+      trk.innerHTML += tk.map((t) => `<b data-part="${esc(t.part)}" style="left:${pos(t.x)}"></b>`).join("");
       ticks.innerHTML = tk.map((t) => `<span style="left:${pos(t.x)}" class="${t.x > 0.85 ? "r" : t.x < 0.15 ? "l" : ""}">${esc(t.t)}</span>`).join("");
       ends.innerHTML = r ? `<span>${esc(at(a))}</span><span>${esc(at(b))}</span>` : "";
       declutter(ticks);

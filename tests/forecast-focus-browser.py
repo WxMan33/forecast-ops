@@ -291,7 +291,8 @@ with sync_playwright() as p:
  page.locator('#viewMode').click()
  # Full failure state, with retained local history/settings.
  page.emulate_media(media='screen');context.unroute('**/*');context.route('**/*',lambda r:r.continue_() if r.request.url.startswith('http://127.0.0.1:') else r.fulfill(status=503,content_type='application/json',body='{"error":true,"reason":"synthetic outage"}'))
- page.evaluate('sessionStorage.clear()');page.reload()
+ # no kept copy (the backup path has its own checks in tools/source-failure-check.js): the outage itself is stated
+ page.evaluate('sessionStorage.clear();Object.keys(localStorage).filter(k=>k.startsWith("ops_bk:")).forEach(k=>localStorage.removeItem(k))');page.reload()
  page.wait_for_function('document.querySelector("#briefingView").textContent.includes("could not be loaded")')
  assert len(history())==saved_history_count,'failed fetch leaves saved history intact'
  assert not errors,errors

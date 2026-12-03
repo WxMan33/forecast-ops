@@ -47,7 +47,7 @@ with sync_playwright() as p:
  assert page.locator('[data-climo-row="pcpn-mtd"]').count()==1
  assert page.locator('[data-climo-row="snow-season"]').count()==1
  assert page.locator('[data-climo-row="snwd"]').count()==1
- assert page.evaluate('document.querySelector(".almhead").nextElementSibling.classList.contains("astronomy-panel")')
+ assert page.evaluate('(()=>{let n=document.querySelector(".almhead").nextElementSibling;if(n&&n.id==="recSpot")n=n.nextElementSibling;return !!n&&n.classList.contains("astronomy-panel")})()'),'the sky panel comes first after the heading (the Record Spotlight, when shown, sits between them)'
  assert page.locator('.astronomy-panel > .astronomy-top > #sunCard').count()==1
  assert page.locator('.astronomy-panel > .astronomy-top > #skyCard').count()==1
  assert page.locator('.almhead .astronomy-section').count()==0,'calendar stays separate from sky content' 

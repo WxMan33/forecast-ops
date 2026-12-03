@@ -138,10 +138,15 @@ if (require.main === module) (async () => {
     await walk({ browser, base, pages: ['blend.html', 'blend.html', 'blend.html', 'blend.html'], between: async (i, st, p) => {
       if (i === 1) { await p.clock.fastForward(16 * 60e3); st.mark = Object.values(st.perPage).reduce((a, x) => a + x.requests, 0); }
       if (i === 2) { expiryReq = Object.values(st.perPage).reduce((a, x) => a + x.requests, 0) - st.mark; await p.clock.fastForward(16 * 60e3); st.scenario = { forecast: { '*': { status: 500 } }, ensemble: { '*': { status: 500 } } }; }
-      if (i === 3) { failedShown = await p.evaluate(() => document.getElementById('runMsg').textContent); st.scenario = {}; st.mark2 = Object.values(st.perPage).reduce((a, x) => a + x.requests, 0); }
+      if (i === 3) { failedShown = await p.evaluate(() => document.getElementById('runMsg').textContent + ' || chip: ' + (document.body.textContent.match(/(BACKUP DATA|PARTIAL DATA|NO DATA)/) || [''])[0]); st.scenario = {}; st.mark2 = Object.values(st.perPage).reduce((a, x) => a + x.requests, 0); }
     } }).then((w) => { recovered = w.total - (w.perPage['1. blend.html'] ? 0 : 0); recoveredMsg = w.shown[3].msg; });
     check(expiryReq > 0, `expiry: after 16 minutes the same page asks the provider again (${expiryReq} requests)`);
-    check(/error for every model \(HTTP 500\)/.test(failedShown) && !/models ·/.test(failedShown), `failed refresh after expiry: the failure is shown, not the expired copy ("${failedShown.slice(0, 80)}")`);
+    /* Model Blend keeps the last good copy as a labelled backup for up to 12 hours: after a failed refresh the copy may be
+       shown, but only with the provider's error named for every model, marked Backup with its age, under a BACKUP DATA chip,
+       never as current guidance. (With no kept copy the failure alone is shown: source-failure-check, "all models 500".) */
+    { const bks = (failedShown.match(/Backup · [^:]+: Open-Meteo answered HTTP 500; using its forecast retrieved [^()]+\((under 1 h|\d+ h) old\)/g) || []).length, nModels = +((failedShown.match(/(\d+) models/) || [])[1] || 0);
+      check((/error for every model \(HTTP 500\)/.test(failedShown) && !/models ·/.test(failedShown)) || (nModels > 0 && bks >= nModels && /chip: BACKUP DATA/.test(failedShown)),
+        `failed refresh after expiry: the failure is shown, and any expired copy only as a labelled backup naming HTTP 500 for each model (${bks} backups for ${nModels} models; "${failedShown.slice(0, 80)}")`); }
     check(/\d+ models/.test(recoveredMsg) && !/error/i.test(recoveredMsg), `recovery: the next load shows fresh guidance ("${recoveredMsg.slice(0, 60)}")`);
     /* 5. a location change: only the new location is requested, nothing reused from the old one */
     {

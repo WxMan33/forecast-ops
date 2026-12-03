@@ -87,8 +87,15 @@
     { href: "event-beta.html#upcoming", id: "events", label: "EVENTS", icon: "calendar" },
   ];
 
+  /* the site's tool links, for pages that build their own header (Event Manager): the same destinations, labels and
+     icons as the tab row; href(p) gives each address (e.g. carrying a venue as the forecast point) */
+  const navLinks = (pageId, href = (p) => p.href) => PAGES.map((p) =>
+    `<a href="${esc(href(p))}" data-nav="${p.id}"${p.id === pageId || (p.also || []).includes(pageId) ? ' aria-current="page"' : ""}>${icon(p.icon)}${p.label}</a>`).join("");
   /* opts: { subtitle, forecastPoint (default true): show the forecast point and its NWS alerts } */
   const SUBTITLES = { betamenu: "Meteorologist beta · choose a tool", home: "Start of shift: what needs attention, and where to work", blend: "Weighted guidance from models, ensembles and NWS", thunder: "Severe · when storms might happen: thunder signal hour by hour", severe: "Severe · what could make storms severe: shear, helicity, soundings", winter: "Snow odds, precipitation type and profiles", almanac: "Sun, moon and daily climate for the selected point", maps: "In development · HRRR 3 km, Cincinnati Tri-State only" };
+  /* verification is a private owner tool (it reads the private data repository with a token): its links show only in a
+     browser that has loaded it once; everyone else never sees a form they cannot use */
+  const VERIFY_USER = (() => { try { return localStorage.getItem("fo_verify") === "1"; } catch (e) { return false; } })();
   function shell(pageId, title, opts = {}) {
     const fp = opts.forecastPoint !== false, sub = opts.subtitle || SUBTITLES[pageId] || "";
     document.title = `${title} · ${BRAND.name}`;
@@ -131,13 +138,16 @@
     alerts.className = "alerts";
     alerts.hidden = true;
     document.body.prepend(header, nav, alerts);
+    /* phone: the tool row scrolls sideways; start it with the current tool in view */
+    requestAnimationFrame(() => { const cur = nav.querySelector('[aria-current="page"]'); if (cur && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = Math.max(0, cur.offsetLeft - (nav.clientWidth - cur.offsetWidth) / 2); });
+    if (!VERIFY_USER) document.querySelectorAll('a[href^="verify.html"]').forEach((a) => { a.hidden = true; });
     { const h = $("headline"); shellHeadline = h ? h.innerHTML : null; }
 
     const foot = document.createElement("footer");
     foot.className = "foot";
     /* beta preview builds (served from the preview host) carry no verification links */
     const preview = /(^|\.)githack\.com$|(^|\.)forecast-ops-beta\.pages\.dev$/.test(location.hostname); // beta preview hosts: no private verification links
-    foot.innerHTML = `<div class="foot-top"><span class="foot-brand">${esc(BRAND.name)}${preview ? " · beta preview" : ""}</span><div class="foot-links">${preview ? '<a href="meteorologist-beta.html">Meteorologist beta</a><a href="event-beta.html">Event Manager</a>' : '<a href="verify.html">CVG verification</a><a href="#" id="verifyExport">Export forecast &amp; observation logs</a>'}</div></div>
+    foot.innerHTML = `<div class="foot-top"><span class="foot-brand">${esc(BRAND.name)}${preview ? " · beta preview" : ""}</span><div class="foot-links">${preview ? '<a href="meteorologist-beta.html">Meteorologist beta</a><a href="event-beta.html">Event Manager</a>' : (VERIFY_USER ? '<a href="verify.html">CVG verification</a><a href="#" id="verifyExport">Export forecast &amp; observation logs</a>' : '')}</div></div>
       <p class="foot-attribution">Built by ${BRAND.contact ? `<a href="${esc(BRAND.contact)}">${esc(BRAND.owner)}</a>` : esc(BRAND.owner)} · Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0) · Alerts from <a href="https://www.weather.gov/" target="_blank" rel="noopener">NWS</a></p>
       <p class="foot-disclaimer">Model guidance only. Not an official forecast or warning. NWS is one weighted source in Model Blend; elsewhere NWS values are labelled NWS and shown alongside.</p>`;
     document.body.append(foot);
@@ -164,7 +174,10 @@
   /* Standard chip after a fetch: "GUIDANCE · 2:15P" or "PARTIAL · 2:15P" with the reasons on hover. */
   function dataStatus(problems) {
     const t = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(" ", "").toUpperCase();
-    if (problems.length) setChip(`PARTIAL DATA · ${t}`, "warn", problems.join("\n"));
+    /* every gap filled by a kept backup: say BACKUP DATA (with each source's age on hover), not that it all loaded fresh */
+    const isBk = (p) => /(^|· )Backup · /.test(p), tip = () => problems.map((p) => p.replace(/(^|· )Backup · /, "$1")).join("\n");
+    if (problems.length && problems.every(isBk)) setChip(`BACKUP DATA · ${t}`, "warn", tip());
+    else if (problems.length) setChip(`PARTIAL DATA · ${t}`, "warn", tip());
     else setChip(`GUIDANCE LOADED · ${t}`, "live", "All requested models returned data.");
   }
 
@@ -918,7 +931,7 @@
   }
   window.Ops = {
     pct5, Core, BRAND, PRESETS, TIER, maxTier, badge, $, esc, store, css, icon,
-    shell, severeViews, loadFailText, retryWhenLimited, beginLoad, pristine, onAlerts, searchPlaces, zoneFor, stateAbbr, onLocation: (f) => locListeners.push(f), get alertState(){return alertState;}, setChip, dataStatus, headline, locationCard, get location() { return loc; }, setLocation, shareUrl,
+    shell, PAGES, navLinks, severeViews, loadFailText, retryWhenLimited, beginLoad, pristine, onAlerts, searchPlaces, zoneFor, stateAbbr, onLocation: (f) => locListeners.push(f), get alertState(){return alertState;}, setChip, dataStatus, headline, locationCard, get location() { return loc; }, setLocation, shareUrl,
     Data, getJSON, hasData, savedWeights, savedDays, align: Core.stats.align,
     nowIndex, hourOf, dayOf, fmtDay, fmtHour, fmtWhen, tzShort, hourLabels, dayGroups,
     blendSeries: Core.stats.blendSeries, weightedQuantile: Core.stats.weightedQuantile,
