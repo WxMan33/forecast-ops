@@ -41,10 +41,12 @@ async function open(page, { at = A, days = null } = {}) {
   await p.addInitScript(([key, d]) => { localStorage.setItem('fo_analytics_optout', '1'); localStorage.setItem('ops_theme', JSON.stringify('light')); if (d) localStorage.setItem(key, JSON.stringify(d)); }, [`ops_${page.replace('.html', '')}_days`, days]);
   return { ctx, p, st, errors, url: (loc) => `${base}/${page}?lat=${loc.lat}&lon=${loc.lon}&name=${encodeURIComponent(loc.name)}` };
 }
-/* everything the page shows except the location card and alerts: text with clock times normalised, plus chart data */
+/* everything the page shows except the location card, alerts and the severe research cards (their archive/daily data
+   loads on its own schedule, independent of the location forecast, and is covered by the severe research browser
+   tests): text with clock times normalised, plus chart data */
 const snap = (p) => p.evaluate(() => {
   const c = document.body.cloneNode(true);
-  c.querySelectorAll('#locCard, #alerts, script, style, #severe-research, #srMap').forEach((e) => e.remove());
+  c.querySelectorAll('#locCard, #alerts, script, style, #severe-research, #severe-daily, #srMap').forEach((e) => e.remove());
   const text = c.innerText.replace(/\b\d{1,2}:\d{2}\s?(AM|PM|A|P)?\b/gi, 'T').replace(/\s+/g, ' ').trim();
   const charts = [...document.querySelectorAll('canvas')].map((cv) => { const ch = window.Chart && Chart.getChart(cv); return ch ? JSON.stringify({ labels: ch.data.labels, sets: ch.data.datasets.map((d) => [d.label, d.data]) }) : null; }).filter(Boolean);
   return { text, charts: charts.join('|'), chip: (document.getElementById('dataChip') || {}).textContent || '', msg: (document.getElementById('runMsg') || {}).textContent || '' };
@@ -69,6 +71,9 @@ async function pageChecks(page) {
     await settle(o, 4500); // well past A's delayed answers
     const t = await snap(o.p), r = await fresh(page, B, {});
     const d = diff(t, r); check(!d && !o.errors.length, `${label}: slow A then fast B — the page shows only B`, d || o.errors.join('; '));
+    if (page === 'severe.html') { // the daily research card (open by default, excluded from the text oracle) follows the switch too
+      const name = await o.p.waitForFunction((n) => document.getElementById('sdSample').textContent === n, 'Nearest sample to ' + B.name, { timeout: 30000 }).then(() => true, () => false);
+      check(name, `${label}: the daily research card reads the nearest sample to B, not A`, await o.p.locator('#sdSample').textContent()); }
     await o.ctx.close(); }
   /* 2. B fails, A answers late: no A weather under B */
   { const o = await open(page); o.st.scenario = { delay: { cvg: 3000 }, forecast: { '*': failAt('cmh') }, ensemble: { '*': failAt('cmh') }, nws: failAt('cmh') };
