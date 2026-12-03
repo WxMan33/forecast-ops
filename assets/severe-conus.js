@@ -140,9 +140,11 @@ const DUE_MS=(24+19.25)*3600e3;
 function freshness(c,now=Date.now()){if(c.kind!=='current')return'replay';if(now>=Date.parse(c.valid_end))return'expired';
  const init=Date.parse(c.model_init_time);return now>=Math.floor(init/864e5)*864e5+DUE_MS?'stale':'current';}
 const savedExpired=c=>freshness(c)==='expired';
-/* A feed with no saved forecast means the latest daily run was not published (blocked, or its fallback failed too).
-   Say so whenever a replay is shown from such a feed, so a replay is never mistaken for the current outlook. */
-const noSaved=ix=>!ix||ix.cases.some(c=>c.kind==='current')?'':'NO SAVED FORECAST: the latest daily run was not published'+(ix.current_run&&ix.current_run.status==='unavailable'?' (run blocked)':'')+'. Showing a replay, not a current outlook';
+/* What a replay is shown instead of, said only about the loaded feed (never a claim about runs it does not report).
+   'blocked' is said only when the feed itself reports its latest run unavailable with a blocker. */
+const noSaved=ix=>{if(!ix)return'';const cur=ix.cases.filter(c=>c.kind==='current');if(cur.some(c=>!savedExpired(c)))return'';
+ const r=ix.current_run,blocked=!!(r&&r.status==='unavailable'&&r.blocker);
+ return(cur.length?'The saved forecast in this feed has expired':'No saved forecast in this feed')+'. Showing an archived replay'+(blocked?' (the feed reports its latest run as blocked)':'');};
 /* These labels describe the loaded snapshot only. The page does not poll for newer cycles, so the text never claims
    that none was published: it says what the loaded forecast is and that a reload checks for a newer one. */
 const expiredMsg=c=>'The loaded saved forecast ('+utc(c.valid_start)+' – '+utc(c.valid_end)+') has expired: its valid window has ended. This page does not check for newer runs; reload to see the latest.';
