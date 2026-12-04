@@ -192,25 +192,33 @@ async function watch(cfg, env, {intervalMs = 60e3, backoffMs = [60e3], durationM
   return {samples, log: ctl.state().log};
 }
 
-const installed = s => s.ref !== null && (s.state === "current" || s.state === "stale" || s.state === "expired");
-/* H4 pass: the viewer starts on `from`; it never shows anything but `from` or `to`, and never a failure state; it
-   installs `to` no earlier than the pointer push started and at most maxInstallMs after the push; after that every
-   sample stays on `to`, with at least minAfter samples observed. An r4 that is never installed FAILS. */
+/* H4 pass: samples with no target are allowed only while the viewer is first loading (before it shows anything).
+   From the first shown sample on, EVERY sample must show `from` or `to` in state `current` (an empty, unavailable,
+   stale, expired or retained sample fails); the first shown target is `from`; `to` is installed no earlier than the
+   pointer push started and at most maxInstallMs after the push; after that every sample stays on `to`, with at least
+   minAfter samples observed. An r4 that is never installed FAILS. */
 function evaluateH4(samples, {from, to, pushStart, pushedAt, maxInstallMs = 900e3, minAfter = 3}) {
   const fails = [];
   if (!samples.length) return {pass: false, fails: ["no samples"]};
-  if (samples[0].ref !== from && !(samples[0].ref === null && samples.find(s => s.ref !== null)?.ref === from)) fails.push("viewer did not start on the r3 target");
-  const shownSamples = samples.filter(s => s.ref !== null);
-  for (const s of shownSamples) if (s.ref !== from && s.ref !== to) { fails.push(`viewer showed an unexpected target ${s.ref}`); break; }
-  if (shownSamples.some(s => !installed(s))) fails.push("viewer was in a failure/retained state during H4");
-  const i = shownSamples.findIndex(s => s.ref === to);
+  const k = samples.findIndex(s => s.ref !== null);
+  if (k < 0) return {pass: false, fails: ["viewer never showed a target"]};
+  const loading = samples.slice(0, k), shown = samples.slice(k);
+  if (loading.some(s => s.state === "current" || s.state === "stale" || s.state === "expired")) fails.push("viewer reported a forecast state with no target while loading");
+  if (shown[0].ref !== from) fails.push("viewer did not start on the r3 target");
+  const bad = shown.find(s => s.ref !== null && s.ref !== from && s.ref !== to);
+  if (bad) fails.push(`viewer showed an unexpected target ${bad.ref}`);
+  const gone = shown.find(s => s.ref === null);
+  if (gone) fails.push(`viewer showed no target at t=${gone.t} after the r3 target was visible (state ${gone.state})`);
+  const notCurrent = shown.find(s => s.ref !== null && s.state !== "current");
+  if (notCurrent) fails.push(`viewer was not current at t=${notCurrent.t} (state ${notCurrent.state})`);
+  const i = shown.findIndex(s => s.ref === to);
   let installedAfterMs = null;
   if (i < 0) fails.push("viewer never installed the r4 target");
   else {
-    const t = shownSamples[i].t; installedAfterMs = t - pushedAt;
+    const t = shown[i].t; installedAfterMs = t - pushedAt;
     if (t < pushStart) fails.push("viewer installed r4 before its pointer push started");
     if (t - pushedAt > maxInstallMs) fails.push(`viewer installed r4 ${Math.round((t - pushedAt) / 1000)} s after the push (bound ${maxInstallMs / 1000} s)`);
-    const after = shownSamples.slice(i);
+    const after = shown.slice(i);
     if (after.some(s => s.ref !== to)) fails.push("viewer left r4 after installing it");
     if (after.length - 1 < minAfter) fails.push(`only ${after.length - 1} samples after the r4 install (need ${minAfter})`);
   }

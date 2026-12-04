@@ -128,8 +128,9 @@ jobs:
           node tools/severe/conus-pointer-trial.js publish --from-ref "$FROM" --at-sha ${{ needs.h0.outputs.source }} --revision 4 --hold-pointer 600 --expect ok > h4.json
           cat h4.json
           wait "$w"
-          # Pass only if the viewer started on r3, installed r4 no earlier than its pointer push and within 900 s of
-          # it, never showed anything else or a failure state, and stayed on r4 for >= 3 later samples.
+          # Pass only if, after initial loading, every sample is `current` on r3 or r4 (no empty, unavailable, stale,
+          # expired or retained sample), the first shown target is r3, r4 is installed no earlier than its pointer push
+          # and within 900 s of it, and r4 stays for >= 3 later samples.
           node tools/severe/conus-pointer-trial.js evaluate h4 --samples h4-watch.jsonl --from "$(jq -r .feed_commit ptr-before.json)" --to "$(jq -r .feed h4.json)" \
             --push-start "$(jq -r .pushStart h4.json)" --pushed-at "$(jq -r .pushedAt h4.json)" --max-install 900 --expect ok | tee h4-eval.json
           node tools/severe/conus-pointer-trial.js freshness --expect-commit "$(jq -r .feed h4.json)" --timeout 300 | tee h4-fresh.json

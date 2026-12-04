@@ -30,9 +30,16 @@ const neg4 = {
   "too few samples after install": [s(10, R3), s(1300, R4), s(1400, R4)],
   "does not start on r3": [s(10, R4), s(1300, R4), s(1400, R4), s(1500, R4), s(1600, R4)],
   "no samples": [],
+  "r4 briefly disappears after installation": [s(10, R3), s(1300, R4), s(1400, null, {state: "unavailable"}), s(1500, R4), s(1600, R4), s(1700, R4)],
+  "r4 installed but shown as expired": [s(10, R3), s(1300, R4), s(1400, R4, {state: "expired"}), s(1500, R4), s(1600, R4)],
+  "r4 installed but shown as stale": [s(10, R3), s(1300, R4, {state: "stale"}), s(1400, R4), s(1500, R4), s(1600, R4)],
+  "r3 disappears before the push": [s(10, R3), s(600, null, {state: "unavailable"}), s(1300, R4), s(1400, R4), s(1500, R4), s(1600, R4)],
 };
 for (const [name, smp] of Object.entries(neg4)) { const r = h4(smp); eq(r.pass, false, "H4 negative control must FAIL: " + name); }
 eq(h4(neg4["never installs r4 (only r3)"]).fails, ["viewer never installed the r4 target"], "H4 never-installs reason");
+eq(h4(neg4["r4 briefly disappears after installation"]).fails, ["viewer showed no target at t=1400 after the r3 target was visible (state unavailable)", "viewer left r4 after installing it"], "H4 disappearance reason");
+eq(h4(neg4["r4 installed but shown as expired"]).fails, ["viewer was not current at t=1400 (state expired)"], "H4 expired reason");
+eq(h4([s(0, null, {state: "unavailable"}), s(5, null, {state: "unavailable"}), ...good4.slice(1)]).pass, true, "H4: empty samples allowed during initial loading only");
 
 const G = "6".repeat(40), RC = "7".repeat(40);
 const fi = a => ({notices: [{kind: "feed_invalid", attempts: a, since: 1000}]});
