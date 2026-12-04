@@ -371,5 +371,98 @@ function gitStore(remote, work, clock = () => Date.now()) {
   };
 }
 
+/* HOSTED git adapter (for a runner against GitHub; tested against a disposable file:// remote and a second clone).
+   Unlike gitStore it never touches the remote's object store: it reads only its OWN clone (`work`, whose `origin` is
+   the hosted repository) and fetches before every decision.
+   - Live ref reads: head / tagGet / tags use `git ls-remote origin` every call, so an external push or tag is seen
+     at once. tags() is limited to the target namespace.
+   - Object reads: read / list / parentOf / timeOf / commit first check the object locally; if it is missing they
+     refresh (fetch the target branch and the target tag namespace, nothing else) and, failing that, fetch the one
+     commit by id. Then they read locally.
+   - Refresh after each competing push: every head() refreshes when the remote tip is not yet local, and a failed CAS
+     is followed by head() in publish(), so the next attempt builds on the competitor's commit.
+   - Mutations are checked BEFORE any git command is issued (and logged in `cmds`):
+       push: only refs/heads/<target.branch>; only a fast-forward (sha's parent == expected); lease = expected;
+       tagCreate: only refs/tags/<target.ns>*; create-only (an existing name returns false; no push is sent; never
+         --force), so a tag can never be moved;
+       tagDeleteIf: always refused (keep-only trial).
+   - Fault injection (hosted H9): faults.tagReadFailAfterPush = n makes the next n tagGet calls after a successful
+     branch push throw, as a failed ls-remote would. Nothing on the remote is changed by it.
+   `readOnly` lists extra refs (e.g. the production preview branch) that may be fetched to read a source feed. */
+function hostedGitStore({work, remote = "origin", target: tgt, readOnly = [], clock = () => Date.now(), faults = {}}) {
+  const {branch, ns} = target(tgt);
+  const {execFileSync} = require("child_process");
+  const cmds = [], denied = [];
+  const git = (args, o = {}) => { cmds.push(args.join(" ")); return execFileSync("git", args, {cwd: work, stdio: ["pipe", "pipe", "pipe"], ...o}); };
+  const ok = f => { try { return f(); } catch (e) { return null; } };
+  const deny = what => { denied.push(what); throw new Error("denied before any mutation: " + what); };
+  let pushedOnce = false;
+  const lsRemote = pattern => git(["ls-remote", remote, pattern]).toString().trim().split("\n").filter(Boolean)
+    .map(l => { const [sha, ref] = l.split(/\s+/); return {sha, ref}; });
+  const have = sha => ok(() => (git(["cat-file", "-e", sha + "^{commit}"]), true)) === true;
+  function refresh() {
+    const specs = [];
+    for (const r of lsRemote("refs/heads/" + branch)) specs.push(`+${r.ref}:refs/remotes/${remote}/${branch}`);
+    if (lsRemote(`refs/tags/${ns}*`).length) specs.push(`+refs/tags/${ns}*:refs/tags/${ns}*`);
+    if (specs.length) git(["fetch", "-q", "--no-tags", remote, ...specs]);
+  }
+  function ensure(sha) {
+    if (!sha || !/^[0-9a-f]{40}$/.test(sha)) return false;
+    if (have(sha)) return true;
+    refresh(); if (have(sha)) return true;
+    ok(() => git(["fetch", "-q", "--no-tags", remote, sha])); return have(sha);
+  }
+  const env = () => { const d = `${Math.floor(clock() / 1000)} +0000`;
+    return {...process.env, GIT_AUTHOR_DATE: d, GIT_COMMITTER_DATE: d, GIT_AUTHOR_NAME: "conus-pointer-trial", GIT_AUTHOR_EMAIL: "trial@example.invalid",
+            GIT_COMMITTER_NAME: "conus-pointer-trial", GIT_COMMITTER_EMAIL: "trial@example.invalid"}; };
+  const store = {
+    work, cmds, denied, faults, refresh, ensure,
+    head: b => { const r = lsRemote("refs/heads/" + b)[0]; const sha = r ? r.sha : null; if (sha && b === branch && !have(sha)) refresh(); return sha; },
+    read: (sha, path) => ensure(sha) ? ok(() => git(["cat-file", "blob", `${sha}:${path}`])) : null,
+    list: (sha, prefix) => ensure(sha) ? (ok(() => git(["ls-tree", "-r", "--name-only", sha, "--", prefix]).toString().split("\n").filter(Boolean)) || []) : [],
+    commit: (parent, changes, msg = "commit") => {
+      if (parent && !ensure(parent)) throw new Error("parent not readable: " + parent);
+      const idx = require("path").join(work, ".git", "trial-index-" + process.pid), e = {...env(), GIT_INDEX_FILE: idx};
+      if (parent) git(["read-tree", parent], {env: e}); else git(["read-tree", "--empty"], {env: e});
+      for (const [p, b] of Object.entries(changes)) {
+        if (b === null) git(["update-index", "--force-remove", "--", p], {env: e});
+        else { const blob = git(["hash-object", "-w", "--stdin"], {input: Buffer.from(b)}).toString().trim();
+               git(["update-index", "--add", "--cacheinfo", `100644,${blob},${p}`], {env: e}); }
+      }
+      const tree = git(["write-tree"], {env: e}).toString().trim();
+      return git(["commit-tree", tree, ...(parent ? ["-p", parent] : []), "-m", msg], {env: e}).toString().trim();
+    },
+    push: (b, expected, sha) => {
+      if (b !== branch) deny("push refs/heads/" + b);
+      const parent = ok(() => git(["rev-parse", "-q", "--verify", sha + "^"]).toString().trim()) || null;
+      if ((expected || null) !== parent) deny(`non-fast-forward push of ${sha} over ${expected}`);
+      const done = ok(() => (git(["push", "-q", "--porcelain", `--force-with-lease=refs/heads/${b}:${expected || ""}`, remote, `${sha}:refs/heads/${b}`]), true)) || false;
+      if (done) pushedOnce = true;
+      return done;
+    },
+    tagGet: name => {
+      if (pushedOnce && faults.tagReadFailAfterPush > 0) { faults.tagReadFailAfterPush--; throw new Error("injected: tag read failed after push"); }
+      const r = lsRemote("refs/tags/" + name).find(x => x.ref === "refs/tags/" + name); return r ? r.sha : null;
+    },
+    tagCreate: (name, sha) => {
+      if (!name.startsWith(ns)) deny("tag outside namespace refs/tags/" + name);
+      if (!ensure(sha)) deny("tag target not a readable commit: " + sha);
+      if (lsRemote("refs/tags/" + name).some(x => x.ref === "refs/tags/" + name)) return false;   // create-only: never moved
+      return ok(() => (git(["push", "-q", "--porcelain", remote, `${sha}:refs/tags/${name}`]), true)) || false;
+    },
+    tagDeleteIf: name => deny("tag deletion refs/tags/" + name + " (keep-only trial)"),
+    tags: prefix => { if (!prefix.startsWith(ns)) deny("tag listing outside namespace " + prefix);
+      return lsRemote(`refs/tags/${prefix}*`).map(x => ({name: x.ref.replace("refs/tags/", ""), sha: x.sha})); },
+    parentOf: sha => ensure(sha) ? ok(() => git(["rev-parse", "-q", "--verify", `${sha}^`]).toString().trim()) || null : null,
+    timeOf: sha => { ensure(sha); return Number(git(["show", "-s", "--format=%ct", sha]).toString().trim()) * 1000; },
+    // Read-only source fetch (e.g. the production preview branch, to copy its feed). Never pushed to.
+    fetchSource: ref => { if (!readOnly.includes(ref)) deny("source ref not allowlisted: " + ref);
+      git(["fetch", "-q", "--no-tags", remote, `+refs/heads/${ref}:refs/remotes/source/${ref}`]);
+      return git(["rev-parse", `refs/remotes/source/${ref}`]).toString().trim(); },
+    mutations: () => cmds.filter(c => /^push /.test(c)),
+  };
+  return store;
+}
+
 module.exports = {publish, derive, guardedDelete, namedTargets, prune, audit, repairTag, scoped, target, history, retentionPlan,
-                  readPointer, memoryStore, gitStore, envFor, keyOfIndex, order, tagName, POINTER, INDEX, PROD, TRIAL};
+                  readPointer, memoryStore, gitStore, hostedGitStore, envFor, keyOfIndex, order, tagName, POINTER, INDEX, PROD, TRIAL};

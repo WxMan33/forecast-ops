@@ -1,0 +1,186 @@
+# PROPOSED hosted trial harness (NOT active; kept outside .github/workflows on purpose).
+# On approval it is copied to .github/workflows/ on the control branch claude/severe-conus-pointer-trial-harness only,
+# pushed once by a person. It runs on that push and never on anything else.
+#
+# Writes (enforced by hostedGitStore before any command; checked by H0/H10):
+#   refs/heads/claude/severe-conus-pointer-trial
+#   refs/tags/severe-conus-trial/gen/*
+# Reads, never writes: refs/heads/claude/severe-conus-preview (source feed, pinned to the SHA recorded in H0).
+# No tag is deleted or moved (keep-only); retention is plan-only; nothing on main, the preview branch, production
+# tags, the live page or any other workflow is touched.
+# Avoid starting it between 14:45 and 16:00 UTC (the daily preview build window).
+name: Severe CONUS pointer trial (hosted, disposable)
+on:
+  push:
+    branches: [claude/severe-conus-pointer-trial-harness]
+permissions:
+  contents: write
+concurrency:
+  group: severe-conus-pointer-trial
+  cancel-in-progress: false
+env:
+  FROM: claude/severe-conus-preview
+jobs:
+  h0:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      source: ${{ steps.s.outputs.source }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - id: s
+        name: H0 snapshot every ref; record the source feed commit
+        run: |
+          node tools/severe/conus-pointer-trial.js refs-snapshot --out refs-before.txt | tee h0.json
+          echo "source=$(jq -r .source h0.json)" >> "$GITHUB_OUTPUT"
+          git ls-remote origin "refs/heads/claude/severe-conus-pointer-trial" "refs/tags/severe-conus-trial/*" | tee trial-refs-before.txt
+          test ! -s trial-refs-before.txt || { echo "::error::trial refs already exist; delete them (rollback) before a new run"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with: {name: trial-h0, path: 'refs-before.txt', retention-days: 30}
+
+  h1:
+    needs: h0
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: H1 publish the preview feed (r0) into the trial
+        run: node tools/severe/conus-pointer-trial.js publish --from-ref "$FROM" --at-sha ${{ needs.h0.outputs.source }} --expect ok | tee h1.json
+      - name: H1 audit; viewer (pointer mode, Node) installs it; branch-raw freshness (H7 sample)
+        run: |
+          node tools/severe/conus-pointer-trial.js audit --expect ok
+          node tools/severe/conus-pointer-trial.js freshness --expect-commit "$(jq -r .feed h1.json)" --timeout 900 | tee h1-fresh.json
+          node tools/severe/conus-pointer-trial.js view --prev-out view-h1.json --expect replaced | tee h1-view.json
+          test "$(jq -r .ref h1-view.json)" = "$(jq -r .feed h1.json)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: trial-h1, path: '*.json', retention-days: 30}
+
+  h2:
+    needs: [h0, h1]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: H2 a second clone pushes before each of 3 CAS attempts -> push_failed; pointer unchanged
+        run: |
+          node tools/severe/conus-pointer-trial.js publish --from-ref "$FROM" --at-sha ${{ needs.h0.outputs.source }} --revision 1 --foreign-before-push 3 --expect push_failed | tee h2.json
+          git fetch -q origin claude/severe-conus-pointer-trial
+          git show FETCH_HEAD:assets/severe-conus/latest-ref.json | jq -e '.revision == 0'
+          node tools/severe/conus-pointer-trial.js audit --expect ok
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: trial-h2, path: '*.json', retention-days: 30}
+
+  h3a:
+    needs: [h0, h2]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: H3 overlapping publisher, revision 2 (either ok or older_than_pointer is a pass)
+        run: |
+          node tools/severe/conus-pointer-trial.js publish --from-ref "$FROM" --at-sha ${{ needs.h0.outputs.source }} --revision 2 > h3a.json || true
+          cat h3a.json; jq -e '.ok == true or .decision == "older_than_pointer"' h3a.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: trial-h3a, path: '*.json', retention-days: 30}
+  h3b:
+    needs: [h0, h2]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: H3 overlapping publisher, revision 3 (must end published)
+        run: node tools/severe/conus-pointer-trial.js publish --from-ref "$FROM" --at-sha ${{ needs.h0.outputs.source }} --revision 3 --expect ok | tee h3b.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: trial-h3b, path: '*.json', retention-days: 30}
+
+  h4:
+    needs: [h0, h3a, h3b]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: H3 check, then H4 lagging pointer (r4 staged, pointer held 10 min) with a viewer polling alongside
+        run: |
+          jq -e '.revision == 3' <(git fetch -q origin claude/severe-conus-pointer-trial && git show FETCH_HEAD:assets/severe-conus/latest-ref.json)
+          node tools/severe/conus-pointer-trial.js view --prev-out prev.json --expect replaced > view-start.json
+          ( node tools/severe/conus-pointer-trial.js publish --from-ref "$FROM" --at-sha ${{ needs.h0.outputs.source }} --revision 4 --hold-pointer 600 --expect ok > h4.json ) &
+          pub=$!
+          for _ in $(seq 1 14); do sleep 60; node tools/severe/conus-pointer-trial.js view --prev prev.json --prev-out prev.json >> h4-views.jsonl || true; done
+          wait $pub; cat h4.json
+          node tools/severe/conus-pointer-trial.js freshness --expect-commit "$(jq -r .feed h4.json)" --timeout 900 | tee h4-fresh.json
+          # Pass: every view shows the r3 target or the r4 target (never anything else or a failure), and once r4
+          # appears it stays. The viewer never installs the staged r4 before its pointer lands.
+          jq -s -e --arg a "$(jq -r .ref view-start.json)" --arg b "$(jq -r .feed h4.json)" \
+            'all(.[]; .decision == "unchanged" or .decision == "replaced") and (map(.ref) | all(.[]; . == $a or . == $b)
+             and ((index($b)) as $i | $i == null or (.[$i:] | all(.[]; . == $b))))' h4-views.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: trial-h4, path: '*.json*', retention-days: 30}
+
+  h5_h6_h9_h8:
+    needs: [h0, h4]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: H5 read-back failure (contours name another case) -> tag kept, branch unchanged
+        run: |
+          before=$(git ls-remote origin refs/heads/claude/severe-conus-pointer-trial | cut -f1)
+          node tools/severe/conus-pointer-trial.js publish --from-ref "$FROM" --at-sha ${{ needs.h0.outputs.source }} --revision 5 --break contours --expect readback | tee h5.json
+          test "$before" = "$(git ls-remote origin refs/heads/claude/severe-conus-pointer-trial | cut -f1)"
+          git ls-remote --exit-code origin "refs/tags/$(jq -r .tag h5.json)"
+      - name: H6 invalid pointer -> pointer_invalid, viewer reports it; recovery publishes r6
+        run: |
+          node tools/severe/conus-pointer-trial.js corrupt-pointer
+          node tools/severe/conus-pointer-trial.js publish --from-ref "$FROM" --at-sha ${{ needs.h0.outputs.source }} --revision 6 --expect pointer_invalid | tee h6a.json
+          for _ in 1 2 3; do sleep 60; node tools/severe/conus-pointer-trial.js view >> h6-views.jsonl || true; done
+          node tools/severe/conus-pointer-trial.js publish --from-ref "$FROM" --at-sha ${{ needs.h0.outputs.source }} --revision 6 --recover --expect ok | tee h6b.json
+          node tools/severe/conus-pointer-trial.js audit --expect ok
+      - name: H9 tag read fails after a successful pointer push (injected) -> published_tag_check_failed; no tag moved
+        run: |
+          node tools/severe/conus-pointer-trial.js publish --from-ref "$FROM" --at-sha ${{ needs.h0.outputs.source }} --revision 7 --fault tag-read-after-push --expect published_tag_check_failed | tee h9.json
+          jq -e '.branchChanged == true and .recoveryNeeded == true' h9.json
+          node tools/severe/conus-pointer-trial.js audit --expect ok
+      - name: H8 retention plan only (prints; deletes nothing)
+        run: |
+          tags_before=$(git ls-remote --tags origin "refs/tags/severe-conus-trial/*")
+          node tools/severe/conus-pointer-trial.js plan --expect ok | tee h8.json
+          test "$tags_before" = "$(git ls-remote --tags origin 'refs/tags/severe-conus-trial/*')"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: trial-h5-h9, path: '*.json*', retention-days: 30}
+
+  h10:
+    needs: [h0, h5_h6_h9_h8]
+    if: always() && needs.h0.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/download-artifact@v4
+        with: {name: trial-h0}
+      - name: H10 every non-trial ref identical to H0
+        run: node tools/severe/conus-pointer-trial.js refs-compare --before refs-before.txt --expect ok | tee h10.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: trial-h10, path: 'h10.json', retention-days: 30}

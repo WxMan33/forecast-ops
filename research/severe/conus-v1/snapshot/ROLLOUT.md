@@ -2,15 +2,18 @@
 
 **Status: proposal for review. Nothing here is active.**
 - Not changed: the live viewer, the publisher, the workflow, hosting or retention.
-- Prepared from heads-up#76 reviews 7417248703, 7417395379, 7417498310, 7421365504 (round 7: cleanup race, R4) and 7421679887 (round 8: tag namespace, keep mode, stop-before-repair, post-publish tag check).
+- Prepared from heads-up#76 reviews 7417248703, 7417395379, 7417498310, 7421365504 (round 7: cleanup race, R4) 7421679887 (round 8: tag namespace, keep mode, stop-before-repair, post-publish tag check) and 7421841506 (round 9: hosted adapter, harness, H9 keep-only).
 - Three owner decisions are needed, separately and later: **publisher activation**, **viewer cutover** and the **retention rule** (see "Decisions").
 - Code (prototypes):
   - `tools/severe/conus-snapshot.js` (viewer);
-  - `tools/severe/conus-pointer-publish.js` (writer, retention, in-memory and git stores).
+  - `tools/severe/conus-pointer-publish.js` (writer, retention, audit; in-memory, local-git and **hosted** git stores);
+  - `tools/severe/conus-pointer-trial.js` (hosted-trial entry point; proposed);
+  - `research/severe/conus-v1/snapshot/trial/severe-conus-pointer-trial.yml` (hosted-trial harness workflow; proposed, kept outside `.github/workflows`).
 - Tests (offline):
   - `tests/severe-conus-snapshot.test.js` (unit);
   - `tests/severe-conus-snapshot-browser.js` (Chromium, routed);
-  - `tests/severe-conus-pointer-publish.test.js` (writer end to end, on an in-memory store **and** on a disposable real git repository).
+  - `tests/severe-conus-pointer-publish.test.js` (writer end to end, on an in-memory store **and** on a disposable real git repository);
+  - `tests/severe-conus-pointer-hosted.test.js` (hosted adapter + entry point against a disposable `file://` remote, with an independent second clone as competitor and verifier; optionally seeded with the real preview feed).
 - Background and earlier rounds: `DESIGN.md`.
 
 ## 1. Who reads the feed branch today (inventory)
@@ -157,34 +160,66 @@ The forecast state is computed from the clock at every paint, and an edge timer 
 - **Proposed wiring (not built):** the page shows notices under the status line. The writer's `pointer_invalid` / `push_failed` / `revision_taken` exit as a failed step with `::error::`, like today's publish step.
 
 ## 6. Hosted verification plan (needs approval; nothing hosted has been run)
-**Exact refs the trial writer can write** (`scoped(store, TRIAL).writes()`, tested):
+**Exact refs the trial can write:**
 - `refs/heads/claude/severe-conus-pointer-trial`
 - `refs/tags/severe-conus-trial/gen/*`
 
-Any other ref write through the scoped store throws before it reaches the remote (tested for the production branch and a production tag). Every writer call also names `{branch, ns}` explicitly.
+**Read only:** `refs/heads/claude/severe-conus-preview`, used as the source feed. Every job is pinned to the commit recorded in H0 (`--at-sha`); a commit that is not on that branch is refused.
 
-**Harness (needs approval with the trial):** the jobs must run from a workflow file. Proposal: one push-triggered workflow on a separate control branch, `claude/severe-conus-pointer-trial-harness`, created by an approved push. The writer cannot write that ref. The workflow's token has `contents: write`, which GitHub does not narrow to these refs, so the scoped store is the enforcement, checked by H0/H10.
+**Harness (needs approval with the trial):** `trial/severe-conus-pointer-trial.yml` is copied to `.github/workflows/` on a control branch, `claude/severe-conus-pointer-trial-harness`, and pushed once by a person.
+- It is push-triggered on that branch only; `actionlint` and `shellcheck` are clean.
+- H0 refuses to start if any trial ref already exists.
+- Avoid 14:45–16:00 UTC, the daily preview build.
 
-**Never touched:** `claude/severe-conus-preview`, `severe-conus/gen/*`, `main`, the research branch, the live page, any workflow on `main`.
+**Entry point:** `tools/severe/conus-pointer-trial.js`.
+- Commands: `refs-snapshot`, `refs-compare`, `publish`, `corrupt-pointer`, `audit`, `plan`, `view`, `freshness`.
+- Each prints one JSON line; with `--expect` it exits non-zero unless the outcome matches.
 
-**Tested offline, both stores:** a disposable repository is seeded with the production branch and namespace (three generations, including a newer Dec 9). Trial publish, a failed read-back (tag kept), recovery after a corrupted trial pointer, the retention plan and the audit all run through the scoped store. The production refs are byte-identical before and after (`for-each-ref` on the git remote). Recovery picks the trial's last good generation (Dec 4), not production's newer Dec 9, which a namespace leak would have picked and then refused the Dec 6 candidate.
+### Hosted adapter (`hostedGitStore`)
+Unlike the local `gitStore`, it never reads the remote's object store. It works only in the runner's own clone, whose `origin` is GitHub:
+- **Live refs:** `head`, `tagGet` and `tags` run `git ls-remote` on every call, so external pushes and tags are seen at once. `tags()` is limited to the target namespace.
+- **Objects:** `read`, `list`, `parentOf`, `timeOf` and `commit` check that the object is local. If not, they refresh: fetch the trial branch and the trial tag namespace, nothing else. Failing that, they fetch the one commit by id.
+- **After a competing push:** `head()` refreshes when the remote tip is not local, so after a failed CAS the next attempt builds on the competitor's commit.
+- **Mutations are checked before any git command is issued:**
+  - push only to `refs/heads/<trial>`, only as a fast-forward (the new commit's parent is the expected tip), with the expected tip as lease;
+  - tags only under `refs/tags/severe-conus-trial/gen/`, create-only (an existing name returns false, no push sent, never `--force`), so **no tag can be moved**;
+  - `tagDeleteIf` is **always refused**;
+  - source fetches only from the allowlist.
+- **Fault injection for H9:** `--fault tag-read-after-push` makes the tag read after a successful pointer push fail. Nothing on the remote changes.
 
-**Viewer:** the prototype harness in pointer mode, pointed at the trial branch, in Chromium, at desktop and phone sizes.
-**Every step records:** run IDs, `ls-remote` of all refs before and after, raw responses with headers, and the viewer's state log.
+**Tested offline** (`tests/severe-conus-pointer-hosted.test.js`, 40 checks): a disposable `file://` remote, the runner's clone (through the CLI as a subprocess), and an independent second clone as competitor and verifier. It passes both with a fixture feed and with the **real preview feed at `952e6bf4`** seeded as the production branch.
+- H1 pinned to the H0 source commit:
+  - exactly two mutations (one trial tag, one trial branch push);
+  - the second clone sees the pointer and the tag naming the same commit, and the pinned load passes the viewer's checks.
+- An identical retry makes zero mutations.
+- **External ref change picked up:** the second clone pushes a commit with plain git; the next publish builds on it.
+- **Competing pushes between read and CAS** (from a real second clone): 2 rejections then published; 3 → `push_failed`, the pointer stays put and the candidate is never on the branch.
+- **External tag picked up:** the second clone stages an identical r4 tag. The runner did not have the object, fetched it through the tag, reused the tag and published.
+- **Denied before any mutation**, with the mutation log unchanged and no git command issued for the delete:
+  - tag deletion;
+  - a production-namespace tag;
+  - pushes to the production branch and to `main`;
+  - a non-fast-forward push on the trial branch;
+  - an unlisted source ref.
+  - Moving an existing tag returns false and sends no push.
+  - Guarded cleanup on the hosted adapter is refused and the tag stays.
+- H5 (tag kept, branch unchanged), H9 (hosted form), H6 (stop, then recovery), H8 (plan only, tags unchanged) and H10 (every non-trial ref identical) all pass.
+- **Negative control:** an outside change to `main` makes `refs-compare` exit 1.
 
 | Step | Action | Pass criteria |
 |---|---|---|
-| H0 | Before anything: `git ls-remote` of the whole repository | Snapshot of every non-trial ref |
-| H1 | Publish a known-good generation (copied from the current preview feed) | Tag created under `severe-conus-trial/gen/`; branch commit carries the same bytes plus the pointer; the viewer installs it with 6 requests and 0 API requests; `audit` clean |
-| H2 | **Failed pointer push:** a concurrent foreign push to the trial branch before each CAS | `push_failed` with `::error::`; no branch commit carries the candidate's index; the viewer stays on H1 |
-| H3 | **Overlapping publishers:** two jobs at once, cycle C r0 and r1 | Exactly one pointer move to r1; r0 ends `older_than_pointer` (or is superseded); the pointer never goes back |
-| H4 | **Lagging pointer:** hold the pointer commit 10 min after staging | Viewer stays `unchanged` on the previous generation; installs within one poll plus the raw delay once the pointer lands (**measured**) |
-| H5 | Read-back failure (mismatched contours) | **Tag kept** (keep mode); branch unchanged; `::error::`; the corrected rebuild publishes as the next revision |
-| H6 | Invalid trial pointer committed through the scoped store, then a normal run, then `recover: true` | `pointer_invalid`; the viewer shows `feed_invalid` after 3 polls and still expires on time; recovery orders against the trial's last good generation |
-| H7 | Raw CDN freshness | Push-to-served time for each pointer move, from 2 networks; an observed range, not a ceiling |
-| H8 | Retention plan only | `retentionPlan(TRIAL)` printed; **nothing deleted** |
-| H9 | **Post-publish tag check fails:** a step moves the trial tag right after the pointer push | `published_tag_check_failed`, `branchChanged`, `recoveryNeeded`, `::error::`; `audit` flags it; `repairTag` refuses to move it |
-| H10 | After everything: `git ls-remote` again | Every non-trial ref identical to H0 |
+| H0 | Snapshot every ref; record the source commit | No trial ref exists yet |
+| H1 | Publish the preview feed (r0) into the trial | `ok`; audit clean; branch-raw pointer freshness measured (H7 sample); Node viewer in pointer mode installs exactly that target |
+| H2 | r1, a second clone pushes before each of 3 CAS attempts | `push_failed`; pointer still r0; audit clean |
+| H3 | Two parallel jobs, r2 and r3 | r3 published; r2 `ok` (then superseded) or `older_than_pointer`; pointer at r3 afterwards |
+| H4 | r4 staged, pointer held 10 min, viewer polled every 60 s alongside | Every view shows the r3 target or the r4 target, and once r4 appears it stays; freshness of the r4 pointer measured |
+| H5 | r5 with contours naming another case | `readback`; **tag kept**; branch tip unchanged |
+| H6 | Invalid pointer, then r6, then r6 with `--recover` | `pointer_invalid`; viewer samples recorded; recovery `ok`; audit clean |
+| H9 | r7 with the tag read failing after the pointer push (injected) | `published_tag_check_failed` with `branchChanged` and `recoveryNeeded`; audit clean afterwards. **No tag is moved in the hosted trial**; the moved-tag case stays on the local disposable remote (round 8 F3a) |
+| H8 | Retention plan | Prints; trial tags identical before and after |
+| H10 | Compare every non-trial ref with H0 (runs even if earlier jobs fail) | Identical |
+
+**Not in this harness:** Chromium at desktop and phone sizes (the Node run uses the same viewer module, but not the page), and a second network for H7. Both would be separate, later steps.
 
 Rollback: delete `claude/severe-conus-pointer-trial`, `refs/tags/severe-conus-trial/gen/*` and the harness branch. Nothing else exists to undo.
 
@@ -198,5 +233,6 @@ Rollback: delete `claude/severe-conus-pointer-trial`, `refs/tags/severe-conus-tr
 - The git store is tested on a local bare repository standing in for GitHub; GitHub-specific behaviour (tag protection rules, raw caching of new tags) is covered only by the hosted plan.
 - External consumers beyond the three searched branches are unknown.
 - Guarded cleanup and pruning are prototypes only; the trial does not use them.
-- The harness workflow and its control branch are a proposal; GitHub's token scope is not narrowed to the trial refs (the scoped store and H0/H10 are the check).
+- The harness workflow, entry point and control branch are a proposal. The hosted adapter is tested against a local `file://` remote, not GitHub; GitHub's token scope is not narrowed to the trial refs (the adapter's pre-checks and H0/H10 are the check).
+- The entry point's `view` and `freshness` commands need GitHub raw and are not exercised offline (the viewer module itself is).
 - `derive()` and the R4 change are not wired to the Python producer.
