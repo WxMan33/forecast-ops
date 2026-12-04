@@ -13,7 +13,8 @@
   - `tests/severe-conus-snapshot.test.js` (unit);
   - `tests/severe-conus-snapshot-browser.js` (Chromium, routed);
   - `tests/severe-conus-pointer-publish.test.js` (writer end to end, on an in-memory store **and** on a disposable real git repository);
-  - `tests/severe-conus-pointer-hosted.test.js` (hosted adapter + entry point against a disposable `file://` remote, with an independent second clone as competitor and verifier; optionally seeded with the real preview feed).
+  - `tests/severe-conus-pointer-hosted.test.js` (hosted adapter + entry point against a disposable `file://` remote, with an independent second clone as competitor and verifier; optionally seeded with the real preview feed);
+  - `tests/severe-conus-pointer-viewer-evidence.test.js` (H4/H6 viewer evaluators: positive and negative controls on synthetic samples, the CLI exit codes, and end to end with ONE controller watching a `file://` remote).
 - Background and earlier rounds: `DESIGN.md`.
 
 ## 1. Who reads the feed branch today (inventory)
@@ -172,7 +173,8 @@ The forecast state is computed from the clock at every paint, and an edge timer 
 - Avoid 14:45–16:00 UTC, the daily preview build.
 
 **Entry point:** `tools/severe/conus-pointer-trial.js`.
-- Commands: `refs-snapshot`, `refs-compare`, `publish`, `corrupt-pointer`, `audit`, `plan`, `view`, `freshness`.
+- Commands: `refs-snapshot`, `refs-compare`, `publish`, `corrupt-pointer`, `audit`, `plan`, `view`, `watch`, `evaluate h4|h6`, `freshness`.
+- `publish` also prints `pushStart` (just before the pointer push) and `pushedAt` (just after it), which bound the viewer install time.
 - Each prints one JSON line; with `--expect` it exits non-zero unless the outcome matches.
 
 ### Hosted adapter (`hostedGitStore`)
@@ -212,14 +214,25 @@ Unlike the local `gitStore`, it never reads the remote's object store. It works 
 | H1 | Publish the preview feed (r0) into the trial | `ok`; audit clean; branch-raw pointer freshness measured (H7 sample); Node viewer in pointer mode installs exactly that target |
 | H2 | r1, a second clone pushes before each of 3 CAS attempts | `push_failed`; pointer still r0; audit clean |
 | H3 | Two parallel jobs, r2 and r3 | r3 published; r2 `ok` (then superseded) or `older_than_pointer`; pointer at r3 afterwards |
-| H4 | r4 staged, pointer held 10 min, viewer polled every 60 s alongside | Every view shows the r3 target or the r4 target, and once r4 appears it stays; freshness of the r4 pointer measured |
+| H4 | r4 staged, pointer held 10 min; **one** viewer controller (`watch`, poll 60 s) runs across the whole window | `evaluate h4` passes: first sample is the r3 target; every sample is `current` on r3 or r4 (nothing else, no failure state); **r4 is installed**, not before `pushStart` and within **900 s** of `pushedAt`; r4 stays for every later sample, of which there are ≥ 3. Freshness of the r4 pointer measured |
 | H5 | r5 with contours naming another case | `readback`; **tag kept**; branch tip unchanged |
-| H6 | Invalid pointer, then r6, then r6 with `--recover` | `pointer_invalid`; viewer samples recorded; recovery `ok`; audit clean |
+| H6 | **One** viewer controller (`watch`, poll 60 s) across: invalid pointer, r6 (stopped), 10 min, r6 with `--recover` | `pointer_invalid`, then recovery `ok`; `evaluate h6` passes: the last good target is on screen before the corruption and stays through the invalid period (never `unavailable`); the `feed_invalid` notice appears, never before the corruption and never with fewer than 3 invalid polls; the recovered target is installed within **600 s** of its push, stays, and the notice clears; audit clean. **Expiry is not evaluated hosted** (offline evidence only) |
 | H9 | r7 with the tag read failing after the pointer push (injected) | `published_tag_check_failed` with `branchChanged` and `recoveryNeeded`; audit clean afterwards. **No tag is moved in the hosted trial**; the moved-tag case stays on the local disposable remote (round 8 F3a) |
 | H8 | Retention plan | Prints; trial tags identical before and after |
 | H10 | Compare every non-trial ref with H0 (runs even if earlier jobs fail) | Identical |
 
-**Not in this harness:** Chromium at desktop and phone sizes (the Node run uses the same viewer module, but not the page), and a second network for H7. Both would be separate, later steps.
+**Viewer evidence (H4/H6).** Each window is watched by a single `S.controller` instance, the same object the page uses, so the 3-poll notice streak and the install sequence are observed as a viewer would see them, not reconstructed from fresh viewers. The evaluators are pure functions over the recorded samples (`h4-watch.jsonl`, `h6-watch.jsonl`, uploaded as artifacts). Offline (`tests/severe-conus-pointer-viewer-evidence.test.js`, 32 checks):
+- synthetic positives pass; **9 H4 negatives fail**, including a run that never installs r4 (only r3), an install before the push, an install after the bound, leaving r4 afterwards, an unexpected target, a retained/failure state, and too few later samples; **8 H6 negatives fail**, including no notice, a notice with fewer than 3 polls, a notice before the corruption, the good target lost or `unavailable`, recovery never installed, recovery too late, and the notice not cleared;
+- the CLI `evaluate` exits 0 on a pass and 1 on negatives, as the workflow relies on;
+- end to end on a `file://` remote: H4 positive; H4 negative (3 foreign pushes → `push_failed`, so r4 never installs and the evaluator fails); H6 positive; H6 negatives (no recovery; no corruption).
+
+**Offline only, not claimed by the hosted run:** forecast expiry of the last good target (Chromium fake-clock test), `server_wait` and backoff timing.
+
+**Manual checks still remaining (not in this harness):**
+1. The real page in Chromium at desktop and **phone** sizes against the trial branch (the hosted run uses the same viewer module in Node, not the page).
+2. H7 freshness from a **second network** (the hosted runner is one network).
+3. Forecast expiry on a real page (offline fake-clock evidence only).
+These would be separate, later steps.
 
 Rollback: delete `claude/severe-conus-pointer-trial`, `refs/tags/severe-conus-trial/gen/*` and the harness branch. Nothing else exists to undo.
 
@@ -234,5 +247,5 @@ Rollback: delete `claude/severe-conus-pointer-trial`, `refs/tags/severe-conus-tr
 - External consumers beyond the three searched branches are unknown.
 - Guarded cleanup and pruning are prototypes only; the trial does not use them.
 - The harness workflow, entry point and control branch are a proposal. The hosted adapter is tested against a local `file://` remote, not GitHub; GitHub's token scope is not narrowed to the trial refs (the adapter's pre-checks and H0/H10 are the check).
-- The entry point's `view` and `freshness` commands need GitHub raw and are not exercised offline (the viewer module itself is).
+- The entry point's `view`, `watch` and `freshness` CLI commands read GitHub raw and are not run offline against GitHub. `watch` and the evaluators are exercised offline through the module against a `file://` remote; the CDN's own caching is not.
 - `derive()` and the R4 change are not wired to the Python producer.

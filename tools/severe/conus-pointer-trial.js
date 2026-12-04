@@ -20,8 +20,15 @@
      corrupt-pointer                  commit an invalid latest-ref.json to the trial branch (H6 setup)
      audit                            current target has its tag (exit 1 if not)
      plan [--at ISO]                  retention plan for the trial namespace; prints only, never deletes (H8)
-     view [--prev-out F] [--prev F]   the prototype viewer (pointer mode) against raw.githubusercontent.com, in Node
-     freshness --expect-commit SHA [--timeout S]   poll the branch-raw pointer until it names SHA (H4/H7)
+     view [--prev-out F] [--prev F]   one refresh of the prototype viewer (pointer mode) against raw.githubusercontent.com
+     watch --duration S [--interval S] --out F
+                                      ONE viewer controller instance (S.controller, pointer mode) for S seconds; every
+                                      paint is a JSON line {t, ref, outcome, state, notices}; poll interval and backoff
+                                      both S (default 60) so the hosted timing is predictable
+     evaluate h4 --samples F --from SHA --to SHA --push-start MS --pushed-at MS [--max-install S]
+     evaluate h6 --samples F --good SHA --corrupt-at MS --recovered SHA --recover-start MS --recovered-at MS [--max-install S]
+                                      pass/fail of a recorded watch (pure functions, negative-tested offline)
+     freshness --expect-commit SHA [--timeout S]   poll the branch-raw pointer until it names SHA (H7)
    Options for all: --work DIR (a clone whose origin is the hosted repo; default cwd), --expect VALUE. */
 const fs = require("fs"), path = require("path"), os = require("os"), crypto = require("crypto");
 const {execFileSync} = require("child_process");
@@ -103,16 +110,20 @@ async function main() {
       second = W.hostedGitStore({work: dir, target: TRIAL});
     }
     const hold = Number(o["hold-pointer"] || 0);
+    let pushStart = null, pushedAt = null;
     const res = await W.publish(st, feed, {...TRIAL, cleanup: "keep", recover: !!o.recover,
       beforePointer: async i => { if (i === 0 && hold) await new Promise(r => setTimeout(r, hold * 1000)); },
       beforePush: async () => { if (foreign > 0) { foreign--; const h = second.head(TRIAL.branch);
-        second.push(TRIAL.branch, h, second.commit(h, {"trial-foreign.txt": Buffer.from(new Date().toISOString())}, "trial: foreign push (H2)")); } }});
-    return out(o, {...res, source, mutations: st.mutations(), denied: st.denied});
+        second.push(TRIAL.branch, h, second.commit(h, {"trial-foreign.txt": Buffer.from(new Date().toISOString())}, "trial: foreign push (H2)")); }
+        pushStart = Date.now(); },
+      afterPush: async () => { pushedAt = Date.now(); }});
+    return out(o, {...res, source, pushStart, pushedAt, mutations: st.mutations(), denied: st.denied});
   }
   if (cmd === "corrupt-pointer") {
     const h = st.head(TRIAL.branch);
-    const ok = st.push(TRIAL.branch, h, st.commit(h, {[W.POINTER]: Buffer.from("{not json")}, "trial: invalid pointer (H6 setup)"));
-    return out(o, {ok, head: st.head(TRIAL.branch)});
+    const c = st.commit(h, {[W.POINTER]: Buffer.from("{not json")}, "trial: invalid pointer (H6 setup)"), at = Date.now();
+    const ok = st.push(TRIAL.branch, h, c);
+    return out(o, {ok, head: st.head(TRIAL.branch), at});
   }
   if (cmd === "audit") return out(o, W.audit(st, TRIAL));
   if (cmd === "plan") {
@@ -120,12 +131,26 @@ async function main() {
     const p = W.retentionPlan(st, TRIAL, now);
     return out(o, {ok: true, deleted: 0, wouldDelete: p.delete.map(t => t.name), keep: p.keep.map(t => `${t.name} (${t.why})`)});
   }
-  if (cmd === "view" || cmd === "freshness") {
+  if (cmd === "evaluate") {
+    const samples = fs.readFileSync(o.samples, "utf8").trim().split("\n").filter(Boolean).map(l => JSON.parse(l)).filter(x => x.t !== undefined);
+    const maxInstallMs = Number(o["max-install"] || 900) * 1000;
+    const r = o._[1] === "h4" ? evaluateH4(samples, {from: o.from, to: o.to, pushStart: Number(o["push-start"]), pushedAt: Number(o["pushed-at"]), maxInstallMs})
+      : o._[1] === "h6" ? evaluateH6(samples, {good: o.good, corruptAt: Number(o["corrupt-at"]), recovered: o.recovered,
+                                               recoverStart: Number(o["recover-start"]), recoveredAt: Number(o["recovered-at"]), maxInstallMs})
+      : (() => { throw new Error("evaluate h4|h6"); })();
+    return out(o, {ok: r.pass, ...r});
+  }
+  if (cmd === "view" || cmd === "freshness" || cmd === "watch") {
     const [owner, repo] = (process.env.GITHUB_REPOSITORY || "WxMan33/forecast-ops").split("/");
     const cfg = {owner, repo, branch: TRIAL.branch, refSource: "pointer"};
-    const env = {now: () => Date.now(), sha256: async b => sha256(Buffer.from(b)),
-      get: async (url, headers) => { const r = await fetch(url, {headers, cache: "no-store"});
-        return {status: r.status, bytes: new Uint8Array(await r.arrayBuffer()), headers: Object.fromEntries([...r.headers].map(([k, v]) => [k.toLowerCase(), v]))}; }};
+    const env = rawEnv();
+    if (cmd === "watch") {
+      const sec = Number(o.interval || 60) * 1000, stream = fs.createWriteStream(o.out);
+      const r = await watch(cfg, env, {intervalMs: sec, backoffMs: [sec], durationMs: Number(o.duration) * 1000,
+                                       onSample: x => stream.write(JSON.stringify(x) + "\n")});
+      await new Promise(res => stream.end(JSON.stringify({log: r.log}) + "\n", res));
+      return out(o, {ok: true, samples: r.samples.length, polls: r.log.length, last: r.samples[r.samples.length - 1]});
+    }
     if (cmd === "view") {
       const prev = o.prev ? JSON.parse(fs.readFileSync(o.prev, "utf8")) : null;
       const r = await S.refresh(cfg, env, prev);
@@ -145,4 +170,77 @@ async function main() {
   }
   throw new Error("unknown command " + cmd);
 }
-main().catch(e => { console.error("::error::" + (e.message || e)); process.exit(2); });
+/* Node env for the prototype viewer: real fetch, no caching on our side. */
+function rawEnv() {
+  return {now: () => Date.now(), sha256: async b => sha256(Buffer.from(b)),
+    get: async (url, headers) => { const r = await fetch(url, {headers, cache: "no-store"});
+      return {status: r.status, bytes: new Uint8Array(await r.arrayBuffer()), headers: Object.fromEntries([...r.headers].map(([k, v]) => [k.toLowerCase(), v]))}; }};
+}
+
+/* ONE controller instance for the whole observation window. Every paint becomes a sample. Timers are unref'd so the
+   process ends when the window closes (the controller has no stop(); hiding it clears its poll timer). */
+async function watch(cfg, env, {intervalMs = 60e3, backoffMs = [60e3], durationMs, onSample = () => {}}) {
+  const samples = [];
+  const timers = {set: (f, ms) => { const t = setTimeout(f, ms); if (t.unref) t.unref(); return t; }, clear: t => clearTimeout(t)};
+  const ctl = S.controller(cfg, env, {intervalMs, backoffMs, timers,
+    render: (p, shown, notices) => { const x = {t: env.now(), ref: shown.snapshot ? shown.snapshot.ref : null, outcome: shown.outcome,
+      state: p.state, notices: notices.map(n => n.kind === "feed_invalid" ? {kind: n.kind, attempts: n.attempts, since: n.since} : {kind: n.kind})};
+      samples.push(x); onSample(x); }});
+  ctl.start();
+  await new Promise(r => setTimeout(r, durationMs));
+  ctl.visibility(true);
+  return {samples, log: ctl.state().log};
+}
+
+const installed = s => s.ref !== null && (s.state === "current" || s.state === "stale" || s.state === "expired");
+/* H4 pass: the viewer starts on `from`; it never shows anything but `from` or `to`, and never a failure state; it
+   installs `to` no earlier than the pointer push started and at most maxInstallMs after the push; after that every
+   sample stays on `to`, with at least minAfter samples observed. An r4 that is never installed FAILS. */
+function evaluateH4(samples, {from, to, pushStart, pushedAt, maxInstallMs = 900e3, minAfter = 3}) {
+  const fails = [];
+  if (!samples.length) return {pass: false, fails: ["no samples"]};
+  if (samples[0].ref !== from && !(samples[0].ref === null && samples.find(s => s.ref !== null)?.ref === from)) fails.push("viewer did not start on the r3 target");
+  const shownSamples = samples.filter(s => s.ref !== null);
+  for (const s of shownSamples) if (s.ref !== from && s.ref !== to) { fails.push(`viewer showed an unexpected target ${s.ref}`); break; }
+  if (shownSamples.some(s => !installed(s))) fails.push("viewer was in a failure/retained state during H4");
+  const i = shownSamples.findIndex(s => s.ref === to);
+  let installedAfterMs = null;
+  if (i < 0) fails.push("viewer never installed the r4 target");
+  else {
+    const t = shownSamples[i].t; installedAfterMs = t - pushedAt;
+    if (t < pushStart) fails.push("viewer installed r4 before its pointer push started");
+    if (t - pushedAt > maxInstallMs) fails.push(`viewer installed r4 ${Math.round((t - pushedAt) / 1000)} s after the push (bound ${maxInstallMs / 1000} s)`);
+    const after = shownSamples.slice(i);
+    if (after.some(s => s.ref !== to)) fails.push("viewer left r4 after installing it");
+    if (after.length - 1 < minAfter) fails.push(`only ${after.length - 1} samples after the r4 install (need ${minAfter})`);
+  }
+  return {pass: fails.length === 0, fails, installedAfterMs};
+}
+/* H6 pass (one controller across the sequence): the last good target stays on screen through the invalid period
+   (never unavailable); the feed_invalid notice appears during it, only once at least invalidAfter consecutive invalid
+   polls have happened; after recovery the recovered target is installed within maxInstallMs, stays, and the notice is
+   gone. Expiry of the last good forecast is NOT evaluated here (offline evidence only). */
+function evaluateH6(samples, {good, corruptAt, recovered, recoverStart, recoveredAt, maxInstallMs = 900e3, invalidAfter = 3}) {
+  const fails = [], during = samples.filter(s => s.t >= corruptAt && s.t < recoverStart), after = samples.filter(s => s.t >= recoverStart);
+  if (!samples.some(s => s.t < corruptAt && s.ref === good)) fails.push("viewer was not showing the last good target before the corruption");
+  if (during.some(s => s.ref !== good)) fails.push("last good target not kept on screen through the invalid period");
+  if (during.some(s => s.state === "unavailable")) fails.push("viewer showed unavailable during the invalid period");
+  const fi = during.filter(s => s.notices.some(n => n.kind === "feed_invalid"));
+  if (!fi.length) fails.push("feed_invalid notice never shown during the invalid period");
+  if (samples.some(s => s.notices.some(n => n.kind === "feed_invalid" && n.attempts < invalidAfter))) fails.push(`feed_invalid shown before ${invalidAfter} invalid polls`);
+  if (samples.some(s => s.t < corruptAt && s.notices.some(n => n.kind === "feed_invalid"))) fails.push("feed_invalid shown before the corruption");
+  const j = after.findIndex(s => s.ref === recovered);
+  let installedAfterMs = null;
+  if (j < 0) fails.push("viewer never installed the recovered target");
+  else {
+    installedAfterMs = after[j].t - recoveredAt;
+    if (after[j].t - recoveredAt > maxInstallMs) fails.push("recovered target installed too late");
+    if (after.slice(j).some(s => s.ref !== recovered)) fails.push("viewer left the recovered target");
+    if (after.slice(j).some(s => s.notices.some(n => n.kind === "feed_invalid"))) fails.push("feed_invalid notice still shown after recovery");
+  }
+  return {pass: fails.length === 0, fails, installedAfterMs, invalidNoticeAttempts: fi.length ? fi[0].notices.find(n => n.kind === "feed_invalid").attempts : null,
+          expiry: "not evaluated hosted; offline evidence only (Chromium fake-clock test)"};
+}
+
+module.exports = {watch, evaluateH4, evaluateH6, rawEnv};
+if (require.main === module) main().catch(e => { console.error("::error::" + (e.message || e)); process.exit(2); });

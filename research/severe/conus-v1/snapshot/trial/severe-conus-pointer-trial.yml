@@ -110,25 +110,29 @@ jobs:
   h4:
     needs: [h0, h3a, h3b]
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: {node-version: '22'}
-      - name: H3 check, then H4 lagging pointer (r4 staged, pointer held 10 min) with a viewer polling alongside
+      - name: H3 check, then H4 lagging pointer observed by ONE viewer controller (r4 staged, pointer held 10 min)
         run: |
-          jq -e '.revision == 3' <(git fetch -q origin claude/severe-conus-pointer-trial && git show FETCH_HEAD:assets/severe-conus/latest-ref.json)
-          node tools/severe/conus-pointer-trial.js view --prev-out prev.json --expect replaced > view-start.json
-          ( node tools/severe/conus-pointer-trial.js publish --from-ref "$FROM" --at-sha ${{ needs.h0.outputs.source }} --revision 4 --hold-pointer 600 --expect ok > h4.json ) &
-          pub=$!
-          for _ in $(seq 1 14); do sleep 60; node tools/severe/conus-pointer-trial.js view --prev prev.json --prev-out prev.json >> h4-views.jsonl || true; done
-          wait $pub; cat h4.json
-          node tools/severe/conus-pointer-trial.js freshness --expect-commit "$(jq -r .feed h4.json)" --timeout 900 | tee h4-fresh.json
-          # Pass: every view shows the r3 target or the r4 target (never anything else or a failure), and once r4
-          # appears it stays. The viewer never installs the staged r4 before its pointer lands.
-          jq -s -e --arg a "$(jq -r .ref view-start.json)" --arg b "$(jq -r .feed h4.json)" \
-            'all(.[]; .decision == "unchanged" or .decision == "replaced") and (map(.ref) | all(.[]; . == $a or . == $b)
-             and ((index($b)) as $i | $i == null or (.[$i:] | all(.[]; . == $b))))' h4-views.jsonl
+          git fetch -q origin claude/severe-conus-pointer-trial
+          git show FETCH_HEAD:assets/severe-conus/latest-ref.json > ptr-before.json
+          jq -e '.revision == 3' ptr-before.json
+          # One controller for the whole window (poll and backoff 60 s): 120 s settle + 600 s hold + publish
+          # + up to 900 s install bound + >= 3 samples after the install.
+          node tools/severe/conus-pointer-trial.js watch --duration 1980 --interval 60 --out h4-watch.jsonl > h4-watch.json &
+          w=$!
+          sleep 120
+          node tools/severe/conus-pointer-trial.js publish --from-ref "$FROM" --at-sha ${{ needs.h0.outputs.source }} --revision 4 --hold-pointer 600 --expect ok > h4.json
+          cat h4.json
+          wait "$w"
+          # Pass only if the viewer started on r3, installed r4 no earlier than its pointer push and within 900 s of
+          # it, never showed anything else or a failure state, and stayed on r4 for >= 3 later samples.
+          node tools/severe/conus-pointer-trial.js evaluate h4 --samples h4-watch.jsonl --from "$(jq -r .feed_commit ptr-before.json)" --to "$(jq -r .feed h4.json)" \
+            --push-start "$(jq -r .pushStart h4.json)" --pushed-at "$(jq -r .pushedAt h4.json)" --max-install 900 --expect ok | tee h4-eval.json
+          node tools/severe/conus-pointer-trial.js freshness --expect-commit "$(jq -r .feed h4.json)" --timeout 300 | tee h4-fresh.json
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: trial-h4, path: '*.json*', retention-days: 30}
@@ -136,7 +140,7 @@ jobs:
   h5_h6_h9_h8:
     needs: [h0, h4]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -147,12 +151,26 @@ jobs:
           node tools/severe/conus-pointer-trial.js publish --from-ref "$FROM" --at-sha ${{ needs.h0.outputs.source }} --revision 5 --break contours --expect readback | tee h5.json
           test "$before" = "$(git ls-remote origin refs/heads/claude/severe-conus-pointer-trial | cut -f1)"
           git ls-remote --exit-code origin "refs/tags/$(jq -r .tag h5.json)"
-      - name: H6 invalid pointer -> pointer_invalid, viewer reports it; recovery publishes r6
+      - name: H6 ONE viewer controller across invalid pointer, stopped run and recovery
         run: |
-          node tools/severe/conus-pointer-trial.js corrupt-pointer
+          git fetch -q origin claude/severe-conus-pointer-trial
+          git show FETCH_HEAD:assets/severe-conus/latest-ref.json > ptr-good.json
+          # Window: 120 s settle + 600 s invalid period (branch raw may serve the old pointer up to 300 s, then >= 3
+          # invalid polls at 60 s) + recovery + up to 600 s install bound + later samples.
+          node tools/severe/conus-pointer-trial.js watch --duration 1700 --interval 60 --out h6-watch.jsonl > h6-watch.json &
+          w=$!
+          sleep 120
+          node tools/severe/conus-pointer-trial.js corrupt-pointer | tee h6-corrupt.json
           node tools/severe/conus-pointer-trial.js publish --from-ref "$FROM" --at-sha ${{ needs.h0.outputs.source }} --revision 6 --expect pointer_invalid | tee h6a.json
-          for _ in 1 2 3; do sleep 60; node tools/severe/conus-pointer-trial.js view >> h6-views.jsonl || true; done
+          sleep 600
           node tools/severe/conus-pointer-trial.js publish --from-ref "$FROM" --at-sha ${{ needs.h0.outputs.source }} --revision 6 --recover --expect ok | tee h6b.json
+          wait "$w"
+          # Pass only if the last good target stayed on screen (never unavailable), feed_invalid appeared only after
+          # >= 3 invalid polls, and the recovered target was installed within 600 s, stayed, and cleared the notice.
+          # Expiry of the last good forecast is NOT claimed here (offline evidence only).
+          node tools/severe/conus-pointer-trial.js evaluate h6 --samples h6-watch.jsonl --good "$(jq -r .feed_commit ptr-good.json)" --corrupt-at "$(jq -r .at h6-corrupt.json)" \
+            --recovered "$(jq -r .feed h6b.json)" --recover-start "$(jq -r .pushStart h6b.json)" --recovered-at "$(jq -r .pushedAt h6b.json)" \
+            --max-install 600 --expect ok | tee h6-eval.json
           node tools/severe/conus-pointer-trial.js audit --expect ok
       - name: H9 tag read fails after a successful pointer push (injected) -> published_tag_check_failed; no tag moved
         run: |
