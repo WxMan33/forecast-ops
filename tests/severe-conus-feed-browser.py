@@ -47,7 +47,7 @@ def case(cid, kind, init_day):
 
 def feed(scenario, grid_changed=False):
     """Files for one scenario: fresh (init Nov 21), stale (Nov 20), expired (Nov 19), checksum, failed, invalid."""
-    day = {"stale": 20, "expired": 19}.get(scenario, 21)
+    day = {"stale": 20, "expired": 19, "next-day": 22}.get(scenario, 21)
     cur, cur_data = case("current-synthetic", "current", day)
     rep, rep_data = case("replay-synthetic", "replay", 10)
     if scenario == "checksum":
@@ -69,10 +69,16 @@ def feed(scenario, grid_changed=False):
                            "candidate": {"bss": 0.1, "pod_5pct": 0.5}, "nadocast": {"bss": 0.2, "pod_5pct": 0.6}}},
                            "regional_box_vs_live_v07": {"candidate_minus_live_brier": -0.001,
                                                         "candidate_minus_live_brier_95": [-0.002, 0.0]}}}
+    if scenario in ("no-current", "no-current-unreported"):  # replays only; only the first says why
+        index["cases"] = [rep]
+        if scenario == "no-current":
+            index["current_run"] = {"status": "unavailable", "blocker": "SYNTHETIC: HRRR not listed by the retry deadline"}
     files = {"assets/severe-conus/index.json": enc(index), "assets/severe-conus/grid.json": grid,
-             "assets/severe-conus/current-synthetic.json": cur_data, "assets/severe-conus/replay-synthetic.json": rep_data}
+             "assets/severe-conus/replay-synthetic.json": rep_data}
+    if not scenario.startswith("no-current"):
+        files["assets/severe-conus/current-synthetic.json"] = cur_data
     manifest = {"cases": {}}
-    for spec, data in ((cur, cur_data), (rep, rep_data)):
+    for spec, data in (((cur, cur_data),) if not scenario.startswith("no-current") else ()) + ((rep, rep_data),):
         disp = enc({"case_id": spec["id"], "case_sha256": sha(data), "fills": EMPTY, "lines": EMPTY})
         files["assets/severe-conus-display/" + spec["id"] + ".json"] = disp
         manifest["cases"][spec["id"]] = {"file": spec["id"] + ".json", "sha256": sha(disp), "case_sha256": spec.get("sha256", sha(data))}
@@ -279,6 +285,43 @@ with sync_playwright() as p:
     assert page.evaluate("document.querySelector('[data-sc-view=regional]').getAttribute('aria-pressed')") == "true"
     page.close()
     print("open tab: current, then STALE after 19:15Z, then EXPIRED and off the map; Back to Regional works")
+
+    # Missing publication: the feed holds no saved forecast. The replay shown instead says so, about this feed only,
+    # in an error-styled status; "blocked" appears only when the feed itself reports a blocked run.
+    def replay_flag(scenario, want, **kw):
+        page = open_conus(scenario, **kw)
+        s = snapshot(page)
+        assert not s["panel"] and s["window"].startswith("EXPERIMENTALREPLAY") and s["mapStateKind"] == "replay", s
+        assert s["statusError"] == "true" and s["status"].startswith(want), s
+        assert "SAVED FORECAST" not in s["window"] and "not published" not in s["status"], s
+        page.close()
+        return s
+    s = replay_flag("no-current", "No saved forecast in this feed. Showing an archived replay (the feed reports its latest run as blocked)")
+    s = replay_flag("no-current-unreported", "No saved forecast in this feed. Showing an archived replay · Replay of")
+    assert "blocked" not in s["status"], s
+    s = replay_flag("expired", "The saved forecast in this feed has expired. Showing an archived replay · Replay of")
+    assert "blocked" not in s["status"], s
+    page = open_conus("fresh")  # a feed WITH a live saved forecast: a replay picked by hand carries no such flag
+    page.select_option("#scCase", "replay-synthetic")
+    page.wait_for_function("/Replay of/.test(document.getElementById('scStatus').textContent)")
+    s = snapshot(page)
+    assert "Showing an archived replay" not in s["status"] and s["statusError"] == "false", s
+    page.close()
+    print("missing publication: replay-only and expired-only feeds flag the archived replay (blocked only when reported); normal replays do not")
+
+    # Delayed publication: at 17:00Z the next run is late but not yet due (19:15Z), so the previous run is shown as
+    # current, not stale; once the late run is published, a reload shows the new run.
+    page = open_conus("fresh", when=datetime(2026, 11, 22, 17, 0, tzinfo=timezone.utc))
+    s = snapshot(page)
+    assert s["mapStateKind"] == "current" and "STALE" not in s["window"] and "2026-11-21 12:00Z" in s["cycle"], s
+    state["scenario"] = "next-day"
+    page.reload()
+    page.wait_for_function("window.SevereConusPreview && document.querySelector('[data-sc-view=conus]')")
+    page.click("[data-sc-view=conus]")
+    s = settled(page)
+    assert s["mapStateKind"] == "current" and "2026-11-22 12:00Z" in s["cycle"] and "STALE" not in s["window"], s
+    page.close()
+    print("delayed publication: previous run current until 19:15Z; the late run replaces it on reload")
 
     # A request that crosses the validity cutoff while its payload is in flight is never drawn.
     page = open_conus("fresh", when=datetime(2026, 11, 23, 11, 59, 50, tzinfo=timezone.utc), settle=False, hold="current-synthetic.json")
