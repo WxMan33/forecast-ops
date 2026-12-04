@@ -365,6 +365,15 @@
 .px-olquiet { color: var(--muted); font-size: 13px; }
 .px-oldlead { color: var(--text); font-size: 13px; font-weight: 600; }
 .px-olinfo { color: var(--muted); font-size: 12px; margin-top: 2px; }
+/* day-card accents (information, never a level): a soft tint and a left mark beside words that already name the weather */
+:root { --acc-rain: #4ade80; --acc-snow: #60a5fa; --acc-mix: #c084fc; --acc-change: #a5b4fc; --acc-ice: #f472b6; --acc-thunder: #fbbf24; --acc-flood: #2dd4bf; --acc-gust: #94a3b8; }
+:root[data-theme="light"] { --acc-rain: #15803d; --acc-snow: #1d4ed8; --acc-mix: #7e22ce; --acc-change: #4338ca; --acc-ice: #be185d; --acc-thunder: #b45309; --acc-flood: #0f766e; --acc-gust: #475569; }
+.px-acc { --acc: var(--muted); display: inline; padding: 0 5px 0 4px; border-left: 3px solid var(--acc); border-radius: 3px; background: color-mix(in srgb, var(--acc) 13%, transparent); color: var(--text); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.px-acc[data-acc="rain"] { --acc: var(--acc-rain); } .px-acc[data-acc="snow"] { --acc: var(--acc-snow); } .px-acc[data-acc="mix"] { --acc: var(--acc-mix); } .px-acc[data-acc="change"] { --acc: var(--acc-change); }
+.px-acc[data-acc="ice"] { --acc: var(--acc-ice); } .px-acc[data-acc="thunder"] { --acc: var(--acc-thunder); } .px-acc[data-acc="flood"] { --acc: var(--acc-flood); } .px-acc[data-acc="gust"] { --acc: var(--acc-gust); }
+.px-acc-i { margin-right: 3px; font-size: .95em; }
+.px-olinfo .px-acc { color: var(--muted); }
+.px-olnote { color: var(--muted); font-weight: 400; }
 .px-olunk { color: #c8a200; font-size: 12px; margin-top: 2px; }
 /* embed=1: inside the Overview page's threats card */
 .tx-embed .tx-demo { display: none; }

@@ -166,6 +166,42 @@
     const more = later ? "More " + (later.kind === "rain" ? "heavy rain " + later.short.replace(/^Heavy rain /, "") : "rain likely " + later.days) + " · " + later.timing : "";
     return { text: words.map(cap).join(" · "), timing: rain && rain.timing ? (rain === heavy && !related ? "Rain " : "Rain likely ") + rain.timing + note : "", more };
   }
+  /* ---------- the day's precipitation type, from the NWS grid's weather types (rows.wx) ----------
+     Only what the grid names: rain (rain, showers, drizzle), snow (snow, snow showers), sleet, freezing rain or drizzle. Never
+     from temperature, amounts or chance. Phases in the order the grid gives them: one phase ("Rain"), one phase giving way to
+     another ("Rain changing to snow"), rain and snow in the same hours ("Rain and snow"), anything else with sleet or freezing
+     rain ("Wintry mix: rain, sleet, freezing rain"). No types for the day's hours (missing layer, or past where the types
+     reach) or none named: type unknown, and the chance stays "Precipitation chance" with why. Thunder is only noted. */
+  const PHASE = [[/^freezing_rain$/, "frz"], [/^freezing_drizzle$/, "frzdz"], [/^sleet$/, "sleet"], [/^(snow|snow_showers)$/, "snow"], [/^(rain|rain_showers|drizzle)$/, "rain"]];
+  const PHASE_WORD = { rain: "rain", snow: "snow", sleet: "sleet", frz: "freezing rain", frzdz: "freezing drizzle" };
+  const phaseOf = (type) => { const m = PHASE.find(([re]) => re.test(type || "")); return m ? m[1] : null; };
+  function precipType(rs) {
+    const known = rs.filter((r) => Array.isArray(r.wx)), missing = rs.length - known.length;
+    const hrs = known.map((r) => [...new Set(r.wx.map((x) => phaseOf(x.type)).filter(Boolean))]).filter((p) => p.length);
+    const thunder = known.some((r) => r.wx.some((x) => /thunder/.test(x.type || "")));
+    if (!known.length) return { type: "unknown", phases: [], thunder, note: "precipitation type not in the NWS forecast for this day" };
+    if (!hrs.length) return { type: "unknown", phases: [], thunder, note: missing ? "precipitation type not in the NWS forecast for part of this day" : "the NWS forecast names no precipitation type for this day" };
+    const order = []; for (const p of hrs) for (const x of p) if (!order.includes(x)) order.push(x);
+    const runs = []; for (const p of hrs) { const k = p.slice().sort().join("+"); if (runs[runs.length - 1] !== k) runs.push(k); }
+    const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1), word = (x) => PHASE_WORD[x];
+    const icy = order.some((x) => x === "sleet" || x === "frz" || x === "frzdz");
+    let type, text;
+    if (order.length === 1) { type = order[0] === "frzdz" ? "frz" : order[0]; text = cap(word(order[0])); }
+    else if (order.length === 2 && runs.length === 2 && !runs.some((k) => k.includes("+"))) { type = icy ? "mix" : "change"; text = cap(word(order[0])) + " changing to " + word(order[1]); }
+    else if (!icy && order.length === 2) { type = "change"; text = runs.length > 2 && !runs.some((k) => k.includes("+")) ? "Rain and snow at times" : "Rain and snow"; }
+    else { type = "mix"; text = "Wintry mix: " + order.map(word).join(", "); }
+    return { type, phases: order, thunder, text, note: missing ? "precipitation type not in the NWS forecast for part of this day" : null };
+  }
+  /* the day card's lead for the chance: "Rain likely", "Rain likely, changing to snow", "Wintry mix likely: rain, sleet",
+     "Precipitation possible" (type unknown); likely at 70% or more */
+  function precipLead(p) {
+    const pop = p.pop != null ? p.pop : +((String(p.text || "").match(/(\d+)%/) || [])[1] || 0), w = pop >= 70 ? "likely" : "possible"; // an item without its own chance: the one in its text
+    if (p.ptype === "unknown" || !p.typeText) return "Precipitation " + w;
+    const ch = /^(\w+(?: \w+)?) changing to (.+)$/.exec(p.typeText); if (ch) return ch[1] + " " + w + ", changing to " + ch[2];
+    if (/^Wintry mix: /.test(p.typeText)) return p.typeText.replace(/^Wintry mix: /, "Wintry mix " + w + ": ");
+    if (/ at times$/.test(p.typeText)) return p.typeText.replace(/ at times$/, " " + w + " at times");
+    return p.typeText + " " + w;
+  }
   const dayName = (ms, tz, now, weekday) => !weekday && localDate(ms, tz) === localDate(now, tz) ? "today" : new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "long" }).format(new Date(ms)); // weekdays: planners count by them
 
   function build(inp) {
@@ -237,8 +273,14 @@
            information, never a threat level: official heavy-rain threats come from WPC's ERO and NWS flood alerts above */
         const Q = inp.grid.qpf || [], seg = (t) => Q.find((x) => t >= x.t0 && t < x.t1);
         const amt = Q.length && rs.every((r) => seg(Date.parse(r.t))) ? rs.reduce((s, r) => { const x = seg(Date.parse(r.t)); return s + x.in * 3600e3 / (x.t1 - x.t0); }, 0) : null;
-        const amtText = amt != null && amt >= 0.05 ? " · about " + (Math.round(amt * 20) / 20).toFixed(2) + " in" + (d === days[0] ? " for the rest of today" : "") : "";
-        if (pop != null && pop >= 40) d.items.push({ key: "precip", level: 0, text: "Rain or snow chance " + pop + "%" + amtText, source: "NWS forecast", link: null, amountIn: amtText ? amt : null });
+        const pt = precipType(rs), frozen = pt.phases.some((x) => x !== "rain");
+        /* snow, sleet or ice: the amount is the melted (liquid-equivalent) total, said as such; the grid's own snowfall and ice
+           totals are separate numbers, only where they cover every hour of the day */
+        const amtText = amt != null && amt >= 0.05 ? " · about " + (Math.round(amt * 20) / 20).toFixed(2) + " in" + (frozen ? " liquid (melted)" : "") + (d === days[0] ? " for the rest of today" : "") : "";
+        const sumOf = (k) => (rs.every((r) => r[k] != null) ? rs.reduce((s, r) => s + r[k], 0) : null), sn = frozen ? sumOf("snow") : null, ic = frozen ? sumOf("ice") : null;
+        const extra = (sn != null && sn >= 0.1 ? " · snow about " + sn.toFixed(1) + " in" : "") + (ic != null && ic >= 0.01 ? " · ice about " + ic.toFixed(2) + " in" : "");
+        if (pop != null && pop >= 40) d.items.push({ key: "precip", level: 0, text: (pt.type === "unknown" ? "Precipitation" : pt.text) + " chance " + pop + "%" + amtText + extra, source: "NWS forecast", link: null, amountIn: amtText ? amt : null,
+          ptype: pt.type, phases: pt.phases, thunder: pt.thunder, typeNote: pt.note, typeText: pt.type === "unknown" ? null : pt.text, pop, liquid: frozen && !!amtText });
         /* fire weather at the site, from the same grid: the day's minimum relative humidity, and the hours that are both dry and
            gusty (humidity at or below 25% with gusts of 25 mph or more; 15% and 35 mph is a higher concern). This is the NWS
            forecast grid, not an official fire weather product: Red Flag Warnings and SPC fire outlooks stay the official word. */
@@ -274,5 +316,5 @@
       : { level: 0, text: unknownAll.length ? "No significant threat in the sources that answered" : "No significant threats in the next " + nDays + " days", when: null, source: null };
     return { headline, alerts, days, unknown: unknownAll, highlights: HL };
   }
-  return { build, alertLevel, localDate, highlights, highlightLead };
+  return { build, alertLevel, localDate, highlights, highlightLead, precipType, precipLead };
 });
