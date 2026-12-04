@@ -1,84 +1,232 @@
 /* PROTOTYPE (offline; not wired into any workflow). Writer side of the proposed published pointer
-   (research/severe/conus-v1/snapshot/DESIGN.md). Runs against an injected git-like store so it can be tested with
-   no network; a real writer would map these calls onto git commit / git push.
+   (research/severe/conus-v1/snapshot/ROLLOUT.md). Runs against an injected store: an in-memory model for fast tests,
+   or a real git repository (gitStore below) used with a disposable local remote in the tests.
 
-   store: {head() -> sha, read(sha, path) -> Uint8Array|null, commit(parent, changes{path: bytes|null}) -> sha,
-           push(expectedHead, sha) -> bool  (compare-and-swap: fails if the branch moved, like a non-fast-forward)}
+   store: head(branch) -> sha|null          read(sha, path) -> Buffer|null (pushed objects only)
+          list(sha, prefix) -> [path]       commit(parent, changes{path: bytes|null}, msg) -> sha (local, unpushed)
+          push(branch, expected, sha) -> bool   compare-and-swap; expected null = branch must not exist
+          tagGet(name) -> sha|null          tagCreate(name, sha) -> bool (create-only)    tagDelete(name)
+          tags(prefix) -> [{name, sha}]     parentOf(sha) -> sha|null    timeOf(sha) -> ms
 
-   Order of a run:
-     1. feed commit F on the current head (retry on a moved head by re-creating F on the new head);
-     2. READ BACK F pinned, with the viewer's own loadAt(): if it does not load and verify, stop, pointer untouched;
-     3. pointer write: re-read the pointer at the CURRENT head; advance only if F's built_at is strictly later than the
-        pointer's (an older or equal-time run never replaces it: equal times stay a conflict until the producer can
-        order corrections); compare-and-swap push; on a moved head, re-read and re-decide (bounded attempts).
-   A correction re-run with the same forecast times gets a new built_at and so is a distinct, newer generation. */
+   A run (publish):
+     1. STAGE: commit the candidate (feed directories replaced, pointer removed) and push it ONLY to its generation tag
+        severe-conus/gen/<cycle>-r<revision>. The feed branch is not touched, so no reader of the branch can see it.
+        If the tag already exists: identical feed bytes = an identical retry (reuse it); different bytes = refused
+        ('revision_taken'): a revision number is never reused for different content.
+     2. READ BACK the tag commit pinned with the viewer's own loadAt(). Any failure: delete the tag we created, stop.
+     3. ORDER against the pointer at the CURRENT branch head, by forecast cycle then producer revision (never by
+        built_at). Older or equal-but-different: refused. Equal and naming this very commit: an identical retry,
+        success without republishing. A missing pointer: first publish. An INVALID pointer: STOP, unless run with
+        {recover: true}, which re-verifies the newest generation tag that still loads and orders against that.
+     4. PUBLISH: one commit on the branch with the validated feed bytes plus the pointer naming the tag commit,
+        pushed with compare-and-swap; if the branch moved, go back to 3 (bounded). */
 const crypto = require("crypto");
 const S = require("./conus-snapshot.js");
-const POINTER = "assets/severe-conus/latest-ref.json", INDEX = "assets/severe-conus/index.json";
-const enc = s => new TextEncoder().encode(s), dec = b => new TextDecoder().decode(b);
+const B = "assets/severe-conus/", D = "assets/severe-conus-display/";
+const POINTER = B + "latest-ref.json", INDEX = B + "index.json", TAGS = "severe-conus/gen/";
+const DAY = 864e5;
 const sha256 = b => crypto.createHash("sha256").update(b).digest("hex");
+const isFeed = p => (p.startsWith(B) || p.startsWith(D)) && p !== POINTER;
 
 function envFor(store) {   // the viewer's env, reading pinned files straight from the store
   return {now: () => Date.now(), sha256: async b => sha256(b),
     get: async url => { const m = /^https:\/\/raw\.githubusercontent\.com\/[^/]+\/[^/]+\/([0-9a-f]{40})\/(.+)$/.exec(url);
-      const b = m && store.read(m[1], m[2]); return b ? {status: 200, bytes: b} : {status: 404, bytes: enc("")}; }};
+      const b = m && store.read(m[1], m[2]); return b ? {status: 200, bytes: new Uint8Array(b)} : {status: 404, bytes: new Uint8Array()}; }};
 }
+const CFG = {owner: "o", repo: "r", branch: "b"};
+const loadAt = (store, sha) => S.loadAt(CFG, envFor(store), sha);
 
+function keyOfIndex(ix) {
+  const cur = (ix.cases || []).find(c => c.kind === "current");
+  return {cycle: cur ? cur.model_init_time : null, revision: ix.revision || 0};
+}
+const cycleMs = c => c === null ? -Infinity : S.isoMs(c);
+function order(a, b) {               // a vs b by (cycle, revision)
+  const x = cycleMs(a.cycle), y = cycleMs(b.cycle);
+  if (x !== y) return x > y ? "newer" : "older";
+  return a.revision > b.revision ? "newer" : a.revision < b.revision ? "older" : "equal";
+}
+const tagName = k => TAGS + (k.cycle ? k.cycle.replace(/[^0-9]/g, "").slice(0, 12) : "none") + "-r" + k.revision;
+function feedDigest(store, sha) {
+  const paths = [...store.list(sha, B), ...store.list(sha, D)].filter(isFeed).sort();
+  return sha256(paths.map(p => p + "\0" + sha256(store.read(sha, p))).join("\n"));
+}
 function readPointer(store, sha) {
-  const b = store.read(sha, POINTER);
+  const b = sha && store.read(sha, POINTER);
   if (!b) return null;
-  try { const j = JSON.parse(dec(b)); return Number.isFinite(S.isoMs(j.built_at)) ? j : {invalid: true}; } catch (e) { return {invalid: true}; }
+  let j; try { j = JSON.parse(b.toString()); } catch (e) { return {invalid: "not JSON"}; }
+  const keys = j && typeof j === "object" ? Object.keys(j).sort().join() : "";
+  if (keys !== "built_at,cycle,feed_commit,index_sha256,revision,schema" || j.schema !== "severe-conus-pointer/2"
+      || !/^[0-9a-f]{40}$/.test(j.feed_commit) || !Number.isSafeInteger(j.revision) || j.revision < 0
+      || !(j.cycle === null || Number.isFinite(S.isoMs(j.cycle))) || !Number.isFinite(S.isoMs(j.built_at)))
+    return {invalid: "fails the pointer schema"};
+  return j;
+}
+function changesFor(store, base, feed) {      // replace the feed directories of `base` with `feed`
+  const ch = {};
+  for (const p of [...store.list(base, B), ...store.list(base, D)]) if (isFeed(p)) ch[p] = null;
+  for (const [p, b] of Object.entries(feed)) ch[p] = b;
+  return ch;
 }
 
-async function publish(store, feedChanges, opts = {}) {
-  const cfg = {owner: "o", repo: "r", branch: "b"}, tries = opts.tries || 3, log = [];
-  // 1. Feed commit.
-  let F = null;
-  for (let i = 0; i < tries && !F; i++) {
-    const h = store.head(), c = store.commit(h, feedChanges);
-    if (store.push(h, c)) F = c; else log.push("feed push lost a race; re-creating on the new head");
+async function lastGoodGeneration(store, exclude) {
+  const cands = [];
+  for (const t of store.tags(TAGS)) {
+    if (t.sha === exclude) continue;
+    try { const s = await loadAt(store, t.sha); cands.push({tag: t.name, sha: t.sha, key: keyOfIndex(s.index)}); } catch (e) { /* not good */ }
   }
-  if (!F) return {ok: false, stage: "feed", log};
-  // 2. Pinned read-back with the viewer's checks.
-  let snap;
-  try { snap = await S.loadAt(cfg, envFor(store), F); }
-  catch (e) { return {ok: false, stage: "readback", feed: F, error: e.code || e.message, log}; }
-  const idx = store.read(F, INDEX), mine = {built_at: snap.index.built_at, index_sha256: sha256(idx)};
-  // 3. Pointer: decide against the pointer at the CURRENT head, compare-and-swap, re-decide on a race.
+  cands.sort((a, b) => order(a.key, b.key) === "newer" ? -1 : order(a.key, b.key) === "older" ? 1 : 0);
+  return cands[0] || null;
+}
+
+async function publish(store, feed, opts = {}) {
+  const branch = opts.branch || "claude/severe-conus-preview", tries = opts.tries || 3, log = [];
+  const ix = JSON.parse(Buffer.from(feed[INDEX]).toString()), key = keyOfIndex(ix), tag = tagName(key);
+  // 1. Stage on the generation tag only.
+  const head0 = store.head(branch);
+  const C = store.commit(head0, {...changesFor(store, head0, feed), [POINTER]: null}, `CONUS candidate ${tag}`);
+  let F = store.tagGet(tag), created = false;
+  if (!F) { if (store.tagCreate(tag, C)) { F = C; created = true; } else F = store.tagGet(tag); }
+  if (!created) {
+    if (!F || feedDigest(store, F) !== sha256(Object.keys(feed).filter(isFeed).sort().map(p => p + "\0" + sha256(feed[p])).join("\n")))
+      return {ok: false, stage: "stage", decision: "revision_taken", tag, log};
+    log.push(`identical candidate already staged at ${tag}`);
+  }
+  // 2. Read back pinned.
+  try { await loadAt(store, F); }
+  catch (e) { if (created) store.tagDelete(tag); return {ok: false, stage: "readback", error: e.code || e.message, tag, log}; }
+  const idxBytes = store.read(F, INDEX);
+  const body = Buffer.from(JSON.stringify({schema: "severe-conus-pointer/2", feed_commit: F, cycle: key.cycle,
+    revision: key.revision, built_at: ix.built_at, index_sha256: sha256(idxBytes)}));
+  // 3 + 4. Order against the current pointer, publish with CAS, re-decide on a race.
   for (let i = 0; i < tries; i++) {
     if (opts.beforePointer) await opts.beforePointer(i);
-    const h = store.head(), cur = readPointer(store, h);
-    if (cur && !cur.invalid) {
-      const a = S.isoMs(mine.built_at), b = S.isoMs(cur.built_at);
-      if (a < b) return {ok: false, stage: "pointer", feed: F, decision: "older_than_pointer", log};
-      if (a === b) return {ok: false, stage: "pointer", feed: F, decision: "equal_time_conflict", log};
+    const h = store.head(branch);
+    let cur = readPointer(store, h);
+    if (cur && cur.invalid) {
+      if (!opts.recover) return {ok: false, stage: "pointer", decision: "pointer_invalid", why: cur.invalid, feed: F, tag, log};
+      const good = await lastGoodGeneration(store, F);
+      if (!good) return {ok: false, stage: "pointer", decision: "no_good_generation", feed: F, tag, log};
+      log.push(`recovery: existing pointer ${cur.invalid}; ordering against last good generation ${good.tag}`);
+      cur = {feed_commit: good.sha, ...good.key};
     }
-    const body = enc(JSON.stringify({schema: "severe-conus-pointer/1", feed_commit: F, ...mine}));
-    const P = store.commit(h, {[POINTER]: body});
-    if (store.push(h, P)) return {ok: true, feed: F, pointer: P, log};
+    if (cur) {
+      const o = order(key, cur);
+      if (o === "older") return {ok: false, stage: "pointer", decision: "older_than_pointer", feed: F, tag, log};
+      if (o === "equal") return cur.feed_commit === F
+        ? {ok: true, noop: true, decision: "identical_retry", feed: F, tag, log}
+        : {ok: false, stage: "pointer", decision: "equal_generation_conflict", feed: F, tag, log};
+    }
+    const P = store.commit(h, {...changesFor(store, h, feed), [POINTER]: body}, `CONUS research preview feed ${tag}`);
+    if (store.push(branch, h, P)) return {ok: true, feed: F, tag, pointer: P, log};
     log.push(`pointer push failed (attempt ${i + 1} of ${tries}); re-reading the pointer`);
   }
-  return {ok: false, stage: "pointer", feed: F, decision: "push_failed", log};
+  return {ok: false, stage: "pointer", decision: "push_failed", feed: F, tag, log};
 }
 
-/* Minimal in-memory store with CAS pushes and fault hooks, for tests. */
-function memoryStore(initialFiles = {}) {
-  const commits = {}, faults = {pushFail: 0, corrupt: null};
+/* Pointer history, newest first: [{feed_commit, since}] where `since` is the time of the branch commit that first
+   named it. A target's retirement time is the `since` of the next newer entry. */
+function history(store, branch, limit = 500) {
+  const out = [];
+  let sha = store.head(branch);
+  for (let i = 0; sha && i < limit; i++, sha = store.parentOf(sha)) {
+    const p = readPointer(store, sha), t = p && !p.invalid ? p.feed_commit : null;
+    if (!t) continue;
+    if (out.length && out[out.length - 1].feed_commit === t) out[out.length - 1].since = store.timeOf(sha);
+    else out.push({feed_commit: t, since: store.timeOf(sha)});
+  }
+  return out;
+}
+
+/* Retention (DRAFT rule): every generation tag that can still be referenced stays.
+   - the current pointer target: always kept;
+   - every RETIRED target (any number, not just the previous one): kept until the later of retired_at + minMs and
+     the end of its own forecast's valid window;
+   - a tag never pointed to (refused or abandoned candidate): kept minMs after its commit for audit, then deleted.
+   An invalid or missing current pointer deletes nothing. */
+function retentionPlan(store, branch, now, minMs = DAY) {
+  const cur = readPointer(store, store.head(branch));
+  if (!cur || cur.invalid) return {keep: store.tags(TAGS).map(t => ({...t, why: "no valid pointer: nothing deleted"})), delete: []};
+  const hist = history(store, branch), keep = [], del = [];
+  for (const t of store.tags(TAGS)) {
+    if (t.sha === cur.feed_commit) { keep.push({...t, why: "current target"}); continue; }
+    const i = hist.findIndex(h => h.feed_commit === t.sha);
+    let until;
+    if (i > 0) {
+      const retired = hist[i - 1].since;
+      let end = -Infinity;
+      try { const ix = JSON.parse(store.read(t.sha, INDEX).toString()), c = ix.cases.find(x => x.kind === "current"); if (c) end = S.isoMs(c.valid_end); } catch (e) {}
+      until = Math.max(retired + minMs, end);
+    } else until = store.timeOf(t.sha) + minMs;
+    (now < until ? keep : del).push({...t, until, why: i > 0 ? "retired target" : "never pointed to"});
+  }
+  return {keep, delete: del};
+}
+
+/* In-memory store (CAS pushes, tags, injectable clock, fault hooks). */
+function memoryStore(clock = () => Date.now()) {
+  const commits = {}, refs = {}, tags = {}, faults = {pushFail: 0};
   let n = 0;
-  const mk = (parent, files) => { const sha = crypto.createHash("sha1").update(String(++n) + (parent || "")).digest("hex"); commits[sha] = {parent, files}; return sha; };
-  let head = mk(null, initialFiles);
+  const mk = (parent, files) => { const sha = crypto.createHash("sha1").update(String(++n)).digest("hex"); commits[sha] = {parent, files, time: clock(), pushed: false}; return sha; };
+  const root = mk(null, {}); commits[root].pushed = true;
+  const markPushed = sha => { for (let s = sha; s && !commits[s].pushed; s = commits[s].parent) commits[s].pushed = true; };
   return {
-    commits, faults,
-    head: () => head,
-    read: (sha, path) => { const c = commits[sha]; if (!c) return null;
-      if (faults.corrupt && faults.corrupt.sha === sha && faults.corrupt.path === path) return enc("{}");
-      return c.files[path] || null; },
-    commit: (parent, changes) => { const files = {...commits[parent].files};
-      for (const [p, b] of Object.entries(changes)) { if (b === null) delete files[p]; else files[p] = b; } return mk(parent, files); },
-    push: (expected, sha) => { if (faults.pushFail > 0) { faults.pushFail--; return false; }
-      if (head !== expected || commits[sha].parent !== expected) return false; head = sha; return true; },
-    setHead: sha => { head = sha; },
+    commits, faults, refs, tagsMap: tags,
+    head: b => refs[b] || null,
+    read: (sha, path) => { const c = commits[sha]; return c && c.pushed && c.files[path] ? Buffer.from(c.files[path]) : null; },
+    list: (sha, prefix) => sha && commits[sha] ? Object.keys(commits[sha].files).filter(p => p.startsWith(prefix)) : [],
+    commit: (parent, changes) => { const files = {...(parent ? commits[parent].files : {})};
+      for (const [p, b] of Object.entries(changes)) { if (b === null) delete files[p]; else files[p] = b; } return mk(parent || root, files); },
+    push: (b, expected, sha) => { if (faults.pushFail > 0) { faults.pushFail--; return false; }
+      if ((refs[b] || null) !== expected) return false; refs[b] = sha; markPushed(sha); return true; },
+    tagGet: name => tags[name] || null,
+    tagCreate: (name, sha) => { if (tags[name]) return false; tags[name] = sha; markPushed(sha); return true; },
+    tagDelete: name => { delete tags[name]; },
+    tags: prefix => Object.entries(tags).filter(([k]) => k.startsWith(prefix)).map(([name, sha]) => ({name, sha})),
+    parentOf: sha => commits[sha] ? commits[sha].parent : null,
+    timeOf: sha => commits[sha].time,
   };
 }
 
-module.exports = {publish, memoryStore, readPointer, envFor, POINTER};
+/* Real git store: `remote` is a bare repository standing in for GitHub (reads of pushed objects stand in for pinned
+   raw URLs); `work` is the writer's clone. Plumbing only; nothing touches a working tree. */
+function gitStore(remote, work, clock = () => Date.now()) {
+  const {execFileSync} = require("child_process");
+  const git = (args, o = {}) => execFileSync("git", args, {cwd: work, stdio: ["pipe", "pipe", "pipe"], ...o});
+  const rgit = args => execFileSync("git", ["--git-dir", remote, ...args], {stdio: ["pipe", "pipe", "pipe"]});
+  const ok = f => { try { return f(); } catch (e) { return null; } };
+  const env = () => { const d = `${Math.floor(clock() / 1000)} +0000`;
+    return {...process.env, GIT_AUTHOR_DATE: d, GIT_COMMITTER_DATE: d, GIT_AUTHOR_NAME: "writer", GIT_AUTHOR_EMAIL: "w@example.invalid",
+            GIT_COMMITTER_NAME: "writer", GIT_COMMITTER_EMAIL: "w@example.invalid"}; };
+  const lsRemote = ref => { const o = git(["ls-remote", "origin", ref]).toString().trim(); return o ? o.split(/\s+/)[0] : null; };
+  return {
+    head: b => lsRemote("refs/heads/" + b),
+    read: (sha, path) => ok(() => rgit(["cat-file", "blob", `${sha}:${path}`])),
+    list: (sha, prefix) => sha ? (ok(() => rgit(["ls-tree", "-r", "--name-only", sha, "--", prefix]).toString().split("\n").filter(Boolean)) || []) : [],
+    commit: (parent, changes, msg = "commit") => {
+      git(["fetch", "-q", "origin", "+refs/heads/*:refs/remotes/origin/*", "+refs/tags/*:refs/tags/*", "--prune", "--prune-tags"]);
+      const idx = require("path").join(work, ".git", "writer-index-" + process.pid);
+      const e = {...env(), GIT_INDEX_FILE: idx};
+      if (parent) git(["read-tree", parent], {env: e}); else git(["read-tree", "--empty"], {env: e});
+      for (const [p, b] of Object.entries(changes)) {
+        if (b === null) git(["update-index", "--force-remove", "--", p], {env: e});
+        else { const blob = git(["hash-object", "-w", "--stdin"], {input: Buffer.from(b)}).toString().trim();
+               git(["update-index", "--add", "--cacheinfo", `100644,${blob},${p}`], {env: e}); }
+      }
+      const tree = git(["write-tree"], {env: e}).toString().trim();
+      return git(["commit-tree", tree, ...(parent ? ["-p", parent] : []), "-m", msg], {env: e}).toString().trim();
+    },
+    push: (b, expected, sha) => ok(() => (git(["push", "-q", "--porcelain", `--force-with-lease=refs/heads/${b}:${expected || ""}`,
+      "origin", `${sha}:refs/heads/${b}`]), true)) || false,
+    tagGet: name => lsRemote("refs/tags/" + name),
+    tagCreate: (name, sha) => ok(() => (git(["push", "-q", "origin", `${sha}:refs/tags/${name}`]), true)) || false,
+    tagDelete: name => { ok(() => git(["push", "-q", "origin", `:refs/tags/${name}`])); },
+    tags: prefix => git(["ls-remote", "--tags", "origin", `refs/tags/${prefix}*`]).toString().trim().split("\n").filter(Boolean)
+      .map(l => { const [sha, ref] = l.split(/\s+/); return {name: ref.replace("refs/tags/", ""), sha}; }),
+    parentOf: sha => ok(() => rgit(["rev-parse", "-q", "--verify", `${sha}^`]).toString().trim()) || null,
+    timeOf: sha => Number(rgit(["show", "-s", "--format=%ct", sha]).toString().trim()) * 1000,
+  };
+}
+
+module.exports = {publish, history, retentionPlan, readPointer, memoryStore, gitStore, envFor, keyOfIndex, order, tagName,
+                  POINTER, INDEX, TAGS};

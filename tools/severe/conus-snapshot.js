@@ -49,12 +49,14 @@
     return {sha, expect: null};
   }
 
-  /* PROPOSED published pointer (needs a publisher change; not built): after committing the feed as commit F, the
-     publisher commits ONE file naming it:
-       {"schema": "severe-conus-pointer/1", "feed_commit": F, "built_at": <index.built_at>, "index_sha256": <sha256>}
+  /* PROPOSED published pointer (writer prototype: tools/severe/conus-pointer-publish.js; not active). The writer
+     stages each candidate generation on its own tag (never on the feed branch), reads it back pinned, and only then
+     commits to the feed branch the validated files plus ONE pointer file naming the staged commit F:
+       {"schema": "severe-conus-pointer/2", "feed_commit": F, "cycle": <current case model_init_time or null>,
+        "revision": <producer revision, integer >= 0>, "built_at": <index.built_at>, "index_sha256": <sha256>}
      The pointer is read from the BRANCH raw URL (one file, so it cannot be internally mixed); everything else is
-     still read pinned at F, and loadAt() additionally requires index.json at F to match the pointer's built_at and
-     index_sha256. A pointer that lags simply names an older complete feed; any malformed pointer is rejected. */
+     read pinned at F, and loadAt() requires index.json at F to match every field the pointer states. A pointer that
+     lags names an older complete generation; any malformed pointer is rejected. */
   async function resolvePointer(cfg, env) {
     const r = await env.get(urls(cfg).pointer, {});
     if (r.status === 403 || r.status === 429)
@@ -64,10 +66,11 @@
     let j;
     try { j = JSON.parse(new TextDecoder().decode(r.bytes)); } catch (e) { j = null; }
     const keys = j && typeof j === 'object' && !Array.isArray(j) ? Object.keys(j).sort().join() : '';
-    if (keys !== 'built_at,feed_commit,index_sha256,schema' || j.schema !== 'severe-conus-pointer/1'
-        || !HEX40.test(j.feed_commit) || !HEX64.test(j.index_sha256) || !Number.isFinite(isoMs(j.built_at)))
+    if (keys !== 'built_at,cycle,feed_commit,index_sha256,revision,schema' || j.schema !== 'severe-conus-pointer/2'
+        || !HEX40.test(j.feed_commit) || !HEX64.test(j.index_sha256) || !Number.isFinite(isoMs(j.built_at))
+        || !(j.cycle === null || Number.isFinite(isoMs(j.cycle))) || !Number.isSafeInteger(j.revision) || j.revision < 0)
       throw fail('ref_invalid', 'pointer is not a valid pointer file');
-    return {sha: j.feed_commit, expect: {built_at: j.built_at, index_sha256: j.index_sha256}};
+    return {sha: j.feed_commit, expect: {built_at: j.built_at, index_sha256: j.index_sha256, cycle: j.cycle, revision: j.revision}};
   }
 
   /* Server retry deadline (epoch ms) from a 403/429, or null. Retry-After may be delta-seconds or an HTTP-date;
@@ -91,14 +94,17 @@
      (missing, not a string, no offset, unparseable) makes the whole candidate invalid. */
   const builtAt = ix => isoMs(ix && ix.built_at);
 
-  /* Compare a validated candidate with the installed snapshot by generation metadata, never by ref order:
-     'newer' (built_at later) or 'older' (earlier). EQUAL built_at is always 'conflict', even with byte-identical
-     index.json: the index does not cover the display manifest or contours, so equality proves nothing about them.
-     Only a producer-defined revision could order equal times; the feed has none, so none is used. */
+  /* Generation identity: forecast CYCLE first (the current case's model_init_time; null for a feed with no saved
+     forecast), then the producer's explicit REVISION within that cycle (index.revision, a non-negative integer;
+     absent = 0). built_at is validated but never orders generations: a late run of an older cycle can carry a later
+     built_at. A feed with a cycle is newer than one without. Equal cycle AND equal revision is 'conflict', even with
+     identical index bytes (the index does not cover manifest or contours). */
+  const genKey = s => ({cycle: s.current ? isoMs(s.current.model_init_time) : -Infinity, revision: s.index.revision || 0});
   function compareGeneration(cand, inst) {
     if (!inst) return 'newer';
-    const a = builtAt(cand.index), b = builtAt(inst.index);
-    return a > b ? 'newer' : a < b ? 'older' : 'conflict';
+    const a = genKey(cand), b = genKey(inst);
+    if (a.cycle !== b.cycle) return a.cycle > b.cycle ? 'newer' : 'older';
+    return a.revision > b.revision ? 'newer' : a.revision < b.revision ? 'older' : 'conflict';
   }
 
   async function getFile(cfg, env, sha, path, want) {
@@ -140,7 +146,8 @@
     if (index.schema_version !== 1 || index.status !== 'research_preview' || index.operational_forecast_eligible !== false
         || !Array.isArray(index.cases) || !index.cases.length || !index.grid) throw fail('invalid', 'unsupported index');
     if (!Number.isFinite(builtAt(index))) throw fail('invalid', 'index has no valid built_at (ISO 8601 with offset)');
-    if (expect && (indexSha !== expect.index_sha256 || index.built_at !== expect.built_at))
+    if ('revision' in index && !(Number.isSafeInteger(index.revision) && index.revision >= 0)) throw fail('invalid', 'index revision is not a non-negative integer');
+    if (expect && (indexSha !== expect.index_sha256 || index.built_at !== expect.built_at || (index.revision || 0) !== expect.revision))
       throw fail('pointer_mismatch', `index at ${sha.slice(0, 8)} is not the one the pointer names`);
     for (const c of index.cases) if (!times(c)) throw fail('invalid', `case ${c && c.id} has bad times`);
     const grid = await getFile(cfg, env, sha, base + index.grid.file, index.grid.sha256);
@@ -158,6 +165,8 @@
       contours = await getFile(cfg, env, sha, disp + e.file, e.sha256);
       if (contours.case_id !== current.id || contours.case_sha256 !== current.sha256) throw fail('identity', 'contours belong to another case');
     }
+    if (expect && ((current ? current.model_init_time : null) !== expect.cycle))
+      throw fail('pointer_mismatch', `cycle at ${sha.slice(0, 8)} is not the one the pointer names`);
     return {ref: sha, index, index_sha256: indexSha, grid, manifest, current, payload, contours, loaded_at: env.now()};
   }
 
@@ -171,7 +180,8 @@
       if (prev && prev.ref === sha) {
         // Same SHA fast path still checks what the pointer claims about it: a pointer whose hash or built_at no longer
         // matches the installed index is reported, and the installed snapshot is kept untouched.
-        if (expect && (expect.index_sha256 !== prev.index_sha256 || expect.built_at !== prev.index.built_at))
+        if (expect && (expect.index_sha256 !== prev.index_sha256 || expect.built_at !== prev.index.built_at
+            || expect.revision !== (prev.index.revision || 0) || expect.cycle !== (prev.current ? prev.current.model_init_time : null)))
           throw fail('pointer_mismatch', `pointer describes ${sha.slice(0, 8)} differently from the installed index`);
         return {snapshot: prev, outcome: 'unchanged', reason: null, requests};
       }
@@ -226,14 +236,27 @@
      - Client backoff (no server deadline, or in addition to one): backoffMs[k] for the k-th consecutive failure
        (last value repeats), capped at maxDelayMs. Success returns to intervalMs. At most one poll timer exists. */
   function controller(cfg, env, opts) {
-    const o = Object.assign({intervalMs: 300e3, backoffMs: [60e3, 120e3, 300e3, 600e3], maxDelayMs: 3600e3}, opts);
+    const o = Object.assign({intervalMs: 300e3, backoffMs: [60e3, 120e3, 300e3, 600e3], maxDelayMs: 3600e3,
+                             longWaitMs: 3600e3, invalidAfter: 3}, opts);
     const T = o.timers || {set: (f, ms) => setTimeout(f, ms), clear: t => clearTimeout(t)};
     let shown = {snapshot: null, outcome: 'none', reason: null};
     let started = 0, applied = 0, fails = 0, blockedUntil = 0, dueAt = 0, poll = null, edge = null, hidden = false, inFlight = 0;
     const rejected = new Set(), log = [];
+    let badRefStreak = 0, badRefSince = null;
+    /* Surfaced alongside (never instead of) the forecast state, which keeps expiring on time regardless:
+       - server_wait: updates paused by a server retry deadline; 'long' when it is beyond longWaitMs (implausible for
+         GitHub's hourly limits), with the deadline itself;
+       - feed_invalid: the ref/pointer has failed validation (ref_invalid / pointer_mismatch) on invalidAfter
+         consecutive attempts, with the time of the first. */
+    function notices() {
+      const now = env.now(), out = [];
+      if (blockedUntil > now) out.push({kind: 'server_wait', until: blockedUntil, long: blockedUntil - now > o.longWaitMs});
+      if (badRefStreak >= o.invalidAfter) out.push({kind: 'feed_invalid', since: badRefSince, attempts: badRefStreak});
+      return out;
+    }
     function paint() {
       const p = presentation(shown, env.now());
-      o.render(p, shown);
+      o.render(p, shown, notices());
       T.clear(edge); edge = null;
       const c = shown.snapshot && shown.snapshot.current, t = c && times(c);
       if (t) {
@@ -267,6 +290,10 @@
       }
       if (my < applied) { log.push({seq: my, why, result: 'superseded', code: r.reason && r.reason.code}); return 'superseded'; }
       applied = my;
+      if (r.reason && (r.reason.code === 'ref_invalid' || r.reason.code === 'pointer_mismatch')) {
+        if (!badRefStreak) badRefSince = env.now();
+        badRefStreak++;
+      } else if (!r.reason) { badRefStreak = 0; badRefSince = null; }
       let outcome = r.outcome;
       if (outcome === 'replaced') {
         const g = compareGeneration(r.snapshot, shown.snapshot);
@@ -290,8 +317,8 @@
       if (env.now() < blockedUntil) { dueAt = Math.max(dueAt, blockedUntil); arm(); } else run('resume');
     }
     return {start: () => { paint(); return run('start'); }, run, visibility, paint,
-            state: () => ({shown, started, applied, fails, blockedUntil, dueAt, inFlight, polling: poll !== null, rejected: [...rejected], log})};
+            notices, state: () => ({shown, started, applied, fails, blockedUntil, dueAt, inFlight, polling: poll !== null, rejected: [...rejected], log})};
   }
 
-  return {resolveRef, isoMs, retryDeadline, compareGeneration, loadAt, refresh, presentation, replayPresentation, controller, urls, DUE_MS};
+  return {resolveRef, isoMs, retryDeadline, compareGeneration, genKey, loadAt, refresh, presentation, replayPresentation, controller, urls, DUE_MS};
 }));

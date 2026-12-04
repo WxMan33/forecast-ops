@@ -112,7 +112,8 @@ document.addEventListener("visibilitychange", () => ctl.visibility(document.hidd
   eq([s.log.find(l => l.why === "slow-fail").result, s.state, s.case], ["superseded", "current", "current-2026-12-06"], "overlap: late failure ignored, no retained label");
 
   // 2. Same SHA after a failed attempt is fetched again (never short-circuited as 'unchanged').
-  const g6b = generation("06", {builtAt: "2026-12-06T16:00:00+00:00"}); net.commits[g6b.sha] = g6b; net.head = g6b;
+  const g6b = generation("06", {builtAt: "2026-12-06T16:00:00+00:00", revision: 1});   // a producer correction of Dec 6
+  net.commits[g6b.sha] = g6b; net.head = g6b;
   net.rawDown = true; await call("ctl.run('try1')");
   s = await until(s => idle(s) && s.last.why === "try1", "try1");
   eq([s.last.result, s.last.code, s.state, s.case], ["retained", "fetch_failed", "retained", "current-2026-12-06"], "failed attempt: prior shown, labelled retained");
@@ -191,8 +192,10 @@ document.addEventListener("visibilitychange", () => ctl.visibility(document.hidd
   const variants = [
     ["built_at missing", gen({builtAt: undefined, v: 1}), "retained", "invalid"],
     ["built_at invalid (no time/offset)", gen({builtAt: "2026-12-06", v: 2}), "retained", "invalid"],
-    ["built_at older", gen({builtAt: "2026-12-06T15:59:59+00:00"}), "older", null],
-    ["built_at equal, different index", gen({builtAt: "2026-12-06T16:00:00+00:00", noCurrent: true}), "conflict", null],
+    ["built_at earlier, same cycle and revision", gen({builtAt: "2026-12-06T15:59:59+00:00", revision: 1}), "conflict", null],
+    ["same cycle, lower revision, later built_at", gen({builtAt: "2026-12-06T23:00:00+00:00"}), "older", null],
+    ["older cycle with a LATER built_at", gen({builtAt: "2026-12-09T00:00:00+00:00"}, "05"), "older", null],
+    ["same cycle and revision, different index", gen({builtAt: "2026-12-06T16:00:00+00:00", revision: 1, fills: {d: 1}, label: 1}), "conflict", null],
   ];
   for (const [name, g, result, code] of variants) {
     net.head = g; await call(`ctl.run('gen-${name}')`);
@@ -204,7 +207,7 @@ document.addEventListener("visibilitychange", () => ctl.visibility(document.hidd
        `${name}: next poll ${code ? "re-validates (failed SHAs are not remembered)" : "skips the remembered ref with 1 request"}`);
   }
   // Equal built_at + byte-identical index.json is still a conflict: the index does not cover manifest or contours.
-  const eqIdx = gen({builtAt: "2026-12-06T16:00:00+00:00", fills: {"0.15": [[0, 0]]}});   // same index bytes, other contours
+  const eqIdx = gen({builtAt: "2026-12-06T16:00:00+00:00", revision: 1, fills: {"0.15": [[0, 0]]}});   // same index bytes, other contours
   eq(eqIdx.files["assets/severe-conus/index.json"].join(), g6b.files["assets/severe-conus/index.json"].join(), "fixture: index bytes identical");
   ok_(eqIdx.files["assets/severe-conus-display/manifest.json"].join() !== g6b.files["assets/severe-conus-display/manifest.json"].join(), "fixture: manifest differs");
   net.head = eqIdx; await call("ctl.run('gen-eqidx')"); s = await until(s => idle(s) && s.last.why === "gen-eqidx", "eqidx");
@@ -270,8 +273,9 @@ document.addEventListener("visibilitychange", () => ctl.visibility(document.hidd
   // 9. Published pointer (proposed design): pointer read from branch raw, everything else pinned at the named commit.
   net.api = 0; net.raw = 0; net.ptrReq = 0;
   const pIndex = g => Buffer.from(g.files["assets/severe-conus/index.json"]);
-  const pointerFor = (g, o = {}) => JSON.stringify({schema: "severe-conus-pointer/1", feed_commit: g.sha,
-    built_at: JSON.parse(pIndex(g)).built_at, index_sha256: require("crypto").createHash("sha256").update(pIndex(g)).digest("hex"), ...o});
+  const pointerFor = (g, o = {}) => { const ix = JSON.parse(pIndex(g)), cur = ix.cases.find(c => c.kind === "current");
+    return JSON.stringify({schema: "severe-conus-pointer/2", feed_commit: g.sha, cycle: cur ? cur.model_init_time : null,
+    revision: ix.revision || 0, built_at: ix.built_at, index_sha256: require("crypto").createHash("sha256").update(pIndex(g)).digest("hex"), ...o}); };
   const g12 = generation("12"), g13 = generation("13"); net.commits[g12.sha] = g12; net.commits[g13.sha] = g13;
   net.pointer = pointerFor(g12); net.head = g13;                     // the API would say g13; pointer mode must not ask it
   await page.goto("https://fixture.test/pointer#pointer");   // a new document, not a hash change await page.clock.setSystemTime(H("2026-12-12T15:40:00Z"));
@@ -283,7 +287,7 @@ document.addEventListener("visibilitychange", () => ctl.visibility(document.hidd
   // Pointer fails after the successful feed commit: 503, then a garbled body -> retained, nothing else fetched.
   net.ptrStatus = 503; await call("ctl.run('ptr-503')"); s = await until(s => idle(s) && s.last.why === "ptr-503", "503");
   eq([s.last.result, s.last.code, s.last.requests, s.state], ["retained", "ref_failed", 1, "retained"], "pointer 503: prior kept, labelled retained");
-  net.ptrStatus = 0; net.pointer = '{"schema":"severe-conus-pointer/1","feed_commit":"' + g13.sha + '"}';
+  net.ptrStatus = 0; net.pointer = '{"schema":"severe-conus-pointer/2","feed_commit":"' + g13.sha + '"}';
   await call("ctl.run('ptr-bad')"); s = await until(s => idle(s) && s.last.why === "ptr-bad", "bad");
   eq([s.last.code, s.last.requests, s.case], ["ref_invalid", 1, g12.id], "pointer missing fields: rejected, nothing fetched");
   net.pointer = pointerFor(g13, {index_sha256: "2".repeat(64)});

@@ -170,8 +170,17 @@ const envOf = (net, state) => ({get: net.get, sha256: async b => sha(b), now: ()
   eq(S.compareGeneration(lc, la), "conflict", "equal built_at, identical index bytes, other ref -> conflict (index does not cover contours)");
   const ldMod = {...ld, index: ld.index, index_sha256: "e".repeat(64)};
   eq(S.compareGeneration(ldMod, la), "conflict", "equal built_at, different index -> conflict");
-  eq(S.compareGeneration(lo, la), "older", "earlier built_at -> older");
-  eq(S.compareGeneration(la, lo), "newer", "later built_at -> newer");
+  eq(S.compareGeneration(lo, la), "conflict", "same cycle and revision, earlier built_at -> still conflict (built_at never orders)");
+  const g9 = generation("09", {builtAt: "2026-12-01T00:00:00+00:00"}); state.commits[g9.sha] = g9; const l9 = await S.loadAt(CFG, env, g9.sha);
+  eq(S.compareGeneration(l9, la), "newer", "later cycle with an EARLIER built_at -> newer");
+  eq(S.compareGeneration(la, l9), "older", "late run of an older cycle with a later built_at -> older");
+  const gR1 = generation("08", {revision: 1, fills: {fix: 1}}); state.commits[gR1.sha] = gR1; const lr1 = await S.loadAt(CFG, env, gR1.sha);
+  eq(S.compareGeneration(lr1, la), "newer", "same cycle, revision 1 vs 0 -> newer (explicit producer revision)");
+  eq(S.compareGeneration(la, lr1), "older", "same cycle, revision 0 vs 1 -> older");
+  const gNo = generation("08", {noCurrent: true}); state.commits[gNo.sha] = gNo; const lno = await S.loadAt(CFG, env, gNo.sha);
+  eq([S.compareGeneration(lno, la), S.compareGeneration(la, lno)], ["older", "newer"], "a feed with no saved forecast never replaces one that has a cycle");
+  for (const bad of [-1, 1.5, "1", null]) { const g = generation("08", {revision: bad, v: String(bad)}); state.commits[g.sha] = g; state.head = g;
+    r = await S.refresh(CFG, env, snap); eq([r.outcome, r.reason.code], ["retained", "invalid"], `index revision ${JSON.stringify(bad)} -> invalid`); }
   eq(S.compareGeneration(la, null), "newer", "nothing installed -> newer");
 
   eq(R({"retry-after": "9".repeat(9)}), now0 + 999999999e3, "finite far deadline honoured in full (not clipped)");
@@ -194,9 +203,10 @@ const envOf = (net, state) => ({get: net.get, sha256: async b => sha(b), now: ()
 
   /* 11. Pointer source (proposed): pinned reads at the named commit, index must match the pointer. */
   const PCFG = {...CFG, refSource: "pointer"}, PTR = B + "latest-ref.json";
-  const ptr = (g, o = {}) => enc({schema: "severe-conus-pointer/1", feed_commit: g.sha,
-    built_at: JSON.parse(new TextDecoder().decode(g.files[B + "index.json"])).built_at,
-    index_sha256: require("crypto").createHash("sha256").update(g.files[B + "index.json"]).digest("hex"), ...o});
+  const ptr = (g, o = {}) => { const ix = JSON.parse(new TextDecoder().decode(g.files[B + "index.json"]));
+    const cur = ix.cases.find(c => c.kind === "current"); return enc({schema: "severe-conus-pointer/2", feed_commit: g.sha,
+    cycle: cur ? cur.model_init_time : null, revision: ix.revision || 0, built_at: ix.built_at,
+    index_sha256: require("crypto").createHash("sha256").update(g.files[B + "index.json"]).digest("hex"), ...o}); };
   const pstate = {now: H("2026-12-04T15:30:00Z"), files: {}, commits: state.commits, cacheAt: null};
   const pget = async (url, h) => {
     const pre = `https://raw.githubusercontent.com/${CFG.owner}/${CFG.repo}/`, rest = url.slice(pre.length);
@@ -216,7 +226,9 @@ const envOf = (net, state) => ({get: net.get, sha256: async b => sha(b), now: ()
   // Pointer fails: 404, 503, malformed variants -> retained, nothing else fetched.
   for (const [k, body, status] of [["404", undefined, 0], ["503", ptr(g5), 503], ["not json", enc("<html>"), 0],
       ["extra key", ptr(g5, {x: 1}), 0], ["bad sha", ptr(g5, {feed_commit: "XYZ"}), 0], ["bad hash", ptr(g5, {index_sha256: "0"}), 0],
-      ["impossible date", ptr(g5, {built_at: "2026-02-30T00:00:00Z"}), 0], ["oversized", enc(" ".repeat(1100)), 0]]) {
+      ["impossible date", ptr(g5, {built_at: "2026-02-30T00:00:00Z"}), 0], ["oversized", enc(" ".repeat(1100)), 0],
+      ["schema v1", ptr(g5, {schema: "severe-conus-pointer/1"}), 0], ["negative revision", ptr(g5, {revision: -1}), 0],
+      ["bad cycle", ptr(g5, {cycle: "2026-02-30T12:00:00Z"}), 0]]) {
     pstate.ptr = body; pstate.ptrStatus = status;
     r = await S.refresh(PCFG, penv, p4);
     eq([r.outcome, r.requests, r.snapshot === p4], ["retained", 1, true], `pointer ${k}: retained, nothing else fetched`);
@@ -225,15 +237,17 @@ const envOf = (net, state) => ({get: net.get, sha256: async b => sha(b), now: ()
   // Pointer names a commit whose index is not the one it describes -> pointer_mismatch, retained.
   pstate.ptr = ptr(g5, {index_sha256: "1".repeat(64)}); r = await S.refresh(PCFG, penv, p4);
   eq([r.outcome, r.reason.code], ["retained", "pointer_mismatch"], "pointer hash != index at that commit: rejected");
-  pstate.ptr = ptr(g5, {built_at: "2026-12-05T15:20:01+00:00"}); r = await S.refresh(PCFG, penv, p4);
-  eq([r.outcome, r.reason.code], ["retained", "pointer_mismatch"], "pointer built_at != index at that commit: rejected");
+  for (const [k, o] of [["built_at", {built_at: "2026-12-05T15:20:01+00:00"}], ["revision", {revision: 2}], ["cycle", {cycle: null}]]) {
+    pstate.ptr = ptr(g5, o); r = await S.refresh(PCFG, penv, p4);
+    eq([r.outcome, r.reason.code], ["retained", "pointer_mismatch"], `pointer ${k} != index at that commit: rejected`); }
   pstate.ptr = ptr({sha: "9".repeat(40), files: g5.files}); r = await S.refresh(PCFG, penv, p4);
   eq([r.outcome, r.reason.code], ["retained", "missing"], "pointer names a commit that does not exist: rejected");
   pstate.ptr = ptr(g5); r = await S.refresh(PCFG, penv, p4);
   eq([r.outcome, r.snapshot.ref], ["replaced", g5.sha], "pointer advances: Dec 5 installed");
   // Same SHA already installed, but the pointer now claims a different hash or built_at: reported, snapshot intact.
   const p5 = r.snapshot;
-  for (const [k, o] of [["hash", {index_sha256: "3".repeat(64)}], ["built_at", {built_at: "2026-12-05T15:20:01+00:00"}]]) {
+  for (const [k, o] of [["hash", {index_sha256: "3".repeat(64)}], ["built_at", {built_at: "2026-12-05T15:20:01+00:00"}],
+                        ["revision", {revision: 1}], ["cycle", {cycle: "2026-12-04T12:00:00+00:00"}]]) {
     pstate.ptr = ptr(g5, o); r = await S.refresh(PCFG, penv, p5);
     eq([r.outcome, r.reason.code, r.requests, r.snapshot === p5], ["retained", "pointer_mismatch", 1, true], `same SHA, pointer ${k} changed: mismatch reported, installed intact`);
   }
@@ -241,6 +255,30 @@ const envOf = (net, state) => ({get: net.get, sha256: async b => sha(b), now: ()
   // Expiry is the same in pointer mode: a pointer stuck on Dec 4 past valid_end -> expired.
   pstate.ptr = ptr(g4); r = await S.refresh(PCFG, penv, p4);
   eq(S.presentation(r, H("2026-12-06T12:00:00Z")).state, "expired", "pointer stuck past valid_end: expired");
+
+  /* 12. Surfacing: a long server deadline and a persistently invalid pointer are reported as notices while the
+         forecast state still expires exactly on time. Fake timers; nothing fires on its own. */
+  {
+    let clock = H("2026-12-05T16:00:00Z"); const paints = [];
+    const T = {set: () => 1, clear() {}};
+    const cstate = {ptr: ptr(g5), status: 0, headers: {}};
+    const cget = async (url, h) => url.includes("latest-ref.json")
+      ? (cstate.status ? {status: cstate.status, bytes: enc("{}"), headers: cstate.headers} : {status: 200, bytes: cstate.ptr}) : pget(url, h);
+    const c = S.controller(PCFG, {get: cget, sha256: async b => sha(b), now: () => clock},
+      {render: (p, sh, nt) => paints.push({state: p.state, notices: nt}), timers: T});
+    await c.start(); eq(paints.at(-1).state, "current", "controller: Dec 5 current");
+    cstate.ptr = enc("<html>");
+    for (let i = 0; i < 3; i++) await c.run("bad" + i);
+    let nt = paints.at(-1).notices.find(x => x.kind === "feed_invalid");
+    eq([paints.at(-1).state, nt && nt.attempts, nt && nt.since], ["retained", 3, clock], "3 invalid pointers in a row: feed_invalid notice, forecast still shown labelled");
+    cstate.status = 429; cstate.headers = {"retry-after": String(30 * 24 * 3600)};
+    await c.run("rl");
+    nt = paints.at(-1).notices.find(x => x.kind === "server_wait");
+    eq([nt.long, nt.until], [true, clock + 30 * 24 * 3600e3], "30-day Retry-After honoured and surfaced as a long server wait");
+    clock = H("2026-12-07T12:00:00Z"); c.paint();          // Dec 5 run's valid_end; no request can happen
+    eq([paints.at(-1).state, paints.at(-1).notices.map(x => x.kind).sort()], ["expired", ["feed_invalid", "server_wait"]],
+       "at valid_end: EXPIRED on time while both notices stay visible");
+  }
 
   console.log(`ok - ${n} checks`);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -1,6 +1,6 @@
 # CONUS feed snapshot coherence: offline prototype (not wired in)
 
-**Status:** offline prototype for review (heads-up#76, reviews 7416788401, 7416931582, 7417101898, 7417248703, 7417395379).
+**Status:** offline prototype for review. **The writer+viewer rollout package is `ROLLOUT.md`**; where they differ (pointer schema v2, generation order by cycle then revision, staged writer), ROLLOUT.md supersedes this file. (heads-up#76, reviews 7416788401, 7416931582, 7417101898, 7417248703, 7417395379).
 - No viewer, hosted, publisher or retention change.
 - Separate from the publish-retry fix (#125) and the replay notice (#126).
 - Code: `tools/severe/conus-snapshot.js`, a standalone module not loaded by any page.

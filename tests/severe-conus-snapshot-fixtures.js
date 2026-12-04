@@ -20,7 +20,7 @@ function generation(day, opts = {}) {
   const replay = {id: "replay-2024-05-25", file: "replay-2024-05-25.json", sha256: "a".repeat(64), kind: "replay",
     label: "Active · May 25, 2024", model_init_time: "2024-05-24T12:00:00+00:00", valid_start: "2024-05-25T12:00:00+00:00",
     valid_end: "2024-05-26T12:00:00+00:00"};
-  files[B + "index.json"] = enc({schema_version: 1, built_at: "builtAt" in opts ? opts.builtAt : `2026-12-${day}T15:20:00+00:00`, status: "research_preview", operational_forecast_eligible: false,
+  files[B + "index.json"] = enc({...("revision" in opts ? {revision: opts.revision} : {}), schema_version: 1, built_at: "builtAt" in opts ? opts.builtAt : `2026-12-${day}T15:20:00+00:00`, status: "research_preview", operational_forecast_eligible: false,
     grid: {file: "grid.json", sha256: sha(grid)}, cases: opts.noCurrent ? [replay] : [entry, replay]});
   const mcases = opts.noCurrent ? {} : {[id]: {file: id + ".json", sha256: sha(contours), case_sha256: opts.manifestCaseSha || psha}};
   if (opts.dropManifestEntry) delete mcases[id];
