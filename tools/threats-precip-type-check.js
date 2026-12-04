@@ -88,12 +88,12 @@ const read = (f) => f.evaluate(() => {
     hscroll: document.documentElement.scrollWidth > window.innerWidth + 1 };
 });
 const EXPECT = {
-  "fri-rain": { lead: "⚡Thunderstorms possible · 💧Rain likely", info: /Rain · peak precipitation chance 100% · about 0\.70 in/, acc: ["rain", "thunder"] },
-  snow: { lead: "⚡Thunderstorms possible · ❄Snow likely", info: /Snow · peak precipitation chance 100% · about 0\.70 in liquid \(melted\) · snow about 4\.0 in/, acc: ["snow", "thunder"] },
-  "rain-snow": { lead: "⚡Thunderstorms possible · 🌨Precipitation likely: rain changing to snow", info: /Rain changing to snow · peak precipitation chance 100% · about 0\.70 in liquid \(melted\)/, acc: ["change", "thunder"] },
-  frz: { lead: "⚡Thunderstorms possible · 🧊Freezing rain likely", info: /Freezing rain · peak precipitation chance 100% · about 0\.70 in liquid \(melted\) · ice about 0\.20 in/, acc: ["ice", "thunder"] },
-  "peak-2nd": { lead: "⚡Thunderstorms possible · 🌨Precipitation likely: rain changing to snow", info: /Rain changing to snow · peak precipitation chance 90%/, acc: ["change", "thunder"] },
-  partial: { lead: "⚡Thunderstorms possible · 💧Precipitation likely: rain", info: /Rain · peak precipitation chance 100%.*\(precipitation type not in the NWS forecast for part of this day\)/, acc: ["rain", "thunder"] },
+  "fri-rain": { lead: "⚡Thunderstorms possible · 💧Rain likely", info: /Rain · peak precipitation chance 100% · about 0\.70 in/, acc: ["thunder", "rain"] },
+  snow: { lead: "⚡Thunderstorms possible · ❄Snow likely", info: /Snow · peak precipitation chance 100% · about 0\.70 in liquid \(melted\) · snow about 4\.0 in/, acc: ["thunder", "snow"] },
+  "rain-snow": { lead: "⚡Thunderstorms possible · 🌨Precipitation likely: rain changing to snow", info: /Rain changing to snow · peak precipitation chance 100% · about 0\.70 in liquid \(melted\)/, acc: ["thunder", "change"] },
+  frz: { lead: "⚡Thunderstorms possible · 🧊Freezing rain likely", info: /Freezing rain · peak precipitation chance 100% · about 0\.70 in liquid \(melted\) · ice about 0\.20 in/, acc: ["thunder", "ice"] },
+  "peak-2nd": { lead: "⚡Thunderstorms possible · 🌨Precipitation likely: rain changing to snow", info: /Rain changing to snow · peak precipitation chance 90%/, acc: ["thunder", "change"] },
+  partial: { lead: "⚡Thunderstorms possible · 💧Precipitation likely: rain", info: /Rain · peak precipitation chance 100%.*\(precipitation type not in the NWS forecast for part of this day\)/, acc: ["thunder", "rain"] },
   unknown: { lead: "⚡Thunderstorms possible · Precipitation likely", info: /Peak precipitation chance 100% · about 0\.70 in \(the NWS forecast names no precipitation type for this day\)/, acc: ["thunder"] },
   trace: { lead: "⚡Thunderstorms possible", info: null, acc: ["thunder"] },
   missing: { lead: "", info: null, acc: [] },
