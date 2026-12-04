@@ -121,18 +121,27 @@
         if (g != null && g >= 25) d.items.push({ key: "wind", level: g >= 58 ? 3 : g >= 40 ? 2 : g >= 30 ? 1 : 0, text: "Gusts to " + g + " mph", source: "NWS forecast", link: null });
         if (h != null && h >= 90) d.items.push({ key: "heat", level: h >= 125 ? 3 : h >= 103 ? 2 : 1, text: "Heat index to " + h + "°F", source: "NWS forecast", link: null });
         if (c != null && c <= 20) d.items.push({ key: "cold", level: c <= -30 ? 3 : c <= -15 ? 2 : c <= 10 ? 1 : 0, text: "Feels like " + c + "°F", source: "NWS forecast", link: null });
-        /* the day's forecast liquid amount (NWS grid), only when the amounts cover every hour of the day we hold; forecast
-           information, never a threat level: official heavy-rain threats come from WPC's ERO and NWS flood alerts above */
+        /* the day's forecast amounts (NWS grid): liquid, and for snow, sleet or ice the grid's own snowfall and ice totals.
+           Forecast information, never a threat level: official heavy-rain threats come from WPC's ERO and NWS flood alerts above.
+           Coverage is said, never implied (as for the rain amount, claude/thr01-rain-amount-coverage): the hours we hold must start
+           at local midnight (or now, on Today) and run without a gap; when they stop before the day ends, the amounts name the hour
+           they run to ("through 6 AM"). Hours missing or skipped: no amount (the chance and type still show). */
         const Q = inp.grid.qpf || [], seg = (t) => Q.find((x) => t >= x.t0 && t < x.t1);
         const amt = Q.length && rs.every((r) => seg(Date.parse(r.t))) ? rs.reduce((s, r) => { const x = seg(Date.parse(r.t)); return s + x.in * 3600e3 / (x.t1 - x.t0); }, 0) : null;
+        const t0s = rs.map((r) => Date.parse(r.t)), end = t0s[t0s.length - 1] + 3600e3;
+        const whole = t0s.every((t, i) => !i || t - t0s[i - 1] === 3600e3) && (d === days[0] || localDate(t0s[0] - 3600e3, tz) !== d.date);
+        const through = localDate(end, tz) === d.date ? "through " + new Date(end).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz }).replace(":00", "") : "";
+        const cover = through ? " " + through : d === days[0] ? " for the rest of today" : "";
         const pt = precipType(rs), frozen = pt.phases.some((x) => x !== "rain");
-        /* snow, sleet or ice: the amount is the melted (liquid-equivalent) total, said as such; the grid's own snowfall and ice
-           totals are separate numbers, only where they cover every hour of the day */
-        const amtText = amt != null && amt >= 0.05 ? " · about " + (Math.round(amt * 20) / 20).toFixed(2) + " in" + (frozen ? " liquid (melted)" : "") + (d === days[0] ? " for the rest of today" : "") : "";
-        const sumOf = (k) => (rs.every((r) => r[k] != null) ? rs.reduce((s, r) => s + r[k], 0) : null), sn = frozen ? sumOf("snow") : null, ic = frozen ? sumOf("ice") : null;
-        const extra = (sn != null && sn >= 0.1 ? " · snow about " + sn.toFixed(1) + " in" : "") + (ic != null && ic >= 0.01 ? " · ice about " + ic.toFixed(2) + " in" : "");
-        if (pop != null && pop >= 40) d.items.push({ key: "precip", level: 0, text: (pt.type === "unknown" ? "Precipitation" : pt.text) + " chance " + pop + "%" + amtText + extra, source: "NWS forecast", link: null, amountIn: amtText ? amt : null,
-          ptype: pt.type, phases: pt.phases, thunder: pt.thunder, typeNote: pt.note, typeText: pt.type === "unknown" ? null : pt.text, pop, liquid: frozen && !!amtText }); }
+        const sumOf = (k) => (rs.every((r) => r[k] != null) ? rs.reduce((s, r) => s + r[k], 0) : null), sn = whole && frozen ? sumOf("snow") : null, ic = whole && frozen ? sumOf("ice") : null;
+        const amounts = [whole && amt != null && amt >= 0.05 ? "about " + (Math.round(amt * 20) / 20).toFixed(2) + " in" + (frozen ? " liquid (melted)" : "") : null,
+          sn != null && sn >= 0.1 ? "snow about " + sn.toFixed(1) + " in" : null, ic != null && ic >= 0.01 ? "ice about " + ic.toFixed(2) + " in" : null].filter(Boolean);
+        /* the chance is the highest hourly NWS chance in the day's hours (a peak, not a chance for the whole day, and not one
+           type's chance): said as such, apart from the type words */
+        const chance = "peak precipitation chance " + pop + "%";
+        if (pop != null && pop >= 40) d.items.push({ key: "precip", level: 0, text: (pt.type === "unknown" ? "Peak precipitation chance " + pop + "%" : pt.text + " · " + chance) + (amounts.length ? " · " + amounts.join(" · ") + cover : ""), source: "NWS forecast", link: null,
+          amountIn: amounts.length && amt != null && amt >= 0.05 && whole ? amt : null, amountsThrough: amounts.length ? (through ? new Date(end).toISOString() : null) : null,
+          ptype: pt.type, phases: pt.phases, thunder: pt.thunder, typeNote: pt.note, typeText: pt.type === "unknown" ? null : pt.text, pop, popIs: "peak", liquid: frozen && amounts.length > 0 && amt != null && amt >= 0.05 && whole }); }
     } else if (inp.states.grid === "failed") unknownOn(now, "NWS forecast for the venue not confirmed");
     // NOAA river gauges within 25 miles: forecast (or observed) at or above action stage, on the day it is expected
     const GL = { action: 0, minor: 1, moderate: 2, major: 3 }, GW = { action: "action stage", minor: "minor flooding", moderate: "moderate flooding", major: "major flooding" };

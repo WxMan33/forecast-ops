@@ -83,11 +83,11 @@ const read = (f) => f.evaluate(() => {
     hscroll: document.documentElement.scrollWidth > window.innerWidth + 1 };
 });
 const EXPECT = {
-  "fri-rain": { lead: "💧Rain likely · ⚡Thunderstorms possible", info: /Rain chance 100% · about 0\.70 in/, acc: ["rain", "thunder"] },
-  snow: { lead: "❄Snow likely · ⚡Thunderstorms possible", info: /Snow chance 100% · about 0\.70 in liquid \(melted\) · snow about 4\.0 in/, acc: ["snow", "thunder"] },
-  "rain-snow": { lead: "🌨Rain likely, changing to snow · ⚡Thunderstorms possible", info: /Rain changing to snow chance 100% · about 0\.70 in liquid \(melted\)/, acc: ["change", "thunder"] },
-  frz: { lead: "🧊Freezing rain likely · ⚡Thunderstorms possible", info: /Freezing rain chance 100% · about 0\.70 in liquid \(melted\) · ice about 0\.20 in/, acc: ["ice", "thunder"] },
-  unknown: { lead: "Precipitation likely · ⚡Thunderstorms possible", info: /Precipitation chance 100% · about 0\.70 in \(the NWS forecast names no precipitation type for this day\)/, acc: ["thunder"] },
+  "fri-rain": { lead: "💧Rain likely · ⚡Thunderstorms possible", info: /Rain · peak precipitation chance 100% · about 0\.70 in/, acc: ["rain", "thunder"] },
+  snow: { lead: "❄Snow likely · ⚡Thunderstorms possible", info: /Snow · peak precipitation chance 100% · about 0\.70 in liquid \(melted\) · snow about 4\.0 in/, acc: ["snow", "thunder"] },
+  "rain-snow": { lead: "🌨Rain likely, changing to snow · ⚡Thunderstorms possible", info: /Rain changing to snow · peak precipitation chance 100% · about 0\.70 in liquid \(melted\)/, acc: ["change", "thunder"] },
+  frz: { lead: "🧊Freezing rain likely · ⚡Thunderstorms possible", info: /Freezing rain · peak precipitation chance 100% · about 0\.70 in liquid \(melted\) · ice about 0\.20 in/, acc: ["ice", "thunder"] },
+  unknown: { lead: "Precipitation likely · ⚡Thunderstorms possible", info: /Peak precipitation chance 100% · about 0\.70 in \(the NWS forecast names no precipitation type for this day\)/, acc: ["thunder"] },
   trace: { lead: "⚡Thunderstorms possible", info: null, acc: ["thunder"] },
   missing: { lead: "", info: null, acc: [] },
 };
@@ -101,7 +101,7 @@ const EXPECT = {
     await p.screenshot({ path: path.join(OUT, `${kind}-${dev}-${theme}.png`) });
     const base = s.have && s.theme === theme && !errs.length && !s.hscroll && !/Rain or snow/.test(s.all);
     if (kind === "missing") {
-      check(`${tag}: grid and SPC Day 2 failed: no type, no accent, Friday 'not confirmed', no all-clear ('${s.unk.join("; ").slice(0, 120)}')`, base && !s.accs.length && !/Rain|Snow|Precipitation (likely|chance)/.test(s.all) && s.unk.some((u) => /SPC Day 2 outlook not confirmed/.test(u)) && /not confirmed|Not confirmed/.test(s.all + s.head) && !/No alerts or outlook risks shown at this venue in the next 7 days/.test(s.head), { s, errs });
+      check(`${tag}: grid and SPC Day 2 failed: no type, no accent, Friday 'not confirmed', no all-clear ('${s.unk.join("; ").slice(0, 120)}')`, base && !s.accs.length && !/Rain|Snow|Precipitation (likely|chance)|precipitation chance/.test(s.all) && s.unk.some((u) => /SPC Day 2 outlook not confirmed/.test(u)) && /not confirmed|Not confirmed/.test(s.all + s.head) && !/No alerts or outlook risks shown at this venue in the next 7 days/.test(s.head), { s, errs });
     } else {
       check(`${tag}: Friday lead '${s.lead}'`, base && s.lead === e.lead, { s, errs });
       check(`${tag}: Friday info ${e.info ? "'" + (s.info[0] || "") + "'" : "has no precipitation line"}`, e.info ? s.info.some((x) => e.info.test(x)) : !s.info.some((x) => /chance \d+%/.test(x)), { info: s.info });
