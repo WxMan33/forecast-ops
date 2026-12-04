@@ -192,15 +192,19 @@
     else { type = "mix"; text = "Wintry mix: " + order.map(word).join(", "); }
     return { type, phases: order, thunder, text, note: missing ? "precipitation type not in the NWS forecast for part of this day" : null };
   }
-  /* the day card's lead for the chance: "Rain likely", "Rain likely, changing to snow", "Wintry mix likely: rain, sleet",
-     "Precipitation possible" (type unknown); likely at 70% or more */
+  /* the day card's lead for the chance. The chance is the day's overall peak, so it never belongs to one phase: a single type that
+     the grid gives for all of the day's hours reads "Rain likely"; anything else keeps the type and its sequence but puts the
+     word on precipitation as a whole ("Precipitation likely: rain changing to snow", "Precipitation likely: wintry mix (rain,
+     sleet)", "Precipitation likely: rain" when the type is given for only part of the day, the card's detail then carrying the type
+     note); type unknown "Precipitation
+     possible". Likely at 70% or more. The number itself stays in the detail ("peak precipitation chance N%"). */
   function precipLead(p) {
     const pop = p.pop != null ? p.pop : +((String(p.text || "").match(/(\d+)%/) || [])[1] || 0), w = pop >= 70 ? "likely" : "possible"; // an item without its own chance: the one in its text
     if (p.ptype === "unknown" || !p.typeText) return "Precipitation " + w;
-    const ch = /^(\w+(?: \w+)?) changing to (.+)$/.exec(p.typeText); if (ch) return ch[1] + " " + w + ", changing to " + ch[2];
-    if (/^Wintry mix: /.test(p.typeText)) return p.typeText.replace(/^Wintry mix: /, "Wintry mix " + w + ": ");
-    if (/ at times$/.test(p.typeText)) return p.typeText.replace(/ at times$/, " " + w + " at times");
-    return p.typeText + " " + w;
+    const single = Array.isArray(p.phases) ? p.phases.length === 1 : !/ changing to |^Wintry mix: | and /.test(p.typeText);
+    if (single && !p.typeNote) return p.typeText + " " + w;
+    const t = p.typeText.replace(/^Wintry mix: (.+)$/, "wintry mix ($1)");
+    return "Precipitation " + w + ": " + t.charAt(0).toLowerCase() + t.slice(1);
   }
   const dayName = (ms, tz, now, weekday) => !weekday && localDate(ms, tz) === localDate(now, tz) ? "today" : new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "long" }).format(new Date(ms)); // weekdays: planners count by them
 
