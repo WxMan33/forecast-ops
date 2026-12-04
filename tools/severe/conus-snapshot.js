@@ -31,11 +31,21 @@
     };
   }
 
-  /* env: {get(url, headers) -> Promise<{status, bytes: Uint8Array}>, sha256(bytes) -> Promise<hex>, now() -> ms} */
+  /* env: {get(url, headers) -> Promise<{status, bytes: Uint8Array, headers?: {lower-case name: value}}>,
+          sha256(bytes) -> Promise<hex>, now() -> ms}
+     A ref body is accepted only if it is at most 64 bytes and, trimmed, exactly 40 lower-case hex digits. Anything
+     else (HTML error page, JSON because the Accept header was dropped, truncated, upper-case, trailing text) is
+     rejected as ref_invalid and nothing is fetched. */
   async function resolveRef(cfg, env) {
     const r = await env.get(urls(cfg).ref, {Accept: 'application/vnd.github.sha'});
-    if (r.status === 403 || r.status === 429) throw fail('ref_rate_limited', `ref lookup refused (HTTP ${r.status})`);
+    if (r.status === 403 || r.status === 429) {
+      const h = r.headers || {}, now = env.now();
+      const ra = Number(h['retry-after']), reset = Number(h['x-ratelimit-reset']);
+      const wait = Number.isFinite(ra) && ra > 0 ? ra * 1e3 : Number.isFinite(reset) && reset > 0 ? reset * 1e3 - now : NaN;
+      throw Object.assign(fail('ref_rate_limited', `ref lookup refused (HTTP ${r.status})`), {retryAfterMs: wait > 0 ? wait : null});
+    }
     if (r.status !== 200) throw fail('ref_failed', `ref lookup failed (HTTP ${r.status})`);
+    if (!r.bytes || r.bytes.length > 64) throw fail('ref_invalid', 'ref lookup did not return a commit SHA');
     const sha = new TextDecoder().decode(r.bytes).trim();
     if (!HEX40.test(sha)) throw fail('ref_invalid', 'ref lookup did not return a commit SHA');
     return sha;
@@ -94,7 +104,9 @@
       const next = await loadAt(cfg, counted, sha);
       return {snapshot: next, outcome: 'replaced', reason: null, requests};
     } catch (e) {
-      return {snapshot: prev || null, outcome: prev ? 'retained' : 'none', reason: {code: e.code || 'error', message: e.message}, requests};
+      return {snapshot: prev || null, outcome: prev ? 'retained' : 'none', requests,
+        reason: {code: typeof e.code === 'string' ? e.code : e.name === 'TimeoutError' ? 'timeout' : 'network',
+                 message: e.message, retryAfterMs: e.retryAfterMs || null}};
     }
   }
 
@@ -119,5 +131,80 @@
   /* A replay is always presented as a replay, whatever its dates. */
   const replayPresentation = c => ({state: 'replay', label: 'REPLAY · ' + (c.label || c.issue_date), draw: true});
 
-  return {resolveRef, loadAt, refresh, presentation, replayPresentation, urls, DUE_MS};
+
+  /* Refresh scheduling around refresh()/presentation(). Rules:
+     - Overlap: every attempt gets a sequence number; a result is applied only if no LATER-STARTED attempt has already
+       been applied, so a slow older result can never replace a newer one. Only a 'replaced' result changes the
+       installed snapshot (a failed or unchanged result never reinstalls the snapshot it started from), and a candidate
+       whose index built_at is older than the installed one is refused ('older').
+     - Retry after failure: 'unchanged' means the ref equals the INSTALLED snapshot's commit. A commit that failed to
+       load is never installed, so the same SHA is fetched again on the next attempt.
+     - Time edges: the page is repainted at the stale time (19:15Z on init day + 1) and at valid_end by its own timer,
+       independent of any request; at valid_end contours and the current status are cleared with nothing in flight
+       completing. Every repaint re-reads the clock.
+     - Tab resume: hidden tabs stop polling. On visibilitychange to visible the page is repainted from the clock FIRST
+       (so a laptop that slept past valid_end shows EXPIRED immediately), then a refresh starts unless rate limited.
+     - Failures back off: backoffMs[k] for the k-th consecutive failure (last value repeats), never sooner than
+       Retry-After / X-RateLimit-Reset when the API gives one, and never later than maxDelayMs. Success returns to
+       intervalMs. At most one poll timer exists at a time. */
+  function controller(cfg, env, opts) {
+    const o = Object.assign({intervalMs: 300e3, backoffMs: [60e3, 120e3, 300e3, 600e3], maxDelayMs: 3600e3}, opts);
+    const T = o.timers || {set: (f, ms) => setTimeout(f, ms), clear: t => clearTimeout(t)};
+    let shown = {snapshot: null, outcome: 'none', reason: null};
+    let started = 0, applied = 0, fails = 0, blockedUntil = 0, poll = null, edge = null, hidden = false, inFlight = 0;
+    const log = [];
+    function paint() {
+      const p = presentation(shown, env.now());
+      o.render(p, shown);
+      T.clear(edge); edge = null;
+      const c = shown.snapshot && shown.snapshot.current, t = c && times(c);
+      if (t) {
+        const now = env.now(), due = Math.floor(t[0] / 864e5) * 864e5 + DUE_MS;
+        const next = [due, t[2]].filter(x => x > now);
+        if (next.length) edge = T.set(paint, Math.min(...next) - now);
+      }
+      return p;
+    }
+    function schedule(ms) {
+      T.clear(poll); poll = null;
+      if (!hidden) poll = T.set(() => run('poll'), Math.max(0, Math.min(ms, o.maxDelayMs)));
+    }
+    async function run(why) {
+      const my = ++started; inFlight++;
+      const base = shown.snapshot;
+      let r;
+      try { r = await refresh(cfg, env, base); } finally { inFlight--; }
+      if (my < applied) { log.push({seq: my, why, result: 'superseded'}); return 'superseded'; }
+      applied = my;
+      let outcome = r.outcome;
+      if (outcome === 'replaced' && shown.snapshot && r.snapshot.index.built_at && shown.snapshot.index.built_at
+          && Date.parse(r.snapshot.index.built_at) < Date.parse(shown.snapshot.index.built_at)) outcome = 'older';
+      if (outcome === 'replaced') shown = {snapshot: r.snapshot, outcome, reason: null};
+      else if (outcome === 'unchanged' || outcome === 'older') shown = {snapshot: shown.snapshot, outcome: 'unchanged', reason: null};
+      else shown = {snapshot: shown.snapshot, outcome: shown.snapshot ? 'retained' : 'none', reason: r.reason};
+      log.push({seq: my, why, result: outcome, ref: r.snapshot && r.snapshot.ref, code: r.reason && r.reason.code, requests: r.requests});
+      if (r.reason) {
+        fails++;
+        let d = o.backoffMs[Math.min(fails, o.backoffMs.length) - 1];
+        if (r.reason.code === 'ref_rate_limited') {
+          d = Math.max(d, r.reason.retryAfterMs || 0);
+          blockedUntil = env.now() + Math.min(d, o.maxDelayMs);
+        }
+        schedule(d);
+      } else { fails = 0; schedule(o.intervalMs); }
+      paint();
+      return outcome;
+    }
+    function visibility(isHidden) {
+      hidden = isHidden;
+      if (hidden) { T.clear(poll); poll = null; return; }
+      paint();
+      const wait = blockedUntil - env.now();
+      if (wait > 0) schedule(wait); else run('resume');
+    }
+    return {start: () => { paint(); return run('start'); }, run, visibility, paint,
+            state: () => ({shown, started, applied, fails, blockedUntil, inFlight, polling: poll !== null, log})};
+  }
+
+  return {resolveRef, loadAt, refresh, presentation, replayPresentation, controller, urls, DUE_MS};
 }));

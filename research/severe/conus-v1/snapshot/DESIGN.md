@@ -4,7 +4,10 @@
 - No viewer, hosted, publisher or retention change.
 - Separate from the publish-retry fix (#125) and the replay notice (#126).
 - Code: `tools/severe/conus-snapshot.js`, a standalone module not loaded by any page.
-- Tests: `tests/severe-conus-snapshot.test.js` (offline fixtures, no network).
+- Tests (offline fixtures, no network):
+  - `tests/severe-conus-snapshot.test.js` (Node unit checks);
+  - `tests/severe-conus-snapshot-browser.js` (Chromium via Playwright, fake clock, every request routed);
+  - shared fixtures in `tests/severe-conus-snapshot-fixtures.js`.
 
 ## Problem
 The viewer reads `index.json`, the display `manifest.json`, the case payload and its contours from **branch** raw URLs.
@@ -44,6 +47,19 @@ The viewer reads `index.json`, the display `manifest.json`, the case payload and
 | Nothing ever loaded | `unavailable` | no |
 | Replay | `replay` | yes, labelled REPLAY |
 
+## Refresh controller (`controller()`)
+- **Overlapping refreshes:** each attempt gets a sequence number. A result is applied only if no later-started attempt has been applied, so a slow older result is discarded (`superseded`).
+  - Only a successful load (`replaced`) changes the installed snapshot. A failed or unchanged result never reinstalls the snapshot it started from.
+  - A candidate whose index `built_at` is older than the installed one is refused (`older`), so a lagging ref cannot regress the page.
+- **Same SHA after a failure:** "unchanged" means equal to the **installed** commit. A commit that failed to load was never installed, so the next attempt fetches it in full again.
+- **Time edges:** its own timer repaints at the stale time (19:15Z on init day + 1) and at `valid_end`, with or without a request in flight. At `valid_end` the contours and current status are cleared.
+- **Tab resume:** hidden tabs do not poll. On becoming visible the page repaints from the clock **first**, then refreshes unless rate limited.
+- **Bounded retries:**
+  - every 300 s after success;
+  - after consecutive failures, 60, 120, 300 and then 600 s repeating;
+  - on 403/429, never before `Retry-After` / `X-RateLimit-Reset` (both exposed by the API's CORS headers);
+  - never more than 3600 s apart; one poll timer at most.
+
 ## Request overhead
 | Refresh | Pinned (this proposal) | Branch raw (today) |
 |---|---|---|
@@ -57,9 +73,23 @@ The viewer reads `index.json`, the display `manifest.json`, the case payload and
   - One refresh every 5 minutes is 12/hour, leaving headroom for about 5 tabs behind one IP.
   - A 403/429 keeps the prior snapshot, labelled.
   - Users behind a large shared NAT could hit the limit.
+- **Aggregate per IP (all viewers behind one address share the 60/hour unauthenticated budget):**
+
+  | Visible tabs or viewers on one IP | Ref requests/hour (unchanged feed) | Within 60/hour? |
+  |---|---|---|
+  | 1 | 12 | yes |
+  | 3 | 36 | yes |
+  | 5 | 60 | at the limit |
+  | 10 | 120 | no: rate limited after about 30 min, then each viewer waits for the reset |
+
+  - Hidden tabs make no requests.
+  - Once limited, each viewer makes at most one request per reset window, and keeps showing its labelled prior snapshot or `EXPIRED`.
+  - The browser HTTP cache (max-age 60) can absorb some requests between tabs of one browser, but GitHub may still count a revalidation of an unauthenticated request, so the table assumes every poll counts.
+  - Optional, not built: cross-tab leader election (`BroadcastChannel`) would make it 12/hour per browser, whatever the number of tabs.
 - **Alternative without the API:** the publisher writes a one-file pointer (for example `latest-ref.json` naming the feed commit) in a second commit. A single file cannot be internally mixed. This is a publisher change and is **not** proposed here.
 
-## Fixture results (`node tests/severe-conus-snapshot.test.js`: 67 checks pass)
+## Fixture results
+### Unit (`node tests/severe-conus-snapshot.test.js`: 67 checks pass)
 - **Skewed cache expiry, both directions,** on the branch-raw baseline with the same checks:
   - new index + old manifest → `missing` (no contours for Dec 4);
   - old index + new manifest → `missing` (no contours for Dec 3);
@@ -80,7 +110,27 @@ The viewer reads `index.json`, the display `manifest.json`, the case payload and
   - at `valid_end` and later (also during a raw outage, and also when the ref is unchanged) → `expired`, nothing drawn.
 - **Replay-only feed** → `no_saved_forecast`. Replays are always labelled REPLAY. No expired snapshot ever presents as current, whatever the refresh outcome.
 
+### Browser (`node tests/severe-conus-snapshot-browser.js`: 30 checks pass, 3 consecutive runs)
+- **Overlap:**
+  - a slow older attempt finishing after a newer install → `superseded`, and Dec 6 stays;
+  - a lagging ref to an older publish → `older`, no regression;
+  - a late older failure → ignored, with no "retained" label.
+- **Same SHA after a failure:** after a raw 503 the same SHA is fetched again in full (6 requests) and installed. Only then does it short-circuit with 1 request.
+- **Backoff:** retries at +60, +180, +480, +1080 and +1680 s. After recovery, exactly one ref request per 300 s.
+- **Rate limit:**
+  - 403 with a reset 600 s ahead: the prior snapshot is labelled retained, and there are no requests before the reset, even on tab resume;
+  - one request at the reset, then current again;
+  - `Retry-After: 7200` is capped at 3600 s.
+- **Malformed ref** (HTML, JSON, short, upper-case, trailing text, empty, oversized) → `ref_invalid` with 0 raw requests.
+- **Expiry with a request in flight:** with the ref request held open, the page flips to `EXPIRED` with contours cleared exactly at `valid_end`. The late "unchanged" result keeps it expired.
+- **Idle expiry:** with polling stopped, the edge timer alone flips the page at `valid_end` (painted at exactly `valid_end`).
+- **Tab resume after sleep:**
+  - no requests while hidden for 30 minutes;
+  - the clock then jumps past `valid_end` with no timers firing;
+  - on resume, `EXPIRED` is painted before the held refresh completes.
+
 ## Not claimed
 - Not measured against live CDN behaviour: the skew is simulated per path with max-age 300.
-- Not browser-tested; the module is not loaded by `severe.html`.
+- Browser-tested only in a generated harness page with routed requests and a fake clock (Playwright route interception also disables the HTTP cache). Visibility changes are simulated, and real background-tab timer throttling is not reproduced.
+- The module is not loaded by `severe.html`; wiring it in is not done.
 - Wiring it in, and any hosted or retention change, needs its own review package.
