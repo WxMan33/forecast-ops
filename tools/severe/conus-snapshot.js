@@ -21,7 +21,6 @@
   const HEX40 = /^[0-9a-f]{40}$/, HEX64 = /^[0-9a-f]{64}$/;
   const DUE_MS = (24 + 19.25) * 3600e3; // next daily run due 19:15Z the day after init (same rule as the live viewer)
 
-  const MAX_SERVER_WAIT_MS = 24 * 3600e3; // a finite but absurd server deadline is honoured only up to 24 h
   const fail = (code, msg) => Object.assign(new Error(msg), {code});
 
   function urls(cfg) {
@@ -73,8 +72,9 @@
 
   /* Server retry deadline (epoch ms) from a 403/429, or null. Retry-After may be delta-seconds or an HTTP-date;
      X-RateLimit-Reset is epoch seconds. When both give a usable future time the LATER one wins. Unparseable,
-     negative, past or NON-FINITE (after conversion) values are ignored; a finite deadline more than
-     MAX_SERVER_WAIT_MS ahead is honoured only up to that bound, so no header can stop polling for good. */
+     negative, past or NON-FINITE (after conversion) values are ignored. Every other deadline is honoured IN FULL,
+     however far ahead: the deadline is kept separate from timer length (timers are capped and re-arm), so a valid
+     deadline is never retried early. A page reload starts with no deadline. */
   function retryDeadline(h, now) {
     h = h || {};
     const out = [];
@@ -84,7 +84,7 @@
     const rs = typeof h['x-ratelimit-reset'] === 'string' ? h['x-ratelimit-reset'].trim() : '';
     if (/^\d{1,12}$/.test(rs)) out.push(Number(rs) * 1e3);
     const future = out.filter(t => Number.isFinite(t) && t > now);
-    return future.length ? Math.min(Math.max(...future), now + MAX_SERVER_WAIT_MS) : null;
+    return future.length ? Math.max(...future) : null;
   }
 
   /* Generation metadata: index.built_at must be an ISO 8601 date-time WITH an explicit offset; anything else
@@ -168,7 +168,13 @@
     const counted = {...env, get: (u, h) => { requests++; return env.get(u, h); }};
     try {
       const {sha, expect} = await resolveRef(cfg, counted);
-      if (prev && prev.ref === sha) return {snapshot: prev, outcome: 'unchanged', reason: null, requests};
+      if (prev && prev.ref === sha) {
+        // Same SHA fast path still checks what the pointer claims about it: a pointer whose hash or built_at no longer
+        // matches the installed index is reported, and the installed snapshot is kept untouched.
+        if (expect && (expect.index_sha256 !== prev.index_sha256 || expect.built_at !== prev.index.built_at))
+          throw fail('pointer_mismatch', `pointer describes ${sha.slice(0, 8)} differently from the installed index`);
+        return {snapshot: prev, outcome: 'unchanged', reason: null, requests};
+      }
       if (skip && skip.has(sha)) return {snapshot: prev || null, outcome: 'skipped', ref: sha, reason: null, requests};
       const next = await loadAt(cfg, counted, sha, expect);
       return {snapshot: next, outcome: 'replaced', reason: null, requests};

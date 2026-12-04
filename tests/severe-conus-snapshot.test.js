@@ -174,7 +174,8 @@ const envOf = (net, state) => ({get: net.get, sha256: async b => sha(b), now: ()
   eq(S.compareGeneration(la, lo), "newer", "later built_at -> newer");
   eq(S.compareGeneration(la, null), "newer", "nothing installed -> newer");
 
-  eq(R({"retry-after": "9".repeat(9)}), now0 + 24 * 3600e3, "finite but absurd deadline honoured only up to 24 h");
+  eq(R({"retry-after": "9".repeat(9)}), now0 + 999999999e3, "finite far deadline honoured in full (not clipped)");
+  eq(R({"retry-after": String(48 * 3600)}), now0 + 48 * 3600e3, "48 h Retry-After honoured in full");
   eq(R({"retry-after": "9".repeat(400), "x-ratelimit-reset": String(now0 / 1e3 + 900)}), now0 + 900e3, "Infinity ignored, finite reset kept");
 
   /* 10. Strict ISO: impossible calendar dates and other normalised forms are rejected. */
@@ -230,6 +231,13 @@ const envOf = (net, state) => ({get: net.get, sha256: async b => sha(b), now: ()
   eq([r.outcome, r.reason.code], ["retained", "missing"], "pointer names a commit that does not exist: rejected");
   pstate.ptr = ptr(g5); r = await S.refresh(PCFG, penv, p4);
   eq([r.outcome, r.snapshot.ref], ["replaced", g5.sha], "pointer advances: Dec 5 installed");
+  // Same SHA already installed, but the pointer now claims a different hash or built_at: reported, snapshot intact.
+  const p5 = r.snapshot;
+  for (const [k, o] of [["hash", {index_sha256: "3".repeat(64)}], ["built_at", {built_at: "2026-12-05T15:20:01+00:00"}]]) {
+    pstate.ptr = ptr(g5, o); r = await S.refresh(PCFG, penv, p5);
+    eq([r.outcome, r.reason.code, r.requests, r.snapshot === p5], ["retained", "pointer_mismatch", 1, true], `same SHA, pointer ${k} changed: mismatch reported, installed intact`);
+  }
+  pstate.ptr = ptr(g5); r = await S.refresh(PCFG, penv, p5); eq(r.outcome, "unchanged", "same SHA, pointer consistent: unchanged");
   // Expiry is the same in pointer mode: a pointer stuck on Dec 4 past valid_end -> expired.
   pstate.ptr = ptr(g4); r = await S.refresh(PCFG, penv, p4);
   eq(S.presentation(r, H("2026-12-06T12:00:00Z")).state, "expired", "pointer stuck past valid_end: expired");

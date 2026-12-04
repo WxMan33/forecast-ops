@@ -1,6 +1,6 @@
 # CONUS feed snapshot coherence: offline prototype (not wired in)
 
-**Status:** offline prototype for review (heads-up#76, reviews 7416788401, 7416931582, 7417101898, 7417248703).
+**Status:** offline prototype for review (heads-up#76, reviews 7416788401, 7416931582, 7417101898, 7417248703, 7417395379).
 - No viewer, hosted, publisher or retention change.
 - Separate from the publish-retry fix (#125) and the replay notice (#126).
 - Code: `tools/severe/conus-snapshot.js`, a standalone module not loaded by any page.
@@ -66,7 +66,7 @@ The viewer reads `index.json`, the display `manifest.json`, the case payload and
   - `Retry-After` is accepted as delta-seconds or an HTTP-date; `X-RateLimit-Reset` as epoch seconds. Both are exposed by the API's CORS headers.
   - When both give a future time, the **later** one wins. Unparseable, negative, zero or past values are ignored.
   - Values are filtered **after conversion**: an all-digit header too long to be finite (e.g. 400 nines → `Infinity`) is ignored rather than deferring polling forever.
-  - A finite deadline more than 24 h ahead is honoured only up to 24 h.
+  - **Every other valid deadline is honoured in full, however far ahead** (round 5; the earlier 24 h clip could retry before a valid deadline and is removed). The deadline is kept separate from timer length: timers are capped at 3600 s and re-arm without a request. Only a page reload clears it.
   - The floor is **independent of which snapshot wins**: a 403/429 from an older attempt that is superseded by a newer success still sets the deadline (the display does not change).
   - No request is made before the deadline by any path: poll, timer wake, tab resume or an explicit run (`deferred`).
 - **Client backoff:** every 300 s after success; after consecutive failures, 60, 120, 300 and then 600 s repeating. The next attempt is at the later of the backoff and the server deadline.
@@ -120,6 +120,7 @@ The viewer reads `index.json`, the display `manifest.json`, the case payload and
   - Read only the pointer from the branch raw URL. It is one file, so it cannot be internally mixed.
   - Accept it only if it is ≤ 1024 bytes of JSON with exactly those four keys, the schema string, a 40-hex commit, a 64-hex hash and a strict `built_at`.
   - Read everything else pinned at F, as in API mode, and also require index.json at F to have the pointer's sha256 and `built_at` (`pointer_mismatch` otherwise).
+  - **The same check applies on the same-SHA fast path:** if the pointer still names the installed commit but now states a different hash or `built_at`, the mismatch is reported (1 request) and the installed snapshot is kept untouched.
   - Generation rules, the controller, expiry and presentation are identical to API mode. No GitHub API request is made.
 - **Failure behaviour (tested):**
   - a pointer that **lags** a new feed commit → `unchanged`: the coherent older feed stays;
@@ -127,11 +128,33 @@ The viewer reads `index.json`, the display `manifest.json`, the case payload and
   - malformed pointer → `ref_invalid`, nothing else fetched;
   - pointer naming a commit that does not exist, or whose index differs → rejected, prior kept;
   - a pointer stuck through `valid_end` → `EXPIRED`, also with the pointer request in flight.
+- **Writer prototype** (`tools/severe/conus-pointer-publish.js`, against an injected git-like store; not wired into any workflow):
+  1. Commit feed F. On a moved head, re-create F on the new head (bounded attempts).
+  2. **Read F back pinned with the viewer's own `loadAt()`.** If any check fails, stop: the pointer is not touched.
+  3. Re-read the pointer at the **current** head and advance only if F's `built_at` is strictly later.
+     - Older → refused (`older_than_pointer`).
+     - Equal → refused (`equal_time_conflict`): equal times stay a conflict until the producer can order corrections.
+     - Compare-and-swap push. If the head moved, re-read and re-decide, up to 3 attempts, then `push_failed`.
+  - A correction re-run with the same forecast times gets a later `built_at`, so it is a distinct, newer generation.
+- **End-to-end test** (`node tests/severe-conus-pointer-publish.test.js`, in-memory store with CAS and fault hooks; 20 checks):
+  - a normal run → the viewer installs it via the pointer;
+  - pinned read-back fails (corrupted contours) → the pointer is not advanced, and the viewer keeps the coherent prior feed although the branch head moved;
+  - the pointer push fails 3 times → reported; the pointer and viewer stay on the prior feed (no mixing); the retry then succeeds;
+  - out-of-order publishers:
+    - newer B completes, then older A finishes → refused;
+    - interleaved: A loses its CAS while newer C lands, re-reads and refuses; the viewer installs C's contours, never A's;
+  - a correction with identical forecast times and a later `built_at` → published and installed;
+  - an equal-time rerun → the publisher refuses; a hand-written equal-time pointer → the viewer controller reports `conflict` and keeps the installed correction;
+  - a pointer with the wrong hash for the installed SHA → `pointer_mismatch`, snapshot intact.
+- **Retention rule (draft, for the writer+viewer package):** a feed commit must stay readable at its pinned URL while any pointer or viewer may still name it. At minimum: the commit currently named, and the one named before it, until the later of 24 h after the pointer moved and that feed's `valid_end`. This is not built and not approved.
 - **Freshness:** bounded by the raw CDN's actual behaviour for one path, which is **not measured**. `max-age=300` is only the observed header.
 - **Request cost:** 1 raw request per poll when unchanged, and 6 on a new feed. There is no per-IP API budget. Raw CDN limits for this pattern are also unmeasured.
 
 ## Fixture results
-### Unit (`node tests/severe-conus-snapshot.test.js`: 147 checks pass)
+### Unit (`node tests/severe-conus-snapshot.test.js`: 151 checks pass)
+- Round 5:
+  - a 999,999,999 s Retry-After and a 48 h one are honoured in full;
+  - same SHA with the pointer's hash or `built_at` changed → `pointer_mismatch`, 1 request, snapshot intact; consistent → unchanged.
 - Round 4:
   - non-finite deadlines (400-digit Retry-After and reset, a year-275760 HTTP-date) are ignored;
   - a 9-digit Retry-After is clamped to 24 h;
