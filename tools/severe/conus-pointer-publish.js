@@ -11,11 +11,12 @@
 
    A run (publish):
      1. STAGE: commit the candidate (feed directories replaced, pointer removed) and push it ONLY to its generation tag
-        severe-conus/gen/<cycle>-r<revision>. The feed branch is not touched, so no reader of the branch can see it.
+        <ns><cycle>-r<revision>, in the run's EXPLICIT namespace (target.ns; production severe-conus/gen/, the trial
+        severe-conus-trial/gen/). The feed branch is not touched, so no reader of the branch can see it.
         If the tag already exists: identical feed bytes = an identical retry (reuse it); different bytes = refused
         ('revision_taken'): a revision number is never reused for different content.
-     2. READ BACK the tag commit pinned with the viewer's own loadAt(). Any failure: stop; the tag WE created is removed
-        by guardedDelete() only (never if a pointer names it, never if it moved; see below).
+     2. READ BACK the tag commit pinned with the viewer's own loadAt(). Any failure: stop. Default cleanup "keep": the
+        tag stays (a never-pointed tag is a retention matter). Optional "guarded": removed by guardedDelete() only.
      3. ORDER against the pointer at the CURRENT branch head, by forecast cycle then producer revision (never by
         built_at). Older or equal-but-different: refused. Equal and naming this very commit: an identical retry,
         success without republishing. A missing pointer: first publish. An INVALID pointer: STOP, unless run with
@@ -23,7 +24,9 @@
      4. PUBLISH: one commit on the branch with the validated feed bytes plus the pointer naming the tag commit,
         pushed with compare-and-swap; if the branch moved, go back to 3 (bounded). Immediately before and after the
         push the generation tag must name the target (ensureTag): if a concurrent cleanup removed it, it is re-created
-        create-only at the same commit; if it names anything else, the run fails ('tag_moved').
+        create-only at the same commit; if it names anything else, the run fails ('tag_moved'). If the pointer push
+        succeeded but the tag check after it fails, the result is 'published_tag_check_failed' with branchChanged and
+        recoveryNeeded set (audit() / repairTag()).
 
    Invariant (tested on both stores, including an identical retry racing a failed read-back's cleanup): when publish()
    returns ok, the generation tag names the pointer's target. Read-back cleanup never deletes a tag any pointer has
@@ -31,7 +34,17 @@
 const crypto = require("crypto");
 const S = require("./conus-snapshot.js");
 const B = "assets/severe-conus/", D = "assets/severe-conus-display/";
-const POINTER = B + "latest-ref.json", INDEX = B + "index.json", TAGS = "severe-conus/gen/";
+const POINTER = B + "latest-ref.json", INDEX = B + "index.json";
+const PROD = {branch: "claude/severe-conus-preview", ns: "severe-conus/gen/"};             // named, never a default
+const TRIAL = {branch: "claude/severe-conus-pointer-trial", ns: "severe-conus-trial/gen/"};
+/* Every entry point takes an EXPLICIT target {branch, ns}: the feed branch and the generation-tag namespace. There is
+   no default, so a trial cannot fall back to production refs; staging, recovery, retention and audit all use t.ns. */
+function target(t) {
+  if (!t || typeof t.branch !== "string" || !/^[A-Za-z0-9._\/-]+$/.test(t.branch) || t.branch.startsWith("refs/"))
+    throw new Error("explicit target.branch required");
+  if (typeof t.ns !== "string" || !/^[a-z0-9-]+(\/[a-z0-9-]+)*\/gen\/$/.test(t.ns)) throw new Error("explicit target.ns required (…/gen/)");
+  return {branch: t.branch, ns: t.ns};
+}
 const DAY = 864e5;
 const sha256 = b => crypto.createHash("sha256").update(b).digest("hex");
 const isFeed = p => (p.startsWith(B) || p.startsWith(D)) && p !== POINTER;
@@ -54,7 +67,7 @@ function order(a, b) {               // a vs b by (cycle, revision)
   if (x !== y) return x > y ? "newer" : "older";
   return a.revision > b.revision ? "newer" : a.revision < b.revision ? "older" : "equal";
 }
-const tagName = k => TAGS + (k.cycle ? k.cycle.replace(/[^0-9]/g, "").slice(0, 12) : "none") + "-r" + k.revision;
+const tagName = (k, ns) => target({branch: "x", ns}).ns + (k.cycle ? k.cycle.replace(/[^0-9]/g, "").slice(0, 12) : "none") + "-r" + k.revision;
 function feedDigest(store, sha) {
   const paths = [...store.list(sha, B), ...store.list(sha, D)].filter(isFeed).sort();
   return sha256(paths.map(p => p + "\0" + sha256(store.read(sha, p))).join("\n"));
@@ -85,7 +98,9 @@ function namedTargets(store, branch, limit = 500) {
    - conditional on the tag still naming `sha` (a moved or re-created tag is left alone);
    - afterwards the pointer is re-read; if one now names `sha` (a writer published between check and delete), the tag
      is re-created create-only at `sha` at once. Returns {deleted, kept?, restored?}. */
-function guardedDelete(store, branch, tag, sha, opts = {}) {
+function guardedDelete(store, tgt, tag, sha, opts = {}) {
+  const {branch, ns} = target(tgt);
+  if (!tag.startsWith(ns)) throw new Error(`tag ${tag} outside namespace ${ns}`);
   const named = () => { const cur = readPointer(store, store.head(branch));
     if (cur && cur.invalid) return "current pointer invalid";
     if (cur && cur.feed_commit === sha) return "named by the current pointer";
@@ -111,9 +126,9 @@ function changesFor(store, base, feed) {      // replace the feed directories of
   return ch;
 }
 
-async function lastGoodGeneration(store, exclude) {
+async function lastGoodGeneration(store, ns, exclude) {
   const cands = [];
-  for (const t of store.tags(TAGS)) {
+  for (const t of store.tags(ns)) {
     if (t.sha === exclude) continue;
     try { const s = await loadAt(store, t.sha); cands.push({tag: t.name, sha: t.sha, key: keyOfIndex(s.index)}); } catch (e) { /* not good */ }
   }
@@ -122,8 +137,10 @@ async function lastGoodGeneration(store, exclude) {
 }
 
 async function publish(store, feed, opts = {}) {
-  const branch = opts.branch || "claude/severe-conus-preview", tries = opts.tries || 3, log = [];
-  const ix = JSON.parse(Buffer.from(feed[INDEX]).toString()), key = keyOfIndex(ix), tag = tagName(key);
+  const {branch, ns} = target(opts), tries = opts.tries || 3, log = [];
+  const cleanupMode = opts.cleanup || "keep";                 // "keep": a failed read-back never deletes anything
+  if (!["keep", "guarded"].includes(cleanupMode)) throw new Error("cleanup must be keep or guarded");
+  const ix = JSON.parse(Buffer.from(feed[INDEX]).toString()), key = keyOfIndex(ix), tag = tagName(key, ns);
   // 1. Stage on the generation tag only.
   const head0 = store.head(branch);
   const C = store.commit(head0, {...changesFor(store, head0, feed), [POINTER]: null}, `CONUS candidate ${tag}`);
@@ -138,7 +155,9 @@ async function publish(store, feed, opts = {}) {
   try { await loadAt(store, F); }
   catch (e) {
     if (opts.beforeCleanup) await opts.beforeCleanup();
-    const cleanup = created ? guardedDelete(store, branch, tag, F) : {deleted: false, kept: "not created by this run"};
+    const cleanup = !created ? {deleted: false, kept: "not created by this run"}
+      : cleanupMode === "keep" ? {deleted: false, kept: "keep mode: failed candidates stay for audit; the pruner decides"}
+      : guardedDelete(store, {branch, ns}, tag, F);
     if (!cleanup.deleted) log.push(`read-back failed; tag ${tag} kept (${cleanup.kept})`);
     return {ok: false, stage: "readback", error: e.code || e.message, tag, cleanup, log};
   }
@@ -152,7 +171,7 @@ async function publish(store, feed, opts = {}) {
     let cur = readPointer(store, h);
     if (cur && cur.invalid) {
       if (!opts.recover) return {ok: false, stage: "pointer", decision: "pointer_invalid", why: cur.invalid, feed: F, tag, log};
-      const good = await lastGoodGeneration(store, F);
+      const good = await lastGoodGeneration(store, ns, F);
       if (!good) return {ok: false, stage: "pointer", decision: "no_good_generation", feed: F, tag, log};
       log.push(`recovery: existing pointer ${cur.invalid}; ordering against last good generation ${good.tag}`);
       cur = {feed_commit: good.sha, ...good.key};
@@ -170,10 +189,14 @@ async function publish(store, feed, opts = {}) {
     const P = store.commit(h, {...changesFor(store, h, feed), [POINTER]: body}, `CONUS research preview feed ${tag}`);
     if (opts.beforePush) await opts.beforePush(i);
     if (store.push(branch, h, P)) {
-      const post = ensureTag(store, tag, F);
+      // The branch HAS changed from here on: every outcome below says so.
+      let post;
+      try { if (opts.afterPush) await opts.afterPush(i); post = ensureTag(store, tag, F); } catch (e) { post = "error: " + (e.message || e); }
       if (post === "restored") log.push(`generation tag ${tag} was removed between check and push; re-created at ${F}`);
-      if (post === "moved") log.push(`::error::generation tag ${tag} names another commit after publishing`);
-      return {ok: post !== "moved", feed: F, tag, pointer: P, tagCheck: post, log};
+      if (post === "present" || post === "restored") return {ok: true, branchChanged: true, feed: F, tag, pointer: P, tagCheck: post, log};
+      log.push(`::error::pointer published at ${P} but the generation tag check failed (${post}); run audit/repairTag`);
+      return {ok: false, stage: "post_publish", decision: "published_tag_check_failed", branchChanged: true, recoveryNeeded: true,
+              feed: F, tag, pointer: P, tagCheck: post, log};
     }
     log.push(`pointer push failed (attempt ${i + 1} of ${tries}); re-reading the pointer`);
   }
@@ -186,7 +209,7 @@ async function publish(store, feed, opts = {}) {
    another revision lands), the candidate is refused there, and derive() re-reads the pointer and re-applies the
    transform to the new generation (bounded). Its candidate can therefore never replace a newer generation. */
 async function derive(store, transform, opts = {}) {
-  const branch = opts.branch || "claude/severe-conus-preview", rounds = opts.rounds || 3, log = [];
+  const {branch} = target(opts), rounds = opts.rounds || 3, log = [];
   for (let i = 0; i < rounds; i++) {
     const cur = readPointer(store, store.head(branch));
     if (!cur) return {ok: false, stage: "derive", decision: "no_pointer", log};
@@ -225,11 +248,12 @@ function history(store, branch, limit = 500) {
      the end of its own forecast's valid window;
    - a tag never pointed to (refused or abandoned candidate): kept minMs after its commit for audit, then deleted.
    An invalid or missing current pointer deletes nothing. */
-function retentionPlan(store, branch, now, minMs = DAY) {
+function retentionPlan(store, tgt, now, minMs = DAY) {
+  const {branch, ns} = target(tgt);
   const cur = readPointer(store, store.head(branch));
-  if (!cur || cur.invalid) return {keep: store.tags(TAGS).map(t => ({...t, why: "no valid pointer: nothing deleted"})), delete: []};
+  if (!cur || cur.invalid) return {keep: store.tags(ns).map(t => ({...t, why: "no valid pointer: nothing deleted"})), delete: []};
   const hist = history(store, branch), keep = [], del = [];
-  for (const t of store.tags(TAGS)) {
+  for (const t of store.tags(ns)) {
     if (t.sha === cur.feed_commit) { keep.push({...t, why: "current target"}); continue; }
     const i = hist.findIndex(h => h.feed_commit === t.sha);
     let until;
@@ -245,9 +269,39 @@ function retentionPlan(store, branch, now, minMs = DAY) {
 }
 
 /* Applies a retention plan through guardedDelete (each deletion re-checks the pointer and is conditional). */
-function prune(store, branch, now, minMs = DAY) {
-  const plan = retentionPlan(store, branch, now, minMs);
-  return plan.delete.map(t => ({name: t.name, ...guardedDelete(store, branch, t.name, t.sha, {retired: true})}));
+function prune(store, tgt, now, minMs = DAY) {        // NOT part of the trial (retention there is plan-only)
+  const plan = retentionPlan(store, tgt, now, minMs);
+  return plan.delete.map(t => ({name: t.name, ...guardedDelete(store, tgt, t.name, t.sha, {retired: true})}));
+}
+
+/* Audit: is the current pointer's target reachable through its own generation tag in this namespace? A process that
+   stops between a delete and its repair, or a failed post-publish tag check, leaves exactly this defect. */
+function audit(store, tgt) {
+  const {branch, ns} = target(tgt);
+  const cur = readPointer(store, store.head(branch));
+  if (!cur) return {ok: true, issues: [], note: "no pointer"};
+  if (cur.invalid) return {ok: false, issues: ["pointer_invalid"]};
+  const tag = tagName({cycle: cur.cycle, revision: cur.revision}, ns), sha = store.tagGet(tag);
+  if (sha === cur.feed_commit) return {ok: true, issues: [], tag};
+  return {ok: false, issues: [sha === null ? "current_target_untagged" : "current_tag_names_other_commit"], tag, tagSha: sha, target: cur.feed_commit};
+}
+/* Repair: re-create the current target's tag, create-only. Never moves or deletes an existing tag. */
+function repairTag(store, tgt) {
+  const a = audit(store, tgt);
+  if (a.ok || a.issues[0] !== "current_target_untagged") return {repaired: false, audit: a};
+  return {repaired: store.tagCreate(a.tag, a.target), audit: a, after: audit(store, tgt)};
+}
+
+/* Write scope: wraps a store so that every ref write outside {branch, ns} throws before it reaches the remote. The
+   trial runs only through this, so it can write exactly refs/heads/<branch> and refs/tags/<ns>*. */
+function scoped(store, tgt) {
+  const {branch, ns} = target(tgt), deny = what => { throw new Error(`write outside trial scope refused: ${what}`); };
+  const s = Object.create(store);
+  s.push = (b, e, sha) => b === branch ? store.push(b, e, sha) : deny("refs/heads/" + b);
+  s.tagCreate = (n, sha) => n.startsWith(ns) ? store.tagCreate(n, sha) : deny("refs/tags/" + n);
+  s.tagDeleteIf = (n, sha) => n.startsWith(ns) ? store.tagDeleteIf(n, sha) : deny("refs/tags/" + n);
+  s.writes = () => ["refs/heads/" + branch, "refs/tags/" + ns + "*"];
+  return s;
 }
 
 /* In-memory store (CAS pushes, tags, injectable clock, fault hooks). */
@@ -317,5 +371,5 @@ function gitStore(remote, work, clock = () => Date.now()) {
   };
 }
 
-module.exports = {publish, derive, guardedDelete, namedTargets, prune, history, retentionPlan, readPointer, memoryStore, gitStore, envFor, keyOfIndex, order, tagName,
-                  POINTER, INDEX, TAGS};
+module.exports = {publish, derive, guardedDelete, namedTargets, prune, audit, repairTag, scoped, target, history, retentionPlan,
+                  readPointer, memoryStore, gitStore, envFor, keyOfIndex, order, tagName, POINTER, INDEX, PROD, TRIAL};

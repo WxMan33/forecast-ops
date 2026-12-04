@@ -2,7 +2,7 @@
 
 **Status: proposal for review. Nothing here is active.**
 - Not changed: the live viewer, the publisher, the workflow, hosting or retention.
-- Prepared from heads-up#76 reviews 7417248703, 7417395379, 7417498310 and 7421365504 (round 7: cleanup race, R4).
+- Prepared from heads-up#76 reviews 7417248703, 7417395379, 7417498310, 7421365504 (round 7: cleanup race, R4) and 7421679887 (round 8: tag namespace, keep mode, stop-before-repair, post-publish tag check).
 - Three owner decisions are needed, separately and later: **publisher activation**, **viewer cutover** and the **retention rule** (see "Decisions").
 - Code (prototypes):
   - `tools/severe/conus-snapshot.js` (viewer);
@@ -31,23 +31,28 @@ No other reader of these paths exists on `main`, `claude/severe-phase2-training`
 - Outside those three branches, external consumers cannot be inventoried; the branch is public. Until cutover, anything outside this list is treated like R1.
 
 ## 2. Staging: no reader sees a candidate before it is validated and ordered
-1. **Stage.** Commit the candidate (feed directories replaced, pointer removed) and push it **only to its generation tag**, `severe-conus/gen/<cycle>-r<revision>`.
+1. **Stage.** Commit the candidate (feed directories replaced, pointer removed) and push it **only to its generation tag**, `<ns><cycle>-r<revision>`.
+   - Every entry point (publish, derive, recovery, retention, audit) takes an **explicit target `{branch, ns}`**; there is no default. Production would be `{claude/severe-conus-preview, severe-conus/gen/}`, the trial `{claude/severe-conus-pointer-trial, severe-conus-trial/gen/}`. A call without both is refused.
    - The feed branch is not touched, so none of R1–R7 can see it.
    - The tag is create-only:
      - it already exists with identical feed bytes → an identical retry, reuse it;
      - it exists with different bytes → refused (`revision_taken`). A revision number is never reused.
-2. **Read back pinned** at the tag commit with the viewer's own `loadAt()` (hashes, identity, strict times, manifest ↔ case ↔ contours). On any failure the run stops; a tag **this run created** is removed only through `guardedDelete()` (§2a).
+2. **Read back pinned** at the tag commit with the viewer's own `loadAt()` (hashes, identity, strict times, manifest ↔ case ↔ contours). On any failure the run stops.
+   - **Default cleanup is `keep`: the failed candidate's tag stays.** It is a never-pointed tag, which retention plans for (§4). Nothing is deleted, so no named generation can lose its tag if a process stops.
+   - Consequence (tested): the failed candidate holds its revision number; the corrected rebuild of that cycle is published as the next revision.
+   - `cleanup: "guarded"` (§2a) remains as an option. It is **not** used by the trial and would need its own review before any active deletion.
 3. **Order** against the pointer at the **current** branch head (§3).
 4. **Publish** one branch commit:
    - the validated feed bytes, so branch-raw readers R1–R4 get only validated content;
    - plus `latest-ref.json` naming the tag commit;
    - pushed with compare-and-swap. If the branch moved, go back to 3 (bounded, 3 attempts), then fail with an error.
-   - Immediately before and after the push, the generation tag must name the target (`ensureTag`). Missing → re-created create-only at the same commit and logged. Naming another commit → fail (`tag_moved`).
+   - Immediately before and after the push, the generation tag must name the target (`ensureTag`). Missing → re-created create-only at the same commit and logged. Naming another commit before the push → fail (`tag_moved`).
+   - **The pointer push succeeded but the tag check after it fails** (the tag names another commit, or the check itself errors): the result is `published_tag_check_failed` with `branchChanged: true`, `recoveryNeeded: true`, the new pointer commit and an `::error::`. Recovery is `audit()` then `repairTag()`. `repairTag` only re-creates a missing tag (create-only); it never moves or deletes one, so a tag naming another commit needs a person.
 
 **Tested on both stores:** every rejected candidate is absent from **every** commit of the branch history.
 - Read-back failure, older cycle, revision clash, overlap loser, failed pointer push, stopped on an invalid pointer.
 
-### 2a. Tag cleanup never removes a named generation (identical-retry race)
+### 2a. Optional guarded cleanup, and why the trial keeps tags instead (identical-retry race)
 The race: writer A stages tag T, and its read-back fails transiently. Writer B, the identical retry, finds T with identical bytes, reuses it, reads back fine and publishes a pointer naming T. A's cleanup must not then delete T.
 
 `guardedDelete(store, branch, tag, sha)` is the only way a tag is ever removed (read-back cleanup and the pruner):
@@ -69,7 +74,13 @@ Tested on the in-memory store **and** on a real bare git remote (`git fsck` clea
 | C5 | Current pointer invalid | Cleanup deletes nothing |
 | Pruner | A retired target is pointed to again between the check and the delete | Re-created at once (`restored: true`) |
 
-**Remaining window (C2/C3):** for the moment between A's delete and B's re-create, T is absent. The commit object stays on the remote (B's clone fetched it with the tags before staging, and B pushes it back), but whether GitHub raw serves an untagged commit in that moment is unmeasured. The hosted plan covers it (H9). A writer that must not have this window can skip read-back cleanup entirely and leave never-pointed tags to the pruner (24 h); that is a one-line option, not built.
+**Why guarded cleanup is not enough on its own.** Its repairs need the process to survive. Two stop-before-repair fixtures (both stores) show the defect it can leave:
+- **S1:** guarded cleanup checks, B publishes the generation, the cleanup deletes, and the process dies before its re-check → the pointer names a target with no tag.
+- **S2:** a publisher dies after its pointer push, before its post-push tag check, after a concurrent delete → same defect. The run never returns.
+- In both, `audit()` reports `current_target_untagged` and `repairTag()` restores the tag.
+- In **keep** mode the same interleaving never attempts a delete (asserted: 0 delete calls), so the defect cannot arise from cleanup.
+
+Hence: the trial uses `keep` and retention is plan-only. Active deletion (guarded cleanup or the pruner) is a later, separate proposal; it would carry the S1/S2 fixtures and an `audit()` after every run. With no cleanup path in the trial there is no reader-visible gap to measure, so round 7's gap measurement is dropped; H9 is now the post-publish tag-check step.
 
 **Phases:**
 - Phase 1 (publisher activation) protects R1–R4 from rejected payloads. R1's per-path CDN skew remains.
@@ -132,7 +143,8 @@ Generation tags are what keep target commits reachable. The branch only holds th
   - `retired_at` is the time of the branch commit whose pointer replaced it, from pointer history.
 - **A tag never pointed to** (refused or abandoned candidate): kept 24 h for audit, then deleted.
 - **An invalid or missing current pointer: nothing is deleted.**
-- Branch history is never rewritten. Tags are deleted only through `guardedDelete()`: `prune()` applies the plan with it, and read-back cleanup uses it (§2a).
+- Branch history is never rewritten. Tags could be deleted only through `guardedDelete()` (`prune()`, or the optional guarded cleanup).
+- **Trial: retention is plan-only.** `retentionPlan` is printed; nothing is deleted. The plan reads only the target's own namespace (tested: a seeded production namespace is never listed).
 - **Why 24 h:** a viewer holds one snapshot at a time and re-resolves the pointer at least every 5 minutes while visible. A hidden tab may hold a retired target for longer, but it shows it as expired after `valid_end`, which the rule also covers.
 
 ## 5. Surfacing a stuck feed while the forecast still expires on time
@@ -145,35 +157,46 @@ The forecast state is computed from the clock at every paint, and an edge timer 
 - **Proposed wiring (not built):** the page shows notices under the status line. The writer's `pointer_invalid` / `push_failed` / `revision_taken` exit as a failed step with `::error::`, like today's publish step.
 
 ## 6. Hosted verification plan (needs approval; nothing hosted has been run)
-- **Where:** a disposable branch pair in `WxMan33/forecast-ops`:
-  - `claude/severe-conus-pointer-trial` (feed branch);
-  - tags `severe-conus-trial/gen/*`.
-  - It never touches `claude/severe-conus-preview` or the live page.
-- **Viewer:** the prototype harness in pointer mode, pointed at the trial branch, in Chromium, on desktop and phone sizes.
-- **Every step records:** run IDs, branch and tag SHAs before and after, `ls-remote` output, raw responses with their headers and the viewer's state log.
+**Exact refs the trial writer can write** (`scoped(store, TRIAL).writes()`, tested):
+- `refs/heads/claude/severe-conus-pointer-trial`
+- `refs/tags/severe-conus-trial/gen/*`
+
+Any other ref write through the scoped store throws before it reaches the remote (tested for the production branch and a production tag). Every writer call also names `{branch, ns}` explicitly.
+
+**Harness (needs approval with the trial):** the jobs must run from a workflow file. Proposal: one push-triggered workflow on a separate control branch, `claude/severe-conus-pointer-trial-harness`, created by an approved push. The writer cannot write that ref. The workflow's token has `contents: write`, which GitHub does not narrow to these refs, so the scoped store is the enforcement, checked by H0/H10.
+
+**Never touched:** `claude/severe-conus-preview`, `severe-conus/gen/*`, `main`, the research branch, the live page, any workflow on `main`.
+
+**Tested offline, both stores:** a disposable repository is seeded with the production branch and namespace (three generations, including a newer Dec 9). Trial publish, a failed read-back (tag kept), recovery after a corrupted trial pointer, the retention plan and the audit all run through the scoped store. The production refs are byte-identical before and after (`for-each-ref` on the git remote). Recovery picks the trial's last good generation (Dec 4), not production's newer Dec 9, which a namespace leak would have picked and then refused the Dec 6 candidate.
+
+**Viewer:** the prototype harness in pointer mode, pointed at the trial branch, in Chromium, at desktop and phone sizes.
+**Every step records:** run IDs, `ls-remote` of all refs before and after, raw responses with headers, and the viewer's state log.
 
 | Step | Action | Pass criteria |
 |---|---|---|
-| H1 | Publish a known-good generation (copied from the current preview feed) | Tag created; branch commit carries the same bytes plus the pointer; the viewer installs it with 6 requests and 0 API requests |
-| H2 | **Failed pointer push:** run the writer with a concurrent foreign push before each CAS (a second job pushing a dummy commit) | Writer exits `push_failed` with `::error::`; no branch commit carries the candidate's index; the viewer stays on H1 |
-| H3 | **Overlapping publishers:** two jobs at once, cycle C revision 0 and revision 1 | Exactly one pointer move to r1. The r0 job ends `older_than_pointer` (or publishes first and is then superseded by r1). The pointer never goes back |
-| H4 | **Lagging pointer:** publish H5's feed commit, then hold the pointer commit for 10 min (two-step run with a pause) | Viewer reports `unchanged` and stays on the previous generation throughout. When the pointer lands, it installs within one poll plus the raw cache delay, which is **measured** here |
-| H5 | Read-back failure (candidate with mismatched contours) | Tag deleted, branch unchanged, `::error::` |
-| H6 | Invalid pointer committed by hand, then a normal run | Writer stops `pointer_invalid`; the viewer shows `feed_invalid` after 3 polls and still expires on time; the recovery run restores the pointer |
-| H7 | Raw CDN freshness | For each pointer move, time from push until branch raw serves the new pointer, sampled from 2 networks. Reported as an observed range, not a ceiling |
-| H8 | Retention dry run | `retentionPlan` printed against the trial tags; deletion only after review |
-| H9 | Identical-retry cleanup race (C2 interleaving, two jobs with a pause) | B's pointer and tag agree at the end; `guardedDelete` conditional push refused when the tag moved; pinned raw reads of the target sampled during the delete-to-recreate gap (measured, not assumed) |
+| H0 | Before anything: `git ls-remote` of the whole repository | Snapshot of every non-trial ref |
+| H1 | Publish a known-good generation (copied from the current preview feed) | Tag created under `severe-conus-trial/gen/`; branch commit carries the same bytes plus the pointer; the viewer installs it with 6 requests and 0 API requests; `audit` clean |
+| H2 | **Failed pointer push:** a concurrent foreign push to the trial branch before each CAS | `push_failed` with `::error::`; no branch commit carries the candidate's index; the viewer stays on H1 |
+| H3 | **Overlapping publishers:** two jobs at once, cycle C r0 and r1 | Exactly one pointer move to r1; r0 ends `older_than_pointer` (or is superseded); the pointer never goes back |
+| H4 | **Lagging pointer:** hold the pointer commit 10 min after staging | Viewer stays `unchanged` on the previous generation; installs within one poll plus the raw delay once the pointer lands (**measured**) |
+| H5 | Read-back failure (mismatched contours) | **Tag kept** (keep mode); branch unchanged; `::error::`; the corrected rebuild publishes as the next revision |
+| H6 | Invalid trial pointer committed through the scoped store, then a normal run, then `recover: true` | `pointer_invalid`; the viewer shows `feed_invalid` after 3 polls and still expires on time; recovery orders against the trial's last good generation |
+| H7 | Raw CDN freshness | Push-to-served time for each pointer move, from 2 networks; an observed range, not a ceiling |
+| H8 | Retention plan only | `retentionPlan(TRIAL)` printed; **nothing deleted** |
+| H9 | **Post-publish tag check fails:** a step moves the trial tag right after the pointer push | `published_tag_check_failed`, `branchChanged`, `recoveryNeeded`, `::error::`; `audit` flags it; `repairTag` refuses to move it |
+| H10 | After everything: `git ls-remote` again | Every non-trial ref identical to H0 |
 
-Rollback: delete the trial branch and tags. Nothing else is touched.
+Rollback: delete `claude/severe-conus-pointer-trial`, `refs/tags/severe-conus-trial/gen/*` and the harness branch. Nothing else exists to undo.
 
 ## 7. Decisions (separate, owner-only, later)
 1. **Publisher activation:** replace the `build` job's push with the staged writer, add `revision` to the producer, and remove the `reports` job's branch push (R4, §3a). Phase 1.
 2. **Viewer cutover:** switch R1 to pointer mode (`refSource: 'pointer'`). The per-tab GitHub API mode stays harness-only; it would need a documented request budget across viewers on one network.
-3. **Retention:** adopt §4 (tag protection and pruning job), or a different window.
+3. **Retention:** adopt §4 (tag protection and pruning job), or a different window. Active deletion (pruner or guarded cleanup) would come with its own review, carrying the stop-before-repair fixtures (§2a).
 
 ## Not claimed
 - Nothing hosted has been run. Raw CDN freshness and limits are unmeasured.
 - The git store is tested on a local bare repository standing in for GitHub; GitHub-specific behaviour (tag protection rules, raw caching of new tags) is covered only by the hosted plan.
 - External consumers beyond the three searched branches are unknown.
-- The delete-to-recreate gap in §2a is not measured on GitHub.
+- Guarded cleanup and pruning are prototypes only; the trial does not use them.
+- The harness workflow and its control branch are a proposal; GitHub's token scope is not narrowed to the trial refs (the scoped store and H0/H10 are the check).
 - `derive()` and the R4 change are not wired to the Python producer.
