@@ -48,7 +48,7 @@
   const WLEVEL_LABEL = { WWA: "Any winter weather", MINOR: "Minor", MODERATE: "Moderate", MAJOR: "Major", EXTREME: "Extreme" };
   const empty = { type: "FeatureCollection", features: [] };
 
-  const S = { air: [], ap: null, layers: { severe: false, flood: false, winter: false, heat: false, wind: false, fire: false, smoke: false, tropical: false, coastal: false, aviation: false }, en: { on: false, at: 0, alt: null, age: 2 }, av: { apt: true, pireps: true, adv: true }, gtg: { on: false, fh: 0, ft: 30000, cls: "medium" }, ifi: { on: false, field: "prob", src: null, cyc: null }, route: null, fit: null, rx: false, fday: 1, wlevel: "MINOR", wwin: null, radar: false, obs: false, hl: { rainIn: 1, heatF: 90 }, rain: { obs: false, fcst: false, win: 24, per: "auto" }, auto: false, autoAdded: {}, autoNeed: null, gaugeWhy: null, pin: true, counties: true, scenario: "live", venueKey: "inside", liveVenue: "fp", entryVenue: null, view: "active", scope: "national", sel: null, hover: null, point: null, model: false, hazard: "tornado", ctx: true, sheet: "open" };
+  const S = { wlabels: "compact", air: [], ap: null, layers: { severe: false, flood: false, winter: false, heat: false, wind: false, fire: false, smoke: false, tropical: false, coastal: false, aviation: false }, en: { on: false, at: 0, alt: null, age: 2 }, av: { apt: true, pireps: true, adv: true }, gtg: { on: false, fh: 0, ft: 30000, cls: "medium" }, ifi: { on: false, field: "prob", src: null, cyc: null }, route: null, fit: null, rx: false, fday: 1, wlevel: "MINOR", wwin: null, radar: false, obs: false, hl: { rainIn: 1, heatF: 90 }, rain: { obs: false, fcst: false, win: 24, per: "auto" }, auto: false, autoAdded: {}, autoNeed: null, gaugeWhy: null, pin: true, counties: true, scenario: "live", venueKey: "inside", liveVenue: "fp", entryVenue: null, view: "active", scope: "national", sel: null, hover: null, point: null, model: false, hazard: "tornado", ctx: true, sheet: "open" };
   let framedAp = false, framedSel = false, mapLoaded = false; // Planner airport "View on map": framed once
   let data, now, venue, map, ready = false, liveReady = false, meshes = new Map(), tzCache = {}, marker, grid = null, mesh = null, mask = null, gridLoading = null, hull = null;
   const phone = () => matchMedia("(max-width: 760px)").matches;
@@ -1108,7 +1108,8 @@
     // at any zoom; other warnings from regional zoom (5.5); advisories when zoomed in (6.5)
     const siteIds = new Set(((siteAssess() || { at: [] }).at || []).map((x) => x.p.id));
     for (const p of act) if (p.kind === "warning" || p.kind === "advisory") { const site = siteIds.has(p.id), urgent = site || isTor(p) || !!p.impact || URGENT.test(p.event || "");
-      labels.push({ p, text: (later(p) ? "FROM " + t(p.issued).replace(/:00 /, " ").replace(/ [A-Z]{3,4}$/, "") + " · " : day ? "ACTIVE NOW · " : "") + labelText(p), size: site ? 14 : 13, rank: site ? -1 : isTor(p) || p.impact ? 0 : urgent ? 1 : p.kind === "warning" ? 2 : 3, lk: site || isTor(p) || p.impact ? "urgent" : p.kind === "warning" ? "more" : "adv", tc: c.halo, hc: colorOf(p) }); } // national zoom names only the site's, tornado and impact-based warnings; the rest from regional zoom (their dots stay)
+      const sel = p.id === S.sel; if (p.kind === "warning" && S.wlabels === "off") continue; // Off: no warning text on the map (the area, its marker and taps stay)
+      labels.push({ p, text: (later(p) ? "FROM " + t(p.issued).replace(/:00 /, " ").replace(/ [A-Z]{3,4}$/, "") + " · " : day ? "ACTIVE NOW · " : "") + labelText(p, sel), size: site || sel ? 14 : 13, rank: sel ? -2 : site ? -1 : isTor(p) || p.impact ? 0 : urgent ? 1 : p.kind === "warning" ? 2 : 3, lk: sel || site || isTor(p) || p.impact ? "urgent" : p.kind === "warning" ? "more" : "adv", tc: c.halo, hc: colorOf(p) }); } // national zoom names only the site's, tornado and impact-based warnings; the rest from regional zoom (their dots stay)
     /* outlook labels: in the day views one per category of the filled product, on its largest area ("SLIGHT 2"); none on the outline */
     if (!day) { for (const p of ol) if (p.category !== "TSTM") labels.push({ p, text: p.category, size: 10, rank: 5, tc: c.text, hc: c.halo }); }
     else for (const p of biggestPerCategory(pri === "ero" ? el : pri === "spc" ? ol : [])) labels.push({ p, text: catWord(pri, p.category), size: 12.5, rank: 4, tc: c.text, hc: c.halo });
@@ -1173,8 +1174,15 @@
     map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: pad(), maxZoom: 6.2, duration: 0 });
   }
   function shade(hex) { if (typeof hex !== "string" || !/^#[0-9a-f]{6}$/i.test(hex)) return "#888888"; const n = parseInt(hex.slice(1), 16), f = 0.62; return "rgb(" + [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v * f)).join(",") + ")"; }
-  function labelText(p) {
+  /* warning labels on the map (owner, Dec 4: full names cluttered the radar): Compact (default) puts the NWS short form on the
+     map for exactly these event types and no other product (a watch or advisory in the same family keeps its own label);
+     Full keeps the names; Off removes the warning text from the map only: polygons, markers, taps, the venue's headline and
+     the alert list stay, with NWS's full names. A plain-text key in the legend spells each short form out. */
+  const WARN_ABBR = { "Tornado Warning": "TOR", "Severe Thunderstorm Warning": "SVR", "Flash Flood Warning": "FFW" };
+  const WL_MODES = ["compact", "full", "off"], WL_KEY = "threats_wlabels_v1";
+  function labelText(p, full) {
     const u = (unconfirmed(p) ? " (last known)" : "") + (p.geometryIncomplete && p.zoneInfo && p.zoneInfo.counties ? " (area incomplete)" : "");
+    if (p.kind === "warning" && !full && S.wlabels === "compact" && WARN_ABBR[p.event]) return WARN_ABBR[p.event] + u;
     if (p.kind === "warning") return p.event.replace(/^Severe Thunderstorm/i, "Severe T-storm").toUpperCase() + u; // the map label only; the panel keeps NWS's full name
     if (p.kind === "watch" || p.kind === "advisory") return (p.kind === "advisory" ? p.event : p.title).toUpperCase() + u;
     if (p.kind === "md") return "MD " + p.title.replace(/\D+/g, "") + (p.topicUnknown ? " · TOPIC UNAVAILABLE" : p.topic === "winter" ? " · WINTER" : p.topic === "rain" ? " · HEAVY RAIN" : "") + u;
@@ -1691,6 +1699,9 @@
       if (rows) h += `<div><div class="lg-h">Aviation</div>${rows}</div>`;
     }
     if (S.scope === "venue") h += `<div class="lg-row"><svg width="28" height="10" aria-hidden="true"><line x1="1" y1="5" x2="27" y2="5" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 3"/></svg><span>${Math.round(T.miles(T.NEAR_KM))}-mile "nearby" ring</span></div>`;
+    { const shortNow = S.wlabels === "compact" ? [...new Set(active().filter((p) => p.kind === "warning" && WARN_ABBR[p.event]).map((p) => p.event))] : [];
+      if (shortNow.length) h += `<div data-wl-key><div class="lg-h">Warning labels on the map</div><div class="lg-note">${shortNow.sort().map((ev) => `<abbr title="${esc(ev)}">${WARN_ABBR[ev]}</abbr> ${esc(ev)}`).join(" · ")}. Tap an area for NWS's full message; Layers › Warning labels switches to full names or off.</div></div>`;
+      else if (S.wlabels === "off" && active().some((p) => p.kind === "warning")) h += `<div data-wl-key><div class="lg-h">Warning labels on the map</div><div class="lg-note">Off: the warning areas are drawn without their names. Tap an area, or see the alert list, for each warning.</div></div>`; }
     $("txLegendBody").innerHTML = h;
     const rx = $("rxChk"); if (rx) rx.addEventListener("change", () => { S.rx = rx.checked; drawAll(); });
     const ctn = $("ctnChk"); if (ctn) ctn.addEventListener("change", () => { S.ctn = ctn.checked; drawAll(); });
@@ -2310,7 +2321,7 @@
     const av = { apt: S.av.apt, pireps: S.av.pireps && enOn(), adv: S.av.adv && enOn(), gtg: S.gtg.on, ifi: S.ifi.on };
     pop.querySelectorAll("input[data-av]").forEach((i) => { i.checked = !!av[i.dataset.av]; i.disabled = !S.layers.aviation; });
     $("txAvSub").classList.toggle("off", !S.layers.aviation);
-    { const pi = pop.querySelector("input[data-pin]"); if (pi) pi.checked = !!S.pin; const ci = pop.querySelector("input[data-counties]"); if (ci) ci.checked = !!S.counties;
+    { const pi = pop.querySelector("input[data-pin]"); if (pi) pi.checked = !!S.pin; const ci = pop.querySelector("input[data-counties]"); if (ci) ci.checked = !!S.counties; pop.querySelectorAll("input[data-wlabels]").forEach((r) => { r.checked = r.value === S.wlabels; });
       const oi = pop.querySelector("input[data-obs]"); if (oi) { oi.checked = !!S.obs && isLive(); oi.disabled = !isLive(); } const on = document.getElementById("txObsNote"); if (on) on.textContent = !isLive() ? "Live only" : "NWS Local Storm Reports (preliminary) · last 24 h · every 5 minutes · via Iowa Environmental Mesonet"; }
     { const live = isLive(); pop.querySelectorAll("input[data-rain]").forEach((x) => { x.checked = live && !!S.rain[x.dataset.rain]; x.disabled = !live; });
       const w = pop.querySelector("select[data-rain-win]"), pr = pop.querySelector("select[data-rain-per]"); if (w) { w.value = String(S.rain.win); w.disabled = !live; } if (pr) { pr.value = String(S.rain.per); pr.disabled = !live; }
@@ -2361,6 +2372,7 @@
     else if (i.dataset.layer) { S.auto = false; S.layers[i.dataset.layer] = i.checked; if ((!S.layers.winter && winterView()) || (!S.layers.fire && fireView())) S.view = "active"; }
     else if (i.hasAttribute("data-radar")) S.radar = i.checked;
     else if (i.hasAttribute("data-obs")) { S.obs = i.checked; try { localStorage.setItem("threats_obs", S.obs ? "1" : "0"); } catch (e) { /* not remembered */ } }
+    else if (i.hasAttribute("data-wlabels")) { if (!i.checked) return; S.wlabels = i.value; try { localStorage.setItem(WL_KEY, S.wlabels); } catch (e) { /* not remembered */ } }
     else if (i.hasAttribute("data-counties")) { S.counties = i.checked; try { localStorage.setItem("threats_counties", S.counties ? "1" : "0"); } catch (e) { /* not remembered */ } }
     else if (i.hasAttribute("data-pin")) { S.pin = i.checked; try { localStorage.setItem("threats_pin", S.pin ? "1" : "0"); } catch (e) { /* not remembered */ } if (!S.pin && S.scope === "venue") { S.scope = "national"; renderTop(); } }
     else if (i.dataset.av === "apt") S.av.apt = i.checked;
@@ -2507,6 +2519,8 @@
     { const m = /^(obs)(1|24|72)?$|^(fcst)(auto|1-3|1|2|3)?$/.exec(q.get("rain") || ""); if (m) { if (m[1]) { S.rain.obs = true; if (m[2]) S.rain.win = +m[2]; } else { S.rain.fcst = true; if (m[4]) S.rain.per = m[4]; } } }
     try { if (localStorage.getItem("threats_pin") === "0") S.pin = false; } catch (e) { /* no storage: marker shown */ }
     try { if (localStorage.getItem("threats_counties") === "0") S.counties = false; } catch (e) { /* no storage: shown */ }
+    try { const w = localStorage.getItem(WL_KEY); if (WL_MODES.includes(w)) S.wlabels = w; } catch (e) { /* no storage: compact */ }
+    if (WL_MODES.includes(q.get("wlabels"))) S.wlabels = q.get("wlabels"); // a link beats this device's choice
     try { if (localStorage.getItem("threats_obs") === "1") S.obs = true; } catch (e) { /* no storage: off */ }
     if (q.get("counties") === "0") S.counties = false; else if (q.get("counties") === "1") S.counties = true;
     if (q.get("pin") === "0") S.pin = false; else if (q.get("pin") === "1" || q.get("scope") === "venue") S.pin = true;

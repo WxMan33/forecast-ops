@@ -136,6 +136,7 @@
             </fieldset>
             <fieldset class="tx-lyrfs"><legend>On the map</legend>
               <label class="tx-lt"><input type="checkbox" data-obs><span class="tx-ltn">Observed reports</span><span class="tx-ltnote" id="txObsNote">NWS Local Storm Reports (preliminary) · last 24 h · every 5 minutes · via Iowa Environmental Mesonet</span></label>
+              <div class="tx-lt tx-radmode" id="txWarnLabels" role="radiogroup" aria-label="Warning labels on the map"><span class="tx-ltn">Warning labels</span><span class="tx-seg"><label><input type="radio" name="txWarnLabels" value="compact" data-wlabels checked><span>Compact</span></label><label><input type="radio" name="txWarnLabels" value="full" data-wlabels><span>Full</span></label><label><input type="radio" name="txWarnLabels" value="off" data-wlabels><span>Off</span></label></span><span class="tx-ltnote">Compact: TOR, SVR, FFW on the map (key in the legend). Off hides only the map text: warning areas, taps, the alert list and the venue headline stay.</span></div>
               <label class="tx-lt"><input type="checkbox" data-counties><span class="tx-ltn">County lines</span><span class="tx-ltnote">from regional zoom; names when zoomed in (US Census)</span></label>
               <label class="tx-lt"><input type="checkbox" data-pin><span class="tx-ltn">Venue marker</span><span class="tx-ltnote">the venue's pin, label and 15-mile ring; off for just the map</span></label>
             </fieldset>
@@ -200,7 +201,7 @@
 <script src="assets/threats-outlook.js?v=dd1a2688a3"></script>
 <script src="assets/threats-radar.js?v=7a32bc1cd8"></script>
 <script src="assets/threats-live.js?v=870a44dc05"></script>
-<script src="assets/threats.js?v=6df12d1098"></script>
+<script src="assets/threats.js?v=656c1943f8"></script>
 <!-- the layout prototype (heads-up#76), loaded only with ?ui=compact; kept here so its address carries a content stamp -->
 <template id="txUx2Src"><script src="assets/threats-ux2.js?v=1c2504d996"></script></template>
 </body>
