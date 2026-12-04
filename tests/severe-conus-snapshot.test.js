@@ -148,7 +148,8 @@ const envOf = (net, state) => ({get: net.get, sha256: async b => sha(b), now: ()
   eq(R({"retry-after": "120", "x-ratelimit-reset": String(now0 / 1e3 + 900)}), now0 + 900e3, "both: later reset wins");
   eq(R({"retry-after": "7200", "x-ratelimit-reset": String(now0 / 1e3 + 900)}), now0 + 7200e3, "both: later Retry-After wins");
   for (const h of [{}, {"retry-after": "-5"}, {"retry-after": "1.5"}, {"retry-after": "soon"}, {"retry-after": "0"},
-                   {"x-ratelimit-reset": String(now0 / 1e3 - 10)}, {"x-ratelimit-reset": "abc"}, {"retry-after": "Thu, 01 Jan 1970 00:00:00 GMT"}])
+                   {"x-ratelimit-reset": String(now0 / 1e3 - 10)}, {"x-ratelimit-reset": "abc"}, {"retry-after": "Thu, 01 Jan 1970 00:00:00 GMT"},
+                   {"retry-after": "9".repeat(400)}, {"x-ratelimit-reset": "9".repeat(400)}, {"retry-after": "Fri, 04 Dec 275760 18:30:00 GMT"}])
     eq(R(h), null, `unusable deadline ignored: ${JSON.stringify(h)}`);
 
   /* 9. Generation metadata: missing/invalid built_at makes the candidate invalid; equal built_at decided by index bytes. */
@@ -166,12 +167,72 @@ const envOf = (net, state) => ({get: net.get, sha256: async b => sha(b), now: ()
   state.commits[gDiff.sha] = gDiff; const ld = await S.loadAt(CFG, env, gDiff.sha);
   const gOld = generation("08", {builtAt: "2026-12-08T15:19:59+00:00"}); state.commits[gOld.sha] = gOld;
   const lo = await S.loadAt(CFG, env, gOld.sha);
-  eq(S.compareGeneration(lc, la), "same", "equal built_at, identical index bytes, other ref -> same");
+  eq(S.compareGeneration(lc, la), "conflict", "equal built_at, identical index bytes, other ref -> conflict (index does not cover contours)");
   const ldMod = {...ld, index: ld.index, index_sha256: "e".repeat(64)};
   eq(S.compareGeneration(ldMod, la), "conflict", "equal built_at, different index -> conflict");
   eq(S.compareGeneration(lo, la), "older", "earlier built_at -> older");
   eq(S.compareGeneration(la, lo), "newer", "later built_at -> newer");
   eq(S.compareGeneration(la, null), "newer", "nothing installed -> newer");
+
+  eq(R({"retry-after": "9".repeat(9)}), now0 + 24 * 3600e3, "finite but absurd deadline honoured only up to 24 h");
+  eq(R({"retry-after": "9".repeat(400), "x-ratelimit-reset": String(now0 / 1e3 + 900)}), now0 + 900e3, "Infinity ignored, finite reset kept");
+
+  /* 10. Strict ISO: impossible calendar dates and other normalised forms are rejected. */
+  for (const v of ["2026-02-30T12:00:00+00:00", "2026-02-29T00:00:00Z", "2026-04-31T00:00:00Z", "2026-13-01T00:00:00Z",
+                   "2026-12-04T24:00:00Z", "2026-12-04T23:60:00Z", "2026-12-04T23:59:60Z", "2026-12-04T12:00:00+15:00",
+                   "2026-12-04T12:00:00", "2026-12-04", " 2026-12-04T12:00:00Z", 1796428800000, null])
+    eq(S.isoMs(v), NaN, `isoMs rejects ${JSON.stringify(v)}`);
+  eq(S.isoMs("2028-02-29T00:00:00Z"), Date.parse("2028-02-29T00:00:00Z"), "leap day accepted");
+  eq(S.isoMs("2026-12-04T15:24:32.043313+00:00"), Date.parse("2026-12-04T15:24:32.043Z"), "real feed built_at accepted");
+  const gImp = generation("08", {builtAt: "2026-02-30T15:20:00+00:00"}); state.commits[gImp.sha] = gImp; state.head = gImp;
+  r = await S.refresh(CFG, env, snap); eq([r.outcome, r.reason.code], ["retained", "invalid"], "built_at 2026-02-30 -> invalid");
+  const gImpCase = generation("08", {payload: {id: "current-2026-12-08", day: 2, model_init_time: "2026-02-30T12:00:00+00:00",
+    valid_start: "2026-12-09T12:00:00+00:00", valid_end: "2026-12-10T12:00:00+00:00"}});
+  state.commits[gImpCase.sha] = gImpCase; state.head = gImpCase;
+  r = await S.refresh(CFG, env, snap); eq([r.outcome, r.reason.code], ["retained", "identity"], "payload init 2026-02-30 -> rejected");
+
+  /* 11. Pointer source (proposed): pinned reads at the named commit, index must match the pointer. */
+  const PCFG = {...CFG, refSource: "pointer"}, PTR = B + "latest-ref.json";
+  const ptr = (g, o = {}) => enc({schema: "severe-conus-pointer/1", feed_commit: g.sha,
+    built_at: JSON.parse(new TextDecoder().decode(g.files[B + "index.json"])).built_at,
+    index_sha256: require("crypto").createHash("sha256").update(g.files[B + "index.json"]).digest("hex"), ...o});
+  const pstate = {now: H("2026-12-04T15:30:00Z"), files: {}, commits: state.commits, cacheAt: null};
+  const pget = async (url, h) => {
+    const pre = `https://raw.githubusercontent.com/${CFG.owner}/${CFG.repo}/`, rest = url.slice(pre.length);
+    if (rest === `${CFG.branch}/${PTR}`) return pstate.ptr === undefined ? {status: 404, bytes: enc("")} : {status: pstate.ptrStatus || 200, bytes: pstate.ptr};
+    ok(!rest.startsWith(CFG.branch + "/"), "pointer mode reads only the pointer from the branch");
+    const i = rest.indexOf("/"), g = state.commits[rest.slice(0, i)], b = g && g.files[rest.slice(i + 1)];
+    return b ? {status: 200, bytes: b} : {status: 404, bytes: enc("")};
+  };
+  const penv = {get: pget, sha256: async b => sha(b), now: () => pstate.now};
+  state.commits[g4.sha] = g4;
+  pstate.ptr = ptr(g4); r = await S.refresh(PCFG, penv, null);
+  eq([r.outcome, r.snapshot.ref, r.requests], ["replaced", g4.sha, 6], "pointer: pinned load of the named feed commit");
+  const p4 = r.snapshot;
+  // Pointer lags: a newer feed commit exists but the pointer still names Dec 4 -> unchanged, coherent.
+  const g5 = generation("05"); state.commits[g5.sha] = g5;
+  r = await S.refresh(PCFG, penv, p4); eq([r.outcome, r.requests], ["unchanged", 1], "pointer lagging after a new feed commit: unchanged, 1 request");
+  // Pointer fails: 404, 503, malformed variants -> retained, nothing else fetched.
+  for (const [k, body, status] of [["404", undefined, 0], ["503", ptr(g5), 503], ["not json", enc("<html>"), 0],
+      ["extra key", ptr(g5, {x: 1}), 0], ["bad sha", ptr(g5, {feed_commit: "XYZ"}), 0], ["bad hash", ptr(g5, {index_sha256: "0"}), 0],
+      ["impossible date", ptr(g5, {built_at: "2026-02-30T00:00:00Z"}), 0], ["oversized", enc(" ".repeat(1100)), 0]]) {
+    pstate.ptr = body; pstate.ptrStatus = status;
+    r = await S.refresh(PCFG, penv, p4);
+    eq([r.outcome, r.requests, r.snapshot === p4], ["retained", 1, true], `pointer ${k}: retained, nothing else fetched`);
+  }
+  pstate.ptrStatus = 0;
+  // Pointer names a commit whose index is not the one it describes -> pointer_mismatch, retained.
+  pstate.ptr = ptr(g5, {index_sha256: "1".repeat(64)}); r = await S.refresh(PCFG, penv, p4);
+  eq([r.outcome, r.reason.code], ["retained", "pointer_mismatch"], "pointer hash != index at that commit: rejected");
+  pstate.ptr = ptr(g5, {built_at: "2026-12-05T15:20:01+00:00"}); r = await S.refresh(PCFG, penv, p4);
+  eq([r.outcome, r.reason.code], ["retained", "pointer_mismatch"], "pointer built_at != index at that commit: rejected");
+  pstate.ptr = ptr({sha: "9".repeat(40), files: g5.files}); r = await S.refresh(PCFG, penv, p4);
+  eq([r.outcome, r.reason.code], ["retained", "missing"], "pointer names a commit that does not exist: rejected");
+  pstate.ptr = ptr(g5); r = await S.refresh(PCFG, penv, p4);
+  eq([r.outcome, r.snapshot.ref], ["replaced", g5.sha], "pointer advances: Dec 5 installed");
+  // Expiry is the same in pointer mode: a pointer stuck on Dec 4 past valid_end -> expired.
+  pstate.ptr = ptr(g4); r = await S.refresh(PCFG, penv, p4);
+  eq(S.presentation(r, H("2026-12-06T12:00:00Z")).state, "expired", "pointer stuck past valid_end: expired");
 
   console.log(`ok - ${n} checks`);
 })().catch(e => { console.error(e); process.exit(1); });

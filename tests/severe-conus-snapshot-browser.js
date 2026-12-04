@@ -9,6 +9,7 @@ const MOD = fs.readFileSync(path.join(__dirname, "../tools/severe/conus-snapshot
 const API = "https://api.github.com/repos/WxMan33/forecast-ops/commits/claude%2Fsevere-conus-preview";
 const RAW = "https://raw.githubusercontent.com/WxMan33/forecast-ops/";
 let n = 0;
+const ok_ = (v, m) => { assert.ok(v, m); n++; console.log("ok -", m); };
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); n++; console.log("ok -", m); };
 const H = s => Date.parse(s), S = 1e3, M = 60e3;
 
@@ -20,7 +21,8 @@ const env = {now: () => Date.now(), sha256: async b => hex(await crypto.subtle.d
     return {status: r.status, bytes: new Uint8Array(await r.arrayBuffer()),
       headers: {"retry-after": r.headers.get("retry-after"), "x-ratelimit-reset": r.headers.get("x-ratelimit-reset")}}; }};
 window.renders = []; window.refAt = [];
-const ctl = window.ctl = SevereConusSnapshot.controller({owner: "WxMan33", repo: "forecast-ops", branch: "claude/severe-conus-preview"}, env, {
+const ctl = window.ctl = SevereConusSnapshot.controller({owner: "WxMan33", repo: "forecast-ops", branch: "claude/severe-conus-preview",
+  refSource: location.hash === "#pointer" ? "pointer" : "api"}, env, {
   render(p, shown) {
     document.body.dataset.state = p.state; document.getElementById("label").textContent = p.label;
     const c = document.getElementById("contours");
@@ -41,19 +43,27 @@ document.addEventListener("visibilitychange", () => ctl.visibility(document.hidd
   const G = {}; for (const d of ["04", "05", "06"]) G[d] = generation(d);
   G.bad = generation("07", {dropContours: true});
   const net = {head: G["04"], commits: Object.fromEntries(Object.values(G).map(g => [g.sha, g])), api: 0, raw: 0,
-               holds: [], refBody: null, refStatus: 0, refHeaders: {}, rawDown: false};
+               holds: [], refBody: null, ptrReq: 0, pointer: null, ptrStatus: 0, refStatus: 0, refHeaders: {}, rawDown: false};
   const hold = match => { let open; const p = new Promise(r => { open = r; }); net.holds.push({match, p}); return open; };
   page.on("pageerror", e => { throw e; });
   await page.route("https://fixture.test/**", r => r.fulfill({contentType: "text/html", body: HARNESS}));
   await page.route("https://api.github.com/**", async r => {
-    net.api++; const head = net.head;
+    net.api++; const head = net.head, status = net.refStatus, hdrs = net.refHeaders, body = net.refBody ?? head.sha;  // as of arrival
+    const once = net.holds.find(h => h.match === "ref-next" && !h.taken); if (once) { once.taken = true; await once.p; }
     for (const h of net.holds.filter(h => h.match === "ref")) await h.p;
     const cors = {"access-control-allow-origin": "*", "access-control-expose-headers": "Retry-After, X-RateLimit-Reset"};
-    if (net.refStatus) return r.fulfill({status: net.refStatus, headers: {...cors, ...net.refHeaders}, body: "{}"});
-    r.fulfill({status: 200, headers: cors, body: net.refBody ?? head.sha});
+    if (status) return r.fulfill({status, headers: {...cors, ...hdrs}, body: "{}"});
+    r.fulfill({status: 200, headers: cors, body});
   });
   await page.route(RAW + "**", async r => {
-    net.raw++; const rest = r.request().url().slice(RAW.length), i = rest.indexOf("/"), c = rest.slice(0, i), p = rest.slice(i + 1);
+    const rest = r.request().url().slice(RAW.length);
+    if (rest.startsWith("claude/severe-conus-preview/")) {               // branch raw: only the pointer file is served
+      net.ptrReq++; const body = net.pointer, st = net.ptrStatus;
+      for (const h of net.holds.filter(h => h.match === "pointer")) await h.p;
+      const cors = {"access-control-allow-origin": "*"};
+      return r.fulfill(st || body == null ? {status: st || 404, headers: cors, body: ""} : {status: 200, headers: cors, body: Buffer.from(body)});
+    }
+    net.raw++; const i = rest.indexOf("/"), c = rest.slice(0, i), p = rest.slice(i + 1);
     for (const h of net.holds.filter(h => h.match === c)) await h.p;
     const cors = {"access-control-allow-origin": "*"};
     if (net.rawDown) return r.fulfill({status: 503, headers: cors, body: ""});
@@ -193,11 +203,18 @@ document.addEventListener("visibilitychange", () => ctl.visibility(document.hidd
     eq([s.last.result, s.last.requests], code ? ["retained", 2] : ["skipped", 1],
        `${name}: next poll ${code ? "re-validates (failed SHAs are not remembered)" : "skips the remembered ref with 1 request"}`);
   }
+  // Equal built_at + byte-identical index.json is still a conflict: the index does not cover manifest or contours.
+  const eqIdx = gen({builtAt: "2026-12-06T16:00:00+00:00", fills: {"0.15": [[0, 0]]}});   // same index bytes, other contours
+  eq(eqIdx.files["assets/severe-conus/index.json"].join(), g6b.files["assets/severe-conus/index.json"].join(), "fixture: index bytes identical");
+  ok_(eqIdx.files["assets/severe-conus-display/manifest.json"].join() !== g6b.files["assets/severe-conus-display/manifest.json"].join(), "fixture: manifest differs");
+  net.head = eqIdx; await call("ctl.run('gen-eqidx')"); s = await until(s => idle(s) && s.last.why === "gen-eqidx", "eqidx");
+  const contoursSha = await page.evaluate(() => ctl.state().shown.snapshot.contours.fills);
+  eq([s.last.result, s.ref, s.state, JSON.stringify(contoursSha)], ["conflict", g6b.sha, "current", "{}"], "equal built_at, identical index, different contours: installed snapshot and contours stay");
   const same = {...g6b, sha: "a1".repeat(20)}; net.commits[same.sha] = same; net.head = same;
   await call("ctl.run('gen-same')"); s = await until(s => idle(s) && s.last.why === "gen-same", "same");
-  eq([s.last.result, s.ref, s.state], ["same", same.sha, "current"], "equal built_at + identical index on a new ref: adopted, still current");
+  eq([s.last.result, s.ref], ["conflict", g6b.sha], "equal built_at, fully identical files on another ref: still conflict, installed ref kept");
   await call("ctl.run('gen-same2')"); s = await until(s => idle(s) && s.last.why === "gen-same2", "same2");
-  eq([s.last.result, s.last.requests], ["unchanged", 1], "then unchanged with 1 request");
+  eq([s.last.result, s.last.requests], ["skipped", 1], "then skipped with 1 request");
 
   // 6. Expiry boundary with a request in flight: at valid_end contours and current status clear with nothing completing.
   const end = H("2026-12-08T12:00:00Z");      // Dec 6 run: valid 12-07 12Z -> 12-08 12Z
@@ -228,6 +245,61 @@ document.addEventListener("visibilitychange", () => ctl.visibility(document.hidd
   s = await st(); eq([s.state, s.case, net.api, s.inFlight], ["expired", null, 0, 0], "idle: edge timer alone clears the run at valid_end");
   const r = await page.evaluate(() => renders.filter(x => x.state === "expired")[0]);
   eq(r.t, end, "expiry painted exactly at valid_end");
+
+  // 8. A rate-limit answer from an OLDER in-flight attempt that lands after a NEWER success: display unchanged, but
+  //    the server deadline still blocks every new request until it passes.
+  const g10 = generation("10"), g11 = generation("11"); net.commits[g10.sha] = g10; net.commits[g11.sha] = g11;
+  await page.reload(); await page.clock.setSystemTime(H("2026-12-10T15:30:00Z")); net.head = g10;
+  await call("ctl.start()"); await until(s => idle(s) && s.last && s.case === g10.id, "g10");
+  const tR = await page.evaluate(() => Date.now()), resetAt = Math.floor(tR / S) + 900;
+  net.refStatus = 403; net.refHeaders = {"x-ratelimit-reset": String(resetAt)};
+  const openRl = hold("ref-next"); await call("ctl.run('old-ratelimited')"); await until(s => s.inFlight === 1, "old in flight");
+  net.refStatus = 0; net.refHeaders = {}; net.head = g11;
+  await call("ctl.run('new-ok')"); s = await until(s => s.inFlight === 1 && s.last && s.last.why === "new-ok", "new ok");
+  eq([s.last.result, s.case], ["replaced", g11.id], "newer attempt installs Dec 11");
+  openRl(); s = await until(s => idle(s) && s.log.some(l => l.why === "old-ratelimited"), "old settles");
+  const old = s.log.find(l => l.why === "old-ratelimited");
+  eq([old.result, old.code, s.case, s.state], ["superseded", "ref_rate_limited", g11.id, "current"], "late 403 from the older attempt: display unchanged");
+  eq(await page.evaluate(() => ctl.state().blockedUntil), resetAt * S, "but its server deadline is recorded");
+  await clearRefs(); await call("ctl.run('manual-after')"); await advance(5 * S);
+  eq([(await refs()).length, (await st()).last.result], [0, "deferred"], "explicit run before the deadline: deferred, no request");
+  await advance(900 * S, 30 * S);
+  rr = await refs(); eq([rr.length >= 1, Math.round(rr[0] / S)], [true, resetAt], "first request exactly at the deadline");
+  net.holds = [];
+
+  // 9. Published pointer (proposed design): pointer read from branch raw, everything else pinned at the named commit.
+  net.api = 0; net.raw = 0; net.ptrReq = 0;
+  const pIndex = g => Buffer.from(g.files["assets/severe-conus/index.json"]);
+  const pointerFor = (g, o = {}) => JSON.stringify({schema: "severe-conus-pointer/1", feed_commit: g.sha,
+    built_at: JSON.parse(pIndex(g)).built_at, index_sha256: require("crypto").createHash("sha256").update(pIndex(g)).digest("hex"), ...o});
+  const g12 = generation("12"), g13 = generation("13"); net.commits[g12.sha] = g12; net.commits[g13.sha] = g13;
+  net.pointer = pointerFor(g12); net.head = g13;                     // the API would say g13; pointer mode must not ask it
+  await page.goto("https://fixture.test/pointer#pointer");   // a new document, not a hash change await page.clock.setSystemTime(H("2026-12-12T15:40:00Z"));
+  await call("ctl.start()"); s = await until(s => idle(s) && s.last, "pointer load");
+  eq([s.case, s.ref, s.last.requests, net.api, net.ptrReq], [g12.id, g12.sha, 6, 0, 1], "pointer: pinned load at the named commit, no API request");
+  // Feed commit g13 has landed but the pointer lags (still g12): unchanged, 1 request.
+  await call("ctl.run('ptr-lag')"); s = await until(s => idle(s) && s.last.why === "ptr-lag", "lag");
+  eq([s.last.result, s.last.requests, s.case], ["unchanged", 1, g12.id], "pointer lagging after a new feed commit: unchanged, coherent Dec 12");
+  // Pointer fails after the successful feed commit: 503, then a garbled body -> retained, nothing else fetched.
+  net.ptrStatus = 503; await call("ctl.run('ptr-503')"); s = await until(s => idle(s) && s.last.why === "ptr-503", "503");
+  eq([s.last.result, s.last.code, s.last.requests, s.state], ["retained", "ref_failed", 1, "retained"], "pointer 503: prior kept, labelled retained");
+  net.ptrStatus = 0; net.pointer = '{"schema":"severe-conus-pointer/1","feed_commit":"' + g13.sha + '"}';
+  await call("ctl.run('ptr-bad')"); s = await until(s => idle(s) && s.last.why === "ptr-bad", "bad");
+  eq([s.last.code, s.last.requests, s.case], ["ref_invalid", 1, g12.id], "pointer missing fields: rejected, nothing fetched");
+  net.pointer = pointerFor(g13, {index_sha256: "2".repeat(64)});
+  await call("ctl.run('ptr-mismatch')"); s = await until(s => idle(s) && s.last.why === "ptr-mismatch", "mismatch");
+  eq([s.last.code, s.case], ["pointer_mismatch", g12.id], "pointer naming a different index than the commit holds: rejected");
+  net.pointer = pointerFor(g13);
+  await call("ctl.run('ptr-adv')"); s = await until(s => idle(s) && s.last.why === "ptr-adv", "adv");
+  eq([s.last.result, s.case, s.state], ["replaced", g13.id, "current"], "pointer advances: Dec 13 installed whole");
+  // Pointer stuck (lags) through valid_end, with the pointer request in flight: EXPIRED, contours cleared.
+  const end13 = H("2026-12-15T12:00:00Z");
+  await page.evaluate(() => setVisible(false)); await page.clock.setSystemTime(end13 - 20 * S);
+  const openP = hold("pointer"); await page.evaluate(() => setVisible(true)); await until(s => s.inFlight === 1, "ptr in flight");
+  await page.clock.runFor(21 * S);
+  s = await st(); eq([s.state, s.case, s.inFlight], ["expired", null, 1], "pointer request in flight across valid_end: EXPIRED, contours cleared");
+  openP(); net.holds = []; s = await until(s => idle(s), "ptr settle");
+  eq([s.state, s.last.result], ["expired", "unchanged"], "stale pointer answer keeps it expired");
 
   await browser.close();
   console.log(`ok - ${n} browser checks`);

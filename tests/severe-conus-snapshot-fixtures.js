@@ -13,7 +13,7 @@ function generation(day, opts = {}) {
     valid_start: `2026-12-${d1}T12:00:00+00:00`, valid_end: `2026-12-${d2}T12:00:00+00:00`, probabilities: {wind: [0.1]}});
   const psha = sha(payload);
   if (!opts.dropCase) files[B + id + ".json"] = payload;
-  const contours = enc({case_id: id, case_sha256: opts.contourCaseSha || psha, fills: {}, lines: {}});
+  const contours = enc({case_id: id, case_sha256: opts.contourCaseSha || psha, fills: opts.fills || {}, lines: {}});
   if (!opts.dropContours) files[D + id + ".json"] = contours;
   const entry = {id, file: id + ".json", sha256: opts.indexCaseSha || psha, kind: "current", label: `Current run · 2026-12-${day} 12Z`,
     model_init_time: init, valid_start: `2026-12-${d1}T12:00:00+00:00`, valid_end: `2026-12-${d2}T12:00:00+00:00`};

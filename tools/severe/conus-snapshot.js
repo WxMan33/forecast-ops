@@ -21,12 +21,14 @@
   const HEX40 = /^[0-9a-f]{40}$/, HEX64 = /^[0-9a-f]{64}$/;
   const DUE_MS = (24 + 19.25) * 3600e3; // next daily run due 19:15Z the day after init (same rule as the live viewer)
 
+  const MAX_SERVER_WAIT_MS = 24 * 3600e3; // a finite but absurd server deadline is honoured only up to 24 h
   const fail = (code, msg) => Object.assign(new Error(msg), {code});
 
   function urls(cfg) {
     const api = `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/commits/${encodeURIComponent(cfg.branch)}`;
     return {
       ref: api,
+      pointer: `https://raw.githubusercontent.com/${cfg.owner}/${cfg.repo}/${cfg.branch}/${cfg.pointerPath || 'assets/severe-conus/latest-ref.json'}`,
       file: (sha, path) => `https://raw.githubusercontent.com/${cfg.owner}/${cfg.repo}/${sha}/${path}`,
     };
   }
@@ -37,6 +39,7 @@
      else (HTML error page, JSON because the Accept header was dropped, truncated, upper-case, trailing text) is
      rejected as ref_invalid and nothing is fetched. */
   async function resolveRef(cfg, env) {
+    if (cfg.refSource === 'pointer') return resolvePointer(cfg, env);
     const r = await env.get(urls(cfg).ref, {Accept: 'application/vnd.github.sha'});
     if (r.status === 403 || r.status === 429)
       throw Object.assign(fail('ref_rate_limited', `ref lookup refused (HTTP ${r.status})`), {retryAt: retryDeadline(r.headers, env.now())});
@@ -44,38 +47,58 @@
     if (!r.bytes || r.bytes.length > 64) throw fail('ref_invalid', 'ref lookup did not return a commit SHA');
     const sha = new TextDecoder().decode(r.bytes).trim();
     if (!HEX40.test(sha)) throw fail('ref_invalid', 'ref lookup did not return a commit SHA');
-    return sha;
+    return {sha, expect: null};
+  }
+
+  /* PROPOSED published pointer (needs a publisher change; not built): after committing the feed as commit F, the
+     publisher commits ONE file naming it:
+       {"schema": "severe-conus-pointer/1", "feed_commit": F, "built_at": <index.built_at>, "index_sha256": <sha256>}
+     The pointer is read from the BRANCH raw URL (one file, so it cannot be internally mixed); everything else is
+     still read pinned at F, and loadAt() additionally requires index.json at F to match the pointer's built_at and
+     index_sha256. A pointer that lags simply names an older complete feed; any malformed pointer is rejected. */
+  async function resolvePointer(cfg, env) {
+    const r = await env.get(urls(cfg).pointer, {});
+    if (r.status === 403 || r.status === 429)
+      throw Object.assign(fail('ref_rate_limited', `pointer refused (HTTP ${r.status})`), {retryAt: retryDeadline(r.headers, env.now())});
+    if (r.status !== 200) throw fail('ref_failed', `pointer unavailable (HTTP ${r.status})`);
+    if (!r.bytes || r.bytes.length > 1024) throw fail('ref_invalid', 'pointer is not a valid pointer file');
+    let j;
+    try { j = JSON.parse(new TextDecoder().decode(r.bytes)); } catch (e) { j = null; }
+    const keys = j && typeof j === 'object' && !Array.isArray(j) ? Object.keys(j).sort().join() : '';
+    if (keys !== 'built_at,feed_commit,index_sha256,schema' || j.schema !== 'severe-conus-pointer/1'
+        || !HEX40.test(j.feed_commit) || !HEX64.test(j.index_sha256) || !Number.isFinite(isoMs(j.built_at)))
+      throw fail('ref_invalid', 'pointer is not a valid pointer file');
+    return {sha: j.feed_commit, expect: {built_at: j.built_at, index_sha256: j.index_sha256}};
   }
 
   /* Server retry deadline (epoch ms) from a 403/429, or null. Retry-After may be delta-seconds or an HTTP-date;
      X-RateLimit-Reset is epoch seconds. When both give a usable future time the LATER one wins. Unparseable,
-     negative or past values are ignored. */
+     negative, past or NON-FINITE (after conversion) values are ignored; a finite deadline more than
+     MAX_SERVER_WAIT_MS ahead is honoured only up to that bound, so no header can stop polling for good. */
   function retryDeadline(h, now) {
     h = h || {};
     const out = [];
     const ra = typeof h['retry-after'] === 'string' ? h['retry-after'].trim() : '';
-    if (/^\d+$/.test(ra)) out.push(now + Number(ra) * 1e3);
+    if (/^\d{1,9}$/.test(ra)) out.push(now + Number(ra) * 1e3);
     else if (ra && /[a-z]/i.test(ra)) { const t = Date.parse(ra); if (Number.isFinite(t)) out.push(t); }
     const rs = typeof h['x-ratelimit-reset'] === 'string' ? h['x-ratelimit-reset'].trim() : '';
-    if (/^\d+$/.test(rs)) out.push(Number(rs) * 1e3);
-    const future = out.filter(t => t > now);
-    return future.length ? Math.max(...future) : null;
+    if (/^\d{1,12}$/.test(rs)) out.push(Number(rs) * 1e3);
+    const future = out.filter(t => Number.isFinite(t) && t > now);
+    return future.length ? Math.min(Math.max(...future), now + MAX_SERVER_WAIT_MS) : null;
   }
 
   /* Generation metadata: index.built_at must be an ISO 8601 date-time WITH an explicit offset; anything else
      (missing, not a string, no offset, unparseable) makes the whole candidate invalid. */
-  const ISO_TZ = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/;
-  const builtAt = ix => (ix && typeof ix.built_at === 'string' && ISO_TZ.test(ix.built_at)) ? Date.parse(ix.built_at) : NaN;
+  const builtAt = ix => isoMs(ix && ix.built_at);
 
   /* Compare a validated candidate with the installed snapshot by generation metadata, never by ref order:
-     'newer' (built_at later), 'same' (equal built_at, identical index bytes: e.g. a later commit that only touched
-     other files), 'conflict' (equal built_at, different index), 'older' (built_at earlier). */
+     'newer' (built_at later) or 'older' (earlier). EQUAL built_at is always 'conflict', even with byte-identical
+     index.json: the index does not cover the display manifest or contours, so equality proves nothing about them.
+     Only a producer-defined revision could order equal times; the feed has none, so none is used. */
   function compareGeneration(cand, inst) {
     if (!inst) return 'newer';
     const a = builtAt(cand.index), b = builtAt(inst.index);
-    if (a > b) return 'newer';
-    if (a < b) return 'older';
-    return cand.index_sha256 === inst.index_sha256 ? 'same' : 'conflict';
+    return a > b ? 'newer' : a < b ? 'older' : 'conflict';
   }
 
   async function getFile(cfg, env, sha, path, want) {
@@ -92,18 +115,33 @@
     return want === null ? [obj, await env.sha256(r.bytes)] : obj;
   }
 
+  /* Strict ISO 8601 date-time with an explicit offset. Rejects what Date.parse would normalise or guess:
+     impossible calendar dates (2026-02-30), hour 24, minute/second 60, offsets beyond ±14:00, no offset. */
+  const ISO = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)(?::(\d\d)(\.\d+)?)?(Z|([+-])(\d\d):(\d\d))$/;
+  function isoMs(v) {
+    const m = typeof v === 'string' && ISO.exec(v);
+    if (!m) return NaN;
+    const [y, mo, d, h, mi, se] = [m[1], m[2], m[3], m[4], m[5], m[6] || '0'].map(Number);
+    if (mo < 1 || mo > 12 || d < 1 || d > new Date(Date.UTC(y, mo, 0)).getUTCDate() || h > 23 || mi > 59 || se > 59) return NaN;
+    if (m[8] !== 'Z' && (Number(m[10]) > 14 || Number(m[11]) > 59 || (Number(m[10]) === 14 && Number(m[11]) > 0))) return NaN;
+    const t = Date.parse(v);
+    return Number.isFinite(t) ? t : NaN;
+  }
+
   const times = c => {
-    const t = [c && c.model_init_time, c && c.valid_start, c && c.valid_end].map(v => typeof v === 'string' ? Date.parse(v) : NaN);
+    const t = [c && c.model_init_time, c && c.valid_start, c && c.valid_end].map(isoMs);
     return t.every(Number.isFinite) && t[0] < t[1] && t[1] < t[2] ? t : null;
   };
 
   /* Build a complete candidate snapshot from ONE commit, or throw. Nothing is returned half-built. */
-  async function loadAt(cfg, env, sha) {
+  async function loadAt(cfg, env, sha, expect) {
     const base = cfg.path || 'assets/severe-conus/', disp = cfg.displayPath || 'assets/severe-conus-display/';
     const [index, indexSha] = await getFile(cfg, env, sha, base + 'index.json', null);
     if (index.schema_version !== 1 || index.status !== 'research_preview' || index.operational_forecast_eligible !== false
         || !Array.isArray(index.cases) || !index.cases.length || !index.grid) throw fail('invalid', 'unsupported index');
     if (!Number.isFinite(builtAt(index))) throw fail('invalid', 'index has no valid built_at (ISO 8601 with offset)');
+    if (expect && (indexSha !== expect.index_sha256 || index.built_at !== expect.built_at))
+      throw fail('pointer_mismatch', `index at ${sha.slice(0, 8)} is not the one the pointer names`);
     for (const c of index.cases) if (!times(c)) throw fail('invalid', `case ${c && c.id} has bad times`);
     const grid = await getFile(cfg, env, sha, base + index.grid.file, index.grid.sha256);
     const manifest = await getFile(cfg, env, sha, disp + 'manifest.json');
@@ -129,10 +167,10 @@
     let requests = 0;
     const counted = {...env, get: (u, h) => { requests++; return env.get(u, h); }};
     try {
-      const sha = await resolveRef(cfg, counted);
+      const {sha, expect} = await resolveRef(cfg, counted);
       if (prev && prev.ref === sha) return {snapshot: prev, outcome: 'unchanged', reason: null, requests};
       if (skip && skip.has(sha)) return {snapshot: prev || null, outcome: 'skipped', ref: sha, reason: null, requests};
-      const next = await loadAt(cfg, counted, sha);
+      const next = await loadAt(cfg, counted, sha, expect);
       return {snapshot: next, outcome: 'replaced', reason: null, requests};
     } catch (e) {
       return {snapshot: prev || null, outcome: prev ? 'retained' : 'none', requests,
@@ -166,9 +204,9 @@
   /* Refresh scheduling around refresh()/presentation(). Rules:
      - Overlap: every attempt gets a sequence number; a result is applied only if no LATER-STARTED attempt has already
        been applied, so a slow older result can never replace a newer one. Only a validated load can change the
-       installed snapshot, and only when compareGeneration() says 'newer' (or 'same', which adopts the new ref for
-       byte-identical content). 'older' and 'conflict' keep the installed snapshot and remember the ref so it is not
-       downloaded again (1 request per poll until the branch moves). A failed or unchanged result never reinstalls
+       installed snapshot, and only when compareGeneration() says 'newer'. 'older' and 'conflict' (equal built_at)
+       keep the installed snapshot and remember the ref so it is not downloaded again (1 request per poll until the
+       ref moves). A server retry deadline from ANY attempt, superseded or not, still blocks new requests. A failed or unchanged result never reinstalls
        the snapshot it started from.
      - Retry after failure: 'unchanged' means the ref equals the INSTALLED snapshot's commit. A commit that failed to
        load is never installed or remembered, so the same SHA is fetched again on the next attempt.
@@ -216,12 +254,17 @@
       const my = ++started; inFlight++;
       let r;
       try { r = await refresh(cfg, env, shown.snapshot, rejected); } finally { inFlight--; }
-      if (my < applied) { log.push({seq: my, why, result: 'superseded'}); return 'superseded'; }
+      // The server's retry floor applies whichever attempt's snapshot wins: record it before the overlap check.
+      if (r.reason && r.reason.code === 'ref_rate_limited' && r.reason.retryAt) {
+        blockedUntil = Math.max(blockedUntil, r.reason.retryAt);
+        if (dueAt < blockedUntil) { dueAt = blockedUntil; arm(); }
+      }
+      if (my < applied) { log.push({seq: my, why, result: 'superseded', code: r.reason && r.reason.code}); return 'superseded'; }
       applied = my;
       let outcome = r.outcome;
       if (outcome === 'replaced') {
         const g = compareGeneration(r.snapshot, shown.snapshot);
-        if (g === 'newer' || g === 'same') shown = {snapshot: r.snapshot, outcome: 'replaced', reason: null};
+        if (g === 'newer') shown = {snapshot: r.snapshot, outcome: 'replaced', reason: null};
         else { rejected.add(r.snapshot.ref); shown = {snapshot: shown.snapshot, outcome: 'unchanged', reason: null}; }
         outcome = g === 'newer' ? 'replaced' : g;
       } else if (outcome === 'unchanged' || outcome === 'skipped') shown = {snapshot: shown.snapshot, outcome: 'unchanged', reason: null};
@@ -229,7 +272,6 @@
       log.push({seq: my, why, result: outcome, ref: r.snapshot && r.snapshot.ref, code: r.reason && r.reason.code, requests: r.requests});
       if (r.reason) {
         fails++;
-        if (r.reason.code === 'ref_rate_limited' && r.reason.retryAt) blockedUntil = Math.max(blockedUntil, r.reason.retryAt);
         schedule(Math.min(o.backoffMs[Math.min(fails, o.backoffMs.length) - 1], o.maxDelayMs));
       } else { fails = 0; schedule(o.intervalMs); }
       paint();
@@ -245,5 +287,5 @@
             state: () => ({shown, started, applied, fails, blockedUntil, dueAt, inFlight, polling: poll !== null, rejected: [...rejected], log})};
   }
 
-  return {resolveRef, retryDeadline, compareGeneration, loadAt, refresh, presentation, replayPresentation, controller, urls, DUE_MS};
+  return {resolveRef, isoMs, retryDeadline, compareGeneration, loadAt, refresh, presentation, replayPresentation, controller, urls, DUE_MS};
 }));

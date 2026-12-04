@@ -1,6 +1,6 @@
 # CONUS feed snapshot coherence: offline prototype (not wired in)
 
-**Status:** offline prototype for review (heads-up#76, review 7416788401).
+**Status:** offline prototype for review (heads-up#76, reviews 7416788401, 7416931582, 7417101898, 7417248703).
 - No viewer, hosted, publisher or retention change.
 - Separate from the publish-retry fix (#125) and the replay notice (#126).
 - Code: `tools/severe/conus-snapshot.js`, a standalone module not loaded by any page.
@@ -55,15 +55,19 @@ The viewer reads `index.json`, the display `manifest.json`, the case payload and
   - If it is missing, null, a number, has no time or offset, or is unparseable, the whole candidate fails validation (`invalid`). The prior snapshot is kept and labelled retained, and the SHA is re-validated on the next attempt (failed SHAs are not remembered).
   - Later `built_at` → `newer`: installed.
   - Earlier → `older`: kept out, and the ref is remembered, so later polls of that ref cost 1 request (`skipped`).
-  - Equal `built_at` and byte-identical `index.json` (sha256) → `same`: the new ref is adopted. Example: a later commit that touched only other files, such as report records.
-  - Equal `built_at` with a different index → `conflict`: kept out and remembered, like `older`.
-  - Comparison is at millisecond precision; two builds within the same millisecond fall to the index-bytes rule.
+  - **Equal `built_at` → `conflict`, always**, even with byte-identical `index.json`. The index does not cover the display manifest or contours, so equal index bytes prove nothing about them. Conflicts are kept out and remembered, like `older`.
+  - Only a producer-defined revision could order equal times. The feed has none, so none is used. A reports-only commit (new ref, same feed) is therefore a conflict: harmless, since the installed feed stays and later polls cost 1 request.
+  - Comparison is at millisecond precision.
+- **Strict dates** (`isoMs`, used for `built_at` and every case time): an ISO 8601 date-time with an explicit offset and real calendar values. `Date.parse` silently normalises `2026-02-30` to Mar 2 and `T24:00` to the next day; both are rejected here, as are minute or second 60 and offsets beyond ±14:00.
 - **Same SHA after a failure:** "unchanged" means equal to the **installed** commit. A commit that failed to load was never installed, so the next attempt fetches it in full again.
 - **Time edges:** its own timer repaints at the stale time (19:15Z on init day + 1) and at `valid_end`, with or without a request in flight. At `valid_end` the contours and current status are cleared.
 - **Tab resume:** hidden tabs do not poll. On becoming visible the page repaints from the clock **first**, then refreshes unless rate limited.
 - **Server retry deadline (403/429):** kept in full, never capped.
   - `Retry-After` is accepted as delta-seconds or an HTTP-date; `X-RateLimit-Reset` as epoch seconds. Both are exposed by the API's CORS headers.
   - When both give a future time, the **later** one wins. Unparseable, negative, zero or past values are ignored.
+  - Values are filtered **after conversion**: an all-digit header too long to be finite (e.g. 400 nines → `Infinity`) is ignored rather than deferring polling forever.
+  - A finite deadline more than 24 h ahead is honoured only up to 24 h.
+  - The floor is **independent of which snapshot wins**: a 403/429 from an older attempt that is superseded by a newer success still sets the deadline (the display does not change).
   - No request is made before the deadline by any path: poll, timer wake, tab resume or an explicit run (`deferred`).
 - **Client backoff:** every 300 s after success; after consecutive failures, 60, 120, 300 and then 600 s repeating. The next attempt is at the later of the backoff and the server deadline.
 - **Timer cap:** no timer is set longer than 3600 s. A timer that wakes before the deadline only re-arms for the remainder (logged `wake: early`) and makes no request. One poll timer at most.
@@ -101,13 +105,41 @@ The viewer reads `index.json`, the display `manifest.json`, the case payload and
 |---|---|---|---|
 | How | Each tab: `GET /commits/<branch>` (SHA media type) | A small server or edge worker resolves once per minute and serves the SHA with a short CDN cache | The publisher commits the feed, then a 1-file `latest-ref.json` naming that commit; viewers read it from branch raw |
 | Rate-limit exposure | 60/hour per **client IP**; 5 visible tabs on one IP reach it; shared networks worse | One authenticated client: effectively none | None from GitHub's API (raw CDN only) |
-| Freshness after publish | ≤ 60 s (API cache) + poll interval | ≤ its cache TTL + poll interval | ≤ 300 s raw cache + poll interval |
+| Freshness after publish | API cache (`max-age=60` observed) + poll interval | its cache TTL + poll interval | raw CDN cache + poll interval. `max-age=300` is the observed header, **not a ceiling**: the actual range is pending measurement |
 | Coherence | Every file pinned to one SHA | Same | Same, once the pointer is read; the pointer is one file, so it cannot be internally mixed |
 | New moving parts | None (client only) | Hosting, a token, uptime and cost: a hosted change | A publisher change (second commit, ordering) and a retention rule so pointed-to files stay reachable |
-| Status | Prototype, offline | Not proposed (hosting) | Not proposed (publisher change); the most scalable option without hosting |
+| Status | **Harness only.** A release would need a documented request budget across viewers on one network | Not proposed (hosting) | **First offline design for broader use** (below). Needs a publisher change; not built |
+
+## Published pointer (first offline design for broader use)
+- **Publisher (proposed, not built):**
+  1. Commit the feed as commit F, as today.
+  2. Commit one more file, `assets/severe-conus/latest-ref.json`:
+     `{"schema": "severe-conus-pointer/1", "feed_commit": F, "built_at": <index.built_at>, "index_sha256": <sha256 of index.json at F>}`
+  3. Retention must keep F's files reachable while any pointer names F.
+- **Viewer** (`refSource: 'pointer'`, implemented in the prototype):
+  - Read only the pointer from the branch raw URL. It is one file, so it cannot be internally mixed.
+  - Accept it only if it is ≤ 1024 bytes of JSON with exactly those four keys, the schema string, a 40-hex commit, a 64-hex hash and a strict `built_at`.
+  - Read everything else pinned at F, as in API mode, and also require index.json at F to have the pointer's sha256 and `built_at` (`pointer_mismatch` otherwise).
+  - Generation rules, the controller, expiry and presentation are identical to API mode. No GitHub API request is made.
+- **Failure behaviour (tested):**
+  - a pointer that **lags** a new feed commit → `unchanged`: the coherent older feed stays;
+  - pointer 404/503 → retained, labelled;
+  - malformed pointer → `ref_invalid`, nothing else fetched;
+  - pointer naming a commit that does not exist, or whose index differs → rejected, prior kept;
+  - a pointer stuck through `valid_end` → `EXPIRED`, also with the pointer request in flight.
+- **Freshness:** bounded by the raw CDN's actual behaviour for one path, which is **not measured**. `max-age=300` is only the observed header.
+- **Request cost:** 1 raw request per poll when unchanged, and 6 on a new feed. There is no per-IP API budget. Raw CDN limits for this pattern are also unmeasured.
 
 ## Fixture results
-### Unit (`node tests/severe-conus-snapshot.test.js`: 95 checks pass)
+### Unit (`node tests/severe-conus-snapshot.test.js`: 147 checks pass)
+- Round 4:
+  - non-finite deadlines (400-digit Retry-After and reset, a year-275760 HTTP-date) are ignored;
+  - a 9-digit Retry-After is clamped to 24 h;
+  - Infinity alongside a valid reset keeps the reset;
+  - `isoMs` rejects 13 malformed or normalised forms (including 2026-02-30, 2026-02-29, 04-31, T24:00, :60) and accepts a leap day and the real feed format;
+  - `built_at` 2026-02-30 → invalid; a payload init of 2026-02-30 → rejected;
+  - equal `built_at` with an identical index → `conflict`;
+  - pointer mode: a pinned load; a lagging pointer → unchanged (1 request); 8 malformed or failed pointers → retained (1 request each); index hash or `built_at` mismatch → `pointer_mismatch`; a non-existent commit → rejected; advance → replaced; stuck past `valid_end` → expired.
 - Retry deadline parsing: numeric, HTTP-date, reset, both (either may be later), and 8 unusable values ignored.
 - `built_at` missing, null, without an offset, garbage or a number → candidate `invalid`; `compareGeneration` same, conflict, older, newer and nothing installed.
 - **Skewed cache expiry, both directions,** on the branch-raw baseline with the same checks:
@@ -130,7 +162,20 @@ The viewer reads `index.json`, the display `manifest.json`, the case payload and
   - at `valid_end` and later (also during a raw outage, and also when the ref is unchanged) → `expired`, nothing drawn.
 - **Replay-only feed** → `no_saved_forecast`. Replays are always labelled REPLAY. No expired snapshot ever presents as current, whatever the refresh outcome.
 
-### Browser (`node tests/severe-conus-snapshot-browser.js`: 49 checks pass, 3 consecutive runs)
+### Browser (`node tests/severe-conus-snapshot-browser.js`: 65 checks pass, 3 consecutive runs)
+- **Late rate limit from a superseded attempt:** an older attempt gets a 403 (reset +900 s) and answers after a newer attempt installed Dec 11.
+  - The result is `superseded` and the display stays Dec 11, current.
+  - `blockedUntil` equals the reset, and an explicit run is deferred with no request.
+  - The first request comes exactly at the reset.
+- **Equal `built_at`, identical index bytes, different contours** → `conflict`: the installed snapshot and its contours stay. Fully identical files on another ref → `conflict`, then `skipped` with 1 request.
+- **Pointer mode** (a separate document):
+  - pinned load at the named commit with 0 API requests;
+  - a lagging pointer after a new feed commit → unchanged;
+  - pointer 503 → retained;
+  - missing fields → `ref_invalid` (1 request);
+  - index mismatch → `pointer_mismatch`;
+  - advance → Dec 13 installed whole;
+  - pointer request in flight across `valid_end` → `EXPIRED`, contours cleared, and the late answer keeps it expired.
 - **Overlap:**
   - a slow older attempt finishing after a newer install → `superseded`, and Dec 6 stays;
   - a lagging ref to an older publish → `older`, no regression;
@@ -146,7 +191,7 @@ The viewer reads `index.json`, the display `manifest.json`, the case payload and
 - **An older ref comes back:**
   - with `built_at` missing or invalid → retained (`invalid`), and re-validated next time (2 requests: ref and index);
   - with an older `built_at`, or an equal one with a different index → kept out (`older` / `conflict`), label stays current, next poll `skipped` with 1 request;
-  - with an equal `built_at` and an identical index on a new ref → `same`, the ref is adopted, then `unchanged` with 1 request.
+  - (superseded in round 4: equal `built_at` is now always `conflict`; see above).
 - **Malformed ref** (HTML, JSON, short, upper-case, trailing text, empty, oversized) → `ref_invalid` with 0 raw requests.
 - **Expiry with a request in flight:** with the ref request held open, the page flips to `EXPIRED` with contours cleared exactly at `valid_end`. The late "unchanged" result keeps it expired.
 - **Idle expiry:** with polling stopped, the edge timer alone flips the page at `valid_end` (painted at exactly `valid_end`).
