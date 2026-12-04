@@ -41,6 +41,16 @@ ok("DASHBOARD: a source that did not answer is 'not confirmed' on its day, never
   assert.ok(/sources that answered/.test(r.headline.text) || r.headline.level >= 1, r.headline.text);
 });
 
+ok("OUTAGE HEADLINE (heads-up#76): with nothing found and NWS alerts not answering, the headline leads with 'Not fully confirmed' and never reads as a clear", () => {
+  const i = base(); i.grid = null; i.states.alerts = "failed";
+  const r = O.build(i);
+  assert.strictEqual(r.headline.level, 0); assert.ok(r.unknown.includes("NWS alerts for the venue not confirmed"), r.unknown.join(" | "));
+  assert.strictEqual(r.headline.text, "Not fully confirmed: no significant threat found in the sources that answered");
+  assert.ok(!/^No significant threat/.test(r.headline.text));
+  const ok2 = O.build(base()); // every source answered and nothing found: the plain quiet line (not a qualified one)
+  assert.strictEqual(ok2.headline.level, 0); assert.deepStrictEqual(ok2.unknown, []); assert.strictEqual(ok2.headline.text, "No significant threats in the next 7 days");
+});
+
 ok("DASHBOARD: NWS alerts at the venue are listed and placed on every local day they cover; the NWS grid adds gusts and rain chance by day", () => {
   const i = base(); i.alerts = [{ event: "Wind Advisory", onset: "2026-11-24T15:00:00Z", ends: "2026-11-25T23:00:00Z", senderName: "NWS Wilmington OH" }, { event: "Special Weather Statement", onset: "2026-11-23T20:00:00Z", ends: "2026-11-23T23:00:00Z" }];
   const r = O.build(i);

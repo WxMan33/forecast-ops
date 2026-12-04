@@ -1580,7 +1580,8 @@
       else if ((!r || r.level < 2) && SA && SA.built && SA.built.highlights && SA.built.highlights.list.length) { /* the same rule as the panel's lead: the headline; the rain window on its own line; then what couldn't be checked, or the label */
         const HLx = SA.built.highlights, lead = OL.highlightLead(HLx.list, tz()), unc = HLx.unchecked || [], label = "Forecast highlights · NWS forecast · not an alert";
         $("txPeek1").textContent = lead.text; $("txPeek2").textContent = lead.timing.replace(/, so the total may be higher$/, "") || label; p3 = unc.length ? "Not fully checked: " + unc.map((u) => u.replace(/ \(.*$/, "")).join("; ") : lead.timing ? label : ""; }
-      else { $("txPeek1").textContent = r ? (r.level ? r.text : "Next 7 days: " + r.text.charAt(0).toLowerCase() + r.text.slice(1)) : "Next 7 days at " + venue.name; $("txPeek2").textContent = r && r.level ? r.when + " · " + r.source : vo.state === "loading" ? "Loading…" : "Tap for the day-by-day outlook"; }
+      else { /* a source not confirmed: the peek leads with that and never reads as a clear (heads-up#76) */ const unc = !!(r && !r.level && /^Not fully confirmed/.test(r.text));
+      $("txPeek1").textContent = r ? (r.level || unc ? r.text : "Next 7 days: " + r.text.charAt(0).toLowerCase() + r.text.slice(1)) : "Next 7 days at " + venue.name; $("txPeek2").textContent = r && r.level ? r.when + " · " + r.source : vo.state === "loading" ? "Loading…" : unc ? "A source didn't answer · tap for the day-by-day outlook" : "Tap for the day-by-day outlook"; }
       $("txPeek3").textContent = p3; $("txPeek3").hidden = !p3; $("txPeek").style.setProperty("--peek-c", r && r.level ? LEVEL_COLOR[r.level] : "transparent"); return;
     }
     if (!anyLayer() && !p) { // nothing selected: the basemap and venue only, and nothing downloaded

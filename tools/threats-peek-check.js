@@ -53,6 +53,19 @@ const want = (k) => !ONLY.length || ONLY.includes(k);
     if (OUT) await p.screenshot({ path: path.join(OUT, `dayn-day${day}.png`) });
     await ctx.close();
   }
+  if (want("peek")) for (const embed of [false, true]) { // phone sheet peek with NWS alerts answering 503: leads with "Not fully confirmed", never a clear
+    const where = embed ? "Overview embed" : "standalone";
+    const { ctx, p, f } = await open(b, { dev: "phone", embed, fail: /api\.weather\.gov\/alerts/ });
+    await f.waitForFunction(() => { const e = document.getElementById("txPeek1"); return e && e.textContent && !/^Next 7 days at /.test(e.textContent) && !/Loading/.test((document.getElementById("txPeek2") || {}).textContent || ""); }, null, { timeout: 45000 }).catch(() => {});
+    await p.waitForTimeout(1500);
+    const s = await f.evaluate(() => ({ p1: (document.getElementById("txPeek1") || {}).textContent || "", p2: (document.getElementById("txPeek2") || {}).textContent || "", big: (document.querySelector(".px-olhead .px-big") || {}).textContent || "" }));
+    check(`${where} phone, NWS alerts 503: peek leads with 'Not fully confirmed'`, /^Not fully confirmed/.test(s.p1), JSON.stringify(s.p1));
+    check(`${where} phone, NWS alerts 503: peek never reads as a clear`, !/^(Next 7 days: )?no significant threat|^No significant threats? |no alerts or outlook risks/i.test(s.p1), JSON.stringify(s.p1));
+    check(`${where} phone, NWS alerts 503: second line says a source didn't answer`, /didn't answer/.test(s.p2), JSON.stringify(s.p2));
+    check(`${where} phone, NWS alerts 503: panel heading stays 'Outlook not fully confirmed'`, /not fully confirmed/i.test(s.big), JSON.stringify(s.big));
+    if (OUT) await p.screenshot({ path: path.join(OUT, `peek-503-${embed ? "overview" : "standalone"}-phone.png`) });
+    await ctx.close();
+  }
   await b.close();
   console.log(`${pass} of ${pass + fail} passed`); process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -326,7 +326,7 @@
     let best = null; days.forEach((d, i) => d.items.forEach((it) => { if (it.level >= 1 && (!best || it.level > best.it.level)) best = { it, d, i }; }));
     const unknownAll = [...new Set(days.flatMap((d) => d.unknown))];
     const headline = best ? { level: best.it.level, text: best.it.text, when: best.d.label, source: best.it.source }
-      : { level: 0, text: unknownAll.length ? "No significant threat in the sources that answered" : "No significant threats in the next " + nDays + " days", when: null, source: null };
+      : { level: 0, text: unknownAll.length ? "Not fully confirmed: no significant threat found in the sources that answered" : "No significant threats in the next " + nDays + " days", when: null, source: null };
     return { headline, alerts, days, unknown: unknownAll, highlights: HL };
   }
   return { build, alertLevel, localDate, highlights, highlightLead, precipType, precipLead };
