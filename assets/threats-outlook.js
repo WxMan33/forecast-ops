@@ -322,8 +322,9 @@
     for (const a of alerts) for (const d of days) { const d0 = Date.parse(new Date(d.date + "T00:00:00Z").toISOString()), s = localDate(Math.max(a.start, now), tz), e = localDate(a.end - 1, tz); if (d.date >= s && d.date <= e) d.items.push({ key: "alert", level: a.level, text: a.event, source: "NWS", link: "active" }); }
     if (inp.states.alerts === "failed") unknownOn(now, "NWS alerts for the venue not confirmed");
     for (const d of days) d.items.sort((a, b) => b.level - a.level);
-    // the headline: the highest level ahead (earliest on a tie)
-    let best = null; days.forEach((d, i) => d.items.forEach((it) => { if (it.level >= 1 && (!best || it.level > best.it.level)) best = { it, d, i }; }));
+    // the headline: the highest level ahead at the venue (earliest on a tie). A nearby risk (near: true, the venue is outside it)
+    // leads only when nothing at the venue reaches level 1: venue first, and a nearby signal never outranks the site's own.
+    let best = null; for (const nearOk of [false, true]) { days.forEach((d, i) => d.items.forEach((it) => { if (it.level >= 1 && !!it.near === nearOk && (!best || it.level > best.it.level)) best = { it, d, i }; })); if (best) break; }
     const unknownAll = [...new Set(days.flatMap((d) => d.unknown))];
     const headline = best ? { level: best.it.level, text: best.it.text, when: best.d.label, source: best.it.source }
       : { level: 0, text: unknownAll.length ? "Not fully confirmed: no significant threat found in the sources that answered" : "No significant threats in the next " + nDays + " days", when: null, source: null };

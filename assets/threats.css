@@ -375,6 +375,15 @@
 .px-olinfo .px-acc { color: var(--muted); }
 .px-olnote { color: var(--muted); font-weight: 400; }
 .px-olunk { color: #c8a200; font-size: 12px; margin-top: 2px; }
+/* venue first: nearby entries (outside the venue) grouped at the bottom of a day card; collapsed on a phone when the venue has its own content */
+.px-olnear { margin-top: 5px; padding-top: 4px; border-top: 1px dashed var(--line); }
+.px-olnear > summary { cursor: pointer; color: var(--muted); font-size: 12px; font-weight: 600; padding: 4px 0; min-height: 24px; list-style-position: inside; }
+.px-olnear > summary:focus-visible { outline: 2px solid var(--accent, #4aa3ff); outline-offset: 2px; border-radius: 3px; }
+.px-olnear-n { display: inline-block; min-width: 1.4em; padding: 0 5px; margin-left: 4px; border: 1px solid var(--line); border-radius: 9px; text-align: center; font-size: 11px; }
+.px-olnear-only { margin-top: 2px; }
+.px-olnear-h { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; font-weight: 700; margin: 2px 0 1px; }
+.px-olnearchip { border-left-style: dashed; }
+.px-ollv-near { color: var(--muted); }
 /* embed=1: inside the Overview page's threats card */
 .tx-embed .tx-demo { display: none; }
 .tx-embed .tx { height: 100dvh; min-height: 0; padding: 0; }

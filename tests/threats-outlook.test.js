@@ -90,6 +90,15 @@ ok("DASHBOARD: approaching: a higher SPC area within 100 miles shows as 'Nearby'
   assert.ok(/^Nearby: Enhanced risk \(3 of 5\), \d+ mi west$/.test(nb.text), nb.text); assert.strictEqual(nb.level, 2);
   assert.ok(r.days[0].items.some((x) => x.text === "Severe storms: Marginal risk (1 of 5)"));
 });
+ok("VENUE FIRST: the headline is the venue's own risk even when a stronger nearby area (near: true) ranks higher; nearby leads only when the venue has none; the items keep their levels", () => {
+  const west = { type: "Polygon", coordinates: [[[-86.4, 38.6], [-85.6, 38.6], [-85.6, 39.6], [-86.4, 39.6], [-86.4, 38.6]]] };
+  const i = base(); i.spc = [{ day: 1, category: "MRGL", geometry: box(V.lon, V.lat, 2), validStart: "2026-11-23T12:00:00Z" }, { day: 1, category: "MDT", geometry: west, validStart: "2026-11-23T12:00:00Z" }];
+  const r = O.build(i), nb = r.days[0].items.find((x) => x.near);
+  assert.ok(nb.level > 1, "the nearby item keeps its own (higher) level: " + nb.level);
+  assert.strictEqual(r.headline.text, "Severe storms: Marginal risk (1 of 5)"); assert.strictEqual(r.headline.level, 1);
+  const j = base(); j.spc = [{ day: 1, category: "MDT", geometry: west, validStart: "2026-11-23T12:00:00Z" }];
+  const q = O.build(j); assert.ok(/^Nearby: /.test(q.headline.text), q.headline.text); // nearby-only: still said, and marked as nearby
+});
 
 /* ---------- the rain headline: duration, day labels and rounds (from "Heavy rain Thursday · Rain for 40 h Thursday") ---------- */
 const NOW_W = Date.parse("2026-11-25T21:32:24Z"), H1 = 3600e3;
