@@ -135,12 +135,36 @@ document.addEventListener("visibilitychange", () => ctl.visibility(document.hidd
   net.refStatus = 0; net.refHeaders = {}; await advance(10 * S);
   s = await st();
   eq([net.api, s.state], [1, "current"], "one request at the reset, then current again");
-  // 429 without headers: backoff ladder, capped (maxDelayMs 3600 s); 'Retry-After: 7200' is capped at 3600 s.
+  // 429 with Retry-After 7200 s: the 3600 s client cap limits only the TIMER. It wakes at +3600 s and re-arms with
+  // no request; resume inside the window makes no request; the next request is at +7200 s.
   net.refStatus = 429; net.refHeaders = {"retry-after": "7200"}; await clearRefs();
   await advance(300 * S);
-  const t2 = (await refs())[0]; await advance(3600 * S, 30 * S);
-  eq((await refs()).map(t => Math.round((t - t2) / S)), [0, 3600], "Retry-After beyond the cap waits maxDelayMs (3600 s), not longer");
-  net.refStatus = 0; net.refHeaders = {}; await advance(3600 * S, 30 * S);
+  const t2 = (await refs())[0];
+  await advance(3600 * S, 30 * S);
+  s = await st();
+  eq([(await refs()).length, s.log.filter(l => l.why === "wake" && l.result === "early").length], [1, 1], "+3600 s: timer woke early and re-armed, no request");
+  await page.evaluate(() => { setVisible(false); setVisible(true); }); await advance(5 * S);
+  s = await st(); eq([(await refs()).length, s.polling, s.inFlight], [1, true, 0], "resume inside the server window: re-armed, no request");
+  await call("ctl.run('manual')"); await advance(5 * S);
+  eq([(await refs()).length, (await st()).log.slice(-1)[0].result], [1, "deferred"], "explicit run inside the server window: deferred, no request");
+  net.refStatus = 0; net.refHeaders = {};
+  await advance(3600 * S, 30 * S);
+  eq((await refs()).map(t => Math.round((t - t2) / S)), [0, 7200], "Retry-After 7200 s honoured in full: next request at +7200 s");
+  // Both headers: the later deadline wins (Retry-After 120 s vs X-RateLimit-Reset later).
+  let tn = await page.evaluate(() => Date.now()), reset = Math.floor(tn / S) + 300 + 900;
+  net.refStatus = 403; net.refHeaders = {"retry-after": "120", "x-ratelimit-reset": String(reset)}; await clearRefs();
+  await advance(300 * S, 30 * S); net.refStatus = 0; net.refHeaders = {};
+  await advance(1200 * S, 30 * S);
+  let rr = await refs();
+  eq([rr.length >= 2, Math.round(rr[1] / S)], [true, reset], "Retry-After 120 + later X-RateLimit-Reset: next request exactly at the reset");
+  // HTTP-date Retry-After.
+  tn = await page.evaluate(() => Date.now()); const until1 = (Math.floor(tn / S) + 300 + 1500) * S;
+  net.refStatus = 429; net.refHeaders = {"retry-after": new Date(until1).toUTCString()}; await clearRefs();
+  await advance(300 * S, 30 * S); net.refStatus = 0; net.refHeaders = {};
+  await advance(1800 * S, 30 * S);
+  rr = await refs();
+  eq([rr.length >= 2, Math.round(rr[1] / S) * S], [true, until1], "HTTP-date Retry-After: next request exactly at that time");
+  await until(s => idle(s) && s.last.result === "unchanged", "recovered after HTTP-date");
 
   // 5. Malformed ref bodies are rejected with no raw request.
   for (const [name, body] of [["html", "<!doctype html><title>Error</title>"], ["json", JSON.stringify({sha: G["05"].sha})],
@@ -151,6 +175,29 @@ document.addEventListener("visibilitychange", () => ctl.visibility(document.hidd
     eq([s.last.code, net.raw, s.case], ["ref_invalid", 0, g6b.id], `malformed ref (${name}) rejected, nothing fetched`);
   }
   net.refBody = null; await call("ctl.run('ok')"); await until(s => idle(s) && s.last.why === "ok", "ok");
+
+  // 5b. An older or ambiguous ref comes back: decided by validated generation metadata, never by ref order.
+  const gen = (o, d = "06") => { const g = generation(d, o); net.commits[g.sha] = g; return g; };
+  const variants = [
+    ["built_at missing", gen({builtAt: undefined, v: 1}), "retained", "invalid"],
+    ["built_at invalid (no time/offset)", gen({builtAt: "2026-12-06", v: 2}), "retained", "invalid"],
+    ["built_at older", gen({builtAt: "2026-12-06T15:59:59+00:00"}), "older", null],
+    ["built_at equal, different index", gen({builtAt: "2026-12-06T16:00:00+00:00", noCurrent: true}), "conflict", null],
+  ];
+  for (const [name, g, result, code] of variants) {
+    net.head = g; await call(`ctl.run('gen-${name}')`);
+    s = await until(s => idle(s) && s.last.why === `gen-${name}`, name);
+    eq([s.last.result, s.last.code || null, s.ref, s.case], [result, code, g6b.sha, g6b.id], `${name}: installed Dec 6 snapshot kept`);
+    eq(s.state, code ? "retained" : "current", `${name}: label ${code ? "retained (failed validation)" : "current (valid but not newer)"}`);
+    await call(`ctl.run('gen2-${name}')`); s = await until(s => idle(s) && s.last.why === `gen2-${name}`, name + " again");
+    eq([s.last.result, s.last.requests], code ? ["retained", 2] : ["skipped", 1],
+       `${name}: next poll ${code ? "re-validates (failed SHAs are not remembered)" : "skips the remembered ref with 1 request"}`);
+  }
+  const same = {...g6b, sha: "a1".repeat(20)}; net.commits[same.sha] = same; net.head = same;
+  await call("ctl.run('gen-same')"); s = await until(s => idle(s) && s.last.why === "gen-same", "same");
+  eq([s.last.result, s.ref, s.state], ["same", same.sha, "current"], "equal built_at + identical index on a new ref: adopted, still current");
+  await call("ctl.run('gen-same2')"); s = await until(s => idle(s) && s.last.why === "gen-same2", "same2");
+  eq([s.last.result, s.last.requests], ["unchanged", 1], "then unchanged with 1 request");
 
   // 6. Expiry boundary with a request in flight: at valid_end contours and current status clear with nothing completing.
   const end = H("2026-12-08T12:00:00Z");      // Dec 6 run: valid 12-07 12Z -> 12-08 12Z

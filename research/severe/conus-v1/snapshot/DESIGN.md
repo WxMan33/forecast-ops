@@ -49,16 +49,24 @@ The viewer reads `index.json`, the display `manifest.json`, the case payload and
 
 ## Refresh controller (`controller()`)
 - **Overlapping refreshes:** each attempt gets a sequence number. A result is applied only if no later-started attempt has been applied, so a slow older result is discarded (`superseded`).
-  - Only a successful load (`replaced`) changes the installed snapshot. A failed or unchanged result never reinstalls the snapshot it started from.
-  - A candidate whose index `built_at` is older than the installed one is refused (`older`), so a lagging ref cannot regress the page.
+  - Only a validated load can change the installed snapshot. A failed or unchanged result never reinstalls the snapshot it started from.
+- **No regression, decided by validated generation metadata, never by ref order** (`compareGeneration`):
+  - `index.built_at` is required: an ISO 8601 date-time **with an explicit offset** (the real feed writes e.g. `2026-12-04T15:24:32.043313+00:00`).
+  - If it is missing, null, a number, has no time or offset, or is unparseable, the whole candidate fails validation (`invalid`). The prior snapshot is kept and labelled retained, and the SHA is re-validated on the next attempt (failed SHAs are not remembered).
+  - Later `built_at` → `newer`: installed.
+  - Earlier → `older`: kept out, and the ref is remembered, so later polls of that ref cost 1 request (`skipped`).
+  - Equal `built_at` and byte-identical `index.json` (sha256) → `same`: the new ref is adopted. Example: a later commit that touched only other files, such as report records.
+  - Equal `built_at` with a different index → `conflict`: kept out and remembered, like `older`.
+  - Comparison is at millisecond precision; two builds within the same millisecond fall to the index-bytes rule.
 - **Same SHA after a failure:** "unchanged" means equal to the **installed** commit. A commit that failed to load was never installed, so the next attempt fetches it in full again.
 - **Time edges:** its own timer repaints at the stale time (19:15Z on init day + 1) and at `valid_end`, with or without a request in flight. At `valid_end` the contours and current status are cleared.
 - **Tab resume:** hidden tabs do not poll. On becoming visible the page repaints from the clock **first**, then refreshes unless rate limited.
-- **Bounded retries:**
-  - every 300 s after success;
-  - after consecutive failures, 60, 120, 300 and then 600 s repeating;
-  - on 403/429, never before `Retry-After` / `X-RateLimit-Reset` (both exposed by the API's CORS headers);
-  - never more than 3600 s apart; one poll timer at most.
+- **Server retry deadline (403/429):** kept in full, never capped.
+  - `Retry-After` is accepted as delta-seconds or an HTTP-date; `X-RateLimit-Reset` as epoch seconds. Both are exposed by the API's CORS headers.
+  - When both give a future time, the **later** one wins. Unparseable, negative, zero or past values are ignored.
+  - No request is made before the deadline by any path: poll, timer wake, tab resume or an explicit run (`deferred`).
+- **Client backoff:** every 300 s after success; after consecutive failures, 60, 120, 300 and then 600 s repeating. The next attempt is at the later of the backoff and the server deadline.
+- **Timer cap:** no timer is set longer than 3600 s. A timer that wakes before the deadline only re-arms for the remainder (logged `wake: early`) and makes no request. One poll timer at most.
 
 ## Request overhead
 | Refresh | Pinned (this proposal) | Branch raw (today) |
@@ -83,13 +91,25 @@ The viewer reads `index.json`, the display `manifest.json`, the case payload and
   | 10 | 120 | no: rate limited after about 30 min, then each viewer waits for the reset |
 
   - Hidden tabs make no requests.
-  - Once limited, each viewer makes at most one request per reset window, and keeps showing its labelled prior snapshot or `EXPIRED`.
+  - **Five visible tabs or viewers on one IP already use the whole 60/hour budget.** Any other GitHub API use from that address (another site, a script) pushes it over.
+  - Once limited, each viewer makes **no** request before the server's deadline, then exactly one at it; if that is refused it gets a new deadline. Each request at a deadline still counts, so N limited viewers spend up to N requests per window. Meanwhile each keeps showing its labelled prior snapshot or `EXPIRED`.
   - The browser HTTP cache (max-age 60) can absorb some requests between tabs of one browser, but GitHub may still count a revalidation of an unauthenticated request, so the table assumes every poll counts.
-  - Optional, not built: cross-tab leader election (`BroadcastChannel`) would make it 12/hour per browser, whatever the number of tabs.
-- **Alternative without the API:** the publisher writes a one-file pointer (for example `latest-ref.json` naming the feed commit) in a second commit. A single file cannot be internally mixed. This is a publisher change and is **not** proposed here.
+  - Optional, not built: cross-tab leader election (`BroadcastChannel`) would make it 12/hour per **browser**, whatever the number of tabs. It does nothing for separate browsers or devices sharing one network address (an office, school or carrier NAT).
+
+## Ref resolution options compared
+| | Per-tab GitHub API (this prototype) | Shared cache (a proxy resolving the ref for everyone) | Published pointer file |
+|---|---|---|---|
+| How | Each tab: `GET /commits/<branch>` (SHA media type) | A small server or edge worker resolves once per minute and serves the SHA with a short CDN cache | The publisher commits the feed, then a 1-file `latest-ref.json` naming that commit; viewers read it from branch raw |
+| Rate-limit exposure | 60/hour per **client IP**; 5 visible tabs on one IP reach it; shared networks worse | One authenticated client: effectively none | None from GitHub's API (raw CDN only) |
+| Freshness after publish | ≤ 60 s (API cache) + poll interval | ≤ its cache TTL + poll interval | ≤ 300 s raw cache + poll interval |
+| Coherence | Every file pinned to one SHA | Same | Same, once the pointer is read; the pointer is one file, so it cannot be internally mixed |
+| New moving parts | None (client only) | Hosting, a token, uptime and cost: a hosted change | A publisher change (second commit, ordering) and a retention rule so pointed-to files stay reachable |
+| Status | Prototype, offline | Not proposed (hosting) | Not proposed (publisher change); the most scalable option without hosting |
 
 ## Fixture results
-### Unit (`node tests/severe-conus-snapshot.test.js`: 67 checks pass)
+### Unit (`node tests/severe-conus-snapshot.test.js`: 95 checks pass)
+- Retry deadline parsing: numeric, HTTP-date, reset, both (either may be later), and 8 unusable values ignored.
+- `built_at` missing, null, without an offset, garbage or a number → candidate `invalid`; `compareGeneration` same, conflict, older, newer and nothing installed.
 - **Skewed cache expiry, both directions,** on the branch-raw baseline with the same checks:
   - new index + old manifest → `missing` (no contours for Dec 4);
   - old index + new manifest → `missing` (no contours for Dec 3);
@@ -110,7 +130,7 @@ The viewer reads `index.json`, the display `manifest.json`, the case payload and
   - at `valid_end` and later (also during a raw outage, and also when the ref is unchanged) → `expired`, nothing drawn.
 - **Replay-only feed** → `no_saved_forecast`. Replays are always labelled REPLAY. No expired snapshot ever presents as current, whatever the refresh outcome.
 
-### Browser (`node tests/severe-conus-snapshot-browser.js`: 30 checks pass, 3 consecutive runs)
+### Browser (`node tests/severe-conus-snapshot-browser.js`: 49 checks pass, 3 consecutive runs)
 - **Overlap:**
   - a slow older attempt finishing after a newer install → `superseded`, and Dec 6 stays;
   - a lagging ref to an older publish → `older`, no regression;
@@ -120,7 +140,13 @@ The viewer reads `index.json`, the display `manifest.json`, the case payload and
 - **Rate limit:**
   - 403 with a reset 600 s ahead: the prior snapshot is labelled retained, and there are no requests before the reset, even on tab resume;
   - one request at the reset, then current again;
-  - `Retry-After: 7200` is capped at 3600 s.
+  - `Retry-After: 7200`: the timer wakes at +3600 s and re-arms with no request; a resume and an explicit run inside the window make no request; the next request is at +7200 s;
+  - `Retry-After: 120` with a later `X-RateLimit-Reset`: the next request is exactly at the reset;
+  - HTTP-date `Retry-After`: the next request is exactly at that time.
+- **An older ref comes back:**
+  - with `built_at` missing or invalid → retained (`invalid`), and re-validated next time (2 requests: ref and index);
+  - with an older `built_at`, or an equal one with a different index → kept out (`older` / `conflict`), label stays current, next poll `skipped` with 1 request;
+  - with an equal `built_at` and an identical index on a new ref → `same`, the ref is adopted, then `unchanged` with 1 request.
 - **Malformed ref** (HTML, JSON, short, upper-case, trailing text, empty, oversized) → `ref_invalid` with 0 raw requests.
 - **Expiry with a request in flight:** with the ref request held open, the page flips to `EXPIRED` with contours cleared exactly at `valid_end`. The late "unchanged" result keeps it expired.
 - **Idle expiry:** with polling stopped, the edge timer alone flips the page at `valid_end` (painted at exactly `valid_end`).

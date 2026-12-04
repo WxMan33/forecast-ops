@@ -38,12 +38,8 @@
      rejected as ref_invalid and nothing is fetched. */
   async function resolveRef(cfg, env) {
     const r = await env.get(urls(cfg).ref, {Accept: 'application/vnd.github.sha'});
-    if (r.status === 403 || r.status === 429) {
-      const h = r.headers || {}, now = env.now();
-      const ra = Number(h['retry-after']), reset = Number(h['x-ratelimit-reset']);
-      const wait = Number.isFinite(ra) && ra > 0 ? ra * 1e3 : Number.isFinite(reset) && reset > 0 ? reset * 1e3 - now : NaN;
-      throw Object.assign(fail('ref_rate_limited', `ref lookup refused (HTTP ${r.status})`), {retryAfterMs: wait > 0 ? wait : null});
-    }
+    if (r.status === 403 || r.status === 429)
+      throw Object.assign(fail('ref_rate_limited', `ref lookup refused (HTTP ${r.status})`), {retryAt: retryDeadline(r.headers, env.now())});
     if (r.status !== 200) throw fail('ref_failed', `ref lookup failed (HTTP ${r.status})`);
     if (!r.bytes || r.bytes.length > 64) throw fail('ref_invalid', 'ref lookup did not return a commit SHA');
     const sha = new TextDecoder().decode(r.bytes).trim();
@@ -51,16 +47,49 @@
     return sha;
   }
 
+  /* Server retry deadline (epoch ms) from a 403/429, or null. Retry-After may be delta-seconds or an HTTP-date;
+     X-RateLimit-Reset is epoch seconds. When both give a usable future time the LATER one wins. Unparseable,
+     negative or past values are ignored. */
+  function retryDeadline(h, now) {
+    h = h || {};
+    const out = [];
+    const ra = typeof h['retry-after'] === 'string' ? h['retry-after'].trim() : '';
+    if (/^\d+$/.test(ra)) out.push(now + Number(ra) * 1e3);
+    else if (ra && /[a-z]/i.test(ra)) { const t = Date.parse(ra); if (Number.isFinite(t)) out.push(t); }
+    const rs = typeof h['x-ratelimit-reset'] === 'string' ? h['x-ratelimit-reset'].trim() : '';
+    if (/^\d+$/.test(rs)) out.push(Number(rs) * 1e3);
+    const future = out.filter(t => t > now);
+    return future.length ? Math.max(...future) : null;
+  }
+
+  /* Generation metadata: index.built_at must be an ISO 8601 date-time WITH an explicit offset; anything else
+     (missing, not a string, no offset, unparseable) makes the whole candidate invalid. */
+  const ISO_TZ = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/;
+  const builtAt = ix => (ix && typeof ix.built_at === 'string' && ISO_TZ.test(ix.built_at)) ? Date.parse(ix.built_at) : NaN;
+
+  /* Compare a validated candidate with the installed snapshot by generation metadata, never by ref order:
+     'newer' (built_at later), 'same' (equal built_at, identical index bytes: e.g. a later commit that only touched
+     other files), 'conflict' (equal built_at, different index), 'older' (built_at earlier). */
+  function compareGeneration(cand, inst) {
+    if (!inst) return 'newer';
+    const a = builtAt(cand.index), b = builtAt(inst.index);
+    if (a > b) return 'newer';
+    if (a < b) return 'older';
+    return cand.index_sha256 === inst.index_sha256 ? 'same' : 'conflict';
+  }
+
   async function getFile(cfg, env, sha, path, want) {
     const r = await env.get(urls(cfg).file(sha, path), {});
     if (r.status === 404) throw fail('missing', `${path} is missing at ${sha.slice(0, 8)}`);
     if (r.status !== 200) throw fail('fetch_failed', `${path}: HTTP ${r.status}`);
-    if (want !== undefined) {
+    if (want !== undefined && want !== null) {
       if (!HEX64.test(want || '')) throw fail('no_checksum', `${path} has no published checksum`);
       if (await env.sha256(r.bytes) !== want) throw fail('hash_mismatch', `${path} does not match its checksum`);
     }
-    try { return JSON.parse(new TextDecoder().decode(r.bytes)); }
+    let obj;
+    try { obj = JSON.parse(new TextDecoder().decode(r.bytes)); }
     catch (e) { throw fail('invalid', `${path} is not JSON`); }
+    return want === null ? [obj, await env.sha256(r.bytes)] : obj;
   }
 
   const times = c => {
@@ -71,9 +100,10 @@
   /* Build a complete candidate snapshot from ONE commit, or throw. Nothing is returned half-built. */
   async function loadAt(cfg, env, sha) {
     const base = cfg.path || 'assets/severe-conus/', disp = cfg.displayPath || 'assets/severe-conus-display/';
-    const index = await getFile(cfg, env, sha, base + 'index.json');
+    const [index, indexSha] = await getFile(cfg, env, sha, base + 'index.json', null);
     if (index.schema_version !== 1 || index.status !== 'research_preview' || index.operational_forecast_eligible !== false
         || !Array.isArray(index.cases) || !index.cases.length || !index.grid) throw fail('invalid', 'unsupported index');
+    if (!Number.isFinite(builtAt(index))) throw fail('invalid', 'index has no valid built_at (ISO 8601 with offset)');
     for (const c of index.cases) if (!times(c)) throw fail('invalid', `case ${c && c.id} has bad times`);
     const grid = await getFile(cfg, env, sha, base + index.grid.file, index.grid.sha256);
     const manifest = await getFile(cfg, env, sha, disp + 'manifest.json');
@@ -90,23 +120,24 @@
       contours = await getFile(cfg, env, sha, disp + e.file, e.sha256);
       if (contours.case_id !== current.id || contours.case_sha256 !== current.sha256) throw fail('identity', 'contours belong to another case');
     }
-    return {ref: sha, index, grid, manifest, current, payload, contours, loaded_at: env.now()};
+    return {ref: sha, index, index_sha256: indexSha, grid, manifest, current, payload, contours, loaded_at: env.now()};
   }
 
   /* One refresh. Returns {snapshot, outcome, reason, requests}. `prev` is the snapshot on screen (or null).
      outcome: 'replaced' | 'unchanged' | 'retained' (refresh failed, prev kept) | 'none' (failed, nothing to show). */
-  async function refresh(cfg, env, prev) {
+  async function refresh(cfg, env, prev, skip) {
     let requests = 0;
     const counted = {...env, get: (u, h) => { requests++; return env.get(u, h); }};
     try {
       const sha = await resolveRef(cfg, counted);
       if (prev && prev.ref === sha) return {snapshot: prev, outcome: 'unchanged', reason: null, requests};
+      if (skip && skip.has(sha)) return {snapshot: prev || null, outcome: 'skipped', ref: sha, reason: null, requests};
       const next = await loadAt(cfg, counted, sha);
       return {snapshot: next, outcome: 'replaced', reason: null, requests};
     } catch (e) {
       return {snapshot: prev || null, outcome: prev ? 'retained' : 'none', requests,
         reason: {code: typeof e.code === 'string' ? e.code : e.name === 'TimeoutError' ? 'timeout' : 'network',
-                 message: e.message, retryAfterMs: e.retryAfterMs || null}};
+                 message: e.message, retryAt: e.retryAt || null}};
     }
   }
 
@@ -134,25 +165,28 @@
 
   /* Refresh scheduling around refresh()/presentation(). Rules:
      - Overlap: every attempt gets a sequence number; a result is applied only if no LATER-STARTED attempt has already
-       been applied, so a slow older result can never replace a newer one. Only a 'replaced' result changes the
-       installed snapshot (a failed or unchanged result never reinstalls the snapshot it started from), and a candidate
-       whose index built_at is older than the installed one is refused ('older').
+       been applied, so a slow older result can never replace a newer one. Only a validated load can change the
+       installed snapshot, and only when compareGeneration() says 'newer' (or 'same', which adopts the new ref for
+       byte-identical content). 'older' and 'conflict' keep the installed snapshot and remember the ref so it is not
+       downloaded again (1 request per poll until the branch moves). A failed or unchanged result never reinstalls
+       the snapshot it started from.
      - Retry after failure: 'unchanged' means the ref equals the INSTALLED snapshot's commit. A commit that failed to
-       load is never installed, so the same SHA is fetched again on the next attempt.
+       load is never installed or remembered, so the same SHA is fetched again on the next attempt.
      - Time edges: the page is repainted at the stale time (19:15Z on init day + 1) and at valid_end by its own timer,
-       independent of any request; at valid_end contours and the current status are cleared with nothing in flight
-       completing. Every repaint re-reads the clock.
-     - Tab resume: hidden tabs stop polling. On visibilitychange to visible the page is repainted from the clock FIRST
-       (so a laptop that slept past valid_end shows EXPIRED immediately), then a refresh starts unless rate limited.
-     - Failures back off: backoffMs[k] for the k-th consecutive failure (last value repeats), never sooner than
-       Retry-After / X-RateLimit-Reset when the API gives one, and never later than maxDelayMs. Success returns to
-       intervalMs. At most one poll timer exists at a time. */
+       independent of any request; every repaint re-reads the clock.
+     - Tab resume: hidden tabs stop polling. On visible the page is repainted from the clock FIRST, then a refresh
+       starts unless the server retry deadline is still ahead.
+     - Server retry deadline (403/429): retryDeadline() of Retry-After / X-RateLimit-Reset is kept IN FULL in
+       blockedUntil. No request is made before it by any path (poll, timer, resume, explicit run). A timer is never
+       set longer than maxDelayMs; if it wakes before the deadline it only re-arms for the remainder.
+     - Client backoff (no server deadline, or in addition to one): backoffMs[k] for the k-th consecutive failure
+       (last value repeats), capped at maxDelayMs. Success returns to intervalMs. At most one poll timer exists. */
   function controller(cfg, env, opts) {
     const o = Object.assign({intervalMs: 300e3, backoffMs: [60e3, 120e3, 300e3, 600e3], maxDelayMs: 3600e3}, opts);
     const T = o.timers || {set: (f, ms) => setTimeout(f, ms), clear: t => clearTimeout(t)};
     let shown = {snapshot: null, outcome: 'none', reason: null};
-    let started = 0, applied = 0, fails = 0, blockedUntil = 0, poll = null, edge = null, hidden = false, inFlight = 0;
-    const log = [];
+    let started = 0, applied = 0, fails = 0, blockedUntil = 0, dueAt = 0, poll = null, edge = null, hidden = false, inFlight = 0;
+    const rejected = new Set(), log = [];
     function paint() {
       const p = presentation(shown, env.now());
       o.render(p, shown);
@@ -165,32 +199,38 @@
       }
       return p;
     }
+    // Next attempt no earlier than max(now + ms, blockedUntil). The timer may wake early (cap) and re-arm.
     function schedule(ms) {
+      dueAt = Math.max(env.now() + ms, blockedUntil);
+      arm();
+    }
+    function arm() {
       T.clear(poll); poll = null;
-      if (!hidden) poll = T.set(() => run('poll'), Math.max(0, Math.min(ms, o.maxDelayMs)));
+      if (hidden) return;
+      const wait = dueAt - env.now();
+      poll = T.set(() => { poll = null; if (env.now() < dueAt) { log.push({why: 'wake', result: 'early'}); arm(); } else run('poll'); },
+                   Math.max(0, Math.min(wait, o.maxDelayMs)));
     }
     async function run(why) {
+      if (env.now() < blockedUntil) { log.push({why, result: 'deferred'}); if (!poll && !hidden) arm(); return 'deferred'; }
       const my = ++started; inFlight++;
-      const base = shown.snapshot;
       let r;
-      try { r = await refresh(cfg, env, base); } finally { inFlight--; }
+      try { r = await refresh(cfg, env, shown.snapshot, rejected); } finally { inFlight--; }
       if (my < applied) { log.push({seq: my, why, result: 'superseded'}); return 'superseded'; }
       applied = my;
       let outcome = r.outcome;
-      if (outcome === 'replaced' && shown.snapshot && r.snapshot.index.built_at && shown.snapshot.index.built_at
-          && Date.parse(r.snapshot.index.built_at) < Date.parse(shown.snapshot.index.built_at)) outcome = 'older';
-      if (outcome === 'replaced') shown = {snapshot: r.snapshot, outcome, reason: null};
-      else if (outcome === 'unchanged' || outcome === 'older') shown = {snapshot: shown.snapshot, outcome: 'unchanged', reason: null};
+      if (outcome === 'replaced') {
+        const g = compareGeneration(r.snapshot, shown.snapshot);
+        if (g === 'newer' || g === 'same') shown = {snapshot: r.snapshot, outcome: 'replaced', reason: null};
+        else { rejected.add(r.snapshot.ref); shown = {snapshot: shown.snapshot, outcome: 'unchanged', reason: null}; }
+        outcome = g === 'newer' ? 'replaced' : g;
+      } else if (outcome === 'unchanged' || outcome === 'skipped') shown = {snapshot: shown.snapshot, outcome: 'unchanged', reason: null};
       else shown = {snapshot: shown.snapshot, outcome: shown.snapshot ? 'retained' : 'none', reason: r.reason};
       log.push({seq: my, why, result: outcome, ref: r.snapshot && r.snapshot.ref, code: r.reason && r.reason.code, requests: r.requests});
       if (r.reason) {
         fails++;
-        let d = o.backoffMs[Math.min(fails, o.backoffMs.length) - 1];
-        if (r.reason.code === 'ref_rate_limited') {
-          d = Math.max(d, r.reason.retryAfterMs || 0);
-          blockedUntil = env.now() + Math.min(d, o.maxDelayMs);
-        }
-        schedule(d);
+        if (r.reason.code === 'ref_rate_limited' && r.reason.retryAt) blockedUntil = Math.max(blockedUntil, r.reason.retryAt);
+        schedule(Math.min(o.backoffMs[Math.min(fails, o.backoffMs.length) - 1], o.maxDelayMs));
       } else { fails = 0; schedule(o.intervalMs); }
       paint();
       return outcome;
@@ -199,12 +239,11 @@
       hidden = isHidden;
       if (hidden) { T.clear(poll); poll = null; return; }
       paint();
-      const wait = blockedUntil - env.now();
-      if (wait > 0) schedule(wait); else run('resume');
+      if (env.now() < blockedUntil) { dueAt = Math.max(dueAt, blockedUntil); arm(); } else run('resume');
     }
     return {start: () => { paint(); return run('start'); }, run, visibility, paint,
-            state: () => ({shown, started, applied, fails, blockedUntil, inFlight, polling: poll !== null, log})};
+            state: () => ({shown, started, applied, fails, blockedUntil, dueAt, inFlight, polling: poll !== null, rejected: [...rejected], log})};
   }
 
-  return {resolveRef, loadAt, refresh, presentation, replayPresentation, controller, urls, DUE_MS};
+  return {resolveRef, retryDeadline, compareGeneration, loadAt, refresh, presentation, replayPresentation, controller, urls, DUE_MS};
 }));

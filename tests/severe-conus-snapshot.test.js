@@ -140,5 +140,38 @@ const envOf = (net, state) => ({get: net.get, sha256: async b => sha(b), now: ()
       ok(!["current", "stale", "retained", "retained_stale"].includes(
         S.presentation({snapshot: snap, outcome: o, reason: {message: "x"}}, H(t)).state), `expired never current (${o} @ ${t})`);
 
+  /* 8. Server retry deadline: numeric and HTTP-date Retry-After, X-RateLimit-Reset, later wins, junk ignored. */
+  const now0 = H("2026-12-04T16:00:00Z"), R = h => S.retryDeadline(h, now0);
+  eq(R({"retry-after": "7200"}), now0 + 7200e3, "Retry-After delta-seconds");
+  eq(R({"retry-after": "Fri, 04 Dec 2026 18:30:00 GMT"}), H("2026-12-04T18:30:00Z"), "Retry-After HTTP-date");
+  eq(R({"x-ratelimit-reset": String(now0 / 1e3 + 900)}), now0 + 900e3, "X-RateLimit-Reset epoch seconds");
+  eq(R({"retry-after": "120", "x-ratelimit-reset": String(now0 / 1e3 + 900)}), now0 + 900e3, "both: later reset wins");
+  eq(R({"retry-after": "7200", "x-ratelimit-reset": String(now0 / 1e3 + 900)}), now0 + 7200e3, "both: later Retry-After wins");
+  for (const h of [{}, {"retry-after": "-5"}, {"retry-after": "1.5"}, {"retry-after": "soon"}, {"retry-after": "0"},
+                   {"x-ratelimit-reset": String(now0 / 1e3 - 10)}, {"x-ratelimit-reset": "abc"}, {"retry-after": "Thu, 01 Jan 1970 00:00:00 GMT"}])
+    eq(R(h), null, `unusable deadline ignored: ${JSON.stringify(h)}`);
+
+  /* 9. Generation metadata: missing/invalid built_at makes the candidate invalid; equal built_at decided by index bytes. */
+  for (const [k, v] of [["missing", undefined], ["null", null], ["no offset", "2026-12-08T15:20:00"], ["garbage", "yesterday"],
+                        ["number", 1765000000]]) {
+    const g = generation("08", {builtAt: v}); state.commits[g.sha] = g; state.head = g;
+    r = await S.refresh(CFG, env, snap);
+    eq([r.outcome, r.reason && r.reason.code, r.snapshot === snap], ["retained", "invalid", true], `built_at ${k}: candidate rejected, prior kept`);
+  }
+  const ga = generation("08"), gNew = generation("08", {builtAt: "2026-12-08T15:20:00.000001+00:00"});
+  const la = await S.loadAt(CFG, env, (state.commits[ga.sha] = ga).sha);
+  const copy = {...ga, sha: "f".repeat(40)}; state.commits[copy.sha] = copy;
+  const lc = await S.loadAt(CFG, env, copy.sha);
+  const gDiff = generation("08", {builtAt: "2026-12-08T15:20:00+00:00", payload: undefined, dropManifestEntry: false, x: 1});
+  state.commits[gDiff.sha] = gDiff; const ld = await S.loadAt(CFG, env, gDiff.sha);
+  const gOld = generation("08", {builtAt: "2026-12-08T15:19:59+00:00"}); state.commits[gOld.sha] = gOld;
+  const lo = await S.loadAt(CFG, env, gOld.sha);
+  eq(S.compareGeneration(lc, la), "same", "equal built_at, identical index bytes, other ref -> same");
+  const ldMod = {...ld, index: ld.index, index_sha256: "e".repeat(64)};
+  eq(S.compareGeneration(ldMod, la), "conflict", "equal built_at, different index -> conflict");
+  eq(S.compareGeneration(lo, la), "older", "earlier built_at -> older");
+  eq(S.compareGeneration(la, lo), "newer", "later built_at -> newer");
+  eq(S.compareGeneration(la, null), "newer", "nothing installed -> newer");
+
   console.log(`ok - ${n} checks`);
 })().catch(e => { console.error(e); process.exit(1); });
