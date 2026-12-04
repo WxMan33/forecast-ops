@@ -3,9 +3,10 @@
      the real ILN 35,38 grid of 21Z Dec 3 (tests/fixtures/threats/nws-gridpoints-ILN-35-38-20261203T2100Z.json) with Friday's
      weather types rewritten per case, plus a synthetic SPC Day 2 general-thunder area over the venue (TEST REPLAY); every other
      outlook answers empty, NWS alerts answer none; nothing goes to the network.
-   Cases: fri-rain (the real grid: rain showers, slight chance of thunder), snow, rain-snow, frz, unknown (100% with no type
+   Cases: fri-rain (the real grid: rain showers, slight chance of thunder), snow, rain-snow, peak-2nd (rain 40% then snow 90%:
+   the peak is in the second phase), partial (types for part of the day only), frz, unknown (100% with no type
    named), trace (under 40%: no line), missing (the NWS grid and SPC Day 2 failed: "not confirmed", no type, no all-clear).
-   Each on desktop and phone, dark and light; the Overview page's embedded card (index.html) for fri-rain and snow, both themes.
+   Each on desktop and phone, dark and light; the Overview page's embedded card (index.html) for fri-rain, snow, rain-snow, peak-2nd and partial, both themes.
    Checks: Friday's lead and info line wording; the accent kind; never "Rain or snow"; snow and ice amounts labelled liquid;
    no accent on an unknown type; the official SPC level colours untouched; text contrast 4.5:1 and the accent mark 3:1 against
    the card in both themes; no horizontal scroll.
@@ -30,6 +31,10 @@ function grid(kind) {
   if (kind === "snow") { set([[0, 24, [["snow", "likely"]]]]); j.properties.snowfallAmount = { uom: "wmoUnit:mm", values: [0, 6, 12, 18].map((h) => ({ validTime: at(h) + "/PT6H", value: 25.4 })) }; }
   if (kind === "rain-snow") set([[0, 12, [["rain", "definite"]]], [12, 24, [["snow", "likely"]]]]);
   if (kind === "frz") { set([[0, 24, [["freezing_rain", "likely"]]]]); j.properties.iceAccumulation = { uom: "wmoUnit:mm", values: [0, 6, 12, 18].map((h) => ({ validTime: at(h) + "/PT6H", value: 1.27 })) }; }
+  if (kind === "peak-2nd") { set([[0, 12, [["rain", "chance"]]], [12, 24, [["snow", "likely"]]]]); // the day's peak (90%) falls in the snow hours
+    const keep = j.properties.probabilityOfPrecipitation.values.filter((v) => t0(v) >= FRI0 + 24 * H || t0(v) + 6 * H <= FRI0 + 1);
+    keep.push({ validTime: at(0) + "/PT12H", value: 40 }, { validTime: at(12) + "/PT12H", value: 90 }); j.properties.probabilityOfPrecipitation.values = keep.sort((x, y) => t0(x) - t0(y)); }
+  if (kind === "partial") set([[0, 10, [["rain_showers", "likely"]]]]); // types for Friday's first 10 hours only
   if (kind === "unknown") set([[0, 24, []]]);
   if (kind === "trace") { set([[0, 24, []]]); j.properties.probabilityOfPrecipitation.values = j.properties.probabilityOfPrecipitation.values.map((v) => (t0(v) >= FRI0 - 6 * H && t0(v) < FRI0 + 24 * H ? { ...v, value: 15 } : v)); j.properties.quantitativePrecipitation.values = j.properties.quantitativePrecipitation.values.map((v) => (t0(v) >= FRI0 - 6 * H && t0(v) < FRI0 + 24 * H ? { ...v, value: 0 } : v)); }
   return F.parseGrid(j, NOW, 168);
@@ -85,8 +90,10 @@ const read = (f) => f.evaluate(() => {
 const EXPECT = {
   "fri-rain": { lead: "💧Rain likely · ⚡Thunderstorms possible", info: /Rain · peak precipitation chance 100% · about 0\.70 in/, acc: ["rain", "thunder"] },
   snow: { lead: "❄Snow likely · ⚡Thunderstorms possible", info: /Snow · peak precipitation chance 100% · about 0\.70 in liquid \(melted\) · snow about 4\.0 in/, acc: ["snow", "thunder"] },
-  "rain-snow": { lead: "🌨Rain likely, changing to snow · ⚡Thunderstorms possible", info: /Rain changing to snow · peak precipitation chance 100% · about 0\.70 in liquid \(melted\)/, acc: ["change", "thunder"] },
+  "rain-snow": { lead: "🌨Precipitation likely: rain changing to snow · ⚡Thunderstorms possible", info: /Rain changing to snow · peak precipitation chance 100% · about 0\.70 in liquid \(melted\)/, acc: ["change", "thunder"] },
   frz: { lead: "🧊Freezing rain likely · ⚡Thunderstorms possible", info: /Freezing rain · peak precipitation chance 100% · about 0\.70 in liquid \(melted\) · ice about 0\.20 in/, acc: ["ice", "thunder"] },
+  "peak-2nd": { lead: "🌨Precipitation likely: rain changing to snow · ⚡Thunderstorms possible", info: /Rain changing to snow · peak precipitation chance 90%/, acc: ["change", "thunder"] },
+  partial: { lead: "💧Precipitation likely: rain · ⚡Thunderstorms possible", info: /Rain · peak precipitation chance 100%.*\(precipitation type not in the NWS forecast for part of this day\)/, acc: ["rain", "thunder"] },
   unknown: { lead: "Precipitation likely · ⚡Thunderstorms possible", info: /Peak precipitation chance 100% · about 0\.70 in \(the NWS forecast names no precipitation type for this day\)/, acc: ["thunder"] },
   trace: { lead: "⚡Thunderstorms possible", info: null, acc: ["thunder"] },
   missing: { lead: "", info: null, acc: [] },
@@ -110,7 +117,7 @@ const EXPECT = {
     }
     await ctx.close();
   }
-  for (const kind of ["fri-rain", "snow"].filter((k) => kinds.includes(k))) for (const theme of ["dark", "light"]) {
+  for (const kind of ["fri-rain", "snow", "rain-snow", "peak-2nd", "partial"].filter((k) => kinds.includes(k))) for (const theme of ["dark", "light"]) {
     const { ctx, p, f, errs } = await open(b, "desktop", theme, kind, true), s = await read(f), e = EXPECT[kind];
     await f.locator('.px-olday[data-ol-day="2026-12-04"]').scrollIntoViewIfNeeded().catch(() => {}); await p.waitForTimeout(400);
     await p.locator("#threatsCard").screenshot({ path: path.join(OUT, `${kind}-overview-${theme}.png`) }).catch(() => p.screenshot({ path: path.join(OUT, `${kind}-overview-${theme}.png`) }));
