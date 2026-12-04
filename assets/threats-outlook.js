@@ -326,7 +326,7 @@
     // leads only when nothing at the venue reaches level 1: venue first, and a nearby signal never outranks the site's own.
     let best = null; for (const nearOk of [false, true]) { days.forEach((d, i) => d.items.forEach((it) => { if (it.level >= 1 && !!it.near === nearOk && (!best || it.level > best.it.level)) best = { it, d, i }; })); if (best) break; }
     const unknownAll = [...new Set(days.flatMap((d) => d.unknown))];
-    const headline = best ? { level: best.it.level, text: best.it.text, when: best.d.label, source: best.it.source }
+    const headline = best ? { level: best.it.level, text: best.it.text, when: best.d.label, source: best.it.source, ...(best.it.near ? { near: true } : {}) }
       : { level: 0, text: unknownAll.length ? "Not fully confirmed: no significant threat found in the sources that answered" : "No significant threats in the next " + nDays + " days", when: null, source: null };
     return { headline, alerts, days, unknown: unknownAll, highlights: HL };
   }

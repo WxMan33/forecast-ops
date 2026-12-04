@@ -2046,16 +2046,20 @@
   const ACC_ICON = { rain: "💧", snow: "❄", mix: "🌨", change: "🌨", ice: "🧊", thunder: "⚡", flood: "🌊", gust: "💨" };
   const accOf = (x) => x.key === "precip" ? PT_ACC[x.ptype] || "" : x.key === "severe" && x.level === 0 && !x.near ? "thunder" : ["hl-rain", "river"].includes(x.key) || (x.key === "rain" && x.level === 0) ? "flood" : x.key === "wind" && x.level === 0 ? "gust" : "";
   const accSpan = (text, acc, note) => acc ? `<span class="px-acc" data-acc="${acc}"><span class="px-acc-i" aria-hidden="true">${ACC_ICON[acc]}</span>${esc(text)}${note ? ` <span class="px-olnote">(${esc(note)})</span>` : ""}</span>` : esc(text) + (note ? ` <span class="px-olnote">(${esc(note)})</span>` : "");
+  /* venue card order (owner, heads-up#76 7416947408): NWS alerts covering the site, then the site's SPC severe outlook, its WPC
+     excessive-rainfall outlook, local gusts, local precipitation (with its timing highlights), then other site items; nearby last */
+  const SLOT = (x) => x.key === "alert" ? 0 : x.key === "severe" ? 1 : x.key === "rain" ? 2 : x.key === "wind" ? 3 : x.key === "precip" ? 4 : x.highlight || /^hl-/.test(x.key) ? 4.5 : 5;
+  const bySlot = (a) => a.map((x, i) => [x, i]).sort((p, q) => SLOT(p[0]) - SLOT(q[0]) || p[1] - q[1]).map((p) => p[0]);
   function dayLead(d) {
     const it = d.items, ev = [], pop = it.find((x) => x.key === "precip"), tstm = it.find((x) => x.key === "severe" && !x.near && x.level === 0);
-    if (pop) ev.push({ text: OL.precipLead(pop), acc: PT_ACC[pop.ptype] || "" });
-    if (tstm) ev.push({ text: "Thunderstorms possible", acc: "thunder" });
-    if (it.some((x) => x.key === "hl-rain")) ev.push({ text: "Locally heavy rain possible", acc: "flood" });
-    for (const x of it) if (x.level === 0 && !x.highlight && !x.near && x !== pop && x !== tstm) ev.push({ text: x.text, acc: accOf(x) }); // winter possible, gusts, humidity
+    if (pop) ev.push({ text: OL.precipLead(pop), acc: PT_ACC[pop.ptype] || "", key: "precip" });
+    if (tstm) ev.push({ text: "Thunderstorms possible", acc: "thunder", key: "severe" });
+    if (it.some((x) => x.key === "hl-rain")) ev.push({ text: "Locally heavy rain possible", acc: "flood", key: "hl-rain" });
+    for (const x of it) if (x.level === 0 && !x.highlight && !x.near && x !== pop && x !== tstm) ev.push({ text: x.text, acc: accOf(x), key: x.key }); // winter possible, gusts, humidity
     // venue first: a nearby entry (near: true, the venue is outside it) leads the card only when the venue itself has nothing to say
     const nearEv = it.filter((x) => x.level === 0 && !x.highlight && x.near).map((x) => ({ text: x.text, acc: accOf(x), near: true }));
     const uniq = (a) => a.filter((x, i) => a.findIndex((y) => y.text === x.text) === i).slice(0, 3);
-    const site = uniq(ev), siteAny = site.length || it.some((x) => !x.near && (x.highlight || x.level >= 1)), parts = site.length ? site : siteAny ? [] : uniq(nearEv);
+    const site = uniq(bySlot(ev)), siteAny = site.length || it.some((x) => !x.near && (x.highlight || x.level >= 1)), parts = site.length ? site : siteAny ? [] : uniq(nearEv);
     if (parts.length) return { kind: "evidence", text: parts.map((x) => x.text).join(" · "), parts, nearOnly: !site.length };
     if (it.some((x) => x.highlight)) return { kind: "evidence", text: "" }; // the highlight chips already lead the card
     return d.unknown.length ? { kind: "unknown", text: "" } : { kind: "quiet", text: "No alerts or outlook risks shown at this venue" };
@@ -2065,13 +2069,16 @@
     if (!vo.data) return vo.state === "failed" ? `<p class="px-empty">The 7-day outlook didn't load (${esc(vo.err)}). <button type="button" class="tx-fb" data-ol-refresh>Try again</button></p>` : `<p class="px-empty" data-ol-state="loading">Loading the next 7 days at ${esc(venue.name)}: NWS alerts and forecast, SPC, WPC, NHC and AirNow outlooks…</p>`;
     const A = siteAssess(), r = (A && A.built) || OL.build({ ...vo.data, now: Date.now(), tz: tz(), venue, days: 7, highlightOpts: S.hl });
     const leads = r.days.map((d) => ({ day: d, lead: dayLead(d) })).filter(({ lead }) => lead.kind === "evidence" && lead.text), firstEvidence = leads.find(({ lead }) => !lead.nearOnly) || leads[0]; // venue evidence first
-    const hl = r.headline.level ? r.headline : { ...r.headline, text: firstEvidence ? firstEvidence.lead.text + " · " + firstEvidence.day.label : r.unknown.length ? "Outlook not fully confirmed" : "No alerts or outlook risks shown at this venue in the next 7 days" };
+    /* a nearby risk (the venue is outside it) heads the panel only when the venue has nothing of its own to say; otherwise the venue's
+       own evidence leads and the nearby risk is named underneath as secondary */
+    const venueEv = leads.find(({ lead }) => !lead.nearOnly), nearHead = r.headline.level && r.headline.near && venueEv ? r.headline : null;
+    const hl = r.headline.level && !nearHead ? r.headline : { ...r.headline, level: 0, text: firstEvidence ? (nearHead ? venueEv : firstEvidence).lead.text + " · " + (nearHead ? venueEv : firstEvidence).day.label : r.unknown.length ? "Outlook not fully confirmed" : "No alerts or outlook risks shown at this venue in the next 7 days" };
     // the lead: an official warning in effect at the site; else a notable official outlook; else the forecast highlights; else quiet
     const HLs = (r.highlights && r.highlights.list) || [], warnNow = A && A.at.find((x) => x.p.kind === "warning" && !(Date.parse(x.p.issued) > Date.now()));
     const where = `<div class="px-where">Next 7 days at ${esc(venue.name)}${venue.city ? " · " + esc(venue.city) : ""}</div>`;
     let h;
     if (warnNow) { const p = warnNow.p; h = `<div class="px-olhead" data-ol-state="ok" data-lead="warning" style="--ol-c:${LEVEL_COLOR[4]}">${where}<div class="px-big">${esc(p.title || p.event)}${p.impact ? " · " + esc(p.impact.tag) : ""}</div><div class="px-sub">Covers this site · ${esc(p.openEnded ? "until further notice" : "until " + t(p.expires, true))} · ${esc(p.office || "NWS")}</div></div>`; }
-    else if (hl.level >= 2 || !HLs.length) h = `<div class="px-olhead" data-ol-state="ok" data-lead="${hl.level ? "outlook" : "quiet"}" style="--ol-c:${LEVEL_COLOR[hl.level]}">${where}<div class="px-big">${esc(hl.text)}</div><div class="px-sub">${hl.level ? esc(hl.when + " · " + hl.source + " · " + LEVEL_WORD[hl.level] + " concern") : r.unknown.length ? "Not confirmed: " + esc(r.unknown.join("; ")) : "From NWS, SPC, WPC, NHC and AirNow"}</div></div>`;
+    else if (hl.level >= 2 || !HLs.length) h = `<div class="px-olhead" data-ol-state="ok" data-lead="${hl.level ? "outlook" : "quiet"}" style="--ol-c:${LEVEL_COLOR[hl.level]}">${where}<div class="px-big">${esc(hl.text)}</div><div class="px-sub">${hl.level ? esc(hl.when + " · " + hl.source + " · " + LEVEL_WORD[hl.level] + " concern") : r.unknown.length ? "Not confirmed: " + esc(r.unknown.join("; ")) : "From NWS, SPC, WPC, NHC and AirNow"}</div>${nearHead ? `<div class="px-sub" data-ol-nearhead>Outside the venue: ${esc(nearHead.text)} · ${esc(nearHead.when)} (${esc(nearHead.source)})</div>` : ""}</div>`;
     else { const lead = OL.highlightLead(HLs, tz());
       h = `<div class="px-olhead" data-ol-state="ok" data-lead="highlights" style="--ol-c:var(--accent)">${where}<div class="px-big">${esc(lead.text)}</div>${lead.timing ? `<div class="px-sub" data-hl-timing>${esc(lead.timing)}</div>` : ""}${lead.more ? `<div class="px-sub" data-hl-more>${esc(lead.more)}</div>` : ""}${(r.highlights.unchecked || []).length ? `<div class="px-sub" data-hl-lead-unchecked>Not fully checked: ${esc(r.highlights.unchecked.join("; "))}</div>` : ""}<div class="px-sub">Forecast highlights · NWS forecast for this site · not an alert or outlook${hl.level ? " · also: " + esc(hl.text) + " (" + esc(hl.source) + ")" : ""}</div></div>`; }
     h += forecastHighlights(r, HLs);
@@ -2084,20 +2091,30 @@
     const narrow = phone();
     const chip = (x) => `<button type="button" class="px-olchip${x.near ? " px-olnearchip" : ""}" data-ol-go="${esc(x.link || "")}" data-ol-key="${x.key}"${x.near ? " data-ol-near" : ""} style="--ol-c:${LEVEL_COLOR[x.level]}"><span aria-hidden="true">${OL_ICON[x.key] || "•"}</span> <span class="px-olchip-text">${esc(x.text)}</span><small>${esc(x.source)}</small></button>`;
     const infoLine = (xs, attr) => xs.length ? `<div class="px-olinfo"${attr || ""}>${xs.map((x) => accSpan(x.text, accOf(x), x.key === "precip" ? x.typeNote : null)).join(" · ")}</div>` : "";
+    const hlChip = (x) => `<button type="button" class="px-olchip px-olhl" data-ol-go="${esc(x.link || "")}" data-ol-key="${x.key}"><span aria-hidden="true">${OL_ICON[x.key] || "•"}</span> <span class="px-olchip-text">${esc(x.text)}</span><small>${esc(x.source)}</small></button>`;
+    const subLine = (x) => `<button type="button" class="px-olnearsub" data-ol-go="${esc(x.link || "")}" data-ol-key="${x.key}" data-ol-near data-ol-nearsub style="--ol-c:${LEVEL_COLOR[x.level]}"><span class="px-olnearsub-dot" aria-hidden="true"></span>(<span class="px-olchip-text">${esc(x.text)}</span>) <small>${esc(x.source)}</small></button>`;
+    // the site's rows in slot order: a level chip, a highlight chip, or a run of information-only lines merged into one line
+    const rowsHtml = (xs, sub) => { let out = "", run = []; const flush = () => { out += infoLine(run); run = []; };
+      for (const x of xs) { if (x.highlight) { flush(); out += hlChip(x); } else if (x.level >= 1) { flush(); out += chip(x) + (sub.has(x) ? subLine(sub.get(x)) : ""); } else run.push(x); }
+      flush(); return out; };
     for (const d of r.days) {
       const hls = d.items.filter((x) => x.highlight), site = d.items.filter((x) => !x.near), near = d.items.filter((x) => x.near && !x.highlight);
       const sig = site.filter((x) => x.level >= 1), nearSig = near.filter((x) => x.level >= 1), info = site.filter((x) => x.level < 1 && !x.highlight), nearInfo = near.filter((x) => x.level < 1);
       const lead = dayLead(d), inLead = new Set(!sig.length && lead.kind === "evidence" ? lead.text.split(" · ") : []), more = info.filter((x) => !inLead.has(x.text)), nearMore = nearInfo.filter((x) => !inLead.has(x.text)); // the info line adds only what the lead does not already say
       const siteHas = hls.length || sig.length || (lead.kind === "evidence" && !lead.nearOnly && lead.text) || more.length, nearOnly = !siteHas && (nearSig.length || lead.nearOnly);
       const top = site.reduce((m, x) => Math.max(m, x.level), 0); // the card's level is the venue's own
+      /* a nearby entry from the SAME outlook (SPC or WPC, same day) as a chip at the venue reads as a secondary line under that
+         chip, "(Nearby: …)"; anything else, or more than one for the same row, stays in the bottom Nearby group */
+      const nearSub = new Map();
+      if (!nearOnly) for (const k of ["severe", "rain"]) { const loc = sig.filter((x) => x.key === k), nx = nearSig.filter((x) => x.key === k); if (loc.length && nx.length === 1) nearSub.set(loc[loc.length - 1], nx[0]); }
+      const subbed = new Set(nearSub.values()), nearRest = nearSig.filter((x) => !subbed.has(x));
       h += `<div class="px-olday${nearOnly ? " px-olday-near" : ""}" data-ol-day="${d.date}"${nearOnly ? " data-ol-nearonly" : ""} style="--ol-c:${LEVEL_COLOR[top]}"><div class="px-olday-h"><b>${esc(d.label)}</b>${top ? `<span class="px-ollv">${LEVEL_WORD[top]}</span>` : nearOnly ? `<span class="px-ollv px-ollv-near">Nearby only</span>` : ""}</div>`
-        + hls.map((x) => `<button type="button" class="px-olchip px-olhl" data-ol-go="${esc(x.link || "")}" data-ol-key="${x.key}"><span aria-hidden="true">${OL_ICON[x.key] || "•"}</span> <span class="px-olchip-text">${esc(x.text)}</span><small>${esc(x.source)}</small></button>`).join("")
-        + (sig.length ? sig.map(chip).join("") : (lead.text && !lead.nearOnly ? `<div class="${lead.kind === "quiet" ? "px-olquiet" : "px-oldlead"}" data-ol-lead>${lead.parts ? lead.parts.map((x) => accSpan(x.text, x.acc)).join(" · ") : esc(lead.text)}</div>` : ""))
-        + infoLine(more)
+        + (!sig.length && lead.text && !lead.nearOnly ? `<div class="${lead.kind === "quiet" ? "px-olquiet" : "px-oldlead"}" data-ol-lead>${lead.parts ? lead.parts.map((x) => accSpan(x.text, x.acc)).join(" · ") : esc(lead.text)}</div>` : "")
+        + rowsHtml(bySlot([...site.filter((x) => x.level >= 1), ...more, ...hls]), nearSub)
         + (d.unknown.length ? `<div class="px-olunk">Not confirmed: ${d.unknown.map(esc).join("; ")}</div>` : "") + (d.limits.length ? `<div class="px-olinfo">${d.limits.map(esc).join("; ")}</div>` : ""); // the venue's unknowns stay with the venue, never folded away
       if (nearOnly) h += `<div class="px-olnear-only" data-ol-nearblock><div class="px-olnear-h">Outside the venue · nearby</div>${nearSig.map(chip).join("")}${lead.nearOnly && lead.text ? `<div class="px-oldlead" data-ol-lead>${lead.parts.map((x) => accSpan(x.text, x.acc)).join(" · ")}</div>` : ""}${infoLine(nearMore)}</div>`;
-      else if (nearSig.length || nearMore.length) { const n = nearSig.length + nearMore.length;
-        h += `<details class="px-olnear" data-ol-nearblock${narrow ? "" : " open"}><summary>Nearby · outside the venue <span class="px-olnear-n">${n}</span></summary>${nearSig.map(chip).join("")}${infoLine(nearMore)}</details>`; }
+      else if (nearRest.length || nearMore.length) { const n = nearRest.length + nearMore.length;
+        h += `<details class="px-olnear" data-ol-nearblock${narrow ? "" : " open"}><summary>Nearby · outside the venue <span class="px-olnear-n">${n}</span></summary>${nearRest.map(chip).join("")}${infoLine(nearMore)}</details>`; }
       h += `</div>`;
     }
     h += `</div>`;

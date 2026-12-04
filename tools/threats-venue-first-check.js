@@ -87,11 +87,12 @@ const read = (f, date) => f.evaluate((date) => {
   const siteEls = kids.filter((k) => k !== nb && k.matches(".px-olchip, [data-ol-lead], .px-olinfo, .px-olunk"));
   const lastSite = Math.max(-1, ...siteEls.map((k) => kids.indexOf(k)));
   const txt = (el) => (el ? el.textContent.replace(/\s+/g, " ").trim() : "");
-  const outsideNear = siteEls.map(txt).filter((t) => /Nearby/.test(t)).concat(kids.filter((k) => k !== nb && k.matches("[data-ol-near]")).map(txt));
+  const outsideNear = siteEls.map(txt).filter((t) => /Nearby/.test(t)).concat(kids.filter((k) => k !== nb && k.matches("[data-ol-near]:not([data-ol-nearsub])")).map(txt));
   return { have: true, nearOnly: day.hasAttribute("data-ol-nearonly"), level: txt(day.querySelector(".px-ollv")), border: getComputedStyle(day).borderLeftColor,
-    order: kids.map((k) => k === nb ? "NEAR" : k.matches(".px-olhl") ? "hl:" + txt(k.querySelector(".px-olchip-text")) : k.matches(".px-olchip") ? "chip:" + txt(k.querySelector(".px-olchip-text")) : k.matches("[data-ol-lead]") ? "lead:" + txt(k) : k.matches(".px-olunk") ? "unk:" + txt(k) : k.matches(".px-olinfo") ? "info:" + txt(k) : k.className),
+    order: kids.map((k) => k === nb ? "NEAR" : k.matches("[data-ol-nearsub]") ? "sub:" + txt(k) : k.matches(".px-olhl") ? "hl:" + txt(k.querySelector(".px-olchip-text")) : k.matches(".px-olchip") ? "chip:" + txt(k.querySelector(".px-olchip-text")) : k.matches("[data-ol-lead]") ? "lead:" + txt(k) : k.matches(".px-olunk") ? "unk:" + txt(k) : k.matches(".px-olinfo") ? "info:" + txt(k) : k.className),
     lead: txt(day.querySelector(":scope > [data-ol-lead]")), siteBeforeNear: nbIdx < 0 || lastSite < nbIdx, outsideNear,
     nb: nb ? { tag: nb.tagName, open: nb.tagName === "DETAILS" ? nb.open : true, head: txt(nb.querySelector("summary, .px-olnear-h")), chips: [...nb.querySelectorAll(".px-olchip")].map((c) => ({ t: txt(c.querySelector(".px-olchip-text")), c: getComputedStyle(c).borderLeftColor, vis: c.getBoundingClientRect().height > 0 })), text: txt(nb) } : null,
+    subs: [...day.querySelectorAll(":scope > [data-ol-nearsub]")].map((k) => ({ t: txt(k), prev: k.previousElementSibling && k.previousElementSibling.matches(".px-olchip:not([data-ol-near])") ? txt(k.previousElementSibling.querySelector(".px-olchip-text")) : null, color: getComputedStyle(k).color, size: parseFloat(getComputedStyle(k).fontSize), dot: getComputedStyle(k.querySelector(".px-olnearsub-dot")).backgroundColor, vis: k.getBoundingClientRect().height > 0, rowVis: !!k.previousElementSibling && k.previousElementSibling.getBoundingClientRect().height > 0 })),
     unkVisible: [...day.querySelectorAll(".px-olunk")].every((u) => u.getBoundingClientRect().height > 0 && !u.closest("details:not([open])")),
     head: txt(document.querySelector(".px-olhead .px-big")), headLead: (document.querySelector(".px-olhead") || {}).dataset ? document.querySelector(".px-olhead").dataset.lead : "",
     strip: [...document.querySelectorAll(".px-sitealerts .px-h")].map(txt),
@@ -108,16 +109,20 @@ async function verify(kind, dev, s, errs, tag) {
     check(`${tag}: never an all-clear: headline '${s.head}'`, !/No alerts or outlook risks shown at this venue in the next 7 days|No significant threats/.test(s.head), { head: s.head });
     return;
   }
+  if (kind === "sunday") { // owner order (heads-up#76 7416947408): site SPC, site WPC, gusts, rain potential; both nearby risks secondary
+    const o = s.order.filter((x) => !/^px-olday-h/.test(x));
+    const want = [/^chip:Severe storms: 15% chance within 25 miles$/, /^sub:\(Nearby: 30% severe area, \d+ mi west\) SPC Day 4$/, /^chip:Excessive rainfall: Marginal \(1 of 4\)$/, /^sub:\(Nearby: excessive rainfall Moderate \(3 of 4\), \d+ mi west\) WPC Day 4$/, /^info:💨Gusts to 26 mph · 💧Rain · peak precipitation chance \d+%/].concat(process.env.MAIN ? [] : [/^hl:Rain likely for about 18 hours/]); // main has no forecast highlights
+    check(`${tag}: Sunday order: site SPC 15% (nearby 30% beneath it), site WPC Marginal (nearby Moderate beneath it), gusts, rain potential, then the rain-timing highlight: ${JSON.stringify(o)}`, want.every((re, i) => re.test(o[i] || "")) && !o.includes("NEAR"), { order: o });
+    check(`${tag}: both nearby risks secondary: under their own venue row, smaller muted text, own level colour as a dot, shown whenever its venue row is`, s.subs.length === 2 && s.subs[0].prev === "Severe storms: 15% chance within 25 miles" && s.subs[1].prev === "Excessive rainfall: Marginal (1 of 4)" && s.subs.every((x) => x.vis === x.rowVis && x.size < 14 && x.dot === RGB[2] && x.color !== "rgb(255, 255, 255)" && /^\(Nearby: /.test(x.t)) && !s.outsideNear.length, { subs: s.subs, outsideNear: s.outsideNear });
+    check(`${tag}: levels unchanged: card '${s.level}' (the venue's)`, s.level === "Moderate" && s.border === RGB[2], { level: s.level, border: s.border });
+    check(`${tag}: headline is the venue's own ('${s.head}')`, !/^Nearby/.test(s.head) && /Severe storms: 15% chance within 25 miles/.test(s.head), { head: s.head });
+    return;
+  }
   check(`${tag}: venue content first, nearby last: ${JSON.stringify(s.order)}`, s.siteBeforeNear && s.nb && !s.outsideNear.length, { order: s.order, outsideNear: s.outsideNear });
   const wantOpen = dev !== "phone";
   check(`${tag}: Nearby group ${wantOpen ? "open" : "collapsed"} ('${s.nb && s.nb.head}')`, s.nb && s.nb.tag === "DETAILS" && s.nb.open === wantOpen && /^Nearby · outside the venue/.test(s.nb.head), s.nb);
-  if (kind === "sunday") { const o = s.order.filter((x) => !/^hl:|^px-olday-h/.test(x)); // the forecast highlight (rain for 18 h) leads, as before
-    check(`${tag}: Sunday order: SPC 15% and WPC Marginal at the venue, then gusts, then the stronger nearby SPC 30% and WPC Moderate`, o[0] === "chip:Severe storms: 15% chance within 25 miles" && o[1] === "chip:Excessive rainfall: Marginal (1 of 4)" && /^info:.*Gusts to 26 mph/.test(o[2] || "") && o[o.length - 1] === "NEAR" && s.nb.chips.map((c) => c.t).join("|").match(/^Nearby: 30% severe area, \d+ mi west\|Nearby: excessive rainfall Moderate \(3 of 4\), \d+ mi west$/), { order: s.order, nb: s.nb });
-    check(`${tag}: levels unchanged: card '${s.level}' (the venue's), nearby chips keep their own colour`, s.level === "Moderate" && s.border === RGB[2] && s.nb.chips.every((c) => c.c === RGB[2]), { level: s.level, border: s.border, chips: s.nb.chips });
-    check(`${tag}: headline is the venue's own ('${s.head}')`, !/^Nearby/.test(s.head) && /Severe storms: 15% chance within 25 miles/.test(s.head), { head: s.head });
-  }
   if (kind === "friday" || kind === "unknown") {
-    check(`${tag}: Friday lead is the venue's rain and thunder only ('${s.lead}'); the nearby Slight is in the group`, s.lead === "💧Rain likely · ⚡Thunderstorms possible" && /Nearby: Slight risk \(2 of 5\), \d+ mi west/.test(s.nb.text), { lead: s.lead, nb: s.nb });
+    check(`${tag}: Friday lead is the venue's thunder (SPC) then rain only ('${s.lead}'); the nearby Slight is in the group`, s.lead === "⚡Thunderstorms possible · 💧Rain likely" && /Nearby: Slight risk \(2 of 5\), \d+ mi west/.test(s.nb.text), { lead: s.lead, nb: s.nb });
     check(`${tag}: headline is not the nearby risk ('${s.head}')`, !/^Nearby/.test(s.head), { head: s.head });
   }
   if (kind === "unknown") check(`${tag}: 'Not confirmed' stays with the venue, visible, above Nearby: ${JSON.stringify(s.order)}`, s.unkVisible && s.order.some((o) => /^unk:Not confirmed: WPC Day 2 rainfall outlook not confirmed/.test(o)) && s.order.findIndex((o) => /^unk:/.test(o)) < s.order.indexOf("NEAR"), { order: s.order });

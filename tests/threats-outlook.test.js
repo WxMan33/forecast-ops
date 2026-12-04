@@ -98,6 +98,7 @@ ok("VENUE FIRST: the headline is the venue's own risk even when a stronger nearb
   assert.strictEqual(r.headline.text, "Severe storms: Marginal risk (1 of 5)"); assert.strictEqual(r.headline.level, 1);
   const j = base(); j.spc = [{ day: 1, category: "MDT", geometry: west, validStart: "2026-11-23T12:00:00Z" }];
   const q = O.build(j); assert.ok(/^Nearby: /.test(q.headline.text), q.headline.text); // nearby-only: still said, and marked as nearby
+  assert.strictEqual(q.headline.near, true, "a nearby headline carries near: true, so the panel can put the venue's own evidence first");
 });
 
 /* ---------- the rain headline: duration, day labels and rounds (from "Heavy rain Thursday · Rain for 40 h Thursday") ---------- */
