@@ -5,7 +5,8 @@
    store: head(branch) -> sha|null          read(sha, path) -> Buffer|null (pushed objects only)
           list(sha, prefix) -> [path]       commit(parent, changes{path: bytes|null}, msg) -> sha (local, unpushed)
           push(branch, expected, sha) -> bool   compare-and-swap; expected null = branch must not exist
-          tagGet(name) -> sha|null          tagCreate(name, sha) -> bool (create-only)    tagDelete(name)
+          tagGet(name) -> sha|null          tagCreate(name, sha) -> bool (create-only)
+          tagDeleteIf(name, sha) -> bool    conditional: deletes only while the tag still names `sha`
           tags(prefix) -> [{name, sha}]     parentOf(sha) -> sha|null    timeOf(sha) -> ms
 
    A run (publish):
@@ -13,13 +14,20 @@
         severe-conus/gen/<cycle>-r<revision>. The feed branch is not touched, so no reader of the branch can see it.
         If the tag already exists: identical feed bytes = an identical retry (reuse it); different bytes = refused
         ('revision_taken'): a revision number is never reused for different content.
-     2. READ BACK the tag commit pinned with the viewer's own loadAt(). Any failure: delete the tag we created, stop.
+     2. READ BACK the tag commit pinned with the viewer's own loadAt(). Any failure: stop; the tag WE created is removed
+        by guardedDelete() only (never if a pointer names it, never if it moved; see below).
      3. ORDER against the pointer at the CURRENT branch head, by forecast cycle then producer revision (never by
         built_at). Older or equal-but-different: refused. Equal and naming this very commit: an identical retry,
         success without republishing. A missing pointer: first publish. An INVALID pointer: STOP, unless run with
         {recover: true}, which re-verifies the newest generation tag that still loads and orders against that.
      4. PUBLISH: one commit on the branch with the validated feed bytes plus the pointer naming the tag commit,
-        pushed with compare-and-swap; if the branch moved, go back to 3 (bounded). */
+        pushed with compare-and-swap; if the branch moved, go back to 3 (bounded). Immediately before and after the
+        push the generation tag must name the target (ensureTag): if a concurrent cleanup removed it, it is re-created
+        create-only at the same commit; if it names anything else, the run fails ('tag_moved').
+
+   Invariant (tested on both stores, including an identical retry racing a failed read-back's cleanup): when publish()
+   returns ok, the generation tag names the pointer's target. Read-back cleanup never deletes a tag any pointer has
+   named; the pruner never deletes the current target (it re-creates one re-pointed mid-delete). */
 const crypto = require("crypto");
 const S = require("./conus-snapshot.js");
 const B = "assets/severe-conus/", D = "assets/severe-conus-display/";
@@ -62,6 +70,40 @@ function readPointer(store, sha) {
     return {invalid: "fails the pointer schema"};
   return j;
 }
+/* Every feed_commit a valid pointer has ever named on the branch (current head included). */
+function namedTargets(store, branch, limit = 500) {
+  const s = new Set();
+  for (let sha = store.head(branch), i = 0; sha && i < limit; i++, sha = store.parentOf(sha)) {
+    const p = readPointer(store, sha); if (p && !p.invalid) s.add(p.feed_commit);
+  }
+  return s;
+}
+/* The only way a generation tag is ever removed (read-back cleanup and the retention pruner alike):
+   - never while the CURRENT pointer is invalid, and never while it names the commit;
+   - read-back cleanup (default): never if ANY pointer in branch history has named it. The pruner passes
+     {retired: true}, because deleting retired targets after their window is its job (retentionPlan decides when);
+   - conditional on the tag still naming `sha` (a moved or re-created tag is left alone);
+   - afterwards the pointer is re-read; if one now names `sha` (a writer published between check and delete), the tag
+     is re-created create-only at `sha` at once. Returns {deleted, kept?, restored?}. */
+function guardedDelete(store, branch, tag, sha, opts = {}) {
+  const named = () => { const cur = readPointer(store, store.head(branch));
+    if (cur && cur.invalid) return "current pointer invalid";
+    if (cur && cur.feed_commit === sha) return "named by the current pointer";
+    return !opts.retired && namedTargets(store, branch).has(sha) ? "named by a pointer" : null; };
+  const why = named();
+  if (why) return {deleted: false, kept: why};
+  if (!store.tagDeleteIf(tag, sha)) return {deleted: false, kept: "tag no longer names this commit"};
+  const after = named();
+  if (after) { const restored = store.tagCreate(tag, sha); return {deleted: false, restored, kept: after + " (after delete): restored"}; }
+  return {deleted: true};
+}
+function ensureTag(store, tag, sha) {    // the generation tag must name the target we are about to (or just did) publish
+  const g = store.tagGet(tag);
+  if (g === sha) return "present";
+  if (g === null && store.tagCreate(tag, sha)) return "restored";
+  return store.tagGet(tag) === sha ? "present" : "moved";
+}
+
 function changesFor(store, base, feed) {      // replace the feed directories of `base` with `feed`
   const ch = {};
   for (const p of [...store.list(base, B), ...store.list(base, D)]) if (isFeed(p)) ch[p] = null;
@@ -94,7 +136,12 @@ async function publish(store, feed, opts = {}) {
   }
   // 2. Read back pinned.
   try { await loadAt(store, F); }
-  catch (e) { if (created) store.tagDelete(tag); return {ok: false, stage: "readback", error: e.code || e.message, tag, log}; }
+  catch (e) {
+    if (opts.beforeCleanup) await opts.beforeCleanup();
+    const cleanup = created ? guardedDelete(store, branch, tag, F) : {deleted: false, kept: "not created by this run"};
+    if (!cleanup.deleted) log.push(`read-back failed; tag ${tag} kept (${cleanup.kept})`);
+    return {ok: false, stage: "readback", error: e.code || e.message, tag, cleanup, log};
+  }
   const idxBytes = store.read(F, INDEX);
   const body = Buffer.from(JSON.stringify({schema: "severe-conus-pointer/2", feed_commit: F, cycle: key.cycle,
     revision: key.revision, built_at: ix.built_at, index_sha256: sha256(idxBytes)}));
@@ -117,11 +164,45 @@ async function publish(store, feed, opts = {}) {
         ? {ok: true, noop: true, decision: "identical_retry", feed: F, tag, log}
         : {ok: false, stage: "pointer", decision: "equal_generation_conflict", feed: F, tag, log};
     }
+    const pre = ensureTag(store, tag, F);
+    if (pre === "moved") return {ok: false, stage: "pointer", decision: "tag_moved", feed: F, tag, log};
+    if (pre === "restored") log.push(`generation tag ${tag} was removed concurrently; re-created at ${F} before publishing`);
     const P = store.commit(h, {...changesFor(store, h, feed), [POINTER]: body}, `CONUS research preview feed ${tag}`);
-    if (store.push(branch, h, P)) return {ok: true, feed: F, tag, pointer: P, log};
+    if (opts.beforePush) await opts.beforePush(i);
+    if (store.push(branch, h, P)) {
+      const post = ensureTag(store, tag, F);
+      if (post === "restored") log.push(`generation tag ${tag} was removed between check and push; re-created at ${F}`);
+      if (post === "moved") log.push(`::error::generation tag ${tag} names another commit after publishing`);
+      return {ok: post !== "moved", feed: F, tag, pointer: P, tagCheck: post, log};
+    }
     log.push(`pointer push failed (attempt ${i + 1} of ${tries}); re-reading the pointer`);
   }
   return {ok: false, stage: "pointer", decision: "push_failed", feed: F, tag, log};
+}
+
+/* A second producer (the reports job, R4) joins the same ordering: it never edits the branch tip. It reads the files
+   of the generation the CURRENT pointer names, applies `transform(files, {cycle, revision})`, which must return the
+   same cycle with revision + 1, and publishes that through publish(). If the pointer moves meanwhile (a new cycle or
+   another revision lands), the candidate is refused there, and derive() re-reads the pointer and re-applies the
+   transform to the new generation (bounded). Its candidate can therefore never replace a newer generation. */
+async function derive(store, transform, opts = {}) {
+  const branch = opts.branch || "claude/severe-conus-preview", rounds = opts.rounds || 3, log = [];
+  for (let i = 0; i < rounds; i++) {
+    const cur = readPointer(store, store.head(branch));
+    if (!cur) return {ok: false, stage: "derive", decision: "no_pointer", log};
+    if (cur.invalid) return {ok: false, stage: "derive", decision: "pointer_invalid", why: cur.invalid, log};
+    const base = {};
+    for (const q of [...store.list(cur.feed_commit, B), ...store.list(cur.feed_commit, D)].filter(isFeed)) base[q] = store.read(cur.feed_commit, q);
+    const out = await transform(base, {cycle: cur.cycle, revision: cur.revision});
+    const k = keyOfIndex(JSON.parse(Buffer.from(out[INDEX]).toString()));
+    if (k.cycle !== cur.cycle || k.revision !== cur.revision + 1)
+      return {ok: false, stage: "derive", decision: "not_a_successor", want: {cycle: cur.cycle, revision: cur.revision + 1}, got: k, log};
+    const r = await publish(store, out, opts);
+    r.base = cur.feed_commit; r.log = [...log, ...r.log];
+    if (r.ok || !["older_than_pointer", "equal_generation_conflict", "revision_taken"].includes(r.decision)) return r;
+    log.push(`derived ${r.tag} refused (${r.decision}): the pointer moved; re-deriving from the new generation`);
+  }
+  return {ok: false, stage: "derive", decision: "pointer_kept_moving", log};
 }
 
 /* Pointer history, newest first: [{feed_commit, since}] where `since` is the time of the branch commit that first
@@ -163,6 +244,12 @@ function retentionPlan(store, branch, now, minMs = DAY) {
   return {keep, delete: del};
 }
 
+/* Applies a retention plan through guardedDelete (each deletion re-checks the pointer and is conditional). */
+function prune(store, branch, now, minMs = DAY) {
+  const plan = retentionPlan(store, branch, now, minMs);
+  return plan.delete.map(t => ({name: t.name, ...guardedDelete(store, branch, t.name, t.sha, {retired: true})}));
+}
+
 /* In-memory store (CAS pushes, tags, injectable clock, fault hooks). */
 function memoryStore(clock = () => Date.now()) {
   const commits = {}, refs = {}, tags = {}, faults = {pushFail: 0};
@@ -181,7 +268,7 @@ function memoryStore(clock = () => Date.now()) {
       if ((refs[b] || null) !== expected) return false; refs[b] = sha; markPushed(sha); return true; },
     tagGet: name => tags[name] || null,
     tagCreate: (name, sha) => { if (tags[name]) return false; tags[name] = sha; markPushed(sha); return true; },
-    tagDelete: name => { delete tags[name]; },
+    tagDeleteIf: (name, sha) => { if (tags[name] !== sha) return false; delete tags[name]; return true; },
     tags: prefix => Object.entries(tags).filter(([k]) => k.startsWith(prefix)).map(([name, sha]) => ({name, sha})),
     parentOf: sha => commits[sha] ? commits[sha].parent : null,
     timeOf: sha => commits[sha].time,
@@ -220,7 +307,9 @@ function gitStore(remote, work, clock = () => Date.now()) {
       "origin", `${sha}:refs/heads/${b}`]), true)) || false,
     tagGet: name => lsRemote("refs/tags/" + name),
     tagCreate: (name, sha) => ok(() => (git(["push", "-q", "origin", `${sha}:refs/tags/${name}`]), true)) || false,
-    tagDelete: name => { ok(() => git(["push", "-q", "origin", `:refs/tags/${name}`])); },
+    // Conditional delete: the remote refuses unless the tag still names `sha` (compare-and-swap on the tag ref).
+    tagDeleteIf: (name, sha) => ok(() => (git(["push", "-q", "--porcelain", `--force-with-lease=refs/tags/${name}:${sha}`,
+      "origin", `:refs/tags/${name}`]), true)) || false,
     tags: prefix => git(["ls-remote", "--tags", "origin", `refs/tags/${prefix}*`]).toString().trim().split("\n").filter(Boolean)
       .map(l => { const [sha, ref] = l.split(/\s+/); return {name: ref.replace("refs/tags/", ""), sha}; }),
     parentOf: sha => ok(() => rgit(["rev-parse", "-q", "--verify", `${sha}^`]).toString().trim()) || null,
@@ -228,5 +317,5 @@ function gitStore(remote, work, clock = () => Date.now()) {
   };
 }
 
-module.exports = {publish, history, retentionPlan, readPointer, memoryStore, gitStore, envFor, keyOfIndex, order, tagName,
+module.exports = {publish, derive, guardedDelete, namedTargets, prune, history, retentionPlan, readPointer, memoryStore, gitStore, envFor, keyOfIndex, order, tagName,
                   POINTER, INDEX, TAGS};

@@ -43,7 +43,7 @@ async function scenario(label, store, clock) {
   clock.set(H("2026-12-05T15:20:00Z"));
   const bad5 = generation("05", {contourCaseSha: "d".repeat(64)});
   r = await W.publish(store, feedOf(bad5), {branch: BR});
-  eq([r.ok, r.stage, r.error, store.tagGet(r.tag), store.head(BR)], [false, "readback", "identity", null, head1], "failed read-back: stop, tag deleted, branch unchanged");
+  eq([r.ok, r.stage, r.error, store.tagGet(r.tag), store.head(BR), r.cleanup.deleted], [false, "readback", "identity", null, head1, true], "failed read-back: stop, tag deleted (guarded), branch unchanged");
   ok(!branchHas(idxOf(bad5)), "staging isolation: the rejected payload never appears in branch history");
 
   // 4. Good Dec 5, then a LATE run of the older Dec 4 cycle (revision 1, later built_at): refused, branch unchanged.
@@ -138,17 +138,120 @@ async function retention(label, store, clock) {
   eq(W.retentionPlan(store, BR, H("2027-01-01T00:00:00Z")).delete, [], "invalid current pointer: retention deletes nothing");
 }
 
+/* Identical-retry races against a failed read-back's cleanup, and the reports job (R4) as a second producer. */
+async function races(label, store, clock) {
+  const eq = (a, b, m) => { assert.deepStrictEqual(a, b, `[${label}] ${m}`); n++; };
+  const ok = (v, m) => { assert.ok(v, `[${label}] ${m}`); n++; };
+  // Writer A sees a transient failure reading the candidate back (every pinned index read fails); writer B, the
+  // identical retry of the same generation, reads it fine. Only reads go through `flaky`; all writes are A's own.
+  const flaky = Object.create(store); flaky.read = (sha, p) => p === W.INDEX ? null : store.read(sha, p);
+  const deferred = () => { let f; const pr = new Promise(r => { f = r; }); return {pr, go: f}; };
+  const current = () => W.readPointer(store, store.head(BR));
+  const loads = async sha => { try { await S.loadAt({owner: "o", repo: "r", branch: BR}, W.envFor(store), sha); return true; } catch (e) { return false; } };
+  const cycles = () => { const out = []; for (let s = store.head(BR); s; s = store.parentOf(s)) { const q = W.readPointer(store, s); if (q && !q.invalid) out.unshift(q.cycle + "/r" + q.revision); } return out; };
+  const monotone = list => list.every((x, i) => i === 0 || x >= list[i - 1]);
+  clock.set(H("2026-12-13T15:20:00Z"));
+  await W.publish(store, feedOf(generation("13")), {branch: BR});
+
+  // C1. B makes the generation current BEFORE A's cleanup runs: the cleanup sees it named and keeps the tag.
+  clock.set(H("2026-12-14T15:20:00Z"));
+  const g14 = generation("14"); let rB;
+  let rA = await W.publish(flaky, feedOf(g14), {branch: BR, beforeCleanup: async () => { rB = await W.publish(store, feedOf(g14), {branch: BR}); }});
+  eq([rA.ok, rA.stage, rA.cleanup], [false, "readback", {deleted: false, kept: "named by the current pointer"}], "C1: A's read-back fails; cleanup keeps the tag B made current");
+  eq([rB.ok, current().feed_commit, store.tagGet(rB.tag)], [true, rB.feed, rB.feed], "C1: B's generation is current and its tag still names it");
+  ok(await loads(current().feed_commit), "C1: the current pointer target still loads pinned");
+  ok(/reuse|identical candidate already staged/.test(rB.log.join(" ")), "C1: B reused A's staged tag (identical retry)");
+
+  // C2. A's cleanup runs AFTER B's read-back but BEFORE B's pointer push: A may delete (nothing names it yet), and
+  //     B's pre-push check re-creates the tag at the same commit before publishing.
+  clock.set(H("2026-12-15T15:20:00Z"));
+  const g15 = generation("15"), gateA = deferred();
+  const pA = W.publish(flaky, feedOf(g15), {branch: BR, beforeCleanup: () => gateA.pr});
+  rB = await W.publish(store, feedOf(g15), {branch: BR, beforePointer: async i => { if (i === 0) { gateA.go(); rA = await pA; } }});
+  eq([rA.stage, rA.cleanup.deleted], ["readback", true], "C2: A's cleanup deleted the tag while nothing named it");
+  eq([rB.ok, store.tagGet(rB.tag), current().feed_commit], [true, rB.feed, rB.feed], "C2: B re-created the tag before its push; pointer and tag agree");
+  ok(/re-created .* before publishing/.test(rB.log.join(" ")), "C2: re-creation logged");
+  ok(await loads(current().feed_commit), "C2: current target loads pinned");
+
+  // C3. A's cleanup lands between B's pre-push check and B's push: B's post-push check re-creates it.
+  clock.set(H("2026-12-16T15:20:00Z"));
+  const g16 = generation("16"), gate3 = deferred();
+  const pA3 = W.publish(flaky, feedOf(g16), {branch: BR, beforeCleanup: () => gate3.pr});
+  rB = await W.publish(store, feedOf(g16), {branch: BR, beforePush: async i => { if (i === 0) { gate3.go(); rA = await pA3; } }});
+  eq([rA.cleanup.deleted, rB.ok, rB.tagCheck, store.tagGet(rB.tag), current().feed_commit], [true, true, "restored", rB.feed, rB.feed],
+     "C3: deleted between check and push; B's post-push check re-creates the tag");
+
+  // C4. The tag was moved by someone else before A's cleanup: the conditional delete refuses; the foreign tag stays.
+  clock.set(H("2026-12-17T15:20:00Z"));
+  const g17 = generation("17"); let other;
+  rA = await W.publish(flaky, feedOf(g17), {branch: BR, beforeCleanup: async () => {
+    other = store.head(BR); const t = W.tagName(W.keyOfIndex(JSON.parse(idxOf(g17).toString())));
+    assert.ok(store.tagDeleteIf(t, store.tagGet(t)) && store.tagCreate(t, other)); }});
+  eq([rA.cleanup, store.tagGet(rA.tag)], [{deleted: false, kept: "tag no longer names this commit"}, other], "C4: moved tag: conditional delete refused, tag left alone");
+  store.tagDeleteIf(rA.tag, other);
+
+  // C5. An invalid current pointer: cleanup deletes nothing (it cannot tell what is named).
+  const hv = store.head(BR); store.push(BR, hv, store.commit(hv, {[W.POINTER]: Buffer.from("{")}, "corrupt"));
+  rA = await W.publish(flaky, feedOf(generation("18")), {branch: BR});
+  eq([rA.stage, rA.cleanup, store.tagGet(rA.tag) !== null], ["readback", {deleted: false, kept: "current pointer invalid"}, true], "C5: invalid pointer: cleanup keeps the tag");
+  const hv2 = store.head(BR); store.push(BR, hv2, store.commit(hv2, {[W.POINTER]: store.read(hv, W.POINTER)}, "restore pointer"));
+
+  // Reports job (R4 reader) as a producer: derive revision+1 from the CURRENT pointer target, publish via the writer.
+  const addReports = async (files, k) => {
+    const out = {...files}, ix = JSON.parse(Buffer.from(files[W.INDEX]).toString());
+    const rec = Buffer.from(JSON.stringify({case_id: "replay-2024-05-25", count: 3}));
+    out["assets/severe-conus/reports-2024-05-25.json"] = rec;
+    ix.revision = k.revision + 1; ix.reports_source = {file: "fixture", sha256: "e".repeat(64)};
+    ix.cases.find(c => c.kind === "replay").reports = {status: "available", file: "reports-2024-05-25.json", count: 3};
+    out[W.INDEX] = Buffer.from(JSON.stringify(ix));
+    return out;
+  };
+  let d = await W.derive(store, addReports, {branch: BR});
+  eq([d.ok, current().cycle, current().revision], [true, "2026-12-16T12:00:00+00:00", 1], "reports: published as revision 1 of the current cycle");
+  ok(store.read(current().feed_commit, "assets/severe-conus/reports-2024-05-25.json") !== null && await loads(current().feed_commit), "reports: records in the pinned target, which loads");
+  // A new cycle lands while the reports job is working: its Dec 16 r2 candidate is refused, it re-derives on Dec 19.
+  clock.set(H("2026-12-19T15:20:00Z"));
+  let landed = false;
+  d = await W.derive(store, async (files, k) => { if (!landed) { landed = true; ok((await W.publish(store, feedOf(generation("19")), {branch: BR})).ok, "new cycle lands mid-job"); } return addReports(files, k); }, {branch: BR});
+  eq([d.ok, current().cycle, current().revision], [true, "2026-12-19T12:00:00+00:00", 1], "reports: refused on the old cycle, re-derived as Dec 19 r1");
+  ok(/re-deriving/.test(d.log.join(" ")), "reports: re-derivation logged");
+  ok(monotone(cycles()), "pointer history never goes back in (cycle, revision): " + cycles().slice(-4).join(" "));
+  // Without re-derivation the stale candidate is simply refused; the branch never carries it.
+  clock.set(H("2026-12-20T15:20:00Z"));
+  let staleIdx = null;
+  d = await W.derive(store, async (files, k) => { const o = await addReports(files, k); staleIdx = o[W.INDEX];
+    await W.publish(store, feedOf(generation("20")), {branch: BR}); return o; }, {branch: BR, rounds: 1});
+  eq([d.ok, d.decision, current().cycle], [false, "pointer_kept_moving", "2026-12-20T12:00:00+00:00"], "reports with no rounds left: stale candidate refused, newer cycle stays");
+  let onBranch = false; for (let s = store.head(BR); s; s = store.parentOf(s)) { const b = store.read(s, W.INDEX); if (b && b.equals(Buffer.from(staleIdx))) onBranch = true; }
+  ok(!onBranch, "stale reports candidate never on the branch");
+  // A transform that does not produce revision+1 of the same cycle is refused before staging.
+  d = await W.derive(store, async (files, k) => { const o = await addReports(files, k); const ix = JSON.parse(o[W.INDEX].toString()); ix.revision = 7; o[W.INDEX] = Buffer.from(JSON.stringify(ix)); return o; }, {branch: BR});
+  eq([d.ok, d.decision], [false, "not_a_successor"], "reports: a non-successor revision is refused");
+  // Pruning goes through the same guard: the current target is never deleted.
+  const pr = W.prune(store, BR, H("2027-02-01T00:00:00Z"));
+  eq([pr.length > 5, pr.every(x => x.deleted), store.tags(W.TAGS).map(t => t.sha)], [true, true, [current().feed_commit]], "prune: retired/abandoned tags deleted via guard, only the current target kept");
+  // A retired generation pointed to again (e.g. the documented recovery) between the pruner's check and its delete:
+  // the post-delete re-check re-creates the tag at once.
+  const p20 = store.read(store.head(BR), W.POINTER), t20 = current();
+  clock.set(H("2026-12-21T15:20:00Z")); ok((await W.publish(store, feedOf(generation("21")), {branch: BR})).ok, "Dec 21 retires Dec 20");
+  const tag20 = W.tagName(t20), wrap = Object.create(store);
+  wrap.tagDeleteIf = (name, sha) => { const r = store.tagDeleteIf(name, sha); const h = store.head(BR); store.push(BR, h, store.commit(h, {[W.POINTER]: p20}, "repoint")); return r; };
+  const gd = W.guardedDelete(wrap, BR, tag20, t20.feed_commit, {retired: true});
+  eq([gd.deleted, gd.restored, store.tagGet(tag20)], [false, true, t20.feed_commit], "pruner: target re-pointed mid-delete is restored at once");
+}
+
 (async () => {
   // In-memory store.
   const mclock = {t: 0, set(x) { this.t = x; }, now: () => mclock.t};
   const mem = W.memoryStore(() => mclock.t);
   await scenario("memory", mem, mclock);
   await retention("memory", W.memoryStore(() => mclock.t), mclock);
+  await races("memory", W.memoryStore(() => mclock.t), mclock);
 
   // Real git: a disposable bare remote (standing in for GitHub) and a writer clone.
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "conus-pointer-git-"));
   try {
-    for (const run of ["scenario", "retention"]) {
+    for (const run of ["scenario", "retention", "races"]) {
       const remote = path.join(tmp, run + "-remote.git"), work = path.join(tmp, run + "-work");
       execFileSync("git", ["init", "-q", "--bare", remote]);
       execFileSync("git", ["clone", "-q", remote, work], {stdio: "ignore"});
@@ -160,7 +263,8 @@ async function retention(label, store, clock) {
         const log = execFileSync("git", ["--git-dir", remote, "log", "--format=%H %s", BR]).toString().trim().split("\n");
         assert.ok(log.length >= 5 && log.some(l => / foreign$/.test(l))); n++;
         execFileSync("git", ["--git-dir", remote, "fsck", "--no-progress"], {stdio: "ignore"}); n++;
-      } else await retention("git", gs, gclock);
+      } else if (run === "retention") await retention("git", gs, gclock);
+      else { await races("git", gs, gclock); execFileSync("git", ["--git-dir", remote, "fsck", "--no-progress"], {stdio: "ignore"}); n++; }
     }
   } finally { fs.rmSync(tmp, {recursive: true, force: true}); }
   console.log(`ok - ${n} checks`);
