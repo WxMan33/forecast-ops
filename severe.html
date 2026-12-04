@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Severe</title>
+<meta name="severe-conus-feed" content="https://raw.githubusercontent.com/WxMan33/forecast-ops/claude/severe-conus-preview/">
 <meta name="description" content="Model severe-weather environment: shear, helicity, lapse rates, LCL, STP and SCP, with a hodograph.">
 <link rel="icon" href="assets/icon.svg?v=05c4bd5103" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -27,7 +28,7 @@
 })();</script><!--/load-guard-->
 <link rel="stylesheet" href="assets/ops.css?v=c6f8c5e15b">
 <link rel="stylesheet" href="assets/vendor/maplibre-gl-4.7.1.css?v=576b085fdd">
-<link rel="stylesheet" href="assets/severe-research.css?v=e46a5940ae">
+<link rel="stylesheet" href="assets/severe-research.css?v=9caf043f15">
 </head>
 <body>
 <div class="pagehead" id="severeViews"></div>
@@ -62,7 +63,7 @@
       </div>
     </section>
 
-    <details class="card sr-research" id="severe-daily" aria-busy="false">
+    <details class="card sr-research" id="severe-daily" aria-busy="false" open>
       <summary><span class="sr-title">Daily severe probability research</span><span class="sr-badge">CURRENT MODEL INPUTS</span></summary>
       <p class="sr-intro">Inspect experimental Day 1 and Day 2 tornado, wind and hail probabilities from audited HRRR inputs.</p>
       <div class="sr-body">
@@ -135,10 +136,12 @@
             <span class="sr-caption sc-reportnote" id="scReportNote"></span>
           </div>
           <div class="sc-mapwrap"><div class="sr-map sc-map" id="scMap" role="region" aria-label="CONUS research Day 2 damaging wind probability map"></div>
+            <div class="sc-mapstate" id="scMapState" hidden></div>
             <div class="sc-unavailable" id="scUnavailable" hidden><p></p><div class="sc-actions"><button class="btn sm" type="button" id="scWind">SHOW DAY 2 WIND</button><button class="btn ghost sm" type="button" id="scBack">BACK TO REGIONAL</button></div></div></div>
           <div class="sc-legend-block">
             <div class="sr-scale" id="scLegend" aria-label="Probability color scale"></div>
             <p class="sr-caption sc-legend-def" id="scDefinition"></p>
+            <p class="sr-caption sc-boxnote" id="scBoxNote"><b>Dashed box: the original regional box (100°W–75°W, 30°N–45°N).</b> Verified inside this box; outside it skill is limited or untested. Florida and the Gulf Coast show no skill in development testing, so read values there with extra caution.</p>
           </div>
           <div class="sc-readout" aria-live="polite" aria-atomic="true">
             <div class="sc-readout-main"><span class="sr-value sc-value" id="scValue">—</span><span><span class="sr-sample-name" id="scSample">Saved location</span><span class="sr-caption" id="scState"></span></span></div>
@@ -299,8 +302,8 @@
 <script src="assets/street-basemap.js?v=492eb1a9e6"></script>
 <script src="assets/severe-research-canvas.js?v=264023e357"></script>
 <script src="assets/severe-daily-core.js?v=8b3bc7c800"></script>
-<script src="assets/severe-research.js?v=fd8567342c"></script>
-<script src="assets/severe-conus.js?v=b0ccfa9752"></script>
+<script src="assets/severe-research.js?v=03d0793629"></script>
+<script src="assets/severe-conus.js?v=11863d9c6c"></script>
 <script src="assets/table-pages.js?v=5852a434bf"></script>
 </body>
 </html>

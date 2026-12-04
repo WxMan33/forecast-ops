@@ -233,7 +233,12 @@
         if (g != null && g >= 25) d.items.push({ key: "wind", level: g >= 58 ? 3 : g >= 40 ? 2 : g >= 30 ? 1 : 0, text: "Gusts to " + g + " mph", source: "NWS forecast", link: null });
         if (h != null && h >= 90) d.items.push({ key: "heat", level: h >= 125 ? 3 : h >= 103 ? 2 : 1, text: "Heat index to " + h + "°F", source: "NWS forecast", link: null });
         if (c != null && c <= 20) d.items.push({ key: "cold", level: c <= -30 ? 3 : c <= -15 ? 2 : c <= 10 ? 1 : 0, text: "Feels like " + c + "°F", source: "NWS forecast", link: null });
-        if (pop != null && pop >= 40) d.items.push({ key: "precip", level: 0, text: "Rain or snow chance " + pop + "%", source: "NWS forecast", link: null });
+        /* the day's forecast liquid amount (NWS grid), only when the amounts cover every hour of the day we hold; forecast
+           information, never a threat level: official heavy-rain threats come from WPC's ERO and NWS flood alerts above */
+        const Q = inp.grid.qpf || [], seg = (t) => Q.find((x) => t >= x.t0 && t < x.t1);
+        const amt = Q.length && rs.every((r) => seg(Date.parse(r.t))) ? rs.reduce((s, r) => { const x = seg(Date.parse(r.t)); return s + x.in * 3600e3 / (x.t1 - x.t0); }, 0) : null;
+        const amtText = amt != null && amt >= 0.05 ? " · about " + (Math.round(amt * 20) / 20).toFixed(2) + " in" + (d === days[0] ? " for the rest of today" : "") : "";
+        if (pop != null && pop >= 40) d.items.push({ key: "precip", level: 0, text: "Rain or snow chance " + pop + "%" + amtText, source: "NWS forecast", link: null, amountIn: amtText ? amt : null });
         /* fire weather at the site, from the same grid: the day's minimum relative humidity, and the hours that are both dry and
            gusty (humidity at or below 25% with gusts of 25 mph or more; 15% and 35 mph is a higher concern). This is the NWS
            forecast grid, not an official fire weather product: Red Flag Warnings and SPC fire outlooks stay the official word. */

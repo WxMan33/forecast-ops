@@ -87,6 +87,10 @@ async function run(b, dev, [key, surf, kind]) {
     if (/returnDistinctValues=true/.test(u)) return r.fulfill(ok(wssiWindows(Date.now())));
     if (/esriGeometryPoint/.test(u)) { if (surf === "wssi") { asked++; if ((kind === "pointdown" || failNow || FAIL_LEVEL[kind] === lv)) return r.abort("failed"); if (kind === "point503") return r.fulfill({ status: 503, headers: CORS, body: "{}" }); } return r.fulfill(ok(wssiPoint(surf === "wssi" ? served : "clear", lv, Date.now()))); }
     return r.fulfill(ok({ type: "FeatureCollection", features: [] })); });
+  // SPC mesoscale discussions are not a subject of this matrix: stub both MD paths empty so a live MD can't change the
+  // national line ("1 active") and make a case pass or fail by the weather of the hour
+  await p.route(/spc\.noaa\.gov\/products\/md\//, (r) => r.fulfill({ status: 200, headers: CORS, contentType: "text/html", body: "<html><body></body></html>" }));
+  await p.route(/spc_mesoscale_discussion\/MapServer/, (r) => r.fulfill(ok({ type: "FeatureCollection", features: [] })));
   await p.route(/\/alerts\/active/, (r) => { if (surf === "nat") { asked++; return fail(r) || r.fulfill(ok(alertsBody())); } return r.fulfill(ok(alertsBody())); });
   await p.route(/fire_wx\/day([12])fw_(windrh|dryt)/, (r) => { const m = r.request().url().match(/day([12])fw_(windrh|dryt)/); if (surf === "fire") { asked++; return fail(r) || r.fulfill(ok(fireBody(served, m[2], Date.now()))); } return r.fulfill(ok(fireBody("clear", m[2], Date.now()))); });
   const q = { d3: "view=active&layers=severe", ero: "view=day1&layers=flood", wssi: "view=winter&layers=winter", nat: "view=active&layers=severe&scope=national", fire: "view=fire&layers=fire" }[surf];
