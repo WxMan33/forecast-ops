@@ -166,6 +166,46 @@
     const more = later ? "More " + (later.kind === "rain" ? "heavy rain " + later.short.replace(/^Heavy rain /, "") : "rain likely " + later.days) + " · " + later.timing : "";
     return { text: words.map(cap).join(" · "), timing: rain && rain.timing ? (rain === heavy && !related ? "Rain " : "Rain likely ") + rain.timing + note : "", more };
   }
+  /* ---------- the day's precipitation type, from the NWS grid's weather types (rows.wx) ----------
+     Only what the grid names: rain (rain, showers, drizzle), snow (snow, snow showers), sleet, freezing rain or drizzle. Never
+     from temperature, amounts or chance. Phases in the order the grid gives them: one phase ("Rain"), one phase giving way to
+     another ("Rain changing to snow"), rain and snow in the same hours ("Rain and snow"), anything else with sleet or freezing
+     rain ("Wintry mix: rain, sleet, freezing rain"). No types for the day's hours (missing layer, or past where the types
+     reach) or none named: type unknown, and the chance stays "Precipitation chance" with why. Thunder is only noted. */
+  const PHASE = [[/^freezing_rain$/, "frz"], [/^freezing_drizzle$/, "frzdz"], [/^sleet$/, "sleet"], [/^(snow|snow_showers)$/, "snow"], [/^(rain|rain_showers|drizzle)$/, "rain"]];
+  const PHASE_WORD = { rain: "rain", snow: "snow", sleet: "sleet", frz: "freezing rain", frzdz: "freezing drizzle" };
+  const phaseOf = (type) => { const m = PHASE.find(([re]) => re.test(type || "")); return m ? m[1] : null; };
+  function precipType(rs) {
+    const known = rs.filter((r) => Array.isArray(r.wx)), missing = rs.length - known.length;
+    const hrs = known.map((r) => [...new Set(r.wx.map((x) => phaseOf(x.type)).filter(Boolean))]).filter((p) => p.length);
+    const thunder = known.some((r) => r.wx.some((x) => /thunder/.test(x.type || "")));
+    if (!known.length) return { type: "unknown", phases: [], thunder, note: "precipitation type not in the NWS forecast for this day" };
+    if (!hrs.length) return { type: "unknown", phases: [], thunder, note: missing ? "precipitation type not in the NWS forecast for part of this day" : "the NWS forecast names no precipitation type for this day" };
+    const order = []; for (const p of hrs) for (const x of p) if (!order.includes(x)) order.push(x);
+    const runs = []; for (const p of hrs) { const k = p.slice().sort().join("+"); if (runs[runs.length - 1] !== k) runs.push(k); }
+    const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1), word = (x) => PHASE_WORD[x];
+    const icy = order.some((x) => x === "sleet" || x === "frz" || x === "frzdz");
+    let type, text;
+    if (order.length === 1) { type = order[0] === "frzdz" ? "frz" : order[0]; text = cap(word(order[0])); }
+    else if (order.length === 2 && runs.length === 2 && !runs.some((k) => k.includes("+"))) { type = icy ? "mix" : "change"; text = cap(word(order[0])) + " changing to " + word(order[1]); }
+    else if (!icy && order.length === 2) { type = "change"; text = runs.length > 2 && !runs.some((k) => k.includes("+")) ? "Rain and snow at times" : "Rain and snow"; }
+    else { type = "mix"; text = "Wintry mix: " + order.map(word).join(", "); }
+    return { type, phases: order, thunder, text, note: missing ? "precipitation type not in the NWS forecast for part of this day" : null };
+  }
+  /* the day card's lead for the chance. The chance is the day's overall peak, so it never belongs to one phase: a single type that
+     the grid gives for all of the day's hours reads "Rain likely"; anything else keeps the type and its sequence but puts the
+     word on precipitation as a whole ("Precipitation likely: rain changing to snow", "Precipitation likely: wintry mix (rain,
+     sleet)", "Precipitation likely: rain" when the type is given for only part of the day, the card's detail then carrying the type
+     note); type unknown "Precipitation
+     possible". Likely at 70% or more. The number itself stays in the detail ("peak precipitation chance N%"). */
+  function precipLead(p) {
+    const pop = p.pop != null ? p.pop : +((String(p.text || "").match(/(\d+)%/) || [])[1] || 0), w = pop >= 70 ? "likely" : "possible"; // an item without its own chance: the one in its text
+    if (p.ptype === "unknown" || !p.typeText) return "Precipitation " + w;
+    const single = Array.isArray(p.phases) ? p.phases.length === 1 : !/ changing to |^Wintry mix: | and /.test(p.typeText);
+    if (single && !p.typeNote) return p.typeText + " " + w;
+    const t = p.typeText.replace(/^Wintry mix: (.+)$/, "wintry mix ($1)");
+    return "Precipitation " + w + ": " + t.charAt(0).toLowerCase() + t.slice(1);
+  }
   const dayName = (ms, tz, now, weekday) => !weekday && localDate(ms, tz) === localDate(now, tz) ? "today" : new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "long" }).format(new Date(ms)); // weekdays: planners count by them
 
   function build(inp) {
@@ -233,12 +273,27 @@
         if (g != null && g >= 25) d.items.push({ key: "wind", level: g >= 58 ? 3 : g >= 40 ? 2 : g >= 30 ? 1 : 0, text: "Gusts to " + g + " mph", source: "NWS forecast", link: null });
         if (h != null && h >= 90) d.items.push({ key: "heat", level: h >= 125 ? 3 : h >= 103 ? 2 : 1, text: "Heat index to " + h + "°F", source: "NWS forecast", link: null });
         if (c != null && c <= 20) d.items.push({ key: "cold", level: c <= -30 ? 3 : c <= -15 ? 2 : c <= 10 ? 1 : 0, text: "Feels like " + c + "°F", source: "NWS forecast", link: null });
-        /* the day's forecast liquid amount (NWS grid), only when the amounts cover every hour of the day we hold; forecast
-           information, never a threat level: official heavy-rain threats come from WPC's ERO and NWS flood alerts above */
+        /* the day's forecast amounts (NWS grid): liquid, and for snow, sleet or ice the grid's own snowfall and ice totals.
+           Forecast information, never a threat level: official heavy-rain threats come from WPC's ERO and NWS flood alerts above.
+           Coverage is said, never implied (as for the rain amount, claude/thr01-rain-amount-coverage): the hours we hold must start
+           at local midnight (or now, on Today) and run without a gap; when they stop before the day ends, the amounts name the hour
+           they run to ("through 6 AM"). Hours missing or skipped: no amount (the chance and type still show). */
         const Q = inp.grid.qpf || [], seg = (t) => Q.find((x) => t >= x.t0 && t < x.t1);
         const amt = Q.length && rs.every((r) => seg(Date.parse(r.t))) ? rs.reduce((s, r) => { const x = seg(Date.parse(r.t)); return s + x.in * 3600e3 / (x.t1 - x.t0); }, 0) : null;
-        const amtText = amt != null && amt >= 0.05 ? " · about " + (Math.round(amt * 20) / 20).toFixed(2) + " in" + (d === days[0] ? " for the rest of today" : "") : "";
-        if (pop != null && pop >= 40) d.items.push({ key: "precip", level: 0, text: "Rain or snow chance " + pop + "%" + amtText, source: "NWS forecast", link: null, amountIn: amtText ? amt : null });
+        const t0s = rs.map((r) => Date.parse(r.t)), end = t0s[t0s.length - 1] + 3600e3;
+        const whole = t0s.every((t, i) => !i || t - t0s[i - 1] === 3600e3) && (d === days[0] || localDate(t0s[0] - 3600e3, tz) !== d.date);
+        const through = localDate(end, tz) === d.date ? "through " + new Date(end).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz }).replace(":00", "") : "";
+        const cover = through ? " " + through : d === days[0] ? " for the rest of today" : "";
+        const pt = precipType(rs), frozen = pt.phases.some((x) => x !== "rain");
+        const sumOf = (k) => (rs.every((r) => r[k] != null) ? rs.reduce((s, r) => s + r[k], 0) : null), sn = whole && frozen ? sumOf("snow") : null, ic = whole && frozen ? sumOf("ice") : null;
+        const amounts = [whole && amt != null && amt >= 0.05 ? "about " + (Math.round(amt * 20) / 20).toFixed(2) + " in" + (frozen ? " liquid (melted)" : "") : null,
+          sn != null && sn >= 0.1 ? "snow about " + sn.toFixed(1) + " in" : null, ic != null && ic >= 0.01 ? "ice about " + ic.toFixed(2) + " in" : null].filter(Boolean);
+        /* the chance is the highest hourly NWS chance in the day's hours (a peak, not a chance for the whole day, and not one
+           type's chance): said as such, apart from the type words */
+        const chance = "peak precipitation chance " + pop + "%";
+        if (pop != null && pop >= 40) d.items.push({ key: "precip", level: 0, text: (pt.type === "unknown" ? "Peak precipitation chance " + pop + "%" : pt.text + " · " + chance) + (amounts.length ? " · " + amounts.join(" · ") + cover : ""), source: "NWS forecast", link: null,
+          amountIn: amounts.length && amt != null && amt >= 0.05 && whole ? amt : null, amountsThrough: amounts.length ? (through ? new Date(end).toISOString() : null) : null,
+          ptype: pt.type, phases: pt.phases, thunder: pt.thunder, typeNote: pt.note, typeText: pt.type === "unknown" ? null : pt.text, pop, popIs: "peak", liquid: frozen && amounts.length > 0 && amt != null && amt >= 0.05 && whole });
         /* fire weather at the site, from the same grid: the day's minimum relative humidity, and the hours that are both dry and
            gusty (humidity at or below 25% with gusts of 25 mph or more; 15% and 35 mph is a higher concern). This is the NWS
            forecast grid, not an official fire weather product: Red Flag Warnings and SPC fire outlooks stay the official word. */
@@ -274,5 +329,5 @@
       : { level: 0, text: unknownAll.length ? "No significant threat in the sources that answered" : "No significant threats in the next " + nDays + " days", when: null, source: null };
     return { headline, alerts, days, unknown: unknownAll, highlights: HL };
   }
-  return { build, alertLevel, localDate, highlights, highlightLead };
+  return { build, alertLevel, localDate, highlights, highlightLead, precipType, precipLead };
 });
