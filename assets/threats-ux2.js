@@ -108,11 +108,11 @@
   }
 
   /* 4. while the research model is on, its name and "experimental" stay on the map */
-  const exp = el("div", { class: "tx-ux2-exp", id: "txUxExp", role: "status", hidden: "" });
+  const exp = el("div", { class: "tx-ux2-exp", id: "txUxExp", role: "status", title: "Experimental Forecast Ops guidance, not an official forecast", hidden: "" });
   wrap.appendChild(exp);
   function expChip() {
     const S = T().S, on = !!(S && S.model && model && !model.hidden);
-    const txt = on ? `Our research model · ${String(S.hazard || "").replace(/^./, (c) => c.toUpperCase())} · experimental, not an official forecast` : "";
+    const txt = on ? `Experimental · our research model · ${String(S.hazard || "").replace(/^./, (c) => c.toUpperCase())}` : "";
     if (exp.hidden === on || exp.textContent !== txt) { exp.hidden = !on; exp.textContent = txt; }
   }
 
