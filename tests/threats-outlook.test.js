@@ -334,4 +334,45 @@ ok("RAIN AMOUNT: amounts that stop part way through a day give no amount for tha
     const p = card(grid(FRI, 24)); assert.strictEqual(p.pop, 80); assert.ok(!/Snow chance|Rain chance/.test(p.text)); assert.match(p.text, /^Snow · peak precipitation chance 80%/);
   });
 }
+
+/* compact line cues (owner, heads-up#76 7430774791): breezy and forecast fog, information only, never a level */
+{ const D = "2026-11-24", h0 = Date.parse("2026-11-24T05:00:00Z"); // local midnight, Tomorrow
+  const rows = (f) => Array.from({ length: 24 }, (_, k) => ({ t: new Date(h0 + k * 3600e3).toISOString(), gust: null, wind: null, temp: 45, heat: null, feels: 45, pop: 5, rh: 70, wx: [], ...f(k) }));
+  const run = (f, extra = {}) => { const i = base(); i.grid = { rows: rows(f), qpf: [] }; Object.assign(i, extra); return O.build(i).days.find((d) => d.date === D); };
+  const top = (d) => d.items.filter((x) => !x.near).reduce((m, x) => Math.max(m, x.level), 0);
+  ok("CUES: off unless asked (the default page is unchanged)", () => {
+    const d = run((k) => ({ wind: 18, gust: 22, wx: k >= 3 && k < 9 ? [{ type: "fog", coverage: "patchy", cov: 1 }] : [] }));
+    assert.ok(!d.items.some((x) => x.cue), JSON.stringify(d.items));
+  });
+  ok("CUES: a breezy day (wind 18, gusts 22) gets a level-0 breezy line; the card's level stays 0", () => {
+    const d = run(() => ({ wind: 18, gust: 22 }), { cues: true }), b = d.items.find((x) => x.cue === "breezy");
+    assert.ok(b && b.key === "wind" && b.level === 0, JSON.stringify(d.items)); assert.strictEqual(b.text, "Breezy: wind to 18 mph, gusts to 22 mph"); assert.strictEqual(top(d), 0);
+  });
+  ok("CUES: gusts of 25+ keep the existing gust line, with no breezy line as well; a calm day has neither", () => {
+    const d = run(() => ({ wind: 20, gust: 27 }), { cues: true });
+    assert.ok(d.items.some((x) => x.text === "Gusts to 27 mph") && !d.items.some((x) => x.cue === "breezy"), JSON.stringify(d.items));
+    const c = run(() => ({ wind: 8, gust: 14 }), { cues: true }); assert.ok(!c.items.some((x) => x.key === "wind"), JSON.stringify(c.items));
+  });
+  ok("CUES: explicit NWS fog (patchy, 3-9 AM) gets a level-0 fog line with its window; cloudy or rain-only days get none", () => {
+    const d = run((k) => ({ wx: k >= 3 && k < 9 ? [{ type: "fog", coverage: "patchy", cov: 1 }] : [] }), { cues: true }), f = d.items.find((x) => x.key === "fog");
+    assert.ok(f && f.level === 0, JSON.stringify(d.items)); assert.strictEqual(f.text, "Patchy fog 3 AM–9 AM"); assert.strictEqual(top(d), 0);
+    assert.strictEqual(f.fogFrom, "2026-11-24T08:00:00.000Z"); assert.strictEqual(f.fogTo, "2026-11-24T14:00:00.000Z");
+    const cloudy = run(() => ({ wx: [] }), { cues: true }); assert.ok(!cloudy.items.some((x) => x.key === "fog"));
+    const rain = run(() => ({ pop: 30, wx: [{ type: "rain", coverage: "chance", cov: 2 }] }), { cues: true }); assert.ok(!rain.items.some((x) => x.key === "fog"));
+  });
+  ok("CUES: areas of fog with a break says 'at times'; hours without the grid's weather drop the window", () => {
+    const d = run((k) => ({ wx: k === 2 || k === 3 || k === 6 ? [{ type: "fog", coverage: "areas", cov: 2 }] : [] }), { cues: true });
+    assert.strictEqual(d.items.find((x) => x.key === "fog").text, "Areas of fog 2 AM–7 AM at times");
+    const u = run((k) => ({ wx: k < 4 ? [{ type: "fog", coverage: "patchy", cov: 1 }] : k > 20 ? null : [] }), { cues: true });
+    assert.strictEqual(u.items.find((x) => x.key === "fog").text, "Patchy fog (timing not in the NWS forecast for part of this day)");
+  });
+  ok("CUES: a Dense Fog Advisory and a High Wind Warning stay their own alert items, above the cues; the cues stay level 0", () => {
+    const d = run((k) => ({ wind: 18, gust: 23, wx: k < 6 ? [{ type: "fog", coverage: "widespread", cov: 4 }] : [] }), { cues: true,
+      alerts: [{ event: "Dense Fog Advisory", onset: "2026-11-24T05:00:00Z", ends: "2026-11-24T14:00:00Z", senderName: "NWS Wilmington OH" }, { event: "High Wind Warning", onset: "2026-11-24T15:00:00Z", ends: "2026-11-24T23:00:00Z", senderName: "NWS Wilmington OH" }] });
+    const al = d.items.filter((x) => x.key === "alert").map((x) => x.text).join(" | ");
+    assert.match(al, /Dense Fog Advisory/); assert.match(al, /High Wind Warning/);
+    assert.strictEqual(d.items.find((x) => x.key === "fog").level, 0); assert.strictEqual(d.items.find((x) => x.cue === "breezy").level, 0);
+    assert.strictEqual(d.items.find((x) => x.key === "fog").text, "Widespread fog 12 AM–6 AM");
+  });
+}
 console.log(n + " passed");

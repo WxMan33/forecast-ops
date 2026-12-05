@@ -271,6 +271,20 @@
       for (const d of days) { const rs = by.get(d.date); if (!rs || !rs.length) continue; const max = (k) => rs.reduce((m, r) => (r[k] != null && (m == null || r[k] > m) ? r[k] : m), null), min = (k) => rs.reduce((m, r) => (r[k] != null && (m == null || r[k] < m) ? r[k] : m), null);
         const g = max("gust"), h = max("heat"), c = min("feels"), pop = max("pop");
         if (g != null && g >= 25) d.items.push({ key: "wind", level: g >= 58 ? 3 : g >= 40 ? 2 : g >= 30 ? 1 : 0, text: "Gusts to " + g + " mph", source: "NWS forecast", link: null });
+        /* compact line cues (owner, heads-up#76 7430774791): information only, level 0, never a threat level and never in place of an
+           official alert (a High Wind Warning or Dense Fog Advisory stays its own alert item, above these).
+           Breezy: below the 25 mph gust item, a day whose NWS grid has sustained wind of 15 mph or more, or gusts of 20 or more.
+           Fog: only the grid's own weather type (fog, freezing fog), with the hours it names; never inferred from cloud cover. */
+        if (inp.cues) {
+          const w = max("wind");
+          if ((g == null || g < 25) && ((w != null && w >= 15) || (g != null && g >= 20))) d.items.push({ key: "wind", level: 0, cue: "breezy", text: "Breezy: " + [w != null && w >= 15 ? "wind to " + w + " mph" : null, g != null && g >= 20 ? "gusts to " + g + " mph" : null].filter(Boolean).join(", "), source: "NWS forecast", link: null });
+          const fogH = rs.filter((r) => Array.isArray(r.wx) && r.wx.some((x) => /fog/.test(x.type || "")));
+          if (fogH.length) { const ts = fogH.map((r) => Date.parse(r.t)), t0 = Math.min(...ts), t1 = Math.max(...ts) + 3600e3, all = fogH.flatMap((r) => r.wx.filter((x) => /fog/.test(x.type || "")));
+            const cov = all.reduce((m, x) => Math.max(m, x.cov || 0), 0), frz = all.some((x) => /freezing/.test(x.type)), word = (cov >= 4 ? "Widespread " : cov >= 2 ? "Areas of " : cov === 1 ? "Patchy " : "") + (frz ? "freezing fog" : "fog");
+            const hh = (ms) => new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz }).replace(":00", "");
+            const known = rs.every((r) => Array.isArray(r.wx)), gaps = fogH.length < (t1 - t0) / 3600e3; // the window is said only when every hour of the day has the grid's weather
+            d.items.push({ key: "fog", level: 0, cue: "fog", text: word.charAt(0).toUpperCase() + word.slice(1) + (known ? " " + hh(t0) + "–" + hh(t1) + (gaps ? " at times" : "") : " (timing not in the NWS forecast for part of this day)"), source: "NWS forecast", link: null, fogFrom: known ? new Date(t0).toISOString() : null, fogTo: known ? new Date(t1).toISOString() : null }); }
+        }
         if (h != null && h >= 90) d.items.push({ key: "heat", level: h >= 125 ? 3 : h >= 103 ? 2 : 1, text: "Heat index to " + h + "°F", source: "NWS forecast", link: null });
         if (c != null && c <= 20) d.items.push({ key: "cold", level: c <= -30 ? 3 : c <= -15 ? 2 : c <= 10 ? 1 : 0, text: "Feels like " + c + "°F", source: "NWS forecast", link: null });
         /* the day's forecast amounts (NWS grid): liquid, and for snow, sleet or ice the grid's own snowfall and ice totals.

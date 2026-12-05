@@ -64,7 +64,7 @@
 .tx-ltnote[data-note]:not(:empty) { color: var(--monitor, #b58100); }
 /* the actions stay pinned to the bottom of the picker; a cue says when more layers are below */
 .tx-lyract { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px -12px -10px; padding: 8px 12px 10px; border-top: 1px solid var(--line); position: sticky; bottom: -10px; background: var(--panel); z-index: 1; }
-.tx-lyrmore { position: sticky; bottom: 46px; display: none; margin: 0 -12px; padding: 14px 12px 4px; text-align: center; font: 700 11.5px var(--font-body); color: var(--text); background: linear-gradient(to bottom, transparent, var(--panel) 55%); pointer-events: none; }
+.tx-lyrmore { position: sticky; bottom: calc(var(--tx-acth, 56px) - 10px); display: none; margin: 0 -12px; padding: 14px 12px 4px; text-align: center; font: 700 11.5px var(--font-body); color: var(--text); background: linear-gradient(to bottom, transparent, var(--panel) 55%); pointer-events: none; }
 .tx-lyrpop.more .tx-lyrmore { display: block; }
 .tx-done { margin-left: auto; color: var(--text); border-color: var(--text); }
 /* the panel's state line: time and layers stay in view while the details scroll */
@@ -366,11 +366,11 @@
 .px-oldlead { color: var(--text); font-size: 13px; font-weight: 600; }
 .px-olinfo { color: var(--muted); font-size: 12px; margin-top: 2px; }
 /* day-card accents (information, never a level): a soft tint and a left mark beside words that already name the weather */
-:root { --acc-rain: #4ade80; --acc-snow: #60a5fa; --acc-mix: #c084fc; --acc-change: #a5b4fc; --acc-ice: #f472b6; --acc-thunder: #fbbf24; --acc-flood: #2dd4bf; --acc-gust: #94a3b8; }
-:root[data-theme="light"] { --acc-rain: #15803d; --acc-snow: #1d4ed8; --acc-mix: #7e22ce; --acc-change: #4338ca; --acc-ice: #be185d; --acc-thunder: #b45309; --acc-flood: #0f766e; --acc-gust: #475569; }
+:root { --acc-rain: #4ade80; --acc-snow: #60a5fa; --acc-mix: #c084fc; --acc-change: #a5b4fc; --acc-ice: #f472b6; --acc-thunder: #fbbf24; --acc-flood: #2dd4bf; --acc-gust: #94a3b8; --acc-fog: #a1a1aa; }
+:root[data-theme="light"] { --acc-rain: #15803d; --acc-snow: #1d4ed8; --acc-mix: #7e22ce; --acc-change: #4338ca; --acc-ice: #be185d; --acc-thunder: #b45309; --acc-flood: #0f766e; --acc-gust: #475569; --acc-fog: #52525b; }
 .px-acc { --acc: var(--muted); display: inline; padding: 0 5px 0 4px; border-left: 3px solid var(--acc); border-radius: 3px; background: color-mix(in srgb, var(--acc) 13%, transparent); color: var(--text); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .px-acc[data-acc="rain"] { --acc: var(--acc-rain); } .px-acc[data-acc="snow"] { --acc: var(--acc-snow); } .px-acc[data-acc="mix"] { --acc: var(--acc-mix); } .px-acc[data-acc="change"] { --acc: var(--acc-change); }
-.px-acc[data-acc="ice"] { --acc: var(--acc-ice); } .px-acc[data-acc="thunder"] { --acc: var(--acc-thunder); } .px-acc[data-acc="flood"] { --acc: var(--acc-flood); } .px-acc[data-acc="gust"] { --acc: var(--acc-gust); }
+.px-acc[data-acc="ice"] { --acc: var(--acc-ice); } .px-acc[data-acc="thunder"] { --acc: var(--acc-thunder); } .px-acc[data-acc="flood"] { --acc: var(--acc-flood); } .px-acc[data-acc="gust"] { --acc: var(--acc-gust); } .px-acc[data-acc="fog"] { --acc: var(--acc-fog); }
 .px-acc-i { margin-right: 3px; font-size: .95em; }
 .px-olinfo .px-acc { color: var(--muted); }
 .px-olnote { color: var(--muted); font-weight: 400; }
@@ -615,3 +615,8 @@
   .tx-ux2 .tx-panel[data-sheet="peek"] .tx-grip { margin-bottom: 2px; }
   .tx-ux2 .tx-handle-act { min-height: 44px; }
 }
+
+/* map-layer switches (heads-up#76, with ?ui=compact): the family list keeps only the extras; Auto and quick picks give way to Reset */
+.tx-lyrpop.tx-nl label.tx-lt:has(> input[data-layer]:not([data-layer="smoke"]):not([data-layer="aviation"])) { display: none; }
+.tx-lyrpop.tx-nl .tx-quick, .tx-lyrpop.tx-nl #txAutoNote { display: none !important; }
+.tx-lyrpop [data-nl] .tx-lyrfs + .tx-lyrfs { margin-top: 8px; }

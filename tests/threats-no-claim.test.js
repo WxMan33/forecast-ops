@@ -28,6 +28,7 @@ const ALLOWED = {
   '"No active"': 'known("alerts")',
   '"No active NWS"': 'known("alerts")',
   '"No warning layer on"': '!srcOn("alerts")',
+  '"No NWS alerts in effect on the map."': "sayNone(", // the compact line's map description: unknown while the alerts feed is unconfirmed
   // other sources with their own status checks
   '"No active tropical cyclones in NHC\'s products."': '["current", "empty"].includes(st.kind)',
   '"No active wildfire within 15 miles."': '["current", "empty"].includes(data.state.nifc.kind)',
