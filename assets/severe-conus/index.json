@@ -288,5 +288,6 @@
  "reports_source": {
   "file": "StormEvents_details-ftp_v1.0_d2024_c20260728.csv.gz",
   "sha256": "2070b83eccab041b36360ab73645b9a249c3eefc5b92b5b3fc0cbba4d9fcc09c"
- }
+ },
+ "revision": 2
 }
