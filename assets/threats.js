@@ -13,7 +13,7 @@
   const UX2 = !EMBED_TX && new URLSearchParams(location.search).get("ui") === "compact";
   if (UX2) document.documentElement.classList.add("tx-ux2");
   /* the label style also applies to the Overview card's map when the Overview page itself has ?ui=compact (the card keeps its layout) */
-  const UX2L = UX2 || (EMBED_TX && (() => { try { return new URLSearchParams(location.search).get("ui") === "compact" || new URLSearchParams(parent.location.search).get("ui") === "compact"; } catch (e) { return false; } })());
+  const UX2L = UX2 || (EMBED_TX && (() => { try { return new URLSearchParams(location.search).get("ui") === "compact" || new URLSearchParams(new URL((parent.performance.getEntriesByType("navigation")[0] || {}).name || parent.location.href).search).get("ui") === "compact"; } catch (e) { return false; } })()); // the Overview page tidies its address on load, so read the one it opened with
   /* UX2: one place-label style at every zoom and on both maps (street map or our outline map): names as written (no capitals),
      one bold face, one halo, sizes that grow with zoom by place rank. County names use the same face and halo, smaller and muted. */
   const UX2_SIZE = { state: ["interpolate", ["linear"], ["zoom"], 5, 11, 9, 13], city: ["interpolate", ["linear"], ["zoom"], 4, 11, 10, 14.5], town: ["interpolate", ["linear"], ["zoom"], 7, 10.5, 12, 13], county: ["interpolate", ["linear"], ["zoom"], 7.5, 10.5, 11, 12] };
