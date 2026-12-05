@@ -93,7 +93,10 @@ async function tapWarning(p, f) {
     // memory: chosen in the Layers panel, remembered on this device, a link beats it, product visibility unchanged
     { const ctx = await b.newContext(dev === "phone" ? { ...devices["iPhone 13"] } : { viewport: { width: 1440, height: 900 } });
       const a = await open(b, dev, "", { ctx }), before = await read(a.f);
-      await a.f.evaluate(() => { const r = document.querySelector('input[data-wlabels][value="off"]'); r.checked = true; r.dispatchEvent(new Event("change", { bubbles: true })); }); await a.p.waitForTimeout(1500);
+      await a.f.evaluate(() => { const r = document.querySelector('input[data-wlabels][value="off"]'); r.checked = true; r.dispatchEvent(new Event("change", { bubbles: true })); });
+      /* the label data is cleared at once; the map's own label placement redraws within about a second (slower on a loaded machine):
+         wait for it, up to 8 s, rather than reading at a fixed moment. Labels that never clear still fail below */
+      await a.f.waitForFunction(() => { const m = window.__threats.map; return !m.queryRenderedFeatures({ layers: ["warn-labels", "warn-labels-more", "adv-labels", "labels"].filter((x) => m.getLayer(x)) }).some((x) => x.properties.kind === "warning"); }, null, { timeout: 8000, polling: 250 }).catch(() => {});
       const after = await read(a.f); await a.p.close();
       const c = await open(b, dev, "", { ctx }), again = await read(c.f); await c.p.close();
       const d = await open(b, dev, "wlabels=full", { ctx }), link = await read(d.f); await d.p.close();
