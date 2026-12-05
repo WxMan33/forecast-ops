@@ -1008,16 +1008,12 @@
       L({ id: "ring", type: "line", source: "ring", paint: { "line-color": p.text, "line-width": 1.2, "line-dasharray": [2, 3], "line-opacity": 0.7 } });
       L({ id: "pt", type: "circle", source: "pt", paint: { "circle-radius": 6, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": p.text, "circle-stroke-width": 2 } });
       L({ id: "cities", type: "symbol", source: "cities", layout: { "text-field": ["get", "name"], "text-font": FONT, "text-size": UX2L ? UX2_SIZE.city : ["interpolate", ["linear"], ["zoom"], 3, 10, 8, 13], "text-padding": 6, "symbol-sort-key": ["get", "rank"] }, paint: UX2L ? { "text-color": UX2_INK(!light(), true), ...UX2_HALO(!light()) } : { "text-color": p.muted, "text-halo-color": p.halo, "text-halo-width": 1.4 } });
-      // at national zoom a county-sized warning is a few pixels wide: a marker keeps it findable.
-      // Tornado: larger, with a ring; severe thunderstorm: smaller, solid. The shape differs, not only the color.
-      L({ id: "warn-dot", type: "circle", source: "labels", maxzoom: 6.5, filter: ["==", ["get", "kind"], "warning"], paint: { "circle-radius": ["case", ["get", "tor"], 9.5, 6.5], "circle-color": ["get", "color"], "circle-stroke-color": p.halo, "circle-stroke-width": 2.5 } });
-      L({ id: "warn-dot-core", type: "circle", source: "labels", maxzoom: 6.5, filter: ["all", ["==", ["get", "kind"], "warning"], ["get", "tor"]], paint: { "circle-radius": 3.2, "circle-color": p.halo } });
       // watch and MD names repeat along their own edges, so they stay readable at any zoom
       L({ id: "edge-labels", type: "symbol", source: "active", filter: ["in", ["get", "kind"], ["literal", ["watch", "md"]]], layout: { "symbol-placement": "line", "symbol-spacing": 340, "text-field": ["get", "text"], "text-font": FONT, "text-size": 11.5, "text-offset": [0, -0.9], "text-letter-spacing": 0.05 },
         paint: { "text-color": ["get", "tc"], "text-halo-color": ["get", "hc"], "text-halo-width": 2 } });
       L({ id: "labels", type: "symbol", source: "labels", filter: ["==", ["get", "lk"], "other"], layout: { "text-field": ["get", "text"], "text-font": FONT, "text-size": ["get", "size"], "text-padding": 4, "symbol-sort-key": ["get", "rank"], "text-max-width": 9 },
         paint: { "text-color": ["get", "tc"], "text-halo-color": ["get", "hc"], "text-halo-width": 2 } });
-      // warning labels avoid each other; tornado warnings win the space. Markers above are always drawn.
+      // warning labels avoid each other; tornado warnings win the space.
       { const wl = (id, lk, minzoom) => L({ id, type: "symbol", source: "labels", minzoom, filter: ["==", ["get", "lk"], lk], layout: { "text-field": ["get", "text"], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 3, 10.5, 7, 13], "text-padding": 4, "symbol-sort-key": ["get", "rank"], "text-variable-anchor": ["bottom", "left", "right", "top"], "text-radial-offset": 1.15, "text-max-width": 11, "text-letter-spacing": 0.04 },
         paint: { "text-color": ["get", "tc"], "text-halo-color": ["get", "hc"], "text-halo-width": 2.4 } });
         wl("warn-labels", "urgent", 3.2); wl("warn-labels-more", "more", 5.5); wl("adv-labels", "adv", 6.5); }
@@ -1043,7 +1039,7 @@
       if (ids.length === 1 && (!areas.length || f.length)) { if (spotRain.popup) { spotRain.popup.remove(); spotRain.popup = null; } spotRain.pt = null; S.sel = ids[0]; S.point = null; S.pointHits = null; openSheet(); drawAll(); return; }
       rainAtSpot(pt);
       S.point = pt; S.pointHits = ids; S.sel = null; openSheet(); drawAll(); });
-    const hits = ["gauge", "obs", "lsr", "pirep-turb", "pirep-ice", "enr-fill", "apt", "tpts", "tcone-fill", "two-fill", "aqmon", "hms-fill", "inc-pt", "inc-fill", "fireo-fill", "warn-fill", "adv-fill", "watch-fill", "outlook-fill", "wssi-fill", "warn-dot"];
+    const hits = ["gauge", "obs", "lsr", "pirep-turb", "pirep-ice", "enr-fill", "apt", "tpts", "tcone-fill", "two-fill", "aqmon", "hms-fill", "inc-pt", "inc-fill", "fireo-fill", "warn-fill", "adv-fill", "watch-fill", "outlook-fill", "wssi-fill"];
     map.on("mousemove", (e) => { if (!ready) return; const f = map.queryRenderedFeatures(e.point, { layers: hits.filter((l) => map.getLayer(l)) }); map.getCanvas().style.cursor = f.length ? "pointer" : ""; });
   }
   function hatch() {
@@ -1120,7 +1116,7 @@
     // at any zoom; other warnings from regional zoom (5.5); advisories when zoomed in (6.5)
     const siteIds = new Set(((siteAssess() || { at: [] }).at || []).map((x) => x.p.id));
     for (const p of act) if (p.kind === "warning" || p.kind === "advisory") { const site = siteIds.has(p.id), urgent = site || isTor(p) || !!p.impact || URGENT.test(p.event || "");
-      const sel = p.id === S.sel; if (p.kind === "warning" && S.wlabels === "off") continue; // Off: no warning text on the map (the area, its marker and taps stay)
+      const sel = p.id === S.sel; if (p.kind === "warning" && S.wlabels === "off") continue; // Off: no warning text on the map (the area and its tap stay)
       labels.push({ p, text: (later(p) ? "FROM " + t(p.issued).replace(/:00 /, " ").replace(/ [A-Z]{3,4}$/, "") + " · " : day ? "ACTIVE NOW · " : "") + labelText(p, sel), size: site || sel ? 14 : 13, rank: sel ? -2 : site ? -1 : isTor(p) || p.impact ? 0 : urgent ? 1 : p.kind === "warning" ? 2 : 3, lk: sel || site || isTor(p) || p.impact ? "urgent" : p.kind === "warning" ? "more" : "adv", tc: c.halo, hc: colorOf(p) }); } // national zoom names only the site's, tornado and impact-based warnings; the rest from regional zoom (their dots stay)
     /* outlook labels: in the day views one per category of the filled product, on its largest area ("SLIGHT 2"); none on the outline */
     if (!day) { for (const p of ol) if (p.category !== "TSTM") labels.push({ p, text: p.category, size: 10, rank: 5, tc: c.text, hc: c.halo }); }
@@ -1682,8 +1678,7 @@
     const drawnNow = !day && !winterView() && !fireView() ? active().filter((p) => p.geometry) : [], fam = (f) => drawnNow.some((p) => p.family === f);
     const pri = day && !winterView() && !fireView() ? outlookPrimary(day, S.layers.severe ? outlooks(day) : [], S.layers.flood ? eroOut(day) : []) : null;
     let h = "";
-    const dot = (tor) => `<svg width="28" height="20" aria-hidden="true"><circle cx="14" cy="10" r="${tor ? 7.5 : 5.5}" fill="${colorOf(fake("warning", tor ? "Tornado" : "Severe"))}" stroke="${pal().halo}" stroke-width="2"/>${tor ? `<circle cx="14" cy="10" r="2.6" fill="${pal().halo}"/>` : ""}</svg>`;
-    if (!day && drawnNow.length) h += `<div><div class="lg-h">Active now · most urgent first</div>${lgLine(fake("warning", "Tornado"), "<b>Warning</b> · solid, filled")}${lgLine(fake("watch", "Tornado"), "<b>Watch</b> · dashed")}${lgLine(fake("md", ""), "<b>Mesoscale Discussion (MD)</b> · dotted")}<div class="lg-row">${dot(true)}<span>Tornado warning, zoomed out</span></div><div class="lg-row">${dot(false)}<span>Severe thunderstorm warning, zoomed out</span></div><div class="lg-note">Red, yellow: tornado · orange, pink: severe thunderstorm</div></div>`;
+    if (!day && drawnNow.length) h += `<div><div class="lg-h">Active now · most urgent first</div>${lgLine(fake("warning", "Tornado"), "<b>Warning</b> · solid, filled")}${lgLine(fake("watch", "Tornado"), "<b>Watch</b> · dashed")}${lgLine(fake("md", ""), "<b>Mesoscale Discussion (MD)</b> · dotted")}<div class="lg-note">Red, yellow: tornado · orange, pink: severe thunderstorm</div></div>`;
     else if (day === 1) h += `<div><div class="lg-h">Active now</div>${lgLine(fake("warning", "Tornado"), "Current warnings, dashed outline")}</div>`;
     if ((day && S.layers.severe && outlooks(day).length) || (!day && S.ctx && outlooks(1).length)) h += `<div><div class="lg-h">SPC Day ${day || 1} outlook${day ? (pri === "ero" ? " · outline" : "") : " · outlines"}</div><div class="lg-bands">${T.OUTLOOK.map((c) => `<span class="lg-band" title="${esc(T.outlookLabel(c))}"><i style="background:${OUTLOOK_COLOR[c]}"></i>${c}${T.OUTLOOK_LEVEL[c] ? `<small>${T.OUTLOOK_LEVEL[c]}</small>` : ""}</span>`).join("")}</div><div class="lg-note">Risk level 1–5 · TSTM: thunderstorms, no severe risk</div></div>`;
     if (S.layers.flood) {
@@ -2502,7 +2497,6 @@
   function themePaints(c) {
     const set = (id, k, v) => { if (map.getLayer(id)) map.setPaintProperty(id, k, v); };
     set("warn-case", "line-color", c.halo); set("ring", "line-color", c.text); set("hl", "line-color", c.text); set("m-hull", "line-color", c.muted); set("pt", "circle-stroke-color", c.text);
-    set("warn-dot", "circle-stroke-color", c.halo); set("warn-dot-core", "circle-color", c.halo);
     set("cnty-lines", "line-color", c.muted); set("cnty-case", "line-color", c.halo); set("cnty-labels", "text-color", c.muted); set("cnty-labels", "text-halo-color", UX2L ? UX2_HALO(!light())["text-halo-color"] : c.halo);
     if (map.hasImage("hatch")) map.removeImage("hatch"); map.addImage("hatch", hatch(), { pixelRatio: 2 });
     addReportIcons();
