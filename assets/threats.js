@@ -9,6 +9,14 @@
   /* embed=1 (the Overview page's threats card): the map and the 7-day panel only, filling the frame; the full map opens on top */
   const EMBED_TX = new URLSearchParams(location.search).get("embed") === "1";
   if (EMBED_TX) document.body.classList.add("tx-embed"); // the host card links to the full map
+  /* ?ui=compact: the map-first layout prototype (heads-up#76). Without it the page and its map labels are unchanged. */
+  const UX2 = !EMBED_TX && new URLSearchParams(location.search).get("ui") === "compact";
+  if (UX2) document.documentElement.classList.add("tx-ux2");
+  /* UX2: one place-label style at every zoom and on both maps (street map or our outline map): names as written (no capitals),
+     one bold face, one halo, sizes that grow with zoom by place rank. County names use the same face and halo, smaller and muted. */
+  const UX2_SIZE = { state: ["interpolate", ["linear"], ["zoom"], 5, 11, 9, 13], city: ["interpolate", ["linear"], ["zoom"], 4, 11, 10, 14.5], town: ["interpolate", ["linear"], ["zoom"], 7, 10.5, 12, 13], county: ["interpolate", ["linear"], ["zoom"], 7.5, 10.5, 11, 12] };
+  const UX2_HALO = (dark) => ({ "text-halo-color": dark ? "rgba(10,13,17,0.9)" : "rgba(255,255,255,0.9)", "text-halo-width": 1.4, "text-halo-blur": 0.3 });
+  const UX2_INK = (dark, big) => (dark ? (big ? "#D3D9E0" : "#AEB7C1") : (big ? "#2F3843" : "#4A5562"));
 
   const CITIES = [["Seattle", 47.61, -122.33], ["Portland", 45.52, -122.68], ["San Francisco", 37.77, -122.42], ["Los Angeles", 34.05, -118.24], ["Las Vegas", 36.17, -115.14], ["Phoenix", 33.45, -112.07], ["Salt Lake City", 40.76, -111.89], ["Denver", 39.74, -104.99], ["Albuquerque", 35.08, -106.65], ["Dallas", 32.78, -96.80], ["Houston", 29.76, -95.37], ["San Antonio", 29.42, -98.49], ["Oklahoma City", 35.47, -97.52], ["Kansas City", 39.10, -94.58], ["Omaha", 41.26, -95.93], ["Des Moines", 41.59, -93.62], ["Minneapolis", 44.98, -93.27], ["Chicago", 41.88, -87.63], ["St. Louis", 38.63, -90.20], ["Memphis", 35.15, -90.05], ["Tupelo", 34.26, -88.70], ["New Orleans", 29.95, -90.07], ["Nashville", 36.16, -86.78], ["Huntsville", 34.73, -86.59], ["Louisville", 38.25, -85.76], ["Indianapolis", 39.77, -86.16], ["Cincinnati", 39.10, -84.51], ["Columbus", 39.96, -83.00], ["Dayton", 39.76, -84.19], ["Lexington", 38.04, -84.50], ["Detroit", 42.33, -83.05], ["Cleveland", 41.50, -81.69], ["Pittsburgh", 40.44, -80.00], ["Charleston WV", 38.35, -81.63], ["Atlanta", 33.75, -84.39], ["Birmingham", 33.52, -86.80], ["Jackson", 32.30, -90.18], ["Charlotte", 35.23, -80.84], ["Raleigh", 35.78, -78.64], ["Washington", 38.90, -77.04], ["Philadelphia", 39.95, -75.17], ["New York", 40.71, -74.01], ["Boston", 42.36, -71.06], ["Jacksonville", 30.33, -81.66], ["Tampa", 27.95, -82.46], ["Miami", 25.76, -80.19]];
   const ST = { Cincinnati: "OH", Louisville: "KY", Dayton: "OH", Tupelo: "MS", Huntsville: "AL", Birmingham: "AL", Dallas: "TX", "Des Moines": "IA", Memphis: "TN", Nashville: "TN", "Oklahoma City": "OK" };
@@ -801,7 +809,9 @@
       /* place names step in with zoom, as CARTO's did: the national view keeps the data readable (states from 5, cities from 4.5, towns from 7) */
       if (l.type === "symbol" && l["source-layer"] === "place") { const mz = /state/.test(l.id) ? 5 : /city/.test(l.id) ? 4.5 : /country/.test(l.id) ? 0 : 7; if (mz > (l.minzoom || 0)) l.minzoom = mz; }
       if (l.type === "symbol" && l["source-layer"] === "place") { const big = /city|state|country/.test(l.id);
-        p["text-color"] = dark ? (big ? "#D3D9E0" : "#AEB7C1") : (big ? "#2F3843" : "#4A5562"); p["text-halo-color"] = dark ? "rgba(10,13,17,0.9)" : "rgba(255,255,255,0.9)"; p["text-halo-width"] = 1.3; p["text-halo-blur"] = 0.3; } // Predictable's values
+        p["text-color"] = dark ? (big ? "#D3D9E0" : "#AEB7C1") : (big ? "#2F3843" : "#4A5562"); p["text-halo-color"] = dark ? "rgba(10,13,17,0.9)" : "rgba(255,255,255,0.9)"; p["text-halo-width"] = 1.3; p["text-halo-blur"] = 0.3; // Predictable's values
+        if (UX2) { const k = /state/.test(l.id) ? "state" : /city|country/.test(l.id) ? "city" : "town";
+          l.layout = { ...(l.layout || {}), "text-transform": "none", "text-letter-spacing": 0, "text-font": ["Noto Sans Bold"], "text-size": UX2_SIZE[k] }; Object.assign(p, UX2_HALO(dark), { "text-color": UX2_INK(dark, k !== "town") }); } }
     }
     return st;
   }
@@ -987,7 +997,7 @@
       L({ id: "apt-label", type: "symbol", source: "apt", layout: { "text-field": ["get", "label"], "text-font": FONT, "text-size": 12, "text-offset": [0, 1.4], "text-anchor": "top" }, paint: { "text-color": p.text, "text-halo-color": p.halo, "text-halo-width": 2 } });
       L({ id: "ring", type: "line", source: "ring", paint: { "line-color": p.text, "line-width": 1.2, "line-dasharray": [2, 3], "line-opacity": 0.7 } });
       L({ id: "pt", type: "circle", source: "pt", paint: { "circle-radius": 6, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": p.text, "circle-stroke-width": 2 } });
-      L({ id: "cities", type: "symbol", source: "cities", layout: { "text-field": ["get", "name"], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 3, 10, 8, 13], "text-padding": 6, "symbol-sort-key": ["get", "rank"] }, paint: { "text-color": p.muted, "text-halo-color": p.halo, "text-halo-width": 1.4 } });
+      L({ id: "cities", type: "symbol", source: "cities", layout: { "text-field": ["get", "name"], "text-font": FONT, "text-size": UX2 ? UX2_SIZE.city : ["interpolate", ["linear"], ["zoom"], 3, 10, 8, 13], "text-padding": 6, "symbol-sort-key": ["get", "rank"] }, paint: UX2 ? { "text-color": UX2_INK(!light(), true), ...UX2_HALO(!light()) } : { "text-color": p.muted, "text-halo-color": p.halo, "text-halo-width": 1.4 } });
       // at national zoom a county-sized warning is a few pixels wide: a marker keeps it findable.
       // Tornado: larger, with a ring; severe thunderstorm: smaller, solid. The shape differs, not only the color.
       L({ id: "warn-dot", type: "circle", source: "labels", maxzoom: 6.5, filter: ["==", ["get", "kind"], "warning"], paint: { "circle-radius": ["case", ["get", "tor"], 9.5, 6.5], "circle-color": ["get", "color"], "circle-stroke-color": p.halo, "circle-stroke-width": 2.5 } });
@@ -1004,7 +1014,7 @@
       /* the venue pin is an HTML marker the label placement can't see: an invisible label of the same size at the pin, placed first,
          keeps map labels from landing on it */
       L({ id: "pin-guard", type: "symbol", source: "pin-guard", layout: { "text-field": ["get", "t"], "text-font": FONT, "text-size": 12, "text-anchor": "top", "text-offset": [0, -0.9], "text-line-height": 1.6, "text-max-width": 30, "text-allow-overlap": true, "text-ignore-placement": false, "symbol-sort-key": -10 }, paint: { "text-opacity": 0 } });
-      L({ id: "cnty-labels", type: "symbol", source: "cnty-labels", minzoom: 7.5, layout: { "text-field": ["get", "n"], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 7.5, 10, 11, 12], "text-transform": "uppercase", "text-letter-spacing": 0.08, "text-max-width": 8, "symbol-sort-key": 1 }, paint: { "text-color": p.muted, "text-halo-color": p.halo, "text-halo-width": 1.4, "text-opacity": 0.85 } });
+      L({ id: "cnty-labels", type: "symbol", source: "cnty-labels", minzoom: 7.5, layout: { "text-field": ["get", "n"], "text-font": FONT, "text-size": UX2 ? UX2_SIZE.county : ["interpolate", ["linear"], ["zoom"], 7.5, 10, 11, 12], "text-transform": UX2 ? "none" : "uppercase", "text-letter-spacing": UX2 ? 0 : 0.08, "text-max-width": 8, "symbol-sort-key": 1 }, paint: UX2 ? { "text-color": p.muted, ...UX2_HALO(!light()), "text-opacity": 0.85 } : { "text-color": p.muted, "text-halo-color": p.halo, "text-halo-width": 1.4, "text-opacity": 0.85 } });
       if (carto) { for (const id of ["lakes", "states", "cities"]) map.setLayoutProperty(id, "visibility", "none"); baseLines(); orderOverBase(); } else stackOurLayers(); // the outline map: the same stack
       map.on("moveend", ensureCounties); map.on("moveend", ensureGauges); map.on("moveend", syncZoneArea); map.on("error", (e) => { const id = e && e.sourceId; if (id === "rain-obs" || id === "rain-fcst") { R[id === "rain-obs" ? "obs" : "fcst"].tileErr = Date.now(); rainSoon(); } }); /* a rainfall image that didn't load is named in the source list */ map.on("moveend", () => { if (gaugeRow && gaugeRow !== (gaugeWarn() ? "on" : "off")) drawAll(); }); // a flood warning came into or left the view // the street map has its own water, borders and places
       ready = true; drawAll();
@@ -2386,7 +2396,7 @@
     const set = (id, k, v) => { if (map.getLayer(id)) map.setPaintProperty(id, k, v); };
     set("warn-case", "line-color", c.halo); set("ring", "line-color", c.text); set("hl", "line-color", c.text); set("m-hull", "line-color", c.muted); set("pt", "circle-stroke-color", c.text);
     set("warn-dot", "circle-stroke-color", c.halo); set("warn-dot-core", "circle-color", c.halo);
-    set("cnty-lines", "line-color", c.muted); set("cnty-case", "line-color", c.halo); set("cnty-labels", "text-color", c.muted); set("cnty-labels", "text-halo-color", c.halo);
+    set("cnty-lines", "line-color", c.muted); set("cnty-case", "line-color", c.halo); set("cnty-labels", "text-color", c.muted); set("cnty-labels", "text-halo-color", UX2 ? UX2_HALO(!light())["text-halo-color"] : c.halo);
     if (map.hasImage("hatch")) map.removeImage("hatch"); map.addImage("hatch", hatch(), { pixelRatio: 2 });
     addReportIcons();
   }
@@ -2399,7 +2409,7 @@
       map.setStyle(next, { diff: false, transformStyle: () => ({ ...next, sources: { ...next.sources, ...keepSrc }, layers: [...next.layers, ...ours] }) }); // a full reload, so style.load runs
       return; }
     map.setPaintProperty("bg", "background-color", c.land); map.setPaintProperty("lakes", "fill-color", c.water); map.setPaintProperty("states", "line-color", c.line);
-    map.setPaintProperty("cities", "text-color", c.muted); map.setPaintProperty("cities", "text-halo-color", c.halo);
+    map.setPaintProperty("cities", "text-color", UX2 ? UX2_INK(!light(), true) : c.muted); map.setPaintProperty("cities", "text-halo-color", UX2 ? UX2_HALO(!light())["text-halo-color"] : c.halo);
     themePaints(c); drawAll();
   });
 
@@ -2527,4 +2537,6 @@
     return true;
   }
   window.__threats = { S, drawAll, radar, get radarStats() { return radar.client ? radar.client.state : null; }, get ptypeStats() { return radar.pt ? radar.pt.state : null; }, radarMode, setRadarMode, radarPalette, setRadarPalette, palPreview: PAL_PREVIEW, rain: R, setVenue, siteAssess, get outlook() { return vo; }, get basemap() { return carto ? BASEMAP_NAME : "fallback"; }, retryCarto, get venue() { return venue; }, get vfc() { return vfc; }, ifi: { get state() { return ifi.state; }, get reason() { return ifi.reason; }, get key() { return ifi.key; }, get latest() { return ifi.latest; }, get dec() { return ifi.dec; }, at: (lon, lat) => ifiAt([lon, lat]) }, gtg: { get state() { return gtg.state; }, get error() { return gtg.error; }, get key() { return gtg.key; }, get latest() { return gtg.latest; }, get dec() { return gtg.dec; }, at: (lon, lat) => gtgAt([lon, lat]) }, frameAirport, get map() { return map; }, get ready() { return ready; }, get liveReady() { return liveReady; }, get data() { return data; }, errors: drawErrors, diag: Live.diag };
+  /* the layout prototype (heads-up#76): loaded only with ?ui=compact */
+  if (UX2) { const u = document.createElement("script"); u.src = "assets/threats-ux2.js"; document.body.appendChild(u); }
 })();
