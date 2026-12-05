@@ -6,7 +6,7 @@
 
 - **Paired scored days:** 5 of 60 (all three lagged-HRRR arms issued on time and preliminary-scored)
 - **Paired days with national SPC wind reports:** 3 of 20
-- **Archive coverage:** 10 on-time of 11 archive days; 8 with all three lagged arms
+- **Archive coverage:** 11 on-time of 12 archive days; 9 with all three lagged arms
 
 | Issue date | Not a paired scored day because |
 |---|---|
@@ -16,6 +16,7 @@
 | 2026-12-02 | not yet eligible (valid window plus 36 h wait has not passed) |
 | 2026-12-03 | not yet eligible (valid window plus 36 h wait has not passed) |
 | 2026-12-04 | not yet eligible (valid window plus 36 h wait has not passed) |
+| 2026-12-05 | not yet eligible (valid window plus 36 h wait has not passed) |
 
 ## Labels: spc_all_wind
 
