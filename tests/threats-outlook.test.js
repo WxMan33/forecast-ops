@@ -87,7 +87,7 @@ ok("RAIN AMOUNT: Friday Dec 4 at CVG (the real ILN 35,38 grid, updated 2026-12-0
   const i = { ...base(), now, grid: g }, r = O.build(i);
   assert.strictEqual(r.days[1].label, "Tomorrow"); assert.strictEqual(r.days[1].date, "2026-12-04");
   const p = r.days[1].items.find((x) => x.key === "precip");
-  assert.strictEqual(p.text, "Rain or snow chance 100% · about 0.60 in"); assert.strictEqual(p.level, 0); assert.strictEqual(p.source, "NWS forecast");
+  assert.strictEqual(p.text, "Peak precipitation chance 100% · about 0.60 in", "this saved grid carries no weather types: the type is not named"); assert.strictEqual(p.ptype, "unknown"); assert.strictEqual(p.level, 0); assert.strictEqual(p.source, "NWS forecast");
   assert.ok(Math.abs(p.amountIn - (2.54 + 10.414 + 2.54 + 0.254 * 5 / 6) / 25.4) < 1e-9, "05Z Fri to 05Z Sat: three full 6-hour amounts and 5 of the next 6 hours");
   assert.ok(r.days[1].items.every((x) => x.key !== "precip" || x.level === 0), "a forecast amount never raises the day's level");
   const t = r.days[0].items.find((x) => x.key === "precip"); assert.ok(!t || !/about/.test(t.text), "no amount for a dry rest of today");
@@ -96,8 +96,114 @@ ok("RAIN AMOUNT: amounts that stop part way through a day give no amount for tha
   const now = Date.parse("2026-12-03T16:00:00Z"), g = F.parseGrid(JSON.parse(fs.readFileSync(FX("nws-gridpoints-ILN-35-38-20261203.json"), "utf8")), now, 168);
   g.qpf = g.qpf.filter((x) => x.t0 < Date.parse("2026-12-04T18:00:00Z"));
   const p = O.build({ ...base(), now, grid: g }).days[1].items.find((x) => x.key === "precip");
-  assert.strictEqual(p.text, "Rain or snow chance 100%"); assert.strictEqual(p.amountIn, null);
+  assert.strictEqual(p.text, "Peak precipitation chance 100%"); assert.strictEqual(p.amountIn, null);
   const old = O.build(base()).days.map((d) => (d.items.find((x) => x.key === "precip") || {}).text || "");
-  assert.deepStrictEqual(old.slice(2, 5), ["Rain or snow chance 40% · about 0.05 in", "Rain or snow chance 99%", "Rain or snow chance 79%"], "Nov 23 grid: its amounts end on Nov 26, so Nov 26-27 show the chance without an amount");
+  assert.deepStrictEqual(old.slice(2, 5), ["Rain · peak precipitation chance 40% · about 0.05 in", "Rain · peak precipitation chance 99%", "Rain · peak precipitation chance 79%"], "Nov 23 grid: its amounts end on Nov 26, so Nov 26-27 show the chance without an amount");
 });
+/* ---------- precipitation type on the day cards (owner feedback, heads-up#76 7400991007) ---------- */
+{
+  const PT_NOW = Date.parse("2026-12-03T22:00:00Z"), PT_FX = () => JSON.parse(fs.readFileSync(FX("nws-gridpoints-ILN-35-38-20261203T2100Z.json"), "utf8"));
+  /* Friday Dec 4 (local) at CVG is 05Z Dec 4 to 05Z Dec 5: the grid's weather types over those hours are rewritten, others kept */
+  const FRI0 = Date.parse("2026-12-04T05:00:00Z"), HR = 3600e3, at = (h) => new Date(FRI0 + h * HR).toISOString().replace(".000Z", "+00:00");
+  const withWx = (hours) => { const j = PT_FX(), t0 = (v) => Date.parse(v.validTime.split("/")[0]);
+    const keep = j.properties.weather.values.filter((v) => { const s = t0(v), e = s + 6 * HR; return s >= FRI0 + 24 * HR || (s < FRI0 && e <= FRI0 + 1); }); // drop anything touching Friday (old values are at most 6 h)
+    hours.forEach(([from, to, wx]) => keep.push({ validTime: at(from) + "/PT" + (to - from) + "H", value: wx.map(([weather, coverage]) => ({ weather, coverage, intensity: null })) }));
+    j.properties.weather.values = keep.sort((a, b) => t0(a) - t0(b)); return j; };
+  const fri = (j, extra = {}) => { const r = O.build({ ...base(), now: PT_NOW, grid: F.parseGrid(j, PT_NOW, 168), ...extra }); return { r, d: r.days[1], p: r.days[1].items.find((x) => x.key === "precip") }; };
+  const name = (j) => fri(j).p.text.split(" · peak")[0];
+  ok("PRECIP TYPE: CVG Friday Dec 4 (real ILN 35,38 grid, 21Z Dec 3): rain showers with a slight chance of thunder read 'Rain', never 'Rain or snow'; the liquid amount needs no label", () => {
+    const { p, d } = fri(PT_FX());
+    assert.strictEqual(p.text, "Rain · peak precipitation chance 100% · about 0.70 in"); assert.strictEqual(p.ptype, "rain"); assert.deepStrictEqual(p.phases, ["rain"]); assert.strictEqual(p.thunder, true); assert.strictEqual(p.liquid, false); assert.strictEqual(p.level, 0);
+    assert.ok(!d.items.some((x) => /Rain or snow/.test(x.text)));
+  });
+  ok("PRECIP TYPE: snow all day reads 'Snow'; its amount is labelled liquid (melted) and the grid's snowfall is its own number", () => {
+    const j = withWx([[0, 24, [["snow", "likely"]]]]); j.properties.snowfallAmount = { uom: "wmoUnit:mm", values: [0, 6, 12, 18].map((h) => ({ validTime: at(h) + "/PT6H", value: 25.4 })) };
+    const { p } = fri(j); assert.strictEqual(p.ptype, "snow"); assert.strictEqual(p.text, "Snow · peak precipitation chance 100% · about 0.70 in liquid (melted) · snow about 4.0 in"); assert.strictEqual(p.liquid, true);
+  });
+  ok("PRECIP TYPE: rain then snow reads 'Rain changing to snow'; snow then rain 'Snow changing to rain'; both in the same hours 'Rain and snow'; back and forth 'Rain and snow at times'", () => {
+    assert.strictEqual(name(withWx([[0, 12, [["rain", "definite"]]], [12, 24, [["snow", "likely"]]]])), "Rain changing to snow");
+    assert.strictEqual(name(withWx([[0, 12, [["snow", "likely"]]], [12, 24, [["rain", "definite"]]]])), "Snow changing to rain");
+    assert.strictEqual(name(withWx([[0, 24, [["rain", "likely"], ["snow", "likely"]]]])), "Rain and snow");
+    assert.strictEqual(name(withWx([[0, 8, [["rain", "likely"]]], [8, 16, [["snow", "likely"]]], [16, 24, [["rain", "likely"]]]])), "Rain and snow at times");
+    const ch = fri(withWx([[0, 12, [["rain", "definite"]]], [12, 24, [["snow", "likely"]]]])).p; assert.strictEqual(ch.ptype, "change"); assert.deepStrictEqual(ch.phases, ["rain", "snow"]); assert.match(ch.text, /liquid \(melted\)/);
+  });
+  ok("PRECIP TYPE: freezing rain only where the grid names it; several icy types read 'Wintry mix' with every type in order; rain to freezing rain is named as a change", () => {
+    const z = fri(withWx([[0, 24, [["freezing_rain", "likely"]]]])).p; assert.strictEqual(z.text.split(" · peak")[0], "Freezing rain"); assert.strictEqual(z.ptype, "frz"); assert.match(z.text, /liquid \(melted\)/);
+    const m = fri(withWx([[0, 8, [["rain", "likely"]]], [8, 16, [["sleet", "likely"], ["freezing_rain", "likely"]]], [16, 24, [["snow", "likely"]]]])).p;
+    assert.strictEqual(m.text.split(" · peak")[0], "Wintry mix: rain, sleet, freezing rain, snow"); assert.strictEqual(m.ptype, "mix");
+    const r2f = fri(withWx([[0, 12, [["rain", "likely"]]], [12, 24, [["freezing_rain", "likely"]]]])).p; assert.strictEqual(r2f.text.split(" · peak")[0], "Rain changing to freezing rain"); assert.strictEqual(r2f.ptype, "mix");
+    assert.ok(!/freezing|sleet|mix|snow/i.test(fri(PT_FX()).p.text), "no other type without the grid naming it");
+  });
+  ok("PRECIP TYPE: a high chance with no type named, or the weather layer missing, reads 'Precipitation chance' and says why (never a guessed type); types missing for part of the day are noted", () => {
+    const none = fri(withWx([[0, 24, []]])).p; assert.strictEqual(none.text, "Peak precipitation chance 100% · about 0.70 in"); assert.strictEqual(none.ptype, "unknown"); assert.match(none.typeNote, /names no precipitation type/);
+    const j = PT_FX(); delete j.properties.weather; const gone = fri(j); assert.strictEqual(gone.p.ptype, "unknown"); assert.match(gone.p.typeNote, /not in the NWS forecast/); assert.strictEqual(gone.p.text, "Peak precipitation chance 100% · about 0.70 in");
+    // (beta also lists the missing layer under "not fully checked" through its forecast highlights, which main doesn't have)
+    const part = PT_FX(); part.properties.weather.values = part.properties.weather.values.filter((v) => Date.parse(v.validTime.split("/")[0]) < FRI0 + 10 * HR);
+    const pp = fri(part).p; assert.strictEqual(pp.ptype, "rain"); assert.match(pp.typeNote, /part of this day/);
+  });
+  ok("PRECIP TYPE: the day card's lead: the overall peak never belongs to one phase; a single type given for the whole day reads '<Type> likely'; anything else keeps the type and sequence with the word on precipitation (ChatGPT review, heads-up#76 7421365504)", () => {
+    const L = (o) => O.precipLead(o);
+    assert.strictEqual(L({ ptype: "rain", typeText: "Rain", phases: ["rain"], pop: 100 }), "Rain likely"); assert.strictEqual(L({ ptype: "snow", typeText: "Snow", phases: ["snow"], pop: 50 }), "Snow possible");
+    assert.strictEqual(L({ ptype: "change", typeText: "Rain changing to snow", phases: ["rain", "snow"], pop: 90 }), "Precipitation likely: rain changing to snow");
+    assert.strictEqual(L({ ptype: "mix", typeText: "Freezing rain changing to snow", phases: ["frz", "snow"], pop: 90 }), "Precipitation likely: freezing rain changing to snow");
+    assert.strictEqual(L({ ptype: "mix", typeText: "Wintry mix: rain, sleet", phases: ["rain", "sleet"], pop: 80 }), "Precipitation likely: wintry mix (rain, sleet)");
+    assert.strictEqual(L({ ptype: "change", typeText: "Rain and snow at times", phases: ["rain", "snow"], pop: 80 }), "Precipitation likely: rain and snow at times");
+    assert.strictEqual(L({ ptype: "change", typeText: "Rain and snow", phases: ["rain", "snow"], pop: 50 }), "Precipitation possible: rain and snow");
+    assert.strictEqual(L({ ptype: "rain", typeText: "Rain", phases: ["rain"], typeNote: "precipitation type not in the NWS forecast for part of this day", pop: 90 }), "Precipitation likely: rain");
+    assert.strictEqual(L({ ptype: "unknown", pop: 99 }), "Precipitation likely"); assert.strictEqual(L({ key: "precip", text: "Rain or snow chance 99%" }), "Precipitation likely");
+  });
+  /* the grid's hourly chance over Friday rewritten: [from, to, pop] in hours from Friday 05Z */
+  const withPop = (j, spans) => { const t0 = (v) => Date.parse(v.validTime.split("/")[0]);
+    const keep = j.properties.probabilityOfPrecipitation.values.filter((v) => { const s = t0(v); return s >= FRI0 + 24 * HR || s < FRI0; });
+    spans.forEach(([from, to, v]) => keep.push({ validTime: at(from) + "/PT" + (to - from) + "H", value: v }));
+    j.properties.probabilityOfPrecipitation.values = keep.sort((a, b) => t0(a) - t0(b)); return j; };
+  ok("PEAK IN THE SECOND PHASE: rain at 40% then snow at 90% — the lead never says 'Rain likely'; the 90% is the day's peak, in the detail only", () => {
+    const p = fri(withPop(withWx([[0, 12, [["rain", "chance"]]], [12, 24, [["snow", "likely"]]]]), [[0, 12, 40], [12, 24, 90]])).p;
+    assert.strictEqual(p.pop, 90); assert.strictEqual(O.precipLead(p), "Precipitation likely: rain changing to snow");
+    assert.match(p.text, /^Rain changing to snow · peak precipitation chance 90%/);
+    const q = fri(withPop(withWx([[0, 12, [["rain", "likely"]]], [12, 24, [["snow", "chance"]]]]), [[0, 12, 90], [12, 24, 40]])).p;
+    assert.strictEqual(O.precipLead(q), "Precipitation likely: rain changing to snow", "the same wording whichever phase holds the peak");
+  });
+  ok("PARTIAL TYPE COVERAGE: the type is given for only part of the day — the lead puts the word on precipitation; the type note (shown in the card's detail) says the type covers part of the day", () => {
+    const part = PT_FX(); part.properties.weather.values = part.properties.weather.values.filter((v) => Date.parse(v.validTime.split("/")[0]) < FRI0 + 10 * HR);
+    const pp = fri(part).p; assert.strictEqual(pp.ptype, "rain"); assert.match(pp.typeNote, /part of this day/);
+    assert.strictEqual(O.precipLead(pp), "Precipitation likely: rain"); assert.match(pp.text, /^Rain · peak precipitation chance \d+%/);
+  });
+  ok("PRECIP TYPE: under a 40% chance (trace or none) there is no precipitation line; a failed NWS grid names no type and stays 'not confirmed'", () => {
+    const { r } = fri(PT_FX()); assert.ok(!r.days[2].items.some((x) => x.key === "precip"), "Saturday 1%: nothing");
+    const f = O.build({ ...base(), now: PT_NOW, grid: null, states: { ...base().states, grid: "failed" } });
+    assert.ok(f.days.every((d) => !d.items.some((x) => x.key === "precip"))); assert.ok(f.unknown.includes("NWS forecast for the venue not confirmed"));
+  });
+}
+/* ---------- amounts: coverage said, never implied; the chance is a peak (ChatGPT exact-head review, heads-up#76 7416689630) ---------- */
+{
+  const H = 3600e3, NOWC = Date.parse("2026-12-03T22:00:00Z"), FRI = Date.parse("2026-12-04T05:00:00Z"); // Thursday 5 PM at CVG; Friday 00:00 local
+  /* synthetic grid: hourly rows from `t0` for `n` hours (skipping the hours in `skip`), snow likely, 0.1 in of snow and 0.01 in of
+     liquid an hour, a peak chance of 80%; liquid amounts as 1-hour intervals */
+  const grid = (t0, n, skip = []) => { const rows = [], qpf = []; for (let i = 0; i < n; i++) { if (skip.includes(i)) continue; const t = t0 + i * H;
+    rows.push({ t: new Date(t).toISOString(), pop: i === 1 ? 80 : 60, wx: [{ type: "snow", coverage: "likely", cov: 3 }], snow: 0.5, ice: null, qpf: 0.04 }); qpf.push({ t0: t, t1: t + H, in: 0.04 }); }
+    return { rows, qpf, updated: new Date(NOWC).toISOString() }; };
+  const card = (g, now = NOWC, date = "2026-12-04") => { const r = O.build({ ...base(), now, grid: g }), d = r.days.find((x) => x.date === date); return d && d.items.find((x) => x.key === "precip"); };
+  ok("COVERAGE: a future day whose hours stop at 6 AM names the cutoff on every amount (liquid and snow), never a whole-day total", () => {
+    const p = card(grid(FRI, 6));
+    assert.strictEqual(p.text, "Snow · peak precipitation chance 80% · about 0.25 in liquid (melted) · snow about 3.0 in through 6 AM");
+    assert.strictEqual(p.amountsThrough, "2026-12-04T11:00:00.000Z"); assert.strictEqual(p.popIs, "peak");
+  });
+  ok("COVERAGE: the full day has no cutoff; today's hours that stop early say so; today running to midnight says 'for the rest of today'", () => {
+    assert.strictEqual(card(grid(FRI, 24)).text, "Snow · peak precipitation chance 80% · about 0.95 in liquid (melted) · snow about 12.0 in");
+    const today = card(grid(NOWC, 3), NOWC, "2026-12-03"); assert.strictEqual(today.text, "Snow · peak precipitation chance 80% · about 0.10 in liquid (melted) · snow about 1.5 in through 8 PM");
+    const rest = card(grid(NOWC, 7), NOWC, "2026-12-03"); assert.match(rest.text, / for the rest of today$/);
+  });
+  ok("COVERAGE: a skipped hour, or hours that start after local midnight, give no amount at all; the chance and type stay, nothing is guessed", () => {
+    const gap = card(grid(FRI, 24, [10])); assert.strictEqual(gap.text, "Snow · peak precipitation chance 80%"); assert.strictEqual(gap.amountIn, null); assert.strictEqual(gap.amountsThrough, null); assert.strictEqual(gap.liquid, false);
+    const late = card(grid(FRI + 3 * H, 21)); assert.strictEqual(late.text, "Snow · peak precipitation chance 80%");
+  });
+  ok("COVERAGE: the 25-hour day when clocks fall back (Nov 1 2026) is whole: every hour counts, no cutoff", () => {
+    const now = Date.parse("2026-10-31T20:00:00Z"), d0 = Date.parse("2026-11-01T04:00:00Z"); // Nov 1 00:00 EDT; 25 hours to Nov 2 00:00 EST
+    const p = card(grid(d0, 25), now, "2026-11-01"); assert.strictEqual(p.text, "Snow · peak precipitation chance 80% · about 1.00 in liquid (melted) · snow about 12.5 in");
+  });
+  ok("PEAK CHANCE: the number is the highest hourly chance and is labelled a peak, apart from the type words (one chance, never per type)", () => {
+    const p = card(grid(FRI, 24)); assert.strictEqual(p.pop, 80); assert.ok(!/Snow chance|Rain chance/.test(p.text)); assert.match(p.text, /^Snow · peak precipitation chance 80%/);
+  });
+}
 console.log(n + " passed");

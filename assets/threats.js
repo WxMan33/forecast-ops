@@ -1422,13 +1422,21 @@
     Live.outlookFor(venue.lat, venue.lon).then((d) => { if (vo.key === k) { vo.state = "ok"; vo.data = d; } }).catch((e) => { if (vo.key === k) { vo.state = "failed"; vo.err = e.message; vo.failedAt = Date.now(); setTimeout(() => { if (vo.key === k && vo.state === "failed") drawAll(); }, 61e3); } }).finally(() => drawAll());
   }
   const OL_ICON = { river: "🌊", severe: "⛈", rain: "🌧", winter: "❄", fire: "🔥", tropical: "🌀", wind: "💨", heat: "🌡", cold: "🥶", precip: "☂", air: "😷", alert: "⚠" };
+  /* accents on the day cards: a quiet colour cue next to words that already say what it is (rain green, snow blue, mixed or
+     changing types purple, freezing rain pink, thunder amber, flooding teal, gusts slate). Information only: the official
+     NWS/SPC/WPC level colours on the chips stay as they are, and an accent never raises a level. Type unknown: no accent. */
+  const PT_ACC = { rain: "rain", snow: "snow", sleet: "mix", mix: "mix", change: "change", frz: "ice", unknown: "" };
+  const ACC_ICON = { rain: "💧", snow: "❄", mix: "🌨", change: "🌨", ice: "🧊", thunder: "⚡", flood: "🌊", gust: "💨" };
+  const accOf = (x) => x.key === "precip" ? PT_ACC[x.ptype] || "" : x.key === "severe" && x.level === 0 && !x.near ? "thunder" : ["hl-rain", "river"].includes(x.key) || (x.key === "rain" && x.level === 0) ? "flood" : x.key === "wind" && x.level === 0 ? "gust" : "";
+  const accSpan = (text, acc, note) => acc ? `<span class="px-acc" data-acc="${acc}"><span class="px-acc-i" aria-hidden="true">${ACC_ICON[acc]}</span>${esc(text)}${note ? ` <span class="px-olnote">(${esc(note)})</span>` : ""}</span>` : esc(text) + (note ? ` <span class="px-olnote">(${esc(note)})</span>` : "");
   function dayLead(d) {
     const it = d.items, ev = [], pop = it.find((x) => x.key === "precip"), tstm = it.find((x) => x.key === "severe" && !x.near && x.level === 0);
-    if (pop) { const v = +((String(pop.text).match(/(\d+)%/) || [])[1] || 0); ev.push(v >= 70 ? "Rain or snow likely" : "Rain or snow possible"); }
-    if (tstm) ev.push("Thunderstorms possible");
-    if (it.some((x) => x.key === "hl-rain")) ev.push("Locally heavy rain possible");
-    for (const x of it) if (x.level === 0 && !x.highlight && x !== pop && x !== tstm) ev.push(x.text); // a nearby outlook risk, winter possible, gusts, humidity
-    if (ev.length) return { kind: "evidence", text: [...new Set(ev)].slice(0, 3).join(" · ") };
+    if (pop) ev.push({ text: OL.precipLead(pop), acc: PT_ACC[pop.ptype] || "" });
+    if (tstm) ev.push({ text: "Thunderstorms possible", acc: "thunder" });
+    if (it.some((x) => x.key === "hl-rain")) ev.push({ text: "Locally heavy rain possible", acc: "flood" });
+    for (const x of it) if (x.level === 0 && !x.highlight && x !== pop && x !== tstm) ev.push({ text: x.text, acc: accOf(x) }); // a nearby outlook risk, winter possible, gusts, humidity
+    const parts = ev.filter((x, i) => ev.findIndex((y) => y.text === x.text) === i).slice(0, 3);
+    if (parts.length) return { kind: "evidence", text: parts.map((x) => x.text).join(" · "), parts };
     if (it.some((x) => x.highlight)) return { kind: "evidence", text: "" }; // the highlight chips already lead the card
     return d.unknown.length ? { kind: "unknown", text: "" } : { kind: "quiet", text: "No alerts or outlook risks shown at this venue" };
   }
@@ -1446,8 +1454,8 @@
       const top = d.items.reduce((m, x) => Math.max(m, x.level), 0), sig = d.items.filter((x) => x.level >= 1), info = d.items.filter((x) => x.level < 1);
       const lead = dayLead(d), inLead = new Set(!sig.length && lead.kind === "evidence" ? lead.text.split(" · ") : []), more = info.filter((x) => !inLead.has(x.text)); // the info line adds only what the lead does not already say
       h += `<div class="px-olday" data-ol-day="${d.date}" style="--ol-c:${LEVEL_COLOR[top]}"><div class="px-olday-h"><b>${esc(d.label)}</b>${top ? `<span class="px-ollv">${LEVEL_WORD[top]}</span>` : ""}</div>`
-        + (sig.length ? sig.map((x) => `<button type="button" class="px-olchip" data-ol-go="${esc(x.link || "")}" data-ol-key="${x.key}" style="--ol-c:${LEVEL_COLOR[x.level]}"><span aria-hidden="true">${OL_ICON[x.key] || "•"}</span> ${esc(x.text)} <small>${esc(x.source)}</small></button>`).join("") : (lead.text ? `<div class="${lead.kind === "quiet" ? "px-olquiet" : "px-oldlead"}">${esc(lead.text)}</div>` : ""))
-        + (more.length ? `<div class="px-olinfo">${more.map((x) => esc(x.text)).join(" · ")}</div>` : "")
+        + (sig.length ? sig.map((x) => `<button type="button" class="px-olchip" data-ol-go="${esc(x.link || "")}" data-ol-key="${x.key}" style="--ol-c:${LEVEL_COLOR[x.level]}"><span aria-hidden="true">${OL_ICON[x.key] || "•"}</span> <span class="px-olchip-text">${esc(x.text)}</span> <small>${esc(x.source)}</small></button>`).join("") : (lead.text ? `<div class="${lead.kind === "quiet" ? "px-olquiet" : "px-oldlead"}" data-ol-lead>${lead.parts ? lead.parts.map((x) => accSpan(x.text, x.acc)).join(" · ") : esc(lead.text)}</div>` : ""))
+        + (more.length ? `<div class="px-olinfo">${more.map((x) => accSpan(x.text, accOf(x), x.key === "precip" ? x.typeNote : null)).join(" · ")}</div>` : "")
         + (d.unknown.length ? `<div class="px-olunk">Not confirmed: ${d.unknown.map(esc).join("; ")}</div>` : "") + (d.limits.length ? `<div class="px-olinfo">${d.limits.map(esc).join("; ")}</div>` : "") + `</div>`;
     }
     h += `</div>`;

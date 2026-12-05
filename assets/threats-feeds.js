@@ -916,16 +916,24 @@
   }
   const durMs = (d) => { const m = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?$/.exec(d || ""); return m ? ((+m[1] || 0) * 24 + (+m[2] || 0)) * 3600e3 + (+m[3] || 0) * 60e3 : 0; };
   const CONV = { "wmoUnit:km_h-1": (v) => v * 0.621371, "wmoUnit:m_s-1": (v) => v * 2.23694, "wmoUnit:degC": (v) => v * 9 / 5 + 32, "wmoUnit:degF": (v) => v, "wmoUnit:percent": (v) => v };
+  /* the grid's weather types per interval (rain, snow, thunderstorms…) and its snowfall and ice amounts (spread evenly over each
+     interval's hours, in inches): read only for the day cards' precipitation type and the frozen totals they name */
+  const WX_COVER = { slight_chance: 1, chance: 2, likely: 3, definite: 4, occasional: 3, frequent: 4, widespread: 4, numerous: 3, scattered: 2, isolated: 1, areas: 2, patchy: 1 };
+  function wxSeries(el) { if (!el || !Array.isArray(el.values)) return null;
+    return el.values.map((x) => { const [s0, d] = String(x.validTime).split("/"), t0 = Date.parse(s0); return { t0, t1: t0 + durMs(d), v: (x.value || []).filter((w) => w && w.weather).map((w) => ({ type: w.weather, coverage: w.coverage || null, cov: WX_COVER[w.coverage] || 0, intensity: w.intensity || null })) }; }).filter((x) => isFinite(x.t0) && x.t1 > x.t0); }
+  function amountSeriesIn(el) { const l = el && el.uom === "wmoUnit:mm" ? gridSeries(el) : null; return l ? l.map((x) => ({ ...x, v: x.v == null ? null : x.v / 25.4 / Math.max(1, (x.t1 - x.t0) / 3600e3) })) : null; }
   function gridSeries(el) {
     if (!el || !Array.isArray(el.values)) return null; const cv = CONV[el.uom] || ((v) => v);
     return el.values.map((x) => { const [s, d] = String(x.validTime).split("/"), t0 = Date.parse(s); return { t0, t1: t0 + durMs(d), v: x.value == null ? null : cv(x.value) }; }).filter((x) => isFinite(x.t0) && x.t1 > x.t0);
   }
   function parseGrid(gj, nowMs, hours = 12) {
     const P = gj && gj.properties; if (!P || !P.updateTime || !P.windGust) throw Error("unrecognized NWS forecast grid");
-    const el = { gust: gridSeries(P.windGust), wind: gridSeries(P.windSpeed), temp: gridSeries(P.temperature), heat: gridSeries(P.heatIndex), feels: gridSeries(P.apparentTemperature), pop: gridSeries(P.probabilityOfPrecipitation) };
+    const el = { gust: gridSeries(P.windGust), wind: gridSeries(P.windSpeed), temp: gridSeries(P.temperature), heat: gridSeries(P.heatIndex), feels: gridSeries(P.apparentTemperature), pop: gridSeries(P.probabilityOfPrecipitation), snow: amountSeriesIn(P.snowfallAmount), ice: amountSeriesIn(P.iceAccumulation), wx: wxSeries(P.weather) };
+    const amt = (k, t) => { const l = el[k]; if (!l) return null; const x = l.find((y) => t >= y.t0 && t < y.t1); return x && x.v != null ? x.v : null; };
+    const wxAt = (t) => { const l = el.wx; if (!l) return null; const x = l.find((y) => t >= y.t0 && t < y.t1); return x ? x.v : null; };
     const at = (k, t) => { const l = el[k]; if (!l) return null; const x = l.find((y) => t >= y.t0 && t < y.t1); return x && x.v != null ? Math.round(x.v) : null; };
     const h0 = Math.floor(nowMs / 3600e3) * 3600e3, rows = [];
-    for (let i = 0; i < hours; i++) { const t = h0 + i * 3600e3; rows.push({ t: new Date(t).toISOString(), gust: at("gust", t), wind: at("wind", t), temp: at("temp", t), heat: at("heat", t), feels: at("feels", t), pop: at("pop", t) }); }
+    for (let i = 0; i < hours; i++) { const t = h0 + i * 3600e3; rows.push({ t: new Date(t).toISOString(), gust: at("gust", t), wind: at("wind", t), temp: at("temp", t), heat: at("heat", t), feels: at("feels", t), pop: at("pop", t), snow: amt("snow", t), ice: amt("ice", t), wx: wxAt(t) }); }
     const peak = (k) => rows.reduce((b, r) => (r[k] != null && (!b || r[k] > b[k]) ? r : b), null);
     const covered = rows.filter((r) => r.gust != null || r.temp != null).length;
     /* rain amounts: NWS gives liquid amounts per interval (usually 6 h); kept as intervals in inches, never spread or summed here,
