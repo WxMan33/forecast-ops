@@ -64,6 +64,12 @@ When SPC issues a tornado or severe thunderstorm watch:
       **Still open (2026-12-05 21:09Z, WW 709):** the same split. Watch 709 is drawn as "Area drawn from 8 counties" (San Angelo's message)
       of the watch's 19; the venue inside reads "Tornado Watch in effect at the venue" on desktop and phone. `docs/threats/live-checks/2026-12-05/LIVE-2026-12-05T2109Z-2-watch-desktop.png`,
       `docs/threats/live-checks/2026-12-05/LIVE-2026-12-05T2109Z-2-watch-venue-inside-desktop.png`, `…-inside-phone.png`.
+      **Single-office watch passed (2026-12-05 22:06Z, Tornado Watch 710, `TO.A.0710`, 21:10Z – 04:00Z, NWS Shreveport only):** one
+      message, so one dashed outline for the whole watch with no internal county lines, "Area drawn from 23 counties" (= SPC's WOU, 23);
+      the venue inside reads "Tornado Watch in effect at the venue" on desktop and phone. The item stays open only for multi-office
+      watches (707, 709), which are still drawn one outline per office. Seen on the same page: Watch 708 listed under "Area not drawn"
+      with "Unknown: some listed counties could not be drawn · check the county list", the incomplete-area state working as designed.
+      `docs/threats/live-checks/2026-12-05/LIVE-2026-12-05T2206Z-2-watch-desktop.png`, `docs/threats/live-checks/2026-12-05/LIVE-2026-12-05T2206Z-2-watch-venue-inside-desktop.png`, `…-inside-phone.png`, `docs/threats/live-checks/2026-12-05/LIVE-2026-12-05T2206Z-spc-ww0710.html`, `…spc-wou0710.html`.
 - [x] **Venue just outside the watch:** "Nothing active", or the venue relationship. If any zone fails, the label reads "Incomplete area" and
       a venue that a missing zone could cover shows "unknown". Screenshot.
       **Passed 2026-12-03 21:09Z (WW 707)**, desktop and phone: "Tornado Watch 707 · 4 miles west of the venue · the venue is outside the
