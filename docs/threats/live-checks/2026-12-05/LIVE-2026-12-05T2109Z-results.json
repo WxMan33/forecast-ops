@@ -1,0 +1,1419 @@
+{
+ "host": "https://claude-threats-em-combined.forecast-ops-beta.pages.dev",
+ "at": "2026-12-05T21:09:15.808Z",
+ "source": "docs/threats/live-checks/2026-12-05/LIVE-2026-12-05T2109Z-alerts.json",
+ "warning": {
+  "id": "urn:oid:2.49.0.1.840.0.e0134791c4b6e4f9dc5cf34f91dffde3744c255b.001.1",
+  "key": "KSHV.TO.W.0065.",
+  "event": "Tornado Warning",
+  "sender": "NWS Shreveport LA",
+  "expires": "2026-12-05T16:15:00-06:00",
+  "ends": "2026-12-05T16:15:00-06:00",
+  "vtec": "/O.NEW.KSHV.TO.W.0065.261205T2108Z-261205T2215Z/",
+  "inside": [
+   -94.65124999999999,
+   32.805
+  ],
+  "outside": [
+   -94.15865553473141,
+   32.94
+  ],
+  "national": {
+   "found": "KSHV.TO.W.0065.2026",
+   "drawn": true,
+   "firstId": "KMAF.TO.W.0003.2026",
+   "firstText": "WARNINGTornado Warning Until 4:15 PM EST · 6 min left",
+   "warnings": 46
+  },
+  "venue": {
+   "inside-desktop": {
+    "brief": "AT LIVE TEST (INSIDE)\nTornado Warning in effect at the venue\nUntil 4:15 PM CST · 1 h 06 min left\nSevere Thunderstorm Warning in effect at the venue\nUntil 3:45 PM CST · 36 min left\nTornado Watch in effect at the venue\nUntil 10:00 PM CST · 6 h 51 min left\nMesoscale Discussion 2490 (topic unavailable): discussion area includes the venue",
+    "peek": "Tornado Warning in effect at LIVE test (inside) | Until 4:15 PM CST · 1 h 06 min left | Severe Thunderstorm Warning in effect at the venue"
+   },
+   "inside-phone": {
+    "brief": "At LIVE test (inside)Tornado Warning in effect at the venueUntil 4:15 PM CST · 1 h 05 min leftSevere Thunderstorm Warning in effect at the venueUntil 3:45 PM CST · 35 min leftTornado Watch in effect at the venueUntil 10:00 PM CST · 6 h 50 min leftMesoscale Discussion 2490 (topic unavailable): discussion area includes the venue",
+    "peek": "Tornado Warning in effect at LIVE test (inside) | Until 4:15 PM CST · 1 h 05 min left | Severe Thunderstorm Warning in effect at the venue"
+   },
+   "outside-desktop": {
+    "brief": "AT LIVE TEST (OUTSIDE)\nTornado Watch in effect at the venue\nUntil 10:00 PM CST · 6 h 50 min left\nTornado Warning 5 miles west of the venue\nThe venue is outside the warning area · until 4:15 PM CST\nMesoscale Discussion 2490 (topic unavailable): discussion area includes the venue",
+    "peek": "Tornado Watch in effect at LIVE test (outside) | Until 10:00 PM CST · 6 h 50 min left | Tornado Warning 5 miles west of the venue · venue outside it"
+   },
+   "outside-phone": {
+    "brief": "At LIVE test (outside)Tornado Watch in effect at the venueUntil 10:00 PM CST · 6 h 50 min leftTornado Warning 5 miles west of the venueThe venue is outside the warning area · until 4:15 PM CSTMesoscale Discussion 2490 (topic unavailable): discussion area includes the venue",
+    "peek": "Tornado Watch in effect at LIVE test (outside) | Until 10:00 PM CST · 6 h 50 min left | Tornado Warning 5 miles west of the venue · venue outside it"
+   }
+  },
+  "detail": {
+   "id": "KSHV.TO.W.0065.2026",
+   "expires": "2026-12-05T22:15:00.000Z",
+   "text": "← Back WARNING Tornado Warning At 308 PM CST, a severe thunderstorm capable of producing a tornado was located 5 miles northeast of Ore City, or 20 miles east of Gilmer, moving northeast at 25 mph. Hazard Tornado radar indicated · hail 1.00 in Area Cass, TX; Marion, TX; Morris, TX Issued Sat, Dec 5, 3:08 PM CST 2108Z Expires Sat, Dec 5, 4:15 PM CST · 1 h 06 min left Venue In effect at the venue (LIVE test (inside)) Issued by NWS Shreveport LA Source NWS alerts (api.weather.gov) Read the official bulletin NWS warnings, watches and advisories Not responding · status unknown SPC Mesoscale Discuss",
+   "links": [
+    "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.e0134791c4b6e4f9dc5cf34f91dffde3744c255b.001.1",
+    "https://api.weather.gov/alerts/active?event=Tornado%20Warning,Severe%20Thunderstorm%20Warning,Tornado%20Watch,Severe%20Thunderstorm%20Watch",
+    "https://www.spc.noaa.gov/products/md/",
+    "https://www.spc.noaa.gov/products/outlook/day1otlk.html",
+    "https://www.spc.noaa.gov/climo/reports/"
+   ],
+   "bulletin": 1269
+  }
+ },
+ "watch": {
+  "vtec": "TO.A.0709",
+  "messages": 3,
+  "offices": [
+   "NWS Midland/Odessa TX",
+   "NWS Lubbock TX",
+   "NWS San Angelo TX"
+  ],
+  "geometryNull": true,
+  "zoneKinds": {
+   "county": 19
+  },
+  "map": {
+   "n": 8,
+   "drawn": true,
+   "title": "Tornado Watch 709",
+   "event": "Tornado Watch",
+   "expires": "2026-12-06T02:00:00.000Z",
+   "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+     [
+      [
+       [
+        -99.114296,
+        32.514812
+       ],
+       [
+        -99.114098,
+        32.500713
+       ],
+       [
+        -99.1147,
+        32.495312
+       ],
+       [
+        -99.115097,
+        32.462212
+       ],
+       [
+        -99.114998,
+        32.452011
+       ],
+       [
+        -99.115395,
+        32.410614
+       ],
+       [
+        -99.115997,
+        32.381611
+       ],
+       [
+        -99.116295,
+        32.377514
+       ],
+       [
+        -99.116699,
+        32.337513
+       ],
+       [
+        -99.116997,
+        32.323513
+       ],
+       [
+        -99.116997,
+        32.297314
+       ],
+       [
+        -99.117493,
+        32.253113
+       ],
+       [
+        -99.117393,
+        32.224312
+       ],
+       [
+        -99.117599,
+        32.187111
+       ],
+       [
+        -99.118393,
+        32.128811
+       ],
+       [
+        -99.118599,
+        32.082813
+       ],
+       [
+        -99.119095,
+        32.080013
+       ],
+       [
+        -99.125298,
+        32.079212
+       ],
+       [
+        -99.147598,
+        32.079212
+       ],
+       [
+        -99.155693,
+        32.079514
+       ],
+       [
+        -99.1959,
+        32.079212
+       ],
+       [
+        -99.210594,
+        32.079113
+       ],
+       [
+        -99.246796,
+        32.079311
+       ],
+       [
+        -99.250298,
+        32.080112
+       ],
+       [
+        -99.479294,
+        32.080112
+       ],
+       [
+        -99.505898,
+        32.079914
+       ],
+       [
+        -99.602295,
+        32.081013
+       ],
+       [
+        -99.631393,
+        32.081512
+       ],
+       [
+        -99.633095,
+        32.081314
+       ],
+       [
+        -99.639297,
+        32.081314
+       ],
+       [
+        -99.665199,
+        32.081711
+       ],
+       [
+        -99.704895,
+        32.082012
+       ],
+       [
+        -99.714096,
+        32.081711
+       ],
+       [
+        -99.721199,
+        32.082111
+       ],
+       [
+        -99.788399,
+        32.081413
+       ],
+       [
+        -99.830299,
+        32.081314
+       ],
+       [
+        -100.000397,
+        32.082314
+       ],
+       [
+        -100.064293,
+        32.082413
+       ],
+       [
+        -100.125397,
+        32.082714
+       ],
+       [
+        -100.147797,
+        32.082611
+       ],
+       [
+        -100.1521,
+        32.083611
+       ],
+       [
+        -100.159897,
+        32.082611
+       ],
+       [
+        -100.234596,
+        32.082413
+       ],
+       [
+        -100.250397,
+        32.081612
+       ],
+       [
+        -100.271698,
+        32.081413
+       ],
+       [
+        -100.307495,
+        32.08131
+       ],
+       [
+        -100.342896,
+        32.081512
+       ],
+       [
+        -100.385094,
+        32.082111
+       ],
+       [
+        -100.484596,
+        32.082912
+       ],
+       [
+        -100.532997,
+        32.083511
+       ],
+       [
+        -100.615494,
+        32.084713
+       ],
+       [
+        -100.618599,
+        32.084812
+       ],
+       [
+        -100.625397,
+        32.085411
+       ],
+       [
+        -100.665398,
+        32.085411
+       ],
+       [
+        -100.664993,
+        32.113613
+       ],
+       [
+        -100.664597,
+        32.123913
+       ],
+       [
+        -100.664093,
+        32.131214
+       ],
+       [
+        -100.663895,
+        32.155212
+       ],
+       [
+        -100.664093,
+        32.158413
+       ],
+       [
+        -100.663994,
+        32.250111
+       ],
+       [
+        -100.662598,
+        32.349613
+       ],
+       [
+        -100.662399,
+        32.375111
+       ],
+       [
+        -100.662094,
+        32.383011
+       ],
+       [
+        -100.660599,
+        32.500111
+       ],
+       [
+        -100.660599,
+        32.525311
+       ],
+       [
+        -100.6604,
+        32.625111
+       ],
+       [
+        -100.659599,
+        32.672611
+       ],
+       [
+        -100.659096,
+        32.680611
+       ],
+       [
+        -100.659294,
+        32.692814
+       ],
+       [
+        -100.658897,
+        32.713013
+       ],
+       [
+        -100.659096,
+        32.737713
+       ],
+       [
+        -100.656898,
+        32.875111
+       ],
+       [
+        -100.655899,
+        32.956913
+       ],
+       [
+        -100.655998,
+        32.963413
+       ],
+       [
+        -100.622093,
+        32.962914
+       ],
+       [
+        -100.519699,
+        32.962914
+       ],
+       [
+        -100.479599,
+        32.962914
+       ],
+       [
+        -100.368996,
+        32.961811
+       ],
+       [
+        -100.226295,
+        32.960712
+       ],
+       [
+        -100.153496,
+        32.960011
+       ],
+       [
+        -100.1446,
+        32.959812
+       ],
+       [
+        -100.142494,
+        32.960011
+       ],
+       [
+        -100.118897,
+        32.959812
+       ],
+       [
+        -100.022797,
+        32.960213
+       ],
+       [
+        -99.9888,
+        32.960114
+       ],
+       [
+        -99.9897,
+        33.108013
+       ],
+       [
+        -99.9897,
+        33.11351
+       ],
+       [
+        -99.989296,
+        33.12561
+       ],
+       [
+        -99.989296,
+        33.178211
+       ],
+       [
+        -99.989494,
+        33.212914
+       ],
+       [
+        -99.989395,
+        33.249912
+       ],
+       [
+        -99.991295,
+        33.362614
+       ],
+       [
+        -99.9907,
+        33.374111
+       ],
+       [
+        -99.990997,
+        33.397114
+       ],
+       [
+        -99.9683,
+        33.397511
+       ],
+       [
+        -99.875397,
+        33.397614
+       ],
+       [
+        -99.852997,
+        33.397911
+       ],
+       [
+        -99.835594,
+        33.398014
+       ],
+       [
+        -99.809395,
+        33.397911
+       ],
+       [
+        -99.750397,
+        33.398411
+       ],
+       [
+        -99.744797,
+        33.398312
+       ],
+       [
+        -99.608994,
+        33.398712
+       ],
+       [
+        -99.500793,
+        33.398811
+       ],
+       [
+        -99.485298,
+        33.399014
+       ],
+       [
+        -99.475098,
+        33.399014
+       ],
+       [
+        -99.472397,
+        33.398811
+       ],
+       [
+        -99.467896,
+        33.399014
+       ],
+       [
+        -99.453697,
+        33.399014
+       ],
+       [
+        -99.379593,
+        33.398712
+       ],
+       [
+        -99.374298,
+        33.398811
+       ],
+       [
+        -99.263496,
+        33.398613
+       ],
+       [
+        -98.953896,
+        33.397511
+       ],
+       [
+        -98.954094,
+        33.369312
+       ],
+       [
+        -98.953697,
+        33.302711
+       ],
+       [
+        -98.953194,
+        33.250912
+       ],
+       [
+        -98.9533,
+        33.246613
+       ],
+       [
+        -98.952995,
+        33.223812
+       ],
+       [
+        -98.952293,
+        33.125111
+       ],
+       [
+        -98.951195,
+        33.009212
+       ],
+       [
+        -98.950996,
+        32.962212
+       ],
+       [
+        -98.950699,
+        32.957111
+       ],
+       [
+        -98.955994,
+        32.956913
+       ],
+       [
+        -98.985893,
+        32.956711
+       ],
+       [
+        -99.093597,
+        32.957012
+       ],
+       [
+        -99.096199,
+        32.956112
+       ],
+       [
+        -99.095993,
+        32.944111
+       ],
+       [
+        -99.095993,
+        32.853512
+       ],
+       [
+        -99.095795,
+        32.807911
+       ],
+       [
+        -99.0961,
+        32.596611
+       ],
+       [
+        -99.095993,
+        32.529011
+       ],
+       [
+        -99.0961,
+        32.516613
+       ],
+       [
+        -99.096794,
+        32.514812
+       ],
+       [
+        -99.114296,
+        32.514812
+       ]
+      ]
+     ]
+    ]
+   },
+   "area": "Area drawn from 8 counties"
+  },
+  "spc": {
+   "header": "WW 709 TORNADO TX 052040Z - 060200Z",
+   "spcEnd": "2026-12-06T02:00:00.000Z",
+   "nwsEnd": "2026-12-06T02:00:00.000Z",
+   "mapEnd": "2026-12-06T02:00:00.000Z",
+   "spcCounties": 19,
+   "nwsCounties": 19,
+   "missing": [],
+   "extra": []
+  },
+  "inside": [
+   -100.451060625,
+   32.244100625
+  ],
+  "outside": [
+   -99.00189925776401,
+   32.7390635
+  ],
+  "venue": {
+   "inside-desktop": {
+    "brief": "AT LIVE WATCH TEST (INSIDE)\nTornado Watch in effect at the venue\nUntil 8:00 PM CST · 4 h 50 min left\nMesoscale Discussion 2489 (topic unavailable): discussion area includes the venue",
+    "peek": "Tornado Watch in effect at LIVE watch test (inside) | Until 8:00 PM CST · 4 h 50 min left | "
+   },
+   "inside-phone": {
+    "brief": "At LIVE watch test (inside)Tornado Watch in effect at the venueUntil 8:00 PM CST · 4 h 50 min leftMesoscale Discussion 2489 (topic unavailable): discussion area includes the venue",
+    "peek": "Tornado Watch in effect at LIVE watch test (inside) | Until 8:00 PM CST · 4 h 50 min left | "
+   },
+   "outside-desktop": {
+    "brief": "AT LIVE WATCH TEST (OUTSIDE)\nVenue status not confirmed\nNo product covers the venue in the data we have, but NWS warnings and watches are not confirmed (see below).\nMesoscale Discussion 2489 (topic unavailable): discussion area includes the venue",
+    "peek": "Venue status not confirmed | NWS warnings not confirmed | "
+   },
+   "outside-phone": {
+    "brief": "At LIVE watch test (outside)Venue status not confirmedNo product covers the venue in the data we have, but NWS warnings and watches are not confirmed (see below).Mesoscale Discussion 2489 (topic unavailable): discussion area includes the venue",
+    "peek": "Venue status not confirmed | NWS warnings not confirmed | "
+   }
+  }
+ },
+ "md": {
+  "service": [
+   {
+    "name": "MD 2491",
+    "popupinfo": "http://www.spc.noaa.gov/products/md/md2491.html",
+    "folderpath": "MD 2491 Active Till 2145 UTC",
+    "idp_filedate": 1796502766000
+   },
+   {
+    "name": "MD 2490",
+    "popupinfo": "http://www.spc.noaa.gov/products/md/md2490.html",
+    "folderpath": "MD 2490 Active Till 2145 UTC",
+    "idp_filedate": 1796502766000
+   },
+   {
+    "name": "MD 2489",
+    "popupinfo": "http://www.spc.noaa.gov/products/md/md2489.html",
+    "folderpath": "MD 2489 Active Till 2145 UTC",
+    "idp_filedate": 1796502766000
+   }
+  ],
+  "map": {
+   "n": 3,
+   "drawn": true,
+   "row": "SPC Mesoscale Discussions Checked 4:10 PM EST via NOAA map service",
+   "number": 2491,
+   "links": [
+    "https://www.spc.noaa.gov/products/md/md2491.html",
+    "https://www.spc.noaa.gov/products/md/md2491.html",
+    "https://www.spc.noaa.gov/products/md/",
+    "https://www.spc.noaa.gov/products/outlook/day1otlk.html",
+    "https://www.spc.noaa.gov/climo/reports/"
+   ]
+  }
+ },
+ "section1Satisfied": true,
+ "results": [
+  {
+   "check": "LIVE WARNING national (desktop): Tornado Warning drawn; first item in Most urgent now is a warning (WARNINGTornado Warning Until 4:15 PM EST · 6 min left)",
+   "pass": true,
+   "detail": {
+    "r": {
+     "found": "KSHV.TO.W.0065.2026",
+     "drawn": true,
+     "firstId": "KMAF.TO.W.0003.2026",
+     "firstText": "WARNINGTornado Warning Until 4:15 PM EST · 6 min left",
+     "warnings": 46
+    },
+    "errs": []
+   }
+  },
+  {
+   "check": "LIVE WARNING venue inside (desktop): 'In effect at the venue' (AT LIVE TEST (INSIDE) Tornado Warning in effect at the venue Until 4:15 PM CST · 1 h 06 min left Severe Thunderstorm Warning in effect at th)",
+   "pass": true,
+   "detail": {
+    "r": {
+     "brief": "AT LIVE TEST (INSIDE)\nTornado Warning in effect at the venue\nUntil 4:15 PM CST · 1 h 06 min left\nSevere Thunderstorm Warning in effect at the venue\nUntil 3:45 PM CST · 36 min left\nTornado Watch in effect at the venue\nUntil 10:00 PM CST · 6 h 51 min left\nMesoscale Discussion 2490 (topic unavailable): discussion area includes the venue",
+     "peek": "Tornado Warning in effect at LIVE test (inside) | Until 4:15 PM CST · 1 h 06 min left | Severe Thunderstorm Warning in effect at the venue"
+    },
+    "errs": []
+   }
+  },
+  {
+   "check": "LIVE WARNING detail: headline, expiration equal to the source's (2026-12-05T16:15:00-06:00), relationship, official bulletin text (1269 chars), source link",
+   "pass": true,
+   "detail": {
+    "id": "KSHV.TO.W.0065.2026",
+    "expires": "2026-12-05T22:15:00.000Z",
+    "text": "← Back WARNING Tornado Warning At 308 PM CST, a severe thunderstorm capable of producing a tornado was located 5 miles northeast of Ore City, or 20 miles east of Gilmer, moving northeast at 25 mph. Hazard Tornado radar indicated · hail 1.00 in Area Cass, TX; Marion, TX; Morris, TX Issued Sat, Dec 5, 3:08 PM CST 2108Z Expires Sat, Dec 5, 4:15 PM CST · 1 h 06 min left Venue In effect at the venue (LIVE test (inside)) Issued by NWS Shreveport LA Source NWS alerts (api.weather.gov) Read the official bulletin NWS warnings, watches and advisories Not responding · status unknown SPC Mesoscale Discussions Checked 3:09 PM CST via NOAA map service SPC Day 1 outlook Checked 3:09 PM CST SPC storm reports (preliminary, last 24 h) Checked 3:09 PM CST Live official feeds, fetched by your browser. Refreshes: warnings and MDs every minute, outlooks every 10 minutes. Times in Central Time (CST). A failed refresh never clears a product.",
+    "links": [
+     "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.e0134791c4b6e4f9dc5cf34f91dffde3744c255b.001.1",
+     "https://api.weather.gov/alerts/active?event=Tornado%20Warning,Severe%20Thunderstorm%20Warning,Tornado%20Watch,Severe%20Thunderstorm%20Watch",
+     "https://www.spc.noaa.gov/products/md/",
+     "https://www.spc.noaa.gov/products/outlook/day1otlk.html",
+     "https://www.spc.noaa.gov/climo/reports/"
+    ],
+    "bulletin": 1269
+   }
+  },
+  {
+   "check": "LIVE WARNING venue inside (phone): 'In effect at the venue' (Tornado Warning in effect at LIVE test (inside) | Until 4:15 PM CST · 1 h 05 min left | Severe Thunderstorm Warning in effect at the venue)",
+   "pass": true,
+   "detail": {
+    "r": {
+     "brief": "At LIVE test (inside)Tornado Warning in effect at the venueUntil 4:15 PM CST · 1 h 05 min leftSevere Thunderstorm Warning in effect at the venueUntil 3:45 PM CST · 35 min leftTornado Watch in effect at the venueUntil 10:00 PM CST · 6 h 50 min leftMesoscale Discussion 2490 (topic unavailable): discussion area includes the venue",
+     "peek": "Tornado Warning in effect at LIVE test (inside) | Until 4:15 PM CST · 1 h 05 min left | Severe Thunderstorm Warning in effect at the venue"
+    },
+    "errs": []
+   }
+  },
+  {
+   "check": "LIVE WARNING venue outside (desktop): 'N miles <dir> · the venue is outside the warning area' (AT LIVE TEST (OUTSIDE) Tornado Watch in effect at the venue Until 10:00 PM CST · 6 h 50 min left Tornado Warning 5 miles west of the venue T)",
+   "pass": true,
+   "detail": {
+    "r": {
+     "brief": "AT LIVE TEST (OUTSIDE)\nTornado Watch in effect at the venue\nUntil 10:00 PM CST · 6 h 50 min left\nTornado Warning 5 miles west of the venue\nThe venue is outside the warning area · until 4:15 PM CST\nMesoscale Discussion 2490 (topic unavailable): discussion area includes the venue",
+     "peek": "Tornado Watch in effect at LIVE test (outside) | Until 10:00 PM CST · 6 h 50 min left | Tornado Warning 5 miles west of the venue · venue outside it"
+    },
+    "errs": []
+   }
+  },
+  {
+   "check": "LIVE WARNING venue outside (phone): 'N miles <dir> · the venue is outside the warning area' (Tornado Watch in effect at LIVE test (outside) | Until 10:00 PM CST · 6 h 50 min left | Tornado Warning 5 miles west of the venue · venue ou)",
+   "pass": true,
+   "detail": {
+    "r": {
+     "brief": "At LIVE test (outside)Tornado Watch in effect at the venueUntil 10:00 PM CST · 6 h 50 min leftTornado Warning 5 miles west of the venueThe venue is outside the warning area · until 4:15 PM CSTMesoscale Discussion 2490 (topic unavailable): discussion area includes the venue",
+     "peek": "Tornado Watch in effect at LIVE test (outside) | Until 10:00 PM CST · 6 h 50 min left | Tornado Warning 5 miles west of the venue · venue outside it"
+    },
+    "errs": []
+   }
+  },
+  {
+   "check": "LIVE WATCH: Tornado Watch 709 drawn as one outline; 'Area drawn from 8 counties'",
+   "pass": true,
+   "detail": {
+    "r": {
+     "n": 8,
+     "drawn": true,
+     "title": "Tornado Watch 709",
+     "event": "Tornado Watch",
+     "expires": "2026-12-06T02:00:00.000Z",
+     "geometry": {
+      "type": "MultiPolygon",
+      "coordinates": [
+       [
+        [
+         [
+          -99.114296,
+          32.514812
+         ],
+         [
+          -99.114098,
+          32.500713
+         ],
+         [
+          -99.1147,
+          32.495312
+         ],
+         [
+          -99.115097,
+          32.462212
+         ],
+         [
+          -99.114998,
+          32.452011
+         ],
+         [
+          -99.115395,
+          32.410614
+         ],
+         [
+          -99.115997,
+          32.381611
+         ],
+         [
+          -99.116295,
+          32.377514
+         ],
+         [
+          -99.116699,
+          32.337513
+         ],
+         [
+          -99.116997,
+          32.323513
+         ],
+         [
+          -99.116997,
+          32.297314
+         ],
+         [
+          -99.117493,
+          32.253113
+         ],
+         [
+          -99.117393,
+          32.224312
+         ],
+         [
+          -99.117599,
+          32.187111
+         ],
+         [
+          -99.118393,
+          32.128811
+         ],
+         [
+          -99.118599,
+          32.082813
+         ],
+         [
+          -99.119095,
+          32.080013
+         ],
+         [
+          -99.125298,
+          32.079212
+         ],
+         [
+          -99.147598,
+          32.079212
+         ],
+         [
+          -99.155693,
+          32.079514
+         ],
+         [
+          -99.1959,
+          32.079212
+         ],
+         [
+          -99.210594,
+          32.079113
+         ],
+         [
+          -99.246796,
+          32.079311
+         ],
+         [
+          -99.250298,
+          32.080112
+         ],
+         [
+          -99.479294,
+          32.080112
+         ],
+         [
+          -99.505898,
+          32.079914
+         ],
+         [
+          -99.602295,
+          32.081013
+         ],
+         [
+          -99.631393,
+          32.081512
+         ],
+         [
+          -99.633095,
+          32.081314
+         ],
+         [
+          -99.639297,
+          32.081314
+         ],
+         [
+          -99.665199,
+          32.081711
+         ],
+         [
+          -99.704895,
+          32.082012
+         ],
+         [
+          -99.714096,
+          32.081711
+         ],
+         [
+          -99.721199,
+          32.082111
+         ],
+         [
+          -99.788399,
+          32.081413
+         ],
+         [
+          -99.830299,
+          32.081314
+         ],
+         [
+          -100.000397,
+          32.082314
+         ],
+         [
+          -100.064293,
+          32.082413
+         ],
+         [
+          -100.125397,
+          32.082714
+         ],
+         [
+          -100.147797,
+          32.082611
+         ],
+         [
+          -100.1521,
+          32.083611
+         ],
+         [
+          -100.159897,
+          32.082611
+         ],
+         [
+          -100.234596,
+          32.082413
+         ],
+         [
+          -100.250397,
+          32.081612
+         ],
+         [
+          -100.271698,
+          32.081413
+         ],
+         [
+          -100.307495,
+          32.08131
+         ],
+         [
+          -100.342896,
+          32.081512
+         ],
+         [
+          -100.385094,
+          32.082111
+         ],
+         [
+          -100.484596,
+          32.082912
+         ],
+         [
+          -100.532997,
+          32.083511
+         ],
+         [
+          -100.615494,
+          32.084713
+         ],
+         [
+          -100.618599,
+          32.084812
+         ],
+         [
+          -100.625397,
+          32.085411
+         ],
+         [
+          -100.665398,
+          32.085411
+         ],
+         [
+          -100.664993,
+          32.113613
+         ],
+         [
+          -100.664597,
+          32.123913
+         ],
+         [
+          -100.664093,
+          32.131214
+         ],
+         [
+          -100.663895,
+          32.155212
+         ],
+         [
+          -100.664093,
+          32.158413
+         ],
+         [
+          -100.663994,
+          32.250111
+         ],
+         [
+          -100.662598,
+          32.349613
+         ],
+         [
+          -100.662399,
+          32.375111
+         ],
+         [
+          -100.662094,
+          32.383011
+         ],
+         [
+          -100.660599,
+          32.500111
+         ],
+         [
+          -100.660599,
+          32.525311
+         ],
+         [
+          -100.6604,
+          32.625111
+         ],
+         [
+          -100.659599,
+          32.672611
+         ],
+         [
+          -100.659096,
+          32.680611
+         ],
+         [
+          -100.659294,
+          32.692814
+         ],
+         [
+          -100.658897,
+          32.713013
+         ],
+         [
+          -100.659096,
+          32.737713
+         ],
+         [
+          -100.656898,
+          32.875111
+         ],
+         [
+          -100.655899,
+          32.956913
+         ],
+         [
+          -100.655998,
+          32.963413
+         ],
+         [
+          -100.622093,
+          32.962914
+         ],
+         [
+          -100.519699,
+          32.962914
+         ],
+         [
+          -100.479599,
+          32.962914
+         ],
+         [
+          -100.368996,
+          32.961811
+         ],
+         [
+          -100.226295,
+          32.960712
+         ],
+         [
+          -100.153496,
+          32.960011
+         ],
+         [
+          -100.1446,
+          32.959812
+         ],
+         [
+          -100.142494,
+          32.960011
+         ],
+         [
+          -100.118897,
+          32.959812
+         ],
+         [
+          -100.022797,
+          32.960213
+         ],
+         [
+          -99.9888,
+          32.960114
+         ],
+         [
+          -99.9897,
+          33.108013
+         ],
+         [
+          -99.9897,
+          33.11351
+         ],
+         [
+          -99.989296,
+          33.12561
+         ],
+         [
+          -99.989296,
+          33.178211
+         ],
+         [
+          -99.989494,
+          33.212914
+         ],
+         [
+          -99.989395,
+          33.249912
+         ],
+         [
+          -99.991295,
+          33.362614
+         ],
+         [
+          -99.9907,
+          33.374111
+         ],
+         [
+          -99.990997,
+          33.397114
+         ],
+         [
+          -99.9683,
+          33.397511
+         ],
+         [
+          -99.875397,
+          33.397614
+         ],
+         [
+          -99.852997,
+          33.397911
+         ],
+         [
+          -99.835594,
+          33.398014
+         ],
+         [
+          -99.809395,
+          33.397911
+         ],
+         [
+          -99.750397,
+          33.398411
+         ],
+         [
+          -99.744797,
+          33.398312
+         ],
+         [
+          -99.608994,
+          33.398712
+         ],
+         [
+          -99.500793,
+          33.398811
+         ],
+         [
+          -99.485298,
+          33.399014
+         ],
+         [
+          -99.475098,
+          33.399014
+         ],
+         [
+          -99.472397,
+          33.398811
+         ],
+         [
+          -99.467896,
+          33.399014
+         ],
+         [
+          -99.453697,
+          33.399014
+         ],
+         [
+          -99.379593,
+          33.398712
+         ],
+         [
+          -99.374298,
+          33.398811
+         ],
+         [
+          -99.263496,
+          33.398613
+         ],
+         [
+          -98.953896,
+          33.397511
+         ],
+         [
+          -98.954094,
+          33.369312
+         ],
+         [
+          -98.953697,
+          33.302711
+         ],
+         [
+          -98.953194,
+          33.250912
+         ],
+         [
+          -98.9533,
+          33.246613
+         ],
+         [
+          -98.952995,
+          33.223812
+         ],
+         [
+          -98.952293,
+          33.125111
+         ],
+         [
+          -98.951195,
+          33.009212
+         ],
+         [
+          -98.950996,
+          32.962212
+         ],
+         [
+          -98.950699,
+          32.957111
+         ],
+         [
+          -98.955994,
+          32.956913
+         ],
+         [
+          -98.985893,
+          32.956711
+         ],
+         [
+          -99.093597,
+          32.957012
+         ],
+         [
+          -99.096199,
+          32.956112
+         ],
+         [
+          -99.095993,
+          32.944111
+         ],
+         [
+          -99.095993,
+          32.853512
+         ],
+         [
+          -99.095795,
+          32.807911
+         ],
+         [
+          -99.0961,
+          32.596611
+         ],
+         [
+          -99.095993,
+          32.529011
+         ],
+         [
+          -99.0961,
+          32.516613
+         ],
+         [
+          -99.096794,
+          32.514812
+         ],
+         [
+          -99.114296,
+          32.514812
+         ]
+        ]
+       ]
+      ]
+     },
+     "area": "Area drawn from 8 counties"
+    },
+    "errs": []
+   }
+  },
+  {
+   "check": "LIVE WATCH vs SPC: expiration NWS 2026-12-06T02:00:00.000Z · SPC WOU 2026-12-06T02:00:00.000Z (WW 709 TORNADO TX 052040Z - 060200Z) · map 2026-12-06T02:00:00.000Z",
+   "pass": true,
+   "detail": {
+    "header": "WW 709 TORNADO TX 052040Z - 060200Z",
+    "spcEnd": "2026-12-06T02:00:00.000Z",
+    "nwsEnd": "2026-12-06T02:00:00.000Z",
+    "mapEnd": "2026-12-06T02:00:00.000Z",
+    "spcCounties": 19,
+    "nwsCounties": 19,
+    "missing": [],
+    "extra": []
+   }
+  },
+  {
+   "check": "LIVE WATCH vs SPC: counties NWS 19 · SPC WOU 19",
+   "pass": true,
+   "detail": {
+    "header": "WW 709 TORNADO TX 052040Z - 060200Z",
+    "spcEnd": "2026-12-06T02:00:00.000Z",
+    "nwsEnd": "2026-12-06T02:00:00.000Z",
+    "mapEnd": "2026-12-06T02:00:00.000Z",
+    "spcCounties": 19,
+    "nwsCounties": 19,
+    "missing": [],
+    "extra": []
+   }
+  },
+  {
+   "check": "LIVE WATCH venue inside (desktop): 'Tornado Watch in effect at the venue' (AT LIVE WATCH TEST (INSIDE) Tornado Watch in effect at the venue Until 8:00 PM CST · 4 h 50 min left Mesoscale Discussion 2489 (topic unavai)",
+   "pass": true,
+   "detail": {
+    "t": {
+     "brief": "AT LIVE WATCH TEST (INSIDE)\nTornado Watch in effect at the venue\nUntil 8:00 PM CST · 4 h 50 min left\nMesoscale Discussion 2489 (topic unavailable): discussion area includes the venue",
+     "peek": "Tornado Watch in effect at LIVE watch test (inside) | Until 8:00 PM CST · 4 h 50 min left | "
+    },
+    "errs": []
+   }
+  },
+  {
+   "check": "LIVE WATCH venue inside (phone): 'Tornado Watch in effect at the venue' (Tornado Watch in effect at LIVE watch test (inside) | Until 8:00 PM CST · 4 h 50 min left | )",
+   "pass": true,
+   "detail": {
+    "t": {
+     "brief": "At LIVE watch test (inside)Tornado Watch in effect at the venueUntil 8:00 PM CST · 4 h 50 min leftMesoscale Discussion 2489 (topic unavailable): discussion area includes the venue",
+     "peek": "Tornado Watch in effect at LIVE watch test (inside) | Until 8:00 PM CST · 4 h 50 min left | "
+    },
+    "errs": []
+   }
+  },
+  {
+   "check": "LIVE WATCH venue outside (desktop): not in effect at the venue (AT LIVE WATCH TEST (OUTSIDE) Venue status not confirmed No product covers the venue in the data we have, but NWS warnings and watches are no)",
+   "pass": true,
+   "detail": {
+    "t": {
+     "brief": "AT LIVE WATCH TEST (OUTSIDE)\nVenue status not confirmed\nNo product covers the venue in the data we have, but NWS warnings and watches are not confirmed (see below).\nMesoscale Discussion 2489 (topic unavailable): discussion area includes the venue",
+     "peek": "Venue status not confirmed | NWS warnings not confirmed | "
+    },
+    "errs": []
+   }
+  },
+  {
+   "check": "LIVE WATCH venue outside (phone): not in effect at the venue (Venue status not confirmed | NWS warnings not confirmed | )",
+   "pass": true,
+   "detail": {
+    "t": {
+     "brief": "At LIVE watch test (outside)Venue status not confirmedNo product covers the venue in the data we have, but NWS warnings and watches are not confirmed (see below).Mesoscale Discussion 2489 (topic unavailable): discussion area includes the venue",
+     "peek": "Venue status not confirmed | NWS warnings not confirmed | "
+    },
+    "errs": []
+   }
+  },
+  {
+   "check": "LIVE MD: row says how it was checked ('SPC Mesoscale Discussions Checked 4:10 PM EST via NOAA map service'); outline drawn; detail has number 2491 and an SPC bulletin link",
+   "pass": true,
+   "detail": {
+    "r": {
+     "n": 3,
+     "drawn": true,
+     "row": "SPC Mesoscale Discussions Checked 4:10 PM EST via NOAA map service",
+     "number": 2491,
+     "links": [
+      "https://www.spc.noaa.gov/products/md/md2491.html",
+      "https://www.spc.noaa.gov/products/md/md2491.html",
+      "https://www.spc.noaa.gov/products/md/",
+      "https://www.spc.noaa.gov/products/outlook/day1otlk.html",
+      "https://www.spc.noaa.gov/climo/reports/"
+     ]
+    },
+    "errs": []
+   }
+  }
+ ]
+}

@@ -52,18 +52,26 @@ When SPC issues a tornado or severe thunderstorm watch:
       issuing office**: NWS Shreveport (SHV), Lake Charles (LCH) and Houston/Galveston (HGX), each `/O.NEW.K<office>.TO.A.0707…/`. All three
       have `geometry: null`; `affectedZones` are county zones only (39 in all: 25 + 8 + 6), with no forecast or marine zones. Evidence:
       `docs/threats/live-checks/2026-12-03/LIVE-2026-12-03T2109Z-alerts.json`, `docs/threats/live-checks/2026-12-03/LIVE-2026-12-03T2109Z-results.json`.
+      **Passed again 2026-12-05 21:09Z, Tornado Watch 709** (`TO.A.0709`, 20:40Z until 02:00Z Dec 6 = 8 PM CST): again one message per
+      office, Midland/Odessa (MAF, 4 counties), Lubbock (LUB, 7) and San Angelo (SJT, 8); all `geometry: null`, county zones only (19).
+      Watch 708 (LZK/FWD/OUN/TSA/SHV, until 04:00Z) was active too. Evidence: `docs/threats/live-checks/2026-12-05/LIVE-2026-12-05T2109Z-alerts.json`, `docs/threats/live-checks/2026-12-05/LIVE-2026-12-05T2109Z-results.json`.
 - [ ] **Map:** a single outline with no internal county lines; the label "Area drawn from N counties and M marine zones". Screenshot of the
       national view and of a venue inside.
       **Open (2026-12-03):** each office's message is drawn as one dissolved outline labelled "Area drawn from N counties" (SHV: 25), and
       a venue inside reads "Tornado Watch in effect at the venue" on desktop and phone. But the map holds **three** "Tornado Watch 707"
       products, one per office, not one outline for the whole 39-county watch. Whether to merge them is an owner question.
       Screenshots: `docs/threats/live-checks/2026-12-03/LIVE-2026-12-03T2109Z-2-watch-desktop.png`, `docs/threats/live-checks/2026-12-03/LIVE-2026-12-03T2109Z-2-watch-venue-inside-desktop.png`, `…-inside-phone.png`.
+      **Still open (2026-12-05 21:09Z, WW 709):** the same split. Watch 709 is drawn as "Area drawn from 8 counties" (San Angelo's message)
+      of the watch's 19; the venue inside reads "Tornado Watch in effect at the venue" on desktop and phone. `docs/threats/live-checks/2026-12-05/LIVE-2026-12-05T2109Z-2-watch-desktop.png`,
+      `docs/threats/live-checks/2026-12-05/LIVE-2026-12-05T2109Z-2-watch-venue-inside-desktop.png`, `…-inside-phone.png`.
 - [x] **Venue just outside the watch:** "Nothing active", or the venue relationship. If any zone fails, the label reads "Incomplete area" and
       a venue that a missing zone could cover shows "unknown". Screenshot.
       **Passed 2026-12-03 21:09Z (WW 707)**, desktop and phone: "Tornado Watch 707 · 4 miles west of the venue · the venue is outside the
       watch area · Area drawn from 25 counties". NWS alerts were slow on that page load ("source has not responded since this page
       opened"), so the venue headline read "Venue status not confirmed", correctly, with no clear claim. `docs/threats/live-checks/2026-12-03/LIVE-2026-12-03T2109Z-2-watch-venue-outside-desktop.png`,
       `…-outside-phone.png`.
+      **Passed again 2026-12-05 21:09Z (WW 709)**, desktop and phone: not in effect at the venue; the headline read "Venue status not
+      confirmed" because NWS alerts were slow on that load, with no clear claim. `docs/threats/live-checks/2026-12-05/LIVE-2026-12-05T2109Z-2-watch-venue-outside-desktop.png`, `…-outside-phone.png`.
 - [x] Compare with SPC's own watch page (`https://www.spc.noaa.gov/products/watch/ww####.html`): same number, end time and counties.
       **Passed 2026-12-03 21:09Z:** WW 707 TORNADO AR LA TX 032030Z – 040400Z. The end time is 04:00Z in the NWS messages, SPC's WOU and the
       map. **Counties: 39 in NWS = 39 in SPC's WOU** (2 AR, 21 LA parishes, 16 TX). Saved: `docs/threats/live-checks/2026-12-03/LIVE-2026-12-03T2109Z-spc-ww0707.html`, `…spc-wou0707.html`.
@@ -71,6 +79,10 @@ When SPC issues a tornado or severe thunderstorm watch:
       message as its own watch, it checked a Freeze Watch, and it didn't join SPC's wrapped UGC lines. That run's evidence is kept.
       **App bug found (not changed here):** `F.wouToAlert` reads only UGC lines that end in the expiry. So a WOU whose UGC list wraps onto
       a second line loses the counties on the first line (WW 707 parsed as 2 counties, not 39). Only the `archive-ww705` replay uses it.
+      **Passed again 2026-12-05 21:09Z:** WW 709 TORNADO TX 052040Z – 060200Z; end time 02:00Z in the NWS messages, SPC's WOU and the map;
+      **counties 19 = 19**. Saved: `docs/threats/live-checks/2026-12-05/LIVE-2026-12-05T2109Z-spc-ww0709.html`, `…spc-wou0709.html`. The first run (21:07Z) failed this check on a test-tool bug,
+      now fixed: the tool found the map's watch by searching the products' JSON for "0709", and those digits also turned up in another
+      product's message id, so it compared WW 708's end time (04:00Z) with WW 709's. It now matches `vtec.etn` exactly. That run's evidence is kept.
 - [ ] **Then:** add the saved JSON as a fixture and replace the WOU conversion in the watch tests with it.
 
 ## 3. The NOAA map service with an active MD
