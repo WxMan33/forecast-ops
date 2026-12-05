@@ -1,0 +1,11 @@
+# Replay maps (display only)
+
+| Issue date | Replay |
+|---|---|
+| 2026-11-24 | not replayed: record predates the lagged-HRRR arms |
+| 2026-11-25 | not replayed: record predates the lagged-HRRR arms |
+| 2026-11-26 | [map](2026-11-26.png) · [counts](2026-11-26.json) |
+| 2026-11-27 | [map](2026-11-27.png) · [counts](2026-11-27.json) |
+| 2026-11-28 | [map](2026-11-28.png) · [counts](2026-11-28.json) |
+| 2026-11-29 | [map](2026-11-29.png) · [counts](2026-11-29.json) |
+| 2026-11-30 | [map](2026-11-30.png) · [counts](2026-11-30.json) |
