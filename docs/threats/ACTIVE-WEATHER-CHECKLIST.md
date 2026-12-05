@@ -89,6 +89,14 @@ When SPC issues a tornado or severe thunderstorm watch:
       **counties 19 = 19**. Saved: `docs/threats/live-checks/2026-12-05/LIVE-2026-12-05T2109Z-spc-ww0709.html`, `…spc-wou0709.html`. The first run (21:07Z) failed this check on a test-tool bug,
       now fixed: the tool found the map's watch by searching the products' JSON for "0709", and those digits also turned up in another
       product's message id, so it compared WW 708's end time (04:00Z) with WW 709's. It now matches `vtec.etn` exactly. That run's evidence is kept.
+      **First Severe Thunderstorm Watch passed 2026-12-05 23:08Z: WW 711** (`SV.A.0711`, SEVERE TSTM OK 052230Z – 060600Z = midnight CST;
+      NWS Norman 15 counties + Tulsa 14): end time 06:00Z in the NWS messages, SPC's WOU and the map; **counties 29 = 29**; venue inside
+      "Severe Thunderstorm Watch in effect at the venue" and venue outside not in effect, desktop and phone. Saved: `docs/threats/live-checks/2026-12-05/LIVE-2026-12-05T2308Z-spc-ww0711.html`,
+      `…spc-wou0711.html`, `docs/threats/live-checks/2026-12-05/LIVE-2026-12-05T2308Z-2-watch-*.png`. Like 709, the map draws one outline per office ("Area drawn from 14 counties", Tulsa's part).
+      The first run (23:06Z) failed the county check on a test-tool bug, now fixed: SPC put the UGC expiry (`060600-`) on its own line, and
+      the tool's line-joiner didn't join it, so it read 0 counties. Run with `LIVE_WATCH=SV.A.0711`, a new option to pick one watch when
+      several are active. That run's evidence is kept. **The app's `F.wouToAlert` has the same gap** (not changed here): a UGC list whose
+      expiry sits on its own line parses to no counties.
 - [ ] **Then:** add the saved JSON as a fixture and replace the WOU conversion in the watch tests with it.
 
 ## 3. The NOAA map service with an active MD

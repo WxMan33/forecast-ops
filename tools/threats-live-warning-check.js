@@ -109,7 +109,8 @@ const DEV = { desktop: { viewport: { width: 1440, height: 900 } }, phone: { view
   if (watches.length) {
     // one watch is phenomenon.significance.number (TO.A.0707); each issuing office sends its own message for its counties
     const byEvent = {}; for (const f of watches) { const v = (((f.properties.parameters || {}).VTEC || [])[0] || "").split(".").slice(3, 6).join("."); (byEvent[v] = byEvent[v] || []).push(f); }
-    const [v, msgs] = Object.entries(byEvent)[0], zones = [...new Set(msgs.flatMap((f) => f.properties.affectedZones || []))];
+    // LIVE_WATCH=SV.A.0711 picks one watch when several are active (default: the first listed)
+    const [v, msgs] = process.env.LIVE_WATCH && byEvent[process.env.LIVE_WATCH] ? [process.env.LIVE_WATCH, byEvent[process.env.LIVE_WATCH]] : Object.entries(byEvent)[0], zones = [...new Set(msgs.flatMap((f) => f.properties.affectedZones || []))];
     out.watch = { vtec: v, messages: msgs.length, offices: [...new Set(msgs.map((f) => f.properties.senderName))], geometryNull: msgs.every((f) => !f.geometry), zoneKinds: zones.reduce((o, z) => { const k = /\/county\//.test(z) ? "county" : /\/forecast\//.test(z) ? "forecast" : "other"; o[k] = (o[k] || 0) + 1; return o; }, {}) };
     console.log("watch:", JSON.stringify(out.watch));
     const { ctx, p, errs } = await open(DEV.desktop, "layers=" + LAYER + "&scope=national&view=active"); await p.waitForTimeout(8000);
@@ -126,7 +127,7 @@ const DEV = { desktop: { viewport: { width: 1440, height: 900 } }, phone: { view
       const [wwH, wouH] = await Promise.all([getT(`https://www.spc.noaa.gov/products/watch/ww${etn}.html`), getT(`https://www.spc.noaa.gov/products/watch/wou${etn}.html`)]);
       save(`spc-ww${etn}.html`, wwH); save(`spc-wou${etn}.html`, wouH);
       const hdr = /WW\s+(\d+)\s+(TORNADO|SEVERE TSTM)[^\n]*?(\d{6})Z\s*-\s*(\d{6})Z/.exec(text(wwH)), pre = (/<pre>([\s\S]*?)<\/pre>/i.exec(wouH) || [null, text(wouH)])[1];
-      const wou = F.wouToAlert(text(pre).replace(/-[ \t]*\r?\n[ \t]*(?=\d{3}[->]|[A-Z]{2}[CZ]\d{3})/g, "-")), spcEnd = Date.parse(wou.properties.expires), nwsEnd = Math.max(...msgs.map((f) => Date.parse(f.properties.expires)));
+      const wou = F.wouToAlert(text(pre).replace(/-[ \t]*\r?\n[ \t]*(?=\d{3}[->]|\d{6}-|[A-Z]{2}[CZ]\d{3})/g, "-")), spcEnd = Date.parse(wou.properties.expires), nwsEnd = Math.max(...msgs.map((f) => Date.parse(f.properties.expires)));
       const cnty = (zs) => new Set(zs.map((z) => (/\/zones\/county\/([A-Z]{2}C\d{3})$/.exec(z) || [])[1]).filter(Boolean));
       const nwsC = cnty(zones), spcC = cnty(wou.properties.affectedZones), missing = [...spcC].filter((c) => !nwsC.has(c)), extra = [...nwsC].filter((c) => !spcC.has(c));
       out.watch.spc = { header: hdr && hdr[0], spcEnd: new Date(spcEnd).toISOString(), nwsEnd: new Date(nwsEnd).toISOString(), mapEnd: r.expires, spcCounties: spcC.size, nwsCounties: nwsC.size, missing, extra };
