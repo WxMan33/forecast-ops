@@ -1,0 +1,50 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": 1,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -82.66999999999996,
+       33.02000000000004
+      ],
+      [
+       -81.86999999999995,
+       32.47000000000003
+      ],
+      [
+       -80.87999999999994,
+       33.42000000000007
+      ],
+      [
+       -82.06999999999994,
+       34.26000000000005
+      ],
+      [
+       -82.88999999999999,
+       33.950000000000045
+      ],
+      [
+       -82.66999999999996,
+       33.02000000000004
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "objectid": 1,
+    "name": "MD 2515",
+    "folderpath": "MD 2515 Active Till 2330 UTC",
+    "popupinfo": "http://www.spc.noaa.gov/products/md/md2515.html",
+    "idp_filedate": 1796596668000,
+    "idp_ingestdate": 1796596673000,
+    "st_area(shape)": 2.0574500000000686,
+    "st_perimeter(shape)": 5.631817374043254
+   }
+  }
+ ]
+}

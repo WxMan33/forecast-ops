@@ -160,6 +160,10 @@ When SPC issues a tornado or severe thunderstorm watch:
       crashed in Section 1 on a test-tool limit, now fixed: it picked the first Tornado Warning listed, KBMX TO.W.0049, whose message
       was its `EXP` (the warning's end), which the map rightly no longer draws. It now skips `EXP`/`CAN` messages. Run with
       `LIVE_WATCH=SV.A.0720`. `docs/threats/live-checks/2026-12-06/LIVE-2026-12-06T2206Z-*` (failed run), `…T2207Z-*`.
+      **Passed again 2026-12-06 23:06Z: WW 721** (`TO.A.0721`, TORNADO GA NC SC 062240Z – 070600Z = 1 AM EST; `NEW` from Columbia,
+      Greenville-Spartanburg (two segments) and Peachtree City (two segments), 125 county zones, no polygon): end 06:00Z in NWS, SPC WOU
+      and map; counties 125 = 125; venue inside and outside, desktop and phone. Drawn one area per message (tested: "Area drawn from 45
+      counties"). Run with `LIVE_WATCH=TO.A.0721`. `docs/threats/live-checks/2026-12-06/LIVE-2026-12-06T2306Z-*`.
 - [ ] **Then:** add the saved JSON as a fixture and replace the WOU conversion in the watch tests with it.
 
 ## 3. The NOAA map service with an active MD
