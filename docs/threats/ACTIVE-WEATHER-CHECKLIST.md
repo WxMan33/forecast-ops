@@ -122,6 +122,15 @@ When SPC issues a tornado or severe thunderstorm watch:
       **Passed again 2026-12-06 05:06Z: WW 714** (`TO.A.0714`, TORNADO AR LA MS TN 060455Z – 061200Z; `NEW` from Memphis 18 and Jackson
       28): end 12:00Z in NWS, SPC WOU and map; counties 46 = 46; venue inside and outside, desktop and phone. Drawn one area per office
       (tested: Jackson's, 28 counties). `docs/threats/live-checks/2026-12-06/LIVE-2026-12-06T0506Z-*`.
+      **Watch partly cleared and extended in area passed 2026-12-06 06:09Z: WW 713** (Norman 16 → 7 counties; Tulsa's three `NEW`
+      segments replaced by one `CON`, 19 counties; Fort Worth 12). Its 05:45Z `EXA` messages added ARC007, ARC015 and OKC041, and
+      Tulsa's 06:05Z `CON` then replaced them in the active feed. NWS now 38 = SPC initial 51 − 16 cleared + 3 added by `EXA`.
+      The 16 cleared counties are listed, not passed, as before. End 11:00Z in NWS, SPC and the map; venue inside and outside, desktop
+      and phone. The first run (06:06Z) failed two checks, both test-tool limits, now fixed: (1) it only saw `EXA` in active messages,
+      so the 3 added counties read as unexplained; it now follows `references` back through superseded messages of the same watch;
+      (2) Section 1's "just outside" point for Tornado Warning SHV 0085 fell inside three other warnings, so the phone headline
+      correctly led with "in effect"; the point now avoids every other warning. Re-checked WW 710 (`EXT`/`EXB`) after the change: 14/14.
+      `docs/threats/live-checks/2026-12-06/LIVE-2026-12-06T0606Z-results.json` (failed run), `…T0609Z-*` (WW 713), `…T061*Z-*` (WW 710).
 - [ ] **Then:** add the saved JSON as a fixture and replace the WOU conversion in the watch tests with it.
 
 ## 3. The NOAA map service with an active MD
