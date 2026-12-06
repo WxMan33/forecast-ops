@@ -1152,16 +1152,21 @@
     const cv = map.getCanvas(), w = cv.clientWidth, h = cv.clientHeight, m = 28, tb = $("txTop") ? $("txTop").getBoundingClientRect().bottom - cv.getBoundingClientRect().top + 6 : 58;
     const top = Math.max(m, Math.min(h / 3, tb)), bot = h - m - (phone() ? parseFloat(getComputedStyle($("tx")).getPropertyValue("--sheet-h")) || 0 : 0);
     const inView = (q) => q.x >= m && q.x <= w - m && q.y >= top && q.y <= bot;
+    /* beta: the venue pin and its name (an HTML marker; the invisible pin-guard label keeps map labels off it). A label whose
+       point would sit on the pin moves to another spot of its area, so the alert around the venue keeps its label. */
+    const pinBox = S.pin && venue && map.getSource("pin-guard") ? (() => { const q = map.project([venue.lon, venue.lat]), pw = String(venue.name).length * 12 * 0.62 + 24; return [q.x - pw / 2, q.y - 16, q.x + pw / 2, q.y + 32]; })() : null;
+    const clearOfPin = (q, l) => { if (!pinBox) return true; const hw = (String(l.text).length * l.size * 0.62 + 10) / 2, hh = l.size * 0.75; return q.x + hw < pinBox[0] || q.x - hw > pinBox[2] || q.y + hh < pinBox[1] || q.y - hh > pinBox[3]; };
+    const ok = (q, l) => inView(q) && clearOfPin(q, l);
     const spot = (l) => {
-      const at = l.p.label; if (inView(map.project(at))) return at;
+      const at = l.p.label; if (ok(map.project(at), l)) return at;
       const g = l.p.geometry; if (!g || bot <= top) return null;
       const b = T.bbox(g), nw = map.unproject([m, top]), se = map.unproject([w - m, bot]);
       const x0 = Math.max(b[0], Math.min(nw.lng, se.lng)), x1 = Math.min(b[2], Math.max(nw.lng, se.lng)), y0 = Math.max(b[1], Math.min(nw.lat, se.lat)), y1 = Math.min(b[3], Math.max(nw.lat, se.lat));
       if (!(x1 > x0 && y1 > y0)) return null;
       let best = null, bd = Infinity; const n = 7, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
       for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { const pt = [x0 + ((x1 - x0) * (i + 0.5)) / (n + 1), y0 + ((y1 - y0) * (j + 0.5)) / (n + 1)];
-        if (!T.contains(g, pt)) continue; const d = Math.hypot(pt[0] - cx, pt[1] - cy); if (d < bd) { best = pt; bd = d; } }
-      return best;
+        if (!T.contains(g, pt) || !clearOfPin(map.project(pt), l)) continue; const d = Math.hypot(pt[0] - cx, pt[1] - cy); if (d < bd) { best = pt; bd = d; } }
+      return best || (inView(map.project(at)) ? at : null); // no clear spot: keep the label's own point (the map's collision decides)
     };
     /* codes at national and regional zoom; at close zoom (or for the selected alert) the full name, only where it fits inside
        its area on screen and clear of the labels already placed, most urgent first; otherwise the code, which the map's own
@@ -1488,7 +1493,6 @@
     let h = venueHead() + statusHTML(true) + notices();
     { const other = covers.filter((p) => !["warning", "watch", "advisory", "md"].includes(p.kind)); if (other.length) h += other.map((p) => item(p)).join(""); } // statements and other products at the venue
     h += siteSection() + venueFcSection();
-    h += upcomingSection() + pnsSection();
     if (!covers.length && !near.length && activeKnown()) h += `<p class="lg-note">${esc(SCOPE_NOTE)}</p>`;
     if (S.layers.flood) h += siteGaugesHtml() + rainVenueHtml();
     h += (S.layers.aviation ? avControls() : "") + airportsSection() + enrouteSection() + smokeSection(true) + tropicsSection();
@@ -1499,6 +1503,7 @@
     if (S.layers.fire) { const f = nearbyIncidents(); if (f.length) nearHtml.push(`<div class="px-h"><span>Wildfires near the venue · NIFC</span><span>within ${Math.round(T.miles(T.NEAR_KM))} mi</span></div>` + f.map((x) => incItem(x.p, x.r)).join("")); }
     const nearBody = nearHtml.filter(Boolean).join("");
     if (nearBody) h += `<details class="px-near" id="pxNear" data-sec="nearby"${!covers.some((p) => p.kind !== "md") ? " open" : ""}><summary class="px-h"><span>Nearby · the venue is outside these</span><span>${near.length ? near.length + " within " + Math.round(T.miles(T.NEAR_KM)) + " mi" : "reports and gauges"}</span></summary>${nearBody}</details>`;
+    h += upcomingSection() + pnsSection(); // beta: alerts not in effect yet, and NWS storm updates, after the venue and nearby sections
     if (unknown.length) h += `<div class="px-h">Area not drawn</div>` + unknown.map((p) => item(p)).join("");
     const elsewhere = list.filter((p) => !["covers", "near"].includes(rel(p).kind)).length;
     if (elsewhere) h += `<button type="button" class="px-link px-back" data-scope-go="national">See ${elsewhere} more active elsewhere →</button>`;
