@@ -151,6 +151,8 @@ jobs:
       - run: python -m playwright install --with-deps chromium
       - run: python tests/verify-browser.py
       - run: python tests/verify-compare-browser.py
+      - run: node --max-old-space-size=6144 tests/dashboard-index-scale.test.js
+      - run: python tests/verify-dashboard-scale-browser.py
       - run: python tests/forecast-focus-browser.py
       - run: python tests/climate-report-browser.py
       - run: python tests/skywatch-race-browser.py

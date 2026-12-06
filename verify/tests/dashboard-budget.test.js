@@ -33,16 +33,26 @@ const hourBytes = Buffer.byteLength(JSON.stringify(mk().hourlyPairs.filter((p) =
   ok(idx.hourlyPairs.every((p) => p.captureId !== 'c1'));
   eq(JSON.parse(text).trimmed.hourlySnapshots, ['c1'], 'the trim is recorded in the written index');
 }
-{ // far over: all hourly go oldest-first, then the oldest daily dates
-  const idx = mk(), budget = full - 3 * hourBytes - 1500, text = D.fitIndex(idx, budget);
-  ok(Buffer.byteLength(text) <= budget, 'fits the budget');
-  eq(idx.trimmed.hourlySnapshots, ['c1', 'c2', 'c3'], 'hourly trimmed oldest to newest');
-  eq(idx.hourlyPairs.length, 0);
-  ok(idx.trimmed.dailyRows > 0 && idx.trimmed.dailyRows % 20 === 0, 'whole dates are dropped');
+const dateBytes = Buffer.byteLength(JSON.stringify(mk().dailyPairs.filter((p) => p.date === '2026-10-01')));
+for (const [label, floors, expectKeptDates] of [['default floors', undefined, ['2026-10-02', '2026-10-03', '2026-10-04']], ['hourlyFloor 1, dailyFloorDays 2', { hourlyFloor: 1, dailyFloorDays: 2 }, ['2026-10-03', '2026-10-04']]]) {
+  // far over: older snapshots go first, then the oldest dates; the newest snapshot and the newest dates stay
+  const idx = mk(), budget = full - 2 * hourBytes - dateBytes + 300, text = D.fitIndex(idx, budget, floors); // +300: room for the trimmed record (about 180 B)
+  ok(Buffer.byteLength(text) <= budget, `${label}: fits the budget`);
+  eq(idx.trimmed.hourlySnapshots, ['c1', 'c2'], `${label}: older snapshots trimmed oldest first`);
+  ok(idx.hourlyPairs.length === 50 && idx.hourlyPairs.every((p) => p.captureId === 'c3'), `${label}: newest snapshot kept`);
+  ok(idx.trimmed.dailyRows > 0 && idx.trimmed.dailyRows % 20 === 0, `${label}: whole dates are dropped`);
   const kept = [...new Set(idx.dailyPairs.map((p) => p.date))].sort();
-  ok(kept.length > 0 && kept.every((d) => d > idx.trimmed.dailyThrough), 'only dates at or before dailyThrough are gone');
-  eq(idx.trimmed.dailyRows + idx.dailyPairs.length, 80, 'every daily row is either kept or counted');
-  eq(idx.captures.length, 3, 'captures are never trimmed');
+  ok(expectKeptDates.every((d) => kept.includes(d)), `${label}: newest dates kept (${kept})`);
+  ok(kept.every((d) => d > idx.trimmed.dailyThrough), `${label}: only dates at or before dailyThrough are gone`);
+  eq(idx.trimmed.dailyRows + idx.dailyPairs.length, 80, `${label}: every daily row is either kept or counted`);
+  eq(idx.captures.length, 3, `${label}: captures are never trimmed`);
+}
+{ // with floors 1 and 1: snapshots c1,c2, then dates oldest first (the newest date last), and the newest snapshot last of all
+  const idx = mk(), budget = Buffer.byteLength(JSON.stringify({ ...mk(), hourlyPairs: mk().hourlyPairs.filter((p) => p.captureId === 'c3'), dailyPairs: [] })) + 900;
+  const text = D.fitIndex(idx, budget, { hourlyFloor: 1, dailyFloorDays: 1 });
+  ok(Buffer.byteLength(text) <= budget, 'fits');
+  eq(idx.trimmed.hourlySnapshots, ['c1', 'c2'], 'the newest snapshot outlasts every daily date');
+  eq(idx.dailyPairs.length, 0); eq(idx.trimmed.dailyThrough, '2026-10-04');
 }
 { // every budget from tiny to full: either fits or fails closed
   const floor = Buffer.byteLength(JSON.stringify({ ...mk(), hourlyPairs: [], dailyPairs: [] }));

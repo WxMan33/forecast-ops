@@ -7,41 +7,41 @@ const VERSION = "dashboard-v2"; // v2: adds reports/dashboard/scorecard.json (ma
    (heads-up#76: collector run 47608673694 was refused with GH001 on 2026-12-06). It is written compact, its hourly pairs cover only the snapshots it lists
    (the only ones the tracking panel can select), without fields no reader uses, and fitIndex() enforces a byte budget. */
 const INDEX_BUDGET_BYTES = 80000000;
-/* Trim in a fixed, recorded order until the serialized index fits: first the hourly pairs of the OLDEST listed
-   snapshots, then daily pairs for the OLDEST dates. Nothing else is touched; what was trimmed is stated in
-   index.trimmed so the dashboard never silently presents a shortened history as complete. The full archive stays
-   in scorecard.json, scores.json and exports/pairs.csv. Returns the JSON text (one line). */
-function fitIndex(idx, budget = INDEX_BUDGET_BYTES) {
-  const bytes = (x) => Buffer.byteLength(JSON.stringify(x));
-  idx.trimmed = { budgetBytes: budget, hourlySnapshots: [], dailyThrough: null, dailyRows: 0, hourlyRows: 0 };
+/* Trim in a fixed, recorded order until the serialized index fits, protecting what the page uses most:
+   1. hourly pairs of the oldest listed snapshots, keeping the newest `hourlyFloor` snapshots;
+   2. daily pairs for the oldest dates, keeping the newest `dailyFloorDays` dates;
+   3. the remaining hourly snapshots except the newest one, then the remaining daily dates, then the newest snapshot.
+   What was trimmed is stated in index.trimmed, so the dashboard never presents a shortened history as complete;
+   the full archive stays in scorecard.json, scores.json and exports/pairs.csv. If even an index without pairs
+   does not fit, it throws (the run fails before committing). Returns the JSON text (one line). */
+function fitIndex(idx, budget = INDEX_BUDGET_BYTES, { hourlyFloor = 10, dailyFloorDays = 30 } = {}) {
+  idx.trimmed = null;
   let text = JSON.stringify(idx);
-  if (Buffer.byteLength(text) <= budget) { idx.trimmed = null; return JSON.stringify(idx); }
-  /* per-group byte sizes, so trimming does not reserialize the whole index for every step */
-  const sizeOf = (rows) => rows.reduce((a, r) => a + bytes(r) + 1, 0);
-  let over = Buffer.byteLength(text) - budget;
-  const order = idx.captures.slice().sort((a, b) => String(a.startedAt).localeCompare(String(b.startedAt))).map((c) => c.captureId);
-  for (const id of order) {
-    if (over <= 0) break;
-    const drop = idx.hourlyPairs.filter((p) => p.captureId === id); if (!drop.length) continue;
-    idx.hourlyPairs = idx.hourlyPairs.filter((p) => p.captureId !== id);
-    idx.trimmed.hourlySnapshots.push(id); idx.trimmed.hourlyRows += drop.length; over -= sizeOf(drop) - (id.length + 3);
-  }
+  if (Buffer.byteLength(text) <= budget) return text;
+  const snaps = idx.captures.slice().sort((a, b) => String(a.startedAt).localeCompare(String(b.startedAt))).map((c) => c.captureId)
+    .filter((id) => idx.hourlyPairs.some((p) => p.captureId === id));
   const dates = [...new Set(idx.dailyPairs.map((p) => p.date))].sort();
-  for (const d of dates) {
-    if (over <= 0) break;
-    const drop = idx.dailyPairs.filter((p) => p.date === d);
-    idx.dailyPairs = idx.dailyPairs.filter((p) => p.date !== d);
-    idx.trimmed.dailyThrough = d; idx.trimmed.dailyRows += drop.length; over -= sizeOf(drop);
-  }
-  text = JSON.stringify(idx);
-  /* the per-group estimate is exact up to separators; loop on the real size until it fits */
-  while (Buffer.byteLength(text) > budget && (idx.hourlyPairs.length || idx.dailyPairs.length)) {
-    if (idx.hourlyPairs.length) { const id = order.find((x) => idx.hourlyPairs.some((p) => p.captureId === x)); const n = idx.hourlyPairs.length; idx.hourlyPairs = idx.hourlyPairs.filter((p) => p.captureId !== id); idx.trimmed.hourlySnapshots.push(id); idx.trimmed.hourlyRows += n - idx.hourlyPairs.length; }
-    else { const d = idx.dailyPairs.map((p) => p.date).sort()[0], n = idx.dailyPairs.length; idx.dailyPairs = idx.dailyPairs.filter((p) => p.date !== d); idx.trimmed.dailyThrough = d; idx.trimmed.dailyRows += n - idx.dailyPairs.length; }
-    text = JSON.stringify(idx);
-  }
-  if (Buffer.byteLength(text) > budget) throw new Error(`dashboard index is ${Buffer.byteLength(text)} bytes without any pairs; budget ${budget}`);
-  return text;
+  const H = (id) => ({ kind: "hourly", key: id }), Dd = (d) => ({ kind: "daily", key: d });
+  const hs = Math.max(0, snaps.length - hourlyFloor), ds = Math.max(0, dates.length - dailyFloorDays);
+  const order = [...snaps.slice(0, hs).map(H), ...dates.slice(0, ds).map(Dd), ...snaps.slice(hs, -1).map(H), ...dates.slice(ds).map(Dd), ...snaps.slice(-1).map(H)];
+  /* bytes per group, so the plan does not reserialize the whole index for every step; checked exactly below */
+  const size = new Map();
+  for (const p of idx.hourlyPairs) size.set("hourly|" + p.captureId, (size.get("hourly|" + p.captureId) || 0) + Buffer.byteLength(JSON.stringify(p)) + 1);
+  for (const p of idx.dailyPairs) size.set("daily|" + p.date, (size.get("daily|" + p.date) || 0) + Buffer.byteLength(JSON.stringify(p)) + 1);
+  const drop = { hourly: new Set(), daily: new Set() };
+  let over = Buffer.byteLength(text) - budget + 250, i = 0; // + the trimmed record itself
+  const apply = () => {
+    const hourly = idx.hourlyPairs.filter((p) => drop.hourly.has(p.captureId)).length, daily = idx.dailyPairs.filter((p) => drop.daily.has(p.date)).length;
+    const shown = { ...idx, hourlyPairs: idx.hourlyPairs.filter((p) => !drop.hourly.has(p.captureId)), dailyPairs: idx.dailyPairs.filter((p) => !drop.daily.has(p.date)),
+      trimmed: { budgetBytes: budget, hourlyFloor, dailyFloorDays, hourlySnapshots: snaps.filter((id) => drop.hourly.has(id)), hourlyRows: hourly, dailyThrough: dates.filter((d) => drop.daily.has(d)).pop() || null, dailyRows: daily } };
+    return { shown, text: JSON.stringify(shown) };
+  };
+  while (over > 0 && i < order.length) { const g = order[i++]; drop[g.kind].add(g.key); over -= size.get(g.kind + "|" + g.key) - (g.kind === "hourly" ? g.key.length + 3 : 0); }
+  let r = apply();
+  while (Buffer.byteLength(r.text) > budget && i < order.length) { const g = order[i++]; drop[g.kind].add(g.key); r = apply(); }
+  if (Buffer.byteLength(r.text) > budget) throw new Error(`dashboard index is ${Buffer.byteLength(r.text)} bytes without any pairs; budget ${budget}`);
+  Object.assign(idx, { hourlyPairs: r.shown.hourlyPairs, dailyPairs: r.shown.dailyPairs, trimmed: r.shown.trimmed });
+  return r.text;
 }
 const DAILY = ["tmax_clim", "tmin_clim", "precip_clim"];
 const good = x => typeof x === "number" && Number.isFinite(x);
