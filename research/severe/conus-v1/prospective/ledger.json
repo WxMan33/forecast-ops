@@ -179,5 +179,23 @@
     }
    }
   }
+ },
+ {
+  "issue_date": "2026-12-06",
+  "status": "on_time",
+  "generated_at": "2026-12-06T15:16:41.006207+00:00",
+  "lagged_candidates": "ok",
+  "lagged_detail": {
+   "runs": {
+    "12z": {
+     "latest_listed": "2026-12-06T13:46:58.000Z",
+     "listed_before_cutoff": true
+    },
+    "06z": {
+     "latest_listed": "2026-12-06T07:49:14.000Z",
+     "listed_before_cutoff": true
+    }
+   }
+  }
  }
 ]
