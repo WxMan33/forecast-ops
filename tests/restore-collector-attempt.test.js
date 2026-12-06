@@ -74,5 +74,50 @@ try {
   const before = sh(data, 'git', 'status', '--porcelain');
   throws(() => R.plan({ data, base, tars: [a1, bad2] }), /disagree/, 'one bad archive blocks the whole set');
   eq(sh(data, 'git', 'status', '--porcelain'), before, 'a refused plan writes nothing');
+
+  /* ---- one artifact as GitHub serves it: integrity, provenance, original capture ID, no duplicate on retry ---- */
+  const data2 = path.join(root, 'data2'); fs.mkdirSync(data2);
+  sh(data2, 'git', 'init', '-q'); sh(data2, 'git', 'config', 'user.email', 't@example.invalid'); sh(data2, 'git', 'config', 'user.name', 'synthetic');
+  const prior = J({ captureId: '2026-12-05_midday', startedAt: '2026-12-05T17:00:16Z' });
+  put(data2, 'captures/CVG.jsonl', prior); put(data2, 'obs/CVG/2026-12.jsonl', obs0); put(data2, 'reports/dashboard/index.json', '{}');
+  sh(data2, 'git', 'add', '-A'); sh(data2, 'git', 'commit', '-qm', 'base'); const base2 = sh(data2, 'git', 'rev-parse', 'HEAD').trim();
+  const evening = { captureId: '2026-12-05_evening', localDate: '2026-12-05', slot: 'evening', trigger: 'scheduled', startedAt: '2026-12-06T04:32:40Z', normalized: { path: 'normalized/CVG/2026/2026-12-05_evening.normalize-v4.json.gz' }, sources: { nws: { status: 'ok' } } };
+  const eveningLine = JSON.stringify(evening);
+  const artifact = (name, files, extra) => {
+    const tar = mkTar(name, files), zdir = path.join(root, name + '-zip'); fs.mkdirSync(zdir);
+    fs.copyFileSync(tar, path.join(zdir, 'collector-attempt.tar.gz')); if (extra) fs.writeFileSync(path.join(zdir, extra), 'x');
+    const zip = path.join(root, name + '.zip'); sh(zdir, 'zip', '-q', '-X', zip, 'collector-attempt.tar.gz', ...(extra ? [extra] : []));
+    return { zip, tar, digest: 'sha256:' + require('crypto').createHash('sha256').update(fs.readFileSync(zip)).digest('hex') };
+  };
+  const good = {
+    'captures/CVG.jsonl': prior + eveningLine + '\n',
+    'obs/CVG/2026-12.jsonl': obs0 + J({ key: 'k9', v: 9 }),
+    'normalized/CVG/2026/2026-12-05_evening.normalize-v4.json.gz': 'bundle',
+    'raw/CVG/2026-12/2026-12-05_evening/nws-forecast.json.gz': 'raw',
+    'reports/dashboard/index.json': 'y'.repeat(5000),
+  };
+  const art = artifact('art', good), win = '2026-12-06T04:31:55Z,2026-12-06T04:40:00Z';
+  const opts = { data: data2, base: base2, tars: [art.zip], digest: art.digest, capture: '2026-12-05_evening', window: win };
+  const g1 = R.plan(opts);
+  eq(g1.actions.pop().action, 'capture 2026-12-05_evening verified: digest, normalized bundle, raw files, run window');
+  R.apply(data2, g1.state);
+  const caps = fs.readFileSync(path.join(data2, 'captures/CVG.jsonl'), 'utf8').trim().split('\n');
+  eq(caps, [prior.trim(), eveningLine], 'restored verbatim, under its original capture ID');
+  eq(fs.readFileSync(path.join(data2, 'reports/dashboard/index.json'), 'utf8'), '{}', 'the oversized report is not restored');
+  const g2 = R.plan(opts);
+  eq(g2.actions.pop().action, 'capture 2026-12-05_evening already restored (no duplicate)');
+  eq(g2.actions.filter((x) => x.action === 'add' || /^append [1-9]/.test(x.action)).length, 0, 'a second recovery writes nothing');
+  R.apply(data2, g2.state);
+  eq(fs.readFileSync(path.join(data2, 'captures/CVG.jsonl'), 'utf8').trim().split('\n').filter((l) => l.includes('2026-12-05_evening')).length, 1, 'still exactly one line after a second recovery');
+  throws(() => R.plan({ ...opts, digest: 'sha256:' + '0'.repeat(64) }), /does not match the artifact digest/, 'tampered or wrong artifact refused');
+  throws(() => R.plan({ ...opts, digest: null }), /--digest sha256/, 'a zip needs its digest');
+  const extra = artifact('extra', good, 'other.txt');
+  throws(() => R.plan({ ...opts, tars: [extra.zip], digest: extra.digest }), /expected only collector-attempt.tar.gz/);
+  throws(() => R.plan({ ...opts, capture: '2026-12-05_midday' }), /expected exactly one new capture line/, 'wrong capture ID refused');
+  throws(() => R.plan({ ...opts, window: '2026-12-05T17:00:00Z,2026-12-05T18:00:00Z' }), /outside the run window/, 'capture from another run refused');
+  const nob = { ...good }; delete nob['normalized/CVG/2026/2026-12-05_evening.normalize-v4.json.gz'];
+  const noBundle = artifact('nobundle', nob);
+  throws(() => R.plan({ ...opts, tars: [noBundle.zip], digest: noBundle.digest }), /normalized bundle .* is not in the archive/, 'capture without its normalized evidence refused');
+  throws(() => R.plan({ ...opts, tars: [art.tar] }), /applies to the artifact zip/);
 } finally { fs.rmSync(root, { recursive: true, force: true }); }
 console.log(`ok - ${n} collector attempt restore checks passed (synthetic data)`);
