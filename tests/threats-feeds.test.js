@@ -450,5 +450,13 @@ ok("observed reports: an SPC report already shown as an observed report (same ki
   assert.ok(!F.obsCovers({ type: "tornado", observed: "2026-11-27T18:00:00Z", point: [-84.50, 39.09] }, o)); // 17 km apart
   assert.ok(!F.obsCovers({ type: "hail", observed: "2026-11-27T18:00:00Z", point: [-84.70, 39.09] }, o)); // another kind
 });
+ok("Dense Fog Advisory for marine zones (VTEC MF.Y, real NWS answer of Dec 6 2026) is read: the active list stays confirmed", () => {
+  const fog = JSON.parse(fs.readFileSync(FX("nws-dense-fog-marine-20261206.json"), "utf8")), s = F.createAlertStore();
+  s.ingest({ type: "FeatureCollection", features: fog.features }, fog.fetched);
+  assert.strictEqual(s.sourceInfo().state, "ok", s.sourceInfo().error); // one unreadable message used to mark every NWS alert "status unknown"
+  const ps = s.products(at(fog.fetched)).filter((p) => p.status === "active");
+  assert.ok(ps.length >= 3 && ps.every((p) => p.event === "Dense Fog Advisory" && p.kind === "advisory" && p.family === "wind"), JSON.stringify(ps.map((p) => [p.event, p.kind, p.family])));
+  assert.ok(ps.some((p) => /\.MF\.Y\./.test(p.id)) && ps.some((p) => /\.FG\.Y\./.test(p.id)), ps.map((p) => p.id).join(" "));
+});
 
 Promise.all([...resolvedCases, ...watchCases]).then(() => console.log(n + " passed")).catch((e) => { console.error(e); process.exit(1); });
