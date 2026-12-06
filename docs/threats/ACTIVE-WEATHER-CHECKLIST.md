@@ -113,6 +113,12 @@ When SPC issues a tornado or severe thunderstorm watch:
       areas (23 counties and 6 parishes): the same one-outline-per-message split as above, here within one office. `docs/threats/live-checks/2026-12-06/LIVE-2026-12-06T0308Z-alerts.json`,
       `docs/threats/live-checks/2026-12-06/LIVE-2026-12-06T0308Z-spc-ww0710.html`, `…spc-wou0710.html`, `docs/threats/live-checks/2026-12-06/LIVE-2026-12-06T0308Z-2-watch-*.png`. The first run (03:06Z) failed the end-time check on a test-tool
       limit, now fixed: it compared the map with SPC's initial end; for `EXT`/`EXB` it now compares with the extension's VTEC end.
+      **Segmented new watch passed 2026-12-06 04:06Z: WW 713** (`TO.A.0713`, TORNADO AR OK TX 060315Z – 061100Z = 5 AM CST; 5 `NEW`
+      messages: Fort Worth 12 counties, Norman 16, Tulsa **three** segments of one bulletin with different counties, 9 + 9 + 5). End time
+      11:00Z in the NWS messages, SPC's WOU and the map; counties NWS 51 = SPC WOU 51 (all segments counted, none twice). Venue inside reads
+      "Tornado Watch in effect at the venue" and venue outside is not in effect, desktop and phone. The map holds five Watch 713 areas, one
+      per message (tested one: "Area drawn from 9 counties"), so Tulsa's single bulletin is split three ways: the same open owner question.
+      `docs/threats/live-checks/2026-12-06/LIVE-2026-12-06T0406Z-alerts.json`, `docs/threats/live-checks/2026-12-06/LIVE-2026-12-06T0406Z-2-watch-*.png`.
 - [ ] **Then:** add the saved JSON as a fixture and replace the WOU conversion in the watch tests with it.
 
 ## 3. The NOAA map service with an active MD
