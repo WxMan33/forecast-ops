@@ -131,7 +131,14 @@ const DEV = { desktop: { viewport: { width: 1440, height: 900 } }, phone: { view
       const cnty = (zs) => new Set(zs.map((z) => (/\/zones\/county\/([A-Z]{2}C\d{3})$/.exec(z) || [])[1]).filter(Boolean));
       const nwsC = cnty(zones), spcC = cnty(wou.properties.affectedZones), missing = [...spcC].filter((c) => !nwsC.has(c)), extra = [...nwsC].filter((c) => !spcC.has(c));
       out.watch.spc = { header: hdr && hdr[0], spcEnd: new Date(spcEnd).toISOString(), nwsEnd: new Date(nwsEnd).toISOString(), mapEnd: r.expires, spcCounties: spcC.size, nwsCounties: nwsC.size, missing, extra };
-      check(`LIVE WATCH vs SPC: expiration NWS ${new Date(nwsEnd).toISOString()} · SPC WOU ${new Date(spcEnd).toISOString()} (${hdr ? hdr[0].trim() : "WW header not found"}) · map ${r.expires}`, Math.abs(nwsEnd - spcEnd) <= 60e3 && Math.abs(Date.parse(r.expires) - spcEnd) <= 60e3, out.watch.spc);
+      /* SPC's WW and WOU pages keep the INITIAL bulletin's end time. When an office extends the watch in time (VTEC EXT/EXB), the current
+         end is the extension's VTEC end: the map must show that, and SPC's initial end must be earlier (Dec 6: WW 710 04Z → 07Z) */
+      const vAct = (f) => ((((f.properties.parameters || {}).VTEC || [])[0] || "").split(".")[1] || ""), extT = msgs.filter((f) => /^EX[TB]$/.test(vAct(f)));
+      const vEnd = (f) => { const m = /-(\d{2})(\d{2})(\d{2})T(\d{2})(\d{2})Z\/$/.exec((((f.properties.parameters || {}).VTEC || [])[0] || "")); return m ? Date.UTC(2000 + +m[1], +m[2] - 1, +m[3], +m[4], +m[5]) : NaN; };
+      if (!extT.length) check(`LIVE WATCH vs SPC: expiration NWS ${new Date(nwsEnd).toISOString()} · SPC WOU ${new Date(spcEnd).toISOString()} (${hdr ? hdr[0].trim() : "WW header not found"}) · map ${r.expires}`, Math.abs(nwsEnd - spcEnd) <= 60e3 && Math.abs(Date.parse(r.expires) - spcEnd) <= 60e3, out.watch.spc);
+      else { const extEnd = Math.max(...extT.map(vEnd)); out.watch.spc.extended = { extEnd: new Date(extEnd).toISOString() };
+        check(`LIVE WATCH vs SPC (extended in time, ${[...new Set(extT.map(vAct))].join("/")}): SPC initial end ${new Date(spcEnd).toISOString()} (${hdr ? hdr[0].trim() : "WW header not found"}) → NWS extension's VTEC end ${new Date(extEnd).toISOString()} · NWS expires ${new Date(nwsEnd).toISOString()} · map ${r.expires}`,
+          spcEnd < extEnd && Math.abs(nwsEnd - extEnd) <= 60e3 && Math.abs(Date.parse(r.expires) - extEnd) <= 60e3, out.watch.spc); }
       /* SPC's WOU page is the watch's INITIAL county list. Once offices extend the watch (VTEC EXA/EXB) or clear part of it, the
          current NWS counties = initial − cleared + added: the added ones must be exactly those in EXA/EXB messages; the cleared ones
          can't be checked against SPC's initial page and are listed, not passed (Dec 6: WW 708 had 19 added, 3 cleared) */

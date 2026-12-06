@@ -106,6 +106,13 @@ When SPC issues a tornado or severe thunderstorm watch:
       SPC's initial list as if equal; it now accounts for `EXA`/`EXB` additions and lists cleared counties instead of passing them; (2) its
       "just outside" point fell inside another office's part of WW 708 (Franklin, TX, Shreveport's) and then inside WW 709; it now stays
       clear of every watch of that kind. The app was right both times ("Tornado Watch in effect at the venue").
+      **Watch extended in time and area passed 2026-12-06 03:08Z: WW 710** (Shreveport: `EXT` for the original 23 counties, `EXB` adding 6
+      Louisiana parishes; until 07:00Z = 1 AM CST, was 04:00Z). SPC's WW and WOU pages keep the initial bulletin (052110Z – 060400Z, 23
+      counties). The map's end time is 07:00Z, matching the extension's VTEC end and the NWS `expires`; counties 29 = 23 + 6 added by `EXB`.
+      Venue inside and outside, desktop and phone, passed. Both messages are drawn, each with the new end, as **two** Tornado Watch 710
+      areas (23 counties and 6 parishes): the same one-outline-per-message split as above, here within one office. `docs/threats/live-checks/2026-12-06/LIVE-2026-12-06T0308Z-alerts.json`,
+      `docs/threats/live-checks/2026-12-06/LIVE-2026-12-06T0308Z-spc-ww0710.html`, `…spc-wou0710.html`, `docs/threats/live-checks/2026-12-06/LIVE-2026-12-06T0308Z-2-watch-*.png`. The first run (03:06Z) failed the end-time check on a test-tool
+      limit, now fixed: it compared the map with SPC's initial end; for `EXT`/`EXB` it now compares with the extension's VTEC end.
 - [ ] **Then:** add the saved JSON as a fixture and replace the WOU conversion in the watch tests with it.
 
 ## 3. The NOAA map service with an active MD
