@@ -3,6 +3,46 @@
 const fs = require("fs"), path = require("path");
 const U = require("./util.js"), ED = require("./editions.js"), OBS = require("./obs.js"), TG = require("./targets.js"), TM = require("./timing.js");
 const VERSION = "dashboard-v2"; // v2: adds reports/dashboard/scorecard.json (matched source comparison and coverage)
+/* reports/dashboard/index.json must stay well under GitHub's 100 MB per-file limit, or the evidence commit is refused
+   (heads-up#76: collector run 47608673694 was refused with GH001 on 2026-12-06). It is written compact, its hourly pairs cover only the snapshots it lists
+   (the only ones the tracking panel can select), without fields no reader uses, and fitIndex() enforces a byte budget. */
+const INDEX_BUDGET_BYTES = 80000000;
+/* Trim in a fixed, recorded order until the serialized index fits: first the hourly pairs of the OLDEST listed
+   snapshots, then daily pairs for the OLDEST dates. Nothing else is touched; what was trimmed is stated in
+   index.trimmed so the dashboard never silently presents a shortened history as complete. The full archive stays
+   in scorecard.json, scores.json and exports/pairs.csv. Returns the JSON text (one line). */
+function fitIndex(idx, budget = INDEX_BUDGET_BYTES) {
+  const bytes = (x) => Buffer.byteLength(JSON.stringify(x));
+  idx.trimmed = { budgetBytes: budget, hourlySnapshots: [], dailyThrough: null, dailyRows: 0, hourlyRows: 0 };
+  let text = JSON.stringify(idx);
+  if (Buffer.byteLength(text) <= budget) { idx.trimmed = null; return JSON.stringify(idx); }
+  /* per-group byte sizes, so trimming does not reserialize the whole index for every step */
+  const sizeOf = (rows) => rows.reduce((a, r) => a + bytes(r) + 1, 0);
+  let over = Buffer.byteLength(text) - budget;
+  const order = idx.captures.slice().sort((a, b) => String(a.startedAt).localeCompare(String(b.startedAt))).map((c) => c.captureId);
+  for (const id of order) {
+    if (over <= 0) break;
+    const drop = idx.hourlyPairs.filter((p) => p.captureId === id); if (!drop.length) continue;
+    idx.hourlyPairs = idx.hourlyPairs.filter((p) => p.captureId !== id);
+    idx.trimmed.hourlySnapshots.push(id); idx.trimmed.hourlyRows += drop.length; over -= sizeOf(drop) - (id.length + 3);
+  }
+  const dates = [...new Set(idx.dailyPairs.map((p) => p.date))].sort();
+  for (const d of dates) {
+    if (over <= 0) break;
+    const drop = idx.dailyPairs.filter((p) => p.date === d);
+    idx.dailyPairs = idx.dailyPairs.filter((p) => p.date !== d);
+    idx.trimmed.dailyThrough = d; idx.trimmed.dailyRows += drop.length; over -= sizeOf(drop);
+  }
+  text = JSON.stringify(idx);
+  /* the per-group estimate is exact up to separators; loop on the real size until it fits */
+  while (Buffer.byteLength(text) > budget && (idx.hourlyPairs.length || idx.dailyPairs.length)) {
+    if (idx.hourlyPairs.length) { const id = order.find((x) => idx.hourlyPairs.some((p) => p.captureId === x)); const n = idx.hourlyPairs.length; idx.hourlyPairs = idx.hourlyPairs.filter((p) => p.captureId !== id); idx.trimmed.hourlySnapshots.push(id); idx.trimmed.hourlyRows += n - idx.hourlyPairs.length; }
+    else { const d = idx.dailyPairs.map((p) => p.date).sort()[0], n = idx.dailyPairs.length; idx.dailyPairs = idx.dailyPairs.filter((p) => p.date !== d); idx.trimmed.dailyThrough = d; idx.trimmed.dailyRows += n - idx.dailyPairs.length; }
+    text = JSON.stringify(idx);
+  }
+  if (Buffer.byteLength(text) > budget) throw new Error(`dashboard index is ${Buffer.byteLength(text)} bytes without any pairs; budget ${budget}`);
+  return text;
+}
 const DAILY = ["tmax_clim", "tmin_clim", "precip_clim"];
 const good = x => typeof x === "number" && Number.isFinite(x);
 const time = s => Number.isFinite(Date.parse(s)) ? Date.parse(s) : null;
@@ -20,7 +60,7 @@ function bundles(DATA, loc, version) {
   });
 }
 
-function writeDashboard(DATA, loc, res, nowMs = Date.now(), slots = []) {
+function writeDashboard(DATA, loc, res, nowMs = Date.now(), slots = [], opts = {}) {
   const base = path.join(DATA,"reports","dashboard"); U.mkdirp(base);
   const list = bundles(DATA,loc,res.normVersion || require("./normalize.js").VERSION);
   const recipes = require("../config/blends.js");
@@ -68,10 +108,15 @@ function writeDashboard(DATA, loc, res, nowMs = Date.now(), slots = []) {
   const defaultId="blend:"+U.Core.blend.PREFERRED.id;
   const defaultCaptured=captures.some(c=>c.classes[defaultId]==="primary");
   const dailyPairs=(res.pairs || []).filter(p=>p.cls==="primary" && p.track!=="tv" && DAILY.includes(p.target)).map(p=>({track:p.track,conv:TG.TARGETS[p.target].conv,window:TG.TARGETS[p.target].window(p.date,loc),compatible:p.track==="personal"?p.compatible!==false:true,basisNormVersion:p.basisNormVersion||null,captureId:p.captureId,id:p.track==="blend"?"blend:"+p.id:p.id,target:p.target,date:p.date,lead:p.lead,leadHours:p.leadHours,slot:p.slot,cls:p.cls,v:p.v,o:p.o,normVersion:p.normVersion,obsStatus:p.obsStatus,obsRevised:p.obsRevised,obsSrc:p.obsSrc,flags:p.flags || []}));
-  const hourlyPairs=(res.hourlyPairs || []).filter(p=>p.cls==="primary").map(p=>({captureId:p.captureId,id:p.id,valid:p.valid,date:new Date(Date.parse(p.valid)+loc.lstOffsetMin*60e3).toISOString().slice(0,10),leadHours:p.leadHours,lead:Math.ceil(p.leadHours/24),slot:p.slot,cls:p.cls,v:p.v,o:p.o,normVersion:p.normVersion,obsMeasured:p.obsMeasured,leadMin:p.leadMin}));
+  /* only the listed snapshots (the tracking panel selects among them), without obsMeasured/leadMin (read by no
+     dashboard view; both stay in scores.json and the exports) */
+  const listed=new Set(captures.map(c=>c.captureId));
+  const hourlyPairs=(res.hourlyPairs || []).filter(p=>p.cls==="primary" && listed.has(p.captureId)).map(p=>({captureId:p.captureId,id:p.id,valid:p.valid,date:new Date(Date.parse(p.valid)+loc.lstOffsetMin*60e3).toISOString().slice(0,10),leadHours:p.leadHours,lead:Math.ceil(p.leadHours/24),slot:p.slot,cls:p.cls,v:p.v,o:p.o,normVersion:p.normVersion}));
   const { scorecardPairs, scorecardRows } = writeScorecard(DATA, loc, res, nowMs, slots, labels);
-  U.writeJSON(path.join(base,"index.json"),{schema:1,version:VERSION,scorecardFile:"reports/dashboard/scorecard.json",at:U.iso(nowMs),loc,minDates:res.minDates || 30,defaultId,defaultLabel:labels[defaultId] || "Default v2",defaultCaptured,minimumLeadMinutes:TM.MIN_LEAD_MIN,matchToleranceMinutes:TM.MATCH_TOLERANCE_MIN,captures,sourceLabels:labels,observed,historyFiles,dailyPairs,hourlyPairs,pendingDaily:(res.pending || []).filter(p=>DAILY.includes(p.target)),normalizer:res.normVersion,scoreVersion:res.version,missingBundles:U.readJSONL(path.join(DATA,"captures",loc.id+".jsonl")).slice(-40).filter(c=>!captures.some(x=>x.captureId===c.captureId)).map(c=>c.captureId)});
-  return {captures:captures.length,observations:observed.length,history:history.length,dailyPairs:dailyPairs.length,hourlyPairs:hourlyPairs.length,scorecardPairs,scorecardRows};
+  const index={schema:1,version:VERSION,scorecardFile:"reports/dashboard/scorecard.json",at:U.iso(nowMs),loc,minDates:res.minDates || 30,defaultId,defaultLabel:labels[defaultId] || "Default v2",defaultCaptured,minimumLeadMinutes:TM.MIN_LEAD_MIN,matchToleranceMinutes:TM.MATCH_TOLERANCE_MIN,captures,sourceLabels:labels,observed,historyFiles,dailyPairs,hourlyPairs,pendingDaily:(res.pending || []).filter(p=>DAILY.includes(p.target)),normalizer:res.normVersion,scoreVersion:res.version,missingBundles:U.readJSONL(path.join(DATA,"captures",loc.id+".jsonl")).slice(-40).filter(c=>!captures.some(x=>x.captureId===c.captureId)).map(c=>c.captureId)};
+  const text=fitIndex(index, opts.indexBudget || INDEX_BUDGET_BYTES);
+  fs.writeFileSync(path.join(base,"index.json"), text + "\n");
+  return {captures:captures.length,observations:observed.length,history:history.length,dailyPairs:index.dailyPairs.length,hourlyPairs:index.hourlyPairs.length,indexBytes:Buffer.byteLength(text)+1,trimmed:index.trimmed,scorecardPairs,scorecardRows};
 }
 /* The comparison covers the scored archive. The separate snapshot list is bounded for the
    tracking and forecast-history views. */
@@ -132,4 +177,4 @@ function writeScorecard(DATA, loc, res, nowMs, slots, labels) {
   fs.writeFileSync(path.join(DATA, "reports", "dashboard", "scorecard.json"), JSON.stringify(projection) + "\n");
   return { scorecardPairs, scorecardRows: rows.length };
 }
-module.exports={VERSION,bundles,writeDashboard};
+module.exports={VERSION,INDEX_BUDGET_BYTES,fitIndex,bundles,writeDashboard};
