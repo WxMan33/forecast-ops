@@ -33,6 +33,18 @@
     return r;
   }
   const getJSON = async (rel) => (await gh(rel)).json();
+  /* read-only GitHub REST call with the same token, for the collector run check (assets/collector-runs.js) */
+  async function ghApi(pathAndQuery) {
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 20000);
+    try { const r = await fetch(`https://api.github.com${pathAndQuery}`, { signal: ctl.signal, headers: { Authorization: `Bearer ${cfg().tok}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" } });
+      return { ok: r.ok, status: r.status, json: r.ok ? await r.json() : null }; }
+    catch (e) { return { ok: false, status: 0, json: null }; }
+    finally { clearTimeout(to); }
+  }
+  /* the run check's guard: a check started for one repository or token never draws after either has changed */
+  const runGuard = window.CollectorRuns ? window.CollectorRuns.latestOnly(() => `${cfg().repo}\n${cfg().tok}`) : null;
+  const clearRunAlert = () => { if (runGuard) runGuard.invalidate(); const host = $("runAlert"); if (host) host.innerHTML = ""; };
+  ["repo", "tok"].forEach((id) => $(id).addEventListener("input", clearRunAlert));
   async function imgURL(rel) { const b = await (await gh(rel)).blob(); return URL.createObjectURL(b); }
 
   $("forget").addEventListener("click", () => { tokens.forget(); $("tok").value = ""; $("tokMode").value = tokens.mode(); $("msg").className = "msg"; $("msg").textContent = "Token removed from this page, this tab and this device."; });
@@ -40,6 +52,7 @@
   if ($("tok").value) load();
 
   async function load() {
+    clearRunAlert();
     const c = cfg(); ls.set("vf_repo", c.repo); tokens.keep(c.tok); ls.set("vf_branch", c.branch); ls.set("vf_root", c.root);
     $("msg").className = "msg"; $("msg").textContent = "Loading reports…";
     try { [IDX, SC, RQ] = await Promise.all([getJSON("reports/index.json"), getJSON("reports/scores.json"), getJSON("reports/review-queue.json")]); }
@@ -62,8 +75,19 @@
     else ({ health, scores, tv, recipes, exportsPane })[tab === "export" ? "exportsPane" : tab]?.();
   }
 
+  /* refused-before-start / repeated runtime failures, from the Actions API (seen on this page only; not a notification).
+     A check started for one repository or token never draws after either has changed (CollectorRuns.latestOnly). */
+  function runCheck() {
+    if (!runGuard) return;
+    const draw = runGuard.start();
+    window.CollectorRuns.check(ghApi, cfg().repo).then(draw(({ alert }) => { const host = $("runAlert"); if (!host) return; host.innerHTML = "";
+      if (!alert) return;
+      host.innerHTML = `<p class="msg ${alert.level === "error" ? "err" : ""}" role="${alert.level === "error" ? "alert" : "status"}" style="margin:0 0 10px"><b>${alert.level === "info" ? "Run check unavailable." : "Collector runs:"}</b> ${esc(alert.text)}</p>`; }))
+      .catch(() => { /* the run check never blocks the dashboard */ });
+  }
   function health() {
     const H = IDX.health, L = IDX.lastRuns || {};
+    setTimeout(runCheck, 0);
     const count = (status) => H.counts ? H.counts[status] || 0 : H.slots.filter((s) => s.status === status).length;
     // a partly captured edition is neither complete nor missed: name it and what its on-time capture lacks
     const PT = H.partial || H.slots.filter((s) => s.status === "partial").map((s) => ({ id: s.id, sourcesOnTime: s.sourcesOnTime, sourcesExpected: s.sourcesExpected, recoveredLate: s.recoveredLate || [], notCaptured: s.notCaptured || [] }));
@@ -73,7 +97,7 @@
       <div class="tablewrap"><table><thead><tr><th>Edition</th><th>On time</th><th style="text-align:left">Recovered late (labelled late)</th><th style="text-align:left">Not captured</th></tr></thead><tbody>
       ${PT.slice().reverse().map((p) => `<tr><td class="mono">${esc(p.id)}</td><td>${esc(p.sourcesOnTime)} of ${esc(p.sourcesExpected)}</td><td style="text-align:left;white-space:normal">${p.recoveredLate.map(lbl).join(", ") || "—"}</td><td style="text-align:left;white-space:normal">${p.notCaptured.map(lbl).join(", ") || "—"}</td></tr>`).join("")}</tbody></table></div></div>` : "";
     const tile = (k, v, s) => `<div class="tile"><span class="k">${k}</span><span class="v">${v}</span><span class="s">${s || ""}</span></div>`;
-    $("pane").innerHTML = `<section class="card"><div class="section-title">Collector health · ${esc(IDX.loc.name)}</div>
+    $("pane").innerHTML = `<div id="runAlert" aria-live="polite"></div><section class="card"><div class="section-title">Collector health · ${esc(IDX.loc.name)}</div>
       <div class="tiles">${tile("Scheduled slots", H.expected, "since the first scheduled capture")}${tile("On time", count("on_time"), "")}${tile("Late", count("late"), "kept, labelled, excluded from matched comparisons")}${tile("Partly captured", PT.length, "on time, but some sources missing")}${tile("Missed / failed", H.gaps.length, "no usable capture")}${count("off_schedule") ? tile("Off schedule", count("off_schedule"), "outside the recovery window") : ""}${tile("Manual captures", H.manual, "pilot runs, never on-time")}${tile("Review queue", IDX.reviewQueue, "TV values awaiting review")}</div>
       <p class="msg" style="margin-top:10px">Recent slots (oldest → newest): green on time · half green, half red partly captured · yellow late · orange off schedule · red missed/failed · dashed pending.</p>
       <div class="slots">${H.slots.map((s) => `<span class="slot ${esc(s.status)}" title="${esc(`${s.id}: ${s.status === "partial" ? `partly captured, ${s.sourcesOnTime} of ${s.sourcesExpected} sources on time` : s.status}${s.delayMin != null ? ` (${f(s.delayMin)} min)` : ""}`)}"></span>`).join("") || '<span class="msg">No scheduled captures yet.</span>'}</div>
