@@ -62,7 +62,9 @@ const DEV = { desktop: { viewport: { width: 1440, height: 900 } }, phone: { view
 
   /* 1. a warning */
   if (warns.length) {
-    const w = warns.find((f) => f.properties.event === "Tornado Warning") || warns[0], P = w.properties, id = P.id;
+    // a warning still in effect: an EXP or CAN message is the warning's end, which the map rightly stops drawing (Dec 6 22:06Z: KBMX TO.W.0049 EXP picked first)
+    const ending = (f) => /^\/O\.(EXP|CAN)\./.test(((f.properties.parameters || {}).VTEC || [])[0] || ""), live = warns.filter((f) => !ending(f)), pool = live.length ? live : warns;
+    const w = pool.find((f) => f.properties.event === "Tornado Warning") || pool[0], P = w.properties, id = P.id;
     const vtec = ((P.parameters || {}).VTEC || [])[0] || "", key = vtec.split(".").slice(2, 6).join(".") + ".", inP = insidePoint(w.geometry), outP = outsidePoint(w.geometry, warns.filter((x) => x !== w).map((x) => x.geometry)); // not inside another warning (Dec 6 06:06Z: the point fell in three)
     out.warning = { id, key, event: P.event, sender: P.senderName, expires: P.expires, ends: P.ends, vtec, inside: inP, outside: outP };
     console.log(`warning: ${P.event} ${vtec} ${P.areaDesc} until ${P.expires}`);

@@ -152,6 +152,14 @@ When SPC issues a tornado or severe thunderstorm watch:
       test-tool limit: the map service still listed MD 2510 "Active Till 1800 UTC" at 18:06Z and the page rightly showed none active.
       The outside points also read "NWS warnings not confirmed": the marine Dense Fog (MF.Y) bug, heads-up#76 7461591909.
       `docs/threats/live-checks/2026-12-06/LIVE-2026-12-06T1806Z-*`.
+      **First multi-office Severe Thunderstorm Watch in Illinois passed 2026-12-06 22:07Z: WW 720** (`SV.A.0720`, SEVERE TSTM IL MO
+      062150Z – 070300Z = 9 PM CST; `NEW` from St. Louis, Lincoln and Paducah, 33 county zones, no polygon): end 03:00Z in the NWS
+      messages, SPC's WOU and the map; counties 33 = 33; venue inside reads "Severe Thunderstorm Watch in effect at the venue" and venue
+      outside is not in effect, desktop and phone. Drawn one area per office (tested: "Area drawn from 25 counties", Paducah's part).
+      The outside points read "Venue status not confirmed · NWS warnings not confirmed", no clear claim. The first run (22:06Z)
+      crashed in Section 1 on a test-tool limit, now fixed: it picked the first Tornado Warning listed, KBMX TO.W.0049, whose message
+      was its `EXP` (the warning's end), which the map rightly no longer draws. It now skips `EXP`/`CAN` messages. Run with
+      `LIVE_WATCH=SV.A.0720`. `docs/threats/live-checks/2026-12-06/LIVE-2026-12-06T2206Z-*` (failed run), `…T2207Z-*`.
 - [ ] **Then:** add the saved JSON as a fixture and replace the WOU conversion in the watch tests with it.
 
 ## 3. The NOAA map service with an active MD
