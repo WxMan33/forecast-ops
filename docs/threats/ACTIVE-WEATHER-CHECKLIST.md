@@ -131,6 +131,9 @@ When SPC issues a tornado or severe thunderstorm watch:
       (2) Section 1's "just outside" point for Tornado Warning SHV 0085 fell inside three other warnings, so the phone headline
       correctly led with "in effect"; the point now avoids every other warning. Re-checked WW 710 (`EXT`/`EXB`) after the change: 14/14.
       `docs/threats/live-checks/2026-12-06/LIVE-2026-12-06T0606Z-results.json` (failed run), `…T0609Z-*` (WW 713), `…T061*Z-*` (WW 710).
+      **Passed again 2026-12-06 07:06Z: WW 715** (`TO.A.0715`, TORNADO AR LA OK TX 060655Z – 061400Z; Shreveport only, two `NEW`
+      segments of 29 and 19 counties): end 14:00Z in NWS, SPC WOU and map; counties 48 = 48; venue inside and outside, desktop and phone.
+      Drawn as two areas, one per segment (the open split). `docs/threats/live-checks/2026-12-06/LIVE-2026-12-06T0706Z-*`.
 - [ ] **Then:** add the saved JSON as a fixture and replace the WOU conversion in the watch tests with it.
 
 ## 3. The NOAA map service with an active MD
