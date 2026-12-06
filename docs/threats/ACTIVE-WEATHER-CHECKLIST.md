@@ -119,6 +119,9 @@ When SPC issues a tornado or severe thunderstorm watch:
       "Tornado Watch in effect at the venue" and venue outside is not in effect, desktop and phone. The map holds five Watch 713 areas, one
       per message (tested one: "Area drawn from 9 counties"), so Tulsa's single bulletin is split three ways: the same open owner question.
       `docs/threats/live-checks/2026-12-06/LIVE-2026-12-06T0406Z-alerts.json`, `docs/threats/live-checks/2026-12-06/LIVE-2026-12-06T0406Z-2-watch-*.png`.
+      **Passed again 2026-12-06 05:06Z: WW 714** (`TO.A.0714`, TORNADO AR LA MS TN 060455Z – 061200Z; `NEW` from Memphis 18 and Jackson
+      28): end 12:00Z in NWS, SPC WOU and map; counties 46 = 46; venue inside and outside, desktop and phone. Drawn one area per office
+      (tested: Jackson's, 28 counties). `docs/threats/live-checks/2026-12-06/LIVE-2026-12-06T0506Z-*`.
 - [ ] **Then:** add the saved JSON as a fixture and replace the WOU conversion in the watch tests with it.
 
 ## 3. The NOAA map service with an active MD
