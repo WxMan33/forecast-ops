@@ -1,0 +1,350 @@
+{
+ "type": "FeatureCollection",
+ "source": "https://api.weather.gov/alerts/active?event=Tornado%20Warning,Severe%20Thunderstorm%20Warning,Tornado%20Watch,Severe%20Thunderstorm%20Watch,Flash%20Flood%20Warning,Flood%20Warning,Flood%20Watch,Flood%20Advisory,Winter%20Storm%20Warning,Winter%20Storm%20Watch,Blizzard%20Warning,Ice%20Storm%20Warning,Lake%20Effect%20Snow%20Warning,Winter%20Weather%20Advisory,Red%20Flag%20Warning,Fire%20Weather%20Watch,Hurricane%20Warning,Hurricane%20Watch,Tropical%20Storm%20Warning,Tropical%20Storm%20Watch,Storm%20Surge%20Warning,Storm%20Surge%20Watch,Coastal%20Flood%20Warning,Coastal%20Flood%20Watch,Coastal%20Flood%20Advisory,High%20Surf%20Warning,High%20Surf%20Advisory,Rip%20Current%20Statement,Beach%20Hazards%20Statement,Extreme%20Heat%20Warning,Extreme%20Heat%20Watch,Heat%20Advisory,Excessive%20Heat%20Warning,Excessive%20Heat%20Watch,Extreme%20Cold%20Warning,Extreme%20Cold%20Watch,Cold%20Weather%20Advisory,Wind%20Chill%20Warning,Wind%20Chill%20Watch,Wind%20Chill%20Advisory,Freeze%20Warning,Freeze%20Watch,Frost%20Advisory,High%20Wind%20Warning,High%20Wind%20Watch,Wind%20Advisory,Extreme%20Wind%20Warning,Dust%20Storm%20Warning,Blowing%20Dust%20Advisory,Lake%20Wind%20Advisory,Dense%20Fog%20Advisory,Dense%20Smoke%20Advisory",
+ "fetched": "2026-12-06T17:14:16.159Z",
+ "note": "Dense Fog Advisory messages from the live NWS active-alerts answer of 2026-12-06 17:14Z: three for marine zones (VTEC MF.Y) and one for land zones (FG.Y). Descriptions trimmed.",
+ "features": [
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.f08f4df2c643746d870d3845a5622d549ad51964.002.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.f08f4df2c643746d870d3845a5622d549ad51964.002.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.f08f4df2c643746d870d3845a5622d549ad51964.002.1",
+    "areaDesc": "South Mobile Bay; Mississippi Sound",
+    "geocode": {
+     "SAME": [
+      "077631",
+      "077632"
+     ],
+     "UGC": [
+      "GMZ631",
+      "GMZ632"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/forecast/GMZ631",
+     "https://api.weather.gov/zones/forecast/GMZ632"
+    ],
+    "references": [],
+    "sent": "2026-12-06T10:39:00-06:00",
+    "effective": "2026-12-06T10:39:00-06:00",
+    "onset": "2026-12-06T10:39:00-06:00",
+    "expires": "2026-12-06T21:00:00-06:00",
+    "ends": "2026-12-06T15:00:00-06:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Minor",
+    "certainty": "Likely",
+    "urgency": "Expected",
+    "event": "Dense Fog Advisory",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Mobile AL",
+    "headline": "Dense Fog Advisory issued December 6 at 10:39AM CST until December 6 at 3:00PM CST by NWS Mobile AL",
+    "description": "* WHAT...For the Dense Fog Advisory, dense fog will reduce\nvisibility to 1 NM or less. For the Small Craft Advisory,\nnorth winds 15 to 20 kt with gusts up to 25 kt expected.\n\n* WHERE...South Mobile Bay and Mississippi Sound.\n\n* WHEN...For the Dense Fog Advisory, until 3 PM CST this\nafternoon. For th",
+    "instruction": "Inexperienced mariners, especially those operating smaller\nvessels, should avoid navigating in hazardous conditions.\n\nIf you must navigate, proceed with caution. Use proper fog\nsignals. Make sure all running lights are on. Remember to use\nyour radar and compass.",
+    "response": "Prepare",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "MWWMOB"
+     ],
+     "WMOidentifier": [
+      "WHUS74 KMOB 061639"
+     ],
+     "NWSheadline": [
+      "DENSE FOG ADVISORY NOW IN EFFECT UNTIL 3 PM CST THIS AFTERNOON... ...SMALL CRAFT ADVISORY IN EFFECT FROM 5 AM TO 10 AM CST MONDAY"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "VTEC": [
+      "/O.EXT.KMOB.MF.Y.0026.000000T0000Z-261206T2100Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-06T15:00:00-06:00"
+     ],
+     "expiredReferences": [
+      "w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.c3ff5fb4fe9aee1ee0d584a6c6613ac3e1cf9467.002.1,2026-12-06T00:27:00-06:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.11a3f212fc8c989a596482de52243b394d77ffd4.002.1,2026-12-05T13:29:00-06:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.2373c97ba66c3a802b7a9101b89c6f04b4581b98.002.1,2026-12-05T08:30:00-06:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.e865e5ba492f5748d7e964a331a274a2ce4a2010.002.1,2026-12-04T22:57:00-06:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.b8942a13cd5259533cd59abf50f620b8d24a92b3.001.1,2026-12-04T15:01:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "NWS"
+     ],
+     "NationalWeatherService": [
+      "MFY"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.f08f4df2c643746d870d3845a5622d549ad51964.001.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.f08f4df2c643746d870d3845a5622d549ad51964.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.f08f4df2c643746d870d3845a5622d549ad51964.001.1",
+    "areaDesc": "Coastal waters from Pensacola FL to Pascagoula MS out 20 NM",
+    "geocode": {
+     "SAME": [
+      "077650"
+     ],
+     "UGC": [
+      "GMZ650"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/forecast/GMZ650"
+    ],
+    "references": [],
+    "sent": "2026-12-06T10:39:00-06:00",
+    "effective": "2026-12-06T10:39:00-06:00",
+    "onset": "2026-12-06T10:39:00-06:00",
+    "expires": "2026-12-06T10:55:11-06:00",
+    "ends": "2026-12-06T12:00:00-06:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Minor",
+    "certainty": "Observed",
+    "urgency": "Past",
+    "event": "Dense Fog Advisory",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Mobile AL",
+    "headline": "The Dense Fog Advisory has been cancelled.",
+    "description": "The Dense Fog Advisory has been cancelled and is no longer in effect.",
+    "instruction": "Inexperienced mariners, especially those operating smaller\nvessels, should avoid navigating in hazardous conditions.",
+    "response": "AllClear",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "MWWMOB"
+     ],
+     "WMOidentifier": [
+      "WHUS74 KMOB 061639"
+     ],
+     "NWSheadline": [
+      "SMALL CRAFT ADVISORY IN EFFECT FROM 5 AM TO NOON CST MONDAY... ...DENSE FOG ADVISORY IS CANCELLED"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "VTEC": [
+      "/O.CAN.KMOB.MF.Y.0026.000000T0000Z-261206T1800Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-06T12:00:00-06:00"
+     ],
+     "expiredReferences": [
+      "w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.c3ff5fb4fe9aee1ee0d584a6c6613ac3e1cf9467.002.1,2026-12-06T00:27:00-06:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.11a3f212fc8c989a596482de52243b394d77ffd4.002.1,2026-12-05T13:29:00-06:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.2373c97ba66c3a802b7a9101b89c6f04b4581b98.002.1,2026-12-05T08:30:00-06:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.e865e5ba492f5748d7e964a331a274a2ce4a2010.002.1,2026-12-04T22:57:00-06:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.b8942a13cd5259533cd59abf50f620b8d24a92b3.001.1,2026-12-04T15:01:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "NWS"
+     ],
+     "NationalWeatherService": [
+      "MFY"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.a5def8cca924c2d8f1b655e8baf959a7814bfc21.002.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.a5def8cca924c2d8f1b655e8baf959a7814bfc21.002.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.a5def8cca924c2d8f1b655e8baf959a7814bfc21.002.1",
+    "areaDesc": "Coastal waters from Altamaha Sound to Fernandina Beach FL out 20 NM; Coastal waters from Fernandina Beach to St. Augustine FL out 20 NM; Coastal waters from St. Augustine to Flagler Beach FL out 20 NM; Waters from Altamaha Sound GA to Fernandina Beach FL from 20 to 60 NM",
+    "geocode": {
+     "SAME": [
+      "075450",
+      "075452",
+      "075454",
+      "075470"
+     ],
+     "UGC": [
+      "AMZ450",
+      "AMZ452",
+      "AMZ454",
+      "AMZ470"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/forecast/AMZ450",
+     "https://api.weather.gov/zones/forecast/AMZ452",
+     "https://api.weather.gov/zones/forecast/AMZ454",
+     "https://api.weather.gov/zones/forecast/AMZ470"
+    ],
+    "references": [
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.dbd8013997880494b8456cd5cdc6273e5b8d9f14.003.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.dbd8013997880494b8456cd5cdc6273e5b8d9f14.003.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-06T05:37:00-05:00"
+     },
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.dbd8013997880494b8456cd5cdc6273e5b8d9f14.002.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.dbd8013997880494b8456cd5cdc6273e5b8d9f14.002.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-06T05:37:00-05:00"
+     }
+    ],
+    "sent": "2026-12-06T11:24:00-05:00",
+    "effective": "2026-12-06T11:24:00-05:00",
+    "onset": "2026-12-06T11:24:00-05:00",
+    "expires": "2026-12-06T16:00:00-05:00",
+    "ends": "2026-12-06T16:00:00-05:00",
+    "status": "Actual",
+    "messageType": "Update",
+    "category": "Met",
+    "severity": "Minor",
+    "certainty": "Likely",
+    "urgency": "Expected",
+    "event": "Dense Fog Advisory",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Jacksonville FL",
+    "headline": "Dense Fog Advisory issued December 6 at 11:24AM EST until December 6 at 4:00PM EST by NWS Jacksonville FL",
+    "description": "* WHAT...Dense fog will reduce visibility to 1/2 NM OR LESS.\n\n* WHERE...Coastal waters from Altamaha Sound to Fernandina Beach\nFL out 20 NM, Coastal waters from Fernandina Beach to St.\nAugustine FL out 20 NM, Coastal waters from St. Augustine to\nFlagler Beach FL out 20 NM and Waters from Altamaha So",
+    "instruction": "If you must navigate, proceed with caution. Use proper fog\nsignals. Make sure all running lights are on. Remember to use\nyour radar and compass.",
+    "response": "Prepare",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "MWWJAX"
+     ],
+     "WMOidentifier": [
+      "WHUS72 KJAX 061624"
+     ],
+     "NWSheadline": [
+      "DENSE FOG ADVISORY NOW IN EFFECT UNTIL 4 PM EST THIS AFTERNOON"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "VTEC": [
+      "/O.EXT.KJAX.MF.Y.0016.000000T0000Z-261206T2100Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-06T16:00:00-05:00"
+     ],
+     "expiredReferences": [
+      "w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.3d8df04ca041905e3e188908ce66a48c2fb4abf6.002.1,2026-12-05T23:53:00-05:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.3d8df04ca041905e3e188908ce66a48c2fb4abf6.001.1,2026-12-05T23:53:00-05:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.2ac52d0b263de3104732cb3bf32e344fa543209a.002.1,2026-12-05T22:30:00-05:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.2ac52d0b263de3104732cb3bf32e344fa543209a.001.1,2026-12-05T22:30:00-05:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.d1aa741a532662001b9282266e5df413fea99df9.001.1,2026-12-05T19:33:00-05:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "NWS"
+     ],
+     "NationalWeatherService": [
+      "MFY"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.10990cf39f5e5fb21a6c7598d405160f3ede3f13.001.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.10990cf39f5e5fb21a6c7598d405160f3ede3f13.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.10990cf39f5e5fb21a6c7598d405160f3ede3f13.001.1",
+    "areaDesc": "Coeur d'Alene Area; Spokane Area",
+    "geocode": {
+     "SAME": [
+      "016055",
+      "053043",
+      "053063"
+     ],
+     "UGC": [
+      "IDZ002",
+      "WAZ036"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/forecast/IDZ002",
+     "https://api.weather.gov/zones/forecast/WAZ036"
+    ],
+    "references": [],
+    "sent": "2026-12-05T23:19:00-08:00",
+    "effective": "2026-12-05T23:19:00-08:00",
+    "onset": "2026-12-05T23:19:00-08:00",
+    "expires": "2026-12-06T10:00:00-08:00",
+    "ends": "2026-12-06T10:00:00-08:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Moderate",
+    "certainty": "Likely",
+    "urgency": "Expected",
+    "event": "Dense Fog Advisory",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Spokane WA",
+    "headline": "Dense Fog Advisory issued December 5 at 11:19PM PST until December 6 at 10:00AM PST by NWS Spokane WA",
+    "description": "* WHAT...Visibility one quarter mile or less in dense fog.\n\n* WHERE...Coeur d'Alene, Cheney, Spokane Valley, Rockford, Downtown\nSpokane, Davenport, Fairfield, Post Falls, Worley, Airway Heights,\nand Hayden.\n\n* WHEN...Until 10 AM PST Sunday.\n\n* IMPACTS...Low visibility could make driving conditions h",
+    "instruction": "If driving, slow down, use your headlights, and leave plenty of\ndistance ahead of you.",
+    "response": "Execute",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "NPWOTX"
+     ],
+     "WMOidentifier": [
+      "WWUS76 KOTX 060719"
+     ],
+     "NWSheadline": [
+      "DENSE FOG ADVISORY IN EFFECT UNTIL 10 AM PST SUNDAY"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "VTEC": [
+      "/O.NEW.KOTX.FG.Y.0020.261206T0719Z-261206T1800Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-06T10:00:00-08:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "NWS"
+     ],
+     "NationalWeatherService": [
+      "FGY"
+     ]
+    }
+   }
+  }
+ ]
+}
