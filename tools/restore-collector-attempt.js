@@ -8,9 +8,13 @@
    - skips reports/ entirely (derived files; the next scheduled run regenerates them, and the oversized
      reports/dashboard/index.json is why the commit failed);
    - for a .jsonl file, checks that the archived copy is exactly the base copy plus appended lines, then
-     appends only the lines the checkout does not already hold (by captureId for captures/, by key for
+     adds only the lines the checkout does not already hold (by captureId for captures/, by key for
      obs/, by source and id for receipts/pushes.jsonl, by the exact line elsewhere), so a run that already
      re-collected the same observations or receipts adds no duplicates;
+   - places each added line in time order (TIME_FIELDS below), not at the end of the file: several readers
+     take the last line of a file as the latest (report.js latest capture, last runs and TV per product;
+     run.js previous TV record; climate-indices.js last saved file), so a capture restored after a newer
+     saved run must sit before that run's lines, exactly where it would have been had it saved on time;
    - adds every other file only if the checkout lacks it or already has the identical bytes;
    - refuses links, devices, absolute paths and "..", and fails closed: any conflict means nothing is written.
    Several archives may be given; they are applied in the order given (oldest run first).
@@ -55,6 +59,47 @@ const keyFor = (rel, line) => {
   return 'line|' + line;
 };
 const lines = (text) => text.split('\n').filter((l) => l.length);
+/* Fields that record WHEN a run saw a record, not what it is. The same observation (its key is a hash of
+   source, target, time, value, flags, status and product), push receipt or processed file can be seen by a
+   failed run and again by a later saved run that never had the failed run's line. Such a pair is the same
+   record: the line already there is kept and the archived sighting is skipped and counted. That never makes
+   a record look available earlier than the saved history shows. Any other difference still refuses. */
+const SIGHTING = [
+  ['obs/', ['seenAt', 'firstSeenAt', 'sha', 'changesValue']],
+  ['receipts/pushes.jsonl', ['recordedAt']],
+  ['receipts/personal-processed.jsonl', ['processedAt', 'runId']],
+];
+const canon = (v) => Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v;
+const sameRecord = (rel, a, b) => {
+  const f = SIGHTING.find(([pre]) => rel.startsWith(pre)); if (!f) return false;
+  const strip = (l) => { const r = JSON.parse(l); f[1].forEach((k) => delete r[k]); return JSON.stringify(canon(r)); };
+  return strip(a) === strip(b);
+};
+/* The time each stream is appended in (every stream in the data repository is in this order today). */
+const TIME_FIELDS = [
+  ['captures/', ['startedAt']], ['obs/', ['seenAt']], ['tv/', ['slotTarget', 'retrievedAt']], ['runs/', ['at']],
+  ['climate/', ['at']], ['receipts/pushes.jsonl', ['recordedAt']], ['receipts/personal-processed.jsonl', ['processedAt']],
+];
+const timeOf = (rel, line) => {
+  const f = TIME_FIELDS.find(([pre]) => rel.startsWith(pre)); if (!f) return null;
+  const r = JSON.parse(line), v = f[1].map((k) => r[k]).find((x) => typeof x === 'string' && Number.isFinite(Date.parse(x)));
+  return v ? Date.parse(v) : null;
+};
+/* Existing lines keep their order; each new line goes after the last line not later than it, and never moves
+   past a line without a time. Stable: a line equal in time to existing ones goes after them, in archive order. */
+function merge(rel, existing, add) {
+  if (!add.length) return { out: existing, inserted: 0 };
+  const out = existing.slice(); let inserted = 0;
+  for (const l of add) {
+    const t = timeOf(rel, l);
+    if (t == null) throw new Error(`${rel}: added line has no ${(TIME_FIELDS.find(([p]) => rel.startsWith(p)) || [0, ['time field']])[1].join(' or ')}; cannot place it in time order`);
+    let at = out.length;
+    while (at > 0) { const u = timeOf(rel, out[at - 1]); if (u == null || u <= t) break; at--; }
+    if (at < out.length) inserted++;
+    out.splice(at, 0, l);
+  }
+  return { out, inserted };
+}
 
 function listTar(tar) {
   const out = execFileSync('tar', ['-tvzf', tar], { encoding: 'utf8', maxBuffer: 1 << 28 });
@@ -108,17 +153,20 @@ function plan({ data, base, tars, digest = null, capture = null, window = null }
           if (!s) {
             const cur = fs.existsSync(dest) ? fs.readFileSync(dest, 'utf8') : '';
             if (cur && !cur.endsWith('\n')) throw new Error(`${rel}: checkout copy does not end with a newline`);
-            s = { kind: 'jsonl', keys: new Map(lines(cur).map((l) => [keyFor(rel, l), l])), add: [] }; state.set(rel, s);
+            s = { kind: 'jsonl', cur: lines(cur), keys: new Map(lines(cur).map((l) => [keyFor(rel, l), l])), add: [] }; state.set(rel, s);
           }
-          let added = 0, dup = 0;
+          let added = 0, dup = 0, seen = 0;
           for (const l of lines(text.slice(baseText.length))) {
             const k = keyFor(rel, l);
-            if (s.keys.has(k) && s.keys.get(k) !== l) throw new Error(`${rel}: ${k.split('|').slice(1).join(' ')} is already present with different content; refusing`);
+            if (s.keys.has(k) && s.keys.get(k) !== l) {
+              if (sameRecord(rel, s.keys.get(k), l)) { seen++; continue; }
+              throw new Error(`${rel}: ${k.split('|').slice(1).join(' ')} is already present with different content; refusing`);
+            }
             if (rel.startsWith('captures/')) captureLines.push({ line: l, present: s.keys.has(k) });
             if (s.keys.has(k)) { dup++; continue; }
             s.keys.set(k, l); s.add.push(l); added++;
           }
-          actions.push({ tar, rel, action: `include: append ${added} line(s)` + (dup ? `, ${dup} already present` : '') + ` (${NAMESPACES[namespace(rel)]})` });
+          actions.push({ tar, rel, action: `include: ${added} new line(s)` + (dup ? `, ${dup} already present` : '') + (seen ? `, ${seen} same record already there from another sighting (kept that line)` : '') + ` (${NAMESPACES[namespace(rel)]})` });
         } else {
           const prior = state.get(rel);
           if (prior) { if (!prior.buf.equals(buf)) throw new Error(`${rel}: two archives disagree`); continue; }
@@ -130,6 +178,10 @@ function plan({ data, base, tars, digest = null, capture = null, window = null }
         }
       }
     } finally { fs.rmSync(tmp, { recursive: true, force: true }); fs.rmSync(zipTmp, { recursive: true, force: true }); }
+  }
+  for (const [rel, s] of state) if (s.kind === 'jsonl' && s.add.length) {
+    const { out, inserted } = merge(rel, s.cur, s.add); s.out = out;
+    actions.push({ tar: tars[tars.length - 1], rel, action: inserted ? `order: ${inserted} of ${s.add.length} added line(s) placed before later lines already in the checkout` : `order: ${s.add.length} added line(s) go at the end (nothing later in the checkout)` });
   }
   if (capture) {
     const recs = captureLines.map((c) => ({ ...c, rec: JSON.parse(c.line) }));
@@ -157,11 +209,11 @@ function apply(data, state) {
   for (const [rel, s] of state) {
     const dest = path.join(data, rel);
     if (s.kind === 'file') { fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.writeFileSync(dest, s.buf, { flag: 'wx' }); }
-    if (s.kind === 'jsonl' && s.add.length) { fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.appendFileSync(dest, s.add.join('\n') + '\n'); }
+    if (s.kind === 'jsonl' && s.add.length) { fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.writeFileSync(dest, s.out.join('\n') + '\n'); }
   }
 }
 
-module.exports = { plan, apply, keyFor, checkDisposable, NAMESPACES };
+module.exports = { plan, apply, keyFor, timeOf, merge, sameRecord, checkDisposable, NAMESPACES, TIME_FIELDS, SIGHTING };
 
 if (require.main === module) {
   const a = process.argv.slice(2), take = (f) => { const i = a.indexOf(f); if (i < 0) return null; const v = a[i + 1]; a.splice(i, 2); return v; };
