@@ -34,12 +34,12 @@ const ALERTS = "https://api.weather.gov/alerts/active?event=" + EVENTS.map(encod
 const MDSVC = "https://mapservices.weather.noaa.gov/vector/rest/services/outlooks/spc_mesoscale_discussion/MapServer/0/query?where=1%3D1&outFields=*&f=geojson";
 /* a point inside a polygon, and one just outside it (about 4-8 miles, toward the nearest open side) */
 function insidePoint(g) { const b = T.bbox(g); for (let n = 8; n <= 64; n *= 2) for (let i = 1; i < n; i++) for (let j = 1; j < n; j++) { const q = [b[0] + (b[2] - b[0]) * i / n, b[1] + (b[3] - b[1]) * j / n]; if (T.contains(g, q)) return q; } return null; }
-function outsidePoint(g) { const b = T.bbox(g), c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+function outsidePoint(g, others = []) { const b = T.bbox(g), c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
   for (const mi of [5, 8, 3, 11]) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, -0.7], [0.7, -0.7], [-0.7, 0.7]]) {
     // walk from the centre outward until outside, then mi further
     let q = c.slice(), k = 0; while (T.contains(g, q) && k++ < 400) q = [q[0] + dx * 0.01, q[1] + dy * 0.01];
     const deg = mi / 69; q = [q[0] + dx * deg / Math.cos(q[1] * Math.PI / 180), q[1] + dy * deg];
-    if (!T.contains(g, q)) return q; }
+    if (!T.contains(g, q) && !others.some((o) => T.contains(o, q))) return q; } // not inside another office's part of the same watch, nor another watch of that kind (WW 709 bordered WW 708 on Dec 6)
   return null; }
 const DEV = { desktop: { viewport: { width: 1440, height: 900 } }, phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } };
 (async () => {
@@ -117,7 +117,7 @@ const DEV = { desktop: { viewport: { width: 1440, height: 900 } }, phone: { view
     const EV = msgs[0].properties.event, ETN = v.split(".")[2];
     // the watch this run is about (its event and its VTEC number, matched exactly), not the first watch of any kind (a Freeze Watch
     // came first on Dec 3) nor a text match (other products' message ids can hold the same digits: WW 708 was picked for WW 709 on Dec 5)
-    const r = await p.evaluate(([EV, ETN]) => { const T = window.__threats, ws = T.data.products.filter((x) => x.kind === "watch" && x.event === EV), drawn = new Set((T.map.getSource("active")._data.features || []).map((f) => f.properties.id)); const w = ws.find((x) => x.vtec && x.vtec.etn === ETN); if (!w) return { n: ws.length, event: EV, missing: ETN }; T.S.sel = w.id; T.drawAll(); return { n: ws.length, drawn: drawn.has(w.id), title: w.title, event: w.event, expires: w.expires, geometry: w.geometry, area: (document.getElementById("txPanelBody").innerText.match(/(Incomplete area|Area drawn from)[^\n]*/) || [""])[0] }; }, [EV, ETN]);
+    const r = await p.evaluate(([EV, ETN]) => { const T = window.__threats, ws = T.data.products.filter((x) => x.kind === "watch" && x.event === EV), drawn = new Set((T.map.getSource("active")._data.features || []).map((f) => f.properties.id)); const w = ws.find((x) => x.vtec && x.vtec.etn === ETN); if (!w) return { n: ws.length, event: EV, missing: ETN }; T.S.sel = w.id; T.drawAll(); return { others: ws.filter((x) => x !== w && x.geometry).map((x) => x.geometry), n: ws.length, drawn: drawn.has(w.id), title: w.title, event: w.event, expires: w.expires, geometry: w.geometry, area: (document.getElementById("txPanelBody").innerText.match(/(Incomplete area|Area drawn from)[^\n]*/) || [""])[0] }; }, [EV, ETN]);
     await shot(p, "2-watch-desktop"); out.watch.map = r;
     check(`LIVE WATCH: ${r.title || "?"} drawn as one outline; '${r.area}'`, r.n >= 1 && r.drawn && /Area drawn from|Incomplete area/.test(r.area) && !errs.length, { r, errs });
     // SPC's own pages for the watch: the valid period (the WW page header) and the counties (the latest WOU), against the NWS messages
@@ -132,11 +132,18 @@ const DEV = { desktop: { viewport: { width: 1440, height: 900 } }, phone: { view
       const nwsC = cnty(zones), spcC = cnty(wou.properties.affectedZones), missing = [...spcC].filter((c) => !nwsC.has(c)), extra = [...nwsC].filter((c) => !spcC.has(c));
       out.watch.spc = { header: hdr && hdr[0], spcEnd: new Date(spcEnd).toISOString(), nwsEnd: new Date(nwsEnd).toISOString(), mapEnd: r.expires, spcCounties: spcC.size, nwsCounties: nwsC.size, missing, extra };
       check(`LIVE WATCH vs SPC: expiration NWS ${new Date(nwsEnd).toISOString()} · SPC WOU ${new Date(spcEnd).toISOString()} (${hdr ? hdr[0].trim() : "WW header not found"}) · map ${r.expires}`, Math.abs(nwsEnd - spcEnd) <= 60e3 && Math.abs(Date.parse(r.expires) - spcEnd) <= 60e3, out.watch.spc);
-      check(`LIVE WATCH vs SPC: counties NWS ${nwsC.size} · SPC WOU ${spcC.size}${missing.length ? " · missing from NWS " + missing.join(",") : ""}${extra.length ? " · extra in NWS " + extra.join(",") : ""}`, spcC.size > 0 && !missing.length && !extra.length, out.watch.spc);
+      /* SPC's WOU page is the watch's INITIAL county list. Once offices extend the watch (VTEC EXA/EXB) or clear part of it, the
+         current NWS counties = initial − cleared + added: the added ones must be exactly those in EXA/EXB messages; the cleared ones
+         can't be checked against SPC's initial page and are listed, not passed (Dec 6: WW 708 had 19 added, 3 cleared) */
+      const act = (f) => ((((f.properties.parameters || {}).VTEC || [])[0] || "").split(".")[1] || ""), updated = msgs.some((f) => act(f) !== "NEW");
+      if (!updated) check(`LIVE WATCH vs SPC: counties NWS ${nwsC.size} · SPC WOU ${spcC.size}${missing.length ? " · missing from NWS " + missing.join(",") : ""}${extra.length ? " · extra in NWS " + extra.join(",") : ""}`, spcC.size > 0 && !missing.length && !extra.length, out.watch.spc);
+      else { const exaC = cnty(msgs.filter((f) => /^EX[AB]$/.test(act(f))).flatMap((f) => f.properties.affectedZones || [])), odd = extra.filter((c) => !exaC.has(c));
+        out.watch.spc.updated = { actions: [...new Set(msgs.map(act))], added: extra.filter((c) => exaC.has(c)), unexplained: odd, cleared: missing };
+        check(`LIVE WATCH vs SPC (updated watch, actions ${out.watch.spc.updated.actions.join("/")}): SPC initial ${spcC.size} · NWS now ${nwsC.size} = ${spcC.size} − ${missing.length} no longer listed + ${extra.length - odd.length} added by EXA/EXB${odd.length ? " · UNEXPLAINED in NWS " + odd.join(",") : ""}${missing.length ? " · no longer listed (cleared; not checkable against SPC's initial page) " + missing.join(",") : ""}`, spcC.size > 0 && !odd.length, out.watch.spc); }
     } catch (e) { check(`LIVE WATCH vs SPC: SPC watch pages not compared (${e.message})`, false, { error: e.message }); }
     await ctx.close();
     // the venue: inside the watch area and just outside it, desktop and phone (sheet closed)
-    const wIn = r.geometry ? insidePoint(r.geometry) : null, wOut = r.geometry ? outsidePoint(r.geometry) : null; out.watch.inside = wIn; out.watch.outside = wOut;
+    const wIn = r.geometry ? insidePoint(r.geometry) : null, wOut = r.geometry ? outsidePoint(r.geometry, r.others || []) : null; out.watch.inside = wIn; out.watch.outside = wOut;
     for (const [where, pt] of [["inside", wIn], ["outside", wOut]]) { if (!pt) { check(`LIVE WATCH venue ${where}: no test point (the watch area isn't drawn)`, false, null); continue; }
       for (const [d, o] of Object.entries(DEV)) { const q = `layers=${LAYER}&scope=venue&lat=${pt[1].toFixed(4)}&lon=${pt[0].toFixed(4)}&name=LIVE%20watch%20test%20(${where})&sheet=${d === "phone" ? "peek" : "open"}`;
         const vv = await open(o, q); const t = await vv.p.evaluate(() => ({ brief: (document.querySelector(".px-brief") || {}).innerText || "", peek: [1, 2, 3].map((i) => document.getElementById("txPeek" + i).textContent).join(" | ") }));

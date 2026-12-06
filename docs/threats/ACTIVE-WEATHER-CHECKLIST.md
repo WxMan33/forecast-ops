@@ -97,6 +97,15 @@ When SPC issues a tornado or severe thunderstorm watch:
       the tool's line-joiner didn't join it, so it read 0 counties. Run with `LIVE_WATCH=SV.A.0711`, a new option to pick one watch when
       several are active. That run's evidence is kept. **The app's `F.wouToAlert` has the same gap** (not changed here): a UGC list whose
       expiry sits on its own line parses to no counties.
+      **Extended watch passed 2026-12-06 00:11Z: WW 708** (`TO.A.0708`, 052015Z – 060400Z = 10 PM CST), now 8 messages from 5 offices
+      (Norman, Tulsa, Little Rock: `CON` + `EXA`; Shreveport `CON`; Fort Worth `NEW`). End time 04:00Z in NWS, SPC and the map. Counties:
+      SPC's WOU page is the **initial** list (73); NWS now lists 89 = 73 − 3 no longer listed (OKC065, TXC155, TXC197: cleared since, not
+      checkable against SPC's initial page) + 19 added, which are exactly the counties in the three `EXA` messages. Venue inside and outside,
+      desktop and phone, passed. Saved: `docs/threats/live-checks/2026-12-06/LIVE-2026-12-06T0011Z-alerts.json`, `docs/threats/live-checks/2026-12-06/LIVE-2026-12-06T0011Z-spc-ww0708.html`, `…spc-wou0708.html`, `docs/threats/live-checks/2026-12-06/LIVE-2026-12-06T0011Z-2-watch-*.png`.
+      Two earlier runs (00:06Z, 00:09Z) failed on test-tool limits, now fixed and kept: (1) the tool compared NWS's current counties with
+      SPC's initial list as if equal; it now accounts for `EXA`/`EXB` additions and lists cleared counties instead of passing them; (2) its
+      "just outside" point fell inside another office's part of WW 708 (Franklin, TX, Shreveport's) and then inside WW 709; it now stays
+      clear of every watch of that kind. The app was right both times ("Tornado Watch in effect at the venue").
 - [ ] **Then:** add the saved JSON as a fixture and replace the WOU conversion in the watch tests with it.
 
 ## 3. The NOAA map service with an active MD
