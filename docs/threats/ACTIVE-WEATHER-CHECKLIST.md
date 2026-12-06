@@ -137,6 +137,9 @@ When SPC issues a tornado or severe thunderstorm watch:
       **Passed again 2026-12-06 12:06Z: WW 716** (`TO.A.0716`, TORNADO LA MS 061155Z – 061900Z; `NEW` from Jackson in two segments
       18 + 19, Lake Charles 2, Memphis 2): end 19:00Z in NWS, SPC WOU and map; counties 41 = 41; venue inside and outside, desktop and
       phone. Drawn as four areas, one per message (tested: Lake Charles', 2 counties). `docs/threats/live-checks/2026-12-06/LIVE-2026-12-06T1206Z-*`.
+      **Passed again 2026-12-06 15:06Z: WW 717** (`TO.A.0717`, TORNADO AL 061405Z – 062100Z; `NEW` from Huntsville 11 and Birmingham 11):
+      end 21:00Z in NWS, SPC WOU and map; counties 22 = 22; venue inside and outside, desktop and phone. Drawn one area per office.
+      `docs/threats/live-checks/2026-12-06/LIVE-2026-12-06T1506Z-*`.
 - [ ] **Then:** add the saved JSON as a fixture and replace the WOU conversion in the watch tests with it.
 
 ## 3. The NOAA map service with an active MD

@@ -1,0 +1,2260 @@
+{
+ "@context": [
+  "https://geojson.org/geojson-ld/geojson-context.jsonld",
+  {
+   "@version": "1.1",
+   "wx": "https://api.weather.gov/ontology#",
+   "@vocab": "https://api.weather.gov/ontology#"
+  }
+ ],
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.9a1a7d20c0df1bb0952b8aa51738b63ca9662a94.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -88.2,
+       34.06
+      ],
+      [
+       -88.21,
+       34.07
+      ],
+      [
+       -88.2,
+       34.14
+      ],
+      [
+       -87.93,
+       34.3
+      ],
+      [
+       -87.79,
+       34.13
+      ],
+      [
+       -88.12,
+       34.06
+      ],
+      [
+       -88.2,
+       34.06
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.9a1a7d20c0df1bb0952b8aa51738b63ca9662a94.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.9a1a7d20c0df1bb0952b8aa51738b63ca9662a94.001.1",
+    "areaDesc": "Marion, AL",
+    "geocode": {
+     "SAME": [
+      "001093"
+     ],
+     "UGC": [
+      "ALC093"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/ALC093"
+    ],
+    "references": [],
+    "sent": "2026-12-06T09:06:00-06:00",
+    "effective": "2026-12-06T09:06:00-06:00",
+    "onset": "2026-12-06T09:06:00-06:00",
+    "expires": "2026-12-06T09:45:00-06:00",
+    "ends": "2026-12-06T09:45:00-06:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Extreme",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Tornado Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Birmingham AL",
+    "headline": "Tornado Warning issued December 6 at 9:06AM CST until December 6 at 9:45AM CST by NWS Birmingham AL",
+    "description": "TORBMX\n\nThe National Weather Service in Birmingham has issued a\n\n* Tornado Warning for...\nNorthwestern Marion County in northwestern Alabama...\n\n* Until 945 AM CST.\n\n* At 906 AM CST, a severe thunderstorm capable of producing a tornado\nwas located near Detroit, or 10 miles west of Hamilton, moving\nnortheast at 45 mph.\n\nHAZARD...Tornado.\n\nSOURCE...Radar indicated rotation.\n\nIMPACT...Flying debris will be dangerous to those caught without\nshelter. Mobile homes will be damaged or destroyed. Damage\nto roofs, windows and vehicles will occur. Tree damage is\nlikely.\n\n* Locations impacted include...\nHamilton, Weston, Rankin Fite Airport, Byrd and Pearces Mill.\n\nThis includes Interstate 22 between mile markers 5 and 15.",
+    "instruction": "Move to an interior room on the lowest floor of a well-built building\naway from windows. If you are outdoors, in a mobile home, or in a\nvehicle, move to the closest substantial shelter and protect yourself\nfrom flying debris.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "TORBMX"
+     ],
+     "WMOidentifier": [
+      "WFUS54 KBMX 061506"
+     ],
+     "eventMotionDescription": [
+      "2026-12-06T15:05:00-00:00...storm...247DEG...38KT...34.09,-88.16"
+     ],
+     "maxHailSize": [
+      "0.00"
+     ],
+     "tornadoDetection": [
+      "RADAR INDICATED"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KBMX.TO.W.0015.261206T1506Z-261206T1545Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-06T09:45:00-06:00"
+     ],
+     "WEAHandling": [
+      "Imminent Threat"
+     ],
+     "CMAMtext": [
+      "NWS: TORNADO WARNING in this area til 9:45 AM CST. Take shelter now. Check media."
+     ],
+     "CMAMlongtext": [
+      "National Weather Service: TORNADO WARNING in this area until 9:45 AM CST. Take shelter now in a basement or an interior room on the lowest floor of a sturdy building. If you are outdoors, in a mobile home, or in a vehicle, move to the closest substantial shelter and protect yourself from flying debris. Check media."
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "TOR"
+     ],
+     "NationalWeatherService": [
+      "TOW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.e29619d68377a80bd254c3d6e6e123c119370cd0.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -88.46,
+       33.79
+      ],
+      [
+       -88.46,
+       33.86
+      ],
+      [
+       -88.45,
+       33.98
+      ],
+      [
+       -88.39,
+       34.01
+      ],
+      [
+       -88.21,
+       34.04
+      ],
+      [
+       -88.23,
+       33.86
+      ],
+      [
+       -88.46,
+       33.79
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.e29619d68377a80bd254c3d6e6e123c119370cd0.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.e29619d68377a80bd254c3d6e6e123c119370cd0.001.1",
+    "areaDesc": "Monroe, MS",
+    "geocode": {
+     "SAME": [
+      "028095"
+     ],
+     "UGC": [
+      "MSC095"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/MSC095"
+    ],
+    "references": [
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.d1cb38419c8f71bf571a2b55e01fe3ee6383a305.001.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.d1cb38419c8f71bf571a2b55e01fe3ee6383a305.001.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-06T08:34:00-06:00"
+     },
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.c765a6db9e0c049c943971278fd961e6277a50f3.001.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.c765a6db9e0c049c943971278fd961e6277a50f3.001.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-06T08:50:00-06:00"
+     },
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.da37bc13dd6a4aa6f722b5bbe82086dbd0df178b.001.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.da37bc13dd6a4aa6f722b5bbe82086dbd0df178b.001.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-06T08:52:00-06:00"
+     }
+    ],
+    "sent": "2026-12-06T09:02:00-06:00",
+    "effective": "2026-12-06T09:02:00-06:00",
+    "onset": "2026-12-06T09:02:00-06:00",
+    "expires": "2026-12-06T09:15:00-06:00",
+    "ends": "2026-12-06T09:15:00-06:00",
+    "status": "Actual",
+    "messageType": "Update",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Severe Thunderstorm Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Memphis TN",
+    "headline": "Severe Thunderstorm Warning issued December 6 at 9:02AM CST until December 6 at 9:15AM CST by NWS Memphis TN",
+    "description": "At 902 AM CST, a severe thunderstorm was located 14 miles southeast\nof Smithville, or 14 miles east of Amory, moving east at 45 mph.\n\nHAZARD...60 mph wind gusts.\n\nSOURCE...Radar indicated.\n\nIMPACT...Expect damage to roofs, siding, and trees.\n\nLocations impacted include...\nMainly rural areas of Northeastern Monroe County.",
+    "instruction": "Seek shelter inside a well-built structure and stay away from\nwindows. This storm is capable of producing damaging winds.\n\nA Tornado Watch remains in effect until 100 PM CST Sunday for a\nportion of North Mississippi.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "SVSMEG"
+     ],
+     "WMOidentifier": [
+      "WWUS54 KMEG 061502"
+     ],
+     "NWSheadline": [
+      "SEVERE THUNDERSTORM WARNING REMAINS IN EFFECT UNTIL 915 AM CST FOR NORTHEASTERN MONROE COUNTY"
+     ],
+     "eventMotionDescription": [
+      "2026-12-06T14:52:00-00:00...storm...250DEG...38KT...33.88,-88.36"
+     ],
+     "windThreat": [
+      "RADAR INDICATED"
+     ],
+     "maxWindGust": [
+      "60 MPH"
+     ],
+     "hailThreat": [
+      "RADAR INDICATED"
+     ],
+     "maxHailSize": [
+      "0.00"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.CON.KMEG.SV.W.0245.000000T0000Z-261206T1515Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-06T09:15:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "SVS"
+     ],
+     "NationalWeatherService": [
+      "SVW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.bf93c28aa67c4385400f6de0187dee1221d0eca3.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -88.23,
+       33.86
+      ],
+      [
+       -88.25,
+       33.74
+      ],
+      [
+       -88.32,
+       33.75
+      ],
+      [
+       -88.33,
+       33.74
+      ],
+      [
+       -88.33,
+       33.72
+      ],
+      [
+       -88.37,
+       33.69
+      ],
+      [
+       -88.39,
+       33.69
+      ],
+      [
+       -88.38,
+       33.7
+      ],
+      [
+       -88.4,
+       33.69
+      ],
+      [
+       -88.4,
+       33.68
+      ],
+      [
+       -88.41,
+       33.67
+      ],
+      [
+       -88.42,
+       33.68
+      ],
+      [
+       -88.42,
+       33.67
+      ],
+      [
+       -88.43,
+       33.67
+      ],
+      [
+       -88.45,
+       33.68
+      ],
+      [
+       -88.46,
+       33.69
+      ],
+      [
+       -88.46,
+       33.79
+      ],
+      [
+       -88.23,
+       33.86
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.bf93c28aa67c4385400f6de0187dee1221d0eca3.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.bf93c28aa67c4385400f6de0187dee1221d0eca3.001.1",
+    "areaDesc": "Monroe, MS",
+    "geocode": {
+     "SAME": [
+      "028095"
+     ],
+     "UGC": [
+      "MSC095"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/MSC095"
+    ],
+    "references": [
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.61a99e4d60f11687966fc120ea41ae442b063959.001.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.61a99e4d60f11687966fc120ea41ae442b063959.001.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-06T08:22:00-06:00"
+     },
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.2331ffcb90335b580ab2764b48d07a6776da3761.001.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.2331ffcb90335b580ab2764b48d07a6776da3761.001.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-06T08:51:00-06:00"
+     }
+    ],
+    "sent": "2026-12-06T09:01:00-06:00",
+    "effective": "2026-12-06T09:01:00-06:00",
+    "onset": "2026-12-06T09:01:00-06:00",
+    "expires": "2026-12-06T09:15:00-06:00",
+    "ends": "2026-12-06T09:15:00-06:00",
+    "status": "Actual",
+    "messageType": "Update",
+    "category": "Met",
+    "severity": "Extreme",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Tornado Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Memphis TN",
+    "headline": "Tornado Warning issued December 6 at 9:01AM CST until December 6 at 9:15AM CST by NWS Memphis TN",
+    "description": "At 901 AM CST, a severe thunderstorm capable of producing a tornado\nwas located 16 miles southeast of Aberdeen, moving east at 45 mph.\n\nHAZARD...Tornado.\n\nSOURCE...Radar indicated rotation.\n\nIMPACT...Flying debris will be dangerous to those caught without\nshelter. Mobile homes will be damaged or destroyed. Damage\nto roofs, windows and vehicles will occur. Tree damage is\nlikely.\n\nLocations impacted include...\nMainly rural areas of Southeastern Monroe County.",
+    "instruction": "Move to an interior room on the lowest floor of a well-built building\naway from windows. If you are outdoors, in a mobile home, or in a\nvehicle, move to the closest substantial shelter and protect yourself\nfrom flying debris.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "SVSMEG"
+     ],
+     "WMOidentifier": [
+      "WWUS54 KMEG 061501"
+     ],
+     "NWSheadline": [
+      "TORNADO WARNING REMAINS IN EFFECT UNTIL 915 AM CST FOR SOUTHEASTERN MONROE COUNTY"
+     ],
+     "eventMotionDescription": [
+      "2026-12-06T14:51:00-00:00...storm...251DEG...38KT...33.68,-88.43"
+     ],
+     "maxHailSize": [
+      "0.00"
+     ],
+     "tornadoDetection": [
+      "RADAR INDICATED"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.CON.KMEG.TO.W.0023.000000T0000Z-261206T1515Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-06T09:15:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "SVS"
+     ],
+     "NationalWeatherService": [
+      "TOW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.b11c6fd9ab2d8f549cb9f16e5d096b4ea1b9456c.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -89.1,
+       33.09
+      ],
+      [
+       -89.56,
+       33.09
+      ],
+      [
+       -89.48,
+       33.28
+      ],
+      [
+       -89.27,
+       33.36
+      ],
+      [
+       -89.09,
+       33.39
+      ],
+      [
+       -89.09,
+       33.29
+      ],
+      [
+       -89.05,
+       33.29
+      ],
+      [
+       -89.1,
+       33.09
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.b11c6fd9ab2d8f549cb9f16e5d096b4ea1b9456c.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.b11c6fd9ab2d8f549cb9f16e5d096b4ea1b9456c.001.1",
+    "areaDesc": "Attala, MS; Choctaw, MS; Winston, MS",
+    "geocode": {
+     "SAME": [
+      "028007",
+      "028019",
+      "028159"
+     ],
+     "UGC": [
+      "MSC007",
+      "MSC019",
+      "MSC159"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/MSC007",
+     "https://api.weather.gov/zones/county/MSC019",
+     "https://api.weather.gov/zones/county/MSC159"
+    ],
+    "references": [],
+    "sent": "2026-12-06T08:59:00-06:00",
+    "effective": "2026-12-06T08:59:00-06:00",
+    "onset": "2026-12-06T08:59:00-06:00",
+    "expires": "2026-12-06T09:45:00-06:00",
+    "ends": "2026-12-06T09:45:00-06:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Severe Thunderstorm Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Jackson MS",
+    "headline": "Severe Thunderstorm Warning issued December 6 at 8:59AM CST until December 6 at 9:45AM CST by NWS Jackson MS",
+    "description": "SVRJAN\n\nThe National Weather Service in Jackson has issued a\n\n* Severe Thunderstorm Warning for...\nSouthern Choctaw County in central Mississippi...\nNortheastern Attala County in central Mississippi...\nNorthwestern Winston County in east central Mississippi...\n\n* Until 945 AM CST.\n\n* At 859 AM CST, a severe thunderstorm was located over Ethel, or 8\nmiles northeast of Kosciusko, moving northeast at 45 mph.\n\nHAZARD...60 mph wind gusts.\n\nSOURCE...Radar indicated.\n\nIMPACT...Expect damage to roofs, siding, and trees.\n\n* This severe thunderstorm will be near...\nMccool around 905 AM CST.\nWeir around 910 AM CST.\nAckerman, Chester, and Mcmillan around 920 AM CST.",
+    "instruction": "For your protection move to an interior room on the lowest floor of a\nbuilding.\n\nA Tornado Watch remains in effect until 100 PM CST for central, north\ncentral, northeastern and east central Mississippi.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "SVRJAN"
+     ],
+     "WMOidentifier": [
+      "WUUS54 KJAN 061459"
+     ],
+     "eventMotionDescription": [
+      "2026-12-06T14:59:00-00:00...storm...239DEG...38KT...33.12,-89.46"
+     ],
+     "windThreat": [
+      "RADAR INDICATED"
+     ],
+     "maxWindGust": [
+      "60 MPH"
+     ],
+     "hailThreat": [
+      "RADAR INDICATED"
+     ],
+     "maxHailSize": [
+      "Up to .75"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KJAN.SV.W.0427.261206T1459Z-261206T1545Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-06T09:45:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "SVR"
+     ],
+     "NationalWeatherService": [
+      "SVW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.dbfdd7e6de9603537198113051cb938e1eb559c5.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -90.74,
+       31.35
+      ],
+      [
+       -91.05,
+       31.18
+      ],
+      [
+       -91.06,
+       31.26
+      ],
+      [
+       -91,
+       31.34
+      ],
+      [
+       -90.99,
+       31.34
+      ],
+      [
+       -90.99,
+       31.35
+      ],
+      [
+       -90.74,
+       31.35
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.dbfdd7e6de9603537198113051cb938e1eb559c5.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.dbfdd7e6de9603537198113051cb938e1eb559c5.001.1",
+    "areaDesc": "Amite, MS",
+    "geocode": {
+     "SAME": [
+      "028005"
+     ],
+     "UGC": [
+      "MSC005"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/MSC005"
+    ],
+    "references": [],
+    "sent": "2026-12-06T08:59:00-06:00",
+    "effective": "2026-12-06T08:59:00-06:00",
+    "onset": "2026-12-06T08:59:00-06:00",
+    "expires": "2026-12-06T09:30:00-06:00",
+    "ends": "2026-12-06T09:30:00-06:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Extreme",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Tornado Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS New Orleans LA",
+    "headline": "Tornado Warning issued December 6 at 8:59AM CST until December 6 at 9:30AM CST by NWS New Orleans LA",
+    "description": "TORLIX\n\nThe National Weather Service in New Orleans has issued a\n\n* Tornado Warning for...\nNorthwestern Amite County in southern Mississippi...\n\n* Until 930 AM CST.\n\n* At 859 AM CST, a severe thunderstorm capable of producing a tornado\nwas located over Gloster, or 14 miles west of Liberty, moving\nnortheast at 40 mph.\n\nHAZARD...Tornado.\n\nSOURCE...Radar indicated rotation.\n\nIMPACT...Flying debris will be dangerous to those caught without\nshelter. Mobile homes will be damaged or destroyed. Damage\nto roofs, windows and vehicles will occur. Tree damage is\nlikely.\n\n* Locations impacted include...\nGloster.",
+    "instruction": "Move to an interior room on the lowest floor of a well-built building\naway from windows. If you are outdoors, in a mobile home, or in a\nvehicle, move to the closest substantial shelter and protect yourself\nfrom flying debris.\n\nReport severe weather to your nearest law enforcement agency or the\nNational Weather Service office in New Orleans LA.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "TORLIX"
+     ],
+     "WMOidentifier": [
+      "WFUS54 KLIX 061459"
+     ],
+     "eventMotionDescription": [
+      "2026-12-06T14:58:00-00:00...storm...225DEG...33KT...31.21,-91.04"
+     ],
+     "maxHailSize": [
+      "0.00"
+     ],
+     "tornadoDetection": [
+      "RADAR INDICATED"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KLIX.TO.W.0091.261206T1459Z-261206T1530Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-06T09:30:00-06:00"
+     ],
+     "WEAHandling": [
+      "Imminent Threat"
+     ],
+     "CMAMtext": [
+      "NWS: TORNADO WARNING in this area til 9:30 AM CST. Take shelter now. Check media."
+     ],
+     "CMAMlongtext": [
+      "National Weather Service: TORNADO WARNING in this area until 9:30 AM CST. Take shelter now in a basement or an interior room on the lowest floor of a sturdy building. If you are outdoors, in a mobile home, or in a vehicle, move to the closest substantial shelter and protect yourself from flying debris. Check media."
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "TOR"
+     ],
+     "NationalWeatherService": [
+      "TOW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.8f2d764a9322532b4eda98953647e951bde91a91.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -88.26,
+       33.64
+      ],
+      [
+       -88.23,
+       33.86
+      ],
+      [
+       -87.95,
+       33.92
+      ],
+      [
+       -87.95,
+       33.68
+      ],
+      [
+       -88.26,
+       33.64
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.8f2d764a9322532b4eda98953647e951bde91a91.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.8f2d764a9322532b4eda98953647e951bde91a91.001.1",
+    "areaDesc": "Lamar, AL",
+    "geocode": {
+     "SAME": [
+      "001075"
+     ],
+     "UGC": [
+      "ALC075"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/ALC075"
+    ],
+    "references": [],
+    "sent": "2026-12-06T08:58:00-06:00",
+    "effective": "2026-12-06T08:58:00-06:00",
+    "onset": "2026-12-06T08:58:00-06:00",
+    "expires": "2026-12-06T09:45:00-06:00",
+    "ends": "2026-12-06T09:45:00-06:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Extreme",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Tornado Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Birmingham AL",
+    "headline": "Tornado Warning issued December 6 at 8:58AM CST until December 6 at 9:45AM CST by NWS Birmingham AL",
+    "description": "TORBMX\n\nThe National Weather Service in Birmingham has issued a\n\n* Tornado Warning for...\nCentral Lamar County in west central Alabama...\n\n* Until 945 AM CST.\n\n* At 858 AM CST, a severe thunderstorm capable of producing a tornado\nwas located 10 miles southwest of Bedford, or 13 miles west of\nVernon, moving east at 45 mph.\n\nHAZARD...Tornado.\n\nSOURCE...Radar indicated rotation.\n\nIMPACT...Flying debris will be dangerous to those caught without\nshelter. Mobile homes will be damaged or destroyed. Damage\nto roofs, windows and vehicles will occur. Tree damage is\nlikely.\n\n* Locations impacted include...\nVernon, Sulligent, Lamar County Airport, Bedford, Blooming Grove,\nCrossville, Hightogy, Star, Lamar County Public Lake and Cody.",
+    "instruction": "Move to an interior room on the lowest floor of a well-built building\naway from windows. If you are outdoors, in a mobile home, or in a\nvehicle, move to the closest substantial shelter and protect yourself\nfrom flying debris.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "TORBMX"
+     ],
+     "WMOidentifier": [
+      "WFUS54 KBMX 061458"
+     ],
+     "eventMotionDescription": [
+      "2026-12-06T14:58:00-00:00...storm...252DEG...40KT...33.7,-88.34"
+     ],
+     "maxHailSize": [
+      "0.00"
+     ],
+     "tornadoDetection": [
+      "RADAR INDICATED"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KBMX.TO.W.0014.261206T1458Z-261206T1545Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-06T09:45:00-06:00"
+     ],
+     "WEAHandling": [
+      "Imminent Threat"
+     ],
+     "CMAMtext": [
+      "NWS: TORNADO WARNING in this area til 9:45 AM CST. Take shelter now. Check media."
+     ],
+     "CMAMlongtext": [
+      "National Weather Service: TORNADO WARNING in this area until 9:45 AM CST. Take shelter now in a basement or an interior room on the lowest floor of a sturdy building. If you are outdoors, in a mobile home, or in a vehicle, move to the closest substantial shelter and protect yourself from flying debris. Check media."
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "TOR"
+     ],
+     "NationalWeatherService": [
+      "TOW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.020f69d870f98911b7a334480b65783218465b7d.002.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -88.26,
+       33.64
+      ],
+      [
+       -88.44,
+       33.63
+      ],
+      [
+       -88.44,
+       33.67
+      ],
+      [
+       -88.42,
+       33.67
+      ],
+      [
+       -88.39,
+       33.69
+      ],
+      [
+       -88.37,
+       33.69
+      ],
+      [
+       -88.33,
+       33.72
+      ],
+      [
+       -88.33,
+       33.74
+      ],
+      [
+       -88.25,
+       33.74
+      ],
+      [
+       -88.26,
+       33.64
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.020f69d870f98911b7a334480b65783218465b7d.002.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.020f69d870f98911b7a334480b65783218465b7d.002.1",
+    "areaDesc": "Lowndes, MS",
+    "geocode": {
+     "SAME": [
+      "028087"
+     ],
+     "UGC": [
+      "MSC087"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/MSC087"
+    ],
+    "references": [
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.603a5eb1fb9d0d2707aa7a518a18f570f0409a97.001.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.603a5eb1fb9d0d2707aa7a518a18f570f0409a97.001.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-06T08:18:00-06:00"
+     },
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.8bb7a78367da61510a5699e5eef9c91a641555a9.002.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.8bb7a78367da61510a5699e5eef9c91a641555a9.002.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-06T08:35:00-06:00"
+     }
+    ],
+    "sent": "2026-12-06T08:57:00-06:00",
+    "effective": "2026-12-06T08:57:00-06:00",
+    "onset": "2026-12-06T08:57:00-06:00",
+    "expires": "2026-12-06T09:15:00-06:00",
+    "ends": "2026-12-06T09:15:00-06:00",
+    "status": "Actual",
+    "messageType": "Update",
+    "category": "Met",
+    "severity": "Extreme",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Tornado Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Jackson MS",
+    "headline": "Tornado Warning issued December 6 at 8:57AM CST until December 6 at 9:15AM CST by NWS Jackson MS",
+    "description": "At 857 AM CST, a severe thunderstorm capable of producing a tornado\nwas located over Caledonia, or 13 miles north of Columbus, moving\neast at 45 mph.\n\nHAZARD...Tornado.\n\nSOURCE...Radar indicated rotation.\n\nIMPACT...Flying debris will be dangerous to those caught without\nshelter. Mobile homes will be damaged or destroyed. Damage\nto roofs, windows, and vehicles will occur.  Tree damage is\nlikely.\n\nThis dangerous storm will be near...\nCaledonia around 900 AM CST.",
+    "instruction": "TAKE COVER NOW! Move to a basement or an interior room on the lowest\nfloor of a sturdy building. Avoid windows. If you are outdoors, in a\nmobile home, or in a vehicle, move to the closest substantial shelter\nand protect yourself from flying debris.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "SVSJAN"
+     ],
+     "WMOidentifier": [
+      "WWUS54 KJAN 061457"
+     ],
+     "NWSheadline": [
+      "A TORNADO WARNING REMAINS IN EFFECT UNTIL 915 AM CST FOR NORTHEASTERN LOWNDES COUNTY"
+     ],
+     "eventMotionDescription": [
+      "2026-12-06T14:57:00-00:00...storm...253DEG...38KT...33.69,-88.36"
+     ],
+     "maxHailSize": [
+      "Up to .75"
+     ],
+     "tornadoDetection": [
+      "RADAR INDICATED"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.CON.KJAN.TO.W.0066.000000T0000Z-261206T1515Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-06T09:15:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "SVS"
+     ],
+     "NationalWeatherService": [
+      "TOW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.f3080515e3ed590a575fbaa085c199c1bc1526c4.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -91.39,
+       30.8
+      ],
+      [
+       -91.43,
+       30.82
+      ],
+      [
+       -91.34,
+       31
+      ],
+      [
+       -91.18,
+       31
+      ],
+      [
+       -91.18,
+       30.98
+      ],
+      [
+       -91.2,
+       30.96
+      ],
+      [
+       -91.19,
+       30.95
+      ],
+      [
+       -91.19,
+       30.94
+      ],
+      [
+       -91.2,
+       30.92
+      ],
+      [
+       -91.21,
+       30.92
+      ],
+      [
+       -91.21,
+       30.89
+      ],
+      [
+       -91.22,
+       30.89
+      ],
+      [
+       -91.22,
+       30.87
+      ],
+      [
+       -91.39,
+       30.8
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.f3080515e3ed590a575fbaa085c199c1bc1526c4.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.f3080515e3ed590a575fbaa085c199c1bc1526c4.001.1",
+    "areaDesc": "West Feliciana, LA",
+    "geocode": {
+     "SAME": [
+      "022125"
+     ],
+     "UGC": [
+      "LAC125"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/LAC125"
+    ],
+    "references": [],
+    "sent": "2026-12-06T08:54:00-06:00",
+    "effective": "2026-12-06T08:54:00-06:00",
+    "onset": "2026-12-06T08:54:00-06:00",
+    "expires": "2026-12-06T09:45:00-06:00",
+    "ends": "2026-12-06T09:45:00-06:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Extreme",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Tornado Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS New Orleans LA",
+    "headline": "Tornado Warning issued December 6 at 8:54AM CST until December 6 at 9:45AM CST by NWS New Orleans LA",
+    "description": "TORLIX\n\nThe National Weather Service in New Orleans has issued a\n\n* Tornado Warning for...\nNortheastern West Feliciana Parish in southeastern Louisiana...\n\n* Until 945 AM CST.\n\n* At 854 AM CST, a severe thunderstorm capable of producing a tornado\nwas located near St. Francisville, moving northeast at 30 mph.\n\nHAZARD...Tornado.\n\nSOURCE...Radar indicated rotation.\n\nIMPACT...Flying debris will be dangerous to those caught without\nshelter. Mobile homes will be damaged or destroyed. Damage\nto roofs, windows and vehicles will occur. Tree damage is\nlikely.\n\n* Locations impacted include...\nSpillman and Wakefield.",
+    "instruction": "Move to an interior room on the lowest floor of a well-built building\naway from windows. If you are outdoors, in a mobile home, or in a\nvehicle, move to the closest substantial shelter and protect yourself\nfrom flying debris.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "TORLIX"
+     ],
+     "WMOidentifier": [
+      "WFUS54 KLIX 061454"
+     ],
+     "eventMotionDescription": [
+      "2026-12-06T14:54:00-00:00...storm...228DEG...27KT...30.84,-91.38"
+     ],
+     "maxHailSize": [
+      "0.00"
+     ],
+     "tornadoDetection": [
+      "RADAR INDICATED"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KLIX.TO.W.0090.261206T1454Z-261206T1545Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-06T09:45:00-06:00"
+     ],
+     "WEAHandling": [
+      "Imminent Threat"
+     ],
+     "CMAMtext": [
+      "NWS: TORNADO WARNING in this area til 9:45 AM CST. Take shelter now. Check media."
+     ],
+     "CMAMlongtext": [
+      "National Weather Service: TORNADO WARNING in this area until 9:45 AM CST. Take shelter now in a basement or an interior room on the lowest floor of a sturdy building. If you are outdoors, in a mobile home, or in a vehicle, move to the closest substantial shelter and protect yourself from flying debris. Check media."
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "TOR"
+     ],
+     "NationalWeatherService": [
+      "TOW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.e486b02540658b5b1bf9a3dbb4087bc0132523f1.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -91.48,
+       31.6
+      ],
+      [
+       -91.46,
+       31.62
+      ],
+      [
+       -91.4,
+       31.62
+      ],
+      [
+       -91.4,
+       31.68
+      ],
+      [
+       -91.32,
+       31.75
+      ],
+      [
+       -91.27,
+       31.75
+      ],
+      [
+       -91.26,
+       31.76
+      ],
+      [
+       -91.3,
+       31.77
+      ],
+      [
+       -91.19,
+       31.87
+      ],
+      [
+       -91.01,
+       31.86
+      ],
+      [
+       -90.84,
+       31.82
+      ],
+      [
+       -90.84,
+       31.78
+      ],
+      [
+       -90.74,
+       31.78
+      ],
+      [
+       -91.08,
+       31.61
+      ],
+      [
+       -91.15,
+       31.61
+      ],
+      [
+       -91.15,
+       31.57
+      ],
+      [
+       -91.36,
+       31.46
+      ],
+      [
+       -91.44,
+       31.55
+      ],
+      [
+       -91.4,
+       31.59
+      ],
+      [
+       -91.47,
+       31.59
+      ],
+      [
+       -91.48,
+       31.6
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.e486b02540658b5b1bf9a3dbb4087bc0132523f1.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.e486b02540658b5b1bf9a3dbb4087bc0132523f1.001.1",
+    "areaDesc": "Adams, MS; Jefferson, MS",
+    "geocode": {
+     "SAME": [
+      "028001",
+      "028063"
+     ],
+     "UGC": [
+      "MSC001",
+      "MSC063"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/MSC001",
+     "https://api.weather.gov/zones/county/MSC063"
+    ],
+    "references": [],
+    "sent": "2026-12-06T08:47:00-06:00",
+    "effective": "2026-12-06T08:47:00-06:00",
+    "onset": "2026-12-06T08:47:00-06:00",
+    "expires": "2026-12-06T09:30:00-06:00",
+    "ends": "2026-12-06T09:30:00-06:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Extreme",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Tornado Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Jackson MS",
+    "headline": "Tornado Warning issued December 6 at 8:47AM CST until December 6 at 9:30AM CST by NWS Jackson MS",
+    "description": "TORJAN\n\nThe National Weather Service in Jackson has issued a\n\n* Tornado Warning for...\nJefferson County in southwestern Mississippi...\nNortheastern Adams County in southwestern Mississippi...\n\n* Until 930 AM CST.\n\n* At 847 AM CST, a severe thunderstorm capable of producing a tornado\nwas located near Natchez, moving northeast at 55 mph.\n\nHAZARD...Tornado.\n\nSOURCE...Radar indicated rotation.\n\nIMPACT...Flying debris will be dangerous to those caught without\nshelter. Mobile homes will be damaged or destroyed.\nDamage to roofs, windows, and vehicles will occur.  Tree\ndamage is likely.\n\n* This dangerous storm will be near...\nNatchez, Church Hill, Cranfield, and Stanton around 850 AM CST.\nStampley around 855 AM CST.\nFayette and Mcnair around 900 AM CST.\nLorman and Red Lick around 905 AM CST.\nBlue Hill around 915 AM CST.",
+    "instruction": "TAKE COVER NOW! Move to a basement or an interior room on the lowest\nfloor of a sturdy building. Avoid windows. If you are outdoors, in a\nmobile home, or in a vehicle, move to the closest substantial shelter\nand protect yourself from flying debris.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "TORJAN"
+     ],
+     "WMOidentifier": [
+      "WFUS54 KJAN 061447"
+     ],
+     "eventMotionDescription": [
+      "2026-12-06T14:47:00-00:00...storm...235DEG...49KT...31.58,-91.35"
+     ],
+     "maxHailSize": [
+      "Up to .75"
+     ],
+     "tornadoDetection": [
+      "RADAR INDICATED"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KJAN.TO.W.0067.261206T1447Z-261206T1530Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-06T09:30:00-06:00"
+     ],
+     "WEAHandling": [
+      "Imminent Threat"
+     ],
+     "CMAMtext": [
+      "NWS: TORNADO WARNING in this area til 9:30 AM CST. Take shelter now. Check media."
+     ],
+     "CMAMlongtext": [
+      "National Weather Service: TORNADO WARNING in this area until 9:30 AM CST. Take shelter now in a basement or an interior room on the lowest floor of a sturdy building. If you are outdoors, in a mobile home, or in a vehicle, move to the closest substantial shelter and protect yourself from flying debris. Check media."
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "TOR"
+     ],
+     "NationalWeatherService": [
+      "TOW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.07bf7266c37b9ceb72317b71e9ccd15f7cf35443.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -88.21,
+       34.06
+      ],
+      [
+       -87.99,
+       34.05
+      ],
+      [
+       -87.99,
+       34.02
+      ],
+      [
+       -87.95,
+       34.02
+      ],
+      [
+       -87.95,
+       33.61
+      ],
+      [
+       -88.27,
+       33.58
+      ],
+      [
+       -88.24,
+       33.8
+      ],
+      [
+       -88.21,
+       34.06
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.07bf7266c37b9ceb72317b71e9ccd15f7cf35443.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.07bf7266c37b9ceb72317b71e9ccd15f7cf35443.001.1",
+    "areaDesc": "Lamar, AL",
+    "geocode": {
+     "SAME": [
+      "001075"
+     ],
+     "UGC": [
+      "ALC075"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/ALC075"
+    ],
+    "references": [],
+    "sent": "2026-12-06T08:42:00-06:00",
+    "effective": "2026-12-06T08:42:00-06:00",
+    "onset": "2026-12-06T08:42:00-06:00",
+    "expires": "2026-12-06T09:45:00-06:00",
+    "ends": "2026-12-06T09:45:00-06:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Severe Thunderstorm Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Birmingham AL",
+    "headline": "Severe Thunderstorm Warning issued December 6 at 8:42AM CST until December 6 at 9:45AM CST by NWS Birmingham AL",
+    "description": "SVRBMX\n\nThe National Weather Service in Birmingham has issued a\n\n* Severe Thunderstorm Warning for...\nLamar County in west central Alabama...\n\n* Until 945 AM CST.\n\n* At 842 AM CST, severe thunderstorms were located along a line from\n15 miles west of Detroit to 22 miles northwest of Ethelsville, or\nalong a line from 20 miles northwest of Sulligent to 26 miles west\nof Millport, moving east at 50 mph.\n\nHAZARD...60 mph wind gusts. We are also monitoring the potential\nfor areas of rotation to quickly form along this line of\nthunderstorms.\n\nSOURCE...Radar indicated.\n\nIMPACT...Expect damage to roofs, siding, and trees.\n\n* Locations impacted include...\nVernon, Sulligent, Detroit, Beaverton, Lamar County Airport, Crews,\nBedford, Blooming Grove, Crossville, Hightogy, Pine Springs, Lamar\nCounty Public Lake, Star, Cody and Henson Springs.",
+    "instruction": "Seek shelter inside a well-built structure and stay away from\nwindows. These storms are capable of producing damaging winds.\n\nTornadoes can develop quickly from severe thunderstorms. Seek shelter\nimmediately in an interior room on the lowest floor of a well-built\nstructure.\n\nA Tornado Watch remains in effect until 300 PM CST Sunday for a\nportion of central Alabama.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "SVRBMX"
+     ],
+     "WMOidentifier": [
+      "WUUS54 KBMX 061442"
+     ],
+     "eventMotionDescription": [
+      "2026-12-06T14:42:00-00:00...storm...247DEG...42KT...34.02,-88.45 33.8,-88.37 33.6,-88.55"
+     ],
+     "windThreat": [
+      "RADAR INDICATED"
+     ],
+     "maxWindGust": [
+      "60 MPH"
+     ],
+     "hailThreat": [
+      "RADAR INDICATED"
+     ],
+     "maxHailSize": [
+      "0.00"
+     ],
+     "tornadoDetection": [
+      "POSSIBLE"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KBMX.SV.W.0193.261206T1442Z-261206T1545Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-06T09:45:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "SVR"
+     ],
+     "NationalWeatherService": [
+      "SVW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.64ab1276b44d3c8e5c88a7d63c999da4ee27caee.001.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.64ab1276b44d3c8e5c88a7d63c999da4ee27caee.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.64ab1276b44d3c8e5c88a7d63c999da4ee27caee.001.1",
+    "areaDesc": "Colbert, AL; Cullman, AL; DeKalb, AL; Franklin, AL; Jackson, AL; Lauderdale, AL; Lawrence, AL; Limestone, AL; Madison, AL; Marshall, AL; Morgan, AL",
+    "geocode": {
+     "SAME": [
+      "001033",
+      "001043",
+      "001049",
+      "001059",
+      "001071",
+      "001077",
+      "001079",
+      "001083",
+      "001089",
+      "001095",
+      "001103"
+     ],
+     "UGC": [
+      "ALC033",
+      "ALC043",
+      "ALC049",
+      "ALC059",
+      "ALC071",
+      "ALC077",
+      "ALC079",
+      "ALC083",
+      "ALC089",
+      "ALC095",
+      "ALC103"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/ALC033",
+     "https://api.weather.gov/zones/county/ALC043",
+     "https://api.weather.gov/zones/county/ALC049",
+     "https://api.weather.gov/zones/county/ALC059",
+     "https://api.weather.gov/zones/county/ALC071",
+     "https://api.weather.gov/zones/county/ALC077",
+     "https://api.weather.gov/zones/county/ALC079",
+     "https://api.weather.gov/zones/county/ALC083",
+     "https://api.weather.gov/zones/county/ALC089",
+     "https://api.weather.gov/zones/county/ALC095",
+     "https://api.weather.gov/zones/county/ALC103"
+    ],
+    "references": [],
+    "sent": "2026-12-06T08:07:00-06:00",
+    "effective": "2026-12-06T08:07:00-06:00",
+    "onset": "2026-12-06T08:07:00-06:00",
+    "expires": "2026-12-06T15:00:00-06:00",
+    "ends": "2026-12-06T15:00:00-06:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Extreme",
+    "certainty": "Possible",
+    "urgency": "Future",
+    "event": "Tornado Watch",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Huntsville AL",
+    "headline": "Tornado Watch issued December 6 at 8:07AM CST until December 6 at 3:00PM CST by NWS Huntsville AL",
+    "description": "THE NATIONAL WEATHER SERVICE HAS ISSUED TORNADO WATCH 717 IN\nEFFECT UNTIL 3 PM CST THIS AFTERNOON FOR THE FOLLOWING AREAS\n\nIN ALABAMA THIS WATCH INCLUDES 11 COUNTIES\n\nIN NORTH CENTRAL ALABAMA\n\nCULLMAN               LIMESTONE             MADISON\nMORGAN\n\nIN NORTHEAST ALABAMA\n\nDEKALB                JACKSON               MARSHALL\n\nIN NORTHWEST ALABAMA\n\nCOLBERT               FRANKLIN              LAUDERDALE\nLAWRENCE\n\nTHIS INCLUDES THE CITIES OF ALBERTVILLE, ARAB, ATHENS, BOAZ,\nCULLMAN, DECATUR, FLORENCE, FORT PAYNE, GUNTERSVILLE, HUNTSVILLE,\nMOULTON, MUSCLE SHOALS, RAINSVILLE, RED BAY, RUSSELLVILLE,\nSCOTTSBORO, SHEFFIELD, TOWN CREEK, AND TUSCUMBIA.",
+    "instruction": null,
+    "response": "Monitor",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "WCNHUN"
+     ],
+     "WMOidentifier": [
+      "WWUS64 KHUN 061407"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KHUN.TO.A.0717.261206T1407Z-261206T2100Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-06T15:00:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "TOA"
+     ],
+     "NationalWeatherService": [
+      "TOA"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.b3de39674c82b77c1b48e29bf473d13576ad3da6.001.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.b3de39674c82b77c1b48e29bf473d13576ad3da6.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.b3de39674c82b77c1b48e29bf473d13576ad3da6.001.1",
+    "areaDesc": "Blount, AL; Etowah, AL; Fayette, AL; Jefferson, AL; Lamar, AL; Marion, AL; Pickens, AL; St. Clair, AL; Tuscaloosa, AL; Walker, AL; Winston, AL",
+    "geocode": {
+     "SAME": [
+      "001009",
+      "001055",
+      "001057",
+      "001073",
+      "001075",
+      "001093",
+      "001107",
+      "001115",
+      "001125",
+      "001127",
+      "001133"
+     ],
+     "UGC": [
+      "ALC009",
+      "ALC055",
+      "ALC057",
+      "ALC073",
+      "ALC075",
+      "ALC093",
+      "ALC107",
+      "ALC115",
+      "ALC125",
+      "ALC127",
+      "ALC133"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/ALC009",
+     "https://api.weather.gov/zones/county/ALC055",
+     "https://api.weather.gov/zones/county/ALC057",
+     "https://api.weather.gov/zones/county/ALC073",
+     "https://api.weather.gov/zones/county/ALC075",
+     "https://api.weather.gov/zones/county/ALC093",
+     "https://api.weather.gov/zones/county/ALC107",
+     "https://api.weather.gov/zones/county/ALC115",
+     "https://api.weather.gov/zones/county/ALC125",
+     "https://api.weather.gov/zones/county/ALC127",
+     "https://api.weather.gov/zones/county/ALC133"
+    ],
+    "references": [],
+    "sent": "2026-12-06T08:07:00-06:00",
+    "effective": "2026-12-06T08:07:00-06:00",
+    "onset": "2026-12-06T08:07:00-06:00",
+    "expires": "2026-12-06T15:00:00-06:00",
+    "ends": "2026-12-06T15:00:00-06:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Extreme",
+    "certainty": "Possible",
+    "urgency": "Future",
+    "event": "Tornado Watch",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Birmingham AL",
+    "headline": "Tornado Watch issued December 6 at 8:07AM CST until December 6 at 3:00PM CST by NWS Birmingham AL",
+    "description": "THE NATIONAL WEATHER SERVICE HAS ISSUED TORNADO WATCH 717 IN\nEFFECT UNTIL 3 PM CST THIS AFTERNOON FOR THE FOLLOWING AREAS\n\nIN ALABAMA THIS WATCH INCLUDES 11 COUNTIES\n\nIN CENTRAL ALABAMA\n\nBLOUNT                ETOWAH                FAYETTE\nJEFFERSON             LAMAR                 MARION\nPICKENS               ST. CLAIR             TUSCALOOSA\nWALKER                WINSTON\n\nTHIS INCLUDES THE CITIES OF ALICEVILLE, BIRMINGHAM, CARROLLTON,\nFAYETTE, GADSDEN, HALEYVILLE, HAMILTON, HOOVER, JASPER, MOODY,\nONEONTA, PELL CITY, SULLIGENT, TUSCALOOSA, AND VERNON.",
+    "instruction": null,
+    "response": "Monitor",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "WCNBMX"
+     ],
+     "WMOidentifier": [
+      "WWUS64 KBMX 061407"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KBMX.TO.A.0717.261206T1407Z-261206T2100Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-06T15:00:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "TOA"
+     ],
+     "NationalWeatherService": [
+      "TOA"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.1a755730b53758462610e28367f4550bb81088da.002.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.1a755730b53758462610e28367f4550bb81088da.002.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.1a755730b53758462610e28367f4550bb81088da.002.1",
+    "areaDesc": "Union, AR; Bienville, LA; Bossier, LA; Caddo, LA; Caldwell, LA; Claiborne, LA; De Soto, LA; Grant, LA; Jackson, LA; La Salle, LA; Lincoln, LA; Natchitoches, LA; Ouachita, LA; Red River, LA; Sabine, LA; Union, LA; Webster, LA; Winn, LA; Angelina, TX; Nacogdoches, TX; Panola, TX; Sabine, TX; San Augustine, TX; Shelby, TX",
+    "geocode": {
+     "SAME": [
+      "005139",
+      "022013",
+      "022015",
+      "022017",
+      "022021",
+      "022027",
+      "022031",
+      "022043",
+      "022049",
+      "022059",
+      "022061",
+      "022069",
+      "022073",
+      "022081",
+      "022085",
+      "022111",
+      "022119",
+      "022127",
+      "048005",
+      "048347",
+      "048365",
+      "048403",
+      "048405",
+      "048419"
+     ],
+     "UGC": [
+      "ARC139",
+      "LAC013",
+      "LAC015",
+      "LAC017",
+      "LAC021",
+      "LAC027",
+      "LAC031",
+      "LAC043",
+      "LAC049",
+      "LAC059",
+      "LAC061",
+      "LAC069",
+      "LAC073",
+      "LAC081",
+      "LAC085",
+      "LAC111",
+      "LAC119",
+      "LAC127",
+      "TXC005",
+      "TXC347",
+      "TXC365",
+      "TXC403",
+      "TXC405",
+      "TXC419"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/ARC139",
+     "https://api.weather.gov/zones/county/LAC013",
+     "https://api.weather.gov/zones/county/LAC015",
+     "https://api.weather.gov/zones/county/LAC017",
+     "https://api.weather.gov/zones/county/LAC021",
+     "https://api.weather.gov/zones/county/LAC027",
+     "https://api.weather.gov/zones/county/LAC031",
+     "https://api.weather.gov/zones/county/LAC043",
+     "https://api.weather.gov/zones/county/LAC049",
+     "https://api.weather.gov/zones/county/LAC059",
+     "https://api.weather.gov/zones/county/LAC061",
+     "https://api.weather.gov/zones/county/LAC069",
+     "https://api.weather.gov/zones/county/LAC073",
+     "https://api.weather.gov/zones/county/LAC081",
+     "https://api.weather.gov/zones/county/LAC085",
+     "https://api.weather.gov/zones/county/LAC111",
+     "https://api.weather.gov/zones/county/LAC119",
+     "https://api.weather.gov/zones/county/LAC127",
+     "https://api.weather.gov/zones/county/TXC005",
+     "https://api.weather.gov/zones/county/TXC347",
+     "https://api.weather.gov/zones/county/TXC365",
+     "https://api.weather.gov/zones/county/TXC403",
+     "https://api.weather.gov/zones/county/TXC405",
+     "https://api.weather.gov/zones/county/TXC419"
+    ],
+    "references": [
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.c4dda00597e30e2320ffec3776b06182ab8cf150.001.2",
+      "identifier": "urn:oid:2.49.0.1.840.0.c4dda00597e30e2320ffec3776b06182ab8cf150.001.2",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-06T00:56:00-06:00"
+     },
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.58e780d773c368f16da86db5dff9f59a494f2d19.002.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.58e780d773c368f16da86db5dff9f59a494f2d19.002.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-06T04:59:00-06:00"
+     },
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.b4c02c212314ae2b71ff4d818285d60daebe1de9.002.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.b4c02c212314ae2b71ff4d818285d60daebe1de9.002.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-06T05:45:00-06:00"
+     }
+    ],
+    "sent": "2026-12-06T07:34:00-06:00",
+    "effective": "2026-12-06T07:34:00-06:00",
+    "onset": "2026-12-06T07:34:00-06:00",
+    "expires": "2026-12-06T10:00:00-06:00",
+    "ends": "2026-12-06T10:00:00-06:00",
+    "status": "Actual",
+    "messageType": "Update",
+    "category": "Met",
+    "severity": "Extreme",
+    "certainty": "Possible",
+    "urgency": "Future",
+    "event": "Tornado Watch",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Shreveport LA",
+    "headline": "Tornado Watch issued December 6 at 7:34AM CST until December 6 at 10:00AM CST by NWS Shreveport LA",
+    "description": "TORNADO WATCH 715, PREVIOUSLY IN EFFECT UNTIL 8 AM CST THIS\nMORNING, IS NOW IN EFFECT UNTIL 10 AM CST THIS MORNING FOR THE\nFOLLOWING AREAS\n\nIN ARKANSAS THIS WATCH INCLUDES 1 COUNTY\n\nIN SOUTH CENTRAL ARKANSAS\n\nUNION\n\nIN LOUISIANA THIS WATCH INCLUDES 17 PARISHES\n\nIN NORTH CENTRAL LOUISIANA\n\nCALDWELL              GRANT                 JACKSON\nLA SALLE              LINCOLN               OUACHITA\nUNION                 WINN\n\nIN NORTHWEST LOUISIANA\n\nBIENVILLE             BOSSIER               CADDO\nCLAIBORNE             DE SOTO               NATCHITOCHES\nRED RIVER             SABINE                WEBSTER\n\nIN TEXAS THIS WATCH INCLUDES 6 COUNTIES\n\nIN NORTHEAST TEXAS\n\nANGELINA              NACOGDOCHES           PANOLA\nSABINE                SAN AUGUSTINE         SHELBY\n\nTHIS INCLUDES THE CITIES OF ARCADIA, BERNICE, BOSSIER CITY,\nCARTHAGE, CENTER, CLARKS, COLFAX, COLUMBIA, COUSHATTA, DRY PRONG,\nEL DORADO, FARMERVILLE, GIBSLAND, GRAYSON, HAYNESVILLE, HEMPHILL,\nHOMER, JENA, JONESBORO, LOGANSPORT, LUFKIN, MANSFIELD, MANY,\nMARTIN, MIDWAY, MINDEN, MONROE, MONTGOMERY, NACOGDOCHES,\nNATCHITOCHES, OLLA, PINELAND, PLEASANT HILL, RINGGOLD, RUSTON,\nSAN AUGUSTINE, SHREVEPORT, SPRINGHILL, STONEWALL, WINNFIELD,\nAND ZWOLLE.",
+    "instruction": null,
+    "response": "Monitor",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "WCNSHV"
+     ],
+     "WMOidentifier": [
+      "WWUS64 KSHV 061334"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.EXT.KSHV.TO.A.0715.000000T0000Z-261206T1600Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-06T10:00:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "TOA"
+     ],
+     "NationalWeatherService": [
+      "TOA"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.818bc9c3b6aecccaf23cce39cbf71bcca4a19318.001.2",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.818bc9c3b6aecccaf23cce39cbf71bcca4a19318.001.2",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.818bc9c3b6aecccaf23cce39cbf71bcca4a19318.001.2",
+    "areaDesc": "Catahoula, LA; Concordia, LA; East Carroll, LA; Franklin, LA; Madison, LA; Tensas, LA; Adams, MS; Carroll, MS; Claiborne, MS; Franklin, MS; Holmes, MS; Humphreys, MS; Issaquena, MS; Jefferson, MS; Montgomery, MS; Sharkey, MS; Warren, MS; Yazoo, MS",
+    "geocode": {
+     "SAME": [
+      "022025",
+      "022029",
+      "022035",
+      "022041",
+      "022065",
+      "022107",
+      "028001",
+      "028015",
+      "028021",
+      "028037",
+      "028051",
+      "028053",
+      "028055",
+      "028063",
+      "028097",
+      "028125",
+      "028149",
+      "028163"
+     ],
+     "UGC": [
+      "LAC025",
+      "LAC029",
+      "LAC035",
+      "LAC041",
+      "LAC065",
+      "LAC107",
+      "MSC001",
+      "MSC015",
+      "MSC021",
+      "MSC037",
+      "MSC051",
+      "MSC053",
+      "MSC055",
+      "MSC063",
+      "MSC097",
+      "MSC125",
+      "MSC149",
+      "MSC163"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/LAC025",
+     "https://api.weather.gov/zones/county/LAC029",
+     "https://api.weather.gov/zones/county/LAC035",
+     "https://api.weather.gov/zones/county/LAC041",
+     "https://api.weather.gov/zones/county/LAC065",
+     "https://api.weather.gov/zones/county/LAC107",
+     "https://api.weather.gov/zones/county/MSC001",
+     "https://api.weather.gov/zones/county/MSC015",
+     "https://api.weather.gov/zones/county/MSC021",
+     "https://api.weather.gov/zones/county/MSC037",
+     "https://api.weather.gov/zones/county/MSC051",
+     "https://api.weather.gov/zones/county/MSC053",
+     "https://api.weather.gov/zones/county/MSC055",
+     "https://api.weather.gov/zones/county/MSC063",
+     "https://api.weather.gov/zones/county/MSC097",
+     "https://api.weather.gov/zones/county/MSC125",
+     "https://api.weather.gov/zones/county/MSC149",
+     "https://api.weather.gov/zones/county/MSC163"
+    ],
+    "references": [],
+    "sent": "2026-12-06T05:57:00-06:00",
+    "effective": "2026-12-06T05:57:00-06:00",
+    "onset": "2026-12-06T05:57:00-06:00",
+    "expires": "2026-12-06T13:00:00-06:00",
+    "ends": "2026-12-06T13:00:00-06:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Extreme",
+    "certainty": "Possible",
+    "urgency": "Future",
+    "event": "Tornado Watch",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Jackson MS",
+    "headline": "Tornado Watch issued December 6 at 5:57AM CST until December 6 at 1:00PM CST by NWS Jackson MS",
+    "description": "THE NATIONAL WEATHER SERVICE HAS ISSUED TORNADO WATCH 716 UNTIL\n1 PM CST THIS AFTERNOON WHICH REPLACES A PORTION OF TORNADO WATCH\n714. THE NEW WATCH IS VALID FOR THE FOLLOWING AREAS\n\nIN LOUISIANA THE NEW WATCH INCLUDES 6 PARISHES\n\nIN NORTHEAST LOUISIANA\n\nCATAHOULA             CONCORDIA             EAST CARROLL\nFRANKLIN              MADISON               TENSAS\n\nIN MISSISSIPPI THE NEW WATCH INCLUDES 12 COUNTIES\n\nIN CENTRAL MISSISSIPPI\n\nHOLMES                HUMPHREYS             YAZOO\n\nIN NORTH CENTRAL MISSISSIPPI\n\nCARROLL               MONTGOMERY\n\nIN SOUTHWEST MISSISSIPPI\n\nADAMS                 CLAIBORNE             FRANKLIN\nJEFFERSON\n\nIN WEST CENTRAL MISSISSIPPI\n\nISSAQUENA             SHARKEY               WARREN\n\nTHIS INCLUDES THE CITIES OF ANGUILLA, BELZONI, BUDE, CARROLLTON,\nDURANT, FAYETTE, FERRIDAY, GOODMAN, HARRISONBURG, ISOLA,\nJONESVILLE, LAKE PROVIDENCE, LEXINGTON, MAYERSVILLE, MEADVILLE,\nNATCHEZ, NEWELLTON, NORTH CARROLLTON, PICKENS, PORT GIBSON,\nROLLING FORK, ROXIE, ST. JOSEPH, TALLULAH, TCHULA, VAIDEN,\nVICKSBURG, VIDALIA, WATERPROOF, WEST FERRIDAY, WINNSBORO, WINONA,\nAND YAZOO CITY.",
+    "instruction": null,
+    "response": "Monitor",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "WCNJAN"
+     ],
+     "WMOidentifier": [
+      "WWUS64 KJAN 061157"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KJAN.TO.A.0716.261206T1157Z-261206T1900Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-06T13:00:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "TOA"
+     ],
+     "NationalWeatherService": [
+      "TOA"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.818bc9c3b6aecccaf23cce39cbf71bcca4a19318.003.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.818bc9c3b6aecccaf23cce39cbf71bcca4a19318.003.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.818bc9c3b6aecccaf23cce39cbf71bcca4a19318.003.1",
+    "areaDesc": "Attala, MS; Choctaw, MS; Clay, MS; Copiah, MS; Hinds, MS; Leake, MS; Lincoln, MS; Lowndes, MS; Madison, MS; Neshoba, MS; Newton, MS; Noxubee, MS; Oktibbeha, MS; Rankin, MS; Scott, MS; Simpson, MS; Smith, MS; Webster, MS; Winston, MS",
+    "geocode": {
+     "SAME": [
+      "028007",
+      "028019",
+      "028025",
+      "028029",
+      "028049",
+      "028079",
+      "028085",
+      "028087",
+      "028089",
+      "028099",
+      "028101",
+      "028103",
+      "028105",
+      "028121",
+      "028123",
+      "028127",
+      "028129",
+      "028155",
+      "028159"
+     ],
+     "UGC": [
+      "MSC007",
+      "MSC019",
+      "MSC025",
+      "MSC029",
+      "MSC049",
+      "MSC079",
+      "MSC085",
+      "MSC087",
+      "MSC089",
+      "MSC099",
+      "MSC101",
+      "MSC103",
+      "MSC105",
+      "MSC121",
+      "MSC123",
+      "MSC127",
+      "MSC129",
+      "MSC155",
+      "MSC159"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/MSC007",
+     "https://api.weather.gov/zones/county/MSC019",
+     "https://api.weather.gov/zones/county/MSC025",
+     "https://api.weather.gov/zones/county/MSC029",
+     "https://api.weather.gov/zones/county/MSC049",
+     "https://api.weather.gov/zones/county/MSC079",
+     "https://api.weather.gov/zones/county/MSC085",
+     "https://api.weather.gov/zones/county/MSC087",
+     "https://api.weather.gov/zones/county/MSC089",
+     "https://api.weather.gov/zones/county/MSC099",
+     "https://api.weather.gov/zones/county/MSC101",
+     "https://api.weather.gov/zones/county/MSC103",
+     "https://api.weather.gov/zones/county/MSC105",
+     "https://api.weather.gov/zones/county/MSC121",
+     "https://api.weather.gov/zones/county/MSC123",
+     "https://api.weather.gov/zones/county/MSC127",
+     "https://api.weather.gov/zones/county/MSC129",
+     "https://api.weather.gov/zones/county/MSC155",
+     "https://api.weather.gov/zones/county/MSC159"
+    ],
+    "references": [],
+    "sent": "2026-12-06T05:57:00-06:00",
+    "effective": "2026-12-06T05:57:00-06:00",
+    "onset": "2026-12-06T05:57:00-06:00",
+    "expires": "2026-12-06T13:00:00-06:00",
+    "ends": "2026-12-06T13:00:00-06:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Extreme",
+    "certainty": "Possible",
+    "urgency": "Future",
+    "event": "Tornado Watch",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Jackson MS",
+    "headline": "Tornado Watch issued December 6 at 5:57AM CST until December 6 at 1:00PM CST by NWS Jackson MS",
+    "description": "THE NATIONAL WEATHER SERVICE HAS ISSUED TORNADO WATCH 716 IN\nEFFECT UNTIL 1 PM CST THIS AFTERNOON FOR THE FOLLOWING AREAS\n\nIN MISSISSIPPI THIS WATCH INCLUDES 19 COUNTIES\n\nIN CENTRAL MISSISSIPPI\n\nATTALA                CHOCTAW               COPIAH\nHINDS                 LEAKE                 MADISON\nRANKIN                SCOTT                 SIMPSON\nSMITH\n\nIN EAST CENTRAL MISSISSIPPI\n\nNESHOBA               NEWTON                NOXUBEE\nWINSTON\n\nIN NORTH CENTRAL MISSISSIPPI\n\nWEBSTER\n\nIN NORTHEAST MISSISSIPPI\n\nCLAY                  LOWNDES               OKTIBBEHA\n\nIN SOUTH CENTRAL MISSISSIPPI\n\nLINCOLN\n\nTHIS INCLUDES THE CITIES OF ACKERMAN, BRANDON, BROOKHAVEN,\nBROOKSVILLE, CANTON, CARTHAGE, COLUMBUS, CONEHATTA,\nCRYSTAL SPRINGS, DECATUR, EUPORA, FOREST, HAZLEHURST, JACKSON,\nKOSCIUSKO, LOUISVILLE, MACON, MADISON, MAGEE, MATHISTON,\nMENDENHALL, MORTON, NEWTON, PEARL, PEARL RIVER, PHILADELPHIA,\nRALEIGH, RICHLAND, RIDGELAND, STARKVILLE, TAYLORSVILLE, UNION,\nWEIR, WESSON, AND WEST POINT.",
+    "instruction": null,
+    "response": "Monitor",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "WCNJAN"
+     ],
+     "WMOidentifier": [
+      "WWUS64 KJAN 061157"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KJAN.TO.A.0716.261206T1157Z-261206T1900Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-06T13:00:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "TOA"
+     ],
+     "NationalWeatherService": [
+      "TOA"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.fa9eafdb21247c6d6dbc92949f15e1557cb094ac.001.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.fa9eafdb21247c6d6dbc92949f15e1557cb094ac.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.fa9eafdb21247c6d6dbc92949f15e1557cb094ac.001.1",
+    "areaDesc": "Avoyelles, LA; Rapides, LA",
+    "geocode": {
+     "SAME": [
+      "022009",
+      "022079"
+     ],
+     "UGC": [
+      "LAC009",
+      "LAC079"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/LAC009",
+     "https://api.weather.gov/zones/county/LAC079"
+    ],
+    "references": [],
+    "sent": "2026-12-06T05:55:00-06:00",
+    "effective": "2026-12-06T05:55:00-06:00",
+    "onset": "2026-12-06T05:55:00-06:00",
+    "expires": "2026-12-06T13:00:00-06:00",
+    "ends": "2026-12-06T13:00:00-06:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Extreme",
+    "certainty": "Possible",
+    "urgency": "Future",
+    "event": "Tornado Watch",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Lake Charles LA",
+    "headline": "Tornado Watch issued December 6 at 5:55AM CST until December 6 at 1:00PM CST by NWS Lake Charles LA",
+    "description": "THE NATIONAL WEATHER SERVICE HAS ISSUED TORNADO WATCH 716 IN\nEFFECT UNTIL 1 PM CST THIS AFTERNOON FOR THE FOLLOWING AREAS\n\nIN LOUISIANA THIS WATCH INCLUDES 2 PARISHES\n\nIN CENTRAL LOUISIANA\n\nAVOYELLES             RAPIDES\n\nTHIS INCLUDES THE CITIES OF ALEXANDRIA, BUNKIE, COTTONPORT,\nEFFIE, MANSURA, MARKSVILLE, PINEVILLE, AND SIMMESPORT.",
+    "instruction": null,
+    "response": "Monitor",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "WCNLCH"
+     ],
+     "WMOidentifier": [
+      "WWUS64 KLCH 061155"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KLCH.TO.A.0716.261206T1155Z-261206T1900Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-06T13:00:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "TOA"
+     ],
+     "NationalWeatherService": [
+      "TOA"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.c61030ddb527a39cd43d288b5c436f96f843381a.002.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.c61030ddb527a39cd43d288b5c436f96f843381a.002.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.c61030ddb527a39cd43d288b5c436f96f843381a.002.1",
+    "areaDesc": "Chickasaw, MS; Monroe, MS",
+    "geocode": {
+     "SAME": [
+      "028017",
+      "028095"
+     ],
+     "UGC": [
+      "MSC017",
+      "MSC095"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/MSC017",
+     "https://api.weather.gov/zones/county/MSC095"
+    ],
+    "references": [],
+    "sent": "2026-12-06T05:53:00-06:00",
+    "effective": "2026-12-06T05:53:00-06:00",
+    "onset": "2026-12-06T05:53:00-06:00",
+    "expires": "2026-12-06T13:00:00-06:00",
+    "ends": "2026-12-06T13:00:00-06:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Extreme",
+    "certainty": "Possible",
+    "urgency": "Future",
+    "event": "Tornado Watch",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Memphis TN",
+    "headline": "Tornado Watch issued December 6 at 5:53AM CST until December 6 at 1:00PM CST by NWS Memphis TN",
+    "description": "THE NATIONAL WEATHER SERVICE HAS ISSUED TORNADO WATCH 716 IN\nEFFECT UNTIL 1 PM CST THIS AFTERNOON FOR THE FOLLOWING AREAS\n\nIN MISSISSIPPI THIS WATCH INCLUDES 2 COUNTIES\n\nIN NORTH MISSISSIPPI\n\nCHICKASAW             MONROE\n\nTHIS INCLUDES THE CITIES OF ABERDEEN, AMORY, HOUSTON,\nAND OKOLONA.",
+    "instruction": null,
+    "response": "Monitor",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "WCNMEG"
+     ],
+     "WMOidentifier": [
+      "WWUS64 KMEG 061153"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KMEG.TO.A.0716.261206T1153Z-261206T1900Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-06T13:00:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "TOA"
+     ],
+     "NationalWeatherService": [
+      "TOA"
+     ]
+    }
+   }
+  }
+ ],
+ "title": "Current watches, warnings, and advisories",
+ "updated": "2026-12-06T15:06:37+00:00"
+}
