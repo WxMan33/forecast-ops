@@ -146,6 +146,12 @@ When SPC issues a tornado or severe thunderstorm watch:
       failed the phone "inside" check on a test-tool limit, now fixed: the point inside the watch also sat inside a Tornado Warning, so
       the phone peek rightly led with the warning (the venue panel still listed "Tornado Watch in effect at the venue"). The inside point
       now avoids active warnings. `docs/threats/live-checks/2026-12-06/LIVE-2026-12-06T1606Z-results.json` (failed run), `…T1608Z-*`.
+      **Passed again 2026-12-06 18:06Z: WW 719** (`TO.A.0719`, TORNADO AL MS 061710Z – 070100Z; `NEW` from Birmingham and Mobile,
+      34 county zones, no polygon): end 01:00Z in NWS, SPC WOU and map; counties 34 = 34; drawn as one outline ("Area drawn from 11
+      counties" in view); venue inside and outside, desktop and phone. The same run's MD check (not a Section 2 step) failed on a
+      test-tool limit: the map service still listed MD 2510 "Active Till 1800 UTC" at 18:06Z and the page rightly showed none active.
+      The outside points also read "NWS warnings not confirmed": the marine Dense Fog (MF.Y) bug, heads-up#76 7461591909.
+      `docs/threats/live-checks/2026-12-06/LIVE-2026-12-06T1806Z-*`.
 - [ ] **Then:** add the saved JSON as a fixture and replace the WOU conversion in the watch tests with it.
 
 ## 3. The NOAA map service with an active MD
