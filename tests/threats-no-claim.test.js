@@ -9,6 +9,7 @@ const src = fs.readFileSync(path.join(__dirname, "..", "assets", "threats.js"), 
 const ALLOWED = {
   // the source-state rule: these only appear as sayNone(...)'s confirmed-clear text, or behind its status check
   '"No severe or thunder area"': "sayNone(",
+  '"No severe or thunderstorm area"': "sayNone(", // the venue's SPC Day 1 row (cleanup pass, heads-up#76)
   '"No severe risk area"': "sayNone(",
   '"No fire weather area at the venue"': "sayNone(",
   '"No excessive rainfall area at the venue."': "sayNone(",
@@ -32,6 +33,7 @@ const ALLOWED = {
   '"No active tropical cyclones in NHC\'s products."': '["current", "empty"].includes(st.kind)',
   '"No active wildfire within 15 miles."': '["current", "empty"].includes(data.state.nifc.kind)',
   '"No WSSI-P outlook published now"': "W.err ||",
+  '"No chance above 0%"': "d.peakPop && d.peakPop.pop ?", // the venue's next-12-hours precipitation row: NWS hourly forecast values, only drawn once the forecast has loaded (not a hazard claim)
   '"No winter outlook in this sample"': "W.err ||",
   '"No significant hazards identified"': "d.unknown.length ?",
   // 7-day outlook quiet lines (dayLead / week headline): only when every source answered and there is no forecast evidence
