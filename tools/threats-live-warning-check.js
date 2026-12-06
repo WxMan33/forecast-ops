@@ -33,7 +33,10 @@ const EVENTS = (process.env.LIVE_EVENTS || "Tornado Warning,Severe Thunderstorm 
 const ALERTS = "https://api.weather.gov/alerts/active?event=" + EVENTS.map(encodeURIComponent).join(",");
 const MDSVC = "https://mapservices.weather.noaa.gov/vector/rest/services/outlooks/spc_mesoscale_discussion/MapServer/0/query?where=1%3D1&outFields=*&f=geojson";
 /* a point inside a polygon, and one just outside it (about 4-8 miles, toward the nearest open side) */
-function insidePoint(g) { const b = T.bbox(g); for (let n = 8; n <= 64; n *= 2) for (let i = 1; i < n; i++) for (let j = 1; j < n; j++) { const q = [b[0] + (b[2] - b[0]) * i / n, b[1] + (b[3] - b[1]) * j / n]; if (T.contains(g, q)) return q; } return null; }
+function insidePoint(g, avoid = []) { const b = T.bbox(g); let any = null; // prefer a point outside every `avoid` polygon (Dec 6 16:06Z: the WW 718 point sat in a Tornado Warning, which rightly leads the phone peek)
+  for (let n = 8; n <= 64; n *= 2) for (let i = 1; i < n; i++) for (let j = 1; j < n; j++) { const q = [b[0] + (b[2] - b[0]) * i / n, b[1] + (b[3] - b[1]) * j / n];
+    if (T.contains(g, q)) { if (!avoid.some((o) => T.contains(o, q))) return q; any = any || q; } }
+  return avoid.length ? null : any; }
 function outsidePoint(g, others = []) { const b = T.bbox(g), c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
   for (const mi of [5, 8, 3, 11]) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, -0.7], [0.7, -0.7], [-0.7, 0.7]]) {
     // walk from the centre outward until outside, then mi further
@@ -161,7 +164,7 @@ const DEV = { desktop: { viewport: { width: 1440, height: 900 } }, phone: { view
     } catch (e) { check(`LIVE WATCH vs SPC: SPC watch pages not compared (${e.message})`, false, { error: e.message }); }
     await ctx.close();
     // the venue: inside the watch area and just outside it, desktop and phone (sheet closed)
-    const wIn = r.geometry ? insidePoint(r.geometry) : null, wOut = r.geometry ? outsidePoint(r.geometry, r.others || []) : null; out.watch.inside = wIn; out.watch.outside = wOut;
+    const wIn = r.geometry ? (insidePoint(r.geometry, warns.map((x) => x.geometry)) || insidePoint(r.geometry)) : null, wOut = r.geometry ? outsidePoint(r.geometry, r.others || []) : null; out.watch.inside = wIn; out.watch.outside = wOut;
     for (const [where, pt] of [["inside", wIn], ["outside", wOut]]) { if (!pt) { check(`LIVE WATCH venue ${where}: no test point (the watch area isn't drawn)`, false, null); continue; }
       for (const [d, o] of Object.entries(DEV)) { const q = `layers=${LAYER}&scope=venue&lat=${pt[1].toFixed(4)}&lon=${pt[0].toFixed(4)}&name=LIVE%20watch%20test%20(${where})&sheet=${d === "phone" ? "peek" : "open"}`;
         const vv = await open(o, q); const t = await vv.p.evaluate(() => ({ brief: (document.querySelector(".px-brief") || {}).innerText || "", peek: [1, 2, 3].map((i) => document.getElementById("txPeek" + i).textContent).join(" | ") }));

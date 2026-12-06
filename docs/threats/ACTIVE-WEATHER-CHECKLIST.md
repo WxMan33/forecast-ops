@@ -140,6 +140,12 @@ When SPC issues a tornado or severe thunderstorm watch:
       **Passed again 2026-12-06 15:06Z: WW 717** (`TO.A.0717`, TORNADO AL 061405Z – 062100Z; `NEW` from Huntsville 11 and Birmingham 11):
       end 21:00Z in NWS, SPC WOU and map; counties 22 = 22; venue inside and outside, desktop and phone. Drawn one area per office.
       `docs/threats/live-checks/2026-12-06/LIVE-2026-12-06T1506Z-*`.
+      **Passed again 2026-12-06 16:09Z: WW 718** (`TO.A.0718`, TORNADO AL GA NC TN 061550Z – 062300Z; `NEW` from six offices:
+      Greenville-Spartanburg 5, Morristown 19, Peachtree City 18, Birmingham 1, Huntsville 3, Nashville 11): end 23:00Z in NWS, SPC WOU
+      and map; counties 57 = 57; venue inside and outside, desktop and phone. Drawn as six areas, one per office. The first run (16:06Z)
+      failed the phone "inside" check on a test-tool limit, now fixed: the point inside the watch also sat inside a Tornado Warning, so
+      the phone peek rightly led with the warning (the venue panel still listed "Tornado Watch in effect at the venue"). The inside point
+      now avoids active warnings. `docs/threats/live-checks/2026-12-06/LIVE-2026-12-06T1606Z-results.json` (failed run), `…T1609Z-*`.
 - [ ] **Then:** add the saved JSON as a fixture and replace the WOU conversion in the watch tests with it.
 
 ## 3. The NOAA map service with an active MD
