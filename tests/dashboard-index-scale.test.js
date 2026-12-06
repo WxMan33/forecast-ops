@@ -5,7 +5,8 @@
 
    Phase 1 runs the real writeDashboard on that volume and checks the index, the readers' inputs and that no
    file outside reports/ changes. Phase 2 adds simulated captures twice a day for a year (and a doubled-source
-   case) through the same projection and the real fitIndex, and checks the file never passes the budget.
+   case) through the same projection and the real fitIndex: the file never passes the budget, daily history is never
+   pruned, and the run fails closed once the newest snapshot plus full daily history no longer fit.
    Writes tests/out/dashboard-scale-data/ and tests/out/dashboard-scale-trimmed.json for tests/verify-dashboard-scale-browser.py. */
 const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path'), zlib = require('zlib'), crypto = require('crypto');
 const D = require('../verify/lib/dashboard'), V = require('../assets/verify-core'), loc = require('../verify/config/locations').CVG;
@@ -73,31 +74,39 @@ try {
   ok(V.matched(idx.hourlyPairs, { members: ['nws', 'gfs_seamless'], captureId: newest }).n === 400, 'tracking panel input still matches');
   ok(V.matched(idx.dailyPairs.map((p) => p), { members: ['nws', 'gfs_seamless'], target: 'tmax_clim', lead: 1 }).n > 0, 'all-history daily input still matches');
   ok(fs.statSync(path.join(dir, 'reports/dashboard/scorecard.json')).size > 0 && Object.keys(idx.historyFiles).every((d) => fs.existsSync(path.join(dir, idx.historyFiles[d]))), 'scorecard and forecast-history files still written');
-  /* for tests/verify-dashboard-scale-browser.py: the whole synthetic data folder, plus a copy of the index trimmed to 30 MB */
+  /* for tests/verify-dashboard-scale-browser.py: the whole synthetic data folder, plus a copy of the index cut to a 30 MB budget */
   const keep = path.join(out, 'dashboard-scale-data'); fs.rmSync(keep, { recursive: true, force: true }); fs.cpSync(dir, keep, { recursive: true });
   const small = JSON.parse(fs.readFileSync(file, 'utf8')); fs.writeFileSync(path.join(out, 'dashboard-scale-trimmed.json'), D.fitIndex(small, 30e6) + '\n');
-  ok(small.trimmed && small.trimmed.hourlySnapshots.length > 0 && small.trimmed.hourlySnapshots.length <= 30 && small.trimmed.dailyRows === 0, 'a 30 MB budget trims only older snapshots (keeping the newest 10) and every daily date');
+  ok(small.trimmed && small.trimmed.snapshots.length > 0 && small.captures.length === 40 - small.trimmed.snapshots.length && small.dailyPairs.length === daily.length, 'a 30 MB budget drops only older snapshots and keeps every daily pair');
 
-  /* ---------- Phase 2: a year of captures through the same projection and the real fitIndex ---------- */
+  /* ---------- Phase 2: captures twice a day for a year, through the same projection and the real fitIndex ----------
+     Daily history is never pruned, so the run must either fit or fail closed (throw before committing). */
   for (const [label, mult] of [['current sources', 1], ['double the sources', 2]]) {
     const base = { ...idx, hourlyPairs: [], dailyPairs: idx.dailyPairs.slice(), trimmed: undefined };
-    let maxSize = 0, firstTrim = null, last = null; const strip = ({ obsMeasured, leadMin, ...p }) => p;
+    let maxSize = 0, firstDrop = null, failAt = null, last = null; const strip = ({ obsMeasured, leadMin, ...p }) => p;
     const hourlyCache = new Map(), startedOf = new Map(); // newest 40 snapshots, fully verified (worst case)
     for (let i = NCAP; i < NCAP + 730; i++) {
       base.dailyPairs.push(...dailyFor(i).map((p) => ({ ...p, id: p.track === 'blend' ? 'blend:' + p.id : p.id })));
       hourlyCache.set(capId(i), hourlyFor(i, mult).map(strip)); startedOf.set(capId(i), new Date(capAt(i).t + 100).toISOString()); if (hourlyCache.size > 40) hourlyCache.delete(hourlyCache.keys().next().value);
-      if ((i - NCAP) % 60 !== 59 && i !== NCAP + 729) continue; // checked every 30 days
+      if ((i - NCAP) % 20 !== 19) continue; // checked every 10 days
       const snap = { ...base, captures: [...hourlyCache.keys()].map((id) => ({ captureId: id, startedAt: startedOf.get(id) })), hourlyPairs: [...hourlyCache.values()].flat(), dailyPairs: base.dailyPairs.slice() };
-      const text = D.fitIndex(snap), sz = Buffer.byteLength(text) + 1; maxSize = Math.max(maxSize, sz);
-      if (snap.trimmed && firstTrim == null) firstTrim = i - NCAP + 1;
-      last = { sz, trimmed: snap.trimmed, days: new Set(snap.dailyPairs.map((p) => p.date)).size, hourlySnaps: new Set(snap.hourlyPairs.map((p) => p.captureId)).size };
+      const nDaily = snap.dailyPairs.length;
+      let text;
+      try { text = D.fitIndex(snap); } catch (e) {
+        const minimal = Buffer.byteLength(JSON.stringify({ ...snap, captures: snap.captures.slice(-1), hourlyPairs: hourlyCache.get(capId(i)) }));
+        ok(/only the newest snapshot and full daily history/.test(e.message) && minimal > D.INDEX_BUDGET_BYTES, `${label}: fails closed only when the newest snapshot plus full daily history no longer fit`);
+        failAt = i - NCAP + 1; break;
+      }
+      const sz = Buffer.byteLength(text) + 1; maxSize = Math.max(maxSize, sz);
+      if (snap.trimmed && firstDrop == null) firstDrop = i - NCAP + 1;
+      last = { at: i - NCAP + 1, sz, listed: snap.captures.length };
       ok(sz <= D.INDEX_BUDGET_BYTES + 1, `${label}: capture ${i - NCAP + 1} fits (${sz})`);
-      ok(snap.hourlyPairs.some((p) => p.captureId === capId(i)), `${label}: newest snapshot always kept`);
-      ok(new Set(snap.hourlyPairs.map((p) => p.captureId)).size >= Math.min(10, hourlyCache.size), `${label}: at least the newest 10 snapshots keep hourly pairs`);
-      ok(new Set(snap.dailyPairs.map((p) => p.date)).size >= 30, `${label}: at least the newest 30 daily dates kept`);
+      ok(snap.dailyPairs.length === nDaily, `${label}: daily history complete at capture ${i - NCAP + 1}`);
+      ok(snap.captures.at(-1).captureId === capId(i) && snap.hourlyPairs.some((p) => p.captureId === capId(i)), `${label}: newest snapshot kept`);
+      ok(snap.captures.every((c) => snap.hourlyPairs.some((p) => p.captureId === c.captureId)), `${label}: every listed snapshot still has its hourly pairs`);
     }
-    console.log(`phase 2 (${label}): 730 more captures; max ${(maxSize / 1e6).toFixed(1)} MB; trimming first needed by capture ${firstTrim} (checked every 60); after a year: ${(last.sz / 1e6).toFixed(1)} MB, ${last.hourlySnaps} hourly snapshots, ${last.days} daily dates shown, ${last.trimmed ? last.trimmed.dailyRows : 0} daily rows trimmed`);
-    ok(maxSize <= D.INDEX_BUDGET_BYTES + 1 && D.INDEX_BUDGET_BYTES <= 100e6 - 20e6, `${label}: at least 20 MB under GitHub's limit throughout`);
+    console.log(`phase 2 (${label}): max ${(maxSize / 1e6).toFixed(1)} MB; oldest snapshots first dropped by capture ${firstDrop}; last fit at capture ${last.at} with ${last.listed} snapshots listed; ${failAt ? `fails closed by capture ${failAt} (about ${Math.round(failAt / 2)} days)` : 'fits all 730 captures'} (checked every 20)`);
+    ok(maxSize <= D.INDEX_BUDGET_BYTES + 1 && D.INDEX_BUDGET_BYTES <= 100e6 - 20e6, `${label}: at least 20 MB under GitHub's limit whenever it writes`);
   }
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 console.log(`ok - ${n} production-size dashboard index checks passed (synthetic data)`);

@@ -7,41 +7,34 @@ const VERSION = "dashboard-v2"; // v2: adds reports/dashboard/scorecard.json (ma
    (heads-up#76: collector run 47608673694 was refused with GH001 on 2026-12-06). It is written compact, its hourly pairs cover only the snapshots it lists
    (the only ones the tracking panel can select), without fields no reader uses, and fitIndex() enforces a byte budget. */
 const INDEX_BUDGET_BYTES = 80000000;
-/* Trim in a fixed, recorded order until the serialized index fits, protecting what the page uses most:
-   1. hourly pairs of the oldest listed snapshots, keeping the newest `hourlyFloor` snapshots;
-   2. daily pairs for the oldest dates, keeping the newest `dailyFloorDays` dates;
-   3. the remaining hourly snapshots except the newest one, then the remaining daily dates, then the newest snapshot.
-   What was trimmed is stated in index.trimmed, so the dashboard never presents a shortened history as complete;
-   the full archive stays in scorecard.json, scores.json and exports/pairs.csv. If even an index without pairs
-   does not fit, it throws (the run fails before committing). Returns the JSON text (one line). */
-function fitIndex(idx, budget = INDEX_BUDGET_BYTES, { hourlyFloor = 10, dailyFloorDays = 30 } = {}) {
+/* If the index is over budget, drop whole snapshots, oldest first: each one's hourly pairs AND its entry in
+   `captures`, so the deployed reader simply lists fewer archived snapshots instead of showing a snapshot whose
+   verification has silently gone. The newest snapshot and ALL daily pairs are never dropped: the deployed page's
+   daily metrics read as all-history and it has no notice for a shortened history, so daily pruning waits for a
+   reader that can disclose it (heads-up#76). If the newest snapshot and full daily history alone exceed the
+   budget, this throws and the run fails before committing, rather than writing a file GitHub would refuse.
+   What was dropped is recorded in index.trimmed. Returns the JSON text (one line). */
+function fitIndex(idx, budget = INDEX_BUDGET_BYTES) {
   idx.trimmed = null;
   let text = JSON.stringify(idx);
   if (Buffer.byteLength(text) <= budget) return text;
-  const snaps = idx.captures.slice().sort((a, b) => String(a.startedAt).localeCompare(String(b.startedAt))).map((c) => c.captureId)
-    .filter((id) => idx.hourlyPairs.some((p) => p.captureId === id));
-  const dates = [...new Set(idx.dailyPairs.map((p) => p.date))].sort();
-  const H = (id) => ({ kind: "hourly", key: id }), Dd = (d) => ({ kind: "daily", key: d });
-  const hs = Math.max(0, snaps.length - hourlyFloor), ds = Math.max(0, dates.length - dailyFloorDays);
-  const order = [...snaps.slice(0, hs).map(H), ...dates.slice(0, ds).map(Dd), ...snaps.slice(hs, -1).map(H), ...dates.slice(ds).map(Dd), ...snaps.slice(-1).map(H)];
-  /* bytes per group, so the plan does not reserialize the whole index for every step; checked exactly below */
-  const size = new Map();
-  for (const p of idx.hourlyPairs) size.set("hourly|" + p.captureId, (size.get("hourly|" + p.captureId) || 0) + Buffer.byteLength(JSON.stringify(p)) + 1);
-  for (const p of idx.dailyPairs) size.set("daily|" + p.date, (size.get("daily|" + p.date) || 0) + Buffer.byteLength(JSON.stringify(p)) + 1);
-  const drop = { hourly: new Set(), daily: new Set() };
-  let over = Buffer.byteLength(text) - budget + 250, i = 0; // + the trimmed record itself
-  const apply = () => {
-    const hourly = idx.hourlyPairs.filter((p) => drop.hourly.has(p.captureId)).length, daily = idx.dailyPairs.filter((p) => drop.daily.has(p.date)).length;
-    const shown = { ...idx, hourlyPairs: idx.hourlyPairs.filter((p) => !drop.hourly.has(p.captureId)), dailyPairs: idx.dailyPairs.filter((p) => !drop.daily.has(p.date)),
-      trimmed: { budgetBytes: budget, hourlyFloor, dailyFloorDays, hourlySnapshots: snaps.filter((id) => drop.hourly.has(id)), hourlyRows: hourly, dailyThrough: dates.filter((d) => drop.daily.has(d)).pop() || null, dailyRows: daily } };
-    return { shown, text: JSON.stringify(shown) };
+  const order = idx.captures.slice().sort((a, b) => String(a.startedAt).localeCompare(String(b.startedAt))).map((c) => c.captureId);
+  const bytes = new Map(idx.captures.map((c) => [c.captureId, Buffer.byteLength(JSON.stringify(c)) + 1]));
+  for (const p of idx.hourlyPairs) bytes.set(p.captureId, (bytes.get(p.captureId) || 0) + Buffer.byteLength(JSON.stringify(p)) + 1);
+  const drop = [], candidates = order.slice(0, -1);
+  let over = Buffer.byteLength(text) - budget + 200, i = 0, shown;
+  while (over > 0 && i < candidates.length) { const id = candidates[i++]; drop.push(id); over -= bytes.get(id) - id.length - 3; }
+  const build = () => {
+    const gone = new Set(drop), hourlyPairs = idx.hourlyPairs.filter((p) => !gone.has(p.captureId));
+    shown = { ...idx, captures: idx.captures.filter((c) => !gone.has(c.captureId)), hourlyPairs,
+      trimmed: { budgetBytes: budget, snapshots: drop.slice(), hourlyRows: idx.hourlyPairs.length - hourlyPairs.length, dailyRows: 0 } };
+    text = JSON.stringify(shown);
   };
-  while (over > 0 && i < order.length) { const g = order[i++]; drop[g.kind].add(g.key); over -= size.get(g.kind + "|" + g.key) - (g.kind === "hourly" ? g.key.length + 3 : 0); }
-  let r = apply();
-  while (Buffer.byteLength(r.text) > budget && i < order.length) { const g = order[i++]; drop[g.kind].add(g.key); r = apply(); }
-  if (Buffer.byteLength(r.text) > budget) throw new Error(`dashboard index is ${Buffer.byteLength(r.text)} bytes without any pairs; budget ${budget}`);
-  Object.assign(idx, { hourlyPairs: r.shown.hourlyPairs, dailyPairs: r.shown.dailyPairs, trimmed: r.shown.trimmed });
-  return r.text;
+  build();
+  while (Buffer.byteLength(text) > budget && i < candidates.length) { drop.push(candidates[i++]); build(); }
+  if (Buffer.byteLength(text) > budget) throw new Error(`dashboard index is ${Buffer.byteLength(text)} bytes with only the newest snapshot and full daily history; budget ${budget}. Daily history is not pruned until the Verify page can disclose it (heads-up#76).`);
+  Object.assign(idx, { captures: shown.captures, hourlyPairs: shown.hourlyPairs, trimmed: shown.trimmed });
+  return text;
 }
 const DAILY = ["tmax_clim", "tmin_clim", "precip_clim"];
 const good = x => typeof x === "number" && Number.isFinite(x);
@@ -115,6 +108,7 @@ function writeDashboard(DATA, loc, res, nowMs = Date.now(), slots = [], opts = {
   const { scorecardPairs, scorecardRows } = writeScorecard(DATA, loc, res, nowMs, slots, labels);
   const index={schema:1,version:VERSION,scorecardFile:"reports/dashboard/scorecard.json",at:U.iso(nowMs),loc,minDates:res.minDates || 30,defaultId,defaultLabel:labels[defaultId] || "Default v2",defaultCaptured,minimumLeadMinutes:TM.MIN_LEAD_MIN,matchToleranceMinutes:TM.MATCH_TOLERANCE_MIN,captures,sourceLabels:labels,observed,historyFiles,dailyPairs,hourlyPairs,pendingDaily:(res.pending || []).filter(p=>DAILY.includes(p.target)),normalizer:res.normVersion,scoreVersion:res.version,missingBundles:U.readJSONL(path.join(DATA,"captures",loc.id+".jsonl")).slice(-40).filter(c=>!captures.some(x=>x.captureId===c.captureId)).map(c=>c.captureId)};
   const text=fitIndex(index, opts.indexBudget || INDEX_BUDGET_BYTES);
+  if(index.trimmed) console.log(`::warning::dashboard index over ${index.trimmed.budgetBytes} bytes: dropped the ${index.trimmed.snapshots.length} oldest archived snapshot(s) from the Verify page; daily history kept in full`);
   fs.writeFileSync(path.join(base,"index.json"), text + "\n");
   return {captures:captures.length,observations:observed.length,history:history.length,dailyPairs:index.dailyPairs.length,hourlyPairs:index.hourlyPairs.length,indexBytes:Buffer.byteLength(text)+1,trimmed:index.trimmed,scorecardPairs,scorecardRows};
 }

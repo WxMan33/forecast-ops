@@ -41,8 +41,8 @@ try {
   /* dry run writes nothing */
   const p = R.plan({ data, base, tars: [a1, a2] });
   eq(sh(data, 'git', 'status', '--porcelain'), '', 'planning writes nothing');
-  eq(p.actions.find((x) => x.rel === 'reports/dashboard/index.json').action, 'skip (derived report)');
-  eq(p.actions.filter((x) => x.rel === 'obs/CVG/2026-12.jsonl').map((x) => x.action), ['append 2 line(s)', 'append 1 line(s), 1 already present']);
+  eq(p.actions.find((x) => x.rel === 'reports/dashboard/index.json').action, 'exclude: derived report, rebuilt by the next scheduled run');
+  eq(p.actions.filter((x) => x.rel === 'obs/CVG/2026-12.jsonl').map((x) => x.action.split(' (')[0]), ['include: append 2 line(s)', 'include: append 1 line(s), 1 already present']);
 
   /* a run that already succeeded after the failures re-collected k1: it must not be duplicated */
   fs.appendFileSync(path.join(data, 'obs/CVG/2026-12.jsonl'), J({ key: 'k1', v: 2 }));
@@ -54,8 +54,8 @@ try {
   eq(fs.readFileSync(path.join(data, 'reports/dashboard/index.json'), 'utf8'), '{"old":1}', 'reports untouched');
   /* running it again is a no-op */
   const p3 = R.plan({ data, base, tars: [a1, a2] });
-  eq(p3.actions.filter((x) => x.action === 'add').length, 0, 'second run adds no files');
-  eq(p3.actions.filter((x) => /^append [1-9]/.test(x.action)).length, 0, 'second run appends nothing');
+  eq(p3.actions.filter((x) => x.action.startsWith('include: add')).length, 0, 'second run adds no files');
+  eq(p3.actions.filter((x) => /^include: append [1-9]/.test(x.action)).length, 0, 'second run appends nothing');
 
   /* fail closed */
   const bad1 = mkTar('bad1', { 'captures/CVG.jsonl': J({ captureId: 'zz' }) });
@@ -106,7 +106,7 @@ try {
   eq(fs.readFileSync(path.join(data2, 'reports/dashboard/index.json'), 'utf8'), '{}', 'the oversized report is not restored');
   const g2 = R.plan(opts);
   eq(g2.actions.pop().action, 'capture 2026-12-05_evening already restored (no duplicate)');
-  eq(g2.actions.filter((x) => x.action === 'add' || /^append [1-9]/.test(x.action)).length, 0, 'a second recovery writes nothing');
+  eq(g2.actions.filter((x) => x.action.startsWith('include: add') || /^include: append [1-9]/.test(x.action)).length, 0, 'a second recovery writes nothing');
   R.apply(data2, g2.state);
   eq(fs.readFileSync(path.join(data2, 'captures/CVG.jsonl'), 'utf8').trim().split('\n').filter((l) => l.includes('2026-12-05_evening')).length, 1, 'still exactly one line after a second recovery');
   throws(() => R.plan({ ...opts, digest: 'sha256:' + '0'.repeat(64) }), /does not match the artifact digest/, 'tampered or wrong artifact refused');
@@ -119,5 +119,24 @@ try {
   const noBundle = artifact('nobundle', nob);
   throws(() => R.plan({ ...opts, tars: [noBundle.zip], digest: noBundle.digest }), /normalized bundle .* is not in the archive/, 'capture without its normalized evidence refused');
   throws(() => R.plan({ ...opts, tars: [art.tar] }), /applies to the artifact zip/);
+
+  /* same capture ID (or TV row) with different content: stop, never pick one silently */
+  const changed = artifact('changed', { ...good, 'captures/CVG.jsonl': prior + JSON.stringify({ ...evening, sources: { nws: { status: 'failed' } } }) + '\n' });
+  throws(() => R.plan({ ...opts, tars: [changed.zip], digest: changed.digest }), /2026-12-05_evening is already present with different content/, 'differing contents for the same capture ID refused');
+  const tvRow = (v) => J({ captureId: '2026-12-05_evening', product: 'wlwt-extended-10day', status: 'ok', days: [{ date: '2026-12-06', hi: v }] });
+  put(data2, 'tv/CVG/2026-12.jsonl', tvRow(40)); sh(data2, 'git', 'add', '-A'); sh(data2, 'git', 'commit', '-qm', 'later run');
+  const tvArt = mkTar('tvart', { 'tv/CVG/2026-12.jsonl': tvRow(41) });
+  throws(() => R.plan({ data: data2, base: base2, tars: [tvArt] }), /wlwt-extended-10day is already present with different content/, 'TV rows keyed by capture and product');
+  /* namespaces: runs/ and climate/ are restored; anything a collector does not write is refused */
+  const ns = mkTar('ns', { 'runs/2026-12.jsonl': J({ at: '2026-12-06T04:35:00Z', code: 'ok' }), 'climate/retrievals/2026-12.jsonl': J({ id: 'oni', sha256: 'aa' }), 'climate/raw/oni/2026-12-06_aa.txt': 'synthetic' });
+  eq(R.plan({ data: data2, base: base2, tars: [ns] }).actions.map((x) => x.action.split(' (')[0]), ['include: append 1 line(s)', 'include: append 1 line(s)', 'include: add']);
+  const odd = mkTar('odd', { '.github/workflows/x.yml': 'on: push' });
+  throws(() => R.plan({ data: data2, base: base2, tars: [odd] }), /outside the namespaces a collector run writes/, 'unknown namespace refused');
+  /* apply only into a clean checkout that contains the base */
+  R.checkDisposable(data2, base2); n++;
+  fs.writeFileSync(path.join(data2, 'stray.txt'), 'x');
+  throws(() => R.checkDisposable(data2, base2), /not clean/, 'untracked files refused'); fs.rmSync(path.join(data2, 'stray.txt'));
+  sh(data, 'git', 'add', '-A'); sh(data, 'git', 'commit', '-qm', 'restored');
+  throws(() => R.checkDisposable(data, base2), /does not contain base/, 'checkout without the base refused');
 } finally { fs.rmSync(root, { recursive: true, force: true }); }
 console.log(`ok - ${n} collector attempt restore checks passed (synthetic data)`);

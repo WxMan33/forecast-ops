@@ -1,8 +1,9 @@
 """Dashboard readers at production size: SYNTHETIC data only, written by tests/dashboard-index-scale.test.js (run it
 first). verify.html is the only reader of reports/dashboard/index.json (assets/verify-ui.js and verify-panels.js).
 This loads that page against the production-sized synthetic data folder through a mocked GitHub API and checks
-that every view built on the index still loads, along with the TV (news) forecasts and the comparison that come
-from other report files; then it swaps in an index trimmed to 30 MB and checks the page says what was left out."""
+that every view handed the index still loads, along with the TV (news) forecasts and the comparison that come
+from other report files; then it swaps in an index cut to a 30 MB budget and checks the page lists only the
+snapshots it still has, with daily metrics unchanged. The page code is forecast-ops main's, as deployed."""
 import json, threading, http.server, functools, os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -52,10 +53,10 @@ with sync_playwright() as p:
     page.get_by_role('button', name='Temperature tracking', exact=True).click(); page.locator('.vchart').wait_for(timeout=60000)
     assert page.locator('#tcap option').count() == 40, page.locator('#tcap option').count()
     assert page.locator('#tcap').input_value() == newest
-    assert 'left out here' not in page.locator('#pane').inner_text()
     # daily verification across all history
     page.get_by_role('button', name='Daily verification', exact=True).click()
     txt = page.locator('#pane').inner_text(); assert 'matched cases' in txt and '0 matched cases' not in txt, txt[-1500:]
+    daily_full = page.locator('#pane .msg', has_text='matched cases').inner_text()
     # forecast history files
     page.get_by_role('button', name='Forecast history', exact=True).click(); page.locator('#hdate').wait_for()
     # TV (news) forecasts come from reports/index.json, unchanged by the fix
@@ -63,13 +64,19 @@ with sync_playwright() as p:
     assert 'WLWT Extended 10 Day Forecast' in page.locator('#tvItems').inner_text()
     # source comparison reads scorecard.json
     page.get_by_role('button', name='Compare sources', exact=True).click(); page.locator('.vcompare').wait_for(timeout=60000)
+    # the other two views handed the index: My Forecast (snapshot list, labels, history files) and Precipitation
+    page.get_by_role('button', name='My Forecast', exact=True).click(); page.get_by_role('button', name='Use this blend', exact=True).wait_for(timeout=60000)
+    page.get_by_role('button', name='Precipitation', exact=True).click(); page.get_by_text('Precipitation verification').first.wait_for(timeout=60000)
     # the trimmed index: the page states what it leaves out, and the newest snapshot still draws
     page.evaluate("localStorage.setItem('scaleIndex', 'trimmed')"); load()
+    # the over-budget index: older snapshots are no longer listed (none shows up half-empty); daily metrics unchanged
+    cut = json.loads(trimmed.read_text()); assert cut['trimmed']['snapshots'] and cut['trimmed']['dailyRows'] == 0
     page.get_by_role('button', name='Temperature tracking', exact=True).click(); page.locator('.vchart').wait_for(timeout=60000)
-    note = page.locator('.vnotice', has_text='left out here').inner_text()
-    assert 'oldest listed snapshot' in note and 'scorecard and CSV export' in note, note
+    assert page.locator('#tcap option').count() == len(cut['captures']) == 40 - len(cut['trimmed']['snapshots'])
     assert page.locator('#tcap').input_value() == newest
+    page.get_by_role('button', name='Daily verification', exact=True).click()
+    assert page.locator('#pane .msg', has_text='matched cases').inner_text() == daily_full, 'daily metrics identical with the cut index'
     assert not errors, errors
     assert not [m for m in missing if m.startswith('reports/dashboard/')], missing
     browser.close()
-print('Dashboard readers at production size: tracking (40 snapshots), daily verification, forecast history, TV forecasts, compare sources, trimmed notice; no page errors (synthetic data)')
+print('Deployed Verify reader at production size: tracking (40 snapshots), daily verification, forecast history, TV forecasts, compare sources, My Forecast, precipitation; over-budget index lists fewer snapshots with identical daily metrics; no page errors (synthetic data)')
