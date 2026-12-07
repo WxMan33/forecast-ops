@@ -29,7 +29,7 @@ const FILE = "file://" + require("path").resolve(process.argv[2] || "docs/threat
   const dj = await Promise.all([p.waitForEvent("download"), p.click("#json")]); const js = JSON.parse(fs.readFileSync(await dj[0].path(), "utf8"));
   ok(js.length === 2 && js.every((r) => r.trials.length === 5 && r.trials.every((t) => t.key && typeof t.ms === "number")), `${tag}: JSON download has both participants, 5 scored trials each`, js.length);
   ok(csv.split("\n").filter(Boolean).length >= 11 && /flood advisory/.test(csv), `${tag}: CSV download has a row per trial and the free text (${csv.split("\n").filter(Boolean).length} lines)`, csv.slice(0, 300));
-  const vs = js.map((r) => r.trials.map((t) => t.variant)); ok(vs.flat().includes("codes") && vs.flat().includes("callouts") && vs.flat().includes("none"), `${tag}: every variant shown across participants 1-2`, vs);
+  const vs = js.map((r) => r.trials.map((t) => t.variant)); ok(vs.flat().includes("fit") && vs.flat().includes("callouts") && vs.flat().includes("none"), `${tag}: every variant shown across participants 1-2`, vs);
   await p.click("#txt"); const txt = await p.inputValue("#txta"); ok(txt === csv, `${tag}: "Show results as text" gives the same CSV as the download`, txt.slice(0, 200));
   ok(net.length === 0, `${tag}: no network requests`, net); ok(errs.length === 0, `${tag}: no page errors`, errs);
   await ctx.close(); }
