@@ -164,6 +164,10 @@ When SPC issues a tornado or severe thunderstorm watch:
       Greenville-Spartanburg (two segments) and Peachtree City (two segments), 125 county zones, no polygon): end 06:00Z in NWS, SPC WOU
       and map; counties 125 = 125; venue inside and outside, desktop and phone. Drawn one area per message (tested: "Area drawn from 45
       counties"). Run with `LIVE_WATCH=TO.A.0721`. `docs/threats/live-checks/2026-12-06/LIVE-2026-12-06T2306Z-*`.
+      **Passed again 2026-12-07 00:07Z: WW 722** (`SV.A.0722`, SEVERE TSTM IN KY OH 070000Z – 070700Z = 2 AM EST; `NEW` from
+      Indianapolis, Wilmington OH, Paducah and Louisville, 95 county zones, no polygon): end 07:00Z in NWS, SPC WOU and map; counties
+      95 = 95; venue inside and outside, desktop and phone. Drawn one area per office (tested: "Area drawn from 29 counties"). Run with
+      `LIVE_WATCH=SV.A.0722`. `docs/threats/live-checks/2026-12-07/LIVE-2026-12-07T0007Z-*`.
 - [ ] **Then:** add the saved JSON as a fixture and replace the WOU conversion in the watch tests with it.
 
 ## 3. The NOAA map service with an active MD
