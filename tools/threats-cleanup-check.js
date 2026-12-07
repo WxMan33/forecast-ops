@@ -153,9 +153,9 @@ async function zoomScene(r, run, tag, shot) {
   const ALERTK = ["warning", "watch", "advisory", "statement"], isAlert = (l) => ALERTK.includes(l.k);
   let sawFull = false;
   for (const z of Z) { const m = await at(z); const al = m.labels.filter(isAlert), full = al.filter((l) => l.f || /\b(Warning|Watch|Advisory|Statement)\b/.test(l.t));
-    if (z >= 9) await shot("z" + String(z).replace(".", "_"));
+    if (z >= 9 || z === Z[0]) await shot("z" + String(z).replace(".", "_")); // the widest view too: national codes
     check(`${tag}: zoom ${z}: no dots; ${al.length} WWA labels (${al.map((l) => l.t).slice(0, 8).join(", ")})`, !m.dots.length, m.dots);
-    if (z < 9) check(`${tag}: zoom ${z}: national/regional labels are codes only`, full.length === 0 && al.every((l) => ALERT_RE.test(String(l.t)) || /^[A-Z]{3}( \d+)?\*?( \(last known\))?$/.test(l.t)), al);
+    if (z < 9) check(`${tag}: zoom ${z}: national/regional labels are codes only`, full.length === 0 && al.every((l) => ALERT_RE.test(String(l.t)) || /^[A-Z]{2,3}( \d+)?\*?( \(last known\))?$/.test(l.t)), al);
     else { if (full.length) sawFull = true;
       check(`${tag}: zoom ${z}: close-zoom labels are full names or codes, never both for one alert`, new Set(al.map((l) => l.id)).size === al.length, al);
       const edge = await f.evaluate(() => { const m = window.__threats.map, c = m.getCanvas(), w = c.clientWidth, out = [];
@@ -203,7 +203,7 @@ async function gaugeScene(r, run, tag, shot) {
   check(`${tag}: a manual Off clears them (${of.length})`, of.length === 0, of);
   check(`${tag}: no page errors`, !r.errs.length, r.errs);
 }
-const ALERT_RE = /^(TOR|SVR|FFW|FLW|FFA|FAY|[A-Z]{3})( \(.+\))?$/;
+const ALERT_RE = /^(TOR|SVR|FFW|FLW|FFA|FA|[A-Z]{2,3})( \(.+\))?$/;
 (async () => {
   const b = await chromium.launch(), runs = [];
   const add = (r) => { if (!ONLY.length || ONLY.includes(r.scene)) runs.push(r); };
@@ -234,7 +234,7 @@ const ALERT_RE = /^(TOR|SVR|FFW|FLW|FFA|FAY|[A-Z]{3})( \(.+\))?$/;
       bars: lp.bars, inBar: lp.inBar, livePreview: lp.livePreview, asOf: lp.asOf, venueInPanel: lp.venueInPanel, address: lp.address, heads: lp.heads, toggles: lp.toggles, btns: lp.btns, status: lp.status, bad: lp.bad, panel: lp.panelText, missing: [...r.miss].slice(0, 20) });
     if (!BEFORE) {
       check(`${tag}: no warning dots`, !nat.dots.length, nat.dots);
-      if (run.scene !== "labels-off") { check(`${tag}: national labels are short codes (${nat.labels.length}, longest ${Math.max(0, ...nat.labels.map((l) => String(l.t).length))})`, nat.labels.length > 0 && nat.labels.every((l) => l.k === "outlook" || ALERT_RE.test(String(l.t)) || /^(MD \d+|[A-Z]{3,5}|ERO [A-Z]+)/.test(String(l.t))), nat.labels.slice(0, 12));
+      if (run.scene !== "labels-off") { check(`${tag}: national labels are short codes (${nat.labels.length}, longest ${Math.max(0, ...nat.labels.map((l) => String(l.t).length))})`, nat.labels.length > 0 && nat.labels.every((l) => l.k === "outlook" || ALERT_RE.test(String(l.t)) || /^(MD \d+|[A-Z]{2,5}|ERO [A-Z]+)/.test(String(l.t))), nat.labels.slice(0, 12));
         check(`${tag}: venue labels present (${reg.labels.map((l) => l.t).join(", ")})`, reg.labels.length > 0 && (run.scene !== "venue" || reg.labels.some((l) => /^TOR/.test(l.t))), reg.labels); }
       else { check(`${tag}: labels off: no alert labels on the map`, !nat.labels.length && !reg.labels.length, [nat.labels.length, reg.labels.length]);
         /* the polygons stay drawn and clickable: a tap inside the TEST Tornado Warning, away from the venue pin, lists it "At this spot" */

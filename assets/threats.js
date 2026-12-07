@@ -902,17 +902,19 @@
   }
   function shade(hex) { if (typeof hex !== "string" || !/^#[0-9a-f]{6}$/i.test(hex)) return "#888888"; const n = parseInt(hex.slice(1), 16), f = 0.62; return "rgb(" + [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v * f)).join(",") + ")"; }
   /* map labels: a short code per NWS alert (heads-up#76 7461172547), spelled out in the legend, the list and the details.
-     The code is NWS's VTEC phenomenon plus W (warning), A (watch), Y (advisory) or S (statement), as in FFW; Tornado, Severe
-     Thunderstorm and Red Flag Warnings as NWS writes them (TOR, SVR, RFW) */
+     Warnings and watches are NWS's VTEC phenomenon plus W (warning) or A (watch), as in FFW; Tornado, Severe Thunderstorm and
+     Red Flag Warnings as NWS writes them (TOR, SVR, RFW). Advisories are the bare two-letter VTEC phenomenon, as in FA for Flood
+     Advisory (heads-up#76 7469203956). The map keys codes by CAP event, so one FA covers areal (FA.Y) and river (FL.Y) Flood
+     Advisories, and no separate AFA is needed. tests/threats-codes.test.js checks the table for collisions */
   const ALERT_CODE = { "Tornado Warning": "TOR", "Severe Thunderstorm Warning": "SVR", "Flash Flood Warning": "FFW", "Tornado Watch": "TOA", "Severe Thunderstorm Watch": "SVA",
-    "Flood Warning": "FLW", "Flood Watch": "FFA", "Flood Advisory": "FAY", "Winter Storm Warning": "WSW", "Winter Storm Watch": "WSA", "Blizzard Warning": "BZW", "Ice Storm Warning": "ISW",
-    "Lake Effect Snow Warning": "LEW", "Winter Weather Advisory": "WWY", "Red Flag Warning": "RFW", "Fire Weather Watch": "FWA", "Hurricane Warning": "HUW", "Hurricane Watch": "HUA",
+    "Flood Warning": "FLW", "Flood Watch": "FFA", "Flood Advisory": "FA", "Winter Storm Warning": "WSW", "Winter Storm Watch": "WSA", "Blizzard Warning": "BZW", "Ice Storm Warning": "ISW",
+    "Lake Effect Snow Warning": "LEW", "Winter Weather Advisory": "WW", "Red Flag Warning": "RFW", "Fire Weather Watch": "FWA", "Hurricane Warning": "HUW", "Hurricane Watch": "HUA",
     "Tropical Storm Warning": "TRW", "Tropical Storm Watch": "TRA", "Storm Surge Warning": "SSW", "Storm Surge Watch": "SSA", "Coastal Flood Warning": "CFW", "Coastal Flood Watch": "CFA",
-    "Coastal Flood Advisory": "CFY", "High Surf Warning": "SUW", "High Surf Advisory": "SUY", "Rip Current Statement": "RPS", "Beach Hazards Statement": "BHS",
-    "Extreme Heat Warning": "XHW", "Extreme Heat Watch": "XHA", "Heat Advisory": "HTY", "Excessive Heat Warning": "EHW", "Excessive Heat Watch": "EHA", "Extreme Cold Warning": "ECW",
-    "Extreme Cold Watch": "ECA", "Cold Weather Advisory": "CWY", "Wind Chill Warning": "WCW", "Wind Chill Watch": "WCA", "Wind Chill Advisory": "WCY", "Freeze Warning": "FZW",
-    "Freeze Watch": "FZA", "Frost Advisory": "FRY", "High Wind Warning": "HWW", "High Wind Watch": "HWA", "Wind Advisory": "WIY", "Extreme Wind Warning": "EWW", "Dust Storm Warning": "DSW",
-    "Blowing Dust Advisory": "DUY", "Lake Wind Advisory": "LWY", "Dense Fog Advisory": "FGY", "Dense Smoke Advisory": "SMY" };
+    "Coastal Flood Advisory": "CF", "High Surf Warning": "SUW", "High Surf Advisory": "SU", "Rip Current Statement": "RPS", "Beach Hazards Statement": "BHS",
+    "Extreme Heat Warning": "XHW", "Extreme Heat Watch": "XHA", "Heat Advisory": "HT", "Excessive Heat Warning": "EHW", "Excessive Heat Watch": "EHA", "Extreme Cold Warning": "ECW",
+    "Extreme Cold Watch": "ECA", "Cold Weather Advisory": "CW", "Wind Chill Warning": "WCW", "Wind Chill Watch": "WCA", "Wind Chill Advisory": "WC", "Freeze Warning": "FZW",
+    "Freeze Watch": "FZA", "Frost Advisory": "FR", "High Wind Warning": "HWW", "High Wind Watch": "HWA", "Wind Advisory": "WI", "Extreme Wind Warning": "EWW", "Dust Storm Warning": "DSW",
+    "Blowing Dust Advisory": "DU", "Lake Wind Advisory": "LW", "Dense Fog Advisory": "FG", "Dense Smoke Advisory": "SM" };
   const alertCode = (p) => ALERT_CODE[p.event] || null;
   /* the full name for a map label at close zoom (watches with their number); the same markers as the code */
   const fullText = (p) => (p.kind === "md" ? "MD " + String(p.title || "").replace(/\D+/g, "") : p.event + (p.kind === "watch" && /\d/.test(p.title || "") ? " " + p.title.replace(/\D+/g, "") : ""))
