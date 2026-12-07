@@ -168,6 +168,9 @@ When SPC issues a tornado or severe thunderstorm watch:
       Indianapolis, Wilmington OH, Paducah and Louisville, 95 county zones, no polygon): end 07:00Z in NWS, SPC WOU and map; counties
       95 = 95; venue inside and outside, desktop and phone. Drawn one area per office (tested: "Area drawn from 29 counties"). Run with
       `LIVE_WATCH=SV.A.0722`. `docs/threats/live-checks/2026-12-07/LIVE-2026-12-07T0007Z-*`.
+      **Passed again 2026-12-07 01:06Z: WW 723** (`TO.A.0723`, TORNADO AL 070015Z – 070400Z = 10 PM CST; Birmingham only, one `NEW`
+      message, 11 county zones, no polygon): end 04:00Z in NWS, SPC WOU and map; counties 11 = 11; one outline for the whole watch,
+      "Area drawn from 11 counties"; venue inside and outside, desktop and phone. `docs/threats/live-checks/2026-12-07/LIVE-2026-12-07T0106Z-*`.
 - [ ] **Then:** add the saved JSON as a fixture and replace the WOU conversion in the watch tests with it.
 
 ## 3. The NOAA map service with an active MD

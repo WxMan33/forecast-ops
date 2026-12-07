@@ -1,0 +1,2887 @@
+{
+ "@context": [
+  "https://geojson.org/geojson-ld/geojson-context.jsonld",
+  {
+   "@version": "1.1",
+   "wx": "https://api.weather.gov/ontology#",
+   "@vocab": "https://api.weather.gov/ontology#"
+  }
+ ],
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.14b663b297780c2fbff41fccdb741ea7ebf5719b.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -87.84,
+       37.68
+      ],
+      [
+       -87.85,
+       37.85
+      ],
+      [
+       -87.68,
+       37.83
+      ],
+      [
+       -87.63,
+       37.83
+      ],
+      [
+       -87.53,
+       37.82
+      ],
+      [
+       -87.5,
+       37.69
+      ],
+      [
+       -87.84,
+       37.68
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.14b663b297780c2fbff41fccdb741ea7ebf5719b.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.14b663b297780c2fbff41fccdb741ea7ebf5719b.001.1",
+    "areaDesc": "Henderson, KY; Union, KY",
+    "geocode": {
+     "SAME": [
+      "021101",
+      "021225"
+     ],
+     "UGC": [
+      "KYC101",
+      "KYC225"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/KYC101",
+     "https://api.weather.gov/zones/county/KYC225"
+    ],
+    "references": [],
+    "sent": "2026-12-06T19:05:00-06:00",
+    "effective": "2026-12-06T19:05:00-06:00",
+    "onset": "2026-12-06T19:05:00-06:00",
+    "expires": "2026-12-06T19:30:00-06:00",
+    "ends": "2026-12-06T19:30:00-06:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Extreme",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Tornado Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Paducah KY",
+    "headline": "Tornado Warning issued December 6 at 7:05PM CST until December 6 at 7:30PM CST by NWS Paducah KY",
+    "description": "TORPAH\n\nThe National Weather Service in Paducah has issued a\n\n* Tornado Warning for...\nSouthwestern Henderson County in northwestern Kentucky...\nEast Central Union County in northwestern Kentucky...\n\n* Until 730 PM CST.\n\n* At 705 PM CST, a severe thunderstorm capable of producing a tornado\nwas located near Corydon, or 6 miles northeast of Breckinridge\nCenter, moving east at 50 mph.\n\nHAZARD...Tornado.\n\nSOURCE...Radar indicated rotation.\n\nIMPACT...Flying debris will be dangerous to those caught without\nshelter. Mobile homes will be damaged or destroyed. Damage\nto roofs, windows and vehicles will occur. Tree damage is\nlikely.\n\n* Locations impacted include...\nHenderson, Corydon and Waverly.",
+    "instruction": "Move to an interior room on the lowest floor of a well-built building\naway from windows. If you are outdoors, in a mobile home, or in a\nvehicle, move to the closest substantial shelter and protect yourself\nfrom flying debris.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "TORPAH"
+     ],
+     "WMOidentifier": [
+      "WFUS53 KPAH 070105"
+     ],
+     "eventMotionDescription": [
+      "2026-12-07T01:05:00-00:00...storm...265DEG...43KT...37.74,-87.78"
+     ],
+     "maxHailSize": [
+      "0.00"
+     ],
+     "tornadoDetection": [
+      "RADAR INDICATED"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KPAH.TO.W.0105.261207T0105Z-261207T0130Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-06T19:30:00-06:00"
+     ],
+     "WEAHandling": [
+      "Imminent Threat"
+     ],
+     "CMAMtext": [
+      "NWS: TORNADO WARNING in this area til 7:30 PM CST. Take shelter now. Check media."
+     ],
+     "CMAMlongtext": [
+      "National Weather Service: TORNADO WARNING in this area until 7:30 PM CST. Take shelter now in a basement or an interior room on the lowest floor of a sturdy building. If you are outdoors, in a mobile home, or in a vehicle, move to the closest substantial shelter and protect yourself from flying debris. Check media."
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "TOR"
+     ],
+     "NationalWeatherService": [
+      "TOW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.3965eb3f14c64e814afacb890145c866851ff485.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -83.38,
+       34.39
+      ],
+      [
+       -83.24,
+       34.62
+      ],
+      [
+       -83.17,
+       34.63
+      ],
+      [
+       -82.84,
+       34.66
+      ],
+      [
+       -82.84,
+       34.65
+      ],
+      [
+       -82.83,
+       34.65
+      ],
+      [
+       -82.85,
+       34.63
+      ],
+      [
+       -82.85,
+       34.62
+      ],
+      [
+       -82.79,
+       34.67
+      ],
+      [
+       -82.74,
+       34.32
+      ],
+      [
+       -83.34,
+       34.26
+      ],
+      [
+       -83.39,
+       34.33
+      ],
+      [
+       -83.38,
+       34.39
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.3965eb3f14c64e814afacb890145c866851ff485.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.3965eb3f14c64e814afacb890145c866851ff485.001.1",
+    "areaDesc": "Franklin, GA; Hart, GA; Stephens, GA; Anderson, SC; Oconee, SC",
+    "geocode": {
+     "SAME": [
+      "013119",
+      "013147",
+      "013257",
+      "045007",
+      "045073"
+     ],
+     "UGC": [
+      "GAC119",
+      "GAC147",
+      "GAC257",
+      "SCC007",
+      "SCC073"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/GAC119",
+     "https://api.weather.gov/zones/county/GAC147",
+     "https://api.weather.gov/zones/county/GAC257",
+     "https://api.weather.gov/zones/county/SCC007",
+     "https://api.weather.gov/zones/county/SCC073"
+    ],
+    "references": [
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.e9852cce4f03b7d30b04658fa078dfbbfbdfa756.001.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.e9852cce4f03b7d30b04658fa078dfbbfbdfa756.001.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-06T19:53:00-05:00"
+     }
+    ],
+    "sent": "2026-12-06T20:04:00-05:00",
+    "effective": "2026-12-06T20:04:00-05:00",
+    "onset": "2026-12-06T20:04:00-05:00",
+    "expires": "2026-12-06T21:00:00-05:00",
+    "ends": "2026-12-06T21:00:00-05:00",
+    "status": "Actual",
+    "messageType": "Update",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Severe Thunderstorm Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Greenville-Spartanburg SC",
+    "headline": "Severe Thunderstorm Warning issued December 6 at 8:04PM EST until December 6 at 9:00PM EST by NWS Greenville-Spartanburg SC",
+    "description": "At 804 PM EST, severe thunderstorms were located along a line\nextending from 10 miles southwest of Walhalla to 7 miles southwest of\nCarnesville, moving northeast at 50 mph.\n\nHAZARD...60 mph wind gusts.\n\nSOURCE...Radar indicated.\n\nIMPACT...Expect damage to trees and power lines.\n\nLocations impacted include...\nHartwell, Carnesville, Royston, Reed Creek, Lavonia, Gumlog, Canon,\nFranklin Springs, Bowersville, and Martin.",
+    "instruction": "A Tornado Watch remains in effect until 100 AM EST for northeastern\nGeorgia...and Upstate South Carolina.\n\nFor your protection move to an interior room on the lowest floor of a\nbuilding.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "SVSGSP"
+     ],
+     "WMOidentifier": [
+      "WWUS52 KGSP 070104"
+     ],
+     "NWSheadline": [
+      "A SEVERE THUNDERSTORM WARNING REMAINS IN EFFECT UNTIL 900 PM EST FOR FRANKLIN...SOUTHEASTERN STEPHENS...HART...SOUTHWESTERN ANDERSON AND SOUTHERN OCONEE COUNTIES"
+     ],
+     "eventMotionDescription": [
+      "2026-12-07T01:04:00-00:00...storm...245DEG...43KT...34.63,-83.14 34.3,-83.33"
+     ],
+     "windThreat": [
+      "RADAR INDICATED"
+     ],
+     "maxWindGust": [
+      "60 MPH"
+     ],
+     "hailThreat": [
+      "RADAR INDICATED"
+     ],
+     "maxHailSize": [
+      "Up to .75"
+     ],
+     "tornadoDetection": [
+      "POSSIBLE"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.CON.KGSP.SV.W.0362.000000T0000Z-261207T0200Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-06T21:00:00-05:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "SVS"
+     ],
+     "NationalWeatherService": [
+      "SVW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.414860b242136e22910b100dbd88cac44120a5f0.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -85.57,
+       32.33
+      ],
+      [
+       -85.55,
+       32.42
+      ],
+      [
+       -85.44,
+       32.47
+      ],
+      [
+       -85.44,
+       32.44
+      ],
+      [
+       -85.43,
+       32.43
+      ],
+      [
+       -85.43,
+       32.36
+      ],
+      [
+       -85.57,
+       32.33
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.414860b242136e22910b100dbd88cac44120a5f0.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.414860b242136e22910b100dbd88cac44120a5f0.001.1",
+    "areaDesc": "Macon, AL",
+    "geocode": {
+     "SAME": [
+      "001087"
+     ],
+     "UGC": [
+      "ALC087"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/ALC087"
+    ],
+    "references": [
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.3c5b8c8e57ddc3e579df43370a7561a128f73a28.001.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.3c5b8c8e57ddc3e579df43370a7561a128f73a28.001.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-06T18:55:00-06:00"
+     }
+    ],
+    "sent": "2026-12-06T19:04:00-06:00",
+    "effective": "2026-12-06T19:04:00-06:00",
+    "onset": "2026-12-06T19:04:00-06:00",
+    "expires": "2026-12-06T19:30:00-06:00",
+    "ends": "2026-12-06T19:30:00-06:00",
+    "status": "Actual",
+    "messageType": "Update",
+    "category": "Met",
+    "severity": "Extreme",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Tornado Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Birmingham AL",
+    "headline": "Tornado Warning issued December 6 at 7:04PM CST until December 6 at 7:30PM CST by NWS Birmingham AL",
+    "description": "At 704 PM CST, a severe thunderstorm capable of producing a tornado\nwas located 5 miles southwest of Society Hill, or 12 miles east of\nTuskegee, moving east at 40 mph.\n\nHAZARD...Tornado.\n\nSOURCE...Radar indicated rotation.\n\nIMPACT...Flying debris will be dangerous to those caught without\nshelter. Mobile homes will be damaged or destroyed. Damage\nto roofs, windows and vehicles will occur. Tree damage is\nlikely.\n\nLocations impacted include...\nSociety Hill.\n\nThis includes US Highway 80 between mile markers 187 and 190.",
+    "instruction": "Move to an interior room on the lowest floor of a well-built building\naway from windows. If you are outdoors, in a mobile home, or in a\nvehicle, move to the closest substantial shelter and protect yourself\nfrom flying debris.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "SVSBMX"
+     ],
+     "WMOidentifier": [
+      "WWUS54 KBMX 070104"
+     ],
+     "NWSheadline": [
+      "TORNADO WARNING REMAINS IN EFFECT UNTIL 730 PM CST FOR EAST CENTRAL MACON COUNTY"
+     ],
+     "eventMotionDescription": [
+      "2026-12-07T00:55:00-00:00...storm...247DEG...36KT...32.35,-85.62"
+     ],
+     "maxHailSize": [
+      "0.00"
+     ],
+     "tornadoDetection": [
+      "RADAR INDICATED"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.CON.KBMX.TO.W.0059.000000T0000Z-261207T0130Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-06T19:30:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "SVS"
+     ],
+     "NationalWeatherService": [
+      "TOW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.1db4ab10a2c47b19446c6d14cc0bf69f8511e53e.002.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -83.17,
+       34.69
+      ],
+      [
+       -83.13,
+       34.79
+      ],
+      [
+       -83.05,
+       34.9
+      ],
+      [
+       -82.91,
+       34.93
+      ],
+      [
+       -82.9,
+       34.81
+      ],
+      [
+       -82.88,
+       34.79
+      ],
+      [
+       -82.9,
+       34.74
+      ],
+      [
+       -82.86,
+       34.73
+      ],
+      [
+       -82.86,
+       34.7
+      ],
+      [
+       -82.85,
+       34.7
+      ],
+      [
+       -82.85,
+       34.66
+      ],
+      [
+       -83.17,
+       34.63
+      ],
+      [
+       -83.17,
+       34.69
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.1db4ab10a2c47b19446c6d14cc0bf69f8511e53e.002.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.1db4ab10a2c47b19446c6d14cc0bf69f8511e53e.002.1",
+    "areaDesc": "Oconee, SC",
+    "geocode": {
+     "SAME": [
+      "045073"
+     ],
+     "UGC": [
+      "SCC073"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/SCC073"
+    ],
+    "references": [
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.45352181fe5c9f114c6928d681826fdd8d1ed17f.001.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.45352181fe5c9f114c6928d681826fdd8d1ed17f.001.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-06T19:29:00-05:00"
+     },
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.6e1a190dff29813e26381d644242cf0b46838af9.002.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.6e1a190dff29813e26381d644242cf0b46838af9.002.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-06T19:42:00-05:00"
+     }
+    ],
+    "sent": "2026-12-06T20:03:00-05:00",
+    "effective": "2026-12-06T20:03:00-05:00",
+    "onset": "2026-12-06T20:03:00-05:00",
+    "expires": "2026-12-06T20:15:00-05:00",
+    "ends": "2026-12-06T20:15:00-05:00",
+    "status": "Actual",
+    "messageType": "Update",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Severe Thunderstorm Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Greenville-Spartanburg SC",
+    "headline": "Severe Thunderstorm Warning issued December 6 at 8:03PM EST until December 6 at 8:15PM EST by NWS Greenville-Spartanburg SC",
+    "description": "At 803 PM EST, a severe thunderstorm was located near Walhalla,\nmoving east at 45 mph.\n\nHAZARD...60 mph wind gusts.\n\nSOURCE...Radar indicated.\n\nIMPACT...Expect damage to trees and power lines.\n\nLocations impacted include...\nSeneca, Walhalla, Westminster, Salem, and Lake Keowee.",
+    "instruction": "A Tornado Watch remains in effect until 100 AM EST for Upstate South\nCarolina.\n\nFor your protection move to an interior room on the lowest floor of a\nbuilding.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "SVSGSP"
+     ],
+     "WMOidentifier": [
+      "WWUS52 KGSP 070103"
+     ],
+     "NWSheadline": [
+      "A SEVERE THUNDERSTORM WARNING REMAINS IN EFFECT UNTIL 815 PM EST FOR EAST CENTRAL OCONEE COUNTY"
+     ],
+     "eventMotionDescription": [
+      "2026-12-07T01:03:00-00:00...storm...259DEG...39KT...34.75,-83.05"
+     ],
+     "windThreat": [
+      "RADAR INDICATED"
+     ],
+     "maxWindGust": [
+      "60 MPH"
+     ],
+     "hailThreat": [
+      "RADAR INDICATED"
+     ],
+     "maxHailSize": [
+      "Up to .75"
+     ],
+     "tornadoDetection": [
+      "POSSIBLE"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.CON.KGSP.SV.W.0361.000000T0000Z-261207T0115Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-06T20:15:00-05:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "SVS"
+     ],
+     "NationalWeatherService": [
+      "SVW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.b0f9e0177d49e2e034603207afdc7385dc9c311b.002.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -84.61,
+       33.71
+      ],
+      [
+       -84.5,
+       33.8
+      ],
+      [
+       -84.49,
+       33.57
+      ],
+      [
+       -84.43,
+       33.27
+      ],
+      [
+       -84.51,
+       33.28
+      ],
+      [
+       -84.52,
+       33.32
+      ],
+      [
+       -84.54,
+       33.34
+      ],
+      [
+       -84.59,
+       33.36
+      ],
+      [
+       -84.61,
+       33.41
+      ],
+      [
+       -84.62,
+       33.49
+      ],
+      [
+       -84.61,
+       33.5
+      ],
+      [
+       -84.62,
+       33.5
+      ],
+      [
+       -84.63,
+       33.55
+      ],
+      [
+       -84.61,
+       33.71
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.b0f9e0177d49e2e034603207afdc7385dc9c311b.002.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.b0f9e0177d49e2e034603207afdc7385dc9c311b.002.1",
+    "areaDesc": "Fayette, GA; Fulton, GA",
+    "geocode": {
+     "SAME": [
+      "013113",
+      "013121"
+     ],
+     "UGC": [
+      "GAC113",
+      "GAC121"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/GAC113",
+     "https://api.weather.gov/zones/county/GAC121"
+    ],
+    "references": [
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.6cfeaa3f293edcb3e90a975113fc010c51bd6c2a.001.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.6cfeaa3f293edcb3e90a975113fc010c51bd6c2a.001.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-06T19:41:00-05:00"
+     }
+    ],
+    "sent": "2026-12-06T20:02:00-05:00",
+    "effective": "2026-12-06T20:02:00-05:00",
+    "onset": "2026-12-06T20:02:00-05:00",
+    "expires": "2026-12-06T20:15:00-05:00",
+    "ends": "2026-12-06T20:15:00-05:00",
+    "status": "Actual",
+    "messageType": "Update",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Severe Thunderstorm Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Peachtree City GA",
+    "headline": "Severe Thunderstorm Warning issued December 6 at 8:02PM EST until December 6 at 8:15PM EST by NWS Peachtree City GA",
+    "description": "At 802 PM EST, severe thunderstorms were located along a line from 5\nmiles southeast of Lithia Springs to over Peachtree City, or along a\nline from 5 miles north of City of South Fulton to 9 miles southwest\nof Fayetteville, moving east at 35 mph.\n\nHAZARD...60 mph wind gusts.\n\nSOURCE...Radar indicated.\n\nIMPACT...Expect damage to roofs, siding, and trees.\n\nLocations impacted include...\nAtlanta, Fayetteville, City of South Fulton, Peachtree City, East\nPoint, Union City, Fairburn, Tyrone, Brooks, Sandy Creek, Sandtown\nand Starrs Mill.",
+    "instruction": "Seek shelter inside a well-built structure and stay away from\nwindows. These storms are capable of producing damaging winds.\n\nTornadoes can develop quickly from severe thunderstorms. Seek shelter\nimmediately in an interior room on the lowest floor of a well-built\nstructure.\n\nIf you see wind damage...hail or flooding...wait until the storm has\npassed...and then call the National Weather Service toll free at 1 8\n6 6 7 6 3 4 4 6 6 or tweet us your report at NWSATLANTA.\n\nA Tornado Watch remains in effect until 100 AM EST for a portion of\nnorth central Georgia.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "SVSFFC"
+     ],
+     "WMOidentifier": [
+      "WWUS52 KFFC 070102"
+     ],
+     "NWSheadline": [
+      "SEVERE THUNDERSTORM WARNING REMAINS IN EFFECT UNTIL 815 PM EST FOR FAYETTE AND SOUTH CENTRAL FULTON COUNTIES"
+     ],
+     "eventMotionDescription": [
+      "2026-12-07T00:41:00-00:00...storm...248DEG...31KT...33.67,-84.8 33.47,-84.79 33.29,-84.77"
+     ],
+     "windThreat": [
+      "RADAR INDICATED"
+     ],
+     "maxWindGust": [
+      "60 MPH"
+     ],
+     "hailThreat": [
+      "RADAR INDICATED"
+     ],
+     "maxHailSize": [
+      "0.00"
+     ],
+     "tornadoDetection": [
+      "POSSIBLE"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.CON.KFFC.SV.W.0369.000000T0000Z-261207T0115Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-06T20:15:00-05:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "SVS"
+     ],
+     "NationalWeatherService": [
+      "SVW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.6459bd1e3a525b776aba4ddfde638b73e6b93a22.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -88.32,
+       37.19
+      ],
+      [
+       -88.27,
+       37.34
+      ],
+      [
+       -88,
+       37.59
+      ],
+      [
+       -87.94,
+       37.42
+      ],
+      [
+       -87.92,
+       37.4
+      ],
+      [
+       -88.15,
+       37.18
+      ],
+      [
+       -88.32,
+       37.19
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.6459bd1e3a525b776aba4ddfde638b73e6b93a22.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.6459bd1e3a525b776aba4ddfde638b73e6b93a22.001.1",
+    "areaDesc": "Hardin, IL; Crittenden, KY; Livingston, KY; Union, KY",
+    "geocode": {
+     "SAME": [
+      "017069",
+      "021055",
+      "021139",
+      "021225"
+     ],
+     "UGC": [
+      "ILC069",
+      "KYC055",
+      "KYC139",
+      "KYC225"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/ILC069",
+     "https://api.weather.gov/zones/county/KYC055",
+     "https://api.weather.gov/zones/county/KYC139",
+     "https://api.weather.gov/zones/county/KYC225"
+    ],
+    "references": [
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.89bb3e99e92543383e3eafddd2725ac214047cd3.001.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.89bb3e99e92543383e3eafddd2725ac214047cd3.001.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-06T18:26:00-06:00"
+     },
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.2d04c934aca8c76fb8dabc4c97e5b03b92892824.002.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.2d04c934aca8c76fb8dabc4c97e5b03b92892824.002.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-06T18:44:00-06:00"
+     },
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.c031a91ebaadd25c3add5f9c8e75a6d406597f37.002.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.c031a91ebaadd25c3add5f9c8e75a6d406597f37.002.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-06T18:53:00-06:00"
+     }
+    ],
+    "sent": "2026-12-06T19:01:00-06:00",
+    "effective": "2026-12-06T19:01:00-06:00",
+    "onset": "2026-12-06T19:01:00-06:00",
+    "expires": "2026-12-06T19:15:00-06:00",
+    "ends": "2026-12-06T19:15:00-06:00",
+    "status": "Actual",
+    "messageType": "Update",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Severe Thunderstorm Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Paducah KY",
+    "headline": "Severe Thunderstorm Warning issued December 6 at 7:01PM CST until December 6 at 7:15PM CST by NWS Paducah KY",
+    "description": "At 701 PM CST, severe thunderstorms were located along a line from 6\nmiles south of Breckinridge Center to 8 miles southwest of Salem,\nmoving east at 50 mph.\n\nHAZARD...60 mph wind gusts and quarter size hail.\n\nSOURCE...Radar indicated.\n\nIMPACT...Hail damage to vehicles is expected. Expect wind damage to\nroofs, siding, and trees.\n\nThis severe thunderstorm will be near...\nSalem, Marion and Sturgis around 705 PM CST.",
+    "instruction": "Seek shelter inside a well-built structure and stay away from\nwindows. These storms are capable of producing damaging winds and\nlarge hail.\n\nTornadoes can develop quickly from severe thunderstorms. Seek shelter\nimmediately in an interior room on the lowest floor of a well-built\nstructure.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "SVSPAH"
+     ],
+     "WMOidentifier": [
+      "WWUS53 KPAH 070101"
+     ],
+     "NWSheadline": [
+      "SEVERE THUNDERSTORM WARNING REMAINS IN EFFECT UNTIL 715 PM CST FOR EAST CENTRAL HARDIN, SOUTH CENTRAL UNION, CRITTENDEN AND EAST CENTRAL LIVINGSTON COUNTIES"
+     ],
+     "eventMotionDescription": [
+      "2026-12-07T00:53:00-00:00...storm...265DEG...43KT...37.59,-88.0 37.34,-88.33 37.16,-88.43"
+     ],
+     "windThreat": [
+      "RADAR INDICATED"
+     ],
+     "maxWindGust": [
+      "60 MPH"
+     ],
+     "hailThreat": [
+      "RADAR INDICATED"
+     ],
+     "maxHailSize": [
+      "1.00"
+     ],
+     "tornadoDetection": [
+      "POSSIBLE"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.CON.KPAH.SV.W.0387.000000T0000Z-261207T0115Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-06T19:15:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "SVS"
+     ],
+     "NationalWeatherService": [
+      "SVW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.bc140a7fbfe64ff22ca9f71777dfc2ef455f4cb8.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -88.01,
+       37.55
+      ],
+      [
+       -88.02,
+       37.64
+      ],
+      [
+       -87.75,
+       37.72
+      ],
+      [
+       -87.75,
+       37.67
+      ],
+      [
+       -87.74,
+       37.65
+      ],
+      [
+       -87.74,
+       37.64
+      ],
+      [
+       -87.73,
+       37.64
+      ],
+      [
+       -87.71,
+       37.53
+      ],
+      [
+       -88,
+       37.54
+      ],
+      [
+       -88,
+       37.55
+      ],
+      [
+       -88.01,
+       37.55
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.bc140a7fbfe64ff22ca9f71777dfc2ef455f4cb8.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.bc140a7fbfe64ff22ca9f71777dfc2ef455f4cb8.001.1",
+    "areaDesc": "Union, KY; Webster, KY",
+    "geocode": {
+     "SAME": [
+      "021225",
+      "021233"
+     ],
+     "UGC": [
+      "KYC225",
+      "KYC233"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/KYC225",
+     "https://api.weather.gov/zones/county/KYC233"
+    ],
+    "references": [],
+    "sent": "2026-12-06T18:57:00-06:00",
+    "effective": "2026-12-06T18:57:00-06:00",
+    "onset": "2026-12-06T18:57:00-06:00",
+    "expires": "2026-12-06T19:30:00-06:00",
+    "ends": "2026-12-06T19:30:00-06:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Extreme",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Tornado Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Paducah KY",
+    "headline": "Tornado Warning issued December 6 at 6:57PM CST until December 6 at 7:30PM CST by NWS Paducah KY",
+    "description": "TORPAH\n\nThe National Weather Service in Paducah has issued a\n\n* Tornado Warning for...\nSoutheastern Union County in northwestern Kentucky...\nNorthwestern Webster County in northwestern Kentucky...\n\n* Until 730 PM CST.\n\n* At 657 PM CST, a severe thunderstorm capable of producing a tornado\nwas located near Sturgis, moving east at 40 mph.\n\nHAZARD...Tornado.\n\nSOURCE...Radar indicated rotation.\n\nIMPACT...Flying debris will be dangerous to those caught without\nshelter. Mobile homes will be damaged or destroyed. Damage\nto roofs, windows and vehicles will occur. Tree damage is\nlikely.\n\n* Locations impacted include...\nSturgis and Breckinridge Center.",
+    "instruction": "Move to an interior room on the lowest floor of a well-built building\naway from windows. If you are outdoors, in a mobile home, or in a\nvehicle, move to the closest substantial shelter and protect yourself\nfrom flying debris.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "TORPAH"
+     ],
+     "WMOidentifier": [
+      "WFUS53 KPAH 070057"
+     ],
+     "eventMotionDescription": [
+      "2026-12-07T00:57:00-00:00...storm...260DEG...33KT...37.59,-87.99"
+     ],
+     "maxHailSize": [
+      "0.00"
+     ],
+     "tornadoDetection": [
+      "RADAR INDICATED"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KPAH.TO.W.0104.261207T0057Z-261207T0130Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-06T19:30:00-06:00"
+     ],
+     "WEAHandling": [
+      "Imminent Threat"
+     ],
+     "CMAMtext": [
+      "NWS: TORNADO WARNING in this area til 7:30 PM CST. Take shelter now. Check media."
+     ],
+     "CMAMlongtext": [
+      "National Weather Service: TORNADO WARNING in this area until 7:30 PM CST. Take shelter now in a basement or an interior room on the lowest floor of a sturdy building. If you are outdoors, in a mobile home, or in a vehicle, move to the closest substantial shelter and protect yourself from flying debris. Check media."
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "TOR"
+     ],
+     "NationalWeatherService": [
+      "TOW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.a66ff0047712ce4eb5f51ed07567c2d42c1cd1e8.001.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.a66ff0047712ce4eb5f51ed07567c2d42c1cd1e8.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.a66ff0047712ce4eb5f51ed07567c2d42c1cd1e8.001.1",
+    "areaDesc": "Bartholomew, IN; Brown, IN; Daviess, IN; Decatur, IN; Jackson, IN; Jennings, IN; Lawrence, IN; Martin, IN",
+    "geocode": {
+     "SAME": [
+      "018005",
+      "018013",
+      "018027",
+      "018031",
+      "018071",
+      "018079",
+      "018093",
+      "018101"
+     ],
+     "UGC": [
+      "INC005",
+      "INC013",
+      "INC027",
+      "INC031",
+      "INC071",
+      "INC079",
+      "INC093",
+      "INC101"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/INC005",
+     "https://api.weather.gov/zones/county/INC013",
+     "https://api.weather.gov/zones/county/INC027",
+     "https://api.weather.gov/zones/county/INC031",
+     "https://api.weather.gov/zones/county/INC071",
+     "https://api.weather.gov/zones/county/INC079",
+     "https://api.weather.gov/zones/county/INC093",
+     "https://api.weather.gov/zones/county/INC101"
+    ],
+    "references": [
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.b1615f03a2565823d57ca24dce691fad45c919b1.001.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.b1615f03a2565823d57ca24dce691fad45c919b1.001.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-06T19:07:00-05:00"
+     }
+    ],
+    "sent": "2026-12-06T19:48:00-05:00",
+    "effective": "2026-12-06T19:48:00-05:00",
+    "onset": "2026-12-06T19:48:00-05:00",
+    "expires": "2026-12-07T02:00:00-05:00",
+    "ends": "2026-12-07T02:00:00-05:00",
+    "status": "Actual",
+    "messageType": "Update",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Possible",
+    "urgency": "Future",
+    "event": "Severe Thunderstorm Watch",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Indianapolis IN",
+    "headline": "Severe Thunderstorm Watch issued December 6 at 7:48PM EST until December 7 at 2:00AM EST by NWS Indianapolis IN",
+    "description": "SEVERE THUNDERSTORM WATCH 722 REMAINS VALID UNTIL 2 AM EST MONDAY\nFOR THE FOLLOWING AREAS\n\nIN INDIANA THIS WATCH INCLUDES 8 COUNTIES\n\nIN CENTRAL INDIANA\n\nBARTHOLOMEW           DECATUR\n\nIN SOUTH CENTRAL INDIANA\n\nBROWN                 JACKSON               LAWRENCE\n\nIN SOUTHEAST INDIANA\n\nJENNINGS\n\nIN SOUTHWEST INDIANA\n\nDAVIESS               MARTIN\n\nTHIS INCLUDES THE CITIES OF BEDFORD, COLUMBUS, GREENSBURG,\nLOOGOOTEE, MITCHELL, NASHVILLE, NORTH VERNON, SEYMOUR, SHOALS,\nAND WASHINGTON.",
+    "instruction": null,
+    "response": "Monitor",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "WCNIND"
+     ],
+     "WMOidentifier": [
+      "WWUS63 KIND 070048"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.CON.KIND.SV.A.0722.000000T0000Z-261207T0700Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-07T02:00:00-05:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "SVA"
+     ],
+     "NationalWeatherService": [
+      "SVA"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.05ef15745e0769dc73506d162e3af2fa674e0d1d.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -82.93,
+       33.56
+      ],
+      [
+       -83.32,
+       33.49
+      ],
+      [
+       -83.37,
+       33.59
+      ],
+      [
+       -83.05,
+       33.75
+      ],
+      [
+       -82.94,
+       33.71
+      ],
+      [
+       -82.93,
+       33.56
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.05ef15745e0769dc73506d162e3af2fa674e0d1d.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.05ef15745e0769dc73506d162e3af2fa674e0d1d.001.1",
+    "areaDesc": "Greene, GA; Morgan, GA; Oglethorpe, GA; Taliaferro, GA",
+    "geocode": {
+     "SAME": [
+      "013133",
+      "013211",
+      "013221",
+      "013265"
+     ],
+     "UGC": [
+      "GAC133",
+      "GAC211",
+      "GAC221",
+      "GAC265"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/GAC133",
+     "https://api.weather.gov/zones/county/GAC211",
+     "https://api.weather.gov/zones/county/GAC221",
+     "https://api.weather.gov/zones/county/GAC265"
+    ],
+    "references": [],
+    "sent": "2026-12-06T19:48:00-05:00",
+    "effective": "2026-12-06T19:48:00-05:00",
+    "onset": "2026-12-06T19:48:00-05:00",
+    "expires": "2026-12-06T20:15:00-05:00",
+    "ends": "2026-12-06T20:15:00-05:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Extreme",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Tornado Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Peachtree City GA",
+    "headline": "Tornado Warning issued December 6 at 7:48PM EST until December 6 at 8:15PM EST by NWS Peachtree City GA",
+    "description": "TORFFC\n\nThe National Weather Service in Peachtree City has issued a\n\n* Tornado Warning for...\nCentral Greene County in east central Georgia...\nNorthwestern Taliaferro County in east central Georgia...\nEast Central Morgan County in north central Georgia...\nSouth Central Oglethorpe County in northeastern Georgia...\n\n* Until 815 PM EST.\n\n* At 748 PM EST, a severe thunderstorm capable of producing a tornado\nwas located near Buckhead, or 6 miles west of Greensboro, moving\neast at 40 mph.\n\nHAZARD...Tornado.\n\nSOURCE...Radar indicated rotation.\n\nIMPACT...Flying debris will be dangerous to those caught without\nshelter. Mobile homes will be damaged or destroyed. Damage\nto roofs, windows and vehicles will occur. Tree damage is\nlikely.\n\n* Locations impacted include...\nGreensboro, Union Point, Woodville, Siloam, Buckhead, Penfield,\nRobinson, Carey, Daniel Springs, Philomath, Swords, Parks Mill and\nCarters Grove.",
+    "instruction": "Move to an interior room on the lowest floor of a well-built building\naway from windows. If you are outdoors, in a mobile home, or in a\nvehicle, move to the closest substantial shelter and protect yourself\nfrom flying debris.\n\nIf you see wind damage...hail or flooding...wait until the storm has\npassed...and then call the National Weather Service toll free at 1 8\n6 6 7 6 3 4 4 6 6 or tweet us your report at NWSATLANTA.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "TORFFC"
+     ],
+     "WMOidentifier": [
+      "WFUS52 KFFC 070048"
+     ],
+     "eventMotionDescription": [
+      "2026-12-07T00:48:00-00:00...storm...248DEG...36KT...33.56,-83.3"
+     ],
+     "maxHailSize": [
+      "0.00"
+     ],
+     "tornadoDetection": [
+      "RADAR INDICATED"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KFFC.TO.W.0048.261207T0048Z-261207T0115Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-06T20:15:00-05:00"
+     ],
+     "WEAHandling": [
+      "Imminent Threat"
+     ],
+     "CMAMtext": [
+      "NWS: TORNADO WARNING in this area til 8:15 PM EST. Take shelter now. Check media."
+     ],
+     "CMAMlongtext": [
+      "National Weather Service: TORNADO WARNING in this area until 8:15 PM EST. Take shelter now in a basement or an interior room on the lowest floor of a sturdy building. If you are outdoors, in a mobile home, or in a vehicle, move to the closest substantial shelter and protect yourself from flying debris. Check media."
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "TOR"
+     ],
+     "NationalWeatherService": [
+      "TOW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.c6b13cd8a8d5b7d66ede797a45bb11e97f107f3d.003.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.c6b13cd8a8d5b7d66ede797a45bb11e97f107f3d.003.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.c6b13cd8a8d5b7d66ede797a45bb11e97f107f3d.003.1",
+    "areaDesc": "Gibson, IN; Pike, IN; Posey, IN; Spencer, IN; Vanderburgh, IN; Warrick, IN; Caldwell, KY; Crittenden, KY; Daviess, KY; Henderson, KY; Hopkins, KY; Livingston, KY; Lyon, KY; McLean, KY; Muhlenberg, KY; Union, KY; Webster, KY",
+    "geocode": {
+     "SAME": [
+      "018051",
+      "018125",
+      "018129",
+      "018147",
+      "018163",
+      "018173",
+      "021033",
+      "021055",
+      "021059",
+      "021101",
+      "021107",
+      "021139",
+      "021143",
+      "021149",
+      "021177",
+      "021225",
+      "021233"
+     ],
+     "UGC": [
+      "INC051",
+      "INC125",
+      "INC129",
+      "INC147",
+      "INC163",
+      "INC173",
+      "KYC033",
+      "KYC055",
+      "KYC059",
+      "KYC101",
+      "KYC107",
+      "KYC139",
+      "KYC143",
+      "KYC149",
+      "KYC177",
+      "KYC225",
+      "KYC233"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/INC051",
+     "https://api.weather.gov/zones/county/INC125",
+     "https://api.weather.gov/zones/county/INC129",
+     "https://api.weather.gov/zones/county/INC147",
+     "https://api.weather.gov/zones/county/INC163",
+     "https://api.weather.gov/zones/county/INC173",
+     "https://api.weather.gov/zones/county/KYC033",
+     "https://api.weather.gov/zones/county/KYC055",
+     "https://api.weather.gov/zones/county/KYC059",
+     "https://api.weather.gov/zones/county/KYC101",
+     "https://api.weather.gov/zones/county/KYC107",
+     "https://api.weather.gov/zones/county/KYC139",
+     "https://api.weather.gov/zones/county/KYC143",
+     "https://api.weather.gov/zones/county/KYC149",
+     "https://api.weather.gov/zones/county/KYC177",
+     "https://api.weather.gov/zones/county/KYC225",
+     "https://api.weather.gov/zones/county/KYC233"
+    ],
+    "references": [
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.08f9ec895077bb0a9a4e51c76bdbce54770e3ae7.001.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.08f9ec895077bb0a9a4e51c76bdbce54770e3ae7.001.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-06T18:06:00-06:00"
+     },
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.7491f5625724f1cddd5562b5e34964328c350083.003.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.7491f5625724f1cddd5562b5e34964328c350083.003.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-06T18:11:00-06:00"
+     }
+    ],
+    "sent": "2026-12-06T18:47:00-06:00",
+    "effective": "2026-12-06T18:47:00-06:00",
+    "onset": "2026-12-06T18:47:00-06:00",
+    "expires": "2026-12-07T01:00:00-06:00",
+    "ends": "2026-12-07T01:00:00-06:00",
+    "status": "Actual",
+    "messageType": "Update",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Possible",
+    "urgency": "Future",
+    "event": "Severe Thunderstorm Watch",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Paducah KY",
+    "headline": "Severe Thunderstorm Watch issued December 6 at 6:47PM CST until December 7 at 1:00AM CST by NWS Paducah KY",
+    "description": "SEVERE THUNDERSTORM WATCH 722 REMAINS VALID UNTIL 1 AM CST /2 AM\nEST/ MONDAY FOR THE FOLLOWING AREAS\n\nIN INDIANA THIS WATCH INCLUDES 6 COUNTIES\n\nIN SOUTHWEST INDIANA\n\nPOSEY\n\nIN SOUTHWEST INDIANA\n\nGIBSON                PIKE                  SPENCER\nVANDERBURGH           WARRICK\n\nIN KENTUCKY THIS WATCH INCLUDES 11 COUNTIES\n\nIN WESTERN KENTUCKY\n\nCALDWELL              CRITTENDEN            DAVIESS\nHENDERSON             HOPKINS               LIVINGSTON\nLYON                  MCLEAN                MUHLENBERG\nUNION                 WEBSTER\n\nTHIS INCLUDES THE CITIES OF BOONVILLE, CALHOUN, DIXON, EDDYVILLE,\nEVANSVILLE, FORT BRANCH, GREENVILLE, HENDERSON, MADISONVILLE,\nMARION, MORGANFIELD, OWENSBORO, PETERSBURG, POSEYVILLE,\nPRINCETON, ROCKPORT, AND SMITHLAND.",
+    "instruction": null,
+    "response": "Monitor",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "WCNPAH"
+     ],
+     "WMOidentifier": [
+      "WWUS63 KPAH 070047"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.CON.KPAH.SV.A.0722.000000T0000Z-261207T0700Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-07T01:00:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "SVA"
+     ],
+     "NationalWeatherService": [
+      "SVA"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.c6b13cd8a8d5b7d66ede797a45bb11e97f107f3d.002.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.c6b13cd8a8d5b7d66ede797a45bb11e97f107f3d.002.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.c6b13cd8a8d5b7d66ede797a45bb11e97f107f3d.002.1",
+    "areaDesc": "Gallatin, IL; Hardin, IL; Massac, IL; Pope, IL; Wabash, IL; White, IL",
+    "geocode": {
+     "SAME": [
+      "017059",
+      "017069",
+      "017127",
+      "017151",
+      "017185",
+      "017193"
+     ],
+     "UGC": [
+      "ILC059",
+      "ILC069",
+      "ILC127",
+      "ILC151",
+      "ILC185",
+      "ILC193"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/ILC059",
+     "https://api.weather.gov/zones/county/ILC069",
+     "https://api.weather.gov/zones/county/ILC127",
+     "https://api.weather.gov/zones/county/ILC151",
+     "https://api.weather.gov/zones/county/ILC185",
+     "https://api.weather.gov/zones/county/ILC193"
+    ],
+    "references": [
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.8775ee339be9be0d557322435db4ddd0e0f160a2.001.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.8775ee339be9be0d557322435db4ddd0e0f160a2.001.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-06T15:50:00-06:00"
+     },
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.08f9ec895077bb0a9a4e51c76bdbce54770e3ae7.002.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.08f9ec895077bb0a9a4e51c76bdbce54770e3ae7.002.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-06T18:06:00-06:00"
+     },
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.7491f5625724f1cddd5562b5e34964328c350083.002.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.7491f5625724f1cddd5562b5e34964328c350083.002.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-06T18:11:00-06:00"
+     }
+    ],
+    "sent": "2026-12-06T18:47:00-06:00",
+    "effective": "2026-12-06T18:47:00-06:00",
+    "onset": "2026-12-06T18:47:00-06:00",
+    "expires": "2026-12-06T21:00:00-06:00",
+    "ends": "2026-12-06T21:00:00-06:00",
+    "status": "Actual",
+    "messageType": "Update",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Possible",
+    "urgency": "Future",
+    "event": "Severe Thunderstorm Watch",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Paducah KY",
+    "headline": "Severe Thunderstorm Watch issued December 6 at 6:47PM CST until December 6 at 9:00PM CST by NWS Paducah KY",
+    "description": "SEVERE THUNDERSTORM WATCH 720 REMAINS VALID UNTIL 9 PM CST THIS\nEVENING FOR THE FOLLOWING AREAS\n\nIN ILLINOIS THIS WATCH INCLUDES 6 COUNTIES\n\nIN SOUTHERN ILLINOIS\n\nGALLATIN              HARDIN                MASSAC\nPOPE                  WABASH                WHITE\n\nTHIS INCLUDES THE CITIES OF CARMI, ELIZABETHTOWN, GOLCONDA,\nMETROPOLIS, MOUNT CARMEL, AND SHAWNEETOWN.",
+    "instruction": null,
+    "response": "Monitor",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "WCNPAH"
+     ],
+     "WMOidentifier": [
+      "WWUS63 KPAH 070047"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.CON.KPAH.SV.A.0720.000000T0000Z-261207T0300Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-06T21:00:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "SVA"
+     ],
+     "NationalWeatherService": [
+      "SVA"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.aa2cd1ace44cc651ffa9dac8af3eda3fea40ebd7.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -88.07,
+       37.87
+      ],
+      [
+       -87.65,
+       37.83
+      ],
+      [
+       -87.53,
+       37.82
+      ],
+      [
+       -87.49,
+       37.65
+      ],
+      [
+       -87.69,
+       37.51
+      ],
+      [
+       -88.12,
+       37.57
+      ],
+      [
+       -88.14,
+       37.59
+      ],
+      [
+       -88.16,
+       37.66
+      ],
+      [
+       -88.12,
+       37.71
+      ],
+      [
+       -88.06,
+       37.74
+      ],
+      [
+       -88.03,
+       37.8
+      ],
+      [
+       -88.04,
+       37.81
+      ],
+      [
+       -88.07,
+       37.8
+      ],
+      [
+       -88.09,
+       37.82
+      ],
+      [
+       -88.08,
+       37.83
+      ],
+      [
+       -88.04,
+       37.82
+      ],
+      [
+       -88.03,
+       37.83
+      ],
+      [
+       -88.03,
+       37.84
+      ],
+      [
+       -88.06,
+       37.85
+      ],
+      [
+       -88.07,
+       37.87
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.aa2cd1ace44cc651ffa9dac8af3eda3fea40ebd7.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.aa2cd1ace44cc651ffa9dac8af3eda3fea40ebd7.001.1",
+    "areaDesc": "Posey, IN; Henderson, KY; Union, KY; Webster, KY",
+    "geocode": {
+     "SAME": [
+      "018129",
+      "021101",
+      "021225",
+      "021233"
+     ],
+     "UGC": [
+      "INC129",
+      "KYC101",
+      "KYC225",
+      "KYC233"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/INC129",
+     "https://api.weather.gov/zones/county/KYC101",
+     "https://api.weather.gov/zones/county/KYC225",
+     "https://api.weather.gov/zones/county/KYC233"
+    ],
+    "references": [],
+    "sent": "2026-12-06T18:42:00-06:00",
+    "effective": "2026-12-06T18:42:00-06:00",
+    "onset": "2026-12-06T18:42:00-06:00",
+    "expires": "2026-12-06T19:30:00-06:00",
+    "ends": "2026-12-06T19:30:00-06:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Severe Thunderstorm Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Paducah KY",
+    "headline": "Severe Thunderstorm Warning issued December 6 at 6:42PM CST until December 6 at 7:30PM CST by NWS Paducah KY",
+    "description": "SVRPAH\n\nThe National Weather Service in Paducah has issued a\n\n* Severe Thunderstorm Warning for...\nSouthwestern Posey County in southwestern Indiana...\nSouthwestern Henderson County in northwestern Kentucky...\nUnion County in northwestern Kentucky...\nNorthwestern Webster County in northwestern Kentucky...\n\n* Until 730 PM CST.\n\n* At 642 PM CST, severe thunderstorms were located along a line from\n8 miles northeast of Ridgway to 8 miles south of Shawneetown,\nmoving east at 45 mph.\n\nHAZARD...60 mph wind gusts and quarter size hail.\n\nSOURCE...Radar indicated.\n\nIMPACT...Hail damage to vehicles is expected. Expect wind damage to\nroofs, siding, and trees.\n\n* This severe thunderstorm will be near...\nUniontown and Morganfield around 655 PM CST.\nBreckinridge Center and Sturgis around 700 PM CST.\nCorydon and Henderson around 715 PM CST.\n\nOther locations impacted by the severe thunderstorm include Waverly.",
+    "instruction": "Seek shelter inside a well-built structure and stay away from\nwindows. These storms are capable of producing damaging winds and\nlarge hail.\n\nTornadoes can develop quickly from severe thunderstorms. Seek shelter\nimmediately in an interior room on the lowest floor of a well-built\nstructure.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "SVRPAH"
+     ],
+     "WMOidentifier": [
+      "WUUS53 KPAH 070042"
+     ],
+     "eventMotionDescription": [
+      "2026-12-07T00:42:00-00:00...storm...276DEG...40KT...37.88,-88.16 37.72,-88.13 37.61,-88.2"
+     ],
+     "windThreat": [
+      "RADAR INDICATED"
+     ],
+     "maxWindGust": [
+      "60 MPH"
+     ],
+     "hailThreat": [
+      "RADAR INDICATED"
+     ],
+     "maxHailSize": [
+      "1.00"
+     ],
+     "tornadoDetection": [
+      "POSSIBLE"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KPAH.SV.W.0388.261207T0042Z-261207T0130Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-06T19:30:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "SVR"
+     ],
+     "NationalWeatherService": [
+      "SVW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.fa9f8e5ade8c04e228d5b3c93fe53a5c00d24296.002.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.fa9f8e5ade8c04e228d5b3c93fe53a5c00d24296.002.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.fa9f8e5ade8c04e228d5b3c93fe53a5c00d24296.002.1",
+    "areaDesc": "Baldwin, GA; Banks, GA; Barrow, GA; Bibb, GA; Bleckley, GA; Butts, GA; Carroll, GA; Chattahoochee, GA; Clarke, GA; Clayton, GA; Cobb, GA; Coweta, GA; Crawford, GA; DeKalb, GA; Dodge, GA; Dooly, GA; Douglas, GA; Fayette, GA; Forsyth, GA; Fulton, GA; Glascock, GA; Greene, GA; Gwinnett, GA; Hall, GA; Hancock, GA; Harris, GA; Heard, GA; Henry, GA; Houston, GA; Jackson, GA; Jasper, GA; Jefferson, GA; Johnson, GA; Jones, GA; Lamar, GA; Laurens, GA; Macon, GA; Madison, GA; Marion, GA; Meriwether, GA; Monroe, GA; Morgan, GA; Muscogee, GA; Newton, GA; Oconee, GA; Oglethorpe, GA; Peach, GA; Pike, GA; Pulaski, GA; Putnam, GA; Rockdale, GA; Schley, GA; Spalding, GA; Stewart, GA; Sumter, GA; Talbot, GA; Taliaferro, GA; Taylor, GA; Troup, GA; Twiggs, GA; Upson, GA; Walton, GA; Warren, GA; Washington, GA; Webster, GA; White, GA; Wilkes, GA; Wilkinson, GA",
+    "geocode": {
+     "SAME": [
+      "013009",
+      "013011",
+      "013013",
+      "013021",
+      "013023",
+      "013035",
+      "013045",
+      "013053",
+      "013059",
+      "013063",
+      "013067",
+      "013077",
+      "013079",
+      "013089",
+      "013091",
+      "013093",
+      "013097",
+      "013113",
+      "013117",
+      "013121",
+      "013125",
+      "013133",
+      "013135",
+      "013139",
+      "013141",
+      "013145",
+      "013149",
+      "013151",
+      "013153",
+      "013157",
+      "013159",
+      "013163",
+      "013167",
+      "013169",
+      "013171",
+      "013175",
+      "013193",
+      "013195",
+      "013197",
+      "013199",
+      "013207",
+      "013211",
+      "013215",
+      "013217",
+      "013219",
+      "013221",
+      "013225",
+      "013231",
+      "013235",
+      "013237",
+      "013247",
+      "013249",
+      "013255",
+      "013259",
+      "013261",
+      "013263",
+      "013265",
+      "013269",
+      "013285",
+      "013289",
+      "013293",
+      "013297",
+      "013301",
+      "013303",
+      "013307",
+      "013311",
+      "013317",
+      "013319"
+     ],
+     "UGC": [
+      "GAC009",
+      "GAC011",
+      "GAC013",
+      "GAC021",
+      "GAC023",
+      "GAC035",
+      "GAC045",
+      "GAC053",
+      "GAC059",
+      "GAC063",
+      "GAC067",
+      "GAC077",
+      "GAC079",
+      "GAC089",
+      "GAC091",
+      "GAC093",
+      "GAC097",
+      "GAC113",
+      "GAC117",
+      "GAC121",
+      "GAC125",
+      "GAC133",
+      "GAC135",
+      "GAC139",
+      "GAC141",
+      "GAC145",
+      "GAC149",
+      "GAC151",
+      "GAC153",
+      "GAC157",
+      "GAC159",
+      "GAC163",
+      "GAC167",
+      "GAC169",
+      "GAC171",
+      "GAC175",
+      "GAC193",
+      "GAC195",
+      "GAC197",
+      "GAC199",
+      "GAC207",
+      "GAC211",
+      "GAC215",
+      "GAC217",
+      "GAC219",
+      "GAC221",
+      "GAC225",
+      "GAC231",
+      "GAC235",
+      "GAC237",
+      "GAC247",
+      "GAC249",
+      "GAC255",
+      "GAC259",
+      "GAC261",
+      "GAC263",
+      "GAC265",
+      "GAC269",
+      "GAC285",
+      "GAC289",
+      "GAC293",
+      "GAC297",
+      "GAC301",
+      "GAC303",
+      "GAC307",
+      "GAC311",
+      "GAC317",
+      "GAC319"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/GAC009",
+     "https://api.weather.gov/zones/county/GAC011",
+     "https://api.weather.gov/zones/county/GAC013",
+     "https://api.weather.gov/zones/county/GAC021",
+     "https://api.weather.gov/zones/county/GAC023",
+     "https://api.weather.gov/zones/county/GAC035",
+     "https://api.weather.gov/zones/county/GAC045",
+     "https://api.weather.gov/zones/county/GAC053",
+     "https://api.weather.gov/zones/county/GAC059",
+     "https://api.weather.gov/zones/county/GAC063",
+     "https://api.weather.gov/zones/county/GAC067",
+     "https://api.weather.gov/zones/county/GAC077",
+     "https://api.weather.gov/zones/county/GAC079",
+     "https://api.weather.gov/zones/county/GAC089",
+     "https://api.weather.gov/zones/county/GAC091",
+     "https://api.weather.gov/zones/county/GAC093",
+     "https://api.weather.gov/zones/county/GAC097",
+     "https://api.weather.gov/zones/county/GAC113",
+     "https://api.weather.gov/zones/county/GAC117",
+     "https://api.weather.gov/zones/county/GAC121",
+     "https://api.weather.gov/zones/county/GAC125",
+     "https://api.weather.gov/zones/county/GAC133",
+     "https://api.weather.gov/zones/county/GAC135",
+     "https://api.weather.gov/zones/county/GAC139",
+     "https://api.weather.gov/zones/county/GAC141",
+     "https://api.weather.gov/zones/county/GAC145",
+     "https://api.weather.gov/zones/county/GAC149",
+     "https://api.weather.gov/zones/county/GAC151",
+     "https://api.weather.gov/zones/county/GAC153",
+     "https://api.weather.gov/zones/county/GAC157",
+     "https://api.weather.gov/zones/county/GAC159",
+     "https://api.weather.gov/zones/county/GAC163",
+     "https://api.weather.gov/zones/county/GAC167",
+     "https://api.weather.gov/zones/county/GAC169",
+     "https://api.weather.gov/zones/county/GAC171",
+     "https://api.weather.gov/zones/county/GAC175",
+     "https://api.weather.gov/zones/county/GAC193",
+     "https://api.weather.gov/zones/county/GAC195",
+     "https://api.weather.gov/zones/county/GAC197",
+     "https://api.weather.gov/zones/county/GAC199",
+     "https://api.weather.gov/zones/county/GAC207",
+     "https://api.weather.gov/zones/county/GAC211",
+     "https://api.weather.gov/zones/county/GAC215",
+     "https://api.weather.gov/zones/county/GAC217",
+     "https://api.weather.gov/zones/county/GAC219",
+     "https://api.weather.gov/zones/county/GAC221",
+     "https://api.weather.gov/zones/county/GAC225",
+     "https://api.weather.gov/zones/county/GAC231",
+     "https://api.weather.gov/zones/county/GAC235",
+     "https://api.weather.gov/zones/county/GAC237",
+     "https://api.weather.gov/zones/county/GAC247",
+     "https://api.weather.gov/zones/county/GAC249",
+     "https://api.weather.gov/zones/county/GAC255",
+     "https://api.weather.gov/zones/county/GAC259",
+     "https://api.weather.gov/zones/county/GAC261",
+     "https://api.weather.gov/zones/county/GAC263",
+     "https://api.weather.gov/zones/county/GAC265",
+     "https://api.weather.gov/zones/county/GAC269",
+     "https://api.weather.gov/zones/county/GAC285",
+     "https://api.weather.gov/zones/county/GAC289",
+     "https://api.weather.gov/zones/county/GAC293",
+     "https://api.weather.gov/zones/county/GAC297",
+     "https://api.weather.gov/zones/county/GAC301",
+     "https://api.weather.gov/zones/county/GAC303",
+     "https://api.weather.gov/zones/county/GAC307",
+     "https://api.weather.gov/zones/county/GAC311",
+     "https://api.weather.gov/zones/county/GAC317",
+     "https://api.weather.gov/zones/county/GAC319"
+    ],
+    "references": [
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.5bc6d3a5af0648a15c4d65dfd0e04885655705e4.001.2",
+      "identifier": "urn:oid:2.49.0.1.840.0.5bc6d3a5af0648a15c4d65dfd0e04885655705e4.001.2",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-06T17:43:00-05:00"
+     },
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.5bc6d3a5af0648a15c4d65dfd0e04885655705e4.003.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.5bc6d3a5af0648a15c4d65dfd0e04885655705e4.003.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-06T17:43:00-05:00"
+     }
+    ],
+    "sent": "2026-12-06T19:35:00-05:00",
+    "effective": "2026-12-06T19:35:00-05:00",
+    "onset": "2026-12-06T19:35:00-05:00",
+    "expires": "2026-12-07T01:00:00-05:00",
+    "ends": "2026-12-07T01:00:00-05:00",
+    "status": "Actual",
+    "messageType": "Update",
+    "category": "Met",
+    "severity": "Extreme",
+    "certainty": "Possible",
+    "urgency": "Future",
+    "event": "Tornado Watch",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Peachtree City GA",
+    "headline": "Tornado Watch issued December 6 at 7:35PM EST until December 7 at 1:00AM EST by NWS Peachtree City GA",
+    "description": "TORNADO WATCH 721 REMAINS VALID UNTIL 1 AM EST MONDAY FOR THE\nFOLLOWING AREAS\n\nIN GEORGIA THIS WATCH INCLUDES 68 COUNTIES\n\nIN CENTRAL GEORGIA\n\nBALDWIN               BIBB                  BLECKLEY\nBUTTS                 CRAWFORD              DODGE\nDOOLY                 HOUSTON               JASPER\nJONES                 LAURENS               MONROE\nPEACH                 PULASKI               PUTNAM\nTWIGGS                WILKINSON\n\nIN EAST CENTRAL GEORGIA\n\nGLASCOCK              GREENE                HANCOCK\nJEFFERSON             JOHNSON               TALIAFERRO\nWARREN                WASHINGTON            WILKES\n\nIN NORTH CENTRAL GEORGIA\n\nBARROW                CLAYTON               COBB\nDEKALB                DOUGLAS               FAYETTE\nFORSYTH               FULTON                GWINNETT\nHALL                  HENRY                 MORGAN\nNEWTON                ROCKDALE              WALTON\n\nIN NORTHEAST GEORGIA\n\nBANKS                 CLARKE                JACKSON\nMADISON               OCONEE                OGLETHORPE\nWHITE\n\nIN NORTHWEST GEORGIA\n\nCARROLL\n\nIN WEST CENTRAL GEORGIA\n\nCHATTAHOOCHEE         COWETA                HARRIS\nHEARD                 LAMAR                 MACON\nMARION                MERIWETHER            MUSCOGEE\nPIKE                  SCHLEY                SPALDING\nSTEWART               SUMTER                TALBOT\nTAYLOR                TROUP                 UPSON\nWEBSTER\n\nTHIS INCLUDES THE CITIES OF AMERICUS, ATLANTA, BARNESVILLE,\nBUENA VISTA, BUTLER, CARROLLTON, CLEVELAND, COCHRAN, COLUMBUS,\nCOMER, COMMERCE, CONYERS, COVINGTON, CRAWFORD, CRAWFORDVILLE,\nCUMMING, DECATUR, DOUGLASVILLE, DUBLIN, EASTMAN, EATONTON,\nELLAVILLE, FORSYTH, FORT BENNING, FORT VALLEY, FRANKLIN,\nGAINESVILLE, GIBSON, GRAY, GREENSBORO, GRIFFIN, HAWKINSVILLE,\nHOMER, JACKSON, JEFFERSONVILLE, LAWRENCEVILLE, LOUISVILLE, MACON,\nMADISON, MANCHESTER, MARIETTA, MILLEDGEVILLE, MONROE, MONTEZUMA,\nMONTICELLO, NEWNAN, PEACHTREE CITY, PINE MOUNTAIN, PRESTON,\nRICHLAND, RIVERDALE, ROBERTA, SANDERSVILLE, SPARTA, STOCKBRIDGE,\nTALBOTTON, THOMASTON, TOOMSBORO, VIENNA, WARNER ROBINS,\nWARRENTON, WASHINGTON, WATKINSVILLE, WEST POINT, WINDER,\nWINTERVILLE, WRIGHTSVILLE, AND ZEBULON.",
+    "instruction": null,
+    "response": "Monitor",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "WCNFFC"
+     ],
+     "WMOidentifier": [
+      "WWUS62 KFFC 070035"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.CON.KFFC.TO.A.0721.000000T0000Z-261207T0600Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-07T01:00:00-05:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "TOA"
+     ],
+     "NationalWeatherService": [
+      "TOA"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.ac876078f259aac6bf06e5b3dac1615569bfd9b2.002.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.ac876078f259aac6bf06e5b3dac1615569bfd9b2.002.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.ac876078f259aac6bf06e5b3dac1615569bfd9b2.002.1",
+    "areaDesc": "Elbert, GA; Franklin, GA; Habersham, GA; Hart, GA; Rabun, GA; Stephens, GA; Cabarrus, NC; Cleveland, NC; Gaston, NC; Henderson, NC; Jackson, NC; Lincoln, NC; Macon, NC; Mecklenburg, NC; Polk, NC; Rutherford, NC; Transylvania, NC; Union, NC; Abbeville, SC; Anderson, SC; Cherokee, SC; Chester, SC; Greenville, SC; Greenwood, SC; Laurens, SC; Oconee, SC; Pickens, SC; Spartanburg, SC; Union, SC; York, SC",
+    "geocode": {
+     "SAME": [
+      "013105",
+      "013119",
+      "013137",
+      "013147",
+      "013241",
+      "013257",
+      "037025",
+      "037045",
+      "037071",
+      "037089",
+      "037099",
+      "037109",
+      "037113",
+      "037119",
+      "037149",
+      "037161",
+      "037175",
+      "037179",
+      "045001",
+      "045007",
+      "045021",
+      "045023",
+      "045045",
+      "045047",
+      "045059",
+      "045073",
+      "045077",
+      "045083",
+      "045087",
+      "045091"
+     ],
+     "UGC": [
+      "GAC105",
+      "GAC119",
+      "GAC137",
+      "GAC147",
+      "GAC241",
+      "GAC257",
+      "NCC025",
+      "NCC045",
+      "NCC071",
+      "NCC089",
+      "NCC099",
+      "NCC109",
+      "NCC113",
+      "NCC119",
+      "NCC149",
+      "NCC161",
+      "NCC175",
+      "NCC179",
+      "SCC001",
+      "SCC007",
+      "SCC021",
+      "SCC023",
+      "SCC045",
+      "SCC047",
+      "SCC059",
+      "SCC073",
+      "SCC077",
+      "SCC083",
+      "SCC087",
+      "SCC091"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/GAC105",
+     "https://api.weather.gov/zones/county/GAC119",
+     "https://api.weather.gov/zones/county/GAC137",
+     "https://api.weather.gov/zones/county/GAC147",
+     "https://api.weather.gov/zones/county/GAC241",
+     "https://api.weather.gov/zones/county/GAC257",
+     "https://api.weather.gov/zones/county/NCC025",
+     "https://api.weather.gov/zones/county/NCC045",
+     "https://api.weather.gov/zones/county/NCC071",
+     "https://api.weather.gov/zones/county/NCC089",
+     "https://api.weather.gov/zones/county/NCC099",
+     "https://api.weather.gov/zones/county/NCC109",
+     "https://api.weather.gov/zones/county/NCC113",
+     "https://api.weather.gov/zones/county/NCC119",
+     "https://api.weather.gov/zones/county/NCC149",
+     "https://api.weather.gov/zones/county/NCC161",
+     "https://api.weather.gov/zones/county/NCC175",
+     "https://api.weather.gov/zones/county/NCC179",
+     "https://api.weather.gov/zones/county/SCC001",
+     "https://api.weather.gov/zones/county/SCC007",
+     "https://api.weather.gov/zones/county/SCC021",
+     "https://api.weather.gov/zones/county/SCC023",
+     "https://api.weather.gov/zones/county/SCC045",
+     "https://api.weather.gov/zones/county/SCC047",
+     "https://api.weather.gov/zones/county/SCC059",
+     "https://api.weather.gov/zones/county/SCC073",
+     "https://api.weather.gov/zones/county/SCC077",
+     "https://api.weather.gov/zones/county/SCC083",
+     "https://api.weather.gov/zones/county/SCC087",
+     "https://api.weather.gov/zones/county/SCC091"
+    ],
+    "references": [
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.45a5d6dd2549f30e33b0701beec6aa26b9f460bf.001.2",
+      "identifier": "urn:oid:2.49.0.1.840.0.45a5d6dd2549f30e33b0701beec6aa26b9f460bf.001.2",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-06T17:44:00-05:00"
+     },
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.45a5d6dd2549f30e33b0701beec6aa26b9f460bf.003.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.45a5d6dd2549f30e33b0701beec6aa26b9f460bf.003.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-06T17:44:00-05:00"
+     }
+    ],
+    "sent": "2026-12-06T19:20:00-05:00",
+    "effective": "2026-12-06T19:20:00-05:00",
+    "onset": "2026-12-06T19:20:00-05:00",
+    "expires": "2026-12-07T01:00:00-05:00",
+    "ends": "2026-12-07T01:00:00-05:00",
+    "status": "Actual",
+    "messageType": "Update",
+    "category": "Met",
+    "severity": "Extreme",
+    "certainty": "Possible",
+    "urgency": "Future",
+    "event": "Tornado Watch",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Greenville-Spartanburg SC",
+    "headline": "Tornado Watch issued December 6 at 7:20PM EST until December 7 at 1:00AM EST by NWS Greenville-Spartanburg SC",
+    "description": "TORNADO WATCH 721 REMAINS VALID UNTIL 1 AM EST MONDAY FOR THE\nFOLLOWING AREAS\n\nIN GEORGIA THIS WATCH INCLUDES 6 COUNTIES\n\nIN NORTHEAST GEORGIA\n\nELBERT                FRANKLIN              HABERSHAM\nHART                  RABUN                 STEPHENS\n\nIN NORTH CAROLINA THIS WATCH INCLUDES 12 COUNTIES\n\nIN PIEDMONT NORTH CAROLINA\n\nCABARRUS              CLEVELAND             GASTON\nLINCOLN               MECKLENBURG           UNION NC\n\nIN WESTERN NORTH CAROLINA\n\nHENDERSON             JACKSON               MACON\nPOLK                  RUTHERFORD            TRANSYLVANIA\n\nIN SOUTH CAROLINA THIS WATCH INCLUDES 12 COUNTIES\n\nIN UPSTATE SOUTH CAROLINA\n\nABBEVILLE             ANDERSON              CHEROKEE\nCHESTER               GREENVILLE            GREENWOOD\nLAURENS               OCONEE                PICKENS\nSPARTANBURG           UNION SC              YORK\n\nTHIS INCLUDES THE CITIES OF ABBEVILLE, ANDERSON, BALDWIN, BEREA,\nBLACKSTOCK, BOYDVILLE, BREVARD, CALHOUN FALLS, CANON, CATAWBA,\nCEDAR MOUNTAIN, CHARLOTTE, CHESTER, CLARKESVILLE, CLAYTON,\nCLEMSON, CLINTON, COLUMBUS, CONCORD, CORNELIA, CORNWELL, CROUSE,\nCULLOWHEE, DACUSVILLE, DANA, DEMOREST, EASLEY, EAST FLAT ROCK,\nELBERTON, ETOWAH, FLETCHER, FOREST CITY, FORK SHOALS, FORTSONIA,\nFRANKLIN, FRANKLIN SPRINGS, GAFFNEY, GASTONIA, GREAT FALLS,\nGREENVILLE, GREER, GUMLOG, HARTWELL, HENDERSONVILLE, HIGHLANDS,\nHOLLYWOOD, HUNTERSVILLE, INDIAN TRAIL, KANNAPOLIS,\nKINGS MOUNTAIN, KYLE, LAURENS, LAVONIA, LINCOLNTON, LITTLE RIVER,\nMATTHEWS, MAULDIN, MIDDLETON, MILL SPRING, MONARCH MILLS, MONROE,\nMOUNTAIN CITY, MOUNTAIN REST, NINETY SIX, NUBERG, OAKWAY,\nPINE MOUNTAIN, RAINBOW SPRINGS, REED CREEK, ROCK HILL, ROYSTON,\nRUCKERSVILLE, RUTHERFORDTON, SALUDA, SENECA, SHELBY,\nSIMPSONVILLE, SPARTANBURG, SPINDALE, SYLVA, TAYLORS, TOCCOA,\nTRINITY, TRYON, TUCKASEGEE, TUXEDO, UNION, WALHALLA, WARE SHOALS,\nWEDDINGTON, AND WESTMINSTER.",
+    "instruction": null,
+    "response": "Monitor",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "WCNGSP"
+     ],
+     "WMOidentifier": [
+      "WWUS62 KGSP 070020"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.CON.KGSP.TO.A.0721.000000T0000Z-261207T0600Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-07T01:00:00-05:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "TOA"
+     ],
+     "NationalWeatherService": [
+      "TOA"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.ac876078f259aac6bf06e5b3dac1615569bfd9b2.001.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.ac876078f259aac6bf06e5b3dac1615569bfd9b2.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.ac876078f259aac6bf06e5b3dac1615569bfd9b2.001.1",
+    "areaDesc": "Burke, NC; Catawba, NC",
+    "geocode": {
+     "SAME": [
+      "037023",
+      "037035"
+     ],
+     "UGC": [
+      "NCC023",
+      "NCC035"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/NCC023",
+     "https://api.weather.gov/zones/county/NCC035"
+    ],
+    "references": [],
+    "sent": "2026-12-06T19:20:00-05:00",
+    "effective": "2026-12-06T19:20:00-05:00",
+    "onset": "2026-12-06T19:20:00-05:00",
+    "expires": "2026-12-07T01:00:00-05:00",
+    "ends": "2026-12-07T01:00:00-05:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Extreme",
+    "certainty": "Possible",
+    "urgency": "Future",
+    "event": "Tornado Watch",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Greenville-Spartanburg SC",
+    "headline": "Tornado Watch issued December 6 at 7:20PM EST until December 7 at 1:00AM EST by NWS Greenville-Spartanburg SC",
+    "description": "THE NATIONAL WEATHER SERVICE HAS EXTENDED TORNADO WATCH 721 TO\nINCLUDE THE FOLLOWING AREAS UNTIL 1 AM EST MONDAY\n\nIN NORTH CAROLINA THIS WATCH INCLUDES 2 COUNTIES\n\nIN PIEDMONT NORTH CAROLINA\n\nCATAWBA\n\nIN WESTERN NORTH CAROLINA\n\nBURKE\n\nTHIS INCLUDES THE CITIES OF HICKORY, MORGANTON, NEWTON,\nPLEASANT GROVE, ST. STEPHENS, AND VALDESE.",
+    "instruction": null,
+    "response": "Monitor",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "WCNGSP"
+     ],
+     "WMOidentifier": [
+      "WWUS62 KGSP 070020"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.EXA.KGSP.TO.A.0721.000000T0000Z-261207T0600Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-07T01:00:00-05:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "TOA"
+     ],
+     "NationalWeatherService": [
+      "TOA"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.7184a129568bc9349e7b73b5a044c5acb356e6cb.001.2",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.7184a129568bc9349e7b73b5a044c5acb356e6cb.001.2",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.7184a129568bc9349e7b73b5a044c5acb356e6cb.001.2",
+    "areaDesc": "Barbour, AL; Bullock, AL; Chambers, AL; Elmore, AL; Lee, AL; Lowndes, AL; Macon, AL; Montgomery, AL; Pike, AL; Russell, AL; Tallapoosa, AL",
+    "geocode": {
+     "SAME": [
+      "001005",
+      "001011",
+      "001017",
+      "001051",
+      "001081",
+      "001085",
+      "001087",
+      "001101",
+      "001109",
+      "001113",
+      "001123"
+     ],
+     "UGC": [
+      "ALC005",
+      "ALC011",
+      "ALC017",
+      "ALC051",
+      "ALC081",
+      "ALC085",
+      "ALC087",
+      "ALC101",
+      "ALC109",
+      "ALC113",
+      "ALC123"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/ALC005",
+     "https://api.weather.gov/zones/county/ALC011",
+     "https://api.weather.gov/zones/county/ALC017",
+     "https://api.weather.gov/zones/county/ALC051",
+     "https://api.weather.gov/zones/county/ALC081",
+     "https://api.weather.gov/zones/county/ALC085",
+     "https://api.weather.gov/zones/county/ALC087",
+     "https://api.weather.gov/zones/county/ALC101",
+     "https://api.weather.gov/zones/county/ALC109",
+     "https://api.weather.gov/zones/county/ALC113",
+     "https://api.weather.gov/zones/county/ALC123"
+    ],
+    "references": [],
+    "sent": "2026-12-06T18:16:00-06:00",
+    "effective": "2026-12-06T18:16:00-06:00",
+    "onset": "2026-12-06T18:16:00-06:00",
+    "expires": "2026-12-06T22:00:00-06:00",
+    "ends": "2026-12-06T22:00:00-06:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Extreme",
+    "certainty": "Possible",
+    "urgency": "Future",
+    "event": "Tornado Watch",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Birmingham AL",
+    "headline": "Tornado Watch issued December 6 at 6:16PM CST until December 6 at 10:00PM CST by NWS Birmingham AL",
+    "description": "THE NATIONAL WEATHER SERVICE HAS ISSUED TORNADO WATCH 723 UNTIL\n10 PM CST THIS EVENING WHICH REPLACES A PORTION OF TORNADO WATCH\n719. THE NEW WATCH IS VALID FOR THE FOLLOWING AREAS\n\nIN ALABAMA THE NEW WATCH INCLUDES 11 COUNTIES\n\nIN CENTRAL ALABAMA\n\nBARBOUR               BULLOCK               CHAMBERS\nELMORE                LEE                   LOWNDES\nMACON                 MONTGOMERY            PIKE\nRUSSELL               TALLAPOOSA\n\nTHIS INCLUDES THE CITIES OF ALEXANDER CITY, AUBURN, EUFAULA,\nFORT DEPOSIT, LANETT, LOWNDESBORO, MILLBROOK, MONTGOMERY,\nOPELIKA, PHENIX CITY, TROY, TUSKEGEE, UNION SPRINGS, VALLEY,\nAND WETUMPKA.",
+    "instruction": null,
+    "response": "Monitor",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "WCNBMX"
+     ],
+     "WMOidentifier": [
+      "WWUS64 KBMX 070016"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KBMX.TO.A.0723.261207T0016Z-261207T0400Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-06T22:00:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "TOA"
+     ],
+     "NationalWeatherService": [
+      "TOA"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.9124c5ffe289fb1f4902094251da664444a527de.001.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.9124c5ffe289fb1f4902094251da664444a527de.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.9124c5ffe289fb1f4902094251da664444a527de.001.1",
+    "areaDesc": "Dearborn, IN; Fayette, IN; Franklin, IN; Ohio, IN; Ripley, IN; Switzerland, IN; Union, IN; Boone, KY; Bracken, KY; Campbell, KY; Carroll, KY; Gallatin, KY; Grant, KY; Kenton, KY; Mason, KY; Owen, KY; Pendleton, KY; Robertson, KY; Adams, OH; Brown, OH; Butler, OH; Champaign, OH; Clark, OH; Clermont, OH; Clinton, OH; Fairfield, OH; Fayette, OH; Franklin, OH; Greene, OH; Hamilton, OH; Highland, OH; Hocking, OH; Licking, OH; Madison, OH; Miami, OH; Montgomery, OH; Pickaway, OH; Pike, OH; Preble, OH; Ross, OH; Warren, OH",
+    "geocode": {
+     "SAME": [
+      "018029",
+      "018041",
+      "018047",
+      "018115",
+      "018137",
+      "018155",
+      "018161",
+      "021015",
+      "021023",
+      "021037",
+      "021041",
+      "021077",
+      "021081",
+      "021117",
+      "021161",
+      "021187",
+      "021191",
+      "021201",
+      "039001",
+      "039015",
+      "039017",
+      "039021",
+      "039023",
+      "039025",
+      "039027",
+      "039045",
+      "039047",
+      "039049",
+      "039057",
+      "039061",
+      "039071",
+      "039073",
+      "039089",
+      "039097",
+      "039109",
+      "039113",
+      "039129",
+      "039131",
+      "039135",
+      "039141",
+      "039165"
+     ],
+     "UGC": [
+      "INC029",
+      "INC041",
+      "INC047",
+      "INC115",
+      "INC137",
+      "INC155",
+      "INC161",
+      "KYC015",
+      "KYC023",
+      "KYC037",
+      "KYC041",
+      "KYC077",
+      "KYC081",
+      "KYC117",
+      "KYC161",
+      "KYC187",
+      "KYC191",
+      "KYC201",
+      "OHC001",
+      "OHC015",
+      "OHC017",
+      "OHC021",
+      "OHC023",
+      "OHC025",
+      "OHC027",
+      "OHC045",
+      "OHC047",
+      "OHC049",
+      "OHC057",
+      "OHC061",
+      "OHC071",
+      "OHC073",
+      "OHC089",
+      "OHC097",
+      "OHC109",
+      "OHC113",
+      "OHC129",
+      "OHC131",
+      "OHC135",
+      "OHC141",
+      "OHC165"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/INC029",
+     "https://api.weather.gov/zones/county/INC041",
+     "https://api.weather.gov/zones/county/INC047",
+     "https://api.weather.gov/zones/county/INC115",
+     "https://api.weather.gov/zones/county/INC137",
+     "https://api.weather.gov/zones/county/INC155",
+     "https://api.weather.gov/zones/county/INC161",
+     "https://api.weather.gov/zones/county/KYC015",
+     "https://api.weather.gov/zones/county/KYC023",
+     "https://api.weather.gov/zones/county/KYC037",
+     "https://api.weather.gov/zones/county/KYC041",
+     "https://api.weather.gov/zones/county/KYC077",
+     "https://api.weather.gov/zones/county/KYC081",
+     "https://api.weather.gov/zones/county/KYC117",
+     "https://api.weather.gov/zones/county/KYC161",
+     "https://api.weather.gov/zones/county/KYC187",
+     "https://api.weather.gov/zones/county/KYC191",
+     "https://api.weather.gov/zones/county/KYC201",
+     "https://api.weather.gov/zones/county/OHC001",
+     "https://api.weather.gov/zones/county/OHC015",
+     "https://api.weather.gov/zones/county/OHC017",
+     "https://api.weather.gov/zones/county/OHC021",
+     "https://api.weather.gov/zones/county/OHC023",
+     "https://api.weather.gov/zones/county/OHC025",
+     "https://api.weather.gov/zones/county/OHC027",
+     "https://api.weather.gov/zones/county/OHC045",
+     "https://api.weather.gov/zones/county/OHC047",
+     "https://api.weather.gov/zones/county/OHC049",
+     "https://api.weather.gov/zones/county/OHC057",
+     "https://api.weather.gov/zones/county/OHC061",
+     "https://api.weather.gov/zones/county/OHC071",
+     "https://api.weather.gov/zones/county/OHC073",
+     "https://api.weather.gov/zones/county/OHC089",
+     "https://api.weather.gov/zones/county/OHC097",
+     "https://api.weather.gov/zones/county/OHC109",
+     "https://api.weather.gov/zones/county/OHC113",
+     "https://api.weather.gov/zones/county/OHC129",
+     "https://api.weather.gov/zones/county/OHC131",
+     "https://api.weather.gov/zones/county/OHC135",
+     "https://api.weather.gov/zones/county/OHC141",
+     "https://api.weather.gov/zones/county/OHC165"
+    ],
+    "references": [],
+    "sent": "2026-12-06T19:07:00-05:00",
+    "effective": "2026-12-06T19:07:00-05:00",
+    "onset": "2026-12-06T19:07:00-05:00",
+    "expires": "2026-12-07T02:00:00-05:00",
+    "ends": "2026-12-07T02:00:00-05:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Possible",
+    "urgency": "Future",
+    "event": "Severe Thunderstorm Watch",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Wilmington OH",
+    "headline": "Severe Thunderstorm Watch issued December 6 at 7:07PM EST until December 7 at 2:00AM EST by NWS Wilmington OH",
+    "description": "THE NATIONAL WEATHER SERVICE HAS ISSUED SEVERE THUNDERSTORM WATCH\n722 IN EFFECT UNTIL 2 AM EST MONDAY FOR THE FOLLOWING AREAS\n\nIN INDIANA THIS WATCH INCLUDES 7 COUNTIES\n\nIN EAST CENTRAL INDIANA\n\nFAYETTE               UNION\n\nIN SOUTHEAST INDIANA\n\nDEARBORN              FRANKLIN              OHIO\nRIPLEY                SWITZERLAND\n\nIN KENTUCKY THIS WATCH INCLUDES 11 COUNTIES\n\nIN NORTHERN KENTUCKY\n\nBOONE                 BRACKEN               CAMPBELL\nCARROLL               GALLATIN              GRANT\nKENTON                MASON                 OWEN\nPENDLETON             ROBERTSON\n\nIN OHIO THIS WATCH INCLUDES 23 COUNTIES\n\nIN CENTRAL OHIO\n\nFAIRFIELD             FAYETTE               FRANKLIN\nHOCKING               LICKING               MADISON\nPICKAWAY\n\nIN SOUTH CENTRAL OHIO\n\nADAMS                 HIGHLAND              PIKE\nROSS\n\nIN SOUTHWEST OHIO\n\nBROWN                 BUTLER                CLERMONT\nCLINTON               HAMILTON              WARREN\n\nIN WEST CENTRAL OHIO\n\nCHAMPAIGN             CLARK                 GREENE\nMIAMI                 MONTGOMERY            PREBLE\n\nTHIS INCLUDES THE CITIES OF ABERDEEN, ALEXANDRIA, AUGUSTA,\nAURORA, BATESVILLE, BEAVERCREEK, BELLEVUE, BLANCHESTER, BRIGHT,\nBROOKSVILLE, BROOKVILLE, BURLINGTON, BUTLER, CAMDEN, CARROLLTON,\nCHILLICOTHE, CIRCLEVILLE, CONNERSVILLE, COVINGTON, CRITTENDEN,\nDAY HEIGHTS, DAYTON, DILLSBORO, DOWNTOWN CINCINNATI,\nDOWNTOWN COLUMBUS, DOWNTOWN DAYTON, DRY RIDGE, EATON, ERLANGER,\nFAIRBORN, FAIRFIELD, FALMOUTH, FLORENCE, FORT THOMAS, FRANKLIN,\nGEORGETOWN, GREENDALE, GREENFIELD, HAMILTON, HIDDEN VALLEY,\nHIGHLAND HEIGHTS, HILLSBORO, INDEPENDENCE, KETTERING, LANCASTER,\nLANDEN, LAWRENCEBURG, LEBANON, LIBERTY, LOGAN, LONDON,\nMANCHESTER, MASON, MAYSVILLE, MIDDLETOWN, MILAN, MILFORD,\nMOUNT CARMEL, MOUNT OLIVET, MOUNT ORAB, MOUNT REPOSE, MULBERRY,\nNEWARK, NEWPORT, OAKBROOK, OSGOOD, OWENTON, OXFORD, PEEBLES,\nPICKERINGTON, PIKE LAKE, PIKETON, PIQUA, PLAIN CITY, RIPLEY,\nRISING SUN, SEAMAN, SPRINGBORO, SPRINGFIELD, SUMMERSIDE,\nTIPP CITY, TROY, URBANA, VERSAILLES, VEVAY, WARSAW,\nWASHINGTON COURT HOUSE, WAVERLY, WEST COLLEGE CORNER,\nWEST JEFFERSON, WEST UNION, WILLIAMSTOWN, WILMINGTON, WINCHESTER,\nWITHAMSVILLE, AND XENIA.",
+    "instruction": null,
+    "response": "Monitor",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "WCNILN"
+     ],
+     "WMOidentifier": [
+      "WWUS61 KILN 070007"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KILN.SV.A.0722.261207T0007Z-261207T0700Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-07T02:00:00-05:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "SVA"
+     ],
+     "NationalWeatherService": [
+      "SVA"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.3ba7d6557038332f9a5ec5328361717284ab3c5e.001.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.3ba7d6557038332f9a5ec5328361717284ab3c5e.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.3ba7d6557038332f9a5ec5328361717284ab3c5e.001.1",
+    "areaDesc": "Clark, IN; Crawford, IN; Dubois, IN; Floyd, IN; Harrison, IN; Jefferson, IN; Orange, IN; Perry, IN; Scott, IN; Washington, IN; Anderson, KY; Breckinridge, KY; Bullitt, KY; Franklin, KY; Grayson, KY; Hancock, KY; Hardin, KY; Harrison, KY; Henry, KY; Jefferson, KY; Larue, KY; Meade, KY; Nelson, KY; Ohio, KY; Oldham, KY; Scott, KY; Shelby, KY; Spencer, KY; Trimble, KY",
+    "geocode": {
+     "SAME": [
+      "018019",
+      "018025",
+      "018037",
+      "018043",
+      "018061",
+      "018077",
+      "018117",
+      "018123",
+      "018143",
+      "018175",
+      "021005",
+      "021027",
+      "021029",
+      "021073",
+      "021085",
+      "021091",
+      "021093",
+      "021097",
+      "021103",
+      "021111",
+      "021123",
+      "021163",
+      "021179",
+      "021183",
+      "021185",
+      "021209",
+      "021211",
+      "021215",
+      "021223"
+     ],
+     "UGC": [
+      "INC019",
+      "INC025",
+      "INC037",
+      "INC043",
+      "INC061",
+      "INC077",
+      "INC117",
+      "INC123",
+      "INC143",
+      "INC175",
+      "KYC005",
+      "KYC027",
+      "KYC029",
+      "KYC073",
+      "KYC085",
+      "KYC091",
+      "KYC093",
+      "KYC097",
+      "KYC103",
+      "KYC111",
+      "KYC123",
+      "KYC163",
+      "KYC179",
+      "KYC183",
+      "KYC185",
+      "KYC209",
+      "KYC211",
+      "KYC215",
+      "KYC223"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/INC019",
+     "https://api.weather.gov/zones/county/INC025",
+     "https://api.weather.gov/zones/county/INC037",
+     "https://api.weather.gov/zones/county/INC043",
+     "https://api.weather.gov/zones/county/INC061",
+     "https://api.weather.gov/zones/county/INC077",
+     "https://api.weather.gov/zones/county/INC117",
+     "https://api.weather.gov/zones/county/INC123",
+     "https://api.weather.gov/zones/county/INC143",
+     "https://api.weather.gov/zones/county/INC175",
+     "https://api.weather.gov/zones/county/KYC005",
+     "https://api.weather.gov/zones/county/KYC027",
+     "https://api.weather.gov/zones/county/KYC029",
+     "https://api.weather.gov/zones/county/KYC073",
+     "https://api.weather.gov/zones/county/KYC085",
+     "https://api.weather.gov/zones/county/KYC091",
+     "https://api.weather.gov/zones/county/KYC093",
+     "https://api.weather.gov/zones/county/KYC097",
+     "https://api.weather.gov/zones/county/KYC103",
+     "https://api.weather.gov/zones/county/KYC111",
+     "https://api.weather.gov/zones/county/KYC123",
+     "https://api.weather.gov/zones/county/KYC163",
+     "https://api.weather.gov/zones/county/KYC179",
+     "https://api.weather.gov/zones/county/KYC183",
+     "https://api.weather.gov/zones/county/KYC185",
+     "https://api.weather.gov/zones/county/KYC209",
+     "https://api.weather.gov/zones/county/KYC211",
+     "https://api.weather.gov/zones/county/KYC215",
+     "https://api.weather.gov/zones/county/KYC223"
+    ],
+    "references": [],
+    "sent": "2026-12-06T19:03:00-05:00",
+    "effective": "2026-12-06T19:03:00-05:00",
+    "onset": "2026-12-06T19:03:00-05:00",
+    "expires": "2026-12-07T02:00:00-05:00",
+    "ends": "2026-12-07T02:00:00-05:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Possible",
+    "urgency": "Future",
+    "event": "Severe Thunderstorm Watch",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Louisville KY",
+    "headline": "Severe Thunderstorm Watch issued December 6 at 7:03PM EST until December 7 at 2:00AM EST by NWS Louisville KY",
+    "description": "THE NATIONAL WEATHER SERVICE HAS ISSUED SEVERE THUNDERSTORM WATCH\n722 IN EFFECT UNTIL 2 AM EST /1 AM CST/ MONDAY FOR THE FOLLOWING\nAREAS\n\nIN INDIANA THIS WATCH INCLUDES 10 COUNTIES\n\nIN SOUTH CENTRAL INDIANA\n\nCLARK                 CRAWFORD              DUBOIS\nFLOYD                 HARRISON              JEFFERSON\nORANGE                PERRY                 SCOTT\nWASHINGTON\n\nIN KENTUCKY THIS WATCH INCLUDES 19 COUNTIES\n\nIN CENTRAL KENTUCKY\n\nANDERSON              BRECKINRIDGE          BULLITT\nFRANKLIN              GRAYSON               HANCOCK\nHARDIN                HARRISON              HENRY\nJEFFERSON             LARUE                 MEADE\nNELSON                OHIO                  OLDHAM\nSCOTT                 SHELBY                SPENCER\nTRIMBLE",
+    "instruction": null,
+    "response": "Monitor",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "WCNLMK"
+     ],
+     "WMOidentifier": [
+      "WWUS63 KLMK 070003"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KLMK.SV.A.0722.261207T0003Z-261207T0700Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-07T02:00:00-05:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "SVA"
+     ],
+     "NationalWeatherService": [
+      "SVA"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.10566f10d93d82ec360e41a14586e99dbd9568ad.001.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.10566f10d93d82ec360e41a14586e99dbd9568ad.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.10566f10d93d82ec360e41a14586e99dbd9568ad.001.1",
+    "areaDesc": "Burke, GA; Columbia, GA; Lincoln, GA; McDuffie, GA; Richmond, GA; Aiken, SC; Edgefield, SC; Fairfield, SC; Kershaw, SC; Lancaster, SC; Lexington, SC; McCormick, SC; Newberry, SC; Richland, SC; Saluda, SC",
+    "geocode": {
+     "SAME": [
+      "013033",
+      "013073",
+      "013181",
+      "013189",
+      "013245",
+      "045003",
+      "045037",
+      "045039",
+      "045055",
+      "045057",
+      "045063",
+      "045065",
+      "045071",
+      "045079",
+      "045081"
+     ],
+     "UGC": [
+      "GAC033",
+      "GAC073",
+      "GAC181",
+      "GAC189",
+      "GAC245",
+      "SCC003",
+      "SCC037",
+      "SCC039",
+      "SCC055",
+      "SCC057",
+      "SCC063",
+      "SCC065",
+      "SCC071",
+      "SCC079",
+      "SCC081"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/GAC033",
+     "https://api.weather.gov/zones/county/GAC073",
+     "https://api.weather.gov/zones/county/GAC181",
+     "https://api.weather.gov/zones/county/GAC189",
+     "https://api.weather.gov/zones/county/GAC245",
+     "https://api.weather.gov/zones/county/SCC003",
+     "https://api.weather.gov/zones/county/SCC037",
+     "https://api.weather.gov/zones/county/SCC039",
+     "https://api.weather.gov/zones/county/SCC055",
+     "https://api.weather.gov/zones/county/SCC057",
+     "https://api.weather.gov/zones/county/SCC063",
+     "https://api.weather.gov/zones/county/SCC065",
+     "https://api.weather.gov/zones/county/SCC071",
+     "https://api.weather.gov/zones/county/SCC079",
+     "https://api.weather.gov/zones/county/SCC081"
+    ],
+    "references": [],
+    "sent": "2026-12-06T17:45:00-05:00",
+    "effective": "2026-12-06T17:45:00-05:00",
+    "onset": "2026-12-06T17:45:00-05:00",
+    "expires": "2026-12-07T01:00:00-05:00",
+    "ends": "2026-12-07T01:00:00-05:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Extreme",
+    "certainty": "Possible",
+    "urgency": "Future",
+    "event": "Tornado Watch",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Columbia SC",
+    "headline": "Tornado Watch issued December 6 at 5:45PM EST until December 7 at 1:00AM EST by NWS Columbia SC",
+    "description": "THE NATIONAL WEATHER SERVICE HAS ISSUED TORNADO WATCH 721 IN\nEFFECT UNTIL 1 AM EST MONDAY FOR THE FOLLOWING AREAS\n\nIN GEORGIA THIS WATCH INCLUDES 5 COUNTIES\n\nIN EAST CENTRAL GEORGIA\n\nBURKE                 COLUMBIA              LINCOLN\nMCDUFFIE              RICHMOND\n\nIN SOUTH CAROLINA THIS WATCH INCLUDES 10 COUNTIES\n\nIN CENTRAL SOUTH CAROLINA\n\nAIKEN                 EDGEFIELD             FAIRFIELD\nKERSHAW               LANCASTER             LEXINGTON\nMCCORMICK             NEWBERRY              RICHLAND\nSALUDA\n\nTHIS INCLUDES THE CITIES OF AIKEN, AUGUSTA, BATESBURG-LEESVILLE,\nCAMDEN, CAYCE, CLARKS HILL, COLUMBIA, EDGEFIELD, ELGIN, ELGIN,\nEVANS, JOHNSTON, LANCASTER, LANCASTER MILL, LEXINGTON,\nLINCOLNTON, LUGOFF, MARTINEZ, MCCORMICK, MURPHYS ESTATES,\nNEWBERRY, NORTH AUGUSTA, OAK GROVE, RED BANK, RIDGE SPRING,\nSALUDA, SEVEN OAKS, SPRINGDALE, THOMSON, WAYNESBORO,\nWEST COLUMBIA, WINNSBORO, AND WINNSBORO MILLS.",
+    "instruction": null,
+    "response": "Monitor",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "WCNCAE"
+     ],
+     "WMOidentifier": [
+      "WWUS62 KCAE 062245"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KCAE.TO.A.0721.261206T2245Z-261207T0600Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-07T01:00:00-05:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "TOA"
+     ],
+     "NationalWeatherService": [
+      "TOA"
+     ]
+    }
+   }
+  }
+ ],
+ "title": "Current watches, warnings, and advisories",
+ "updated": "2026-12-07T01:06:21+00:00"
+}
