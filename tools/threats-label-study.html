@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <title>Map label test</title>
 <!-- Threat Map label study (heads-up#76 7470972552). Built by tools/threats-label-study.js; works offline from this one file.
-     Answers stay in this browser (localStorage) until downloaded as CSV or JSON. -->
+     Answers are kept in memory and, where the browser allows, in localStorage; download them as CSV or JSON. -->
 <style>
 :root { --bg: #f6f7f9; --card: #fff; --ink: #17202c; --muted: #5b6472; --line: #d5dae1; --acc: #1d5fbf; --bad: #a32020; --ok: #1d7a3a; }
 @media (prefers-color-scheme: dark) { :root { --bg: #0f1318; --card: #171d25; --ink: #e7ecf3; --muted: #9aa4b2; --line: #2b3440; --acc: #6aa3ff; --bad: #ff7b7b; --ok: #6fd391; } }
@@ -43,8 +43,11 @@ const VARIANTS = ["codes", "callouts", "none"], STORE = "label-study-results-v1"
 const SCENES = [...new Set(DATA.scenes.map((s) => s.scene))];
 const $ = (s, r = document) => r.querySelector(s), app = $("#app");
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-const load = () => { try { return JSON.parse(localStorage.getItem(STORE) || "[]"); } catch (e) { return []; } };
-const save = (all) => { try { localStorage.setItem(STORE, JSON.stringify(all)); } catch (e) { /* private window: the download still works */ } };
+/* results live in memory for this visit and are mirrored to localStorage when the browser allows it (it may not: private
+   windows, sandboxed frames, blocked site data); downloads read the memory copy, so they work either way */
+let MEM = null;
+const load = () => { if (MEM) return MEM.slice(); try { MEM = JSON.parse(localStorage.getItem(STORE) || "[]"); if (!Array.isArray(MEM)) MEM = []; } catch (e) { MEM = []; } return MEM.slice(); };
+const save = (all) => { MEM = all.slice(); try { localStorage.setItem(STORE, JSON.stringify(all)); } catch (e) { /* no storage: kept in memory until downloaded */ } };
 const fmt = (iso) => iso ? new Date(iso).toLocaleTimeString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }) + " CST" : "unknown";
 const rank = (a) => /Tornado Warning/.test(a.event) ? 0 : /Severe Thunderstorm Warning/.test(a.event) ? 1 : /Flash Flood Warning/.test(a.event) ? 2 : a.kind === "warning" ? 3 : a.kind === "watch" ? 4 : 6;
 const hazard = (e) => /Tornado/.test(e) ? "Tornado" : /Thunderstorm/.test(e) ? "Severe thunderstorm" : /Flash Flood/.test(e) ? "Flash flooding" : /Flood/.test(e) ? "Flooding" : /Wind/.test(e) ? "Wind" : "Other";
@@ -58,15 +61,17 @@ function start() {
   app.innerHTML = `<div class="card"><h1>Map label test</h1>
     <p>You will see ${SCENES.length} weather maps, one at a time. Each shows a venue (the pin marked <b>Venue</b>) and the weather alerts around it on a Saturday at 11:14 a.m. Central time.
     Answer from the map. You may tap or click any coloured area to see what it is. There are no trick questions; "Not sure" is a fine answer.</p>
-    <p class="muted">For the person running the test: give the participant this screen with the number and role filled in. Don't explain the map or its labels first. Results stay in this browser until you download them.</p>
+    <p class="muted">For the person running the test: give the participant this screen with the number and role filled in. Don't explain the map or its labels first. Download the results before you close this page: a private window or a browser that blocks site storage keeps them only while the page is open.</p>
     <div class="row" style="max-width:640px">
       <label style="flex:1">Participant number<input type="number" id="pid" min="1" value="${next}"></label>
       <label style="flex:2">Role<select id="role"><option value="general">General public</option><option value="operator">Venue or event operator</option><option value="weather">Weather professional</option></select></label>
       <label style="flex:1">Maps for<select id="dev"><option value="desktop"${phone ? "" : " selected"}>Desktop</option><option value="phone"${phone ? " selected" : ""}>Phone</option></select></label>
     </div><p><button id="go">Start</button></p></div>
-    <div class="card"><h2>Results so far (${all.length} participant${all.length === 1 ? "" : "s"})</h2><div class="row"><button class="ghost" id="csv">Download CSV</button><button class="ghost" id="json">Download JSON</button><button class="ghost" id="clr">Clear all results</button></div>${summary(all)}</div>`;
+    <div class="card"><h2>Results so far (${all.length} participant${all.length === 1 ? "" : "s"})</h2><div class="row"><button class="ghost" id="csv">Download CSV</button><button class="ghost" id="json">Download JSON</button><button class="ghost" id="txt">Show results as text</button><button class="ghost" id="clr">Clear all results</button></div><div id="txtbox"></div>${summary(all)}</div>`;
   $("#go").onclick = () => { const pid = +$("#pid").value || next; begin(pid, $("#role").value, $("#dev").value); };
   $("#csv").onclick = () => download("label-study.csv", toCSV(load()), "text/csv"); $("#json").onclick = () => download("label-study.json", JSON.stringify(load(), null, 1), "application/json");
+  /* for frames that block downloads: the same CSV as text, selected for copying */
+  $("#txt").onclick = () => { $("#txtbox").innerHTML = `<p class="muted">Select all and copy into a spreadsheet or an email.</p><textarea id="txta" rows="8" style="width:100%" readonly></textarea>`; const t = $("#txta"); t.value = toCSV(load()); t.focus(); t.select(); };
   $("#clr").onclick = () => { if (confirm("Delete every stored result in this browser? Download them first.")) { save([]); start(); } };
 }
 /* rotation: the scene order turns with the participant number, and each scene's variant is (scene + participant) mod 3, so across
@@ -122,7 +127,7 @@ function after() {
     <fieldset><legend>Anything confusing about the maps? (optional)</legend><textarea name="note" rows="3"></textarea></fieldset>
     <button>Save and finish</button></form>`;
   $("#f").onsubmit = (e) => { e.preventDefault(); const f = e.target; S.after = { fa: f.fa.value, svr: f.svr.value, ffw: f.ffw.value, note: f.note.value }; S.finished = new Date().toISOString();
-    const all = load(); all.push(S); save(all); app.innerHTML = `<div class="card"><h2>Thank you.</h2><p>Your answers are saved.</p><button id="b">Back to the start</button></div>`; $("#b").onclick = start; };
+    const all = load(); all.push(S); save(all); app.innerHTML = `<div class="card"><h2>Thank you.</h2><p>Your answers are recorded. The organiser downloads them from the start screen.</p><button id="b">Back to the start</button></div>`; $("#b").onclick = start; };
 }
 function rows(all) { const out = [];
   for (const s of all) for (const t of s.trials) out.push({ pid: s.pid, role: s.role, dev: s.dev, scene: t.scene, variant: t.variant, tier: t.tier, labels: (t.labels || []).join(" / "), ms: t.ms, taps: (t.taps || []).length, wrongTaps: t.wrongTaps,

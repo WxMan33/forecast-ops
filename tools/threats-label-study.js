@@ -9,15 +9,20 @@
    (no TEST alerts); radar is the archived NEXRAD base reflectivity composite for 17:10Z from Iowa Environmental Mesonet
    (public), standing in for the NOAA radar layer, which keeps no archive.
    Usage: node tools/threats-label-study.js http://host <recordingDir> [outDir]
-   Output: <outDir>/label-study.html (one file: images and answer key inside), <outDir>/shots/*.jpg, <outDir>/scenes.json */
+          node tools/threats-label-study.js --repack <outDir>   (rebuilds label-study.html from shots/ and scenes.json, offline)
+   Output: <outDir>/label-study.html (one file: images and answer key inside), <outDir>/shots/*.jpg, <outDir>/scenes.json
+   Packing keeps the file small enough to hand round (about 10.5 MB): images are re-encoded as WebP (phone shots scaled from 3x
+   to 2x), and the answer-key rings are clipped to the picture plus a margin, rounded to whole pixels and thinned. */
 "use strict";
 const { chromium, devices } = require("playwright");
 const fs = require("fs"), path = require("path"), crypto = require("crypto");
-const [HOST0, REC0, OUT0] = process.argv.slice(2);
-if (!HOST0 || !REC0) { console.error("usage: node tools/threats-label-study.js http://host <recordingDir> [outDir]"); process.exit(2); }
-const HOST = HOST0.replace(/\/$/, ""), REC = path.resolve(REC0), OUT = path.resolve(OUT0 || "docs/threats/label-study");
+const REPACK = process.argv[2] === "--repack";
+const [HOST0, REC0, OUT0] = REPACK ? ["http://localhost", null, process.argv[3]] : process.argv.slice(2);
+if (REPACK && !OUT0) { console.error("usage: node tools/threats-label-study.js --repack <outDir>"); process.exit(2); }
+if (!REPACK && (!HOST0 || !REC0)) { console.error("usage: node tools/threats-label-study.js http://host <recordingDir> [outDir]"); process.exit(2); }
+const HOST = HOST0.replace(/\/$/, ""), REC = REC0 && path.resolve(REC0), OUT = path.resolve(OUT0 || "docs/threats/label-study");
 const PAGE = /\.(dev|app|com)$/.test(new URL(HOST).hostname) ? "" : ".html";
-const REC_INDEX = JSON.parse(fs.readFileSync(path.join(REC, "index.json"), "utf8")), AT = Date.parse(REC_INDEX.replayAt || REC_INDEX.recordedAt || "2026-12-06T17:14:00Z");
+const REC_INDEX = REPACK ? {} : JSON.parse(fs.readFileSync(path.join(REC, "index.json"), "utf8")), AT = Date.parse(REC_INDEX.replayAt || REC_INDEX.recordedAt || "2026-12-06T17:14:00Z");
 const RADAR_TIME = "2026-12-06T17:10:00Z", CORS = { "access-control-allow-origin": "*" };
 const VARIANTS = ["codes", "callouts", "none"];
 /* venues are points chosen from the real alert polygons (shapely, see the PR notes): inside a Tornado and a Severe Thunderstorm
@@ -78,15 +83,41 @@ async function shoot(b, dev, sc, v) {
   await ctx.close(); return { ...out, file, errs };
 }
 
+/* clip a ring to the box [-m, W+m] x [-m, H+m] (Sutherland-Hodgman; the box is convex, so a tap test on the result matches the
+   original inside the picture), then round to whole pixels and drop points closer than 1 px to the last kept one */
+function clipRing(ring, W, H, m = 8) {
+  const edges = [[(p) => p[0] >= -m, (a, b) => { const t = (-m - a[0]) / (b[0] - a[0]); return [-m, a[1] + t * (b[1] - a[1])]; }],
+    [(p) => p[0] <= W + m, (a, b) => { const t = (W + m - a[0]) / (b[0] - a[0]); return [W + m, a[1] + t * (b[1] - a[1])]; }],
+    [(p) => p[1] >= -m, (a, b) => { const t = (-m - a[1]) / (b[1] - a[1]); return [a[0] + t * (b[0] - a[0]), -m]; }],
+    [(p) => p[1] <= H + m, (a, b) => { const t = (H + m - a[1]) / (b[1] - a[1]); return [a[0] + t * (b[0] - a[0]), H + m]; }]];
+  let pts = ring;
+  for (const [inside, cut] of edges) { const out = []; for (let i = 0; i < pts.length; i++) { const a = pts[(i + pts.length - 1) % pts.length], b = pts[i];
+      if (inside(b)) { if (!inside(a)) out.push(cut(a, b)); out.push(b); } else if (inside(a)) out.push(cut(a, b)); } pts = out; if (!pts.length) break; }
+  const r = []; for (const p of pts) { const q = [Math.round(p[0]), Math.round(p[1])], l = r[r.length - 1]; if (!l || Math.abs(l[0] - q[0]) + Math.abs(l[1] - q[1]) >= 1) r.push(q); }
+  return r.length >= 3 ? r : null;
+}
+
+async function pack(scenes, replayAt) {
+  const b = await chromium.launch(), p = await (await b.newContext()).newPage(), img = {};
+  for (const s of scenes) { const src = "data:image/jpeg;base64," + fs.readFileSync(path.join(OUT, "shots", s.file)).toString("base64");
+    img[s.file] = await p.evaluate(async ({ src, w, q }) => { const im = new Image(); im.src = src; await im.decode();
+      const c = document.createElement("canvas"), k = Math.min(1, w / im.naturalWidth); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+      const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(im, 0, 0, c.width, c.height); return c.toDataURL("image/webp", q); },
+    { src, w: s.dev === "phone" ? s.W * 2 : s.W, q: 0.8 }); }
+  await b.close();
+  const slim = scenes.map(({ errs, ...s }) => ({ ...s, areas: s.areas.map((a) => ({ ...a, rings: a.rings.map((r) => clipRing(r, s.W, s.H)).filter(Boolean) })).filter((a) => a.rings.length) }));
+  const tpl = fs.readFileSync(path.join(__dirname, "threats-label-study.html"), "utf8"), f = path.join(OUT, "label-study.html");
+  fs.writeFileSync(f, tpl.replace("/*__STUDY_DATA__*/null", JSON.stringify({ replayAt, scenes: slim, img })));
+  console.log("wrote", f, (fs.statSync(f).size / 1048576).toFixed(1) + " MB");
+}
+
 (async () => {
+  if (REPACK) { const d = JSON.parse(fs.readFileSync(path.join(OUT, "scenes.json"), "utf8")); return pack(d.scenes, d.replayAt); }
   const b = await chromium.launch(), scenes = [];
   for (const sc of SCENES) for (const dev of ["desktop", "phone"]) for (const v of VARIANTS) { const r = await shoot(b, dev, sc, v);
     console.log(`${sc.id} ${dev} ${v}: ${r.tier}, ${r.areas.length} areas, venue in [${r.areas.filter((a) => a.venue).map((a) => a.event).join(", ")}], labels [${r.labels.join(", ")}]${r.errs.length ? " ERRORS " + r.errs.join(" | ") : ""}`);
     scenes.push({ scene: sc.id, title: sc.title, dev, variant: v, ...r }); }
   await b.close();
   fs.writeFileSync(path.join(OUT, "scenes.json"), JSON.stringify({ built: new Date().toISOString(), replayAt: new Date(AT).toISOString(), radarTime: RADAR_TIME, scenes }, null, 1));
-  const img = Object.fromEntries(scenes.map((s) => [s.file, "data:image/jpeg;base64," + fs.readFileSync(path.join(OUT, "shots", s.file)).toString("base64")]));
-  const tpl = fs.readFileSync(path.join(__dirname, "threats-label-study.html"), "utf8");
-  fs.writeFileSync(path.join(OUT, "label-study.html"), tpl.replace("/*__STUDY_DATA__*/null", JSON.stringify({ replayAt: new Date(AT).toISOString(), scenes: scenes.map(({ errs, ...s }) => s), img })));
-  console.log("wrote", path.join(OUT, "label-study.html"));
+  await pack(scenes, new Date(AT).toISOString());
 })().catch((e) => { console.error(e); process.exit(1); });
