@@ -39,7 +39,7 @@ table { border-collapse: collapse; width: 100%; font-size: .85rem; } td, th { bo
 <script>
 "use strict";
 const DATA = /*__STUDY_DATA__*/null;
-const VARIANTS = ["codes", "callouts", "none"], STORE = "label-study-results-v1";
+const VARIANTS = ["fit", "callouts", "none"], STORE = "label-study-results-v1";
 const SCENES = [...new Set(DATA.scenes.map((s) => s.scene))];
 const $ = (s, r = document) => r.querySelector(s), app = $("#app");
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -138,7 +138,7 @@ function toCSV(all) { const r = rows(all); if (!r.length) return ""; const k = O
 function summary(all) { const r = rows(all); if (!r.length) return `<p class="muted">No results yet.</p>`;
   const by = (v) => r.filter((x) => x.variant === v), pct = (a, k) => a.length ? Math.round((100 * a.filter((x) => x[k]).length) / a.length) + "%" : "–", med = (a) => { const s = a.map((x) => x.ms).sort((p, q) => p - q); return s.length ? (s[Math.floor(s.length / 2)] / 1000).toFixed(1) + " s" : "–"; };
   return `<table><tr><th>Variant</th><th>Trials</th><th>Venue in/out right</th><th>Hazard right</th><th>Alert type right</th><th>In effect right</th><th>Wrong-area taps</th><th>Median time</th></tr>${VARIANTS.map((v) => { const a = by(v);
-    return `<tr><td>${{ codes: "A codes", callouts: "B callouts", none: "0 polygons only" }[v]}</td><td>${a.length}</td><td>${pct(a, "insideOk")}</td><td>${pct(a, "hazardOk")}</td><td>${pct(a, "typeOk")}</td><td>${pct(a, "nowOk")}</td><td>${a.reduce((s, x) => s + (x.wrongTaps || 0), 0)}</td><td>${med(a)}</td></tr>`; }).join("")}</table>
+    return `<tr><td>${{ fit: "A names where they fit", callouts: "B leader lines", none: "0 polygons only" }[v]}</td><td>${a.length}</td><td>${pct(a, "insideOk")}</td><td>${pct(a, "hazardOk")}</td><td>${pct(a, "typeOk")}</td><td>${pct(a, "nowOk")}</td><td>${a.reduce((s, x) => s + (x.wrongTaps || 0), 0)}</td><td>${med(a)}</td></tr>`; }).join("")}</table>
     <p class="muted">A handful of people shows problems; it can't prove one variant better. Read the free-text answers too.</p>`; }
 function download(name, text, type) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
 start();

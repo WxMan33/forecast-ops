@@ -1,6 +1,7 @@
 /* Threat Map label study (heads-up#76 7470972552): builds a self-contained test page that compares three ways of labelling
    NWS warning, watch and advisory areas on the same archived scenes, on desktop and phone:
-     A  codes    — regional short codes (TOR, SVR, FFW, FA…), full names up close where they fit (the default)
+     A  fit      — the default (heads-up#76 7489406328): no labels in a wide view; closer in, the full name where it fits inside
+                   the area, else the short code where that fits, else nothing
      B  callouts — full names beside their areas on short leader lines, capped, never a code
      0  none     — polygons only (the baseline)
    Each trial shows a map image (the real Threat Map drawn by this checkout, with ?labelv=), asks about the venue, and records
@@ -24,7 +25,7 @@ const HOST = HOST0.replace(/\/$/, ""), REC = REC0 && path.resolve(REC0), OUT = p
 const PAGE = /\.(dev|app|com)$/.test(new URL(HOST).hostname) ? "" : ".html";
 const REC_INDEX = REPACK ? {} : JSON.parse(fs.readFileSync(path.join(REC, "index.json"), "utf8")), AT = Date.parse(REC_INDEX.replayAt || REC_INDEX.recordedAt || "2026-12-06T17:14:00Z");
 const RADAR_TIME = "2026-12-06T17:10:00Z", CORS = { "access-control-allow-origin": "*" };
-const VARIANTS = ["codes", "callouts", "none"];
+const VARIANTS = ["fit", "callouts", "none"];
 /* venues are points chosen from the real alert polygons (shapely, see the PR notes): inside a Tornado and a Severe Thunderstorm
    Warning; 2.5 km inside and 2.5 km outside a Flash Flood Warning; inside a Flood Advisory; Huntsville in a crowded region */
 const SCENES = [

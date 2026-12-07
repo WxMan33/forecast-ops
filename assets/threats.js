@@ -760,7 +760,7 @@
       // watch and MD names repeat along their own edges, so they stay readable at any zoom
       L({ id: "edge-labels", type: "symbol", source: "active", filter: ["in", ["get", "kind"], ["literal", ["watch", "md"]]], layout: { "symbol-placement": "line", "symbol-spacing": 340, "text-field": ["step", ["zoom"], ["get", "text"], CLOSE_Z, ["get", "full"]], "text-font": FONT, "text-size": 11.5, "text-offset": [0, -0.9], "text-letter-spacing": 0.05 },
         paint: { "text-color": ["get", "tc"], "text-halo-color": ["get", "hc"], "text-halo-width": 2 } });
-      L({ id: "labels", type: "symbol", source: "labels", filter: ["all", ["!=", ["get", "kind"], "warning"], ["!", ["get", "leader"]]], layout: { "text-field": ["get", "text"], "text-font": FONT, "text-size": ["get", "size"], "text-padding": 6, "symbol-sort-key": ["get", "rank"], "text-max-width": 9, "text-variable-anchor": ["center", "top", "bottom", "left", "right"], "text-radial-offset": 0.6 },
+      L({ id: "labels", type: "symbol", source: "labels", filter: ["all", ["!=", ["get", "kind"], "warning"], ["!", ["get", "leader"]]], layout: { "text-field": ["get", "text"], "text-font": FONT, "text-size": ["get", "size"], "text-padding": 6, "symbol-sort-key": ["get", "rank"], "text-max-width": ["case", ["get", "full"], 30, 9], "text-variable-anchor": ["center", "top", "bottom", "left", "right"], "text-radial-offset": 0.6 },
         paint: { "text-color": ["get", "tc"], "text-halo-color": ["get", "hc"], "text-halo-width": 2 } });
       // labels avoid each other (collision); the most urgent wins the space: tornado, severe thunderstorm, flash flood, other warnings
       L({ id: "warn-labels", type: "symbol", source: "labels", filter: ["all", ["==", ["get", "kind"], "warning"], ["!", ["get", "leader"]]], layout: { "text-field": ["get", "text"], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 3, 11, 7, 12.5], "text-padding": 6, "symbol-sort-key": ["get", "rank"], "text-variable-anchor": ["center", "top", "bottom", "left", "right"], "text-radial-offset": 0.6, "text-max-width": 20, "text-letter-spacing": 0.06 },
@@ -880,12 +880,17 @@
               the full plain-language name, inside its area where it fits, otherwise beside it with a leader line, otherwise the code.
      Measured by width rather than zoom so a phone and a desktop agree on what counts as wide. */
   const WIDE_KM = 1500, CLOSE_Z = 8;
-  /* label study variants (heads-up#76 7470972552), chosen with ?labelv= and only for the label test page:
-     codes (default) — regional codes, close-zoom full names where they fit inside the area;
-     callouts — no codes: full names beside their areas on short leader lines, at most CALLOUTS per view, most urgent first;
-     none — polygons only (the baseline); the selected alert still shows its full name. */
-  const LABEL_VARIANTS = ["codes", "callouts", "none"], CALLOUTS = { region: 6, close: 8 };
-  const labelVariant = () => LABEL_VARIANTS.includes(S.labelv) ? S.labelv : "codes";
+  /* label variants (heads-up#76 7470972552, 7489406328), chosen with ?labelv=:
+     fit (default) — Brad: "no labels at a wide view, labels when it fits". Below the wide tier each area gets its full name
+       where the whole name fits inside the area on screen, else its short code where that fits inside, else nothing; every
+       label clear of the venue pin and of labels already placed, most urgent first, so crowded ones drop; codes are capped at
+       FIT_CODES per view. No leader lines.
+     codes — comparison: regional codes, close-zoom full names where they fit;
+     callouts — comparison (comprehension untested): full names beside their areas on short leader lines, at most CALLOUTS per view;
+     none — polygons only (the baseline).
+     In every variant the selected alert shows its full name and the Labels toggle turns WWA labels off. */
+  const LABEL_VARIANTS = ["fit", "codes", "callouts", "none"], CALLOUTS = { region: 6, close: 8 }, FIT_CODES = { desktop: 10, phone: 6 };
+  const labelVariant = () => LABEL_VARIANTS.includes(S.labelv) ? S.labelv : "fit";
   const viewKm = () => { const cv = map.getCanvas(), y = cv.clientHeight / 2, a = map.unproject([0, y]), b = map.unproject([cv.clientWidth, y]);
     return Math.abs(b.lng - a.lng) * 111.32 * Math.cos(((a.lat + b.lat) / 2) * Math.PI / 180); };
   const labelTier = () => (!map ? "wide" : map.getZoom() >= CLOSE_Z ? "close" : viewKm() > WIDE_KM ? "wide" : "region");
@@ -922,10 +927,36 @@
     const feats = [], lines = []; let callouts = 0;
     if (map.getLayer("edge-labels")) { map.setLayoutProperty("edge-labels", "visibility", S.show.labels ? "visible" : "none"); // watch names only below the wide tier; MD numbers always
       map.setFilter("edge-labels", ["in", ["get", "kind"], ["literal", tier === "wide" || lv === "none" ? ["md"] : ["watch", "md"]]]);
-      map.setLayoutProperty("edge-labels", "text-field", lv === "callouts" ? ["get", "full"] : ["step", ["zoom"], ["get", "text"], CLOSE_Z, ["get", "full"]]); }
-    for (const l of lastLabels.slice().sort((a, b) => a.rank - b.rank)) { const wwa = WWA.includes(l.p.kind), sel = l.p.id === S.sel;
+      map.setLayoutProperty("edge-labels", "text-field", lv === "callouts" || lv === "fit" ? ["get", "full"] : ["step", ["zoom"], ["get", "text"], CLOSE_Z, ["get", "full"]]); }
+    const inside = (g, b) => [[(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], [b[0], b[1]], [b[2], b[1]], [b[0], b[3]], [b[2], b[3]]].every(([x, y]) => T.contains(g, map.unproject([x, y]).toArray()));
+    let codes = 0; const codeCap = FIT_CODES[phone() ? "phone" : "desktop"];
+    /* a label must not straddle another alert's edge: wholly inside or wholly outside every other labelled area, so it reads as
+       belonging to one area only */
+    const others = lv === "fit" ? lastLabels.filter((o) => WWA.includes(o.p.kind) && o.p.geometry).map((o) => { const b = T.bbox(o.p.geometry), a = map.project([b[0], b[3]]), d = map.project([b[2], b[1]]);
+      return { id: o.p.id, g: o.p.geometry, sb: [Math.min(a.x, d.x), Math.min(a.y, d.y), Math.max(a.x, d.x), Math.max(a.y, d.y)] }; }) : [];
+    // 2: straddles another area's edge; 1: wholly inside another area (overlapping alerts); 0: clear of every other area
+    const straddles = (id, b) => { let r = 0; for (const o of others) { if (o.id === id || o.sb[2] < b[0] || o.sb[0] > b[2] || o.sb[3] < b[1] || o.sb[1] > b[3]) continue;
+      const n = [[(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], [b[0], b[1]], [b[2], b[1]], [b[0], b[3]], [b[2], b[3]]].filter(([x, y]) => T.contains(o.g, map.unproject([x, y]).toArray())).length;
+      if (n > 0 && n < 5) return 2; if (n === 5) r = 1; } return r; };
+    for (const l of lastLabels.slice().sort((a, b) => (b.p.id === S.sel) - (a.p.id === S.sel) || a.rank - b.rank)) { const wwa = WWA.includes(l.p.kind), sel = l.p.id === S.sel;
       if (wwa && !sel && (tier === "wide" || lv === "none")) continue;
       let c = spot(l); if (!c) continue;
+      if (lv === "fit" && wwa && l.p.geometry) { // the full name, else the code, wholly inside the area and clear of everything placed; else nothing
+        const q0 = map.project(c), b = T.bbox(l.p.geometry), a = map.project([b[0], b[3]]), d = map.project([b[2], b[1]]);
+        const x0 = Math.max(Math.min(a.x, d.x), m), x1 = Math.min(Math.max(a.x, d.x), w - m), y0 = Math.max(Math.min(a.y, d.y), top), y1 = Math.min(Math.max(a.y, d.y), bot);
+        const cand = [q0]; for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) cand.push({ x: x0 + ((x1 - x0) * (i + 0.5)) / 9, y: y0 + ((y1 - y0) * (j + 0.5)) / 9 });
+        cand.sort((u, v) => Math.hypot(u.x - q0.x, u.y - q0.y) - Math.hypot(v.x - q0.x, v.y - q0.y));
+        const box = (t, pt) => { const ww = est(t, l.size), hh = l.size * 1.5; return [pt.x - ww / 2, pt.y - hh / 2, pt.x + ww / 2, pt.y + hh / 2]; };
+        const place = (t) => { let alt = null; // the nearest spot clear of every other area, else the nearest wholly inside an overlapping one
+          let last = null; // a Tornado Warning is never left unnamed for want of a clean spot: wholly inside its own area, even across another's edge
+          for (const pt of cand) { const bb = box(t, pt); if (!fits(bb) || hit(bb) || !inside(l.p.geometry, bb)) continue; const st = straddles(l.p.id, bb); if (st === 0) return { pt, bb }; if (st === 1 && !alt) alt = { pt, bb }; if (st === 2 && !last && isTor(l.p)) last = { pt, bb }; } return alt || last; };
+        let got = l.full ? place(l.full) : null, text = l.full, full = true;
+        if (!got && !sel && codes < codeCap) { got = place(l.text); text = l.text; full = false; if (got) codes++; }
+        if (!got && sel) { const bb = box(l.full || l.text, q0); got = { pt: q0, bb }; text = l.full || l.text; full = !!l.full; } // the selected alert is always named
+        if (!got) continue;
+        boxes.push(got.bb);
+        feats.push({ type: "Feature", properties: { id: l.p.id, kind: l.p.kind, tor: isTor(l.p), color: colorOf(l.p), text, full, leader: false, size: l.size, rank: l.rank, tc: l.tc, hc: l.hc }, geometry: { type: "Point", coordinates: map.unproject([got.pt.x, got.pt.y]).toArray() } });
+        continue; }
       let q = map.project(c); const bx = (t, x = q.x, y = q.y, sz = l.size) => { const w = est(t, sz), hh = sz * 1.5; return [x - w / 2, y - hh / 2, x + w / 2, y + hh / 2]; };
       if (wwa && l.p.geometry && hit(bx(l.text))) { // its usual spot is under the venue pin or another label: the nearest clear spot inside the area
         const b = T.bbox(l.p.geometry), a = map.project([b[0], b[3]]), d = map.project([b[2], b[1]]), x0 = Math.max(Math.min(a.x, d.x), m), x1 = Math.min(Math.max(a.x, d.x), w - m), y0 = Math.max(Math.min(a.y, d.y), top), y1 = Math.min(Math.max(a.y, d.y), bot);
@@ -1970,5 +2001,5 @@
     drawAll();
     return true;
   }
-  window.__threats = { S, drawAll, labelTier: () => labelTier(), labelVariant: () => labelVariant(), LABEL_TIERS: { WIDE_KM, CLOSE_Z }, radar, setVenue, setLabels: (on) => { S.show.labels = !!on; drawAll(); }, get outlook() { return vo; }, get basemap() { return carto ? "carto" : "fallback"; }, retryCarto, get venue() { return venue; }, get vfc() { return vfc; }, ifi: { get state() { return ifi.state; }, get reason() { return ifi.reason; }, get key() { return ifi.key; }, get latest() { return ifi.latest; }, get dec() { return ifi.dec; }, at: (lon, lat) => ifiAt([lon, lat]) }, gtg: { get state() { return gtg.state; }, get error() { return gtg.error; }, get key() { return gtg.key; }, get latest() { return gtg.latest; }, get dec() { return gtg.dec; }, at: (lon, lat) => gtgAt([lon, lat]) }, frameAirport, get map() { return map; }, get ready() { return ready; }, get liveReady() { return liveReady; }, get data() { return data; }, errors: drawErrors, diag: Live.diag };
+  window.__threats = { S, drawAll, labelTier: () => labelTier(), labelVariant: () => labelVariant(), LABEL_TIERS: { WIDE_KM, CLOSE_Z }, FIT_CODES, radar, setVenue, setLabels: (on) => { S.show.labels = !!on; drawAll(); }, get outlook() { return vo; }, get basemap() { return carto ? "carto" : "fallback"; }, retryCarto, get venue() { return venue; }, get vfc() { return vfc; }, ifi: { get state() { return ifi.state; }, get reason() { return ifi.reason; }, get key() { return ifi.key; }, get latest() { return ifi.latest; }, get dec() { return ifi.dec; }, at: (lon, lat) => ifiAt([lon, lat]) }, gtg: { get state() { return gtg.state; }, get error() { return gtg.error; }, get key() { return gtg.key; }, get latest() { return gtg.latest; }, get dec() { return gtg.dec; }, at: (lon, lat) => gtgAt([lon, lat]) }, frameAirport, get map() { return map; }, get ready() { return ready; }, get liveReady() { return liveReady; }, get data() { return data; }, errors: drawErrors, diag: Live.diag };
 })();
