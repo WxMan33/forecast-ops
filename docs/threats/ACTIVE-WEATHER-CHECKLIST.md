@@ -171,6 +171,9 @@ When SPC issues a tornado or severe thunderstorm watch:
       **Passed again 2026-12-07 01:06Z: WW 723** (`TO.A.0723`, TORNADO AL 070015Z – 070400Z = 10 PM CST; Birmingham only, one `NEW`
       message, 11 county zones, no polygon): end 04:00Z in NWS, SPC WOU and map; counties 11 = 11; one outline for the whole watch,
       "Area drawn from 11 counties"; venue inside and outside, desktop and phone. `docs/threats/live-checks/2026-12-07/LIVE-2026-12-07T0106Z-*`.
+      **Passed again 2026-12-07 04:06Z: WW 724** (`TO.A.0724`, TORNADO NC 070305Z – 071000Z = 5 AM EST; Raleigh only, one `NEW`
+      message, 19 county zones, no polygon): end 10:00Z in NWS, SPC WOU and map; counties 19 = 19; one outline for the whole watch,
+      "Area drawn from 19 counties"; venue inside and outside, desktop and phone. `docs/threats/live-checks/2026-12-07/LIVE-2026-12-07T0406Z-*`.
 - [ ] **Then:** add the saved JSON as a fixture and replace the WOU conversion in the watch tests with it.
 
 ## 3. The NOAA map service with an active MD
