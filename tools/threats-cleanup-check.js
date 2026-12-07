@@ -182,8 +182,7 @@ async function zoomScene(r, run, tag, shot) {
     else if (tier === "region") { check(`${tag}: zoom ${z}: regional labels are short codes only`, al.length > 0 && full.length === 0 && al.every((l) => ALERT_RE.test(String(l.t)) || /^[A-Z]{2,3}( \d+)?\*?( \(last known\))?$/.test(l.t)), al);
       check(`${tag}: zoom ${z}: regional: one label per alert`, new Set(al.filter((l) => l.l !== "edge-labels").map((l) => l.id)).size === al.filter((l) => l.l !== "edge-labels").length, al); }
     else { if (full.length) sawFull = true;
-      const ov = await leaderOverlap(f); check(`${tag}: zoom ${z}: close: ${ov.leaders} leader-line names; none overlaps another label or the venue pin, no leader crosses a label, every leader dot is inside its own area`, !ov.bad.length, ov.bad);
-      if (ov.leaders) sawLeader = true;
+
       check(`${tag}: zoom ${z}: close-zoom labels are full names or codes, never both for one alert`, new Set(al.map((l) => l.id)).size === al.length, al);
       const edge = await f.evaluate(() => { const m = window.__threats.map, c = m.getCanvas(), w = c.clientWidth, out = [];
         for (const x of m.queryRenderedFeatures({ layers: ["warn-labels", "labels", "leader-labels"] })) { if (!(x.properties.full === true || x.properties.full === "true")) continue; const q = m.project(x.geometry.coordinates), half = String(x.properties.text).length * x.properties.size * 0.31;
@@ -191,7 +190,17 @@ async function zoomScene(r, run, tag, shot) {
       check(`${tag}: zoom ${z}: no full name runs off the map edge`, !edge.length, edge); } }
   check(`${tag}: at close zoom at least one alert is labelled with its full name where it fits`, sawFull, null);
   check(`${tag}: the zoom walk saw all three label tiers (${[...seen].join(", ")})`, ["wide", "region", "close"].every((t) => seen.has(t)), [...seen]);
-  check(`${tag}: at close zoom at least one name sits beside its area on a leader line`, sawLeader, null);
+  /* the label test page's variants (heads-up#76 7470972552): callouts — full names on leader lines, capped, never a code, never
+     over another label or the pin, no crossed leaders, each dot in its own area; none — polygons only */
+  const variant = async (v, z) => { await f.evaluate((v) => { window.__threats.S.labelv = v; window.__threats.drawAll(); }, v); const m = await at(z); const al = m.labels.filter(isAlert); return { al, tier: await f.evaluate(() => window.__threats.labelTier()), ov: await leaderOverlap(f) }; };
+  for (const z of [Z[1], Z[2], Z[3]]) { const r = await variant("callouts", z); await shot("callouts-z" + String(z).replace(".", "_"));
+    if (r.ov.leaders) sawLeader = true;
+    check(`${tag}: callouts, zoom ${z} (${r.tier}): ${r.ov.leaders} names on leader lines (cap ${r.tier === "close" ? 8 : 6}), no codes; none overlaps another label or the venue pin, no leader crosses a label, every dot inside its own area (${r.al.map((l) => l.t).slice(0, 8).join(", ")})`,
+      r.ov.leaders <= (r.tier === "close" ? 8 : 6) && r.al.filter((l) => l.l !== "edge-labels").every((l) => !/^[A-Z]{2,3}( \d+)?\*?( \(last known\))?$/.test(l.t)) && !r.ov.bad.length, { bad: r.ov.bad, al: r.al.slice(0, 8) }); }
+  check(`${tag}: callouts: at least one name sits beside its area on a leader line`, sawLeader, null);
+  for (const z of [Z[1], Z[3]]) { const r = await variant("none", z); await shot("none-z" + String(z).replace(".", "_"));
+    check(`${tag}: polygon-only baseline, zoom ${z} (${r.tier}): no WWA labels (${r.al.length})`, r.al.length === 0, r.al); }
+  await f.evaluate(() => { window.__threats.S.labelv = null; window.__threats.drawAll(); });
   /* crowded: the four overlapping TEST alerts at the venue at close zoom: each alert at most one label, no two labels overlap */
   const crowd = await f.evaluate(async ([lon, lat, z]) => { const m = window.__threats.map; m.jumpTo({ center: [lon, lat], zoom: z }); await new Promise((r) => m.once("idle", r)); await new Promise((r) => setTimeout(r, 600));
     const lyr = m.getStyle().layers.filter((l) => l.type === "symbol" && ["labels", "active"].includes(l.source)).map((l) => l.id);
@@ -277,7 +286,9 @@ const ALERT_RE = /^(TOR|SVR|FFW|FLW|FFA|FA|[A-Z]{2,3})( \(.+\))?$/;
         check(`${tag}: labels off: the warning polygon is drawn under the tap (${xy.drawn.slice(0, 4).join(", ")})`, xy.drawn.some((t) => /Tornado|urn:test:cle:0|\.TO\.W\./.test(String(t))), xy.drawn);
         check(`${tag}: labels off: tapping the polygon lists the Tornado Warning at that spot`, after.point && /Tornado Warning/.test(after.panel), after.panel.slice(0, 300)); }
       if (run.scene === "venue") { const ov = await r.f.evaluate(() => { const m = window.__threats.map; return m.getStyle().layers.filter((l) => l.type === "symbol" && ["labels", "active"].includes(l.source)).map((l) => [l.id, m.getLayoutProperty(l.id, "text-allow-overlap") === true, m.getLayoutProperty(l.id, "text-ignore-placement") === true]); });
-        check(`${tag}: overlapping labels are hidden, not stacked (${ov.map((x) => x[0]).join(", ")}: no allow-overlap)`, ov.length > 0 && ov.every((x) => !x[1] && !x[2]), ov); }
+        /* leader-labels draw with allow-overlap because their spots are reserved by our own placement; that placement is checked here instead */
+        const lo = await leaderOverlap(r.f), coll = ov.filter((x) => x[0] !== "leader-labels");
+        check(`${tag}: overlapping labels are hidden, not stacked (${coll.map((x) => x[0]).join(", ")}: no allow-overlap; leader-labels: own placement, ${lo.bad.length} overlaps)`, coll.length > 0 && coll.every((x) => !x[1] && !x[2]) && !lo.bad.length, { ov, bad: lo.bad }); }
       check(`${tag}: one toolbar row with time, layers and map area (${lp.bars.map((x) => x.cls + ":" + x.h + "px").join(", ")})`, lp.bars.length === 1 && /tx-toolbar/.test(lp.bars[0].cls) && lp.bars[0].h <= 40 && lp.inBar.every(Boolean), { bars: lp.bars, inBar: lp.inBar });
       check(`${tag}: every toolbar control fits inside the frame (width ${lp.vw}: ${lp.fit.map((x) => x.l + "–" + x.r).join(", ")})`, lp.fit.length >= 3 && lp.fit.every((x) => x.l >= 0 && x.r <= lp.vw), lp.fit);
       check(`${tag}: LIVE PREVIEW at most once (${lp.livePreview})`, lp.livePreview <= 1, lp.livePreview);
