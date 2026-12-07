@@ -145,24 +145,53 @@ function checkDefaults(tag, d, when) {
     !d.show.spc && !d.show.ero && !d.show.reports && !d.show.points && !d.show.nhc && d.gauges === "off" && !d.counties && !d.countyLines && !Object.keys(d.drawn).length && d.md === 0, d);
   check(`${tag}: ${when}: no automatic overlays with severe and flood warnings at the venue (auto ${d.auto}, added ${JSON.stringify(d.autoAdded)})`, !d.auto && !d.autoAdded.length && !d.layers.includes("fire") && !d.layers.includes("smoke"), d);
 }
-/* WWA labels by zoom (heads-up#76 7462330705): codes at national and regional zoom; at close zoom the full name where it fits,
+/* WWA labels by zoom (heads-up#76 7462330705, Brad on PR 133): none in a wide view, codes at regional zoom; at close zoom the full name where it fits,
    else the code or nothing; Off hides every label at every zoom and the areas stay clickable */
+/* close tier, leader lines: each leader name's box (estimated as the map draws it) clears every other drawn label's anchor box and the
+   venue pin; its line passes through no other label; its dot is inside its own alert's area */
+const leaderOverlap = (f) => f.evaluate(() => { const T = window.__threats, m = T.map, est = (t, sz) => String(t).length * sz * 0.62 + 10;
+  const box = (x, sz) => { const q = m.project(x.geometry.coordinates), w = est(x.properties.text, sz), h = sz * 1.5; return [q.x - w / 2, q.y - h / 2, q.x + w / 2, q.y + h / 2]; };
+  const ov = (a, b) => !(a[2] <= b[0] || a[0] >= b[2] || a[3] <= b[1] || a[1] >= b[3]);
+  const L = m.queryRenderedFeatures({ layers: ["leader-labels"] }), O = m.queryRenderedFeatures({ layers: ["warn-labels", "labels"] }), bad = [];
+  const pin = document.querySelector(".tx-pin"), cv = m.getCanvas().getBoundingClientRect(), pr = pin && pin.offsetParent ? pin.getBoundingClientRect() : null, pb = pr && pr.width ? [pr.left - cv.left, pr.top - cv.top, pr.right - cv.left, pr.bottom - cv.top] : null;
+  const src = m.getSource("leaders"), lines = ((src.serialize && src.serialize().data) || src._data || {}).features || [], act = ((m.getSource("active").serialize && m.getSource("active").serialize().data) || m.getSource("active")._data || {}).features || [];
+  const inRing = (ring, [x, y]) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) if ((ring[i][1] > y) !== (ring[j][1] > y) && x < ((ring[j][0] - ring[i][0]) * (y - ring[i][1])) / (ring[j][1] - ring[i][1]) + ring[i][0]) c = !c; return c; };
+  const inGeom = (g, pt) => g.type === "Polygon" ? inRing(g.coordinates[0], pt) : g.type === "MultiPolygon" ? g.coordinates.some((p) => inRing(p[0], pt)) : false;
+  for (const x of L) { const b = box(x, 12.5);
+    for (const y of L) if (y !== x && y.properties.id !== x.properties.id && ov(b, box(y, 12.5))) bad.push(["leader names overlap", x.properties.text, y.properties.text]);
+    for (const y of O) if (ov(b, box(y, y.properties.size || 12))) bad.push(["leader name over a label", x.properties.text, y.properties.text]);
+    if (pb && ov(b, pb)) bad.push(["leader name over the venue pin", x.properties.text]);
+    const ln = lines.find((g) => g.geometry.type === "LineString" && g.properties.id === x.properties.id), dot = lines.find((g) => g.geometry.type === "Point" && g.properties.id === x.properties.id);
+    if (!ln || !dot) { bad.push(["leader name without its line", x.properties.text]); continue; }
+    const a = act.find((g) => g.properties.id === x.properties.id); if (a && a.geometry && !inGeom(a.geometry, dot.geometry.coordinates)) bad.push(["leader dot outside its area", x.properties.text]);
+    const [p0, p1] = ln.geometry.coordinates.map((c) => m.project(c));
+    for (const y of [...L, ...O]) { if (y.properties.id === x.properties.id) continue; const yb = box(y, y === x ? 12.5 : y.properties.size || 12.5);
+      for (let k = 1; k < 12; k++) { const px = p0.x + ((p1.x - p0.x) * k) / 12, py = p0.y + ((p1.y - p0.y) * k) / 12; if (px > yb[0] && px < yb[2] && py > yb[1] && py < yb[3]) { bad.push(["leader crosses a label", x.properties.text, y.properties.text]); break; } } } }
+  return { leaders: L.length, bad }; });
 async function zoomScene(r, run, tag, shot) {
   const { f } = r, Z = run.dev === "phone" ? [3.2, 6, 8, 9.6, 10.8, 7.5, 4] : [4, 6.5, 8.4, 10, 11.2, 7.5, 4.2];
   const at = async (z) => measure(f, { center: [V.lon + 0.02, V.lat + 0.01], zoom: z });
   const ALERTK = ["warning", "watch", "advisory", "statement"], isAlert = (l) => ALERTK.includes(l.k);
-  let sawFull = false;
+  let sawFull = false, sawLeader = false;
+  const seen = new Set();
   for (const z of Z) { const m = await at(z); const al = m.labels.filter(isAlert), full = al.filter((l) => l.f || /\b(Warning|Watch|Advisory|Statement)\b/.test(l.t));
-    if (z >= 9 || z === Z[0]) await shot("z" + String(z).replace(".", "_")); // the widest view too: national codes
-    check(`${tag}: zoom ${z}: no dots; ${al.length} WWA labels (${al.map((l) => l.t).slice(0, 8).join(", ")})`, !m.dots.length, m.dots);
-    if (z < 9) check(`${tag}: zoom ${z}: national/regional labels are codes only`, full.length === 0 && al.every((l) => ALERT_RE.test(String(l.t)) || /^[A-Z]{2,3}( \d+)?\*?( \(last known\))?$/.test(l.t)), al);
+    const tier = await f.evaluate(() => window.__threats.labelTier()); seen.add(tier);
+    if (z >= 8 || z === Z[0] || z === Z[1]) await shot("z" + String(z).replace(".", "_")); // all three tiers: wide, regional, close
+    check(`${tag}: zoom ${z} (${tier}): no dots; ${al.length} WWA labels (${al.map((l) => l.t).slice(0, 8).join(", ")})`, !m.dots.length, m.dots);
+    if (tier === "wide") check(`${tag}: zoom ${z}: wide view: no WWA labels at all (${al.length})`, al.length === 0, al);
+    else if (tier === "region") { check(`${tag}: zoom ${z}: regional labels are short codes only`, al.length > 0 && full.length === 0 && al.every((l) => ALERT_RE.test(String(l.t)) || /^[A-Z]{2,3}( \d+)?\*?( \(last known\))?$/.test(l.t)), al);
+      check(`${tag}: zoom ${z}: regional: one label per alert`, new Set(al.filter((l) => l.l !== "edge-labels").map((l) => l.id)).size === al.filter((l) => l.l !== "edge-labels").length, al); }
     else { if (full.length) sawFull = true;
+      const ov = await leaderOverlap(f); check(`${tag}: zoom ${z}: close: ${ov.leaders} leader-line names; none overlaps another label or the venue pin, no leader crosses a label, every leader dot is inside its own area`, !ov.bad.length, ov.bad);
+      if (ov.leaders) sawLeader = true;
       check(`${tag}: zoom ${z}: close-zoom labels are full names or codes, never both for one alert`, new Set(al.map((l) => l.id)).size === al.length, al);
       const edge = await f.evaluate(() => { const m = window.__threats.map, c = m.getCanvas(), w = c.clientWidth, out = [];
-        for (const x of m.queryRenderedFeatures({ layers: ["warn-labels", "labels"] })) { if (!(x.properties.full === true || x.properties.full === "true")) continue; const q = m.project(x.geometry.coordinates), half = String(x.properties.text).length * x.properties.size * 0.31;
+        for (const x of m.queryRenderedFeatures({ layers: ["warn-labels", "labels", "leader-labels"] })) { if (!(x.properties.full === true || x.properties.full === "true")) continue; const q = m.project(x.geometry.coordinates), half = String(x.properties.text).length * x.properties.size * 0.31;
           if (q.x - half < 0 || q.x + half > w) out.push(x.properties.text); } return out; });
       check(`${tag}: zoom ${z}: no full name runs off the map edge`, !edge.length, edge); } }
   check(`${tag}: at close zoom at least one alert is labelled with its full name where it fits`, sawFull, null);
+  check(`${tag}: the zoom walk saw all three label tiers (${[...seen].join(", ")})`, ["wide", "region", "close"].every((t) => seen.has(t)), [...seen]);
+  check(`${tag}: at close zoom at least one name sits beside its area on a leader line`, sawLeader, null);
   /* crowded: the four overlapping TEST alerts at the venue at close zoom: each alert at most one label, no two labels overlap */
   const crowd = await f.evaluate(async ([lon, lat, z]) => { const m = window.__threats.map; m.jumpTo({ center: [lon, lat], zoom: z }); await new Promise((r) => m.once("idle", r)); await new Promise((r) => setTimeout(r, 600));
     const lyr = m.getStyle().layers.filter((l) => l.type === "symbol" && ["labels", "active"].includes(l.source)).map((l) => l.id);
@@ -172,7 +201,7 @@ async function zoomScene(r, run, tag, shot) {
   /* the selected alert's label is its full name where it fits, even at regional zoom */
   const sel = await f.evaluate(async ([lon, lat, z]) => { const T = window.__threats, m = T.map; m.jumpTo({ center: [lon, lat], zoom: z }); await new Promise((r) => m.once("idle", r));
     const tor = T.data.products.find((p) => p.event === "Tornado Warning" && /KCLE|cle/i.test(p.id + (p.vtec || ""))); if (!tor) return null; T.S.sel = tor.id; T.drawAll(); await new Promise((r) => setTimeout(r, 900));
-    const l = m.queryRenderedFeatures({ layers: ["warn-labels"] }).find((x) => x.properties.id === tor.id); const panel = document.getElementById("txPanelBody").innerText; T.S.sel = null; T.drawAll(); return { label: l && l.properties.text, panel: /Tornado Warning/.test(panel) }; }, [V.lon + 0.05, V.lat + 0.02, run.dev === "phone" ? 8.6 : 8.8]);
+    const l = m.queryRenderedFeatures({ layers: ["warn-labels", "leader-labels"] }).find((x) => x.properties.id === tor.id); const panel = document.getElementById("txPanelBody").innerText; T.S.sel = null; T.drawAll(); return { label: l && l.properties.text, panel: /Tornado Warning/.test(panel) }; }, [V.lon + 0.05, V.lat + 0.02, run.dev === "phone" ? 8.6 : 8.8]);
   await shot("selected");
   check(`${tag}: a selected alert shows its full name (map label "${sel && sel.label}", details name it)`, sel && sel.panel && (sel.label === "Tornado Warning" || sel.label === "TOR"), sel);
   /* labels off at close zoom: nothing, and the polygon still answers a tap */
@@ -234,8 +263,8 @@ const ALERT_RE = /^(TOR|SVR|FFW|FLW|FFA|FA|[A-Z]{2,3})( \(.+\))?$/;
       bars: lp.bars, inBar: lp.inBar, livePreview: lp.livePreview, asOf: lp.asOf, venueInPanel: lp.venueInPanel, address: lp.address, heads: lp.heads, toggles: lp.toggles, btns: lp.btns, status: lp.status, bad: lp.bad, panel: lp.panelText, missing: [...r.miss].slice(0, 20) });
     if (!BEFORE) {
       check(`${tag}: no warning dots`, !nat.dots.length, nat.dots);
-      if (run.scene !== "labels-off") { check(`${tag}: national labels are short codes (${nat.labels.length}, longest ${Math.max(0, ...nat.labels.map((l) => String(l.t).length))})`, nat.labels.length > 0 && nat.labels.every((l) => l.k === "outlook" || ALERT_RE.test(String(l.t)) || /^(MD \d+|[A-Z]{2,5}|ERO [A-Z]+)/.test(String(l.t))), nat.labels.slice(0, 12));
-        check(`${tag}: venue labels present (${reg.labels.map((l) => l.t).join(", ")})`, reg.labels.length > 0 && (run.scene !== "venue" || reg.labels.some((l) => /^TOR/.test(l.t))), reg.labels); }
+      if (run.scene !== "labels-off") { check(`${tag}: national (wide) view: no WWA labels, MD numbers and outlook names only (${nat.labels.length})`, nat.labels.every((l) => !["warning", "watch", "advisory", "statement"].includes(l.k)), nat.labels.slice(0, 12));
+        check(`${tag}: venue labels present (${reg.labels.map((l) => l.t).join(", ")})`, reg.labels.length > 0 && (run.scene !== "venue" || reg.labels.some((l) => /^(TOR|Tornado Warning)/.test(l.t))), reg.labels); }
       else { check(`${tag}: labels off: no alert labels on the map`, !nat.labels.length && !reg.labels.length, [nat.labels.length, reg.labels.length]);
         /* the polygons stay drawn and clickable: a tap inside the TEST Tornado Warning, away from the venue pin, lists it "At this spot" */
         const at = [V.lon + 0.13, V.lat + 0.06], xy = await r.f.evaluate((at) => { const m = window.__threats.map, q = m.project(at), c = m.getCanvas().getBoundingClientRect();

@@ -3,7 +3,7 @@
    - a fresh load, and again after switching optional layers on in Layers (SPC, WPC, storm reports, all river gauges) and then
      clicking Reset to defaults: only radar and the active NWS warnings, watches and advisories are drawn; nothing optional
      switches itself on (Auto off), even with flash flood warnings and flood watches in view;
-   - the WWA labels checkbox in Layers: codes at national and regional zoom; full names at close zoom only where they fit
+   - the WWA labels checkbox in Layers: none in a wide (national) view, codes at regional zoom; full names at close zoom, inside the area or beside it on a leader line
      (never off the map edge, one label per alert); unticked: no labels at any zoom, the polygons still answer a click or tap;
      no WWA centroid dots at any point;
    - the sidebar: the venue's rainfall and gusts come before the Nearby section.
@@ -90,9 +90,9 @@ const state = (f) => f.evaluate(() => { const T = window.__threats, S = T.S, m =
     countyLines: vis("cnty-lines"), md: feats.filter((x) => x.properties.kind === "md").length, wwa: feats.filter((x) => ["warning", "watch", "advisory", "statement"].includes(x.properties.kind)).length,
     events: [...new Set(feats.map((x) => (T.data.products.find((q) => q.id === x.properties.id) || {}).event).filter(Boolean))].sort(), dots, dotsRendered: dots.length ? m.queryRenderedFeatures({ layers: dots }).length : 0 }; });
 const labels = (f) => f.evaluate(() => { const m = window.__threats.map, w = m.getCanvas().clientWidth;
-  const lyr = m.getStyle().layers.filter((l) => l.type === "symbol" && ["labels", "active"].includes(l.source)).map((l) => l.id);
-  return m.queryRenderedFeatures({ layers: lyr }).filter((x) => ["warning", "watch", "advisory", "statement"].includes(x.properties.kind)).map((x) => { const edge = x.layer.id === "edge-labels", z = m.getZoom(), full = edge ? z >= 9 : x.properties.full === true || x.properties.full === "true";
-    if (edge) return { t: String(z >= 9 ? x.properties.full : x.properties.text), id: x.properties.id, full, off: false, z, edge: true };
+  const lyr = m.getStyle().layers.filter((l) => l.type === "symbol" && ["labels", "active"].includes(l.source)).map((l) => l.id), CZ = window.__threats.LABEL_TIERS.CLOSE_Z;
+  return m.queryRenderedFeatures({ layers: lyr }).filter((x) => ["warning", "watch", "advisory", "statement"].includes(x.properties.kind)).map((x) => { const edge = x.layer.id === "edge-labels", z = m.getZoom(), full = edge ? z >= CZ : x.properties.full === true || x.properties.full === "true";
+    if (edge) return { t: String(z >= CZ ? x.properties.full : x.properties.text), id: x.properties.id, full, off: false, z, edge: true };
     let off = false; if (full && x.geometry.type === "Point") { const q = m.project(x.geometry.coordinates), half = String(x.properties.text).length * (x.properties.size || 12) * 0.31; off = q.x - half < 0 || q.x + half > w; }
     return { t: String(x.properties.text), id: x.properties.id, full, off, z: m.getZoom() }; }); });
 const CODE = /^[A-Z]{2,3}( \d+)?\*?( \(last known\))?$/, FULLNAME = /\b(Warning|Watch|Advisory|Statement)\b/;
@@ -138,8 +138,9 @@ async function scene(b, run) {
   await layers(f, true); const lon = await f.evaluate(() => { const i = document.querySelector('#txLayersPop input[data-show="labels"]'); return i ? i.checked : null; }); await layers(f, false);
   check(`${tag}: WWA labels checkbox is on by default (${lon})`, lon === true, lon);
   const nat = { center: [-90, 37.5], zoom: run.dev === "phone" ? 3.2 : 4.1 }, reg = view;
-  for (const [nm, v] of [["national", nat], ["regional", reg]]) { await go(f, v); const L = await labels(f), d = await state(f); await shot("4-labels-" + nm);
-    check(`${tag}: ${nm} zoom ${v.zoom}: WWA labels are codes only (${L.length}: ${[...new Set(L.map((l) => l.t))].slice(0, 10).join(", ")})`, L.length > 0 && L.every((l) => !l.full && CODE.test(l.t) && !FULLNAME.test(l.t)), L.filter((l) => l.full || !CODE.test(l.t)).slice(0, 6));
+  for (const [nm, v] of [["national", nat], ["regional", reg]]) { await go(f, v); const L = await labels(f), d = await state(f), tier = await f.evaluate(() => window.__threats.labelTier()); await shot("4-labels-" + nm);
+    if (nm === "national") check(`${tag}: national zoom ${v.zoom} (${tier}): no WWA labels in a wide view (${L.length})`, tier === "wide" && L.length === 0, L.slice(0, 6));
+    else check(`${tag}: ${nm} zoom ${v.zoom} (${tier}): WWA labels are codes only (${L.length}: ${[...new Set(L.map((l) => l.t))].slice(0, 10).join(", ")})`, tier === "region" && L.length > 0 && L.every((l) => !l.full && CODE.test(l.t) && !FULLNAME.test(l.t)), L.filter((l) => l.full || !CODE.test(l.t)).slice(0, 6));
     check(`${tag}: ${nm} zoom: no WWA dots (${d.dotsRendered})`, d.dotsRendered === 0, d.dots); }
   const targets = (await closeTargets(f)).sort((a, b) => (a.kind === "warning" ? 0 : 1) - (b.kind === "warning" ? 0 : 1) || a.area - b.area);
   const picks = [targets.find((t) => t.kind === "warning" && t.area > 0.02), targets.find((t) => t.kind === "warning" && t.area > 0.15), targets.find((t) => t.kind !== "warning")].filter(Boolean);

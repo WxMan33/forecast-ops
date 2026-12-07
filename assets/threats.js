@@ -688,7 +688,7 @@
     map.on("load", () => {
       const src = (id, d) => map.addSource(id, { type: "geojson", data: d || empty });
       src("states", states); src("lakes", lakes); src("cnty-lines"); src("cnty-labels");
-      ["outlook", "ero", "wssi", "enr", "avroute", "pirep", "apt", "two", "tcone", "tline", "tpts", "hms", "aqmon", "fireo", "inc", "inc-pt", "lsr", "gauge", "active", "hl", "labels", "ring", "m-fill", "m-lines", "m-outside", "m-hull", "cities", "pt"].forEach((id) => src(id));
+      ["outlook", "ero", "wssi", "enr", "avroute", "pirep", "apt", "two", "tcone", "tline", "tpts", "hms", "aqmon", "fireo", "inc", "inc-pt", "lsr", "gauge", "active", "hl", "leaders", "labels", "ring", "m-fill", "m-lines", "m-outside", "m-hull", "cities", "pt"].forEach((id) => src(id));
       map.addImage("hatch", hatch(), { pixelRatio: 2 });
       const L = (o) => { OUR.push(o.id); map.addLayer(o); };
       L({ id: "lakes", type: "fill", source: "lakes", paint: { "fill-color": p.water } });
@@ -753,13 +753,20 @@
       L({ id: "ring", type: "line", source: "ring", paint: { "line-color": p.text, "line-width": 1.2, "line-dasharray": [2, 3], "line-opacity": 0.7 } });
       L({ id: "pt", type: "circle", source: "pt", paint: { "circle-radius": 6, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": p.text, "circle-stroke-width": 2 } });
       L({ id: "cities", type: "symbol", source: "cities", layout: { "text-field": ["get", "name"], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 3, 10, 8, 13], "text-padding": 6, "symbol-sort-key": ["get", "rank"] }, paint: { "text-color": p.muted, "text-halo-color": p.halo, "text-halo-width": 1.4 } });
+      // leader lines (close zoom): a thin line from a name placed beside its area to a dot inside the area
+      L({ id: "leader-case", type: "line", source: "leaders", filter: ["==", ["geometry-type"], "LineString"], layout: { "line-cap": "round" }, paint: { "line-color": p.halo, "line-width": 3.4, "line-opacity": 0.85 } });
+      L({ id: "leader-line", type: "line", source: "leaders", filter: ["==", ["geometry-type"], "LineString"], layout: { "line-cap": "round" }, paint: { "line-color": p.text, "line-width": 1.3 } });
+      L({ id: "leader-dot", type: "circle", source: "leaders", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-radius": 3.6, "circle-color": ["get", "color"], "circle-stroke-color": p.text, "circle-stroke-width": 1.4 } });
       // watch and MD names repeat along their own edges, so they stay readable at any zoom
       L({ id: "edge-labels", type: "symbol", source: "active", filter: ["in", ["get", "kind"], ["literal", ["watch", "md"]]], layout: { "symbol-placement": "line", "symbol-spacing": 340, "text-field": ["step", ["zoom"], ["get", "text"], CLOSE_Z, ["get", "full"]], "text-font": FONT, "text-size": 11.5, "text-offset": [0, -0.9], "text-letter-spacing": 0.05 },
         paint: { "text-color": ["get", "tc"], "text-halo-color": ["get", "hc"], "text-halo-width": 2 } });
-      L({ id: "labels", type: "symbol", source: "labels", filter: ["!=", ["get", "kind"], "warning"], layout: { "text-field": ["get", "text"], "text-font": FONT, "text-size": ["get", "size"], "text-padding": 6, "symbol-sort-key": ["get", "rank"], "text-max-width": 9, "text-variable-anchor": ["center", "top", "bottom", "left", "right"], "text-radial-offset": 0.6 },
+      L({ id: "labels", type: "symbol", source: "labels", filter: ["all", ["!=", ["get", "kind"], "warning"], ["!", ["get", "leader"]]], layout: { "text-field": ["get", "text"], "text-font": FONT, "text-size": ["get", "size"], "text-padding": 6, "symbol-sort-key": ["get", "rank"], "text-max-width": 9, "text-variable-anchor": ["center", "top", "bottom", "left", "right"], "text-radial-offset": 0.6 },
         paint: { "text-color": ["get", "tc"], "text-halo-color": ["get", "hc"], "text-halo-width": 2 } });
       // labels avoid each other (collision); the most urgent wins the space: tornado, severe thunderstorm, flash flood, other warnings
-      L({ id: "warn-labels", type: "symbol", source: "labels", filter: ["==", ["get", "kind"], "warning"], layout: { "text-field": ["get", "text"], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 3, 11, 7, 12.5], "text-padding": 6, "symbol-sort-key": ["get", "rank"], "text-variable-anchor": ["center", "top", "bottom", "left", "right"], "text-radial-offset": 0.6, "text-max-width": 20, "text-letter-spacing": 0.06 },
+      L({ id: "warn-labels", type: "symbol", source: "labels", filter: ["all", ["==", ["get", "kind"], "warning"], ["!", ["get", "leader"]]], layout: { "text-field": ["get", "text"], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 3, 11, 7, 12.5], "text-padding": 6, "symbol-sort-key": ["get", "rank"], "text-variable-anchor": ["center", "top", "bottom", "left", "right"], "text-radial-offset": 0.6, "text-max-width": 20, "text-letter-spacing": 0.06 },
+        paint: { "text-color": ["get", "tc"], "text-halo-color": ["get", "hc"], "text-halo-width": 2.4 } });
+      // a full name beside its area, at the end of its leader line: drawn where placeLabels put it, clear of the other labels
+      L({ id: "leader-labels", type: "symbol", source: "labels", filter: ["==", ["get", "leader"], true], layout: { "text-field": ["get", "text"], "text-font": FONT, "text-size": 12.5, "text-anchor": "center", "text-allow-overlap": true, "text-letter-spacing": 0.04, "text-max-width": 30, "symbol-sort-key": ["get", "rank"] },
         paint: { "text-color": ["get", "tc"], "text-halo-color": ["get", "hc"], "text-halo-width": 2.4 } });
       L({ id: "cnty-labels", type: "symbol", source: "cnty-labels", minzoom: 7.5, layout: { "text-field": ["get", "n"], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 7.5, 10, 11, 12], "text-transform": "uppercase", "text-letter-spacing": 0.08, "text-max-width": 8, "symbol-sort-key": 1 }, paint: { "text-color": p.muted, "text-halo-color": p.halo, "text-halo-width": 1.4, "text-opacity": 0.85 } });
       if (carto) { for (const id of ["lakes", "states", "cities"]) map.setLayoutProperty(id, "visibility", "none"); baseLines(); orderOverBase(); }
@@ -847,7 +854,6 @@
     for (const p of el) labels.push({ p, text: "ERO " + p.category, size: 11.5, rank: 4, tc: c.text, hc: c.halo });
     lastLabels = S.show.labels ? labels.filter((l) => l.p.label) : [];
     placeLabels();
-    if (map.getLayer("edge-labels")) map.setLayoutProperty("edge-labels", "visibility", S.show.labels ? "visible" : "none");
     const fp = focus && byId(focus);
     map.getSource("hl").setData(fp && fp.geometry && !(day === 2 && fp.kind !== "outlook") ? { type: "FeatureCollection", features: [feature(fp, {})] } : empty);
     map.getSource("ring").setData(S.scope === "venue" && S.pin ? { type: "FeatureCollection", features: [ring([venue.lon, venue.lat], T.NEAR_KM)] } : empty);
@@ -865,7 +871,18 @@
     drawModel();
   }
   let lastLabels = [];
-  const CLOSE_Z = 9; // close zoom: about a county across a phone screen
+  /* WWA labels in three tiers by how much ground the map shows (heads-up#76, Brad on PR 133):
+     wide   — the view spans more than WIDE_KM east to west (several states: Chicago to Atlanta is about 950 km; the National
+              button shows about 4,500 km): no WWA labels; the colours and the legend
+              carry it, and dozens of names at that scale only cover the areas they name;
+     region — narrower than that, below CLOSE_Z: short codes, which the map's own collision thins;
+     close  — CLOSE_Z and in (about 0.23 km a pixel: some 240 km across a desktop map, a few counties; 90 km on a phone, a metro area):
+              the full plain-language name, inside its area where it fits, otherwise beside it with a leader line, otherwise the code.
+     Measured by width rather than zoom so a phone and a desktop agree on what counts as wide. */
+  const WIDE_KM = 1500, CLOSE_Z = 8;
+  const viewKm = () => { const cv = map.getCanvas(), y = cv.clientHeight / 2, a = map.unproject([0, y]), b = map.unproject([cv.clientWidth, y]);
+    return Math.abs(b.lng - a.lng) * 111.32 * Math.cos(((a.lat + b.lat) / 2) * Math.PI / 180); };
+  const labelTier = () => (!map ? "wide" : map.getZoom() >= CLOSE_Z ? "close" : viewKm() > WIDE_KM ? "wide" : "region");
   /* a label whose point is outside the visible map (or within 28 px of an edge, under the toolbar or the phone sheet) moves to a
      spot of its area that is in view; an area with no such spot gets no label. Run on every redraw and pan. */
   function placeLabels() {
@@ -884,21 +901,36 @@
         if (!T.contains(g, pt)) continue; const d = Math.hypot(pt[0] - cx, pt[1] - cy); if (d < bd) { best = pt; bd = d; } }
       return best;
     };
-    /* codes at national and regional zoom; at close zoom (or for the selected alert) the full name, only where it fits inside
-       its area on screen and clear of the labels already placed, most urgent first; otherwise the code, which the map's own
-       collision hides when even that would crowd (heads-up#76 7462330705) */
-    const z = map.getZoom(), boxes = [], est = (t, sz) => String(t).length * sz * 0.62 + 10;
+    /* the tier (see WIDE_KM): wide — no WWA labels; region — codes; close (or the selected alert) — the full name inside its
+       area where it fits, else beside the area on a leader line, else the code, which the map's own collision hides when even
+       that would crowd; most urgent first, each clear of the labels already placed and of the venue pin */
+    const tier = labelTier(), WWA = ["warning", "watch", "advisory", "statement"], boxes = [], est = (t, sz) => String(t).length * sz * 0.62 + 10;
     const hit = (b) => boxes.some((o) => !(b[2] < o[0] || b[0] > o[2] || b[3] < o[1] || b[1] > o[3]));
-    const feats = [];
-    for (const l of lastLabels.slice().sort((a, b) => a.rank - b.rank)) { const c = spot(l); if (!c) continue;
-      const q = map.project(c), bx = (t) => { const w = est(t, l.size), hh = l.size * 1.5; return [q.x - w / 2, q.y - hh / 2, q.x + w / 2, q.y + hh / 2]; };
-      let text = l.text, full = false;
-      if (l.full && l.p.geometry && (z >= CLOSE_Z || l.p.id === S.sel)) {
+    const fits = (b) => b[0] >= m && b[2] <= w - m && b[1] >= top && b[3] <= bot;
+    const pinEl = marker && S.pin && marker.getElement(); if (pinEl && pinEl.style.display !== "none") { const r = pinEl.getBoundingClientRect(), o = cv.getBoundingClientRect(); if (r.width) boxes.push([r.left - o.left - 4, r.top - o.top - 4, r.right - o.left + 4, r.bottom - o.top + 4]); }
+    const crosses = (a, b) => { for (let k = 1; k < 12; k++) { const x = a.x + ((b.x - a.x) * k) / 12, y = a.y + ((b.y - a.y) * k) / 12; if (boxes.some((o) => x > o[0] && x < o[2] && y > o[1] && y < o[3])) return true; } return false; };
+    const feats = [], lines = [];
+    if (map.getLayer("edge-labels")) { map.setLayoutProperty("edge-labels", "visibility", S.show.labels ? "visible" : "none"); // watch names only below the wide tier; MD numbers always
+      map.setFilter("edge-labels", ["in", ["get", "kind"], ["literal", tier === "wide" ? ["md"] : ["watch", "md"]]]); }
+    for (const l of lastLabels.slice().sort((a, b) => a.rank - b.rank)) { const wwa = WWA.includes(l.p.kind); if (wwa && tier === "wide" && l.p.id !== S.sel) continue;
+      const c = spot(l); if (!c) continue;
+      const q = map.project(c), bx = (t, x = q.x, y = q.y, sz = l.size) => { const w = est(t, sz), hh = sz * 1.5; return [x - w / 2, y - hh / 2, x + w / 2, y + hh / 2]; };
+      let text = l.text, full = false, leader = null, at = c;
+      if (l.full && l.p.geometry && (tier === "close" || l.p.id === S.sel)) {
         const b = T.bbox(l.p.geometry), a = map.project([b[0], b[3]]), d = map.project([b[2], b[1]]), fb = bx(l.full);
-        if (fb[2] - fb[0] <= Math.abs(d.x - a.x) * 0.9 && fb[3] - fb[1] <= Math.abs(d.y - a.y) * 0.8 && fb[0] >= m && fb[2] <= w - m && fb[1] >= top && fb[3] <= bot && !hit(fb)) { text = l.full; full = true; boxes.push(fb); } }
+        if (fb[2] - fb[0] <= Math.abs(d.x - a.x) * 0.9 && fb[3] - fb[1] <= Math.abs(d.y - a.y) * 0.8 && fits(fb) && !hit(fb)) { text = l.full; full = true; boxes.push(fb); }
+        else if (wwa) { // beside the area: right, left, below, above, then the corners, 18 px off its box on screen
+          const x0 = Math.max(Math.min(a.x, d.x), m), x1 = Math.min(Math.max(a.x, d.x), w - m), y0 = Math.max(Math.min(a.y, d.y), top), y1 = Math.min(Math.max(a.y, d.y), bot);
+          const lw = est(l.full, 12.5) / 2, lh = 12.5 * 0.75, g = 18, yc = Math.min(Math.max(q.y, top + lh), bot - lh), xc = Math.min(Math.max(q.x, m + lw), w - m - lw);
+          for (const [x, y] of [[x1 + g + lw, yc], [x0 - g - lw, yc], [xc, y1 + g + lh], [xc, y0 - g - lh], [x1 + g + lw, y1 + g + lh], [x0 - g - lw, y1 + g + lh], [x1 + g + lw, y0 - g - lh], [x0 - g - lw, y0 - g - lh]]) {
+            const lb = bx(l.full, x, y, 12.5); if (!fits(lb) || hit(lb)) continue;
+            const e = { x: Math.min(Math.max(q.x, lb[0]), lb[2]), y: Math.min(Math.max(q.y, lb[1]), lb[3]) }; if (crosses(q, e)) continue;
+            text = l.full; full = true; leader = [c, map.unproject([e.x, e.y]).toArray()]; at = map.unproject([x, y]).toArray(); boxes.push(lb); break; } } }
       if (!full) boxes.push(bx(text));
-      feats.push({ type: "Feature", properties: { id: l.p.id, kind: l.p.kind === "incident" ? "inc" : l.p.kind, tor: isTor(l.p), color: colorOf(l.p), text, full, size: l.size, rank: l.rank, tc: l.tc, hc: l.hc }, geometry: { type: "Point", coordinates: c } }); }
+      if (leader) lines.push({ type: "Feature", properties: { id: l.p.id }, geometry: { type: "LineString", coordinates: leader } }, { type: "Feature", properties: { id: l.p.id, color: colorOf(l.p) }, geometry: { type: "Point", coordinates: c } });
+      feats.push({ type: "Feature", properties: { id: l.p.id, kind: l.p.kind === "incident" ? "inc" : l.p.kind, tor: isTor(l.p), color: colorOf(l.p), text, full, leader: !!leader, size: l.size, rank: l.rank, tc: l.tc, hc: l.hc }, geometry: { type: "Point", coordinates: at } }); }
     map.getSource("labels").setData({ type: "FeatureCollection", features: feats });
+    if (map.getSource("leaders")) map.getSource("leaders").setData({ type: "FeatureCollection", features: lines });
   }
   function shade(hex) { if (typeof hex !== "string" || !/^#[0-9a-f]{6}$/i.test(hex)) return "#888888"; const n = parseInt(hex.slice(1), 16), f = 0.62; return "rgb(" + [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v * f)).join(",") + ")"; }
   /* map labels: a short code per NWS alert (heads-up#76 7461172547), spelled out in the legend, the list and the details.
@@ -1910,5 +1942,5 @@
     drawAll();
     return true;
   }
-  window.__threats = { S, drawAll, radar, setVenue, setLabels: (on) => { S.show.labels = !!on; drawAll(); }, get outlook() { return vo; }, get basemap() { return carto ? "carto" : "fallback"; }, retryCarto, get venue() { return venue; }, get vfc() { return vfc; }, ifi: { get state() { return ifi.state; }, get reason() { return ifi.reason; }, get key() { return ifi.key; }, get latest() { return ifi.latest; }, get dec() { return ifi.dec; }, at: (lon, lat) => ifiAt([lon, lat]) }, gtg: { get state() { return gtg.state; }, get error() { return gtg.error; }, get key() { return gtg.key; }, get latest() { return gtg.latest; }, get dec() { return gtg.dec; }, at: (lon, lat) => gtgAt([lon, lat]) }, frameAirport, get map() { return map; }, get ready() { return ready; }, get liveReady() { return liveReady; }, get data() { return data; }, errors: drawErrors, diag: Live.diag };
+  window.__threats = { S, drawAll, labelTier: () => labelTier(), LABEL_TIERS: { WIDE_KM, CLOSE_Z }, radar, setVenue, setLabels: (on) => { S.show.labels = !!on; drawAll(); }, get outlook() { return vo; }, get basemap() { return carto ? "carto" : "fallback"; }, retryCarto, get venue() { return venue; }, get vfc() { return vfc; }, ifi: { get state() { return ifi.state; }, get reason() { return ifi.reason; }, get key() { return ifi.key; }, get latest() { return ifi.latest; }, get dec() { return ifi.dec; }, at: (lon, lat) => ifiAt([lon, lat]) }, gtg: { get state() { return gtg.state; }, get error() { return gtg.error; }, get key() { return gtg.key; }, get latest() { return gtg.latest; }, get dec() { return gtg.dec; }, at: (lon, lat) => gtgAt([lon, lat]) }, frameAirport, get map() { return map; }, get ready() { return ready; }, get liveReady() { return liveReady; }, get data() { return data; }, errors: drawErrors, diag: Live.diag };
 })();
