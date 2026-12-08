@@ -693,13 +693,14 @@ select.input.inline { width: auto; display: inline-block; padding: 3px 8px; font
 .statusbar { padding:12px 20px; }
 body:not(.almanac-page) .statusbar:has(.site-id) { display:grid; grid-template-columns:minmax(160px,200px) minmax(0,1fr) auto; gap:18px; align-items:center; }
 .statusbar:has(.site-id)>.vsep { display:none; }
-.statusbar:has(.site-id) .headline { display:grid; grid-template-columns:minmax(130px,1.3fr) repeat(3,minmax(90px,1fr)); gap:16px; padding:0 0 0 18px; border-left:1px solid var(--line); border-radius:0; }
+.statusbar:has(.site-id) .headline { display:grid; align-items:center; grid-template-columns:minmax(130px,1.3fr) repeat(3,minmax(90px,1fr)); gap:16px; padding:0 0 0 18px; border-left:1px solid var(--line); border-radius:0; }
 .statusbar:has(.site-id) .headline>.vsep { display:none; }
 .statusbar:has(.site-id) .headline.tier { border-left:3px solid var(--tier); padding:8px 12px; border-radius:6px; }
-.statusbar:has(.site-id) .hl-stat { display:grid; gap:4px; min-width:0; }
-.statusbar:has(.site-id) .hl-num { font-size:25px; }
-.statusbar:has(.site-id) .hl-word { font-size:19px; white-space:normal; }
-.statusbar:has(.site-id) .hl-unit { font-size:10.5px; white-space:normal; line-height:1.35; min-height:2.7em; } /* two lines reserved: a label that wraps once the forecast arrives ("precip · max hourly 15%") must not push the page down */
+/* Reserve space for a two-line caption around the whole stat, so short captions stay vertically centered. */
+.statusbar:has(.site-id) .hl-stat { display:grid; align-content:center; gap:4px; min-width:0; min-height:62px; }
+.statusbar:has(.site-id) .hl-num { font-size:28px; }
+.statusbar:has(.site-id) .hl-word { font-size:22px; white-space:normal; }
+.statusbar:has(.site-id) .hl-unit { font-size:11px; white-space:normal; line-height:1.35; }
 .hl-note { font-size:9px; line-height:1.4; }
 .utility { gap:7px; }
 .utility .chip { font-size:9px; padding:6px 8px; }
@@ -742,6 +743,7 @@ body:not(.almanac-page) .statusbar:has(.site-id) { display:grid; grid-template-c
  .statusbar:has(.site-id) .hl-label { grid-column:1/-1; }
  .statusbar:has(.site-id) .hl-label>div { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 12px; }
  .statusbar:has(.site-id) .hl-word { font-size:18px; }
+ .statusbar:has(.site-id) .hl-stat { min-height:51px; }
  .statusbar:has(.site-id) .hl-num { font-size:20px; }
  .statusbar:has(.site-id) .hl-unit { font-size:10px; }
  .navbar { padding:6px 12px; gap:4px; scrollbar-width:thin; }
