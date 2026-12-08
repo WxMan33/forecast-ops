@@ -1221,14 +1221,14 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
   .pv .at { --at-bg: #fff; --at-val: #b0bcc4; --at-hit: #5b636b; --at-main: transparent; --at-main-ink: var(--ed-ink); --at-rule: #9aa6af; }
   .pv .at-main { box-shadow: inset 0 -2pt 0 var(--ed-ink); }
   .pv .pv-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; column-gap: 16pt; padding-bottom: 7pt; border-bottom: .75pt solid var(--ed-ink); }
-  .pv .pv-kicker { display: block; font-size: 7.5pt; font-weight: 700; letter-spacing: 1.2pt; text-transform: uppercase; color: var(--ed-muted); }
+  .pv .pv-kicker { display: block; font-size: 7.5pt; font-weight: 700; letter-spacing: .5pt; text-transform: uppercase; color: var(--ed-muted); }
   .pv .pv-kicker::before { content: "Forecast Ops \00B7  "; }
   .pv .pv-title { font: 800 22pt/1.08 Arial, Helvetica, sans-serif !important; letter-spacing: -.3pt; margin: 2pt 0 3pt !important; overflow-wrap: anywhere; }
   .pv .pv-p2 .pv-title { font-size: 15pt !important; }
   .pv .pv-venue { font-size: 10.5pt; font-weight: 700; color: var(--ed-ink); overflow-wrap: anywhere; }
   .pv .pv-when { font-size: 10pt; color: var(--ed-muted); }
   .pv .pv-iss { max-width: none; white-space: nowrap; text-align: right; font-size: 8.5pt; line-height: 1.35; color: var(--ed-muted); }
-  .pv .pv-iss b { font-size: 7.5pt; letter-spacing: 1pt; text-transform: uppercase; color: var(--ed-ink); }
+  .pv .pv-iss b { font-size: 7.5pt; letter-spacing: .5pt; text-transform: uppercase; color: var(--ed-ink); }
   .pv .pv-section { font-size: 11pt !important; letter-spacing: .1pt; color: var(--ed-ink); border-top: .5pt solid var(--ed-ink); border-bottom: 0 !important; padding: 3pt 0 0 !important; }
   .pv .pv-section + * { margin-top: 3pt; }
   /* an active warning: a hazard-coloured rule and bold text, no fill (still distinct in grayscale by weight) */
@@ -1239,14 +1239,14 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
   /* the lead: a genuine concern gets the ink bar; no concern or missing guidance a hairline */
   .pv .pv-p1 .pv-takeaway-lead { border-left: .75pt solid var(--ed-rule); padding: 1pt 0 1pt 10pt; }
   .pv .pv-p1 .pv-takeaway-lead:has(.pv-lead[data-kind="forecast"]) { border-left: 2.5pt solid var(--ed-hazard); background: none !important; print-color-adjust: exact; padding: 1pt 0 1pt 10pt; }
-  .pv .pv-lead .pv-kind { border: 0; padding: 0; font-size: 7.5pt; letter-spacing: 1.1pt; text-transform: uppercase; color: var(--ed-muted); }
+  .pv .pv-lead .pv-kind { border: 0; padding: 0; font-size: 7.5pt; letter-spacing: .5pt; text-transform: uppercase; color: var(--ed-muted); }
   .pv .pv-lead[data-kind="forecast"] .pv-kind { color: var(--ed-hazard); }
   .pv .pv-why { border: 0; border-top: .75pt solid var(--ed-rule); padding: 4pt 0 0; font-size: 8pt; color: var(--ed-muted); }
-  .pv .pv-why > b { font-size: 7.5pt; text-transform: uppercase; letter-spacing: .8pt; color: var(--ed-ink); }
+  .pv .pv-why > b { font-size: 7.5pt; text-transform: uppercase; letter-spacing: .5pt; color: var(--ed-ink); }
   /* page 2: readable labels, a neutral callout, units in one style */
   .pv .at-row > b small, .pv .at-key, .pv .at-axis, .pv :is(.pv-fit2, .pv-fit3) .at-axis, .pv .at-p2 span, .pv .at-uncertain i, .pv .at-n, .pv .at-badge { font-size: 7.5pt; }
   .pv .pv-watch { box-sizing: border-box; border: 0; border-left: .75pt solid var(--ed-ink); border-radius: 0; background: none; }
-  .pv .pv-watch > b { font-size: 7.5pt; color: var(--ed-ink); text-transform: uppercase; letter-spacing: .9pt; }
+  .pv .pv-watch > b { font-size: 7.5pt; color: var(--ed-ink); text-transform: uppercase; letter-spacing: .5pt; }
   .pv .pv-t th { font-size: 8pt; font-weight: 700; color: var(--ed-ink); border-bottom: .75pt solid var(--ed-ink); }
   /* footer: event name and page number on one line, the policy sentence below it, left-aligned */
   .pv .pv-footer { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12pt; row-gap: 1pt; border-top: .5pt solid var(--ed-ink); font-size: 8pt; }
