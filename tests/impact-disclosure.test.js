@@ -21,6 +21,7 @@ const S = {
   mixed: { tz, ms, models: { gfs_hrrr: model({ visibility: 8 * MILE }) }, visibilityPoint: CVG, visibilitySites: [site(LUK, model({ visibility: MILE / 2 })), site(HAO, model({ visibility: MILE, dew_point_2m: 40 })), site(MWO, model({ visibility: 9 * MILE }))] },
   rain: { tz, ms, models: { gfs_hrrr: model({ visibility: MILE / 2, precipitation: 0.2 }) }, visibilityPoint: CVG, visibilitySites: [LUK, HAO, MWO].map((a) => site(a, model({ visibility: MILE / 2, precipitation: 0.2 }))) },
   missing: { tz, ms, models: { gfs_hrrr: model({ visibility: null }) }, visibilityPoint: CVG, visibilitySites: [LUK, HAO, MWO].map((a) => ({ ...a, tz, ms: [], models: {} })) },
+  siteVisNearbyFog: { tz, ms, models: { gfs_hrrr: model({ visibility: MILE, dew_point_2m: 40 }) }, visibilityPoint: CVG, visibilitySites: [site(LUK, model({ visibility: MILE / 2 })), site(HAO, model({ visibility: 9 * MILE }))] },
   coldfog: { tz, ms, models: { a: cold, b: cold, gfs_hrrr: model({ visibility: MILE / 2, temperature_2m: 31, dew_point_2m: 30 }) }, visibilityPoint: CVG, visibilitySites: [] },
 };
 const run = (d, gust = null, alerts = []) => I.assess(d, day, C, ms[0], gust, alerts);
@@ -42,15 +43,32 @@ eq(text(run(S.widespread)), ['AM fog'], 'fog at the selected point');
 eq(text(run(S.mixed)), ['AM fog nearby'], 'fog at one site and low visibility at another merge into one cue');
 eq(text(run(S.rain)), [], 'rain-obscured low visibility gives no fog cue');
 eq(text(run(S.missing)), [], 'missing visibility is not a cue and not an all-clear');
-eq(text(run(S.coldfog, 26)), ['AM fog', 'Freeze', 'Gusts 26 mph'], 'order: fog, cold, wind');
+eq(text(run(S.coldfog, 26)), ['AM fog', 'Freeze possible', 'Gusts 26 mph'], 'order: fog, cold, wind; model cold cues say possible');
 eq(text(run(S.coldfog, 26, [ALERT])), ['Freeze Warning', 'AM fog', 'Gusts 26 mph'], 'NWS first and replaces the model freeze cue');
 eq(I.plain(run(S.coldfog, 26, [ALERT]))[0].official, true);
 { const pointVis = { ...S.widespread, models: { gfs_hrrr: model({ visibility: MILE, dew_point_2m: 40 }) }, visibilitySites: [] };
   eq(text(run(pointVis)), ['Low AM visibility'], 'cause unresolved at the point'); }
 { const nearVis = { ...S.valley, visibilitySites: [site(HAO, model({ visibility: MILE, dew_point_2m: 40 }))] };
   eq(text(run(nearVis)), ['Low AM visibility nearby']); }
-eq(text(run({ tz, ms, models: { a: model({ temperature_2m: 35, dew_point_2m: 34 }), b: model({ temperature_2m: 35, dew_point_2m: 34 }) } })), ['Frost']);
+eq(text(run({ tz, ms, models: { a: model({ temperature_2m: 35, dew_point_2m: 34 }), b: model({ temperature_2m: 35, dew_point_2m: 34 }) } })), ['Frost possible']);
 eq(text(run(S.missing, 29.6)), ['Gusts 30 mph'], 'gust rounds to the nearest mph, no band jargon');
+
+/* 2b. mixed: the selected point has low visibility of uncertain cause, a nearby airport has fog. The site cue leads. */
+{
+  const flags = run(S.siteVisNearbyFog, 26);
+  eq(flags.filter((f) => f.kind === 'fog').map((f) => f.signal).sort(), ['fog', 'visibility'], 'fixture: one fog flag (LUK) and one visibility flag (point)');
+  eq(text(flags), ['Low AM visibility', 'AM fog nearby', 'Gusts 26 mph'], 'site cue first, nearby fog after it, never in its place');
+  const html = ui.badges(day, flags);
+  ok(/<span class="impact-item impact-fog">Low AM visibility<\/span>/.test(html), 'site cue is the first, always-visible item (phones too)');
+  ok(/impact-item impact-fog impact-second">AM fog nearby</.test(html), 'nearby fog is the second item');
+  const d = ui.details(day, flags, {}, tz, 12);
+  eq((d.match(/Sustained visibility of 3 miles or less/g) || []).length, 1, 'details render the fog block once');
+  ok(d.includes('<b>Low AM visibility · AM fog nearby</b>'), 'details heading names both cues');
+  ok(d.includes('Fog ingredients with low visibility: LUK · Lunken Field') && d.includes('Low visibility, cause uncertain: CVG · '), 'details keep both sites apart');
+  // with fog at the point as well, nothing extra is added
+  const both = { ...S.siteVisNearbyFog, models: { gfs_hrrr: model({ visibility: MILE / 2 }) } };
+  eq(text(run(both)), ['AM fog']);
+}
 
 /* 3. closed row: one disclosure, no codes, no "?", no G: jargon, +N for extras */
 for (const [k, d] of Object.entries(S)) for (const al of [[], [ALERT]]) {
@@ -83,6 +101,7 @@ for (const [k, d] of Object.entries(S)) for (const al of [[], [ALERT]]) {
   ok(d.includes('class="impact-visibility"') && d.includes('impact-visibility-diagnostics'), 'per-airport evidence and full values kept');
   const w = ui.details(day, run(S.coldfog, 26, [ALERT]), { a: 'Model A', b: 'Model B' }, tz, 12);
   ok(w.includes('NWS Freeze Warning') && w.includes('Gusts 26 mph (blended peak)'), 'plain headings in details');
+  ok(ui.details(day, run(S.coldfog, 26), {}, tz, 12).includes('<b>Freeze possible (model screen)</b>'), 'model freeze heading says possible');
   ok(w.includes('Upcoming blended peak hourly gust 26 mph') && !w.includes('10-mph bands'), 'gust details match the exact mph shown, no band wording');
 }
 

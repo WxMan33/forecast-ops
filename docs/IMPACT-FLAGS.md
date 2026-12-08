@@ -64,10 +64,11 @@ Display only; the screens below, their thresholds and the flag labels used by th
 Under each date the table shows one disclosure: a single line of plain-language items and one control that opens
 all of that day's details. Order: NWS alerts (with the NWS tag), fog or low visibility, model frost or freeze,
 gusts. Wording: "AM fog" or "Low AM visibility" when the selected point qualifies, with "nearby" when only a
-nearby airport does; "Frost" or "Freeze" for the model screens; "Gusts 41 mph" for the blended peak, rounded to
+nearby airport does; "Frost possible" or "Freeze possible" for the model screens; "Gusts 41 mph" for the blended peak, rounded to
 the nearest mph. Fog and low-visibility cues merge into one item on the closed line; the details keep them
 apart ("Fog ingredients with low visibility" and "Low visibility, cause uncertain", each with the airport name).
-The closed line never shows airport codes, question marks or band shorthand. Wide screens show two items, phones
+When the selected point has low visibility of uncertain cause and a nearby airport has fog, the point's own cue
+leads ("Low AM visibility") and "AM fog nearby" follows it; the nearby fog never replaces the site cue. The closed line never shows airport codes, question marks or band shorthand. Wide screens show two items, phones
 one, and the rest collapse into +N. Missing data and rain-obscured visibility show no item, which is not an
 all-clear. Tests: `node tests/impact-disclosure.test.js` (also confirms the flag screens return the same results
 as main); fixture screenshots: `python tests/impact-disclosure-shots.py`.

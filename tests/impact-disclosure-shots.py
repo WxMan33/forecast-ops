@@ -8,7 +8,7 @@ from PIL import Image,ImageDraw
 ROOT=Path(__file__).resolve().parents[1];OUT=Path(sys.argv[1]) if len(sys.argv)>1 else ROOT/'tests/out/impact-disclosure';OUT.mkdir(parents=True,exist_ok=True)
 srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(http.server.SimpleHTTPRequestHandler,directory=str(ROOT)))
 threading.Thread(target=srv.serve_forever,daemon=True).start()
-SCEN=['valley','widespread','rain','gusts','missing'];W={'desktop':1280,'phone':390}
+SCEN=['valley','widespread','mixed','rain','gusts','missing'];W={'desktop':1280,'phone':390}
 with sync_playwright() as p:
  b=p.chromium.launch();shots={}
  for s in SCEN:
