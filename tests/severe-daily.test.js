@@ -28,6 +28,21 @@ for (const run of index.runs) {
 }
 assert.throws(() => D.validateIndex({...index, window_hours: 4}));
 assert.throws(() => D.validateIndex({...index, runs: [index.runs[0], index.runs[0]]}));
+const archived = {schema_version: 1, status: 'immutable_research_replays', runs: [{
+  id: '2026120606-day1', day: 1, model_init_time: '2026-12-06T06:00:00+00:00',
+  valid_start: '2026-12-06T12:00:00+00:00', valid_end: '2026-12-07T12:00:00+00:00',
+  prepared_at: '2026-12-06T09:31:46+00:00', available_before_target_start: true,
+  model_sha256: 'a'.repeat(64), file: 'history/2026120606-day1.json', sha256: 'b'.repeat(64),
+}]};
+assert.equal(D.validateHistory(archived).runs.length, 1);
+assert.throws(() => D.validateHistory({...archived, runs: [{...archived.runs[0], file: '../day1.json'}]}));
+const history = D.validateHistory(read('history/index.json'));
+assert(history.runs.some(run => run.id === '2026120606-day1'));
+for (const run of history.runs) {
+  const bytes = fs.readFileSync(base + run.file);
+  assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'), run.sha256);
+  D.validateCase(JSON.parse(bytes), run, count);
+}
 // Model registry: every published run is registered, and the evidence matches the rule.
 const registry = D.validateRegistry(read('models.json'));
 for (const run of index.runs) assert(registry.models[run.model_sha256], 'published run model must be registered');

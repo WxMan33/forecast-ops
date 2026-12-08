@@ -10,9 +10,13 @@ on:
       - 'tools/severe/model_registry.py'
       - 'tools/severe/display_mask.py'
       - 'assets/severe-research.js'
+      - 'assets/severe-verification.js'
       - 'severe.html'
+      - 'tools/severe/export_daily.py'
       - 'tests/severe-current-browser.py'
       - 'tests/severe-daily.test.js'
+      - 'tests/severe-verification.test.js'
+      - 'tests/severe-product.test.py'
       - 'tests/severe-display-mask.test.py'
 permissions:
   contents: read
@@ -23,7 +27,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: node tools/stamp-assets.js --check
-      - run: node tests/severe-daily.test.js && node tests/severe-research.test.js && node tests/severe-contours.test.js
+      - run: node tests/severe-daily.test.js && node tests/severe-verification.test.js && node tests/severe-research.test.js && node tests/severe-contours.test.js
+      - run: python tests/severe-product.test.py
       - run: python3 tools/severe/model_registry.py --check
       - run: pip install numpy==2.3.5 scipy==1.17.0 shapely==2.2.0 && python3 tests/severe-display-mask.test.py
       - uses: actions/setup-python@v5

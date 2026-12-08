@@ -3,6 +3,7 @@ import functools
 import hashlib
 import http.server
 import json
+import os
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
@@ -79,7 +80,8 @@ def route(request):
 
 
 with sync_playwright() as p:
-    browser = p.chromium.launch(args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+    browser = p.chromium.launch(executable_path=os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH") or None,
+                                args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
     context = browser.new_context(viewport={"width": 1440, "height": 1100})
     context.route("**/*", route)
     page = context.new_page()
@@ -87,13 +89,27 @@ with sync_playwright() as p:
     page.clock.install(time=datetime(2026, 11, 16, 23, tzinfo=timezone.utc))
     page.goto(origin + "/severe.html#severe-daily")
     page.wait_for_function("document.querySelector('#sdValue').textContent !== '—'")
-    assert page.locator("#sdRun option").count() == 2
+    assert page.locator("#sdRun option").count() >= 3
+    assert page.locator("#sdRun option").all_inner_texts()[0].startswith("In effect now")
     assert "24 hours" in page.locator("#sdInit").inner_text()
     assert "LATE FOR FULL WINDOW" in page.locator("#sdInit").inner_text()
     meta = page.locator("#sdInit").inner_text()
     assert "Initialized Nov 16, 2026 06:00 UTC" in meta and "Day 1 forecast" in meta and "Model v" in meta, meta
     assert page.locator("#sdWindow").inner_text().startswith("In effect now:")
     assert page.locator("#sdRun option").nth(1).inner_text().startswith("Next window · Nov 17–18 12 UTC · Day 2 issued Nov 16 12Z")
+    assert page.locator("#sdReportsSourceLink").get_attribute("href").endswith("261116_rpts_filtered.csv")
+    report_csv = """Time,F_Scale,Location,County,State,Lat,Lon,Comments
+1200,UNK,Test tornado,County,MS,35.0,-90.0,(JAN)
+Time,Speed,Location,County,State,Lat,Lon,Comments
+1201,58,Test wind,County,MS,35.0,-90.0,(JAN)
+Time,Size,Location,County,State,Lat,Lon,Comments
+1202,100,Test hail,County,MS,35.0,-90.0,(JAN)
+"""
+    page.locator("#sdReportsFile").set_input_files({"name": "261116_rpts_filtered.csv", "mimeType": "text/csv", "buffer": report_csv.encode()})
+    assert "1 tornado, 1 wind, 1 hail" in page.locator("#sdReportStatus").inner_text()
+    assert "Preliminary-report Brier snapshot" in page.locator("#sdReportScore").inner_text()
+    page.locator("#sdReportsToggle").uncheck()
+    page.locator("#sdReportsToggle").check()
     for hazard in ("wind", "hail", "tornado"):
         page.locator(f"#severe-daily [data-sr-hazard='{hazard}']").click()
         assert page.locator("#sdValue").inner_text() != "—"
@@ -106,6 +122,7 @@ with sync_playwright() as p:
     day2 = page.locator("#sdRun option").nth(1).get_attribute("value")
     page.select_option("#sdRun", day2)
     page.wait_for_function("document.querySelector('#sdValue').textContent !== '—'")
+    assert "matching forecast" in page.locator("#sdReportStatus").inner_text()
     assert "LATE FOR FULL WINDOW" not in page.locator("#sdInit").inner_text()
     # Each product carries its own development evidence; Day 2 tornado and hail show no skill.
     day2_model = fixture_index["runs"][1]["model_sha256"]
@@ -207,6 +224,10 @@ with sync_playwright() as p:
     page.select_option("#sdRun", page.locator("#sdRun option").first.get_attribute("value"))
     page.wait_for_function("document.querySelector('#sdWindow').textContent.includes('expired')")
     assert page.locator("#sdValue").inner_text() == "—"
+    page.select_option("#sdRun", "2026120606-day1")
+    page.wait_for_function("document.querySelector('#sdValue').textContent !== '—'")
+    assert page.locator("#sdWindow").inner_text().startswith("Historical replay:")
+    assert "Archived Day 1 forecast" in page.locator("#sdInit").inner_text()
     assert not errors, errors
     (target / "severe-current-browser.json").write_text(json.dumps({
         "days": 2, "hazards": 3, "displays": 3, "checksum_failure_recovery": True,

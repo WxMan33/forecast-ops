@@ -128,6 +128,45 @@ withholds the whole product. Hidden samples are excluded from contours, dots and
 highest-sample search; their readout says "Not shown". The model and the published
 probabilities are unchanged.
 
+### One-run report overlay and verification
+
+The Daily severe probability map accepts the matching SPC filtered CSV. Select the
+forecast run, use the generated SPC link, save the file with its original
+`YYMMDD_rpts_filtered.csv` name, and upload it. The map overlays the report points on that
+run's contours, lets you click each report for details, and recalculates a per-hazard
+report-neighborhood Brier snapshot when you change hazard. Archived runs are selectable so
+an expired forecast can still be checked against later reports.
+
+`tools/severe/verify_daily.py` provides the reproducible command-line equivalent. It pairs
+one saved daily forecast with SPC's dated filtered storm-report CSV for the **same 12Z–12Z
+valid window**. It applies the model's existing
+25-mile neighborhood definition and the current report targets: tornado reports, hail of
+at least 1 inch, and wind of at least 50 kt (converted from SPC mph). Unknown wind or hail
+magnitudes mark nearby sample neighborhoods unresolved and are excluded from that score;
+they are never counted as negative outcomes. The optional display mask excludes the same
+offshore samples hidden by the viewer.
+
+Example (replace `RUN.json` with the archived forecast JSON and use the SPC
+`YYMMDD_rpts_filtered.csv` whose 12Z report day matches the forecast window):
+
+```sh
+python tools/severe/verify_daily.py \
+  --forecast RUN.json \
+  --grid assets/severe-daily/grid.json \
+  --reports 261206_rpts_filtered.csv \
+  --hidden assets/severe-daily/display-mask.json \
+  --output tests/out/verify-261206
+```
+
+The output contains `reports.geojson` (preliminary report locations), one GeoJSON per
+hazard with each sampled point's forecast probability and report-neighborhood label, and
+`verification.json` with counts and a one-window Brier snapshot. Load the GeoJSON over the
+matching contour grid to inspect placement. The Brier value is descriptive only: this is
+one storm day, neighboring 25-mile samples overlap heavily, SPC reports are preliminary,
+and an area with no report is not proof that no severe weather occurred. It is not a
+standalone estimate of forecast skill. Re-run with a later SPC file to retain a dated
+snapshot when reports are revised; keep the CSV and its SHA-256 with the result.
+
 ### Timing labels
 
 Each run is labeled against the visitor's clock first ("In effect now", "Next window",

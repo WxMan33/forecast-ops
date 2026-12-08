@@ -14,7 +14,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools/severe"))
 from cohort import calendar_cases
 from product import freshness, predict, read_model, check_predictor_contract
-from export_daily import check_publishable
+from export_daily import check_publishable, archive_feed_runs
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -37,6 +37,25 @@ class PublicationTests(unittest.TestCase):
                 check_publishable(output, candidate)
             check_publishable(output, {**candidate, "model_init_time": "2026-11-17T12:00:00+00:00"})
             check_publishable(output, {**candidate, "day": 1})
+
+    def test_daily_history_archive_is_immutable_and_idempotent(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder)
+            (output / "day1.json").write_text(json.dumps({
+                "id": "2026120606-day1", "valid_start": "2026-12-06T12:00:00+00:00",
+                "valid_end": "2026-12-07T12:00:00+00:00", "model_init_time": "2026-12-06T06:00:00+00:00",
+                "prepared_at": "2026-12-06T09:00:00+00:00", "model_sha256": "a" * 64,
+                "day": 1, "available_before_target_start": True, "probabilities": {"wind": [.1]},
+            }))
+            archive_feed_runs(output)
+            archive_feed_runs(output)
+            index = json.loads((output / "history/index.json").read_text())
+            self.assertEqual(len(index["runs"]), 1)
+            run = index["runs"][0]
+            self.assertEqual(run["id"], "2026120606-day1")
+            self.assertEqual(run["file"], "history/2026120606-day1.json")
+            self.assertEqual(hashlib.sha256((output / run["file"]).read_bytes()).hexdigest(), run["sha256"])
+            self.assertEqual((output / run["file"]).read_bytes(), (output / "day1.json").read_bytes())
 
 
 class ProductTests(unittest.TestCase):

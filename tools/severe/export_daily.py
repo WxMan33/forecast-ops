@@ -2,6 +2,7 @@
 """Export a checked candidate into the current research viewer's static feed."""
 import argparse
 import json
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -16,6 +17,34 @@ def compact(path, data):
     temporary = path.with_suffix(path.suffix + ".tmp")
     temporary.write_text(json.dumps(data, separators=(",", ":"), allow_nan=False) + "\n")
     temporary.replace(path)
+
+
+def archive_feed_runs(output):
+    """Pin each published run by its immutable ID; duplicate Git blobs cost no extra storage."""
+    history = output / "history"
+    history.mkdir(parents=True, exist_ok=True)
+    index_path = history / "index.json"
+    old = json.loads(index_path.read_text()) if index_path.exists() else {"schema_version": 1, "runs": []}
+    if old.get("schema_version") != 1 or not isinstance(old.get("runs"), list):
+        raise ValueError("Unsupported daily history index")
+    runs = {item["id"]: item for item in old["runs"]}
+    for day in (1, 2):
+        source = output / f"day{day}.json"
+        if not source.exists():
+            continue
+        data = json.loads(source.read_text())
+        run_id = data.get("id")
+        if not isinstance(run_id, str) or not re.fullmatch(r"\d{10}-day[12]", run_id):
+            raise ValueError("Invalid published run ID; refusing history archive")
+        name = run_id + ".json"
+        target = history / name
+        body = source.read_bytes()
+        target.write_bytes(body)
+        runs[run_id] = {k: data[k] for k in (
+            "id", "valid_start", "valid_end", "model_init_time", "prepared_at", "model_sha256",
+            "day", "available_before_target_start")}
+        runs[run_id].update(file="history/" + name, sha256=digest(target), date=data["model_init_time"][:10])
+    compact(index_path, {"schema_version": 1, "status": "immutable_research_replays", "runs": sorted(runs.values(), key=lambda r: r["model_init_time"], reverse=True)})
 
 
 def check_publishable(output, candidate):
@@ -67,6 +96,7 @@ def export(source, output, model_path):
         raise ValueError("Actual preparation time required")
     check_publishable(output, candidate)
     output.mkdir(parents=True, exist_ok=True)
+    archive_feed_runs(output)  # preserve the prior visible runs before the day files are replaced
     compact(output / "grid.json", {"coordinates": coordinates.tolist()})
     identity = candidate["model_init_time"][:13].replace("-", "").replace("T", "") + f"-day{day}"
     payload = {k: candidate[k] for k in (
@@ -91,6 +121,7 @@ def export(source, output, model_path):
         "grid": {"file": "grid.json", "sha256": digest(output / "grid.json")},
         "runs": runs,
     })
+    archive_feed_runs(output)  # pin the newly published run as well
     print(json.dumps({"day": day, "runs": len(runs), "probabilities_reproduced": True}))
 
 
