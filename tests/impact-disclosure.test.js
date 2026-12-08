@@ -1,0 +1,92 @@
+'use strict';
+/* SYNTHETIC DATA ONLY. Daily Blend display pass (heads-up#76, Dec 8 feedback): one quiet disclosure per date
+   with plain-language text instead of stacked "AM fog?", "AM vis↓", "Freeze?" and "G:20+" buttons. The flags
+   themselves (assess) are unchanged; only how they are shown changes. */
+const assert = require('node:assert/strict'), fs = require('fs'), os = require('os'), path = require('path'), cp = require('child_process');
+const C = require('../assets/ops-core.js'), I = require('../assets/impact-flags.js'), A = require('../assets/airport-visibility.js');
+let n = 0; const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; }, ok = (c, m) => { assert.ok(c, m); n++; };
+const H = 3600000, MILE = 1609.344, tz = 'America/New_York', day = '2026-11-06';
+const ms = Array.from({ length: 24 }, (_, i) => C.time.toUtc(day + 'T' + String(i).padStart(2, '0') + ':00', tz));
+const model = (ch = {}) => ({ h: Object.fromEntries(Object.entries({ temperature_2m: 50, dew_point_2m: 49, wind_speed_10m: 3, cloud_cover: 20, precipitation: 0, ...ch }).map(([k, v]) => [k, Array.isArray(v) ? v : ms.map(() => v)])) });
+const cold = model({ temperature_2m: 30, dew_point_2m: 29 });
+const site = (ap, m) => ({ ...ap, tz, ms, models: { gfs_hrrr: m } });
+const E = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ui = I.mount({ O: { esc: E, fmtDay: x => 'Fri Nov 6' }, C });
+const [CVG, LUK, HAO, MWO] = A.airports;
+
+/* scenarios */
+const S = {
+  valley: { tz, ms, models: { gfs_hrrr: model({ visibility: 8.5 * MILE }) }, visibilityPoint: CVG, visibilitySites: [site(LUK, model({ visibility: MILE / 2 })), site(HAO, model({ visibility: 9 * MILE })), site(MWO, model({ visibility: 9 * MILE }))] },
+  widespread: { tz, ms, models: { gfs_hrrr: model({ visibility: MILE / 4 }) }, visibilityPoint: CVG, visibilitySites: [LUK, HAO, MWO].map((a) => site(a, model({ visibility: MILE / 2 }))) },
+  mixed: { tz, ms, models: { gfs_hrrr: model({ visibility: 8 * MILE }) }, visibilityPoint: CVG, visibilitySites: [site(LUK, model({ visibility: MILE / 2 })), site(HAO, model({ visibility: MILE, dew_point_2m: 40 })), site(MWO, model({ visibility: 9 * MILE }))] },
+  rain: { tz, ms, models: { gfs_hrrr: model({ visibility: MILE / 2, precipitation: 0.2 }) }, visibilityPoint: CVG, visibilitySites: [LUK, HAO, MWO].map((a) => site(a, model({ visibility: MILE / 2, precipitation: 0.2 }))) },
+  missing: { tz, ms, models: { gfs_hrrr: model({ visibility: null }) }, visibilityPoint: CVG, visibilitySites: [LUK, HAO, MWO].map((a) => ({ ...a, tz, ms: [], models: {} })) },
+  coldfog: { tz, ms, models: { a: cold, b: cold, gfs_hrrr: model({ visibility: MILE / 2, temperature_2m: 31, dew_point_2m: 30 }) }, visibilityPoint: CVG, visibilitySites: [] },
+};
+const run = (d, gust = null, alerts = []) => I.assess(d, day, C, ms[0], gust, alerts);
+const ALERT = { id: 'syn-1', status: 'Actual', messageType: 'Alert', event: 'Freeze Warning', effective: new Date(ms[0] - 6 * H).toISOString(), onset: new Date(ms[1]).toISOString(), ends: new Date(ms[9]).toISOString(), expires: new Date(ms[9]).toISOString(), headline: 'Synthetic freeze warning', description: 'Synthetic.' };
+
+/* 1. flags are intact: assess() output is identical to main's copy for every scenario */
+{
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'impact-main-')), f = path.join(tmp, 'impact-flags.js');
+  let main = null;
+  try { fs.writeFileSync(f, cp.execFileSync('git', ['show', 'origin/main:assets/impact-flags.js'], { cwd: path.join(__dirname, '..') })); main = require(f); } catch { /* no git history (e.g. shallow export): skip */ }
+  if (!main) console.log('impact-disclosure: origin/main not available here; the assess-unchanged comparison was skipped');
+  if (main) for (const [k, d] of Object.entries(S)) for (const g of [null, 19.9, 20, 22, 26, 41]) for (const al of [[], [ALERT]]) eq(main.assess(d, day, C, ms[0], g, al), run(d, g, al), `assess unchanged: ${k} gust=${g} alerts=${al.length}`);
+}
+
+/* 2. plain-language closed-row text */
+const text = (flags) => I.plain(flags).map((x) => x.text);
+eq(text(run(S.valley)), ['AM fog nearby'], 'CVG clear, Lunken qualifies: no airport code, says nearby');
+eq(text(run(S.widespread)), ['AM fog'], 'fog at the selected point');
+eq(text(run(S.mixed)), ['AM fog nearby'], 'fog at one site and low visibility at another merge into one cue');
+eq(text(run(S.rain)), [], 'rain-obscured low visibility gives no fog cue');
+eq(text(run(S.missing)), [], 'missing visibility is not a cue and not an all-clear');
+eq(text(run(S.coldfog, 26)), ['AM fog', 'Freeze', 'Gusts 26 mph'], 'order: fog, cold, wind');
+eq(text(run(S.coldfog, 26, [ALERT])), ['Freeze Warning', 'AM fog', 'Gusts 26 mph'], 'NWS first and replaces the model freeze cue');
+eq(I.plain(run(S.coldfog, 26, [ALERT]))[0].official, true);
+{ const pointVis = { ...S.widespread, models: { gfs_hrrr: model({ visibility: MILE, dew_point_2m: 40 }) }, visibilitySites: [] };
+  eq(text(run(pointVis)), ['Low AM visibility'], 'cause unresolved at the point'); }
+{ const nearVis = { ...S.valley, visibilitySites: [site(HAO, model({ visibility: MILE, dew_point_2m: 40 }))] };
+  eq(text(run(nearVis)), ['Low AM visibility nearby']); }
+eq(text(run({ tz, ms, models: { a: model({ temperature_2m: 35, dew_point_2m: 34 }), b: model({ temperature_2m: 35, dew_point_2m: 34 }) } })), ['Frost']);
+eq(text(run(S.missing, 29.6)), ['Gusts 30 mph'], 'gust rounds to the nearest mph, no band jargon');
+
+/* 3. closed row: one disclosure, no codes, no "?", no G: jargon, +N for extras */
+for (const [k, d] of Object.entries(S)) for (const al of [[], [ALERT]]) {
+  const flags = run(d, 41, al), html = ui.badges(day, flags);
+  if (!flags.length) { eq(html, ''); continue; }
+  eq((html.match(/<button/g) || []).length, 1, `${k}: exactly one control per date`);
+  ok(!/\b(CVG|LUK|HAO|MWO)\b/.test(html), `${k}: no airport codes in the closed row`);
+  ok(!html.includes('?') && !/G:\d/.test(html) && !html.includes('vis↓'), `${k}: no shorthand in the closed row`);
+  ok(html.includes('aria-expanded="false"') && html.includes(`aria-controls="impact-${day}"`), `${k}: disclosure semantics`);
+}
+{
+  const flags = run(S.coldfog, 41, [ALERT]), html = ui.badges(day, flags);
+  ok(/<span class="impact-agency">NWS<\/span>/.test(html), 'NWS alert labelled NWS');
+  ok(html.includes('impact-official'), 'NWS alert styled distinctly');
+  ok(html.includes('class="impact-more impact-more-wide">+1<') && html.includes('class="impact-more impact-more-narrow">+2<'), '+N: two shown on wide screens, one on phones');
+  ok(html.includes('aria-label="Heads-up for Fri Nov 6: NWS Freeze Warning, AM fog, Gusts 41 mph. Show details"'), 'accessible name lists every item');
+  eq((ui.badges(day, run(S.missing, 41)).match(/impact-more/g) || []).length, 0, 'no +N for a single item');
+}
+{ // escaping in the closed row
+  const html = ui.badges(day, [{ kind: 'freeze', origin: 'nws', label: '<b>x</b>', sources: [] }]);
+  ok(html.includes('&lt;b&gt;x&lt;/b&gt;') && !html.includes('<b>x'), 'labels are escaped');
+}
+
+/* 4. expanded details keep the distinction and the evidence */
+{
+  const d = ui.details(day, run(S.mixed), {}, tz, 12);
+  ok(d.includes('Fog ingredients with low visibility: LUK · Lunken Field'), 'fog site named in details');
+  ok(d.includes('Low visibility, cause uncertain: HAO · Butler County Regional'), 'unresolved site named separately');
+  eq((d.match(/Sustained visibility of 3 miles or less/g) || []).length, 1, 'merged: criteria shown once');
+  ok(d.includes('class="impact-visibility"') && d.includes('impact-visibility-diagnostics'), 'per-airport evidence and full values kept');
+  const w = ui.details(day, run(S.coldfog, 26, [ALERT]), { a: 'Model A', b: 'Model B' }, tz, 12);
+  ok(w.includes('NWS Freeze Warning') && w.includes('Gusts 26 mph (blended peak)'), 'plain headings in details');
+  ok(w.includes('Upcoming blended peak hourly gust 26 mph') && !w.includes('10-mph bands'), 'gust details match the exact mph shown, no band wording');
+}
+
+/* 5. labels inside the flag objects are unchanged (the next-48-hours strip still reads them) */
+eq(run(S.valley)[0].label, 'AM fog? · LUK'); eq(run(S.missing, 26)[0].label, 'G:20+');
+
+console.log(`impact-disclosure: ${n} checks passed (synthetic data)`);

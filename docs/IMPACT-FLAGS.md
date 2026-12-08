@@ -1,6 +1,6 @@
 # Daily blend investigation flags
 
-Small buttons under the calendar date open inline supporting guidance. Existing temperature record badges remain in the low/high cells. These screens change no forecasts, weights or verification records. The optional IFS 9 km visibility request is separate from blend contributors. HRRR visibility uses its existing request; CVG RRFS visibility comes from the same native GRIB run as its point forecast.
+One quiet disclosure under the calendar date opens inline supporting guidance (see Daily display below). Existing temperature record badges remain in the low/high cells. These screens change no forecasts, weights or verification records. The optional IFS 9 km visibility request is separate from blend contributors. HRRR visibility uses its existing request; CVG RRFS visibility comes from the same native GRIB run as its point forecast.
 
 - **AM fog? / AM vis↓**: 03:00–08:59 local; at least one named model at the selected point or a local airport must predict ≤3 statute miles at two consecutive upcoming hourly samples. Only dry/trace hours qualify: liquid precipitation ≤0.001 in., no snowfall >0.001 in. and no rain/snow weather code (51–99). Missing precipitation cannot qualify. AM fog? additionally requires 0–3.6°F temperature/dew-point spread in that same model at two consecutive qualifying samples. Otherwise AM vis↓ identifies non-precipitation low visibility with uncertain cause. Humidity/light wind alone never creates either flag.
 - **Frost?**: 00:00–08:59 local; air temperature ≤36°F, temperature minus dew point 0–8°F, wind 0–5 mph, total cloud cover 0–50%. Same-source persistence and two-source requirements as fog. Surface, soil and valley temperatures are not diagnosed.
@@ -56,3 +56,18 @@ A compact **Next 48 hours** line sits below the Model Blend summary. It collects
 The line clips evidence to the moving 48-hour window: cold/visibility persistence must remain inside it, wind is reaggregated over only the upcoming portion of each date and record signals require both a full-day record comparison and supporting upcoming hourly temperatures. Record data use the existing CVG cache and requests; elapsed-only extrema do not produce a chip. Missing records or alert checks remain visibly incomplete. Official alerts can still appear if model guidance fails. No new notification permission, browser push or forecast-weight change is involved.
 
 The strip refreshes its horizon every minute without rebuilding the forecast table; alert and record updates preserve expanded daily/impact details. Unit tests cover the captured regression, official state and timing, DST, escaping, 48-hour clipping, airport fog, wind bands and cached record handling. Browser tests cover official tags with warm model data, keyboard/tap operation, cancellation, failed checks and phone/desktop widths.
+
+## Daily display (Dec 8, 2026)
+
+Display only; the screens below, their thresholds and the flag labels used by the Next 48 hours line are unchanged.
+
+Under each date the table shows one disclosure: a single line of plain-language items and one control that opens
+all of that day's details. Order: NWS alerts (with the NWS tag), fog or low visibility, model frost or freeze,
+gusts. Wording: "AM fog" or "Low AM visibility" when the selected point qualifies, with "nearby" when only a
+nearby airport does; "Frost" or "Freeze" for the model screens; "Gusts 41 mph" for the blended peak, rounded to
+the nearest mph. Fog and low-visibility cues merge into one item on the closed line; the details keep them
+apart ("Fog ingredients with low visibility" and "Low visibility, cause uncertain", each with the airport name).
+The closed line never shows airport codes, question marks or band shorthand. Wide screens show two items, phones
+one, and the rest collapse into +N. Missing data and rain-obscured visibility show no item, which is not an
+all-clear. Tests: `node tests/impact-disclosure.test.js` (also confirms the flag screens return the same results
+as main); fixture screenshots: `python tests/impact-disclosure-shots.py`.
