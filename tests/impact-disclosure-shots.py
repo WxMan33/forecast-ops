@@ -20,8 +20,8 @@ with sync_playwright() as p:
    assert pg.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),f'{s} {name} overflows'
    tog=pg.locator('.impact-toggle')
    if tog.count():
-    # desktop: one line; phone: at most two lines at normal word breaks, never clipped (heads-up#76, Dec 8: no ellipsis on the hazard word)
-    assert tog.count()==1 and pg.locator('.impact-flags').bounding_box()['height']<=(30 if name=='desktop' else 40),(s,name,pg.locator('.impact-flags').bounding_box())
+    # desktop: one line; phone: wraps at normal word breaks, at most three lines, never clipped (heads-up#76, Dec 8: no ellipsis on the hazard word)
+    assert tog.count()==1 and pg.locator('.impact-flags').bounding_box()['height']<=(30 if name=='desktop' else 54),(s,name,pg.locator('.impact-flags').bounding_box())
     assert pg.evaluate("(()=>{const l=document.querySelector('.impact-line');return l.scrollWidth<=l.clientWidth+1||getComputedStyle(l).display==='inline'})()"),(s,name,'closed line clipped')
     closed=pg.locator('.impact-flags').text_content()
     assert '?' not in closed and 'G:' not in closed and not any(c in closed for c in ['CVG','LUK','HAO','MWO']),closed
@@ -33,8 +33,18 @@ with sync_playwright() as p:
   for w in [360,375]:  # narrow phones: the table must fit and the closed line must stay within two lines
    pg=b.new_page(viewport={'width':w,'height':240});pg.goto(f'http://127.0.0.1:{srv.server_port}/tests/fixtures/impact/disclosure.html?s={s}');pg.wait_for_selector('body[data-ready="1"]')
    assert pg.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),f'{s} {w} overflows'
-   if pg.locator('.impact-toggle').count(): assert pg.locator('.impact-flags').bounding_box()['height']<=40,(s,w,pg.locator('.impact-flags').bounding_box())
+   if pg.locator('.impact-toggle').count(): assert pg.locator('.impact-flags').bounding_box()['height']<=54,(s,w,pg.locator('.impact-flags').bounding_box())
    pg.close()
+ # the longest closed label impact-flags.js produces (tests/impact-disclosure.test.js, nearVis), kept in full on narrow phones:
+ # all of its words render, within three lines, unclipped, and the table still fits
+ for w in [360,375,390]:
+  pg=b.new_page(viewport={'width':w,'height':240});pg.goto(f'http://127.0.0.1:{srv.server_port}/tests/fixtures/impact/disclosure.html?s=mixed');pg.wait_for_selector('body[data-ready="1"]')
+  r=pg.evaluate("""()=>{const it=document.querySelector('.impact-line .impact-item');it.textContent='Low AM visibility nearby';
+   const l=document.querySelector('.impact-line'),rg=document.createRange();rg.selectNodeContents(l);
+   return {text:it.innerText.replace(/\\s+/g,' ').trim(),lines:new Set([...rg.getClientRects()].map(x=>Math.round(x.top))).size,h:document.querySelector('.impact-flags').getBoundingClientRect().height,
+    fits:document.documentElement.scrollWidth<=innerWidth+1,inline:getComputedStyle(l).display==='inline'}}""")
+  assert r['text']=='Low AM visibility nearby' and r['inline'] and 1<=r['lines']<=3 and r['h']<=54 and r['fits'],(w,r)
+  pg.close()
  b.close()
 srv.shutdown()
 # side by side: desktop | phone, closed on top, opened below

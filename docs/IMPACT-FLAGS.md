@@ -69,8 +69,8 @@ the nearest mph. Fog and low-visibility cues merge into one item on the closed l
 apart ("Fog ingredients with low visibility" and "Low visibility, cause uncertain", each with the airport name).
 When the selected point has low visibility of uncertain cause and a nearby airport has fog, the point's own cue
 leads ("Low AM visibility") and "AM fog nearby" follows it; the nearby fog never replaces the site cue. The closed line never shows airport codes, question marks or band shorthand. Wide screens show two items on one line, phones
-one, and the rest collapse into +N. On a phone the item may wrap to a second line at a normal word break; it is never
-cut short with an ellipsis, and the line never widens the table past the screen (checked at 360, 375 and 390 px with
+one, and the rest collapse into +N. On a phone the item wraps at normal word breaks, up to three lines (the longest label,
+"Low AM visibility nearby", needs three with a wider system font at 360 to 375 px); it is never cut short with an ellipsis, and the line never widens the table past the screen (checked at 360, 375 and 390 px with
 both Inter and the wider DejaVu Sans fallback). Missing data and rain-obscured visibility show no item, which is not an
 all-clear. Tests: `node tests/impact-disclosure.test.js` (also confirms the flag screens return the same results
 as main); fixture screenshots: `python tests/impact-disclosure-shots.py`.
