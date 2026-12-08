@@ -20,7 +20,9 @@ with sync_playwright() as p:
    assert pg.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),f'{s} {name} overflows'
    tog=pg.locator('.impact-toggle')
    if tog.count():
-    assert tog.count()==1 and pg.locator('.impact-flags').bounding_box()['height']<=30
+    # desktop: one line; phone: at most two lines at normal word breaks, never clipped (heads-up#76, Dec 8: no ellipsis on the hazard word)
+    assert tog.count()==1 and pg.locator('.impact-flags').bounding_box()['height']<=(30 if name=='desktop' else 40),(s,name,pg.locator('.impact-flags').bounding_box())
+    assert pg.evaluate("(()=>{const l=document.querySelector('.impact-line');return l.scrollWidth<=l.clientWidth+1||getComputedStyle(l).display==='inline'})()"),(s,name,'closed line clipped')
     closed=pg.locator('.impact-flags').text_content()
     assert '?' not in closed and 'G:' not in closed and not any(c in closed for c in ['CVG','LUK','HAO','MWO']),closed
    pg.screenshot(path=str(OUT/f'{s}-{name}-closed.png'),full_page=True)
@@ -28,6 +30,11 @@ with sync_playwright() as p:
     tog.focus();pg.keyboard.press('Enter');assert tog.get_attribute('aria-expanded')=='true' and pg.locator('.impact-detail').is_visible()
     assert pg.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),f'{s} {name} open overflows'
    pg.screenshot(path=str(OUT/f'{s}-{name}-open.png'),full_page=True);pg.close()
+  for w in [360,375]:  # narrow phones: the table must fit and the closed line must stay within two lines
+   pg=b.new_page(viewport={'width':w,'height':240});pg.goto(f'http://127.0.0.1:{srv.server_port}/tests/fixtures/impact/disclosure.html?s={s}');pg.wait_for_selector('body[data-ready="1"]')
+   assert pg.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),f'{s} {w} overflows'
+   if pg.locator('.impact-toggle').count(): assert pg.locator('.impact-flags').bounding_box()['height']<=40,(s,w,pg.locator('.impact-flags').bounding_box())
+   pg.close()
  b.close()
 srv.shutdown()
 # side by side: desktop | phone, closed on top, opened below
