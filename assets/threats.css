@@ -510,3 +510,92 @@
 .tx-rpop-r b { font: 800 18px var(--font-body); }
 .tx-rpop, .tx-rpop .maplibregl-popup-content, .tx-rpop .maplibregl-popup-tip { pointer-events: none; } /* clicks pass through to the map (a gauge under it stays clickable); MapLibre sets the content clickable, so it is overridden too */
 .tx-rpop .maplibregl-popup-close-button { pointer-events: auto; }
+
+/* ---------- cleanup pass (heads-up#76 7461172547): one toolbar row, one status spot, venue-first panel ---------- */
+.tx-toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; max-width: 100%; }
+.tx-toolbar > * { flex: 0 0 auto; min-width: 0; }
+.tx-when { position: relative; }
+.tx-whenpop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 7; }
+.tx-whenpop .tx-time { display: flex; flex-direction: column; align-items: stretch; padding: 4px; min-width: 170px; }
+.tx-whenpop .tx-tb { text-align: left; }
+.tx-toolbar .tx-scope { display: inline-flex; gap: 0; padding: 2px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.25); }
+.tx-toolbar .tx-sb { flex: 0 0 auto; border: 0; border-radius: 6px; padding: 4px 10px; background: transparent; font-size: 12.5px; }
+.tx-toolbar .tx-sb[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+.tx-toolbar .tx-lyrbtn { height: 32px; }
+.tx-toolbar .tx-lyrsum { max-width: 190px; }
+.tx-top { gap: 6px; }
+/* the status spot: freshness, and the failing source by name; sources, attribution and data choices inside */
+.tx-status { border-bottom: 1px solid var(--line); font-size: 12px; }
+.tx-status > summary { list-style: none; cursor: pointer; padding: 7px 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 0 4px; align-items: baseline; }
+.tx-status > summary::-webkit-details-marker { display: none; }
+.tx-status > summary::after { content: "Sources ▾"; margin-left: auto; color: var(--muted); font-weight: 600; }
+.tx-status[open] > summary::after { content: "Sources ▴"; }
+.tx-status.bad > summary { color: var(--text); }
+.tx-st-bad { color: var(--monitor, #b58100); font-weight: 700; }
+.tx-status-body { padding: 0 12px 10px; }
+.tx-status-data .tx-demo-ctl { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.tx-status-data .tx-demo-field { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; }
+.tx-status-data .tx-demo-field select.input.inline { margin: 0; width: 100%; min-width: 0; }
+/* venue panel */
+.px-venue { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 8px; font-size: 16px; }
+.px-venue b { font-weight: 800; overflow-wrap: anywhere; }
+.px-venue-k { font: 700 10.5px var(--font-body); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.px-nearlink { display: block; margin-top: 6px; color: var(--text); font-weight: 600; }
+.px-site, .px-wx { display: grid; grid-template-columns: 14px minmax(0, 11em) minmax(0, 1fr); gap: 2px 8px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.px-site-sw { width: 12px; height: 12px; border-radius: 3px; border: 1px solid; align-self: center; }
+.px-site-k, .px-wx-k { color: var(--muted); font-weight: 600; }
+.px-site-v small { display: block; color: var(--muted); font-size: 11.5px; }
+.px-wx { grid-template-columns: 14px minmax(0, 11em) minmax(0, 1fr); }
+.px-wx::before { content: ""; width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--line); align-self: center; }
+.px-wx.p-rain::before { background: #1f9d55; border-color: #1f9d55; }
+.px-wx.p-snow::before { background: #2f7fe0; border-color: #2f7fe0; }
+.px-wx.p-mix::before { background: linear-gradient(135deg, #1f9d55 50%, #2f7fe0 50%); border-color: transparent; }
+.px-wx.p-rain .px-pt { color: #1f9d55; } .px-wx.p-snow .px-pt { color: #2f7fe0; }
+:root[data-theme="dark"] .px-wx.p-rain .px-pt { color: #4cd17f; } :root[data-theme="dark"] .px-wx.p-snow .px-pt { color: #6aa8ff; }
+.px-cue { grid-column: 3; justify-self: start; display: inline-flex; align-items: center; gap: 4px; margin-top: 3px; padding: 1px 8px; border: 1px solid var(--text); border-radius: 999px; font: 700 11.5px var(--font-body); color: var(--text); background: var(--raised); }
+.px-cue[data-cue="breezy"]::before { content: "≋"; } .px-cue[data-cue="fog"]::before { content: "▤"; }
+.px-vfc > summary { cursor: pointer; padding: 6px 0; font-weight: 600; font-size: 12.5px; color: var(--muted); }
+.px-near > summary { cursor: pointer; list-style: none; }
+.px-near > summary::-webkit-details-marker { display: none; }
+.px-near > summary span:first-child::before { content: "▸ "; } .px-near[open] > summary span:first-child::before { content: "▾ "; }
+/* legend: the label codes on the map, spelled out */
+.lg-codes { display: grid; gap: 3px; font-size: 12px; }
+.lg-code { display: grid; grid-template-columns: 40px 1fr; align-items: center; gap: 6px; }
+.lg-code b { font: 800 11px var(--font-body); letter-spacing: .05em; text-align: center; border-radius: 3px; padding: 1px 0; }
+@media (max-width: 760px) {
+  .tx-top { right: 8px; }
+  .tx-toolbar { width: 100%; gap: 4px; }
+  .tx-toolbar .tx-gl { display: none; }
+  .tx-toolbar .tx-lyrbtn { padding: 4px 7px; font-size: 12px; height: 30px; }
+  .tx-toolbar .tx-lyrsum { max-width: 108px; }
+  .tx-toolbar .tx-scope { margin-left: auto; }
+  .tx-toolbar .tx-sb { padding: 4px 8px; font-size: 12px; }
+  .tx-whenpop { position: fixed; left: 8px; top: auto; }
+  .tx-status > summary { padding: 6px 12px; }
+}
+.tx-embed .tx-top { right: 48px; }
+/* River gauges: Off / At flood stage / All gauges */
+.tx-lt.tx-gauges { display: block; cursor: default; padding-left: 26px; }
+.tx-gauges .tx-ltn, .tx-gauges .tx-ltnote { display: block; }
+.tx-gauges .tx-seg { display: flex; margin-top: 6px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.tx-gauges .tx-seg label { flex: 1; position: relative; }
+.tx-gauges .tx-seg input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.tx-gauges .tx-seg span { display: block; padding: 6px 8px; text-align: center; font-size: 12.5px; white-space: nowrap; }
+.tx-gauges .tx-seg label + label span { border-left: 1px solid var(--line); }
+.tx-gauges .tx-seg input:checked + span { background: var(--text); color: var(--panel); font-weight: 600; }
+.tx-gauges .tx-seg input:focus-visible + span { outline: 2px solid var(--accent, #2f7fe0); outline-offset: -2px; }
+/* a narrow frame (Overview on a phone, about 320px): the Layers summary gives way first, so Time and National/Venue stay whole */
+.tx-toolbar > .tx-lyr { flex: 0 1 auto; min-width: 0; }
+.tx-toolbar > .tx-lyr > .tx-lyrbtn { max-width: 100%; min-width: 0; overflow: hidden; }
+.tx-toolbar .tx-lyrsum { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 360px) { /* too narrow for a summary: the button says what it is */
+  .tx-toolbar #txLayersBtn .tx-gl { display: inline; letter-spacing: 0; text-transform: none; color: var(--text); }
+  .tx-toolbar #txLayersBtn .tx-lyrsum { display: none; }
+  .tx-toolbar { gap: 3px; }
+  .tx-toolbar > .tx-lyr { flex: 0 0 auto; }
+  .tx-toolbar > .tx-when { flex: 0 1 auto; min-width: 0; }
+  .tx-toolbar > .tx-when > .tx-lyrbtn { max-width: 100%; min-width: 0; overflow: hidden; }
+  .tx-toolbar .tx-lyrbtn { padding: 4px 4px 4px 6px; font-size: 11.5px; gap: 2px; }
+  .tx-toolbar #txLayersBtn .tx-gl { font-size: 11.5px; padding: 0 2px 0 0; }
+  .tx-toolbar .tx-sb { padding: 4px 6px; font-size: 11.5px; }
+}
