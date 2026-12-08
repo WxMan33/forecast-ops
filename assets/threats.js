@@ -1688,7 +1688,7 @@
     h += `</div>`;
     const gi = vo.data.gridInfo;
     h += `<p class="lg-note">Official sources for the venue's point: NWS alerts and forecast grid${gi ? " (" + esc(gi.office + " " + gi.cell) + ", updated " + esc(t(gi.updated)) + ")" : ""}, SPC severe Days 1–8 and fire Days 1–8, WPC excessive rainfall Days 1–5 and winter WSSI-P, NHC, AirNow. Levels order what is shown; each line keeps the source's own wording. Updated ${esc(t(vo.data.at))} · <button type="button" class="px-link" data-ol-refresh>Refresh</button></p>`;
-    h += `<div class="px-h">Show on the map</div><div class="px-presets"><button type="button" class="tx-fb tx-done" data-preset="venue">Warnings at my venue</button><button type="button" class="tx-fb" data-preset="all">Everything</button><button type="button" class="tx-fb" data-open-layers>Choose layers</button></div>`;
+    h += `<div class="px-h">Map layers</div><div class="px-presets"><button type="button" class="tx-fb tx-done" data-preset="venue">Warnings at my venue</button><button type="button" class="tx-fb" data-preset="all">Everything</button><button type="button" class="tx-fb" data-open-layers>Choose layers</button></div>`;
     return h + venueFcSection();
   }
   /* a dashboard line opens the map where its source is: the view and the layer it needs */
@@ -1806,7 +1806,7 @@
     { const pi = pop.querySelector("input[data-pin]"); if (pi) pi.checked = !!S.pin; const ci = pop.querySelector("input[data-counties]"); if (ci) ci.checked = !!S.counties; }
     { const ni = pop.querySelector("input[data-nws]"); if (ni) { const n = DEFAULT_LAYERS.filter((k) => S.layers[k]).length; ni.checked = n === DEFAULT_LAYERS.length; ni.indeterminate = n > 0 && n < DEFAULT_LAYERS.length; $("txNwsNote").textContent = ni.indeterminate ? "some hazards only (see More layers): tick to show all" : "all hazards; full names in the side panel"; } }
     pop.querySelectorAll("input[data-quick]").forEach((i) => { const k = i.dataset.quick; i.checked = !!QUICK[k].on(); const n = pop.querySelector(`[data-quick-note="${k}"]`); if (n) { if (!n.dataset.base) n.dataset.base = n.textContent; const q = quickNote(k); n.textContent = q ? q + " · " + n.dataset.base : n.dataset.base; } });
-    { const adv = [...LAYER_KEYS.filter((k) => !DEFAULT_LAYERS.includes(k) && S.layers[k]), ...["spc", "nhc", "reports", "points"].filter((k) => S.show[k]), S.gauges === "all" ? "gauges" : null, S.counties ? "counties" : null].filter(Boolean);
+    { const adv = [...LAYER_KEYS.filter((k) => !DEFAULT_LAYERS.includes(k) && S.layers[k]), ...["spc", "nhc", "reports", "points"].filter((k) => S.show[k]), S.gauges === "all" ? "gauges" : null].filter(Boolean); // what is on beyond the defaults (county lines are a default)
       $("txLyrAdvN").textContent = adv.length ? adv.length + " on" : ""; }
     pop.querySelectorAll("input[data-show]").forEach((i) => { i.checked = !!S.show[i.dataset.show]; }); pop.querySelectorAll("input[data-gauges]").forEach((i) => { i.checked = i.value === S.gauges; });
     { const ri = pop.querySelector("input[data-radar]"); ri.checked = !!S.radar && isLive(); ri.disabled = !isLive();
@@ -1869,7 +1869,7 @@
     if (e.target.closest("[data-layers-all]")) { S.auto = false; LAYER_KEYS.forEach((k) => (S.layers[k] = true)); Object.assign(S.av, { apt: true, pireps: true, adv: true }); showAll(true); S.gauges = "all"; S.radar = isLive(); S.pin = true; S.counties = true; S.sel = null; drawAll(); return; }
     if (e.target.closest("[data-layers-reset]")) { S.auto = false; LAYER_KEYS.forEach((k) => (S.layers[k] = false)); S.radar = false; Object.assign(S.av, { apt: true, pireps: true, adv: true }); S.gtg.on = false; S.ifi.on = false; showAll(false); S.gauges = "off"; S.pin = false; S.counties = false; if (winterView() || fireView()) S.view = "active"; renderBar(); S.sel = null; drawAll(); return; }
     if (e.target.closest("[data-layers-defaults]")) { LAYER_KEYS.forEach((k) => (S.layers[k] = isLive() ? DEFAULT_LAYERS.includes(k) : true)); S.radar = isLive(); S.auto = false; S.autoAdded = {}; Object.assign(S.av, { apt: true, pireps: true, adv: true }); S.gtg.on = false; S.ifi.on = false; S.suggHide = {}; // Reset to defaults: radar and the NWS warnings, watches and advisories only (heads-up#76 7462378511); the aviation guidance overlays off
-      Object.assign(S.show, { labels: true, spc: false, ero: false, reports: false, points: false, nhc: false }); S.gauges = "off"; S.pin = true; S.counties = false; try { localStorage.removeItem("threats_counties"); } catch (e) { /* none */ } if (winterView() || fireView()) S.view = "active"; renderBar(); S.sel = null; drawAll(); }
+      Object.assign(S.show, { labels: true, spc: false, ero: false, reports: false, points: false, nhc: false }); S.gauges = "off"; S.pin = true; S.counties = true; try { localStorage.removeItem("threats_counties"); } catch (e) { /* none */ } if (winterView() || fireView()) S.view = "active"; renderBar(); S.sel = null; drawAll(); }
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("txLayersPop").hidden) { popOpen(false); $("txLayersBtn").focus(); e.preventDefault(); } }, true);
   document.addEventListener("pointerdown", (e) => { if (!$("txLayersPop").hidden && !$("txLyr").contains(e.target)) popOpen(false); });
@@ -1992,8 +1992,8 @@
     for (const k of ["labels", "spc", "ero", "reports", "points", "nhc"]) if (q.get(k) === "0" || q.get(k) === "1") S.show[k] = q.get(k) === "1"; // map-only toggles: ?labels=0, ?reports=1 …
     if (["off", "flood", "all"].includes(q.get("gauges"))) S.gauges = q.get("gauges"); // river gauges: ?gauges=flood
     try { if (localStorage.getItem("threats_pin") === "0") S.pin = false; } catch (e) { /* no storage: marker shown */ }
-    S.counties = false; // county lines are an optional overlay: off unless chosen (remembered once chosen)
-    try { const c = localStorage.getItem("threats_counties"); if (c === "1") S.counties = true; } catch (e) { /* no storage: off */ }
+    S.counties = true; // county lines are on by default (owner, heads-up#76); a choice to turn them off is remembered
+    try { const c = localStorage.getItem("threats_counties"); if (c === "0") S.counties = false; } catch (e) { /* no storage: on */ }
     if (q.get("counties") === "0") S.counties = false; else if (q.get("counties") === "1") S.counties = true;
     if (q.get("pin") === "0") S.pin = false; else if (q.get("pin") === "1" || q.get("scope") === "venue") S.pin = true;
     if (q.get("layers")) { const L = q.get("layers").split(","); if (L.includes("aviation")) S.en.on = true; Object.keys(S.layers).forEach((k) => (S.layers[k] = L.includes(k))); } // keeps the picker's order

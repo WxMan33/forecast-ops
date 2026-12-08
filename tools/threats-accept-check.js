@@ -110,8 +110,8 @@ async function button(f, sel) { const b = f.locator(`#txLayersPop ${sel}`); if (
 const FAM = ["coastal", "flood", "heat", "severe", "tropical", "wind", "winter"];
 function defaults(tag, d, when) {
   check(`${tag}: ${when}: map layers are radar and the NWS WWAs only (${d.layers.join(",")}; radar switch ${d.radar}; ${d.wwa} WWA areas: ${d.events.filter((e) => /Flood|Tornado|Thunder|Wind/.test(e)).join(", ")})`, d.radar && d.wwa > 0 && JSON.stringify(d.layers) === JSON.stringify(FAM), d);
-  check(`${tag}: ${when}: nothing optional on or drawn (SPC ${d.show.spc}, WPC ${d.show.ero}, reports ${d.show.reports}, obs ${d.show.points}, NHC ${d.show.nhc}, gauges ${d.gauges}, counties ${d.counties}; drawn ${JSON.stringify(d.drawn)}; MDs ${d.md})`,
-    !d.show.spc && !d.show.ero && !d.show.reports && !d.show.points && !d.show.nhc && d.gauges === "off" && !d.counties && !d.countyLines && !Object.keys(d.drawn).length && d.md === 0, d);
+  check(`${tag}: ${when}: nothing optional on or drawn (SPC ${d.show.spc}, WPC ${d.show.ero}, reports ${d.show.reports}, obs ${d.show.points}, NHC ${d.show.nhc}, gauges ${d.gauges}, county lines on: ${d.counties}; drawn ${JSON.stringify(d.drawn)}; MDs ${d.md})`,
+    !d.show.spc && !d.show.ero && !d.show.reports && !d.show.points && !d.show.nhc && d.gauges === "off" && d.counties && !Object.keys(d.drawn).length && d.md === 0, d);
   check(`${tag}: ${when}: no automatic overlays during active flooding (Auto ${d.auto}, added ${JSON.stringify(d.autoAdded)}; flood products in view: ${d.events.filter((e) => /Flood/.test(e)).length})`, !d.auto && !d.autoAdded.length, d);
   check(`${tag}: ${when}: no WWA centroid dots (${d.dots.join(",") || "no dot layers"}; ${d.dotsRendered} drawn)`, d.dotsRendered === 0, d.dots);
 }

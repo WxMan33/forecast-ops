@@ -76,7 +76,7 @@ what it has. Opening the picker downloads nothing.
   reports from the last 24 hours, refreshed every 5 minutes. The national panel counts them and lists the strongest few; the venue view
   lists those within 25 miles; each opens its report (time, place, magnitude, comments, reporting office), marked preliminary.
   Replay: `?scenario=archive-reports-delaware` (Nov 12, Delaware Valley tornadoes and hail).
-- **County lines** (Layers › On the map, on by default, remembered): US Census county lines inside each state from regional zoom
+- **County lines** (Layers › More layers and options; on by default; turning them off is remembered on this device; `?counties=0` / `?counties=1`; Reset to defaults turns them back on): US Census county lines inside each state from regional zoom
   (4.5), county names from zoom 7.5 (below the basemap's town names). Our own files (`assets/geo/`, about 200 KB compressed, built from
   us-atlas 10m), fetched on the first zoom-in, so the national first visit doesn't download them.
 - **Venue marker** (Layers › On the map): off hides the pin, label and 15-mile ring and the venue strip, for just the map; remembered on

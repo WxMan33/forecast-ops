@@ -141,8 +141,8 @@ const defaultsState = (f) => f.evaluate(() => { const T = window.__threats, S = 
 function checkDefaults(tag, d, when) {
   const fam = ["coastal", "flood", "heat", "severe", "tropical", "wind", "winter"];
   check(`${tag}: ${when}: map layers are radar and the NWS WWAs only (${d.layers.join(",")}; radar ${d.radar}, drawn ${d.radarShown} (the replay has no radar image time); ${d.wwa} WWA areas)`, d.radar && d.wwa > 0 && JSON.stringify(d.layers) === JSON.stringify(fam), d);
-  check(`${tag}: ${when}: optional overlays off (SPC ${d.show.spc}, WPC ${d.show.ero}, reports ${d.show.reports}, obs ${d.show.points}, NHC ${d.show.nhc}, gauges ${d.gauges}, counties ${d.counties}); nothing else drawn (${JSON.stringify(d.drawn)}, MDs ${d.md})`,
-    !d.show.spc && !d.show.ero && !d.show.reports && !d.show.points && !d.show.nhc && d.gauges === "off" && !d.counties && !d.countyLines && !Object.keys(d.drawn).length && d.md === 0, d);
+  check(`${tag}: ${when}: optional overlays off (SPC ${d.show.spc}, WPC ${d.show.ero}, reports ${d.show.reports}, obs ${d.show.points}, NHC ${d.show.nhc}, gauges ${d.gauges}, county lines on: ${d.counties}); nothing else drawn (${JSON.stringify(d.drawn)}, MDs ${d.md})`,
+    !d.show.spc && !d.show.ero && !d.show.reports && !d.show.points && !d.show.nhc && d.gauges === "off" && d.counties && !Object.keys(d.drawn).length && d.md === 0, d);
   check(`${tag}: ${when}: no automatic overlays with severe and flood warnings at the venue (auto ${d.auto}, added ${JSON.stringify(d.autoAdded)})`, !d.auto && !d.autoAdded.length && !d.layers.includes("fire") && !d.layers.includes("smoke"), d);
 }
 /* WWA labels by zoom (heads-up#76 7462330705, Brad on PR 133): none in a wide view, codes at regional zoom; at close zoom the full name where it fits,
@@ -374,7 +374,7 @@ const ALERT_RE = /^(TOR|SVR|FFW|FLW|FFA|FA|[A-Z]{2,3})( \(.+\))?$/;
       check(`${tag}: venue named once in the sidebar (${lp.venueInPanel}), no street address`, lp.venueInPanel === 1 && !lp.address, { n: lp.venueInPanel, a: lp.address });
       const keys = lp.toggles.map((x) => x.k), on = Object.fromEntries(lp.toggles.map((x) => [x.k, x.on]));
       for (const k of ["data-radar", "severe", "flood", "winter", "labels", "spc", "ero", "reports", "points", "nhc", "data-counties", "data-pin"]) check(`${tag}: Layers has a ${k} toggle`, keys.includes(k), keys);
-      check(`${tag}: optional overlays off by default in Layers (SPC, WPC, reports, observations, NHC, county lines)`, on.reports === false && on.points === false && on.spc === false && on.ero === false && on.nhc === false && on["data-counties"] === false && on.labels === (run.scene !== "labels-off") && on["data-radar"] === true, on);
+      check(`${tag}: optional overlays off by default in Layers (SPC, WPC, reports, observations, NHC); county lines on`, on.reports === false && on.points === false && on.spc === false && on.ero === false && on.nhc === false && on["data-counties"] === true && on.labels === (run.scene !== "labels-off") && on["data-radar"] === true, on);
       check(`${tag}: All on / All off / Reset to defaults`, ["All on", "All off", "Reset to defaults"].every((x) => lp.btns.some((t) => t.includes(x))), lp.btns);
       if (run.scene === "failed") check(`${tag}: the status names the failing source (${lp.status})`, /SPC/.test(lp.status), lp.status);
       if (run.scene === "venue") { const i = (re) => lp.heads.findIndex((h) => re.test(h)); const a = i(/^At the venue|alerts/i), n = i(/Nearby/i);
