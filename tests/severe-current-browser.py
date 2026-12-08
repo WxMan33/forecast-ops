@@ -224,7 +224,7 @@ Time,Size,Location,County,State,Lat,Lon,Comments
     page.select_option("#sdRun", page.locator("#sdRun option").first.get_attribute("value"))
     page.wait_for_function("document.querySelector('#sdWindow').textContent.includes('expired')")
     assert page.locator("#sdValue").inner_text() == "—"
-    page.select_option("#sdRun", "2026120606-day1")
+    page.select_option("#sdRun", "2026120706-day1")
     page.wait_for_function("document.querySelector('#sdValue').textContent !== '—'")
     assert page.locator("#sdWindow").inner_text().startswith("Historical replay:")
     assert "Archived Day 1 forecast" in page.locator("#sdInit").inner_text()
