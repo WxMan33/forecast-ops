@@ -90,3 +90,43 @@ for (const [k, d] of Object.entries(S)) for (const al of [[], [ALERT]]) {
 eq(run(S.valley)[0].label, 'AM fog? · LUK'); eq(run(S.missing, 26)[0].label, 'G:20+');
 
 console.log(`impact-disclosure: ${n} checks passed (synthetic data)`);
+
+/* 6. Next 48 hours chips: same plain wording; which chips appear, their keys and time windows are identical to main */
+{
+  const N = require('../assets/next48-heads-up.js');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'next48-main-'));
+  let mainN = null;
+  try {
+    fs.writeFileSync(path.join(tmp, 'impact-flags.js'), cp.execFileSync('git', ['show', 'origin/main:assets/impact-flags.js'], { cwd: path.join(__dirname, '..') }));
+    fs.writeFileSync(path.join(tmp, 'next48-heads-up.js'), cp.execFileSync('git', ['show', 'origin/main:assets/next48-heads-up.js'], { cwd: path.join(__dirname, '..') }));
+    mainN = require(path.join(tmp, 'next48-heads-up.js'));
+  } catch { /* no git history */ }
+  const strip = (items) => items.map(({ label, flag, ...rest }) => ({ ...rest, flag: flag && (({ label: _l, gust: _g, ...f }) => f)(flag) }));
+  const now = ms[0];
+  const cases = [];
+  for (const [k, d] of Object.entries(S)) for (const g of [null, 19.9, 20, 26, 41]) for (const al of [[], [ALERT]]) {
+    const flags = I.assess(d, day, C, now, g, al);
+    const gusts = Number.isFinite(g) ? { [day]: { value: g, times: [ms[10], ms[11], ms[12]] } } : {};
+    cases.push([`${k} gust=${g} alerts=${al.length}`, { data: { tz }, rows: [{ k: day }], impacts: new Map([[day, flags]]), gusts, C, now }]);
+  }
+  // gust hours at the edge of the 48-hour window
+  cases.push(['window edge', { data: { tz }, rows: [{ k: day }, { k: '2026-11-08' }], impacts: new Map(), gusts: { '2026-11-08': { value: 30, times: [now + 46 * H, now + 47 * H, now + 48 * H] } }, C, now }]);
+  if (!mainN) console.log('impact-disclosure: origin/main not available here; the Next 48 hours comparison was skipped');
+  for (const [name, args] of cases) {
+    const items = N.collect(args);
+    if (mainN) eq(strip(items), strip(mainN.collect(args)), `next48 chips unchanged apart from wording: ${name}`);
+    for (const it of items) ok(!it.label.includes('?') && !/G:\d/.test(it.label) && !/\b(CVG|LUK|HAO|MWO)\b/.test(it.label) && !it.label.includes('↓'), `plain chip label: ${it.label}`);
+  }
+  const labels = (args) => N.collect(args).map((i) => i.label);
+  eq(labels(cases.find(([n]) => n === 'valley gust=41 alerts=0')[1]), ['Fog nearby', 'Gusts 41 mph']);
+  eq(labels(cases.find(([n]) => n === 'widespread gust=null alerts=0')[1]), ['Fog']);
+  // every chip opens non-empty details with a plain heading (the wind chip has no gust on main's flag shape)
+  for (const [name, args] of cases) for (const it of N.collect(args)) {
+    if (it.origin === 'record') continue;
+    const html = ui.content(it.day, [it.flag], {}, tz, false);
+    ok(/class="impact-explanation"><b>[^<]+<\/b>/.test(html), `chip details render: ${name} ${it.label}`);
+  }
+  eq(I.plain([{ kind: 'wind', label: 'G:20+', sources: [] }]).map((i) => i.text), ['Gusts'], 'a wind flag without a value still shows, without band jargon');
+  eq(I.plain([{ kind: 'other', label: 'Something new', sources: [] }]).map((i) => i.text), ['Something new'], 'unknown kinds are never dropped');
+}
+console.log(`impact-disclosure: ${n} checks passed after the Next 48 hours checks (synthetic data)`);

@@ -71,3 +71,8 @@ The closed line never shows airport codes, question marks or band shorthand. Wid
 one, and the rest collapse into +N. Missing data and rain-obscured visibility show no item, which is not an
 all-clear. Tests: `node tests/impact-disclosure.test.js` (also confirms the flag screens return the same results
 as main); fixture screenshots: `python tests/impact-disclosure-shots.py`.
+
+The Next 48 hours line uses the same plain wording: "Fog" or "Low visibility" (with "nearby" when only a nearby
+airport qualifies; the day label already says AM), "Frost possible" or "Freeze possible", "Gusts 29 mph" and
+"Record high possible". Which chips appear, their order and their time windows are unchanged; the new test
+compares them with main.

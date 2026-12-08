@@ -185,6 +185,9 @@ with sync_playwright() as p:
  page.evaluate('sessionStorage.clear()');page.reload()
  page.wait_for_function('document.querySelectorAll(".impact-toggle").length>0 && !document.querySelector("#runBtn").disabled')
  dayrow=page.locator('#daily tr[data-k="2026-11-04"]')
+ n48=page.locator('#next48HeadsUp .heads-up-chips').inner_text()
+ assert 'Gusts ' in n48 and '?' not in n48 and 'G:' not in n48 and not any(c in n48 for c in ['CVG','LUK','HAO','MWO']),n48
+ page.locator('#next48HeadsUp').screenshot(path=str(out/'focus-next48-chips.png'))
  assert dayrow.locator('.impact-toggle').count()==1,'one disclosure per date, not stacked buttons'
  assert dayrow.locator('.impact-fog').count()==1 and dayrow.locator('.impact-frost').count()==1
  assert dayrow.locator('.impact-wind').text_content().startswith('Gusts ') and dayrow.locator('.impact-wind').text_content().endswith(' mph')

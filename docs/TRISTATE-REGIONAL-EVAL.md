@@ -37,6 +37,13 @@ Grid caveat: a 3 km cell is wider than the Little Miami or Whitewater valley flo
 cell mixes valley and slope. That is a reason to report valley results as possible, not to adjust
 values.
 
+Each sample also records its **state and stable county ID** (Census FIPS), so results can be reported by
+county. Approximate assignments, to be confirmed against the Census gazetteer when the set is pinned:
+Dearborn IN 18029 (Lawrenceburg, Bright), Franklin IN 18047 (Brookville, Oldenburg), Clermont OH 39025
+(Milford), Hamilton OH 39061 (Indian Hill, LUK), Butler OH 39017 (Hamilton, Ross, HAO, MWO), Pendleton KY
+21191 (Falmouth), Grant KY 21081 (Williamstown), Bracken KY 21023 (Augusta, Brooksville), Boone KY 21015 (CVG).
+Most counties hold one or two samples. That is enough to say "part of this county", never "this county".
+
 ## Inputs (existing guidance only)
 
 - Visibility: HRRR, RRFS 3 km and ECMWF IFS 9 km, the same named sources and units handling as
@@ -81,6 +88,30 @@ counted as fog.
   hour.
 - An isolated high value at one sample is listed in details as one grid point, with location and
   time. It never labels the Tri-State as windy and never raises the closed-row text.
+
+## Future consumer: county-based notification areas (roadmap only)
+
+Context: heads-up#76 comments 7519962924 and 7520003582, a future owner-roadmap proposal. It authorizes no
+implementation, licensing or roadmap edit. Site only stays the default. A TV client would pick a market preset,
+an explicit list of counties keyed by state and stable county ID, and could add or remove counties. A
+notification would be eligible only when the hazard footprint intersects an included county or the issuing
+source names that county.
+
+So that this evaluation can serve that later without rework, its output is shaped as follows:
+
+- **Per county, per morning:** samples covered, samples qualifying, the qualifying sample names, and the
+  first and last qualifying hour. For example: "Clermont OH: 1 of 1 samples, Little Miami valley at Milford,
+  4 to 8 AM".
+- **Parts, not wholes:** a county is described as "parts of" whenever any of its samples qualify. It is never
+  described as wholly affected from one sample, and a county or market is never labelled from a single grid
+  cell. A county with no covered samples is reported as **no coverage**, never as clear.
+- **Selected area and timing:** for any list of county IDs, the same records roll up into "affected counties
+  or parts of counties, and when", plus the counties with missing coverage. One sampled point is never applied
+  to a whole area.
+- **Official products stay separate:** the NWS warning footprint or named counties decide official
+  eligibility. Model evidence from this evaluation is shown beside it and labelled as guidance.
+- **Gusts:** the same per-county record, using the supported nearby range rule. An isolated outlier is named
+  with its county, location and hour, and never raises the county or market label.
 
 ## Fixtures to build first
 
