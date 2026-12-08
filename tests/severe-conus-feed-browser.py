@@ -193,11 +193,12 @@ with sync_playwright() as p:
     assert s["cycle"].startswith("HRRR 2026-11-21 12:00Z run (f24–48)") and "fixed snapshot" in s["cycle"], s
     assert s["mapState"] == "EXPERIMENTAL · HRRR 2026-11-21 12:00Z run" and s["mapStateKind"] == "current", s
     assert page.evaluate("SevereConusPreview.feed()") == {"base": origin + FEED, "problem": None, "freshness": "current"}
-    page.wait_for_function("SevereConusPreview.rendered('sc-box')>0")
+    page.wait_for_function("SevereConusPreview.rendered('sc-states')>0")
+    assert page.evaluate("SevereConusPreview.rendered('sc-box')") == -1  # the legacy dashed box layer is gone
     assert "Verified inside this box; outside it skill is limited or untested" in page.inner_text("#scBoxNote")
     assert "Florida and the Gulf Coast show no skill" in page.inner_text("#scBoxNote")
     page.close()
-    print("fresh: experimental label and source cycle in the window line and on the map; regional box drawn and explained")
+    print("fresh: experimental label and source cycle in the window line and on the map; no dashed box drawn; regional bounds still explained")
 
     # Without a link anchor, the daily research card is open and shows Regional (Day 1/Day 2) first,
     # with the experimental CONUS choice next to it.
