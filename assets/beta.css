@@ -1210,3 +1210,42 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
   /* last step for long, windy events: tighter rows (text stays 9 pt) so the chart and 24 rows share page 2 */
   .pv .pv-dense.pv-fit3 .pv-hours td, .pv .pv-dense.pv-fit3 .pv-hours th { padding-top: 0.8pt; padding-bottom: 0.8pt; line-height: 1.12; }
 }
+
+/* Editorial print layer (prototype). One masthead and type scale for both pages, ink-friendly rules, restrained
+   accents: strong treatment only for an active NWS warning and a genuine forecast concern. Labels are true capitals
+   at 7.5 pt or more; section headings keep their own case. Every printed word is 7.5 pt or larger. */
+@media print {
+  .pv { --ed-ink: #17202a; --ed-accent: #23526b; --ed-muted: #425262; --ed-rule: #b9c2ca; }
+  .pv .pv-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; column-gap: 16pt; padding-bottom: 7pt; border-bottom: 3.5pt double var(--ed-ink); }
+  .pv .pv-kicker { display: block; font-size: 7.5pt; font-weight: 700; letter-spacing: 1.2pt; text-transform: uppercase; color: var(--ed-accent); }
+  .pv .pv-kicker::before { content: "Forecast Ops \00B7  "; color: var(--ed-ink); }
+  .pv .pv-title { font: 800 22pt/1.08 Arial, Helvetica, sans-serif !important; letter-spacing: -.3pt; margin: 2pt 0 3pt !important; overflow-wrap: anywhere; }
+  .pv .pv-p2 .pv-title { font-size: 15pt !important; }
+  .pv .pv-venue { font-size: 10.5pt; font-weight: 700; color: var(--ed-ink); overflow-wrap: anywhere; }
+  .pv .pv-when { font-size: 10pt; color: var(--ed-muted); }
+  .pv .pv-iss { max-width: none; white-space: nowrap; text-align: right; font-size: 8.5pt; line-height: 1.35; color: var(--ed-muted); }
+  .pv .pv-iss b { font-size: 7.5pt; letter-spacing: 1pt; text-transform: uppercase; color: var(--ed-ink); }
+  .pv .pv-section { font-size: 11pt !important; letter-spacing: .1pt; color: var(--ed-accent); border-top: .75pt solid var(--ed-ink); border-bottom: 0 !important; padding: 3pt 0 0 !important; }
+  .pv .pv-section + * { margin-top: 3pt; }
+  /* an active warning: the one heavy element on the page, legible in grayscale */
+  .pv .pv-alerts:not(.pv-alerts-none):not(.pv-alerts-off) { border: 0; border-left: 5pt solid #111; background: #e9e9e9; print-color-adjust: exact; padding: 6pt 10pt; }
+  .pv .pv-alerts:not(.pv-alerts-none):not(.pv-alerts-off) > span { font-size: 12pt; font-weight: 700; }
+  .pv .pv-alerts-none { border: 0; border-top: .75pt solid var(--ed-rule); border-bottom: .75pt solid var(--ed-rule); padding: 3pt 0; color: var(--ed-muted); }
+  /* the lead: a genuine concern gets the ink bar; no concern or missing guidance a hairline */
+  .pv .pv-p1 .pv-takeaway-lead { border-left: 1.5pt solid var(--ed-rule); padding: 1pt 0 1pt 10pt; }
+  .pv .pv-p1 .pv-takeaway-lead:has(.pv-lead[data-kind="forecast"]) { border-left: 4pt solid var(--ed-ink); background: #f2f4f6 !important; print-color-adjust: exact; padding: 5pt 10pt; }
+  .pv .pv-lead .pv-kind { border: 0; padding: 0; font-size: 7.5pt; letter-spacing: 1.1pt; text-transform: uppercase; color: var(--ed-accent); }
+  .pv .pv-lead[data-kind="forecast"] .pv-kind { color: var(--ed-ink); }
+  .pv .pv-why { border: 0; border-top: .75pt solid var(--ed-rule); padding: 4pt 0 0; font-size: 8pt; color: var(--ed-muted); }
+  .pv .pv-why > b { font-size: 7.5pt; text-transform: uppercase; letter-spacing: .8pt; color: var(--ed-ink); }
+  /* page 2: readable labels, a neutral callout, units in one style */
+  .pv .at-row > b small, .pv .at-key, .pv .at-axis, .pv :is(.pv-fit2, .pv-fit3) .at-axis, .pv .at-p2 span, .pv .at-uncertain i, .pv .at-n, .pv .at-badge { font-size: 7.5pt; }
+  .pv .pv-watch { box-sizing: border-box; border: 0; border-left: 2pt solid var(--ed-ink); border-radius: 0; background: #f2f4f6; print-color-adjust: exact; }
+  .pv .pv-watch > b { font-size: 7.5pt; color: var(--ed-ink); text-transform: uppercase; letter-spacing: .9pt; }
+  .pv .pv-t th { font-size: 8pt; font-weight: 700; color: var(--ed-ink); border-bottom: 1.25pt solid var(--ed-ink); }
+  /* footer: event name and page number on one line, the policy sentence below it, left-aligned */
+  .pv .pv-footer { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12pt; row-gap: 1pt; border-top: .75pt solid var(--ed-ink); font-size: 8pt; }
+  .pv .pv-footer-l { grid-column: 1; grid-row: 1; max-width: none; font-weight: 700; color: var(--ed-ink); }
+  .pv .pv-footer > span:last-child { grid-column: 2; grid-row: 1; }
+  .pv .pv-footer .pv-policy { grid-column: 1 / -1; grid-row: 2; text-align: left; font-size: 8pt; color: var(--ed-muted); }
+}
