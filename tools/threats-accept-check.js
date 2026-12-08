@@ -102,7 +102,8 @@ async function layers(f, open) { await f.evaluate((open) => { const p = document
   const hidden = await f.evaluate(() => { const p = document.getElementById("txLayersPop"); return !p || p.hidden; });
   if (open && hidden) await f.locator("#txLayersBtn").click(); if (!open && !hidden) { const c = f.locator("[data-layers-close]"); if (await c.count()) await c.first().click(); else await f.locator("#txLayersBtn").click(); }
   await f.waitForTimeout(400); }
-async function tick(f, sel, want) { const i = f.locator(`#txLayersPop input${sel}`); if (!(await i.count())) return "missing"; const on = await i.first().isChecked(); if (on === want) return "already";
+async function tick(f, sel, want) { const i = f.locator(`#txLayersPop input${sel}`); if (!(await i.count())) return "missing";
+  await f.evaluate((sel) => { const d = document.querySelector(`#txLayersPop input${sel}`).closest("details"); if (d && !d.open) d.querySelector("summary").click(); }, sel); // "More layers and options", as a person opens it const on = await i.first().isChecked(); if (on === want) return "already";
   const lab = f.locator(`#txLayersPop label:has(> input${sel})`); await lab.first().scrollIntoViewIfNeeded(); await lab.first().click(); await f.waitForTimeout(250); return (await i.first().isChecked()) === want ? "clicked" : "no effect"; }
 async function button(f, sel) { const b = f.locator(`#txLayersPop ${sel}`); if (!(await b.count())) return false; await b.first().scrollIntoViewIfNeeded(); await b.first().click(); await f.waitForTimeout(400); return true; }
 
@@ -129,7 +130,7 @@ async function scene(b, run) {
   /* 1. fresh load */
   await go(f, view); await f.waitForTimeout(1500); await shot("1-fresh"); defaults(tag, await state(f), "fresh load");
   /* 2. optional layers on by hand, then Reset to defaults */
-  await layers(f, true); const hand = { spc: await tick(f, '[data-show="spc"]', true), ero: await tick(f, '[data-show="ero"]', true), reports: await tick(f, '[data-show="reports"]', true), gauges: await tick(f, '[data-gauges][value="all"]', true) };
+  await layers(f, true); const hand = { spc: await tick(f, '[data-show="spc"]', true), ero: await tick(f, (await f.locator('#txLayersPop input[data-quick="ero"]').count()) ? '[data-quick="ero"]' : '[data-show="ero"]', true), reports: await tick(f, '[data-show="reports"]', true), gauges: await tick(f, '[data-gauges][value="all"]', true) };
   await layers(f, false); await f.waitForTimeout(4000); await go(f, view); await shot("2-manual"); const man = await state(f);
   check(`${tag}: optional layers switched on by hand in Layers (${JSON.stringify(hand)}; drawn ${JSON.stringify(man.drawn)})`, man.show.spc && man.show.ero && man.show.reports && man.gauges === "all" && Object.keys(man.drawn).length > 0, { hand, man });
   await layers(f, true); const reset = await button(f, "[data-layers-defaults]"); await layers(f, false); await f.waitForTimeout(3000); await go(f, view); await shot("3-reset");

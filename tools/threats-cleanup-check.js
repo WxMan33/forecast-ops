@@ -122,8 +122,8 @@ const measure = (f, view) => f.evaluate(async ([view, SHORT]) => {
   const tbx = document.querySelector(".tx-toolbar"), fit = tbx ? [...tbx.children].filter(vis).map((e) => { const r = e.getBoundingClientRect(); return { cls: e.className, l: Math.round(r.left), r: Math.round(r.right) }; }) : [], vw = document.documentElement.clientWidth;
   const tb = document.querySelector(".tx-toolbar"), inBar = tb ? ["#txWhenBtn", "#txLayersBtn", ".tx-scope"].map((q) => !!tb.querySelector(q)) : [];
   const heads = [...(panel ? panel.querySelectorAll(".px-h, .px-sec-h, .px-where, summary") : [])].filter(vis).map((e) => txt(e).slice(0, 60));
-  const pop = document.getElementById("txLayersPop"), toggles = pop ? [...pop.querySelectorAll("input[type=checkbox]")].map((i) => ({ k: i.dataset.layer || i.dataset.show || i.dataset.av || [...i.attributes].map((a) => a.name).find((n) => n.startsWith("data-")) || i.id, on: i.checked })) : [];
-  const btns = pop ? [...pop.querySelectorAll("button")].map(txt) : [];
+  const pop = document.getElementById("txLayersPop"), toggles = pop ? [...pop.querySelectorAll("input[type=checkbox]")].map((i) => ({ k: i.dataset.layer || i.dataset.show || i.dataset.av || i.dataset.quick || [...i.attributes].map((a) => a.name).find((n) => n.startsWith("data-")) || i.id, on: i.checked })) : [];
+  const btns = pop ? [...pop.querySelectorAll("button")].map((b) => b.textContent.replace(/\s+/g, " ").trim()) : []; // All on / All off sit under the closed "More layers and options"
   return { labels: lab, labelLayers: lyr, dots: m.getStyle().layers.filter((l) => /warn-dot/.test(l.id) && m.getLayoutProperty(l.id, "visibility") !== "none").map((l) => l.id),
     bars, inBar, fit, vw, livePreview: count(page, /LIVE PREVIEW/g), asOf: count(page, /\bas of\b|\bupdated\b/gi), panelText: pt.slice(0, 1500), venueInPanel: count(pt, new RegExp(SHORT, "g")), address: /Alfred Lerner/.test(pt) || /Alfred Lerner/.test(txt(document.getElementById("txPanel"))),
     heads, toggles, btns, status: txt(document.querySelector("#txStatusSum")), bad: Object.entries(T.data.state || {}).filter(([, v]) => v && ["stale", "unavailable"].includes(v.kind)).map(([k]) => k + ":" + ((T.data.sources[k] || {}).error || "")), cv: { w: Math.round(cv.width), h: Math.round(cv.height) } };
@@ -299,7 +299,7 @@ async function gaugeScene(r, run, tag, shot) {
   const { f } = r, total = GAUGE_SET.filter((g) => g.status.observed.floodCategory).length;
   await f.evaluate(([lon, lat, z]) => { const m = window.__threats.map; m.jumpTo({ center: [lon, lat], zoom: z }); return new Promise((res) => m.once("idle", res)); }, [V.lon, V.lat, run.dev === "phone" ? 7.4 : 8.2]);
   await f.waitForTimeout(1500);
-  const pick = async (v) => { await f.evaluate((v) => { const pop = document.getElementById("txLayersPop"); if (pop.hidden) document.getElementById("txLayersBtn").click(); const i = pop.querySelector(`input[data-gauges][value="${v}"]`); i.scrollIntoView({ block: "center" }); }, v);
+  const pick = async (v) => { await f.evaluate((v) => { const pop = document.getElementById("txLayersPop"); if (pop.hidden) document.getElementById("txLayersBtn").click(); const i = pop.querySelector(`input[data-gauges][value="${v}"]`), d = i.closest("details"); if (d && !d.open) d.querySelector("summary").click(); i.scrollIntoView({ block: "center" }); }, v);
     await f.locator(`#txLayersPop label:has(> input[data-gauges][value="${v}"])`).click(); await f.waitForTimeout(200); await shot("layers-" + v);
     await f.evaluate(() => { const b = document.querySelector("[data-layers-close]"); if (b) b.click(); }); await f.waitForTimeout(2500); };
   const def = await gaugesShown(f); await shot("default");
