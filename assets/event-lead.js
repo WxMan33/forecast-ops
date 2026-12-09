@@ -290,7 +290,7 @@
     const thru = () => (P.length === 1 ? PW(P[0].label) : `${PW(P[0].label)} through ${PW(P[P.length - 1].label)}`); // one part: named once
     const where = L.kind === 'forecast' ? (all ? thru() : hit.map((p) => `${PW(p.label)} ${p.time}`).join(', ') || 'exact time uncertain')
       : `checked ${P.length ? thru() : 'the event'}`;
-    const lead = `<div class="pv-takeaway pv-takeaway-lead"><div class="pv-lead" data-pv="lead"><span class="pv-kind">${esc(KIND[L.kind])}</span><h2 class="pv-dec">${esc(headline)}</h2>
+    const lead = `<div class="pv-takeaway pv-takeaway-lead"><div class="pv-lead" data-pv="lead" data-kind="${esc(L.kind)}"><span class="pv-kind">${esc(KIND[L.kind])}</span><h2 class="pv-dec">${esc(headline)}</h2>
       <p class="pv-lead-when">${L.when ? `<b>${esc(L.when)}</b>, ${esc(where)}. ` : `${esc(cap(where))}: `}${L.top && L.top.word ? `<b>${esc(L.top.word)}.</b> ` : ''}${esc(L.when || (L.top && L.top.word) ? cap(L.implication) : L.implication)}</p>
       <p class="pv-lead-watch"><b>Watch for:</b> ${esc(L.watch)}</p>
       <p class="pv-lead-change"><b>What would change the plan:</b> ${esc(L.kind === 'missing' ? 'If the missing forecast data returns at the next check, the assessment could change.' : L.changes[0] || '')}</p>
