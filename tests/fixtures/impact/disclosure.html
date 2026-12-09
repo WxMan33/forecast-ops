@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Daily heads-up fixtures</title>
+<link rel="stylesheet" href="../../../assets/ops.css">
+<link rel="stylesheet" href="../../../assets/impact-flags.css">
+<style>body{padding:16px}h1{font-size:15px;margin:0 0 4px}.fixture-note{font-size:12px;color:var(--muted);margin:0 0 12px}</style>
+</head>
+<body>
+<!-- SYNTHETIC DATA ONLY. Renders the real impact-flags.js disclosure and details for one invented scenario
+     (?s=valley|widespread|rain|gusts|missing), using the same synthetic guidance as tests/impact-disclosure.test.js.
+     It is a fixture for screenshots, not the live Daily Blend page. -->
+<h1 id="title"></h1><p class="fixture-note" id="note"></p>
+<div class="dailywrap"><table class="clickable daily" id="daily"><thead><tr><th>Day</th><th>Low</th><th>High</th><th>Precip</th><th>Gust</th></tr></thead><tbody id="rows"></tbody></table></div>
+<script src="../../../assets/ops-core.js"></script>
+<script src="../../../assets/airport-visibility.js"></script>
+<script src="../../../assets/impact-flags.js"></script>
+<script>
+(function(){
+const C=window.Ops?.Core||window.OpsCore||window.Core, I=window.ImpactFlags, A=window.AirportVisibility;
+const H=3600000,MILE=1609.344,tz='America/New_York',day='2026-11-06';
+const ms=Array.from({length:24},(_,i)=>C.time.toUtc(day+'T'+String(i).padStart(2,'0')+':00',tz));
+const model=(ch={})=>({h:Object.fromEntries(Object.entries({temperature_2m:50,dew_point_2m:49,wind_speed_10m:3,cloud_cover:20,precipitation:0,...ch}).map(([k,v])=>[k,Array.isArray(v)?v:ms.map(()=>v)]))});
+const site=(ap,m)=>({...ap,tz,ms,models:{gfs_hrrr:m}});const [CVG,LUK,HAO,MWO]=A.airports;
+const S={
+ valley:{t:'CVG clear while a valley airport qualifies',n:'Lunken Field (Little Miami valley) has sustained dry-hour fog guidance; CVG, HAO and MWO stay clear.',d:{tz,ms,models:{gfs_hrrr:model({visibility:8.5*MILE})},visibilityPoint:CVG,visibilitySites:[site(LUK,model({visibility:MILE/2})),site(HAO,model({visibility:9*MILE})),site(MWO,model({visibility:9*MILE}))]}},
+ widespread:{t:'Widespread fog',n:'Fog guidance at the selected point and all three nearby airports.',d:{tz,ms,models:{gfs_hrrr:model({visibility:MILE/4})},visibilityPoint:CVG,visibilitySites:[LUK,HAO,MWO].map(a=>site(a,model({visibility:MILE/2})))}},
+ rain:{t:'Rain-obscured low visibility',n:'Visibility is low only during rain hours, so the fog screen does not qualify. No cue is shown; this is not an all-clear.',d:{tz,ms,models:{gfs_hrrr:model({visibility:MILE/2,precipitation:.2})},visibilityPoint:CVG,visibilitySites:[LUK,HAO,MWO].map(a=>site(a,model({visibility:MILE/2,precipitation:.2})))},gust:null},
+ mixed:{t:'Point low visibility, fog at a nearby airport',n:'The selected point (CVG) has low visibility of uncertain cause; Lunken Field has fog. The site cue leads and the nearby fog follows it.',d:{tz,ms,models:{gfs_hrrr:model({visibility:MILE,dew_point_2m:40})},visibilityPoint:CVG,visibilitySites:[site(LUK,model({visibility:MILE/2})),site(HAO,model({visibility:9*MILE}))]}},
+ gusts:{t:'Isolated stronger gusts',n:'Selected-point blended peak gust 41 mph. The closed row shows the point value only; a nearby range needs the regional evaluation (scope B).',d:{tz,ms,models:{gfs_hrrr:model({visibility:9*MILE})},visibilityPoint:CVG,visibilitySites:[]},gust:41},
+ missing:{t:'Missing coverage',n:'Visibility is unavailable at the point and the airport requests failed. No cue is shown; missing data never reads as clear.',d:{tz,ms,models:{gfs_hrrr:model({visibility:null})},visibilityPoint:CVG,visibilitySites:[LUK,HAO,MWO].map(a=>({...a,tz,ms:[],models:{}}))},gust:null},
+};
+const key=new URLSearchParams(location.search).get('s')||'valley',sc=S[key];
+document.getElementById('title').textContent='Synthetic fixture: '+sc.t;document.getElementById('note').textContent=sc.n;
+const E=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ui=I.mount({O:{esc:E,fmtDay:()=> 'FRI NOV 6'},C});
+const flags=I.assess(sc.d,day,C,ms[0],sc.gust??null,[]);
+const quiet=k=>`<tr data-k="${k}"><td class="display day">${k==='2026-11-07'?'SAT NOV 7':'SUN NOV 8'}</td><td>44°</td><td>58°</td><td>0.00"</td><td>14 mph</td></tr>`;
+document.getElementById('rows').innerHTML=`<tr data-k="${day}"><td class="display day">FRI NOV 6${ui.badges(day,flags)}</td><td>44°</td><td>58°</td><td>${key==='rain'?'0.62"':'0.00"'}</td><td>${sc.gust?Math.round(sc.gust)+' mph':'14 mph'}</td></tr>`+ui.details(day,flags,{gfs_hrrr:'HRRR'},tz,5)+quiet('2026-11-07')+quiet('2026-11-08');
+ui.wire(document.getElementById('daily'));
+document.body.dataset.ready='1';
+})();
+</script>
+</body></html>

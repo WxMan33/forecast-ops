@@ -183,12 +183,20 @@ with sync_playwright() as p:
  page.emulate_media(media='screen');page.locator('#viewMode').click()
  impact_mode=True
  page.evaluate('sessionStorage.clear()');page.reload()
- page.wait_for_function('document.querySelectorAll(".impact-flag").length>0 && !document.querySelector("#runBtn").disabled')
+ page.wait_for_function('document.querySelectorAll(".impact-toggle").length>0 && !document.querySelector("#runBtn").disabled')
  dayrow=page.locator('#daily tr[data-k="2026-11-04"]')
+ n48=page.locator('#next48HeadsUp .heads-up-chips').inner_text()
+ assert 'Gusts ' in n48 and '?' not in n48 and 'G:' not in n48 and not any(c in n48 for c in ['CVG','LUK','HAO','MWO']),n48
+ page.locator('#next48HeadsUp').screenshot(path=str(out/'focus-next48-chips.png'))
+ assert dayrow.locator('.impact-toggle').count()==1,'one disclosure per date, not stacked buttons'
  assert dayrow.locator('.impact-fog').count()==1 and dayrow.locator('.impact-frost').count()==1
- assert dayrow.locator('.impact-wind').inner_text().startswith('G:20+')
+ assert dayrow.locator('.impact-wind').text_content().startswith('Gusts ') and dayrow.locator('.impact-wind').text_content().endswith(' mph')
+ closed=dayrow.locator('.impact-flags').text_content()
+ assert '?' not in closed and 'G:' not in closed and not any(c in closed for c in ['CVG','LUK','HAO','MWO']),closed
+ assert dayrow.locator('.impact-flags').bounding_box()['height']<=30,'closed row stays on one line'
  assert 20<=float(dayrow.locator('td').nth(8).inner_text().split()[0])<30,'future wind badge matches the displayed daily gust band'
- dayrow.locator('.impact-fog').click()
+ assert dayrow.locator('.impact-wind').text_content()=='Gusts '+str(round(float(dayrow.locator('td').nth(8).inner_text().split()[0])))+' mph','closed-row gust matches the daily table'
+ dayrow.locator('.impact-toggle').click()
  assert page.locator('#impact-2026-11-04').is_visible()
  assert 'ECMWF IFS' in page.locator('#impact-2026-11-04').inner_text()
  assert 'Sustained visibility of 3 miles or less' in page.locator('#impact-2026-11-04').inner_text()
@@ -198,14 +206,21 @@ with sync_playwright() as p:
  assert not page.locator('#impact-2026-11-04 .impact-visibility-diagnostics').get_attribute('open')
  assert page.evaluate('!("ecmwf_ifs" in JSON.parse(JSON.stringify(window.Ops.Core.config.blend.models)).reduce((a,m)=>(a[m.id]=true,a),{}))'),'visibility-only IFS 9 km must not enter blend sources'
  assert 'sel' not in (dayrow.get_attribute('class') or ''),'flag click must not select the whole day'
- dayrow.locator('.impact-fog').press('Enter')
+ assert dayrow.locator('.impact-toggle').get_attribute('aria-expanded')=='true'
+ dayrow.locator('.impact-toggle').press('Enter')
  assert not page.locator('#impact-2026-11-04').is_visible()
+ dayrow.locator('.impact-toggle').press('Space')
+ assert page.locator('#impact-2026-11-04').is_visible(),'Space opens the details'
+ dayrow.locator('.impact-toggle').press('Enter')
  for width in [360,390,1440]:
   page.set_viewport_size({'width':width,'height':900})
-  dayrow.locator('.impact-frost').click()
-  assert page.evaluate('Math.max(document.body.scrollWidth,document.documentElement.scrollWidth)<=innerWidth+1'),str((width,page.evaluate('[...document.querySelectorAll(".impact-flags,.impact-flag,.impact-visibility,.dailywrap,#daily")].map(e=>[e.className,e.getBoundingClientRect().width,e.getBoundingClientRect().right])')))
+  assert dayrow.locator('.impact-flags').bounding_box()['height']<=30,f'one closed line at {width}'
+  if width<=600: assert dayrow.locator('.impact-more-narrow').is_visible() and not dayrow.locator('.impact-frost').is_visible(),'phones show one item and +N'
+  page.screenshot(path=str(out/f'focus-impacts-closed-{width}.png'),full_page=True)
+  dayrow.locator('.impact-toggle').click()
+  assert page.evaluate('Math.max(document.body.scrollWidth,document.documentElement.scrollWidth)<=innerWidth+1'),str((width,page.evaluate('[...document.querySelectorAll(".impact-flags,.impact-toggle,.impact-visibility,.dailywrap,#daily")].map(e=>[e.className,e.getBoundingClientRect().width,e.getBoundingClientRect().right])')))
   page.screenshot(path=str(out/f'focus-impacts-{width}.png'),full_page=True)
-  dayrow.locator('.impact-frost').click()
+  dayrow.locator('.impact-toggle').click()
  # Reproduce the report: all humidity/light-wind ingredients persist, but visibility is clear.
  visibility_clear=True
  page.evaluate('sessionStorage.clear()');page.reload()
@@ -216,8 +231,9 @@ with sync_playwright() as p:
  page.evaluate('sessionStorage.clear()');page.reload()
  page.wait_for_function('document.querySelector("#daily .impact-fog") && !document.querySelector("#runBtn").disabled')
  valley_flag=page.locator('#daily tr[data-k="2026-11-04"] .impact-fog')
- assert valley_flag.inner_text().startswith('AM fog?') and 'LUK' in valley_flag.inner_text() and 'CVG' not in valley_flag.inner_text(),'valley-only flag names LUK despite clear CVG'
- valley_flag.click()
+ assert valley_flag.text_content()=='AM fog nearby','valley-only fog reads as nearby, without airport codes, despite clear CVG'
+ page.locator('#daily tr[data-k="2026-11-04"] .impact-toggle').click()
+ assert 'Fog ingredients with low visibility: LUK · Lunken Field' in page.locator('#impact-2026-11-04').inner_text(),'details still name the airport'
  valley_text=page.locator('#impact-2026-11-04 .impact-visibility').inner_text()
  assert 'Lunken Field' in valley_text and '0.50 mi' in valley_text
  assert '8.5 mi' not in valley_text and 'retrieved' not in valley_text
@@ -267,7 +283,8 @@ with sync_playwright() as p:
  assert page.locator('#daily tr[data-k="2026-11-05"] .impact-official').count()==1
  assert 'Frost Advisory' in page.locator('#next48HeadsUp').inner_text()
  assert 'EST' in page.locator('.alert-pill').first.inner_text(),'alert bar uses point time zone, not browser time zone'
- assert 'Frost?' not in page.locator('#daily tr[data-k="2026-11-05"]').inner_text(),'official tag is distinct from the model-only screen'
+ assert page.locator('#daily tr[data-k="2026-11-05"] .impact-frost:not(.impact-official),#daily tr[data-k="2026-11-05"] .impact-freeze:not(.impact-official)').count()==0,'official tag is distinct from the model-only screen'
+ assert page.locator('#daily tr[data-k="2026-11-05"] .impact-official .impact-agency').text_content()=='NWS','official tag is labelled NWS'
  chip=page.locator('#next48HeadsUp .impact-official').first
  chip.press('Enter');assert page.locator('#next48Detail').is_visible()
  assert 'Temperatures as low as 35' in page.locator('#next48Detail').inner_text()
