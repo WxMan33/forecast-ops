@@ -1,15 +1,28 @@
-.impact-flags{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;margin-top:5px;width:90px;max-width:100%;white-space:normal}
-.impact-flag{display:flex;align-items:center;justify-content:center;gap:4px;box-sizing:border-box;width:100%;min-height:26px;font:700 9px/1.2 var(--font-mono);border:1px solid var(--line);border-radius:4px;padding:1px 5px;background:var(--raised);color:var(--text);cursor:pointer;white-space:normal;text-align:center;overflow-wrap:anywhere}
-.impact-label{min-width:0}.impact-flag .impact-agency{flex:none}
-.impact-fog{color:var(--muted)}.impact-frost,.impact-freeze{color:var(--cold)}.impact-wind{color:var(--text)}
-.impact-flag:hover,.impact-flag[aria-expanded=true]{border-color:var(--accent)}.impact-flag:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* Daily table: one quiet disclosure under each date (heads-up#76, Dec 8). One line of plain-language items; extras
+   collapse into +N (two items on wide screens, one on phones). The whole line is one button that opens the day's details. */
+.impact-flags{margin-top:3px;max-width:100%;min-width:0;white-space:nowrap}
+.impact-toggle{display:inline-flex;align-items:center;gap:5px;max-width:100%;min-height:26px;box-sizing:border-box;margin:0 0 0 -5px;padding:2px 5px;border:1px solid transparent;border-radius:5px;background:none;color:var(--muted);font:600 11px/1.3 var(--font-body);cursor:pointer;text-align:left;white-space:nowrap}
+.impact-line{display:inline-block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.impact-item{white-space:nowrap}.impact-item+.impact-item::before{content:" \00B7  ";white-space:pre;color:var(--muted)}
+.impact-extra,.impact-more-narrow{display:none}.impact-more{flex:none;font-weight:700;color:var(--muted)}
+.impact-chevron{flex:none;font-size:9px;color:var(--muted)}.impact-chevron::after{content:"\25B8"}.impact-toggle[aria-expanded=true] .impact-chevron::after{content:"\25BE"}
+.impact-item.impact-fog,.impact-item.impact-wind{color:var(--text)}.impact-frost,.impact-freeze{color:var(--cold)}
+.impact-toggle:hover,.impact-toggle[aria-expanded=true]{border-color:var(--line);background:var(--raised)}.impact-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:600px){.impact-second,.impact-more-wide{display:none}.impact-more-narrow{display:inline}
+  /* On a phone the closed line must not size the date column by its full text (wider system fonts reached 389 px at 375):
+     it asks for 90 px, as the earlier stacked flags did, takes any wider column it is given, and wraps to a second line at
+     normal word breaks instead of cutting the hazard word short. The text, +N and the chevron flow as one paragraph so
+     both lines use the full width; +N and the chevron never break apart. */
+  .impact-flags{width:0;min-width:max(100%,90px);white-space:normal}
+  .impact-toggle{display:block;white-space:normal;line-height:1.25;padding-top:4px;padding-bottom:4px}
+  .impact-line{display:inline;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word;hyphens:auto}
+  .impact-item{white-space:normal}.impact-more,.impact-chevron{white-space:nowrap;margin-left:5px}}
 table.daily tr.impact-detail td{white-space:normal;text-align:left;background:var(--raised);padding:14px;max-width:0;font:12px/1.6 var(--font-body)}
 .impact-explanation{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}.impact-explanation p{margin:4px 0}.impact-explanation ul{margin:4px 0;padding-left:20px}
 .impact-visibility{margin:10px 0}.impact-visibility table{width:100%}.impact-visibility th,.impact-visibility td{max-width:none!important;text-align:left!important;white-space:normal!important;vertical-align:top}.impact-visibility th{font-size:11px}.impact-visibility .tablewrap{max-width:100%}
 .impact-visibility table th,.impact-visibility table td{vertical-align:top!important}
-@media print{.impact-flag{color:#111!important;border-color:#555;background:none}table.daily tr.impact-detail{display:none!important}}
+@media print{.impact-toggle{color:#111!important;border-color:transparent;background:none}.impact-chevron{display:none}table.daily tr.impact-detail{display:none!important}}
 
-.impact-sites{display:block;font-size:9px}
 @media(max-width:600px){.impact-visibility table{table-layout:fixed}.impact-visibility th,.impact-visibility td{overflow-wrap:anywhere}}
 
 .impact-airports{display:grid;gap:10px}.impact-airport{padding:10px 12px;border:1px solid var(--line);border-radius:6px}.impact-airport ul{margin:5px 0 0;padding-left:18px}.impact-airport li{margin:3px 0;overflow-wrap:anywhere}.impact-visibility-diagnostics{margin-top:10px}.impact-visibility-diagnostics summary{cursor:pointer;color:var(--muted)}

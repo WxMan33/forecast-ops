@@ -28,7 +28,7 @@
      const values=ix.map(p=>temperatures[p.i]),upcoming={...row,hi:Math.max(...values),lo:Math.min(...values)};
      return ['hi','lo'].flatMap(kind=>{const daily=new Set(assess(row,kind,item.records).map(h=>h.key));return assess(upcoming,kind,item.records).filter(hit=>daily.has(hit.key)).map(hit=>{
        const dir=TYPES[kind].find(t=>t[0]===hit.key)[3],times=ix.filter(p=>(temperatures[p.i]-hit.record)*dir>=-2).map(p=>p.time);
-       return {key:row.k+'-'+hit.key,day:row.k,kind:'record',color:hit.color,label:hit.status==='Near record'?'Near '+hit.label.toLowerCase():hit.label+'?',times,
+       return {key:row.k+'-'+hit.key,day:row.k,kind:'record',color:hit.color,label:hit.status==='Near record'?'Near '+hit.label.toLowerCase():hit.label+' possible',times,
          detail:`${hit.label}: ${hit.record}°F (${hit.years.join(', ')}). Upcoming hourly blend ${hit.forecast}°F for ${row.k}, also supported by the full calendar-day blend. ${st?st.name+' ('+st.sid+')':'Climate station record'} via RCC-ACIS, ${hit.n} usable years. This is guidance, not a confirmed record. Forecast uses local calendar hours; official records use midnight-to-midnight EST.`};
      });});
    });

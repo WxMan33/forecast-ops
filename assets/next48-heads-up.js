@@ -19,12 +19,14 @@
          const visibility=(f.visibility||[]).map(v=>({...v,lowMin:v.lowSamples?.some(p=>p.ms>=start&&p.ms<end)?Math.min(...v.lowSamples.filter(p=>p.ms>=start&&p.ms<end).map(p=>p.value)):v.lowMin,lowTimes:Impact.consecutive(within(v.lowTimes).map(ms=>({ms}))).map(p=>p.ms),fogTimes:Impact.consecutive(within(v.fogTimes).map(ms=>({ms}))).map(p=>p.ms)}));
          const qualifying=visibility.filter(v=>(signal==='fog'?v.fogTimes:v.lowTimes).length>=2&&(signal==='fog'||!(f.visibility||[]).some(other=>other.site===v.site&&other.fogTimes.length)));
          const sites=[...new Set(qualifying.map(v=>v.site))],times=qualifying.flatMap(v=>signal==='fog'?v.fogTimes:v.lowTimes);
-         if(sites.length)items.push({key,day,kind:'fog',label:(signal==='fog'?'Fog: ':'Vis↓: ')+sites.join('/'),origin:'model',start:Math.min(...times),end:Math.min(end,Math.max(...times)+H),flag:{...f,visibility}});
+         // Plain wording (heads-up#76, Dec 8): no airport codes on the chip; the details name the sites. The day label already says AM.
+         const here=sites.includes((f.visibility||[])[0]?.site);
+         if(sites.length)items.push({key,day,kind:'fog',label:(signal==='fog'?'Fog':'Low visibility')+(here?'':' nearby'),origin:'model',start:Math.min(...times),end:Math.min(end,Math.max(...times)+H),flag:{...f,visibility}});
        }
      }
      // Reaggregate only the part of this date inside the 48-hour window.
      const g=gusts[day],gustTimes=g?within(g.times):[];if(g&&Number.isFinite(g.value)&&g.value>=20&&gustTimes.length){
-       items.push({key:day+'-wind',day,kind:'wind',label:'G:'+Math.floor(g.value/10)*10+'+',origin:'model',start:gustTimes[0],end:Math.min(end,gustTimes.at(-1)+H),flag:{kind:'wind',label:'G:'+Math.floor(g.value/10)*10+'+',sources:[],criteria:'Blended peak gust '+g.value.toFixed(0)+' mph over the upcoming part of this date inside the next 48 hours. This is an investigation cue, not an NWS wind advisory.'}});
+       items.push({key:day+'-wind',day,kind:'wind',label:'Gusts '+Math.round(g.value)+' mph',origin:'model',start:gustTimes[0],end:Math.min(end,gustTimes.at(-1)+H),flag:{kind:'wind',label:'Gusts '+Math.round(g.value)+' mph',gust:g.value,sources:[],criteria:'Blended peak gust '+g.value.toFixed(0)+' mph over the upcoming part of this date inside the next 48 hours. This is an investigation cue, not an NWS wind advisory.'}});
      }
    }
    for(const r of records){const times=within(r.times||[]);if(times.length)items.push({...r,times,origin:'record',start:Math.min(...times),end:Math.min(end,Math.max(...times)+H)});}
