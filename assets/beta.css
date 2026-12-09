@@ -1181,6 +1181,7 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .bx .ask-mascot.sm { width: 28px; height: 28px; }
 .bx .ask-gear, .bx .ask-x { min-height: 36px; min-width: 36px; border: 1px solid var(--line, #cbd5e1); border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; padding: 0 10px; }
 .bx .ask-x { font-size: 20px; line-height: 1; padding: 0; }
+.bx .ask-intro { margin: 0 0 10px; line-height: 1.45; }
 .bx .ask-settings { margin: 0 0 12px; padding: 4px 10px 10px; border: 1px solid var(--line, #cbd5e1); border-radius: 10px; }
 .bx .ask-hide { margin-top: 6px; min-height: 36px; padding: 0 10px; border: 0; background: transparent; color: var(--muted); text-decoration: underline; font: inherit; font-size: 13px; cursor: pointer; }
 .bx-head .bx-ask { font-weight: 600; }

@@ -301,6 +301,8 @@
     if (/\b(lightning|thunder(?:storms?)?|strikes?)\b/.test(n)) return "lightning-forecast";
     if (/^(?:hi|hey|hello|good morning|good afternoon|good evening)(?: neil)?$/.test(n)) return "greeting";
     if (/^(?:thanks|thank you)(?: neil)?$/.test(n)) return "thanks";
+    /* the helper's name: "what's your name?", "who are you?", "what do I call you?", "are you Neil?" */
+    if (/\b(?:what(?:'| i)?s your name|your name|who are you|who am i (?:talking|speaking) (?:to|with)|what (?:do|should|can) (?:i|we) call you|are you neil)\b/.test(n)) return "name";
     if (/\b(?:what (?:should|do) (?:i|we) watch(?: for)?|biggest (?:weather )?(?:concerns?|risks?)|top (?:weather )?(?:concerns?|priorities|risks?))\b/.test(n)) return "priorities";
     if (/\b(move|moving|indoors|inside|tent|tents|cancel|postpone|backup|plan b|relocate)\b/.test(n)) return "decision";
     if (/\b(wind|windy|gust|gusts|breez)/.test(n)) return "wind";
@@ -311,8 +313,9 @@
   function answer(question, X) {
     const q = String(question || "").trim(); if (!q) return null;
     const kind = intent(q), urgent = (X.alerts || []).filter((a) => URGENT.test(a.event || ""));
-    const chat = kind === "greeting" || kind === "thanks";
-    const out = chat ? { kind, lead: kind === "greeting" ? "Hey! I’ve got your event brief. Ask me what to watch or pick a time on your schedule." : "Anytime. I’m here if the plan changes.", why: "", links: [] }
+    const chat = kind === "greeting" || kind === "thanks" || kind === "name";
+    const out = chat ? { kind, lead: kind === "greeting" ? "Hi, I’m Neil! I’ve got your event brief. Ask me what to watch or pick a time on your schedule."
+      : kind === "name" ? "I’m Neil, your event weather helper. I answer from this briefing’s forecast and schedule." : "Anytime. I’m here if the plan changes.", why: "", links: [] }
       : kind === "priorities" ? priorities(X)
       : !kind ? fallback() : kind === "safety" ? safety(X) : kind === "lightning-forecast" ? lightningForecast(X, q) : kind === "what-if" ? whatIf(X, q) : kind === "decision" ? decision(X, q) : kind === "wind" ? wind(X, q) : kind === "rain-amount" ? rainAmount(X, q) : rainTiming(X, q);
     /* the bulletin itself when the alert carries its link; otherwise say what the link opens instead */
@@ -346,8 +349,8 @@
   /* mount(host, { getX, onLink, topButton }) -> { update(key), ask(q), open(), close() }
      Two ways in, one panel: "Ask" in the toolbar (topButton) and a compact launcher fixed at the bottom corner, the cloud
      with one "?" (a bottom sheet on a phone). Both are named "Ask about this event's weather" for screen readers and as a
-     tooltip, so a new visitor recognizes the helper without knowing its name; Neil's name appears only inside the opened
-     panel and its settings. It floats over the page and never moves the briefing. Settings -> "Turn off helper" closes
+     tooltip, so a new visitor recognizes the helper without knowing its name. The helper is Neil: the opened panel
+     introduces him ("Hi, I'm Neil"), and asked its name he answers Neil; the launchers never carry the name. It floats over the page and never moves the briefing. Settings -> "Turn off helper" closes
      the panel, removes the floating launcher and is remembered here; the toolbar then reads "Enable helper" and brings
      both back.
      Esc or Close returns focus to the launcher that opened the panel. update(key) clears the answer on a new event/day. */
@@ -359,6 +362,7 @@
     host.innerHTML = `<button type="button" class="ask-open" aria-expanded="false" aria-controls="askPanel" aria-label="${ASK_NAME}" title="${ASK_NAME}">${MASCOT}<span class="ask-badge" aria-hidden="true">?</span></button>` +
       `<div class="ask-panel" id="askPanel" role="dialog" aria-label="Ask ${HELPER}" hidden>` +
       `<div class="ask-head"><span class="ask-who">${MASCOT.replace('class="ask-mascot"', 'class="ask-mascot sm"')}<b>${HELPER}</b></span><button type="button" class="ask-gear" aria-expanded="false" aria-controls="askSettings">Settings</button><button type="button" class="ask-x" aria-label="Close">×</button></div>` +
+      `<p class="ask-intro">Hi, I’m ${HELPER}. I read this briefing’s forecast and schedule, so ask me what to watch or about a time on your schedule.</p>` +
       `<div class="ask-settings" id="askSettings" hidden><button type="button" class="ask-hide">Turn off helper</button><p class="ask-foot">This browser remembers your choice. Turn the helper back on from the top menu.</p></div>` +
       `<form class="ask-form" autocomplete="off"><label class="ask-label" for="askQ">Ask about this event's weather</label>` +
       `<div class="ask-row"><input id="askQ" class="input" type="text" maxlength="160" placeholder="e.g. Will it rain during the ceremony?"><button class="btn sm" type="submit">Ask</button></div></form>` +

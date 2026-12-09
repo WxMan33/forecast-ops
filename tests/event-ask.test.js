@@ -37,7 +37,11 @@ eq(I("What should we watch for?"), "priorities", "planning priorities are their 
 eq(I("What should I wear?"), null, "priorities need 'watch'; other 'should I' questions stay out of scope");
 const hello = A.answer("Hey Neil!", sx);
 eq(hello.kind, "greeting", "friendly greeting");
-ok(A.html(hello, sx.tz).indexOf("Flash Flood Warning") < A.html(hello, sx.tz).indexOf("Hey!"), "official warning stays above friendly text");
+ok(/^Hi, I’m Neil!/.test(hello.lead), "the greeting introduces Neil by name");
+ok(A.html(hello, sx.tz).indexOf("Flash Flood Warning") < A.html(hello, sx.tz).indexOf("Hi, I’m Neil"), "official warning stays above friendly text");
+for (const q of ["What's your name?", "what is your name", "Who are you?", "What do I call you?", "Are you Neil?", "who am I talking to"]) { const a = A.answer(q, sx); eq(a.kind, "name", `"${q}" asks the helper's name`); ok(/^I’m Neil,/.test(a.lead), `"${q}": the answer is Neil`); }
+ok(A.html(A.answer("What's your name?", sx), sx.tz).indexOf("Flash Flood Warning") < A.html(A.answer("What's your name?", sx), sx.tz).indexOf("I’m Neil"), "the name answer also keeps the official warning above it");
+ok(I("What is the name of the storm?") !== "name", "a weather question that mentions a name is not the name question");
 eq(A.answer("Thanks Neil", sx).kind, "thanks", "thanks gets a short reply");
 const priorities = A.answer("What should I watch?", { ...sx, b: { coverage: "partial", concerns: [{ label: "Gusts", phases: ["Setup"], why: "Gusts reach the venue limit." }] }, op: { state: "upcoming", at: T(13) } });
 ok(/Gusts during setup/.test(priorities.lead) && /Some scheduled hours/.test(priorities.why) && /Next weather check/.test(priorities.why), "priorities use briefing concerns, coverage and next weather check");

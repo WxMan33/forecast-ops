@@ -53,7 +53,7 @@ const layout = (p) => p.evaluate(() => { const dd = document.querySelector('#key
         check(closed.label === '?' && closed.qs === 1 && closed.name === 'Ask about this event\'s weather' && closed.title === closed.name && !closed.neil && closed.w >= 44 && closed.h >= 44 && closed.expanded === 'false' && closed.panel && closed.mascot && closed.anim === 'none', `${dev} closed helper: the still cloud with one "?" (${closed.qs}), named and titled "${closed.name}", no "Neil" outside the panel, ${closed.w}×${closed.h} px; the panel stays shut until tapped (${closed.label})`);
         /* both launchers while enabled; Esc returns focus to the one used; the bottom launcher stays put while scrolling */
         check(await p.locator('#askTop').isVisible() && (await p.locator('#askTop').innerText()).trim() === 'Ask' && await p.locator('#askTop').getAttribute('aria-label') === 'Ask about this event\'s weather' && await p.locator('#askTop').getAttribute('title') === 'Ask about this event\'s weather', `${dev} "Ask" is visible in the toolbar while enabled, named and titled "Ask about this event's weather"`);
-        await p.click('#askTop'); check(await p.evaluate(() => /Neil/.test(document.querySelector('#askPanel .ask-who').innerText)), `${dev} Neil's name is shown inside the opened panel`); await p.keyboard.press('Escape');
+        await p.click('#askTop'); check(await p.evaluate(() => /Neil/.test(document.querySelector('#askPanel .ask-who').innerText) && /^Hi, I.m Neil\./.test(document.querySelector('#askPanel .ask-intro').innerText.trim())), `${dev} the opened panel introduces Neil by name ("Hi, I'm Neil.")`); await p.keyboard.press('Escape');
         await p.click('#askTop');
         check(await p.locator('#askPanel').isVisible() && await p.locator('#askTop').getAttribute('aria-expanded') === 'true', `${dev} top launcher opens the panel`);
         await p.keyboard.press('Escape');
@@ -165,7 +165,9 @@ const layout = (p) => p.evaluate(() => { const dd = document.querySelector('#key
         if (dev === 'phone') await capture(p, path.join(out, 'phone-answer-priorities.png'));
         check(pr.kind === 'priorities' && pr.warnFirst && /First thing I.d watch: Wind during Street fair\. Peak gust near 31 mph\. Next weather check: /.test(pr.text) && pr.links.includes('#secPhases') && pr.links.includes('#keys'), `${dev} what to watch: the warning first, then the briefing's top concern (${pr.text.slice(0, 220)})`);
         const hi = await ask(p, 'Hey Neil!');
-        check(hi.kind === 'greeting' && hi.warnFirst && /Hey! I.ve got your event brief\./.test(hi.text), `${dev} greeting: short and friendly, the warning still above it`);
+        check(hi.kind === 'greeting' && hi.warnFirst && /Hi, I.m Neil! I.ve got your event brief\./.test(hi.text), `${dev} greeting: short and friendly, introduces Neil, the warning still above it`);
+        const nm = await ask(p, "What's your name?");
+        check(nm.kind === 'name' && nm.warnFirst && /Follow it first\..* I.m Neil, your event weather helper\. I answer from this briefing.s forecast and schedule\.$/.test(nm.text), `${dev} asked its name, the helper answers Neil (warning still above it): ${nm.text.slice(-86)}`);
         const f = await ask(p, 'What should I wear?');
         check(f.kind === 'fallback' && /Try one of the examples/.test(f.text) && (await p.evaluate(() => (document.querySelector('#askHelper .ask-chip') || {}).textContent)) === 'What should I watch?', `${dev} out-of-scope question: suggests what it can answer, starting with what to watch`); await ctx.close(); }
     }
