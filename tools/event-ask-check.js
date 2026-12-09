@@ -168,6 +168,27 @@ const layout = (p) => p.evaluate(() => { const dd = document.querySelector('#key
         const f = await ask(p, 'What should I wear?');
         check(f.kind === 'fallback' && /Try one of the examples/.test(f.text) && (await p.evaluate(() => (document.querySelector('#askHelper .ask-chip') || {}).textContent)) === 'What should I watch?', `${dev} out-of-scope question: suggests what it can answer, starting with what to watch`); await ctx.close(); }
     }
+    /* the toolbar entry's place: on a phone, Ask Neil (Enable Neil when off) sits in the second header row beside Copy
+       link, so the header keeps its height and the warning does not move (each compared with the same page with the
+       entry removed); its tap target is 44 px tall; the venue field still shows the venue, cut with an ellipsis. On a
+       desktop it stays in the first toolbar row. Long event and venue names, an active warning. */
+    { const long = E({ n: 'Riverfront stadium homecoming weekend show and fireworks', v: { name: 'Grand Riverside Botanical Conservatory & Lakeside Pavilion (synthetic), Cincinnati, OH', lat: 39.1, lon: -84.5 }, t: { setup: `${D}T12:00`, gates: `${D}T16:30`, start: `${D}T17:00`, end: `${D}T22:00` } }) + '&wx=ceremony&meta=a&alerts=warn&thunder=1';
+      const place = (p) => p.evaluate(() => { const h = document.querySelector('.bx-head'), a = document.getElementById('askTop'), al = document.querySelector('.bx-alert'), cp = document.querySelector('.bx-ppcopy'), pr = document.getElementById('printTop'), inp = document.querySelector('.bx-pp input');
+        const r = a.getBoundingClientRect(), x = r.left + r.width / 2; let tapH = 0; for (let y = r.top - 20; y < r.bottom + 20; y += 1) if (a.contains(document.elementFromPoint(x, y + 0.5))) tapH++;
+        const m = { head: Math.round(h.getBoundingClientRect().height), alert: Math.round(al.getBoundingClientRect().top), label: a.innerText.trim(), visible: !!a.offsetParent, beside: cp ? Math.abs(cp.getBoundingClientRect().top + cp.getBoundingClientRect().height / 2 - (r.top + r.height / 2)) < 3 : false,
+          firstRow: Math.abs(pr.getBoundingClientRect().top + pr.getBoundingClientRect().height / 2 - (r.top + r.height / 2)) < 3, tapH, tap: tapH >= 44, right: r.right <= innerWidth, hs: document.documentElement.scrollWidth > innerWidth + 1,
+          venue: inp.placeholder, ellipsis: getComputedStyle(inp).textOverflow === 'ellipsis', venueW: Math.round(inp.getBoundingClientRect().width) };
+        a.style.display = 'none'; m.headWithout = Math.round(h.getBoundingClientRect().height); m.alertWithout = Math.round(al.getBoundingClientRect().top); a.style.display = ''; return m; });
+      for (const w of [320, 375]) { const { ctx, p, errors } = await open(browser, srv, { query: long, device: { viewport: { width: w, height: 700 }, deviceScaleFactor: 1 } });
+        const on = await place(p);
+        await p.click('#askTop'); await p.click('#askHelper .ask-gear'); await p.click('#askHelper .ask-hide'); await p.waitForTimeout(100);
+        const offM = await place(p);
+        for (const [st, m, lab] of [['on', on, 'Ask Neil'], ['off', offM, 'Enable Neil']])
+          check(m.visible && m.label === lab && m.beside && m.head === m.headWithout && m.alert === m.alertWithout && m.tap && m.right && !m.hs && /^Grand Riverside Botanical Conservatory/.test(m.venue) && m.ellipsis && m.venueW >= 90 && !errors.length,
+            `${w} px, helper ${st}: "${m.label}" sits beside Copy link (${m.beside}); header ${m.head} px and warning at ${m.alert} px, the same as without it (${m.headWithout}, ${m.alertWithout}); tap target ${m.tapH} px; venue field ${m.venueW} px with an ellipsis ("${m.venue.slice(0, 24)}…")`);
+        await ctx.close(); }
+      { const { ctx, p } = await open(browser, srv, { query: long, device: DESK }); const m = await place(p);
+        check(m.visible && m.label === 'Ask Neil' && m.firstRow && !m.hs, `desktop: Ask Neil stays in the first toolbar row`); await ctx.close(); } }
   } catch (e) { console.log('FAIL ' + (e.stack || e)); failed++; }
   await browser.close(); srv.s.close();
   console.log(failed ? `${failed} ask checks failed` : 'all ask checks passed'); process.exit(failed ? 1 : 0);
