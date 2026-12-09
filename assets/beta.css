@@ -1139,7 +1139,7 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .bx .ev-checknow { color: var(--action, #c2410c); font-weight: 800; letter-spacing: .02em; }
 .bx .ev-model { margin: 4px 0 0; }
 
-/* Ask Neil: a still mascot on the launcher (floating layout below) */
+/* Ask helper: a still cloud mascot on the launcher (floating layout below); Neil is named only inside the panel */
 .bx .ask-open { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 12px 4px 6px; border: 1.5px solid var(--line, #cbd5e1); border-radius: 999px; background: var(--panel, #fff); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
 .bx .ask-open:hover, .bx .ask-open:focus-visible { border-color: var(--accent, #2563eb); }
 .bx .ask-open[aria-expanded="true"] { border-color: var(--accent, #2563eb); }
@@ -1165,14 +1165,16 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .bx .ask-links { margin: 0; }
 .bx .ask-warn { margin: 0 0 8px; padding: 8px 10px; border-left: 4px solid var(--action, #c2410c); background: color-mix(in srgb, var(--action, #c2410c) 10%, transparent); }
 .bx .ask-foot { margin: 10px 0 0; font-size: 12.5px; color: var(--muted); }
-/* Ask Neil: two ways in, one panel. "Ask Neil" in the toolbar and a launcher fixed at the bottom right (the panel opens
-   above it; a bottom sheet on a phone). It floats over the page and never moves the briefing. Settings -> "Turn off
-   helper" removes the floating launcher; the toolbar then reads "Enable Neil". The page keeps room at the bottom so the
-   launcher never sits over the last content or controls. */
+/* Ask helper: two ways in, one panel. "Ask" in the toolbar and a compact launcher fixed at the bottom right, the cloud
+   with one "?" (the panel opens above it; a bottom sheet on a phone). It floats over the page and never moves the
+   briefing. Settings -> "Turn off helper" removes the floating launcher; the toolbar then reads "Enable helper". The page
+   keeps room at the bottom so the launcher never sits over the last content or controls. */
 .bx .ev-ask.ask-float { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: max(16px, env(safe-area-inset-bottom, 0px)); z-index: 40; margin: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
 .bx .ask-float > * { pointer-events: auto; }
 .bx .ask-float.ask-hidden { display: none; }
-.bx .ask-float .ask-open { order: 2; box-shadow: 0 6px 20px rgb(15 23 42 / .18); padding-right: 14px; }
+.bx .ask-float .ask-open { order: 2; position: relative; box-shadow: 0 6px 20px rgb(15 23 42 / .18); padding: 4px; min-width: 52px; min-height: 52px; justify-content: center; }
+/* one clear "?" on the cloud: a filled badge at the top right, readable in light and dark */
+.bx .ask-badge { position: absolute; top: -5px; right: -5px; width: 22px; height: 22px; border-radius: 50%; background: var(--accent, #2563eb); color: #fff; font-size: 15px; font-weight: 800; line-height: 22px; text-align: center; box-shadow: 0 0 0 2px var(--panel, #fff); }
 .bx .ask-float .ask-panel { order: 1; margin: 0; width: min(420px, calc(100vw - 32px)); max-height: min(72vh, 640px); overflow: auto; box-shadow: 0 12px 36px rgb(15 23 42 / .22); }
 .bx .ask-head { display: flex; align-items: center; gap: 8px; margin: -2px 0 10px; }
 .bx .ask-who { display: inline-flex; align-items: center; gap: 6px; flex: 1; min-width: 0; font-size: 16px; }
@@ -1185,26 +1187,27 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 @media screen { .bx.event-planner:has(.ev-ask.ask-float:not(.ask-hidden)) { padding-bottom: 88px; } } /* room for the floating launcher on screen only; print keeps two pages */
 @media (max-width: 600px) {
   /* phone: a round launcher; the panel is a bottom sheet across the screen; the toolbar label shortens rather than wraps */
-  .bx .ask-float .ask-open { padding: 4px; min-width: 52px; min-height: 52px; justify-content: center; }
-  .bx .ask-float .ask-open > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .bx .ask-float.ask-on { left: 0; right: 0; bottom: 0; }
   .bx .ask-float.ask-on .ask-open { display: none; }
   .bx .ask-float .ask-panel { width: 100%; max-height: 78vh; border-radius: 14px 14px 0 0; padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)); }
   @media screen { .bx.event-planner:has(.ev-ask.ask-float:not(.ask-hidden)) { padding-bottom: 76px; } }
-  /* the toolbar's Ask Neil / Enable Neil sits in the second header row beside Copy link, so the first row and the
+  /* the toolbar's Ask / Enable helper sits in the second header row beside Copy link, so the first row and the
      header height stay as they were; the venue field gives up the width */
-  /* 104 px holds "Enable Neil" and the row gap with a wider system font (DejaVu Sans) as well as Inter */
-  .event-planner .bx-head #bxCtx { flex: 1 1 calc(100% - 104px); }
+  /* 118 px holds "Enable helper" whole and the row gap with a wider system font (DejaVu Sans, 97 px of text) as well as Inter */
+  .event-planner .bx-head #bxCtx { flex: 1 1 calc(100% - 118px); }
   /* same height as Copy link so the row (and the header) keep their height; an invisible extension makes the tap
      target 44 px tall, reaching into the row gap above and just below the button, never over the first row */
   .event-planner .bx-head .bx-ask { order: 3; flex: 0 0 auto; position: relative; min-height: 0; height: 29px; padding: 0 6px; }
   .event-planner .bx-head .bx-pp input { text-overflow: ellipsis; }
   .event-planner .bx-head .bx-ask::after { content: ""; position: absolute; left: -2px; right: -2px; top: -4px; bottom: -12px; }
-  .event-planner .bx-head .bx-ask span { max-width: 82px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .event-planner .bx-head .bx-ask span { white-space: nowrap; }
   .event-planner .bx-head .bx-ask .bx-ico { display: none; }
 }
-/* the narrowest phones: Copy link gives up 2 px a side so the venue field keeps at least 90 px beside Enable Neil */
-@media (max-width: 340px) { .event-planner .bx-head .bx-ppcopy { padding-left: 6px; padding-right: 6px; } }
+/* the narrowest phones: Copy link gives up 2 px a side, and "Enable helper" sets as two short lines ("Enable" over
+   "helper") inside the same 29 px button, so the header keeps its height, the label stays whole and the venue field
+   keeps at least 90 px with a wider system font too. "Ask" stays on one line. */
+@media (max-width: 340px) { .event-planner .bx-head .bx-ppcopy { padding-left: 6px; padding-right: 6px; }
+  .event-planner .bx-head .bx-ask span { white-space: normal; max-width: 56px; line-height: 1.05; text-align: center; } }
 @media print { .bx .ev-ask, .bx-head .bx-ask { display: none !important; } }
 
 /* Event Manager, first phone screen: what matters, when, and the next check. A callout that isn't a concern (no tier:

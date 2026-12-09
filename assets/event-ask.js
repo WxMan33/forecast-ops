@@ -340,20 +340,23 @@
     return `${warn}<p class="ask-lead">${esc(a.lead)}</p>${compare}${forecast}${a.observed ? `<p class="ask-why">${esc(a.observed)}</p>` : ""}${a.why ? `<p class="ask-why">${esc(a.why)}</p>` : ""}${a.ask && a.ask.length ? `<p class="ask-why">${a.ask.map(esc).join(" · ")}</p>` : ""}${links ? `<p class="ask-links">${links}</p>` : ""}`;
   }
   /* the helper's on/off choice, remembered in this browser (same key and "hidden" field the beta buddy uses) */
-  const HELPER_KEY = "fo_ask_buddy", HELPER = "Neil";
+  const HELPER_KEY = "fo_ask_buddy", HELPER = "Neil", ASK_NAME = "Ask about this event's weather", ASK_TOP = "Ask", ENABLE = "Enable helper";
   const prefs = () => { try { const p = JSON.parse(localStorage.getItem(HELPER_KEY) || "null"); return p && typeof p === "object" ? p : {}; } catch (e) { return {}; } };
   const savePrefs = (p) => { try { localStorage.setItem(HELPER_KEY, JSON.stringify(p)); } catch (e) { /* no storage: the choice lasts this visit */ } };
   /* mount(host, { getX, onLink, topButton }) -> { update(key), ask(q), open(), close() }
-     Two ways in, one panel: "Ask Neil" in the toolbar (topButton) and a launcher fixed at the bottom corner (a bottom sheet
-     on a phone). It floats over the page and never moves the briefing. Settings -> "Turn off helper" closes the panel,
-     removes the floating launcher and is remembered here; the toolbar then reads "Enable Neil" and brings both back.
+     Two ways in, one panel: "Ask" in the toolbar (topButton) and a compact launcher fixed at the bottom corner, the cloud
+     with one "?" (a bottom sheet on a phone). Both are named "Ask about this event's weather" for screen readers and as a
+     tooltip, so a new visitor recognizes the helper without knowing its name; Neil's name appears only inside the opened
+     panel and its settings. It floats over the page and never moves the briefing. Settings -> "Turn off helper" closes
+     the panel, removes the floating launcher and is remembered here; the toolbar then reads "Enable helper" and brings
+     both back.
      Esc or Close returns focus to the launcher that opened the panel. update(key) clears the answer on a new event/day. */
   function mount(host, { getX, onLink, topButton } = {}) {
     if (!host) return null;
     let P = prefs();
     const off = () => P.hidden === true;
     host.classList.add("ask-float");
-    host.innerHTML = `<button type="button" class="ask-open" aria-expanded="false" aria-controls="askPanel" aria-label="Ask ${HELPER}, your weather helper">${MASCOT}<span>Ask ${HELPER}</span></button>` +
+    host.innerHTML = `<button type="button" class="ask-open" aria-expanded="false" aria-controls="askPanel" aria-label="${ASK_NAME}" title="${ASK_NAME}">${MASCOT}<span class="ask-badge" aria-hidden="true">?</span></button>` +
       `<div class="ask-panel" id="askPanel" role="dialog" aria-label="Ask ${HELPER}" hidden>` +
       `<div class="ask-head"><span class="ask-who">${MASCOT.replace('class="ask-mascot"', 'class="ask-mascot sm"')}<b>${HELPER}</b></span><button type="button" class="ask-gear" aria-expanded="false" aria-controls="askSettings">Settings</button><button type="button" class="ask-x" aria-label="Close">×</button></div>` +
       `<div class="ask-settings" id="askSettings" hidden><button type="button" class="ask-hide">Turn off helper</button><p class="ask-foot">This browser remembers your choice. Turn the helper back on from the top menu.</p></div>` +
@@ -365,9 +368,9 @@
     const topLabel = topButton && topButton.querySelector("span");
     let launcher = btn;
     const paint = () => {
-      const label = off() ? `Enable ${HELPER}` : `Ask ${HELPER}`;
+      const label = off() ? ENABLE : ASK_TOP, name = off() ? ENABLE : ASK_NAME;
       if (topLabel) topLabel.textContent = label;
-      if (topButton) topButton.setAttribute("aria-label", label);
+      if (topButton) { topButton.setAttribute("aria-label", name); topButton.title = name; }
       host.classList.toggle("ask-hidden", off());
     };
     const setOpen = (open) => {
