@@ -274,10 +274,23 @@
   function whichDay(X, slots) {
     return { kind: "which-day", lead: `${slots[0].label} is on more than one day. Which day do you mean?`, why: "Pick a day above, then ask again.", ask: slots.map((p) => day(p.startMs, X.tz)), links: [] };
   }
+  function priorities(X) {
+    const [first, second] = X.b.concerns || [];
+    const coverage = X.b.coverage;
+    const op = X.op;
+    const concernText = (c) => `${c.label}${c.phases?.length ? " during " + c.phases.map(partName).join(" and ") : ""}`;
+    const lead = first ? `First thing I'd watch: ${concernText(first)}.` : coverage === "full"
+      ? "Nothing crosses your briefing's planning limits right now." : "I don't have enough forecast coverage to pick a priority yet.";
+    const sentence = (t) => (t && !/[.!?]$/.test(t.trim()) ? `${t.trim()}.` : t); // concern reasons arrive without a closing period
+    const why = [sentence(first?.why), second && `Also watch ${concernText(second)}.`,
+      first && coverage !== "full" && "Some scheduled hours are outside the available forecast.",
+      op?.state === "upcoming" && fin(op.at) && `Next weather check: ${clock(op.at, X.tz)}.`].filter(Boolean).join(" ");
+    return { kind: "priorities", lead: dayNote(X) + lead, why, links: [LINKS.phases, LINKS.next] };
+  }
   function fallback() {
     return { kind: "fallback", lead: "I can answer questions about rain, wind and your schedule for this event.", why: "Try one of the examples below, or ask about a slot by name.", links: [] };
   }
-  const SUGGEST = ["How much rain during the event?", "When will rain likely arrive?", "Could there be lightning during the event?", "Will wind be a problem?", "Should we move indoors?"];
+  const SUGGEST = ["What should I watch?", "When will rain likely arrive?", "Could there be lightning during the event?", "Will wind be a problem?", "Should we move indoors?"];
 
   /* ---------- the question ---------- */
   function intent(q) {
@@ -286,6 +299,9 @@
     if (/\b(move|moved|moving|shift|push|pushed|start|started|bump)\b/.test(n) && (/\bto (noon|midnight|\d{1,2}(:\d{2})?( ?[ap] ?m)?\b)(?! ?(hours?|minutes?))/.test(n) || /\b(\d+|an?|one|two|three|four|half an?) ?(hours?|hrs?|minutes?|mins?) (later|earlier|sooner|back|forward)\b/.test(n))) return "what-if";
     if (/\b(safe|unsafe|safety|tornado|evacuat|all clear|resume|stop play)/.test(n)) return "safety";
     if (/\b(lightning|thunder(?:storms?)?|strikes?)\b/.test(n)) return "lightning-forecast";
+    if (/^(?:hi|hey|hello|good morning|good afternoon|good evening)(?: neil)?$/.test(n)) return "greeting";
+    if (/^(?:thanks|thank you)(?: neil)?$/.test(n)) return "thanks";
+    if (/\b(?:what (?:should|do) (?:i|we) watch(?: for)?|biggest (?:weather )?(?:concerns?|risks?)|top (?:weather )?(?:concerns?|priorities|risks?))\b/.test(n)) return "priorities";
     if (/\b(move|moving|indoors|inside|tent|tents|cancel|postpone|backup|plan b|relocate)\b/.test(n)) return "decision";
     if (/\b(wind|windy|gust|gusts|breez)/.test(n)) return "wind";
     if (/\b(how much|how wet|total|amount|inches|accumulat)/.test(n) && /\b(rain|wet|precip|water)/.test(n)) return "rain-amount";
@@ -295,7 +311,10 @@
   function answer(question, X) {
     const q = String(question || "").trim(); if (!q) return null;
     const kind = intent(q), urgent = (X.alerts || []).filter((a) => URGENT.test(a.event || ""));
-    const out = !kind ? fallback() : kind === "safety" ? safety(X) : kind === "lightning-forecast" ? lightningForecast(X, q) : kind === "what-if" ? whatIf(X, q) : kind === "decision" ? decision(X, q) : kind === "wind" ? wind(X, q) : kind === "rain-amount" ? rainAmount(X, q) : rainTiming(X, q);
+    const chat = kind === "greeting" || kind === "thanks";
+    const out = chat ? { kind, lead: kind === "greeting" ? "Hey! I’ve got your event brief. Ask me what to watch or pick a time on your schedule." : "Anytime. I’m here if the plan changes.", why: "", links: [] }
+      : kind === "priorities" ? priorities(X)
+      : !kind ? fallback() : kind === "safety" ? safety(X) : kind === "lightning-forecast" ? lightningForecast(X, q) : kind === "what-if" ? whatIf(X, q) : kind === "decision" ? decision(X, q) : kind === "wind" ? wind(X, q) : kind === "rain-amount" ? rainAmount(X, q) : rainTiming(X, q);
     /* the bulletin itself when the alert carries its link; otherwise say what the link opens instead */
     if (urgent.length) out.warning = urgent.map((a) => { const own = a.url && /^https?:/.test(a.url), loc = X.ev && X.ev.loc;
       return { event: a.event, ends: a.ends ? Date.parse(a.ends) : null, url: own ? a.url : loc ? `https://forecast.weather.gov/MapClick.php?lat=${loc.lat}&lon=${loc.lon}` : "https://www.weather.gov",

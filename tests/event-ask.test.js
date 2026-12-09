@@ -33,6 +33,17 @@ ok(/Official alerts could not be checked just now/.test(s2.why) && !s2.warning, 
 const f = A.answer("What should I wear?", sx);
 eq(f.kind, "fallback", "out of scope"); eq(f.suggest, A.SUGGEST, "it suggests the questions it can answer");
 eq(A.answer("   ", sx), null, "an empty question gets no answer");
+eq(I("What should we watch for?"), "priorities", "planning priorities are their own question");
+eq(I("What should I wear?"), null, "priorities need 'watch'; other 'should I' questions stay out of scope");
+const hello = A.answer("Hey Neil!", sx);
+eq(hello.kind, "greeting", "friendly greeting");
+ok(A.html(hello, sx.tz).indexOf("Flash Flood Warning") < A.html(hello, sx.tz).indexOf("Hey!"), "official warning stays above friendly text");
+eq(A.answer("Thanks Neil", sx).kind, "thanks", "thanks gets a short reply");
+const priorities = A.answer("What should I watch?", { ...sx, b: { coverage: "partial", concerns: [{ label: "Gusts", phases: ["Setup"], why: "Gusts reach the venue limit." }] }, op: { state: "upcoming", at: T(13) } });
+ok(/Gusts during setup/.test(priorities.lead) && /Some scheduled hours/.test(priorities.why) && /Next weather check/.test(priorities.why), "priorities use briefing concerns, coverage and next weather check");
+ok(/enough forecast coverage/.test(A.answer("What should I watch?", sx).lead), "missing priorities and coverage are never an all-clear");
+ok(/^Peak gust near 31 mph\. Next weather check/.test(A.answer("What should I watch?", { ...sx, b: { coverage: "full", concerns: [{ label: "Wind", phases: [], why: "Peak gust near 31 mph" }] }, op: { state: "upcoming", at: T(13) } }).why), "a concern reason without a period still reads as its own sentence");
+eq(A.SUGGEST[0], "What should I watch?", "the first suggestion asks for priorities");
 ok(/<svg class="ask-mascot"/.test(A.MASCOT) && !/animate/.test(A.MASCOT), "the mascot is a still inline SVG");
 /* ---------- regressions from review (synthetic hours; the real Core.event.covers, a summing stand-in for the blend) ---------- */
 const Core = require("../assets/ops-core.js"), H = 3600e3, tz = "America/New_York", U = (h) => Date.UTC(2026, 10, 26, 5) + h * H;

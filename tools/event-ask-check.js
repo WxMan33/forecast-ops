@@ -3,7 +3,7 @@
    (tests/fixtures/event-slots-data.js) run through the real engines; schedules are invented. Not a forecast.
    Cases: a stadium with gates; a single-window reception; a wedding with rain during the ceremony; the same wedding with
    rain only in the gap before it; a multi-day festival whose Sunday has no guidance yet; a sunny event with gusts above
-   the venue limit and an active warning. Also: the closed helper leaves the warning and Next check where they are,
+   the venue limit and an active warning (also asked what to watch, and greeted). Also: the closed helper leaves the warning and Next check where they are,
    keyboard use, and a new day clears the old answer.
    Usage: node tools/event-ask-check.js [out-dir] */
 'use strict';
@@ -125,8 +125,13 @@ const layout = (p) => p.evaluate(() => { const dd = [...document.querySelectorAl
         check(/follow your venue.s weather policy, live lightning detection and NWS warnings/.test(s.text) && /can.t give an all-clear/.test(s.text), `${dev} safety question: points to the venue policy and live monitoring, no all-clear`);
         const noLightning = await ask(p, 'Could there be lightning?');
         check(noLightning.warnFirst && /No NWS thunder probabilities are available/.test(noLightning.text) && !/0%/.test(noLightning.text), `${dev} no NWS thunder grid: missing probabilities do not read as zero`);
+        const pr = await ask(p, 'What should I watch?');
+        if (dev === 'phone') await capture(p, path.join(out, 'phone-answer-priorities.png'));
+        check(pr.kind === 'priorities' && pr.warnFirst && /First thing I.d watch: Wind during Street fair\. Peak gust near 31 mph\. Next weather check: /.test(pr.text) && pr.links.includes('#secPhases') && pr.links.includes('#keys'), `${dev} what to watch: the warning first, then the briefing's top concern (${pr.text.slice(0, 220)})`);
+        const hi = await ask(p, 'Hey Neil!');
+        check(hi.kind === 'greeting' && hi.warnFirst && /Hey! I.ve got your event brief\./.test(hi.text), `${dev} greeting: short and friendly, the warning still above it`);
         const f = await ask(p, 'What should I wear?');
-        check(f.kind === 'fallback' && /Try one of the examples/.test(f.text), `${dev} out-of-scope question: suggests what it can answer`); await ctx.close(); }
+        check(f.kind === 'fallback' && /Try one of the examples/.test(f.text) && (await p.evaluate(() => (document.querySelector('#askHelper .ask-chip') || {}).textContent)) === 'What should I watch?', `${dev} out-of-scope question: suggests what it can answer, starting with what to watch`); await ctx.close(); }
     }
   } catch (e) { console.log('FAIL ' + (e.stack || e)); failed++; }
   await browser.close(); srv.s.close();
