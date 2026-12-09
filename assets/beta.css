@@ -1182,7 +1182,7 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .bx .ask-settings { margin: 0 0 12px; padding: 4px 10px 10px; border: 1px solid var(--line, #cbd5e1); border-radius: 10px; }
 .bx .ask-hide { margin-top: 6px; min-height: 36px; padding: 0 10px; border: 0; background: transparent; color: var(--muted); text-decoration: underline; font: inherit; font-size: 13px; cursor: pointer; }
 .bx-head .bx-ask { font-weight: 600; }
-.bx.event-planner:has(.ev-ask.ask-float:not(.ask-hidden)) { padding-bottom: 88px; }
+@media screen { .bx.event-planner:has(.ev-ask.ask-float:not(.ask-hidden)) { padding-bottom: 88px; } } /* room for the floating launcher on screen only; print keeps two pages */
 @media (max-width: 600px) {
   /* phone: a round launcher; the panel is a bottom sheet across the screen; the toolbar label shortens rather than wraps */
   .bx .ask-float .ask-open { padding: 4px; min-width: 52px; min-height: 52px; justify-content: center; }
@@ -1190,7 +1190,7 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
   .bx .ask-float.ask-on { left: 0; right: 0; bottom: 0; }
   .bx .ask-float.ask-on .ask-open { display: none; }
   .bx .ask-float .ask-panel { width: 100%; max-height: 78vh; border-radius: 14px 14px 0 0; padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)); }
-  .bx.event-planner:has(.ev-ask.ask-float:not(.ask-hidden)) { padding-bottom: 76px; }
+  @media screen { .bx.event-planner:has(.ev-ask.ask-float:not(.ask-hidden)) { padding-bottom: 76px; } }
   /* the toolbar's Ask Neil / Enable Neil sits in the second header row beside Copy link, so the first row and the
      header height stay as they were; the venue field gives up the width */
   .event-planner .bx-head #bxCtx { flex: 1 1 calc(100% - 96px); }
