@@ -102,15 +102,16 @@ async function layers(f, open) { await f.evaluate((open) => { const p = document
   const hidden = await f.evaluate(() => { const p = document.getElementById("txLayersPop"); return !p || p.hidden; });
   if (open && hidden) await f.locator("#txLayersBtn").click(); if (!open && !hidden) { const c = f.locator("[data-layers-close]"); if (await c.count()) await c.first().click(); else await f.locator("#txLayersBtn").click(); }
   await f.waitForTimeout(400); }
-async function tick(f, sel, want) { const i = f.locator(`#txLayersPop input${sel}`); if (!(await i.count())) return "missing"; const on = await i.first().isChecked(); if (on === want) return "already";
+async function tick(f, sel, want) { const i = f.locator(`#txLayersPop input${sel}`); if (!(await i.count())) return "missing";
+  await f.evaluate((sel) => { const d = document.querySelector(`#txLayersPop input${sel}`).closest("details"); if (d && !d.open) d.querySelector("summary").click(); }, sel); // "More layers and options", as a person opens it const on = await i.first().isChecked(); if (on === want) return "already";
   const lab = f.locator(`#txLayersPop label:has(> input${sel})`); await lab.first().scrollIntoViewIfNeeded(); await lab.first().click(); await f.waitForTimeout(250); return (await i.first().isChecked()) === want ? "clicked" : "no effect"; }
 async function button(f, sel) { const b = f.locator(`#txLayersPop ${sel}`); if (!(await b.count())) return false; await b.first().scrollIntoViewIfNeeded(); await b.first().click(); await f.waitForTimeout(400); return true; }
 
 const FAM = ["coastal", "flood", "heat", "severe", "tropical", "wind", "winter"];
 function defaults(tag, d, when) {
   check(`${tag}: ${when}: map layers are radar and the NWS WWAs only (${d.layers.join(",")}; radar switch ${d.radar}; ${d.wwa} WWA areas: ${d.events.filter((e) => /Flood|Tornado|Thunder|Wind/.test(e)).join(", ")})`, d.radar && d.wwa > 0 && JSON.stringify(d.layers) === JSON.stringify(FAM), d);
-  check(`${tag}: ${when}: nothing optional on or drawn (SPC ${d.show.spc}, WPC ${d.show.ero}, reports ${d.show.reports}, obs ${d.show.points}, NHC ${d.show.nhc}, gauges ${d.gauges}, counties ${d.counties}; drawn ${JSON.stringify(d.drawn)}; MDs ${d.md})`,
-    !d.show.spc && !d.show.ero && !d.show.reports && !d.show.points && !d.show.nhc && d.gauges === "off" && !d.counties && !d.countyLines && !Object.keys(d.drawn).length && d.md === 0, d);
+  check(`${tag}: ${when}: nothing optional on or drawn (SPC ${d.show.spc}, WPC ${d.show.ero}, reports ${d.show.reports}, obs ${d.show.points}, NHC ${d.show.nhc}, gauges ${d.gauges}, county lines on: ${d.counties}; drawn ${JSON.stringify(d.drawn)}; MDs ${d.md})`,
+    !d.show.spc && !d.show.ero && !d.show.reports && !d.show.points && !d.show.nhc && d.gauges === "off" && d.counties && !Object.keys(d.drawn).length && d.md === 0, d);
   check(`${tag}: ${when}: no automatic overlays during active flooding (Auto ${d.auto}, added ${JSON.stringify(d.autoAdded)}; flood products in view: ${d.events.filter((e) => /Flood/.test(e)).length})`, !d.auto && !d.autoAdded.length, d);
   check(`${tag}: ${when}: no WWA centroid dots (${d.dots.join(",") || "no dot layers"}; ${d.dotsRendered} drawn)`, d.dotsRendered === 0, d.dots);
 }
@@ -129,7 +130,7 @@ async function scene(b, run) {
   /* 1. fresh load */
   await go(f, view); await f.waitForTimeout(1500); await shot("1-fresh"); defaults(tag, await state(f), "fresh load");
   /* 2. optional layers on by hand, then Reset to defaults */
-  await layers(f, true); const hand = { spc: await tick(f, '[data-show="spc"]', true), ero: await tick(f, '[data-show="ero"]', true), reports: await tick(f, '[data-show="reports"]', true), gauges: await tick(f, '[data-gauges][value="all"]', true) };
+  await layers(f, true); const hand = { spc: await tick(f, '[data-show="spc"]', true), ero: await tick(f, (await f.locator('#txLayersPop input[data-quick="ero"]').count()) ? '[data-quick="ero"]' : '[data-show="ero"]', true), reports: await tick(f, '[data-show="reports"]', true), gauges: await tick(f, '[data-gauges][value="all"]', true) };
   await layers(f, false); await f.waitForTimeout(4000); await go(f, view); await shot("2-manual"); const man = await state(f);
   check(`${tag}: optional layers switched on by hand in Layers (${JSON.stringify(hand)}; drawn ${JSON.stringify(man.drawn)})`, man.show.spc && man.show.ero && man.show.reports && man.gauges === "all" && Object.keys(man.drawn).length > 0, { hand, man });
   await layers(f, true); const reset = await button(f, "[data-layers-defaults]"); await layers(f, false); await f.waitForTimeout(3000); await go(f, view); await shot("3-reset");

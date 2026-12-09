@@ -122,8 +122,8 @@ const measure = (f, view) => f.evaluate(async ([view, SHORT]) => {
   const tbx = document.querySelector(".tx-toolbar"), fit = tbx ? [...tbx.children].filter(vis).map((e) => { const r = e.getBoundingClientRect(); return { cls: e.className, l: Math.round(r.left), r: Math.round(r.right) }; }) : [], vw = document.documentElement.clientWidth;
   const tb = document.querySelector(".tx-toolbar"), inBar = tb ? ["#txWhenBtn", "#txLayersBtn", ".tx-scope"].map((q) => !!tb.querySelector(q)) : [];
   const heads = [...(panel ? panel.querySelectorAll(".px-h, .px-sec-h, .px-where, summary") : [])].filter(vis).map((e) => txt(e).slice(0, 60));
-  const pop = document.getElementById("txLayersPop"), toggles = pop ? [...pop.querySelectorAll("input[type=checkbox]")].map((i) => ({ k: i.dataset.layer || i.dataset.show || i.dataset.av || [...i.attributes].map((a) => a.name).find((n) => n.startsWith("data-")) || i.id, on: i.checked })) : [];
-  const btns = pop ? [...pop.querySelectorAll("button")].map(txt) : [];
+  const pop = document.getElementById("txLayersPop"), toggles = pop ? [...pop.querySelectorAll("input[type=checkbox]")].map((i) => ({ k: i.dataset.layer || i.dataset.show || i.dataset.av || i.dataset.quick || [...i.attributes].map((a) => a.name).find((n) => n.startsWith("data-")) || i.id, on: i.checked })) : [];
+  const btns = pop ? [...pop.querySelectorAll("button")].map((b) => b.textContent.replace(/\s+/g, " ").trim()) : []; // All on / All off sit under the closed "More layers and options"
   return { labels: lab, labelLayers: lyr, dots: m.getStyle().layers.filter((l) => /warn-dot/.test(l.id) && m.getLayoutProperty(l.id, "visibility") !== "none").map((l) => l.id),
     bars, inBar, fit, vw, livePreview: count(page, /LIVE PREVIEW/g), asOf: count(page, /\bas of\b|\bupdated\b/gi), panelText: pt.slice(0, 1500), venueInPanel: count(pt, new RegExp(SHORT, "g")), address: /Alfred Lerner/.test(pt) || /Alfred Lerner/.test(txt(document.getElementById("txPanel"))),
     heads, toggles, btns, status: txt(document.querySelector("#txStatusSum")), bad: Object.entries(T.data.state || {}).filter(([, v]) => v && ["stale", "unavailable"].includes(v.kind)).map(([k]) => k + ":" + ((T.data.sources[k] || {}).error || "")), cv: { w: Math.round(cv.width), h: Math.round(cv.height) } };
@@ -141,8 +141,8 @@ const defaultsState = (f) => f.evaluate(() => { const T = window.__threats, S = 
 function checkDefaults(tag, d, when) {
   const fam = ["coastal", "flood", "heat", "severe", "tropical", "wind", "winter"];
   check(`${tag}: ${when}: map layers are radar and the NWS WWAs only (${d.layers.join(",")}; radar ${d.radar}, drawn ${d.radarShown} (the replay has no radar image time); ${d.wwa} WWA areas)`, d.radar && d.wwa > 0 && JSON.stringify(d.layers) === JSON.stringify(fam), d);
-  check(`${tag}: ${when}: optional overlays off (SPC ${d.show.spc}, WPC ${d.show.ero}, reports ${d.show.reports}, obs ${d.show.points}, NHC ${d.show.nhc}, gauges ${d.gauges}, counties ${d.counties}); nothing else drawn (${JSON.stringify(d.drawn)}, MDs ${d.md})`,
-    !d.show.spc && !d.show.ero && !d.show.reports && !d.show.points && !d.show.nhc && d.gauges === "off" && !d.counties && !d.countyLines && !Object.keys(d.drawn).length && d.md === 0, d);
+  check(`${tag}: ${when}: optional overlays off (SPC ${d.show.spc}, WPC ${d.show.ero}, reports ${d.show.reports}, obs ${d.show.points}, NHC ${d.show.nhc}, gauges ${d.gauges}, county lines on: ${d.counties}); nothing else drawn (${JSON.stringify(d.drawn)}, MDs ${d.md})`,
+    !d.show.spc && !d.show.ero && !d.show.reports && !d.show.points && !d.show.nhc && d.gauges === "off" && d.counties && !Object.keys(d.drawn).length && d.md === 0, d);
   check(`${tag}: ${when}: no automatic overlays with severe and flood warnings at the venue (auto ${d.auto}, added ${JSON.stringify(d.autoAdded)})`, !d.auto && !d.autoAdded.length && !d.layers.includes("fire") && !d.layers.includes("smoke"), d);
 }
 /* WWA labels by zoom (heads-up#76 7462330705, Brad on PR 133): none in a wide view, codes at regional zoom; at close zoom the full name where it fits,
@@ -299,7 +299,7 @@ async function gaugeScene(r, run, tag, shot) {
   const { f } = r, total = GAUGE_SET.filter((g) => g.status.observed.floodCategory).length;
   await f.evaluate(([lon, lat, z]) => { const m = window.__threats.map; m.jumpTo({ center: [lon, lat], zoom: z }); return new Promise((res) => m.once("idle", res)); }, [V.lon, V.lat, run.dev === "phone" ? 7.4 : 8.2]);
   await f.waitForTimeout(1500);
-  const pick = async (v) => { await f.evaluate((v) => { const pop = document.getElementById("txLayersPop"); if (pop.hidden) document.getElementById("txLayersBtn").click(); const i = pop.querySelector(`input[data-gauges][value="${v}"]`); i.scrollIntoView({ block: "center" }); }, v);
+  const pick = async (v) => { await f.evaluate((v) => { const pop = document.getElementById("txLayersPop"); if (pop.hidden) document.getElementById("txLayersBtn").click(); const i = pop.querySelector(`input[data-gauges][value="${v}"]`), d = i.closest("details"); if (d && !d.open) d.querySelector("summary").click(); i.scrollIntoView({ block: "center" }); }, v);
     await f.locator(`#txLayersPop label:has(> input[data-gauges][value="${v}"])`).click(); await f.waitForTimeout(200); await shot("layers-" + v);
     await f.evaluate(() => { const b = document.querySelector("[data-layers-close]"); if (b) b.click(); }); await f.waitForTimeout(2500); };
   const def = await gaugesShown(f); await shot("default");
@@ -374,7 +374,7 @@ const ALERT_RE = /^(TOR|SVR|FFW|FLW|FFA|FA|[A-Z]{2,3})( \(.+\))?$/;
       check(`${tag}: venue named once in the sidebar (${lp.venueInPanel}), no street address`, lp.venueInPanel === 1 && !lp.address, { n: lp.venueInPanel, a: lp.address });
       const keys = lp.toggles.map((x) => x.k), on = Object.fromEntries(lp.toggles.map((x) => [x.k, x.on]));
       for (const k of ["data-radar", "severe", "flood", "winter", "labels", "spc", "ero", "reports", "points", "nhc", "data-counties", "data-pin"]) check(`${tag}: Layers has a ${k} toggle`, keys.includes(k), keys);
-      check(`${tag}: optional overlays off by default in Layers (SPC, WPC, reports, observations, NHC, county lines)`, on.reports === false && on.points === false && on.spc === false && on.ero === false && on.nhc === false && on["data-counties"] === false && on.labels === (run.scene !== "labels-off") && on["data-radar"] === true, on);
+      check(`${tag}: optional overlays off by default in Layers (SPC, WPC, reports, observations, NHC); county lines on`, on.reports === false && on.points === false && on.spc === false && on.ero === false && on.nhc === false && on["data-counties"] === true && on.labels === (run.scene !== "labels-off") && on["data-radar"] === true, on);
       check(`${tag}: All on / All off / Reset to defaults`, ["All on", "All off", "Reset to defaults"].every((x) => lp.btns.some((t) => t.includes(x))), lp.btns);
       if (run.scene === "failed") check(`${tag}: the status names the failing source (${lp.status})`, /SPC/.test(lp.status), lp.status);
       if (run.scene === "venue") { const i = (re) => lp.heads.findIndex((h) => re.test(h)); const a = i(/^At the venue|alerts/i), n = i(/Nearby/i);

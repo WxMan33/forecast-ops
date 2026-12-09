@@ -28,7 +28,7 @@
 })();</script><!--/load-guard-->
 <link rel="stylesheet" href="assets/vendor/maplibre-gl-4.7.1.css?v=576b085fdd">
 <link rel="stylesheet" href="assets/ops.css?v=8f698098e6">
-<link rel="stylesheet" href="assets/threats.css?v=d036d6eedc">
+<link rel="stylesheet" href="assets/threats.css?v=06e978be7e">
 </head>
 <body class="threats-page">
 <main class="tx" id="tx">
@@ -104,7 +104,17 @@
           <button type="button" class="tx-lyrbtn" id="txLayersBtn" aria-expanded="false" aria-controls="txLayersPop" aria-haspopup="true"><span class="tx-gl">Layers</span><span class="tx-lyrsum" id="txLayersSum">None selected</span><span class="tx-caret" aria-hidden="true">▾</span></button>
           <div class="tx-lyrpop" id="txLayersPop" hidden role="group" aria-label="Layers: turn hazards on or off (several can be on together)">
             <p class="tx-lyrauto" id="txAutoNote" hidden></p>
-            <fieldset class="tx-lyrfs"><legend>Hazards on the map <span class="tx-lyrhint">several can be on together</span></legend>
+            <fieldset class="tx-lyrfs tx-lyrmain"><legend>On the map</legend>
+              <label class="tx-lt"><input type="checkbox" data-radar><span class="tx-ltn">Radar</span><span class="tx-ltnote" id="txRadarNote">NOAA MRMS base reflectivity · refreshed every 5 minutes while on · about 0.3 MB per view</span></label>
+              <label class="tx-lt"><input type="checkbox" data-nws><span class="tx-ltn">NWS warnings, watches and advisories</span><span class="tx-ltnote" id="txNwsNote">all hazards; full names in the side panel</span></label>
+              <label class="tx-lt"><input type="checkbox" data-show="labels"><span class="tx-ltn">Labels on the areas</span><span class="tx-ltnote">none in the national view; closer in, names where they fit</span></label>
+            </fieldset>
+            <fieldset class="tx-lyrfs tx-lyrquick"><legend>Add to the map <span class="tx-lyrhint">one tap turns on what each needs</span></legend>
+              <label class="tx-lt"><input type="checkbox" data-quick="gauges"><span class="tx-ltn">River gauges at flood stage</span><span class="tx-ltnote" data-quick-note="gauges">NOAA river gauges: observed stage at each gauge, not at the venue · Active now and Day 1, zoomed in</span></label>
+              <label class="tx-lt"><input type="checkbox" data-quick="ero"><span class="tx-ltn">Excessive rainfall outlook</span><span class="tx-ltnote" data-quick-note="ero">WPC Days 1–3, a forecast risk, not a warning</span></label>
+            </fieldset>
+            <details class="tx-lyradv" id="txLyrAdv"><summary><span>More layers and options</span><span class="tx-lyradv-n" id="txLyrAdvN"></span></summary>
+              <fieldset class="tx-lyrfs"><legend>NWS alerts by hazard <span class="tx-lyrhint">several can be on together</span></legend>
               <label class="tx-lt"><input type="checkbox" data-layer="severe"><span class="tx-ltn">Severe storms</span><span class="tx-ltnote" data-note="severe"></span></label>
               <label class="tx-lt"><input type="checkbox" data-layer="flood"><span class="tx-ltn">Flooding</span><span class="tx-ltnote" data-note="flood"></span></label>
               <label class="tx-lt"><input type="checkbox" data-layer="winter"><span class="tx-ltn">Winter</span><span class="tx-ltnote" data-note="winter"></span></label>
@@ -123,23 +133,20 @@
                 <label class="tx-lt"><input type="checkbox" data-av="ifi"><span class="tx-ltn">Icing guidance</span><span class="tx-ltnote">NOAA IFI model, about 0.5 MB per view</span></label>
               </fieldset>
             </fieldset>
-            <fieldset class="tx-lyrfs"><legend>Also on the map <span class="tx-lyrhint">the map only: the side panel keeps its forecast</span></legend>
-              <label class="tx-lt"><input type="checkbox" data-show="labels"><span class="tx-ltn">WWA labels</span><span class="tx-ltnote">codes on the warning, watch and advisory areas (TOR, SVR, FFW…); full names when zoomed in and there is room; off: no labels, the areas stay</span></label>
+              <fieldset class="tx-lyrfs"><legend>Other overlays <span class="tx-lyrhint">the map only: the side panel keeps its forecast</span></legend>
+                <div class="tx-lt tx-gauges" role="radiogroup" aria-labelledby="txGaugesH"><span class="tx-ltn" id="txGaugesH">River gauges shown</span><span class="tx-ltnote">at flood stage, or every gauge in view</span>
+                <span class="tx-seg"><label><input type="radio" name="txGauges" data-gauges value="off"><span>Off</span></label><label><input type="radio" name="txGauges" data-gauges value="flood"><span>At flood stage</span></label><label><input type="radio" name="txGauges" data-gauges value="all"><span>All gauges</span></label></span></div>
               <label class="tx-lt"><input type="checkbox" data-show="spc"><span class="tx-ltn">SPC outlooks and MDs</span><span class="tx-ltnote">Day 1 risk outlines on Active now, Mesoscale Discussions (with Severe storms)</span></label>
-              <label class="tx-lt"><input type="checkbox" data-show="ero"><span class="tx-ltn">WPC excessive rainfall</span><span class="tx-ltnote">in the Day 1–3 views (with Flooding)</span></label>
               <label class="tx-lt"><input type="checkbox" data-show="nhc"><span class="tx-ltn">NHC tropical outlooks and cones</span><span class="tx-ltnote">areas to watch, forecast tracks and cones (with Tropical)</span></label>
               <label class="tx-lt"><input type="checkbox" data-show="reports"><span class="tx-ltn">Storm reports</span><span class="tx-ltnote">SPC preliminary reports, last 24 h (with Severe storms)</span></label>
               <label class="tx-lt"><input type="checkbox" data-show="points"><span class="tx-ltn">Air-quality monitors</span><span class="tx-ltnote">current readings (with Smoke &amp; air)</span></label>
-              <div class="tx-lt tx-gauges" role="radiogroup" aria-labelledby="txGaugesH"><span class="tx-ltn" id="txGaugesH">River gauges</span><span class="tx-ltnote">NOAA gauges at regional zoom (with Flooding)</span>
-                <span class="tx-seg"><label><input type="radio" name="txGauges" data-gauges value="off"><span>Off</span></label><label><input type="radio" name="txGauges" data-gauges value="flood"><span>At flood stage</span></label><label><input type="radio" name="txGauges" data-gauges value="all"><span>All gauges</span></label></span></div>
-              <label class="tx-lt"><input type="checkbox" data-counties><span class="tx-ltn">County lines</span><span class="tx-ltnote">from regional zoom; names when zoomed in (US Census)</span></label>
+              <label class="tx-lt"><input type="checkbox" data-counties><span class="tx-ltn">County lines</span><span class="tx-ltnote">on by default · from regional zoom; names when zoomed in (US Census)</span></label>
               <label class="tx-lt"><input type="checkbox" data-pin><span class="tx-ltn">Venue marker</span><span class="tx-ltnote">the venue's pin, label and 15-mile ring</span></label>
             </fieldset>
-            <fieldset class="tx-lyrfs"><legend>Under the hazards</legend>
-              <label class="tx-lt"><input type="checkbox" data-radar><span class="tx-ltn">Radar</span><span class="tx-ltnote" id="txRadarNote">NOAA MRMS base reflectivity · refreshed every 5 minutes while on · about 0.3 MB per view</span></label>
-            </fieldset>
-            <div class="tx-lyrmore" id="txLyrMore" aria-hidden="true">More below ▾ scroll for Aviation's parts</div>
-            <div class="tx-lyract"><button type="button" class="tx-fb" data-layers-all>All on</button><button type="button" class="tx-fb" data-layers-reset>All off</button><button type="button" class="tx-fb" data-layers-defaults>Reset to defaults</button><button type="button" class="tx-fb tx-done" data-layers-close>Done</button></div>
+              <div class="tx-lyract tx-lyract2"><button type="button" class="tx-fb" data-layers-all>All on</button><button type="button" class="tx-fb" data-layers-reset>All off</button></div>
+            </details>
+            <div class="tx-lyrmore" id="txLyrMore" aria-hidden="true">More below ▾</div>
+            <div class="tx-lyract"><button type="button" class="tx-fb" data-layers-defaults>Reset to defaults</button><button type="button" class="tx-fb tx-done" data-layers-close>Done</button></div>
           </div>
         </div>
         <div class="tx-scope" role="group" aria-label="Map area: the whole country or the venue">
@@ -192,6 +199,6 @@
 <script src="assets/threats-outlook.js?v=d1820e1ead"></script>
 <script src="assets/threats-live.js?v=88256aeffb"></script>
 <script src="assets/nws-alert-colors.js?v=833f771362"></script>
-<script src="assets/threats.js?v=5147399622"></script>
+<script src="assets/threats.js?v=211ac36121"></script>
 </body>
 </html>

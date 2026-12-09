@@ -58,13 +58,25 @@ what it has. Opening the picker downloads nothing.
   browser's Cache Storage for 7 days.
 - **What changed** fetches the earlier message only when that alert is opened.
 - **Fully contained fires** are hidden unless **Fully contained fires** is ticked in the legend (or a link points to one).
-- **Radar** (Layers › Under the hazards; live only, off by default): NOAA MRMS base reflectivity under the hazards at 60%, with the image
+- **Layers picker:** three things first: **Radar**, **NWS warnings, watches and advisories** (all the hazards that open by default, on or off
+  together) and **Labels** (none at national zoom, names where they fit closer in). Then two one-tap overlays: **River gauges at flood
+  stage** and **Excessive rainfall outlook** (WPC Days 1–3). Hazard-by-hazard layers, aviation, SPC/NHC/reports/observations,
+  county lines, the venue pin, all gauges and All on / All off sit under **More layers and options** (closed, with a count of what is on there).
+- **Show on map** (venue view): at most two suggestions, each with its reason and one button.
+  - **River gauges** when a Flash Flood or Flood Warning, Advisory or Statement covers or is near the venue (live, Active now or
+    Today). The note says that gauges show the observed river stage and crests, not flooding at the venue.
+  - **WPC excessive rainfall, Day N** when the venue is inside a Day 1–3 area. It opens that day, and the note says it is a risk, not
+    a warning.
+  - None from a feed that is stale or down. A choice made in Layers stands. "Not now" hides the suggestion until Reset to defaults.
+  - Check: `tools/threats-simplify-check.js` (quiet, active flood, forecast-only, busy, feeds down; desktop, phone, Overview).
+  - Next candidates: `NEXT-LAYERS.md`.
+- **Radar** (Layers › On the map; live only): NOAA MRMS base reflectivity under the hazards at 60%, with the image
   time and age in the source list; refreshed every 5 minutes only while on.
 - **Storm reports** (with Severe storms, Active now and Day 1): SPC's preliminary tornado (red), wind damage (blue) and hail (green)
   reports from the last 24 hours, refreshed every 5 minutes. The national panel counts them and lists the strongest few; the venue view
   lists those within 25 miles; each opens its report (time, place, magnitude, comments, reporting office), marked preliminary.
   Replay: `?scenario=archive-reports-delaware` (Nov 12, Delaware Valley tornadoes and hail).
-- **County lines** (Layers › On the map, on by default, remembered): US Census county lines inside each state from regional zoom
+- **County lines** (Layers › More layers and options; on by default; turning them off is remembered on this device; `?counties=0` / `?counties=1`; Reset to defaults turns them back on): US Census county lines inside each state from regional zoom
   (4.5), county names from zoom 7.5 (below the basemap's town names). Our own files (`assets/geo/`, about 200 KB compressed, built from
   us-atlas 10m), fetched on the first zoom-in, so the national first visit doesn't download them.
 - **Venue marker** (Layers › On the map): off hides the pin, label and 15-mile ring and the venue strip, for just the map; remembered on
