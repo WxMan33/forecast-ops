@@ -323,7 +323,7 @@
     if (!kind) out.suggest = SUGGEST;
     return out;
   }
-  /* ---------- the panel: a still mascot and a visible button; the panel opens inline (it never covers the briefing) ---------- */
+  /* ---------- the panel: a still mascot on a floating launcher plus a toolbar button; the panel floats (it never moves the briefing) ---------- */
   const esc = (x) => String(x == null ? "" : x).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   /* an original mascot: a small rain cloud wearing a headset (inline SVG, follows the text colour for the outline) */
   const MASCOT = `<svg class="ask-mascot" viewBox="0 0 48 40" width="40" height="34" aria-hidden="true" focusable="false"><path d="M14 31h22a8 8 0 0 0 1-15.9A11 11 0 0 0 16 12a7.5 7.5 0 0 0-2 19z" fill="#dbe8f6" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>` +
@@ -339,22 +339,63 @@
     const forecast = a.forecast?.length ? `<ul class="ask-forecast">${a.forecast.map((x) => `<li><b>${esc(x.value)}</b> · ${esc(x.time)}</li>`).join("")}</ul>` : "";
     return `${warn}<p class="ask-lead">${esc(a.lead)}</p>${compare}${forecast}${a.observed ? `<p class="ask-why">${esc(a.observed)}</p>` : ""}${a.why ? `<p class="ask-why">${esc(a.why)}</p>` : ""}${a.ask && a.ask.length ? `<p class="ask-why">${a.ask.map(esc).join(" · ")}</p>` : ""}${links ? `<p class="ask-links">${links}</p>` : ""}`;
   }
-  /* mount(host, { getX, onLink }) -> { update(key) }: update(key) clears the answer when the event, venue or day changes */
-  function mount(host, { getX, onLink } = {}) {
+  /* the helper's on/off choice, remembered in this browser (same key and "hidden" field the beta buddy uses) */
+  const HELPER_KEY = "fo_ask_buddy", HELPER = "Neil";
+  const prefs = () => { try { const p = JSON.parse(localStorage.getItem(HELPER_KEY) || "null"); return p && typeof p === "object" ? p : {}; } catch (e) { return {}; } };
+  const savePrefs = (p) => { try { localStorage.setItem(HELPER_KEY, JSON.stringify(p)); } catch (e) { /* no storage: the choice lasts this visit */ } };
+  /* mount(host, { getX, onLink, topButton }) -> { update(key), ask(q), open(), close() }
+     Two ways in, one panel: "Ask Neil" in the toolbar (topButton) and a launcher fixed at the bottom corner (a bottom sheet
+     on a phone). It floats over the page and never moves the briefing. Settings -> "Turn off helper" closes the panel,
+     removes the floating launcher and is remembered here; the toolbar then reads "Enable Neil" and brings both back.
+     Esc or Close returns focus to the launcher that opened the panel. update(key) clears the answer on a new event/day. */
+  function mount(host, { getX, onLink, topButton } = {}) {
     if (!host) return null;
-    host.innerHTML = `<button type="button" class="ask-open" aria-expanded="false" aria-controls="askPanel">${MASCOT}<span>Ask Forecast Ops</span></button>` +
-      `<div class="ask-panel" id="askPanel" hidden><form class="ask-form" autocomplete="off"><label class="ask-label" for="askQ">Ask about this event's weather</label>` +
+    let P = prefs();
+    const off = () => P.hidden === true;
+    host.classList.add("ask-float");
+    host.innerHTML = `<button type="button" class="ask-open" aria-expanded="false" aria-controls="askPanel" aria-label="Ask ${HELPER}, your weather helper">${MASCOT}<span>Ask ${HELPER}</span></button>` +
+      `<div class="ask-panel" id="askPanel" role="dialog" aria-label="Ask ${HELPER}" hidden>` +
+      `<div class="ask-head"><span class="ask-who">${MASCOT.replace('class="ask-mascot"', 'class="ask-mascot sm"')}<b>${HELPER}</b></span><button type="button" class="ask-gear" aria-expanded="false" aria-controls="askSettings">Settings</button><button type="button" class="ask-x" aria-label="Close">×</button></div>` +
+      `<div class="ask-settings" id="askSettings" hidden><button type="button" class="ask-hide">Turn off helper</button><p class="ask-foot">This browser remembers your choice. Turn the helper back on from the top menu.</p></div>` +
+      `<form class="ask-form" autocomplete="off"><label class="ask-label" for="askQ">Ask about this event's weather</label>` +
       `<div class="ask-row"><input id="askQ" class="input" type="text" maxlength="160" placeholder="e.g. Will it rain during the ceremony?"><button class="btn sm" type="submit">Ask</button></div></form>` +
       `<div class="ask-chips" role="group" aria-label="Example questions">${SUGGEST.map((s) => `<button type="button" class="ask-chip" data-q="${esc(s)}">${esc(s)}</button>`).join("")}</div>` +
       `<div class="ask-answer" aria-live="polite"></div><p class="ask-foot">Answers come from this briefing's forecast and schedule. Official warnings and your venue's policy govern safety decisions.</p></div>`;
-    const btn = host.querySelector(".ask-open"), panel = host.querySelector(".ask-panel"), out = host.querySelector(".ask-answer"), input = host.querySelector("#askQ");
+    const $q = (s) => host.querySelector(s), btn = $q(".ask-open"), panel = $q(".ask-panel"), out = $q(".ask-answer"), input = $q("#askQ"), settings = $q(".ask-settings"), gear = $q(".ask-gear");
+    const topLabel = topButton && topButton.querySelector("span");
+    let launcher = btn;
+    const paint = () => {
+      const label = off() ? `Enable ${HELPER}` : `Ask ${HELPER}`;
+      if (topLabel) topLabel.textContent = label;
+      if (topButton) topButton.setAttribute("aria-label", label);
+      host.classList.toggle("ask-hidden", off());
+    };
+    const setOpen = (open) => {
+      open = open && !off();
+      if (!open) { settings.hidden = true; gear.setAttribute("aria-expanded", "false"); }
+      panel.hidden = !open;
+      btn.setAttribute("aria-expanded", String(open));
+      host.classList.toggle("ask-on", open);
+      if (topButton) topButton.setAttribute("aria-expanded", String(open));
+      paint();
+      if (open) input.focus();
+    };
+    const toggleFrom = (from) => { if (panel.hidden) launcher = from; setOpen(panel.hidden); };
+    const dismiss = () => { setOpen(false); (launcher && launcher.isConnected && launcher.offsetParent !== null ? launcher : topButton || btn).focus(); };
     let last = "", key = null;
     const show = (q) => { last = q; const X = getX && getX(); const a = X ? answer(q, X) : null; out.innerHTML = a ? `<p class="ask-q">“${esc(q)}”</p>${html(a, X.tz)}` : ""; host.dataset.answer = a ? a.kind : ""; };
-    btn.addEventListener("click", () => { const open = panel.hidden; panel.hidden = !open; btn.setAttribute("aria-expanded", String(open)); if (open) input.focus(); });
-    host.querySelector(".ask-form").addEventListener("submit", (e) => { e.preventDefault(); if (input.value.trim()) show(input.value.trim()); });
+    btn.addEventListener("click", () => toggleFrom(btn));
+    $q(".ask-x").addEventListener("click", dismiss);
+    host.addEventListener("keydown", (e) => { if (e.key === "Escape" && !panel.hidden) dismiss(); });
+    gear.addEventListener("click", () => { settings.hidden = !settings.hidden; gear.setAttribute("aria-expanded", String(!settings.hidden)); });
+    $q(".ask-hide").addEventListener("click", () => { P = { ...prefs(), hidden: true }; savePrefs(P); setOpen(false); if (topButton) topButton.focus(); });
+    if (topButton) topButton.addEventListener("click", () => { if (off()) { P = { ...prefs(), hidden: false }; savePrefs(P); } toggleFrom(topButton); });
+    $q(".ask-form").addEventListener("submit", (e) => { e.preventDefault(); if (input.value.trim()) show(input.value.trim()); });
     host.querySelectorAll(".ask-chip").forEach((c) => c.addEventListener("click", () => { input.value = c.dataset.q; show(c.dataset.q); }));
     out.addEventListener("click", (e) => { const a = e.target.closest("a[data-ask-link]"); if (a && onLink) { e.preventDefault(); onLink(a.getAttribute("href")); } });
-    return { update(k) { if (k !== key) { key = k; last = ""; out.innerHTML = ""; input.value = ""; host.dataset.answer = ""; } else if (last) show(last); }, ask: (q) => { panel.hidden = false; btn.setAttribute("aria-expanded", "true"); input.value = q; show(q); } };
+    paint();
+    return { update(k) { if (k !== key) { key = k; last = ""; out.innerHTML = ""; input.value = ""; host.dataset.answer = ""; } else if (last) show(last); },
+      ask: (q) => { if (off()) return; setOpen(true); input.value = q; show(q); }, open: () => setOpen(true), close: () => setOpen(false) };
   }
   const api = { answer, intent, movedStart, slotsNamed, SUGGEST, URGENT, mount, html, MASCOT };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

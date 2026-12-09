@@ -1139,8 +1139,7 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .bx .ev-checknow { color: var(--action, #c2410c); font-weight: 800; letter-spacing: .02em; }
 .bx .ev-model { margin: 4px 0 0; }
 
-/* Ask Forecast Ops: a still mascot and a visible button under the callouts; the panel opens inline */
-.bx .ev-ask { margin: 10px 0 4px; }
+/* Ask Neil: a still mascot on the launcher (floating layout below) */
 .bx .ask-open { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 12px 4px 6px; border: 1.5px solid var(--line, #cbd5e1); border-radius: 999px; background: var(--panel, #fff); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
 .bx .ask-open:hover, .bx .ask-open:focus-visible { border-color: var(--accent, #2563eb); }
 .bx .ask-open[aria-expanded="true"] { border-color: var(--accent, #2563eb); }
@@ -1166,6 +1165,36 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .bx .ask-links { margin: 0; }
 .bx .ask-warn { margin: 0 0 8px; padding: 8px 10px; border-left: 4px solid var(--action, #c2410c); background: color-mix(in srgb, var(--action, #c2410c) 10%, transparent); }
 .bx .ask-foot { margin: 10px 0 0; font-size: 12.5px; color: var(--muted); }
+/* Ask Neil: two ways in, one panel. "Ask Neil" in the toolbar and a launcher fixed at the bottom right (the panel opens
+   above it; a bottom sheet on a phone). It floats over the page and never moves the briefing. Settings -> "Turn off
+   helper" removes the floating launcher; the toolbar then reads "Enable Neil". The page keeps room at the bottom so the
+   launcher never sits over the last content or controls. */
+.bx .ev-ask.ask-float { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: max(16px, env(safe-area-inset-bottom, 0px)); z-index: 40; margin: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
+.bx .ask-float > * { pointer-events: auto; }
+.bx .ask-float.ask-hidden { display: none; }
+.bx .ask-float .ask-open { order: 2; box-shadow: 0 6px 20px rgb(15 23 42 / .18); padding-right: 14px; }
+.bx .ask-float .ask-panel { order: 1; margin: 0; width: min(420px, calc(100vw - 32px)); max-height: min(72vh, 640px); overflow: auto; box-shadow: 0 12px 36px rgb(15 23 42 / .22); }
+.bx .ask-head { display: flex; align-items: center; gap: 8px; margin: -2px 0 10px; }
+.bx .ask-who { display: inline-flex; align-items: center; gap: 6px; flex: 1; min-width: 0; font-size: 16px; }
+.bx .ask-mascot.sm { width: 28px; height: 28px; }
+.bx .ask-gear, .bx .ask-x { min-height: 36px; min-width: 36px; border: 1px solid var(--line, #cbd5e1); border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; padding: 0 10px; }
+.bx .ask-x { font-size: 20px; line-height: 1; padding: 0; }
+.bx .ask-settings { margin: 0 0 12px; padding: 4px 10px 10px; border: 1px solid var(--line, #cbd5e1); border-radius: 10px; }
+.bx .ask-hide { margin-top: 6px; min-height: 36px; padding: 0 10px; border: 0; background: transparent; color: var(--muted); text-decoration: underline; font: inherit; font-size: 13px; cursor: pointer; }
+.bx-head .bx-ask { font-weight: 600; }
+.bx.event-planner:has(.ev-ask.ask-float:not(.ask-hidden)) { padding-bottom: 88px; }
+@media (max-width: 600px) {
+  /* phone: a round launcher; the panel is a bottom sheet across the screen; the toolbar label shortens rather than wraps */
+  .bx .ask-float .ask-open { padding: 4px; min-width: 52px; min-height: 52px; justify-content: center; }
+  .bx .ask-float .ask-open > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .bx .ask-float.ask-on { left: 0; right: 0; bottom: 0; }
+  .bx .ask-float.ask-on .ask-open { display: none; }
+  .bx .ask-float .ask-panel { width: 100%; max-height: 78vh; border-radius: 14px 14px 0 0; padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)); }
+  .bx.event-planner:has(.ev-ask.ask-float:not(.ask-hidden)) { padding-bottom: 76px; }
+  .event-planner .bx-head .bx-ask span { max-width: 82px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .event-planner .bx-head .bx-ask .bx-ico { display: none; }
+}
+@media print { .bx .ev-ask, .bx-head .bx-ask { display: none !important; } }
 
 /* Event Manager, first phone screen: what matters, when, and the next check. A callout that isn't a concern (no tier:
    lightning low, gusts below the venue limit, no rain concern) keeps its value and its note on one line, so the concern,
