@@ -26,6 +26,7 @@ jobs:
       - run: node tests/threats-core.test.js && node tests/threats-colors.test.js && node tests/threats-feeds.test.js && node tests/threats-match.test.js && node tests/threats-outlook.test.js && node tests/threats-functions.test.mjs
       - run: node tests/severe-research.test.js
       - run: node tests/severe-daily.test.js
+      - run: node tests/severe-verification.test.js
       - run: node tests/severe-contours.test.js
       - run: python tests/severe-daily.test.py
       - run: python tools/severe/model_registry.py --check

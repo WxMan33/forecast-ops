@@ -28,7 +28,7 @@
 })();</script><!--/load-guard-->
 <link rel="stylesheet" href="assets/ops.css?v=8f698098e6">
 <link rel="stylesheet" href="assets/vendor/maplibre-gl-4.7.1.css?v=576b085fdd">
-<link rel="stylesheet" href="assets/severe-research.css?v=9caf043f15">
+<link rel="stylesheet" href="assets/severe-research.css?v=4c6d29ef15">
 </head>
 <body>
 <div class="pagehead" id="severeViews"></div>
@@ -105,6 +105,13 @@
           <button class="btn ghost sm" id="sdLocation" type="button">INSPECT SAVED LOCATION</button>
           <button class="btn ghost sm" id="sdPeak" type="button">HIGHEST SAMPLE</button>
           <button class="btn ghost sm" id="sdDomain" type="button">WHOLE DOMAIN</button>
+        </div>
+        <div class="sr-report-verify">
+          <label class="field-label" for="sdReportsFile">Compare with preliminary SPC reports</label>
+          <div class="row"><input id="sdReportsFile" type="file" accept=".csv,text/csv"><label class="sc-toggle"><input type="checkbox" id="sdReportsToggle" checked> <span>Show report points</span></label></div>
+          <p class="sr-caption">Download the <a id="sdReportsSourceLink" href="https://www.spc.noaa.gov/climo/reports/" target="_blank" rel="noopener">matching SPC filtered CSV</a>, keep its YYMMDD filename, then upload it here. Points are preliminary: tornado, wind and hail reports are drawn in red, amber and blue.</p>
+          <p class="sr-caption" id="sdReportStatus">Select a forecast run to get its SPC report-day link. Preliminary reports are not final verification.</p>
+          <p class="sr-caption" id="sdReportScore"></p>
         </div>
         <div class="sr-product" id="sdProduct" hidden></div>
         <details class="sr-evidence" id="sdEvidence" hidden><summary>Development reliability for this product</summary><div class="tablewrap"><table id="sdReliability"></table></div><p class="sr-caption" id="sdEvidenceNote"></p></details>
@@ -300,8 +307,9 @@
 <script src="assets/vendor/d3-delaunay-6.0.4.js?v=efc726aa8a"></script>
 <script src="assets/severe-research-contours.js?v=2f0dc34948"></script>
 <script src="assets/severe-research-canvas.js?v=264023e357"></script>
-<script src="assets/severe-daily-core.js?v=8b3bc7c800"></script>
-<script src="assets/severe-research.js?v=72319e61e1"></script>
+<script src="assets/severe-daily-core.js?v=91286371c7"></script>
+<script src="assets/severe-verification.js?v=f829b30731"></script>
+<script src="assets/severe-research.js?v=9d75cf97e4"></script>
 <script src="assets/severe-conus.js?v=2940b2a37d"></script>
 <script src="assets/table-pages.js?v=5852a434bf"></script>
 </body>

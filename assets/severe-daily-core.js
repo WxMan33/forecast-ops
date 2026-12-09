@@ -35,6 +35,24 @@
       throw Error('Duplicate daily forecast lead');
     return index;
   }
+  function validateHistory(history) {
+    if (history?.schema_version !== 1 || history.status !== 'immutable_research_replays' ||
+        !Array.isArray(history.runs) || history.runs.length > 5000) throw Error('Unsupported daily replay history');
+    const seen = new Set();
+    for (const run of history.runs) {
+      const issue = Date.parse(run.model_init_time), start = Date.parse(run.valid_start), end = Date.parse(run.valid_end), prepared = Date.parse(run.prepared_at);
+      if (typeof run.id !== 'string' || !/^\d{10}-day[12]$/.test(run.id) || seen.has(run.id) ||
+          ![issue, start, end, prepared].every(Number.isFinite) || ![1, 2].includes(run.day) ||
+          new Date(issue).getUTCHours() !== (run.day === 1 ? 6 : 12) ||
+          start - issue !== (run.day === 1 ? 6 : 24) * 3600000 || end - start !== 86400000 ||
+          run.id !== new Date(issue).toISOString().slice(0, 13).replace(/[-T]/g, '') + '-day' + run.day ||
+          typeof run.available_before_target_start !== 'boolean' || run.available_before_target_start !== (prepared < start) ||
+          run.file !== 'history/' + run.id + '.json' || !sha(run.sha256) || !sha(run.model_sha256))
+        throw Error('Invalid archived daily run metadata');
+      seen.add(run.id);
+    }
+    return history;
+  }
   function freshness(run, now = Date.now()) {
     if (Date.parse(run.prepared_at) > now) return 'unavailable';
     if (now >= Date.parse(run.valid_end)) return 'expired';
@@ -153,6 +171,6 @@
     for (const [hazard, array] of Object.entries(values)) out[hazard] = array.map((p, i) => hidden.has(i) ? null : p);
     return out;
   }
-  return {validateRun, validateIndex, validateCase, freshness, validateRegistry, productSummary, validateGrid, validateMask, applyMask,
+  return {validateRun, validateIndex, validateHistory, validateCase, freshness, validateRegistry, productSummary, validateGrid, validateMask, applyMask,
           relation, runLabel, defaultRun, issuanceNote, lead, utcFull};
 });
