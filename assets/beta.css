@@ -1193,15 +1193,18 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
   @media screen { .bx.event-planner:has(.ev-ask.ask-float:not(.ask-hidden)) { padding-bottom: 76px; } }
   /* the toolbar's Ask Neil / Enable Neil sits in the second header row beside Copy link, so the first row and the
      header height stay as they were; the venue field gives up the width */
-  .event-planner .bx-head #bxCtx { flex: 1 1 calc(100% - 96px); }
+  /* 104 px holds "Enable Neil" and the row gap with a wider system font (DejaVu Sans) as well as Inter */
+  .event-planner .bx-head #bxCtx { flex: 1 1 calc(100% - 104px); }
   /* same height as Copy link so the row (and the header) keep their height; an invisible extension makes the tap
      target 44 px tall, reaching into the row gap above and just below the button, never over the first row */
-  .event-planner .bx-head .bx-ask { order: 3; flex: 0 0 auto; position: relative; min-height: 0; height: 29px; padding: 0 8px; }
+  .event-planner .bx-head .bx-ask { order: 3; flex: 0 0 auto; position: relative; min-height: 0; height: 29px; padding: 0 6px; }
   .event-planner .bx-head .bx-pp input { text-overflow: ellipsis; }
   .event-planner .bx-head .bx-ask::after { content: ""; position: absolute; left: -2px; right: -2px; top: -4px; bottom: -12px; }
   .event-planner .bx-head .bx-ask span { max-width: 82px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .event-planner .bx-head .bx-ask .bx-ico { display: none; }
 }
+/* the narrowest phones: Copy link gives up 2 px a side so the venue field keeps at least 90 px beside Enable Neil */
+@media (max-width: 340px) { .event-planner .bx-head .bx-ppcopy { padding-left: 6px; padding-right: 6px; } }
 @media print { .bx .ev-ask, .bx-head .bx-ask { display: none !important; } }
 
 /* Event Manager, first phone screen: what matters, when, and the next check. A callout that isn't a concern (no tier:
