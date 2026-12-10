@@ -4,13 +4,13 @@
     "name": "Cincinnati, Ohio",
     "timeZone": "America/New_York"
   },
-  "retrievedAt": "2026-12-09T18:47:14.943Z",
-  "sourceLastModified": "Mon, 07 Dec 2026 22:01:10 GMT",
+  "retrievedAt": "2026-12-10T01:02:25.039Z",
+  "sourceLastModified": "Wed, 09 Dec 2026 22:01:11 GMT",
   "source": "https://iss-sts.hqmce.nasa.gov/iss-sts-cities-html/United_States-Ohio-Cincinnati.html",
-  "sourceHash": "a6074116897b307f89f5367d3c6fe18af38290282cfdbd024020a51b0eb6193b",
+  "sourceHash": "cbe533b141c0ff1d838a25dbc21f71e3c1899da71e7586ec1252015792b921ce",
   "dateYearInferred": true,
   "from": "2026-12-10",
-  "through": "2026-12-22",
+  "through": "2026-12-24",
   "passes": [
     {
       "id": "iss-cincinnati-1796903280000",
@@ -231,6 +231,23 @@
       "disappears": {
         "elevation": 10,
         "direction": "NNE"
+      }
+    },
+    {
+      "id": "iss-cincinnati-1798113120000",
+      "date": "2026-12-24",
+      "start": "2026-12-24T11:52:00.000Z",
+      "duration": "3 min",
+      "durationMinutes": 3,
+      "durationLessThan": false,
+      "maxElevation": 13,
+      "appears": {
+        "elevation": 10,
+        "direction": "NNW"
+      },
+      "disappears": {
+        "elevation": 10,
+        "direction": "NE"
       }
     }
   ]
