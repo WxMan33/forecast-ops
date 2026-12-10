@@ -46,7 +46,7 @@ for(const theme of ['dark','light'])for(const phone of [true,false]){
   const pdf=await p.pdf({path:path.join(out,'event-polish-briefing.pdf'),preferCSSPageSize:true,printBackground:true});const pages=(pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length;check(pages===2,'US Letter printout is exactly two pages (got '+pages+')');
   check(!text.includes('†')&&text.includes('1 / 2')&&text.includes('2 / 2'),'print has page numbers and no undefined daggers');
   check(await p.locator('.pv-p1').innerText().then(t=>/Only part of the usual forecast data/.test(t)&&!/HRRR|1 of 3/.test(t)),'print page one states the practical guidance gap in plain words, without model names');
-  check(await p.locator('.pv-sched li').count()===4 && await p.locator('.pv-p1 .pv-time-phase, .pv-p1 .pv-time-hour, .pv-p1 .at-key').count()===0 && await p.locator('.pv-p2 .at-key').count()===1,'print shows the four-part schedule once on page 1; the hourly outlook bars and their three-item key appear once, on page 2');
+  check(await p.locator('.pv-sched li').count()===4 && await p.locator('.pv-p1 .pv-time-phase, .pv-p1 .pv-time-hour, .pv-p1 .at-key').count()===0 && await p.locator('#printView .at, #printView .at-key').count()===0 && await p.locator('.pv-p2 [data-watchbox]').count()===1,'print shows the four-part schedule once on page 1; page 2 has the plain-text "When to watch" block (no shaded bars and no key)');
   check(await p.locator('.pv-hour-bar').count()===0 && (await p.locator('.pv-hours thead th').allInnerTexts()).join('|')==='Local time|Phase|Temp|Rain chance|Rain amount|Wind gusts|Lightning','hourly page is one plain table: local time, phase, temperature, rain chance, wind gusts, lightning potential');
  }
  if(!phone&&theme==='light'){
@@ -83,7 +83,7 @@ for(const theme of ['dark','light'])for(const phone of [true,false]){
  await p.emulateMedia({media:'print'});await p.evaluate(()=>window.dispatchEvent(new Event('beforeprint')));
  check(await p.locator('.pv-hours tr[data-ms="'+Date.parse('2026-11-12T19:00Z')+'"] .pv-nd').count()===5,'print writes no data in every value column of the missing hour (temp, rain chance, rain amount, gusts, lightning)');
  const gap=p.locator('.pv-hours tr[data-ms="'+Date.parse('2026-11-12T19:00Z')+'"] [data-pop]');
- check((await gap.innerText()).trim()==='no data' && await gap.locator('.pv-hour-bar').count()===0,'missing printed rain chance reads no data, not zero, and has no bar');
+ check((await gap.innerText()).trim()==='No data' && await gap.locator('.pv-hour-bar, .pv-cue').count()===0,'missing printed rain chance reads "No data", not zero, with no bar and no Watch cue');
  await p.emulateMedia({media:'screen'});
  }
  if(!phone&&theme==='light'){

@@ -57,15 +57,15 @@ const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - 
     const line = (k) => (plan.find((x) => x.key === k) || {}).text || '';
     /* the lead (headline, timing, what would change, next weather check) comes first; then what to plan for and the schedule */
     check(p1.indexOf('Next weather check') > 0 && p1.indexOf('Next weather check') < p1.indexOf('What to plan for') && p1.indexOf('What to plan for') < p1.indexOf('Event schedule'), L + ' page 1 reads lead (headline → what would change → next weather check) → what to plan for → schedule');
-    check(await p.locator('.pv-p1 .pv-sched li').count() === 4 && await p.locator('.pv-p1 .at').count() === 0 && await p.locator('.pv-p2 .at').count() === 1 && await p.locator('#printView .pv-keys, #printView .pv-phases').count() === 0, L + ' one four-part schedule on page 1; the hourly outlook bars once, on page 2; no key facts list or phase table');
+    check(await p.locator('.pv-p1 .pv-sched li').count() === 4 && await p.locator('#printView .at').count() === 0 && await p.locator('.pv-p2 [data-watchbox]').count() === 1 && await p.locator('#printView .pv-keys, #printView .pv-phases').count() === 0, L + ' one four-part schedule on page 1; page 2 has the "When to watch" block, no shaded bars; no key facts list or phase table');
     check(/not detected lightning/.test(p1) && /not detected lightning/.test(p2), L + ' lightning is labelled a forecast, not detection, on both pages');
     check(!/model sources|ensemble|Guidance support|\d+\.\d{3,}/i.test(p1 + p2), L + ' model counts, ensemble names, diagnostics and coordinates stay on the website');
     check(/Hours shown:/.test(p2), L + ' page 2 states which hours it shows');
     /* black-and-white: no fills behind text, dark text, and labels that work without colour */
-    /* the page 2 outlook bars are drawn as fills on purpose (their grayscale contrast is checked in event-print-check); everything else stays unshaded */
+    /* the printout carries no shaded fills or pale text: page 2's cues are words ("When to watch", "Watch", "No data"), so a grayscale copy reads as printed */
     const bw = await p.evaluate(() => { const els = [...document.querySelectorAll('#printView .pv-page *')].filter((e) => !e.closest('.at')), lum = (c) => { const m = (c.match(/[\d.]+/g) || []).map(Number); return m.length >= 3 ? (m.length > 3 && m[3] === 0 ? 1 : (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255) : 1; };
       return { fills: els.filter((e) => { const bg = getComputedStyle(e).backgroundColor; return !/rgba\(0, 0, 0, 0\)|transparent/.test(bg) && lum(bg) < 0.97; }).length, lightText: els.filter((e) => e.childNodes.length && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && lum(getComputedStyle(e).color) > 0.5).length }; });
-    check(bw.fills === 0 && bw.lightText === 0, L + ` black-and-white safe outside the outlook bars: no shaded fills (${bw.fills}), no pale text (${bw.lightText})`);
+    check(bw.fills === 0 && bw.lightText === 0, L + ` black-and-white safe: no shaded fills (${bw.fills}), no pale text (${bw.lightText})`);
     if (sc === 'quiet') {
       check(/^No weather concern/.test(plan[0] && plan[0].text) && await p.locator('.pv-hours td[data-over]').count() === 0, L + ' quiet event says so plainly on page 1: ' + (plan[0] && plan[0].text));
     }
@@ -104,7 +104,7 @@ const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - 
       const r = await p.locator('.pv-hours-window').getAttribute('data-page-hours'), [a] = r.split('-').map(Number);
       check(a > 0 && /24 of \d+ planning hours/.test(p2) && /chosen to include the first concern/.test(p2) && /open the briefing for the rest/.test(p2), L + ' page 2 moves to the main window when it falls after the first 24 hours (from hour ' + a + ')');
       const rows = await p.evaluate(() => [...document.querySelectorAll('.pv-hours tbody tr')].map(e => e.querySelector('[data-pop]').textContent));
-      check(rows.includes('80%'), L + ' the 80% rain hours of window 1 are on page 2');
+      check(rows.some((t) => /^80%/.test(t)), L + ' the 80% rain hours of window 1 are on page 2');
     }
     if (sc === 'area') {
       check(/City-area forecast for planning/.test(p1) && /City-area forecast, not site-specific/.test(p2) && /\(area forecast\)/.test(p1), L + ' city-area forecast is labelled on both pages');

@@ -4,8 +4,14 @@
    wedding with a gap between slots, a multi-day event (one selected day and All days), partial guidance, an active
    warning.
    Page 1: an active warning first, then the concern, the schedule and the next weather check; missing guidance named.
-   Page 2: the hourly outlook bars (darker where an hour needs attention), the venue gust-limit line, a three-item key, short callouts, the hourly table, and the "first 24 hours only" note when it applies.
-   Every case: exactly two pages, nothing clipped, and the three bar shades told apart in grayscale.
+   Page 2 (owner review 7600633763), read from the PDF's own text: a plain-text "When to watch" block (an official alert in
+   effect first, then up to three concerns, each naming the hazard, the local time window and the part of the event;
+   the amounts once; "Lightning forecast unavailable" when that guidance is missing), then one titled hour-by-hour
+   table in which every flagged hour carries a word ("Watch", "Reaches N mph … limit") and a missing value reads
+   "No data"; the "first 24 hours only" note when it applies. No shaded bars and no key.
+   More cases: the Paycor race (rain from setup through teardown), missing lightning, gusts 1 mph over a 30 mph limit,
+   an overnight slot.
+   Every case: exactly two pages, nothing clipped, no text under 7.5 pt, and nothing that needs color or shade to read.
    Usage: node tools/event-print-check.js [out-dir] */
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { execFileSync } = require('node:child_process'), { chromium } = require('playwright');
@@ -15,8 +21,12 @@ const D = '2026-11-26', venue = { name: 'Riverfront park (synthetic), Cincinnati
 const E = (o, g = 25) => '?e=' + encodeURIComponent(JSON.stringify({ v: venue, z: 'America/New_York', ...(g ? { g } : {}), ...o }));
 const wedding = { n: 'Garden wedding', t: { start: `${D}T13:00`, end: `${D}T22:00` }, s: [['Vendor setup', `${D}T13:00`, `${D}T15:00`], ['Outdoor ceremony', `${D}T16:00`, `${D}T16:30`, { m: 1 }], ['Reception', `${D}T17:00`, `${D}T22:00`]] };
 const fest = { n: 'Riverside weekend festival', t: { start: '2026-11-27T17:00', end: '2026-11-29T18:00' }, s: [['Friday set', '2026-11-27T17:00', '2026-11-27T23:00'], ['Main day', '2026-11-28T10:00', '2026-11-28T23:00', { m: 1 }], ['Closing day', '2026-11-29T10:00', '2026-11-29T18:00']] };
-const SL = 'event-slots-data.js', TG = 'event-thanksgiving-replay.js', C1 = '2026-11-25T14:00:00Z', C2 = '2026-11-25T19:30:00Z';
+const SL = 'event-slots-data.js', TG = 'event-thanksgiving-replay.js', OL = 'event-outlook-data.js', C1 = '2026-11-25T14:00:00Z', C2 = '2026-11-25T19:30:00Z';
 const CASES = [
+  { name: 'Paycor race', q: '?cov=full', fx: OL, clock: C2, paycor: true },
+  { name: 'missing lightning', q: E(wedding) + '&wx=ceremony&meta=a&nolight', fx: SL, clock: C1, nolight: true },
+  { name: 'gusts just over the limit', q: E(wedding, 30) + '&wx=sunny-wind&meta=a', fx: SL, clock: C1, wind: 'your 30 mph limit' },
+  { name: 'overnight slot', q: E({ n: 'Night market', t: { start: `${D}T21:00`, end: '2026-11-27T03:00' }, s: [['Night market', `${D}T21:00`, '2026-11-27T03:00']] }) + '&wx=night&meta=a', fx: SL, clock: C1, overnight: true },
   { name: 'stadium with gates', q: '', fx: TG, clock: C2, gates: true, limit: true },
   { name: 'wedding with a gap', q: E(wedding, 30) + '&wx=gap&meta=a', fx: SL, clock: C1, limit: '30 mph limit' }, // the venue's own limit
   { name: 'multi-day, Saturday', q: E(fest) + '&wx=festival&meta=a&day=2026-11-28', fx: SL, clock: C1, limit: true },
@@ -55,7 +65,12 @@ const lum = (rgb) => { const m = String(rgb).match(/[\d.]+/g); if (!m) return nu
           overRight: (() => { const pg = pv.querySelector('.pv-page').getBoundingClientRect(); return [...pv.querySelectorAll('.pv-page *')].filter((e) => e.offsetParent && e.getBoundingClientRect().width && e.getBoundingClientRect().right > pg.right + 0.5).map((e) => (e.className || e.tagName) + ' +' + (e.getBoundingClientRect().right - pg.right).toFixed(1) + 'px').slice(0, 4); })(),
           issuedLines: (() => { const e = pv.querySelector('.pv-p1 .pv-iss'); if (!e) return 0; const tops = []; const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { const r = document.createRange(); r.selectNodeContents(n); for (const x of r.getClientRects()) if (x.width) tops.push(x.top + x.height / 2); } return tops.sort((a, b) => a - b).filter((t, i, a) => !i || t - a[i - 1] > 3).length; })(),
           venueText: (pv.querySelector('.pv-p1 .pv-venue') || {}).textContent || '', schedCells: pv.querySelectorAll('.pv-p1 .pv-sched [data-slot], .pv-p1 .pv-sched td, .pv-p1 .pv-sched li').length,
-          watch: p2 && p2.querySelector('[data-watchbox]') ? p2.querySelector('[data-watchbox]').innerText.replace(/\s+/g, ' ') : '', clipped, fit: pv.dataset.fit || '' }; });
+          watch: p2 && p2.querySelector('[data-watchbox]') ? p2.querySelector('[data-watchbox]').innerText.replace(/\s+/g, ' ') : '', clipped, fit: pv.dataset.fit || '',
+          wl: p2 ? [...p2.querySelectorAll('.pv-wlist li')].map((e) => ({ key: e.dataset.key, text: e.innerText.replace(/\s+/g, ' ').trim() })) : [],
+          flagged: p2 ? [...p2.querySelectorAll('.pv-hours tr[data-watch]')].map((tr) => /\bwatch\b|Reaches \d+ mph/i.test(tr.innerText)) : [],
+          phaseNames: [...pv.querySelectorAll('.pv-p1 .pv-sched li b')].map((e) => e.textContent.trim()),
+          lowerNd: p2 ? [...p2.querySelectorAll('.pv-nd')].filter((e) => e.textContent !== 'No data').length : 0,
+          lightCol: p2 ? [...p2.querySelectorAll('.pv-hours tbody tr')].map((tr) => tr.lastElementChild.textContent.trim()) : [] }; });
       const pdfPath = path.join(out, c.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase() + '.pdf'), pdf = await p.pdf({ path: pdfPath, preferCSSPageSize: true, printBackground: true });
       const pages = (pdf.toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length;
       check(pages === 2 && !errors.length, `${L} exactly two US Letter pages (${pages}; fit ${d.fit}), no script errors ${errors.join('; ')}`);
@@ -72,20 +87,29 @@ const lum = (rgb) => { const m = String(rgb).match(/[\d.]+/g); if (!m) return nu
       if (c.gates) check(/Gates\s*6:30–9 AM/.test(d.p1), `${L} the schedule shows the gates window`);
       if (c.missing) check(/Missing guidance:/.test(d.p1) && /9–11 AM/.test(d.p1), `${L} page 1 names the missing 9–11 AM hours`);
       check(!/pending Check again/.test(d.p1) && !/\. no weather change/.test(d.p1), `${L} page 1 sentences end and begin cleanly`);
-      /* page 2: the hourly outlook */
-      check(d.chart && d.chartBeforeTable && ['schedule', 'rain', 'wind', 'lightning'].every((k) => d.rows.includes(k)), `${L} page 2 opens with the hourly outlook bars (schedule, rain, gusts, lightning) above the table (${d.rows.join(', ')})`);
-      check(d.key.length === 3 && /Needs attention/.test(d.key[0]) && /Forecast/.test(d.key[1]) && /No data \(not zero\)/.test(d.key[2]), `${L} a three-item key (${d.key.join(' | ')})`);
-      check(d.limitLine, `${L} the venue gust-limit line is drawn on the gusts bars (every event carries a limit: the venue's own or the 25 mph standard)`);
-      if (typeof c.limit === 'string') check(d.limitText.includes(c.limit) && d.limitDefault === /default/.test(c.limit) && (/default/.test(c.limit) || !/default/.test(d.limitText)),
-        `${L} the gusts line reads "${c.limit}" (a saved venue limit is shown as is; the 25 mph fallback is labeled as the default, not as venue policy): "${d.limitText}"`);
-      /* timeline labels: none overlap and none run off the axis (the first two used to collide on a multi-day printout) */
-      const ov = d.axis.filter((a, i) => i && a.l < d.axis[i - 1].r + 2).map((a, i) => `"${d.axis[i].t}" / "${a.t}"`);
-      check(d.axis.length >= 2 && !ov.length && d.axis.every((a) => a.l >= -1 && a.r <= a.w + 1), `${L} timeline labels are readable: no overlaps or overruns (${d.axis.map((a) => a.t).join(' · ')}) ${ov.join(', ')}`);
-      check(d.watch.length > 0 && d.watch.length <= 420, `${L} the callouts under the bars stay short (${d.watch.length} characters)`);
+      /* page 2, from the PDF's own text: "When to watch", then the titled table; no bars and no key */
+      const t2 = execFileSync('pdftotext', ['-layout', '-f', '2', '-l', '2', pdfPath, '-'], { encoding: 'utf8' }), at2 = (re) => { const m = t2.search(re); return m < 0 ? Infinity : m; };
+      check(at2(/When to watch/) < at2(/Hour by hour/) && at2(/Hour by hour/) < at2(/Local time/) && !/Needs attention|Dark bars|Hourly outlook|No data \(not zero\)/.test(t2),
+        `${L} PDF page 2 reads "When to watch", then "Hour by hour" and the table; no shaded-bar chart or key`);
+      /* each concern says what, when (a local time window) and which part of the event, in a short plain sentence */
+      const WIN = /\d(:\d\d)?( [AP]M)?–(\w{3} )?\d{1,2}(:\d\d)? [AP]M/, hz = d.wl.filter((l) => ['official', 'none', 'nolightning', 'winter'].indexOf(l.key) < 0);
+      const named = (t) => d.phaseNames.some((n) => t.toLowerCase().includes(n.toLowerCase()));
+      check(hz.length <= 3 && hz.every((l) => WIN.test(l.text) || /exact time is uncertain/.test(l.text)) && hz.every((l) => named(l.text)) && hz.every((l) => l.text.length <= 140),
+        `${L} each concern names the time window and the part of the event in one short line (${hz.map((l) => l.text).join(' | ') || 'none'})`);
+      check(hz.every((l) => t2.replace(/\s+/g, ' ').includes(l.text.slice(0, 40))), `${L} the concern lines are in the PDF text as printed`);
+      if (!hz.length) check(d.wl.some((l) => l.key === 'none' && /no weather concern/i.test(l.text)) || c.warn, `${L} a quiet event says so in one line`);
+      check((t2.match(/in the heaviest hour/g) || []).length <= 1 && (t2.match(/over (the event|your slots)/g) || []).length <= 1, `${L} the rain amount and the heaviest hour are stated once`);
+      /* grayscale: every flagged hour carries a word, and a missing value is written out */
+      check(d.flagged.every(Boolean) && d.lowerNd === 0, `${L} every flagged hour carries a text cue (${d.flagged.length} rows) and missing values read "No data"`);
+      if (c.warn) check(d.wl[0] && d.wl[0].key === 'official' && /^Official alert · Flash Flood Warning in effect until \d{1,2}(:\d\d)? [AP]M \w{3}\./.test(d.wl[0].text), `${L} page 2 leads with the official warning, in its own words (${d.wl[0] && d.wl[0].text})`);
+      else check(!d.wl.some((l) => l.key === 'official'), `${L} no official-alert line without an alert in effect`);
+      if (c.paycor) check(/^Rain · Likely from setup through teardown, 5 AM–12 PM\./.test((d.wl[0] || {}).text || '') && /Rain: about 0\.21 in\. over the event/.test(t2), `${L} rain timing and teardown read without a legend (${(d.wl[0] || {}).text})`);
+      if (c.nolight) check(d.wl.some((l) => l.key === 'nolightning' && l.text === 'Lightning forecast unavailable for these hours.') && d.lightCol.every((t) => t === 'No data'), `${L} "Lightning forecast unavailable" once in the summary; the lightning column reads "No data"`);
+      if (c.wind) check(d.wl.some((l) => l.key === 'wind' && l.text.includes(c.wind) && /up to 31 mph/.test(l.text)), `${L} the gust line names ${c.wind} and the peak (${(d.wl.find((l) => l.key === 'wind') || {}).text})`);
+      if (c.overnight) check(d.wl.some((l) => l.key === 'wind' && /9 PM–Fri 2 AM/.test(l.text) && /Night market/.test(l.text)), `${L} an overnight window names both days' times and the slot (${(d.wl.find((l) => l.key === 'wind') || {}).text})`);
+      if (typeof c.limit === 'string' && d.wl.some((l) => l.key === 'wind')) check(d.wl.find((l) => l.key === 'wind').text.includes(c.limit.replace(' limit', '')), `${L} the gust line keeps the ${c.limit}`);
+      check(d.watch.length > 0 && d.watch.length <= 520, `${L} "When to watch" stays short (${d.watch.length} characters)`);
       if (c.first24) check(/First 24 hours only \(24 of 50\)/.test(d.p2), `${L} the "first 24 hours only" coverage note is kept`);
-      /* grayscale: "needs attention", "forecast" and the empty track are three clearly different grays */
-      const [h, v, t] = [lum(d.hitBg), lum(d.valBg), lum(d.trackBg)];
-      check(h != null && v != null && t != null && v - h > 60 && t - v > 60, `${L} grayscale: attention, forecast and empty track differ in brightness (${Math.round(h)}, ${Math.round(v)}, ${Math.round(t)})`);
       try { execFileSync('pdftoppm', ['-r', '60', '-gray', '-png', pdfPath, pdfPath.replace(/\.pdf$/, '-gray')]); } catch { /* images are a convenience */ }
       await ctx.close();
     }

@@ -1304,3 +1304,20 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
   .pv .pv-footer > span:last-child { grid-column: 2; grid-row: 1; }
   .pv .pv-footer .pv-policy { grid-column: 1 / -1; grid-row: 2; text-align: left; font-size: 8pt; color: var(--ed-muted); }
 }
+/* printout page 2 (owner review 7600633763): a plain-text "When to watch" block instead of the shaded hourly bars, then
+   one titled hour-by-hour table with prominent column heads. Every cue is a word ("Watch", "No data"), so a grayscale
+   copy reads without a key; no text is set smaller to fit. */
+.pv-when2 { margin: 4px 0 8px; break-inside: avoid; }
+.pv-when2 .pv-wlist { margin: 2px 0 0; padding-left: 16px; font-size: 11pt; line-height: 1.35; }
+.pv-when2 .pv-wlist li { margin: 2px 0; }
+.pv-when2 .pv-amounts { margin: 4px 0 0; font-size: 10pt; }
+.pv-hours td .pv-cue { font-weight: 700; font-size: 8pt; letter-spacing: .02em; text-transform: uppercase; white-space: nowrap; }
+@media print {
+  .pv .pv-when2 { margin: 3pt 0 6pt; border-left: .75pt solid var(--ed-ink, #222); padding: 0 0 0 8pt; }
+  .pv .pv-when2 > .pv-section { margin: 0 0 2pt; }
+  .pv .pv-when2 .pv-wlist { font-size: 10.5pt; } .pv .pv-dense .pv-when2 .pv-wlist, .pv .pv-dense .pv-when2 .pv-amounts { font-size: 9.5pt; }
+  .pv .pv-table-h { margin: 6pt 0 2pt; }
+  .pv .pv-t.pv-hours th { font-size: 9pt; }
+  .pv .pv-nd { font-style: normal; }
+  .pv :is(.pv-fit2, .pv-fit3) .pv-when2 { margin: 2pt 0 4pt; } .pv .pv-fit3 .pv-when2 .pv-wlist li { margin: 0; }
+}
