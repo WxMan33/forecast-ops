@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-/* Ask Forecast Ops (assets/event-ask.js) in the Event Manager briefing, at 375 × 667 and on desktop. Weather is SYNTHETIC
+/* Ask helper, Neil inside the panel (assets/event-ask.js) in the Event Manager briefing, at 375 × 667 and on desktop. Weather is SYNTHETIC
    (tests/fixtures/event-slots-data.js) run through the real engines; schedules are invented. Not a forecast.
    Cases: a stadium with gates; a single-window reception; a wedding with rain during the ceremony; the same wedding with
    rain only in the gap before it; a multi-day festival whose Sunday has no guidance yet; a sunny event with gusts above
-   the venue limit and an active warning. Also: the closed helper leaves the warning and Next check where they are,
+   the venue limit and an active warning (also asked what to watch, and greeted). Also: the closed helper leaves the warning and Next check where they are,
    keyboard use, and a new day clears the old answer.
    Usage: node tools/event-ask-check.js [out-dir] */
 'use strict';
@@ -35,8 +35,10 @@ async function ask(p, q) {
 }
 /* a phone capture of the answer as a planner sees it: the page scrolled so the question sits just under the sticky header */
 const capture = async (p, file) => { await p.evaluate(() => { const q = document.querySelector('#askHelper .ask-answer'), head = document.querySelector('.bx-top, header'); const h = head ? head.getBoundingClientRect().height : 120; window.scrollTo(0, q.getBoundingClientRect().top + scrollY - h - 16); }); await p.waitForTimeout(150); await p.screenshot({ path: file }); };
-const layout = (p) => p.evaluate(() => { const dd = [...document.querySelectorAll('#keys dd')].pop(), al = document.querySelector('.bx-alert'), h = document.getElementById('askHelper'), r = (e) => e && Math.round(e.getBoundingClientRect().bottom);
-  const a = { next: r(dd), alert: r(al), helperTop: Math.round(h.getBoundingClientRect().top), vh: innerHeight, hs: document.documentElement.scrollWidth > innerWidth + 1 };
+const layout = (p) => p.evaluate(() => { const dd = document.querySelector('#keys dd.ev-next') || [...document.querySelectorAll('#keys dd')].pop(), al = document.querySelector('.bx-alert'), h = document.getElementById('askHelper'), r = (e) => e && Math.round(e.getBoundingClientRect().bottom);
+  /* the floating launcher: does it cover any text of the warning or of the Next check row? */
+  const bb = h.querySelector('.ask-open').getBoundingClientRect(), hit = (e) => { if (!e) return false; const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { if (!n.textContent.trim()) continue; const rg = document.createRange(); rg.selectNodeContents(n); for (const q of rg.getClientRects()) if (q.right > bb.left && q.left < bb.right && q.bottom > bb.top && q.top < bb.bottom) return true; } return false; };
+  const a = { next: r(dd), alert: r(al), covers: hit(dd) || hit(dd && dd.previousElementSibling) || hit(al), fixed: getComputedStyle(h).position === 'fixed', vh: innerHeight, hs: document.documentElement.scrollWidth > innerWidth + 1 };
   h.style.display = 'none'; const b = { next: r(dd), alert: r(al) }; h.style.display = ''; return { ...a, nextWithout: b.next, alertWithout: b.alert }; });
 (async () => {
   const browser = await chromium.launch(), srv = await serve();
@@ -46,9 +48,42 @@ const layout = (p) => p.evaluate(() => { const dd = [...document.querySelectorAl
     for (const [dev, device] of [['phone', PHONE], ['desktop', DESK]]) {
       /* the closed helper: below the callouts; the warning and Next check sit exactly where they would without it */
       { const { ctx, p, errors } = await open(browser, srv, { query: stadium + '&wx=ceremony&meta=a&alerts=warn&thunder=1', device }), L = await layout(p);
-        check(L.next === L.nextWithout && L.alert === L.alertWithout && L.helperTop >= L.next && !L.hs && !errors.length, `${dev} closed helper: warning (${L.alert} px) and Next check (${L.next} px) unchanged with or without it; helper starts below at ${L.helperTop} px`);
-        const closed = await p.evaluate(() => { const b = document.querySelector('#askHelper .ask-open'); return { label: b.innerText.trim(), expanded: b.getAttribute('aria-expanded'), panel: document.getElementById('askPanel').hidden, mascot: !!b.querySelector('svg.ask-mascot'), anim: getComputedStyle(b.querySelector('svg')).animationName }; });
-        check(closed.label === 'Ask Forecast Ops' && closed.expanded === 'false' && closed.panel && closed.mascot && closed.anim === 'none', `${dev} closed helper: a still mascot and a visible "Ask Forecast Ops" button; the panel stays shut until tapped`);
+        check(L.next === L.nextWithout && L.alert === L.alertWithout && L.fixed && !L.covers && !L.hs && !errors.length, `${dev} closed helper: it floats (fixed) and never moves or covers the warning (${L.alert} px) or Next check (${L.next} px)`);
+        const closed = await p.evaluate(() => { const b = document.querySelector('#askHelper .ask-open'); const r = b.getBoundingClientRect(); return { label: b.innerText.trim(), name: b.getAttribute('aria-label'), title: b.title, qs: (b.textContent.match(/\?/g) || []).length, w: Math.round(r.width), h: Math.round(r.height), neil: /neil/i.test(b.outerHTML + document.getElementById('askHelper').getAttribute('aria-label')), expanded: b.getAttribute('aria-expanded'), panel: document.getElementById('askPanel').hidden, mascot: !!b.querySelector('svg.ask-mascot'), anim: getComputedStyle(b.querySelector('svg')).animationName }; });
+        check(closed.label === '?' && closed.qs === 1 && closed.name === 'Ask about this event\'s weather' && closed.title === closed.name && !closed.neil && closed.w >= 44 && closed.h >= 44 && closed.expanded === 'false' && closed.panel && closed.mascot && closed.anim === 'none', `${dev} closed helper: the still cloud with one "?" (${closed.qs}), named and titled "${closed.name}", no "Neil" outside the panel, ${closed.w}×${closed.h} px; the panel stays shut until tapped (${closed.label})`);
+        /* both launchers while enabled; Esc returns focus to the one used; the bottom launcher stays put while scrolling */
+        check(await p.locator('#askTop').isVisible() && (await p.locator('#askTop').innerText()).trim() === 'Ask' && await p.locator('#askTop').getAttribute('aria-label') === 'Ask about this event\'s weather' && await p.locator('#askTop').getAttribute('title') === 'Ask about this event\'s weather', `${dev} "Ask" is visible in the toolbar while enabled, named and titled "Ask about this event's weather"`);
+        await p.click('#askTop'); check(await p.evaluate(() => /Neil/.test(document.querySelector('#askPanel .ask-who').innerText) && /^Hi, I.m Neil\./.test(document.querySelector('#askPanel .ask-intro').innerText.trim())), `${dev} the opened panel introduces Neil by name ("Hi, I'm Neil.")`); await p.keyboard.press('Escape');
+        await p.click('#askTop');
+        check(await p.locator('#askPanel').isVisible() && await p.locator('#askTop').getAttribute('aria-expanded') === 'true', `${dev} top launcher opens the panel`);
+        await p.keyboard.press('Escape');
+        check(await p.evaluate(() => document.activeElement.id === 'askTop' && document.getElementById('askPanel').hidden), `${dev} Esc closes the panel and returns focus to the top launcher`);
+        await p.click('#askHelper .ask-open'); await p.keyboard.press('Escape');
+        check(await p.evaluate(() => document.activeElement === document.querySelector('#askHelper .ask-open')), `${dev} Esc returns focus to the bottom launcher when it opened the panel`);
+        const floating = '#askHelper .ask-open', beforeScroll = await p.locator(floating).boundingBox();
+        await p.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' })); await p.waitForTimeout(100);
+        const afterScroll = await p.locator(floating).boundingBox();
+        check(beforeScroll && afterScroll && Math.abs(beforeScroll.y - afterScroll.y) < 1, `${dev} bottom launcher stays in place while scrolling (${beforeScroll && Math.round(beforeScroll.y)} -> ${afterScroll && Math.round(afterScroll.y)} px)`);
+        /* scrolled to the bottom: the launcher sits over no text, link, button or field of the page */
+        const under = await p.evaluate(() => { const bb = document.querySelector('#askHelper .ask-open').getBoundingClientRect(), hits = [];
+          const over = (q) => q.right > bb.left && q.left < bb.right && q.bottom > bb.top && q.top < bb.bottom;
+          const shut = (e) => { const d = e.closest('details:not([open])'); return !!d && !e.closest('summary'); }; // a closed section's content still reports layout boxes
+          const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { if (!n.textContent.trim() || n.parentElement.closest('#askHelper') || shut(n.parentElement)) continue; const st = getComputedStyle(n.parentElement); if (st.visibility === 'hidden') continue; const rg = document.createRange(); rg.selectNodeContents(n); for (const q of rg.getClientRects()) if (q.width && over(q)) { hits.push(n.textContent.trim().slice(0, 30)); break; } }
+          for (const e of document.querySelectorAll('a, button, input, select, textarea, summary')) { if (e.closest('#askHelper') || !e.offsetParent || shut(e)) continue; const q = e.getBoundingClientRect(); if (q.width && over(q)) hits.push('<' + e.tagName.toLowerCase() + '> ' + (e.innerText || e.value || '').trim().slice(0, 20)); }
+          return hits; });
+        check(!under.length, `${dev} scrolled to the bottom, the floating launcher covers no content or controls${under.length ? ': ' + under.join(' | ') : ''}`);
+        await p.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+        /* off switch: Settings -> Turn off helper; remembered across a reload; the toolbar reads "Enable helper" and brings both back */
+        await p.click('#askHelper .ask-open'); await p.click('#askHelper .ask-gear'); await p.click('#askHelper .ask-hide');
+        const offNow = await p.evaluate(() => ({ gone: getComputedStyle(document.getElementById('askHelper')).display === 'none', panel: document.getElementById('askPanel').hidden, top: document.getElementById('askTop').innerText.trim(), focus: document.activeElement.id }));
+        await p.reload(); await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 25000 }); await p.waitForTimeout(300);
+        const offReload = await p.evaluate(() => ({ gone: getComputedStyle(document.getElementById('askHelper')).display === 'none', top: document.getElementById('askTop').innerText.trim() }));
+        await p.click('#askTop'); await p.waitForTimeout(100);
+        const back = await p.evaluate(() => ({ shown: getComputedStyle(document.getElementById('askHelper')).display !== 'none', open: !document.getElementById('askPanel').hidden, top: document.getElementById('askTop').innerText.trim() }));
+        await p.keyboard.press('Escape'); await p.reload(); await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 25000 }); await p.waitForTimeout(300);
+        const onReload = await p.evaluate(() => getComputedStyle(document.getElementById('askHelper')).display !== 'none' && document.getElementById('askTop').innerText.trim() === 'Ask');
+        check(offNow.gone && offNow.panel && offNow.top === 'Enable helper' && offNow.focus === 'askTop' && offReload.gone && offReload.top === 'Enable helper' && back.shown && back.open && back.top === 'Ask' && onReload,
+          `${dev} Turn off helper removes the launcher and closes the panel (focus to toolbar), stays off after a reload with "Enable helper" in the toolbar; Enable restores both and opens the panel; stays on after a reload`);
         if (dev === 'phone') await p.screenshot({ path: path.join(out, 'phone-closed.png') });
         /* keyboard: focus the button, Enter opens and focuses the field, Enter asks */
         await p.focus('#askHelper .ask-open'); await p.keyboard.press('Enter'); await p.waitForTimeout(100);
@@ -107,6 +142,7 @@ const layout = (p) => p.evaluate(() => { const dd = [...document.querySelectorAl
       { const fest = E({ n: 'Riverside weekend festival', t: { start: '2026-11-27T17:00', end: '2026-11-29T18:00' }, s: [['Friday set', '2026-11-27T17:00', '2026-11-27T23:00'], ['Main day', '2026-11-28T10:00', '2026-11-28T23:00', { m: 1 }], ['Closing day', '2026-11-29T10:00', '2026-11-29T18:00']] });
         const { ctx, p } = await open(browser, srv, { query: fest + '&wx=festival&meta=a&day=2026-11-28', device });
         const sat = await ask(p, 'When will rain likely arrive?');
+        await p.click('#askHelper .ask-x'); // the helper floats over the page (a bottom sheet on a phone): close it before picking a day
         await p.click('#dayPick [data-day="2026-11-29"]'); await p.waitForFunction(() => document.body.dataset.day === '2026-11-29' && document.body.dataset.loaded, null, { timeout: 25000 }); await p.waitForTimeout(500);
         const cleared = await p.evaluate(() => document.querySelector('#askHelper .ask-answer').innerText.trim());
         const sun = await ask(p, 'How much rain during the event?'), move = await ask(p, 'Should we move indoors?');
@@ -125,9 +161,37 @@ const layout = (p) => p.evaluate(() => { const dd = [...document.querySelectorAl
         check(/follow your venue.s weather policy, live lightning detection and NWS warnings/.test(s.text) && /can.t give an all-clear/.test(s.text), `${dev} safety question: points to the venue policy and live monitoring, no all-clear`);
         const noLightning = await ask(p, 'Could there be lightning?');
         check(noLightning.warnFirst && /No NWS thunder probabilities are available/.test(noLightning.text) && !/0%/.test(noLightning.text), `${dev} no NWS thunder grid: missing probabilities do not read as zero`);
+        const pr = await ask(p, 'What should I watch?');
+        if (dev === 'phone') await capture(p, path.join(out, 'phone-answer-priorities.png'));
+        check(pr.kind === 'priorities' && pr.warnFirst && /First thing I.d watch: Wind during Street fair\. Peak gust near 31 mph\. Next weather check: /.test(pr.text) && pr.links.includes('#secPhases') && pr.links.includes('#keys'), `${dev} what to watch: the warning first, then the briefing's top concern (${pr.text.slice(0, 220)})`);
+        const hi = await ask(p, 'Hey Neil!');
+        check(hi.kind === 'greeting' && hi.warnFirst && /Hi, I.m Neil! I.ve got your event brief\./.test(hi.text), `${dev} greeting: short and friendly, introduces Neil, the warning still above it`);
+        const nm = await ask(p, "What's your name?");
+        check(nm.kind === 'name' && nm.warnFirst && /Follow it first\..* I.m Neil, your event weather helper\. I answer from this briefing.s forecast and schedule\.$/.test(nm.text), `${dev} asked its name, the helper answers Neil (warning still above it): ${nm.text.slice(-86)}`);
         const f = await ask(p, 'What should I wear?');
-        check(f.kind === 'fallback' && /Try one of the examples/.test(f.text), `${dev} out-of-scope question: suggests what it can answer`); await ctx.close(); }
+        check(f.kind === 'fallback' && /Try one of the examples/.test(f.text) && (await p.evaluate(() => (document.querySelector('#askHelper .ask-chip') || {}).textContent)) === 'What should I watch?', `${dev} out-of-scope question: suggests what it can answer, starting with what to watch`); await ctx.close(); }
     }
+    /* the toolbar entry's place: on a phone, Ask (Enable helper when off) sits in the second header row beside Copy
+       link, so the header keeps its height and the warning does not move (each compared with the same page with the
+       entry removed); its tap target is 44 px tall; the venue field still shows the venue, cut with an ellipsis. On a
+       desktop it stays in the first toolbar row. Long event and venue names, an active warning. */
+    { const long = E({ n: 'Riverfront stadium homecoming weekend show and fireworks', v: { name: 'Grand Riverside Botanical Conservatory & Lakeside Pavilion (synthetic), Cincinnati, OH', lat: 39.1, lon: -84.5 }, t: { setup: `${D}T12:00`, gates: `${D}T16:30`, start: `${D}T17:00`, end: `${D}T22:00` } }) + '&wx=ceremony&meta=a&alerts=warn&thunder=1';
+      const place = (p) => p.evaluate(() => { const h = document.querySelector('.bx-head'), a = document.getElementById('askTop'), al = document.querySelector('.bx-alert'), cp = document.querySelector('.bx-ppcopy'), pr = document.getElementById('printTop'), inp = document.querySelector('.bx-pp input');
+        const r = a.getBoundingClientRect(), x = r.left + r.width / 2; let tapH = 0; for (let y = r.top - 20; y < r.bottom + 20; y += 1) if (a.contains(document.elementFromPoint(x, y + 0.5))) tapH++;
+        const m = { head: Math.round(h.getBoundingClientRect().height), alert: Math.round(al.getBoundingClientRect().top), label: a.innerText.trim(), visible: !!a.offsetParent, beside: cp ? Math.abs(cp.getBoundingClientRect().top + cp.getBoundingClientRect().height / 2 - (r.top + r.height / 2)) < 3 : false,
+          firstRow: Math.abs(pr.getBoundingClientRect().top + pr.getBoundingClientRect().height / 2 - (r.top + r.height / 2)) < 3, tapH, tap: tapH >= 44, right: r.right <= innerWidth, hs: document.documentElement.scrollWidth > innerWidth + 1,
+          venue: inp.placeholder, whole: (() => { const sp = a.querySelector('span'); return sp.scrollWidth <= sp.clientWidth + 1; })(), name: a.getAttribute('aria-label'), ellipsis: getComputedStyle(inp).textOverflow === 'ellipsis', venueW: Math.round(inp.getBoundingClientRect().width) };
+        a.style.display = 'none'; m.headWithout = Math.round(h.getBoundingClientRect().height); m.alertWithout = Math.round(al.getBoundingClientRect().top); a.style.display = ''; return m; });
+      for (const w of [320, 375]) { const { ctx, p, errors } = await open(browser, srv, { query: long, device: { viewport: { width: w, height: 700 }, deviceScaleFactor: 1 } });
+        const on = await place(p);
+        await p.click('#askTop'); await p.click('#askHelper .ask-gear'); await p.click('#askHelper .ask-hide'); await p.waitForTimeout(100);
+        const offM = await place(p);
+        for (const [st, m, lab, nm] of [['on', on, 'Ask', 'Ask about this event\'s weather'], ['off', offM, 'Enable helper', 'Enable helper']])
+          check(m.visible && m.label === lab && m.whole && m.name === nm && m.beside && m.head === m.headWithout && m.alert === m.alertWithout && m.tap && m.right && !m.hs && /^Grand Riverside Botanical Conservatory/.test(m.venue) && m.ellipsis && m.venueW >= 90 && !errors.length,
+            `${w} px, helper ${st}: "${m.label}" (whole, not cut short: ${m.whole}; named "${m.name}") sits beside Copy link (${m.beside}); header ${m.head} px and warning at ${m.alert} px, the same as without it (${m.headWithout}, ${m.alertWithout}); tap target ${m.tapH} px; venue field ${m.venueW} px with an ellipsis ("${m.venue.slice(0, 24)}…")`);
+        await ctx.close(); }
+      { const { ctx, p } = await open(browser, srv, { query: long, device: DESK }); const m = await place(p);
+        check(m.visible && m.label === 'Ask' && m.firstRow && !m.hs, `desktop: Ask stays in the first toolbar row`); await ctx.close(); } }
   } catch (e) { console.log('FAIL ' + (e.stack || e)); failed++; }
   await browser.close(); srv.s.close();
   console.log(failed ? `${failed} ask checks failed` : 'all ask checks passed'); process.exit(failed ? 1 : 0);

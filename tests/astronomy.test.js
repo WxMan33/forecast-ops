@@ -11,6 +11,11 @@ eq(K.issDay(f,'2026-11-06',at).next.date,'2026-11-08','quiet date links to the n
 eq(K.issDay(f,'2026-11-04',at).next.date,'2026-11-05','expired morning pass does not hide the next upcoming pass');
 eq(K.issDay(f,'2026-11-06',at).passes.length,0,'quiet listed date');
 eq(K.issDay(f,'2026-11-25',at).status,'outside','outside horizon never means no passes');
+const beforeSchedule=K.issDay(f,'2026-11-02',at);
+eq(beforeSchedule.status,'outside','the selected date remains outside the table');
+eq(beforeSchedule.passes,[],'a nearby listed pass is never shown as a pass for the selected date');
+eq(beforeSchedule.next.date,'2026-11-05','an adjacent day still links to the next future NASA entry');
+ok(beforeSchedule.upcoming.every(p=>p.date>'2026-11-02'&&p.date<'2026-11-09'),'the upcoming list stays within the selected date window');
 eq(K.issDay(f,'2026-11-05',at+4*86400000).status,'stale','stale schedule suppressed');
 eq(K.issDay(null,'2026-11-05',at).status,'unavailable','fetch failure not treated as clear');
 eq(K.issDay({...f,retrievedAt:'2027-01-01T00:00Z'},'2026-11-05',at).status,'unavailable','future-dated retrieval rejected');
@@ -30,6 +35,7 @@ eq(K.skyDay(c,'2026-11-04').events[0].id,'sta2026','selected-night meteor entry'
 eq(K.skyDay(c,'2026-11-08').events.length,0,'no invented special event');
 eq(K.skyDay(c,'2027-03-01').reviewed,false,'unreviewed is not an empty complete calendar');
 eq(K.skyDay(c,'2026-11-15').events[0].id,'planets2026','planet entry follows date selector');
+eq(K.skyDay(c,'2026-12-08').upcoming[0].id,'geminids2026','December dates show the next reviewed highlight');
 const before=P.parse(html.replace('Tue Nov 03, 5:12 AM','Sat Oct 31, 6:00 AM'),at).passes[0];
 eq(before.start,'2026-10-31T10:00:00.000Z','daylight-time row uses EDT before the change');
 const after=P.parse(html.replace('Tue Nov 03, 5:12 AM','Sun Nov 01, 6:00 AM'),at).passes[0];

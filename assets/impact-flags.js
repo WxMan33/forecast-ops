@@ -81,10 +81,36 @@
     if (axis.length && finite(gust) && gust >= 20) out.push({ kind: 'wind', label: 'G:' + Math.floor(gust / 10) * 10 + '+', gust, sources: [], criteria: 'Upcoming blended peak hourly gust ' + gust.toFixed(0) + ' mph. The badge groups gusts into 10-mph bands starting at 20 mph; it is not an NWS wind-advisory threshold.' });
     return out;
   }
+  /* Display only (heads-up#76, Dec 8): plain-language text for the closed row under each date. The flags, their gates
+     and their labels are unchanged; this only decides what the one quiet line says. Order: NWS alerts, fog/visibility,
+     model cold, gusts. Fog and low-visibility cues merge into one item; the details keep them apart. */
+  function plain(flags) {
+    const items = [];
+    for (const f of flags) if (f.origin === 'nws') items.push({ kind: f.kind, official: true, text: f.label, flags: [f] });
+    const vis = flags.filter(f => f.kind === 'fog' && f.origin !== 'nws');
+    if (vis.length) {
+      const rows = vis.find(f => f.visibility)?.visibility || [], point = rows[0]?.site;
+      const fogHere = rows.some(v => v.site === point && v.fogTimes.length), fogAny = vis.some(f => f.signal === 'fog');
+      const lowHere = rows.some(v => v.site === point && v.lowTimes.length);
+      // The selected point's own cue always leads. Nearby fog is added after it, never in its place.
+      const text = fogHere ? 'AM fog' : lowHere ? 'Low AM visibility' : fogAny ? 'AM fog nearby' : 'Low AM visibility nearby';
+      items.push({ kind: 'fog', text, flags: vis });
+      if (!fogHere && lowHere && fogAny) { items.at(-1).title = text + ' · AM fog nearby'; items.push({ kind: 'fog', text: 'AM fog nearby', flags: vis, sameDetails: true }); }
+    }
+    for (const f of flags) if ((f.kind === 'frost' || f.kind === 'freeze') && f.origin !== 'nws') items.push({ kind: f.kind, text: f.kind === 'freeze' ? 'Freeze possible' : 'Frost possible', flags: [f] });
+    for (const f of flags) if (f.kind === 'wind' && f.origin !== 'nws') items.push({ kind: 'wind', text: finite(f.gust) ? 'Gusts ' + Math.round(f.gust) + ' mph' : 'Gusts', flags: [f] });
+    // Anything else keeps its own label rather than disappearing from the line or the details.
+    for (const f of flags) if (!items.some(i => i.flags.includes(f))) items.push({ kind: f.kind, text: f.label, flags: [f] });
+    return items;
+  }
   function mount({ O, C }) {
     const E = O.esc;
     function badges(day, flags) {
-      return flags.length ? `<div class="impact-flags">${flags.map(f => `<button type="button" class="impact-flag impact-${f.kind}${f.origin==='nws'?' impact-official':''}" data-impact-day="${E(day)}" aria-expanded="false" aria-controls="impact-${E(day)}" title="${E(f.criteria)}">${f.origin==='nws'?'<span class="impact-agency">NWS</span> ':''}<span class="impact-label">${E(f.label.split(" · ")[0])}${f.label.includes(" · ") ? `<span class="impact-sites">${E(f.label.split(" · ")[1])}</span>` : ""}</span><span class="sr"> Investigate guidance for ${E(day)}</span></button>`).join('')}</div>` : '';
+      const items = plain(flags);
+      if (!items.length) return '';
+      const said = i => (i.official ? 'NWS ' : '') + i.text;
+      const more = (k, cls) => k > 0 ? `<span class="impact-more ${cls}">+${k}</span>` : '';
+      return `<div class="impact-flags"><button type="button" class="impact-toggle" data-impact-day="${E(day)}" aria-expanded="false" aria-controls="impact-${E(day)}" aria-label="${E('Heads-up for ' + O.fmtDay(day) + ': ' + items.map(said).join(', ') + '. Show details')}"><span class="impact-line">${items.map((i, k) => `<span class="impact-item impact-${E(i.kind)}${i.official ? ' impact-official' : ''}${k === 1 ? ' impact-second' : k > 1 ? ' impact-extra' : ''}">${i.official ? '<span class="impact-agency">NWS</span> ' : ''}${E(i.text)}</span>`).join('')}</span>${more(items.length - 2, 'impact-more-wide')}${more(items.length - 1, 'impact-more-narrow')}<span class="impact-chevron" aria-hidden="true"></span></button></div>`;
     }
     function content(day, flags, names, tz, title=true) {
       if (!flags.length) return '';
@@ -102,7 +128,13 @@
         }).join('')}</div>${inactive.length ? `<p class="msg">No qualifying signal: ${inactive.map(E).join(', ')}. Coverage varies.</p>` : ''}<details class="impact-visibility-diagnostics"><summary>Full values &amp; source details</summary><p class="msg">Model grid guidance, not airport observations. Missing hours are unavailable.</p>${fullVisTable(rows)}</details></div>`;
       };
       const visibilityRows = flags.find(f => f.visibility)?.visibility;
-      return `${title?`<strong>Heads-up · ${E(O.fmtDay(day))}</strong>`:''}<p class="msg">NWS tags are official point alerts; other flags are model guidance for investigation. No flag is not an all-clear.</p>${flags.map(f => `<div class="impact-explanation"><b>${E(f.label)}</b><p>${E(f.criteria)}</p>${f.origin==='nws'?`<p><strong>${E(f.sender)}</strong> · ${E(new Date(f.start).toLocaleString('en-US',{timeZone:tz,weekday:'short',hour:'numeric',minute:'2-digit',timeZoneName:'short'}))}–${E(new Date(f.end).toLocaleString('en-US',{timeZone:tz,weekday:'short',hour:'numeric',minute:'2-digit',timeZoneName:'short'}))}</p><p>${E(f.description)}</p>`:''}${f.sources.length ? `<p>${f.sources.length} of ${f.checked} sources with at least two consecutive usable samples support the temperature screen. Partial mornings can qualify; these counts do not measure full-window coverage.</p><ul>${f.sources.map(s => `<li>${E(names[s.id] || s.id)}: ${E(times(s.times))}</li>`).join('')}</ul>` : ''}</div>`).join('')}${visibilityRows ? visTable(visibilityRows) : ''}<p class="msg">Morning flags refer to this date. Times are hourly samples; refresh to update.</p>`;
+      const heading = i => i.title ? i.title : i.official ? 'NWS ' + i.text : i.kind === 'wind' ? i.text + ' (blended peak)' : i.kind === 'frost' || i.kind === 'freeze' ? i.text + ' (model screen)' : i.text;
+      const fogSites = item => {
+        const rows = item.flags.find(f => f.visibility)?.visibility || [], name = site => site + ' · ' + (rows.find(v => v.site === site)?.siteName || site);
+        const fog = [...new Set(rows.filter(v => v.fogTimes.length).map(v => v.site))], low = [...new Set(rows.filter(v => v.lowTimes.length).map(v => v.site))].filter(x => !fog.includes(x));
+        return `${fog.length ? `<p>Fog ingredients with low visibility: ${E(fog.map(name).join('; '))}</p>` : ''}${low.length ? `<p>Low visibility, cause uncertain: ${E(low.map(name).join('; '))}</p>` : ''}`;
+      };
+      return `${title?`<strong>Heads-up · ${E(O.fmtDay(day))}</strong>`:''}<p class="msg">NWS tags are official point alerts; other flags are model guidance for investigation. No flag is not an all-clear.</p>${plain(flags).filter(item => !item.sameDetails).map(item => { const f = item.flags[0]; return `<div class="impact-explanation"><b>${E(heading(item))}</b>${item.kind === 'fog' ? fogSites(item) : ''}<p>${E(item.kind === 'wind' && finite(f.gust) ? 'Upcoming blended peak hourly gust ' + f.gust.toFixed(0) + ' mph, from the same weights and aggregation as the daily table. Not an NWS wind-advisory threshold.' : f.criteria)}</p>${f.origin==='nws'?`<p><strong>${E(f.sender)}</strong> · ${E(new Date(f.start).toLocaleString('en-US',{timeZone:tz,weekday:'short',hour:'numeric',minute:'2-digit',timeZoneName:'short'}))}–${E(new Date(f.end).toLocaleString('en-US',{timeZone:tz,weekday:'short',hour:'numeric',minute:'2-digit',timeZoneName:'short'}))}</p><p>${E(f.description)}</p>`:''}${f.sources.length ? `<p>${f.sources.length} of ${f.checked} sources with at least two consecutive usable samples support the temperature screen. Partial mornings can qualify; these counts do not measure full-window coverage.</p><ul>${f.sources.map(s => `<li>${E(names[s.id] || s.id)}: ${E(times(s.times))}</li>`).join('')}</ul>` : ''}</div>`; }).join('')}${visibilityRows ? visTable(visibilityRows) : ''}<p class="msg">Morning flags refer to this date. Times are hourly samples; refresh to update.</p>`;
     }
     function details(day,flags,names,tz,columns){return flags.length?`<tr class="impact-detail" id="impact-${E(day)}" hidden><td colspan="${columns}">${content(day,flags,names,tz)}</td></tr>`:'';}
     function wire(table) {
@@ -113,6 +145,6 @@
     }
     return { badges, details, wire, content };
   }
-  const api = { assess, consecutive, visibility, officialCold, mount };
+  const api = { assess, consecutive, visibility, officialCold, plain, mount };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.ImpactFlags = api;
 })(typeof globalThis === 'object' ? globalThis : this);
