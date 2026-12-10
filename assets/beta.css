@@ -1107,8 +1107,6 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 @media (max-width: 600px) {
   .event-planner .bx-head-in { gap: 5px; row-gap: 4px; padding-top: 3px; padding-bottom: 4px; }
   .event-planner .bx-head-in > .bx-btn { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0 10px; }
-  /* on a phone the floating buddy is the way in; the toolbar's Ask appears only after Hide (so the toolbar stays on one row) */
-  .event-planner:not(.ask-tucked) .bx-head .bx-ask { display: none !important; }
   .event-planner .bx-head .bx-ask span { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
   .event-planner .bx-head .bx-ask .bx-ico { width: 17px; height: 17px; }
   .event-planner .bx-head .bx-print span { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
@@ -1249,7 +1247,9 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .bx .ev-ask.ask-float { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: max(16px, env(safe-area-inset-bottom, 0px)); z-index: 40; margin: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
 .bx .ask-float > * { pointer-events: auto; }
 .bx .ask-float.ask-hidden { display: none; }
-.bx .ask-float .ask-open { order: 2; box-shadow: 0 6px 20px rgb(15 23 42 / .18); padding-right: 14px; font-weight: 700; }
+.bx .ask-float .ask-open { order: 2; position: relative; box-shadow: 0 6px 20px rgb(15 23 42 / .18); padding: 4px; min-width: 52px; min-height: 52px; justify-content: center; }
+.bx .ask-badge { position: absolute; top: -5px; right: -5px; width: 22px; height: 22px; border-radius: 50%; background: var(--accent, #2563eb); color: #fff; font-size: 15px; font-weight: 800; line-height: 22px; text-align: center; box-shadow: 0 0 0 2px var(--panel, #fff); }
+.bx .ask-intro { margin: 0 0 10px; line-height: 1.45; }
 .bx .ask-float .ask-panel { order: 1; margin: 0; width: min(420px, calc(100vw - 32px)); max-height: min(72vh, 640px); overflow: auto; box-shadow: 0 12px 36px rgb(15 23 42 / .22); }
 .bx .ask-head { display: flex; align-items: center; gap: 8px; margin: -2px 0 10px; }
 .bx .ask-who { display: inline-flex; align-items: center; gap: 6px; flex: 1; min-width: 0; font-size: 16px; }
@@ -1264,7 +1264,6 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 @media (max-width: 600px) {
   /* phone: a round buddy button; the panel is a bottom sheet across the screen */
   .bx .ask-float .ask-open { padding: 4px; min-width: 52px; min-height: 52px; justify-content: center; }
-  .bx .ask-float .ask-open > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .bx .ask-float.ask-on { left: 0; right: 0; bottom: 0; }
   .bx .ask-float.ask-on .ask-open { display: none; }
   .bx .ask-float .ask-panel { width: 100%; max-height: 78vh; border-radius: 14px 14px 0 0; padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)); }

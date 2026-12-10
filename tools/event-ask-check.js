@@ -49,22 +49,22 @@ const layout = (p) => p.evaluate(() => { const dd = document.querySelector('#key
       /* the closed helper: below the callouts; the warning and Next check sit exactly where they would without it */
       { const { ctx, p, errors } = await open(browser, srv, { query: stadium + '&wx=ceremony&meta=a&alerts=warn&thunder=1', device }), L = await layout(p);
         check(L.next === L.nextWithout && L.alert === L.alertWithout && L.fixed && !L.covers && !L.hs && !errors.length, `${dev} closed helper: it floats (fixed) and never moves or covers the warning (${L.alert} px) or Next check (${L.next} px)`);
-        const closed = await p.evaluate(() => { const b = document.querySelector('#askHelper .ask-open'); return { label: b.innerText.trim(), expanded: b.getAttribute('aria-expanded'), panel: document.getElementById('askPanel').hidden, mascot: !!b.querySelector('svg.ask-mascot'), anim: getComputedStyle(b.querySelector('svg')).animationName }; });
-        check(closed.label === 'Ask Neil' && closed.expanded === 'false' && closed.panel && closed.mascot && closed.anim === 'none', `${dev} closed helper: a still mascot (Neil, the default buddy) and an "Ask Neil" button; the panel stays shut until tapped (${closed.label})`);
+        const closed = await p.evaluate(() => { const b = document.querySelector('#askHelper .ask-open'); return { label: b.getAttribute('aria-label'), badge: b.querySelector('.ask-badge')?.textContent, topVisible: !!document.querySelector('#askTop')?.getClientRects().length, expanded: b.getAttribute('aria-expanded'), panel: document.getElementById('askPanel').hidden, mascot: !!b.querySelector('svg.ask-mascot'), anim: getComputedStyle(b.querySelector('svg')).animationName }; });
+        check(closed.label === "Ask about this event's weather" && closed.badge === '?' && closed.topVisible && closed.expanded === 'false' && closed.panel && closed.mascot && closed.anim === 'none', `${dev} closed helper: a still cloud with a question mark and a visible Ask toolbar button; the panel stays shut until tapped (${closed.label})`);
         /* the buddy is the planner's: pick one of five, rename it, hide it; the toolbar's Ask brings it back; all remembered here */
         { await p.click('#askHelper .ask-open'); await p.click('#askHelper .ask-gear'); const picks = await p.$$eval('#askHelper .ask-pick', (b) => b.map((x) => x.innerText.trim()));
           await p.click('#askHelper .ask-pick[data-kind="tornado"]'); await p.fill('#askName', 'Twister <b>Tess</b>'); await p.click('#askHelper .ask-x');
-          const r1 = await p.evaluate(() => ({ label: document.querySelector('#askHelper .ask-open').innerText.trim(), tag: !!document.querySelector('#askHelper b b, #askHelper .ask-open b'), top: document.querySelector('#askTop').innerText.trim() }));
+          const r1 = await p.evaluate(() => ({ intro: document.querySelector('#askHelper .ask-intro').textContent, tag: !!document.querySelector('#askHelper b b, #askHelper .ask-open b'), top: document.querySelector('#askTop span').textContent.trim() }));
           await p.reload(); await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 25000 });
-          const kept = await p.evaluate(() => document.querySelector('#askHelper .ask-open').innerText.trim());
+          const kept = await p.$eval('#askHelper .ask-intro', (el) => el.textContent);
           await p.click('#askHelper .ask-open'); await p.click('#askHelper .ask-gear'); await p.click('#askHelper .ask-hide');
-          const hidden = await p.evaluate(() => getComputedStyle(document.getElementById('askHelper')).display === 'none');
+          const hidden = await p.evaluate(() => getComputedStyle(document.getElementById('askHelper')).display === 'none' && document.querySelector('#askTop span').textContent.trim() === 'Enable helper');
           await p.click('#askTop'); await p.waitForTimeout(100);
           const back = await p.evaluate(() => ({ shown: getComputedStyle(document.getElementById('askHelper')).display !== 'none', open: !document.getElementById('askPanel').hidden }));
           await p.click('#askHelper .ask-gear'); await p.click('#askHelper .ask-reset'); await p.click('#askHelper .ask-pick[data-kind="cloud"]'); await p.click('#askHelper .ask-x');
-          const reset = await p.evaluate(() => document.querySelector('#askHelper .ask-open').innerText.trim());
-          check(picks.join(',') === 'Neil,Carl,Larry,Fran,Gus' && /^Ask Twister bTess\/b$|^Ask Twister Tess$/.test(r1.label) && !r1.tag && r1.top === 'Ask' && kept === r1.label && hidden && back.shown && back.open && reset === 'Ask Neil',
-            `${dev} buddy: five to pick (${picks.join(', ')}), renamed without markup (${r1.label}), kept after a reload, hidden, brought back by the toolbar's Ask (${r1.top}), reset to Neil`); }
+          const reset = await p.$eval('#askHelper .ask-intro', (el) => el.textContent);
+          check(picks.join(',') === 'Neil,Carl,Larry,Fran,Gus' && /^Hi, I’m Twister (?:bTess\/b|Tess)\./.test(r1.intro) && !r1.tag && r1.top === 'Ask' && kept === r1.intro && hidden && back.shown && back.open && reset.startsWith('Hi, I’m Neil.'),
+            `${dev} buddy: five to pick (${picks.join(', ')}), renamed without markup (${r1.intro}), kept after a reload, hidden, brought back by the toolbar's Ask (${r1.top}), reset to Neil`); }
         if (dev === 'phone') await p.screenshot({ path: path.join(out, 'phone-closed.png') });
         /* keyboard: focus the button, Enter opens and focuses the field, Enter asks */
         await p.focus('#askHelper .ask-open'); await p.keyboard.press('Enter'); await p.waitForTimeout(100);
