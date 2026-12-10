@@ -114,6 +114,13 @@
 .sky-event>b {font-size:14px;line-height:1.4;display:block}
 .sky-event p {margin:8px 0 10px;line-height:1.55}
 .sky-event+.sky-event {margin-top:8px}
+.sky-coming {padding:10px 12px;border:1px solid var(--line);border-inline-start:3px solid var(--accent);border-radius:8px;background:var(--raised)}
+.sky-coming h4 {margin:0 0 4px;font-size:13px}
+.sky-coming ul {margin:0;padding:0;list-style:none}
+.sky-coming li+li {border-top:1px solid var(--line)}
+.sky-coming .sky-date {width:100%;padding-inline:0}
+.sky-coming .sky-date span {color:var(--muted)}
+@media print{.sky-coming {display:none}}
 .sky-columns .iss-details {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .sky-next-pass {border-color:color-mix(in srgb,var(--accent) 45%,var(--line));background:color-mix(in srgb,var(--accent) 7%,var(--raised));padding:10px 12px;line-height:1.6}
 .sky-next-pass b {display:block}
