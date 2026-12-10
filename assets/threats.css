@@ -351,6 +351,7 @@
 /* the venue's next 7 days */
 .px-olhead { border: 1px solid var(--line); border-left: 4px solid var(--ol-c); border-radius: 8px; padding: 10px 12px; margin: 2px 0 12px; }
 .px-olhead .px-big { font-size: 18px; font-weight: 700; color: var(--text); margin: 2px 0; }
+.px-olhead[data-lead="highlights"] .px-big { font-family: var(--font-body); font-weight: 750; line-height: 1.25; letter-spacing: normal; }
 .px-olhead .px-sub { color: var(--muted); font-size: 13px; }
 .px-olalert { display: flex; flex-direction: column; border-left: 3px solid var(--ol-c); padding: 4px 8px; margin: 0 0 6px; }
 .px-olalert span { color: var(--muted); font-size: 13px; }
@@ -523,7 +524,10 @@
 .tx-toolbar .tx-sb[aria-pressed="true"] { background: var(--text); color: var(--bg); }
 .tx-toolbar .tx-lyrbtn { height: 32px; }
 .tx-toolbar .tx-lyrsum { max-width: 190px; }
-.tx-top { gap: 6px; }
+/* Keep the validity line below the toolbar so the controls cannot squeeze it into a sliver. */
+.tx-top:has(> .tx-toolbar) { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.tx-top > .tx-toolbar { min-width: 0; flex-wrap: wrap; }
+.tx-top > .tx-valid { min-width: 0; overflow-wrap: break-word; }
 /* the status spot: freshness, and the failing source by name; sources, attribution and data choices inside */
 .tx-status { border-bottom: 1px solid var(--line); font-size: 12px; }
 .tx-status > summary { list-style: none; cursor: pointer; padding: 7px 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 0 4px; align-items: baseline; }
