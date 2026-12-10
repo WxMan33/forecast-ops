@@ -37,8 +37,11 @@ async function open(browser, srv, { fixture, query = '', store = null, device = 
 }
 /* everything a planner reads on the first screen and in the schedule, as text */
 /* the official-alert card after a successful check with no active alerts (null when the page shows another state) */
-const noneCard = (p) => p.evaluate(() => { const e = document.querySelector('p[data-official=none]'); return e ? e.innerText.replace(/\s+/g, ' ').trim() : null; });
-const POINTER = /^Official alert No active official alerts for your site right now( \(checked [^)]+\))?\. This doesn’t mean no weather concern: the forecast concern is above\. Outlooks and other official products [↓→]$/i; // ↓ the threats section on this page (beta); → the Threats page for the venue (production)
+/* no watch, warning or advisory in effect: no banner, no "No active official alerts" card or Outlooks link anywhere on
+   screen; Sources and model details says the check found none */
+const quietAlerts = (p) => p.evaluate(() => ({ banner: !document.getElementById('leadUrgent').hidden || !!document.getElementById('leadUrgent').textContent.trim(), none: /No active official alerts|Outlooks and other official products/.test(document.body.innerText),
+  card: !!document.querySelector('#briefView [data-official=none]'), status: ((document.getElementById('alertsStatus') || {}).textContent || '').replace(/\s+/g, ' ').trim() }));
+const QUIET = (a) => !a.banner && !a.none && !a.card && /no watch, warning or advisory in effect at the venue/.test(a.status);
 const texts = (p) => p.evaluate(() => { const t = (s) => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, ' ').trim() : ''; }, all = (s) => { const e = document.querySelector(s); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; }; // closed details: their text too
   const dd = [...document.querySelectorAll('#keys dd')], last = dd[dd.length - 1], r = (e) => e && e.getBoundingClientRect();
   return { name: t('#evName'), when: t('#evWhen'), decision: t('#decision'), lead: t('#leadBody'), keys: t('#keys'), after: t('#leadAfter'), /* the slots and their times; each part's daylight tag is read on its own */ schedule: [...document.querySelectorAll('#schedule li')].map((li) => [...li.children].filter((c) => !c.classList.contains('ev-dl-tag')).map((c) => c.innerText.replace(/\s+/g, ' ').trim()).join(' ')).join(' '), dayTags: [...document.querySelectorAll('#schedule .ev-dl-tag')].map((e) => `${e.closest('li').querySelector('b').textContent}: ${e.textContent}`), glance: t('#evDash .evd-span'), phases: all('#phases'), dash: all('#evDash'),
@@ -86,7 +89,7 @@ const RECEPTION = [['Reception', `${D}T17:00`, `${D}T22:00`]], NIGHT = [['Night 
       console.log('   decision: ' + x.decision); console.log('   lead: ' + x.lead); console.log('   keys: ' + x.keys);
       check(/the 4 PM Outdoor ceremony/.test(x.decision), `${L} the headline names the 4 PM Outdoor ceremony (${x.decision})`);
       check(/Outdoor ceremony 4–4:30 PM/.test(x.lead), `${L} the lead lists the Outdoor ceremony and its time`);
-      { const card = await noneCard(p); check(card !== null && POINTER.test(card), `${L} with a forecast concern the official-alert card keeps its pointer to it (${card})`); }
+      { const a = await quietAlerts(p); check(QUIET(a), `${L} no alert in effect: no banner and no "none" card on screen; Sources says the check found none (${JSON.stringify(a)})`); }
       check(x.schedule === 'Vendor setup 1–3 PM Outdoor ceremony 4–4:30 PM Reception 5–10 PM', `${L} the schedule lists the three slots (${x.schedule})`);
       check(JSON.stringify(x.dayTags) === JSON.stringify(['Reception: Sunset 5:17 PM, then dark']), `${L} only the slot the sun sets in is tagged (${x.dayTags.join('; ')})`);
       check(x.glance === 'Your slots · 1–10 PM', `${L} At a glance is headed with the saved slot times, not the stadium wording (${x.glance})`);
@@ -97,9 +100,9 @@ const RECEPTION = [['Reception', `${D}T17:00`, `${D}T22:00`]], NIGHT = [['Night 
       { const all = await p.evaluate(() => document.body.textContent.replace(/\s+/g, ' '));
         const rt = await p.evaluate(() => { const m = [...document.querySelectorAll('#sourceCoverage .fs-metrics > div')].find((x) => /Rain timing/.test(x.textContent)); return m ? m.querySelector('b').textContent : ''; });
         check(rt === 'Limited guidance', `${L} Sources and model details agrees: rain timing reads "Limited guidance", not "First wet hour aligns" (${rt})`);
-        check(!/\b0 of \d+ (model )?sources/.test(all) && /Model guidance is limited for the Outdoor ceremony slot/.test(all) && /Limited guidance: a slot shorter than an hour/.test(all),
+        check(!/\b0 of \d+ (model )?sources/.test(all) && /Limited guidance: a slot shorter than an hour/.test(all),
           `${L} the half-hour ceremony reads as limited guidance, not as sources predicting no rain (${(all.match(/[^.]{0,60}(\b0 of \d+ (model )?sources|guidance is limited)[^.]{0,60}/) || [''])[0]})`); }
-      check(/Totals cover your slots: 1–3 PM, 4–4:30 PM, 5–10 PM/.test(x.why) && /Hourly data: 4–5 PM counted with the Outdoor ceremony; the forecast can’t separate parts of an hour/.test(x.why), `${L} Why this is flagged says which hours the totals cover and that 4–5 PM counts with the ceremony`);
+      check(!x.why && !x.changes && !/What would change the plan/.test(x.after), `${L} no "Why this is flagged" disclosure and no "What would change the plan" list on screen`);
       check(await tvShot(p, path.join(out, 'wedding-tv-export.png')), `${L} hourly image (TV) exported with the slot names`);
       check(x.nextBottom != null && x.nextBottom <= x.vh && !x.hscroll, `${L} decision, callouts and next check on the first 375×667 screen (next check ends at ${x.nextBottom} px; decision at ${x.decisionBottom})`);
       await p.screenshot({ path: path.join(out, 'wedding-phone-first-screen.png') });
@@ -122,10 +125,8 @@ const RECEPTION = [['Reception', `${D}T17:00`, `${D}T22:00`]], NIGHT = [['Night 
       console.log('   decision: ' + x.decision); console.log('   why: ' + x.why.slice(0, 400));
       check(!/rain/i.test(x.decision) || /No weather concern/i.test(x.decision), `${L} no rain concern for any slot (${x.decision})`);
       check(!/Rain:/.test(x.phases), `${L} no slot is rated for rain`);
-      { const card = await p.evaluate(() => { const e = document.querySelector('p[data-official=none]'); return e ? e.innerText.replace(/\s+/g, ' ').trim() : null; });
-        check(card !== null && /^Official alert No active official alerts for your site right now( \(checked [^)]+\))?\.$/i.test(card), `${L} with no forecast concern the official-alert card ends after "No active official alerts for your site right now" (${card})`); }
+      { const a = await quietAlerts(p); check(QUIET(a), `${L} no alert in effect: no banner and no "none" card on screen; Sources says the check found none (${JSON.stringify(a)})`); }
       check(x.glance === 'Your slots · 1–10 PM' && /Your slots only, not the gaps between them/.test(x.dash), `${L} At a glance: saved slot times in the header; the totals still say they cover the slots only (${x.glance})`);
-      check(/Totals cover your slots: 1–3 PM, 4–4:30 PM, 5–10 PM; rain that falls between them is not counted/.test(x.why), `${L} Why this is flagged states the hours the totals cover`);
       const tile = await p.evaluate(() => { const t = document.querySelector('[data-tile=rain] [data-value]'); return t ? t.textContent : null; });
       check(tile === '0.00' || tile === '0', `${L} the rain total over the slots is 0 (tile ${tile})`);
       await p.screenshot({ path: path.join(out, 'wedding-gap-phone-first-screen.png') });
@@ -215,7 +216,7 @@ const RECEPTION = [['Reception', `${D}T17:00`, `${D}T22:00`]], NIGHT = [['Night 
       for (const [k, opt] of [['link', { query: '?e=' + encodeURIComponent(JSON.stringify(OLD)) }], ['stored', { query: '?ev=ev_oldstadium', store: REC }]]) {
         const { ctx, p, errors } = await open(browser, s, { fixture: 'event-orlando-data.js', ...opt });
         const x = await texts(p); delete x.checks; // the check-in list carries the live clock
-        { const card = await noneCard(p); check(card !== null && POINTER.test(card), `stadium ${k} (${tag}): with a forecast concern the official-alert card keeps its pointer to it (${card})`); }
+        { const a = await quietAlerts(p); check(QUIET(a), `stadium ${k} (${tag}): no alert in effect: no banner and no "none" card on screen (${JSON.stringify(a)})`); }
         await p.screenshot({ path: path.join(out, `stadium-${k}-${tag}.png`) });
         const P = await pdf(p, path.join(out, `stadium-${k}-${tag}.pdf`));
         res[k] = { ...x, pdf1: P.p1.replace(/Issued[^\n]*/g, ''), pages: P.pages, errors, shot: fs.readFileSync(path.join(out, `stadium-${k}-${tag}.png`)) };

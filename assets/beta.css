@@ -961,7 +961,6 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .evc-sun text { font: 700 12px var(--bx-font); fill: var(--text); paint-order: stroke; stroke: var(--bg, #fff); stroke-width: 3px; stroke-linejoin: round; }
 .ev-nws { margin-top: 8px; }
 .ev-nws .bx-thunder { margin-top: 0; }
-.ev-nws .ev-nws-more { margin-top: 6px; }
 .ev-legend { margin-top: 10px; }
 
 
@@ -1071,25 +1070,16 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .ev-lead-watch { margin: 3px 0 0; font-size: 14px; line-height: 1.35; }
 .ev-lead-imp { color: var(--text); }
 .ev-lead-urgent { margin-top: 8px; }
-.ev-lead-urgent .bx-alert, .ev-officialbox .bx-alert { margin-bottom: 6px; flex-wrap: wrap; }
-.event-planner .ev-lead-urgent .bx-alert::before, .event-planner .ev-officialbox .bx-alert::before { content: none; }
+.ev-lead-urgent .bx-alert { margin-bottom: 6px; flex-wrap: wrap; }
+.event-planner .ev-lead-urgent .bx-alert::before { content: none; }
+/* the banner: warnings in the action colour; watches and advisories quieter, still bordered */
+.event-planner .ev-wwa-watch { border-color: var(--watch, #b7791f); background: color-mix(in srgb, var(--watch, #b7791f) 12%, var(--bg)); }
+.event-planner .ev-wwa-advisory { border-color: var(--muted); background: color-mix(in srgb, var(--muted) 10%, var(--bg)); }
+.ev-alerts-status { margin: 8px 0; }
 .ev-lead-gap { margin: 6px 0 0; font-size: 13.5px; line-height: 1.35; }
-.ev-lead-change { margin: 12px 0 0; font-size: 14px; }
-.ev-lead-change ul { margin: 3px 0 0; padding-left: 18px; }
-.ev-lead-change li { margin: 2px 0; line-height: 1.35; }
+.ev-lead-timing { margin: 10px 0 0; font-size: 14px; line-height: 1.35; }
 .ev-evidence { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0 0; font-size: 14px; }
 .ev-evnote { margin: 4px 0 0; }
-.ev-why { margin: 10px 0 0; border: 1px solid var(--bx-rule); border-radius: 8px; padding: 0 12px; }
-.ev-why > summary { cursor: pointer; padding: 10px 0; font-weight: 700; font-size: 14.5px; min-height: 24px; }
-.ev-why[open] > summary { border-bottom: 1px solid var(--bx-rule); }
-.ev-why-list { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 6px 12px; margin: 10px 0; font-size: 13.5px; line-height: 1.4; }
-.ev-why-list dt { font-weight: 700; color: var(--muted); }
-.ev-why-list dd { margin: 0; overflow-wrap: anywhere; }
-@media (max-width: 600px) { .ev-why-list { grid-template-columns: minmax(0, 1fr); gap: 2px; } .ev-why-list dd { margin-bottom: 8px; } }
-.ev-officialbox { margin-top: 14px; }
-.ev-official-none { display: flex; gap: 8px; align-items: baseline; margin: 0; padding: 8px 10px; border: 1px solid var(--bx-rule); border-radius: 8px; font-size: 13.5px; line-height: 1.4; }
-.ev-official-none .ev-kind { background: none; color: var(--muted); border-color: var(--muted); }
-.ev-officialbox .bx-alert-off .ev-kind { margin-right: 4px; }
 .ev-gap .ev-kind { margin-right: 6px; }
 .ev-threats-scope { margin: 2px 0 6px; }
 @media print {

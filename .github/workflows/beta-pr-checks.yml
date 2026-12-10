@@ -43,6 +43,7 @@ jobs:
           node tools/build-event-sample.js && git diff --exit-code docs/beta/event-sample.html
           node tools/event-dashboard-check.js /tmp/event-dashboard
           node tools/event-lead-check.js /tmp/event-lead
+          node tools/event-alerts-check.js /tmp/event-alerts
           node tools/event-hourly-charts-check.js /tmp/event-hourly-charts
           node tests/event-outlook.test.js && node tools/event-outlook-check.js /tmp/event-outlook
           node tools/event-share-check.js /tmp/event-share

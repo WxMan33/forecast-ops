@@ -13,7 +13,7 @@
   const H = 3600e3, fin = Number.isFinite;
   const URGENT = /Warning$/i;
   const LINKS = { hourly: { href: "#secHourly", label: "Hourly chart" }, rain: { href: "#keys", label: "Rain summary" }, phases: { href: "#secPhases", label: "By phase" },
-    alerts: { href: "#alerts", label: "Official alerts" }, monitoring: { href: "#opsHandoff", label: "Live lightning monitoring in OPE" }, next: { href: "#keys", label: "Next check" }, schedule: { href: "#secTimeline", label: "Schedule" } };
+    alerts: { href: "#secBrief", label: "Official alerts" }, monitoring: { href: "#opsHandoff", label: "Live lightning monitoring in OPE" }, next: { href: "#keys", label: "Next check" }, schedule: { href: "#secTimeline", label: "Schedule" } };
   const clock = (ms, tz) => new Date(ms).toLocaleTimeString("en-US", { timeZone: tz, hour: "numeric", minute: new Date(ms).getUTCMinutes() ? "2-digit" : undefined });
   const span = (a, z, tz) => { const x = clock(a, tz), y = clock(z, tz), ax = x.split(" "), ay = y.split(" "); return ax[1] && ax[1] === ay[1] ? `${ax[0]}–${y}` : `${x}–${y}`; };
   const day = (ms, tz) => new Date(ms).toLocaleDateString("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric" });

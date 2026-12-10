@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-/* Offline check of the Event Manager lead: one event concern first, official alerts and missing guidance apart, a
-   "Why this is flagged" disclosure one tap away, evidence at the concern's hour, and the two-page US Letter printout.
+/* Offline check of the Event Manager lead: one event concern first, official watches, warnings and advisories in effect
+   in a banner above the site (nothing when none is), whether the alert check worked in Sources, evidence at the concern's
+   hour, and the two-page US Letter printout (which keeps "What would change the plan" and "Why this is flagged").
    Fixture: tests/fixtures/event-thanksgiving-replay.js (a labelled REPLAY SAMPLE with synthetic guidance; engines,
    layout and printing are real). Cases: the Thanksgiving replay (heavy morning rain, empty official alerts), a quiet
    race morning, missing guidance, an urgent official warning, and a failed alert check.
@@ -25,9 +26,11 @@ async function open(base, query, { device = PHONE, theme = 'light' } = {}) {
 }
 const state = (p) => p.evaluate(() => { const r = (s) => { const e = document.querySelector(s); return e ? e.getBoundingClientRect() : null; }, t = (s) => (document.querySelector(s) || {}).innerText || '';
   const pos = (a, b) => { const x = document.querySelector(a), y = document.querySelector(b); return x && y ? !!(x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING) : null; };
-  return { vh: innerHeight, kind: document.body.dataset.leadKind, decision: t('#decision'), when: t('[data-lead=when]'), change: t('[data-lead=change]'), alerts: t('#alerts'), gapFlag: document.getElementById('gapFlag').hidden ? '' : t('#gapFlag'),
+  return { vh: innerHeight, kind: document.body.dataset.leadKind, decision: t('#decision'), when: t('[data-lead=when]'), change: t('[data-lead=change]'), banner: document.getElementById('leadUrgent').hidden ? '' : t('#leadUrgent'), status: (document.getElementById('alertsStatus') || {}).textContent || '', gapFlag: document.getElementById('gapFlag').hidden ? '' : t('#gapFlag'),
     decisionBottom: (r('#decision') || {}).bottom, whenBottom: (r('[data-lead=when]') || {}).bottom, watch: t('[data-lead=watch]'), watchBottom: (r('[data-lead=watch]') || {}).bottom, urgentBottom: (r('[data-lead=urgent]') || {}).bottom, kindTag: t('[data-lead=when] .ev-kind'),
-    leadBeforeAlerts: pos('#decision', '#alerts'), leadBeforeThreats: !document.getElementById('secThreats') || pos('#lead', '#secThreats'), // production: no on-page threats section whyOpen: document.getElementById('whyFlagged').open, hscroll: document.documentElement.scrollWidth > innerWidth + 1,
+    bannerFirst: pos('#leadUrgent', '#siteOverview') && pos('#leadUrgent', '#decision'), scheduleAfterSummary: pos('#keys', '#secTimeline'),
+    removed: { change: !!document.querySelector('[data-lead=change], #leadAfter li'), why: !!document.getElementById('whyFlagged'), nwsPeriods: !!document.querySelector('.ev-nws-more') || /Official NWS forecast for these hours/.test(document.body.innerText),
+      none: /No active official alerts/.test(document.body.innerText), outlooks: /Outlooks and other official products/.test(document.body.innerText), lowerAlerts: !!document.getElementById('alerts') }, leadBeforeThreats: !document.getElementById('secThreats') || pos('#lead', '#secThreats'), // production: no on-page threats section whyOpen: document.getElementById('whyFlagged').open, hscroll: document.documentElement.scrollWidth > innerWidth + 1,
     evidence: [...document.querySelectorAll('[data-evidence]')].map((a) => ({ k: a.dataset.evidence, at: +a.dataset.at, text: a.innerText })), radarNote: t('[data-lead=radar-note]') }; });
 async function print(p, file) {
   await p.emulateMedia({ media: 'print' }); await p.setViewportSize({ width: Math.round(7.4 * 96), height: 1056 }); await p.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
@@ -49,9 +52,9 @@ const CASES = [
   for (const [name, query, label] of CASES) {
     const L = `${name}:`, { ctx, p, errors } = await open(base, query);
     const s = await state(p);
-    console.log(`   ${label}\n   lead: ${s.decision} | ${s.when.replace(/\s+/g, ' ')}\n   official: ${s.alerts.replace(/\s+/g, ' ').slice(0, 160)}`);
+    console.log(`   ${label}\n   lead: ${s.decision} | ${s.when.replace(/\s+/g, ' ')}\n   banner: ${s.banner.replace(/\s+/g, ' ').slice(0, 120)} · sources: ${s.status.replace(/\s+/g, ' ').slice(0, 120)}`);
     check(s.decisionBottom <= s.vh && s.whenBottom <= s.vh && s.watchBottom <= s.vh && /^Watch for: /.test(s.watch), `${L} the lead (headline, timing and phases, implication, one "Watch for" line) is on the first 390×664 phone screen (ends ${Math.round(s.watchBottom)} px): ${s.watch}`);
-    check(s.leadBeforeAlerts && s.leadBeforeThreats, `${L} the event concern comes before the official-alert block and the official threats section`);
+    check(Object.values(s.removed).every((x) => !x) && s.leadBeforeThreats && s.scheduleAfterSummary, `${L} removed from the screen: "What would change the plan", "Why this is flagged", the NWS forecast periods, the lower official-alert block and any "No active official alerts" or Outlooks line; the schedule follows the summary (${JSON.stringify(s.removed)})`);
     check(!s.hscroll, `${L} no sideways page scroll`);
     if (name === 'replay' || name === 'warning' || name === 'alertsfail') {
       check(s.kind === 'forecast' && /^FORECAST CONCERN/i.test(s.kindTag), `${L} labelled as a forecast concern`);
@@ -59,39 +62,22 @@ const CASES = [
       const rainRow = (await p.locator('#keys dd').first().innerText()).replace(/\s+/g, ' ');
       check(rainRow === 'Up to 90% in the likeliest hour Likely disruptive. Plan for wet footing and keep check-in and equipment covered.', `${L} the Rain chance row keeps the number and the planning impact apart: ${rainRow}`);
       check(s.watch === 'Watch for: heavier rain during lineup and around the 9 AM start.', `${L} "Watch for" names the heavier rain during lineup and around the start (the heaviest hourly amounts fall there), with no implied delay or cancellation rule: ${s.watch}`);
-      check(/9 AM event start/.test(s.change) && /sources now start it between/.test(s.change) && /likely disruptive by the briefing’s rain rule/.test(s.change) && !/cancel|postpone|delay/i.test(s.change), `${L} what would change the plan names a trigger tied to the race start and the briefing's own rain rule, with no implied venue policy`);
       check(s.evidence.length === 2 && s.evidence.every((e) => e.at === Date.parse('2026-11-26T11:00:00Z')) && /6 AM Thu/.test(s.evidence[0].text), `${L} hourly charts and forecast radar links open at the concern's hour (6 AM Thu)`);
     }
     if (name === 'replay') {
-      { const o = await p.evaluate(() => { const a = [...document.querySelectorAll('#alerts a')].find((x) => /Outlooks and other official products/.test(x.textContent)); return { section: !!document.getElementById('secThreats'), href: a ? a.getAttribute('href') : null, lat: document.body.dataset.place }; });
-        const u = o.href && !o.section ? new URL(o.href, 'http://x/') : null;
-        check(o.section ? o.href === '#secThreats' : !!u && u.pathname === '/threats.html' && u.searchParams.get('lat') && u.searchParams.get('lon') && u.searchParams.get('name'), `${L} "Outlooks and other official products" opens ${o.section ? 'the threats section on this page' : `the Threats page for this venue (${o.href})`}`); }
-      check(/No active official alerts/.test(s.alerts) && /doesn’t mean no weather concern/.test(s.alerts) && !/no threats/i.test(s.alerts), `${L} the empty official-alert set reads as "No active official alerts", never as no threats: ${s.alerts.replace(/\s+/g, ' ')}`);
-      /* one tap: the disclosure opens and carries the guidance, rule, spread, timing, coverage and trend */
-      await p.locator('#whyFlagged > summary').click(); await p.waitForTimeout(150);
-      const why = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll('#whyFlagged dd')].map((d) => [d.dataset.why, d.innerText])));
-      check(await p.evaluate(() => document.getElementById('whyFlagged').open), `${L} "Why this is flagged" opens in one tap`);
-      check(/Cincinnati-tuned blend of 9 sources/.test(why.guidance) && /likely disruptive/.test(why.guidance), `${L} why: the guidance behind the headline (${why.guidance.slice(0, 120)}…)`);
-      check(/at least a 70% chance and 0\.25″/.test(why['against-the-rule']) && /Event likely disruptive \(\d+% chance, \d\.\d\d″\)/.test(why['against-the-rule']), `${L} why: the values against the briefing's rule, by part`);
-      check(/sources range \d\.\d\d″–\d\.\d\d″ \(10th–90th percentile, weighted\)/.test(why['model-spread']) && /of \d+ sources show rain/.test(why['model-spread']), `${L} why: model spread (${why['model-spread'].slice(0, 140)}…)`);
-      check(/GFS run 7 AM Wed/.test(why['source-timing']) && /Retrieved 2:3\d PM EST/.test(why['source-timing']) && /Next: /.test(why['source-timing']), `${L} why: run times, retrieval and next updates`);
-      check(/9 of 9 model sources reach the event hours/.test(why.coverage) && /No coverage gaps/.test(why.coverage), `${L} why: coverage`);
-      check(why.trend === 'No earlier briefing to compare yet.', `${L} why: no trend is claimed without a comparable earlier briefing`);
-      check(/What would change/i.test(await p.locator('#whyFlagged').innerText()), `${L} why: what would change this assessment`);
-      await p.evaluate(() => { document.getElementById('whyFlagged').scrollIntoView({ block: 'start' }); scrollBy(0, -170); }); await p.waitForTimeout(100); await p.screenshot({ path: path.join(out, `${name}-phone-why.png`) });
+      check(!s.banner && /^Official alerts checked \(\d{1,2}(:\d\d)? [AP]M\): no watch, warning or advisory in effect at the venue\.$/.test(s.status.replace(/\s+/g, ' ').trim()), `${L} no alert in effect: no banner at all; Sources and model details says the check found none (${s.status.replace(/\s+/g, ' ')})`);
       /* evidence one tap away: the hourly charts open at the concern's hour */
       await p.locator('[data-evidence=charts]').click(); await p.waitForTimeout(700);
       const h = await p.evaluate(() => ({ open: document.getElementById('secHourly').open, sel: +document.body.dataset.selected, top: Math.round(document.getElementById('secHourly').getBoundingClientRect().top) }));
       check(h.open && h.sel === Date.parse('2026-11-26T11:00:00Z') && h.top < 200, `${L} "Hourly charts" opens Hour by hour with 6 AM Thu selected (${JSON.stringify(h)})`);
-      await p.evaluate(() => scrollTo(0, 0)); await p.evaluate(() => { document.getElementById('whyFlagged').open = false; document.getElementById('secHourly').open = false; });
+      await p.evaluate(() => scrollTo(0, 0)); await p.evaluate(() => { document.getElementById('secHourly').open = false; });
       await p.locator('[data-evidence=radar]').click(); await p.waitForTimeout(700);
       check(await p.evaluate(() => { const r = document.getElementById('secMap').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }) && await p.evaluate(() => +document.body.dataset.selected === Date.parse('2026-11-26T11:00:00Z')), `${L} "Forecast radar" brings the map up at the concern's hour`);
     }
     if (name === 'quiet') {
       check(!/incomplete|limited/i.test(s.decision + s.when + (await p.locator('#keys').innerText())) && /no rain concern for the plan/.test(await p.locator('#keys').innerText()), `${L} the quiet case stays distinct: no "incomplete" or "limited" wording anywhere in the lead or callouts`);
       check(s.kind === 'none' && s.decision === 'No weather concern for your event window.' && /Checked setup through teardown, 5 AM–12 PM: no weather change needed/.test(s.when) && s.watch === 'Watch for: any new rain, wind or thunder signal.', `${L} calm lead: "${s.decision}" ${s.when.replace(/\s+/g, ' ')}`);
-      check(/No active official alerts/.test(s.alerts), `${L} official alerts shown as none, separately`);
-      check(/No part of the event reaches a planning threshold/.test(s.change), `${L} what would change: a new signal in the next update`);
+      check(!s.banner && /no watch, warning or advisory in effect/.test(s.status), `${L} no alert in effect: no banner; Sources says the check found none`);
     }
     if (name === 'missing') {
       const INC = 'Forecast guidance is incomplete for the 9–11 AM race window', RINC = 'Rain guidance is incomplete for the 9–11 AM race window';
@@ -103,16 +89,14 @@ const CASES = [
       check(/Guidance incomplete/.test(rows.event) && !/No concern found/.test(rows.event), `${L} By phase marks the race as guidance incomplete, not "No concern found"`);
       check(/^MISSING GUIDANCE/i.test(s.kindTag) && /Missing guidance/i.test(s.gapFlag) && /3 of 9/.test(s.gapFlag), `${L} labelled missing guidance, with its own block naming the sources`);
       check(/Forecast radar doesn’t reach 9 AM Thu yet; the charts use the model blend\./.test(s.radarNote), `${L} no HRRR for the race: the radar link says so (${s.radarNote})`);
-      await p.locator('#whyFlagged > summary').click(); const cov = await p.locator('#whyFlagged [data-why=coverage]').innerText();
-      check(/3 of 9 model sources/.test(cov) && /Coverage is thin/.test(cov) && /missing, not zero/.test(cov), `${L} why: coverage gaps said plainly (${cov.slice(0, 140)}…)`);
-      await p.evaluate(() => { document.getElementById('whyFlagged').scrollIntoView({ block: 'start' }); scrollBy(0, -170); }); await p.waitForTimeout(100); await p.screenshot({ path: path.join(out, `${name}-phone-why.png`) }); await p.evaluate(() => { document.getElementById('whyFlagged').open = false; scrollTo(0, 0); });
     }
-    if (name === 'quiet') { await p.locator('#whyFlagged > summary').click(); await p.evaluate(() => { document.getElementById('whyFlagged').scrollIntoView({ block: 'start' }); scrollBy(0, -170); }); await p.waitForTimeout(100); await p.screenshot({ path: path.join(out, `${name}-phone-why.png`) }); await p.evaluate(() => { document.getElementById('whyFlagged').open = false; scrollTo(0, 0); }); }
     if (name === 'warning') {
       check(s.urgentBottom > 0 && s.urgentBottom <= s.vh && await p.evaluate(() => document.getElementById('leadUrgent').getBoundingClientRect().bottom <= document.getElementById('decision').getBoundingClientRect().top) && /Flash Flood Warning in effect/.test(await p.locator('[data-lead=urgent]').innerText()), `${L} the urgent warning is on the first phone screen with the forecast concern (ends ${Math.round(s.urgentBottom)} px)`);
-      check(/shown with the forecast concern above/.test(s.alerts), `${L} the official block points to the warning instead of repeating it`);
+      const ban = await p.evaluate(() => [...document.querySelectorAll('#leadUrgent [data-wwa]')].map((d) => ({ k: d.dataset.wwa, t: d.innerText.replace(/\s+/g, ' '), link: (d.querySelector('a') || {}).href || '' })));
+      check(s.bannerFirst && ban.length === 1 && ban[0].k === 'warning' && /^OFFICIAL ALERT Flash Flood Warning in effect until 1 PM Thu Official bulletin ↗$/i.test(ban[0].t) && /weather\.gov/.test(ban[0].link) && /1 in effect at the venue, shown at the top/.test(s.status),
+        `${L} the warning is in the banner above the site, once, with its expiration and the official bulletin; Sources counts it (${JSON.stringify(ban)})`);
     }
-    if (name === 'alertsfail') check(/Official alerts could not be checked \(2:3\d PM\)/.test(s.alerts) && /weather\.gov/.test(s.alerts) && /Missing guidance/i.test(s.alerts) && !/No active official alerts/.test(s.alerts), `${L} a failed alert check is missing guidance, never "none": ${s.alerts.replace(/\s+/g, ' ').slice(0, 120)}`);
+    if (name === 'alertsfail') check(!s.banner && /Official alerts could not be checked \(2:3\d PM\)/.test(s.status) && /weather\.gov/.test(s.status) && !/no watch, warning or advisory/.test(s.status) && !s.removed.none, `${L} a failed alert check: no banner, and Sources says the check failed, never "none": ${s.status.replace(/\s+/g, ' ').slice(0, 140)}`);
     await p.evaluate(() => scrollTo(0, 0)); await p.screenshot({ path: path.join(out, `${name}-phone-light.png`) });
     if (name === 'replay') { await p.screenshot({ path: path.join(out, `${name}-phone-light-full.png`), fullPage: true }); }
     /* the two-page printout: page 1 leads with the concern, then official alerts, then missing guidance */
@@ -146,13 +130,13 @@ const CASES = [
     if (name === 'replay' || name === 'quiet' || name === 'missing') check(bar.next <= 667, `${name} 375×667: Next check is on the first screen (ends ${Math.round(bar.next)} px)`);
     if (name === 'warning') { const w = await p.evaluate(() => { const u = document.getElementById('leadUrgent'), r = u.getBoundingClientRect(), a = u.querySelector('a[href*="weather.gov"]'), ar = a && a.getBoundingClientRect();
         /* nothing weather-related above it: the concern headline, the lead line, callouts, official block all come after */
-        const after = ['decision', 'leadBody', 'keys', 'alerts', 'evDash'].every((id) => !!(u.compareDocumentPosition(document.getElementById(id)) & Node.DOCUMENT_POSITION_FOLLOWING));
+        const after = ['siteOverview', 'decision', 'leadBody', 'keys', 'nwsEv', 'evDash'].every((id) => !!(u.compareDocumentPosition(document.getElementById(id)) & Node.DOCUMENT_POSITION_FOLLOWING));
         return { text: u.innerText.replace(/\s+/g, ' '), bottom: r.bottom, link: !!a, linkBottom: ar ? ar.bottom : 9999, after }; });
       check(w.after && /Flash Flood Warning in effect/.test(w.text) && /until 1 PM Thu/.test(w.text) && w.link && w.bottom <= 667 && w.linkBottom <= 667, `${name} 375×667: the official warning is the first weather item, with its expiry and NWS link on the first screen (${w.text}; ends ${Math.round(w.bottom)} px)`); }
     if (name === 'missing') { const m = await p.evaluate(() => ({ dec: document.getElementById('decision').innerText, rows: ['Rain chance', 'Lightning potential', 'Gusts'].map((k) => { const d = [...document.querySelectorAll('#keys dt')].find((t) => t.textContent.trim() === k); return d && d.nextElementSibling ? d.nextElementSibling.innerText.replace(/\s+/g, ' ') : ''; }) }));
       check(/9–11 AM/.test(m.dec) && /in hours with guidance/.test(m.rows[0]) && /in hours with guidance/.test(m.rows[2]) && !/\d/.test(m.rows[1].replace(/9–11 AM/g, '')), `${name} 375×667: the missing hours are named (${m.dec}) and every number shown for other hours says "in hours with guidance" (${m.rows.join(' | ')})`); }
     check(s.whenBottom <= s.vh && s.watchBottom <= s.vh && (name !== 'warning' || (s.urgentBottom > 0 && s.urgentBottom <= s.vh)) && !s.hscroll && !errors.length, `${name} 375×667: lead and "Watch for"${name === 'warning' ? ' and the urgent warning' : ''} on the first screen (watch ends ${Math.round(s.watchBottom)} px${name === 'warning' ? `, warning ends ${Math.round(s.urgentBottom)} px` : ''})`);
-    if (name === 'alertsfail') { const card = (await p.locator('#alerts').innerText()).replace(/\s+/g, ' ').trim();
+    if (name === 'alertsfail') { const card = (await p.locator('#alertsStatus').textContent()).replace(/\s+/g, ' ').trim();
       check(/Official alerts could not be checked \(\d{1,2}(:\d\d)? [AP]M\)/.test(card) && /weather\.gov/.test(card) && !/No active official alerts/.test(card), `${name} 375×667: a failed alert check stays unavailable and never says "No active official alerts" (${card})`); }
     await p.screenshot({ path: path.join(out, `${name}-phone375-light.png`) }); await ctx.close();
   }

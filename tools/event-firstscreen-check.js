@@ -59,7 +59,7 @@ const serve = () => new Promise((ok) => { const s = http.createServer((req, res)
           return { visible: !!f && !f.hidden && !!f.offsetParent, line: f ? f.innerText.replace(/\s+/g, ' ') : '', detailsOpen: d ? d.open : null, whyOpen: w ? w.open : null }; });
         check(/9–11 AM race window/.test(m.decision.text) && on(m.decision), `${L} the missing 9–11 AM window is named in the headline on the first screen`);
         check(g.visible && /missing guidance/i.test(g.line) && /3 of 9 model sources reach these hours/.test(g.line) && !/request failed|no data returned/.test(g.line), `${L} the missing-guidance flag is one visible line; each source's reason is not shown until asked for (${g.line})`);
-        check(g.detailsOpen === false && g.whyOpen === false, `${L} coverage details start collapsed: per-source reasons and "Why this is flagged" (${JSON.stringify(g)})`); }
+        check(g.detailsOpen === false && g.whyOpen === null, `${L} the per-source coverage reasons start collapsed, and there is no "Why this is flagged" disclosure on screen (${JSON.stringify(g)})`); }
       check(m.schedule && m.hourlyLink && m.ask, `${L} the event schedule, the hourly link and Ask Forecast Ops are on the page`);
       check(!m.sw && m.late < 0.05 && !errors.length, `${L} no sideways scroll, no layout jump after the page settles (late shift ${m.late}), no page errors ${errors.join('; ')}`);
       /* longer messages: a long coverage update and a long missing-guidance flag must not overflow or move the briefing above them */

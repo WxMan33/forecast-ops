@@ -111,7 +111,7 @@
     if (dashController) { dashController.destroy(); dashController = null; } $("evDash").hidden = true;
     lastHourly = null; ["shareImage", "tvExport"].forEach((id) => { $(id).disabled = true; $(id).title = "Available once the hourly forecast covers this event"; });
     if ($("map")._dispose) $("map")._dispose();
-    ["alerts", "leadUrgent", "leadBody", "leadAfter", "evDash", "evCharts", "evGrid", "evGridLegend", "nwsEv", "blendLine", "hourlyValid", "map", "printView"].forEach((id) => { const el = $(id); if (el) el.innerHTML = ""; });
+    ["alertsStatus", "leadUrgent", "leadBody", "leadAfter", "evDash", "evCharts", "evGrid", "evGridLegend", "nwsEv", "blendLine", "hourlyValid", "map", "printView"].forEach((id) => { const el = $(id); if (el) el.innerHTML = ""; }); $("leadUrgent").hidden = true;
     head.setUpdated(null);
     $("decision").textContent = "Reading the guidance…"; $("coverage").hidden = true; document.body.dataset.readiness = ""; ["sourceCoverage", "keys", "schedule", "daylight", "hourlyDaylight", "detailBody", "phases", "checks"].forEach((id) => { $(id).innerHTML = ""; });
     /* the schedule and daylight need no forecast: shown now, while the briefing loads, is pending or fails */
@@ -266,16 +266,16 @@
   const refreshSupport=()=>{if(!document.hidden&&lastRes&&lastView){renderSupport(lastRes,lastView.b);refreshCheck();}};
   setInterval(refreshSupport,60000);
   document.addEventListener('visibilitychange',refreshSupport);
-  /* ---- official alerts: their own block after the forecast concern; "none" only when the check succeeded ---- */
+  /* ---- official alerts: the venue's watches, warnings and advisories in effect, in the banner above the site (nothing
+     when none is in effect); whether the check worked, in Sources and model details. Drawn from the alert answer alone,
+     so it is the same whether that answer comes before the forecast, with it, or while the forecast is pending ---- */
   let alertsCheckedAt = null, lastLead = null;
   const LEAD = window.EventLead;
-  function officialBlock(a, L) {
-    /* without a lead (alerts answered first, or the briefing is pending): no forecast concern to point to, so the card keeps
-       only the caution ("This doesn't mean no weather concern."), never "the forecast concern is above" */
-    const lead = L || { kind: "missing", official: LEAD.official(a, a.available !== false) };
-    /* without the on-page threats section, "Outlooks" opens the Threats page for this venue */
-    const outlooks = document.getElementById("secThreats") ? null : `threats.html?${new URLSearchParams({ lat: ev.loc.lat, lon: ev.loc.lon, name: ev.loc.name })}`;
-    $("alerts").innerHTML = LEAD.officialHtml(lead, { tz: ev.tz, lat: ev.loc.lat, lon: ev.loc.lon, checkedAt: alertsCheckedAt, outlooks });
+  function officialBlock(a) {
+    const O = LEAD.official(a, a && a.available !== false, Date.now()), banner = LEAD.bannerHtml(O.wwa, { tz: ev.tz, lat: ev.loc.lat, lon: ev.loc.lon });
+    $("leadUrgent").innerHTML = banner; $("leadUrgent").hidden = !banner;
+    $("alertsStatus").innerHTML = LEAD.alertsStatusHtml(O, { tz: ev.tz, checkedAt: alertsCheckedAt });
+    document.body.dataset.alerts = O.state === "unchecked" ? "unchecked" : O.wwa.map((x) => x.event).join("|") || "none";
   }
   /* the last hour the HRRR (the forecast radar's model) has guidance for, from the loaded data */
   function hrrrEnd(B) { const h = B.models.gfs_hrrr && B.models.gfs_hrrr.h, a = h && (h.precipitation || h.precipitation_probability); if (!a) return null;
@@ -288,21 +288,15 @@
     const L = LEAD.model(o), W = LEAD.why(o, L); lastLead = { L, W, o }; lastView.lead = lastLead;
     document.body.dataset.leadKind = L.kind; document.body.dataset.official = L.official.state + (L.official.urgent.length ? "-urgent" : "");
     $("leadBody").innerHTML = LEAD.leadHtml(L, { tz: ev.tz, lat: ev.loc.lat, lon: ev.loc.lon });
-    const urgent = LEAD.urgentHtml(L, { tz: ev.tz, lat: ev.loc.lat, lon: ev.loc.lon }); $("leadUrgent").innerHTML = urgent; $("leadUrgent").hidden = !urgent;
-    $("leadAfter").innerHTML = LEAD.afterHtml(L, W);
-    officialBlock(res.alerts, L);
-    const why = $("whyFlagged"); if (why) why.addEventListener("toggle", () => { if (why.open) U.track("why_flagged_opened"); });
+    $("leadAfter").innerHTML = LEAD.afterHtml(L, timingNotes(b));
+    officialBlock(res.alerts);
   }
-  /* "What would change the plan" is one list in the summary: the lead's own lines, then the briefing's other lines
-     (S.planChanges) verbatim, each once. Only true duplicates are left out: the no-concern line when the lead already says
-     no part reaches a threshold, and the beyond-range line when the summary's coverage block already says it. */
-  const NO_CONCERN = /^No phase reaches a planning threshold right now\./, BEYOND = /^Part of the event is beyond the hourly guidance\./;
-  function planChangesIntoLead(lines) {
-    const ul = document.querySelector("#leadAfter [data-lead=change] ul"); if (!ul) return [];
-    const kind = lastLead && lastLead.L.kind, cov = $("coverage"), said = (t) => [...ul.children].some((li) => li.textContent === t);
-    const add = lines.filter((t) => !(NO_CONCERN.test(t) && kind === "none") && !(BEYOND.test(t) && !cov.hidden && cov.classList.contains("bx-cover") && cov.textContent.trim()) && !said(t));
-    ul.insertAdjacentHTML("beforeend", add.map((t) => `<li data-plan-change>${esc(t)}</li>`).join(""));
-    return add;
+  /* one short timing note in the summary, only where the timing changes setup, gates or the event: rain that could arrive
+     early enough to reach one of them (S.planChanges' early-arrival line, verbatim). The other plan-change lines are not
+     shown on screen; the printed brief keeps its own. */
+  const EARLY = /^If rain arrives at the early end .*, it reaches (.+)\.$/;
+  function timingNotes(b) {
+    return S.planChanges(b, (ms) => fmt.time(ms, ev.tz)).filter((t) => { const m = t.match(EARLY); return m && !/teardown|load[- ]?out|strike/i.test(m[1]); });
   }
   /* evidence links: the hourly charts and the forecast radar open at the concern's hour (the shared time bus) */
   document.addEventListener("click", (e) => {
@@ -375,7 +369,7 @@
     if (!recovered) briefingUpdate(ev.dayKey ? { ...ev, id: ev.dayKey } : ev, b, V, res); // a multi-day event keeps one comparison per day // a source answering late is a coverage change, not a new visit to compare
     monitoringHandoff(ev, b, now);
     gapFlag(res);
-    if (R.state !== "pending") renderLead(res, { b, A, R, V, top }); else { ["leadUrgent", "leadBody", "leadAfter"].forEach((id) => { $(id).innerHTML = ""; }); $("leadUrgent").hidden = true; officialBlock(res.alerts); }
+    if (R.state !== "pending") renderLead(res, { b, A, R, V, top }); else { ["leadBody", "leadAfter"].forEach((id) => { $(id).innerHTML = ""; }); officialBlock(res.alerts); }
     $("secTimeline").hidden = false;
     showSchedule(b.phases);
     if (R.state === "pending") { detail(b, ctx, thr); return; } // nothing at event time yet: schedule and sources only
@@ -391,10 +385,9 @@
       return `<div class="bx-phase ${past ? "past" : ""}" data-phase="${esc(p.key)}"><div><div class="nm">${esc(p.label)} <span class="tm">${esc(fmt.span(p.startMs, p.endMs, tz))}</span></div><div style="margin-top:3px;font-size:13.5px">${status}</div></div><div class="tp">${temp}</div>
         <div class="mt"><span>Peak hourly rain chance: <b data-peak>${esc(P.peakPop ? U.pct(P.peakPop.v) : "No data")}</b>${P.peakPop ? ` <span class="bx-note">${esc(BUI.hourWindow(P.peakPop.at, tz))}</span>` : ""}</span><span>Lightning potential: <b data-light>${esc(lw)}</b></span><span>Gusts to <b>${esc(P.gust ? mph(P.gust.v) : "No data")}</b></span></div></div>`;
     }).join("");
-    { const nb = U.nwsBlock(res, tz, { from: b.all.startMs, to: b.all.endMs, max: 3 }), ok = res.NW && res.NW.ok;
-      $("nwsEv").innerHTML = ok ? `${thunderNote(nwsTh, lightAll, tz)}<details class="bx-more ev-nws-more"><summary>Official NWS forecast for these hours</summary>${nb}</details>` : nb + thunderNote(nwsTh, lightAll, tz); }
+    {
+      $("nwsEv").innerHTML = thunderNote(nwsTh, lightAll, tz); }
     $("blendLine").innerHTML = `<b>Model blend:</b> ${esc(U.blendLine(res))}. ${esc(res.verified)}`;
-    planChangesIntoLead(S.planChanges(b, (ms) => fmt.time(ms, tz)));
     $("checksNote").textContent = op && op.state === "upcoming" ? `next ${fmt.time(op.at, tz)}` : op && op.state === "now" ? "check now" : "";
     $("checks").innerHTML = checks.length ? checks.map((c) => `<li><div class="when">${esc(fmt.time(c.at, tz))}<em>${esc(fmt.rel(c.at, now))}</em></div><div><b>${esc(c.what)}</b><div class="bx-note">${esc(c.why)}</div></div></li>`).join("") : '<li><div class="when">Now</div><div>Use radar, lightning detection and NWS warnings.</div></li>';
     /* ---- one selected time for the map and the hour-by-hour chart: the concern's start, or the event start ---- */

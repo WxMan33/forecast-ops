@@ -77,15 +77,30 @@
   }
 
   /* the official alerts at the venue: urgent (warning-level) ones lead; an empty set is said only when the check succeeded */
-  function official(alerts, alertsAvailable) {
-    const list = Array.isArray(alerts) ? alerts : [];
-    return { state: alertsAvailable === false ? 'unchecked' : list.length ? 'active' : 'none', urgent: list.filter((a) => URGENT.test(a.event || '')), other: list.filter((a) => !URGENT.test(a.event || '')), all: list };
+  function official(alerts, alertsAvailable, now) {
+    const list = Array.isArray(alerts) ? alerts : [], t = fin(now) ? now : Date.now();
+    return { state: alertsAvailable === false ? 'unchecked' : list.length ? 'active' : 'none', urgent: list.filter((a) => URGENT.test(a.event || '')), other: list.filter((a) => !URGENT.test(a.event || '')), all: list,
+      wwa: inEffect(list, t), later: list.filter((a) => WWA.test(a.event || '') && Date.parse(a.starts) > t && !(Date.parse(a.ends) <= t)) };
+  }
+  /* the venue's watches, warnings and advisories in effect now (a product starting later, an expired one, and statements
+     or outlooks are left out), each product once (the latest expiration of repeated issuances), most urgent first:
+     warnings, then watches, then advisories; within a level the more dangerous hazard first, then the NWS's own order */
+  const WWA = /\b(Warning|Watch|Advisory)$/i;
+  const LEVEL = (e) => (/Warning$/i.test(e) ? 0 : /Watch$/i.test(e) ? 1 : 2);
+  const HAZARD_ORDER = [/Tornado/i, /Extreme Wind/i, /Hurricane|Storm Surge/i, /Severe Thunderstorm/i, /Flash Flood/i, /Blizzard|Ice Storm/i, /Winter Storm|Excessive Heat|Extreme Heat|High Wind|Extreme Cold|Wind Chill/i];
+  const hazardRank = (e) => { const i = HAZARD_ORDER.findIndex((r) => r.test(e)); return i < 0 ? HAZARD_ORDER.length : i; };
+  function inEffect(list, t) {
+    const by = new Map(), end = (a) => (fin(Date.parse(a.ends)) ? Date.parse(a.ends) : Infinity);
+    list.forEach((a, i) => { const e = String(a.event || '');
+      if (!WWA.test(e) || Date.parse(a.starts) > t || end(a) <= t) return;
+      const k = e.toLowerCase(), o = by.get(k); if (!o) by.set(k, { a, i }); else if (end(a) > end(o.a)) by.set(k, { a, i: o.i }); });
+    return [...by.values()].sort((x, y) => LEVEL(x.a.event) - LEVEL(y.a.event) || hazardRank(x.a.event) - hazardRank(y.a.event) || x.i - y.i).map((x) => x.a);
   }
 
   /* One concern for the lead. o: { b, A, R, S, V, ctx, feeds, alerts, alertsAvailable, tz, now, limit, recipe, names, update, mapOk, hrrrEnd, BUI } */
   function model(o) {
     const { b, A, S, tz } = o, top = b.top, item = top ? A.items.find((x) => x.key === top.key) || A.items[0] : null;
-    const G = gaps(o), OF = official(o.alerts, o.alertsAvailable);
+    const G = gaps(o), OF = official(o.alerts, o.alertsAvailable, o.now);
     const kind = top ? 'forecast' : G.limited ? 'missing' : 'none';
     const evp = b.phases.find((p) => p.key === 'event') || b.phases[0] || b.all;
     const hit = top ? b.phases.filter((p) => (item && item.phases.includes(p.label)) || top.phases.includes(p.label)) : [];
@@ -188,15 +203,28 @@
     else text = `Checked ${esc(whole)}${P.length ? `, ${esc(span(P[0].startMs, P[P.length - 1].endMs, tz))}` : ''}: ${esc(L.implication.replace(/^./, (c) => c.toLowerCase()))}`;
     return `<p class="ev-lead-when" data-lead="when">${leadKind(L)} ${text}</p>${L.kind === 'missing' ? '' : `<p class="ev-lead-watch" data-lead="watch"><b>Watch for:</b> ${esc(L.watch)}</p>`}`;
   }
-  /* an active warning-level official alert at the venue: the very top of the lead, above the forecast concern */
-  function urgentHtml(L, { tz, lat, lon }) { return L.official.urgent.map((a) => alertLine(a, tz, lat, lon)).join(''); }
-  /* below the callouts: what would change the plan, the evidence links and the disclosure */
-  function afterHtml(L, W) {
+  /* below the callouts: an early-arrival timing note when it changes setup, gates or the event, and the evidence links */
+  function afterHtml(L, timing = []) {
     const ev = L.evidence;
-    return `<div class="ev-lead-change" data-lead="change"><b>What would change the plan</b><ul>${L.changes.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>
+    return `${timing.length ? `<p class="ev-lead-timing" data-lead="timing">${timing.map(esc).join(' ')}</p>` : ''}
       <p class="ev-evidence" data-lead="evidence"><a class="bx-link" href="#secHourly" data-evidence="charts" data-at="${ev.at}">Hourly charts at ${esc(ev.label)} ↓</a><a class="bx-link" href="#secMap" data-evidence="radar" data-at="${ev.at}">Forecast radar at ${esc(ev.label)} ↓</a></p>
-      ${ev.radar.ok ? '' : `<p class="bx-note ev-evnote" data-lead="radar-note">${esc(ev.radar.note)}</p>`}
-      ${whyHtml(W)}`;
+      ${ev.radar.ok ? '' : `<p class="bx-note ev-evnote" data-lead="radar-note">${esc(ev.radar.note)}</p>`}`;
+  }
+  /* the banner above the site: every watch, warning and advisory in effect at the venue (official(…).wwa), most urgent first,
+     each once, with its name, expiration and the official bulletin. Nothing at all when none is in effect: no box, no
+     "none" line. A failed check is not shown here (see alertsStatusHtml, in Sources). */
+  const bulletin = (a, lat, lon) => (/^https:\/\/api\.weather\.gov\/alerts\//.test(a.url || '') ? a.url : `https://forecast.weather.gov/MapClick.php?lat=${lat}&lon=${lon}`);
+  function bannerHtml(list, { tz, lat, lon }) {
+    if (!list || !list.length) return '';
+    return list.map((a) => { const lv = ['warning', 'watch', 'advisory'][LEVEL(a.event)], ends = Date.parse(a.ends);
+      return `<div class="bx-alert ev-wwa ev-wwa-${lv}${lv === 'warning' ? ' ev-urgent' : ''}" role="alert" data-wwa="${lv}" data-official="${lv === 'warning' ? 'urgent' : 'active'}">${tag('official')}<b>${esc(a.event)} in effect</b>${fin(ends) ? `<span class="bx-note" data-expires="${ends}">until ${esc(clock(ends, tz))} ${esc(wd(ends, tz))}</span>` : ''}<a href="${esc(bulletin(a, lat, lon))}" target="_blank" rel="noopener">Official bulletin ↗</a></div>`; }).join('');
+  }
+  /* in Sources and model details: whether the alert check worked, so a failed check is never read as "none" */
+  function alertsStatusHtml(O, { tz, checkedAt }) {
+    const at = checkedAt ? ` (${esc(clock(checkedAt, tz))})` : '';
+    if (O.state === 'unchecked') return `<p class="bx-note ev-alerts-status" data-alerts="unavailable"><b>Official alerts could not be checked${at}.</b> No banner above does not mean none is in effect; check <a href="https://www.weather.gov/" target="_blank" rel="noopener">weather.gov</a>.</p>`;
+    const later = O.later.length ? ` Issued, not yet in effect: ${O.later.map((a) => `${esc(a.event)} from ${esc(clock(Date.parse(a.starts), tz))} ${esc(wd(Date.parse(a.starts), tz))}`).join('; ')}.` : '';
+    return `<p class="bx-note ev-alerts-status" data-alerts="${O.wwa.length ? 'active' : 'none'}"><b>Official alerts checked${at}:</b> ${O.wwa.length ? `${O.wwa.length} in effect at the venue, shown at the top of the page.` : 'no watch, warning or advisory in effect at the venue.'}${later}</p>`;
   }
   /* the official alerts block: its own section, after the forecast concern; empty only when the check succeeded */
   /* "Outlooks and other official products": the page's own threats section when it has one (#secThreats), otherwise
@@ -273,9 +301,6 @@
     ].filter(Boolean);
     return { rows, print };
   }
-  function whyHtml(W) {
-    return `<details class="ev-why" id="whyFlagged" data-lead="why"><summary>Why this is flagged</summary><dl class="ev-why-list">${W.rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd data-why="${esc(k.toLowerCase().replace(/\s+/g, '-'))}">${esc(v)}</dd>`).join('')}</dl><p class="bx-note">Model guidance for planning, read from the values on this page. Follow official NWS warnings for live decisions.</p></details>`;
-  }
 
   /* ---- printout: page 1's lead, official alerts and missing guidance, and a compact "why" ---- */
   function printLead(L, { tz, next, checkedAt, headline }) {
@@ -302,7 +327,7 @@
     return `<div class="pv-why" data-pv="why"><b>Why this is flagged</b> ${W.print.map((t) => `<span>${esc(t)}</span>`).join(' ')}</div>`;
   }
 
-  const api = { urgentHtml, eventWord, watchFor, heavier, TIER_RULE, IMPLICATION, URGENT, gaps, official, model, changes, evidence, why, leadKind, leadHtml, afterHtml, officialHtml, whyHtml, printLead, printWhy, span };
+  const api = { bannerHtml, alertsStatusHtml, inEffect, eventWord, watchFor, heavier, TIER_RULE, IMPLICATION, URGENT, gaps, official, model, changes, evidence, why, leadKind, leadHtml, afterHtml, officialHtml, printLead, printWhy, span };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.EventLead = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

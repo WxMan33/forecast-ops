@@ -145,9 +145,10 @@ async function eventChecks(base) {
   state.scenario = { nws: { status: 503 }, alerts: { status: 500 } };
   await p.evaluate(() => { sessionStorage.clear(); Object.keys(localStorage).filter((k) => k.startsWith('ops_nwspt')).forEach((k) => localStorage.removeItem(k)); });
   await p.locator('#bxRefresh').click(); await settled(p);
-  check(/Official NWS forecast unavailable/.test(await text(p, '#nwsEv')) && await p.evaluate(() => { const n = document.getElementById('nwsEv'); return !!n.closest('#lead') && !n.closest('details') && n.offsetParent !== null; }), 'event: NWS forecast outage is stated in the summary, shown (not in a closed disclosure)');
+  check(!/Official NWS forecast/.test(await text(p, '#nwsEv')) && !/Official NWS forecast/.test(await p.evaluate(() => document.getElementById('lead').innerText)), 'event: the NWS forecast outage is a source error: it is not shown in the weather summary');
   check(/NWS point forecast/.test(await text(p, '#sourceCoverage')), 'event: the NWS point forecast is not counted as an available source');
-  check(/alerts could not be checked/i.test(await text(p, '#alerts')), 'event: an alert-check failure is stated, never shown as "no alerts"');
+  check(/alerts could not be checked/i.test(await text(p, '#alertsStatus')) && !/no watch, warning or advisory/.test(await text(p, '#alertsStatus')) && await p.evaluate(() => document.getElementById('leadUrgent').hidden && !document.getElementById('detail').open && !!document.getElementById('alertsStatus').closest('#detail')),
+    'event: an alert-check failure is stated in Sources and model details (never as "none"), with no alert-style banner');
   check(await p.evaluate(() => !!document.body.dataset.loaded), 'event: model guidance still produces a briefing without NWS');
   await p.evaluate(() => scrollTo(0, 0));
   if (shots) await p.screenshot({ path: path.join(shots, 'source-failure-nws-down-desktop-light.png') });
@@ -156,7 +157,7 @@ async function eventChecks(base) {
   if (shots) await p.screenshot({ path: path.join(shots, 'source-failure-nws-down-phone-dark.png') });
   await p.locator('#bxTheme').click(); await p.setViewportSize({ width: 1280, height: 960 });
   state.scenario = {}; await p.evaluate(() => sessionStorage.clear()); await p.locator('#bxRefresh').click(); await settled(p);
-  check(!/could not be checked/i.test(await text(p, '#alerts')), 'event: recovered alert check clears the warning');
+  check(!/could not be checked/i.test(await text(p, '#alertsStatus')) && /no watch, warning or advisory in effect/.test(await text(p, '#alertsStatus')), 'event: a recovered alert check replaces the failure with "none in effect"');
 
   /* ---- partial hours and a shorter horizon: missing never becomes zero; every view agrees ---- */
   const gapFrom = 24 + 17, gapTo = 24 + 20; // Nov 12, 5 PM to 8 PM local: the event phase
@@ -201,17 +202,17 @@ async function raceChecks(base) {
   { const { ctx, p, state } = await open(base);
     state.scenario = { delay: { cvg: 3500 }, alerts: (u, v) => v === 'cvg' ? { features: [{ id: 'a1', properties: { event: 'Wind Advisory', headline: 'Synthetic', onset: '2026-11-11T18:00:00Z', ends: '2026-11-13T06:00:00Z', status: 'Actual', messageType: 'Alert', '@id': 'a1' } }] } : {} };
     await p.goto(base + '/event-beta.html'); await settled(p, 30000);
-    check(/Wind Advisory/.test(await text(p, '#alerts')), 'race: the first venue\'s alert is shown for it');
+    check(/Wind Advisory/.test(await text(p, '#leadUrgent')), 'race: the first venue\'s alert is shown for it, in the banner');
     state.scenario = { delay: { cvg: 4000, cmh: 1500 }, alerts: state.scenario.alerts };
     await p.locator('#bxRefresh').click(); await pass(p, 200);
     const inp = p.locator('#picker input'); await inp.fill('Columbus'); await waitFor(p, () => [...document.querySelectorAll('#picker [role=option]')].some((o) => /Columbus/.test(o.textContent)), null, 5000); await p.locator('#picker [role=option]:has-text("Columbus")').first().click({ timeout: 5000 });
     await pass(p, 400);
-    check(!/Wind Advisory/.test(await text(p, '#alerts')), 'race: the previous venue\'s alert disappears as soon as the venue changes');
+    check(!/Wind Advisory/.test(await text(p, '#leadUrgent')) && await p.evaluate(() => document.getElementById('leadUrgent').hidden), 'race: the previous venue\'s alert disappears as soon as the venue changes');
     await waitFor(p, () => /Columbus/.test(document.body.dataset.loaded || ''), null, 20000);
     await pass(p, 5000);
     const s = await p.evaluate(() => ({ loaded: document.body.dataset.loaded, place: document.body.dataset.place, office: document.body.dataset.office, name: document.getElementById('evVenue').textContent }));
     check(/Columbus/.test(s.loaded) && /Columbus/.test(s.place) && /Columbus/.test(s.name), 'race: the newer venue stays selected after the slow answer for the old one arrives (' + JSON.stringify(s) + ')');
-    check(!/Wind Advisory/.test(await text(p, '#alerts')), 'race: a late alert answer for the old venue is not shown for the new one');
+    check(!/Wind Advisory/.test(await text(p, '#leadUrgent')), 'race: a late alert answer for the old venue is not shown for the new one');
     check(state.errors.length === 0, 'race: no script errors ' + state.errors.join('; '));
     await ctx.close(); }
   /* Model Blend: the same */
