@@ -433,10 +433,23 @@
     const al = X.alerts || [];
     return { kind: "alerts", lead: al.length ? `In effect for the venue: ${[...new Set(al.map((a) => a.event))].join(", ")}.` : "No official NWS alerts are in effect for the venue right now.", why: al.length ? "Follow official warnings first." : "This doesn't mean there is no weather concern; see the briefing.", links: [LINKS.alerts] };
   }
+  function priorities(X) {
+    const [first, second] = X.b.concerns || [];
+    const coverage = X.b.coverage;
+    const op = X.op;
+    const concernText = (c) => `${c.label}${c.phases?.length ? " during " + c.phases.map(partName).join(" and ") : ""}`;
+    const lead = first ? `First thing I'd watch: ${concernText(first)}.` : coverage === "full"
+      ? "Nothing crosses your briefing's planning limits right now." : "I don't have enough forecast coverage to pick a priority yet.";
+    const sentence = (t) => (t && !/[.!?]$/.test(t.trim()) ? `${t.trim()}.` : t); // concern reasons arrive without a closing period
+    const why = [sentence(first?.why), second && `Also watch ${concernText(second)}.`,
+      first && coverage !== "full" && "Some scheduled hours are outside the available forecast.",
+      op?.state === "upcoming" && fin(op.at) && `Next weather check: ${clock(op.at, X.tz)}.`].filter(Boolean).join(" ");
+    return { kind: "priorities", lead: dayNote(X) + lead, why, links: [LINKS.phases, LINKS.next] };
+  }
   function fallback() {
     return { kind: "fallback", lead: "I can answer questions about rain, wind, lightning, temperature, snow, sunset, official alerts and your schedule for this event.", why: "Try one of the examples below, ask about a slot by name or a time (\"rain between 6 and 9 PM\", \"what about 7 PM?\"), or about your activity (\"the tee box\", \"the pitching game\").", links: [] };
   }
-  const SUGGEST = ["How much rain during the event?", "When will rain likely arrive?", "Could there be lightning during the event?", "Will wind be a problem?", "Should we move indoors?"];
+  const SUGGEST = ["What should I watch?", "When will rain likely arrive?", "Could there be lightning during the event?", "Will wind be a problem?", "Should we move indoors?"];
 
   /* ---------- the question ---------- */
   /* questions about an activity's weather in general ("how will this impact the tee box?") rather than one element */
@@ -448,6 +461,11 @@
     if (/\b(safe|unsafe|safety|tornado|evacuat|all clear|resume|stop play)/.test(n)) return "safety";
     if (activityOf(q) && GENERAL.test(n) && !/\b(lightning|thunder|wind|windy|gusts?|rain|wet|shower|how much|indoors|inside|move|cancel|postpone)\b/.test(n)) return "activity";
     if (/\b(lightning|thunder(?:storms?)?|strikes?)\b/.test(n)) return "lightning-forecast";
+    if (/^(?:hi|hey|hello|good morning|good afternoon|good evening)(?: neil)?$/.test(n)) return "greeting";
+    if (/^(?:thanks|thank you)(?: neil)?$/.test(n)) return "thanks";
+    /* the helper's name: "what's your name?", "who are you?", "what do I call you?", "are you Neil?" */
+    if (/\b(?:what(?:'| i)?s your name|your name|who are you|who am i (?:talking|speaking) (?:to|with)|what (?:do|should|can) (?:i|we) call you|are you neil)\b/.test(n)) return "name";
+    if (/\b(?:what (?:should|do) (?:i|we) watch(?: for)?|biggest (?:weather )?(?:concerns?|risks?)|top (?:weather )?(?:concerns?|priorities|risks?))\b/.test(n)) return "priorities";
     if (/\b(alerts?|warnings?|watch(es)?|advisor(y|ies)|nws)\b/.test(n) && !/\b(watch for|keep watch)\b/.test(n)) return "alerts";
     if (/\b(next update|new data|new run|next run|model update|updated?|refresh|check again|next check)\b/.test(n)) return "update";
     if (/\b(sure|confident|confidence|certain|certainty|agree|agreement|reliable|trust|accurate|accuracy)\b/.test(n)) return "confidence";
@@ -462,12 +480,16 @@
     if (/\b(forecast|weather|summary|overview|outlook|conditions|look like|looking|expect|know|update me|brief me|tell me|happening|going on|hows|how is|how are|whats it like|anything)\b/.test(n) || /\bat \d/.test(n)) return "summary";
     return null;
   }
-  function answer(question, X) {
+  function answer(question, X, helperName = "Neil") {
     const q = String(question || "").trim(); if (!q) return null;
     let kind = intent(q); const urgent = (X.alerts || []).filter((a) => URGENT.test(a.event || ""));
     const w = kind !== "what-if" && kind !== "safety" && kind !== "decision" ? windowIn(q, X) : null;
     if (!kind && w && w.hour) kind = "summary"; // "what about 7 PM?": that hour's picture
-    const out = !kind ? fallback() : kind === "summary" && w && w.hour ? oneHour(X, w) : kind === "summary" ? summary(X, q, w) : kind === "temperature" ? temperature(X, q, w) : kind === "snow" ? snow(X, q, w) : kind === "best-time" ? bestTime(X, q, w)
+    const chat = kind === "greeting" || kind === "thanks" || kind === "name";
+    const out = chat ? { kind, lead: kind === "greeting" ? `Hi, I’m ${helperName}! I’ve got your event brief. Ask me what to watch or pick a time on your schedule.`
+      : kind === "name" ? `I’m ${helperName}, your event weather helper. I answer from this briefing’s forecast and schedule.` : "Anytime. I’m here if the plan changes.", why: "", links: [] }
+      : kind === "priorities" ? priorities(X)
+      : !kind ? fallback() : kind === "summary" && w && w.hour ? oneHour(X, w) : kind === "summary" ? summary(X, q, w) : kind === "temperature" ? temperature(X, q, w) : kind === "snow" ? snow(X, q, w) : kind === "best-time" ? bestTime(X, q, w)
       : kind === "confidence" ? confidence(X) : kind === "update" ? updates(X) : kind === "daylight" ? daylightAns(X) : kind === "alerts" ? alertsAns(X) : kind === "activity" ? activity(X, q, activityOf(q), w) : w && (kind === "rain-amount" || kind === "rain-timing") ? windowRain(X, w) : w && kind === "wind" ? windowWind(X, w) : kind === "safety" ? safety(X) : kind === "lightning-forecast" ? lightningForecast(X, q) : kind === "what-if" ? whatIf(X, q) : kind === "decision" ? decision(X, q) : kind === "wind" ? wind(X, q) : kind === "rain-amount" ? rainAmount(X, q) : rainTiming(X, q);
     /* the bulletin itself when the alert carries its link; otherwise say what the link opens instead */
     if (urgent.length) out.warning = urgent.map((a) => { const own = a.url && /^https?:/.test(a.url), loc = X.ev && X.ev.loc;
@@ -497,6 +519,7 @@
   const buddyName = (p) => cleanName(p.name) || BUDDIES[p.kind].name;
   const buddyArt = (kind, cls) => SVG(BUDDIES[kind].art, cls);
   const MASCOT = buddyArt("cloud");
+  const ASK_NAME = "Ask about this event's weather";
   function html(a, tz) {
     if (!a) return "";
     const warn = (a.warning || []).map((w) => `<p class="ask-warn" role="alert"><b>${esc(w.event)} in effect</b>${w.ends ? ` until ${esc(clock(w.ends, tz))}` : ""}. Follow it first. <a href="${esc(w.url)}" target="_blank" rel="noopener">${esc(w.label || "NWS bulletin")} ↗</a></p>`).join("");
@@ -515,38 +538,49 @@
     host.classList.add("ask-float");
     host.innerHTML = `<button type="button" class="ask-open" aria-expanded="false" aria-controls="askPanel"></button>` +
       `<div class="ask-panel" id="askPanel" role="dialog" aria-label="Ask your weather buddy" hidden>` +
-      `<div class="ask-head"><span class="ask-who"></span><button type="button" class="ask-gear" aria-expanded="false" aria-controls="askBuddy">Change</button><button type="button" class="ask-x" aria-label="Close">×</button></div>` +
+      `<div class="ask-head"><span class="ask-who"></span><button type="button" class="ask-gear" aria-expanded="false" aria-controls="askBuddy">Settings</button><button type="button" class="ask-x" aria-label="Close">×</button></div>` +
+      `<p class="ask-intro"></p>` +
       `<div class="ask-buddy" id="askBuddy" hidden><p class="ask-label">Pick your weather buddy</p><div class="ask-picks" role="radiogroup" aria-label="Weather buddy">` +
       Object.keys(BUDDIES).map((k) => `<button type="button" class="ask-pick" role="radio" data-kind="${k}" aria-label="${esc(BUDDIES[k].name)}, ${esc(BUDDIES[k].what)}">${buddyArt(k, "ask-mascot sm")}<span>${esc(BUDDIES[k].name)}</span></button>`).join("") +
       `</div><label class="ask-label" for="askName">Name</label><div class="ask-row"><input id="askName" class="input" type="text" maxlength="20" autocomplete="off"><button type="button" class="btn sm ghost ask-reset">Reset</button></div>` +
-      `<button type="button" class="ask-hide">Hide the helper</button><p class="ask-foot">Your buddy, name and choice to hide it are saved in this browser only. Ask from the toolbar any time.</p></div>` +
+      `<button type="button" class="ask-hide">Turn off helper</button><p class="ask-foot">This browser remembers your settings. Turn the helper back on from the top menu.</p></div>` +
       `<form class="ask-form" autocomplete="off"><label class="ask-label" for="askQ">Ask about this event's weather</label>` +
       `<div class="ask-row"><input id="askQ" class="input" type="text" maxlength="160" placeholder="e.g. Will it rain during the ceremony?"><button class="btn sm" type="submit">Ask</button></div></form>` +
       `<div class="ask-chips" role="group" aria-label="Example questions">${SUGGEST.map((s) => `<button type="button" class="ask-chip" data-q="${esc(s)}">${esc(s)}</button>`).join("")}</div>` +
       `<div class="ask-answer" aria-live="polite"></div><p class="ask-foot">Answers come from this briefing's forecast and schedule. Official warnings and your venue's policy govern safety decisions.</p></div>`;
     const $q = (s) => host.querySelector(s), btn = $q(".ask-open"), panel = $q(".ask-panel"), out = $q(".ask-answer"), input = $q("#askQ"), buddy = $q(".ask-buddy"), gear = $q(".ask-gear"), nameIn = $q("#askName");
+    const topLabel = topButton?.querySelector("span");
+    let launcher = btn;
     const paint = () => {
       const n = buddyName(P);
-      btn.innerHTML = `${buddyArt(P.kind)}<span>Ask ${esc(n)}</span>`;
-      btn.setAttribute("aria-label", `Ask ${n}, your weather buddy`);
+      btn.innerHTML = `${MASCOT}<span class="ask-badge" aria-hidden="true">?</span>`;
+      btn.setAttribute("aria-label", ASK_NAME);
+      btn.title = ASK_NAME;
+      if (topLabel) topLabel.textContent = P.hidden ? "Enable helper" : "Ask";
+      if (topButton) {
+        topButton.setAttribute("aria-label", P.hidden ? "Enable helper" : ASK_NAME);
+        topButton.title = P.hidden ? "Enable helper" : ASK_NAME;
+      }
+      $q(".ask-intro").textContent = `Hi, I’m ${n}. I read this briefing’s forecast and schedule, so ask me what to watch or about a time on your schedule.`;
       $q(".ask-who").innerHTML = `${buddyArt(P.kind, "ask-mascot sm")}<b>${esc(n)}</b>`;
       host.querySelectorAll(".ask-pick").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.kind === P.kind)));
       if (document.activeElement !== nameIn) { nameIn.value = cleanName(P.name); nameIn.placeholder = BUDDIES[P.kind].name; }
       host.classList.toggle("ask-hidden", P.hidden && panel.hidden);
-      document.body.classList.toggle("ask-tucked", !!P.hidden); // phones show the toolbar Ask only while the buddy is tucked away
     };
-    const setOpen = (open) => { if (!open) { buddy.hidden = true; gear.setAttribute("aria-expanded", "false"); } panel.hidden = !open; btn.setAttribute("aria-expanded", String(open)); host.classList.toggle("ask-on", open); if (topButton) topButton.setAttribute("aria-expanded", String(open)); paint(); if (open) input.focus(); };
+    const setOpen = (open) => { open = open && !P.hidden; if (!open) { buddy.hidden = true; gear.setAttribute("aria-expanded", "false"); } panel.hidden = !open; btn.setAttribute("aria-expanded", String(open)); host.classList.toggle("ask-on", open); if (topButton) topButton.setAttribute("aria-expanded", String(open)); paint(); if (open) input.focus(); };
     let last = "", key = null;
-    const show = (q) => { last = q; const X = getX && getX(); const a = X ? answer(q, X) : null; out.innerHTML = a ? `<p class="ask-q">“${esc(q)}”</p>${html(a, X.tz)}` : ""; host.dataset.answer = a ? a.kind : ""; };
-    btn.addEventListener("click", () => setOpen(panel.hidden));
-    $q(".ask-x").addEventListener("click", () => { setOpen(false); btn.focus(); });
-    host.addEventListener("keydown", (e) => { if (e.key === "Escape" && !panel.hidden) { setOpen(false); btn.focus(); } });
+    const show = (q) => { last = q; const X = getX && getX(); const a = X ? answer(q, X, buddyName(P)) : null; out.innerHTML = a ? `<p class="ask-q">“${esc(q)}”</p>${html(a, X.tz)}` : ""; host.dataset.answer = a ? a.kind : ""; };
+    const toggleFrom = (from) => { if (panel.hidden) launcher = from; setOpen(panel.hidden); };
+    const dismiss = () => { setOpen(false); (launcher.offsetParent !== null ? launcher : topButton || btn).focus(); };
+    btn.addEventListener("click", () => toggleFrom(btn));
+    $q(".ask-x").addEventListener("click", dismiss);
+    host.addEventListener("keydown", (e) => { if (e.key === "Escape" && !panel.hidden) dismiss(); });
     gear.addEventListener("click", () => { buddy.hidden = !buddy.hidden; gear.setAttribute("aria-expanded", String(!buddy.hidden)); });
     host.querySelectorAll(".ask-pick").forEach((b) => b.addEventListener("click", () => { P = { ...P, kind: b.dataset.kind }; savePrefs(P); paint(); }));
     nameIn.addEventListener("input", () => { P = { ...P, name: cleanName(nameIn.value) }; savePrefs(P); paint(); });
     $q(".ask-reset").addEventListener("click", () => { P = { ...P, name: "" }; savePrefs(P); nameIn.value = ""; paint(); });
     $q(".ask-hide").addEventListener("click", () => { P = { ...P, hidden: true }; savePrefs(P); setOpen(false); if (topButton) topButton.focus(); });
-    if (topButton) topButton.addEventListener("click", () => { if (P.hidden) { P = { ...P, hidden: false }; savePrefs(P); } setOpen(panel.hidden); });
+    if (topButton) topButton.addEventListener("click", () => { if (P.hidden) { P = { ...P, hidden: false }; savePrefs(P); } toggleFrom(topButton); });
     $q(".ask-form").addEventListener("submit", (e) => { e.preventDefault(); if (input.value.trim()) show(input.value.trim()); });
     host.querySelectorAll(".ask-chip").forEach((c) => c.addEventListener("click", () => { input.value = c.dataset.q; show(c.dataset.q); }));
     out.addEventListener("click", (e) => { const a = e.target.closest("a[data-ask-link]"); if (a && onLink) { e.preventDefault(); onLink(a.getAttribute("href")); } });
