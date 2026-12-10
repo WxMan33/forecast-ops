@@ -77,3 +77,5 @@
 /* wind: direction before speed ("NW 12"); stacked on narrow columns, every wind cell two lines so row height stays even */
 .hg-wind{white-space:nowrap}.hg-wd{font-size:.86em}.hg-wd-none{display:none}
 @media (max-width:560px){.hg-wind .hg-wd,.hg-wind .hg-ws{display:block;line-height:1.15}.hg-wd{font-size:.8em}.hg-wd-none{display:block;visibility:hidden}}
+/* a mark under a column's hour (the Event Manager's sunrise or sunset in that hour): always shown, no hover */
+.hg-mark { display: block; margin-top: 2px; font-size: 11px; font-weight: 700; line-height: 1.2; white-space: normal; color: var(--text); }

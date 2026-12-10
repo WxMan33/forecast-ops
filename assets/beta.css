@@ -279,7 +279,7 @@ body.bx * { font-variant-numeric: tabular-nums; }
 .bx-remind .opts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
 .bx-phase.pending { padding: 10px 12px; }
 .bx-phase.pending .tp, .bx-phase.pending .mt { display: none; }
-body[data-readiness="pending"] #secPhases, body[data-readiness="pending"] #secNws, body[data-readiness="pending"] #secChanges,
+body[data-readiness="pending"] #secPhases,
 body[data-readiness="pending"] #secChecks, body[data-readiness="pending"] #secMap, body[data-readiness="pending"] #secHourly { display: none; }
 
 /* Upcoming events and saved venues */
@@ -691,7 +691,6 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .event-planner details.ev-group[open] { padding-bottom: 14px; }
 .event-planner .ev-open { padding: 14px 0 4px; }
 .event-planner .ev-open > h2 { font-size: 16px; margin-bottom: 8px; }
-#secChanges h3 { font-size: 14px; margin: 16px 0 6px; }
 @media print { .ev-readout, .at-hitlayer { display: none !important; } }
 .ev-sample-banner { margin: 10px 0 0; padding: 6px 10px; border: 1px dashed var(--muted); border-radius: 6px; font-size: 12.5px; font-weight: 600; color: var(--text); text-align: center; }
 /* on an event page the sample label shares the "‹ Upcoming events" row, so it costs the first screen almost no height */
@@ -947,6 +946,23 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .ev-dl-line .ev-dl-date { font-weight: 700; }
 .ev-dl-line .ev-dl-zone { color: var(--muted); }
 .ev-dl-line .ev-dl-seg { white-space: nowrap; }
+/* Event Manager cleanup: the site overview's venue time zone, the schedule's per-part daylight tags, the sun markers over
+   the hourly charts, the official NWS forecast inside the summary, and the hourly key shown plainly */
+.event-planner .ev-zone { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.event-planner .ev-zone .ev-zone-short { display: none; }
+@media (max-width: 600px) { .event-planner .ev-zone .ev-zone-long { display: none; } .event-planner .ev-zone .ev-zone-short { display: inline; } }
+.ev-schedule .ev-dl-tag { display: block; margin-top: 3px; font-size: 12.5px; font-style: normal; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
+.ev-schedule .ev-dl-tag::before { content: "☀ "; font-weight: 400; }
+/* the marks line wraps between its parts on a phone; "(in the 5 PM column, 5–6 PM)" stays together */
+.ev-dl-marks .ev-dl-seg { white-space: normal; }
+.ev-dl-marks .ev-dl-col { white-space: nowrap; }
+.ev-dl-marks .ev-dl-kick { font-size: 11px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
+.evc-sun line { stroke: var(--text); stroke-width: 1.4; stroke-dasharray: 4 3; }
+.evc-sun text { font: 700 12px var(--bx-font); fill: var(--text); paint-order: stroke; stroke: var(--bg, #fff); stroke-width: 3px; stroke-linejoin: round; }
+.ev-nws { margin-top: 8px; }
+.ev-nws .bx-thunder { margin-top: 0; }
+.ev-nws .ev-nws-more { margin-top: 6px; }
+.ev-legend { margin-top: 10px; }
 
 
 /* printable briefing: threats first, readable columns, marked concern hours */

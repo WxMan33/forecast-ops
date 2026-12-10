@@ -41,8 +41,8 @@ const noneCard = (p) => p.evaluate(() => { const e = document.querySelector('p[d
 const POINTER = /^Official alert No active official alerts for your site right now( \(checked [^)]+\))?\. This doesn’t mean no weather concern: the forecast concern is above\. Outlooks and other official products [↓→]$/i; // ↓ the threats section on this page (beta); → the Threats page for the venue (production)
 const texts = (p) => p.evaluate(() => { const t = (s) => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, ' ').trim() : ''; }, all = (s) => { const e = document.querySelector(s); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; }; // closed details: their text too
   const dd = [...document.querySelectorAll('#keys dd')], last = dd[dd.length - 1], r = (e) => e && e.getBoundingClientRect();
-  return { name: t('#evName'), when: t('#evWhen'), decision: t('#decision'), lead: t('#leadBody'), keys: t('#keys'), after: t('#leadAfter'), schedule: t('#schedule'), glance: t('#evDash .evd-span'), phases: all('#phases'), dash: all('#evDash'),
-    why: all('#whyFlagged'), checks: all('#checks'), changes: all('#changes'), decisionBottom: Math.round(r(document.getElementById('decision')).bottom), nextBottom: last ? Math.round(r(last).bottom) : null, vh: innerHeight,
+  return { name: t('#evName'), when: t('#evWhen'), decision: t('#decision'), lead: t('#leadBody'), keys: t('#keys'), after: t('#leadAfter'), /* the slots and their times; each part's daylight tag is read on its own */ schedule: [...document.querySelectorAll('#schedule li')].map((li) => [...li.children].filter((c) => !c.classList.contains('ev-dl-tag')).map((c) => c.innerText.replace(/\s+/g, ' ').trim()).join(' ')).join(' '), dayTags: [...document.querySelectorAll('#schedule .ev-dl-tag')].map((e) => `${e.closest('li').querySelector('b').textContent}: ${e.textContent}`), glance: t('#evDash .evd-span'), phases: all('#phases'), dash: all('#evDash'),
+    why: all('#whyFlagged'), checks: all('#checks'), changes: all('#leadAfter [data-plan-change]'), decisionBottom: Math.round(r(document.getElementById('decision')).bottom), nextBottom: last ? Math.round(r(last).bottom) : null, vh: innerHeight,
     hscroll: document.documentElement.scrollWidth > innerWidth + 1 }; });
 async function pdf(p, file) {
   await p.emulateMedia({ media: 'print' }); await p.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
@@ -71,6 +71,7 @@ const RECEPTION = [['Reception', `${D}T17:00`, `${D}T22:00`]], NIGHT = [['Night 
       console.log('   decision: ' + x.decision); console.log('   lead: ' + x.lead);
       check(/Reception/.test(x.decision) && /rain/i.test(x.decision), `${L} the decision names the Reception (${x.decision})`);
       check(x.schedule === 'Reception 5–10 PM', `${L} the schedule is one slot (${x.schedule})`);
+      check(JSON.stringify(x.dayTags) === JSON.stringify(['Reception: Sunset 5:17 PM, then dark']), `${L} the slot the sun sets in is tagged with the venue-local sunset (${x.dayTags.join('; ')})`);
       check(x.glance === 'Reception · 5–10 PM', `${L} At a glance is headed with the slot and its saved times (${x.glance})`);
       check(/Reception 5–10 PM/.test(x.lead) || /Reception/.test(x.lead), `${L} the lead names the slot`);
       check(!/Between slots/.test(x.dash) && !/Totals cover your slots/.test(x.why), `${L} no gap wording for one window`);
@@ -87,6 +88,7 @@ const RECEPTION = [['Reception', `${D}T17:00`, `${D}T22:00`]], NIGHT = [['Night 
       check(/Outdoor ceremony 4–4:30 PM/.test(x.lead), `${L} the lead lists the Outdoor ceremony and its time`);
       { const card = await noneCard(p); check(card !== null && POINTER.test(card), `${L} with a forecast concern the official-alert card keeps its pointer to it (${card})`); }
       check(x.schedule === 'Vendor setup 1–3 PM Outdoor ceremony 4–4:30 PM Reception 5–10 PM', `${L} the schedule lists the three slots (${x.schedule})`);
+      check(JSON.stringify(x.dayTags) === JSON.stringify(['Reception: Sunset 5:17 PM, then dark']), `${L} only the slot the sun sets in is tagged (${x.dayTags.join('; ')})`);
       check(x.glance === 'Your slots · 1–10 PM', `${L} At a glance is headed with the saved slot times, not the stadium wording (${x.glance})`);
       const lanes = await p.evaluate(() => [...document.querySelectorAll('#evDash .evd-part')].map((e) => e.getAttribute('title')));
       check(lanes.length === 3 && /^Vendor setup/.test(lanes[0]) && /^Outdoor ceremony/.test(lanes[1]) && /^Reception/.test(lanes[2]), `${L} the timeline ("When conditions could affect the event") lanes use the slot names (${lanes.join(' · ')})`);
@@ -140,8 +142,10 @@ const RECEPTION = [['Reception', `${D}T17:00`, `${D}T22:00`]], NIGHT = [['Night 
       const flags = await p.evaluate(() => [...document.querySelectorAll('#evDash .evd-row')].map((r) => r.dataset.hazard));
       check(!flags.includes('rain'), `${L} the hazard timeline (At a glance) has no rain row (${flags.join(', ') || 'none'})`);
       await p.locator('#evGrid').first().scrollIntoViewIfNeeded().catch(() => {});
-      const gd = await p.evaluate((ms) => { const c = document.querySelector(`#evGrid button[data-ms="${ms}"]`); if (c) c.click(); return (document.getElementById('evGridDetail') || {}).textContent || ''; }, at4);
-      check(/3–4 PM \(the hour ending 4 PM\), between slots/.test(gd), `${L} the hour detail names the rain's hour (${gd.replace(/\s+/g, ' ').slice(0, 160)})`);
+      /* choosing the hour in the data table selects it in every chart: the 4 PM column, between slots, with the rain's hour named */
+      const gd = await p.evaluate(async (ms) => { const c = document.querySelector(`#evGrid button[data-ms="${ms}"]`); if (c) c.click(); await new Promise((r) => setTimeout(r, 250));
+        return { picked: !!c, sel: (document.querySelector('#evCharts .evc-selected') || {}).textContent || '', amount: ((document.querySelector('#evCharts [data-amount]') || {}).parentElement || {}).textContent || '' }; }, at4);
+      check(gd.picked && /4 PM/.test(gd.sel) && /Between slots/.test(gd.sel) && /Rain 3–4 PM/.test(gd.amount), `${L} the selected hour names the rain's hour (${(gd.sel + ' | ' + gd.amount).replace(/\s+/g, ' ').slice(0, 160)})`);
       check(await tvShot(p, path.join(out, 'wedding-gap-tv-export.png')), `${L} hourly image (TV) exported with the gap hour shaded`);      check(g.between >= 1 && g.label && g.grid, `${L} the hourly charts and grid still show the gap hours, shaded (with a "Between slots" title) and labelled in the grid (${JSON.stringify({ between: g.between, label: g.label, grid: g.grid })})`);
       check(/65%/.test(sel.chance || '') && /0\.12/.test(sel.amount || ''), `${L} the 3–4 PM rain is visible in the hourly chart (column 4 PM, "Rain 3–4 PM") (${sel.chance}, ${sel.amount})`);
       await p.locator('#evCharts [data-variable=pop]').first().scrollIntoViewIfNeeded(); await p.locator('#evCharts [data-variable=pop]').first().screenshot({ path: path.join(out, 'wedding-gap-hourly-chart.png') }).catch((e) => console.log('   (chart capture: ' + e.message.split('\n')[0] + ')'));
@@ -157,6 +161,7 @@ const RECEPTION = [['Reception', `${D}T17:00`, `${D}T22:00`]], NIGHT = [['Night 
     { const { ctx, p, errors } = await open(browser, srv, { fixture: 'event-slots-data.js', query: link('Night market', NIGHT) + '&wx=night' }); const x = await texts(p), L = 'overnight:';
       console.log('   decision: ' + x.decision);
       check(/^Night market 9 PM.*3 AM$/.test(x.schedule), `${L} one slot across midnight (${x.schedule})`);
+      check(JSON.stringify(x.dayTags) === JSON.stringify(['Night market: After dark (sunset Thu, Nov 26 5:17 PM)']), `${L} the overnight slot is tagged as after dark, dated (${x.dayTags.join('; ')})`);
       check(/gust/i.test(x.decision) || /wind/i.test(x.decision) || /Night market/.test(x.lead), `${L} the briefing reads the night hours (${x.decision})`);
       const P = await pdf(p, path.join(out, 'overnight.pdf'));
       check(P.pages === 2 && /Night market/.test(P.p1), `${L} two-page PDF (${P.pages} pages)`);
@@ -221,6 +226,7 @@ const RECEPTION = [['Reception', `${D}T17:00`, `${D}T22:00`]], NIGHT = [['Night 
     const mine = await stadium(srv, 'this');
     ['link', 'stored'].forEach((k) => { const x = mine[k];
       check(x.schedule === 'Setup 1–5 PM Gates 5–7:30 PM Event 7:30–9:30 PM Teardown 9:30–11:30 PM' && x.pages === 2 && !x.errors.length, `stadium ${k}: the fixed parts as before (${x.schedule}); two-page PDF`);
+      check(JSON.stringify(x.dayTags) === JSON.stringify(['Gates: Sunset 5:29 PM, then dark', 'Event: After dark (sunset 5:29 PM)', 'Teardown: After dark (sunset 5:29 PM)']), `stadium ${k}: gates tagged with the sunset, the event and teardown as after dark (${x.dayTags.join('; ')})`);
       fs.writeFileSync(path.join(out, `stadium-${k}-this.txt`), ['decision', 'when', 'lead', 'keys', 'after', 'schedule', 'phases', 'dash', 'changes', 'pdf1'].map((f) => `## ${f}\n${x[f]}`).join('\n\n')); });
     if (other) {
       const o = await serve(other), theirs = await stadium(o, 'other');

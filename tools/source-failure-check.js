@@ -145,7 +145,7 @@ async function eventChecks(base) {
   state.scenario = { nws: { status: 503 }, alerts: { status: 500 } };
   await p.evaluate(() => { sessionStorage.clear(); Object.keys(localStorage).filter((k) => k.startsWith('ops_nwspt')).forEach((k) => localStorage.removeItem(k)); });
   await p.locator('#bxRefresh').click(); await settled(p);
-  check(/Official NWS forecast unavailable/.test(await text(p, '#nwsEv')), 'event: NWS forecast outage is stated in the NWS section');
+  check(/Official NWS forecast unavailable/.test(await text(p, '#nwsEv')) && await p.evaluate(() => { const n = document.getElementById('nwsEv'); return !!n.closest('#lead') && !n.closest('details') && n.offsetParent !== null; }), 'event: NWS forecast outage is stated in the summary, shown (not in a closed disclosure)');
   check(/NWS point forecast/.test(await text(p, '#sourceCoverage')), 'event: the NWS point forecast is not counted as an available source');
   check(/alerts could not be checked/i.test(await text(p, '#alerts')), 'event: an alert-check failure is stated, never shown as "no alerts"');
   check(await p.evaluate(() => !!document.body.dataset.loaded), 'event: model guidance still produces a briefing without NWS');
@@ -166,7 +166,8 @@ async function eventChecks(base) {
   await openHourly(p); await pass(p, 200);
   await p.locator(`#evCharts [data-variable=pop] [data-hour="${gapHour}"]`).click();
   check((await text(p, '#evCharts [data-value=pop]')).trim() === 'No data', 'event: an hour with no rain-chance guidance shows "No data" on the chart, not 0%');
-  check(!/\b0%/.test(await text(p, '#evGridDetail')), 'event: selected-hour details never turn the missing chance into 0%');
+  check(await p.evaluate((ms) => { const g = document.querySelector(`#evCharts [data-variable=pop] [data-hour="${ms}"]`), c = document.querySelector(`#evGrid [data-ms="${ms}"]`);
+    return !!g && !/\b0%/.test(g.getAttribute('aria-label') || '') && /No data/.test(g.getAttribute('aria-label') || '') && (!c || !/\b0%/.test(c.textContent)); }, gapHour), 'event: the selected hour (chart and data table) never turns the missing chance into 0%');
   /* the printout has no phase table; each phase's peak in the printed hourly table must equal its card's peak */
   const agree = await p.evaluate(() => { const cards = [...document.querySelectorAll('#phases .bx-phase[data-phase]')].map((c) => ({ label: c.querySelector('.nm').childNodes[0].textContent.trim(), peak: c.querySelector('[data-peak]').textContent.trim() }));
     window.dispatchEvent(new Event('beforeprint'));
