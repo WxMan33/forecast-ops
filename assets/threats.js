@@ -637,6 +637,9 @@
       if (attrib) map.removeControl(attrib); attrib = new maplibregl.AttributionControl({ compact: true }); map.addControl(attrib, "bottom-left"); drawAll(); });
     map.setStyle(next, { diff: false, transformStyle: () => ({ ...next, sources: { ...next.sources, ...keepSrc }, layers: [...next.layers, ...ours] }) });
   }
+  /* the outline map's own layers: hidden under CARTO's streets, shown while the street tiles fail */
+  let baseDown = false;
+  function outlineUnderStreets() { for (const id of ["lakes", "states", "cities"]) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", carto && !baseDown ? "none" : "visible"); }
   async function cartoStyle(theme) {
     const c = new AbortController(), timer = setTimeout(() => c.abort(), 6000);
     try { const r = await fetch(CARTO[theme], { signal: c.signal }); if (!r.ok) throw Error("HTTP " + r.status); const j = await r.json(); if (!j.layers || !j.sources) throw Error("not a style"); return j; }
@@ -687,6 +690,11 @@
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     attrib = new maplibregl.AttributionControl({ compact: true, customAttribution: carto ? "" : "US Census / us-atlas · Natural Earth" }); map.addControl(attrib, "bottom-left");
     if (!carto) cartoRetry = setInterval(retryCarto, 5 * 60e3); // as in OPE: CARTO is tried again every 5 minutes while the fallback is up
+    /* CARTO's style loaded but its street tiles fail (heads-up#76 7608099987): MapLibre schedules no repaint after a failed tile,
+       so the map's load (and our weather layers) waited for a mouse move; repaint, and show the outline map's state lines, lakes
+       and cities under the weather until a street tile loads. (Any error listener silences MapLibre's own error log, so it is kept.) */
+    map.on("error", (e) => { console.error((e && e.error) || e); if (!carto || !e || !e.sourceId) return; const s = map.getSource(e.sourceId); if (!s || s.type !== "vector") return; if (!baseDown) { baseDown = true; outlineUnderStreets(); } map.triggerRepaint(); });
+    map.on("sourcedata", (e) => { if (!carto || !baseDown || !e.tile || e.tile.state !== "loaded") return; const s = map.getSource(e.sourceId); if (s && s.type === "vector") { baseDown = false; outlineUnderStreets(); } });
     map.on("load", () => {
       const src = (id, d) => map.addSource(id, { type: "geojson", data: d || empty });
       src("states", states); src("lakes", lakes); src("cnty-lines"); src("cnty-labels");
@@ -775,7 +783,7 @@
       L({ id: "leader-labels", type: "symbol", source: "labels", filter: ["==", ["get", "leader"], true], layout: { "text-field": ["get", "text"], "text-font": FONT, "text-size": 12.5, "text-anchor": "center", "text-allow-overlap": true, "text-letter-spacing": 0.04, "text-max-width": 30, "symbol-sort-key": ["get", "rank"] },
         paint: { "text-color": ["get", "tc"], "text-halo-color": ["get", "hc"], "text-halo-width": 2.4 } });
       L({ id: "cnty-labels", type: "symbol", source: "cnty-labels", minzoom: 7.5, layout: { "text-field": ["get", "n"], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 7.5, 10, 11, 12], "text-transform": "uppercase", "text-letter-spacing": 0.08, "text-max-width": 8, "symbol-sort-key": 1 }, paint: { "text-color": p.muted, "text-halo-color": p.halo, "text-halo-width": 1.4, "text-opacity": 0.85 } });
-      if (carto) { for (const id of ["lakes", "states", "cities"]) map.setLayoutProperty(id, "visibility", "none"); baseLines(); orderOverBase(); }
+      if (carto) { outlineUnderStreets(); baseLines(); orderOverBase(); }
       map.getCanvasContainer().addEventListener("pointerdown", () => { if (phone() && $("txLegend").open) $("txLegend").open = false; }); // phone: touching the map closes the Legend
       map.on("moveend", ensureCounties); map.on("moveend", () => stage("labels", placeLabels)); map.on("moveend", ensureGauges); map.on("moveend", syncZoneArea); map.on("moveend", () => stage("alerts on this map", syncMapList)); map.on("resize", () => stage("alerts on this map", syncMapList)); // the street map has its own water, borders and places
       ready = true; drawAll();
