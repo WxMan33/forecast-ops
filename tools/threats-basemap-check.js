@@ -5,8 +5,14 @@
      style-timeout  the CARTO style request hangs past the page's 6 s limit
      tiles-failed   the style loads, the street tiles (.mvt) fail; CARTO's fonts and sprite still load
      tilehost-down  the style loads, everything on CARTO's tile host fails (tiles, fonts, sprite)
+     tiles-mixed    the style loads; every other street tile fails (a mixed outage): the outline map shows under the weather
+                    and stays while tiles in view still fail, even as other tiles load; then the tiles come back and the page's
+                    minute check (window.__threats.base.recheck) hides it again
+     tile-isolated  one street tile at the venue fails: nothing changes (CARTO, no outline, no flicker, no style reload)
+     nws-radar-down NWS alerts answer 503 and the radar host fails: the basemap must not change (CARTO, no outline)
      recovery       the style is blocked at first (outline map); the camera, selected time and layers are changed; CARTO comes
-                    back and the page's retry (window.__threats.retryCarto, the 5-minute timer's function) swaps to it
+                    back and the page's retry (window.__threats.retryCarto, the 5-minute timer's function) swaps to it; later the
+                    street tiles fail (a second outage): the outline map shows again, then the tiles come back
    Each mode checks that the venue, the radar and the active warning areas are drawn, and that some geography is shown under
    them; recovery also checks the camera, time and layers are kept, with no layer, source or feature drawn twice, and that a
    theme change afterwards still works.
@@ -38,15 +44,19 @@ const ALERTS = [["TO", "W", "Tornado Warning", 0.05, 0.02, 0.12, 0.07], ["SV", "
     affectedZones: ["https://api.weather.gov/zones/county/OHC035"], geocode: { UGC: ["OHC035"], SAME: ["039035"] }, references: [], parameters: { VTEC: [`/O.NEW.KCLE.${ph}.${sg}.${etn}.${vt(s)}-${vt(e)}/`] } } }; });
 const inside = (g, [x, y]) => { const r = g.coordinates[0]; let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > y) !== (r[j][1] > y) && x < ((r[j][0] - r[i][0]) * (y - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
 
-const MODES = ["normal", "style-blocked", "style-timeout", "tiles-failed", "tilehost-down", "recovery"];
+const MODES = ["normal", "style-blocked", "style-timeout", "tiles-failed", "tilehost-down", "tiles-mixed", "tile-isolated", "nws-radar-down", "recovery"];
+/* the z8 street tile holding the venue (CARTO's vector tiles are 512 px: at zoom 8 MapLibre asks for z8 tiles) */
+const tileOf = (lon, lat, z) => { const n = 2 ** z, r = (lat * Math.PI) / 180; return [Math.floor(((lon + 180) / 360) * n), Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n)]; };
+const VT = tileOf(V.lon, V.lat, 8);
+const mvtZXY = (u) => { const m = u.pathname.match(/\/(\d+)\/(\d+)\/(\d+)\.mvt$/); return m ? m.slice(1).map(Number) : null; };
 const isStyle = (u) => u.host === "basemaps.cartocdn.com" && /\/style\.json$/.test(u.pathname), isTileHost = (u) => /^tiles(-[a-d])?\.basemaps\.cartocdn\.com$/.test(u.host);
 let pass = 0, fails = 0; const rows = [];
 const check = (name, ok, detail) => { ok ? pass++ : fails++; rows.push({ name, ok, detail: ok ? undefined : detail }); console.log((ok ? "PASS " : "FAIL ") + name + (ok ? "" : " :: " + JSON.stringify(detail).slice(0, 600))); };
 
 let t0g = Date.now(); const T0 = () => t0g;
 async function open(b, mode, layout) { t0g = Date.now();
-  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, colorScheme: "light" }), p = await ctx.newPage(), errs = [], net = { style: 0, tiles: 0, tilesFailed: 0, fonts: 0, sprite: [] };
-  const gate = { styleBlocked: mode === "style-blocked" || mode === "recovery" };
+  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, colorScheme: "light" }), p = await ctx.newPage(), errs = [], net = { style: 0, tiles: 0, tilesFailed: 0, tilesOk: 0, fonts: 0, sprite: [] };
+  const gate = { styleBlocked: mode === "style-blocked" || mode === "recovery", tiles: mode === "tiles-failed" ? "all" : mode === "tiles-mixed" ? "half" : mode === "tile-isolated" ? "one" : null };
   await p.clock.setFixedTime(new Date(AT));
   await p.addInitScript(() => { try { localStorage.setItem("ops_theme", JSON.stringify("light")); } catch (e) { /* none */ } });
   p.on("pageerror", (e) => errs.push(e.message.slice(0, 200)));
@@ -58,9 +68,13 @@ async function open(b, mode, layout) { t0g = Date.now();
       if (mode === "style-timeout") { await new Promise((ok) => setTimeout(ok, 9000)); return r.abort("timedout").catch(() => {}); }
       return r.continue(); }
     if (isTileHost(u)) { const mvt = /\.mvt$/.test(u.pathname), font = /\/fonts\//.test(u.pathname); if (mvt) net.tiles++; if (font) net.fonts++; if (/sprite/.test(u.pathname)) net.sprite.push(u.pathname.split("/").pop() + "@" + (Date.now() - T0()));
-      if ((mode === "tiles-failed" && mvt) || mode === "tilehost-down") { if (mvt) net.tilesFailed++; return r.abort("failed"); }
+      const zxy = mvt && mvtZXY(u), failTile = mvt && (gate.tiles === "all" || (gate.tiles === "half" && zxy && zxy[0] >= 6 && (zxy[1] + zxy[2]) % 2 === 0) || (gate.tiles === "one" && zxy && zxy[0] === 8 && zxy[1] === VT[0] && zxy[2] === VT[1]));
+      if (mvt && !failTile) net.tilesOk = (net.tilesOk || 0) + 1;
+      if (failTile || mode === "tilehost-down") { if (mvt) net.tilesFailed++; return r.abort("failed"); }
       return r.continue(); }
     if (/cartocdn/.test(u.host)) return r.continue();
+    if (mode === "nws-radar-down") { if (u.host === "api.weather.gov") { net.nwsFailed = (net.nwsFailed || 0) + 1; return r.fulfill({ status: 503, headers: CORS, body: "down" }); }
+      if (/\/radar\//.test(u.pathname)) { net.radarFailed = (net.radarFailed || 0) + 1; return r.abort("failed"); } }
     if (/\/alerts\/active/.test(u.pathname)) {
       const rec = INDEX.responses[url], base = rec ? JSON.parse(fs.readFileSync(path.join(REC, "bodies", rec.k), "utf8")) : { type: "FeatureCollection", features: [] };
       const pt = u.searchParams.get("point"), feats = pt ? ALERTS.filter((f) => inside(f.geometry, pt.split(",").map(Number).reverse())) : ALERTS;
@@ -99,6 +113,7 @@ const drawn = (f, v) => f.evaluate((v) => { const T = window.__threats, m = T.ma
     activeN: src("active").length, activeIds: src("active").map((x) => x.properties.id || x.id), labelsN: src("labels").length,
     states: vis("states") ? q(["states"]).length : -1, cities: vis("cities") ? q(["cities"]).length : -1, cityLabels: vis("cities") ? q(["cities"]).length : -1,
     base: baseLayers.length ? q(baseLayers).length : -1, baseSrcLoaded: baseSrc ? m.isSourceLoaded(baseSrc) : null, hu: has("hu-state") ? q(["hu-state"]).length : -1,
+    baseDown: T.base ? T.base.down : null, glyphsDown: T.base ? T.base.glyphsDown : null, outlineLayers: ["lakes", "states", "cities"].filter(has).length, outlineVisible: ["lakes", "states", "cities"].filter(vis).length,
     camera: { c: m.getCenter().toArray(), z: m.getZoom() }, view: T.S.view, layersOn: Object.keys(T.S.layers).filter((k) => T.S.layers[k]), counties: T.S.counties, attrib: (document.querySelector(".maplibregl-ctrl-attrib") || {}).innerText || "" }; }, v);
 
 async function shot(f, p, layout, mode, tag) {
@@ -115,17 +130,40 @@ async function shot(f, p, layout, mode, tag) {
       o = await open(b, mode, layout); const { p, f, errs, net } = o;
       const d = await drawn(f, V); await shot(f, p, layout, mode, mode === "recovery" ? "1-outline" : "");
       fs.writeFileSync(path.join(OUT, `${layout}-${mode}.json`), JSON.stringify({ readyMs: o.readyMs, diag: o.diag, net, d }, null, 1));
-      const want = mode === "normal" || /^tile/.test(mode) ? "carto" : "fallback";
+      const want = mode === "normal" || /^tile/.test(mode) || mode === "nws-radar-down" ? "carto" : "fallback", weather = mode !== "nws-radar-down";
       check(`${tag}: map ready (${Math.round(o.readyMs / 100) / 10} s) on the ${want === "carto" ? "CARTO style" : "outline map"}, without a mouse move`, d.basemap === want && o.diag && o.diag.ready === true && o.readyMs < 20000, { basemap: d.basemap, readyMs: o.readyMs, diag: o.diag });
       if (mode === "style-timeout") check(`${tag}: the outline map came up after the 6 s limit, not later than about 15 s`, o.readyMs < 15000, o.readyMs);
       check(`${tag}: the venue pin is drawn at the venue, with its name`, d.venuePt >= 1 && /Huntington/.test(d.venueLabel), { pt: d.venuePt, label: d.venueLabel });
-      check(`${tag}: radar is on and drawn`, d.radarOn && d.radarLayer && d.radarLoaded, { on: d.radarOn, layer: d.radarLayer, loaded: d.radarLoaded });
-      check(`${tag}: the active warning areas are drawn, at the venue too`, d.warnFill >= 3 && d.warnFillAtVenue >= 1, { all: d.warnFill, venue: d.warnFillAtVenue });
-      check(`${tag}: warning labels are drawn`, d.warnLabels >= 1, d.warnLabels);
+      if (weather) { check(`${tag}: radar is on and drawn`, d.radarOn && d.radarLayer && d.radarLoaded, { on: d.radarOn, layer: d.radarLayer, loaded: d.radarLoaded });
+        check(`${tag}: the active warning areas are drawn, at the venue too`, d.warnFill >= 3 && d.warnFillAtVenue >= 1, { all: d.warnFill, venue: d.warnFillAtVenue });
+        check(`${tag}: the official warning labels are drawn`, d.warnLabels >= 1, d.warnLabels); }
       if (want === "fallback") check(`${tag}: the outline map shows state lines${layout === "standalone" ? " and city names" : " (the small embed may hold no major city at this zoom)"}`, d.states > 0 && (layout !== "standalone" || d.cities > 0) && d.cities >= 0, { states: d.states, cities: d.cities });
-      else if (mode === "normal") check(`${tag}: CARTO streets drawn`, d.base > 0, d.base);
+      else if (mode === "normal") check(`${tag}: CARTO streets drawn, no outline map, CARTO's fonts`, d.base > 0 && d.baseDown === false && d.outlineVisible === 0 && d.glyphsDown === false, { base: d.base, down: d.baseDown, outline: d.outlineVisible, glyphsDown: d.glyphsDown });
+      else if (mode === "tile-isolated" || mode === "nws-radar-down") {
+        check(`${tag}: the failure took effect (${mode === "tile-isolated" ? "the venue's street tile failed" : "NWS and radar requests failed"})`, mode === "tile-isolated" ? net.tilesFailed >= 1 : net.nwsFailed > 0 && net.radarFailed > 0, net);
+        // watch the page for 4 s while the camera moves about: the outline map must neither show nor flicker, and CARTO's style is not asked again
+        const flips = await f.evaluate(async (v) => { const T = window.__threats, m = T.map, seen = []; let last = T.base.down; const t = setInterval(() => { if (T.base.down !== last) { seen.push(T.base.down); last = T.base.down; } }, 50);
+          m.jumpTo({ center: [v.lon + 0.05, v.lat + 0.03], zoom: 8.2 }); await new Promise((ok) => setTimeout(ok, 1500)); m.jumpTo({ center: [v.lon, v.lat], zoom: 8 }); await new Promise((ok) => setTimeout(ok, 2500)); clearInterval(t); return seen; }, V);
+        const d2 = await drawn(f, V);
+        check(`${tag}: the basemap does not change: CARTO streets, no outline map, no flicker, the style asked once`, d2.basemap === "carto" && d2.base > 0 && d2.baseDown === false && d2.outlineVisible === 0 && flips.length === 0 && net.style === 1, { basemap: d2.basemap, base: d2.base, down: d2.baseDown, outline: d2.outlineVisible, flips, styleRequests: net.style });
+        if (mode === "nws-radar-down") check(`${tag}: the venue pin is still drawn`, d2.venuePt >= 1, d2.venuePt); }
       else { check(`${tag}: some geography still drawn under the weather (street map, or the outline map's state lines)`, d.base > 0 || d.states > 0 || d.hu > 0, { base: d.base, states: d.states, hu: d.hu, tiles: net });
-        check(`${tag}: the street tiles were requested and failed (the mode took effect)`, net.tilesFailed > 0, net); }
+        check(`${tag}: the street tiles were requested and failed (the mode took effect)`, net.tilesFailed > 0, net);
+        check(`${tag}: the outline map (state lines${layout === "standalone" ? ", lakes, cities" : ""}) shows under the weather`, d.baseDown === true && d.outlineVisible === 3 && d.states > 0, { down: d.baseDown, outline: d.outlineVisible, states: d.states });
+        if (mode === "tilehost-down") check(`${tag}: CARTO's fonts are down, so our labels use the bundled Open Sans`, d.glyphsDown === true && /open-sans-v1/.test(d.glyphs || ""), { glyphsDown: d.glyphsDown, glyphs: d.glyphs });
+        else check(`${tag}: CARTO's fonts still load, so they stay in use`, d.glyphsDown === false && /cartocdn/.test(d.glyphs || ""), { glyphsDown: d.glyphsDown, glyphs: d.glyphs });
+        if (mode === "tiles-mixed") {
+          check(`${tag}: a mixed outage: some street tiles load, some fail`, net.tilesOk > 0 && net.tilesFailed > 0 && d.base > 0, { ok: net.tilesOk, failed: net.tilesFailed, base: d.base });
+          // a neighbouring area loads (new tiles, some fine) while tiles in view still fail: the outline must stay
+          await f.evaluate((v) => window.__threats.map.jumpTo({ center: [v.lon + 0.6, v.lat], zoom: 8 }), V); await settle(f, 1500);
+          await f.evaluate((v) => window.__threats.map.jumpTo({ center: [v.lon, v.lat], zoom: 8 }), V); await settle(f, 1500);
+          const mid = await drawn(f, V);
+          check(`${tag}: tiles loading elsewhere don't hide the outline while tiles in view still fail`, mid.baseDown === true && mid.outlineVisible === 3, { down: mid.baseDown, outline: mid.outlineVisible });
+          // the street tiles come back: the page's minute check asks the failed tiles again and hides the outline
+          o.gate.tiles = null; await f.evaluate(() => window.__threats.base.recheck()); await settle(f, 3000);
+          const back = await drawn(f, V); await shot(f, p, layout, mode, "back");
+          check(`${tag}: tiles back: the outline hides, CARTO streets drawn, the weather still drawn`, back.baseDown === false && back.outlineVisible === 0 && back.base > 0 && back.warnFill >= 3 && back.radarLayer && back.venuePt >= 1, { down: back.baseDown, outline: back.outlineVisible, base: back.base, w: back.warnFill, radar: back.radarLayer, pt: back.venuePt });
+          check(`${tag}: no style reload through the outage (style asked once)`, net.style === 1, net.style); } }
       check(`${tag}: no layer drawn twice`, d.dupLayers.length === 0, d.dupLayers);
       if (mode === "recovery") {
         // change what the user would: the camera, the selected time and a layer; then CARTO comes back
@@ -154,7 +192,19 @@ async function shot(f, p, layout, mode, tag) {
         await f.evaluate(() => { try { localStorage.setItem("ops_theme", JSON.stringify("light")); } catch (e) { /* none */ } document.documentElement.dataset.theme = "light"; window.dispatchEvent(new Event("ops:theme")); }); await settle(f, 3000);
         const th = await drawn(f, V);
         check(`${tag}: a theme change after recovery keeps the weather drawn, nothing twice, no errors`, th.basemap === "carto" && th.dupLayers.length === 0 && th.warnFill >= 1 && th.radarLayer && errs.length === e0, { d: th.dupLayers, w: th.warnFill, errs: errs.slice(e0) });
-        fs.writeFileSync(path.join(OUT, `${layout}-${mode}-after.json`), JSON.stringify({ before, after, again, theme: th }, null, 1));
+        check(`${tag}: after recovery the outline map's layers are kept (hidden) for a later outage`, th.outlineLayers === 3 && th.outlineVisible === 0 && th.baseDown === false, { layers: th.outlineLayers, visible: th.outlineVisible, down: th.baseDown });
+        // a second outage: CARTO's street tiles fail (the source is asked again, as on expiry); the outline map must show again
+        const cam = th.camera; o.gate.tiles = "all"; const failed0 = net.tilesFailed;
+        await f.evaluate(() => { const T = window.__threats, s = T.map.getSource(T.base.src); s.setTiles(s.tiles); }); await settle(f, 3000);
+        const second = await drawn(f, V); await shot(f, p, layout, mode, "3-second-outage");
+        check(`${tag}: second outage: the street tiles failed again`, net.tilesFailed > failed0, net.tilesFailed - failed0);
+        check(`${tag}: second outage: the outline map shows again (state lines${layout === "standalone" ? ", lakes, cities" : ""})`, second.baseDown === true && second.outlineVisible === 3 && second.states > 0, { down: second.baseDown, outline: second.outlineVisible, states: second.states });
+        const keep = (x) => x.venuePt >= 1 && x.radarLayer && x.radarLoaded && x.warnFill >= 3 && x.warnFillAtVenue >= 1 && x.warnLabels >= 1 && Math.hypot(x.camera.c[0] - cam.c[0], x.camera.c[1] - cam.c[1]) < 1e-4 && Math.abs(x.camera.z - cam.z) < 1e-3 && x.dupLayers.length === 0;
+        check(`${tag}: second outage: the venue, camera, radar, warning areas and labels all kept, nothing twice`, keep(second), { pt: second.venuePt, radar: [second.radarLayer, second.radarLoaded], w: [second.warnFill, second.warnFillAtVenue, second.warnLabels], cam: [cam, second.camera], dup: second.dupLayers });
+        o.gate.tiles = null; await f.evaluate(() => window.__threats.base.recheck()); await settle(f, 3000);
+        const third = await drawn(f, V);
+        check(`${tag}: tiles back again: the outline hides, CARTO streets, the venue, camera, radar and warnings kept`, third.baseDown === false && third.outlineVisible === 0 && third.base > 0 && keep(third), { down: third.baseDown, outline: third.outlineVisible, base: third.base, pt: third.venuePt, w: third.warnFill, cam: third.camera });
+        fs.writeFileSync(path.join(OUT, `${layout}-${mode}-after.json`), JSON.stringify({ before, after, again, theme: th, second, third }, null, 1));
       }
       check(`${tag}: no page errors`, errs.length === 0, errs);
     } catch (e) { check(`${tag}: ran`, false, e.message.slice(0, 300)); }

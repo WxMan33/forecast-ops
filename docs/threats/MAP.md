@@ -118,15 +118,19 @@ to it and keeps every overlay. This matches the OPE lightning program's basemap 
 5-minute retry; radar and warnings as separate overlays). **Licence:** free for non-commercial use within CARTO's monthly view limit; a paid or
 high-traffic launch needs a CARTO plan or self-hosted OpenStreetMap tiles.
 
-**When CARTO fails** (`tools/threats-basemap-check.js`, standalone and Overview embed; heads-up#76 7608099987):
+**When CARTO fails** (`tools/threats-basemap-check.js`, standalone and Overview embed; heads-up#76 7608099987, 7631210655):
 - **Style refused or slow:** the outline map within 6 s, with the venue, radar and warnings drawn.
 - **Recovery:** the retry takes CARTO back and keeps the camera, the selected time and the layers, with nothing drawn twice.
-  A theme change afterwards still works.
+  The outline map's layers are kept (hidden), so a later outage can show them again. A theme change afterwards still works.
 - **Street tiles fail under a loaded style:** the page repaints and shows the outline map's state lines, lakes and cities under
-  the weather until a street tile loads. Before this fix the map's load waited for a mouse move, so an unattended screen stayed
-  blank (reproduced 3/3).
-- **Whole tile host down (tiles and fonts):** the weather areas, radar and venue pin are drawn, but labels that use CARTO's
-  fonts are not (open).
+  the weather. Before this fix the map's load waited for a mouse move, so an unattended screen stayed blank (reproduced 3/3).
+- **How an outage is judged:** only CARTO's own vector source counts; NWS, radar and our GeoJSON never change the basemap.
+  - Once every tile for the view has loaded or failed, the outline shows if a third or more of them failed.
+  - It hides again only when no tile in view has failed. A tile loading elsewhere can't hide it while tiles in view still fail.
+  - A single failed tile changes nothing, so the outline doesn't flicker, and the style is never reloaded for tile errors.
+  - Every minute while out, the failed tiles are requested again.
+- **CARTO's fonts down** (the whole tile host): our labels, the official warning labels included, switch to the bundled
+  Open Sans. They go back to CARTO's fonts when a minute check finds them loading again.
 
 Keyed configuration, attribution and usage monitoring for a pilot: `BASEMAP-PILOT.md`.
 
@@ -143,7 +147,7 @@ Keyed configuration, attribution and usage monitoring for a pilot: `BASEMAP-PILO
 |---|---|---|
 | `threats-planner-check.js` | Full Threats regression | 102/102 on `3f633ee` |
 | `threats-fixes-check.js` | Audit fixes, presets, radar, venue forecast, clicks (overlapping aviation), venue marker, basemap failover and retry, Watch 705 replay | 44/44 on `afe084e` |
-| `threats-basemap-check.js` | CARTO style refused or timed out, street tiles failing, the whole tile host down, and recovery; venue, radar, warnings, camera, time and layers kept; standalone and Overview embed (recorded Dec 6 data with TEST warnings) | 120/122 locally (the 2 open: labels when CARTO's fonts are down) |
+| `threats-basemap-check.js` | CARTO style refused or timed out, street tiles failing (all, mixed, one), the whole tile host down (bundled fonts), NWS and radar down, and recovery then a second outage; venue, radar, warnings, camera, time and layers kept; standalone and Overview embed (recorded Dec 6 data with TEST warnings) | 202/202 locally (both pages; adds mixed tile outage, one failed tile, NWS and radar down, and a second outage after recovery) |
 | `threats-feeds-check.js` | Threat-feed request counts: fresh visit and picker 0; one layer only its feeds; off stops refreshes; links | 14/14 |
 | `threats-ux-check.js` | Layout at desktop, 390 and 360 px | 39/39 |
 | `threats-point-check.js` | At this spot (SPC highest category) | 6/6 |
@@ -160,8 +164,10 @@ Unit tests: `tests/threats-core.test.js`, `tests/threats-feeds.test.js` (rainfal
 - **Live severe warning** (checklist section 1): no TOR/SVR warning has been active in a usable spot. The live check runs from Wednesday
   Nov 25 19Z (SPC's Marginal risk) hourly through Thursday 09Z, and is what shared-beta navigation waits on.
 - **Basemap licence** decision before any paid or high-traffic launch.
-- **CARTO fonts down:** our labels use CARTO's fonts while CARTO is up. If its tile host fails entirely, warning and city labels
-  are missing until it returns. Possible fix: when the font requests fail, move our label layers to the bundled Open Sans.
+- **Accept check, recording:** `threats-accept-check.js` uses the Sawyer Point (Cincinnati) venue, so it needs its own
+  recording (made with `--record`). Run against the Cleveland Dec 6 recording, its 4 "venue rainfall and gusts come before Nearby"
+  checks fail: the NWS forecast for Cincinnati isn't in that recording, so the page shows "didn't answer (HTTP 404)". That was a
+  test-setup mistake, not a regression: with the Cincinnati recording it passes 116/116 on fa17cca3 and on this branch.
 - Live FAA status stays explicitly unavailable (the FAA blocks Cloudflare); SLD (SIPD) stays out until its source codes are verified.
 - Not planned: a venue forecast in Event Planner (Event Manager's "Hour by hour" already charts rain, temperature and gusts against the
   venue limit); a radar loop only if wanted (more clutter and downloads).

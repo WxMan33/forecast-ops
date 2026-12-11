@@ -625,21 +625,57 @@
   /* ---------- basemap: CARTO Voyager (light) or Dark Matter (dark), the vector street map Heads-Up uses (OpenStreetMap data:
      streets, towns, counties, water). If CARTO doesn't answer in 6 s, the simple outline map (states, lakes, major cities). ---------- */
   const CARTO = { light: "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json", dark: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json" };
+  const LOCAL_GLYPHS = new URL("assets/maps/fonts/open-sans-v1/{fontstack}/{range}.pbf", location.href).href.replace(/%7B/g, "{").replace(/%7D/g, "}");
   let carto = false, FONT = ["Open Sans Semibold"], OUR = [], attrib = null, cartoRetry = null;
-  /* the fallback map is up: try CARTO again; on success swap to it, keeping our sources and layers (labels move to CARTO's fonts) */
+  /* the fallback map is up: try CARTO again; on success swap to it, keeping our sources and layers (the outline map's lakes, states
+     and cities too, hidden, so a later street-tile outage can show them again; labels move to CARTO's fonts unless those are down) */
   async function retryCarto() {
-    if (carto || !map || !ready) return; const next = await cartoStyle(light() ? "light" : "dark"); if (!next || carto) return;
-    clearInterval(cartoRetry); cartoRetry = null; carto = true; FONT = ["Montserrat SemiBold"];
+    if (carto || !map || !ready) return; let next = await cartoStyle(light() ? "light" : "dark"); if (!next || carto) return;
+    clearInterval(cartoRetry); cartoRetry = null; carto = true; baseDown = false; next = adopt(next); FONT = fontNow();
     const prev = map.getStyle(), keepSrc = Object.fromEntries(Object.entries(prev.sources).filter(([k]) => !next.sources[k]));
-    const ours = prev.layers.filter((l) => (OUR.includes(l.id) || l.id === "radar") && !["lakes", "states", "cities"].includes(l.id))
+    const ours = prev.layers.filter((l) => OUR.includes(l.id) || l.id === "radar")
       .map((l) => (l.type === "symbol" && l.layout && l.layout["text-font"] ? { ...l, layout: { ...l.layout, "text-font": FONT } } : l));
-    map.once("style.load", () => { baseLines(); orderOverBase(); themePaints(pal()); map.setMaxZoom(14); radar.tiles = null;
-      if (attrib) map.removeControl(attrib); attrib = new maplibregl.AttributionControl({ compact: true }); map.addControl(attrib, "bottom-left"); drawAll(); });
+    map.once("style.load", () => { outlineUnderStreets(); baseLines(); orderOverBase(); themePaints(pal()); map.setMaxZoom(14); radar.tiles = null;
+      if (attrib) map.removeControl(attrib); attrib = new maplibregl.AttributionControl({ compact: true }); map.addControl(attrib, "bottom-left"); drawAll(); checkGlyphs(); healthSoon(); });
     map.setStyle(next, { diff: false, transformStyle: () => ({ ...next, sources: { ...next.sources, ...keepSrc }, layers: [...next.layers, ...ours] }) });
   }
-  /* the outline map's own layers: hidden under CARTO's streets, shown while the street tiles fail */
-  let baseDown = false;
+  /* CARTO up but failing in part (heads-up#76 7608099987, 7631210655). Only CARTO's own vector source counts: NWS alerts, radar and
+     our GeoJSON never flip the basemap. Street tiles: when a third or more of the tiles MapLibre holds for the view have failed, the
+     outline map's state lines, lakes and cities show under the weather; they hide again only once no tile in view has failed. An
+     isolated failed tile changes nothing, so there is no flicker, and a cached or neighbouring tile loading can't hide the outline.
+     Fonts: while CARTO's glyphs fail, our labels (warnings included) use the bundled Open Sans. Every minute while either is out,
+     the failed tiles are asked again and the fonts re-tested. (MapLibre 4.7.1, vendored: its source cache is read for tile states.) */
+  let cartoSrc = null, cartoGlyphs = null, baseDown = false, glyphsDown = false, healthTimer = null, healthT = null;
+  const fontNow = () => (carto && !glyphsDown ? ["Montserrat SemiBold"] : ["Open Sans Semibold"]);
+  function adopt(st) { cartoSrc = Object.keys(st.sources).find((k) => st.sources[k].type === "vector") || null; cartoGlyphs = st.glyphs || null; return glyphsDown ? { ...st, glyphs: LOCAL_GLYPHS } : st; }
   function outlineUnderStreets() { for (const id of ["lakes", "states", "cities"]) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", carto && !baseDown ? "none" : "visible"); }
+  function healthSoon() { clearTimeout(healthT); healthT = setTimeout(baseHealth, 300); }
+  function baseHealth() {
+    const sc = carto && cartoSrc && map.style && map.style.sourceCaches && map.style.sourceCaches[cartoSrc]; if (!sc) return;
+    if (!sc.loaded()) return healthSoon(); // weighed once every tile for the view has loaded or failed, not on the first one or two
+    let bad = 0, n = 0; for (const id of sc.getIds()) { const t = sc.getTileByID(id); if (!t) continue; if (t.state === "errored") bad++; if (t.state === "errored" || t.state === "loaded") n++; }
+    const down = baseDown ? bad > 0 : n > 0 && bad * 3 >= n; if (down === baseDown) return;
+    baseDown = down; outlineUnderStreets(); if (down) checkGlyphs(); watchHealth();
+  }
+  async function glyphsOk() {
+    if (!cartoGlyphs) return true; const c = new AbortController(), timer = setTimeout(() => c.abort(), 6000);
+    try { return (await fetch(cartoGlyphs.replace("{fontstack}", encodeURIComponent("Montserrat SemiBold")).replace("{range}", "0-255"), { signal: c.signal })).ok; }
+    catch (e) { return false; } finally { clearTimeout(timer); }
+  }
+  function checkGlyphs() { if (carto && !glyphsDown) glyphsOk().then((ok) => { if (!ok) setGlyphsDown(true); }); }
+  function setGlyphsDown(down) {
+    if (!carto || !mapLoaded || down === glyphsDown) return; glyphsDown = down; FONT = fontNow();
+    const st = map.getStyle(); st.glyphs = down ? LOCAL_GLYPHS : cartoGlyphs;
+    for (const l of st.layers) if (OUR.includes(l.id) && l.type === "symbol" && l.layout && l.layout["text-font"]) l.layout = { ...l.layout, "text-font": FONT };
+    map.setStyle(st, { diff: true }); watchHealth();
+  }
+  function watchHealth() { if ((baseDown || glyphsDown) && carto) { if (!healthTimer) healthTimer = setInterval(recheckBase, 60e3); } else { clearInterval(healthTimer); healthTimer = null; } }
+  async function recheckBase() {
+    if (!carto) return watchHealth();
+    if (glyphsDown && await glyphsOk()) setGlyphsDown(false);
+    const s = baseDown && map.getSource(cartoSrc); if (s) { if (s.tiles && s.setTiles) s.setTiles(s.tiles); else if (s.url && s.setUrl) s.setUrl(s.url); }
+    watchHealth();
+  }
   async function cartoStyle(theme) {
     const c = new AbortController(), timer = setTimeout(() => c.abort(), 6000);
     try { const r = await fetch(CARTO[theme], { signal: c.signal }); if (!r.ok) throw Error("HTTP " + r.status); const j = await r.json(); if (!j.layers || !j.sources) throw Error("not a style"); return j; }
@@ -683,18 +719,19 @@
   }
   async function createMap() {
     const [states, lakes, base] = await Promise.all([getJSON("assets/severe-research/states.json"), getJSON("assets/severe-research/lakes.json"), cartoStyle(light() ? "light" : "dark")]);
-    const p = pal(); carto = !!base; if (carto) FONT = ["Montserrat SemiBold"];
+    const p = pal(); carto = !!base; if (carto) adopt(base); FONT = fontNow();
     map = new maplibregl.Map({ container: "txMap", bounds: CONUS, fitBoundsOptions: { padding: pad() }, minZoom: 1.5, maxZoom: carto ? 14 : 11, renderWorldCopies: false, dragRotate: false, pitchWithRotate: false, attributionControl: false,
-      style: base || { version: 8, glyphs: new URL("assets/maps/fonts/open-sans-v1/{fontstack}/{range}.pbf", location.href).href.replace(/%7B/g, "{").replace(/%7D/g, "}"), sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": p.land } }] } });
+      style: base || { version: 8, glyphs: LOCAL_GLYPHS, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": p.land } }] } });
     map.touchZoomRotate.disableRotation();
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     attrib = new maplibregl.AttributionControl({ compact: true, customAttribution: carto ? "" : "US Census / us-atlas · Natural Earth" }); map.addControl(attrib, "bottom-left");
     if (!carto) cartoRetry = setInterval(retryCarto, 5 * 60e3); // as in OPE: CARTO is tried again every 5 minutes while the fallback is up
     /* CARTO's style loaded but its street tiles fail (heads-up#76 7608099987): MapLibre schedules no repaint after a failed tile,
-       so the map's load (and our weather layers) waited for a mouse move; repaint, and show the outline map's state lines, lakes
-       and cities under the weather until a street tile loads. (Any error listener silences MapLibre's own error log, so it is kept.) */
-    map.on("error", (e) => { console.error((e && e.error) || e); if (!carto || !e || !e.sourceId) return; const s = map.getSource(e.sourceId); if (!s || s.type !== "vector") return; if (!baseDown) { baseDown = true; outlineUnderStreets(); } map.triggerRepaint(); });
-    map.on("sourcedata", (e) => { if (!carto || !baseDown || !e.tile || e.tile.state !== "loaded") return; const s = map.getSource(e.sourceId); if (s && s.type === "vector") { baseDown = false; outlineUnderStreets(); } });
+       so the map's load (and our weather layers) waited for a mouse move; repaint, and weigh CARTO's health (above). Only errors
+       from CARTO's own source count. (Any error listener silences MapLibre's own error log, so it is kept.) */
+    map.on("error", (e) => { console.error((e && e.error) || e); if (!carto || !e || !cartoSrc || e.sourceId !== cartoSrc) return; map.triggerRepaint(); healthSoon(); });
+    map.on("sourcedata", (e) => { if (carto && cartoSrc && e.sourceId === cartoSrc && e.tile) healthSoon(); });
+    map.on("moveend", () => { if (carto) healthSoon(); });
     map.on("load", () => {
       const src = (id, d) => map.addSource(id, { type: "geojson", data: d || empty });
       src("states", states); src("lakes", lakes); src("cnty-lines"); src("cnty-labels");
@@ -783,7 +820,7 @@
       L({ id: "leader-labels", type: "symbol", source: "labels", filter: ["==", ["get", "leader"], true], layout: { "text-field": ["get", "text"], "text-font": FONT, "text-size": 12.5, "text-anchor": "center", "text-allow-overlap": true, "text-letter-spacing": 0.04, "text-max-width": 30, "symbol-sort-key": ["get", "rank"] },
         paint: { "text-color": ["get", "tc"], "text-halo-color": ["get", "hc"], "text-halo-width": 2.4 } });
       L({ id: "cnty-labels", type: "symbol", source: "cnty-labels", minzoom: 7.5, layout: { "text-field": ["get", "n"], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 7.5, 10, 11, 12], "text-transform": "uppercase", "text-letter-spacing": 0.08, "text-max-width": 8, "symbol-sort-key": 1 }, paint: { "text-color": p.muted, "text-halo-color": p.halo, "text-halo-width": 1.4, "text-opacity": 0.85 } });
-      if (carto) { outlineUnderStreets(); baseLines(); orderOverBase(); }
+      if (carto) { outlineUnderStreets(); baseLines(); orderOverBase(); checkGlyphs(); healthSoon(); }
       map.getCanvasContainer().addEventListener("pointerdown", () => { if (phone() && $("txLegend").open) $("txLegend").open = false; }); // phone: touching the map closes the Legend
       map.on("moveend", ensureCounties); map.on("moveend", () => stage("labels", placeLabels)); map.on("moveend", ensureGauges); map.on("moveend", syncZoneArea); map.on("moveend", () => stage("alerts on this map", syncMapList)); map.on("resize", () => stage("alerts on this map", syncMapList)); // the street map has its own water, borders and places
       ready = true; drawAll();
@@ -2139,9 +2176,9 @@
   window.addEventListener("ops:theme", async () => {
     if (!ready) return; const c = pal();
     if (carto) { // swap the street map's light/dark style, keeping our sources and layers
-      const next = await cartoStyle(light() ? "light" : "dark"); if (!next) { themePaints(c); drawAll(); return; }
+      let next = await cartoStyle(light() ? "light" : "dark"); if (!next) { themePaints(c); drawAll(); return; } next = adopt(next); baseDown = false;
       const prev = map.getStyle(), ours = prev.layers.filter((l) => OUR.includes(l.id) || l.id === "radar"), keepSrc = Object.fromEntries(Object.entries(prev.sources).filter(([k]) => !next.sources[k]));
-      map.once("style.load", () => { baseLines(); orderOverBase(); themePaints(pal()); radar.tiles = null; drawAll(); }); // hatch is re-added in themePaints
+      map.once("style.load", () => { outlineUnderStreets(); baseLines(); orderOverBase(); themePaints(pal()); radar.tiles = null; drawAll(); healthSoon(); }); // hatch is re-added in themePaints
       map.setStyle(next, { diff: false, transformStyle: () => ({ ...next, sources: { ...next.sources, ...keepSrc }, layers: [...next.layers, ...ours] }) }); // a full reload, so style.load runs
       return; }
     map.setPaintProperty("bg", "background-color", c.land); map.setPaintProperty("lakes", "fill-color", c.water); map.setPaintProperty("states", "line-color", c.line);
@@ -2270,5 +2307,5 @@
     drawAll();
     return true;
   }
-  window.__threats = { S, drawAll, inView: (g, v) => inView(g, v), mapAlerts: () => mapAlerts(), labelTier: () => labelTier(), labelVariant: () => labelVariant(), LABEL_TIERS: { WIDE_KM, CLOSE_Z }, FIT_CODES, radar, setVenue, setLabels: (on) => { S.show.labels = !!on; drawAll(); }, get outlook() { return vo; }, get basemap() { return carto ? "carto" : "fallback"; }, retryCarto, get venue() { return venue; }, get vfc() { return vfc; }, ifi: { get state() { return ifi.state; }, get reason() { return ifi.reason; }, get key() { return ifi.key; }, get latest() { return ifi.latest; }, get dec() { return ifi.dec; }, at: (lon, lat) => ifiAt([lon, lat]) }, gtg: { get state() { return gtg.state; }, get error() { return gtg.error; }, get key() { return gtg.key; }, get latest() { return gtg.latest; }, get dec() { return gtg.dec; }, at: (lon, lat) => gtgAt([lon, lat]) }, frameAirport, get map() { return map; }, get ready() { return ready; }, get liveReady() { return liveReady; }, get data() { return data; }, errors: drawErrors, diag: Live.diag };
+  window.__threats = { S, drawAll, inView: (g, v) => inView(g, v), mapAlerts: () => mapAlerts(), labelTier: () => labelTier(), labelVariant: () => labelVariant(), LABEL_TIERS: { WIDE_KM, CLOSE_Z }, FIT_CODES, radar, setVenue, setLabels: (on) => { S.show.labels = !!on; drawAll(); }, get outlook() { return vo; }, get basemap() { return carto ? "carto" : "fallback"; }, retryCarto, base: { get down() { return baseDown; }, get glyphsDown() { return glyphsDown; }, get src() { return cartoSrc; }, recheck: recheckBase }, get venue() { return venue; }, get vfc() { return vfc; }, ifi: { get state() { return ifi.state; }, get reason() { return ifi.reason; }, get key() { return ifi.key; }, get latest() { return ifi.latest; }, get dec() { return ifi.dec; }, at: (lon, lat) => ifiAt([lon, lat]) }, gtg: { get state() { return gtg.state; }, get error() { return gtg.error; }, get key() { return gtg.key; }, get latest() { return gtg.latest; }, get dec() { return gtg.dec; }, at: (lon, lat) => gtgAt([lon, lat]) }, frameAirport, get map() { return map; }, get ready() { return ready; }, get liveReady() { return liveReady; }, get data() { return data; }, errors: drawErrors, diag: Live.diag };
 })();
