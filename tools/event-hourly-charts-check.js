@@ -101,7 +101,8 @@ const facts = (p) => p.evaluate(() => {
       const segs = [...d.querySelectorAll('.evd-seg')].map((b) => r(b)), cols = new Set([...d.querySelectorAll('.evd-tile')].map((t) => Math.round(r(t).top))).size;
       const firstRow = [...d.querySelectorAll('.evd-tile')].filter((t, i, a) => Math.round(r(t).top) === Math.round(r(a[0]).top)).length;
       const cs = getComputedStyle(d.querySelector('.evd'));
-      return { visible: !d.hidden && r(d).height > 0, afterCallouts: !!(document.getElementById('keys').compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING) && !!(d.compareDocumentPosition(document.getElementById('secTimeline')) & Node.DOCUMENT_POSITION_FOLLOWING),
+      return { visible: !d.hidden && r(d).height > 0, /* order: the summary (callouts), then the event schedule with daylight, then At a glance, before the details */
+        afterCallouts: !!(document.getElementById('keys').compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING) && !!(document.getElementById('secTimeline').compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING) && !!(d.compareDocumentPosition(document.getElementById('secDetails')) & Node.DOCUMENT_POSITION_FOLLOWING),
         heading: (d.querySelector('h2') || {}).textContent, cue: (() => { const c = d.querySelector('[data-cue]'), row = d.querySelector('.evd-row'); return c && row && r(c).bottom <= r(row).top + 1 ? c.textContent : c ? 'misplaced' : null; })(), tiles, rows, none: (d.querySelector('[data-none]') || {}).textContent || null, gustLine: (d.querySelector('[data-gust-line]') || {}).textContent || null,
         types: [...d.querySelectorAll('.evd-chip')].map((c) => c.textContent.replace(/[^A-Za-z]/g, '')).join('>'), oldStrip: document.querySelectorAll('.evc-totals').length,
         valuePx: Math.min(...[...d.querySelectorAll('.evd-val b')].map((b) => parseFloat(getComputedStyle(b).fontSize))), chartValuePx: 22, firstRow, rowsOfTiles: cols,
@@ -119,7 +120,7 @@ const facts = (p) => p.evaluate(() => {
       const { ctx, p, errors } = await open(browser, base, fixName === 'orlando' ? `x&orl=${wx}` : wx, device, theme);
       await p.evaluate(() => scrollTo(0, 0));
       const f = await dashFacts(p), T = f.tiles;
-      check(f.visible && f.afterCallouts && f.heading === 'At a glance' && f.oldStrip === 0, `${L} "At a glance" card right after the callouts, before the schedule; the old totals strip is gone`);
+      check(f.visible && f.afterCallouts && f.heading === 'At a glance' && f.oldStrip === 0, `${L} "At a glance" card after the callouts and the event schedule, before the details; the old totals strip is gone`);
       check(!f.hscroll && !f.overflow && f.segsInside, `${L} no sideways scroll at ${device.viewport.width} px`);
       check(f.firstRow === Math.min(dev === 'phone' ? 2 : 4, Object.keys(T).length), `${L} tiles ${dev === 'phone' ? 2 : 4} across (${f.firstRow} in the first row, ${Object.keys(T).length} tiles)`);
       check(f.valuePx >= 28, `${L} tile values are large (${f.valuePx} px)`);

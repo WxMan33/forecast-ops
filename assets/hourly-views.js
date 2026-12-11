@@ -92,7 +92,7 @@
     if (custom) values.forEach((r) => { if (r.key === "pop") r.sub = "hour ending at the time shown"; if (r.key === "qpf") r.sub = "inches, hour ending at the time shown"; if (r.key === "gust") r.sub = "mph, hour ending at the time shown"; });
     const rows = [
       { key: "phase", kind: "phase", label: "Phase", cells: phaseCells },
-      { key: "concern", kind: "summary", label: "Hourly signal", sub: "tap for details", cells: summary },
+      { key: "concern", kind: "summary", label: "Hourly signal", sub: "tap to select the hour", cells: summary },
       ...con.rows.filter((r) => r.key !== "lightning").map((r) => ({ key: `hz-${r.key}`, kind: "concern", label: `${HZ_ICON[r.key]} ${r.label}`, sub: "rating for this part of the event", cells: r.cells.map((c) => cellOf(c, "")) })),
       { key: "lightning", kind: "concern", label: "ϟ Lightning", sub: "potential", cells: lightningCells },
       ...values,

@@ -33,8 +33,8 @@ async function open(browser, srv, { fixture, query = '', store = null, device = 
 /* everything a planner reads on the first screen and in the schedule, as text */
 const texts = (p) => p.evaluate(() => { const t = (s) => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, ' ').trim() : ''; }, all = (s) => { const e = document.querySelector(s); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; }; // closed details: their text too
   const dd = [...document.querySelectorAll('#keys dd')], last = dd[dd.length - 1], r = (e) => e && e.getBoundingClientRect();
-  return { name: t('#evName'), when: t('#evWhen'), decision: t('#decision'), lead: t('#leadBody'), keys: t('#keys'), after: t('#leadAfter'), schedule: t('#schedule'), glance: t('#evDash .evd-span'), phases: all('#phases'), dash: all('#evDash'),
-    why: all('#whyFlagged'), checks: all('#checks'), changes: all('#changes'), decisionBottom: Math.round(r(document.getElementById('decision')).bottom), nextBottom: last ? Math.round(r(last).bottom) : null, vh: innerHeight,
+  return { name: t('#evName'), when: t('#evWhen'), decision: t('#decision'), lead: t('#leadBody'), keys: t('#keys'), after: t('#leadAfter'), /* the slots and their times; each part's daylight tag is read on its own */ schedule: [...document.querySelectorAll('#schedule li')].map((li) => [...li.children].filter((c) => !c.classList.contains('ev-dl-tag')).map((c) => c.innerText.replace(/\s+/g, ' ').trim()).join(' ')).join(' '), dayTags: [...document.querySelectorAll('#schedule .ev-dl-tag')].map((e) => `${e.closest('li').querySelector('b').textContent}: ${e.textContent}`), glance: t('#evDash .evd-span'), phases: all('#phases'), dash: all('#evDash'),
+    why: all('#whyFlagged'), checks: all('#checks'), changes: all('#leadAfter [data-plan-change]'), decisionBottom: Math.round(r(document.getElementById('decision')).bottom), nextBottom: last ? Math.round(r(last).bottom) : null, vh: innerHeight,
     hscroll: document.documentElement.scrollWidth > innerWidth + 1 }; });
 async function pdf(p, file) {
   await p.emulateMedia({ media: 'print' }); await p.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
@@ -90,8 +90,8 @@ const pick = async (p, d) => { await p.click(`#dayPick [data-day="${d}"]`); awai
 
       await pick(p, '2026-11-29'); x = await texts(p);
       check(/pending/i.test(x.decision) && !/No weather concern/.test(x.decision), `${L} Sunday: briefing pending, never "no concern" (${x.decision})`);
-      { const card = await p.evaluate(() => (document.querySelector('p[data-official=none]') || {}).innerText || '');
-        check(/No active official alerts/.test(card) && /This doesn’t mean no weather concern\./.test(card) && !/concern is above/.test(card), `${L} Sunday (pending): the alert card doesn't point to a forecast concern above (${card.replace(/\s+/g, ' ').slice(0, 120)})`);
+      { const al = await p.evaluate(() => ({ banner: !document.getElementById('leadUrgent').hidden, none: /No active official alerts/.test(document.body.innerText), status: ((document.getElementById('alertsStatus') || {}).textContent || '').replace(/\s+/g, ' ').trim() }));
+        check(!al.banner && !al.none && /no watch, warning or advisory in effect/.test(al.status), `${L} Sunday (pending): no alert in effect, so no banner and no "none" card; Sources still says the check found none (${al.status})`);
         const vis = await p.evaluate(() => { const row = document.querySelector('#dayPick .ev-days-row'), on = document.querySelector('#dayPick .ev-day.is-on'), a = row.getBoundingClientRect(), b = on.getBoundingClientRect(); return b.left >= a.left - 1 && b.right <= a.right + 1; });
         check(vis, `${L} Sunday: the selected chip is scrolled fully into view`); }
       { const cov = await p.evaluate(() => { const c = document.getElementById('coverage'), o = document.getElementById('outlook'); return (c.hidden ? '' : c.innerText) + ' ' + (o.hidden ? '' : o.innerText); });
@@ -107,11 +107,11 @@ const pick = async (p, d) => { await p.click(`#dayPick [data-day="${d}"]`); awai
       check(!errors.length, `${L} no page errors ${errors.join('; ')}`);
       await ctx.close();
     }
-    /* an active official warning (synthetic) on Saturday: the warning, the lead and "Watch for" stay on the first phone screen under the day chips */
+    /* an active official warning (synthetic) on Saturday: the warning comes first, above the site overview and the day chips; the lead and "Watch for" stay on the first phone screen */
     { const { ctx, p, errors } = await open(browser, srv, { fixture: 'event-slots-data.js', query: fest + '&day=2026-11-28&alerts=warn' }); await p.waitForFunction(() => document.body.dataset.leadKind, null, { timeout: 25000 }).catch(() => {});
       const w = await p.evaluate(() => { const b = (id) => { const e = document.getElementById(id); return e && !e.hidden ? Math.round(e.getBoundingClientRect().bottom) : null; }, wt = document.querySelector('[data-lead="watch"]');
-        return { urgent: b('leadUrgent'), urgentText: (document.getElementById('leadUrgent') || {}).innerText || '', pick: b('dayPick'), watch: wt ? Math.round(wt.getBoundingClientRect().bottom) : null, vh: innerHeight }; });
-      check(w.urgent && w.pick < w.urgent && w.urgent <= w.vh && /Flash Flood Warning in effect/.test(w.urgentText) && w.watch <= w.vh, `active warning (synthetic) on Saturday at 375×667: the warning ends at ${w.urgent} px and "Watch for" at ${w.watch} px, below the day chips (${w.pick} px)`);
+        return { urgent: b('leadUrgent'), urgentText: (document.getElementById('leadUrgent') || {}).innerText || '', pick: b('dayPick'), head: Math.round(document.getElementById('siteOverview').getBoundingClientRect().top), watch: wt ? Math.round(wt.getBoundingClientRect().bottom) : null, vh: innerHeight }; });
+      check(w.urgent && w.urgent <= w.head && w.urgent < w.pick && w.urgent <= w.vh && /Flash Flood Warning in effect/.test(w.urgentText) && w.watch <= w.vh, `active warning (synthetic) on Saturday at 375×667: the warning ends at ${w.urgent} px, above the site overview (${w.head} px) and the day chips (${w.pick} px); "Watch for" at ${w.watch} px, on the first screen`);
       await p.screenshot({ path: path.join(out, 'days-phone-warning.png') }); check(!errors.length, 'warning case: no page errors'); await ctx.close(); }
     /* an address with ?day= opens that day; a single-day event shows no picker */
     { const { ctx, p, errors } = await open(browser, srv, { fixture: 'event-slots-data.js', query: fest + '&day=2026-11-28' }); const k = await picker(p);

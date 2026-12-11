@@ -53,7 +53,7 @@ const firstScreen = (p) => p.evaluate(() => { const vh = innerHeight, dd = [...d
       check(/Rain chance/.test(keysText) && /Lightning potential\s*(Low|Moderate|High|Unavailable|Not available yet)/.test(keysText) && /Next check/.test(keysText), `${L} callout labels read in sentence case as rendered (the live preview check matches this text)`);
       check(row(f, 'Next check').length > 0, `${L} next check with its reason: ${row(f, 'Next check')}`);
       /* the event schedule: each part once with its times, in plain text; no weather bars, legend, badges or hour card */
-      const sch = await p.evaluate(() => ({ items: [...document.querySelectorAll('#secTimeline .ev-schedule li')].map((li) => li.innerText.replace(/\s+/g, ' ')),
+      const sch = await p.evaluate(() => ({ items: [...document.querySelectorAll('#secTimeline .ev-schedule li')].map((li) => [...li.children].filter((c) => !c.classList.contains('ev-dl-tag')).map((c) => c.innerText).join(' ').replace(/\s+/g, ' ').trim()), /* each part's daylight tag is checked in the daylight and slots checks */
         strips: document.querySelectorAll('#briefView .sch-bar, #briefView .sch-visual').length, weather: document.querySelectorAll('#secTimeline .at, #secTimeline .at-key, #secTimeline .sch-number, #hourReadout').length,
         height: document.getElementById('secTimeline').getBoundingClientRect().height }));
       check(sch.items.length === 4 && /^Setup 1–5 PM$/.test(sch.items[0]) && /^Gates 5–7:30 PM$/.test(sch.items[1]) && /^Event 7:30–9:30 PM$/.test(sch.items[2]) && /^Teardown 9:30–11:30 PM$/.test(sch.items[3]), `${L} event schedule shows each part once with local times (${sch.items.join(' | ')})`);

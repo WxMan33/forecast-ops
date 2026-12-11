@@ -53,7 +53,10 @@
     const zones = [...new Set(shown.map((d) => d.zone))];
     /* one short note; an overnight event that crosses both sunset and sunrise gets both in that one line */
     const note = notes.length ? notes.slice(0, 2).map((n, i) => (i ? n.text.charAt(0).toLowerCase() + n.text.slice(1) : n.text)).join(" Then ").replace(/\.\sThen /, "; then ") : "";
-    return { days, shown, skipped: days.length - shown.length, zone: zones.join("/"), zones, note, notes, hm: (ms) => (ms == null ? "Unavailable" : hm(C, ms, tz)), dayLabel };
+    /* marks (every sunrise and sunset from the evening before to the morning after) and each instant's venue-local date and
+       zone, for the schedule's per-part tags and the hourly charts' sun markers */
+    return { days, shown, skipped: days.length - shown.length, zone: zones.join("/"), zones, note, notes, hm: (ms) => (ms == null ? "Unavailable" : hm(C, ms, tz)), dayLabel,
+      marks, ymd: (ms) => C.time.toLocal(ms, tz).slice(0, 10), abbr: (ms) => C.time.abbr(ms, tz) };
   }
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   /* the screen row: Daylight · date · Sunrise time · Sunset time · zone; dates labelled whenever there is more than one */
@@ -84,7 +87,48 @@
     const parts = lineParts(D); if (!parts.length) return "";
     return `<p class="ev-dl-line" data-daylight-line>${parts.map((x) => `<span class="ev-dl-seg">${x.date ? `<span class="ev-dl-date">${esc(x.date)}:</span> ` : ""}Sunrise <b>${esc(x.rise)}</b> · Sunset <b>${esc(x.set)}</b>${x.zone ? ` <span class="ev-dl-zone">${esc(x.zone)}</span>` : ""}</span>${x.gap ? `<span class="bx-note"> · ${esc(x.gap)} · </span>` : ""}`).join(D.skipped ? "" : '<span class="ev-dl-sep">; </span>')}</p>`;
   }
-  const API = { compute, rowHtml, printLine, lineText, lineHtml, sunOn, hm, dayLabel, MAX_DAYS };
+  /* the schedule's per-part daylight tags: a part that starts before sunrise, has a sunrise or sunset inside it, or runs
+     after dark. Venue-local times, dated when the event spans more than one date. A part that spans a whole night (over 18
+     hours) isn't tagged, as in the note. -> one array of { kind, text } per part, in the parts' order */
+  function phaseTags(D, phases) {
+    if (!D || !D.marks) return phases.map(() => []);
+    const dated = D.days.length > 1, at = (ms) => `${dated ? `${dayLabel(D.ymd(ms))} ` : ""}${D.hm(ms)}`;
+    return phases.map((p) => {
+      if (!(p.endMs > p.startMs) || p.endMs - p.startMs > 18 * 3600e3) return [];
+      const prev = D.marks.filter((m) => m.ms <= p.startMs).pop(), next = D.marks.find((m) => m.ms > p.startMs), out = [];
+      if (prev && prev.kind === "set") {
+        /* dark at the start: early morning (sunrise later that date) or evening (after that date's sunset) */
+        if (next && next.kind === "rise" && D.ymd(next.ms) === D.ymd(p.startMs) && D.ymd(prev.ms) !== D.ymd(p.startMs)) out.push({ kind: "beforeRise", text: `Starts before sunrise (${at(next.ms)})` });
+        else out.push({ kind: "afterDark", text: `After dark (sunset ${at(prev.ms)})` });
+      }
+      /* the sunrise that ends a dark start is already named in "Starts before sunrise" */
+      D.marks.filter((m) => m.ms > p.startMs && m.ms < p.endMs && !(out[0] && out[0].kind === "beforeRise" && m === next)).forEach((m) => out.push(m.kind === "set" ? { kind: "set", text: `Sunset ${at(m.ms)}, then dark` } : { kind: "rise", text: `Sunrise ${at(m.ms)}` }));
+      return out;
+    });
+  }
+  /* sunrises and sunsets inside the hours the hourly view shows, for markers at the exact venue-local time; dated when the
+     event spans more than one date. Each mark belongs to the displayed column whose interval holds it. span: the columns'
+     times; ending: true when a column is labelled by the hour it ENDS (planner slots: the 6 PM column is 5–6 PM), false
+     when it is labelled by the hour it STARTS (the fixed parts: the 5 PM column is 5–6 PM). So for a 5:16 PM sunset that is
+     the 6 PM column with slots and the 5 PM column with the fixed parts. -> [{ kind, ms, col, from, to, label, colText, range, zone }] */
+  function sunMarks(D, span, ending) {
+    if (!D || !D.marks || !Array.isArray(span) || !span.length) return [];
+    const H = 3600e3, dated = D.days.length > 1, o = ending ? H : 0, short = (ms) => D.hm(ms).replace(":00", "");
+    return D.marks.map((m) => {
+      const col = span.find((L) => (ending ? m.ms > L - H && m.ms <= L : m.ms >= L && m.ms < L + H));
+      if (col == null) return null;
+      const from = col - o, to = from + H, a = short(from), b = short(to), same = a.slice(-2) === b.slice(-2);
+      return { kind: m.kind, ms: m.ms, col, from, to, zone: D.abbr(m.ms), colText: short(col), range: `${same ? a.slice(0, -3) : a}–${b}`,
+        label: `${m.kind === "rise" ? "Sunrise" : "Sunset"} ${dated ? `${dayLabel(D.ymd(m.ms))} ` : ""}${D.hm(m.ms)}` };
+    }).filter(Boolean);
+  }
+  /* the line over the hourly charts: only the transitions inside the hours shown (the rest stay in the schedule's
+     daylight row) */
+  function marksHtml(M) {
+    if (!M || !M.length) return "";
+    return `<p class="ev-dl-line ev-dl-marks" data-sun-marks="${M.length}"><span class="ev-dl-kick">Marked on the charts</span> ${M.map((m) => `<span class="ev-dl-seg" data-sun="${m.kind}"><b>${esc(m.label)}</b> <span class="ev-dl-zone">${esc(m.zone)}</span> <span class="ev-dl-col">(in the ${esc(m.colText)} column, ${esc(m.range)})</span></span>`).join(" · ")}</p>`;
+  }
+  const API = { compute, rowHtml, printLine, lineText, lineHtml, phaseTags, sunMarks, marksHtml, sunOn, hm, dayLabel, MAX_DAYS };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   root.EventDaylight = API;
 })(typeof self !== "undefined" ? self : globalThis);

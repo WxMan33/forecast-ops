@@ -279,7 +279,7 @@ body.bx * { font-variant-numeric: tabular-nums; }
 .bx-remind .opts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
 .bx-phase.pending { padding: 10px 12px; }
 .bx-phase.pending .tp, .bx-phase.pending .mt { display: none; }
-body[data-readiness="pending"] #secPhases, body[data-readiness="pending"] #secNws, body[data-readiness="pending"] #secChanges,
+body[data-readiness="pending"] #secPhases,
 body[data-readiness="pending"] #secChecks, body[data-readiness="pending"] #secMap, body[data-readiness="pending"] #secHourly { display: none; }
 
 /* Upcoming events and saved venues */
@@ -691,7 +691,6 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .event-planner details.ev-group[open] { padding-bottom: 14px; }
 .event-planner .ev-open { padding: 14px 0 4px; }
 .event-planner .ev-open > h2 { font-size: 16px; margin-bottom: 8px; }
-#secChanges h3 { font-size: 14px; margin: 16px 0 6px; }
 @media print { .ev-readout, .at-hitlayer { display: none !important; } }
 .ev-sample-banner { margin: 10px 0 0; padding: 6px 10px; border: 1px dashed var(--muted); border-radius: 6px; font-size: 12.5px; font-weight: 600; color: var(--text); text-align: center; }
 /* on an event page the sample label shares the "‹ Upcoming events" row, so it costs the first screen almost no height */
@@ -947,6 +946,22 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .ev-dl-line .ev-dl-date { font-weight: 700; }
 .ev-dl-line .ev-dl-zone { color: var(--muted); }
 .ev-dl-line .ev-dl-seg { white-space: nowrap; }
+/* Event Manager cleanup: the site overview's venue time zone, the schedule's per-part daylight tags, the sun markers over
+   the hourly charts, the official NWS forecast inside the summary, and the hourly key shown plainly */
+.event-planner .ev-zone { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.event-planner .ev-zone .ev-zone-short { display: none; }
+@media (max-width: 600px) { .event-planner .ev-zone .ev-zone-long { display: none; } .event-planner .ev-zone .ev-zone-short { display: inline; } }
+.ev-schedule .ev-dl-tag { display: block; margin-top: 3px; font-size: 12.5px; font-style: normal; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
+.ev-schedule .ev-dl-tag::before { content: "☀ "; font-weight: 400; }
+/* the marks line wraps between its parts on a phone; "(in the 5 PM column, 5–6 PM)" stays together */
+.ev-dl-marks .ev-dl-seg { white-space: normal; }
+.ev-dl-marks .ev-dl-col { white-space: nowrap; }
+.ev-dl-marks .ev-dl-kick { font-size: 11px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
+.evc-sun line { stroke: var(--text); stroke-width: 1.4; stroke-dasharray: 4 3; }
+.evc-sun text { font: 700 12px var(--bx-font); fill: var(--text); paint-order: stroke; stroke: var(--bg, #fff); stroke-width: 3px; stroke-linejoin: round; }
+.ev-nws { margin-top: 8px; }
+.ev-nws .bx-thunder { margin-top: 0; }
+.ev-legend { margin-top: 10px; }
 
 
 /* printable briefing: threats first, readable columns, marked concern hours */
@@ -1055,25 +1070,16 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .ev-lead-watch { margin: 3px 0 0; font-size: 14px; line-height: 1.35; }
 .ev-lead-imp { color: var(--text); }
 .ev-lead-urgent { margin-top: 8px; }
-.ev-lead-urgent .bx-alert, .ev-officialbox .bx-alert { margin-bottom: 6px; flex-wrap: wrap; }
-.event-planner .ev-lead-urgent .bx-alert::before, .event-planner .ev-officialbox .bx-alert::before { content: none; }
+.ev-lead-urgent .bx-alert { margin-bottom: 6px; flex-wrap: wrap; }
+.event-planner .ev-lead-urgent .bx-alert::before { content: none; }
+/* the banner: warnings in the action colour; watches and advisories quieter, still bordered */
+.event-planner .ev-wwa-watch { border-color: var(--watch, #b7791f); background: color-mix(in srgb, var(--watch, #b7791f) 12%, var(--bg)); }
+.event-planner .ev-wwa-advisory { border-color: var(--muted); background: color-mix(in srgb, var(--muted) 10%, var(--bg)); }
+.ev-alerts-status { margin: 8px 0; }
 .ev-lead-gap { margin: 6px 0 0; font-size: 13.5px; line-height: 1.35; }
-.ev-lead-change { margin: 12px 0 0; font-size: 14px; }
-.ev-lead-change ul { margin: 3px 0 0; padding-left: 18px; }
-.ev-lead-change li { margin: 2px 0; line-height: 1.35; }
+.ev-lead-timing { margin: 10px 0 0; font-size: 14px; line-height: 1.35; }
 .ev-evidence { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0 0; font-size: 14px; }
 .ev-evnote { margin: 4px 0 0; }
-.ev-why { margin: 10px 0 0; border: 1px solid var(--bx-rule); border-radius: 8px; padding: 0 12px; }
-.ev-why > summary { cursor: pointer; padding: 10px 0; font-weight: 700; font-size: 14.5px; min-height: 24px; }
-.ev-why[open] > summary { border-bottom: 1px solid var(--bx-rule); }
-.ev-why-list { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 6px 12px; margin: 10px 0; font-size: 13.5px; line-height: 1.4; }
-.ev-why-list dt { font-weight: 700; color: var(--muted); }
-.ev-why-list dd { margin: 0; overflow-wrap: anywhere; }
-@media (max-width: 600px) { .ev-why-list { grid-template-columns: minmax(0, 1fr); gap: 2px; } .ev-why-list dd { margin-bottom: 8px; } }
-.ev-officialbox { margin-top: 14px; }
-.ev-official-none { display: flex; gap: 8px; align-items: baseline; margin: 0; padding: 8px 10px; border: 1px solid var(--bx-rule); border-radius: 8px; font-size: 13.5px; line-height: 1.4; }
-.ev-official-none .ev-kind { background: none; color: var(--muted); border-color: var(--muted); }
-.ev-officialbox .bx-alert-off .ev-kind { margin-right: 4px; }
 .ev-gap .ev-kind { margin-right: 6px; }
 .ev-threats-scope { margin: 2px 0 6px; }
 @media print {
@@ -1297,4 +1303,21 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
   .pv .pv-footer-l { grid-column: 1; grid-row: 1; max-width: none; font-weight: 700; color: var(--ed-ink); }
   .pv .pv-footer > span:last-child { grid-column: 2; grid-row: 1; }
   .pv .pv-footer .pv-policy { grid-column: 1 / -1; grid-row: 2; text-align: left; font-size: 8pt; color: var(--ed-muted); }
+}
+/* printout page 2 (owner review 7600633763): a plain-text "When to watch" block instead of the shaded hourly bars, then
+   one titled hour-by-hour table with prominent column heads. Every cue is a word ("Watch", "No data"), so a grayscale
+   copy reads without a key; no text is set smaller to fit. */
+.pv-when2 { margin: 4px 0 8px; break-inside: avoid; }
+.pv-when2 .pv-wlist { margin: 2px 0 0; padding-left: 16px; font-size: 11pt; line-height: 1.35; }
+.pv-when2 .pv-wlist li { margin: 2px 0; }
+.pv-when2 .pv-amounts { margin: 4px 0 0; font-size: 10pt; }
+.pv-hours td .pv-cue { font-weight: 700; font-size: 8pt; letter-spacing: .02em; text-transform: uppercase; white-space: nowrap; }
+@media print {
+  .pv .pv-when2 { margin: 3pt 0 6pt; border-left: .75pt solid var(--ed-ink, #222); padding: 0 0 0 8pt; }
+  .pv .pv-when2 > .pv-section { margin: 0 0 2pt; }
+  .pv .pv-when2 .pv-wlist { font-size: 10.5pt; } .pv .pv-dense .pv-when2 .pv-wlist, .pv .pv-dense .pv-when2 .pv-amounts { font-size: 9.5pt; }
+  .pv .pv-table-h { margin: 6pt 0 2pt; }
+  .pv .pv-t.pv-hours th { font-size: 9pt; }
+  .pv .pv-nd { font-style: normal; }
+  .pv :is(.pv-fit2, .pv-fit3) .pv-when2 { margin: 2pt 0 4pt; } .pv .pv-fit3 .pv-when2 .pv-wlist li { margin: 0; }
 }

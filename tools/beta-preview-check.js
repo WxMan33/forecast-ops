@@ -53,7 +53,7 @@ const iso = (ms) => (ms ? new Date(ms).toISOString().slice(5, 16).replace("T", "
   };
   const until = (p, fn, arg, ms = 120000) => p.waitForFunction(fn, arg, { timeout: ms }).then(() => true).catch(() => false);
   const menuReady = (p, name) => until(p, (n) => document.body && (document.body.dataset.place || "").startsWith(n) && document.body.dataset.station, name);
-  const eventReady = (p, name) => until(p, (n) => document.body && (document.body.dataset.loaded || "").startsWith(n) && document.querySelector("#timeline svg"), name).then((x) => p.waitForTimeout(1200).then(() => x));
+  const eventReady = (p, name) => until(p, (n) => document.body && (document.body.dataset.loaded || "").startsWith(n) && document.querySelector("#evCharts .evc-card"), name).then((x) => p.waitForTimeout(1200).then(() => x));
   const almanacReady = (p) => until(p, () => document.querySelector("#climCard .climo-title, #climCard .state.unavail, #climCard .state.err") && !/…/.test(document.getElementById("climName").innerText));
   const pickCity = async (p, query, label, scope = "") => {
     const has = () => until(p, ([l, s]) => [...document.querySelectorAll(`${s} .bx-ppres button`)].some((b) => b.innerText.startsWith(l)), [label, scope], 45000);
@@ -180,15 +180,16 @@ const iso = (ms) => (ms ? new Date(ms).toISOString().slice(5, 16).replace("T", "
     const { ctx, p, errors, status, notice } = await go(opts, base + "event-beta.html"); await eventReady(p, "Sawyer");
     await pageOk(p, errors, status, notice, `event ${dev}: loads signed out`);
     await p.screenshot({ path: `${out}/event-${dev}.png` }); await ctx.close(); }
-  const times = (p) => p.evaluate(() => { const m = document.querySelector(".bx-mapwrap"), t = document.getElementById("timeline");
-    return { page: +document.body.dataset.selected, chart: +t.dataset.selected, map: +m.dataset.mapValid, range: m.dataset.range, flag: document.getElementById("mpFlag") && !document.getElementById("mpFlag").hidden ? document.getElementById("mpFlag").innerText.replace(/\s+/g, " ") : null, note: document.getElementById("mpNote") && !document.getElementById("mpNote").hidden ? document.getElementById("mpNote").innerText.replace(/\s+/g, " ") : null }; });
+  /* the hourly charts' selected column (the combined overview chart is gone: the four charts are the one hourly view) */
+  const times = (p) => p.evaluate(() => { const m = document.querySelector(".bx-mapwrap"), t = document.querySelector('#evCharts [data-variable=pop] [data-hour][aria-pressed="true"]');
+    return { page: +document.body.dataset.selected, chart: t ? +t.dataset.hour : NaN, map: +m.dataset.mapValid, range: m.dataset.range, flag: document.getElementById("mpFlag") && !document.getElementById("mpFlag").hidden ? document.getElementById("mpFlag").innerText.replace(/\s+/g, " ") : null, note: document.getElementById("mpNote") && !document.getElementById("mpNote").hidden ? document.getElementById("mpNote").innerText.replace(/\s+/g, " ") : null }; });
   const same = (t) => t.page === t.chart && (t.range !== "in" || t.page === t.map);
   { const { ctx, p, errors } = await go(DESK, base + "event-beta.html");
     /* a burst of guidance requests from the CI machine is occasionally throttled upstream: say what the page showed, reload once */
     if (!(await eventReady(p, "Sawyer"))) { const shown = await p.evaluate(() => (document.getElementById("decision") || {}).textContent || "—"); console.log(`note: Cincinnati event not ready after 2 min (page showed "${shown.trim().slice(0, 80)}"); reloading once`); await p.reload({ waitUntil: "domcontentloaded" }); if (!(await eventReady(p, "Sawyer"))) throw new Error("Cincinnati event did not load after a reload"); }
     await p.locator(".bx-mapframe iframe").scrollIntoViewIfNeeded(); await until(p, () => { const m = document.querySelector(".bx-mapwrap"); return m && m.dataset.ready === "true" && m.dataset.mapValid; }, null, 90000);
-    await p.evaluate(() => { document.getElementById("secHourly").open = true; document.getElementById("chartMore").open = true; }); await p.waitForTimeout(800); // the chart is a secondary view under "Hour by hour" → "Combined overview"
-    const box = await p.locator("#timeline svg").boundingBox(); await p.mouse.click(box.x + box.width * 0.1, box.y + box.height * 0.3); await p.waitForTimeout(1500);
+    await p.evaluate(() => { document.getElementById("secHourly").open = true; }); await p.waitForTimeout(800);
+    await p.click("#evCharts [data-variable=pop] [data-hour] >> nth=1"); await p.waitForTimeout(1500);
     let t = await times(p); report(same(t), "Cincinnati event: click an hour keeps page, chart and map on one time", `page ${iso(t.page)} · chart ${iso(t.chart)} · map ${iso(t.map)} (${t.range})`);
     await p.click("#mpBack"); await p.waitForTimeout(1500); const before = (await times(p)).page; await p.click("#mpBack"); await p.waitForTimeout(1500);
     t = await times(p); report(same(t) && t.range === "in" && t.page === before - 3600e3, "Cincinnati event: step the map one hour", `page ${iso(t.page)} · chart ${iso(t.chart)} · map ${iso(t.map)}`);
@@ -221,7 +222,7 @@ const iso = (ms) => (ms ? new Date(ms).toISOString().slice(5, 16).replace("T", "
     /* the pending text now sits in the Early weather outlook (24 days out: past the 10-day outlook, so no numbers) */
     const x = await p.evaluate(() => ({ state: document.body.dataset.readiness, dec: document.getElementById("decision").innerText, outlook: document.body.dataset.outlook,
       cov: [document.getElementById("coverage"), document.getElementById("outlook")].filter((e) => !e.hidden).map((e) => e.innerText).join("\n"), pops: document.querySelectorAll("#outlook [data-ol-pop]").length,
-      hidden: ["secPhases", "secMap", "secHourly", "secChanges", "secChecks"].every((i) => getComputedStyle(document.getElementById(i)).display === "none"), sched: !!document.querySelector(".sch-bar"),
+      hidden: ["secPhases", "secMap", "secHourly", "secChecks"].every((i) => getComputedStyle(document.getElementById(i)).display === "none"), sched: !!document.querySelector(".sch-bar"),
       remind: [...document.querySelectorAll("[data-remind]")].map((a) => a.dataset.remind).join(","), threshold: /planning threshold/.test(document.body.innerText) }));
     report(x.state === "pending" && x.outlook === "beyond" && /Weather briefing pending/.test(x.dec) && /A lot can change this far out/.test(x.cov) && /past the 10-day outlook/.test(x.cov) && !x.pops
       && /daily outlook should start covering it around/.test(x.cov) && /reach setup around .+ and the whole event around/.test(x.cov) && x.hidden && x.sched && x.remind === "google,ics" && !x.threshold && !errors.length,
@@ -586,11 +587,13 @@ const iso = (ms) => (ms ? new Date(ms).toISOString().slice(5, 16).replace("T", "
     else report(h24(f.rise) === noaa.rise && h24(f.set) === noaa.set && f.note === `Setup starts before sunrise (${f.rise}).` && !errors.length, "daylight: Thanksgiving Day Race at TQL Stadium, sunrise and sunset equal NOAA's table for the venue; one schedule note",
       `page ${f.rise} / ${f.set} · NOAA ${noaa.rise} / ${noaa.set} (EST, 39.1113, -84.5222, Nov 26 2026) · "${f.note}"${errors.length ? " · " + errors.join("; ") : ""}`);
     /* the same place and date on the Almanac, and the line above the hourly charts on the event page */
-    const hl = await p.evaluate(() => (document.querySelector("#hourlyDaylight [data-daylight-line]") || {}).textContent || "");
+    const hl = await p.evaluate(() => (document.querySelector("#hourlyDaylight [data-sun-marks]") || {}).textContent || "");
     const al = await go(PHONE, base + "almanac.html?lat=39.1113&lon=-84.5222&name=TQL%20Stadium%2C%20Cincinnati%2C%20OH&date=2026-11-26");
     await until(al.p, () => document.querySelectorAll("#sunCard .mtile .v").length >= 2 && /times E[SD]T/.test((document.querySelector("#sunCard .msg") || {}).textContent || ""), null, 60000);
     const alm = await al.p.evaluate(() => ({ t: [...document.querySelectorAll("#sunCard .mtile .v")].map((x) => x.textContent.trim()), msg: (document.querySelector("#sunCard .msg") || {}).textContent }));
-    report(alm.t[0] === f.rise && alm.t[1] === f.set && hl.replace(/\s+/g, " ").trim() === `Sunrise ${f.rise} · Sunset ${f.set} EST`, "daylight: Event Manager (row and Hour by hour line) shows the Almanac's sunrise and sunset for the same place and date",
+    /* Hour by hour lists (and marks) only the sunrise and sunset inside the hours shown; each must be the Almanac's */
+    const hlOk = [...hl.matchAll(/Sunrise (\d+:\d\d [AP]M)/g)].every((m) => m[1] === f.rise) && [...hl.matchAll(/Sunset (\d+:\d\d [AP]M)/g)].every((m) => m[1] === f.set);
+    report(alm.t[0] === f.rise && alm.t[1] === f.set && hlOk, "daylight: Event Manager (row and Hour by hour markers) shows the Almanac's sunrise and sunset for the same place and date",
       `Almanac ${alm.t.join(" / ")} (${alm.msg}) · event row ${f.rise} / ${f.set} · Hour by hour "${hl.replace(/\s+/g, " ").trim()}"`);
     await al.ctx.close(); await ctx.close();
   });
@@ -648,15 +651,15 @@ const iso = (ms) => (ms ? new Date(ms).toISOString().slice(5, 16).replace("T", "
         if (g && g.cols.length > 3) {
           await p.evaluate(() => { document.getElementById("secHourly").open = true; }); await p.waitForTimeout(400); // hourly charts are under "Hour by hour"
           await p.click("#evCharts [data-variable=pop] [data-hour] >> nth=2"); await p.waitForTimeout(300);
-          const a = await p.evaluate(() => ({ grid: +document.querySelector('#evGrid .hg-hb[aria-pressed="true"]').dataset.ms, bus: +document.body.dataset.selected, line: +document.getElementById("timeline").dataset.selected }));
+          const a = await p.evaluate(() => ({ grid: +document.querySelector('#evGrid .hg-hb[aria-pressed="true"]').dataset.ms, bus: +document.body.dataset.selected, line: +(document.querySelector('#evCharts [data-variable=pop] [data-hour][aria-pressed="true"]') || { dataset: {} }).dataset.hour }));
           await p.click("#evCharts [data-variable=pop] [data-hour] >> nth=1"); await p.waitForTimeout(300);
-          const b2 = await p.evaluate(() => ({ grid: +document.querySelector('#evGrid .hg-hb[aria-pressed="true"]').dataset.ms, bus: +document.body.dataset.selected, detail: document.getElementById("evGridDetail").innerText.split("\n")[0] }));
+          const b2 = await p.evaluate(() => ({ grid: +document.querySelector('#evGrid .hg-hb[aria-pressed="true"]').dataset.ms, bus: +document.body.dataset.selected, detail: (document.querySelector("#evCharts .evc-selected") || {}).innerText || "" }));
           sync = { a, b: b2, ok: a.grid === a.bus && a.bus === a.line && b2.grid === b2.bus && b2.grid !== a.grid };
         }
         const ok = g && g.state !== "pending" && g.rows[0] === "phase" && g.rows[1] === "concern" && ["lightning", "temp", "feel", "pop", "qpf", "wind", "gust"].every((k) => g.rows.includes(k)) && !g.rows.includes("chance")
           && /Setup/.test(g.phase[0]) && /Teardown/.test(g.phase[g.phase.length - 1]) && g.tiers.every((t) => ["hg-t-monitor", "hg-t-prepare", "hg-t-action"].includes(t)) && !g.unlabeled && !g.missingAsClear
           && sync && sync.ok && !g.hscroll && !errors.length;
-        report(ok, `event hourly grid (${devName}, ${theme}): setup through teardown, concerns from the briefing engine with text, values per hour; selecting an hour moves the shared time, the timeline and the detail`,
+        report(ok, `event hourly grid (${devName}, ${theme}): setup through teardown, concerns from the briefing engine with text, values per hour; selecting an hour moves the shared time and every chart`,
           g ? `${g.cols.length} hours ${g.cols[0]} → ${g.cols[g.cols.length - 1]} · phases ${g.phase[0]} … ${g.phase[g.phase.length - 1]} · rows ${g.rows.join(",")} · coloured ${g.tiers.length} (${[...new Set(g.tiers)].join(",") || "none"}), unlabeled ${g.unlabeled}, missing-as-clear ${g.missingAsClear} · sync ${sync && sync.ok} ("${sync && sync.b.detail}")${errors.length ? " · " + errors.join("; ") : ""}` : "grid did not appear");
         if (ok) { const el = await p.$("#secHourly"); await el.screenshot({ path: `${out}/hourly-event-${devName}-${theme}.png` }); }
         await ctx.close(); }
@@ -698,7 +701,7 @@ const iso = (ms) => (ms ? new Date(ms).toISOString().slice(5, 16).replace("T", "
         const printPops = [...document.querySelectorAll("#printView td[data-pop]")].map((td) => td.textContent.trim().replace(/^no data$/, "—"));
         const keys = document.getElementById("keys").innerText;
         return { phaseCells, pops, cards, printPeaks, printPops, keys, ensembleInDetails: !!document.querySelector("#detail #ensDetail"), ensembleInGrid: !!document.querySelector('#evGrid tr[data-row="chance"]'),
-          chartTucked: !document.getElementById("chartMore").open, perPhaseTables: document.querySelectorAll(".bx-phd").length, jargon: /hourly rule|phase level/i.test(document.getElementById("briefView").innerText) }; }) : null;
+          chartTucked: !document.getElementById("chartMore") && !document.getElementById("evGridDetail"), /* one hourly view: no combined overview, no separate hour card */ perPhaseTables: document.querySelectorAll(".bx-phd").length, jargon: /hourly rule|phase level/i.test(document.getElementById("briefView").innerText) }; }) : null;
       /* each card's peak = the highest hourly rain chance among the grid hours that overlap that phase; the printout says the same */
       const peaks = r ? r.cards.map((c) => { const vals = r.phaseCells.map((t, i) => (t.split(" → ").some((x) => x.startsWith(c.label)) ? r.pops[i] : null)).filter((x) => x && x !== "—");
         const max = vals.reduce((a, v) => (a == null || pctVal(v) > pctVal(a) ? v : a), null); return { ...c, gridMax: max || "—", print: r.printPeaks[c.key] }; }) : [];
@@ -773,7 +776,7 @@ const iso = (ms) => (ms ? new Date(ms).toISOString().slice(5, 16).replace("T", "
       let ready = await wait();
       /* the weather data service is sometimes slow late in a run: note what the page showed and reload once */
       if (!ready) { const shown = await p.evaluate(() => ((document.getElementById("decision") || document.querySelector(".bx-brief, .workspace") || {}).innerText || "—").trim().slice(0, 80)); console.log(`note: ${page} not ready after 2 min (page showed "${shown}"); reloading once`); await p.reload({ waitUntil: "domcontentloaded" }); ready = await wait(); }
-      if (page.startsWith("met")) await p.evaluate(() => window.BetaAnalytics && window.BetaAnalytics.track("tool_opened", { tool: "models" })); else await p.click("#timeline svg", { position: { x: 120, y: 60 } }).catch(() => {});
+      if (page.startsWith("met")) await p.evaluate(() => window.BetaAnalytics && window.BetaAnalytics.track("tool_opened", { tool: "models" })); else await p.click("#evCharts [data-hour] >> nth=1").catch(() => {});
       await p.evaluate(() => window.BetaAnalytics && window.BetaAnalytics.flush()); await p.waitForTimeout(800);
       const notice = await p.evaluate(() => (document.getElementById("bxPrivacy") || {}).innerText || "");
       report(ready && !errors.length && (mode === "blocked" ? /Turn off/.test(notice) : sent === 0 && /off in this browser/.test(notice)), `analytics ${mode}: ${page.split("-")[0]} works signed out`, `${sent} collector requests${mode === "blocked" ? " (all blocked)" : ""} · notice "${notice.slice(0, 60)}"`);

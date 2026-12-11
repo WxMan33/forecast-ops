@@ -5,12 +5,15 @@
                Outdoor ceremony (4–4:30 PM)
    Hourly amounts, chance and gusts are for the hour ending at their label (Core.event.KIND).
      evening   rain 6–9 PM tomorrow (the single-window Reception)
+     tworounds two rounds of rain tomorrow, 1–3 PM and 7–9 PM (hours labelled 2, 3, 8 and 9 PM), dry 3–7 PM in between:
+               the Outdoor ceremony falls in the dry gap
      night     gusty after 10 PM tomorrow into the early morning (the overnight event)
      festival  a shower Saturday 2–4 PM; the guidance ends Saturday night, so a Sunday slot has none yet
      dry       quiet throughout
      sunny-wind dry, with gusts above the venue's limit tomorrow afternoon
      norain    other guidance everywhere, but no rain amount or chance for 4–5 PM tomorrow (labelled 5 PM) and no rain
                chance for 3–4 PM (labelled 4 PM): missing rain values, never dry
+   &nolight: lightning guidance missing for every hour.
    &meta=a|b gives synthetic model run times (two browsers with different forecast updates); omitted, none. */
 (function () {
   const C = OpsCore, S = BetaStory, H = 3600e3, tz = "America/New_York", q = new URLSearchParams(location.search), wx = q.get("wx") || "ceremony";
@@ -25,6 +28,7 @@
     if (wx === "ceremony" && tm && hr === 17) { pop = 70; qpf = 0.12; }
     if (wx === "gap" && tm && hr === 16) { pop = 65; qpf = 0.12; }
     if (wx === "evening" && tm && hr >= 19 && hr <= 21) { pop = 65; qpf = 0.08; }
+    if (wx === "tworounds" && tm && (hr === 14 || hr === 15 || hr === 20 || hr === 21)) { pop = 70; qpf = 0.1; }
     if (wx === "night" && ((tm && hr >= 22) || (nx && hr <= 2))) gust = 31;
     if (wx === "sunny-wind" && tm && hr >= 16 && hr <= 19) gust = 31;
     if (wx === "festival" && local(m).slice(0, 10) === local(t0 + 78 * H).slice(0, 10) && hr >= 14 && hr <= 15) { pop = 60; qpf = 0.1; }
@@ -49,7 +53,8 @@
   const mk = q.get("meta"), runAgo = mk === "a" ? 1 : mk === "b" ? 4.5 : null;
   const meta = runAgo == null ? undefined : Object.fromEntries(["gfs_seamless", "ecmwf_ifs025", "gfs_hrrr"].map((id) => [id, { lastRunInit: new Date(now - (runAgo + 4) * H).toISOString(), lastRunAvailable: new Date(now - runAgo * H).toISOString(), updateIntervalH: id === "gfs_hrrr" ? 1 : 6 }]));
   const ctx = S.context({ C, T: ModelTrends, B, ws: Object.fromEntries(ids.map((id) => [id, 1])), rules: null, nws: NW, meta, now });
-  ctx.th = { at: () => "normal", perModel: () => null, ids: [] };
+  /* &nolight: no lightning guidance for any hour (the Thunder tiers read "nodata"), as when that feed is down */
+  ctx.th = { at: () => (q.has("nolight") ? "nodata" : "normal"), perModel: () => null, ids: [] };
   window.SLOTS_FIXTURE = { tomorrow, after };
   BetaUI.load = async () => ({ ctx, NW, RB: {}, problems: [], feeds: { used: ["GFS", "ECMWF IFS", "NBM", "HRRR"], missing: [] }, market: { tuned: false }, recipe: "Default blend recipe", verified: "Synthetic weather for a schedule check: not a forecast." });
   /* &alerts=warn: an URGENT official warning active at the venue (a synthetic Flash Flood Warning, not a real product), to
