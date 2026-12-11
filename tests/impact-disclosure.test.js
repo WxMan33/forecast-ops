@@ -65,6 +65,13 @@ eq(text(run(S.missing, 29.6)), ['Gusts 30 mph'], 'gust rounds to the nearest mph
   eq((d.match(/Sustained visibility of 3 miles or less/g) || []).length, 1, 'details render the fog block once');
   ok(d.includes('<b>Low AM visibility · AM fog nearby</b>'), 'details heading names both cues');
   ok(d.includes('Fog ingredients with low visibility: LUK · Lunken Field') && d.includes('Low visibility, cause uncertain: CVG · '), 'details keep both sites apart');
+  const [overview, evidence] = d.split('<details class="impact-source-details">');
+  ok(overview.includes('Low visibility at CVG') && overview.includes('Fog possible nearby (LUK)') &&
+    overview.indexOf('Low visibility at CVG') < overview.indexOf('Fog possible nearby (LUK)'), 'short expansion keeps the selected point ahead of nearby fog');
+  ok(/<li><b>Low visibility at CVG<\/b> · .+AM<\/li>/.test(overview), 'short expansion gives the local model hours');
+  ok(evidence.includes('Supporting forecast hours') && !overview.includes('Sustained visibility'), 'criteria and grids start behind a closed disclosure');
+  ok(overview.includes('<p class="msg impact-caveat">Model guidance · local times · No flag is not an all-clear.</p>') && !evidence.includes('all-clear'), 'safety caveat is visible on first expansion, once');
+  ok(evidence.includes('NWS tags are official point alerts; other flags are model guidance for investigation.'), 'source note stays in the details');
   // with fog at the point as well, nothing extra is added
   const both = { ...S.siteVisNearbyFog, models: { gfs_hrrr: model({ visibility: MILE / 2 }) } };
   eq(text(run(both)), ['AM fog']);
@@ -100,6 +107,10 @@ for (const [k, d] of Object.entries(S)) for (const al of [[], [ALERT]]) {
   eq((d.match(/Sustained visibility of 3 miles or less/g) || []).length, 1, 'merged: criteria shown once');
   ok(d.includes('class="impact-visibility"') && d.includes('impact-visibility-diagnostics'), 'per-airport evidence and full values kept');
   const w = ui.details(day, run(S.coldfog, 26, [ALERT]), { a: 'Model A', b: 'Model B' }, tz, 12);
+  const overview = w.split('<details class="impact-source-details">')[0];
+  ok(overview.includes('NWS Freeze Warning</b> · Ends') && overview.includes('Gusts 26 mph'), 'official alert and gust stay visible in the short expansion');
+  ok(ui.details(day, run(S.missing, null, [ALERT]), {}, tz, 12).split('<details')[0].includes('<p class="msg impact-caveat">No flag is not an all-clear.</p>'), 'official-only expansion still shows the caveat, without the model note');
+  ok(overview.includes('<p class="impact-official-text">Synthetic.</p>') && (w.match(/>Synthetic\.</g) || []).length === 1, 'NWS alert text is visible on first expansion, once');
   ok(w.includes('NWS Freeze Warning') && w.includes('Gusts 26 mph (blended peak)'), 'plain headings in details');
   ok(ui.details(day, run(S.coldfog, 26), {}, tz, 12).includes('<b>Freeze possible (model screen)</b>'), 'model freeze heading says possible');
   ok(w.includes('Upcoming blended peak hourly gust 26 mph') && !w.includes('10-mph bands'), 'gust details match the exact mph shown, no band wording');
