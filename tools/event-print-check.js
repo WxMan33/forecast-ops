@@ -10,7 +10,7 @@
    table in which every flagged hour carries a word ("Watch", "Reaches N mph … limit") and a missing value reads
    "No data"; the "first 24 hours only" note when it applies. No shaded bars and no key.
    More cases: the Paycor race (rain from setup through teardown), missing lightning, gusts 1 mph over a 30 mph limit,
-   an overnight slot.
+   an overnight slot, and two rounds of rain with a dry gap (the gap is never described as rainy).
    Every case: exactly two pages, nothing clipped, no text under 7.5 pt, and nothing that needs color or shade to read.
    Usage: node tools/event-print-check.js [out-dir] */
 'use strict';
@@ -26,6 +26,7 @@ const CASES = [
   { name: 'Paycor race', q: '?cov=full', fx: OL, clock: C2, paycor: true },
   { name: 'missing lightning', q: E(wedding) + '&wx=ceremony&meta=a&nolight', fx: SL, clock: C1, nolight: true },
   { name: 'gusts just over the limit', q: E(wedding, 30) + '&wx=sunny-wind&meta=a', fx: SL, clock: C1, wind: 'your 30 mph limit' },
+  { name: 'two rounds with a dry gap', q: E(wedding) + '&wx=tworounds&meta=a', fx: SL, clock: C1, tworounds: true },
   { name: 'overnight slot', q: E({ n: 'Night market', t: { start: `${D}T21:00`, end: '2026-11-27T03:00' }, s: [['Night market', `${D}T21:00`, '2026-11-27T03:00']] }) + '&wx=night&meta=a', fx: SL, clock: C1, overnight: true },
   { name: 'stadium with gates', q: '', fx: TG, clock: C2, gates: true, limit: true },
   { name: 'wedding with a gap', q: E(wedding, 30) + '&wx=gap&meta=a', fx: SL, clock: C1, limit: '30 mph limit' }, // the venue's own limit
@@ -106,6 +107,8 @@ const lum = (rgb) => { const m = String(rgb).match(/[\d.]+/g); if (!m) return nu
       if (c.paycor) check(/^Rain · Likely from setup through teardown, 5 AM–12 PM\./.test((d.wl[0] || {}).text || '') && /Rain: about 0\.21 in\. over the event/.test(t2), `${L} rain timing and teardown read without a legend (${(d.wl[0] || {}).text})`);
       if (c.nolight) check(d.wl.some((l) => l.key === 'nolightning' && l.text === 'Lightning forecast unavailable for these hours.') && d.lightCol.every((t) => t === 'No data'), `${L} "Lightning forecast unavailable" once in the summary; the lightning column reads "No data"`);
       if (c.wind) check(d.wl.some((l) => l.key === 'wind' && l.text.includes(c.wind) && /up to 31 mph/.test(l.text)), `${L} the gust line names ${c.wind} and the peak (${(d.wl.find((l) => l.key === 'wind') || {}).text})`);
+      if (c.tworounds) { const r = (d.wl.find((l) => l.key === 'rain') || {}).text || '';
+        check(/1–3 PM/.test(r) && /and again/.test(r) && /7–9 PM/.test(r) && !/1–9 PM|3–7 PM|Outdoor ceremony/.test(r) && !/1–9 PM/.test(t2.replace(/\s+/g, ' ')), `${L} two rounds stay separate and the dry gap (the Outdoor ceremony, 3–7 PM) is never called rainy (${r})`); }
       if (c.overnight) check(d.wl.some((l) => l.key === 'wind' && /9 PM–Fri 2 AM/.test(l.text) && /Night market/.test(l.text)), `${L} an overnight window names both days' times and the slot (${(d.wl.find((l) => l.key === 'wind') || {}).text})`);
       if (typeof c.limit === 'string' && d.wl.some((l) => l.key === 'wind')) check(d.wl.find((l) => l.key === 'wind').text.includes(c.limit.replace(' limit', '')), `${L} the gust line keeps the ${c.limit}`);
       check(d.watch.length > 0 && d.watch.length <= 520, `${L} "When to watch" stays short (${d.watch.length} characters)`);

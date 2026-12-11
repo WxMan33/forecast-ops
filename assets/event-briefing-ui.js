@@ -286,7 +286,9 @@
     const lo = b.all.startMs, hi = b.all.endMs, out = [], custom = !!b.custom;
     const clip = (it) => { const ws = it.windows.map((w) => ({ ...w, from: Math.max(lo, w.from), to: Math.min(hi, w.to) })).filter((w) => w.to > w.from);
       return ws.length ? { from: ws[0].from, to: ws[ws.length - 1].to, ws } : null; };
-    const when = (c) => `${phaseWords(c.from, c.to, b.phases)}, ${clockSpan(c.from, c.to, tz, lo)}`;
+    /* separate rounds (or rain in two slots with a gap between them) stay separate: never one span across a dry gap */
+    const span1 = (w) => `${phaseWords(w.from, w.to, b.phases)}, ${clockSpan(w.from, w.to, tz, lo)}`;
+    const when = (c) => (c.ws.length === 1 ? span1(c.ws[0]) : `${c.ws.slice(0, 2).map(span1).join(', and again ')}${c.ws.length > 2 ? `, and ${c.ws.length - 2} more time${c.ws.length > 3 ? 's' : ''} (see the table)` : ''}`);
     const only = (it) => `during ${listWords(it.phaseOnly.map((x) => PS(x)))}; the exact time is uncertain`;
     const top = (c) => Math.max(...c.ws.map((w) => (w.peak && Number.isFinite(w.peak.v) ? w.peak.v : 0)));
     official.slice(0, 3).forEach((a) => { const e = Date.parse(a.ends);
@@ -297,8 +299,8 @@
         const word = it.level >= 3 ? 'Heavy rain expected' : it.level === 2 ? 'Likely' : 'Possible';
         const pk = T && T.peakQ && T.peakQ.ms >= lo && T.peakQ.ms <= hi ? T.peakQ : null, pa = pk ? (custom ? pk.ms - H : pk.ms) : null;
         /* the heaviest hour, unless the window is that one hour, or the rain is about the same every hour (then saying so) */
-        const wet = c && V ? V.span.map((ms, i) => ({ ms: custom ? ms - H : ms, q: (V.hrs[i] || {}).qpf })).filter((x) => x.ms >= c.from && x.ms < c.to && Number.isFinite(x.q)) : [];
-        const steady = pk && wet.filter((x) => x.q >= 0.9 * pk.v).length >= 3, single = c && c.to - c.from <= H;
+        const wet = c && V ? V.span.map((ms, i) => ({ ms: custom ? ms - H : ms, q: (V.hrs[i] || {}).qpf })).filter((x) => c.ws.some((w) => x.ms >= w.from && x.ms < w.to) && Number.isFinite(x.q)) : [];
+        const steady = pk && wet.filter((x) => x.q >= 0.9 * pk.v).length >= 3, single = c && c.ws.length === 1 && c.to - c.from <= H;
         const heavy = !pk || single ? '' : steady ? ' About the same amount each hour.' : ` Heaviest ${custom ? `${clockSpan(pa, pa + H, tz, lo)}` : `around ${clock(pk.ms, tz)}`}${phaseWords(pa, pa + H, b.phases) ? ` ${phaseWords(pa, pa + H, b.phases)}` : ''}.`;
         out.push({ key: 'rain', label: 'Rain', text: c ? `${word} ${when(c)}.${heavy}` : `${word} ${only(it)}.` });
       } else if (it.key === 'wind') {

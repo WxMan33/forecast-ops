@@ -5,6 +5,8 @@
                Outdoor ceremony (4–4:30 PM)
    Hourly amounts, chance and gusts are for the hour ending at their label (Core.event.KIND).
      evening   rain 6–9 PM tomorrow (the single-window Reception)
+     tworounds two rounds of rain tomorrow, 1–3 PM and 7–9 PM (hours labelled 2, 3, 8 and 9 PM), dry 3–7 PM in between:
+               the Outdoor ceremony falls in the dry gap
      night     gusty after 10 PM tomorrow into the early morning (the overnight event)
      festival  a shower Saturday 2–4 PM; the guidance ends Saturday night, so a Sunday slot has none yet
      dry       quiet throughout
@@ -26,6 +28,7 @@
     if (wx === "ceremony" && tm && hr === 17) { pop = 70; qpf = 0.12; }
     if (wx === "gap" && tm && hr === 16) { pop = 65; qpf = 0.12; }
     if (wx === "evening" && tm && hr >= 19 && hr <= 21) { pop = 65; qpf = 0.08; }
+    if (wx === "tworounds" && tm && (hr === 14 || hr === 15 || hr === 20 || hr === 21)) { pop = 70; qpf = 0.1; }
     if (wx === "night" && ((tm && hr >= 22) || (nx && hr <= 2))) gust = 31;
     if (wx === "sunny-wind" && tm && hr >= 16 && hr <= 19) gust = 31;
     if (wx === "festival" && local(m).slice(0, 10) === local(t0 + 78 * H).slice(0, 10) && hr >= 14 && hr <= 15) { pop = 60; qpf = 0.1; }
