@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the CONUS Severe research preview feed (Day 2 damaging wind only).
+"""Build the Day 2 wind preview feed or export an offline six-product CONUS replay.
 
 Model: the frozen CONUS boosted-tree candidate (research/severe/conus-v1/frozen/models.pkl, manifest
 checked), product day2_wind, on its existing CONUS grid (40,311 samples; 38,838 supported = within
@@ -23,8 +23,9 @@ import numpy as np
 import phase2_study as S
 from conus_calibration import check_frozen
 from conus_followup import SAMPLE_KM2, predict
-from conus_study import load, regions
-from extract import digest
+from conus_study import HAZARDS, load, regions
+from extract import digest, write_json
+from protocol import future_window
 
 ROOT = Path(__file__).resolve().parents[2]
 MODELS = ROOT / "research/severe/conus-v1/frozen/models.pkl"
@@ -48,6 +49,67 @@ def gbt(fitted, baseline, x_day2):
     out = np.full(len(keep), np.nan)
     out[keep] = p
     return out
+
+
+def replay_products(a):
+    """Export the frozen Day 1 and Day 2 candidates from one existing 2024 case."""
+    issue = date.fromisoformat(a.issue_date)
+    if issue.year != 2024 or issue.isoformat() != a.issue_date:
+        raise ValueError("Six-product replays require a 2024 issue date (YYYY-MM-DD)")
+
+    case_dir = a.conus / a.issue_date
+    meta = json.loads((case_dir / "conus-case.json").read_text())
+    windows = [future_window(a.issue_date, day) for day in (1, 2)]
+    published_windows = meta["windows"]
+    if (meta["case"] != a.issue_date or meta.get("protected_2025_outcomes_accessed") is not False
+            or len(published_windows) != len(windows)
+            or any(any(published.get(key) != value for key, value in expected.items())
+                   for expected, published in zip(windows, published_windows))):
+        raise ValueError("Archived case date or forecast windows do not match the frozen protocol")
+
+    artifact = meta["artifact"]
+    path = case_dir / artifact["file"]
+    if path.stat().st_size != artifact["bytes"] or digest(path) != artifact["sha256"]:
+        raise ValueError("Archived CONUS predictor artifact checksum or size differs")
+    fitted, model_sha = check_frozen(MODELS, MANIFEST)
+    baseline = json.loads(BASELINE.read_text())
+    coords, keep = fitted["coords"], fitted["keep"]
+    with np.load(path, allow_pickle=False) as source:
+        if (not np.array_equal(source["coordinates"], coords)
+                or source["feature_names"].tolist() != fitted["names"]
+                or source["days"].tolist() != [1, 2]):
+            raise ValueError("Archived coordinates, predictor names or lead-day order differ")
+        features = source["features"]
+    if features.shape != (len(windows), len(coords), len(fitted["names"])):
+        raise ValueError("Archived predictor dimensions differ from the frozen model")
+
+    for window, day_features in zip(windows, features):
+        day = window["day"]
+        predictors = day_features[None, keep, :]
+        probabilities = {}
+        for hazard in HAZARDS:
+            product = f"day{day}_{hazard}"
+            p = predict(fitted, baseline, predictors, day, product)["conus_gbt"][0]
+            if p.shape != (int(keep.sum()),) or not np.all(np.isfinite(p) & (p >= 0) & (p <= 1)):
+                raise ValueError(f"{product}: invalid probabilities on the supported grid")
+            values = [None] * len(coords)
+            for point, probability in zip(np.flatnonzero(keep), p):
+                values[point] = round(float(probability), 6)
+            probabilities[hazard] = values
+        window["probabilities"] = probabilities
+
+    write_json(a.output, {
+        "schema_version": 1,
+        "status": "offline_conus_research_replay",
+        "operational_forecast_eligible": False,
+        "issue_date": a.issue_date,
+        "model": "conus_gbt",
+        "model_sha256": model_sha,
+        "predictor_artifact_sha256": artifact["sha256"],
+        "coordinates": coords.tolist(),
+        "supported": keep.tolist(),
+        "windows": windows,
+    })
 
 
 def case_rows(root, wanted):
@@ -144,7 +206,6 @@ def build(a):
         if err >= TOL:
             raise SystemExit(f"{c}: published values differ from the model by {err}")
         issue = date.fromisoformat(c)
-        from protocol import future_window
         w = future_window(c, DAY)
         reports = [int(i) for i in np.where(keep & (y2 == 1))[0]]
         unknown = [int(i) for i in np.where(keep & (y2 == 255))[0]]
@@ -192,7 +253,6 @@ def current(a):
     """Fresh audited extraction of the latest 12Z HRRR Day 2, then the frozen model (no labels)."""
     from audit_extraction import audit
     from extract import extract
-    from protocol import future_window
     fitted, model_sha = check_frozen(MODELS, MANIFEST)
     baseline = json.loads(BASELINE.read_text())
     w = future_window(a.issue_date, DAY)
@@ -316,8 +376,12 @@ def main():
     r = sub.add_parser("reports")
     r.add_argument("--feed", type=Path, required=True, help="directory holding the published index.json and case files")
     r.add_argument("--source", type=Path, required=True, help="directory holding the staged pinned Storm Events file")
+    replay = sub.add_parser("replay-products", help="Export all six frozen CONUS candidates from an archived 2024 case")
+    replay.add_argument("--issue-date", required=True)
+    replay.add_argument("--conus", type=Path, required=True, help="directory containing the archived case directories")
+    replay.add_argument("--output", type=Path, required=True, help="offline research JSON file")
     a = p.parse_args()
-    {"build": build, "current": current, "reports": reports}[a.cmd](a)
+    {"build": build, "current": current, "reports": reports, "replay-products": replay_products}[a.cmd](a)
 
 
 if __name__ == "__main__":
