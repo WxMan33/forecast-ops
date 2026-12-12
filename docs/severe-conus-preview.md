@@ -21,6 +21,81 @@ covers the CONUS map with a visible "not available" panel offering **Show Day 2 
 **Back to Regional**. No Day 1 tornado model appears in the CONUS view; the tornado work
 (corridor v2 and the blend) stays a separate decision.
 
+## Six-product replays (local research preview)
+
+Three archived 2024 cases (**Apr 15, May 15 and Jun 15, 2024**) can be picked in the Case list. Each carries
+all six frozen CONUS candidates: Day 1 and Day 2 × tornado, damaging wind and severe hail. They come from
+`tools/severe/conus_preview_build.py replay-products`, the same frozen `models.pkl` (sha256 `a9ff6aa7…8d7a`).
+They are replays only: research, not a forecast.
+
+| Day | HRRR run | Forecast hours | Valid window |
+|---|---|---|---|
+| Day 1 | 06Z on the issue date | 6–30 | issue date 12Z → next day 12Z |
+| Day 2 | 12Z on the issue date | 24–48 | next day 12Z → the day after 12Z |
+
+Day 1 assumes the 06Z run was out by 09Z, which has not been verified for 2024. Targets match Regional:
+tornado reports, wind reports of at least 50 kt and hail of at least 1 inch, all within 25 miles.
+
+**Storm reports are not included** for these replays because no report data was added. The viewer says so
+in plain words, and a blank map is not evidence that nothing was reported. The benchmark table is for Day 2
+wind only; no skill results are shown for the other five products.
+
+**Files.** The published Day 2 wind feed in `assets/severe-conus/` and `assets/severe-conus-display/` is
+unchanged, byte for byte. The test checks this with `git diff --exit-code 5850d74c`. New files sit beside it:
+
+- `assets/severe-conus-six/index.json`. Lists the cases and their products with each file's sha256, the
+  frozen model sha256, the source export's sha256 and the freshness rule. For the grid it points at
+  `../severe-conus/grid.json` and records that file's sha256.
+- `assets/severe-conus-six/<issue-date>-day<D>-<hazard>.json`: 18 files, one per case × product, holding
+  values only (about 0.35 MB each, 6.3 MB in total).
+- `assets/severe-conus-six-display/`: prebuilt, land-clipped, simplified contours, one per case × product
+  (18 files, about 12 MB). `manifest.json` is keyed `<case id>:day<D>-<hazard>`, and each entry records
+  `sha256` (the geometry file) and `case_sha256` (the product file it was built from).
+
+**Builders.**
+
+- `python3 tools/build-conus-six.py RUN.json...` writes the feed. It refuses to write if the exports'
+  coordinates differ from the published grid by more than 1e-5° or the supported mask differs. It also
+  refuses non-2024 dates, a different model sha256, values that are not null exactly at unsupported samples,
+  and values outside [0, 1].
+- `python3 tools/build-conus-display.py --six` writes the contours with the viewer's own contour code.
+  `tools/conus-contours-raw.js` now takes an optional hazard argument; without it, it reads wind as before.
+
+**Product state.** A line under the valid window starts with a word, so the state never depends on color
+alone:
+
+| State | When | What the viewer does |
+|---|---|---|
+| `REPLAY` | Archived 2024 case | Shades the product. Reads "research only, not a forecast". |
+| `SAVED FORECAST` | The Day 2 wind research snapshot, still in date | As before |
+| `UNAVAILABLE` | The case has no data for this day and hazard. The saved forecast and the three Day 2 wind replays carry Day 2 damaging wind only, so their other five products are unavailable. | Covers the map with a panel saying so. Nothing is shaded, and the panel says this is not a zero-risk result. |
+| `STALE` | The freshness rule below is broken | Names the reason. Values still read on click. |
+
+**Freshness rule.**
+
+- The saved forecast is stale once its `valid_end` has passed.
+- Replays never expire by age, because they describe a fixed 2024 window.
+- Any product is stale when its prebuilt geometry was built from a different data file. That covers three
+  cases: the manifest has no entry for it, the entry's `case_sha256` differs from the product's sha256, or the
+  geometry file fails its own sha256 or identity check.
+- A six-product replay is also stale if its model sha256 differs from the six-product index.
+
+When geometry is stale, desktops compute the contours in the browser and phones show values with no shading.
+A product data file that fails its sha256 is refused outright (no probability is shown) rather than marked
+stale.
+
+**Tests.**
+
+- `node tests/severe-conus-six.test.js` checks the state logic, the selector markup, every product's and
+  display file's sha256 and `case_sha256`, and the null/support rules. It also checks that the published feed
+  is unchanged against 5850d74c. Set `CONUS_SIX_SOURCE=DIR` to compare values with the exports.
+- `node tests/severe-conus-six-browser.js [SHOTDIR]` drives Chromium against a local server. It walks every
+  case × product and checks the unavailable panel on the saved forecast. It simulates a stale state by
+  serving a tampered copy of the display manifest, then checks prebuilt contours on an iPhone 13 emulation,
+  the existing 776-report replay and the Regional round trip. Requests to any other host get an empty
+  response, so fonts and tiles from other hosts are missing.
+- `tests/severe-contours.test.js` also checks contour fidelity on three six-product files.
+
 ## Product
 
 The value is the probability of a thunderstorm wind report of at least 50 kt within 25 miles of

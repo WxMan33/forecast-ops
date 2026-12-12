@@ -1,17 +1,21 @@
 /* CONUS Severe research preview: Day 2 damaging wind from the frozen CONUS boosted-tree candidate.
    Lives inside the "Daily severe probability research" panel next to the Regional view. Replay cases,
    their original Storm Events wind reports, and one saved forecast come from assets/severe-conus/.
-   Research only. */
+   Archived 2024 six-product replays (Day 1/Day 2 x tornado/wind/hail, no reports) come from
+   assets/severe-conus-six/; per-product state (replay / saved forecast / unavailable / stale) comes from
+   assets/severe-conus-six-core.js. Research only. */
 (function(){
 'use strict';
 const host=document.getElementById('severe-daily');if(!host)return;
-const O=window.Ops,C=window.SevereResearchCore,G=window.SevereResearchContours,$=id=>document.getElementById(id);
+const O=window.Ops,C=window.SevereResearchCore,G=window.SevereResearchContours,P=window.SevereConusSix,$=id=>document.getElementById(id);
+const SIX='assets/severe-conus-six/',SIXD='assets/severe-conus-six-display/';
 const BASE='assets/severe-conus/',none=()=>({type:'FeatureCollection',features:[]});let empty=none();
-const HZ={tornado:'Tornado',wind:'Damaging wind',hail:'Severe hail'};
+const HZ=P.HZ;
 const SEL='#22d3ee';
 const NCEI_EVENT='https://www.ncdc.noaa.gov/stormevents/eventdetails.jsp?id=';
 let display=null,displayNote='',offDisplay=false,landPolys=null,onLand=null,offGrid=false,mode='regional',day=2,hazard='wind',index,grid,supported,mesh,map,ready=false,values=null,active=null,reports=null,selected=null,focusName='',
- showReports=true,showCounties=true,showNear=false,request=0,loaded=false,lastView=null,popup=null;
+ showReports=true,showCounties=true,showNear=false,request=0,loaded=false,lastView=null,popup=null,six=null,sixDisplay=null,info=null;
+const geometryFailed=new Set();
 const cache=new Map(),contourCache=new Map(),reportCache=new Map();
 const esc=s=>O&&O.esc?O.esc(s):String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const status=(m,err=false)=>{$('scStatus').textContent=m;$('scStatus').dataset.error=String(err);};
@@ -48,13 +52,22 @@ function waterMask(){if(!landPolys)return none();const outer=orient([[-179.9,-85
  return{type:'FeatureCollection',features:[{type:'Feature',properties:{},geometry:{type:'MultiPolygon',coordinates:polys}}]};}
 
 /* ---------- availability ---------- */
-const available=()=>day===2&&hazard==='wind';
+/* Selected case (from the picker) and the product state for it. Day 2 wind feed cases carry day2-wind only. */
+const selectedCase=()=>index&&$('scCase').value?P.cases(index,six).find(c=>c.id===$('scCase').value)||null:null;
+const ctx=()=>({display,sixDisplay,sixModelSha256:six&&six.model&&six.model.sha256,geometryFailed});
+const productInfo=()=>{const c=selectedCase();return c?P.productState(c,day,hazard,ctx()):null;};
+const available=()=>{const c=selectedCase();return c?!!P.product(c,day,hazard):day===2&&hazard==='wind';};
+const productKey=()=>active?P.displayKey(active,day,hazard):null;
 function syncButtons(){
  host.querySelectorAll('[data-sc-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.scView===mode)));
  host.querySelectorAll('[data-sc-hazard]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.scHazard===hazard)));
  $('scDay').value=String(day);
 }
-function showUnavailable(){const box=$('scUnavailable');box.hidden=available();if(!available()){box.querySelector('p').textContent=(day===1?'Day 1':'Day 2')+' '+HZ[hazard].toLowerCase()+' is not available in CONUS research. Only Day 2 damaging wind has a national candidate; Day 1 and tornado/hail stay Regional.';}}
+function showUnavailable(){const box=$('scUnavailable');box.hidden=available();if(!available()){const i=productInfo();box.querySelector('p').textContent=i?i.text:(day===1?'Day 1':'Day 2')+' '+HZ[hazard].toLowerCase()+' is not available in CONUS research. Only Day 2 damaging wind has a national candidate; Day 1 and tornado/hail stay Regional.';}}
+/* Product state line: the word (REPLAY / SAVED FORECAST / UNAVAILABLE / STALE) leads the text, so it never relies on color. */
+function stateUi(){const el=$('scProductState');if(!el)return;info=productInfo();el.textContent=info?info.text:'';el.dataset.state=info?info.state:'';el.hidden=!info;
+ $('scDefinition').textContent=P.DEFINITION[hazard]+' Unshaded inside the US: below 0.1%. Water and areas outside the lower 48 are not shaded.';
+ $('scMap').setAttribute('aria-label','CONUS research '+P.productName(day,hazard)+' probability map');}
 
 /* ---------- map ---------- */
 function palette(){const light=document.documentElement.dataset.theme!=='dark';return{land:light?'#f4f5f2':'#151a22',line:light?'#3d4450':'#c9d0da',county:light?'#8d949e':'#6c7583',water:light?'#e2ebf5':'#192b3b',text:light?'#172438':'#e7ecf3',outside:light?'#dde1e6':'#262d37',report:'#0b0f14',reportEdge:'#ffffff'};}
@@ -106,12 +119,13 @@ function openReport(id,coord){const r=reports&&reports.byId.get(String(id));if(!
 function reportFeatures(){if(!reports)return none();return{type:'FeatureCollection',features:reports.list.filter(r=>r.lat!=null&&r.lon!=null).map(r=>({type:'Feature',properties:{rid:r.id},geometry:{type:'Point',coordinates:[r.lon,r.lat]}}))};}
 function reportUi(){const c=active,box=$('scReportsWrap'),near=$('scNearWrap'),note=$('scReportNote'),cnt=$('scReportCount'),cb=$('scReports');
  if(!c){box.hidden=near.hidden=true;note.textContent='';return;}
+ if(P.isSix(c)){box.hidden=near.hidden=true;note.textContent=P.reportNote(c);return;}
  if(c.kind!=='replay'){box.hidden=near.hidden=true;note.textContent='Saved forecast: no storm reports yet for this window.';return;}
  box.hidden=near.hidden=false;const meta=c.reports;
  if(reports){cb.disabled=false;cnt.textContent='('+n(reports.list.length)+')';note.textContent=reports.list.length?(reports.uncertain?n(reports.uncertain)+' more record'+(reports.uncertain>1?'s':'')+' had no usable magnitude or location and are not shown.':''):'No qualifying reports in this window.';}
  else if(meta&&meta.status==='available'){cb.disabled=true;cnt.textContent='';note.textContent='Loading storm reports…';}
  else{cb.disabled=true;cnt.textContent='';note.textContent='Reports unavailable for this replay.';}}
-async function loadReports(c,seq){reports=null;reportUi();const meta=c.reports;if(c.kind!=='replay'||!meta||meta.status!=='available')return;
+async function loadReports(c,seq){reports=null;reportUi();const meta=c.reports;if(c.kind!=='replay'||P.isSix(c)||!meta||meta.status!=='available')return;
  try{if(!reportCache.has(c.id))reportCache.set(c.id,fetchJson(meta.file,meta.sha256).catch(e=>{reportCache.delete(c.id);throw e;}));const d=await reportCache.get(c.id);if(seq!==request)return;
   if(d.case_id!==c.id||!Array.isArray(d.reports)||d.count!==d.reports.length)throw Error('report file mismatch');
   reports={list:d.reports,byId:new Map(d.reports.map(r=>[String(r.id),r])),uncertain:(d.uncertain||[]).length,source:d.source};}
@@ -120,23 +134,39 @@ async function loadReports(c,seq){reports=null;reportUi();const meta=c.reports;i
 
 /* ---------- loading ---------- */
 const savedExpired=c=>c.kind==='current'&&Date.parse(c.valid_end)<Date.now();
-const caseLabel=c=>c.kind==='current'?'SAVED FORECAST'+(savedExpired(c)?' · EXPIRED':'')+' · valid '+new Date(c.valid_start).toLocaleDateString('en-US',{timeZone:'UTC',month:'short',day:'numeric'})+'–'+new Date(c.valid_end).toLocaleDateString('en-US',{timeZone:'UTC',month:'short',day:'numeric',year:'numeric'}):'REPLAY · '+c.label;
+const caseLabel=c=>P.caseLabel(c);
 async function init(){if(loaded)return;loaded=true;host.setAttribute('aria-busy','true');status('Loading CONUS research preview…');try{
  index=await fetchJson('index.json');if(index.schema_version!==1||index.status!=='research_preview'||index.operational_forecast_eligible!==false)throw Error('Unsupported CONUS preview feed');
  const g=await fetchJson(index.grid.file,index.grid.sha256);grid=g.coordinates;supported=g.supported.map(Boolean);if(grid.length!==index.coverage.samples||supported.length!==grid.length)throw Error('CONUS grid size mismatch');
  try{display=await fetch('assets/severe-conus-display/manifest.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null);}catch(e){display=null;}
- $('scCase').innerHTML=index.cases.map(c=>'<option value="'+esc(c.id)+'">'+esc(caseLabel(c))+'</option>').join('');$('scCase').disabled=false;
+ // Six-product replays are optional: if their index is missing or does not match this grid, the Day 2 wind viewer works as before.
+ try{const s=await fetchJsonAt(SIX+'index.json');if(s.schema_version===1&&s.status==='research_replay'&&s.operational_forecast_eligible===false&&s.grid&&s.grid.sha256===index.grid.sha256&&Array.isArray(s.cases))six=s;}catch(e){six=null;}
+ if(six){try{sixDisplay=await fetch(SIXD+'manifest.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null);}catch(e){sixDisplay=null;}}
+ $('scCase').innerHTML=P.cases(index,six).map(c=>'<option value="'+esc(c.id)+'">'+esc(caseLabel(c))+'</option>').join('');$('scCase').disabled=false;
  const replay=index.cases.find(c=>c.case_type==='active')||index.cases[0];$('scCase').value=replay.id;
  benchmark();coverageNote();
  await createMap(lastView);await loadCase();
 }catch(e){loaded=false;status('CONUS research preview unavailable: '+e.message,true);}finally{host.setAttribute('aria-busy','false');}}
-async function loadCase(){const seq=++request,c=index.cases.find(x=>x.id===$('scCase').value);values=null;active=null;reports=null;if(popup)popup.remove();draw();try{
+async function loadCase(){const c0=selectedCase();if(c0&&P.isSix(c0))return loadSix(c0);const seq=++request,c=index.cases.find(x=>x.id===$('scCase').value);values=null;active=null;reports=null;if(popup)popup.remove();draw();try{
  if(!cache.has(c.id))cache.set(c.id,fetchJson(c.file,c.sha256).catch(e=>{cache.delete(c.id);throw e;}));const data=await cache.get(c.id);if(seq!==request)return;
  const w=data.probabilities&&data.probabilities.wind;if(!Array.isArray(w)||w.length!==grid.length||data.id!==c.id||Number(data.day)!==2)throw Error('Case identity or size mismatch');
  values=w;active={...c,data};meta();draw();restore();status((c.kind==='current'?(savedExpired(c)?'Saved forecast EXPIRED: its valid window has ended':'Saved forecast (does not update)'):'Replay of '+c.issue_date)+' · click the map to read a point.');
  loadReports(c,seq);
 }catch(e){if(seq!==request)return;status('Could not load this CONUS case: '+e.message+'. No probability is shown.',true);}}
-function meta(){const c=active,d=c.data;
+/* Six-product replay: one file per product, loaded when the case, day or hazard changes. */
+async function loadSix(c){const seq=++request,p=P.product(c,day,hazard),k=P.displayKey(c,day,hazard);values=null;reports=null;if(popup)popup.remove();
+ active={...c,data:null};if(!p){meta();draw();status('UNAVAILABLE: '+P.productName(day,hazard)+' has no data for this case. No probability is shown.');return;}draw();
+ try{if(!cache.has(k))cache.set(k,fetchJsonAt(SIX+p.file,p.sha256).catch(e=>{cache.delete(k);throw Error(/checksum/.test(e.message)?'CONUS preview file checksum changed; refresh':'CONUS preview data '+e.message);}));const d=await cache.get(k);if(seq!==request)return;
+  const v=d.probabilities&&d.probabilities[hazard];if(!Array.isArray(v)||v.length!==grid.length||d.case_id!==c.id||d.product!==P.key(day,hazard)||Number(d.day)!==day||d.hazard!==hazard)throw Error('Product identity or size mismatch');
+  values=v;active={...c,data:d};meta();draw();restore();status('Replay of '+c.issue_date+' · '+P.productName(day,hazard)+' · research only, not a forecast · click the map to read a point.');
+ }catch(e){if(seq!==request)return;status('Could not load this CONUS product: '+e.message+'. No probability is shown.',true);}}
+/* Day/hazard change: Day 2 wind feed cases keep their one loaded file; six-product replays load the product. */
+function refresh(){const c=selectedCase();if(c&&P.isSix(c)&&loaded)loadSix(c);else draw();}
+function sixMeta(){const c=active,d=c.data,p=P.product(c,day,hazard)||{};const w=d||p;
+ $('scWindow').innerHTML='<span class="sc-kind">REPLAY</span>'+(w.valid_start?' Valid '+esc(eastern(w.valid_start))+' → '+esc(eastern(w.valid_end)):' '+esc(P.productName(day,hazard))+' unavailable');
+ $('scCycle').textContent=w.model_init_time?'HRRR '+utc(w.model_init_time)+' run (f'+String(w.first_forecast_hour).padStart(2,'0')+'–'+w.last_forecast_hour+') · Day '+day+' · '+utc(w.valid_start)+' – '+utc(w.valid_end)+' · archived 2024 case, research only'+(day===1&&w.historical_public_availability_verified===false?' · issuance assumed 3 h after initialization (not verified for 2024)':''):'';
+ $('scCaseNote').textContent=c.description;reportUi();}
+function meta(){if(P.isSix(active))return sixMeta();const c=active,d=c.data;
  $('scWindow').innerHTML=(c.kind==='current'?'<span class="sc-kind sc-kind-saved">SAVED FORECAST'+(savedExpired(c)?' · EXPIRED':'')+'</span>':'<span class="sc-kind">REPLAY</span>')+' Valid '+esc(eastern(d.valid_start))+' → '+esc(eastern(d.valid_end));
  $('scCycle').textContent='HRRR '+utc(d.model_init_time)+' run (f24–48) · Day 2 · '+utc(d.valid_start)+' – '+utc(d.valid_end)+(c.kind==='current'?(savedExpired(c)?' · EXPIRED: valid window has ended; the daily refresh did not run':' · fixed snapshot, does not update'):'');
  $('scCaseNote').textContent=c.description;reportUi();}
@@ -152,22 +182,23 @@ function benchmark(){const b=index.benchmark,names={conus:'All CONUS',original_b
    contours are computed in the browser as before. Only the active case is kept in memory. */
 const contourLoads=new Map();
 const phoneLike=()=>{try{return matchMedia('(pointer: coarse)').matches||innerWidth<760||(navigator.deviceMemory&&navigator.deviceMemory<=4);}catch(e){return true;}};
-function loadContours(c){if(contourLoads.has(c.id))return;const e=display&&display.cases&&display.cases[c.id];
+function loadContours(c){const isSix=P.isSix(c),k=P.displayKey(c,day,hazard),hz=hazard,p=P.product(c,day,hazard);if(contourLoads.has(k)||!p)return;
+ const e=P.displayEntry(c,day,hazard,ctx()),dir=isSix?SIXD:'assets/severe-conus-display/',want=p.sha256,id=isSix?k:c.id;
  const job=(async()=>{let s=null;
-  if(e&&e.case_sha256===c.sha256){try{const d=await fetchJsonAt('assets/severe-conus-display/'+e.file,e.sha256);if(d.case_id===c.id&&d.case_sha256===c.sha256){s={fills:d.fills,lines:d.lines,source:'prebuilt'};}}catch(err){s=null;}}
+  if(e&&e.case_sha256===want){try{const d=await fetchJsonAt(dir+e.file,e.sha256);if(d.case_id===id&&d.case_sha256===want){s={fills:d.fills,lines:d.lines,source:'prebuilt'};}else geometryFailed.add(k);}catch(err){s=null;geometryFailed.add(k);}}
   // Browser-built contours need ~2-3 GB on a phone-sized page (measured): never on phones or low-memory devices.
-  if(!s&&phoneLike()){s={fills:none(),lines:none(),source:'withheld'};status('Map shading for this case is being rebuilt; values still read on tap. Open on a desktop to see shading now.',true);}
-  if(!s){if(!mesh)mesh=G.mesh(grid);const v=(cache.has(c.id)?(await cache.get(c.id)).probabilities.wind:values);s={fills:G.contours(mesh,v),lines:G.isolines(mesh,v),source:'browser'};}
-  contourCache.clear();contourCache.set(c.id,s);contourLoads.delete(c.id);if(active&&active.id===c.id)draw();})();
- contourLoads.set(c.id,job);}
+  if(!s&&phoneLike()){s={fills:none(),lines:none(),source:'withheld'};status('STALE map shading: the prebuilt geometry does not match this product, so shading is withheld on this device; values still read on tap. Open on a desktop to see shading now.',true);}
+  if(!s){if(!mesh)mesh=G.mesh(grid);const v=(cache.has(k)?(await cache.get(k)).probabilities[hz]:values);s={fills:G.contours(mesh,v),lines:G.isolines(mesh,v),source:'browser'};}
+  contourCache.clear();contourCache.set(k,s);contourLoads.delete(k);if(productKey()===k)draw();})();
+ contourLoads.set(k,job);}
 
 /* ---------- drawing ---------- */
-function draw(){if(!ready)return;showUnavailable();const ok=available()&&values;
- if(ok){const s=contourCache.get(active.id);if(s){map.getSource('sc-fill').setData(s.fills);map.getSource('sc-lines').setData(s.lines);}else{map.getSource('sc-fill').setData(none());map.getSource('sc-lines').setData(none());loadContours(active);}}
+function draw(){stateUi();if(!ready)return;showUnavailable();const ok=available()&&values&&active&&active.id===$('scCase').value;
+ if(ok){const s=contourCache.get(productKey());if(s){map.getSource('sc-fill').setData(s.fills);map.getSource('sc-lines').setData(s.lines);}else{map.getSource('sc-fill').setData(none());map.getSource('sc-lines').setData(none());loadContours(active);}}
  else{map.getSource('sc-fill').setData(none());map.getSource('sc-lines').setData(none());}
  const pts=(f)=>({type:'FeatureCollection',features:grid.map((c,i)=>f(i)?{type:'Feature',properties:{},geometry:{type:'Point',coordinates:c}}:null).filter(Boolean)});
  map.getSource('sc-unavail').setData(ok?pts(i=>supported[i]&&(values[i]===null)):none());
- const replay=ok&&active.kind==='replay';
+ const replay=ok&&active.kind==='replay'&&!P.isSix(active);
  const near=replay&&active.data.observed?active.data.observed.report_sample_indices:[];
  map.getSource('sc-near').setData({type:'FeatureCollection',features:near.map(i=>({type:'Feature',properties:{},geometry:{type:'Point',coordinates:grid[i]}}))});
  map.setLayoutProperty('sc-near','visibility',replay&&showNear?'visible':'none');
@@ -178,7 +209,7 @@ function draw(){if(!ready)return;showUnavailable();const ok=available()&&values;
 function select(coord,name){if(!inLand(coord[0],coord[1])){selected=null;offGrid=false;offDisplay=true;focusName='Outside display area';showSample();return;}offDisplay=false;const i=nearest(...coord);selected=i;offGrid=i===null;focusName=i===null?'Outside coverage (no grid point within 12 km)':name;showSample();}
 function inspectLocation(move){const l=O&&O.location;if(!l)return;select([+l.lon,+l.lat],'Nearest point to '+l.name);if(move&&selected!==null&&map)map.easeTo({center:grid[selected],zoom:7,duration:400});}
 function restore(){if(selected===null&&!focusName)inspectLocation(false);else showSample();}
-function showSample(){$('scSample').textContent=focusName||'Saved location';if(!available()){$('scValue').textContent='—';$('scState').textContent='Not available: switch to Day 2 damaging wind, or go back to Regional.';}else{const s=state(selected);$('scValue').textContent=values?s.text:'—';$('scState').textContent=s.kind==='offdisplay'?'Water or outside the lower 48. The preview shades US land only; forecast values and storm reports are unchanged.':s.kind==='outside'?'Outside coverage: more than 25 miles from US land or off the grid. Not a zero-risk result.':s.kind==='unavailable'?'Data unavailable for this point in this run.':s.kind==='below'?s.note+'.':s.kind==='value'?'Damaging wind chance within 25 miles':'';}
+function showSample(){$('scSample').textContent=focusName||'Saved location';if(!available()){$('scValue').textContent='—';$('scState').textContent='Not available: switch to Day 2 damaging wind, or go back to Regional.';}else{const s=state(selected);$('scValue').textContent=values?s.text:'—';$('scState').textContent=s.kind==='offdisplay'?'Water or outside the lower 48. The preview shades US land only; forecast values and storm reports are unchanged.':s.kind==='outside'?'Outside coverage: more than 25 miles from US land or off the grid. Not a zero-risk result.':s.kind==='unavailable'?'Data unavailable for this point in this run.':s.kind==='below'?s.note+'.':s.kind==='value'?HZ[hazard]+' chance within 25 miles':'';}
  $('scCoords').textContent=selected!==null?grid[selected][1].toFixed(3)+'°, '+grid[selected][0].toFixed(3)+'° · sampled grid center':'No grid point selected.';
  if(!ready)return;const c=selected!==null?grid[selected]:null;map.getSource('sc-ring').setData(c?C.ring(...c):none());map.getSource('sc-sel').setData(c?{type:'Feature',properties:{},geometry:{type:'Point',coordinates:c}}:none());}
 
@@ -186,7 +217,7 @@ function showSample(){$('scSample').textContent=focusName||'Saved location';if(!
 function setMode(next,opts={}){if(next===mode&&!opts.force)return;const bridge=window.SevereDailyBridge;
  if(next==='conus'){const v=bridge&&bridge.get?bridge.get():null;if(v){if(v.day)day=v.day;if(v.hazard)hazard=v.hazard;if(opts.direct){day=2;hazard='wind';}lastView=v.center?{center:v.center,zoom:Math.max(2.5,v.zoom)}:null;if(v.coord){selected=null;focusName='';}}
   mode='conus';host.classList.add('sc-conus');$('scBody').hidden=false;syncButtons();
-  init().then(()=>{if(map){map.resize();if(lastView)map.jumpTo(lastView);}if(v&&v.coord)select(v.coord,'Selected map point');draw();});
+  init().then(()=>{if(map){map.resize();if(lastView)map.jumpTo(lastView);}if(v&&v.coord)select(v.coord,'Selected map point');refresh();});
  }else{mode='regional';host.classList.remove('sc-conus');$('scBody').hidden=true;syncButtons();
   if(bridge&&bridge.set&&map&&ready){const c=map.getCenter();bridge.set({center:[c.lng,c.lat],zoom:Math.min(map.getZoom(),8.5),coord:selected!==null?grid[selected]:null,hazard});}}
  try{history.replaceState(null,'',mode==='conus'?'#severe-conus':'#severe-daily');}catch(e){}}
@@ -194,14 +225,14 @@ function setMode(next,opts={}){if(next===mode&&!opts.force)return;const bridge=w
 $('scLegend').innerHTML='<span class="sr-legend-band sr-legend-none"><i title="Below 0.1%: not colored"></i>&lt;0.1%</span>'+G.BANDS.map(([,color,label])=>'<span class="sr-legend-band"><i style="background:'+color+';opacity:.75"></i>'+label+'</span>').join('');
 $('scLegend').insertAdjacentHTML('afterend','<div class="sc-keys" id="scKeys"><span class="sc-key"><i class="sc-k-rep"></i>Storm report (numbers: grouped reports)</span><span class="sc-key"><i class="sc-k-sel"></i>Selected point (dashed: 25-mile area)</span><span class="sc-key"><i class="sc-k-na"></i>Data unavailable</span></div>');
 host.querySelectorAll('[data-sc-view]').forEach(b=>b.addEventListener('click',()=>{host.open=true;setMode(b.dataset.scView);}));
-host.querySelectorAll('[data-sc-hazard]').forEach(b=>b.addEventListener('click',()=>{hazard=b.dataset.scHazard;syncButtons();draw();}));
-$('scDay').addEventListener('change',()=>{day=+$('scDay').value;syncButtons();draw();});
+host.querySelectorAll('[data-sc-hazard]').forEach(b=>b.addEventListener('click',()=>{hazard=b.dataset.scHazard;syncButtons();refresh();}));
+$('scDay').addEventListener('change',()=>{day=+$('scDay').value;syncButtons();refresh();});
 $('scCase').addEventListener('change',loadCase);
 $('scReports').addEventListener('change',()=>{showReports=$('scReports').checked;if(!showReports&&popup)popup.remove();draw();});
 $('scCounties').addEventListener('change',()=>{showCounties=$('scCounties').checked;draw();});
 $('scNear').addEventListener('change',()=>{showNear=$('scNear').checked;draw();});
 $('scBack').addEventListener('click',()=>setMode('regional'));
-$('scWind').addEventListener('click',()=>{day=2;hazard='wind';syncButtons();draw();});
+$('scWind').addEventListener('click',()=>{day=2;hazard='wind';syncButtons();refresh();});
 $('scLocation').addEventListener('click',()=>inspectLocation(true));
 $('scWhole').addEventListener('click',()=>{if(map)map.fitBounds([[-125,24],[-66.5,49.5]],{padding:16,duration:400});});
 $('scPeak').addEventListener('click',()=>{if(!values||!available())return;let b=null;values.forEach((p,i)=>{if(supported[i]&&(!onLand||onLand[i])&&C.available(p)&&(b===null||p>values[b]))b=i;});if(b!==null){offDisplay=false;selected=b;focusName='Highest point in this case';showSample();map.easeTo({center:grid[b],zoom:6,duration:400});}});
@@ -209,11 +240,11 @@ $('scAboutLink').addEventListener('click',e=>{e.preventDefault();$('scAbout').op
 window.addEventListener('ops:research-location',()=>{if(mode==='conus')inspectLocation(false);});
 function anchor(){if(location.hash==='#severe-conus'){host.open=true;setMode('conus',{force:true,direct:true});host.scrollIntoView({block:'start'});}}
 window.addEventListener('hashchange',anchor);anchor();
-window.SevereConusPreview={state:()=>({mode,day,hazard,selected,case:active&&active.id,value:selected!==null&&values?values[selected]:undefined,kind:state(selected).kind,ready,reports:reports?reports.list.length:null,
+window.SevereConusPreview={state:()=>({mode,day,hazard,selected,case:active&&active.id,product:info&&info.state,productText:info&&info.text,value:selected!==null&&values?values[selected]:undefined,kind:state(selected).kind,ready,reports:reports?reports.list.length:null,
   view:map&&ready?{center:map.getCenter().toArray(),zoom:map.getZoom()}:null}),
  select:(lon,lat)=>select([lon,lat],'Test point'),setMode,
  view:(center,zoom)=>new Promise(res=>{if(!map)return res(false);map.once('idle',()=>res(true));map.jumpTo({center,zoom});}),
  project:(lon,lat)=>{const p=map.project([lon,lat]),r=map.getCanvas().getBoundingClientRect();return[r.left+p.x,r.top+p.y];},
- debug:()=>({showReports,src:map&&map.getSource('sc-reports')?(map.getSource('sc-reports').serialize().data.features||[]).length:null}),style:()=>({compact:$('scMap').clientWidth<560,clusterRadius:map.getPaintProperty('sc-clusters','circle-radius'),selColor:map.getPaintProperty('sc-sel','circle-stroke-color'),selFill:map.getPaintProperty('sc-sel','circle-color'),reportColor:map.getPaintProperty('sc-report','circle-color'),attribOpen:!!map.getContainer().querySelector('.maplibregl-compact-show')}),inLand:(x,y)=>inLand(x,y),gridPoint:i=>grid&&i!=null?grid[i]:null,landReady:()=>!!landPolys,bounds:()=>map.getBounds().toArray(),contourSource:()=>{const s=active&&contourCache.get(active.id);return s?s.source:null;},meshBuilt:()=>!!mesh,rendered:(layer)=>map&&map.getLayer(layer)?map.queryRenderedFeatures({layers:[layer]}).length:-1,
+ debug:()=>({showReports,src:map&&map.getSource('sc-reports')?(map.getSource('sc-reports').serialize().data.features||[]).length:null}),style:()=>({compact:$('scMap').clientWidth<560,clusterRadius:map.getPaintProperty('sc-clusters','circle-radius'),selColor:map.getPaintProperty('sc-sel','circle-stroke-color'),selFill:map.getPaintProperty('sc-sel','circle-color'),reportColor:map.getPaintProperty('sc-report','circle-color'),attribOpen:!!map.getContainer().querySelector('.maplibregl-compact-show')}),inLand:(x,y)=>inLand(x,y),gridPoint:i=>grid&&i!=null?grid[i]:null,landReady:()=>!!landPolys,bounds:()=>map.getBounds().toArray(),contourSource:()=>{const s=active&&contourCache.get(productKey());return s?s.source:null;},meshBuilt:()=>!!mesh,rendered:(layer)=>map&&map.getLayer(layer)?map.queryRenderedFeatures({layers:[layer]}).length:-1,
  report:(id)=>reports&&reports.byId.get(String(id))||null,reportList:()=>reports?reports.list:null};
 })();

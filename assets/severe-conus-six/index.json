@@ -1,0 +1,377 @@
+{
+ "schema_version": 1,
+ "status": "research_replay",
+ "operational_forecast_eligible": false,
+ "description": "Six-product CONUS replays (research only). Separate from the published Day 2 wind feed in assets/severe-conus/, which is unchanged.",
+ "model": {
+  "name": "CONUS boosted-tree candidate (frozen research model, not operational)",
+  "file": "research/severe/conus-v1/frozen/models.pkl",
+  "sha256": "a9ff6aa76b946c92a16d2148e3cdb1fb8920e6dd904789058edfddbde0af8d7a",
+  "arm": "conus_gbt"
+ },
+ "grid": {
+  "file": "../severe-conus/grid.json",
+  "sha256": "7b5a5c8e0be666329be30cf2c79968fae0d553fba9bd2b29b2c67ecad47e9673",
+  "samples": 40311,
+  "supported": 38838
+ },
+ "definitions": {
+  "tornado": "Probability of a tornado report within 25 miles of the sampled grid center during the 24-hour valid window (12Z-12Z)",
+  "wind": "Probability of a thunderstorm wind report of at least 50 kt within 25 miles of the sampled grid center during the 24-hour valid window (12Z-12Z)",
+  "hail": "Probability of a hail report of at least 1 inch within 25 miles of the sampled grid center during the 24-hour valid window (12Z-12Z)"
+ },
+ "freshness": {
+  "replay": "No clock expiry: a replay describes a fixed 2024 window. A replay product is STALE when its prebuilt display geometry was built from a different product file (manifest case_sha256 differs from the product sha256, or the geometry file fails its own sha256), or when its model sha256 differs from this index's model sha256.",
+  "current": "The saved current forecast (assets/severe-conus/) is STALE once its valid_end has passed."
+ },
+ "display": {
+  "manifest": "../severe-conus-six-display/manifest.json"
+ },
+ "cases": [
+  {
+   "id": "six-2024-04-15",
+   "kind": "replay",
+   "case_type": "six_products",
+   "label": "Six products \u00b7 Apr 15, 2024",
+   "description": "Archived Apr 15, 2024 case: all six frozen CONUS candidates (Day 1 and Day 2; tornado, damaging wind, severe hail). Research only, not a forecast.",
+   "issue_date": "2024-04-15",
+   "source": {
+    "file": "2024-04-15.json",
+    "sha256": "b824212601489c82c0145ae0c891ea1a2f9ba2334daf3910e6c0b60bbe0ad942",
+    "predictor_artifact_sha256": "95d04ad12a3eeb69bfddebffc7c1a8d981b82be989ff155a308da3e22c52ffe4"
+   },
+   "reports": {
+    "status": "not_included",
+    "note": "Storm reports are not included for this replay. That does not mean no storms were reported."
+   },
+   "products": {
+    "day1-tornado": {
+     "file": "2024-04-15-day1-tornado.json",
+     "sha256": "a31753ca1965ef8f8dc8182de82fadc5ca18fbde05a4d136b082dbc833d7720a",
+     "bytes": 342561,
+     "day": 1,
+     "hazard": "tornado",
+     "model_init_time": "2024-04-15T06:00:00+00:00",
+     "valid_start": "2024-04-15T12:00:00+00:00",
+     "valid_end": "2024-04-16T12:00:00+00:00",
+     "first_forecast_hour": 6,
+     "last_forecast_hour": 30,
+     "historical_public_availability_verified": false,
+     "model_sha256": "a9ff6aa76b946c92a16d2148e3cdb1fb8920e6dd904789058edfddbde0af8d7a",
+     "max": 0.338172,
+     "supported": 38838
+    },
+    "day1-wind": {
+     "file": "2024-04-15-day1-wind.json",
+     "sha256": "676aee7b54753c19f54728acd344adea838bd1fac651a9c833adbb764bfecfa1",
+     "bytes": 353703,
+     "day": 1,
+     "hazard": "wind",
+     "model_init_time": "2024-04-15T06:00:00+00:00",
+     "valid_start": "2024-04-15T12:00:00+00:00",
+     "valid_end": "2024-04-16T12:00:00+00:00",
+     "first_forecast_hour": 6,
+     "last_forecast_hour": 30,
+     "historical_public_availability_verified": false,
+     "model_sha256": "a9ff6aa76b946c92a16d2148e3cdb1fb8920e6dd904789058edfddbde0af8d7a",
+     "max": 0.577557,
+     "supported": 38838
+    },
+    "day1-hail": {
+     "file": "2024-04-15-day1-hail.json",
+     "sha256": "aac1d23418e64c07783f34730a0abea4a14ee6380a9806e2c0c89817a1f3cd58",
+     "bytes": 350543,
+     "day": 1,
+     "hazard": "hail",
+     "model_init_time": "2024-04-15T06:00:00+00:00",
+     "valid_start": "2024-04-15T12:00:00+00:00",
+     "valid_end": "2024-04-16T12:00:00+00:00",
+     "first_forecast_hour": 6,
+     "last_forecast_hour": 30,
+     "historical_public_availability_verified": false,
+     "model_sha256": "a9ff6aa76b946c92a16d2148e3cdb1fb8920e6dd904789058edfddbde0af8d7a",
+     "max": 0.684985,
+     "supported": 38838
+    },
+    "day2-tornado": {
+     "file": "2024-04-15-day2-tornado.json",
+     "sha256": "61d94cd9cb22ab672fc89011f760c62f82afc48b9a5394a3873cf8c0031ea28b",
+     "bytes": 333616,
+     "day": 2,
+     "hazard": "tornado",
+     "model_init_time": "2024-04-15T12:00:00+00:00",
+     "valid_start": "2024-04-16T12:00:00+00:00",
+     "valid_end": "2024-04-17T12:00:00+00:00",
+     "first_forecast_hour": 24,
+     "last_forecast_hour": 48,
+     "historical_public_availability_verified": false,
+     "model_sha256": "a9ff6aa76b946c92a16d2148e3cdb1fb8920e6dd904789058edfddbde0af8d7a",
+     "max": 0.2444,
+     "supported": 38838
+    },
+    "day2-wind": {
+     "file": "2024-04-15-day2-wind.json",
+     "sha256": "ea2264ca2fce2f9d65727dbe8619fe0e67de2b7076f1603844eb03c1e0663f1d",
+     "bytes": 350529,
+     "day": 2,
+     "hazard": "wind",
+     "model_init_time": "2024-04-15T12:00:00+00:00",
+     "valid_start": "2024-04-16T12:00:00+00:00",
+     "valid_end": "2024-04-17T12:00:00+00:00",
+     "first_forecast_hour": 24,
+     "last_forecast_hour": 48,
+     "historical_public_availability_verified": false,
+     "model_sha256": "a9ff6aa76b946c92a16d2148e3cdb1fb8920e6dd904789058edfddbde0af8d7a",
+     "max": 0.547439,
+     "supported": 38838
+    },
+    "day2-hail": {
+     "file": "2024-04-15-day2-hail.json",
+     "sha256": "598f7e534c3772d554b2bcd685b7fb42f25780bf0734cb22bafa6031d6919318",
+     "bytes": 338388,
+     "day": 2,
+     "hazard": "hail",
+     "model_init_time": "2024-04-15T12:00:00+00:00",
+     "valid_start": "2024-04-16T12:00:00+00:00",
+     "valid_end": "2024-04-17T12:00:00+00:00",
+     "first_forecast_hour": 24,
+     "last_forecast_hour": 48,
+     "historical_public_availability_verified": false,
+     "model_sha256": "a9ff6aa76b946c92a16d2148e3cdb1fb8920e6dd904789058edfddbde0af8d7a",
+     "max": 0.561902,
+     "supported": 38838
+    }
+   }
+  },
+  {
+   "id": "six-2024-05-15",
+   "kind": "replay",
+   "case_type": "six_products",
+   "label": "Six products \u00b7 May 15, 2024",
+   "description": "Archived May 15, 2024 case: all six frozen CONUS candidates (Day 1 and Day 2; tornado, damaging wind, severe hail). Research only, not a forecast.",
+   "issue_date": "2024-05-15",
+   "source": {
+    "file": "may15-1.json",
+    "sha256": "e9c32bfa824c0574b2ebe12671d425380a3d137d536e3224b5342b4705c52946",
+    "predictor_artifact_sha256": "617ad3c2785ac44cf21cdd277b305a42dc80b5df32375e55efa8ad945319ad2d"
+   },
+   "reports": {
+    "status": "not_included",
+    "note": "Storm reports are not included for this replay. That does not mean no storms were reported."
+   },
+   "products": {
+    "day1-tornado": {
+     "file": "2024-05-15-day1-tornado.json",
+     "sha256": "d7ca6250fa0e3a038ec75ba0380facbc56dd2cffa02ae8dacccf6550bac46043",
+     "bytes": 353171,
+     "day": 1,
+     "hazard": "tornado",
+     "model_init_time": "2024-05-15T06:00:00+00:00",
+     "valid_start": "2024-05-15T12:00:00+00:00",
+     "valid_end": "2024-05-16T12:00:00+00:00",
+     "first_forecast_hour": 6,
+     "last_forecast_hour": 30,
+     "historical_public_availability_verified": false,
+     "model_sha256": "a9ff6aa76b946c92a16d2148e3cdb1fb8920e6dd904789058edfddbde0af8d7a",
+     "max": 0.141864,
+     "supported": 38838
+    },
+    "day1-wind": {
+     "file": "2024-05-15-day1-wind.json",
+     "sha256": "22516e9f02be7299ad616a43a8dcc54d0e98571fe3fb22633573bcdbe01f3495",
+     "bytes": 353894,
+     "day": 1,
+     "hazard": "wind",
+     "model_init_time": "2024-05-15T06:00:00+00:00",
+     "valid_start": "2024-05-15T12:00:00+00:00",
+     "valid_end": "2024-05-16T12:00:00+00:00",
+     "first_forecast_hour": 6,
+     "last_forecast_hour": 30,
+     "historical_public_availability_verified": false,
+     "model_sha256": "a9ff6aa76b946c92a16d2148e3cdb1fb8920e6dd904789058edfddbde0af8d7a",
+     "max": 0.515879,
+     "supported": 38838
+    },
+    "day1-hail": {
+     "file": "2024-05-15-day1-hail.json",
+     "sha256": "1b2b255e6083478e589b15c2faec02d69fd50bbdd2cfa6dc2d1bd6252605ba04",
+     "bytes": 351432,
+     "day": 1,
+     "hazard": "hail",
+     "model_init_time": "2024-05-15T06:00:00+00:00",
+     "valid_start": "2024-05-15T12:00:00+00:00",
+     "valid_end": "2024-05-16T12:00:00+00:00",
+     "first_forecast_hour": 6,
+     "last_forecast_hour": 30,
+     "historical_public_availability_verified": false,
+     "model_sha256": "a9ff6aa76b946c92a16d2148e3cdb1fb8920e6dd904789058edfddbde0af8d7a",
+     "max": 0.472736,
+     "supported": 38838
+    },
+    "day2-tornado": {
+     "file": "2024-05-15-day2-tornado.json",
+     "sha256": "b6dc85c02f1c86ce0eeb750a6045b6caa46ca60965aef50337731fdf978a52f9",
+     "bytes": 344011,
+     "day": 2,
+     "hazard": "tornado",
+     "model_init_time": "2024-05-15T12:00:00+00:00",
+     "valid_start": "2024-05-16T12:00:00+00:00",
+     "valid_end": "2024-05-17T12:00:00+00:00",
+     "first_forecast_hour": 24,
+     "last_forecast_hour": 48,
+     "historical_public_availability_verified": false,
+     "model_sha256": "a9ff6aa76b946c92a16d2148e3cdb1fb8920e6dd904789058edfddbde0af8d7a",
+     "max": 0.171685,
+     "supported": 38838
+    },
+    "day2-wind": {
+     "file": "2024-05-15-day2-wind.json",
+     "sha256": "1ff4e984bbcc88ee70bee2fea50ac00393727806ee85831c29537babc426e8b5",
+     "bytes": 352988,
+     "day": 2,
+     "hazard": "wind",
+     "model_init_time": "2024-05-15T12:00:00+00:00",
+     "valid_start": "2024-05-16T12:00:00+00:00",
+     "valid_end": "2024-05-17T12:00:00+00:00",
+     "first_forecast_hour": 24,
+     "last_forecast_hour": 48,
+     "historical_public_availability_verified": false,
+     "model_sha256": "a9ff6aa76b946c92a16d2148e3cdb1fb8920e6dd904789058edfddbde0af8d7a",
+     "max": 0.663796,
+     "supported": 38838
+    },
+    "day2-hail": {
+     "file": "2024-05-15-day2-hail.json",
+     "sha256": "fa69a0d1dc42d939e6515989441998b9bc3c6e8f5caec4dd73a699c42f01012c",
+     "bytes": 348848,
+     "day": 2,
+     "hazard": "hail",
+     "model_init_time": "2024-05-15T12:00:00+00:00",
+     "valid_start": "2024-05-16T12:00:00+00:00",
+     "valid_end": "2024-05-17T12:00:00+00:00",
+     "first_forecast_hour": 24,
+     "last_forecast_hour": 48,
+     "historical_public_availability_verified": false,
+     "model_sha256": "a9ff6aa76b946c92a16d2148e3cdb1fb8920e6dd904789058edfddbde0af8d7a",
+     "max": 0.520016,
+     "supported": 38838
+    }
+   }
+  },
+  {
+   "id": "six-2024-06-15",
+   "kind": "replay",
+   "case_type": "six_products",
+   "label": "Six products \u00b7 Jun 15, 2024",
+   "description": "Archived Jun 15, 2024 case: all six frozen CONUS candidates (Day 1 and Day 2; tornado, damaging wind, severe hail). Research only, not a forecast.",
+   "issue_date": "2024-06-15",
+   "source": {
+    "file": "2024-06-15.json",
+    "sha256": "516b040a1b690b592b09f434619797014f0048f4b973515262bab780939053ad",
+    "predictor_artifact_sha256": "c2613888ad3eb76fcaf756e2d6de1af9de2f9a3524abf333e4e3710eb515a2d9"
+   },
+   "reports": {
+    "status": "not_included",
+    "note": "Storm reports are not included for this replay. That does not mean no storms were reported."
+   },
+   "products": {
+    "day1-tornado": {
+     "file": "2024-06-15-day1-tornado.json",
+     "sha256": "cd5bb05691c2729a04ff0450080be940594ee15d1a8587b5dacfcfee9f1ff51b",
+     "bytes": 353932,
+     "day": 1,
+     "hazard": "tornado",
+     "model_init_time": "2024-06-15T06:00:00+00:00",
+     "valid_start": "2024-06-15T12:00:00+00:00",
+     "valid_end": "2024-06-16T12:00:00+00:00",
+     "first_forecast_hour": 6,
+     "last_forecast_hour": 30,
+     "historical_public_availability_verified": false,
+     "model_sha256": "a9ff6aa76b946c92a16d2148e3cdb1fb8920e6dd904789058edfddbde0af8d7a",
+     "max": 0.152439,
+     "supported": 38838
+    },
+    "day1-wind": {
+     "file": "2024-06-15-day1-wind.json",
+     "sha256": "279ac5709716da393c0abf87ffdc11525778890c83cad876c41f3ef5035edec2",
+     "bytes": 353806,
+     "day": 1,
+     "hazard": "wind",
+     "model_init_time": "2024-06-15T06:00:00+00:00",
+     "valid_start": "2024-06-15T12:00:00+00:00",
+     "valid_end": "2024-06-16T12:00:00+00:00",
+     "first_forecast_hour": 6,
+     "last_forecast_hour": 30,
+     "historical_public_availability_verified": false,
+     "model_sha256": "a9ff6aa76b946c92a16d2148e3cdb1fb8920e6dd904789058edfddbde0af8d7a",
+     "max": 0.474858,
+     "supported": 38838
+    },
+    "day1-hail": {
+     "file": "2024-06-15-day1-hail.json",
+     "sha256": "7b03863ec376098e5f752971316bb924b39f288ff9a25a2dfbbf54bb04af5004",
+     "bytes": 352107,
+     "day": 1,
+     "hazard": "hail",
+     "model_init_time": "2024-06-15T06:00:00+00:00",
+     "valid_start": "2024-06-15T12:00:00+00:00",
+     "valid_end": "2024-06-16T12:00:00+00:00",
+     "first_forecast_hour": 6,
+     "last_forecast_hour": 30,
+     "historical_public_availability_verified": false,
+     "model_sha256": "a9ff6aa76b946c92a16d2148e3cdb1fb8920e6dd904789058edfddbde0af8d7a",
+     "max": 0.625833,
+     "supported": 38838
+    },
+    "day2-tornado": {
+     "file": "2024-06-15-day2-tornado.json",
+     "sha256": "90a757aa16e30de662fe0456f8de5cd4878c9c8098fa4a977be1879574d30071",
+     "bytes": 338112,
+     "day": 2,
+     "hazard": "tornado",
+     "model_init_time": "2024-06-15T12:00:00+00:00",
+     "valid_start": "2024-06-16T12:00:00+00:00",
+     "valid_end": "2024-06-17T12:00:00+00:00",
+     "first_forecast_hour": 24,
+     "last_forecast_hour": 48,
+     "historical_public_availability_verified": false,
+     "model_sha256": "a9ff6aa76b946c92a16d2148e3cdb1fb8920e6dd904789058edfddbde0af8d7a",
+     "max": 0.22852,
+     "supported": 38838
+    },
+    "day2-wind": {
+     "file": "2024-06-15-day2-wind.json",
+     "sha256": "7e396574c6897620bea0a86dc401aad8408f1de81a9c6e6f724d03a788aad31d",
+     "bytes": 351963,
+     "day": 2,
+     "hazard": "wind",
+     "model_init_time": "2024-06-15T12:00:00+00:00",
+     "valid_start": "2024-06-16T12:00:00+00:00",
+     "valid_end": "2024-06-17T12:00:00+00:00",
+     "first_forecast_hour": 24,
+     "last_forecast_hour": 48,
+     "historical_public_availability_verified": false,
+     "model_sha256": "a9ff6aa76b946c92a16d2148e3cdb1fb8920e6dd904789058edfddbde0af8d7a",
+     "max": 0.665679,
+     "supported": 38838
+    },
+    "day2-hail": {
+     "file": "2024-06-15-day2-hail.json",
+     "sha256": "1368344561b3e7b0ea27bb36d03d200c3de5bee6b303a2b01dd21d004211355a",
+     "bytes": 344246,
+     "day": 2,
+     "hazard": "hail",
+     "model_init_time": "2024-06-15T12:00:00+00:00",
+     "valid_start": "2024-06-16T12:00:00+00:00",
+     "valid_end": "2024-06-17T12:00:00+00:00",
+     "first_forecast_hour": 24,
+     "last_forecast_hour": 48,
+     "historical_public_availability_verified": false,
+     "model_sha256": "a9ff6aa76b946c92a16d2148e3cdb1fb8920e6dd904789058edfddbde0af8d7a",
+     "max": 0.582225,
+     "supported": 38838
+    }
+   }
+  }
+ ]
+}

@@ -81,4 +81,8 @@ for(const run of read('assets/severe-daily/index.json').runs)for(const [hazard,v
   for(const i of mask)assert.equal(inside(dailyGrid[i]),-1,`${run.file} ${hazard}: hidden sample ${i} is drawn`);
   faithful(`${run.file} ${hazard} masked`,dailyGrid,masked,dailyMesh);
 }
-console.log(`Severe contours: exact linear bands, gaps, missing data, winding, visible lowest band; ${h.checked} archived and ${total} daily samples (${edges} on the domain edge) drawn in their own band`);
+// Six-product CONUS replays: one product per hazard and lead day on the 40,311-sample CONUS grid.
+const conusGrid=read('assets/severe-conus/grid.json').coordinates,conusMesh=G.mesh(conusGrid);let six=0;
+for(const file of ['2024-05-15-day1-tornado.json','2024-04-15-day2-hail.json','2024-06-15-day1-wind.json']){const d=read('assets/severe-conus-six/'+file),v=d.probabilities[d.hazard];
+  six+=faithful('six-product '+file,conusGrid,v,conusMesh).checked;}
+console.log(`Severe contours: exact linear bands, gaps, missing data, winding, visible lowest band; ${h.checked} archived and ${total} daily samples (${edges} on the domain edge) drawn in their own band; ${six} six-product CONUS samples too`);
