@@ -11,6 +11,13 @@ async function open(p){await p.goto(BASE+'severe.html#severe-conus');await notic
 const S=p=>p.evaluate(()=>window.SevereConusPreview.state());
 async function waitReports(p){await p.waitForFunction(()=>window.SevereConusPreview.state().reports!==null||/unavailable|No qualifying|Saved forecast/.test(document.getElementById('scReportNote').textContent),null,{timeout:60000});}
 (async()=>{const b=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+ /* Offline runs (BASE on this machine) answer every request to another host with an empty response, so the check makes no
+    external calls (the page's own location forecast then reads as unreachable; no assertion here depends on it). Hosted
+    runs are unchanged. */
+ const local=/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(BASE),outside=[];
+ if(local){const origin=new URL(BASE).origin,block=async c=>{await c.route('**/*',r=>{const u=r.request().url();if(u.startsWith('data:')||u.startsWith('blob:')||new URL(u).origin===origin)return r.continue();outside.push(new URL(u).host);return r.fulfill({status:200,body:''});});return c;};
+  const nc=b.newContext.bind(b);b.newContext=async o=>block(await nc(o));b.newPage=async o=>{const c=await b.newContext(o);const pg=await c.newPage();pg.once('close',()=>c.close().catch(()=>{}));return pg;};
+  process.on('exit',()=>console.log('offline run: '+outside.length+' outside requests answered locally ('+[...new Set(outside)].join(', ')+')'));}
  const p=await b.newPage({viewport:{width:1280,height:1100},deviceScaleFactor:2});const errs=[];p.on('pageerror',e=>errs.push(e.message));
  await open(p);await p.selectOption('#scCase','replay-2024-05-25');await waitReports(p);await p.evaluate(()=>window.SevereConusPreview.view([-96,38.5],3.4));await p.waitForTimeout(800);
  const mapShot=async n=>{await p.locator('#scMap').scrollIntoViewIfNeeded();const m=await p.locator('#scMap').boundingBox();await snap(p,{path:`${OUT}/after-${n}.png`,clip:{x:m.x-4,y:m.y-4,width:m.width+8,height:m.height+8}});};

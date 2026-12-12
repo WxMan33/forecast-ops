@@ -1,5 +1,5 @@
 // Six-product CONUS replays: product-state logic (REPLAY / SAVED FORECAST / UNAVAILABLE / STALE), selector markup,
-// feed and prebuilt display integrity, and that the published Day 2 wind feed is byte-identical to 5850d74c.
+// feed and prebuilt display integrity, and (with CONUS_SIX_FEED_BASE) that the published Day 2 wind feed is byte-identical to a base commit.
 // Optional: CONUS_SIX_SOURCE=DIR compares every product file with the replay-products exports in DIR.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),{execFileSync}=require('node:child_process');
 const root=path.resolve(__dirname,'..'),read=f=>JSON.parse(fs.readFileSync(path.join(root,f))),sha=b=>crypto.createHash('sha256').update(b).digest('hex');
@@ -58,9 +58,11 @@ for(const c of six.cases){ok(Object.keys(c.products).length===6&&c.reports.statu
       ok(JSON.stringify(src.windows.find(w=>w.day===p.day).probabilities[p.hazard])===JSON.stringify(v),'values equal the export '+p.file);}}}
 ok(files===18&&Object.keys(sixDisplay.products).length===18,'18 product files and 18 display files');
 
-// ---- published Day 2 wind feed unchanged vs 5850d74c ----
-const git=(...a)=>execFileSync('git',a,{cwd:root,stdio:['ignore','pipe','pipe']}).toString();
-git('diff','--exit-code','5850d74c','--','assets/severe-conus/','assets/severe-conus-display/');n++;
+// ---- published Day 2 wind feed unchanged against a base commit (pre-push check) ----
+/* CONUS_SIX_FEED_BASE=<commit> (e.g. the preview branch tip before this change) requires the published feed to be byte-identical
+   to that commit. Off by default: CI checks out one commit, and the daily feed refresh changes these files on purpose. */
+const git=(...a)=>execFileSync('git',a,{cwd:root,stdio:['ignore','pipe','pipe']}).toString(),feedBase=process.env.CONUS_SIX_FEED_BASE;
+if(feedBase){git('diff','--exit-code',feedBase,'--','assets/severe-conus/','assets/severe-conus-display/');n++;}
 ok(git('status','--porcelain','--','assets/severe-conus/','assets/severe-conus-display/').trim()==='','no uncommitted changes to the published feed');
 for(const c of legacy.cases)ok(sha(fs.readFileSync(path.join(root,'assets/severe-conus',c.file)))===c.sha256&&display.cases[c.id].case_sha256===c.sha256,'Day 2 wind case and display unchanged '+c.id);
-console.log('Severe CONUS six-product: '+n+' checks passed ('+files+' product files, '+(bytes/1e6).toFixed(1)+' MB; source comparison '+(process.env.CONUS_SIX_SOURCE?'on':'skipped')+')');
+console.log('Severe CONUS six-product: '+n+' checks passed ('+files+' product files, '+(bytes/1e6).toFixed(1)+' MB; source comparison '+(process.env.CONUS_SIX_SOURCE?'on':'skipped')+'; feed base '+(feedBase||'not checked')+')');
