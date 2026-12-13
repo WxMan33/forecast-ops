@@ -1318,8 +1318,8 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
   .pv :is(.pv-fit2, .pv-fit3) .pv-when2 { margin: 2pt 0 4pt; } .pv .pv-fit3 .pv-when2 .pv-wlist li { margin: 0; }
 }
 /* the narrowest phones (up to 360 px): the header's first row (brand, Print, Feedback, reload, theme, Overview) stays on
-   one line; every control keeps its 44 px tap target */
+   one line, also with wider fallback fonts (DejaVu Sans, as on CI); every control keeps its 44 px tap target */
 @media (max-width: 360px) {
   .event-planner .bx-head-in { gap: 3px; }
-  .event-planner .bx-head-in > .bx-btn { padding: 0 6px; }
+  .event-planner .bx-head-in > .bx-btn { padding: 0 5px; font-size: 11.5px; }
 }
