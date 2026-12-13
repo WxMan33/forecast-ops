@@ -39,7 +39,7 @@
   const empty = { type: "FeatureCollection", features: [] };
 
   const S = { air: [], ap: null, layers: { severe: false, flood: false, winter: false, heat: false, wind: false, fire: false, smoke: false, tropical: false, coastal: false, aviation: false }, en: { on: false, at: 0, alt: null, age: 2 }, av: { apt: true, pireps: true, adv: true }, gtg: { on: false, fh: 0, ft: 30000, cls: "medium" }, ifi: { on: false, field: "prob", src: null, cyc: null }, route: null, fit: null, rx: false, fday: 1, wlevel: "MINOR", wwin: null, radar: false, auto: false, autoAdded: {}, autoNeed: null, gaugeWhy: null, pin: true, counties: true, scenario: "live", venueKey: "inside", liveVenue: "fp", entryVenue: null, view: "active", scope: "national", sel: null, hover: null, point: null, model: false, hazard: "tornado", sheet: "open", list: null, show: { labels: false, spc: false, ero: false, reports: false, points: false, nhc: false }, gauges: "off" };
-  let framedAp = false, framedSel = false, mapLoaded = false, drawnAct = [], mapListSig = ""; // Planner airport "View on map": framed once
+  let framedAp = false, framedSel = false, mapLoaded = false, drawnAct = [], drawnSets = {}, mapListSig = "", legendHtml = null; // Planner airport "View on map": framed once
   let data, now, venue, map, ready = false, liveReady = false, meshes = new Map(), tzCache = {}, marker, grid = null, mesh = null, mask = null, gridLoading = null, hull = null;
   const phone = () => matchMedia("(max-width: 760px)").matches;
   const light = () => document.documentElement.getAttribute("data-theme") === "light";
@@ -809,6 +809,7 @@
     return { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: pts } };
   }
 
+  const filledOl = (day, wv, fv) => day && !wv && !fv && !S.model && S.layers.severe && S.show.spc;
   function drawMap() {
     if (!ready) return;
     const c = pal(), wv = winterView(), fv = fireView(), day = wv || fv ? 1 : viewDay(), focus = S.sel || S.hover;
@@ -816,6 +817,7 @@
     // Winter outlook: current winter warnings and advisories as outlines over the WSSI-P areas.
     const act = day === 2 || day === 3 ? [] : mapActive().filter((p) => p.geometry && (!day || p.kind === "warning" || (wv && p.family === "winter") || (fv && p.family === "fire")) && (!wv || p.family === "winter") && (!fv || p.family === "fire"));
     drawnAct = act; // "Alerts on this map" lists exactly these (the NWS ones), clipped to the view
+    drawnSets = { day }; // and the Legend keys only what each source below really draws, clipped to the view
     map.getSource("active").setData({ type: "FeatureCollection", features: act.map((p) => feature(p, { kind: p.kind, color: colorOf(p), case: nwsAlert(p) ? NC.ink(colorOf(p)) : pal().halo, op: unconfirmed(p) ? 0.6 : 1, fill: day ? 0 : unconfirmed(p) ? 0.16 : 0.3, day: day || 0, full: fullText(p), text: labelText(p), tc: nwsAlert(p) ? NC.ink(colorOf(p)) : c.text, hc: nwsAlert(p) ? colorOf(p) : c.halo })) });
     { const ap = avProducts(), ids = [...new Set(ap.map((p) => p.airport))];
       map.getSource("apt").setData({ type: "FeatureCollection", features: ids.map((id) => { const m = ap.filter((p) => p.kind === "metar" && p.airport === id).sort((a, b) => (a.observed < b.observed ? 1 : -1))[0], any = m || ap.find((p) => p.airport === id); return { type: "Feature", properties: { id: (m || any).id, color: m ? FLT_COLOR[m.category] : "#9aa3ad", label: id + (m ? " · " + m.category : "") }, geometry: { type: "Point", coordinates: any.point } }; }) }); }
@@ -824,29 +826,35 @@
       map.getSource("pirep").setData({ type: "FeatureCollection", features: rp.map((x) => ({ type: "Feature", properties: { id: x.id, color: PIREP_COLOR(x.rank), r: x.rank >= 2 ? 6.5 : 4.5, ice: !x.turb.length }, geometry: { type: "Point", coordinates: x.point } })) });
       const rr = routeEnds(); map.getSource("avroute").setData({ type: "FeatureCollection", features: rr ? [{ type: "Feature", properties: { label: "Approximate route " + S.route.o + " to " + S.route.d }, geometry: { type: "LineString", coordinates: [rr.o, rr.d] } }] : [] }); }
     const ns = day === 2 || day === 3 || wv || fv || !S.show.nhc ? [] : nhcShown(), tcol = light() ? "#333" : "#f2f2f2";
+    drawnSets.ns = ns;
     map.getSource("two").setData({ type: "FeatureCollection", features: ns.filter((p) => p.kind === "tcoutlook" && p.geometry).map((p) => feature(p, { color: colorOf(p) })) });
     map.getSource("tcone").setData({ type: "FeatureCollection", features: ns.filter((p) => p.part === "cone").map((p) => feature(p, { color: tcol })) });
     map.getSource("tline").setData({ type: "FeatureCollection", features: ns.filter((p) => p.part === "track" || p.part === "watchwarning").map((p) => feature(p, { color: colorOf(p), w: p.part === "track" ? 2 : 5 })) });
     map.getSource("tpts").setData({ type: "FeatureCollection", features: ns.filter((p) => p.part === "points").map((p) => feature(p, { color: p.category === "HU" || p.category === "MH" ? "#DC143C" : p.category === "TS" ? "#F59E3B" : "#9AA3AD" })) });
     const hs = day === 2 || day === 3 || wv || fv ? [] : hmsShown(), ms = day === 2 || day === 3 || wv || fv || !S.show.points ? [] : monitorsShown();
+    drawnSets.hs = hs; drawnSets.ms = ms;
     map.getSource("hms").setData({ type: "FeatureCollection", features: hs.slice().sort((a, b) => FX.HMS_DENSITY.indexOf(a.density) - FX.HMS_DENSITY.indexOf(b.density)).map((p) => feature(p, { color: HMS_FILL[p.density][0], op: HMS_FILL[p.density][1] })) });
     map.getSource("aqmon").setData({ type: "FeatureCollection", features: ms.map((p) => ({ type: "Feature", properties: { id: p.id, color: AQI_COLOR[p.category] }, geometry: { type: "Point", coordinates: p.point } })) });
     const fo = fv ? fireOut(S.fday) : [];
+    drawnSets.fo = fo;
     map.getSource("fireo").setData({ type: "FeatureCollection", features: fo.slice().sort((a, b) => (a.part === "dryt") - (b.part === "dryt")).map((p) => feature(p, { color: FIRE_COLOR[p.category], fill: p.part === "dryt" ? 0.15 : 0.42 })) });
     const inc = day === 2 || day === 3 ? [] : incidents();
+    drawnSets.inc = inc;
     map.getSource("inc").setData({ type: "FeatureCollection", features: inc.filter((p) => p.geometry).map((p) => feature(p, { color: colorOf(p) })) });
-    { const ls = day === 2 || day === 3 || winterView() || fireView() || !S.layers.severe || !S.show.reports ? [] : data.products.filter((p) => p.kind === "lsr"); map.getSource("lsr").setData({ type: "FeatureCollection", features: ls.map((p) => ({ type: "Feature", properties: { id: p.id, type: p.type, color: LSR_COLOR[p.type] }, geometry: { type: "Point", coordinates: p.point } })) }); }
+    { const ls = day === 2 || day === 3 || winterView() || fireView() || !S.layers.severe || !S.show.reports ? [] : data.products.filter((p) => p.kind === "lsr"); drawnSets.ls = ls; map.getSource("lsr").setData({ type: "FeatureCollection", features: ls.map((p) => ({ type: "Feature", properties: { id: p.id, type: p.type, color: LSR_COLOR[p.type] }, geometry: { type: "Point", coordinates: p.point } })) }); }
     // river gauges: At flood stage = a current minor, moderate or major category; All gauges adds normal and uncategorized
-    { const gs = day === 2 || day === 3 || winterView() || fireView() || !S.layers.flood || S.gauges === "off" ? [] : data.products.filter((p) => p.kind === "gauge" && (S.gauges === "all" || p.rank >= 2)); map.getSource("gauge").setData({ type: "FeatureCollection", features: gs.map((p) => ({ type: "Feature", properties: { id: p.id, rank: p.rank, color: GAUGE_COLOR[p.category] || "#8a8f98" }, geometry: { type: "Point", coordinates: p.point } })) }); }
+    { const gs = day === 2 || day === 3 || winterView() || fireView() || !S.layers.flood || S.gauges === "off" ? [] : data.products.filter((p) => p.kind === "gauge" && (S.gauges === "all" || p.rank >= 2)); drawnSets.gs = gs; map.getSource("gauge").setData({ type: "FeatureCollection", features: gs.map((p) => ({ type: "Feature", properties: { id: p.id, rank: p.rank, color: GAUGE_COLOR[p.category] || "#8a8f98" }, geometry: { type: "Point", coordinates: p.point } })) }); }
     map.getSource("inc-pt").setData({ type: "FeatureCollection", features: inc.map((p) => ({ type: "Feature", properties: { id: p.id, color: colorOf(p), r: p.acres >= 10000 ? 8 : p.acres >= 1000 ? 6.5 : p.acres >= 100 ? 5 : 3.6 }, geometry: { type: "Point", coordinates: p.point } })) });
     const wa = wv ? wssiAreas() : [];
+    drawnSets.wa = wa;
     map.getSource("wssi").setData({ type: "FeatureCollection", features: wa.filter((p) => p.geometry).sort((a, b) => a.prob - b.prob).map((p) => feature(p, { color: wssiColor(p.prob) })) });
     // outlooks: filled in their own day view (outline only when our model is on); outlines as context in Active now
     const ol = !S.layers.severe || !S.show.spc || wv || fv ? [] : day ? outlooks(day) : outlooks(1);
     // WPC excessive rainfall in the day views: filled when it is the only outlook layer on, dashed outlines over SPC otherwise
     const el = day && !wv && !fv && S.layers.flood && S.show.ero ? eroOut(day) : [], eroFill = !S.layers.severe && !S.model;
+    drawnSets.el = el; drawnSets.ol = ol; drawnSets.olFilled = !!filledOl(day, wv, fv);
     map.getSource("ero").setData({ type: "FeatureCollection", features: el.map((p) => feature(p, { color: ERO_COLOR[p.category], edge: eroFill ? shade(ERO_COLOR[p.category]) : ERO_COLOR[p.category], fill: eroFill ? 0.5 : 0, w: eroFill ? 1.2 : 2.8 })) });
-    const filled = day && !wv && !fv && !S.model && S.layers.severe && S.show.spc;
+    const filled = filledOl(day, wv, fv);
     map.getSource("outlook").setData({ type: "FeatureCollection", features: ol.map((p) => feature(p, { color: OUTLOOK_COLOR[p.category], edge: filled ? shade(OUTLOOK_COLOR[p.category]) : OUTLOOK_COLOR[p.category], w: filled ? 1 : day ? 2.6 : 1.4 })) });
     map.setLayoutProperty("outlook-fill", "visibility", filled ? "visible" : "none");
     map.setPaintProperty("warn-line", "line-dasharray", day === 1 ? [2, 1] : [1, 0]); // Day 1: current warnings dashed, "Active now"
@@ -860,7 +868,8 @@
     lastLabels = S.show.labels ? labels.filter((l) => l.p.label) : [];
     placeLabels();
     const fp = focus && byId(focus);
-    map.getSource("hl").setData(fp && fp.geometry && !(day === 2 && fp.kind !== "outlook") ? { type: "FeatureCollection", features: [feature(fp, { color: colorOf(fp) })] } : empty);
+    const hg = !fp && S.hoverEvent ? act.filter((p) => (p.event || p.title) === S.hoverEvent) : []; // a Legend row: every area of that type
+    map.getSource("hl").setData(fp && fp.geometry && !(day === 2 && fp.kind !== "outlook") ? { type: "FeatureCollection", features: [feature(fp, { color: colorOf(fp) })] } : hg.length ? { type: "FeatureCollection", features: hg.map((p) => feature(p, { color: colorOf(p) })) } : empty);
     map.getSource("ring").setData(S.scope === "venue" && S.pin ? { type: "FeatureCollection", features: [ring([venue.lon, venue.lat], T.NEAR_KM)] } : empty);
     map.getSource("pt").setData(S.point ? { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: S.point } } : empty);
     if (!marker) {
@@ -1484,6 +1493,7 @@
     const before = mapListSig, chip = document.querySelector("[data-maplist-chip]"), html = mapListChip();
     if (chip) { if (html) chip.outerHTML = html; else chip.remove(); } else if (html) $("txChips").insertAdjacentHTML("afterbegin", html);
     if (mapListSig !== before && !S.sel && !S.point && (S.list === "map" || !outlookView())) renderPanel();
+    renderLegend(); // the Legend follows the view too
   }
   function pointPanel() {
     const pt = S.point, day = viewDay();
@@ -1605,41 +1615,86 @@
     $("txChips").innerHTML = chips.join("");
     renderLegend();
   }
-  function lgLine(p, text) { return `<div class="lg-row">${swatch(p, 28)}<span>${text}</span></div>`; }
-  function renderLegend() {
-    const day = viewDay(), fake = (kind, event) => ({ kind, event, category: event });
-    let h = "";
-    if (!day) { const codes = S.show.labels ? [...new Map(mapActive().filter((p) => alertCode(p) && p.geometry).sort((a, b) => labelRank(a) - labelRank(b)).map((p) => [alertCode(p), p])).values()] : [];
-      h += `<div><div class="lg-h">Active now · line styles</div>${lgLine(fake("warning", "Tornado Warning"), "<b>Warning</b> · solid outline, filled")}${lgLine(fake("watch", "Tornado Watch"), "<b>Watch</b> · dashed outline")}${lgLine({ kind: "advisory", event: "Wind Advisory" }, "<b>Advisory or statement</b> · thin outline, light fill")}${S.show.spc ? lgLine(fake("md", ""), "<b>SPC Mesoscale Discussion (MD)</b> · dotted") : ""}<div class="lg-note">Each area in its official NWS colour, with a dark or light edge so it stands out on radar.</div></div>`
-        + (codes.length ? `<div data-lg-codes><div class="lg-h">WWA label codes</div><div class="lg-codes">${codes.map((p) => `<span class="lg-code"><b style="background:${colorOf(p)};color:${NC.ink(colorOf(p))}">${esc(alertCode(p))}</b>${esc(p.event)}</span>`).join("")}</div>${codes.some((p) => p.geometryIncomplete) ? `<div class="lg-note">* area incomplete: drawn from the counties NWS listed</div>` : ""}</div>` : ""); }
-    else if (day === 1) h += `<div><div class="lg-h">Active now</div>${lgLine(fake("warning", "Tornado Warning"), "Current warnings, dashed outline")}</div>`;
-    if (S.show.spc && S.layers.severe && !winterView() && !fireView()) h += `<div><div class="lg-h">SPC Day ${day || 1} outlook · ${day ? "filled, thin dark edge" : "thin solid outline"}</div><div class="lg-bands">${T.OUTLOOK.map((c) => `<span class="lg-band" title="${esc(T.outlookLabel(c))}"><i style="background:${OUTLOOK_COLOR[c]}"></i>${c}${T.OUTLOOK_LEVEL[c] ? `<small>${T.OUTLOOK_LEVEL[c]}</small>` : ""}</span>`).join("")}</div><div class="lg-note">Risk level 1–5 · TSTM: thunderstorms, no severe risk</div></div>`;
-    if (S.layers.flood) {
-      if (!day) h += `<div><div class="lg-h">Flooding · active now</div>${lgLine({ kind: "warning", family: "flood", event: "Flash Flood Warning" }, "<b>Flash Flood Warning</b> · solid, filled")}${lgLine({ kind: "warning", family: "flood", event: "Flood Warning" }, "<b>Flood Warning</b>")}${lgLine({ kind: "watch", family: "flood", event: "Flood Watch" }, "<b>Flood Watch</b> · dashed")}${lgLine({ kind: "advisory", family: "flood", event: "Flood Advisory" }, "Flood Advisory · thin outline")}</div>`;
-      else if (S.show.ero) h += `<div><div class="lg-h">WPC excessive rainfall · Day ${day} · ${S.layers.severe && S.show.spc ? "dashed outline" : "filled, dashed edge"}</div><div class="lg-bands">${FX.ERO_CATS.map((c, i) => `<span class="lg-band" title="${esc(FX.ERO_NAME[c])}"><i style="background:${ERO_COLOR[c]}"></i>${c}<small>${i + 1}</small></span>`).join("")}</div><div class="lg-note">Chance rainfall exceeds flash flood guidance within 25 mi: 1 at least 5% · 2 15% · 3 40% · 4 70%</div></div>`;
+  function lgLine(p, text, attrs = "") { return `<div class="lg-row"${attrs}>${swatch(p, 28)}<span>${text}</span></div>`; }
+  /* does a drawn feature reach into the view box? outlines and areas (partial or enclosing), lines by a vertex, dots by position */
+  function lgVis(p, v) {
+    const g = p.geometry, inBox = (c) => c && c[0] >= v[0] && c[0] <= v[2] && c[1] >= v[1] && c[1] <= v[3];
+    if (g && (g.type === "Polygon" || g.type === "MultiPolygon")) return inView(g, v);
+    if (g && g.type === "Point") return inBox(g.coordinates);
+    if (g && /LineString/.test(g.type)) { const pts = g.type === "LineString" ? g.coordinates : g.coordinates.flat(); return pts.some(inBox) || inView(g, v); }
+    return inBox(p.point);
+  }
+  /* the swatch exactly as the map draws an alert: Day 1 shows current warnings as dashed outlines without fill */
+  function lgAlertSwatch(p, day) {
+    if (day !== 1) return swatch(p, 28);
+    const c = colorOf(p); return `<svg class="tx-sw" width="28" height="16" aria-hidden="true"><rect x="2" y="2" width="24" height="12" rx="2" fill="none" stroke="${c}" stroke-width="3" stroke-dasharray="5 3"/></svg>`;
+  }
+  const lgBand = (color, text, title, outline) => `<span class="lg-band"${title ? ` title="${esc(title)}"` : ""}><i style="${outline ? `background:transparent;border:2px solid ${color}` : `background:${color}`}"></i>${text}</span>`;
+  /* The Legend keys what is drawn in this view and nothing else (heads-up#76 7678033459): each NWS alert type with its full name
+     and its swatch as drawn, once however many counties; then the other layers' keys only for what they draw inside the view. */
+  function legendBody() {
+    if (!map || !ready) return `<p class="lg-note" data-lg-empty="loading">The legend lists what the map draws once it has loaded.</p>`;
+    const v = viewBox(), D = drawnSets, day = D.day || 0, wv = winterView(), fv = fireView(), vis = (list) => (list || []).filter((p) => lgVis(p, v));
+    const parts = [];
+    /* NWS warnings, watches and advisories in view */
+    const st = mapListState(), list = st === "off" ? [] : mapAlerts() || [], src = data.sources.alerts || {};
+    let a = "";
+    if (list.length) {
+      const kinds = WWA.filter((k) => list.some((p) => p.kind === k)), how = { warning: day === 1 ? "dashed outline: current warning" : "solid, filled: warning", watch: "dashed: watch", advisory: "thin outline: advisory", statement: "thin outline: statement" };
+      a += mapGroups(list).map((g) => { const p = g.items[0], n = g.items.length, at = g.items.some((x) => rel(x).kind === "covers"), code = S.show.labels && alertCode(p) ? `<b class="lg-code1" style="background:${colorOf(p)};color:${NC.ink(colorOf(p))}">${esc(alertCode(p))}</b>` : "";
+        return `<button type="button" class="lg-row lg-alert" data-lg-event="${esc(g.event)}"${n === 1 ? ` data-id="${esc(p.id)}"` : ""} style="--tx-c:${colorOf(p)}" aria-label="${esc(g.event + (n > 1 ? ", " + n + " areas" : "") + (at ? ", covers the venue" : "") + ". Open")}">${lgAlertSwatch(p, day)}${code}<span>${esc(g.event)}${n > 1 ? ` <small>×${n}</small>` : ""}${at ? ` <small class="lg-at">· venue</small>` : ""}${unconfirmed(p) ? ` <small>· last known</small>` : ""}</span></button>`; }).join("");
+      if (kinds.length > 1 || day === 1) a += `<div class="lg-note">${kinds.map((k) => how[k]).join(" · ")}</div>`;
     }
-    if ((S.layers.heat || S.layers.wind) && !winterView() && !fireView() && !day) h += `<div><div class="lg-h">Heat, cold, wind and visibility · active now</div>${S.layers.heat ? lgLine({ kind: "warning", family: "heat", event: "Extreme Heat Warning" }, "<b>Extreme Heat Warning</b>") + lgLine({ kind: "advisory", family: "heat", event: "Heat Advisory" }, "Heat Advisory") + lgLine({ kind: "warning", family: "heat", event: "Extreme Cold Warning" }, "<b>Extreme Cold Warning</b> · wind chill") + lgLine({ kind: "warning", family: "heat", event: "Freeze Warning" }, "Freeze Warning / Frost Advisory") : ""}${S.layers.wind ? lgLine({ kind: "warning", family: "wind", event: "High Wind Warning" }, "<b>High Wind Warning</b>") + lgLine({ kind: "advisory", family: "wind", event: "Wind Advisory" }, "Wind Advisory") + lgLine({ kind: "advisory", family: "wind", event: "Dense Fog Advisory" }, "Dense Fog / Smoke Advisory") : ""}</div>`;
-    if (S.layers.winter && !winterView() && !day) h += `<div><div class="lg-h">Winter · active now</div>${lgLine({ kind: "warning", family: "winter", event: "Winter Storm Warning" }, "<b>Winter Storm Warning</b>")}${lgLine({ kind: "warning", family: "winter", event: "Blizzard Warning" }, "Blizzard · ice storm · lake-effect snow warnings")}${lgLine({ kind: "watch", family: "winter", event: "Winter Storm Watch" }, "<b>Winter Storm Watch</b> · dashed")}${lgLine({ kind: "advisory", family: "winter", event: "Winter Weather Advisory" }, "<b>Winter Weather Advisory</b> · thin outline")}<div class="lg-note">Most winter alerts are issued for NWS forecast zones; the area is drawn from those zones.</div></div>`;
-    if ((S.layers.tropical || S.layers.coastal) && !winterView() && !fireView() && !viewDay()) h += `<div><div class="lg-h">Tropical and coastal</div>${S.layers.tropical ? lgLine({ kind: "warning", family: "tropical", event: "Hurricane Warning" }, "<b>Hurricane / Tropical Storm / Storm Surge</b> warnings and watches (NWS)") + `<div class="lg-row"><svg width="28" height="16" aria-hidden="true"><rect x="2" y="2" width="24" height="12" fill="#f2f2f2" fill-opacity=".2" stroke="#f2f2f2"/></svg><span>NHC forecast cone: likely path of the center, not the impact area</span></div><div class="lg-bands">${Object.entries(TWO_COLOR).map(([k, c]) => `<span class="lg-band"><i style="background:${c}"></i>${k}</span>`).join("")}</div><div class="lg-note">NHC outlook areas: chance of formation (7 days)</div>` : ""}${S.layers.coastal ? lgLine({ kind: "warning", family: "coastal", event: "Coastal Flood Warning" }, "<b>Coastal flood, high surf, rip current</b> (NWS zones)") : ""}</div>`;
-    if (S.layers.smoke && !winterView() && !fireView() && !viewDay()) h += `<div><div class="lg-h">Smoke and air quality</div><div class="lg-bands">${FX.HMS_DENSITY.map((d) => `<span class="lg-band"><i style="background:${HMS_FILL[d][0]};opacity:${0.4 + HMS_FILL[d][1]}"></i>${d}</span>`).join("")}</div><div class="lg-note">NOAA satellite smoke (overhead, not at the ground), last 24 hours.</div><div class="lg-bands">${Object.entries(AQI_COLOR).map(([k, c]) => `<span class="lg-band" title="${esc(k)}"><i style="background:${c}"></i>${esc(k === "Unhealthy for Sensitive Groups" ? "USG" : k)}</span>`).join("")}</div><div class="lg-note">AirNow monitors: latest hourly AQI (preliminary).</div></div>`;
-    if (S.layers.flood && S.gauges !== "off" && (!day || day === 1) && !winterView() && !fireView()) h += `<div><div class="lg-h">River gauges · NOAA (regional zoom${S.gauges === "all" ? "" : ", at flood stage"})</div>${(S.gauges === "all" ? ["no_flooding", "action", "minor", "moderate", "major"] : ["minor", "moderate", "major"]).map((c) => lgLine({ kind: "gauge", category: c }, FX.GAUGE_WORD[c])).join("")}${lgLine({ kind: "gauge", category: "not_defined" }, "No stages defined / no current data")}</div>`;
-    if (S.layers.severe && S.show.reports && (!day || day === 1) && !winterView() && !fireView()) h += `<div><div class="lg-h">Storm reports · last 24 h (SPC, preliminary)</div>${["tornado", "wind", "hail"].map((k) => lgLine({ kind: "lsr", type: k }, { tornado: "Tornado", wind: "Wind damage", hail: "Hail" }[k])).join("")}</div>`;
-    if (S.radar && isLive()) h += `<div><div class="lg-h">Radar · NOAA MRMS</div><div class="lg-radar" aria-hidden="true"></div><div class="lg-note">Light rain or snow → heavy rain and hail (base reflectivity), under the hazards${radar.valid ? " · image " + esc(t(radar.valid)) : ""}</div></div>`;
-    if (S.layers.fire && !winterView()) h += `<div><div class="lg-h">Fire</div>${lgLine({ kind: "warning", family: "fire", event: "Red Flag Warning" }, "<b>Red Flag Warning</b>")}${lgLine({ kind: "watch", family: "fire", event: "Fire Weather Watch" }, "<b>Fire Weather Watch</b> · dashed")}${lgLine({ kind: "incident", category: "WF" }, "<b>Wildfire</b> (NIFC): perimeter where mapped, dot sized by acres")}<label class="lg-toggle"><input type="checkbox" id="rxChk"${S.rx ? " checked" : ""}> Prescribed fires</label><label class="lg-toggle"><input type="checkbox" id="ctnChk"${S.ctn ? " checked" : ""}> Fully contained fires</label>${fireView() ? `<div class="lg-bands">${(S.fday >= 3 ? ["P40", "P70"] : ["ELEV", "CRIT", "EXTM", "IDRT", "SDRT"]).map((c) => `<span class="lg-band" title="${esc(FX.FIRE_NAME[c])}"><i style="background:${FIRE_COLOR[c]}"></i>${c === "P40" ? "40%" : c === "P70" ? "70%" : c}</span>`).join("")}</div><div class="lg-note">${S.fday >= 3 ? "Probability of critical fire weather within 12 miles of a point." : "ELEV elevated · CRIT critical · EXTM extremely critical (wind and humidity) · IDRT/SDRT isolated/scattered dry thunderstorms."}</div>` : ""}</div>`;
-    if (winterView()) h += `<div><div class="lg-h">WPC WSSI-P · chance of at least ${esc(S.wlevel === "WWA" ? "winter weather" : WLEVEL_LABEL[S.wlevel])}</div><div class="lg-bands">${WSSI_PROBS.map((v) => `<span class="lg-band"><i style="background:${WSSI_COLOR[v]}"></i>${v}%</span>`).join("")}</div><div class="lg-note">24-hour window. Levels: Minor, Moderate, Major, Extreme winter storm impacts (WPC definitions).</div></div>`;
-    if (day && S.model) h += `<div><div class="lg-h">Our research model · ${esc(S.hazard)} within 25 mi</div><div class="lg-bands">${G.BANDS.map(([, c, l]) => `<span class="lg-band"><i style="background:${c}"></i>${l}</span>`).join("")}</div><div class="lg-note">Experimental Forecast Ops guidance, not an official forecast${isLive() ? "" : ". Demo values"}. Uncolored: below 0.1% (low). Light hatching: no model guidance (outside its grid or over water), not a low value.</div>${(() => { const f = modelField(day); return f.values ? "" : `<div class="lg-note"><b>${esc(f.reason)}</b></div>`; })()}</div>`;
-    // aviation: only the parts actually drawn
+    const status = st === "loading" ? "Loading NWS alerts…" : st === "unknown" ? "NWS alerts not confirmed: not responding, so this is not an all-clear." : st === "stale" ? "NWS alerts: last known" + (src.lastOk ? " (" + t(src.lastOk) + ")" : "") + "." : "";
+    if (a || status) parts.push(`<div data-lg-group="alerts"><div class="lg-h">NWS alerts in view</div>${a}${status ? `<div class="lg-note" data-lg-status="${st}">${esc(status)}</div>` : ""}</div>`);
+    /* SPC Mesoscale Discussions drawn in view */
+    const md = drawnAct.filter((p) => p.kind === "md" && p.geometry && inView(p.geometry, v));
+    if (md.length) parts.push(`<div data-lg-group="md">${lgLine(md[0], `SPC Mesoscale Discussion${md.length > 1 ? ` <small>×${md.length}</small>` : ""} · dotted`)}</div>`);
+    /* SPC outlook categories present in view */
+    const ol = vis(D.ol), olCats = T.OUTLOOK.filter((c) => ol.some((p) => p.category === c));
+    if (olCats.length) parts.push(`<div data-lg-group="spc"><div class="lg-h">SPC Day ${day || 1} outlook${day ? "" : " · outlines"}</div><div class="lg-bands">${olCats.map((c) => lgBand(OUTLOOK_COLOR[c], c + (T.OUTLOOK_LEVEL[c] ? `<small>${T.OUTLOOK_LEVEL[c]}</small>` : ""), T.outlookLabel(c), !D.olFilled)).join("")}</div>${olCats.includes("TSTM") ? `<div class="lg-note">TSTM: thunderstorms, no severe risk</div>` : ""}</div>`);
+    const el = vis(D.el), eroCats = FX.ERO_CATS.filter((c) => el.some((p) => p.category === c));
+    if (eroCats.length) parts.push(`<div data-lg-group="ero"><div class="lg-h">WPC excessive rainfall · Day ${day}</div><div class="lg-bands">${eroCats.map((c) => lgBand(ERO_COLOR[c], c + `<small>${FX.ERO_CATS.indexOf(c) + 1}</small>`, FX.ERO_NAME[c])).join("")}</div></div>`);
+    /* fire: outlook categories, incidents in view, and the two fire filters while the layer is on */
+    const fo = vis(D.fo), foCats = (S.fday >= 3 ? ["P40", "P70"] : ["ELEV", "CRIT", "EXTM", "IDRT", "SDRT"]).filter((c) => fo.some((p) => p.category === c)), inc = vis(D.inc);
+    if (S.layers.fire && !wv) parts.push(`<div data-lg-group="fire">${fv || inc.length ? `<div class="lg-h">Fire</div>` : ""}${foCats.length ? `<div class="lg-bands">${foCats.map((c) => lgBand(FIRE_COLOR[c], c === "P40" ? "40%" : c === "P70" ? "70%" : c, FX.FIRE_NAME[c])).join("")}</div>` : ""}${inc.some((p) => p.category !== "RX") ? lgLine(inc.find((p) => p.category !== "RX"), "Wildfire (NIFC): perimeter or dot sized by acres") : ""}${inc.some((p) => p.category === "RX") ? lgLine(inc.find((p) => p.category === "RX"), "Prescribed fire") : ""}<label class="lg-toggle"><input type="checkbox" id="rxChk"${S.rx ? " checked" : ""}> Prescribed fires</label><label class="lg-toggle"><input type="checkbox" id="ctnChk"${S.ctn ? " checked" : ""}> Fully contained fires</label></div>`);
+    /* winter outlook probabilities present in view */
+    const wa = vis(D.wa), wp = WSSI_PROBS.filter((x) => wa.some((p) => wssiColor(p.prob) === WSSI_COLOR[x]));
+    if (wv && wp.length) parts.push(`<div data-lg-group="wssi"><div class="lg-h">WPC WSSI-P · chance of at least ${esc(S.wlevel === "WWA" ? "winter weather" : WLEVEL_LABEL[S.wlevel])}</div><div class="lg-bands">${wp.map((x) => lgBand(WSSI_COLOR[x], x + "%")).join("")}</div></div>`);
+    /* tropical: NHC cone, track, outlook areas in view */
+    const ns = vis(D.ns), two = ns.filter((p) => p.kind === "tcoutlook"), twoCats = Object.keys(TWO_COLOR).filter((k) => two.some((p) => colorOf(p) === TWO_COLOR[k]));
+    const tr = (ns.some((p) => p.part === "cone") ? `<div class="lg-row"><svg width="28" height="16" aria-hidden="true"><rect x="2" y="2" width="24" height="12" fill="#f2f2f2" fill-opacity=".2" stroke="${light() ? "#333" : "#f2f2f2"}"/></svg><span>NHC forecast cone: likely path of the center, not the impact area</span></div>` : "")
+      + (ns.some((p) => p.part === "track") ? `<div class="lg-row"><svg width="28" height="10" aria-hidden="true"><line x1="1" y1="5" x2="27" y2="5" stroke="currentColor" stroke-width="2"/></svg><span>NHC forecast track</span></div>` : "")
+      + (twoCats.length ? `<div class="lg-bands">${twoCats.map((k) => lgBand(TWO_COLOR[k], k)).join("")}</div><div class="lg-note">NHC chance of formation (7 days)</div>` : "");
+    if (tr) parts.push(`<div data-lg-group="tropical"><div class="lg-h">Tropical (NHC)</div>${tr}</div>`);
+    /* smoke and air quality present in view */
+    const hs = vis(D.hs), dens = FX.HMS_DENSITY.filter((d) => hs.some((p) => p.density === d)), ms = vis(D.ms), aq = Object.keys(AQI_COLOR).filter((k) => ms.some((p) => p.category === k));
+    if (dens.length || aq.length) parts.push(`<div data-lg-group="smoke"><div class="lg-h">Smoke and air quality</div>${dens.length ? `<div class="lg-bands">${dens.map((d) => `<span class="lg-band"><i style="background:${HMS_FILL[d][0]};opacity:${0.4 + HMS_FILL[d][1]}"></i>${d} smoke</span>`).join("")}</div>` : ""}${aq.length ? `<div class="lg-bands">${aq.map((k) => lgBand(AQI_COLOR[k], esc(k === "Unhealthy for Sensitive Groups" ? "USG" : k), k)).join("")}</div><div class="lg-note">AirNow AQI (preliminary)</div>` : ""}</div>`);
+    /* river gauges and storm reports present in view */
+    const gs = vis(D.gs), gcat = ["no_flooding", "action", "minor", "moderate", "major"].filter((c) => gs.some((p) => p.category === c)), gnd = gs.some((p) => !GAUGE_COLOR[p.category]);
+    if (gcat.length || gnd) parts.push(`<div data-lg-group="gauges"><div class="lg-h">River gauges · NOAA</div>${gcat.map((c) => lgLine({ kind: "gauge", category: c }, FX.GAUGE_WORD[c])).join("")}${gnd ? lgLine({ kind: "gauge", category: "not_defined" }, "No stages defined / no current data") : ""}</div>`);
+    const ls = vis(D.ls), lt = ["tornado", "wind", "hail"].filter((k) => ls.some((p) => p.type === k));
+    if (lt.length) parts.push(`<div data-lg-group="reports"><div class="lg-h">Storm reports · last 24 h</div>${lt.map((k) => lgLine({ kind: "lsr", type: k }, { tornado: "Tornado", wind: "Wind damage", hail: "Hail" }[k])).join("")}</div>`);
+    /* fields that cover the whole view while they are drawn */
+    if (S.radar && isLive() && radar.valid) parts.push(`<div data-lg-group="radar"><div class="lg-h">Radar · NOAA MRMS${radar.valid ? " · " + esc(t(radar.valid)) : ""}</div><div class="lg-radar" aria-hidden="true"></div><div class="lg-note">Light → heavy rain and hail, under the hazards</div></div>`);
+    if (day && S.model && !wv && !fv) parts.push(`<div data-lg-group="model"><div class="lg-h">Our research model · ${esc(S.hazard)} within 25 mi</div><div class="lg-bands">${G.BANDS.map(([, c, l]) => `<span class="lg-band"><i style="background:${c}"></i>${l}</span>`).join("")}</div><div class="lg-note">Experimental, not an official forecast${isLive() ? "" : ". Demo values"}. Hatching: no model guidance.</div>${(() => { const f = modelField(day); return f.values ? "" : `<div class="lg-note"><b>${esc(f.reason)}</b></div>`; })()}</div>`);
     if (S.layers.aviation) {
-      const ap = avProducts().length, en = enShown(), rp = en.some((x) => x.kind === "pirep"), ad = en.some((x) => x.kind !== "pirep"), gt = S.gtg.on && gtg.state === "ok", ic = S.ifi.on && ifi.state === "ok";
-      const dotc = (c, ring) => `<svg width="18" height="14" aria-hidden="true"><circle cx="9" cy="7" r="5" fill="${ring ? "none" : c}" stroke="${ring ? c : "#111"}" stroke-width="${ring ? 2.5 : 1}"/></svg>`;
+      const ap = avProducts().filter((p) => lgVis(p, v)).length, en = enShown().filter((x) => lgVis(x, v)), rp = en.some((x) => x.kind === "pirep"), ad = en.some((x) => x.kind !== "pirep"), gt = S.gtg.on && gtg.state === "ok", ic = S.ifi.on && ifi.state === "ok";
+      const dotc = (c, ringed) => `<svg width="18" height="14" aria-hidden="true"><circle cx="9" cy="7" r="5" fill="${ringed ? "none" : c}" stroke="${ringed ? c : "#111"}" stroke-width="${ringed ? 2.5 : 1}"/></svg>`;
       const sw = (c) => `<span class="gtg-sw" style="background:rgba(${c.slice(0, 3).join(",")},${(c[3] / 255).toFixed(2)})"></span>`;
       const rows = [ap ? `<div class="lg-row lg-tight">${["VFR", "MVFR", "IFR", "LIFR"].map((k) => dotc(FLT_COLOR[k]) + `<span>${k}</span>`).join("")}</div>` : "", rp ? `<div class="lg-row lg-tight">${dotc("#E5484D")}<span>pilot report, turbulence</span>${dotc("#E5484D", true)}<span>icing</span></div>` : "",
         ad ? `<div class="lg-row lg-tight"><svg width="24" height="12" aria-hidden="true"><rect x="2" y="2" width="20" height="8" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>SIGMET, CWA</span><svg width="24" height="12" aria-hidden="true"><rect x="2" y="2" width="20" height="8" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="4 2"/></svg><span>G-AIRMET</span></div>` : "",
         gt ? `<div class="lg-row lg-tight">${[1, 2, 3, 4].map((c) => sw(GT.PALETTE[c])).join("")}<span>turbulence guidance (GTG), light to extreme</span></div>` : "", ic ? `<div class="lg-row lg-tight">${(S.ifi.field === "prob" ? IF.PROB_COLORS : [1, 2, 3, 4].map((c) => IF.SEV_COLORS[c])).map(sw).join("")}<span>icing guidance (IFI), ${S.ifi.field === "prob" ? "probability 5% to 60%+" : "trace to severe"}</span></div>` : ""].filter(Boolean).join("");
-      if (rows) h += `<div><div class="lg-h">Aviation</div>${rows}</div>`;
+      if (rows) parts.push(`<div data-lg-group="aviation"><div class="lg-h">Aviation</div>${rows}</div>`);
     }
-    if (S.scope === "venue") h += `<div class="lg-row"><svg width="28" height="10" aria-hidden="true"><line x1="1" y1="5" x2="27" y2="5" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 3"/></svg><span>${Math.round(T.miles(T.NEAR_KM))}-mile "nearby" ring</span></div>`;
-    $("txLegendBody").innerHTML = h;
+    if (S.scope === "venue" && S.pin && lgVis({ point: [venue.lon, venue.lat] }, v)) parts.push(`<div class="lg-row" data-lg-group="ring"><svg width="28" height="10" aria-hidden="true"><line x1="1" y1="5" x2="27" y2="5" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 3"/></svg><span>${Math.round(T.miles(T.NEAR_KM))}-mile "nearby" ring</span></div>`);
+    const real = parts.filter((x) => !/data-lg-group="fire"><label/.test(x));
+    if (!real.length) parts.unshift(`<p class="lg-note" data-lg-empty="view">Nothing drawn in this view.</p>`);
+    return parts.join("");
+  }
+  function renderLegend() {
+    const h = legendBody(); if (h === legendHtml) return; // unchanged: leave the rows (and keyboard focus) alone
+    legendHtml = h; $("txLegendBody").innerHTML = h;
     const rx = $("rxChk"); if (rx) rx.addEventListener("change", () => { S.rx = rx.checked; drawAll(); });
     const ctn = $("ctnChk"); if (ctn) ctn.addEventListener("change", () => { S.ctn = ctn.checked; drawAll(); });
   }
@@ -1894,6 +1949,19 @@
   $("txPanel").addEventListener("change", (e) => { if (e.target.id === "wssiWin") { S.wwin = e.target.value; drawAll(); } if (e.target.matches("[data-gtg-ft]")) { S.gtg.ft = +e.target.value; drawAll(); } if (e.target.matches("[data-gtg-fh]")) { S.gtg.fh = +e.target.value; drawAll(); } });
   $("txPanel").addEventListener("mouseover", hoverOn); $("txPanel").addEventListener("focusin", hoverOn);
   $("txPanel").addEventListener("mouseleave", () => { if (S.hover) { S.hover = null; stage("map", drawMap); } });
+  /* Legend rows: hover or focus outlines that type on the map (above anything on top of it); select one to read it, or a
+     type with several areas to open it in "Alerts on this map" */
+  const lgHover = (e) => { const r = e.target.closest("[data-lg-event]"), ev = r ? r.dataset.lgEvent : null; if (ev !== S.hoverEvent) { S.hoverEvent = ev; stage("map", drawMap); } };
+  $("txLegendBody").addEventListener("mouseover", lgHover); $("txLegendBody").addEventListener("focusin", lgHover);
+  $("txLegendBody").addEventListener("mouseleave", () => { if (S.hoverEvent) { S.hoverEvent = null; stage("map", drawMap); } });
+  $("txLegendBody").addEventListener("focusout", (e) => { if (S.hoverEvent && !$("txLegendBody").contains(e.relatedTarget)) { S.hoverEvent = null; stage("map", drawMap); } });
+  $("txLegendBody").addEventListener("click", (e) => {
+    const r = e.target.closest("[data-lg-event]"); if (!r) return;
+    S.hoverEvent = null;
+    if (r.dataset.id) { S.sel = r.dataset.id; S.hover = null; openSheet(); drawAll(); fitProduct(byId(S.sel)); $("txPanelBody").scrollTop = 0; $("txPanelBody").focus({ preventScroll: true }); return; }
+    openMapList(); const g = [...document.querySelectorAll("details[data-group]")].find((d) => d.dataset.group === r.dataset.lgEvent);
+    if (g) { g.open = true; g.scrollIntoView({ block: "start" }); g.querySelector("summary").focus({ preventScroll: true }); }
+  });
   document.querySelectorAll("[data-scope]").forEach((b) => b.addEventListener("click", () => setScope(b.dataset.scope, true)));
   document.querySelectorAll(".tx-tb").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
   /* ---------- Layers picker: hazards (several at once) and what Aviation shows; opening it downloads nothing ---------- */

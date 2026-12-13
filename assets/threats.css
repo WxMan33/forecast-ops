@@ -439,3 +439,10 @@
   .tx-toolbar #txLayersBtn .tx-gl { font-size: 11.5px; padding: 0 2px 0 0; }
   .tx-toolbar .tx-sb { padding: 4px 6px; font-size: 11.5px; }
 }
+/* Legend: one row per NWS alert type drawn in view (heads-up#76 7678033459); a row is a button: hover outlines that type */
+.lg-alert { display: flex; width: 100%; align-items: center; gap: 6px; padding: 2px 4px; margin: 0 -4px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; line-height: 1.35; min-height: 28px; }
+.lg-alert:hover, .lg-alert:focus-visible { background: color-mix(in srgb, var(--tx-c) 16%, transparent); outline: none; box-shadow: inset 3px 0 0 var(--tx-c); }
+.lg-alert small { color: var(--muted); font-size: 11px; }
+.lg-alert .lg-at { color: inherit; font-weight: 700; }
+.lg-code1 { flex: none; font: 800 10.5px var(--font-body); letter-spacing: .04em; border-radius: 3px; padding: 1px 4px; }
+#txLegendBody > div + div, #txLegendBody > p + div { margin-top: 7px; }
