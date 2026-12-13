@@ -824,7 +824,9 @@
     drawnSets = { day }; // and the Legend keys only what each source below really draws, clipped to the view
     /* one alert type (Legend hover, focus or tap) or one alert (list hover, selection) in focus: the others dim, warnings less
        so they stay readable (heads-up#76, Brad: "dim the other warnings to further highlight what I'm looking for") */
-    const fid = [S.hover, S.sel].find((id) => id && act.some((p) => p.id === id)), fev = S.hoverEvent || (!fid && S.pickEvent) || null;
+    const drawnEv = (ev) => ev && act.some((p) => (p.event || p.title) === ev);
+    if (S.pickEvent && !drawnEv(S.pickEvent)) S.pickEvent = null; // the picked type is no longer drawn (expired, or this view doesn't draw it): nothing stays dimmed with no row to untap
+    const fid = [S.hover, S.sel].find((id) => id && act.some((p) => p.id === id)), fev = (drawnEv(S.hoverEvent) && S.hoverEvent) || (!fid && S.pickEvent) || null;
     const dimOf = (p) => (!fev && !fid) || (fev ? (p.event || p.title) === fev : p.id === fid) ? 1 : p.kind === "warning" ? 0.45 : 0.3;
     map.getSource("active").setData({ type: "FeatureCollection", features: act.map((p) => feature(p, { dim: dimOf(p), kind: p.kind, color: colorOf(p), case: nwsAlert(p) ? NC.ink(colorOf(p)) : pal().halo, op: unconfirmed(p) ? 0.6 : 1, fill: day ? 0 : unconfirmed(p) ? 0.16 : 0.3, day: day || 0, full: fullText(p), text: labelText(p), tc: nwsAlert(p) ? NC.ink(colorOf(p)) : c.text, hc: nwsAlert(p) ? colorOf(p) : c.halo })) });
     { const ap = avProducts(), ids = [...new Set(ap.map((p) => p.airport))];
@@ -1903,7 +1905,7 @@
   }
   const venueCamera = () => ({ center: [venue.lon, venue.lat], zoom: phone() ? 7.4 : 8, padding: pad() });
   function setScope(scope, move) {
-    S.scope = scope; S.sel = null; S.point = null; S.list = null; if (scope === "venue") S.pin = true; // the venue view is about the venue: show it
+    S.scope = scope; S.sel = null; S.point = null; S.list = null; S.pickEvent = null; if (scope === "venue") S.pin = true; // the venue view is about the venue: show it
     drawAll();
     if (move && map) {
       if (scope === "venue") map.flyTo({ ...venueCamera(), duration: 600 });
@@ -1915,7 +1917,7 @@
     if (isLive()) Live.startModel().then(() => { load(); drawAll(); });
     else loadGrid().then(drawAll).catch(() => { $("txValid").insertAdjacentHTML("beforeend", " · research model unavailable"); });
   }
-  function setView(v) { S.view = v; S.sel = null; S.point = null; if (v !== "active" && v !== "outlook") S.list = null; startModel(); drawAll(); }
+  function setView(v) { S.view = v; S.sel = null; S.point = null; S.pickEvent = null; if (v !== "active" && v !== "outlook") S.list = null; startModel(); drawAll(); }
   function setSheet(state) {
     S.sheet = state; $("txPanel").dataset.sheet = state;
     $("txSheetBtn").setAttribute("aria-expanded", String(state === "open")); $("txSheetBtn").textContent = state === "open" ? "Close" : "Details";

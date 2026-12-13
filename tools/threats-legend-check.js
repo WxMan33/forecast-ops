@@ -4,7 +4,7 @@
    north half (overlap), a Severe Thunderstorm Warning, and alerts outside the view (a Flood Watch to the south, a Heat Advisory
    in Arizona, a Winter Storm Warning in Colorado). Every alert is SYNTHETIC; other feeds replay a recording (Date fixed at its
    time); basemap tiles load. The Legend itself is opened and read in every scene: Threats desktop, phone, and the Overview embed.
-   Usage: node tools/threats-legend-check.js http://host <recordingDir> [outDir] [--before] [--only=desktop,phone,embed] [--qs=k=v] */
+   Usage: node tools/threats-legend-check.js http://host <recordingDir> [outDir] [--before] [--only=desktop,pick,phone,embed,counties] [--qs=k=v] */
 "use strict";
 const { chromium, devices } = require("playwright");
 const fs = require("fs"), path = require("path");
@@ -192,6 +192,42 @@ async function desktop(b) {
   check("desktop: no page errors", errs.length === 0, errs);
   await ctx.close();
 }
+/* a picked Legend type never outlives what is drawn (heads-up#76 7679703940, S1): a view change, a scope change, or the type
+   expiring clears it, so the map is never left dimmed with no row to untap */
+async function pick(b) {
+  const { ctx, p, f, errs } = await open(b, { dev: "desktop" });
+  const pickRow = async (ev) => { await jump(f, CVG); await openLegend(f); await f.locator(`[data-lg-event="${ev}"]`).click(); await settle(f, 700); await p.mouse.move(40, 450); await settle(f, 400); return f.evaluate(() => window.__threats.S.pickEvent); };
+  const state = () => f.evaluate(() => ({ pick: window.__threats.S.pickEvent, on: [...document.querySelectorAll("#txLegendBody .lg-on")].map((r) => r.dataset.lgEvent) }));
+  /* no Back here: Back clears the pick by design, which would make these checks pass for the wrong reason */
+  /* 1. pick an advisory, then Day 1 (which draws warnings only) */
+  check("pick: tapping Wind Advisory picks it", (await pickRow("Wind Advisory")) === "Wind Advisory", null);
+  { const D = await dims(f); check("pick (Active now): the other alerts are dimmed", dimOk(D, ["wi-iln"]), D); }
+  await view(f, "day1"); await jump(f, CVG);
+  { const s = await state(), D = await dims(f); check("pick, then Day 1: the pick is cleared and every drawn warning is at full strength", !s.pick && !s.on.length && allLit(D), { s, D }); }
+  await shot(p, "pick-1-then-day1");
+  await view(f, "active"); await jump(f, CVG);
+  { const D = await dims(f); check("pick, then back to Active now: nothing is left dimmed", allLit(D) && !(await state()).pick, D); }
+  /* 2. pick, then switch scope */
+  check("pick: tapping Flood Warning picks it", (await pickRow("Flood Warning")) === "Flood Warning", null);
+  { const D = await dims(f); check("pick (before the scope change): the other alerts are dimmed", dimOk(D, ["fl-ohr", "fl-gmr", "fl-lmk"]), D); }
+  const sc0 = await f.evaluate(() => window.__threats.S.scope), sc1 = sc0 === "venue" ? "national" : "venue";
+  await f.evaluate((v) => document.querySelector(`[data-scope="${v}"]`).click(), sc1); await settle(f, 1500); await jump(f, CVG);
+  { const s = await state(), D = await dims(f); check(`pick, then the scope changes (${sc0} to ${sc1}): the pick is cleared, every alert at full strength`, !s.pick && !s.on.length && allLit(D), { s, D }); }
+  await f.evaluate((v) => document.querySelector(`[data-scope="${v}"]`).click(), sc0); await settle(f, 1500); await jump(f, CVG);
+  { const s = await state(), D = await dims(f); check(`pick, then back to ${sc0}: still nothing picked or dimmed`, !s.pick && allLit(D), { s, D }); }
+  /* 3. pick, then the type expires (the fixture's Wind Advisory ends 9 h after the replay time; the 30 s refresh redraws) */
+  check("pick: tapping Wind Advisory again picks it", (await pickRow("Wind Advisory")) === "Wind Advisory", null);
+  { const D = await dims(f); check("pick (before expiry): the other alerts are dimmed", dimOk(D, ["wi-iln"]), D); }
+  FAKE = AT + 9.5 * H; await p.clock.setFixedTime(new Date(FAKE));
+  for (let i = 0; i < 45 && (await dims(f)).some((x) => x.t === "wi-iln"); i++) await p.waitForTimeout(1000); // the page's 30 s refresh drops it
+  await settle(f, 800);
+  { const s = await state(), D = await dims(f), L = await lg(f);
+    check("pick, then the type expires: Wind Advisory is gone from the map and the Legend", !D.some((x) => x.t === "wi-iln") && !evs(L).includes("Wind Advisory"), { D, rows: evs(L) });
+    check("pick, then the type expires: the pick is cleared and nothing is left dimmed", !s.pick && D.length > 0 && allLit(D), { s, D }); }
+  await shot(p, "pick-3-expired");
+  check("pick: no page errors", errs.length === 0, errs);
+  await ctx.close();
+}
 async function phone(b) {
   const { ctx, p, f, errs } = await open(b, { dev: "phone" });
   await jump(f, CVG); await openLegend(f); await settle(f);
@@ -280,7 +316,7 @@ async function embed(b) {
 }
 (async () => {
   const b = await chromium.launch();
-  for (const [k, fn] of [["desktop", desktop], ["phone", phone], ["embed", embed], ["counties", counties]]) if (!ONLY.length || ONLY.includes(k)) { try { await fn(b); } catch (e) { fails++; console.log("FAIL " + k + " threw :: " + e.message.slice(0, 500)); } }
+  for (const [k, fn] of [["desktop", desktop], ["pick", pick], ["phone", phone], ["embed", embed], ["counties", counties]]) if (!ONLY.length || ONLY.includes(k)) { try { await fn(b); } catch (e) { fails++; console.log("FAIL " + k + " threw :: " + e.message.slice(0, 500)); } }
   await b.close();
   console.log(`\n${pass} passed, ${fails} failed`); process.exit(fails ? 1 : 0);
 })();
