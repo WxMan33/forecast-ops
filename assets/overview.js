@@ -147,7 +147,7 @@
       if (idx.length) p1 = C.winter.windowStats(mem, idx[0], idx[idx.length - 1] + 1).P[1];
     }
     O.headline({
-      word: planning.remaining || planning.primary[0].label==='Tonight' ? "TONIGHT + TOMORROW" : "NEXT 48 HOURS", note: "Planning periods · low/high explicitly labeled",
+      word: planning.remaining || planning.primary[0].label==='Tonight' ? "TONIGHT + TOMORROW" : "NEXT 48 HOURS", note: "Day and night planning periods",
       stats: [
         { num: f(qpf, 2, '"'), unit: "total precip" },
         { num: pctTxt(p1), unit: 'chance of 1"+ snow' },
