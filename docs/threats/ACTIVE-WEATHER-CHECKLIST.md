@@ -70,6 +70,12 @@ When SPC issues a tornado or severe thunderstorm watch:
       watches (707, 709), which are still drawn one outline per office. Seen on the same page: Watch 708 listed under "Area not drawn"
       with "Unknown: some listed counties could not be drawn · check the county list", the incomplete-area state working as designed.
       `docs/threats/live-checks/2026-12-05/LIVE-2026-12-05T2206Z-2-watch-desktop.png`, `docs/threats/live-checks/2026-12-05/LIVE-2026-12-05T2206Z-2-watch-venue-inside-desktop.png`, `…-inside-phone.png`, `docs/threats/live-checks/2026-12-05/LIVE-2026-12-05T2206Z-spc-ww0710.html`, `…spc-wou0710.html`.
+      **Still open (2026-12-13 20:06Z, WW 725), first watch with marine zones:** Houston/Galveston sent its 23 counties and its 2 marine
+      zones as two messages, so the map draws them as two products even within one office: "Area drawn from 2 marine zones" and "Area
+      drawn from 23 counties", plus Shreveport's and Lake Charles's parts. The combined label "N counties and M marine zones" did not
+      appear, because no single message mixed the two. The marine part is one outline with no internal lines; a venue inside it (offshore)
+      reads "Severe Thunderstorm Watch in effect at the venue" on desktop and phone, and lists the county part as 13 miles northwest.
+      `docs/threats/live-checks/2026-12-13/LIVE-2026-12-13T2006Z-2-watch-desktop.png`, `…-2-watch-venue-inside-desktop.png`, `…-inside-phone.png`.
 - [x] **Venue just outside the watch:** "Nothing active", or the venue relationship. If any zone fails, the label reads "Incomplete area" and
       a venue that a missing zone could cover shows "unknown". Screenshot.
       **Passed 2026-12-03 21:09Z (WW 707)**, desktop and phone: "Tornado Watch 707 · 4 miles west of the venue · the venue is outside the
@@ -174,6 +180,11 @@ When SPC issues a tornado or severe thunderstorm watch:
       **Passed again 2026-12-07 04:06Z: WW 724** (`TO.A.0724`, TORNADO NC 070305Z – 071000Z = 5 AM EST; Raleigh only, one `NEW`
       message, 19 county zones, no polygon): end 10:00Z in NWS, SPC WOU and map; counties 19 = 19; one outline for the whole watch,
       "Area drawn from 19 counties"; venue inside and outside, desktop and phone. `docs/threats/live-checks/2026-12-07/LIVE-2026-12-07T0406Z-*`.
+      **Passed again 2026-12-13 20:06Z: WW 725** (`SV.A.0725`, SEVERE TSTM TX CW 132000Z – 140300Z = 9 PM CST; 4 `NEW` messages, all
+      `geometry: null`: Shreveport 3 counties, Lake Charles 6, Houston/Galveston 23, and a **separate Houston/Galveston message for 2 marine
+      zones** (GMZ335, GMZ355, listed under `…/zones/forecast/…`): end 03:00Z in NWS, SPC WOU and map; counties 32 = 32, and SPC's WOU lists
+      the same two marine zones (`GMZ335-355`); venue inside and outside, desktop and phone. Run with `LIVE_WATCH=SV.A.0725`.
+      `docs/threats/live-checks/2026-12-13/LIVE-2026-12-13T2006Z-*`.
 - [ ] **Then:** add the saved JSON as a fixture and replace the WOU conversion in the watch tests with it.
 
 ## 3. The NOAA map service with an active MD
