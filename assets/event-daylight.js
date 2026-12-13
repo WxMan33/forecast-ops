@@ -87,7 +87,8 @@
     const parts = lineParts(D); if (!parts.length) return "";
     return `<p class="ev-dl-line" data-daylight-line>${parts.map((x) => `<span class="ev-dl-seg">${x.date ? `<span class="ev-dl-date">${esc(x.date)}:</span> ` : ""}Sunrise <b>${esc(x.rise)}</b> · Sunset <b>${esc(x.set)}</b>${x.zone ? ` <span class="ev-dl-zone">${esc(x.zone)}</span>` : ""}</span>${x.gap ? `<span class="bx-note"> · ${esc(x.gap)} · </span>` : ""}`).join(D.skipped ? "" : '<span class="ev-dl-sep">; </span>')}</p>`;
   }
-  /* the schedule's per-part daylight tags: a part that starts before sunrise, has a sunrise or sunset inside it, or runs
+  /* the schedule's per-part daylight tags (on a one-date event "Starts before sunrise" leaves out the time: the daylight
+     row and note just above already give it): a part that starts before sunrise, has a sunrise or sunset inside it, or runs
      after dark. Venue-local times, dated when the event spans more than one date. A part that spans a whole night (over 18
      hours) isn't tagged, as in the note. -> one array of { kind, text } per part, in the parts' order */
   function phaseTags(D, phases) {
@@ -98,7 +99,7 @@
       const prev = D.marks.filter((m) => m.ms <= p.startMs).pop(), next = D.marks.find((m) => m.ms > p.startMs), out = [];
       if (prev && prev.kind === "set") {
         /* dark at the start: early morning (sunrise later that date) or evening (after that date's sunset) */
-        if (next && next.kind === "rise" && D.ymd(next.ms) === D.ymd(p.startMs) && D.ymd(prev.ms) !== D.ymd(p.startMs)) out.push({ kind: "beforeRise", text: `Starts before sunrise (${at(next.ms)})` });
+        if (next && next.kind === "rise" && D.ymd(next.ms) === D.ymd(p.startMs) && D.ymd(prev.ms) !== D.ymd(p.startMs)) out.push({ kind: "beforeRise", text: dated ? `Starts before sunrise (${at(next.ms)})` : "Starts before sunrise" });
         else out.push({ kind: "afterDark", text: `After dark (sunset ${at(prev.ms)})` });
       }
       /* the sunrise that ends a dark start is already named in "Starts before sunrise" */
