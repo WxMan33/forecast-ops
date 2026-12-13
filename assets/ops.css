@@ -810,7 +810,7 @@ body.embed .mapstage .maplibregl-ctrl-bottom-right { bottom: 4px; }
 .table-pager{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0;font-size:12px}
 .table-pager[hidden]{display:none}
 .table-pager span{flex:1 1 160px;text-align:center;color:var(--muted)}
-@media(max-width:560px){.table-pager span{order:3;flex-basis:100%;text-align:left}.table-pager button{font-size:10px;padding:6px}}
+@media(max-width:560px){.table-pager span{order:3;flex-basis:100%;text-align:left}.table-pager button{font-size:12px;padding:6px 12px;min-height:44px}} /* phone: hour and table pagers are 44 px tap targets */
 @media print{.table-pager{display:none}}
 
 .strip-scroll{overflow:visible;max-width:100%}.strip{min-width:0}.strip-row>[hidden]{display:none!important}
