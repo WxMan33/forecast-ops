@@ -49,6 +49,8 @@ const check = (name, ok, detail) => { ok ? pass++ : fails++; console.log((ok ? "
 async function open(b, run) {
   const ctx = await b.newContext(run.dev === "phone" ? { ...devices["iPhone 13"] } : { viewport: run.vp || { width: 1440, height: 900 }, deviceScaleFactor: run.dpr || 1 }), p = await ctx.newPage(), errs = [];
   FAKE = AT; await p.clock.setFixedTime(new Date(FAKE));
+  if (run.init) await p.addInitScript(run.init);
+  run.seen = []; const t0 = Date.now(); p.on("requestfinished", async (q) => { if (/county-(lines|labels)\.json/.test(q.url())) { const r = await q.response(), b = r ? await r.body().catch(() => Buffer.alloc(0)) : Buffer.alloc(0), h = r ? r.headers() : {}; run.seen.push({ f: q.url().split("/").pop().split("?")[0], kb: Math.round(b.length / 1024), wireKb: h["content-encoding"] ? "compressed (" + h["content-encoding"] + ")" : "uncompressed", ms: Math.round(q.timing().responseEnd) }); } });
   p.on("pageerror", (e) => errs.push(e.message.slice(0, 200)));
   const host = new URL(HOST).host;
   await p.route(/.*/, (r) => { const url = r.request().url(), u = new URL(url);
@@ -85,6 +87,10 @@ const lg = (f) => f.evaluate(() => {
   return { open: d.open, rect: (() => { const r = d.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; })(), groups: [...b.querySelectorAll("[data-lg-group]")].map((x) => x.dataset.lgGroup), rows,
     expect: Object.fromEntries(Object.entries(expect).map(([k, v]) => [k, { n: v.n, colors: [...v.colors] }])), empty: (b.querySelector("[data-lg-empty]") || { dataset: {} }).dataset.lgEmpty || null, text: txt(b).slice(0, 1600), hl, view: T.S.view, layers: { ...T.S.layers } };
 });
+/* each drawn alert's dim factor (1 = in focus or nothing focused), by fixture id */
+const dims = (f) => f.evaluate(() => { const s = window.__threats.map.getSource("active"), d = (s.serialize && s.serialize().data) || s._data; return (d.features || []).map((x) => [x.properties.id, x.properties.dim, x.properties.kind]); }).then((a) => a.map(([id, dim, kind]) => ({ t: TID(id), dim, kind })));
+const dimOk = (D, keep) => D.length > 0 && D.every((x) => (keep.includes(x.t) ? x.dim === 1 : x.dim === (x.kind === "warning" ? 0.45 : 0.3)));
+const allLit = (D) => D.length > 0 && D.every((x) => x.dim === 1);
 const evs = (L) => L.rows.map((r) => r.ev).sort().join(" | ");
 const NO_SAMPLES = /line styles|Tornado Warning|Extreme Heat Warning|Extreme Cold Warning|Blizzard|Hurricane|Red Flag|High Wind Warning|Dense Fog|Coastal flood|ice storm/i;
 /* every row: one per type drawn in view, its full name, the count, and the swatch in the colour the map draws it */
@@ -122,6 +128,16 @@ async function desktop(b) {
   await f.locator('[data-lg-event="Flood Warning"]').hover(); await settle(f, 500); L = await lg(f);
   check("desktop: hovering Flood Warning ×3 outlines all three", L.hl.map(TID).sort().join() === "fl-gmr,fl-lmk,fl-ohr", L.hl.map(TID));
   await shot(p, "desktop-3-hover-flood");
+  /* dimming (heads-up#76, Brad): the hovered type stays, the others dim (warnings less); leaving restores */
+  await f.locator('[data-lg-event="Winter Weather Advisory"]').hover(); await settle(f, 500); let D = await dims(f);
+  check("desktop dim: hovering Winter Weather Advisory dims every other alert (warnings to 0.45, others 0.3)", dimOk(D, ["ww-iln"]), D);
+  await shot(p, "desktop-3b-dim-winter-weather");
+  await p.mouse.move(40, 450); await settle(f, 500); D = await dims(f);
+  check("desktop dim: moving off the Legend restores every alert", allLit(D), D);
+  await f.locator('[data-lg-event="Flood Warning"]').focus(); await p.keyboard.press("Shift+Tab"); await p.keyboard.press("Tab"); await settle(f, 500); D = await dims(f);
+  check("desktop dim: keyboard focus on Flood Warning dims the others, all three floods stay", dimOk(D, ["fl-ohr", "fl-gmr", "fl-lmk"]), D);
+  await f.evaluate(() => document.activeElement.blur()); await p.mouse.move(40, 450); await settle(f, 500);
+  check("desktop dim: focus leaving restores", allLit(await dims(f)), null);
   /* select: one area opens its detail; a type with several opens it in Alerts on this map */
   await f.locator('[data-lg-event="Severe Thunderstorm Warning"]').click(); await settle(f, 900);
   let panel = await f.evaluate(() => document.getElementById("txPanelBody").innerText);
@@ -129,8 +145,16 @@ async function desktop(b) {
   await f.locator("[data-back]").first().click(); await settle(f, 500);
   await jump(f, CVG);
   await f.locator('[data-lg-event="Flood Warning"]').click(); await settle(f, 900);
+  await p.mouse.move(40, 450); await settle(f, 400);
+  { const D = await dims(f); check("desktop dim: a picked type (click) stays in focus after the pointer leaves", dimOk(D, ["fl-ohr", "fl-gmr", "fl-lmk"]), D); }
   const grp = await f.evaluate(() => { const g = [...document.querySelectorAll("details[data-group]")].find((d) => d.dataset.group === "Flood Warning"); return { list: window.__threats.S.list, open: !!(g && g.open), n: g ? g.querySelectorAll("[data-maprow]").length : 0 }; });
   check("desktop: selecting Flood Warning ×3 opens its group in Alerts on this map", grp.list === "map" && grp.open && grp.n === 3, grp);
+  /* the list's own rows: hovering one dims every other alert */
+  await f.locator("[data-maprow]").first().hover(); await settle(f, 500);
+  { const id = await f.evaluate(() => window.__threats.S.hover), D = await dims(f); check("desktop dim: hovering a row in Alerts on this map dims every other alert", dimOk(D, [TID(id)]), { id: TID(id), D }); }
+  await f.evaluate(() => document.getElementById("txLegend").open = true);
+  await f.locator('[data-lg-event="Flood Warning"]').click(); await settle(f, 700); await p.mouse.move(40, 450); await settle(f, 400);
+  check("desktop dim: clicking the picked type again clears it", allLit(await dims(f)) || (await f.evaluate(() => !window.__threats.S.pickEvent)), await dims(f));
   await f.locator("[data-back]").first().click(); await settle(f, 500);
   /* pan the hazards out and back */
   await jump(f, NORTH); L = await lg(f);
@@ -192,6 +216,13 @@ async function phone(b) {
   /* touch: the full name is in the row itself; a tap on Wind Advisory opens it */
   const full = await f.evaluate(() => { const r = document.querySelector('[data-lg-event="Winter Weather Advisory"]'); const s = r.getBoundingClientRect(); return { text: r.innerText, w: s.width, h: s.height, clipped: r.scrollWidth > r.clientWidth + 1 }; });
   check("phone: Winter Weather Advisory row shows the full name, unclipped, at a touch size", /Winter Weather Advisory/.test(full.text) && !full.clipped && full.h >= 28, full);
+  await f.locator('[data-lg-event="Winter Weather Advisory"]').tap(); await settle(f, 900);
+  { const D = await dims(f); check("phone dim: tapping Winter Weather Advisory keeps it and dims the others", dimOk(D, ["ww-iln"]), D); }
+  await shot(p, "phone-1c-tap-dims");
+  await f.locator("[data-back]").first().tap().catch(() => {}); await settle(f, 600);
+  await p.touchscreen.tap(60, 200); await settle(f, 700);
+  check("phone dim: Back and a tap on the map clear it (all alerts full strength)", allLit(await dims(f)), await dims(f));
+  await f.evaluate(() => { document.getElementById("txLegend").open = true; }); await settle(f, 400);
   await f.locator('[data-lg-event="Wind Advisory"]').tap(); await settle(f, 1000);
   const sel = await f.evaluate(() => ({ sel: window.__threats.S.sel, panel: document.getElementById("txPanelBody").innerText.slice(0, 300) }));
   check("phone: tapping Wind Advisory opens its details", TID(sel.sel) === "wi-iln" && /Wind Advisory/.test(sel.panel), sel);
@@ -201,6 +232,38 @@ async function phone(b) {
   await shot(p, "phone-3-panned-north");
   check("phone: no page errors", errs.length === 0, errs);
   await ctx.close();
+}
+/* county lines: basemap context, on by default and drawn at the national view (faint), heads-up#76 */
+const cnty = (f) => f.evaluate(() => { const m = window.__threats.map, s = m.getSource("cnty-lines"), d = (s.serialize && s.serialize().data) || s._data;
+  return { on: window.__threats.S.counties, vis: m.getLayoutProperty("cnty-lines", "visibility"), zoom: +m.getZoom().toFixed(2), feats: !d ? 0 : d.type === "Feature" ? (d.geometry.coordinates || []).length : (d.features || []).length, drawn: m.queryRenderedFeatures({ layers: ["cnty-lines"] }).length, store: [localStorage.getItem("threats_counties"), localStorage.getItem("threats_counties_v2")] }; });
+async function counties(b) {
+  const NAT = { center: [-96, 38.5], zoom: 3.3 };
+  const r0 = { dev: "desktop" }; let o = await open(b, r0); await jump(o.f, NAT); await o.f.waitForTimeout(1500);
+  let c = await cnty(o.f);
+  check("counties: fresh profile, national view (zoom 3.3): county lines on and drawn", c.on && c.vis === "visible" && c.feats > 1000 && c.drawn > 0, c);
+  const cost = r0.seen;
+  console.log("  county cost (national view):", JSON.stringify(cost));
+  check("counties: the county lines file is fetched up front (the names follow only once the map has been at zoom 7+, here the venue view it opens on)", cost.some((x) => x.f === "county-lines.json"), cost);
+  const frame = await o.f.evaluate(async () => { const m = window.__threats.map, t = []; for (const on of [false, true, false, true, false, true]) { m.setLayoutProperty("cnty-lines", "visibility", on ? "visible" : "none"); const a = performance.now(); m.triggerRepaint(); await new Promise((r) => m.once("idle", r)); t.push(Math.round(performance.now() - a)); } return [Math.round((t[0] + t[2] + t[4]) / 3), Math.round((t[1] + t[3] + t[5]) / 3)]; });
+  console.log("  repaint to idle without / with county lines (ms):", JSON.stringify(frame));
+  await o.p.screenshot({ path: path.join(OUT, "counties-1-national.png") });
+  await o.f.evaluate(() => document.querySelector("[data-layers-reset]").click()); await o.f.waitForTimeout(800); c = await cnty(o.f);
+  check("counties: All off (hazards) leaves county lines on", c.on && c.vis === "visible", c);
+  await o.f.evaluate(() => { const i = document.querySelector("#txLayersPop input[data-counties]"); if (i.checked) i.click(); }); await o.f.waitForTimeout(500); c = await cnty(o.f);
+  check("counties: turning them off is stored under the new key", !c.on && c.vis === "none" && c.store[1] === "0", c);
+  await o.f.evaluate(() => document.querySelector("[data-layers-defaults]").click()); await o.f.waitForTimeout(800); c = await cnty(o.f);
+  check("counties: Reset to defaults turns them back on and forgets the choice", c.on && c.vis === "visible" && c.store[1] === null, c);
+  check("counties: no page errors (fresh profile)", o.errs.length === 0, o.errs); await o.ctx.close();
+  o = await open(b, { dev: "desktop", init: () => { try { localStorage.setItem("threats_counties", "0"); } catch (e) {} } }); await jump(o.f, NAT); await o.f.waitForTimeout(1500); c = await cnty(o.f);
+  check("counties: an old stored '0' (before the default) no longer hides them", c.on && c.vis === "visible" && c.drawn > 0 && c.store[0] === null, c); await o.ctx.close();
+  o = await open(b, { dev: "desktop", init: () => { try { if (!sessionStorage.getItem("x")) { localStorage.setItem("threats_counties_v2", "0"); sessionStorage.setItem("x", "1"); } } catch (e) {} } }); await jump(o.f, NAT); await o.f.waitForTimeout(800); c = await cnty(o.f);
+  check("counties: a deliberate off since then is remembered", !c.on && c.vis === "none", c); await o.ctx.close();
+  o = await open(b, { dev: "phone" }); await jump(o.f, { center: [-96, 38.5], zoom: 2.6 }); await o.f.waitForTimeout(1500); c = await cnty(o.f);
+  check("counties: phone, national view: drawn", c.on && c.vis === "visible" && c.drawn > 0, c);
+  await o.p.screenshot({ path: path.join(OUT, "counties-2-phone-national.png") }); await o.ctx.close();
+  const run = { layout: "overview", vp: { width: 1280, height: 900 } }; o = await open(b, run); await jump(o.f, NAT); await o.f.waitForTimeout(1500); c = await cnty(o.f);
+  check("counties: Overview embed, national view: drawn", c.on && c.vis === "visible" && c.drawn > 0, c);
+  await run.fe.screenshot({ path: path.join(OUT, "counties-3-embed-national.png") }); await o.ctx.close();
 }
 async function embed(b) {
   const run = { layout: "overview", vp: { width: 1280, height: 900 }, dpr: 2 };
@@ -217,7 +280,7 @@ async function embed(b) {
 }
 (async () => {
   const b = await chromium.launch();
-  for (const [k, fn] of [["desktop", desktop], ["phone", phone], ["embed", embed]]) if (!ONLY.length || ONLY.includes(k)) { try { await fn(b); } catch (e) { fails++; console.log("FAIL " + k + " threw :: " + e.message.slice(0, 500)); } }
+  for (const [k, fn] of [["desktop", desktop], ["phone", phone], ["embed", embed], ["counties", counties]]) if (!ONLY.length || ONLY.includes(k)) { try { await fn(b); } catch (e) { fails++; console.log("FAIL " + k + " threw :: " + e.message.slice(0, 500)); } }
   await b.close();
   console.log(`\n${pass} passed, ${fails} failed`); process.exit(fails ? 1 : 0);
 })();

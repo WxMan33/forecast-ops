@@ -657,12 +657,14 @@
       Live.gaugesIn(box).then(() => { load(); drawAll(); }, () => { gaugeAsked = { k, at: Date.now() - 14 * 60e3 }; drawAll(); }); }, 400); // a failure: this area is tried again in a minute
   }
   /* county lines and names: fetched once, on the first zoom in to regional level with County lines on */
-  let countiesAsked = false;
+  let countiesAsked = false, cntyNamesAsked = false;
   function ensureCounties() {
     if (!map || !mapLoaded || !map.getLayer("cnty-lines")) return; const vis = S.counties ? "visible" : "none";
     for (const id of ["cnty-lines", "cnty-labels"]) if (map.getLayoutProperty(id, "visibility") !== vis) map.setLayoutProperty(id, "visibility", vis);
-    if (!S.counties || countiesAsked || map.getZoom() < 4.3) return; countiesAsked = true;
-    Promise.all([getJSON("assets/geo/county-lines.json"), getJSON("assets/geo/county-labels.json")]).then(([l, n]) => { map.getSource("cnty-lines").setData(l); map.getSource("cnty-labels").setData(n); }).catch(() => { countiesAsked = false; });
+    if (!S.counties) return;
+    /* lines at every zoom (faint at national scale: basemap context, heads-up#76); the names only once they can show (zoom 7.5) */
+    if (!countiesAsked) { countiesAsked = true; getJSON("assets/geo/county-lines.json").then((l) => { map.getSource("cnty-lines").setData(l); }).catch(() => { countiesAsked = false; }); }
+    if (!cntyNamesAsked && map.getZoom() >= 7) { cntyNamesAsked = true; getJSON("assets/geo/county-labels.json").then((n) => { map.getSource("cnty-labels").setData(n); }).catch(() => { cntyNamesAsked = false; }); }
   }
   /* our hazard fills and lines go under the basemap's labels (towns and streets stay readable); our own labels stay on top */
   function orderOverBase() {
@@ -693,7 +695,7 @@
       const L = (o) => { OUR.push(o.id); map.addLayer(o); };
       L({ id: "lakes", type: "fill", source: "lakes", paint: { "fill-color": p.water } });
       /* county lines (US Census, us-atlas 10m; inside each state) from regional zoom, names from zoom 7.5: our own files, loaded on first zoom-in */
-      L({ id: "cnty-lines", type: "line", source: "cnty-lines", minzoom: 4.5, paint: { "line-color": p.muted, "line-opacity": ["interpolate", ["linear"], ["zoom"], 4.5, 0.18, 7, 0.4, 10, 0.55], "line-width": ["interpolate", ["linear"], ["zoom"], 4.5, 0.4, 8, 0.8, 11, 1.2] } });
+      L({ id: "cnty-lines", type: "line", source: "cnty-lines", paint: { "line-color": p.muted, "line-opacity": ["interpolate", ["linear"], ["zoom"], 2, 0.07, 3.5, 0.11, 4.5, 0.18, 7, 0.4, 10, 0.55], "line-width": ["interpolate", ["linear"], ["zoom"], 2, 0.25, 4.5, 0.4, 8, 0.8, 11, 1.2] } });
       L({ id: "outlook-fill", type: "fill", source: "outlook", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.55 } });
       L({ id: "m-fill", type: "fill", source: "m-fill", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.62 } });
       L({ id: "m-lines", type: "line", source: "m-lines", paint: { "line-color": "#222", "line-width": 0.7, "line-opacity": 0.6 } });
@@ -732,16 +734,16 @@
       L({ id: "pirep-turb", type: "circle", source: "pirep", filter: ["==", ["get", "ice"], false], paint: { "circle-radius": ["get", "r"], "circle-color": ["get", "color"], "circle-stroke-color": "#111", "circle-stroke-width": 1 } });
       L({ id: "pirep-ice", type: "circle", source: "pirep", filter: ["==", ["get", "ice"], true], paint: { "circle-radius": ["get", "r"], "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": ["get", "color"], "circle-stroke-width": 3 } });
       L({ id: "hl", type: "line", source: "hl", layout: { "line-join": "round" }, paint: { "line-color": p.text, "line-width": 9, "line-opacity": 0.55, "line-blur": 1 } });
-      L({ id: "watch-fill", type: "fill", source: "active", filter: ["==", ["get", "kind"], "watch"], paint: { "fill-color": ["get", "color"], "fill-opacity": 0.08 } });
-      L({ id: "watch-case", type: "line", source: "active", filter: ["==", ["get", "kind"], "watch"], layout: { "line-join": "round" }, paint: { "line-color": ["get", "case"], "line-width": 4.6, "line-opacity": ["*", ["get", "op"], 0.85] } }); // contrasting casing: legible over radar and either basemap
-      L({ id: "watch-line", type: "line", source: "active", filter: ["==", ["get", "kind"], "watch"], paint: { "line-color": ["get", "color"], "line-width": 2.6, "line-dasharray": [3, 2], "line-opacity": ["get", "op"] } });
-      L({ id: "md-line", type: "line", source: "active", filter: ["==", ["get", "kind"], "md"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": 3.2, "line-dasharray": [0.1, 2.2], "line-opacity": ["get", "op"] } });
-      L({ id: "adv-fill", type: "fill", source: "active", filter: ["in", ["get", "kind"], ["literal", ["advisory", "statement"]]], paint: { "fill-color": ["get", "color"], "fill-opacity": ["*", ["get", "fill"], 0.6] } });
-      L({ id: "adv-case", type: "line", source: "active", filter: ["in", ["get", "kind"], ["literal", ["advisory", "statement"]]], layout: { "line-join": "round" }, paint: { "line-color": ["get", "case"], "line-width": 4.6, "line-opacity": ["*", ["get", "op"], 0.85] } }); // contrasting casing: legible over radar and either basemap
-      L({ id: "adv-line", type: "line", source: "active", filter: ["in", ["get", "kind"], ["literal", ["advisory", "statement"]]], layout: { "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": 2, "line-opacity": ["get", "op"] } });
-      L({ id: "warn-fill", type: "fill", source: "active", filter: ["==", ["get", "kind"], "warning"], paint: { "fill-color": ["get", "color"], "fill-opacity": ["get", "fill"] } });
-      L({ id: "warn-case", type: "line", source: "active", filter: ["==", ["get", "kind"], "warning"], layout: { "line-join": "round" }, paint: { "line-color": ["get", "case"], "line-width": 6, "line-opacity": 0.85 } });
-      L({ id: "warn-line", type: "line", source: "active", filter: ["==", ["get", "kind"], "warning"], layout: { "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": 3.4 } });
+      L({ id: "watch-fill", type: "fill", source: "active", filter: ["==", ["get", "kind"], "watch"], paint: { "fill-color": ["get", "color"], "fill-opacity": ["*", 0.08, ["coalesce", ["get", "dim"], 1]] } });
+      L({ id: "watch-case", type: "line", source: "active", filter: ["==", ["get", "kind"], "watch"], layout: { "line-join": "round" }, paint: { "line-color": ["get", "case"], "line-width": 4.6, "line-opacity": ["*", ["get", "op"], 0.85, ["coalesce", ["get", "dim"], 1]] } }); // contrasting casing: legible over radar and either basemap
+      L({ id: "watch-line", type: "line", source: "active", filter: ["==", ["get", "kind"], "watch"], paint: { "line-color": ["get", "color"], "line-width": 2.6, "line-dasharray": [3, 2], "line-opacity": ["*", ["get", "op"], ["coalesce", ["get", "dim"], 1]] } });
+      L({ id: "md-line", type: "line", source: "active", filter: ["==", ["get", "kind"], "md"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": 3.2, "line-dasharray": [0.1, 2.2], "line-opacity": ["*", ["get", "op"], ["coalesce", ["get", "dim"], 1]] } });
+      L({ id: "adv-fill", type: "fill", source: "active", filter: ["in", ["get", "kind"], ["literal", ["advisory", "statement"]]], paint: { "fill-color": ["get", "color"], "fill-opacity": ["*", ["get", "fill"], 0.6, ["coalesce", ["get", "dim"], 1]] } });
+      L({ id: "adv-case", type: "line", source: "active", filter: ["in", ["get", "kind"], ["literal", ["advisory", "statement"]]], layout: { "line-join": "round" }, paint: { "line-color": ["get", "case"], "line-width": 4.6, "line-opacity": ["*", ["get", "op"], 0.85, ["coalesce", ["get", "dim"], 1]] } }); // contrasting casing: legible over radar and either basemap
+      L({ id: "adv-line", type: "line", source: "active", filter: ["in", ["get", "kind"], ["literal", ["advisory", "statement"]]], layout: { "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": 2, "line-opacity": ["*", ["get", "op"], ["coalesce", ["get", "dim"], 1]] } });
+      L({ id: "warn-fill", type: "fill", source: "active", filter: ["==", ["get", "kind"], "warning"], paint: { "fill-color": ["get", "color"], "fill-opacity": ["*", ["get", "fill"], ["coalesce", ["get", "dim"], 1]] } });
+      L({ id: "warn-case", type: "line", source: "active", filter: ["==", ["get", "kind"], "warning"], layout: { "line-join": "round" }, paint: { "line-color": ["get", "case"], "line-width": 6, "line-opacity": ["*", 0.85, ["coalesce", ["get", "dim"], 1]] } });
+      L({ id: "warn-line", type: "line", source: "active", filter: ["==", ["get", "kind"], "warning"], layout: { "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": 3.4, "line-opacity": ["coalesce", ["get", "dim"], 1] } });
       /* the selected or hovered area's own outline again, above every alert: an advisory under another advisory, a watch under
          a warning, still shows which outline is which (the wide glow under the alerts stays as the soft halo) */
       L({ id: "hl-top-case", type: "line", source: "hl", layout: { "line-join": "round" }, paint: { "line-color": p.halo, "line-width": 7, "line-opacity": 0.9 } });
@@ -779,6 +781,7 @@
       ready = true; drawAll();
     });
     map.on("click", (e) => {
+      if (S.pickEvent) S.pickEvent = null; // a tap outside the Legend clears its picked type
       /* a dot (fire incident, air-quality monitor, airport, storm point, pilot report) or an advisory: its own detail. Dots are
          small, so the hit area is padded (a finger on a phone); areas go to "At this spot", which lists everything covering it */
       const dots = ["pirep-turb", "pirep-ice", "lsr", "gauge", "inc-pt", "aqmon", "apt", "tpts"].filter((l) => map.getLayer(l)), r = phone() ? 12 : 6;
@@ -819,7 +822,11 @@
     const act = day === 2 || day === 3 ? [] : mapActive().filter((p) => p.geometry && (!day || p.kind === "warning" || (wv && p.family === "winter") || (fv && p.family === "fire")) && (!wv || p.family === "winter") && (!fv || p.family === "fire"));
     drawnAct = act; // "Alerts on this map" lists exactly these (the NWS ones), clipped to the view
     drawnSets = { day }; // and the Legend keys only what each source below really draws, clipped to the view
-    map.getSource("active").setData({ type: "FeatureCollection", features: act.map((p) => feature(p, { kind: p.kind, color: colorOf(p), case: nwsAlert(p) ? NC.ink(colorOf(p)) : pal().halo, op: unconfirmed(p) ? 0.6 : 1, fill: day ? 0 : unconfirmed(p) ? 0.16 : 0.3, day: day || 0, full: fullText(p), text: labelText(p), tc: nwsAlert(p) ? NC.ink(colorOf(p)) : c.text, hc: nwsAlert(p) ? colorOf(p) : c.halo })) });
+    /* one alert type (Legend hover, focus or tap) or one alert (list hover, selection) in focus: the others dim, warnings less
+       so they stay readable (heads-up#76, Brad: "dim the other warnings to further highlight what I'm looking for") */
+    const fid = [S.hover, S.sel].find((id) => id && act.some((p) => p.id === id)), fev = S.hoverEvent || (!fid && S.pickEvent) || null;
+    const dimOf = (p) => (!fev && !fid) || (fev ? (p.event || p.title) === fev : p.id === fid) ? 1 : p.kind === "warning" ? 0.45 : 0.3;
+    map.getSource("active").setData({ type: "FeatureCollection", features: act.map((p) => feature(p, { dim: dimOf(p), kind: p.kind, color: colorOf(p), case: nwsAlert(p) ? NC.ink(colorOf(p)) : pal().halo, op: unconfirmed(p) ? 0.6 : 1, fill: day ? 0 : unconfirmed(p) ? 0.16 : 0.3, day: day || 0, full: fullText(p), text: labelText(p), tc: nwsAlert(p) ? NC.ink(colorOf(p)) : c.text, hc: nwsAlert(p) ? colorOf(p) : c.halo })) });
     { const ap = avProducts(), ids = [...new Set(ap.map((p) => p.airport))];
       map.getSource("apt").setData({ type: "FeatureCollection", features: ids.map((id) => { const m = ap.filter((p) => p.kind === "metar" && p.airport === id).sort((a, b) => (a.observed < b.observed ? 1 : -1))[0], any = m || ap.find((p) => p.airport === id); return { type: "Feature", properties: { id: (m || any).id, color: m ? FLT_COLOR[m.category] : "#9aa3ad", label: id + (m ? " · " + m.category : "") }, geometry: { type: "Point", coordinates: any.point } }; }) }); }
     { const en = day === 2 || day === 3 || wv || fv ? [] : enShown(), adv = en.filter((x) => x.kind !== "pirep"), rp = en.filter((x) => x.kind === "pirep");
@@ -869,7 +876,7 @@
     lastLabels = S.show.labels ? labels.filter((l) => l.p.label) : [];
     placeLabels();
     const fp = focus && byId(focus);
-    const hg = !fp && S.hoverEvent ? act.filter((p) => (p.event || p.title) === S.hoverEvent) : []; // a Legend row: every area of that type
+    const hg = !fp && (S.hoverEvent || S.pickEvent) ? act.filter((p) => (p.event || p.title) === (S.hoverEvent || S.pickEvent)) : []; // a Legend row: every area of that type
     map.getSource("hl").setData(fp && fp.geometry && !(day === 2 && fp.kind !== "outlook") ? { type: "FeatureCollection", features: [feature(fp, { color: colorOf(fp) })] } : hg.length ? { type: "FeatureCollection", features: hg.map((p) => feature(p, { color: colorOf(p) })) } : empty);
     map.getSource("ring").setData(S.scope === "venue" && S.pin ? { type: "FeatureCollection", features: [ring([venue.lon, venue.lat], T.NEAR_KM)] } : empty);
     map.getSource("pt").setData(S.point ? { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: S.point } } : empty);
@@ -1643,7 +1650,7 @@
     if (list.length) {
       const kinds = WWA.filter((k) => list.some((p) => p.kind === k)), how = { warning: day === 1 ? "dashed outline: current warning" : "solid, filled: warning", watch: "dashed: watch", advisory: "thin outline: advisory", statement: "thin outline: statement" };
       a += mapGroups(list).map((g) => { const p = g.items[0], n = g.items.length, at = g.items.some((x) => rel(x).kind === "covers"), code = S.show.labels && alertCode(p) ? `<b class="lg-code1" style="background:${colorOf(p)};color:${NC.ink(colorOf(p))}">${esc(alertCode(p))}</b>` : "";
-        return `<button type="button" class="lg-row lg-alert" data-lg-event="${esc(g.event)}"${n === 1 ? ` data-id="${esc(p.id)}"` : ""} style="--tx-c:${colorOf(p)}" aria-label="${esc(g.event + (n > 1 ? ", " + n + " areas" : "") + (at ? ", covers the venue" : "") + ". Open")}">${lgAlertSwatch(p, day)}${code}<span>${esc(g.event)}${n > 1 ? ` <small>×${n}</small>` : ""}${at ? ` <small class="lg-at">· venue</small>` : ""}${unconfirmed(p) ? ` <small>· last known</small>` : ""}</span></button>`; }).join("");
+        return `<button type="button" class="lg-row lg-alert${S.pickEvent === g.event ? " lg-on" : ""}" data-lg-event="${esc(g.event)}"${S.pickEvent === g.event ? ' aria-pressed="true"' : ""}${n === 1 ? ` data-id="${esc(p.id)}"` : ""} style="--tx-c:${colorOf(p)}" aria-label="${esc(g.event + (n > 1 ? ", " + n + " areas" : "") + (at ? ", covers the venue" : "") + ". Open")}">${lgAlertSwatch(p, day)}${code}<span>${esc(g.event)}${n > 1 ? ` <small>×${n}</small>` : ""}${at ? ` <small class="lg-at">· venue</small>` : ""}${unconfirmed(p) ? ` <small>· last known</small>` : ""}</span></button>`; }).join("");
       if (kinds.length > 1 || day === 1) a += `<div class="lg-note">${kinds.map((k) => how[k]).join(" · ")}</div>`;
     }
     const status = st === "loading" ? "Loading NWS alerts…" : st === "unknown" ? "NWS alerts not confirmed: not responding, so this is not an all-clear." : st === "stale" ? "NWS alerts: last known" + (src.lastOk ? " (" + t(src.lastOk) + ")" : "") + "." : "";
@@ -1945,7 +1952,7 @@
     if (it) { S.sel = it.dataset.id; S.hover = null; openSheet(); drawAll(); fitProduct(byId(S.sel)); $("txPanelBody").scrollTop = 0; $("txPanelBody").focus({ preventScroll: true }); return; }
     if (sg) { openSheet(); return setScope(sg.dataset.scopeGo, true); }
     if (vg) return setView(vg.dataset.viewGo);
-    if (back) { if (S.sel) S.sel = null; else if (S.point) S.point = null; else S.list = null; drawAll(); }
+    if (back) { S.pickEvent = null; if (S.sel) S.sel = null; else if (S.point) S.point = null; else S.list = null; drawAll(); }
   });
   const hoverOn = (e) => { const it = e.target.closest("[data-id]"); const id = it ? it.dataset.id : null; if (id !== S.hover) { S.hover = id; stage("map", drawMap); } };
   $("txPanel").addEventListener("change", (e) => { if (e.target.id === "wssiWin") { S.wwin = e.target.value; drawAll(); } if (e.target.matches("[data-gtg-ft]")) { S.gtg.ft = +e.target.value; drawAll(); } if (e.target.matches("[data-gtg-fh]")) { S.gtg.fh = +e.target.value; drawAll(); } });
@@ -1962,6 +1969,8 @@
   $("txLegendBody").addEventListener("click", (e) => {
     const r = e.target.closest("[data-lg-event]"); if (!r) return;
     S.hoverEvent = null;
+    if (S.pickEvent === r.dataset.lgEvent) { S.pickEvent = null; if (S.sel && r.dataset.id === S.sel) S.sel = null; drawAll(); return; } // tapped again: clear
+    S.pickEvent = r.dataset.lgEvent; // this type stays in focus (others dimmed) until tapped again, Back, or a map tap
     if (r.dataset.id) { S.sel = r.dataset.id; S.hover = null; openSheet(); drawAll(); fitProduct(byId(S.sel)); $("txPanelBody").scrollTop = 0; $("txPanelBody").focus({ preventScroll: true }); return; }
     openMapList(); const g = [...document.querySelectorAll("details[data-group]")].find((d) => d.dataset.group === r.dataset.lgEvent);
     if (g) { g.open = true; g.scrollIntoView({ block: "start" }); g.querySelector("summary").focus({ preventScroll: true }); }
@@ -2048,7 +2057,7 @@
     else if (i.dataset.quick && QUICK[i.dataset.quick]) { S.auto = false; QUICK[i.dataset.quick].set(i.checked); startModel(); }
     else if (i.hasAttribute("data-gauges")) { if (i.checked) S.gauges = i.value; }
     else if (i.dataset.show) S.show[i.dataset.show] = i.checked; // map only: the side panel keeps its forecast
-    else if (i.hasAttribute("data-counties")) { S.counties = i.checked; try { localStorage.setItem("threats_counties", S.counties ? "1" : "0"); } catch (e) { /* not remembered */ } }
+    else if (i.hasAttribute("data-counties")) { S.counties = i.checked; try { localStorage.setItem("threats_counties_v2", S.counties ? "1" : "0"); } catch (e) { /* not remembered */ } }
     else if (i.hasAttribute("data-pin")) { S.pin = i.checked; try { localStorage.setItem("threats_pin", S.pin ? "1" : "0"); } catch (e) { /* not remembered */ } }
     else if (i.dataset.av === "apt") S.av.apt = i.checked;
     else if (i.dataset.av === "pireps" || i.dataset.av === "adv") { S.av[i.dataset.av] = i.checked; if (i.checked) S.en.on = true; }
@@ -2060,9 +2069,9 @@
     if (e.target.closest("[data-layers-close]")) { popOpen(false); $("txLayersBtn").focus(); return; }
     const showAll = (v) => Object.keys(S.show).forEach((k) => (S.show[k] = v));
     if (e.target.closest("[data-layers-all]")) { S.auto = false; LAYER_KEYS.forEach((k) => (S.layers[k] = true)); Object.assign(S.av, { apt: true, pireps: true, adv: true }); showAll(true); S.gauges = "all"; S.radar = isLive(); S.pin = true; S.counties = true; S.sel = null; drawAll(); return; }
-    if (e.target.closest("[data-layers-reset]")) { S.auto = false; LAYER_KEYS.forEach((k) => (S.layers[k] = false)); S.radar = false; Object.assign(S.av, { apt: true, pireps: true, adv: true }); S.gtg.on = false; S.ifi.on = false; showAll(false); S.gauges = "off"; S.pin = false; S.counties = false; if (winterView() || fireView()) S.view = "active"; renderBar(); S.sel = null; drawAll(); return; }
+    if (e.target.closest("[data-layers-reset]")) { S.auto = false; LAYER_KEYS.forEach((k) => (S.layers[k] = false)); S.radar = false; Object.assign(S.av, { apt: true, pireps: true, adv: true }); S.gtg.on = false; S.ifi.on = false; showAll(false); S.gauges = "off"; S.pin = false; /* county lines are basemap context, not a hazard: Clear leaves them */ if (winterView() || fireView()) S.view = "active"; renderBar(); S.sel = null; drawAll(); return; }
     if (e.target.closest("[data-layers-defaults]")) { LAYER_KEYS.forEach((k) => (S.layers[k] = isLive() ? DEFAULT_LAYERS.includes(k) : true)); S.radar = isLive(); S.auto = false; S.autoAdded = {}; Object.assign(S.av, { apt: true, pireps: true, adv: true }); S.gtg.on = false; S.ifi.on = false; S.suggHide = {}; // Reset to defaults: radar and the NWS warnings, watches and advisories only (heads-up#76 7462378511); the aviation guidance overlays off
-      Object.assign(S.show, { labels: false, spc: false, ero: false, reports: false, points: false, nhc: false }); S.gauges = "off"; S.pin = true; S.counties = true; try { localStorage.removeItem("threats_counties"); } catch (e) { /* none */ } if (winterView() || fireView()) S.view = "active"; renderBar(); S.sel = null; drawAll(); }
+      Object.assign(S.show, { labels: false, spc: false, ero: false, reports: false, points: false, nhc: false }); S.gauges = "off"; S.pin = true; S.counties = true; try { localStorage.removeItem("threats_counties_v2"); localStorage.removeItem("threats_counties"); } catch (e) { /* none */ } if (winterView() || fireView()) S.view = "active"; renderBar(); S.sel = null; drawAll(); }
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("txLayersPop").hidden) { popOpen(false); $("txLayersBtn").focus(); e.preventDefault(); } }, true);
   document.addEventListener("pointerdown", (e) => { if (!$("txLayersPop").hidden && !$("txLyr").contains(e.target)) popOpen(false); });
@@ -2186,7 +2195,9 @@
     if (["off", "flood", "all"].includes(q.get("gauges"))) S.gauges = q.get("gauges"); // river gauges: ?gauges=flood
     try { if (localStorage.getItem("threats_pin") === "0") S.pin = false; } catch (e) { /* no storage: marker shown */ }
     S.counties = true; // county lines are on by default (owner, heads-up#76); a choice to turn them off is remembered
-    try { const c = localStorage.getItem("threats_counties"); if (c === "0") S.counties = false; } catch (e) { /* no storage: on */ }
+    /* a versioned key: an "off" stored before county lines became the default (threats_counties) no longer hides them; a choice made
+       since (threats_counties_v2) is remembered */
+    try { localStorage.removeItem("threats_counties"); if (localStorage.getItem("threats_counties_v2") === "0") S.counties = false; } catch (e) { /* no storage: on */ }
     if (q.get("counties") === "0") S.counties = false; else if (q.get("counties") === "1") S.counties = true;
     if (q.get("pin") === "0") S.pin = false; else if (q.get("pin") === "1" || q.get("scope") === "venue") S.pin = true;
     if (q.get("layers")) { const L = q.get("layers").split(","); if (L.includes("aviation")) S.en.on = true; Object.keys(S.layers).forEach((k) => (S.layers[k] = L.includes(k))); } // keeps the picker's order

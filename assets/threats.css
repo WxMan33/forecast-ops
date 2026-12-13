@@ -448,3 +448,4 @@
 .lg-alert .lg-at { color: inherit; font-weight: 700; }
 .lg-code1 { flex: none; font: 800 10.5px var(--font-body); letter-spacing: .04em; border-radius: 3px; padding: 1px 4px; }
 #txLegendBody > div + div, #txLegendBody > p + div { margin-top: 7px; }
+.lg-alert.lg-on { background: color-mix(in srgb, var(--tx-c) 22%, transparent); box-shadow: inset 3px 0 0 var(--tx-c); font-weight: 700; } /* a type picked by a tap: the others are dimmed on the map */
