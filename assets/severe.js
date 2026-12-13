@@ -181,7 +181,7 @@
     if (!data || !data.tiers) return;
     const rows = [{ name: "BLEND", color: O.css("--text"), tiers: data.tiers, bold: true }]
       .concat(activeModels().map((m) => ({ name: m.name, color: O.modelColor(MODELS.indexOf(m)), tiers: data.times.map((_, i) => S.assess(modelAt(m.id, i))) })));
-    O.tierStrip($("strip"), data.times, rows, { nowIdx: O.nowIdx(data), sel: +$("hHour").value, bands: O.eventBands(data.ctx),
+    O.tierStrip($("strip"), data.times, rows, { nowIdx: O.nowIdx(data), sel: +$("hHour").value, bands: O.eventBands(data.ctx), dense: true,
       onPick: (i) => { $("hHour").value = i; drawStrip(); drawHodo(); renderChart(); $("strip").querySelector(".strip-scroll").focus(); } });
   }
 
