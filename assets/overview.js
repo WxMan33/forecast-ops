@@ -103,7 +103,8 @@
       return { k:p.key, period:p, win:p.s+"/"+p.e, ...(complete?C.blend.windowRow(B,wsB,idx,acc,optB):{hi:null,lo:null,qpf:null,pop:null,gust:null,contrib:[]}) };
     };
     const rows = planning.primary.map(periodRow);
-    const localStamp = ms => O.fmtLocal(C.time.toLocal(ms,B.tz));
+    // "WED NOV 11 8a–6p": the date is written once when a period starts and ends on the same day.
+    const periodSpan = p => { const a=C.time.toLocal(p.s,B.tz), b=C.time.toLocal(p.e,B.tz); return `${O.fmtLocal(a)}–${O.fmtLocal(b,b.slice(0,10)!==a.slice(0,10))}`; };
     const rest=planning.remaining?periodRow(planning.remaining):null;
     $("remainingToday").hidden=!rest;
     if(rest)$("remainingToday").textContent=`Rest of today, through 6 PM: remaining high ${rest.hi==null?'unavailable':Math.round(rest.hi)+'°'} · ${rest.qpf==null?'precip unavailable':rest.qpf.toFixed(2)+'″ precip'} · gusts ${rest.gust==null?'unavailable':Math.round(rest.gust)+' mph'}. Model guidance, not current observations.`;
@@ -126,7 +127,7 @@
     $("days").innerHTML = cards.map(({ r, n, t, lim, miss, hot, w }) => `<div class="daycard">
         <div class="r" style="align-items:center"><span class="d">${O.esc(r.period.label)}</span></div>
         <div class="t"><span class="${r.period.kind==='low'?'lo':'hi'}">${f(r.period.kind==='low'?r.lo:r.hi,0,'°')}</span> <span class="msg">${r.period.kind==='low'?'low':'high'}</span></div>
-        <div class="msg">${localStamp(r.period.s)}–${localStamp(r.period.e)} · ${O.tzShort(B.tz)}</div>
+        <div class="msg">${periodSpan(r.period)} ${O.tzShort(B.tz)}</div>
         <div class="r"><span>Precip</span><b>${f(r.qpf, 2, '"')} · ${O.pct5(r.pop)}</b></div>
         <div class="r"><span>Peak gust</span><b>${f(r.gust, 0, " mph")}</b></div>
         <div class="r"><span>Snow (ens.)</span><b>${!w || !w.st.used ? "—" : `any ${pctTxt(w.st.P[0.1])} · 1"+ ${pctTxt(w.st.P[1])}`}</b></div>
