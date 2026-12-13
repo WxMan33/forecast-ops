@@ -600,6 +600,14 @@
   /* Individual model line: faded so the blend stays dominant. */
   const modelLine = (label, data, color, extra = {}) => ({ label, data, borderColor: color + "B3", borderWidth: 1.25, pointRadius: 0, tension: 0.25, spanGaps: true, order: 3, ...extra });
 
+  /* A pager button that disables itself on the first or last page would drop keyboard focus to the page: hand it to the
+     other button, or to the strip when both are off. */
+  function keepPagerFocus(nav, had, sc) {
+    if (!had || !had.disabled) return;
+    const other = nav.querySelector(had.hasAttribute('data-strip-prev') ? '[data-strip-next]' : '[data-strip-prev]');
+    (other && !other.disabled && !nav.hidden ? other : sc).focus();
+  }
+
   /* ---------- hourly tier strip: labelled, with NOW and a selectable hour ---------- */
   /* dense: an opt-in for a page that wants about two days at once (Severe). With a fine pointer and at least 700 px of
      strip it shows up to 48 hours at 16 px a column, and names the day over the first column of each page; a phone or touch screen keeps the default 24-hour, 28 px paging. */
@@ -627,7 +635,9 @@
       sc.querySelectorAll('.strip-row').forEach(row=>{row.style.gridTemplateColumns=label+'px repeat('+Math.max(1,end-pageStart)+',minmax(0,1fr))';Array.from(row.children).forEach((c,i)=>{c.hidden=i>0&&(i-1<pageStart||i-1>=end)})});
       if(dense)sc.querySelectorAll('.strip-lab.day').forEach((c,i)=>{c.textContent=hourOf(times[i])===0||i===0||i===pageStart?fmtDay(dayOf(times[i])).slice(0,3):''});
       nav.querySelector('span').textContent=n?`${fmtWhen(times[pageStart])} – ${fmtWhen(times[end-1])} · ${pageStart+1}–${end} of ${n} hours`:'No hours';
+      const had=nav.contains(document.activeElement)?document.activeElement:null;
       nav.querySelector('[data-strip-prev]').disabled=pageStart===0;nav.querySelector('[data-strip-next]').disabled=end===n;nav.hidden=n<=perPage;el.dataset.stripPage=String(pageStart);
+      keepPagerFocus(nav,had,sc);
     }
     nav.querySelector('[data-strip-prev]').onclick=()=>{pageStart-=perPage;page()};nav.querySelector('[data-strip-next]').onclick=()=>{pageStart+=perPage;page()};
     const ro=new ResizeObserver(()=>page(true));ro.observe(sc);el._stripDispose=()=>ro.disconnect();page(true);
@@ -654,7 +664,9 @@
       pageStart = Math.max(0, Math.min(pageStart, Math.max(0, n - perPage))); const end = Math.min(n, pageStart + perPage);
       sc.querySelectorAll('.strip-row').forEach((row) => { if (row.children.length < 2) return; row.style.gridTemplateColumns = label + 'px repeat(' + Math.max(1, end - pageStart) + ',minmax(0,1fr))'; Array.from(row.children).forEach((c, i) => { c.hidden = i > 0 && (i - 1 < pageStart || i - 1 >= end); }); });
       nav.querySelector('span').textContent = n ? `${fmtWhen(times[pageStart])} – ${fmtWhen(times[end - 1])} · ${pageStart + 1}–${end} of ${n} hours` : 'No hours';
+      const had = nav.contains(document.activeElement) ? document.activeElement : null;
       nav.querySelector('[data-strip-prev]').disabled = pageStart === 0; nav.querySelector('[data-strip-next]').disabled = end === n; nav.hidden = n <= perPage; host.dataset.stripPage = String(pageStart);
+      keepPagerFocus(nav, had, sc);
     }
     nav.querySelector('[data-strip-prev]').onclick = () => { pageStart -= perPage; page(); }; nav.querySelector('[data-strip-next]').onclick = () => { pageStart += perPage; page(); };
     const ro = new ResizeObserver(() => page(true)); ro.observe(sc); host._pagerDispose = () => ro.disconnect(); page(true);
