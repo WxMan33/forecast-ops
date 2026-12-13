@@ -320,7 +320,11 @@ def current_products(a, extract_fn=None, audit_fn=None, listing=None, now=None):
         if w["inputs"]["missing"]:
             windows.append({**w, "status": "missing", "reason": f"{len(w['inputs']['missing'])} of {w['inputs']['objects']} HRRR objects not listed on S3", "probabilities": None})
             continue
-        dest, raw = Path(a.work) / f"day{day}", Path(getattr(a, "raw", None) or Path(a.work) / "raw")
+        # One GRIB cache per cycle: the cache is keyed by forecast hour, so 06Z f24 and 12Z f24 must not share it.
+        # --raw (the Day 2 wind run's 12Z cache) is reused for the 12Z cycle only.
+        given = getattr(a, "raw", None)
+        dest = Path(a.work) / f"day{day}"
+        raw = Path(given) if given and issue.hour == 12 else Path(a.work) / "raw" / f"t{issue.hour:02d}z"
         try:
             if left_mb <= 0:
                 raise ValueError(f"download cap of {a.budget_mb} MB used up before this cycle")
@@ -330,7 +334,9 @@ def current_products(a, extract_fn=None, audit_fn=None, listing=None, now=None):
             left_mb -= int(m.get("downloaded_bytes") or 0) / 1e6
             with np.load(dest / m["products"][0]["file"], allow_pickle=False) as z:
                 x, cc, names = z["features"], z["coordinates"], z["feature_names"].tolist()
-            if not np.array_equal(cc, coords) or names != fitted["names"]:
+            # Grid: same shape and within 1e-9 degrees (the 06Z extraction differs from the frozen grid by float
+            # round-off, about 6e-14); predictor names must match exactly.
+            if cc.shape != coords.shape or not np.allclose(cc, coords, rtol=0, atol=1e-9) or names != fitted["names"]:
                 raise ValueError("extraction grid or predictors differ from the frozen model")
             x = x[0] if x.ndim == 3 else x
             if x.shape != (len(coords), len(names)):

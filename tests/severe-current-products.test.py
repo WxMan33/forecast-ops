@@ -43,29 +43,30 @@ def no_day1_f30(day, cyc):
 class Fake:
     """Writes manifest + predictor npz like extract(), and a raw-audit file like audit()."""
 
-    def __init__(self, mb=230):
-        self.calls, self.mb, self.x = [], mb, {}
+    def __init__(self, mb=230, shift=0.0):
+        self.calls, self.mb, self.x, self.raws, self.shift = [], mb, {}, {}, shift
 
     def extract(self, issue, dest, raw, budget_mb, days, target_windows, bounds, extra_samples):
-        self.calls.append((issue.hour, days, budget_mb))
+        self.calls.append((issue.hour, days, budget_mb)); self.raws[issue.hour] = Path(raw)
         if self.mb > budget_mb:
             raise ValueError("Download budget exhausted")
         dest = Path(dest); dest.mkdir(parents=True, exist_ok=True)
         rng = np.random.default_rng(issue.hour)
         x = rng.gamma(2.0, 1.0, size=(1, len(COORDS), len(NAMES))).astype(np.float32)
         self.x[days[0]] = x[0]
-        np.savez(dest / "p.npz", features=x, coordinates=COORDS, feature_names=np.array(NAMES), days=np.array(days))
+        np.savez(dest / "p.npz", features=x, coordinates=COORDS + self.shift, feature_names=np.array(NAMES), days=np.array(days))
         (dest / "manifest.json").write_text(json.dumps({"products": [{"file": "p.npz", "sha256": "f" * 64}], "downloaded_bytes": self.mb * 1_000_000}))
 
     def audit(self, dest, raw, path, extra_samples):
         Path(path).write_text("{}")
 
 
-def run(listing, fake, budget=1000):
+def run(listing, fake, budget=1000, raw=None):
     with tempfile.TemporaryDirectory() as t:
-        a = Namespace(issue_date=ISSUE, work=Path(t) / "w", budget_mb=budget, output=Path(t) / "out.json")
+        a = Namespace(issue_date=ISSUE, work=Path(t) / "w", budget_mb=budget, output=Path(t) / "out.json", raw=raw)
         B.current_products(a, extract_fn=fake.extract, audit_fn=fake.audit, listing=listing,
                            now=lambda: datetime(2026, 12, 13, 15, 30, tzinfo=timezone.utc))
+        fake.work = a.work
         return json.loads(a.output.read_text())
 
 
@@ -107,6 +108,21 @@ class CurrentProducts(unittest.TestCase):
         self.assertEqual([c[2] for c in fake.calls], [500, 200])
         self.assertEqual((d["windows"][0]["status"], d["windows"][1]["status"]), ("ok", "missing"))
         self.assertIn("Download budget exhausted", d["windows"][1]["reason"])
+
+    def test_one_grib_cache_per_cycle(self):
+        # The cache is keyed by forecast hour: 06Z f24 and 12Z f24 must never share a directory.
+        fake = Fake(); run(full_listing, fake)
+        self.assertEqual({h: r.relative_to(fake.work).as_posix() for h, r in fake.raws.items()}, {6: "raw/t06z", 12: "raw/t12z"})
+        fake = Fake(); run(full_listing, fake, raw=Path("/cache/day2-wind-12z"))
+        self.assertEqual(fake.raws[12], Path("/cache/day2-wind-12z"), "--raw is the 12Z wind cache")
+        self.assertEqual(fake.raws[6].relative_to(fake.work).as_posix(), "raw/t06z", "--raw is never used for the 06Z cycle")
+
+    def test_grid_round_off_accepted_real_mismatch_refused(self):
+        d = run(full_listing, Fake(shift=6e-14))
+        self.assertTrue(d["complete"], "float round-off on the grid is the same grid")
+        d = run(full_listing, Fake(shift=1e-3))
+        self.assertEqual([w["status"] for w in d["windows"]], ["missing", "missing"])
+        self.assertTrue(all("differ from the frozen model" in w["reason"] for w in d["windows"]))
 
     def test_archived_years_refused(self):
         with self.assertRaises(ValueError):
