@@ -320,7 +320,7 @@ def current_products(a, extract_fn=None, audit_fn=None, listing=None, now=None):
         if w["inputs"]["missing"]:
             windows.append({**w, "status": "missing", "reason": f"{len(w['inputs']['missing'])} of {w['inputs']['objects']} HRRR objects not listed on S3", "probabilities": None})
             continue
-        dest, raw = Path(a.work) / f"day{day}", Path(a.work) / "raw"
+        dest, raw = Path(a.work) / f"day{day}", Path(getattr(a, "raw", None) or Path(a.work) / "raw")
         try:
             if left_mb <= 0:
                 raise ValueError(f"download cap of {a.budget_mb} MB used up before this cycle")
@@ -457,6 +457,7 @@ def main():
     cp.add_argument("--issue-date", required=True)
     cp.add_argument("--work", type=Path, required=True)
     cp.add_argument("--budget-mb", type=int, default=1000, help="download cap across both cycles")
+    cp.add_argument("--raw", type=Path, default=None, help="GRIB cache to reuse (e.g. the Day 2 wind run's), default WORK/raw")
     cp.add_argument("--output", type=Path, required=True)
     replay = sub.add_parser("replay-products", help="Export all six frozen CONUS candidates from an archived 2024 case")
     replay.add_argument("--issue-date", required=True)

@@ -171,6 +171,53 @@ class ReportsStep(FeedStep):
     what = "report records"
 
 
+class SixMerge(Base):
+    """The six-product current merge inside the feed step: merged when it works; on failure the six-product files are
+    restored and the Day 2 wind feed is still published; no run file leaves them untouched."""
+    kind = "feed"
+
+    def setUp(self):
+        super().setUp()
+        seed = self.t / "seed6"
+        sh("git", "clone", "-q", "-b", "preview", str(self.bare), str(seed), cwd=self.t)
+        (seed / "assets/severe-conus-six").mkdir(parents=True); (seed / "assets/severe-conus-six-display").mkdir()
+        (seed / "assets/severe-conus-six/index.json").write_text('{"six": "old"}')
+        (seed / "assets/severe-conus-six-display/manifest.json").write_text('{"six": "old"}')
+        # stub merge: writes the new six index; with SIX_FAIL set it leaves a half-written file and fails
+        (seed / "tools/build-conus-six.py").write_text(
+            "import os, sys\nfrom pathlib import Path\nassert sys.argv[1] == '--merge'  # supports --merge\n"
+            "Path('assets/severe-conus-six/index.json').write_text('{\"six\": \"half\"}' if os.environ.get('SIX_FAIL') else Path(sys.argv[2]).read_text())\n"
+            "Path('assets/severe-conus-six/stray.json').write_text('{}')\n"
+            "sys.exit(1 if os.environ.get('SIX_FAIL') else 0)\n")
+        sh("git", "add", "-A", cwd=seed); sh("git", "commit", "-qm", "six feed", cwd=seed); sh("git", "push", "-q", "origin", "preview", cwd=seed)
+
+    def run6(self, run_file=True, fail=False):
+        if run_file:
+            d = self.work / "tests/out/current"; d.mkdir(parents=True, exist_ok=True); (d / "six-2026-12-13.json").write_text('{"six": "new"}')
+        f = self.t / "step.sh"; f.write_text(script((ROOT / WF).read_text(), "feed"))
+        env = {**os.environ, "GITHUB_RUN_ID": "1", "GITHUB_WORKSPACE": str(self.work), "PATH": f"{self.bin}:{os.environ['PATH']}"}
+        if fail:
+            env["SIX_FAIL"] = "1"
+        return subprocess.run(["bash", "-e", str(f)], cwd=self.work, capture_output=True, text=True, env=env)
+
+    def test_merged_with_the_feed(self):
+        r = self.run6()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual((self.published(), self.published("assets/severe-conus-six/index.json")), ('{"new": true}', '{"six": "new"}'))
+
+    def test_failed_merge_restores_six_and_still_publishes_day2(self):
+        r = self.run6(fail=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("::warning::six-product current case not merged", r.stdout)
+        self.assertEqual((self.published(), self.published("assets/severe-conus-six/index.json")), ('{"new": true}', '{"six": "old"}'))
+        self.assertNotIn("stray.json", sh("git", "ls-tree", "-r", "--name-only", "preview", cwd=self.bare).stdout)
+
+    def test_no_run_file_leaves_six_untouched(self):
+        r = self.run6(run_file=False)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual((self.published(), self.published("assets/severe-conus-six/index.json")), ('{"new": true}', '{"six": "old"}'))
+
+
 del Base
 
 if __name__ == "__main__":

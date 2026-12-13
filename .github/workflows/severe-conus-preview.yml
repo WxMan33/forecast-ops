@@ -136,6 +136,16 @@ jobs:
             tail -c 1500 tests/out/current/log.txt > tests/out/current/blocker.txt
           done
           tail -5 tests/out/current/log.txt
+      - name: Six current products (research shadow; HRRR only; never touches the prospective archive)
+        # All six frozen CONUS candidates for the bound issue date only: Day 1 from the 06Z cycle (f06-f30), Day 2 from the
+        # 12Z cycle (f24-f48), reusing the Day 2 wind run's GRIB cache. An incomplete cycle is written as an explicit
+        # missing window; no other date, cycle or model is substituted. A failure here never blocks the Day 2 wind feed.
+        continue-on-error: true
+        run: |
+          D="${{ needs.plan.outputs.issue_date }}"
+          PYTHONPATH=tools/severe python3 tools/severe/conus_preview_build.py current-products --issue-date "$D" \
+            --work tests/out/c6 --raw tests/out/cwork/raw --budget-mb 1000 --output "tests/out/current/six-$D.json" \
+            || echo "::warning::six-product current run for $D failed; the Day 2 wind feed is unaffected"
       - name: Commit the prospective record and ledger to the research branch
         if: always()  # PROPOSED (NAD-01a): persist a blocker even if the build step failed
         run: |
@@ -230,6 +240,17 @@ jobs:
           rm -f assets/severe-conus-display/*.json
           python3 tools/build-conus-display.py
           git add assets/severe-conus assets/severe-conus-display
+          # Six current products (research shadow): merge the bound date's run into the six-product feed beside the 2024
+          # replays (kept byte for byte). Any failure restores the six-product files and leaves the Day 2 wind feed as built.
+          six=$(ls "$GITHUB_WORKSPACE"/tests/out/current/six-*.json 2>/dev/null | head -1 || true)
+          if [ -n "$six" ] && grep -q -- '--merge' tools/build-conus-six.py 2>/dev/null; then
+            if python3 tools/build-conus-six.py --merge "$six" && python3 tools/build-conus-display.py --six; then
+              git add assets/severe-conus-six assets/severe-conus-six-display
+            else
+              git checkout -- assets/severe-conus-six assets/severe-conus-six-display; git clean -fdq assets/severe-conus-six assets/severe-conus-six-display
+              echo "::warning::six-product current case not merged; the previous six-product feed stays"
+            fi
+          fi
           # Only an unchanged feed may end here without a push; any other commit error fails the step.
           if git diff --cached --quiet; then echo "feed unchanged: nothing to publish"; exit 0; fi
           git commit -q -m "CONUS research preview feed (run $GITHUB_RUN_ID)"
