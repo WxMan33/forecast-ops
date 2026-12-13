@@ -92,6 +92,19 @@ what it has. Opening the picker downloads nothing.
   open **At this spot**: what was under the click first (pilot reports, SIGMETs, G-AIRMETs, CWAs, fires, monitors, airports, storm points),
   then the areas covering the spot (warnings, the highest SPC category, smoke areas, fire perimeters). Each row opens its details; Back
   returns to the list. Dots have a larger hit area on phones.
+- **Alerts on this map** (heads-up#76 7662492329): a chip on the map ("5 alerts on this map") and a row in the Active now panel open
+  a list of the NWS warnings, watches, advisories and statements whose outlines reach into the visible map (on a phone, the part above
+  the sheet's handle), one row per alert ID. Full names, the outline's own swatch, areas and expiration; warnings, then watches, then
+  advisories and statements, the most urgent type first; repeated types grouped (the venue's alert first, tagged "Covers the venue");
+  the venue's status stays at the top. It is built from what the map drew (hazards on in Layers, current only) and recomputed after
+  every pan, zoom, resize, Layers change and feed update. Hovering or selecting a row outlines that alert above every other area, so an
+  advisory under another advisory still shows which outline is its own; a row opens the alert's details and NWS text, Back returns to
+  the list. A tap on the map still lists everything at that spot. A source that is stale or not responding says so ("not an
+  all-clear"); only a fresh answer reads "No NWS warnings, watches or advisories are drawn in this map view". Alerts for hazards off
+  in Layers are counted in a note, not listed.
+- **WWA map labels default off** (same comment): the coded labels (WIY, SUY…) could sit nearer a neighbouring outline than their own
+  where advisories overlap; the list above replaces them. The labels checkbox in Layers still turns them on; Reset to defaults
+  turns them off again. The cleanup and label-study checks turn them on, as a person would, for the scenes about label placement.
 - **Next 12 hours at the venue** (venue view, and in the no-layers panel): on request, the NWS hourly forecast grid for the venue:
   gust, heat index (or feels-like), rain chance per hour, the peak of each, and the grid's office and update time.
 
@@ -121,6 +134,7 @@ high-traffic launch needs a CARTO plan or self-hosted OpenStreetMap tiles.
 | `threats-feeds-check.js` | Threat-feed request counts: fresh visit and picker 0; one layer only its feeds; off stops refreshes; links | 14/14 |
 | `threats-ux-check.js` | Layout at desktop, 390 and 360 px | 39/39 |
 | `threats-point-check.js` | At this spot (SPC highest category) | 6/6 |
+| `threats-maplist-check.js` | Alerts on this map: TEST REPLAY of overlapping coastal Wind and High Surf Advisories (Mobile to Panama City), a warning and a watch for priority, a Wind Advisory pair (grouping); order, names, areas, venue tags, outline association (hover, select, overlap tap), pan off and back, partial views, Layers and feed changes, failed and empty feeds, resize; desktop, phone, narrow Overview embed | 41/41 (local) |
 | `threats-audit.js` | Layer-by-layer audit (findings, not a gate) | `docs/threats/audit/` |
 | `threats-live-warning-check.js` | Checklist sections 1–3 against whatever is live (exit 3 when nothing is); `LIVE_REPLAY=archive-lox` dry run | dry run 6/6; live pending |
 

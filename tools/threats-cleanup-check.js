@@ -99,7 +99,9 @@ async function open(b, run) {
   await f.waitForFunction(() => window.__threats && window.__threats.ready, null, { timeout: 90000 }).catch(() => {});
   await f.waitForFunction(() => { try { const s = window.__threats.map.getSource("active"), d = (s.serialize && s.serialize().data) || s._data; return d && d.features && d.features.length >= 40; } catch (e) { return false; } }, null, { timeout: 60000 }).catch(() => {});
   await f.waitForTimeout(4000);
-  if (run.scene === "labels-off") await labelsControl(f, false);
+  /* WWA labels start off (heads-up#76 7662492329: the "Alerts on this map" list names them); the label scenes turn them on as a person would */
+  run.labelsAtStart = await f.evaluate(() => window.__threats.S.show.labels);
+  if (run.scene === "labels-off") await labelsControl(f, false); else await labelsControl(f, true);
   await f.evaluate(([lon, lat]) => { const m = window.__threats.map; if (m.getSource("test-green")) return;
     const cv = document.createElement("canvas"); cv.width = cv.height = 256; const g = cv.getContext("2d"), G = ["#02FD02", "#01C501", "#008E00", "#02FD02"];
     for (let y = 0; y < 256; y += 8) for (let x = 0; x < 256; x += 8) { g.fillStyle = G[(Math.floor(x / 24) + Math.floor(y / 40) + ((x * 7 + y * 13) % 3)) % 4]; g.fillRect(x, y, 8, 8); }
@@ -206,7 +208,8 @@ async function denseScene(r, run, tag, shot) {
   await f.evaluate(() => { const b = document.querySelector("[data-layers-defaults]"); if (b) b.click(); }); await f.waitForTimeout(2500);
   await f.evaluate(() => { const p = document.getElementById("txLayersPop"); if (p && !p.hidden) { const c = document.querySelector("[data-layers-close]"); if (c) c.click(); } });
   nat = await goNational(); await shot("national-after-reset");
-  check(`${tag}: after All on and Reset to defaults, the National view still has no WWA labels (${nat.tier}, ${nat.n})`, nat.tier === "wide" && nat.n === 0 && (await f.evaluate(() => window.__threats.S.show.labels)), nat);
+  check(`${tag}: after All on and Reset to defaults, the National view still has no WWA labels (${nat.tier}, ${nat.n})`, nat.tier === "wide" && nat.n === 0 && !(await f.evaluate(() => window.__threats.S.show.labels)), nat);
+  await labelsControl(f, true); // Reset puts WWA labels back off; the walk below is about where they go
   const walks = [["al", [-86.9, 34.55], ph ? [3.4, 4.6, 5.6, 6.3, 7.2, 8.1, 9.0, 10] : [4.2, 5.2, 6.2, 7.0, 7.8, 8.6, 9.4, 10.4]], ["ky", [-86.2, 36.55], ph ? [5.6, 6.3, 7.4, 8.4] : [6.2, 7.0, 8.0, 9.0]]];
   const seen = new Set(); let full = 0, codes = 0;
   for (const [name, c, zs] of walks) for (const z of zs) { const tier = await f.evaluate(async ([c, z]) => { const m = window.__threats.map; m.jumpTo({ center: c, zoom: z }); await new Promise((res) => m.once("idle", res)); await new Promise((res) => setTimeout(res, 600)); return window.__threats.labelTier(); }, [c, z]);
@@ -337,7 +340,8 @@ const ALERT_RE = /^(TOR|SVR|FFW|FLW|FFA|FA|[A-Z]{2,3})( \(.+\))?$/;
     if (run.scene === "venue" && !BEFORE) { await r.f.waitForTimeout(3000); checkDefaults(tag, await defaultsState(r.f), "fresh load");
       await r.f.evaluate(() => { const b = document.querySelector("[data-layers-all]"); b.click(); }); await r.f.waitForTimeout(800);
       await r.f.evaluate(() => { const b = document.querySelector("[data-layers-defaults]"); b.click(); }); await r.f.waitForTimeout(2500);
-      checkDefaults(tag, await defaultsState(r.f), "after All on, then Reset to defaults"); await r.f.evaluate(() => { const p = document.getElementById("txLayersPop"); if (p && !p.hidden) document.querySelector("[data-layers-close]").click(); }); }
+      checkDefaults(tag, await defaultsState(r.f), "after All on, then Reset to defaults"); await r.f.evaluate(() => { const p = document.getElementById("txLayersPop"); if (p && !p.hidden) document.querySelector("[data-layers-close]").click(); });
+      check(`${tag}: Reset to defaults leaves WWA labels off`, !(await r.f.evaluate(() => window.__threats.S.show.labels)), null); await labelsControl(r.f, true); }
     const nat = await measure(r.f, { center: [-90, 37.5], zoom: run.dev === "phone" ? 3.2 : 4.1 }); await shot("national");
     const reg = await measure(r.f, { center: [V.lon, V.lat], zoom: run.dev === "phone" ? 7.6 : 8.4 }); await shot("venue");
     if (run.dev === "desktop" && run.layout === "standalone" && run.scene === "venue") { await r.f.evaluate(() => { const b = document.getElementById("txLayersBtn"); if (b) b.click(); }); await r.f.waitForTimeout(500); await shot("layers"); }
@@ -374,7 +378,7 @@ const ALERT_RE = /^(TOR|SVR|FFW|FLW|FFA|FA|[A-Z]{2,3})( \(.+\))?$/;
       check(`${tag}: venue named once in the sidebar (${lp.venueInPanel}), no street address`, lp.venueInPanel === 1 && !lp.address, { n: lp.venueInPanel, a: lp.address });
       const keys = lp.toggles.map((x) => x.k), on = Object.fromEntries(lp.toggles.map((x) => [x.k, x.on]));
       for (const k of ["data-radar", "severe", "flood", "winter", "labels", "spc", "ero", "reports", "points", "nhc", "data-counties", "data-pin"]) check(`${tag}: Layers has a ${k} toggle`, keys.includes(k), keys);
-      check(`${tag}: optional overlays off by default in Layers (SPC, WPC, reports, observations, NHC); county lines on`, on.reports === false && on.points === false && on.spc === false && on.ero === false && on.nhc === false && on["data-counties"] === true && on.labels === (run.scene !== "labels-off") && on["data-radar"] === true, on);
+      check(`${tag}: optional overlays and WWA labels off by default in Layers (SPC, WPC, reports, observations, NHC); county lines on`, on.reports === false && on.points === false && on.spc === false && on.ero === false && on.nhc === false && on["data-counties"] === true && on.labels === (run.scene !== "labels-off") && run.labelsAtStart === false && on["data-radar"] === true, { ...on, labelsAtStart: run.labelsAtStart });
       check(`${tag}: All on / All off / Reset to defaults`, ["All on", "All off", "Reset to defaults"].every((x) => lp.btns.some((t) => t.includes(x))), lp.btns);
       if (run.scene === "failed") check(`${tag}: the status names the failing source (${lp.status})`, /SPC/.test(lp.status), lp.status);
       if (run.scene === "venue") { const i = (re) => lp.heads.findIndex((h) => re.test(h)); const a = i(/^At the venue|alerts/i), n = i(/Nearby/i);

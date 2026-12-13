@@ -66,6 +66,7 @@ async function shoot(b, dev, sc, v) {
   await p.addStyleTag({ content: ".tx-panel,.tx-top,.tx-mapchips,.tx-demo,.tx-legend,.maplibregl-ctrl-top-right,.site-header,header,nav{display:none!important} .tx-body{display:block!important} #txMap,.tx-mapwrap{width:100vw!important;height:100vh!important;position:fixed!important;inset:0!important;z-index:10}" });
   const out = await p.evaluate(async ([sc, dev]) => { const T = window.__threats, m = T.map; m.resize();
     if (!T.S.radar) { const r = document.querySelector("[data-radar]"); if (r && !r.checked) r.click(); }
+    T.S.show.labels = true; // the map starts with WWA labels off (heads-up#76 7662492329); the study compares ways of drawing them
     m.jumpTo({ center: sc.center || sc.venue, zoom: sc.zoom[dev] }); await new Promise((r) => m.once("idle", r)); await new Promise((r) => setTimeout(r, 1500));
     T.drawAll(); await new Promise((r) => m.once("idle", r)); await new Promise((r) => setTimeout(r, 800));
     const P = new Map(T.data.products.map((q) => [q.id, q])), src = m.getSource("active"), feats = ((src.serialize && src.serialize().data) || src._data).features;

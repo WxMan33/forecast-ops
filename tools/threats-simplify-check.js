@@ -109,7 +109,8 @@ async function shot(f, p, run, name) { const file = path.join(OUT, `${run.tag}-$
       await openLayers(f); const L = await layersInfo(f); await shot(f, p, run, "2-layers"); await closeLayers(f);
       if (BEFORE) { console.log(tag, "before: view", s0.view, "layers h", L.h, "/", L.sh); continue; }
       check(`${tag}: opening view unchanged (Next 7 days, radar on, NWS alerts on, no overlays added)`, s0.view === "outlook" && s0.radar && s0.flood && s0.gauges === "off" && !s0.ero, s0);
-      check(`${tag}: Layers leads with radar, NWS alerts and labels (all on at the start)`, L.main && L.main.map((x) => x.k).join() === "data-radar,data-nws,labels" && L.main.every((x) => x.on && !x.ind), L.main);
+      /* heads-up#76 7662492329: coded WWA labels start off (the "Alerts on this map" list names each alert); radar and NWS alerts on */
+      check(`${tag}: Layers leads with radar, NWS alerts and labels (radar and alerts on, labels off at the start)`, L.main && L.main.map((x) => x.k).join() === "data-radar,data-nws,labels" && L.main.every((x) => x.on === (x.k !== "labels") && !x.ind), L.main);
       check(`${tag}: one-tap overlays (river gauges at flood stage, excessive rainfall) off at the start`, L.quick && L.quick.map((x) => x.k).join() === "gauges,ero" && L.quick.every((x) => !x.on), L.quick);
       check(`${tag}: hazard-by-hazard layers and All on/All off under "More layers", closed`, L.advOpen === false && L.inAdv.every(Boolean) && L.advLayers === 10, L);
       check(`${tag}: the picker's bottom row is Reset to defaults and Done`, L.btns.join() === "Reset to defaults,Done", L.btns);
