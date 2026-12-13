@@ -10,7 +10,8 @@
    table in which every flagged hour carries a word ("Watch", "Reaches N mph … limit") and a missing value reads
    "No data"; the "first 24 hours only" note when it applies. No shaded bars and no key.
    More cases: the Paycor race (rain from setup through teardown), missing lightning, gusts 1 mph over a 30 mph limit,
-   an overnight slot, and two rounds of rain with a dry gap (the gap is never described as rainy).
+   an overnight slot, two rounds of rain with a dry gap (the gap is never described as rainy, on either page), and two
+   rounds with a missing hour between them (named as missing, never as dry).
    Every case: exactly two pages, nothing clipped, no text under 7.5 pt, and nothing that needs color or shade to read.
    Usage: node tools/event-print-check.js [out-dir] */
 'use strict';
@@ -27,6 +28,7 @@ const CASES = [
   { name: 'missing lightning', q: E(wedding) + '&wx=ceremony&meta=a&nolight', fx: SL, clock: C1, nolight: true },
   { name: 'gusts just over the limit', q: E(wedding, 30) + '&wx=sunny-wind&meta=a', fx: SL, clock: C1, wind: 'your 30 mph limit' },
   { name: 'two rounds with a dry gap', q: E(wedding) + '&wx=tworounds&meta=a', fx: SL, clock: C1, tworounds: true },
+  { name: 'two rounds, missing hour between', q: E(wedding) + '&wx=rainmiss&meta=a', fx: SL, clock: C1, rainmiss: true },
   { name: 'overnight slot', q: E({ n: 'Night market', t: { start: `${D}T21:00`, end: '2026-11-27T03:00' }, s: [['Night market', `${D}T21:00`, '2026-11-27T03:00']] }) + '&wx=night&meta=a', fx: SL, clock: C1, overnight: true },
   { name: 'stadium with gates', q: '', fx: TG, clock: C2, gates: true, limit: true },
   { name: 'wedding with a gap', q: E(wedding, 30) + '&wx=gap&meta=a', fx: SL, clock: C1, limit: '30 mph limit' }, // the venue's own limit
@@ -95,7 +97,8 @@ const lum = (rgb) => { const m = String(rgb).match(/[\d.]+/g); if (!m) return nu
       /* each concern says what, when (a local time window) and which part of the event, in a short plain sentence */
       const WIN = /\d(:\d\d)?( [AP]M)?–(\w{3} )?\d{1,2}(:\d\d)? [AP]M/, hz = d.wl.filter((l) => ['official', 'none', 'nolightning', 'winter'].indexOf(l.key) < 0);
       const named = (t) => d.phaseNames.some((n) => t.toLowerCase().includes(n.toLowerCase()));
-      check(hz.length <= 3 && hz.every((l) => WIN.test(l.text) || /exact time is uncertain/.test(l.text)) && hz.every((l) => named(l.text)) && hz.every((l) => l.text.length <= 140),
+      const twoWin = (t) => / and again /.test(t) && (t.match(new RegExp(WIN.source, 'g')) || []).length >= 2;
+      check(hz.length <= 3 && hz.every((l) => WIN.test(l.text) || /exact time is uncertain/.test(l.text)) && hz.every((l) => named(l.text)) && hz.every((l) => l.text.replace(/ No forecast for [^.]*\./, '').length <= (twoWin(l.text) ? 170 : 140)), // only a line naming two actual windows gets more room; a missing-guidance note is extra
         `${L} each concern names the time window and the part of the event in one short line (${hz.map((l) => l.text).join(' | ') || 'none'})`);
       check(hz.every((l) => t2.replace(/\s+/g, ' ').includes(l.text.slice(0, 40))), `${L} the concern lines are in the PDF text as printed`);
       if (!hz.length) check(d.wl.some((l) => l.key === 'none' && /no weather concern/i.test(l.text)) || c.warn, `${L} a quiet event says so in one line`);
@@ -109,6 +112,13 @@ const lum = (rgb) => { const m = String(rgb).match(/[\d.]+/g); if (!m) return nu
       if (c.wind) check(d.wl.some((l) => l.key === 'wind' && l.text.includes(c.wind) && /up to 31 mph/.test(l.text)), `${L} the gust line names ${c.wind} and the peak (${(d.wl.find((l) => l.key === 'wind') || {}).text})`);
       if (c.tworounds) { const r = (d.wl.find((l) => l.key === 'rain') || {}).text || '';
         check(/1–3 PM/.test(r) && /and again/.test(r) && /7–9 PM/.test(r) && !/1–9 PM|3–7 PM|Outdoor ceremony/.test(r) && !/1–9 PM/.test(t2.replace(/\s+/g, ' ')), `${L} two rounds stay separate and the dry gap (the Outdoor ceremony, 3–7 PM) is never called rainy (${r})`); }
+      if (c.tworounds) { const plan = d.p1.slice(d.p1.indexOf('What to plan for'), d.p1.indexOf('Event schedule'));
+        check(/1–3 PM and 7–9 PM/.test(d.p1) && !/1–9 PM|3–7 PM/.test(d.p1) && plan.indexOf('Outdoor ceremony') < 0 && !/(rain|Rain)[^.]* the 4 PM Outdoor ceremony\./.test(d.p1) && /during the Vendor setup \(1–3 PM\), and again during the Reception \(7–9 PM\)/.test(plan)
+          && !/What would change the plan|Why this is flagged/.test(d.p1),
+          `${L} page 1 agrees with page 2: two windows, no 1–9 PM span, the dry Outdoor ceremony is never the rainy slot, and no "What would change the plan" or "Why this is flagged" (${plan})`); }
+      if (c.rainmiss) { const r = (d.wl.find((l) => l.key === 'rain') || {}).text || '', both = d.p1 + ' ' + t2.replace(/\s+/g, ' ');
+        check(/No forecast for 3–4 PM in between\./.test(d.p1) && /No forecast for 3–4 PM in between\./.test(r) && /1–3 PM and 4–6 PM/.test(d.p1) && !/1–6 PM/.test(both) && !/\bdry\b/i.test(both),
+          `${L} the missing hour between two rounds is named as missing on both pages, never dry, and never joined into one span (${r})`); }
       if (c.overnight) check(d.wl.some((l) => l.key === 'wind' && /9 PM–Fri 2 AM/.test(l.text) && /Night market/.test(l.text)), `${L} an overnight window names both days' times and the slot (${(d.wl.find((l) => l.key === 'wind') || {}).text})`);
       if (typeof c.limit === 'string' && d.wl.some((l) => l.key === 'wind')) check(d.wl.find((l) => l.key === 'wind').text.includes(c.limit.replace(' limit', '')), `${L} the gust line keeps the ${c.limit}`);
       check(d.watch.length > 0 && d.watch.length <= 520, `${L} "When to watch" stays short (${d.watch.length} characters)`);

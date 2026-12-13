@@ -106,9 +106,13 @@
     const hit = top ? b.phases.filter((p) => (item && item.phases.includes(p.label)) || top.phases.includes(p.label)) : [];
     const phases = b.phases.map((p) => ({ key: p.key, label: p.label, startMs: p.startMs, endMs: p.endMs, time: span(p.startMs, p.endMs, tz), hit: hit.includes(p) }));
     const focus = top && fin(top.from) ? top.from : Math.floor(evp.startMs / H) * H;
-    const when = top && fin(top.from) ? `${wd(top.from, tz)} ${span(top.from, top.to, tz)}` : ''; // the headline names the hazard; times are venue-local (zone in the header)
+    /* separate rounds of the same concern (the attention model's windows, EventBriefingUI.rounds) are named one by one, so a
+       dry gap between them is never printed as part of one span: "Thu 1–3 PM and 7–9 PM" */
+    const BU = o.BUI || root.EventBriefingUI, ws = top && item && item.key === top.key && BU && BU.rounds ? BU.rounds(item, b, A) : [];
+    const spans = ws.length > 1 ? `${ws.slice(0, 2).map((w) => span(w.from, w.to, tz)).join(' and ')}${ws.length > 2 ? ` and ${ws.length - 2} more` : ''}` : '';
+    const when = top && fin(top.from) ? `${wd(spans ? ws[0].from : top.from, tz)} ${spans || span(top.from, top.to, tz)}` : ''; // the headline names the hazard; times are venue-local (zone in the header)
     const implication = top ? (IMPLICATION[top.key] || [])[top.level] || '' : kind === 'missing' ? 'Treat it as unconfirmed until the guidance returns.' : 'no weather change needed.';
-    return { kind, top, item, gaps: G, official: OF, phases, hit, focus, when, implication, watch: watchFor(o, { top, hit, G }), changes: changes(o, { top, hit, evp, G }), evidence: evidence(o, focus) };
+    return { kind, top, item, gaps: G, official: OF, phases, hit, focus, when, implication, watch: watchFor(o, { top, hit, G }), changes: changes(o, { top, hit, evp, G, spans, ws }), evidence: evidence(o, focus) };
   }
   /* heavier rain at the busiest moment: the heaviest hour(s) of the blend's hourly rain amounts (V.hrs qpf; ties at the
      two decimals the page shows) falling in gates ("lineup" for a race or run) and/or within an hour of the event start.
@@ -140,7 +144,7 @@
   /* "What would change the plan": a concrete trigger tied to the affected part of the event. It uses the event's own
      decision criteria where the organizer set one (the gust limit) and the briefing's tier rules otherwise; it never
      implies a delay or cancellation policy the venue may not have. */
-  function changes(o, { top, hit, evp, G }) {
+  function changes(o, { top, hit, evp, G, spans = '', ws = [] }) {
     const { b, S, tz } = o, out = [];
     const firstHit = hit[0], evLabel = evp.key === 'event' && !evp.slot ? 'event' : PW(evp.label);
     if (top) {
@@ -153,7 +157,9 @@
         const range = early && late ? (late.onset - early.onset >= H ? `sources now start it between ${clock(early.onset, tz)} (${name(early.id)}) and ${clock(late.onset, tz)} (${name(late.id)})` : `sources agree on about ${clock(early.onset, tz)}`)
           : fin(t.first) && fin(t.last) ? (t.last - t.first >= H ? `sources now start it between ${clock(t.first, tz)} and ${clock(t.last, tz)}` : `sources agree on about ${clock(t.first, tz)}`) : '';
         const already = under.length ? `${listWords(under.map((r) => name(r.id)))} ${under.length > 1 ? 'have' : 'has'} it falling by ${clock(s0, tz)}` : '';
-        if (fin(top.from) && top.from <= evp.startMs) out.push(`Watch whether the rain window (now ${span(top.from, top.to, tz)}) shifts clear of the ${clock(evp.startMs, tz)} ${evLabel} start in the next update${range ? `; ${range}` : ''}${already ? `${range ? ', and ' : '; '}${already}` : ''}.`);
+        /* separate rounds that all miss the main slot (it sits in a dry gap): the change to watch is a round moving onto it */
+        if (spans && !ws.some((w) => w.from < evp.endMs && w.to > evp.startMs)) out.push(`Watch whether either rain window (now ${spans}) moves onto the ${clock(evp.startMs, tz)} ${evLabel} in the next update${range ? `; ${range}` : ''}${already ? `${range ? ', and ' : '; '}${already}` : ''}.`);
+        else if (fin(top.from) && top.from <= evp.startMs) out.push(`Watch whether the rain window${spans ? 's' : ''} (now ${spans || span(top.from, top.to, tz)}) ${spans ? 'shift' : 'shifts'} clear of the ${clock(evp.startMs, tz)} ${evLabel} start in the next update${range ? `; ${range}` : ''}${already ? `${range ? ', and ' : '; '}${already}` : ''}.`);
         else if (fin(top.from) && top.from < evp.endMs) out.push(`Watch whether the rain moves earlier than ${clock(top.from, tz)} or holds off until after the ${clock(evp.endMs, tz)} finish in the next update${range ? `; ${range}` : ''}.`);
         else if (fin(top.from)) out.push(`Watch whether the rain moves earlier than ${clock(top.from, tz)}, into the ${evLabel} itself (it ends ${clock(evp.endMs, tz)}).`);
       } else if (top.key === 'wind') {
@@ -302,13 +308,13 @@
     return { rows, print };
   }
 
-  /* ---- printout: page 1's lead, official alerts and missing guidance, and a compact "why" ---- */
+  /* ---- printout: page 1's lead (concern, timing and event part, watch for, next check), official alerts and missing guidance ---- */
   function printLead(L, { tz, next, checkedAt, headline }) {
     const O = L.official, nextTxt = next ? `${wd(next.at, tz)} ${clock(next.at, tz)} ${zone(next.at, tz)} · ${next.what}` : 'Now: use radar, lightning detection and official NWS warnings.';
     const official = O.state === 'unchecked' ? `<div class="pv-alerts pv-alerts-off" data-pv="official"><b>Official NWS alerts</b><span>Could not be checked when this was printed. Check weather.gov before the event.</span></div>`
       : O.state === 'none' ? `<div class="pv-alerts pv-alerts-none" data-pv="official"><span><b>Official NWS alerts:</b> none active for the site${checkedAt ? ` (checked ${esc(clock(checkedAt, tz))})` : ''}. This doesn’t mean no weather concern.</span></div>`
       : `<div class="pv-alerts" data-pv="official"><b>Official NWS alert${O.all.length > 1 ? 's' : ''} in effect</b>${O.all.slice(0, 3).map((x) => `<span>${esc(x.event)}${x.ends ? ` until ${esc(wd(Date.parse(x.ends), tz))} ${esc(clock(Date.parse(x.ends), tz))}` : ''}</span>`).join('')}</div>`;
-    /* page 1 is a handout: the gap in plain words (model names and counts are in the "why" summary on page 2) */
+    /* page 1 is a handout: the gap in plain words, with no model names or counts */
     const G = L.gaps, plain = [G.thin ? 'Only part of the usual forecast data reaches these hours, so timing could shift.' : '', G.missingHours.length ? `${cap(G.missingHours.length === 1 ? `the ${clock(G.missingHours[0], tz)} hour has` : `${span(G.missingHours[0], G.missingHours[G.missingHours.length - 1] + H, tz)} (${G.missingHours.length} hours) have`)} no forecast data: missing, not zero.` : '', G.partial ? `${String(G.partial).replace(/[.\s]*$/, '.')} Check again for the rest.` : '', G.alertsOff ? 'Official alerts could not be checked.' : ''].filter(Boolean);
     const gap = plain.length ? `<p class="pv-gap" data-pv="missing"><b>Missing guidance:</b> ${esc(plain.join(' '))}</p>` : '';
     const P = L.phases, hit = P.filter((p) => p.hit), all = P.length > 1 && hit.length === P.length;
@@ -318,16 +324,12 @@
     const lead = `<div class="pv-takeaway pv-takeaway-lead"><div class="pv-lead" data-pv="lead" data-kind="${esc(L.kind)}"><span class="pv-kind">${esc(KIND[L.kind])}</span><h2 class="pv-dec">${esc(headline)}</h2>
       <p class="pv-lead-when">${L.when ? `<b>${esc(L.when)}</b>, ${esc(where)}. ` : `${esc(cap(where))}: `}${L.top && L.top.word ? `<b>${esc(L.top.word)}.</b> ` : ''}${esc(L.when || (L.top && L.top.word) ? cap(L.implication) : L.implication)}</p>
       <p class="pv-lead-watch"><b>Watch for:</b> ${esc(L.watch)}</p>
-      <p class="pv-lead-change"><b>What would change the plan:</b> ${esc(L.kind === 'missing' ? 'If the missing forecast data returns at the next check, the assessment could change.' : L.changes[0] || '')}</p>
       <p class="pv-lead-next"><b>Next weather check:</b> ${esc(nextTxt)}</p></div></div>`;
     /* an active warning leads the page, above the forecast concern; otherwise the alert check follows it */
     return O.urgent && O.urgent.length ? `${official}${lead}${gap}` : `${lead}${official}${gap}`;
   }
-  function printWhy(W) {
-    return `<div class="pv-why" data-pv="why"><b>Why this is flagged</b> ${W.print.map((t) => `<span>${esc(t)}</span>`).join(' ')}</div>`;
-  }
 
-  const api = { bannerHtml, alertsStatusHtml, inEffect, eventWord, watchFor, heavier, TIER_RULE, IMPLICATION, URGENT, gaps, official, model, changes, evidence, why, leadKind, leadHtml, afterHtml, officialHtml, printLead, printWhy, span };
+  const api = { bannerHtml, alertsStatusHtml, inEffect, eventWord, watchFor, heavier, TIER_RULE, IMPLICATION, URGENT, gaps, official, model, changes, evidence, why, leadKind, leadHtml, afterHtml, officialHtml, printLead, span };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.EventLead = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

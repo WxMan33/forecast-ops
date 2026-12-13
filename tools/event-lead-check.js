@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /* Offline check of the Event Manager lead: one event concern first, official watches, warnings and advisories in effect
    in a banner above the site (nothing when none is), whether the alert check worked in Sources, evidence at the concern's
-   hour, and the two-page US Letter printout (which keeps "What would change the plan" and "Why this is flagged").
+   hour, and the two-page US Letter printout (page 1 keeps the concern, its time and event part, the next check and any
+   official alert; "What would change the plan" and "Why this is flagged" are gone from print as well as the screen).
    Fixture: tests/fixtures/event-thanksgiving-replay.js (a labelled REPLAY SAMPLE with synthetic guidance; engines,
    layout and printing are real). Cases: the Thanksgiving replay (heavy morning rain, empty official alerts), a quiet
    race morning, missing guidance, an urgent official warning, and a failed alert check.
@@ -108,9 +109,9 @@ const CASES = [
     const sp = (...ws) => new RegExp(ws.map((w) => w.split('').map((ch) => (ch === ' ' ? '\\s+' : ch + '\\s?')).join('')).join('|'), 'i');
     const tag = at(sp('FORECAST CONCERN', 'NO FORECAST CONCERN', 'MISSING GUIDANCE')), off = at(/Official NWS alert/i);
     if (name === 'warning') check(off < tag && tag < at(/Next weather check/) && at(/Next weather check/) < at(/What to plan for/), `${L} page 1 leads with the active warning, then the concern and the next check`);
-    else check(tag < off && at(/What would change the plan/) < off && at(/Next weather check/) < at(/What to plan for/), `${L} page 1 leads with the concern, what would change and the next check, then official alerts`);
+    else check(tag < off && at(/Next weather check/) < off && at(/Next weather check/) < at(/What to plan for/), `${L} page 1 leads with the concern and the next check, then official alerts`);
     check(p1.includes('Watch for: ' + s.watch.replace(/^Watch for: /, '')) && p1.includes(s.decision), `${L} page 1 carries the same headline and "Watch for" line as the phone`);
-    check(/Why this is flagged/i.test(p1) && /(Newest model run|Model run times)/.test(p1) && /Coverage/.test(p1), `${L} page 1 carries a compact "Why this is flagged" summary`);
+    check(!/Why this is flagged/i.test(p1 + pr.p2) && !/What would change the plan/i.test(p1 + pr.p2) && !/Newest model run|Model run times/.test(p1), `${L} neither page carries "Why this is flagged" or "What would change the plan"`);
     if (name === 'replay' || name === 'quiet') check(/Official NWS alerts: none active for the site/.test(p1), `${L} page 1 states no active official alerts, separately`);
     if (name === 'missing') check(p1.includes('Forecast guidance is incomplete for the 9–11 AM race window; no weather concern in the hours that have guidance') && !/No weather concern for the event in the current forecast/.test(p1 + pr.p2.replace(/\s+/g, ' ')) && pr.p2.replace(/\s+/g, ' ').includes('Forecast guidance is incomplete for the 9–11 AM race window'), `${L} the printout's headline, "What to plan for" and page 2 "Watch for" say the race window is incomplete, never "No weather concern"`);
     if (name === 'missing') check(/Missing guidance: Only part of the usual forecast data reaches these hours/.test(p1) && /9–11 AM \(2 hours\) have no forecast data/.test(p1) && at(/Official NWS alert/i) < at(/Missing guidance:/), `${L} page 1 lists missing guidance after official alerts`);

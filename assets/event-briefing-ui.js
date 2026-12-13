@@ -20,6 +20,23 @@
     const e = ms + H, zs = zone(ms,tz), ze = zone(e,tz);
     return `${clock(ms,tz)}${zs !== ze ? ' '+zs : ''}–${clock(e,tz)}${zs !== ze ? ' '+ze : ''} hour`;
   }
+  /* The separate windows of one concern inside the planning window: the attention model's runs of hours that meet the
+     briefing's hourly rule (A.items[*].windows), clipped to setup..teardown. Two rounds stay two windows; an hour with
+     no forecast data between two of them is kept as `noData` on the later window, so a gap is never read as dry. */
+  function rounds(it, b, A) {
+    if (!it || !b || !b.all) return [];
+    const lo = b.all.startMs, hi = b.all.endMs, sh = A && A.shift ? A.shift(it.key) : 0;
+    const ws = (it.windows || []).map((w) => ({ ...w, from: Math.max(lo, w.from), to: Math.min(hi, w.to) })).filter((w) => w.to > w.from);
+    return ws.map((w, i) => { if (!i || !A) return w;
+      const miss = A.hours.map((x) => ({ ms: x.ms - sh, v: x[it.key] ? x[it.key].v : null })).filter((x) => x.ms >= ws[i - 1].to && x.ms < w.from && x.v == null);
+      return miss.length ? { ...w, noData: { from: miss[0].ms, to: miss[miss.length - 1].ms + H } } : w; });
+  }
+  /* several windows in words: each with its own phases and times, two at most, then "N more"; fmt(w) words one window */
+  function roundsText(ws, fmt, tz, day0) {
+    const head = ws.slice(0, 2).map(fmt).join(', and again ') + (ws.length > 2 ? `, and ${ws.length - 2} more time${ws.length > 3 ? 's' : ''} (see the hourly table)` : '');
+    const gap = ws.slice(1, 2).find((w) => w.noData);
+    return { text: head, note: gap ? ` No forecast for ${clockSpan(gap.noData.from, gap.noData.to, tz, day0)} in between.` : '' };
+  }
   /* opts.limited: the guidance is missing or thin for the event hours (EventLead.gaps), so "no concern" is not an all-clear;
      opts.partial: only part of the event is covered (the caller's fallback already says "so far") */
   function headline(b, fallback, opts = {}) {
@@ -28,21 +45,26 @@
       return `Have a rain plan for ${t.phases.length ? t.phases.map(x=>PS(x)).join(' and ') : 'the event'}.`;
     if (!t && !opts.partial && opts.incomplete) return `${opts.incomplete}.`;
     if (!t && !opts.partial && opts.limited) return 'No concern found, but confidence is limited.';
-    const a = anchored(b); if (a) return a;
+    const a = anchored(b, opts.windows); if (a) return a;
     if (!t && !opts.partial && b.coverage === 'full') return 'No weather concern for your event window.';
     return fallback;
   }
   /* the concern led by the part of the event it reaches and that part's local time: "Rain likely through the 9 AM race
      start". The verb follows the engine's level (3 likely, 2 plan for, 1 watch for); timing is the concern's own hours. */
-  function anchored(b) {
-    const t = b.top, tz = b.ev && b.ev.tz; let ev = b.phases && b.phases.find((p) => p.key === 'event');
-    if (!t || t.from == null || t.to == null || !ev || !tz) return null;
+  /* ws (optional): the concern's separate windows (rounds()). With two or more, the slot and the times come from the
+     window that actually reaches a slot, so a dry gap between rounds is never named as affected. */
+  function anchored(b, ws = null) {
+    const t0 = b.top, tz = b.ev && b.ev.tz; let ev = b.phases && b.phases.find((p) => p.key === 'event');
+    if (!t0 || t0.from == null || t0.to == null || !ev || !tz) return null;
+    const multi = ws && ws.length > 1, hitW = (p) => (multi ? ws.find((w) => w.from < p.endMs && w.to > p.startMs) : null);
+    let t = t0;
     const word = root.EventLead ? root.EventLead.eventWord(b.ev.name) : 'event', noun = t.noun.charAt(0).toUpperCase() + t.noun.slice(1);
     const lead = t.level >= 3 ? `${noun} likely` : t.level === 2 ? `Plan for ${t.noun}` : `Watch for ${t.noun}`;
     /* a planner's own main slot is named as typed: "Rain likely through the 4 PM Outdoor ceremony" */
     if (ev.slot && (ev.label !== 'Event' || b.phases.length > 1)) {
       /* the slot the concern reaches: the main slot when it does, otherwise the first slot it touches */
-      const touch = (p) => t.from < p.endMs && t.to > p.startMs, a = touch(ev) ? ev : b.phases.find(touch) || ev, n = a.label === 'Event' ? word : a.label;
+      const touch = (p) => (multi ? !!hitW(p) : t.from < p.endMs && t.to > p.startMs), a = touch(ev) ? ev : b.phases.find(touch) || ev, n = a.label === 'Event' ? word : a.label;
+      if (multi && hitW(a)) t = { ...t0, from: hitW(a).from, to: hitW(a).to };
       if (a !== ev) return t.from <= a.startMs ? `${lead} through the ${clock(a.startMs, tz)} ${n}.` : `${lead} during ${a.label === 'Event' ? `the ${word}` : PS(n)}, from ${clock(t.from, tz)}.`;
       ev = a;
       if (t.from <= ev.startMs && t.to > ev.startMs) return `${lead} through the ${clock(ev.startMs, tz)} ${n}.`;
@@ -50,6 +72,7 @@
       if (t.to <= ev.startMs) return `${lead} before the ${clock(ev.startMs, tz)} ${n}.`;
       return `${lead} after ${a.label === 'Event' ? `the ${word}` : PS(n)}, from ${clock(t.from, tz)}.`;
     }
+    if (multi) { const w = hitW(ev) || ws[0]; t = { ...t0, from: w.from, to: w.to }; }
     if (t.from <= ev.startMs && t.to > ev.startMs) return `${lead} through the ${clock(ev.startMs, tz)} ${word} start.`;
     if (t.from > ev.startMs && t.from < ev.endMs) return `${lead} during the ${word}, from ${clock(t.from, tz)}.`;
     if (t.to <= ev.startMs) return `${lead} before the ${clock(ev.startMs, tz)} ${word} start.`;
@@ -253,9 +276,9 @@
   /* page 1's "What to plan for": one plain line per concern, timed inside the planning window */
   function planLines(A, b, lightAll, tz, pct, incomplete = '') {
     const lo = b.all.startMs, hi = b.all.endMs, out = [];
-    const clip = (it) => { const ws = it.windows.map((w) => ({ ...w, from: Math.max(lo, w.from), to: Math.min(hi, w.to) })).filter((w) => w.to > w.from);
-      return ws.length ? { from: ws[0].from, to: ws[ws.length - 1].to, ws } : null; };
-    const when = (c) => `${phaseWords(c.from, c.to, b.phases)} (${clockSpan(c.from, c.to, tz, lo)})`;
+    const clip = (it) => { const ws = rounds(it, b, A); return ws.length ? { from: ws[0].from, to: ws[ws.length - 1].to, ws } : null; };
+    const one = (w) => `${phaseWords(w.from, w.to, b.phases)} (${clockSpan(w.from, w.to, tz, lo)})`;
+    const when = (c) => (c.ws.length > 1 ? (({ text, note }) => text + (note ? `.${note.replace(/\.$/, '')}` : ''))(roundsText(c.ws, one, tz, lo)) : one(c));
     const uncertain = (it) => it.phaseOnly.length ? ` Exact time uncertain during ${listWords(it.phaseOnly.map((x) => PS(x)))}.` : '';
     A.items.forEach((it) => {
       const c = clip(it);
@@ -284,11 +307,10 @@
      said in plain words ("Lightning forecast unavailable"), never shown as a value. */
   function watchLines({ A, b, V = null, T, lightAll, tz, official = [], incomplete = '', defaultLimit = false }) {
     const lo = b.all.startMs, hi = b.all.endMs, out = [], custom = !!b.custom;
-    const clip = (it) => { const ws = it.windows.map((w) => ({ ...w, from: Math.max(lo, w.from), to: Math.min(hi, w.to) })).filter((w) => w.to > w.from);
-      return ws.length ? { from: ws[0].from, to: ws[ws.length - 1].to, ws } : null; };
+    const clip = (it) => { const ws = rounds(it, b, A); return ws.length ? { from: ws[0].from, to: ws[ws.length - 1].to, ws } : null; };
     /* separate rounds (or rain in two slots with a gap between them) stay separate: never one span across a dry gap */
     const span1 = (w) => `${phaseWords(w.from, w.to, b.phases)}, ${clockSpan(w.from, w.to, tz, lo)}`;
-    const when = (c) => (c.ws.length === 1 ? span1(c.ws[0]) : `${c.ws.slice(0, 2).map(span1).join(', and again ')}${c.ws.length > 2 ? `, and ${c.ws.length - 2} more time${c.ws.length > 3 ? 's' : ''} (see the table)` : ''}`);
+    const when = (c) => (c.ws.length === 1 ? span1(c.ws[0]) : (({ text, note }) => text + (note ? `.${note.replace(/\.$/, '')}` : ''))(roundsText(c.ws, span1, tz, lo)));
     const only = (it) => `during ${listWords(it.phaseOnly.map((x) => PS(x)))}; the exact time is uncertain`;
     const top = (c) => Math.max(...c.ws.map((w) => (w.peak && Number.isFinite(w.peak.v) ? w.peak.v : 0)));
     official.slice(0, 3).forEach((a) => { const e = Date.parse(a.ends);
@@ -358,7 +380,7 @@
     const issued = res.ctx.B.viewedAt || now, issue = `${date(issued, tz)} · ${clock(issued, tz)} ${zone(issued, tz)}`;
     const main = b.phases.find((p) => p.key === 'event') || b.all, area = !!(ev.loc && ev.loc.approximate), nextCk = view.next !== undefined ? view.next : checks[0];
     const LD = view.lead && root.EventLead ? view.lead : null; // the screen's lead (EventLead.model / why), when the page built one
-    const decision = headline(b, !top && R && R.state === 'partial' ? `No weather concern so far for ${R.inRange}.` : S.decision(b).text, { limited: !!(LD && LD.L.gaps.limited), incomplete: LD ? LD.L.gaps.incomplete : '', partial: !!(R && R.state === 'partial') });
+    const decision = headline(b, !top && R && R.state === 'partial' ? `No weather concern so far for ${R.inRange}.` : S.decision(b).text, { limited: !!(LD && LD.L.gaps.limited), incomplete: LD ? LD.L.gaps.incomplete : '', partial: !!(R && R.state === 'partial'), windows: b.top ? rounds(A.items.find((x) => x.key === b.top.key), b, A) : null });
     const foot = (n) => `<footer class="pv-footer"><span class="pv-footer-l">${esc(name)}</span><span class="pv-policy">This is forecast planning guidance. For live decisions, follow official NWS warnings and your venue’s lightning and weather policy.</span><span>${n} / 2</span></footer>`;
     /* official alerts: their own labelled box; if alerts could not be checked, say so rather than imply none */
     const alerts = res.alerts || [], alertBox = res.alertsAvailable === false
@@ -402,7 +424,6 @@
       <h2 class="pv-section">Official NWS forecast</h2>
       ${per.length ? `<ul class="pv-nws">${per.map((p) => `<li data-nws-period><b>${esc(p.name)}:</b> ${esc(p.text)}${p.thunder ? ' Thunderstorms mentioned.' : ''}</li>`).join('')}</ul>` : '<p class="pv-note">The NWS forecast was unavailable when this was printed.</p>'}
       <p class="pv-note">From the National Weather Service${nws ? ` (${esc(nws.office)} office)` : ''}${NP.cut || NP.omitted ? '; shortened to fit, full wording on the website' : ''}.${nwsTh.length && lightAll.base === 'Low' ? ' The NWS mentions thunderstorms; treat them as possible.' : ''}</p>
-      ${LD ? root.EventLead.printWhy(LD.W) : ''}
       ${foot(1)}</section>`;
     /* page 2: one table; missing data is written out; the venue limit is named where gusts reach it */
     const row = (k) => V.rows.find((r) => r.key === k), cellText = (k, j) => { const c = row(k) && row(k).cells[j]; return c ? c.text || '' : ''; };
@@ -475,7 +496,7 @@
     host.dataset.fit = result.join(' '); host.dataset.fitPx = `${heights.join(' ')} of ${Math.round(PAGE_PX)}`; // the measured page heights, for checks
     return result;
   }
-  const api={anchored,date,dateSpan,hourWindow,windowText,headline,coverage,eventFeeds,sourceHtml,rainAmount,nwsPrint,focusOf,clockSpan,scheduleHtml,phaseWords,planLines,phaseCellText,attention,attentionText,attentionHtml,attentionList,watchLines,pageHours,printMarkup,fitPrint};
+  const api={rounds,roundsText,anchored,date,dateSpan,hourWindow,windowText,headline,coverage,eventFeeds,sourceHtml,rainAmount,nwsPrint,focusOf,clockSpan,scheduleHtml,phaseWords,planLines,phaseCellText,attention,attentionText,attentionHtml,attentionList,watchLines,pageHours,printMarkup,fitPrint};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   root.EventBriefingUI=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

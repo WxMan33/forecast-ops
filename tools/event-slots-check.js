@@ -3,7 +3,7 @@
    (tests/fixtures/event-slots-data.js and, for the stadium cases, tests/fixtures/event-orlando-data.js). Real engines
    and page. Cases: a single window (Reception 5–10 PM), a wedding with gaps (Vendor setup 1–3 PM, Outdoor ceremony
    4–4:30 PM, Reception 5–10 PM) with a shower at the ceremony and with rain only in a gap, an overnight event
-   (9 PM–3 AM), the editor on a phone (add, rename, remove, templates, save and reopen), and an existing stadium event
+   (9 PM–3 AM), two rounds of rain around a dry ceremony and two rounds with a missing hour between, the editor on a phone (add, rename, remove, templates, save and reopen), and an existing stadium event
    as an old share link and as an old stored record. Each case: phone 375×667 first screen and the two-page PDF.
    Usage: node tools/event-slots-check.js [out-dir] [--compare <other-checkout>]
      --compare: also open the stadium cases from another checkout (e.g. the current beta) and require the same
@@ -150,6 +150,18 @@ const RECEPTION = [['Reception', `${D}T17:00`, `${D}T22:00`]], NIGHT = [['Night 
       check(await tvShot(p, path.join(out, 'wedding-gap-tv-export.png')), `${L} hourly image (TV) exported with the gap hour shaded`);      check(g.between >= 1 && g.label && g.grid, `${L} the hourly charts and grid still show the gap hours, shaded (with a "Between slots" title) and labelled in the grid (${JSON.stringify({ between: g.between, label: g.label, grid: g.grid })})`);
       check(/65%/.test(sel.chance || '') && /0\.12/.test(sel.amount || ''), `${L} the 3–4 PM rain is visible in the hourly chart (column 4 PM, "Rain 3–4 PM") (${sel.chance}, ${sel.amount})`);
       await p.locator('#evCharts [data-variable=pop]').first().scrollIntoViewIfNeeded(); await p.locator('#evCharts [data-variable=pop]').first().screenshot({ path: path.join(out, 'wedding-gap-hourly-chart.png') }).catch((e) => console.log('   (chart capture: ' + e.message.split('\n')[0] + ')'));
+      check(!errors.length, `${L} no page errors ${errors.join('; ')}`); await ctx.close(); }
+
+    /* ---- two rounds of rain (1–3 PM, 7–9 PM) around a dry ceremony; and two rounds with a missing hour between ---- */
+    { const { ctx, p, errors } = await open(browser, srv, { fixture: 'event-slots-data.js', query: link('Wedding', WEDDING) + '&wx=tworounds' }); const x = await texts(p), L = 'wedding, two rounds of rain:';
+      console.log('   decision: ' + x.decision); console.log('   lead: ' + x.lead.slice(0, 300));
+      check(x.decision.indexOf('Outdoor ceremony') < 0 && /Vendor setup/.test(x.decision), `${L} the headline names a slot a round reaches, never the dry Outdoor ceremony (${x.decision})`);
+      check(/1–3 PM and 7–9 PM/.test(x.lead) && !/1–9 PM|3–7 PM/.test(x.decision + ' ' + x.lead), `${L} the lead gives the two windows, never one 1–9 PM span (${x.lead.slice(0, 160)})`);
+      check(!errors.length, `${L} no page errors ${errors.join('; ')}`); await ctx.close(); }
+    { const { ctx, p, errors } = await open(browser, srv, { fixture: 'event-slots-data.js', query: link('Wedding', WEDDING) + '&wx=rainmiss' }); const x = await texts(p), L = 'wedding, missing hour between rounds:';
+      console.log('   decision: ' + x.decision); console.log('   lead: ' + x.lead.slice(0, 300));
+      check(/1–3 PM and 4–6 PM/.test(x.lead) && !/1–6 PM/.test(x.decision + ' ' + x.lead) && !/\bdry\b/i.test(x.decision + ' ' + x.lead + ' ' + x.keys),
+        `${L} the rounds stay separate and the missing hour is never called dry (${x.lead.slice(0, 160)})`);
       check(!errors.length, `${L} no page errors ${errors.join('; ')}`); await ctx.close(); }
 
     /* ---- overlapping slots: an hour both slots share is counted once ---- */

@@ -7,6 +7,8 @@
      evening   rain 6–9 PM tomorrow (the single-window Reception)
      tworounds two rounds of rain tomorrow, 1–3 PM and 7–9 PM (hours labelled 2, 3, 8 and 9 PM), dry 3–7 PM in between:
                the Outdoor ceremony falls in the dry gap
+     rainmiss  rain 1–3 PM and 4–6 PM tomorrow (labelled 2, 3, 5 and 6 PM) with no guidance at all for 3–4 PM (labelled
+               4 PM): the hour between the rounds is missing, never dry
      night     gusty after 10 PM tomorrow into the early morning (the overnight event)
      festival  a shower Saturday 2–4 PM; the guidance ends Saturday night, so a Sunday slot has none yet
      dry       quiet throughout
@@ -29,13 +31,15 @@
     if (wx === "gap" && tm && hr === 16) { pop = 65; qpf = 0.12; }
     if (wx === "evening" && tm && hr >= 19 && hr <= 21) { pop = 65; qpf = 0.08; }
     if (wx === "tworounds" && tm && (hr === 14 || hr === 15 || hr === 20 || hr === 21)) { pop = 70; qpf = 0.1; }
+    if (wx === "rainmiss" && tm && (hr === 14 || hr === 15 || hr === 17 || hr === 18)) { pop = 70; qpf = 0.1; }
+    const gone = wx === "rainmiss" && tm && hr === 16; // every value missing for this hour, as when no model delivered it
     if (wx === "night" && ((tm && hr >= 22) || (nx && hr <= 2))) gust = 31;
     if (wx === "sunny-wind" && tm && hr >= 16 && hr <= 19) gust = 31;
     if (wx === "festival" && local(m).slice(0, 10) === local(t0 + 78 * H).slice(0, 10) && hr >= 14 && hr <= 15) { pop = 60; qpf = 0.1; }
     const noQ = wx === "norain" && tm && hr === 17, noP = wx === "norain" && tm && (hr === 16 || hr === 17);
     if (noQ) qpf = null; if (noP) pop = null;
     const v = { temperature_2m: temp, apparent_temperature: temp - 2, precipitation_probability: pop, precipitation: qpf, wind_speed_10m: 8, wind_gusts_10m: gust, snowfall: 0 };
-    Object.keys(h).forEach((k) => h[k].push(v[k]));
+    Object.keys(h).forEach((k) => h[k].push(gone ? null : v[k]));
   });
   const ids = ["gfs_seamless", "ecmwf_ifs025", "ncep_nbm_conus", "gfs_hrrr"], models = Object.fromEntries(ids.map((id) => [id, { h, d: {} }]));
   const B = { ms, times: ms.map(local), tz, models, viewedAt: now };
