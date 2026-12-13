@@ -41,20 +41,35 @@ async function shot(p,name){await p.locator('#scBody').scrollIntoViewIfNeeded();
 (async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));
   const browser=await chromium.launch(),desk={viewport:{width:1280,height:900},deviceScaleFactor:2},files=[];
   const index=JSON.parse(fs.readFileSync(path.join(root,'assets/severe-conus-six/index.json')));
+  // The six-product feed may carry one current case (from the daily research shadow) beside the 2024 replays.
+  const replays=index.cases.filter(c=>c.kind!=='current'),cur6=index.cases.find(c=>c.kind==='current'),
+    live=!!cur6&&!Object.values(cur6.products).every(x=>Date.parse(x.valid_end)<Date.now()),
+    CUR=JSON.parse(fs.readFileSync(path.join(root,'assets/severe-conus/index.json'))).cases.find(c=>c.kind==='current').id;
   try{
     // 1. Default (unchanged): the active Day 2 wind replay with its 776 storm reports.
     let {p,ctx,errs}=await page(browser,desk);
+    if(live){await p.waitForFunction(()=>window.SevereConusPreview.state().case!=null,null,{timeout:60000});
+      ok((await S(p)).case===cur6.id,'a live current six-product case opens first');await choose(p,{caseId:'replay-2024-05-25',day:2,hazard:'wind'});}
     await p.waitForFunction(()=>window.SevereConusPreview.state().reports!=null,null,{timeout:60000});
-    let s=await S(p);ok(s.case==='replay-2024-05-25'&&s.day===2&&s.hazard==='wind'&&s.product==='replay','default case is the Day 2 wind active replay');
+    let s=await S(p);ok(s.case==='replay-2024-05-25'&&s.day===2&&s.hazard==='wind'&&s.product==='replay',(live?'after the current case, ':'default case is ')+'the Day 2 wind active replay');
     ok(s.reports===776,'existing replay still loads its 776 storm reports');
     ok(/^REPLAY · Day 2 damaging wind/.test(await p.textContent('#scProductState')),'state line says REPLAY');
     const opts=await p.$$eval('#scCase option',o=>o.map(x=>x.value));
-    ok(index.cases.every(c=>opts.includes(c.id))&&opts.includes('current-2026-12-11')&&opts.length===4+index.cases.length,'case picker lists the 4 Day 2 wind cases and the 3 six-product replays');
+    ok(index.cases.every(c=>opts.includes(c.id))&&opts.includes(CUR)&&opts.length===4+index.cases.length,'case picker lists the 4 Day 2 wind cases and the 3 six-product replays');
     // Day 2 wind replay: other products are UNAVAILABLE for it.
     await choose(p,{day:1});s=await S(p);ok(s.product==='unavailable'&&await p.isVisible('#scUnavailable'),'Day 2 wind replay: Day 1 wind is unavailable');
     await choose(p,{day:2});
     // 2. Every six-product case x product: REPLAY, prebuilt contours, a value file of the right identity.
-    for(const c of index.cases)for(const day of [1,2])for(const hazard of ['tornado','wind','hail']){
+    if(cur6)for(const day of [1,2])for(const hazard of ['tornado','wind','hail']){
+      const pr=cur6.products['day'+day+'-'+hazard],name='Day '+day+' '+{tornado:'tornado',wind:'damaging wind',hail:'severe hail'}[hazard];
+      await choose(p,{caseId:cur6.id,day,hazard});
+      if(pr.status==='missing'){s=await S(p);ok(s.product==='unavailable'&&await p.isVisible('#scUnavailable')&&(await p.textContent('#scProductState')).includes(pr.reason),cur6.id+' '+name+': UNAVAILABLE with its reason');continue;}
+      await shaded(p);s=await S(p);const ended=Date.parse(pr.valid_end)<Date.now();
+      ok(s.product===(ended?'stale':'current')&&(await p.textContent('#scProductState')).startsWith((ended?'STALE · ':'SAVED FORECAST · ')+name),cur6.id+' '+name+': '+(ended?'STALE (window ended)':'SAVED FORECAST'));
+      ok(await p.evaluate(()=>window.SevereConusPreview.contourSource())==='prebuilt',cur6.id+' '+name+': prebuilt contours');
+      ok(/HRRR .* run \(f\d\d–\d\d\) · Day \d/.test(await p.textContent('#scCycle'))&&/HRRR only/.test(await p.textContent('#scCycle')),cur6.id+' '+name+': cycle line names the HRRR run');
+    }
+    for(const c of replays)for(const day of [1,2])for(const hazard of ['tornado','wind','hail']){
       await choose(p,{caseId:c.id,day,hazard});await shaded(p);s=await S(p);
       ok(s.product==='replay',c.id+' day'+day+' '+hazard+': REPLAY');
       ok(await p.evaluate(()=>window.SevereConusPreview.contourSource())==='prebuilt',c.id+' day'+day+' '+hazard+': prebuilt contours');
@@ -75,12 +90,12 @@ async function shot(p,name){await p.locator('#scBody').scrollIntoViewIfNeeded();
     await choose(p,{day:1,hazard:'hail'});await shaded(p);files.push(await shot(p,'six-may15-day1-hail-desktop.png'));
     // 3. Saved forecast: Day 2 wind only; the other five products are UNAVAILABLE.
     for(const day of [1,2])for(const hazard of ['tornado','wind','hail']){
-      await choose(p,{caseId:'current-2026-12-11',day,hazard});s=await S(p);
+      await choose(p,{caseId:CUR,day,hazard});s=await S(p);
       const want=day===2&&hazard==='wind'?['current','stale']:['unavailable'];
       ok(want.includes(s.product),'saved forecast day'+day+' '+hazard+': '+want.join('/'));
       ok(await p.isVisible('#scUnavailable')===(s.product==='unavailable'),'unavailable panel matches the state');
     }
-    await choose(p,{caseId:'current-2026-12-11',day:1,hazard:'hail'});
+    await choose(p,{caseId:CUR,day:1,hazard:'hail'});
     ok(/^UNAVAILABLE · Day 1 severe hail has no data for this case/.test(await p.textContent('#scProductState')),'unavailable state is spelled out');
     ok(/not a zero-risk result/.test(await p.textContent('#scUnavailable p')),'unavailable panel does not read as zero risk');
     files.push(await shot(p,'six-current-day1-hail-unavailable-desktop.png'));

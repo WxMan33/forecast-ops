@@ -11,7 +11,7 @@ const ctx={display,sixDisplay,sixModelSha256:six.model.sha256,now:Date.parse('20
 // ---- state logic ----
 ok(P.key(1,'tornado')==='day1-tornado'&&P.productName(2,'hail')==='Day 2 severe hail','product keys and names');
 const cur=legacy.cases.find(c=>c.kind==='current'),rep=legacy.cases.find(c=>c.id==='replay-2024-05-25');
-for(const c of six.cases)for(const d of P.DAYS)for(const h of P.HAZARDS){const s=P.productState(c,d,h,ctx);
+for(const c of six.cases.filter(c=>c.kind!=='current'))for(const d of P.DAYS)for(const h of P.HAZARDS){const s=P.productState(c,d,h,ctx);
   ok(s.state==='replay'&&s.text.startsWith('REPLAY · '+P.productName(d,h))&&/not a forecast/.test(s.text),c.id+' '+d+h+' is REPLAY');}
 for(const d of P.DAYS)for(const h of P.HAZARDS){const s=P.productState(cur,d,h,ctx),w=d===2&&h==='wind';
   ok(s.state===(w?'current':'unavailable'),'saved forecast '+d+h+': '+s.state);
@@ -29,7 +29,7 @@ ok(P.productState(c15,1,'tornado',{...ctx,sixModelSha256:'f'.repeat(64)}).reason
 const missing={...c15,products:{...c15.products}};delete missing.products['day1-hail'];ok(P.productState(missing,1,'hail',ctx).state==='unavailable','a six-product case missing a product shows UNAVAILABLE');
 ok(new Set(['replay','current','unavailable','stale'].map(k=>({replay:P.productState(c15,1,'wind',ctx),current:P.productState(cur,2,'wind',ctx),unavailable:P.productState(cur,1,'hail',ctx),stale:P.productState(c15,1,'tornado',{...ctx,sixDisplay:tampered})})[k].text.split(' · ')[0])).size===4,'each state has its own leading word (not color only)');
 ok(P.reportNote(c15)&&/not included/.test(P.reportNote(c15))&&/does not mean no storms were reported/.test(P.reportNote(c15))&&P.reportNote(rep)===null,'reports-not-included wording');
-ok(P.cases(legacy,six).length===legacy.cases.length+3&&P.cases(legacy,null).length===legacy.cases.length,'case list: published cases first, six-product replays appended');
+ok(P.cases(legacy,six).length===legacy.cases.length+six.cases.length&&P.cases(legacy,null).length===legacy.cases.length,'case list: current six-product cases, then published cases, then six-product replays');
 ok(P.caseLabel(cur,ctx.now)===P.caseLabel(cur,ctx.now)&&P.caseLabel(rep)==='REPLAY · '+rep.label,'Day 2 wind case labels unchanged');
 
 // ---- current six-product case (in memory: the 2024-05-15 product files re-labelled with 2026 windows) ----
@@ -47,7 +47,7 @@ ok(P.caseLabel(cur,ctx.now)===P.caseLabel(cur,ctx.now)&&P.caseLabel(rep)==='REPL
  ok(P.productState(cur6,1,'wind',nextDay).state==='stale'&&P.productState(cur6,1,'wind',nextDay).reasons.join()==='expired'&&P.productState(cur6,2,'wind',nextDay).state==='current','per-product expiry: Day 1 ends a day before Day 2');
  ok(!P.allEnded(cur6,nextDay.now)&&P.allEnded(cur6,later.now)&&!P.allEnded(c15,later.now),'a current case has ended only when every product has');
  ok(P.caseLabel(cur6,afternoon.now)==='SAVED FORECAST · '+cur6.label&&P.caseLabel(cur6,later.now)==='SAVED FORECAST · EXPIRED · '+cur6.label,'current case label, EXPIRED once all products ended');
- const list=P.cases(legacy,{...six,cases:[...six.cases,cur6]});
+ const list=P.cases(legacy,{...six,cases:[...six.cases.filter(c=>c.kind!=='current'),cur6]});
  ok(list[0].id==='cur6-2026-12-13'&&list.slice(1,1+legacy.cases.length).map(c=>c.id).join()===legacy.cases.map(c=>c.id).join()&&list.length===legacy.cases.length+4,'current products first, then the published cases unchanged, then the replays');
  ok(/not been verified/.test(P.reportNote(cur6)),'current case: no storm reports yet');
  ok(P.productState(cur6,1,'tornado',{...afternoon,sixDisplay})?.reasons.includes('geometry'),'a current product without prebuilt geometry is STALE, as for replays');}
@@ -60,12 +60,18 @@ ok(html.includes('id="scProductState"')&&html.indexOf('severe-conus-six-core.js'
 ok(/Storm reports are not included for these replays/.test(html),'about text says reports are not included');
 
 // ---- six-product feed ----
-ok(six.status==='research_replay'&&six.operational_forecast_eligible===false&&six.model.sha256===legacy.model.sha256,'six index is research-only, same frozen model');
+const replays=six.cases.filter(c=>c.kind==='replay'),currents=six.cases.filter(c=>c.kind==='current');
+ok(six.status===(currents.length?'research_current_and_replay':'research_replay')&&currents.length<=1&&six.operational_forecast_eligible===false&&six.model.sha256===legacy.model.sha256,'six index is research-only, same frozen model');
 ok(six.grid.file==='../severe-conus/grid.json'&&six.grid.sha256===legacy.grid.sha256&&sha(fs.readFileSync(path.join(root,'assets/severe-conus/grid.json')))===six.grid.sha256,'grid reference');
-ok(JSON.stringify(six.cases.map(c=>c.issue_date))==='["2024-04-15","2024-05-15","2024-06-15"]','three 2024 dates');
+ok(JSON.stringify(replays.map(c=>c.issue_date))==='["2024-04-15","2024-05-15","2024-06-15"]','three 2024 replay dates');
 const supported=read('assets/severe-conus/grid.json').supported.map(Boolean);let files=0,bytes=0;
-for(const c of six.cases){ok(Object.keys(c.products).length===6&&c.reports.status==='not_included','six products, reports not included: '+c.id);
-  for(const [k,p] of Object.entries(c.products)){const b=fs.readFileSync(path.join(root,'assets/severe-conus-six',p.file));files++;bytes+=b.length;
+let drawn=0;
+for(const c of six.cases){const cur=c.kind==='current';
+  ok(Object.keys(c.products).length===6&&c.reports.status===(cur?'not_verified':'not_included'),'six products, reports '+(cur?'not verified':'not included')+': '+c.id);
+  if(cur)ok(c.issue_date>='2026-'&&c.id==='cur6-'+c.issue_date&&!isNaN(Date.parse(c.generated_at)),'current case identity '+c.id);
+  for(const [k,p] of Object.entries(c.products)){
+    if(cur&&p.status==='missing'){ok(p.reason&&!p.file&&!sixDisplay.products[c.id+':'+k],'missing product has a reason, no file and no geometry '+c.id+':'+k);continue;}
+    drawn++;const b=fs.readFileSync(path.join(root,'assets/severe-conus-six',p.file));files++;bytes+=b.length;
     ok(sha(b)===p.sha256,'product sha256 '+p.file);const d=JSON.parse(b),v=d.probabilities[p.hazard];
     ok(d.case_id===c.id&&d.product===k&&d.day===p.day&&d.hazard===p.hazard&&d.operational_forecast_eligible===false,'product identity '+p.file);
     ok(v.length===supported.length&&v.every((x,i)=>(x===null)===!supported[i]&&(x===null||(x>=0&&x<=1))),'values null exactly where unsupported, in [0,1] '+p.file);
@@ -76,7 +82,7 @@ for(const c of six.cases){ok(Object.keys(c.products).length===6&&c.reports.statu
     if(process.env.CONUS_SIX_SOURCE){const src=JSON.parse(fs.readFileSync(path.join(process.env.CONUS_SIX_SOURCE,c.source.file)));
       ok(sha(fs.readFileSync(path.join(process.env.CONUS_SIX_SOURCE,c.source.file)))===c.source.sha256,'source sha256 '+c.source.file);
       ok(JSON.stringify(src.windows.find(w=>w.day===p.day).probabilities[p.hazard])===JSON.stringify(v),'values equal the export '+p.file);}}}
-ok(files===18&&Object.keys(sixDisplay.products).length===18,'18 product files and 18 display files');
+ok(files===drawn&&Object.keys(sixDisplay.products).length===drawn&&replays.every(c=>Object.values(c.products).every(p=>p.file)),drawn+' product files and display files (18 replay + '+(drawn-18)+' current)');
 
 // ---- published Day 2 wind feed unchanged against a base commit (pre-push check) ----
 /* CONUS_SIX_FEED_BASE=<commit> (e.g. the preview branch tip before this change) requires the published feed to be byte-identical
