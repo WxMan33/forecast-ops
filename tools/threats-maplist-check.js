@@ -11,8 +11,10 @@ const { chromium, devices } = require("playwright");
 const fs = require("fs"), path = require("path");
 const args = process.argv.slice(2), flags = args.filter((a) => a.startsWith("--")), pos = args.filter((a) => !a.startsWith("--"));
 const HOST = (pos[0] || "").replace(/\/$/, ""), REC = pos[1] && path.resolve(pos[1]), OUT = path.resolve(pos[2] || "docs/threats/maplist-check"), BEFORE = flags.includes("--before");
+let FAKE = 0; // the page's fixed clock, for the upstream time a hosted /api/nws proxy answer carries
+const EXTRA_QS = ((flags.find((f) => f.startsWith("--qs=")) || "").slice(5)); // e.g. --qs=nws=direct on a hosted preview, so its NWS calls reach the fixture
 const ONLY = ((flags.find((f) => f.startsWith("--only=")) || "").slice(7) || "").split(",").filter(Boolean);
-if (!HOST || !REC) { console.error("usage: node tools/threats-maplist-check.js http://host <recordingDir> [outDir] [--before] [--only=a,b]"); process.exit(2); }
+if (!HOST || !REC) { console.error("usage: node tools/threats-maplist-check.js http://host <recordingDir> [outDir] [--before] [--only=a,b] [--qs=key=value]"); process.exit(2); }
 const PAGE = /\.(dev|app|com)$/.test(new URL(HOST).hostname) ? "" : ".html";
 const REC_INDEX = JSON.parse(fs.readFileSync(path.join(REC, "index.json"), "utf8")), AT = Date.parse(REC_INDEX.at) + 2 * 60e3, H = 3600e3;
 fs.mkdirSync(OUT, { recursive: true });
@@ -50,19 +52,20 @@ let pass = 0, fails = 0;
 const check = (name, ok, detail) => { ok ? pass++ : fails++; console.log((ok ? "PASS " : "FAIL ") + name + (ok ? "" : " :: " + JSON.stringify(detail).slice(0, 700))); };
 async function open(b, run) {
   const ctx = await b.newContext(run.dev === "phone" ? { ...devices["iPhone 13"] } : { viewport: run.vp || { width: 1440, height: 900 }, deviceScaleFactor: run.dpr || 1 }), p = await ctx.newPage(), errs = [];
-  await p.clock.setFixedTime(new Date(AT));
+  FAKE = AT; await p.clock.setFixedTime(new Date(FAKE));
   p.on("pageerror", (e) => errs.push(e.message.slice(0, 200)));
   const host = new URL(HOST).host;
   await p.route(/.*/, (r) => { const url = r.request().url(), u = new URL(url);
-    if (u.host === host || u.protocol === "data:" || /basemaps|openfreemap|cartocdn|fonts\.g/.test(u.host)) return r.continue();
+    /* NWS alerts, direct or through a hosted preview's same-origin /api/nws proxy, are the TEST REPLAY fixture */
     if (/\/alerts\/active/.test(u.pathname)) {
       if (FEED === "failed") return r.abort("failed");
       const pt = u.searchParams.get("point");
-      return r.fulfill({ status: 200, headers: { "content-type": "application/geo+json", ...CORS }, body: JSON.stringify(alertsBody(pt ? pt.split(",").map(Number).reverse() : null)) }); }
+      return r.fulfill({ status: 200, headers: { "content-type": "application/geo+json", ...CORS, ...(u.pathname.startsWith("/api/nws/") ? { "X-Upstream-Fetched-At": new Date(FAKE).toISOString() } : {}) }, body: JSON.stringify(alertsBody(pt ? pt.split(",").map(Number).reverse() : null)) }); }
+    if (u.host === host || u.protocol === "data:" || /basemaps|openfreemap|cartocdn|fonts\.g/.test(u.host)) return r.continue();
     const rec = REC_INDEX.responses[url];
     if (rec) return r.fulfill({ status: rec.status, headers: { "content-type": rec.type || "application/octet-stream", ...CORS }, body: fs.readFileSync(path.join(REC, "bodies", rec.k)) });
     return r.fulfill({ status: 404, headers: CORS, body: "not in the recording" }); });
-  const qs = `lat=${V.lat}&lon=${V.lon}&name=${encodeURIComponent(V.name)}&view=active`;
+  const qs = `lat=${V.lat}&lon=${V.lon}&name=${encodeURIComponent(V.name)}&view=active` + (EXTRA_QS ? "&" + EXTRA_QS : "");
   let f = p;
   if (run.layout === "overview") {
     await p.goto(`${HOST}/index${PAGE}?${qs}`, { waitUntil: "domcontentloaded", timeout: 60000 }); await p.locator("#txFrame").first().scrollIntoViewIfNeeded().catch(() => {});
@@ -156,13 +159,13 @@ async function desktop(b) {
   /* feed change: NWS ends the High Surf Advisory, then a fresh empty feed, then a failed feed */
   const cam = () => f.evaluate(() => { const m = window.__threats.map, c = m.getCenter(); return [+c.lng.toFixed(2), +c.lat.toFixed(2), +m.getZoom().toFixed(1)]; });
   const cam0 = await cam();
-  await p.clock.setFixedTime(new Date(AT + 90e3)); // the next minute's check (with the clock fixed, a product ended "now" is not yet past)
+  FAKE = AT + 90e3; await p.clock.setFixedTime(new Date(FAKE)); // the next minute's check (with the clock fixed, a product ended "now" is not yet past)
   FEED = "no-surf"; await f.evaluate(() => window.ThreatsLive.refresh()); await f.waitForTimeout(1500); console.log("  camera before/after the feed update", JSON.stringify(cam0), JSON.stringify(await cam())); await jump(f, GULF); s = await state(f);
   check("desktop: feed update (High Surf dropped): list and chip follow", !ids(s).includes("su-mob") && s.chipN === 4, { ids: ids(s), chip: s.chip });
-  await p.clock.setFixedTime(new Date(AT + 180e3));
+  FAKE = AT + 180e3; await p.clock.setFixedTime(new Date(FAKE));
   FEED = "empty"; await f.evaluate(() => window.ThreatsLive.refresh()); await f.waitForTimeout(1500); s = await state(f);
   check("desktop: fresh empty feed: 'none drawn', never stale wording", s.rows.length === 0 && s.empty === "fresh" && s.chipN === 0, { empty: s.empty, t: s.emptyText, st: s.alertsState });
-  await p.clock.setFixedTime(new Date(AT + 270e3));
+  FAKE = AT + 270e3; await p.clock.setFixedTime(new Date(FAKE));
   FEED = "all"; await f.evaluate(() => window.ThreatsLive.refresh()); await f.waitForTimeout(1500);
   /* resize: a narrower window, then back */
   await p.setViewportSize({ width: 1024, height: 760 }); await f.waitForTimeout(1200); s = await state(f);
@@ -195,12 +198,23 @@ async function phone(b) {
   await shot(p, "phone-1-gulf");
   await f.locator("[data-maplist-chip]").tap(); await f.waitForTimeout(800); s = await state(f);
   check("phone: tap opens the list in the sheet", s.list === "map" && s.rows.length >= 4, { list: s.list, rows: ids(s) });
+  /* both overlapping advisories, by name, in the phone sheet and in a phone tap on the overlap (heads-up#76 7666376705) */
+  check("phone: the list sheet names both Wind Advisory and High Surf Advisory, each with its row", /Wind Advisory/.test(s.panel) && /High Surf Advisory/.test(s.panel) && ids(s).includes("wi-mob") && ids(s).includes("su-mob"), s.panel.slice(0, 600));
   const wide = await f.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
   check("phone: no horizontal scroll", wide, null);
   await shot(p, "phone-2-list");
+  await f.evaluate(() => { const h = document.querySelector("[data-maprow][data-id*=\".SU.Y.\"]") || document.querySelector("[data-maplist-h]"); if (h) h.scrollIntoView({ block: "center" }); }); await f.waitForTimeout(500); await shot(p, "phone-2b-list-scrolled");
   await f.locator(`[data-maprow][data-id="${RID("su-mob")}"]`).tap(); await f.waitForTimeout(900); s = await state(f);
   check("phone: tap High Surf: its detail, its outline", TID(s.sel) === "su-mob" && s.hl.map(TID).join() === "su-mob", { sel: s.sel, hl: s.hl });
   await shot(p, "phone-3-selected");
+  await f.locator("[data-back]").first().tap(); await f.waitForTimeout(600);
+  await f.evaluate(() => { window.scrollTo(0, 0); document.querySelectorAll("*").forEach((e) => { if (e.scrollTop) e.scrollTop = 0; }); }); await f.waitForTimeout(400);
+  await f.evaluate(() => { const m = window.__threats.map; m.jumpTo({ center: [-86.4, 30.0], zoom: 7.2 }); }); await f.waitForTimeout(1500);
+  const tq = await f.evaluate(() => { const m = window.__threats.map, q = m.project([-86.4, 30.41]); const r = m.getCanvas().getBoundingClientRect(); return { x: r.left + q.x, y: r.top + q.y }; });
+  await p.touchscreen.tap(tq.x, tq.y); await f.waitForTimeout(900); s = await state(f);
+  check("phone: a tap on the overlap lists Wind Advisory and High Surf Advisory in the sheet", /At this spot/i.test(s.panel) && /Wind Advisory/.test(s.panel) && /High Surf Advisory/.test(s.panel), s.panel.slice(0, 500));
+  await shot(p, "phone-4-overlap-tap");
+  await f.evaluate(() => { const b = document.getElementById("txPanelBody"), el = [...b.querySelectorAll("*")].find((x) => x.children.length === 0 && /At this spot/i.test(x.textContent)); if (el) el.scrollIntoView({ block: "start" }); }); await f.waitForTimeout(500); await shot(p, "phone-4b-overlap-scrolled");
   check("phone: no page errors", errs.length === 0, errs);
   await ctx.close();
 }
