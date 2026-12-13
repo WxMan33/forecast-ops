@@ -176,6 +176,19 @@ async function phone(b) {
   same("phone CVG", L);
   check("phone: Legend open and fits the screen", L.open && L.rect.w <= 390 && L.rect.h > 40, L.rect);
   await shot(p, "phone-1-legend");
+  /* open by a tap on its toggle: above the chips, not over them; no row lit without a touch; scrolls; a map touch closes it */
+  await f.evaluate(() => { document.getElementById("txLegend").open = false; }); await settle(f, 300);
+  await f.locator("#txLegend summary").tap(); await settle(f, 600);
+  const geo = await f.evaluate(() => { const d = document.getElementById("txLegend"), r = d.getBoundingClientRect(), c = [...document.querySelectorAll("#txChips > *")].map((x) => x.getBoundingClientRect()), b = document.getElementById("txLegendBody");
+    const over = c.some((q) => !(q.right <= r.left || q.left >= r.right || q.bottom <= r.top || q.top >= r.bottom));
+    return { open: d.open, over, chips: c.length, lit: [...b.querySelectorAll("[data-lg-event]")].filter((x) => getComputedStyle(x).boxShadow !== "none" || getComputedStyle(x).backgroundColor !== "rgba(0, 0, 0, 0)").map((x) => x.dataset.lgEvent), hoverEvent: window.__threats.S.hoverEvent || null, overflow: getComputedStyle(d).overflowY }; });
+  check("phone: the open Legend sits above the map chips, not over them", geo.open && geo.chips > 0 && !geo.over, geo);
+  check("phone: no Legend row highlighted or outlined without a touch", geo.lit.length === 0 && !geo.hoverEvent, geo);
+  check("phone: the Legend scrolls when its rows are taller than it", geo.overflow === "auto", geo);
+  await shot(p, "phone-1b-legend-above-chips");
+  await p.touchscreen.tap(60, 200); await settle(f, 600);
+  check("phone: touching the map closes the Legend", !(await f.evaluate(() => document.getElementById("txLegend").open)), null);
+  await f.evaluate(() => { document.getElementById("txLegend").open = true; }); await settle(f, 400);
   /* touch: the full name is in the row itself; a tap on Wind Advisory opens it */
   const full = await f.evaluate(() => { const r = document.querySelector('[data-lg-event="Winter Weather Advisory"]'); const s = r.getBoundingClientRect(); return { text: r.innerText, w: s.width, h: s.height, clipped: r.scrollWidth > r.clientWidth + 1 }; });
   check("phone: Winter Weather Advisory row shows the full name, unclipped, at a touch size", /Winter Weather Advisory/.test(full.text) && !full.clipped && full.h >= 28, full);

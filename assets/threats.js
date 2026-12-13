@@ -774,6 +774,7 @@
         paint: { "text-color": ["get", "tc"], "text-halo-color": ["get", "hc"], "text-halo-width": 2.4 } });
       L({ id: "cnty-labels", type: "symbol", source: "cnty-labels", minzoom: 7.5, layout: { "text-field": ["get", "n"], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 7.5, 10, 11, 12], "text-transform": "uppercase", "text-letter-spacing": 0.08, "text-max-width": 8, "symbol-sort-key": 1 }, paint: { "text-color": p.muted, "text-halo-color": p.halo, "text-halo-width": 1.4, "text-opacity": 0.85 } });
       if (carto) { for (const id of ["lakes", "states", "cities"]) map.setLayoutProperty(id, "visibility", "none"); baseLines(); orderOverBase(); }
+      map.getCanvasContainer().addEventListener("pointerdown", () => { if (phone() && $("txLegend").open) $("txLegend").open = false; }); // phone: touching the map closes the Legend
       map.on("moveend", ensureCounties); map.on("moveend", () => stage("labels", placeLabels)); map.on("moveend", ensureGauges); map.on("moveend", syncZoneArea); map.on("moveend", () => stage("alerts on this map", syncMapList)); map.on("resize", () => stage("alerts on this map", syncMapList)); // the street map has its own water, borders and places
       ready = true; drawAll();
     });
@@ -1693,6 +1694,7 @@
     return parts.join("");
   }
   function renderLegend() {
+    $("txLegend").style.setProperty("--chips-h", ($("txChips").offsetHeight || 0) + "px"); // phone: an open Legend sits above the chips
     const h = legendBody(); if (h === legendHtml) return; // unchanged: leave the rows (and keyboard focus) alone
     legendHtml = h; $("txLegendBody").innerHTML = h;
     const rx = $("rxChk"); if (rx) rx.addEventListener("change", () => { S.rx = rx.checked; drawAll(); });
@@ -1952,7 +1954,9 @@
   /* Legend rows: hover or focus outlines that type on the map (above anything on top of it); select one to read it, or a
      type with several areas to open it in "Alerts on this map" */
   const lgHover = (e) => { const r = e.target.closest("[data-lg-event]"), ev = r ? r.dataset.lgEvent : null; if (ev !== S.hoverEvent) { S.hoverEvent = ev; stage("map", drawMap); } };
-  $("txLegendBody").addEventListener("mouseover", lgHover); $("txLegendBody").addEventListener("focusin", lgHover);
+  const canHover = matchMedia("(hover: hover)"); // a touch screen's emulated hover would stick on the row under the finger
+  $("txLegendBody").addEventListener("mouseover", (e) => { if (canHover.matches) lgHover(e); });
+  $("txLegendBody").addEventListener("focusin", (e) => { if (e.target.matches(":focus-visible")) lgHover(e); });
   $("txLegendBody").addEventListener("mouseleave", () => { if (S.hoverEvent) { S.hoverEvent = null; stage("map", drawMap); } });
   $("txLegendBody").addEventListener("focusout", (e) => { if (S.hoverEvent && !$("txLegendBody").contains(e.relatedTarget)) { S.hoverEvent = null; stage("map", drawMap); } });
   $("txLegendBody").addEventListener("click", (e) => {
@@ -2205,6 +2209,7 @@
   } catch (e) { /* no URL state */ }
   renderBar();
   if (!phone()) $("txLegend").open = false; // desktop: legend starts collapsed so it never covers the map
+  $("txLegend").addEventListener("toggle", () => $("txLegend").style.setProperty("--chips-h", ($("txChips").offsetHeight || 0) + "px"));
   load(); measure(); stage("top bar", renderTop); stage("panel", renderPanel);
   stage("layer feeds", syncFeeds); // live: only the selected layers' feeds (none on a fresh visit)
   // live: redraw on every feed update, and every 30 s so countdowns, expirations and staleness stay true

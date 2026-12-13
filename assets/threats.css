@@ -239,6 +239,7 @@
   .tx-pstate { padding: 4px 12px; font-size: 11.5px; }
   .tx-valid { font-size: 12px; }
   .tx-legend { top: auto; right: 8px; bottom: calc(var(--sheet-h, 64px) + 8px); max-height: 40%; }
+  .tx-legend[open] { bottom: calc(var(--sheet-h, 64px) + 14px + var(--chips-h, 0px)); max-height: calc(40% - var(--chips-h, 0px)); } /* open: above the map chips, never over them */
   .tx-mapchips { left: 8px; bottom: calc(var(--sheet-h, 64px) + 8px); max-width: calc(100% - 130px); }
   .tx-mapwrap .maplibregl-ctrl-top-right { display: none; }
   .tx-mapwrap .maplibregl-ctrl-bottom-left { display: none; }
@@ -441,7 +442,8 @@
 }
 /* Legend: one row per NWS alert type drawn in view (heads-up#76 7678033459); a row is a button: hover outlines that type */
 .lg-alert { display: flex; width: 100%; align-items: center; gap: 6px; padding: 2px 4px; margin: 0 -4px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; line-height: 1.35; min-height: 28px; }
-.lg-alert:hover, .lg-alert:focus-visible { background: color-mix(in srgb, var(--tx-c) 16%, transparent); outline: none; box-shadow: inset 3px 0 0 var(--tx-c); }
+.lg-alert:focus-visible { background: color-mix(in srgb, var(--tx-c) 16%, transparent); outline: none; box-shadow: inset 3px 0 0 var(--tx-c); }
+@media (hover: hover) { .lg-alert:hover { background: color-mix(in srgb, var(--tx-c) 16%, transparent); box-shadow: inset 3px 0 0 var(--tx-c); } } /* touch: no sticky hover */
 .lg-alert small { color: var(--muted); font-size: 11px; }
 .lg-alert .lg-at { color: inherit; font-weight: 700; }
 .lg-code1 { flex: none; font: 800 10.5px var(--font-body); letter-spacing: .04em; border-radius: 3px; padding: 1px 4px; }
