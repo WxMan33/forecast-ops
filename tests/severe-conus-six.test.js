@@ -32,6 +32,26 @@ ok(P.reportNote(c15)&&/not included/.test(P.reportNote(c15))&&/does not mean no 
 ok(P.cases(legacy,six).length===legacy.cases.length+3&&P.cases(legacy,null).length===legacy.cases.length,'case list: published cases first, six-product replays appended');
 ok(P.caseLabel(cur,ctx.now)===P.caseLabel(cur,ctx.now)&&P.caseLabel(rep)==='REPLAY · '+rep.label,'Day 2 wind case labels unchanged');
 
+// ---- current six-product case (in memory: the 2024-05-15 product files re-labelled with 2026 windows) ----
+{const W={1:['2026-12-13T06:00:00+00:00','2026-12-13T12:00:00+00:00','2026-12-14T12:00:00+00:00'],2:['2026-12-13T12:00:00+00:00','2026-12-14T12:00:00+00:00','2026-12-15T12:00:00+00:00']};
+ const cur6={...c15,id:'cur6-2026-12-13',kind:'current',label:'Current run · Dec 13, 2026 (Day 1 and Day 2)',generated_at:'2026-12-13T15:30:00Z',products:{}},dsp={...sixDisplay,products:{...sixDisplay.products}};
+ for(const [k,p] of Object.entries(c15.products)){const [i,s0,e0]=W[p.day];cur6.products[k]={...p,status:'ok',model_init_time:i,valid_start:s0,valid_end:e0,inputs_listed:'2026-12-13T13:51:11.000Z'};dsp.products['cur6-2026-12-13:'+k]=sixDisplay.products['six-2024-05-15:'+k];}
+ cur6.products['day1-hail']={status:'missing',reason:'1 of 50 HRRR objects not listed on S3',day:1,hazard:'hail',model_init_time:W[1][0],valid_start:W[1][1],valid_end:W[1][2]};
+ const at=t=>({...ctx,sixDisplay:dsp,now:Date.parse(t)}),afternoon=at('2026-12-13T16:00:00Z'),nextDay=at('2026-12-14T13:00:00Z'),later=at('2026-12-15T13:00:00Z');
+ let s=P.productState(cur6,1,'tornado',afternoon);
+ ok(s.state==='current'&&s.text.startsWith('SAVED FORECAST · Day 1 tornado research run from the HRRR Dec 13 06Z cycle, valid Dec 13 12Z – Dec 14 12Z.')&&/HRRR only \(no RRFS or blend\)/.test(s.text)&&/Not an official forecast/.test(s.text),'current Day 1 product names its cycle and valid window: '+s.text);
+ ok(/HRRR Dec 13 12Z cycle, valid Dec 14 12Z – Dec 15 12Z/.test(P.productState(cur6,2,'hail',afternoon).text),'current Day 2 product names the 12Z cycle');
+ s=P.productState(cur6,1,'hail',afternoon);
+ ok(s.state==='unavailable'&&s.reasons.join()==='missing'&&s.text==='UNAVAILABLE · Day 1 severe hail: 1 of 50 HRRR objects not listed on S3. No other cycle or model is substituted. Nothing is shaded; this is not a zero-risk result.','an explicit missing product says why and that nothing is substituted');
+ ok(P.product(cur6,1,'hail')===null&&P.missing(cur6,1,'hail').reason.startsWith('1 of 50')&&P.missing(cur6,1,'wind')===null,'missing entries are never drawn');
+ ok(P.productState(cur6,1,'wind',nextDay).state==='stale'&&P.productState(cur6,1,'wind',nextDay).reasons.join()==='expired'&&P.productState(cur6,2,'wind',nextDay).state==='current','per-product expiry: Day 1 ends a day before Day 2');
+ ok(!P.allEnded(cur6,nextDay.now)&&P.allEnded(cur6,later.now)&&!P.allEnded(c15,later.now),'a current case has ended only when every product has');
+ ok(P.caseLabel(cur6,afternoon.now)==='SAVED FORECAST · '+cur6.label&&P.caseLabel(cur6,later.now)==='SAVED FORECAST · EXPIRED · '+cur6.label,'current case label, EXPIRED once all products ended');
+ const list=P.cases(legacy,{...six,cases:[...six.cases,cur6]});
+ ok(list[0].id==='cur6-2026-12-13'&&list.slice(1,1+legacy.cases.length).map(c=>c.id).join()===legacy.cases.map(c=>c.id).join()&&list.length===legacy.cases.length+4,'current products first, then the published cases unchanged, then the replays');
+ ok(/not been verified/.test(P.reportNote(cur6)),'current case: no storm reports yet');
+ ok(P.productState(cur6,1,'tornado',{...afternoon,sixDisplay})?.reasons.includes('geometry'),'a current product without prebuilt geometry is STALE, as for replays');}
+
 // ---- selectors in the page ----
 const html=fs.readFileSync(path.join(root,'severe.html'),'utf8');
 ok(/<select class="input" id="scDay"><option value="1">Day 1<\/option><option value="2" selected>Day 2<\/option><\/select>/.test(html),'Day 1 / Day 2 selector');

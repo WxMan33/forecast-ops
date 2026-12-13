@@ -72,6 +72,8 @@ def main_six():
            "land_sha256": sha((ROOT / "assets/severe-conus-land.json").read_bytes()), "products": {}}
     for case in index["cases"]:
         for key, prod in case["products"].items():
+            if prod.get("status") == "missing":  # explicit missing product: nothing to draw
+                continue
             pid = case["id"] + ":" + key
             blob, stats = build({"id": pid, "file": prod["file"], "sha256": prod["sha256"]}, SIX_FEED, prod["hazard"])
             (SIX_OUT / prod["file"]).write_bytes(blob)

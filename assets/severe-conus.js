@@ -140,10 +140,10 @@ async function init(){if(loaded)return;loaded=true;host.setAttribute('aria-busy'
  const g=await fetchJson(index.grid.file,index.grid.sha256);grid=g.coordinates;supported=g.supported.map(Boolean);if(grid.length!==index.coverage.samples||supported.length!==grid.length)throw Error('CONUS grid size mismatch');
  try{display=await fetch('assets/severe-conus-display/manifest.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null);}catch(e){display=null;}
  // Six-product replays are optional: if their index is missing or does not match this grid, the Day 2 wind viewer works as before.
- try{const s=await fetchJsonAt(SIX+'index.json');if(s.schema_version===1&&s.status==='research_replay'&&s.operational_forecast_eligible===false&&s.grid&&s.grid.sha256===index.grid.sha256&&Array.isArray(s.cases))six=s;}catch(e){six=null;}
+ try{const s=await fetchJsonAt(SIX+'index.json');if(s.schema_version===1&&(s.status==='research_replay'||s.status==='research_current_and_replay')&&s.operational_forecast_eligible===false&&s.grid&&s.grid.sha256===index.grid.sha256&&Array.isArray(s.cases))six=s;}catch(e){six=null;}
  if(six){try{sixDisplay=await fetch(SIXD+'manifest.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null);}catch(e){sixDisplay=null;}}
  $('scCase').innerHTML=P.cases(index,six).map(c=>'<option value="'+esc(c.id)+'">'+esc(caseLabel(c))+'</option>').join('');$('scCase').disabled=false;
- const replay=index.cases.find(c=>c.case_type==='active')||index.cases[0];$('scCase').value=replay.id;
+ const replay=index.cases.find(c=>c.case_type==='active')||index.cases[0],cur6=P.cases(index,six).find(c=>P.isSix(c)&&c.kind==='current'&&!P.allEnded(c));$('scCase').value=(cur6||replay).id; // a live current six-product case opens first
  benchmark();coverageNote();
  await createMap(lastView);await loadCase();
 }catch(e){loaded=false;status('CONUS research preview unavailable: '+e.message,true);}finally{host.setAttribute('aria-busy','false');}}
@@ -155,14 +155,20 @@ async function loadCase(){const c0=selectedCase();if(c0&&P.isSix(c0))return load
 }catch(e){if(seq!==request)return;status('Could not load this CONUS case: '+e.message+'. No probability is shown.',true);}}
 /* Six-product replay: one file per product, loaded when the case, day or hazard changes. */
 async function loadSix(c){const seq=++request,p=P.product(c,day,hazard),k=P.displayKey(c,day,hazard);values=null;reports=null;if(popup)popup.remove();
- active={...c,data:null};if(!p){meta();draw();status('UNAVAILABLE: '+P.productName(day,hazard)+' has no data for this case. No probability is shown.');return;}draw();
+ active={...c,data:null};if(!p){const m=P.missing(c,day,hazard);meta();draw();status('UNAVAILABLE: '+P.productName(day,hazard)+(m?': '+m.reason+'. No other cycle or model is substituted.':' has no data for this case.')+' No probability is shown.');return;}draw();
  try{if(!cache.has(k))cache.set(k,fetchJsonAt(SIX+p.file,p.sha256).catch(e=>{cache.delete(k);throw Error(/checksum/.test(e.message)?'CONUS preview file checksum changed; refresh':'CONUS preview data '+e.message);}));const d=await cache.get(k);if(seq!==request)return;
   const v=d.probabilities&&d.probabilities[hazard];if(!Array.isArray(v)||v.length!==grid.length||d.case_id!==c.id||d.product!==P.key(day,hazard)||Number(d.day)!==day||d.hazard!==hazard)throw Error('Product identity or size mismatch');
-  values=v;active={...c,data:d};meta();draw();restore();status('Replay of '+c.issue_date+' · '+P.productName(day,hazard)+' · research only, not a forecast · click the map to read a point.');
+  values=v;active={...c,data:d};meta();draw();restore();status((c.kind==='current'?'Saved research run for '+c.issue_date+' · '+P.productName(day,hazard)+' · HRRR only, not an official forecast':'Replay of '+c.issue_date+' · '+P.productName(day,hazard)+' · research only, not a forecast')+' · click the map to read a point.');
  }catch(e){if(seq!==request)return;status('Could not load this CONUS product: '+e.message+'. No probability is shown.',true);}}
 /* Day/hazard change: Day 2 wind feed cases keep their one loaded file; six-product replays load the product. */
 function refresh(){const c=selectedCase();if(c&&P.isSix(c)&&loaded)loadSix(c);else draw();}
-function sixMeta(){const c=active,d=c.data,p=P.product(c,day,hazard)||{};const w=d||p;
+function sixMeta(){const c=active,d=c.data,p=P.product(c,day,hazard)||P.missing(c,day,hazard)||{};const w=d||p;
+ if(c.kind==='current'){const ended=w.valid_end&&Date.parse(w.valid_end)<Date.now(),f=h=>String(h).padStart(2,'0');
+  $('scWindow').innerHTML='<span class="sc-kind sc-kind-saved">SAVED FORECAST'+(ended?' · EXPIRED':'')+'</span>'+(w.valid_start?' Valid '+esc(eastern(w.valid_start))+' → '+esc(eastern(w.valid_end)):'');
+  $('scCycle').textContent=w.model_init_time?'HRRR '+utc(w.model_init_time)+' run (f'+f(w.first_forecast_hour)+'–'+w.last_forecast_hour+') · Day '+day+' · '+utc(w.valid_start)+' – '+utc(w.valid_end)
+   +(p.inputs_listed?' · inputs listed by '+utc(p.inputs_listed):'')+(c.generated_at?' · built '+utc(c.generated_at)+(Date.parse(c.generated_at)>Date.parse(w.valid_start)?' (after this window opened)':''):'')
+   +(p.status==='missing'?' · MISSING: '+p.reason:'')+(ended?' · EXPIRED: valid window has ended':' · fixed snapshot, does not update')+' · HRRR only, research':'';
+  $('scCaseNote').textContent=c.description;reportUi();return;}
  $('scWindow').innerHTML='<span class="sc-kind">REPLAY</span>'+(w.valid_start?' Valid '+esc(eastern(w.valid_start))+' → '+esc(eastern(w.valid_end)):' '+esc(P.productName(day,hazard))+' unavailable');
  $('scCycle').textContent=w.model_init_time?'HRRR '+utc(w.model_init_time)+' run (f'+String(w.first_forecast_hour).padStart(2,'0')+'–'+w.last_forecast_hour+') · Day '+day+' · '+utc(w.valid_start)+' – '+utc(w.valid_end)+' · archived 2024 case, research only'+(day===1&&w.historical_public_availability_verified===false?' · issuance assumed 3 h after initialization (not verified for 2024)':''):'';
  $('scCaseNote').textContent=c.description;reportUi();}
