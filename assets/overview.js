@@ -133,8 +133,9 @@
         <div class="r" style="align-items:center"><span>Thunder</span><a href="thunder.html" style="text-decoration:none">${O.badge({ tier: t, limited: lim.length > 0, missing: miss })}</a></div>
         ${hot.length ? `<div class="msg">thunder signal ${O.fmtHour(O.hourOf(T.times[hot[0]]))}–${O.fmtHour((O.hourOf(T.times[hot[hot.length - 1]]) + 1) % 24)}</div>` : ""}
         ${nwsOk ? (() => { const p=NW.periods.find(p=>p.isDaytime===(r.period.kind==='high')&&p.s<r.period.e&&p.e>r.period.s);return p?`<div class="r nwsrow"><span><span class="src-nws">NWS</span> ${O.esc(p.name)}</span><b>${p.temp}°</b></div><div class="msg">${O.esc(p.short)}</div>`:''; })() : ""}
-        <div class="msg">${r.contrib.length} blend sources · ${w ? `${w.st.used}/${w.st.total} members` : "no ensemble"}</div>
+        ${r.contrib.length !== Object.keys(wsB).length || !w || w.st.used !== w.st.total ? `<div class="msg">${r.contrib.length} blend sources · ${w ? `${w.st.used}/${w.st.total} members` : "no ensemble"}</div>` : ""}
       </div>`).join("");
+    // The source line under the cards gives the totals; a card repeats it only when its own period has fewer.
 
     /* headline over the same three calendar days */
     const worst = O.maxTier(cards.map((c) => c.t));
