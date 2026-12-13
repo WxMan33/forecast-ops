@@ -282,6 +282,83 @@ def current(a):
                digest(dest / "raw-audit.json"), archive=a.prospective)
 
 
+def hrrr_inputs(issue, window, listing=None):
+    """S3 listing receipt for one window's HRRR cycle: every wrfsfc grib2 + idx object for the window's forecast hours,
+    with LastModified. -> {cycle, hours, objects, missing, first_listed, last_listed}"""
+    if listing is None:
+        from conus_hrrr_lag import listing
+    day = issue.strftime("%Y%m%d")
+    objs = listing(day, issue.hour)
+    hours = range(window["first_forecast_hour"], window["last_forecast_hour"] + 1)
+    need = [f"hrrr.{day}/conus/hrrr.t{issue.hour:02d}z.wrfsfcf{h:02d}.grib2{s}" for h in hours for s in ("", ".idx")]
+    got = sorted(objs[k] for k in need if k in objs)
+    return {"cycle": issue.isoformat(), "hours": [hours.start, hours.stop - 1], "objects": len(need),
+            "missing": [k for k in need if k not in objs], "first_listed": got[0] if got else None, "last_listed": got[-1] if got else None}
+
+
+def current_products(a, extract_fn=None, audit_fn=None, listing=None, now=None):
+    """All six frozen CONUS candidates from one issue date's own HRRR cycles (Day 1: 06Z f06-f30; Day 2: 12Z f24-f48),
+    no labels. A window whose cycle is incomplete on S3, or whose extraction or audit fails, is written as an explicit
+    missing window with the reason; no older cycle or other model is ever substituted. Research only."""
+    if extract_fn is None:
+        from extract import extract as extract_fn
+    if audit_fn is None:
+        from audit_extraction import audit as audit_fn
+    now = now or (lambda: datetime.now(timezone.utc))
+    issue_date = date.fromisoformat(a.issue_date)
+    if issue_date.year < 2026:
+        raise ValueError("current-products is for current issue dates; archived years use replay-products")
+    fitted, model_sha = check_frozen(MODELS, MANIFEST)
+    baseline = json.loads(BASELINE.read_text())
+    coords, keep = fitted["coords"], fitted["keep"]
+    extra = ROOT / "research/severe/conus-v1/extra-samples.npz"
+    windows, left_mb = [], a.budget_mb  # one cap across both cycles
+    for day in (1, 2):
+        w = future_window(a.issue_date, day)
+        issue = datetime.fromisoformat(w["model_init_time"])
+        w["inputs"] = hrrr_inputs(issue, w, listing)
+        if w["inputs"]["missing"]:
+            windows.append({**w, "status": "missing", "reason": f"{len(w['inputs']['missing'])} of {w['inputs']['objects']} HRRR objects not listed on S3", "probabilities": None})
+            continue
+        dest, raw = Path(a.work) / f"day{day}", Path(a.work) / "raw"
+        try:
+            if left_mb <= 0:
+                raise ValueError(f"download cap of {a.budget_mb} MB used up before this cycle")
+            extract_fn(issue, dest, raw, budget_mb=left_mb, days=(day,), target_windows=[w], bounds=(-100, -75, 30, 45), extra_samples=extra)
+            audit_fn(dest, raw, dest / "raw-audit.json", extra_samples=extra)
+            m = json.loads((dest / "manifest.json").read_text())
+            left_mb -= int(m.get("downloaded_bytes") or 0) / 1e6
+            with np.load(dest / m["products"][0]["file"], allow_pickle=False) as z:
+                x, cc, names = z["features"], z["coordinates"], z["feature_names"].tolist()
+            if not np.array_equal(cc, coords) or names != fitted["names"]:
+                raise ValueError("extraction grid or predictors differ from the frozen model")
+            x = x[0] if x.ndim == 3 else x
+            if x.shape != (len(coords), len(names)):
+                raise ValueError(f"predictor shape {x.shape} differs from the frozen model")
+        except Exception as e:  # recorded, never replaced by another cycle
+            windows.append({**w, "status": "missing", "reason": f"{type(e).__name__}: {str(e)[:300]}", "probabilities": None})
+            continue
+        probabilities = {}
+        for hazard in HAZARDS:
+            p = predict(fitted, baseline, x[None][:, keep], day, f"day{day}_{hazard}")["conus_gbt"][0]
+            if p.shape != (int(keep.sum()),) or not np.all(np.isfinite(p) & (p >= 0) & (p <= 1)):
+                raise ValueError(f"day{day}_{hazard}: invalid probabilities on the supported grid")
+            values = [None] * len(coords)
+            for point, probability in zip(np.flatnonzero(keep), p):
+                values[point] = round(float(probability), 6)
+            probabilities[hazard] = values
+        windows.append({**w, "status": "ok", "predictor_sha256": m["products"][0]["sha256"], "audit_sha256": digest(dest / "raw-audit.json"),
+                        "downloaded_bytes": m.get("downloaded_bytes"), "probabilities": probabilities})
+    body = {"schema_version": 1, "status": "current_conus_research_run", "operational_forecast_eligible": False,
+            "issue_date": a.issue_date, "model": "conus_gbt", "model_sha256": model_sha, "source_model": "hrrr-v4 only (no RRFS, no blend)",
+            "coordinates": coords.tolist(), "supported": keep.tolist(), "windows": windows,
+            "complete": all(w["status"] == "ok" for w in windows), "generated_at": now().isoformat()}
+    write_json(a.output, body)
+    for w in windows:
+        print(f"day{w['day']} {w['model_init_time']} {w['valid_start']}..{w['valid_end']}: {w['status']}" + (f" ({w['reason']})" if w["status"] != "ok" else ""))
+    return body
+
+
 REPORT_MANIFEST = ROOT / "research/severe/labels-v04/manifest.json"
 MAG_TYPES = {"MG": ("measured", "gust"), "MS": ("measured", "sustained"), "EG": ("estimated", "gust"), "ES": ("estimated", "sustained")}
 
@@ -376,12 +453,17 @@ def main():
     r = sub.add_parser("reports")
     r.add_argument("--feed", type=Path, required=True, help="directory holding the published index.json and case files")
     r.add_argument("--source", type=Path, required=True, help="directory holding the staged pinned Storm Events file")
+    cp = sub.add_parser("current-products", help="All six frozen CONUS candidates from one current issue date's HRRR cycles (no labels)")
+    cp.add_argument("--issue-date", required=True)
+    cp.add_argument("--work", type=Path, required=True)
+    cp.add_argument("--budget-mb", type=int, default=1000, help="download cap across both cycles")
+    cp.add_argument("--output", type=Path, required=True)
     replay = sub.add_parser("replay-products", help="Export all six frozen CONUS candidates from an archived 2024 case")
     replay.add_argument("--issue-date", required=True)
     replay.add_argument("--conus", type=Path, required=True, help="directory containing the archived case directories")
     replay.add_argument("--output", type=Path, required=True, help="offline research JSON file")
     a = p.parse_args()
-    {"build": build, "current": current, "reports": reports, "replay-products": replay_products}[a.cmd](a)
+    {"build": build, "current": current, "reports": reports, "replay-products": replay_products, "current-products": current_products}[a.cmd](a)
 
 
 if __name__ == "__main__":
