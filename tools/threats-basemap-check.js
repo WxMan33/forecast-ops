@@ -93,6 +93,8 @@ async function open(b, mode, layout) { t0g = Date.now();
     return { ready: T.ready, loaded: m.loaded(), styleLoaded: m.isStyleLoaded(), tiles: m.areTilesLoaded(), fully: m._fullyLoaded, pending: Object.entries(sc).filter(([, c]) => !c.loaded()).map(([k, c]) => k + ":" + Object.values(c._tiles || {}).map((t) => t.state).join("/")) }; }).catch((e) => e.message);
   await f.waitForFunction(() => { try { const s = window.__threats.map.getSource("active"), d = (s.serialize && s.serialize().data) || s._data; return d && d.features && d.features.length >= 5; } catch (e) { return false; } }, null, { timeout: 60000 }).catch(() => {});
   // the venue's region, so the venue, radar and the TEST warnings are all in view
+  // warning labels are off by default since the Startup/Reset change; turn them on so their drawing is checked under each outage
+  await f.evaluate(() => { const T = window.__threats; if (T.setLabels && !T.S.show.labels) T.setLabels(true); });
   await f.evaluate((v) => window.__threats.map.jumpTo({ center: [v.lon, v.lat], zoom: 8 }), V);
   await f.waitForFunction(() => !window.__threats.S.radar || !!window.__threats.map.getLayer("radar"), null, { timeout: 30000 }).catch(() => {});
   await settle(f);
