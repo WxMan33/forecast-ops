@@ -76,9 +76,13 @@
 .iss-pass .btn {white-space:normal;text-align:left}
 .sky-next {padding-top:12px;margin-top:12px;border-top:1px solid var(--line)}
 .sky-next summary {cursor:pointer;font-size:12px;font-weight:600}
-.sky-upcoming {display:grid;gap:6px;margin-top:10px}
-.sky-date {border:1px solid var(--line);border-radius:6px;background:var(--raised);color:var(--text);padding:9px 10px;text-align:left;font:400 12px/1.4 var(--font-body);cursor:pointer}
-.sky-date b {margin-right:7px}
+.sky-upcoming,.sky-day ul {list-style:none;margin:0;padding:0}
+.sky-upcoming {margin-top:8px}
+.sky-day {display:grid;grid-template-columns:7.5em minmax(0,1fr);align-items:baseline;gap:4px 12px;padding:5px 0;border-top:1px solid var(--line)}
+.sky-day-label {font-size:12px;font-weight:700}
+.sky-date {display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;border:0;background:transparent;color:var(--text);min-height:44px;padding:4px 6px;text-align:left;font:400 12px/1.4 var(--font-body);cursor:pointer}
+.sky-date:hover,.sky-date:focus-visible {text-decoration:underline;text-underline-offset:3px}
+@media (max-width:440px){.sky-day{grid-template-columns:minmax(0,1fr)}}
 .wnbadge.standing.quiet {font-size:12px;font-weight:700}
 .wnbadge.standing.noteworthy {background:color-mix(in srgb,currentColor 6%,transparent);font-size:12px}
 .wncard.notable {border-color:var(--faint)}
@@ -110,6 +114,16 @@
 .sky-event>b {font-size:14px;line-height:1.4;display:block}
 .sky-event p {margin:8px 0 10px;line-height:1.55}
 .sky-event+.sky-event {margin-top:8px}
+.sky-back {display:inline-flex;align-items:center;min-height:44px;margin:0 0 8px;padding:6px 12px;border:1px solid var(--accent);border-radius:7px;background:var(--raised);color:var(--text);font:600 12px/1.3 var(--font-body);cursor:pointer}
+.sky-back:hover,.sky-back:focus-visible {text-decoration:underline;text-underline-offset:3px}
+@media print {.sky-back {display:none}}
+.sky-coming {padding:10px 12px;border:1px solid var(--line);border-inline-start:3px solid var(--accent);border-radius:8px;background:var(--raised)}
+.sky-coming h4 {margin:0 0 4px;font-size:13px}
+.sky-coming ul {margin:0;padding:0;list-style:none}
+.sky-coming li+li {border-top:1px solid var(--line)}
+.sky-coming .sky-date {width:100%;padding-inline:0}
+.sky-coming .sky-date span {color:var(--muted)}
+@media print{.sky-coming {display:none}}
 .sky-columns .iss-details {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .sky-next-pass {border-color:color-mix(in srgb,var(--accent) 45%,var(--line));background:color-mix(in srgb,var(--accent) 7%,var(--raised));padding:10px 12px;line-height:1.6}
 .sky-next-pass b {display:block}
