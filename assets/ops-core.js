@@ -141,7 +141,10 @@
     blend: {
       id: "blend", base: FORECAST, params: US, days: 7, require: ["temperature_2m"],
       models: [
-        { id: "ecmwf_ifs025", name: "ECMWF IFS", w: 1.25 },
+        /* Open-Meteo's daily max for IFS is not a local-day max: on 2026-12-13 at CVG it was 53.2 °F, the IFS hourly value at
+           9-10 p.m. EST on Dec 12, while the IFS local-day hourly max was 49.1 °F. Every other model here matched its
+           local-day hourly max that day. The site uses IFS's local-day hourly max instead (heads-up#76). */
+        { id: "ecmwf_ifs025", name: "ECMWF IFS", w: 1.25, dailyFromHourly: ["temperature_2m_max"] },
         { id: "ecmwf_aifs025_single", name: "ECMWF AIFS", w: 1 },
         { id: "gfs_seamless", name: "GFS", w: 0.75 },
         { id: "ncep_nbm_conus", name: "NBM", w: 2 },

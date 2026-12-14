@@ -43,6 +43,7 @@ jobs:
       - run: node verify/tests/verify.test.js
       - run: node tests/almanac.test.js
       - run: node tests/rrfs.test.js
+      - run: node tests/live-fixes.test.js
       - run: node tests/verify-dashboard.test.js
       - run: node tests/verify-compare.test.js
       - run: node tests/precip.test.js

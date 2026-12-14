@@ -284,7 +284,9 @@
     ok.forEach(({ m, j, h, d, names }) => {
       const hh = {}, dd = {};
       names.forEach((v) => (hh[v] = S.align(times, j.hourly.time, toMeters(v, h[v], unitOf(j, v)))));
-      (spec.daily || []).forEach((v) => (dd[v] = j.daily ? S.align(dtimes, j.daily.time, d[v]) : dtimes.map(() => null)));
+      /* m.dailyFromHourly: provider daily values that are not true local-day values are left out, so the day
+         falls back to the model's own hourly series (blend.ownDaily then returns null) */
+      (spec.daily || []).forEach((v) => (dd[v] = j.daily && !(m.dailyFromHourly || []).includes(v) ? S.align(dtimes, j.daily.time, d[v]) : dtimes.map(() => null)));
       models[m.id] = { h: hh, d: dd, elev: j.elevation ?? null, provenance: j.__rrfs || null, retrievedAt: j.__retrievedAt || null, fromCache: !!j.__fromCache };
     });
     return keepOutcomes(withAxis({ times, dtimes, tz: master.timezone, offset: master.utc_offset_seconds, models, status, problems, failures }), outcomes);

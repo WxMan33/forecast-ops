@@ -127,6 +127,16 @@ function writeSummary(status, error) {
         if (own != null) ok(own >= hmax - 1.5 && own <= hmax + 4, `blend ${id} ${d.k}: daily max matches hourly max (daily ${own}, hourly ${hmax}, ${B.tz})`);
       });
     });
+    /* models whose provider daily max is not a local-day max (config dailyFromHourly): the site's daily high must be
+       exactly the local-day hourly max, never the provider's value */
+    bOk.filter((id) => ((C.config.blend.models.find((m) => m.id === id) || {}).dailyFromHourly || []).includes("temperature_2m_max")).forEach((id) => {
+      const md = B.models[id];
+      ok(md.d.temperature_2m_max.every((x) => x == null), `blend ${id}: provider daily max is not loaded (dailyFromHourly)`);
+      C.time.dayGroups(B.times).filter((d) => d.idx.length === 24 && C.stats.complete(md.h.temperature_2m, d.idx)).forEach((d) => {
+        const hmax = Math.max(...d.idx.map((i) => md.h.temperature_2m[i])), site = C.blend.modelDay(md, d, "temperature_2m", "temperature_2m_max", "max", B.dtimes);
+        ok(site === hmax, `blend ${id} ${d.k}: site daily high is the local-day hourly max (site ${site}, hourly ${hmax})`);
+      });
+    });
     /* ensembles inside the blend: members load, align to the model axis and give member-first highs */
     const BE = await D.loadEnsemble(C.config.blendEns, { ...where, days: 3 });
     if (!providerDown(`Open-Meteo ensemble (blend) at ${P.name}`, BE.empty)) {
