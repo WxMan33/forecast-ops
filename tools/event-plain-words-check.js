@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Plain-words check (owner criterion 7600658253): someone with no weather background answers "What's coming? When?
    Which part of my event does it affect?" at a glance. For two fixtures, on screen (the planning summary: the decision
-   headline and the line under it) and in print (page 2's "When to watch", read from the PDF's own text), the summary
+   headline and the line under it) and in print (page 1's "What to plan for", read from the PDF's own text; owner correction #76 7710261026), the summary
    names the hazard, a local time window and the part of the event, in short sentences, with no color key needed.
      Paycor race   tests/fixtures/event-outlook-data.js ?cov=full: rain from setup through teardown (synthetic)
      Sawyer Point  the sample event on the simulated network (tests/fixtures/source-sim.js), with synthetic rain from
@@ -49,13 +49,13 @@ const CASES = [
       const scr = await p.evaluate(() => `${document.getElementById('decision').innerText} ${document.getElementById('leadBody').innerText}`.replace(/\s+/g, ' ').trim());
       check(c.hazard.test(scr) && WIN.test(scr) && c.phases.every((x) => scr.toLowerCase().includes(x)), `${L} the on-screen summary names the hazard, the time window and the part of the event ("${scr.slice(0, 200)}")`);
       check(scr.split(/(?<=\.)\s/).every((x) => x.length <= 140), `${L} the on-screen summary is in short sentences`);
-      /* in print: page 2's "When to watch", from the PDF text */
+      /* in print: page 1's "What to plan for", from the PDF text */
       await p.emulateMedia({ media: 'print' }); await p.setViewportSize({ width: Math.round(7.4 * 96), height: 1056 }); await p.evaluate(() => window.dispatchEvent(new Event('beforeprint'))); await p.waitForTimeout(300);
-      const first = await p.evaluate(() => { const e = document.querySelector('.pv-p2 .pv-wlist li:not([data-key=official])'); return e ? e.innerText.replace(/\s+/g, ' ').trim() : ''; });
+      const first = await p.evaluate(() => { const e = document.querySelector('.pv-plan li'); return e ? e.innerText.replace(/\s+/g, ' ').trim() : ''; });
       const pdf = path.join(out, c.name.replace(/\W+/g, '-').toLowerCase() + '.pdf'); await p.pdf({ path: pdf, preferCSSPageSize: true, printBackground: true });
-      const t2 = execFileSync('pdftotext', ['-f', '2', '-l', '2', pdf, '-'], { encoding: 'utf8' }).replace(/\s+/g, ' ');
-      check(c.hazard.test(first) && WIN.test(first) && c.phases.every((x) => first.toLowerCase().includes(x)) && first.length <= 140, `${L} the printed "When to watch" line names the hazard, the time window and the part of the event ("${first}")`);
-      check(/When to watch/.test(t2) && t2.includes(first.slice(0, 40)) && !/Needs attention|Dark bars/.test(t2), `${L} that line is in the PDF text, with no color key to decode`);
+      const t1 = execFileSync('pdftotext', ['-f', '1', '-l', '1', pdf, '-'], { encoding: 'utf8' }).replace(/\s+/g, ' ');
+      check(c.hazard.test(first) && WIN.test(first) && c.phases.every((x) => first.toLowerCase().includes(x)) && first.length <= 200, `${L} the printed "What to plan for" line names the hazard, the time window and the part of the event ("${first}")`);
+      check(/What to plan for/i.test(t1) && t1.includes(first.slice(0, 40)) && !/Needs attention|Dark bars/.test(t1), `${L} that line is in the PDF text, with no color key to decode`);
       check(!errors.length, `${L} no script errors ${errors.join('; ')}`); await ctx.close();
     }
   } catch (e) { failed++; console.log('FAIL threw: ' + String(e.stack || e).split('\n')[0]); }

@@ -41,7 +41,7 @@ const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - 
     /* what actually landed on each PDF page (the DOM measurement alone missed a three-page PDF) */
     const pageText = n => execFileSync('pdftotext', ['-layout', '-f', String(n), '-l', String(n), pdfPath, '-'], { encoding: 'utf8' });
     if (pages >= 2) { const t1 = pageText(1), t2 = pageText(2);
-      check(/What to plan for/.test(t1) && /Event schedule/.test(t1) && /Next weather check/.test(t1) && /Official NWS forecast/.test(t1) && /1 ?\/ ?2/.test(t1), L + ' PDF page 1 holds the headline, what to plan for, the schedule, the next check, NWS wording and its own footer');
+      check(/What to plan for/.test(t1) && /Schedule and weather by part/.test(t1) && /Next weather check/.test(t1) && /Peak hourly rain chance/.test(t1) && !/Official NWS (forecast|alert)/.test(t1) && /1 ?\/ ?2/.test(t1), L + ' PDF page 1 holds the headline, the next check, the key numbers, what to plan for, the schedule by part and its own footer; no NWS forecast or alert block');
       check(/Hours shown/.test(t2) && /Local time/.test(t2) && /Lightning/.test(t2) && /2 ?\/ ?2/.test(t2) && !/What to plan for(?! is on page 1)/.test(t2), L + ' PDF page 2 holds the hourly outlook and table and nothing from page 1 (a pointer back to it is fine)'); }
     try { execFileSync('pdftoppm', ['-r', '70', '-gray', '-png', pdfPath, path.join(out, `attention-${file}`)]); } catch (e) { console.log('note: grayscale render skipped (' + e.message + ')'); }
     /* clipping: nothing on a page extends past its sides, and page-one content ends above its footer */
@@ -56,8 +56,8 @@ const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - 
     const plan = await p.evaluate(() => [...document.querySelectorAll('.pv-plan li[data-key]')].map((e) => ({ key: e.dataset.key, text: e.innerText })));
     const line = (k) => (plan.find((x) => x.key === k) || {}).text || '';
     /* the lead (headline, timing, what would change, next weather check) comes first; then what to plan for and the schedule */
-    check(p1.indexOf('Next weather check') > 0 && p1.indexOf('Next weather check') < p1.indexOf('What to plan for') && p1.indexOf('What to plan for') < p1.indexOf('Event schedule'), L + ' page 1 reads lead (headline → what would change → next weather check) → what to plan for → schedule');
-    check(await p.locator('.pv-p1 .pv-sched li').count() === 4 && await p.locator('#printView .at').count() === 0 && await p.locator('.pv-p2 [data-watchbox]').count() === 1 && await p.locator('#printView .pv-keys, #printView .pv-phases').count() === 0, L + ' one four-part schedule on page 1; page 2 has the "When to watch" block, no shaded bars; no key facts list or phase table');
+    check(p1.indexOf('Next weather check') > 0 && p1.indexOf('Next weather check') < p1.indexOf('What to plan for') && p1.indexOf('What to plan for') < p1.indexOf('Schedule and weather by part'), L + ' page 1 reads lead (headline → next weather check) → what to plan for → schedule by part');
+    check(await p.locator('.pv-p1 .pv-phs tbody tr').count() === 4 && await p.locator('#printView .pv-sched, #printView .at').count() === 0 && await p.locator('#printView [data-watchbox]').count() === 0 && await p.locator('#printView .pv-keys, #printView .pv-phases').count() === 0, L + ' one four-part by-part table on page 1 (no large schedule panel); no "When to watch" block, no shaded bars, no key facts list');
     check(/not detected lightning/.test(p1) && /not detected lightning/.test(p2), L + ' lightning is labelled a forecast, not detection, on both pages');
     check(!/model sources|ensemble|Guidance support|\d+\.\d{3,}/i.test(p1 + p2), L + ' model counts, ensemble names, diagnostics and coordinates stay on the website');
     check(/Hours shown:/.test(p2), L + ' page 2 states which hours it shows');
@@ -83,18 +83,16 @@ const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - 
       check(/^Moderate lightning potential during event \(7–9 PM\)\. This is a forecast, not detected lightning\./.test(line('lightning')), L + ' lightning line says when, and that it is a forecast: ' + line('lightning'));
     }
     if (sc === 'gaps') {
-      check(await p.locator('.pv-hours tr[data-ms="' + Date.parse('2026-11-12T19:00Z') + '"] .pv-nd').count() === 5, L + ' a missing hour reads "no data" in every value column (temp, rain chance, rain amount, gusts, lightning)');
+      check(await p.locator('.pv-hours tr[data-ms="' + Date.parse('2026-11-12T19:00Z') + '"] .pv-nd').count() === 7, L + ' a missing hour reads "no data" in every value column (signal, rain chance, rain amount, temp / feels, wind, gusts, lightning)');
     }
     if (sc === 'overnight') {
       check(/Thu, Nov 12/.test(p2) && /Fri, Nov 13/.test(p2), L + ' page 2 labels both dates');
       check(/during late event \(Fri 1–3 AM\)/.test(line('rain')) && /Fri 3–5 AM/.test(p1), L + ' after-midnight rain and the overnight schedule keep their day: ' + line('rain'));
     }
     if (/longnws/.test(sc)) {
-      const nws = await p.locator('.pv-nws').innerText(), items = await p.locator('.pv-nws li').count();
-      check(items >= 1 && items <= 2, L + ' printed NWS block shows at most two periods (' + items + ')');
-      check(/^Thursday:/.test(nws.trim()), L + ' the period overlapping the main event leads, with its label');
-      check(/thunder/i.test(nws), L + ' a thunder mention in an official period survives shortening');
-      check(/full wording on the website/.test(p1), L + ' shortened NWS wording points to the website for the full text');
+      // owner correction (#76 7710261026): the official NWS wording is no longer printed
+      check(await p.locator('.pv-nws').count() === 0, L + ' no NWS forecast block in print, even for long official wording');
+      check(!/full wording on the website/.test(p1 + p2), L + ' no shortened-NWS pointer in print');
     }
     if (sc === 'base') check(!/full wording on the website/.test(p1), L + ' short NWS wording prints in full with no pointer');
     if (sc === 'long') {

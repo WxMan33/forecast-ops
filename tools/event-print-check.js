@@ -3,12 +3,13 @@
    labelled tests/fixtures samples); not a forecast and not a calculation check. Cases: a stadium event with gates, a
    wedding with a gap between slots, a multi-day event (one selected day and All days), partial guidance, an active
    warning.
-   Page 1: an active warning first, then the concern, the schedule and the next weather check; missing guidance named.
-   Page 2 (owner review 7600633763), read from the PDF's own text: a plain-text "When to watch" block (an official alert in
-   effect first, then up to three concerns, each naming the hazard, the local time window and the part of the event;
-   the amounts once; "Lightning forecast unavailable" when that guidance is missing), then one titled hour-by-hour
-   table in which every flagged hour carries a word ("Watch", "Reaches N mph … limit") and a missing value reads
-   "No data"; the "first 24 hours only" note when it applies. No shaded bars and no key.
+   Page 1 (owner correction, heads-up #76 7710261026): the concern, its window and part of the event, Watch for and the
+   next weather check; "What to plan for", one line per hazard naming the local time window and the part of the event;
+   the amounts once; the schedule once as a small by-part table; missing guidance named. No official alert block in any
+   state: an active warning stays on the screen, not on paper.
+   Page 2, read from the PDF's own text: one compact hour-by-hour table in which every flagged hour names its hazard
+   in the Signal column (and "Reaches N mph … limit" at the gust limit) and a missing value reads "No data"; the "first
+   24 hours only" note when it applies. No "When to watch" block, no shaded bars and no key.
    More cases: the Paycor race (rain from setup through teardown), missing lightning, gusts 1 mph over a 30 mph limit,
    an overnight slot, two rounds of rain with a dry gap (the gap is never described as rainy, on either page), and two
    rounds with a missing hour between them (named as missing, never as dry).
@@ -69,9 +70,10 @@ const lum = (rgb) => { const m = String(rgb).match(/[\d.]+/g); if (!m) return nu
           issuedLines: (() => { const e = pv.querySelector('.pv-p1 .pv-iss'); if (!e) return 0; const tops = []; const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { const r = document.createRange(); r.selectNodeContents(n); for (const x of r.getClientRects()) if (x.width) tops.push(x.top + x.height / 2); } return tops.sort((a, b) => a - b).filter((t, i, a) => !i || t - a[i - 1] > 3).length; })(),
           venueText: (pv.querySelector('.pv-p1 .pv-venue') || {}).textContent || '', schedCells: pv.querySelectorAll('.pv-p1 .pv-sched [data-slot], .pv-p1 .pv-sched td, .pv-p1 .pv-sched li').length,
           watch: p2 && p2.querySelector('[data-watchbox]') ? p2.querySelector('[data-watchbox]').innerText.replace(/\s+/g, ' ') : '', clipped, fit: pv.dataset.fit || '',
-          wl: p2 ? [...p2.querySelectorAll('.pv-wlist li')].map((e) => ({ key: e.dataset.key, text: e.innerText.replace(/\s+/g, ' ').trim() })) : [],
-          flagged: p2 ? [...p2.querySelectorAll('.pv-hours tr[data-watch]')].map((tr) => /\bwatch\b|Reaches \d+ mph/i.test(tr.innerText)) : [],
-          phaseNames: [...pv.querySelectorAll('.pv-p1 .pv-sched li b')].map((e) => e.textContent.trim()),
+          wl: p1 ? [...p1.querySelectorAll('.pv-plan li')].map((e) => ({ key: e.dataset.key, text: e.innerText.replace(/\s+/g, ' ').trim() })) : [],
+          flagged: p2 ? [...p2.querySelectorAll('.pv-hours tr[data-watch]')].map((tr) => /Rain|Wind|Lightning|Snow|Heat|Cold/.test((tr.querySelector('[data-sig]') || {}).innerText || '')) : [],
+          phaseNames: [...pv.querySelectorAll('.pv-p1 .pv-phs tbody tr td:first-child')].map((e) => e.textContent.trim()),
+          official: pv.querySelectorAll('[data-pv="official"], .pv-alerts').length,
           lowerNd: p2 ? [...p2.querySelectorAll('.pv-nd')].filter((e) => e.textContent !== 'No data').length : 0,
           lightCol: p2 ? [...p2.querySelectorAll('.pv-hours tbody tr')].map((tr) => tr.lastElementChild.textContent.trim()) : [] }; });
       const pdfPath = path.join(out, c.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase() + '.pdf'), pdf = await p.pdf({ path: pdfPath, preferCSSPageSize: true, printBackground: true });
@@ -84,44 +86,43 @@ const lum = (rgb) => { const m = String(rgb).match(/[\d.]+/g); if (!m) return nu
       if (c.longVenue) check(/Lakeside Pavilion \(synthetic\), Ohio$/.test(d.venueText.trim()), `${L} the long venue name (shared links keep up to 80 characters) is printed in full`);
       if (c.longSched) check(['Vendor load-in', 'Bridal portraits', 'Cocktail hour on the lawn', 'Sparkler send-off'].every((x) => d.p1.includes(x)), `${L} all ${c.longSched} slots are named on page 1`);
       /* page 1: decision and timing */
-      check(/Next weather check/.test(d.p1) && /Event schedule/.test(d.p1) && d.leadTop != null, `${L} page 1 has the concern, the event schedule and the next weather check`);
-      if (c.warn) check(d.urgentTop != null && d.urgentTop < d.leadTop && /Official NWS alert in effect Flash Flood Warning/i.test(d.p1), `${L} page 1 leads with the active warning, above the forecast concern (${d.urgentTop} < ${d.leadTop})`);
-      else check(d.urgentTop == null || d.urgentTop > d.leadTop, `${L} without an active warning the alert check follows the concern`);
+      check(/Next weather check/.test(d.p1) && /Schedule and weather by part/.test(d.p1) && d.leadTop != null, `${L} page 1 has the concern, the schedule (once, by part) and the next weather check`);
+      check(d.urgentTop == null && !d.official && !/Official NWS alert|Flash Flood Warning|No active official alerts|none active for the site|could not be checked/i.test(d.p1 + ' ' + d.p2), `${L} no official alert block or alert status on either page${c.warn ? ' (the active warning stays on the screen)' : ''}`);
       if (c.gates) check(/Gates\s*6:30–9 AM/.test(d.p1), `${L} the schedule shows the gates window`);
       if (c.missing) check(/Missing guidance:/.test(d.p1) && /9–11 AM/.test(d.p1), `${L} page 1 names the missing 9–11 AM hours`);
       check(!/pending Check again/.test(d.p1) && !/\. no weather change/.test(d.p1), `${L} page 1 sentences end and begin cleanly`);
       /* page 2, from the PDF's own text: "When to watch", then the titled table; no bars and no key */
       const t2 = execFileSync('pdftotext', ['-layout', '-f', '2', '-l', '2', pdfPath, '-'], { encoding: 'utf8' }), at2 = (re) => { const m = t2.search(re); return m < 0 ? Infinity : m; };
-      check(at2(/When to watch/) < at2(/Hour by hour/) && at2(/Hour by hour/) < at2(/Local time/) && !/Needs attention|Dark bars|Hourly outlook|No data \(not zero\)/.test(t2),
-        `${L} PDF page 2 reads "When to watch", then "Hour by hour" and the table; no shaded-bar chart or key`);
+      check(at2(/HOUR-BY-HOUR FORECAST|Hour-by-hour forecast/) < at2(/Local time/) && !/When to watch|Needs attention|Dark bars|Hourly outlook|No data \(not zero\)/.test(t2),
+        `${L} PDF page 2 is the titled hour-by-hour table; no "When to watch", shaded-bar chart or key`);
       /* each concern says what, when (a local time window) and which part of the event, in a short plain sentence */
-      const WIN = /\d(:\d\d)?( [AP]M)?–(\w{3} )?\d{1,2}(:\d\d)? [AP]M/, hz = d.wl.filter((l) => ['official', 'none', 'nolightning', 'winter'].indexOf(l.key) < 0);
+      const WIN = /\d(:\d\d)?( [AP]M)?–(\w{3} )?\d{1,2}(:\d\d)? [AP]M/, hz = d.wl.filter((l) => ['official', 'none', 'nolightning', 'winter'].indexOf(l.key) < 0 && !(l.key === 'lightning' && /^Lightning (potential is|guidance is unavailable)/.test(l.text)));
+      const t1 = execFileSync('pdftotext', ['-layout', '-f', '1', '-l', '1', pdfPath, '-'], { encoding: 'utf8' }).replace(/\s+/g, ' ');
       const named = (t) => d.phaseNames.some((n) => t.toLowerCase().includes(n.toLowerCase()));
       const twoWin = (t) => / and again /.test(t) && (t.match(new RegExp(WIN.source, 'g')) || []).length >= 2;
-      check(hz.length <= 3 && hz.every((l) => WIN.test(l.text) || /exact time is uncertain/.test(l.text)) && hz.every((l) => named(l.text)) && hz.every((l) => l.text.replace(/ No forecast for [^.]*\./, '').length <= (twoWin(l.text) ? 170 : 140)), // only a line naming two actual windows gets more room; a missing-guidance note is extra
+      check(hz.length <= 3 && hz.every((l) => WIN.test(l.text) || /exact time (is )?uncertain/.test(l.text)) && hz.every((l) => named(l.text)) && hz.every((l) => l.text.replace(/ No forecast for [^.]*\./, '').replace(/ Exact time uncertain[^.]*\./, '').length <= (twoWin(l.text) ? 230 : 190)), // only a line naming two actual windows gets more room; a missing-guidance note is extra
         `${L} each concern names the time window and the part of the event in one short line (${hz.map((l) => l.text).join(' | ') || 'none'})`);
-      check(hz.every((l) => t2.replace(/\s+/g, ' ').includes(l.text.slice(0, 40))), `${L} the concern lines are in the PDF text as printed`);
-      if (!hz.length) check(d.wl.some((l) => l.key === 'none' && /no weather concern/i.test(l.text)) || c.warn, `${L} a quiet event says so in one line`);
-      check((t2.match(/in the heaviest hour/g) || []).length <= 1 && (t2.match(/over (the event|your slots)/g) || []).length <= 1, `${L} the rain amount and the heaviest hour are stated once`);
+      check(hz.every((l) => t1.includes(l.text.slice(0, 40))), `${L} the concern lines are in the PDF text as printed`);
+      if (!hz.length) check(d.wl.some((l) => l.key === 'none' && /no weather concern/i.test(l.text)), `${L} a quiet event says so in one line`);
+      const both = t1 + ' ' + t2.replace(/\s+/g, ' ');
+      check((both.match(/in the heaviest hour/g) || []).length <= 1 && (both.match(/over (the event|your slots)/g) || []).length <= 1, `${L} the rain amount and the heaviest hour are stated once`);
       /* grayscale: every flagged hour carries a word, and a missing value is written out */
-      check(d.flagged.every(Boolean) && d.lowerNd === 0, `${L} every flagged hour carries a text cue (${d.flagged.length} rows) and missing values read "No data"`);
-      if (c.warn) check(d.wl[0] && d.wl[0].key === 'official' && /^Official alert · Flash Flood Warning in effect until \d{1,2}(:\d\d)? [AP]M \w{3}\./.test(d.wl[0].text), `${L} page 2 leads with the official warning, in its own words (${d.wl[0] && d.wl[0].text})`);
-      else check(!d.wl.some((l) => l.key === 'official'), `${L} no official-alert line without an alert in effect`);
-      if (c.paycor) check(/^Rain · Likely from setup through teardown, 5 AM–12 PM\./.test((d.wl[0] || {}).text || '') && /Rain: about 0\.21 in\. over the event/.test(t2), `${L} rain timing and teardown read without a legend (${(d.wl[0] || {}).text})`);
-      if (c.nolight) check(d.wl.some((l) => l.key === 'nolightning' && l.text === 'Lightning forecast unavailable for these hours.') && d.lightCol.every((t) => t === 'No data'), `${L} "Lightning forecast unavailable" once in the summary; the lightning column reads "No data"`);
-      if (c.wind) check(d.wl.some((l) => l.key === 'wind' && l.text.includes(c.wind) && /up to 31 mph/.test(l.text)), `${L} the gust line names ${c.wind} and the peak (${(d.wl.find((l) => l.key === 'wind') || {}).text})`);
+      check(d.flagged.every(Boolean) && d.lowerNd === 0, `${L} every flagged hour names its hazard in the Signal column (${d.flagged.length} rows) and missing values read "No data"`);
+      if (c.paycor) check(/from setup through teardown \(5 AM–12 PM\)/.test((d.wl.find((l) => l.key === 'rain') || {}).text || '') && /Rain: about 0\.21 in\. over the event/.test(t1), `${L} rain timing and teardown read without a legend (${(d.wl.find((l) => l.key === 'rain') || {}).text})`);
+      if (c.nolight) check(d.wl.some((l) => l.key === 'lightning' && /^Lightning guidance is unavailable for these hours/.test(l.text)) && /Lightning potential: unavailable/.test(t1) && d.lightCol.every((t) => t === 'No data'), `${L} lightning guidance named unavailable on page 1; the lightning column reads "No data"`);
+      if (c.wind) check(d.wl.some((l) => l.key === 'wind' && l.text.includes(c.wind.replace('your ', 'the venue’s ')) && /up to 31 mph/.test(l.text)), `${L} the gust line names ${c.wind} and the peak (${(d.wl.find((l) => l.key === 'wind') || {}).text})`);
       if (c.tworounds) { const r = (d.wl.find((l) => l.key === 'rain') || {}).text || '';
         check(/1–3 PM/.test(r) && /and again/.test(r) && /7–9 PM/.test(r) && !/1–9 PM|3–7 PM|Outdoor ceremony/.test(r) && !/1–9 PM/.test(t2.replace(/\s+/g, ' ')), `${L} two rounds stay separate and the dry gap (the Outdoor ceremony, 3–7 PM) is never called rainy (${r})`); }
-      if (c.tworounds) { const plan = d.p1.slice(d.p1.indexOf('What to plan for'), d.p1.indexOf('Event schedule'));
+      if (c.tworounds) { const plan = d.p1.slice(d.p1.indexOf('What to plan for'), d.p1.indexOf('Schedule and weather by part'));
         check(/1–3 PM and 7–9 PM/.test(d.p1) && !/1–9 PM|3–7 PM/.test(d.p1) && plan.indexOf('Outdoor ceremony') < 0 && !/(rain|Rain)[^.]* the 4 PM Outdoor ceremony\./.test(d.p1) && /during the Vendor setup \(1–3 PM\), and again during the Reception \(7–9 PM\)/.test(plan)
           && !/What would change the plan|Why this is flagged/.test(d.p1),
           `${L} page 1 agrees with page 2: two windows, no 1–9 PM span, the dry Outdoor ceremony is never the rainy slot, and no "What would change the plan" or "Why this is flagged" (${plan})`); }
       if (c.rainmiss) { const r = (d.wl.find((l) => l.key === 'rain') || {}).text || '', both = d.p1 + ' ' + t2.replace(/\s+/g, ' ');
-        check(/No forecast for 3–4 PM in between\./.test(d.p1) && /No forecast for 3–4 PM in between\./.test(r) && /1–3 PM and 4–6 PM/.test(d.p1) && !/1–6 PM/.test(both) && !/\bdry\b/i.test(both),
+        check(/No forecast for 3–4 PM in between\./.test(d.p1) && /No forecast for 3–4 PM in between\./.test(r) && /1–3 PM and 4–6 PM/.test(d.p1) && !/1–6 PM/.test(both) && !/\bdry\b/i.test(both) && /No data/.test(t2),
           `${L} the missing hour between two rounds is named as missing on both pages, never dry, and never joined into one span (${r})`); }
-      if (c.overnight) check(d.wl.some((l) => l.key === 'wind' && /9 PM–Fri 2 AM/.test(l.text) && /Night market/.test(l.text)), `${L} an overnight window names both days' times and the slot (${(d.wl.find((l) => l.key === 'wind') || {}).text})`);
+      if (c.overnight) check(d.wl.some((l) => l.key === 'wind' && /9 PM–(Fri )?2 AM/.test(l.text) && /Night market/.test(l.text)), `${L} an overnight window names both days' times and the slot (${(d.wl.find((l) => l.key === 'wind') || {}).text})`);
       if (typeof c.limit === 'string' && d.wl.some((l) => l.key === 'wind')) check(d.wl.find((l) => l.key === 'wind').text.includes(c.limit.replace(' limit', '')), `${L} the gust line keeps the ${c.limit}`);
-      check(d.watch.length > 0 && d.watch.length <= 520, `${L} "When to watch" stays short (${d.watch.length} characters)`);
+      check(d.wl.length >= 1 && d.wl.length <= 4 && d.wl.every((l) => l.text.length <= 260), `${L} "What to plan for" stays short (${d.wl.length} lines)`);
       if (c.first24) check(/First 24 hours only \(24 of 50\)/.test(d.p2), `${L} the "first 24 hours only" coverage note is kept`);
       try { execFileSync('pdftoppm', ['-r', '60', '-gray', '-png', pdfPath, pdfPath.replace(/\.pdf$/, '-gray')]); } catch { /* images are a convenience */ }
       await ctx.close();

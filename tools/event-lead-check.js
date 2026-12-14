@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Offline check of the Event Manager lead: one event concern first, official watches, warnings and advisories in effect
-   in a banner above the site (nothing when none is), whether the alert check worked in Sources, evidence at the concern's
-   hour, and the two-page US Letter printout (page 1 keeps the concern, its time and event part, the next check and any
+   in a banner above the site (nothing when none is), whether the alert check worked in Sources, no evidence links or
+   radar note under the lead (removed in the simple-screen redesign: the hour-by-hour table is always on screen), and the two-page US Letter printout (page 1 keeps the concern, its time and event part, the next check and any
    official alert; "What would change the plan" and "Why this is flagged" are gone from print as well as the screen).
    Fixture: tests/fixtures/event-thanksgiving-replay.js (a labelled REPLAY SAMPLE with synthetic guidance; engines,
    layout and printing are real). Cases: the Thanksgiving replay (heavy morning rain, empty official alerts), a quiet
@@ -31,8 +31,8 @@ const state = (p) => p.evaluate(() => { const r = (s) => { const e = document.qu
     decisionBottom: (r('#decision') || {}).bottom, whenBottom: (r('[data-lead=when]') || {}).bottom, watch: t('[data-lead=watch]'), watchBottom: (r('[data-lead=watch]') || {}).bottom, urgentBottom: (r('[data-lead=urgent]') || {}).bottom, kindTag: t('[data-lead=when] .ev-kind'),
     bannerFirst: pos('#leadUrgent', '#siteOverview') && pos('#leadUrgent', '#decision'), scheduleAfterSummary: pos('#keys', '#secTimeline'),
     removed: { change: !!document.querySelector('[data-lead=change], #leadAfter li'), why: !!document.getElementById('whyFlagged'), nwsPeriods: !!document.querySelector('.ev-nws-more') || /Official NWS forecast for these hours/.test(document.body.innerText),
-      none: /No active official alerts/.test(document.body.innerText), outlooks: /Outlooks and other official products/.test(document.body.innerText), lowerAlerts: !!document.getElementById('alerts') }, leadBeforeThreats: !document.getElementById('secThreats') || pos('#lead', '#secThreats'), // production: no on-page threats section whyOpen: document.getElementById('whyFlagged').open, hscroll: document.documentElement.scrollWidth > innerWidth + 1,
-    evidence: [...document.querySelectorAll('[data-evidence]')].map((a) => ({ k: a.dataset.evidence, at: +a.dataset.at, text: a.innerText })), radarNote: t('[data-lead=radar-note]') }; });
+      none: /No active official alerts/.test(document.body.innerText), outlooks: /Outlooks and other official products/.test(document.body.innerText), lowerAlerts: !!document.getElementById('alerts') }, leadBeforeThreats: !document.getElementById('secThreats') || pos('#lead', '#secThreats'), /* production: no on-page threats section */ hscroll: document.documentElement.scrollWidth > innerWidth + 1,
+    evidence: [...document.querySelectorAll('[data-evidence]')].map((a) => ({ k: a.dataset.evidence, at: +a.dataset.at, text: a.innerText })), radarNote: t('[data-lead=radar-note]'), leadAfter: !!document.getElementById('leadAfter'), hourlyLink: !!document.getElementById('hourlyLink') }; });
 async function print(p, file) {
   await p.emulateMedia({ media: 'print' }); await p.setViewportSize({ width: Math.round(7.4 * 96), height: 1056 }); await p.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
   const pdfPath = path.join(out, file + '.pdf'), pdf = await p.pdf({ path: pdfPath, preferCSSPageSize: true, printBackground: true });
@@ -63,17 +63,10 @@ const CASES = [
       const rainRow = (await p.locator('#keys dd').first().innerText()).replace(/\s+/g, ' ');
       check(rainRow === 'Up to 90% in the likeliest hour Likely disruptive. Plan for wet footing and keep check-in and equipment covered.', `${L} the Rain chance row keeps the number and the planning impact apart: ${rainRow}`);
       check(s.watch === 'Watch for: heavier rain during lineup and around the 9 AM start.', `${L} "Watch for" names the heavier rain during lineup and around the start (the heaviest hourly amounts fall there), with no implied delay or cancellation rule: ${s.watch}`);
-      check(s.evidence.length === 2 && s.evidence.every((e) => e.at === Date.parse('2026-11-26T11:00:00Z')) && /6 AM Thu/.test(s.evidence[0].text), `${L} hourly charts and forecast radar links open at the concern's hour (6 AM Thu)`);
+      check(s.evidence.length === 0 && !s.leadAfter && !s.hourlyLink, `${L} no "Hourly charts at…" / "Forecast radar at…" evidence links or "View hourly forecast" link under the lead (removed on purpose) (${JSON.stringify(s.evidence)})`);
     }
     if (name === 'replay') {
       check(!s.banner && /^Official alerts checked \(\d{1,2}(:\d\d)? [AP]M\): no watch, warning or advisory in effect at the venue\.$/.test(s.status.replace(/\s+/g, ' ').trim()), `${L} no alert in effect: no banner at all; Sources and model details says the check found none (${s.status.replace(/\s+/g, ' ')})`);
-      /* evidence one tap away: the hourly charts open at the concern's hour */
-      await p.locator('[data-evidence=charts]').click(); await p.waitForTimeout(700);
-      const h = await p.evaluate(() => ({ open: document.getElementById('secHourly').open, sel: +document.body.dataset.selected, top: Math.round(document.getElementById('secHourly').getBoundingClientRect().top) }));
-      check(h.open && h.sel === Date.parse('2026-11-26T11:00:00Z') && h.top < 200, `${L} "Hourly charts" opens Hour by hour with 6 AM Thu selected (${JSON.stringify(h)})`);
-      await p.evaluate(() => scrollTo(0, 0)); await p.evaluate(() => { document.getElementById('secHourly').open = false; });
-      await p.locator('[data-evidence=radar]').click(); await p.waitForTimeout(700);
-      check(await p.evaluate(() => { const r = document.getElementById('secMap').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }) && await p.evaluate(() => +document.body.dataset.selected === Date.parse('2026-11-26T11:00:00Z')), `${L} "Forecast radar" brings the map up at the concern's hour`);
     }
     if (name === 'quiet') {
       check(!/incomplete|limited/i.test(s.decision + s.when + (await p.locator('#keys').innerText())) && /no rain concern for the plan/.test(await p.locator('#keys').innerText()), `${L} the quiet case stays distinct: no "incomplete" or "limited" wording anywhere in the lead or callouts`);
@@ -84,12 +77,13 @@ const CASES = [
       const INC = 'Forecast guidance is incomplete for the 9–11 AM race window', RINC = 'Rain guidance is incomplete for the 9–11 AM race window';
       check(s.kind === 'missing' && s.decision === INC + '.' && /Only 3 of 9 model sources reach these hours\./.test(s.when) && s.watch === 'Watch for: the gap filling in.', `${L} the lead says guidance is incomplete for the race window and why: ${s.decision} ${s.when.replace(/\s+/g, ' ')}`);
       /* nowhere on the page reads as "no rain concern" for the race window */
-      const rows = await p.evaluate(() => ({ rain: (() => { const d = [...document.querySelectorAll('#keys dt')].find((t) => t.textContent.trim() === 'Rain chance'); return d && d.nextElementSibling ? d.nextElementSibling.innerText : ''; })(), glance: (document.querySelector('#evDash [data-none]') || {}).innerText || '', event: (document.querySelector('#phases [data-phase=event]') || {}).textContent || '' }));
+      /* At a glance lives in the closed "Details for meteorologists": open it to read it, then close it again */
+      const rows = await p.evaluate(() => { const det = document.getElementById('secDetails'); det.open = true; const o = ({ rain: (() => { const d = [...document.querySelectorAll('#keys dt')].find((t) => t.textContent.trim() === 'Rain chance'); return d && d.nextElementSibling ? d.nextElementSibling.innerText : ''; })(), glance: (document.querySelector('#evDash [data-none]') || {}).innerText || '', event: (document.querySelector('#phases [data-phase=event]') || {}).textContent || '' }); det.open = false; return o; });
       check(rows.rain.includes(RINC) && !/no rain concern/i.test(rows.rain), `${L} the Rain chance row says the race window is incomplete, not "no rain concern": ${rows.rain.replace(/\s+/g, ' ')}`);
       check(rows.glance.includes(INC) && !/^No weather concerns flagged for your event window/.test(rows.glance), `${L} At a glance says the same: ${rows.glance.slice(0, 120)}`);
-      check(/Guidance incomplete/.test(rows.event) && !/No concern found/.test(rows.event), `${L} By phase marks the race as guidance incomplete, not "No concern found"`);
+      check(/Guidance incomplete/.test(rows.event) && !/No concern found/.test(rows.event), `${L} By part of the event marks the race as guidance incomplete, not "No concern found"`);
       check(/^MISSING GUIDANCE/i.test(s.kindTag) && /Missing guidance/i.test(s.gapFlag) && /3 of 9/.test(s.gapFlag), `${L} labelled missing guidance, with its own block naming the sources`);
-      check(/Forecast radar doesn’t reach 9 AM Thu yet; the charts use the model blend\./.test(s.radarNote), `${L} no HRRR for the race: the radar link says so (${s.radarNote})`);
+      check(!s.radarNote, `${L} no radar note under the lead (removed with the evidence links)`);
     }
     if (name === 'warning') {
       check(s.urgentBottom > 0 && s.urgentBottom <= s.vh && await p.evaluate(() => document.getElementById('leadUrgent').getBoundingClientRect().bottom <= document.getElementById('decision').getBoundingClientRect().top) && /Flash Flood Warning in effect/.test(await p.locator('[data-lead=urgent]').innerText()), `${L} the urgent warning is on the first phone screen with the forecast concern (ends ${Math.round(s.urgentBottom)} px)`);
@@ -100,23 +94,18 @@ const CASES = [
     if (name === 'alertsfail') check(!s.banner && /Official alerts could not be checked \(2:3\d PM\)/.test(s.status) && /weather\.gov/.test(s.status) && !/no watch, warning or advisory/.test(s.status) && !s.removed.none, `${L} a failed alert check: no banner, and Sources says the check failed, never "none": ${s.status.replace(/\s+/g, ' ').slice(0, 140)}`);
     await p.evaluate(() => scrollTo(0, 0)); await p.screenshot({ path: path.join(out, `${name}-phone-light.png`) });
     if (name === 'replay') { await p.screenshot({ path: path.join(out, `${name}-phone-light-full.png`), fullPage: true }); }
-    /* the two-page printout: page 1 leads with the concern, then official alerts, then missing guidance */
+    /* the two-page printout: page 1 leads with the concern, then missing guidance; no official alert block or status in
+       any state (owner correction, heads-up #76 7710261026): live warnings stay on the screen */
     const pr = await print(p, `${name}-print`), p1 = pr.p1.replace(/\s+/g, ' ');
     check(pr.pages === 2, `${L} prints exactly two US Letter pages (got ${pr.pages})`);
     const at = (re) => { const m = p1.search(re); return m < 0 ? Infinity : m; };
-    /* an active warning leads the page; otherwise the concern leads and official alert status follows it */
-    /* the PDF text letter-spaces the uppercase tags ("M I SS I N G"), so tags match with optional spaces between letters */
-    const sp = (...ws) => new RegExp(ws.map((w) => w.split('').map((ch) => (ch === ' ' ? '\\s+' : ch + '\\s?')).join('')).join('|'), 'i');
-    const tag = at(sp('FORECAST CONCERN', 'NO FORECAST CONCERN', 'MISSING GUIDANCE')), off = at(/Official NWS alert/i);
-    if (name === 'warning') check(off < tag && tag < at(/Next weather check/) && at(/Next weather check/) < at(/What to plan for/), `${L} page 1 leads with the active warning, then the concern and the next check`);
-    else check(tag < off && at(/Next weather check/) < off && at(/Next weather check/) < at(/What to plan for/), `${L} page 1 leads with the concern and the next check, then official alerts`);
+    const dec = at(s.decision.slice(0, 30).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    check(dec < at(/Next weather check/) && at(/Next weather check/) < at(/What to plan for/) && !/Official NWS alert|Official alerts|none active for the site|Could not be checked|Flash Flood Warning|weather\.gov/i.test(p1 + ' ' + pr.p2), `${L} page 1 leads with the concern and the next check; no official alert block or status on either page`);
     check(p1.includes('Watch for: ' + s.watch.replace(/^Watch for: /, '')) && p1.includes(s.decision), `${L} page 1 carries the same headline and "Watch for" line as the phone`);
     check(!/Why this is flagged/i.test(p1 + pr.p2) && !/What would change the plan/i.test(p1 + pr.p2) && !/Newest model run|Model run times/.test(p1), `${L} neither page carries "Why this is flagged" or "What would change the plan"`);
-    if (name === 'replay' || name === 'quiet') check(/Official NWS alerts: none active for the site/.test(p1), `${L} page 1 states no active official alerts, separately`);
-    if (name === 'missing') check(p1.includes('Forecast guidance is incomplete for the 9–11 AM race window; no weather concern in the hours that have guidance') && !/No weather concern for the event in the current forecast/.test(p1 + pr.p2.replace(/\s+/g, ' ')) && pr.p2.replace(/\s+/g, ' ').includes('Forecast guidance is incomplete for the 9–11 AM race window'), `${L} the printout's headline, "What to plan for" and page 2 "Watch for" say the race window is incomplete, never "No weather concern"`);
-    if (name === 'missing') check(/Missing guidance: Only part of the usual forecast data reaches these hours/.test(p1) && /9–11 AM \(2 hours\) have no forecast data/.test(p1) && at(/Official NWS alert/i) < at(/Missing guidance:/), `${L} page 1 lists missing guidance after official alerts`);
-    if (name === 'warning') check(/Official NWS alert in effect Flash Flood Warning until Thu 1 PM/i.test(p1), `${L} page 1 shows the warning in the official-alert box`);
-    if (name === 'alertsfail') check(/Could not be checked when this was printed/.test(p1) && !/none active/.test(p1), `${L} page 1 never prints "none" when the alert check failed`);
+    if (name === 'missing') check(p1.includes('Forecast guidance is incomplete for the 9–11 AM race window; no weather concern in the hours that have guidance') && !/No weather concern for the event in the current forecast/.test(p1 + pr.p2.replace(/\s+/g, ' ')) && /No data/.test(pr.p2), `${L} the printout's headline and "What to plan for" say the race window is incomplete, never "No weather concern"; page 2 writes the hours "No data"`);
+    if (name === 'missing') check(/Missing guidance: Only part of the usual forecast data reaches these hours/.test(p1) && /9–11 AM \(2 hours\) have no forecast data/.test(p1) && at(/Missing guidance:/) < at(/What to plan for/), `${L} page 1 names the missing guidance under the concern`);
+    if (name === 'warning') check(s.banner || /Flash Flood Warning/.test(s.status || ''), `${L} the active warning stays on the screen (not printed)`);
     check(/Local time/.test(pr.p2), `${L} page 2 is the hour-by-hour table`);
     check(errors.length === 0, `${L} no script errors ${errors.join('; ')}`);
     await ctx.close();

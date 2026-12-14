@@ -87,8 +87,11 @@
     }
     nav.querySelector('[data-hg-prev]').onclick=()=>{pageStart=Math.max(0,pageStart-pageSize);showPage()};
     nav.querySelector('[data-hg-next]').onclick=()=>{pageStart=Math.min(axis.length-pageSize,pageStart+pageSize);showPage()};
-    const resize=new ResizeObserver(()=>{if(Math.abs(host.clientWidth-lastWidth)>1){lastWidth=host.clientWidth;showPage(sel)}});resize.observe(host);
-    host._hgDispose=()=>resize.disconnect();
+    /* re-page on the next frame, not inside the observer callback: a synchronous re-render can trip Chrome's
+       "ResizeObserver loop" notice, which the page's load guard would report as a script error */
+    let rzFrame=null;
+    const resize=new ResizeObserver(()=>{if(Math.abs(host.clientWidth-lastWidth)>1){lastWidth=host.clientWidth;if(rzFrame!==null)cancelAnimationFrame(rzFrame);rzFrame=requestAnimationFrame(()=>{rzFrame=null;showPage(sel)})}});resize.observe(host);
+    host._hgDispose=()=>{resize.disconnect();if(rzFrame!==null)cancelAnimationFrame(rzFrame)};
 
     const setSelected = (ms, { scroll = true } = {}) => {
       host.querySelectorAll(".hg-sel").forEach((el) => el.classList.remove("hg-sel"));

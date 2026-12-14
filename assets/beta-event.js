@@ -114,12 +114,12 @@
     lastRes = null; lastView = null;
     if (chartController) { chartController.destroy(); chartController = null; }
     if (dashController) { dashController.destroy(); dashController = null; } $("evDash").hidden = true;
-    lastHourly = null; ["shareImage", "tvExport"].forEach((id) => { $(id).disabled = true; $(id).title = "Available once the hourly forecast covers this event"; });
+    lastHourly = null; ["shareImage"].forEach((id) => { $(id).disabled = true; $(id).title = "Available once the hourly forecast covers this event"; });
     if ($("map")._dispose) $("map")._dispose();
-    ["alertsStatus", "leadUrgent", "leadBody", "leadAfter", "evDash", "evCharts", "evGrid", "evGridLegend", "nwsEv", "blendLine", "hourlyValid", "map", "printView"].forEach((id) => { const el = $(id); if (el) el.innerHTML = ""; }); $("leadUrgent").hidden = true;
+    ["alertsStatus", "leadUrgent", "leadBody", "evDash", "evCharts", "evGrid", "evGridLegend", "nwsEv", "blendLine", "hourlyValid", "map", "printView"].forEach((id) => { const el = $(id); if (el) el.innerHTML = ""; }); $("leadUrgent").hidden = true;
     head.setUpdated(null);
-    $("decision").textContent = "Reading the guidance…"; $("coverage").hidden = true; document.body.dataset.readiness = ""; ["sourceCoverage", "keys", "schedule", "daylight", "hourlyDaylight", "detailBody", "phases", "checks"].forEach((id) => { $(id).innerHTML = ""; });
-    /* the schedule and daylight need no forecast: shown now, while the briefing loads, is pending or fails */
+    $("decision").textContent = "Reading the guidance…"; $("coverage").hidden = true; document.body.dataset.readiness = ""; ["sourceCoverage", "keys", "daylight", "hourlyDaylight", "detailBody", "phases", "checks"].forEach((id) => { $(id).innerHTML = ""; });
+    /* the parts of the event and daylight need no forecast: shown now, while the briefing loads, is pending or fails */
     showSchedule(C.event.windows(ev).filter((w) => w.key !== "all"));
     dayPicker(null);
     const alertsPromise = U.alerts(where);
@@ -237,9 +237,6 @@
     /* one line with the day's sunrise and sunset (#evSun); a phone shows the short zone name only, to keep the summary on the first screen */
     el.innerHTML = z.length ? `Venue time: ${z.map(([l, s]) => `<span class="ev-zone-long">${esc(l)} (${esc(s)})</span><span class="ev-zone-short">${esc(s)}</span>`).join(" / ")}` : ""; el.hidden = !z.length;
   }
-  /* the event schedule, once: each part with its venue-local times. The weather for these times is in the briefing above
-     and hour by hour under Forecast details. */
-  function schedule(b) { return BUI.scheduleHtml(b.phases, ev.tz); }
   /* sunrise and sunset at the venue (the Almanac's NOAA calculation), with one note when daylight matters */
   function daylight() { return window.EventDaylight && window.AlmanacCore ? window.EventDaylight.compute({ A: window.AlmanacCore, C, windows: C.event.windows(ev), lat: ev.loc.lat, lon: ev.loc.lon, tz: ev.tz }) : null; }
   function showSchedule(phases) {
@@ -248,11 +245,16 @@
     /* the site overview keeps the day's sunrise and sunset too, including one outside the hours the hourly view shows */
     { const sun = $("evSun"), t0 = D && window.EventDaylight.lineText ? window.EventDaylight.lineText(D) : "", t = D && D.zones.length === 1 ? t0.replace(new RegExp(` ${D.zone}$`), "") : t0; // one zone: already named in "Venue time"
       if (sun) { sun.textContent = t ? ` · ${t}` : ""; sun.hidden = !t; } }
-    $("schedule").innerHTML = BUI.scheduleHtml(phases, ev.tz); $("secTimeline").hidden = false;
+    $("secTimeline").hidden = false;
     /* each part daylight affects: starts before sunrise, has a sunrise or sunset inside it, or runs after dark */
-    if (window.EventDaylight && window.EventDaylight.phaseTags) { const T = window.EventDaylight.phaseTags(D, phases);
-      $("schedule").querySelectorAll(".ev-schedule > li").forEach((li, i) => { if (T[i] && T[i].length) li.insertAdjacentHTML("beforeend", `<em class="ev-dl-tag" data-daylight-tag="${esc(T[i].map((t) => t.kind).join(" "))}">${esc(T[i].map((t) => t.text).join(" · "))}</em>`); }); }
+    dayTags = window.EventDaylight && window.EventDaylight.phaseTags ? window.EventDaylight.phaseTags(D, phases) : [];
+    /* the parts need no forecast: each with its name, times and daylight tag at once (loading, pending or failed); the
+       briefing replaces these cards with the same parts and their weather */
+    $("phases").innerHTML = phases.map((p, i) => `<div class="bx-phase pending" data-phase="${esc(p.key)}"><div><div class="nm">${esc(p.label)} <span class="tm">${esc(fmt.span(p.startMs, p.endMs, ev.tz))}</span>${dayTag(i)}</div></div></div>`).join("");
   }
+  /* shown on each part's row in "By part of the event" */
+  let dayTags = [];
+  const dayTag = (i) => { const T = dayTags[i]; return T && T.length ? ` <em class="ev-dl-tag" data-daylight-tag="${esc(T.map((t) => t.kind).join(" "))}">${esc(T.map((t) => t.text).join(" · "))}</em>` : ""; };
   /* the rain-timing state the briefing uses for slots shorter than an hour, so the support panel says the same thing */
   function rainLimitedOf(b) {
     const t = b && (b.concerns || []).map((c) => c.key === "rain" && c.timing).find(Boolean);
@@ -285,31 +287,16 @@
   /* the last hour the HRRR (the forecast radar's model) has guidance for, from the loaded data */
   function hrrrEnd(B) { const h = B.models.gfs_hrrr && B.models.gfs_hrrr.h, a = h && (h.precipitation || h.precipitation_probability); if (!a) return null;
     for (let i = a.length - 1; i >= 0; i--) if (fin(a[i])) return B.ms[i]; return null; }
-  /* the lead: one concern, its timing and phases, what it means, what would change the plan, evidence, why it is flagged */
+  /* the lead: one concern, its timing and phases, what it means and the next check */
   function renderLead(res, { b, A, R, V, top, limited }) {
     const ctx = res.ctx, feeds = res.eventFeeds || res.feeds;
     const o = { b, A, R, S, V, ctx, feeds, alerts: res.alerts, alertsAvailable: res.alertsAvailable, tz: ev.tz, now: ctx.now, limit: ev.gust || 25, recipe: res.recipe,
       names: U.NAMES, checkedAt: alertsCheckedAt, update: lastView && lastView.update, mapOk: !!S.market(ev.loc.lat, ev.loc.lon).map, hrrrEnd: hrrrEnd(ctx.B) };
-    const L = LEAD.model(o), W = LEAD.why(o, L); lastLead = { L, W, o }; lastView.lead = lastLead;
+    const L = LEAD.model(o); lastLead = { L, o }; lastView.lead = lastLead;
     document.body.dataset.leadKind = L.kind; document.body.dataset.official = L.official.state + (L.official.urgent.length ? "-urgent" : "");
     $("leadBody").innerHTML = LEAD.leadHtml(L, { tz: ev.tz, lat: ev.loc.lat, lon: ev.loc.lon });
-    $("leadAfter").innerHTML = LEAD.afterHtml(L, timingNotes(b));
     officialBlock(res.alerts);
   }
-  /* one short timing note in the summary, only where the timing changes setup, gates or the event: rain that could arrive
-     early enough to reach one of them (S.planChanges' early-arrival line, verbatim). The other plan-change lines are not
-     shown on screen; the printed brief keeps its own. */
-  const EARLY = /^If rain arrives at the early end .*, it reaches (.+)\.$/;
-  function timingNotes(b) {
-    return S.planChanges(b, (ms) => fmt.time(ms, ev.tz)).filter((t) => { const m = t.match(EARLY); return m && !/teardown|load[- ]?out|strike/i.test(m[1]); });
-  }
-  /* evidence links: the hourly charts and the forecast radar open at the concern's hour (the shared time bus) */
-  document.addEventListener("click", (e) => {
-    const a = e.target.closest("[data-evidence]"); if (!a) return; e.preventDefault();
-    const ms = +a.dataset.at; if (bus && fin(ms)) bus.set(ms, "lead");
-    if (a.dataset.evidence === "charts") { const d = $("secHourly"); d.open = true; d.scrollIntoView({ behavior: "smooth", block: "start" }); d.querySelector("summary").focus({ preventScroll: true }); }
-    else { const m = $("secMap"); m.scrollIntoView({ behavior: "smooth", block: "start" }); }
-  });
   function render(res, { recovered = false } = {}) {
     const ctx = res.ctx, tz = ev.tz, now = ctx.now, thr = { gust: ev.gust || 25 };
     if (isSample() && !plan.picked) { const v = plan.loc.name === S.SAMPLE_VENUE.name ? null : plan.loc; setPlan({ ...S.pickSample(ctx, C, plan.tz, [1, 2, 3], v), picked: true }); context(); }
@@ -374,20 +361,20 @@
     if (!recovered) briefingUpdate(ev.dayKey ? { ...ev, id: ev.dayKey } : ev, b, V, res); // a multi-day event keeps one comparison per day // a source answering late is a coverage change, not a new visit to compare
     monitoringHandoff(ev, b, now);
     gapFlag(res);
-    if (R.state !== "pending") renderLead(res, { b, A, R, V, top }); else { ["leadBody", "leadAfter"].forEach((id) => { $(id).innerHTML = ""; }); officialBlock(res.alerts); }
+    if (R.state !== "pending") renderLead(res, { b, A, R, V, top }); else { $("leadBody").innerHTML = ""; officialBlock(res.alerts); }
     $("secTimeline").hidden = false;
     showSchedule(b.phases);
-    if (R.state === "pending") { detail(b, ctx, thr); return; } // nothing at event time yet: schedule and sources only
+    if (R.state === "pending") { detail(b, ctx, thr); return; } // nothing at event time yet: the parts with their times (showSchedule) and sources only
     /* ---- phases: from the same hours as the grid ---- */
     $("phases").innerHTML = b.phases.map((p, i) => {
       const P = PS[i], past = p.cov.status === "past";
       const gap = G.missingHours.some((ms) => ms + H > p.startMs && ms < p.endMs); // a part with hours that have no guidance is not "no concern"
-      if (!past && !P.covered && gap) return `<div class="bx-phase pending" data-phase="${esc(p.key)}"><div><div class="nm">${esc(p.label)} <span class="tm">${esc(fmt.span(p.startMs, p.endMs, tz))}</span></div><div style="margin-top:3px;font-size:13.5px">${st("monitor", "Guidance incomplete")} <span class="bx-note">no forecast data for these hours (missing, not zero)</span></div></div></div>`;
-      if (!past && !P.covered) return `<div class="bx-phase pending"><div><div class="nm">${esc(p.label)} <span class="tm">${esc(fmt.span(p.startMs, p.endMs, tz))}</span></div><div style="margin-top:3px;font-size:13.5px">${st(null, "Pending")} <span class="bx-note">in range around ${esc(around(Math.max(now, p.startMs - R.lead)))}</span></div></div></div>`;
+      if (!past && !P.covered && gap) return `<div class="bx-phase pending" data-phase="${esc(p.key)}"><div><div class="nm">${esc(p.label)} <span class="tm">${esc(fmt.span(p.startMs, p.endMs, tz))}</span>${dayTag(i)}</div><div style="margin-top:3px;font-size:13.5px">${st("monitor", "Guidance incomplete")} <span class="bx-note">no forecast data for these hours (missing, not zero)</span></div></div></div>`;
+      if (!past && !P.covered) return `<div class="bx-phase pending"><div><div class="nm">${esc(p.label)} <span class="tm">${esc(fmt.span(p.startMs, p.endMs, tz))}</span>${dayTag(i)}</div><div style="margin-top:3px;font-size:13.5px">${st(null, "Pending")} <span class="bx-note">in range around ${esc(around(Math.max(now, p.startMs - R.lead)))}</span></div></div></div>`;
       const lvl = p.level, status = past ? st(null, "Done") : lvl ? st(S.LEVEL_TIER[lvl], `${S.HAZARDS[p.top].label}: ${S.LEVEL_WORD[lvl].toLowerCase()}`) : gap ? st("monitor", "Guidance incomplete") : st(null, "No concern found");
       const temp = P.temp ? (Math.round(P.temp.lo) === Math.round(P.temp.hi) ? `${Math.round(P.temp.hi)}°` : `${Math.round(P.temp.lo)}–${Math.round(P.temp.hi)}°`) : "No data";
       const L = P.lightning, lw = L.state === "limited" ? `${L.word} · limited guidance` : L.word;
-      return `<div class="bx-phase ${past ? "past" : ""}" data-phase="${esc(p.key)}"><div><div class="nm">${esc(p.label)} <span class="tm">${esc(fmt.span(p.startMs, p.endMs, tz))}</span></div><div style="margin-top:3px;font-size:13.5px">${status}</div></div><div class="tp">${temp}</div>
+      return `<div class="bx-phase ${past ? "past" : ""}" data-phase="${esc(p.key)}"><div><div class="nm">${esc(p.label)} <span class="tm">${esc(fmt.span(p.startMs, p.endMs, tz))}</span>${dayTag(i)}</div><div style="margin-top:3px;font-size:13.5px">${status}</div></div><div class="tp">${temp}</div>
         <div class="mt"><span>Peak hourly rain chance: <b data-peak>${esc(P.peakPop ? U.pct(P.peakPop.v) : "No data")}</b>${P.peakPop ? ` <span class="bx-note">${esc(BUI.hourWindow(P.peakPop.at, tz))}</span>` : ""}</span><span>Lightning potential: <b data-light>${esc(lw)}</b></span><span>Gusts to <b>${esc(P.gust ? mph(P.gust.v) : "No data")}</b></span></div></div>`;
     }).join("");
     {
@@ -466,7 +453,7 @@
   const ask = window.EventAsk ? window.EventAsk.mount($("askHelper"), { topButton: $("askTop"),
     getX: () => (lastAsk && lastRes ? { C, S, ctx: lastRes.ctx, b: lastAsk.b, V: lastAsk.V, op: S.opCheck({ now: Date.now() }, lastAsk.b), alerts: lastRes.alerts, alertsAvailable: lastRes.alertsAvailable,
       thr: lastAsk.thr, ev, tz: lastAsk.tz, now: Date.now(), multiDayAll: dayList.length > 1 && (!ev.day), lightning: lastAsk.lightAll && lastAsk.lightAll.word } : null),
-    onLink: (href) => { if (href === "#secHourly") { $("hourlyLink").click(); return; } const t = document.querySelector(href); if (t) { if (t.tagName === "DETAILS") t.open = true; t.scrollIntoView({ behavior: "smooth", block: "start" }); } } }) : null;
+    onLink: (href) => { if (href === "#secHourly") { jumpHourly(); return; } const t = document.querySelector(href); if (t) { if (t.tagName === "DETAILS") t.open = true; t.scrollIntoView({ behavior: "smooth", block: "start" }); } } }) : null;
   function refreshCheck() {
     clearTimeout(opTimer); if (!lastView || !lastView.b || !ev) return;
     const now = Date.now(), tz = ev.tz, op = S.opCheck({ now }, lastView.b), dd = document.querySelector("#keys dd.ev-next");
@@ -567,10 +554,10 @@
     if (dashController) dashController.destroy();
     $("evDash").hidden = false;
     dashController = window.EventHourlyCharts.dashboard($("evDash"), { view: V, tz: ev.tz, gustLimit: ev.gust || 25, selected: sel0, gapText: lastLead && lastLead.L.gaps.incomplete, schedule: C.event.hasSlots(ev) ? window.EventHourlyCharts.glanceSchedule(C.event.windows(ev)) : null,
-      onSelect: (ms) => { if (bus) bus.set(ms, "dashboard"); }, onOpenHourly: () => $("hourlyLink").click() });
-    lastHourly = { V, nwsTypes }; ["shareImage", "tvExport"].forEach((id) => { $(id).disabled = false; $(id).title = "Save a 1920 × 1080 image of these hours for a TV display"; });
-    /* a display link (…#hourly) opens straight to these charts */
-    if (location.hash === "#hourly" && !hourlyJumped) { hourlyJumped = true; const d = $("secHourly"); d.open = true;
+      onSelect: (ms) => { if (bus) bus.set(ms, "dashboard"); }, onOpenHourly: () => jumpHourly() });
+    lastHourly = { V, nwsTypes }; ["shareImage"].forEach((id) => { $(id).disabled = false; $(id).title = "Save a 1920 × 1080 image of these hours for a TV display"; });
+    /* a display link (…#hourly) opens straight to the hourly table */
+    if (location.hash === "#hourly" && !hourlyJumped) { hourlyJumped = true; const d = $("secHourly");
       /* alerts, the map and late sources can still grow the page above; keep the section in place until the viewer acts */
       let user = false; const stop = () => { user = true; }; ["wheel", "touchstart", "keydown", "mousedown"].forEach((t) => addEventListener(t, stop, { once: true, passive: true }));
       [0, 400, 1200, 2500, 5000].forEach((ms) => setTimeout(() => { if (!user) d.scrollIntoView({ block: "start" }); }, ms)); }
@@ -688,12 +675,11 @@
   $("shareEvent").addEventListener("click", () => copyLink("event", $("shareMsg")));
   $("shareHourly").addEventListener("click", () => copyLink("hourly", $("shareMsg")));
   $("shareImage").addEventListener("click", () => exportImage($("shareTheme"), $("shareMsg")));
-  $("tvExport").addEventListener("click", () => exportImage($("tvTheme"), $("hourlyShareMsg")));
-  $("hourlyCopy").addEventListener("click", () => copyLink("hourly", $("hourlyShareMsg")));
   $("shareMenu").addEventListener("toggle", () => { if ($("shareMenu").open) $("shareMsg").textContent = ""; });
   /* a tap outside closes the menu; the page's own clicks (the image download) don't */
   document.addEventListener("click", (e) => { if (e.isTrusted && $("shareMenu").open && !$("shareMenu").contains(e.target)) $("shareMenu").open = false; });
-  $("hourlyLink").addEventListener("click", (e) => { e.preventDefault(); const d = $("secHourly"); d.open = true; d.scrollIntoView({ behavior: "smooth", block: "start" }); d.querySelector("summary").focus({ preventScroll: true }); });
+  /* the hourly table is on the page: a jump to it scrolls there and moves focus to its heading */
+  function jumpHourly() { const d = $("secHourly"), h = $("secHourlyH"); d.scrollIntoView({ behavior: "smooth", block: "start" }); h.tabIndex = -1; h.focus({ preventScroll: true }); }
   $("printTop").addEventListener("click", () => { if (!lastRes) return; printView(lastRes); window.print(); });
   window.addEventListener("beforeprint", () => printView(lastRes));
 

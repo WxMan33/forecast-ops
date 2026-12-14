@@ -19,19 +19,18 @@ for(const theme of ['dark','light'])for(const phone of [true,false]){
  if(phone)check(await p.evaluate(()=>[...document.querySelectorAll('#keys dd')].at(-1).getBoundingClientRect().bottom<=innerHeight),'decision and next check fit a smaller phone screen');
  check(errors.length===0,label+' no script errors '+errors.join('; '));
  check(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),label+' no horizontal page overflow');
- /* the hourly charts are details on demand: open the "Hour by hour" group as a planner would */
- await p.locator('#secHourly > summary').click(); await p.waitForTimeout(250);
+ /* the hourly charts are details on demand: open "Details for meteorologists" as a planner would */
+ await p.locator('#secDetails > summary').click(); await p.waitForTimeout(250);
  check(await p.locator('#evCharts .evc-card').count()===4,label+' four separate variable charts');
- check(await p.locator('#hourlyTable').getAttribute('open')===null,label+' data table is secondary and collapsed');
+ check(await p.locator('#hourlyTable').count()===0&&await p.locator('#secHourly > #evGrid, #secHourly #evGrid').count()===1&&await p.locator('#evGrid').isVisible(),label+' hourly data table sits directly under "Hour by hour" (no nested expander)');
  check(await p.evaluate(()=>[...document.querySelectorAll('.evc-card')].every(e=>e.scrollWidth<=e.clientWidth+1)),label+' variable charts fit without side scrolling');
  const chartValues=await p.evaluate(()=>[...document.querySelectorAll('#evCharts [data-value]')].every(e=>e.textContent.length>0));check(chartValues,label+' selected hour values shown on each chart');
  await p.locator('#evCharts [data-variable=pop] [data-hour]').nth(1).click();
  check(await p.evaluate(()=>{const s=document.body.dataset.selected;return [...document.querySelectorAll('#evCharts [aria-pressed=true]')].length===4&&[...document.querySelectorAll('#evCharts [aria-pressed=true]')].every(e=>e.dataset.hour===s)}),label+' selecting an hour synchronizes all four charts');
  const before=await p.locator('.evc-window').innerText();const later=p.locator('#evCharts [data-move="1"]');if(await later.isEnabled()){await later.click();check((await p.locator('.evc-window').innerText())!==before,label+' later hours use paging rather than horizontal scrolling')}
- check(await p.locator('.sch-labels li').count()===4,label+' all four schedule phases have full labels');
- /* a material coverage gap is flagged next to the decision; the full coverage panel is under "Sources and model details" */
+ check(await p.locator('#phases .bx-phase').count()===4&&(await p.locator('#phases .bx-phase .nm').allInnerTexts()).every(t=>/\S/.test(t.split(/\d/)[0])&&/\d/.test(t)),label+' all four parts of the event have full labels and times');
+ /* a material coverage gap is flagged next to the decision; the full coverage panel is under "Sources and model details" (inside #secDetails, opened above) */
  check(await p.locator('#gapFlag').isVisible() && /1 of 3/.test(await p.locator('#gapFlag').innerText()) && /HRRR/.test(await p.locator('#gapFlag').innerText()),label+' material coverage gap is flagged in the briefing');
- await p.locator('#detail > summary').click(); await p.waitForTimeout(150);
  check(await p.locator('#sourceCoverage [data-support]').getAttribute('data-support')==='Limited coverage',label+' one source never implies good coverage');
  check(await p.locator('#sourceCoverage .fs-metrics').innerText().then(t=>t.includes('Unavailable')&&t.includes('1 of 1')),label+' agreement unavailable with one source, hours still counted');
  check(await p.locator('#sourceCoverage .fs-freshness').innerText().then(t=>t.includes('unavailable')||t.includes('unknown')),label+' missing retrieval times are explicit');
@@ -42,12 +41,12 @@ for(const theme of ['dark','light'])for(const phone of [true,false]){
  if(phone&&theme==='dark'){await p.locator('#secHourly').scrollIntoViewIfNeeded();await p.screenshot({path:path.join(out,'event-polish-hourly-phone.png')})}
  if(!phone&&theme==='light'){
   await p.emulateMedia({media:'print'});await p.evaluate(()=>window.dispatchEvent(new Event('beforeprint')));
-  const text=await p.locator('#printView').innerText();check(!/Guidance support|model sources|ensemble/i.test(text)&&/What to plan for/.test(text)&&/Event schedule/.test(text)&&/Next weather check/.test(text),'print page 1 is a plain handout: what to plan for, schedule, next check; model diagnostics stay on the website');check(/Nov 12/.test(text)&&/Setup\s*12–4:30 PM/.test(text)&&/Teardown\s*10 PM–12 AM/.test(text),'print gives the event date and each part of the schedule once with local times');
+  const text=await p.locator('#printView').innerText();check(!/Guidance support|model sources|ensemble/i.test(text)&&/What to plan for/.test(text)&&/Schedule and weather by part/.test(text)&&/Next weather check/.test(text),'print page 1 is a plain handout: what to plan for, schedule by part, next check; model diagnostics stay on the website');check(/Nov 12/.test(text)&&/Setup\s*12–4:30 PM/.test(text)&&/Teardown\s*10 PM–12 AM/.test(text),'print gives the event date and each part of the schedule once with local times');
   const pdf=await p.pdf({path:path.join(out,'event-polish-briefing.pdf'),preferCSSPageSize:true,printBackground:true});const pages=(pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length;check(pages===2,'US Letter printout is exactly two pages (got '+pages+')');
   check(!text.includes('†')&&text.includes('1 / 2')&&text.includes('2 / 2'),'print has page numbers and no undefined daggers');
   check(await p.locator('.pv-p1').innerText().then(t=>/Only part of the usual forecast data/.test(t)&&!/HRRR|1 of 3/.test(t)),'print page one states the practical guidance gap in plain words, without model names');
-  check(await p.locator('.pv-sched li').count()===4 && await p.locator('.pv-p1 .pv-time-phase, .pv-p1 .pv-time-hour, .pv-p1 .at-key').count()===0 && await p.locator('#printView .at, #printView .at-key').count()===0 && await p.locator('.pv-p2 [data-watchbox]').count()===1,'print shows the four-part schedule once on page 1; page 2 has the plain-text "When to watch" block (no shaded bars and no key)');
-  check(await p.locator('.pv-hour-bar').count()===0 && (await p.locator('.pv-hours thead th').allInnerTexts()).join('|')==='Local time|Phase|Temp|Rain chance|Rain amount|Wind gusts|Lightning','hourly page is one plain table: local time, phase, temperature, rain chance, wind gusts, lightning potential');
+  check(await p.locator('.pv-phs tbody tr').count()===4 && await p.locator('#printView .pv-sched').count()===0 && await p.locator('.pv-p1 .pv-time-phase, .pv-p1 .pv-time-hour, .pv-p1 .at-key').count()===0 && await p.locator('#printView .at, #printView .at-key').count()===0 && await p.locator('#printView [data-watchbox]').count()===0,'print shows the four-part schedule once on page 1, as a by-part table; no "When to watch" block, no shaded bars and no key');
+  check(await p.locator('.pv-hour-bar').count()===0 && (await p.locator('.pv-hours thead th').allTextContents()).map(t=>t.replace(/\s+/g,' ').trim()).join('|')==='Local time|Phase|Signal|Rain chance|Rain amount|Temp / feels|Wind|Gusts|Lightning','hourly page is one plain table: local time, phase, signal, rain chance and amount, temperature and feels like, wind, gusts, lightning potential');
  }
  if(!phone&&theme==='light'){
  await p.emulateMedia({media:'screen'});await p.goto(base+'/event-beta.html?long=1&day=all'); /* day=all: the whole three-day event, as one briefing (a multi-day event opens on its next day otherwise) */await p.waitForFunction(()=>document.body.dataset.loaded);
@@ -64,10 +63,10 @@ for(const theme of ['dark','light'])for(const phone of [true,false]){
   await c2.route('**/*',r=>{const u=new URL(r.request().url());if(u.origin!==base)return r.fulfill({status:200,body:''});if(u.pathname==='/assets/beta-event.js')return r.fulfill({contentType:'application/javascript',body:fixture+'\n'+fs.readFileSync(path.join(root,'assets/beta-event.js'),'utf8')});return r.continue()});
   await q.goto(base+'/event-beta.html?long=1&windy&longnws&day=all');await q.waitForFunction(()=>document.body.dataset.loaded,{timeout:15000});await q.emulateMedia({media:'print'});
   const pdf2=await q.pdf({format:'Letter',preferCSSPageSize:true});const n2=(pdf2.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length;
-  const pv=await q.evaluate(()=>{const v=document.getElementById('printView');return {text:v.innerText,notes:[...v.querySelectorAll('.pv-hours td small')].map(x=>x.textContent),rows:v.querySelectorAll('.pv-hours tbody tr').length,sched:v.querySelectorAll('.pv-sched li').length,fit:v.dataset.fit,pt:parseFloat(getComputedStyle(v.querySelector('.pv-p2 .pv-hours')).fontSize)*.75}});
+  const pv=await q.evaluate(()=>{const v=document.getElementById('printView');return {text:v.innerText,notes:[...v.querySelectorAll('.pv-hours td small')].map(x=>x.textContent),rows:v.querySelectorAll('.pv-hours tbody tr').length,sched:v.querySelectorAll('.pv-phs tbody tr').length,fit:v.dataset.fit,pt:parseFloat(getComputedStyle(v.querySelector('.pv-p2 .pv-hours')).fontSize)*.75}});
   const L2='60-hour event, gusts at the venue limit for 12 hours, long NWS wording ('+(prof.isMobile?'phone':'desktop')+' print):';
   check(n2===2,L2+' prints two US Letter pages (got '+n2+', fit '+pv.fit+')');
-  check(pv.rows===24&&/First 24 hours only/.test(pv.text)&&/open the briefing for the rest/.test(pv.text)&&pv.sched===4,L2+' 24 hourly rows, the first-24-hours note and the full four-part schedule are kept');
+  check(pv.rows===24&&/First 24 hours only/.test(pv.text)&&/open the briefing for the rest/.test(pv.text)&&pv.sched===4,L2+' 24 hourly rows, the first-24-hours note and the full four-part schedule (by part) are kept');
   check(pv.notes.length>=10&&pv.notes.every(t=>t==='Reaches 25 mph venue limit'),L2+' every hour at the limit keeps "Reaches 25 mph venue limit" ('+pv.notes.length+' rows)');
   check(pv.pt>=9,L2+' hourly table text stays 9 pt or larger ('+pv.pt.toFixed(1)+' pt)');
   await c2.close();
@@ -75,13 +74,13 @@ for(const theme of ['dark','light'])for(const phone of [true,false]){
  }
  if(!phone&&theme==='light'){
  await p.emulateMedia({media:'screen'});await p.goto(base+'/event-beta.html?gaps=1');await p.waitForFunction(()=>document.body.dataset.loaded);
- await p.locator('#secHourly > summary').click(); await p.waitForTimeout(250);
+ await p.evaluate(()=>{document.getElementById('secDetails').open=true}); await p.waitForTimeout(250);
  await p.locator('#evCharts [data-variable=pop] [data-hour="'+Date.parse('2026-11-12T19:00Z')+'"]').click();
  check((await p.locator('#evCharts [data-value=pop]').innerText())==='No data','missing rain guidance stays missing ("No data") rather than zero');
  check(/n\/a|Unavail/.test(await p.locator('#evCharts [data-value=lightning]').innerText()),'missing lightning is never shown as Low');
  check(await p.locator('#evCharts .evc-gap').count()>=4,'missing hour is visibly marked in every variable chart');
  await p.emulateMedia({media:'print'});await p.evaluate(()=>window.dispatchEvent(new Event('beforeprint')));
- check(await p.locator('.pv-hours tr[data-ms="'+Date.parse('2026-11-12T19:00Z')+'"] .pv-nd').count()===5,'print writes no data in every value column of the missing hour (temp, rain chance, rain amount, gusts, lightning)');
+ check(await p.locator('.pv-hours tr[data-ms="'+Date.parse('2026-11-12T19:00Z')+'"] .pv-nd').count()===7,'print writes no data in every value column of the missing hour (signal, rain chance, rain amount, temp / feels, wind, gusts, lightning)');
  const gap=p.locator('.pv-hours tr[data-ms="'+Date.parse('2026-11-12T19:00Z')+'"] [data-pop]');
  check((await gap.innerText()).trim()==='No data' && await gap.locator('.pv-hour-bar, .pv-cue').count()===0,'missing printed rain chance reads "No data", not zero, with no bar and no Watch cue');
  await p.emulateMedia({media:'screen'});
@@ -91,8 +90,8 @@ for(const theme of ['dark','light'])for(const phone of [true,false]){
  await p.goto(base+'/event-beta.html');await p.waitForFunction(()=>document.body.dataset.loaded);
  await p.goto(base+'/event-beta.html?delta=1');await p.waitForFunction(()=>document.body.dataset.loaded);
  check(/Gusts now reach your 25 mph venue limit/.test(await p.locator('#briefUpdate').innerText()),'return visit explains the venue gust-limit crossing');
- /* before event day the OPE handoff sits in the check-in schedule group */
- if(!(await p.locator('#opsHandoff').isVisible()))await p.locator('#secChecks > summary').click();
+ /* before event day the OPE handoff sits in the check-in schedule group, under "Details for meteorologists" */
+ if(!(await p.locator('#opsHandoff').isVisible()))await p.evaluate(()=>{document.getElementById('secDetails').open=true});
  const details=p.locator('#opsHandoff details');await details.locator('summary').click();
  await p.locator('[data-ops-address]').fill('http://localhost:3000');await p.locator('[data-save-ops]').click();
  const href=await p.locator('#opsHandoff a').getAttribute('href'),u=new URL(href),data=JSON.parse(new URLSearchParams(u.hash.slice(1)).get('handoff'));
@@ -123,8 +122,8 @@ for(const theme of ['dark','light'])for(const phone of [true,false]){
  check(miami.loc.approximate && miami.loc.lat===25.77417 && miami.tz==='America/New_York','city selection replaces the old coordinates and resolves Miami time when the lookup fails');
  check((await p.locator('#evVenue').innerText()).includes('Miami, FL (area forecast)') && !(await p.locator('#opsHandoff').isVisible()),'city forecast is labeled and has no exact-venue monitoring link');
  }
- check(await p.locator('#loadGuard').count()===0,label+' no loading error banner after interaction and printing');
+ check(await p.locator('#loadGuard').count()===0,label+' no loading error banner after interaction and printing '+(await p.evaluate(()=>{const g=document.getElementById('loadGuard');return g?g.textContent:''})));
  check(errors.length===0,label+' no late script errors '+errors.join('; '));
  await ctx.close();
 }
-})().catch(e=>{failed++;console.error(e)}).finally(async()=>{if(browser)await browser.close();server.close();process.exitCode=failed?1:0});
+})().catch(e=>{failed++;console.error(e)}).finally(async()=>{if(browser)await browser.close();server.close();console.log(failed?failed+' briefing polish checks failed':'all briefing polish checks passed');process.exitCode=failed?1:0});
