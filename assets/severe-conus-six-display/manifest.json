@@ -181,6 +181,66 @@
    "raw_vertices": 349395,
    "polygons": 578,
    "vertices": 18983
+  },
+  "cur6-2026-12-14:day1-tornado": {
+   "file": "2026-12-14-day1-tornado.json",
+   "sha256": "c59db5222fab90d7b8430c40457cdd1612f7f117407990b95ca3548ef5f6eae0",
+   "case_sha256": "0fdfa924ee24aaa4dd075d19edbb52360cb70f7b3d0a4c1c685568c5b89d7d6d",
+   "bytes": 268839,
+   "raw_polygons": 21421,
+   "raw_vertices": 88669,
+   "polygons": 261,
+   "vertices": 7237
+  },
+  "cur6-2026-12-14:day1-wind": {
+   "file": "2026-12-14-day1-wind.json",
+   "sha256": "f19545621b0bbbaffa9b201f49d23e74f760dc0cf5e7a131ffc6494397be29a3",
+   "case_sha256": "fd561371dad8ea1ec98eb0d9d7ff832f2e3ab5ed3a20108c2088e14dff671d73",
+   "bytes": 389761,
+   "raw_polygons": 50934,
+   "raw_vertices": 207981,
+   "polygons": 283,
+   "vertices": 11866
+  },
+  "cur6-2026-12-14:day1-hail": {
+   "file": "2026-12-14-day1-hail.json",
+   "sha256": "162eb0ba056cdf32fc849e2dd9fee3d649be99bc247278e8c51b7de59bd0ca14",
+   "case_sha256": "d573784d5107af2bd802efcf89ec78e852c92a4dbe1170574a6c5b5675d83330",
+   "bytes": 299013,
+   "raw_polygons": 29583,
+   "raw_vertices": 121831,
+   "polygons": 240,
+   "vertices": 8338
+  },
+  "cur6-2026-12-14:day2-tornado": {
+   "file": "2026-12-14-day2-tornado.json",
+   "sha256": "25bf4e2a539db3bb4c0f251efb605b95ddf2cc586a7632ddbeeddad569c8c405",
+   "case_sha256": "6a226aa72997179e55ab650a2b40499bcad232d7bf48592779ec3db9e76b1475",
+   "bytes": 93550,
+   "raw_polygons": 6208,
+   "raw_vertices": 25797,
+   "polygons": 103,
+   "vertices": 2714
+  },
+  "cur6-2026-12-14:day2-wind": {
+   "file": "2026-12-14-day2-wind.json",
+   "sha256": "ce136023d6ceacd5efea9591ea125cfc398c6ba4292d202a5a9a6678515c5ae0",
+   "case_sha256": "e7b64b4d4dda30543188419269dd161698a208cae8874ed3382ab641302d77e1",
+   "bytes": 381477,
+   "raw_polygons": 32014,
+   "raw_vertices": 131923,
+   "polygons": 345,
+   "vertices": 11404
+  },
+  "cur6-2026-12-14:day2-hail": {
+   "file": "2026-12-14-day2-hail.json",
+   "sha256": "bbd9aca7c79b4d66bd592555c55e901a65eeb0f134b9613be4e1705ac3190e57",
+   "case_sha256": "9a4d5b2d955ea15535c756baa81fc33161fa02c9a52ef881c5681c4c9bf0a738",
+   "bytes": 94226,
+   "raw_polygons": 10379,
+   "raw_vertices": 42459,
+   "polygons": 80,
+   "vertices": 2966
   }
  }
 }

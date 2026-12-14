@@ -1,8 +1,8 @@
 {
  "schema_version": 1,
- "status": "research_replay",
+ "status": "research_current_and_replay",
  "operational_forecast_eligible": false,
- "description": "Six-product CONUS replays (research only). Separate from the published Day 2 wind feed in assets/severe-conus/, which is unchanged.",
+ "description": "Six-product CONUS current research runs and replays (research only). Separate from the published Day 2 wind feed in assets/severe-conus/, which is unchanged.",
  "model": {
   "name": "CONUS boosted-tree candidate (frozen research model, not operational)",
   "file": "research/severe/conus-v1/frozen/models.pkl",
@@ -22,7 +22,7 @@
  },
  "freshness": {
   "replay": "No clock expiry: a replay describes a fixed 2024 window. A replay product is STALE when its prebuilt display geometry was built from a different product file (manifest case_sha256 differs from the product sha256, or the geometry file fails its own sha256), or when its model sha256 differs from this index's model sha256.",
-  "current": "The saved current forecast (assets/severe-conus/) is STALE once its valid_end has passed."
+  "current": "The saved current forecast (assets/severe-conus/) is STALE once its valid_end has passed. A current six-product case is STALE per product once that product's valid_end has passed (Day 1 a day before Day 2)."
  },
  "display": {
   "manifest": "../severe-conus-six-display/manifest.json"
@@ -370,6 +370,133 @@
      "model_sha256": "a9ff6aa76b946c92a16d2148e3cdb1fb8920e6dd904789058edfddbde0af8d7a",
      "max": 0.582225,
      "supported": 38838
+    }
+   }
+  },
+  {
+   "id": "cur6-2026-12-14",
+   "kind": "current",
+   "case_type": "six_products",
+   "label": "Current run \u00b7 Dec 14, 2026 (Day 1 and Day 2)",
+   "description": "Research run from the HRRR 06Z and 12Z cycles of Dec 14, 2026: all six frozen CONUS candidates (Day 1 and Day 2; tornado, damaging wind, severe hail). HRRR only (no RRFS or blend). Not an official forecast.",
+   "issue_date": "2026-12-14",
+   "generated_at": "2026-12-14T15:26:40.933805+00:00",
+   "source": {
+    "file": "six-2026-12-14.json",
+    "sha256": "b9ff7bc90b2aaa1973521182c1c5f6d273bb0fc70b0b39f56631a481b3c00d69"
+   },
+   "reports": {
+    "status": "not_verified",
+    "note": "No storm reports shown: this saved run has not been verified yet."
+   },
+   "products": {
+    "day1-tornado": {
+     "file": "2026-12-14-day1-tornado.json",
+     "sha256": "0fdfa924ee24aaa4dd075d19edbb52360cb70f7b3d0a4c1c685568c5b89d7d6d",
+     "bytes": 354122,
+     "day": 1,
+     "hazard": "tornado",
+     "model_init_time": "2026-12-14T06:00:00+00:00",
+     "valid_start": "2026-12-14T12:00:00+00:00",
+     "valid_end": "2026-12-15T12:00:00+00:00",
+     "first_forecast_hour": 6,
+     "last_forecast_hour": 30,
+     "historical_public_availability_verified": false,
+     "model_sha256": "a9ff6aa76b946c92a16d2148e3cdb1fb8920e6dd904789058edfddbde0af8d7a",
+     "max": 0.303381,
+     "supported": 38838,
+     "status": "ok",
+     "inputs_listed": "2026-12-14T07:31:20.000Z"
+    },
+    "day1-wind": {
+     "file": "2026-12-14-day1-wind.json",
+     "sha256": "fd561371dad8ea1ec98eb0d9d7ff832f2e3ab5ed3a20108c2088e14dff671d73",
+     "bytes": 348629,
+     "day": 1,
+     "hazard": "wind",
+     "model_init_time": "2026-12-14T06:00:00+00:00",
+     "valid_start": "2026-12-14T12:00:00+00:00",
+     "valid_end": "2026-12-15T12:00:00+00:00",
+     "first_forecast_hour": 6,
+     "last_forecast_hour": 30,
+     "historical_public_availability_verified": false,
+     "model_sha256": "a9ff6aa76b946c92a16d2148e3cdb1fb8920e6dd904789058edfddbde0af8d7a",
+     "max": 0.59873,
+     "supported": 38838,
+     "status": "ok",
+     "inputs_listed": "2026-12-14T07:31:20.000Z"
+    },
+    "day1-hail": {
+     "file": "2026-12-14-day1-hail.json",
+     "sha256": "d573784d5107af2bd802efcf89ec78e852c92a4dbe1170574a6c5b5675d83330",
+     "bytes": 332725,
+     "day": 1,
+     "hazard": "hail",
+     "model_init_time": "2026-12-14T06:00:00+00:00",
+     "valid_start": "2026-12-14T12:00:00+00:00",
+     "valid_end": "2026-12-15T12:00:00+00:00",
+     "first_forecast_hour": 6,
+     "last_forecast_hour": 30,
+     "historical_public_availability_verified": false,
+     "model_sha256": "a9ff6aa76b946c92a16d2148e3cdb1fb8920e6dd904789058edfddbde0af8d7a",
+     "max": 0.192979,
+     "supported": 38838,
+     "status": "ok",
+     "inputs_listed": "2026-12-14T07:31:20.000Z"
+    },
+    "day2-tornado": {
+     "file": "2026-12-14-day2-tornado.json",
+     "sha256": "6a226aa72997179e55ab650a2b40499bcad232d7bf48592779ec3db9e76b1475",
+     "bytes": 321662,
+     "day": 2,
+     "hazard": "tornado",
+     "model_init_time": "2026-12-14T12:00:00+00:00",
+     "valid_start": "2026-12-15T12:00:00+00:00",
+     "valid_end": "2026-12-16T12:00:00+00:00",
+     "first_forecast_hour": 24,
+     "last_forecast_hour": 48,
+     "historical_public_availability_verified": false,
+     "model_sha256": "a9ff6aa76b946c92a16d2148e3cdb1fb8920e6dd904789058edfddbde0af8d7a",
+     "max": 0.134135,
+     "supported": 38838,
+     "status": "ok",
+     "inputs_listed": "2026-12-14T13:46:22.000Z"
+    },
+    "day2-wind": {
+     "file": "2026-12-14-day2-wind.json",
+     "sha256": "e7b64b4d4dda30543188419269dd161698a208cae8874ed3382ab641302d77e1",
+     "bytes": 344024,
+     "day": 2,
+     "hazard": "wind",
+     "model_init_time": "2026-12-14T12:00:00+00:00",
+     "valid_start": "2026-12-15T12:00:00+00:00",
+     "valid_end": "2026-12-16T12:00:00+00:00",
+     "first_forecast_hour": 24,
+     "last_forecast_hour": 48,
+     "historical_public_availability_verified": false,
+     "model_sha256": "a9ff6aa76b946c92a16d2148e3cdb1fb8920e6dd904789058edfddbde0af8d7a",
+     "max": 0.155914,
+     "supported": 38838,
+     "status": "ok",
+     "inputs_listed": "2026-12-14T13:46:22.000Z"
+    },
+    "day2-hail": {
+     "file": "2026-12-14-day2-hail.json",
+     "sha256": "9a4d5b2d955ea15535c756baa81fc33161fa02c9a52ef881c5681c4c9bf0a738",
+     "bytes": 327220,
+     "day": 2,
+     "hazard": "hail",
+     "model_init_time": "2026-12-14T12:00:00+00:00",
+     "valid_start": "2026-12-15T12:00:00+00:00",
+     "valid_end": "2026-12-16T12:00:00+00:00",
+     "first_forecast_hour": 24,
+     "last_forecast_hour": 48,
+     "historical_public_availability_verified": false,
+     "model_sha256": "a9ff6aa76b946c92a16d2148e3cdb1fb8920e6dd904789058edfddbde0af8d7a",
+     "max": 0.025187,
+     "supported": 38838,
+     "status": "ok",
+     "inputs_listed": "2026-12-14T13:46:22.000Z"
     }
    }
   }
