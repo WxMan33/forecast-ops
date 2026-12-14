@@ -26,6 +26,16 @@
       .catch((e) => { gauges.asked.delete(k); Object.assign(gauges, { state: gauges.lastOk ? "ok" : "failed", error: e.message }); emit(); throw e; });
     gauges.asked.set(k, { pending }); return pending;
   }
+  /* a gauge's flood stages, for the few gauges flagged near a site (kept an hour; a failure isn't kept) */
+  const gaugeDet = new Map();
+  function gaugeDetail(lid) { const c = gaugeDet.get(lid); if (c && (c.pending || Date.now() - c.at < 3600e3)) return c.pending || Promise.resolve(c.value);
+    const pending = get(F.GAUGE_DETAIL_URL(lid), "json").then(F.parseGaugeDetail).then((value) => { gaugeDet.set(lid, { at: Date.now(), value }); return value; }, (e) => { gaugeDet.delete(lid); throw e; });
+    gaugeDet.set(lid, { pending }); return pending; }
+  /* a gauge's hydrograph series (kept 15 minutes; a failure isn't kept) */
+  const gaugeSer = new Map();
+  function gaugeSeries(lid) { const c = gaugeSer.get(lid); if (c && (c.pending || Date.now() - c.at < 15 * 60e3)) return c.pending || Promise.resolve(c.value);
+    const pending = get(F.GAUGE_SERIES_URL(lid), "json").then((j) => F.parseGaugeSeries(j, Date.now())).then((value) => { gaugeSer.set(lid, { at: Date.now(), value }); return value; }, (e) => { gaugeSer.delete(lid); throw e; });
+    gaugeSer.set(lid, { pending }); return pending; }
   const aq = { key: null, obs: { state: "never" }, fcst: { state: "never" }, naqfc: { state: "never" }, products: [] };
   const monAll = { state: "never", lastOk: null, error: null, products: [] };
   /* NHC (regional context) and the venue's NHC wind speed probabilities */
@@ -718,5 +728,5 @@
       "wpc-ero": { ...worst(["ero1", "ero2", "ero3"]), reachEnd: reach(["ero1", "ero2", "ero3"]), reach: ["ero1", "ero2", "ero3"].map((k, i) => d.sources[k] && d.sources[k].issued ? "Day " + (i + 1) + " issued " + window.ThreatsCore.fmtZ(d.sources[k].issued) : "").filter(Boolean).join(", ") } };
   }
 
-  window.ThreatsLive = { archiveSnapshot, ARCHIVES, NWS, refresh: refreshAlerts, registryState, aqFor, tropicalFor, pointZones, airportsFor, enrouteFor, faaFor, setFeeds, setZoneFamilies, setZoneArea, pointTz, venueForecast, outlookFor, gaugesIn, radarTime, RADAR_TILE_URL: F.RADAR_TILE_URL, previousFor: (id) => fetchPrevious(id).then((c) => { if (c) emit(); return c; }), mapFeeds: () => (mapFeeds ? [...mapFeeds] : null), monitorsAll: () => monAll.products, wssiFor, wssiArea, wssiWindows, start, startModel, snapshot, onUpdate: (f) => listeners.push(f), diag, _stores: { alerts, outlooks, md, model } };
+  window.ThreatsLive = { archiveSnapshot, ARCHIVES, NWS, refresh: refreshAlerts, registryState, aqFor, tropicalFor, pointZones, airportsFor, enrouteFor, faaFor, setFeeds, setZoneFamilies, setZoneArea, pointTz, venueForecast, outlookFor, gaugesIn, gaugeDetail, gaugeSeries, radarTime, RADAR_TILE_URL: F.RADAR_TILE_URL, previousFor: (id) => fetchPrevious(id).then((c) => { if (c) emit(); return c; }), mapFeeds: () => (mapFeeds ? [...mapFeeds] : null), monitorsAll: () => monAll.products, wssiFor, wssiArea, wssiWindows, start, startModel, snapshot, onUpdate: (f) => listeners.push(f), diag, _stores: { alerts, outlooks, md, model } };
 })();
