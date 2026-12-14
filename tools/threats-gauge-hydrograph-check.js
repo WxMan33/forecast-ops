@@ -18,6 +18,7 @@ const fs = require("fs"), path = require("path");
 const args = process.argv.slice(2), flags = args.filter((a) => a.startsWith("--")), pos = args.filter((a) => !a.startsWith("--"));
 const HOST = (pos[0] || "").replace(/\/$/, ""), OUT = path.resolve(pos[1] || "docs/threats/gauge-hydrograph-check");
 const ONLY = ((flags.find((f) => f.startsWith("--only=")) || "").slice(7) || "").split(",").filter(Boolean);
+const EXTRA_QS = (flags.find((f) => f.startsWith("--qs=")) || "").slice(5); // e.g. --qs=nwsBase=http://127.0.0.1:8731/api/nws to replay the hosted relay path locally
 if (!HOST) { console.error("usage: node tools/threats-gauge-hydrograph-check.js http://host [outDir] [--only=desktop,phone,embed]"); process.exit(2); }
 const PAGE = /\.(dev|app|com|io)$/.test(new URL(HOST).hostname) ? "" : ".html";
 fs.mkdirSync(OUT, { recursive: true });
@@ -75,7 +76,10 @@ async function open(b, run) {
   p.on("pageerror", (e) => errs.push(e.message.slice(0, 200)));
   const host = new URL(HOST).host;
   await p.route(/.*/, (r) => { const u = new URL(r.request().url()), json = (o, st = 200) => r.fulfill({ status: st, headers: { "content-type": "application/json", ...CORS }, body: JSON.stringify(o) });
-    if (/\/alerts\/active/.test(u.pathname)) { const pt = (u.searchParams.get("point") || "").split(",").map(Number); return json(alerts(pt.length === 2 ? [pt[1], pt[0]] : null)); }
+    /* NWS alerts, direct or through a hosted preview's same-origin /api/nws relay: the relay's answers carry X-Upstream-Fetched-At,
+       which the page requires before it counts the feed as confirmed (without it: "not responding") */
+    if (/\/alerts\/active/.test(u.pathname)) { const pt = (u.searchParams.get("point") || "").split(",").map(Number);
+      return r.fulfill({ status: 200, headers: { "content-type": "application/geo+json", ...CORS, ...(u.pathname.startsWith("/api/nws/") ? { "X-Upstream-Fetched-At": new Date(AT).toISOString() } : {}) }, body: JSON.stringify(alerts(pt.length === 2 ? [pt[1], pt[0]] : null)) }); }
     if (u.host === "api.water.noaa.gov") {
       if (u.pathname === "/nwps/v1/gauges") return json(gaugeList());
       const m = /^\/nwps\/v1\/gauges\/([A-Z0-9]+)(\/stageflow)?$/.exec(u.pathname);
@@ -84,7 +88,7 @@ async function open(b, run) {
     }
     if (u.host === host || u.protocol === "data:" || /basemaps|openfreemap|cartocdn|fonts\.g/.test(u.host)) return r.continue();
     return r.fulfill({ status: 404, headers: CORS, body: "not in this replay" }); });
-  const qs = `lat=${V.lat}&lon=${V.lon}&name=${encodeURIComponent(V.name)}&view=active&layers=flood&gauges=all&radar=0`;
+  const qs = `lat=${V.lat}&lon=${V.lon}&name=${encodeURIComponent(V.name)}&view=active&layers=flood&gauges=all&radar=0` + (EXTRA_QS ? "&" + EXTRA_QS : "");
   let f = p;
   if (run.layout === "overview") {
     await p.goto(`${HOST}/index${PAGE}?${qs}`, { waitUntil: "domcontentloaded", timeout: 60000 }); await p.locator("#txFrame").first().scrollIntoViewIfNeeded().catch(() => {});
