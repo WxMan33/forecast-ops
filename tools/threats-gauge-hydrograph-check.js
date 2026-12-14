@@ -33,6 +33,8 @@ const G = [ // lid, name, lat, lon, observed category, stage
   ["PAIR2", "Pair Creek lower (TEST)", 38.8008, -84.3008, "moderate", 15.6],
   ["FAIL1", "Series Fails River (TEST)", 39.30, -84.85, "minor", 18.0],
   ["EMPT1", "No Readings Run (TEST)", 39.45, -84.55, "no_flooding", 3.2],
+  ["NOFC1", "No Forecast Brook (TEST)", 39.55, -84.25, "no_flooding", 6.4],
+  ["BACK1", "Early Forecast River (TEST)", 39.20, -83.95, "action", 28.9],
 ];
 const gaugeList = () => ({ gauges: G.map(([lid, name, lat, lon, cat, v]) => ({ lid, name, latitude: lat, longitude: lon, wfo: { abbreviation: "ILN" }, state: { abbreviation: "OH" },
   status: { observed: { primary: v, primaryUnit: "ft", secondary: -999, floodCategory: cat, validTime: iso(AT - 20 * 60e3) }, forecast: { primary: +(v + 1.2).toFixed(1), primaryUnit: "ft", secondary: -999, floodCategory: cat, validTime: iso(AT + 30 * H) } } })) });
@@ -40,7 +42,13 @@ function stageflow(lid) {
   const g = G.find((x) => x[0] === lid), v0 = g[5];
   if (lid === "EMPT1") return { observed: { primaryName: "Stage", primaryUnits: "ft", data: [] }, forecast: { primaryName: "Stage", primaryUnits: "ft", issuedTime: null, data: [] } };
   const obs = [], fc = [];
-  for (let h = -72; h <= 0; h += 2) obs.push({ validTime: iso(AT + h * H), primary: +(v0 - 3 + 3 * (h + 72) / 72).toFixed(2) });
+  /* as live NWPS: generatedTime, secondary -999 when flow isn't reported */
+  for (let h = -72; h <= 0; h += 2) obs.push({ validTime: iso(AT + h * H), generatedTime: iso(AT + h * H + 6e5), primary: +(v0 - 3 + 3 * (h + 72) / 72).toFixed(2), secondary: -999 });
+  /* NOFC1: no forecast, as NWPS sends it (empty data, the 0001 placeholder issue time, empty units) */
+  if (lid === "NOFC1") return { observed: { primaryName: "Stage", primaryUnits: "ft", secondaryName: "Flow", secondaryUnits: "kcfs", data: obs }, forecast: { pedts: "", issuedTime: "0001-01-01T00:00:00Z", primaryName: "", primaryUnits: "", secondaryName: "", secondaryUnits: "", data: [] } };
+  /* BACK1: the forecast starts 6 h before the latest reading, at a lower stage (as CCNO1 on 2026-12-14) */
+  if (lid === "BACK1") { for (let h = -6; h <= 96; h += 6) fc.push({ validTime: iso(AT + h * H), primary: h <= 0 ? v0 - 4 : +(v0 + 1.5 * Math.sin((h / 96) * Math.PI)).toFixed(2), secondary: -999 });
+    return { observed: { primaryName: "Stage", primaryUnits: "ft", data: obs }, forecast: { primaryName: "Stage", primaryUnits: "ft", issuedTime: iso(AT - 9 * H), data: fc } }; }
   for (let h = 6; h <= 96; h += 6) fc.push({ validTime: iso(AT + h * H), primary: +(v0 + 1.5 * Math.sin((h / 96) * Math.PI)).toFixed(2) });
   return { observed: { primaryName: "Stage", primaryUnits: "ft", data: obs }, forecast: { primaryName: "Stage", primaryUnits: "ft", issuedTime: iso(AT - 3 * H), data: fc } };
 }
@@ -105,7 +113,10 @@ async function hit(run, s, lonlat) {
 const panel = (f) => f.evaluate(() => { const b = document.getElementById("txPanelBody"), T = window.__threats, h = b.querySelector("[data-hydro]"), a = b.querySelector("[data-hydro-link]");
   return { sel: T.S.sel, point: !!T.S.point, title: (b.querySelector(".px-title") || {}).textContent || "", hydro: h ? h.dataset.hydro : null, hydroText: h ? h.textContent.trim().slice(0, 240) : "", svg: !!(h && h.querySelector("svg.hg path.hg-obs")),
     fc: !!(h && h.querySelector("svg.hg path.hg-fc")), bands: h ? h.querySelectorAll("svg.hg rect").length : 0, link: a ? { href: a.href, text: a.textContent } : null,
-    also: [...b.querySelectorAll("[data-gauge-also] ~ [data-id]")].map((x) => x.dataset.id), under: [...b.querySelectorAll('[data-spot="under"] ~ [data-id]')].map((x) => x.dataset.id), head: (b.querySelector(".px-headline") || {}).textContent || "" }; });
+    also: [...b.querySelectorAll("[data-gauge-also] ~ [data-id]")].map((x) => x.dataset.id), under: [...b.querySelectorAll('[data-spot="under"] ~ [data-id]')].map((x) => x.dataset.id), head: (b.querySelector(".px-headline") || {}).textContent || "",
+    all: b.textContent, fcStartX: (() => { const q = h && h.querySelector("svg.hg path.hg-fc"); const m = q && /^M([\d.]+)/.exec(q.getAttribute("d")); return m ? +m[1] : null; })(),
+    fcXs: (() => { const q = h && h.querySelector("svg.hg path.hg-fc"); return q ? [...q.getAttribute("d").matchAll(/[ML]([\d.]+) /g)].map((m) => +m[1]) : []; })(),
+    nowX: (() => { const c = h && h.querySelector("svg.hg circle.hg-nowdot"); return c ? +c.getAttribute("cx") : null; })() }; });
 const graphLoaded = (f) => f.waitForFunction(() => { const h = document.querySelector("#txPanelBody [data-hydro]"); return h && h.dataset.hydro !== "loading"; }, null, { timeout: 15000 }).catch(() => {});
 const back = (f) => f.evaluate(() => { const T = window.__threats; T.S.sel = null; T.S.point = null; T.S.pointHits = null; T.drawAll(); });
 const GL = (lid) => { const g = G.find((x) => x[0] === lid); return [g[3], g[2]]; };
@@ -161,6 +172,17 @@ async function gaugeOpens(run, s, sc, lid, extra) {
       // E: no readings
       await hit(run, s, GL("EMPT1")); await graphLoaded(s.f); const ed = await panel(s.f);
       check(`${sc}: no readings shows "Graph unavailable", not an empty chart`, ed.hydro === "failed" && /no stage readings/.test(ed.hydroText) && !ed.svg, ed);
+      await back(s.f);
+      // F: no forecast (empty data, 0001 placeholder, empty units): the observed graph with "no NWS forecast", not unavailable
+      await hit(run, s, GL("NOFC1")); await graphLoaded(s.f); const nf = await panel(s.f);
+      check(`${sc}: no-forecast gauge draws the observed graph`, nf.hydro === "ok" && nf.svg && !nf.fc, nf);
+      check(`${sc}: no-forecast reads "no NWS forecast", never a 0001 date or unavailable`, /no NWS forecast/.test(nf.hydroText) && !/0001|\b1\/1\/1\b|Graph unavailable/.test(nf.all) && !/NWS forecast · /.test(nf.hydroText), nf.hydroText);
+      await s.p.screenshot({ path: path.join(OUT, `${sc}-F-no-forecast.png`) });
+      await back(s.f);
+      // G: the forecast starts before the latest reading: the line starts at the latest reading and only moves forward
+      await hit(run, s, GL("BACK1")); await graphLoaded(s.f); const bk = await panel(s.f);
+      check(`${sc}: early-starting forecast drawn from the latest reading forward`, bk.hydro === "ok" && bk.fc && bk.nowX != null && Math.abs(bk.fcStartX - bk.nowX) < 0.6 && bk.fcXs.every((x, i, a) => !i || x > a[i - 1]), { start: bk.fcStartX, now: bk.nowX, xs: bk.fcXs.slice(0, 4) });
+      check(`${sc}: unreported flow (-999) never printed`, !/-999/.test(bk.all) && !/-999/.test(nf.all), "");
       await back(s.f);
     }
     check(`${sc}: no page errors`, !s.errs.length, s.errs);

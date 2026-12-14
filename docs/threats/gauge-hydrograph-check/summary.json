@@ -1,13 +1,15 @@
 {
   "host": "http://127.0.0.1:8731",
-  "at": "2026-12-14T14:43:01.015Z",
-  "pass": 38,
+  "at": "2026-12-14T15:00:52.695Z",
+  "pass": 42,
   "fails": 0,
   "seriesAsked": [
     "STND1",
     "INWA1",
     "PAIR2",
     "FAIL1",
-    "EMPT1"
+    "EMPT1",
+    "NOFC1",
+    "BACK1"
   ]
 }
