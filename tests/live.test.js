@@ -201,7 +201,12 @@ function writeSummary(status, error) {
       if (A) {
         const gT = C.nws.stateAt(NW.parts.grid.properties.temperature, NW.hourly.map((h) => h.s));
         const d = NW.hourly.map((h, i) => (h.temp != null && gT[i] != null ? Math.abs(h.temp - gT[i]) : null)).filter((x) => x != null);
-        ok(d.length > 48 && Math.max(...d) <= 1, `nws: grid temperature matches the official hourly forecast (max diff ${d.length ? Math.max(...d).toFixed(2) : "—"} °F)`);
+        /* The hourly forecast is generated from the grid, so they agree to rounding when both come from the same issuance.
+           api.weather.gov can serve them from different issuances for a while after an update (CI 2026-12-13 21:12Z: grid
+           3.7 h old, max diff 3.00 °F; with both at updateTime 21:00:26Z the diff was 0.00). Compare only matching issuances. */
+        const gU = NW.parts.grid.properties.updateTime, hU = NW.parts.hourly && NW.parts.hourly.properties.updateTime;
+        if (!providerDown(`NWS grid and hourly forecast from different issuances at ${P.name}`, gU !== hU, `grid ${gU}, hourly ${hU}, max diff ${d.length ? Math.max(...d).toFixed(2) : "—"} °F`))
+          ok(d.length > 48 && Math.max(...d) <= 1, `nws: grid temperature matches the official hourly forecast (max diff ${d.length ? Math.max(...d).toFixed(2) : "—"} °F)`);
         ok(finite(A.temperature_2m).length >= 48, `nws: grid covers at least 48 h of the model axis (${finite(A.temperature_2m).length} h)`);
         ok(A.qpf.length > 0 && A.qpf.every((x) => x.e > x.s && (x.v == null || (x.v >= 0 && x.v < 10))), "nws: QPF intervals in inches, positive durations");
         const all = C.nws.totalOver(A.qpf, A.qpf[0].s, A.qpf[A.qpf.length - 1].e);
