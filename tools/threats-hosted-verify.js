@@ -67,8 +67,10 @@ function judgeClipping(scene, c) {
 async function legendAndOverlaps(f) {
   return f.evaluate(() => {
     const T = window.__threats, lg = document.getElementById("txLegend");
+    const wasOpen = lg ? lg.open : null; // read the rows, then put the Legend back as the page left it (the screenshot follows)
     if (lg && !lg.open) lg.open = true;
     const rows = [...document.querySelectorAll("#txLegendBody *")].filter((e) => e.children.length === 0 && e.textContent.trim()).map((e) => e.textContent.trim());
+    if (lg) lg.open = wasOpen;
     let drawn = [];
     try { drawn = T.mapAlerts().map((p) => p.event || p.title || "").filter(Boolean); } catch (e) { drawn = ["(mapAlerts unavailable: " + e.message + ")"]; }
     // overlapping areas between distinct drawn alerts: one alert's part centroid inside another alert's polygon.
@@ -86,7 +88,7 @@ async function legendAndOverlaps(f) {
       if (hit(A, B) || hit(B, A)) { pairs++; const k = [A.ev, B.ev].sort().join(" + "); kinds[k] = (kinds[k] || 0) + 1; }
     }
     const top = Object.fromEntries(Object.entries(kinds).sort((a, b) => b[1] - a[1]).slice(0, 12));
-    return { legendRows: rows, drawnTypes: [...new Set(drawn)], alerts: alerts.length, polygons: polys, overlapPairs: pairs, overlapKinds: top };
+    return { legendOpenAtLoad: wasOpen, legendRows: rows, drawnTypes: [...new Set(drawn)], alerts: alerts.length, polygons: polys, overlapPairs: pairs, overlapKinds: top };
   });
 }
 async function toggleExplicit(page, scene) {
@@ -126,6 +128,7 @@ async function toggleExplicit(page, scene) {
       const lo = await legendAndOverlaps(page);
       const unknownRows = lo.legendRows.filter((r) => /Warning|Watch|Advisory|Statement|Emergency/.test(r) && !lo.drawnTypes.some((d) => r.includes(d)));
       check(scene, "legend names only drawn alert types", unknownRows.length === 0, { drawnTypes: lo.drawnTypes, legendRows: lo.legendRows.slice(0, 40), notDrawn: unknownRows });
+      if (vp === "desktop") check(scene, "legend starts collapsed on desktop (never covers the map)", lo.legendOpenAtLoad === false, { open: lo.legendOpenAtLoad });
       info(scene, "overlapping alert areas", { alerts: lo.alerts, polygons: lo.polygons, overlapPairs: lo.overlapPairs, topKinds: lo.overlapKinds });
       await page.screenshot({ path: path.join(OUT, `threats-${vp}.png`) });
       await toggleExplicit(page, scene);
