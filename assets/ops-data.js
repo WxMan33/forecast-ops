@@ -299,6 +299,7 @@
     const res = await Promise.allSettled(list.map((m) => fetchModel(spec.base, params, m.id, spec.hourly, null, { lat, lon })));
     return buildEnsemble(spec, Object.fromEntries(list.map((m, i) => [m.id, res[i]])));
   }
+  const ACCUM = new Set(["precipitation", "snowfall", "rain", "showers"]);
   function buildEnsemble(spec, outcomes) {
     const list = spec.models.filter((m) => outcomes[m.id]), res = list.map((m) => outcomes[m.id]);
     const status = {}, problems = [], ok = [], failures = {};
@@ -316,8 +317,13 @@
     if (!ok.length) return keepOutcomes({ times: [], tz: null, ens: {}, status, problems, failures, empty: true }, outcomes);
     const master = ok.reduce((a, b) => (b.j.hourly.time.length > a.j.hourly.time.length ? b : a)).j;
     const times = master.hourly.time, ens = {};
-    ok.forEach(({ m, j, byVar }) => { ens[m.id] = {}; Object.keys(byVar).forEach((v) => (ens[m.id][v] = byVar[v].map((a) => S.align(times, j.hourly.time, a)))); });
-    return keepOutcomes(withAxis({ times, tz: master.timezone, offset: master.utc_offset_seconds, ens, status, problems, failures, sourceProvenance: Object.fromEntries(ok.filter(x => x.j.__rrfs).map(x => [x.m.id, x.j.__rrfs])),
+    /* Hourly accumulations cannot be negative. Open-Meteo's ensemble members carry small negative steps where an upstream
+       multi-hour total is spread over hours (GEFS member 11 at CVG on 2026-12-15/16: snowfall -0.009 in for 3 h in a row;
+       ECMWF ENS precipitation -0.001 to -0.003 in). They are set to 0 and counted per model in `clamped` (heads-up#76). */
+    const clamped = {};
+    const nonNeg = (id, v, a) => (ACCUM.has(v) ? a.map((x) => (x != null && x < 0 ? (clamped[id] = (clamped[id] || 0) + 1, 0) : x)) : a);
+    ok.forEach(({ m, j, byVar }) => { ens[m.id] = {}; Object.keys(byVar).forEach((v) => (ens[m.id][v] = byVar[v].map((a) => nonNeg(m.id, v, S.align(times, j.hourly.time, a))))); });
+    return keepOutcomes(withAxis({ times, tz: master.timezone, offset: master.utc_offset_seconds, ens, clamped, status, problems, failures, sourceProvenance: Object.fromEntries(ok.filter(x => x.j.__rrfs).map(x => [x.m.id, x.j.__rrfs])),
       retrieved: Object.fromEntries(ok.map(x => [x.m.id, { at: x.j.__retrievedAt || null, fromCache: !!x.j.__fromCache }])) }), outcomes);
   }
 

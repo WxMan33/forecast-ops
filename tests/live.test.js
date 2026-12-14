@@ -189,7 +189,7 @@ function writeSummary(status, error) {
     /* winter ensembles */
     const W = await D.loadEnsemble(C.config.winter, where);
     const counts = Object.fromEntries(Object.keys(W.ens).map((id) => [id, W.ens[id].snowfall.length]));
-    console.log(`  winter: members ${JSON.stringify(counts)} · problems: ${W.problems.join(" | ") || "none"}`);
+    console.log(`  winter: members ${JSON.stringify(counts)} · negative hourly accumulations set to 0: ${JSON.stringify(W.clamped || {})} · problems: ${W.problems.join(" | ") || "none"}`);
     ok((counts.gfs025 || 0) >= 20, "winter: GEFS returns 20+ members");
     ok((counts.ecmwf_ifs025 || 0) >= 40, "winter: ECMWF ENS returns 40+ members");
     ok(hourly(W), "winter: hourly time axis with no gaps");
