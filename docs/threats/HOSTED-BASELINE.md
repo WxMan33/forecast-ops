@@ -12,7 +12,8 @@ node tools/threats-hosted-verify.js <baseUrl> [outDir]
 |---|---|---|---|
 | main.forecast-ops-beta.pages.dev, about 05:00Z, run by the coordinator session | sha256 f4f69687…ea4b2 (commit 5fc34352) | **52 passed, 0 failed, 12 info**, exit 0; summary.json sha256 b9b30acf…cbd1 | The runner's proxy blocked www.spc.noaa.gov and mapservices.weather.noaa.gov, so radar tiles and SPC content are **not verified** by this run. The defaults and toggles are checked in the browser and still count. The basemap read "fallback" because of that proxy. |
 | Local static server of main 11bd8734, live feeds, about 05:10Z | sha256 78f5ef74…17ab0 (commit b323da5a) | **53 passed, 0 failed, 12 info** | Adds the "Legend starts collapsed on desktop" check. Basemap: CARTO. |
-| wxman33.github.io/forecast-ops (production, GitHub Pages) | n/a | **not run** | The runner's proxy refused the host (403). Its 22 "fails" were connection errors, not evidence. |
+| wxman33.github.io/forecast-ops (production, GitHub Pages), 05:07Z, run by ws2 (network allows SPC, mapservices and CARTO) | sha256 78f5ef74…17ab0 (commit b323da5a) | **53 passed, 0 failed, 12 info**, exit 0; summary.json sha256 6b980ed0…c62d | Serving threats.html byte-identical to main 11bd8734. Basemap: CARTO. Radar loaded (52 mapservices fetches). All 27 SPC fetches returned 200. One failed request: the SPC MD listing (www.spc.noaa.gov/products/md/, net::ERR_FAILED, no page error), covered under THR-01 below. Feeds: forecast-ops-beta.pages.dev /api/nws (154), /api/wpc (8), /api/spc (2), all 200. Overlaps: desktop 52 alerts / 38 pairs, phone 58 / 39. |
+| (first attempt, coordinator runner) | sha256 f4f69687…ea4b2 | not evidence | The runner's proxy refused the host (403); its 22 "fails" were connection errors. |
 
 ## Verified (desktop and phone)
 
@@ -43,6 +44,5 @@ node tools/threats-hosted-verify.js <baseUrl> [outDir]
 
 ## Not covered yet
 
-- **Production.** Needs a runner that can reach wxman33.github.io.
-- **Radar tile and SPC content on the hosted build.** Needs a runner whose proxy allows www.spc.noaa.gov and mapservices.weather.noaa.gov.
-- **Which commit the pages.dev build was serving.** The runner did not record it. Record it with the next run.
+- **Radar and SPC content on the pages.dev beta.** Covered on production; the beta run's network blocked them.
+- **Which commit the pages.dev build was serving.** Not recorded; record it with the next run. (Production: main 11bd8734.)
