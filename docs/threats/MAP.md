@@ -58,13 +58,25 @@ what it has. Opening the picker downloads nothing.
   browser's Cache Storage for 7 days.
 - **What changed** fetches the earlier message only when that alert is opened.
 - **Fully contained fires** are hidden unless **Fully contained fires** is ticked in the legend (or a link points to one).
-- **Radar** (Layers › Under the hazards; live only, off by default): NOAA MRMS base reflectivity under the hazards at 60%, with the image
+- **Layers picker:** three things first: **Radar**, **NWS warnings, watches and advisories** (all the hazards that open by default, on or off
+  together) and **Labels** (none at national zoom, names where they fit closer in). Then two one-tap overlays: **River gauges at flood
+  stage** and **Excessive rainfall outlook** (WPC Days 1–3). Hazard-by-hazard layers, aviation, SPC/NHC/reports/observations,
+  county lines, the venue pin, all gauges and All on / All off sit under **More layers and options** (closed, with a count of what is on there).
+- **Show on map** (venue view): at most two suggestions, each with its reason and one button.
+  - **River gauges** when a Flash Flood or Flood Warning, Advisory or Statement covers or is near the venue (live, Active now or
+    Today). The note says that gauges show the observed river stage and crests, not flooding at the venue.
+  - **WPC excessive rainfall, Day N** when the venue is inside a Day 1–3 area. It opens that day, and the note says it is a risk, not
+    a warning.
+  - None from a feed that is stale or down. A choice made in Layers stands. "Not now" hides the suggestion until Reset to defaults.
+  - Check: `tools/threats-simplify-check.js` (quiet, active flood, forecast-only, busy, feeds down; desktop, phone, Overview).
+  - Next candidates: `NEXT-LAYERS.md`.
+- **Radar** (Layers › On the map; live only): NOAA MRMS base reflectivity under the hazards at 60%, with the image
   time and age in the source list; refreshed every 5 minutes only while on.
 - **Storm reports** (with Severe storms, Active now and Day 1): SPC's preliminary tornado (red), wind damage (blue) and hail (green)
   reports from the last 24 hours, refreshed every 5 minutes. The national panel counts them and lists the strongest few; the venue view
   lists those within 25 miles; each opens its report (time, place, magnitude, comments, reporting office), marked preliminary.
   Replay: `?scenario=archive-reports-delaware` (Nov 12, Delaware Valley tornadoes and hail).
-- **County lines** (Layers › On the map, on by default, remembered): US Census county lines inside each state from regional zoom
+- **County lines** (Layers › More layers and options; on by default; turning them off is remembered on this device under `threats_counties_v2`, and an "off" stored before they became the default (`threats_counties`) is dropped; `?counties=0` / `?counties=1`; Reset to defaults turns them back on; All off leaves them, as basemap context): US Census county lines inside each state at every zoom, faint at the national view and stronger closer in (the lines file loads with the map; county names load from zoom 7)
   (4.5), county names from zoom 7.5 (below the basemap's town names). Our own files (`assets/geo/`, about 200 KB compressed, built from
   us-atlas 10m), fetched on the first zoom-in, so the national first visit doesn't download them.
 - **Venue marker** (Layers › On the map): off hides the pin, label and 15-mile ring and the venue strip, for just the map; remembered on
@@ -80,6 +92,19 @@ what it has. Opening the picker downloads nothing.
   open **At this spot**: what was under the click first (pilot reports, SIGMETs, G-AIRMETs, CWAs, fires, monitors, airports, storm points),
   then the areas covering the spot (warnings, the highest SPC category, smoke areas, fire perimeters). Each row opens its details; Back
   returns to the list. Dots have a larger hit area on phones.
+- **Alerts on this map** (heads-up#76 7662492329): a chip on the map ("5 alerts on this map") and a row in the Active now panel open
+  a list of the NWS warnings, watches, advisories and statements whose outlines reach into the visible map (on a phone, the part above
+  the sheet's handle), one row per alert ID. Full names, the outline's own swatch, areas and expiration; warnings, then watches, then
+  advisories and statements, the most urgent type first; repeated types grouped (the venue's alert first, tagged "Covers the venue");
+  the venue's status stays at the top. It is built from what the map drew (hazards on in Layers, current only) and recomputed after
+  every pan, zoom, resize, Layers change and feed update. Hovering or selecting a row outlines that alert above every other area, so an
+  advisory under another advisory still shows which outline is its own; a row opens the alert's details and NWS text, Back returns to
+  the list. A tap on the map still lists everything at that spot. A source that is stale or not responding says so ("not an
+  all-clear"); only a fresh answer reads "No NWS warnings, watches or advisories are drawn in this map view". Alerts for hazards off
+  in Layers are counted in a note, not listed.
+- **WWA map labels default off** (same comment): the coded labels (WIY, SUY…) could sit nearer a neighbouring outline than their own
+  where advisories overlap; the list above replaces them. The labels checkbox in Layers still turns them on; Reset to defaults
+  turns them off again. The cleanup and label-study checks turn them on, as a person would, for the scenes about label placement.
 - **Next 12 hours at the venue** (venue view, and in the no-layers panel): on request, the NWS hourly forecast grid for the venue:
   gust, heat index (or feels-like), rain chance per hour, the peak of each, and the grid's office and update time.
 
@@ -109,6 +134,8 @@ high-traffic launch needs a CARTO plan or self-hosted OpenStreetMap tiles.
 | `threats-feeds-check.js` | Threat-feed request counts: fresh visit and picker 0; one layer only its feeds; off stops refreshes; links | 14/14 |
 | `threats-ux-check.js` | Layout at desktop, 390 and 360 px | 39/39 |
 | `threats-point-check.js` | At this spot (SPC highest category) | 6/6 |
+| `threats-maplist-check.js` | Alerts on this map: TEST REPLAY of overlapping coastal Wind and High Surf Advisories (Mobile to Panama City), a warning and a watch for priority, a Wind Advisory pair (grouping); order, names, areas, venue tags, outline association (hover, select, overlap tap), pan off and back, partial views, Layers and feed changes, failed and empty feeds, resize; both advisories by name in the phone sheet and a phone overlap tap; desktop, phone, narrow Overview embed | 43/43 (local); 43/43 on the hosted preview at 6e4fb728 (its /api/nws proxy answers carry the fixture with an upstream time) |
+| `threats-legend-check.js` | The Legend keys only what is drawn in view (heads-up#76 7678033459): TEST REPLAY of a CVG-like mix (three Flood Warnings, a Wind Advisory under a Winter Weather Advisory, a Severe Thunderstorm Warning; a Flood Watch, a Heat Advisory and a Winter Storm Warning outside the view). The Legend itself is opened and compared with the alerts the map draws in view (type, count, colour as drawn); overlap hover; pan out and back; Flooding off and on; Day 1, Day 2, Next 7 days; an empty view; resize; phone tap; on the phone the open Legend sits above the chips, has no row lit without a touch, scrolls, and closes on a map touch; dimming of the other alerts while a type (Legend hover, keyboard focus, tap) or one alert (list row, selection) is in focus, cleared on leave, a second tap, Back or a map tap; a picked type also cleared by a view change, a scope change, or the type expiring (heads-up#76 7679703940 S1); county lines drawn at the national view (fresh profile, an old stored "0", a deliberate off, All off, Reset to defaults, phone, Overview embed); Overview embed | 85/85 (local, under Inter and under DejaVu Sans as on CI); 72/72 on the hosted preview at 4ad8a88b |
 | `threats-audit.js` | Layer-by-layer audit (findings, not a gate) | `docs/threats/audit/` |
 | `threats-live-warning-check.js` | Checklist sections 1–3 against whatever is live (exit 3 when nothing is); `LIVE_REPLAY=archive-lox` dry run | dry run 6/6; live pending |
 
