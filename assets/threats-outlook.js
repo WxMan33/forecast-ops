@@ -165,7 +165,8 @@
     /* NHC and AirNow: a state is only judged when the caller reports one (older callers do not) */
     if (inp.states.nhc && inp.states.nhc !== "ok") unknownOn(now, "NHC tropical outlooks not confirmed");
     if (inp.states.aq && inp.states.aq !== "ok") unknownOn(now, "AirNow air quality forecast not confirmed");
-    for (const d of days) d.items.sort((a, b) => b.level - a.level);
+    // most urgent first; on a tie, what is AT the venue before what is nearby
+    for (const d of days) d.items.sort((a, b) => b.level - a.level || !!a.near - !!b.near);
     // the headline: the highest level ahead (earliest on a tie)
     let best = null; days.forEach((d, i) => d.items.forEach((it) => { if (it.level >= 1 && (!best || it.level > best.it.level)) best = { it, d, i }; }));
     const unknownAll = [...new Set(days.flatMap((d) => d.unknown))];

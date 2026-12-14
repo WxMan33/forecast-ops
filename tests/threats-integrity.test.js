@@ -63,4 +63,16 @@ ok("a source the page did not report (older callers) is not invented as a failur
   const r = O.build(i); assert.deepStrictEqual(r.unknown, []); assert.ok(QUIET.test(r.headline.text));
 });
 
+ok("VENUE FIRST: on a day, an area AT the venue comes before an equal-level area nearby, whatever the source order", () => {
+  const i = base();
+  // SPC Day 1: Moderate 20 mi away (nearby line at level 3) and nothing at the venue; WPC Day 1: Moderate AT the venue (level 3)
+  i.spc = [{ day: 1, category: "MDT", geometry: box(V.lon + 0.6, V.lat, 0.25), validStart: DAY1 }];
+  i.ero = [{ day: 1, validStart: DAY1, products: [{ category: "MDT", geometry: box(V.lon, V.lat, 1) }] }];
+  const r = O.build(i), items = r.days[0].items.filter((x) => x.level >= 1);
+  assert.ok(items.length >= 2, JSON.stringify(items.map((x) => x.text)));
+  const firstNear = items.findIndex((x) => x.near), lastAt = items.map((x) => !x.near).lastIndexOf(true);
+  assert.ok(firstNear === -1 || lastAt < firstNear || items[lastAt].level < items[firstNear].level, "venue item after a nearby one of the same level: " + items.map((x) => x.level + (x.near ? " near " : " at ") + x.text).join(" | "));
+  assert.ok(!r.headline.text.startsWith("Nearby"), "headline leads with a nearby area: " + r.headline.text);
+});
+
 console.log(`\n${n} passed, ${bad} failed`); if (bad) process.exit(1);
