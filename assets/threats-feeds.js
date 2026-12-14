@@ -872,10 +872,11 @@
   function parseGaugeSeries(j, nowMs, hoursBack = 72) {
     const pts = (s) => (s && Array.isArray(s.data) ? s.data : []).map((d) => [Date.parse(d.validTime), d.primary == null ? NaN : +d.primary])
       .filter(([t, v]) => Number.isFinite(t) && Number.isFinite(v) && v > -900).sort((a, b) => a[0] - b[0]);
-    const obs = pts(j && j.observed).filter(([t]) => !nowMs || t >= nowMs - hoursBack * 3600e3), fcst = pts(j && j.forecast);
+    const obs = pts(j && j.observed).filter(([t]) => !nowMs || t >= nowMs - hoursBack * 3600e3), last = obs.length ? obs[obs.length - 1][0] : -Infinity;
+    const fcst = pts(j && j.forecast).filter(([t]) => t > last); // NWPS forecasts can start before the latest reading: only what is still ahead
     if (!obs.length && !fcst.length) throw Error("no stage readings or forecast for this gauge");
     const meta = (j.observed && j.observed.primaryName ? j.observed : j.forecast) || {};
-    return { name: meta.primaryName || "Stage", unit: meta.primaryUnits || "ft", isStage: !/flow/i.test(meta.primaryName || "Stage"), obs, fcst, fcstIssued: (j.forecast && j.forecast.issuedTime) || null };
+    return { name: meta.primaryName || "Stage", unit: meta.primaryUnits || "ft", isStage: !/flow/i.test(meta.primaryName || "Stage"), obs, fcst, fcstIssued: fcst.length && j.forecast && j.forecast.issuedTime && !/^0001/.test(j.forecast.issuedTime) ? j.forecast.issuedTime : null }; // "0001-01-01" = no forecast
   }
 
   /* ---------- SPC Days 4-8 severe probability (any severe, within 25 miles): 15% or 30% areas, or a statement for the day ----------
