@@ -162,6 +162,9 @@
       .filter((a) => isFinite(a.end) && a.end > now).sort((a, b) => b.level - a.level || a.start - b.start);
     for (const a of alerts) for (const d of days) { const d0 = Date.parse(new Date(d.date + "T00:00:00Z").toISOString()), s = localDate(Math.max(a.start, now), tz), e = localDate(a.end - 1, tz); if (d.date >= s && d.date <= e) d.items.push({ key: "alert", level: a.level, text: a.event, source: "NWS", link: "active" }); }
     if (inp.states.alerts === "failed") unknownOn(now, "NWS alerts for the venue not confirmed");
+    /* NHC and AirNow: a state is only judged when the caller reports one (older callers do not) */
+    if (inp.states.nhc && inp.states.nhc !== "ok") unknownOn(now, "NHC tropical outlooks not confirmed");
+    if (inp.states.aq && inp.states.aq !== "ok") unknownOn(now, "AirNow air quality forecast not confirmed");
     for (const d of days) d.items.sort((a, b) => b.level - a.level);
     // the headline: the highest level ahead (earliest on a tie)
     let best = null; days.forEach((d, i) => d.items.forEach((it) => { if (it.level >= 1 && (!best || it.level > best.it.level)) best = { it, d, i }; }));
