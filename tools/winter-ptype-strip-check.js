@@ -169,9 +169,10 @@ async function wide(base) {
 
     /* resize to a narrow window: default paging, the selected hour still in view */
     await pageClick(p, 'next'); m = await measure(p); const pick = m.wetIdx[m.wetIdx.length - 1]; await clickCell(p, pick);
-    await p.setViewportSize({ width: 600, height: 1000 }); await sleep(400); m = await measure(p);
+    /* the page clock is paused, and Chart.js redraws on an animation frame: let it run so the plume chart can follow the resize */
+    await p.setViewportSize({ width: 600, height: 1000 }); await sleep(200); await p.clock.runFor(1000); await sleep(200); m = await measure(p);
     check(m.cols <= 24 && m.colW >= 26 && !m.stripHs && m.sel && m.sel.i === pick && m.clipped.length === 0, `wide → 600 px resize: default paging, no sideways drag in the strip, the selected hour still shown (${m.cols} visible at ${m.colW} px, selected ${m.sel && m.sel.i} of ${pick}, "${m.span}"${m.clipped.length ? ', clipped: ' + m.clipped.join(', ') : ''})`);
-    if (m.hs) console.log(`info wide → 600 px resize: page wider than the window outside the strip (${m.hsWhy}); a resize does not redraw that chart`);
+    check(!m.hs, `wide → 600 px resize: the page fits the window (${m.hsWhy})`);
     check(!state.errors.length, `${tag}: no script errors ${state.errors.join('; ')}`);
   } catch (e) { check(false, `${tag}: ${e.message.split('\n')[0]}`); }
   await ctx.close();
