@@ -2,6 +2,8 @@
 /* Offline check of the Event Manager "Hour by hour" charts (event-hourly-charts.js) on synthetic events
    (tests/fixtures/event-winter-data.js): all rain, a rain → mix → snow transition, missing hours, and NWS disagreeing
    with the blend on type. Real page and engines; data is synthetic. Phone and desktop; screenshots of each case.
+   The charts and the "At a glance" dashboard live in the closed "Details for meteorologists" (#secDetails), which each
+   case opens first; the export image and hourly display link are the Share menu's.
    Usage: node tools/event-hourly-charts-check.js [screenshot-dir] */
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
@@ -23,7 +25,7 @@ async function open(browser, base, wx, device, theme, lightning = false) {
     if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: FIX + '\n' + fs.readFileSync(path.join(root, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
   await p.goto(`${base}/event-beta.html?wx=${wx}${lightning ? '&lightning=1' : ''}`);
   await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 20000 });
-  await p.evaluate(() => { const d = document.getElementById('secHourly'); d.open = true; d.scrollIntoView(); }); await p.waitForTimeout(400);
+  await p.evaluate(() => { document.getElementById('secDetails').open = true; document.getElementById('evCharts').scrollIntoView(); }); await p.waitForTimeout(400);
   return { ctx, p, errors };
 }
 const facts = (p) => p.evaluate(() => {
@@ -101,7 +103,8 @@ const facts = (p) => p.evaluate(() => {
       const segs = [...d.querySelectorAll('.evd-seg')].map((b) => r(b)), cols = new Set([...d.querySelectorAll('.evd-tile')].map((t) => Math.round(r(t).top))).size;
       const firstRow = [...d.querySelectorAll('.evd-tile')].filter((t, i, a) => Math.round(r(t).top) === Math.round(r(a[0]).top)).length;
       const cs = getComputedStyle(d.querySelector('.evd'));
-      return { visible: !d.hidden && r(d).height > 0, afterCallouts: !!(document.getElementById('keys').compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING) && !!(d.compareDocumentPosition(document.getElementById('secTimeline')) & Node.DOCUMENT_POSITION_FOLLOWING),
+      return { visible: !d.hidden && r(d).height > 0, /* order: the summary (callouts), the parts of the event, Hour by hour, then At a glance inside "Details for meteorologists" */
+        afterCallouts: ['keys', 'secTimeline', 'secHourly'].every((id) => !!(document.getElementById(id).compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING)) && document.getElementById('secDetails').contains(d),
         heading: (d.querySelector('h2') || {}).textContent, cue: (() => { const c = d.querySelector('[data-cue]'), row = d.querySelector('.evd-row'); return c && row && r(c).bottom <= r(row).top + 1 ? c.textContent : c ? 'misplaced' : null; })(), tiles, rows, none: (d.querySelector('[data-none]') || {}).textContent || null, gustLine: (d.querySelector('[data-gust-line]') || {}).textContent || null,
         types: [...d.querySelectorAll('.evd-chip')].map((c) => c.textContent.replace(/[^A-Za-z]/g, '')).join('>'), oldStrip: document.querySelectorAll('.evc-totals').length,
         valuePx: Math.min(...[...d.querySelectorAll('.evd-val b')].map((b) => parseFloat(getComputedStyle(b).fontSize))), chartValuePx: 22, firstRow, rowsOfTiles: cols,
@@ -119,7 +122,7 @@ const facts = (p) => p.evaluate(() => {
       const { ctx, p, errors } = await open(browser, base, fixName === 'orlando' ? `x&orl=${wx}` : wx, device, theme);
       await p.evaluate(() => scrollTo(0, 0));
       const f = await dashFacts(p), T = f.tiles;
-      check(f.visible && f.afterCallouts && f.heading === 'At a glance' && f.oldStrip === 0, `${L} "At a glance" card right after the callouts, before the schedule; the old totals strip is gone`);
+      check(f.visible && f.afterCallouts && f.heading === 'At a glance' && f.oldStrip === 0, `${L} "At a glance" card after the callouts, the parts of the event and Hour by hour, inside "Details for meteorologists"; the old totals strip is gone`);
       check(!f.hscroll && !f.overflow && f.segsInside, `${L} no sideways scroll at ${device.viewport.width} px`);
       check(f.firstRow === Math.min(dev === 'phone' ? 2 : 4, Object.keys(T).length), `${L} tiles ${dev === 'phone' ? 2 : 4} across (${f.firstRow} in the first row, ${Object.keys(T).length} tiles)`);
       check(f.valuePx >= 28, `${L} tile values are large (${f.valuePx} px)`);
@@ -191,10 +194,11 @@ const facts = (p) => p.evaluate(() => {
     for (const [fixName, wx, expectLightning, expectType] of [['winter', 'transition', 'low-throughout', 'bands'], ['winter', 'allrain', 'low-throughout', 'rain'], ['winter', 'gaps', 'blocks', 'bands'], ['orlando', 'storm', 'blocks', 'rain']]) {
       FIX = FIXES[fixName]; const L = `export ${fixName} ${wx}:`;
       const { ctx, p, errors } = await open(browser, base, wx === 'storm' ? 'x&orl=storm' : wx, DESK, 'light');
-      const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 30000 }), p.click('#tvExport')]);
+      await p.evaluate(() => scrollTo(0, 0)); await p.click('#shareMenu > summary'); await p.waitForFunction(() => !document.getElementById('shareImage').disabled, null, { timeout: 20000 });
+      const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 30000 }), p.click('#shareImage')]); await p.waitForFunction(() => document.getElementById('shareMsg').textContent.trim(), null, { timeout: 10000 });
       const file = path.join(out, `tv-${fixName}-${wx}.png`); await dl.saveAs(file);
       const png = fs.readFileSync(file), w = png.readUInt32BE(16), h = png.readUInt32BE(20);
-      const info = await p.evaluate(() => { const L = window.__lastHourly; const c = window.EventTvExport.draw(document.createElement('canvas'), L); return { min: c.minFontPx, lightning: c.lightning, type: c.typeMode, msg: document.getElementById('hourlyShareMsg').textContent }; });
+      const info = await p.evaluate(() => { const L = window.__lastHourly; const c = window.EventTvExport.draw(document.createElement('canvas'), L); return { min: c.minFontPx, lightning: c.lightning, type: c.typeMode, msg: document.getElementById('shareMsg').textContent }; });
       check(png.slice(1, 4).toString() === 'PNG' && w === 1920 && h === 1080 && /1920 × 1080/.test(info.msg), `${L} downloads a 1920 × 1080 PNG (${dl.suggestedFilename()}, ${Math.round(png.length / 1024)} KB)`);
       check(info.min >= 20, `${L} TV readability: smallest text ${info.min} px on a 1080-line image`);
       check(info.lightning === expectLightning && info.type === expectType, `${L} lightning ${info.lightning}, precipitation type ${info.type}`);
@@ -202,8 +206,9 @@ const facts = (p) => p.evaluate(() => {
       if (wx === 'transition') {
         /* theme choice: explicit Light / Dark, and Match page theme (this page is light) */
         for (const [choice, want] of [['dark', 'dark'], ['light', 'light'], ['match', 'light']]) {
-          await p.selectOption('#tvTheme', choice);
-          const [d2] = await Promise.all([p.waitForEvent('download', { timeout: 30000 }), p.click('#tvExport')]);
+          if (!(await p.evaluate(() => document.getElementById('shareMenu').open))) await p.click('#shareMenu > summary');
+          await p.selectOption('#shareTheme', choice);
+          const [d2] = await Promise.all([p.waitForEvent('download', { timeout: 30000 }), p.click('#shareImage')]);
           const f2 = path.join(out, `tv-${fixName}-${wx}-${choice}.png`); await d2.saveAs(f2);
           const px = await p.evaluate((t) => { const c = window.EventTvExport.draw(document.createElement('canvas'), { ...window.__lastHourly, theme: t }); return [...c.getContext('2d').getImageData(4, 4, 1, 1).data].slice(0, 3); }, want);
           const dark = px.reduce((a, b) => a + b, 0) / 3 < 40, png2 = fs.readFileSync(f2);
@@ -211,14 +216,14 @@ const facts = (p) => p.evaluate(() => {
             `${L} "${choice}" exports a ${want} 1920 × 1080 PNG (${d2.suggestedFilename()}, background rgb(${px.join(',')}))`);
         }
         /* the hourly display link: a signed-out browser (fresh context, no storage) opens straight to the charts */
-        await ctx.grantPermissions(['clipboard-read', 'clipboard-write']); await p.click('#hourlyCopy');
+        await ctx.grantPermissions(['clipboard-read', 'clipboard-write']); if (!(await p.evaluate(() => document.getElementById('shareMenu').open))) await p.click('#shareMenu > summary'); await p.click('#shareHourly');
         const url = await p.evaluate(() => navigator.clipboard.readText()); await ctx.close();
         const ctx2 = await browser.newContext({ ...DESK, timezoneId: 'America/New_York' }), q = await ctx2.newPage(), errs2 = []; q.on('pageerror', (e) => errs2.push(e.message));
         await ctx2.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.origin !== base) return r.fulfill({ status: 200, body: '' });
           if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: FIX + '\n' + fs.readFileSync(path.join(root, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
         await q.goto(url); await q.waitForFunction(() => document.querySelector('#evCharts .evc-card'), null, { timeout: 20000 }); await q.waitForTimeout(500);
-        const v = await q.evaluate(() => ({ open: document.getElementById('secHourly').open, top: Math.round(document.getElementById('secHourly').getBoundingClientRect().top), name: document.getElementById('evName').textContent, stored: Object.keys(localStorage).filter((k) => /beta_events/.test(k)).length }));
-        check(/#hourly$/.test(url) && /[?&]e=/.test(url) && v.open && v.top < 200 && /FC Cincinnati/.test(v.name) && !errs2.length, `display link opens the hourly charts in a signed-out browser (section open, ${v.top}px from top, "${v.name}")`);
+        const v = await q.evaluate(() => ({ shown: (() => { const d = document.getElementById('secHourly'); return !d.hidden && d.getBoundingClientRect().height > 0 && !!document.querySelector('#evGrid table'); })(), scrolled: Math.round(scrollY), top: Math.round(document.getElementById('secHourly').getBoundingClientRect().top), name: document.getElementById('evName').textContent, stored: Object.keys(localStorage).filter((k) => /beta_events/.test(k)).length }));
+        check(/#hourly$/.test(url) && /[?&]e=/.test(url) && v.shown && v.scrolled > 0 && v.top >= -2 && v.top < 200 && /FC Cincinnati/.test(v.name) && !errs2.length, `display link opens Hour by hour in a signed-out browser (section with its table, scrolled ${v.scrolled}px, ${v.top}px from top, "${v.name}")`);
         await ctx2.close();
       } else await ctx.close();
     }

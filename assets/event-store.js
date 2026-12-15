@@ -3,7 +3,8 @@
      venue  { id, name, city, lat, lon, tz, defaults: { setup, gates, teardown, gust } }
             setup/gates: minutes before the event starts; teardown: minutes after it ends; gust: tent limit (mph)
      event  { id, name, venueId, loc: { name, lat, lon }, tz, times: { setup, gates, start, end, teardown }, slots?,
-              gust, overrides: ["gates", …], source: { kind: "manual" | "calendar", calendarId?, eventId?, etag? },
+              gust, kind?, limits?: { wind, light, rain, heat, chill }, decide?: "YYYY-MM-DDTHH:MM",
+              overrides: ["gates", …], source: { kind: "manual" | "calendar", calendarId?, eventId?, etag? },
               created, updated }
    Times are the venue's local wall clock ("YYYY-MM-DDTHH:MM"), as Core.event expects. A calendar event without a
    recognised venue has loc.lat/lon = null and shows "Venue needs confirmation".
@@ -17,6 +18,7 @@
   const EV_KEY = "beta_events_v2", VN_KEY = "beta_venues_v1", LAST_KEY = "beta_event_last", OLD_KEY = "beta_event_v1";
   const PHASE_KEYS = ["setup", "gates", "teardown"];
   const STD = { setup: 240, gates: 90, teardown: 120, gust: 25 }; // until a venue has its own defaults
+  const LIMIT_KEYS = ["wind", "light", "rain", "heat", "chill"]; // event.limits (EventPlanner.OWN_KEYS); the gust limit stays event.gust
   const fin = (x) => typeof x === "number" && isFinite(x);
   /* editor templates: slots as [name, start minute, end minute] from the day's midnight (end may pass midnight);
      "stadium" is the fixed Setup / Gates / Event / Teardown schedule from the venue's defaults, built by the editor */
@@ -384,6 +386,10 @@
     if (e.fold) out.fold = fold; // optional fields stay optional, so a record round-trips exactly
     if (e.preset !== undefined) out.preset = str(e.preset, 80);
     if (Array.isArray(e.slots)) out.slots = e.slots.slice(0, 24).map(cleanSlot).filter(Boolean);
+    /* the planner's own setup (EventPlanner): event type, limits beyond the gust limit, and the go/no-go time */
+    if (typeof e.kind === "string" && /^[a-z]{1,20}$/.test(e.kind)) out.kind = e.kind;
+    if (e.limits && typeof e.limits === "object") { const l = Object.fromEntries(LIMIT_KEYS.filter((k) => fin(e.limits[k])).map((k) => [k, e.limits[k]])); if (Object.keys(l).length) out.limits = l; }
+    if (typeof e.decide === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(e.decide)) out.decide = e.decide;
     if (e.match) out.match = { status: str(m.status, 20) || "unknown", via: str(m.via, 20), candidates: Array.isArray(m.candidates) ? m.candidates.filter((x) => typeof x === "string").slice(0, 20) : [] };
     return out;
   }

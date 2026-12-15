@@ -306,7 +306,8 @@
   function market(lat, lon) { return { tuned: inBox(CINCY_DMA, +lat, +lon), map: inBox(HRRR_BOX, +lat, +lon) }; }
 
   /* event <-> link: an event can travel in a URL so a colleague opens the same briefing */
-  /* A share link carries the event only: name, venue name and point, time zone, its times, the gust limit, and (when a
+  /* A share link carries the event only: name, venue name and point, time zone, its times, the gust limit, the planner's
+     event type, other limits and decide-by time (k, l, d), and (when a
      time happens twice on a fall-back night) which occurrence is meant, so the link keeps the exact times. Nothing else
      from the workspace travels. Links made before "f" existed still open (first occurrence, as before). */
   function eventToParam(ev) {
@@ -315,7 +316,8 @@
        t keeps the outer start and end, so a page from before slots opens the link as one window over the same hours */
     const sl = ev.slots && ev.slots.length ? ev.slots.map((x) => { const fl = {}; if (x.main === true) fl.m = 1; if (x.fold && x.fold.start === 1) fl.s = 1; if (x.fold && x.fold.end === 1) fl.e = 1;
       return Object.keys(fl).length ? [x.name, x.start, x.end, fl] : [x.name, x.start, x.end]; }) : null;
-    return JSON.stringify({ n: ev.name, v: ev.loc, z: ev.tz, t: ev.times, ...(ev.gustStd === true ? {} : { g: ev.gust || 25 }), ...(Object.keys(f).length ? { f } : {}), ...(sl ? { s: sl } : {}) });
+    return JSON.stringify({ n: ev.name, v: ev.loc, z: ev.tz, t: ev.times, ...(ev.gustStd === true ? {} : { g: ev.gust || 25 }), ...(Object.keys(f).length ? { f } : {}), ...(sl ? { s: sl } : {}),
+      ...(ev.kind ? { k: ev.kind } : {}), ...(ev.limits && Object.keys(ev.limits).length ? { l: ev.limits } : {}), ...(ev.decide ? { d: ev.decide } : {}) });
   }
   function eventFromParam(str, C) {
     try { const x = JSON.parse(str); const ev = { id: "link", name: String(x.n || "Shared event").slice(0, 80), loc: { name: String(x.v.name || "Venue").slice(0, 80), lat: +x.v.lat, lon: +x.v.lon }, tz: x.z, times: x.t, gust: +x.g || 25, ...(+x.g ? {} : { gustStd: true }) }; // gustStd: no limit was shared, the 25 mph standard stands in
@@ -327,6 +329,10 @@
           return { id: `s${i + 1}`, name: String((Array.isArray(r) && r[0]) || "Event").slice(0, 40), start: Array.isArray(r) ? r[1] : null, end: Array.isArray(r) ? r[2] : null, ...(fl.m === 1 ? { main: true } : {}), ...(Object.keys(fold).length ? { fold } : {}) }; });
         if (!C.event.validate(ev).length) ev.times = C.event.outerTimes(ev.slots, ev.tz);
       }
+      /* the planner's event type, own limits and decide-by time travel too (EventPlanner); anything malformed is dropped */
+      if (typeof x.k === "string" && /^[a-z]{1,20}$/.test(x.k)) ev.kind = x.k;
+      if (x.l && typeof x.l === "object") { const l = Object.fromEntries(["wind", "light", "rain", "heat", "chill"].filter((k) => fin(x.l[k])).map((k) => [k, x.l[k]])); if (Object.keys(l).length) ev.limits = l; }
+      if (typeof x.d === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(x.d)) ev.decide = x.d;
       return C.event.validate(ev).length ? null : ev; } catch (e) { return null; }
   }
 
