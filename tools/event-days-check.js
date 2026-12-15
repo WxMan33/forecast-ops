@@ -32,7 +32,7 @@ async function open(browser, srv, { fixture, query = '', store = null, device = 
 }
 /* everything a planner reads on the first screen and in the schedule, as text */
 /* "By part of the event" (#phases): each part's name and its venue-local times, without its daylight tag */
-const SCHED = () => [...document.querySelectorAll('#phases .bx-phase .nm')].map((nm) => `${nm.firstChild.textContent.trim()} ${(nm.querySelector('.tm') || {}).textContent || ''}`.replace(/\s+/g, ' ').trim()).join(' ');
+const SCHED = () => [...document.querySelectorAll('#phases .bx-phase .nm')].map((nm) => `${nm.firstChild.textContent.trim()} ${(nm.querySelector('.tm') || {}).textContent || ''}`.replace(/\s+/g, ' ').trim().replace(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun), /g, '$1 ')).join(' '); /* Chromium builds differ on "Tue, 1 PM" vs "Tue 1 PM" for a whole hour: compare without that comma */
 const texts = (p) => p.evaluate((SCHED) => { const sched = new Function(`return (${SCHED})()`); /* At a glance (#evDash) is under the closed "Details for meteorologists": opened while it is read, then put back */
   const det = document.getElementById('secDetails'), wasOpen = det.open; det.open = true; const t = (s) => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, ' ').trim() : ''; }, all = (s) => { const e = document.querySelector(s); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; }; // closed details: their text too
   const dd = [...document.querySelectorAll('#keys dd')], last = dd[dd.length - 1], r = (e) => e && e.getBoundingClientRect();

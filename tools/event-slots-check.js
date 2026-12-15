@@ -46,7 +46,7 @@ const QUIET = (a) => !a.banner && !a.none && !a.card && /no watch, warning or ad
    checkout (--compare) still has the separate time-only strip (#schedule), read the same way. */
 const SCHED = () => { const old = document.querySelectorAll('#schedule li');
   if (old.length) return [...old].map((li) => [...li.children].filter((c) => !c.classList.contains('ev-dl-tag')).map((c) => c.innerText.replace(/\s+/g, ' ').trim()).join(' ')).join(' ');
-  return [...document.querySelectorAll('#phases .bx-phase .nm')].map((nm) => `${nm.firstChild.textContent.trim()} ${(nm.querySelector('.tm') || {}).textContent || ''}`.replace(/\s+/g, ' ').trim()).join(' '); };
+  return [...document.querySelectorAll('#phases .bx-phase .nm')].map((nm) => `${nm.firstChild.textContent.trim()} ${(nm.querySelector('.tm') || {}).textContent || ''}`.replace(/\s+/g, ' ').trim().replace(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun), /g, '$1 ')).join(' '); }; /* Chromium builds differ on "Tue, 1 PM" vs "Tue 1 PM" for a whole hour: compare without that comma */
 const texts = (p) => p.evaluate((SCHED) => { const sched = new Function(`return (${SCHED})()`); /* At a glance (#evDash) is under the closed "Details for meteorologists": opened while it is read, then put back */
   const det = document.getElementById('secDetails'), wasOpen = det ? det.open : true; if (det) det.open = true; const t = (s) => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, ' ').trim() : ''; }, all = (s) => { const e = document.querySelector(s); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; }; // closed details: their text too
   const dd = [...document.querySelectorAll('#keys dd')], last = dd[dd.length - 1], r = (e) => e && e.getBoundingClientRect();
