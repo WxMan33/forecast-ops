@@ -7,6 +7,8 @@
     frost: 'Frost screen: midnight–9 AM local, temperature ≤36°F, dew-point spread 0–8°F, wind 0–5 mph and cloud cover 0–50% for at least two consecutive hourly samples in each of at least two sources. Exposed surfaces can freeze above a 32°F air temperature. Ground conditions and sheltered valleys are not resolved.',
     freeze: 'Freeze screen: air temperature ≤32°F during midnight–9 AM local for at least two consecutive hourly samples in each of at least two sources. This is an air-temperature heads-up, not a frost diagnosis or an official growing-season advisory.'
   };
+  // Office/zone frost-freeze season status: one shared decision (cold-season.js), never a network request.
+  const Season = root.ColdSeason || (typeof require === 'function' ? require('./cold-season.js') : null);
   function consecutive(points) {
     return points.filter((p, i) => (i && p.ms - points[i - 1].ms === H) || (points[i + 1] && points[i + 1].ms - p.ms === H));
   }
@@ -37,7 +39,7 @@
       seen.add(key);return [{kind:p.event==='Frost Advisory'?'frost':'freeze',label:p.event,origin:'nws',agency:'NWS',alertId:p.id||null,start:s,end:e,expires:expiry,sources:[],checked:0,criteria:'Official NWS '+p.event+' for the selected forecast point. This tag does not depend on the model frost screen.',headline:p.headline||p.event,description:p.description||'',sender:p.senderName||'National Weather Service'}];
     });
   }
-  function assess(data, day, C, now = Date.now(), gust = null, alerts = []) {
+  function assess(data, day, C, now = Date.now(), gust = null, alerts = [], { point: nwsPoint = null } = {}) {
     const by = { frost: [], freeze: [] }, coverage = { frost: 0, freeze: 0 };
     const start = Math.floor(now / H) * H;
     const axis = (data.ms || []).map((ms, i) => {
@@ -77,7 +79,9 @@
     const cold = by.freeze.length >= 2 ? 'freeze' : 'frost';
     const official=officialCold(alerts,day,C,data.tz,now);
     if(official.length)out.push(...official.map(f=>({...f,sources:by[f.kind],checked:coverage[f.kind]})));
-    else if (by[cold].length >= 2) out.push({ kind: cold, label: cold === 'freeze' ? 'Freeze?' : 'Frost?', sources: by[cold], checked: coverage[cold], criteria: criteria[cold] });
+    // Official alerts above always show. Where the point's office/zone has ended its frost/freeze season, the model-only
+    // cue is left out; the temperatures stay in the table.
+    else if (by[cold].length >= 2 && (!Season || Season.decide(nwsPoint, day).eligible)) out.push({ kind: cold, label: cold === 'freeze' ? 'Freeze?' : 'Frost?', sources: by[cold], checked: coverage[cold], criteria: criteria[cold] });
     if (axis.length && finite(gust) && gust >= 20) out.push({ kind: 'wind', label: 'G:' + Math.floor(gust / 10) * 10 + '+', gust, sources: [], criteria: 'Upcoming blended peak hourly gust ' + gust.toFixed(0) + ' mph. The badge groups gusts into 10-mph bands starting at 20 mph; it is not an NWS wind-advisory threshold.' });
     return out;
   }
