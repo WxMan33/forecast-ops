@@ -69,7 +69,7 @@ const pdfText = (f, pg) => execFileSync('pdftotext', ['-layout', '-f', String(pg
       await p.selectOption('#fKind', k.id); await p.waitForTimeout(150);
       const f = await p.evaluate(() => { const v = (id) => document.getElementById(id).value, sh = (id) => !document.getElementById(id).hidden;
         return { gust: v('fGust'), wind: v('fLimWind'), light: v('fLimLight'), rain: v('fLimRain'), heat: v('fLimHeat'), chill: v('fLimChill'), tpl: v('fTpl'), legacy: sh('fLegacy'), slots: document.querySelectorAll('#fSlots .ev-slot').length,
-          setup: v('fSetup'), gates: v('fGates'), tear: v('fTear'), kindNote: document.getElementById('fKindNote').textContent, kindNoteShown: sh('fKindNote'), limNote: document.getElementById('fLimNote').innerText,
+          defNote: document.getElementById('fDefNote').textContent, setup: v('fSetup'), gates: v('fGates'), tear: v('fTear'), kindNote: document.getElementById('fKindNote').textContent, kindNoteShown: sh('fKindNote'), limNote: document.getElementById('fLimNote').innerText,
           links: [...document.querySelectorAll('#fLimNote a')].map((a) => a.href) }; });
       const want = (x) => (x == null ? '' : String(x));
       check(f.gust === want(k.limits.gust) && f.wind === want(k.limits.wind) && f.light === want(k.limits.light) && f.rain === want(k.limits.rain) && f.heat === want(k.limits.heat) && f.chill === want(k.limits.chill),
@@ -80,7 +80,8 @@ const pdfText = (f, pg) => execFileSync('pdftotext', ['-layout', '-f', String(pg
         `${L} the public guidelines behind the defaults are linked (NWS lightning, heat index, wind chill; AMS rain rates)`);
       if (k.sched.tpl === 'wedding') check(f.tpl === 'wedding' && !f.legacy && f.slots === 3, `${L} the wedding schedule (vendor setup, ceremony, reception) fills the time slots`);
       else { const hm = (m) => { const t = 13 * 60 - m; return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
-        check(f.legacy && f.tpl === 'stadium' && f.setup === hm(k.sched.setup) && f.gates === hm(k.sched.gates), `${L} the Setup / Gates / Event / Teardown form fills with the type's offsets (setup ${f.setup}, gates ${f.gates}, teardown ${f.tear})`); }
+        check(f.legacy && f.tpl === 'stadium' && f.setup === hm(k.sched.setup) && f.gates === hm(k.sched.gates), `${L} the Setup / Gates / Event / Teardown form fills with the type's offsets (setup ${f.setup}, gates ${f.gates}, teardown ${f.tear})`);
+        check(k.id === 'stadium' ? /Standard offsets/.test(f.defNote) : new RegExp(`^From the ${k.label.toLowerCase()} starting point`).test(f.defNote) && !/setup 4 h/.test(f.defNote), `${L} the schedule note names where the times came from ("${f.defNote}")`); }
       /* editable: change one limit, clear another, set a decide-by time, save */
       await p.fill('#fLimHeat', '95'); await p.fill('#fLimRain', ''); await p.fill('#fDecideDate', D); await p.fill('#fDecideTime', '08:00');
       await p.click('#fSave'); await p.waitForFunction(() => !document.getElementById('editDlg').open, null, { timeout: 10000 }); await p.waitForTimeout(600);

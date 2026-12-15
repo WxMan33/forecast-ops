@@ -149,7 +149,9 @@
       const pn = presetName();
       $("fDefNote").innerHTML = venue
         ? `From ${esc(pn ? `the ${pn} preset` : `${venue.name} defaults`)} (${esc(offText(defs()))}). A time changed here applies to this event only; the saved ${pn ? "preset" : "defaults"} stay as they are.${dirty.size ? ` <b>Changed for this event: ${esc([...dirty].join(", "))}.</b> <button type="button" class="bx-link" id="fUseDef">Use ${pn ? "preset" : "defaults"}</button>` : ""}`
-        : `Standard offsets until the venue has its own: setup 4 h and gates 90 min before the start, teardown 2 h after the end.`;
+        : (() => { const k = P.kindOf($("fKind").value); /* a type's own offsets (applyKind) are this event's times; say where they came from */
+          return k && k.sched.tpl === "stadium" && k.id !== "stadium" && dirty.size ? `From the ${k.label.toLowerCase()} starting point (${offText(k.sched)}). Change any time for this event.`
+            : `Standard offsets until the venue has its own: setup 4 h and gates 90 min before the start, teardown 2 h after the end.`; })();
       $("fMakeDefBox").hidden = !venue; $("fMakeDefTxt").textContent = pn ? `Update the saved ${pn} preset at ${name} to these times` : `Make this schedule the default for ${name}`;
       $("fNewPresetBox").hidden = !venue;
       const ud = $("fUseDef"); if (ud) ud.addEventListener("click", () => { dirty.clear(); fill(false); });
