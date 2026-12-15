@@ -60,6 +60,7 @@ jobs:
           node tools/records-check.js /tmp/records
           node tools/event-print-brief-check.js /tmp/event-print-brief
           node tools/event-planner-check.js /tmp/event-planner
+          node tools/event-tv-check.js /tmp/event-tv
           node tools/event-plain-words-check.js /tmp/event-plain-words
       - name: Hourly grid fixtures (offline)
         run: |

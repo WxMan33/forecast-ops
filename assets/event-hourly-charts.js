@@ -123,14 +123,15 @@
       /* flagged hours: a labelled bracket over those hours; red only for the highest level */
       runs(flags).forEach((r) => { const [tier, word] = r.key.split("|"), x0 = left + r.a * bw + 3, x1 = left + (r.b + 1) * bw - 3, label = `${s.hazardWord}: ${word}`;
         over += `<g class="evc-flag evc-flag-${tier === "action" ? "high" : "watch"}" data-flag="${esc(tier)}"><path d="M${x0},${top - 6} V${top - 12} H${x1} V${top - 6}"/><text x="${x0}" y="${top - 16}">${esc(x1 - x0 >= label.length * 6.8 ? label : word)}</text></g>`; });
-      /* sunrise and sunset at their exact venue-local time, labelled in the chart so it reads on a phone without hovering;
-         each is drawn in the column EventDaylight.sunMarks put it in (m.col, whose interval is [m.from, m.to)), on whichever
+      /* sunrise and sunset at their exact venue-local time: a thin line with a small ☀↑ / ☀↓ at the top of the plot. The
+         words ("Sunset 5:17 PM") are in the line over the charts (#hourlyDaylight) and in the table's date bar, so nothing
+         crowds the hour labels; the full label stays on the marker for hover and screen readers (data-label, <title>).
+         Each is drawn in the column EventDaylight.sunMarks put it in (m.col, whose interval is [m.from, m.to)), on whichever
          page shows that column, so a transition next to a page edge is neither dropped nor drawn in a neighbouring column. */
-      /* the label sits at the top of the plot, below the venue-limit label when that is up there too */
       const sy = s.limit && s.limit <= hi && Math.abs(y(s.limit) - 6 - (top + 12)) < 18 ? y(s.limit) + 16 : top + 12;
       sun.forEach((m) => { const j = fin(m.ms) && fin(m.from) ? ids.findIndex((i) => V.span[i] === m.col) : -1; if (j < 0) return;
-        const sx = left + (j + (m.ms - m.from) / H) * bw, end = sx > w - right - 120;
-        over += `<g class="evc-sun evc-sun-${m.kind === "rise" ? "rise" : "set"}" data-sun="${m.kind}" data-sun-at="${m.ms}"><line x1="${sx}" x2="${sx}" y1="${top}" y2="${base}"/><text x="${end ? sx - 4 : sx + 4}" y="${sy}" text-anchor="${end ? "end" : "start"}">${esc(`${m.kind === "rise" ? "☀↑" : "☀↓"} ${m.label}`)}</text></g>`; });
+        const sx = left + (j + (m.ms - m.from) / H) * bw, end = sx > w - right - 24, label = `${m.kind === "rise" ? "☀↑" : "☀↓"} ${m.label}`;
+        over += `<g class="evc-sun evc-sun-${m.kind === "rise" ? "rise" : "set"}" data-sun="${m.kind}" data-sun-at="${m.ms}" data-label="${esc(label)}" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title><line x1="${sx}" x2="${sx}" y1="${top}" y2="${base}"/><text x="${end ? sx - 3 : sx + 3}" y="${sy}" text-anchor="${end ? "end" : "start"}" aria-hidden="true">${m.kind === "rise" ? "☀↑" : "☀↓"}</text></g>`; });
       /* the series */
       if (s.type === "tier") ids.forEach((i, j) => {
         const v = value(s, i), prob = thunderPct(i);
@@ -220,7 +221,7 @@
       return { ...meta, row: r.key, tier: c.tier || "monitor", word: r.key === "lightning" ? c.text : LEVEL_FULL[c.text] || c.text, why: c.why || "", peakMs: V.span[top], runs, hours: runs.map((x) => x.text).join(", ") };
     }).filter(Boolean).sort((a, b) => a.order - b.order);
     const by = Object.fromEntries(flags.map((f) => [f.key, f]));
-    const f2 = (v) => v.toFixed(2), f1 = (v) => v.toFixed(1), lb = T.gap ? "at least" : "";
+    const f2 = (v) => Math.max(0, v).toFixed(2), f1 = (v) => Math.max(0, v).toFixed(1), lb = T.gap ? "at least" : "";
     const range = (r, f) => (r && fin(r[0]) && fin(r[1]) && r[1] - r[0] >= 0.01 ? `Range across models ${f(r[0])}–${f(r[1])} in` : "");
     /* coverage of the setup → teardown window by a tile's own data (no new calculation): the totals use the blend hours
        that have guidance (V.totals.gap counts the rest); gusts use the hours with a gust value. Full coverage: no note.

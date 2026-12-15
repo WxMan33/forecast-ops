@@ -1,4 +1,5 @@
-/* Event Manager: "Export hourly image": a 1920 x 1080 PNG for TV rotations that show images.
+/* Event Manager: "Export image (PNG)": a 1920 x 1080 landscape PNG for TV rotations that show images, of the four hourly
+   charts (layout "charts", the default) or of the hourly table (layout "table"; the page's own cell text, in large type).
    Header: event, venue and local time, then sunrise and sunset at the venue ("Sunrise 7:33 AM · Sunset 5:17 PM EST",
    the same line as Hour by hour; the schedule note after it on the same row, using the width clear of the right-hand block), the briefing's one-line takeaway, and
    when the forecast was updated. The four panels keep the same size and position with or without the daylight line.
@@ -44,14 +45,17 @@
     const types = root.EventHourlyCharts.precipTypes(V.hrs, d.nwsTypes || []), tsum = root.EventHourlyCharts.typeSummary(ids.map((i) => types[i]));
     g.fillStyle = C.bg; g.fillRect(0, 0, W, HGT);
     let minFont = Infinity; // smallest text drawn, for the readability check
-    const text = (s, x, y, { font = FONT(500, 24), color = C.text, align = "left", base = "alphabetic", max } = {}) => { if (String(s).trim()) minFont = Math.min(minFont, +font.match(/(\d+)px/)[1]); g.font = font; g.fillStyle = color; g.textAlign = align; g.textBaseline = base; if (max) { let t = String(s); while (t.length > 3 && g.measureText(t).width > max) t = t.slice(0, -2); if (t !== String(s)) t = t.trimEnd() + "…"; g.fillText(t, x, y); return; } g.fillText(String(s), x, y); };
+    canvas.truncated = []; // any text shortened with "…" to fit (the checks expect none for an ordinary event)
+    /* the largest size from px down to 22 at which s fits w (a long multi-day line steps down before it is shortened) */
+    const fitPx = (s, weight, px, w) => { for (let p = px; p >= 22; p -= 2) { g.font = FONT(weight, p); if (g.measureText(String(s)).width <= w) return p; } return 22; };
+    const text = (s, x, y, { font = FONT(500, 24), color = C.text, align = "left", base = "alphabetic", max } = {}) => { if (String(s).trim()) minFont = Math.min(minFont, +font.match(/(\d+)px/)[1]); g.font = font; g.fillStyle = color; g.textAlign = align; g.textBaseline = base; if (max) { let t = String(s); while (t.length > 3 && g.measureText(t).width > max) t = t.slice(0, -2); if (t !== String(s)) { t = t.trimEnd() + "…"; canvas.truncated.push(String(s)); } g.fillText(t, x, y); return; } g.fillText(String(s), x, y); };
     /* ---- header ---- */
     const PAD = 56;
     /* with a daylight line, the left column tightens (title 78, details 120, daylight 160, takeaway 202); the rule at
        214 and the four panels below stay exactly where they are */
     const dlLine = d.daylightLine || "", Y = dlLine ? { title: 78, details: 120, day: 160, take: 202 } : { title: 84, details: 132, take: 190 };
-    text(d.title, PAD, Y.title, { font: FONT(800, 56), max: 1260 });
-    text([d.venue, d.when].filter(Boolean).join("  ·  "), PAD, Y.details, { font: FONT(500, 30), color: C.muted, max: 1260 });
+    text(d.title, PAD, Y.title, { font: FONT(800, fitPx(d.title, 800, 56, 1260)), max: 1260 });
+    { const det = [d.venue, d.when].filter(Boolean).join("  ·  "); text(det, PAD, Y.details, { font: FONT(500, fitPx(det, 500, 30, 1260)), color: C.muted, max: 1260 }); }
     const widthOf = (t, f) => { g.font = f; return g.measureText(t).width; };
     let daylightAt = "none"; canvas.daylightNotePx = null; canvas.lightningNote = null;
     if (dlLine) {
@@ -60,8 +64,8 @@
          but this row is clear all the way to the right-hand block's last line, so the note may use that width. A wider
          fallback font (the web font not loaded) needed this: within the old 1260 px column the note was dropped. If the
          note is still too long it steps down to 27 and then 24 px (never smaller); only then is it left out. */
-      const dlFont = FONT(700, 30), sep = "  ·  ", lineW = widthOf(dlLine, dlFont), sepW = widthOf(sep, dlFont);
       const room = W - PAD - widthOf(MODEL_NOTE, MODEL_FONT) - 32 - PAD; // clear of "Model guidance · not an official forecast"
+      const dlFont = FONT(700, fitPx(dlLine, 700, 30, room)), sep = "  ·  ", lineW = widthOf(dlLine, dlFont), sepW = widthOf(sep, dlFont);
       text(dlLine, PAD, Y.day, { font: dlFont, color: C.text, max: room }); daylightAt = "line";
       if (d.daylight) for (const px of [30, 27, 24]) {
         const nf = FONT(700, px);
@@ -75,10 +79,15 @@
     text(d.updated || "Unavailable", W - PAD, 108, { font: FONT(700, 32), align: "right" });
     text(MODEL_NOTE, W - PAD, 140, { font: MODEL_FONT, color: C.muted, align: "right" });
     g.fillStyle = C.rule; g.fillRect(PAD, 214, W - 2 * PAD, 2);
-    /* ---- 2 x 2 panels ---- */
-    const top0 = 236, gap = 24, pw = (W - 2 * PAD - gap) / 2, ph = (HGT - top0 - 58 - gap) / 2;
-    const panels = [["pop", 0, 0], ["temp", 1, 0], ["wind", 0, 1], ["lightning", 1, 1]];
-    panels.forEach(([k, cx, cy]) => panel(k, PAD + cx * (pw + gap), top0 + cy * (ph + gap), pw, ph));
+    const top0 = 236, gap = 24;
+    canvas.layout = d.layout === "table" ? "table" : "charts"; canvas.clipped = []; canvas.sunLines = 0;
+    if (canvas.layout === "table") table(PAD, top0, W - 2 * PAD, HGT - top0 - 58);
+    else {
+      /* ---- 2 x 2 panels ---- */
+      const pw = (W - 2 * PAD - gap) / 2, ph = (HGT - top0 - 58 - gap) / 2;
+      const panels = [["pop", 0, 0], ["temp", 1, 0], ["wind", 0, 1], ["lightning", 1, 1]];
+      panels.forEach(([k, cx, cy]) => panel(k, PAD + cx * (pw + gap), top0 + cy * (ph + gap), pw, ph));
+    }
     /* ---- footer ---- */
     const foot = `${cut ? `First ${ids.length} of ${total} event hours · ` : ""}${V.custom ? "Chance, rain and gusts: the hour ending at each time · " : ""}Times are the venue's local time${d.zone ? ` (${d.zone})` : ""} · Forecast Ops · NOAA/NWS and Open-Meteo guidance`;
     text(foot, PAD, HGT - 22, { font: FONT(500, 20), color: C.muted });
@@ -183,7 +192,49 @@
             g.fillStyle = C.tier[v]; roundRect(X(j) - bw * 0.36, yy(v), bw * 0.72, B - yy(v), 4); g.fill(); text(bw >= 80 ? ["", "Low", "Mod", "High"][v] : ["", "L", "M", "H"][v], X(j), B - 12, { font: FONT(800, 20), color: C.tierText[v], align: "center" }); });
         }
       }
+      sunLines(L, T, B, bw);
       hourLabels();
+    }
+    /* sunrise / sunset: a thin dashed line at the exact time (the words are in the header's daylight line, so nothing
+       crowds the hour labels). d.sun: EventDaylight.sunMarks for these hours ({ kind, ms, col, from }). */
+    function sunLines(L, T, B, bw, cols = ids) {
+      (d.sun || []).forEach((m) => { const j = fin(m.ms) && fin(m.from) ? cols.findIndex((i) => V.span[i] === m.col) : -1; if (j < 0) return;
+        const sx = L + (j + (m.ms - m.from) / 3600e3) * bw; g.strokeStyle = C.muted; g.lineWidth = 2; g.setLineDash([6, 6]); line(sx, T, sx, B); g.setLineDash([]);
+        canvas.sunLines = (canvas.sunLines || 0) + 1; });
+    }
+    /* ---- the hourly table, as the page shows it: one column per hour, the page's own cell text. Up to 12 hours in one
+       band; 13–24 hours in two bands stacked (the first half, then the second), each with its own hour row, so a long
+       event keeps every hour without shrinking the type below what reads across a room. ---- */
+    function table(x, y, w, h) {
+      const want = ["phase", ...V.rows.filter((r) => /^hz-/.test(r.key)).map((r) => r.key), "lightning", "temp", "feel", "pop", "qpf", "wind", "gust"];
+      const rs = want.map((k) => rows[k]).filter(Boolean), bands = ids.length > 12 ? 2 : 1, per = Math.ceil(ids.length / bands), labW = bands > 1 ? 270 : 330, colW = (w - labW) / per, bgap = 16;
+      const rh = Math.min(84, Math.floor((h - bgap * (bands - 1) - 8 * bands) / (bands * (rs.length + 1)))), plain = (t) => String(t || "").replace(/^[^A-Za-z0-9]+/, "").trim();
+      const cellText = (r, i) => { const c = r.cells[i]; if (!c) return ""; if (c.wind) return `${c.wind.dir || ""} ${c.wind.spd}`.trim(); return c.text == null ? "" : String(c.text); };
+      /* one type size for every hour and value: the largest (34 px down to 20 px) at which every cell fits its column and row */
+      const fits = (px) => { g.font = FONT(700, px); return px <= rh * 0.62 && ids.every((i) => g.measureText(V.axis[i].hourText).width <= colW - 10) && rs.every((r) => ids.every((i) => g.measureText(cellText(r, i)).width <= colW - 10)); };
+      let px = 34; while (px > 20 && !fits(px)) px -= 2; canvas.tablePx = px; canvas.tableBands = bands;
+      const lf = Math.max(20, Math.min(28, Math.floor(rh * 0.5)));
+      for (let bi = 0; bi < bands; bi++) {
+        const bids = ids.slice(bi * per, (bi + 1) * per), y0 = y + bi * (rh * (rs.length + 1) + 8 + bgap), hgt = rh * (rs.length + 1);
+        g.fillStyle = C.panel; g.strokeStyle = C.border; g.lineWidth = 2; roundRect(x, y0, w, hgt + 8, 14); g.fill(); g.stroke();
+        const X = (j) => x + labW + (j + 0.5) * colW, put = (t, cx, cy, font, color, maxW) => { g.font = font; if (g.measureText(t).width > maxW) canvas.clipped.push(t); text(t, cx, cy, { font, color, align: "center" }); };
+        /* the sunrise / sunset line at its exact time, drawn first and faint so the hours and values read on top of it */
+        g.globalAlpha = 0.45; sunLines(x + labW, y0 + 8, y0 + hgt, colW, bids); g.globalAlpha = 1;
+        /* header row: the hours, all on one baseline */
+        const hy = y0 + 4 + rh * 0.66; text(bands > 1 ? (bi ? "Then" : "Local time") : "Local time", x + 20, hy, { font: FONT(700, Math.min(26, lf)), color: C.muted });
+        bids.forEach((i, j) => put(V.axis[i].hourText, X(j), hy, FONT(800, px), C.text, colW - 10));
+        rs.forEach((r, k) => { const top = y0 + 4 + rh * (k + 1), cy = top + rh * 0.64;
+          g.fillStyle = C.rule; g.fillRect(x + 8, top, w - 16, 1.5);
+          text(plain(r.label), x + 20, cy, { font: FONT(700, lf), max: labW - 30 });
+          bids.forEach((i, j) => { const c = r.cells[i] || {}, t = cellText(r, i);
+            if (c.state === "concern" && c.tier) { const tier = { monitor: 1, prepare: 2, action: 3 }[c.tier] || 1; g.globalAlpha = C.name === "dark" ? 0.55 : 0.45; g.fillStyle = tier === 3 ? C.red : C.tier[tier]; g.fillRect(x + labW + j * colW + 3, top + 3, colW - 6, rh - 6); g.globalAlpha = 1; }
+            if (c.state === "missing") { g.fillStyle = C.gap; g.fillRect(x + labW + j * colW + 3, top + 3, colW - 6, rh - 6); }
+            put(t, X(j), cy, FONT(r.key === "phase" ? 600 : 700, r.key === "phase" ? Math.min(px, 24) : px), c.state === "missing" ? C.muted : C.text, colW - 10); }); });
+        /* columns: a light rule between hours */
+        bids.forEach((i, j) => { if (!j) return; g.fillStyle = C.ruleSoft; g.fillRect(x + labW + j * colW, y0 + 8, 1, hgt - 8); });
+        g.fillStyle = C.rule; g.fillRect(x + labW, y0 + 8, 1.5, hgt - 8);
+      }
+      canvas.tableRows = rs.map((r) => r.key);
     }
     function line(a, b, c, e) { g.beginPath(); g.moveTo(a, b); g.lineTo(c, e); g.stroke(); }
     function roundRect(a, b, c, e, r) { g.beginPath(); g.moveTo(a + r, b); g.arcTo(a + c, b, a + c, b + e, r); g.arcTo(a + c, b + e, a, b + e, r); g.arcTo(a, b + e, a, b, r); g.arcTo(a, b, a + c, b, r); g.closePath(); }
@@ -195,7 +246,7 @@
     const canvas = draw(root.document.createElement("canvas"), d);
     const blob = await new Promise((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error("This browser could not make the image."))), "image/png"));
     const a = root.document.createElement("a"), safe = String(d.title || "event").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "event";
-    a.href = URL.createObjectURL(blob); a.download = `${safe}-hourly-${d.theme === "dark" ? "dark" : "light"}-1920x1080${d.stamp ? "-" + d.stamp : ""}.png`; root.document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60e3);
+    a.href = URL.createObjectURL(blob); a.download = `${safe}-${d.layout === "table" ? "table" : "hourly"}-${d.theme === "dark" ? "dark" : "light"}-1920x1080${d.stamp ? "-" + d.stamp : ""}.png`; root.document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60e3);
     return { blob, canvas, name: a.download };
   }
   const api = { draw, exportPng, lightningSummary, hoursOf, PALETTES, W, H: HGT };

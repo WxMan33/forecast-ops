@@ -98,7 +98,7 @@
     const c = coverage(res);
     return `<aside class="brief-source${c.limited ? ' is-limited' : ''}" aria-label="Model source coverage"><span class="brief-source-dot" aria-hidden="true"></span><div><b>${esc(c.text)}</b><span>${esc(c.detail)}</span></div></aside>`;
   }
-  const rainAmount = x => !Number.isFinite(x) ? 'No data' : x > 0 && x < 0.01 ? '<0.01' : x === 0 ? '0' : x.toFixed(2);
+  const rainAmount = x => !Number.isFinite(x) ? 'No data' : !(x > 0) ? '0' : x < 0.01 ? '<0.01' : x.toFixed(2);
   const fin = Number.isFinite;
   const shortDay = (ms, tz) => new Date(ms).toLocaleDateString('en-US', {timeZone:tz, weekday:'short', month:'short', day:'numeric'});
   /* "Thu, Nov 12 · 2–5 PM EST" (or both dates when the window crosses midnight) */
@@ -380,7 +380,7 @@
     const gapTxt = LD ? LD.L.gaps.incomplete : '', lines = planLines(A, b, lightAll, tz, (v) => U.pct(v), gapTxt);
     /* amounts in plain words for readers without a weather background: event totals with the forecast range across
        models, and when the heaviest hour is (V.totals: one blend over setup through teardown; see hourly-views.js) */
-    const T = V.totals || null, f2 = (v) => (Number.isFinite(v) ? v.toFixed(2) : 'no data'), f1 = (v) => (Number.isFinite(v) ? v.toFixed(1) : 'no data');
+    const T = V.totals || null, f2 = (v) => (Number.isFinite(v) ? Math.max(0, v).toFixed(2) : 'no data'), f1 = (v) => (Number.isFinite(v) ? Math.max(0, v).toFixed(1) : 'no data');
     const hr = (ms) => clock(ms, tz), lb = T && T.gap ? 'at least ' : 'about ';
     const rng = (r, f) => (r && Number.isFinite(r[0]) && Number.isFinite(r[1]) && r[1] - r[0] >= 0.01 ? ` (forecast range ${f(r[0])}–${f(r[1])} in.)` : '');
     const snowy = !!T && ((Number.isFinite(T.sn) && T.sn >= 0.05) || (T.peakSn && T.peakSn.v >= 0.02));

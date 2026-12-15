@@ -19,17 +19,22 @@
   }
 
   /* opts: { axis, rows: [{key, label, sub, kind, cells}], selected, onSelect(ms), caption, now } -> { setSelected(ms) } */
-  /* marks: [{ ms, text, kind }] shown under a column's hour (ms: the column's own time), e.g. the sunset in that hour */
+  /* marks: [{ ms, text, kind, at }] for a column (ms: the column's own time), e.g. the sunset in that hour. The text goes in
+     that date's bar ("Wed, Dec 16 · ☀↓ Sunset 5:17 PM"); the column gets only a thin line at the exact time (at: the
+     fraction of the column, 0–1), so every hour label stays on one baseline. The line keeps the text for screen readers
+     and as a tooltip. */
   function render(host, { axis, rows, selected = null, onSelect = null, caption = "", now = null, label = "Hourly forecast", marks = [] }) {
     if(host._hgDispose)host._hgDispose();
     host.classList.add("hg");
     if (!axis.length) { host.innerHTML = '<p class="hg-empty">No hours in this window.</p>'; return { setSelected() {} }; }
     /* date row: one cell per local day run */
     const days = []; axis.forEach((a) => { if (a.newDay || !days.length) days.push({ date: a.date, n: 1 }); else days[days.length - 1].n++; });
-    const head1 = `<tr class="hg-days"><th scope="col" class="hg-lab hg-corner"><span class="sr-only">Local date</span></th>${days.map((d) => `<th scope="colgroup" colspan="${d.n}" class="hg-day">${esc(DAY(d.date))}</th>`).join("")}</tr>`;
+    const dayOf = new Map(axis.map((a) => [a.ms, a.date]));
+    const dayMarks = (date) => marks.filter((m) => dayOf.get(m.ms) === date).map((m) => `<span class="hg-daymark" data-daymark="${esc(m.kind || "")}"> · ${esc(m.text)}</span>`).join("");
+    const head1 = `<tr class="hg-days"><th scope="col" class="hg-lab hg-corner"><span class="sr-only">Local date</span></th>${days.map((d) => `<th scope="colgroup" colspan="${d.n}" class="hg-day">${esc(DAY(d.date))}${dayMarks(d.date)}</th>`).join("")}</tr>`;
     const head2 = `<tr class="hg-hours"><th scope="col" class="hg-lab hg-corner">Local time</th>${axis.map((a) => {
       const cls = ["hg-h"]; if (a.newDay) cls.push("hg-nd"); if (a.ms === selected) cls.push("hg-sel"); if (now != null && a.ms + 3600e3 <= now) cls.push("hg-past");
-      return `<th scope="col" class="${cls.join(" ")}" data-ms="${a.ms}"><button type="button" class="hg-hb" data-ms="${a.ms}" aria-pressed="${a.ms === selected}" aria-label="${esc(`${DAY(a.date)} ${a.hourText} ${a.zone}`)}">${esc(a.hourText)}${a.showZone ? ` <span class="sr-only">${esc(a.zone)}</span>` : ""}</button>${marks.filter((m) => m.ms === a.ms).map((m) => `<span class="hg-mark" data-mark="${esc(m.kind || "")}">${esc(m.text)}</span>`).join("")}</th>`; }).join("")}</tr>`;
+      return `<th scope="col" class="${cls.join(" ")}" data-ms="${a.ms}"><button type="button" class="hg-hb" data-ms="${a.ms}" aria-pressed="${a.ms === selected}" aria-label="${esc(`${DAY(a.date)} ${a.hourText} ${a.zone}`)}">${esc(a.hourText)}${a.showZone ? ` <span class="sr-only">${esc(a.zone)}</span>` : ""}</button>${marks.filter((m) => m.ms === a.ms).map((m) => `<span class="hg-mark" data-mark="${esc(m.kind || "")}" title="${esc(m.text)}" style="--hg-at:${(Math.min(1, Math.max(0, Number.isFinite(m.at) ? m.at : 0.5)) * 100).toFixed(1)}%"><span class="sr-only">${esc(m.text)}</span></span>`).join("")}</th>`; }).join("")}</tr>`;
     const body = rows.map((r) => `<tr class="hg-row hg-k-${esc(r.kind || "value")}" data-row="${esc(r.key)}"><th scope="row" class="hg-lab">${esc(r.label)}${r.sub ? `<small>${esc(r.sub)}</small>` : ""}</th>${r.cells.map((c, i) => cellHtml(c, axis[i].ms, selected)).join("")}</tr>`).join("");
     host.innerHTML = `<div class="hg-scroll" tabindex="0" role="region" aria-label="${esc(label)}; use Earlier and Later for more hours"><table class="hg-t">${caption ? `<caption class="sr-only">${esc(caption)}</caption>` : ""}<thead>${head1}${head2}</thead><tbody>${body}</tbody></table></div>`;
     const scroller = host.querySelector(".hg-scroll");

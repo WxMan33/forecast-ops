@@ -138,4 +138,18 @@ eq(M.nwsThunder({ hourly: [{ s: 0, e: 10, short: "Chance Showers And Thunderstor
   const one = C.blend.windowRow(B, { gfs_seamless: 1, ecmwf_ifs025: 1 }, [0], [0], {});
   ok(Math.abs(one.qpf - 0.07) < 1e-9, "one hour's blend is the per-hour rate the charts show");
 }
+/* ---------- a small negative hourly accumulation never shows as "-0.00" (owner screenshot, Wed Dec 16, 8 PM) ----------
+   One source serves -0.001 in for an hour (Open-Meteo spreads some upstream multi-hour totals that way); the blend of that
+   hour is a little below zero. The hour's amount is 0, the table cell reads "0", and no formatter prints a minus sign. */
+{
+  const V = require("../assets/hourly-views.js");
+  const t0 = Date.parse("2026-12-16T18:00:00Z"), mk = (neg) => guidance(t0, 6, (i) => ({ ...calm(), precipitation: neg && i === 2 ? -0.001 : i === 1 ? 0.01 : 0, snowfall: neg && i === 3 ? -0.009 : 0 }));
+  const B = mk(false); B.models.ecmwf_ifs025 = mk(true).models.gfs_seamless;
+  const two = { gfs_seamless: 1, ecmwf_ifs025: 1 }, raw = C.blend.windowRow(B, two, [2], [2], {});
+  ok(raw.qpf < 0 && raw.qpf > -0.001, `the blend itself is a little below zero for that hour (${raw.qpf})`);
+  const hrs = M.blendHours(C, B, two, {}, M.blendSpan(t0, 6));
+  eq([hrs[2].qpf, Object.is(hrs[2].qpf, -0), hrs[3].sn, hrs[1].qpf], [0, false, 0, 0.01], "per-hour amounts are clamped at 0 (never negative, never -0); real amounts are untouched");
+  eq([V.rainAmount(-0.00025), V.rainAmount(-0), V.rainAmount(0), V.rainAmount(-0.02), V.rainAmount(0.004), V.rainAmount(0.0149)], ["0", "0", "0", "0", "<0.01", "0.01"], "the rain-amount formatter never prints a minus sign");
+  ok(!/-/.test(hrs.map((h) => V.rainAmount(h.qpf)).join(" ")), "no hour's rain amount text has a minus sign");
+}
 console.log(`ok - ${n} hourly model checks passed`);

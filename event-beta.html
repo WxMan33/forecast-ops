@@ -27,9 +27,9 @@
   });
 })();</script><!--/load-guard-->
 <link rel="stylesheet" href="assets/ops.css?v=c6f8c5e15b">
-<link rel="stylesheet" href="assets/beta.css?v=9a2c49180e">
+<link rel="stylesheet" href="assets/beta.css?v=e992103249">
 <link rel="stylesheet" href="assets/event-threats.css?v=dda140049a">
-<link rel="stylesheet" href="assets/hourly-grid.css?v=f7f3ba22ab">
+<link rel="stylesheet" href="assets/hourly-grid.css?v=01c4429e1e">
 <link rel="stylesheet" href="assets/forecast-support.css?v=52766a62f7">
 </head>
 <body class="bx event-planner">
@@ -47,9 +47,10 @@
     <div class="ev-head-actions"><details class="ev-sharemenu" id="shareMenu"><summary class="bx-btn ev-sharebtn">Share</summary>
       <div class="ev-sharepop" role="group" aria-label="Share this event">
         <div class="ev-shareitem"><button class="bx-btn" type="button" id="shareEvent">Copy event link</button><p class="bx-note">Opens this event on any device, with no sign-in. The weather loads when the link is opened, and the other person's saved model weights can change the numbers.</p></div>
-        <div class="ev-shareitem"><button class="bx-btn" type="button" id="shareHourly">Copy hourly display link</button><p class="bx-note">The same link, opening straight to Hour by hour.</p></div>
-        <div class="ev-shareitem"><div class="ev-shareimg"><button class="bx-btn" type="button" id="shareImage" disabled>Export hourly image</button><select class="bx-select" id="shareTheme" aria-label="Image theme"><option value="match" selected>Match page theme</option><option value="light">Light PNG</option><option value="dark">Dark PNG</option></select></div>
-          <p class="bx-note" id="shareImageNote">A 1920 × 1080 picture of your forecast as it is now. Everyone sees exactly the same thing: use this for a TV.</p></div>
+        <div class="ev-shareitem"><button class="bx-btn" type="button" id="shareHourly">Copy hourly display link</button><p class="bx-note">The same link, opening straight to the hourly table.</p></div>
+        <div class="ev-shareitem"><button class="bx-btn" type="button" id="shareCharts">Copy charts link</button><p class="bx-note">The same link, opening straight to the four hourly charts.</p></div>
+        <div class="ev-shareitem"><div class="ev-shareimg"><button class="bx-btn" type="button" id="shareImage" disabled>Export image (PNG)</button><select class="bx-select" id="shareLayout" aria-label="What the image shows"><option value="charts" selected>Four charts</option><option value="table">Hourly table</option></select><select class="bx-select" id="shareTheme" aria-label="Image theme"><option value="match" selected>Match page theme</option><option value="light">Light PNG</option><option value="dark">Dark PNG</option></select></div>
+          <p class="bx-note" id="shareImageNote">A 1920 × 1080 landscape picture for a TV, with the event, venue, date and forecast time across the top. It shows your forecast as it is now: everyone sees exactly the same thing.</p></div>
         <p class="bx-note ev-sharemsg" id="shareMsg" role="status" aria-live="polite"></p></div></details><button class="bx-btn" type="button" id="editBtn">Edit event</button><button class="bx-link ev-quiet" type="button" id="resetBtn" hidden>Use sample event</button></div>
   </div>
   <!-- multi-day events: one day at a time (EventDays); hidden for a single-day event -->
@@ -75,7 +76,7 @@
   <!-- Details for meteorologists: one collapsed section, closed by default, for the forecaster material -->
   <details class="ev-details ev-met" id="secDetails"><summary class="ev-details-h"><b>Details for meteorologists</b><span class="bx-note">charts, NWS wording, sources, check-ins, radar</span></summary>
   <div class="ev-met-sec"><h3>Event dashboard</h3><div class="ev-dash" id="evDash" hidden></div></div>
-  <div class="ev-met-sec"><h3>Hourly charts</h3><div id="hourlyDaylight"></div><div id="evCharts"></div></div>
+  <div class="ev-met-sec" id="evChartsSec"><h3>Hourly charts</h3><p class="bx-note ev-shareto"><button type="button" class="bx-link" data-open-share="charts">Share a link or export these charts as a TV image (PNG)</button></p><div id="hourlyDaylight"></div><div id="evCharts"></div></div>
   <div class="ev-met-sec"><h3>NWS thunderstorm wording</h3><div class="ev-nws" id="nwsEv" aria-label="NWS thunderstorm wording"></div><p class="bx-note ev-model" id="modelNext" data-model-update hidden></p></div>
   <div class="ev-met-sec" id="secChecks"><h3>Check-in schedule <span class="bx-note" id="checksNote"></span></h3><ol class="bx-checks" id="checks"></ol></div>
   <div class="ev-met-sec" id="detail"><h3>Sources and model details <span class="bx-note" id="sourcesNote"></span></h3><div id="alertsStatus" aria-label="Official alert check"></div><div id="sourceCoverage"></div><div class="bx-blendline" id="blendLine"></div><div id="detailBody"></div></div>
@@ -102,19 +103,19 @@
 <script src="assets/venue-search.js?v=79a4df2a63"></script>
 <script src="assets/calendar-import.js?v=15af4d2829"></script>
 <script src="assets/beta-upcoming.js?v=a5bc2a860c"></script>
-<script src="assets/hourly-model.js?v=181ee7f3b7"></script>
-<script src="assets/hourly-views.js?v=8310d19b4b"></script>
-<script src="assets/hourly-grid.js?v=9aa7a3b867"></script>
+<script src="assets/hourly-model.js?v=4a9d39462d"></script>
+<script src="assets/hourly-views.js?v=a1fff63aeb"></script>
+<script src="assets/hourly-grid.js?v=45a79d4996"></script>
 <script src="assets/event-briefing-history.js?v=3baffaf999"></script>
 <script src="assets/event-ops-handoff.js?v=fa83113129"></script>
-<script src="assets/event-hourly-charts.js?v=7dd3062124"></script>
+<script src="assets/event-hourly-charts.js?v=0aa5ae5849"></script>
 <script src="assets/event-outlook.js?v=b0a12c6400"></script>
-<script src="assets/event-tv-export.js?v=6261d717ab"></script>
+<script src="assets/event-tv-export.js?v=0ae42b58e1"></script>
 <script src="assets/almanac-core.js?v=061067ba0c"></script>
 <script src="assets/event-daylight.js?v=fe40ae531e"></script>
 <script src="assets/event-days.js?v=2aede295c4"></script>
 <script src="assets/event-lead.js?v=ad79ab20b1"></script>
-<script src="assets/event-briefing-ui.js?v=6672d3bf0d"></script>
+<script src="assets/event-briefing-ui.js?v=0ee48e822b"></script>
 <script src="assets/threats-core.js?v=082bdb6545"></script>
 <script src="assets/threats-feeds.js?v=ad68eeb272"></script>
 <script src="assets/threats-enroute.js?v=aa01a5cebb"></script>
@@ -123,8 +124,8 @@
 <script src="assets/threats-match.js?v=65ce084306"></script>
 <script src="assets/threats-live.js?v=870a44dc05"></script>
 <script src="assets/event-threats.js?v=5581dc5806"></script>
-<script src="assets/event-ask.js?v=8026831de3"></script>
-<script src="assets/beta-event.js?v=30c5102331"></script>
+<script src="assets/event-ask.js?v=e0846cf451"></script>
+<script src="assets/beta-event.js?v=33c553896d"></script>
 <script src="assets/table-pages.js?v=5852a434bf"></script>
 </body>
 </html>

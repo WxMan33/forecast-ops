@@ -89,7 +89,7 @@
       if (!A.ok.length) return { kind: "rain-amount", lead: `${dayNote(X)}I can't give a rain amount for ${named(p)} yet. ${mt || "There is no forecast data for those hours yet"}.`, why: "Forecast data fills in as the date gets closer; missing hours are not counted as dry.", links: [LINKS.hourly] };
       const ua = rainUnavailable(X, A);
       if (!A.qOk.length || A.qpf == null) return { kind: "rain-amount", lead: `${dayNote(X)}I can't give a rain amount for ${named(p)} yet. ${ua || "Rain amount isn't available for those hours."}`, why: `${A.pop ? `Highest hourly rain chance where it's available: ${pct(A.pop.v)}. ` : ""}Hours without a rain amount are not counted as dry.`, links: [LINKS.hourly] };
-      const rng = A.qpfR && fin(A.qpfR[0]) && fin(A.qpfR[1]) && A.qpfR[1] - A.qpfR[0] >= 0.01 ? ` (forecast range ${A.qpfR[0].toFixed(2)}–${A.qpfR[1].toFixed(2)} in)` : "", short = A.miss.length || A.qMiss.length;
+      const rng = A.qpfR && fin(A.qpfR[0]) && fin(A.qpfR[1]) && A.qpfR[1] - A.qpfR[0] >= 0.01 ? ` (forecast range ${Math.max(0, A.qpfR[0]).toFixed(2)}–${Math.max(0, A.qpfR[1]).toFixed(2)} in)` : "", short = A.miss.length || A.qMiss.length;
       return { kind: "rain-amount", lead: A.qpf < 0.005 && !short ? `${dayNote(X)}No measurable rain in the forecast during ${named(p)} (${span(p.startMs, p.endMs, X.tz)}).` : short && A.qpf < 0.005 ? `${dayNote(X)}Less than 0.01 in of rain during ${named(p)} (${span(p.startMs, p.endMs, X.tz)}) in the hours that have a rain amount; the rest isn't known yet.` : `${dayNote(X)}${short ? "At least " : "About "}${inch(A.qpf)} of rain during ${named(p)} (${span(p.startMs, p.endMs, X.tz)})${rng}.`,
         why: `${A.pop ? `Highest hourly rain chance${A.pMiss.length ? " where it's available" : ""} ${pct(A.pop.v)}. ` : ""}${ua ? `${ua} ` : ""}${mt ? `${mt}, so the amount could be higher.` : A.qMiss.length ? "The amount could be higher." : "Totals use the hours your slot covers."}`, links: [LINKS.hourly, LINKS.rain] };
     }
@@ -101,7 +101,7 @@
     }
     if (!T || !fin(T.qpf)) return { kind: "rain-amount", lead: `${dayNote(X)}I can't give a rain amount yet: the forecast doesn't cover your scheduled hours.`, why: "Forecast data fills in as the date gets closer; missing hours are not counted as dry.", links: [LINKS.hourly] };
     const evHrs = X.b.custom ? X.V.hrs.filter((h) => X.C.event.covers(X.b.spans, h.ms, "end")) : X.V.hrs, mt = missingText(X, evHrs.filter((h) => !(h.state === "ok" && fin(h.i))));
-    const rng = T.qpfR && fin(T.qpfR[0]) && fin(T.qpfR[1]) && T.qpfR[1] - T.qpfR[0] >= 0.01 ? ` (forecast range ${T.qpfR[0].toFixed(2)}–${T.qpfR[1].toFixed(2)} in)` : "";
+    const rng = T.qpfR && fin(T.qpfR[0]) && fin(T.qpfR[1]) && T.qpfR[1] - T.qpfR[0] >= 0.01 ? ` (forecast range ${Math.max(0, T.qpfR[0]).toFixed(2)}–${Math.max(0, T.qpfR[1]).toFixed(2)} in)` : "";
     return { kind: "rain-amount", lead: T.qpf < 0.005 && !T.gap ? `${dayNote(X)}No measurable rain in the forecast during your scheduled hours.` : `${dayNote(X)}${T.gap ? "At least " : "About "}${inch(T.qpf)} of rain during your scheduled hours${rng}.`,
       why: `${T.peakQ ? `Heaviest around ${clock(T.peakQ.ms - H, X.tz)}–${clock(T.peakQ.ms, X.tz)}. ` : ""}${X.b.all.gaps ? "Gaps between your slots are left out. " : ""}${evUa ? `${evUa} ` : ""}${mt ? `${mt}, so the total could be higher.` : ""}`.trim(), links: [LINKS.rain, LINKS.hourly] };
   }

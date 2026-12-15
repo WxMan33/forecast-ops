@@ -596,10 +596,10 @@
     /* sunrise and sunset inside these hours: marked on the charts at their exact time, on the data table's column for the
        hour that contains them (columns are labelled by the hour they end), and listed over the charts */
     const D = lastView && lastView.daylight, sun = window.EventDaylight && window.EventDaylight.sunMarks ? window.EventDaylight.sunMarks(D, V.span, !!V.custom) : [];
-    const grid = G.render($("evGrid"), { marks: sun.map((m) => ({ ms: m.col, kind: m.kind, text: `${m.kind === "rise" ? "☀↑ Sunrise" : "☀↓ Sunset"} ${m.label.replace(/^Sun(rise|set) /, "")}` })), axis: V.axis, rows: V.rows, selected: sel0, now, label: "Event hour by hour", caption: C.event.hasSlots(ev) ? "Event weather hour by hour, across your time slots" : "Event weather hour by hour, setup through teardown",
+    const grid = G.render($("evGrid"), { marks: sun.map((m) => ({ ms: m.col, kind: m.kind, at: (m.ms - m.from) / H, text: `${m.kind === "rise" ? "☀↑ Sunrise" : "☀↓ Sunset"} ${m.label.replace(/^Sun(rise|set) /, "")}` })), axis: V.axis, rows: V.rows, selected: sel0, now, label: "Event hour by hour", caption: C.event.hasSlots(ev) ? "Event weather hour by hour, across your time slots" : "Event weather hour by hour, setup through teardown",
       onSelect: (ms) => { if (bus) bus.set(ms, "grid"); } });
     /* the key, shown plainly under the charts and the table: no separate "how to read" disclosure */
-    $("evGridLegend").innerHTML = `<p class="bx-note">Swipe or use Earlier and Later for more hours; tap an hour to select it in every chart and the table.</p>${G.legend(V.legend)}<p class="bx-note">${esc(V.note)}</p><p class="bx-note">Follow NWS warnings and your venue's lightning policy for live decisions.</p>`;
+    $("evGridLegend").innerHTML = `<p class="bx-note">Swipe or use Earlier and Later for more hours; tap an hour to select it in every chart and the table.</p>${G.legend(V.legend)}<p class="bx-note">${esc(V.note)}</p><p class="bx-note">Follow NWS warnings and your venue's lightning policy for live decisions.</p><p class="bx-note ev-shareto"><button type="button" class="bx-link" data-open-share="table">Share a link or export this table as a TV image (PNG)</button></p>`;
     $("hourlyDaylight").innerHTML = window.EventDaylight && window.EventDaylight.marksHtml ? window.EventDaylight.marksHtml(sun) : "";
     chartController = window.EventHourlyCharts.render($("evCharts"), { view: V, selected: sel0, tz: ev.tz, gustLimit: ev.gust || 25, nwsTypes, nwsThunder, sun, onSelect: ms => { if (bus) bus.set(ms, "variable-charts"); } });
     /* the dashboard under the callouts: the same view, the same selected hour */
@@ -607,9 +607,11 @@
     $("evDash").hidden = false;
     dashController = window.EventHourlyCharts.dashboard($("evDash"), { view: V, tz: ev.tz, gustLimit: ev.gust || 25, selected: sel0, gapText: lastLead && lastLead.L.gaps.incomplete, schedule: C.event.hasSlots(ev) ? window.EventHourlyCharts.glanceSchedule(C.event.windows(ev)) : null,
       onSelect: (ms) => { if (bus) bus.set(ms, "dashboard"); }, onOpenHourly: () => jumpHourly() });
-    lastHourly = { V, nwsTypes }; ["shareImage"].forEach((id) => { $(id).disabled = false; $(id).title = "Save a 1920 × 1080 image of these hours for a TV display"; });
-    /* a display link (…#hourly) opens straight to the hourly table */
-    if (location.hash === "#hourly" && !hourlyJumped) { hourlyJumped = true; const d = $("secHourly");
+    lastHourly = { V, nwsTypes, sun }; ["shareImage"].forEach((id) => { $(id).disabled = false; $(id).title = "Save a 1920 × 1080 image of these hours for a TV display"; });
+    /* a display link opens straight to the hourly table (…#hourly) or to the four charts (…#charts, which opens
+       "Details for meteorologists" for them) */
+    if ((location.hash === "#hourly" || location.hash === "#charts") && !hourlyJumped) { hourlyJumped = true; const charts = location.hash === "#charts", d = charts ? $("evChartsSec") : $("secHourly");
+      if (charts) $("secDetails").open = true;
       /* alerts, the map and late sources can still grow the page above; keep the section in place until the viewer acts */
       let user = false; const stop = () => { user = true; }; ["wheel", "touchstart", "keydown", "mousedown"].forEach((t) => addEventListener(t, stop, { once: true, passive: true }));
       [0, 400, 1200, 2500, 5000].forEach((ms) => setTimeout(() => { if (!user) d.scrollIntoView({ block: "start" }); }, ms)); }
@@ -701,7 +703,7 @@
   function printReady(on) { const b = $("printTop"); if (!b) return; b.disabled = !on; b.title = on ? "Print or save the two-page briefing" : "Available once the briefing loads"; }
   /* TV displays: a 1920 x 1080 image of the hourly charts, or a link that opens them (no sign-in; the event is in the link) */
   /* ---- sharing: one set of actions, from the Share menu or from Hour by hour ---- */
-  async function exportImage(themeSel, msg) {
+  async function exportImage(themeSel, msg, layoutSel) {
     if (!lastHourly) { msg.textContent = "The image is available once the hourly forecast covers this event."; return; }
     const when = (ms) => (fin(ms) ? `${new Date(ms).toLocaleString("en-US", { timeZone: ev.tz, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} ${fmt.zone(ms, ev.tz)}` : "Unavailable");
     const now = Date.now(), l = C.time.toLocal(now, ev.tz); // file name: the export time, venue-local
@@ -709,27 +711,36 @@
       const data = { title: $("evName").textContent, venue: $("evVenue").textContent, when: $("evWhen").textContent, takeaway: $("decision").textContent,
         daylight: lastView && lastView.daylight && lastView.daylight.note ? lastView.daylight.note : "",
         daylightLine: lastView && lastView.daylight && window.EventDaylight ? window.EventDaylight.lineText(lastView.daylight) : "",
-        updated: when(updatedMs) + (lastRes && lastRes.feeds && fin(lastRes.feeds.backupAt) ? " (backup copy)" : ""), zone: fmt.zone(lastHourly.V.span[0], ev.tz), view: lastHourly.V, nwsTypes: lastHourly.nwsTypes, gustLimit: ev.gust || 25,
+        updated: when(updatedMs) + (lastRes && lastRes.feeds && fin(lastRes.feeds.backupAt) ? " (backup copy)" : ""), zone: fmt.zone(lastHourly.V.span[0], ev.tz), view: lastHourly.V, nwsTypes: lastHourly.nwsTypes, gustLimit: ev.gust || 25, sun: lastHourly.sun || [],
+        /* the four charts (default) or the hourly table, both 1920 x 1080 */
+        layout: layoutSel && layoutSel.value === "table" ? "table" : "charts",
         stamp: `${l.slice(0, 10)}-${l.slice(11, 13)}${l.slice(14, 16)}`,
         /* Match page theme (default), or an explicit Light / Dark PNG without switching the site */
         theme: themeSel.value === "match" ? (document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark") : themeSel.value };
       window.__lastHourly = data; // read-only test hook
       const r = await window.EventTvExport.exportPng(data);
-      msg.textContent = `Saved ${r.name} (1920 × 1080, ${data.theme}): the forecast as of ${data.updated}.`;
+      msg.textContent = `Saved ${r.name} (1920 × 1080, ${data.layout === "table" ? "hourly table" : "four charts"}, ${data.theme}): the forecast as of ${data.updated}.`;
     } catch (e) { msg.textContent = `Couldn't make the image (${e.message}).`; }
   }
   async function copyLink(kind, msg) {
-    const url = link() + (kind === "hourly" ? "#hourly" : "");
-    const said = kind === "hourly" ? "Hourly display link copied. It opens Hour by hour on any device, with the forecast loaded when it's opened." : "Event link copied. It opens this event on any device, with the forecast loaded when it's opened.";
+    const url = link() + (kind === "hourly" ? "#hourly" : kind === "charts" ? "#charts" : "");
+    const said = kind === "hourly" ? "Hourly display link copied. It opens the hourly table on any device, with the forecast loaded when it's opened."
+      : kind === "charts" ? "Charts link copied. It opens the four hourly charts on any device, with the forecast loaded when it's opened."
+      : "Event link copied. It opens this event on any device, with the forecast loaded when it's opened.";
     try { await navigator.clipboard.writeText(url); msg.textContent = said; } catch (e) { msg.textContent = "Copy this link: " + url; }
     U.track("link_copied");
   }
   $("shareEvent").addEventListener("click", () => copyLink("event", $("shareMsg")));
   $("shareHourly").addEventListener("click", () => copyLink("hourly", $("shareMsg")));
-  $("shareImage").addEventListener("click", () => exportImage($("shareTheme"), $("shareMsg")));
+  $("shareCharts").addEventListener("click", () => copyLink("charts", $("shareMsg")));
+  $("shareImage").addEventListener("click", () => exportImage($("shareTheme"), $("shareMsg"), $("shareLayout")));
+  /* "Share or export…" under the hourly table and over the charts: opens the one Share menu (no second set of buttons) */
+  document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("[data-open-share]"); if (!b) return;
+    const m = $("shareMenu"); if (b.dataset.openShare === "table" || b.dataset.openShare === "charts") $("shareLayout").value = b.dataset.openShare;
+    m.open = true; m.scrollIntoView({ block: "nearest" }); const first = b.dataset.openShare === "charts" ? $("shareCharts") : $("shareHourly"); first.focus({ preventScroll: false }); });
   $("shareMenu").addEventListener("toggle", () => { if ($("shareMenu").open) $("shareMsg").textContent = ""; });
   /* a tap outside closes the menu; the page's own clicks (the image download) don't */
-  document.addEventListener("click", (e) => { if (e.isTrusted && $("shareMenu").open && !$("shareMenu").contains(e.target)) $("shareMenu").open = false; });
+  document.addEventListener("click", (e) => { if (e.isTrusted && $("shareMenu").open && !$("shareMenu").contains(e.target) && !(e.target.closest && e.target.closest("[data-open-share]"))) $("shareMenu").open = false; });
   /* the hourly table is on the page: a jump to it scrolls there and moves focus to its heading */
   function jumpHourly() { const d = $("secHourly"), h = $("secHourlyH"); d.scrollIntoView({ behavior: "smooth", block: "start" }); h.tabIndex = -1; h.focus({ preventScroll: true }); }
   $("printTop").addEventListener("click", () => { if (!lastRes) return; printView(lastRes); window.print(); });
