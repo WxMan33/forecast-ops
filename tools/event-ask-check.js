@@ -163,7 +163,7 @@ const layout = (p) => p.evaluate(() => { const dd = document.querySelector('#key
         check(noLightning.warnFirst && /No NWS thunder probabilities are available/.test(noLightning.text) && !/0%/.test(noLightning.text), `${dev} no NWS thunder grid: missing probabilities do not read as zero`);
         const pr = await ask(p, 'What should I watch?');
         if (dev === 'phone') await capture(p, path.join(out, 'phone-answer-priorities.png'));
-        check(pr.kind === 'priorities' && pr.warnFirst && /First thing I.d watch: Wind during Street fair\. Peak gust near 31 mph\. Next weather check: /.test(pr.text) && pr.links.includes('#secPhases') && pr.links.includes('#keys'), `${dev} what to watch: the warning first, then the briefing's top concern (${pr.text.slice(0, 220)})`);
+        check(pr.kind === 'priorities' && pr.warnFirst && /First thing I.d watch: Wind during Street fair\. Peak gust near 31 mph\. Next weather check: /.test(pr.text) && pr.links.includes('#secTimeline') && /By part of the event/.test(pr.text) && pr.links.includes('#keys'), `${dev} what to watch: the warning first, then the briefing's top concern (${pr.text.slice(0, 220)})`);
         const hi = await ask(p, 'Hey Neil!');
         check(hi.kind === 'greeting' && hi.warnFirst && /Hi, I.m Neil! I.ve got your event brief\./.test(hi.text), `${dev} greeting: short and friendly, introduces Neil, the warning still above it`);
         const nm = await ask(p, "What's your name?");

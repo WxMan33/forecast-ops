@@ -19,7 +19,8 @@
   }
 
   /* opts: { axis, rows: [{key, label, sub, kind, cells}], selected, onSelect(ms), caption, now } -> { setSelected(ms) } */
-  function render(host, { axis, rows, selected = null, onSelect = null, caption = "", now = null, label = "Hourly forecast" }) {
+  /* marks: [{ ms, text, kind }] shown under a column's hour (ms: the column's own time), e.g. the sunset in that hour */
+  function render(host, { axis, rows, selected = null, onSelect = null, caption = "", now = null, label = "Hourly forecast", marks = [] }) {
     if(host._hgDispose)host._hgDispose();
     host.classList.add("hg");
     if (!axis.length) { host.innerHTML = '<p class="hg-empty">No hours in this window.</p>'; return { setSelected() {} }; }
@@ -28,7 +29,7 @@
     const head1 = `<tr class="hg-days"><th scope="col" class="hg-lab hg-corner"><span class="sr-only">Local date</span></th>${days.map((d) => `<th scope="colgroup" colspan="${d.n}" class="hg-day">${esc(DAY(d.date))}</th>`).join("")}</tr>`;
     const head2 = `<tr class="hg-hours"><th scope="col" class="hg-lab hg-corner">Local time</th>${axis.map((a) => {
       const cls = ["hg-h"]; if (a.newDay) cls.push("hg-nd"); if (a.ms === selected) cls.push("hg-sel"); if (now != null && a.ms + 3600e3 <= now) cls.push("hg-past");
-      return `<th scope="col" class="${cls.join(" ")}" data-ms="${a.ms}"><button type="button" class="hg-hb" data-ms="${a.ms}" aria-pressed="${a.ms === selected}" aria-label="${esc(`${DAY(a.date)} ${a.hourText} ${a.zone}`)}">${esc(a.hourText)}${a.showZone ? ` <span class="sr-only">${esc(a.zone)}</span>` : ""}</button></th>`; }).join("")}</tr>`;
+      return `<th scope="col" class="${cls.join(" ")}" data-ms="${a.ms}"><button type="button" class="hg-hb" data-ms="${a.ms}" aria-pressed="${a.ms === selected}" aria-label="${esc(`${DAY(a.date)} ${a.hourText} ${a.zone}`)}">${esc(a.hourText)}${a.showZone ? ` <span class="sr-only">${esc(a.zone)}</span>` : ""}</button>${marks.filter((m) => m.ms === a.ms).map((m) => `<span class="hg-mark" data-mark="${esc(m.kind || "")}">${esc(m.text)}</span>`).join("")}</th>`; }).join("")}</tr>`;
     const body = rows.map((r) => `<tr class="hg-row hg-k-${esc(r.kind || "value")}" data-row="${esc(r.key)}"><th scope="row" class="hg-lab">${esc(r.label)}${r.sub ? `<small>${esc(r.sub)}</small>` : ""}</th>${r.cells.map((c, i) => cellHtml(c, axis[i].ms, selected)).join("")}</tr>`).join("");
     host.innerHTML = `<div class="hg-scroll" tabindex="0" role="region" aria-label="${esc(label)}; use Earlier and Later for more hours"><table class="hg-t">${caption ? `<caption class="sr-only">${esc(caption)}</caption>` : ""}<thead>${head1}${head2}</thead><tbody>${body}</tbody></table></div>`;
     const scroller = host.querySelector(".hg-scroll");
@@ -86,8 +87,11 @@
     }
     nav.querySelector('[data-hg-prev]').onclick=()=>{pageStart=Math.max(0,pageStart-pageSize);showPage()};
     nav.querySelector('[data-hg-next]').onclick=()=>{pageStart=Math.min(axis.length-pageSize,pageStart+pageSize);showPage()};
-    const resize=new ResizeObserver(()=>{if(Math.abs(host.clientWidth-lastWidth)>1){lastWidth=host.clientWidth;showPage(sel)}});resize.observe(host);
-    host._hgDispose=()=>resize.disconnect();
+    /* re-page on the next frame, not inside the observer callback: a synchronous re-render can trip Chrome's
+       "ResizeObserver loop" notice, which the page's load guard would report as a script error */
+    let rzFrame=null;
+    const resize=new ResizeObserver(()=>{if(Math.abs(host.clientWidth-lastWidth)>1){lastWidth=host.clientWidth;if(rzFrame!==null)cancelAnimationFrame(rzFrame);rzFrame=requestAnimationFrame(()=>{rzFrame=null;showPage(sel)})}});resize.observe(host);
+    host._hgDispose=()=>{resize.disconnect();if(rzFrame!==null)cancelAnimationFrame(rzFrame)};
 
     const setSelected = (ms, { scroll = true } = {}) => {
       host.querySelectorAll(".hg-sel").forEach((el) => el.classList.remove("hg-sel"));
