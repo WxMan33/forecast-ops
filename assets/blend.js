@@ -363,7 +363,7 @@
       const idx = data.ms.map((ms, i) => ({ ms, i })).filter(p => p.ms >= futureStart && C.time.toLocal(p.ms, data.tz).slice(0, 10) === r.k).map(p => p.i);
       // Reuse the displayed forecast's aggregation and weights for the remaining-day wind cue.
       const remaining = r.k === impactToday && idx.length ? C.blend.windowRow(data, W(), idx, idx, OPTS()) : null;
-      return [r.k, window.ImpactFlags.assess(data, r.k, C, impactNow, r.k === impactToday ? remaining?.gust : r.gust, O.alertState.locationKey===data.pointKey?O.alertState.items:[])];
+      return [r.k, window.ImpactFlags.assess(data, r.k, C, impactNow, r.k === impactToday ? remaining?.gust : r.gust, O.alertState.locationKey===data.pointKey?O.alertState.items:[], { point: nws && nws.office ? { office: nws.office, zone: nws.zone, county: nws.county } : null })];
     }));
     data.headsUpInput={rows,impacts,temps};refreshHeadsUp(impactNow);
     const hasN = nws && nws.periods && nws.periods.length;

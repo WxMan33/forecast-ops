@@ -241,7 +241,8 @@
       /* stale parts are dropped, never shown as current */
       Object.keys(parts).forEach((k) => { if (parts[k] && status.stale[k]) parts[k] = null; });
       const ok = Object.values(parts).some(Boolean);
-      return { ok, reason: ok ? "" : errors.join("; ") || "NWS unavailable", office: pp.gridId, gridX: pp.gridX, gridY: pp.gridY, tz: pp.timeZone,
+      const ugc = (u) => (typeof u === "string" ? u.split("/").pop() : null); // zone and county codes, e.g. OHZ077, OHC061
+      return { ok, reason: ok ? "" : errors.join("; ") || "NWS unavailable", office: pp.gridId, zone: ugc(pp.forecastZone), county: ugc(pp.county), gridX: pp.gridX, gridY: pp.gridY, tz: pp.timeZone,
         place: pp.relativeLocation && pp.relativeLocation.properties ? `${pp.relativeLocation.properties.city}, ${pp.relativeLocation.properties.state}` : "",
         parts, status, errors, periods: Core.nws.periods(parts.forecast), hourly: Core.nws.hourly(parts.hourly) };
     } catch (e) { return { ok: false, reason: `NWS unavailable (${e.message || e})` }; }
