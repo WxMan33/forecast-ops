@@ -17,7 +17,7 @@ jobs:
         with: { node-version: 20 }
       - name: Unit tests
         run: |
-          for t in calendar-provider forecast-support core fixtures source-failure forecast-cache beta-story beta-analytics event-store event-times event-backup event-daylight hourly-model event-presets event-slots event-days event-briefing-history event-ops-handoff event-briefing-ui event-lead almanac climate-report climate-daily climate-period-records climate-station weather-history record-watch event-ask; do
+          for t in calendar-provider forecast-support core fixtures source-failure forecast-cache beta-story beta-analytics event-store event-times event-backup event-daylight hourly-model event-presets event-slots event-days event-briefing-history event-ops-handoff event-briefing-ui event-lead almanac climate-report climate-daily climate-period-records climate-station weather-history record-watch event-ask event-planner; do
             echo "::group::$t"; node tests/$t.test.js || { echo "::error::$t failed"; exit 1; }; echo "::endgroup::"
           done
       - run: node tools/stamp-assets.js --check
@@ -57,6 +57,7 @@ jobs:
           node tools/event-firstscreen-check.js /tmp/event-firstscreen
           node tools/event-print-check.js /tmp/event-print
           node tools/event-print-brief-check.js /tmp/event-print-brief
+          node tools/event-planner-check.js /tmp/event-planner
           node tools/event-plain-words-check.js /tmp/event-plain-words
       - name: Hourly grid fixtures (offline)
         run: |

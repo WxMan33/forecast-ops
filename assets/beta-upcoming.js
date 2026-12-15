@@ -6,7 +6,7 @@
    Statuses reuse the briefing's own calculation (BetaStory.eventBrief + readiness), one guidance load per venue. */
 (function () {
   "use strict";
-  const O = window.Ops, C = O.Core, S = window.BetaStory, U = window.BetaUI, E = window.EventStore, $ = O.$, esc = O.esc, H = 3600e3;
+  const O = window.Ops, C = O.Core, S = window.BetaStory, U = window.BetaUI, E = window.EventStore, P = window.EventPlanner, $ = O.$, esc = O.esc, H = 3600e3;
   const { fmt, st, fin } = U;
   const myTz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return null; } })();
   const hm = (s) => (s ? s.slice(11, 16) : "");
@@ -50,6 +50,8 @@
         <p class="bx-note" id="fAreaNote" hidden>City-area forecasts are for planning. Choose an exact point to save a venue or open live monitoring.</p>
         <label class="bx-check"><input type="checkbox" id="fSaveVenue" ${base && !base.sample && !venue && fin(base.loc.lat) ? "" : "checked"}> Save this venue and its schedule for future events</label>
       </div>
+      <label>Event type<select id="fKind"><option value="">Not set</option>${P.KINDS.map((k) => `<option value="${esc(k.id)}" ${base && base.kind === k.id ? "selected" : ""}>${esc(k.label)}</option>`).join("")}</select></label>
+      <p class="bx-note" id="fKindNote" style="margin:-4px 0 0" hidden></p>
       <label>Schedule<select id="fTpl">${E.TEMPLATES.map((x) => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join("")}<option value="slots">Your own time slots</option></select></label>
       <div id="fLegacy" class="bx-form-part">
       <div class="two"><label>Starts on<input type="date" id="fDate" value="${esc(t.start ? t.start.slice(0, 10) : defDate)}"></label><label>Ends on<input type="date" id="fEndDate" value="${esc(t.end ? t.end.slice(0, 10) : defDate)}"></label></div>
@@ -69,7 +71,17 @@
         <button type="button" class="bx-btn ev-slot-add" id="fAddSlot">Add slot</button>
         <p class="bx-note" id="fSlotNote" role="status" aria-live="polite" style="margin:0"></p>
       </fieldset>
-      <label>Gust limit (mph)<input type="number" id="fGust" min="10" max="60"></label>
+      <fieldset class="bx-sched-f ev-limits-f" id="fLimits"><legend>Your limits</legend>
+        <p class="bx-note" style="margin:0">The briefing and printout mark the hours that reach these. Leave one blank to turn it off.</p>
+        <div class="two"><label>Gusts at or above (mph)<input type="number" id="fGust" min="10" max="60"></label><label>Sustained wind at or above (mph)<input type="number" id="fLimWind" data-lim="wind" min="5" max="60"></label></div>
+        <div class="two"><label>Lightning within (miles)<input type="number" id="fLimLight" data-lim="light" min="1" max="30"></label><label>Rain at or above (in/hr)<input type="number" id="fLimRain" data-lim="rain" min="0.05" max="2" step="0.05"></label></div>
+        <div class="two"><label>Heat index at or above (°F)<input type="number" id="fLimHeat" data-lim="heat" min="80" max="130"></label><label>Wind chill at or below (°F)<input type="number" id="fLimChill" data-lim="chill" min="-40" max="40"></label></div>
+        <p class="bx-note" id="fLimNote" style="margin:0"></p>
+      </fieldset>
+      <fieldset class="bx-sched-f ev-decide-f"><legend>Decide by (optional)</legend>
+        <div class="two"><label>Date<input type="date" id="fDecideDate" value="${esc(base && base.decide ? base.decide.slice(0, 10) : "")}"></label><label>Time<input type="time" id="fDecideTime" value="${esc(base && base.decide ? base.decide.slice(11, 16) : "")}"></label></div>
+        <p class="bx-note" style="margin:0">Your go/no-go deadline, in the venue's local time. The briefing shows the forecast for the event and the last forecast update before your deadline.</p>
+      </fieldset>
       <p class="bx-note" style="margin:0" id="fTzNote"></p>
       <p class="err" id="fErr" hidden></p>
       <div style="display:flex;gap:8px;justify-content:flex-end"><button class="bx-btn" value="cancel" formnovalidate>Cancel</button><button class="bx-btn primary" id="fSave" value="save">Save event</button></div>`;
@@ -101,12 +113,38 @@
       if (stored && stored.tz === tz && stored.times[k] === label) return E.msOf(stored, k);
       return null;
     };
+    /* ---- the planner's limits and event type (EventPlanner): a type fills starting points the planner can change ---- */
+    const limInputs = () => [...$("fLimits").querySelectorAll("[data-lim]")];
+    const srcLink = (k) => { const x = P.SOURCES[k]; return `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>`; };
+    function limNote() {
+      const k = P.kindOf($("fKind").value);
+      $("fKindNote").hidden = !k;
+      $("fKindNote").textContent = k ? `Filled in limits and a schedule for ${k.label.toLowerCase()}. Starting points, not official guidance: change any of them.` : "";
+      $("fLimNote").innerHTML = `${k ? "Starting points, not official guidance. " : ""}Wind limits come from your tent, stage or supplier rating; there is no single public standard. Guidelines behind the others: ${srcLink("lightning")} (thunder means lightning within about 10 miles), ${srcLink("heat")}, ${srcLink("chill")}, ${srcLink("rain")} (heavy is above 0.30 in/hr). Heat is the heat index only.`;
+    }
+    function applyKind(k) {
+      $("fGust").value = k.limits.gust;
+      limInputs().forEach((el) => { const v = k.limits[el.dataset.lim]; el.value = v != null ? v : ""; });
+      if (k.sched.tpl === "wedding") { $("fTpl").value = "wedding"; $("fTpl").dispatchEvent(new Event("change")); }
+      else {
+        if ($("fLegacy").hidden) { $("fTpl").value = "stadium"; $("fTpl").dispatchEvent(new Event("change")); }
+        dirty.clear();
+        if (k.id !== "stadium") { /* the type's own offsets, marked as this event's times (a venue's saved defaults stay as they are) */
+          const d = $("fDate").value, s0 = $("fStart").value;
+          if (d && s0 && $("fEnd").value) { const want = E.schedule({ ...E.STD, setup: k.sched.setup, gates: k.sched.gates, teardown: k.sched.teardown }, { start: `${d}T${s0}`, end: endLocal(), tz: zone() }).times;
+            Object.entries(F).forEach(([key, el]) => { if (want[key]) { el.value = hm(want[key]); dirty.add(key); } }); }
+        }
+        fill(false);
+      }
+      limNote();
+    }
     function fill(first) {
       const d = $("fDate").value, s = $("fStart").value, e = $("fEnd").value; if (!d || !s || !e) return;
       const z = zone(), st = `${d}T${s}`, en = endLocal();
       const want = E.schedule(defs(), { start: st, end: en, tz: z, startMs: knownMs("start", st, z), endMs: knownMs("end", en, z) }).times;
       Object.entries(F).forEach(([k, el]) => { if (first && base && base.times && (stored ? true : !base.sample)) { el.value = hm(base.times[k]); } else if (!dirty.has(k)) el.value = hm(want[k]); el.classList.toggle("own", dirty.has(k)); });
       if (first) $("fGust").value = base && base.gust && !base.sample ? base.gust : defs().gust;
+      if (first) { const l = (base && !base.sample && base.limits) || {}; limInputs().forEach((el) => { el.value = l[el.dataset.lim] != null ? l[el.dataset.lim] : ""; }); limNote(); }
       const name = venue ? venue.name : $("fVenue").value.trim() || "this venue";
       const pn = presetName();
       $("fDefNote").innerHTML = venue
@@ -125,7 +163,7 @@
     /* a calendar event's date and times come from the calendar's own instants, shown in the chosen venue's time zone */
     const src = base && base.source && base.source.start ? base.source : null;
     const fromSource = (tz) => { if (!src || !tz) return; const s = E.wallAt(src.start, tz), e = E.wallAt(src.end, tz); $("fDate").value = prevDate = s.slice(0, 10); $("fStart").value = s.slice(11, 16); $("fEnd").value = e.slice(11, 16); $("fEndDate").value = e.slice(0, 10); endAuto = e.slice(0, 10) === autoEnd(); };
-    $("fVenueSel").addEventListener("change", () => { venue = E.getVenue($("fVenueSel").value); preset = null; presetOptions(); dirty.clear(); if (venue) fromSource(venue.tz); fill(false); $("fGust").value = defs().gust; });
+    $("fVenueSel").addEventListener("change", () => { venue = E.getVenue($("fVenueSel").value); preset = null; presetOptions(); dirty.clear(); if (venue) fromSource(venue.tz); fill(false); if (!$("fKind").value) $("fGust").value = defs().gust; });
     $("fPreset").addEventListener("change", () => { preset = $("fPreset").value || null; dirty.clear(); fill(false); });
     presetOptions();
     $("fVenue").addEventListener("input", () => fill(false));
@@ -203,6 +241,7 @@
     if (slots) setMode("slots");
     else if (base && base.times && (base.times.setup || base.times.gates || base.times.teardown || stored)) setMode("stadium");
     else { const st = `${$("fDate").value}T${$("fStart").value}`, en = endLocal(); slots = [{ id: E.newSlotId(0), name: "Event", start: st, end: en > st ? en : E.addMin(st, 120) }]; setMode("single"); }
+    $("fKind").addEventListener("change", () => { const k = P.kindOf($("fKind").value); if (k) applyKind(k); else limNote(); });
     $("editDlg").showModal();
     $("fSave").addEventListener("click", async (ev0) => {
       ev0.preventDefault();
@@ -235,8 +274,12 @@
         loc = { name: approximate ? point.name : vname, lat: +lat.toFixed(5), lon: +lon.toFixed(5), ...(approximate ? { approximate: true } : {}) };
       }
       const gust = Math.min(60, Math.max(10, +$("fGust").value || 25));
+      const dd = $("fDecideDate").value, dt = $("fDecideTime").value;
+      if (!!dd !== !!dt) return err("Decide by needs both a date and a time (or leave both blank).");
+      const limits = P.cleanLimits(Object.fromEntries(limInputs().map((el) => [el.dataset.lim, el.value]))), kind = P.cleanKind($("fKind").value);
       const draft = { name: $("fName").value.trim() || (base && !base.sample ? base.name : "My event"), loc, tz, times, gust,
-        gustStd: stored && stored.gustStd && gust === stored.gust ? true : undefined }; // the 25 mph standard stays labeled as such until a limit is set here
+        gustStd: stored && stored.gustStd && gust === stored.gust ? true : undefined, // the 25 mph standard stays labeled as such until a limit is set here
+        kind: kind || undefined, limits: limits || undefined, decide: dd && dt ? `${dd}T${dt}` : undefined };
       if (useSlots) { draft.slots = own.map((x) => { const c = E.cleanSlot(x); if (own.length < 2) delete c.main; return c; }); draft.times = C.event.outerTimes(draft.slots, tz); }
       /* times that happen twice on a fall-back night: settled from the calendar's own instants, the times as saved, or
          the venue defaults; a repeated time typed by hand is still left for validation to flag */

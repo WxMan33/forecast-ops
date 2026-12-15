@@ -715,6 +715,9 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .event-planner .ev-hours { margin-top: 22px; }
 /* By part of the event: one compact row of parts (two by two on a phone), each with its time and weather */
 .event-planner .ev-sched .bx-phases { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); border: 1px solid var(--bx-rule); border-radius: 8px; overflow: hidden; margin-top: 8px; }
+/* the planner's own limits on a part card (EventPlanner): one small chip, plain words */
+.ev-limchip { display: table; justify-self: start; margin: 0 0 2px; padding: 1px 7px; border: 1px solid var(--prepare, #b45309); border-radius: 6px; font-size: 12px; font-weight: 600; line-height: 1.5; color: var(--fg, inherit); }
+.ev-limits-f a { color: inherit; }
 .event-planner .ev-sched .bx-phase { grid-template-columns: minmax(0, 1fr) auto; align-content: start; padding: 10px 12px; gap: 4px 8px; border-top: 0; border-left: 1px solid var(--bx-rule); }
 .event-planner .ev-sched .bx-phase:first-child { border-left: 0; }
 .event-planner .ev-sched .bx-phase .nm { font-size: 15px; }
@@ -1353,6 +1356,8 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 /* ---------- Printout, two-page weather brief: page 1 key numbers and by-part table; page 2 compact hourly table ---------- */
 @media print {
   .pv .pv-keyline { display: flex; flex-wrap: wrap; gap: 2pt 16pt; margin: 8pt 0 0; padding: 6pt 9pt; border: 1pt solid #111; font-size: 11pt; }
+  .pv .pv-planner { margin-top: 4pt; border-style: dashed; font-size: 10pt; display: block; }
+  .pv .pv-planner span { display: block; }
   .pv .pv-p1 .pv-lead-when, .pv .pv-p1 .pv-lead-watch, .pv .pv-p1 .pv-lead-next { font-size: 11pt; margin: 3pt 0 0; color: #111; }
   .pv .pv-p1 .pv-plan { font-size: 11pt; line-height: 1.35; }
   .pv .pv-p1 .pv-plan li { margin-bottom: 3pt; }

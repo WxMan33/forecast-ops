@@ -330,12 +330,13 @@
     const R = S.readiness(b, ctx); document.body.dataset.readiness = R.state; lastView.R = R;
     /* missing or thin guidance for the event hours (EventLead.gaps): never read as "no concern" anywhere below */
     const G = LEAD.gaps({ b, V, R, feeds: BUI.eventFeeds(res.feeds, ctx.B, b.all.startMs, b.all.endMs), alertsAvailable: res.alertsAvailable, now, tz });
+    const PL = plannerView(b, R.state === "pending" ? null : V, ctx, now, tz); lastView.planner = PL;
     if (R.state === "past") { $("decision").textContent = "This event has ended."; $("keys").innerHTML = '<dt>Next</dt><dd>Edit the event to brief a future date.</dd>'; $("coverage").hidden = true; return; }
     const around = (ms) => { const h = Math.ceil(ms / H) * H; return `${fmt.day(h, tz)}, about ${fmt.clock(h, tz)}`; };
     const remind = R.readyAt ? remindHtml(R.readyAt, "Add a calendar reminder") : "";
     if (R.state === "pending") {
       $("decision").textContent = "Weather briefing pending";
-      $("keys").innerHTML = "";
+      $("keys").innerHTML = plannerRows(PL).decide; // the go/no-go time still stands before the forecast reaches the event
       $("coverage").className = "bx-pending"; $("coverage").hidden = false;
       $("coverage").innerHTML = `Hourly guidance doesn’t reach this event yet. We’ll flag when ${esc(R.all)} come into range.
         <span class="bx-note" style="display:block;margin-top:6px">Guidance here reaches about ${Math.round(R.lead / 864e5)} days ahead: it should start covering ${esc(R.names[0])} around ${esc(around(R.firstAt))} and the whole event by ${esc(around(R.readyAt))}.</span>${remind}`;
@@ -351,7 +352,7 @@
       /* the next model update, on its own line under the callouts: it comes from this browser's model metadata */
       { const m = $("modelNext"); if (m) { m.hidden = !mu; m.textContent = mu ? `Next model update: ${String(mu.name).replace(/ \(.*\)$/, "")}, ${fmt.time(mu.at, tz)}` : ""; } }
       setTimeout(refreshCheck, 0);
-      $("keys").innerHTML = callouts({ A, PS, live, peak, lightAll, op, R, tz, now, gapText: G.incompleteRain, gapAll: G.incomplete });
+      $("keys").innerHTML = callouts({ A, PS, live, peak, lightAll, op, R, tz, now, gapText: G.incompleteRain, gapAll: G.incomplete, PR: plannerRows(PL) });
     }
     $("coverage").querySelectorAll("[data-remind]").forEach((a) => a.addEventListener("click", () => U.track("reminder_exported", { via: a.dataset.remind })));
     earlyOutlook(res, R, around);
@@ -374,8 +375,9 @@
       const lvl = p.level, status = past ? st(null, "Done") : lvl ? st(S.LEVEL_TIER[lvl], `${S.HAZARDS[p.top].label}: ${S.LEVEL_WORD[lvl].toLowerCase()}`) : gap ? st("monitor", "Guidance incomplete") : st(null, "No concern found");
       const temp = P.temp ? (Math.round(P.temp.lo) === Math.round(P.temp.hi) ? `${Math.round(P.temp.hi)}°` : `${Math.round(P.temp.lo)}–${Math.round(P.temp.hi)}°`) : "No data";
       const L = P.lightning, lw = L.state === "limited" ? `${L.word} · limited guidance` : L.word;
+      const lim = !past && PL && PL.sum && PL.sum.chips[p.label], chip = lim ? `<div class="ev-limchip" data-limchip>Your limits: ${esc(lim.join(", "))}</div>` : "";
       return `<div class="bx-phase ${past ? "past" : ""}" data-phase="${esc(p.key)}"><div><div class="nm">${esc(p.label)} <span class="tm">${esc(fmt.span(p.startMs, p.endMs, tz))}</span>${dayTag(i)}</div><div style="margin-top:3px;font-size:13.5px">${status}</div></div><div class="tp">${temp}</div>
-        <div class="mt"><span>Peak hourly rain chance: <b data-peak>${esc(P.peakPop ? U.pct(P.peakPop.v) : "No data")}</b>${P.peakPop ? ` <span class="bx-note">${esc(BUI.hourWindow(P.peakPop.at, tz))}</span>` : ""}</span><span>Lightning potential: <b data-light>${esc(lw)}</b></span><span>Gusts to <b>${esc(P.gust ? mph(P.gust.v) : "No data")}</b></span></div></div>`;
+        <div class="mt">${chip}<span>Peak hourly rain chance: <b data-peak>${esc(P.peakPop ? U.pct(P.peakPop.v) : "No data")}</b>${P.peakPop ? ` <span class="bx-note">${esc(BUI.hourWindow(P.peakPop.at, tz))}</span>` : ""}</span><span>Lightning potential: <b data-light>${esc(lw)}</b></span><span>Gusts to <b>${esc(P.gust ? mph(P.gust.v) : "No data")}</b></span></div></div>`;
     }).join("");
     {
       $("nwsEv").innerHTML = thunderNote(nwsTh, lightAll, tz); }
@@ -395,9 +397,47 @@
     detail(b, ctx, thr);
     printView(res);
   }
+  /* ---- the planner's own setup (EventPlanner): limits, decide-by time, heat and cold for people. One computation feeds
+     the callouts, the part cards and the printout. A limits row only for an event with its own limits or type (the gust
+     row already covers the gust limit alone); the heat or cold row only when it matters; decide-by only when set. ---- */
+  function plannerView(b, V, ctx, now, tz) {
+    const P = window.EventPlanner; if (!P) return null;
+    const lim = P.limitsOf(ev), own = !!(ev.kind || (ev.limits && Object.keys(ev.limits).length));
+    const span = (a, z) => BUI.clockSpan(a, z, tz, b.all.startMs);
+    const res = V ? P.evaluate({ hrs: V.hrs, starts: V.hourStart || V.span, cover: V.cover, limits: lim }) : [];
+    const sum = V && own ? P.summary(res, span, ev.kind) : null;
+    const ppl = V ? P.people(res, V.hrs, V.hourStart || V.span, V.cover) : null;
+    const dMs = ev.decide && ev.tz ? E.localMs(ev.decide, ev.tz) : null;
+    const D = P.decide({ deadlineMs: dMs, now, meta: ctx.meta, names: U.NAMES, startMs: b.all.startMs, endMs: b.all.endMs });
+    const at = D ? `${fmt.day(D.at, tz)}, ${fmt.clock(D.at, tz)}` : "";
+    const verdict = sum ? (sum.state === "over" ? `${sum.lines.length} of your limits reached` : sum.state === "ok" ? "inside your limits" : "no limit reached where data exists") : "";
+    const dLine = !D ? null : {
+      state: D.state,
+      head: D.state === "passed" ? `Passed (${at})` : D.state === "soon" ? `${fmt.clock(D.at, tz)} · ${D.hoursLeft < 1 ? "under an hour" : `about ${Math.round(D.hoursLeft)} h`} left` : at, // the row's label says "Decide by"
+      note: [D.state === "passed" ? "Forecasts keep updating; use radar, lightning detection and NWS warnings for live calls." : D.last ? `Last forecast update before then: ${String(D.last.name).replace(/ \(.*\)$/, "")}, about ${fmt.clock(D.last.at, tz)}.` : "",
+        D.state !== "passed" && verdict ? `For the event, as forecast now: ${verdict}.` : "", D.afterEnd ? "Your deadline is after the event ends." : D.afterStart ? "Your deadline is after the event starts." : ""].filter(Boolean).join(" ") };
+    /* printout page 1: the same facts, one short line each */
+    const print = [];
+    if (D) print.push({ key: "decide", label: "Decide by", text: D.state === "passed" ? `${at} (passed)` : `${at}${D.last ? ` · last forecast update before then: ${String(D.last.name).replace(/ \(.*\)$/, "")}, about ${fmt.clock(D.last.at, tz)}` : ""}${D.afterStart ? " · after the event starts" : ""}` });
+    if (sum && sum.state !== "none") print.push({ key: "limits", label: "Your limits", text: `${sum.lines.join("; ")}${sum.state === "ok" ? ` (${sum.note})` : sum.note ? `. ${sum.note}` : ""}` });
+    if (ppl) print.push({ key: "people", label: "For people", text: `${ppl.map((x) => x.text).join("; ")}${ppl.some((x) => x.key === "heat") ? " · heat index only (no WBGT)" : ""}` });
+    return { lim, res, sum, ppl, D, dLine, print };
+  }
+  const plannerRows = (PL) => {
+    if (!PL) return { concern: "", decide: "", rest: "" };
+    const { sum, ppl, dLine } = PL, out = { concern: "", decide: "", rest: "" };
+    if (dLine) out.decide = `<dt${dLine.state === "soon" ? ' data-tier="monitor" style="--tier:var(--monitor)"' : ""}>Decide by</dt><dd class="ev-c" data-decide="${esc(dLine.state)}"><b>${esc(dLine.head)}</b><span class="bx-note">${esc(dLine.note)}</span></dd>`;
+    if (sum && sum.state !== "none") { const hot = sum.state === "over";
+      const row = `<dt${hot ? ' data-tier="prepare" style="--tier:var(--prepare)"' : ""}>Your limits</dt><dd class="ev-c" data-limits="${esc(sum.state)}"${hot ? ' data-tier="prepare" style="--tier:var(--prepare)"' : ""}>${esc(sum.lines[0])}${sum.lines.length > 1 || sum.note ? `<span class="bx-note">${esc([sum.lines.slice(1).join("; "), sum.note].filter(Boolean).join(". "))}</span>` : ""}</dd>`; // the first limit reached on the line, the rest beneath it
+      if (hot) out.concern += row; else out.rest += row; }
+    if (ppl) { const label = ppl.length > 1 ? "Heat and cold" : ppl[0].key === "heat" ? "Heat index" : "Wind chill", hot = ppl.some((x) => x.over);
+      const row = `<dt${hot ? ' data-tier="monitor" style="--tier:var(--monitor)"' : ""}>${label}</dt><dd class="ev-c" data-people="${esc(ppl.map((x) => x.key).join(" "))}">${ppl.map((x) => esc(x.text)).join("; ")}<span class="bx-note">${esc(ppl.map((x) => x.note).join(" "))}</span></dd>`;
+      if (hot) out.concern += row; else out.rest += row; }
+    return out;
+  };
   /* ---- the briefing's callouts: rain, lightning potential, and the third concern (gusts against the venue limit unless
      another hazard ranks higher), then the next check. Values come from the briefing engine and the attention model. ---- */
-  function callouts({ A, PS, live, peak, lightAll, op = null, R, tz, now, gapText = "", gapAll = "" }) {
+  function callouts({ A, PS, live, peak, lightAll, op = null, R, tz, now, gapText = "", gapAll = "", PR = plannerRows(null) }) {
     /* the lead above already gives the primary concern's hours; its callout keeps only where in the schedule it falls */
     const item = (k) => A.items.find((x) => x.key === k), when = (it) => { const f = BUI.focusOf(it, A.phases), lead = A.items[0] === it && f.text;
       return [f.text, f.from != null && !lead ? fmt.span(f.from, f.to, tz) : ""].filter(Boolean).join(" · "); };
@@ -434,7 +474,7 @@
     const rows = [[dt("Rain chance", rain) + rainDd, !!(rain && rain.tier)], [dt("Lightning potential", light) + lightDd, !!(light && light.tier)],
       [third, /<dt[^>]*data-tier/.test(third)]];
     const next = `<dt>Next check</dt><dd class="ev-next">${nextDd}</dd>`;
-    return rows.filter((r) => r[1]).map((r) => r[0]).join("") + next + rows.filter((r) => !r[1]).map((r) => r[0]).join("");
+    return rows.filter((r) => r[1]).map((r) => r[0]).join("") + PR.concern + next + PR.decide + rows.filter((r) => !r[1]).map((r) => r[0]).join("") + PR.rest;
   }
   /* the operational check: the same for everyone with this schedule (the next model update has its own line below) */
   function nextCheckHtml(op, tz, now) {
