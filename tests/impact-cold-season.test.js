@@ -17,11 +17,19 @@ const kinds = f => f.map(x => x.kind);
 const DAY = '2026-12-15';
 
 /* the shared decision */
-t('ILN record: inactive from Nov 9, 2026, whole forecast area, with its source', () => {
+/* expand a UGC line (INZ050-058-073>075-...) into codes, for the zone check below */
+const expandUgc = line => { const out = []; let pre = ''; for (const part of line.split('-').filter(Boolean)) { if (/^\d{6}$/.test(part)) continue; const m = part.match(/^([A-Z]{2}[CZ])?(\d{3})(?:>(\d{3}))?$/); if (!m) throw Error('bad UGC ' + part); pre = m[1] || pre; for (let k = +m[2]; k <= +(m[3] || m[2]); k++) out.push(pre + String(k).padStart(3, '0')); } return out; };
+t('ILN record matches the verified PNS: product, issue time, whole forecast area, quoted wording, sources', () => {
   const r = S.RECORDS.find(x => x.office === 'ILN');
-  assert.deepEqual([r.status, r.effective, r.zones, r.product], ['inactive', '2026-11-09', null, 'PNS']);
+  assert.deepEqual([r.status, r.effective, r.zones, r.product, r.issued, r.productId], ['inactive', '2026-11-09', null, 'PNS', '2026-11-09T16:08Z', '202611091608-KILN-NOUS41-PNSILN']);
   assert.match(r.source, /^https:\/\/forecast\.weather\.gov\/product\.php\?.*issuedby=ILN&product=PNS.*version=43$/);
-  assert.match(r.note, /Wilmington, OH.*Nov 9, 2026.*suspended.*spring 2027.*No restart date/);
+  assert.match(r.verifiedText, /AFOS archive, product 202611091608-KILN-NOUS41-PNSILN/);
+  assert.match(r.note, /ENTIRE WILMINGTON OHIO FORECAST AREA.*no longer issue Frost\/Freeze headlines for the remainder of 2026\. The program will resume in spring of 2027\.".*No exact restart date/);
+  assert(!/suspend/i.test(r.note), 'the notice ends the season; it does not say suspended');
+});
+t('the PNS zone list covers the test point (OHZ077, Hamilton County) and 52 zones (IN 8, KY 12, OH 32)', () => {
+  const z = expandUgc(S.RECORDS[0].ugc);
+  assert(z.includes('OHZ077')); assert.equal(z.length, 52); assert.deepEqual(['IN', 'KY', 'OH'].map(s => z.filter(c => c.startsWith(s)).length), [8, 12, 32]);
 });
 t('ILN is the only office with a record: nothing applies its calendar elsewhere', () => assert.deepEqual([...new Set(S.RECORDS.map(r => r.office))], ['ILN']));
 t('decision at an ILN point: inactive, not eligible', () => assert.deepEqual([S.decide(CVG, DAY).status, S.decide(CVG, DAY).eligible], ['inactive', false]));

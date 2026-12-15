@@ -14,15 +14,20 @@
    - Official NWS alerts are never affected (impact-flags.js shows them separately and first).
 
    Record fields: office (WFO id), zones (null = whole forecast area, else UGC codes such as OHZ077 or OHC061),
-   status ('inactive' | 'active'), effective (local date the notice takes effect), product, issued, source (link),
-   note, confirmed (date a reviewer last checked the source). */
+   status ('inactive' | 'active'), effective (local date the notice takes effect), product, issued (UTC), productId,
+   source (link), verifiedText (where the text was read), ugc (the notice's UGC line, verbatim), note (quoting the
+   notice), confirmed (date a reviewer last checked the source). */
 (function (root) {
   'use strict';
   const STALE_DAYS = 45;
   const RECORDS = [
-    { office: 'ILN', zones: null, status: 'inactive', effective: '2026-11-09', product: 'PNS', issued: '2026-11-09',
+    { office: 'ILN', zones: null, status: 'inactive', effective: '2026-11-09', product: 'PNS', issued: '2026-11-09T16:08Z',
+      productId: '202611091608-KILN-NOUS41-PNSILN',
       source: 'https://forecast.weather.gov/product.php?format=CI&glossary=0&issuedby=ILN&product=PNS&site=NWS&version=43',
-      note: 'NWS Wilmington, OH Public Information Statement, Nov 9, 2026: frost/freeze program suspended for the entire forecast area until spring 2027. No restart date given.',
+      verifiedText: 'Iowa Environmental Mesonet AFOS archive, product 202611091608-KILN-NOUS41-PNSILN (api.weather.gov no longer holds it); quoted in heads-up#76 7739495472',
+      // the notice's UGC line, verbatim; it covers the whole forecast area, so the record is office-wide (zones: null)
+      ugc: 'INZ050-058-059-066-073>075-080-KYZ089>100-OHZ026-034-035-042>046-051>056-060>065-070>074-077>082-088-100415-',
+      note: 'NWS Wilmington, OH Public Information Statement, 1108 AM EST Mon Nov 9 2026: "GROWING SEASON HAS ENDED FOR THE ENTIRE WILMINGTON OHIO FORECAST AREA ... will no longer issue Frost/Freeze headlines for the remainder of 2026. The program will resume in spring of 2027." No exact restart date.',
       confirmed: '2026-12-15' }
   ];
   const DATE = /^\d{4}-\d{2}-\d{2}$/;
