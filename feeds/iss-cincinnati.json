@@ -4,82 +4,14 @@
     "name": "Cincinnati, Ohio",
     "timeZone": "America/New_York"
   },
-  "retrievedAt": "2026-12-14T18:49:54.569Z",
-  "sourceLastModified": "Fri, 11 Dec 2026 22:01:10 GMT",
+  "retrievedAt": "2026-12-15T01:01:04.639Z",
+  "sourceLastModified": "Mon, 14 Dec 2026 22:01:10 GMT",
   "source": "https://iss-sts.hqmce.nasa.gov/iss-sts-cities-html/United_States-Ohio-Cincinnati.html",
-  "sourceHash": "35ffdd0fc1f33bee513ebd65f6e147b02d8f73bae7016d4765c2ce062edf678e",
+  "sourceHash": "481b2d0aa3641fc44bab567c9ed7397e6965295dbe3f29689eebb4c3e68c7254",
   "dateYearInferred": true,
-  "from": "2026-12-12",
-  "through": "2026-12-26",
+  "from": "2026-12-15",
+  "through": "2026-12-29",
   "passes": [
-    {
-      "id": "iss-cincinnati-1797076080000",
-      "date": "2026-12-12",
-      "start": "2026-12-12T11:48:00.000Z",
-      "duration": "7 min",
-      "durationMinutes": 7,
-      "durationLessThan": false,
-      "maxElevation": 69,
-      "appears": {
-        "elevation": 10,
-        "direction": "SW"
-      },
-      "disappears": {
-        "elevation": 10,
-        "direction": "NE"
-      }
-    },
-    {
-      "id": "iss-cincinnati-1797159660000",
-      "date": "2026-12-13",
-      "start": "2026-12-13T11:01:00.000Z",
-      "duration": "5 min",
-      "durationMinutes": 5,
-      "durationLessThan": false,
-      "maxElevation": 36,
-      "appears": {
-        "elevation": 20,
-        "direction": "SSW"
-      },
-      "disappears": {
-        "elevation": 10,
-        "direction": "ENE"
-      }
-    },
-    {
-      "id": "iss-cincinnati-1797243360000",
-      "date": "2026-12-14",
-      "start": "2026-12-14T10:16:00.000Z",
-      "duration": "1 min",
-      "durationMinutes": 1,
-      "durationLessThan": false,
-      "maxElevation": 17,
-      "appears": {
-        "elevation": 17,
-        "direction": "E"
-      },
-      "disappears": {
-        "elevation": 10,
-        "direction": "E"
-      }
-    },
-    {
-      "id": "iss-cincinnati-1797248940000",
-      "date": "2026-12-14",
-      "start": "2026-12-14T11:49:00.000Z",
-      "duration": "6 min",
-      "durationMinutes": 6,
-      "durationLessThan": false,
-      "maxElevation": 41,
-      "appears": {
-        "elevation": 15,
-        "direction": "W"
-      },
-      "disappears": {
-        "elevation": 10,
-        "direction": "NE"
-      }
-    },
     {
       "id": "iss-cincinnati-1797332580000",
       "date": "2026-12-15",
@@ -217,9 +149,9 @@
       }
     },
     {
-      "id": "iss-cincinnati-1798196700000",
+      "id": "iss-cincinnati-1798196760000",
       "date": "2026-12-25",
-      "start": "2026-12-25T11:05:00.000Z",
+      "start": "2026-12-25T11:06:00.000Z",
       "duration": "1 min",
       "durationMinutes": 1,
       "durationLessThan": false,
@@ -248,6 +180,57 @@
       "disappears": {
         "elevation": 10,
         "direction": "ENE"
+      }
+    },
+    {
+      "id": "iss-cincinnati-1798369560000",
+      "date": "2026-12-27",
+      "start": "2026-12-27T11:06:00.000Z",
+      "duration": "2 min",
+      "durationMinutes": 2,
+      "durationLessThan": false,
+      "maxElevation": 16,
+      "appears": {
+        "elevation": 16,
+        "direction": "NNE"
+      },
+      "disappears": {
+        "elevation": 10,
+        "direction": "ENE"
+      }
+    },
+    {
+      "id": "iss-cincinnati-1798458720000",
+      "date": "2026-12-28",
+      "start": "2026-12-28T11:52:00.000Z",
+      "duration": "5 min",
+      "durationMinutes": 5,
+      "durationLessThan": false,
+      "maxElevation": 47,
+      "appears": {
+        "elevation": 18,
+        "direction": "NW"
+      },
+      "disappears": {
+        "elevation": 10,
+        "direction": "ESE"
+      }
+    },
+    {
+      "id": "iss-cincinnati-1798542360000",
+      "date": "2026-12-29",
+      "start": "2026-12-29T11:06:00.000Z",
+      "duration": "3 min",
+      "durationMinutes": 3,
+      "durationLessThan": false,
+      "maxElevation": 30,
+      "appears": {
+        "elevation": 29,
+        "direction": "NNE"
+      },
+      "disappears": {
+        "elevation": 10,
+        "direction": "E"
       }
     }
   ]
