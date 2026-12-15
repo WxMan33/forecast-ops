@@ -59,7 +59,7 @@ const CASES = [
     check(!s.hscroll, `${L} no sideways page scroll`);
     if (name === 'replay' || name === 'warning' || name === 'alertsfail') {
       check(s.kind === 'forecast' && /^FORECAST CONCERN/i.test(s.kindTag), `${L} labelled as a forecast concern`);
-      check(s.decision === 'Rain likely through the 9 AM race start.' && /Thu 6 AM–12 PM, setup through teardown\./.test(s.when), `${L} the headline leads with the affected part and its local time ("${s.decision}"), then the concern's hours and the parts it affects (${s.when.replace(/\s+/g, ' ')})`);
+      check(s.decision === 'Rain likely through the whole race.' && /Thu 6 AM–12 PM, setup through teardown\./.test(s.when), `${L} rain from setup through teardown is said as the whole race ("${s.decision}"), then the concern's hours and the parts it affects (${s.when.replace(/\s+/g, ' ')})`);
       const rainRow = (await p.locator('#keys dd').first().innerText()).replace(/\s+/g, ' ');
       check(rainRow === 'Up to 90% in the likeliest hour Likely disruptive. Plan for wet footing and keep check-in and equipment covered.', `${L} the Rain chance row keeps the number and the planning impact apart: ${rainRow}`);
       check(s.watch === 'Watch for: heavier rain during lineup and around the 9 AM start.', `${L} "Watch for" names the heavier rain during lineup and around the start (the heaviest hourly amounts fall there), with no implied delay or cancellation rule: ${s.watch}`);

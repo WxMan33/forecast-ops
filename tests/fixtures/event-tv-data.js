@@ -5,9 +5,12 @@
    chance, and sunset inside the hours shown (about 5:17 PM in Cincinnati in mid-December).
      ?neg=1  one source (ECMWF IFS) carries -0.001 in for the 8 PM hour, the kind of small negative hourly
              accumulation Open-Meteo sometimes serves (an upstream multi-hour total spread over hours). The blend of
-             that hour is then a little below zero; the page must show it as 0, never "-0.00". */
+             that hour is then a little below zero; the page must show it as 0, never "-0.00".
+     ?case=tasting  the owner's printed "Wedding Food Tasting" (Wed, Dec 16, setup 1:30 PM, event 5:30–6:30 PM, teardown
+             to 8:30 PM): cold before setup and getting colder after sunset (34°F / feels 29°F at 2 PM, 31° / 27° during the
+             event, 29° / 25° by teardown), rain chance under 5% (0% for two evening hours), light wind */
 (function () {
-  const C = OpsCore, S = BetaStory, H = 3600e3, tz = "America/New_York", q = new URLSearchParams(location.search), neg = q.get("neg") === "1";
+  const C = OpsCore, S = BetaStory, H = 3600e3, tz = "America/New_York", q = new URLSearchParams(location.search), neg = q.get("neg") === "1", tasting = q.get("case") === "tasting";
   const now = Date.now(), local = (ms) => C.time.toLocal(ms, tz), day0 = local(now).slice(0, 10);
   const t0 = C.time.toUtc(day0 + "T00:00", tz), tomorrow = local(t0 + 30 * H).slice(0, 10);
   const ms = Array.from({ length: 96 }, (_, i) => t0 + i * H);
@@ -20,6 +23,9 @@
       let temp = tm ? (hr < 10 ? 31 + hr * 0.3 : 35) : 33, feel = tm ? 27 + (hr % 3) : 26, pop = 10, qpf = 0, wind = 9 + (hr % 4), gust = wind + 7;
       if (tm && hr >= 18 && hr <= 22) { pop = 20 + (hr - 18) * 5; qpf = hr === 19 ? 0.01 : 0; }
       if (neg && ecmwf && tm && hr === 20) qpf = -0.001;
+      /* the tasting: hour-ending values, cooling through the afternoon and faster after sunset */
+      if (tasting && tm) { const T = { 13: [35, 30], 14: [34, 29], 15: [34, 29], 16: [33, 28], 17: [32, 28], 18: [31, 27], 19: [31, 27], 20: [30, 26], 21: [29, 25], 22: [28, 24] }[hr] || [hr < 13 ? 33 : 28, hr < 13 ? 28 : 24];
+        [temp, feel] = T; pop = hr === 19 || hr === 20 ? 0 : 2; qpf = 0; wind = 6 + (hr % 2); gust = wind + 5; }
       const v = { temperature_2m: temp, dew_point_2m: 24, apparent_temperature: feel, precipitation_probability: pop, precipitation: qpf, wind_speed_10m: wind, wind_direction_10m: 300, wind_gusts_10m: gust, snowfall: 0 };
       KEYS.forEach((k) => h[k].push(v[k]));
     });

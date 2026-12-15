@@ -1406,6 +1406,8 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
   .pv .pv-hours2 th { font-size: 8pt; }
   .pv .pv-hours2 td, .pv .pv-hours2 th { padding: 3pt 3.5pt; white-space: normal; overflow-wrap: anywhere; }
   .pv .pv-hours2 td.pv-time { white-space: nowrap; }
+  /* one line per value (pdftotext and copy-paste read a row left to right only when no cell wraps beside it) */
+  .pv .pv-hours2 td:is([data-pop], [data-qpf], [data-sn], [data-temp], [data-wind], [data-light]) { white-space: nowrap !important; }
   .pv .pv-hours2 td[data-pop] { min-width: 0; }
   .pv .pv-hours2 td small { font-size: 7.5pt; }
   .pv .pv-dense .pv-hours2 td, .pv .pv-dense .pv-hours2 th { padding-top: 1.5pt; padding-bottom: 1.5pt; }

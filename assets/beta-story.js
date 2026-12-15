@@ -220,8 +220,13 @@
       const phasesHit = live.filter((p) => hits.some((h) => (custom ? C.event.holding([p], h.ms, kind).length > 0 : h.ms >= p.startMs && h.ms < p.endMs))).map((p) => p.label);
       const t = hazardTiming(ctx, k, span.s, custom ? span.e + H : span.e, thr, spans);
       const sh = custom && kind === "end" ? H : 0; // an hour-ending value's hour starts an hour before its label
+      /* one span everywhere (headline, lead line, What to plan for), inside the event's own times with half hours kept: a
+         concern already present in the first hour starts at setup (1:30 PM, not the 2 PM data hour) and none runs past
+         teardown (8:30 PM, not 9 PM) */
+      const from0 = hits.length ? hits[0].ms - sh : null, to0 = hits.length ? hits[hits.length - 1].ms + H - sh : null;
+      const from = from0 == null ? null : hits[0] === hours[0] || from0 < span.s ? span.s : from0, to = to0 == null ? null : Math.min(to0, all.endMs);
       return { key: k, label: hz.label, noun: hz.noun, level: overall[k], word: LEVEL_WORD[overall[k]], tier: LEVEL_TIER[overall[k]],
-        why: hz.why(worst[0].r), from: hits.length ? hits[0].ms - sh : null, to: hits.length ? hits[hits.length - 1].ms + H - sh : null, phases: phasesHit.length ? phasesHit : worst.map((p) => p.label),
+        why: hz.why(worst[0].r), from, to, phases: phasesHit.length ? phasesHit : worst.map((p) => p.label),
         timing: t, certainty: certainty(t) };
     });
     const coverage = rows.some((p) => p.cov.status === "beyond") ? "beyond" : rows.some((p) => p.cov.status === "partial") ? "partial" : rows.every((p) => p.cov.status === "past") ? "past" : "full";

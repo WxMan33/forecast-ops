@@ -71,7 +71,12 @@ check("what would change: a quiet event names the next update, a missing-guidanc
 });
 check("headline leads with the affected part and its local time; the verb follows the engine level", () => {
   const ev = { name: "Thanksgiving Day Race", tz }, B = (top) => ({ ...b, ev, top });
-  assert.equal(U.headline(B({ key: "rain", noun: "rain", level: 3, from: t0 + H, to: t0 + 7 * H, phases: ["Gates", "Event"] }), "x"), "Rain likely through the 9 AM race start.");
+  assert.equal(U.headline(B({ key: "rain", noun: "rain", level: 3, from: t0 + H, to: t0 + 7 * H, phases: ["Gates", "Event"] }), "x"), "Rain likely through the whole race.");
+  assert.equal(U.headline(B({ key: "rain", noun: "rain", level: 3, from: t0 + H, to: t0 + 5 * H, phases: ["Gates", "Event"] }), "x"), "Rain likely through the 9 AM race start.");
+  /* the owner's food tasting: cold from setup through teardown is "the whole event", and the coldest part is named */
+  const hours = Array.from({ length: 7 }, (_, i) => ({ ms: t0 + i * H, feel: 30 - i }));
+  assert.equal(U.headline({ ...B({ key: "cold", noun: "cold", level: 1, from: t0, to: t0 + 7 * H, phases: ["Setup", "Gates", "Event", "Teardown"] }), hours }, "x"), "Cold through the whole race; coldest at teardown (feels like 24°).");
+  assert.equal(U.headline({ ...B({ key: "cold", noun: "cold", level: 1, from: t0, to: t0 + 7 * H }), hours: hours.map((h) => ({ ...h, feel: 28 })) }, "x"), "Cold through the whole race (feels like 28°).");
   assert.equal(U.headline(B({ key: "rain", noun: "rain", level: 2, from: t0 + 4.5 * H, to: t0 + 6 * H, phases: ["Event"] }), "x"), "Plan for rain during the race, from 9:30 AM.");
   assert.equal(U.headline(B({ key: "wind", noun: "gusty wind", level: 1, from: t0, to: t0 + 2 * H, phases: ["Setup"] }), "x"), "Watch for gusty wind before the 9 AM race start.");
   assert.equal(U.headline({ ...B({ key: "rain", noun: "rain", level: 1, from: t0 + 6 * H, to: t0 + 7 * H }), ev: { name: "Riverfront Music Night", tz } }, "x"), "Watch for rain after the event, from 11 AM.");
