@@ -11,6 +11,10 @@
      E  the series answers with no readings: "Graph unavailable" (never an empty chart or a quiet reading)
      F  phone: the same by touch (A and B)
      G  the Overview embed (index.html's threats frame): a gauge clicked there draws the graph
+     H  an observed-only station (no flood stages, no forecast point; status forecast -999 with a 0001 time): the observed
+        graph with no flood bands, "No flood stages defined" (never "Below flood stage" or no flooding), no -999 or 0001
+     I  the gauge's flood-stage request fails while its series answers: the graph is drawn without bands and never
+        claims "No flooding"; the gauge's own category is kept
    Usage: node tools/threats-gauge-hydrograph-check.js http://host [outDir] [--only=desktop,phone,embed] */
 "use strict";
 const { chromium, devices } = require("playwright");
@@ -36,9 +40,14 @@ const G = [ // lid, name, lat, lon, observed category, stage
   ["EMPT1", "No Readings Run (TEST)", 39.45, -84.55, "no_flooding", 3.2],
   ["NOFC1", "No Forecast Brook (TEST)", 39.55, -84.25, "no_flooding", 6.4],
   ["BACK1", "Early Forecast River (TEST)", 39.20, -83.95, "action", 28.9],
+  ["OBSO1", "Observed Only Run (TEST)", 39.60, -84.70, "not_defined", 4.1],
+  ["DETF1", "Stages Fail Creek (TEST)", 39.05, -83.85, "action", 9.8],
 ];
+/* OBSO1: an observed-only station. Its status carries no forecast (-999, empty unit, the 0001 placeholder time) and its
+   metadata no flood stages (-999). SYNTHETIC, shaped after NOFC1's no-forecast series. */
+const NO_FCST = { primary: -999, primaryUnit: "", secondary: -999, secondaryUnit: "", floodCategory: "not_defined", validTime: "0001-01-01T00:00:00Z" };
 const gaugeList = () => ({ gauges: G.map(([lid, name, lat, lon, cat, v]) => ({ lid, name, latitude: lat, longitude: lon, wfo: { abbreviation: "ILN" }, state: { abbreviation: "OH" },
-  status: { observed: { primary: v, primaryUnit: "ft", secondary: -999, floodCategory: cat, validTime: iso(AT - 20 * 60e3) }, forecast: { primary: +(v + 1.2).toFixed(1), primaryUnit: "ft", secondary: -999, floodCategory: cat, validTime: iso(AT + 30 * H) } } })) });
+  status: { observed: { primary: v, primaryUnit: "ft", secondary: -999, floodCategory: cat, validTime: iso(AT - 20 * 60e3) }, forecast: lid === "OBSO1" ? NO_FCST : { primary: +(v + 1.2).toFixed(1), primaryUnit: "ft", secondary: -999, floodCategory: cat, validTime: iso(AT + 30 * H) } } })) });
 function stageflow(lid) {
   const g = G.find((x) => x[0] === lid), v0 = g[5];
   if (lid === "EMPT1") return { observed: { primaryName: "Stage", primaryUnits: "ft", data: [] }, forecast: { primaryName: "Stage", primaryUnits: "ft", issuedTime: null, data: [] } };
@@ -46,14 +55,16 @@ function stageflow(lid) {
   /* as live NWPS: generatedTime, secondary -999 when flow isn't reported */
   for (let h = -72; h <= 0; h += 2) obs.push({ validTime: iso(AT + h * H), generatedTime: iso(AT + h * H + 6e5), primary: +(v0 - 3 + 3 * (h + 72) / 72).toFixed(2), secondary: -999 });
   /* NOFC1: no forecast, as NWPS sends it (empty data, the 0001 placeholder issue time, empty units) */
-  if (lid === "NOFC1") return { observed: { primaryName: "Stage", primaryUnits: "ft", secondaryName: "Flow", secondaryUnits: "kcfs", data: obs }, forecast: { pedts: "", issuedTime: "0001-01-01T00:00:00Z", primaryName: "", primaryUnits: "", secondaryName: "", secondaryUnits: "", data: [] } };
+  if (lid === "NOFC1" || lid === "OBSO1") return { observed: { primaryName: "Stage", primaryUnits: "ft", secondaryName: "Flow", secondaryUnits: "kcfs", data: obs }, forecast: { pedts: "", issuedTime: "0001-01-01T00:00:00Z", primaryName: "", primaryUnits: "", secondaryName: "", secondaryUnits: "", data: [] } };
   /* BACK1: the forecast starts 6 h before the latest reading, at a lower stage (as CCNO1 on 2026-12-14) */
   if (lid === "BACK1") { for (let h = -6; h <= 96; h += 6) fc.push({ validTime: iso(AT + h * H), primary: h <= 0 ? v0 - 4 : +(v0 + 1.5 * Math.sin((h / 96) * Math.PI)).toFixed(2), secondary: -999 });
     return { observed: { primaryName: "Stage", primaryUnits: "ft", data: obs }, forecast: { primaryName: "Stage", primaryUnits: "ft", issuedTime: iso(AT - 9 * H), data: fc } }; }
   for (let h = 6; h <= 96; h += 6) fc.push({ validTime: iso(AT + h * H), primary: +(v0 + 1.5 * Math.sin((h / 96) * Math.PI)).toFixed(2) });
   return { observed: { primaryName: "Stage", primaryUnits: "ft", data: obs }, forecast: { primaryName: "Stage", primaryUnits: "ft", issuedTime: iso(AT - 3 * H), data: fc } };
 }
-const detail = (lid) => { const v = G.find((x) => x[0] === lid)[5]; return { lid, flood: { stageUnits: "ft", categories: { action: { stage: +(v - 2).toFixed(1) }, minor: { stage: +(v - 0.5).toFixed(1) }, moderate: { stage: +(v + 2).toFixed(1) }, major: { stage: +(v + 5).toFixed(1) } } } }; };
+const detail = (lid) => { const v = G.find((x) => x[0] === lid)[5];
+  if (lid === "OBSO1") return { lid, flood: { stageUnits: "ft", categories: { action: { stage: -999 }, minor: { stage: -999 }, moderate: { stage: -999 }, major: { stage: -999 } } } };
+  return { lid, flood: { stageUnits: "ft", categories: { action: { stage: +(v - 2).toFixed(1) }, minor: { stage: +(v - 0.5).toFixed(1) }, moderate: { stage: +(v + 2).toFixed(1) }, major: { stage: +(v + 5).toFixed(1) } } } }; };
 
 /* ---------- a synthetic Flood Warning around INWA1 and the PAIR gauges ---------- */
 const ring = (pts) => ({ type: "Polygon", coordinates: [[...pts, pts[0]]] });
@@ -84,7 +95,7 @@ async function open(b, run) {
       if (u.pathname === "/nwps/v1/gauges") return json(gaugeList());
       const m = /^\/nwps\/v1\/gauges\/([A-Z0-9]+)(\/stageflow)?$/.exec(u.pathname);
       if (m && m[2]) { asked.series.push(m[1]); return m[1] === "FAIL1" ? r.fulfill({ status: 503, headers: CORS, body: "unavailable" }) : json(stageflow(m[1])); }
-      if (m) { asked.detail.push(m[1]); return json(detail(m[1])); }
+      if (m) { asked.detail.push(m[1]); return m[1] === "DETF1" ? r.fulfill({ status: 500, headers: CORS, body: "error" }) : json(detail(m[1])); }
     }
     if (u.host === host || u.protocol === "data:" || /basemaps|openfreemap|cartocdn|fonts\.g/.test(u.host)) return r.continue();
     return r.fulfill({ status: 404, headers: CORS, body: "not in this replay" }); });
@@ -116,7 +127,7 @@ async function hit(run, s, lonlat) {
 }
 const panel = (f) => f.evaluate(() => { const b = document.getElementById("txPanelBody"), T = window.__threats, h = b.querySelector("[data-hydro]"), a = b.querySelector("[data-hydro-link]");
   return { sel: T.S.sel, point: !!T.S.point, title: (b.querySelector(".px-title") || {}).textContent || "", hydro: h ? h.dataset.hydro : null, hydroText: h ? h.textContent.trim().slice(0, 240) : "", svg: !!(h && h.querySelector("svg.hg path.hg-obs")),
-    fc: !!(h && h.querySelector("svg.hg path.hg-fc")), bands: h ? h.querySelectorAll("svg.hg rect").length : 0, link: a ? { href: a.href, text: a.textContent } : null,
+    fc: !!(h && h.querySelector("svg.hg path.hg-fc")), bands: h ? h.querySelectorAll("svg.hg rect").length : 0, bandRects: h ? h.querySelectorAll('svg.hg rect[opacity=".3"]').length : 0, link: a ? { href: a.href, text: a.textContent } : null,
     also: [...b.querySelectorAll("[data-gauge-also] ~ [data-id]")].map((x) => x.dataset.id), under: [...b.querySelectorAll('[data-spot="under"] ~ [data-id]')].map((x) => x.dataset.id), head: (b.querySelector(".px-headline") || {}).textContent || "",
     all: b.textContent, fcStartX: (() => { const q = h && h.querySelector("svg.hg path.hg-fc"); const m = q && /^M([\d.]+)/.exec(q.getAttribute("d")); return m ? +m[1] : null; })(),
     fcXs: (() => { const q = h && h.querySelector("svg.hg path.hg-fc"); return q ? [...q.getAttribute("d").matchAll(/[ML]([\d.]+) /g)].map((m) => +m[1]) : []; })(),
@@ -187,6 +198,19 @@ async function gaugeOpens(run, s, sc, lid, extra) {
       await hit(run, s, GL("BACK1")); await graphLoaded(s.f); const bk = await panel(s.f);
       check(`${sc}: early-starting forecast drawn from the latest reading forward`, bk.hydro === "ok" && bk.fc && bk.nowX != null && Math.abs(bk.fcStartX - bk.nowX) < 0.6 && bk.fcXs.every((x, i, a) => !i || x > a[i - 1]), { start: bk.fcStartX, now: bk.nowX, xs: bk.fcXs.slice(0, 4) });
       check(`${sc}: unreported flow (-999) never printed`, !/-999/.test(bk.all) && !/-999/.test(nf.all), "");
+      await back(s.f);
+      // H: an observed-only station (no stages, no forecast point)
+      await hit(run, s, GL("OBSO1")); await graphLoaded(s.f); const oo = await panel(s.f);
+      check(`${sc}: observed-only station draws the observed graph, no forecast, no flood bands`, oo.sel === "gauge-OBSO1" && oo.hydro === "ok" && oo.svg && !oo.fc && oo.bandRects === 0, oo);
+      check(`${sc}: observed-only reads "No flood stages defined", never below flood stage or no flooding`, /No flood stages defined/.test(oo.all) && !/Below flood stage|No flooding/.test(oo.all), oo.all.slice(0, 400));
+      check(`${sc}: observed-only never prints -999 or a 0001 date`, !/-999|0001|\b1\/1\/1\b/.test(oo.all) && /no NWS forecast/.test(oo.hydroText), oo.hydroText);
+      await s.p.screenshot({ path: path.join(OUT, `${sc}-H-observed-only.png`) });
+      await back(s.f);
+      // I: the flood-stage request fails, the series answers
+      await hit(run, s, GL("DETF1")); await graphLoaded(s.f); const df = await panel(s.f);
+      check(`${sc}: stages unavailable: graph still drawn, without bands`, df.sel === "gauge-DETF1" && df.hydro === "ok" && df.svg && df.bandRects === 0, df);
+      check(`${sc}: stages unavailable: category kept, never "No flooding"`, /Action stage/.test(df.all) && !/No flooding/.test(df.hydroText), df.hydroText);
+      await s.p.screenshot({ path: path.join(OUT, `${sc}-I-stages-failed.png`) });
       await back(s.f);
     }
     check(`${sc}: no page errors`, !s.errs.length, s.errs);
