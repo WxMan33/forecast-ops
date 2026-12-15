@@ -137,10 +137,10 @@ async function wide(base) {
   try {
     let m = await measure(p);
     check(m.total === 72 && m.cols === 48 && m.page && m.page.from === 1 && m.page.to === 48 && m.page.of === 72 && m.colW >= 14 && m.colW <= 22, `${tag}: 48 of 72 hours on the first page at about 16 px a column (${m.cols} visible, ${m.colW} px, "${m.span}")`);
-    check(!m.hs && m.clipped.length === 0, `${tag}: no sideways scroll and every model name whole (strip ${m.stripW} px${m.clipped.length ? '; clipped: ' + m.clipped.join(', ') : ''})`);
+    check(!m.hs && m.clipped.length === 0 && m.badgeCut === 0, `${tag}: no sideways scroll, every model name and COARSE badge whole (strip ${m.stripW} px${m.clipped.length ? '; clipped: ' + m.clipped.join(', ') : ''}${m.badgeCut ? '; ' + m.badgeCut + ' badges cut' : ''})`);
     check(m.groups.length === 3 && /Model weather code/.test(m.groups[0]) && /NWS/.test(m.groups[1]) && /Profile type/.test(m.groups[2]) && m.legend >= 5 && m.transitions,
       `${tag}: group headings, legend and transition table kept (${m.groups.join(' | ')}; ${m.legend} legend swatches)`);
-    console.log(`info ${tag}: ${m.repsens} representation-sensitive profile cells on this page; ${m.badgeCut} COARSE badges cut at the name column`);
+    console.log(`info ${tag}: ${m.repsens} representation-sensitive profile cells on this page`);
     check(m.names.includes('NWS wording') && m.names.filter((n) => /HRRR/.test(n)).length >= 1, `${tag}: model, NWS and profile rows drawn (${m.names.length} rows)`);
     check(m.firstDay === 'WED' && m.days.includes('THU') && m.midnights >= 1, `${tag}: first page names its first day and each midnight (${m.days.join(', ')}; ${m.midnights} midnight columns)`);
     check(m.hrrrLate.n === 16 && m.hrrrLate.blank === 16, `${tag}: HRRR past its 48 hours drawn as not available on page 1 (${m.hrrrLate.blank} of ${m.hrrrLate.n} late HRRR hours blank)`);
@@ -183,7 +183,7 @@ async function standard(base, tag, opts, shot) {
   try {
     let m = await measure(p);
     check(m.total === 72 && m.cols <= 24 && m.colW >= 26 && m.page.of === 72, `${tag}: default paging, readable cells (${m.cols} visible at ${m.colW} px, "${m.span}")`);
-    check(!m.hs && m.clipped.length === 0, `${tag}: no sideways drag and every model name whole (strip ${m.stripW} px${m.clipped.length ? '; clipped: ' + m.clipped.join(', ') : ''})`);
+    check(!m.hs && m.clipped.length === 0 && m.badgeCut === 0, `${tag}: no sideways drag, every model name and COARSE badge whole (strip ${m.stripW} px${m.clipped.length ? '; clipped: ' + m.clipped.join(', ') : ''}${m.badgeCut ? '; ' + m.badgeCut + ' badges cut' : ''})`);
     if (shot && shots) await p.locator('#ptCard').screenshot({ path: path.join(shots, shot) });
     let guard = 0; while (!m.nextDis && guard++ < 20) { await pageClick(p, 'next'); m = await measure(p); }
     check(m.page.to === 72 && !m.hs, `${tag}: Later reaches hour 72 (${guard} pages, "${m.span}")`);
