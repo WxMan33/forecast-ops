@@ -74,7 +74,7 @@ async function scenario(browser, base, name, { rules = {}, ensRules = {}, steps,
   const state = () => p.evaluate(() => ({ decision: document.getElementById('decision').textContent, loaded: document.body.dataset.loaded || '', recovery: document.body.dataset.recovery || '', firstUsable: +document.body.dataset.firstUsable || null,
     print: !document.getElementById('printTop').disabled, cov: (document.querySelector('#sourceCoverage .brief-source b') || {}).textContent || '', note: document.getElementById('coverageUpdate').hidden ? '' : document.getElementById('coverageUpdate').textContent,
     /* the printout carries no source counts: it matches the screen when its decision and hourly rain chances do */
-    printMatches: (document.querySelector('#printView .pv-dec') || {}).textContent === document.getElementById('decision').textContent && [...document.querySelectorAll('#printView td[data-pop]')].map((t) => t.textContent.trim().replace('no data', '—')).join() === [...document.querySelectorAll('#evGrid tr[data-row="pop"] td .hg-v')].slice(0, 24).map((t) => t.textContent.trim()).join(), selected: document.body.dataset.selected || '', venue: document.getElementById('evVenue').textContent, update: document.getElementById('briefUpdate').hidden ? '' : document.getElementById('briefUpdate').innerText,
+    printMatches: (document.querySelector('#printView .pv-dec') || {}).textContent === document.getElementById('decision').textContent && [...document.querySelectorAll('#printView td[data-pop]')].map((t) => t.textContent.replace(/\s*Watch$/, '').trim().replace(/^no data$/i, '—')).join() === [...document.querySelectorAll('#evGrid tr[data-row="pop"] td .hg-v')].slice(0, 24).map((t) => t.textContent.trim()).join(), selected: document.body.dataset.selected || '', venue: document.getElementById('evVenue').textContent, update: document.getElementById('briefUpdate').hidden ? '' : document.getElementById('briefUpdate').innerText,
     attempts: (window.EventRecoveryLog || []).map((x) => ({ id: x.id, kind: x.kind, waitMs: x.waitMs, retryAfter: x.retryAfter, outcome: x.outcome, at: x.at })) }));
   await p.goto(`${base}/event-beta.html?e=${encodeURIComponent(EVENT(PAYCOR))}`);
   const S = { p, state, advance, until, log, seen, check: (ok, msg) => check(ok, `${name}: ${msg}`) };
@@ -100,7 +100,7 @@ const sentFor = (log, model, kind = 'model', venue = 'paycor', spec = null) => l
       check(await until(() => !!document.body.dataset.loaded, 15000), 'a usable briefing appears before any retry');
       const first = await state();
       check(first.print && /6 of 10/.test(first.cov) && first.attempts.every((x) => !x.at), `Print is ready on the first briefing with 6 of 10 sources (3 refused, NWS down in this mock) and no retry sent yet (${first.cov}, first usable after ${first.firstUsable} ms)`);
-      await p.evaluate(() => { document.getElementById('secHourly').open = true; }); // hourly charts are under "Hour by hour"
+      await p.evaluate(() => { document.getElementById('secDetails').open = true; }); // hourly charts are under "Details for meteorologists"
       await p.locator('#evCharts [data-variable=pop] [data-hour]').nth(2).click(); const chosen = (await state()).selected;
       await until(() => document.body.dataset.recovery === 'done', 60000); const s = await state();
       const retried = log.filter((x) => x.n > 1 && x.venue === 'paycor');

@@ -17,7 +17,7 @@ jobs:
         with: { node-version: 20 }
       - name: Unit tests
         run: |
-          for t in calendar-provider forecast-support core fixtures source-failure forecast-cache forecast-backup beta-story beta-analytics event-store event-times event-backup event-daylight hourly-model event-presets event-slots event-days records-engine event-briefing-history event-ops-handoff event-briefing-ui event-lead almanac climate-report climate-daily climate-period-records climate-station weather-history record-watch threats-pns event-ask threats-md; do
+          for t in calendar-provider forecast-support core fixtures source-failure forecast-cache beta-story beta-analytics event-store event-times event-backup event-daylight hourly-model event-presets event-slots event-days event-briefing-history event-ops-handoff event-briefing-ui event-lead almanac climate-report climate-daily climate-period-records climate-station weather-history record-watch event-ask event-planner forecast-backup records-engine threats-pns threats-md; do
             echo "::group::$t"; node tests/$t.test.js || { echo "::error::$t failed"; exit 1; }; echo "::endgroup::"
           done
       - run: node tools/stamp-assets.js --check
@@ -43,6 +43,7 @@ jobs:
           node tools/build-event-sample.js && git diff --exit-code docs/beta/event-sample.html
           node tools/event-dashboard-check.js /tmp/event-dashboard
           node tools/event-lead-check.js /tmp/event-lead
+          node tools/event-alerts-check.js /tmp/event-alerts
           node tools/event-hourly-charts-check.js /tmp/event-hourly-charts
           node tests/event-outlook.test.js && node tools/event-outlook-check.js /tmp/event-outlook
           node tools/event-share-check.js /tmp/event-share
@@ -57,6 +58,9 @@ jobs:
           node tools/event-firstscreen-check.js /tmp/event-firstscreen
           node tools/event-print-check.js /tmp/event-print
           node tools/records-check.js /tmp/records
+          node tools/event-print-brief-check.js /tmp/event-print-brief
+          node tools/event-planner-check.js /tmp/event-planner
+          node tools/event-plain-words-check.js /tmp/event-plain-words
       - name: Hourly grid fixtures (offline)
         run: |
           python3 -m http.server 8765 >/dev/null 2>&1 &

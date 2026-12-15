@@ -68,18 +68,18 @@ const windowsOf = (p) => p.evaluate(() => { const C = window.Ops.Core, q = new U
         await q.click('#shareHourly'); const hu = await q.evaluate(() => navigator.clipboard.readText()); await q.close();
         const r2 = await browserCtx(browser, device), h = await r2.ctx.newPage(); h.on('pageerror', (e) => r2.errors.push(e.message));
         await h.goto(hu); await h.waitForFunction(() => document.querySelector('#evCharts .evc-card'), null, { timeout: 20000 }); await h.waitForTimeout(1500);
-        const hv = await h.evaluate(() => ({ open: document.getElementById('secHourly').open, top: Math.round(document.getElementById('secHourly').getBoundingClientRect().top), saved: localStorage.getItem('beta_events_v2') }));
-        check(/#hourly$/.test(hu) && hv.open && hv.top < 200 && !hv.saved && !r2.errors.length, `${dev} recipient: the hourly display link opens straight to Hour by hour in a clean browser (${hv.top}px from the top)`);
+        const hv = await h.evaluate(() => ({ shown: (() => { const d = document.getElementById('secHourly'); return !d.hidden && d.getBoundingClientRect().height > 0 && !!document.querySelector('#evGrid table'); })(), scrolled: Math.round(scrollY), top: Math.round(document.getElementById('secHourly').getBoundingClientRect().top), saved: localStorage.getItem('beta_events_v2') }));
+        check(/#hourly$/.test(hu) && hv.shown && hv.scrolled > 0 && hv.top >= -2 && hv.top < 200 && !hv.saved && !r2.errors.length, `${dev} recipient: the hourly display link opens straight to Hour by hour in a clean browser (the always-visible section with its table, scrolled ${hv.scrolled}px down, ${hv.top}px from the top)`);
         await h.screenshot({ path: path.join(out, `share-hourly-recipient-${dev}.png`) }); await r2.ctx.close(); }
       check(!errors.length, `${dev} sender: no script errors ${errors.join('; ')}`); await ctx.close();
       /* 3. the recipient: a separate, clean browser with nothing saved and no sign-in */
       for (const [kind, url] of [['event link', eventUrl], ['hourly display link', hourlyUrl]]) {
         const r = await browserCtx(browser, device), q = await r.ctx.newPage(); q.on('pageerror', (e) => r.errors.push(e.message));
         await q.goto(url); await q.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 20000 }); await q.waitForTimeout(kind === 'hourly display link' ? 1500 : 400);
-        const g = await q.evaluate(() => ({ name: document.getElementById('evName').innerText, saved: localStorage.getItem('beta_events_v2'), open: document.getElementById('secHourly').open, top: Math.round(document.getElementById('secHourly').getBoundingClientRect().top), missing: document.body.dataset.missing }));
+        const g = await q.evaluate(() => ({ name: document.getElementById('evName').innerText, saved: localStorage.getItem('beta_events_v2'), scrolled: Math.round(scrollY), table: !!document.querySelector('#evGrid table'), top: Math.round(document.getElementById('secHourly').getBoundingClientRect().top), missing: document.body.dataset.missing }));
         const got = await windowsOf(q);
         check(g.name === SAVED.name && !g.saved && !g.missing && JSON.stringify(got) === JSON.stringify(sender), `${dev} recipient, ${kind}: same event and exact times, including the second 1:30 AM on the fall-back night, with nothing saved there`);
-        if (kind === 'hourly display link') check(!g.open, `${dev} recipient, hourly display link for an event a year out: the pending briefing (no hourly forecast yet)`);
+        if (kind === 'hourly display link') check(g.scrolled === 0 && !g.table, `${dev} recipient, hourly display link for an event a year out: the pending briefing at the top, no jump to an empty Hour by hour (scrolled ${g.scrolled}px, table ${g.table})`);
         if (kind === 'event link') await q.screenshot({ path: path.join(out, `share-recipient-${dev}.png`) });
         check(!r.errors.length, `${dev} recipient ${kind}: no script errors ${r.errors.join('; ')}`); await r.ctx.close();
       }
@@ -88,6 +88,8 @@ const windowsOf = (p) => p.evaluate(() => { const C = window.Ops.Core, q = new U
     { const r = await browserCtx(browser, DESK), q = await r.ctx.newPage(); const old = { n: 'Older link', v: { name: 'TQL Stadium, Cincinnati, OH', lat: 39.1113, lon: -84.5222 }, z: 'America/New_York', t: { start: '2026-11-21T19:30', end: '2026-11-21T21:30' }, g: 25 };
       await q.goto(`${base}/event-beta.html?e=${encodeURIComponent(JSON.stringify(old))}`); await q.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 20000 });
       check(await q.locator('#evName').innerText() === 'Older link', 'a share link made before this change still opens its event'); await r.ctx.close(); }
+    /* sections 5 and 6 test the Weather threats airports and route; they run where the page loads that section (beta) */
+    if (/assets\/event-threats\.js/.test(fs.readFileSync(path.join(root, 'event-beta.html'), 'utf8'))) {
     /* 5. Weather threats airports (kept with the event in the sender's browser) travel beside the event as ?air=, outside e;
        the Share menu says so; a clean browser gets the same airports and flight windows; the same link without air opens unchanged */
     for (const [dev, device] of [['phone', PHONE], ['desktop', DESK]]) {
@@ -166,6 +168,7 @@ const windowsOf = (p) => p.evaluate(() => { const C = window.Ops.Core, q = new U
         const g = await routeForm(q); check(g.name === SAVED.name && g.rt === '|||||' && g.pi === 'KCVG' && !r.errors.length, `${dev} recipient, ${kind} in ?rt=: ignored; the event and its airports open without a route ${r.errors.join('; ')}`); await r.ctx.close();
       }
     }
+    } else console.log('SKIP 5-6: this page has no Weather threats section (production), so share links carry no airports or route');
   } finally { await browser.close(); server.close(); }
   console.log(failed ? `${failed} check(s) failed` : 'all sharing checks passed'); process.exit(failed ? 1 : 0);
 })();

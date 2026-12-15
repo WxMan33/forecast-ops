@@ -3,6 +3,7 @@
    guidance disclaimer. Real page, real map viewer (maps.html embed) and real map engine; the weather is the synthetic
    winter sample (tests/fixtures/event-winter-data.js: setup 1 PM tomorrow, teardown 11:30 PM) and the HRRR runs are the
    captured Tri-State fixture (tests/fixtures/maps/2026110500) re-timed and repeated to the run lengths each case needs.
+   The map sits in the closed "Details for meteorologists" (#secDetails); each case opens it first.
    Cases: a run that ends mid-event (6 PM), one that covers the whole event, and one that ends before setup.
    Usage: node tools/event-map-check.js [screenshot-dir] */
 'use strict';
@@ -65,7 +66,8 @@ async function open(browser, base, { device = DESK, theme = 'light', fixture = F
     return r.continue(); });
   await p.goto(`${base}/event-beta.html`);
   await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 30000 });
-  await p.locator('#map').scrollIntoViewIfNeeded();
+  /* the radar map lives in the closed "Details for meteorologists": open it as a viewer would (tap its summary) */
+  await p.click('#secDetails > summary'); await p.locator('#map').scrollIntoViewIfNeeded();
   const ready = await p.waitForFunction(() => { const m = document.querySelector('#map'); return m && m.dataset.ready === 'true' && m.dataset.mapValid && document.getElementById('mpSlider') && m.dataset.cover; }, null, { timeout: 60000 }).then(() => true, () => false);
   if (!ready) throw new Error('map did not become ready: ' + errors.join('; '));
   await p.waitForTimeout(400);
@@ -84,7 +86,7 @@ const layout = (p) => p.evaluate(() => { const r = (id) => document.getElementBy
   const c = cov.hidden ? null : cov.getBoundingClientRect(), dash = document.getElementById('evDash'), cs = getComputedStyle(document.getElementById('mpNow'));
   return { nowAbove: now.bottom <= sl.top + 1 && sl.top - now.bottom < 12, nowPx: parseFloat(cs.fontSize), nowFits: now.left >= r('map').left - 1 && now.right <= r('map').right + 1 && document.getElementById('mpNow').scrollWidth <= document.getElementById('mpNow').clientWidth + 1,
     nowInView: now.top >= 0 && now.bottom <= innerHeight, coverGap: c ? Math.round(c.top - ends.bottom) : null, coverBelow: c ? c.top >= sl.bottom : null,
-    heading: document.querySelector('#secMap > h2').textContent, labelled: document.getElementById('secMap').getAttribute('aria-labelledby') === document.querySelector('#secMap > h2').id,
+    heading: document.querySelector('#secMap > h3').textContent, labelled: document.getElementById('secMap').getAttribute('aria-labelledby') === document.querySelector('#secMap > h3').id,
     tiles: dash ? [...dash.querySelectorAll('.evd-tile')].map((t) => t.dataset.coverage + ':' + t.innerText.replace(/\s+/g, ' ')) : [], dashText: dash ? dash.innerText : '' }; });
 /* the focused slider's outline box (input box grown by outline-offset + outline-width) must not touch any visible tick label */
 const ringClear = (p) => p.evaluate(() => { const s = document.getElementById('mpSlider'), cs = getComputedStyle(s), g = parseFloat(cs.outlineOffset) + parseFloat(cs.outlineWidth), b = s.getBoundingClientRect();

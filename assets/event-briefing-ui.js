@@ -20,6 +20,23 @@
     const e = ms + H, zs = zone(ms,tz), ze = zone(e,tz);
     return `${clock(ms,tz)}${zs !== ze ? ' '+zs : ''}–${clock(e,tz)}${zs !== ze ? ' '+ze : ''} hour`;
   }
+  /* The separate windows of one concern inside the planning window: the attention model's runs of hours that meet the
+     briefing's hourly rule (A.items[*].windows), clipped to setup..teardown. Two rounds stay two windows; an hour with
+     no forecast data between two of them is kept as `noData` on the later window, so a gap is never read as dry. */
+  function rounds(it, b, A) {
+    if (!it || !b || !b.all) return [];
+    const lo = b.all.startMs, hi = b.all.endMs, sh = A && A.shift ? A.shift(it.key) : 0;
+    const ws = (it.windows || []).map((w) => ({ ...w, from: Math.max(lo, w.from), to: Math.min(hi, w.to) })).filter((w) => w.to > w.from);
+    return ws.map((w, i) => { if (!i || !A) return w;
+      const miss = A.hours.map((x) => ({ ms: x.ms - sh, v: x[it.key] ? x[it.key].v : null })).filter((x) => x.ms >= ws[i - 1].to && x.ms < w.from && x.v == null);
+      return miss.length ? { ...w, noData: { from: miss[0].ms, to: miss[miss.length - 1].ms + H } } : w; });
+  }
+  /* several windows in words: each with its own phases and times, two at most, then "N more"; fmt(w) words one window */
+  function roundsText(ws, fmt, tz, day0) {
+    const head = ws.slice(0, 2).map(fmt).join(', and again ') + (ws.length > 2 ? `, and ${ws.length - 2} more time${ws.length > 3 ? 's' : ''} (see the hourly table)` : '');
+    const gap = ws.slice(1, 2).find((w) => w.noData);
+    return { text: head, note: gap ? ` No forecast for ${clockSpan(gap.noData.from, gap.noData.to, tz, day0)} in between.` : '' };
+  }
   /* opts.limited: the guidance is missing or thin for the event hours (EventLead.gaps), so "no concern" is not an all-clear;
      opts.partial: only part of the event is covered (the caller's fallback already says "so far") */
   function headline(b, fallback, opts = {}) {
@@ -28,21 +45,26 @@
       return `Have a rain plan for ${t.phases.length ? t.phases.map(x=>PS(x)).join(' and ') : 'the event'}.`;
     if (!t && !opts.partial && opts.incomplete) return `${opts.incomplete}.`;
     if (!t && !opts.partial && opts.limited) return 'No concern found, but confidence is limited.';
-    const a = anchored(b); if (a) return a;
+    const a = anchored(b, opts.windows); if (a) return a;
     if (!t && !opts.partial && b.coverage === 'full') return 'No weather concern for your event window.';
     return fallback;
   }
   /* the concern led by the part of the event it reaches and that part's local time: "Rain likely through the 9 AM race
      start". The verb follows the engine's level (3 likely, 2 plan for, 1 watch for); timing is the concern's own hours. */
-  function anchored(b) {
-    const t = b.top, tz = b.ev && b.ev.tz; let ev = b.phases && b.phases.find((p) => p.key === 'event');
-    if (!t || t.from == null || t.to == null || !ev || !tz) return null;
+  /* ws (optional): the concern's separate windows (rounds()). With two or more, the slot and the times come from the
+     window that actually reaches a slot, so a dry gap between rounds is never named as affected. */
+  function anchored(b, ws = null) {
+    const t0 = b.top, tz = b.ev && b.ev.tz; let ev = b.phases && b.phases.find((p) => p.key === 'event');
+    if (!t0 || t0.from == null || t0.to == null || !ev || !tz) return null;
+    const multi = ws && ws.length > 1, hitW = (p) => (multi ? ws.find((w) => w.from < p.endMs && w.to > p.startMs) : null);
+    let t = t0;
     const word = root.EventLead ? root.EventLead.eventWord(b.ev.name) : 'event', noun = t.noun.charAt(0).toUpperCase() + t.noun.slice(1);
     const lead = t.level >= 3 ? `${noun} likely` : t.level === 2 ? `Plan for ${t.noun}` : `Watch for ${t.noun}`;
     /* a planner's own main slot is named as typed: "Rain likely through the 4 PM Outdoor ceremony" */
     if (ev.slot && (ev.label !== 'Event' || b.phases.length > 1)) {
       /* the slot the concern reaches: the main slot when it does, otherwise the first slot it touches */
-      const touch = (p) => t.from < p.endMs && t.to > p.startMs, a = touch(ev) ? ev : b.phases.find(touch) || ev, n = a.label === 'Event' ? word : a.label;
+      const touch = (p) => (multi ? !!hitW(p) : t.from < p.endMs && t.to > p.startMs), a = touch(ev) ? ev : b.phases.find(touch) || ev, n = a.label === 'Event' ? word : a.label;
+      if (multi && hitW(a)) t = { ...t0, from: hitW(a).from, to: hitW(a).to };
       if (a !== ev) return t.from <= a.startMs ? `${lead} through the ${clock(a.startMs, tz)} ${n}.` : `${lead} during ${a.label === 'Event' ? `the ${word}` : PS(n)}, from ${clock(t.from, tz)}.`;
       ev = a;
       if (t.from <= ev.startMs && t.to > ev.startMs) return `${lead} through the ${clock(ev.startMs, tz)} ${n}.`;
@@ -50,6 +72,7 @@
       if (t.to <= ev.startMs) return `${lead} before the ${clock(ev.startMs, tz)} ${n}.`;
       return `${lead} after ${a.label === 'Event' ? `the ${word}` : PS(n)}, from ${clock(t.from, tz)}.`;
     }
+    if (multi) { const w = hitW(ev) || ws[0]; t = { ...t0, from: w.from, to: w.to }; }
     if (t.from <= ev.startMs && t.to > ev.startMs) return `${lead} through the ${clock(ev.startMs, tz)} ${word} start.`;
     if (t.from > ev.startMs && t.from < ev.endMs) return `${lead} during the ${word}, from ${clock(t.from, tz)}.`;
     if (t.to <= ev.startMs) return `${lead} before the ${clock(ev.startMs, tz)} ${word} start.`;
@@ -230,11 +253,6 @@
     const a = parts(s), z = parts(e), d0 = dayKey(day0Ms, tz), lead = dayKey(s, tz) !== d0 ? `${wd(s)} ` : '', tail = dayKey(e - 1, tz) !== dayKey(s, tz) && dayKey(e, tz) !== d0 ? `${wd(e)} ` : '';
     return a.ap === z.ap && !tail ? `${lead}${a.t}–${z.t} ${z.ap}` : `${lead}${a.t} ${a.ap}–${tail}${z.t} ${z.ap}`;
   }
-  /* the event schedule, once, for the screen and the printout alike */
-  function scheduleHtml(phases, tz, cls = 'ev-schedule sch-bar sch-labels') {
-    if (!phases.length) return '';
-    return `<ol class="${cls}">${phases.map((p) => `<li data-phase="${esc(p.key)}"><b>${esc(p.label)}</b><span>${esc(clockSpan(p.startMs, p.endMs, tz, phases[0].startMs))}</span></li>`).join('')}</ol>`;
-  }
   /* "during setup", "during setup and early gates", "from setup through teardown": the phases a window touches, with
      "early"/"late" when it covers less than half of the first or last of them */
   function phaseWords(from, to, phases) {
@@ -253,9 +271,9 @@
   /* page 1's "What to plan for": one plain line per concern, timed inside the planning window */
   function planLines(A, b, lightAll, tz, pct, incomplete = '') {
     const lo = b.all.startMs, hi = b.all.endMs, out = [];
-    const clip = (it) => { const ws = it.windows.map((w) => ({ ...w, from: Math.max(lo, w.from), to: Math.min(hi, w.to) })).filter((w) => w.to > w.from);
-      return ws.length ? { from: ws[0].from, to: ws[ws.length - 1].to, ws } : null; };
-    const when = (c) => `${phaseWords(c.from, c.to, b.phases)} (${clockSpan(c.from, c.to, tz, lo)})`;
+    const clip = (it) => { const ws = rounds(it, b, A); return ws.length ? { from: ws[0].from, to: ws[ws.length - 1].to, ws } : null; };
+    const one = (w) => `${phaseWords(w.from, w.to, b.phases)} (${clockSpan(w.from, w.to, tz, lo)})`;
+    const when = (c) => (c.ws.length > 1 ? (({ text, note }) => text + (note ? `.${note.replace(/\.$/, '')}` : ''))(roundsText(c.ws, one, tz, lo)) : one(c));
     const uncertain = (it) => it.phaseOnly.length ? ` Exact time uncertain during ${listWords(it.phaseOnly.map((x) => PS(x)))}.` : '';
     A.items.forEach((it) => {
       const c = clip(it);
@@ -275,6 +293,44 @@
     if (!A.items.some((x) => x.key === 'lightning')) out.push({ key: 'lightning', text: lightAll.state === 'missing' ? 'Lightning guidance is unavailable for these hours; follow NWS forecasts and your lightning policy.'
       : `Lightning potential is ${lightAll.base ? lightAll.base.toLowerCase() : 'low'}${lightAll.limited ? ', with some hours missing guidance' : ''}. This is a forecast, not detected lightning; low is not zero.` });
     if (!A.items.length) out.unshift({ key: 'none', text: incomplete ? `${incomplete}; no weather concern in the hours that have guidance.` : 'No weather concern for the event in the current forecast.' });
+    return out;
+  }
+  /* page 2's "When to watch": up to three plain sentences a reader with no weather background can act on, each naming
+     the hazard, the local time window and the part of the event, from the same attention model and plan windows as
+     page 1 (nothing recomputed). An official alert in effect comes first, in its own NWS wording; precise per-hour
+     numbers stay in the table below. With no concern: one short line. A forecast missing for the whole window is
+     said in plain words ("Lightning forecast unavailable"), never shown as a value. */
+  function watchLines({ A, b, V = null, T, lightAll, tz, official = [], incomplete = '', defaultLimit = false }) {
+    const lo = b.all.startMs, hi = b.all.endMs, out = [], custom = !!b.custom;
+    const clip = (it) => { const ws = rounds(it, b, A); return ws.length ? { from: ws[0].from, to: ws[ws.length - 1].to, ws } : null; };
+    /* separate rounds (or rain in two slots with a gap between them) stay separate: never one span across a dry gap */
+    const span1 = (w) => `${phaseWords(w.from, w.to, b.phases)}, ${clockSpan(w.from, w.to, tz, lo)}`;
+    const when = (c) => (c.ws.length === 1 ? span1(c.ws[0]) : (({ text, note }) => text + (note ? `.${note.replace(/\.$/, '')}` : ''))(roundsText(c.ws, span1, tz, lo)));
+    const only = (it) => `during ${listWords(it.phaseOnly.map((x) => PS(x)))}; the exact time is uncertain`;
+    const top = (c) => Math.max(...c.ws.map((w) => (w.peak && Number.isFinite(w.peak.v) ? w.peak.v : 0)));
+    official.slice(0, 3).forEach((a) => { const e = Date.parse(a.ends);
+      out.push({ key: 'official', label: 'Official alert', text: `${a.event} in effect${Number.isFinite(e) ? ` until ${clock(e, tz)} ${new Date(e).toLocaleDateString('en-US', { timeZone: tz, weekday: 'short' })}` : ''}. Follow the National Weather Service.` }); });
+    A.items.forEach((it) => {
+      const c = clip(it);
+      if (it.key === 'rain') {
+        const word = it.level >= 3 ? 'Heavy rain expected' : it.level === 2 ? 'Likely' : 'Possible';
+        const pk = T && T.peakQ && T.peakQ.ms >= lo && T.peakQ.ms <= hi ? T.peakQ : null, pa = pk ? (custom ? pk.ms - H : pk.ms) : null;
+        /* the heaviest hour, unless the window is that one hour, or the rain is about the same every hour (then saying so) */
+        const wet = c && V ? V.span.map((ms, i) => ({ ms: custom ? ms - H : ms, q: (V.hrs[i] || {}).qpf })).filter((x) => c.ws.some((w) => x.ms >= w.from && x.ms < w.to) && Number.isFinite(x.q)) : [];
+        const steady = pk && wet.filter((x) => x.q >= 0.9 * pk.v).length >= 3, single = c && c.ws.length === 1 && c.to - c.from <= H;
+        const heavy = !pk || single ? '' : steady ? ' About the same amount each hour.' : ` Heaviest ${custom ? `${clockSpan(pa, pa + H, tz, lo)}` : `around ${clock(pk.ms, tz)}`}${phaseWords(pa, pa + H, b.phases) ? ` ${phaseWords(pa, pa + H, b.phases)}` : ''}.`;
+        out.push({ key: 'rain', label: 'Rain', text: c ? `${word} ${when(c)}.${heavy}` : `${word} ${only(it)}.` });
+      } else if (it.key === 'wind') {
+        const lim = defaultLimit ? `the ${it.limit} mph default limit` : `your ${it.limit} mph limit`;
+        out.push({ key: 'wind', label: 'Wind', text: c ? `Gusts may reach ${lim} ${when(c)}, up to ${Math.round(top(c))} mph.`
+          : it.peak && Number.isFinite(it.peak.v) ? `Gusts up to ${Math.round(it.peak.v)} mph, below ${lim}.` : `No gust forecast, so ${lim} can’t be checked.` });
+      } else if (it.key === 'lightning') {
+        const w = c && c.ws.some((x) => x.peak === 'High') ? 'High' : 'Moderate';
+        out.push({ key: 'lightning', label: 'Lightning', text: `${w} chance ${c ? when(c) : only(it)}. This is a forecast, not detected lightning.` });
+      } else out.push({ key: it.key, label: it.label, text: `${{ cold: 'Feels like freezing or colder', heat: '90°F or hotter' }[it.key] || (it.level >= 3 ? 'Expected' : it.level === 2 ? 'Likely' : 'Possible')} ${c ? when(c) : only(it)}.` });
+    });
+    if (!out.some((l) => l.key !== 'official')) out.push({ key: 'none', label: '', text: incomplete ? `${incomplete}; no weather concern in the hours that have guidance.` : 'No weather concern for the event in the current forecast.' });
+    if (lightAll && lightAll.state === 'missing' && !A.items.some((x) => x.key === 'lightning')) out.push({ key: 'nolightning', label: '', text: 'Lightning forecast unavailable for these hours.' });
     return out;
   }
   /* page 2's phase column in plain words: "Setup", "Gates from 4:30", "Teardown until 11:30", "Setup until 4:30, then Gates" */
@@ -314,17 +370,13 @@
      what to plan for and when, the schedule, and the next weather check. Page 2 is the hour-by-hour reference.
      Values come from the same briefing as the screen; nothing here recalculates the forecast. Black-and-white safe. */
   function printMarkup({ ev, res, view, S, U }) {
-    const { b, V, lightAll, nwsTh, R, checks, top } = view, tz = ev.tz, now = res.ctx.now, name = ev.name.replace(/ \(sample\)$/, '');
+    const { b, V, lightAll, R, checks, top } = view, tz = ev.tz, now = res.ctx.now, name = ev.name.replace(/ \(sample\)$/, '');
     const A = view.A || attention({ b, V, S, thr: { gust: ev.gust || 25 } }), PH = pageHours(A, V), off = PH.start, hours = V.span.slice(off, off + PH.count), clipped = PH.clipped;
     const issued = res.ctx.B.viewedAt || now, issue = `${date(issued, tz)} · ${clock(issued, tz)} ${zone(issued, tz)}`;
     const main = b.phases.find((p) => p.key === 'event') || b.all, area = !!(ev.loc && ev.loc.approximate), nextCk = view.next !== undefined ? view.next : checks[0];
     const LD = view.lead && root.EventLead ? view.lead : null; // the screen's lead (EventLead.model / why), when the page built one
-    const decision = headline(b, !top && R && R.state === 'partial' ? `No weather concern so far for ${R.inRange}.` : S.decision(b).text, { limited: !!(LD && LD.L.gaps.limited), incomplete: LD ? LD.L.gaps.incomplete : '', partial: !!(R && R.state === 'partial') });
+    const decision = headline(b, !top && R && R.state === 'partial' ? `No weather concern so far for ${R.inRange}.` : S.decision(b).text, { limited: !!(LD && LD.L.gaps.limited), incomplete: LD ? LD.L.gaps.incomplete : '', partial: !!(R && R.state === 'partial'), windows: b.top ? rounds(A.items.find((x) => x.key === b.top.key), b, A) : null });
     const foot = (n) => `<footer class="pv-footer"><span class="pv-footer-l">${esc(name)}</span><span class="pv-policy">This is forecast planning guidance. For live decisions, follow official NWS warnings and your venue’s lightning and weather policy.</span><span>${n} / 2</span></footer>`;
-    /* official alerts: their own labelled box; if alerts could not be checked, say so rather than imply none */
-    const alerts = res.alerts || [], alertBox = res.alertsAvailable === false
-      ? '<div class="pv-alerts pv-alerts-off"><b>Official NWS alerts</b><span>Could not be checked when this was printed. Check weather.gov before the event.</span></div>'
-      : alerts.length ? `<div class="pv-alerts"><b>Official NWS alert${alerts.length > 1 ? 's' : ''} in effect</b>${alerts.slice(0, 3).map((x) => `<span>${esc(x.event)}${x.ends ? ` until ${esc(date(Date.parse(x.ends), tz))}, ${esc(clock(Date.parse(x.ends), tz))}` : ''}</span>`).join('')}</div>` : '';
     const gapTxt = LD ? LD.L.gaps.incomplete : '', lines = planLines(A, b, lightAll, tz, (v) => U.pct(v), gapTxt);
     /* amounts in plain words for readers without a weather background: event totals with the forecast range across
        models, and when the heaviest hour is (V.totals: one blend over setup through teardown; see hourly-views.js) */
@@ -333,7 +385,7 @@
     const rng = (r, f) => (r && Number.isFinite(r[0]) && Number.isFinite(r[1]) && r[1] - r[0] >= 0.01 ? ` (forecast range ${f(r[0])}–${f(r[1])} in.)` : '');
     const snowy = !!T && ((Number.isFinite(T.sn) && T.sn >= 0.05) || (T.peakSn && T.peakSn.v >= 0.02));
     const amounts = !T ? [] : [
-      Number.isFinite(T.qpf) && T.qpf >= 0.005 ? `Rain: ${lb}${f2(T.qpf)} in. over ${b.spans && b.spans.length > 1 ? 'your slots (not the gaps between them)' : 'the event'}${rng(T.qpfR, f2)}${T.peakQ ? `; heaviest around ${hr(T.peakQ.ms)}, about ${f2(T.peakQ.v)} in. in that hour` : ''}.` : Number.isFinite(T.qpf) ? 'Rain: no measurable rain in the forecast for the event.' : '',
+      Number.isFinite(T.qpf) && T.qpf >= 0.005 ? `Rain: ${lb}${f2(T.qpf)} in. over ${b.spans && b.spans.length > 1 ? 'your slots (not the gaps between them)' : 'the event'}${rng(T.qpfR, f2)}${T.peakQ ? `; about ${f2(T.peakQ.v)} in. in the heaviest hour` : ''}.` : Number.isFinite(T.qpf) ? 'Rain: no measurable rain in the forecast for the event.' : '',
       snowy ? `Snow: ${lb}${f1(T.sn)} in. could fall${rng(T.snR, f1)}${T.peakSn ? `, most around ${hr(T.peakSn.ms)}` : ''}. Forecast snowfall before melting; less may stay on the ground.` : '',
       T.types && T.types.some((k) => k !== 'rain') ? `Precipitation type: ${T.types.map((k) => ({ rain: 'rain', mix: 'a rain/snow mix', snow: 'snow' })[k]).join(', then ')}.` : '',
     ].filter(Boolean);
@@ -346,52 +398,86 @@
     const f = res.feeds, total = f ? f.used.length + f.missing.length : 0;
     const gap = R && R.state === 'partial' ? `The forecast does not reach the whole event yet: ${R.line}. Check again for the rest.`
       : total && f.used.length / total < 0.7 ? 'Only part of the usual forecast data reaches these hours, so timing could shift. Check again at the next weather check.' : '';
-    const nws = res.NW && res.NW.ok ? res.NW : null, NP = nwsPrint(nws ? nws.periods : [], main, b.all), per = NP.shown;
+    /* One set of hours for both pages: hourly values, the hour each covers (custom slots: the hour ending at the label) */
+    const startOf = (j) => (V.hourStart ? V.hourStart[j] : V.span[j]);
+    const row = (k) => V.rows.find((r) => r.key === k), cell = (k, j) => (row(k) && row(k).cells[j]) || null, cellText = (k, j) => { const c = cell(k, j); return c ? c.text || '' : ''; };
+    const okAt = (j) => !!(V.hrs[j] && V.hrs[j].state === 'ok');
+    const inEvent = (j) => startOf(j) < b.all.endMs && startOf(j) + H > b.all.startMs;
+    const hourSpan = (j) => clockSpan(startOf(j), startOf(j) + H, tz, b.all.startMs);
+    const lightStart = (j) => V.span[j]; // lightning potential is read at the hour's own time, as the plan lines and the screen read it
+    const LW = { High: 3, Moderate: 2, Elevated: 2, Low: 1 };
+    /* page 1 key numbers: the peak hourly rain chance and the forecast lightning potential, over the event hours */
+    const evJ = V.span.map((_, j) => j).filter(inEvent);
+    const popJ = evJ.filter((j) => okAt(j) && Number.isFinite(V.hrs[j].pop)), popMiss = evJ.length - popJ.length;
+    const peakJ = popJ.reduce((m, j) => (m == null || V.hrs[j].pop > V.hrs[m].pop ? j : m), null);
+    const peakTxt = peakJ == null ? 'no data for the event hours' : `${U.pct(V.hrs[peakJ].pop)} (${hourSpan(peakJ)})${popMiss ? `; ${popMiss} event hour${popMiss > 1 ? 's have' : ' has'} no data` : ''}`;
+    const lc = evJ.map((j) => ({ j, c: cell('lightning', j) })), lcOk = lc.filter((x) => okAt(x.j) && x.c && x.c.state !== 'missing');
+    const lcHi = lcOk.filter((x) => x.c.state === 'concern'), lcTop = lcHi.reduce((m, x) => Math.max(m, LW[x.c.text] || 2), 0);
+    const lcWord = lcTop >= 3 ? 'High' : lcTop >= 2 ? 'Moderate' : '';
+    const lcHrs = lcHi.filter((x) => (LW[x.c.text] || 2) === lcTop).map((x) => x.j);
+    const lightTxt = !lcOk.length ? 'unavailable for the event hours' : lcWord
+      ? `${lcWord}, ${clockSpan(lightStart(lcHrs[0]), lightStart(lcHrs[lcHrs.length - 1]) + H, tz, b.all.startMs)}${lcOk.length < lc.length ? '; some hours unavailable' : ''}`
+      : `Low (not zero)${lcOk.length < lc.length ? '; some hours unavailable' : ''}`;
+    /* the schedule once, as a small by-phase table: exact times (half hours kept) and that phase's weather */
+    const phaseWx = (ph) => {
+      const js = V.span.map((_, j) => j).filter((j) => startOf(j) < ph.endMs && startOf(j) + H > ph.startMs);
+      const ok = js.filter(okAt), miss = js.length - ok.length;
+      if (!js.length) return 'No hourly forecast for this part yet';
+      if (!ok.length) return 'No data';
+      const vals = (k) => ok.map((j) => V.hrs[j][k]).filter(Number.isFinite);
+      const pops = vals('pop'), temps = vals('temp'), gusts = vals('gust'), qs = vals('qpf');
+      const lj = V.span.map((_, j) => j).filter((j) => okAt(j) && lightStart(j) < ph.endMs && lightStart(j) + H > ph.startMs);
+      const lw = lj.map((j) => cell('lightning', j)).filter((c) => c && c.state === 'concern').reduce((m, c) => Math.max(m, LW[c.text] || 2), 0);
+      const t = temps.length ? (Math.round(Math.min(...temps)) === Math.round(Math.max(...temps)) ? `${Math.round(temps[0])}°F` : `${Math.round(Math.min(...temps))}–${Math.round(Math.max(...temps))}°F`) : 'temp no data';
+      const rain = pops.length ? `rain chance up to ${U.pct(Math.max(...pops))}${qs.length && Math.max(...qs) >= 0.005 ? ` (${qs.reduce((a, v) => a + v, 0).toFixed(2)} in.)` : ''}` : 'rain chance no data';
+      const g = gusts.length ? `gusts to ${Math.round(Math.max(...gusts))} mph` : 'gusts no data';
+      return [t, rain, g, lw ? `${lw >= 3 ? 'high' : 'moderate'} lightning potential` : '', miss ? `${miss} hour${miss > 1 ? 's' : ''} no data` : ''].filter(Boolean).join(' · ');
+    };
+    const phs = b.phases.length ? `<table class="pv-t pv-phs" data-pv="phases"><thead><tr><th>Part of the event</th><th>Time</th><th>Weather in that part</th></tr></thead><tbody>${b.phases.map((ph) => `<tr data-phase="${esc(ph.key)}"><td><b>${esc(ph.label)}</b></td><td class="pv-phs-t">${esc(clockSpan(ph.startMs, ph.endMs, tz, b.phases[0].startMs))}</td><td>${esc(phaseWx(ph))}</td></tr>`).join('')}</tbody></table>` : '';
     const p1 = `<section class="pv-page pv-p1">
-      <header class="pv-head"><div><span class="pv-kicker">Event weather briefing</span><h1 class="pv-title">${esc(name)}</h1><div class="pv-venue">${esc(ev.loc.name)}</div>
+      <header class="pv-head"><div><span class="pv-kicker">Event weather brief</span><h1 class="pv-title">${esc(name)}</h1><div class="pv-venue">${esc(ev.loc.name)}</div>
         <div class="pv-when">${esc(ev.slots && ev.slots.length > 1 ? dateSpan(b.all.startMs, b.all.endMs, tz) : dateSpan(main.startMs, main.endMs, tz))}</div>${area ? '<div class="pv-area">City-area forecast for planning, not a site-specific venue forecast.</div>' : ''}</div>
-        <div class="pv-iss"><b>Issued</b><br>${esc(issue)}</div></header>
+        <div class="pv-iss"><b>Forecast issued</b><br>${esc(issue)}</div></header>
       ${res.feeds && Number.isFinite(res.feeds.backupAt) ? `<p class="pv-backup"><b>Backup guidance</b> Open-Meteo was not answering when this was issued; the model guidance was retrieved ${esc(date(res.feeds.backupAt, tz))} · ${esc(clock(res.feeds.backupAt, tz))} ${esc(zone(res.feeds.backupAt, tz))}. Not a new forecast.${(() => { const out = (res.feeds.missing || []).filter((m) => !m.range); return out.length ? ` Not available: ${esc(out.map((m) => m.name).join(', '))}.` : ''; })()}</p>` : ''}
-      ${LD ? root.EventLead.printLead(LD.L, { tz, next: nextCk, checkedAt: LD.o.checkedAt, headline: decision }) : `${alertBox}
-      <div class="pv-takeaway"><h2 class="pv-dec">${esc(decision)}</h2></div>`}
+      ${LD ? root.EventLead.printLead(LD.L, { tz, next: nextCk, headline: decision }) : `<div class="pv-takeaway"><h2 class="pv-dec">${esc(decision)}</h2>
+        <p class="pv-lead-next"><b>Next weather check:</b> ${nextCk ? `${esc(date(nextCk.at, tz))}, ${esc(clock(nextCk.at, tz))} ${esc(zone(nextCk.at, tz))} · ${esc(nextCk.what)}` : 'Now: use radar and lightning detection.'}</p></div>`}
+      <p class="pv-keyline" data-pv="peaks"><span><b>Peak hourly rain chance:</b> ${esc(peakTxt)}</span><span><b>Lightning potential:</b> ${esc(lightTxt)}</span></p>
+      ${view.planner && view.planner.print && view.planner.print.length ? `<p class="pv-keyline pv-planner" data-pv="planner">${view.planner.print.map((x) => `<span data-pl="${esc(x.key)}"><b>${esc(x.label)}:</b> ${esc(x.text)}</span>`).join('')}</p>` : ''}
       <h2 class="pv-section">What to plan for</h2>
-      <ul class="pv-plan">${lines.map((l) => `<li data-key="${esc(l.key)}">${esc(l.text)}</li>`).join('')}</ul>
+      <ul class="pv-plan">${lines.map((l) => `<li data-key="${esc(l.key)}">${esc(l.text)}</li>`).join('')}${watch.filter((l) => l.key === 'winter').map((l) => `<li data-key="winter">${esc(l.text)}</li>`).join('')}</ul>
+      ${amountsHtml}
       ${gap && !LD ? `<p class="pv-gap">${esc(gap)}</p>` : ''}
-      <h2 class="pv-section">Event schedule</h2>
-      ${scheduleHtml(b.phases, tz, 'pv-sched')}
+      <h2 class="pv-section">Schedule and weather by part</h2>
+      ${phs}
       ${view.daylight && root.EventDaylight ? root.EventDaylight.printLine(view.daylight) : ''}
-      ${LD ? '' : `<p class="pv-nextcheck"><b>Next weather check:</b> ${nextCk ? `${esc(date(nextCk.at, tz))}, ${esc(clock(nextCk.at, tz))} ${esc(zone(nextCk.at, tz))} · ${esc(nextCk.what)}` : 'Now: use radar, lightning detection and official NWS warnings.'}</p>`}
-      <h2 class="pv-section">Official NWS forecast</h2>
-      ${per.length ? `<ul class="pv-nws">${per.map((p) => `<li data-nws-period><b>${esc(p.name)}:</b> ${esc(p.text)}${p.thunder ? ' Thunderstorms mentioned.' : ''}</li>`).join('')}</ul>` : '<p class="pv-note">The NWS forecast was unavailable when this was printed.</p>'}
-      <p class="pv-note">From the National Weather Service${nws ? ` (${esc(nws.office)} office)` : ''}${NP.cut || NP.omitted ? '; shortened to fit, full wording on the website' : ''}.${nwsTh.length && lightAll.base === 'Low' ? ' The NWS mentions thunderstorms; treat them as possible.' : ''}</p>
-      ${LD ? root.EventLead.printWhy(LD.W) : ''}
       ${foot(1)}</section>`;
-    /* page 2: one table; missing data is written out; the venue limit is named where gusts reach it */
-    const row = (k) => V.rows.find((r) => r.key === k), cellText = (k, j) => { const c = row(k) && row(k).cells[j]; return c ? c.text || '' : ''; };
-    const nd = '<span class="pv-nd">no data</span>';
+    /* page 2: the compact hourly table, setup through teardown; missing data is written out, never shown as zero */
+    const nd = '<span class="pv-nd">No data</span>';
+    const HZ = { rain: 'Rain', wind: 'Wind', lightning: 'Lightning', snow: 'Snow', heat: 'Heat', cold: 'Cold' };
     const body = hours.map((ms, i) => {
       const j = i + off, h = V.hrs[j] || {}, ok = h.state === 'ok', a = V.axis[j], x = A.hours[j] || {};
       const newDay = i === 0 || dayKey(ms, tz) !== dayKey(hours[i - 1], tz);
       const time = `${newDay ? `<span class="pv-day">${esc(shortDay(ms, tz))}</span>` : ''}${esc(a.hourText)}${a.showZone || i === 0 ? ` ${esc(a.zone)}` : ''}`;
+      const rc = cell('hz-rain', j), lcj = cell('lightning', j);
+      const rainHit = !!(rc && rc.state === 'concern'), lightHit = !!(lcj && lcj.state === 'concern'), windHit = !!(x.wind && x.wind.signal);
+      const hz = V.rows.filter((r) => /^hz-/.test(r.key) && r.cells[j] && r.cells[j].state === 'concern').map((r) => HZ[r.key.slice(3)] || r.label);
+      if (lightHit && !hz.includes('Lightning')) hz.push('Lightning');
+      if (windHit && !hz.includes('Wind')) hz.push('Wind');
+      const sig = !ok ? nd : hz.length ? `<b>${esc(hz.join(', '))}</b>` : '–';
       const pop = ok && Number.isFinite(h.pop) ? esc(cellText('pop', j)) : nd;
-      const gust = ok && Number.isFinite(h.gust) ? `${Math.round(h.gust)} mph${x.wind && x.wind.signal ? `<small>Reaches ${A.limit} mph ${!ev.gust || ev.gustStd === true ? 'default' : 'venue'} limit</small>` : ''}` : nd;
-      const lc = row('lightning') && row('lightning').cells[j], light = !ok || !lc || lc.state === 'missing' ? nd : esc(lc.state === 'concern' ? lc.text : 'Low');
-      const rc = row('hz-rain') && row('hz-rain').cells[j], rainHit = !!(rc && rc.state === 'concern'), lightHit = !!(lc && lc.state === 'concern'), windHit = !!(x.wind && x.wind.signal);
       const amt = (v, d) => (ok && Number.isFinite(v) ? (v < 0.005 ? '0 in.' : `${v.toFixed(d)} in.`) : nd);
-      return `<tr data-ms="${ms}"${rainHit || lightHit || windHit ? ' class="pv-watchrow" data-watch' : ''}><td class="pv-time">${time}</td><td>${esc(V.custom ? phaseCellText(V.cover[j], V.hourStart[j], tz) || (row('phase') && row('phase').cells[j] ? row('phase').cells[j].text : '') : phaseCellText(V.cover[j], ms, tz))}</td><td>${ok && Number.isFinite(h.temp) ? `${Math.round(h.temp)}°F` : nd}</td><td data-pop${rainHit ? ' class="pv-hit"' : ''}>${pop}</td><td data-qpf${rainHit ? ' class="pv-hit"' : ''}>${amt(h.qpf, 2)}</td>${snowy ? `<td data-sn>${amt(h.sn, 1)}</td>` : ''}<td${windHit ? ' class="pv-over" data-over' : ''}>${gust}</td><td${lightHit ? ' class="pv-hit"' : ''}>${light}</td></tr>`;
+      const tf = ok && Number.isFinite(h.temp) ? `${Math.round(h.temp)}°${Number.isFinite(h.feel) && Math.round(h.feel) !== Math.round(h.temp) ? ` / ${Math.round(h.feel)}°` : ''}` : nd;
+      const wc = cell('wind', j), wind = ok && wc && wc.state === 'ok' ? `${esc(wc.text)}${wc.text === 'Calm' ? '' : ' mph'}` : nd;
+      const gust = ok && Number.isFinite(h.gust) ? `${Math.round(h.gust)} mph${windHit ? `<small>Reaches ${A.limit} mph ${!ev.gust || ev.gustStd === true ? 'default' : 'venue'} limit</small>` : ''}` : nd;
+      const light = !ok || !lcj || lcj.state === 'missing' ? nd : esc(lcj.state === 'concern' ? lcj.text : 'Low');
+      return `<tr data-ms="${ms}"${rainHit || lightHit || windHit ? ' class="pv-watchrow" data-watch' : ''}><td class="pv-time">${time}</td><td>${esc(V.custom ? phaseCellText(V.cover[j], V.hourStart[j], tz) || (row('phase') && row('phase').cells[j] ? row('phase').cells[j].text : '') : phaseCellText(V.cover[j], ms, tz))}</td><td data-sig>${sig}</td><td data-pop${rainHit ? ' class="pv-hit"' : ''}>${pop}</td><td data-qpf${rainHit ? ' class="pv-hit"' : ''}>${amt(h.qpf, 2)}</td>${snowy ? `<td data-sn>${amt(h.sn, 1)}</td>` : ''}<td data-temp>${tf}</td><td data-wind>${wind}</td><td data-gust${windHit ? ' class="pv-over" data-over' : ''}>${gust}</td><td data-light${lightHit ? ' class="pv-hit"' : ''}>${light}</td></tr>`;
     }).join('');
     const span1 = hours.length ? dateSpan(hours[0], hours[hours.length - 1] + H, tz) : 'No hours available';
     const p2 = `<section class="pv-page pv-p2${hours.length > 16 ? ' pv-dense' : ''}">
-      <header class="pv-head"><div><span class="pv-kicker">Hour-by-hour forecast</span><h2 class="pv-title">${esc(name)}</h2><div class="pv-venue">${esc(ev.loc.name)}</div></div><div class="pv-iss"><b>Issued</b><br>${esc(issue)}</div></header>
-      <h3 class="pv-section pv-chart-h">Hourly outlook</h3>
-      ${attentionHtml(A, { tz, idPrefix: 'pv', defaultLimit: !ev.gust || ev.gustStd === true, pageHours: clipped && hours.length ? { clipped: true, from: hours[0], to: hours[hours.length - 1] + H } : null })}
-      ${(() => { /* short callouts under the bars: what page 1 doesn't already say (the amounts, and what snow could stick); the plan lines themselves are on page 1 */
-        const winter = watch.filter((l) => l.key === 'winter'), concern = watch.some((l) => l.key !== 'winter');
-        const head = concern ? '' : `<p>${esc(gapTxt ? `${gapTxt}; no weather concern in the hours that have guidance.` : 'No weather concern for the event in the current forecast.')}</p>`;
-        return `<div class="pv-watch" data-watchbox><b>${concern ? 'Amounts and timing' : 'Watch for'}</b>${head}${amountsHtml}${winter.length ? `<ul>${winter.map((l) => `<li data-key="winter">${esc(l.text)}</li>`).join('')}</ul>` : ''}${concern ? '<p class="pv-watch-more">What to plan for is on page 1.</p>' : ''}</div>`; })()}
+      <header class="pv-head"><div><span class="pv-kicker">Hour-by-hour forecast</span><h2 class="pv-title">${esc(name)}</h2><div class="pv-venue">${esc(ev.loc.name)}</div></div><div class="pv-iss"><b>Forecast issued</b><br>${esc(issue)}</div></header>
       <p class="pv-hours-window" data-page-hours="${PH.start}-${PH.start + PH.count}"><b>Hours shown:</b> ${esc(span1)}${clipped ? `<br><b>${PH.fromStart ? 'First 24 hours only' : `24 of ${PH.total} planning hours`}</b>${PH.fromStart ? ` (24 of ${PH.total})` : ', chosen to include the first concern on page 1'}; open the briefing for the rest.` : ''}</p>
-      <table class="pv-t pv-hours${snowy ? ' pv-snowy' : ''}${hours.some((ms, i) => { const x = A.hours[i + off]; return x && x.wind && x.wind.signal; }) ? ' pv-gustnotes' : ''}"><colgroup><col style="width:14%"><col style="width:${snowy ? 17 : 20}%"><col style="width:9%"><col style="width:11%"><col style="width:${snowy ? 10 : 12}%">${snowy ? '<col style="width:9%">' : ''}<col style="width:${snowy ? 16 : 19}%"><col style="width:${snowy ? 14 : 15}%"></colgroup><thead><tr><th>Local time</th><th>Phase</th><th>Temp</th><th>Rain chance</th><th>Rain amount</th>${snowy ? '<th>Snow</th>' : ''}<th>Wind gusts</th><th>Lightning</th></tr></thead><tbody>${body}</tbody></table>
-      <p class="pv-legend">Times are the venue's local time (${esc(tz)}). ${V.custom ? 'Rain chance, rain amount and gusts are for the hour ending at the time shown (4 PM: 3 to 4 PM); “Between slots” hours are not in the event totals.' : 'Rain chance and rain amount are for that hour at the venue.'}${snowy ? ' Snow is forecast snowfall in that hour, before melting.' : ''} Lightning is forecast potential, not detected lightning; low is not zero. Dark bars and marked rows need attention; “No data” means no forecast for that hour, not zero.${gap && !(LD && LD.L.gaps.partial) ? ` ${esc(gap)}` : ''}</p>
+      <table class="pv-t pv-hours pv-hours2${snowy ? ' pv-snowy' : ''}${hours.some((ms, i) => { const x = A.hours[i + off]; return x && x.wind && x.wind.signal; }) ? ' pv-gustnotes2' : ''}"><colgroup><col style="width:11%"><col style="width:${snowy ? 18 : 21}%"><col style="width:10%"><col style="width:8%"><col style="width:8%">${snowy ? '<col style="width:7%">' : ''}<col style="width:${snowy ? 9 : 10}%"><col style="width:${snowy ? 9 : 10}%"><col style="width:${snowy ? 10 : 12}%"><col style="width:10%"></colgroup><thead><tr><th>Local time</th><th>Phase</th><th>Signal</th><th>Rain chance</th><th>Rain amount</th>${snowy ? '<th>Snow</th>' : ''}<th>Temp / feels</th><th>Wind</th><th>Gusts</th><th>Lightning</th></tr></thead><tbody>${body}</tbody></table>
+      <p class="pv-legend">Times are the venue's local time (${esc(tz)}). ${V.custom ? 'Rain chance, rain amount and gusts are for the hour ending at the time shown (4 PM: 3 to 4 PM); “Between slots” hours are not in the event totals.' : 'Rain chance and rain amount are for that hour at the venue.'}${snowy ? ' Snow is forecast snowfall in that hour, before melting.' : ''} Temp / feels: air temperature and feels-like (°F), one value when they match. Wind: direction it blows from and sustained speed. Signal names a hazard that meets the briefing’s attention rule in that hour. Lightning is forecast potential, not detected lightning; low is not zero. “No data” means no forecast for that hour, not zero.${gap && !(LD && LD.L.gaps.partial) ? ` ${esc(gap)}` : ''}</p>
       <p class="pv-src">Data: Open-Meteo (CC BY 4.0), National Weather Service, NOAA. Model guidance only, not an official forecast or warning.${area ? ' City-area forecast, not site-specific.' : ''}</p>
       ${foot(2)}</section>`;
     return p1 + p2;
@@ -436,7 +522,7 @@
     host.dataset.fit = result.join(' '); host.dataset.fitPx = `${heights.join(' ')} of ${Math.round(PAGE_PX)}`; // the measured page heights, for checks
     return result;
   }
-  const api={anchored,date,dateSpan,hourWindow,windowText,headline,coverage,eventFeeds,sourceHtml,rainAmount,nwsPrint,focusOf,clockSpan,scheduleHtml,phaseWords,planLines,phaseCellText,attention,attentionText,attentionHtml,attentionList,pageHours,printMarkup,fitPrint};
+  const api={rounds,roundsText,anchored,date,dateSpan,hourWindow,windowText,headline,coverage,eventFeeds,sourceHtml,rainAmount,nwsPrint,focusOf,clockSpan,phaseWords,planLines,phaseCellText,attention,attentionText,attentionHtml,attentionList,watchLines,pageHours,printMarkup,fitPrint};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   root.EventBriefingUI=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

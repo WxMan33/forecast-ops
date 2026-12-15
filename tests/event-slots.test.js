@@ -125,17 +125,17 @@ check("overnight slot: 9 PM to 3 AM is one window across midnight", () => {
   assert.equal(b.spans.length, 1); assert.equal(b.custom, true);
   assert.equal(S.readiness(b, ctx).line, "The Night market covered");
 });
-check("why this is flagged: totals over gaps name the slot hours they cover", () => {
+check("slot notes: totals over gaps name the slot hours they cover", () => {
   const { b, V, ctx } = run(wedding), A2 = U.attention({ b, V, S, thr: { gust: 25 } });
   const o = { b, A: A2, R: S.readiness(b, ctx), S, V, ctx, feeds: { used: ["GFS", "ECMWF IFS", "NBM"], missing: [] }, alerts: [], alertsAvailable: true, tz, now: ctx.now, limit: 25, names: {} };
-  const LM = L.model(o), W = L.why(o, LM), spread = W.rows.find((r) => r[0] === "Model spread")[1];
+  const LM = L.model(o), spread = L.slotNotes(o);
   assert.match(spread, /Totals cover your slots: 1–3 PM, 4–4:30 PM, 5–10 PM; rain that falls between them is not counted\./);
   assert.ok(A2.hours.filter((x) => x.rain.signal).every((x) => C.event.covers(b.spans, x.ms, "end")), "no attention hour in a gap");
   assert.match(L.leadHtml(LM, { tz, lat: 39, lon: -84 }), /Vendor setup through Reception/);
 });
 const leadOf = (ev, ctx) => { const { b, V } = run(ev, ctx), A2 = U.attention({ b, V, S, thr: { gust: 25 } });
   const o = { b, A: A2, R: S.readiness(b, ctx), S, V, ctx, feeds: { used: ["GFS", "ECMWF IFS", "NBM"], missing: [] }, alerts: [], alertsAvailable: true, tz, now: ctx.now, limit: 25, names: {} };
-  const LM = L.model(o); return { b, V, A2, LM, W: L.why(o, LM), head: U.headline(b, S.decision(b).text) }; };
+  const LM = L.model(o); return { b, V, A2, LM, W: L.slotNotes(o), head: U.headline(b, S.decision(b).text) }; };
 check("owner case 1: rain during the Outdoor ceremony (4–5 PM, labelled 5 PM): headline, lead, plan lines and Why name that slot", () => {
   const ctx = data(at("06:00"), (hr) => hr === 17), r = leadOf(wedding, ctx);
   assert.equal(r.b.top.key, "rain"); assert.deepEqual(r.b.top.phases, ["Outdoor ceremony"]);
@@ -144,7 +144,7 @@ check("owner case 1: rain during the Outdoor ceremony (4–5 PM, labelled 5 PM):
   assert.match(L.leadHtml(r.LM, { tz, lat: 39, lon: -84 }), /Thu|Sat/); assert.match(L.leadHtml(r.LM, { tz, lat: 39, lon: -84 }), /4–5 PM<\/b>, <span class="ev-ph">Outdoor ceremony 4–4:30 PM<\/span>/);
   const lines = U.planLines(r.A2, r.b, { state: "ok", base: "Low" }, tz, (v) => `${Math.round(v)}%`).map((x) => x.text).join(" ");
   assert.match(lines, /the Outdoor ceremony/); assert.doesNotMatch(lines, /Vendor setup|Reception/);
-  assert.match(r.W.rows.find((x) => x[0] === "Model spread")[1], /Hourly data: 4–5 PM counted with the Outdoor ceremony; the forecast can’t separate parts of an hour\./);
+  assert.match(r.W, /Hourly data: 4–5 PM counted with the Outdoor ceremony; the forecast can’t separate parts of an hour\./);
   assert.ok(Math.abs(r.V.totals.qpf - 0.05) < 1e-9);
 });
 check("owner case 2: rain only 3–4 PM (labelled 4 PM), between Vendor setup and the ceremony: shown, marked, never counted", () => {
@@ -155,7 +155,7 @@ check("owner case 2: rain only 3–4 PM (labelled 4 PM), between Vendor setup an
   assert.match(r.V.detail(i), /Rain, rain chance and gusts: 3–4 PM \(the hour ending 4 PM\), between slots: not in the event totals\. Temperature and wind: at 4 PM, Outdoor ceremony\./);
   assert.ok(r.A2.hours.every((x) => !x.rain.signal), "not in the attention tracks"); assert.equal(r.A2.items.length, 0);
   assert.ok(r.V.rows.filter((x) => /^hz-/.test(x.key)).every((x) => x.cells[i].state !== "concern"), "no concern cell for the hazard timeline");
-  assert.match(r.W.rows.find((x) => x[0] === "Model spread")[1], /Totals cover your slots: 1–3 PM, 4–4:30 PM, 5–10 PM; rain that falls between them is not counted\./);
+  assert.match(r.W, /Totals cover your slots: 1–3 PM, 4–4:30 PM, 5–10 PM; rain that falls between them is not counted\./);
 });
 check("daylight notes name the slot", () => {
   const Dl = D.compute({ A, C, windows: C.event.windows(reception), lat: loc.lat, lon: loc.lon, tz });
