@@ -68,18 +68,18 @@ const windowsOf = (p) => p.evaluate(() => { const C = window.Ops.Core, q = new U
         await q.click('#shareHourly'); const hu = await q.evaluate(() => navigator.clipboard.readText()); await q.close();
         const r2 = await browserCtx(browser, device), h = await r2.ctx.newPage(); h.on('pageerror', (e) => r2.errors.push(e.message));
         await h.goto(hu); await h.waitForFunction(() => document.querySelector('#evCharts .evc-card'), null, { timeout: 20000 }); await h.waitForTimeout(1500);
-        const hv = await h.evaluate(() => ({ open: document.getElementById('secHourly').open, top: Math.round(document.getElementById('secHourly').getBoundingClientRect().top), saved: localStorage.getItem('beta_events_v2') }));
-        check(/#hourly$/.test(hu) && hv.open && hv.top < 200 && !hv.saved && !r2.errors.length, `${dev} recipient: the hourly display link opens straight to Hour by hour in a clean browser (${hv.top}px from the top)`);
+        const hv = await h.evaluate(() => ({ shown: (() => { const d = document.getElementById('secHourly'); return !d.hidden && d.getBoundingClientRect().height > 0 && !!document.querySelector('#evGrid table'); })(), scrolled: Math.round(scrollY), top: Math.round(document.getElementById('secHourly').getBoundingClientRect().top), saved: localStorage.getItem('beta_events_v2') }));
+        check(/#hourly$/.test(hu) && hv.shown && hv.scrolled > 0 && hv.top >= -2 && hv.top < 200 && !hv.saved && !r2.errors.length, `${dev} recipient: the hourly display link opens straight to Hour by hour in a clean browser (the always-visible section with its table, scrolled ${hv.scrolled}px down, ${hv.top}px from the top)`);
         await h.screenshot({ path: path.join(out, `share-hourly-recipient-${dev}.png`) }); await r2.ctx.close(); }
       check(!errors.length, `${dev} sender: no script errors ${errors.join('; ')}`); await ctx.close();
       /* 3. the recipient: a separate, clean browser with nothing saved and no sign-in */
       for (const [kind, url] of [['event link', eventUrl], ['hourly display link', hourlyUrl]]) {
         const r = await browserCtx(browser, device), q = await r.ctx.newPage(); q.on('pageerror', (e) => r.errors.push(e.message));
         await q.goto(url); await q.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 20000 }); await q.waitForTimeout(kind === 'hourly display link' ? 1500 : 400);
-        const g = await q.evaluate(() => ({ name: document.getElementById('evName').innerText, saved: localStorage.getItem('beta_events_v2'), open: document.getElementById('secHourly').open, top: Math.round(document.getElementById('secHourly').getBoundingClientRect().top), missing: document.body.dataset.missing }));
+        const g = await q.evaluate(() => ({ name: document.getElementById('evName').innerText, saved: localStorage.getItem('beta_events_v2'), scrolled: Math.round(scrollY), table: !!document.querySelector('#evGrid table'), top: Math.round(document.getElementById('secHourly').getBoundingClientRect().top), missing: document.body.dataset.missing }));
         const got = await windowsOf(q);
         check(g.name === SAVED.name && !g.saved && !g.missing && JSON.stringify(got) === JSON.stringify(sender), `${dev} recipient, ${kind}: same event and exact times, including the second 1:30 AM on the fall-back night, with nothing saved there`);
-        if (kind === 'hourly display link') check(!g.open, `${dev} recipient, hourly display link for an event a year out: the pending briefing (no hourly forecast yet)`);
+        if (kind === 'hourly display link') check(g.scrolled === 0 && !g.table, `${dev} recipient, hourly display link for an event a year out: the pending briefing at the top, no jump to an empty Hour by hour (scrolled ${g.scrolled}px, table ${g.table})`);
         if (kind === 'event link') await q.screenshot({ path: path.join(out, `share-recipient-${dev}.png`) });
         check(!r.errors.length, `${dev} recipient ${kind}: no script errors ${r.errors.join('; ')}`); await r.ctx.close();
       }

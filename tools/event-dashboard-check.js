@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-/* Offline check of the Event Manager dashboard layout: briefing → timeline → details.
+/* Offline check of the Event Manager dashboard layout: briefing → by part of the event → hour by hour → one collapsed
+   "Details for meteorologists" group.
    Design case: tests/fixtures/event-orlando-data.js (synthetic Orlando match), plus a quiet match, a partly covered
    match, and the existing Cincinnati overnight and missing-hour fixtures. Real engines and page; data is synthetic.
    Usage: node tools/event-dashboard-check.js [screenshot-dir] */
@@ -52,21 +53,26 @@ const firstScreen = (p) => p.evaluate(() => { const vh = innerHeight, dd = [...d
       const keysText = await p.locator('#keys').innerText();
       check(/Rain chance/.test(keysText) && /Lightning potential\s*(Low|Moderate|High|Unavailable|Not available yet)/.test(keysText) && /Next check/.test(keysText), `${L} callout labels read in sentence case as rendered (the live preview check matches this text)`);
       check(row(f, 'Next check').length > 0, `${L} next check with its reason: ${row(f, 'Next check')}`);
-      /* the event schedule: each part once with its times, in plain text; no weather bars, legend, badges or hour card */
-      const sch = await p.evaluate(() => ({ items: [...document.querySelectorAll('#secTimeline .ev-schedule li')].map((li) => li.innerText.replace(/\s+/g, ' ')),
-        strips: document.querySelectorAll('#briefView .sch-bar, #briefView .sch-visual').length, weather: document.querySelectorAll('#secTimeline .at, #secTimeline .at-key, #secTimeline .sch-number, #hourReadout').length,
+      /* the event schedule ("By part of the event"): one card per part with its times, in plain text; no separate time-only
+         strip, and no weather bars, legend, badges or hour card */
+      const sch = await p.evaluate(() => ({ items: [...document.querySelectorAll('#phases .bx-phase .nm')].map((nm) => { const c = nm.cloneNode(true); c.querySelectorAll('.ev-dl-tag').forEach((t) => t.remove()); return c.textContent.replace(/\s+/g, ' ').trim().replace(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun), /g, '$1 '); }), /* Chromium builds differ on "Tue, 1 PM" vs "Tue 1 PM" for a whole hour: compare without that comma */ /* each part's daylight tag is checked in the daylight and slots checks */
+        strips: document.querySelectorAll('#briefView .sch-bar, #briefView .sch-visual, #briefView .ev-schedule, #schedule').length, cards: document.querySelectorAll('#secTimeline #phases .bx-phase').length, weather: document.querySelectorAll('#secTimeline .at, #secTimeline .at-key, #secTimeline .sch-number, #hourReadout').length,
         height: document.getElementById('secTimeline').getBoundingClientRect().height }));
-      check(sch.items.length === 4 && /^Setup 1–5 PM$/.test(sch.items[0]) && /^Gates 5–7:30 PM$/.test(sch.items[1]) && /^Event 7:30–9:30 PM$/.test(sch.items[2]) && /^Teardown 9:30–11:30 PM$/.test(sch.items[3]), `${L} event schedule shows each part once with local times (${sch.items.join(' | ')})`);
-      check(sch.strips === 1 && sch.weather === 0, `${L} one schedule, with no weather bars, legend, numbered badges or selected-hour card`);
-      /* hourly values are one tap away */
-      await p.locator('#hourlyLink').click(); await p.waitForTimeout(700);
-      const h = await p.evaluate(() => { const d = document.getElementById('secHourly'), r = d.getBoundingClientRect(); return { open: d.open, top: Math.round(r.top), vh: innerHeight, charts: document.querySelectorAll('#evCharts .evc-card').length }; });
-      check(h.open && h.top >= -2 && h.top < h.vh / 2 && h.charts === 4, `${L} "View hourly forecast" opens the hourly section and brings it to the top (${JSON.stringify(h)})`);
+      /* the fixture's event is tomorrow by the real clock, so the weekday tag (when shown) is whatever day that is */
+      check(sch.items.length === 4 && /^Setup (?:Mon |Tue |Wed |Thu |Fri |Sat |Sun )?1 PM – 5 PM$/.test(sch.items[0]) && /^Gates (?:Mon |Tue |Wed |Thu |Fri |Sat |Sun )?5 PM – 7:30 PM$/.test(sch.items[1]) && /^Event (?:Mon |Tue |Wed |Thu |Fri |Sat |Sun )?7:30 PM – 9:30 PM$/.test(sch.items[2]) && /^Teardown (?:Mon |Tue |Wed |Thu |Fri |Sat |Sun )?9:30 PM – 11:30 PM$/.test(sch.items[3]), `${L} event schedule shows each part once with local times (${sch.items.join(' | ')})`);
+      check(sch.strips === 0 && sch.cards === 4 && sch.weather === 0, `${L} one schedule (the part cards, no time-only strip), with no weather bars, legend, numbered badges or selected-hour card`);
+      /* hourly values are always visible: "Hour by hour" is a plain section holding the data table, not an expander */
+      const h = await p.evaluate(() => { const d = document.getElementById('secHourly'), g = document.getElementById('evGrid'); return { tag: d.tagName, visible: d.getBoundingClientRect().height > 0 && g.getBoundingClientRect().height > 0, grid: d.contains(g), heading: document.getElementById('secHourlyH').textContent.trim(), nested: d.querySelectorAll('details').length, gone: ['hourlyLink', 'hourlyTable', 'secPhases', 'leadAfter', 'tvExport', 'hourlyCopy'].filter((id) => document.getElementById(id)) }; });
+      check(h.tag === 'SECTION' && h.visible && h.grid && h.heading === 'Hour by hour' && h.nested === 0 && h.gone.length === 0, `${L} "Hour by hour" is always visible with the hourly table directly in it; the old hourly link and nested expanders are gone (${JSON.stringify(h)})`);
+      /* everything for meteorologists is one collapsed group of plain sections (no nested group expanders; small disclosures
+         inside a section's content, such as the source detail toggles, are not groups) */
+      const groups = await p.evaluate(() => { const d = document.getElementById('secDetails'); return { open: d.open, nested: [...d.querySelectorAll(':scope > details, details.ev-group, details.ev-details')].concat(['evDash', 'evCharts', 'nwsEv', 'secChecks', 'detail', 'secMap'].map((id) => document.getElementById(id)).filter((x) => x && x.closest('details') !== d)).map((x) => x.id || x.className), heads: [...d.querySelectorAll('.ev-met-sec > h3')].map((x) => x.firstChild.textContent.trim()) }; });
+      check(!groups.open && groups.nested.length === 0 && groups.heads.length >= 6, `${L} details for meteorologists are one group, closed by default, with no nested expanders: ${groups.heads.join(' · ')}${groups.open ? ' (open)' : ''}${groups.nested.length ? ' nested: ' + groups.nested.join(', ') : ''}`);
+      check(await p.evaluate(() => ['evDash', 'evCharts', 'nwsEv', 'secChecks', 'detail', 'secMap'].every((id) => document.getElementById('secDetails').contains(document.getElementById(id)))), `${L} dashboard, charts, NWS wording, check-ins, sources and radar all sit in "Details for meteorologists"`);
+      await p.locator('#secDetails > summary').click(); await p.waitForTimeout(300);
+      check(await p.locator('#evCharts .evc-card').count() === 4, `${L} opening "Details for meteorologists" shows the four hourly charts`);
       await p.locator('#evCharts [data-variable=pop] [data-hour]').nth(2).click(); await p.waitForTimeout(150);
-      const a = { sel: +(await p.evaluate(() => document.body.dataset.selected)) };
-      await p.locator('#secHourly > summary').click();
-      const groups = await p.evaluate(() => [...document.querySelectorAll('#secDetails details.ev-group')].map((d) => `${d.querySelector('summary b').textContent}${d.open ? ' (open)' : ''}`));
-      check(groups.length >= 4 && groups.every((x) => !/open/.test(x)), `${L} details grouped and closed by default: ${groups.join(' · ')}`);
+      await p.evaluate(() => { document.getElementById('secDetails').open = false; });
     }
     await p.evaluate(() => scrollTo(0, 0));
     await p.screenshot({ path: path.join(out, `orlando-${dev}-${theme}.png`) });
@@ -94,9 +100,9 @@ const firstScreen = (p) => p.evaluate(() => { const vh = innerHeight, dd = [...d
     check(!f.hscroll, `${L} no sideways page scroll`);
     if (name === 'orlando quiet') check(/No weather concern/.test(f.decision) && /below your 25 mph/i.test(row(f, 'Gusts')) && !(await p.locator('#keys dd[data-tier]').count()), `${L} quiet: no concern, nothing highlighted (${f.decision})`);
     if (name === 'orlando partly covered') check(/partly covered|pending/i.test(await p.locator('#coverage').innerText()), `${L} partial coverage is stated next to the decision: ${(await p.locator('#coverage').innerText()).replace(/\s+/g, ' ').slice(0, 120)}`);
-    if (name === 'cincinnati missing hour') { await p.locator('#hourlyLink').click(); await p.waitForTimeout(300); await p.locator('#evCharts [data-variable=pop] [data-hour="' + Date.parse('2026-11-12T19:00Z') + '"]').click();
-      const v = await p.locator('#evCharts [data-value=pop]').innerText(); check(v === 'No data', `${L} a missing hour stays missing ("No data", never 0%) one tap away in the hourly forecast`); }
-    if (name === 'cincinnati overnight') { const items = await p.evaluate(() => [...document.querySelectorAll('#secTimeline .ev-schedule li')].map((li) => li.innerText.replace(/\s+/g, ' ')));
+    if (name === 'cincinnati missing hour') { await p.evaluate(() => { document.getElementById('secDetails').open = true; }); await p.waitForTimeout(300); await p.locator('#evCharts [data-variable=pop] [data-hour="' + Date.parse('2026-11-12T19:00Z') + '"]').click();
+      const v = await p.locator('#evCharts [data-value=pop]').innerText(); check(v === 'No data', `${L} a missing hour stays missing ("No data", never 0%) in the hourly charts`); }
+    if (name === 'cincinnati overnight') { const items = await p.evaluate(() => [...document.querySelectorAll('#secTimeline #phases .bx-phase .nm')].map((nm) => nm.innerText.replace(/\s+/g, ' ')));
       check(items.length === 4 && items.some((x) => /Fri/.test(x)), `${L} an overnight schedule names the next day where a part ends after midnight (${items.join(' | ')})`); }
     await p.evaluate(() => scrollTo(0, 0)); await p.screenshot({ path: path.join(out, `${name.replace(/\s+/g, '-')}-${dev}.png`) });
     check(errors.length === 0, `${L} no script errors ${errors.join('; ')}`);

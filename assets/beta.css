@@ -279,7 +279,7 @@ body.bx * { font-variant-numeric: tabular-nums; }
 .bx-remind .opts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
 .bx-phase.pending { padding: 10px 12px; }
 .bx-phase.pending .tp, .bx-phase.pending .mt { display: none; }
-body[data-readiness="pending"] #secPhases, body[data-readiness="pending"] #secNws, body[data-readiness="pending"] #secChanges,
+body[data-readiness="pending"] #secPhases,
 body[data-readiness="pending"] #secChecks, body[data-readiness="pending"] #secMap, body[data-readiness="pending"] #secHourly { display: none; }
 
 /* Upcoming events and saved venues */
@@ -691,7 +691,6 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .event-planner details.ev-group[open] { padding-bottom: 14px; }
 .event-planner .ev-open { padding: 14px 0 4px; }
 .event-planner .ev-open > h2 { font-size: 16px; margin-bottom: 8px; }
-#secChanges h3 { font-size: 14px; margin: 16px 0 6px; }
 @media print { .ev-readout, .at-hitlayer { display: none !important; } }
 .ev-sample-banner { margin: 10px 0 0; padding: 6px 10px; border: 1px dashed var(--muted); border-radius: 6px; font-size: 12.5px; font-weight: 600; color: var(--text); text-align: center; }
 /* on an event page the sample label shares the "‹ Upcoming events" row, so it costs the first screen almost no height */
@@ -712,6 +711,35 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .ev-sched { padding-top: 16px; }
 .ev-sched-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; margin-bottom: 8px; }
 .ev-sched-h h2 { margin: 0 !important; }
+/* the screen: one by-part section and the hourly table on the page; forecaster material in one collapsed section */
+.event-planner .ev-hours { margin-top: 22px; }
+/* By part of the event: one compact row of parts (two by two on a phone), each with its time and weather */
+.event-planner .ev-sched .bx-phases { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); border: 1px solid var(--bx-rule); border-radius: 8px; overflow: hidden; margin-top: 8px; }
+/* the planner's own limits on a part card (EventPlanner): one small chip, plain words */
+.ev-limchip { display: table; justify-self: start; margin: 0 0 2px; padding: 1px 7px; border: 1px solid var(--prepare, #b45309); border-radius: 6px; font-size: 12px; font-weight: 600; line-height: 1.5; color: var(--fg, inherit); }
+.ev-limits-f a { color: inherit; }
+.event-planner .ev-sched .bx-phase { grid-template-columns: minmax(0, 1fr) auto; align-content: start; padding: 10px 12px; gap: 4px 8px; border-top: 0; border-left: 1px solid var(--bx-rule); }
+.event-planner .ev-sched .bx-phase:first-child { border-left: 0; }
+.event-planner .ev-sched .bx-phase .nm { font-size: 15px; }
+.event-planner .ev-sched .bx-phase .tp { font-size: 18px; }
+.event-planner .ev-sched .bx-phase .mt { display: grid; gap: 2px; font-size: 12.5px; min-width: 0; }
+.event-planner .ev-sched .bx-phase .mt > span, .event-planner .ev-sched .bx-phase .mt > span:first-child { flex: none; min-width: 0; overflow-wrap: anywhere; }
+.event-planner .ev-sched .bx-phase > div { min-width: 0; }
+.event-planner .ev-sched .bx-phase .mt [data-peak] { font-size: 14px; }
+@media (max-width: 560px) {
+  .event-planner .ev-sched .bx-phases { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .event-planner .ev-sched .bx-phase:nth-child(odd) { border-left: 0; }
+  .event-planner .ev-sched .bx-phase:nth-child(n+3) { border-top: 1px solid var(--bx-rule); }
+}
+.event-planner details.ev-met { margin-top: 26px; border-top: 1px solid var(--bx-rule); }
+.event-planner details.ev-met > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 14px 0; cursor: pointer; list-style: none; text-transform: none; letter-spacing: 0; font-size: 16px !important; color: var(--ink, inherit); }
+.event-planner details.ev-met > summary::-webkit-details-marker { display: none; }
+.event-planner details.ev-met > summary::before { content: "›"; display: inline-block; width: 12px; color: var(--muted); transition: transform .15s; }
+.event-planner details.ev-met[open] > summary::before { transform: rotate(90deg); }
+.event-planner details.ev-met > summary .bx-note { font-size: 12.5px; }
+.event-planner .ev-met-sec { padding: 10px 0 14px; border-top: 1px solid var(--bx-rule); }
+.event-planner .ev-met-sec > h3 { font-size: 15px; margin: 0 0 8px; }
+.event-planner .ev-met-sec > h3 .bx-note { font-weight: 400; font-size: 12.5px; margin-left: 6px; }
 .ev-hourly-link { font-size: 14px; font-weight: 600; white-space: nowrap; }
 .event-planner .ev-schedule { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--bx-rule); border-radius: 8px; overflow: hidden; }
 .event-planner .ev-schedule li { padding: 8px 12px; min-width: 0; }
@@ -947,6 +975,22 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .ev-dl-line .ev-dl-date { font-weight: 700; }
 .ev-dl-line .ev-dl-zone { color: var(--muted); }
 .ev-dl-line .ev-dl-seg { white-space: nowrap; }
+/* Event Manager cleanup: the site overview's venue time zone, the schedule's per-part daylight tags, the sun markers over
+   the hourly charts, the official NWS forecast inside the summary, and the hourly key shown plainly */
+.event-planner .ev-zone { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.event-planner .ev-zone .ev-zone-short { display: none; }
+@media (max-width: 600px) { .event-planner .ev-zone .ev-zone-long { display: none; } .event-planner .ev-zone .ev-zone-short { display: inline; } }
+.ev-schedule .ev-dl-tag { display: block; margin-top: 3px; font-size: 12.5px; font-style: normal; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
+.ev-schedule .ev-dl-tag::before { content: "☀ "; font-weight: 400; }
+/* the marks line wraps between its parts on a phone; "(in the 5 PM column, 5–6 PM)" stays together */
+.ev-dl-marks .ev-dl-seg { white-space: normal; }
+.ev-dl-marks .ev-dl-col { white-space: nowrap; }
+.ev-dl-marks .ev-dl-kick { font-size: 11px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
+.evc-sun line { stroke: var(--text); stroke-width: 1.4; stroke-dasharray: 4 3; }
+.evc-sun text { font: 700 12px var(--bx-font); fill: var(--text); paint-order: stroke; stroke: var(--bg, #fff); stroke-width: 3px; stroke-linejoin: round; }
+.ev-nws { margin-top: 8px; }
+.ev-nws .bx-thunder { margin-top: 0; }
+.ev-legend { margin-top: 10px; }
 
 
 /* printable briefing: threats first, readable columns, marked concern hours */
@@ -1055,25 +1099,16 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .ev-lead-watch { margin: 3px 0 0; font-size: 14px; line-height: 1.35; }
 .ev-lead-imp { color: var(--text); }
 .ev-lead-urgent { margin-top: 8px; }
-.ev-lead-urgent .bx-alert, .ev-officialbox .bx-alert { margin-bottom: 6px; flex-wrap: wrap; }
-.event-planner .ev-lead-urgent .bx-alert::before, .event-planner .ev-officialbox .bx-alert::before { content: none; }
+.ev-lead-urgent .bx-alert { margin-bottom: 6px; flex-wrap: wrap; }
+.event-planner .ev-lead-urgent .bx-alert::before { content: none; }
+/* the banner: warnings in the action colour; watches and advisories quieter, still bordered */
+.event-planner .ev-wwa-watch { border-color: var(--watch, #b7791f); background: color-mix(in srgb, var(--watch, #b7791f) 12%, var(--bg)); }
+.event-planner .ev-wwa-advisory { border-color: var(--muted); background: color-mix(in srgb, var(--muted) 10%, var(--bg)); }
+.ev-alerts-status { margin: 8px 0; }
 .ev-lead-gap { margin: 6px 0 0; font-size: 13.5px; line-height: 1.35; }
-.ev-lead-change { margin: 12px 0 0; font-size: 14px; }
-.ev-lead-change ul { margin: 3px 0 0; padding-left: 18px; }
-.ev-lead-change li { margin: 2px 0; line-height: 1.35; }
+.ev-lead-timing { margin: 10px 0 0; font-size: 14px; line-height: 1.35; }
 .ev-evidence { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0 0; font-size: 14px; }
 .ev-evnote { margin: 4px 0 0; }
-.ev-why { margin: 10px 0 0; border: 1px solid var(--bx-rule); border-radius: 8px; padding: 0 12px; }
-.ev-why > summary { cursor: pointer; padding: 10px 0; font-weight: 700; font-size: 14.5px; min-height: 24px; }
-.ev-why[open] > summary { border-bottom: 1px solid var(--bx-rule); }
-.ev-why-list { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 6px 12px; margin: 10px 0; font-size: 13.5px; line-height: 1.4; }
-.ev-why-list dt { font-weight: 700; color: var(--muted); }
-.ev-why-list dd { margin: 0; overflow-wrap: anywhere; }
-@media (max-width: 600px) { .ev-why-list { grid-template-columns: minmax(0, 1fr); gap: 2px; } .ev-why-list dd { margin-bottom: 8px; } }
-.ev-officialbox { margin-top: 14px; }
-.ev-official-none { display: flex; gap: 8px; align-items: baseline; margin: 0; padding: 8px 10px; border: 1px solid var(--bx-rule); border-radius: 8px; font-size: 13.5px; line-height: 1.4; }
-.ev-official-none .ev-kind { background: none; color: var(--muted); border-color: var(--muted); }
-.ev-officialbox .bx-alert-off .ev-kind { margin-right: 4px; }
 .ev-gap .ev-kind { margin-right: 6px; }
 .ev-threats-scope { margin: 2px 0 6px; }
 @media print {
@@ -1084,8 +1119,6 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
   .pv .pv-alerts-none { border-width: 1pt; padding: 3pt 8pt; font-size: 10pt; }
   .pv .pv-alerts-none b { text-transform: none; letter-spacing: 0; font-size: 10pt; }
   .pv .pv-takeaway-lead ~ .pv-alerts { margin-top: 4pt; }
-  .pv .pv-why { margin: 6pt 0 0; padding: 3pt 7pt; border: .75pt dashed #555; font-size: 8pt; line-height: 1.25; color: #222; }
-  .pv .pv-why > b { font-size: 8pt; text-transform: uppercase; letter-spacing: .5pt; }
 }
 /* phone: the lead (headline, timing, implication) and the callouts share the first screen */
 @media (max-width: 600px) {
@@ -1285,8 +1318,6 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
   .pv .pv-p1 .pv-takeaway-lead:has(.pv-lead[data-kind="forecast"]) { border-left: 2.5pt solid var(--ed-hazard); background: none !important; print-color-adjust: exact; padding: 1pt 0 1pt 10pt; }
   .pv .pv-lead .pv-kind { border: 0; padding: 0; font-size: 7.5pt; letter-spacing: .5pt; text-transform: uppercase; color: var(--ed-muted); }
   .pv .pv-lead[data-kind="forecast"] .pv-kind { color: var(--ed-hazard); }
-  .pv .pv-why { border: 0; border-top: .75pt solid var(--ed-rule); padding: 4pt 0 0; font-size: 8pt; color: var(--ed-muted); }
-  .pv .pv-why > b { font-size: 7.5pt; text-transform: uppercase; letter-spacing: .5pt; color: var(--ed-ink); }
   /* page 2: readable labels, a neutral callout, units in one style */
   .pv .at-row > b small, .pv .at-key, .pv .at-axis, .pv :is(.pv-fit2, .pv-fit3) .at-axis, .pv .at-p2 span, .pv .at-uncertain i, .pv .at-n, .pv .at-badge { font-size: 7.5pt; }
   .pv .pv-watch { box-sizing: border-box; border: 0; border-left: .75pt solid var(--ed-ink); border-radius: 0; background: none; }
@@ -1297,4 +1328,58 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
   .pv .pv-footer-l { grid-column: 1; grid-row: 1; max-width: none; font-weight: 700; color: var(--ed-ink); }
   .pv .pv-footer > span:last-child { grid-column: 2; grid-row: 1; }
   .pv .pv-footer .pv-policy { grid-column: 1 / -1; grid-row: 2; text-align: left; font-size: 8pt; color: var(--ed-muted); }
+}
+/* printout page 2 (owner review 7600633763): a plain-text "When to watch" block instead of the shaded hourly bars, then
+   one titled hour-by-hour table with prominent column heads. Every cue is a word ("Watch", "No data"), so a grayscale
+   copy reads without a key; no text is set smaller to fit. */
+.pv-when2 { margin: 4px 0 8px; break-inside: avoid; }
+.pv-when2 .pv-wlist { margin: 2px 0 0; padding-left: 16px; font-size: 11pt; line-height: 1.35; }
+.pv-when2 .pv-wlist li { margin: 2px 0; }
+.pv-when2 .pv-amounts { margin: 4px 0 0; font-size: 10pt; }
+.pv-hours td .pv-cue { font-weight: 700; font-size: 8pt; letter-spacing: .02em; text-transform: uppercase; white-space: nowrap; }
+@media print {
+  .pv .pv-when2 { margin: 3pt 0 6pt; border-left: .75pt solid var(--ed-ink, #222); padding: 0 0 0 8pt; }
+  .pv .pv-when2 > .pv-section { margin: 0 0 2pt; }
+  .pv .pv-when2 .pv-wlist { font-size: 10.5pt; } .pv .pv-dense .pv-when2 .pv-wlist, .pv .pv-dense .pv-when2 .pv-amounts { font-size: 9.5pt; }
+  .pv .pv-table-h { margin: 6pt 0 2pt; }
+  .pv .pv-t.pv-hours th { font-size: 9pt; }
+  .pv .pv-nd { font-style: normal; }
+  .pv :is(.pv-fit2, .pv-fit3) .pv-when2 { margin: 2pt 0 4pt; } .pv .pv-fit3 .pv-when2 .pv-wlist li { margin: 0; }
+}
+/* the narrowest phones (up to 360 px): the header's first row (brand, Print, Feedback, reload, theme, Overview) stays on
+   one line, also with wider fallback fonts (DejaVu Sans, as on CI); every control keeps its 44 px tap target */
+@media (max-width: 360px) {
+  .event-planner .bx-head-in { gap: 3px; }
+  .event-planner .bx-head-in > .bx-btn { padding: 0 5px; font-size: 11.5px; }
+}
+
+/* ---------- Printout, two-page weather brief: page 1 key numbers and by-part table; page 2 compact hourly table ---------- */
+@media print {
+  .pv .pv-keyline { display: flex; flex-wrap: wrap; gap: 2pt 16pt; margin: 8pt 0 0; padding: 6pt 9pt; border: 1pt solid #111; font-size: 11pt; }
+  .pv .pv-planner { margin-top: 4pt; border-style: dashed; font-size: 10pt; display: block; }
+  .pv .pv-planner span { display: block; }
+  .pv .pv-p1 .pv-lead-when, .pv .pv-p1 .pv-lead-watch, .pv .pv-p1 .pv-lead-next { font-size: 11pt; margin: 3pt 0 0; color: #111; }
+  .pv .pv-p1 .pv-plan { font-size: 11pt; line-height: 1.35; }
+  .pv .pv-p1 .pv-plan li { margin-bottom: 3pt; }
+  .pv .pv-phs { font-size: 10.5pt; table-layout: fixed; width: 100%; }
+  .pv .pv-phs td { white-space: normal; overflow-wrap: anywhere; }
+  .pv .pv-phs th { font-size: 8.5pt; color: #111; border-bottom: 1pt solid #111; text-transform: none; letter-spacing: 0; white-space: nowrap; }
+  .pv .pv-phs td, .pv .pv-phs th { padding: 3.5pt 6pt; border-bottom: .5pt solid #ccc; vertical-align: top; }
+  .pv .pv-phs th:nth-child(1), .pv .pv-phs td:nth-child(1) { width: 19%; }
+  .pv .pv-phs th:nth-child(2), .pv .pv-phs td:nth-child(2) { width: 21%; }
+  .pv .pv-phs .pv-phs-t { white-space: nowrap; font-weight: 700; }
+  .pv .pv-hours2 { font-size: 9.5pt; table-layout: fixed; }
+  .pv .pv-hours2 th { font-size: 8pt; }
+  .pv .pv-hours2 td, .pv .pv-hours2 th { padding: 3pt 3.5pt; white-space: normal; overflow-wrap: anywhere; }
+  .pv .pv-hours2 td.pv-time { white-space: nowrap; }
+  .pv .pv-hours2 td[data-pop] { min-width: 0; }
+  .pv .pv-hours2 td small { font-size: 7.5pt; }
+  .pv .pv-dense .pv-hours2 td, .pv .pv-dense .pv-hours2 th { padding-top: 1.5pt; padding-bottom: 1.5pt; }
+  /* fit steps for the compact table: the gust note sits beside the value, the gust column takes width from Phase and Signal */
+  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours2 td small { display: inline; margin-left: 3pt; }
+  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours2.pv-gustnotes2 col:nth-child(2) { width: 17% !important; }
+  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours2.pv-gustnotes2 col:nth-child(3) { width: 8% !important; }
+  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours2.pv-gustnotes2:not(.pv-snowy) col:nth-child(8) { width: 18% !important; }
+  .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours2.pv-gustnotes2.pv-snowy col:nth-child(9) { width: 17% !important; }
+  .pv :is(.pv-fit2, .pv-fit3) .pv-hours2 td, .pv :is(.pv-fit2, .pv-fit3) .pv-hours2 th { padding-top: 1pt; padding-bottom: 1pt; line-height: 1.15; }
 }

@@ -53,7 +53,8 @@
   }
   const TYPE = { rain: { sym: "☂", cls: "rain" }, mix: { sym: "✱", cls: "mix" }, snow: { sym: "❄", cls: "snow" } };
 
-  function render(host, { view: V, selected, onSelect, gustLimit = 25, tz, nwsTypes = [], nwsThunder = [] }) {
+  /* sun: sunrises and sunsets inside these hours ([{ kind, ms, label }], EventDaylight.sunMarks), marked at their exact time */
+  function render(host, { view: V, selected, onSelect, gustLimit = 25, tz, nwsTypes = [], nwsThunder = [], sun = [] }) {
     let sel = selected, start = 0, width = 0, first = true;
     const rows = Object.fromEntries(V.rows.map((r) => [r.key, r]));
     const types = precipTypes(V.hrs, nwsTypes), tsum = typeSummary(types);
@@ -122,6 +123,14 @@
       /* flagged hours: a labelled bracket over those hours; red only for the highest level */
       runs(flags).forEach((r) => { const [tier, word] = r.key.split("|"), x0 = left + r.a * bw + 3, x1 = left + (r.b + 1) * bw - 3, label = `${s.hazardWord}: ${word}`;
         over += `<g class="evc-flag evc-flag-${tier === "action" ? "high" : "watch"}" data-flag="${esc(tier)}"><path d="M${x0},${top - 6} V${top - 12} H${x1} V${top - 6}"/><text x="${x0}" y="${top - 16}">${esc(x1 - x0 >= label.length * 6.8 ? label : word)}</text></g>`; });
+      /* sunrise and sunset at their exact venue-local time, labelled in the chart so it reads on a phone without hovering;
+         each is drawn in the column EventDaylight.sunMarks put it in (m.col, whose interval is [m.from, m.to)), on whichever
+         page shows that column, so a transition next to a page edge is neither dropped nor drawn in a neighbouring column. */
+      /* the label sits at the top of the plot, below the venue-limit label when that is up there too */
+      const sy = s.limit && s.limit <= hi && Math.abs(y(s.limit) - 6 - (top + 12)) < 18 ? y(s.limit) + 16 : top + 12;
+      sun.forEach((m) => { const j = fin(m.ms) && fin(m.from) ? ids.findIndex((i) => V.span[i] === m.col) : -1; if (j < 0) return;
+        const sx = left + (j + (m.ms - m.from) / H) * bw, end = sx > w - right - 120;
+        over += `<g class="evc-sun evc-sun-${m.kind === "rise" ? "rise" : "set"}" data-sun="${m.kind}" data-sun-at="${m.ms}"><line x1="${sx}" x2="${sx}" y1="${top}" y2="${base}"/><text x="${end ? sx - 4 : sx + 4}" y="${sy}" text-anchor="${end ? "end" : "start"}">${esc(`${m.kind === "rise" ? "☀↑" : "☀↓"} ${m.label}`)}</text></g>`; });
       /* the series */
       if (s.type === "tier") ids.forEach((i, j) => {
         const v = value(s, i), prob = thunderPct(i);
