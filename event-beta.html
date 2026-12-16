@@ -27,7 +27,7 @@
   });
 })();</script><!--/load-guard-->
 <link rel="stylesheet" href="assets/ops.css?v=c6f8c5e15b">
-<link rel="stylesheet" href="assets/beta.css?v=1d40077fed">
+<link rel="stylesheet" href="assets/beta.css?v=67da2120fb">
 <link rel="stylesheet" href="assets/event-threats.css?v=dda140049a">
 <link rel="stylesheet" href="assets/hourly-grid.css?v=01c4429e1e">
 <link rel="stylesheet" href="assets/forecast-support.css?v=52766a62f7">
@@ -69,14 +69,15 @@
   <p class="bx-cov-update" id="coverageUpdate" role="status" hidden></p><p class="ev-gap" id="gapFlag" role="status" hidden></p>
   <!-- By part of the event: each part's times with its weather, and the daylight line (one schedule, no duplicate strip) -->
   <section class="bx-sec ev-sched" id="secTimeline" aria-labelledby="secTimelineH"><div class="ev-sched-h"><h2 id="secTimelineH">By part of the event</h2></div><div id="daylight" class="ev-dl-wrap"></div><div class="bx-phases" id="phases"></div></section>
+  <!-- Hourly charts: the four charts on the page, right after the parts and before the table (hidden until the hourly forecast covers the event) -->
+  <section class="bx-sec ev-charts" id="evChartsSec" aria-labelledby="evChartsH" hidden><div class="ev-sched-h"><h2 id="evChartsH">Hourly charts</h2></div><p class="bx-note ev-shareto"><button type="button" class="bx-link" data-open-share="charts">Share a link or export these charts as a TV image (PNG)</button></p><div id="hourlyDaylight"></div><div id="evCharts"></div></section>
   <!-- Hour by hour: the hourly table itself, on the page (no chart, no expander) -->
   <section class="bx-sec ev-hours" id="secHourly" aria-labelledby="secHourlyH"><div class="ev-sched-h"><h2 id="secHourlyH">Hour by hour</h2><span class="bx-note" id="hourlyValid"></span></div><div id="evWinter" class="ev-winter" hidden></div><div id="evGrid" style="margin-top:6px"></div><div id="evGridLegend" class="ev-legend"></div></section>
   </section>
   <section class="bx-sec ev-threats" id="secThreats" aria-label="Official weather threats"><div class="ev-sched-h"><h2>Official weather threats</h2><span class="bx-note">official warnings, outlooks and airport weather for this venue and schedule</span></div><p class="bx-note ev-threats-scope" id="threatsScope">Official products only. An empty list here doesn’t mean no weather concern: the forecast concern is at the top of the briefing.</p><div id="threats"><p class="bx-note">Checking official weather threats…</p></div></section>
-  <!-- Details for meteorologists: one collapsed section, closed by default, for the forecaster material -->
-  <details class="ev-details ev-met" id="secDetails"><summary class="ev-details-h"><b>Details for meteorologists</b><span class="bx-note">charts, NWS wording, sources, check-ins, radar</span></summary>
+  <!-- More details: one collapsed section, closed by default, for the forecaster material -->
+  <details class="ev-details ev-met" id="secDetails"><summary class="ev-details-h"><b>More details</b><span class="bx-note">dashboard, NWS wording, sources, check-ins, radar</span></summary>
   <div class="ev-met-sec"><h3>Event dashboard</h3><div class="ev-dash" id="evDash" hidden></div></div>
-  <div class="ev-met-sec" id="evChartsSec"><h3>Hourly charts</h3><p class="bx-note ev-shareto"><button type="button" class="bx-link" data-open-share="charts">Share a link or export these charts as a TV image (PNG)</button></p><div id="hourlyDaylight"></div><div id="evCharts"></div></div>
   <div class="ev-met-sec"><h3>NWS thunderstorm wording</h3><div class="ev-nws" id="nwsEv" aria-label="NWS thunderstorm wording"></div><p class="bx-note ev-model" id="modelNext" data-model-update hidden></p></div>
   <div class="ev-met-sec" id="secChecks"><h3>Check-in schedule <span class="bx-note" id="checksNote"></span></h3><ol class="bx-checks" id="checks"></ol></div>
   <div class="ev-met-sec" id="detail"><h3>Sources and model details <span class="bx-note" id="sourcesNote"></span></h3><div id="alertsStatus" aria-label="Official alert check"></div><div id="sourceCoverage"></div><div class="bx-blendline" id="blendLine"></div><div id="detailBody"></div></div>
@@ -110,7 +111,7 @@
 <script src="assets/event-ops-handoff.js?v=fa83113129"></script>
 <script src="assets/event-hourly-charts.js?v=0aa5ae5849"></script>
 <script src="assets/event-outlook.js?v=b0a12c6400"></script>
-<script src="assets/event-tv-export.js?v=dc1ad9cfa2"></script>
+<script src="assets/event-tv-export.js?v=93a427bcba"></script>
 <script src="assets/almanac-core.js?v=061067ba0c"></script>
 <script src="assets/event-daylight.js?v=fe40ae531e"></script>
 <script src="assets/event-days.js?v=2aede295c4"></script>
@@ -125,7 +126,7 @@
 <script src="assets/threats-live.js?v=870a44dc05"></script>
 <script src="assets/event-threats.js?v=5581dc5806"></script>
 <script src="assets/event-ask.js?v=e0846cf451"></script>
-<script src="assets/beta-event.js?v=fd97154f6b"></script>
+<script src="assets/beta-event.js?v=1e24ecdb78"></script>
 <script src="assets/table-pages.js?v=5852a434bf"></script>
 </body>
 </html>

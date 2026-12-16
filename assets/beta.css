@@ -283,7 +283,7 @@ body.bx * { font-variant-numeric: tabular-nums; }
 .bx-phase.pending { padding: 10px 12px; }
 .bx-phase.pending .tp, .bx-phase.pending .mt { display: none; }
 body[data-readiness="pending"] #secPhases,
-body[data-readiness="pending"] #secChecks, body[data-readiness="pending"] #secMap, body[data-readiness="pending"] #secHourly { display: none; }
+body[data-readiness="pending"] #secChecks, body[data-readiness="pending"] #secMap, body[data-readiness="pending"] #secHourly, body[data-readiness="pending"] #evChartsSec { display: none; }
 
 /* Upcoming events and saved venues */
 .up-nav { margin: 0 0 10px; font-size: 13.5px; }

@@ -90,7 +90,7 @@
     $("coverage").className = "bx-pending ev-missing"; $("coverage").hidden = false;
     $("coverage").innerHTML = `<p>Saved events live only in the browser where they were saved, so this address doesn't open them anywhere else.</p>
       <p class="bx-note">Ask the person who sent it for the <b>Share</b> link (Share → Copy event link), which opens the event on any device, or import their workspace file under <a href="#upcoming">Upcoming events</a> → Workspace → Import workspace.</p>`;
-    $("secTimeline").hidden = true; $("secDetails") && ($("secDetails").hidden = true);
+    $("secTimeline").hidden = true; $("evChartsSec").hidden = true; $("secDetails") && ($("secDetails").hidden = true);
   }
   window.addEventListener("hashchange", view);
   if (isSample()) U.track("sample_opened");
@@ -117,7 +117,7 @@
     lastRes = null; lastView = null;
     if (chartController) { chartController.destroy(); chartController = null; }
     if (dashController) { dashController.destroy(); dashController = null; } $("evDash").hidden = true;
-    lastHourly = null; ["shareImage"].forEach((id) => { $(id).disabled = true; $(id).title = "Available once the hourly forecast covers this event"; });
+    lastHourly = null; ["shareImage"].forEach((id) => { $(id).disabled = true; $(id).title = "Available once the hourly forecast covers this event"; }); $("evChartsSec").hidden = true; // no charts without an hourly forecast
     if ($("map")._dispose) $("map")._dispose();
     ["alertsStatus", "leadUrgent", "leadBody", "evDash", "evCharts", "evGrid", "evGridLegend", "nwsEv", "blendLine", "hourlyValid", "map", "printView"].forEach((id) => { const el = $(id); if (el) el.innerHTML = ""; }); $("leadUrgent").hidden = true;
     head.setUpdated(null); $("backupNote").hidden = true; $("backupNote").textContent = "";
@@ -607,11 +607,9 @@
     $("evDash").hidden = false;
     dashController = window.EventHourlyCharts.dashboard($("evDash"), { view: V, tz: ev.tz, gustLimit: ev.gust || 25, selected: sel0, gapText: lastLead && lastLead.L.gaps.incomplete, schedule: C.event.hasSlots(ev) ? window.EventHourlyCharts.glanceSchedule(C.event.windows(ev)) : null,
       onSelect: (ms) => { if (bus) bus.set(ms, "dashboard"); }, onOpenHourly: () => jumpHourly() });
-    lastHourly = { V, nwsTypes, sun }; ["shareImage"].forEach((id) => { $(id).disabled = false; $(id).title = "Save a 1920 × 1080 image of these hours for a TV display"; });
-    /* a display link opens straight to the hourly table (…#hourly) or to the four charts (…#charts, which opens
-       "Details for meteorologists" for them) */
+    lastHourly = { V, nwsTypes, sun }; ["shareImage"].forEach((id) => { $(id).disabled = false; $(id).title = "Save a 1920 × 1080 image of these hours for a TV display"; }); $("evChartsSec").hidden = false;
+    /* a display link opens straight to the hourly table (…#hourly) or to the four charts on the page (…#charts) */
     if ((location.hash === "#hourly" || location.hash === "#charts") && !hourlyJumped) { hourlyJumped = true; const charts = location.hash === "#charts", d = charts ? $("evChartsSec") : $("secHourly");
-      if (charts) $("secDetails").open = true;
       /* alerts, the map and late sources can still grow the page above; keep the section in place until the viewer acts */
       let user = false; const stop = () => { user = true; }; ["wheel", "touchstart", "keydown", "mousedown"].forEach((t) => addEventListener(t, stop, { once: true, passive: true }));
       [0, 400, 1200, 2500, 5000].forEach((ms) => setTimeout(() => { if (!user) d.scrollIntoView({ block: "start" }); }, ms)); }

@@ -192,12 +192,12 @@
             g.fillStyle = C.tier[v]; roundRect(X(j) - bw * 0.36, yy(v), bw * 0.72, B - yy(v), 4); g.fill(); text(bw >= 80 ? ["", "Low", "Mod", "High"][v] : ["", "L", "M", "H"][v], X(j), B - 12, { font: FONT(800, 20), color: C.tierText[v], align: "center" }); });
         }
       }
-      sunLines(L, T, B, bw);
+      /* no sunrise / sunset line in the chart panels: the header's daylight line gives the times (owner direction, #76) */
       hourLabels();
     }
-    /* sunrise / sunset: a thin dashed line at the exact time (the words are in the header's daylight line, so nothing
-       crowds the hour labels). d.sun: EventDaylight.sunMarks for these hours ({ kind, ms, col, from }). */
-    function sunLines(L, T, B, bw, cols = ids) {
+    /* sunrise / sunset in the table image: a faint dashed line at the exact time inside the hour cell it falls in (the
+       cells are hour intervals; the words are in the header's daylight line). d.sun: EventDaylight.sunMarks ({ kind, ms, col, from }). */
+    function sunLines(L, T, B, bw, cols) {
       (d.sun || []).forEach((m) => { const j = fin(m.ms) && fin(m.from) ? cols.findIndex((i) => V.span[i] === m.col) : -1; if (j < 0) return;
         const sx = L + (j + (m.ms - m.from) / 3600e3) * bw; g.strokeStyle = C.muted; g.lineWidth = 2; g.setLineDash([6, 6]); line(sx, T, sx, B); g.setLineDash([]);
         canvas.sunLines = (canvas.sunLines || 0) + 1; });

@@ -47,7 +47,7 @@ async function open(base, { phone = false, theme = 'light' } = {}) {
   return { ctx, p, state };
 }
 /* the hourly charts are under the "Hour by hour" details group: open it before using them */
-const openHourly = (p) => p.evaluate(() => { const d = document.getElementById('secDetails'); if (d) d.open = true; }); // the hourly charts are in Details for meteorologists
+const openHourly = (p) => p.evaluate(() => { const s = document.getElementById('evChartsSec'); if (s) s.scrollIntoView(); }); // the hourly charts are on the page (not under "More details")
 const text = (p, sel) => p.evaluate((q) => document.querySelector(q)?.textContent || '', sel).catch(() => '');
 /* waits that move the paused page clock forward in step with real time, so the simulated network's real delays keep
    their place against the page's own timers. runFor rethrows a page timer's exception; it is printed, not fatal, as it

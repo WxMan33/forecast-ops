@@ -187,7 +187,11 @@ const iso = (ms) => (ms ? new Date(ms).toISOString().slice(5, 16).replace("T", "
   { const { ctx, p, errors } = await go(DESK, base + "event-beta.html");
     /* a burst of guidance requests from the CI machine is occasionally throttled upstream: say what the page showed, reload once */
     if (!(await eventReady(p, "Sawyer"))) { const shown = await p.evaluate(() => (document.getElementById("decision") || {}).textContent || "—"); console.log(`note: Cincinnati event not ready after 2 min (page showed "${shown.trim().slice(0, 80)}"); reloading once`); await p.reload({ waitUntil: "domcontentloaded" }); if (!(await eventReady(p, "Sawyer"))) throw new Error("Cincinnati event did not load after a reload"); }
-    /* the four charts and the map sit in the collapsed "Details for meteorologists": open it as a viewer would */
+    /* the four charts are on the page, after "By part of the event" and before "Hour by hour"; "More details" starts closed */
+    const lay = await p.evaluate(() => { const s = document.getElementById("evChartsSec"), y = (id) => document.getElementById(id).getBoundingClientRect().top;
+      return { shown: !!s && !s.hidden && !s.closest("details"), order: !!s && y("secTimeline") < y("evChartsSec") && y("evChartsSec") < y("secHourly"), cards: document.querySelectorAll("#evCharts .evc-card").length, closed: !document.getElementById("secDetails").open, summary: ((document.querySelector("#secDetails > summary b") || {}).textContent || "") }; });
+    report(lay.shown && lay.order && lay.cards === 4 && lay.closed && lay.summary === "More details", "Cincinnati event: the four hourly charts are on the page between By part of the event and Hour by hour; More details closed", JSON.stringify(lay));
+    /* the map sits in the collapsed "More details": open it as a viewer would */
     await p.evaluate(() => { document.getElementById("secDetails").open = true; }); await p.waitForTimeout(800);
     await p.locator(".bx-mapframe iframe").scrollIntoViewIfNeeded(); await until(p, () => { const m = document.querySelector(".bx-mapwrap"); return m && m.dataset.ready === "true" && m.dataset.mapValid; }, null, 90000);
     await p.click("#evCharts [data-variable=pop] [data-hour] >> nth=1"); await p.waitForTimeout(1500);
@@ -650,7 +654,7 @@ const iso = (ms) => (ms ? new Date(ms).toISOString().slice(5, 16).replace("T", "
         /* grid → shared time → timeline, then timeline-side change → grid */
         let sync = null;
         if (g && g.cols.length > 3) {
-          await p.evaluate(() => { document.getElementById("secDetails").open = true; }); await p.waitForTimeout(400); // the hourly charts are in "Details for meteorologists"
+          await p.waitForTimeout(400); // the hourly charts are on the page (not under "More details")
           await p.click("#evCharts [data-variable=pop] [data-hour] >> nth=2"); await p.waitForTimeout(300);
           const a = await p.evaluate(() => ({ grid: +document.querySelector('#evGrid .hg-hb[aria-pressed="true"]').dataset.ms, bus: +document.body.dataset.selected, line: +(document.querySelector('#evCharts [data-variable=pop] [data-hour][aria-pressed="true"]') || { dataset: {} }).dataset.hour }));
           await p.click("#evCharts [data-variable=pop] [data-hour] >> nth=1"); await p.waitForTimeout(300);

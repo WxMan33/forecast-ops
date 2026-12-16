@@ -2,7 +2,8 @@
 /* Offline check of the owner's Event Manager feedback on the hourly view (the Wed, Dec 16, 1–8 PM EST screenshot): every
    hour label on one baseline with sunset moved to the date bar, the charts' sunset marker kept clear of the hour labels,
    Share links to the hourly table and to the charts, a 1920 x 1080 TV image of the charts or of the table, and no
-   negative rain amount ("-0.00"). The charts image has all four panels drawn; with no forecast (the service failed, or the
+   negative rain amount ("-0.00"). The charts image has all four panels drawn and no sunrise / sunset line in
+   them (the header gives the times); with no forecast (the service failed, or the
    event is beyond the guidance) the page says so and no image is saved. "Clipped" covers both a value wider than its
    column and any header text shortened with "…". Synthetic weather (tests/fixtures/event-tv-data.js); real page.
    Usage: node tools/event-tv-check.js [screenshot-dir] */
@@ -59,7 +60,10 @@ let base;
         return { cells, page: /(^|[^\w])-0\.0|−0\.0/.test(document.body.innerText) }; });
       check(amounts.cells.length === 8 && amounts.cells[7] === '0' && amounts.cells.every((t) => !/-|−/.test(t)) && !amounts.page, `${dev}: rain amounts ${amounts.cells.join(' ')}; 8 PM reads "0" and nothing on the page says "-0.00"`);
       /* 3. charts: the sunset marker is a line with a small ☀↓, labelled for hover and screen readers; nothing over the hour labels */
-      await p.evaluate(() => { document.getElementById('secDetails').open = true; }); await p.waitForTimeout(500);
+      /* the four charts are on the main page (after "By part of the event", before "Hour by hour"), not under "More details" */
+      const onPage = await p.evaluate(() => { const s = document.getElementById('evChartsSec'), y = (id) => document.getElementById(id).getBoundingClientRect().top;
+        return { shown: !s.hidden && s.getBoundingClientRect().height > 0 && !s.closest('details'), order: y('secTimeline') < y('evChartsSec') && y('evChartsSec') < y('secHourly'), cards: document.querySelectorAll('#evCharts .evc-card').length, details: document.getElementById('secDetails').open, summary: document.querySelector('#secDetails > summary b').textContent }; });
+      check(onPage.shown && onPage.order && onPage.cards === 4 && !onPage.details && onPage.summary === 'More details', `${dev}: the four hourly charts are on the page between "By part of the event" and "Hour by hour", with "${onPage.summary}" closed ${JSON.stringify(onPage)}`);
       const ch = await p.evaluate(() => [...document.querySelectorAll('#evCharts .evc-sun')].map((g) => { const t = g.querySelector('text'), tb = t.getBoundingClientRect(), svg = g.closest('svg'), card = g.closest('[data-variable]');
         const axis = [...svg.querySelectorAll('text')].filter((x) => !g.contains(x) && /^\d{1,2} (AM|PM)|^Noon/.test(x.textContent.trim())).map((x) => x.getBoundingClientRect());
         const hit = axis.some((a) => !(tb.right < a.left || tb.left > a.right || tb.bottom < a.top || tb.top > a.bottom));
@@ -89,9 +93,22 @@ let base;
           return rects.map((r) => { const d = g.getImageData(Math.round(r.x), Math.round(r.y), Math.round(r.w), Math.round(r.h)).data, bg = [d[0], d[1], d[2]], cols = new Set(); let n = 0;
             for (let i = 0; i < d.length; i += 4) { if (Math.abs(d[i] - bg[0]) + Math.abs(d[i + 1] - bg[1]) + Math.abs(d[i + 2] - bg[2]) > 60) n++; cols.add((d[i] >> 5) * 64 + (d[i + 1] >> 5) * 8 + (d[i + 2] >> 5)); }
             return { k: r.k, ink: Math.round(1000 * n / (d.length / 4)) / 10, colours: cols.size }; }); }, [fs.readFileSync(f).toString('base64'), c.panels]);
-        png[layout] = { size: pngSize(f), name: dl.suggestedFilename(), msg: await p.textContent('#shareMsg'), ink, ...c };
+        /* no daylight line in the four chart panels: drawn with and without the day's sunrise / sunset, every panel is
+           pixel-identical; the header still gives the times (captured from the text the export draws) */
+        const noLine = layout !== 'charts' ? null : await p.evaluate(() => { const d = window.__lastHourly, drawn = [], orig = CanvasRenderingContext2D.prototype.fillText;
+          CanvasRenderingContext2D.prototype.fillText = function (t, ...a) { drawn.push(String(t)); return orig.call(this, t, ...a); };
+          let a, b; try { a = window.EventTvExport.draw(document.createElement('canvas'), d); } finally { CanvasRenderingContext2D.prototype.fillText = orig; }
+          b = window.EventTvExport.draw(document.createElement('canvas'), Object.assign({}, d, { sun: [] }));
+          const ga = a.getContext('2d'), gb = b.getContext('2d');
+          const diff = a.panels.map((r) => { const x = Math.round(r.x), y = Math.round(r.y), w = Math.round(r.w), h = Math.round(r.h), pa = ga.getImageData(x, y, w, h).data, pb = gb.getImageData(x, y, w, h).data; let n = 0;
+            for (let i = 0; i < pa.length; i += 4) if (pa[i] !== pb[i] || pa[i + 1] !== pb[i + 1] || pa[i + 2] !== pb[i + 2]) n++; return { k: r.k, n }; });
+          return { sun: (d.sun || []).length, diff, header: drawn.filter((t) => /Sunrise|Sunset/.test(t)) }; });
+        png[layout] = { size: pngSize(f), name: dl.suggestedFilename(), msg: await p.textContent('#shareMsg'), ink, noLine, ...c };
       }
-      check(png.charts.size.join('x') === '1920x1080' && png.charts.layout === 'charts' && png.charts.clipped.length === 0 && png.charts.minFont >= 20 && png.charts.sun === 3, `${dev}: charts PNG ${png.charts.size.join(' × ')} (${png.charts.name}); smallest text ${png.charts.minFont} px; sunset line in the 3 time charts`);
+      check(png.charts.size.join('x') === '1920x1080' && png.charts.layout === 'charts' && png.charts.clipped.length === 0 && png.charts.minFont >= 20 && png.charts.sun === 0, `${dev}: charts PNG ${png.charts.size.join(' × ')} (${png.charts.name}); smallest text ${png.charts.minFont} px; no daylight line in the panels`);
+      const nl = png.charts.noLine;
+      check(nl.sun >= 1 && nl.diff.every((x) => x.n === 0) && nl.header.some((t) => /Sunrise 7:51 AM/.test(t) && /Sunset 5:17 PM/.test(t)),
+        `${dev}: the four chart panels draw no sunrise / sunset line (panels identical with and without the day's ${nl.sun} sunset: ${nl.diff.map((x) => `${x.k} ${x.n} px differ`).join(', ')}); the header still reads "${nl.header[0] || '—'}"`);
       const four = png.charts.ink.map((x) => x.k).join(',') === 'pop,temp,wind,lightning' && png.charts.ink.every((x) => x.ink >= 2 && x.colours >= 4)
         && png.charts.panels.every((r) => r.x >= 0 && r.y >= 0 && r.x + r.w <= 1920 && r.y + r.h <= 1080);
       check(four && downloads === 2 && /1920 × 1080, four charts/.test(png.charts.msg), `${dev}: one file per click (${downloads} for 2 clicks); the charts PNG has all four panels drawn (${png.charts.ink.map((x) => `${x.k} ${x.ink}% ink, ${x.colours} colours`).join('; ')}); "${png.charts.msg.slice(0, 70)}…"`);
@@ -102,14 +119,14 @@ let base;
       const ways = await p.evaluate(() => [...document.querySelectorAll('[data-open-share]')].map((b) => ({ k: b.dataset.openShare, t: b.textContent, in: b.closest('#secHourly') ? 'hourly' : b.closest('#evChartsSec') ? 'charts' : '?' })));
       await p.click('#secHourly [data-open-share]'); await p.waitForTimeout(200);
       const opened = await p.evaluate(() => ({ open: document.getElementById('shareMenu').open, layout: document.getElementById('shareLayout').value, focus: document.activeElement && document.activeElement.id }));
-      check(ways.length === 2 && ways[0].in === 'hourly' && ways[1].in === 'charts' && opened.open && opened.layout === 'table' && opened.focus === 'shareHourly', `${dev}: "${ways[0] && ways[0].t}" (under the table) opens the Share menu with the table image picked; one more over the charts`);
+      check(ways.length === 2 && ways.filter((w) => w.in === 'hourly' && w.k === 'table').length === 1 && ways.filter((w) => w.in === 'charts' && w.k === 'charts').length === 1 && opened.open && opened.layout === 'table' && opened.focus === 'shareHourly', `${dev}: "${(ways.find((w) => w.in === 'hourly') || {}).t}" (under the table) opens the Share menu with the table image picked; one more over the charts`);
       check(!errors.length, `${dev}: no script errors ${errors.join('; ')}`); await ctx.close();
       /* 5. the copied links, opened in a clean browser, reproduce the view */
       for (const [kind, url] of [['hourly', hourlyUrl], ['charts', chartsUrl]]) {
         const q = url.slice(url.indexOf('?')), o = await open(browser, device, q); await o.p.waitForTimeout(1500);
         const v = await o.p.evaluate((kind) => { const el = document.getElementById(kind === 'charts' ? 'evChartsSec' : 'secHourly'), r = el.getBoundingClientRect();
-          return { top: Math.round(r.top), vh: innerHeight, details: document.getElementById('secDetails').open, name: document.getElementById('evName').textContent, hours: [...document.querySelectorAll('#evGrid .hg-hours th[data-ms]')].length, charts: document.querySelectorAll('#evCharts [data-variable]').length }; }, kind);
-        check(v.top >= -2 && v.top < v.vh * 0.5 && v.name === 'FC Cincinnati evening match' && v.hours === 8 && (kind === 'charts' ? v.details && v.charts === 4 : true), `${dev}: the ${kind} link opens the same event (${v.hours} hours) at the ${kind === 'charts' ? 'four charts (Details opened)' : 'hourly table'} (top ${v.top} px)`);
+          return { top: Math.round(r.top), vh: innerHeight, details: document.getElementById('secDetails').open, shown: !el.hidden && !el.closest('details'), name: document.getElementById('evName').textContent, hours: [...document.querySelectorAll('#evGrid .hg-hours th[data-ms]')].length, charts: document.querySelectorAll('#evCharts [data-variable]').length }; }, kind);
+        check(v.top >= -2 && v.top < v.vh * 0.5 && v.name === 'FC Cincinnati evening match' && v.hours === 8 && (kind === 'charts' ? v.shown && !v.details && v.charts === 4 : true), `${dev}: the ${kind} link opens the same event (${v.hours} hours) at the ${kind === 'charts' ? 'four charts (on the page, More details left closed)' : 'hourly table'} (top ${v.top} px)`);
         check(!o.errors.length, `${dev} ${kind} link: no script errors ${o.errors.join('; ')}`); await o.ctx.close();
       }
     }

@@ -55,16 +55,17 @@ const pdfText = (f, pg) => execFileSync('pdftotext', ['-layout', '-f', String(pg
         const q = (s) => document.querySelector(s), shown = (e) => !!e && e.checkVisibility({ visibilityProperty: true }) && !e.closest('details:not([open]) > :not(summary)');
         const main = [...document.querySelectorAll('#briefView details')].filter((d) => d.id !== 'shareMenu' && d.id !== 'bxSiteMenu' && !d.closest('#secThreats') && !d.closest('#secDetails') && d.id !== 'secDetails'); // beta: the Forecast Ops menu (navigation) and the beta-only Official weather threats section are not counted
         const det = q('#secDetails');
-        return { met: !!det && det.tagName === 'DETAILS' && !det.open && /Details for meteorologists/.test(det.querySelector('summary').textContent),
-          metInside: ['#evDash', '#evCharts', '#nwsEv', '#checks', '#sourceCoverage', '#map'].every((s) => q(s) && q(s).closest('#secDetails')),
+        return { met: !!det && det.tagName === 'DETAILS' && !det.open && /^More details/.test(det.querySelector('summary').textContent.trim()),
+          metInside: ['#evDash', '#nwsEv', '#checks', '#sourceCoverage', '#map'].every((s) => q(s) && q(s).closest('#secDetails')),
           expanders: main.filter(shown).length, phases: document.querySelectorAll('#secTimeline .bx-phase').length,
           table: shown(q('#evGrid table')), next: /Next check/.test(q('#keys') ? q('#keys').innerText : ''), share: shown(q('#shareMenu > summary')), print: shown(q('#printTop')),
           gone: { change: /What would change the plan/i.test(document.body.textContent), strip: !!q('#schedule') || !!q('.ev-schedule'), after: !!q('#leadAfter') || !!q('[data-evidence]'),
             byPhase: !!q('#secPhases'), tv: !!q('#tvExport') || !!q('#hourlyCopy'), jump: !!q('#hourlyLink') },
-          visibleCharts: shown(q('#evCharts .evc-card')) || shown(q('#evDash .evd')) };
+          charts: shown(q('#evChartsSec')) && !q('#evCharts').closest('details') && document.querySelectorAll('#evCharts .evc-card').length === 4,
+          visibleDash: shown(q('#evDash .evd')) };
       });
-      check(S2.met && S2.metInside, `${L} one collapsed "Details for meteorologists" holds the dashboard, charts, NWS wording, check-ins, sources and radar`);
-      check(S2.expanders === 0 && !S2.visibleCharts, `${L} no other expander and no chart on the main screen (${S2.expanders} expanders)`);
+      check(S2.met && S2.metInside, `${L} one collapsed "More details" holds the dashboard, NWS wording, check-ins, sources and radar`);
+      check(S2.expanders === 0 && S2.charts && !S2.visibleDash, `${L} the four hourly charts are on the main screen; no other expander, and the dashboard stays under "More details" (${S2.expanders} expanders)`);
       check(Object.values(S2.gone).every((x) => !x), `${L} removed: "What would change the plan", the duplicate schedule strip, the jump links, the old By phase expander, the duplicate share buttons ${JSON.stringify(S2.gone)}`);
       check(S2.phases === 4 && S2.table && S2.next && S2.share && S2.print, `${L} on screen: the by-part row (${S2.phases} parts), the hourly table, the next check, Share and Print / PDF`);
       if (c.warn) check(/Severe Thunderstorm Warning/.test(screen.text), `${L} the live page still shows the active warning`);

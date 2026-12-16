@@ -3,7 +3,7 @@
    guidance disclaimer. Real page, real map viewer (maps.html embed) and real map engine; the weather is the synthetic
    winter sample (tests/fixtures/event-winter-data.js: setup 1 PM tomorrow, teardown 11:30 PM) and the HRRR runs are the
    captured Tri-State fixture (tests/fixtures/maps/2026110500) re-timed and repeated to the run lengths each case needs.
-   The map sits in the closed "Details for meteorologists" (#secDetails); each case opens it first.
+   The map sits in the closed "More details" (#secDetails); each case opens it first.
    Cases: a run that ends mid-event (6 PM), one that covers the whole event, and one that ends before setup.
    Usage: node tools/event-map-check.js [screenshot-dir] */
 'use strict';
@@ -66,7 +66,7 @@ async function open(browser, base, { device = DESK, theme = 'light', fixture = F
     return r.continue(); });
   await p.goto(`${base}/event-beta.html`);
   await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 30000 });
-  /* the radar map lives in the closed "Details for meteorologists": open it as a viewer would (tap its summary) */
+  /* the radar map lives in the closed "More details": open it as a viewer would (tap its summary) */
   await p.click('#secDetails > summary'); await p.locator('#map').scrollIntoViewIfNeeded();
   const ready = await p.waitForFunction(() => { const m = document.querySelector('#map'); return m && m.dataset.ready === 'true' && m.dataset.mapValid && document.getElementById('mpSlider') && m.dataset.cover; }, null, { timeout: 60000 }).then(() => true, () => false);
   if (!ready) throw new Error('map did not become ready: ' + errors.join('; '));

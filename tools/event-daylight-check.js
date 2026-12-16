@@ -77,8 +77,8 @@ const row = (p) => p.evaluate(() => { const el = document.querySelector('#daylig
       await p.goto(`${base}/event-beta.html?ev=${RACE.id}#hourly`); await p.waitForFunction(() => document.body.dataset.loaded && document.querySelector('#evCharts .evc-card') && !document.getElementById('shareImage').disabled, null, { timeout: 30000 }); await p.waitForTimeout(800);
       /* over the charts: only the sunrise and sunset inside the hours shown (the race runs 5 AM to noon: the sunrise); the
          sunset stays in the daylight row of "By part of the event". Each chart marks the sunrise at its exact time, labelled
-         (no hover). The charts are under "Details for meteorologists", opened first. */
-      await p.evaluate(() => { document.getElementById('secDetails').open = true; }); await p.waitForTimeout(300);
+         (no hover). The charts are on the page (not under "More details"). */
+      await p.waitForTimeout(300);
       const h = await p.evaluate(() => { const el = document.querySelector('#hourlyDaylight [data-sun-marks]'), c = document.querySelector('#evCharts .evc-card'), r = el && el.getBoundingClientRect();
         const card = document.querySelector('#evCharts [data-variable=pop]'), m = card && card.querySelector('.evc-sun'), x = (ms) => { const g = card.querySelector(`[data-hour="${ms}"] rect`); return g ? +g.getAttribute('x') + +g.getAttribute('width') / 2 : null; };
         const at = m ? +m.dataset.sunAt : null, h7 = at ? Math.floor(at / 3600e3) * 3600e3 : null, mx = m ? +m.querySelector('line').getAttribute('x1') : null, c7 = h7 ? card.querySelector(`[data-hour="${h7}"] rect`) : null;
@@ -86,7 +86,7 @@ const row = (p) => p.evaluate(() => { const el = document.querySelector('#daylig
           marks: [...document.querySelectorAll('#evCharts .evc-sun')].map((g) => g.dataset.sun), label: m ? m.dataset.label : '', between: !!c7 && mx > +c7.getAttribute('x') && mx < +c7.getAttribute('x') + +c7.getAttribute('width'),
           labelFits: !!m && (() => { const b = m.querySelector('text').getBoundingClientRect(), s = card.querySelector('svg').getBoundingClientRect(); return b.left >= s.left - 1 && b.right <= s.right + 1; })(),
           row: (document.querySelector('#daylight .ev-daylight') || {}).textContent || '' }; });
-      check(h.text === 'Marked on the charts Sunrise 7:33 AM EST (in the 7 AM column, 7–8 AM)' && want === 'Sunrise 7:33 AM · Sunset 5:17 PM EST' && h.above && h.fits && h.open, `race, Hour by hour (phone): "${h.text}" just above the charts, on screen at ${h.top}px`);
+      check(h.text === 'Marked on the charts Sunrise 7:33 AM EST (in the 7 AM column, 7–8 AM)' && want === 'Sunrise 7:33 AM · Sunset 5:17 PM EST' && h.above && h.fits && !h.open, `race, Hour by hour (phone): "${h.text}" just above the charts, with "More details" left closed (at ${h.top}px)`);
       check(h.marks.length >= 1 && h.marks.every((k) => k === 'rise') && /☀↑ Sunrise 7:33 AM/.test(h.label) && h.between && h.labelFits, `race, Hour by hour (phone): each chart marks the sunrise inside the 7 AM column (the hour 7–8 AM: the fixed parts label each column by the hour it starts), labelled "${h.label}" on screen; no sunset marker (${h.marks.join(', ')})`);
       check(/Sunset\s*5:17 PM/.test(h.row), 'race: the sunset outside the hourly charts stays in the daylight row by the parts of the event');
       /* each part daylight affects carries its own tag on its card in "By part of the event" (after its times), readable without hovering */
@@ -175,7 +175,7 @@ const row = (p) => p.evaluate(() => { const el = document.querySelector('#daylig
     { const { ctx, p, errors } = await open(browser, PHONE, EDGE, { fixture: true, clock: '2026-12-12T15:00:00Z' });
       await p.goto(`${base}/event-beta.html?ev=${EDGE.id}#hourly`); await p.waitForFunction(() => document.body.dataset.loaded && document.querySelector('#evCharts .evc-card') && !document.getElementById('shareImage').disabled, null, { timeout: 30000 }); await p.waitForTimeout(800);
       const at = (h, m) => Date.parse(`2026-12-13T${h}:${m}:00-05:00`);
-      await p.evaluate(() => { document.getElementById('secDetails').open = true; }); await p.waitForTimeout(300); // the charts are under "Details for meteorologists"
+      await p.waitForTimeout(300); // the charts are on the page
       while (await p.locator('#evCharts [data-move="-1"]').isEnabled()) { await p.locator('#evCharts [data-move="-1"]').click(); await p.waitForTimeout(150); }
       const page = () => p.evaluate(() => { const card = document.querySelector('#evCharts [data-variable=pop]'), hours = [...card.querySelectorAll('[data-hour]')].map((g) => +g.dataset.hour);
         const cols = Object.fromEntries([...card.querySelectorAll('[data-hour]')].map((g) => { const r = g.querySelector('rect'); return [g.dataset.hour, [+r.getAttribute('x'), +r.getAttribute('x') + +r.getAttribute('width')]]; }));

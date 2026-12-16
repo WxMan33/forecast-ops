@@ -47,7 +47,7 @@ const QUIET = (a) => !a.banner && !a.none && !a.card && /no watch, warning or ad
 const SCHED = () => { const old = document.querySelectorAll('#schedule li');
   if (old.length) return [...old].map((li) => [...li.children].filter((c) => !c.classList.contains('ev-dl-tag')).map((c) => c.innerText.replace(/\s+/g, ' ').trim()).join(' ')).join(' ');
   return [...document.querySelectorAll('#phases .bx-phase .nm')].map((nm) => `${nm.firstChild.textContent.trim()} ${(nm.querySelector('.tm') || {}).textContent || ''}`.replace(/\s+/g, ' ').trim().replace(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun), /g, '$1 ')).join(' '); }; /* Chromium builds differ on "Tue, 1 PM" vs "Tue 1 PM" for a whole hour: compare without that comma */
-const texts = (p) => p.evaluate((SCHED) => { const sched = new Function(`return (${SCHED})()`); /* At a glance (#evDash) is under the closed "Details for meteorologists": opened while it is read, then put back */
+const texts = (p) => p.evaluate((SCHED) => { const sched = new Function(`return (${SCHED})()`); /* At a glance (#evDash) is under the closed "More details": opened while it is read, then put back */
   const det = document.getElementById('secDetails'), wasOpen = det ? det.open : true; if (det) det.open = true; const t = (s) => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, ' ').trim() : ''; }, all = (s) => { const e = document.querySelector(s); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; }; // closed details: their text too
   const dd = [...document.querySelectorAll('#keys dd')], last = dd[dd.length - 1], r = (e) => e && e.getBoundingClientRect();
   const res = { name: t('#evName'), when: t('#evWhen'), decision: t('#decision'), lead: t('#leadBody'), keys: t('#keys'), after: t('#leadAfter'), /* the slots and their times; each part's daylight tag is read on its own */ schedule: sched(), dayTags: [...document.querySelectorAll('#schedule .ev-dl-tag, #phases .ev-dl-tag')].map((e) => `${e.closest('li') ? e.closest('li').querySelector('b').textContent : e.closest('.nm').firstChild.textContent.trim()}: ${e.textContent}`), glance: t('#evDash .evd-span'), phases: all('#phases'), dash: all('#evDash'),
@@ -139,7 +139,7 @@ const RECEPTION = [['Reception', `${D}T17:00`, `${D}T22:00`]], NIGHT = [['Night 
       check(tile === '0.00' || tile === '0', `${L} the rain total over the slots is 0 (tile ${tile})`);
       await p.screenshot({ path: path.join(out, 'wedding-gap-phone-first-screen.png') });
       /* the gap hour's rain is still in the hour-by-hour charts and grid, shaded and labelled as between slots */
-      const g = await p.evaluate(async () => { const h = document.getElementById('secDetails'); h.open = true; // the hourly charts are under "Details for meteorologists" await new Promise((r) => setTimeout(r, 300));
+      const g = await p.evaluate(async () => { const h = document.getElementById('secDetails'); // the hourly charts are on the page; "More details" stays as it is await new Promise((r) => setTimeout(r, 300));
         const hour = document.querySelector('#evCharts [data-variable=pop] [data-hour]'), cols = [...document.querySelectorAll('#evCharts [data-variable=pop] [data-hour]')].map((x) => +x.dataset.hour);
         return { cols, between: document.querySelectorAll('#evCharts [data-variable=pop] .evc-between').length, label: !!document.querySelector('#evCharts .evc-betweentext'),
           grid: [...document.querySelectorAll('#evGrid th, #evGrid td')].some((c) => /Between slots/.test(c.textContent)) }; });
