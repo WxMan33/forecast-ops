@@ -65,6 +65,11 @@ what it has. Opening the picker downloads nothing.
 - **Show on map** (venue view): at most two suggestions, each with its reason and one button.
   - **River gauges** when a Flash Flood or Flood Warning, Advisory or Statement covers or is near the venue (live, Active now or
     Today). The note says that gauges show the observed river stage and crests, not flooding at the venue.
+  - **A gauge's detail** (click or tap the dot, even inside a warning; or choose it from "Under your click"): the gauge's own
+    hydrograph drawn inline from NWPS stageflow (3 days observed, NWS forecast, flood-stage bands), a station-specific
+    "Hydrograph for <LID> on water.noaa.gov" link, and "Also at this gauge" listing any warning or outlook covering it. If the
+    series fails or has no readings it says **Graph unavailable** (never a quiet or empty chart). Archived and demo data have no
+    live series and say so. Check: `node tools/threats-gauge-hydrograph-check.js http://host` (desktop, phone, Overview embed).
   - **WPC excessive rainfall, Day N** when the venue is inside a Day 1–3 area. It opens that day, and the note says it is a risk, not
     a warning.
   - None from a feed that is stale or down. A choice made in Layers stands. "Not now" hides the suggestion until Reset to defaults.
