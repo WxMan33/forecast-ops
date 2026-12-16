@@ -610,11 +610,13 @@
 
   /* ---------- hourly tier strip: labelled, with NOW and a selectable hour ---------- */
   /* dense: an opt-in for a page that wants about two days at once (Severe). With a fine pointer and at least 700 px of
-     strip it shows up to 48 hours at 16 px a column, and names the day over the first column of each page; a phone or touch screen keeps the default 24-hour, 28 px paging. */
+     strip it shows up to 48 hours at 16 px a column, and names the day over the first column of each page; a phone or touch screen keeps the default 24-hour, 28 px paging.
+     A dense strip also takes the shared 48-hour layout it has in common with Winter's precipitation type: a 150 px name
+     gutter, hour labels centred on their hour, and room at the right edge for the selected hour's outline (the .strip.dense rules in ops.css). */
   function tierStrip(el, times, rows, { nowIdx = -1, sel = null, onPick, bands = [], dense = false } = {}) {
     if(el._stripDispose)el._stripDispose();
-    const n = times.length;
-    const tpl = `grid-template-columns:140px repeat(${n},minmax(5px,1fr))`;
+    const n = times.length, labMax = dense ? 150 : 140;
+    const tpl = `grid-template-columns:${labMax}px repeat(${n},minmax(5px,1fr))`;
     const dayRow = `<div class="strip-row" style="${tpl}"><div></div>${times.map((t, i) => `<div class="strip-lab day">${hourOf(t) === 0 || i === 0 ? fmtDay(dayOf(t)).slice(0, 3) : ""}</div>`).join("")}</div>`;
     const hrRow = `<div class="strip-row" style="${tpl}"><div></div>${times.map((t, i) => `<div class="strip-lab${i === nowIdx ? " now" : ""}">${i === nowIdx ? "NOW" : hourOf(t) % 6 === 0 && hourOf(t) !== 0 ? fmtHour(hourOf(t)) : ""}</div>`).join("")}</div>`;
     const body = rows.map((r) => `<div class="strip-row" style="${tpl}"><div class="strip-name${r.bold ? " bold" : ""}"><span class="sw" style="background:${r.color}"></span>${esc(r.name)}</div>` +
@@ -624,12 +626,12 @@
         return `<div class="strip-cell${hourOf(t) === 0 ? " d0" : ""}${i === nowIdx ? " now" : ""}${i === sel ? " sel" : ""}" data-i="${i}" style="background:${bg}" title="${esc(r.name)} · ${fmtWhen(t)} · ${TIER[tr].word}${lim ? ` · limited data (missing ${esc(a.missing.join(", "))})` : ""}"></div>`; }).join("") + `</div>`).join("");
     const ph = times.map((_, i) => { const b = bands.find((x) => i >= x.i0 && i <= x.i1); return b ? b.label : ""; });
     const evRow = bands.length ? `<div class="strip-row" style="${tpl}"><div class="strip-name bold" style="color:var(--ev)">EVENT</div>${times.map((_, i) => `<div class="strip-ev${ph[i] ? " on" : ""}" title="${esc(ph[i])}">${ph[i] && ph[i] !== ph[i - 1] ? esc(ph[i].toUpperCase()) : ""}</div>`).join("")}</div>` : "";
-    el.innerHTML = `<div class="tablewrap strip-scroll" tabindex="0" aria-label="Hourly signal. Click an hour, or use the arrow keys, for details."><div class="strip">${dayRow}${hrRow}${evRow}${body}</div></div>`;
+    el.innerHTML = `<div class="tablewrap strip-scroll" tabindex="0" aria-label="Hourly signal. Click an hour, or use the arrow keys, for details."><div class="strip${dense ? " dense" : ""}">${dayRow}${hrRow}${evRow}${body}</div></div>`;
     const sc = el.firstChild;
     let pageStart=Number(el.dataset.stripPage)||0,perPage=12;
     const nav=document.createElement('div');nav.className='table-pager';nav.innerHTML='<button class="btn ghost sm" type="button" data-strip-prev>← Earlier hours</button><span aria-live="polite"></span><button class="btn ghost sm" type="button" data-strip-next>Later hours →</button>';el.prepend(nav);
     function page(initial=false){
-      const label=Math.min(140,sc.clientWidth*.4),wide=dense&&sc.clientWidth>=700&&matchMedia('(pointer: fine)').matches;perPage=Math.max(1,Math.min(wide?48:24,Math.floor((sc.clientWidth-label)/(wide?16:28))));
+      const label=Math.min(labMax,sc.clientWidth*.4),wide=dense&&sc.clientWidth>=700&&matchMedia('(pointer: fine)').matches;perPage=Math.max(1,Math.min(wide?48:24,Math.floor((sc.clientWidth-label)/(wide?16:28))));
       const picked=sel??Math.max(0,nowIdx);if(initial&&(picked<pageStart||picked>=pageStart+perPage))pageStart=Math.floor(picked/perPage)*perPage;
       pageStart=Math.max(0,Math.min(pageStart,Math.max(0,n-perPage)));const end=Math.min(n,pageStart+perPage);
       sc.querySelectorAll('.strip-row').forEach(row=>{row.style.gridTemplateColumns=label+'px repeat('+Math.max(1,end-pageStart)+',minmax(0,1fr))';Array.from(row.children).forEach((c,i)=>{c.hidden=i>0&&(i-1<pageStart||i-1>=end)})});
@@ -668,6 +670,7 @@
     const host = sc.parentElement; if (!host) return;
     if (host._pagerDispose) host._pagerDispose();
     const n = times.length; let pageStart = Number(host.dataset.stripPage) || 0, perPage = 12;
+    if (dense) { const st = sc.querySelector('.strip'); if (st) st.classList.add('dense'); }
     const nav = document.createElement('div'); nav.className = 'table-pager'; nav.innerHTML = '<button class="btn ghost sm" type="button" data-strip-prev>← Earlier hours</button><span aria-live="polite"></span><button class="btn ghost sm" type="button" data-strip-next>Later hours →</button>'; sc.before(nav);
     function page(initial = false) {
       const label = Math.min(labelMax, sc.clientWidth * .4), wide = dense && sc.clientWidth >= 700 && matchMedia('(pointer: fine)').matches; perPage = Math.max(1, Math.min(wide ? 48 : 24, Math.floor((sc.clientWidth - label) / (wide ? 16 : 28))));
