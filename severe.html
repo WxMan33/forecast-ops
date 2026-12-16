@@ -28,7 +28,7 @@
 })();</script><!--/load-guard-->
 <link rel="stylesheet" href="assets/ops.css?v=c6f8c5e15b">
 <link rel="stylesheet" href="assets/vendor/maplibre-gl-4.7.1.css?v=576b085fdd">
-<link rel="stylesheet" href="assets/severe-research.css?v=9caf043f15">
+<link rel="stylesheet" href="assets/severe-research.css?v=90975564ba">
 </head>
 <body>
 <div class="pagehead" id="severeViews"></div>
@@ -69,7 +69,7 @@
       <div class="sr-body">
         <div class="sc-switch-row"><span class="field-label" id="scViewLabel">View</span><div class="sc-switch" role="group" aria-labelledby="scViewLabel">
           <button class="btn ghost sm" type="button" data-sc-view="regional" aria-pressed="true">REGIONAL</button>
-          <button class="btn ghost sm" type="button" data-sc-view="conus" aria-pressed="false">CONUS DAY 2 WIND <span class="sc-beta">EXPERIMENTAL</span></button>
+          <button class="btn ghost sm" type="button" data-sc-view="conus" aria-pressed="false">NATIONAL (CONUS) RESEARCH <span class="sc-beta">EXPERIMENTAL</span></button>
         </div></div>
         <div class="sd-regional">
         <div class="sr-warning"><b>Experimental research model.</b> Skill and reliability differ by hazard and lead day. The selected product&rsquo;s own development results appear with the map; some products show no skill at all. Read the initialization, preparation time and valid window before use.</div>
@@ -118,17 +118,18 @@
         <p class="sr-caption"><a href="docs/severe-product.md">Daily research method and data contract</a></p>
         </div>
         <div class="sc-body" id="scBody" hidden>
-          <p class="sc-flag"><b>Research preview · not a forecast.</b> Day 2 damaging wind from the frozen CONUS boosted-tree candidate. <a href="#scAbout" id="scAboutLink">About this preview</a></p>
+          <p class="sc-flag"><b>Research preview · not a forecast.</b> Day 1 and Day 2 tornado, damaging wind and severe hail across the lower 48 from the frozen CONUS boosted-tree candidates (HRRR only), refreshed once a day, plus archived 2024 replays. Regional v0.7 above stays the default. <a href="#scAbout" id="scAboutLink">About this preview</a></p>
           <div class="sr-controls sc-controls">
             <div><label class="field-label" for="scDay">Day</label><select class="input" id="scDay"><option value="1">Day 1</option><option value="2" selected>Day 2</option></select></div>
             <div><span class="field-label" id="scHazardLabel">Hazard</span><div class="sr-hazards" role="group" aria-labelledby="scHazardLabel">
               <button class="btn ghost sm" type="button" data-sc-hazard="tornado" aria-pressed="false">TORNADO</button>
-              <button class="btn ghost sm" type="button" data-sc-hazard="wind" aria-pressed="true">WIND</button>
-              <button class="btn ghost sm" type="button" data-sc-hazard="hail" aria-pressed="false">HAIL</button>
+              <button class="btn ghost sm" type="button" data-sc-hazard="wind" aria-pressed="true">DAMAGING WIND</button>
+              <button class="btn ghost sm" type="button" data-sc-hazard="hail" aria-pressed="false">SEVERE HAIL</button>
             </div></div>
             <div class="sc-case"><label class="field-label" for="scCase">Case</label><select class="input" id="scCase" disabled><option>Loading CONUS preview…</option></select></div>
           </div>
           <div class="sc-when"><strong id="scWindow">Loading…</strong><span class="sr-caption" id="scCycle"></span></div>
+          <p class="sc-pstate" id="scProductState" role="status" aria-live="polite" hidden></p>
           <div class="sc-maptools" role="group" aria-label="Map layers">
             <label class="sc-toggle" id="scReportsWrap"><input type="checkbox" id="scReports" checked> <span>Storm reports</span> <span class="sc-count" id="scReportCount"></span></label>
             <label class="sc-toggle"><input type="checkbox" id="scCounties" checked> <span>County lines</span></label>
@@ -156,6 +157,9 @@
           <details class="sr-evidence sc-about" id="scAbout"><summary>About this preview</summary>
             <p class="sr-caption"><b>CONUS research preview. Not a forecast product.</b> Day 2 damaging wind from the frozen CONUS boosted-tree research candidate. It beat live v0.7 inside the old regional box, but it trails NadoCast nationally and has no skill in Florida/Gulf. Replays are labeled with their dates; the saved forecast does not update.</p>
             <p class="sr-caption" id="scCaseNote"></p>
+            <p class="sr-caption"><b>Daily six-product run.</b> Day 1 uses the 06Z HRRR (forecast hours 6&ndash;30) and Day 2 the 12Z HRRR (24&ndash;48); both cover 12Z&ndash;12Z. Each product carries its own cycle and valid window: Day 1 expires a day before Day 2, and an expired product is not drawn. A product whose cycle was incomplete is shown as UNAVAILABLE with its reason; no other cycle or model is substituted. HRRR only (no RRFS or blend). The run has not been verified against storm reports yet.</p>
+            <p class="sr-caption"><b>Six-product replays (Apr 15, May 15 and Jun 15, 2024).</b> Day 1 assumes the 06Z run was out by 09Z, which is not verified for 2024. Targets: tornado reports, wind reports of at least 50 kt, hail of at least 1 inch, within 25 miles. Storm reports are not included for these replays: no report data was added, so a blank map is not evidence that nothing was reported. The benchmark table below is for Day 2 wind only; no skill results are shown here for the other five products.</p>
+            <p class="sr-caption"><b>Product states.</b> REPLAY: an archived 2024 case, research only, not a forecast. SAVED FORECAST: a daily research run (fixed snapshot that does not update). UNAVAILABLE: the case has no data for that day and hazard (the Day 2 wind feed cases carry Day 2 damaging wind only). STALE: the next daily run was due by 19:15Z, or the prebuilt map geometry no longer matches the product&rsquo;s data file (desktops then compute shading in the browser; phones show values without shading). EXPIRED: the product&rsquo;s valid window has ended; nothing is drawn. Replays never expire by age. A link to this view (#severe-conus?day=&hellip;&amp;hazard=&hellip;&amp;case=&hellip;) opens the same day, hazard and case while the feed still has it.</p>
             <p class="sr-caption" id="scCoverage"></p>
             <p class="sr-caption">Storm reports (replays): NOAA NCEI Storm Events &ldquo;Thunderstorm Wind&rdquo; records of at least 50 kt that began inside the valid window, from the same pinned file used for scoring. Markers sit at each record&rsquo;s reported begin location; click one for its time, place and magnitude. Scoring counts any grid point within 25 miles of a report as a hit; that footprint is the optional &ldquo;grid points&rdquo; layer.</p>
             <div class="tablewrap"><table id="scBench"></table></div><p class="sr-caption" id="scBenchNote"></p>
@@ -303,7 +307,8 @@
 <script src="assets/severe-research-canvas.js?v=264023e357"></script>
 <script src="assets/severe-daily-core.js?v=8b3bc7c800"></script>
 <script src="assets/severe-research.js?v=03d0793629"></script>
-<script src="assets/severe-conus.js?v=11863d9c6c"></script>
+<script src="assets/severe-conus-six-core.js?v=0878795def"></script>
+<script src="assets/severe-conus.js?v=edb249ca8c"></script>
 <script src="assets/table-pages.js?v=5852a434bf"></script>
 </body>
 </html>
