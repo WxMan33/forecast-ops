@@ -426,4 +426,20 @@ ok("Dense Fog Advisory for marine zones (VTEC MF.Y, real NWS answer of Dec 6 202
   assert.ok(ps.some((p) => /\.MF\.Y\./.test(p.id)) && ps.some((p) => /\.FG\.Y\./.test(p.id)), ps.map((p) => p.id).join(" "));
 });
 
+/* NWPS stageflow, shaped as the live answer (ws2, CCNO1/EDGK2, 2026-12-14): placeholder issue time, empty forecast, -999 */
+ok("gauge series: live stageflow shape, forecast trimmed to after the last reading, no-forecast placeholder", () => {
+  const now = Date.parse("2026-12-14T15:00:00Z"), d = (t, p, s) => ({ validTime: t, generatedTime: t, primary: p, secondary: s });
+  const head = { pedts: "HGIRG", wfo: "ILN", timeZone: "EST5EDT", primaryName: "Stage", primaryUnits: "ft", secondaryName: "Flow", secondaryUnits: "kcfs" };
+  const live = { observed: { ...head, issuedTime: "2026-12-14T14:09:30Z", data: [d("2026-12-01T00:00:00Z", 20, 80), d("2026-12-14T12:00:00Z", 28.7, 104), d("2026-12-14T14:00:00Z", 28.9, 105), d("2026-12-14T14:30:00Z", -999, -999)] },
+    forecast: { ...head, pedts: "HGIFF", issuedTime: "2026-12-13T14:37:00Z", data: [d("2026-12-14T12:00:00Z", 28.5, -999), d("2026-12-14T18:00:00Z", 29.4, -999), d("2026-12-18T12:00:00Z", 27.0, -999)] } };
+  const sr = F.parseGaugeSeries(live, now);
+  assert.deepStrictEqual(sr.obs.map((x) => x[1]), [28.7, 28.9]); // 72 h back only, -999 dropped
+  assert.deepStrictEqual(sr.fcst.map((x) => x[1]), [29.4, 27.0]); // the 12Z forecast point is before the last reading
+  assert.strictEqual(sr.fcstIssued, "2026-12-13T14:37:00Z"); assert.strictEqual(sr.isStage, true); assert.strictEqual(sr.unit, "ft");
+  const none = F.parseGaugeSeries({ observed: live.observed, forecast: { pedts: "", issuedTime: "0001-01-01T00:00:00Z", primaryName: "", primaryUnits: "", data: [] } }, now);
+  assert.strictEqual(none.fcst.length, 0); assert.strictEqual(none.fcstIssued, null); assert.strictEqual(none.name, "Stage");
+  assert.throws(() => F.parseGaugeSeries({ observed: { ...head, data: [] }, forecast: { issuedTime: "0001-01-01T00:00:00Z", data: [] } }, now), /no stage readings/);
+  assert.strictEqual(F.GAUGE_SERIES_URL("CCNO1"), "https://api.water.noaa.gov/nwps/v1/gauges/CCNO1/stageflow");
+});
+
 Promise.all([...resolvedCases, ...watchCases]).then(() => console.log(n + " passed")).catch((e) => { console.error(e); process.exit(1); });
