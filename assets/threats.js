@@ -230,12 +230,14 @@
     if (!isLive() || !Live.gaugeSeries) return `<div class="px-hydro px-hydro-none" data-hydro="archive">The graph is drawn with live data only (this is ${isArchive() ? "an archived sample" : "a demo"}).</div>`;
     let h = hydro.get(p.lid);
     if (!h) { h = { state: "loading" }; hydro.set(p.lid, h);
-      Promise.all([Live.gaugeSeries(p.lid), Live.gaugeDetail(p.lid).catch(() => null)]).then(([series, cats]) => { hydro.set(p.lid, { state: "ok", series, cats }); if (S.sel === p.id) stage("panel", renderPanel); },
+      Promise.all([Live.gaugeSeries(p.lid), Live.gaugeDetail(p.lid).catch((e) => ({ failed: (e && e.message) || "no answer" }))]).then(([series, cats]) => { hydro.set(p.lid, { state: "ok", series, cats: cats && cats.failed ? null : cats, stagesError: cats && cats.failed ? cats.failed : null }); if (S.sel === p.id) stage("panel", renderPanel); },
         (e) => { hydro.set(p.lid, { state: "failed", error: e.message }); if (S.sel === p.id) stage("panel", renderPanel); }); }
     if (h.state === "loading") return `<div class="px-hydro" aria-busy="true" data-hydro="loading"><div class="px-hydro-wait">Loading the hydrograph…</div></div>`;
     /* unavailable is not quiet: say so plainly, apart from the gauge's own category, and point to NOAA's page for the station */
     if (h.state === "failed") return `<div class="px-hydro px-hydro-off" role="status" data-hydro="failed"><b>Graph unavailable</b> for ${esc(p.lid)}: ${esc(h.error || "NWPS did not answer")}. This says nothing about the river's level; use NOAA's page for this gauge.</div>`;
-    return `<div class="px-hydro" data-hydro="ok">${hydroSvg(h.series, h.cats)}</div>`;
+    /* the flood-stage request failed while the series answered: no bands, and say so, so a missing band never reads as no flooding */
+    const stagesOff = h.stagesError ? `<div class="px-hydro-note" role="status" data-hydro-stages="failed"><b>Flood stages unavailable</b> for ${esc(p.lid)}: ${esc(h.stagesError)}. The graph is drawn without flood bands; this says nothing about flooding.</div>` : "";
+    return `<div class="px-hydro" data-hydro="ok">${hydroSvg(h.series, h.cats)}${stagesOff}</div>`;
   }
   /* compressed broadcast layout (user, Dec 1): NOW and FORECAST CREST tiles, the chart over solid flood bands with the stage heights
      on the axis, the next forecast points in a strip, and the category key */

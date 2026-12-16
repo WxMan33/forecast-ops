@@ -487,3 +487,4 @@
 .px-hydro-go { display: inline-block; margin: 6px 0 2px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 999px; font: 700 13px var(--font-body); color: var(--text); text-decoration: none; background: color-mix(in srgb, var(--text) 6%, transparent); }
 .px-hydro-go:hover { border-color: var(--text); }
 .px-hydro-off { margin: 10px 0; padding: 10px; font-size: 12.5px; color: var(--text); border: 1px dashed #c98a00; border-left: 4px solid #c98a00; border-radius: 8px; background: color-mix(in srgb, #c98a00 10%, transparent); }
+.px-hydro-note { margin: 8px 0 0; padding: 8px 10px; font-size: 12.5px; color: var(--text); border-left: 4px solid #c98a00; border-radius: 6px; background: color-mix(in srgb, #c98a00 10%, transparent); }

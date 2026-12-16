@@ -14,7 +14,7 @@
      H  an observed-only station (no flood stages, no forecast point; status forecast -999 with a 0001 time): the observed
         graph with no flood bands, "No flood stages defined" (never "Below flood stage" or no flooding), no -999 or 0001
      I  the gauge's flood-stage request fails while its series answers: the graph is drawn without bands and never
-        claims "No flooding"; the gauge's own category is kept
+        claims "No flooding"; the gauge's own category is kept, and the panel says the stages could not be loaded
    Usage: node tools/threats-gauge-hydrograph-check.js http://host [outDir] [--only=desktop,phone,embed] */
 "use strict";
 const { chromium, devices } = require("playwright");
@@ -204,12 +204,15 @@ async function gaugeOpens(run, s, sc, lid, extra) {
       check(`${sc}: observed-only station draws the observed graph, no forecast, no flood bands`, oo.sel === "gauge-OBSO1" && oo.hydro === "ok" && oo.svg && !oo.fc && oo.bandRects === 0, oo);
       check(`${sc}: observed-only reads "No flood stages defined", never below flood stage or no flooding`, /No flood stages defined/.test(oo.all) && !/Below flood stage|No flooding/.test(oo.all), oo.all.slice(0, 400));
       check(`${sc}: observed-only never prints -999 or a 0001 date`, !/-999|0001|\b1\/1\/1\b/.test(oo.all) && /no NWS forecast/.test(oo.hydroText), oo.hydroText);
+      check(`${sc}: observed-only shows no "stages unavailable" note (its stages loaded; there are none)`, !(await s.f.evaluate(() => !!document.querySelector("#txPanelBody [data-hydro-stages]"))));
       await s.p.screenshot({ path: path.join(OUT, `${sc}-H-observed-only.png`) });
       await back(s.f);
       // I: the flood-stage request fails, the series answers
       await hit(run, s, GL("DETF1")); await graphLoaded(s.f); const df = await panel(s.f);
       check(`${sc}: stages unavailable: graph still drawn, without bands`, df.sel === "gauge-DETF1" && df.hydro === "ok" && df.svg && df.bandRects === 0, df);
       check(`${sc}: stages unavailable: category kept, never "No flooding"`, /Action stage/.test(df.all) && !/No flooding/.test(df.hydroText), df.hydroText);
+      const note = await s.f.evaluate(() => { const n = document.querySelector("#txPanelBody [data-hydro-stages=failed]"); return n ? { text: n.innerText, role: n.getAttribute("role") } : null; });
+      check(`${sc}: stages unavailable: the panel says the flood stages could not be loaded (status, not silence)`, !!note && /Flood stages unavailable/.test(note.text) && /DETF1/.test(note.text) && note.role === "status", note);
       await s.p.screenshot({ path: path.join(OUT, `${sc}-I-stages-failed.png`) });
       await back(s.f);
     }
