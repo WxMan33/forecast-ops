@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Predictable basemap preview</title>
+<!--load-guard--><script>/* Load guard (managed by tools/stamp-assets.js). Shown only if a page script fails to download or throws. */
+(function () { var shown = false;
+  function show(msg) { if (shown) return; shown = true;
+    var go = function () { var b = document.createElement("div"); b.setAttribute("role", "alert"); b.id = "loadGuard";
+      b.style.cssText = "position:sticky;top:0;z-index:9999;margin:0;padding:10px 16px;background:#7a1f12;color:#fff;font:600 14px/1.4 system-ui,sans-serif;display:flex;gap:12px;align-items:center;flex-wrap:wrap";
+      b.innerHTML = '<span>This page didn\u2019t finish loading. <span style="font-weight:400"></span></span><button type="button" style="font:inherit;padding:4px 12px;border-radius:6px;border:1px solid #fff;background:#fff;color:#7a1f12;cursor:pointer">Reload</button>';
+      b.querySelector("span span").textContent = msg; b.querySelector("button").onclick = function () { location.reload(); };
+      document.body.insertBefore(b, document.body.firstChild); };
+    if (document.body) go(); else document.addEventListener("DOMContentLoaded", go); }
+  window.addEventListener("error", function (e) { var t = e.target;
+    if (t && (t.tagName === "SCRIPT" || (t.tagName === "LINK" && t.rel === "stylesheet")) && (t.src || t.href || "").indexOf(location.origin) === 0) show("A site file (" + (t.src || t.href).split("/").pop().split("?")[0] + ") could not be downloaded.");
+    else if (e.filename && e.filename.indexOf(location.origin) === 0) show("A script error stopped it (" + e.message + ").");
+  }, true);
+  window.addEventListener("unhandledrejection", function (e) { var r = e.reason, st = (r && r.stack) || "";
+    if (st.indexOf(location.origin) >= 0) show("A script error stopped it (" + (r.message || r) + ").");
+  });
+})();</script><!--/load-guard-->
+<link rel="stylesheet" href="assets/vendor/maplibre-gl-4.7.1.css?v=576b085fdd">
+<style>
+  :root { --bg: #f4f5f6; --fg: #1d232a; --muted: #5c6570; --line: #d4d8dd; --chip: #ffffff; }
+  :root[data-theme="dark"], :root[data-theme="tv"] { --bg: #14171b; --fg: #e3e7ec; --muted: #9aa3ad; --line: #2c3239; --chip: #1e2329; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #map { position: absolute; inset: 0; }
+  .bar { position: absolute; top: 10px; left: 10px; z-index: 2; display: flex; flex-wrap: wrap; gap: 6px; max-width: calc(100% - 20px); }
+  .grp { display: flex; background: var(--chip); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .grp button { border: 0; background: transparent; color: var(--fg); padding: 6px 10px; font: inherit; cursor: pointer; }
+  .grp button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+  .tag { position: absolute; left: 10px; bottom: 10px; z-index: 2; background: var(--chip); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: 12px; color: var(--muted); }
+  :root[data-theme="tv"] .tag { font-size: 16px; }
+  :root[data-capture] .bar { display: none; }
+</style>
+</head>
+<body>
+<div id="map" role="region" aria-label="Predictable basemap design preview"></div>
+<div class="bar">
+  <div class="grp" data-k="theme"><button data-v="light">Light</button><button data-v="dark">Dark</button><button data-v="tv">TV</button></div>
+  <div class="grp" data-k="view"><button data-v="conus">CONUS</button><button data-v="tristate">Tri-State</button><button data-v="cincy">Cincinnati</button><button data-v="venue">Venue</button></div>
+  <div class="grp" data-k="wx"><button data-v="quiet">Quiet</button><button data-v="active">Active weather (TEST)</button></div>
+</div>
+<div class="tag" id="tag"></div>
+<script src="assets/vendor/maplibre-gl-4.7.1.js?v=be9633c4d8"></script>
+<script src="assets/predictable-basemap.js?v=844ad1d606"></script>
+<script>
+"use strict";
+/* DESIGN PREVIEW. All weather on this page is SYNTHETIC (test shapes in NWS / NWPS colours), drawn to judge contrast and
+   stacking against the basemap. Nothing here is a forecast. */
+const q = new URLSearchParams(location.search);
+const S = { theme: q.get("theme") || "light", view: q.get("view") || "tristate", wx: q.get("wx") || "active" };
+if (q.has("capture")) document.documentElement.dataset.capture = "1";
+const VIEWS = {
+  conus: { center: [-96.5, 38.6], zoom: 3.55 }, tristate: { center: [-84.45, 39.15], zoom: 7.6 },
+  cincy: { center: [-84.5, 39.12], zoom: 11 }, venue: { center: [-84.5222, 39.1113], zoom: 15.6 }
+};
+const VENUE = { name: "TQL Stadium (TEST venue)", lonlat: [-84.5222, 39.1113] };
+const km = (lat) => ({ x: 1 / (111.32 * Math.cos(lat * Math.PI / 180)), y: 1 / 110.57 });
+function ellipse([lon, lat], rx, ry, rot = 0, n = 48) {
+  const d = km(lat), c = Math.cos(rot), s = Math.sin(rot), ring = [];
+  for (let i = 0; i <= n; i++) { const a = (i / n) * 2 * Math.PI, x = rx * Math.cos(a), y = ry * Math.sin(a); ring.push([lon + (x * c - y * s) * d.x, lat + (x * s + y * c) * d.y]); }
+  return [ring];
+}
+const circle = (p, r) => ellipse(p, r, r);
+const F = (geometry, properties) => ({ type: "Feature", geometry, properties: properties || {} });
+const FC = (features) => ({ type: "FeatureCollection", features });
+/* radar: storm cells as nested reflectivity contours (dBZ), a squall line through the Ohio Valley plus scattered cells */
+const DBZ = [[20, "#04e9e7"], [30, "#01c501"], [40, "#fdf802"], [50, "#fd9500"], [55, "#fd0000"], [60, "#bc0000"]];
+function cell(p, scale, peak, rot) {
+  return DBZ.filter(([z]) => z <= peak).map(([z, col], i, a) => F({ type: "Polygon", coordinates: ellipse(p, scale * (1 - i / (a.length + 0.6)) * 1.9, scale * (1 - i / (a.length + 0.6)), rot) }, { dbz: z, color: col }));
+}
+function radar() {
+  const out = [];
+  for (let i = 0; i <= 14; i++) { const t = i / 14, p = [-88.6 + t * 6.4 + Math.sin(i * 1.7) * 0.15, 37.4 + t * 3.6 + Math.cos(i * 1.3) * 0.12]; out.push(...cell(p, 14 + (i % 4) * 5, i % 3 === 0 ? 60 : i % 2 ? 50 : 55, 0.9)); }
+  out.push(...cell([-84.62, 39.16], 9, 60, 0.6), ...cell([-84.35, 39.32], 7, 55, 0.6));
+  [[-97.5, 35.4, 30, 55], [-93.2, 31.9, 26, 50], [-90.1, 43.2, 40, 40], [-81.4, 28.6, 18, 50], [-104.9, 39.7, 22, 30], [-76.8, 39.2, 34, 40]]
+    .forEach(([x, y, s, pk], j) => out.push(...cell([x, y], s, pk, j)));
+  return FC(out);
+}
+function hazards() {
+  return FC([
+    F({ type: "Polygon", coordinates: [[[-86.2, 38.2], [-83.0, 38.0], [-82.2, 40.6], [-85.6, 40.9], [-86.2, 38.2]]] }, { kind: "watch", name: "Tornado Watch (TEST)", color: "#ffff00" }),
+    F({ type: "Polygon", coordinates: [[[-84.84, 39.04], [-84.48, 39.0], [-84.36, 39.24], [-84.7, 39.3], [-84.84, 39.04]]] }, { kind: "warning", name: "Tornado Warning (TEST)", color: "#ff0000" }),
+    F({ type: "Polygon", coordinates: [[[-85.4, 38.62], [-84.9, 38.55], [-84.75, 38.95], [-85.25, 39.02], [-85.4, 38.62]]] }, { kind: "warning", name: "Severe Thunderstorm Warning (TEST)", color: "#ffa500" }),
+    F({ type: "Polygon", coordinates: [[[-84.25, 39.38], [-83.92, 39.35], [-83.85, 39.6], [-84.18, 39.64], [-84.25, 39.38]]] }, { kind: "warning", name: "Flash Flood Warning (TEST)", color: "#8b0000" })
+  ]);
+}
+const GAUGES = (active) => FC([
+  F({ type: "Point", coordinates: [-84.51, 39.095] }, { name: "Ohio River at Cincinnati (TEST)", color: active ? "#ff9900" : "#00c853", cat: active ? "Minor" : "Normal" }),
+  F({ type: "Point", coordinates: [-84.29, 39.12] }, { name: "Little Miami (TEST)", color: active ? "#ffff00" : "#00c853", cat: active ? "Action" : "Normal" }),
+  F({ type: "Point", coordinates: [-84.56, 39.38] }, { name: "Great Miami at Hamilton (TEST)", color: active ? "#ff0000" : "#00c853", cat: active ? "Moderate" : "Normal" })
+]);
+let map;
+function overlays() {
+  const active = S.wx === "active", dark = S.theme !== "light", tv = S.theme === "tv", slots = PB.SLOTS;
+  const empty = FC([]);
+  map.addSource("t-radar", { type: "geojson", data: active ? radar() : empty });
+  map.addLayer({ id: "t-radar", type: "fill", source: "t-radar", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.72, "fill-antialias": false } }, slots.radar);
+  map.addSource("t-haz", { type: "geojson", data: active ? hazards() : empty });
+  map.addLayer({ id: "t-haz-fill", type: "fill", source: "t-haz", paint: { "fill-color": ["get", "color"], "fill-opacity": ["interpolate", ["linear"], ["zoom"], 10, ["match", ["get", "kind"], "watch", 0.1, 0.22], 15, ["match", ["get", "kind"], "watch", 0.05, 0.1]] } }, slots.hazards);
+  map.addLayer({ id: "t-haz-case", type: "line", source: "t-haz", paint: { "line-color": dark ? "#000000" : "#ffffff", "line-width": ["match", ["get", "kind"], "watch", 4, 5.5], "line-opacity": 0.85 } }, slots.hazards);
+  map.addLayer({ id: "t-haz-line", type: "line", source: "t-haz", paint: { "line-color": ["get", "color"], "line-width": ["match", ["get", "kind"], "watch", 2, 3] } }, slots.hazards);
+  // on top: venue ring and pin, gauges
+  map.addSource("t-ring", { type: "geojson", data: F({ type: "Polygon", coordinates: circle(VENUE.lonlat, 24.14) }) });
+  map.addLayer({ id: "t-ring", type: "line", source: "t-ring", paint: { "line-color": dark ? "#e8ecf1" : "#1d232a", "line-width": tv ? 2.4 : 1.6, "line-dasharray": [3, 2] } });
+  map.addSource("t-gauge", { type: "geojson", data: GAUGES(active) });
+  map.addLayer({ id: "t-gauge", type: "circle", source: "t-gauge", paint: { "circle-color": ["get", "color"], "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, tv ? 6 : 4.5, 12, tv ? 10 : 8], "circle-stroke-color": dark ? "#0b0d10" : "#1d232a", "circle-stroke-width": 1.6 } });
+  map.addSource("t-venue", { type: "geojson", data: F({ type: "Point", coordinates: VENUE.lonlat }, { name: VENUE.name }) });
+  map.addLayer({ id: "t-venue-halo", type: "circle", source: "t-venue", paint: { "circle-radius": tv ? 13 : 10, "circle-color": dark ? "#0b0d10" : "#ffffff" } });
+  map.addLayer({ id: "t-venue", type: "circle", source: "t-venue", paint: { "circle-radius": tv ? 9 : 7, "circle-color": "#7c3aed", "circle-stroke-color": "#ffffff", "circle-stroke-width": 2.2 } });
+  map.addLayer({ id: "t-venue-label", type: "symbol", source: "t-venue", minzoom: 6, layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Bold"], "text-size": tv ? 17 : 12.5, "text-offset": [0, 1.3], "text-anchor": "top" },
+    paint: { "text-color": dark ? "#f2f4f7" : "#1d232a", "text-halo-color": dark ? "#0b0d10" : "#ffffff", "text-halo-width": 1.8 } });
+}
+function build() {
+  document.documentElement.dataset.theme = S.theme;
+  document.querySelectorAll(".grp").forEach((g) => g.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(S[g.dataset.k] === b.dataset.v))));
+  document.getElementById("tag").textContent = `Predictable basemap · ${S.theme.toUpperCase()} · ${S.wx === "active" ? "TEST weather (synthetic)" : "quiet"} · design preview`;
+  const style = PB.style({ theme: S.theme === "tv" ? "dark" : S.theme, tv: S.theme === "tv" }), v = VIEWS[S.view];
+  window.__ready = false;
+  if (map) { map.remove(); }
+  map = new maplibregl.Map({ container: "map", style, center: v.center, zoom: v.zoom, attributionControl: false, preserveDrawingBuffer: true, fadeDuration: 0 });
+  map.addControl(new maplibregl.AttributionControl({ compact: false }), "bottom-right");
+  PB.attachShields(map);
+  map.on("load", () => { overlays(); map.once("idle", () => { window.__ready = true; }); });
+  window.__map = map;
+}
+document.querySelectorAll(".grp").forEach((g) => g.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; S[g.dataset.k] = b.dataset.v; build(); }));
+build();
+</script>
+</body>
+</html>
