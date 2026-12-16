@@ -16,8 +16,20 @@ async function passNotice(pg,label){for(let i=0;i<3;i++){const t=await pg.title(
  catch(e){console.log('DIAG',JSON.stringify(await p.evaluate(()=>({href:location.href,title:document.title,api:!!window.SevereConusPreview,contours:!!window.SevereResearchContours,core:!!window.SevereResearchCore,ops:!!window.Ops,bridge:!!window.SevereDailyBridge,ml:typeof maplibregl,host:!!document.getElementById('severe-daily'),scBody:!!document.getElementById('scBody'),scripts:[...document.scripts].map(x=>x.src.split('/').pop()).filter(Boolean),body:document.body.innerText.slice(0,300),st:window.SevereConusPreview&&window.SevereConusPreview.state(),status:(document.getElementById('scStatus')||{}).textContent,webgl:!!document.createElement('canvas').getContext('webgl')})),null,1));console.log('RESP',JSON.stringify(resp.slice(0,40),null,0));console.log(logs.slice(-30).join('\n'));console.log('pageerrors',errs);await p.screenshot({path:OUT+'/hosted-timeout.png',fullPage:false});throw e;}await p.waitForTimeout(3000);
  const st=await p.evaluate(()=>({s:window.SevereConusPreview.state(),cases:[...document.querySelectorAll('#scCase option')].map(o=>o.value),win:document.getElementById('scWindow').textContent}));
  console.log(JSON.stringify(st));if(st.cases.length<4||st.s.day!==2||st.s.hazard!=='wind')throw Error('CONUS view did not load the expected cases');
- await p.evaluate(()=>window.SevereConusPreview.select(-84.5,38.0));const v=await p.evaluate(()=>window.SevereConusPreview.state());console.log('KY sample',v.kind,v.value);if(v.kind!=='value')throw Error('inside-box sample not a value');
- await p.click('[data-sc-hazard="tornado"]');if(await p.isHidden('#scUnavailable'))throw Error('unavailable panel not shown');
+ // the host must serve this commit's newest saved run (a stale mirror served the previous day's case on Dec 15)
+ if(process.env.EXPECT_CASE&&st.s.case!==process.env.EXPECT_CASE)throw Error('opened case '+st.s.case+', expected '+process.env.EXPECT_CASE);
+ await p.evaluate(()=>window.SevereConusPreview.select(-84.5,38.0));const v=await p.evaluate(()=>window.SevereConusPreview.state());console.log('KY sample',v.kind,v.value);
+ // inside the grid the answer is a number: shaded ('value') or under the lowest contour ('below', <0.1%, which a quiet
+ // day gives); 'outside', 'offdisplay', 'unavailable' or 'none' there would be a fault
+ if(!['value','below'].includes(v.kind)||typeof v.value!=='number')throw Error('inside-box sample not a value ('+v.kind+')');
+ // tornado: a six-product case draws it; a Day-2-wind-only case (current-*, replay-*) shows the unavailable panel instead
+ await p.click('[data-sc-hazard="tornado"]');await p.waitForTimeout(1500);
+ if(/^(cur6|six)-/.test(st.s.case)){const t=await p.evaluate(()=>window.SevereConusPreview.state());console.log('six-product tornado',t.case,t.hazard,t.product);
+  if(!(await p.isHidden('#scUnavailable'))||t.hazard!=='tornado'||!t.product)throw Error('six-product case '+st.s.case+' did not draw Day 2 tornado');
+  const only=st.cases.find(c=>/^(current|replay)-/.test(c));if(!only)throw Error('no Day-2-wind-only case to check the unavailable panel');
+  await p.selectOption('#scCase',only);await p.waitForFunction((id)=>window.SevereConusPreview.state().case===id&&window.SevereConusPreview.state().ready,only,{timeout:60000});
+  await p.click('[data-sc-hazard="tornado"]');await p.waitForTimeout(1000);console.log('unavailable check on',only);}
+ if(await p.isHidden('#scUnavailable'))throw Error('unavailable panel not shown');
  await p.click('#scWind');await p.waitForTimeout(1500);await p.screenshot({path:OUT+'/hosted-conus.png'}).catch(e=>console.log('screenshot skipped',e.message));
  await p.click('[data-sc-view="regional"]');await p.waitForTimeout(2000);if(!(await p.isVisible('.sd-regional')))throw Error('Regional view not visible');
  const m=await (await b.newContext({...devices['iPhone 13']})).newPage();await m.goto(BASE+'severe.html#severe-conus');await passNotice(m,'phone');await m.waitForFunction(()=>window.SevereConusPreview&&window.SevereConusPreview.state().ready,null,{timeout:90000});

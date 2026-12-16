@@ -1,5 +1,7 @@
-# CONUS Severe research preview: confirm the public beta host serves this exact commit, then drive it headlessly.
+# CONUS Severe research preview: confirm the beta host serves this exact commit, then drive it headlessly.
 # Runs only for the preview branch. Read-only: commits nothing, touches no live feed, publisher or collector.
+# The host is the Cloudflare Pages branch preview. raw.githack.com cached the six-product index outside the files
+# this job waited for, so the Dec 15 run drove a stale case (cur6-2026-12-14) and failed.
 name: CONUS research preview host check
 on:
   push:
@@ -13,11 +15,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
-      BASE: https://raw.githack.com/${{ github.repository }}/${{ github.ref_name }}/
+      BASE: https://claude-severe-conus-preview.forecast-ops-beta.pages.dev/
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
+      - name: The case the viewer must open for this commit (the newest saved current run)
+        run: |
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          import json, os
+          six = 'assets/severe-conus-six/index.json'
+          idx = json.load(open(six)) if os.path.exists(six) else {'cases': []}
+          cur = [c for c in idx['cases'] if c.get('kind') == 'current'] or [c for c in json.load(open('assets/severe-conus/index.json'))['cases'] if c['kind'] == 'current']
+          print('EXPECT_CASE=' + max(cur, key=lambda c: c['issue_date'])['id'])
+          PY
+          grep EXPECT_CASE "$GITHUB_ENV"
       - name: Saved forecast is still in date (fails if the daily refresh stopped)
         run: |
           python3 - <<'PY'
@@ -47,7 +59,7 @@ jobs:
       - name: Wait until the beta host serves this commit (every file severe.html and the CONUS viewer load)
         run: |
           echo "commit $GITHUB_SHA"
-          FILES="severe.html $(grep -ho '\(src\|href\)="assets/[^"?]*' severe.html | sed 's/^[a-z]*="//') assets/maps/basemap.json assets/maps/conus-detail.geojson.gz assets/severe-conus-land.json $(ls assets/severe-conus/*.json assets/severe-conus-display/*.json)"
+          FILES="severe.html $(grep -ho '\(src\|href\)="assets/[^"?]*' severe.html | sed 's/^[a-z]*="//') assets/maps/basemap.json assets/maps/conus-detail.geojson.gz assets/severe-conus-land.json $(ls assets/severe-conus/*.json assets/severe-conus-display/*.json assets/severe-conus-six/*.json assets/severe-conus-six-display/*.json 2>/dev/null)"
           FILES="$(printf '%s\n' $FILES | sort -u | tr '\n' ' ')"; echo "checking $(echo $FILES | wc -w) files"
           for i in $(seq 1 40); do stale=""
             for f in $FILES; do [ "$(curl -fsSL "${BASE}$f" | sha256sum | cut -c1-16)" = "$(sha256sum "$f" | cut -c1-16)" ] || stale="$stale $f"; done
