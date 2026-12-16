@@ -116,6 +116,30 @@
       if (!flags.length) return '';
       const time = ms => new Date(ms).toLocaleTimeString('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
       const times = a => { const groups = []; for (const ms of a) { const g = groups.at(-1); if (g && ms - g.at(-1) === H) g.push(ms); else groups.push([ms]); } return groups.map(g => time(g[0]) + (g.length > 1 ? '–' + time(g.at(-1)) : '')).join('; '); };
+      const localTime = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' });
+      const window = samples => {
+        const valid = samples.filter(finite);
+        if (!valid.length) return '';
+        return localTime.formatRange(Math.min(...valid), Math.max(...valid));
+      };
+      const items = plain(flags).filter(item => !item.sameDetails);
+      const summaryRows = items.flatMap(item => {
+        const f = item.flags[0];
+        if (item.official) return [[`NWS ${item.text}`, finite(f.end) ? `Ends ${time(f.end)}` : '']];
+        if (item.kind !== 'fog') return [[item.text, window(f.sources.flatMap(s => s.times))]];
+        const rows = item.flags.find(flag => flag.visibility)?.visibility || [];
+        const point = rows[0]?.site;
+        const fogSites = new Set(rows.filter(row => row.fogTimes.length).map(row => row.site));
+        const line = (atPoint, fog) => {
+          const field = fog ? 'fogTimes' : 'lowTimes';
+          const matches = rows.filter(row => (row.site === point) === atPoint && fogSites.has(row.site) === fog && row[field].length);
+          if (!matches.length) return null;
+          const sites = [...new Set(matches.map(row => row.site))].filter(site => site !== 'POINT');
+          const place = atPoint ? (sites.length ? ` at ${sites[0]}` : ' at your location') : ` nearby (${sites.join(', ')})`;
+          return [(fog ? 'Fog possible' : 'Low visibility') + place, window(matches.flatMap(row => row[field]))];
+        };
+        return [line(true, true), line(true, false), line(false, true), line(false, false)].filter(Boolean);
+      });
       const miles = m => m == null ? 'Unavailable' : (m / MILE).toFixed(m < MILE ? 2 : 1) + ' mi';
       const fullVisTable = rows => `<div class="impact-visibility-table"><div class="tablewrap"><table><thead><tr><th scope="col">Source</th><th scope="col">Morning minimum</th><th scope="col">Supporting forecast hours</th></tr></thead><tbody>${rows.map(v => `<tr><th scope="row">${E(v.name)}<br><span class="msg">${E(v.site)} · ${E(v.siteName)}</span></th><td>${E(miles(v.min))}${v.minTimes.length ? '<br>' + E(times(v.minTimes)) : ''}</td><td>${E(v.lowTimes.length ? 'Dry-hour ≤3 mi: ' + times(v.lowTimes) : v.excludedTimes.length ? 'Low visibility excluded: rain/snow or unknown precipitation' : v.count ? 'No sustained dry-hour ≤3 mi signal in available hours' : 'Visibility unavailable for this morning')}${v.fogTimes.length ? '<br>Fog ingredients: ' + E(times(v.fogTimes)) : v.lowTimes.length ? '<br>Fog cause unconfirmed; inspect precipitation and other guidance' : ''}${v.before != null ? '<br>Earlier forecast ' + E(miles(v.before)) + ' → morning minimum ' + E(miles(v.min)) + ' (same series; prior 6 h)' : ''}<br><span class="msg">${v.count}/${v.expected} upcoming morning samples${v.cycle ? '; confirmed NOAA cycle ' + E(v.cycle) : '; exact run not confirmed'}${v.retrievedAt ? '; retrieved ' + E(v.retrievedAt) : ''}</span></td></tr>`).join('')}</tbody></table></div></div>`;
       const visTable = rows => {
@@ -134,7 +158,8 @@
         const fog = [...new Set(rows.filter(v => v.fogTimes.length).map(v => v.site))], low = [...new Set(rows.filter(v => v.lowTimes.length).map(v => v.site))].filter(x => !fog.includes(x));
         return `${fog.length ? `<p>Fog ingredients with low visibility: ${E(fog.map(name).join('; '))}</p>` : ''}${low.length ? `<p>Low visibility, cause uncertain: ${E(low.map(name).join('; '))}</p>` : ''}`;
       };
-      return `${title?`<strong>Heads-up · ${E(O.fmtDay(day))}</strong>`:''}<p class="msg">NWS tags are official point alerts; other flags are model guidance for investigation. No flag is not an all-clear.</p>${plain(flags).filter(item => !item.sameDetails).map(item => { const f = item.flags[0]; return `<div class="impact-explanation"><b>${E(heading(item))}</b>${item.kind === 'fog' ? fogSites(item) : ''}<p>${E(item.kind === 'wind' && finite(f.gust) ? 'Upcoming blended peak hourly gust ' + f.gust.toFixed(0) + ' mph, from the same weights and aggregation as the daily table. Not an NWS wind-advisory threshold.' : f.criteria)}</p>${f.origin==='nws'?`<p><strong>${E(f.sender)}</strong> · ${E(new Date(f.start).toLocaleString('en-US',{timeZone:tz,weekday:'short',hour:'numeric',minute:'2-digit',timeZoneName:'short'}))}–${E(new Date(f.end).toLocaleString('en-US',{timeZone:tz,weekday:'short',hour:'numeric',minute:'2-digit',timeZoneName:'short'}))}</p><p>${E(f.description)}</p>`:''}${f.sources.length ? `<p>${f.sources.length} of ${f.checked} sources with at least two consecutive usable samples support the temperature screen. Partial mornings can qualify; these counts do not measure full-window coverage.</p><ul>${f.sources.map(s => `<li>${E(names[s.id] || s.id)}: ${E(times(s.times))}</li>`).join('')}</ul>` : ''}</div>`; }).join('')}${visibilityRows ? visTable(visibilityRows) : ''}<p class="msg">Morning flags refer to this date. Times are hourly samples; refresh to update.</p>`;
+      const summary = summaryRows.map(([label, when]) => `<li><b>${E(label)}</b>${when ? ` · ${E(when)}` : ''}</li>`).join('');
+      return `${title?`<strong>Heads-up · ${E(O.fmtDay(day))}</strong>`:''}<ul>${summary}</ul>${items.filter(item => item.official && item.flags[0].description).map(item => `<p class="impact-official-text">${E(item.flags[0].description)}</p>`).join('')}<p class="msg impact-caveat">${items.some(item => !item.official) ? 'Model guidance · local times · ' : ''}No flag is not an all-clear.</p><details class="impact-source-details"><summary>Sources and details</summary><p class="msg">NWS tags are official point alerts; other flags are model guidance for investigation.</p>${items.map(item => { const f = item.flags[0]; return `<div class="impact-explanation"><b>${E(heading(item))}</b>${item.kind === 'fog' ? fogSites(item) : ''}<p>${E(item.kind === 'wind' && finite(f.gust) ? 'Upcoming blended peak hourly gust ' + f.gust.toFixed(0) + ' mph, from the same weights and aggregation as the daily table. Not an NWS wind-advisory threshold.' : f.criteria)}</p>${f.origin==='nws'?`<p><strong>${E(f.sender)}</strong> · ${E(new Date(f.start).toLocaleString('en-US',{timeZone:tz,weekday:'short',hour:'numeric',minute:'2-digit',timeZoneName:'short'}))}–${E(new Date(f.end).toLocaleString('en-US',{timeZone:tz,weekday:'short',hour:'numeric',minute:'2-digit',timeZoneName:'short'}))}</p>`:''}${f.sources.length ? `<p>${f.sources.length} of ${f.checked} sources with at least two consecutive usable samples support the temperature screen. Partial mornings can qualify; these counts do not measure full-window coverage.</p><ul>${f.sources.map(s => `<li>${E(names[s.id] || s.id)}: ${E(times(s.times))}</li>`).join('')}</ul>` : ''}</div>`; }).join('')}${visibilityRows ? visTable(visibilityRows) : ''}<p class="msg">Morning flags refer to this date. Times are hourly samples; refresh to update.</p></details>`;
     }
     function details(day,flags,names,tz,columns){return flags.length?`<tr class="impact-detail" id="impact-${E(day)}" hidden><td colspan="${columns}">${content(day,flags,names,tz)}</td></tr>`:'';}
     function wire(table) {

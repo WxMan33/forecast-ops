@@ -198,6 +198,10 @@ with sync_playwright() as p:
  assert dayrow.locator('.impact-wind').text_content()=='Gusts '+str(round(float(dayrow.locator('td').nth(8).inner_text().split()[0])))+' mph','closed-row gust matches the daily table'
  dayrow.locator('.impact-toggle').click()
  assert page.locator('#impact-2026-11-04').is_visible()
+ first=page.locator('#impact-2026-11-04').inner_text()
+ assert page.locator('#impact-2026-11-04 .impact-caveat').is_visible() and 'No flag is not an all-clear.' in first,'first expansion keeps the all-clear caveat visible'
+ assert not page.locator('#impact-2026-11-04 details.impact-source-details').get_attribute('open') and 'Sustained visibility of 3 miles or less' not in first,'criteria start behind Sources and details'
+ page.locator('#impact-2026-11-04 details.impact-source-details > summary').click()
  assert 'ECMWF IFS' in page.locator('#impact-2026-11-04').inner_text()
  assert 'Sustained visibility of 3 miles or less' in page.locator('#impact-2026-11-04').inner_text()
  vis_text=page.locator('#impact-2026-11-04 .impact-visibility').inner_text()
@@ -233,6 +237,8 @@ with sync_playwright() as p:
  valley_flag=page.locator('#daily tr[data-k="2026-11-04"] .impact-fog')
  assert valley_flag.text_content()=='AM fog nearby','valley-only fog reads as nearby, without airport codes, despite clear CVG'
  page.locator('#daily tr[data-k="2026-11-04"] .impact-toggle').click()
+ assert 'Fog possible nearby (LUK)' in page.locator('#impact-2026-11-04').inner_text(),'short expansion names the nearby fog site'
+ page.locator('#impact-2026-11-04 details.impact-source-details > summary').click()
  assert 'Fog ingredients with low visibility: LUK · Lunken Field' in page.locator('#impact-2026-11-04').inner_text(),'details still name the airport'
  valley_text=page.locator('#impact-2026-11-04 .impact-visibility').inner_text()
  assert 'Lunken Field' in valley_text and '0.50 mi' in valley_text
