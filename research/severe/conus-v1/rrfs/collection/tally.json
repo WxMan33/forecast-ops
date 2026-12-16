@@ -1,8 +1,8 @@
 {
  "basis": "CONUS research grid, 15:10 UTC cutoff (separate from the regional collector's 15:30 UTC milestone)",
- "days": 20,
+ "days": 21,
  "both_cycles_ok_and_archived": 19,
- "06z_ok": 19,
+ "06z_ok": 20,
  "12z_ok": 19,
  "rows": [
   {
@@ -143,6 +143,13 @@
    "06z": "ok",
    "12z": "ok",
    "both_cycles_ok": true,
+   "archived": true
+  },
+  {
+   "issue_date": "2026-12-16",
+   "06z": "ok",
+   "12z": "missing",
+   "both_cycles_ok": false,
    "archived": true
   }
  ]
