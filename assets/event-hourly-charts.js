@@ -97,7 +97,7 @@
     function card(s, ids, w, iSel, phone) {
       const flags = s.hazard ? ids.map((i) => { const c = rows[s.hazard]?.cells[i]; return c && c.state === "concern" ? `${c.tier}|${c.text}` : null; }) : [];
       const hasFlags = flags.some(Boolean), bands = s.key === "pop" && tsum.mode === "bands";
-      const left = phone ? 40 : 46, right = 12, top = hasFlags ? 34 : 14, base = top + (phone ? 104 : 120), height = base + 40, bw = (w - left - right) / ids.length, x = (j) => left + (j + 0.5) * bw;
+      const left = phone ? 40 : 46, right = 12, top = hasFlags ? 34 : 14, base = top + (phone ? 104 : 120), height0 = base + 40, bw = (w - left - right) / ids.length, x = (j) => left + (j + 0.5) * bw;
       let vals = ids.flatMap((i) => [value(s, i), s.second && V.hrs[i]?.state === "ok" ? V.hrs[i][s.second] : null]).filter(fin);
       let lo = s.key === "temp" ? Math.floor((Math.min(...vals) - 3) / 5) * 5 : 0, hi = s.max || (s.key === "temp" ? Math.ceil((Math.max(...vals) + 3) / 5) * 5 : Math.ceil(Math.max(10, ...vals, s.limit || 0) / 10) * 10);
       if (!vals.length) { lo = 0; hi = s.max || 10; } if (hi <= lo) hi = lo + 10;
@@ -123,15 +123,22 @@
       /* flagged hours: a labelled bracket over those hours; red only for the highest level */
       runs(flags).forEach((r) => { const [tier, word] = r.key.split("|"), x0 = left + r.a * bw + 3, x1 = left + (r.b + 1) * bw - 3, label = `${s.hazardWord}: ${word}`;
         over += `<g class="evc-flag evc-flag-${tier === "action" ? "high" : "watch"}" data-flag="${esc(tier)}"><path d="M${x0},${top - 6} V${top - 12} H${x1} V${top - 6}"/><text x="${x0}" y="${top - 16}">${esc(x1 - x0 >= label.length * 6.8 ? label : word)}</text></g>`; });
-      /* sunrise and sunset at their exact venue-local time: a thin line with a small ☀↑ / ☀↓ at the top of the plot. The
-         words ("Sunset 5:17 PM") are in the line over the charts (#hourlyDaylight) and in the table's date bar, so nothing
-         crowds the hour labels; the full label stays on the marker for hover and screen readers (data-label, <title>).
-         Each is drawn in the column EventDaylight.sunMarks put it in (m.col, whose interval is [m.from, m.to)), on whichever
-         page shows that column, so a transition next to a page edge is neither dropped nor drawn in a neighbouring column. */
-      const sy = s.limit && s.limit <= hi && Math.abs(y(s.limit) - 6 - (top + 12)) < 18 ? y(s.limit) + 16 : top + 12;
-      sun.forEach((m) => { const j = fin(m.ms) && fin(m.from) ? ids.findIndex((i) => V.span[i] === m.col) : -1; if (j < 0) return;
-        const sx = left + (j + (m.ms - m.from) / H) * bw, end = sx > w - right - 24, label = `${m.kind === "rise" ? "☀↑" : "☀↓"} ${m.label}`;
-        over += `<g class="evc-sun evc-sun-${m.kind === "rise" ? "rise" : "set"}" data-sun="${m.kind}" data-sun-at="${m.ms}" data-label="${esc(label)}" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title><line x1="${sx}" x2="${sx}" y1="${top}" y2="${base}"/><text x="${end ? sx - 3 : sx + 3}" y="${sy}" text-anchor="${end ? "end" : "start"}" aria-hidden="true">${m.kind === "rise" ? "☀↑" : "☀↓"}</text></g>`; });
+      /* sunrise and sunset: no line through the plot (owner direction, #76). The time is in the line over the charts
+         (#hourlyDaylight); here, only when it fits cleanly, a small ☀↓ 5:17 in its own row under the hour labels, on the
+         labels' time scale: each hour label marks that time (the hour a slot column ends, the hour a fixed part's column
+         starts), so a 5:17 PM sunset sits just after the 5 PM label. The time goes after the icon, or before it when the
+         icon is near the right edge; the mark is left out when its spot is not on this page of hours. The full label
+         stays on the mark for hover and screen readers. */
+      const zoneRow = V.axis.some((a) => a.repeated || a.zoneChange), sunY = base + (zoneRow ? 52 : 38), CH = 6.6, GL = 16;
+      sun.forEach((m) => { if (!fin(m.ms)) return;
+        const sx = x(0) + ((m.ms - V.span[ids[0]]) / H) * bw, icon = m.kind === "rise" ? "☀↑" : "☀↓", tm = m.time || "", label = `${icon} ${m.label}`;
+        if (sx < left || sx + GL > w - 2) return;
+        const after = sx + GL + 4 + tm.length * CH <= w - 2;
+        over += `<g class="evc-sun evc-sun-${m.kind === "rise" ? "rise" : "set"}" data-sun="${m.kind}" data-sun-at="${m.ms}" data-sun-x="${sx.toFixed(1)}" data-label="${esc(label)}" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title>${after
+          ? `<text x="${sx}" y="${sunY}" text-anchor="start" aria-hidden="true">${esc(`${icon} ${tm}`.trim())}</text>`
+          : `<text x="${sx}" y="${sunY}" text-anchor="start" aria-hidden="true">${icon}</text><text x="${sx - 3}" y="${sunY}" text-anchor="end" aria-hidden="true">${esc(tm)}</text>`}</g>`; });
+      /* the row is kept on every page of hours when the event has a sunrise or sunset in them, so paging never moves the page */
+      const height = height0 + (sun.length ? (zoneRow ? 28 : 14) : 0);
       /* the series */
       if (s.type === "tier") ids.forEach((i, j) => {
         const v = value(s, i), prob = thunderPct(i);

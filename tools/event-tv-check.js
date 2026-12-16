@@ -59,16 +59,17 @@ let base;
       const amounts = await p.evaluate(() => { const cells = []; document.querySelectorAll('#evGrid tr[data-row=qpf] td').forEach((td) => cells.push(td.textContent.trim()));
         return { cells, page: /(^|[^\w])-0\.0|−0\.0/.test(document.body.innerText) }; });
       check(amounts.cells.length === 8 && amounts.cells[7] === '0' && amounts.cells.every((t) => !/-|−/.test(t)) && !amounts.page, `${dev}: rain amounts ${amounts.cells.join(' ')}; 8 PM reads "0" and nothing on the page says "-0.00"`);
-      /* 3. charts: the sunset marker is a line with a small ☀↓, labelled for hover and screen readers; nothing over the hour labels */
+      /* 3. charts: no sunset line through the plot (owner direction, #76); a small "☀↓ 5:17" under the hour labels, labelled for
+         hover and screen readers; nothing over the hour labels */
       /* the four charts are on the main page (after "By part of the event", before "Hour by hour"), not under "More details" */
       const onPage = await p.evaluate(() => { const s = document.getElementById('evChartsSec'), y = (id) => document.getElementById(id).getBoundingClientRect().top;
         return { shown: !s.hidden && s.getBoundingClientRect().height > 0 && !s.closest('details'), order: y('secTimeline') < y('evChartsSec') && y('evChartsSec') < y('secHourly'), cards: document.querySelectorAll('#evCharts .evc-card').length, details: document.getElementById('secDetails').open, summary: document.querySelector('#secDetails > summary b').textContent }; });
       check(onPage.shown && onPage.order && onPage.cards === 4 && !onPage.details && onPage.summary === 'More details', `${dev}: the four hourly charts are on the page between "By part of the event" and "Hour by hour", with "${onPage.summary}" closed ${JSON.stringify(onPage)}`);
-      const ch = await p.evaluate(() => [...document.querySelectorAll('#evCharts .evc-sun')].map((g) => { const t = g.querySelector('text'), tb = t.getBoundingClientRect(), svg = g.closest('svg'), card = g.closest('[data-variable]');
+      const ch = await p.evaluate(() => [...document.querySelectorAll('#evCharts .evc-sun')].map((g) => { const t = g.querySelector('text'), tb = t.getBoundingClientRect(), svg = g.closest('svg'), card = g.closest('[data-variable]'), lines = g.querySelectorAll('line').length;
         const axis = [...svg.querySelectorAll('text')].filter((x) => !g.contains(x) && /^\d{1,2} (AM|PM)|^Noon/.test(x.textContent.trim())).map((x) => x.getBoundingClientRect());
         const hit = axis.some((a) => !(tb.right < a.left || tb.left > a.right || tb.bottom < a.top || tb.top > a.bottom));
-        return { card: card && card.dataset.variable, glyph: t.textContent, label: g.dataset.label, title: (g.querySelector('title') || {}).textContent, hit, w: tb.width }; }));
-      check(ch.length >= 3 && ch.every((m) => m.glyph === '☀↓' && /☀↓ Sunset 5:17 PM/.test(m.label) && m.title === m.label && !m.hit && m.w < 40), `${dev}: each chart marks sunset with a line and "☀↓" only (${ch.length} charts; full label on hover: "${ch[0] && ch[0].label}"); none overlaps an hour label`);
+        return { card: card && card.dataset.variable, glyph: [...g.querySelectorAll('text')].map((x) => x.textContent).join(' '), label: g.dataset.label, title: (g.querySelector('title') || {}).textContent, hit, w: tb.width, lines }; }));
+      check(ch.length >= 3 && ch.every((m) => m.glyph === '☀↓ 5:17' && m.lines === 0 && /☀↓ Sunset 5:17 PM/.test(m.label) && m.title === m.label && !m.hit && m.w < 70), `${dev}: each chart marks sunset with a small "☀↓ 5:17" under the hour labels and no line (${ch.length} charts; full label on hover: "${ch[0] && ch[0].label}"); none overlaps an hour label`);
       const line = await p.evaluate(() => ((document.querySelector('#hourlyDaylight [data-sun-marks]') || {}).textContent || '').replace(/\s+/g, ' ').trim());
       check(/Sunset 5:17 PM/.test(line), `${dev}: the line over the charts names it: "${line}"`);
       const card = p.locator('#evCharts [data-variable=pop]'); await card.scrollIntoViewIfNeeded(); await card.screenshot({ path: path.join(out, `tv-chart-${dev}.png`) });

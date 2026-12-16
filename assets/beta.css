@@ -989,12 +989,12 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 @media (max-width: 600px) { .event-planner .ev-zone .ev-zone-long { display: none; } .event-planner .ev-zone .ev-zone-short { display: inline; } }
 .ev-schedule .ev-dl-tag { display: block; margin-top: 3px; font-size: 12.5px; font-style: normal; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
 .ev-schedule .ev-dl-tag::before { content: "☀ "; font-weight: 400; }
-/* the marks line wraps between its parts on a phone; "(in the 5 PM column, 5–6 PM)" stays together */
+/* the marks line wraps between its parts on a phone; "(☀↓ just after the 5 PM label)" stays together */
 .ev-dl-marks .ev-dl-seg { white-space: normal; }
 .ev-dl-marks .ev-dl-col { white-space: nowrap; }
 .ev-dl-marks .ev-dl-kick { font-size: 11px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
-.evc-sun line { stroke: var(--text); stroke-width: 1.4; stroke-dasharray: 4 3; }
-.evc-sun text { font: 700 12px var(--bx-font); fill: var(--text); paint-order: stroke; stroke: var(--bg, #fff); stroke-width: 3px; stroke-linejoin: round; }
+/* the small sunrise / sunset mark under the hour labels (no line through the plot) */
+.evc-sun text { font: 600 11px var(--bx-font); fill: var(--muted, var(--text)); }
 .ev-nws { margin-top: 8px; }
 .ev-nws .bx-thunder { margin-top: 0; }
 .ev-legend { margin-top: 10px; }
