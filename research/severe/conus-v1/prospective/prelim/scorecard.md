@@ -1,141 +1,141 @@
 # Preliminary scorecard (SPC filtered wind reports; early feedback only)
 
-17 scored on-time forecasts.
+18 scored on-time forecasts.
 
 ## Progress toward the first review (hrrr-lag/PROSPECTIVE.md)
 
-- **Paired scored days:** 15 of 60 (all three lagged-HRRR arms issued on time and preliminary-scored)
-- **Paired days with national SPC wind reports:** 8 of 20
-- **Archive coverage:** 21 on-time of 22 archive days; 19 with all three lagged arms
+- **Paired scored days:** 16 of 60 (all three lagged-HRRR arms issued on time and preliminary-scored)
+- **Paired days with national SPC wind reports:** 9 of 20
+- **Archive coverage:** 22 on-time of 23 archive days; 20 with all three lagged arms
 
 | Issue date | Not a paired scored day because |
 |---|---|
 | 2026-11-24 | record predates the lagged-HRRR arms; preliminary-scored for base models only |
 | 2026-11-25 | record predates the lagged-HRRR arms; preliminary-scored for base models only |
 | 2026-12-01 | archive record missed |
-| 2026-12-12 | not yet eligible (valid window plus 36 h wait has not passed) |
 | 2026-12-13 | not yet eligible (valid window plus 36 h wait has not passed) |
 | 2026-12-14 | not yet eligible (valid window plus 36 h wait has not passed) |
 | 2026-12-15 | not yet eligible (valid window plus 36 h wait has not passed) |
+| 2026-12-16 | not yet eligible (valid window plus 36 h wait has not passed) |
 
 ## Labels: spc_all_wind
 
 | Model | Region | n | events | BSS vs 0.01084 | mean p | obs rate |
 |---|---|---|---|---|---|---|
-| conus_gbt_96 | florida_gulf_south | 16864 | 26 | -0.269 | 0.0111 | 0.0015 |
-| conus_gbt_96 | northeast_outside_box | 38505 | 0 | 0.397 | 0.0018 | 0.0000 |
-| conus_gbt_96 | original_box | 253980 | 2038 | 0.066 | 0.0053 | 0.0080 |
-| conus_gbt_96 | plains_outside_box | 104516 | 25 | 0.070 | 0.0017 | 0.0002 |
-| conus_gbt_96 | west | 246381 | 240 | 0.133 | 0.0007 | 0.0010 |
-| conus_gbt_96 | **all scored** | 660246 | 2329 | **0.070** | 0.0030 | 0.0035 |
-| conus_gbt_728 | florida_gulf_south | 16864 | 26 | -0.228 | 0.0095 | 0.0015 |
-| conus_gbt_728 | northeast_outside_box | 38505 | 0 | -0.163 | 0.0021 | 0.0000 |
-| conus_gbt_728 | original_box | 253980 | 2038 | 0.084 | 0.0071 | 0.0080 |
-| conus_gbt_728 | plains_outside_box | 104516 | 25 | -0.068 | 0.0017 | 0.0002 |
-| conus_gbt_728 | west | 246381 | 240 | 0.144 | 0.0007 | 0.0010 |
-| conus_gbt_728 | **all scored** | 660246 | 2329 | **0.084** | 0.0036 | 0.0035 |
-| v07_frozen_box | original_box | 253980 | 2038 | 0.064 | 0.0065 | 0.0080 |
-| v07_frozen_box | **all scored** | 253980 | 2038 | **0.064** | 0.0065 | 0.0080 |
-| lag_hrrr | florida_gulf_south | 14880 | 26 | -0.208 | 0.0090 | 0.0017 |
-| lag_hrrr | northeast_outside_box | 33975 | 0 | -0.306 | 0.0022 | 0.0000 |
-| lag_hrrr | original_box | 224100 | 2038 | 0.080 | 0.0076 | 0.0091 |
-| lag_hrrr | plains_outside_box | 92220 | 25 | -0.200 | 0.0020 | 0.0003 |
-| lag_hrrr | west | 217395 | 240 | 0.133 | 0.0007 | 0.0011 |
-| lag_hrrr | **all scored** | 582570 | 2329 | **0.078** | 0.0039 | 0.0040 |
-| lag_12z18 | florida_gulf_south | 14880 | 26 | -0.102 | 0.0073 | 0.0017 |
-| lag_12z18 | northeast_outside_box | 33975 | 0 | -1.297 | 0.0027 | 0.0000 |
-| lag_12z18 | original_box | 224100 | 2038 | 0.105 | 0.0066 | 0.0091 |
-| lag_12z18 | plains_outside_box | 92220 | 25 | 0.038 | 0.0017 | 0.0003 |
-| lag_12z18 | west | 217395 | 240 | 0.134 | 0.0009 | 0.0011 |
-| lag_12z18 | **all scored** | 582570 | 2329 | **0.102** | 0.0035 | 0.0040 |
-| lag_full | florida_gulf_south | 14880 | 26 | -0.043 | 0.0061 | 0.0017 |
-| lag_full | northeast_outside_box | 33975 | 0 | -0.752 | 0.0025 | 0.0000 |
-| lag_full | original_box | 224100 | 2038 | 0.107 | 0.0068 | 0.0091 |
-| lag_full | plains_outside_box | 92220 | 25 | -0.014 | 0.0017 | 0.0003 |
-| lag_full | west | 217395 | 240 | 0.134 | 0.0010 | 0.0011 |
-| lag_full | **all scored** | 582570 | 2329 | **0.105** | 0.0036 | 0.0040 |
+| conus_gbt_96 | florida_gulf_south | 17856 | 76 | -0.130 | 0.0139 | 0.0043 |
+| conus_gbt_96 | northeast_outside_box | 40770 | 0 | 0.430 | 0.0018 | 0.0000 |
+| conus_gbt_96 | original_box | 268920 | 2104 | 0.065 | 0.0054 | 0.0078 |
+| conus_gbt_96 | plains_outside_box | 110664 | 33 | -0.085 | 0.0022 | 0.0003 |
+| conus_gbt_96 | west | 260874 | 240 | 0.138 | 0.0007 | 0.0009 |
+| conus_gbt_96 | **all scored** | 699084 | 2453 | **0.065** | 0.0031 | 0.0035 |
+| conus_gbt_728 | florida_gulf_south | 17856 | 76 | -0.074 | 0.0132 | 0.0043 |
+| conus_gbt_728 | northeast_outside_box | 40770 | 0 | -0.099 | 0.0019 | 0.0000 |
+| conus_gbt_728 | original_box | 268920 | 2104 | 0.082 | 0.0071 | 0.0078 |
+| conus_gbt_728 | plains_outside_box | 110664 | 33 | -0.239 | 0.0022 | 0.0003 |
+| conus_gbt_728 | west | 260874 | 240 | 0.149 | 0.0007 | 0.0009 |
+| conus_gbt_728 | **all scored** | 699084 | 2453 | **0.078** | 0.0038 | 0.0035 |
+| v07_frozen_box | original_box | 268920 | 2104 | 0.063 | 0.0067 | 0.0078 |
+| v07_frozen_box | **all scored** | 268920 | 2104 | **0.063** | 0.0067 | 0.0078 |
+| lag_hrrr | florida_gulf_south | 15872 | 76 | -0.071 | 0.0134 | 0.0048 |
+| lag_hrrr | northeast_outside_box | 36240 | 0 | -0.225 | 0.0021 | 0.0000 |
+| lag_hrrr | original_box | 239040 | 2104 | 0.079 | 0.0076 | 0.0088 |
+| lag_hrrr | plains_outside_box | 98368 | 33 | -0.319 | 0.0025 | 0.0003 |
+| lag_hrrr | west | 231888 | 240 | 0.138 | 0.0007 | 0.0010 |
+| lag_hrrr | **all scored** | 621408 | 2453 | **0.073** | 0.0040 | 0.0039 |
+| lag_12z18 | florida_gulf_south | 15872 | 76 | -0.033 | 0.0120 | 0.0048 |
+| lag_12z18 | northeast_outside_box | 36240 | 0 | -1.153 | 0.0026 | 0.0000 |
+| lag_12z18 | original_box | 239040 | 2104 | 0.104 | 0.0066 | 0.0088 |
+| lag_12z18 | plains_outside_box | 98368 | 33 | -0.090 | 0.0022 | 0.0003 |
+| lag_12z18 | west | 231888 | 240 | 0.140 | 0.0009 | 0.0010 |
+| lag_12z18 | **all scored** | 621408 | 2453 | **0.098** | 0.0037 | 0.0039 |
+| lag_full | florida_gulf_south | 15872 | 76 | -0.026 | 0.0107 | 0.0048 |
+| lag_full | northeast_outside_box | 36240 | 0 | -0.642 | 0.0024 | 0.0000 |
+| lag_full | original_box | 239040 | 2104 | 0.106 | 0.0068 | 0.0088 |
+| lag_full | plains_outside_box | 98368 | 33 | -0.135 | 0.0022 | 0.0003 |
+| lag_full | west | 231888 | 240 | 0.139 | 0.0009 | 0.0010 |
+| lag_full | **all scored** | 621408 | 2453 | **0.100** | 0.0037 | 0.0039 |
 
 ## Labels: spc_ge58mph
 
 | Model | Region | n | events | BSS vs 0.01084 | mean p | obs rate |
 |---|---|---|---|---|---|---|
-| conus_gbt_96 | florida_gulf_south | 16864 | 4 | -1.176 | 0.0111 | 0.0002 |
-| conus_gbt_96 | northeast_outside_box | 38505 | 0 | 0.397 | 0.0018 | 0.0000 |
-| conus_gbt_96 | original_box | 253980 | 141 | -0.246 | 0.0053 | 0.0006 |
-| conus_gbt_96 | plains_outside_box | 104516 | 25 | 0.070 | 0.0017 | 0.0002 |
-| conus_gbt_96 | west | 246381 | 142 | 0.191 | 0.0007 | 0.0006 |
-| conus_gbt_96 | **all scored** | 660246 | 312 | **-0.031** | 0.0030 | 0.0005 |
-| conus_gbt_728 | florida_gulf_south | 16864 | 4 | -0.987 | 0.0095 | 0.0002 |
-| conus_gbt_728 | northeast_outside_box | 38505 | 0 | -0.163 | 0.0021 | 0.0000 |
-| conus_gbt_728 | original_box | 253980 | 141 | -0.806 | 0.0071 | 0.0006 |
-| conus_gbt_728 | plains_outside_box | 104516 | 25 | -0.068 | 0.0017 | 0.0002 |
-| conus_gbt_728 | west | 246381 | 142 | 0.204 | 0.0007 | 0.0006 |
-| conus_gbt_728 | **all scored** | 660246 | 312 | **-0.288** | 0.0036 | 0.0005 |
-| v07_frozen_box | original_box | 253980 | 141 | -0.158 | 0.0065 | 0.0006 |
-| v07_frozen_box | **all scored** | 253980 | 141 | **-0.158** | 0.0065 | 0.0006 |
-| lag_hrrr | florida_gulf_south | 14880 | 4 | -0.921 | 0.0090 | 0.0003 |
-| lag_hrrr | northeast_outside_box | 33975 | 0 | -0.306 | 0.0022 | 0.0000 |
-| lag_hrrr | original_box | 224100 | 141 | -0.766 | 0.0076 | 0.0006 |
-| lag_hrrr | plains_outside_box | 92220 | 25 | -0.200 | 0.0020 | 0.0003 |
-| lag_hrrr | west | 217395 | 142 | 0.186 | 0.0007 | 0.0007 |
-| lag_hrrr | **all scored** | 582570 | 312 | **-0.291** | 0.0039 | 0.0005 |
-| lag_12z18 | florida_gulf_south | 14880 | 4 | -0.412 | 0.0073 | 0.0003 |
-| lag_12z18 | northeast_outside_box | 33975 | 0 | -1.297 | 0.0027 | 0.0000 |
-| lag_12z18 | original_box | 224100 | 141 | -0.579 | 0.0066 | 0.0006 |
-| lag_12z18 | plains_outside_box | 92220 | 25 | 0.038 | 0.0017 | 0.0003 |
-| lag_12z18 | west | 217395 | 142 | 0.155 | 0.0009 | 0.0007 |
-| lag_12z18 | **all scored** | 582570 | 312 | **-0.203** | 0.0035 | 0.0005 |
-| lag_full | florida_gulf_south | 14880 | 4 | -0.127 | 0.0061 | 0.0003 |
-| lag_full | northeast_outside_box | 33975 | 0 | -0.752 | 0.0025 | 0.0000 |
-| lag_full | original_box | 224100 | 141 | -0.741 | 0.0068 | 0.0006 |
-| lag_full | plains_outside_box | 92220 | 25 | -0.014 | 0.0017 | 0.0003 |
-| lag_full | west | 217395 | 142 | 0.159 | 0.0010 | 0.0007 |
-| lag_full | **all scored** | 582570 | 312 | **-0.267** | 0.0036 | 0.0005 |
+| conus_gbt_96 | florida_gulf_south | 17856 | 4 | -2.252 | 0.0139 | 0.0002 |
+| conus_gbt_96 | northeast_outside_box | 40770 | 0 | 0.430 | 0.0018 | 0.0000 |
+| conus_gbt_96 | original_box | 268920 | 141 | -0.283 | 0.0054 | 0.0005 |
+| conus_gbt_96 | plains_outside_box | 110664 | 25 | -0.136 | 0.0022 | 0.0002 |
+| conus_gbt_96 | west | 260874 | 142 | 0.199 | 0.0007 | 0.0005 |
+| conus_gbt_96 | **all scored** | 699084 | 312 | **-0.079** | 0.0031 | 0.0004 |
+| conus_gbt_728 | florida_gulf_south | 17856 | 4 | -2.703 | 0.0132 | 0.0002 |
+| conus_gbt_728 | northeast_outside_box | 40770 | 0 | -0.099 | 0.0019 | 0.0000 |
+| conus_gbt_728 | original_box | 268920 | 141 | -0.847 | 0.0071 | 0.0005 |
+| conus_gbt_728 | plains_outside_box | 110664 | 25 | -0.314 | 0.0022 | 0.0002 |
+| conus_gbt_728 | west | 260874 | 142 | 0.212 | 0.0007 | 0.0005 |
+| conus_gbt_728 | **all scored** | 699084 | 312 | **-0.351** | 0.0038 | 0.0004 |
+| v07_frozen_box | original_box | 268920 | 141 | -0.187 | 0.0067 | 0.0005 |
+| v07_frozen_box | **all scored** | 268920 | 141 | **-0.187** | 0.0067 | 0.0005 |
+| lag_hrrr | florida_gulf_south | 15872 | 4 | -2.805 | 0.0134 | 0.0003 |
+| lag_hrrr | northeast_outside_box | 36240 | 0 | -0.225 | 0.0021 | 0.0000 |
+| lag_hrrr | original_box | 239040 | 141 | -0.813 | 0.0076 | 0.0006 |
+| lag_hrrr | plains_outside_box | 98368 | 25 | -0.427 | 0.0025 | 0.0003 |
+| lag_hrrr | west | 231888 | 142 | 0.194 | 0.0007 | 0.0006 |
+| lag_hrrr | **all scored** | 621408 | 312 | **-0.357** | 0.0040 | 0.0005 |
+| lag_12z18 | florida_gulf_south | 15872 | 4 | -2.216 | 0.0120 | 0.0003 |
+| lag_12z18 | northeast_outside_box | 36240 | 0 | -1.153 | 0.0026 | 0.0000 |
+| lag_12z18 | original_box | 239040 | 141 | -0.615 | 0.0066 | 0.0006 |
+| lag_12z18 | plains_outside_box | 98368 | 25 | -0.171 | 0.0022 | 0.0003 |
+| lag_12z18 | west | 231888 | 142 | 0.164 | 0.0009 | 0.0006 |
+| lag_12z18 | **all scored** | 621408 | 312 | **-0.261** | 0.0037 | 0.0005 |
+| lag_full | florida_gulf_south | 15872 | 4 | -1.687 | 0.0107 | 0.0003 |
+| lag_full | northeast_outside_box | 36240 | 0 | -0.642 | 0.0024 | 0.0000 |
+| lag_full | original_box | 239040 | 141 | -0.764 | 0.0068 | 0.0006 |
+| lag_full | plains_outside_box | 98368 | 25 | -0.217 | 0.0022 | 0.0003 |
+| lag_full | west | 231888 | 142 | 0.168 | 0.0009 | 0.0006 |
+| lag_full | **all scored** | 621408 | 312 | **-0.315** | 0.0037 | 0.0005 |
 
 ## Time-lagged HRRR research candidates (paired dates only)
 
-### Labels: spc_all_wind: 15 paired days
+### Labels: spc_all_wind: 16 paired days
 
-**national** (582,570 points, 2329 report points)
-
-| Arm | Brier | mean p / obs | report pts ≥5% | false-alarm area ≥5%, km² |
-|---|---|---|---|---|
-| lag_hrrr | 0.003714 | 0.965 | 1528 | 2,688,300 |
-| lag_12z18 | 0.003617 | 0.871 | 1445 | 2,322,900 |
-| lag_full | 0.003605 | 0.889 | 1469 | 2,319,525 |
-- Brier lag_full − lag_hrrr: -0.000109 (95% whole-date interval -0.000283 to -0.000002)
-- Brier lag_full − lag_12z18: -0.000012 (95% whole-date interval -0.000062 to +0.000025)
-
-**florida_gulf_south** (14,880 points, 26 report points)
+**national** (621,408 points, 2453 report points)
 
 | Arm | Brier | mean p / obs | report pts ≥5% | false-alarm area ≥5%, km² |
 |---|---|---|---|---|
-| lag_hrrr | 0.002207 | 5.152 | 1 | 146,700 |
-| lag_12z18 | 0.002014 | 4.161 | 2 | 83,250 |
-| lag_full | 0.001906 | 3.510 | 2 | 57,600 |
-- Brier lag_full − lag_hrrr: -0.000301 (95% whole-date interval -0.000604 to -0.000086)
-- Brier lag_full − lag_12z18: -0.000108 (95% whole-date interval -0.000256 to -0.000017)
+| lag_hrrr | 0.003690 | 1.023 | 1646 | 3,062,250 |
+| lag_12z18 | 0.003590 | 0.930 | 1552 | 2,700,225 |
+| lag_full | 0.003581 | 0.941 | 1567 | 2,683,800 |
+- Brier lag_full − lag_hrrr: -0.000109 (95% whole-date interval -0.000272 to -0.000007)
+- Brier lag_full − lag_12z18: -0.000008 (95% whole-date interval -0.000055 to +0.000025)
 
-### Labels: spc_ge58mph: 15 paired days
-
-**national** (582,570 points, 312 report points)
+**florida_gulf_south** (15,872 points, 76 report points)
 
 | Arm | Brier | mean p / obs | report pts ≥5% | false-alarm area ≥5%, km² |
 |---|---|---|---|---|
-| lag_hrrr | 0.000828 | 7.201 | 169 | 2,994,075 |
-| lag_12z18 | 0.000771 | 6.502 | 174 | 2,608,875 |
-| lag_full | 0.000813 | 6.636 | 216 | 2,601,450 |
-- Brier lag_full − lag_hrrr: -0.000016 (95% whole-date interval -0.000153 to +0.000135)
-- Brier lag_full − lag_12z18: +0.000041 (95% whole-date interval -0.000010 to +0.000127)
+| lag_hrrr | 0.005145 | 2.798 | 51 | 258,300 |
+| lag_12z18 | 0.004962 | 2.507 | 48 | 209,700 |
+| lag_full | 0.004924 | 2.238 | 39 | 189,675 |
+- Brier lag_full − lag_hrrr: -0.000221 (95% whole-date interval -0.000528 to +0.000037)
+- Brier lag_full − lag_12z18: -0.000038 (95% whole-date interval -0.000207 to +0.000155)
 
-**florida_gulf_south** (14,880 points, 4 report points)
+### Labels: spc_ge58mph: 16 paired days
+
+**national** (621,408 points, 312 report points)
 
 | Arm | Brier | mean p / obs | report pts ≥5% | false-alarm area ≥5%, km² |
 |---|---|---|---|---|
-| lag_hrrr | 0.000731 | 33.487 | 1 | 146,700 |
-| lag_12z18 | 0.000537 | 27.048 | 2 | 83,250 |
-| lag_full | 0.000429 | 22.816 | 2 | 57,600 |
-- Brier lag_full − lag_hrrr: -0.000302 (95% whole-date interval -0.000604 to -0.000088)
-- Brier lag_full − lag_12z18: -0.000108 (95% whole-date interval -0.000256 to -0.000018)
+| lag_hrrr | 0.000826 | 8.044 | 169 | 3,394,575 |
+| lag_12z18 | 0.000767 | 7.310 | 174 | 3,010,275 |
+| lag_full | 0.000800 | 7.401 | 216 | 2,987,775 |
+- Brier lag_full − lag_hrrr: -0.000026 (95% whole-date interval -0.000153 to +0.000112)
+- Brier lag_full − lag_12z18: +0.000033 (95% whole-date interval -0.000019 to +0.000118)
+
+**florida_gulf_south** (15,872 points, 4 report points)
+
+| Arm | Brier | mean p / obs | report pts ≥5% | false-alarm area ≥5%, km² |
+|---|---|---|---|---|
+| lag_hrrr | 0.001385 | 53.164 | 1 | 269,550 |
+| lag_12z18 | 0.001171 | 47.629 | 2 | 220,050 |
+| lag_full | 0.000978 | 42.519 | 2 | 198,000 |
+- Brier lag_full − lag_hrrr: -0.000407 (95% whole-date interval -0.000739 to -0.000125)
+- Brier lag_full − lag_12z18: -0.000193 (95% whole-date interval -0.000411 to -0.000028)
 
 v07_frozen_box covers only the original regional box. BSS uses a fixed climatology, so regions with no reports score trivially high. Days are few; read as monitoring, not a verdict.
