@@ -194,7 +194,9 @@ const iso = (ms) => (ms ? new Date(ms).toISOString().slice(5, 16).replace("T", "
     /* the map sits in the collapsed "More details": open it as a viewer would */
     await p.evaluate(() => { document.getElementById("secDetails").open = true; }); await p.waitForTimeout(800);
     await p.locator(".bx-mapframe iframe").scrollIntoViewIfNeeded(); await until(p, () => { const m = document.querySelector(".bx-mapwrap"); return m && m.dataset.ready === "true" && m.dataset.mapValid; }, null, 90000);
-    await p.click("#evCharts [data-variable=pop] [data-hour] >> nth=1"); await p.waitForTimeout(1500);
+    /* start at the 4th charted hour: the two map steps back below must stay on hours the chart draws (the map's own
+       span may start an hour before the first chart column, where the chart has no column to mark) */
+    await p.click("#evCharts [data-variable=pop] [data-hour] >> nth=3"); await p.waitForTimeout(1500);
     let t = await times(p); report(same(t), "Cincinnati event: click an hour keeps page, chart and map on one time", `page ${iso(t.page)} · chart ${iso(t.chart)} · map ${iso(t.map)} (${t.range})`);
     await p.click("#mpBack"); await p.waitForTimeout(1500); const before = (await times(p)).page; await p.click("#mpBack"); await p.waitForTimeout(1500);
     t = await times(p); report(same(t) && t.range === "in" && t.page === before - 3600e3, "Cincinnati event: step the map one hour", `page ${iso(t.page)} · chart ${iso(t.chart)} · map ${iso(t.map)}`);
@@ -208,12 +210,17 @@ const iso = (ms) => (ms ? new Date(ms).toISOString().slice(5, 16).replace("T", "
       const pcts = [...document.querySelectorAll("#keys, #phases")].flatMap((el) => [...el.textContent.matchAll(/(\d{1,3})%/g)].map((m) => +m[1]));
       return { decision: document.getElementById("decision").innerText, keys, nextBottom: (() => { const n = document.querySelector("#keys dd.ev-next"); return n ? b(n).bottom : 9999; })(), /* the Next check row by its class: it follows the concern rows (#88) */ vh, barFits: bar && bar.scrollWidth <= bar.clientWidth + 1 && b(bar).right <= innerWidth + 0.5 && b(bar).left >= 0, ticksFit: ticks.every((t) => t.left >= -0.5 && t.right <= innerWidth + 0.5), pcts }; });
     report(/^(Plan for|Have a rain plan|Watch for|Expect|No weather concern|No concern found|Rain guidance is incomplete|[A-Z][a-z]+( [a-z]+)? likely)/.test(r.decision) && r.keys.filter((k) => k === "Next check").length === 1 && r.keys.includes("Rain chance") && r.keys.includes("Lightning potential") && r.nextBottom <= r.vh, "event phone: decision, window, timing and next check on the first screen", `"${r.decision}" · ${r.keys.join(" · ")} · ends at ${Math.round(r.nextBottom)} of ${r.vh} px`);
-    report(r.barFits && r.ticksFit, "event phone: phase strip fits the width", `bar ${r.barFits ? "fits" : "overflows"}, labels ${r.ticksFit ? "fit" : "overflow"}`);
+    /* the schedule is the "By part of the event" cards (the old phase strip, .sch-bar, was replaced by them; event-dashboard-check
+       asserts no strip remains): every part card inside the phone width, the row not scrolling sideways, no page-wide sideways scroll */
+    const strip = await p.evaluate(() => { const ph = document.getElementById("phases"), cards = ph ? [...ph.querySelectorAll(".bx-phase")].map((c) => c.getBoundingClientRect()) : [];
+      return { cards: cards.length, fit: cards.length > 0 && cards.every((c) => c.left >= -0.5 && c.right <= innerWidth + 0.5 && c.width > 0), row: !!ph && ph.scrollWidth <= ph.clientWidth + 1, page: document.documentElement.scrollWidth <= innerWidth + 1, oldStrip: !!document.querySelector("#briefView .sch-bar") }; });
+    report(strip.fit && strip.row && strip.page && !strip.oldStrip, "event phone: the by-part schedule fits the width", `${strip.cards} part cards ${strip.fit ? "inside" : "outside"} the ${PHONE.viewport.width} px width · row ${strip.row ? "no" : "has"} sideways scroll · page ${strip.page ? "no" : "has"} sideways scroll · old strip ${strip.oldStrip ? "present" : "gone"}`);
     report(r.pcts.length > 0 && r.pcts.every((x) => x % 5 === 0), "event phone: precipitation chances in 5-point steps", r.pcts.join("%, ") + "%");
     await p.screenshot({ path: `${out}/check-event-first-screen.png` }); await ctx.close(); }
   { const day = new Date(Date.now() + 5 * 864e5).toLocaleDateString("en-CA", { timeZone: "America/New_York" }); // inside the briefing's guidance, beyond HRRR's
     const ev = { n: "Out-of-range test", v: { name: "Sawyer Point, Cincinnati, OH", lat: 39.0966, lon: -84.4996 }, z: "America/New_York", t: { start: `${day}T17:00`, end: `${day}T22:00` }, g: 25 };
     const { ctx, p, errors } = await go(PHONE, base + "event-beta.html?e=" + encodeURIComponent(JSON.stringify(ev))); await eventReady(p, "Sawyer");
+    await p.evaluate(() => { document.getElementById("secDetails").open = true; }); await p.waitForTimeout(800); // the map is in the collapsed "More details"
     await p.locator(".bx-mapframe iframe").scrollIntoViewIfNeeded(); await until(p, () => { const m = document.querySelector(".bx-mapwrap"); return m && m.dataset.ready === "true" && m.dataset.range; }, null, 90000); await p.waitForTimeout(1500);
     const t = await times(p);
     report(t.range === "beyond" && t.map < t.page && /Last HRRR hour/.test(t.flag || "") && /coverage ends|This run ends/.test(t.note || "") && !errors.length, "event: out-of-range map is labelled", `selected ${iso(t.page)} · map ${iso(t.map)} · flag "${t.flag}"`);
@@ -239,9 +246,11 @@ const iso = (ms) => (ms ? new Date(ms).toISOString().slice(5, 16).replace("T", "
   await section('6. event beta in other markets: Indianapolis search, Denver ', async () => {
   { const { ctx, p, errors } = await go(DESK, base + "event-beta.html"); await eventReady(p, "Sawyer");
     const choose = await pickCity(p, "Indianapolis", "Indianapolis, IN", ".bx-head"); await choose(); await eventReady(p, "Indianapolis");
+    /* body.dataset.office is set only when the NWS gridpoint forecast loaded, from that office (the beta page shows no
+       "IND office" caption; #nwsEv now holds the NWS thunder note) */
     const i = await p.evaluate(() => ({ ...document.body.dataset, nws: document.getElementById("nwsEv").textContent, blend: document.getElementById("blendLine").textContent, /* both sit in closed detail groups: read the text itself */ map: !!document.querySelector("#map iframe") }));
-    report(i.office === "IND" && /^America\/Indiana\/Indianapolis$/.test(i.tz) && i.market === "default" && /unverified for this market/.test(i.blend) && /IND office/i.test(i.nws) && i.map && !errors.length,
-      "event: Indianapolis by city search (NWS IND, Indiana time, default blend labelled unverified, map inside HRRR domain)", `office ${i.office} · ${i.tz} · market ${i.market} · NWS IND ${/IND office/i.test(i.nws)} · map frame ${i.map} · page errors ${errors.length ? errors.join("; ").slice(0, 160) : 0} · ${i.blend.slice(0, 120)}`);
+    report(i.office === "IND" && /^America\/Indiana\/Indianapolis$/.test(i.tz) && i.market === "default" && /unverified for this market/.test(i.blend) && i.map && !errors.length,
+      "event: Indianapolis by city search (NWS IND, Indiana time, default blend labelled unverified, map inside HRRR domain)", `office ${i.office} · ${i.tz} · market ${i.market} · NWS forecast ${i.office ? `loaded from ${i.office}` : "not loaded"} · map frame ${i.map} · page errors ${errors.length ? errors.join("; ").slice(0, 160) : 0} · ${i.blend.slice(0, 120)}`);
     await p.screenshot({ path: `${out}/event-indianapolis-desktop.png` }); await ctx.close(); }
   { const day = new Date(Date.now() + 2 * 864e5).toLocaleDateString("en-CA", { timeZone: "America/Denver" }), next = new Date(Date.parse(day + "T12:00Z") + 864e5).toISOString().slice(0, 10);
     const ev = { n: "Late show", v: { name: "Red Rocks Amphitheatre", lat: 39.6654, lon: -105.2057 }, z: "America/Denver", t: { setup: `${day}T17:00`, start: `${day}T20:00`, end: `${next}T01:00`, teardown: `${next}T02:30` }, g: 25 };
@@ -727,10 +736,12 @@ const iso = (ms) => (ms ? new Date(ms).toISOString().slice(5, 16).replace("T", "
         const pdf = await p.pdf({ path: `${out}/event-briefing.pdf`, format: "Letter", preferCSSPageSize: true });
         const pages = (pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) || []).length;
         await p.emulateMedia({ media: "screen" });
-        const must = ["Issued", "Times are the venue's local time", "What to plan for", "Event schedule", "Official NWS forecast", "Next weather check", "Local time", "Open-Meteo", "National Weather Service"];
-        report(pages === 2 && shown.pv === "block" && !shown.briefShown && !shown.iframes && must.every((m) => shown.text.includes(m)) && shown.fontPt >= 9,
-          "printout: a two-page US Letter PDF for the single-day sample event, with issue time, time zone, what to plan for, schedule, NWS, next weather check, hourly table and attribution; no controls or map; table text 9 pt or larger",
-          `${pages} pages · print view ${shown.pv}, screen view ${shown.brief} · controls/iframes ${shown.iframes} · table ${shown.fontPt.toFixed(1)} pt · missing: ${must.filter((m) => !shown.text.includes(m)).join(", ") || "none"}`);
+        /* the approved two-page brief (tools/event-print-brief-check.js): issue time, schedule as a by-part table, a pointer to
+           official NWS warnings rather than an NWS forecast block, and no "Event schedule" or "NWS forecast" headings */
+        const must = ["Forecast issued", "Times are the venue's local time", "What to plan for", "Schedule and weather by part", "official NWS warnings", "Next weather check", "Local time", "Open-Meteo", "National Weather Service"], never = ["Event schedule", "NWS forecast"], has = (m) => shown.text.toLowerCase().includes(m.toLowerCase()); // print CSS uppercases some labels
+        report(pages === 2 && shown.pv === "block" && !shown.briefShown && !shown.iframes && must.every((m) => has(m)) && !never.some((m) => has(m)) && shown.fontPt >= 9,
+          "printout: a two-page US Letter PDF for the single-day sample event, with issue time, time zone, what to plan for, the schedule by part, a pointer to official NWS warnings, next weather check, hourly table and attribution; no controls or map; table text 9 pt or larger",
+          `${pages} pages · print view ${shown.pv}, screen view ${shown.brief} · controls/iframes ${shown.iframes} · table ${shown.fontPt.toFixed(1)} pt · missing: ${must.filter((m) => !has(m)).join(", ") || "none"} · old wording: ${never.filter((m) => has(m)).join(", ") || "none"}`);
       }
       await ctx.close(); }
     /* a three-day event prints a summary and says which hours the hourly table covers */
@@ -739,7 +750,7 @@ const iso = (ms) => (ms ? new Date(ms).toISOString().slice(5, 16).replace("T", "
         times: { setup: `${day(1)}T08:00`, start: `${day(1)}T10:00`, end: `${day(3)}T18:00`, teardown: `${day(3)}T20:00` }, gust: 25, overrides: [], source: { kind: "manual" } };
       const { ctx, p, errors } = await go(PHONE, base + "event-beta.html?ev=ev_check3day&day=all", `if (!sessionStorage.getItem("seeded3")) { sessionStorage.setItem("seeded3", "1"); localStorage.setItem("beta_events_v2", ${JSON.stringify(JSON.stringify([ev3]))}); }`);
       const ready = await until(p, () => document.querySelector("#printView .pv-p2"), null, 150000);
-      const m = ready ? await p.evaluate(() => ({ head: document.querySelector("#printView .pv-p2 .pv-hours-window").innerText, rows: document.querySelectorAll("#printView .pv-hours tbody tr").length, phases: document.querySelectorAll("#printView .pv-sched [data-phase]").length })) : null;
+      const m = ready ? await p.evaluate(() => ({ head: document.querySelector("#printView .pv-p2 .pv-hours-window").innerText, rows: document.querySelectorAll("#printView .pv-hours tbody tr").length, phases: document.querySelectorAll("#printView .pv-phs tbody tr").length /* page 1's by-part table */ })) : null;
       let pages = null; if (ready) { await p.emulateMedia({ media: "print" }); const pdf = await p.pdf({ path: `${out}/event-briefing-3day.pdf`, format: "Letter", preferCSSPageSize: true }); pages = (pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) || []).length; }
       report(m && m.rows === 24 && (/first 24 hours/i.test(m.head) || /24 of \d+ planning hours, chosen to include the first concern/.test(m.head)) && /open the briefing for the rest/.test(m.head) && m.phases >= 3 && pages === 2 && !errors.length,
         "long multi-day event: the printout keeps the full phase summary and states the hourly window it includes (first 24 hours) instead of silently cutting",
