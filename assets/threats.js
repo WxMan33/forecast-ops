@@ -215,9 +215,70 @@
     const rows = [["Now", esc(stage(p.obs)) + (p.obs ? " · <b>" + esc(W[p.obs.category] || p.obs.category) + "</b>" + (p.obs.time ? ` <span style="color:var(--muted)">(${esc(t(p.obs.time, true))})</span>` : "") : "")],
       ["Forecast", p.fcst && p.fcst.time ? esc(stage(p.fcst)) + " · <b>" + esc(W[p.fcst.category] || p.fcst.category) + "</b>" + ` <span style="color:var(--muted)">(${esc(t(p.fcst.time, true))})</span>` : esc(W[(p.fcst || {}).category] || "No current forecast")],
       ["Venue", `<b>${esc(T.distanceText(d.km) + " " + d.dir)}</b> <span style="color:var(--muted)">of ${esc(venue.name)}</span>`], ["Gauge", esc(p.lid + (p.wfo ? " · NWS " + p.wfo : "") + (p.state ? " · " + p.state : ""))],
-      ["Source", official() ? `<a href="${esc(p.source.url)}" target="_blank" rel="noopener">${esc(p.source.name)}: hydrograph</a>` : esc(p.source.name)]];
-    return `<button type="button" class="px-back" data-back>← Back</button><div style="--tx-c:${colorOf(p)}">${swatch(p, 40)} <span class="tx-kind">RIVER GAUGE</span></div><div class="px-title">${esc(p.name)}</div><p class="px-headline">${esc(W[p.category] || p.category)}${p.rank >= 0 && p.fcst && p.fcst.category === p.category && p.fcst.time ? " (forecast)" : ""}</p><dl class="px-rows">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`
-      + `<p class="lg-note">Flood categories are the gauge's own stages set by NWS. "No flood stages defined" and "no current forecast" are not the same as no flooding.</p>`;
+      ["Source", esc(p.source.name)]];
+    /* the station's own NOAA hydrograph page, named for this gauge (live and archived data; the demo has no real station) */
+    const link = official() ? `<a class="px-hydro-go" data-hydro-link href="${esc(p.source.url)}" target="_blank" rel="noopener">Hydrograph for ${esc(p.lid)} on water.noaa.gov ↗</a>` : "";
+    /* what else covers this gauge (a flood warning, a watch, an outlook): one tap away from the gauge */
+    const also = spotAreas(p.point).filter((x) => x.id !== p.id), alsoH = also.length ? `<div class="px-h" data-gauge-also><span>Also at this gauge</span><span>${also.length}</span></div>` + also.map(spotItem).join("") : "";
+    return `<button type="button" class="px-back" data-back>← Back</button><div style="--tx-c:${colorOf(p)}">${swatch(p, 40)} <span class="tx-kind">RIVER GAUGE</span></div><div class="px-title">${esc(p.name)}</div><p class="px-headline">${esc(W[p.category] || p.category)}${p.rank >= 0 && p.fcst && p.fcst.category === p.category && p.fcst.time ? " (forecast)" : ""}</p>${link}${hydroBlock(p)}<dl class="px-rows">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`
+      + `<p class="lg-note">Flood categories are the gauge's own stages set by NWS. "No flood stages defined" and "no current forecast" are not the same as no flooding.</p>` + alsoH;
+  }
+  /* our own hydrograph (user, Dec 1): the last 3 days observed and NWS's forecast from NWPS stageflow, over the gauge's flood
+     stages; loaded when the gauge is opened and redrawn when it arrives. Archived samples are past events: no live series. */
+  const hydro = new Map(); // lid -> { state: "loading" | "ok" | "failed", series, cats, error }
+  function hydroBlock(p) {
+    if (!isLive() || !Live.gaugeSeries) return `<div class="px-hydro px-hydro-none" data-hydro="archive">The graph is drawn with live data only (this is ${isArchive() ? "an archived sample" : "a demo"}).</div>`;
+    let h = hydro.get(p.lid);
+    if (!h) { h = { state: "loading" }; hydro.set(p.lid, h);
+      Promise.all([Live.gaugeSeries(p.lid), Live.gaugeDetail(p.lid).catch((e) => ({ failed: (e && e.message) || "no answer" }))]).then(([series, cats]) => { hydro.set(p.lid, { state: "ok", series, cats: cats && cats.failed ? null : cats, stagesError: cats && cats.failed ? cats.failed : null }); if (S.sel === p.id) stage("panel", renderPanel); },
+        (e) => { hydro.set(p.lid, { state: "failed", error: e.message }); if (S.sel === p.id) stage("panel", renderPanel); }); }
+    if (h.state === "loading") return `<div class="px-hydro" aria-busy="true" data-hydro="loading"><div class="px-hydro-wait">Loading the hydrograph…</div></div>`;
+    /* unavailable is not quiet: say so plainly, apart from the gauge's own category, and point to NOAA's page for the station */
+    if (h.state === "failed") return `<div class="px-hydro px-hydro-off" role="status" data-hydro="failed"><b>Graph unavailable</b> for ${esc(p.lid)}: ${esc(h.error || "NWPS did not answer")}. This says nothing about the river's level; use NOAA's page for this gauge.</div>`;
+    /* the flood-stage request failed while the series answered: no bands, and say so, so a missing band never reads as no flooding */
+    const stagesOff = h.stagesError ? `<div class="px-hydro-note" role="status" data-hydro-stages="failed"><b>Flood stages unavailable</b> for ${esc(p.lid)}: ${esc(h.stagesError)}. The graph is drawn without flood bands; this says nothing about flooding.</div>` : "";
+    return `<div class="px-hydro" data-hydro="ok">${hydroSvg(h.series, h.cats)}${stagesOff}</div>`;
+  }
+  /* compressed broadcast layout (user, Dec 1): NOW and FORECAST CREST tiles, the chart over solid flood bands with the stage heights
+     on the axis, the next forecast points in a strip, and the category key */
+  function hydroSvg(sr, cats) {
+    const W = 340, H = 168, L = 34, R = 6, Tp = 8, B = 20, now = Date.parse(data.clock) || Date.now(), all = [...sr.obs, ...sr.fcst];
+    const tMin = Math.min(all[0][0], now - 72 * 3600e3), tMax = Math.max(all[all.length - 1][0], now + 6 * 3600e3);
+    const NAME = { action: "Action", minor: "Minor", moderate: "Moderate", major: "Major" };
+    const stages = sr.isStage && cats ? [["action", cats.action], ["minor", cats.minor], ["moderate", cats.moderate], ["major", cats.major]].filter(([, v]) => v != null) : [];
+    let vMin = Math.min(...all.map((x) => x[1])), vMax = Math.max(...all.map((x) => x[1]));
+    const next = stages.find(([, v]) => v > vMax); if (next) vMax = next[1];
+    const pad = Math.max((vMax - vMin) * 0.12, 0.5); vMin -= pad * 0.6; vMax += pad;
+    const X = (tm) => L + ((tm - tMin) / (tMax - tMin)) * (W - L - R), Y = (v) => Tp + (1 - (v - vMin) / (vMax - vMin)) * (H - Tp - B);
+    const path = (pts) => pts.map(([tm, v], i) => (i ? "L" : "M") + X(tm).toFixed(1) + " " + Y(v).toFixed(1)).join("");
+    /* solid bands from each stage up to the next (the top one to the frame), as on air */
+    let bands = "", axis = "", lastY = -99; const shown = stages.filter(([, v]) => v <= vMax);
+    shown.forEach(([k, v], i) => { const top = i + 1 < shown.length ? shown[i + 1][1] : vMax;
+      bands += `<rect x="${L}" width="${W - L - R}" y="${Y(top)}" height="${Math.max(0, Y(v) - Y(top))}" fill="${GAUGE_COLOR[k]}" opacity=".3"/>`; });
+    const used = []; // label y positions: stage heights first (bold, in their colour), then light reference values where there's room
+    for (const [k, v] of [...shown].reverse()) { const y = Y(v); if (used.some((u) => Math.abs(u - y) < 11)) continue; used.push(y); axis += `<text x="${L - 4}" y="${y + 3.5}" text-anchor="end" class="hg-ax hg-axs">${+v.toFixed(1)}</text><line x1="${L - 2}" x2="${L}" y1="${y}" y2="${y}" stroke="${GAUGE_COLOR[k]}" stroke-width="2"/>`; }
+    { const step = ((r) => { const raw = r / 4, m = 10 ** Math.floor(Math.log10(raw)), f = raw / m; return (f >= 5 ? 5 : f >= 2 ? 2 : 1) * m; })(vMax - vMin);
+      for (let v = Math.ceil(vMin / step) * step; v <= vMax; v += step) { const y = Y(v); if (used.some((u) => Math.abs(u - y) < 12)) continue; used.push(y);
+        axis += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" class="hg-grid"/><text x="${L - 4}" y="${y + 3.5}" text-anchor="end" class="hg-ax">${+v.toFixed(2)}</text>`; } }
+    const tz = venue && venue.tz ? { timeZone: venue.tz } : {}, day = new Intl.DateTimeFormat("en-US", { weekday: "short", ...tz });
+    let days = ""; for (let tm = tMin - (tMin % 864e5) + 864e5 * 0.5; tm < tMax; tm += 864e5) { if (tm < tMin) continue; days += `<text x="${X(tm)}" y="${H - 5}" text-anchor="middle" class="hg-ax">${day.format(new Date(tm))}</text>`; }
+    const lastObs = sr.obs[sr.obs.length - 1], fc = sr.fcst.length && lastObs ? [lastObs, ...sr.fcst] : sr.fcst;
+    const crest = sr.fcst.length ? sr.fcst.reduce((a, x) => (x[1] > a[1] ? x : a)) : null;
+    const catOf = (v) => stages.reduce((c, [k, st]) => (v >= st ? k : c), null), catName = (v) => (catOf(v) ? FX.GAUGE_WORD[catOf(v)] : stages.length ? "No flooding" : "");
+    const when = (tm) => new Intl.DateTimeFormat("en-US", { hour: "numeric", month: "numeric", day: "numeric", ...tz }).format(new Date(tm)).replace(/, /, " · ").replace(/:00/, "");
+    const tile = (label, v, tm, cls) => `<div class="hg-tile ${cls}"${catOf(v) ? ` style="--hg-c:${GAUGE_COLOR[catOf(v)]}"` : ""}><span class="hg-tl">${label}</span><b>${v} <small>${esc(sr.unit)}</small></b><span class="hg-tt">${esc(when(tm))}${catName(v) ? " · " + esc(catName(v)) : ""}</span></div>`;
+    const tiles = `<div class="hg-tiles">${lastObs ? tile("Now", lastObs[1], lastObs[0], "now") : `<div class="hg-tile"><span class="hg-tl">Now</span><b>—</b><span class="hg-tt">no recent reading</span></div>`}`
+      + (crest ? tile("Forecast crest", crest[1], crest[0], "crest") : `<div class="hg-tile"><span class="hg-tl">Forecast</span><b>—</b><span class="hg-tt">no NWS forecast</span></div>`) + `</div>`;
+    /* the next five forecast points, spread over the forecast */
+    let pick = sr.fcst.length <= 5 ? sr.fcst : [0, 1, 2, 3, 4].map((k) => sr.fcst[Math.round((k * (sr.fcst.length - 1)) / 4)]);
+    if (crest && !pick.includes(crest)) { const near = pick.reduce((a, x, i) => (Math.abs(x[0] - crest[0]) < Math.abs(pick[a][0] - crest[0]) ? i : a), 0); pick = pick.slice(); pick[near] = crest; pick.sort((a, b) => a[0] - b[0]); } // the crest always shows
+    const strip = pick.length ? `<div class="hg-strip">${pick.map(([tm, v]) => `<div${catOf(v) ? ` style="--hg-c:${GAUGE_COLOR[catOf(v)]}"` : ""}><b>${v}</b><span>${esc(when(tm))}</span></div>`).join("")}</div>` : "";
+    const key = stages.length ? `<div class="hg-stages">${stages.map(([k, v]) => `<span><i style="background:${GAUGE_COLOR[k]}"></i>${NAME[k]} ${v}</span>`).join("")}</div>` : "";
+    return tiles + `<svg class="hg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Hydrograph: ${esc(sr.name)} in ${esc(sr.unit)}, observed for 3 days${sr.fcst.length ? " and the NWS forecast" : ""}">${bands}${axis}`
+      + `<line x1="${X(now)}" x2="${X(now)}" y1="${Tp}" y2="${H - B}" class="hg-now"/>`
+      + (sr.obs.length ? `<path d="${path(sr.obs)}" class="hg-obs"/>` : "") + (fc.length ? `<path d="${path(fc)}" class="hg-fc"/>` : "")
+      + (lastObs ? `<circle cx="${X(lastObs[0])}" cy="${Y(lastObs[1])}" r="3.4" class="hg-nowdot"/>` : "") + (crest ? `<circle cx="${X(crest[0])}" cy="${Y(crest[1])}" r="3.2" class="hg-crest"/>` : "") + days + `</svg>`
+      + strip + key + `<div class="hg-key"><span><i class="hg-k-obs"></i>Observed</span><span><i class="hg-k-fc"></i>NWS forecast${sr.fcstIssued ? " · " + esc(t(sr.fcstIssued)) : ""}</span><span>${esc(sr.name)}, ${esc(sr.unit)}</span></div>`;
   }
   function lsrDetail(p) {
     const d = T.pointDistance([venue.lon, venue.lat], p.point), rows = [["Report", esc(p.event + (p.type === "tornado" ? "" : " · " + p.magText))], ["Time", esc(t(p.observed, true)) + ` <span style="color:var(--muted)">(${esc(T.fmtZ(p.observed))})</span>`],
@@ -791,7 +852,8 @@
       /* exactly one thing here (one dot or one advisory, and no other area): open it. Several overlap (reports on top of
          advisories, advisories on top of each other, a dot inside a warning): list them all to choose from */
       const areas = spotAreas(pt).filter((p) => !ids.includes(p.id));
-      if (ids.length === 1 && !areas.length) { S.sel = ids[0]; S.point = null; S.pointHits = null; openSheet(); drawAll(); return; }
+      /* one dot under the click (a gauge, fire, report…) opens it even inside a warning: its detail lists what else covers it */
+      if (ids.length === 1 && (!areas.length || f.length)) { S.sel = ids[0]; S.point = null; S.pointHits = null; openSheet(); drawAll(); return; }
       S.point = pt; S.pointHits = ids; S.sel = null; openSheet(); drawAll(); });
     const hits = ["gauge", "lsr", "pirep-turb", "pirep-ice", "enr-fill", "apt", "tpts", "tcone-fill", "two-fill", "aqmon", "hms-fill", "inc-pt", "inc-fill", "fireo-fill", "warn-fill", "adv-fill", "watch-fill", "outlook-fill", "wssi-fill"];
     map.on("mousemove", (e) => { if (!ready) return; const f = map.queryRenderedFeatures(e.point, { layers: hits.filter((l) => map.getLayer(l)) }); map.getCanvas().style.cursor = f.length ? "pointer" : ""; });
