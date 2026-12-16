@@ -80,13 +80,13 @@
     text(MODEL_NOTE, W - PAD, 140, { font: MODEL_FONT, color: C.muted, align: "right" });
     g.fillStyle = C.rule; g.fillRect(PAD, 214, W - 2 * PAD, 2);
     const top0 = 236, gap = 24;
-    canvas.layout = d.layout === "table" ? "table" : "charts"; canvas.clipped = []; canvas.sunLines = 0;
+    canvas.layout = d.layout === "table" ? "table" : "charts"; canvas.clipped = []; canvas.sunLines = 0; canvas.panels = [];
     if (canvas.layout === "table") table(PAD, top0, W - 2 * PAD, HGT - top0 - 58);
     else {
       /* ---- 2 x 2 panels ---- */
       const pw = (W - 2 * PAD - gap) / 2, ph = (HGT - top0 - 58 - gap) / 2;
       const panels = [["pop", 0, 0], ["temp", 1, 0], ["wind", 0, 1], ["lightning", 1, 1]];
-      panels.forEach(([k, cx, cy]) => panel(k, PAD + cx * (pw + gap), top0 + cy * (ph + gap), pw, ph));
+      canvas.panels = panels.map(([k, cx, cy]) => { const x = PAD + cx * (pw + gap), y = top0 + cy * (ph + gap); panel(k, x, y, pw, ph); return { k, x, y, w: pw, h: ph }; }); // where each panel is (read by the TV check)
     }
     /* ---- footer ---- */
     const foot = `${cut ? `First ${ids.length} of ${total} event hours · ` : ""}${V.custom ? "Chance, rain and gusts: the hour ending at each time · " : ""}Times are the venue's local time${d.zone ? ` (${d.zone})` : ""} · Forecast Ops · NOAA/NWS and Open-Meteo guidance`;

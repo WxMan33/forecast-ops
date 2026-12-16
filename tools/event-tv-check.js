@@ -2,8 +2,9 @@
 /* Offline check of the owner's Event Manager feedback on the hourly view (the Wed, Dec 16, 1–8 PM EST screenshot): every
    hour label on one baseline with sunset moved to the date bar, the charts' sunset marker kept clear of the hour labels,
    Share links to the hourly table and to the charts, a 1920 x 1080 TV image of the charts or of the table, and no
-   negative rain amount ("-0.00"). "Clipped" covers both a value wider than its column and any header text shortened with
-   "…". Synthetic weather (tests/fixtures/event-tv-data.js); real page.
+   negative rain amount ("-0.00"). The charts image has all four panels drawn; with no forecast (the service failed, or the
+   event is beyond the guidance) the page says so and no image is saved. "Clipped" covers both a value wider than its
+   column and any header text shortened with "…". Synthetic weather (tests/fixtures/event-tv-data.js); real page.
    Usage: node tools/event-tv-check.js [screenshot-dir] */
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
@@ -20,13 +21,13 @@ const MATCH = E({ start: `${D}T13:00`, end: `${D}T21:00` }, '&neg=1'), DAY24 = E
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, DESK = { viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 };
 const pngSize = (f) => { const b = fs.readFileSync(f); return b.slice(1, 4).toString() === 'PNG' ? [b.readUInt32BE(16), b.readUInt32BE(20)] : null; };
 
-async function open(browser, device, q, { theme = 'dark' } = {}) {
+async function open(browser, device, q, { theme = 'dark', ready = () => document.body.dataset.loaded && !document.getElementById('shareImage').disabled } = {}) {
   const ctx = await browser.newContext({ ...device, timezoneId: 'America/New_York', permissions: ['clipboard-read', 'clipboard-write'], acceptDownloads: true }), errors = [];
   const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message)); await p.clock.install({ time: new Date(CLOCK) });
   await p.addInitScript((t) => { localStorage.setItem('ops_theme', JSON.stringify(t)); localStorage.setItem('beta_analytics_optout', '1'); }, theme);
   await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.hostname !== '127.0.0.1') return r.fulfill({ status: 200, body: '' });
     if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: FIX + '\n' + fs.readFileSync(path.join(root, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
-  await p.goto(`${base}/event-beta.html${q}`); await p.waitForFunction(() => document.body.dataset.loaded && !document.getElementById('shareImage').disabled, null, { timeout: 30000 }); await p.waitForTimeout(700);
+  await p.goto(`${base}/event-beta.html${q}`); await p.waitForFunction(ready, null, { timeout: 30000 }); await p.waitForTimeout(700);
   return { ctx, p, errors };
 }
 let base;
@@ -77,14 +78,23 @@ let base;
       await p.click('#shareCharts'); const chartsUrl = await p.evaluate(() => navigator.clipboard.readText()), msg = await p.locator('#shareMsg').innerText();
       check(/#hourly$/.test(hourlyUrl) && /#charts$/.test(chartsUrl) && /Charts link copied/.test(msg), `${dev}: links copied: …${hourlyUrl.slice(-8)} and …${chartsUrl.slice(-8)} ("${msg.slice(0, 40)}…")`);
       /* the PNGs: 1920 x 1080, both layouts, nothing clipped, large type */
-      const png = {};
+      const png = {}; let downloads = 0; p.on('download', () => downloads++);
       for (const layout of ['charts', 'table']) {
         await p.selectOption('#shareLayout', layout);
         const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 30000 }), p.click('#shareImage')]); const f = path.join(out, `tv-${layout}-${dev}.png`); await dl.saveAs(f);
-        const c = await p.evaluate(() => { const cv = window.EventTvExport.draw(document.createElement('canvas'), window.__lastHourly); return { w: cv.width, h: cv.height, layout: cv.layout, clipped: cv.clipped.concat(cv.truncated), minFont: cv.minFontPx, tablePx: cv.tablePx || null, sun: cv.sunLines, rows: cv.tableRows || null }; });
-        png[layout] = { size: pngSize(f), name: dl.suggestedFilename(), ...c };
+        const c = await p.evaluate(() => { const cv = window.EventTvExport.draw(document.createElement('canvas'), window.__lastHourly); return { w: cv.width, h: cv.height, layout: cv.layout, clipped: cv.clipped.concat(cv.truncated), minFont: cv.minFontPx, tablePx: cv.tablePx || null, sun: cv.sunLines, rows: cv.tableRows || null, panels: cv.panels }; });
+        /* the saved file itself: each of the four panels has drawn content (not one flat colour) */
+        const ink = layout !== 'charts' ? [] : await p.evaluate(async ([b64, rects]) => { const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+          const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height; const g = cv.getContext('2d'); g.drawImage(img, 0, 0);
+          return rects.map((r) => { const d = g.getImageData(Math.round(r.x), Math.round(r.y), Math.round(r.w), Math.round(r.h)).data, bg = [d[0], d[1], d[2]], cols = new Set(); let n = 0;
+            for (let i = 0; i < d.length; i += 4) { if (Math.abs(d[i] - bg[0]) + Math.abs(d[i + 1] - bg[1]) + Math.abs(d[i + 2] - bg[2]) > 60) n++; cols.add((d[i] >> 5) * 64 + (d[i + 1] >> 5) * 8 + (d[i + 2] >> 5)); }
+            return { k: r.k, ink: Math.round(1000 * n / (d.length / 4)) / 10, colours: cols.size }; }); }, [fs.readFileSync(f).toString('base64'), c.panels]);
+        png[layout] = { size: pngSize(f), name: dl.suggestedFilename(), msg: await p.textContent('#shareMsg'), ink, ...c };
       }
       check(png.charts.size.join('x') === '1920x1080' && png.charts.layout === 'charts' && png.charts.clipped.length === 0 && png.charts.minFont >= 20 && png.charts.sun === 3, `${dev}: charts PNG ${png.charts.size.join(' × ')} (${png.charts.name}); smallest text ${png.charts.minFont} px; sunset line in the 3 time charts`);
+      const four = png.charts.ink.map((x) => x.k).join(',') === 'pop,temp,wind,lightning' && png.charts.ink.every((x) => x.ink >= 2 && x.colours >= 4)
+        && png.charts.panels.every((r) => r.x >= 0 && r.y >= 0 && r.x + r.w <= 1920 && r.y + r.h <= 1080);
+      check(four && downloads === 2 && /1920 × 1080, four charts/.test(png.charts.msg), `${dev}: one file per click (${downloads} for 2 clicks); the charts PNG has all four panels drawn (${png.charts.ink.map((x) => `${x.k} ${x.ink}% ink, ${x.colours} colours`).join('; ')}); "${png.charts.msg.slice(0, 70)}…"`);
       check(png.table.size.join('x') === '1920x1080' && png.table.layout === 'table' && png.table.clipped.length === 0 && png.table.tablePx >= 30 && png.table.minFont >= 20 && png.table.sun === 1 && /-table-/.test(png.table.name)
         && JSON.stringify(png.table.rows) === JSON.stringify(['phase', 'hz-rain', 'hz-cold', 'lightning', 'temp', 'feel', 'pop', 'qpf', 'wind', 'gust']), `${dev}: table PNG ${png.table.size.join(' × ')} (${png.table.name}); values at ${png.table.tablePx} px; no clipped text; rows ${png.table.rows.join(', ')}`);
       /* the in-page way in: under the table and over the charts, one link each that opens the same Share menu */
@@ -110,6 +120,35 @@ let base;
       const c = await p.evaluate(() => { const cv = window.EventTvExport.draw(document.createElement('canvas'), window.__lastHourly); return { clipped: cv.clipped.concat(cv.truncated), tablePx: cv.tablePx, minFont: cv.minFontPx, bands: cv.tableBands, cols: window.__lastHourly.view.span.length }; });
       check(pngSize(f).join('x') === '1920x1080' && c.cols === 24 && c.bands === 2 && c.clipped.length === 0 && c.tablePx >= 20 && c.minFont >= 20, `24-hour event: table PNG 1920 × 1080 with ${c.cols} hours in ${c.bands} bands of 12 at ${c.tablePx} px, nothing clipped (light theme)`);
       check(!errors.length, `24-hour: no script errors ${errors.join('; ')}`); await ctx.close(); }
+    /* 7. no forecast: the page says so, no charts or table are left on screen, the image stays off with the reason, and
+       even a forced click saves nothing. Desktop opens the event link; phone opens the charts link (#charts) */
+    for (const [dev, device, hash] of [['desktop', DESK, ''], ['phone', PHONE, '#charts']]) {
+      const { ctx, p, errors } = await open(browser, device, MATCH.replace('&neg=1', '') + '&fail=1' + hash, { ready: () => /could not be loaded/.test(document.getElementById('decision').textContent) });
+      let downloads = 0; p.on('download', () => downloads++); await p.waitForTimeout(500);
+      await p.evaluate(() => scrollTo(0, 0)); await p.click('#shareMenu > summary'); await p.waitForTimeout(200);
+      const s = await p.evaluate(() => { const b = document.getElementById('shareImage'); return { decision: document.getElementById('decision').textContent, keys: document.getElementById('keys').innerText.trim(), disabled: b.disabled, title: b.title,
+        charts: document.querySelectorAll('#evCharts [data-variable], #evCharts svg').length, grid: !!document.querySelector('#evGrid table'), links: ['shareEvent', 'shareHourly', 'shareCharts'].filter((id) => !document.getElementById(id).disabled).length }; });
+      check(s.decision === 'Weather guidance could not be loaded.' && /Try ↻ after/.test(s.keys) && !s.charts && !s.grid, `${dev} no forecast${hash ? ' (charts link)' : ''}: "${s.decision}" · "${s.keys}"; no charts or table on the page`);
+      check(s.disabled && s.title === 'Available once the hourly forecast covers this event', `${dev} no forecast: Export image is off ("${s.title}"); the ${s.links} links stay (they load weather when opened)`);
+      await p.screenshot({ path: path.join(out, `tv-noforecast-${dev}.png`) });
+      await p.evaluate(() => { document.getElementById('shareImage').disabled = false; }); await p.click('#shareImage'); await p.waitForTimeout(1500);
+      const msg = await p.textContent('#shareMsg');
+      check(downloads === 0 && msg === 'The image is available once the hourly forecast covers this event.', `${dev} no forecast: a forced click saves nothing (${downloads} files) and says "${msg}"`);
+      check(!errors.length, `${dev} no forecast: no script errors ${errors.join('; ')}`); await ctx.close();
+    }
+    /* 8. an event beyond the guidance (Dec 29, two weeks out): "pending" with when hourly guidance should reach it, no
+       charts or table, the image off; a forced click saves nothing */
+    { const { ctx, p, errors } = await open(browser, DESK, E({ start: '2026-12-29T13:00', end: '2026-12-29T21:00' }) + '#charts', { ready: () => /pending/.test(document.getElementById('decision').textContent) && document.body.dataset.loaded !== '' });
+      let downloads = 0; p.on('download', () => downloads++); await p.waitForTimeout(1500);
+      const s = await p.evaluate(() => { const b = document.getElementById('shareImage'); return { decision: document.getElementById('decision').textContent, page: document.body.innerText, disabled: b.disabled, title: b.title, charts: document.querySelectorAll('#evCharts svg').length, grid: !!document.querySelector('#evGrid table') }; });
+      const when = (s.page.match(/Hourly guidance should reach the event around [^.]+/) || [''])[0];
+      check(s.decision === 'Weather briefing pending' && /past the 10-day outlook/.test(s.page) && when && !s.charts && !s.grid && s.disabled && s.title === 'Available once the hourly forecast covers this event',
+        `two weeks out: "${s.decision}", "${when}"; no charts or table; Export image off ("${s.title}")`);
+      await p.screenshot({ path: path.join(out, 'tv-far-desktop.png') });
+      await p.evaluate(() => { document.getElementById('shareImage').disabled = false; }); await p.click('#shareMenu > summary'); await p.click('#shareImage'); await p.waitForTimeout(1500);
+      const msg = await p.textContent('#shareMsg');
+      check(downloads === 0 && msg === 'The image is available once the hourly forecast covers this event.', `two weeks out: a forced click saves nothing (${downloads} files) and says "${msg}"`);
+      check(!errors.length, `two weeks out: no script errors ${errors.join('; ')}`); await ctx.close(); }
   } finally { await browser.close(); server.close(); }
   console.log(failed ? `${failed} TV export check(s) failed` : 'all TV export checks passed'); process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

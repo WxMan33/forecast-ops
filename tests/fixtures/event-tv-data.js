@@ -8,7 +8,8 @@
              that hour is then a little below zero; the page must show it as 0, never "-0.00".
      ?case=tasting  the owner's printed "Wedding Food Tasting" (Wed, Dec 16, setup 1:30 PM, event 5:30–6:30 PM, teardown
              to 8:30 PM): cold before setup and getting colder after sunset (34°F / feels 29°F at 2 PM, 31° / 27° during the
-             event, 29° / 25° by teardown), rain chance under 5% (0% for two evening hours), light wind */
+             event, 29° / 25° by teardown), rain chance under 5% (0% for two evening hours), light wind
+     ?fail=1  no guidance at all: the service fails and asks for a wait over two minutes */
 (function () {
   const C = OpsCore, S = BetaStory, H = 3600e3, tz = "America/New_York", q = new URLSearchParams(location.search), neg = q.get("neg") === "1", tasting = q.get("case") === "tasting";
   const now = Date.now(), local = (ms) => C.time.toLocal(ms, tz), day0 = local(now).slice(0, 10);
@@ -41,6 +42,8 @@
   ctx.th = { at: () => "normal", perModel: () => null, ids: [] };
   window.TV_FIXTURE = { tomorrow, now };
   BetaUI.load = async () => ({ ctx, NW, RB: {}, problems: [], feeds: { used: ["GFS", "ECMWF IFS", "NBM", "HRRR"], missing: [] }, market: { tuned: false }, recipe: "Default blend recipe", verified: "Synthetic weather for a TV export check: not a forecast." });
+  /* ?fail=1: the guidance service fails and asks for a wait over two minutes, so the page stops at "could not be loaded" */
+  if (q.get("fail") === "1") BetaUI.load = async () => ({ empty: true, retryAfter: 300, parts: [] });
   BetaUI.alerts = async () => [];
   BetaUI.mapPanel = (el) => { el.innerHTML = '<p class="bx-note">Forecast radar omitted from this synthetic check.</p>'; };
   document.addEventListener("DOMContentLoaded", () => { const b = document.createElement("p"); b.className = "ev-sample-banner"; b.setAttribute("role", "note");
