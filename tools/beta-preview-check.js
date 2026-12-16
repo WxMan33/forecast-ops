@@ -187,8 +187,9 @@ const iso = (ms) => (ms ? new Date(ms).toISOString().slice(5, 16).replace("T", "
   { const { ctx, p, errors } = await go(DESK, base + "event-beta.html");
     /* a burst of guidance requests from the CI machine is occasionally throttled upstream: say what the page showed, reload once */
     if (!(await eventReady(p, "Sawyer"))) { const shown = await p.evaluate(() => (document.getElementById("decision") || {}).textContent || "—"); console.log(`note: Cincinnati event not ready after 2 min (page showed "${shown.trim().slice(0, 80)}"); reloading once`); await p.reload({ waitUntil: "domcontentloaded" }); if (!(await eventReady(p, "Sawyer"))) throw new Error("Cincinnati event did not load after a reload"); }
+    /* the four charts and the map sit in the collapsed "Details for meteorologists": open it as a viewer would */
+    await p.evaluate(() => { document.getElementById("secDetails").open = true; }); await p.waitForTimeout(800);
     await p.locator(".bx-mapframe iframe").scrollIntoViewIfNeeded(); await until(p, () => { const m = document.querySelector(".bx-mapwrap"); return m && m.dataset.ready === "true" && m.dataset.mapValid; }, null, 90000);
-    await p.evaluate(() => { document.getElementById("secHourly").open = true; }); await p.waitForTimeout(800);
     await p.click("#evCharts [data-variable=pop] [data-hour] >> nth=1"); await p.waitForTimeout(1500);
     let t = await times(p); report(same(t), "Cincinnati event: click an hour keeps page, chart and map on one time", `page ${iso(t.page)} · chart ${iso(t.chart)} · map ${iso(t.map)} (${t.range})`);
     await p.click("#mpBack"); await p.waitForTimeout(1500); const before = (await times(p)).page; await p.click("#mpBack"); await p.waitForTimeout(1500);
@@ -222,7 +223,7 @@ const iso = (ms) => (ms ? new Date(ms).toISOString().slice(5, 16).replace("T", "
     /* the pending text now sits in the Early weather outlook (24 days out: past the 10-day outlook, so no numbers) */
     const x = await p.evaluate(() => ({ state: document.body.dataset.readiness, dec: document.getElementById("decision").innerText, outlook: document.body.dataset.outlook,
       cov: [document.getElementById("coverage"), document.getElementById("outlook")].filter((e) => !e.hidden).map((e) => e.innerText).join("\n"), pops: document.querySelectorAll("#outlook [data-ol-pop]").length,
-      hidden: ["secPhases", "secMap", "secHourly", "secChecks"].every((i) => getComputedStyle(document.getElementById(i)).display === "none"), sched: !!document.querySelector(".sch-bar"),
+      hidden: ["secMap", "secHourly", "secChecks"].every((i) => getComputedStyle(document.getElementById(i)).display === "none") /* the by-part row stays: parts need no forecast */, sched: !!document.querySelector(".sch-bar"),
       remind: [...document.querySelectorAll("[data-remind]")].map((a) => a.dataset.remind).join(","), threshold: /planning threshold/.test(document.body.innerText) }));
     report(x.state === "pending" && x.outlook === "beyond" && /Weather briefing pending/.test(x.dec) && /A lot can change this far out/.test(x.cov) && /past the 10-day outlook/.test(x.cov) && !x.pops
       && /daily outlook should start covering it around/.test(x.cov) && /reach setup around .+ and the whole event around/.test(x.cov) && x.hidden && x.sched && x.remind === "google,ics" && !x.threshold && !errors.length,
@@ -236,12 +237,12 @@ const iso = (ms) => (ms ? new Date(ms).toISOString().slice(5, 16).replace("T", "
     const choose = await pickCity(p, "Indianapolis", "Indianapolis, IN", ".bx-head"); await choose(); await eventReady(p, "Indianapolis");
     const i = await p.evaluate(() => ({ ...document.body.dataset, nws: document.getElementById("nwsEv").textContent, blend: document.getElementById("blendLine").textContent, /* both sit in closed detail groups: read the text itself */ map: !!document.querySelector("#map iframe") }));
     report(i.office === "IND" && /^America\/Indiana\/Indianapolis$/.test(i.tz) && i.market === "default" && /unverified for this market/.test(i.blend) && /IND office/i.test(i.nws) && i.map && !errors.length,
-      "event: Indianapolis by city search (NWS IND, Indiana time, default blend labelled unverified, map inside HRRR domain)", `office ${i.office} · ${i.tz} · ${i.blend.slice(0, 120)}`);
+      "event: Indianapolis by city search (NWS IND, Indiana time, default blend labelled unverified, map inside HRRR domain)", `office ${i.office} · ${i.tz} · market ${i.market} · NWS IND ${/IND office/i.test(i.nws)} · map frame ${i.map} · page errors ${errors.length ? errors.join("; ").slice(0, 160) : 0} · ${i.blend.slice(0, 120)}`);
     await p.screenshot({ path: `${out}/event-indianapolis-desktop.png` }); await ctx.close(); }
   { const day = new Date(Date.now() + 2 * 864e5).toLocaleDateString("en-CA", { timeZone: "America/Denver" }), next = new Date(Date.parse(day + "T12:00Z") + 864e5).toISOString().slice(0, 10);
     const ev = { n: "Late show", v: { name: "Red Rocks Amphitheatre", lat: 39.6654, lon: -105.2057 }, z: "America/Denver", t: { setup: `${day}T17:00`, start: `${day}T20:00`, end: `${next}T01:00`, teardown: `${next}T02:30` }, g: 25 };
     const { ctx, p, errors } = await go({ ...PHONE, timezoneId: "America/New_York" }, base + "event-beta.html?e=" + encodeURIComponent(JSON.stringify(ev))); await eventReady(p, "Red Rocks");
-    const d = await p.evaluate(() => ({ ...document.body.dataset, when: document.getElementById("evWhen").innerText, phases: [...document.querySelectorAll("#phases .bx-phase")].map((x) => x.textContent.replace(/\s+/g, " ").trim()).join("\n"), map: document.getElementById("map").innerText, frame: !!document.querySelector("#map iframe") }));
+    const d = await p.evaluate(() => ({ ...document.body.dataset, when: document.getElementById("evWhen").innerText, phases: [...document.querySelectorAll("#phases .bx-phase")].map((x) => x.textContent.replace(/\s+/g, " ").trim()).join("\n"), map: document.getElementById("map").textContent.trim(), /* inside the closed Details: read the text itself */ frame: !!document.querySelector("#map iframe") }));
     report(/8 PM/.test(d.when) && /1 AM MST/.test(d.when) && (d.when.match(/\b\d{4}\b/g) || []).length >= 2 && /Teardown\s+\S+ 1 AM – 2:30 AM/.test(d.phases) && d.tz === "America/Denver", "Denver overnight event keeps the venue clock (planner on Eastern time)", `${d.when} | ${d.phases.split("\n").filter((x) => /^(Event|Teardown)/.test(x)).join(" | ")}`);
     report(d.office === "BOU" && !d.frame && /HRRR map available for Cincinnati Tri-State only/.test(d.map) && !errors.length, "Denver event: NWS BOU, out-of-region map message, briefing usable", `office ${d.office} · map "${d.map.split("\n")[0]}"`);
     await p.evaluate(() => scrollTo(0, 0)); await p.screenshot({ path: `${out}/denver-event-phone.png` }); await ctx.close(); }
@@ -649,7 +650,7 @@ const iso = (ms) => (ms ? new Date(ms).toISOString().slice(5, 16).replace("T", "
         /* grid → shared time → timeline, then timeline-side change → grid */
         let sync = null;
         if (g && g.cols.length > 3) {
-          await p.evaluate(() => { document.getElementById("secHourly").open = true; }); await p.waitForTimeout(400); // hourly charts are under "Hour by hour"
+          await p.evaluate(() => { document.getElementById("secDetails").open = true; }); await p.waitForTimeout(400); // the hourly charts are in "Details for meteorologists"
           await p.click("#evCharts [data-variable=pop] [data-hour] >> nth=2"); await p.waitForTimeout(300);
           const a = await p.evaluate(() => ({ grid: +document.querySelector('#evGrid .hg-hb[aria-pressed="true"]').dataset.ms, bus: +document.body.dataset.selected, line: +(document.querySelector('#evCharts [data-variable=pop] [data-hour][aria-pressed="true"]') || { dataset: {} }).dataset.hour }));
           await p.click("#evCharts [data-variable=pop] [data-hour] >> nth=1"); await p.waitForTimeout(300);
@@ -713,7 +714,7 @@ const iso = (ms) => (ms ? new Date(ms).toISOString().slice(5, 16).replace("T", "
         r ? `${peaks.map((c) => `${c.label}: card ${c.peak} / grid max ${c.gridMax} / print ${c.print} · lightning ${c.light}`).join(" | ")} · print hours match ${printAgree} · ensemble in Details ${r.ensembleInDetails}, in grid ${r.ensembleInGrid} · chart tucked ${r.chartTucked} · jargon ${r.jargon}${errors.length ? " · " + errors.join("; ") : ""}` : "briefing did not load");
       if (ready) {
         await p.screenshot({ path: `${out}/event-brief-phone-top.png` });
-        await p.evaluate(() => document.getElementById("secPhases").scrollIntoView()); await p.screenshot({ path: `${out}/event-brief-phone-phases.png` });
+        await p.evaluate(() => document.getElementById("phases").scrollIntoView()); await p.screenshot({ path: `${out}/event-brief-phone-phases.png` });
         await p.evaluate(() => document.getElementById("secHourly").scrollIntoView()); await p.screenshot({ path: `${out}/event-brief-phone-hourly.png` });
         /* the printout: a real PDF on US Letter, two pages for this single-day event, no controls or map */
         await p.emulateMedia({ media: "print" });
