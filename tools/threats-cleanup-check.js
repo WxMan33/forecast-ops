@@ -74,7 +74,7 @@ async function open(b, run) {
   p.on("pageerror", (e) => errs.push(e.message.slice(0, 200)));
   const host = new URL(HOST).host, miss = new Set();
   await p.route(/.*/, (r) => { const url = r.request().url(), u = new URL(url);
-    if (u.host === host || u.protocol === "data:" || /basemaps|openfreemap|cartocdn|fonts\.g/.test(u.host)) return r.continue();
+    if (u.host === host || u.protocol === "data:" || /openfreemap|fonts\.g/.test(u.host)) return r.continue();
     if (run.scene === "failed" && (u.host === "www.spc.noaa.gov" || /spc_mesoscale|SPC_wx_outlks|spc_/i.test(url))) return r.abort("failed");
     if (run.scene === "gauges" && /api\.water\.noaa\.gov$/.test(u.host) && /\/nwps\/v1\/gauges$/.test(u.pathname)) {
       const bb = ["xmin", "ymin", "xmax", "ymax"].map((k) => +u.searchParams.get("bbox." + k)), g = GAUGE_SET.filter((x) => !bb.every(isFinite) || (x.longitude >= bb[0] && x.longitude <= bb[2] && x.latitude >= bb[1] && x.latitude <= bb[3]));

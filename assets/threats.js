@@ -683,24 +683,28 @@
 
   /* ---------- map ---------- */
   async function getJSON(path) { const r = await fetch(path); if (!r.ok) throw Error(path + " " + r.status); return r.json(); }
-  /* ---------- basemap: CARTO Voyager (light) or Dark Matter (dark), the vector street map Heads-Up uses (OpenStreetMap data:
-     streets, towns, counties, water). If CARTO doesn't answer in 6 s, the simple outline map (states, lakes, major cities). ---------- */
-  const CARTO = { light: "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json", dark: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json" };
-  let carto = false, FONT = ["Open Sans Semibold"], OUR = [], attrib = null, cartoRetry = null;
-  /* the fallback map is up: try CARTO again; on success swap to it, keeping our sources and layers (labels move to CARTO's fonts) */
-  async function retryCarto() {
-    if (carto || !map || !ready) return; const next = await cartoStyle(light() ? "light" : "dark"); if (!next || carto) return;
-    clearInterval(cartoRetry); cartoRetry = null; carto = true; FONT = ["Montserrat SemiBold"];
+  /* ---------- basemap: the Predictable street map (assets/predictable-basemap.js): our own style on OpenFreeMap vector tiles
+     (OpenStreetMap data: streets, towns, counties, water; free for commercial use with the credit shown). If the tiles don't
+     answer in 6 s, the simple outline map (states, lakes, major cities), and the street map is tried again every 5 minutes. ---------- */
+  const STREET_FONT = ["Noto Sans Bold"], STREET_MAXZ = 16;
+  let street = false, FONT = ["Open Sans Semibold"], OUR = [], attrib = null, streetRetry = null;
+  /* the fallback map is up: try the street map again; on success swap to it, keeping our sources and layers (labels move to its font) */
+  async function retryStreet() {
+    if (street || !map || !ready) return; const next = await streetStyle(light() ? "light" : "dark"); if (!next || street) return;
+    clearInterval(streetRetry); streetRetry = null; street = true; FONT = STREET_FONT;
     const prev = map.getStyle(), keepSrc = Object.fromEntries(Object.entries(prev.sources).filter(([k]) => !next.sources[k]));
     const ours = prev.layers.filter((l) => (OUR.includes(l.id) || l.id === "radar") && !["lakes", "states", "cities"].includes(l.id))
       .map((l) => (l.type === "symbol" && l.layout && l.layout["text-font"] ? { ...l, layout: { ...l.layout, "text-font": FONT } } : l));
-    map.once("style.load", () => { baseLines(); orderOverBase(); themePaints(pal()); map.setMaxZoom(14); radar.tiles = null;
+    map.once("style.load", () => { orderOverBase(); themePaints(pal()); map.setMaxZoom(STREET_MAXZ); radar.tiles = null;
       if (attrib) map.removeControl(attrib); attrib = new maplibregl.AttributionControl({ compact: true }); map.addControl(attrib, "bottom-left"); drawAll(); });
     map.setStyle(next, { diff: false, transformStyle: () => ({ ...next, sources: { ...next.sources, ...keepSrc }, layers: [...next.layers, ...ours] }) });
   }
-  async function cartoStyle(theme) {
+  /* the street map's style, once its tiles' TileJSON answers (the style itself is ours, built locally) */
+  async function streetStyle(theme) {
+    if (!window.PB) return null;
     const c = new AbortController(), timer = setTimeout(() => c.abort(), 6000);
-    try { const r = await fetch(CARTO[theme], { signal: c.signal }); if (!r.ok) throw Error("HTTP " + r.status); const j = await r.json(); if (!j.layers || !j.sources) throw Error("not a style"); return j; }
+    try { const r = await fetch(window.PB.TILEJSON, { signal: c.signal }); if (!r.ok) throw Error("HTTP " + r.status); const tj = await r.json(); if (!tj.tiles || !tj.tiles.length) throw Error("no tiles");
+      return window.PB.style({ theme, tilejson: tj }); }
     catch (e) { return null; } finally { clearTimeout(timer); }
   }
   /* river gauges for the map's view, at regional zoom with Flooding on and River gauges chosen in Layers (queried by area, kept 15 minutes per area) */
@@ -727,31 +731,28 @@
     if (!countiesAsked) { countiesAsked = true; getJSON("assets/geo/county-lines.json").then((l) => { map.getSource("cnty-lines").setData(l); }).catch(() => { countiesAsked = false; }); }
     if (!cntyNamesAsked && map.getZoom() >= 7) { cntyNamesAsked = true; getJSON("assets/geo/county-labels.json").then((n) => { map.getSource("cnty-labels").setData(n); }).catch(() => { cntyNamesAsked = false; }); }
   }
-  /* our hazard fills and lines go under the basemap's labels (towns and streets stay readable); our own labels stay on top */
+  /* our hazard fills and lines go in the street map's hazard slot: above its roads and boundaries, under its place and street
+     names (towns and streets stay readable); radar goes in its radar slot, under roads and names; our own labels stay on top */
   function orderOverBase() {
-    const st = map.getStyle(), ours = new Set(OUR), firstLabel = st.layers.find((l) => l.type === "symbol" && !ours.has(l.id));
-    if (!firstLabel) return; for (const l of st.layers) if (ours.has(l.id) && (l.type !== "symbol" || l.id === "cnty-labels") && l.id !== "hu-state") map.moveLayer(l.id, firstLabel.id); // county names yield to town names
-  }
-  /* clearer state lines and county lines from zoom 6 (the basemap's own county lines start at zoom 9) */
-  function baseLines() {
-    const src = Object.keys(map.getStyle().sources).find((k) => map.getStyle().sources[k].type === "vector"); if (!src) return;
-    const lt = light(), first = map.getStyle().layers.find((l) => l.type === "symbol");
-    for (const [id, kd, mz, col, w] of [["hu-state", 4, 3, lt ? "rgba(70,78,90,.75)" : "rgba(200,206,216,.6)", [3, 0.8, 8, 1.8]]])
-      if (!map.getLayer(id)) map.addLayer({ id, type: "line", source: src, "source-layer": "boundaries", minzoom: mz, filter: ["==", ["get", "kind_detail"], kd], paint: { "line-color": col, "line-width": ["interpolate", ["linear"], ["zoom"], w[0], w[1], w[2], w[3]] } }, first && first.id);
+    const slots = window.PB && window.PB.SLOTS, st = map.getStyle(), ours = new Set(OUR);
+    const before = slots && map.getLayer(slots.hazards) ? slots.hazards : (st.layers.find((l) => l.type === "symbol" && !ours.has(l.id)) || {}).id;
+    if (!before) return; for (const l of st.layers) if (ours.has(l.id) && (l.type !== "symbol" || l.id === "cnty-labels")) map.moveLayer(l.id, before); // county names yield to town names
+    if (slots && map.getLayer("radar") && map.getLayer(slots.radar)) map.moveLayer("radar", slots.radar);
   }
   async function createMap() {
-    const [states, lakes, base] = await Promise.all([getJSON("assets/severe-research/states.json"), getJSON("assets/severe-research/lakes.json"), cartoStyle(light() ? "light" : "dark")]);
-    const p = pal(); carto = !!base; if (carto) FONT = ["Montserrat SemiBold"];
-    map = new maplibregl.Map({ container: "txMap", bounds: CONUS, fitBoundsOptions: { padding: pad() }, minZoom: 1.5, maxZoom: carto ? 14 : 11, renderWorldCopies: false, dragRotate: false, pitchWithRotate: false, attributionControl: false,
+    const [states, lakes, base] = await Promise.all([getJSON("assets/severe-research/states.json"), getJSON("assets/severe-research/lakes.json"), streetStyle(light() ? "light" : "dark")]);
+    const p = pal(); street = !!base; if (street) FONT = STREET_FONT;
+    map = new maplibregl.Map({ container: "txMap", bounds: CONUS, fitBoundsOptions: { padding: pad() }, minZoom: 1.5, maxZoom: street ? STREET_MAXZ : 11, renderWorldCopies: false, dragRotate: false, pitchWithRotate: false, attributionControl: false,
       style: base || { version: 8, glyphs: new URL("assets/maps/fonts/open-sans-v1/{fontstack}/{range}.pbf", location.href).href.replace(/%7B/g, "{").replace(/%7D/g, "}"), sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": p.land } }] } });
     map.touchZoomRotate.disableRotation();
+    if (window.PB) window.PB.attachShields(map); // route badges for the street map (registered as its tiles ask for them)
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
-    attrib = new maplibregl.AttributionControl({ compact: true, customAttribution: carto ? "" : "US Census / us-atlas · Natural Earth" }); map.addControl(attrib, "bottom-left");
-    if (!carto) cartoRetry = setInterval(retryCarto, 5 * 60e3); // as in OPE: CARTO is tried again every 5 minutes while the fallback is up
+    attrib = new maplibregl.AttributionControl({ compact: true, customAttribution: street ? "" : "US Census / us-atlas · Natural Earth" }); map.addControl(attrib, "bottom-left");
+    if (!street) streetRetry = setInterval(retryStreet, 5 * 60e3); // the street map is tried again every 5 minutes while the fallback is up
     map.on("load", () => {
       const src = (id, d) => map.addSource(id, { type: "geojson", data: d || empty });
       src("states", states); src("lakes", lakes); src("cnty-lines"); src("cnty-labels");
-      ["outlook", "ero", "wssi", "enr", "avroute", "pirep", "apt", "two", "tcone", "tline", "tpts", "hms", "aqmon", "fireo", "inc", "inc-pt", "lsr", "gauge", "active", "hl", "leaders", "labels", "ring", "m-fill", "m-lines", "m-outside", "m-hull", "cities", "pt"].forEach((id) => src(id));
+      ["outlook", "ero", "wssi", "enr", "avroute", "pirep", "apt", "two", "tcone", "tline", "tpts", "hms", "aqmon", "fireo", "inc", "inc-pt", "lsr", "gauge", "active", "hl", "leaders", "labels", "ring", "m-fill", "m-lines", "m-outside", "m-hull", "cities", "pt", "venue-block"].forEach((id) => src(id));
       map.addImage("hatch", hatch(), { pixelRatio: 2 });
       const L = (o) => { OUR.push(o.id); map.addLayer(o); };
       L({ id: "lakes", type: "fill", source: "lakes", paint: { "fill-color": p.water } });
@@ -819,6 +820,9 @@
       L({ id: "apt-label", type: "symbol", source: "apt", layout: { "text-field": ["get", "label"], "text-font": FONT, "text-size": 12, "text-offset": [0, 1.4], "text-anchor": "top" }, paint: { "text-color": p.text, "text-halo-color": p.halo, "text-halo-width": 2 } });
       L({ id: "ring", type: "line", source: "ring", paint: { "line-color": p.text, "line-width": 1.2, "line-dasharray": [2, 3], "line-opacity": 0.7 } });
       L({ id: "pt", type: "circle", source: "pt", paint: { "circle-radius": 6, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": p.text, "circle-stroke-width": 2 } });
+      /* the venue pin and its name (an HTML marker) reserve their space on the map: an invisible box of the marker's size, always
+         placed and never overlapped, so street-map place names under the pin are hidden instead of drawn through it (heads-up#76) */
+      L({ id: "venue-block", type: "symbol", source: "venue-block", layout: { "icon-image": "venue-block", "icon-anchor": "top", "icon-offset": [0, -9], "icon-allow-overlap": true, "icon-ignore-placement": false, "icon-padding": 4 }, paint: { "icon-opacity": 0 } });
       L({ id: "cities", type: "symbol", source: "cities", layout: { "text-field": ["get", "name"], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 3, 10, 8, 13], "text-padding": 6, "symbol-sort-key": ["get", "rank"] }, paint: { "text-color": p.muted, "text-halo-color": p.halo, "text-halo-width": 1.4 } });
       // leader lines (close zoom): a thin line from a name placed beside its area to a dot inside the area
       L({ id: "leader-case", type: "line", source: "leaders", filter: ["==", ["geometry-type"], "LineString"], layout: { "line-cap": "round" }, paint: { "line-color": p.halo, "line-width": 3.4, "line-opacity": 0.85 } });
@@ -836,7 +840,7 @@
       L({ id: "leader-labels", type: "symbol", source: "labels", filter: ["==", ["get", "leader"], true], layout: { "text-field": ["get", "text"], "text-font": FONT, "text-size": 12.5, "text-anchor": "center", "text-allow-overlap": true, "text-letter-spacing": 0.04, "text-max-width": 30, "symbol-sort-key": ["get", "rank"] },
         paint: { "text-color": ["get", "tc"], "text-halo-color": ["get", "hc"], "text-halo-width": 2.4 } });
       L({ id: "cnty-labels", type: "symbol", source: "cnty-labels", minzoom: 7.5, layout: { "text-field": ["get", "n"], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 7.5, 10, 11, 12], "text-transform": "uppercase", "text-letter-spacing": 0.08, "text-max-width": 8, "symbol-sort-key": 1 }, paint: { "text-color": p.muted, "text-halo-color": p.halo, "text-halo-width": 1.4, "text-opacity": 0.85 } });
-      if (carto) { for (const id of ["lakes", "states", "cities"]) map.setLayoutProperty(id, "visibility", "none"); baseLines(); orderOverBase(); }
+      if (street) { for (const id of ["lakes", "states", "cities"]) map.setLayoutProperty(id, "visibility", "none"); orderOverBase(); }
       map.getCanvasContainer().addEventListener("pointerdown", () => { if (phone() && $("txLegend").open) $("txLegend").open = false; }); // phone: touching the map closes the Legend
       map.on("moveend", ensureCounties); map.on("moveend", () => stage("labels", placeLabels)); map.on("moveend", ensureGauges); map.on("moveend", syncZoneArea); map.on("moveend", () => stage("alerts on this map", syncMapList)); map.on("resize", () => stage("alerts on this map", syncMapList)); // the street map has its own water, borders and places
       ready = true; drawAll();
@@ -954,7 +958,17 @@
     marker.setLngLat([venue.lon, venue.lat]); marker.getElement().querySelector(".tx-pin-label").textContent = venue.name;
     marker.getElement().setAttribute("aria-label", "Open venue view: " + venue.name);
     marker.getElement().style.display = S.pin ? "" : "none"; // "Venue marker" off in Layers: just the map
+    venueBlock();
     drawModel();
+  }
+  /* the invisible box behind the venue marker (see the venue-block layer): sized to the marker, redrawn when its size changes */
+  let blockKey = "";
+  function venueBlock() {
+    if (!map.getSource("venue-block")) return; const el = marker && marker.getElement(), r = el && S.pin ? el.getBoundingClientRect() : null;
+    if (!r || !r.width) { map.getSource("venue-block").setData(empty); blockKey = ""; return; }
+    const w = Math.ceil(r.width), h = Math.ceil(r.height), k = w + "x" + h;
+    if (k !== blockKey || !map.hasImage("venue-block")) { if (map.hasImage("venue-block")) map.removeImage("venue-block"); map.addImage("venue-block", { width: w, height: h, data: new Uint8Array(w * h * 4) }); blockKey = k; }
+    map.getSource("venue-block").setData({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [venue.lon, venue.lat] } });
   }
   let lastLabels = [];
   /* WWA labels in three tiers by how much ground the map shows (heads-up#76, Brad on PR 133):
@@ -1833,6 +1847,8 @@
   /* ---------- radar (live only, off by default): NOAA MRMS base reflectivity under the hazards; the image time is read from the
      service every 5 minutes while radar is on, and the tiles are re-requested only when a newer image is listed ---------- */
   const radar = { state: "off", valid: null, lastOk: null, error: null, timer: null, tiles: null };
+  /* radar fades at street zoom, so streets and buildings under a storm stay readable (it keeps its national-scale strength to zoom 9) */
+  const RADAR_OPACITY = ["interpolate", ["linear"], ["zoom"], 9, 0.6, 12, 0.45, 15, 0.32];
   const radarAgeMin = () => (radar.valid ? Math.round((Date.now() - Date.parse(radar.valid)) / 60e3) : null);
   const radarText = () => "NOAA MRMS radar image " + t(radar.valid) + " (" + radarAgeMin() + " min old" + (radarAgeMin() > 20 ? ", delayed" : "") + ")";
   function radarTick() {
@@ -1848,7 +1864,7 @@
     if (!radar.timer) { radar.state = radar.lastOk ? radar.state : "loading"; radarTick(); radar.timer = setInterval(radarTick, 5 * 60e3); }
     if (!radar.valid) return;
     const url = Live.RADAR_TILE_URL + "&t=" + Date.parse(radar.valid); // a new image time is a new URL; the same one is reused from the cache
-    if (!map.getSource("radar")) { map.addSource("radar", { type: "raster", tiles: [url], tileSize: 256, attribution: "NOAA MRMS radar" }); map.addLayer({ id: "radar", type: "raster", source: "radar", paint: { "raster-opacity": 0.6, "raster-fade-duration": 0 } }, map.getLayer("outlook-fill") ? "outlook-fill" : undefined); }
+    if (!map.getSource("radar")) { map.addSource("radar", { type: "raster", tiles: [url], tileSize: 256, attribution: "NOAA MRMS radar" }); map.addLayer({ id: "radar", type: "raster", source: "radar", paint: { "raster-opacity": RADAR_OPACITY, "raster-fade-duration": 0 } }, window.PB && map.getLayer(window.PB.SLOTS.radar) ? window.PB.SLOTS.radar : map.getLayer("outlook-fill") ? "outlook-fill" : undefined); }
     else if (radar.tiles !== url) map.getSource("radar").setTiles([url]);
     radar.tiles = url; map.setLayoutProperty("radar", "visibility", "visible");
   }
@@ -2192,10 +2208,10 @@
   }
   window.addEventListener("ops:theme", async () => {
     if (!ready) return; const c = pal();
-    if (carto) { // swap the street map's light/dark style, keeping our sources and layers
-      const next = await cartoStyle(light() ? "light" : "dark"); if (!next) { themePaints(c); drawAll(); return; }
+    if (street) { // swap the street map's light/dark style, keeping our sources and layers
+      const next = await streetStyle(light() ? "light" : "dark"); if (!next) { themePaints(c); drawAll(); return; }
       const prev = map.getStyle(), ours = prev.layers.filter((l) => OUR.includes(l.id) || l.id === "radar"), keepSrc = Object.fromEntries(Object.entries(prev.sources).filter(([k]) => !next.sources[k]));
-      map.once("style.load", () => { baseLines(); orderOverBase(); themePaints(pal()); radar.tiles = null; drawAll(); }); // hatch is re-added in themePaints
+      map.once("style.load", () => { orderOverBase(); themePaints(pal()); radar.tiles = null; drawAll(); }); // hatch is re-added in themePaints
       map.setStyle(next, { diff: false, transformStyle: () => ({ ...next, sources: { ...next.sources, ...keepSrc }, layers: [...next.layers, ...ours] }) }); // a full reload, so style.load runs
       return; }
     map.setPaintProperty("bg", "background-color", c.land); map.setPaintProperty("lakes", "fill-color", c.water); map.setPaintProperty("states", "line-color", c.line);
@@ -2324,5 +2340,5 @@
     drawAll();
     return true;
   }
-  window.__threats = { S, drawAll, inView: (g, v) => inView(g, v), mapAlerts: () => mapAlerts(), labelTier: () => labelTier(), labelVariant: () => labelVariant(), LABEL_TIERS: { WIDE_KM, CLOSE_Z }, FIT_CODES, radar, setVenue, setLabels: (on) => { S.show.labels = !!on; drawAll(); }, get outlook() { return vo; }, get basemap() { return carto ? "carto" : "fallback"; }, retryCarto, get venue() { return venue; }, get vfc() { return vfc; }, ifi: { get state() { return ifi.state; }, get reason() { return ifi.reason; }, get key() { return ifi.key; }, get latest() { return ifi.latest; }, get dec() { return ifi.dec; }, at: (lon, lat) => ifiAt([lon, lat]) }, gtg: { get state() { return gtg.state; }, get error() { return gtg.error; }, get key() { return gtg.key; }, get latest() { return gtg.latest; }, get dec() { return gtg.dec; }, at: (lon, lat) => gtgAt([lon, lat]) }, frameAirport, get map() { return map; }, get ready() { return ready; }, get liveReady() { return liveReady; }, get data() { return data; }, errors: drawErrors, diag: Live.diag };
+  window.__threats = { S, drawAll, inView: (g, v) => inView(g, v), mapAlerts: () => mapAlerts(), labelTier: () => labelTier(), labelVariant: () => labelVariant(), LABEL_TIERS: { WIDE_KM, CLOSE_Z }, FIT_CODES, radar, setVenue, setLabels: (on) => { S.show.labels = !!on; drawAll(); }, get outlook() { return vo; }, get basemap() { return street ? "street" : "fallback"; }, retryStreet, get venue() { return venue; }, get vfc() { return vfc; }, ifi: { get state() { return ifi.state; }, get reason() { return ifi.reason; }, get key() { return ifi.key; }, get latest() { return ifi.latest; }, get dec() { return ifi.dec; }, at: (lon, lat) => ifiAt([lon, lat]) }, gtg: { get state() { return gtg.state; }, get error() { return gtg.error; }, get key() { return gtg.key; }, get latest() { return gtg.latest; }, get dec() { return gtg.dec; }, at: (lon, lat) => gtgAt([lon, lat]) }, frameAirport, get map() { return map; }, get ready() { return ready; }, get liveReady() { return liveReady; }, get data() { return data; }, errors: drawErrors, diag: Live.diag };
 })();

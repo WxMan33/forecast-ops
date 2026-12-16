@@ -58,7 +58,7 @@ async function open(b, run) {
   p.on("pageerror", (e) => errs.push(e.message.slice(0, 200)));
   const host = new URL(HOST).host;
   await p.route(/.*/, (r) => { const url = r.request().url(), u = new URL(url);
-    if (u.host === host || u.protocol === "data:" || u.protocol === "blob:" || /basemaps|openfreemap|cartocdn|fonts\.g/.test(u.host)) return r.continue();
+    if (u.host === host || u.protocol === "data:" || u.protocol === "blob:" || /openfreemap|fonts\.g/.test(u.host)) return r.continue();
     const rec = REC_INDEX.responses[url];
     if (rec) return r.fulfill({ status: rec.status, headers: { "content-type": rec.type, ...CORS }, body: fs.readFileSync(path.join(REC, "bodies", rec.k)) });
     if (FILL) return r.fetch().then(async (res) => { const body = await res.body(), k = crypto.createHash("sha1").update(url).digest("hex").slice(0, 16); fs.writeFileSync(path.join(REC, "bodies", k), body);

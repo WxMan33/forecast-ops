@@ -45,13 +45,14 @@
 </div>
 <div class="tag" id="tag"></div>
 <script src="assets/vendor/maplibre-gl-4.7.1.js?v=be9633c4d8"></script>
-<script src="assets/predictable-basemap.js?v=844ad1d606"></script>
+<script src="assets/predictable-basemap.js?v=561191ec2d"></script>
 <script>
 "use strict";
 /* DESIGN PREVIEW. All weather on this page is SYNTHETIC (test shapes in NWS / NWPS colours), drawn to judge contrast and
    stacking against the basemap. Nothing here is a forecast. */
 const q = new URLSearchParams(location.search);
 const S = { theme: q.get("theme") || "light", view: q.get("view") || "tristate", wx: q.get("wx") || "active" };
+const DRAWN = q.get("shields") === "drawn"; // PREVIEW ONLY: the drawn Interstate shield (default: plain blue badge)
 if (q.has("capture")) document.documentElement.dataset.capture = "1";
 const VIEWS = {
   conus: { center: [-96.5, 38.6], zoom: 3.55 }, tristate: { center: [-84.45, 39.15], zoom: 7.6 },
@@ -111,19 +112,23 @@ function overlays() {
   map.addSource("t-venue", { type: "geojson", data: F({ type: "Point", coordinates: VENUE.lonlat }, { name: VENUE.name }) });
   map.addLayer({ id: "t-venue-halo", type: "circle", source: "t-venue", paint: { "circle-radius": tv ? 13 : 10, "circle-color": dark ? "#0b0d10" : "#ffffff" } });
   map.addLayer({ id: "t-venue", type: "circle", source: "t-venue", paint: { "circle-radius": tv ? 9 : 7, "circle-color": "#7c3aed", "circle-stroke-color": "#ffffff", "circle-stroke-width": 2.2 } });
-  map.addLayer({ id: "t-venue-label", type: "symbol", source: "t-venue", minzoom: 6, layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Bold"], "text-size": tv ? 17 : 12.5, "text-offset": [0, 1.3], "text-anchor": "top" },
+  /* the pin and its name reserve their space: a transparent box the size of the pin goes with the name, both always shown
+     and neither overlappable, so base-map place names under the pin are hidden instead of drawn through it */
+  const px = (tv ? 13 : 10) * 2; if (!map.hasImage("t-venue-block")) map.addImage("t-venue-block", { width: px, height: px, data: new Uint8Array(px * px * 4) });
+  map.addLayer({ id: "t-venue-label", type: "symbol", source: "t-venue", layout: { "icon-image": "t-venue-block", "icon-allow-overlap": true, "icon-ignore-placement": false,
+    "text-field": ["step", ["zoom"], "", 6, ["get", "name"]], "text-font": ["Noto Sans Bold"], "text-size": tv ? 17 : 12.5, "text-offset": [0, 1.3], "text-anchor": "top", "text-allow-overlap": true, "text-ignore-placement": false },
     paint: { "text-color": dark ? "#f2f4f7" : "#1d232a", "text-halo-color": dark ? "#0b0d10" : "#ffffff", "text-halo-width": 1.8 } });
 }
 function build() {
   document.documentElement.dataset.theme = S.theme;
   document.querySelectorAll(".grp").forEach((g) => g.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(S[g.dataset.k] === b.dataset.v))));
-  document.getElementById("tag").textContent = `Predictable basemap · ${S.theme.toUpperCase()} · ${S.wx === "active" ? "TEST weather (synthetic)" : "quiet"} · design preview`;
-  const style = PB.style({ theme: S.theme === "tv" ? "dark" : S.theme, tv: S.theme === "tv" }), v = VIEWS[S.view];
+  document.getElementById("tag").textContent = `Predictable basemap · ${S.theme.toUpperCase()} · ${S.wx === "active" ? "TEST weather (synthetic)" : "quiet"} · design preview${DRAWN ? " · drawn shield (preview only)" : ""}`;
+  const style = PB.style({ theme: S.theme === "tv" ? "dark" : S.theme, tv: S.theme === "tv", drawnShields: DRAWN }), v = VIEWS[S.view];
   window.__ready = false;
   if (map) { map.remove(); }
   map = new maplibregl.Map({ container: "map", style, center: v.center, zoom: v.zoom, attributionControl: false, preserveDrawingBuffer: true, fadeDuration: 0 });
   map.addControl(new maplibregl.AttributionControl({ compact: false }), "bottom-right");
-  PB.attachShields(map);
+  PB.attachShields(map, { drawn: DRAWN });
   map.on("load", () => { overlays(); map.once("idle", () => { window.__ready = true; }); });
   window.__map = map;
 }

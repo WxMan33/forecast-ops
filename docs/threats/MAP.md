@@ -115,13 +115,16 @@ what it has. Opening the picker downloads nothing.
 
 ## Basemap
 
-CARTO Voyager (light) and Dark Matter (dark), the vector street maps Heads-Up uses: streets, towns, water and place names from
-OpenStreetMap, zoom to 14. Clearer state lines (county lines come from our own Census file, above); hazards draw under the basemap's
-labels and our labels on top. Switching the page theme swaps the style and keeps the layers. If CARTO doesn't answer in 6 s, the built-in
-outline map (states, lakes, major cities, locally drawn labels), and CARTO is retried every 5 minutes; when it answers, the map switches
-to it and keeps every overlay. This matches the OPE lightning program's basemap setup (same styles, no API key, same 6 s failover and
-5-minute retry; radar and warnings as separate overlays). **Licence:** free for non-commercial use within CARTO's monthly view limit; a paid or
-high-traffic launch needs a CARTO plan or self-hosted OpenStreetMap tiles.
+The Predictable street map (`assets/predictable-basemap.js`, design in `BASEMAP-DESIGN.md`): our own light and dark style on
+OpenFreeMap vector tiles (OpenMapTiles schema, OpenStreetMap data): streets, towns, water, state and county lines and place names,
+zoom to 16. Weather keeps a fixed order: radar goes in the style's radar slot (under roads and names) and fades at street zoom
+(0.6 to zoom 9, 0.32 by zoom 15); warnings, watches, outlooks and other fills go in its hazard slot (above roads and boundaries, under
+place names); our labels, pins and gauges sit on top. The venue marker reserves its space, so the street map's place names never draw
+under the pin or its name. Interstates show as a plain blue badge with the number (the drawn Interstate shield is preview only until its
+commercial use is cleared). Switching the page theme swaps the style and keeps the layers. If the tiles' TileJSON doesn't answer in 6 s,
+the built-in outline map (states, lakes, major cities, locally drawn labels); the street map is tried again every 5 minutes, and when it
+answers the map switches to it and keeps every overlay. No API key. **Licence:** free for commercial use; the credit "OpenFreeMap
+© OpenMapTiles Data from OpenStreetMap" (OSM data is ODbL) stays visible on the map and must go on any export.
 
 ## Speed (busy live day, 2026-11-23/24: 565–912 products)
 

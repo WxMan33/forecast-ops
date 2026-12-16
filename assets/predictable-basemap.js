@@ -8,10 +8,13 @@
      - radar and other fields: before PB.SLOTS.radar (above land and water, under roads, boundaries and labels)
      - warnings, watches, outlooks: before PB.SLOTS.hazards (above roads and boundaries, under place labels)
      - venue pins, rings, gauges, storm markers: no beforeId (on top of everything)
-   Usage: new maplibregl.Map({ style: PB.style({ theme: "light" | "dark", tv: false }) }); PB.attachShields(map). */
+   Interstate routes ship as a plain blue badge with the number. The drawn Interstate shield is PREVIEW ONLY
+   (PB.style({ drawnShields: true }) with PB.attachShields(map, { drawn: true })) until its commercial use is cleared (heads-up#76).
+   Usage: new maplibregl.Map({ style: PB.style({ theme: "light" | "dark", tv: false }) }); PB.attachShields(map).
+   With a TileJSON already fetched (to know the tiles answer), pass it: PB.style({ theme, tilejson }). */
 (function (root) {
   "use strict";
-  const OFM = "https://tiles.openfreemap.org";
+  const OFM = "https://tiles.openfreemap.org", TILEJSON = OFM + "/planet";
   const ATTRIBUTION = '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> '
     + '<a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> '
     + 'Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
@@ -43,7 +46,7 @@
   const shieldNets = ["us-interstate", "us-highway", "us-state"];
 
   function style(opts) {
-    const o = Object.assign({ theme: "light", tv: false }, opts || {});
+    const o = Object.assign({ theme: "light", tv: false, drawnShields: false, tilejson: null }, opts || {});
     const tv = !!o.tv, P = PALETTE[o.theme === "dark" || tv ? "dark" : "light"];
     const k = tv ? 1.4 : 1; // TV: larger type everywhere
     const sz = (stops) => ["interpolate", ["linear"], ["zoom"], ...stops.flatMap((v, i) => (i % 2 ? [v * k] : [v]))];
@@ -124,7 +127,7 @@
         "icon-image": ["concat", "pb-shield-", ["get", "network"], "-", ["to-string", ["get", "ref_length"]]],
         "icon-rotation-alignment": "viewport", "icon-size": tv ? 1.25 : ["interpolate", ["linear"], ["zoom"], 6, 0.82, 10, 1],
         "text-field": ["get", "ref"], "text-font": FONT.bold, "text-size": tv ? 13.5 : ["interpolate", ["linear"], ["zoom"], 6, 9.5, 10, 11],
-        "text-rotation-alignment": "viewport", "text-offset": ["case", ["==", ["get", "network"], "us-interstate"], ["literal", [0, 0.15]], ["literal", [0, 0]]],
+        "text-rotation-alignment": "viewport", "text-offset": o.drawnShields ? ["case", ["==", ["get", "network"], "us-interstate"], ["literal", [0, 0.15]], ["literal", [0, 0]]] : ["literal", [0, 0]],
         "symbol-sort-key": ["match", ["get", "network"], "us-interstate", 1, "us-highway", 2, 3]
       },
       paint: { "text-color": ["match", ["get", "network"], "us-interstate", "#ffffff", "#1c2128"] } });
@@ -152,18 +155,24 @@
       version: 8, name: `Predictable ${tv ? "TV" : o.theme}`,
       metadata: { "predictable:slots": SLOTS, "predictable:theme": tv ? "tv" : o.theme },
       glyphs: OFM + "/fonts/{fontstack}/{range}.pbf",
-      sources: { [src]: { type: "vector", url: OFM + "/planet", attribution: ATTRIBUTION } },
+      sources: { [src]: o.tilejson && o.tilejson.tiles && o.tilejson.tiles.length
+        ? { type: "vector", tiles: o.tilejson.tiles, minzoom: o.tilejson.minzoom || 0, maxzoom: o.tilejson.maxzoom || 14, attribution: ATTRIBUTION }
+        : { type: "vector", url: TILEJSON, attribution: ATTRIBUTION } },
       layers: L
     };
   }
 
-  /* Original route shields, drawn on a canvas at device resolution. Interstate: blue body with a red crown band
-     (the generic MUTCD form, redrawn by us); US highway: white shield with a black outline; state: white rounded box. */
-  function drawShield(network, chars, ratio) {
+  /* Route badges, drawn on a canvas at device resolution. Interstate (default): a plain blue rounded badge.
+     Interstate (drawn, preview only): blue body with a red crown band, our own drawing of the generic form.
+     US highway: white shield with a black outline. State: white rounded box. */
+  function drawShield(network, chars, ratio, drawn) {
     const w = (chars <= 1 ? 22 : chars === 2 ? 26 : 32) * ratio, h = (network === "us-state" ? 18 : 24) * ratio, c = document.createElement("canvas");
     c.width = Math.round(w); c.height = Math.round(h);
     const g = c.getContext("2d"), s = ratio, lwid = 1.4 * s;
-    if (network === "us-interstate") {
+    if (network === "us-interstate" && !drawn) {
+      const r = 5 * s; g.beginPath(); g.roundRect ? g.roundRect(1 * s, 2 * s, w - 2 * s, h - 4 * s, r) : g.rect(1 * s, 2 * s, w - 2 * s, h - 4 * s);
+      g.fillStyle = "#1f4fa3"; g.fill(); g.strokeStyle = "#ffffff"; g.lineWidth = lwid; g.stroke();
+    } else if (network === "us-interstate") {
       const path = () => { g.beginPath(); g.moveTo(1 * s, 3 * s); g.quadraticCurveTo(w / 2, 0, w - 1 * s, 3 * s); g.lineTo(w - 1 * s, h * 0.52);
         g.quadraticCurveTo(w - 2 * s, h * 0.86, w / 2, h - 0.6 * s); g.quadraticCurveTo(2 * s, h * 0.86, 1 * s, h * 0.52); g.closePath(); };
       path(); g.fillStyle = "#ffffff"; g.fill();
@@ -179,14 +188,15 @@
     }
     return g.getImageData(0, 0, c.width, c.height);
   }
-  function attachShields(map) {
+  function attachShields(map, opts) {
+    const drawn = !!(opts && opts.drawn);
     const ratio = Math.min(3, Math.max(1, Math.ceil(window.devicePixelRatio || 1)));
     map.on("styleimagemissing", (e) => {
       const m = /^pb-shield-(us-interstate|us-highway|us-state)-(\d)$/.exec(e.id);
       if (!m || map.hasImage(e.id)) return;
-      map.addImage(e.id, drawShield(m[1], +m[2], ratio), { pixelRatio: ratio });
+      map.addImage(e.id, drawShield(m[1], +m[2], ratio, drawn), { pixelRatio: ratio });
     });
   }
 
-  root.PB = { style, attachShields, SLOTS, ATTRIBUTION, ATTRIBUTION_TEXT, PALETTE };
+  root.PB = { style, attachShields, SLOTS, ATTRIBUTION, ATTRIBUTION_TEXT, PALETTE, TILEJSON };
 })(typeof window !== "undefined" ? window : globalThis);

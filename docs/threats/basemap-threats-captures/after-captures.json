@@ -1,0 +1,74 @@
+[
+ {
+  "file": "after-light-conus.png",
+  "theme": "light",
+  "pageTheme": "light",
+  "view": "conus",
+  "basemap": "street",
+  "zoom": 3.55,
+  "credit": "OpenFreeMap © OpenMapTiles Data from OpenStreetMap",
+  "gauges": 0,
+  "layers": 102,
+  "errors": []
+ },
+ {
+  "file": "after-light-tristate.png",
+  "theme": "light",
+  "pageTheme": "light",
+  "view": "tristate",
+  "basemap": "street",
+  "zoom": 7.6,
+  "credit": "OpenFreeMap © OpenMapTiles Data from OpenStreetMap",
+  "gauges": 4,
+  "layers": 102,
+  "errors": []
+ },
+ {
+  "file": "after-light-venue.png",
+  "theme": "light",
+  "pageTheme": "light",
+  "view": "venue",
+  "basemap": "street",
+  "zoom": 13.6,
+  "credit": "OpenFreeMap © OpenMapTiles Data from OpenStreetMap",
+  "gauges": 0,
+  "layers": 102,
+  "errors": []
+ },
+ {
+  "file": "after-dark-conus.png",
+  "theme": "dark",
+  "pageTheme": "dark",
+  "view": "conus",
+  "basemap": "street",
+  "zoom": 3.55,
+  "credit": "OpenFreeMap © OpenMapTiles Data from OpenStreetMap",
+  "gauges": 0,
+  "layers": 102,
+  "errors": []
+ },
+ {
+  "file": "after-dark-tristate.png",
+  "theme": "dark",
+  "pageTheme": "dark",
+  "view": "tristate",
+  "basemap": "street",
+  "zoom": 7.6,
+  "credit": "OpenFreeMap © OpenMapTiles Data from OpenStreetMap",
+  "gauges": 4,
+  "layers": 102,
+  "errors": []
+ },
+ {
+  "file": "after-dark-venue.png",
+  "theme": "dark",
+  "pageTheme": "dark",
+  "view": "venue",
+  "basemap": "street",
+  "zoom": 13.6,
+  "credit": "OpenFreeMap © OpenMapTiles Data from OpenStreetMap",
+  "gauges": 0,
+  "layers": 102,
+  "errors": []
+ }
+]
