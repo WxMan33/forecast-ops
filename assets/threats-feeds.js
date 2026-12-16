@@ -859,6 +859,26 @@
     });
   }
 
+  /* a gauge's flood stages (NWPS gauge metadata, CORS *) */
+  const GAUGE_DETAIL_URL = (lid) => "https://api.water.noaa.gov/nwps/v1/gauges/" + encodeURIComponent(lid);
+  function parseGaugeDetail(j) {
+    const f = j && j.flood; if (!f || !f.categories) throw Error("no flood categories for this gauge");
+    const st = (k) => { const v = f.categories[k] && f.categories[k].stage; return v == null || !isFinite(+v) || +v <= -999 ? null : +v; };
+    return { units: f.stageUnits || "ft", action: st("action"), minor: st("minor"), moderate: st("moderate"), major: st("major") };
+  }
+  /* ---------- a gauge's hydrograph: NWPS stageflow (observed about 30 days, the official forecast), browser-readable (CORS *) ----------
+     The primary series is usually stage (ft); a few gauges report flow as primary, and then flood stages don't apply. */
+  const GAUGE_SERIES_URL = (lid) => "https://api.water.noaa.gov/nwps/v1/gauges/" + encodeURIComponent(lid) + "/stageflow";
+  function parseGaugeSeries(j, nowMs, hoursBack = 72) {
+    const pts = (s) => (s && Array.isArray(s.data) ? s.data : []).map((d) => [Date.parse(d.validTime), d.primary == null ? NaN : +d.primary])
+      .filter(([t, v]) => Number.isFinite(t) && Number.isFinite(v) && v > -900).sort((a, b) => a[0] - b[0]);
+    const obs = pts(j && j.observed).filter(([t]) => !nowMs || t >= nowMs - hoursBack * 3600e3), last = obs.length ? obs[obs.length - 1][0] : -Infinity;
+    const fcst = pts(j && j.forecast).filter(([t]) => t > last); // NWPS forecasts can start before the latest reading: only what is still ahead
+    if (!obs.length && !fcst.length) throw Error("no stage readings or forecast for this gauge");
+    const meta = (j.observed && j.observed.primaryName ? j.observed : j.forecast) || {};
+    return { name: meta.primaryName || "Stage", unit: meta.primaryUnits || "ft", isStage: !/flow/i.test(meta.primaryName || "Stage"), obs, fcst, fcstIssued: fcst.length && j.forecast && j.forecast.issuedTime && !/^0001/.test(j.forecast.issuedTime) ? j.forecast.issuedTime : null }; // "0001-01-01" = no forecast
+  }
+
   /* ---------- SPC Days 4-8 severe probability (any severe, within 25 miles): 15% or 30% areas, or a statement for the day ----------
      With no area, SPC's one feature says why: "Potential Too Low" (no area expected: quiet) or "Predictability Too Low" (SPC
      can't say yet: unknown, never quiet). */
@@ -942,7 +962,7 @@
     return { updated: new Date(P.updateTime).toISOString(), rows, covered, qpf: qpfIn, peakGust: peak("gust"), peakHeat: peak("heat"), peakFeels: peak("feels"), peakPop: peak("pop"), lowFeels: rows.reduce((b, r) => (r.feels != null && (!b || r.feels < b.feels) ? r : b), null) };
   }
 
-  return { GAUGES_URL, GAUGE_CATS, GAUGE_WORD, parseGauges, DAY48_URL, parseDay48, REPORTS_URL, parseStormReports, RADAR_TIME_URL, RADAR_TILE_URL, parseRadarTime, parseGrid, EVENTS, ALERTS_URL, OUTLOOK_URL, MD_LIST_URL, MD_URL, MD_SERVICE_URL, parseVTEC, normalizeAlert, createAlertStore, resolveZones,
+  return { GAUGES_URL, GAUGE_CATS, GAUGE_WORD, parseGauges, GAUGE_DETAIL_URL, parseGaugeDetail, GAUGE_SERIES_URL, parseGaugeSeries, DAY48_URL, parseDay48, REPORTS_URL, parseStormReports, RADAR_TIME_URL, RADAR_TILE_URL, parseRadarTime, parseGrid, EVENTS, ALERTS_URL, OUTLOOK_URL, MD_LIST_URL, MD_URL, MD_SERVICE_URL, parseVTEC, normalizeAlert, createAlertStore, resolveZones,
     parseOutlook, createOutlookStore, parseMDList, parseMD, parseLatLon, parseMDService, mdFromService, parseUGC, wouToAlert, labelPoint, mergeGeometries, dissolve, zoneShape,
     HAZARD, WINTER_EVENTS, FIRE_EVENTS, TROPICAL_EVENTS, COASTAL_EVENTS, EVENT_NAME, tcvToAlerts, pointZones, NAQFC_ENABLED, AWC_URL, FLT_ORDER, fltCat, parseMETAR, parseTAF, NHC_URL, NHC_WSP_AT, parseNHC, parseNHCWsp, TCWW, FIRE_CATS, DRYT_CATS, FIRE38_CATS, FIRE_NAME, FIRE_MEANING, SPC_FIRE_URL, parseFireOutlook, createFireStore,
     NIFC_INC_URL, NIFC_PER_URL, INCIDENT_TYPE, parseNIFC, zTime,
