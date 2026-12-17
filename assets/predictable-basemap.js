@@ -1,6 +1,6 @@
 /* Predictable basemap: one shared MapLibre style for Live Venue, Threat Map, Severe and Event Manager (DESIGN PREVIEW).
    Data: OpenFreeMap vector tiles (OpenMapTiles schema, built from OpenStreetMap). Glyphs: Noto Sans (SIL OFL 1.1) as
-   served by OpenFreeMap. Route shields: our own canvas drawings (no sprite sheet, nothing copied from another map).
+   served by OpenFreeMap. Route badges: our own canvas drawings (no sprite sheet, no sign shapes, nothing copied from another map).
    Credit that must stay visible wherever this map is shown or exported: "OpenFreeMap © OpenMapTiles Data from
    OpenStreetMap" (OpenStreetMap data is ODbL; the credit links to openstreetmap.org/copyright).
 
@@ -8,8 +8,11 @@
      - radar and other fields: before PB.SLOTS.radar (above land and water, under roads, boundaries and labels)
      - warnings, watches, outlooks: before PB.SLOTS.hazards (above roads and boundaries, under place labels)
      - venue pins, rings, gauges, storm markers: no beforeId (on top of everything)
-   Interstate routes ship as a plain blue badge with the number. The drawn Interstate shield is PREVIEW ONLY
-   (PB.style({ drawnShields: true }) with PB.attachShields(map, { drawn: true })) until its commercial use is cleared (heads-up#76).
+   Route badges are one original rounded-label design, told apart by colour and an explicit prefix: "I-75" (blue),
+   "US 50" (white, dark outline), "SR 32" (grey). No highway-sign shapes (heads-up#76 7785613862).
+   County lines are thin and fade in over regional zoom (5.5-7), under state lines, as in Live Venue (heads-up#76 7784930350).
+   A page with its own county lines and County lines toggle passes PB.style({ counties: false }) so lines are never doubled
+   and the toggle hides them all.
    Usage: new maplibregl.Map({ style: PB.style({ theme: "light" | "dark", tv: false }) }); PB.attachShields(map).
    With a TileJSON already fetched (to know the tiles answer), pass it: PB.style({ theme, tilejson }). */
 (function (root) {
@@ -29,7 +32,7 @@
       bg: "#eef0f1", water: "#bfd2e0", waterLine: "#a9c1d3", wood: "#e2e8e0", grass: "#e7ece3", park: "#dce7d9",
       residential: "#e8e9ea", industrial: "#e6e4e1", building: "#dcdde0", buildingLine: "#cbcdd1",
       motorway: "#ffffff", motorwayCase: "#a9b1bb", major: "#ffffff", majorCase: "#bcc2ca", minor: "#ffffff", minorCase: "#d1d5da",
-      rail: "#c3c7cc", country: "#7b8591", state: "#949ca6", county: "#c4c9cf",
+      rail: "#c3c7cc", country: "#7b8591", state: "#949ca6", county: "#737d87",
       label: "#2f3640", labelSoft: "#5d6672", labelFaint: "#7c8590", halo: "rgba(255,255,255,0.92)",
       stateLabel: "#8a929c", waterLabel: "#5a7d98", poi: "#6c7480"
     },
@@ -37,16 +40,23 @@
       bg: "#1a1e23", water: "#0f1820", waterLine: "#1d2a36", wood: "#1d2420", grass: "#1e2421", park: "#1c2620",
       residential: "#1f2328", industrial: "#212326", building: "#262a30", buildingLine: "#30353c",
       motorway: "#59626e", motorwayCase: "#1a1e23", major: "#454c56", majorCase: "#1a1e23", minor: "#343a42", minorCase: "#1a1e23",
-      rail: "#3a4048", country: "#8a939e", state: "#6b737d", county: "#3a4048",
+      rail: "#3a4048", country: "#8a939e", state: "#6b737d", county: "#929da8",
       label: "#dde2e8", labelSoft: "#b2bac4", labelFaint: "#8d96a1", halo: "rgba(20,23,27,0.92)",
       stateLabel: "#7f8893", waterLabel: "#6f8da6", poi: "#97a0ab"
     }
   };
 
   const shieldNets = ["us-interstate", "us-highway", "us-state"];
+  const COUNTY_LAYER = "pb-boundary-county";
+  /* Route badges: the label carries its own prefix, so the kind of road reads without relying on colour. */
+  const BADGE = {
+    "us-interstate": { prefix: "I-", fill: "#1f4fa3", line: "#ffffff", text: "#ffffff" },
+    "us-highway": { prefix: "US ", fill: "#ffffff", line: "#1c2128", text: "#1c2128" },
+    "us-state": { prefix: "SR ", fill: "#e9ebee", line: "#6c7480", text: "#1c2128" }
+  };
 
   function style(opts) {
-    const o = Object.assign({ theme: "light", tv: false, drawnShields: false, tilejson: null }, opts || {});
+    const o = Object.assign({ theme: "light", tv: false, counties: true, tilejson: null }, opts || {});
     const tv = !!o.tv, P = PALETTE[o.theme === "dark" || tv ? "dark" : "light"];
     const k = tv ? 1.4 : 1; // TV: larger type everywhere
     const sz = (stops) => ["interpolate", ["linear"], ["zoom"], ...stops.flatMap((v, i) => (i % 2 ? [v * k] : [v]))];
@@ -94,8 +104,9 @@
     add({ id: "pb-rail", type: "line", source: src, "source-layer": "transportation", minzoom: 11, filter: ["==", ["get", "class"], "rail"],
       paint: { "line-color": P.rail, "line-width": lw([11, 0.5, 16, 1.5]), "line-dasharray": [3, 2] } });
     // boundaries
-    add({ id: "pb-boundary-county", type: "line", source: src, "source-layer": "boundary", minzoom: 8, filter: ["all", ["==", ["get", "admin_level"], 6], ["!=", ["get", "maritime"], 1]],
-      paint: { "line-color": P.county, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 0.4, 12, 1], "line-dasharray": [2, 2] } });
+    // county lines: Live Venue's look (thin, subdued, fading in over regional zoom, no names), always under state lines
+    if (o.counties !== false) add({ id: COUNTY_LAYER, type: "line", source: src, "source-layer": "boundary", minzoom: 5.5, filter: ["all", ["==", ["get", "admin_level"], 6], ["!=", ["get", "maritime"], 1]],
+      paint: { "line-color": P.county, "line-opacity": ["interpolate", ["linear"], ["zoom"], 5.5, 0, 7, 0.55], "line-width": ["interpolate", ["linear"], ["zoom"], 6, 0.45, 10, 0.75, 14, 1] } });
     add({ id: "pb-boundary-state", type: "line", source: src, "source-layer": "boundary", minzoom: 2, filter: ["all", ["==", ["get", "admin_level"], 4], ["!=", ["get", "maritime"], 1]],
       paint: { "line-color": P.state, "line-width": ["interpolate", ["linear"], ["zoom"], 3, 0.6, 7, 1.2, 12, 2], "line-dasharray": [4, 2, 1, 2] } });
     add({ id: "pb-boundary-country", type: "line", source: src, "source-layer": "boundary", filter: ["all", ["==", ["get", "admin_level"], 2], ["!=", ["get", "maritime"], 1], ["!=", ["get", "disputed"], 1]],
@@ -119,18 +130,20 @@
         filter: ["all", ["in", ["get", "class"], ["literal", tv ? ["stadium"] : ["stadium", "sports", "park", "hospital", "college", "school", "attraction", "theatre"]]], ["<=", ["get", "rank"], 25]] },
         textBase(FONT.regular, sz([15, 10.5, 18, 12.5]), P.poi, { layout: { "text-max-width": 8 } })));
     }
-    // route shields: original drawings registered at run time (PB.attachShields)
+    // route badges: one original rounded label, sized to its text (icon-text-fit), registered at run time (PB.attachShields)
     const shieldFilter = ["all", ["in", ["get", "network"], ["literal", tv ? ["us-interstate"] : shieldNets]], ["has", "ref"], ["<=", ["get", "ref_length"], 3]];
-    add({ id: "pb-shield", type: "symbol", source: src, "source-layer": "transportation_name", minzoom: tv ? 6 : 6, filter: shieldFilter,
+    const net = (k) => ["match", ["get", "network"], "us-interstate", BADGE["us-interstate"][k], "us-highway", BADGE["us-highway"][k], BADGE["us-state"][k]];
+    add({ id: "pb-shield", type: "symbol", source: src, "source-layer": "transportation_name", minzoom: 6, filter: shieldFilter,
       layout: {
         "symbol-placement": "line", "symbol-spacing": tv ? 420 : ["interpolate", ["linear"], ["zoom"], 6, 260, 12, 380],
-        "icon-image": ["concat", "pb-shield-", ["get", "network"], "-", ["to-string", ["get", "ref_length"]]],
-        "icon-rotation-alignment": "viewport", "icon-size": tv ? 1.25 : ["interpolate", ["linear"], ["zoom"], 6, 0.82, 10, 1],
-        "text-field": ["get", "ref"], "text-font": FONT.bold, "text-size": tv ? 13.5 : ["interpolate", ["linear"], ["zoom"], 6, 9.5, 10, 11],
-        "text-rotation-alignment": "viewport", "text-offset": o.drawnShields ? ["case", ["==", ["get", "network"], "us-interstate"], ["literal", [0, 0.15]], ["literal", [0, 0]]] : ["literal", [0, 0]],
+        "icon-image": ["concat", "pb-badge-", ["get", "network"]], "icon-text-fit": "both", "icon-text-fit-padding": [2, 4, 2, 4],
+        "icon-rotation-alignment": "viewport",
+        "text-field": ["concat", net("prefix"), ["get", "ref"]], "text-font": FONT.bold,
+        "text-size": tv ? 13.5 : ["interpolate", ["linear"], ["zoom"], 6, 9.5, 10, 11],
+        "text-rotation-alignment": "viewport", "text-letter-spacing": 0.02,
         "symbol-sort-key": ["match", ["get", "network"], "us-interstate", 1, "us-highway", 2, 3]
       },
-      paint: { "text-color": ["match", ["get", "network"], "us-interstate", "#ffffff", "#1c2128"] } });
+      paint: { "text-color": net("text") } });
     // places, ranked by zoom; TV keeps states, cities and larger towns only
     add(Object.assign({ id: "pb-label-neighbourhood", type: "symbol", source: src, "source-layer": "place", minzoom: tv ? 13 : 12,
       filter: ["in", ["get", "class"], ["literal", ["suburb", "neighbourhood", "quarter"]]] },
@@ -162,41 +175,29 @@
     };
   }
 
-  /* Route badges, drawn on a canvas at device resolution. Interstate (default): a plain blue rounded badge.
-     Interstate (drawn, preview only): blue body with a red crown band, our own drawing of the generic form.
-     US highway: white shield with a black outline. State: white rounded box. */
-  function drawShield(network, chars, ratio, drawn) {
-    const w = (chars <= 1 ? 22 : chars === 2 ? 26 : 32) * ratio, h = (network === "us-state" ? 18 : 24) * ratio, c = document.createElement("canvas");
+  /* Route badge: a rounded label in the network's colours, drawn on a canvas at device resolution. The middle stretches
+     (stretchX/stretchY) so MapLibre sizes it to "I-75", "US 127" or "SR 32" with icon-text-fit. */
+  function drawBadge(network, ratio) {
+    const b = BADGE[network], s = ratio, w = 20 * s, h = 18 * s, r = 4 * s, c = document.createElement("canvas");
     c.width = Math.round(w); c.height = Math.round(h);
-    const g = c.getContext("2d"), s = ratio, lwid = 1.4 * s;
-    if (network === "us-interstate" && !drawn) {
-      const r = 5 * s; g.beginPath(); g.roundRect ? g.roundRect(1 * s, 2 * s, w - 2 * s, h - 4 * s, r) : g.rect(1 * s, 2 * s, w - 2 * s, h - 4 * s);
-      g.fillStyle = "#1f4fa3"; g.fill(); g.strokeStyle = "#ffffff"; g.lineWidth = lwid; g.stroke();
-    } else if (network === "us-interstate") {
-      const path = () => { g.beginPath(); g.moveTo(1 * s, 3 * s); g.quadraticCurveTo(w / 2, 0, w - 1 * s, 3 * s); g.lineTo(w - 1 * s, h * 0.52);
-        g.quadraticCurveTo(w - 2 * s, h * 0.86, w / 2, h - 0.6 * s); g.quadraticCurveTo(2 * s, h * 0.86, 1 * s, h * 0.52); g.closePath(); };
-      path(); g.fillStyle = "#ffffff"; g.fill();
-      g.save(); path(); g.clip(); g.fillStyle = "#1f4fa3"; g.fillRect(0, 0, w, h); g.fillStyle = "#c8202f"; g.fillRect(0, 0, w, h * 0.27); g.restore();
-      path(); g.strokeStyle = "#ffffff"; g.lineWidth = lwid; g.stroke();
-    } else if (network === "us-highway") {
-      g.beginPath(); g.moveTo(2 * s, 2 * s); g.lineTo(w - 2 * s, 2 * s); g.lineTo(w - 2 * s, h * 0.55);
-      g.quadraticCurveTo(w - 3 * s, h - 2 * s, w / 2, h - 1 * s); g.quadraticCurveTo(3 * s, h - 2 * s, 2 * s, h * 0.55); g.closePath();
-      g.fillStyle = "#ffffff"; g.fill(); g.strokeStyle = "#1c2128"; g.lineWidth = lwid; g.stroke();
-    } else {
-      const r = 4 * s; g.beginPath(); g.roundRect ? g.roundRect(1.5 * s, 1.5 * s, w - 3 * s, h - 3 * s, r) : g.rect(1.5 * s, 1.5 * s, w - 3 * s, h - 3 * s);
-      g.fillStyle = "#ffffff"; g.fill(); g.strokeStyle = "#1c2128"; g.lineWidth = 1.2 * s; g.stroke();
-    }
-    return g.getImageData(0, 0, c.width, c.height);
+    const g = c.getContext("2d"), inset = 1 * s;
+    g.beginPath(); g.roundRect ? g.roundRect(inset, inset, w - 2 * inset, h - 2 * inset, r) : g.rect(inset, inset, w - 2 * inset, h - 2 * inset);
+    g.fillStyle = b.fill; g.fill(); g.strokeStyle = b.line; g.lineWidth = 1.3 * s; g.stroke();
+    return { data: g.getImageData(0, 0, c.width, c.height),
+      opts: { pixelRatio: ratio, stretchX: [[6 * s, 14 * s]], stretchY: [[6 * s, 12 * s]], content: [4 * s, 3 * s, 16 * s, 15 * s] } };
   }
-  function attachShields(map, opts) {
-    const drawn = !!(opts && opts.drawn);
+  function attachShields(map) {
     const ratio = Math.min(3, Math.max(1, Math.ceil(window.devicePixelRatio || 1)));
     map.on("styleimagemissing", (e) => {
-      const m = /^pb-shield-(us-interstate|us-highway|us-state)-(\d)$/.exec(e.id);
+      const m = /^pb-badge-(us-interstate|us-highway|us-state)$/.exec(e.id);
       if (!m || map.hasImage(e.id)) return;
-      map.addImage(e.id, drawShield(m[1], +m[2], ratio, drawn), { pixelRatio: ratio });
+      const b = drawBadge(m[1], ratio); map.addImage(e.id, b.data, b.opts);
     });
   }
+  /* County lines on or off for a page that keeps the street map's county layer (the default style). */
+  function setCountyLines(map, on) {
+    if (map.getLayer(COUNTY_LAYER)) map.setLayoutProperty(COUNTY_LAYER, "visibility", on ? "visible" : "none");
+  }
 
-  root.PB = { style, attachShields, SLOTS, ATTRIBUTION, ATTRIBUTION_TEXT, PALETTE, TILEJSON };
+  root.PB = { style, attachShields, setCountyLines, COUNTY_LAYER, BADGE, SLOTS, ATTRIBUTION, ATTRIBUTION_TEXT, PALETTE, TILEJSON };
 })(typeof window !== "undefined" ? window : globalThis);

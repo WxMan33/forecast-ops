@@ -1,13 +1,18 @@
 /* Threat Map basemap before/after captures (heads-up#76): light and dark, at CONUS, Tri-State and venue zoom.
    TEST REPLAY: one synthetic Flood Warning and synthetic river gauges near Cincinnati; every other feed answers 404.
    Basemap tiles and glyphs load live. Date is fixed. It reports the basemap in use, the credit text and any page errors.
-   Usage: node tools/threats-basemap-captures.js http://host outDir [--prefix=before] */
+   --wx adds a SYNTHETIC radar field (TEST radar, drawn where the page puts radar: the street map's radar slot, or under the
+   outlooks on the outline map, at the page's radar opacity) and opens the Legend, to judge radar, warning, gauge and
+   Legend readability on the basemap. --views=conus,tristate,venue limits the views.
+   Usage: node tools/threats-basemap-captures.js http://host outDir [--prefix=before] [--wx] [--views=a,b] [--current-carto] */
 "use strict";
 const { chromium } = require("playwright");
 const fs = require("fs"), path = require("path");
 const args = process.argv.slice(2), pos = args.filter((a) => !a.startsWith("--"));
 const HOST = (pos[0] || "").replace(/\/$/, ""), OUT = path.resolve(pos[1] || "docs/threats/basemap-threats-captures");
-const PREFIX = ((args.find((a) => a.startsWith("--prefix=")) || "").slice(9)) || "after";
+const PREFIX = ((args.find((a) => a.startsWith("--prefix=")) || "").slice(9)) || "after", WX = args.includes("--wx");
+const CARTO = args.includes("--current-carto"); // only to capture the CURRENT page (main), which still loads CARTO tiles
+const ONLY = ((args.find((a) => a.startsWith("--views=")) || "").slice(8)).split(",").filter(Boolean);
 if (!HOST) { console.error("usage: node tools/threats-basemap-captures.js http://host outDir [--prefix=before]"); process.exit(2); }
 fs.mkdirSync(OUT, { recursive: true });
 const AT = Date.parse("2026-12-14T15:00:00Z"), H = 3600e3, CORS = { "access-control-allow-origin": "*" }, iso = (ms) => new Date(ms).toISOString();
@@ -23,7 +28,7 @@ function alerts() { const s = AT - 2 * H, e = AT + 20 * H;
     areaDesc: "Hamilton, OH (TEST)", affectedZones: [], geocode: { UGC: [], SAME: [] }, references: [], parameters: { VTEC: ["/O.NEW.KILN.FL.W.0098." + iso(s).slice(2, 16).replace(/[-:]/g, "") + "Z-" + iso(e).slice(2, 16).replace(/[-:]/g, "") + "Z/"] } } }] }; }
 (async () => {
   const b = await chromium.launch(), rows = [];
-  for (const theme of ["light", "dark"]) for (const [vk, view] of Object.entries(VIEWS)) {
+  for (const theme of ["light", "dark"]) for (const [vk, view] of Object.entries(VIEWS).filter(([k]) => !ONLY.length || ONLY.includes(k))) {
     const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: theme }), p = await ctx.newPage(), errs = [];
     await p.clock.setFixedTime(new Date(AT)); p.on("pageerror", (e) => errs.push(e.message.slice(0, 200)));
     await p.addInitScript((t) => { try { localStorage.setItem("ops_theme", JSON.stringify(t)); } catch (e) {} }, theme);
@@ -31,13 +36,26 @@ function alerts() { const s = AT - 2 * H, e = AT + 20 * H;
     await p.route(/.*/, (r) => { const u = new URL(r.request().url()), json = (o) => r.fulfill({ status: 200, headers: { "content-type": "application/json", ...CORS }, body: JSON.stringify(o) });
       if (/\/alerts\/active/.test(u.pathname)) return r.fulfill({ status: 200, headers: { "content-type": "application/geo+json", ...CORS }, body: JSON.stringify(alerts()) });
       if (u.host === "api.water.noaa.gov" && u.pathname === "/nwps/v1/gauges") return json(gaugeList());
-      if (u.host === host || u.protocol === "data:" || u.protocol === "blob:" || /openfreemap|fonts\.g/.test(u.host)) return r.continue();
+      if (u.host === host || u.protocol === "data:" || u.protocol === "blob:" || /openfreemap|fonts\.g/.test(u.host) || (CARTO && /basemaps\.cartocdn/.test(u.host))) return r.continue();
       return r.fulfill({ status: 404, headers: CORS, body: "not in this replay" }); });
     await p.goto(`${HOST}/threats.html?lat=${V.lat}&lon=${V.lon}&name=${encodeURIComponent(V.name)}&view=active&layers=flood&gauges=all&radar=0`, { waitUntil: "domcontentloaded", timeout: 60000 });
     await p.waitForFunction(() => window.__threats && window.__threats.ready, null, { timeout: 90000 }).catch(() => {});
     const theme0 = await p.evaluate(() => document.documentElement.dataset.theme || "");
     await p.evaluate(async (view) => { const T = window.__threats, m = T.map; T.S.layers.flood = true; T.S.gauges = "all"; T.drawAll(); m.jumpTo(view);
       await new Promise((r) => m.once("idle", r)); await new Promise((r) => setTimeout(r, 1500)); await new Promise((r) => { if (m.loaded()) r(); else m.once("idle", r); }); }, view);
+    if (WX) await p.evaluate(async () => {
+      /* TEST radar: a synthetic squall line with a 50+ dBZ core across the Tri-State, in a common reflectivity ramp */
+      const T = window.__threats, m = T.map, W = 512, H = 512, c = document.createElement("canvas"); c.width = W; c.height = H;
+      const g = c.getContext("2d"), ramp = [[20, "#04e9e7"], [30, "#01c501"], [40, "#fdf802"], [45, "#fd9500"], [50, "#fd0000"], [55, "#bc0000"]];
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const u = x / W - 0.5, v = y / H - 0.5, d = Math.abs(v - 0.55 * u + 0.08 * Math.sin(u * 9)), cell = Math.exp(-((u - 0.08) ** 2 + (v + 0.02) ** 2) / 0.004);
+        const dbz = 52 * Math.exp(-(d * d) / 0.006) * (0.75 + 0.25 * Math.sin(u * 23 + v * 7)) + 8 * cell; if (dbz < 18) continue;
+        g.fillStyle = (ramp.filter(([t]) => dbz >= t).pop() || ramp[0])[1]; g.fillRect(x, y, 1, 1); }
+      const before = window.PB && m.getLayer(window.PB.SLOTS.radar) ? window.PB.SLOTS.radar : m.getLayer("outlook-fill") ? "outlook-fill" : undefined;
+      m.addSource("test-radar", { type: "image", url: c.toDataURL(), coordinates: [[-85.6, 39.9], [-83.3, 39.9], [-83.3, 38.4], [-85.6, 38.4]] });
+      m.addLayer({ id: "test-radar", type: "raster", source: "test-radar", paint: { "raster-opacity": ["interpolate", ["linear"], ["zoom"], 9, 0.6, 12, 0.45, 15, 0.32], "raster-fade-duration": 0 } }, before);
+      const d = document.getElementById("txLegend"); if (d) d.open = true;
+      await new Promise((r) => { if (m.loaded()) r(); else m.once("idle", r); }); });
     await p.waitForTimeout(800);
     const info = await p.evaluate(() => { const T = window.__threats, m = T.map, a = document.querySelector(".maplibregl-ctrl-attrib-inner");
       return { basemap: T.basemap, zoom: +m.getZoom().toFixed(2), credit: a ? a.textContent.trim() : "", gauges: m.getLayer("gauge") ? m.queryRenderedFeatures({ layers: ["gauge"] }).length : 0, layers: m.getStyle().layers.length }; });

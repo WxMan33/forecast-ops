@@ -8,7 +8,7 @@
   "zoom": 3.55,
   "credit": "OpenFreeMap © OpenMapTiles Data from OpenStreetMap",
   "gauges": 0,
-  "layers": 102,
+  "layers": 101,
   "errors": []
  },
  {
@@ -20,7 +20,7 @@
   "zoom": 7.6,
   "credit": "OpenFreeMap © OpenMapTiles Data from OpenStreetMap",
   "gauges": 4,
-  "layers": 102,
+  "layers": 101,
   "errors": []
  },
  {
@@ -32,7 +32,7 @@
   "zoom": 13.6,
   "credit": "OpenFreeMap © OpenMapTiles Data from OpenStreetMap",
   "gauges": 0,
-  "layers": 102,
+  "layers": 101,
   "errors": []
  },
  {
@@ -44,7 +44,7 @@
   "zoom": 3.55,
   "credit": "OpenFreeMap © OpenMapTiles Data from OpenStreetMap",
   "gauges": 0,
-  "layers": 102,
+  "layers": 101,
   "errors": []
  },
  {
@@ -56,7 +56,7 @@
   "zoom": 7.6,
   "credit": "OpenFreeMap © OpenMapTiles Data from OpenStreetMap",
   "gauges": 4,
-  "layers": 102,
+  "layers": 101,
   "errors": []
  },
  {
@@ -68,7 +68,7 @@
   "zoom": 13.6,
   "credit": "OpenFreeMap © OpenMapTiles Data from OpenStreetMap",
   "gauges": 0,
-  "layers": 102,
+  "layers": 101,
   "errors": []
  }
 ]

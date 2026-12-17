@@ -45,14 +45,13 @@
 </div>
 <div class="tag" id="tag"></div>
 <script src="assets/vendor/maplibre-gl-4.7.1.js?v=be9633c4d8"></script>
-<script src="assets/predictable-basemap.js?v=561191ec2d"></script>
+<script src="assets/predictable-basemap.js?v=d3e1ea6cdb"></script>
 <script>
 "use strict";
 /* DESIGN PREVIEW. All weather on this page is SYNTHETIC (test shapes in NWS / NWPS colours), drawn to judge contrast and
    stacking against the basemap. Nothing here is a forecast. */
 const q = new URLSearchParams(location.search);
 const S = { theme: q.get("theme") || "light", view: q.get("view") || "tristate", wx: q.get("wx") || "active" };
-const DRAWN = q.get("shields") === "drawn"; // PREVIEW ONLY: the drawn Interstate shield (default: plain blue badge)
 if (q.has("capture")) document.documentElement.dataset.capture = "1";
 const VIEWS = {
   conus: { center: [-96.5, 38.6], zoom: 3.55 }, tristate: { center: [-84.45, 39.15], zoom: 7.6 },
@@ -122,13 +121,13 @@ function overlays() {
 function build() {
   document.documentElement.dataset.theme = S.theme;
   document.querySelectorAll(".grp").forEach((g) => g.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(S[g.dataset.k] === b.dataset.v))));
-  document.getElementById("tag").textContent = `Predictable basemap · ${S.theme.toUpperCase()} · ${S.wx === "active" ? "TEST weather (synthetic)" : "quiet"} · design preview${DRAWN ? " · drawn shield (preview only)" : ""}`;
-  const style = PB.style({ theme: S.theme === "tv" ? "dark" : S.theme, tv: S.theme === "tv", drawnShields: DRAWN }), v = VIEWS[S.view];
+  document.getElementById("tag").textContent = `Predictable basemap · ${S.theme.toUpperCase()} · ${S.wx === "active" ? "TEST weather (synthetic)" : "quiet"} · design preview`;
+  const style = PB.style({ theme: S.theme === "tv" ? "dark" : S.theme, tv: S.theme === "tv" }), v = VIEWS[S.view];
   window.__ready = false;
   if (map) { map.remove(); }
   map = new maplibregl.Map({ container: "map", style, center: v.center, zoom: v.zoom, attributionControl: false, preserveDrawingBuffer: true, fadeDuration: 0 });
   map.addControl(new maplibregl.AttributionControl({ compact: false }), "bottom-right");
-  PB.attachShields(map, { drawn: DRAWN });
+  PB.attachShields(map);
   map.on("load", () => { overlays(); map.once("idle", () => { window.__ready = true; }); });
   window.__map = map;
 }

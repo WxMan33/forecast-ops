@@ -704,7 +704,7 @@
     if (!window.PB) return null;
     const c = new AbortController(), timer = setTimeout(() => c.abort(), 6000);
     try { const r = await fetch(window.PB.TILEJSON, { signal: c.signal }); if (!r.ok) throw Error("HTTP " + r.status); const tj = await r.json(); if (!tj.tiles || !tj.tiles.length) throw Error("no tiles");
-      return window.PB.style({ theme, tilejson: tj }); }
+      return window.PB.style({ theme, tilejson: tj, counties: false }); } // our own county lines and their toggle (ensureCounties): never two sets
     catch (e) { return null; } finally { clearTimeout(timer); }
   }
   /* river gauges for the map's view, at regional zoom with Flooding on and River gauges chosen in Layers (queried by area, kept 15 minutes per area) */
