@@ -427,7 +427,7 @@
     const popJ = evJ.filter((j) => okAt(j) && Number.isFinite(V.hrs[j].pop)), popMiss = evJ.length - popJ.length;
     const peakJ = popJ.reduce((m, j) => (m == null || V.hrs[j].pop > V.hrs[m].pop ? j : m), null);
     /* under 5% in every hour: no peak hour to name */
-    const dry = peakJ != null && V.hrs[peakJ].pop < 5;
+    const dry = peakJ != null && U.pctNone(V.hrs[peakJ].pop); /* the shared rule: "No rain expected" only when the hour shows 0% or <5% */
     const peakTxt = peakJ == null ? 'no data for the event hours' : `${dry ? 'No rain expected' : `${U.pct(V.hrs[peakJ].pop)} (${hourSpan(peakJ)})`}${popMiss ? `; ${popMiss} event hour${popMiss > 1 ? 's have' : ' has'} no data` : ''}`;
     const lc = evJ.map((j) => ({ j, c: cell('lightning', j) })), lcOk = lc.filter((x) => okAt(x.j) && x.c && x.c.state !== 'missing');
     const lcHi = lcOk.filter((x) => x.c.state === 'concern'), lcTop = lcHi.reduce((m, x) => Math.max(m, LW[x.c.text] || 2), 0);
@@ -447,7 +447,7 @@
       const lj = V.span.map((_, j) => j).filter((j) => okAt(j) && lightStart(j) < ph.endMs && lightStart(j) + H > ph.startMs);
       const lw = lj.map((j) => cell('lightning', j)).filter((c) => c && c.state === 'concern').reduce((m, c) => Math.max(m, LW[c.text] || 2), 0);
       const t = temps.length ? (Math.round(Math.min(...temps)) === Math.round(Math.max(...temps)) ? `${Math.round(temps[0])}°F` : `${Math.round(Math.min(...temps))}–${Math.round(Math.max(...temps))}°F`) : 'temp no data';
-      const rain = pops.length ? `${Math.max(...pops) < 5 ? 'rain chance under 5%' : `rain chance up to ${U.pct(Math.max(...pops))}`}${qs.length && Math.max(...qs) >= 0.005 ? ` (${qs.reduce((a, v) => a + v, 0).toFixed(2)} in.)` : ''}` : 'rain chance no data';
+      const rain = pops.length ? `${U.pctNone(Math.max(...pops)) ? 'rain chance under 5%' : `rain chance up to ${U.pct(Math.max(...pops))}`}${qs.length && Math.max(...qs) >= 0.005 ? ` (${qs.reduce((a, v) => a + v, 0).toFixed(2)} in.)` : ''}` : 'rain chance no data';
       const g = gusts.length ? `gusts to ${Math.round(Math.max(...gusts))} mph` : 'gusts no data';
       return [t, rain, g, lw ? `${lw >= 3 ? 'high' : 'moderate'} lightning potential` : '', miss ? `${miss} hour${miss > 1 ? 's' : ''} no data` : ''].filter(Boolean).join(' · ');
     };

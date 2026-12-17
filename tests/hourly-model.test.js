@@ -123,6 +123,8 @@ const ctxFor = (B, thunderAt) => { const ctx = S.context({ C, T, B, ws, rules: n
 }
 /* ---------- small chances and plain lightning words ---------- */
 eq([S.formatPrecipPercent(0), S.formatPrecipPercent(1), S.formatPrecipPercent(2.4), S.formatPrecipPercent(2.5), S.formatPrecipPercent(12), S.formatPrecipPercent(null)], ["0%", "<5%", "<5%", "5%", "10%", "—"], "a small nonzero chance reads <5%, never 0%; zero stays 0%; missing stays —");
+eq([2.4, 2.5, 4.99, 5].map((x) => [S.formatPrecipPercent(x), S.precipShowsNone(x)]), [["<5%", true], ["5%", false], ["5%", false], ["5%", false]], "one rule for words and numbers: \"No rain expected\" only when the chance displays as <5% or 0%; 2.5 to 4.99 display as 5% and are not called dry");
+eq([0, null, NaN].map((x) => S.precipShowsNone(x)), [true, false, false], "zero shows as none; missing is not dry");
 eq(["normal", "monitor", "prepare", "action", "nodata", null].map(S.lightningWord), ["Low", "Moderate", "Moderate", "High", "Unavailable", "Unavailable"], "lightning words map the Thunder tiers (LOW, MARGINAL, ELEVATED, HIGH); no data is Unavailable");
 eq(M.nwsThunder({ hourly: [{ s: 0, e: 10, short: "Chance Showers And Thunderstorms" }, { s: 10, e: 20, short: "Mostly Cloudy" }, { s: 20, e: 30, short: "Slight Chance T-storms" }] }, 5, 25).map((h) => h.short), ["Chance Showers And Thunderstorms", "Slight Chance T-storms"], "NWS thunder wording inside the window");
 /* ---------- event totals: whole-window blend total, the spread across sources, snow spread returned too ---------- */

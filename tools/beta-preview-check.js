@@ -234,11 +234,13 @@ const iso = (ms) => (ms ? new Date(ms).toISOString().slice(5, 16).replace("T", "
     /* the pending text now sits in the Early weather outlook (24 days out: past the 10-day outlook, so no numbers) */
     const x = await p.evaluate(() => ({ state: document.body.dataset.readiness, dec: document.getElementById("decision").innerText, outlook: document.body.dataset.outlook,
       cov: [document.getElementById("coverage"), document.getElementById("outlook")].filter((e) => !e.hidden).map((e) => e.innerText).join("\n"), pops: document.querySelectorAll("#outlook [data-ol-pop]").length,
-      hidden: ["secMap", "secHourly", "secChecks"].every((i) => getComputedStyle(document.getElementById(i)).display === "none") /* the by-part row stays: parts need no forecast */, sched: !!document.querySelector(".sch-bar"),
+      hidden: ["secMap", "secHourly", "secChecks"].every((i) => getComputedStyle(document.getElementById(i)).display === "none") /* the by-part row stays: parts need no forecast */, /* the schedule is the "By part of the event" cards (the 8df1c69a sync replaced the old .sch-bar strip with them): one
+         card per part, each with its times, shown even this far out */
+      sched: (() => { const sec = document.getElementById("secTimeline"), cards = [...document.querySelectorAll("#phases .bx-phase[data-phase]")]; return !!sec && !sec.hidden && getComputedStyle(sec).display !== "none" && cards.length >= 4 && cards.every((c) => /\d( ?[AP]M)?/.test(c.innerText)) && !document.querySelector("#briefView .sch-bar"); })(),
       remind: [...document.querySelectorAll("[data-remind]")].map((a) => a.dataset.remind).join(","), threshold: /planning threshold/.test(document.body.innerText) }));
     report(x.state === "pending" && x.outlook === "beyond" && /Weather briefing pending/.test(x.dec) && /A lot can change this far out/.test(x.cov) && /past the 10-day outlook/.test(x.cov) && !x.pops
       && /daily outlook should start covering it around/.test(x.cov) && /reach setup around .+ and the whole event around/.test(x.cov) && x.hidden && x.sched && x.remind === "google,ics" && !x.threshold && !errors.length,
-      "event weeks out: pending briefing with schedule, outlook and coverage dates (venue time) and a reminder; no numbers past 10 days; chart and map collapsed", `${x.dec} · ${x.outlook} · "${(x.cov.match(/Hourly guidance[^\n]*/) || [""])[0]}" · reminders ${x.remind} · sections hidden ${x.hidden}`);
+      "event weeks out: pending briefing with schedule, outlook and coverage dates (venue time) and a reminder; no numbers past 10 days; chart and map collapsed", `${x.dec} · ${x.outlook} · "${(x.cov.match(/Hourly guidance[^\n]*/) || [""])[0]}" · reminders ${x.remind} · sections hidden ${x.hidden} · by-part schedule ${x.sched} · threshold wording ${x.threshold}${errors.length ? " · " + errors.join("; ") : ""}`);
     await p.screenshot({ path: `${out}/event-pending-phone.png`, fullPage: true }); await ctx.close(); }
   });
 

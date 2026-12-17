@@ -8,6 +8,10 @@
   const H = 3600e3;
   const fin = (x) => typeof x === "number" && Number.isFinite(x);
   /* 5-point steps; a small but real chance (under 2.5%) reads "<5%", never 0% */
+  /* one rounding rule for every rain chance on the page, the grid and the printout: nearest 5%, a small nonzero chance
+     reads "<5%". precipShowsNone is true exactly when that display is "0%" or "<5%" (under 2.5%), so "No rain expected"
+     is never said next to a chance that displays as 5% */
+  const precipShowsNone = (x) => fin(x) && Math.round(x / 5) * 5 === 0;
   const formatPrecipPercent = (x) => { if (!fin(x)) return "—"; const r = Math.round(x / 5) * 5; return r === 0 && x > 0 ? "<5%" : `${r}%`; };
   /* lightning potential in plain words, from the Thunder page's own tiers (thresholds unchanged):
      LOW -> Low (not zero), MARGINAL and ELEVATED -> Moderate, HIGH -> High; no data -> Unavailable */
@@ -410,7 +414,7 @@
   const icsText = (t) => String(t).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
   const hash = (t) => [...String(t)].reduce((h, c) => ((h << 5) - h + c.charCodeAt(0)) | 0, 0);
 
-  const api = { opCheck, nextModelUpdate, OP_LEAD, partWord, partPhrase, precipTimingIn, lightningWord, LIGHTNING_WORD, market, eventToParam, eventFromParam, CINCY_DMA, HRRR_BOX, signals, decision, formatPrecipPercent, pickSample, phaseRow, HAZARDS, LEVEL_WORD, LEVEL_TIER, AGREE_WORD, context, windowRow, hourly, precipTiming, disagreement, guidanceAge, nextUpdates, hazardTiming, certainty, eventBrief, planChanges, checkAgain, sampleEvent, SAMPLE_VENUE, readiness, reminder, listWords };
+  const api = { opCheck, nextModelUpdate, OP_LEAD, partWord, partPhrase, precipTimingIn, lightningWord, LIGHTNING_WORD, market, eventToParam, eventFromParam, CINCY_DMA, HRRR_BOX, signals, decision, formatPrecipPercent, precipShowsNone, pickSample, phaseRow, HAZARDS, LEVEL_WORD, LEVEL_TIER, AGREE_WORD, context, windowRow, hourly, precipTiming, disagreement, guidanceAge, nextUpdates, hazardTiming, certainty, eventBrief, planChanges, checkAgain, sampleEvent, SAMPLE_VENUE, readiness, reminder, listWords };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.BetaStory = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
