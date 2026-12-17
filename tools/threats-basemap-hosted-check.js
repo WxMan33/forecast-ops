@@ -12,7 +12,8 @@
         the street map comes back, the outline hides again, the credit is restored, no page errors
      G  with --gauges: runs tools/threats-live-gauge-check.js against the same host (real gauge, hydrograph, flood stages
         unavailable never read as no flooding), standalone and embed
-   Usage: node tools/threats-basemap-hosted-check.js <baseUrl> [outDir] [--expect=name:stamp,...] [--gauges] [--only=S,L,P,O]
+   Usage: node tools/threats-basemap-hosted-check.js <baseUrl> [outDir] [--expect=name:stamp,...] [--gauges] [--only=S,L,P,O] [--base=carto]
+     --base=carto: for a build still on the CARTO map; the credit must name OpenStreetMap and CARTO (use with --only=L,P)
    Exit 0 when every check passes; 1 otherwise. Summary in <outDir>/summary.json, screenshots alongside. */
 "use strict";
 const { chromium, devices } = require("playwright");
@@ -20,11 +21,15 @@ const fs = require("fs"), path = require("path"), { spawnSync } = require("child
 const args = process.argv.slice(2), flags = args.filter((a) => a.startsWith("--")), pos = args.filter((a) => !a.startsWith("--"));
 const flag = (n) => { const f = flags.find((x) => x === `--${n}` || x.startsWith(`--${n}=`)); return f ? (f.includes("=") ? f.slice(f.indexOf("=") + 1) : true) : null; };
 const BASE = (pos[0] || "").replace(/\/$/, ""), OUT = path.resolve(pos[1] || "threats-basemap-hosted");
-if (!BASE) { console.error("usage: node tools/threats-basemap-hosted-check.js <baseUrl> [outDir] [--expect=name:stamp,...] [--gauges] [--only=S,L,P,O]"); process.exit(2); }
+if (!BASE) { console.error("usage: node tools/threats-basemap-hosted-check.js <baseUrl> [outDir] [--expect=name:stamp,...] [--gauges] [--only=S,L,P,O] [--base=carto]"); process.exit(2); }
 const ONLY = flag("only") ? String(flag("only")).split(",") : ["S", "L", "P", "O"];
 const SUF = /pages\.dev$/.test(new URL(BASE).hostname) ? "" : ".html"; // Cloudflare Pages serves pretty URLs
 const THREATS = `${BASE}/threats${SUF}`, OVERVIEW = `${BASE}/${SUF ? "index.html" : ""}`;
-const CREDIT = ["OpenFreeMap", "OpenMapTiles", "OpenStreetMap"];
+// --base=carto checks a build still on the CARTO map (main before the switch): the credit must name OpenStreetMap and CARTO, the
+// map must report "carto", and the street-map font check is skipped (CARTO has no bundled-font fallback). Use it with --only=L,P.
+const CARTO = flag("base") === "carto";
+const CREDIT = CARTO ? ["OpenStreetMap", "CARTO"] : ["OpenFreeMap", "OpenMapTiles", "OpenStreetMap"];
+const BASEMAP = CARTO ? "carto" : "street";
 fs.mkdirSync(OUT, { recursive: true });
 const results = [];
 const check = (scene, id, ok, detail) => { results.push({ scene, id, ok: !!ok, detail }); console.log(`${ok ? "PASS" : "FAIL"} ${scene}: ${id} :: ${typeof detail === "string" ? detail : JSON.stringify(detail)}`); };
@@ -47,7 +52,7 @@ const overlaps = (p, q) => p && q && p.shown && q.shown && p.x < q.r && q.x < p.
 
 function judgeCredit(scene, c, vp) {
   check(scene, "the map credit is shown", c.shown && c.attrib && c.attrib.shown, c.attrib);
-  check(scene, "the credit names OpenFreeMap, OpenMapTiles and OpenStreetMap", CREDIT.every((w) => c.text.includes(w)), c.text);
+  check(scene, `the credit names ${CREDIT.join(", ")}`, CREDIT.every((w) => c.text.includes(w)), c.text);
   check(scene, "the credit sits inside the map", c.attrib && c.map && c.attrib.x >= c.map.x - 1 && c.attrib.r <= c.map.r + 1 && c.attrib.y >= c.map.y - 1 && c.attrib.b <= c.map.b + 1, { attrib: c.attrib, map: c.map });
   if (vp === "phone") {
     check(scene, "phone: the credit is above the sheet, not under it", !c.sheet || !c.sheet.shown || c.attrib.b <= c.sheet.y + 1, { attrib: c.attrib, sheet: c.sheet });
@@ -111,8 +116,11 @@ async function openOverview(browser, ctxOpts, scene) {
           if (ready) {
             await page.waitForTimeout(5000);
             const c = await creditState(page);
-            check(scene, "on the street map (not the outline map)", c.basemap === "street" && c.down === false && c.outline === false, { basemap: c.basemap, down: c.down, outline: c.outline });
-            check(scene, "the street map's own fonts are in use", c.glyphsDown === false, { glyphsDown: c.glyphsDown });
+            if (CARTO) check(scene, "on the CARTO map", c.basemap === "carto", { basemap: c.basemap });
+            else {
+              check(scene, "on the street map (not the outline map)", c.basemap === "street" && c.down === false && c.outline === false, { basemap: c.basemap, down: c.down, outline: c.outline });
+              check(scene, "the street map's own fonts are in use", c.glyphsDown === false, { glyphsDown: c.glyphsDown });
+            }
             judgeCredit(scene, c, vp);
             const lg = await legendCheck(page);
             check(scene, "the Legend names only drawn alert types", lg.notDrawn.length === 0, lg);
@@ -125,7 +133,7 @@ async function openOverview(browser, ctxOpts, scene) {
           if (ready) {
             await page.waitForTimeout(5000);
             const c = await creditState(frame);
-            check(scene, "embed on the street map", c.basemap === "street" && c.down === false, { basemap: c.basemap, down: c.down });
+            check(scene, CARTO ? "embed on the CARTO map" : "embed on the street map", CARTO ? c.basemap === "carto" : c.basemap === "street" && c.down === false, { basemap: c.basemap, down: c.down });
             check(scene, "embed: the map credit is shown and complete", c.shown && c.attrib && c.attrib.shown && CREDIT.every((w) => c.text.includes(w)), { text: c.text, attrib: c.attrib });
             const lg = await legendCheck(frame);
             check(scene, "embed: the Legend names only drawn alert types", lg.notDrawn.length === 0, lg);
