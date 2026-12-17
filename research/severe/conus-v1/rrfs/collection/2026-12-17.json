@@ -1,0 +1,147 @@
+{
+ "issue_date": "2026-12-17",
+ "collected_at": "2026-12-17T15:16:38.837531+00:00",
+ "cycles": {
+  "06z": {
+   "status": "ok",
+   "latest_listed": "2026-12-17T08:25:10.000Z",
+   "cutoff": "2026-12-17T15:10:00+00:00",
+   "messages": 216,
+   "input_sha256": "37dddf27bd28635ef3b4ccfe372938a5ae02c7c34734490f317a0ee8a439fdfe"
+  },
+  "12z": {
+   "status": "ok",
+   "latest_listed": "2026-12-17T14:50:23.000Z",
+   "cutoff": "2026-12-17T15:10:00+00:00",
+   "messages": 216,
+   "input_sha256": "25c4fa95cc455064249b1bf54300774dbb1b35d37568d2e8e6e15fc1aa2de5ac"
+  }
+ },
+ "both_cycles_ok": true,
+ "grid": {
+  "samples": 40311,
+  "supported_samples": 38838,
+  "frozen_grid_from_sha256": "a9ff6aa76b946c92a16d2148e3cdb1fb8920e6dd904789058edfddbde0af8d7a"
+ },
+ "fields": {
+  "gust": [
+   "GUST",
+   "surface",
+   "instant"
+  ],
+  "refc": [
+   "REFC",
+   "entire atmosphere (considered as a single layer)",
+   "instant"
+  ],
+  "uh25": [
+   "MXUPHL",
+   "5000-2000 m above ground",
+   "hourmax"
+  ],
+  "uh03": [
+   "MXUPHL",
+   "3000-0 m above ground",
+   "hourmax"
+  ],
+  "maxuvv": [
+   "MAXUVV",
+   "100-1000 mb",
+   "hourmax"
+  ],
+  "wind10max": [
+   "WIND",
+   "10 m above ground",
+   "hourmax"
+  ],
+  "cape_sfc": [
+   "CAPE",
+   "surface",
+   "instant"
+  ],
+  "srh01": [
+   "HLCY",
+   "1000-0 m above ground",
+   "instant"
+  ],
+  "shear06": [
+   "VUCSH",
+   "0-6000 m above ground",
+   "instant"
+  ]
+ },
+ "rules": "research/severe/conus-v1/rrfs/COLLECTION.md",
+ "generator": {
+  "run_id": "50085885776",
+  "workflow": "Severe CONUS research preview feed (research)",
+  "event": "workflow_dispatch",
+  "sha": "faeccefef611909b7912d566af2744763b94f002"
+ },
+ "data": {
+  "file": "severe-conus-rrfs-2026-12-17.npz",
+  "sha256": "39f45e8cd362a12abcec0d59b7fa33ee632fbbda92c21761ebd59efbb95fee8f",
+  "bytes": 1629244,
+  "arrays": [
+   "c06_cape_sfc_mean24",
+   "c06_cape_sfc_nbhdmax18",
+   "c06_cape_sfc_nbhdmax24",
+   "c06_gust_mean24",
+   "c06_gust_nbhdmax18",
+   "c06_gust_nbhdmax24",
+   "c06_maxuvv_mean24",
+   "c06_maxuvv_nbhdmax18",
+   "c06_maxuvv_nbhdmax24",
+   "c06_refc_mean24",
+   "c06_refc_nbhdmax18",
+   "c06_refc_nbhdmax24",
+   "c06_shear06_mean24",
+   "c06_shear06_nbhdmax18",
+   "c06_shear06_nbhdmax24",
+   "c06_srh01_mean24",
+   "c06_srh01_nbhdmax18",
+   "c06_srh01_nbhdmax24",
+   "c06_uh03_mean24",
+   "c06_uh03_nbhdmax18",
+   "c06_uh03_nbhdmax24",
+   "c06_uh25_mean24",
+   "c06_uh25_nbhdmax18",
+   "c06_uh25_nbhdmax24",
+   "c06_wind10max_mean24",
+   "c06_wind10max_nbhdmax18",
+   "c06_wind10max_nbhdmax24",
+   "c12_cape_sfc_mean24",
+   "c12_cape_sfc_nbhdmax18",
+   "c12_cape_sfc_nbhdmax24",
+   "c12_gust_mean24",
+   "c12_gust_nbhdmax18",
+   "c12_gust_nbhdmax24",
+   "c12_maxuvv_mean24",
+   "c12_maxuvv_nbhdmax18",
+   "c12_maxuvv_nbhdmax24",
+   "c12_refc_mean24",
+   "c12_refc_nbhdmax18",
+   "c12_refc_nbhdmax24",
+   "c12_shear06_mean24",
+   "c12_shear06_nbhdmax18",
+   "c12_shear06_nbhdmax24",
+   "c12_srh01_mean24",
+   "c12_srh01_nbhdmax18",
+   "c12_srh01_nbhdmax24",
+   "c12_uh03_mean24",
+   "c12_uh03_nbhdmax18",
+   "c12_uh03_nbhdmax24",
+   "c12_uh25_mean24",
+   "c12_uh25_nbhdmax18",
+   "c12_uh25_nbhdmax24",
+   "c12_wind10max_mean24",
+   "c12_wind10max_nbhdmax18",
+   "c12_wind10max_nbhdmax24"
+  ],
+  "storage": "private archive release severe-conus-rrfs-YYYY-MM (uploaded by the workflow; never overwritten)"
+ },
+ "archive": {
+  "verified": true,
+  "status": "verified",
+  "detail": ""
+ }
+}
