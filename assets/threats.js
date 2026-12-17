@@ -693,10 +693,12 @@
     if (street || !map || !ready) return; const next = await streetStyle(light() ? "light" : "dark"); if (!next || street) return;
     clearInterval(streetRetry); streetRetry = null; street = true; FONT = STREET_FONT;
     const prev = map.getStyle(), keepSrc = Object.fromEntries(Object.entries(prev.sources).filter(([k]) => !next.sources[k]));
-    const ours = prev.layers.filter((l) => (OUR.includes(l.id) || l.id === "radar") && !["lakes", "states", "cities"].includes(l.id))
+    // the outline map's lakes, states and cities stay, hidden, so a later street-tile outage can show them again under the weather
+    const ours = prev.layers.filter((l) => OUR.includes(l.id) || l.id === "radar")
       .map((l) => (l.type === "symbol" && l.layout && l.layout["text-font"] ? { ...l, layout: { ...l.layout, "text-font": FONT } } : l));
-    map.once("style.load", () => { orderOverBase(); themePaints(pal()); map.setMaxZoom(STREET_MAXZ); radar.tiles = null;
-      if (attrib) map.removeControl(attrib); attrib = new maplibregl.AttributionControl({ compact: true }); map.addControl(attrib, "bottom-left"); drawAll(); });
+    baseDown = false; glyphsDown = false;
+    map.once("style.load", () => { outlineUnderStreets(); orderOverBase(); themePaints(pal()); map.setMaxZoom(STREET_MAXZ); radar.tiles = null;
+      if (attrib) map.removeControl(attrib); attrib = new maplibregl.AttributionControl({ compact: true }); map.addControl(attrib, "bottom-left"); drawAll(); checkGlyphs(); healthSoon(); });
     map.setStyle(next, { diff: false, transformStyle: () => ({ ...next, sources: { ...next.sources, ...keepSrc }, layers: [...next.layers, ...ours] }) });
   }
   /* the street map's style, once its tiles' TileJSON answers (the style itself is ours, built locally) */
@@ -706,6 +708,46 @@
     try { const r = await fetch(window.PB.TILEJSON, { signal: c.signal }); if (!r.ok) throw Error("HTTP " + r.status); const tj = await r.json(); if (!tj.tiles || !tj.tiles.length) throw Error("no tiles");
       return window.PB.style({ theme, tilejson: tj, counties: false }); } // our own county lines and their toggle (ensureCounties): never two sets
     catch (e) { return null; } finally { clearTimeout(timer); }
+  }
+  /* The street map up but failing in part (ported from the reviewed CARTO outage handling, heads-up#76 7608099987, 7631210655).
+     Only the street map's own vector source counts: NWS alerts, radar and our GeoJSON never flip the basemap. Street tiles: when a
+     third or more of the tiles MapLibre holds for the view have failed, the outline map's state lines, lakes and cities show under
+     the weather; they hide again only once no tile in view has failed, so an isolated failed tile changes nothing and a neighbouring
+     tile loading can't hide the outline. Fonts: while the street map's glyphs fail, our labels (warnings included) use the bundled
+     Open Sans. Every minute while either is out, the failed tiles are asked again and the fonts re-tested. (MapLibre 4.7.1, vendored:
+     its source cache is read for tile states.) */
+  const LOCAL_GLYPHS = new URL("assets/maps/fonts/open-sans-v1/{fontstack}/{range}.pbf", location.href).href.replace(/%7B/g, "{").replace(/%7D/g, "}");
+  let baseDown = false, glyphsDown = false, healthTimer = null, healthT = null;
+  const STREET_SRC = "openmaptiles", fontNow = () => (street && !glyphsDown ? STREET_FONT : ["Open Sans Semibold"]);
+  function outlineUnderStreets() { for (const id of ["lakes", "states", "cities"]) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", street && !baseDown ? "none" : "visible"); }
+  function healthSoon() { clearTimeout(healthT); healthT = setTimeout(baseHealth, 300); }
+  function baseHealth() {
+    const sc = street && map.style && map.style.sourceCaches && map.style.sourceCaches[STREET_SRC]; if (!sc) return;
+    if (!sc.loaded()) return healthSoon(); // weighed once every tile for the view has loaded or failed, not on the first one or two
+    let bad = 0, n = 0; for (const id of sc.getIds()) { const t = sc.getTileByID(id); if (!t) continue; if (t.state === "errored") bad++; if (t.state === "errored" || t.state === "loaded") n++; }
+    const down = baseDown ? bad > 0 : n > 0 && bad * 3 >= n; if (down === baseDown) return;
+    baseDown = down; outlineUnderStreets(); if (down) checkGlyphs(); watchHealth();
+  }
+  const streetGlyphs = () => { const st = map && map.getStyle(); return st && st.glyphs && st.glyphs !== LOCAL_GLYPHS ? st.glyphs : window.PB ? "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf" : null; };
+  async function glyphsOk() {
+    const g = streetGlyphs(); if (!g) return true; const c = new AbortController(), timer = setTimeout(() => c.abort(), 6000);
+    try { return (await fetch(g.replace("{fontstack}", encodeURIComponent(STREET_FONT[0])).replace("{range}", "0-255"), { signal: c.signal })).ok; }
+    catch (e) { return false; } finally { clearTimeout(timer); }
+  }
+  function checkGlyphs() { if (street && !glyphsDown) glyphsOk().then((ok) => { if (!ok) setGlyphsDown(true); }); }
+  let savedGlyphs = null;
+  function setGlyphsDown(down) {
+    if (!street || !mapLoaded || down === glyphsDown) return; const st = map.getStyle(); if (down) savedGlyphs = st.glyphs;
+    glyphsDown = down; FONT = fontNow(); st.glyphs = down ? LOCAL_GLYPHS : savedGlyphs || st.glyphs;
+    for (const l of st.layers) if (OUR.includes(l.id) && l.type === "symbol" && l.layout && l.layout["text-font"]) l.layout = { ...l.layout, "text-font": FONT };
+    map.setStyle(st, { diff: true }); watchHealth();
+  }
+  function watchHealth() { if ((baseDown || glyphsDown) && street) { if (!healthTimer) healthTimer = setInterval(recheckBase, 60e3); } else { clearInterval(healthTimer); healthTimer = null; } }
+  async function recheckBase() {
+    if (!street) return watchHealth();
+    if (glyphsDown && await glyphsOk()) setGlyphsDown(false);
+    const s = baseDown && map.getSource(STREET_SRC); if (s) { if (s.tiles && s.setTiles) s.setTiles(s.tiles); else if (s.url && s.setUrl) s.setUrl(s.url); }
+    watchHealth();
   }
   /* river gauges for the map's view, at regional zoom with Flooding on and River gauges chosen in Layers (queried by area, kept 15 minutes per area) */
   let gaugeTimer = null;
@@ -840,7 +882,9 @@
       L({ id: "leader-labels", type: "symbol", source: "labels", filter: ["==", ["get", "leader"], true], layout: { "text-field": ["get", "text"], "text-font": FONT, "text-size": 12.5, "text-anchor": "center", "text-allow-overlap": true, "text-letter-spacing": 0.04, "text-max-width": 30, "symbol-sort-key": ["get", "rank"] },
         paint: { "text-color": ["get", "tc"], "text-halo-color": ["get", "hc"], "text-halo-width": 2.4 } });
       L({ id: "cnty-labels", type: "symbol", source: "cnty-labels", minzoom: 7.5, layout: { "text-field": ["get", "n"], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 7.5, 10, 11, 12], "text-transform": "uppercase", "text-letter-spacing": 0.08, "text-max-width": 8, "symbol-sort-key": 1 }, paint: { "text-color": p.muted, "text-halo-color": p.halo, "text-halo-width": 1.4, "text-opacity": 0.85 } });
-      if (street) { for (const id of ["lakes", "states", "cities"]) map.setLayoutProperty(id, "visibility", "none"); orderOverBase(); }
+      if (street) { outlineUnderStreets(); orderOverBase(); checkGlyphs(); }
+      // street-map health: weighed as its tiles settle (load or fail) and after each move; the outline map stays hidden while they're fine
+      map.on("error", (e) => { if (e && e.sourceId === STREET_SRC) healthSoon(); }); map.on("sourcedata", (e) => { if (e && e.sourceId === STREET_SRC && e.tile) healthSoon(); }); map.on("moveend", healthSoon);
       map.getCanvasContainer().addEventListener("pointerdown", () => { if (phone() && $("txLegend").open) $("txLegend").open = false; }); // phone: touching the map closes the Legend
       map.on("moveend", ensureCounties); map.on("moveend", () => stage("labels", placeLabels)); map.on("moveend", ensureGauges); map.on("moveend", syncZoneArea); map.on("moveend", () => stage("alerts on this map", syncMapList)); map.on("resize", () => stage("alerts on this map", syncMapList)); // the street map has its own water, borders and places
       ready = true; drawAll();
@@ -2210,8 +2254,10 @@
     if (!ready) return; const c = pal();
     if (street) { // swap the street map's light/dark style, keeping our sources and layers
       const next = await streetStyle(light() ? "light" : "dark"); if (!next) { themePaints(c); drawAll(); return; }
-      const prev = map.getStyle(), ours = prev.layers.filter((l) => OUR.includes(l.id) || l.id === "radar"), keepSrc = Object.fromEntries(Object.entries(prev.sources).filter(([k]) => !next.sources[k]));
-      map.once("style.load", () => { orderOverBase(); themePaints(pal()); radar.tiles = null; drawAll(); }); // hatch is re-added in themePaints
+      glyphsDown = false; FONT = fontNow(); // the new style brings the street map's own glyphs back; re-tested once it loads
+      const prev = map.getStyle(), keepSrc = Object.fromEntries(Object.entries(prev.sources).filter(([k]) => !next.sources[k]));
+      const ours = prev.layers.filter((l) => OUR.includes(l.id) || l.id === "radar").map((l) => (l.type === "symbol" && l.layout && l.layout["text-font"] ? { ...l, layout: { ...l.layout, "text-font": FONT } } : l));
+      map.once("style.load", () => { outlineUnderStreets(); orderOverBase(); themePaints(pal()); radar.tiles = null; drawAll(); checkGlyphs(); healthSoon(); }); // hatch is re-added in themePaints
       map.setStyle(next, { diff: false, transformStyle: () => ({ ...next, sources: { ...next.sources, ...keepSrc }, layers: [...next.layers, ...ours] }) }); // a full reload, so style.load runs
       return; }
     map.setPaintProperty("bg", "background-color", c.land); map.setPaintProperty("lakes", "fill-color", c.water); map.setPaintProperty("states", "line-color", c.line);
@@ -2340,5 +2386,5 @@
     drawAll();
     return true;
   }
-  window.__threats = { S, drawAll, inView: (g, v) => inView(g, v), mapAlerts: () => mapAlerts(), labelTier: () => labelTier(), labelVariant: () => labelVariant(), LABEL_TIERS: { WIDE_KM, CLOSE_Z }, FIT_CODES, radar, setVenue, setLabels: (on) => { S.show.labels = !!on; drawAll(); }, get outlook() { return vo; }, get basemap() { return street ? "street" : "fallback"; }, retryStreet, get venue() { return venue; }, get vfc() { return vfc; }, ifi: { get state() { return ifi.state; }, get reason() { return ifi.reason; }, get key() { return ifi.key; }, get latest() { return ifi.latest; }, get dec() { return ifi.dec; }, at: (lon, lat) => ifiAt([lon, lat]) }, gtg: { get state() { return gtg.state; }, get error() { return gtg.error; }, get key() { return gtg.key; }, get latest() { return gtg.latest; }, get dec() { return gtg.dec; }, at: (lon, lat) => gtgAt([lon, lat]) }, frameAirport, get map() { return map; }, get ready() { return ready; }, get liveReady() { return liveReady; }, get data() { return data; }, errors: drawErrors, diag: Live.diag };
+  window.__threats = { S, drawAll, inView: (g, v) => inView(g, v), mapAlerts: () => mapAlerts(), labelTier: () => labelTier(), labelVariant: () => labelVariant(), LABEL_TIERS: { WIDE_KM, CLOSE_Z }, FIT_CODES, radar, setVenue, setLabels: (on) => { S.show.labels = !!on; drawAll(); }, get outlook() { return vo; }, get basemap() { return street ? "street" : "fallback"; }, retryStreet, base: { src: STREET_SRC, get down() { return baseDown; }, get glyphsDown() { return glyphsDown; }, get outline() { const v = map && map.getLayer("states") ? map.getLayoutProperty("states", "visibility") : "none"; return v !== "none"; }, recheck: () => recheckBase(), health: () => baseHealth() }, get venue() { return venue; }, get vfc() { return vfc; }, ifi: { get state() { return ifi.state; }, get reason() { return ifi.reason; }, get key() { return ifi.key; }, get latest() { return ifi.latest; }, get dec() { return ifi.dec; }, at: (lon, lat) => ifiAt([lon, lat]) }, gtg: { get state() { return gtg.state; }, get error() { return gtg.error; }, get key() { return gtg.key; }, get latest() { return gtg.latest; }, get dec() { return gtg.dec; }, at: (lon, lat) => gtgAt([lon, lat]) }, frameAirport, get map() { return map; }, get ready() { return ready; }, get liveReady() { return liveReady; }, get data() { return data; }, errors: drawErrors, diag: Live.diag };
 })();

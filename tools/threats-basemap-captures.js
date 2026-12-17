@@ -4,9 +4,9 @@
    --wx adds a SYNTHETIC radar field (TEST radar, drawn where the page puts radar: the street map's radar slot, or under the
    outlooks on the outline map, at the page's radar opacity) and opens the Legend, to judge radar, warning, gauge and
    Legend readability on the basemap. --views=conus,tristate,venue limits the views.
-   Usage: node tools/threats-basemap-captures.js http://host outDir [--prefix=before] [--wx] [--views=a,b] [--current-carto] */
+   Usage: node tools/threats-basemap-captures.js http://host outDir [--prefix=before] [--wx] [--views=a,b] [--current-carto] [--device=phone] */
 "use strict";
-const { chromium } = require("playwright");
+const { chromium, devices } = require("playwright");
 const fs = require("fs"), path = require("path");
 const args = process.argv.slice(2), pos = args.filter((a) => !a.startsWith("--"));
 const HOST = (pos[0] || "").replace(/\/$/, ""), OUT = path.resolve(pos[1] || "docs/threats/basemap-threats-captures");
@@ -17,7 +17,8 @@ if (!HOST) { console.error("usage: node tools/threats-basemap-captures.js http:/
 fs.mkdirSync(OUT, { recursive: true });
 const AT = Date.parse("2026-12-14T15:00:00Z"), H = 3600e3, CORS = { "access-control-allow-origin": "*" }, iso = (ms) => new Date(ms).toISOString();
 const V = { lat: 39.1113, lon: -84.5222, name: "TQL Stadium (TEST)" };
-const VIEWS = { conus: { center: [-96.5, 38.6], zoom: 3.55 }, tristate: { center: [-84.45, 39.15], zoom: 7.6 }, venue: { center: [-84.5222, 39.1113], zoom: 13.6 } };
+const VIEWS = { conus: { center: [-96.5, 38.6], zoom: 3.55 }, tristate: { center: [-84.45, 39.15], zoom: 7.6 }, cincy: { center: [-84.5, 39.12], zoom: 10.6 }, venue: { center: [-84.5222, 39.1113], zoom: 13.6 } };
+const DEVICE = ((args.find((a) => a.startsWith("--device=")) || "").slice(9)) || "desktop"; // desktop (1440x900) or phone (iPhone 13)
 const G = [["TGA1", "Ohio River at Test (TEST)", 39.09, -84.50, "minor", 54.2], ["TGA2", "Mill Creek (TEST)", 39.16, -84.49, "action", 12.1], ["TGA3", "Licking River (TEST)", 39.03, -84.46, "moderate", 30.4], ["TGA4", "Little Miami (TEST)", 39.12, -84.38, "no_flooding", 4.2]];
 const gaugeList = () => ({ gauges: G.map(([lid, name, lat, lon, cat, v]) => ({ lid, name, latitude: lat, longitude: lon, wfo: { abbreviation: "ILN" }, state: { abbreviation: "OH" },
   status: { observed: { primary: v, primaryUnit: "ft", secondary: -999, floodCategory: cat, validTime: iso(AT - 20 * 60e3) }, forecast: { primary: v + 1, primaryUnit: "ft", secondary: -999, floodCategory: cat, validTime: iso(AT + 30 * H) } } })) });
@@ -29,7 +30,7 @@ function alerts() { const s = AT - 2 * H, e = AT + 20 * H;
 (async () => {
   const b = await chromium.launch(), rows = [];
   for (const theme of ["light", "dark"]) for (const [vk, view] of Object.entries(VIEWS).filter(([k]) => !ONLY.length || ONLY.includes(k))) {
-    const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: theme }), p = await ctx.newPage(), errs = [];
+    const ctx = await b.newContext(DEVICE === "phone" ? { ...devices["iPhone 13"], colorScheme: theme } : { viewport: { width: 1440, height: 900 }, colorScheme: theme }), p = await ctx.newPage(), errs = [];
     await p.clock.setFixedTime(new Date(AT)); p.on("pageerror", (e) => errs.push(e.message.slice(0, 200)));
     await p.addInitScript((t) => { try { localStorage.setItem("ops_theme", JSON.stringify(t)); } catch (e) {} }, theme);
     const host = new URL(HOST).host;
@@ -59,9 +60,10 @@ function alerts() { const s = AT - 2 * H, e = AT + 20 * H;
     await p.waitForTimeout(800);
     const info = await p.evaluate(() => { const T = window.__threats, m = T.map, a = document.querySelector(".maplibregl-ctrl-attrib-inner");
       return { basemap: T.basemap, zoom: +m.getZoom().toFixed(2), credit: a ? a.textContent.trim() : "", gauges: m.getLayer("gauge") ? m.queryRenderedFeatures({ layers: ["gauge"] }).length : 0, layers: m.getStyle().layers.length }; });
-    const file = `${PREFIX}-${theme}-${vk}.png`; await p.screenshot({ path: path.join(OUT, file) });
-    rows.push({ file, theme, pageTheme: theme0, view: vk, ...info, errors: errs }); console.log(file, JSON.stringify({ ...info, pageTheme: theme0, errors: errs.length }));
+    if (DEVICE === "phone") await p.evaluate(async () => { const T = window.__threats, m = T.map; if (T.S.sheet === "open") { const bt = document.getElementById("txSheetBtn"); if (bt) bt.click(); } await new Promise((r) => setTimeout(r, 900)); await new Promise((r) => { if (m.loaded()) r(); else m.once("idle", r); }); });
+    const file = `${PREFIX}-${theme}-${vk}${DEVICE === "phone" ? "-phone" : ""}.png`; await p.screenshot({ path: path.join(OUT, file) });
+    rows.push({ file, device: DEVICE, theme, pageTheme: theme0, view: vk, ...info, errors: errs }); console.log(file, JSON.stringify({ ...info, pageTheme: theme0, errors: errs.length }));
     await ctx.close();
   }
-  fs.writeFileSync(path.join(OUT, PREFIX + "-captures.json"), JSON.stringify(rows, null, 1)); await b.close();
+  fs.writeFileSync(path.join(OUT, PREFIX + (DEVICE === "phone" ? "-phone" : "") + "-captures.json"), JSON.stringify(rows, null, 1)); await b.close();
 })();

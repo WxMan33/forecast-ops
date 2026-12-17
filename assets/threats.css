@@ -238,11 +238,18 @@
   .tx-lyrpop { position: fixed; left: 8px; right: 8px; top: auto; width: auto; max-height: 62vh; }
   .tx-pstate { padding: 4px 12px; font-size: 11.5px; }
   .tx-valid { font-size: 12px; }
-  .tx-legend { top: auto; right: 8px; bottom: calc(var(--sheet-h, 64px) + 8px); max-height: 40%; }
-  .tx-legend[open] { bottom: calc(var(--sheet-h, 64px) + 14px + var(--chips-h, 0px)); max-height: calc(40% - var(--chips-h, 0px)); } /* open: above the map chips, never over them */
-  .tx-mapchips { left: 8px; bottom: calc(var(--sheet-h, 64px) + 8px); max-width: calc(100% - 130px); }
+  .tx-legend { top: auto; right: 8px; bottom: calc(var(--sheet-h, 64px) + 8px + var(--credit-h, 0px)); max-height: 40%; }
+  .tx-legend[open] { bottom: calc(var(--sheet-h, 64px) + 14px + var(--credit-h, 0px) + var(--chips-h, 0px)); max-height: calc(40% - var(--chips-h, 0px)); } /* open: above the map chips, never over them */
+  .tx-mapchips { left: 8px; bottom: calc(var(--sheet-h, 64px) + 8px + var(--credit-h, 0px)); max-width: calc(100% - 130px); }
   .tx-mapwrap .maplibregl-ctrl-top-right { display: none; }
-  .tx-mapwrap .maplibregl-ctrl-bottom-left { display: none; }
+  /* the map credit stays visible on phones (OpenStreetMap / OpenMapTiles terms): one thin line just above the sheet;
+     the chips and the Legend sit above it */
+  .tx-mapwrap { --credit-h: 16px; }
+  .tx-mapwrap .maplibregl-ctrl-bottom-left { left: 0; right: 0; bottom: var(--sheet-h, 64px); }
+  .tx-mapwrap .maplibregl-ctrl-bottom-left .maplibregl-ctrl { margin: 0 0 0 4px; }
+  .tx-mapwrap .maplibregl-ctrl-attrib.maplibregl-compact { font-size: 9.5px; line-height: 14px; min-height: 14px; padding: 0 4px 0 0; }
+  .tx-mapwrap .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button { display: none; }
+  .tx-mapwrap .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-inner { display: block; }
   .tx-panel { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 14px 14px 0 0; border-bottom: 0; max-height: 56%; box-shadow: 0 -6px 24px rgba(0,0,0,.35); z-index: 3; }
   .tx-panel[data-sheet="peek"] { max-height: none; }
   .tx-panel[data-sheet="peek"] .tx-panel-body { display: none; }

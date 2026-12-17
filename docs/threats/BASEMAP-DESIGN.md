@@ -56,6 +56,26 @@ Known items to settle before wiring this into the apps:
 - Radar at street zoom: the Threat Map fades radar from 0.6 (zoom 9) to 0.32 (zoom 15). The preview's synthetic radar is a stand-in.
 - Hazard fills fade from 0.22 to 0.10 between z10 and z15, so street detail stays readable under a warning.
 
+## County lines in both apps (reconciled with workspace 1, 2026-12-17)
+
+One look, two implementations that never overlap:
+
+- **Live Venue (heads-up):** its own layer `heads-up-reference-county` (workspace 1, 0cd04af), on by default, minzoom 5.5,
+  fading in over zoom 5.5–7 to 0.55, #737D87 light / #929DA8 dark; `withoutCountyLevel` keeps the upstream boundary layers
+  to admin level 5 and above, so the street map's own county lines never draw.
+- **Shared style:** `PB.COUNTY_LAYER` (`pb-boundary-county`) mirrors those paint values, so any page that uses the shared
+  style with `counties: true` (the default) looks the same. `PB.setCountyLines(map, on)` toggles it.
+- **Threat Map:** builds the style with `counties: false` and draws its own Census county lines (`cnty-lines`, `cnty-labels`,
+  the County lines switch), so it never has two sets. Checked by `tools/threats-county-lines-check.js`.
+
+Nothing to implement twice: Live Venue keeps its layer, the Threat Map keeps its Census lines, and the shared layer is for new pages.
+
+## Credit on every capture and export
+
+The credit is in every capture in this folder and in the comparison set. The Threat Map shows it on desktop, on phones (one line
+above the sheet, since 2026-12-17; before that it was hidden on phones on main too), in the Overview embed and in print
+(checked at 1440 and 390 px, standalone and embedded). Screenshots for decks or TV slates must keep the map's credit line in frame.
+
 ## Licence and credit table
 
 | Component | Source | Licence / terms | Commercial use | Credit we must show | Notes |
