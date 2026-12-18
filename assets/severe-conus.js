@@ -24,7 +24,7 @@ let display=null,displayNote='',offDisplay=false,landPolys=null,onLand=null,offG
 const geometryFailed=new Set();
 const cache=new Map(),contourCache=new Map(),reportCache=new Map();
 const esc=s=>O&&O.esc?O.esc(s):String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const status=(m,err=false)=>{$('scStatus').textContent=m;$('scStatus').dataset.error=String(err);};
+const status=(m,err=false)=>{$('scStatus').textContent=(caseNote?caseNote+' ':'')+m;$('scStatus').dataset.error=String(err);};
 const ET={timeZone:'America/New_York'};
 const eastern=t=>new Date(t).toLocaleString('en-US',{...ET,month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});
 const easternTime=t=>new Date(t).toLocaleString('en-US',{...ET,month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});
@@ -188,7 +188,9 @@ function retryLater(e,again,seq=request){if(!e.race||retry>=RETRY_S.length){retr
  showProblem('updating','The feed is being republished ('+e.message+'). Checking again in '+wait+' s, attempt '+retry+' of '+RETRY_S.length+'.');
  clearTimeout(retryTimer);retryTimer=setTimeout(()=>{if(seq===request)again();},wait*1000);return true;}
 const KIND={failed:'FEED UNAVAILABLE',checksum:'CHECKSUM FAILED',invalid:'FEED INVALID',unconfigured:'FEED NOT CONFIGURED',expired:'EXPIRED',updating:'FEED UPDATING'};
-let problem=null,sixError='',wantCase=null;
+let problem=null,sixError='',wantCase=null,caseNote='';
+/* A superseded wind-only saved forecast (old link, saved hash) opens as its six-product run, said in one line. */
+const resolveCase=id=>{const c=P.cases(index,six).find(x=>x.id===id),s=P.successor(c,index,six);if(!s)return id;caseNote='The wind-only saved forecast '+id+' is part of the six-product run for '+c.issue_date+'; showing '+caseLabel(s)+'.';return s.id;};
 /* One place for "no probability is shown": window line, map panel (with the way back to Regional) and status. */
 function showProblem(kind,msg){problem={kind,msg};values=null;active=null;
  $('scWindow').innerHTML='<span class="sc-kind sc-kind-bad">'+esc(KIND[kind]||'UNAVAILABLE')+'</span> No probability is shown';
@@ -196,7 +198,7 @@ function showProblem(kind,msg){problem={kind,msg};values=null;active=null;
 const caseLabel=c=>P.caseLabel(c);
 async function loadSixIndex(ix){sixError='';try{const s=await fetchJson('index.json',null,SIX);checkSix(s,ix);let d=null;try{d=await fetch(SIXD+'manifest.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null);}catch(e){d=null;}return{six:s,sixDisplay:d};}
  catch(e){sixError='Day 1 and tornado/hail cases unavailable: '+e.message;return{six:null,sixDisplay:null};}}
-function fillCases(keep){const list=P.cases(index,six);$('scCase').innerHTML=list.map(c=>'<option value="'+esc(c.id)+'">'+esc(caseLabel(c))+'</option>').join('')+(sixError?'<option disabled>'+esc(sixError)+'</option>':'');$('scCase').disabled=false;
+function fillCases(keep){const list=P.pickerCases(index,six);if(keep)keep=resolveCase(keep);$('scCase').innerHTML=list.map(c=>'<option value="'+esc(c.id)+'">'+esc(caseLabel(c))+'</option>').join('')+(sixError?'<option disabled>'+esc(sixError)+'</option>':'');$('scCase').disabled=false;
  if(keep&&list.some(c=>c.id===keep)){$('scCase').value=keep;return true;}return false;}
 async function init(){if(loaded)return;loaded=true;problem=null;showUnavailable();host.setAttribute('aria-busy','true');status('Loading CONUS research preview…');try{
  index=await fetchJson('index.json');checkIndex(index);
@@ -206,7 +208,7 @@ async function init(){if(loaded)return;loaded=true;problem=null;showUnavailable(
  // Opening case: a shared link's case when the feed still has it; else a live six-product run, then the Day 2 wind
  // saved forecast while it is current, then an active replay. Never a replay while a live saved run exists.
  if(!fillCases(wantCase)){const all=P.cases(index,six),cur6=all.find(c=>P.isSix(c)&&c.kind==='current'&&!P.allEnded(c));
-  const first=cur6||index.cases.find(c=>c.kind==='current'&&freshness(c)==='current')||index.cases.find(c=>c.kind==='current'&&!savedExpired(c))||index.cases.find(c=>c.case_type==='active')||index.cases[0];$('scCase').value=first.id;
+  const wc=P.pickerCases(index,six).filter(c=>!P.isSix(c)),first=cur6||wc.find(c=>c.kind==='current'&&freshness(c)==='current')||wc.find(c=>c.kind==='current'&&!savedExpired(c))||wc.find(c=>c.case_type==='active')||wc[0]||all[0];$('scCase').value=first.id;
   if(wantCase)status('The shared case '+wantCase+' is no longer in this feed; showing '+caseLabel(first)+'.',true);}
  wantCase=null;
  benchmark();coverageNote();
@@ -218,7 +220,7 @@ async function init(){if(loaded)return;loaded=true;problem=null;showUnavailable(
 async function refreshIndex(seq){const fresh=await fetchJson('index.json');checkIndex(fresh);if(seq!==request)return false;if(fresh.grid.sha256!==index.grid.sha256)throw feedError('invalid','the grid changed since this page loaded; reload the page');
  const s=await loadSixIndex(fresh);if(seq!==request)return false;
  const keep=$('scCase').value;index=fresh;six=s.six;sixDisplay=s.sixDisplay;cache.clear();contourCache.clear();geometryFailed.clear();
- if(!fillCases(keep))$('scCase').value=(P.cases(index,six).find(c=>c.kind==='current')||index.cases[0]).id;return true;}
+ if(!fillCases(keep)){const l=P.pickerCases(index,six);$('scCase').value=(l.find(c=>c.kind==='current')||l[0]).id;}return true;}
 async function loadCase(fromRetry){if(fromRetry!==true){retry=0;clearTimeout(retryTimer);}const c0=selectedCase();if(c0&&P.isSix(c0))return loadSix(c0,fromRetry);
  const seq=++request,c=index.cases.find(x=>x.id===$('scCase').value);values=null;active=null;reports=null;problem=null;if(popup)popup.remove();draw();try{
  if(freshness(c)==='expired'){showProblem('expired',expiredMsg(c));return;}
@@ -243,7 +245,7 @@ async function loadSix(c,fromRetry){if(fromRetry!==true){retry=0;clearTimeout(re
   status((c.kind==='current'?(f==='stale'?STALE_STATUS:'Saved research run for '+c.issue_date+' · '+P.productName(day,hazard)+' · HRRR only, not an official forecast (does not update)'):(ns?ns+' · ':'')+'Replay of '+c.issue_date+' · '+P.productName(day,hazard)+' · research only, not a forecast')+' · click the map to read a point.',!!ns);withheldNote();syncUrl();
  }catch(e){if(seq!==request)return;if(!retryLater(e,async()=>{try{if(!await refreshIndex(seq)||seq!==request)return;await loadCase(true);}catch(err){if(seq!==request)return;if(!retryLater(err,()=>loadCase(true),seq))showProblem(err.feedKind||'invalid','Could not load this CONUS product: '+err.message+'.');}}))showProblem(e.feedKind||'invalid','Could not load this CONUS product: '+e.message+'.');}}
 /* Day/hazard change: Day 2 wind feed cases keep their one loaded file; six-product cases load the product. */
-function refresh(){const c=selectedCase();if(c&&P.isSix(c)&&loaded&&index)loadSix(c);else{draw();syncUrl();}}
+function refresh(){const c0=index&&P.cases(index,six).find(x=>x.id===$('scCase').value),s0=c0&&!P.product(c0,day,hazard)&&P.successor(c0,index,six);if(s0&&loaded){$('scCase').value=resolveCase(c0.id);loadCase();return;}const c=selectedCase();if(c&&P.isSix(c)&&loaded&&index)loadSix(c);else{draw();syncUrl();}}
 /* An open tab re-checks the shown saved forecast each minute and when it becomes visible again: it is relabeled
    STALE when its successor was due, and cleared from the map when its valid window ends. */
 function recheck(){if(!active||active.kind!=='current'||problem||!active.data)return;const p=P.isSix(active)?P.product(active,day,hazard):active;if(!p)return;const f=freshness(active,Date.now(),p);
@@ -322,7 +324,7 @@ function parseLink(h){const m=/^#severe-conus(?:\?(.*))?$/.exec(h||'');if(!m)ret
  return{day:d===1||d===2?d:2,hazard:Object.prototype.hasOwnProperty.call(HZ,z)?z:'wind',case:q.get('case')||null};}
 function setMode(next,opts={}){if(next===mode&&!opts.force)return;const bridge=window.SevereDailyBridge;
  if(next==='conus'){const want=opts.link||{day:2,hazard:'wind',case:null};day=want.day;hazard=want.hazard;lastView=null;
-  let relink=false;if(want.case){if(loaded&&index){if(P.cases(index,six).some(c=>c.id===want.case)){relink=$('scCase').value!==want.case;$('scCase').value=want.case;}else status('The shared case '+want.case+' is no longer in this feed.',true);}else wantCase=want.case;}const v=bridge&&bridge.get?bridge.get():null;if(v&&v.coord){selected=null;focusName='';}
+  let relink=false;if(want.case){if(loaded&&index){if(P.cases(index,six).some(c=>c.id===want.case)){const id=resolveCase(want.case);relink=$('scCase').value!==id;$('scCase').value=id;}else status('The shared case '+want.case+' is no longer in this feed.',true);}else wantCase=want.case;}const v=bridge&&bridge.get?bridge.get():null;if(v&&v.coord){selected=null;focusName='';}
   mode='conus';host.classList.add('sc-conus');$('scBody').hidden=false;syncButtons();
   init().then(()=>{if(map){map.resize();map.fitBounds([[-125,24],[-66.5,49.5]],{padding:16,duration:0});}if(v&&v.coord)select(v.coord,'Selected map point');if(relink)loadCase();else refresh();});
  }else{mode='regional';host.classList.remove('sc-conus');$('scBody').hidden=true;syncButtons();
@@ -334,7 +336,7 @@ $('scLegend').insertAdjacentHTML('afterend','<div class="sc-keys" id="scKeys"><s
 host.querySelectorAll('[data-sc-view]').forEach(b=>b.addEventListener('click',()=>{host.open=true;setMode(b.dataset.scView);}));
 host.querySelectorAll('[data-sc-hazard]').forEach(b=>b.addEventListener('click',()=>{hazard=b.dataset.scHazard;syncButtons();refresh();}));
 $('scDay').addEventListener('change',()=>{day=+$('scDay').value;syncButtons();refresh();});
-$('scCase').addEventListener('change',()=>{loadCase();syncUrl();});
+$('scCase').addEventListener('change',()=>{caseNote='';loadCase();syncUrl();});
 $('scReports').addEventListener('change',()=>{showReports=$('scReports').checked;if(!showReports&&popup)popup.remove();draw();});
 $('scCounties').addEventListener('change',()=>{showCounties=$('scCounties').checked;draw();});
 $('scNear').addEventListener('change',()=>{showNear=$('scNear').checked;draw();});

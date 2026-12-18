@@ -333,6 +333,24 @@ with sync_playwright() as p:
     page.close()
     print("link: #severe-conus?day&hazard&case opens that product; a gone case is named; bare #severe-conus keeps the Day 2 wind default")
 
+    # Superseded wind-only saved forecast (SYNTHETIC "current-synthetic", same issue date as the six-product run): it is not
+    # offered as a second SAVED FORECAST, and an old link or saved hash to it opens the six-product run with a one-line
+    # note, so Day 2 tornado and hail draw instead of reading UNAVAILABLE. Desktop and phone.
+    for dev in (None, phone):
+        page = open_page("fresh", "2026-11-21T20:00:00Z", hash_="#severe-conus?day=1&hazard=wind&case=current-synthetic", device=dev, click=False)
+        s = snap(page)
+        assert sum(o.startswith("SAVED FORECAST") for o in s["options"]) == 1, s
+        assert s["case"] == CUR and s["day"] == 1 and s["hazard"] == "wind" and s["pstate"] == "current", s
+        assert "wind-only saved forecast current-synthetic is part of the six-product run" in s["status"], s
+        drawn(page)
+        for hz in ("tornado", "hail"):
+            s = pick(page, 2, hz)
+            drawn(page)
+            assert s["case"] == CUR and s["pstate"] == "current" and not s["panel"], (hz, s)
+            assert s["hash"] == f"#severe-conus?day=2&hazard={hz}&case={CUR}", s
+        page.close()
+    print("superseded wind-only case: hidden from the picker; its old link opens the six-product run with a note and Day 2 tornado and hail draw (desktop and phone)")
+
     # Phone: the national view renders prebuilt shading for all six products without page overflow.
     page = open_page("fresh", "2026-11-21T20:00:00Z", device=phone)
     for day in (1, 2):
