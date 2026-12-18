@@ -280,7 +280,7 @@ body.bx * { font-variant-numeric: tabular-nums; }
 .bx-phase.pending { padding: 10px 12px; }
 .bx-phase.pending .tp, .bx-phase.pending .mt { display: none; }
 body[data-readiness="pending"] #secPhases,
-body[data-readiness="pending"] #secChecks, body[data-readiness="pending"] #secMap, body[data-readiness="pending"] #secHourly { display: none; }
+body[data-readiness="pending"] #secChecks, body[data-readiness="pending"] #secMap, body[data-readiness="pending"] #secHourly, body[data-readiness="pending"] #evChartsSec { display: none; }
 
 /* Upcoming events and saved venues */
 .up-nav { margin: 0 0 10px; font-size: 13.5px; }
@@ -947,6 +947,7 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .ev-sharemenu{position:relative;display:inline-block}.ev-sharemenu>summary{list-style:none;cursor:pointer}.ev-sharemenu>summary::-webkit-details-marker{display:none}
 .ev-sharebtn{font-weight:700}
 .ev-sharepop{position:absolute;right:0;top:calc(100% + 6px);z-index:30;width:min(360px,calc(100vw - 32px));background:var(--panel);border:1px solid var(--bx-rule);border-radius:var(--bx-r);box-shadow:0 10px 30px rgba(0,0,0,.25);padding:12px;display:grid;gap:10px;text-align:left}
+.ev-shareto{margin:6px 0 0}.ev-shareto .bx-link{min-height:32px}@media print{.ev-shareto{display:none!important}}
 .ev-shareitem .bx-note{margin:4px 0 0}.ev-shareimg{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.ev-sharemsg:empty{display:none}
 .ev-missing p{margin:0 0 6px}.ev-missing p:first-child{font-size:16px}
 
@@ -982,12 +983,12 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 @media (max-width: 600px) { .event-planner .ev-zone .ev-zone-long { display: none; } .event-planner .ev-zone .ev-zone-short { display: inline; } }
 .ev-schedule .ev-dl-tag { display: block; margin-top: 3px; font-size: 12.5px; font-style: normal; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
 .ev-schedule .ev-dl-tag::before { content: "☀ "; font-weight: 400; }
-/* the marks line wraps between its parts on a phone; "(in the 5 PM column, 5–6 PM)" stays together */
+/* the marks line wraps between its parts on a phone; "(☀↓ just after the 5 PM label)" stays together */
 .ev-dl-marks .ev-dl-seg { white-space: normal; }
 .ev-dl-marks .ev-dl-col { white-space: nowrap; }
 .ev-dl-marks .ev-dl-kick { font-size: 11px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
-.evc-sun line { stroke: var(--text); stroke-width: 1.4; stroke-dasharray: 4 3; }
-.evc-sun text { font: 700 12px var(--bx-font); fill: var(--text); paint-order: stroke; stroke: var(--bg, #fff); stroke-width: 3px; stroke-linejoin: round; }
+/* the small sunrise / sunset mark under the hour labels (no line through the plot) */
+.evc-sun text { font: 600 11px var(--bx-font); fill: var(--muted, var(--text)); }
 .ev-nws { margin-top: 8px; }
 .ev-nws .bx-thunder { margin-top: 0; }
 .ev-legend { margin-top: 10px; }
@@ -1372,6 +1373,8 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
   .pv .pv-hours2 th { font-size: 8pt; }
   .pv .pv-hours2 td, .pv .pv-hours2 th { padding: 3pt 3.5pt; white-space: normal; overflow-wrap: anywhere; }
   .pv .pv-hours2 td.pv-time { white-space: nowrap; }
+  /* one line per value (pdftotext and copy-paste read a row left to right only when no cell wraps beside it) */
+  .pv .pv-hours2 td:is([data-pop], [data-qpf], [data-sn], [data-temp], [data-wind], [data-light]) { white-space: nowrap !important; }
   .pv .pv-hours2 td[data-pop] { min-width: 0; }
   .pv .pv-hours2 td small { font-size: 7.5pt; }
   .pv .pv-dense .pv-hours2 td, .pv .pv-dense .pv-hours2 th { padding-top: 1.5pt; padding-bottom: 1.5pt; }

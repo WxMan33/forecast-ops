@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-/* Offline check of the Event Manager dashboard layout: briefing → by part of the event → hour by hour → one collapsed
-   "Details for meteorologists" group.
+/* Offline check of the Event Manager dashboard layout: briefing → by part of the event → hourly charts → hour by hour →
+   one collapsed "More details" group.
    Design case: tests/fixtures/event-orlando-data.js (synthetic Orlando match), plus a quiet match, a partly covered
    match, and the existing Cincinnati overnight and missing-hour fixtures. Real engines and page; data is synthetic.
    Usage: node tools/event-dashboard-check.js [screenshot-dir] */
@@ -66,11 +66,13 @@ const firstScreen = (p) => p.evaluate(() => { const vh = innerHeight, dd = [...d
       check(h.tag === 'SECTION' && h.visible && h.grid && h.heading === 'Hour by hour' && h.nested === 0 && h.gone.length === 0, `${L} "Hour by hour" is always visible with the hourly table directly in it; the old hourly link and nested expanders are gone (${JSON.stringify(h)})`);
       /* everything for meteorologists is one collapsed group of plain sections (no nested group expanders; small disclosures
          inside a section's content, such as the source detail toggles, are not groups) */
-      const groups = await p.evaluate(() => { const d = document.getElementById('secDetails'); return { open: d.open, nested: [...d.querySelectorAll(':scope > details, details.ev-group, details.ev-details')].concat(['evDash', 'evCharts', 'nwsEv', 'secChecks', 'detail', 'secMap'].map((id) => document.getElementById(id)).filter((x) => x && x.closest('details') !== d)).map((x) => x.id || x.className), heads: [...d.querySelectorAll('.ev-met-sec > h3')].map((x) => x.firstChild.textContent.trim()) }; });
-      check(!groups.open && groups.nested.length === 0 && groups.heads.length >= 6, `${L} details for meteorologists are one group, closed by default, with no nested expanders: ${groups.heads.join(' · ')}${groups.open ? ' (open)' : ''}${groups.nested.length ? ' nested: ' + groups.nested.join(', ') : ''}`);
-      check(await p.evaluate(() => ['evDash', 'evCharts', 'nwsEv', 'secChecks', 'detail', 'secMap'].every((id) => document.getElementById('secDetails').contains(document.getElementById(id)))), `${L} dashboard, charts, NWS wording, check-ins, sources and radar all sit in "Details for meteorologists"`);
-      await p.locator('#secDetails > summary').click(); await p.waitForTimeout(300);
-      check(await p.locator('#evCharts .evc-card').count() === 4, `${L} opening "Details for meteorologists" shows the four hourly charts`);
+      const groups = await p.evaluate(() => { const d = document.getElementById('secDetails'); return { open: d.open, nested: [...d.querySelectorAll(':scope > details, details.ev-group, details.ev-details')].concat(['evDash', 'nwsEv', 'secChecks', 'detail', 'secMap'].map((id) => document.getElementById(id)).filter((x) => x && x.closest('details') !== d)).map((x) => x.id || x.className), heads: [...d.querySelectorAll('.ev-met-sec > h3')].map((x) => x.firstChild.textContent.trim()) }; });
+      check(!groups.open && groups.nested.length === 0 && groups.heads.length >= 5, `${L} "More details" is one group, closed by default, with no nested expanders: ${groups.heads.join(' · ')}${groups.open ? ' (open)' : ''}${groups.nested.length ? ' nested: ' + groups.nested.join(', ') : ''}`);
+      check(await p.evaluate(() => ['evDash', 'nwsEv', 'secChecks', 'detail', 'secMap'].every((id) => document.getElementById('secDetails').contains(document.getElementById(id)))), `${L} dashboard, NWS wording, check-ins, sources and radar all sit in "More details"`);
+      /* the four hourly charts are on the page itself, after "By part of the event" and before "Hour by hour" */
+      const ch = await p.evaluate(() => { const s = document.getElementById('evChartsSec'), y = (id) => document.getElementById(id).getBoundingClientRect().top;
+        return { cards: [...document.querySelectorAll('#evCharts .evc-card')].filter((c) => c.getBoundingClientRect().height > 0).length, inDetails: !!s.closest('details'), order: y('secTimeline') < y('evChartsSec') && y('evChartsSec') < y('secHourly'), heading: (s.querySelector('h2') || {}).textContent }; });
+      check(ch.cards === 4 && !ch.inDetails && ch.order && ch.heading === 'Hourly charts', `${L} the four hourly charts show on the page with "More details" closed, between "By part of the event" and "Hour by hour" ${JSON.stringify(ch)}`);
       await p.locator('#evCharts [data-variable=pop] [data-hour]').nth(2).click(); await p.waitForTimeout(150);
       await p.evaluate(() => { document.getElementById('secDetails').open = false; });
     }

@@ -126,6 +126,16 @@
     const at = ev.slot && ev.label !== 'Event' ? `the ${clock(ev.startMs, tz)} ${ev.label}` : `the ${clock(ev.startMs, tz)} start`;
     return inGates && nearStart ? `heavier rain during ${word} and around ${at}.` : inGates ? `heavier rain during ${word} (${span(gates.startMs, gates.endMs, tz)}).` : nearStart ? `heavier rain around ${at}.` : null;
   }
+  /* a cold or heat concern present from the first hour: "it getting colder toward teardown (feels like 25° by 8 PM)."
+     when the coldest hour is at least 2° below the first; otherwise null (no "Watch for" line) */
+  function trendFor(o, top) {
+    const k = top.key === 'cold' ? 'feel' : top.key === 'heat' ? 'temp' : null, hs = (o.b.hours || []).filter((h) => k && fin(h[k]) && h.ms < o.b.all.endMs);
+    if (!k || hs.length < 2) return null;
+    const w = hs.reduce((a, h) => (k === 'feel' ? h[k] < a[k] : h[k] > a[k]) ? h : a), d = k === 'feel' ? hs[0][k] - w[k] : w[k] - hs[0][k];
+    if (w === hs[0] || d < 2) return null;
+    const p = o.b.phases.find((x) => w.ms >= x.startMs && w.ms < x.endMs), where = p ? (p.key === 'event' && !p.slot ? ' during the event' : ` toward ${PS(p.label)}`) : '';
+    return k === 'feel' ? `it getting colder${where} (feels like ${Math.round(w[k])}° by ${clock(w.ms, o.tz)}).` : `it getting hotter${where} (near ${Math.round(w[k])}° by ${clock(w.ms, o.tz)}).`;
+  }
   /* "Watch for": one short line for the first screen. The organizer's own threshold where the event has one (its gust
      limit); otherwise what to watch in the next update, with no implied delay or cancellation rule. */
   function watchFor(o, { top, hit, G }) {
@@ -134,6 +144,8 @@
       return `gusts at or above your ${o.limit || 25} mph limit${during} (now up to ${pk} mph).`; }
     if (top && top.key === 'lightning') return `the thunder signal${during} holding or fading.`;
     if (top && top.key === 'rain') { const h = heavier(o); if (h) return h; }
+    /* already there at setup: nothing "arrives"; name the change that matters (colder or hotter later on), or nothing */
+    if (top && fin(top.from) && o.b.all && top.from <= o.b.all.startMs) return trendFor(o, top);
     if (top && fin(top.from)) return `the ${top.noun} arriving earlier or later than ${clock(top.from, tz)}.`;
     if (top) return `whether the ${top.noun}${during} firms up in the next update.`;
     if (G.limited) return G.incomplete ? 'the gap filling in.' : 'the missing guidance returning.';
@@ -206,7 +218,7 @@
         !G.incomplete && G.missingHours.length ? `${cap(G.why.find((x) => /no forecast data/.test(x)) || '')}.` : ''].filter((x) => x && x !== '.');
       text = `<span data-lead="gap">${esc(w.join(' ') || 'Treat it as unconfirmed until the guidance returns.')}</span> <span class="ev-lead-watch" data-lead="watch"><b>Watch for:</b> ${esc(L.watch)}</span>`; }
     else text = `Checked ${esc(whole)}${P.length ? `, ${esc(span(P[0].startMs, P[P.length - 1].endMs, tz))}` : ''}: ${esc(L.implication.replace(/^./, (c) => c.toLowerCase()))}`;
-    return `<p class="ev-lead-when" data-lead="when">${leadKind(L)} ${text}</p>${L.kind === 'missing' ? '' : `<p class="ev-lead-watch" data-lead="watch"><b>Watch for:</b> ${esc(L.watch)}</p>`}`;
+    return `<p class="ev-lead-when" data-lead="when">${leadKind(L)} ${text}</p>${L.kind === 'missing' || !L.watch ? '' : `<p class="ev-lead-watch" data-lead="watch"><b>Watch for:</b> ${esc(L.watch)}</p>`}`;
   }
   /* the banner above the site: every watch, warning and advisory in effect at the venue (official(…).wwa), most urgent first,
      each once, with its name, expiration and the official bulletin. Nothing at all when none is in effect: no box, no
@@ -262,7 +274,7 @@
       : `checked ${P.length ? thru() : 'the event'}`;
     const lead = `<div class="pv-takeaway pv-takeaway-lead"><div class="pv-lead" data-pv="lead" data-kind="${esc(L.kind)}"><h2 class="pv-dec">${esc(headline)}</h2>
       <p class="pv-lead-when">${L.when ? `<b>${esc(L.when)}</b>, ${esc(where)}. ` : `${esc(cap(where))}: `}${L.top && L.top.word ? `<b>${esc(L.top.word)}.</b> ` : ''}${esc(L.when || (L.top && L.top.word) ? cap(L.implication) : L.implication)}</p>
-      <p class="pv-lead-watch"><b>Watch for:</b> ${esc(L.watch)}</p>
+      ${L.watch ? `<p class="pv-lead-watch"><b>Watch for:</b> ${esc(L.watch)}</p>` : ''}
       <p class="pv-lead-next"><b>Next weather check:</b> ${esc(nextTxt)}</p></div></div>`;
     return `${lead}${gap}`;
   }

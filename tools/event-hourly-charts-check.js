@@ -2,8 +2,8 @@
 /* Offline check of the Event Manager "Hour by hour" charts (event-hourly-charts.js) on synthetic events
    (tests/fixtures/event-winter-data.js): all rain, a rain → mix → snow transition, missing hours, and NWS disagreeing
    with the blend on type. Real page and engines; data is synthetic. Phone and desktop; screenshots of each case.
-   The charts and the "At a glance" dashboard live in the closed "Details for meteorologists" (#secDetails), which each
-   case opens first; the export image and hourly display link are the Share menu's.
+   The charts are on the page ("Hourly charts", #evChartsSec); the "At a glance" dashboard lives in the closed
+   "More details" (#secDetails), which each case opens first; the export image and hourly display link are the Share menu's.
    Usage: node tools/event-hourly-charts-check.js [screenshot-dir] */
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
@@ -103,7 +103,7 @@ const facts = (p) => p.evaluate(() => {
       const segs = [...d.querySelectorAll('.evd-seg')].map((b) => r(b)), cols = new Set([...d.querySelectorAll('.evd-tile')].map((t) => Math.round(r(t).top))).size;
       const firstRow = [...d.querySelectorAll('.evd-tile')].filter((t, i, a) => Math.round(r(t).top) === Math.round(r(a[0]).top)).length;
       const cs = getComputedStyle(d.querySelector('.evd'));
-      return { visible: !d.hidden && r(d).height > 0, /* order: the summary (callouts), the parts of the event, Hour by hour, then At a glance inside "Details for meteorologists" */
+      return { visible: !d.hidden && r(d).height > 0, /* order: the summary (callouts), the parts of the event, Hour by hour, then At a glance inside "More details" */
         afterCallouts: ['keys', 'secTimeline', 'secHourly'].every((id) => !!(document.getElementById(id).compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING)) && document.getElementById('secDetails').contains(d),
         heading: (d.querySelector('h2') || {}).textContent, cue: (() => { const c = d.querySelector('[data-cue]'), row = d.querySelector('.evd-row'); return c && row && r(c).bottom <= r(row).top + 1 ? c.textContent : c ? 'misplaced' : null; })(), tiles, rows, none: (d.querySelector('[data-none]') || {}).textContent || null, gustLine: (d.querySelector('[data-gust-line]') || {}).textContent || null,
         types: [...d.querySelectorAll('.evd-chip')].map((c) => c.textContent.replace(/[^A-Za-z]/g, '')).join('>'), oldStrip: document.querySelectorAll('.evc-totals').length,
@@ -122,7 +122,7 @@ const facts = (p) => p.evaluate(() => {
       const { ctx, p, errors } = await open(browser, base, fixName === 'orlando' ? `x&orl=${wx}` : wx, device, theme);
       await p.evaluate(() => scrollTo(0, 0));
       const f = await dashFacts(p), T = f.tiles;
-      check(f.visible && f.afterCallouts && f.heading === 'At a glance' && f.oldStrip === 0, `${L} "At a glance" card after the callouts, the parts of the event and Hour by hour, inside "Details for meteorologists"; the old totals strip is gone`);
+      check(f.visible && f.afterCallouts && f.heading === 'At a glance' && f.oldStrip === 0, `${L} "At a glance" card after the callouts, the parts of the event and Hour by hour, inside "More details"; the old totals strip is gone`);
       check(!f.hscroll && !f.overflow && f.segsInside, `${L} no sideways scroll at ${device.viewport.width} px`);
       check(f.firstRow === Math.min(dev === 'phone' ? 2 : 4, Object.keys(T).length), `${L} tiles ${dev === 'phone' ? 2 : 4} across (${f.firstRow} in the first row, ${Object.keys(T).length} tiles)`);
       check(f.valuePx >= 28, `${L} tile values are large (${f.valuePx} px)`);
