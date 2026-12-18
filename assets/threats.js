@@ -40,7 +40,7 @@
 
   const S = { air: [], ap: null, layers: { severe: false, flood: false, winter: false, heat: false, wind: false, fire: false, smoke: false, tropical: false, coastal: false, aviation: false }, en: { on: false, at: 0, alt: null, age: 2 }, av: { apt: true, pireps: true, adv: true }, gtg: { on: false, fh: 0, ft: 30000, cls: "medium" }, ifi: { on: false, field: "prob", src: null, cyc: null }, route: null, fit: null, rx: false, fday: 1, wlevel: "MINOR", wwin: null, radar: false, auto: false, autoAdded: {}, autoNeed: null, gaugeWhy: null, pin: true, counties: true, scenario: "live", venueKey: "inside", liveVenue: "fp", entryVenue: null, view: "active", scope: "national", sel: null, hover: null, point: null, model: false, hazard: "tornado", sheet: "open", list: null, show: { labels: false, spc: false, ero: false, reports: false, points: false, nhc: false }, gauges: "off" };
   let framedAp = false, framedSel = false, mapLoaded = false, drawnAct = [], drawnSets = {}, mapListSig = "", legendHtml = null; // Planner airport "View on map": framed once
-  let data, now, venue, map, ready = false, liveReady = false, meshes = new Map(), tzCache = {}, marker, grid = null, mesh = null, mask = null, gridLoading = null, hull = null;
+  let data, now, venue, map, ready = false, liveReady = false, meshes = new Map(), tzCache = {}, marker, pinTap = null, grid = null, mesh = null, mask = null, gridLoading = null, hull = null;
   const phone = () => matchMedia("(max-width: 760px)").matches;
   const light = () => document.documentElement.getAttribute("data-theme") === "light";
 
@@ -889,12 +889,17 @@
       map.on("moveend", ensureCounties); map.on("moveend", () => stage("labels", placeLabels)); map.on("moveend", ensureGauges); map.on("moveend", syncZoneArea); map.on("moveend", () => stage("alerts on this map", syncMapList)); map.on("resize", () => stage("alerts on this map", syncMapList)); // the street map has its own water, borders and places
       ready = true; drawAll();
     });
-    map.on("click", (e) => {
+    map.on("click", mapClick);
+    // dots under a point (padded: they're small, and a finger on a phone is not), any of them clickable
+    function dotsAt(pt) {
+      const dots = ["pirep-turb", "pirep-ice", "lsr", "gauge", "inc-pt", "aqmon", "apt", "tpts"].filter((l) => map.getLayer(l)), r = phone() ? 12 : 6;
+      return dots.length ? map.queryRenderedFeatures([[pt.x - r, pt.y - r], [pt.x + r, pt.y + r]], { layers: dots }) : [];
+    }
+    function mapClick(e) {
       if (S.pickEvent) S.pickEvent = null; // a tap outside the Legend clears its picked type
       /* a dot (fire incident, air-quality monitor, airport, storm point, pilot report) or an advisory: its own detail. Dots are
          small, so the hit area is padded (a finger on a phone); areas go to "At this spot", which lists everything covering it */
-      const dots = ["pirep-turb", "pirep-ice", "lsr", "gauge", "inc-pt", "aqmon", "apt", "tpts"].filter((l) => map.getLayer(l)), r = phone() ? 12 : 6;
-      const f = dots.length ? map.queryRenderedFeatures([[e.point.x - r, e.point.y - r], [e.point.x + r, e.point.y + r]], { layers: dots }) : [], g = map.getLayer("enr-fill") ? map.queryRenderedFeatures(e.point, { layers: ["enr-fill"] }) : [];
+      const f = dotsAt(e.point), g = map.getLayer("enr-fill") ? map.queryRenderedFeatures(e.point, { layers: ["enr-fill"] }) : [];
       const dist = (x) => { const q = map.project(x.geometry.coordinates); return Math.hypot(q.x - e.point.x, q.y - e.point.y); };
       const ids = [...new Set([...f.slice().sort((a, b) => dist(a) - dist(b)), ...g].map((x) => x.properties.id))].filter((id) => byId(id)), pt = [e.lngLat.lng, e.lngLat.lat];
       /* exactly one thing here (one dot or one advisory, and no other area): open it. Several overlap (reports on top of
@@ -902,7 +907,11 @@
       const areas = spotAreas(pt).filter((p) => !ids.includes(p.id));
       /* one dot under the click (a gauge, fire, report…) opens it even inside a warning: its detail lists what else covers it */
       if (ids.length === 1 && (!areas.length || f.length)) { S.sel = ids[0]; S.point = null; S.pointHits = null; openSheet(); drawAll(); return; }
-      S.point = pt; S.pointHits = ids; S.sel = null; openSheet(); drawAll(); });
+      S.point = pt; S.pointHits = ids; S.sel = null; openSheet(); drawAll(); }
+    pinTap = (e) => { // the venue pin sits above the map: a tap on it that lands on a dot (a gauge next to the venue) opens that dot
+      const c = map.getCanvas().getBoundingClientRect(), point = new maplibregl.Point(e.clientX - c.left, e.clientY - c.top);
+      if (!dotsAt(point).length) return false;
+      mapClick({ point, lngLat: map.unproject(point) }); return true; };
     const hits = ["gauge", "lsr", "pirep-turb", "pirep-ice", "enr-fill", "apt", "tpts", "tcone-fill", "two-fill", "aqmon", "hms-fill", "inc-pt", "inc-fill", "fireo-fill", "warn-fill", "adv-fill", "watch-fill", "outlook-fill", "wssi-fill"];
     map.on("mousemove", (e) => { if (!ready) return; const f = map.queryRenderedFeatures(e.point, { layers: hits.filter((l) => map.getLayer(l)) }); map.getCanvas().style.cursor = f.length ? "pointer" : ""; });
   }
@@ -994,7 +1003,8 @@
     map.getSource("pt").setData(S.point ? { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: S.point } } : empty);
     if (!marker) {
       const el = document.createElement("button"); el.type = "button"; el.className = "tx-pin"; el.innerHTML = '<span class="tx-pin-dot"></span><span class="tx-pin-label"></span>';
-      el.addEventListener("click", (e) => { e.stopPropagation(); setScope("venue", true); });
+      // a pointer tap on the pin over a gauge or other dot opens that dot; otherwise (and always from the keyboard) the venue view
+      el.addEventListener("click", (e) => { e.stopPropagation(); if (e.detail && pinTap && pinTap(e)) return; setScope("venue", true); });
       marker = new maplibregl.Marker({ element: el, anchor: "top", offset: [0, -9] }).setLngLat([venue.lon, venue.lat]).addTo(map);
     }
     // city names within 12 km of the venue would sit under its pin label
