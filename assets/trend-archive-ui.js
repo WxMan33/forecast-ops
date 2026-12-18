@@ -48,17 +48,26 @@
     const inch = (v) => `${Math.max(0, v).toFixed(2)}″`;
     function totalsHtml() {
       const T = TA.dayTotals(st.index, st.files, st.lag); if (!T.days.length && !T.rows.length) return "";
-      const cell = (c) => !c ? `<td class="msg">not in this run</td>` : c.v == null ? `<td class="msg">unavailable<br><small>${E(c.why || "")}</small></td>`
-        : `<td>${E(inch(c.v))}${c.prorated ? " (interval estimate)" : ""}${c.ref != null ? `<br><small>${st.lag} h earlier: ${E(inch(c.ref))}</small>` : ""}</td>`;
+      /* days start where most models (more than half) with a run have a whole-day total: earlier days (before the newest runs
+         began) would be a column of "not in this run"; they are named below the table instead of shown */
+      const live = T.rows.filter((r) => r.run && !r.why), has = (d) => live.filter((r) => r.cells[d] && r.cells[d].v != null).length;
+      let first = T.days.findIndex((d) => has(d) * 2 > live.length); if (first < 0) first = 0;
+      const days = T.days.slice(first), early = T.days.slice(0, first).map((d) => `${E(dayLabel(d))} (${has(d)} of ${live.length} runs)`);
+      /* the same day from the run st.lag h earlier, only when its total differs at the shown 0.01″ */
+      const moved = (c) => c.ref != null && inch(c.ref) !== inch(c.v);
+      const cell = (c) => !c ? `<td class="msg">not in this run</td>` : c.v == null ? `<td class="msg" title="${E(c.why || "")}">partial day</td>`
+        : `<td>${E(inch(c.v))}${c.prorated ? " (interval estimate)" : ""}${moved(c) ? `<br><small>was ${E(inch(c.ref))}</small>` : ""}</td>`;
       /* the run sits under the model name (the first column stays visible when the table pages its columns on a phone) */
       const head = (r) => `<th scope="row">${E(name(r.id))}<br><small>${r.run ? `${E(cyc(r.run))} run${r.note ? ` · ${E(r.note.split(":")[0])}` : ""}` : "no run archived"}</small></th>`;
-      const body = T.rows.map((r) => `<tr>${head(r)}${T.days.map((d) => (r.run && !r.why ? cell(r.cells[d]) : `<td class="msg">—</td>`)).join("")}</tr>`).join("");
+      const body = T.rows.map((r) => `<tr>${head(r)}${days.map((d) => (r.run && !r.why ? cell(r.cells[d]) : `<td class="msg">—</td>`)).join("")}</tr>`).join("");
       const notes = T.rows.filter((r) => r.note).map((r) => `${E(name(r.id))} ${E(r.note)}`), gone = T.rows.filter((r) => !r.run || r.why).map((r) => `${E(name(r.id))} (${E(r.why || "no data")})`);
       return `<details class="archive-qpf"><summary>Precipitation by calendar day · each model's newest run</summary>
-        <div class="tablewrap"><table><thead><tr><th>Model and run</th>${T.days.map((d) => `<th>${E(dayLabel(d))}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>
+        <div class="tablewrap"><table><thead><tr><th>Model and run</th>${days.map((d) => `<th>${E(dayLabel(d))}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>
+        <p class="msg">“was” is the same day in that model's run ${st.lag} h earlier, shown only when the total changed. “Partial day”: the run does not cover all 24 hours (a short-range model, or the run's last day), so there is no total, not 0.</p>
+        ${early.length ? `<p class="msg">Not shown: ${early.join("; ")}, before most newest runs begin.</p>` : ""}
         ${gone.length ? `<p class="msg">Unavailable: ${gone.join("; ")}.</p>` : ""}
         ${notes.length ? `<p class="msg">Newer runs not archived yet: ${notes.join("; ")}.</p>` : ""}
-        <p class="msg">Each total is the liquid-equivalent precipitation in the hours ending 1 AM through midnight local time: the same 24 hours for every model and run. A day a run does not fully cover is unavailable, not 0. Negative model amounts count as 0. Ensembles and NWS are not totalled here yet: their archived days were added up an hour early.</p></details>`;
+        <p class="msg">Each total is the liquid-equivalent precipitation in the hours ending 1 AM through midnight local time: the same 24 hours for every model and run. Negative model amounts count as 0. Ensembles and NWS are not totalled here yet: their archived days were added up an hour early.</p></details>`;
     }
     function snapshotsHtml() {
       const sn = (st.index.snapshots || []).slice(0, 2); if (!sn.length) return "";
