@@ -88,9 +88,11 @@
   function worstPart(b, t) {
     const k = t.key === 'cold' ? 'feel' : t.key === 'heat' ? 'temp' : null; if (!k || !Array.isArray(b.hours)) return '';
     const hs = b.hours.filter((h) => Number.isFinite(h[k]) && h.ms >= t.from - H && h.ms < t.to); if (!hs.length) return '';
-    const w = hs.reduce((a, h) => (k === 'feel' ? h[k] < a[k] : h[k] > a[k]) ? h : a), p = (b.phases || []).find((x) => w.ms >= x.startMs && w.ms < x.endMs) || (b.phases || [])[b.phases.length - 1];
+    const w = hs.reduce((a, h) => (k === 'feel' ? h[k] < a[k] : h[k] > a[k]) ? h : a), p = (b.phases || []).find((x) => w.ms >= x.startMs && w.ms < x.endMs) || (b.phases || []).slice(-1)[0];
     const v = Math.round(w[k]), first = hs[0], flat = Math.round(first[k]) === v;
     if (flat) return k === 'feel' ? ` (feels like ${v}°)` : ` (near ${v}°)`;
+    /* the event is the only part: "through the whole match" already says where, so no part is named */
+    if (p && p.key === 'event' && !p.slot && (b.phases || []).length === 1) return k === 'feel' ? ` (coldest feels like ${v}°)` : ` (hottest near ${v}°)`;
     const part = !p ? '' : p.key === 'event' && !p.slot ? 'during the event' : `${p.key === 'event' || !PARTS.includes(p.label) ? 'during' : 'at'} ${PS(p.label)}`;
     return k === 'feel' ? `; coldest ${part} (feels like ${v}°)` : `; hottest ${part} (near ${v}°)`;
   }

@@ -82,6 +82,20 @@ check("headline leads with the affected part and its local time; the verb follow
   assert.equal(U.headline({ ...B({ key: "rain", noun: "rain", level: 1, from: t0 + 6 * H, to: t0 + 7 * H }), ev: { name: "Riverfront Music Night", tz } }, "x"), "Watch for rain after the event, from 11 AM.");
   assert.equal(L.eventWord("Orlando City vs. visiting club"), "event"); assert.equal(L.eventWord("Thanksgiving Day Race"), "race");
 });
+check("only the event part: the whole-event cold headline names no part; a missing-guidance lead without a watch item prints no empty Watch for", () => {
+  const ev = { name: "FC Cincinnati evening match", tz }, only = [{ key: "event", label: "Event", startMs: t0, endMs: t0 + 7 * H, r: {}, levels: {} }];
+  const hours = Array.from({ length: 7 }, (_, i) => ({ ms: t0 + i * H, feel: 30 - i }));
+  const one = { ...b, phases: only, ev, hours, top: { key: "cold", noun: "cold", level: 1, from: t0, to: t0 + 7 * H } };
+  assert.equal(U.headline(one, "x"), "Cold through the whole match (coldest feels like 24°).");
+  assert.equal(U.headline({ ...one, hours: hours.map((h) => ({ ...h, temp: 90 + h.ms % 7, feel: null })), top: { ...one.top, key: "heat", noun: "heat" } }, "x").includes("during the event"), false);
+  /* with other parts the coldest part is still named */
+  assert.equal(U.headline({ ...one, phases }, "x"), "Cold through the whole match; coldest at teardown (feels like 24°).");
+  const G = { thin: false, partial: null, incomplete: "", missingHours: [], why: [] };
+  const none = L.leadHtml({ kind: "missing", phases: only.map((p) => ({ ...p, time: "" })), gaps: G, watch: null }, { tz, lat: 39, lon: -84 });
+  assert.doesNotMatch(none, /Watch for/); assert.match(none, /Treat it as unconfirmed until the guidance returns\./);
+  const some = L.leadHtml({ kind: "missing", phases: only.map((p) => ({ ...p, time: "" })), gaps: G, watch: "the gap filling in." }, { tz, lat: 39, lon: -84 });
+  assert.equal((some.match(/Watch for:/g) || []).length, 1); assert.match(some, /the gap filling in\./);
+});
 check("missing race hours: forecast guidance when every variable is missing, rain guidance for the rain row", () => {
   const bb = { ...b, ev: { name: "Thanksgiving Day Race" } };
   const g = L.gaps({ b: bb, V: V([4, 5]), R: { state: "ready" }, feeds: { used: ["GFS", "NBM", "ECMWF IFS"], missing: [] }, now: t0 - 20 * H, tz });

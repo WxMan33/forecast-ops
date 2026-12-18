@@ -211,7 +211,7 @@
       const rh = Math.min(84, Math.floor((h - bgap * (bands - 1) - 8 * bands) / (bands * (rs.length + 1)))), plain = (t) => String(t || "").replace(/^[^A-Za-z0-9]+/, "").trim();
       const cellText = (r, i) => { const c = r.cells[i]; if (!c) return ""; if (c.wind) return `${c.wind.dir || ""} ${c.wind.spd}`.trim(); return c.text == null ? "" : String(c.text); };
       /* one type size for every hour and value: the largest (34 px down to 20 px) at which every cell fits its column and row */
-      const fits = (px) => { g.font = FONT(700, px); return px <= rh * 0.62 && ids.every((i) => g.measureText(V.axis[i].hourText).width <= colW - 10) && rs.every((r) => ids.every((i) => g.measureText(cellText(r, i)).width <= colW - 10)); };
+      const fits = (px) => { g.font = FONT(800, px); if (px > rh * 0.62 || !ids.every((i) => g.measureText(V.axis[i].hourText).width <= colW - 10)) return false; g.font = FONT(700, px); return rs.every((r) => ids.every((i) => g.measureText(cellText(r, i)).width <= colW - 10)); };
       let px = 34; while (px > 20 && !fits(px)) px -= 2; canvas.tablePx = px; canvas.tableBands = bands;
       const lf = Math.max(20, Math.min(28, Math.floor(rh * 0.5)));
       for (let bi = 0; bi < bands; bi++) {
