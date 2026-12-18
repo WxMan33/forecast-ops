@@ -1997,10 +1997,12 @@
     h += suggHTML();
     h += `<div class="px-h"><span>Day by day</span><span>${esc(tzName(tz(), 7))}</span></div><div class="px-oldays">`;
     for (const d of r.days) {
-      const top = d.items.reduce((m, x) => Math.max(m, x.level), 0), sig = d.items.filter((x) => x.level >= 1), info = d.items.filter((x) => x.level < 1);
+      /* the day's lead first (OL orders items by impact; see threats-outlook.js); gusts are a chip only when wind leads */
+      const lvOf = (x) => Math.min(x.impact > 10 ? x.impact - 10 : x.impact != null ? x.impact : x.level, 4), chip = (x) => lvOf(x) >= 1 && (x.key !== "wind" || x === d.lead);
+      const top = d.items.reduce((m, x) => Math.max(m, lvOf(x)), 0), sig = d.items.filter(chip), info = d.items.filter((x) => !chip(x));
       const lead = dayLead(d), inLead = new Set(!sig.length && lead.kind === "evidence" ? lead.text.split(" · ") : []), more = info.filter((x) => !inLead.has(x.text)); // the info line adds only what the lead does not already say
       h += `<div class="px-olday" data-ol-day="${d.date}" style="--ol-c:${LEVEL_COLOR[top]}"><div class="px-olday-h"><b>${esc(d.label)}</b>${top ? `<span class="px-ollv">${LEVEL_WORD[top]}</span>` : ""}</div>`
-        + (sig.length ? sig.map((x) => `<button type="button" class="px-olchip" data-ol-go="${esc(x.link || "")}" data-ol-key="${x.key}" style="--ol-c:${LEVEL_COLOR[x.level]}"><span aria-hidden="true">${OL_ICON[x.key] || "•"}</span> <span class="px-olchip-text">${esc(x.text)}</span> <small>${esc(x.source)}</small></button>`).join("") : (lead.text ? `<div class="${lead.kind === "quiet" ? "px-olquiet" : "px-oldlead"}" data-ol-lead>${lead.parts ? lead.parts.map((x) => accSpan(x.text, x.acc)).join(" · ") : esc(lead.text)}</div>` : ""))
+        + (sig.length ? sig.map((x) => `<button type="button" class="px-olchip" data-ol-go="${esc(x.link || "")}" data-ol-key="${x.key}" style="--ol-c:${LEVEL_COLOR[lvOf(x)]}"><span aria-hidden="true">${OL_ICON[x.key] || "•"}</span> <span class="px-olchip-text">${esc(x.leadText || x.text)}</span> <small>${esc(x.source)}</small></button>`).join("") : (lead.text ? `<div class="${lead.kind === "quiet" ? "px-olquiet" : "px-oldlead"}" data-ol-lead>${lead.parts ? lead.parts.map((x) => accSpan(x.text, x.acc)).join(" · ") : esc(lead.text)}</div>` : ""))
         + (more.length ? `<div class="px-olinfo">${more.map((x) => accSpan(x.text, accOf(x), x.key === "precip" ? x.typeNote : null)).join(" · ")}</div>` : "")
         + (d.unknown.length ? `<div class="px-olunk">Not confirmed: ${d.unknown.map((x) => esc(unconf(x))).join("; ")}</div>` : "") + (d.limits.length ? `<div class="px-olinfo">${d.limits.map(esc).join("; ")}</div>` : "") + `</div>`;
     }

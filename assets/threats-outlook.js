@@ -166,11 +166,24 @@
       .filter((a) => isFinite(a.end) && a.end > now).sort((a, b) => b.level - a.level || a.start - b.start);
     for (const a of alerts) for (const d of days) { const d0 = Date.parse(new Date(d.date + "T00:00:00Z").toISOString()), s = localDate(Math.max(a.start, now), tz), e = localDate(a.end - 1, tz); if (d.date >= s && d.date <= e) d.items.push({ key: "alert", level: a.level, text: a.event, source: "NWS", link: "active" }); }
     if (inp.states.alerts === "failed") unknownOn(now, "NWS alerts for the venue not confirmed");
-    for (const d of days) d.items.sort((a, b) => b.level - a.level);
-    // the headline: the highest level ahead (earliest on a tie)
-    let best = null; days.forEach((d, i) => d.items.forEach((it) => { if (it.level >= 1 && (!best || it.level > best.it.level)) best = { it, d, i }; }));
+    /* what leads a day (Brad, #76: "option A"): the most consequential hazard for the venue. An NWS warning in force that day
+       always leads (a watch or advisory ranks by its level, ahead of others on a tie). Otherwise expected impact ("impact": the item's level, with a likely precipitation (70%+), winter weather
+       possible and any feels-like at 20°F or below counting as at least Low), then this order on a tie: alerts, storms and
+       tropical, heavy rain / snow / ice (the likelier first), cold and heat, wind, then the rest. Gusts lead only when wind is
+       the main concern; otherwise they stay a detail. Levels are not changed: "impact" only orders and labels. */
+    const RANK = { alert: 0, severe: 1, tropical: 1, rain: 2, river: 2, winter: 2, precip: 2, cold: 3, heat: 3, wind: 4 };
+    const impactOf = (x) => x.key === "alert" ? (x.level >= 3 ? 10 + x.level : x.level) : x.key === "precip" ? (x.pop >= 70 ? Math.max(x.level, 1) : x.level)
+      : x.key === "winter" || x.key === "cold" ? Math.max(x.level, 1) : x.level;
+    const chanceOf = (x) => x.key === "precip" ? x.pop || 0 : x.key === "winter" ? x.pct || 0 : 100; // official outlooks and gauges: as given
+    const order = (a, b) => b.impact - a.impact || (RANK[a.key] ?? 5) - (RANK[b.key] ?? 5) || chanceOf(b) - chanceOf(a) || b.level - a.level;
+    for (const d of days) {
+      for (const x of d.items) { x.impact = impactOf(x); if (x.key === "precip" && x.typeText !== undefined) x.leadText = precipLead(x) + " · peak precipitation chance " + x.pop + "%"; }
+      d.items.sort(order); d.lead = d.items.find((x) => x.impact >= 1) || null;
+    }
+    // the headline: the most consequential day lead ahead (earliest on a tie)
+    let best = null; days.forEach((d, i) => { const it = d.lead; if (it && (!best || order(it, best.it) < 0)) best = { it, d, i }; });
     const unknownAll = [...new Set(days.flatMap((d) => d.unknown))];
-    const headline = best ? { level: best.it.level, text: best.it.text, when: best.d.label, source: best.it.source }
+    const headline = best ? { level: Math.min(best.it.impact > 10 ? best.it.impact - 10 : best.it.impact, 4), text: best.it.leadText || best.it.text, when: best.d.label, source: best.it.source }
       : { level: 0, text: unknownAll.length ? "No significant threat in the sources that answered" : "No significant threats in the next " + nDays + " days", when: null, source: null };
     return { headline, alerts, days, unknown: unknownAll };
   }

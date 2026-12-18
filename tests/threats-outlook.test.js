@@ -216,4 +216,27 @@ ok("RAIN AMOUNT: amounts that stop part way through a day give no amount for tha
     const p = card(grid(FRI, 24)); assert.strictEqual(p.pop, 80); assert.ok(!/Snow chance|Rain chance/.test(p.text)); assert.match(p.text, /^Snow · peak precipitation chance 80%/);
   });
 }
+/* ---------- what leads a day and the headline (Brad's option A, heads-up#76): the most consequential hazard, gusts a detail ---------- */
+{
+  const H = 3600e3, NOWD = Date.parse("2026-12-18T19:00:00Z"), WED = Date.parse("2026-12-23T05:00:00Z"); // Wed, Dec 23 00:00 EST
+  const day = (f) => { const rows = []; for (let i = 0; i < 24; i++) rows.push({ t: new Date(WED + i * H).toISOString(), wx: [{ type: "rain", coverage: "likely", cov: 3 }], snow: null, ice: null, qpf: null, ...f(i) }); return { rows, qpf: [], updated: new Date(NOWD).toISOString() }; };
+  const build = (g, extra = {}) => { const r = O.build({ ...base(), now: NOWD, grid: g, ...extra }); return { r, d: r.days.find((x) => x.date === "2026-12-23") }; };
+  ok("LEAD: a 94% rain day with feels-like 16°F and gusts to 30 leads with rain, then cold; gusts stay a detail; the headline says rain", () => {
+    const { r, d } = build(day((i) => ({ pop: i === 12 ? 94 : 70, gust: i === 15 ? 30 : 20, feels: i === 6 ? 16 : 25, heat: null })));
+    assert.deepStrictEqual(d.items.map((x) => x.key), ["precip", "cold", "wind"]);
+    assert.strictEqual(d.lead.key, "precip"); assert.match(d.lead.leadText, /^Rain likely · peak precipitation chance 94%$/);
+    assert.strictEqual(r.headline.text, "Rain likely · peak precipitation chance 94%"); assert.strictEqual(r.headline.level, 1);
+  });
+  ok("LEAD: a windy day (gusts to 45, rain chance 50%, no cold) leads with wind and the headline says gusts", () => {
+    const { r, d } = build(day((i) => ({ pop: i === 12 ? 50 : 30, gust: i === 15 ? 45 : 30, feels: 40, heat: null })));
+    assert.strictEqual(d.lead.key, "wind"); assert.strictEqual(d.lead.text, "Gusts to 45 mph");
+    assert.strictEqual(r.headline.text, "Gusts to 45 mph"); assert.strictEqual(r.headline.level, 2);
+  });
+  ok("LEAD: an NWS warning in force leads its day over a likelier hazard; an advisory only ranks by its level", () => {
+    const g = day((i) => ({ pop: 94, gust: 30, feels: 16, heat: null }));
+    const w = { event: "Wind Advisory", onset: "2026-12-23T10:00:00Z", ends: "2026-12-23T22:00:00Z" };
+    let { d } = build(g, { alerts: [w] }); assert.strictEqual(d.lead.key, "alert", "advisory (level 1) wins the tie on rank"); 
+    ({ d } = build(g, { alerts: [{ ...w, event: "Winter Storm Warning" }] })); assert.strictEqual(d.lead.key, "alert"); assert.strictEqual(d.lead.impact, 13);
+  });
+}
 console.log(n + " passed");
