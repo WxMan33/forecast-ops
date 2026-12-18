@@ -50,6 +50,16 @@ ok("DASHBOARD: NWS alerts at the venue are listed and placed on every local day 
   const gi = r.days[1].items.find((x) => x.key === "wind"); assert.ok(g >= 25 ? gi && gi.text === "Gusts to " + g + " mph" : !gi, JSON.stringify({ g, gi }));
 });
 
+ok("WINTER: several WSSI-P windows starting the same day give one winter line, the strongest (level, then chance)", () => {
+  const i = base(), w = (h, lv) => ({ start: "2026-11-25T" + h + ":00:00Z", end: "2026-11-26T" + h + ":00:00Z", levels: lv });
+  i.wssi = [w("06", { WWA: 40 }), w("12", { WWA: 30 }), w("18", { WWA: 45 }), w("09", { WWA: 40 })];
+  let r = O.build(i), ws = r.days[2].items.filter((x) => x.key === "winter");
+  assert.strictEqual(ws.length, 1, JSON.stringify(ws)); assert.strictEqual(ws[0].text, "Winter weather possible (45%)");
+  i.wssi = [w("06", { WWA: 90 }), w("12", { WWA: 80, MINOR: 35 })];
+  r = O.build(i); ws = r.days[2].items.filter((x) => x.key === "winter");
+  assert.strictEqual(ws.length, 1); assert.strictEqual(ws[0].text, "Winter storm impacts: 35% chance of Minor or worse");
+});
+
 ok("DASHBOARD: Day 4-8 15% area over the venue, WPC Day 2 rainfall, WSSI-P Moderate 40%, fire Critical, AirNow USG each land on their own day", () => {
   const i = base();
   i.spc48 = [{ day: 4, status: "areas", products: [{ prob: 15, geometry: box(V.lon, V.lat) }], validStart: "2026-11-26T12:00:00Z" }];

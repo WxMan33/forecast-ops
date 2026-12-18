@@ -65,7 +65,11 @@
     const dates = []; for (let i = 0; i < nDays; i++) dates.push(localDate(now + i * 864e5, tz));
     const days = dates.map((date, i) => ({ date, label: dayLabel(date, i, tz), items: [], unknown: [], limits: [] }));
     const at = (ms) => days.find((d) => d.date === localDate(ms, tz));
-    const put = (ms, item) => { const d = at(ms); if (d) d.items.push(item); };
+    /* one winter line per day: WSSI-P can have several windows starting the same day; keep the strongest (level, then chance) */
+    const put = (ms, item) => { const d = at(ms); if (!d) return;
+      if (item.key === "winter") { const i = d.items.findIndex((x) => x.key === "winter");
+        if (i >= 0) { const o = d.items[i]; if (item.level > o.level || (item.level === o.level && (item.pct || 0) > (o.pct || 0))) d.items[i] = item; return; } }
+      d.items.push(item); };
     const unknownOn = (ms, why) => { const d = at(ms); if (d && !d.unknown.includes(why)) d.unknown.push(why); };
     /* a known limit of a source (SPC can't say yet for Days 6-8): shown, but not a failure */
     const limitOn = (ms, why) => { const d = at(ms); if (d && !d.limits.includes(why)) d.limits.push(why); };
@@ -109,8 +113,8 @@
     // WPC WSSI-P (winter): the highest impact level with at least a 30% chance, per window
     if (inp.states.wssi === "ok") for (const w of inp.wssi || []) {
       let top = null; for (const L of WSSI_LEVELS) if ((w.levels[L] || 0) >= 30) top = L;
-      if (top && top !== "WWA") put(Date.parse(w.start) + 6 * 3600e3, { key: "winter", level: WSSI_LEVEL[top], text: "Winter storm impacts: " + w.levels[top] + "% chance of " + WSSI_NAME[top] + " or worse", source: "WPC WSSI-P", link: "winter" });
-      else if (top === "WWA") put(Date.parse(w.start) + 6 * 3600e3, { key: "winter", level: 0, text: "Winter weather possible (" + w.levels.WWA + "%)", source: "WPC WSSI-P", link: "winter" });
+      if (top && top !== "WWA") put(Date.parse(w.start) + 6 * 3600e3, { key: "winter", level: WSSI_LEVEL[top], text: "Winter storm impacts: " + w.levels[top] + "% chance of " + WSSI_NAME[top] + " or worse", pct: w.levels[top], source: "WPC WSSI-P", link: "winter" });
+      else if (top === "WWA") put(Date.parse(w.start) + 6 * 3600e3, { key: "winter", level: 0, text: "Winter weather possible (" + w.levels.WWA + "%)", pct: w.levels.WWA, source: "WPC WSSI-P", link: "winter" });
     } else if (inp.states.wssi === "failed") unknownOn(now, "WPC winter outlook not confirmed");
     // NHC: the venue inside a forecast cone, or inside a 7-day formation area
     for (const p of inp.nhc || []) if (inside(p.geometry)) {

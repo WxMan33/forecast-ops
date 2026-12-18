@@ -1264,7 +1264,7 @@
     const bad = Object.keys(data.state).filter((k) => data.state[k] && ["stale", "unavailable"].includes(data.state[k].kind) && SRC_NAME[k]);
     const names = bad.map((k) => SRC_NAME[k].replace(/\s*\(.*\)$/, "")), say = names.length > 2 ? names.slice(0, 2).join(", ") + " +" + (names.length - 2) + " more" : names.join(" and ");
     const when = isLive() ? (data.sources.alerts && data.sources.alerts.lastOk ? "Updated " + t(data.sources.alerts.lastOk) : data.loading ? "Loading official feeds…" : "Updated " + t(data.clock)) : isArchive() ? "Archived sample, replayed" : "Demo data (fictional)";
-    sum.innerHTML = (bad.length ? `<span class="tx-st-bad">⚠ ${esc(say)} not responding</span><span class="tx-st-sep"> · </span>` : "") + `<span class="tx-st-when">${esc(when)}</span>`;
+    sum.innerHTML = (bad.length ? `<span class="tx-st-bad">⚠ ${esc(say)} not responding</span>` : "") + `<span class="tx-st-when">${esc(when)}</span>`;
     $("txStatus").classList.toggle("bad", !!bad.length); sum.title = bad.length ? names.join(", ") + " not responding" : when;
     $("txStatusSrc").innerHTML = (isLive() ? `<p class="lg-note">Branch preview of official NWS and SPC feeds. Not for operational decisions.</p>` : "") + sources();
   }
@@ -1972,6 +1972,8 @@
   const ACC_ICON = { rain: "💧", snow: "❄", mix: "🌨", change: "🌨", ice: "🧊", thunder: "⚡", flood: "🌊", gust: "💨" };
   const accOf = (x) => x.key === "precip" ? PT_ACC[x.ptype] || "" : x.key === "severe" && x.level === 0 && !x.near ? "thunder" : ["hl-rain", "river"].includes(x.key) || (x.key === "rain" && x.level === 0) ? "flood" : x.key === "wind" && x.level === 0 ? "gust" : "";
   const accSpan = (text, acc, note) => acc ? `<span class="px-acc" data-acc="${acc}"><span class="px-acc-i" aria-hidden="true">${ACC_ICON[acc]}</span>${esc(text)}${note ? ` <span class="px-olnote">(${esc(note)})</span>` : ""}</span>` : esc(text) + (note ? ` <span class="px-olnote">(${esc(note)})</span>` : "");
+  /* "Not confirmed: NOAA river gauges", not "Not confirmed: NOAA river gauges not confirmed" (the outlook's reasons end with it) */
+  const unconf = (x) => String(x).replace(/\s+not confirmed$/i, "");
   function dayLead(d) {
     const it = d.items, ev = [], pop = it.find((x) => x.key === "precip"), tstm = it.find((x) => x.key === "severe" && !x.near && x.level === 0);
     if (pop) ev.push({ text: OL.precipLead(pop), acc: PT_ACC[pop.ptype] || "" });
@@ -1990,7 +1992,7 @@
     const firstEvidence = r.days.map((d) => ({ day: d, lead: dayLead(d) })).find(({ lead }) => lead.kind === "evidence" && lead.text);
     const hl = r.headline.level ? r.headline : { ...r.headline, text: firstEvidence ? firstEvidence.lead.text + " · " + firstEvidence.day.label : r.unknown.length ? "Outlook not fully confirmed" : "No alerts or outlook risks shown at this venue in the next 7 days" };
     let h = `<div class="px-olhead" data-ol-state="ok" style="--ol-c:${LEVEL_COLOR[hl.level]}"><div class="px-where">Next 7 days at ${esc(venue.name)}${venue.city ? " · " + esc(venue.city) : ""}</div>`
-      + `<div class="px-big">${hl.level ? esc(hl.text) : esc(hl.text)}</div><div class="px-sub">${hl.level ? esc(hl.when + " · " + hl.source + " · " + LEVEL_WORD[hl.level] + " concern") : r.unknown.length ? "Not confirmed: " + esc(r.unknown.join("; ")) : "From NWS, SPC, WPC, NHC and AirNow"}</div></div>`;
+      + `<div class="px-big">${hl.level ? esc(hl.text) : esc(hl.text)}</div><div class="px-sub">${hl.level ? esc(hl.when + " · " + hl.source + " · " + LEVEL_WORD[hl.level] + " concern") : r.unknown.length ? "Not confirmed: " + esc(r.unknown.map(unconf).join("; ")) : "From NWS, SPC, WPC, NHC and AirNow"}</div></div>`;
     if (r.alerts.length) h += `<div class="px-h"><span>NWS alerts at the venue</span><span>${r.alerts.length}</span></div>` + r.alerts.map((a) => `<div class="px-olalert" style="--ol-c:${LEVEL_COLOR[Math.max(a.level, 1)]}"><b>${esc(a.event)}</b><span>${esc(a.start > Date.now() ? "from " + t(new Date(a.start).toISOString(), true) + " " : "now ")}until ${esc(t(new Date(a.end).toISOString(), true))}</span></div>`).join("");
     h += suggHTML();
     h += `<div class="px-h"><span>Day by day</span><span>${esc(tzName(tz(), 7))}</span></div><div class="px-oldays">`;
@@ -2000,7 +2002,7 @@
       h += `<div class="px-olday" data-ol-day="${d.date}" style="--ol-c:${LEVEL_COLOR[top]}"><div class="px-olday-h"><b>${esc(d.label)}</b>${top ? `<span class="px-ollv">${LEVEL_WORD[top]}</span>` : ""}</div>`
         + (sig.length ? sig.map((x) => `<button type="button" class="px-olchip" data-ol-go="${esc(x.link || "")}" data-ol-key="${x.key}" style="--ol-c:${LEVEL_COLOR[x.level]}"><span aria-hidden="true">${OL_ICON[x.key] || "•"}</span> <span class="px-olchip-text">${esc(x.text)}</span> <small>${esc(x.source)}</small></button>`).join("") : (lead.text ? `<div class="${lead.kind === "quiet" ? "px-olquiet" : "px-oldlead"}" data-ol-lead>${lead.parts ? lead.parts.map((x) => accSpan(x.text, x.acc)).join(" · ") : esc(lead.text)}</div>` : ""))
         + (more.length ? `<div class="px-olinfo">${more.map((x) => accSpan(x.text, accOf(x), x.key === "precip" ? x.typeNote : null)).join(" · ")}</div>` : "")
-        + (d.unknown.length ? `<div class="px-olunk">Not confirmed: ${d.unknown.map(esc).join("; ")}</div>` : "") + (d.limits.length ? `<div class="px-olinfo">${d.limits.map(esc).join("; ")}</div>` : "") + `</div>`;
+        + (d.unknown.length ? `<div class="px-olunk">Not confirmed: ${d.unknown.map((x) => esc(unconf(x))).join("; ")}</div>` : "") + (d.limits.length ? `<div class="px-olinfo">${d.limits.map(esc).join("; ")}</div>` : "") + `</div>`;
     }
     h += `</div>`;
     const gi = vo.data.gridInfo;
