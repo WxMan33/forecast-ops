@@ -85,6 +85,9 @@ function stateUi(){const el=$('scProductState');if(!el)return;info=problem?null:
  $('scMap').setAttribute('aria-label','CONUS research '+P.productName(day,hazard)+' probability map');}
 
 /* ---------- map ---------- */
+// Band colors come from the page's shared ordered-risk palette by threshold, not from colors stored in the
+// prebuilt contour files, so one palette covers every hazard and case; the band shapes are unchanged.
+function bandFill(){const e=['step',['get','threshold'],G.BANDS[0][1]];for(const [t,c] of G.BANDS.slice(1))e.push(t,c);return e;}
 function palette(){const light=document.documentElement.dataset.theme!=='dark';return{land:light?'#f4f5f2':'#151a22',line:light?'#3d4450':'#c9d0da',county:light?'#8d949e':'#6c7583',water:light?'#e2ebf5':'#192b3b',text:light?'#172438':'#e7ecf3',outside:light?'#dde1e6':'#262d37',report:'#0b0f14',reportEdge:'#ffffff'};}
 async function createMap(view){const [states,lakes,cty,land]=await Promise.all([fetch('assets/severe-research/states.json').then(r=>r.json()),fetch('assets/severe-research/lakes.json').then(r=>r.json()),counties(),fetch(FEED+'assets/severe-conus-land.json').then(r=>r.ok?r.json():null).catch(()=>null)]);
  if(land&&Array.isArray(land.grid_on_land))setLand(land);
@@ -98,8 +101,10 @@ async function createMap(view){const [states,lakes,cty,land]=await Promise.all([
  map.addSource('sc-reports',{type:'geojson',data:none(),cluster:true,clusterRadius:26,clusterMaxZoom:6});
  if(cty)map.addSource('sc-counties',{type:'geojson',data:cty});
  // Layer order: neutral outside tint, probability fill, water, thin band outlines, counties, states, labels, footprint, reports, selection.
- map.addLayer({id:'sc-fill',type:'fill',source:'sc-fill',paint:{'fill-color':['get','color'],'fill-opacity':['case',['<',['get','threshold'],.02],.42,.66],'fill-antialias':false}});
+ map.addLayer({id:'sc-fill',type:'fill',source:'sc-fill',paint:{'fill-color':bandFill(),'fill-opacity':['case',['<',['get','threshold'],.02],.42,.66],'fill-antialias':false}});
  map.addLayer({id:'sc-lines',type:'line',source:'sc-lines',paint:{'line-color':'#1f2329','line-width':['case',['<',['get','threshold'],.02],.3,.55],'line-opacity':['case',['<',['get','threshold'],.02],.25,.45]}});
+ // Top band (60%+): a subtle light outline so the strongest red stays distinct on either basemap.
+ map.addLayer({id:'sc-top',type:'line',source:'sc-lines',filter:['>=',['get','threshold'],G.BANDS[G.BANDS.length-1][0]],paint:{'line-color':'#ffffff','line-width':1.4,'line-opacity':.85}});
  // Land-only: water, Canada/Mexico and inland lakes are plain background above the shading, contours and tint.
  map.addLayer({id:'sc-water',type:'fill',source:'sc-water',paint:{'fill-color':p.land,'fill-opacity':1}});
  // County lines: a light core over a faint dark edge, so they read on the dark basemap and on the gray low-probability bands.
@@ -331,7 +336,7 @@ function setMode(next,opts={}){if(next===mode&&!opts.force)return;const bridge=w
   if(bridge&&bridge.set&&map&&ready){const c=map.getCenter();bridge.set({center:[c.lng,c.lat],zoom:Math.min(map.getZoom(),8.5),coord:selected!==null?grid[selected]:null,hazard});}}
  try{history.replaceState(null,'',mode==='conus'?linkState():'#severe-daily');}catch(e){}}
 
-$('scLegend').innerHTML='<span class="sr-legend-band sr-legend-none"><i title="Below 0.1%: not colored"></i>&lt;0.1%</span>'+G.BANDS.map(([,color,label])=>'<span class="sr-legend-band"><i style="background:'+color+';opacity:.75"></i>'+label+'</span>').join('');
+$('scLegend').innerHTML='<span class="sr-legend-band sr-legend-none"><i title="Below 0.1%: not colored"></i>&lt;0.1%</span>'+G.BANDS.map(([,color,label],i,a)=>'<span class="sr-legend-band'+(i===a.length-1?' sr-legend-top':'')+'"><i style="background:'+color+';opacity:.75"></i>'+label+'</span>').join('');
 $('scLegend').insertAdjacentHTML('afterend','<div class="sc-keys" id="scKeys"><span class="sc-key"><i class="sc-k-rep"></i>Storm report (numbers: grouped reports)</span><span class="sc-key"><i class="sc-k-sel"></i>Selected point (dashed: 25-mile area)</span><span class="sc-key"><i class="sc-k-na"></i>Data unavailable</span></div>');
 host.querySelectorAll('[data-sc-view]').forEach(b=>b.addEventListener('click',()=>{host.open=true;setMode(b.dataset.scView);}));
 host.querySelectorAll('[data-sc-hazard]').forEach(b=>b.addEventListener('click',()=>{hazard=b.dataset.scHazard;syncButtons();refresh();}));

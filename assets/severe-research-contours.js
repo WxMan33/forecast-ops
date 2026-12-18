@@ -12,12 +12,14 @@
   else root.SevereResearchContours=factory(root.d3);
 })(typeof globalThis!=='undefined'?globalThis:this,function(d3){
   'use strict';
-  // The two lowest bands were near-white and gray. On the light basemap the 0.1% band had a
-  // contrast ratio of 1.00 (invisible); these cool grays stay distinct on both basemaps.
+  // Ordered risk theme: slate (low) -> amber -> orange -> red (highest). Lightness falls steadily
+  // from 3% to 60%+ so the order survives color-vision deficiency; the strongest red is only
+  // the top band, which the maps also outline. No purple or navy tiers sit above red.
+  // The cutoffs are unchanged; only the colors are product-controlled.
   const BANDS=[
-    [.001,'#cfd8de','0.1%'],[.01,'#a3adb5','1%'],[.02,'#35852a','2%'],
-    [.03,'#7bcb62','3%'],[.05,'#865035','5%'],[.10,'#f4d052','10%'],
-    [.15,'#ed3026','15%'],[.30,'#e332ef','30%'],[.45,'#853adb','45%'],[.60,'#244f83','60%+']
+    [.001,'#dde2e7','0.1%'],[.01,'#aab4be','1%'],[.02,'#5d7891','2%'],
+    [.03,'#fde58f','3%'],[.05,'#f9c440','5%'],[.10,'#f59331','10%'],
+    [.15,'#e9622a','15%'],[.30,'#d3302a','30%'],[.45,'#a8122a','45%'],[.60,'#6e0016','60%+']
   ];
   const valid=p=>typeof p==='number'&&Number.isFinite(p)&&p>=0&&p<=1;
   function band(p){let b=-1;if(valid(p))for(let i=0;i<BANDS.length;i++)if(p>=BANDS[i][0])b=i;return b;}
