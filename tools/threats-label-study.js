@@ -51,7 +51,7 @@ async function shoot(b, dev, sc, v) {
   await p.addInitScript(() => { try { localStorage.setItem("ops_theme", JSON.stringify("light")); } catch (e) { /* none */ } });
   p.on("pageerror", (e) => errs.push(e.message.slice(0, 200)));
   await p.route(/.*/, async (r) => { const url = r.request().url(), u = new URL(url);
-    if (u.host === host || u.protocol === "data:" || /basemaps|openfreemap|cartocdn|fonts\.g/.test(u.host)) return r.continue();
+    if (u.host === host || u.protocol === "data:" || /openfreemap|fonts\.g/.test(u.host)) return r.continue();
     if (/radar_base_reflectivity\/MapServer\/export/.test(url)) { try { return r.fulfill({ status: 200, headers: { "content-type": "image/png", ...CORS }, body: await radarTile(url) }); } catch (e) { return r.abort("failed"); } }
     const rec = REC_INDEX.responses[url];
     if (rec) return r.fulfill({ status: rec.status, headers: { "content-type": rec.type || "application/octet-stream", ...CORS }, body: fs.readFileSync(path.join(REC, "bodies", rec.k)) });

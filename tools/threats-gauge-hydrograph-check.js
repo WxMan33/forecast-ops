@@ -97,7 +97,7 @@ async function open(b, run) {
       if (m && m[2]) { asked.series.push(m[1]); return m[1] === "FAIL1" ? r.fulfill({ status: 503, headers: CORS, body: "unavailable" }) : json(stageflow(m[1])); }
       if (m) { asked.detail.push(m[1]); return m[1] === "DETF1" ? r.fulfill({ status: 500, headers: CORS, body: "error" }) : json(detail(m[1])); }
     }
-    if (u.host === host || u.protocol === "data:" || /basemaps|openfreemap|cartocdn|fonts\.g/.test(u.host)) return r.continue();
+    if (u.host === host || u.protocol === "data:" || /openfreemap|fonts\.g/.test(u.host)) return r.continue();
     return r.fulfill({ status: 404, headers: CORS, body: "not in this replay" }); });
   const qs = `lat=${V.lat}&lon=${V.lon}&name=${encodeURIComponent(V.name)}&view=active&layers=flood&gauges=all&radar=0` + (EXTRA_QS ? "&" + EXTRA_QS : "");
   let f = p;
