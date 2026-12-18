@@ -29,6 +29,8 @@ with sync_playwright() as p:
  errors=[]
  page.on('pageerror',lambda e:errors.append(str(e)))
  def route(r):
+  if '/contents/' not in r.request.url:   # the collector run check (Actions API): this synthetic token has no Actions: read
+   r.fulfill(status=403,content_type='application/json',body='{"message":"Resource not accessible by personal access token"}');return
   rel=r.request.url.split('/contents/')[1].split('?')[0]
   if r.request.method=='PUT':
    if not allow_write:
@@ -46,6 +48,15 @@ with sync_playwright() as p:
  assert page.locator('#tok').input_value()=='legacy-synthetic-token'
  page.locator('#tok').fill('synthetic-test-token')
  page.locator('#load').click()
+ # the run check says it is unavailable with this token, and never claims to notify anyone
+ page.wait_for_selector('#runAlert p')
+ rc=page.locator('#runAlert').inner_text()
+ assert 'Run check unavailable' in rc and 'cannot read workflow runs' in rc and 'nobody is notified' in rc, rc
+ assert 'Actions: read' not in rc and 'Checks: read' not in rc, rc   # no extra token scope is asked for
+ # editing the repository clears the banner (a check for the old repository never draws again); put it back after
+ page.locator('#repo').press('End'); page.locator('#repo').type('x')
+ assert page.locator('#runAlert').inner_text().strip()=='', 'banner kept after the repository changed'
+ page.locator('#repo').press('Backspace')
  # token persistence is opt-in: the default keeps it in page memory only
  assert page.evaluate('[localStorage.getItem("vf_tok"),sessionStorage.getItem("vf_tok")]')==[None,None]
  page.locator('#tokMode').select_option('session')

@@ -40,6 +40,7 @@ with sync_playwright() as p:
     page.on('pageerror', lambda e: errors.append(str(e)))
     writes = []
     def route(r):
+        if '/contents/' not in r.request.url: r.fulfill(status=403, content_type='application/json', body='{}'); return   # collector run check: no Actions: read
         rel = r.request.url.split('/contents/')[1].split('?')[0]
         if r.request.method != 'GET': writes.append(r.request.post_data_json); r.fulfill(status=403, body='read-only'); return
         r.fulfill(status=200 if rel in files else 404, content_type='application/json', body=json.dumps(files.get(rel, {})))
