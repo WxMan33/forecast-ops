@@ -1014,6 +1014,9 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 /* Event Manager cleanup: the site overview's venue time zone, the schedule's per-part daylight tags, the sun markers over
    the hourly charts, the official NWS forecast inside the summary, and the hourly key shown plainly */
 .event-planner .ev-zone { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.event-planner .ev-samplecta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+.event-planner .ev-samplecta[hidden] { display: none; }
+@media print { .event-planner .ev-samplecta { display: none; } }
 .event-planner .ev-zone .ev-zone-short { display: none; }
 @media (max-width: 600px) { .event-planner .ev-zone .ev-zone-long { display: none; } .event-planner .ev-zone .ev-zone-short { display: inline; } }
 .ev-schedule .ev-dl-tag { display: block; margin-top: 3px; font-size: 12.5px; font-style: normal; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
