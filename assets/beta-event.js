@@ -250,11 +250,15 @@
     dayTags = window.EventDaylight && window.EventDaylight.phaseTags ? window.EventDaylight.phaseTags(D, phases) : [];
     /* the parts need no forecast: each with its name, times and daylight tag at once (loading, pending or failed); the
        briefing replaces these cards with the same parts and their weather */
-    $("phases").innerHTML = phases.map((p, i) => `<div class="bx-phase pending" data-phase="${esc(p.key)}"><div><div class="nm">${esc(p.label)} <span class="tm">${esc(fmt.span(p.startMs, p.endMs, ev.tz))}</span>${dayTag(i)}</div></div></div>`).join("");
+    $("phases").innerHTML = phases.map((p, i) => `<div class="bx-phase pending" data-phase="${esc(p.key)}"><div>${partHead(p, i, ev.tz)}</div></div>`).join("");
   }
   /* shown on each part's row in "By part of the event" */
   let dayTags = [];
-  const dayTag = (i) => { const T = dayTags[i]; return T && T.length ? ` <em class="ev-dl-tag" data-daylight-tag="${esc(T.map((t) => t.kind).join(" "))}">${esc(T.map((t) => t.text).join(" · "))}</em>` : ""; };
+  /* a part's time range, each end kept whole so a time never wraps away from its AM/PM; the text is fmt.span's, unchanged */
+  const spanHtml = (a, b, tz) => esc(fmt.span(a, b, tz)).split(" – ").map((x) => `<span class="nw">${x}</span>`).join(" – ");
+  /* the part's name: the first child of .nm, so checks and the printout keep reading the label the same way */
+  const partHead = (p, i, tz) => `<div class="nm"><span class="lb">${esc(p.label)}</span> <span class="tm">${spanHtml(p.startMs, p.endMs, tz)}</span>${dayTag(i)}</div>`;
+  const dayTag = (i) => { const T = dayTags[i]; return T && T.length ? ` <em class="ev-dl-tag" data-daylight-tag="${esc(T.map((t) => t.kind).join(" "))}">${esc(T.map((t) => t.text).join(" · ")).replace(/\b(\d{1,2}(?::\d\d)? [AP]M)\b/g, '<span class="nw">$1</span>')}</em>` : ""; };
   /* the rain-timing state the briefing uses for slots shorter than an hour, so the support panel says the same thing */
   function rainLimitedOf(b) {
     const t = b && (b.concerns || []).map((c) => c.key === "rain" && c.timing).find(Boolean);
@@ -370,14 +374,14 @@
     $("phases").innerHTML = b.phases.map((p, i) => {
       const P = PS[i], past = p.cov.status === "past";
       const gap = G.missingHours.some((ms) => ms + H > p.startMs && ms < p.endMs); // a part with hours that have no guidance is not "no concern"
-      if (!past && !P.covered && gap) return `<div class="bx-phase pending" data-phase="${esc(p.key)}"><div><div class="nm">${esc(p.label)} <span class="tm">${esc(fmt.span(p.startMs, p.endMs, tz))}</span>${dayTag(i)}</div><div style="margin-top:3px;font-size:13.5px">${st("monitor", "Guidance incomplete")} <span class="bx-note">no forecast data for these hours (missing, not zero)</span></div></div></div>`;
-      if (!past && !P.covered) return `<div class="bx-phase pending"><div><div class="nm">${esc(p.label)} <span class="tm">${esc(fmt.span(p.startMs, p.endMs, tz))}</span>${dayTag(i)}</div><div style="margin-top:3px;font-size:13.5px">${st(null, "Pending")} <span class="bx-note">in range around ${esc(around(Math.max(now, p.startMs - R.lead)))}</span></div></div></div>`;
+      if (!past && !P.covered && gap) return `<div class="bx-phase pending" data-phase="${esc(p.key)}"><div>${partHead(p, i, tz)}<div class="ps">${st("monitor", "Guidance incomplete")} <span class="bx-note">no forecast data for these hours (missing, not zero)</span></div></div></div>`;
+      if (!past && !P.covered) return `<div class="bx-phase pending"><div>${partHead(p, i, tz)}<div class="ps">${st(null, "Pending")} <span class="bx-note">in range around ${esc(around(Math.max(now, p.startMs - R.lead)))}</span></div></div></div>`;
       const lvl = p.level, status = past ? st(null, "Done") : lvl ? st(S.LEVEL_TIER[lvl], `${S.HAZARDS[p.top].label}: ${S.LEVEL_WORD[lvl].toLowerCase()}`) : gap ? st("monitor", "Guidance incomplete") : st(null, "No concern found");
       const temp = P.temp ? (Math.round(P.temp.lo) === Math.round(P.temp.hi) ? `${Math.round(P.temp.hi)}°` : `${Math.round(P.temp.lo)}–${Math.round(P.temp.hi)}°`) : "No data";
       const L = P.lightning, lw = L.state === "limited" ? `${L.word} · limited guidance` : L.word;
       const lim = !past && PL && PL.sum && PL.sum.chips[p.label], chip = lim ? `<div class="ev-limchip" data-limchip>Your limits: ${esc(lim.join(", "))}</div>` : "";
-      return `<div class="bx-phase ${past ? "past" : ""}" data-phase="${esc(p.key)}"><div><div class="nm">${esc(p.label)} <span class="tm">${esc(fmt.span(p.startMs, p.endMs, tz))}</span>${dayTag(i)}</div><div style="margin-top:3px;font-size:13.5px">${status}</div></div><div class="tp">${temp}</div>
-        <div class="mt">${chip}<span>Peak hourly rain chance: <b data-peak>${esc(P.peakPop ? (U.pctNone(P.peakPop.v) ? "No rain expected" : U.pct(P.peakPop.v)) : "No data")}</b>${P.peakPop && !U.pctNone(P.peakPop.v) ? ` <span class="bx-note">${esc(BUI.hourWindow(P.peakPop.at, tz))}</span>` : ""}</span><span>Lightning potential: <b data-light>${esc(lw)}</b></span><span>Gusts to <b>${esc(P.gust ? mph(P.gust.v) : "No data")}</b></span></div></div>`;
+      return `<div class="bx-phase ${past ? "past" : ""}" data-phase="${esc(p.key)}"><div>${partHead(p, i, tz)}<div class="ps">${status}</div></div><div class="tp">${temp}</div>
+        <div class="mt">${chip}<span data-row="rain">Peak hourly rain chance: <span class="nw"><b data-peak>${esc(P.peakPop ? (U.pctNone(P.peakPop.v) ? "No rain expected" : U.pct(P.peakPop.v)) : "No data")}</b>${P.peakPop && !U.pctNone(P.peakPop.v) ? ` <span class="bx-note">${esc(BUI.hourWindow(P.peakPop.at, tz))}</span>` : ""}</span></span><span data-row="light">Lightning potential: <b data-light>${esc(lw)}</b></span><span data-row="gust">Gusts to <b>${esc(P.gust ? mph(P.gust.v) : "No data")}</b></span></div></div>`;
     }).join("");
     {
       $("nwsEv").innerHTML = thunderNote(nwsTh, lightAll, tz); }
