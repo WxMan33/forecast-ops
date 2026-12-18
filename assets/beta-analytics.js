@@ -72,7 +72,7 @@
     const el = root.document.createElement("div"); el.id = "bxPrivacy"; el.className = "bx-privacy";
     const draw = () => { el.innerHTML = optedOut()
       ? `<span>Usage analytics are off in this browser${privacyOff() ? " (your browser's privacy setting)" : ""}.</span>${privacyOff() ? "" : '<button type="button" class="bx-link" data-a="on">Turn on</button>'}`
-      : `<span>This beta counts which features are used (anonymous; never names, places, searches or event details) to decide what to build next.</span><button type="button" class="bx-link" data-a="off">Turn off</button>`;
+      : `<span>Forecast Ops counts which features are used (anonymous; never names, places, searches or event details) to decide what to build next.</span><button type="button" class="bx-link" data-a="off">Turn off</button>`;
       el.querySelectorAll("[data-a]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.a === "off") { track("analytics_opt_out"); flush(); set(LS, "fo_analytics_optout", "1"); queue = []; } else del(LS, "fo_analytics_optout"); draw(); })); };
     draw(); foot.after(el); // beside the footer, which pages redraw
   }

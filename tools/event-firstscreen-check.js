@@ -84,6 +84,26 @@ const serve = () => new Promise((ok) => { const s = http.createServer((req, res)
       if (dev === 'phone') await p.screenshot({ path: path.join(out, `phone-${c.name.replace(/ /g, '-')}.png`) });
       await ctx.close();
     }
+    /* first visit (no saved event, no link): the sample briefing says it is a sample and offers "+ Add your event" on the
+       first screen, which opens a blank Add event form; an event of the planner's own never shows that offer */
+    for (const [dev, opt] of DEV) for (const [q, sample] of [['', true], [E(wedding) + '&wx=dry&meta=a', false]]) {
+      const L = `${dev} ${sample ? 'first visit (sample)' : 'own event'}:`, ctx = await browser.newContext({ ...opt, timezoneId: 'America/New_York' }), p = await ctx.newPage(), errors = [];
+      p.on('pageerror', (e) => errors.push(e.message)); await p.clock.install({ time: new Date(C1) });
+      await p.addInitScript(() => { localStorage.setItem('beta_analytics_optout', '1'); });
+      const fx = fs.readFileSync(path.join(here, 'tests/fixtures', SLOTS), 'utf8');
+      await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.origin !== srv.base) return r.fulfill({ status: 200, body: '', contentType: 'text/plain' });
+        if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: fx + '\n' + fs.readFileSync(path.join(here, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
+      await p.goto(`${srv.base}/event-beta.html${q}`); await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 30000 }); await p.waitForTimeout(500);
+      const s = await p.evaluate(() => { const c = document.getElementById('sampleCta'), r = c.getBoundingClientRect(); return { tag: !document.getElementById('sampleTag').hidden, shown: !c.hidden && r.height > 0, onScreen: r.top >= 0 && r.bottom <= innerHeight, text: c.innerText.replace(/\s+/g, ' ').trim() }; });
+      if (!sample) check(!s.tag && !s.shown && !errors.length, `${L} no Sample tag and no "+ Add your event" offer on the planner's own event`);
+      else {
+        check(s.tag && s.shown && s.onScreen && /This is a sample event/.test(s.text) && /\+ Add your event/.test(s.text), `${L} the sample says so and offers "+ Add your event" on the first screen ("${s.text}")`);
+        await p.click('#addOwnBtn'); await p.waitForTimeout(400);
+        const f = await p.evaluate(() => { const t = document.getElementById('editTitle'), n = document.getElementById('fName'), d = t && t.closest('dialog'); return { title: t ? t.textContent : null, name: n ? n.value : null, open: d ? d.open : !!(t && t.offsetParent) }; });
+        check(f.open && f.title === 'Add event' && f.name === '' && !errors.length, `${L} "+ Add your event" opens a blank "${f.title}" form (name "${f.name}"), not the sample's settings; no page errors ${errors.join('; ')}`);
+      }
+      await ctx.close();
+    }
   } catch (e) { console.log('FAIL ' + (e.stack || e)); failed++; }
   await browser.close(); srv.s.close();
   console.log(failed ? `${failed} first-screen checks failed` : 'all first-screen checks passed'); process.exit(failed ? 1 : 0);
