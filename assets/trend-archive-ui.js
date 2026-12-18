@@ -44,6 +44,22 @@
         <p class="msg">Runs are confirmed by the source itself (Open-Meteo Single Runs API: the run requested and a response that starts at that run). Each source is compared only with its own earlier run, over identical local calendar days and hours with the same member coverage; precipitation as liquid-equivalent amounts; timing as the first and last hour with ≥0.01″, each rain round kept separate. A line needs at least three sources and two-thirds agreement. Wording: temperatures "slightly" 1–3°F, plain 3–6°F, "sharply" 6°F+; precipitation "slightly" 0.03–0.10″, plain 0.10–0.35″, "sharply" 0.35″+. These describe guidance changes, not forecast skill. No blend weights are involved.</p>
         ${snapshotsHtml()}</details>`;
     }
+    /* Calendar-day precipitation, newest run of each model, with the run st.lag h earlier for the same day */
+    const inch = (v) => `${Math.max(0, v).toFixed(2)}″`;
+    function totalsHtml() {
+      const T = TA.dayTotals(st.index, st.files, st.lag); if (!T.days.length && !T.rows.length) return "";
+      const cell = (c) => !c ? `<td class="msg">not in this run</td>` : c.v == null ? `<td class="msg">unavailable<br><small>${E(c.why || "")}</small></td>`
+        : `<td>${E(inch(c.v))}${c.prorated ? " (interval estimate)" : ""}${c.ref != null ? `<br><small>${st.lag} h earlier: ${E(inch(c.ref))}</small>` : ""}</td>`;
+      /* the run sits under the model name (the first column stays visible when the table pages its columns on a phone) */
+      const head = (r) => `<th scope="row">${E(name(r.id))}<br><small>${r.run ? `${E(cyc(r.run))} run${r.note ? ` · ${E(r.note.split(":")[0])}` : ""}` : "no run archived"}</small></th>`;
+      const body = T.rows.map((r) => `<tr>${head(r)}${T.days.map((d) => (r.run && !r.why ? cell(r.cells[d]) : `<td class="msg">—</td>`)).join("")}</tr>`).join("");
+      const notes = T.rows.filter((r) => r.note).map((r) => `${E(name(r.id))} ${E(r.note)}`), gone = T.rows.filter((r) => !r.run || r.why).map((r) => `${E(name(r.id))} (${E(r.why || "no data")})`);
+      return `<details class="archive-qpf"><summary>Precipitation by calendar day · each model's newest run</summary>
+        <div class="tablewrap"><table><thead><tr><th>Model and run</th>${T.days.map((d) => `<th>${E(dayLabel(d))}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>
+        ${gone.length ? `<p class="msg">Unavailable: ${gone.join("; ")}.</p>` : ""}
+        ${notes.length ? `<p class="msg">Newer runs not archived yet: ${notes.join("; ")}.</p>` : ""}
+        <p class="msg">Each total is the liquid-equivalent precipitation in the hours ending 1 AM through midnight local time: the same 24 hours for every model and run. A day a run does not fully cover is unavailable, not 0. Negative model amounts count as 0. Ensembles and NWS are not totalled here yet: their archived days were added up an hour early.</p></details>`;
+    }
     function snapshotsHtml() {
       const sn = (st.index.snapshots || []).slice(0, 2); if (!sn.length) return "";
       const [a, b] = sn, items = [];
@@ -69,7 +85,7 @@
         <label>Compare newest run with<select id="archiveLag" class="input">${LAGS.map(([h, l]) => `<option value="${h}" ${h === st.lag ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
         <p class="msg">Newest archived run ${nw ? E(cyc(nw)) : "—"} · archive updated ${E(new Date(st.index.generatedAt).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}. Each model compared with its own run ${st.lag} h earlier.</p>
         ${t.lines.length ? `<ul class="model-change-list">${linesHtml(t.lines)}</ul>` : `<p class="focus-empty">${t.perSource.length >= 3 ? "No consistent trend across models for these runs." : "Not enough archived runs to compare yet."}</p>`}
-        ${detailsHtml(t)}</div><h3 style="margin-top:14px">Updates saved in this browser</h3>`;
+        ${totalsHtml()}${detailsHtml(t)}</div><h3 style="margin-top:14px">Updates saved in this browser</h3>`;
     }
     function timingHtml(day) {
       if (st.status !== "ready") return "";
