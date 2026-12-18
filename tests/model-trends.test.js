@@ -49,4 +49,10 @@ for(const [date,hours] of [['2026-03-08',23],['2026-11-01',25]]){
 const fs=require('node:fs'),path=require('node:path');const j=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures','om-cincinnati-gfs-blend.json')));
 const offset=j.utc_offset_seconds||0;const real={tz:j.timezone||'UTC',times:j.hourly.time,ms:j.hourly.time.map(x=>Date.parse(x+'Z')-offset*1000),dtimes:j.daily.time,models:{gfs:{h:j.hourly,d:j.daily}}};
 const snap=T.capture(C,real,loc);ok(Object.keys(snap.models.gfs.rows).length>0,'real captured GFS response yields usable windows');
+/* daily qpf over the hours ending in the day: equals the timing total over the same (start, end] hours */
+for(const k of Object.keys(first.models.gfs.rows)){const r=first.models.gfs.rows[k];eq(r.qpfRule,'hour-ending','rows record the hour-ending rule');if(r.timing.total!=null)assert.ok(Math.abs(r.qpf-r.timing.total)<1e-9,`${k}: daily qpf equals the timing total over the same hours`);}
+for(const [k,r] of Object.entries(snap.models.gfs.rows))if(r.timing.total!=null)assert.ok(Math.abs(r.qpf-Math.max(0,r.timing.total))<1e-9,`real GFS ${k}: daily qpf ${r.qpf} equals the hour-ending timing total ${r.timing.total}`);
+const oldRule=structuredClone(next);delete oldRule.models.gfs.rows[day].qpfRule;delete first.models.gfs.rows[day].qpfRule;
+eq(T.compare(next,first).changes.map(x=>x.field),['hi'],'a row summed over the old hours is not compared with an hour-ending row');
+eq(T.compare(oldRule,first).changes.map(x=>x.field),['hi','qpf'],'two rows made the same way still compare');
 console.log(`${count} model-trend checks pass`);

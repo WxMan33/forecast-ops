@@ -276,7 +276,8 @@
     reduce(a, use, how) {
       if (!use.length || !stats.complete(a, use)) return null;
       const v = use.map((i) => a[i]);
-      return how === "max" ? Math.max(...v) : how === "min" ? Math.min(...v) : v.reduce((s, x) => s + x, 0);
+      /* sums are accumulations: a model's small negative hourly values (AIFS packing) count as 0, so a total is never below 0 */
+      return how === "max" ? Math.max(...v) : how === "min" ? Math.min(...v) : v.reduce((s, x) => s + Math.max(0, x), 0);
     },
     /* A source's value for a window. Ensembles: each member's own extreme or total first (taking the
        extreme of the hourly member mean would flatten highs and lows), then the mean of the members
@@ -515,11 +516,11 @@
       const rules = opts.rules || null, V = blend.VARS;
       const hz = {}; Object.keys(data.models).forEach((id) => { hz[id] = {}; ["temperature_2m", "precipitation"].forEach((hv) => { const i = blend.horizon(data.models[id], hv); hz[id][hv] = i == null ? null : i >= 0 ? data.ms[i] : -1; }); });
       const days = time.dayGroups(data.times).filter((d) => d.idx.length >= 12).map((d) => {
-        const own = (id, dv, hv) => blend.ownDaily(data.models[id], d, dv, dt, hv);
+        const own = (id, dv, hv) => (["precipitation_sum", "snowfall_sum"].includes(dv) ? null : blend.ownDaily(data.models[id], d, dv, dt, hv)), acc = blend.dayAcc(data, d);
         const dayRules=blend.periodRules(data,rules,d.idx);
-        const full = blend.aggregate(data, ws, d.idx, d.idx, { ...opts, own });
+        const full = blend.aggregate(data, ws, d.idx, acc, { ...opts, own });
         const cache = new Map();
-        const without = (id) => { if (!cache.has(id)) { const w2 = { ...ws }; delete w2[id]; cache.set(id, Object.keys(w2).length ? blend.aggregate(data, w2, d.idx, d.idx, { ...opts, own }) : null); } return cache.get(id); };
+        const without = (id) => { if (!cache.has(id)) { const w2 = { ...ws }; delete w2[id]; cache.set(id, Object.keys(w2).length ? blend.aggregate(data, w2, d.idx, acc, { ...opts, own }) : null); } return cache.get(id); };
         const vars = {};
         V.forEach((v) => {
           const parts = full.parts[v.key] || [], value = full[v.key] == null ? null : full[v.key];
@@ -530,18 +531,20 @@
           }).sort((a, b) => b.share - a.share);
           const have = new Set(parts.map((p) => p.id)), missing = [];
           Object.keys(req).filter((id) => blend.w(req, dayRules, id, v.hv) > 0 && !have.has(id)).forEach((id) => {
-            const md = data.models[id], of = d.idx.length;
+            /* precipitation counts the hours ending in the day (acc); a day without its last hour has no total */
+            const md = data.models[id], H = v.hv === "precipitation" ? acc : d.idx, of = d.idx.length;
             if (!md) { missing.push({ id, reason: "unavailable", detail: "no data returned this run" }); return; }
             if (!(blend.w(ws, dayRules, id, v.hv) > 0)) { missing.push({ id, reason: "excluded", detail: "not used for this variable" }); return; }
+            if (!H.length) { missing.push({ id, reason: "partial", detail: "the hours ending through midnight are not all in this load" }); return; }
             if (md.kind === "ens") {
-              const some = md.members.filter((mb) => mb.h[v.hv] && d.idx.some((i) => mb.h[v.hv][i] != null)).length;
+              const some = md.members.filter((mb) => mb.h[v.hv] && H.some((i) => mb.h[v.hv][i] != null)).length;
               const start = data.ms[d.idx[0]], end = hz[id][v.hv];
               missing.push(some ? { id, reason: "partial", detail: `no member covers the whole day (${some} of ${md.members.length} have some hours)` }
                 : end != null && end >= 0 && end < start ? { id, reason: "beyond-horizon", detail: "forecast ends before this day" } : { id, reason: "no-data", detail: "no values for this day" });
               return;
             }
             if (md.kind === "nws" && v.hv === "precipitation" && md.iv && md.iv.precipitation) { missing.push({ id, reason: "no-data", detail: "NWS precipitation intervals do not cover this day" }); return; }
-            const a = md.h && md.h[v.hv], k = a ? d.idx.filter((i) => a[i] != null).length : 0, end = hz[id][v.hv], start = data.ms[d.idx[0]];
+            const a = md.h && md.h[v.hv], k = a ? H.filter((i) => a[i] != null).length : 0, end = hz[id][v.hv], start = data.ms[d.idx[0]];
             missing.push(k ? { id, reason: "partial", detail: `${k} of ${of} hours`, hours: k, of }
               : end != null && end >= 0 && end < start ? { id, reason: "beyond-horizon", detail: "forecast ends before this day" } : { id, reason: "no-data", detail: "no values for this day" });
           });
@@ -563,12 +566,26 @@
       const horizons = Object.fromEntries(Object.entries(hz).map(([id, h]) => [id, { temperature: h.temperature_2m > 0 ? h.temperature_2m : null, precipitation: h.precipitation > 0 ? h.precipitation : null }]));
       return { days, horizons };
     },
+    /* Accumulation hours of a calendar day: each hourly amount covers the hour before its label, so the
+       day's total is the hours ending in (00:00, 24:00], i.e. labels 01:00 through the next day's 00:00.
+       Only for a whole day (first label 00:00, an hourly axis through the next midnight); otherwise []
+       and the day's totals are unavailable rather than a shorter sum. */
+    dayAcc(data, d) {
+      const ms = data.ms || data.times.map((t) => Date.parse(t + ":00Z")), I = d.idx, last = I[I.length - 1] + 1; // no ms: wall-clock labels
+      if (!ms || !I.length || time.hourOf(data.times[I[0]]) !== 0 || last >= ms.length || time.dayOf(data.times[last]) === d.k || time.hourOf(data.times[last]) !== 0) return [];
+      const acc = I.map((i) => i + 1);
+      return acc.every((j, n) => ms[j] - ms[I[n]] === 3600e3) ? acc : [];
+    },
     dailyRows(data, ws, opts = {}) {
       const dt = data.dtimes ? Object.assign(data.dtimes.slice(), { labels: data.labels, local: data.times }) : null;
+      /* provider daily sums add the labels 00:00-23:00 (an hour early), so totals always come from the hours */
+      const SUMS = ["precipitation_sum", "snowfall_sum"];
       return time.dayGroups(data.times).filter((d) => d.idx.length >= 12).map((d) => {
-        const own = (id, dv, hv) => blend.ownDaily(data.models[id], d, dv, dt, hv);
-        const r = blend.aggregate(data, ws, d.idx, d.idx, { ...opts, own });
-        return { k: d.k, win: time.windowKey(data.times, d.idx), hours: d.idx.length, ...r };
+        const own = (id, dv, hv) => (SUMS.includes(dv) ? null : blend.ownDaily(data.models[id], d, dv, dt, hv));
+        const acc = blend.dayAcc(data, d), r = blend.aggregate(data, ws, d.idx, acc, { ...opts, own });
+        /* accGap: the day's totals are unavailable because the guidance stops before its last hour (to midnight);
+           ends: the last hourly label it has (local wall clock), so pages can say "forecast ends 11 PM", never a blank */
+        return { k: d.k, win: time.windowKey(data.times, d.idx), hours: d.idx.length, ...r, accGap: acc.length ? null : { ends: data.times[d.idx[d.idx.length - 1]] } };
       });
     },
   };
