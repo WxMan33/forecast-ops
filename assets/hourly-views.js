@@ -7,7 +7,9 @@
   const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   /* the site's 5-point precipitation steps; a small but real chance reads <5%, never 0% */
   const pct = (x) => { if (!fin(x)) return "—"; const r = Math.round(x / 5) * 5; return r === 0 && x > 0 ? "<5%" : `${r}%`; };
-  const rainAmount = (x) => x > 0 && x < 0.01 ? "<0.01" : x === 0 ? "0" : x.toFixed(2);
+  /* never a negative amount or "-0.00": anything at or below zero is "0" */
+  const rainAmount = (x) => (!(x > 0) ? "0" : x < 0.01 ? "<0.01" : x.toFixed(2));
+  const amt0 = (x) => (fin(x) ? Math.max(0, x) : x), amtR = (r) => (Array.isArray(r) ? r.map(amt0) : r);
   const LIGHTNING_WORD = { normal: "Low", monitor: "Moderate", prepare: "Moderate", action: "High" };
   const day = (ms, tz) => new Date(ms).toLocaleDateString("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric" });
   const HZ_ICON = { lightning: "ϟ", wind: "≋", rain: "☂", snow: "❄", heat: "☀", cold: "❆" };
@@ -125,7 +127,7 @@
     const peak = (k) => okH.reduce((a, h) => (fin(h[k]) && h[k] > 0 && (!a || h[k] > a.v) ? { v: h[k], ms: h.ms } : a), null);
     const kinds = okH.map((h) => { if (!fin(h.qpf) || h.qpf < 0.005 || !fin(h.sn)) return null; const f = Math.min(1, Math.max(0, h.sn / (7 * h.qpf))); return f >= 0.8 ? "snow" : f <= 0.2 ? "rain" : "mix"; })
       .filter(Boolean).filter((k, i, a) => i === 0 || a[i - 1] !== k);
-    const totals = { hours: evH.length, gap: evH.length - idxs.length, spans: G && G.length > 1 ? G : null, custom, partial, qpf: T ? T.qpf : null, qpfR: T ? T.qpfR : null, sn: T ? T.sn : null, snR: T ? T.snR : null,
+    const totals = { hours: evH.length, gap: evH.length - idxs.length, spans: G && G.length > 1 ? G : null, custom, partial, qpf: T ? amt0(T.qpf) : null, qpfR: T ? amtR(T.qpfR) : null, sn: T ? amt0(T.sn) : null, snR: T ? amtR(T.snR) : null,
       peakQ: peak("qpf"), peakSn: peak("sn"), types: kinds };
     return { span, hrs, axis, cover, coverAt, hourStart, custom, con, rows, legend, note, detail, totals };
   }

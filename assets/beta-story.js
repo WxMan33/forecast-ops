@@ -8,6 +8,10 @@
   const H = 3600e3;
   const fin = (x) => typeof x === "number" && Number.isFinite(x);
   /* 5-point steps; a small but real chance (under 2.5%) reads "<5%", never 0% */
+  /* one rounding rule for every rain chance on the page, the grid and the printout: nearest 5%, a small nonzero chance
+     reads "<5%". precipShowsNone is true exactly when that display is "0%" or "<5%" (under 2.5%), so "No rain expected"
+     is never said next to a chance that displays as 5% */
+  const precipShowsNone = (x) => fin(x) && Math.round(x / 5) * 5 === 0;
   const formatPrecipPercent = (x) => { if (!fin(x)) return "—"; const r = Math.round(x / 5) * 5; return r === 0 && x > 0 ? "<5%" : `${r}%`; };
   /* lightning potential in plain words, from the Thunder page's own tiers (thresholds unchanged):
      LOW -> Low (not zero), MARGINAL and ELEVATED -> Moderate, HIGH -> High; no data -> Unavailable */
@@ -220,8 +224,13 @@
       const phasesHit = live.filter((p) => hits.some((h) => (custom ? C.event.holding([p], h.ms, kind).length > 0 : h.ms >= p.startMs && h.ms < p.endMs))).map((p) => p.label);
       const t = hazardTiming(ctx, k, span.s, custom ? span.e + H : span.e, thr, spans);
       const sh = custom && kind === "end" ? H : 0; // an hour-ending value's hour starts an hour before its label
+      /* one span everywhere (headline, lead line, What to plan for), inside the event's own times with half hours kept: a
+         concern already present in the first hour starts at setup (1:30 PM, not the 2 PM data hour) and none runs past
+         teardown (8:30 PM, not 9 PM) */
+      const from0 = hits.length ? hits[0].ms - sh : null, to0 = hits.length ? hits[hits.length - 1].ms + H - sh : null;
+      const from = from0 == null ? null : hits[0] === hours[0] || from0 < span.s ? span.s : from0, to = to0 == null ? null : Math.min(to0, all.endMs);
       return { key: k, label: hz.label, noun: hz.noun, level: overall[k], word: LEVEL_WORD[overall[k]], tier: LEVEL_TIER[overall[k]],
-        why: hz.why(worst[0].r), from: hits.length ? hits[0].ms - sh : null, to: hits.length ? hits[hits.length - 1].ms + H - sh : null, phases: phasesHit.length ? phasesHit : worst.map((p) => p.label),
+        why: hz.why(worst[0].r), from, to, phases: phasesHit.length ? phasesHit : worst.map((p) => p.label),
         timing: t, certainty: certainty(t) };
     });
     const coverage = rows.some((p) => p.cov.status === "beyond") ? "beyond" : rows.some((p) => p.cov.status === "partial") ? "partial" : rows.every((p) => p.cov.status === "past") ? "past" : "full";
@@ -405,7 +414,7 @@
   const icsText = (t) => String(t).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
   const hash = (t) => [...String(t)].reduce((h, c) => ((h << 5) - h + c.charCodeAt(0)) | 0, 0);
 
-  const api = { opCheck, nextModelUpdate, OP_LEAD, partWord, partPhrase, precipTimingIn, lightningWord, LIGHTNING_WORD, market, eventToParam, eventFromParam, CINCY_DMA, HRRR_BOX, signals, decision, formatPrecipPercent, pickSample, phaseRow, HAZARDS, LEVEL_WORD, LEVEL_TIER, AGREE_WORD, context, windowRow, hourly, precipTiming, disagreement, guidanceAge, nextUpdates, hazardTiming, certainty, eventBrief, planChanges, checkAgain, sampleEvent, SAMPLE_VENUE, readiness, reminder, listWords };
+  const api = { opCheck, nextModelUpdate, OP_LEAD, partWord, partPhrase, precipTimingIn, lightningWord, LIGHTNING_WORD, market, eventToParam, eventFromParam, CINCY_DMA, HRRR_BOX, signals, decision, formatPrecipPercent, precipShowsNone, pickSample, phaseRow, HAZARDS, LEVEL_WORD, LEVEL_TIER, AGREE_WORD, context, windowRow, hourly, precipTiming, disagreement, guidanceAge, nextUpdates, hazardTiming, certainty, eventBrief, planChanges, checkAgain, sampleEvent, SAMPLE_VENUE, readiness, reminder, listWords };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.BetaStory = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

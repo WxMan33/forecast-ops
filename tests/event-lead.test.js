@@ -71,11 +71,30 @@ check("what would change: a quiet event names the next update, a missing-guidanc
 });
 check("headline leads with the affected part and its local time; the verb follows the engine level", () => {
   const ev = { name: "Thanksgiving Day Race", tz }, B = (top) => ({ ...b, ev, top });
-  assert.equal(U.headline(B({ key: "rain", noun: "rain", level: 3, from: t0 + H, to: t0 + 7 * H, phases: ["Gates", "Event"] }), "x"), "Rain likely through the 9 AM race start.");
+  assert.equal(U.headline(B({ key: "rain", noun: "rain", level: 3, from: t0 + H, to: t0 + 7 * H, phases: ["Gates", "Event"] }), "x"), "Rain likely through the whole race.");
+  assert.equal(U.headline(B({ key: "rain", noun: "rain", level: 3, from: t0 + H, to: t0 + 5 * H, phases: ["Gates", "Event"] }), "x"), "Rain likely through the 9 AM race start.");
+  /* the owner's food tasting: cold from setup through teardown is "the whole event", and the coldest part is named */
+  const hours = Array.from({ length: 7 }, (_, i) => ({ ms: t0 + i * H, feel: 30 - i }));
+  assert.equal(U.headline({ ...B({ key: "cold", noun: "cold", level: 1, from: t0, to: t0 + 7 * H, phases: ["Setup", "Gates", "Event", "Teardown"] }), hours }, "x"), "Cold through the whole race; coldest at teardown (feels like 24°).");
+  assert.equal(U.headline({ ...B({ key: "cold", noun: "cold", level: 1, from: t0, to: t0 + 7 * H }), hours: hours.map((h) => ({ ...h, feel: 28 })) }, "x"), "Cold through the whole race (feels like 28°).");
   assert.equal(U.headline(B({ key: "rain", noun: "rain", level: 2, from: t0 + 4.5 * H, to: t0 + 6 * H, phases: ["Event"] }), "x"), "Plan for rain during the race, from 9:30 AM.");
   assert.equal(U.headline(B({ key: "wind", noun: "gusty wind", level: 1, from: t0, to: t0 + 2 * H, phases: ["Setup"] }), "x"), "Watch for gusty wind before the 9 AM race start.");
   assert.equal(U.headline({ ...B({ key: "rain", noun: "rain", level: 1, from: t0 + 6 * H, to: t0 + 7 * H }), ev: { name: "Riverfront Music Night", tz } }, "x"), "Watch for rain after the event, from 11 AM.");
   assert.equal(L.eventWord("Orlando City vs. visiting club"), "event"); assert.equal(L.eventWord("Thanksgiving Day Race"), "race");
+});
+check("only the event part: the whole-event cold headline names no part; a missing-guidance lead without a watch item prints no empty Watch for", () => {
+  const ev = { name: "FC Cincinnati evening match", tz }, only = [{ key: "event", label: "Event", startMs: t0, endMs: t0 + 7 * H, r: {}, levels: {} }];
+  const hours = Array.from({ length: 7 }, (_, i) => ({ ms: t0 + i * H, feel: 30 - i }));
+  const one = { ...b, phases: only, ev, hours, top: { key: "cold", noun: "cold", level: 1, from: t0, to: t0 + 7 * H } };
+  assert.equal(U.headline(one, "x"), "Cold through the whole match (coldest feels like 24°).");
+  assert.equal(U.headline({ ...one, hours: hours.map((h) => ({ ...h, temp: 90 + h.ms % 7, feel: null })), top: { ...one.top, key: "heat", noun: "heat" } }, "x").includes("during the event"), false);
+  /* with other parts the coldest part is still named */
+  assert.equal(U.headline({ ...one, phases }, "x"), "Cold through the whole match; coldest at teardown (feels like 24°).");
+  const G = { thin: false, partial: null, incomplete: "", missingHours: [], why: [] };
+  const none = L.leadHtml({ kind: "missing", phases: only.map((p) => ({ ...p, time: "" })), gaps: G, watch: null }, { tz, lat: 39, lon: -84 });
+  assert.doesNotMatch(none, /Watch for/); assert.match(none, /Treat it as unconfirmed until the guidance returns\./);
+  const some = L.leadHtml({ kind: "missing", phases: only.map((p) => ({ ...p, time: "" })), gaps: G, watch: "the gap filling in." }, { tz, lat: 39, lon: -84 });
+  assert.equal((some.match(/Watch for:/g) || []).length, 1); assert.match(some, /the gap filling in\./);
 });
 check("missing race hours: forecast guidance when every variable is missing, rain guidance for the rain row", () => {
   const bb = { ...b, ev: { name: "Thanksgiving Day Race" } };

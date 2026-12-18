@@ -19,7 +19,7 @@ for(const theme of ['dark','light'])for(const phone of [true,false]){
  if(phone)check(await p.evaluate(()=>[...document.querySelectorAll('#keys dd')].at(-1).getBoundingClientRect().bottom<=innerHeight),'decision and next check fit a smaller phone screen');
  check(errors.length===0,label+' no script errors '+errors.join('; '));
  check(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),label+' no horizontal page overflow');
- /* the hourly charts are details on demand: open "Details for meteorologists" as a planner would */
+ /* open "More details" as a planner would (sources, coverage and the dashboard are there; the hourly charts are on the page) */
  await p.locator('#secDetails > summary').click(); await p.waitForTimeout(250);
  check(await p.locator('#evCharts .evc-card').count()===4,label+' four separate variable charts');
  check(await p.locator('#hourlyTable').count()===0&&await p.locator('#secHourly > #evGrid, #secHourly #evGrid').count()===1&&await p.locator('#evGrid').isVisible(),label+' hourly data table sits directly under "Hour by hour" (no nested expander)');
@@ -90,7 +90,7 @@ for(const theme of ['dark','light'])for(const phone of [true,false]){
  await p.goto(base+'/event-beta.html');await p.waitForFunction(()=>document.body.dataset.loaded);
  await p.goto(base+'/event-beta.html?delta=1');await p.waitForFunction(()=>document.body.dataset.loaded);
  check(/Gusts now reach your 25 mph venue limit/.test(await p.locator('#briefUpdate').innerText()),'return visit explains the venue gust-limit crossing');
- /* before event day the OPE handoff sits in the check-in schedule group, under "Details for meteorologists" */
+ /* before event day the OPE handoff sits in the check-in schedule group, under "More details" */
  if(!(await p.locator('#opsHandoff').isVisible()))await p.evaluate(()=>{document.getElementById('secDetails').open=true});
  const details=p.locator('#opsHandoff details');await details.locator('summary').click();
  await p.locator('[data-ops-address]').fill('http://localhost:3000');await p.locator('[data-save-ops]').click();

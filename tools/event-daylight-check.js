@@ -42,6 +42,16 @@ async function open(browser, device, e, { fixture = false, clock = null } = {}) 
   await ctx.addInitScript((s) => { localStorage.setItem('beta_analytics_optout', '1'); localStorage.setItem('ops_theme', JSON.stringify('light')); localStorage.setItem('beta_events_v2', s); }, JSON.stringify([e]));
   await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.hostname !== '127.0.0.1') return r.fulfill({ status: 503, body: '' });
     if (fixture && u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: FIX + '\n' + fs.readFileSync(path.join(root, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
+  /* the charts' sunrise / sunset marks (owner direction, #76): no line through the plot; a small "☀↓ 5:17" under the hour
+     labels, on the labels' time scale (each hour label marks its own time: 5:16 PM is 16/60 of a column past the 5 PM
+     label), clear of the hour labels and inside the chart. want: that position from the first column on the chart */
+  await ctx.addInitScript(() => { window.__sun = (sel = '#evCharts .evc-sun') => [...document.querySelectorAll(sel)].map((g) => {
+    const svg = g.closest('svg'), card = g.closest('[data-variable]'), g0 = svg.querySelector('[data-hour]'), r0 = g0 && g0.querySelector('rect'), bw = r0 ? +r0.getAttribute('width') : 0;
+    const want = r0 ? +r0.getAttribute('x') + bw / 2 + ((+g.dataset.sunAt - +g0.dataset.hour) / 3600e3) * bw : null, tb = [...g.querySelectorAll('text')].map((t) => t.getBoundingClientRect()), sb = svg.getBoundingClientRect();
+    const hit = (a, c) => a.left < c.right && c.left < a.right && a.top < c.bottom && c.top < a.bottom, hours = [...svg.querySelectorAll('.evc-hour')].map((t) => t.getBoundingClientRect());
+    return { card: card && card.dataset.variable, kind: g.dataset.sun, at: +g.dataset.sunAt, x: +g.dataset.sunX, want, onScale: want != null && Math.abs(+g.dataset.sunX - want) < 0.6, label: g.dataset.label,
+      text: [...g.querySelectorAll('text')].map((t) => t.textContent).join(' '), lines: g.querySelectorAll('line').length, clear: tb.length > 0 && tb.every((a) => !hours.some((h) => hit(a, h))),
+      inside: tb.every((a) => a.left >= sb.left - 0.5 && a.right <= sb.right + 0.5 && a.top >= sb.top - 0.5 && a.bottom <= sb.bottom + 0.5), below: tb.every((a) => hours.every((h) => a.top >= h.top)) }; }); });
   const p = await ctx.newPage(); p.on('pageerror', (x) => errors.push(x.message)); if (clock) await p.clock.install({ time: new Date(clock) });
   return { ctx, p, errors };
 }
@@ -77,17 +87,15 @@ const row = (p) => p.evaluate(() => { const el = document.querySelector('#daylig
       await p.goto(`${base}/event-beta.html?ev=${RACE.id}#hourly`); await p.waitForFunction(() => document.body.dataset.loaded && document.querySelector('#evCharts .evc-card') && !document.getElementById('shareImage').disabled, null, { timeout: 30000 }); await p.waitForTimeout(800);
       /* over the charts: only the sunrise and sunset inside the hours shown (the race runs 5 AM to noon: the sunrise); the
          sunset stays in the daylight row of "By part of the event". Each chart marks the sunrise at its exact time, labelled
-         (no hover). The charts are under "Details for meteorologists", opened first. */
-      await p.evaluate(() => { document.getElementById('secDetails').open = true; }); await p.waitForTimeout(300);
+         (no hover). The charts are on the page (not under "More details"). */
+      await p.waitForTimeout(300);
       const h = await p.evaluate(() => { const el = document.querySelector('#hourlyDaylight [data-sun-marks]'), c = document.querySelector('#evCharts .evc-card'), r = el && el.getBoundingClientRect();
         const card = document.querySelector('#evCharts [data-variable=pop]'), m = card && card.querySelector('.evc-sun'), x = (ms) => { const g = card.querySelector(`[data-hour="${ms}"] rect`); return g ? +g.getAttribute('x') + +g.getAttribute('width') / 2 : null; };
-        const at = m ? +m.dataset.sunAt : null, h7 = at ? Math.floor(at / 3600e3) * 3600e3 : null, mx = m ? +m.querySelector('line').getAttribute('x1') : null, c7 = h7 ? card.querySelector(`[data-hour="${h7}"] rect`) : null;
         return { text: el ? el.textContent.replace(/\s+/g, ' ').trim() : '', above: !!el && r.bottom <= c.getBoundingClientRect().top + 1, fits: !!el && r.right <= innerWidth, open: document.getElementById('secDetails').open, top: r ? Math.round(r.top) : -1,
-          marks: [...document.querySelectorAll('#evCharts .evc-sun')].map((g) => g.dataset.sun), label: m ? m.querySelector('text').textContent : '', between: !!c7 && mx > +c7.getAttribute('x') && mx < +c7.getAttribute('x') + +c7.getAttribute('width'),
-          labelFits: !!m && (() => { const b = m.querySelector('text').getBoundingClientRect(), s = card.querySelector('svg').getBoundingClientRect(); return b.left >= s.left - 1 && b.right <= s.right + 1; })(),
+          marks: window.__sun(), label: m ? m.dataset.label : '', anyLine: document.querySelectorAll('#evCharts .evc-sun line, #evCharts [data-sun] line').length,
           row: (document.querySelector('#daylight .ev-daylight') || {}).textContent || '' }; });
-      check(h.text === 'Marked on the charts Sunrise 7:33 AM EST (in the 7 AM column, 7–8 AM)' && want === 'Sunrise 7:33 AM · Sunset 5:17 PM EST' && h.above && h.fits && h.open, `race, Hour by hour (phone): "${h.text}" just above the charts, on screen at ${h.top}px`);
-      check(h.marks.length >= 1 && h.marks.every((k) => k === 'rise') && /☀↑ Sunrise 7:33 AM/.test(h.label) && h.between && h.labelFits, `race, Hour by hour (phone): each chart marks the sunrise inside the 7 AM column (the hour 7–8 AM: the fixed parts label each column by the hour it starts), labelled "${h.label}" on screen; no sunset marker (${h.marks.join(', ')})`);
+      check(h.text === 'Marked on the charts Sunrise 7:33 AM EST (☀↑ just after the 7 AM label)' && want === 'Sunrise 7:33 AM · Sunset 5:17 PM EST' && h.above && h.fits && !h.open, `race, Hour by hour (phone): "${h.text}" just above the charts, with "More details" left closed (at ${h.top}px)`);
+      check(h.marks.length >= 1 && h.marks.every((m) => m.kind === 'rise' && m.text === '☀↑ 7:33') && h.marks.every((m) => m.lines === 0 && m.onScale && m.clear && m.inside && m.below) && /☀↑ Sunrise 7:33 AM/.test(h.label) && h.anyLine === 0, `race, Hour by hour (phone): no line through the charts; under the hour labels each chart shows "☀↑ 7:33" just after the 7 AM label (33/60 of a column), clear of the labels and inside the chart, labelled "${h.label}" for hover; no sunset mark (${JSON.stringify(h.marks[0])})`);
       check(/Sunset\s*5:17 PM/.test(h.row), 'race: the sunset outside the hourly charts stays in the daylight row by the parts of the event');
       /* each part daylight affects carries its own tag on its card in "By part of the event" (after its times), readable without hovering */
       const tg = await p.evaluate(() => [...document.querySelectorAll('#phases .ev-dl-tag')].map((e) => { const r = e.getBoundingClientRect(), nm = e.closest('.nm'), tm = nm.querySelector('.tm');
@@ -110,8 +118,8 @@ const row = (p) => p.evaluate(() => { const el = document.querySelector('#daylig
     /* 2. crosses sunset, full synthetic briefing: row, PDF page 1, TV PNG */
     /* 1c. the acceptance example, phone and desktop: sunrise and sunset in the site overview and in the daylight row by the parts of the event; teardown
        tagged with the sunset; in the hourly view the sunset belongs to the hour that contains 5:16 PM. Columns are labelled
-       by the hour they end, so that is the 6 PM column (5–6 PM), not 5 PM: the chart line falls inside the 6 PM column and
-       the data table marks the 6 PM column. The sunrise is outside the hours shown, so it is not marked there. */
+       by the hour they end, so the data table marks the 6 PM column (5–6 PM); the charts' small mark goes by the labels' time
+       scale, 16 minutes past the 5 PM label. The sunrise is outside the hours shown, so it is not marked there. */
     for (const [dev, device] of [['phone', PHONE], ['desktop', DESK]]) {
       const xs = expect(SUNDAY), { ctx, p, errors } = await open(browser, device, SUNDAY, { fixture: true, clock: '2026-12-12T15:00:00Z' });
       await p.goto(`${base}/event-beta.html?ev=${SUNDAY.id}#hourly`); await p.waitForFunction(() => document.body.dataset.loaded && document.querySelector('#evCharts .evc-card') && !document.getElementById('shareImage').disabled, null, { timeout: 30000 }); await p.waitForTimeout(800);
@@ -119,7 +127,7 @@ const row = (p) => p.evaluate(() => { const el = document.querySelector('#daylig
       /* choose the 6 PM hour in the data table: every chart moves to it (on a phone the charts show six hours at a time) */
       await p.evaluate((ms) => { document.getElementById('secDetails').open = true; document.querySelector(`#evGrid button[data-ms="${ms}"]`).click(); }, at('18', '00')); await p.waitForTimeout(400);
       const s = await p.evaluate(() => { const card = document.querySelector('#evCharts [data-variable=pop]'), col = (ms) => { const g = card.querySelector(`[data-hour="${ms}"] rect`); return g ? [+g.getAttribute('x'), +g.getAttribute('x') + +g.getAttribute('width')] : null; };
-        const m = [...document.querySelectorAll('#evCharts [data-variable=pop] .evc-sun')].map((g) => ({ kind: g.dataset.sun, at: +g.dataset.sunAt, x: +g.querySelector('line').getAttribute('x1'), label: g.querySelector('text').textContent }));
+        const m = window.__sun('#evCharts [data-variable=pop] .evc-sun');
         return { site: (document.getElementById('evSiteTime') || {}).innerText || '', row: (document.querySelector('#daylight .ev-daylight') || {}).textContent || '', note: (document.querySelector('#daylight [data-daylight-note]') || {}).textContent || '',
           tags: [...document.querySelectorAll('#phases .ev-dl-tag')].map((e) => `${e.closest('.nm').firstChild.textContent.trim()}: ${e.textContent}`),
           line: ((document.querySelector('#hourlyDaylight [data-sun-marks]') || {}).textContent || '').replace(/\s+/g, ' ').trim(), marks: m, cols: Object.fromEntries([...card.querySelectorAll('[data-hour]')].map((g) => [g.dataset.hour, col(+g.dataset.hour)])),
@@ -128,9 +136,9 @@ const row = (p) => p.evaluate(() => { const el = document.querySelector('#daylig
       check(xs.days[0].date === '2026-12-13' && DL.hm(Cc, xs.days[0].rise, NY) === '7:49 AM' && DL.hm(Cc, xs.days[0].set, NY) === '5:16 PM' && s.site === (dev === 'phone' ? 'Venue time: EST · Sunrise 7:49 AM · Sunset 5:16 PM' : 'Venue time: Eastern Standard Time (EST) · Sunrise 7:49 AM · Sunset 5:16 PM') && /7:49 AM/.test(s.row) && /5:16 PM/.test(s.row),
         `${dev} Sunday: the site overview keeps "${s.site}" (the sunrise is outside the hourly view) and the daylight row by the parts of the event has both`);
       check(s.note === 'Sunset during teardown (5:16 PM).' && JSON.stringify(s.tags) === JSON.stringify(['Teardown: Sunset 5:16 PM, then dark']), `${dev} Sunday: teardown carries the sunset with its exact time ("${s.note}"; ${s.tags.join('; ')})`);
-      check(s.marks.length === 1 && set && set.at === at('17', '16') && c6 && set.x > c6[0] && set.x < c6[1] && Math.abs(set.x - (c6[0] + (16 / 60) * (c6[1] - c6[0]))) < 1 && /Sunset 5:16 PM/.test(set.label),
-        `${dev} Sunday: the chart draws the sunset 16 minutes into the 6 PM column (the hour 5–6 PM), labelled "${set && set.label}"; no sunrise marker`);
-      check(s.line === 'Marked on the charts Sunset 5:16 PM EST (in the 6 PM column, 5–6 PM)', `${dev} Sunday: over the charts: "${s.line}"`);
+      check(s.marks.length === 1 && set && set.at === at('17', '16') && c6 && Math.abs(set.x - ((c6[0] + c6[1]) / 2 - (44 / 60) * (c6[1] - c6[0]))) < 0.6 && [set].every((m) => m.lines === 0 && m.onScale && m.clear && m.inside && m.below) && /Sunset 5:16 PM/.test(set.label),
+        `${dev} Sunday: no line through the chart; "${set && set.text}" sits 16 minutes past the 5 PM label (the slot columns are labelled by the hour they end, so 44 minutes before the 6 PM label), clear of the hour labels, labelled "${set && set.label}"; no sunrise mark`);
+      check(s.line === 'Marked on the charts Sunset 5:16 PM EST (☀↓ just after the 5 PM label)', `${dev} Sunday: over the charts: "${s.line}"`);
       check(s.table.length === 1 && s.table[0].ms === at('18', '00') && s.table[0].hour === '6 PM' && s.table[0].text === '☀↓ Sunset 5:16 PM', `${dev} Sunday: the data table marks only the 6 PM column (${JSON.stringify(s.table)})`);
       await p.screenshot({ path: path.join(out, `daylight-sunday-${dev}-hourly.png`) });
       check(!errors.length, `${dev} Sunday: no script errors ${errors.join('; ')}`); await ctx.close();
@@ -143,7 +151,7 @@ const row = (p) => p.evaluate(() => { const el = document.querySelector('#daylig
       const at = (h, m) => Date.parse(`2026-12-13T${h}:${m}:00-05:00`);
       await p.evaluate((ms) => { document.getElementById('secDetails').open = true; document.querySelector(`#evGrid button[data-ms="${ms}"]`).click(); }, at('17', '00')); await p.waitForTimeout(400);
       const s = await p.evaluate(() => { const card = document.querySelector('#evCharts [data-variable=pop]'), col = (ms) => { const g = card.querySelector(`[data-hour="${ms}"] rect`); return g ? [+g.getAttribute('x'), +g.getAttribute('x') + +g.getAttribute('width')] : null; };
-        const m = [...document.querySelectorAll('#evCharts .evc-sun')].map((g) => ({ card: g.closest('[data-variable]').dataset.variable, kind: g.dataset.sun, at: +g.dataset.sunAt, x: +g.querySelector('line').getAttribute('x1'), label: g.querySelector('text').textContent }));
+        const m = window.__sun();
         return { site: (document.getElementById('evSiteTime') || {}).innerText || '', row: (document.querySelector('#daylight .ev-daylight') || {}).textContent || '', note: (document.querySelector('#daylight [data-daylight-note]') || {}).textContent || '',
           tags: [...document.querySelectorAll('#phases .ev-dl-tag')].map((e) => `${e.closest('.nm').firstChild.textContent.trim()}: ${e.textContent}`),
           line: ((document.querySelector('#hourlyDaylight [data-sun-marks]') || {}).textContent || '').replace(/\s+/g, ' ').trim(), marks: m, cards: document.querySelectorAll('#evCharts [data-variable]').length,
@@ -157,9 +165,9 @@ const row = (p) => p.evaluate(() => { const el = document.querySelector('#daylig
       check(s.axis[s.axis.length - 1] === at('17', '00') && !s.axis.includes(at('18', '00')), `${dev} Sunday (fixed parts): the hourly columns end with 5 PM (the hour 5–6 PM); no 6 PM column`);
       check(/Sunrise 7:49 AM · Sunset 5:16 PM/.test(s.site) && /7:49 AM/.test(s.row) && /5:16 PM/.test(s.row) && s.note === 'Sunset during teardown (5:16 PM).' && JSON.stringify(s.tags) === JSON.stringify(['Teardown: Sunset 5:16 PM, then dark']),
         `${dev} Sunday (fixed parts): site "${s.site}", schedule note "${s.note}", ${s.tags.join('; ')}`);
-      check(s.marks.length === s.cards && s.marks.every((m) => m.kind === 'set' && m.at === at('17', '16') && /☀↓ Sunset 5:16 PM/.test(m.label)) && pop.length === 1 && c5 && Math.abs(pop[0].x - (c5[0] + (16 / 60) * (c5[1] - c5[0]))) < 1,
-        `${dev} Sunday (fixed parts): every chart (${s.marks.length} of ${s.cards}) draws the sunset 16 minutes into the 5 PM column (the hour 5–6 PM); no sunrise marker`);
-      check(s.line === 'Marked on the charts Sunset 5:16 PM EST (in the 5 PM column, 5–6 PM)', `${dev} Sunday (fixed parts): over the charts: "${s.line}"`);
+      check(s.marks.length === s.cards && s.marks.every((m) => m.kind === 'set' && m.at === at('17', '16') && /☀↓ Sunset 5:16 PM/.test(m.label) && /5:16/.test(m.text)) && s.marks.every((m) => m.lines === 0 && m.onScale && m.clear && m.inside && m.below) && pop.length === 1 && c5 && Math.abs(pop[0].x - ((c5[0] + c5[1]) / 2 + (16 / 60) * (c5[1] - c5[0]))) < 0.6,
+        `${dev} Sunday (fixed parts): every chart (${s.marks.length} of ${s.cards}) shows "${pop[0] && pop[0].text}" 16 minutes past the 5 PM label, the last column, clear of the hour labels and inside the chart; no line, no sunrise mark`);
+      check(s.line === 'Marked on the charts Sunset 5:16 PM EST (☀↓ just after the 5 PM label)', `${dev} Sunday (fixed parts): over the charts: "${s.line}"`);
       check(s.fit.line && s.fit.mark, `${dev} Sunday (fixed parts): the line over the charts and the table's sunset mark fit on screen, nothing clipped (${s.fit.info})`);
       if (dev === 'phone') { await p.setViewportSize({ width: 360, height: 740 }); await p.waitForTimeout(500);
         const f3 = await p.evaluate(() => (() => { const vw = document.documentElement.clientWidth, el = document.querySelector('#hourlyDaylight [data-sun-marks]'), mk = document.querySelector('#evGrid .hg-mark'), box = mk && mk.closest('.hg-scroll, [class*=scroll], .tablewrap') ;
@@ -170,23 +178,23 @@ const row = (p) => p.evaluate(() => { const el = document.querySelector('#daylig
       await p.screenshot({ path: path.join(out, `daylight-sunday-fixed-${dev}-hourly.png`) });
       check(!errors.length, `${dev} Sunday (fixed parts): no script errors ${errors.join('; ')}`); await ctx.close();
     }
-    /* 1e. a page edge (phone, six hours a page): the sunset in the last column of one page is drawn on that page, in that
-       column, and not on the next page */
+    /* 1e. a page edge (phone, six hours a page): the sunset 16 minutes past the last label of one page is marked on that
+       page, and not on the next page (it is before that page's first label) */
     { const { ctx, p, errors } = await open(browser, PHONE, EDGE, { fixture: true, clock: '2026-12-12T15:00:00Z' });
       await p.goto(`${base}/event-beta.html?ev=${EDGE.id}#hourly`); await p.waitForFunction(() => document.body.dataset.loaded && document.querySelector('#evCharts .evc-card') && !document.getElementById('shareImage').disabled, null, { timeout: 30000 }); await p.waitForTimeout(800);
       const at = (h, m) => Date.parse(`2026-12-13T${h}:${m}:00-05:00`);
-      await p.evaluate(() => { document.getElementById('secDetails').open = true; }); await p.waitForTimeout(300); // the charts are under "Details for meteorologists"
+      await p.waitForTimeout(300); // the charts are on the page
       while (await p.locator('#evCharts [data-move="-1"]').isEnabled()) { await p.locator('#evCharts [data-move="-1"]').click(); await p.waitForTimeout(150); }
       const page = () => p.evaluate(() => { const card = document.querySelector('#evCharts [data-variable=pop]'), hours = [...card.querySelectorAll('[data-hour]')].map((g) => +g.dataset.hour);
         const cols = Object.fromEntries([...card.querySelectorAll('[data-hour]')].map((g) => { const r = g.querySelector('rect'); return [g.dataset.hour, [+r.getAttribute('x'), +r.getAttribute('x') + +r.getAttribute('width')]]; }));
-        return { hours, cols, marks: [...document.querySelectorAll('#evCharts .evc-sun')].map((g) => ({ card: g.closest('[data-variable]').dataset.variable, at: +g.dataset.sunAt, x: +g.querySelector('line').getAttribute('x1') })), cards: document.querySelectorAll('#evCharts [data-variable]').length }; });
+        return { hours, cols, marks: window.__sun(), cards: document.querySelectorAll('#evCharts [data-variable]').length }; });
       const a = await page(); await p.locator('#evCharts [data-move="1"]').click(); await p.waitForTimeout(300); const b = await page();
       const c5 = a.cols[at('17', '00')], m5 = a.marks.find((m) => m.card === 'pop');
       check(a.hours.length === 6 && a.hours[0] === at('12', '00') && a.hours[5] === at('17', '00') && b.hours[0] === at('18', '00') && b.hours[5] === at('23', '00'),
         `page edge (phone): two pages of six hours, noon–5 PM then 6–11 PM (${a.hours.length} + ${b.hours.length})`);
-      check(a.marks.length === a.cards && a.marks.every((m) => m.at === at('17', '16')) && m5 && c5 && Math.abs(m5.x - (c5[0] + (16 / 60) * (c5[1] - c5[0]))) < 1,
-        `page edge (phone): the 5:16 PM sunset is drawn on the first page, 16 minutes into its last column (5 PM, the hour 5–6 PM), on every chart (${a.marks.length} of ${a.cards})`);
-      check(b.marks.length === 0, `page edge (phone): the next page (6–11 PM) draws no sunset (${b.marks.length} markers)`);
+      check(a.marks.length === a.cards && a.marks.every((m) => m.at === at('17', '16')) && a.marks.every((m) => m.lines === 0 && m.onScale && m.clear && m.inside && m.below) && m5 && c5 && Math.abs(m5.x - ((c5[0] + c5[1]) / 2 + (16 / 60) * (c5[1] - c5[0]))) < 0.6,
+        `page edge (phone): the 5:16 PM sunset mark ("${m5 && m5.text}") is on the first page, 16 minutes past its last label (5 PM), on every chart (${a.marks.length} of ${a.cards}), clear and inside`);
+      check(b.marks.length === 0, `page edge (phone): the next page (6–11 PM) has no sunset mark: 5:16 PM is before its first label (${b.marks.length} marks)`);
       check(!errors.length, `page edge (phone): no script errors ${errors.join('; ')}`); await ctx.close();
     }
     { const xd = expect(DUSK), DLline = DL.lineText(xd), { ctx, p, errors } = await open(browser, DESK, DUSK, { fixture: true });

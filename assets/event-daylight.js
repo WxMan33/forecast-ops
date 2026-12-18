@@ -120,14 +120,16 @@
       if (col == null) return null;
       const from = col - o, to = from + H, a = short(from), b = short(to), same = a.slice(-2) === b.slice(-2);
       return { kind: m.kind, ms: m.ms, col, from, to, zone: D.abbr(m.ms), colText: short(col), range: `${same ? a.slice(0, -3) : a}–${b}`,
-        label: `${m.kind === "rise" ? "Sunrise" : "Sunset"} ${dated ? `${dayLabel(D.ymd(m.ms))} ` : ""}${D.hm(m.ms)}` };
+        label: `${m.kind === "rise" ? "Sunrise" : "Sunset"} ${dated ? `${dayLabel(D.ymd(m.ms))} ` : ""}${D.hm(m.ms)}`,
+        /* for the small mark under the charts' hour labels: "5:17", and the label it follows ("5 PM"; "at" on the hour) */
+        time: D.hm(m.ms).replace(/ ?[AP]M$/, ""), tick: D.hm(m.ms).replace(/:\d\d/, ""), onTick: /:00/.test(D.hm(m.ms)) };
     }).filter(Boolean);
   }
   /* the line over the hourly charts: only the transitions inside the hours shown (the rest stay in the schedule's
-     daylight row) */
+     daylight row), with where the small mark sits on the charts' time axis */
   function marksHtml(M) {
     if (!M || !M.length) return "";
-    return `<p class="ev-dl-line ev-dl-marks" data-sun-marks="${M.length}"><span class="ev-dl-kick">Marked on the charts</span> ${M.map((m) => `<span class="ev-dl-seg" data-sun="${m.kind}"><b>${esc(m.label)}</b> <span class="ev-dl-zone">${esc(m.zone)}</span> <span class="ev-dl-col">(in the ${esc(m.colText)} column, ${esc(m.range)})</span></span>`).join(" · ")}</p>`;
+    return `<p class="ev-dl-line ev-dl-marks" data-sun-marks="${M.length}"><span class="ev-dl-kick">Marked on the charts</span> ${M.map((m) => `<span class="ev-dl-seg" data-sun="${m.kind}"><b>${esc(m.label)}</b> <span class="ev-dl-zone">${esc(m.zone)}</span> <span class="ev-dl-col">(${m.kind === "rise" ? "☀↑" : "☀↓"} ${m.onTick ? "at" : "just after"} the ${esc(m.tick)} label)</span></span>`).join(" · ")}</p>`;
   }
   const API = { compute, rowHtml, printLine, lineText, lineHtml, phaseTags, sunMarks, marksHtml, sunOn, hm, dayLabel, MAX_DAYS };
   if (typeof module !== "undefined" && module.exports) module.exports = API;

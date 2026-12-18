@@ -23,7 +23,7 @@
   const st = (tier, text, extra = "") => `<span class="bx-st${tier ? "" : " quiet"}" style="--tier:var(--${tier || "nodata"})"${extra}>${esc(text)}</span>`;
   const deg = (x) => (fin(x) ? `${Math.round(x)}°` : "—");
   const inch = (x) => (fin(x) ? `${x < 0.005 ? "0" : x.toFixed(2)}″` : "—");
-  const pct = S.formatPrecipPercent;
+  const pct = S.formatPrecipPercent, pctNone = S.precipShowsNone;
   const mph = (x) => (fin(x) ? `${Math.round(x)} mph` : "—");
 
   /* ---------- the selected time: one value, many views ---------- */
@@ -428,5 +428,5 @@
     host.innerHTML = `<div class="bx-mapoff" role="note"><b>HRRR map available for Cincinnati Tri-State only</b><span>The regional map is in development and covers the Cincinnati Tri-State. ${esc(place.name.split(",")[0])} is outside it; the timeline, signals and briefing below are complete for this location.</span><span class="bx-dev">In development</span></div>`;
   }
 
-  root.BetaUI = { NAMES, fmt, vt, st, deg, inch, pct, mph, fin, timeBus, header, load, outlook, assemble, recover, rateLimited, RETRY, alerts, timeline, mapPanel, eventSpan, mapUnavailable, placePicker, blendLine, nwsBlock, recipeFor, track };
+  root.BetaUI = { NAMES, fmt, vt, st, deg, inch, pct, pctNone, mph, fin, timeBus, header, load, outlook, assemble, recover, rateLimited, RETRY, alerts, timeline, mapPanel, eventSpan, mapUnavailable, placePicker, blendLine, nwsBlock, recipeFor, track };
 })(typeof globalThis !== "undefined" ? globalThis : this);
