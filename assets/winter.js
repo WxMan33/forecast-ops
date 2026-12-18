@@ -56,7 +56,9 @@
     }
     data = res;
     O.dataStatus([...res.problems, ...(det ? det.problems.map((x) => `Profiles · ${x}`) : ["Profiles: deterministic models unavailable"]), ...(nwsW && nwsW.ok ? [] : [`NWS: ${nwsW ? nwsW.reason : "unavailable"}`])]);
-    $("runMsg").textContent = Object.keys(res.ens).map((id) => `${NAMES[id]} ${res.ens[id].snowfall.length}`).join(", ") + " members" + (res.problems.length ? ` · ${res.problems.join(" · ")}` : "") + ` · times in ${O.tzShort(data.tz)}`;
+    /* Source names may already say "(5 members)"; show each once with its loaded count, reasons behind Details. */
+    const loaded = Object.keys(res.ens).map((id) => `${String(NAMES[id]).replace(/\s*\(\d+ members\)$/, "")} (${res.ens[id].snowfall.length} members)`);
+    $("runMsg").innerHTML = O.esc(`Loaded ${loaded.join(", ")}`) + (res.problems.length ? ` · ${res.problems.length} unavailable or incomplete` : "") + ` · times in ${O.esc(O.tzShort(data.tz))}` + O.msgDetails(res.problems);
     fresh = true;
     render();
   }

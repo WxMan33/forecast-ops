@@ -75,8 +75,11 @@
       if (!O.hasData(md.series.srh1)) thin.push(NAMES[id]);
     });
     O.dataStatus([...res.problems, ...thin.map((n) => `${n}: no upper-air winds, so no shear, SRH, STP or SCP from it`)]);
-    $("runMsg").textContent = `${Object.keys(data.models).length} models loaded` + (thin.length ? ` · no upper-air winds: ${thin.join(", ")}` : "") +
-      (res.problems.length ? ` · ${res.problems.join(" · ")}` : "") + ` · times in ${O.tzShort(data.tz)}`;
+    /* Summary first; the per-model reasons sit behind Details so the box stays short. */
+    const notes = [...thin.map((n) => `${n}: no upper-air winds`), ...res.problems];
+    const nLoaded = Object.keys(data.models).length;
+    $("runMsg").innerHTML = `${nLoaded} ${nLoaded === 1 ? "model" : "models"} loaded` + (thin.length ? ` · ${thin.length} without upper-air winds` : "") +
+      (res.problems.length ? ` · ${res.problems.length} unavailable or incomplete` : "") + ` · times in ${O.esc(O.tzShort(data.tz))}` + O.msgDetails(notes);
     $("hHour").max = data.times.length - 1;
     $("hHour").value = peakIndex();
     fresh = true;
