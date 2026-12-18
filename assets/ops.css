@@ -814,6 +814,13 @@ body.embed .mapstage .maplibregl-ctrl-bottom-right { bottom: 4px; }
 @media print{.table-pager{display:none}}
 
 .strip-scroll{overflow:visible;max-width:100%}.strip{min-width:0}.strip-row>[hidden]{display:none!important}
+/* The shared 48-hour layout (Severe environment, Winter precipitation type): 4 px at the right edge so the selected
+   hour's outline and ring (3 px past its cell) are not cut off, hour labels centred on their hour, a little air under
+   the time headers, and the pager the same 10 px from the headers as the legend is from the grid. Day names stay on
+   the first column of their day. */
+.strip.dense{padding-right:4px}
+.strip.dense .strip-lab:not(.day){display:flex;justify-content:center;height:18px}
+.table-pager:has(+ .strip-scroll .strip.dense){margin-bottom:10px}
 
 /* ---------- start of shift: core-tool tiles, quieter links, Severe views (site revamp) ---------- */
 .home-start { display: grid; gap: 8px; }
