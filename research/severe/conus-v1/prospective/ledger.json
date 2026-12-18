@@ -395,5 +395,23 @@
     }
    }
   }
+ },
+ {
+  "issue_date": "2026-12-18",
+  "status": "on_time",
+  "generated_at": "2026-12-18T15:17:18.063364+00:00",
+  "lagged_candidates": "ok",
+  "lagged_detail": {
+   "runs": {
+    "12z": {
+     "latest_listed": "2026-12-18T13:45:05.000Z",
+     "listed_before_cutoff": true
+    },
+    "06z": {
+     "latest_listed": "2026-12-18T07:45:14.000Z",
+     "listed_before_cutoff": true
+    }
+   }
+  }
  }
 ]
