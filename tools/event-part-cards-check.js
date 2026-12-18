@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /* Offline check of the "By part of the event" cards (Brad's review, #76 7829656497): on the real event page with synthetic
-   weather (repo fixtures), at 1280, 900, 390 and 320 px:
+   weather (repo fixtures), at 1280, 900, 800, 390 and 320 px:
    - the cards in one row keep their rows on shared lines: name and temperature, time range, status, rain chance,
      lightning and gusts start at the same height in every card, whether or not a card has a daylight note;
    - each end of a time range stays whole ("12:15 PM" never wraps away from its PM), in the range and in the daylight note;
-   - nothing in the cards is cut off and the section never scrolls sideways; under 360 px one part per row;
+   - nothing in the cards is cut off, and the page (header included) never scrolls sideways; under 360 px one part per row;
    - meaning is unchanged: the missing-lightning case still says "Unavailable", an active concern still names its level.
    Cases: four parts with sunset in teardown (quiet), an active rain concern with sunset in the event, long ranges with
    odd minutes and a teardown past midnight, and slots with lightning guidance missing.
@@ -27,7 +27,7 @@ const CASES = [
   { key: 'long-ranges', fix: 'event-winter-data', stored: ev('pc_long', 'Synthetic late festival', { setup: `${t1}T12:15`, gates: `${t1}T13:45`, start: `${t1}T14:30`, end: `${t1}T22:45`, teardown: `${t2}T01:15` }), q: '&wx=allrain', parts: 4, tagIn: ['event', 'teardown'] },
   { key: 'missing-lightning', fix: 'event-slots-data', clock: '2026-11-25T14:00:00Z', link: { n: 'Garden wedding', v: PARK, z: NY, g: 25, t: { start: '2026-11-26T13:00', end: '2026-11-26T22:00' }, s: [['Vendor setup', '2026-11-26T13:00', '2026-11-26T15:00'], ['Outdoor ceremony', '2026-11-26T16:00', '2026-11-26T16:30', { m: 1 }], ['Reception', '2026-11-26T17:00', '2026-11-26T22:00']] }, q: '&wx=ceremony&meta=a&nolight', parts: 3, nolight: true },
 ];
-const DEVICES = { desktop: { viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 }, tablet: { viewport: { width: 900, height: 900 }, deviceScaleFactor: 1 },
+const DEVICES = { desktop: { viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 }, tablet: { viewport: { width: 900, height: 900 }, deviceScaleFactor: 1 }, small: { viewport: { width: 800, height: 900 }, deviceScaleFactor: 1 },
   phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, narrow: { viewport: { width: 320, height: 700 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } };
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r)); const base = `http://127.0.0.1:${server.address().port}/`;
@@ -56,7 +56,8 @@ const DEVICES = { desktop: { viewport: { width: 1280, height: 900 }, deviceScale
           split: [...c.querySelectorAll('.nw')].filter((x) => lines(x) > 1).map((x) => x.textContent),
           clipped: [...c.querySelectorAll('*')].filter((x) => { const s = getComputedStyle(x); return s.textOverflow === 'ellipsis' || (s.overflowX !== 'visible' && x.scrollWidth > x.clientWidth + 1); }).map((x) => x.className),
           outside: [...c.querySelectorAll('*')].filter((x) => { const b = x.getBoundingClientRect(); return b.width > 0 && (b.right > r.right + 0.5 || b.left < r.left - 0.5); }).map((x) => x.className || x.tagName) }; });
-      return { cards, secScroll: sec.scrollWidth > sec.clientWidth + 1, cardsInside: cards.every((c) => c.left >= 0 && c.right <= W + 0.5) }; }) : null;
+      const wide = [...document.querySelectorAll('body *')].filter((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.right > W + 0.5 && getComputedStyle(e).position !== 'fixed'; }).slice(0, 4).map((e) => (e.id ? '#' + e.id : '') + '.' + [...e.classList].join('.'));
+      return { cards, secScroll: sec.scrollWidth > sec.clientWidth + 1, cardsInside: cards.every((c) => c.left >= 0 && c.right <= W + 0.5), pageScroll: document.documentElement.scrollWidth - W, wide }; }) : null;
     await p.locator('#secTimeline').screenshot({ path: `${out}/${c.key}-${dev}.png` }).catch(() => {});
     if (!m) { check(false, `${L} the parts loaded with their weather`); await ctx.close(); continue; }
     check(m.cards.length === c.parts && !errors.length, `${L} ${m.cards.length} parts (${m.cards.map((x) => x.label).join(', ')}), no script errors${errors.length ? ' — ' + errors.join('; ') : ''}`);
@@ -68,6 +69,8 @@ const DEVICES = { desktop: { viewport: { width: 1280, height: 900 }, deviceScale
     const split = m.cards.flatMap((x) => x.split), clipped = m.cards.flatMap((x) => x.clipped), outside = m.cards.flatMap((x) => x.outside);
     check(!split.length, `${L} every time stays whole with its AM/PM${split.length ? ' — split: ' + split.join(' | ') : ''}`);
     check(!clipped.length && !outside.length && !m.secScroll && m.cardsInside, `${L} nothing cut off, no sideways scroll${clipped.length || outside.length ? ' — ' + [...clipped, ...outside].join(', ') : ''}`);
+    /* the whole page, header included, never scrolls sideways (the header's Meteorologist view button once did, at 761–830 px) */
+    check(m.pageScroll <= 0 && !m.wide.length, `${L} the page does not scroll sideways (${m.pageScroll > 0 ? `${m.pageScroll} px too wide: ${m.wide.join(', ')}` : 'fits'})`);
     if (dev === 'narrow') check(rows.length === m.cards.length, `${L} one part per row (${rows.length} rows)`);
     if (c.nolight) check(m.cards.every((x) => x.light === 'Unavailable'), `${L} lightning still reads "Unavailable" (${m.cards.map((x) => x.light).join(', ')})`);
     if (c.concern) check(m.cards.some((x) => !x.quiet && /: (watch|plan for it|likely)/i.test(x.status)), `${L} the active concern is named on its parts (${m.cards.map((x) => x.status.trim()).join(' · ')})`);
