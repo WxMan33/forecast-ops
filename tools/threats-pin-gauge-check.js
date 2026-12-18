@@ -50,7 +50,15 @@ const underPin = (p) => p.evaluate(() => {
     const e = document.elementFromPoint(x, y); if (e && pin.contains(e) && all.every(([a, b]) => Math.hypot(a - x, b - y) > 14)) empty = [Math.round(x), Math.round(y)]; } }
   return { onPin, empty, pinBox: pin && (({ left, top, right, bottom }) => ({ left: Math.round(left), top: Math.round(top), right: Math.round(right), bottom: Math.round(bottom) }))(pin.getBoundingClientRect()) };
 });
-const state = (p) => p.evaluate(() => { const T = window.__threats, b = document.getElementById("txPanelBody"); return { scope: T.S.scope, sel: T.S.sel, point: !!T.S.point, title: ((b && b.querySelector(".px-title")) || {}).textContent || "" }; });
+const state = (p) => p.evaluate(() => { const T = window.__threats, b = document.getElementById("txPanelBody"); return { scope: T.S.scope, sel: T.S.sel, point: !!T.S.point, hits: T.S.pointHits || null, title: ((b && b.querySelector(".px-title")) || {}).textContent || "" }; });
+/* the dots a tap at this gauge's point hits, with the app's own padding (threats.js dotsAt: 6 px, 12 px on a phone). Gauges a few
+   pixels apart (STIF1 and SJDF1 on the Steinhatchee, 6 px at this zoom) are one tap: the app lists them ("Under your click"). */
+const hitIds = (p, vp, id) => p.evaluate(([vp, id]) => {
+  const m = window.__threats.map, f = m.queryRenderedFeatures({ layers: ["gauge"] }).find((x) => x.properties.id === id); if (!f) return [];
+  const q = m.project(f.geometry.coordinates), r = vp === "phone" ? 12 : 6;
+  const layers = ["pirep-turb", "pirep-ice", "lsr", "gauge", "inc-pt", "aqmon", "apt", "tpts"].filter((l) => m.getLayer(l));
+  return [...new Set(m.queryRenderedFeatures([[q.x - r, q.y - r], [q.x + r, q.y + r]], { layers }).map((x) => x.properties.id))];
+}, [vp, id]);
 const tap = (p, vp, pt) => vp === "phone" ? p.touchscreen.tap(pt[0], pt[1]) : p.mouse.click(pt[0], pt[1]);
 
 (async () => {
@@ -68,9 +76,12 @@ const tap = (p, vp, pt) => vp === "phone" ? p.touchscreen.tap(pt[0], pt[1]) : p.
       await s.p.waitForTimeout(600);
       const g = (await underPin(s.p)).onPin.find((x) => x.id === g0.id);
       if (!g) { check(`${vp}: ${g0.id} still under the pin after resetting the view (test setup)`, false, "moved off the pin"); continue; }
+      const near = await hitIds(s.p, vp, g.id);
       await tap(s.p, vp, g.px); await s.p.waitForTimeout(2000); const st = await state(s.p);
-      check(`${vp}: a tap on the pin over ${g.id} opens that gauge's own detail`, st.sel === g.id && !st.point && st.title.length > 0, st);
-      if (g === u.onPin[0]) await s.p.screenshot({ path: path.join(OUT, `${vp}-gauge-opened.png`) });
+      if (near.length <= 1) check(`${vp}: a tap on the pin over ${g.id} opens that gauge's own detail`, st.sel === g.id && !st.point && st.title.length > 0, st);
+      else check(`${vp}: a tap on the pin over ${g.id}, with ${near.length - 1} other dot(s) under the same tap, lists them all ("Under your click")`,
+        st.point && !st.sel && Array.isArray(st.hits) && near.every((id) => st.hits.includes(id)), Object.assign({ near }, st));
+      if (g.id === u.onPin[0].id) await s.p.screenshot({ path: path.join(OUT, `${vp}-gauge-opened.png`) });
     }
     check(`${vp}: no page errors`, s.errs.length === 0, s.errs.slice(0, 3)); await s.ctx.close();
     // 2. a tap on the pin away from any dot opens the venue view (from National)
