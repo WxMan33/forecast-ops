@@ -4,65 +4,14 @@
     "name": "Cincinnati, Ohio",
     "timeZone": "America/New_York"
   },
-  "retrievedAt": "2026-12-16T18:47:05.037Z",
-  "sourceLastModified": "Mon, 14 Dec 2026 22:01:10 GMT",
+  "retrievedAt": "2026-12-18T00:50:15.783Z",
+  "sourceLastModified": "Wed, 16 Dec 2026 22:01:07 GMT",
   "source": "https://iss-sts.hqmce.nasa.gov/iss-sts-cities-html/United_States-Ohio-Cincinnati.html",
-  "sourceHash": "481b2d0aa3641fc44bab567c9ed7397e6965295dbe3f29689eebb4c3e68c7254",
+  "sourceHash": "8c41f832de985473eb441b2abc8a67726c6a2a15b6d054b869fc4808ba4b2e0b",
   "dateYearInferred": true,
-  "from": "2026-12-15",
-  "through": "2026-12-29",
+  "from": "2026-12-17",
+  "through": "2026-12-31",
   "passes": [
-    {
-      "id": "iss-cincinnati-1797332580000",
-      "date": "2026-12-15",
-      "start": "2026-12-15T11:03:00.000Z",
-      "duration": "3 min",
-      "durationMinutes": 3,
-      "durationLessThan": false,
-      "maxElevation": 57,
-      "appears": {
-        "elevation": 57,
-        "direction": "NNE"
-      },
-      "disappears": {
-        "elevation": 10,
-        "direction": "NE"
-      }
-    },
-    {
-      "id": "iss-cincinnati-1797416280000",
-      "date": "2026-12-16",
-      "start": "2026-12-16T10:18:00.000Z",
-      "duration": "< 1 min",
-      "durationMinutes": 1,
-      "durationLessThan": true,
-      "maxElevation": 12,
-      "appears": {
-        "elevation": 12,
-        "direction": "ENE"
-      },
-      "disappears": {
-        "elevation": 10,
-        "direction": "ENE"
-      }
-    },
-    {
-      "id": "iss-cincinnati-1797421860000",
-      "date": "2026-12-16",
-      "start": "2026-12-16T11:51:00.000Z",
-      "duration": "4 min",
-      "durationMinutes": 4,
-      "durationLessThan": false,
-      "maxElevation": 20,
-      "appears": {
-        "elevation": 17,
-        "direction": "NW"
-      },
-      "disappears": {
-        "elevation": 10,
-        "direction": "NNE"
-      }
-    },
     {
       "id": "iss-cincinnati-1797505500000",
       "date": "2026-12-17",
@@ -231,6 +180,57 @@
       "disappears": {
         "elevation": 10,
         "direction": "E"
+      }
+    },
+    {
+      "id": "iss-cincinnati-1798626000000",
+      "date": "2026-12-30",
+      "start": "2026-12-30T10:20:00.000Z",
+      "duration": "< 1 min",
+      "durationMinutes": 1,
+      "durationLessThan": true,
+      "maxElevation": 12,
+      "appears": {
+        "elevation": 12,
+        "direction": "ENE"
+      },
+      "disappears": {
+        "elevation": 10,
+        "direction": "ENE"
+      }
+    },
+    {
+      "id": "iss-cincinnati-1798631580000",
+      "date": "2026-12-30",
+      "start": "2026-12-30T11:53:00.000Z",
+      "duration": "5 min",
+      "durationMinutes": 5,
+      "durationLessThan": false,
+      "maxElevation": 58,
+      "appears": {
+        "elevation": 24,
+        "direction": "WNW"
+      },
+      "disappears": {
+        "elevation": 10,
+        "direction": "SE"
+      }
+    },
+    {
+      "id": "iss-cincinnati-1798715160000",
+      "date": "2026-12-31",
+      "start": "2026-12-31T11:06:00.000Z",
+      "duration": "3 min",
+      "durationMinutes": 3,
+      "durationLessThan": false,
+      "maxElevation": 70,
+      "appears": {
+        "elevation": 70,
+        "direction": "E"
+      },
+      "disappears": {
+        "elevation": 10,
+        "direction": "SE"
       }
     }
   ]
