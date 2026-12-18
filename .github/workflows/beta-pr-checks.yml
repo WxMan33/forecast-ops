@@ -64,6 +64,7 @@ jobs:
           node tools/event-tasting-check.js /tmp/event-tasting
           node tools/event-plain-words-check.js /tmp/event-plain-words
           node tools/event-rain-rounding-check.js /tmp/event-rain-rounding
+          node tools/event-part-cards-check.js /tmp/event-part-cards
       - name: Hourly grid fixtures (offline)
         run: |
           python3 -m http.server 8765 >/dev/null 2>&1 &
