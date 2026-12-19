@@ -182,65 +182,65 @@
    "polygons": 578,
    "vertices": 18983
   },
-  "cur6-2026-12-18:day1-tornado": {
-   "file": "2026-12-18-day1-tornado.json",
-   "sha256": "01d3da328e624296747392bab6db0567e3e42b67fff6cef0fa53c3c2c12554f0",
-   "case_sha256": "5e30d103cb890b48aa89926760f7d7c36d2b724149a100f3576df4d4239a15be",
-   "bytes": 44706,
-   "raw_polygons": 1718,
-   "raw_vertices": 7317,
+  "cur6-2026-12-19:day1-tornado": {
+   "file": "2026-12-19-day1-tornado.json",
+   "sha256": "0767b79acbf1a9c3f6aa2ff59ca024e2a4eae09c44d28baca49a84cc871f189f",
+   "case_sha256": "faaa00d78d6ac334ec6758c7597f27334a489596b72dfe84ef3e2bb22ecf6bad",
+   "bytes": 33854,
+   "raw_polygons": 1642,
+   "raw_vertices": 6877,
+   "polygons": 46,
+   "vertices": 758
+  },
+  "cur6-2026-12-19:day1-wind": {
+   "file": "2026-12-19-day1-wind.json",
+   "sha256": "6f69dbe6c0cf0a7e558d1a27f7f0ee339540f9f286f57271967d6e5c298bb1f4",
+   "case_sha256": "133a5f13c0546a317a3659bf3f1d4ee47fbe8a8cd9dc1464188f98fcef3453dc",
+   "bytes": 37128,
+   "raw_polygons": 1410,
+   "raw_vertices": 5975,
    "polygons": 50,
-   "vertices": 1078
+   "vertices": 895
   },
-  "cur6-2026-12-18:day1-wind": {
-   "file": "2026-12-18-day1-wind.json",
-   "sha256": "3bcbcff0d10396aeb31423d136bcaf439abecf5a8ca75295f1c01ee8fb79aa94",
-   "case_sha256": "a1d5b7df381ee9b7d7a22e6c718544a0cd52eae93c82fc3733a57b2e7fa31f3c",
-   "bytes": 43322,
-   "raw_polygons": 2649,
-   "raw_vertices": 10986,
-   "polygons": 52,
-   "vertices": 1265
+  "cur6-2026-12-19:day1-hail": {
+   "file": "2026-12-19-day1-hail.json",
+   "sha256": "f52af99ec9dff1e791ec73aec6946ab10fa15802a2ae28f24773237b9f878258",
+   "case_sha256": "957e1bcb615153ca80cada098bd81f008e4effbde8452fb92a5802d786e22871",
+   "bytes": 40475,
+   "raw_polygons": 2550,
+   "raw_vertices": 10726,
+   "polygons": 33,
+   "vertices": 961
   },
-  "cur6-2026-12-18:day1-hail": {
-   "file": "2026-12-18-day1-hail.json",
-   "sha256": "79f9ddd7bc0b4ffe1b6a076724b2188cc563a1a3e768de1da0a653a650740949",
-   "case_sha256": "411611a02ca17500a359822be25c3a0c12ccfcc9c8ab4715c362601d7b977595",
-   "bytes": 83839,
-   "raw_polygons": 5138,
-   "raw_vertices": 21513,
-   "polygons": 78,
-   "vertices": 2254
+  "cur6-2026-12-19:day2-tornado": {
+   "file": "2026-12-19-day2-tornado.json",
+   "sha256": "1f383017458f2cd3d84b90c197d1e7e30da7c9c0d15b3c1f6fba82bdf800929a",
+   "case_sha256": "448d7ef5ebe0a6f632f639fd188207e46000bedbd5d17b8450a2dba8d372800d",
+   "bytes": 32696,
+   "raw_polygons": 1808,
+   "raw_vertices": 7524,
+   "polygons": 35,
+   "vertices": 956
   },
-  "cur6-2026-12-18:day2-tornado": {
-   "file": "2026-12-18-day2-tornado.json",
-   "sha256": "957689bb20ff10172bb2116be21c741a82c9d49850781adf83a1088f2746f73c",
-   "case_sha256": "99fed2ce8d35cd59867cb7edd68c00bfd05b8d07ff7430576ade31337d4dde64",
-   "bytes": 3025,
-   "raw_polygons": 96,
-   "raw_vertices": 409,
-   "polygons": 8,
-   "vertices": 67
+  "cur6-2026-12-19:day2-wind": {
+   "file": "2026-12-19-day2-wind.json",
+   "sha256": "7d40e9af469e4d55b08d279ae4ec5318f398adea0dc48c4e61125973f50e1e93",
+   "case_sha256": "a1860d59b7f92b13e723453c317126f424163b2286cb9284a34a64ef87e23bfb",
+   "bytes": 162947,
+   "raw_polygons": 11835,
+   "raw_vertices": 48905,
+   "polygons": 160,
+   "vertices": 4200
   },
-  "cur6-2026-12-18:day2-wind": {
-   "file": "2026-12-18-day2-wind.json",
-   "sha256": "e02cb3e51df854a99da614ab9625e16c384eacb6d98888480b4f073e01cf134c",
-   "case_sha256": "46ba466c81ff5d0ceab807bfe71c2e38a9bba48d1a3a1e026662a93ec9969eef",
-   "bytes": 59417,
-   "raw_polygons": 3322,
-   "raw_vertices": 13959,
-   "polygons": 54,
-   "vertices": 1507
-  },
-  "cur6-2026-12-18:day2-hail": {
-   "file": "2026-12-18-day2-hail.json",
-   "sha256": "40c0084857bc6a04f7976667ba637d304eb6aee2e0205508dcce2736204d896a",
-   "case_sha256": "026687925de48a2b9dbcd8401971ef34d5e0ea6c2f20cab14e1b33f14d68f870",
-   "bytes": 18918,
-   "raw_polygons": 567,
-   "raw_vertices": 2445,
-   "polygons": 22,
-   "vertices": 413
+  "cur6-2026-12-19:day2-hail": {
+   "file": "2026-12-19-day2-hail.json",
+   "sha256": "c564e30e99771c0779a5c20cd2d6f3c780d314ace6ce2677a3e0275eb8aa624e",
+   "case_sha256": "e717db71e95153e9db629e4f7e055d91bde7df2f091df459aa4bc95feb575e16",
+   "bytes": 61088,
+   "raw_polygons": 3024,
+   "raw_vertices": 12712,
+   "polygons": 47,
+   "vertices": 1506
   }
  }
 }
