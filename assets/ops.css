@@ -927,6 +927,7 @@ body.embed .mapstage .maplibregl-ctrl-bottom-right { bottom: 4px; }
   body.winter-page #locCard .stack > p:empty { display: none; }
   body.winter-page #locCard .field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   body.winter-page #runMsg { font-size: 11.5px; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; margin-top: 6px !important; }
+  body.winter-page #runMsg:has(.msg-more) { display: block; -webkit-line-clamp: unset; overflow: visible; }
   body.winter-page #winCard .field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .wr-disc { display: none; }
   .wr-cell { padding: 10px 12px; }
