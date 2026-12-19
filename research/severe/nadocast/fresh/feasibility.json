@@ -1,0 +1,389 @@
+{
+ "summary": {
+  "checked_dates": 31,
+  "primary_published": 5,
+  "meets_18z_cutoff_and_decodes": 5,
+  "late": [],
+  "missing": [
+   "2026-11-03",
+   "2026-11-04",
+   "2026-11-05",
+   "2026-11-06",
+   "2026-11-07",
+   "2026-11-08",
+   "2026-11-09",
+   "2026-11-10",
+   "2026-11-11",
+   "2026-11-12",
+   "2026-11-13",
+   "2026-11-14",
+   "2026-11-15",
+   "2026-11-16",
+   "2026-11-17",
+   "2026-11-18",
+   "2026-11-19",
+   "2026-11-20",
+   "2026-11-21",
+   "2026-11-22",
+   "2026-11-23",
+   "2026-11-24",
+   "2026-11-25",
+   "2026-11-26",
+   "2026-11-27",
+   "2026-11-28"
+  ],
+  "posting_minutes_after_12z_init": {
+   "min": 207.8,
+   "median": 207.9,
+   "max": 213.8
+  },
+  "products_seen": [
+   "nadocast_2022_models_conus_wind",
+   "nadocast_2022_models_conus_wind_abs_calib",
+   "nadocast_2022_models_conus_wind_adj",
+   "nadocast_2022_models_conus_wind_adj_abs_calib",
+   "nadocast_2024_preliminary_models_conus_wind",
+   "nadocast_2024_preliminary_models_conus_wind_abs_calib",
+   "nadocast_2024_preliminary_models_conus_wind_adj",
+   "nadocast_2024_preliminary_models_conus_wind_adj_abs_calib"
+  ],
+  "note": "Last-Modified is the server's file time, not proof of first availability; daily capture would record the time we first saw each file."
+ },
+ "dates": [
+  {
+   "date": "2026-10-29",
+   "cycles": [
+    "t0z",
+    "t12z",
+    "t18z"
+   ],
+   "t12z_daily_wind_grib2": [
+    "nadocast_2022_models_conus_wind_20261029_t12z_f24-47.grib2",
+    "nadocast_2022_models_conus_wind_abs_calib_20261029_t12z_f24-47.grib2",
+    "nadocast_2022_models_conus_wind_adj_20261029_t12z_f24-47.grib2",
+    "nadocast_2022_models_conus_wind_adj_abs_calib_20261029_t12z_f24-47.grib2",
+    "nadocast_2024_preliminary_models_conus_wind_20261029_t12z_f24-47.grib2",
+    "nadocast_2024_preliminary_models_conus_wind_abs_calib_20261029_t12z_f24-47.grib2",
+    "nadocast_2024_preliminary_models_conus_wind_adj_20261029_t12z_f24-47.grib2",
+    "nadocast_2024_preliminary_models_conus_wind_adj_abs_calib_20261029_t12z_f24-47.grib2"
+   ],
+   "primary_file": "nadocast_2022_models_conus_wind_abs_calib_20261029_t12z_f24-47.grib2",
+   "sha256": "0b5bdf803faca875481e16d53b27303852385dbf283fc4b177f266a53ffc62c0",
+   "bytes": 6014,
+   "last_modified": "2026-10-29T15:27:51+00:00",
+   "meets_18z_cutoff": true,
+   "minutes_after_12z_init": 207.8,
+   "decodes": true
+  },
+  {
+   "date": "2026-10-30",
+   "cycles": [
+    "t0z",
+    "t12z",
+    "t18z"
+   ],
+   "t12z_daily_wind_grib2": [
+    "nadocast_2022_models_conus_wind_20261030_t12z_f24-47.grib2",
+    "nadocast_2022_models_conus_wind_abs_calib_20261030_t12z_f24-47.grib2",
+    "nadocast_2022_models_conus_wind_adj_20261030_t12z_f24-47.grib2",
+    "nadocast_2022_models_conus_wind_adj_abs_calib_20261030_t12z_f24-47.grib2",
+    "nadocast_2024_preliminary_models_conus_wind_20261030_t12z_f24-47.grib2",
+    "nadocast_2024_preliminary_models_conus_wind_abs_calib_20261030_t12z_f24-47.grib2",
+    "nadocast_2024_preliminary_models_conus_wind_adj_20261030_t12z_f24-47.grib2",
+    "nadocast_2024_preliminary_models_conus_wind_adj_abs_calib_20261030_t12z_f24-47.grib2"
+   ],
+   "primary_file": "nadocast_2022_models_conus_wind_abs_calib_20261030_t12z_f24-47.grib2",
+   "sha256": "725d5d56a2c0653a967de8dfe16fd62c3a961711cd12e606e99121899e812cd4",
+   "bytes": 15131,
+   "last_modified": "2026-10-30T15:33:51+00:00",
+   "meets_18z_cutoff": true,
+   "minutes_after_12z_init": 213.8,
+   "decodes": true
+  },
+  {
+   "date": "2026-10-31",
+   "cycles": [
+    "t0z",
+    "t12z",
+    "t18z"
+   ],
+   "t12z_daily_wind_grib2": [
+    "nadocast_2022_models_conus_wind_20261031_t12z_f24-47.grib2",
+    "nadocast_2022_models_conus_wind_abs_calib_20261031_t12z_f24-47.grib2",
+    "nadocast_2022_models_conus_wind_adj_20261031_t12z_f24-47.grib2",
+    "nadocast_2022_models_conus_wind_adj_abs_calib_20261031_t12z_f24-47.grib2",
+    "nadocast_2024_preliminary_models_conus_wind_20261031_t12z_f24-47.grib2",
+    "nadocast_2024_preliminary_models_conus_wind_abs_calib_20261031_t12z_f24-47.grib2",
+    "nadocast_2024_preliminary_models_conus_wind_adj_20261031_t12z_f24-47.grib2",
+    "nadocast_2024_preliminary_models_conus_wind_adj_abs_calib_20261031_t12z_f24-47.grib2"
+   ],
+   "primary_file": "nadocast_2022_models_conus_wind_abs_calib_20261031_t12z_f24-47.grib2",
+   "sha256": "d446131407549be025fbc7f3bb56146ff30843d1e2a67b4456a4167953761d38",
+   "bytes": 10235,
+   "last_modified": "2026-10-31T15:27:51+00:00",
+   "meets_18z_cutoff": true,
+   "minutes_after_12z_init": 207.8,
+   "decodes": true
+  },
+  {
+   "date": "2026-11-01",
+   "cycles": [
+    "t0z",
+    "t12z",
+    "t18z"
+   ],
+   "t12z_daily_wind_grib2": [
+    "nadocast_2022_models_conus_wind_20261101_t12z_f24-47.grib2",
+    "nadocast_2022_models_conus_wind_abs_calib_20261101_t12z_f24-47.grib2",
+    "nadocast_2022_models_conus_wind_adj_20261101_t12z_f24-47.grib2",
+    "nadocast_2022_models_conus_wind_adj_abs_calib_20261101_t12z_f24-47.grib2",
+    "nadocast_2024_preliminary_models_conus_wind_20261101_t12z_f24-47.grib2",
+    "nadocast_2024_preliminary_models_conus_wind_abs_calib_20261101_t12z_f24-47.grib2",
+    "nadocast_2024_preliminary_models_conus_wind_adj_20261101_t12z_f24-47.grib2",
+    "nadocast_2024_preliminary_models_conus_wind_adj_abs_calib_20261101_t12z_f24-47.grib2"
+   ],
+   "primary_file": "nadocast_2022_models_conus_wind_abs_calib_20261101_t12z_f24-47.grib2",
+   "sha256": "0dfea2df228806c5264454dcd712e71788e4436999d99c47ab2ac29360963126",
+   "bytes": 8892,
+   "last_modified": "2026-11-01T15:27:52+00:00",
+   "meets_18z_cutoff": true,
+   "minutes_after_12z_init": 207.9,
+   "decodes": true
+  },
+  {
+   "date": "2026-11-02",
+   "cycles": [
+    "t0z",
+    "t12z",
+    "t18z"
+   ],
+   "t12z_daily_wind_grib2": [
+    "nadocast_2022_models_conus_wind_20261102_t12z_f24-47.grib2",
+    "nadocast_2022_models_conus_wind_abs_calib_20261102_t12z_f24-47.grib2",
+    "nadocast_2022_models_conus_wind_adj_20261102_t12z_f24-47.grib2",
+    "nadocast_2022_models_conus_wind_adj_abs_calib_20261102_t12z_f24-47.grib2",
+    "nadocast_2024_preliminary_models_conus_wind_20261102_t12z_f24-47.grib2",
+    "nadocast_2024_preliminary_models_conus_wind_abs_calib_20261102_t12z_f24-47.grib2",
+    "nadocast_2024_preliminary_models_conus_wind_adj_20261102_t12z_f24-47.grib2",
+    "nadocast_2024_preliminary_models_conus_wind_adj_abs_calib_20261102_t12z_f24-47.grib2"
+   ],
+   "primary_file": "nadocast_2022_models_conus_wind_abs_calib_20261102_t12z_f24-47.grib2",
+   "sha256": "7962957565c046e61d1600fb2938a75f482ba2a7c6a24e78ccb2906fb9bea2eb",
+   "bytes": 10298,
+   "last_modified": "2026-11-02T15:28:02+00:00",
+   "meets_18z_cutoff": true,
+   "minutes_after_12z_init": 208.0,
+   "decodes": true
+  },
+  {
+   "date": "2026-11-03",
+   "cycles": [
+    "t0z"
+   ],
+   "t12z_daily_wind_grib2": [],
+   "primary_file": "nadocast_2022_models_conus_wind_abs_calib_20261103_t12z_f24-47.grib2",
+   "meets_18z_cutoff": false,
+   "missing": true
+  },
+  {
+   "date": "2026-11-04",
+   "cycles": [],
+   "t12z_daily_wind_grib2": [],
+   "primary_file": "nadocast_2022_models_conus_wind_abs_calib_20261104_t12z_f24-47.grib2",
+   "meets_18z_cutoff": false,
+   "missing": true
+  },
+  {
+   "date": "2026-11-05",
+   "cycles": [],
+   "t12z_daily_wind_grib2": [],
+   "primary_file": "nadocast_2022_models_conus_wind_abs_calib_20261105_t12z_f24-47.grib2",
+   "meets_18z_cutoff": false,
+   "missing": true
+  },
+  {
+   "date": "2026-11-06",
+   "cycles": [],
+   "t12z_daily_wind_grib2": [],
+   "primary_file": "nadocast_2022_models_conus_wind_abs_calib_20261106_t12z_f24-47.grib2",
+   "meets_18z_cutoff": false,
+   "missing": true
+  },
+  {
+   "date": "2026-11-07",
+   "cycles": [],
+   "t12z_daily_wind_grib2": [],
+   "primary_file": "nadocast_2022_models_conus_wind_abs_calib_20261107_t12z_f24-47.grib2",
+   "meets_18z_cutoff": false,
+   "missing": true
+  },
+  {
+   "date": "2026-11-08",
+   "cycles": [],
+   "t12z_daily_wind_grib2": [],
+   "primary_file": "nadocast_2022_models_conus_wind_abs_calib_20261108_t12z_f24-47.grib2",
+   "meets_18z_cutoff": false,
+   "missing": true
+  },
+  {
+   "date": "2026-11-09",
+   "cycles": [],
+   "t12z_daily_wind_grib2": [],
+   "primary_file": "nadocast_2022_models_conus_wind_abs_calib_20261109_t12z_f24-47.grib2",
+   "meets_18z_cutoff": false,
+   "missing": true
+  },
+  {
+   "date": "2026-11-10",
+   "cycles": [],
+   "t12z_daily_wind_grib2": [],
+   "primary_file": "nadocast_2022_models_conus_wind_abs_calib_20261110_t12z_f24-47.grib2",
+   "meets_18z_cutoff": false,
+   "missing": true
+  },
+  {
+   "date": "2026-11-11",
+   "cycles": [],
+   "t12z_daily_wind_grib2": [],
+   "primary_file": "nadocast_2022_models_conus_wind_abs_calib_20261111_t12z_f24-47.grib2",
+   "meets_18z_cutoff": false,
+   "missing": true
+  },
+  {
+   "date": "2026-11-12",
+   "cycles": [],
+   "t12z_daily_wind_grib2": [],
+   "primary_file": "nadocast_2022_models_conus_wind_abs_calib_20261112_t12z_f24-47.grib2",
+   "meets_18z_cutoff": false,
+   "missing": true
+  },
+  {
+   "date": "2026-11-13",
+   "cycles": [],
+   "t12z_daily_wind_grib2": [],
+   "primary_file": "nadocast_2022_models_conus_wind_abs_calib_20261113_t12z_f24-47.grib2",
+   "meets_18z_cutoff": false,
+   "missing": true
+  },
+  {
+   "date": "2026-11-14",
+   "cycles": [],
+   "t12z_daily_wind_grib2": [],
+   "primary_file": "nadocast_2022_models_conus_wind_abs_calib_20261114_t12z_f24-47.grib2",
+   "meets_18z_cutoff": false,
+   "missing": true
+  },
+  {
+   "date": "2026-11-15",
+   "cycles": [],
+   "t12z_daily_wind_grib2": [],
+   "primary_file": "nadocast_2022_models_conus_wind_abs_calib_20261115_t12z_f24-47.grib2",
+   "meets_18z_cutoff": false,
+   "missing": true
+  },
+  {
+   "date": "2026-11-16",
+   "cycles": [],
+   "t12z_daily_wind_grib2": [],
+   "primary_file": "nadocast_2022_models_conus_wind_abs_calib_20261116_t12z_f24-47.grib2",
+   "meets_18z_cutoff": false,
+   "missing": true
+  },
+  {
+   "date": "2026-11-17",
+   "cycles": [],
+   "t12z_daily_wind_grib2": [],
+   "primary_file": "nadocast_2022_models_conus_wind_abs_calib_20261117_t12z_f24-47.grib2",
+   "meets_18z_cutoff": false,
+   "missing": true
+  },
+  {
+   "date": "2026-11-18",
+   "cycles": [],
+   "t12z_daily_wind_grib2": [],
+   "primary_file": "nadocast_2022_models_conus_wind_abs_calib_20261118_t12z_f24-47.grib2",
+   "meets_18z_cutoff": false,
+   "missing": true
+  },
+  {
+   "date": "2026-11-19",
+   "cycles": [],
+   "t12z_daily_wind_grib2": [],
+   "primary_file": "nadocast_2022_models_conus_wind_abs_calib_20261119_t12z_f24-47.grib2",
+   "meets_18z_cutoff": false,
+   "missing": true
+  },
+  {
+   "date": "2026-11-20",
+   "cycles": [],
+   "t12z_daily_wind_grib2": [],
+   "primary_file": "nadocast_2022_models_conus_wind_abs_calib_20261120_t12z_f24-47.grib2",
+   "meets_18z_cutoff": false,
+   "missing": true
+  },
+  {
+   "date": "2026-11-21",
+   "cycles": [],
+   "t12z_daily_wind_grib2": [],
+   "primary_file": "nadocast_2022_models_conus_wind_abs_calib_20261121_t12z_f24-47.grib2",
+   "meets_18z_cutoff": false,
+   "missing": true
+  },
+  {
+   "date": "2026-11-22",
+   "cycles": [],
+   "t12z_daily_wind_grib2": [],
+   "primary_file": "nadocast_2022_models_conus_wind_abs_calib_20261122_t12z_f24-47.grib2",
+   "meets_18z_cutoff": false,
+   "missing": true
+  },
+  {
+   "date": "2026-11-23",
+   "cycles": [],
+   "t12z_daily_wind_grib2": [],
+   "primary_file": "nadocast_2022_models_conus_wind_abs_calib_20261123_t12z_f24-47.grib2",
+   "meets_18z_cutoff": false,
+   "missing": true
+  },
+  {
+   "date": "2026-11-24",
+   "cycles": [],
+   "t12z_daily_wind_grib2": [],
+   "primary_file": "nadocast_2022_models_conus_wind_abs_calib_20261124_t12z_f24-47.grib2",
+   "meets_18z_cutoff": false,
+   "missing": true
+  },
+  {
+   "date": "2026-11-25",
+   "cycles": [],
+   "t12z_daily_wind_grib2": [],
+   "primary_file": "nadocast_2022_models_conus_wind_abs_calib_20261125_t12z_f24-47.grib2",
+   "meets_18z_cutoff": false,
+   "missing": true
+  },
+  {
+   "date": "2026-11-26",
+   "cycles": [],
+   "t12z_daily_wind_grib2": [],
+   "primary_file": "nadocast_2022_models_conus_wind_abs_calib_20261126_t12z_f24-47.grib2",
+   "meets_18z_cutoff": false,
+   "missing": true
+  },
+  {
+   "date": "2026-11-27",
+   "cycles": [],
+   "t12z_daily_wind_grib2": [],
+   "primary_file": "nadocast_2022_models_conus_wind_abs_calib_20261127_t12z_f24-47.grib2",
+   "meets_18z_cutoff": false,
+   "missing": true
+  },
+  {
+   "date": "2026-11-28",
+   "cycles": [],
+   "t12z_daily_wind_grib2": [],
+   "primary_file": "nadocast_2022_models_conus_wind_abs_calib_20261128_t12z_f24-47.grib2",
+   "meets_18z_cutoff": false,
+   "missing": true
+  }
+ ]
+}

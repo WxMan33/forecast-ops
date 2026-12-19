@@ -1,0 +1,103 @@
+{
+ "issue_date": "2026-12-11",
+ "valid": [
+  "2026-12-12T12:00:00+00:00",
+  "2026-12-13T12:00:00+00:00"
+ ],
+ "spc_source": "https://www.spc.noaa.gov/climo/reports/261212_rpts_filtered_wind.csv",
+ "spc_sha256": "af390f0024018dc3793329759e1f6961f308c9ab754fc4e7d1247d899327265c",
+ "qualifying_reports": {
+  "spc_all_wind": 0,
+  "spc_ge58mph": 0
+ },
+ "threshold": 0.05,
+ "arms": {
+  "lag_hrrr": {
+   "national": {
+    "report_points": 0,
+    "hits": 0,
+    "misses": 0,
+    "flagged_area_km2": 172350.0,
+    "false_alarm_area_km2": 172350.0
+   },
+   "florida_gulf_south": {
+    "report_points": 0,
+    "hits": 0,
+    "misses": 0,
+    "flagged_area_km2": 20925.0,
+    "false_alarm_area_km2": 20925.0
+   }
+  },
+  "lag_12z18": {
+   "national": {
+    "report_points": 0,
+    "hits": 0,
+    "misses": 0,
+    "flagged_area_km2": 139050.0,
+    "false_alarm_area_km2": 139050.0
+   },
+   "florida_gulf_south": {
+    "report_points": 0,
+    "hits": 0,
+    "misses": 0,
+    "flagged_area_km2": 20700.0,
+    "false_alarm_area_km2": 20700.0
+   }
+  },
+  "lag_full": {
+   "national": {
+    "report_points": 0,
+    "hits": 0,
+    "misses": 0,
+    "flagged_area_km2": 138375.0,
+    "false_alarm_area_km2": 138375.0
+   },
+   "florida_gulf_south": {
+    "report_points": 0,
+    "hits": 0,
+    "misses": 0,
+    "flagged_area_km2": 16875.0,
+    "false_alarm_area_km2": 16875.0
+   }
+  }
+ },
+ "lag_full_vs_lag_12z18": {
+  "national": {
+   "flagged_area_added_km2": 17775.0,
+   "flagged_area_removed_km2": 18450.0,
+   "report_points_gained": 0,
+   "report_points_lost": 0
+  },
+  "florida_gulf_south": {
+   "flagged_area_added_km2": 0.0,
+   "flagged_area_removed_km2": 3825.0,
+   "report_points_gained": 0,
+   "report_points_lost": 0
+  }
+ },
+ "zero_report_window": true,
+ "flagged_area_by_region_km2": {
+  "lag_hrrr": {
+   "florida_gulf_south": 20925.0,
+   "northeast_outside_box": 0.0,
+   "original_box": 76275.0,
+   "plains_outside_box": 75150.0,
+   "west": 0.0
+  },
+  "lag_12z18": {
+   "florida_gulf_south": 20700.0,
+   "northeast_outside_box": 0.0,
+   "original_box": 40950.0,
+   "plains_outside_box": 77400.0,
+   "west": 0.0
+  },
+  "lag_full": {
+   "florida_gulf_south": 16875.0,
+   "northeast_outside_box": 0.0,
+   "original_box": 46350.0,
+   "plains_outside_box": 75150.0,
+   "west": 0.0
+  }
+ },
+ "note": "display only; scores are in the preliminary scorecard"
+}
