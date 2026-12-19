@@ -55,7 +55,7 @@ async function open(b, run) {
   p.on("pageerror", (e) => errs.push(e.message.slice(0, 200)));
   const host = new URL(HOST).host;
   await p.route(/.*/, (r) => { const url = r.request().url(), u = new URL(url);
-    if (u.host === host || u.protocol === "data:" || /basemaps|openfreemap|cartocdn|fonts\.g/.test(u.host)) return r.continue();
+    if (u.host === host || u.protocol === "data:" || /openfreemap|fonts\.g/.test(u.host)) return r.continue();
     if (run.scene === "flood-gaugefail" && /api\.water\.noaa\.gov$/.test(u.host)) return r.abort("failed");
     if (run.scene === "forecast-erofail" && /wpc_precip_hazards/.test(url)) return r.abort("failed");
     if (sc.rec === "dec6" && run.scene !== "quiet" && /api\.water\.noaa\.gov$/.test(u.host) && /\/nwps\/v1\/gauges$/.test(u.pathname)) {

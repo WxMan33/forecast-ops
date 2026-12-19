@@ -59,7 +59,7 @@ async function open(b, run) {
       if (FEED === "failed") return r.abort("failed");
       const pt = u.searchParams.get("point");
       return r.fulfill({ status: 200, headers: { "content-type": "application/geo+json", ...CORS, ...(u.pathname.startsWith("/api/nws/") ? { "X-Upstream-Fetched-At": new Date(FAKE).toISOString() } : {}) }, body: JSON.stringify(alertsBody(pt ? pt.split(",").map(Number).reverse() : null)) }); }
-    if (u.host === host || u.protocol === "data:" || /basemaps|openfreemap|cartocdn|fonts\.g/.test(u.host)) return r.continue();
+    if (u.host === host || u.protocol === "data:" || /openfreemap|fonts\.g/.test(u.host)) return r.continue();
     const rec = REC_INDEX.responses[url];
     if (rec) return r.fulfill({ status: rec.status, headers: { "content-type": rec.type || "application/octet-stream", ...CORS }, body: fs.readFileSync(path.join(REC, "bodies", rec.k)) });
     return r.fulfill({ status: 404, headers: CORS, body: "not in the recording" }); });

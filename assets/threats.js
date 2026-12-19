@@ -40,7 +40,7 @@
 
   const S = { air: [], ap: null, layers: { severe: false, flood: false, winter: false, heat: false, wind: false, fire: false, smoke: false, tropical: false, coastal: false, aviation: false }, en: { on: false, at: 0, alt: null, age: 2 }, av: { apt: true, pireps: true, adv: true }, gtg: { on: false, fh: 0, ft: 30000, cls: "medium" }, ifi: { on: false, field: "prob", src: null, cyc: null }, route: null, fit: null, rx: false, fday: 1, wlevel: "MINOR", wwin: null, radar: false, auto: false, autoAdded: {}, autoNeed: null, gaugeWhy: null, pin: true, counties: true, scenario: "live", venueKey: "inside", liveVenue: "fp", entryVenue: null, view: "active", scope: "national", sel: null, hover: null, point: null, model: false, hazard: "tornado", sheet: "open", list: null, show: { labels: false, spc: false, ero: false, reports: false, points: false, nhc: false }, gauges: "off" };
   let framedAp = false, framedSel = false, mapLoaded = false, drawnAct = [], drawnSets = {}, mapListSig = "", legendHtml = null; // Planner airport "View on map": framed once
-  let data, now, venue, map, ready = false, liveReady = false, meshes = new Map(), tzCache = {}, marker, grid = null, mesh = null, mask = null, gridLoading = null, hull = null;
+  let data, now, venue, map, ready = false, liveReady = false, meshes = new Map(), tzCache = {}, marker, pinTap = null, grid = null, mesh = null, mask = null, gridLoading = null, hull = null;
   const phone = () => matchMedia("(max-width: 760px)").matches;
   const light = () => document.documentElement.getAttribute("data-theme") === "light";
 
@@ -683,25 +683,71 @@
 
   /* ---------- map ---------- */
   async function getJSON(path) { const r = await fetch(path); if (!r.ok) throw Error(path + " " + r.status); return r.json(); }
-  /* ---------- basemap: CARTO Voyager (light) or Dark Matter (dark), the vector street map Heads-Up uses (OpenStreetMap data:
-     streets, towns, counties, water). If CARTO doesn't answer in 6 s, the simple outline map (states, lakes, major cities). ---------- */
-  const CARTO = { light: "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json", dark: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json" };
-  let carto = false, FONT = ["Open Sans Semibold"], OUR = [], attrib = null, cartoRetry = null;
-  /* the fallback map is up: try CARTO again; on success swap to it, keeping our sources and layers (labels move to CARTO's fonts) */
-  async function retryCarto() {
-    if (carto || !map || !ready) return; const next = await cartoStyle(light() ? "light" : "dark"); if (!next || carto) return;
-    clearInterval(cartoRetry); cartoRetry = null; carto = true; FONT = ["Montserrat SemiBold"];
+  /* ---------- basemap: the Predictable street map (assets/predictable-basemap.js): our own style on OpenFreeMap vector tiles
+     (OpenStreetMap data: streets, towns, counties, water; free for commercial use with the credit shown). If the tiles don't
+     answer in 6 s, the simple outline map (states, lakes, major cities), and the street map is tried again every 5 minutes. ---------- */
+  const STREET_FONT = ["Noto Sans Bold"], STREET_MAXZ = 16;
+  let street = false, FONT = ["Open Sans Semibold"], OUR = [], attrib = null, streetRetry = null;
+  /* the fallback map is up: try the street map again; on success swap to it, keeping our sources and layers (labels move to its font) */
+  async function retryStreet() {
+    if (street || !map || !ready) return; const next = await streetStyle(light() ? "light" : "dark"); if (!next || street) return;
+    clearInterval(streetRetry); streetRetry = null; street = true; FONT = STREET_FONT;
     const prev = map.getStyle(), keepSrc = Object.fromEntries(Object.entries(prev.sources).filter(([k]) => !next.sources[k]));
-    const ours = prev.layers.filter((l) => (OUR.includes(l.id) || l.id === "radar") && !["lakes", "states", "cities"].includes(l.id))
+    // the outline map's lakes, states and cities stay, hidden, so a later street-tile outage can show them again under the weather
+    const ours = prev.layers.filter((l) => OUR.includes(l.id) || l.id === "radar")
       .map((l) => (l.type === "symbol" && l.layout && l.layout["text-font"] ? { ...l, layout: { ...l.layout, "text-font": FONT } } : l));
-    map.once("style.load", () => { baseLines(); orderOverBase(); themePaints(pal()); map.setMaxZoom(14); radar.tiles = null;
-      if (attrib) map.removeControl(attrib); attrib = new maplibregl.AttributionControl({ compact: true }); map.addControl(attrib, "bottom-left"); drawAll(); });
+    baseDown = false; glyphsDown = false;
+    map.once("style.load", () => { outlineUnderStreets(); orderOverBase(); themePaints(pal()); map.setMaxZoom(STREET_MAXZ); radar.tiles = null;
+      if (attrib) map.removeControl(attrib); attrib = new maplibregl.AttributionControl({ compact: true }); map.addControl(attrib, "bottom-left"); drawAll(); checkGlyphs(); healthSoon(); });
     map.setStyle(next, { diff: false, transformStyle: () => ({ ...next, sources: { ...next.sources, ...keepSrc }, layers: [...next.layers, ...ours] }) });
   }
-  async function cartoStyle(theme) {
+  /* the street map's style, once its tiles' TileJSON answers (the style itself is ours, built locally) */
+  async function streetStyle(theme) {
+    if (!window.PB) return null;
     const c = new AbortController(), timer = setTimeout(() => c.abort(), 6000);
-    try { const r = await fetch(CARTO[theme], { signal: c.signal }); if (!r.ok) throw Error("HTTP " + r.status); const j = await r.json(); if (!j.layers || !j.sources) throw Error("not a style"); return j; }
+    try { const r = await fetch(window.PB.TILEJSON, { signal: c.signal }); if (!r.ok) throw Error("HTTP " + r.status); const tj = await r.json(); if (!tj.tiles || !tj.tiles.length) throw Error("no tiles");
+      return window.PB.style({ theme, tilejson: tj, counties: false }); } // our own county lines and their toggle (ensureCounties): never two sets
     catch (e) { return null; } finally { clearTimeout(timer); }
+  }
+  /* The street map up but failing in part (ported from the reviewed CARTO outage handling, heads-up#76 7608099987, 7631210655).
+     Only the street map's own vector source counts: NWS alerts, radar and our GeoJSON never flip the basemap. Street tiles: when a
+     third or more of the tiles MapLibre holds for the view have failed, the outline map's state lines, lakes and cities show under
+     the weather; they hide again only once no tile in view has failed, so an isolated failed tile changes nothing and a neighbouring
+     tile loading can't hide the outline. Fonts: while the street map's glyphs fail, our labels (warnings included) use the bundled
+     Open Sans. Every minute while either is out, the failed tiles are asked again and the fonts re-tested. (MapLibre 4.7.1, vendored:
+     its source cache is read for tile states.) */
+  const LOCAL_GLYPHS = new URL("assets/maps/fonts/open-sans-v1/{fontstack}/{range}.pbf", location.href).href.replace(/%7B/g, "{").replace(/%7D/g, "}");
+  let baseDown = false, glyphsDown = false, healthTimer = null, healthT = null;
+  const STREET_SRC = "openmaptiles", fontNow = () => (street && !glyphsDown ? STREET_FONT : ["Open Sans Semibold"]);
+  function outlineUnderStreets() { for (const id of ["lakes", "states", "cities"]) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", street && !baseDown ? "none" : "visible"); }
+  function healthSoon() { clearTimeout(healthT); healthT = setTimeout(baseHealth, 300); }
+  function baseHealth() {
+    const sc = street && map.style && map.style.sourceCaches && map.style.sourceCaches[STREET_SRC]; if (!sc) return;
+    if (!sc.loaded()) return healthSoon(); // weighed once every tile for the view has loaded or failed, not on the first one or two
+    let bad = 0, n = 0; for (const id of sc.getIds()) { const t = sc.getTileByID(id); if (!t) continue; if (t.state === "errored") bad++; if (t.state === "errored" || t.state === "loaded") n++; }
+    const down = baseDown ? bad > 0 : n > 0 && bad * 3 >= n; if (down === baseDown) return;
+    baseDown = down; outlineUnderStreets(); if (down) checkGlyphs(); watchHealth();
+  }
+  const streetGlyphs = () => { const st = map && map.getStyle(); return st && st.glyphs && st.glyphs !== LOCAL_GLYPHS ? st.glyphs : window.PB ? "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf" : null; };
+  async function glyphsOk() {
+    const g = streetGlyphs(); if (!g) return true; const c = new AbortController(), timer = setTimeout(() => c.abort(), 6000);
+    try { return (await fetch(g.replace("{fontstack}", encodeURIComponent(STREET_FONT[0])).replace("{range}", "0-255"), { signal: c.signal })).ok; }
+    catch (e) { return false; } finally { clearTimeout(timer); }
+  }
+  function checkGlyphs() { if (street && !glyphsDown) glyphsOk().then((ok) => { if (!ok) setGlyphsDown(true); }); }
+  let savedGlyphs = null;
+  function setGlyphsDown(down) {
+    if (!street || !mapLoaded || down === glyphsDown) return; const st = map.getStyle(); if (down) savedGlyphs = st.glyphs;
+    glyphsDown = down; FONT = fontNow(); st.glyphs = down ? LOCAL_GLYPHS : savedGlyphs || st.glyphs;
+    for (const l of st.layers) if (OUR.includes(l.id) && l.type === "symbol" && l.layout && l.layout["text-font"]) l.layout = { ...l.layout, "text-font": FONT };
+    map.setStyle(st, { diff: true }); watchHealth();
+  }
+  function watchHealth() { if ((baseDown || glyphsDown) && street) { if (!healthTimer) healthTimer = setInterval(recheckBase, 60e3); } else { clearInterval(healthTimer); healthTimer = null; } }
+  async function recheckBase() {
+    if (!street) return watchHealth();
+    if (glyphsDown && await glyphsOk()) setGlyphsDown(false);
+    const s = baseDown && map.getSource(STREET_SRC); if (s) { if (s.tiles && s.setTiles) s.setTiles(s.tiles); else if (s.url && s.setUrl) s.setUrl(s.url); }
+    watchHealth();
   }
   /* river gauges for the map's view, at regional zoom with Flooding on and River gauges chosen in Layers (queried by area, kept 15 minutes per area) */
   let gaugeTimer = null;
@@ -727,31 +773,28 @@
     if (!countiesAsked) { countiesAsked = true; getJSON("assets/geo/county-lines.json").then((l) => { map.getSource("cnty-lines").setData(l); }).catch(() => { countiesAsked = false; }); }
     if (!cntyNamesAsked && map.getZoom() >= 7) { cntyNamesAsked = true; getJSON("assets/geo/county-labels.json").then((n) => { map.getSource("cnty-labels").setData(n); }).catch(() => { cntyNamesAsked = false; }); }
   }
-  /* our hazard fills and lines go under the basemap's labels (towns and streets stay readable); our own labels stay on top */
+  /* our hazard fills and lines go in the street map's hazard slot: above its roads and boundaries, under its place and street
+     names (towns and streets stay readable); radar goes in its radar slot, under roads and names; our own labels stay on top */
   function orderOverBase() {
-    const st = map.getStyle(), ours = new Set(OUR), firstLabel = st.layers.find((l) => l.type === "symbol" && !ours.has(l.id));
-    if (!firstLabel) return; for (const l of st.layers) if (ours.has(l.id) && (l.type !== "symbol" || l.id === "cnty-labels") && l.id !== "hu-state") map.moveLayer(l.id, firstLabel.id); // county names yield to town names
-  }
-  /* clearer state lines and county lines from zoom 6 (the basemap's own county lines start at zoom 9) */
-  function baseLines() {
-    const src = Object.keys(map.getStyle().sources).find((k) => map.getStyle().sources[k].type === "vector"); if (!src) return;
-    const lt = light(), first = map.getStyle().layers.find((l) => l.type === "symbol");
-    for (const [id, kd, mz, col, w] of [["hu-state", 4, 3, lt ? "rgba(70,78,90,.75)" : "rgba(200,206,216,.6)", [3, 0.8, 8, 1.8]]])
-      if (!map.getLayer(id)) map.addLayer({ id, type: "line", source: src, "source-layer": "boundaries", minzoom: mz, filter: ["==", ["get", "kind_detail"], kd], paint: { "line-color": col, "line-width": ["interpolate", ["linear"], ["zoom"], w[0], w[1], w[2], w[3]] } }, first && first.id);
+    const slots = window.PB && window.PB.SLOTS, st = map.getStyle(), ours = new Set(OUR);
+    const before = slots && map.getLayer(slots.hazards) ? slots.hazards : (st.layers.find((l) => l.type === "symbol" && !ours.has(l.id)) || {}).id;
+    if (!before) return; for (const l of st.layers) if (ours.has(l.id) && (l.type !== "symbol" || l.id === "cnty-labels")) map.moveLayer(l.id, before); // county names yield to town names
+    if (slots && map.getLayer("radar") && map.getLayer(slots.radar)) map.moveLayer("radar", slots.radar);
   }
   async function createMap() {
-    const [states, lakes, base] = await Promise.all([getJSON("assets/severe-research/states.json"), getJSON("assets/severe-research/lakes.json"), cartoStyle(light() ? "light" : "dark")]);
-    const p = pal(); carto = !!base; if (carto) FONT = ["Montserrat SemiBold"];
-    map = new maplibregl.Map({ container: "txMap", bounds: CONUS, fitBoundsOptions: { padding: pad() }, minZoom: 1.5, maxZoom: carto ? 14 : 11, renderWorldCopies: false, dragRotate: false, pitchWithRotate: false, attributionControl: false,
+    const [states, lakes, base] = await Promise.all([getJSON("assets/severe-research/states.json"), getJSON("assets/severe-research/lakes.json"), streetStyle(light() ? "light" : "dark")]);
+    const p = pal(); street = !!base; if (street) FONT = STREET_FONT;
+    map = new maplibregl.Map({ container: "txMap", bounds: CONUS, fitBoundsOptions: { padding: pad() }, minZoom: 1.5, maxZoom: street ? STREET_MAXZ : 11, renderWorldCopies: false, dragRotate: false, pitchWithRotate: false, attributionControl: false,
       style: base || { version: 8, glyphs: new URL("assets/maps/fonts/open-sans-v1/{fontstack}/{range}.pbf", location.href).href.replace(/%7B/g, "{").replace(/%7D/g, "}"), sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": p.land } }] } });
     map.touchZoomRotate.disableRotation();
+    if (window.PB) window.PB.attachShields(map); // route badges for the street map (registered as its tiles ask for them)
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
-    attrib = new maplibregl.AttributionControl({ compact: true, customAttribution: carto ? "" : "US Census / us-atlas · Natural Earth" }); map.addControl(attrib, "bottom-left");
-    if (!carto) cartoRetry = setInterval(retryCarto, 5 * 60e3); // as in OPE: CARTO is tried again every 5 minutes while the fallback is up
+    attrib = new maplibregl.AttributionControl({ compact: true, customAttribution: street ? "" : "US Census / us-atlas · Natural Earth" }); map.addControl(attrib, "bottom-left");
+    if (!street) streetRetry = setInterval(retryStreet, 5 * 60e3); // the street map is tried again every 5 minutes while the fallback is up
     map.on("load", () => {
       const src = (id, d) => map.addSource(id, { type: "geojson", data: d || empty });
       src("states", states); src("lakes", lakes); src("cnty-lines"); src("cnty-labels");
-      ["outlook", "ero", "wssi", "enr", "avroute", "pirep", "apt", "two", "tcone", "tline", "tpts", "hms", "aqmon", "fireo", "inc", "inc-pt", "lsr", "gauge", "active", "hl", "leaders", "labels", "ring", "m-fill", "m-lines", "m-outside", "m-hull", "cities", "pt"].forEach((id) => src(id));
+      ["outlook", "ero", "wssi", "enr", "avroute", "pirep", "apt", "two", "tcone", "tline", "tpts", "hms", "aqmon", "fireo", "inc", "inc-pt", "lsr", "gauge", "active", "hl", "leaders", "labels", "ring", "m-fill", "m-lines", "m-outside", "m-hull", "cities", "pt", "venue-block"].forEach((id) => src(id));
       map.addImage("hatch", hatch(), { pixelRatio: 2 });
       const L = (o) => { OUR.push(o.id); map.addLayer(o); };
       L({ id: "lakes", type: "fill", source: "lakes", paint: { "fill-color": p.water } });
@@ -819,6 +862,9 @@
       L({ id: "apt-label", type: "symbol", source: "apt", layout: { "text-field": ["get", "label"], "text-font": FONT, "text-size": 12, "text-offset": [0, 1.4], "text-anchor": "top" }, paint: { "text-color": p.text, "text-halo-color": p.halo, "text-halo-width": 2 } });
       L({ id: "ring", type: "line", source: "ring", paint: { "line-color": p.text, "line-width": 1.2, "line-dasharray": [2, 3], "line-opacity": 0.7 } });
       L({ id: "pt", type: "circle", source: "pt", paint: { "circle-radius": 6, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": p.text, "circle-stroke-width": 2 } });
+      /* the venue pin and its name (an HTML marker) reserve their space on the map: an invisible box of the marker's size, always
+         placed and never overlapped, so street-map place names under the pin are hidden instead of drawn through it (heads-up#76) */
+      L({ id: "venue-block", type: "symbol", source: "venue-block", layout: { "icon-image": "venue-block", "icon-anchor": "top", "icon-offset": [0, -9], "icon-allow-overlap": true, "icon-ignore-placement": false, "icon-padding": 4 }, paint: { "icon-opacity": 0 } });
       L({ id: "cities", type: "symbol", source: "cities", layout: { "text-field": ["get", "name"], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 3, 10, 8, 13], "text-padding": 6, "symbol-sort-key": ["get", "rank"] }, paint: { "text-color": p.muted, "text-halo-color": p.halo, "text-halo-width": 1.4 } });
       // leader lines (close zoom): a thin line from a name placed beside its area to a dot inside the area
       L({ id: "leader-case", type: "line", source: "leaders", filter: ["==", ["geometry-type"], "LineString"], layout: { "line-cap": "round" }, paint: { "line-color": p.halo, "line-width": 3.4, "line-opacity": 0.85 } });
@@ -836,17 +882,24 @@
       L({ id: "leader-labels", type: "symbol", source: "labels", filter: ["==", ["get", "leader"], true], layout: { "text-field": ["get", "text"], "text-font": FONT, "text-size": 12.5, "text-anchor": "center", "text-allow-overlap": true, "text-letter-spacing": 0.04, "text-max-width": 30, "symbol-sort-key": ["get", "rank"] },
         paint: { "text-color": ["get", "tc"], "text-halo-color": ["get", "hc"], "text-halo-width": 2.4 } });
       L({ id: "cnty-labels", type: "symbol", source: "cnty-labels", minzoom: 7.5, layout: { "text-field": ["get", "n"], "text-font": FONT, "text-size": ["interpolate", ["linear"], ["zoom"], 7.5, 10, 11, 12], "text-transform": "uppercase", "text-letter-spacing": 0.08, "text-max-width": 8, "symbol-sort-key": 1 }, paint: { "text-color": p.muted, "text-halo-color": p.halo, "text-halo-width": 1.4, "text-opacity": 0.85 } });
-      if (carto) { for (const id of ["lakes", "states", "cities"]) map.setLayoutProperty(id, "visibility", "none"); baseLines(); orderOverBase(); }
+      if (street) { outlineUnderStreets(); orderOverBase(); checkGlyphs(); }
+      // street-map health: weighed as its tiles settle (load or fail) and after each move; the outline map stays hidden while they're fine
+      map.on("error", (e) => { if (e && e.sourceId === STREET_SRC) healthSoon(); }); map.on("sourcedata", (e) => { if (e && e.sourceId === STREET_SRC && e.tile) healthSoon(); }); map.on("moveend", healthSoon);
       map.getCanvasContainer().addEventListener("pointerdown", () => { if (phone() && $("txLegend").open) $("txLegend").open = false; }); // phone: touching the map closes the Legend
       map.on("moveend", ensureCounties); map.on("moveend", () => stage("labels", placeLabels)); map.on("moveend", ensureGauges); map.on("moveend", syncZoneArea); map.on("moveend", () => stage("alerts on this map", syncMapList)); map.on("resize", () => stage("alerts on this map", syncMapList)); // the street map has its own water, borders and places
       ready = true; drawAll();
     });
-    map.on("click", (e) => {
+    map.on("click", mapClick);
+    // dots under a point (padded: they're small, and a finger on a phone is not), any of them clickable
+    function dotsAt(pt) {
+      const dots = ["pirep-turb", "pirep-ice", "lsr", "gauge", "inc-pt", "aqmon", "apt", "tpts"].filter((l) => map.getLayer(l)), r = phone() ? 12 : 6;
+      return dots.length ? map.queryRenderedFeatures([[pt.x - r, pt.y - r], [pt.x + r, pt.y + r]], { layers: dots }) : [];
+    }
+    function mapClick(e) {
       if (S.pickEvent) S.pickEvent = null; // a tap outside the Legend clears its picked type
       /* a dot (fire incident, air-quality monitor, airport, storm point, pilot report) or an advisory: its own detail. Dots are
          small, so the hit area is padded (a finger on a phone); areas go to "At this spot", which lists everything covering it */
-      const dots = ["pirep-turb", "pirep-ice", "lsr", "gauge", "inc-pt", "aqmon", "apt", "tpts"].filter((l) => map.getLayer(l)), r = phone() ? 12 : 6;
-      const f = dots.length ? map.queryRenderedFeatures([[e.point.x - r, e.point.y - r], [e.point.x + r, e.point.y + r]], { layers: dots }) : [], g = map.getLayer("enr-fill") ? map.queryRenderedFeatures(e.point, { layers: ["enr-fill"] }) : [];
+      const f = dotsAt(e.point), g = map.getLayer("enr-fill") ? map.queryRenderedFeatures(e.point, { layers: ["enr-fill"] }) : [];
       const dist = (x) => { const q = map.project(x.geometry.coordinates); return Math.hypot(q.x - e.point.x, q.y - e.point.y); };
       const ids = [...new Set([...f.slice().sort((a, b) => dist(a) - dist(b)), ...g].map((x) => x.properties.id))].filter((id) => byId(id)), pt = [e.lngLat.lng, e.lngLat.lat];
       /* exactly one thing here (one dot or one advisory, and no other area): open it. Several overlap (reports on top of
@@ -854,7 +907,11 @@
       const areas = spotAreas(pt).filter((p) => !ids.includes(p.id));
       /* one dot under the click (a gauge, fire, report…) opens it even inside a warning: its detail lists what else covers it */
       if (ids.length === 1 && (!areas.length || f.length)) { S.sel = ids[0]; S.point = null; S.pointHits = null; openSheet(); drawAll(); return; }
-      S.point = pt; S.pointHits = ids; S.sel = null; openSheet(); drawAll(); });
+      S.point = pt; S.pointHits = ids; S.sel = null; openSheet(); drawAll(); }
+    pinTap = (e) => { // the venue pin sits above the map: a tap on it that lands on a dot (a gauge next to the venue) opens that dot
+      const c = map.getCanvas().getBoundingClientRect(), point = new maplibregl.Point(e.clientX - c.left, e.clientY - c.top);
+      if (!dotsAt(point).length) return false;
+      mapClick({ point, lngLat: map.unproject(point) }); return true; };
     const hits = ["gauge", "lsr", "pirep-turb", "pirep-ice", "enr-fill", "apt", "tpts", "tcone-fill", "two-fill", "aqmon", "hms-fill", "inc-pt", "inc-fill", "fireo-fill", "warn-fill", "adv-fill", "watch-fill", "outlook-fill", "wssi-fill"];
     map.on("mousemove", (e) => { if (!ready) return; const f = map.queryRenderedFeatures(e.point, { layers: hits.filter((l) => map.getLayer(l)) }); map.getCanvas().style.cursor = f.length ? "pointer" : ""; });
   }
@@ -946,7 +1003,8 @@
     map.getSource("pt").setData(S.point ? { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: S.point } } : empty);
     if (!marker) {
       const el = document.createElement("button"); el.type = "button"; el.className = "tx-pin"; el.innerHTML = '<span class="tx-pin-dot"></span><span class="tx-pin-label"></span>';
-      el.addEventListener("click", (e) => { e.stopPropagation(); setScope("venue", true); });
+      // a pointer tap on the pin over a gauge or other dot opens that dot; otherwise (and always from the keyboard) the venue view
+      el.addEventListener("click", (e) => { e.stopPropagation(); if (e.detail && pinTap && pinTap(e)) return; setScope("venue", true); });
       marker = new maplibregl.Marker({ element: el, anchor: "top", offset: [0, -9] }).setLngLat([venue.lon, venue.lat]).addTo(map);
     }
     // city names within 12 km of the venue would sit under its pin label
@@ -954,7 +1012,17 @@
     marker.setLngLat([venue.lon, venue.lat]); marker.getElement().querySelector(".tx-pin-label").textContent = venue.name;
     marker.getElement().setAttribute("aria-label", "Open venue view: " + venue.name);
     marker.getElement().style.display = S.pin ? "" : "none"; // "Venue marker" off in Layers: just the map
+    venueBlock();
     drawModel();
+  }
+  /* the invisible box behind the venue marker (see the venue-block layer): sized to the marker, redrawn when its size changes */
+  let blockKey = "";
+  function venueBlock() {
+    if (!map.getSource("venue-block")) return; const el = marker && marker.getElement(), r = el && S.pin ? el.getBoundingClientRect() : null;
+    if (!r || !r.width) { map.getSource("venue-block").setData(empty); blockKey = ""; return; }
+    const w = Math.ceil(r.width), h = Math.ceil(r.height), k = w + "x" + h;
+    if (k !== blockKey || !map.hasImage("venue-block")) { if (map.hasImage("venue-block")) map.removeImage("venue-block"); map.addImage("venue-block", { width: w, height: h, data: new Uint8Array(w * h * 4) }); blockKey = k; }
+    map.getSource("venue-block").setData({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [venue.lon, venue.lat] } });
   }
   let lastLabels = [];
   /* WWA labels in three tiers by how much ground the map shows (heads-up#76, Brad on PR 133):
@@ -1196,7 +1264,7 @@
     const bad = Object.keys(data.state).filter((k) => data.state[k] && ["stale", "unavailable"].includes(data.state[k].kind) && SRC_NAME[k]);
     const names = bad.map((k) => SRC_NAME[k].replace(/\s*\(.*\)$/, "")), say = names.length > 2 ? names.slice(0, 2).join(", ") + " +" + (names.length - 2) + " more" : names.join(" and ");
     const when = isLive() ? (data.sources.alerts && data.sources.alerts.lastOk ? "Updated " + t(data.sources.alerts.lastOk) : data.loading ? "Loading official feeds…" : "Updated " + t(data.clock)) : isArchive() ? "Archived sample, replayed" : "Demo data (fictional)";
-    sum.innerHTML = (bad.length ? `<span class="tx-st-bad">⚠ ${esc(say)} not responding</span><span class="tx-st-sep"> · </span>` : "") + `<span class="tx-st-when">${esc(when)}</span>`;
+    sum.innerHTML = (bad.length ? `<span class="tx-st-bad">⚠ ${esc(say)} not responding</span>` : "") + `<span class="tx-st-when">${esc(when)}</span>`;
     $("txStatus").classList.toggle("bad", !!bad.length); sum.title = bad.length ? names.join(", ") + " not responding" : when;
     $("txStatusSrc").innerHTML = (isLive() ? `<p class="lg-note">Branch preview of official NWS and SPC feeds. Not for operational decisions.</p>` : "") + sources();
   }
@@ -1833,6 +1901,8 @@
   /* ---------- radar (live only, off by default): NOAA MRMS base reflectivity under the hazards; the image time is read from the
      service every 5 minutes while radar is on, and the tiles are re-requested only when a newer image is listed ---------- */
   const radar = { state: "off", valid: null, lastOk: null, error: null, timer: null, tiles: null };
+  /* radar fades at street zoom, so streets and buildings under a storm stay readable (it keeps its national-scale strength to zoom 9) */
+  const RADAR_OPACITY = ["interpolate", ["linear"], ["zoom"], 9, 0.6, 12, 0.45, 15, 0.32];
   const radarAgeMin = () => (radar.valid ? Math.round((Date.now() - Date.parse(radar.valid)) / 60e3) : null);
   const radarText = () => "NOAA MRMS radar image " + t(radar.valid) + " (" + radarAgeMin() + " min old" + (radarAgeMin() > 20 ? ", delayed" : "") + ")";
   function radarTick() {
@@ -1848,7 +1918,7 @@
     if (!radar.timer) { radar.state = radar.lastOk ? radar.state : "loading"; radarTick(); radar.timer = setInterval(radarTick, 5 * 60e3); }
     if (!radar.valid) return;
     const url = Live.RADAR_TILE_URL + "&t=" + Date.parse(radar.valid); // a new image time is a new URL; the same one is reused from the cache
-    if (!map.getSource("radar")) { map.addSource("radar", { type: "raster", tiles: [url], tileSize: 256, attribution: "NOAA MRMS radar" }); map.addLayer({ id: "radar", type: "raster", source: "radar", paint: { "raster-opacity": 0.6, "raster-fade-duration": 0 } }, map.getLayer("outlook-fill") ? "outlook-fill" : undefined); }
+    if (!map.getSource("radar")) { map.addSource("radar", { type: "raster", tiles: [url], tileSize: 256, attribution: "NOAA MRMS radar" }); map.addLayer({ id: "radar", type: "raster", source: "radar", paint: { "raster-opacity": RADAR_OPACITY, "raster-fade-duration": 0 } }, window.PB && map.getLayer(window.PB.SLOTS.radar) ? window.PB.SLOTS.radar : map.getLayer("outlook-fill") ? "outlook-fill" : undefined); }
     else if (radar.tiles !== url) map.getSource("radar").setTiles([url]);
     radar.tiles = url; map.setLayoutProperty("radar", "visibility", "visible");
   }
@@ -1902,6 +1972,8 @@
   const ACC_ICON = { rain: "💧", snow: "❄", mix: "🌨", change: "🌨", ice: "🧊", thunder: "⚡", flood: "🌊", gust: "💨" };
   const accOf = (x) => x.key === "precip" ? PT_ACC[x.ptype] || "" : x.key === "severe" && x.level === 0 && !x.near ? "thunder" : ["hl-rain", "river"].includes(x.key) || (x.key === "rain" && x.level === 0) ? "flood" : x.key === "wind" && x.level === 0 ? "gust" : "";
   const accSpan = (text, acc, note) => acc ? `<span class="px-acc" data-acc="${acc}"><span class="px-acc-i" aria-hidden="true">${ACC_ICON[acc]}</span>${esc(text)}${note ? ` <span class="px-olnote">(${esc(note)})</span>` : ""}</span>` : esc(text) + (note ? ` <span class="px-olnote">(${esc(note)})</span>` : "");
+  /* "Not confirmed: NOAA river gauges", not "Not confirmed: NOAA river gauges not confirmed" (the outlook's reasons end with it) */
+  const unconf = (x) => String(x).replace(/\s+not confirmed$/i, "");
   function dayLead(d) {
     const it = d.items, ev = [], pop = it.find((x) => x.key === "precip"), tstm = it.find((x) => x.key === "severe" && !x.near && x.level === 0);
     if (pop) ev.push({ text: OL.precipLead(pop), acc: PT_ACC[pop.ptype] || "" });
@@ -1920,17 +1992,19 @@
     const firstEvidence = r.days.map((d) => ({ day: d, lead: dayLead(d) })).find(({ lead }) => lead.kind === "evidence" && lead.text);
     const hl = r.headline.level ? r.headline : { ...r.headline, text: firstEvidence ? firstEvidence.lead.text + " · " + firstEvidence.day.label : r.unknown.length ? "Outlook not fully confirmed" : "No alerts or outlook risks shown at this venue in the next 7 days" };
     let h = `<div class="px-olhead" data-ol-state="ok" style="--ol-c:${LEVEL_COLOR[hl.level]}"><div class="px-where">Next 7 days at ${esc(venue.name)}${venue.city ? " · " + esc(venue.city) : ""}</div>`
-      + `<div class="px-big">${hl.level ? esc(hl.text) : esc(hl.text)}</div><div class="px-sub">${hl.level ? esc(hl.when + " · " + hl.source + " · " + LEVEL_WORD[hl.level] + " concern") : r.unknown.length ? "Not confirmed: " + esc(r.unknown.join("; ")) : "From NWS, SPC, WPC, NHC and AirNow"}</div></div>`;
+      + `<div class="px-big">${hl.level ? esc(hl.text) : esc(hl.text)}</div><div class="px-sub">${hl.level ? esc(hl.when + " · " + hl.source + " · " + LEVEL_WORD[hl.level] + " concern") : r.unknown.length ? "Not confirmed: " + esc(r.unknown.map(unconf).join("; ")) : "From NWS, SPC, WPC, NHC and AirNow"}</div></div>`;
     if (r.alerts.length) h += `<div class="px-h"><span>NWS alerts at the venue</span><span>${r.alerts.length}</span></div>` + r.alerts.map((a) => `<div class="px-olalert" style="--ol-c:${LEVEL_COLOR[Math.max(a.level, 1)]}"><b>${esc(a.event)}</b><span>${esc(a.start > Date.now() ? "from " + t(new Date(a.start).toISOString(), true) + " " : "now ")}until ${esc(t(new Date(a.end).toISOString(), true))}</span></div>`).join("");
     h += suggHTML();
     h += `<div class="px-h"><span>Day by day</span><span>${esc(tzName(tz(), 7))}</span></div><div class="px-oldays">`;
     for (const d of r.days) {
-      const top = d.items.reduce((m, x) => Math.max(m, x.level), 0), sig = d.items.filter((x) => x.level >= 1), info = d.items.filter((x) => x.level < 1);
+      /* the day's lead first (OL orders items by impact; see threats-outlook.js); gusts are a chip only when wind leads */
+      const lvOf = (x) => Math.min(x.impact > 10 ? x.impact - 10 : x.impact != null ? x.impact : x.level, 4), chip = (x) => lvOf(x) >= 1 && (x.key !== "wind" || x === d.lead);
+      const top = d.items.reduce((m, x) => Math.max(m, lvOf(x)), 0), sig = d.items.filter(chip), info = d.items.filter((x) => !chip(x));
       const lead = dayLead(d), inLead = new Set(!sig.length && lead.kind === "evidence" ? lead.text.split(" · ") : []), more = info.filter((x) => !inLead.has(x.text)); // the info line adds only what the lead does not already say
       h += `<div class="px-olday" data-ol-day="${d.date}" style="--ol-c:${LEVEL_COLOR[top]}"><div class="px-olday-h"><b>${esc(d.label)}</b>${top ? `<span class="px-ollv">${LEVEL_WORD[top]}</span>` : ""}</div>`
-        + (sig.length ? sig.map((x) => `<button type="button" class="px-olchip" data-ol-go="${esc(x.link || "")}" data-ol-key="${x.key}" style="--ol-c:${LEVEL_COLOR[x.level]}"><span aria-hidden="true">${OL_ICON[x.key] || "•"}</span> <span class="px-olchip-text">${esc(x.text)}</span> <small>${esc(x.source)}</small></button>`).join("") : (lead.text ? `<div class="${lead.kind === "quiet" ? "px-olquiet" : "px-oldlead"}" data-ol-lead>${lead.parts ? lead.parts.map((x) => accSpan(x.text, x.acc)).join(" · ") : esc(lead.text)}</div>` : ""))
+        + (sig.length ? sig.map((x) => `<button type="button" class="px-olchip" data-ol-go="${esc(x.link || "")}" data-ol-key="${x.key}" style="--ol-c:${LEVEL_COLOR[lvOf(x)]}"><span aria-hidden="true">${OL_ICON[x.key] || "•"}</span> <span class="px-olchip-text">${esc(x.leadText || x.text)}</span> <small>${esc(x.source)}</small></button>`).join("") : (lead.text ? `<div class="${lead.kind === "quiet" ? "px-olquiet" : "px-oldlead"}" data-ol-lead>${lead.parts ? lead.parts.map((x) => accSpan(x.text, x.acc)).join(" · ") : esc(lead.text)}</div>` : ""))
         + (more.length ? `<div class="px-olinfo">${more.map((x) => accSpan(x.text, accOf(x), x.key === "precip" ? x.typeNote : null)).join(" · ")}</div>` : "")
-        + (d.unknown.length ? `<div class="px-olunk">Not confirmed: ${d.unknown.map(esc).join("; ")}</div>` : "") + (d.limits.length ? `<div class="px-olinfo">${d.limits.map(esc).join("; ")}</div>` : "") + `</div>`;
+        + (d.unknown.length ? `<div class="px-olunk">Not confirmed: ${d.unknown.map((x) => esc(unconf(x))).join("; ")}</div>` : "") + (d.limits.length ? `<div class="px-olinfo">${d.limits.map(esc).join("; ")}</div>` : "") + `</div>`;
     }
     h += `</div>`;
     const gi = vo.data.gridInfo;
@@ -2192,10 +2266,12 @@
   }
   window.addEventListener("ops:theme", async () => {
     if (!ready) return; const c = pal();
-    if (carto) { // swap the street map's light/dark style, keeping our sources and layers
-      const next = await cartoStyle(light() ? "light" : "dark"); if (!next) { themePaints(c); drawAll(); return; }
-      const prev = map.getStyle(), ours = prev.layers.filter((l) => OUR.includes(l.id) || l.id === "radar"), keepSrc = Object.fromEntries(Object.entries(prev.sources).filter(([k]) => !next.sources[k]));
-      map.once("style.load", () => { baseLines(); orderOverBase(); themePaints(pal()); radar.tiles = null; drawAll(); }); // hatch is re-added in themePaints
+    if (street) { // swap the street map's light/dark style, keeping our sources and layers
+      const next = await streetStyle(light() ? "light" : "dark"); if (!next) { themePaints(c); drawAll(); return; }
+      glyphsDown = false; FONT = fontNow(); // the new style brings the street map's own glyphs back; re-tested once it loads
+      const prev = map.getStyle(), keepSrc = Object.fromEntries(Object.entries(prev.sources).filter(([k]) => !next.sources[k]));
+      const ours = prev.layers.filter((l) => OUR.includes(l.id) || l.id === "radar").map((l) => (l.type === "symbol" && l.layout && l.layout["text-font"] ? { ...l, layout: { ...l.layout, "text-font": FONT } } : l));
+      map.once("style.load", () => { outlineUnderStreets(); orderOverBase(); themePaints(pal()); radar.tiles = null; drawAll(); checkGlyphs(); healthSoon(); }); // hatch is re-added in themePaints
       map.setStyle(next, { diff: false, transformStyle: () => ({ ...next, sources: { ...next.sources, ...keepSrc }, layers: [...next.layers, ...ours] }) }); // a full reload, so style.load runs
       return; }
     map.setPaintProperty("bg", "background-color", c.land); map.setPaintProperty("lakes", "fill-color", c.water); map.setPaintProperty("states", "line-color", c.line);
@@ -2324,5 +2400,5 @@
     drawAll();
     return true;
   }
-  window.__threats = { S, drawAll, inView: (g, v) => inView(g, v), mapAlerts: () => mapAlerts(), labelTier: () => labelTier(), labelVariant: () => labelVariant(), LABEL_TIERS: { WIDE_KM, CLOSE_Z }, FIT_CODES, radar, setVenue, setLabels: (on) => { S.show.labels = !!on; drawAll(); }, get outlook() { return vo; }, get basemap() { return carto ? "carto" : "fallback"; }, retryCarto, get venue() { return venue; }, get vfc() { return vfc; }, ifi: { get state() { return ifi.state; }, get reason() { return ifi.reason; }, get key() { return ifi.key; }, get latest() { return ifi.latest; }, get dec() { return ifi.dec; }, at: (lon, lat) => ifiAt([lon, lat]) }, gtg: { get state() { return gtg.state; }, get error() { return gtg.error; }, get key() { return gtg.key; }, get latest() { return gtg.latest; }, get dec() { return gtg.dec; }, at: (lon, lat) => gtgAt([lon, lat]) }, frameAirport, get map() { return map; }, get ready() { return ready; }, get liveReady() { return liveReady; }, get data() { return data; }, errors: drawErrors, diag: Live.diag };
+  window.__threats = { S, drawAll, inView: (g, v) => inView(g, v), mapAlerts: () => mapAlerts(), labelTier: () => labelTier(), labelVariant: () => labelVariant(), LABEL_TIERS: { WIDE_KM, CLOSE_Z }, FIT_CODES, radar, setVenue, setLabels: (on) => { S.show.labels = !!on; drawAll(); }, get outlook() { return vo; }, get basemap() { return street ? "street" : "fallback"; }, retryStreet, base: { src: STREET_SRC, get down() { return baseDown; }, get glyphsDown() { return glyphsDown; }, get outline() { const v = map && map.getLayer("states") ? map.getLayoutProperty("states", "visibility") : "none"; return v !== "none"; }, recheck: () => recheckBase(), health: () => baseHealth() }, get venue() { return venue; }, get vfc() { return vfc; }, ifi: { get state() { return ifi.state; }, get reason() { return ifi.reason; }, get key() { return ifi.key; }, get latest() { return ifi.latest; }, get dec() { return ifi.dec; }, at: (lon, lat) => ifiAt([lon, lat]) }, gtg: { get state() { return gtg.state; }, get error() { return gtg.error; }, get key() { return gtg.key; }, get latest() { return gtg.latest; }, get dec() { return gtg.dec; }, at: (lon, lat) => gtgAt([lon, lat]) }, frameAirport, get map() { return map; }, get ready() { return ready; }, get liveReady() { return liveReady; }, get data() { return data; }, errors: drawErrors, diag: Live.diag };
 })();

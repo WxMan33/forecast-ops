@@ -343,7 +343,8 @@
 /* day-card accents (information, never a level): a soft tint and a left mark beside words that already name the weather */
 :root { --acc-rain: #4ade80; --acc-snow: #60a5fa; --acc-mix: #c084fc; --acc-change: #a5b4fc; --acc-ice: #f472b6; --acc-thunder: #fbbf24; --acc-flood: #2dd4bf; --acc-gust: #94a3b8; }
 :root[data-theme="light"] { --acc-rain: #15803d; --acc-snow: #1d4ed8; --acc-mix: #7e22ce; --acc-change: #4338ca; --acc-ice: #be185d; --acc-thunder: #b45309; --acc-flood: #0f766e; --acc-gust: #475569; }
-.px-acc { --acc: var(--muted); display: inline; padding: 0 5px 0 4px; border-left: 3px solid var(--acc); border-radius: 3px; background: color-mix(in srgb, var(--acc) 13%, transparent); color: var(--text); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.px-acc { --acc: var(--muted); display: inline-block; max-width: 100%; vertical-align: baseline; padding: 0 5px 0 4px; border-left: 3px solid var(--acc); border-radius: 3px; background: color-mix(in srgb, var(--acc) 13%, transparent); color: var(--text); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+/* inline-block: a pill moves to the next line whole instead of breaking in the middle ("Rain · peak" / "precipitation chance 94%"); text longer than the line still wraps inside it */
 .px-acc[data-acc="rain"] { --acc: var(--acc-rain); } .px-acc[data-acc="snow"] { --acc: var(--acc-snow); } .px-acc[data-acc="mix"] { --acc: var(--acc-mix); } .px-acc[data-acc="change"] { --acc: var(--acc-change); }
 .px-acc[data-acc="ice"] { --acc: var(--acc-ice); } .px-acc[data-acc="thunder"] { --acc: var(--acc-thunder); } .px-acc[data-acc="flood"] { --acc: var(--acc-flood); } .px-acc[data-acc="gust"] { --acc: var(--acc-gust); }
 .px-acc-i { margin-right: 3px; font-size: .95em; }
@@ -379,7 +380,7 @@
 .tx-status > summary::after { content: "Sources ▾"; margin-left: auto; color: var(--muted); font-weight: 600; }
 .tx-status[open] > summary::after { content: "Sources ▴"; }
 .tx-status.bad > summary { color: var(--text); }
-.tx-st-bad { color: var(--monitor, #b58100); font-weight: 700; }
+.tx-st-bad { color: var(--monitor, #b58100); font-weight: 700; flex-basis: 100%; } /* its own line; "Updated …" and Sources ▾ below it */
 .tx-status-body { padding: 0 12px 10px; }
 .tx-status-data .tx-demo-ctl { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .tx-status-data .tx-demo-field { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; }
