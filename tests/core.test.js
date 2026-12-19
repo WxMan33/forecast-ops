@@ -47,7 +47,7 @@ eq(C.winter.tier(st), "nodata", "winter: no complete members is no data");
 eq(C.stats.cumulativeStrict([0.1, 0.2, null, 0.3]), [0.1, 0.30000000000000004, null, null], "plume stops at first gap");
 
 /* ---------- blend: a model counts for a day only with every hour of it ---------- */
-const times = Array.from({ length: 48 }, (_, i) => `2026-11-0${3 + Math.floor(i / 24)}T${String(i % 24).padStart(2, "0")}:00`);
+const times = Array.from({ length: 49 }, (_, i) => `2026-11-0${3 + Math.floor(i / 24)}T${String(i % 24).padStart(2, "0")}:00`); // through 11-05 00:00, the hour ending day 2
 const full = (v) => times.map(() => v);
 const data = { times, dtimes: [], models: {
   a: { h: { temperature_2m: full(50), precipitation: full(0.1) }, d: {} },
@@ -59,6 +59,35 @@ near(rows[1].hi, 50, 1e-9, "blend: HRRR's partial second day is left out, not av
 near(rows[1].qpf, 2.4, 1e-9, "blend: partial-day precip isn't understated by a short model");
 eq([rows[0].contrib, rows[1].contrib], [["a", "hrrr"], ["a"]], "blend: contributors recorded per day");
 eq(rows[0].win, "2026-11-03T00:00/2026-11-03T23:00", "blend: row records its valid window");
+/* daily totals: the hours ending in (00:00, 24:00]; the boundary hour belongs to the day it ends */
+{
+  const mk = (n, q) => { const t = Array.from({ length: n }, (_, i) => new Date(Date.UTC(2026, 11, 22, i)).toISOString().slice(0, 16)); return { times: t, ms: t.map((x) => Date.parse(x + "Z")), dtimes: [], models: { g: { h: { temperature_2m: t.map(() => 50), precipitation: t.map(q) }, d: {} } } }; };
+  const rain = (_, i) => (i === 24 ? 0.3 : i === 0 ? 0.2 : 0.01); // 0.30" in the hour ending 12-23 00:00 (12-22's last hour); 0.20" in the hour ending 12-22 00:00 (12-21's)
+  const D = mk(49, rain), R = C.blend.dailyRows(D, { g: 1 });
+  near(R[0].qpf, 0.3 + 23 * 0.01, 1e-9, "daily qpf: hours ending 01:00..24:00 (the midnight hour counts for the day it ends)");
+  near(R[0].qpf + R[1].qpf, D.models.g.h.precipitation.slice(1, 49).reduce((a, b) => a + b, 0), 1e-9, "daily qpf: each hour counted once across the day boundary");
+  eq(C.blend.dayAcc(D, { k: "2026-12-22", idx: Array.from({ length: 24 }, (_, i) => i) }), Array.from({ length: 24 }, (_, i) => i + 1), "dayAcc: labels 01:00 through the next midnight");
+  eq(R[0].hi, 50, "daily qpf change leaves highs on the day's own hours");
+  const R48 = C.blend.dailyRows(mk(48, rain), { g: 1 });
+  eq([R48[1].qpf, R48[1].hi], [null, 50], "daily qpf: a day without its midnight hour is unavailable, not a shorter sum");
+  eq([R48[1].accGap, R48[0].accGap, R[1].accGap], [{ ends: "2026-12-23T23:00" }, null, null], "the last day says why its total is missing (the forecast ends 11 PM); whole days carry no gap");
+  /* local-day boundaries across DST (true instants, local labels as ops-data withAxis makes them): the fall-back day adds
+     25 hours, the spring-forward day 23; a source whose horizon ends inside a day is left out of that day's total
+     (never a shorter sum), and a day no source covers to midnight has no total and says where the forecast ends */
+  for (const [name, start, hrs] of [["fall-back 2026-11-01", Date.UTC(2026, 10, 1, 4), 25], ["spring-forward 2027-03-14", Date.UTC(2027, 2, 14, 5), 23]]) {
+    const ms = Array.from({ length: 64 }, (_, i) => start + i * 3600e3), t = ms.map((m) => C.time.toLocal(m, "America/New_York")), q = ms.map(() => 0.01);
+    const Dd = { times: t, ms, dtimes: [], models: { g: { h: { temperature_2m: q.map(() => 50), precipitation: q }, d: {} }, s: { h: { temperature_2m: q.map(() => 50), precipitation: q.map((x, i) => (i < 20 ? x : null)) }, d: {} } } };
+    const Rd = C.blend.dailyRows(Dd, { g: 1, s: 1 });
+    near(Rd[0].qpf, hrs * 0.01, 1e-9, `daily qpf, ${name}: the local day adds its ${hrs} hours ending 01:00 through the next local midnight`);
+    eq(Rd[0].parts.qpf.map((p) => p.id), ["g"], `daily qpf, ${name}: the source whose forecast ends inside the day is left out of that day's total`);
+    eq([Rd[Rd.length - 1].qpf, !!Rd[Rd.length - 1].accGap], [null, true], `daily qpf, ${name}: the last, partial day has no total and says why`);
+  }
+  const neg = C.blend.dailyRows(mk(49, (_, i) => (i % 2 ? -0.004 : 0)), { g: 1 });
+  eq(neg[0].qpf, 0, "daily qpf: negative model amounts (AIFS) count as 0; the total is never below 0");
+  const own = mk(49, rain); own.dtimes = ["2026-12-22", "2026-12-23"]; own.labels = own.times; own.models.g.d = { precipitation_sum: [9, 9], temperature_2m_max: [61, 62] };
+  const Ro = C.blend.dailyRows(own, { g: 1 });
+  eq([Ro[0].qpf.toFixed(2), Ro[0].hi], ["0.53", 61], "daily qpf: provider daily sums (labels 00:00-23:00) are not used; provider highs still are");
+}
 
 /* ---------- change tracking compares like with like ---------- */
 const spec = [{ k: "qpf", label: "precip", min: 0.1 }, { k: "t", label: "signal", tier: true }];
@@ -255,7 +284,7 @@ eq(C.verify.record({ kind: "daily", source: "nws", values: { hi: 60 } }).schema,
 
 /* ---------- ensembles and NWS inside the blend ---------- */
 {
-  const T = Array.from({ length: 24 }, (_, i) => `2026-11-03T${String(i).padStart(2, "0")}:00`);
+  const T = Array.from({ length: 25 }, (_, i) => new Date(Date.UTC(2026, 10, 3, i)).toISOString().slice(0, 16)); // through 11-04 00:00, the hour ending the day
   const ms = T.map((_, i) => Date.UTC(2026, 10, 3, i));
   const peak = (h) => T.map((_, i) => (i === h ? 50 : 40));
   /* two members peak at different hours: the member-first high is 50; the max of the hourly mean is only 45 */

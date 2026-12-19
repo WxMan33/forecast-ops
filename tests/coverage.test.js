@@ -51,7 +51,8 @@ eq([solo.days[0].vars.hi.contributors[0].effect, solo.days[0].vars.hi.contributo
 /* NWS precipitation intervals that do not cover a day are reported as such */
 const nwsMd = { kind: "nws", h: { temperature_2m: T.map(() => 45) }, iv: { precipitation: [{ s: ms[0] - 3600e3, e: ms[11], v: 0.1 }] } };
 const covN = C.blend.coverage({ times: T, ms, dtimes: [], models: { a: A, nws: nwsMd } }, { a: 1, nws: 1 }, { a: 1, nws: 1 });
-ok(covN.days[2].vars.qpf.missing.some((m) => m.id === "nws" && /intervals do not cover/.test(m.detail)), "NWS precipitation gaps are explained in NWS terms");
+ok(covN.days[1].vars.qpf.missing.some((m) => m.id === "nws" && /intervals do not cover/.test(m.detail)), "NWS precipitation gaps are explained in NWS terms");
+ok(covN.days[2].vars.qpf.missing.some((m) => m.id === "a" && /ending through midnight/.test(m.detail)) && covN.days[2].vars.qpf.value === null, "the last day without its midnight hour: no total, and the panel says why");
 
 /* ---------- real data: a captured GFS response at CVG, plus the same model truncated mid-forecast ---------- */
 const om = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "om-cincinnati-gfs-blend.json"), "utf8"));
