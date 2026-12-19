@@ -14,7 +14,13 @@
    A page with its own county lines and County lines toggle passes PB.style({ counties: false }) so lines are never doubled
    and the toggle hides them all.
    Usage: new maplibregl.Map({ style: PB.style({ theme: "light" | "dark", tv: false }) }); PB.attachShields(map).
-   With a TileJSON already fetched (to know the tiles answer), pass it: PB.style({ theme, tilejson }). */
+   With a TileJSON already fetched (to know the tiles answer), pass it: PB.style({ theme, tilejson }).
+   Options for pages that draw weather above the roads (Live Venue); the defaults leave the style unchanged:
+     glyphs                label glyph URL template (default OpenFreeMap's Noto Sans), e.g. a local protocol when third-party hosts are blocked
+     typeScale             text size multiplier (default 1, or 1.4 with tv: true)
+     roadOpacity           0-1, or a zoom expression, for road casings and fills, so radar and warnings under the roads show through (default opaque)
+     boundariesUnderRoads  draw state and country lines just under the first road line instead of above the roads (default false)
+     badgeMinzoom          zoom where route badges start (default 6) */
 (function (root) {
   "use strict";
   const OFM = "https://tiles.openfreemap.org", TILEJSON = OFM + "/planet";
@@ -29,7 +35,8 @@
      Roads stay neutral (no yellow or orange motorways that read as a hazard). */
   const PALETTE = {
     light: {
-      bg: "#eef0f1", water: "#bfd2e0", waterLine: "#a9c1d3", wood: "#e2e8e0", grass: "#e7ece3", park: "#dce7d9",
+      // water and waterways: Live Venue's light water, so the portfolio maps match
+      bg: "#eef0f1", water: "#b8d4ea", waterLine: "#9fc3e0", wood: "#e2e8e0", grass: "#e7ece3", park: "#dce7d9",
       residential: "#e8e9ea", industrial: "#e6e4e1", building: "#dcdde0", buildingLine: "#cbcdd1",
       motorway: "#ffffff", motorwayCase: "#a9b1bb", major: "#ffffff", majorCase: "#bcc2ca", minor: "#ffffff", minorCase: "#d1d5da",
       rail: "#c3c7cc", country: "#7b8591", state: "#949ca6", county: "#737d87",
@@ -37,9 +44,10 @@
       stateLabel: "#8a929c", waterLabel: "#5a7d98", poi: "#6c7480"
     },
     dark: {
-      bg: "#1a1e23", water: "#0f1820", waterLine: "#1d2a36", wood: "#1d2420", grass: "#1e2421", park: "#1c2620",
+      // background: Live Venue's dark background
+      bg: "#121519", water: "#0f1820", waterLine: "#1d2a36", wood: "#1d2420", grass: "#1e2421", park: "#1c2620",
       residential: "#1f2328", industrial: "#212326", building: "#262a30", buildingLine: "#30353c",
-      motorway: "#59626e", motorwayCase: "#1a1e23", major: "#454c56", majorCase: "#1a1e23", minor: "#343a42", minorCase: "#1a1e23",
+      motorway: "#59626e", motorwayCase: "#121519", major: "#454c56", majorCase: "#121519", minor: "#343a42", minorCase: "#121519",
       rail: "#3a4048", country: "#8a939e", state: "#6b737d", county: "#929da8",
       label: "#dde2e8", labelSoft: "#b2bac4", labelFaint: "#8d96a1", halo: "rgba(20,23,27,0.92)",
       stateLabel: "#7f8893", waterLabel: "#6f8da6", poi: "#97a0ab"
@@ -56,9 +64,9 @@
   };
 
   function style(opts) {
-    const o = Object.assign({ theme: "light", tv: false, counties: true, tilejson: null }, opts || {});
+    const o = Object.assign({ theme: "light", tv: false, counties: true, tilejson: null, glyphs: null, typeScale: null, roadOpacity: null, boundariesUnderRoads: false, badgeMinzoom: 6 }, opts || {});
     const tv = !!o.tv, P = PALETTE[o.theme === "dark" || tv ? "dark" : "light"];
-    const k = tv ? 1.4 : 1; // TV: larger type everywhere
+    const k = Number(o.typeScale) > 0 ? Number(o.typeScale) : tv ? 1.4 : 1; // TV: larger type everywhere
     const sz = (stops) => ["interpolate", ["linear"], ["zoom"], ...stops.flatMap((v, i) => (i % 2 ? [v * k] : [v]))];
     const lw = (stops) => ["interpolate", ["exponential", 1.5], ["zoom"], ...stops];
     const L = [];
@@ -89,13 +97,25 @@
       paint: { "fill-color": P.building, "fill-outline-color": P.buildingLine, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 14, 0, 15, 0.9] } });
     add({ id: "pb-aeroway", type: "line", source: src, "source-layer": "aeroway", minzoom: 11, filter: ["in", ["get", "class"], ["literal", ["runway", "taxiway"]]],
       paint: { "line-color": P.majorCase, "line-width": lw([11, 1, 15, 10]) } });
-    // roads: casings then fills, ranked
+    const boundaries = () => {
+      // boundaries
+      // county lines: Live Venue's look (thin, subdued, fading in over regional zoom, no names), always under state lines
+      if (o.counties !== false) add({ id: COUNTY_LAYER, type: "line", source: src, "source-layer": "boundary", minzoom: 5.5, filter: ["all", ["==", ["get", "admin_level"], 6], ["!=", ["get", "maritime"], 1]],
+        paint: { "line-color": P.county, "line-opacity": ["interpolate", ["linear"], ["zoom"], 5.5, 0, 7, 0.55], "line-width": ["interpolate", ["linear"], ["zoom"], 6, 0.45, 10, 0.75, 14, 1] } });
+      add({ id: "pb-boundary-state", type: "line", source: src, "source-layer": "boundary", minzoom: 2, filter: ["all", ["==", ["get", "admin_level"], 4], ["!=", ["get", "maritime"], 1]],
+        paint: { "line-color": P.state, "line-width": ["interpolate", ["linear"], ["zoom"], 3, 0.6, 7, 1.2, 12, 2], "line-dasharray": [4, 2, 1, 2] } });
+      add({ id: "pb-boundary-country", type: "line", source: src, "source-layer": "boundary", filter: ["all", ["==", ["get", "admin_level"], 2], ["!=", ["get", "maritime"], 1], ["!=", ["get", "disputed"], 1]],
+        paint: { "line-color": P.country, "line-width": ["interpolate", ["linear"], ["zoom"], 2, 0.8, 7, 1.6, 12, 2.5] } });
+    };
+    if (o.boundariesUnderRoads) boundaries(); // just under the first road line
+    // roads: casings then fills, ranked (see-through when roadOpacity is set, so weather under them stays readable)
+    const ro = Number(o.roadOpacity), roadOp = Array.isArray(o.roadOpacity) ? { "line-opacity": o.roadOpacity } : o.roadOpacity != null && ro >= 0 && ro < 1 ? { "line-opacity": ro } : {};
     const road = (id, classes, minzoom, color, caseColor, wide, caseFrom) => {
       const f = ["all", ["in", ["get", "class"], ["literal", classes]], ["!=", ["get", "brunnel"], "tunnel"]];
       if (caseFrom != null) add({ id: id + "-case", type: "line", source: src, "source-layer": "transportation", minzoom: caseFrom, filter: f,
-        layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": caseColor, "line-width": lw(wide.map((v, i) => (i % 2 ? v + 1.6 : v))) } });
+        layout: { "line-cap": "round", "line-join": "round" }, paint: Object.assign({ "line-color": caseColor, "line-width": lw(wide.map((v, i) => (i % 2 ? v + 1.6 : v))) }, roadOp) });
       add({ id, type: "line", source: src, "source-layer": "transportation", minzoom, filter: f,
-        layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": color, "line-width": lw(wide) } });
+        layout: { "line-cap": "round", "line-join": "round" }, paint: Object.assign({ "line-color": color, "line-width": lw(wide) }, roadOp) });
     };
     road("pb-road-minor", ["minor", "service"], 12, P.minor, P.minorCase, [12, 0.5, 15, 3, 18, 12], 13);
     road("pb-road-secondary", ["secondary", "tertiary"], 9, P.major, P.majorCase, [9, 0.4, 12, 1.2, 15, 4, 18, 14], 11);
@@ -103,14 +123,7 @@
     road("pb-road-motorway", ["motorway"], 5, P.motorway, P.motorwayCase, [5, 0.5, 8, 1.2, 12, 2.6, 15, 6, 18, 22], 7);
     add({ id: "pb-rail", type: "line", source: src, "source-layer": "transportation", minzoom: 11, filter: ["==", ["get", "class"], "rail"],
       paint: { "line-color": P.rail, "line-width": lw([11, 0.5, 16, 1.5]), "line-dasharray": [3, 2] } });
-    // boundaries
-    // county lines: Live Venue's look (thin, subdued, fading in over regional zoom, no names), always under state lines
-    if (o.counties !== false) add({ id: COUNTY_LAYER, type: "line", source: src, "source-layer": "boundary", minzoom: 5.5, filter: ["all", ["==", ["get", "admin_level"], 6], ["!=", ["get", "maritime"], 1]],
-      paint: { "line-color": P.county, "line-opacity": ["interpolate", ["linear"], ["zoom"], 5.5, 0, 7, 0.55], "line-width": ["interpolate", ["linear"], ["zoom"], 6, 0.45, 10, 0.75, 14, 1] } });
-    add({ id: "pb-boundary-state", type: "line", source: src, "source-layer": "boundary", minzoom: 2, filter: ["all", ["==", ["get", "admin_level"], 4], ["!=", ["get", "maritime"], 1]],
-      paint: { "line-color": P.state, "line-width": ["interpolate", ["linear"], ["zoom"], 3, 0.6, 7, 1.2, 12, 2], "line-dasharray": [4, 2, 1, 2] } });
-    add({ id: "pb-boundary-country", type: "line", source: src, "source-layer": "boundary", filter: ["all", ["==", ["get", "admin_level"], 2], ["!=", ["get", "maritime"], 1], ["!=", ["get", "disputed"], 1]],
-      paint: { "line-color": P.country, "line-width": ["interpolate", ["linear"], ["zoom"], 2, 0.8, 7, 1.6, 12, 2.5] } });
+    if (!o.boundariesUnderRoads) boundaries();
     // warnings, watches, outlooks go here: above roads and boundaries, under place labels
     add({ id: SLOTS.hazards, type: "background", paint: { "background-opacity": 0 } });
 
@@ -133,7 +146,7 @@
     // route badges: one original rounded label, sized to its text (icon-text-fit), registered at run time (PB.attachShields)
     const shieldFilter = ["all", ["in", ["get", "network"], ["literal", tv ? ["us-interstate"] : shieldNets]], ["has", "ref"], ["<=", ["get", "ref_length"], 3]];
     const net = (k) => ["match", ["get", "network"], "us-interstate", BADGE["us-interstate"][k], "us-highway", BADGE["us-highway"][k], BADGE["us-state"][k]];
-    add({ id: "pb-shield", type: "symbol", source: src, "source-layer": "transportation_name", minzoom: 6, filter: shieldFilter,
+    add({ id: "pb-shield", type: "symbol", source: src, "source-layer": "transportation_name", minzoom: Number(o.badgeMinzoom) >= 0 ? Number(o.badgeMinzoom) : 6, filter: shieldFilter,
       layout: {
         "symbol-placement": "line", "symbol-spacing": tv ? 420 : ["interpolate", ["linear"], ["zoom"], 6, 260, 12, 380],
         "icon-image": ["concat", "pb-badge-", ["get", "network"]], "icon-text-fit": "both", "icon-text-fit-padding": [2, 4, 2, 4],
@@ -167,7 +180,7 @@
     return {
       version: 8, name: `Predictable ${tv ? "TV" : o.theme}`,
       metadata: { "predictable:slots": SLOTS, "predictable:theme": tv ? "tv" : o.theme },
-      glyphs: OFM + "/fonts/{fontstack}/{range}.pbf",
+      glyphs: typeof o.glyphs === "string" && o.glyphs ? o.glyphs : OFM + "/fonts/{fontstack}/{range}.pbf",
       sources: { [src]: o.tilejson && o.tilejson.tiles && o.tilejson.tiles.length
         ? { type: "vector", tiles: o.tilejson.tiles, minzoom: o.tilejson.minzoom || 0, maxzoom: o.tilejson.maxzoom || 14, attribution: ATTRIBUTION }
         : { type: "vector", url: TILEJSON, attribution: ATTRIBUTION } },
