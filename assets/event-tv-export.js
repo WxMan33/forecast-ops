@@ -195,13 +195,6 @@
       /* no sunrise / sunset line in the chart panels: the header's daylight line gives the times (owner direction, #76) */
       hourLabels();
     }
-    /* sunrise / sunset in the table image: a faint dashed line at the exact time inside the hour cell it falls in (the
-       cells are hour intervals; the words are in the header's daylight line). d.sun: EventDaylight.sunMarks ({ kind, ms, col, from }). */
-    function sunLines(L, T, B, bw, cols) {
-      (d.sun || []).forEach((m) => { const j = fin(m.ms) && fin(m.from) ? cols.findIndex((i) => V.span[i] === m.col) : -1; if (j < 0) return;
-        const sx = L + (j + (m.ms - m.from) / 3600e3) * bw; g.strokeStyle = C.muted; g.lineWidth = 2; g.setLineDash([6, 6]); line(sx, T, sx, B); g.setLineDash([]);
-        canvas.sunLines = (canvas.sunLines || 0) + 1; });
-    }
     /* ---- the hourly table, as the page shows it: one column per hour, the page's own cell text. Up to 12 hours in one
        band; 13–24 hours in two bands stacked (the first half, then the second), each with its own hour row, so a long
        event keeps every hour without shrinking the type below what reads across a room. ---- */
@@ -218,8 +211,7 @@
         const bids = ids.slice(bi * per, (bi + 1) * per), y0 = y + bi * (rh * (rs.length + 1) + 8 + bgap), hgt = rh * (rs.length + 1);
         g.fillStyle = C.panel; g.strokeStyle = C.border; g.lineWidth = 2; roundRect(x, y0, w, hgt + 8, 14); g.fill(); g.stroke();
         const X = (j) => x + labW + (j + 0.5) * colW, put = (t, cx, cy, font, color, maxW) => { g.font = font; if (g.measureText(t).width > maxW) canvas.clipped.push(t); text(t, cx, cy, { font, color, align: "center" }); };
-        /* the sunrise / sunset line at its exact time, drawn first and faint so the hours and values read on top of it */
-        g.globalAlpha = 0.45; sunLines(x + labW, y0 + 8, y0 + hgt, colW, bids); g.globalAlpha = 1;
+        /* no sunrise / sunset line in the table either: the header's daylight line gives the times (owner direction, #76) */
         /* header row: the hours, all on one baseline */
         const hy = y0 + 4 + rh * 0.66; text(bands > 1 ? (bi ? "Then" : "Local time") : "Local time", x + 20, hy, { font: FONT(700, Math.min(26, lf)), color: C.muted });
         bids.forEach((i, j) => put(V.axis[i].hourText, X(j), hy, FONT(800, px), C.text, colW - 10));

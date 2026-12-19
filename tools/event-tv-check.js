@@ -113,8 +113,8 @@ let base;
       const four = png.charts.ink.map((x) => x.k).join(',') === 'pop,temp,wind,lightning' && png.charts.ink.every((x) => x.ink >= 2 && x.colours >= 4)
         && png.charts.panels.every((r) => r.x >= 0 && r.y >= 0 && r.x + r.w <= 1920 && r.y + r.h <= 1080);
       check(four && downloads === 2 && /1920 × 1080, four charts/.test(png.charts.msg), `${dev}: one file per click (${downloads} for 2 clicks); the charts PNG has all four panels drawn (${png.charts.ink.map((x) => `${x.k} ${x.ink}% ink, ${x.colours} colours`).join('; ')}); "${png.charts.msg.slice(0, 70)}…"`);
-      check(png.table.size.join('x') === '1920x1080' && png.table.layout === 'table' && png.table.clipped.length === 0 && png.table.tablePx >= 30 && png.table.minFont >= 20 && png.table.sun === 1 && /-table-/.test(png.table.name)
-        && JSON.stringify(png.table.rows) === JSON.stringify(['phase', 'hz-rain', 'hz-cold', 'lightning', 'temp', 'feel', 'pop', 'qpf', 'wind', 'gust']), `${dev}: table PNG ${png.table.size.join(' × ')} (${png.table.name}); values at ${png.table.tablePx} px; no clipped text; rows ${png.table.rows.join(', ')}`);
+      check(png.table.size.join('x') === '1920x1080' && png.table.layout === 'table' && png.table.clipped.length === 0 && png.table.tablePx >= 30 && png.table.minFont >= 20 && png.table.sun === 0 && /-table-/.test(png.table.name)
+        && JSON.stringify(png.table.rows) === JSON.stringify(['phase', 'hz-rain', 'hz-cold', 'lightning', 'temp', 'feel', 'pop', 'qpf', 'wind', 'gust']), `${dev}: table PNG ${png.table.size.join(' × ')} (${png.table.name}); values at ${png.table.tablePx} px; no clipped text; no daylight line; rows ${png.table.rows.join(', ')}`);
       /* the in-page way in: under the table and over the charts, one link each that opens the same Share menu */
       await p.keyboard.press('Escape'); await p.evaluate(() => { document.getElementById('shareMenu').open = false; });
       const ways = await p.evaluate(() => [...document.querySelectorAll('[data-open-share]')].map((b) => ({ k: b.dataset.openShare, t: b.textContent, in: b.closest('#secHourly') ? 'hourly' : b.closest('#evChartsSec') ? 'charts' : '?' })));
