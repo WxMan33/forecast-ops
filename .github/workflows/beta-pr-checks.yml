@@ -77,6 +77,8 @@ jobs:
         run: node tools/record-potential-check.js /tmp/record-potential
       - name: Forecast record potential on real recorded Blend loads (CVG hides; Las Vegas shows; replayed offline)
         run: node tools/record-potential-replay-check.js /tmp/record-potential-replay
+      - name: Winter precipitation-type strip and the smallest phone width (320 px; simulated network)
+        run: node tools/winter-ptype-strip-check.js
       - name: Whole-site layout sweep (every page; phone and desktop; light and dark; simulated network)
         run: node tools/site-sweep-check.js /tmp/site-sweep
       - name: Keep the screenshots
