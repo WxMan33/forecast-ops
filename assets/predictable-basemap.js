@@ -35,7 +35,8 @@
      Roads stay neutral (no yellow or orange motorways that read as a hazard). */
   const PALETTE = {
     light: {
-      bg: "#eef0f1", water: "#bfd2e0", waterLine: "#a9c1d3", wood: "#e2e8e0", grass: "#e7ece3", park: "#dce7d9",
+      // water and waterways: Live Venue's light water, so the portfolio maps match
+      bg: "#eef0f1", water: "#b8d4ea", waterLine: "#9fc3e0", wood: "#e2e8e0", grass: "#e7ece3", park: "#dce7d9",
       residential: "#e8e9ea", industrial: "#e6e4e1", building: "#dcdde0", buildingLine: "#cbcdd1",
       motorway: "#ffffff", motorwayCase: "#a9b1bb", major: "#ffffff", majorCase: "#bcc2ca", minor: "#ffffff", minorCase: "#d1d5da",
       rail: "#c3c7cc", country: "#7b8591", state: "#949ca6", county: "#737d87",
@@ -43,9 +44,10 @@
       stateLabel: "#8a929c", waterLabel: "#5a7d98", poi: "#6c7480"
     },
     dark: {
-      bg: "#1a1e23", water: "#0f1820", waterLine: "#1d2a36", wood: "#1d2420", grass: "#1e2421", park: "#1c2620",
+      // background: Live Venue's dark background
+      bg: "#121519", water: "#0f1820", waterLine: "#1d2a36", wood: "#1d2420", grass: "#1e2421", park: "#1c2620",
       residential: "#1f2328", industrial: "#212326", building: "#262a30", buildingLine: "#30353c",
-      motorway: "#59626e", motorwayCase: "#1a1e23", major: "#454c56", majorCase: "#1a1e23", minor: "#343a42", minorCase: "#1a1e23",
+      motorway: "#59626e", motorwayCase: "#121519", major: "#454c56", majorCase: "#121519", minor: "#343a42", minorCase: "#121519",
       rail: "#3a4048", country: "#8a939e", state: "#6b737d", county: "#929da8",
       label: "#dde2e8", labelSoft: "#b2bac4", labelFaint: "#8d96a1", halo: "rgba(20,23,27,0.92)",
       stateLabel: "#7f8893", waterLabel: "#6f8da6", poi: "#97a0ab"

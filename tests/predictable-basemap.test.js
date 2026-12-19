@@ -24,6 +24,14 @@ ok("explicit defaults give the same style as no options (Threat Map unchanged)",
   }
 });
 
+ok("palettes: light and dark define the same colours, and every paint colour in the style is set", () => {
+  const keys = (t) => Object.keys(PB.PALETTE[t]).sort();
+  assert.deepStrictEqual(keys("light"), keys("dark"));
+  for (const t of ["light", "dark"]) for (const [k, v] of Object.entries(PB.PALETTE[t])) assert.ok(typeof v === "string" && v.length > 3, t + "." + k);
+  for (const opts of [{ theme: "light" }, { theme: "dark" }, { tv: true }]) for (const l of PB.style(opts).layers)
+    for (const [k, v] of Object.entries(l.paint || {})) if (/color$/.test(k)) assert.ok(v !== undefined && v !== null, l.id + " " + k);
+});
+
 ok("glyphs: a local URL template is used as given", () => {
   assert.strictEqual(PB.style({ glyphs: "hu-glyphs://{fontstack}/{range}" }).glyphs, "hu-glyphs://{fontstack}/{range}");
 });
