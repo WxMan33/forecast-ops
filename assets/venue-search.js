@@ -180,12 +180,16 @@
     };
     const p = chain.then(run, run); chain = p.catch(() => {}); return p;
   }
-  /* ---------------- browser: drop a pin (Leaflet + OpenStreetMap tiles, loaded on first use) ---------------- */
-  let leaflet = null;
-  const loadLeaflet = () => leaflet || (leaflet = new Promise((ok, no) => {
-    if (root.L) return ok(root.L);
-    const css = root.document.createElement("link"); css.rel = "stylesheet"; css.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"; root.document.head.append(css);
-    const s = root.document.createElement("script"); s.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"; s.onload = () => ok(root.L); s.onerror = () => { leaflet = null; no(new Error("The map didn't load.")); }; root.document.head.append(s);
+  /* ---------------- browser: drop a pin (the shared Predictable basemap: our vendored MapLibre with PB.style() on
+     OpenFreeMap vector tiles, the same map and credit as the Threat Map; MapLibre loads on first use, same origin) ---------------- */
+  let maplib = null;
+  const MAP_FAIL = "The map didn't load.";
+  const loadMap = () => maplib || (maplib = new Promise((ok, no) => {
+    if (!root.PB) return no(new Error(MAP_FAIL));
+    if (root.maplibregl) return ok(root.maplibregl);
+    const css = root.document.createElement("link"); css.rel = "stylesheet"; css.href = "assets/vendor/maplibre-gl-4.7.1.css"; root.document.head.append(css);
+    const s = root.document.createElement("script"); s.src = "assets/vendor/maplibre-gl-4.7.1.js"; s.onload = () => (root.maplibregl ? ok(root.maplibregl) : no(new Error(MAP_FAIL)));
+    s.onerror = () => { maplib = null; no(new Error(MAP_FAIL)); }; root.document.head.append(s);
   }));
   function pinDialog(start) {
     return new Promise((done) => {
@@ -194,15 +198,29 @@
         <div class="vs-map" id="vsMap"></div><p class="bx-note" id="vsPinAt" style="margin:0">No pin yet.</p>
         <div style="display:flex;gap:8px;justify-content:flex-end"><button class="bx-btn" value="cancel">Cancel</button><button class="bx-btn primary" value="ok" id="vsPinOk" disabled>Use this point</button></div></form>`;
       root.document.body.append(d); d.showModal();
-      let pin = null;
-      loadLeaflet().then((L) => {
-        const map = L.map(d.querySelector("#vsMap")).setView(start ? [start.lat, start.lon] : [39.1, -84.51], start ? 16 : 11);
-        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap contributors" }).addTo(map);
-        let m = null; const set = (ll) => { pin = { lat: +ll.lat.toFixed(5), lon: +ll.lng.toFixed(5) }; if (!m) { m = L.marker(ll, { draggable: true }).addTo(map); m.on("dragend", () => set(m.getLatLng())); } else m.setLatLng(ll); d.querySelector("#vsPinAt").textContent = `Pin at ${pin.lat}, ${pin.lon}`; d.querySelector("#vsPinOk").disabled = false; };
-        map.on("click", (e) => set(e.latlng)); if (start) set({ lat: start.lat, lng: start.lon });
-        setTimeout(() => map.invalidateSize(), 50);
-      }).catch((e) => { d.querySelector("#vsMap").innerHTML = `<p class="err" style="padding:12px">${String(e.message)} Enter coordinates instead.</p>`; });
-      d.addEventListener("close", () => { const v = d.returnValue === "ok" ? pin : null; d.remove(); done(v); });
+      let pin = null, map = null, failed = false;
+      const box = d.querySelector("#vsMap");
+      /* style, TileJSON or tiles unreachable before the map first loads (or nothing within 15 s): say so and keep the coordinates route */
+      const fail = (e) => { if (failed) return; failed = true; try { if (map) map.remove(); } catch (x) { /* already gone */ } map = null;
+        box.innerHTML = `<p class="err" style="padding:12px">${String((e && e.message) || MAP_FAIL)} Enter coordinates instead.</p>`; };
+      loadMap().then((ml) => {
+        if (!d.isConnected) return;
+        const theme = root.document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+        map = new ml.Map({ container: box, style: root.PB.style({ theme }), center: start ? [start.lon, start.lat] : [-84.51, 39.1], zoom: start ? 15 : 10,
+          maxZoom: 18, dragRotate: false, pitchWithRotate: false, attributionControl: false });
+        map.addControl(new ml.AttributionControl({ compact: false }), "bottom-right"); // the OpenFreeMap / OpenMapTiles / OpenStreetMap credit stays visible
+        map.addControl(new ml.NavigationControl({ showCompass: false }), "top-right");
+        root.PB.attachShields(map);
+        let loaded = false; const timer = setTimeout(() => { if (!loaded) fail(); }, 15000);
+        map.on("load", () => { loaded = true; clearTimeout(timer); map.resize(); });
+        map.on("error", (e) => { if (!loaded && !(e && e.tile)) { clearTimeout(timer); fail(); } }); // one missing tile is not a failed map
+        let m = null; const set = (ll) => { pin = { lat: +ll.lat.toFixed(5), lon: +ll.lng.toFixed(5) };
+          if (!m) { m = new ml.Marker({ draggable: true, color: "#2563eb" }).setLngLat([pin.lon, pin.lat]).addTo(map); m.on("dragend", () => set(m.getLngLat())); } else m.setLngLat([pin.lon, pin.lat]);
+          d.querySelector("#vsPinAt").textContent = `Pin at ${pin.lat}, ${pin.lon}`; d.querySelector("#vsPinOk").disabled = false; };
+        map.on("click", (e) => set(e.lngLat)); if (start) set({ lat: start.lat, lng: start.lon });
+        setTimeout(() => { if (map) map.resize(); }, 50);
+      }).catch(fail);
+      d.addEventListener("close", () => { const v = d.returnValue === "ok" ? pin : null; try { if (map) map.remove(); } catch (x) { /* gone */ } d.remove(); done(v); });
     });
   }
 
