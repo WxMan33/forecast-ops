@@ -162,6 +162,8 @@
     if (title) c.title = title; else c.removeAttribute("title");
   }
   /* Standard chip after a fetch: "GUIDANCE · 2:15P" or "PARTIAL · 2:15P" with the reasons on hover. */
+  /* Secondary detail for a status line: per-source reasons behind a small Details control. */
+  const msgDetails = (notes) => (notes && notes.length ? `<details class="msg-more"><summary>Details</summary><ul>${notes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>` : "");
   function dataStatus(problems) {
     const t = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(" ", "").toUpperCase();
     if (problems.length) setChip(`PARTIAL DATA · ${t}`, "warn", problems.join("\n"));
@@ -948,7 +950,7 @@
   }
   window.Ops = {
     pct5, Core, BRAND, PRESETS, TIER, maxTier, badge, $, esc, store, css, icon,
-    shell, severeViews, loadFailText, retryWhenLimited, beginLoad, pristine, onAlerts, searchPlaces, zoneFor, stateAbbr, onLocation: (f) => locListeners.push(f), get alertState(){return alertState;}, setChip, dataStatus, headline, locationCard, get location() { return loc; }, setLocation, shareUrl,
+    shell, severeViews, msgDetails, loadFailText, retryWhenLimited, beginLoad, pristine, onAlerts, searchPlaces, zoneFor, stateAbbr, onLocation: (f) => locListeners.push(f), get alertState(){return alertState;}, setChip, dataStatus, headline, locationCard, get location() { return loc; }, setLocation, shareUrl,
     Data, getJSON, hasData, savedWeights, savedDays, align: Core.stats.align,
     nowIndex, hourOf, dayOf, fmtDay, fmtHour, fmtWhen, tzShort, hourLabels, dayGroups,
     blendSeries: Core.stats.blendSeries, weightedQuantile: Core.stats.weightedQuantile,
