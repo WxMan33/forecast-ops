@@ -29,7 +29,7 @@ function withPayload(day, change) {
 const reader = set => file => { if (!(file in set)) throw Error(`${file} returned HTTP 404`); return set[file]; };
 const errors = result => result.findings.filter(f => f.level === 'error').map(f => f.message);
 const served = (set, now = nowBoth, extra = {}) =>
-  H.run({served: 'test', servedReader: () => reader(set), attempts: 1, now, ...extra});
+  H.run({served: 'test', servedReader: () => reader(set), attempts: 1, lagDelaysMs: [], now, ...extra});
 
 async function main() {
   // Baseline: the committed feed is healthy while both runs are in effect or upcoming.
@@ -47,6 +47,32 @@ async function main() {
   // Checksum mismatch without index update.
   const tampered = await served({...files, 'day2.json': Buffer.from('{}')});
   assert.match(errors(tampered).join('\n'), /Day 2 fails.*checksum differs/);
+
+  // Raw-CDN window after a publish (run 49324144335): the new index.json with the previous payload.
+  // Mixed reads that clear within the backoff are healthy; a mismatch that persists is still an error.
+  const mixed = {...files, 'day2.json': Buffer.from('{"previous":"generation"}')};
+  const lag = async (sets, extra = {}) => {
+    const slept = [];
+    const result = await H.run({served: 'test', servedReader: a => reader(sets[Math.min(a, sets.length) - 1]),
+                                now: nowBoth, sleep: ms => { slept.push(ms); }, ...extra});
+    return {result, slept};
+  };
+  let w = await lag([mixed, mixed, mixed, files]);
+  assert.deepEqual(errors(w.result), [], w.result.report);
+  assert.deepEqual(w.slept, [5000, 15000, 30000], 'backs off past the old 3-read, 10 s window');
+  w = await lag([mixed]);
+  assert.equal(w.result.healthy, false);
+  assert.match(errors(w.result).join('\n'), /Day 2 fails.*checksum differs from index\.json \(still after 7 reads over 350 s\)/);
+  assert.equal(w.slept.reduce((a, b) => a + b, 0), 350000, 'persistent mismatch reported once the raw cache (300 s) has expired');
+  // An error that is not CDN lag keeps the quick retry only.
+  w = await lag([withPayload(1, p => { delete p.probabilities.hail; })]);
+  assert.deepEqual(w.slept, [5000, 5000]);
+  assert.match(errors(w.result).join('\n'), /Incomplete daily probability field.*\(still after 3 reads over 10 s\)/);
+  // A served index that is consistent but older than a valid committed one is retried, then accepted with a warning.
+  const older = withPayload(2, p => { p.note = 'older'; });
+  w = await lag([older, files], {local: base});
+  assert.deepEqual(errors(w.result), []);
+  assert.deepEqual(w.slept, []);
 
   // Re-review: one malformed coordinate pair, with the grid checksum updated in both
   // index.json and display-mask.json, must fail exactly as the viewer would.

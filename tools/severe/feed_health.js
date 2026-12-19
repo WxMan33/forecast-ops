@@ -13,7 +13,9 @@
  *     before the raw CDN serves it
  *   - the newest completed publishing run on main failed, timed out or was cancelled
  * Warnings: an earlier main-branch failure that a later main-branch run recovered; served
- * files that are valid and current but not yet byte-identical to git (CDN lag).
+ * files that are valid and current but not yet byte-identical to git (CDN lag). A served checksum
+ * mismatch is re-read with backoff for about 6 minutes (past the raw host's 300 s cache) before
+ * it is reported, so the few minutes after a publish do not raise a false alarm.
  *
  * Usage: node tools/severe/feed_health.js [--local DIR] [--served URL|none] [--runs FILE]
  *        [--branch main] [--summary FILE] [--json FILE] [--now ISO]
@@ -141,12 +143,28 @@ async function run(options) {
     findings.push(...local.findings);
   }
   if (options.served) {
-    // The raw host can briefly serve an index and a payload from different commits; retry.
-    for (let attempt = 1; attempt <= (options.attempts ?? 3); attempt++) {
+    // The raw host caches each file for up to 300 s, so for a few minutes after a publish it can
+    // serve index.json and a payload from different commits. A short retry covers a quick blip;
+    // a mismatch that looks like that lag (a checksum differs from index.json, or the served index
+    // differs from a valid committed one) is retried with backoff past the cache lifetime, and is
+    // still an error if it persists. The checksum guard itself is unchanged.
+    const quick = Array(Math.max(0, (options.attempts ?? 3) - 1)).fill(options.retryMs ?? 5000);
+    const lagDelays = options.lagDelaysMs ?? [5000, 15000, 30000, 60000, 120000, 120000];
+    const sleep = options.sleep ?? (ms => new Promise(r => setTimeout(r, ms)));
+    const looksLikeLag = s => s.findings.some(f => /checksum differs from index\.json/.test(f.message)) ||
+      !!(local && !local.findings.length && local.indexSha && s.indexSha && s.indexSha !== local.indexSha);
+    let attempt = 0, waited = 0;
+    for (;;) {
+      attempt++;
       served = await validateFeed(options.servedReader?.(attempt) ?? httpReader(options.served, attempt), now, 'served');
       if (!served.findings.length) break;
-      if (attempt < (options.attempts ?? 3)) await new Promise(r => setTimeout(r, options.retryMs ?? 5000));
+      const delays = looksLikeLag(served) ? lagDelays : quick;
+      if (attempt > delays.length) break;
+      waited += delays[attempt - 1];
+      await sleep(delays[attempt - 1]);
     }
+    if (served.findings.length && attempt > 1)
+      for (const f of served.findings) f.message += ` (still after ${attempt} reads over ${Math.round(waited / 1000)} s)`;
     findings.push(...served.findings);
     if (local?.indexSha && served.indexSha && local.indexSha !== served.indexSha && !served.findings.length)
       findings.push({level: 'warning', check: 'served',
