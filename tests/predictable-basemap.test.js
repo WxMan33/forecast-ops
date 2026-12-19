@@ -1,0 +1,58 @@
+/* The shared basemap style (assets/predictable-basemap.js): the options Live Venue needs, and that leaving them out
+   keeps the style the Threat Map uses. Run: node tests/predictable-basemap.test.js */
+"use strict";
+const assert = require("assert");
+require("../assets/predictable-basemap.js");
+const PB = globalThis.PB;
+let n = 0; const ok = (name, fn) => { fn(); n++; console.log("ok -", name); };
+const ids = (s) => s.layers.map((l) => l.id), layer = (s, id) => s.layers.find((l) => l.id === id);
+const ROADS = ["pb-road-minor", "pb-road-minor-case", "pb-road-secondary", "pb-road-secondary-case", "pb-road-primary", "pb-road-primary-case", "pb-road-motorway", "pb-road-motorway-case"];
+
+ok("defaults: OpenFreeMap glyphs, opaque roads, boundaries above the roads, badges from z6", () => {
+  const s = PB.style({ theme: "light" });
+  assert.strictEqual(s.glyphs, "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf");
+  for (const id of ROADS) assert.ok(!("line-opacity" in layer(s, id).paint), id + " has no opacity");
+  const L = ids(s); assert.ok(L.indexOf("pb-boundary-state") > L.indexOf("pb-road-motorway"), "state lines above the roads");
+  assert.ok(L.indexOf("pb-boundary-state") < L.indexOf(PB.SLOTS.hazards), "state lines under the hazards slot");
+  assert.strictEqual(layer(s, "pb-shield").minzoom, 6);
+});
+
+ok("explicit defaults give the same style as no options (Threat Map unchanged)", () => {
+  for (const base of [{ theme: "light" }, { theme: "dark" }, { tv: true }, { theme: "light", counties: false }]) {
+    const same = PB.style(Object.assign({ glyphs: null, typeScale: null, roadOpacity: null, boundariesUnderRoads: false, badgeMinzoom: 6 }, base));
+    assert.deepStrictEqual(same, PB.style(base));
+  }
+});
+
+ok("glyphs: a local URL template is used as given", () => {
+  assert.strictEqual(PB.style({ glyphs: "hu-glyphs://{fontstack}/{range}" }).glyphs, "hu-glyphs://{fontstack}/{range}");
+});
+
+ok("typeScale: replaces the TV x1.4 (x1.2 here) and applies to place labels", () => {
+  const city = (s) => JSON.stringify(layer(s, "pb-label-city").layout["text-size"]);
+  const tv12 = PB.style({ tv: true, typeScale: 1.2 }), tv = PB.style({ tv: true }), base = PB.style({ theme: "dark" });
+  assert.ok(city(tv12).includes(String(17 * 1.2)) && city(tv).includes(String(17 * 1.4)) && city(base).includes("17"));
+  assert.deepStrictEqual(PB.style({ tv: true, typeScale: 1.4 }), tv, "x1.4 given explicitly matches TV");
+});
+
+ok("roadOpacity: casings and fills get the opacity; 1 or out-of-range leaves them opaque", () => {
+  const s = PB.style({ roadOpacity: 0.55 });
+  for (const id of ROADS) assert.strictEqual(layer(s, id).paint["line-opacity"], 0.55, id);
+  assert.ok(!("line-opacity" in layer(s, "pb-rail").paint), "rail unchanged");
+  const curve = ["interpolate", ["linear"], ["zoom"], 4, 0.25, 7, 0.45, 10, 0.7, 13, 0.85]; // Live Venue's ROAD_OPACITY
+  for (const id of ROADS) assert.deepStrictEqual(layer(PB.style({ roadOpacity: curve }), id).paint["line-opacity"], curve, id + " takes a zoom curve");
+  for (const v of [1, 2, -1, "x"]) assert.ok(!("line-opacity" in layer(PB.style({ roadOpacity: v }), "pb-road-primary").paint), String(v));
+});
+
+ok("boundariesUnderRoads: county, state and country lines move just under the first road line, still above the radar slot", () => {
+  const L = ids(PB.style({ boundariesUnderRoads: true })), first = Math.min(...ROADS.map((id) => L.indexOf(id)));
+  for (const id of [PB.COUNTY_LAYER, "pb-boundary-state", "pb-boundary-country"]) { assert.ok(L.indexOf(id) < first, id + " under the roads"); assert.ok(L.indexOf(id) > L.indexOf(PB.SLOTS.radar), id + " above radar"); }
+  assert.strictEqual(L.indexOf("pb-boundary-country") + 1, first, "directly under the first road line");
+  assert.strictEqual(L.length, ids(PB.style({})).length, "same layers, only reordered");
+});
+
+ok("badgeMinzoom: route badges start at the given zoom (z8 for Live Venue)", () => {
+  assert.strictEqual(layer(PB.style({ badgeMinzoom: 8 }), "pb-shield").minzoom, 8);
+});
+
+console.log(`\n${n} passed`);
