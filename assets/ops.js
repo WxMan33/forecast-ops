@@ -485,7 +485,7 @@
     const status = {};
     container.innerHTML = `<details class="fold" id="fold_${key}"${store.get("ops_fold_" + key, false) ? " open" : ""}>
       <summary><span class="section-title" style="margin:0">${esc(opts.title || "Models & weights")}</span><span class="msg" id="sum_${key}"></span></summary>
-      <div class="models" id="list_${key}" style="margin-top:10px"></div>
+      <div class="models${opts.rail ? " rails" : ""}" id="list_${key}" style="margin-top:10px"></div>${opts.rail ? `<p class="msg rail-note">100% is the strongest weight. What counts is how sources compare: two sources at 30% count equally, and one at 60% counts twice as much as one at 30%.</p>` : ""}
       <div class="row" style="margin-top:10px"><button class="btn ghost sm" type="button" id="reset_${key}">RESET WEIGHTS</button></div></details>`;
     $(`fold_${key}`).addEventListener("toggle", (e) => store.set("ops_fold_" + key, e.target.open));
     const list = $(`list_${key}`);
@@ -494,7 +494,37 @@
       const nod = models.filter((m) => status[m.id] === "none").length;
       $(`sum_${key}`).textContent = `${on} in use${nod ? ` · ${nod} no data` : ""}`;
     }
+    /* opts.rail: a segmented rail with a rectangular grip, an editable percentage and −/+ (one point each), all kept in step.
+       The percentage is the weight as a share of the maximum (100% = ×max); what matters for the blend is each source's
+       weight relative to the others, so the stored weight and its behaviour are unchanged. */
+    const max = opts.max || 3, pctOf = (w) => Math.round((w / max) * 1000) / 10, wOf = (p) => Math.round(Math.min(100, Math.max(0, p)) * max) / 100;
+    const pctTxt = (w) => { const p = pctOf(w); return Number.isInteger(p) ? String(p) : p.toFixed(1); };
+    function railRow(m, i, s, nod) {
+      const off = nod ? " disabled" : "", nm = esc(m.name);
+      return `<div class="model rail${s.on ? "" : " off"}${nod ? " nodata" : ""}" title="${nod ? "No data for this point" : esc(m.note || "")}">
+          <input type="checkbox" id="mp_${key}_${m.id}" ${s.on ? "checked" : ""}${off}>
+          <label for="mp_${key}_${m.id}"><span class="sw" style="background:${modelColor(i)}"></span><span class="rail-name">${nm}${nod ? ' <span class="msg">· no data</span>' : ""}</span></label>
+          <span class="rail-num"><button type="button" class="rail-step" data-d="-1" aria-label="${nm}: one point less"${off}>−</button><input type="number" class="rail-pct" min="0" max="100" step="any" inputmode="decimal" value="${pctTxt(s.w)}" aria-label="${nm} weight, percent of the strongest"${off}><span class="rail-unit" aria-hidden="true">%</span><button type="button" class="rail-step" data-d="1" aria-label="${nm}: one point more"${off}>+</button></span>
+          <input type="range" class="rail-range" min="0" max="100" step="1" value="${pctOf(s.w)}" style="--pct:${pctOf(s.w)}%" aria-label="${nm} weight" aria-valuetext="${pctTxt(s.w)}% of the strongest weight"${off}>
+        </div>`;
+    }
+    function bindRail(el, id) {
+      const range = el.querySelector(".rail-range"), box = el.querySelector(".rail-pct");
+      /* one weight, three views: the rail, the box and −/+ always show the same value */
+      const set = (w, from) => { st[id].w = w; const p = pctOf(w); if (from !== "range") range.value = p; range.style.setProperty("--pct", p + "%"); range.setAttribute("aria-valuetext", `${pctTxt(w)}% of the strongest weight`); if (from !== "box") box.value = pctTxt(w); save(id); };
+      range.addEventListener("input", () => set(wOf(+range.value), "range"));
+      box.addEventListener("input", () => { if (box.value === "" || !Number.isFinite(+box.value)) return; set(wOf(+box.value), "box"); });
+      box.addEventListener("change", () => { box.value = pctTxt(st[id].w); });   /* tidy the typed text (out of range, blank) on leaving the box */
+      el.querySelectorAll(".rail-step").forEach((b) => b.addEventListener("click", () => set(wOf(Math.round(pctOf(st[id].w)) + +b.dataset.d), "step")));
+    }
     function draw() {
+      if (opts.rail) {
+        list.innerHTML = models.map((m, i) => railRow(m, i, st[m.id], status[m.id] === "none")).join("");
+        list.querySelectorAll(".model").forEach((el, i) => { const id = models[i].id;
+          el.querySelector("input[type=checkbox]").addEventListener("change", (e) => { st[id].on = e.target.checked; el.classList.toggle("off", !e.target.checked); save(id); });
+          bindRail(el, id); });
+        summary(); return;
+      }
       list.innerHTML = models.map((m, i) => {
         const s = st[m.id], nod = status[m.id] === "none";
         return `<div class="model${s.on ? "" : " off"}${nod ? " nodata" : ""}" title="${nod ? "No data for this point" : esc(m.note || "")}">

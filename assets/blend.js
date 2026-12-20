@@ -53,7 +53,7 @@
     const edited=picker.state(),scopes=weightScope==="all"?["near","nearTemp","far"]:[weightScope];
     for(const scope of scopes){if(id)weightProfiles[scope][id]={...edited[id]};else weightProfiles[scope]=JSON.parse(JSON.stringify(edited));}
     saveWeightProfiles();
-  }, { title: "Custom weights", max: 10, persist:false, initial:weightProfiles[weightScope==="all"?"far":weightScope],onReset:()=>{const defaults=C.blend.defaultProfiles(SOURCES);for(const scope of weightScope==="all"?["near","nearTemp","far"]:[weightScope])weightProfiles[scope]=defaults[scope];picker.setState(weightProfiles[weightScope==="all"?"far":weightScope]);saveWeightProfiles();} });
+  }, { title: "Custom weights", max: 10, rail: true, persist:false, initial:weightProfiles[weightScope==="all"?"far":weightScope],onReset:()=>{const defaults=C.blend.defaultProfiles(SOURCES);for(const scope of weightScope==="all"?["near","nearTemp","far"]:[weightScope])weightProfiles[scope]=defaults[scope];picker.setState(weightProfiles[weightScope==="all"?"far":weightScope]);saveWeightProfiles();} });
   const weightBox=document.createElement("div");weightBox.className="weight-scope";
   weightBox.innerHTML='<label class="kick" for="weightScope">Edit weights for</label><select id="weightScope" class="input"><option value="nearTemp">First 48 h · temperature</option><option value="near">First 48 h · other fields</option><option value="far">Days 3–14 (after 48 h)</option><option value="all">Entire forecast</option></select><p id="weightScopeHelp" class="msg"></p>';
   $("models").querySelector(".models").before(weightBox);$("weightScope").value=weightScope;
