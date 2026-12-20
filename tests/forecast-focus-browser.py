@@ -160,7 +160,7 @@ with sync_playwright() as p:
  out=ROOT/'tests/out';out.mkdir(exist_ok=True)
  page.screenshot(path=str(out/'focus-brief-desktop.png'),full_page=True)
  # Direct briefing links survive shell URL normalization and reloads.
- page.reload();page.wait_for_function('document.querySelector("#briefingView h1")!==null')
+ page.reload();page.wait_for_function('document.querySelector("#briefingView .brief-top h2")!==null')
  assert page.locator('#briefingView').is_visible() and 'view=brief' in page.url
  for width in [360,390,900,1280,1440]:
   page.set_viewport_size({'width':width,'height':900})

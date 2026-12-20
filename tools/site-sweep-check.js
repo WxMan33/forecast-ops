@@ -134,6 +134,11 @@ async function measure(p, W) {
       /* axe page-has-heading-one: Blend names the page with a level-one heading (visually hidden) */
       if (page === 'blend.html') { const h1 = await p.evaluate(() => [...document.querySelectorAll('h1')].map((h) => h.textContent.trim()));
         check(h1.includes('Model Blend'), `${label}: page has a level-one heading "Model Blend" (${JSON.stringify(h1)})`); }
+      /* with the Decision briefing open, the briefing title sits under the page heading: still one h1 */
+      if (page === 'blend.html') { await p.click('#viewMode'); await p.waitForTimeout(600);
+        const bh = await p.evaluate(() => ({ open: !document.getElementById('briefingView').hidden, h1: [...document.querySelectorAll('h1')].map((h) => h.textContent.trim()) }));
+        await p.click('#viewMode'); await p.waitForTimeout(300);
+        check(bh.open && bh.h1.length === 1 && bh.h1[0] === 'Model Blend', `${label}: Decision briefing open, one level-one heading (${JSON.stringify(bh)})`); }
       check(!errors.length, `${label}: no script errors ${errors.join('; ')}`);
       if (shots) await p.screenshot({ path: path.join(shots, `${page.replace(/[#.]/g, '_')}-${phone ? 'phone' : 'desktop'}-${theme}.png`) });
       await ctx.close();

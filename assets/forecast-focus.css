@@ -14,7 +14,7 @@
 .forecast-toolbar .btn {white-space:nowrap}
 .kicker {display:block;color:var(--muted);font:700 10px/1.5 system-ui,sans-serif;letter-spacing:.09em;text-transform:uppercase}
 .focus-heading,.brief-top {display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
-.focus-heading h2,.brief-top h1,.brief-headline h2 {margin:3px 0 10px;line-height:1.25;letter-spacing:-.02em}
+.focus-heading h2,.brief-top h2,.brief-headline h2 {margin:3px 0 10px;line-height:1.25;letter-spacing:-.02em}
 .focus-heading h2 {font:700 20px/1.25 system-ui,sans-serif}
 .focus-heading label,.brief-actions label {font-size:11px;color:var(--muted);display:grid;gap:4px;min-width:155px}
 .focus-heading .input,.brief-actions .input {font-size:12px;min-height:36px}
@@ -33,7 +33,9 @@
 .forecast-focus #timingCard td:first-child {font-weight:600;width:28%}
 #briefingView[hidden] {display:none!important}
 #briefingView {padding:24px}
-.brief-top h1 {font:700 26px/1.2 system-ui,sans-serif;margin-bottom:4px}
+.brief-top h2 {font:700 26px/1.2 system-ui,sans-serif;margin-bottom:4px}
+/* loading and unavailable states: the page h1 is "Model Blend", so these are h2s sized as the h1s they replace */
+#briefingView > h2 {font-size:2em;margin:.67em 0}
 .brief-top p {color:var(--muted);font-size:12px;margin:5px 0}
 .brief-actions {display:flex;align-items:end;gap:12px;flex-wrap:wrap}
 .brief-headline {background:var(--raised);border-left:3px solid var(--accent,#38bdf8);border-radius:8px;margin:20px 0;padding:14px 16px}
@@ -65,7 +67,7 @@ body.wide-main.forecast-focus:not(.brief-view) .workspace {grid-template-columns
  .brief-grid {grid-template-columns:minmax(0,1fr);gap:16px}
  .brief-daycards {grid-template-columns:minmax(0,1fr)}
  #briefingView {padding:16px}
- .brief-top h1 {font-size:22px}
+ .brief-top h2 {font-size:22px}
  .brief-headline h2 {font-size:20px}
  .brief-values {gap:16px}
 }
