@@ -752,7 +752,7 @@
       if (editing) { drawEditor(); return; }
       container.innerHTML = `<div class="section-title">Event</div>
         <div class="stack">
-          <select class="input" id="evSel" aria-label="Event"><option value="">No event (general forecast)</option>${list.map((e) => `<option value="${e.id}"${ev && ev.id === e.id ? " selected" : ""}>${esc(e.name)}</option>`).join("")}</select>
+          <select class="input" id="evSel"><option value="">No event (general forecast)</option>${list.map((e) => `<option value="${e.id}"${ev && ev.id === e.id ? " selected" : ""}>${esc(e.name)}</option>`).join("")}</select>
           ${ev ? `<div class="msg">${esc(ev.loc.name)} · times in ${esc(zoneAbbr(EV.windows(ev)[0] ? EV.windows(ev)[0].startMs : Date.now(), ev.tz))}<br>${EV.windows(ev).filter((w) => w.key !== "all").map((w) => `<b style="color:var(--text)">${esc(w.label)}</b> ${esc(fmtSpan(w))}`).join("<br>")}</div>` : '<p class="msg">Save an event to see setup, gates, the event itself and teardown on every page.</p>'}
           <div class="row">
             <button class="btn ghost sm" id="evNew" type="button">+ NEW</button>
