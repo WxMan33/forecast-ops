@@ -157,7 +157,7 @@ body.bx * { font-variant-numeric: tabular-nums; }
 .bx-age th { text-align: left; font: 600 10.5px var(--bx-font); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); padding: 0 6px 4px 0; }
 .bx-age td { padding: 4px 6px 4px 0; border-top: 1px solid var(--bx-rule); }
 .bx-age td.n { text-align: right; white-space: nowrap; }
-.bx-late { color: var(--prepare); font-weight: 700; }
+.bx-late { color: var(--prepare-ink); font-weight: 700; }
 .bx-alerts:empty { display: none; }
 .bx-alert { display: flex; gap: 8px; align-items: baseline; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--action); margin-bottom: 10px; font-weight: 600; font-size: 13.5px; }
 .bx-alert a { margin-left: auto; white-space: nowrap; }
@@ -183,7 +183,7 @@ body.bx * { font-variant-numeric: tabular-nums; }
 .bx-evctx b { color: var(--text); font-weight: 600; }
 .bx-label { font: 600 10.5px var(--bx-font); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--bx-rule); border-radius: 5px; padding: 1px 5px; }
 .bx-decision { font: 400 clamp(27px, 7vw, 40px)/1.12 var(--bx-display) !important; letter-spacing: -.01em; margin: 14px 0 4px !important; }
-.bx-decision .hz { color: var(--tier, var(--text)); }
+.bx-decision .hz { color: var(--tier-ink, var(--tier, var(--text))); }
 .bx-keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 14px 0 0; font-size: 15px; }
 .bx-keys dt { color: var(--muted); font-size: 13px; padding-top: 2px; }
 .bx-keys dd { margin: 0; font-weight: 600; }
@@ -229,7 +229,7 @@ body.bx * { font-variant-numeric: tabular-nums; }
 .bx-form label { display: grid; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
 .bx-form input, .bx-form select { font: 500 15px var(--bx-font); padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); min-width: 0; }
 .bx-form .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.bx-form .err { color: var(--action); font-size: 13px; font-weight: 600; }
+.bx-form .err { color: var(--action-ink); font-size: 13px; font-weight: 600; }
 .bx-btn.primary { background: var(--text); color: var(--bg); border-color: var(--text); }
 .bx-loading { padding: 30px 0; color: var(--muted); }
 .bx-err { padding: 12px; border: 1px solid var(--action); border-radius: 10px; }
@@ -675,7 +675,7 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .ev-ro { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 8px 0 4px; }
 .ev-ro dt { font-size: 11.5px; color: var(--muted); }
 .ev-ro dd { margin: 2px 0 0; font-weight: 700; font-size: 16px; }
-.ev-ro .ev-lim { display: block; font-size: 11px; color: var(--prepare); }
+.ev-ro .ev-lim { display: block; font-size: 11px; color: var(--prepare-ink); }
 .ev-nd { font-style: normal; font-weight: 400; color: var(--muted); font-size: 13px; }
 .ev-readout .bx-note { margin: 4px 0 0; font-size: 11.5px; }
 @media (max-width: 600px) {
@@ -1051,7 +1051,7 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 @media (max-width:600px){.up-head{position:relative}.up-wsmenu{position:static}.up-wspop{left:0;right:0;width:auto;top:calc(100% + 6px);max-height:75vh;overflow:auto}}
 
 /* level badge (the winter read's sticking levels) */
-.evc-tbadge{display:inline-block;font-weight:800;font-size:11px;letter-spacing:.03em;text-transform:uppercase;color:var(--tier);border:1px solid var(--tier);border-radius:5px;padding:0 5px}
+.evc-tbadge{display:inline-block;font-weight:800;font-size:11px;letter-spacing:.03em;text-transform:uppercase;color:var(--tier-ink,var(--tier));border:1px solid var(--tier);border-radius:5px;padding:0 5px}
 
 /* Event Manager: winter read (what could stick) above the hourly charts */
 .ev-wbox{border:1px solid var(--bx-rule,var(--line));border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:13px;display:grid;gap:6px}.ev-wbox p,.ev-wbox ul{margin:0}.ev-wbox ul{padding-left:18px}
@@ -1127,9 +1127,9 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 
 /* ---------- Event Manager lead: one event concern first; official alerts and missing guidance labelled apart ---------- */
 .ev-kind { display: inline-block; font: 800 10.5px/1 var(--bx-font, sans-serif); letter-spacing: .04em; text-transform: uppercase; padding: 4px 6px 3px; border-radius: 4px; border: 1px solid currentColor; vertical-align: 1px; white-space: nowrap; }
-.ev-kind[data-kind="forecast"] { color: var(--prepare); }
+.ev-kind[data-kind="forecast"] { color: var(--prepare-ink); }
 .ev-kind[data-kind="none"] { color: var(--muted); }
-.ev-kind[data-kind="missing"] { color: var(--monitor); border-style: dashed; }
+.ev-kind[data-kind="missing"] { color: var(--monitor-ink); border-style: dashed; }
 .ev-kind[data-kind="official"] { color: #fff; background: var(--action); border-color: var(--action); }
 .ev-kind-src { font-size: 12px; color: var(--muted); }
 .ev-lead-when .ev-kind { margin-right: 2px; }
@@ -1208,7 +1208,7 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 @media print { .event-planner .ev-days { display: none !important; } }
 
 /* Event Manager: the operational check when its time has come, and the next model update on its own line */
-.bx .ev-checknow { color: var(--action, #c2410c); font-weight: 800; letter-spacing: .02em; }
+.bx .ev-checknow { color: var(--action-ink, #c2410c); font-weight: 800; letter-spacing: .02em; }
 .bx .ev-model { margin: 4px 0 0; }
 
 /* Ask helper: a still cloud mascot on the launcher (floating layout below); Neil is named only inside the panel */

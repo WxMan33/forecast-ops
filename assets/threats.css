@@ -56,7 +56,7 @@
 .tx-ltn { font-weight: 600; }
 .tx-ltnote { grid-column: 2; font-size: 11.5px; color: var(--muted); }
 .tx-ltnote:empty { display: none; }
-.tx-ltnote[data-note]:not(:empty) { color: var(--monitor, #b58100); }
+.tx-ltnote[data-note]:not(:empty) { color: var(--monitor-ink, #b58100); }
 /* the actions stay pinned to the bottom of the picker; a cue says when more layers are below */
 .tx-lyract { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px -12px -10px; padding: 8px 12px 10px; border-top: 1px solid var(--line); position: sticky; bottom: -10px; background: var(--panel); z-index: 1; }
 .tx-lyrmore { position: sticky; bottom: 46px; display: none; margin: 0 -12px; padding: 14px 12px 4px; text-align: center; font: 700 11.5px var(--font-body); color: var(--text); background: linear-gradient(to bottom, transparent, var(--panel) 55%); pointer-events: none; }
@@ -84,7 +84,7 @@
 /* the panel's state line: time and layers stay in view while the details scroll */
 .tx-pstate { display: flex; flex-wrap: wrap; gap: 2px 10px; padding: 6px 12px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); }
 .tx-pstate b { color: var(--text); }
-.tx-psnote { flex-basis: 100%; color: var(--monitor, #b58100); }
+.tx-psnote { flex-basis: 100%; color: var(--monitor-ink, #b58100); }
 .tx-gl-scope { align-self: center; }
 .tx-valid { background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px; font-size: 12.5px; color: var(--text); max-width: 100%; }
 .tx-valid b { font-weight: 700; }
@@ -154,7 +154,7 @@
 .tx-rel { display: block; font-size: 12.5px; margin-top: 2px; }
 .tx-rel.covers { color: var(--text); font-weight: 700; }
 .tx-rel.near { color: var(--text); }
-.tx-flag { display: inline-block; font-size: 10.5px; font-weight: 800; letter-spacing: .4px; color: var(--monitor); margin-top: 3px; }
+.tx-flag { display: inline-block; font-size: 10.5px; font-weight: 800; letter-spacing: .4px; color: var(--monitor-ink); margin-top: 3px; }
 .px-empty { color: var(--muted); font-size: 13.5px; padding: 6px 0 2px; }
 .px-later { display: grid; gap: 6px; }
 .px-later button { display: flex; justify-content: space-between; gap: 10px; align-items: center; width: 100%; font: inherit; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; cursor: pointer; text-align: left; }
@@ -163,7 +163,7 @@
 .px-sources { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
 .px-src { display: flex; justify-content: space-between; gap: 10px; }
 .px-src b { color: var(--text); font-weight: 600; }
-.px-src.stale span:last-child, .px-src.unavailable span:last-child { color: var(--monitor); font-weight: 700; }
+.px-src.stale span:last-child, .px-src.unavailable span:last-child { color: var(--monitor-ink); font-weight: 700; }
 .px-notice { border: 1px solid var(--monitor); border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; font-size: 13px; background: color-mix(in srgb, var(--monitor) 8%, transparent); }
 .px-notice b { color: var(--text); }
 .px-link { display: inline-block; margin-top: 10px; font-size: 13px; }
@@ -380,7 +380,7 @@
 .tx-status > summary::after { content: "Sources ▾"; margin-left: auto; color: var(--muted); font-weight: 600; }
 .tx-status[open] > summary::after { content: "Sources ▴"; }
 .tx-status.bad > summary { color: var(--text); }
-.tx-st-bad { color: var(--monitor, #b58100); font-weight: 700; flex-basis: 100%; } /* its own line; "Updated …" and Sources ▾ below it */
+.tx-st-bad { color: var(--monitor-ink, #b58100); font-weight: 700; flex-basis: 100%; } /* its own line; "Updated …" and Sources ▾ below it */
 .tx-status-body { padding: 0 12px 10px; }
 .tx-status-data .tx-demo-ctl { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .tx-status-data .tx-demo-field { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; }
