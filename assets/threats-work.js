@@ -1,0 +1,118 @@
+/* Work outlook PROTOTYPE on the Threat Map (contractor pilot). Opens only with ?work=snow|freeze|quiet|rain and uses the
+   SAMPLE cases in assets/threats-work-cases.js. It adds its own section to the side panel and one small layer of site
+   pins; it does not change the Threat Map's own layers, panel or rules (assets/threats.js). */
+(function () {
+  "use strict";
+  const params = new URLSearchParams(location.search), first = params.get("work");
+  if (!first || !window.ThreatsWork || !window.ThreatsWorkCases) return;
+  const W = window.ThreatsWork, C = window.ThreatsWorkCases;
+  const $ = (id) => document.getElementById(id), esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const COLOR = { staff: "#c2410c", watch: "#a16207", work: "#15803d", quiet: "#64748b", unknown: "#64748b" };
+  const ICON = { staff: "▲", watch: "●", work: "✓", quiet: "–", unknown: "?" };
+  const st = { key: C.CASES[first] ? first : "snow", day: null, tab: "work" };
+  let res = null, mapReady = false;
+
+  const panel = $("txPanel"), body = $("txPanelBody");
+  const sec = document.createElement("section");
+  sec.className = "wo"; sec.id = "txWork"; sec.setAttribute("aria-label", "Work outlook");
+  const tabs = document.createElement("div");
+  tabs.className = "wo-tabs"; tabs.setAttribute("role", "group"); tabs.setAttribute("aria-label", "Side panel shows");
+  tabs.innerHTML = '<button type="button" class="wo-tab" data-wo-tab="work" aria-pressed="true">Work outlook</button><button type="button" class="wo-tab" data-wo-tab="wx" aria-pressed="false">Weather details</button>';
+  // phones: the tabs sit in the sheet handle beside Details/Close (the live one-line summary is hidden in work mode)
+  const phoneMq = matchMedia("(max-width: 760px)");
+  const placeTabs = () => { if (phoneMq.matches && $("txHandle") && $("txSheetBtn")) $("txHandle").insertBefore(tabs, $("txSheetBtn")); else panel.insertBefore(tabs, $("txStatus")); };
+  placeTabs(); if (phoneMq.addEventListener) phoneMq.addEventListener("change", placeTabs);
+  panel.insertBefore(sec, body);
+  document.documentElement.dataset.work = "on";
+
+  function compute() {
+    const c = C.CASES[st.key];
+    res = W.outlook({ sites: C.SITES, crew: c.crew || C.WINTER_CREW, days: c.days, trend: c.trend, observed: c.observed, start: c.start });
+    if (st.day == null || !res.days.some((d) => d.date === st.day)) st.day = (res.top[0] || res.days[0]).date;
+  }
+  const chip = (s, label) => `<span class="wo-chip" data-s="${s}"><span aria-hidden="true">${ICON[s]}</span> ${esc(label || W.LABEL[s])}</span>`;
+  const conf = (c) => `<span class="wo-conf" data-c="${c}">${c === "higher" ? "Higher" : c === "medium" ? "Medium" : "Lower"} confidence</span>`;
+
+  function render() {
+    compute();
+    const c = C.CASES[st.key], day = res.days.find((d) => d.date === st.day);
+    const opts = Object.entries(C.CASES).map(([k, v]) => `<option value="${k}"${k === st.key ? " selected" : ""}>${esc(v.title)}</option>`).join("");
+    const staffDays = res.top.filter((d) => d.status === "staff"), watchDays = res.top.filter((d) => d.status === "watch");
+    const headline = staffDays.length ? "Plan crews for " + staffDays.map((d) => d.name).join(" and ")
+      : watchDays.length ? (c.season === "warm" ? "Rain or soft ground on " : "Watch ") + watchDays.map((d) => d.name).join(", ") : "No disruption days for your triggers";
+    const first = res.watchFirst[0];
+    const sub = first ? "Watch first: " + first.site.name + " (" + first.site.note + "), " + first.day.name.toLowerCase().replace(/^(mon|tue|wed|thu|fri|sat|sun)/, (m) => m[0].toUpperCase() + m.slice(1))
+      : res.windows.length ? "Work windows: " + res.windows.join(", ") : "Next 7 days look quiet for snow, ice and rain triggers.";
+    sec.innerHTML = `
+      <header class="wo-head">
+        <h2 class="wo-h">Work outlook <span class="wo-span">· next 7 days</span></h2>
+        <label class="wo-case"><span>Sample case</span><select class="input inline" data-wo-case>${opts}</select></label>
+        <p class="wo-sample">SAMPLE guidance (synthetic) for the pilot demo, not a forecast. Tri-State sites, ${esc(c.days[0].date.slice(0, 7) === c.days[6].date.slice(0, 7) ? new Date(c.start + "T12:00Z").toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }) : "sample week")}.</p>
+      </header>
+      <div class="wo-sum" data-wo-summary>
+        <p class="wo-big">${esc(headline)}</p>
+        <p class="wo-sub">${esc(sub)}</p>
+        ${res.windows.length && first ? `<p class="wo-sub">Work windows: ${esc(res.windows.join(", "))}</p>` : ""}
+      </div>
+      <ol class="wo-days" aria-label="Days: pick one to see each site">
+        ${res.days.map((d) => `<li><button type="button" class="wo-day" data-wo-day="${d.date}" data-s="${d.status}" aria-pressed="${d.date === st.day}">
+          <span class="wo-dn">${esc(d.name)}</span>${chip(d.status)}${d.summary && d.summary !== W.LABEL[d.status] ? `<span class="wo-ds">${esc(d.summary)}</span>` : ""}</button></li>`).join("")}
+      </ol>
+      <section class="wo-detail" aria-live="polite" data-wo-detail>
+        <h3 class="wo-h3">${esc(day.long)} <span class="wo-dim">· ${conf(day.confidence)}</span></h3>
+        ${day.timing ? `<p class="wo-timing">Timing: ${esc(day.timing)}</p>` : ""}
+        <p class="wo-guid">${esc(guidanceLine(day.guidance))}</p>
+        <ul class="wo-sites">${day.sites.map((p) => `<li data-site="${p.site.id}" data-s="${p.status}">${chip(p.status)}<span class="wo-sn">${esc(p.site.name)}</span><span class="wo-tag">${esc(p.site.note)}</span><span class="wo-why">${esc(p.reason)}</span></li>`).join("")}</ul>
+      </section>
+      ${res.trend ? `<section class="wo-trend" data-wo-trend><h3 class="wo-h3">${res.trend.days} <span class="wo-dim">· planning trend, low confidence</span></h3><p>${esc(res.trend.text)}</p><p class="wo-note">Broad and conditional: no day-by-day calls past day 7.</p></section>` : ""}
+      <details class="wo-about"><summary>How this works</summary>
+        <ul>${res.notes.map((n) => `<li>${esc(n)}</li>`).join("")}
+          <li>Forecast amounts and site impact are shown separately: the forecast is the same for every site; your site tags decide where a small amount matters.</li>
+          <li>Your triggers: plow at ${C.WINTER_CREW.plowIn} in${c.season === "warm" ? `; rain stops work at ${(c.crew || C.WINTER_CREW).rainStopIn} in; mow after ${(c.crew || C.WINTER_CREW).mowDryHours} h dry` : ""}. Official NWS warnings stay on the map as their own layer.</li>
+          <li>No treatment recommendations and no billing totals: this is a planning aid.</li></ul>
+      </details>`;
+    drawSites();
+  }
+  function guidanceLine(g) {
+    const parts = [];
+    if (g.snowIn && g.snowIn[1] > 0) parts.push("Snow " + W.fmtIn(g.snowIn));
+    if (g.rainIn) parts.push("Rain " + g.rainIn + " in");
+    if (g.popPct != null) parts.push(g.popPct + "% chance of precipitation");
+    if (g.minF != null) parts.push("Low " + g.minF + "°F, high " + g.maxF + "°F (air)");
+    return "Area guidance: " + parts.join(" · ");
+  }
+
+  function drawSites() {
+    const t = window.__threats, map = t && t.map;
+    if (!map || !mapReady) return;
+    const day = res.days.find((d) => d.date === st.day);
+    const fc = { type: "FeatureCollection", features: day.sites.map((p) => ({ type: "Feature", properties: { id: p.site.id, name: p.site.name, s: p.status, c: COLOR[p.status], icon: ICON[p.status], r: p.status === "staff" ? 9 : 7 }, geometry: { type: "Point", coordinates: [p.site.lon, p.site.lat] } })) };
+    const src = map.getSource("wo-sites");
+    if (src) { src.setData(fc); return; }
+    map.addSource("wo-sites", { type: "geojson", data: fc });
+    map.addLayer({ id: "wo-sites-c", type: "circle", source: "wo-sites", paint: { "circle-radius": ["get", "r"], "circle-color": ["get", "c"], "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
+    map.addLayer({ id: "wo-sites-l", type: "symbol", source: "wo-sites", layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Bold"], "text-size": 12, "text-offset": [0, 1.3], "text-anchor": "top", "text-allow-overlap": false },
+      paint: { "text-color": "#1f2933", "text-halo-color": "#fff", "text-halo-width": 1.6 } });
+    frame();
+    // the live map may re-frame itself once its feeds land, and the phone sheet changes height: keep the sites in view
+    const w = window.__threats; if (w.liveReady && w.liveReady.then) w.liveReady.then(() => { if (st.tab === "work") frame(); }, () => {});
+    new MutationObserver(() => { if (st.tab === "work") setTimeout(frame, 50); }).observe(panel, { attributes: true, attributeFilter: ["data-sheet"] });
+  }
+  function frame() {
+    const map = window.__threats.map, xs = C.SITES.map((s) => s.lon), ys = C.SITES.map((s) => s.lat);
+    const ph = matchMedia("(max-width: 760px)").matches, sh = panel.getBoundingClientRect().height || 120, top = ($("txTop") ? $("txTop").getBoundingClientRect().height : 70) + 24;
+    map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: ph ? { top, bottom: Math.min(sh + 50, 480), left: 30, right: 30 } : { top: top + 20, bottom: 60, left: 80, right: 80 }, maxZoom: 11, duration: 0 });
+  }
+
+  sec.addEventListener("change", (e) => { if (e.target.matches("[data-wo-case]")) { st.key = e.target.value; st.day = null; const u = new URL(location.href); u.searchParams.set("work", st.key); history.replaceState(null, "", u); render(); } });
+  sec.addEventListener("click", (e) => { const b = e.target.closest("[data-wo-day]"); if (b) { st.day = b.dataset.woDay; render(); const d = sec.querySelector("[data-wo-detail]"); if (d && matchMedia("(max-width: 760px)").matches) d.scrollIntoView({ block: "nearest" }); } });
+  tabs.addEventListener("click", (e) => { const b = e.target.closest("[data-wo-tab]"); if (!b) return; st.tab = b.dataset.woTab;
+    tabs.querySelectorAll("[data-wo-tab]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); document.documentElement.dataset.work = st.tab === "work" ? "on" : "wx"; });
+  render();
+  (function wait(n) {
+    const t = window.__threats;
+    if (t && t.ready && t.map && t.map.isStyleLoaded()) { mapReady = true; drawSites(); setTimeout(frame, 400); return; }
+    if (n < 600) setTimeout(() => wait(n + 1), 100);
+  })(0);
+  window.__work = { get state() { return Object.assign({}, st); }, get result() { return res; }, render };
+})();
