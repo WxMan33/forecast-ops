@@ -121,6 +121,12 @@ async function measure(p, W) {
       check(!m.cut.length && !m.offscreen.length, `${label}: controls are not clipped or off screen${m.cut.length || m.offscreen.length ? ` (${[...m.cut, ...m.offscreen].join('; ')})` : ''}`);
       if (m.heads) check(!m.wrappedHeads, `${label}: hourly headers stay on one line (${m.wrappedHeads} of ${m.heads} wrap)`);
       check(m.lateShift < 0.05, `${label}: no layout jump after the page settles (late shift ${m.lateShift}, total ${m.cls})`);
+      /* ARIA (axe aria-required-parent): every tab sits in a tablist */
+      const aria = await p.evaluate(() => { const name = (e) => `${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}`;
+        const orphans = [...document.querySelectorAll('[role=tab]')].filter((t) => !t.closest('[role=tablist]')).map((t) => `${name(t.parentElement)} > "${t.textContent.trim().slice(0, 20)}"`);
+        return { orphans: [...new Set(orphans)].slice(0, 5) }; });
+      if (page === 'blend.html') check(!aria.orphans.length, `${label}: every tab sits in a tablist${aria.orphans.length ? ` (${JSON.stringify(aria)})` : ''}`);
+      else if (aria.orphans.length) console.log(`note ${label}: tabs outside a tablist ${JSON.stringify(aria)}`);
       check(!errors.length, `${label}: no script errors ${errors.join('; ')}`);
       if (shots) await p.screenshot({ path: path.join(shots, `${page.replace(/[#.]/g, '_')}-${phone ? 'phone' : 'desktop'}-${theme}.png`) });
       await ctx.close();
