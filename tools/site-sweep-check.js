@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Whole-site layout sweep against a simulated network: every page on a phone and a desktop, light and dark.
-   Reports horizontal page overflow (and the elements causing it), clipped controls, hourly headers that wrap, and
-   layout shift after the page has settled. Weather data are synthetic (tests/fixtures/source-sim.js plus ACIS/CLI
+   Reports horizontal page overflow (and the elements causing it), clipped controls, form controls without an accessible
+   name, hourly headers that wrap, and layout shift after the page has settled. Weather data are synthetic (tests/fixtures/source-sim.js plus ACIS/CLI
    stubs); no request reaches a provider. Usage: node tools/site-sweep-check.js [screenshot-dir] [page-filter] */
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
@@ -117,6 +117,10 @@ async function measure(p, W) {
       const fb = await p.evaluate(() => ({ fb: !!document.getElementById('bxFeedback'), pv: !!document.getElementById('bxPrivacy') }));
       if (/-beta\.html/.test(page)) check(fb.fb, `${label}: the beta keeps its Feedback button`);
       if (!/-beta\.html/.test(page)) check(!fb.fb && !fb.pv, `${label}: no beta Feedback button or usage notice for a visitor who did not come from a beta (${JSON.stringify(fb)})`);
+      /* every visible form control has an accessible name: a <label>, aria-label, aria-labelledby or title */
+      const unnamed = await p.evaluate(() => [...document.querySelectorAll('input:not([type=hidden]),select,textarea')].filter((e) => { const r = e.getBoundingClientRect(), cs = getComputedStyle(e); if (!r.width || !r.height || cs.visibility === 'hidden') return false;
+        return !((e.labels && e.labels.length) || (e.getAttribute('aria-label') || '').trim() || e.getAttribute('aria-labelledby') || (e.getAttribute('title') || '').trim()); }).map((e) => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (e.type ? '[' + e.type + ']' : '')));
+      check(!unnamed.length, `${label}: every visible form control has an accessible name${unnamed.length ? ` (missing: ${unnamed.join(', ')})` : ''}`);
       check(m.overflow <= 1, `${label}: no horizontal page overflow${m.overflow > 1 ? ` (+${m.overflow}px: ${m.top.join(', ')})` : ''}`);
       check(!m.cut.length && !m.offscreen.length, `${label}: controls are not clipped or off screen${m.cut.length || m.offscreen.length ? ` (${[...m.cut, ...m.offscreen].join('; ')})` : ''}`);
       if (m.heads) check(!m.wrappedHeads, `${label}: hourly headers stay on one line (${m.wrappedHeads} of ${m.heads} wrap)`);
