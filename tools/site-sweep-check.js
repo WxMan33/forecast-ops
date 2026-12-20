@@ -126,6 +126,9 @@ async function measure(p, W) {
         const orphans = [...document.querySelectorAll('[role=tab]')].filter((t) => !t.closest('[role=tablist]')).map((t) => `${name(t.parentElement)} > "${t.textContent.trim().slice(0, 20)}"`);
         return { orphans: [...new Set(orphans)].slice(0, 5) }; });
       if (page === 'blend.html') check(!aria.orphans.length, `${label}: every tab sits in a tablist${aria.orphans.length ? ` (${JSON.stringify(aria)})` : ''}`);
+      /* axe page-has-heading-one: Blend names the page with a level-one heading (visually hidden) */
+      if (page === 'blend.html') { const h1 = await p.evaluate(() => [...document.querySelectorAll('h1')].map((h) => h.textContent.trim()));
+        check(h1.includes('Model Blend'), `${label}: page has a level-one heading "Model Blend" (${JSON.stringify(h1)})`); }
       else if (aria.orphans.length) console.log(`note ${label}: tabs outside a tablist ${JSON.stringify(aria)}`);
       check(!errors.length, `${label}: no script errors ${errors.join('; ')}`);
       if (shots) await p.screenshot({ path: path.join(shots, `${page.replace(/[#.]/g, '_')}-${phone ? 'phone' : 'desktop'}-${theme}.png`) });
