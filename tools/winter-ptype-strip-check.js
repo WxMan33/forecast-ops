@@ -11,7 +11,9 @@
    4. missing coverage drawn as "not available" (HRRR past 48 h, the UKMO gap);
    5. a click on either page opens the profile for that hour, and the page and the selected hour survive the redraw;
    6. narrow desktop (under 700 px of strip), resize from wide to narrow, a wide touch tablet and a phone: the default
-      24-hour, 28 px paging, readable cells, no sideways drag, names whole, the end reachable.
+      24-hour, 28 px paging, readable cells, no sideways drag, names whole, the end reachable;
+   7. the smallest phone (320 px, iPhone SE): no sideways scroll on first paint or after the charts draw, and the
+      temperature chart fits its card.
    Usage: node tools/winter-ptype-strip-check.js [screenshot-dir] */
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium, devices } = require('playwright');
@@ -194,6 +196,28 @@ async function standard(base, tag, opts, shot) {
   await ctx.close();
 }
 
+/* 7: the smallest phone width; the page must not scroll sideways before or after the charts draw */
+async function smallPhone(base) {
+  const tag = 'smallest phone 320 px (iPhone SE)';
+  const ctx = await browser.newContext({ timezoneId: 'America/New_York', ...devices['iPhone SE'] }), p = await ctx.newPage();
+  const over = () => ({ page: document.documentElement.scrollWidth, w: document.documentElement.clientWidth, chart: (() => { const c = document.getElementById('tChart'), b = c && c.closest('.chartbox'); return c ? { right: Math.round(c.getBoundingClientRect().right), box: Math.round(b.getBoundingClientRect().right) } : null; })() });
+  try {
+    await p.route('**/*', (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+    await p.goto(base + '/winter.html', { waitUntil: 'load' });
+    const first = await p.evaluate(over);
+    check(first.page <= first.w + 1 && first.chart && first.chart.right <= first.chart.box + 1, `${tag}: no sideways scroll on first paint (page ${first.page}/${first.w}, chart right ${first.chart && first.chart.right} in a card ending ${first.chart && first.chart.box})`);
+  } catch (e) { check(false, `${tag} first paint: ${e.message.split('\n')[0]}`); }
+  await ctx.close();
+  const { ctx: c2, p: p2, state } = await load(base, devices['iPhone SE']);
+  try {
+    const m = await measure(p2), after = await p2.evaluate(over);
+    check(!m.hs && after.page <= after.w + 1 && after.chart && after.chart.right <= after.chart.box + 1, `${tag}: no sideways scroll with data and charts drawn (${m.hsWhy}; chart right ${after.chart && after.chart.right} in a card ending ${after.chart && after.chart.box})`);
+    if (shots) await p2.screenshot({ path: path.join(shots, 'winter-320-phone.png'), fullPage: true });
+    check(!state.errors.length, `${tag}: no script errors ${state.errors.join('; ')}`);
+  } catch (e) { check(false, `${tag}: ${e.message.split('\n')[0]}`); }
+  await c2.close();
+}
+
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r)); const base = 'http://127.0.0.1:' + server.address().port;
   browser = await chromium.launch();
@@ -202,6 +226,7 @@ async function standard(base, tag, opts, shot) {
     await standard(base, 'narrow desktop 720 px', { viewport: { width: 720, height: 1000 } });
     await standard(base, 'touch tablet 1366 px (iPad Pro 11 landscape)', devices['iPad Pro 11 landscape']);
     await standard(base, 'phone (iPhone 13)', devices['iPhone 13'], 'winter-ptype-phone.png');
+    await smallPhone(base);
   } catch (e) { check(false, e.stack || String(e)); }
   await browser.close(); server.close();
   console.log(`\n${passed} passed, ${failed} failed`); process.exit(failed ? 1 : 0);
