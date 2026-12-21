@@ -361,7 +361,6 @@ button.px-olrow:hover .px-olrow-t, button.px-olrow:focus-visible .px-olrow-t { t
 /* inline-block: a pill moves to the next line whole instead of breaking in the middle ("Rain · peak" / "precipitation chance 94%"); text longer than the line still wraps inside it */
 .px-acc[data-acc="rain"] { --acc: var(--acc-rain); } .px-acc[data-acc="snow"] { --acc: var(--acc-snow); } .px-acc[data-acc="mix"] { --acc: var(--acc-mix); } .px-acc[data-acc="change"] { --acc: var(--acc-change); }
 .px-acc[data-acc="ice"] { --acc: var(--acc-ice); } .px-acc[data-acc="thunder"] { --acc: var(--acc-thunder); } .px-acc[data-acc="flood"] { --acc: var(--acc-flood); } .px-acc[data-acc="gust"] { --acc: var(--acc-gust); }
-.px-acc-i { margin-right: 3px; font-size: .95em; }
 .px-olinfo .px-acc { color: var(--muted); }
 .px-olnote { color: var(--muted); font-weight: 400; }
 .px-olunk { color: #c8a200; font-size: 12px; margin-top: 2px; }

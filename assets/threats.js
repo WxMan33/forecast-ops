@@ -1964,14 +1964,15 @@
     vo = { key: k, state: "loading", data: vo.key === k ? vo.data : null, err: null };
     Live.outlookFor(venue.lat, venue.lon).then((d) => { if (vo.key === k) { vo.state = "ok"; vo.data = d; } }).catch((e) => { if (vo.key === k) { vo.state = "failed"; vo.err = e.message; vo.failedAt = Date.now(); setTimeout(() => { if (vo.key === k && vo.state === "failed") drawAll(); }, 61e3); } }).finally(() => drawAll());
   }
-  const OL_ICON = { river: "🌊", severe: "⛈", rain: "🌧", winter: "❄", fire: "🔥", tropical: "🌀", wind: "💨", heat: "🌡", cold: "🥶", precip: "☂", air: "😷", alert: "⚠" };
+  /* Brad (heads-up#76): no emoji on the day cards except a basic alert marker. One marker, U+26A0 with the text-style selector
+     U+FE0E so it draws as a glyph in the text colour, on NWS alert lines only, with its own label for screen readers. */
+  const ALERT_MARK = `<span class="px-olrow-i" role="img" aria-label="NWS alert">\u26A0\uFE0E</span>`;
   /* accents on the day cards: a quiet colour cue next to words that already say what it is (rain green, snow blue, mixed or
      changing types purple, freezing rain pink, thunder amber, flooding teal, gusts slate). Information only: the official
      NWS/SPC/WPC level colours on the chips stay as they are, and an accent never raises a level. Type unknown: no accent. */
   const PT_ACC = { rain: "rain", snow: "snow", sleet: "mix", mix: "mix", change: "change", frz: "ice", unknown: "" };
-  const ACC_ICON = { rain: "💧", snow: "❄", mix: "🌨", change: "🌨", ice: "🧊", thunder: "⚡", flood: "🌊", gust: "💨" };
   const accOf = (x) => x.key === "precip" ? PT_ACC[x.ptype] || "" : x.key === "severe" && x.level === 0 && !x.near ? "thunder" : ["hl-rain", "river"].includes(x.key) || (x.key === "rain" && x.level === 0) ? "flood" : x.key === "wind" && x.level === 0 ? "gust" : "";
-  const accSpan = (text, acc, note) => acc ? `<span class="px-acc" data-acc="${acc}"><span class="px-acc-i" aria-hidden="true">${ACC_ICON[acc]}</span>${esc(text)}${note ? ` <span class="px-olnote">(${esc(note)})</span>` : ""}</span>` : esc(text) + (note ? ` <span class="px-olnote">(${esc(note)})</span>` : "");
+  const accSpan = (text, acc, note) => acc ? `<span class="px-acc" data-acc="${acc}">${esc(text)}${note ? ` <span class="px-olnote">(${esc(note)})</span>` : ""}</span>` : esc(text) + (note ? ` <span class="px-olnote">(${esc(note)})</span>` : "");
   /* "Not confirmed: NOAA river gauges", not "Not confirmed: NOAA river gauges not confirmed" (the outlook's reasons end with it) */
   const unconf = (x) => String(x).replace(/\s+not confirmed$/i, "");
   function dayLead(d) {
@@ -2022,7 +2023,7 @@
     const badge = top && FORECAST_ONLY.includes(top.key) && lvOf(top) >= 2 ? LEVEL_WORD[lvOf(top)] : ""; // never a generic "Low"
     const col = top ? LEVEL_COLOR[lvOf(top)] : LEVEL_COLOR[0];
     const line = (x, cls) => { const go = x.link || "", words = x.key === "precip" && x.typeText !== undefined ? OL.precipLead(x) : x.leadText || x.text; // a precipitation line leads with its words; the chance is in More
-      const inner = `<span class="px-olrow-i" aria-hidden="true">${OL_ICON[x.key] || "•"}</span><span class="px-olrow-b"><span class="px-olrow-t">${esc(words)}</span><span class="px-olsrc">${esc(srcLine(x))}</span></span>`;
+      const inner = `${x.key === "alert" ? ALERT_MARK : ""}<span class="px-olrow-b"><span class="px-olrow-t">${esc(words)}</span><span class="px-olsrc">${esc(srcLine(x))}</span></span>`;
       return go ? `<button type="button" class="${cls}" data-ol-go="${esc(go)}" data-ol-key="${x.key}" style="--ol-c:${LEVEL_COLOR[lvOf(x)]}">${inner}</button>` : `<div class="${cls}" data-ol-key="${x.key}" style="--ol-c:${LEVEL_COLOR[lvOf(x)]}">${inner}</div>`; };
     let h = `<div class="px-olday${alertNow ? " px-olday-alert" : ""}" data-ol-day="${d.date}" style="--ol-c:${col}"><div class="px-olday-h"><b>${esc(d.label)}</b>`
       + (alertNow ? `<span class="px-olnow" data-ol-now>In effect at the venue</span>` : badge ? `<span class="px-ollv">${badge}</span>` : "") + `</div>`;

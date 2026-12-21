@@ -77,12 +77,20 @@ const read = (f) => f.evaluate(() => {
   const days = [...document.querySelectorAll(".px-olday")].map((d) => {
     const top = d.querySelector("[data-ol-top]"), how = d.querySelector("[data-ol-how]"), more = d.querySelector("details.px-olmore");
     const kids = [...d.children].map((k) => k.dataset.olTop !== undefined ? "top" : k.dataset.olHow !== undefined ? "how" : k.classList.contains("px-olrows") ? "rows" : k.tagName === "DETAILS" ? "more" : k.classList.contains("px-olday-h") ? "head" : k.className);
-    const visText = [...d.querySelectorAll("*")].filter((e) => !e.matches(".px-olrow-i, .px-acc-i")).filter((e) => !e.closest("details:not([open]) > :not(summary)") && e.children.length === 0 && e.offsetParent !== null);
+    const visText = [...d.querySelectorAll("*")].filter((e) => !e.matches(".px-olrow-i")).filter((e) => !e.closest("details:not([open]) > :not(summary)") && e.children.length === 0 && e.offsetParent !== null);
     const low = visText.filter((e) => getComputedStyle(e).fontSize && e.textContent.trim().length > 0).map((e) => ({ r: ratio(getComputedStyle(e).color, bgOf(e)), t: e.textContent.trim().slice(0, 30) })).filter((x) => x.r < 4.5);
     return { date: d.dataset.olDay, order: kids, top: txt(top && (top.querySelector(".px-olrow-t") || top.querySelector("[data-ol-lead]") || top)), topSrc: txt(top && top.querySelector(".px-olsrc")), how: txt(how), rows: [...d.querySelectorAll(".px-olrow")].map((r) => ({ t: txt(r.querySelector(".px-olrow-t")), src: txt(r.querySelector(".px-olsrc")) })),
+      marks: [...d.querySelectorAll(".px-olrow-i")].map((m) => ({ ch: m.textContent, label: m.getAttribute("aria-label"), role: m.getAttribute("role"), key: (m.closest("[data-ol-key]") || {}).dataset ? m.closest("[data-ol-key]").dataset.olKey : null })),
       more: more ? { open: more.open, text: txt(more) } : null, badge: txt(d.querySelector(".px-ollv")), now: txt(d.querySelector("[data-ol-now]")), alert: d.classList.contains("px-olday-alert"), all: txt(d), lowContrast: low };
   });
-  return { theme: document.documentElement.dataset.theme, days, head: txt(document.querySelector(".px-olhead .px-big")), hscroll: document.documentElement.scrollWidth > window.innerWidth + 1 };
+  /* Brad (heads-up#76): no emoji anywhere in the 7-day outlook (headline, alert list, every card including the closed "More"),
+     except the one alert marker U+26A0 U+FE0E. Covers pictographs, emoji modifiers, keycaps and flags. */
+  const panel = [".px-olhead", ".px-olalert", ".px-oldays"].flatMap((q) => [...document.querySelectorAll(q)]);
+  const EMO = /[\p{Extended_Pictographic}\p{Emoji_Presentation}\p{Emoji_Modifier}\p{Regional_Indicator}\u20E3\uFE0F]/gu;
+  const scanOK = ["🌧", "⛈", "❄", "☂", "💧", "⚡", "😷", "✨", "⚠\uFE0F", "⚠"].every((c) => (c.match(EMO) || []).length > 0); // the scan itself sees the old icons
+  const emoji = []; for (const el of panel) { const all = el.textContent + " " + [...el.querySelectorAll("[aria-label],[title]")].map((e) => (e.getAttribute("aria-label") || "") + (e.getAttribute("title") || "")).join(" ");
+    for (const m of all.replace(/\u26A0\uFE0E/g, "").matchAll(EMO)) emoji.push(m[0] + " U+" + m[0].codePointAt(0).toString(16).toUpperCase()); }
+  return { theme: document.documentElement.dataset.theme, days, emoji: [...new Set(emoji)], scanOK, panelParts: [".px-olhead", ".px-oldays"].every((q) => document.querySelector(q)) ? panel.length : 0, head: txt(document.querySelector(".px-olhead .px-big")), hscroll: document.documentElement.scrollWidth > window.innerWidth + 1 };
 });
 (async () => {
   const b = await chromium.launch();
@@ -108,6 +116,9 @@ const read = (f) => f.evaluate(() => {
     check(`${tag}: Friday says how the day goes from the NWS hourly forecast ('${fri.how}')`, /Rain likely/.test(fri.how) && /\d (AM|PM)/.test(fri.how) && /NWS/.test(fri.how), fri.how);
     check(`${tag}: Friday's other threats are separate rows with their sources (${JSON.stringify(fri.rows)})`, fri.rows.some((r) => /Thunderstorms possible/.test(r.t) && /SPC Day 2/.test(r.src)) && fri.rows.every((r) => r.src), fri.rows);
     check(`${tag}: the nearby Slight risk and the technical detail sit in Friday's closed "More" ('${fri.more && fri.more.text.slice(0, 160)}')`, fri.more && !fri.more.open && /Nearby: Slight risk \(2 of 5\)/.test(fri.more.text) && /peak precipitation chance/.test(fri.more.text) && !fri.rows.some((r) => /Nearby/.test(r.t)), fri.more);
+    check(`${tag}: no emoji in the 7-day outlook except the alert marker (${s.panelParts} parts scanned; found ${JSON.stringify(s.emoji)})`, s.scanOK && s.panelParts >= 2 && !s.emoji.length, s.emoji);
+    const marks = s.days.flatMap((d) => d.marks);
+    check(`${tag}: the only marker is one text-style ⚠ on NWS alert lines, labelled for screen readers (${JSON.stringify(marks)})`, marks.length >= 1 && marks.every((m) => m.ch === "\u26A0\uFE0E" && m.key === "alert" && m.role === "img" && m.label === "NWS alert") && thu.marks.length === 1, marks);
     check(`${tag}: no visible card text under 4.5:1 (${JSON.stringify(s.days.flatMap((d) => d.lowContrast)).slice(0, 200)})`, s.days.every((d) => !d.lowContrast.length), s.days.flatMap((d) => d.lowContrast));
     await ctx.close();
   }
