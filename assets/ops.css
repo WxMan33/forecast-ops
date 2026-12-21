@@ -457,7 +457,7 @@ textarea.notes { width: 100%; resize: vertical; font: 13px/1.45 var(--font-body,
 .optile .v { font-family: var(--font-mono); font-size: 18px; font-weight: 800; }
 .optile .s { font-size: 11.5px; color: var(--muted); }
 @media print { .wninfo, #wnHow { display: none !important; } .wncard { break-inside: avoid; border: 1px solid #999; } .wngrid { grid-template-columns: 1fr 1fr; } }
-:root[data-theme="light"] .wnbadge.dry, :root[data-theme="light"] .wndep.dry { color: #A16207; }
+:root[data-theme="light"] .wnbadge.dry, :root[data-theme="light"] .wndep.dry { color: var(--monitor-ink); } /* #A16207 was 4.3:1 on the grey "typical" cards */
 :root[data-theme="light"] .wnbadge.wet, :root[data-theme="light"] .wndep.wet { color: #0F766E; }
 
 #factCard { grid-column: 1 / -1; }
