@@ -123,7 +123,7 @@
       $("runMsg").textContent = fails.length && statuses.length === 1 && statuses[0] === 429 ? `Open-Meteo is limiting requests right now (HTTP 429 for every model).${wait} Try ↻ again in a minute.`
         : fails.length && statuses.length && fails.every((f) => f.status) ? `Open-Meteo answered with an error for every model (HTTP ${statuses.join(", ")}).${wait} Try again in a minute.`
         : "Couldn't reach Open-Meteo. Check your connection and try again.";
-      announce($("runMsg").textContent);
+      announce($("runMsg").textContent.replace(/ ↻ /g, " ")); /* the ↻ points sighted users at the button; read without it */
       O.headline({ tier: "nodata", word: "NO DATA" });
       render();
       return;
