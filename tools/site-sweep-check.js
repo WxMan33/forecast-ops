@@ -169,6 +169,10 @@ async function measure(p, W) {
       /* the fetch outcome is announced: the run message itself sits in a folded panel */
       if (page === 'blend.html') { const rs = await p.evaluate(() => { const s = document.getElementById('runStatus'); return s ? { role: s.getAttribute('role'), text: s.textContent.trim(), folded: !!s.closest('details:not([open])') } : null; });
         check(!!rs && rs.role === 'status' && /^Forecast loaded: \d+ models/.test(rs.text) && !rs.folded, `${label}: the fetch outcome is announced to screen readers (${JSON.stringify(rs)})`); }
+      /* the Daily table carries no bare asterisk (NWS proration notes and bounds live in the day's source details), and no legend for one */
+      if (page === 'blend.html') { const st = await p.evaluate(() => { const d = document.getElementById('daily'), n = document.getElementById('dailyNote');
+          return { rows: d ? d.querySelectorAll('tbody tr').length : 0, table: d ? (d.textContent.match(/.{0,30}\*.{0,30}/g) || []) : [], note: n ? (n.textContent.match(/.{0,30}\*.{0,30}/g) || []) : [] }; });
+        check(st.rows > 0 && !st.table.length && !st.note.length, `${label}: Daily table and its note have no asterisk (${JSON.stringify(st)})`); }
       check(!errors.length, `${label}: no script errors ${errors.join('; ')}`);
       if (shots) await p.screenshot({ path: path.join(shots, `${page.replace(/[#.]/g, '_')}-${phone ? 'phone' : 'desktop'}-${theme}.png`) });
       await ctx.close();
