@@ -924,8 +924,8 @@
       { id: "severe", href: "severe.html", q: "What could make them severe?", label: "Severe ingredients", sub: "Shear, helicity, composite parameters, soundings" },
     ];
     const draw = () => {
-      host.innerHTML = `<nav class="viewtabs" aria-label="Severe views">${V.map((v) => `<a class="viewtab" href="${esc(shareUrl(v.href))}"${v.id === active ? ' aria-current="page"' : ""}><span class="vt-q">${esc(v.q)}</span><span class="vt-l">${esc(v.label)}</span><span class="vt-s">${esc(v.sub)}</span></a>`).join("")}</nav>
-        <p class="viewtabs-x"><span class="flag">EXPERIMENTAL</span> <a href="${esc(shareUrl("severe.html#severe-daily"))}">Daily severe probability research and historical replays</a> sit under Severe ingredients.</p>`;
+      host.innerHTML = `<nav class="viewtabs-nav" aria-label="Severe views"><div class="viewtabs">${V.map((v) => `<a class="viewtab" href="${esc(shareUrl(v.href))}"${v.id === active ? ' aria-current="page"' : ""}><span class="vt-q">${esc(v.q)}</span><span class="vt-l">${esc(v.label)}</span><span class="vt-s">${esc(v.sub)}</span></a>`).join("")}</div>
+        <p class="viewtabs-x"><span class="flag">EXPERIMENTAL</span> <a href="${esc(shareUrl("severe.html#severe-daily"))}">Daily severe probability research and historical replays</a> sit under Severe ingredients.</p></nav>`;
     };
     draw(); locListeners.push(draw);
   }
