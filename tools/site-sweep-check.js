@@ -65,6 +65,9 @@ async function measure(p, W) {
 }
 
 (async () => {
+  /* light-theme contrast (#184): text set in the tier hues uses the --*-ink tokens; swatches, borders and backgrounds may keep the bright hue */
+  { const bad = []; for (const f of fs.readdirSync(path.join(root, 'assets')).filter((x) => x.endsWith('.css'))) fs.readFileSync(path.join(root, 'assets', f), 'utf8').split('\n').forEach((l, i) => { if (/(^|[^-\w])color:\s*var\(--(monitor|prepare|action)\s*[,)]/.test(l)) bad.push(`${f}:${i + 1}`); });
+    check(!bad.length, `text colour in the tier hues uses the --*-ink tokens${bad.length ? ` (bright hue as text at ${bad.join(', ')})` : ''}`); }
   await new Promise((r) => server.listen(0, '127.0.0.1', r)); const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch();
   try {
@@ -139,6 +142,9 @@ async function measure(p, W) {
         const bh = await p.evaluate(() => ({ open: !document.getElementById('briefingView').hidden, h1: [...document.querySelectorAll('h1')].map((h) => h.textContent.trim()) }));
         await p.click('#viewMode'); await p.waitForTimeout(300);
         check(bh.open && bh.h1.length === 1 && bh.h1[0] === 'Model Blend', `${label}: Decision briefing open, one level-one heading (${JSON.stringify(bh)})`); }
+      /* the fetch outcome is announced: the run message itself sits in a folded panel */
+      if (page === 'blend.html') { const rs = await p.evaluate(() => { const s = document.getElementById('runStatus'); return s ? { role: s.getAttribute('role'), text: s.textContent.trim(), folded: !!s.closest('details:not([open])') } : null; });
+        check(!!rs && rs.role === 'status' && /^Forecast loaded: \d+ models/.test(rs.text) && !rs.folded, `${label}: the fetch outcome is announced to screen readers (${JSON.stringify(rs)})`); }
       check(!errors.length, `${label}: no script errors ${errors.join('; ')}`);
       if (shots) await p.screenshot({ path: path.join(shots, `${page.replace(/[#.]/g, '_')}-${phone ? 'phone' : 'desktop'}-${theme}.png`) });
       await ctx.close();
