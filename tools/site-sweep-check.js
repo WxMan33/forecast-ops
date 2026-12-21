@@ -143,6 +143,11 @@ async function measure(p, W) {
       const H1 = { 'index.html': 'Forecast Ops', 'thunder.html': 'Thunder', 'winter.html': 'Winter', 'severe.html': 'Severe', 'verify.html': 'Forecast verification' };
       if (H1[page]) { const h1 = await p.evaluate(() => [...document.querySelectorAll('h1')].map((h) => h.textContent.trim()));
         check(h1.length === 1 && h1[0] === H1[page], `${label}: one level-one heading "${H1[page]}" (${JSON.stringify(h1)})`); }
+      /* axe heading-order: rendered heading levels never skip on the way down (h1 then h3 with no h2 between); hidden headings and
+         closed panels don't count, visually hidden (sr-only) ones do */
+      { const lv = await p.evaluate(() => [...document.querySelectorAll('h1,h2,h3,h4,h5,h6')].filter((h) => h.checkVisibility()).map((h) => +h.tagName[1]));
+        const skip = lv.findIndex((l, i) => i > 0 && l > lv[i - 1] + 1);
+        check(skip < 0, `${label}: heading levels do not skip (${lv.join('')}${skip >= 0 ? `; h${lv[skip - 1]} then h${lv[skip]}` : ''})`); }
       /* Almanac departures and badges (warm, cold, wet, dry) are readable text: 4.5:1 or better on their own card, in both themes */
       if (page === 'almanac.html') { const low = await p.evaluate(() => {
           const rgb = (s) => (s.match(/[\d.]+/g) || []).map(Number), lum = ([r, g, b]) => { const f = (c) => { c /= 255; return c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; }; return .2126 * f(r) + .7152 * f(g) + .0722 * f(b); };
