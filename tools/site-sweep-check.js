@@ -139,8 +139,8 @@ async function measure(p, W) {
       /* axe page-has-heading-one: Blend names the page with a level-one heading (visually hidden) */
       if (page === 'blend.html') { const h1 = await p.evaluate(() => [...document.querySelectorAll('h1')].map((h) => h.textContent.trim()));
         check(h1.includes('Model Blend'), `${label}: page has a level-one heading "Model Blend" (${JSON.stringify(h1)})`); }
-      /* axe page-has-heading-one on Winter, Severe and Verify: one visually hidden level-one heading names the page */
-      const H1 = { 'winter.html': 'Winter', 'severe.html': 'Severe', 'verify.html': 'Forecast verification' };
+      /* axe page-has-heading-one on Forecast Ops, Thunder, Winter, Severe and Verify: one visually hidden level-one heading names the page */
+      const H1 = { 'index.html': 'Forecast Ops', 'thunder.html': 'Thunder', 'winter.html': 'Winter', 'severe.html': 'Severe', 'verify.html': 'Forecast verification' };
       if (H1[page]) { const h1 = await p.evaluate(() => [...document.querySelectorAll('h1')].map((h) => h.textContent.trim()));
         check(h1.length === 1 && h1[0] === H1[page], `${label}: one level-one heading "${H1[page]}" (${JSON.stringify(h1)})`); }
       /* axe landmark-unique and region: two sidebars get distinct names; the Severe views note sits inside the views nav */
