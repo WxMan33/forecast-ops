@@ -292,6 +292,20 @@
   }
 
   /* Ensembles for a config spec. Returns {times, tz, ens: {id: {var: [member arrays]}}, status, problems} */
+  /* Snowfall at the ensemble ingestion boundary. Providers sometimes send tiny negative amounts (a GEFS member at
+     -0.009 inch, heads-up#76). Owner decision (#76): values from -0.01 inch up to zero count as zero; missing stays
+     missing; anything more negative is passed through unchanged so validation still rejects it. The -0.01 inch limit
+     is converted to the response's own unit (inch, cm or mm); an unknown unit is left untouched. Every value changed
+     here is recorded with its raw value, unit, model, member and provider hour. */
+  const SNOW_TINY = { inch: 0.01, cm: 0.0254, mm: 0.254 };
+  function zeroTinySnowfall(arr, unit, where, log) {
+    const lim = SNOW_TINY[unit]; if (!lim || !Array.isArray(arr)) return arr;
+    return arr.map((x, i) => {
+      if (typeof x !== "number" || !(x < 0) || x < -lim - 1e-9) return x;
+      log.push({ model: where.model, member: where.member, hour: where.times ? where.times[i] : i, raw: x, unit });
+      return 0;
+    });
+  }
   async function loadEnsemble(spec, { lat, lon, days, ids } = {}) {
     const list = spec.models.filter((m) => !ids || ids.includes(m.id));
     const params = { ...spec.params, forecast_days: days || spec.days };
@@ -303,20 +317,22 @@
     const status = {}, problems = [], ok = [], failures = {};
     // Keep empty member arrays in their slots. Filtering each variable independently can shift
     // member identities and attach one member's snow to another member's temperature.
-    const members = (block, v) => Object.keys(block || {}).filter((k) => (k === v || k.startsWith(v + "_")) && Array.isArray(block[k])).sort((a,b) => a.localeCompare(b)).map((k) => block[k]);
+    const memberKeys = (block, v) => Object.keys(block || {}).filter((k) => (k === v || k.startsWith(v + "_")) && Array.isArray(block[k])).sort((a,b) => a.localeCompare(b));
+    const snowfallZeroed = [];
     res.forEach((r, i) => {
       const m = list[i];
       if (r.status !== "fulfilled") { status[m.id] = "failed"; failures[m.id] = { status: r.reason && r.reason.httpStatus || null, retryAfter: r.reason && r.reason.retryAfter != null ? r.reason.retryAfter : null, error: failureText(r.reason) }; problems.push(`${m.name}: unavailable (${failureText(r.reason)})`); return; }
-      const byVar = {}; spec.hourly.forEach((v) => (byVar[v] = members(r.value.hourly, v)));
+      const byVar = {}, hb = r.value.hourly, snowUnit = unitOf(r.value, "snowfall");
+      spec.hourly.forEach((v) => (byVar[v] = memberKeys(hb, v).map((k) => (v === "snowfall" ? zeroTinySnowfall(hb[k], snowUnit, { model: m.id, member: k, times: hb.time }, snowfallZeroed) : hb[k]))));
       if (!byVar[spec.require[0]].some(S.hasData)) { status[m.id] = "empty"; problems.push(`${m.name}: no members here`); return; }
       status[m.id] = "ok";
       ok.push({ m, j: r.value, byVar });
     });
-    if (!ok.length) return keepOutcomes({ times: [], tz: null, ens: {}, status, problems, failures, empty: true }, outcomes);
+    if (!ok.length) return keepOutcomes({ times: [], tz: null, ens: {}, status, problems, failures, snowfallZeroed, empty: true }, outcomes);
     const master = ok.reduce((a, b) => (b.j.hourly.time.length > a.j.hourly.time.length ? b : a)).j;
     const times = master.hourly.time, ens = {};
     ok.forEach(({ m, j, byVar }) => { ens[m.id] = {}; Object.keys(byVar).forEach((v) => (ens[m.id][v] = byVar[v].map((a) => S.align(times, j.hourly.time, a)))); });
-    return keepOutcomes(withAxis({ times, tz: master.timezone, offset: master.utc_offset_seconds, ens, status, problems, failures, sourceProvenance: Object.fromEntries(ok.filter(x => x.j.__rrfs).map(x => [x.m.id, x.j.__rrfs])),
+    return keepOutcomes(withAxis({ times, tz: master.timezone, offset: master.utc_offset_seconds, ens, status, problems, failures, snowfallZeroed, sourceProvenance: Object.fromEntries(ok.filter(x => x.j.__rrfs).map(x => [x.m.id, x.j.__rrfs])),
       retrieved: Object.fromEntries(ok.map(x => [x.m.id, { at: x.j.__retrievedAt || null, fromCache: !!x.j.__fromCache }])) }), outcomes);
   }
 
@@ -350,7 +366,7 @@
     }));
     return out;
   }
-  const OpsData = { getJSON, retryAfterSeconds, loadModelMeta, fetchModel, pick, loadModels, buildModels, loadEnsemble, buildEnsemble, toMeters, loadNWS, withAxis, directRrfsResponse, loadDirectRrfs };
+  const OpsData = { getJSON, retryAfterSeconds, loadModelMeta, fetchModel, pick, loadModels, buildModels, loadEnsemble, buildEnsemble, zeroTinySnowfall, toMeters, loadNWS, withAxis, directRrfsResponse, loadDirectRrfs };
   if (typeof module !== "undefined" && module.exports) module.exports = OpsData;
   root.OpsData = OpsData;
 })(typeof self !== "undefined" ? self : globalThis);

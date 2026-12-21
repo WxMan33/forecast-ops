@@ -81,6 +81,9 @@ const serve = () => new Promise((ok) => { const s = http.createServer((req, res)
         const wide = [cu, gf].filter((e) => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth + 1).length;
         return { moved: top() !== a.d || nx() !== a.n, wide, sw: document.documentElement.scrollWidth > innerWidth + 1 }; });
       check(!long.moved && !long.wide && !long.sw, `${L} longer coverage and missing-guidance messages stay inside the page and don't move the briefing above them (${JSON.stringify(long)})`);
+      /* the header's brand link keeps a name when its words are hidden on a phone (axe link-name) */
+      const brand = await p.evaluate(() => { const a = document.querySelector('.bx-brand'); return a ? { label: a.getAttribute('aria-label') || '', shown: a.innerText.trim() } : null; });
+      check(!!brand && /^Forecast Ops\b/.test(brand.label) && (!brand.shown || brand.label.startsWith(brand.shown.split('\n')[0])), `${L} the header's Forecast Ops link has a name ("${brand && brand.label}"; shown "${brand && brand.shown.replace(/\n/g, ' ')}")`);
       if (dev === 'phone') await p.screenshot({ path: path.join(out, `phone-${c.name.replace(/ /g, '-')}.png`) });
       await ctx.close();
     }

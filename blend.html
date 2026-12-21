@@ -25,10 +25,10 @@
     if (st.indexOf(location.origin) >= 0) show("A script error stopped it (" + (r.message || r) + ").");
   });
 })();</script><!--/load-guard-->
-<link rel="stylesheet" href="assets/ops.css?v=f92d4c39b8">
+<link rel="stylesheet" href="assets/ops.css?v=0f0b1292bc">
 <link rel="stylesheet" href="assets/impact-flags.css?v=27ab1b47ea">
 <link rel="stylesheet" href="assets/hourly-grid.css?v=01c4429e1e">
-<link rel="stylesheet" href="assets/forecast-focus.css?v=5717bca6bc">
+<link rel="stylesheet" href="assets/forecast-focus.css?v=8b154c4eb4">
 <link rel="stylesheet" href="assets/forecast-support.css?v=52766a62f7">
 </head>
 <body class="forecast-focus">
@@ -47,7 +47,7 @@
     <section class="card">
       <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px">
         <div class="section-title" style="margin:0">Blend recipe</div>
-        <div class="tabs" id="presetTabs" style="margin:0"></div>
+        <div class="tabs" id="presetTabs" role="tablist" aria-label="Blend recipe" style="margin:0"></div>
       </div>
       <details class="fold"><summary>Recipe details</summary><p class="msg" id="recipeNote"></p></details>
     </section>
@@ -56,6 +56,8 @@
   </div></details></aside>
 
   <div class="main">
+    <h1 class="sr-only">Model Blend</h1>
+    <p class="sr-only" id="runStatus" role="status"></p>
     <div class="forecast-toolbar" role="navigation" aria-label="Forecast shortcuts"><div class="forecast-jumps"><a class="btn ghost sm" href="#modelTrendCard">Model changes</a><a class="btn ghost sm" href="#timingCard">Timing</a><button class="btn ghost sm" type="button" id="viewMode" aria-pressed="false">Decision briefing</button></div></div>
     <section class="card" id="briefingView" hidden aria-label="Decision briefing"></section>
     <section class="card rp-card" id="recordPotential" aria-label="Forecast record potential" aria-live="polite" hidden></section>
@@ -102,7 +104,7 @@
     <section class="card" id="forecastChartCard">
       <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px">
         <div class="section-title" id="chartTitle" style="margin:0;flex:1 1 auto">Temperature</div>
-        <div class="tabs" id="range" style="margin:0;flex:0 0 auto"></div>
+        <div class="tabs" id="range" role="tablist" aria-label="Chart hours" style="margin:0;flex:0 0 auto"></div>
       </div>
       <div class="tabs" role="tablist" id="tabs"></div>
       <p class="section-sub" id="chartSub"></p>
@@ -133,13 +135,13 @@
 <script src="assets/vendor/chart.umd-4.4.1.js?v=74401d738d"></script>
 <script src="assets/forecast-support.js?v=ecd98b7fd3"></script>
 <script src="assets/ops-core.js?v=70fe3c2190"></script>
-<script src="assets/ops-data.js?v=f0d87d39d8"></script>
-<script src="assets/ops.js?v=d97279a4c4"></script>
+<script src="assets/ops-data.js?v=b8b592bd8f"></script>
+<script src="assets/ops.js?v=6aaa77579d"></script>
 <script src="assets/model-trends.js?v=3769abe2b7"></script>
 <script src="assets/forecast-clock.js?v=c6df9f20b7"></script>
 <script src="assets/trend-archive-core.js?v=d958373569"></script>
 <script src="assets/trend-archive-ui.js?v=76c2445677"></script>
-<script src="assets/forecast-focus.js?v=54ea2d6232"></script>
+<script src="assets/forecast-focus.js?v=20698eb52c"></script>
 <script src="assets/climate-station.js?v=80f06ff23b"></script>
 <script src="assets/record-watch.js?v=ba8de33baa"></script>
 <script src="assets/broadcast-pop.js?v=84f0ed2395"></script>
@@ -149,8 +151,8 @@
 <script src="assets/next48-heads-up.js?v=33688a9822"></script>
 <script src="assets/hourly-model.js?v=4a9d39462d"></script>
 <script src="assets/hourly-views.js?v=958c816b37"></script>
-<script src="assets/hourly-grid.js?v=45a79d4996"></script>
-<script src="assets/blend.js?v=e4e9569e70"></script>
+<script src="assets/hourly-grid.js?v=0680a7e101"></script>
+<script src="assets/blend.js?v=efe0f44288"></script>
 <script src="assets/beta-config.js?v=69b0bd8aed"></script>
 <script src="assets/beta-analytics.js?v=0509cc9ecc"></script>
 <script src="assets/table-pages.js?v=5852a434bf"></script>

@@ -354,7 +354,7 @@
       const displayText = BUI.headline(b, text, { limited: G.limited, incomplete: G.incomplete, partial: R.state === "partial", windows: top ? BUI.rounds(A.items.find((x) => x.key === top.key), b, A) : null });
       /* the hazard word is highlighted wherever the headline puts it ("Rain likely…", "Plan for rain…") */
       const hz = top ? new RegExp(esc(top.noun).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") : null;
-      $("decision").innerHTML = top ? esc(displayText).replace(hz, (m) => `<span class="hz" style="--tier:var(--${top.tier})">${m}</span>`) : esc(displayText);
+      $("decision").innerHTML = top ? esc(displayText).replace(hz, (m) => `<span class="hz" style="--tier:var(--${top.tier});--tier-ink:var(--${top.tier}-ink)">${m}</span>`) : esc(displayText);
       /* the next model update, on its own line under the callouts: it comes from this browser's model metadata */
       { const m = $("modelNext"); if (m) { m.hidden = !mu; m.textContent = mu ? `Next model update: ${String(mu.name).replace(/ \(.*\)$/, "")}, ${fmt.time(mu.at, tz)}` : ""; } }
       setTimeout(refreshCheck, 0);
@@ -567,7 +567,7 @@
     if (lastView) lastView.winter = R;
     const word = { favored: "Favored", possible: "Possible", unlikely: "Unlikely", none: "No snow" }, tierOf = { favored: "prepare", possible: "monitor", unlikely: "normal", none: "nodata" };
     const at = (ms) => U.fmt.clock ? U.fmt.clock(ms, ev.tz) : new Date(ms).toLocaleTimeString("en-US", { timeZone: ev.tz, hour: "numeric", minute: "2-digit" });
-    const lvl = (k) => `<span class="evc-tbadge" style="--tier:var(--${tierOf[k] || "nodata"})">${esc(word[k] || k)}</span>`;
+    const lvl = (k) => `<span class="evc-tbadge" style="--tier:var(--${tierOf[k] || "nodata"});--tier-ink:var(--${tierOf[k] || "nodata"}-ink)">${esc(word[k] || k)}</span>`;
     const A = R.amount, inch = (x) => (fin(x) ? x.toFixed(1) : "no data");
     box.innerHTML = `<div class="ev-wbox" data-winter="${esc(R.status)}"><b>Winter: what could stick</b>${R.status === "snow" ? `
       <div class="ev-wrow"><span>Grass &amp; elevated surfaces</span>${lvl(R.grass.level)}<span>Paved roads &amp; sidewalks</span>${lvl(R.paved.level)}</div>

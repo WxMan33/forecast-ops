@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Whole-site layout sweep against a simulated network: every page on a phone and a desktop, light and dark.
-   Reports horizontal page overflow (and the elements causing it), clipped controls, hourly headers that wrap, and
-   layout shift after the page has settled. Weather data are synthetic (tests/fixtures/source-sim.js plus ACIS/CLI
+   Reports horizontal page overflow (and the elements causing it), clipped controls, form controls without an accessible
+   name, hourly headers that wrap, and layout shift after the page has settled. Weather data are synthetic (tests/fixtures/source-sim.js plus ACIS/CLI
    stubs); no request reaches a provider. Usage: node tools/site-sweep-check.js [screenshot-dir] [page-filter] */
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
@@ -12,7 +12,7 @@ const NOW = Date.parse('2026-11-11T13:30:00Z'); // 8:30 AM EST: the start of a w
 const CLI = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/almanac/nws-cli-cvg-20261110.json'), 'utf8'));
 const server = http.createServer((req, res) => { const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\//, ''); const f = path.resolve(root, rel || 'index.html'); if (!f.startsWith(root + path.sep)) { res.writeHead(403).end(); return; } try { res.setHeader('Content-Type', f.endsWith('.js') ? 'application/javascript' : f.endsWith('.css') ? 'text/css' : f.endsWith('.json') ? 'application/json' : f.endsWith('.svg') ? 'image/svg+xml' : 'text/html'); res.end(fs.readFileSync(f)); } catch { res.writeHead(404).end(); } });
 const CORS = { 'Access-Control-Allow-Origin': '*' };
-const PAGES = ['index.html', 'blend.html', 'thunder.html', 'severe.html', 'winter.html', 'almanac.html', 'maps.html', 'meteorologist-beta.html', 'event-beta.html', 'event-beta.html#upcoming'];
+const PAGES = ['index.html', 'blend.html', 'thunder.html', 'severe.html', 'winter.html', 'verify.html', 'almanac.html', 'maps.html', 'meteorologist-beta.html', 'event-beta.html', 'event-beta.html#upcoming'];
 let failed = 0; const results = [];
 const check = (ok, name) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
 
@@ -65,6 +65,9 @@ async function measure(p, W) {
 }
 
 (async () => {
+  /* light-theme contrast (#184): text set in the tier hues uses the --*-ink tokens; swatches, borders and backgrounds may keep the bright hue */
+  { const bad = []; for (const f of fs.readdirSync(path.join(root, 'assets')).filter((x) => x.endsWith('.css'))) fs.readFileSync(path.join(root, 'assets', f), 'utf8').split('\n').forEach((l, i) => { if (/(^|[^-\w])color:\s*var\(--(monitor|prepare|action)\s*[,)]/.test(l)) bad.push(`${f}:${i + 1}`); });
+    check(!bad.length, `text colour in the tier hues uses the --*-ink tokens${bad.length ? ` (bright hue as text at ${bad.join(', ')})` : ''}`); }
   await new Promise((r) => server.listen(0, '127.0.0.1', r)); const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch();
   try {
@@ -117,10 +120,41 @@ async function measure(p, W) {
       const fb = await p.evaluate(() => ({ fb: !!document.getElementById('bxFeedback'), pv: !!document.getElementById('bxPrivacy') }));
       if (/-beta\.html/.test(page)) check(fb.fb, `${label}: the beta keeps its Feedback button`);
       if (!/-beta\.html/.test(page)) check(!fb.fb && !fb.pv, `${label}: no beta Feedback button or usage notice for a visitor who did not come from a beta (${JSON.stringify(fb)})`);
+      /* every visible form control has an accessible name: a <label>, aria-label, aria-labelledby or title */
+      const unnamed = await p.evaluate(() => [...document.querySelectorAll('input:not([type=hidden]),select,textarea')].filter((e) => { const r = e.getBoundingClientRect(), cs = getComputedStyle(e); if (!r.width || !r.height || cs.visibility === 'hidden') return false;
+        return !((e.labels && e.labels.length) || (e.getAttribute('aria-label') || '').trim() || e.getAttribute('aria-labelledby') || (e.getAttribute('title') || '').trim()); }).map((e) => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (e.type ? '[' + e.type + ']' : '')));
+      check(!unnamed.length, `${label}: every visible form control has an accessible name${unnamed.length ? ` (missing: ${unnamed.join(', ')})` : ''}`);
       check(m.overflow <= 1, `${label}: no horizontal page overflow${m.overflow > 1 ? ` (+${m.overflow}px: ${m.top.join(', ')})` : ''}`);
       check(!m.cut.length && !m.offscreen.length, `${label}: controls are not clipped or off screen${m.cut.length || m.offscreen.length ? ` (${[...m.cut, ...m.offscreen].join('; ')})` : ''}`);
       if (m.heads) check(!m.wrappedHeads, `${label}: hourly headers stay on one line (${m.wrappedHeads} of ${m.heads} wrap)`);
       check(m.lateShift < 0.05, `${label}: no layout jump after the page settles (late shift ${m.lateShift}, total ${m.cls})`);
+      /* ARIA (axe aria-required-parent): every tab sits in a tablist */
+      const aria = await p.evaluate(() => { const name = (e) => `${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}`;
+        const orphans = [...document.querySelectorAll('[role=tab]')].filter((t) => !t.closest('[role=tablist]')).map((t) => `${name(t.parentElement)} > "${t.textContent.trim().slice(0, 20)}"`);
+        return { orphans: [...new Set(orphans)].slice(0, 5) }; });
+      if (page === 'blend.html') check(!aria.orphans.length, `${label}: every tab sits in a tablist${aria.orphans.length ? ` (${JSON.stringify(aria)})` : ''}`);
+      else if (aria.orphans.length) console.log(`note ${label}: tabs outside a tablist ${JSON.stringify(aria)}`);
+      /* axe page-has-heading-one: Blend names the page with a level-one heading (visually hidden) */
+      if (page === 'blend.html') { const h1 = await p.evaluate(() => [...document.querySelectorAll('h1')].map((h) => h.textContent.trim()));
+        check(h1.includes('Model Blend'), `${label}: page has a level-one heading "Model Blend" (${JSON.stringify(h1)})`); }
+      /* axe page-has-heading-one on Winter, Severe and Verify: one visually hidden level-one heading names the page */
+      const H1 = { 'winter.html': 'Winter', 'severe.html': 'Severe', 'verify.html': 'Forecast verification' };
+      if (H1[page]) { const h1 = await p.evaluate(() => [...document.querySelectorAll('h1')].map((h) => h.textContent.trim()));
+        check(h1.length === 1 && h1[0] === H1[page], `${label}: one level-one heading "${H1[page]}" (${JSON.stringify(h1)})`); }
+      /* axe landmark-unique and region: two sidebars get distinct names; the Severe views note sits inside the views nav */
+      if (['index.html', 'thunder.html', 'severe.html', 'winter.html'].includes(page)) {
+        const lm = await p.evaluate(() => { const L = [...document.querySelectorAll('aside, nav')].map((e) => `${e.tagName.toLowerCase()}:${(e.getAttribute('aria-label') || '').trim()}`);
+          const x = document.querySelector('.viewtabs-x'); return { L, dup: L.filter((v, i) => L.indexOf(v) !== i || /:$/.test(v)), note: x ? !!x.closest('nav[aria-label]') : null }; });
+        check(!lm.dup.length, `${label}: every sidebar and nav landmark has its own name (${JSON.stringify(lm.L)})`);
+        if (lm.note !== null) check(lm.note, `${label}: the Severe views note sits inside the "Severe views" nav`); }
+      /* with the Decision briefing open, the briefing title sits under the page heading: still one h1 */
+      if (page === 'blend.html') { await p.click('#viewMode'); await p.waitForTimeout(600);
+        const bh = await p.evaluate(() => ({ open: !document.getElementById('briefingView').hidden, h1: [...document.querySelectorAll('h1')].map((h) => h.textContent.trim()) }));
+        await p.click('#viewMode'); await p.waitForTimeout(300);
+        check(bh.open && bh.h1.length === 1 && bh.h1[0] === 'Model Blend', `${label}: Decision briefing open, one level-one heading (${JSON.stringify(bh)})`); }
+      /* the fetch outcome is announced: the run message itself sits in a folded panel */
+      if (page === 'blend.html') { const rs = await p.evaluate(() => { const s = document.getElementById('runStatus'); return s ? { role: s.getAttribute('role'), text: s.textContent.trim(), folded: !!s.closest('details:not([open])') } : null; });
+        check(!!rs && rs.role === 'status' && /^Forecast loaded: \d+ models/.test(rs.text) && !rs.folded, `${label}: the fetch outcome is announced to screen readers (${JSON.stringify(rs)})`); }
       check(!errors.length, `${label}: no script errors ${errors.join('; ')}`);
       if (shots) await p.screenshot({ path: path.join(shots, `${page.replace(/[#.]/g, '_')}-${phone ? 'phone' : 'desktop'}-${theme}.png`) });
       await ctx.close();

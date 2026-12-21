@@ -25,11 +25,11 @@
     if (st.indexOf(location.origin) >= 0) show("A script error stopped it (" + (r.message || r) + ").");
   });
 })();</script><!--/load-guard-->
-<link rel="stylesheet" href="assets/ops.css?v=f92d4c39b8">
+<link rel="stylesheet" href="assets/ops.css?v=0f0b1292bc">
 </head>
 <body class="winter-page">
 <main class="workspace">
-  <aside class="side">
+  <aside class="side" aria-label="Location and event window">
     <section class="card tight" id="locCard"></section>
     <section class="card tight" id="winCard">
       <div class="section-title">Event window</div>
@@ -43,6 +43,7 @@
   </aside>
 
   <div class="main">
+    <h1 class="sr-only">Winter</h1>
 
     <section class="card wread" id="winterRead" aria-labelledby="wrTitle">
       <div class="section-title" id="wrTitle">How much could stick, and when</div>
@@ -81,7 +82,7 @@
 
   </div>
 
-  <aside class="side-extra">
+  <aside class="side-extra" aria-label="Models and signal guide">
     <section class="card tight" id="models"></section>
     <details class="card tight fold">
       <summary><span class="section-title" style="margin:0">How signals are set</span></summary>
@@ -115,8 +116,8 @@
 
 <script src="assets/vendor/chart.umd-4.4.1.js?v=74401d738d"></script>
 <script src="assets/ops-core.js?v=70fe3c2190"></script>
-<script src="assets/ops-data.js?v=f0d87d39d8"></script>
-<script src="assets/ops.js?v=d97279a4c4"></script>
+<script src="assets/ops-data.js?v=b8b592bd8f"></script>
+<script src="assets/ops.js?v=6aaa77579d"></script>
 <script src="assets/winter.js?v=4b770d618e"></script>
 <script src="assets/table-pages.js?v=5852a434bf"></script>
 </body>
