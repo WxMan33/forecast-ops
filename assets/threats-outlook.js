@@ -72,6 +72,7 @@
     const th = rs.filter((r) => Array.isArray(r.wx) && r.wx.some((x) => /thunder/.test(x.type || ""))).map((r) => Date.parse(r.t));
     return th.length ? { start: th[0], end: th[th.length - 1] + 3600e3 } : null;
   }
+  const STALE48 = "SPC Days 4-8 outlook not current (SPC's latest file is past its valid period)";
   function build(inp) {
     const tz = inp.tz, now = inp.now, pt = [inp.venue.lon, inp.venue.lat], nDays = inp.days || 7;
     const dates = []; for (let i = 0; i < nDays; i++) dates.push(localDate(now + i * 864e5, tz));
@@ -103,7 +104,16 @@
       if (nb) put(mid(nb.p), { key: "severe", level: Math.max(0, nb.lv - 1), text: "Nearby: " + SPC_NAME[nb.p.category] + ", " + nearText(nb), source: "SPC Day " + d, link: "day" + d, near: true, valid: span(nb.p.validStart, nb.p.validEnd) });
     }
     // SPC Days 4-8: 15% / 30% areas; "predictability too low" is unknown
+    /* SPC's Day 4-8 files can stop updating (on Dec 21, 2026 they still held the Dec 2 issuance, valid Dec 5-10). A file past
+       its valid end is not current: it is never placed by its own old dates (it used to fall outside the week and vanish), and
+       its Day 4-8 slots in this week say so instead of reading quiet. Same rule and wording as Blend and Severe
+       (official-hazards.js): validEnd at or before now. SPC Day N starts at 12Z, N-1 days after the convective day in progress. */
+    const old48 = (inp.spc48 || []).filter((o) => !o.failed && o.validEnd && Date.parse(o.validEnd) <= now);
+    if (old48.length) { const u = new Date(now - 12 * 3600e3), day1 = Date.UTC(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate(), 12);
+      const fresh = new Set((inp.spc48 || []).filter((o) => !old48.includes(o) && o.validStart).map((o) => localDate(mid(o), tz)));
+      for (let n = 4; n <= 8; n++) { const ms = day1 + (n - 1) * 864e5 + 6 * 3600e3; if (!fresh.has(localDate(ms, tz))) unknownOn(ms, STALE48); } }
     for (const o of inp.spc48 || []) {
+      if (old48.includes(o)) continue;
       if (o.failed) { if (o.validStart) unknownOn(mid(o), "SPC Day " + o.day + " outlook not confirmed"); continue; }
       const hit = o.products.filter((p) => inside(p.geometry)).sort((a, b) => b.prob - a.prob)[0];
       if (hit) put(mid(o), { key: "severe", level: hit.prob >= 30 ? 3 : 2, text: "Severe storms: " + hit.prob + "% chance within 25 miles", source: "SPC Day " + o.day, link: null, valid: span(o.validStart, o.validEnd) });

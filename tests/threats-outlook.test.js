@@ -60,6 +60,26 @@ ok("WINTER: several WSSI-P windows starting the same day give one winter line, t
   assert.strictEqual(ws.length, 1); assert.strictEqual(ws[0].text, "Winter storm impacts: 35% chance of Minor or worse");
 });
 
+ok("DASHBOARD: an SPC Day 4-8 file past its valid period is 'not current' on Days 4-8 of this week, never placed by its old dates or read as quiet", () => {
+  const old = (d) => ({ day: d, status: "areas", products: [{ prob: 30, geometry: box(V.lon, V.lat) }], validStart: `2026-11-0${d + 1}T12:00:00Z`, validEnd: `2026-11-0${d + 2}T12:00:00Z`, issued: "2026-11-02T08:41:00Z" });
+  const NC = "SPC Days 4-8 outlook not current (SPC's latest file is past its valid period)";
+  let i = base(); i.spc48 = [4, 5, 6, 7, 8].map(old);
+  let r = O.build(i);
+  assert.ok(!r.days.some((d) => d.items.some((x) => /SPC Day [4-8]/.test(x.source))), "nothing from the old file is shown as a risk");
+  assert.deepStrictEqual(r.days.map((d) => d.unknown.includes(NC)), [false, false, false, true, true, true, true], "Day 4 = Thu Nov 26 through Day 7 = Sun Nov 29");
+  assert.ok(r.unknown.includes(NC));
+  // a current file: nothing changes (its Day 4 area is read as before)
+  i = base(); i.spc48 = [{ day: 4, status: "areas", products: [{ prob: 15, geometry: box(V.lon, V.lat) }], validStart: "2026-11-26T12:00:00Z", validEnd: "2026-11-27T12:00:00Z" }];
+  r = O.build(i);
+  assert.ok(!r.unknown.includes(NC)); assert.strictEqual(r.days[3].items.find((x) => x.key === "severe").text, "Severe storms: 15% chance within 25 miles");
+  // ends exactly now: not current (the same "at or before now" rule as Blend and Severe)
+  i = base(); i.spc48 = [{ ...old(4), validEnd: new Date(NOW).toISOString() }];
+  assert.ok(O.build(i).days[3].unknown.includes(NC));
+  // a failed file stays "not confirmed" on its own day, not "not current"
+  i = base(); i.spc48 = [{ day: 5, failed: true, validStart: "2026-11-27T12:00:00Z" }];
+  r = O.build(i); assert.deepStrictEqual(r.days[4].unknown, ["SPC Day 5 outlook not confirmed"]); assert.ok(!r.unknown.includes(NC));
+});
+
 ok("DASHBOARD: Day 4-8 15% area over the venue, WPC Day 2 rainfall, WSSI-P Moderate 40%, fire Critical, AirNow USG each land on their own day", () => {
   const i = base();
   i.spc48 = [{ day: 4, status: "areas", products: [{ prob: 15, geometry: box(V.lon, V.lat) }], validStart: "2026-11-26T12:00:00Z" }];
