@@ -140,9 +140,14 @@ async function measure(p, W) {
       if (page === 'blend.html') { const h1 = await p.evaluate(() => [...document.querySelectorAll('h1')].map((h) => h.textContent.trim()));
         check(h1.includes('Model Blend'), `${label}: page has a level-one heading "Model Blend" (${JSON.stringify(h1)})`); }
       /* axe page-has-heading-one on Forecast Ops, Thunder, Winter, Severe and Verify: one visually hidden level-one heading names the page */
-      const H1 = { 'index.html': 'Forecast Ops', 'thunder.html': 'Thunder', 'winter.html': 'Winter', 'severe.html': 'Severe', 'verify.html': 'Forecast verification' };
+      const H1 = { 'index.html': 'Forecast Ops', 'thunder.html': 'Thunder', 'maps.html': 'Model Maps', 'meteorologist-beta.html': 'Meteorologist beta', 'winter.html': 'Winter', 'severe.html': 'Severe', 'verify.html': 'Forecast verification' };
       if (H1[page]) { const h1 = await p.evaluate(() => [...document.querySelectorAll('h1')].map((h) => h.textContent.trim()));
         check(h1.length === 1 && h1[0] === H1[page], `${label}: one level-one heading "${H1[page]}" (${JSON.stringify(h1)})`); }
+      /* axe aria-allowed-attr: links never carry aria-pressed (the Maps Tri-State | CONUS switch marks the current one with aria-current) */
+      { const lp = await p.evaluate(() => [...document.querySelectorAll('a[aria-pressed]')].map((a) => a.getAttribute('href')));
+        check(!lp.length, `${label}: no link carries aria-pressed${lp.length ? ` (${lp.join(', ')})` : ''}`);
+        if (page === 'maps.html') { const cur = await p.evaluate(() => [...document.querySelectorAll('#regionSeg a[aria-current="page"]')].map((a) => a.textContent.trim()));
+          check(cur.length === 1 && cur[0] === 'Tri-State', `${label}: the Tri-State region link is marked current (${JSON.stringify(cur)})`); } }
       /* axe landmark-unique and region: two sidebars get distinct names; the Severe views note sits inside the views nav */
       if (['index.html', 'thunder.html', 'severe.html', 'winter.html'].includes(page)) {
         const lm = await p.evaluate(() => { const L = [...document.querySelectorAll('aside, nav')].map((e) => `${e.tagName.toLowerCase()}:${(e.getAttribute('aria-label') || '').trim()}`);

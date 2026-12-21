@@ -767,7 +767,7 @@
   function regionToggle(active) {
     const row = $("mapCtl") && $("mapCtl").querySelector(".ctlrow"); if (!row || $("regionSeg")) return;
     const d = document.createElement("div"); d.className = "seg"; d.id = "regionSeg"; d.setAttribute("role", "group"); d.setAttribute("aria-label", "Region");
-    d.innerHTML = `<a class="segb" href="maps.html" aria-pressed="${active === "tristate"}">Tri-State</a><a class="segb" href="maps.html?domain=conus" aria-pressed="${active === "conus"}">CONUS <small class="wide-only">beta</small></a>`;
+    d.innerHTML = `<a class="segb" href="maps.html"${active === "tristate" ? ' aria-current="page"' : ""}>Tri-State</a><a class="segb" href="maps.html?domain=conus"${active === "conus" ? ' aria-current="page"' : ""}>CONUS <small class="wide-only">beta</small></a>`;
     row.prepend(d);
   }
   window.MapsConus = { start, regionToggle, api, FIELDS, MODEL: M, DATA, derive, publishes, fieldOptions: (pub) => fieldOptions(pub) };
