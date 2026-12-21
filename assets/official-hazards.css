@@ -1,0 +1,58 @@
+/* Official hazards on Model Blend and Severe (assets/official-hazards-ui.js). Levels use the site's own tokens:
+   lv1 monitor (low), lv2 prepare (moderate), lv3-4 action (high, extreme); lv0 stays neutral. */
+.oh { border-left: 3px solid var(--accent); }
+.oh .oh-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-bottom: 6px; }
+.oh .oh-head .section-title { margin: 0; }
+.oh .oh-asof { margin: 0; font-size: 12px; color: var(--muted); }
+.oh .oh-asof.stale { color: var(--monitor-ink); }
+.oh .oh-sub { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 10px 0 4px; }
+.oh .oh-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.oh .oh-item { display: grid; grid-template-columns: 7.5em 1fr; gap: 2px 10px; padding: 6px 8px; border-radius: var(--r-inner, 6px);
+  border: 1px solid var(--line); border-left: 4px solid var(--line); background: var(--raised); }
+.oh .oh-item.lv1 { border-left-color: var(--monitor); }
+.oh .oh-item.lv2 { border-left-color: var(--prepare); }
+.oh .oh-item.lv3, .oh .oh-item.lv4 { border-left-color: var(--action); }
+.oh .oh-item.alert { background: color-mix(in srgb, var(--raised) 85%, var(--action) 6%); }
+.oh .oh-item.near { border-left-style: dashed; background: transparent; }
+.oh .oh-day { font-weight: 600; font-size: 13px; }
+.oh .oh-what { font-size: 13.5px; }
+.oh .oh-kind { color: var(--muted); font-weight: 400; }
+.oh .oh-meta { grid-column: 2; font-size: 12px; color: var(--muted); }
+.oh .oh-meta a, .oh-spc-tab a { color: var(--accent); }
+.oh .oh-quiet { margin: 4px 0; }
+.oh .oh-unknown { margin: 8px 0 0; font-size: 12.5px; color: var(--monitor-ink); }
+.oh .oh-unk { color: var(--monitor-ink); font-weight: 600; }
+.oh .oh-note { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+.oh .oh-near { margin-top: 8px; }
+.oh .oh-near > summary { cursor: pointer; font-size: 12.5px; color: var(--muted); }
+.oh .oh-near .oh-list { margin-top: 6px; }
+@media (max-width: 560px) { .oh .oh-item { grid-template-columns: 1fr; } .oh .oh-meta { grid-column: 1; } }
+
+/* Severe: the SPC table */
+.oh-spc-tab { width: 100%; border-collapse: collapse; font-size: 13px; }
+.oh-spc-tab th, .oh-spc-tab td { text-align: left; padding: 6px 8px; border-top: 1px solid var(--line); vertical-align: top; }
+.oh-spc-tab thead th { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); border-top: 0; }
+.oh-spc-tab tbody th { white-space: nowrap; }
+.oh-spc-tab td { white-space: normal; overflow-wrap: anywhere; }
+.oh-spc-tab .oh-dl { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
+.oh-spc-tab tr.lv1 > th { box-shadow: inset 4px 0 var(--monitor); }
+.oh-spc-tab tr.lv2 > th { box-shadow: inset 4px 0 var(--prepare); }
+.oh-spc-tab tr.lv3 > th, .oh-spc-tab tr.lv4 > th { box-shadow: inset 4px 0 var(--action); }
+.oh-cat { font-weight: 700; }
+.oh-cat.lv1 { color: var(--monitor-ink); } .oh-cat.lv2 { color: var(--prepare-ink); } .oh-cat.lv3, .oh-cat.lv4 { color: var(--action-ink); }
+.oh-nearline { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.oh-spc-tab .oh-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.oh-spc-tab tbody th { width: 8.5em; }
+.oh + .oh, .oh-spc { margin-bottom: 0; }
+
+/* Blend: a restrained badge on affected days, a thin rule on hours an NWS alert is in effect */
+.oh-badges { display: block; margin-top: 3px; }
+.oh-badge { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle;
+  font-size: 10.5px; font-weight: 600; line-height: 1.5; padding: 0 6px; border-radius: 99px; border: 1px solid var(--line); color: var(--text); background: var(--raised); }
+.oh-badge.lv1 { border-color: var(--monitor); color: var(--monitor-ink); }
+.oh-badge.lv2 { border-color: var(--prepare); color: var(--prepare-ink); }
+.oh-badge.lv3, .oh-badge.lv4 { border-color: var(--action); color: var(--action-ink); }
+.oh-badge.near { border-style: dashed; font-weight: 500; }
+th.oh-hr { box-shadow: inset 0 3px var(--monitor); }
+th.oh-hr.lv2 { box-shadow: inset 0 3px var(--prepare); }
+th.oh-hr.lv3, th.oh-hr.lv4 { box-shadow: inset 0 3px var(--action); }
