@@ -78,11 +78,13 @@ function analyze({C,B,requested={},rules=null,start,end,now=Date.now(),names={},
  return {start,end,hours,truncated,now,tz:B.tz||'UTC',status:good?'Good coverage':any?'Limited coverage':'Unavailable',fields,freshness,oldest,saved,
   freshnessText:!any?'No guidance in this window':`${saved?`${saved} saved ${saved===1?'source':'sources'} · `:''}${fin(oldest)?`Oldest retrieval ${age(oldest,now)}`:'Retrieval time unavailable'}${freshness.some(f=>!fin(f.retrieved))?' · some retrieval times unknown':''}${freshness.some(f=>f.delayed)?' · older provider run metadata':''}`};
 }
-function html(d,{compact=false}={}){
+function html(d,{compact=false,level=3}={}){
+ /* level: the heading level that fits the host page's outline (Blend: 2, under the page h1; Event Manager: 3, inside its sources section) */
+ const h=`h${[2,3,4].includes(level)?level:3}`;
  const summary=`${d.status} · ${d.freshnessText}`;
  if(compact)return `<div class="fs-print"><b>Guidance support:</b> ${esc(summary)}.<br>${d.fields.map(f=>`${esc(f.label)}: ${esc(f.agreement)}`).join(' · ')}. Coverage is not forecast confidence.</div>`;
  return `<section class="forecast-support" data-support="${esc(d.status)}" aria-label="Forecast guidance support">
- <div class="fs-heading"><h3>Guidance support</h3><b class="fs-status">${esc(d.status)}</b></div>
+ <div class="fs-heading"><${h}>Guidance support</${h}><b class="fs-status">${esc(d.status)}</b></div>
  <p class="fs-window">${d.end>d.start?`${esc(stamp(d.start,d.tz))} – ${esc(stamp(d.end,d.tz))}`:'No remaining planning hours'}${d.truncated?' · First 14 days checked; remaining hours unassessed':''}</p>
  <div class="fs-metrics">${d.fields.map(f=>`<div><span>${esc(f.key==='rain'?'Rain timing':f.label)}</span><b>${esc(f.agreement)}</b><small>${f.full} of ${f.total} sources complete</small></div>`).join('')}</div>
  <p class="fs-freshness">${esc(d.freshnessText)}${fin(d.oldest)?` · ${esc(stamp(d.oldest,d.tz))}`:''}</p>
