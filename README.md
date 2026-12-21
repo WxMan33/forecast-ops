@@ -144,6 +144,21 @@ Event times are local to the event's location and stored with its IANA time zone
 
 GitHub Actions (`.github/workflows/tests.yml`) runs the unit and fixture tests on every push, and the live test on every push and every morning. A provider outage is reported as a skipped block with a warning, separately from calculation failures. Passing tests establish correctness, compatibility and plausibility, not forecast accuracy. Results are under the repo's **Actions** tab.
 
+## Accessibility checks
+
+These run with the offline browser checks (`node tools/<name>.js`) and fail the build if something regresses:
+
+- `tools/site-sweep-check.js`, every page on phone and desktop, light and dark:
+  - every visible form control has an accessible name;
+  - Blend's tabs sit in tab lists;
+  - Blend has one level-one heading ("Model Blend"), also with the Decision briefing open;
+  - Blend announces the fetch outcome to screen readers;
+  - text in the tier colours uses the ink tokens (below).
+- `tools/hourly-grid-check.js`: screen readers read the hourly wind cells as shown ("NW 6").
+- `tools/event-firstscreen-check.js`: the phone header's brand link has a name.
+
+**Tier colours as text.** `--monitor`, `--prepare` and `--action` are bright and fail contrast as text on light surfaces. Text uses `--monitor-ink`, `--prepare-ink` and `--action-ink`: the same hue on dark surfaces, and a darker shade (4.5:1 or better) in light theme. Swatches, bars, dots and borders keep the bright token. Inline tier text sets `--tier-ink` beside `--tier`.
+
 ## Data rules
 
 - **Signal and completeness are separate.** Every hour gets a signal level (LOW to HIGH) and, independently, a limited-data flag listing what's missing. Limited hours are hatched on the timelines and tagged LTD in tables. A HIGH hour can also be limited.

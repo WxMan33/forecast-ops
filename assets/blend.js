@@ -90,12 +90,15 @@
 
   /* only the latest request may draw: a slow answer for the previous point (or day count) is dropped */
   let runGen = 0;
+  /* the run message sits in a folded panel: say the outcome to screen readers too (cleared first so a repeat is read again) */
+  function announce(text) { const s = $("runStatus"); if (!s) return; s.textContent = ""; setTimeout(() => { s.textContent = text; }, 60); }
   async function run() {
     const myRun = ++runGen;
     $("runBtn").disabled = true;
     $("next48HeadsUp").hidden=true;
     O.setChip("FETCHING…");
     $("runMsg").className = "msg"; $("runMsg").textContent = `Requesting ${MODELS.length} models, ECMWF ENS, GEFS, RRFS ensemble and the NWS point forecast…`;
+    announce("Fetching models…");
     const where = { lat: O.location.lat, lon: O.location.lon }, days = +$("days").value;
     // Native IFS 9 km visibility is a separate diagnostic; never add it to blend sources or weights.
     const visibilitySpec = { id: "visibility", base: SPEC.base, params: SPEC.params, days: 3, require: ["visibility"], models: [{ id: "ecmwf_ifs", name: "ECMWF IFS 9 km visibility" }], hourly: ["visibility", "temperature_2m", "dew_point_2m", "precipitation", "snowfall", "weather_code"], daily: [] };
@@ -120,6 +123,7 @@
       $("runMsg").textContent = fails.length && statuses.length === 1 && statuses[0] === 429 ? `Open-Meteo is limiting requests right now (HTTP 429 for every model).${wait} Try ↻ again in a minute.`
         : fails.length && statuses.length && fails.every((f) => f.status) ? `Open-Meteo answered with an error for every model (HTTP ${statuses.join(", ")}).${wait} Try again in a minute.`
         : "Couldn't reach Open-Meteo. Check your connection and try again.";
+      announce($("runMsg").textContent);
       O.headline({ tier: "nodata", word: "NO DATA" });
       render();
       return;
@@ -139,6 +143,7 @@
     $("runMsg").textContent = `${MODELS.filter((m) => res.models[m.id]).length} models` + (ensTxt ? ` · ensembles ${ensTxt} members` : " · ensembles unavailable") + (res.problems.length ? ` · ${res.problems.join(" · ")}` : "") +
       ` · NWS ${nws && nws.ok ? `${nws.office} grid ${nws.gridX},${nws.gridY}` : "unavailable"} · times in ${O.tzShort(data.tz)}`;
     const native = Object.entries(data.models).filter(([,m]) => m.provenance && m.provenance.provider === "NOAA native GRIB2");
+    announce(`Forecast loaded: ${MODELS.filter((m) => res.models[m.id]).length} models${res.problems.length ? `, ${res.problems.length} with problems` : ""}.`);
     if (native.length) $("runMsg").textContent += ` · RRFS: NOAA native CVG grid, ${native[0][1].provenance.cycle.slice(0,16).replace("T"," ")} UTC; temperature/precip/snow and visibility where available; no elevation adjustment`;
     fresh = true; meta = null; loadMeta();
     render();
