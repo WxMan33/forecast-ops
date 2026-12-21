@@ -12,7 +12,7 @@ const NOW = Date.parse('2026-11-11T13:30:00Z'); // 8:30 AM EST: the start of a w
 const CLI = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/almanac/nws-cli-cvg-20261110.json'), 'utf8'));
 const server = http.createServer((req, res) => { const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\//, ''); const f = path.resolve(root, rel || 'index.html'); if (!f.startsWith(root + path.sep)) { res.writeHead(403).end(); return; } try { res.setHeader('Content-Type', f.endsWith('.js') ? 'application/javascript' : f.endsWith('.css') ? 'text/css' : f.endsWith('.json') ? 'application/json' : f.endsWith('.svg') ? 'image/svg+xml' : 'text/html'); res.end(fs.readFileSync(f)); } catch { res.writeHead(404).end(); } });
 const CORS = { 'Access-Control-Allow-Origin': '*' };
-const PAGES = ['index.html', 'blend.html', 'thunder.html', 'severe.html', 'winter.html', 'almanac.html', 'maps.html', 'meteorologist-beta.html', 'event-beta.html', 'event-beta.html#upcoming'];
+const PAGES = ['index.html', 'blend.html', 'thunder.html', 'severe.html', 'winter.html', 'verify.html', 'almanac.html', 'maps.html', 'meteorologist-beta.html', 'event-beta.html', 'event-beta.html#upcoming'];
 let failed = 0; const results = [];
 const check = (ok, name) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
 
@@ -137,6 +137,16 @@ async function measure(p, W) {
       /* axe page-has-heading-one: Blend names the page with a level-one heading (visually hidden) */
       if (page === 'blend.html') { const h1 = await p.evaluate(() => [...document.querySelectorAll('h1')].map((h) => h.textContent.trim()));
         check(h1.includes('Model Blend'), `${label}: page has a level-one heading "Model Blend" (${JSON.stringify(h1)})`); }
+      /* axe page-has-heading-one on Winter, Severe and Verify: one visually hidden level-one heading names the page */
+      const H1 = { 'winter.html': 'Winter', 'severe.html': 'Severe', 'verify.html': 'Forecast verification' };
+      if (H1[page]) { const h1 = await p.evaluate(() => [...document.querySelectorAll('h1')].map((h) => h.textContent.trim()));
+        check(h1.length === 1 && h1[0] === H1[page], `${label}: one level-one heading "${H1[page]}" (${JSON.stringify(h1)})`); }
+      /* axe landmark-unique and region: two sidebars get distinct names; the Severe views note sits inside the views nav */
+      if (['index.html', 'thunder.html', 'severe.html', 'winter.html'].includes(page)) {
+        const lm = await p.evaluate(() => { const L = [...document.querySelectorAll('aside, nav')].map((e) => `${e.tagName.toLowerCase()}:${(e.getAttribute('aria-label') || '').trim()}`);
+          const x = document.querySelector('.viewtabs-x'); return { L, dup: L.filter((v, i) => L.indexOf(v) !== i || /:$/.test(v)), note: x ? !!x.closest('nav[aria-label]') : null }; });
+        check(!lm.dup.length, `${label}: every sidebar and nav landmark has its own name (${JSON.stringify(lm.L)})`);
+        if (lm.note !== null) check(lm.note, `${label}: the Severe views note sits inside the "Severe views" nav`); }
       /* with the Decision briefing open, the briefing title sits under the page heading: still one h1 */
       if (page === 'blend.html') { await p.click('#viewMode'); await p.waitForTimeout(600);
         const bh = await p.evaluate(() => ({ open: !document.getElementById('briefingView').hidden, h1: [...document.querySelectorAll('h1')].map((h) => h.textContent.trim()) }));
