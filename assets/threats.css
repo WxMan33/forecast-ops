@@ -351,6 +351,10 @@
 .px-olinfo .px-acc { color: var(--muted); }
 .px-olnote { color: var(--muted); font-weight: 400; }
 .px-olunk { color: #c8a200; font-size: 12px; margin-top: 2px; }
+/* light theme: the darker monitor ink so the note reads at 4.5:1 or better (dark keeps #c8a200) */
+:root[data-theme="light"] .px-olunk { color: var(--monitor-ink); }
+/* light theme: the LIVE data chip in a darker green on the status bar (#15803D measured 4.38:1 there) */
+:root[data-theme="light"] .threats-page #dataChip.live { color: #166534; }
 /* embed=1: inside the Overview page's threats card */
 .tx-embed .tx-demo { display: none; }
 .tx-embed .tx { height: 100dvh; min-height: 0; padding: 0; }
