@@ -13,6 +13,8 @@
    County lines are thin and fade in over regional zoom (5.5-7), under state lines, as in Live Venue (heads-up#76 7784930350).
    A page with its own county lines and County lines toggle passes PB.style({ counties: false }) so lines are never doubled
    and the toggle hides them all.
+   Green: no wood, grass or farmland fills; a subtle park fill appears only when the visible map is about 15 miles across
+   or closer (attachShields keeps it in step with zoom and map size), so regional views carry no green patches (heads-up#76 7925575941).
    Usage: new maplibregl.Map({ style: PB.style({ theme: "light" | "dark", tv: false }) }); PB.attachShields(map).
    With a TileJSON already fetched (to know the tiles answer), pass it: PB.style({ theme, tilejson }).
    Options for pages that draw weather above the roads (Live Venue); the defaults leave the style unchanged:
@@ -56,6 +58,7 @@
 
   const shieldNets = ["us-interstate", "us-highway", "us-state"];
   const COUNTY_LAYER = "pb-boundary-county";
+  const PARK_LAYER = "pb-park", PARK_MILES = 15; // park fill only when the visible map is this many miles across or closer
   /* Route badges: the label carries its own prefix, so the kind of road reads without relying on colour. */
   const BADGE = {
     "us-interstate": { prefix: "I-", fill: "#1f4fa3", line: "#ffffff", text: "#ffffff" },
@@ -75,15 +78,14 @@
 
     add({ id: "pb-background", type: "background", paint: { "background-color": P.bg } });
     // land cover and use: present but quiet
-    add({ id: "pb-landcover-wood", type: "fill", source: src, "source-layer": "landcover", minzoom: 6, filter: ["==", ["get", "class"], "wood"],
-      paint: { "fill-color": P.wood, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 6, 0.4, 10, 0.8] } });
-    add({ id: "pb-landcover-grass", type: "fill", source: src, "source-layer": "landcover", minzoom: 8, filter: ["in", ["get", "class"], ["literal", ["grass", "farmland"]]],
-      paint: { "fill-color": P.grass, "fill-opacity": 0.5 } });
+    /* No wood, grass or farmland fills: at regional scale they read as green patches that compete with radar and
+       outlooks (heads-up#76 7925575941). Parks are the only green, and only at local scale (see attachShields). */
     add({ id: "pb-landuse-residential", type: "fill", source: src, "source-layer": "landuse", minzoom: 9, filter: ["in", ["get", "class"], ["literal", ["residential", "suburb", "neighbourhood"]]],
       paint: { "fill-color": P.residential, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 9, 0.3, 13, 0.8] } });
     add({ id: "pb-landuse-industrial", type: "fill", source: src, "source-layer": "landuse", minzoom: 11, filter: ["in", ["get", "class"], ["literal", ["industrial", "commercial", "retail"]]],
       paint: { "fill-color": P.industrial, "fill-opacity": 0.7 } });
-    add({ id: "pb-park", type: "fill", source: src, "source-layer": "park", minzoom: 8, paint: { "fill-color": P.park, "fill-opacity": 0.8 } });
+    // parks: a subtle fill, hidden until the visible map is about 15 miles across or closer (attachShields shows it)
+    add({ id: PARK_LAYER, type: "fill", source: src, "source-layer": "park", minzoom: 10, layout: { visibility: "none" }, paint: { "fill-color": P.park, "fill-opacity": 0.55 } });
     add({ id: "pb-landuse-stadium", type: "fill", source: src, "source-layer": "landuse", minzoom: 13, filter: ["in", ["get", "class"], ["literal", ["stadium", "pitch"]]],
       paint: { "fill-color": P.park, "fill-outline-color": P.buildingLine } });
     // water
@@ -199,7 +201,19 @@
     return { data: g.getImageData(0, 0, c.width, c.height),
       opts: { pixelRatio: ratio, stretchX: [[6 * s, 14 * s]], stretchY: [[6 * s, 12 * s]], content: [4 * s, 3 * s, 16 * s, 15 * s] } };
   }
+  /* Visible map width in miles, east to west through the centre (no rotation or pitch on these maps). */
+  function milesAcross(map) {
+    const c = map.getCenter(), w = map.getContainer().clientWidth || 0;
+    return w * 40075016.686 * Math.cos(c.lat * Math.PI / 180) / (512 * Math.pow(2, map.getZoom())) / 1609.344;
+  }
+  /* Park fill at local scale only: shown when the visible map is about PARK_MILES across or closer, on phone and desktop alike. */
+  function localParks(map) {
+    const sync = () => { if (!map.getLayer(PARK_LAYER)) return; const on = milesAcross(map) <= PARK_MILES ? "visible" : "none";
+      if (map.getLayoutProperty(PARK_LAYER, "visibility") !== on) map.setLayoutProperty(PARK_LAYER, "visibility", on); };
+    map.on("styledata", sync); map.on("zoomend", sync); map.on("moveend", sync); map.on("resize", sync); sync();
+  }
   function attachShields(map) {
+    localParks(map); // every page that uses this style calls attachShields, so the local-only park rule rides along
     const ratio = Math.min(3, Math.max(1, Math.ceil(window.devicePixelRatio || 1)));
     map.on("styleimagemissing", (e) => {
       const m = /^pb-badge-(us-interstate|us-highway|us-state)$/.exec(e.id);
@@ -212,5 +226,5 @@
     if (map.getLayer(COUNTY_LAYER)) map.setLayoutProperty(COUNTY_LAYER, "visibility", on ? "visible" : "none");
   }
 
-  root.PB = { style, attachShields, setCountyLines, COUNTY_LAYER, BADGE, SLOTS, ATTRIBUTION, ATTRIBUTION_TEXT, PALETTE, TILEJSON };
+  root.PB = { style, attachShields, setCountyLines, milesAcross, COUNTY_LAYER, PARK_LAYER, PARK_MILES, BADGE, SLOTS, ATTRIBUTION, ATTRIBUTION_TEXT, PALETTE, TILEJSON };
 })(typeof window !== "undefined" ? window : globalThis);
