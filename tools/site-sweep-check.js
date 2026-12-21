@@ -143,6 +143,13 @@ async function measure(p, W) {
       const H1 = { 'index.html': 'Forecast Ops', 'thunder.html': 'Thunder', 'winter.html': 'Winter', 'severe.html': 'Severe', 'verify.html': 'Forecast verification' };
       if (H1[page]) { const h1 = await p.evaluate(() => [...document.querySelectorAll('h1')].map((h) => h.textContent.trim()));
         check(h1.length === 1 && h1[0] === H1[page], `${label}: one level-one heading "${H1[page]}" (${JSON.stringify(h1)})`); }
+      /* Almanac departures and badges (warm, cold, wet, dry) are readable text: 4.5:1 or better on their own card, in both themes */
+      if (page === 'almanac.html') { const low = await p.evaluate(() => {
+          const rgb = (s) => (s.match(/[\d.]+/g) || []).map(Number), lum = ([r, g, b]) => { const f = (c) => { c /= 255; return c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; }; return .2126 * f(r) + .7152 * f(g) + .0722 * f(b); };
+          const bg = (e) => { for (let x = e; x; x = x.parentElement) { const c = rgb(getComputedStyle(x).backgroundColor); if (c.length === 3 || c[3] > .99) return c.slice(0, 3); } return [255, 255, 255]; };
+          const els = [...document.querySelectorAll('.wndep, .wnbadge')].filter((e) => e.checkVisibility() && e.textContent.trim());
+          return { n: els.length, low: els.map((e) => { const a = lum(rgb(getComputedStyle(e).color).slice(0, 3)), b = lum(bg(e)); return { t: e.className + ' "' + e.textContent.trim().slice(0, 20) + '"', r: +((Math.max(a, b) + .05) / (Math.min(a, b) + .05)).toFixed(2) }; }).filter((x) => x.r < 4.5) }; });
+        check(low.n > 0 && !low.low.length, `${label}: almanac departures and badges have 4.5:1 contrast (${low.n} checked${low.low.length ? `; low: ${low.low.map((x) => `${x.t} ${x.r}`).join(', ')}` : ''})`); }
       /* axe landmark-unique and region: two sidebars get distinct names; the Severe views note sits inside the views nav */
       if (['index.html', 'thunder.html', 'severe.html', 'winter.html'].includes(page)) {
         const lm = await p.evaluate(() => { const L = [...document.querySelectorAll('aside, nav')].map((e) => `${e.tagName.toLowerCase()}:${(e.getAttribute('aria-label') || '').trim()}`);
