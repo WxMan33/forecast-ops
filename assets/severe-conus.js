@@ -214,7 +214,8 @@ async function init(){if(loaded)return;loaded=true;problem=null;showUnavailable(
  // saved forecast while it is current, then an active replay. Never a replay while a live saved run exists.
  if(!fillCases(wantCase)){const all=P.cases(index,six),cur6=all.find(c=>P.isSix(c)&&c.kind==='current'&&!P.allEnded(c));
   const wc=P.pickerCases(index,six).filter(c=>!P.isSix(c)),first=cur6||wc.find(c=>c.kind==='current'&&freshness(c)==='current')||wc.find(c=>c.kind==='current'&&!savedExpired(c))||wc.find(c=>c.case_type==='active')||wc[0]||all[0];$('scCase').value=first.id;
-  if(wantCase)status('The shared case '+wantCase+' is no longer in this feed; showing '+caseLabel(first)+'.',true);}
+  /* kept in caseNote so the run's own status line does not overwrite it a moment later */
+  if(wantCase)caseNote='The shared case '+wantCase+' is no longer in this feed; showing '+caseLabel(first)+'.';}
  wantCase=null;
  benchmark();coverageNote();
  if(!map)await createMap(lastView);retry=0;await loadCase(true);

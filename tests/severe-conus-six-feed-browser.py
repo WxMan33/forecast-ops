@@ -325,7 +325,14 @@ with sync_playwright() as p:
     page.close()
     page = open_page("fresh", "2026-11-21T20:00:00Z", hash_="#severe-conus?day=2&hazard=hail&case=cur6-2026-01-01", click=False)
     s = snap(page)
-    assert "no longer in this feed" in s["status"] or s["case"] == CUR, s
+    assert s["case"] == CUR and "The shared case cur6-2026-01-01 is no longer in this feed; showing " in s["status"], s
+    drawn(page)
+    page.wait_for_timeout(1500)  # after the run has loaded and written its own status, the note is still there
+    s = snap(page)
+    assert "no longer in this feed" in s["status"] and "click the map to read a point" in s["status"], s
+    page.select_option("#scCase", index=1)
+    page.wait_for_timeout(1500)
+    assert "no longer in this feed" not in snap(page)["status"], "choosing another case clears the note"
     page.close()
     page = open_page("fresh", "2026-11-21T20:00:00Z", hash_="#severe-conus", click=False)
     s = snap(page)
