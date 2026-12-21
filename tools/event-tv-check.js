@@ -144,9 +144,10 @@ let base;
       const { ctx, p, errors } = await open(browser, device, MATCH.replace('&neg=1', '') + '&fail=1' + hash, { ready: () => /could not be loaded/.test(document.getElementById('decision').textContent) });
       let downloads = 0; p.on('download', () => downloads++); await p.waitForTimeout(500);
       await p.evaluate(() => scrollTo(0, 0)); await p.click('#shareMenu > summary'); await p.waitForTimeout(200);
-      const s = await p.evaluate(() => { const b = document.getElementById('shareImage'); return { decision: document.getElementById('decision').textContent, keys: document.getElementById('keys').innerText.trim(), disabled: b.disabled, title: b.title,
+      const s = await p.evaluate(() => { const b = document.getElementById('shareImage'); return { decision: document.getElementById('decision').textContent, keys: document.getElementById('keys').innerText.trim(), heard: (() => { const k = document.getElementById('keys').cloneNode(true); k.querySelectorAll('[aria-hidden="true"]').forEach((e) => e.remove()); return k.textContent.replace(/\s+/g, ' ').trim(); })(), disabled: b.disabled, title: b.title,
         charts: document.querySelectorAll('#evCharts [data-variable], #evCharts svg').length, grid: !!document.querySelector('#evGrid table'), links: ['shareEvent', 'shareHourly', 'shareCharts'].filter((id) => !document.getElementById(id).disabled).length }; });
       check(s.decision === 'Weather guidance could not be loaded.' && /Try ↻ after/.test(s.keys) && !s.charts && !s.grid, `${dev} no forecast${hash ? ' (charts link)' : ''}: "${s.decision}" · "${s.keys}"; no charts or table on the page`);
+      check(!/↻/.test(s.heard) && /Try after/.test(s.heard), `${dev} no forecast: screen readers hear the retry hint without the ↻ glyph ("${s.heard}")`);
       check(s.disabled && s.title === 'Available once the hourly forecast covers this event', `${dev} no forecast: Export image is off ("${s.title}"); the ${s.links} links stay (they load weather when opened)`);
       await p.screenshot({ path: path.join(out, `tv-noforecast-${dev}.png`) });
       await p.evaluate(() => { document.getElementById('shareImage').disabled = false; }); await p.click('#shareImage'); await p.waitForTimeout(1500);
