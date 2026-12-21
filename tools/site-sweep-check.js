@@ -65,8 +65,10 @@ async function measure(p, W) {
 }
 
 (async () => {
-  /* light-theme contrast (#184): text set in the tier hues uses the --*-ink tokens; swatches, borders and backgrounds may keep the bright hue */
-  { const bad = []; for (const f of fs.readdirSync(path.join(root, 'assets')).filter((x) => x.endsWith('.css'))) fs.readFileSync(path.join(root, 'assets', f), 'utf8').split('\n').forEach((l, i) => { if (/(^|[^-\w])color:\s*var\(--(monitor|prepare|action)\s*[,)]/.test(l)) bad.push(`${f}:${i + 1}`); });
+  /* light-theme contrast (#184): text set in the tier hues uses the --*-ink tokens; swatches, borders and backgrounds may keep the bright hue.
+     Covers stylesheets, inline styles written by the page scripts, and <style> blocks in the site pages. */
+  { const files = [...fs.readdirSync(path.join(root, 'assets')).filter((x) => /\.(css|js)$/.test(x)).map((x) => 'assets/' + x), ...fs.readdirSync(root).filter((x) => x.endsWith('.html'))];
+    const bad = []; for (const f of files) fs.readFileSync(path.join(root, f), 'utf8').split('\n').forEach((l, i) => { if (/(^|[^-\w])color:\s*var\(--(monitor|prepare|action)\s*[,)]/.test(l)) bad.push(`${f}:${i + 1}`); });
     check(!bad.length, `text colour in the tier hues uses the --*-ink tokens${bad.length ? ` (bright hue as text at ${bad.join(', ')})` : ''}`); }
   await new Promise((r) => server.listen(0, '127.0.0.1', r)); const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch();

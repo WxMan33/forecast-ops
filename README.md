@@ -153,7 +153,7 @@ These run with the offline browser checks (`node tools/<name>.js`) and fail the 
   - Blend's tabs sit in tab lists;
   - Blend has one level-one heading ("Model Blend"), also with the Decision briefing open;
   - Blend announces the fetch outcome to screen readers;
-  - text in the tier colours uses the ink tokens (below).
+  - text in the tier colours uses the ink tokens (below), in stylesheets, inline styles set by scripts, and `<style>` blocks in pages.
 - `tools/hourly-grid-check.js`: screen readers read the hourly wind cells as shown ("NW 6").
 - `tools/event-firstscreen-check.js`: the phone header's brand link has a name.
 

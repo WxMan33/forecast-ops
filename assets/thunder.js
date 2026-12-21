@@ -165,7 +165,7 @@
       </div>
       <div class="tablewrap"><table><thead><tr><th>Model</th><th>Weather</th><th>CAPE</th><th>Precip chance</th><th>Signal</th></tr></thead><tbody>${ms.map((m) => {
         const a = data.models[m.id].h, c = a.weather_code ? a.weather_code[i] : null, p = Cx.perModel.find((x) => x.m === m);
-        return `<tr><td><span class="sw" style="background:${O.modelColor(MODELS.indexOf(m))};margin-right:6px"></span>${O.esc(m.name)}</td><td class="num"${c >= 95 ? ' style="color:var(--prepare);font-weight:800"' : ""}>${CODE(c)}</td><td class="num">${f(a.cape ? a.cape[i] : null, 0)}</td><td class="num">${O.pct5(a.precipitation_probability ? a.precipitation_probability[i] : null)}</td><td>${O.badge(p.tiers[i])}</td></tr>`;
+        return `<tr><td><span class="sw" style="background:${O.modelColor(MODELS.indexOf(m))};margin-right:6px"></span>${O.esc(m.name)}</td><td class="num"${c >= 95 ? ' style="color:var(--prepare-ink);font-weight:800"' : ""}>${CODE(c)}</td><td class="num">${f(a.cape ? a.cape[i] : null, 0)}</td><td class="num">${O.pct5(a.precipitation_probability ? a.precipitation_probability[i] : null)}</td><td>${O.badge(p.tiers[i])}</td></tr>`;
       }).join("")}</tbody></table></div></div>`;
   }
 

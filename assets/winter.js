@@ -124,8 +124,8 @@
     if (short) problems.push(`Ensemble data ends before the full ${winText()} window`);
     O.dataStatus(problems);
     $("oddsSub").innerHTML = `${O.fmtWhen(data.times[s])} to ${O.fmtWhen(data.times[e - 1])} ${O.tzShort(data.tz)} · <b>${st.used} of ${st.total} members</b> cover every hour and decide the odds. Median ${inch(st.p50)}, 10–90% range ${inch(st.p10)} to ${inch(st.p90)}.` +
-      (st.partial ? ` <span style="color:var(--monitor)">${st.partial} more ${st.partial === 1 ? "member has" : "members have"} gaps; ${st.partialAtLeast[1]} of them already reach at least 1" (lower bounds, not counted).</span>` : "") +
-      (short ? ` <span style="color:var(--monitor)">Data ends before the end of the ${O.esc(winText())} window.</span>` : "");
+      (st.partial ? ` <span style="color:var(--monitor-ink)">${st.partial} more ${st.partial === 1 ? "member has" : "members have"} gaps; ${st.partialAtLeast[1]} of them already reach at least 1" (lower bounds, not counted).</span>` : "") +
+      (short ? ` <span style="color:var(--monitor-ink)">Data ends before the end of the ${O.esc(winText())} window.</span>` : "");
     O.headline({
       tier, note: `Ensemble snow signal · next ${winText()}`,
       stats: [
