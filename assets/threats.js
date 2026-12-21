@@ -1985,6 +1985,57 @@
     if (it.some((x) => x.highlight)) return { kind: "evidence", text: "" }; // the highlight chips already lead the card
     return d.unknown.length ? { kind: "unknown", text: "" } : { kind: "quiet", text: "No alerts or outlook risks shown at this venue" };
   }
+  /* One day at the venue (Brad's feedback, heads-up#76 7925575941). It reads in order: the top concern at the venue; how the day
+     goes, when the NWS hourly forecast supports it; then a few separate threat rows, each with its official source and valid
+     period. Nearby risks (the venue is outside them), gust and amount details and technical probabilities go in a closed "More".
+     An NWS alert in effect at the venue leads its day and is marked. No generic level word where an official category already
+     says it (the word stays only for NWS-forecast lines such as gusts, which carry no category of their own). Levels, ordering
+     (threats-outlook.js) and the official wording are unchanged. */
+  const iso = (ms) => new Date(ms).toISOString();
+  const hourOf = (ms) => new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz() }).replace(":00", "").replace(/^12 AM$/, "midnight");
+  /* compact times for a card line: "Fri 7 AM", the zone once at the end ("Sat 7 AM EST"); the same day as today drops the weekday */
+  const wk = (ms, zone) => { const sameDay = OL.localDate(ms, tz()) === OL.localDate(Date.now(), tz());
+    return new Intl.DateTimeFormat("en-US", { ...(sameDay ? {} : { weekday: "short" }), hour: "numeric", minute: "2-digit", timeZone: tz(), ...(zone ? { timeZoneName: "short" } : {}) }).format(ms).replace(/:00(?= )/, "").replace(",", ""); };
+  const validText = (x) => !x.valid ? "" : x.key === "alert" ? (x.inEffect ? "in effect until " : "from " + wk(x.valid[0]) + " until ") + wk(x.valid[1], true)
+    : "Valid " + wk(x.valid[0]) + " → " + wk(x.valid[1], true);
+  const srcLine = (x) => [x.source + (x.office ? " " + x.office : ""), validText(x)].filter(Boolean).join(" · ");
+  const FORECAST_ONLY = ["wind", "heat", "cold", "precip"];
+  /* the hours come from the NWS hourly grid (its own chances and weather types), never from an outlook's valid period */
+  function dayHow(d, bare) {
+    const p = d.items.find((x) => x.key === "precip"); if (!p || !p.hours) return "";
+    const when = p.hours.most ? "through much of the day" : "mainly " + hourOf(p.hours.start) + "–" + hourOf(p.hours.end);
+    const th = p.thunderHours ? (p.thunderHours.end - p.thunderHours.start >= 12 * 3600e3 ? "; thunder possible at times" : "; thunder possible " + hourOf(p.thunderHours.start) + "–" + hourOf(p.thunderHours.end)) : "";
+    return bare ? when.charAt(0).toUpperCase() + when.slice(1) + th : OL.precipLead(p) + ", " + when + th;
+  }
+  function dayCard(d) {
+    const lvOf = (x) => Math.min(x.impact > 10 ? x.impact - 10 : x.impact != null ? x.impact : x.level, 4);
+    const here = d.items.filter((x) => !x.near), near = d.items.filter((x) => x.near);
+    const sig = here.filter((x) => lvOf(x) >= 1 && (x.key !== "wind" || x === d.lead)), top = sig[0] || null;
+    const lead = top ? null : dayLead({ ...d, items: here }), how = dayHow(d, top && top.key === "precip"), pop = here.find((x) => x.key === "precip");
+    /* threat rows: the other at-site official lines (level 1+, or an outlook's own level-0 line such as general thunderstorms) */
+    const official = (x) => x.key !== "precip" && x.key !== "wind" && x.key !== "heat" && x.key !== "cold" && x.key !== "air";
+    const rows = (top ? [...sig.slice(1), ...here.filter((x) => lvOf(x) < 1 && official(x))] : sig.slice(1)).filter((x) => !(x.key === "precip" && how)); // the precipitation reads in "how the day goes"
+    const shown = new Set([top, ...rows].filter(Boolean)), inLead = new Set(lead && lead.kind === "evidence" ? lead.text.split(" · ") : []);
+    const more = [...near, ...here.filter((x) => !shown.has(x) && !inLead.has(x.text))];
+    if (pop && !more.includes(pop)) more.push(pop); // the amounts and the peak chance: technical detail
+    const alertNow = top && top.key === "alert" && top.inEffect;
+    const badge = top && FORECAST_ONLY.includes(top.key) && lvOf(top) >= 2 ? LEVEL_WORD[lvOf(top)] : ""; // never a generic "Low"
+    const col = top ? LEVEL_COLOR[lvOf(top)] : LEVEL_COLOR[0];
+    const line = (x, cls) => { const go = x.link || "", words = x.key === "precip" && x.typeText !== undefined ? OL.precipLead(x) : x.leadText || x.text; // a precipitation line leads with its words; the chance is in More
+      const inner = `<span class="px-olrow-i" aria-hidden="true">${OL_ICON[x.key] || "•"}</span><span class="px-olrow-b"><span class="px-olrow-t">${esc(words)}</span><span class="px-olsrc">${esc(srcLine(x))}</span></span>`;
+      return go ? `<button type="button" class="${cls}" data-ol-go="${esc(go)}" data-ol-key="${x.key}" style="--ol-c:${LEVEL_COLOR[lvOf(x)]}">${inner}</button>` : `<div class="${cls}" data-ol-key="${x.key}" style="--ol-c:${LEVEL_COLOR[lvOf(x)]}">${inner}</div>`; };
+    let h = `<div class="px-olday${alertNow ? " px-olday-alert" : ""}" data-ol-day="${d.date}" style="--ol-c:${col}"><div class="px-olday-h"><b>${esc(d.label)}</b>`
+      + (alertNow ? `<span class="px-olnow" data-ol-now>In effect at the venue</span>` : badge ? `<span class="px-ollv">${badge}</span>` : "") + `</div>`;
+    if (top) h += `<div class="px-oltop" data-ol-top>${line(top, "px-olrow px-olrow-top")}</div>`;
+    else h += `<div class="px-oltop" data-ol-top>${lead.text ? `<div class="${lead.kind === "quiet" ? "px-olquiet" : "px-oldlead"}" data-ol-lead>${lead.parts ? lead.parts.map((x) => accSpan(x.text, x.acc)).join(" · ") : esc(lead.text)}</div>` : `<div class="px-olquiet">Not confirmed for this day</div>`}</div>`;
+    if (how) h += `<div class="px-olhow" data-ol-how>${esc(how)}<span class="px-olsrc">NWS hourly forecast${vo.data && vo.data.gridInfo ? " " + esc(vo.data.gridInfo.office) : ""}</span></div>`;
+    if (rows.length) h += `<div class="px-olrows">${rows.map((x) => line(x, "px-olrow")).join("")}</div>`;
+    if (d.unknown.length) h += `<div class="px-olunk">Not confirmed: ${d.unknown.map((x) => esc(unconf(x))).join("; ")}</div>`;
+    if (more.length || d.limits.length) h += `<details class="px-olmore"><summary>More for ${esc(d.label)}</summary>`
+      + more.map((x) => `<div class="px-olinfo">${accSpan(x.text, accOf(x), x.key === "precip" ? x.typeNote : null)}<span class="px-olsrc">${esc(srcLine(x))}</span></div>`).join("")
+      + d.limits.map((x) => `<div class="px-olinfo">${esc(x)}</div>`).join("") + `</details>`;
+    return h + `</div>`;
+  }
   function outlookPanel() {
     loadOutlook(false);
     if (!vo.data) return vo.state === "failed" ? `<p class="px-empty">The 7-day outlook didn't load (${esc(vo.err)}). <button type="button" class="tx-fb" data-ol-refresh>Try again</button></p>` : `<p class="px-empty" data-ol-state="loading">Loading the next 7 days at ${esc(venue.name)}: NWS alerts and forecast, SPC, WPC, NHC and AirNow outlooks…</p>`;
@@ -1996,16 +2047,7 @@
     if (r.alerts.length) h += `<div class="px-h"><span>NWS alerts at the venue</span><span>${r.alerts.length}</span></div>` + r.alerts.map((a) => `<div class="px-olalert" style="--ol-c:${LEVEL_COLOR[Math.max(a.level, 1)]}"><b>${esc(a.event)}</b><span>${esc(a.start > Date.now() ? "from " + t(new Date(a.start).toISOString(), true) + " " : "now ")}until ${esc(t(new Date(a.end).toISOString(), true))}</span></div>`).join("");
     h += suggHTML();
     h += `<div class="px-h"><span>Day by day</span><span>${esc(tzName(tz(), 7))}</span></div><div class="px-oldays">`;
-    for (const d of r.days) {
-      /* the day's lead first (OL orders items by impact; see threats-outlook.js); gusts are a chip only when wind leads */
-      const lvOf = (x) => Math.min(x.impact > 10 ? x.impact - 10 : x.impact != null ? x.impact : x.level, 4), chip = (x) => lvOf(x) >= 1 && (x.key !== "wind" || x === d.lead);
-      const top = d.items.reduce((m, x) => Math.max(m, lvOf(x)), 0), sig = d.items.filter(chip), info = d.items.filter((x) => !chip(x));
-      const lead = dayLead(d), inLead = new Set(!sig.length && lead.kind === "evidence" ? lead.text.split(" · ") : []), more = info.filter((x) => !inLead.has(x.text)); // the info line adds only what the lead does not already say
-      h += `<div class="px-olday" data-ol-day="${d.date}" style="--ol-c:${LEVEL_COLOR[top]}"><div class="px-olday-h"><b>${esc(d.label)}</b>${top ? `<span class="px-ollv">${LEVEL_WORD[top]}</span>` : ""}</div>`
-        + (sig.length ? sig.map((x) => `<button type="button" class="px-olchip" data-ol-go="${esc(x.link || "")}" data-ol-key="${x.key}" style="--ol-c:${LEVEL_COLOR[lvOf(x)]}"><span aria-hidden="true">${OL_ICON[x.key] || "•"}</span> <span class="px-olchip-text">${esc(x.leadText || x.text)}</span> <small>${esc(x.source)}</small></button>`).join("") : (lead.text ? `<div class="${lead.kind === "quiet" ? "px-olquiet" : "px-oldlead"}" data-ol-lead>${lead.parts ? lead.parts.map((x) => accSpan(x.text, x.acc)).join(" · ") : esc(lead.text)}</div>` : ""))
-        + (more.length ? `<div class="px-olinfo">${more.map((x) => accSpan(x.text, accOf(x), x.key === "precip" ? x.typeNote : null)).join(" · ")}</div>` : "")
-        + (d.unknown.length ? `<div class="px-olunk">Not confirmed: ${d.unknown.map((x) => esc(unconf(x))).join("; ")}</div>` : "") + (d.limits.length ? `<div class="px-olinfo">${d.limits.map(esc).join("; ")}</div>` : "") + `</div>`;
-    }
+    for (const d of r.days) h += dayCard(d);
     h += `</div>`;
     const gi = vo.data.gridInfo;
     h += `<p class="lg-note">Official sources for the venue's point: NWS alerts and forecast grid${gi ? " (" + esc(gi.office + " " + gi.cell) + ", updated " + esc(t(gi.updated)) + ")" : ""}, SPC severe Days 1–8 and fire Days 1–8, WPC excessive rainfall Days 1–5 and winter WSSI-P, NHC, AirNow. Levels order what is shown; each line keeps the source's own wording. Updated ${esc(t(vo.data.at))} · <button type="button" class="px-link" data-ol-refresh>Refresh</button></p>`;
