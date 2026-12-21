@@ -143,6 +143,11 @@ async function measure(p, W) {
       const H1 = { 'index.html': 'Forecast Ops', 'thunder.html': 'Thunder', 'winter.html': 'Winter', 'severe.html': 'Severe', 'verify.html': 'Forecast verification' };
       if (H1[page]) { const h1 = await p.evaluate(() => [...document.querySelectorAll('h1')].map((h) => h.textContent.trim()));
         check(h1.length === 1 && h1[0] === H1[page], `${label}: one level-one heading "${H1[page]}" (${JSON.stringify(h1)})`); }
+      /* axe heading-order: rendered heading levels never skip on the way down (h1 then h3 with no h2 between); hidden headings and
+         closed panels don't count, visually hidden (sr-only) ones do */
+      { const lv = await p.evaluate(() => [...document.querySelectorAll('h1,h2,h3,h4,h5,h6')].filter((h) => h.checkVisibility()).map((h) => +h.tagName[1]));
+        const skip = lv.findIndex((l, i) => i > 0 && l > lv[i - 1] + 1);
+        check(skip < 0, `${label}: heading levels do not skip (${lv.join('')}${skip >= 0 ? `; h${lv[skip - 1]} then h${lv[skip]}` : ''})`); }
       /* axe landmark-unique and region: two sidebars get distinct names; the Severe views note sits inside the views nav */
       if (['index.html', 'thunder.html', 'severe.html', 'winter.html'].includes(page)) {
         const lm = await p.evaluate(() => { const L = [...document.querySelectorAll('aside, nav')].map((e) => `${e.tagName.toLowerCase()}:${(e.getAttribute('aria-label') || '').trim()}`);
