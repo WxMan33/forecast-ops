@@ -60,6 +60,18 @@
     const t = p.typeText.replace(/^Wintry mix: (.+)$/, "wintry mix ($1)");
     return "Precipitation " + w + ": " + t.charAt(0).toLowerCase() + t.slice(1);
   }
+  /* how the day goes, from the NWS hourly grid: the first and last hour at or near the day's peak chance (50%+, or 40%+ when the
+     peak is under 50%), and whether those hours run most of the day. Hours, not a claimed arrival time: the grid's own hours. */
+  function wetHours(rs, peak) {
+    const cut = peak >= 50 ? 50 : 40, wet = rs.filter((r) => r.pop != null && r.pop >= cut).map((r) => Date.parse(r.t));
+    if (!wet.length) return null;
+    const s = wet[0], e = wet[wet.length - 1] + 3600e3, n = rs.length;
+    return { start: s, end: e, most: wet.length >= Math.max(12, n * 0.7), hours: wet.length, of: n };
+  }
+  function thunderHours(rs) {
+    const th = rs.filter((r) => Array.isArray(r.wx) && r.wx.some((x) => /thunder/.test(x.type || ""))).map((r) => Date.parse(r.t));
+    return th.length ? { start: th[0], end: th[th.length - 1] + 3600e3 } : null;
+  }
   function build(inp) {
     const tz = inp.tz, now = inp.now, pt = [inp.venue.lon, inp.venue.lat], nDays = inp.days || 7;
     const dates = []; for (let i = 0; i < nDays; i++) dates.push(localDate(now + i * 864e5, tz));
@@ -79,42 +91,44 @@
     const nearText = (b) => Math.max(1, Math.round(T.miles(b.r.km))) + " mi " + b.r.dir;
     /* a convective day's afternoon (12Z start + 6 h) decides which local day it belongs to */
     const mid = (p) => Date.parse(p.validStart) + 6 * 3600e3;
+    /* an official product's valid period, kept with its line so the card can say it (a period, not storm timing) */
+    const span = (a, b) => { const s = typeof a === "number" ? a : Date.parse(a), e = typeof b === "number" ? b : Date.parse(b); return isFinite(s) && isFinite(e) ? [s, e] : null; };
 
     // SPC Days 1-3: the highest category over the venue
     for (const d of [1, 2, 3]) {
       const st = (inp.states.spc || {})[d], ps = (inp.spc || []).filter((p) => p.day === d);
       if (st !== "ok") { const ref = ps[0] || null; if (ref) unknownOn(mid(ref), "SPC Day " + d + " outlook not confirmed"); else if (inp.spcDayStart && inp.spcDayStart[d]) unknownOn(mid({ validStart: inp.spcDayStart[d] }), "SPC Day " + d + " outlook not confirmed"); continue; }
-      const top = T.outlookAt(ps, pt); if (top) put(mid(top), { key: "severe", level: SPC_LEVEL[top.category] || 0, text: top.category === "TSTM" ? "Thunderstorms possible" : "Severe storms: " + SPC_NAME[top.category], source: "SPC Day " + d, link: "day" + d });
+      const top = T.outlookAt(ps, pt); if (top) put(mid(top), { key: "severe", level: SPC_LEVEL[top.category] || 0, text: top.category === "TSTM" ? "Thunderstorms possible" : "Severe storms: " + SPC_NAME[top.category], source: "SPC Day " + d, link: "day" + d, valid: span(top.validStart, top.validEnd) });
       const nb = nearHigher(ps.filter((p) => p.category !== "TSTM"), (p) => SPC_LEVEL[p.category] || 0, top ? SPC_LEVEL[top.category] || 0 : 0);
-      if (nb) put(mid(nb.p), { key: "severe", level: Math.max(0, nb.lv - 1), text: "Nearby: " + SPC_NAME[nb.p.category] + ", " + nearText(nb), source: "SPC Day " + d, link: "day" + d, near: true });
+      if (nb) put(mid(nb.p), { key: "severe", level: Math.max(0, nb.lv - 1), text: "Nearby: " + SPC_NAME[nb.p.category] + ", " + nearText(nb), source: "SPC Day " + d, link: "day" + d, near: true, valid: span(nb.p.validStart, nb.p.validEnd) });
     }
     // SPC Days 4-8: 15% / 30% areas; "predictability too low" is unknown
     for (const o of inp.spc48 || []) {
       if (o.failed) { if (o.validStart) unknownOn(mid(o), "SPC Day " + o.day + " outlook not confirmed"); continue; }
       const hit = o.products.filter((p) => inside(p.geometry)).sort((a, b) => b.prob - a.prob)[0];
-      if (hit) put(mid(o), { key: "severe", level: hit.prob >= 30 ? 3 : 2, text: "Severe storms: " + hit.prob + "% chance within 25 miles", source: "SPC Day " + o.day, link: null });
+      if (hit) put(mid(o), { key: "severe", level: hit.prob >= 30 ? 3 : 2, text: "Severe storms: " + hit.prob + "% chance within 25 miles", source: "SPC Day " + o.day, link: null, valid: span(o.validStart, o.validEnd) });
       const nb = nearHigher(o.products, (p) => (p.prob >= 30 ? 3 : 2), hit ? (hit.prob >= 30 ? 3 : 2) : 0);
-      if (nb) put(mid(o), { key: "severe", level: Math.max(0, nb.lv - 1), text: "Nearby: " + nb.p.prob + "% severe area, " + nearText(nb), source: "SPC Day " + o.day, link: null, near: true });
+      if (nb) put(mid(o), { key: "severe", level: Math.max(0, nb.lv - 1), text: "Nearby: " + nb.p.prob + "% severe area, " + nearText(nb), source: "SPC Day " + o.day, link: null, near: true, valid: span(o.validStart, o.validEnd) });
       else if (o.status === "predictability-too-low") limitOn(mid(o), "SPC can't say yet for severe storms (Day " + o.day + ": predictability too low)");
     }
     // WPC excessive rainfall Days 1-5
     for (const o of inp.ero || []) {
       if (o.failed) { if (o.validStart) unknownOn(mid(o), "WPC Day " + o.day + " rainfall outlook not confirmed"); continue; }
       const hit = (o.products || []).filter((p) => inside(p.geometry)).sort((a, b) => (ERO_LEVEL[b.category] || 0) - (ERO_LEVEL[a.category] || 0))[0];
-      if (hit) put(mid(o), { key: "rain", level: ERO_LEVEL[hit.category] || 1, text: "Excessive rainfall: " + ERO_NAME[hit.category], source: "WPC Day " + o.day, link: o.day <= 3 ? "day" + o.day : null });
+      if (hit) put(mid(o), { key: "rain", level: ERO_LEVEL[hit.category] || 1, text: "Excessive rainfall: " + ERO_NAME[hit.category], source: "WPC Day " + o.day, link: o.day <= 3 ? "day" + o.day : null, valid: span(hit.validStart || o.validStart, hit.validEnd || o.validEnd) });
       const nb = nearHigher(o.products || [], (p) => ERO_LEVEL[p.category] || 0, hit ? ERO_LEVEL[hit.category] || 0 : 0);
-      if (nb && o.validStart) put(mid(o), { key: "rain", level: Math.max(0, nb.lv - 1), text: "Nearby: excessive rainfall " + ERO_NAME[nb.p.category] + ", " + nearText(nb), source: "WPC Day " + o.day, link: o.day <= 3 ? "day" + o.day : null, near: true });
+      if (nb && o.validStart) put(mid(o), { key: "rain", level: Math.max(0, nb.lv - 1), text: "Nearby: excessive rainfall " + ERO_NAME[nb.p.category] + ", " + nearText(nb), source: "WPC Day " + o.day, link: o.day <= 3 ? "day" + o.day : null, near: true, valid: span(o.validStart, o.validEnd) });
     }
     // SPC fire weather Days 1-8 (the highest of the day's parts)
     if (inp.states.fire === "ok") {
       const byDay = new Map(); for (const p of inp.fire || []) if (inside(p.geometry)) { const k = p.day, cur = byDay.get(k); if (!cur || (FIRE_LEVEL[p.category] || 0) > (FIRE_LEVEL[cur.category] || 0)) byDay.set(k, p); }
-      for (const p of byDay.values()) put(mid(p), { key: "fire", level: FIRE_LEVEL[p.category] || 1, text: "Fire weather: " + (FIRE_NAME[p.category] || p.category), source: "SPC fire Day " + p.day, link: "fire" });
+      for (const p of byDay.values()) put(mid(p), { key: "fire", level: FIRE_LEVEL[p.category] || 1, text: "Fire weather: " + (FIRE_NAME[p.category] || p.category), source: "SPC fire Day " + p.day, link: "fire", valid: span(p.validStart, p.validEnd) });
     } else if (inp.states.fire && inp.states.fire !== "off") unknownOn(now, "SPC fire weather outlooks not confirmed");
     // WPC WSSI-P (winter): the highest impact level with at least a 30% chance, per window
     if (inp.states.wssi === "ok") for (const w of inp.wssi || []) {
       let top = null; for (const L of WSSI_LEVELS) if ((w.levels[L] || 0) >= 30) top = L;
-      if (top && top !== "WWA") put(Date.parse(w.start) + 6 * 3600e3, { key: "winter", level: WSSI_LEVEL[top], text: "Winter storm impacts: " + w.levels[top] + "% chance of " + WSSI_NAME[top] + " or worse", pct: w.levels[top], source: "WPC WSSI-P", link: "winter" });
-      else if (top === "WWA") put(Date.parse(w.start) + 6 * 3600e3, { key: "winter", level: 0, text: "Winter weather possible (" + w.levels.WWA + "%)", pct: w.levels.WWA, source: "WPC WSSI-P", link: "winter" });
+      if (top && top !== "WWA") put(Date.parse(w.start) + 6 * 3600e3, { key: "winter", level: WSSI_LEVEL[top], text: "Winter storm impacts: " + w.levels[top] + "% chance of " + WSSI_NAME[top] + " or worse", pct: w.levels[top], source: "WPC WSSI-P", link: "winter", valid: span(w.start, w.end) });
+      else if (top === "WWA") put(Date.parse(w.start) + 6 * 3600e3, { key: "winter", level: 0, text: "Winter weather possible (" + w.levels.WWA + "%)", pct: w.levels.WWA, source: "WPC WSSI-P", link: "winter", valid: span(w.start, w.end) });
     } else if (inp.states.wssi === "failed") unknownOn(now, "WPC winter outlook not confirmed");
     // NHC: the venue inside a forecast cone, or inside a 7-day formation area
     for (const p of inp.nhc || []) if (inside(p.geometry)) {
@@ -149,6 +163,7 @@
         const chance = "peak precipitation chance " + pop + "%";
         if (pop != null && pop >= 40) d.items.push({ key: "precip", level: 0, text: (pt.type === "unknown" ? "Peak precipitation chance " + pop + "%" : pt.text + " · " + chance) + (amounts.length ? " · " + amounts.join(" · ") + cover : ""), source: "NWS forecast", link: null,
           amountIn: amounts.length && amt != null && amt >= 0.05 && whole ? amt : null, amountsThrough: amounts.length ? (through ? new Date(end).toISOString() : null) : null,
+          hours: wetHours(rs, pop), thunderHours: thunderHours(rs),
           ptype: pt.type, phases: pt.phases, thunder: pt.thunder, typeNote: pt.note, typeText: pt.type === "unknown" ? null : pt.text, pop, popIs: "peak", liquid: frozen && amounts.length > 0 && amt != null && amt >= 0.05 && whole }); }
     } else if (inp.states.grid === "failed") unknownOn(now, "NWS forecast for the venue not confirmed");
     // NOAA river gauges within 25 miles: forecast (or observed) at or above action stage, on the day it is expected
@@ -164,7 +179,7 @@
     // NWS alerts covering the venue: listed on top, and on each day they cover
     const alerts = (inp.alerts || []).map((a) => ({ event: a.event, level: alertLevel(a.event), headline: a.headline || "", start: Date.parse(a.onset || a.effective), end: Date.parse(a.ends || a.expires), sender: a.senderName || "" }))
       .filter((a) => isFinite(a.end) && a.end > now).sort((a, b) => b.level - a.level || a.start - b.start);
-    for (const a of alerts) for (const d of days) { const d0 = Date.parse(new Date(d.date + "T00:00:00Z").toISOString()), s = localDate(Math.max(a.start, now), tz), e = localDate(a.end - 1, tz); if (d.date >= s && d.date <= e) d.items.push({ key: "alert", level: a.level, text: a.event, source: "NWS", link: "active" }); }
+    for (const a of alerts) for (const d of days) { const d0 = Date.parse(new Date(d.date + "T00:00:00Z").toISOString()), s = localDate(Math.max(a.start, now), tz), e = localDate(a.end - 1, tz); if (d.date >= s && d.date <= e) d.items.push({ key: "alert", level: a.level, text: a.event, source: "NWS", office: a.sender ? a.sender.replace(/^NWS\s+/, "") : "", link: "active", valid: span(a.start, a.end), inEffect: a.start <= now && d === days[0] }); }
     if (inp.states.alerts === "failed") unknownOn(now, "NWS alerts for the venue not confirmed");
     /* what leads a day (Brad, #76: "option A"): the most consequential hazard for the venue. An NWS warning in force that day
        always leads (a watch or advisory ranks by its level, ahead of others on a tie). Otherwise expected impact ("impact": the item's level, with a likely precipitation (70%+), winter weather

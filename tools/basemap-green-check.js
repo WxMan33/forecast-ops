@@ -2,7 +2,10 @@
    fills, and its subtle park fill shows only when the visible map is about 15 miles across or closer (PB.PARK_MILES).
    Checked on the Threat Map at CVG, standalone and embedded in Overview, desktop and phone, light and dark, with a
    SYNTHETIC radar field on (TEST radar in the street map's radar slot, as tools/threats-basemap-captures.js draws it).
-   Views: regional (zoom 7.6), metro (10), city (11.6), local (13). Basemap tiles and glyphs load live; every other feed
+   The broad gray land-use fills (residential, commercial, industrial; PB.LANDUSE_LAYERS) follow the same local-scale rule
+   (heads-up#76 7935154611), and buildings and stadium footprints still draw at close street zoom.
+   Views: regional (zoom 7.6), metro (10), city (11.6), local (13) at CVG; street (15.5) at Great American Ball Park, where
+   buildings and the stadium footprint are checked. Basemap tiles and glyphs load live; every other feed
    answers 404, so no warnings are drawn and the base reads on its own. Saves one capture per view.
    Usage: node tools/basemap-green-check.js http://host outDir [--prefix=after] [--layouts=standalone,embedded] */
 "use strict";
@@ -14,8 +17,8 @@ const PREFIX = ((args.find((a) => a.startsWith("--prefix=")) || "").slice(9)) ||
 const LAYOUTS = (((args.find((a) => a.startsWith("--layouts=")) || "").slice(10)) || "standalone,embedded").split(",");
 if (!HOST) { console.error("usage: node tools/basemap-green-check.js http://host outDir [--prefix=after]"); process.exit(2); }
 fs.mkdirSync(OUT, { recursive: true });
-const V = { lat: 39.0489, lon: -84.6678, name: "CVG (TEST)" }, CVG = [-84.6678, 39.0489];
-const VIEWS = { regional: 7.6, metro: 10, city: 11.6, local: 13 };
+const V = { lat: 39.0489, lon: -84.6678, name: "CVG (TEST)" }, CVG = [-84.6678, 39.0489], GABP = [-84.5071, 39.0975];
+const VIEWS = { regional: 7.6, metro: 10, city: 11.6, local: 13, street: 15.5 };
 let fails = 0;
 const check = (ok, msg) => { if (!ok) fails++; console.log(`${ok ? "PASS" : "FAIL"} ${msg}`); };
 (async () => {
@@ -53,7 +56,12 @@ const check = (ok, msg) => { if (!ok) fails++; console.log(`${ok ? "PASS" : "FAI
         await new Promise((r) => m.once("idle", r)); await new Promise((r) => setTimeout(r, 900)); await new Promise((r) => { if (m.loaded()) r(); else m.once("idle", r); });
         const ids = m.getStyle().layers.map((l) => l.id), vis = m.getLayer(PB.PARK_LAYER) ? m.getLayoutProperty(PB.PARK_LAYER, "visibility") || "visible" : "absent";
         return { miles: PB.milesAcross ? PB.milesAcross(m) : null, limit: PB.PARK_MILES, vis, green: ids.filter((i) => /landcover|wood|grass/.test(i)),
-          parks: vis === "visible" ? m.queryRenderedFeatures({ layers: [PB.PARK_LAYER] }).length : 0, radarAbovePark: ids.indexOf("test-radar") > ids.indexOf(PB.PARK_LAYER), width: m.getContainer().clientWidth }; }, { center: CVG, zoom });
+          parks: vis === "visible" ? m.queryRenderedFeatures({ layers: [PB.PARK_LAYER] }).length : 0, radarAbovePark: ids.indexOf("test-radar") > ids.indexOf(PB.PARK_LAYER), width: m.getContainer().clientWidth,
+          lu: (PB.LANDUSE_LAYERS || []).map((id) => ({ id, vis: m.getLayer(id) ? m.getLayoutProperty(id, "visibility") || "visible" : "absent" })),
+          luDrawn: (PB.LANDUSE_LAYERS || []).filter((id) => m.getLayer(id)).reduce((n, id) => n + m.queryRenderedFeatures({ layers: [id] }).length, 0),
+          buildings: m.getLayer("pb-building") ? m.queryRenderedFeatures({ layers: ["pb-building"] }).length : -1,
+          stadium: m.getLayer("pb-landuse-stadium") ? m.queryRenderedFeatures({ layers: ["pb-landuse-stadium"] }).length : -1,
+          labels: ids.filter((i) => /^pb-label-/.test(i)).length, roads: m.queryRenderedFeatures({ layers: ids.filter((i) => /^pb-road/.test(i) && m.getLayer(i).type === "line") }).length }; }, { center: vk === "street" ? GABP : CVG, zoom });
       const t = `${tag} ${vk} (zoom ${zoom}, ${d.width} px, ${d.miles == null ? "?" : d.miles.toFixed(1)} mi across)`;
       check(!d.green.length, `${t}: no wood, grass or landcover fills (${d.green.join(", ") || "none"})`);
       if (d.miles != null && d.limit) {
@@ -62,6 +70,11 @@ const check = (ok, msg) => { if (!ok) fails++; console.log(`${ok ? "PASS" : "FAI
         if (vk === "regional" || vk === "metro" && dev === "desktop") check(d.vis === "none", `${t}: no park fill at regional scale`);
       } else check(false, `${t}: PB.milesAcross and PB.PARK_MILES are available`);
       check(d.radarAbovePark, `${t}: TEST radar draws above the park fill`);
+      if (d.miles != null && d.limit) { const want = d.miles <= d.limit ? "visible" : "none";
+        check(d.lu.length === 2 && d.lu.every((x) => x.vis === want), `${t}: gray land-use fills ${want === "visible" ? "shown" : "hidden"} (${d.lu.map((x) => x.id.replace("pb-landuse-", "") + " " + x.vis).join(", ")}${want === "visible" ? `, ${d.luDrawn} areas drawn` : ""})`);
+        if (vk === "regional" || vk === "metro" && dev === "desktop") check(d.lu.every((x) => x.vis === "none") && !d.luDrawn, `${t}: no gray land-use fill at metro or regional scale`); }
+      check(d.roads > 0, `${t}: roads still draw (${d.roads} road features)`);
+      if (vk === "street") check(d.buildings > 0 && d.stadium > 0, `${t}: buildings and the stadium footprint still draw at close street zoom (${d.buildings} buildings, ${d.stadium} stadium/pitch areas)`);
       const file = path.join(OUT, `${PREFIX}-${layout}-${dev}-${theme}-${vk}.png`);
       if (el) await el.screenshot({ path: file }); else await p.screenshot({ path: file });
     }

@@ -1,0 +1,59 @@
+/* SYNTHETIC official-hazard answers for the Blend and Severe official hazards checks. None of these products were issued
+   by NWS, SPC or WPC: shapes, categories and times are made up to exercise the rules (heads-up#76 7925575941).
+   Each scenario returns the object ThreatsLive.outlookFor returns, so the pages and OfficialHazards.summarize see the same
+   shape as on the live site.
+   Clock: NOW is Wed Nov 11 2026, 8:30 AM EST (13:30Z), the same as tests/fixtures/source-sim.js. SPC Day 1 is valid
+   12Z Wed to 12Z Thu: the Wed-to-early-Thu overlap. */
+'use strict';
+const H = 3600e3;
+const NOW = Date.parse('2026-11-11T13:30:00Z');
+const iso = (ms) => new Date(ms).toISOString();
+const D1 = Date.parse('2026-11-11T12:00:00Z');
+const box = (w, s, e, n) => ({ type: 'Polygon', coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]] });
+/* a Marginal box over Cincinnati (both CVG and Sawyer Point), 50-odd miles from Columbus; a Slight box far to the southwest */
+const MRGL_BOX = box(-85.5, 38.5, -84.0, 39.5), SLGT_FAR = box(-91, 34, -89.5, 35.2);
+const LOC = { cvg: { lat: 39.1005, lon: -84.5017 }, cvgAirport: { lat: 39.04456, lon: -84.67229 }, cmh: { lat: 39.9612, lon: -82.9988 } };
+
+function spcProducts(day, cats) {
+  const start = D1 + (day - 1) * 24 * H;
+  return cats.map(([category, geometry]) => ({ id: 'SYNTHETIC-spc-d' + day + '-' + category, kind: 'outlook', program: 'spc', day, category, geometry,
+    event: 'Day ' + day + ' Convective Outlook', validStart: iso(start), validEnd: iso(start + 24 * H), issued: iso(D1 - 6.5 * H), synthetic: true }));
+}
+function base(now = NOW) {
+  return {
+    at: iso(now), synthetic: true,
+    states: { spc: { 1: 'ok', 2: 'ok', 3: 'ok' }, fire: 'ok', wssi: 'ok', grid: 'ok', alerts: 'ok', gauges: 'ok' },
+    spc: [], spcDayStart: { 1: iso(D1), 2: iso(D1 + 24 * H), 3: iso(D1 + 48 * H) },
+    spc48: [4, 5, 6, 7, 8].map((d) => ({ day: d, products: [], validStart: iso(D1 + (d - 1) * 24 * H), validEnd: iso(D1 + d * 24 * H), issued: iso(D1 - 4 * H), status: 'none' })),
+    ero: [1, 2, 3, 4, 5].map((d) => ({ day: d, products: [], validStart: iso(D1 + (d - 1) * 24 * H) })),
+    fire: [], wssi: [], nhc: [], aq: [], gauges: [], alerts: [], grid: null
+  };
+}
+/* NWS alert at the point (the point query only returns alerts covering it) */
+function alert(event, onset, ends, extra = {}) {
+  return { id: 'SYNTHETIC-' + event.replace(/\W/g, '') + '-' + onset, event, headline: 'SYNTHETIC ' + event + ' (test fixture, not issued by NWS)',
+    onset, effective: iso(Math.min(Date.parse(onset), NOW - 2 * H)), sent: iso(Math.min(Date.parse(onset), NOW) - 2 * H), ends, expires: ends, senderName: 'NWS Wilmington OH (SYNTHETIC)', ...extra };
+}
+const WIND_ADV = alert('Wind Advisory', '2026-11-12T03:00:00Z', '2026-11-12T09:00:00Z'); // 10 PM Wed to 4 AM Thu EST: crosses local midnight
+
+const SCENARIOS = {
+  /* CVG: an SPC Day 1 Marginal over the site (12Z Wed to 12Z Thu) and a Wind Advisory across local midnight */
+  active(loc) {
+    const d = base();
+    d.spc = [...spcProducts(1, [['TSTM', box(-87, 37.5, -82, 41)], ['MRGL', MRGL_BOX], ['SLGT', SLGT_FAR]])];
+    d.alerts = loc === 'cmh' ? [] : [WIND_ADV];
+    return d;
+  },
+  /* nothing official anywhere, every source answered */
+  quiet() { return base(); },
+  /* SPC Day 1 did not answer, the answer is 40 minutes old, and SPC's Day 4-8 files are past their valid period */
+  stale() {
+    const d = base(NOW - 40 * 60e3);
+    d.states.spc[1] = 'failed';
+    d.spc = spcProducts(2, [['MRGL', MRGL_BOX]]);
+    const old = Date.parse('2026-11-01T12:00:00Z');
+    d.spc48 = [4, 5, 6, 7, 8].map((x) => ({ day: x, products: [], validStart: iso(old + (x - 4) * 24 * H), validEnd: iso(old + (x - 3) * 24 * H), issued: iso(old - 50 * H), status: x === 6 ? 'predictability-too-low' : 'none' }));
+    return d;
+  }
+};
+module.exports = { NOW, LOC, SCENARIOS, base, alert, spcProducts, box, MRGL_BOX, SLGT_FAR, WIND_ADV, D1, H };
