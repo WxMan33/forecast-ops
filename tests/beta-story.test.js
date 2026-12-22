@@ -113,6 +113,20 @@ ok(checks.every((c, i) => !i || checks[i - 1].at <= c.at), "check times are in o
 const s1 = S.sampleEvent(C, now, TZ, 1); eq(C.event.validate(s1), [], "sample event is valid");
 eq(s1.times.start.slice(0, 10), "2026-11-11", "sample defaults to tomorrow");
 eq(S.pickSample(ctx, C, TZ).times.start.slice(0, 10), "2026-11-11", "picker chooses the evening with rain");
+/* wedding sample (?sample=wedding): the coming Saturday, inside the 7-day guidance; a Saturday rolls to Sunday */
+{
+  const noonOn = (d) => Date.parse(`${d}T17:00:00Z`); // noon EST
+  [["2026-11-10", "2026-11-14"], ["2026-11-13", "2026-11-14"], ["2026-11-14", "2026-11-15"], ["2026-11-15", "2026-11-21"], ["2026-12-21", "2026-12-26"]].forEach(([today, want]) => {
+    const w = S.weddingSample(C, noonOn(today), TZ);
+    eq(w.times.start, `${want}T13:00`, `wedding sample from ${today}: ${want}`);
+    eq(C.event.validate(w), [], `wedding sample from ${today} is valid`);
+  });
+  const w = S.weddingSample(C, noonOn("2026-12-21"), TZ);
+  eq([w.sample, w.picked, w.kind, w.loc.name, w.slots.map((x) => x.name).join("/"), w.slots.filter((x) => x.main).map((x) => x.name)[0]],
+    [true, true, "wedding", "Ault Park, Cincinnati, OH", "Vendor setup/Outdoor ceremony/Reception", "Outdoor ceremony"], "wedding sample: public park, wedding slots, ceremony leads");
+  const link = S.eventFromParam(S.eventToParam(w), C);
+  eq([link.slots.length, link.kind, link.limits.rain], [3, "wedding", 0.1], "wedding sample survives a share link");
+}
 /* disagreement: the quick read reports split timing */
 const d = S.disagreement(ctx, at(1, 12), at(2, 0));
 eq(d.precip.wet, 3, "all three sources wet"); eq(d.timing.level, "some", "3-hour onset spread is 'some disagreement'");

@@ -301,6 +301,21 @@
       times: { setup: `${day}T12:00`, gates: `${day}T16:30`, start: `${day}T17:00`, end: `${day}T22:00`, teardown: `${add(day, 1)}T00:00` } };
   }
 
+  /* wedding sample (?sample=wedding): a garden wedding at a public park on the coming Saturday, always inside the 7-day
+     guidance. Saturday 1-6 days ahead; on a Saturday, the next day (Sunday). The wedding type's own limits and the
+     editor's wedding template slots (vendor setup, outdoor ceremony as the main slot, reception). */
+  const WEDDING_VENUE = { name: "Ault Park, Cincinnati, OH", lat: 39.1345, lon: -84.411 };
+  const WEDDING_LIMITS = { wind: 20, light: 10, rain: 0.1, heat: 90, chill: 32 };
+  function weddingSample(C, now = Date.now(), tz = "America/New_York", venue = null) {
+    const add = (d, n) => new Date(Date.parse(d + "T12:00Z") + n * 86400e3).toISOString().slice(0, 10);
+    const today = C.time.toLocal(now, tz).slice(0, 10), dow = new Date(today + "T12:00Z").getUTCDay(), ahead = dow === 6 ? 1 : 6 - dow;
+    const day = add(today, ahead), v = venue || WEDDING_VENUE, at = (hm) => `${day}T${hm}`;
+    return { id: "sample", sample: true, sampleKind: "wedding", picked: true, name: "Garden wedding (sample)", loc: { name: v.name, lat: +v.lat, lon: +v.lon }, tz,
+      kind: "wedding", gust: 25, limits: { ...WEDDING_LIMITS }, times: { start: at("13:00"), end: at("22:00") },
+      slots: [{ id: "s1", name: "Vendor setup", start: at("13:00"), end: at("15:00") }, { id: "s2", name: "Outdoor ceremony", start: at("16:00"), end: at("16:30"), main: true },
+        { id: "s3", name: "Reception", start: at("17:00"), end: at("22:00") }] };
+  }
+
   function pickSample(ctx, C, tz, offsets = [1, 2, 3], venue = null) {
     const cands = offsets.map((o) => { const ev = sampleEvent(C, ctx.now, tz, o, venue), b = eventBrief(ctx, ev); return { ev, score: b.top ? b.top.level * 10 + b.concerns.length : 0, full: b.coverage === "full" }; }).filter((c) => c.full);
     if (!cands.length) return sampleEvent(C, ctx.now, tz, 1, venue);
@@ -414,7 +429,7 @@
   const icsText = (t) => String(t).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
   const hash = (t) => [...String(t)].reduce((h, c) => ((h << 5) - h + c.charCodeAt(0)) | 0, 0);
 
-  const api = { opCheck, nextModelUpdate, OP_LEAD, partWord, partPhrase, precipTimingIn, lightningWord, LIGHTNING_WORD, market, eventToParam, eventFromParam, CINCY_DMA, HRRR_BOX, signals, decision, formatPrecipPercent, precipShowsNone, pickSample, phaseRow, HAZARDS, LEVEL_WORD, LEVEL_TIER, AGREE_WORD, context, windowRow, hourly, precipTiming, disagreement, guidanceAge, nextUpdates, hazardTiming, certainty, eventBrief, planChanges, checkAgain, sampleEvent, SAMPLE_VENUE, readiness, reminder, listWords };
+  const api = { opCheck, nextModelUpdate, OP_LEAD, partWord, partPhrase, precipTimingIn, lightningWord, LIGHTNING_WORD, market, eventToParam, eventFromParam, CINCY_DMA, HRRR_BOX, signals, decision, formatPrecipPercent, precipShowsNone, pickSample, phaseRow, HAZARDS, LEVEL_WORD, LEVEL_TIER, AGREE_WORD, context, windowRow, hourly, precipTiming, disagreement, guidanceAge, nextUpdates, hazardTiming, certainty, eventBrief, planChanges, checkAgain, sampleEvent, SAMPLE_VENUE, weddingSample, WEDDING_VENUE, readiness, reminder, listWords };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.BetaStory = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
