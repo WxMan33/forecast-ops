@@ -76,6 +76,8 @@ When SPC issues a tornado or severe thunderstorm watch:
       appear, because no single message mixed the two. The marine part is one outline with no internal lines; a venue inside it (offshore)
       reads "Severe Thunderstorm Watch in effect at the venue" on desktop and phone, and lists the county part as 13 miles northwest.
       `docs/threats/live-checks/2026-12-13/LIVE-2026-12-13T2006Z-2-watch-desktop.png`, `…-2-watch-venue-inside-desktop.png`, `…-inside-phone.png`.
+      **Still open (2026-12-22 19:07Z, WW 730):** two offices (Amarillo 4 counties, Lubbock 20), so two areas again; the tested one reads
+      "Area drawn from 20 counties" of the watch's 24. `docs/threats/live-checks/2026-12-22/LIVE-2026-12-22T1907Z-2-watch-desktop.png`.
 - [x] **Venue just outside the watch:** "Nothing active", or the venue relationship. If any zone fails, the label reads "Incomplete area" and
       a venue that a missing zone could cover shows "unknown". Screenshot.
       **Passed 2026-12-03 21:09Z (WW 707)**, desktop and phone: "Tornado Watch 707 · 4 miles west of the venue · the venue is outside the
@@ -185,6 +187,10 @@ When SPC issues a tornado or severe thunderstorm watch:
       zones** (GMZ335, GMZ355, listed under `…/zones/forecast/…`): end 03:00Z in NWS, SPC WOU and map; counties 32 = 32, and SPC's WOU lists
       the same two marine zones (`GMZ335-355`); venue inside and outside, desktop and phone. Run with `LIVE_WATCH=SV.A.0725`.
       `docs/threats/live-checks/2026-12-13/LIVE-2026-12-13T2006Z-*`.
+      **Passed again 2026-12-22 19:07Z: WW 730** (`SV.A.0730`, SEVERE TSTM TX 221850Z – 230200Z = 8 PM CST; `NEW` from Amarillo 4 and
+      Lubbock 20, county zones only, `geometry: null`): end 02:00Z in NWS, SPC WOU and map; counties 24 = 24; venue inside reads "Severe
+      Thunderstorm Watch in effect at the venue" and venue outside is not in effect, desktop and phone. Run with `LIVE_WATCH=SV.A.0730`,
+      14/14. `docs/threats/live-checks/2026-12-22/LIVE-2026-12-22T1907Z-*`.
 - [ ] **Then:** add the saved JSON as a fixture and replace the WOU conversion in the watch tests with it.
 
 ## 3. The NOAA map service with an active MD

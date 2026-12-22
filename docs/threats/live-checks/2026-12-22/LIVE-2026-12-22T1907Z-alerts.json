@@ -1,0 +1,899 @@
+{
+ "@context": [
+  "https://geojson.org/geojson-ld/geojson-context.jsonld",
+  {
+   "@version": "1.1",
+   "wx": "https://api.weather.gov/ontology#",
+   "@vocab": "https://api.weather.gov/ontology#"
+  }
+ ],
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.c6bab27657f876bdeab63b67123a3672431148dd.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -102.74,
+       33.68
+      ],
+      [
+       -102.8,
+       34
+      ],
+      [
+       -102.65,
+       34.31
+      ],
+      [
+       -102.38,
+       34.31
+      ],
+      [
+       -102.29,
+       34.08
+      ],
+      [
+       -102.37,
+       32.96
+      ],
+      [
+       -102.63,
+       32.96
+      ],
+      [
+       -102.73,
+       33.48
+      ],
+      [
+       -102.74,
+       33.68
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.c6bab27657f876bdeab63b67123a3672431148dd.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.c6bab27657f876bdeab63b67123a3672431148dd.001.1",
+    "areaDesc": "Bailey, TX; Cochran, TX; Hockley, TX; Lamb, TX; Terry, TX; Yoakum, TX",
+    "geocode": {
+     "SAME": [
+      "048017",
+      "048079",
+      "048219",
+      "048279",
+      "048445",
+      "048501"
+     ],
+     "UGC": [
+      "TXC017",
+      "TXC079",
+      "TXC219",
+      "TXC279",
+      "TXC445",
+      "TXC501"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/TXC017",
+     "https://api.weather.gov/zones/county/TXC079",
+     "https://api.weather.gov/zones/county/TXC219",
+     "https://api.weather.gov/zones/county/TXC279",
+     "https://api.weather.gov/zones/county/TXC445",
+     "https://api.weather.gov/zones/county/TXC501"
+    ],
+    "references": [
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.3c372134dcfac6402ede2255b47fcb5b9ddbf6d1.001.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.3c372134dcfac6402ede2255b47fcb5b9ddbf6d1.001.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-22T12:25:00-06:00"
+     },
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.378f1932f12481faccf2c34cf3c24967b312eb30.002.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.378f1932f12481faccf2c34cf3c24967b312eb30.002.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-22T12:49:00-06:00"
+     },
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.c59662456e6f1037d59224a14bcc0094ffebfa59.001.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.c59662456e6f1037d59224a14bcc0094ffebfa59.001.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-22T12:38:00-06:00"
+     }
+    ],
+    "sent": "2026-12-22T13:03:00-06:00",
+    "effective": "2026-12-22T13:03:00-06:00",
+    "onset": "2026-12-22T13:03:00-06:00",
+    "expires": "2026-12-22T13:15:00-06:00",
+    "ends": "2026-12-22T13:15:00-06:00",
+    "status": "Actual",
+    "messageType": "Update",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Severe Thunderstorm Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Lubbock TX",
+    "headline": "Severe Thunderstorm Warning issued December 22 at 1:03PM CST until December 22 at 1:15PM CST by NWS Lubbock TX",
+    "description": "At 103 PM CST, severe thunderstorms were located along a line from 12\nmiles northeast of Dimmitt to 6 miles northwest of Brownfield, moving\nnortheast at 55 mph.\n\nHAZARD...70 mph wind gusts.\n\nSOURCE...Radar indicated.  Numerous West Texas mesonet stations\ncontinue to show wind gusts of 60 to 65 mph.\n\nIMPACT...Expect considerable tree damage. Damage is likely to mobile\nhomes, roofs, and outbuildings.\n\nLocations impacted include...\nLevelland, Littlefield, Earth, Sundown, Sudan, Amherst, Needmore,\nPep, Whitharral, Bula, Enochs, Muleshoe Wildlife Refuge, Tokio,\nWhiteface and Wellman.",
+    "instruction": "Anyone outdoors should move to shelter inside a well-built structure\nand stay away from windows. These storms are capable of producing\nwidespread damaging winds.\n\nWind damage with these storms will occur before any rain or\nlightning. Do not wait for the sound of thunder before taking cover.\nSeek shelter immediately inside a sturdy structure and stay away from\nwindows.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "SVSLUB"
+     ],
+     "WMOidentifier": [
+      "WWUS54 KLUB 221903"
+     ],
+     "NWSheadline": [
+      "SEVERE THUNDERSTORM WARNING REMAINS IN EFFECT UNTIL 115 PM CST FOR EASTERN BAILEY, EASTERN COCHRAN, WESTERN HOCKLEY, WESTERN LAMB, WESTERN TERRY AND EASTERN YOAKUM COUNTIES"
+     ],
+     "eventMotionDescription": [
+      "2026-12-22T18:49:00-00:00...storm...246DEG...47KT...34.62,-102.36 34.14,-102.38 33.18,-102.51"
+     ],
+     "windThreat": [
+      "RADAR INDICATED"
+     ],
+     "maxWindGust": [
+      "70 MPH"
+     ],
+     "hailThreat": [
+      "RADAR INDICATED"
+     ],
+     "maxHailSize": [
+      "0.00"
+     ],
+     "thunderstormDamageThreat": [
+      "CONSIDERABLE"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.CON.KLUB.SV.W.0299.000000T0000Z-261222T1915Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-22T13:15:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "SVS"
+     ],
+     "NationalWeatherService": [
+      "SVW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.8f50661cf187558a59190dddb684a1d0cc16148e.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -102.4,
+       32.96
+      ],
+      [
+       -102.37,
+       33.39
+      ],
+      [
+       -102.35,
+       33.82
+      ],
+      [
+       -102.06,
+       33.82
+      ],
+      [
+       -101.56,
+       33.83
+      ],
+      [
+       -101.56,
+       33.8
+      ],
+      [
+       -101.59,
+       33.41
+      ],
+      [
+       -101.79,
+       32.96
+      ],
+      [
+       -102.4,
+       32.96
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.8f50661cf187558a59190dddb684a1d0cc16148e.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.8f50661cf187558a59190dddb684a1d0cc16148e.001.1",
+    "areaDesc": "Hockley, TX; Lubbock, TX; Lynn, TX; Terry, TX",
+    "geocode": {
+     "SAME": [
+      "048219",
+      "048303",
+      "048305",
+      "048445"
+     ],
+     "UGC": [
+      "TXC219",
+      "TXC303",
+      "TXC305",
+      "TXC445"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/TXC219",
+     "https://api.weather.gov/zones/county/TXC303",
+     "https://api.weather.gov/zones/county/TXC305",
+     "https://api.weather.gov/zones/county/TXC445"
+    ],
+    "references": [],
+    "sent": "2026-12-22T12:58:00-06:00",
+    "effective": "2026-12-22T12:58:00-06:00",
+    "onset": "2026-12-22T12:58:00-06:00",
+    "expires": "2026-12-22T13:45:00-06:00",
+    "ends": "2026-12-22T13:45:00-06:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Severe Thunderstorm Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Lubbock TX",
+    "headline": "Severe Thunderstorm Warning issued December 22 at 12:58PM CST until December 22 at 1:45PM CST by NWS Lubbock TX",
+    "description": "SVRLUB\n\nThe National Weather Service in Lubbock has issued a\n\n* Severe Thunderstorm Warning for...\nEastern Hockley County in northwestern Texas...\nLubbock County in northwestern Texas...\nLynn County in northwestern Texas...\nEastern Terry County in northwestern Texas...\n\n* Until 145 PM CST.\n\n* At 1258 PM CST, severe thunderstorms were located along a line from\n9 miles southeast of Morton to 13 miles south of Tokio, or along a\nline from 9 miles southeast of Morton to 14 miles east of Denver\nCity, moving east at 40 mph.\n\nHAZARD...70 mph wind gusts.\n\nSOURCE...Radar indicated.  West Texas Mesonet sites have been\nreporting winds of 60 to 65 mph along the leading edge of\nthis line of thunderstorms.\n\nIMPACT...Expect considerable tree damage. Damage is likely to\nmobile homes, roofs, and outbuildings.\n\n* Locations impacted include...\nLubbock, Levelland, Brownfield, Slaton, Tahoka, Wolfforth,\nShallowater, Idalou, Anton, Ransom Canyon, O'Donnell, Slide,\nLubbock South Plains Mall, Woodrow, Reese Center, Texas Tech\nUniversity, Downtown Lubbock, Lubbock International Airport and\nLocketville.",
+    "instruction": "Anyone outdoors should move to shelter inside a well-built structure\nand stay away from windows. These storms are capable of producing\nwidespread damaging winds.\n\nWind damage with these storms will occur before any rain or\nlightning. Do not wait for the sound of thunder before taking cover.\nSeek shelter immediately inside a sturdy structure and stay away from\nwindows.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "SVRLUB"
+     ],
+     "WMOidentifier": [
+      "WUUS54 KLUB 221858"
+     ],
+     "eventMotionDescription": [
+      "2026-12-22T18:56:00-00:00...storm...263DEG...32KT...33.67,-102.63 33.42,-102.45 33.0,-102.59"
+     ],
+     "windThreat": [
+      "RADAR INDICATED"
+     ],
+     "maxWindGust": [
+      "70 MPH"
+     ],
+     "hailThreat": [
+      "RADAR INDICATED"
+     ],
+     "maxHailSize": [
+      "0.00"
+     ],
+     "thunderstormDamageThreat": [
+      "CONSIDERABLE"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KLUB.SV.W.0301.261222T1858Z-261222T1945Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-22T13:45:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "SVR"
+     ],
+     "NationalWeatherService": [
+      "SVW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.7f574fd061f94b0a40f3011d8342c837f84a231a.001.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.7f574fd061f94b0a40f3011d8342c837f84a231a.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.7f574fd061f94b0a40f3011d8342c837f84a231a.001.1",
+    "areaDesc": "Armstrong, TX; Collingsworth, TX; Donley, TX; Wheeler, TX",
+    "geocode": {
+     "SAME": [
+      "048011",
+      "048087",
+      "048129",
+      "048483"
+     ],
+     "UGC": [
+      "TXC011",
+      "TXC087",
+      "TXC129",
+      "TXC483"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/TXC011",
+     "https://api.weather.gov/zones/county/TXC087",
+     "https://api.weather.gov/zones/county/TXC129",
+     "https://api.weather.gov/zones/county/TXC483"
+    ],
+    "references": [],
+    "sent": "2026-12-22T12:53:00-06:00",
+    "effective": "2026-12-22T12:53:00-06:00",
+    "onset": "2026-12-22T12:53:00-06:00",
+    "expires": "2026-12-22T20:00:00-06:00",
+    "ends": "2026-12-22T20:00:00-06:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Possible",
+    "urgency": "Future",
+    "event": "Severe Thunderstorm Watch",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Amarillo TX",
+    "headline": "Severe Thunderstorm Watch issued December 22 at 12:53PM CST until December 22 at 8:00PM CST by NWS Amarillo TX",
+    "description": "THE NATIONAL WEATHER SERVICE HAS ISSUED SEVERE THUNDERSTORM WATCH\n730 IN EFFECT UNTIL 8 PM CST THIS EVENING FOR THE FOLLOWING AREAS\n\nIN TEXAS THIS WATCH INCLUDES 4 COUNTIES\n\nIN THE PANHANDLE OF TEXAS\n\nARMSTRONG             COLLINGSWORTH         DONLEY\nWHEELER\n\nTHIS INCLUDES THE CITIES OF BRISCOE, CLARENDON, CLAUDE, DOZIER,\nGOODNIGHT, LELA, LUTIE, SAMNORWOOD, SHAMROCK, TWITTY, WASHBURN,\nWAYSIDE, WELLINGTON, AND WHEELER.",
+    "instruction": null,
+    "response": "Monitor",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "WCNAMA"
+     ],
+     "WMOidentifier": [
+      "WWUS64 KAMA 221853"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KAMA.SV.A.0730.261222T1853Z-261223T0200Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-22T20:00:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "SVA"
+     ],
+     "NationalWeatherService": [
+      "SVA"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.b88eb4d6024220b229e4dbed03f825fcb028e5b9.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -103.73,
+       32.53
+      ],
+      [
+       -103.59,
+       32.86
+      ],
+      [
+       -103.08,
+       32.97
+      ],
+      [
+       -103.06,
+       32.97
+      ],
+      [
+       -103.06,
+       32.96
+      ],
+      [
+       -102.21,
+       32.96
+      ],
+      [
+       -102.21,
+       32.93
+      ],
+      [
+       -102.31,
+       32.5
+      ],
+      [
+       -103.11,
+       31.83
+      ],
+      [
+       -103.58,
+       31.65
+      ],
+      [
+       -103.62,
+       31.65
+      ],
+      [
+       -103.64,
+       31.68
+      ],
+      [
+       -103.62,
+       31.69
+      ],
+      [
+       -103.63,
+       31.7
+      ],
+      [
+       -103.67,
+       31.72
+      ],
+      [
+       -103.69,
+       31.75
+      ],
+      [
+       -103.71,
+       31.74
+      ],
+      [
+       -103.75,
+       31.78
+      ],
+      [
+       -103.75,
+       32
+      ],
+      [
+       -103.72,
+       32
+      ],
+      [
+       -103.73,
+       32.53
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.b88eb4d6024220b229e4dbed03f825fcb028e5b9.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.b88eb4d6024220b229e4dbed03f825fcb028e5b9.001.1",
+    "areaDesc": "Lea, NM; Andrews, TX; Gaines, TX; Loving, TX; Winkler, TX",
+    "geocode": {
+     "SAME": [
+      "035025",
+      "048003",
+      "048165",
+      "048301",
+      "048495"
+     ],
+     "UGC": [
+      "NMC025",
+      "TXC003",
+      "TXC165",
+      "TXC301",
+      "TXC495"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/NMC025",
+     "https://api.weather.gov/zones/county/TXC003",
+     "https://api.weather.gov/zones/county/TXC165",
+     "https://api.weather.gov/zones/county/TXC301",
+     "https://api.weather.gov/zones/county/TXC495"
+    ],
+    "references": [],
+    "sent": "2026-12-22T11:52:00-07:00",
+    "effective": "2026-12-22T11:52:00-07:00",
+    "onset": "2026-12-22T11:52:00-07:00",
+    "expires": "2026-12-22T12:30:00-07:00",
+    "ends": "2026-12-22T12:30:00-07:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Severe Thunderstorm Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Midland/Odessa TX",
+    "headline": "Severe Thunderstorm Warning issued December 22 at 11:52AM MST until December 22 at 12:30PM MST by NWS Midland/Odessa TX",
+    "description": "SVRMAF\n\nThe National Weather Service in Midland/Odessa has issued a\n\n* Severe Thunderstorm Warning for...\nSouthern Lea County in southeastern New Mexico...\nAndrews County in western Texas...\nGaines County in western Texas...\nLoving County in western Texas...\nNorthwestern Winkler County in western Texas...\n\n* Until 1230 PM MST /130 PM CST/.\n\n* At 1152 AM MST /1252 PM CST/, severe thunderstorms were located\nalong a line from 11 miles west of Seagraves to 10 miles northwest\nof Mentone, moving east at 50 mph.\n\nHAZARD...70 mph wind gusts.\n\nSOURCE...Radar indicated.\n\nIMPACT...Expect considerable tree damage. Damage is likely to\nmobile homes, roofs, and outbuildings.\n\n* Locations impacted include...\nHobbs, Andrews, Seminole, Kermit, Eunice, Seagraves, Jal, Mentone,\nEunice Airport, Nadine, Monument, Jal Airport, Humble City, Gaines\nCounty Airport, Seagraves Airport, Oil Center, Lea County Regional\nAirport, Frankel City and Industrial Airpark.",
+    "instruction": "Wind damage with these storms will occur before any rain or\nlightning. Do not wait for the sound of thunder before taking cover.\nSeek shelter immediately inside a sturdy structure and stay away from\nwindows.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "SVRMAF"
+     ],
+     "WMOidentifier": [
+      "WUUS54 KMAF 221852"
+     ],
+     "eventMotionDescription": [
+      "2026-12-22T18:51:00-00:00...storm...256DEG...43KT...32.93,-102.76 32.5,-102.92 32.21,-103.33 31.82,-103.71"
+     ],
+     "windThreat": [
+      "RADAR INDICATED"
+     ],
+     "maxWindGust": [
+      "70 MPH"
+     ],
+     "hailThreat": [
+      "RADAR INDICATED"
+     ],
+     "maxHailSize": [
+      "0.00"
+     ],
+     "thunderstormDamageThreat": [
+      "CONSIDERABLE"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KMAF.SV.W.0345.261222T1852Z-261222T1930Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-22T12:30:00-07:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "SVR"
+     ],
+     "NationalWeatherService": [
+      "SVW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.2efcf7551f244e0d3c19b06049721b5559bfddab.001.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.2efcf7551f244e0d3c19b06049721b5559bfddab.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.2efcf7551f244e0d3c19b06049721b5559bfddab.001.1",
+    "areaDesc": "Briscoe, TX; Castro, TX; Childress, TX; Cottle, TX; Crosby, TX; Dickens, TX; Floyd, TX; Garza, TX; Hale, TX; Hall, TX; Hockley, TX; Kent, TX; King, TX; Lamb, TX; Lubbock, TX; Lynn, TX; Motley, TX; Stonewall, TX; Swisher, TX; Terry, TX",
+    "geocode": {
+     "SAME": [
+      "048045",
+      "048069",
+      "048075",
+      "048101",
+      "048107",
+      "048125",
+      "048153",
+      "048169",
+      "048189",
+      "048191",
+      "048219",
+      "048263",
+      "048269",
+      "048279",
+      "048303",
+      "048305",
+      "048345",
+      "048433",
+      "048437",
+      "048445"
+     ],
+     "UGC": [
+      "TXC045",
+      "TXC069",
+      "TXC075",
+      "TXC101",
+      "TXC107",
+      "TXC125",
+      "TXC153",
+      "TXC169",
+      "TXC189",
+      "TXC191",
+      "TXC219",
+      "TXC263",
+      "TXC269",
+      "TXC279",
+      "TXC303",
+      "TXC305",
+      "TXC345",
+      "TXC433",
+      "TXC437",
+      "TXC445"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/TXC045",
+     "https://api.weather.gov/zones/county/TXC069",
+     "https://api.weather.gov/zones/county/TXC075",
+     "https://api.weather.gov/zones/county/TXC101",
+     "https://api.weather.gov/zones/county/TXC107",
+     "https://api.weather.gov/zones/county/TXC125",
+     "https://api.weather.gov/zones/county/TXC153",
+     "https://api.weather.gov/zones/county/TXC169",
+     "https://api.weather.gov/zones/county/TXC189",
+     "https://api.weather.gov/zones/county/TXC191",
+     "https://api.weather.gov/zones/county/TXC219",
+     "https://api.weather.gov/zones/county/TXC263",
+     "https://api.weather.gov/zones/county/TXC269",
+     "https://api.weather.gov/zones/county/TXC279",
+     "https://api.weather.gov/zones/county/TXC303",
+     "https://api.weather.gov/zones/county/TXC305",
+     "https://api.weather.gov/zones/county/TXC345",
+     "https://api.weather.gov/zones/county/TXC433",
+     "https://api.weather.gov/zones/county/TXC437",
+     "https://api.weather.gov/zones/county/TXC445"
+    ],
+    "references": [],
+    "sent": "2026-12-22T12:51:00-06:00",
+    "effective": "2026-12-22T12:51:00-06:00",
+    "onset": "2026-12-22T12:51:00-06:00",
+    "expires": "2026-12-22T20:00:00-06:00",
+    "ends": "2026-12-22T20:00:00-06:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Possible",
+    "urgency": "Future",
+    "event": "Severe Thunderstorm Watch",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Lubbock TX",
+    "headline": "Severe Thunderstorm Watch issued December 22 at 12:51PM CST until December 22 at 8:00PM CST by NWS Lubbock TX",
+    "description": "THE NATIONAL WEATHER SERVICE HAS ISSUED SEVERE THUNDERSTORM WATCH\n730 IN EFFECT UNTIL 8 PM CST THIS EVENING FOR THE FOLLOWING AREAS\n\nIN TEXAS THIS WATCH INCLUDES 20 COUNTIES\n\nIN NORTHWEST TEXAS\n\nCOTTLE                CROSBY                DICKENS\nFLOYD                 GARZA                 HALE\nHOCKLEY               KENT                  KING\nLAMB                  LUBBOCK               LYNN\nMOTLEY                STONEWALL             TERRY\n\nIN THE PANHANDLE OF TEXAS\n\nBRISCOE               CASTRO                CHILDRESS\nHALL                  SWISHER\n\nTHIS INCLUDES THE CITIES OF AMHERST, ASPERMONT, BROWNFIELD,\nCEE VEE, CHILDRESS, CROSBYTON, DICKENS, DIMMITT, DUMONT,\nFLOYDADA, GUTHRIE, HALE CENTER, HAPPY, HART, JAYTON, KIRKLAND,\nLAKE ALAN HENRY, LEVELLAND, LITTLEFIELD, LOCKNEY, LUBBOCK,\nMATADOR, MEADOW, MEMPHIS, NEW HOME, ODONNELL, OLD GLORY, OLTON,\nPADUCAH, PLAINVIEW, POST, QUITAQUE, RALLS, ROARING SPRINGS,\nSILVERTON, SLATON, SPUR, SUNDOWN, TAHOKA, TULIA, TURKEY, WELLMAN,\nAND WOLFFORTH.",
+    "instruction": null,
+    "response": "Monitor",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "WCNLUB"
+     ],
+     "WMOidentifier": [
+      "WWUS64 KLUB 221851"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KLUB.SV.A.0730.261222T1851Z-261223T0200Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-22T20:00:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "SVA"
+     ],
+     "NationalWeatherService": [
+      "SVA"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.9c8d582bcd1dd35b0bb41d49e7269156421bc292.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -102.4,
+       34.3
+      ],
+      [
+       -101.93,
+       34.75
+      ],
+      [
+       -101.47,
+       34.75
+      ],
+      [
+       -101.57,
+       34.31
+      ],
+      [
+       -101.56,
+       34.18
+      ],
+      [
+       -101.56,
+       33.83
+      ],
+      [
+       -102.31,
+       33.83
+      ],
+      [
+       -102.31,
+       34.1
+      ],
+      [
+       -102.4,
+       34.3
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.9c8d582bcd1dd35b0bb41d49e7269156421bc292.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.9c8d582bcd1dd35b0bb41d49e7269156421bc292.001.1",
+    "areaDesc": "Castro, TX; Hale, TX; Lamb, TX; Swisher, TX",
+    "geocode": {
+     "SAME": [
+      "048069",
+      "048189",
+      "048279",
+      "048437"
+     ],
+     "UGC": [
+      "TXC069",
+      "TXC189",
+      "TXC279",
+      "TXC437"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/TXC069",
+     "https://api.weather.gov/zones/county/TXC189",
+     "https://api.weather.gov/zones/county/TXC279",
+     "https://api.weather.gov/zones/county/TXC437"
+    ],
+    "references": [
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.497f248e8fcdf4ed99809e2067ede4abd4cc458d.001.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.497f248e8fcdf4ed99809e2067ede4abd4cc458d.001.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-22T12:36:00-06:00"
+     }
+    ],
+    "sent": "2026-12-22T12:46:00-06:00",
+    "effective": "2026-12-22T12:46:00-06:00",
+    "onset": "2026-12-22T12:46:00-06:00",
+    "expires": "2026-12-22T13:15:00-06:00",
+    "ends": "2026-12-22T13:15:00-06:00",
+    "status": "Actual",
+    "messageType": "Update",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Observed",
+    "urgency": "Immediate",
+    "event": "Severe Thunderstorm Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Lubbock TX",
+    "headline": "Severe Thunderstorm Warning issued December 22 at 12:46PM CST until December 22 at 1:15PM CST by NWS Lubbock TX",
+    "description": "At 1246 PM CST, severe thunderstorms were located along a line from 9\nmiles north of Hart to 7 miles southeast of Hale Center, moving\nnortheast at 65 mph.\n\nHAZARD...60 mph wind gusts.\n\nSOURCE...Radar indicated.\n\nIMPACT...Expect damage to roofs, siding, and trees.\n\nLocations impacted include...\nPlainview, Tulia, Abernathy, Hale Center, Olton, Hart, Petersburg,\nKress, Happy, Cotton Center, Vigo Park, Halfway, Claytonville,\nFieldton, Spade, Seth Ward, Nazareth, Edmonson and Springlake.",
+    "instruction": "Seek shelter inside a well-built structure and stay away from\nwindows. These storms are capable of producing damaging winds.\n\nWind damage with these storms will occur before any rain or\nlightning. Do not wait for the sound of thunder before taking cover.\nSeek shelter immediately inside a sturdy structure and stay away from\nwindows.",
+    "response": "Shelter",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "SVSLUB"
+     ],
+     "WMOidentifier": [
+      "WWUS54 KLUB 221846"
+     ],
+     "NWSheadline": [
+      "SEVERE THUNDERSTORM WARNING REMAINS IN EFFECT UNTIL 115 PM CST FOR HALE, EASTERN LAMB, SOUTHEASTERN CASTRO AND SWISHER COUNTIES"
+     ],
+     "eventMotionDescription": [
+      "2026-12-22T18:36:00-00:00...storm...239DEG...58KT...34.43,-102.24 34.18,-102.0 33.94,-101.89"
+     ],
+     "windThreat": [
+      "RADAR INDICATED"
+     ],
+     "maxWindGust": [
+      "60 MPH"
+     ],
+     "hailThreat": [
+      "RADAR INDICATED"
+     ],
+     "maxHailSize": [
+      "0.00"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.CON.KLUB.SV.W.0300.000000T0000Z-261222T1915Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-22T13:15:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "SVS"
+     ],
+     "NationalWeatherService": [
+      "SVW"
+     ]
+    }
+   }
+  }
+ ],
+ "title": "Current watches, warnings, and advisories",
+ "updated": "2026-12-22T19:07:18+00:00"
+}
