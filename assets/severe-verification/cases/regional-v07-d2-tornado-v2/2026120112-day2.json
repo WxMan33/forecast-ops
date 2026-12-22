@@ -1,0 +1,77 @@
+{
+ "schema": "severe-verification-v1",
+ "run_id": "2026120112-day2",
+ "cohort": "regional-v07-d2-tornado-v2",
+ "rules_version": "scorecard-rules-v2",
+ "kind": "issued",
+ "preliminary": true,
+ "valid_start": "2026-12-02T12:00:00+00:00",
+ "valid_end": "2026-12-03T12:00:00+00:00",
+ "init": "2026-12-01T12:00:00+00:00",
+ "published": "2026-12-01T15:38:40.997812+00:00",
+ "model": {
+  "version": "v0.7",
+  "sha256": "a83218fb409683f2dd8b1a92c335c379010a2f7299b7a8705fb36960e9ae1e7e"
+ },
+ "forecast_ref": {
+  "repo": "WxMan33/forecast-ops",
+  "repo_path": "assets/severe-daily/day2.json",
+  "commit": "3afe51b9e94f5c2b27dde36de93e0266e4b49db8",
+  "sha256": "ba33ee4c6da792120d2b2caaeb028fd8bf7dea13f268924e2e16c56a5c31373e",
+  "hazard_key": "tornado",
+  "grid_path": "assets/severe-daily/grid.json",
+  "grid_commit": "3afe51b9e94f5c2b27dde36de93e0266e4b49db8",
+  "grid_sha256": "6088437e06a42f8794ad7e2c6fb3961d74e0f5fc1d39408315a25dc91a148245",
+  "mask_path": "assets/severe-daily/display-mask.json",
+  "mask_commit": "bec70eccfefac7dee45636967d7a7a8c07ae6e5e",
+  "mask_sha256": "5cb69927c702109bb58c22ee579c7709699257d9c989a9228ed911958f56ca25",
+  "mask_note": "Scoring mask (main); the forecast's own commit may predate it",
+  "converted": false
+ },
+ "reports": [
+  {
+   "hazard": "tornado",
+   "time": "2026-12-02T17:17:00Z",
+   "lat": 33.62,
+   "lon": -112.24,
+   "magnitude": null,
+   "magnitude_unit": "EF",
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "tornado report",
+   "source_row": 2,
+   "location": "2 E Sun City, Maricopa AZ"
+  }
+ ],
+ "spc_outlooks": [
+  {
+   "id": "spc-0700",
+   "path": "outlooks/day2otlk_20261201_0700_torn.nolyr.geojson",
+   "url": "https://www.spc.noaa.gov/products/outlook/archive/2026/day2otlk_20261201_0700_torn.nolyr.geojson",
+   "sha256": "2ff57915f3a6a6e9b9f624b5db8cb19fb01887f7853c29a7ce4fb33424796463",
+   "issued_at": "2026-12-01T06:17:00+00:00",
+   "retrieved_at": "2026-12-22T03:42:19.845339Z"
+  },
+  {
+   "id": "spc-1730",
+   "path": "outlooks/day2otlk_20261201_1730_torn.nolyr.geojson",
+   "url": "https://www.spc.noaa.gov/products/outlook/archive/2026/day2otlk_20261201_1730_torn.nolyr.geojson",
+   "sha256": "16f6be00d48b5fb7a6c986cb2c91416a576fee98b4638f9961d0b37de98d1b9e",
+   "issued_at": "2026-12-01T17:19:00+00:00",
+   "retrieved_at": "2026-12-22T03:42:20.264720Z"
+  }
+ ],
+ "metrics": {
+  "brier": 2.0893848817275836e-07,
+  "n_points": 14940,
+  "events": 0,
+  "mean_forecast": 0.000247961081722215,
+  "max_forecast": 0.0026758121025077892,
+  "comparators": {
+   "spc-0700": 0.0004,
+   "spc-0700-outside0": 0.0,
+   "spc-1730": 0.0004
+  }
+ }
+}

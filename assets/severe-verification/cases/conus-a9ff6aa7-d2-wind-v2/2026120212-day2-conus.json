@@ -1,0 +1,175 @@
+{
+ "schema": "severe-verification-v1",
+ "run_id": "2026120212-day2-conus",
+ "cohort": "conus-a9ff6aa7-d2-wind-v2",
+ "rules_version": "scorecard-rules-v2",
+ "kind": "replay",
+ "preliminary": true,
+ "valid_start": "2026-12-03T12:00:00+00:00",
+ "valid_end": "2026-12-04T12:00:00+00:00",
+ "init": "2026-12-02T12:00:00+00:00",
+ "published": "2026-12-02T15:22:48.473638+00:00",
+ "model": {
+  "version": "CONUS candidate a9ff6aa7",
+  "sha256": "a9ff6aa76b946c92a16d2148e3cdb1fb8920e6dd904789058edfddbde0af8d7a"
+ },
+ "forecast_ref": {
+  "repo": "WxMan33/forecast-ops",
+  "repo_path": "assets/severe-conus/current-2026-12-02.json",
+  "commit": "aebb69762d72482f0e2148d57efc827baf657ae5",
+  "sha256": "629b053f8bd80ede593a48236ef1205e02015f9124c6cac14b52cabff106b184",
+  "hazard_key": "wind",
+  "grid_path": "assets/severe-conus/grid.json",
+  "grid_commit": "aebb69762d72482f0e2148d57efc827baf657ae5",
+  "grid_sha256": "7b5a5c8e0be666329be30cf2c79968fae0d553fba9bd2b29b2c67ecad47e9673",
+  "mask_path": null,
+  "mask_commit": null,
+  "mask_sha256": null,
+  "mask_note": "Points with grid 'supported' false are outside coverage and not scored",
+  "converted": true
+ },
+ "reports": [
+  {
+   "hazard": "wind",
+   "time": "2026-12-03T20:32:00Z",
+   "lat": 31.19,
+   "lon": -93.5,
+   "magnitude": null,
+   "magnitude_unit": null,
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "unknown speed (damage or estimate): counts under rules v2; magnitude stays unknown",
+   "source_row": 5,
+   "location": "4 E Toledo Bend Dam, Vernon LA"
+  },
+  {
+   "hazard": "wind",
+   "time": "2026-12-04T00:23:00Z",
+   "lat": 31.09,
+   "lon": -93.32,
+   "magnitude": null,
+   "magnitude_unit": null,
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "unknown speed (damage or estimate): counts under rules v2; magnitude stays unknown",
+   "source_row": 6,
+   "location": "3 SW New Llano, Vernon LA"
+  },
+  {
+   "hazard": "wind",
+   "time": "2026-12-04T01:24:00Z",
+   "lat": 31.49,
+   "lon": -92.68,
+   "magnitude": null,
+   "magnitude_unit": null,
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "unknown speed (damage or estimate): counts under rules v2; magnitude stays unknown",
+   "source_row": 7,
+   "location": "3 SE Colfax, Grant LA"
+  },
+  {
+   "hazard": "wind",
+   "time": "2026-12-04T02:56:00Z",
+   "lat": 32.37,
+   "lon": -91.74,
+   "magnitude": null,
+   "magnitude_unit": null,
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "unknown speed (damage or estimate): counts under rules v2; magnitude stays unknown",
+   "source_row": 8,
+   "location": "3 NE Archibald, Richland LA"
+  },
+  {
+   "hazard": "wind",
+   "time": "2026-12-04T03:13:00Z",
+   "lat": 32.43,
+   "lon": -91.57,
+   "magnitude": null,
+   "magnitude_unit": null,
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "unknown speed (damage or estimate): counts under rules v2; magnitude stays unknown",
+   "source_row": 9,
+   "location": "2 S Dunn, Richland LA"
+  },
+  {
+   "hazard": "wind",
+   "time": "2026-12-04T03:18:00Z",
+   "lat": 30.85,
+   "lon": -89.04,
+   "magnitude": null,
+   "magnitude_unit": null,
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "unknown speed (damage or estimate): counts under rules v2; magnitude stays unknown",
+   "source_row": 10,
+   "location": "Whites Crossing, Stone MS"
+  },
+  {
+   "hazard": "wind",
+   "time": "2026-12-04T04:16:00Z",
+   "lat": 31.14,
+   "lon": -93.61,
+   "magnitude": null,
+   "magnitude_unit": null,
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "unknown speed (damage or estimate): counts under rules v2; magnitude stays unknown",
+   "source_row": 11,
+   "location": "3 SW Toledo Bend Dam, Newton TX"
+  },
+  {
+   "hazard": "wind",
+   "time": "2026-12-04T05:58:00Z",
+   "lat": 31.13,
+   "lon": -92.17,
+   "magnitude": null,
+   "magnitude_unit": null,
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "unknown speed (damage or estimate): counts under rules v2; magnitude stays unknown",
+   "source_row": 12,
+   "location": "4 E Echo, Avoyelles LA"
+  }
+ ],
+ "spc_outlooks": [
+  {
+   "id": "spc-0700",
+   "path": "outlooks/day2otlk_20261202_0700_wind.nolyr.geojson",
+   "url": "https://www.spc.noaa.gov/products/outlook/archive/2026/day2otlk_20261202_0700_wind.nolyr.geojson",
+   "sha256": "5e01fe8340c1881406c4ea5c6fdc67f55ae6be7a3d3b129a5b6f47ef4386a77c",
+   "issued_at": "2026-12-02T06:46:00+00:00",
+   "retrieved_at": "2026-12-22T03:35:51.539558Z"
+  },
+  {
+   "id": "spc-1730",
+   "path": "outlooks/day2otlk_20261202_1730_wind.nolyr.geojson",
+   "url": "https://www.spc.noaa.gov/products/outlook/archive/2026/day2otlk_20261202_1730_wind.nolyr.geojson",
+   "sha256": "c2d946361a37fc74fac12262d565fa5cfa2247f36e987ae624faab996e7bc769",
+   "issued_at": "2026-12-02T17:11:00+00:00",
+   "retrieved_at": "2026-12-22T03:35:51.696995Z"
+  }
+ ],
+ "metrics": {
+  "brier": 0.0030799383540662754,
+  "n_points": 38838,
+  "events": 129,
+  "mean_forecast": 0.006223331530974818,
+  "max_forecast": 0.263851,
+  "comparators": {
+   "spc-0700": 0.003502131932643287,
+   "spc-0700-outside0": 0.003123616046140378,
+   "spc-1730": 0.0035007647149698745
+  }
+ }
+}

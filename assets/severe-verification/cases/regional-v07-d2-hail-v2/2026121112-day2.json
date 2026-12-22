@@ -1,0 +1,77 @@
+{
+ "schema": "severe-verification-v1",
+ "run_id": "2026121112-day2",
+ "cohort": "regional-v07-d2-hail-v2",
+ "rules_version": "scorecard-rules-v2",
+ "kind": "issued",
+ "preliminary": true,
+ "valid_start": "2026-12-12T12:00:00+00:00",
+ "valid_end": "2026-12-13T12:00:00+00:00",
+ "init": "2026-12-11T12:00:00+00:00",
+ "published": "2026-12-11T15:36:21.244374+00:00",
+ "model": {
+  "version": "v0.7",
+  "sha256": "a83218fb409683f2dd8b1a92c335c379010a2f7299b7a8705fb36960e9ae1e7e"
+ },
+ "forecast_ref": {
+  "repo": "WxMan33/forecast-ops",
+  "repo_path": "assets/severe-daily/day2.json",
+  "commit": "ef8cfa87fa42075bde46775ffd2e1dd121afbf79",
+  "sha256": "bac19afb58ca98a5d989bf7c777dade17b724b9c33670cacaa40753c8de14e0e",
+  "hazard_key": "hail",
+  "grid_path": "assets/severe-daily/grid.json",
+  "grid_commit": "ef8cfa87fa42075bde46775ffd2e1dd121afbf79",
+  "grid_sha256": "6088437e06a42f8794ad7e2c6fb3961d74e0f5fc1d39408315a25dc91a148245",
+  "mask_path": "assets/severe-daily/display-mask.json",
+  "mask_commit": "bec70eccfefac7dee45636967d7a7a8c07ae6e5e",
+  "mask_sha256": "5cb69927c702109bb58c22ee579c7709699257d9c989a9228ed911958f56ca25",
+  "mask_note": "Scoring mask (main); the forecast's own commit may predate it",
+  "converted": false
+ },
+ "reports": [
+  {
+   "hazard": "hail",
+   "time": "2026-12-13T09:59:00Z",
+   "lat": 31.92,
+   "lon": -93.21,
+   "magnitude": 1.25,
+   "magnitude_unit": "in",
+   "magnitude_known": true,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "hail at least 1.00 in",
+   "source_row": 4,
+   "location": "3 N Powhatan, Natchitoches LA"
+  }
+ ],
+ "spc_outlooks": [
+  {
+   "id": "spc-0700",
+   "path": "outlooks/day2otlk_20261211_0700_hail.nolyr.geojson",
+   "url": "https://www.spc.noaa.gov/products/outlook/archive/2026/day2otlk_20261211_0700_hail.nolyr.geojson",
+   "sha256": "f2aaf21c9affedf8c7d20c658c74b48717f6bb1d1e7ce417117e240a5d8e9cf3",
+   "issued_at": "2026-12-11T06:25:00+00:00",
+   "retrieved_at": "2026-12-22T03:42:31.008361Z"
+  },
+  {
+   "id": "spc-1730",
+   "path": "outlooks/day2otlk_20261211_1730_hail.nolyr.geojson",
+   "url": "https://www.spc.noaa.gov/products/outlook/archive/2026/day2otlk_20261211_1730_hail.nolyr.geojson",
+   "sha256": "c6cb8fc46138b3874841d3d11ccb979dbe2db485ca2fe84289159c10d9d1612e",
+   "issued_at": "2026-12-11T17:17:00+00:00",
+   "retrieved_at": "2026-12-22T03:42:31.464652Z"
+  }
+ ],
+ "metrics": {
+  "brier": 0.001603851723551168,
+  "n_points": 14940,
+  "events": 24,
+  "mean_forecast": 0.004188123376931602,
+  "max_forecast": 0.10912044033350612,
+  "comparators": {
+   "spc-0700": 0.0019649397590361444,
+   "spc-0700-outside0": 0.0016335341365461848,
+   "spc-1730": 0.0019632530120481926
+  }
+ }
+}

@@ -1,0 +1,189 @@
+{
+ "schema": "severe-verification-v1",
+ "run_id": "2026120312-day2",
+ "cohort": "regional-v07-d2-tornado-v2",
+ "rules_version": "scorecard-rules-v2",
+ "kind": "issued",
+ "preliminary": true,
+ "valid_start": "2026-12-04T12:00:00+00:00",
+ "valid_end": "2026-12-05T12:00:00+00:00",
+ "init": "2026-12-03T12:00:00+00:00",
+ "published": "2026-12-03T15:40:56.812765+00:00",
+ "model": {
+  "version": "v0.7",
+  "sha256": "a83218fb409683f2dd8b1a92c335c379010a2f7299b7a8705fb36960e9ae1e7e"
+ },
+ "forecast_ref": {
+  "repo": "WxMan33/forecast-ops",
+  "repo_path": "assets/severe-daily/day2.json",
+  "commit": "e9ca821e63bcfc737923c90d2117166688f3ffb3",
+  "sha256": "0896f0962c72756576702da90ff8e2836ea10b343fd72309f244d63ced55b01c",
+  "hazard_key": "tornado",
+  "grid_path": "assets/severe-daily/grid.json",
+  "grid_commit": "e9ca821e63bcfc737923c90d2117166688f3ffb3",
+  "grid_sha256": "6088437e06a42f8794ad7e2c6fb3961d74e0f5fc1d39408315a25dc91a148245",
+  "mask_path": "assets/severe-daily/display-mask.json",
+  "mask_commit": "bec70eccfefac7dee45636967d7a7a8c07ae6e5e",
+  "mask_sha256": "5cb69927c702109bb58c22ee579c7709699257d9c989a9228ed911958f56ca25",
+  "mask_note": "Scoring mask (main); the forecast's own commit may predate it",
+  "converted": false
+ },
+ "reports": [
+  {
+   "hazard": "tornado",
+   "time": "2026-12-04T12:50:00Z",
+   "lat": 32.32,
+   "lon": -90.35,
+   "magnitude": null,
+   "magnitude_unit": "EF",
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "tornado report",
+   "source_row": 2,
+   "location": "1 SW Clinton, Hinds MS"
+  },
+  {
+   "hazard": "tornado",
+   "time": "2026-12-04T13:54:00Z",
+   "lat": 32.53,
+   "lon": -89.88,
+   "magnitude": null,
+   "magnitude_unit": "EF",
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "tornado report",
+   "source_row": 3,
+   "location": "3 N Sand Hill, Rankin MS"
+  },
+  {
+   "hazard": "tornado",
+   "time": "2026-12-04T15:57:00Z",
+   "lat": 32.19,
+   "lon": -89.86,
+   "magnitude": null,
+   "magnitude_unit": "EF",
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "tornado report",
+   "source_row": 4,
+   "location": "4 N Johns, Rankin MS"
+  },
+  {
+   "hazard": "tornado",
+   "time": "2026-12-04T16:08:00Z",
+   "lat": 32.22,
+   "lon": -89.77,
+   "magnitude": null,
+   "magnitude_unit": "EF",
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "tornado report",
+   "source_row": 5,
+   "location": "2 S Cross Roads, Rankin MS"
+  },
+  {
+   "hazard": "tornado",
+   "time": "2026-12-04T16:18:00Z",
+   "lat": 32.25,
+   "lon": -89.69,
+   "magnitude": null,
+   "magnitude_unit": "EF",
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "tornado report",
+   "source_row": 6,
+   "location": "4 N Polkville, Scott MS"
+  },
+  {
+   "hazard": "tornado",
+   "time": "2026-12-04T17:30:00Z",
+   "lat": 32.55,
+   "lon": -89.24,
+   "magnitude": null,
+   "magnitude_unit": "EF",
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "tornado report",
+   "source_row": 7,
+   "location": "2 N Lucern, Newton MS"
+  },
+  {
+   "hazard": "tornado",
+   "time": "2026-12-04T21:12:00Z",
+   "lat": 31.14,
+   "lon": -85.02,
+   "magnitude": null,
+   "magnitude_unit": "EF",
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "tornado report",
+   "source_row": 8,
+   "location": "2 NE Saffold, Early GA"
+  },
+  {
+   "hazard": "tornado",
+   "time": "2026-12-04T22:17:00Z",
+   "lat": 31.34,
+   "lon": -84.8,
+   "magnitude": null,
+   "magnitude_unit": "EF",
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "tornado report",
+   "source_row": 9,
+   "location": "5 NE Hentown, Early GA"
+  },
+  {
+   "hazard": "tornado",
+   "time": "2026-12-05T10:36:00Z",
+   "lat": 33.81,
+   "lon": -84.81,
+   "magnitude": null,
+   "magnitude_unit": "EF",
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "tornado report",
+   "source_row": 10,
+   "location": "3 W Brownsville, Paulding GA"
+  }
+ ],
+ "spc_outlooks": [
+  {
+   "id": "spc-0700",
+   "path": "outlooks/day2otlk_20261203_0700_torn.nolyr.geojson",
+   "url": "https://www.spc.noaa.gov/products/outlook/archive/2026/day2otlk_20261203_0700_torn.nolyr.geojson",
+   "sha256": "049bf2a7ac9200bc64193f4c18fd9539708d731c21d33332327519c492d877a1",
+   "issued_at": "2026-12-03T06:54:00+00:00",
+   "retrieved_at": "2026-12-22T03:42:22.039332Z"
+  },
+  {
+   "id": "spc-1730",
+   "path": "outlooks/day2otlk_20261203_1730_torn.nolyr.geojson",
+   "url": "https://www.spc.noaa.gov/products/outlook/archive/2026/day2otlk_20261203_1730_torn.nolyr.geojson",
+   "sha256": "d94f0e73c130f6a4d28b13b194e9ede15cba96f2139e6253faf727868e24e8e7",
+   "issued_at": "2026-12-03T17:11:00+00:00",
+   "retrieved_at": "2026-12-22T03:42:22.368955Z"
+  }
+ ],
+ "metrics": {
+  "brier": 0.008658134994748866,
+  "n_points": 14940,
+  "events": 130,
+  "mean_forecast": 0.0023331370627929604,
+  "max_forecast": 0.02107928973436071,
+  "comparators": {
+   "spc-0700": 0.008753413654618472,
+   "spc-0700-outside0": 0.008527336010709504,
+   "spc-1730": 0.008753413654618472
+  }
+ }
+}

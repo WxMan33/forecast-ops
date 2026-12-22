@@ -1,0 +1,62 @@
+{
+ "schema": "severe-verification-v1",
+ "run_id": "2026112012-day2",
+ "cohort": "regional-v07-d2-hail-v2",
+ "rules_version": "scorecard-rules-v2",
+ "kind": "issued",
+ "preliminary": true,
+ "valid_start": "2026-11-21T12:00:00+00:00",
+ "valid_end": "2026-11-22T12:00:00+00:00",
+ "init": "2026-11-20T12:00:00+00:00",
+ "published": "2026-11-20T15:34:42.501065+00:00",
+ "model": {
+  "version": "v0.7",
+  "sha256": "a83218fb409683f2dd8b1a92c335c379010a2f7299b7a8705fb36960e9ae1e7e"
+ },
+ "forecast_ref": {
+  "repo": "WxMan33/forecast-ops",
+  "repo_path": "assets/severe-daily/day2.json",
+  "commit": "1dcb4e8a1c9965d5da9e326a0af85bf9307b394c",
+  "sha256": "cb53328976f1b8a9551e75700e4fa6ef7c13b249dfa202eb6950eea4b5405b5b",
+  "hazard_key": "hail",
+  "grid_path": "assets/severe-daily/grid.json",
+  "grid_commit": "1dcb4e8a1c9965d5da9e326a0af85bf9307b394c",
+  "grid_sha256": "6088437e06a42f8794ad7e2c6fb3961d74e0f5fc1d39408315a25dc91a148245",
+  "mask_path": "assets/severe-daily/display-mask.json",
+  "mask_commit": "bec70eccfefac7dee45636967d7a7a8c07ae6e5e",
+  "mask_sha256": "5cb69927c702109bb58c22ee579c7709699257d9c989a9228ed911958f56ca25",
+  "mask_note": "Scoring mask (main); the forecast's own commit may predate it",
+  "converted": false
+ },
+ "reports": [],
+ "spc_outlooks": [
+  {
+   "id": "spc-0700",
+   "path": "outlooks/day2otlk_20261120_0700_hail.nolyr.geojson",
+   "url": "https://www.spc.noaa.gov/products/outlook/archive/2026/day2otlk_20261120_0700_hail.nolyr.geojson",
+   "sha256": "3af8f3de87ff25d354291da0199b3f1e018ce238368e49e617110d669c4fcb61",
+   "issued_at": "2026-11-20T06:58:00+00:00",
+   "retrieved_at": "2026-12-22T03:42:07.139440Z"
+  },
+  {
+   "id": "spc-1730",
+   "path": "outlooks/day2otlk_20261120_1730_hail.nolyr.geojson",
+   "url": "https://www.spc.noaa.gov/products/outlook/archive/2026/day2otlk_20261120_1730_hail.nolyr.geojson",
+   "sha256": "186c7e83c7400883aabce206d350b91df73f2f7887c9ee79088f2cee58a04644",
+   "issued_at": "2026-11-20T17:33:00+00:00",
+   "retrieved_at": "2026-12-22T03:42:07.680486Z"
+  }
+ ],
+ "metrics": {
+  "brier": 1.0125983707651983e-05,
+  "n_points": 14940,
+  "events": 0,
+  "mean_forecast": 0.001997317461499364,
+  "max_forecast": 0.033109697396188506,
+  "comparators": {
+   "spc-0700": 0.0004394979919678715,
+   "spc-0700-outside0": 4.702141900937082e-05,
+   "spc-1730": 0.00041785140562249
+  }
+ }
+}

@@ -1,0 +1,147 @@
+{
+ "schema": "severe-verification-v1",
+ "run_id": "2026112812-day2-conus",
+ "cohort": "conus-a9ff6aa7-d2-wind-v1",
+ "rules_version": "scorecard-rules-v1",
+ "kind": "replay",
+ "preliminary": true,
+ "valid_start": "2026-11-29T12:00:00+00:00",
+ "valid_end": "2026-11-30T12:00:00+00:00",
+ "init": "2026-11-28T12:00:00+00:00",
+ "published": "2026-11-28T15:17:50.990192+00:00",
+ "model": {
+  "version": "CONUS candidate a9ff6aa7",
+  "sha256": "a9ff6aa76b946c92a16d2148e3cdb1fb8920e6dd904789058edfddbde0af8d7a"
+ },
+ "forecast_ref": {
+  "repo": "WxMan33/forecast-ops",
+  "repo_path": "assets/severe-conus/current-2026-11-28.json",
+  "commit": "f568ed05c709540a7e3bf64bf9c4b05bc0187350",
+  "sha256": "3f0557efa85a058935a30df85115f96dfe74f0651388824d90f94797081f9bc7",
+  "hazard_key": "wind",
+  "grid_path": "assets/severe-conus/grid.json",
+  "grid_commit": "f568ed05c709540a7e3bf64bf9c4b05bc0187350",
+  "grid_sha256": "7b5a5c8e0be666329be30cf2c79968fae0d553fba9bd2b29b2c67ecad47e9673",
+  "mask_path": null,
+  "mask_commit": null,
+  "mask_sha256": null,
+  "mask_note": "Points with grid 'supported' false are outside coverage and not scored",
+  "converted": true
+ },
+ "reports": [
+  {
+   "hazard": "wind",
+   "time": "2026-11-29T16:30:00Z",
+   "lat": 35.47,
+   "lon": -91.35,
+   "magnitude": 58.0,
+   "magnitude_unit": "mph",
+   "magnitude_known": true,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "speed at least 50 kt",
+   "source_row": 7,
+   "location": "2 NW Spriggs Mill, Jackson AR"
+  },
+  {
+   "hazard": "wind",
+   "time": "2026-11-29T19:25:00Z",
+   "lat": 34.15,
+   "lon": -89.63,
+   "magnitude": null,
+   "magnitude_unit": null,
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": false,
+   "why": "unknown speed: nearby points not scored (rules v1)",
+   "source_row": 8,
+   "location": "1 S Water Valley, Yalobusha MS"
+  },
+  {
+   "hazard": "wind",
+   "time": "2026-11-29T20:15:00Z",
+   "lat": 37.13,
+   "lon": -88.13,
+   "magnitude": null,
+   "magnitude_unit": null,
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": false,
+   "why": "unknown speed: nearby points not scored (rules v1)",
+   "source_row": 9,
+   "location": "4 SE Dycusburg, Lyon KY"
+  },
+  {
+   "hazard": "wind",
+   "time": "2026-11-29T20:28:00Z",
+   "lat": 36.48,
+   "lon": -89.7,
+   "magnitude": null,
+   "magnitude_unit": null,
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": false,
+   "why": "unknown speed: nearby points not scored (rules v1)",
+   "source_row": 10,
+   "location": "4 N Portageville, New Madrid MO"
+  },
+  {
+   "hazard": "wind",
+   "time": "2026-11-29T20:46:00Z",
+   "lat": 37.27,
+   "lon": -87.61,
+   "magnitude": null,
+   "magnitude_unit": null,
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": false,
+   "why": "unknown speed: nearby points not scored (rules v1)",
+   "source_row": 11,
+   "location": "5 W Earlington, Hopkins KY"
+  },
+  {
+   "hazard": "wind",
+   "time": "2026-11-29T21:10:00Z",
+   "lat": 37.75,
+   "lon": -87.08,
+   "magnitude": null,
+   "magnitude_unit": null,
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": false,
+   "why": "unknown speed: nearby points not scored (rules v1)",
+   "source_row": 12,
+   "location": "2 E Owensboro, Daviess KY"
+  }
+ ],
+ "spc_outlooks": [
+  {
+   "id": "spc-0700",
+   "path": "outlooks/day2otlk_20261128_0700_wind.nolyr.geojson",
+   "url": "https://www.spc.noaa.gov/products/outlook/archive/2026/day2otlk_20261128_0700_wind.nolyr.geojson",
+   "sha256": "0f31c4dea3bc8700edc52c67fa757676fc1adbec7a8c3e41de8e488cc7a7ded9",
+   "issued_at": "2026-11-28T07:00:00+00:00",
+   "retrieved_at": "2026-12-22T03:35:49.392881Z"
+  },
+  {
+   "id": "spc-1730",
+   "path": "outlooks/day2otlk_20261128_1730_wind.nolyr.geojson",
+   "url": "https://www.spc.noaa.gov/products/outlook/archive/2026/day2otlk_20261128_1730_wind.nolyr.geojson",
+   "sha256": "09127d43edd1f6a77dec4ccc7a19fc850cb83f2500413e22cdd9f27f48dbc520",
+   "issued_at": "2026-11-28T17:16:00+00:00",
+   "retrieved_at": "2026-12-22T03:35:49.539700Z"
+  }
+ ],
+ "metrics": {
+  "brier": 0.0006834774496665289,
+  "n_points": 38732,
+  "events": 24,
+  "mean_forecast": 0.003208874935453888,
+  "max_forecast": 0.11787,
+  "comparators": {
+   "spc-0700": 0.001063985851492306,
+   "spc-0700-outside0": 0.0007019389651967366,
+   "spc-1730": 0.0010695703810802437
+  }
+ }
+}

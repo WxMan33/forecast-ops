@@ -1,0 +1,54 @@
+{
+ "schema": "severe-verification-v1",
+ "run_id": "2026121106-day1",
+ "cohort": "regional-v07-d1-wind-v2",
+ "rules_version": "scorecard-rules-v2",
+ "kind": "issued",
+ "preliminary": true,
+ "valid_start": "2026-12-11T12:00:00+00:00",
+ "valid_end": "2026-12-12T12:00:00+00:00",
+ "init": "2026-12-11T06:00:00+00:00",
+ "published": "2026-12-11T09:35:48.758481+00:00",
+ "model": {
+  "version": "v0.7",
+  "sha256": "a83218fb409683f2dd8b1a92c335c379010a2f7299b7a8705fb36960e9ae1e7e"
+ },
+ "forecast_ref": {
+  "repo": "WxMan33/forecast-ops",
+  "repo_path": "assets/severe-daily/day1.json",
+  "commit": "4a734e8f800e758d8afa01b69ce6318682d66a74",
+  "sha256": "1237c7b731cdb18b0d37966aaaf6cea2b9c85485eba1865fdb4943d416180f06",
+  "hazard_key": "wind",
+  "grid_path": "assets/severe-daily/grid.json",
+  "grid_commit": "4a734e8f800e758d8afa01b69ce6318682d66a74",
+  "grid_sha256": "6088437e06a42f8794ad7e2c6fb3961d74e0f5fc1d39408315a25dc91a148245",
+  "mask_path": "assets/severe-daily/display-mask.json",
+  "mask_commit": "bec70eccfefac7dee45636967d7a7a8c07ae6e5e",
+  "mask_sha256": "5cb69927c702109bb58c22ee579c7709699257d9c989a9228ed911958f56ca25",
+  "mask_note": "Scoring mask (main); the forecast's own commit may predate it",
+  "converted": false
+ },
+ "reports": [],
+ "spc_outlooks": [
+  {
+   "id": "spc-0600",
+   "path": "outlooks/day1otlk_20261211_1200_wind.nolyr.geojson",
+   "url": "https://www.spc.noaa.gov/products/outlook/archive/2026/day1otlk_20261211_1200_wind.nolyr.geojson",
+   "sha256": "4f58378e28dabffb107dc526a08051b7ec4bd685a4bcb531167c2f6596ce1ae2",
+   "issued_at": "2026-12-11T05:25:00+00:00",
+   "retrieved_at": "2026-12-22T03:42:57.919489Z"
+  }
+ ],
+ "metrics": {
+  "brier": 4.872984816389438e-06,
+  "n_points": 14940,
+  "events": 0,
+  "mean_forecast": 0.0015332145432691707,
+  "max_forecast": 0.01083633948516309,
+  "comparators": {
+   "spc-0600": 0.0004,
+   "spc-0600-outside0": 0.0,
+   "spc-1730": null
+  }
+ }
+}

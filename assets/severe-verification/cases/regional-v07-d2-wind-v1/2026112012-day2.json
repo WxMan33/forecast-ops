@@ -1,0 +1,147 @@
+{
+ "schema": "severe-verification-v1",
+ "run_id": "2026112012-day2",
+ "cohort": "regional-v07-d2-wind-v1",
+ "rules_version": "scorecard-rules-v1",
+ "kind": "issued",
+ "preliminary": true,
+ "valid_start": "2026-11-21T12:00:00+00:00",
+ "valid_end": "2026-11-22T12:00:00+00:00",
+ "init": "2026-11-20T12:00:00+00:00",
+ "published": "2026-11-20T15:34:42.501065+00:00",
+ "model": {
+  "version": "v0.7",
+  "sha256": "a83218fb409683f2dd8b1a92c335c379010a2f7299b7a8705fb36960e9ae1e7e"
+ },
+ "forecast_ref": {
+  "repo": "WxMan33/forecast-ops",
+  "repo_path": "assets/severe-daily/day2.json",
+  "commit": "1dcb4e8a1c9965d5da9e326a0af85bf9307b394c",
+  "sha256": "cb53328976f1b8a9551e75700e4fa6ef7c13b249dfa202eb6950eea4b5405b5b",
+  "hazard_key": "wind",
+  "grid_path": "assets/severe-daily/grid.json",
+  "grid_commit": "1dcb4e8a1c9965d5da9e326a0af85bf9307b394c",
+  "grid_sha256": "6088437e06a42f8794ad7e2c6fb3961d74e0f5fc1d39408315a25dc91a148245",
+  "mask_path": "assets/severe-daily/display-mask.json",
+  "mask_commit": "bec70eccfefac7dee45636967d7a7a8c07ae6e5e",
+  "mask_sha256": "5cb69927c702109bb58c22ee579c7709699257d9c989a9228ed911958f56ca25",
+  "mask_note": "Scoring mask (main); the forecast's own commit may predate it",
+  "converted": false
+ },
+ "reports": [
+  {
+   "hazard": "wind",
+   "time": "2026-11-21T23:19:00Z",
+   "lat": 26.48,
+   "lon": -80.15,
+   "magnitude": null,
+   "magnitude_unit": null,
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": false,
+   "why": "unknown speed: nearby points not scored (rules v1)",
+   "source_row": 3,
+   "location": "3 NE Boca Raton Equestr, Palm Beach FL"
+  },
+  {
+   "hazard": "wind",
+   "time": "2026-11-22T07:45:00Z",
+   "lat": 35.52,
+   "lon": -97.94,
+   "magnitude": null,
+   "magnitude_unit": null,
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": false,
+   "why": "unknown speed: nearby points not scored (rules v1)",
+   "source_row": 4,
+   "location": "1 SE El Reno, Canadian OK"
+  },
+  {
+   "hazard": "wind",
+   "time": "2026-11-22T08:00:00Z",
+   "lat": 35.53,
+   "lon": -97.74,
+   "magnitude": 58.0,
+   "magnitude_unit": "mph",
+   "magnitude_known": true,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "speed at least 50 kt",
+   "source_row": 5,
+   "location": "2 N Yukon, Canadian OK"
+  },
+  {
+   "hazard": "wind",
+   "time": "2026-11-22T08:00:00Z",
+   "lat": 35.59,
+   "lon": -97.73,
+   "magnitude": null,
+   "magnitude_unit": null,
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": false,
+   "why": "unknown speed: nearby points not scored (rules v1)",
+   "source_row": 6,
+   "location": "4 S Piedmont, Canadian OK"
+  },
+  {
+   "hazard": "wind",
+   "time": "2026-11-22T08:10:00Z",
+   "lat": 35.53,
+   "lon": -97.65,
+   "magnitude": 66.0,
+   "magnitude_unit": "mph",
+   "magnitude_known": true,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "speed at least 50 kt",
+   "source_row": 7,
+   "location": "2 N Bethany, Oklahoma OK"
+  },
+  {
+   "hazard": "wind",
+   "time": "2026-11-22T08:15:00Z",
+   "lat": 35.6,
+   "lon": -97.7,
+   "magnitude": 58.0,
+   "magnitude_unit": "mph",
+   "magnitude_known": true,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "speed at least 50 kt",
+   "source_row": 8,
+   "location": "4 SE Piedmont, Canadian OK"
+  }
+ ],
+ "spc_outlooks": [
+  {
+   "id": "spc-0700",
+   "path": "outlooks/day2otlk_20261120_0700_wind.nolyr.geojson",
+   "url": "https://www.spc.noaa.gov/products/outlook/archive/2026/day2otlk_20261120_0700_wind.nolyr.geojson",
+   "sha256": "ea34074ddafd75f63bd21156b30181a264efc669172d96f45aa1962a2679ab02",
+   "issued_at": "2026-11-20T06:58:00+00:00",
+   "retrieved_at": "2026-12-22T03:30:21.496225Z"
+  },
+  {
+   "id": "spc-1730",
+   "path": "outlooks/day2otlk_20261120_1730_wind.nolyr.geojson",
+   "url": "https://www.spc.noaa.gov/products/outlook/archive/2026/day2otlk_20261120_1730_wind.nolyr.geojson",
+   "sha256": "f655b301ba6e705a5fd7f7dee57637c75ee6698fefe96bdfc5e6055b40df17a0",
+   "issued_at": "2026-11-20T17:33:00+00:00",
+   "retrieved_at": "2026-12-22T03:30:21.776960Z"
+  }
+ ],
+ "metrics": {
+  "brier": 0.001736178339737149,
+  "n_points": 14935,
+  "events": 26,
+  "mean_forecast": 0.005215004429193853,
+  "max_forecast": 0.15879083717738762,
+  "comparators": {
+   "spc-0700": 0.002101091396049548,
+   "spc-0700-outside0": 0.0017572815533980584,
+   "spc-1730": 0.002101232005356545
+  }
+ }
+}

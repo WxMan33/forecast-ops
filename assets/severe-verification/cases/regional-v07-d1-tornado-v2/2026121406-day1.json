@@ -1,0 +1,83 @@
+{
+ "schema": "severe-verification-v1",
+ "run_id": "2026121406-day1",
+ "cohort": "regional-v07-d1-tornado-v2",
+ "rules_version": "scorecard-rules-v2",
+ "kind": "issued",
+ "preliminary": true,
+ "valid_start": "2026-12-14T12:00:00+00:00",
+ "valid_end": "2026-12-15T12:00:00+00:00",
+ "init": "2026-12-14T06:00:00+00:00",
+ "published": "2026-12-14T09:38:25.623270+00:00",
+ "model": {
+  "version": "v0.7",
+  "sha256": "a83218fb409683f2dd8b1a92c335c379010a2f7299b7a8705fb36960e9ae1e7e"
+ },
+ "forecast_ref": {
+  "repo": "WxMan33/forecast-ops",
+  "repo_path": "assets/severe-daily/day1.json",
+  "commit": "66b80eb9162dfccd37852cc09e6adfbecdeadada",
+  "sha256": "7b71eaf5dc3c1eb3d17080eacd192f380c79032a800c012f1f76596eb0f4280b",
+  "hazard_key": "tornado",
+  "grid_path": "assets/severe-daily/grid.json",
+  "grid_commit": "66b80eb9162dfccd37852cc09e6adfbecdeadada",
+  "grid_sha256": "6088437e06a42f8794ad7e2c6fb3961d74e0f5fc1d39408315a25dc91a148245",
+  "mask_path": "assets/severe-daily/display-mask.json",
+  "mask_commit": "bec70eccfefac7dee45636967d7a7a8c07ae6e5e",
+  "mask_sha256": "5cb69927c702109bb58c22ee579c7709699257d9c989a9228ed911958f56ca25",
+  "mask_note": "Scoring mask (main); the forecast's own commit may predate it",
+  "converted": false
+ },
+ "reports": [
+  {
+   "hazard": "tornado",
+   "time": "2026-12-14T16:40:00Z",
+   "lat": 29.16,
+   "lon": -81.0,
+   "magnitude": null,
+   "magnitude_unit": "EF",
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "tornado report",
+   "source_row": 2,
+   "location": "Port Orange, Volusia FL"
+  },
+  {
+   "hazard": "tornado",
+   "time": "2026-12-15T00:21:00Z",
+   "lat": 34.77,
+   "lon": -86.15,
+   "magnitude": null,
+   "magnitude_unit": "EF",
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "tornado report",
+   "source_row": 3,
+   "location": "3 SW Skyline, Jackson AL"
+  }
+ ],
+ "spc_outlooks": [
+  {
+   "id": "spc-0600",
+   "path": "outlooks/day1otlk_20261214_1200_torn.nolyr.geojson",
+   "url": "https://www.spc.noaa.gov/products/outlook/archive/2026/day1otlk_20261214_1200_torn.nolyr.geojson",
+   "sha256": "528eeccf3e7ea295b04186a7e8718ae635ae89d5c2843f5dd236e405a0bda5cf",
+   "issued_at": "2026-12-14T05:36:00+00:00",
+   "retrieved_at": "2026-12-22T03:43:00.103173Z"
+  }
+ ],
+ "metrics": {
+  "brier": 0.0016670364127252273,
+  "n_points": 14940,
+  "events": 24,
+  "mean_forecast": 0.0043466904266627505,
+  "max_forecast": 0.12250718091100737,
+  "comparators": {
+   "spc-0600": 0.001942168674698795,
+   "spc-0600-outside0": 0.0015681659973226236,
+   "spc-1730": null
+  }
+ }
+}

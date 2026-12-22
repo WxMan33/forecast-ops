@@ -1,0 +1,153 @@
+{
+ "schema": "severe-verification-v1",
+ "run_id": "2026121306-day1",
+ "cohort": "regional-v07-d1-wind-v1",
+ "rules_version": "scorecard-rules-v1",
+ "kind": "issued",
+ "preliminary": true,
+ "valid_start": "2026-12-13T12:00:00+00:00",
+ "valid_end": "2026-12-14T12:00:00+00:00",
+ "init": "2026-12-13T06:00:00+00:00",
+ "published": "2026-12-13T09:33:38.001863+00:00",
+ "model": {
+  "version": "v0.7",
+  "sha256": "a83218fb409683f2dd8b1a92c335c379010a2f7299b7a8705fb36960e9ae1e7e"
+ },
+ "forecast_ref": {
+  "repo": "WxMan33/forecast-ops",
+  "repo_path": "assets/severe-daily/day1.json",
+  "commit": "f1046955d28b1e469613b795acf168dff690d33b",
+  "sha256": "1222d755e9212675b460216f91fa1a081f4bfbae3b4d1532c3c85eac5b0c9923",
+  "hazard_key": "wind",
+  "grid_path": "assets/severe-daily/grid.json",
+  "grid_commit": "f1046955d28b1e469613b795acf168dff690d33b",
+  "grid_sha256": "6088437e06a42f8794ad7e2c6fb3961d74e0f5fc1d39408315a25dc91a148245",
+  "mask_path": "assets/severe-daily/display-mask.json",
+  "mask_commit": "bec70eccfefac7dee45636967d7a7a8c07ae6e5e",
+  "mask_sha256": "5cb69927c702109bb58c22ee579c7709699257d9c989a9228ed911958f56ca25",
+  "mask_note": "Scoring mask (main); the forecast's own commit may predate it",
+  "converted": false
+ },
+ "reports": [
+  {
+   "hazard": "wind",
+   "time": "2026-12-13T22:10:00Z",
+   "lat": 30.1,
+   "lon": -95.63,
+   "magnitude": null,
+   "magnitude_unit": null,
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": false,
+   "why": "unknown speed: nearby points not scored (rules v1)",
+   "source_row": 3,
+   "location": "1 W Tomball, Harris TX"
+  },
+  {
+   "hazard": "wind",
+   "time": "2026-12-13T22:45:00Z",
+   "lat": 30.48,
+   "lon": -95.49,
+   "magnitude": null,
+   "magnitude_unit": null,
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": false,
+   "why": "unknown speed: nearby points not scored (rules v1)",
+   "source_row": 4,
+   "location": "4 N Willis, Montgomery TX"
+  },
+  {
+   "hazard": "wind",
+   "time": "2026-12-14T09:58:00Z",
+   "lat": 29.68,
+   "lon": -83.19,
+   "magnitude": null,
+   "magnitude_unit": null,
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": false,
+   "why": "unknown speed: nearby points not scored (rules v1)",
+   "source_row": 5,
+   "location": "4 NW Shamrock, Dixie FL"
+  },
+  {
+   "hazard": "wind",
+   "time": "2026-12-14T11:00:00Z",
+   "lat": 28.84,
+   "lon": -82.34,
+   "magnitude": null,
+   "magnitude_unit": null,
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": false,
+   "why": "unknown speed: nearby points not scored (rules v1)",
+   "source_row": 6,
+   "location": "Inverness, Citrus FL"
+  },
+  {
+   "hazard": "wind",
+   "time": "2026-12-14T11:00:00Z",
+   "lat": 30.04,
+   "lon": -82.97,
+   "magnitude": null,
+   "magnitude_unit": null,
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": false,
+   "why": "unknown speed: nearby points not scored (rules v1)",
+   "source_row": 7,
+   "location": "2 W Obrien, Suwannee FL"
+  },
+  {
+   "hazard": "wind",
+   "time": "2026-12-14T11:08:00Z",
+   "lat": 29.8,
+   "lon": -82.96,
+   "magnitude": null,
+   "magnitude_unit": null,
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": false,
+   "why": "unknown speed: nearby points not scored (rules v1)",
+   "source_row": 8,
+   "location": "2 NW Guaranto Springs, Dixie FL"
+  },
+  {
+   "hazard": "wind",
+   "time": "2026-12-14T11:57:00Z",
+   "lat": 32.55,
+   "lon": -80.31,
+   "magnitude": null,
+   "magnitude_unit": null,
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": false,
+   "why": "unknown speed: nearby points not scored (rules v1)",
+   "source_row": 9,
+   "location": "2 W Edisto Island, Charleston SC"
+  }
+ ],
+ "spc_outlooks": [
+  {
+   "id": "spc-0600",
+   "path": "outlooks/day1otlk_20261213_1200_wind.nolyr.geojson",
+   "url": "https://www.spc.noaa.gov/products/outlook/archive/2026/day1otlk_20261213_1200_wind.nolyr.geojson",
+   "sha256": "8b8c7a468cd06ed97be6a74273ebebb93b1686c659a76ae40cbaebf23d70af76",
+   "issued_at": "2026-12-13T05:36:00+00:00",
+   "retrieved_at": "2026-12-22T03:42:59.246570Z"
+  }
+ ],
+ "metrics": {
+  "brier": 0.001089453929563148,
+  "n_points": 14874,
+  "events": 0,
+  "mean_forecast": 0.009518311348675722,
+  "max_forecast": 0.5829327995819065,
+  "comparators": {
+   "spc-0600": 0.0006374277262336964,
+   "spc-0600-outside0": 0.0002754807045851823,
+   "spc-1730": null
+  }
+ }
+}

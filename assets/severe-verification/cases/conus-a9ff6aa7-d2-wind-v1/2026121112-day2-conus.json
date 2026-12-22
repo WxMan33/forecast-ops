@@ -1,0 +1,62 @@
+{
+ "schema": "severe-verification-v1",
+ "run_id": "2026121112-day2-conus",
+ "cohort": "conus-a9ff6aa7-d2-wind-v1",
+ "rules_version": "scorecard-rules-v1",
+ "kind": "replay",
+ "preliminary": true,
+ "valid_start": "2026-12-12T12:00:00+00:00",
+ "valid_end": "2026-12-13T12:00:00+00:00",
+ "init": "2026-12-11T12:00:00+00:00",
+ "published": "2026-12-11T15:21:48.151806+00:00",
+ "model": {
+  "version": "CONUS candidate a9ff6aa7",
+  "sha256": "a9ff6aa76b946c92a16d2148e3cdb1fb8920e6dd904789058edfddbde0af8d7a"
+ },
+ "forecast_ref": {
+  "repo": "WxMan33/forecast-ops",
+  "repo_path": "assets/severe-conus/current-2026-12-11.json",
+  "commit": "5850d74cf89a1976364e9d9bae2a4c3a45215583",
+  "sha256": "17f7d62c89d1d681d19c3c71f6156ef1fc62d938189d487cf4545274cc7ad831",
+  "hazard_key": "wind",
+  "grid_path": "assets/severe-conus/grid.json",
+  "grid_commit": "5850d74cf89a1976364e9d9bae2a4c3a45215583",
+  "grid_sha256": "7b5a5c8e0be666329be30cf2c79968fae0d553fba9bd2b29b2c67ecad47e9673",
+  "mask_path": null,
+  "mask_commit": null,
+  "mask_sha256": null,
+  "mask_note": "Points with grid 'supported' false are outside coverage and not scored",
+  "converted": true
+ },
+ "reports": [],
+ "spc_outlooks": [
+  {
+   "id": "spc-0700",
+   "path": "outlooks/day2otlk_20261211_0700_wind.nolyr.geojson",
+   "url": "https://www.spc.noaa.gov/products/outlook/archive/2026/day2otlk_20261211_0700_wind.nolyr.geojson",
+   "sha256": "a13a2e90eeb49707973ded5d74ab84d037a2a30d73a96731ac1dfc2b94d35285",
+   "issued_at": "2026-12-11T06:25:00+00:00",
+   "retrieved_at": "2026-12-22T03:35:57.336869Z"
+  },
+  {
+   "id": "spc-1730",
+   "path": "outlooks/day2otlk_20261211_1730_wind.nolyr.geojson",
+   "url": "https://www.spc.noaa.gov/products/outlook/archive/2026/day2otlk_20261211_1730_wind.nolyr.geojson",
+   "sha256": "77e90c8081fb5baf875462d3134288ab019b704c2392cec2e12c615ca6208af4",
+   "issued_at": "2026-12-11T17:17:00+00:00",
+   "retrieved_at": "2026-12-22T03:35:57.472881Z"
+  }
+ ],
+ "metrics": {
+  "brier": 0.00024616960173729337,
+  "n_points": 38838,
+  "events": 0,
+  "mean_forecast": 0.0031233023070188987,
+  "max_forecast": 0.437731,
+  "comparators": {
+   "spc-0700": 0.0004302255522941449,
+   "spc-0700-outside0": 3.598280035017252e-05,
+   "spc-1730": 0.00042930634945156806
+  }
+ }
+}

@@ -1,0 +1,153 @@
+{
+ "schema": "severe-verification-v1",
+ "run_id": "2026111806-day1",
+ "cohort": "regional-v07-d1-wind-v2",
+ "rules_version": "scorecard-rules-v2",
+ "kind": "issued",
+ "preliminary": true,
+ "valid_start": "2026-11-18T12:00:00+00:00",
+ "valid_end": "2026-11-19T12:00:00+00:00",
+ "init": "2026-11-18T06:00:00+00:00",
+ "published": "2026-11-18T09:32:28.709451+00:00",
+ "model": {
+  "version": "v0.7",
+  "sha256": "a83218fb409683f2dd8b1a92c335c379010a2f7299b7a8705fb36960e9ae1e7e"
+ },
+ "forecast_ref": {
+  "repo": "WxMan33/forecast-ops",
+  "repo_path": "assets/severe-daily/day1.json",
+  "commit": "446b904294ba5112bdb455387ab23d7e5287b236",
+  "sha256": "8777db23c55a51f6d55bdc228ef1dd72d92bfaa33c1f22efc1f190ec96582594",
+  "hazard_key": "wind",
+  "grid_path": "assets/severe-daily/grid.json",
+  "grid_commit": "446b904294ba5112bdb455387ab23d7e5287b236",
+  "grid_sha256": "6088437e06a42f8794ad7e2c6fb3961d74e0f5fc1d39408315a25dc91a148245",
+  "mask_path": "assets/severe-daily/display-mask.json",
+  "mask_commit": "bec70eccfefac7dee45636967d7a7a8c07ae6e5e",
+  "mask_sha256": "5cb69927c702109bb58c22ee579c7709699257d9c989a9228ed911958f56ca25",
+  "mask_note": "Scoring mask (main); the forecast's own commit may predate it",
+  "converted": false
+ },
+ "reports": [
+  {
+   "hazard": "wind",
+   "time": "2026-11-18T12:00:00Z",
+   "lat": 24.58,
+   "lon": -81.72,
+   "magnitude": null,
+   "magnitude_unit": null,
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "unknown speed (damage or estimate): counts under rules v2; magnitude stays unknown",
+   "source_row": 3,
+   "location": "2 W Boca Chica, GMZ044 FL"
+  },
+  {
+   "hazard": "wind",
+   "time": "2026-11-18T12:30:00Z",
+   "lat": 24.65,
+   "lon": -81.48,
+   "magnitude": 61.0,
+   "magnitude_unit": "mph",
+   "magnitude_known": true,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "speed at least 50 kt",
+   "source_row": 4,
+   "location": "2 SE Cudjoe Key, FLC087 FL"
+  },
+  {
+   "hazard": "wind",
+   "time": "2026-11-19T08:00:00Z",
+   "lat": 35.07,
+   "lon": -120.59,
+   "magnitude": 62.0,
+   "magnitude_unit": "mph",
+   "magnitude_known": true,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "speed at least 50 kt",
+   "source_row": 5,
+   "location": "4 S Arroyo Grande, San Luis Obispo CA"
+  },
+  {
+   "hazard": "wind",
+   "time": "2026-11-19T08:10:00Z",
+   "lat": 34.99,
+   "lon": -119.54,
+   "magnitude": 61.0,
+   "magnitude_unit": "mph",
+   "magnitude_known": true,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "speed at least 50 kt",
+   "source_row": 6,
+   "location": "7 NE Cuyama, San Luis Obispo CA"
+  },
+  {
+   "hazard": "wind",
+   "time": "2026-11-19T08:30:00Z",
+   "lat": 35.14,
+   "lon": -120.36,
+   "magnitude": null,
+   "magnitude_unit": null,
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "unknown speed (damage or estimate): counts under rules v2; magnitude stays unknown",
+   "source_row": 7,
+   "location": "11 NE Nipomo, San Luis Obispo CA"
+  },
+  {
+   "hazard": "wind",
+   "time": "2026-11-19T10:26:00Z",
+   "lat": 34.5,
+   "lon": -120.23,
+   "magnitude": null,
+   "magnitude_unit": null,
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "unknown speed (damage or estimate): counts under rules v2; magnitude stays unknown",
+   "source_row": 8,
+   "location": "2 N Gaviota, Santa Barbara CA"
+  },
+  {
+   "hazard": "wind",
+   "time": "2026-11-19T11:02:00Z",
+   "lat": 34.42,
+   "lon": -119.57,
+   "magnitude": null,
+   "magnitude_unit": null,
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "unknown speed (damage or estimate): counts under rules v2; magnitude stays unknown",
+   "source_row": 9,
+   "location": "2 E Summerland, Santa Barbara CA"
+  }
+ ],
+ "spc_outlooks": [
+  {
+   "id": "spc-0600",
+   "path": "outlooks/day1otlk_20261118_1200_wind.nolyr.geojson",
+   "url": "https://www.spc.noaa.gov/products/outlook/archive/2026/day1otlk_20261118_1200_wind.nolyr.geojson",
+   "sha256": "f5f3759f92c5f071b8a8d74b9fb6ae2b2671c894af62bf91b8f996d69e2146a6",
+   "issued_at": "2026-11-18T05:45:00+00:00",
+   "retrieved_at": "2026-12-22T03:42:42.597995Z"
+  }
+ ],
+ "metrics": {
+  "brier": 4.199534737409632e-06,
+  "n_points": 14940,
+  "events": 0,
+  "mean_forecast": 0.0010929800076283252,
+  "max_forecast": 0.01901780988971273,
+  "comparators": {
+   "spc-0600": 0.0004,
+   "spc-0600-outside0": 0.0,
+   "spc-1730": null
+  }
+ }
+}

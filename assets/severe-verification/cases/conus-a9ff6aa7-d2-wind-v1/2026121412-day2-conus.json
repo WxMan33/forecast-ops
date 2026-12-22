@@ -1,0 +1,91 @@
+{
+ "schema": "severe-verification-v1",
+ "run_id": "2026121412-day2-conus",
+ "cohort": "conus-a9ff6aa7-d2-wind-v1",
+ "rules_version": "scorecard-rules-v1",
+ "kind": "replay",
+ "preliminary": true,
+ "valid_start": "2026-12-15T12:00:00+00:00",
+ "valid_end": "2026-12-16T12:00:00+00:00",
+ "init": "2026-12-14T12:00:00+00:00",
+ "published": "2026-12-14T15:23:43.184516+00:00",
+ "model": {
+  "version": "CONUS candidate a9ff6aa7",
+  "sha256": "a9ff6aa76b946c92a16d2148e3cdb1fb8920e6dd904789058edfddbde0af8d7a"
+ },
+ "forecast_ref": {
+  "repo": "WxMan33/forecast-ops",
+  "repo_path": "assets/severe-conus/current-2026-12-14.json",
+  "commit": "41698dfe5cd7994968f80e51c8e84186b2ba6b5f",
+  "sha256": "e6cdf0b364671eaccaae36128b4f4f762a2ac7df1964d6f405fafeb281193e41",
+  "hazard_key": "wind",
+  "grid_path": "assets/severe-conus/grid.json",
+  "grid_commit": "41698dfe5cd7994968f80e51c8e84186b2ba6b5f",
+  "grid_sha256": "7b5a5c8e0be666329be30cf2c79968fae0d553fba9bd2b29b2c67ecad47e9673",
+  "mask_path": null,
+  "mask_commit": null,
+  "mask_sha256": null,
+  "mask_note": "Points with grid 'supported' false are outside coverage and not scored",
+  "converted": true
+ },
+ "reports": [
+  {
+   "hazard": "wind",
+   "time": "2026-12-15T20:58:00Z",
+   "lat": 37.27,
+   "lon": -79.96,
+   "magnitude": null,
+   "magnitude_unit": null,
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": false,
+   "why": "unknown speed: nearby points not scored (rules v1)",
+   "source_row": 3,
+   "location": "Roanoke, City of Roanoke VA"
+  },
+  {
+   "hazard": "wind",
+   "time": "2026-12-15T21:19:00Z",
+   "lat": 37.59,
+   "lon": -79.51,
+   "magnitude": null,
+   "magnitude_unit": null,
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": false,
+   "why": "unknown speed: nearby points not scored (rules v1)",
+   "source_row": 4,
+   "location": "4 SE Natural Bridge, Rockbridge VA"
+  }
+ ],
+ "spc_outlooks": [
+  {
+   "id": "spc-0700",
+   "path": "outlooks/day2otlk_20261214_0700_wind.nolyr.geojson",
+   "url": "https://www.spc.noaa.gov/products/outlook/archive/2026/day2otlk_20261214_0700_wind.nolyr.geojson",
+   "sha256": "e7e05acd2843fc40a2283d63552eb487819c161b42cc818d85726ef9097f1a9b",
+   "issued_at": "2026-12-14T06:24:00+00:00",
+   "retrieved_at": "2026-12-22T03:35:59.264102Z"
+  },
+  {
+   "id": "spc-1730",
+   "path": "outlooks/day2otlk_20261214_1730_wind.nolyr.geojson",
+   "url": "https://www.spc.noaa.gov/products/outlook/archive/2026/day2otlk_20261214_1730_wind.nolyr.geojson",
+   "sha256": "67751fd1f411ce42819b990f9f5125f23cdeb9d46ca61595ad2c0a72d2b5a9f3",
+   "issued_at": "2026-12-14T17:30:00+00:00",
+   "retrieved_at": "2026-12-22T03:35:59.395417Z"
+  }
+ ],
+ "metrics": {
+  "brier": 8.7793547135574e-05,
+  "n_points": 38798,
+  "events": 0,
+  "mean_forecast": 0.002956819475230682,
+  "max_forecast": 0.155914,
+  "comparators": {
+   "spc-0700": 0.00041851126346718903,
+   "spc-0700-outside0": 2.203721841332028e-05,
+   "spc-1730": 0.00041851126346718903
+  }
+ }
+}
