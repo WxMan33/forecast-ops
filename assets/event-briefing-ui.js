@@ -257,6 +257,7 @@
     const by = new Map(); hrs.forEach((x) => { const a = at(x.ms); if (a) by.set(a.p.label, (by.get(a.p.label) || 0) + 1); });
     const total = hrs.length, ranked = [...by].sort((a, b) => b[1] - a[1]), planH = Math.round(unionMs(phases) / H); // the planning window's own hours (gaps between slots not counted)
     const from = Math.min(...it.windows.map((w) => w.from)), to = Math.max(...it.windows.map((w) => w.to));
+    if (!by.size) return { text: '', from, to }; // no counted hour falls inside a part of the schedule (e.g. one day of a multi-day event): the hours alone, no part named
     let text;
     if (by.size >= 3 || total >= planH * 0.7) text = 'Across the planning window';
     else if (by.size === 1) text = `During ${ranked[0][0].toLowerCase()}`;
