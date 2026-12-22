@@ -38,7 +38,10 @@ async function one(b, key, dev) {
       sum: (document.querySelector(".wo-sum") || {}).textContent || "", sumVis: vis(document.querySelector(".wo-sum")),
       sample: vis(document.querySelector(".wo-sample")) && /SAMPLE/.test(document.querySelector(".wo-sample").textContent),
       text: document.getElementById("txWork").textContent, feats: feats.map((f) => f.properties.s || f.properties.status),
-      hscroll: document.documentElement.scrollWidth - innerWidth
+      hscroll: document.documentElement.scrollWidth - innerWidth,
+      call: ["first", "site", "why", "gaps"].reduce((o, k) => { const el = document.querySelector(`[data-wo-${k}]`); o[k] = el ? { t: el.textContent.replace(/\s+/g, " ").trim(), vis: vis(el), bottom: el.getBoundingClientRect().bottom } : null; return o; }, {}),
+      emoji: [...(document.getElementById("txWork").textContent + " " + [...document.querySelectorAll(".wo-tabs, #txWork")].map((e) => e.textContent).join(" ")).matchAll(/[\p{Extended_Pictographic}\p{Emoji_Presentation}\uFE0F]/gu)].map((x) => x[0]),
+      vh: innerHeight
     };
   });
   let u = await ui();
@@ -50,6 +53,16 @@ async function one(b, key, dev) {
   ok(errs.length === 0, `${tag}: page errors ${errs.slice(0, 2).join(" | ")}`);
   ok(u.hscroll <= 0, `${tag}: sideways scroll ${u.hscroll}`);
   ok(u.feats.length === C.SITES.length, `${tag}: ${u.feats.length} site dots`);
+  ok(!u.emoji.length, `${tag}: no emoji in the Work outlook (${u.emoji.join(" ")})`);
+  /* the first screen: which day needs attention, which site comes first, and why, readable without scrolling */
+  const fc = exp.firstCall;
+  if (fc) {
+    ok(u.call.first && u.call.first.vis && u.call.first.t.includes(fc.day.long), `${tag}: first screen names the day (${u.call.first && u.call.first.t})`);
+    ok(u.call.site && u.call.site.vis && u.call.site.t.includes(fc.site ? fc.site.name : "all sites"), `${tag}: first screen names the site to start with (${u.call.site && u.call.site.t})`);
+    ok(u.call.why && u.call.why.vis && u.call.why.t.includes(fc.why), `${tag}: first screen says why (${u.call.why && u.call.why.t.slice(0, 90)})`);
+    ok(u.call.why && u.call.why.bottom <= u.vh, `${tag}: day, site and why sit within the first screen (bottom ${u.call.why && Math.round(u.call.why.bottom)} of ${u.vh})`);
+  } else ok(!u.call.first && !u.call.site, `${tag}: a quiet week names no day or site`);
+  ok(exp.gaps.length ? u.call.gaps && u.call.gaps.vis && exp.gaps.every((g) => u.call.gaps.t.includes(g.text)) : !u.call.gaps, `${tag}: rain gaps ${exp.gaps.length ? "listed" : "absent"} (${u.call.gaps ? u.call.gaps.t : "none"})`);
   if (dev === "phone") {
     const sheet = await p.evaluate(() => {
       const m = window.__threats.map, r = m.getContainer().getBoundingClientRect(), top = document.getElementById("txPanel").getBoundingClientRect().top;

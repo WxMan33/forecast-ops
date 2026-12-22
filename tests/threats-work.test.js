@@ -93,3 +93,23 @@ test("every result carries its notes (pavement not measured, flags come from the
   assert.match(n, /pavement/i);
   assert.match(n, /site list/i);
 });
+
+test("first call: the day that needs attention, the site that comes first, and why", () => {
+  const snow = run("snow").firstCall;
+  assert.strictEqual(snow.day.date, "2026-01-13"); assert.strictEqual(snow.status, "staff");
+  assert.ok(snow.site && snow.site.tags.some((t) => SENSITIVE.includes(t)), "a sensitive site, not a flat lot");
+  assert.match(snow.why, /below your plow trigger.*steep approach/);
+  const frz = run("freeze").firstCall;
+  assert.match(frz.why, /refreeze Tuesday night into Wednesday morning/);
+  // a day that is the same at every site names no single site
+  const rain = run("rain").firstCall;
+  assert.strictEqual(rain.day.date, "2026-04-14"); assert.strictEqual(rain.site, null); assert.strictEqual(rain.allSites, true);
+  assert.strictEqual(run("quiet").firstCall, null);
+});
+
+test("rain gaps: dry days next to rain, and a morning before afternoon rain (timing could shift); none in winter", () => {
+  const g = run("rain").gaps.map((x) => x.text);
+  assert.deepStrictEqual(g, ["Today dry, before tomorrow's rain", "Thu dry, before Fri's rain", "Fri morning, before rain timed for the afternoon (timing could shift)"]);
+  assert.ok(!g.some((t) => /Wed/.test(t)), "Wednesday's soft ground is not a gap");
+  for (const k of ["snow", "freeze", "quiet"]) assert.deepStrictEqual(run(k).gaps, []);
+});

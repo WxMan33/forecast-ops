@@ -52,7 +52,8 @@
     if (snowHi >= 0.1 && tags.length)
       return { status: "staff", kind: "light-snow-site", reason: "Light snow (" + fmtIn(d.snowIn) + ") is below your plow trigger, but this site has " + tagText + ": even a coating can make it slick" };
     if (refreeze(d, next)) {
-      const when = next && next.minF <= 32 ? "tonight into " + dayName(next.date, d.date).toLowerCase().replace("tomorrow", "tomorrow morning") : "tonight";
+      const wd = (iso) => new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
+      const when = next && next.minF <= 32 ? wd(d.date) + " night into " + wd(next.date) + " morning" : wd(d.date) + " night";
       return tags.length
         ? { status: "staff", kind: "refreeze-site", reason: "Wet surfaces may refreeze " + when + " (low " + (next ? next.minF : d.minF) + "°F air temperature); this site has " + tagText }
         : { status: "watch", kind: "refreeze", reason: "Wet surfaces may refreeze " + when + " (low " + (next ? next.minF : d.minF) + "°F air temperature)" };
@@ -90,11 +91,33 @@
     const first = [];
     for (const d of out) for (const p of d.sites) if (p.status === "staff" && !first.some((f) => f.site.id === p.site.id)) first.push({ site: p.site, day: d, reason: p.reason });
     const windows = out.filter((d) => d.status === "work").map((d) => d.name);
+    /* The first call for the top of the screen: which day needs attention, which site comes first on it, and why (the
+       site's own reason). The earliest crew-level day wins, then the earliest watch day. */
+    const callDay = out.find((d) => d.status === "staff") || out.find((d) => d.status === "watch") || null;
+    const same = callDay && callDay.sites.every((p) => p.status === callDay.sites[0].status && p.kind === callDay.sites[0].kind);
+    const firstCall = callDay ? { day: callDay, site: same ? null : callDay.sites[0].site, allSites: !!same, why: callDay.sites[0].reason, status: callDay.status } : null;
+    /* Rain gaps (warm season): runs of dry, workable days between or after rain days, and a dry morning before a rain day
+       whose rain is timed for the afternoon or evening (the timing can shift, and the line says so). */
+    const gaps = [];
+    if (out.some((d) => d.guidance.season === "warm")) {
+      const mid = (n) => (n === "Today" || n === "Tomorrow" ? n.toLowerCase() : n); // mid-sentence
+      const rainy = (d) => d && d.sites.some((p) => p.kind === "rain");
+      for (let i = 0; i < out.length; i++) {
+        if (out[i].status !== "work") continue;
+        let j = i; while (j + 1 < out.length && out[j + 1].status === "work") j++;
+        const before = rainy(out[i - 1]) ? out[i - 1] : null, after = rainy(out[j + 1]) ? out[j + 1] : null;
+        if (before || after) gaps.push({ kind: "dry", from: out[i].name, to: out[j].name, days: j - i + 1,
+          text: (i === j ? out[i].name : out[i].name + "–" + out[j].name) + " dry" + (before && after ? ", between " + mid(before.name) + "'s and " + mid(after.name) + "'s rain" : before ? ", after " + mid(before.name) + "'s rain" : ", before " + mid(after.name) + "'s rain") });
+        i = j;
+      }
+      for (const d of out) if (rainy(d) && /\b(afternoon|evening)\b/i.test(d.timing || "") && !/\bmorning\b/i.test(d.timing || ""))
+        gaps.push({ kind: "morning", from: d.name, to: d.name, days: 0, text: d.name + " morning, before rain timed for the " + (/afternoon/i.test(d.timing) ? "afternoon" : "evening") + " (timing could shift)" });
+    }
     const notes = [];
     if (days.some((d) => d.minF != null)) notes.push("Temperatures are air-temperature guidance, not pavement temperature. Pavement temperature at your sites is not measured here.");
     if (sites.some((s) => sensitiveTags(s).length)) notes.push("Steep, ramp and shaded flags come from your site list. We don't measure a site's grade or detect ice.");
     if (observed && observed.rain72hIn == null) notes.push("Recent rainfall at the sites was not observed (missing), so ground wetness on day 1 is unknown.");
-    return { days: out, top, watchFirst: first.slice(0, 3), windows, trend: trend ? { text: trend.text, confidence: "low", days: "Days 8–10" } : null, notes };
+    return { days: out, top, watchFirst: first.slice(0, 3), windows, firstCall, gaps, trend: trend ? { text: trend.text, confidence: "low", days: "Days 8–10" } : null, notes };
   }
 
   return { outlook, siteDay, confidence, RANK, LABEL, TAG_WORDS, fmtIn };

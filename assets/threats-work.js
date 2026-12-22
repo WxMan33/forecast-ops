@@ -39,8 +39,8 @@
     const opts = Object.entries(C.CASES).map(([k, v]) => `<option value="${k}"${k === st.key ? " selected" : ""}>${esc(v.title)}</option>`).join("");
     const staffDays = res.top.filter((d) => d.status === "staff"), watchDays = res.top.filter((d) => d.status === "watch");
     const headline = staffDays.length ? "Plan crews for " + staffDays.map((d) => d.name).join(" and ")
-      : watchDays.length ? (c.season === "warm" ? "Rain or soft ground on " : "Watch ") + watchDays.map((d) => d.name).join(", ") : "No disruption days for your triggers";
-    const first = res.watchFirst[0];
+      : watchDays.length ? (c.season === "warm" ? "Rain or soft ground: " : "Watch: ") + watchDays.map((d) => d.name).join(", ") : "No disruption days for your triggers";
+    const first = res.watchFirst[0], fc = res.firstCall;
     const sub = first ? "Watch first: " + first.site.name + " (" + first.site.note + "), " + first.day.name.toLowerCase().replace(/^(mon|tue|wed|thu|fri|sat|sun)/, (m) => m[0].toUpperCase() + m.slice(1))
       : res.windows.length ? "Work windows: " + res.windows.join(", ") : "Next 7 days look quiet for snow, ice and rain triggers.";
     sec.innerHTML = `
@@ -51,8 +51,11 @@
       </header>
       <div class="wo-sum" data-wo-summary>
         <p class="wo-big">${esc(headline)}</p>
-        <p class="wo-sub">${esc(sub)}</p>
-        ${res.windows.length && first ? `<p class="wo-sub">Work windows: ${esc(res.windows.join(", "))}</p>` : ""}
+        ${fc ? `<p class="wo-call" data-wo-first><span class="wo-k">Needs attention</span> ${esc(fc.day.long)}</p>
+        <p class="wo-call" data-wo-site><span class="wo-k">Start with</span> ${fc.site ? esc(fc.site.name) + " <span class=\"wo-dim\">(" + esc(fc.site.note) + ")</span>" : "all sites <span class=\"wo-dim\">(the same at every site)</span>"}</p>
+        <p class="wo-call" data-wo-why><span class="wo-k">Why</span> ${esc(fc.why)}</p>` : `<p class="wo-sub">${esc(sub)}</p>`}
+        ${res.gaps.length ? `<p class="wo-call" data-wo-gaps><span class="wo-k">Rain gaps</span> ${esc(res.gaps.map((g) => g.text).join("; "))}</p>` : ""}
+        ${res.windows.length && fc && !res.gaps.length ? `<p class="wo-sub">Work windows: ${esc(res.windows.join(", "))}</p>` : ""}
       </div>
       <ol class="wo-days" aria-label="Days: pick one to see each site">
         ${res.days.map((d) => `<li><button type="button" class="wo-day" data-wo-day="${d.date}" data-s="${d.status}" aria-pressed="${d.date === st.day}">
