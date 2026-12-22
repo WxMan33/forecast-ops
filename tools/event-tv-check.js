@@ -104,9 +104,20 @@ let base;
           const diff = a.panels.map((r) => { const x = Math.round(r.x), y = Math.round(r.y), w = Math.round(r.w), h = Math.round(r.h), pa = ga.getImageData(x, y, w, h).data, pb = gb.getImageData(x, y, w, h).data; let n = 0;
             for (let i = 0; i < pa.length; i += 4) if (pa[i] !== pb[i] || pa[i + 1] !== pb[i + 1] || pa[i + 2] !== pb[i + 2]) n++; return { k: r.k, n }; });
           return { sun: (d.sun || []).length, diff, header: drawn.filter((t) => /Sunrise|Sunset/.test(t)) }; });
-        png[layout] = { size: pngSize(f), name: dl.suggestedFilename(), msg: await p.textContent('#shareMsg'), ink, noLine, ...c };
+        /* missing hours: with every lightning hour missing (an event past the lightning guidance), the panel draws one
+           "No data" per run of missing hours, never one per bar that runs together; labels never overlap */
+        const noData = layout !== 'charts' ? null : await p.evaluate(() => { const d = window.__lastHourly, at = [], orig = CanvasRenderingContext2D.prototype.fillText;
+          const V = Object.assign({}, d.view, { rows: d.view.rows.map((r) => r.key !== 'lightning' ? r : Object.assign({}, r, { cells: r.cells.map(() => ({ state: 'missing', text: '' })) })) });
+          CanvasRenderingContext2D.prototype.fillText = function (t, x, y, ...a) { if (String(t) === 'No data') { const w = this.measureText(t).width, l = this.textAlign === 'center' ? x - w / 2 : this.textAlign === 'right' ? x - w : x; at.push([Math.round(l), Math.round(l + w), Math.round(y)]); } return orig.call(this, t, x, y, ...a); };
+          try { window.EventTvExport.draw(document.createElement('canvas'), Object.assign({}, d, { view: V })); } finally { CanvasRenderingContext2D.prototype.fillText = orig; }
+          const lt = at.filter((r) => r[0] > 960 && r[2] > 800); // the lightning panel's bar labels (bottom right), not its key
+          const overlap = at.some((r, i) => at.some((q, j) => j !== i && q[2] === r[2] && q[0] < r[1] && r[0] < q[1]));
+          return { hours: V.span.length, lightning: lt.length, overlap }; });
+        png[layout] = { size: pngSize(f), name: dl.suggestedFilename(), msg: await p.textContent('#shareMsg'), ink, noLine, noData, ...c };
       }
       check(png.charts.size.join('x') === '1920x1080' && png.charts.layout === 'charts' && png.charts.clipped.length === 0 && png.charts.minFont >= 20 && png.charts.sun === 0, `${dev}: charts PNG ${png.charts.size.join(' × ')} (${png.charts.name}); smallest text ${png.charts.minFont} px; no daylight line in the panels`);
+      const nd = png.charts.noData;
+      check(nd.lightning === 1 && !nd.overlap, `${dev}: every lightning hour missing (${nd.hours} hours): one "No data" label across the run (${nd.lightning} drawn), none overlapping`);
       const nl = png.charts.noLine;
       check(nl.sun >= 1 && nl.diff.every((x) => x.n === 0) && nl.header.some((t) => /Sunrise 7:51 AM/.test(t) && /Sunset 5:17 PM/.test(t)),
         `${dev}: the four chart panels draw no sunrise / sunset line (panels identical with and without the day's ${nl.sun} sunset: ${nl.diff.map((x) => `${x.k} ${x.n} px differ`).join(', ')}); the header still reads "${nl.header[0] || '—'}"`);
