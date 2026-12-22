@@ -28,6 +28,8 @@ async function open(q, { device = 'desktop', theme = 'light', mutate = null } = 
     const u = new URL(r.request().url());
     if (u.origin !== base) return r.fulfill({ status: 503, body: '' }).catch(() => {});
     if (mutate) { const m = await mutate(u.pathname); if (m) return r.fulfill(m).catch(() => {}); }
+    /* the published page reads the engine's feed; this check always runs on the local SYNTHETIC fixture */
+    if (u.pathname === '/severe-verify.html') return r.fulfill({ status: 200, contentType: 'text/html', body: fs.readFileSync(path.join(root, 'severe-verify.html'), 'utf8').replace(/(<meta name="severe-verify-feed" content=")[^"]*"/, '$1tests/fixtures/severe-verify/"') }).catch(() => {});
     return r.continue();
   });
   const p = await ctx.newPage(), errors = [];
@@ -78,8 +80,11 @@ const done = async (o, label) => { check(o.errors.length === 0, `${label}: no pa
     check(/Pending is never zero/.test(await text(o.p, '#svMoreBody')) && /a83218fb409683f2/.test(await text(o.p, '#svMoreBody')), 'methods and provenance one click away');
     check(rowsAll.some((r) => /Superseded/i.test(r) && /Replaced 9 minutes later/.test(r)), 'a superseded version is listed, never scored');
     check(/Climatology caveat/.test(await text(o.p, '#svNote')), 'climatology caveat when the event rule differs');
+    check(/depends on how areas outside SPC's lines are scored/.test(await text(o.p, '#svNote')) && !/SPC/.test(await text(o.p, '#svFinding')), 'an SPC result that flips with the outside-lines choice stays out of the headline');
+    check(/outside its lines as 0%/i.test(await text(o.p, '#svTiles')), 'both SPC variants are shown side by side');
     check(/Sensitivity: synthetic-rules-v1/i.test(await text(o.p, '#svMoreBody')), 'the sensitivity line is shown apart from the main scores');
     check(/recomputed on this page/.test(await text(o.p, '#svMoreBody')), 'intervals say where they came from');
+    check(!/\b((better|worse) than|beats?|ties|clearly different)\b/i.test(await text(o.p, '#svFinding') + await text(o.p, '#svTiles')), 'no skill or SPC verdict wording while it is on hold', (await text(o.p, '#svFinding') + ' // ' + await text(o.p, '#svTiles')).replace(/\s+/g, ' '));
     check(!(await overflow(o.p)), 'desktop: no sideways scroll');
     await shot(o.p, 'verify-desktop-light'); await done(o, 'answer');
   }
@@ -94,6 +99,9 @@ const done = async (o, label) => { check(o.errors.length === 0, `${label}: no pa
     check(/file checksum verified/.test(meta) && /20 hours before the window/.test(meta), 'issued-before-window lead and verified checksum shown');
     check(/Sun, Dec 6, 7 AM to Mon, Dec 7, 7 AM ET/.test(meta), 'valid window in Eastern time');
     check(/1 not counted as an event \(Below the 50 kt rule\)/.test(meta), 'a report below the rule is shown but not counted');
+    await o.p.click('.sv-reports summary');
+    const rt = await o.p.$$eval('.sv-reports tbody tr', (r) => r.map((x) => x.innerText));
+    check(rt.length === 18 && /No: outside the window/.test(rt[rt.length - 1]) && rt.some((r) => /No: Below the 50 kt rule/.test(r)) && rt.some((r) => /unknown/.test(r)), 'the report table lists every row with whether it counts', String(rt.length));
     await o.p.check('[data-spc="spc-0700"]'); await o.p.waitForTimeout(300);
     check(+(await data(o.p)).spc > 0, 'the SPC 2 AM outlook can be laid over the case map');
     await o.p.check('[data-spc="spc-1730"]'); await o.p.waitForTimeout(300);
@@ -113,6 +121,15 @@ const done = async (o, label) => { check(o.errors.length === 0, `${label}: no pa
     const d = await data(o.p);
     check(d && (d.bands || '0') === '0' && /doesn't match its recorded checksum/.test(d.note), 'a tampered saved file is refused, not drawn', JSON.stringify(d));
     await done(o, 'tampered');
+  }
+
+  {
+    const bad = async (p) => p.endsWith('.geojson') ? { status: 200, contentType: 'application/json', body: '{"type":"FeatureCollection","features":[]}' } : null;
+    const o = await open(`${W}&case=2026120512-day2`, { mutate: bad }); await loaded(o.p); await mapReady(o.p);
+    await o.p.check('[data-spc="spc-0700"]'); await o.p.waitForTimeout(500);
+    const d = await data(o.p);
+    check(d.spc === '0' && /doesn't match its recorded checksum/.test(d.note) && !(await o.p.isChecked('[data-spc="spc-0700"]')), 'a tampered SPC outlook file is refused, not drawn', JSON.stringify(d));
+    await done(o, 'tampered outlook');
   }
 
   /* ---- missing report file, small sample, replay ---- */

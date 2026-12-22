@@ -97,6 +97,10 @@ t("times read in Eastern time, and the fixture is labelled SYNTHETIC", () => {
 
 t("ws4 format: one cohort per region, sensitivity lines kept aside, superseded never scored", () => {
   assert.throws(() => V.normalize({ schema: "other", cohorts: [] }), /Unrecognized/);
+  const withDomain = V.normalize({ ...RAW, cohorts: RAW.cohorts.map((c) => ({ ...c, region: "regional-box" })) });
+  assert.strictEqual(withDomain.cohorts.filter((c) => c.base_id === "regional-v07-d2-wind-v2").length, 3, "a cohort's overall domain is not mistaken for a region");
+  assert.strictEqual(withDomain.cohorts[0].domain, "regional-box");
+  assert.strictEqual(V.normalize(I), I, "normalizing twice is harmless");
   const s = V.select(I, { day: 2, hazard: "wind", region: "se" });
   assert.strictEqual(s.cohort.id, "regional-v07-d2-wind-v2@se");
   const raw = RAW.cohorts.find((c) => c.id === "regional-v07-d2-wind-v2"), c0 = raw.cases.find((c) => c.status === "scored");
@@ -115,6 +119,28 @@ t("only our repository at a full commit (or a synthetic feed-relative file) can 
   assert.strictEqual(V.forecastUrl({ ...ref, commit: "main" }), null, "a branch name is not a fixed version");
   assert.strictEqual(V.forecastUrl({ ...ref, repo_path: "../../etc" }), null);
   assert.strictEqual(V.forecastUrl({ ...ref, local: "../x" }, { synthetic: true }).abs.startsWith("https://raw.githubusercontent.com/WxMan33/forecast-ops/"), true);
+});
+
+t("an SPC comparison that flips with the outside-lines choice stays out of the headline", () => {
+  const mk = (id, key, before = true) => ({ meta: { id, label: id, available_before_model: before }, verdict: { key, text: id + " " + key } });
+  assert.strictEqual(V.headlineComparator([mk("spc-0700", "better"), mk("spc-0700-outside0", "better")]).key, "better");
+  const split = V.headlineComparator([mk("spc-0700", "better"), mk("spc-0700-outside0", "worse")]);
+  assert.strictEqual(split.key, "split"); assert.match(split.text, /depends on how areas outside SPC's lines are scored/);
+  assert.strictEqual(V.headlineComparator([mk("spc-1730", "better", false)]), null, "a later outlook never headlines");
+  assert.strictEqual(V.finding({ day: 2, hazard: "wind", agg: V.aggregate([sc(1, { events: 1 })], []), counts: { first: "2026-12-01T12:00:00Z", last: "2026-12-01T12:00:00Z" }, leanV: { key: "early", text: "Too early to say." }, skillV: { key: "early" }, spcV: split }).includes("SPC"), false);
+});
+
+t("the Nov-Dec climatology comparator falls back to the season Brier term", () => {
+  const a = V.aggregate([sc(1, { brier_sum: 2, brier_clim_season_sum: 4 }), sc(2, { brier_sum: 2 })], ["climatology-nov-dec"]).comparators["climatology-nov-dec"];
+  assert.strictEqual(a.paired_dates, 1); assert.strictEqual(a.brier_comparator, 0.04);
+});
+
+t("comparator ids get plain ET labels; the base SPC fill comes from the engine's label", () => {
+  assert.strictEqual(V.plainLabel("spc-0700", "SPC Day 2 07Z outlook (outside contours = 0.02)"), "SPC's 2 AM ET Day 2 outlook, outside its lines as 2%");
+  assert.strictEqual(V.plainLabel("spc-0700-outside0", "SPC Day 2 07Z outlook (sensitivity: outside contours = 0)"), "SPC's 2 AM ET Day 2 outlook, outside its lines as 0%");
+  assert.strictEqual(V.plainLabel("spc-0600", "SPC Day 1 06Z outlook"), "SPC's 1 AM ET Day 1 outlook", "no fill stated, none invented");
+  assert.strictEqual(V.plainLabel("spc-1730", "x"), "SPC's 12:30 PM ET Day 2 outlook");
+  assert.strictEqual(V.plainLabel("something-new", "Engine label"), "Engine label");
 });
 
 console.log(`${n} passed`);

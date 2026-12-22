@@ -32,7 +32,7 @@
      Sensitivity cohorts (sensitivity_of) are kept aside, never mixed into a selection. */
   function normalize(ix) {
     if (!ix || ix.schema !== "severe-verification-v1" || !Array.isArray(ix.cohorts)) throw Error("Unrecognized verification data format.");
-    if (ix.cohorts.every((c) => typeof c.region === "string")) return ix;   // already one cohort per region
+    if (ix.cohorts.every((c) => c.base_id)) return ix;   // already one cohort per region
     const regionIds = [], cohorts = [], comps = new Map();
     for (const co of ix.cohorts) {
       for (const k of (co.comparators || [])) if (k && k.id && !comps.has(k.id)) comps.set(k.id, { id: k.id, label: k.label || k.id, available_before_model: !!k.available_before_model });
@@ -40,7 +40,7 @@
       for (const rg of regs) {
         if (!regionIds.includes(rg)) regionIds.push(rg);
         const ref = (co.regions && co.regions[rg]) || (rg === "all" ? co.metrics || null : null);
-        cohorts.push({ ...co, id: `${co.id}@${rg}`, base_id: co.id, region: rg, ref, refComparators: rg === "all" ? co.comparators || [] : (ref && ref.comparators) || [],
+        cohorts.push({ ...co, id: `${co.id}@${rg}`, base_id: co.id, domain: co.region || null, region: rg, ref, refComparators: rg === "all" ? co.comparators || [] : (ref && ref.comparators) || [],
           comparators: (co.comparators || []).map((k) => k.id),
           cases: (co.cases || []).map((c) => { const t = c.terms && c.terms[rg]; return { ...c, terms: t || null, comparators: (t && t.comparators) || {}, hit_any: c.hit_any }; }) });
       }
@@ -57,7 +57,7 @@
   function counts(cases) {
     const out = { issued: 0, scored: 0, pending: 0, unavailable: 0, superseded: 0, ineligible: 0, event_dates: 0 };
     for (const c of cases || []) {
-      out.issued += c.status === "unavailable" && c.never_issued ? 0 : 1;
+      out.issued += (c.status === "unavailable" && c.never_issued) || c.status === "superseded" ? 0 : 1;   // a replaced version is the same run
       if (c.status in STATUS) out[c.status] = (out[c.status] || 0) + 1;
       if (c.status === "scored" && c.terms && c.terms.events > 0) out.event_dates++;
     }
@@ -84,7 +84,7 @@
     for (const id of comparatorIds || []) {
       let n = 0, pts = 0, bm = 0, bc = 0;
       for (const c of S) {
-        const v = c.comparators && c.comparators[id];
+        const v = (c.comparators && c.comparators[id]) || (id === "climatology-nov-dec" && isNum(c.terms.brier_clim_season_sum) ? { brier_sum: c.terms.brier_clim_season_sum } : null);
         if (!v || !isNum(v.brier_sum)) continue;
         n++; pts += c.terms.n_points; bm += c.terms.brier_sum; bc += v.brier_sum;
       }
@@ -131,6 +131,32 @@
     if (ci && ci[1] < 0) return { key: "better", text: `Scored better than ${label} on the same ${c.paired_dates} days.` };
     if (ci && ci[0] > 0) return { key: "worse", text: `${label} scored better on the same ${c.paired_dates} days.` };
     return { key: "even", text: `Not clearly different from ${label} on the same ${c.paired_dates} days.` };
+  }
+
+  /* plain labels for the engine's comparator ids (times are EST, valid Nov-Feb); the base SPC variant's
+     outside-the-lines fill is read from the engine's own label so it is never guessed */
+  const SPC_PLAIN = { "spc-0600": "SPC's 1 AM ET Day 1 outlook", "spc-0700": "SPC's 2 AM ET Day 2 outlook", "spc-1730": "SPC's 12:30 PM ET Day 2 outlook" };
+  function plainLabel(id, label) {
+    const base = id.replace(/-outside0$/, "");
+    if (id === "climatology") return "climatology";
+    if (id === "climatology-nov-dec") return "Nov-Dec climatology (2022-23 only)";
+    if (!SPC_PLAIN[base]) return label || id;
+    if (id.endsWith("-outside0")) return `${SPC_PLAIN[base]}, outside its lines as 0%`;
+    const m = /outside contours\s*=\s*(0?\.\d+|\d+(?:\.\d+)?)/i.exec(label || "");
+    return m ? `${SPC_PLAIN[base]}, outside its lines as ${+(parseFloat(m[1]) * 100).toFixed(1)}%` : SPC_PLAIN[base];
+  }
+
+  /* SPC comparisons come in pairs: as issued, and with areas outside SPC's lines scored as 0% ("-outside0").
+     When the two disagree, the comparison depends on that choice and stays out of the headline. */
+  const SIBLING = "-outside0";
+  function pairOf(id, ids) { return id.endsWith(SIBLING) ? null : (ids || []).includes(id + SIBLING) ? id + SIBLING : null; }
+  function headlineComparator(list) {
+    const base = (list || []).find((x) => x.meta.available_before_model && /^spc-/.test(x.meta.id) && !x.meta.id.endsWith(SIBLING));
+    if (!base) return null;
+    const sib = list.find((x) => x.meta.id === base.meta.id + SIBLING);
+    if (!sib || sib.verdict.key === base.verdict.key) return base.verdict;
+    const name = base.meta.label.replace(/, outside its lines as .*$/, "");
+    return { key: "split", text: `The comparison with ${name} depends on how areas outside SPC's lines are scored (as 0% or as a small background chance), so it is not summarized here.` };
   }
 
   /* one plain-language sentence for the top of the page */
@@ -212,6 +238,6 @@
     if (!/^[0-9a-f]{40}$/.test(c || "") || !/^[\w./-]+$/.test(p || "") || p.includes("..")) return null;
     return { abs: `https://raw.githubusercontent.com/WxMan33/forecast-ops/${c}/${p}` };
   }
-  return { normalize, sensitivity, forecastUrl, REGION_LABEL, MIN_EVENT_DATES, LOW_SAMPLE_DATES, HAZARD, KIND, REPORTS, STATUS, scored, counts, aggregate, bootstrap, lean, skillVerdict, comparatorVerdict, finding,
+  return { plainLabel, pairOf, headlineComparator, SIBLING, normalize, sensitivity, forecastUrl, REGION_LABEL, MIN_EVENT_DATES, LOW_SAMPLE_DATES, HAZARD, KIND, REPORTS, STATUS, scored, counts, aggregate, bootstrap, lean, skillVerdict, comparatorVerdict, finding,
     commonDates, onDates, week, latestValidDay, reportSummary, inWindow, select, options, fmtDay, fmtWindow, fmtTime, leadHours, pct, num, signed, ci };
 });

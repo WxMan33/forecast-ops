@@ -38,9 +38,11 @@ def terms_for(hz, day, d, n, ev):
     mf = base * (4 if ev else 1) * R.uniform(.6, 1.8)
     bs = max(events * (1 - 2 * min(.6, mf * 6)) + n * mf ** 2 * 1.2, 1e-4)
     clim = max(events * (1 - 2 * base) + n * base ** 2, 1e-4)
-    comps = {k: ({"brier_sum": round(bs * f * R.uniform(.85, 1.15), 5)} if day == 2 else None) for k, f in (("spc-0700", 1.05), ("spc-1730", .9))}
+    spc = round(bs * (1.12 if hz == "wind" else 1.05) * R.uniform(.9, 1.1), 5)
+    if day == 2: comps = {"spc-0700": {"brier_sum": spc}, "spc-0700-outside0": {"brier_sum": round(spc * (.8 if hz == "wind" else 1.0), 5)}, "spc-1730": {"brier_sum": round(bs * .9 * R.uniform(.85, 1.15), 5)}}
+    else: comps = {"spc-0600": {"brier_sum": spc}, "spc-0600-outside0": {"brier_sum": round(spc * .97, 5)}}
     bins = [{"n": R.randint(1, n), "sum_forecast": round(mf * n / 7, 4), "events": events // 7} for _ in BINS] if n == len(grid) else []
-    return {"n_points": n, "sum_forecast": round(mf * n, 4), "events": events, "brier_sum": round(bs, 5), "brier_clim_sum": round(clim, 5), "comparators": comps, "bins": bins}
+    return {"n_points": n, "sum_forecast": round(mf * n, 4), "events": events, "brier_sum": round(bs, 5), "brier_clim_sum": round(clim, 5), "brier_clim_season_sum": round(clim * .93, 5), "comparators": comps, "bins": bins}
 
 def cohort(day, hz, rules="synthetic-rules-v2", sens=None):
     cid = f"regional-v07-d{day}-{hz}-{rules[-2:]}"
@@ -71,10 +73,12 @@ def cohort(day, hz, rules="synthetic-rules-v2", sens=None):
         cases.append(c); d += dt.timedelta(days=1)
     rel = [{"lower": lo, "upper": hi, "n_points": R.randint(200, 90000) if lo < .1 else R.randint(5, 400), "n_dates": R.randint(4, 30) if lo < .1 else R.randint(1, 4),
             "mean_forecast": round((lo + (hi or .7)) / 2, 4), "observed_rate": round((lo + (hi or .7)) / 2 * R.uniform(.4, 1.6), 4)} for lo, hi in BINS]
-    comps = [{"id": "climatology", "label": "climatology", "available_before_model": True}]
-    if day == 2: comps += [{"id": "spc-0700", "label": "SPC's 2 AM ET Day 2 outlook", "available_before_model": True}, {"id": "spc-1730", "label": "SPC's 12:30 PM ET Day 2 outlook", "available_before_model": False}]
+    comps = [{"id": "climatology", "label": "climatology", "available_before_model": True}, {"id": "climatology-nov-dec", "label": "Nov-Dec climatology", "available_before_model": True}]
+    if day == 2: comps += [{"id": "spc-0700", "label": "SPC's 2 AM ET Day 2 outlook", "available_before_model": True}, {"id": "spc-0700-outside0", "label": "SPC's 2 AM ET Day 2 outlook (outside its lines as 0%)", "available_before_model": True},
+                           {"id": "spc-1730", "label": "SPC's 12:30 PM ET Day 2 outlook", "available_before_model": False}]
+    else: comps += [{"id": "spc-0600", "label": "SPC's 1 AM ET Day 1 outlook", "available_before_model": True}, {"id": "spc-0600-outside0", "label": "SPC's 1 AM ET Day 1 outlook (outside its lines as 0%)", "available_before_model": True}]
     for k in comps: k.update(paired_dates=None, brier_model=None, brier_comparator=None, diff=None, diff_ci95=None, bss=None, bss_ci95=None)
-    return {"id": cid, "kind": "issued", "product_set": "regional-v07", "day": day, "hazard": hz, "rules_version": rules, "sensitivity_of": sens,
+    return {"id": cid, "kind": "issued", "kind_label": "Issued runs (prospective)", "product_set": "regional-v07", "day": day, "hazard": hz, "rules_version": rules, "sensitivity_of": sens,
             "model": {"version": "v0.7", "sha256": "a83218fb409683f2dd8b1a92c335c379010a2f7299b7a8705fb36960e9ae1e7e"},
             "reports": {"source": "spc-filtered-preliminary", "event_rule": RULES[rules][f"{hz}_event"] or RULES["synthetic-rules-v2"][f"{hz}_event"], "radius_mi": 25, "window": "12Z-12Z"},
             "climatology": {"value": .004, "source": "SYNTHETIC", "same_event_definition": hz != "wind", "note": "SYNTHETIC: training climatology used NCEI events" if hz == "wind" else ""},
@@ -117,8 +121,12 @@ for co in cohorts:
         else: reps, center, peak = [rpt("wind", "2026-12-13T21:20:00Z", 36.2, -91.4, None, False), rpt("wind", "2026-12-13T22:05:00Z", 37.0, -90.2, 52)], (-92, 36), .09
         hz = co["hazard"]; fname = f"cases/{co['id']}/{c['run_id']}.issued.json"
         fsha = write(fname, {"synthetic": True, "id": c["run_id"], "valid_start": c["valid_start"], "valid_end": c["valid_end"], "probabilities": {hz: field(center, peak, 3.2)}})
-        spc = [{"id": k, "url": f"https://www.spc.noaa.gov/products/outlook/archive/2026/day2otlk_SYNTHETIC_{k[-4:]}_wind.lyr.geojson", "sha256": sha(k.encode()), "issued_at": c["init"][:11] + ("07:00:00Z" if k == "spc-0700" else "17:30:00Z"),
-                "geojson": outlook(center, [(.05, 5.5), (.15, 3.2), (.30, 1.6)] if peak > .1 else [(.05, 2)])} for k in (["spc-0700", "spc-1730"] if co["day"] == 2 else [])]
+        spc = []
+        for k in (["spc-0700", "spc-1730"] if co["day"] == 2 else ["spc-0600"]):
+            path = f"outlooks/{c['run_id']}-{k}.geojson"
+            gsha = write(path, outlook(center, [(.05, 5.5), (.15, 3.2), (.30, 1.6)] if peak > .1 else [(.05, 2)]))
+            spc.append({"id": k, "url": f"https://www.spc.noaa.gov/products/outlook/archive/2026/SYNTHETIC_{k}.lyr.geojson", "path": path, "sha256": gsha,
+                        "issued_at": (c["init"][:11] if co["day"] == 2 else c["valid_start"][:11]) + {"spc-0700": "07:00:00Z", "spc-1730": "17:30:00Z", "spc-0600": "06:00:00Z"}[k]})
         write(c["detail"], {"synthetic": True, "run_id": c["run_id"], "cohort": co["id"], "rules_version": c["rules_version"], "valid_start": c["valid_start"], "valid_end": c["valid_end"], "init": c["init"], "published": c["published"],
                             "model": co["model"], "forecast_ref": {"repo_path": "assets/severe-daily/day2.json", "commit": "0" * 40, "sha256": fsha, "grid_path": "assets/severe-daily/grid.json", "grid_commit": "0" * 40, "grid_sha256": grid_sha,
                                                                    "mask_path": None, "mask_commit": None, "converted": False, "local": fname, "grid_local": "grid.json", "max_edge_km": 160},

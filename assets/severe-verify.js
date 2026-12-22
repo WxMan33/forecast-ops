@@ -24,6 +24,10 @@
   };
   const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k] || ""}</svg>`;
   const HZ_LABEL = { wind: "Wind", hail: "Hail", tornado: "Tornado" };
+  /* Verdict wording (better or worse than climatology or SPC) is on hold until the scoring rules are
+     reviewed (heads-up#76 7936722169). Numbers and intervals still show. */
+  const VERDICT_HOLD = true;
+  const HOLD_TEXT = "Verdict wording is on hold while the scoring rules are reviewed.";
 
   let index = null;
   const st = {
@@ -62,6 +66,7 @@
       const r = await getJSON(feedUrl("index.json")); index = V.normalize(await r.json());
     } catch (e) { return fail(`Couldn't load verification data (${e.message}).`); }
     if (index.synthetic) { const b = $("svSynthetic"); b.hidden = false; b.innerHTML = `<b>SYNTHETIC TEST DATA.</b> ${esc(index.synthetic_note || "Every number on this page is made up. Not real scores.")}`; }
+    else if (index.notice || index.preliminary) { const b = $("svSynthetic"); b.hidden = false; b.dataset.kind = "notice"; b.innerHTML = `<b>PRELIMINARY.</b> ${esc((index.notice || "Scored against preliminary storm reports, which can still change.").replace(/^Preliminary:\s*/i, ""))}`; }
     const opt = V.options(index, st.kind);
     if (!opt.kinds.includes(st.kind)) st.kind = opt.kinds[0] || "issued";
     fixSelection();
@@ -98,15 +103,16 @@
     const ratioCI = V.bootstrap(sel.cases, (a) => a.ratio);
     const bssCI = whole && Array.isArray(sel.cohort.ref.bss_ci95) ? sel.cohort.ref.bss_ci95 : V.bootstrap(sel.cases, (a) => a.bss);
     const comps = ids.map((id) => {
-      const meta = (index.comparators || []).find((c) => c.id === id) || { id, label: id };
+      const meta0 = (index.comparators || []).find((c) => c.id === id) || { id, label: id };
+      const meta = { ...meta0, label: V.plainLabel(id, meta0.label) };
       const c = agg.comparators[id], k = whole ? refC(id) : null;
       const ci = k && Array.isArray(k.diff_ci95) ? k.diff_ci95 : V.bootstrap(sel.cases.filter((x) => x.comparators && x.comparators[id]), (a) => a.comparators[id] && a.comparators[id].diff, { comparatorIds: [id] });
       return { meta, c, ci, verdict: V.comparatorVerdict(c, ci, meta.label) };
     });
     const leanV = V.lean(agg, ratioCI), skillV = V.skillVerdict(agg, bssCI);
-    const spc = comps.find((x) => x.meta.available_before_model) || null;
+    const spcV = V.headlineComparator(comps);
     const engineCI = !!(whole && Array.isArray(sel.cohort.ref.bss_ci95));
-    return { agg, n, ratioCI, bssCI, engineCI, comps, leanV, skillV, finding: V.finding({ day: st.day, hazard: st.hazard, agg, counts: n, leanV, skillV, spcV: spc && spc.verdict }) };
+    return { agg, n, ratioCI, bssCI, engineCI, comps, leanV, skillV, spcV, finding: V.finding({ day: st.day, hazard: st.hazard, agg, counts: n, leanV, skillV: VERDICT_HOLD ? null : skillV, spcV: VERDICT_HOLD ? null : spcV }) };
   }
 
   /* ---------- full page ---------- */
@@ -132,7 +138,7 @@
     const co = s.cohort; if (!co) { $("svChips").innerHTML = ""; return; }
     const rep = V.REPORTS[co.reports && co.reports.source] || { label: "Reports", note: "" };
     $("svChips").innerHTML = [
-      `<span class="sv-chip" data-k="${esc(co.kind)}" title="${esc(V.KIND[co.kind].note)}">${svg(co.kind)}${esc(V.KIND[co.kind].label)}</span>`,
+      `<span class="sv-chip" data-k="${esc(co.kind)}" title="${esc(V.KIND[co.kind].note)}">${svg(co.kind)}${esc(co.kind_label || V.KIND[co.kind].label)}</span>`,
       `<span class="sv-chip" title="${esc(rep.note)}">${svg("reports")}${esc(rep.label)}</span>`,
       `<span class="sv-chip" title="Model file sha256 ${esc((co.model && co.model.sha256) || "")}">${svg("flask")}Model ${esc((co.model && co.model.version) || "?")} · ${esc(((co.model && co.model.sha256) || "").slice(0, 8))}</span>`,
       index.synthetic ? `<span class="sv-chip" data-k="synthetic">Synthetic data</span>` : "",
@@ -144,7 +150,7 @@
   function renderAnswer() {
     const sel = current();
     if (!sel.cohort) { $("svFinding").textContent = "Nothing to show for this selection."; $("svTiles").innerHTML = ""; $("svNote").textContent = ""; return; }
-    const r = compute(sel), a = r.agg, n = r.n;
+    const r = compute(sel), a = r.agg, n = r.n, few = a.event_dates < V.MIN_EVENT_DATES;
     $("svFinding").textContent = r.finding;
     const span = n.first ? `${V.fmtDay(n.first)} to ${V.fmtDay(n.last)}` : "none yet";
     const tiles = [
@@ -154,18 +160,19 @@
       tile("Unavailable", String(n.unavailable + n.ineligible), [n.unavailable ? "not saved before its window" : "", n.ineligible ? `${n.ineligible} ineligible` : "", n.superseded ? `${n.superseded} superseded version${n.superseded === 1 ? "" : "s"} listed separately` : ""].filter(Boolean).join(" · ") + (n.unavailable + n.ineligible ? " · not scored" : n.superseded ? "" : "every run saved in time")),
       tile("Lean", r.leanV.key === "high" ? "Ran high" : r.leanV.key === "low" ? "Ran low" : r.leanV.key === "even" ? "No clear lean" : "Too early",
         `forecast ${V.pct(a.mean_forecast)} vs observed ${V.pct(a.observed_rate)} average${r.ratioCI ? ` · ratio ${V.num(a.ratio, 2)} (95%: ${V.ci(r.ratioCI, (x) => V.num(x, 2))})` : ""}`, r.leanV.key === "early" ? "warn" : ""),
-      tile("vs climatology", a.bss == null ? "—" : V.signed(a.bss, 3), `Brier skill score${r.bssCI ? ` · 95%: ${V.ci(r.bssCI, (x) => V.signed(x, 3))}` : ""} · ${esc(r.skillV.text)}`, r.skillV.key === "early" ? "warn" : ""),
-      ...r.comps.map((x) => tile(`vs ${x.meta.label}`, x.c && x.c.paired_dates ? V.signed(-x.c.diff * 1000, 2) : "—",
-        x.c && x.c.paired_dates ? `Brier difference ×1000 (positive: this guidance better) · ${x.c.paired_dates} paired days${x.ci ? ` · 95%: ${V.ci([-x.ci[1] * 1000, -x.ci[0] * 1000], (v) => V.signed(v, 2))}` : ""}${x.meta.available_before_model ? "" : " · issued after this guidance, so it had more information"}` : "no matching days",
+      tile("vs climatology", a.bss == null || few ? "—" : V.signed(a.bss, 3), `Brier skill score${r.bssCI && !few ? ` · 95%: ${V.ci(r.bssCI, (x) => V.signed(x, 3))}` : ""} · ${esc(VERDICT_HOLD && r.skillV.key !== "early" ? HOLD_TEXT : r.skillV.text)}`, r.skillV.key === "early" ? "warn" : ""),
+      ...r.comps.map((x) => tile(`vs ${x.meta.label}`, x.c && x.c.paired_dates && !few ? V.signed(-x.c.diff * 1000, 2) : "—",
+        x.c && x.c.paired_dates ? `Brier difference ×1000 (above 0: this guidance had the lower Brier score) · ${x.c.paired_dates} paired days${few ? " · too few storm days to compare" : x.ci ? ` · 95%: ${V.ci([-x.ci[1] * 1000, -x.ci[0] * 1000], (v) => V.signed(v, 2))}` : ""}${x.meta.available_before_model ? "" : " · issued after this guidance, so it had more information"}` : "no matching days",
         x.verdict.key === "early" ? "warn" : "")),
     ];
     $("svTiles").innerHTML = tiles.join("");
     const notes = [];
+    if (r.spcV && r.spcV.key === "split" && !few) notes.push(r.spcV.text);
     if (a.n_dates && a.n_dates < V.LOW_SAMPLE_DATES) notes.push(`Small sample: ${a.n_dates} scored days. Treat every number here as provisional.`);
     if (a.event_dates < V.MIN_EVENT_DATES && a.n_dates) notes.push(`Only ${a.event_dates} storm day${a.event_dates === 1 ? "" : "s"}: too few to judge lean or skill.`);
     if (sel.cohort.climatology && sel.cohort.climatology.same_event_definition === false) notes.push(`Climatology caveat: the reference rate does not use exactly the same event rule${sel.cohort.climatology.note ? ` (${sel.cohort.climatology.note})` : ""}, so skill against it is approximate.`);
     if (sel.cohort.kind === "replay") notes.push("Research replay: these cases were rerun after the fact. They are not forecasts anyone saw at the time.");
-    if (sel.cohort.reports && sel.cohort.reports.source === "spc-preliminary") notes.push("Scored against preliminary storm reports, which can still change. Scores will be redone when final NOAA data arrives.");
+    if (sel.cohort.reports && /preliminary/.test(sel.cohort.reports.source || "")) notes.push("Scored against preliminary storm reports, which can still change. Scores will be redone when final NOAA data arrives.");
     $("svNote").className = "sv-note" + (notes.length && (a.n_dates < V.LOW_SAMPLE_DATES || a.event_dates < V.MIN_EVENT_DATES) ? " warn" : "");
     $("svNote").textContent = notes.join(" ");
   }
@@ -329,8 +336,17 @@
       ${legendHtml()}
       <div class="sv-keys"><span><i class="dot filled"></i>Report, magnitude known</span><span><i class="dot"></i>Report, magnitude unknown</span>${notCounted.length ? '<span><i class="dot dim"></i>Report not counted by the rule</span>' : ""}<span>Shaded: chance of a report within 25 miles, as issued</span>
         ${(d.spc_outlooks || []).map((o) => `<label class="sv-check"><input type="checkbox" data-spc="${esc(o.id)}"> <span>SPC outlook issued ${esc(V.fmtTime(o.issued_at))} (dashed lines)</span></label>`).join("")}</div>
+      ${reportTable(d)}
       ${slot === "main" ? `<div class="sv-actions"><a class="btn sm" href="${esc(urlFor({ case: c.run_id, view: "brief", common: false }))}">OPEN SHAREABLE BRIEF</a><button type="button" class="btn ghost sm" data-copy="${esc(new URL(urlFor({ case: c.run_id, view: "brief", common: false }), location.href).href)}">COPY BRIEF LINK</button></div>` : ""}`;
     return { html, d, rs, after: () => { bindCopy(); drawMap(slot, issued, grid, d, why).then(() => bindSpc(slot, d)); } };
+  }
+  /* every report row for the case: in-window first, then the ones outside it */
+  function reportTable(d) {
+    const R = (d.reports || []).map((r) => ({ ...r, inw: r.in_window !== false && V.inWindow(r.time, d.valid_start, d.valid_end) })).sort((x, y) => (y.inw - x.inw) || x.time.localeCompare(y.time));
+    if (!R.length) return "";
+    const mag = (r) => (r.magnitude_known && r.magnitude != null ? `${r.magnitude}${r.magnitude_unit ? ` ${esc(r.magnitude_unit)}` : r.hazard === "hail" ? " in" : r.hazard === "wind" ? " kt" : ""}` : "unknown");
+    return `<details class="sv-more sv-reports"><summary>Reports for this case (${R.length})</summary><div class="sv-tablewrap"><table class="sv-table"><thead><tr><th scope="col">Time (ET)</th><th scope="col">Where</th><th scope="col">Magnitude</th><th scope="col">Counts?</th></tr></thead><tbody>${R.map((r) =>
+      `<tr><td>${esc(V.fmtTime(r.time))}</td><td>${esc(r.location || `${r.lat.toFixed(2)}, ${r.lon.toFixed(2)}`)}</td><td>${mag(r)}</td><td>${!r.inw ? "No: outside the window" : r.counts_as_event === false ? `No${r.why ? `: ${esc(r.why)}` : ""}` : "Yes"}</td></tr>`).join("")}</tbody></table></div></details>`;
   }
   function legendHtml() {
     if (!C) return "";
@@ -384,9 +400,12 @@
     map.addSource("spc", { type: "geojson", data: empty() });
     map.addLayer({ id: "spc", type: "line", source: "spc", paint: { "line-color": P.mark, "line-width": 1.4, "line-dasharray": [3, 2] } }, "reports");
     map.addLayer({ id: "spc-label", type: "symbol", source: "spc", layout: { "symbol-placement": "line", "text-field": ["concat", ["to-string", ["get", "DN"]], "%"], "text-size": 11, "text-font": ["Open Sans Semibold"] }, paint: { "text-color": P.mark, "text-halo-color": P.halo, "text-halo-width": 1.4 } }, "reports");
-    const pts = [...reports.map((r) => [r.lon, r.lat])];
-    for (const f of bands.features) for (const poly of f.geometry.coordinates) for (const ring of poly) for (const p of ring) if (f.properties.threshold >= 0.02) pts.push(p);
-    if (pts.length) { const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]); map.fitBounds([[Math.min(...xs) - 1, Math.min(...ys) - 1], [Math.max(...xs) + 1, Math.max(...ys) + 1]], { padding: 24, maxZoom: 6.5, duration: 0 }); }
+    /* fit to the reports and the 2%+ bands; a loop, since a real grid gives far too many vertices to spread */
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    const add = (x, y) => { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; };
+    for (const r of reports) add(r.lon, r.lat);
+    for (const f of bands.features) if (f.properties.threshold >= 0.02) for (const poly of f.geometry.coordinates) for (const ring of poly) for (const p of ring) add(p[0], p[1]);
+    if (x0 <= x1) map.fitBounds([[x0 - 1, y0 - 1], [x1 + 1, y1 + 1]], { padding: 24, maxZoom: 6.5, duration: 0 });
     else map.fitBounds([[-100, 30], [-75, 45]], { padding: 16, duration: 0 });
     el.dataset.ready = "true"; el.dataset.bands = String(bands.features.filter((f) => f.geometry.coordinates.length).length); el.dataset.reports = String(reports.length);
     if (why) note(why); else if (!reports.length) note("No eligible reports in this window.");
@@ -395,11 +414,22 @@
   function bindSpc(slot, d) {
     const map = maps[slot]; if (!map) return;
     const boxes = [...document.querySelectorAll(`#svMap-${slot} ~ .sv-keys [data-spc]`)];
-    const update = () => {
-      const on = boxes.filter((b) => b.checked).map((b) => b.dataset.spc);
-      const feats = (d.spc_outlooks || []).filter((o) => on.includes(o.id)).flatMap((o) => ((o.geojson && o.geojson.features) || []).map((f) => ({ ...f, properties: { ...f.properties, src: o.id } })));
+    const cache = {};
+    const geo = async (o) => {
+      if (o.geojson) return o.geojson;
+      if (cache[o.id]) return cache[o.id];
+      if (!/^[\w./-]+$/.test(o.path || "") || o.path.includes("..")) throw Error("no usable outlook file");
+      const f = await verified(feedUrl(o.path), o.sha256);
+      if (f.check === "mismatch") throw Error("the outlook file doesn't match its recorded checksum");
+      return (cache[o.id] = f.json);
+    };
+    const update = async () => {
+      const on = boxes.filter((b) => b.checked).map((b) => b.dataset.spc), el = $(`svMap-${slot}`);
+      let feats = [];
+      try { for (const o of (d.spc_outlooks || []).filter((x) => on.includes(x.id))) feats = feats.concat(((await geo(o)).features || []).map((f) => ({ ...f, properties: { ...f.properties, src: o.id } }))); el.dataset.spcError = ""; }
+      catch (e) { el.dataset.spcError = e.message; for (const b of boxes) b.checked = false; feats = []; const n = el.querySelector(".sv-mapstate") || el.appendChild(Object.assign(document.createElement("div"), { className: "sv-mapstate" })); n.setAttribute("role", "status"); n.textContent = `SPC outlook not shown: ${e.message}.`; }
       if (map.getSource("spc")) map.getSource("spc").setData({ type: "FeatureCollection", features: feats });
-      $(`svMap-${slot}`).dataset.spc = String(feats.length);
+      el.dataset.spc = String(feats.length);
     };
     for (const b of boxes) b.onchange = () => { for (const x of boxes) if (x !== b && b.checked) x.checked = false; update(); };
   }
