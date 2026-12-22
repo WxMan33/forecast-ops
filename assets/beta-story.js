@@ -316,6 +316,25 @@
         { id: "s3", name: "Reception", start: at("17:00"), end: at("22:00") }] };
   }
 
+  /* festival sample (?sample=festival): a two-day festival at a public park, built from existing slots only. Load-in the
+     day before, Gates and Show on each public day (day 1 runs past midnight), next-morning teardown; the overnight gaps
+     are unscheduled and left out of totals. Day 1 is the coming Saturday when that is 2-4 days ahead, otherwise three days
+     out, so teardown always falls inside the 7-day guidance. */
+  const FESTIVAL_VENUE = { name: "Washington Park, Cincinnati, OH", lat: 39.1091, lon: -84.5175 };
+  const FESTIVAL_LIMITS = { wind: 20, light: 10, rain: 0.3, heat: 90, chill: 20 };
+  function festivalSample(C, now = Date.now(), tz = "America/New_York", venue = null) {
+    const add = (d, n) => new Date(Date.parse(d + "T12:00Z") + n * 86400e3).toISOString().slice(0, 10);
+    const today = C.time.toLocal(now, tz).slice(0, 10), dow = new Date(today + "T12:00Z").getUTCDay(), toSat = (6 - dow + 7) % 7;
+    const d1 = add(today, toSat >= 2 && toSat <= 4 ? toSat : 3), d0 = add(d1, -1), d2 = add(d1, 1), d3 = add(d1, 2), v = venue || FESTIVAL_VENUE;
+    return { id: "sample", sample: true, sampleKind: "festival", picked: true, name: "Riverside Music Festival (sample)", loc: { name: v.name, lat: +v.lat, lon: +v.lon }, tz,
+      kind: "festival", gust: 25, limits: { ...FESTIVAL_LIMITS }, times: { start: `${d0}T08:00`, end: `${d3}T14:00` },
+      slots: [{ id: "s1", name: "Load-in", start: `${d0}T08:00`, end: `${d0}T18:00` },
+        { id: "s2", name: "Gates", start: `${d1}T11:00`, end: `${d1}T12:00` }, { id: "s3", name: "Show", start: `${d1}T12:00`, end: `${d2}T01:00`, main: true },
+        { id: "s4", name: "Gates", start: `${d2}T11:00`, end: `${d2}T12:00` }, { id: "s5", name: "Show", start: `${d2}T12:00`, end: `${d2}T22:00` },
+        { id: "s6", name: "Teardown", start: `${d3}T08:00`, end: `${d3}T14:00` }] };
+  }
+  const SAMPLES = { wedding: { make: weddingSample, venue: WEDDING_VENUE }, festival: { make: festivalSample, venue: FESTIVAL_VENUE } };
+
   function pickSample(ctx, C, tz, offsets = [1, 2, 3], venue = null) {
     const cands = offsets.map((o) => { const ev = sampleEvent(C, ctx.now, tz, o, venue), b = eventBrief(ctx, ev); return { ev, score: b.top ? b.top.level * 10 + b.concerns.length : 0, full: b.coverage === "full" }; }).filter((c) => c.full);
     if (!cands.length) return sampleEvent(C, ctx.now, tz, 1, venue);
@@ -429,7 +448,7 @@
   const icsText = (t) => String(t).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
   const hash = (t) => [...String(t)].reduce((h, c) => ((h << 5) - h + c.charCodeAt(0)) | 0, 0);
 
-  const api = { opCheck, nextModelUpdate, OP_LEAD, partWord, partPhrase, precipTimingIn, lightningWord, LIGHTNING_WORD, market, eventToParam, eventFromParam, CINCY_DMA, HRRR_BOX, signals, decision, formatPrecipPercent, precipShowsNone, pickSample, phaseRow, HAZARDS, LEVEL_WORD, LEVEL_TIER, AGREE_WORD, context, windowRow, hourly, precipTiming, disagreement, guidanceAge, nextUpdates, hazardTiming, certainty, eventBrief, planChanges, checkAgain, sampleEvent, SAMPLE_VENUE, weddingSample, WEDDING_VENUE, readiness, reminder, listWords };
+  const api = { opCheck, nextModelUpdate, OP_LEAD, partWord, partPhrase, precipTimingIn, lightningWord, LIGHTNING_WORD, market, eventToParam, eventFromParam, CINCY_DMA, HRRR_BOX, signals, decision, formatPrecipPercent, precipShowsNone, pickSample, phaseRow, HAZARDS, LEVEL_WORD, LEVEL_TIER, AGREE_WORD, context, windowRow, hourly, precipTiming, disagreement, guidanceAge, nextUpdates, hazardTiming, certainty, eventBrief, planChanges, checkAgain, sampleEvent, SAMPLE_VENUE, weddingSample, WEDDING_VENUE, festivalSample, FESTIVAL_VENUE, SAMPLES, readiness, reminder, listWords };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.BetaStory = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
