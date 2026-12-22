@@ -55,3 +55,6 @@ html[data-work="on"] #txSheetBtn { grid-column: 2; }
   html[data-work] .tx-handle .wo-tabs { padding: 0; min-width: 0; }
   html[data-work] .tx-handle .wo-tab { padding: 6px 6px; font-size: 12.5px; }
 }
+/* the first screen: which day, which site first, why (and rain gaps in the warm season) */
+.wo-call { margin: 4px 0 0; font-size: 13.5px; line-height: 1.35; color: var(--text); }
+.wo-k { display: inline-block; min-width: 7.2em; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
