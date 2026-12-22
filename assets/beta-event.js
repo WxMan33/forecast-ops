@@ -703,7 +703,8 @@
     const when = (ms) => (fin(ms) ? `${new Date(ms).toLocaleString("en-US", { timeZone: ev.tz, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} ${fmt.zone(ms, ev.tz)}` : "Unavailable");
     const now = Date.now(), l = C.time.toLocal(now, ev.tz); // file name: the export time, venue-local
     try {
-      const data = { title: $("evName").textContent, venue: $("evVenue").textContent, when: $("evWhen").textContent, takeaway: $("decision").textContent,
+      /* a multi-day event's day view names which day of the set the image shows ("Day 2 of 4 · Sat, Dec 26 …") */
+      const data = { title: $("evName").textContent, venue: $("evVenue").textContent, when: (ev.day ? `Day ${ev.day.index + 1} of ${ev.day.count} · ` : "") + $("evWhen").textContent, takeaway: $("decision").textContent,
         daylight: lastView && lastView.daylight && lastView.daylight.note ? lastView.daylight.note : "",
         daylightLine: lastView && lastView.daylight && window.EventDaylight ? window.EventDaylight.lineText(lastView.daylight) : "",
         updated: when(updatedMs), zone: fmt.zone(lastHourly.V.span[0], ev.tz), view: lastHourly.V, nwsTypes: lastHourly.nwsTypes, gustLimit: ev.gust || 25, sun: lastHourly.sun || [],
