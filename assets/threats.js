@@ -1264,7 +1264,7 @@
     const bad = Object.keys(data.state).filter((k) => data.state[k] && ["stale", "unavailable"].includes(data.state[k].kind) && SRC_NAME[k]);
     const names = bad.map((k) => SRC_NAME[k].replace(/\s*\(.*\)$/, "")), say = names.length > 2 ? names.slice(0, 2).join(", ") + " +" + (names.length - 2) + " more" : names.join(" and ");
     const when = isLive() ? (data.sources.alerts && data.sources.alerts.lastOk ? "Updated " + t(data.sources.alerts.lastOk) : data.loading ? "Loading official feeds…" : "Updated " + t(data.clock)) : isArchive() ? "Archived sample, replayed" : "Demo data (fictional)";
-    sum.innerHTML = (bad.length ? `<span class="tx-st-bad">⚠ ${esc(say)} not responding</span>` : "") + `<span class="tx-st-when">${esc(when)}</span>`;
+    sum.innerHTML = (bad.length ? `<span class="tx-st-bad"><span aria-hidden="true">\u26A0\uFE0E</span> ${esc(say)} not responding</span>` : "") + `<span class="tx-st-when">${esc(when)}</span>`;
     $("txStatus").classList.toggle("bad", !!bad.length); sum.title = bad.length ? names.join(", ") + " not responding" : when;
     $("txStatusSrc").innerHTML = (isLive() ? `<p class="lg-note">Branch preview of official NWS and SPC feeds. Not for operational decisions.</p>` : "") + sources();
   }

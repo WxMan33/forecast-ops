@@ -83,9 +83,9 @@ const read = (f) => f.evaluate(() => {
       marks: [...d.querySelectorAll(".px-olrow-i")].map((m) => ({ ch: m.textContent, label: m.getAttribute("aria-label"), role: m.getAttribute("role"), key: (m.closest("[data-ol-key]") || {}).dataset ? m.closest("[data-ol-key]").dataset.olKey : null })),
       more: more ? { open: more.open, text: txt(more) } : null, badge: txt(d.querySelector(".px-ollv")), now: txt(d.querySelector("[data-ol-now]")), alert: d.classList.contains("px-olday-alert"), all: txt(d), lowContrast: low };
   });
-  /* Brad (heads-up#76): no emoji anywhere in the 7-day outlook (headline, alert list, every card including the closed "More"),
-     except the one alert marker U+26A0 U+FE0E. Covers pictographs, emoji modifiers, keycaps and flags. */
-  const panel = [".px-olhead", ".px-olalert", ".px-oldays"].flatMap((q) => [...document.querySelectorAll(q)]);
+  /* Brad (heads-up#76): no emoji anywhere in the 7-day outlook (headline, alert list, every card including the closed "More")
+     or the rest of the side panel (status line, notices, Sources), except the one alert marker U+26A0 U+FE0E. Covers pictographs, emoji modifiers, keycaps and flags. */
+  const panel = [".px-olhead", ".px-olalert", ".px-oldays", "#txPanel"].flatMap((q) => [...document.querySelectorAll(q)]); // #txPanel: the whole side panel (status line, notices, Sources, everything below the cards)
   const EMO = /[\p{Extended_Pictographic}\p{Emoji_Presentation}\p{Emoji_Modifier}\p{Regional_Indicator}\u20E3\uFE0F]/gu;
   const scanOK = ["🌧", "⛈", "❄", "☂", "💧", "⚡", "😷", "✨", "⚠\uFE0F", "⚠"].every((c) => (c.match(EMO) || []).length > 0); // the scan itself sees the old icons
   const emoji = []; for (const el of panel) { const all = el.textContent + " " + [...el.querySelectorAll("[aria-label],[title]")].map((e) => (e.getAttribute("aria-label") || "") + (e.getAttribute("title") || "")).join(" ");
@@ -116,7 +116,7 @@ const read = (f) => f.evaluate(() => {
     check(`${tag}: Friday says how the day goes from the NWS hourly forecast ('${fri.how}')`, /Rain likely/.test(fri.how) && /\d (AM|PM)/.test(fri.how) && /NWS/.test(fri.how), fri.how);
     check(`${tag}: Friday's other threats are separate rows with their sources (${JSON.stringify(fri.rows)})`, fri.rows.some((r) => /Thunderstorms possible/.test(r.t) && /SPC Day 2/.test(r.src)) && fri.rows.every((r) => r.src), fri.rows);
     check(`${tag}: the nearby Slight risk and the technical detail sit in Friday's closed "More" ('${fri.more && fri.more.text.slice(0, 160)}')`, fri.more && !fri.more.open && /Nearby: Slight risk \(2 of 5\)/.test(fri.more.text) && /peak precipitation chance/.test(fri.more.text) && !fri.rows.some((r) => /Nearby/.test(r.t)), fri.more);
-    check(`${tag}: no emoji in the 7-day outlook except the alert marker (${s.panelParts} parts scanned; found ${JSON.stringify(s.emoji)})`, s.scanOK && s.panelParts >= 2 && !s.emoji.length, s.emoji);
+    check(`${tag}: no emoji in the side panel or the 7-day outlook except the alert marker (${s.panelParts} parts scanned; found ${JSON.stringify(s.emoji)})`, s.scanOK && s.panelParts >= 2 && !s.emoji.length, s.emoji);
     const marks = s.days.flatMap((d) => d.marks);
     check(`${tag}: the only marker is one text-style ⚠ on NWS alert lines, labelled for screen readers (${JSON.stringify(marks)})`, marks.length >= 1 && marks.every((m) => m.ch === "\u26A0\uFE0E" && m.key === "alert" && m.role === "img" && m.label === "NWS alert") && thu.marks.length === 1, marks);
     check(`${tag}: no visible card text under 4.5:1 (${JSON.stringify(s.days.flatMap((d) => d.lowContrast)).slice(0, 200)})`, s.days.every((d) => !d.lowContrast.length), s.days.flatMap((d) => d.lowContrast));
