@@ -188,6 +188,7 @@ body.bx * { font-variant-numeric: tabular-nums; }
 .bx-keys dt { color: var(--muted); font-size: 13px; padding-top: 2px; }
 .bx-keys dd { margin: 0; font-weight: 600; }
 .bx-keys dd .bx-note { display: block; font-weight: 400; }
+.bx-keys > p { grid-column: 1 / -1; margin: 0; } /* a status note in place of the callouts (guidance not loaded, rate-limited): the full width, not the label column */
 .bx-sched { margin: 22px 0 6px; }
 .sch-top { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
 .sch-bar { position: relative; display: flex; height: 44px; border-radius: 8px; overflow: hidden; background: var(--bx-quiet); }

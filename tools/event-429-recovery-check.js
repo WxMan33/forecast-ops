@@ -133,6 +133,8 @@ const sentFor = (log, model, kind = 'model', venue = 'paycor', spec = null) => l
     steps: async ({ p, until, state, log, check }) => {
       await until(() => /slow to answer/.test(document.getElementById('decision').textContent), 15000);
       check(/limiting requests/.test(await p.locator('#keys').innerText()), 'the wait says the service is limiting requests, not a full reload in 20 s');
+      { const w = await p.evaluate(() => { const k = document.getElementById('keys'), n = k.querySelector(':scope > p'); return n ? [Math.round(n.getBoundingClientRect().width), Math.round(k.getBoundingClientRect().width)] : [0, 1]; });
+        check(w[0] >= 0.95 * w[1], `at 390 px the wait note uses the full width of the callouts, not the label column (${w[0]} of ${w[1]} px)`); }
       check(await until(() => !!document.body.dataset.loaded, 30000), 'the briefing appears once the first source answers its retry');
       const s1 = await state();
       check(s1.print && /\b4 of 10\b/.test(s1.cov), `Print is ready on the first recovered briefing (${s1.cov}, after ${s1.firstUsable} ms)`);
