@@ -8,8 +8,13 @@
      - radar and other fields: before PB.SLOTS.radar (above land and water, under roads, boundaries and labels)
      - warnings, watches, outlooks: before PB.SLOTS.hazards (above roads and boundaries, under place labels)
      - venue pins, rings, gauges, storm markers: no beforeId (on top of everything)
-   Route badges are one original rounded-label design, told apart by colour and an explicit prefix: "I-75" (blue),
-   "US 50" (white, dark outline), "SR 32" (grey). No highway-sign shapes (heads-up#76 7785613862).
+   Route markers are our own flat, muted drawings, one shape per network, each with its full ref (heads-up#76 7935408151,
+   7935448680): Interstates an original shield (clipped shoulders, a shallow point, one muted outline; not the official
+   red/white/blue artwork or its silhouette), US routes a capsule, state routes a small square-cornered label prefixed with
+   the state ("OH 126", "KY 9", "IN 46"). The state comes from the site's own state outlines, drawn about 4 km in from each
+   border so a road near the Ohio River is never given the wrong state; anywhere else it stays "SR". Official state marker
+   shapes wait until each is checked against the state DOT's own reference. Interstates show from badgeMinzoom, state routes
+   from zoom 9, spaced well apart.
    County lines are thin and fade in over regional zoom (5.5-7), under state lines, as in Live Venue (heads-up#76 7784930350).
    A page with its own county lines and County lines toggle passes PB.style({ counties: false }) so lines are never doubled
    and the toggle hides them all.
@@ -56,19 +61,32 @@
     }
   };
 
-  const shieldNets = ["us-interstate", "us-highway", "us-state"];
-  const COUNTY_LAYER = "pb-boundary-county";
+    const COUNTY_LAYER = "pb-boundary-county";
   const PARK_LAYER = "pb-park", PARK_MILES = 15; // park fill only when the visible map is this many miles across or closer
   /* the broad gray land-use fills (residential, commercial, industrial) follow the same local-scale rule as parks: at metro and
      regional scale they read as gray patches under radar and outlooks (heads-up#76 7935154611). Buildings and stadium
      footprints keep their own street-zoom minzooms. */
   const LANDUSE_LAYERS = ["pb-landuse-residential", "pb-landuse-industrial"], LOCAL_LAYERS = [PARK_LAYER, ...LANDUSE_LAYERS];
-  /* Route badges: the label carries its own prefix, so the kind of road reads without relying on colour. */
+  /* Route markers: the label carries its own prefix, so the kind of road reads without relying on colour or shape.
+     Flat, muted colours per theme; no gradients, shadows or gloss. */
   const BADGE = {
-    "us-interstate": { prefix: "I-", fill: "#1f4fa3", line: "#ffffff", text: "#ffffff" },
-    "us-highway": { prefix: "US ", fill: "#ffffff", line: "#1c2128", text: "#1c2128" },
-    "us-state": { prefix: "SR ", fill: "#e9ebee", line: "#6c7480", text: "#1c2128" }
+    light: {
+      "us-interstate": { prefix: "I-", fill: "#eef2f7", cap: "#8a9bb3", line: "#5a6a80", text: "#1f2d40" },
+      "us-highway": { prefix: "US ", fill: "#ffffff", line: "#68717c", text: "#1c2128" },
+      "us-state": { prefix: "SR ", fill: "#f1f2f4", line: "#8a929c", text: "#2f3640" }
+    },
+    dark: {
+      "us-interstate": { prefix: "I-", fill: "#232b35", cap: "#566780", line: "#8b9ab0", text: "#e4eaf2" },
+      "us-highway": { prefix: "US ", fill: "#1d2228", line: "#9aa3ae", text: "#e4e8ed" },
+      "us-state": { prefix: "SR ", fill: "#24282e", line: "#727a85", text: "#d5dbe2" }
+    }
   };
+  /* Interstate shield variant for the design review (heads-up#76 7873716313): "B" a muted cap (default), "A" outline only.
+     A preview page can show A with ?shield=A; nothing else reads it. */
+  const SHIELD_VARIANT = (() => { try { return /^[?&].*\bshield=A\b/.test(root.location ? root.location.search : "") ? "A" : "B"; } catch (e) { return "B"; } })();
+  /* Ohio, Kentucky and Indiana, about 4 km in from each border (the site's state outlines, assets/severe-research/states.json,
+     shrunk by 0.04 degrees and simplified): a state route wholly inside one is labelled with that state. */
+  const STATE_AREAS = {"IN":{"type":"MultiPolygon","coordinates":[[[[-87.977,37.875],[-87.952,37.822],[-88.001,37.832],[-88.014,37.855],[-87.977,37.875]]],[[[-87.998,37.933],[-87.974,37.963],[-87.968,38.026],[-87.936,38.044],[-87.921,38.099],[-87.886,38.142],[-87.931,38.21],[-87.918,38.23],[-87.823,38.25],[-87.78,38.329],[-87.747,38.346],[-87.698,38.421],[-87.693,38.451],[-87.619,38.489],[-87.613,38.56],[-87.587,38.617],[-87.519,38.647],[-87.455,38.739],[-87.461,38.794],[-87.507,38.864],[-87.474,38.966],[-87.536,39.013],[-87.537,39.073],[-87.594,39.126],[-87.598,39.15],[-87.535,39.209],[-87.564,39.272],[-87.561,39.297],[-87.506,39.317],[-87.491,39.348],[-87.485,41.636],[-87.462,41.634],[-87.435,41.605],[-87.334,41.584],[-87.218,41.584],[-87.108,41.608],[-86.815,41.721],[-84.846,41.72],[-84.843,40.303],[-84.861,39.128],[-84.918,39.094],[-84.936,39.05],[-84.88,38.974],[-84.911,38.928],[-84.893,38.874],[-84.861,38.857],[-84.871,38.835],[-84.99,38.818],[-85.164,38.734],[-85.204,38.738],[-85.257,38.777],[-85.417,38.777],[-85.474,38.743],[-85.492,38.708],[-85.465,38.558],[-85.524,38.503],[-85.634,38.469],[-85.705,38.331],[-85.745,38.311],[-85.798,38.328],[-85.858,38.305],[-85.885,38.245],[-85.946,38.175],[-85.945,38.091],[-85.967,38.043],[-86.054,38.024],[-86.086,38.048],[-86.164,38.05],[-86.228,38.082],[-86.244,38.167],[-86.329,38.231],[-86.377,38.234],[-86.411,38.211],[-86.411,38.16],[-86.454,38.16],[-86.499,38.121],[-86.501,38.085],[-86.552,38.064],[-86.566,37.964],[-86.625,37.942],[-86.682,37.955],[-86.717,37.94],[-86.773,38.023],[-86.865,38.027],[-86.925,37.98],[-87.023,37.958],[-87.073,37.924],[-87.106,37.827],[-87.139,37.874],[-87.207,37.887],[-87.366,37.974],[-87.457,37.981],[-87.507,37.953],[-87.552,38.001],[-87.599,38.013],[-87.633,37.999],[-87.662,37.938],[-87.817,37.92],[-87.853,37.957],[-87.907,37.965],[-87.975,37.91],[-87.998,37.933]]]]},"KY":{"type":"MultiPolygon","coordinates":[[[[-89.303,36.547],[-89.359,36.543],[-89.338,36.588],[-89.303,36.547]]],[[[-89.122,36.655],[-89.145,36.712],[-89.101,36.722],[-89.077,36.771],[-89.084,36.798],[-89.112,36.818],[-89.079,36.875],[-89.06,36.971],[-89.136,37.04],[-89.047,37.148],[-88.978,37.189],[-88.924,37.185],[-88.822,37.152],[-88.769,37.118],[-88.646,37.084],[-88.573,37.038],[-88.516,37.025],[-88.439,37.039],[-88.384,37.151],[-88.417,37.23],[-88.473,37.282],[-88.442,37.362],[-88.411,37.38],[-88.356,37.363],[-88.282,37.41],[-88.055,37.445],[-88.024,37.528],[-88.098,37.597],[-88.115,37.655],[-88.031,37.713],[-88.009,37.751],[-87.937,37.733],[-87.877,37.783],[-87.864,37.818],[-87.89,37.882],[-87.837,37.837],[-87.709,37.858],[-87.701,37.8],[-87.633,37.787],[-87.556,37.837],[-87.556,37.885],[-87.499,37.869],[-87.441,37.9],[-87.39,37.897],[-87.24,37.813],[-87.183,37.802],[-87.157,37.757],[-87.126,37.745],[-87.075,37.75],[-87.034,37.784],[-87.01,37.87],[-86.993,37.882],[-86.893,37.905],[-86.84,37.948],[-86.818,37.949],[-86.777,37.882],[-86.701,37.857],[-86.662,37.811],[-86.63,37.803],[-86.567,37.841],[-86.555,37.885],[-86.474,37.907],[-86.481,38.007],[-86.43,38.018],[-86.398,38.067],[-86.359,38.092],[-86.309,38.098],[-86.306,38.048],[-86.289,38.023],[-86.185,37.971],[-86.112,37.969],[-86.068,37.925],[-86.034,37.922],[-86.006,37.955],[-85.936,37.969],[-85.891,38.001],[-85.865,38.079],[-85.867,38.146],[-85.799,38.245],[-85.736,38.228],[-85.654,38.267],[-85.579,38.406],[-85.481,38.433],[-85.384,38.517],[-85.377,38.547],[-85.409,38.69],[-85.274,38.696],[-85.235,38.663],[-85.151,38.652],[-84.973,38.738],[-84.783,38.763],[-84.77,38.79],[-84.78,38.821],[-84.751,38.848],[-84.746,38.878],[-84.771,38.92],[-84.805,38.932],[-84.792,38.957],[-84.8,38.999],[-84.84,39.048],[-84.746,39.105],[-84.697,39.063],[-84.606,39.035],[-84.474,39.068],[-84.45,39.021],[-84.353,38.994],[-84.272,38.87],[-84.269,38.813],[-84.234,38.771],[-84.073,38.73],[-83.957,38.745],[-83.879,38.716],[-83.863,38.687],[-83.814,38.665],[-83.786,38.618],[-83.675,38.589],[-83.641,38.596],[-83.594,38.648],[-83.527,38.661],[-83.478,38.637],[-83.38,38.62],[-83.316,38.561],[-83.255,38.581],[-83.148,38.581],[-83.005,38.689],[-82.916,38.705],[-82.875,38.567],[-82.815,38.526],[-82.741,38.519],[-82.639,38.436],[-82.638,38.339],[-82.612,38.286],[-82.651,38.25],[-82.645,38.211],[-82.675,38.187],[-82.678,38.131],[-82.582,38.046],[-82.53,37.962],[-82.535,37.911],[-82.372,37.756],[-82.319,37.639],[-82.263,37.625],[-82.135,37.524],[-82.078,37.508],[-82.372,37.302],[-82.504,37.268],[-82.747,37.149],[-82.764,37.123],[-82.765,37.065],[-82.841,37.043],[-82.901,37.0],[-82.906,36.922],[-82.976,36.898],[-83.092,36.89],[-83.172,36.781],[-83.459,36.705],[-83.538,36.705],[-83.665,36.66],[-83.709,36.623],[-84.543,36.636],[-85.29,36.667],[-85.489,36.655],[-85.832,36.662],[-86.507,36.693],[-86.558,36.678],[-86.591,36.693],[-87.812,36.674],[-87.844,36.703],[-88.07,36.718],[-88.099,36.705],[-88.109,36.679],[-88.082,36.537],[-89.194,36.546],[-89.122,36.655]]]]},"OH":{"type":"Polygon","coordinates":[[[-83.485,41.692],[-83.382,41.648],[-83.332,41.658],[-83.21,41.594],[-83.117,41.575],[-83.021,41.504],[-82.943,41.475],[-82.853,41.497],[-82.829,41.526],[-82.8,41.503],[-82.76,41.501],[-82.635,41.392],[-82.479,41.342],[-82.326,41.391],[-82.244,41.395],[-82.01,41.474],[-81.883,41.443],[-81.727,41.45],[-81.274,41.721],[-80.999,41.815],[-80.892,41.83],[-80.561,41.922],[-80.561,40.667],[-80.656,40.65],[-80.705,40.587],[-80.703,40.554],[-80.662,40.512],[-80.638,40.459],[-80.65,40.404],[-80.641,40.324],[-80.651,40.292],[-80.688,40.265],[-80.744,40.167],[-80.747,40.121],[-80.777,40.091],[-80.78,39.992],[-80.841,39.935],[-80.837,39.887],[-80.863,39.863],[-80.866,39.816],[-80.908,39.766],[-80.891,39.722],[-80.913,39.656],[-80.957,39.648],[-81.068,39.569],[-81.23,39.431],[-81.283,39.424],[-81.361,39.385],[-81.39,39.424],[-81.478,39.443],[-81.587,39.366],[-81.603,39.309],[-81.704,39.305],[-81.725,39.258],[-81.791,39.199],[-81.789,39.129],[-81.833,39.116],[-81.851,39.095],[-81.839,39.03],[-81.809,39.001],[-81.812,38.986],[-81.872,38.958],[-81.922,39.028],[-81.968,39.034],[-82.019,39.068],[-82.053,39.06],[-82.124,38.999],[-82.176,38.92],[-82.183,38.863],[-82.255,38.813],[-82.214,38.636],[-82.263,38.637],[-82.322,38.603],[-82.35,38.486],[-82.531,38.446],[-82.561,38.454],[-82.575,38.489],[-82.704,38.592],[-82.786,38.602],[-82.813,38.62],[-82.837,38.691],[-82.832,38.745],[-82.887,38.796],[-83.038,38.766],[-83.142,38.699],[-83.175,38.661],[-83.29,38.653],[-83.352,38.696],[-83.455,38.714],[-83.518,38.743],[-83.63,38.721],[-83.679,38.672],[-83.736,38.686],[-83.755,38.724],[-83.806,38.748],[-83.827,38.781],[-83.938,38.824],[-84.068,38.811],[-84.191,38.841],[-84.197,38.903],[-84.294,39.052],[-84.396,39.088],[-84.423,39.149],[-84.478,39.161],[-84.515,39.137],[-84.562,39.138],[-84.605,39.117],[-84.657,39.134],[-84.717,39.182],[-84.781,39.178],[-84.763,40.303],[-84.766,41.657],[-83.485,41.692]]]}};
 
   function style(opts) {
     const o = Object.assign({ theme: "light", tv: false, counties: true, tilejson: null, glyphs: null, typeScale: null, roadOpacity: null, boundariesUnderRoads: false, badgeMinzoom: 6 }, opts || {});
@@ -150,20 +168,34 @@
         filter: ["all", ["in", ["get", "class"], ["literal", tv ? ["stadium"] : ["stadium", "sports", "park", "hospital", "college", "school", "attraction", "theatre"]]], ["<=", ["get", "rank"], 25]] },
         textBase(FONT.regular, sz([15, 10.5, 18, 12.5]), P.poi, { layout: { "text-max-width": 8 } })));
     }
-    // route badges: one original rounded label, sized to its text (icon-text-fit), registered at run time (PB.attachShields)
-    const shieldFilter = ["all", ["in", ["get", "network"], ["literal", tv ? ["us-interstate"] : shieldNets]], ["has", "ref"], ["<=", ["get", "ref_length"], 3]];
-    const net = (k) => ["match", ["get", "network"], "us-interstate", BADGE["us-interstate"][k], "us-highway", BADGE["us-highway"][k], BADGE["us-state"][k]];
-    add({ id: "pb-shield", type: "symbol", source: src, "source-layer": "transportation_name", minzoom: Number(o.badgeMinzoom) >= 0 ? Number(o.badgeMinzoom) : 6, filter: shieldFilter,
+    // route markers: one original shape per network, sized to its text (icon-text-fit), drawn at run time (PB.attachShields).
+    // Interstates and US routes from badgeMinzoom; state routes closer in (zoom 9); TV keeps Interstates only.
+    const B = BADGE[o.theme === "dark" || tv ? "dark" : "light"], themeKey = o.theme === "dark" || tv ? "dark" : "light";
+    const bmz = Number(o.badgeMinzoom) >= 0 ? Number(o.badgeMinzoom) : 6;
+    const shieldFilter = ["all", ["in", ["get", "network"], ["literal", tv ? ["us-interstate"] : ["us-interstate", "us-highway"]]], ["has", "ref"], ["<=", ["get", "ref_length"], 3]];
+    const net = (k) => ["match", ["get", "network"], "us-interstate", B["us-interstate"][k], "us-highway", B["us-highway"][k], B["us-state"][k]];
+    const statePrefix = ["case", ["within", STATE_AREAS.OH], "OH ", ["within", STATE_AREAS.KY], "KY ", ["within", STATE_AREAS.IN], "IN ", B["us-state"].prefix];
+    add({ id: "pb-shield", type: "symbol", source: src, "source-layer": "transportation_name", minzoom: bmz, filter: shieldFilter,
       layout: {
-        "symbol-placement": "line", "symbol-spacing": tv ? 420 : ["interpolate", ["linear"], ["zoom"], 6, 260, 12, 380],
-        "icon-image": ["concat", "pb-badge-", ["get", "network"]], "icon-text-fit": "both", "icon-text-fit-padding": [2, 4, 2, 4],
+        "symbol-placement": "line", "symbol-spacing": tv ? 420 : ["interpolate", ["linear"], ["zoom"], 6, 320, 12, 460],
+        "icon-image": ["concat", "pb-badge-", themeKey, "-", ["get", "network"]], "icon-text-fit": "both", "icon-text-fit-padding": [1, 4, 1, 4], "icon-padding": 14, // a wide margin, so a route's second carriageway doesn't repeat its marker alongside
         "icon-rotation-alignment": "viewport",
         "text-field": ["concat", net("prefix"), ["get", "ref"]], "text-font": FONT.bold,
-        "text-size": tv ? 13.5 : ["interpolate", ["linear"], ["zoom"], 6, 9.5, 10, 11],
+        "text-size": tv ? 13 : ["interpolate", ["linear"], ["zoom"], 6, 9, 10, 10.5],
         "text-rotation-alignment": "viewport", "text-letter-spacing": 0.02,
         "symbol-sort-key": ["match", ["get", "network"], "us-interstate", 1, "us-highway", 2, 3]
       },
       paint: { "text-color": net("text") } });
+    if (!tv) add({ id: "pb-shield-state", type: "symbol", source: src, "source-layer": "transportation_name", minzoom: Math.max(9, bmz),
+      filter: ["all", ["==", ["get", "network"], "us-state"], ["has", "ref"], ["<=", ["get", "ref_length"], 3]],
+      layout: {
+        "symbol-placement": "line", "symbol-spacing": ["interpolate", ["linear"], ["zoom"], 9, 380, 13, 520],
+        "icon-image": "pb-badge-" + themeKey + "-us-state", "icon-text-fit": "both", "icon-text-fit-padding": [1, 3, 1, 3], "icon-padding": 12,
+        "icon-rotation-alignment": "viewport", "text-field": ["concat", statePrefix, ["get", "ref"]], "text-font": FONT.bold,
+        "text-size": ["interpolate", ["linear"], ["zoom"], 9, 8.5, 13, 10], "text-rotation-alignment": "viewport", "text-letter-spacing": 0.02,
+        "symbol-sort-key": 3
+      },
+      paint: { "text-color": B["us-state"].text } });
     // places, ranked by zoom; TV keeps states, cities and larger towns only
     add(Object.assign({ id: "pb-label-neighbourhood", type: "symbol", source: src, "source-layer": "place", minzoom: tv ? 13 : 12,
       filter: ["in", ["get", "class"], ["literal", ["suburb", "neighbourhood", "quarter"]]] },
@@ -195,16 +227,33 @@
     };
   }
 
-  /* Route badge: a rounded label in the network's colours, drawn on a canvas at device resolution. The middle stretches
-     (stretchX/stretchY) so MapLibre sizes it to "I-75", "US 127" or "SR 32" with icon-text-fit. */
-  function drawBadge(network, ratio) {
-    const b = BADGE[network], s = ratio, w = 20 * s, h = 18 * s, r = 4 * s, c = document.createElement("canvas");
-    c.width = Math.round(w); c.height = Math.round(h);
-    const g = c.getContext("2d"), inset = 1 * s;
-    g.beginPath(); g.roundRect ? g.roundRect(inset, inset, w - 2 * inset, h - 2 * inset, r) : g.rect(inset, inset, w - 2 * inset, h - 2 * inset);
-    g.fillStyle = b.fill; g.fill(); g.strokeStyle = b.line; g.lineWidth = 1.3 * s; g.stroke();
-    return { data: g.getImageData(0, 0, c.width, c.height),
-      opts: { pixelRatio: ratio, stretchX: [[6 * s, 14 * s]], stretchY: [[6 * s, 12 * s]], content: [4 * s, 3 * s, 16 * s, 15 * s] } };
+  /* Route markers, drawn on a canvas at device resolution. Only flat areas stretch (stretchX/stretchY), so MapLibre sizes each
+     to "I-275", "US 127" or "OH 126" with icon-text-fit and the corners, the capsule ends and the shield's point keep their shape.
+     Interstate: an original shield, clipped shoulders and a shallow centred point, one muted outline (stretch zones sit either
+     side of the point). US route: a capsule. State route: a small label with tight corners. */
+  function drawBadge(themeKey, network, ratio) {
+    const b = BADGE[themeKey][network], s = ratio, c = document.createElement("canvas"), lw = 1.2 * s, i = lw / 2 + 0.5 * s;
+    let w, h, opts; const g = () => c.getContext("2d");
+    if (network === "us-interstate") {
+      const capH = SHIELD_VARIANT === "B" ? 5 * s : 0;
+      w = 28 * s; h = 22 * s + capH; c.width = Math.round(w); c.height = Math.round(h); const x = g(), sh = 3.5 * s, side = 14 * s + capH;
+      const outline = () => { x.beginPath(); x.moveTo(i + sh, i); x.lineTo(w - i - sh, i); x.lineTo(w - i, i + sh); x.lineTo(w - i, side); x.lineTo(w / 2, h - i); x.lineTo(i, side); x.lineTo(i, i + sh); x.closePath(); };
+      outline(); x.fillStyle = b.fill; x.fill();
+      if (capH) { x.save(); outline(); x.clip(); x.fillStyle = b.cap; x.fillRect(0, 0, w, capH + i); x.restore(); }
+      outline(); x.lineJoin = "round"; x.strokeStyle = b.line; x.lineWidth = lw; x.stroke();
+      opts = { stretchX: [[5 * s, w / 2 - 4 * s], [w / 2 + 4 * s, w - 5 * s]], stretchY: [[capH + 5 * s, capH + 12 * s]], content: [4 * s, capH + 2 * s, w - 4 * s, capH + 15 * s] };
+    } else if (network === "us-highway") {
+      w = 26 * s; h = 18 * s; c.width = Math.round(w); c.height = Math.round(h); const x = g(), r = h / 2 - i;
+      x.beginPath(); x.roundRect ? x.roundRect(i, i, w - 2 * i, h - 2 * i, r) : x.rect(i, i, w - 2 * i, h - 2 * i);
+      x.fillStyle = b.fill; x.fill(); x.strokeStyle = b.line; x.lineWidth = lw; x.stroke();
+      opts = { stretchX: [[9 * s, w - 9 * s]], stretchY: [[8 * s, 10 * s]], content: [6 * s, 2 * s, w - 6 * s, h - 2 * s] };
+    } else {
+      w = 20 * s; h = 16 * s; c.width = Math.round(w); c.height = Math.round(h); const x = g();
+      x.beginPath(); x.roundRect ? x.roundRect(i, i, w - 2 * i, h - 2 * i, 1.5 * s) : x.rect(i, i, w - 2 * i, h - 2 * i);
+      x.fillStyle = b.fill; x.fill(); x.strokeStyle = b.line; x.lineWidth = lw; x.stroke();
+      opts = { stretchX: [[4 * s, w - 4 * s]], stretchY: [[4 * s, h - 4 * s]], content: [3 * s, 2 * s, w - 3 * s, h - 2 * s] };
+    }
+    return { data: c.getContext("2d").getImageData(0, 0, c.width, c.height), opts: Object.assign({ pixelRatio: ratio }, opts) };
   }
   /* Visible map width in miles, east to west through the centre (no rotation or pitch on these maps). */
   function milesAcross(map) {
@@ -222,9 +271,9 @@
     localParks(map); // every page that uses this style calls attachShields, so the local-only park and land-use rule rides along
     const ratio = Math.min(3, Math.max(1, Math.ceil(window.devicePixelRatio || 1)));
     map.on("styleimagemissing", (e) => {
-      const m = /^pb-badge-(us-interstate|us-highway|us-state)$/.exec(e.id);
+      const m = /^pb-badge-(light|dark)-(us-interstate|us-highway|us-state)$/.exec(e.id);
       if (!m || map.hasImage(e.id)) return;
-      const b = drawBadge(m[1], ratio); map.addImage(e.id, b.data, b.opts);
+      const b = drawBadge(m[1], m[2], ratio); map.addImage(e.id, b.data, b.opts);
     });
   }
   /* County lines on or off for a page that keeps the street map's county layer (the default style). */
@@ -232,5 +281,5 @@
     if (map.getLayer(COUNTY_LAYER)) map.setLayoutProperty(COUNTY_LAYER, "visibility", on ? "visible" : "none");
   }
 
-  root.PB = { style, attachShields, setCountyLines, milesAcross, COUNTY_LAYER, PARK_LAYER, PARK_MILES, LANDUSE_LAYERS, BADGE, SLOTS, ATTRIBUTION, ATTRIBUTION_TEXT, PALETTE, TILEJSON };
+  root.PB = { style, attachShields, setCountyLines, milesAcross, COUNTY_LAYER, PARK_LAYER, PARK_MILES, LANDUSE_LAYERS, BADGE, STATE_AREAS, SHIELD_VARIANT, SLOTS, ATTRIBUTION, ATTRIBUTION_TEXT, PALETTE, TILEJSON };
 })(typeof window !== "undefined" ? window : globalThis);
