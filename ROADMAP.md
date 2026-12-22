@@ -55,6 +55,18 @@ RRFS deterministic and the five-member RRFS ensemble are registered. A native CV
 - [ ] Continue real-setup evaluation of winter precipitation type, temperature profiles and accumulation uncertainty. Experimental diagnostics remain inspection tools, separate from automated alert decisions.
 - [ ] Treat new guidance as comparison products first. Any later contribution to the blend requires compatible variables/windows, clear provenance and verification.
 
+### NadoCast severe outlook and event integration
+
+- [ ] Build an original, clean NadoCast map workflow using useful product patterns such as hazard-specific layers, a shared valid-time control, restrained overlays and legible provenance. Use our own presentation and independently sourced, open or licensed model data; do not reuse another product's code, maps, assets or unlicensed model output.
+- [ ] Keep tornado, severe-wind and hail guidance separate and selectable. Add forecast lightning risk only when a supported source and a clear verification target are available; never conflate it with observed GLM detections or OPE's lightning all-clear.
+- [ ] Show issue/run time, valid interval, lead, model/version, data freshness, threshold definition and coverage. Distinguish forecast-only extended leads from near-term guidance that can be compared with observations. Preserve official SPC outlooks and NWS warnings as separate authoritative products.
+- [ ] Normalize each hazard forecast into a shared provenance-bearing record (source/model/run, hazard, threshold, probability, geometry or neighborhood, valid window, coverage and processing version). Reuse the same record in the Severe page, then pass it to the Event Manager and other views only where the location and event window are supported.
+- [ ] Explain spatial meaning plainly. Current NadoCast probabilities describe an approximate 25-mile neighborhood, not an exact venue-hit probability. Do not show precise venue probabilities or impact tags unless their spatial and calibration basis supports them.
+- [ ] Add NadoCast as a separate section in the normal weekly verification report once prospective forecasts and observation labels are retained. Start with matched forecast/valid windows and compare against a frozen training-period climatology; report Brier score/Brier skill score, reliability, threshold POD/FAR, sample count and spatial/temporal coverage by hazard and lead. Keep model ranks and ensemble agreement distinct from calibrated event probabilities.
+- [ ] Use preliminary SPC storm reports for timely provisional checks and final NCEI Storm Events records when available. Record report latency and missing-report limitations; zero reports are not proof that no severe weather occurred. Keep report-based results exploratory until sample support is adequate.
+- [ ] Freeze the verification population, neighborhood radius, report-to-grid matching rule and score bins before each evaluation period. Bootstrap by severe-weather day or event, not by treating neighboring grid points as independent cases.
+- [ ] Treat all NadoCast outputs as comparison guidance until prospective verification supports a change. Do not alter blend weights or promote a candidate automatically; keep production and held-out evidence separate.
+
 ## 4. Usability and operational polish
 
 - [ ] Compact operational mode with larger primary numbers and expandable explanations.
