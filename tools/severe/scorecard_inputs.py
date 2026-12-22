@@ -37,6 +37,47 @@ def fetch(url, dest):
     return {"url": url, "http_status": status, "retrieved_at": now, "sha256": hashlib.sha256(body).hexdigest()}
 
 
+def conus(a, out):
+    """CONUS research preview: every assets/severe-conus/current-*.json in the branch history, converted to the
+    daily schema for scoring (wind only; tornado/hail arrays are zero placeholders and never reported). The raw
+    file is kept byte for byte beside the converted one, with its hash."""
+    (out / "raw").mkdir(exist_ok=True)
+    rows, seen = [], set()
+    g = json.loads(git("show", f"{a.ref}:assets/severe-conus/grid.json"))
+    unsupported = {i for i, s in enumerate(g["supported"]) if not s}
+    for commit in git("log", "--format=%H", "--reverse", a.ref, "--", "assets/severe-conus").decode().split():
+        names = [n for n in git("ls-tree", "--name-only", commit, "assets/severe-conus/").decode().split() if n.rsplit("/", 1)[-1].startswith("current-")]
+        for path in names:
+            raw = git("show", f"{commit}:{path}")
+            fc, digest = json.loads(raw), hashlib.sha256(raw).hexdigest()
+            if fc.get("day") != a.day or fc.get("hazard") != a.hazard or (fc["id"], digest) in seen:
+                continue
+            seen.add((fc["id"], digest))
+            n = len(fc["probabilities"][a.hazard])
+            rid = datetime.fromisoformat(fc["model_init_time"]).strftime("%Y%m%d%H") + f"-day{a.day}-conus"
+            conv = {"id": rid, "day": a.day, "model_init_time": fc["model_init_time"], "prepared_at": fc["prepared_at"],
+                    "valid_start": fc["valid_start"], "valid_end": fc["valid_end"], "model_sha256": fc["model_sha256"],
+                    "available_before_target_start": datetime.fromisoformat(fc["prepared_at"]) < datetime.fromisoformat(fc["valid_start"]),
+                    "research_replay": "CONUS research preview (operational_forecast_eligible false); converted from " + path,
+                    "probabilities": {h: [0.0 if x is None else x for x in fc["probabilities"][a.hazard]] if h == a.hazard else [0.0] * n for h in ("tornado", "wind", "hail")}}
+            nulls = {i for i, x in enumerate(fc["probabilities"][a.hazard]) if x is None}
+            if nulls - unsupported:
+                raise SystemExit(f"{path} at {commit}: null probability at a supported point")  # nulls only outside coverage (masked, never scored)
+            (out / "raw" / f"{rid}@{digest[:12]}.json").write_bytes(raw)
+            name = f"{rid}@{digest[:12]}.json"
+            (out / "forecasts" / name).write_text(json.dumps(conv))
+            rows.append({"id": rid, "file": f"forecasts/{name}", "commit": commit, "sha256": digest, "raw_file": f"raw/{name}",
+                         "source": f"forecast-ops {a.ref} {path} (research preview, converted)"})
+    (out / "grid.json").write_text(json.dumps({"coordinates": g["coordinates"]}))
+    (out / "display-mask.json").write_text(json.dumps({"rule": "CONUS 'supported' flag false (beyond 25 miles of US land)",
+                                                        "hidden": sorted(unsupported)}))
+    sc = json.loads(git("show", f"{a.climatology_ref}:research/severe/conus-v1/calibration-study/scorecard.json"))
+    assert sc["product"] == f"day{a.day}_{a.hazard}"
+    clim = {sc["product"]: sc["primary"]["national"]["climatology_rate"]}
+    return rows, clim, {"fixture": None, "kind": "research_replay", "climatology_source": f"{a.climatology_ref} research/severe/conus-v1/calibration-study/scorecard.json primary.national.climatology_rate (2022-23)",
+                        "grid_source_sha256": hashlib.sha256(git("show", f"{a.ref}:assets/severe-conus/grid.json")).hexdigest()}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--ref", default="origin/main")
@@ -44,13 +85,18 @@ def main():
     ap.add_argument("--hazard", default="wind")
     ap.add_argument("--output", required=True, type=Path)
     ap.add_argument("--no-download", action="store_true")
+    ap.add_argument("--source", default="daily", choices=("daily", "conus"),
+                    help="daily: assets/severe-daily (issued production); conus: assets/severe-conus research preview (scored as research replay)")
+    ap.add_argument("--climatology-ref", default=None, help="conus: ref holding research/severe/conus-v1/calibration-study/scorecard.json")
     a = ap.parse_args()
     out = a.output
     for sub in ("forecasts", "reports", "outlooks"):
         (out / sub).mkdir(parents=True, exist_ok=True)
     rel = f"assets/severe-daily/day{a.day}.json"
     rows, seen = [], set()
-    for commit in git("log", "--format=%H", "--reverse", a.ref, "--", rel).decode().split():
+    if a.source == "conus":
+        rows, clim, extra = conus(a, out)
+    for commit in ([] if a.source == "conus" else git("log", "--format=%H", "--reverse", a.ref, "--", rel).decode().split()):
         try:
             raw = git("show", f"{commit}:{rel}")
             fc = json.loads(raw)
@@ -64,10 +110,11 @@ def main():
         (out / "forecasts" / name).write_bytes(raw)
         rows.append({"id": rid, "file": f"forecasts/{name}", "commit": commit, "sha256": digest,
                      "source": f"forecast-ops {a.ref} {rel} as committed by the daily publisher"})
-    for name in ("grid.json", "display-mask.json"):
-        (out / name).write_bytes(git("show", f"{a.ref}:assets/severe-daily/{name}"))
-    scores = json.loads(git("show", f"{a.ref}:research/severe/baseline-v07/development-scores.json"))
-    clim = {k: v["training_climatology"]["mean_probability"] for k, v in scores["products"].items()}
+    if a.source == "daily":
+        for name in ("grid.json", "display-mask.json"):
+            (out / name).write_bytes(git("show", f"{a.ref}:assets/severe-daily/{name}"))
+        scores = json.loads(git("show", f"{a.ref}:research/severe/baseline-v07/development-scores.json"))
+        clim, extra = {k: v["training_climatology"]["mean_probability"] for k, v in scores["products"].items()}, {}
     retrieval = {}
     rpath = out / "reports/retrieval.json"
     if rpath.exists():
@@ -90,7 +137,7 @@ def main():
     rpath.write_text(json.dumps(retrieval, indent=1) + "\n")
     (out / "manifest.json").write_text(json.dumps({"ref": a.ref, "ref_commit": git("rev-parse", a.ref).decode().strip(),
                                                     "grid": "grid.json", "mask": "display-mask.json", "climatology": clim,
-                                                    "rows": rows}, indent=1) + "\n")
+                                                    "rows": rows, **extra}, indent=1) + "\n")
     print(f"{len(rows)} forecasts; {sum(1 for v in retrieval.values() if v.get('http_status') == 200)} files retrieved")
 
 
