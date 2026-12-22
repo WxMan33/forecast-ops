@@ -211,7 +211,10 @@
     host.innerHTML = `<div class="ev-days-row" role="group" aria-label="${esc(all ? `All ${dayList.length} days` : `Day ${ev.day.index + 1} of ${ev.day.count}`)}: choose a day">${dayList.map(chip).join("")}` +
       `<button type="button" class="ev-day ev-day-all${all ? " is-on" : ""}" data-day="all" aria-pressed="${all}" title="The whole event in one briefing" aria-label="All ${dayList.length} days: the whole event in one briefing"><b>All</b><span class="ev-day-s">${esc(dayList[0].label.split(",")[0])}–${esc(dayList[dayList.length - 1].label.split(",")[0])}</span></button></div>`;
     { const row = host.querySelector(".ev-days-row"), on = host.querySelector(".ev-day.is-on"); // keep the selected day in view in the sideways-scrolling row
-      if (row && on) { const l = on.offsetLeft - row.offsetLeft, r = l + on.offsetWidth; if (r > row.scrollLeft + row.clientWidth) row.scrollLeft = r - row.clientWidth + 8; else if (l < row.scrollLeft) row.scrollLeft = Math.max(0, l - 8); } }
+      if (row && on) { const l = on.offsetLeft - row.offsetLeft, r = l + on.offsetWidth; if (r > row.scrollLeft + row.clientWidth) row.scrollLeft = r - row.clientWidth + 8; else if (l < row.scrollLeft) row.scrollLeft = Math.max(0, l - 8); }
+      /* when the row is wider than the screen, fade the edge that has more days, so it reads as scrollable */
+      if (row) { const edge = () => { const L = row.scrollLeft > 1, R = row.scrollLeft + row.clientWidth < row.scrollWidth - 1; if (L || R) row.dataset.more = L && R ? "both" : L ? "left" : "right"; else delete row.dataset.more; };
+        edge(); row.addEventListener("scroll", edge, { passive: true }); if (window.ResizeObserver) new ResizeObserver(edge).observe(row); } }
     host.querySelectorAll("[data-day]").forEach((btn) => btn.addEventListener("click", () => { if (btn.dataset.day === dayPick) return;
       dayPick = btn.dataset.day; applyDay();
       const u = new URL(location.href); u.searchParams.set("day", dayPick); history.replaceState(null, "", u.toString());

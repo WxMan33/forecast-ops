@@ -1205,6 +1205,16 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .event-planner .ev-day.is-on { border-color: var(--text); border-left-color: var(--tier, var(--text)); box-shadow: inset 0 0 0 1px var(--text); }
 .event-planner .ev-day-all { border-left-width: 1px; }
 .event-planner .ev-day:focus-visible { outline: 2px solid var(--accent, #2563eb); outline-offset: 2px; }
+/* phone: each day stacks its name over its status, and the days share the row, so four days plus All fit in 360 px;
+   a longer event still scrolls sideways, with a fade at the edge that has more days */
+@media (max-width: 560px) {
+  .event-planner .ev-day { flex: 1 0 auto; flex-direction: column; align-items: center; justify-content: center; gap: 0; padding: 4px 7px; min-height: 44px; border-radius: 12px; line-height: 1.2; }
+  .event-planner .ev-day .ev-day-s { font-size: 12px; }
+}
+@media (max-width: 340px) { .event-planner .ev-days-row { gap: 3px; } .event-planner .ev-day { padding: 4px 4px; } }
+.event-planner .ev-days-row[data-more="right"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+.event-planner .ev-days-row[data-more="left"] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); }
+.event-planner .ev-days-row[data-more="both"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
 @media print { .event-planner .ev-days { display: none !important; } }
 
 /* Event Manager: the operational check when its time has come, and the next model update on its own line */
