@@ -1208,6 +1208,7 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 /* phone: each day stacks its name over its status, and the days share the row, so four days plus All fit in 360 px;
    a longer event still scrolls sideways, with a fade at the edge that has more days */
 @media (max-width: 560px) {
+  .event-planner .ev-days { margin: 0; } /* the taller stacked buttons take no more of the first screen: their 8 px comes out of the row's margin */
   .event-planner .ev-day { flex: 1 0 auto; flex-direction: column; align-items: center; justify-content: center; gap: 0; padding: 4px 7px; min-height: 44px; border-radius: 12px; line-height: 1.2; }
   .event-planner .ev-day .ev-day-s { font-size: 12px; }
 }
