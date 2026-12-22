@@ -34,7 +34,8 @@ BOOT, SEED = 10000, 20261222
 REGIONS = {"all": lambda lon, lat: True,
            "sw": lambda lon, lat: lon < -87.5 and lat < 37.5, "se": lambda lon, lat: lon >= -87.5 and lat < 37.5,
            "nw": lambda lon, lat: lon < -87.5 and lat >= 37.5, "ne": lambda lon, lat: lon >= -87.5 and lat >= 37.5}
-REGION_LABELS = {"all": "Whole domain", "sw": "Southwest of 87.5W/37.5N", "se": "Southeast", "nw": "Northwest", "ne": "Northeast"}
+REGION_LABELS = {"all": "Whole area", "sw": "Southwest (west of 87.5W, south of 37.5N)", "se": "Southeast (east of 87.5W, south of 37.5N)",
+                 "nw": "Northwest (west of 87.5W, north of 37.5N)", "ne": "Northeast (east of 87.5W, north of 37.5N)"}
 RULES = {
     "scorecard-rules-v2": {
         "path": "docs/severe-scorecard-rules-v2.md",
@@ -379,7 +380,7 @@ def main():
     index = {"schema": SCHEMA, "generated_at": zulu(now), "preliminary": True,
              "notice": "Preliminary: SPC filtered storm reports, subject to correction. Not final verification. Rules v2 is proposed and local.",
              "scorer": {"version": "verification_build 1", "commit": scorer_commit, "uncommitted_changes": dirty, "rules_path": "docs/severe-scorecard-rules-v2.md"},
-             "rules": RULES, "regions": REGION_LABELS,
+             "rules": RULES, "regions": [{"id": k, "label": v} for k, v in REGION_LABELS.items()],
              "climatology_source": {"period": clim_doc["period"], "missing_dates": len(clim_doc["missing"]), "source": clim_doc["source"]},
              "cohorts": cohorts, "lead_comparisons": leads}
     (a.output / "index.json").write_text(json.dumps(index, indent=1, allow_nan=False) + "\n")
