@@ -106,6 +106,14 @@ Build an original model-data explorer inspired by the workflow of [WeatherBell's
 - [ ] Load only required fields/regions and provide clear stale, partial and unavailable states.
 - [ ] Use WeatherBell as a workflow reference, not as a source of copied maps, assets or scraped subscriber data.
 
+## 6. Site wind nowcast and GEFS chemistry provenance
+
+Research and infrastructure proposals from the December 21 innovation review. These are planned tasks, not demonstrated OPE forecast gains.
+
+- [ ] **Site wind nowcast, development only.** Evaluate observation-adjusted wind speed and direction against persistence and the current blend at CVG at 15, 30 and 60 minutes. Use only observations and model cycles available at issue time. Score speed error and circular direction error separately, with event-blocked verification and coverage counts. Evaluate gusts separately; the Australian study did not establish OPE gust skill. Advance only if the candidate beats both baselines on independent development events. [Study](https://doi.org/10.1175/AIES-D-26-0063.1). Review the reported GPL-3.0 code and data terms before any reuse; independently implement the evaluation first.
+- [ ] **GEFS aerosol provenance.** Record model version and cycle for aerosol fields when available, including the v12.3.25 dust correction announced December 9. Keep missing fields unavailable and mark version boundaries in verification. Test a before/after fixture without changing meteorological blend weights. [NWS SCN 26-107](https://www.weather.gov/notification/). The change concerns Asian dust emissions, not a demonstrated improvement to local weather forecasts.
+- [ ] **Later OPE handoff:** if the wind experiment passes and separately receives owner approval, assess site/event windows using the shared forecast contract. Keep live warning, lightning clearance and radar timing policies unchanged. No paid data or production deployment is authorized here.
+
 ## Suggested sequence
 
 1. Maintain collector health and accumulate prospective evidence.
