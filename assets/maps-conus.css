@@ -1,5 +1,8 @@
 /* Maps: Tri-State | CONUS (beta) switch */
 #regionSeg a.segb { text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+/* links take aria-current, not aria-pressed (axe aria-allowed-attr); same look as a pressed segment */
+#regionSeg a.segb[aria-current="page"] { background: var(--accent-dim); }
+#regionSeg a.segb[aria-current="page"] small { opacity: 1; }   /* the faded "beta" tag was 4.13:1 on the current-segment fill */
 #regionSeg small { font-size: 10px; opacity: .75; text-transform: uppercase; letter-spacing: .04em; }
 @media (max-width: 700px) {
   body.maps-conus #mapCtl .ctlrow { flex-wrap: nowrap; }
