@@ -43,10 +43,12 @@ async function open(page, { at = A, days = null } = {}) {
 }
 /* everything the page shows except the location card, alerts and the severe research cards (their archive/daily data
    loads on its own schedule, independent of the location forecast, and is covered by the severe research browser
-   tests): text with clock times normalised, plus chart data */
+   tests), and the official hazards blocks (official feeds with their own 20 s timeouts, on their own schedule; that a new
+   location never shows the old one's hazards is checked in tools/official-hazards-check.js): text with clock times
+   normalised, plus chart data */
 const snap = (p) => p.evaluate(() => {
   const c = document.body.cloneNode(true);
-  c.querySelectorAll('#locCard, #alerts, script, style, #severe-research, #severe-daily, #srMap').forEach((e) => e.remove());
+  c.querySelectorAll('#locCard, #alerts, script, style, #severe-research, #severe-daily, #srMap, #officialSpc, #officialHazards').forEach((e) => e.remove());
   const text = c.innerText.replace(/\b\d{1,2}:\d{2}\s?(AM|PM|A|P)?\b/gi, 'T').replace(/\s+/g, ' ').trim();
   const charts = [...document.querySelectorAll('canvas')].map((cv) => { const ch = window.Chart && Chart.getChart(cv); return ch ? JSON.stringify({ labels: ch.data.labels, sets: ch.data.datasets.map((d) => [d.label, d.data]) }) : null; }).filter(Boolean);
   return { text, charts: charts.join('|'), chip: (document.getElementById('dataChip') || {}).textContent || '', msg: (document.getElementById('runMsg') || {}).textContent || '' };

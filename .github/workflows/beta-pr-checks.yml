@@ -79,6 +79,8 @@ jobs:
         run: node tools/record-potential-replay-check.js /tmp/record-potential-replay
       - name: Winter precipitation-type strip and the smallest phone width (320 px; simulated network)
         run: node tools/winter-ptype-strip-check.js
+      - name: Official hazards on Model Blend and Severe (synthetic products; quiet, changed location, nearby-only, stale, Wed-Thu overlap, local midnight; phone)
+        run: node tools/official-hazards-check.js /tmp/official-hazards
       - name: Whole-site layout sweep (every page; phone and desktop; light and dark; simulated network)
         run: node tools/site-sweep-check.js /tmp/site-sweep
       - name: Keep the screenshots
@@ -88,6 +90,7 @@ jobs:
           name: offline-check-screens
           path: |
             /tmp/source-failure
+            /tmp/official-hazards
             /tmp/almanac-daily
             /tmp/site-sweep
             docs/beta/screens/event-polish-*
