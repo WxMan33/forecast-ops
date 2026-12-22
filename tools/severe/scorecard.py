@@ -16,6 +16,7 @@ import argparse
 import hashlib
 import json
 import random
+import re
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -76,14 +77,57 @@ def polygons(geom):
             yield from polygons(g)
 
 
+def is_probability_label(label):
+    try:
+        return 0 < float(str(label)) < 1
+    except ValueError:
+        return False
+
+
+NONCONVECTIVE = re.compile(r"non[- ]?(thunderstorm|tstm|convective)", re.I)
+CORRECTION = re.compile(r"corrects? previous non[- ]?(thunderstorm|tstm|convective)", re.I)
+
+
+def is_nonconvective(remarks):
+    """Remarks say the report was not a thunderstorm. 'Corrects previous non-tstm ... report' is a correction
+    TO thunderstorm wind (100 such rows in 2022-23, none the other way), so that phrase is ignored."""
+    return bool(NONCONVECTIVE.search(CORRECTION.sub("", remarks or "")))
+OUTLOOK_CODE = {"wind": "wind", "tornado": "torn", "hail": "hail"}
+PRIMARY_TIMES = {1: ("1200",), 2: ("0600", "0700")}  # issued before the model run was prepared
+LATE_TIMES = {1: (), 2: ("1730",)}  # issued after it (context only)
+
+
+def apply_rules(reports, rules):
+    """Rules v2 report handling. Returns (reports to score, {reason: count} for those set aside).
+
+    v2: wind reports without a speed count as events (magnitude kept unknown); a measured speed below 50 kt
+    does not count (parse_spc already drops it); exact duplicates (hazard, time, lat, lon) collapse to one;
+    a row whose remarks say it was not a thunderstorm is set aside. Hail and tornado are unchanged. v1 is as registered.
+    """
+    if rules != "v2":
+        return reports, {}
+    seen, kept, dropped = set(), [], {"duplicate": 0, "non_convective": 0}
+    for r in reports:
+        key = (r["hazard"], r["time_utc"], r["lat"], r["lon"])
+        if key in seen:
+            dropped["duplicate"] += 1
+            continue
+        seen.add(key)
+        if r["hazard"] == "wind" and is_nonconvective(r.get("comments", "")):
+            dropped["non_convective"] += 1
+            continue
+        kept.append({**r, "magnitude_unknown": False, "counted_with_unknown_magnitude": r["magnitude"] is None} if r["hazard"] == "wind" else r)
+    return kept, dropped
+
+
 def outlook_probabilities(path, grid, valid_start, valid_end, outside=OUTSIDE):
     """Per-point probability from an SPC probabilistic outlook (highest containing DN contour)."""
     data = json.loads(Path(path).read_text())
     shapes = []
     for f in data.get("features", []):
         p = f.get("properties", {})
-        if str(p.get("LABEL", "")).upper().startswith("SIGN") or not isinstance(p.get("DN"), (int, float)):
-            continue
+        if not isinstance(p.get("DN"), (int, float)) or not is_probability_label(p.get("LABEL")):
+            continue  # SIGN (hatched), CIG1-3 (conditional intensity) and "Less Than 5%" are not probability contours
         if iso(p["VALID_ISO"]) != valid_start or iso(p["EXPIRE_ISO"]) != valid_end:
             raise ValueError("outlook window does not match the forecast window")
         for poly in polygons(f["geometry"]):
@@ -166,12 +210,13 @@ def pick_versions(specs, inputs):
         keep = before[-1] if before else vers[-1]
         out.append(keep[1])
         superseded += [{"id": rid, "status": "superseded", "forecast_sha256": sha256(inputs / s["file"]), "model_sha256": f.get("model_sha256"),
-                        "prepared_at": f.get("prepared_at"), "source_commit": s.get("commit"), "why": "republished before the window; a later version is scored"}
+                        "prepared_at": f.get("prepared_at"), "model_init_time": f.get("model_init_time"),
+                        "valid_start": f.get("valid_start"), "valid_end": f.get("valid_end"), "source_commit": s.get("commit"), "why": "republished before the window; a later version is scored"}
                        for f, s in vers if s is not keep[1]]
     return out, superseded
 
 
-def run(inputs, hazard="wind", day=2, now=None, rules="v2", with_v1=True):
+def run(inputs, hazard="wind", day=2, now=None, rules="v2", with_v1=True, keep_rows=False):
     inputs = Path(inputs)
     now = now or datetime.now(timezone.utc)
     man = json.loads((inputs / "manifest.json").read_text())
@@ -198,27 +243,31 @@ def run(inputs, hazard="wind", day=2, now=None, rules="v2", with_v1=True):
         if status != "ok":
             skipped.append({**base, "status": status, "why": why, "report_file": rfile.name})
             continue
-        reports = parse_spc(rfile, vs, ve)
-        if rules == "v2":  # rules v2: every wind report in the filtered file qualifies, with or without a speed
-            reports = [{**r, "magnitude_unknown": False} if r["hazard"] == "wind" else r for r in reports]
+        reports, set_aside = apply_rules(parse_spc(rfile, vs, ve), rules)
         result, _, nb = score(fc, grid, reports, hidden)
         labels = {i: f["properties"]["observed_report_neighborhood"] for i, f in enumerate(nb[hazard]["features"])}
         kept = [i for i in range(len(grid)) if i not in hidden]
         lab = dict(zip(kept, [labels[n] for n in range(len(kept))]))
         spc_probs = spc_zero = issue = None
         init = iso(fc["model_init_time"])
-        cands = sorted((inputs / "outlooks").glob(f"day{day}otlk_{init:%Y%m%d}_*_{hazard}.nolyr.geojson")) if (inputs / "outlooks").exists() else []
-        primary = next((c for c in cands if c.name.split("_")[2] in ("0600", "0700")), None)
-        spc_err = None
+        cands = sorted((inputs / "outlooks").glob(f"day{day}otlk_{init:%Y%m%d}_*_{OUTLOOK_CODE[hazard]}.nolyr.geojson")) if (inputs / "outlooks").exists() else []
+        primary = next((c for c in cands if c.name.split("_")[2] in PRIMARY_TIMES[day]), None)
+        late = next((c for c in cands if c.name.split("_")[2] in LATE_TIMES[day]), None)
+        spc_err = late_probs = late_issue = late_err = None
         if primary:
             try:
                 spc_probs, issue = outlook_probabilities(primary, grid, vs, ve)
                 spc_zero, _ = outlook_probabilities(primary, grid, vs, ve, outside=0.0)
             except (ValueError, KeyError) as e:
                 spc_probs, spc_err = None, str(e)
+        if late:
+            try:
+                late_probs, late_issue = outlook_probabilities(late, grid, vs, ve)
+            except (ValueError, KeyError) as e:
+                late_probs, late_err = None, str(e)
         p = fc["probabilities"][hazard]
-        pts = [(p[i], spc_probs[i] if spc_probs else None, lab[i], spc_zero[i] if spc_zero else None, grid[i][0], grid[i][1])
-               for i in kept if lab[i] is not None]
+        pts = [(p[i], spc_probs[i] if spc_probs else None, lab[i], spc_zero[i] if spc_zero else None, grid[i][0], grid[i][1],
+                late_probs[i] if late_probs else None) for i in kept if lab[i] is not None]
         h = result["hazards"][hazard]
         rows.append({**base, "status": "scored", "truth_version": "preliminary", "report_file": rfile.name,
                      "report_file_sha256": sha256(rfile), "report_retrieved_at": retrieval[rfile.name]["retrieved_at"],
@@ -228,7 +277,10 @@ def run(inputs, hazard="wind", day=2, now=None, rules="v2", with_v1=True):
                      "brier": brier([(t[0], t[2]) for t in pts]), "mean_probability": sum(t[0] for t in pts) / len(pts),
                      "spc_comparator": {"file": primary.name, "sha256": sha256(primary), "issued": issue,
                                         "brier": brier([(t[1], t[2]) for t in pts])} if spc_probs else ({"unavailable": spc_err or "no outlook file"}),
-                     "_points": pts, "_spc": bool(spc_probs)})
+                     "spc_late_comparator": {"file": late.name, "sha256": sha256(late), "issued": late_issue,
+                                             "brier": brier([(t[6], t[2]) for t in pts])} if late_probs else ({"unavailable": late_err or "no outlook file"}),
+                     "reports_set_aside": set_aside, "max_forecast": max(p[i] for i in kept),
+                     "_points": pts, "_spc": bool(spc_probs), "_late": bool(late_probs), "_reports": reports, "_kept": kept, "_grid_index": [i for i in kept if lab[i] is not None]})
     ids = [r["id"] for r in rows]
     if len(ids) != len(set(ids)):
         raise ValueError("a forecast appears twice")
@@ -246,6 +298,8 @@ def run(inputs, hazard="wind", day=2, now=None, rules="v2", with_v1=True):
         for r in sub:
             r["positive_points"] = sum(t[2] for t in r["_points"])
         report["regions"][name] = summarise(sub, name, clim)
+    if keep_rows:
+        report["_rows"] = rows
     if rules == "v2" and with_v1:
         v1 = run(inputs, hazard, day, now, rules="v1", with_v1=False)
         report["v1_sensitivity"] = {"label": "v1 sensitivity: wind reports without a speed excluded (scorecard-rules-v1)",

@@ -18,6 +18,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 REPORTS = "https://www.spc.noaa.gov/climo/reports/{d:%y%m%d}_rpts_filtered.csv"
 OUTLOOK = "https://www.spc.noaa.gov/products/outlook/archive/{d:%Y}/day{n}otlk_{d:%Y%m%d}_{t}_{h}.nolyr.geojson"
+OUTLOOK_TIMES = {1: ("1200",), 2: ("0600", "0700", "1730")}
+OUTLOOK_HAZARDS = ("wind", "torn", "hail")
 
 
 def git(*args):
@@ -66,7 +68,7 @@ def conus(a, out):
             (out / "raw" / f"{rid}@{digest[:12]}.json").write_bytes(raw)
             name = f"{rid}@{digest[:12]}.json"
             (out / "forecasts" / name).write_text(json.dumps(conv))
-            rows.append({"id": rid, "file": f"forecasts/{name}", "commit": commit, "sha256": digest, "raw_file": f"raw/{name}",
+            rows.append({"id": rid, "file": f"forecasts/{name}", "commit": commit, "sha256": digest, "raw_file": f"raw/{name}", "repo_path": path,
                          "source": f"forecast-ops {a.ref} {path} (research preview, converted)"})
     (out / "grid.json").write_text(json.dumps({"coordinates": g["coordinates"]}))
     (out / "display-mask.json").write_text(json.dumps({"rule": "CONUS 'supported' flag false (beyond 25 miles of US land)",
@@ -108,7 +110,7 @@ def main():
         seen.add((rid, digest))  # a run republished with new content keeps every version (rules v2 picks one)
         name = f"{rid}@{digest[:12]}.json"
         (out / "forecasts" / name).write_bytes(raw)
-        rows.append({"id": rid, "file": f"forecasts/{name}", "commit": commit, "sha256": digest,
+        rows.append({"id": rid, "file": f"forecasts/{name}", "commit": commit, "sha256": digest, "repo_path": rel,
                      "source": f"forecast-ops {a.ref} {rel} as committed by the daily publisher"})
     if a.source == "daily":
         for name in ("grid.json", "display-mask.json"):
@@ -126,14 +128,19 @@ def main():
             if datetime.now(timezone.utc) < datetime.fromisoformat(fc["valid_end"]) + timedelta(hours=12):
                 continue
             name = f"{vs:%y%m%d}_rpts_filtered.csv"
-            retrieval[name] = fetch(REPORTS.format(d=vs), out / "reports" / name)
-            for t in ("0600", "0700", "1730"):
-                url = OUTLOOK.format(d=init, n=a.day, t=t, h=a.hazard)
-                dest = out / "outlooks" / url.rsplit("/", 1)[1]
-                res = fetch(url, dest)
-                if res["http_status"] != 200 and dest.exists():
-                    dest.unlink()
-                retrieval[dest.name] = res
+            if not (retrieval.get(name, {}).get("http_status") == 200 and (out / "reports" / name).exists()):
+                retrieval[name] = fetch(REPORTS.format(d=vs), out / "reports" / name)
+            # Day 1: SPC's 06Z issuance is archived as _1200 (valid 12Z); Day 2: 0600 (daylight) or 0700 (standard), and 1730
+            for t in OUTLOOK_TIMES[a.day]:
+                for h in OUTLOOK_HAZARDS:
+                    url = OUTLOOK.format(d=init, n=a.day, t=t, h=h)
+                    dest = out / "outlooks" / url.rsplit("/", 1)[1]
+                    if retrieval.get(dest.name, {}).get("http_status") == 200 and dest.exists():
+                        continue
+                    res = fetch(url, dest)
+                    if res["http_status"] != 200 and dest.exists():
+                        dest.unlink()
+                    retrieval[dest.name] = res
     rpath.write_text(json.dumps(retrieval, indent=1) + "\n")
     (out / "manifest.json").write_text(json.dumps({"ref": a.ref, "ref_commit": git("rev-parse", a.ref).decode().strip(),
                                                     "grid": "grid.json", "mask": "display-mask.json", "climatology": clim,
