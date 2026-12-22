@@ -12,7 +12,7 @@ const NOW = Date.parse('2026-11-11T13:30:00Z'); // 8:30 AM EST: the start of a w
 const CLI = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/almanac/nws-cli-cvg-20261110.json'), 'utf8'));
 const server = http.createServer((req, res) => { const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\//, ''); const f = path.resolve(root, rel || 'index.html'); if (!f.startsWith(root + path.sep)) { res.writeHead(403).end(); return; } try { res.setHeader('Content-Type', f.endsWith('.js') ? 'application/javascript' : f.endsWith('.css') ? 'text/css' : f.endsWith('.json') ? 'application/json' : f.endsWith('.svg') ? 'image/svg+xml' : 'text/html'); res.end(fs.readFileSync(f)); } catch { res.writeHead(404).end(); } });
 const CORS = { 'Access-Control-Allow-Origin': '*' };
-const PAGES = ['index.html', 'blend.html', 'thunder.html', 'severe.html', 'winter.html', 'verify.html', 'almanac.html', 'maps.html', 'meteorologist-beta.html', 'event-beta.html', 'event-beta.html#upcoming'];
+const PAGES = ['index.html', 'blend.html', 'thunder.html', 'severe.html', 'winter.html', 'verify.html', 'almanac.html', 'maps.html', 'meteorologist-beta.html', 'event-beta.html', 'event-beta.html#upcoming', 'severe-verify.html'];
 let failed = 0; const results = [];
 const check = (ok, name) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
 
@@ -140,7 +140,7 @@ async function measure(p, W) {
       if (page === 'blend.html') { const h1 = await p.evaluate(() => [...document.querySelectorAll('h1')].map((h) => h.textContent.trim()));
         check(h1.includes('Model Blend'), `${label}: page has a level-one heading "Model Blend" (${JSON.stringify(h1)})`); }
       /* axe page-has-heading-one on Forecast Ops, Thunder, Winter, Severe and Verify: one visually hidden level-one heading names the page */
-      const H1 = { 'index.html': 'Forecast Ops', 'thunder.html': 'Thunder', 'maps.html': 'Model Maps', 'meteorologist-beta.html': 'Meteorologist beta', 'winter.html': 'Winter', 'severe.html': 'Severe', 'verify.html': 'Forecast verification' };
+      const H1 = { 'index.html': 'Forecast Ops', 'thunder.html': 'Thunder', 'maps.html': 'Model Maps', 'meteorologist-beta.html': 'Meteorologist beta', 'winter.html': 'Winter', 'severe.html': 'Severe', 'verify.html': 'Forecast verification', 'severe-verify.html': 'Severe verification' };
       if (H1[page]) { const h1 = await p.evaluate(() => [...document.querySelectorAll('h1')].map((h) => h.textContent.trim()));
         check(h1.length === 1 && h1[0] === H1[page], `${label}: one level-one heading "${H1[page]}" (${JSON.stringify(h1)})`); }
       /* axe aria-allowed-attr: links never carry aria-pressed (the Maps Tri-State | CONUS switch marks the current one with aria-current) */

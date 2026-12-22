@@ -79,6 +79,8 @@ jobs:
         run: node tools/record-potential-replay-check.js /tmp/record-potential-replay
       - name: Winter precipitation-type strip and the smallest phone width (320 px; simulated network)
         run: node tools/winter-ptype-strip-check.js
+      - name: Severe verification beta (synthetic scores; pending never zero, checksummed case maps, briefs; phone, 320 px, light and dark)
+        run: node tools/severe-verify-check.js /tmp/severe-verify
       - name: Whole-site layout sweep (every page; phone and desktop; light and dark; simulated network)
         run: node tools/site-sweep-check.js /tmp/site-sweep
       - name: Keep the screenshots
@@ -90,6 +92,7 @@ jobs:
             /tmp/source-failure
             /tmp/almanac-daily
             /tmp/site-sweep
+            /tmp/severe-verify
             docs/beta/screens/event-polish-*
             /tmp/event-lead
           if-no-files-found: ignore

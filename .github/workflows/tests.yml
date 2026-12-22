@@ -87,6 +87,7 @@ jobs:
       - run: node tests/event-presets.test.js
       - run: node tests/venue-search.test.js
       - run: node tests/climate-station.test.js
+      - run: node tests/severe-verify.test.js
       - run: node tools/analytics/build.js --check
       - run: node tools/stamp-assets.js --check
 

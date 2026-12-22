@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Severe verification</title>
+<meta name="description" content="Beta: how National Severe guidance has held up against storm reports, by lead, hazard and region, with the storms behind each score.">
+<meta name="robots" content="noindex">
+<meta name="severe-verify-feed" content="tests/fixtures/severe-verify/">
+<link rel="icon" href="assets/icon.svg?v=05c4bd5103" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&display=swap">
+<!--load-guard--><script>/* Load guard (managed by tools/stamp-assets.js). Shown only if a page script fails to download or throws. */
+(function () { var shown = false;
+  function show(msg) { if (shown) return; shown = true;
+    var go = function () { var b = document.createElement("div"); b.setAttribute("role", "alert"); b.id = "loadGuard";
+      b.style.cssText = "position:sticky;top:0;z-index:9999;margin:0;padding:10px 16px;background:#7a1f12;color:#fff;font:600 14px/1.4 system-ui,sans-serif;display:flex;gap:12px;align-items:center;flex-wrap:wrap";
+      b.innerHTML = '<span>This page didn\u2019t finish loading. <span style="font-weight:400"></span></span><button type="button" style="font:inherit;padding:4px 12px;border-radius:6px;border:1px solid #fff;background:#fff;color:#7a1f12;cursor:pointer">Reload</button>';
+      b.querySelector("span span").textContent = msg; b.querySelector("button").onclick = function () { location.reload(); };
+      document.body.insertBefore(b, document.body.firstChild); };
+    if (document.body) go(); else document.addEventListener("DOMContentLoaded", go); }
+  window.addEventListener("error", function (e) { var t = e.target;
+    if (t && (t.tagName === "SCRIPT" || (t.tagName === "LINK" && t.rel === "stylesheet")) && (t.src || t.href || "").indexOf(location.origin) === 0) show("A site file (" + (t.src || t.href).split("/").pop().split("?")[0] + ") could not be downloaded.");
+    else if (e.filename && e.filename.indexOf(location.origin) === 0) show("A script error stopped it (" + e.message + ").");
+  }, true);
+  window.addEventListener("unhandledrejection", function (e) { var r = e.reason, st = (r && r.stack) || "";
+    if (st.indexOf(location.origin) >= 0) show("A script error stopped it (" + (r.message || r) + ").");
+  });
+})();</script><!--/load-guard-->
+<link rel="stylesheet" href="assets/ops.css?v=e1e82dc7bd">
+<link rel="stylesheet" href="assets/vendor/maplibre-gl-4.7.1.css?v=576b085fdd">
+<link rel="stylesheet" href="assets/severe-verify.css?v=fc0d606875">
+</head>
+<body class="sv">
+<div class="pagehead sv-full" id="severeViews"></div>
+<main class="workspace single">
+  <h1 class="sr-only" id="svH1">Severe verification</h1>
+  <p class="sv-banner" id="svSynthetic" role="note" hidden></p>
+
+  <section class="card sv-full" aria-labelledby="svTitle">
+    <div class="sv-kicker"><span class="flag">BETA</span><span>National Severe · Severe verification</span></div>
+    <h2 class="sv-title" id="svTitle">How has the guidance held up?</h2>
+    <p class="sv-sub">Pick a lead, hazard and region. Every score is built only from forecasts saved before their window began and windows whose storm reports are in. Pending days are listed, never counted as quiet.</p>
+    <div class="sv-chips" id="svChips"></div>
+    <div class="sv-controls">
+      <div><span class="field-label" id="svKindL">Data</span><div class="sv-seg" role="group" aria-labelledby="svKindL" id="svKind"></div></div>
+      <div><span class="field-label" id="svDayL">Lead</span><div class="sv-seg" role="group" aria-labelledby="svDayL" id="svDay"></div></div>
+      <div><span class="field-label" id="svHazL">Hazard</span><div class="sv-seg" role="group" aria-labelledby="svHazL" id="svHaz"></div></div>
+      <div><label class="field-label" for="svRegion">Region</label><select class="input" id="svRegion"></select></div>
+      <label class="sv-check"><input type="checkbox" id="svCommon"> <span>Only days scored at both leads</span></label>
+    </div>
+  </section>
+
+  <section class="card sv-full" aria-labelledby="svAnsT" aria-live="polite">
+    <h2 class="section-title" id="svAnsT">The answer</h2>
+    <p class="sv-finding" id="svFinding">Loading scores…</p>
+    <div class="sv-tiles" id="svTiles"></div>
+    <p class="sv-note" id="svNote"></p>
+  </section>
+
+  <section class="card sv-full" id="svCase" aria-labelledby="svCaseT" hidden>
+    <h2 class="section-title" id="svCaseT">Case</h2>
+    <div id="svCaseBody"></div>
+  </section>
+
+  <section class="card sv-full" aria-labelledby="svCasesT">
+    <h2 class="section-title" id="svCasesT">Forecasts behind the score</h2>
+    <p class="sv-filter" id="svCasesCount"></p>
+    <div class="sv-tablewrap"><table class="sv-table" id="svCases"></table></div>
+    <div class="sv-actions"><button type="button" class="btn ghost sm" id="svQuiet" aria-expanded="false" hidden></button></div>
+  </section>
+
+  <section class="card sv-full" aria-labelledby="svWeekT">
+    <h2 class="section-title" id="svWeekT">Weekly regional scorecard <span class="flag">PROTOTYPE</span></h2>
+    <div class="sv-controls" style="margin-bottom:10px">
+      <div><label class="field-label" for="svWeekEnd">Week ending</label><select class="input" id="svWeekEnd"></select></div>
+    </div>
+    <div class="sv-tablewrap"><table class="sv-table" id="svWeek"></table></div>
+    <div class="sv-actions"><a class="btn ghost sm" id="svWeekBrief" href="#">OPEN AS A SHAREABLE BRIEF</a></div>
+  </section>
+
+  <details class="card sv-more sv-full" id="svMore">
+    <summary>Reliability, metrics, sources and methods</summary>
+    <div id="svMoreBody"></div>
+  </details>
+
+  <section class="card sv-brief" id="svBrief" aria-labelledby="svBriefT">
+    <div class="sv-kicker"><span class="flag">BETA</span><span id="svBriefKicker">Case brief</span></div>
+    <h2 class="sv-title" id="svBriefT">Case brief</h2>
+    <div id="svBriefBody"><p class="msg">Loading…</p></div>
+  </section>
+</main>
+<script src="assets/ops-core.js?v=70fe3c2190"></script>
+<script src="assets/ops-data.js?v=b8b592bd8f"></script>
+<script src="assets/ops.js?v=916d71b094"></script>
+<script src="assets/vendor/maplibre-gl-4.7.1.js?v=be9633c4d8"></script>
+<script src="assets/vendor/d3-array-3.2.4.js?v=80aa70d0cd"></script>
+<script src="assets/vendor/d3-contour-4.0.2.js?v=78e1d80350"></script>
+<script src="assets/vendor/d3-delaunay-6.0.4.js?v=efc726aa8a"></script>
+<script src="assets/severe-research-contours.js?v=8dcd6682ae"></script>
+<script src="assets/severe-verify-core.js?v=fe851977af"></script>
+<script src="assets/severe-verify.js?v=22048df234"></script>
+</body>
+</html>
