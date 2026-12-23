@@ -82,7 +82,7 @@ function showUnavailable(){const box=$('scUnavailable');$('scBack').hidden=false
    While a feed problem is shown (expired, checksum, unavailable...), the problem panel speaks instead. */
 function stateUi(){const el=$('scProductState');if(!el)return;info=problem?null:productInfo();el.textContent=info?info.text:'';el.dataset.state=info?info.state:'';el.hidden=!info;
  $('scDefinition').textContent=P.DEFINITION[hazard]+' Unshaded inside the US: below 0.1%. Water and areas outside the lower 48 are not shaded.';
- $('scMap').setAttribute('aria-label','CONUS research '+P.productName(day,hazard)+' probability map');}
+ $('scMap').setAttribute('aria-label','CONUS research '+P.productName(day,hazard)+' probability map');reportUi();}
 
 /* ---------- map ---------- */
 // Band colors come from the page's shared ordered-risk palette by threshold, not from colors stored in the
@@ -141,6 +141,7 @@ function reportFeatures(){if(!reports)return none();return{type:'FeatureCollecti
 function reportUi(){const c=active,box=$('scReportsWrap'),near=$('scNearWrap'),note=$('scReportNote'),cnt=$('scReportCount'),cb=$('scReports');
  if(!c){box.hidden=near.hidden=true;note.textContent='';return;}
  if(P.isSix(c)){box.hidden=near.hidden=true;note.textContent=P.reportNote(c);return;}
+ if(!P.product(c,day,hazard)){box.hidden=near.hidden=true;note.textContent='';return;}   // an UNAVAILABLE product has no reports to show
  if(c.kind!=='replay'){box.hidden=near.hidden=true;note.textContent='Saved forecast: no storm reports yet for this window.';return;}
  box.hidden=near.hidden=false;const meta=c.reports;
  if(reports){cb.disabled=false;cnt.textContent='('+n(reports.list.length)+')';note.textContent=reports.list.length?(reports.uncertain?n(reports.uncertain)+' more record'+(reports.uncertain>1?'s':'')+' had no usable magnitude or location and are not shown.':''):'No qualifying reports in this window.';}
