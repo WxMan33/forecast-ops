@@ -28,7 +28,7 @@ const check = (ok, name, detail = '') => { console.log((ok ? 'PASS ' : 'FAIL ') 
 const fixture = (scenario, cmh = scenario, now = oh.NOW) => ({ tz: 'America/New_York', now, data: [{ ...CVG, data: oh.SCENARIOS[scenario]('cvg') }, { ...CMH, data: oh.SCENARIOS[cmh]('cmh') }] });
 
 async function open(page, loc, scenario, { phone = false, cmh = scenario, now = oh.NOW, theme = 'light', hourly = null, width = 1280 } = {}) {
-  const ctx = await browser.newContext({ ...(phone ? devices['iPhone 13'] : { viewport: { width, height: 900 } }), timezoneId: 'America/New_York' });
+  const ctx = await browser.newContext({ ...(phone ? devices[phone === true ? 'iPhone 13' : phone] : { viewport: { width, height: 900 } }), timezoneId: 'America/New_York' });
   await ctx.route('**/*', async (r) => {
     const u = new URL(r.request().url());
     if (u.origin === base) return r.continue();
@@ -201,6 +201,35 @@ const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth > 
       check(/^NWS Light snow possible\s*\+1/.test(r.shown || ''), `Dec 23 case (${px} px): the cut second line becomes a visible +1, never a bare ellipsis`, JSON.stringify(r.shown));
       await shot(o.p, '#daily', 'dec23-daily-' + px);
       check(!o.errors.length, `Dec 23 case (${px} px): no page errors`, o.errors.join('; '));
+      await o.ctx.close();
+    }
+    /* the smallest phone (320 px, iPhone SE): Blend once ran 12 px past the screen here (ws3, #76); Severe rides along */
+    for (const [page, scen, rd, sel] of [['blend.html', 'dec23', '#officialHazards', '#daily tr[data-k="2026-11-12"] .impact-toggle'], ['severe.html', 'active', '#officialSpc', '#officialSpc']]) {
+      const o = await open(page, CVG, scen, { phone: 'iPhone SE', hourly: page === 'blend.html' ? snowHour : null });
+      await ready(o.p, rd); await o.p.waitForSelector(sel, { timeout: 60000 }).catch(() => {}); await o.p.waitForTimeout(1500);
+      const r = await o.p.evaluate(() => { const W = document.documentElement.clientWidth, t = document.getElementById('daily'), w = t && t.parentElement;
+        return { W, doc: document.documentElement.scrollWidth - W, table: t ? Math.round(t.getBoundingClientRect().right) : null, box: w ? Math.round(w.getBoundingClientRect().right) : null,
+          past: [...document.querySelectorAll('body *')].filter((e) => { if (!e.getClientRects().length || e.getBoundingClientRect().right <= W + 1) return false; for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) if (/(auto|scroll|hidden|clip)/.test(getComputedStyle(a).overflowX) && a.getBoundingClientRect().right <= W + 1) return false; return true; }).slice(0, 4).map((e) => e.tagName + '.' + String(e.className).split(' ')[0] + ' ' + Math.round(e.getBoundingClientRect().right)),
+          lines: [...document.querySelectorAll('#daily td.day')].map((d) => d.innerText.split('\n').map((x) => x.trim())),
+          spill: [...document.querySelectorAll('#daily td.day .oh-badge, #daily td.day .impact-toggle')].filter((b) => b.getClientRects().length).map((b) => { const td = b.closest('td').getBoundingClientRect(), r = b.getBoundingClientRect();
+            return { t: b.textContent.trim().slice(0, 40), over: b.scrollWidth - b.clientWidth, past: Math.round(r.right - td.right) }; }).filter((x) => x.over > 1 || x.past > 1) }; });
+      const name = page.replace('.html', '');
+      check(r.W === 320 && r.doc <= 0 && !r.past.length, `${name} at 320 px: no sideways scroll, nothing past the screen edge`, JSON.stringify(r));
+      if (page === 'blend.html') {
+        check(r.table != null && r.table <= r.box + 1, 'blend at 320 px: the daily table ends inside its card', JSON.stringify(r));
+        check(!r.spill.length, 'blend at 320 px: every day flag and warning pill fits its own box and its cell (ws4: "Thunderstorm" once ran into Low)', JSON.stringify(r.spill));
+        check(r.lines.length && r.lines.every((l) => !l.some((x) => /^\d{1,2}$/.test(x))), 'blend at 320 px: a date never splits between month and day', JSON.stringify(r.lines.map((l) => l.slice(0, 2))));
+        await shot(o.p, '#daily', 'dec23-daily-320');
+      }
+      /* CI's Ubuntu draws the page in DejaVu Sans, much wider than a dev box's sans-serif (Severe's view switch fit
+         here with 0 px to spare and ran 19 px past in CI): draw it in DejaVu Sans everywhere and look again */
+      await o.p.addStyleTag({ content: 'body, body * { font-family: "DejaVu Sans", "Verdana", sans-serif !important; }' }); await o.p.waitForTimeout(500);
+      const wide = await o.p.evaluate(() => { const W = document.documentElement.clientWidth;
+        const spill = [...document.querySelectorAll('#daily td.day .oh-badge, #daily td.day .impact-toggle')].filter((b) => b.getClientRects().length).map((b) => { const td = b.closest('td').getBoundingClientRect(), r = b.getBoundingClientRect();
+          return { t: b.textContent.trim().slice(0, 40), over: b.scrollWidth - b.clientWidth, past: Math.round(r.right - td.right) }; }).filter((x) => x.over > 1 || x.past > 1);
+        return { spill, doc: document.documentElement.scrollWidth - W, past: [...document.querySelectorAll('body *')].filter((e) => { if (!e.getClientRects().length || e.getBoundingClientRect().right <= W + 1) return false; for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) if (/(auto|scroll|hidden|clip)/.test(getComputedStyle(a).overflowX) && a.getBoundingClientRect().right <= W + 1) return false; return true; }).map((e) => e.tagName + '.' + (e.className.baseVal ?? e.className).split(' ')[0] + ' ' + Math.round(e.getBoundingClientRect().right)).slice(0, 6) }; });
+      check(wide.doc <= 0 && !wide.past.length && !wide.spill.length, `${name} at 320 px in DejaVu Sans: still nothing past the screen edge, every flag and pill inside its box`, JSON.stringify(wide));
+      check(!o.errors.length, `${name} at 320 px: no page errors`, o.errors.join('; '));
       await o.ctx.close();
     }
     for (const phone of [false, true]) {

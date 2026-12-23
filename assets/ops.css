@@ -410,6 +410,17 @@ table.daily tr.detrow td { white-space: normal; text-align: left; background: va
   table.daily .t3 { display: none; } .detlist .t3d { display: block; }
   table.daily th, table.daily td { padding: 6px 4px; }
 }
+/* the smallest phones (320 px): the daily table must fit its card. The day name may sit above its date
+   ("WED" over "DEC 23", never "DEC" over "23"), flags get a smaller floor, and the card gives back some side padding.
+   285 px: a 320 px screen gives the table about 270 px; a 360 px screen about 298 px, which keeps its one-line flags. */
+@container (max-width: 285px) {
+  table.daily th, table.daily td { padding: 6px 3px; }
+  table.daily td.day { white-space: normal; min-width: 83px; } /* a 72 px flag box plus padding and the accent edge; the % floor below is not counted by every Chromium */
+  table.daily .impact-flags, table.daily .oh-badges { min-width: 100%; }
+  table.daily .oh-badge { font-size: 9.5px; padding: 1px 3px; overflow-wrap: anywhere; } /* "Thunderstorm" must fit the pill (ws4); a wide fallback font may break the word, never spill it */
+  table.daily td.num .msg { font-size: 9.5px !important; } /* the spread line sets 10.5px inline; ranges stay on one line */
+}
+@media (max-width: 340px) { .card:has(> .dailywrap) { padding-left: 8px; padding-right: 8px; } }
 body.wide-main .workspace { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "side" "extra"; }
 details.fold.explain summary { cursor: pointer; }
 @media print { .detbtn, #wideBtn, .thpop { display: none !important; } table.daily .t2, table.daily .t3 { display: table-cell !important; } table.daily tr.detrow { display: none !important; } }
