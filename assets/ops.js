@@ -683,15 +683,19 @@
      dense: an opt-in for a strip that wants about two days at once (Winter's precipitation type). With a fine pointer and
      at least 700 px of strip it shows up to 48 hours at 16 px a column and names the day over the first column of each
      page; a phone or touch screen keeps the default 24-hour, 28 px paging. */
-  function stripPager(sc, times, { sel = null, nowIdx = -1, labelMax = 150, dense = false } = {}) {
+  function stripPager(sc, times, { sel = null, nowIdx = -1, labelMax = 150, dense = false, start = null } = {}) {
     const host = sc.parentElement; if (!host) return;
     if (host._pagerDispose) host._pagerDispose();
+    const fresh = host.dataset.stripPage == null; // first paint for this card: no page chosen yet
     const n = times.length; let pageStart = Number(host.dataset.stripPage) || 0, perPage = 12;
     if (dense) { const st = sc.querySelector('.strip'); if (st) st.classList.add('dense'); }
     const nav = document.createElement('div'); nav.className = 'table-pager'; nav.innerHTML = '<button class="btn ghost sm" type="button" data-strip-prev>← Earlier hours</button><span aria-live="polite"></span><button class="btn ghost sm" type="button" data-strip-next>Later hours →</button>'; sc.before(nav);
     function page(initial = false) {
       const label = Math.min(labelMax, sc.clientWidth * .4), wide = dense && sc.clientWidth >= 700 && matchMedia('(pointer: fine)').matches; perPage = Math.max(1, Math.min(wide ? 48 : 24, Math.floor((sc.clientWidth - label) / (wide ? 16 : 28))));
       const picked = sel ?? Math.max(0, nowIdx); if (initial && (picked < pageStart || picked >= pageStart + perPage)) pageStart = Math.floor(picked / perPage) * perPage;
+      /* start: the hour worth opening on (e.g. one before the first precipitation). Used on the first paint only, and only
+         when the default page would leave it in its last two columns or off the page, as on a phone's short pages. */
+      if (initial && fresh && start != null && start >= pageStart + perPage - 2) pageStart = start;
       pageStart = Math.max(0, Math.min(pageStart, Math.max(0, n - perPage))); const end = Math.min(n, pageStart + perPage);
       sc.querySelectorAll('.strip-row').forEach((row) => { if (row.children.length < 2) return; row.style.gridTemplateColumns = label + 'px repeat(' + Math.max(1, end - pageStart) + ',minmax(0,1fr))'; Array.from(row.children).forEach((c, i) => { c.hidden = i > 0 && (i - 1 < pageStart || i - 1 >= end); }); });
       if (dense) sc.querySelectorAll('.strip-lab.day').forEach((c, i) => { c.textContent = hourOf(times[i]) === 0 || i === 0 || i === pageStart ? fmtDay(dayOf(times[i])).slice(0, 3) : ''; });
