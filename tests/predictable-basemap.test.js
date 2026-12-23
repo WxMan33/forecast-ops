@@ -70,6 +70,8 @@ ok("route markers: Interstates and US routes from badgeMinzoom, state routes fro
   const pre = JSON.stringify(st.layout["text-field"]);
   for (const k of ["OH ", "KY ", "IN ", "SR "]) assert.ok(pre.includes(JSON.stringify(k)), k);
   assert.ok(pre.includes('"within"'));
+  assert.ok(pre.includes('"route_1_network"') && pre.includes('"US:US"'), "the state comes from the route relation first, never the US-route network");
+  assert.ok(pre.indexOf('"route_1_network"') < pre.indexOf('"within"'), "route relation before the border-geometry fallback");
   assert.deepStrictEqual(Object.keys(PB.STATE_AREAS).sort(), ["IN", "KY", "OH"]);
   for (const g of Object.values(PB.STATE_AREAS)) assert.ok(/Polygon$/.test(g.type));
   assert.ok(JSON.stringify(sh.layout["icon-image"]).includes("light"), "themed marker images");
