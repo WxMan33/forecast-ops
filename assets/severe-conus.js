@@ -139,10 +139,12 @@ function reportHtml(r){const place=[tidy(r.location),r.county_zone&&r.county_zon
 function openReport(id,coord){const r=reports&&reports.byId.get(String(id));if(!r)return;if(popup)popup.remove();popup=new maplibregl.Popup({closeButton:true,maxWidth:'280px',offset:8}).setLngLat(coord).setHTML(reportHtml(r)).addTo(map);}
 function reportFeatures(){if(!reports)return none();return{type:'FeatureCollection',features:reports.list.filter(r=>r.lat!=null&&r.lon!=null).map(r=>({type:'Feature',properties:{rid:r.id},geometry:{type:'Point',coordinates:[r.lon,r.lat]}}))};}
 function reportUi(){const c=active,box=$('scReportsWrap'),near=$('scNearWrap'),note=$('scReportNote'),cnt=$('scReportCount'),cb=$('scReports');
- if(!c){box.hidden=near.hidden=true;note.textContent='';return;}
- if(P.isSix(c)){box.hidden=near.hidden=true;note.textContent=P.reportNote(c);return;}
- if(!P.product(c,day,hazard)){box.hidden=near.hidden=true;note.textContent='';return;}   // an UNAVAILABLE product has no reports to show
- if(c.kind!=='replay'){box.hidden=near.hidden=true;note.textContent='Saved forecast: no storm reports yet for this window.';return;}
+ // hidden controls keep no stale count or live checkbox behind them (a count from an earlier case must never be read out)
+ const off=(msg)=>{box.hidden=near.hidden=true;cnt.textContent='';cb.disabled=true;note.textContent=msg;};
+ if(!c){off('');return;}
+ if(P.isSix(c)){off(P.reportNote(c));return;}
+ if(!P.product(c,day,hazard)){off('');return;}   // an UNAVAILABLE product has no reports to show
+ if(c.kind!=='replay'){off('Saved forecast: no storm reports yet for this window.');return;}
  box.hidden=near.hidden=false;const meta=c.reports;
  if(reports){cb.disabled=false;cnt.textContent='('+n(reports.list.length)+')';note.textContent=reports.list.length?(reports.uncertain?n(reports.uncertain)+' more record'+(reports.uncertain>1?'s':'')+' had no usable magnitude or location and are not shown.':''):'No qualifying reports in this window.';}
  else if(meta&&meta.status==='available'){cb.disabled=true;cnt.textContent='';note.textContent='Loading storm reports…';}
