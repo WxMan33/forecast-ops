@@ -93,7 +93,7 @@
     for (const f of flags) if (f.origin === 'nws') items.push({ kind: f.kind, official: true, text: f.label, flags: [f] });
     // WPC winter outlook chances (official outlooks, not model guidance), after NWS alerts (heads-up#76 7995874514)
     // NWS point-forecast snow windows (the official hourly wording), after alerts (heads-up#76 7996239685)
-    for (const f of flags) if (f.kind === 'snow' && f.origin === 'nws-point') items.push({ kind: 'snow', official: true, text: f.label, title: 'NWS point forecast · ' + f.label, flags: [f] });
+    for (const f of flags) if (f.kind === 'snow' && f.origin === 'nws-point') items.push({ kind: 'snow', official: true, text: f.label, title: 'NWS point forecast · ' + f.label + (f.part ? ', ' + f.part : ''), flags: [f] });
     for (const f of flags) if (f.kind === 'winter' && f.origin === 'wpc') items.push({ kind: 'winter', text: f.label, title: 'WPC winter outlook · ' + f.label, flags: [f] });
     const vis = flags.filter(f => f.kind === 'fog' && f.origin !== 'nws');
     if (vis.length) {

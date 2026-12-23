@@ -194,9 +194,11 @@ const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth > 
     for (const px of [1280, 1366, 1440]) {
       const o = await open('blend.html', CVG, 'dec23', { width: px, hourly: snowHour });
       await ready(o.p, '#officialHazards'); await o.p.waitForSelector('#daily tr[data-k="2026-11-12"] .impact-toggle', { timeout: 60000 }).catch(() => {}); await o.p.waitForTimeout(1500);
-      const r = await o.p.evaluate(() => { const t = document.getElementById('daily'), w = t.parentElement; return { table: Math.round(t.getBoundingClientRect().width), box: Math.round(w.getBoundingClientRect().width), scroll: w.scrollWidth - w.clientWidth, doc: document.documentElement.scrollWidth - document.documentElement.clientWidth, line: (document.querySelector('#daily tr[data-k="2026-11-12"] .impact-line') || {}).textContent, shown: (document.querySelector('#daily tr[data-k="2026-11-12"] .impact-toggle') || {}).innerText }; });
+      const r = await o.p.evaluate(() => { const t = document.getElementById('daily'), w = t.parentElement; return { table: Math.round(t.getBoundingClientRect().width), box: Math.round(w.getBoundingClientRect().width), scroll: w.scrollWidth - w.clientWidth, doc: document.documentElement.scrollWidth - document.documentElement.clientWidth, line: (document.querySelector('#daily tr[data-k="2026-11-12"] .impact-line') || {}).textContent, shown: (document.querySelector('#daily tr[data-k="2026-11-12"] .impact-toggle') || {}).innerText,
+        cut: [...document.querySelectorAll('#daily .impact-line')].map((l) => { const i = l.querySelector('.impact-item'); return i && i.getBoundingClientRect().right > l.getBoundingClientRect().right + 1 ? i.textContent : null; }).filter(Boolean) }; });
       check(r.table <= r.box && r.scroll <= 0 && r.doc <= 0 && /Light snow possible/.test(r.line || ''), `Dec 23 case (${px} px): the daily table fits its box, no sideways scroll, with both Thursday lines`, JSON.stringify(r));
-      check(/^NWS 10 AM–7 PM · Light snow possible\s*\+1/.test(r.shown || ''), `Dec 23 case (${px} px): the cut second line becomes a visible +1, never a bare ellipsis`, JSON.stringify(r.shown));
+      check(!r.cut.length, `Dec 23 case (${px} px): every day line's first hazard is shown in full, never cut mid-word`, JSON.stringify(r.cut));
+      check(/^NWS Light snow possible\s*\+1/.test(r.shown || ''), `Dec 23 case (${px} px): the cut second line becomes a visible +1, never a bare ellipsis`, JSON.stringify(r.shown));
       await shot(o.p, '#daily', 'dec23-daily-' + px);
       check(!o.errors.length, `Dec 23 case (${px} px): no page errors`, o.errors.join('; '));
       await o.ctx.close();
@@ -212,12 +214,12 @@ const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth > 
       const snowChips = chips.filter((c) => /snow/i.test(c));
       check(snowChips.length === 1 && /^NWS Thu 10 AM–7 PM ?Light snow possible$/.test(snowChips[0]), `Dec 23 case (${w}): Next 48 hours has one line, "Thu 10 AM–7 PM · Light snow possible", tagged NWS`, JSON.stringify(chips));
       const f = await flagsOf(o.p);
-      check((f['2026-11-12'] || []).filter((x) => /snow possible/i.test(x)).join() === 'NWS 10 AM–7 PM · Light snow possible', `Dec 23 case (${w}): Thursday's day flags carry the same timed line`, JSON.stringify(f['2026-11-12']));
+      check((f['2026-11-12'] || []).filter((x) => /snow possible/i.test(x)).join() === 'NWS Light snow possible', `Dec 23 case (${w}): Thursday's day flags name the same hazard (hours in its details)`, JSON.stringify(f['2026-11-12']));
       check(!(f['2026-11-13'] || []).some((x) => /snow/i.test(x)) && !(f['2026-11-11'] || []).some((x) => /snow/i.test(x)), `Dec 23 case (${w}): nothing on Wed or Fri (no NWS snow wording there)`, JSON.stringify(f));
       if (!phone) {
         await o.p.locator('#daily [data-impact-day="2026-11-12"]').first().click();
         const det = await text(o.p, '#impact-2026-11-12');
-        check(/NWS point forecast · 10 AM–7 PM · Light snow possible/.test(det) && /NWS hourly point forecast for this location: Slight Chance Light Snow, 10 AM–7 PM EST, hourly chance up to 20%/.test(det), 'Dec 23 case: the detail quotes the NWS wording, hours and chance', det.slice(0, 500));
+        check(/NWS point forecast · Light snow possible, 10 AM–7 PM/.test(det) && /NWS hourly point forecast for this location: Slight Chance Light Snow, 10 AM–7 PM EST, hourly chance up to 20%/.test(det), 'Dec 23 case: the detail quotes the NWS wording, hours and chance', det.slice(0, 500));
         check(/Official point forecast, not model guidance/.test(det) && /NWS snow lines are the official point forecast/.test(det), 'Dec 23 case: labelled the NWS point forecast, not model guidance');
         await o.p.locator('#next48HeadsUp .heads-up-chip', { hasText: 'snow' }).click();
         const hd = await text(o.p, '#next48Detail');
