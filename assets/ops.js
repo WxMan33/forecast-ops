@@ -89,6 +89,20 @@
 
   /* opts: { subtitle, forecastPoint (default true): show the forecast point and its NWS alerts } */
   const SUBTITLES = { betamenu: "Meteorologist beta · choose a tool", home: "Start of shift: what needs attention, and where to work", blend: "Weighted guidance from models, ensembles and NWS", thunder: "Severe · when storms might happen: thunder signal hour by hour", severe: "Severe · what could make storms severe: shear, helicity, soundings", winter: "Snow odds, precipitation type and profiles", almanac: "Sun, moon and daily climate for the selected point", maps: "In development · HRRR 3 km, Cincinnati Tri-State only" };
+  /* Location and run settings fold away on a phone, as Blend's do; the run status (models loaded, a provider limiting
+     requests) stays visible in the summary line, so folding never hides a problem (heads-up#76 7960829537). */
+  function foldSide() {
+    const d = $("sideFold"); if (!d) return;
+    const mq = matchMedia("(max-width: 900px)");
+    d.open = !mq.matches;
+    mq.addEventListener("change", (e) => { d.open = !e.matches; });
+    const msg = $("runMsg"), st = $("sideFoldStatus");
+    if (msg && st) { const sync = () => { const c = msg.cloneNode(true); c.querySelectorAll("details").forEach((x) => x.remove()); const t = c.textContent.replace(/\s+/g, " ").trim(); if (st.textContent !== t) st.textContent = t; }; new MutationObserver(sync).observe(msg, { childList: true, characterData: true, subtree: true }); sync(); }
+    /* a link to something inside (a shared location card, say) opens it */
+    const openFor = () => { const h = decodeURIComponent(location.hash.slice(1)); const t = h && document.getElementById(h); if (t && d.contains(t)) d.open = true; };
+    window.addEventListener("hashchange", openFor); openFor();
+  }
+
   function shell(pageId, title, opts = {}) {
     const fp = opts.forecastPoint !== false, sub = opts.subtitle || SUBTITLES[pageId] || "";
     document.title = `${title} · ${BRAND.name}`;
@@ -132,6 +146,7 @@
     alerts.hidden = true;
     document.body.prepend(header, nav, alerts);
     { const h = $("headline"); shellHeadline = h ? h.innerHTML : null; }
+    foldSide();
 
     const foot = document.createElement("footer");
     foot.className = "foot";
