@@ -46,6 +46,21 @@ const SCENARIOS = {
   },
   /* nothing official anywhere, every source answered */
   quiet() { return base(); },
+  /* CVG: an SPC Day 1 Slight over the site and a Severe Thunderstorm Warning in effect now (8 AM to 9:30 AM EST) */
+  warning(loc) {
+    const d = base();
+    d.spc = spcProducts(1, [['TSTM', box(-87, 37.5, -82, 41)], ['MRGL', box(-86, 38, -83, 40.5)], ['SLGT', MRGL_BOX]]);
+    d.alerts = loc === 'cmh' ? [] : [alert('Severe Thunderstorm Warning', '2026-11-11T13:00:00Z', '2026-11-11T14:30:00Z')];
+    return d;
+  },
+  /* winter only, no SPC area: WPC WSSI-P rolling 24-hour windows (every 6 hours). Thu carries "winter weather" 50% from the
+     06Z Thu window (1 AM Thu to 1 AM Fri EST); its later windows run into Fri but still belong to Thu. Sat: Minor 40%. */
+  winter() {
+    const d = base(), W = (start, levels) => ({ start, end: iso(Date.parse(start) + 24 * H), levels });
+    d.wssi = [W('2026-11-12T06:00:00Z', { WWA: 50 }), W('2026-11-12T12:00:00Z', { WWA: 40 }), W('2026-11-12T18:00:00Z', { WWA: 30 }),
+      W('2026-11-14T12:00:00Z', { WWA: 70, MINOR: 40 })];
+    return d;
+  },
   /* SPC Day 1 did not answer, the answer is 40 minutes old, and SPC's Day 4-8 files are past their valid period */
   stale() {
     const d = base(NOW - 40 * 60e3);
@@ -56,4 +71,10 @@ const SCENARIOS = {
     return d;
   }
 };
-module.exports = { NOW, LOC, SCENARIOS, base, alert, spcProducts, box, MRGL_BOX, SLGT_FAR, WIND_ADV, D1, H };
+/* the Dec 23 2026 CVG pattern, SYNTHETIC and moved onto this clock: an SPC Slight and a warning today, a WPC winter line
+   tomorrow (Thu); the NWS hourly "Slight Chance Light Snow" for Thu 10 AM-6 PM is injected by the check (DEC23_SNOW) */
+SCENARIOS.dec23 = (loc) => { const d = SCENARIOS.warning(loc); d.wssi = SCENARIOS.winter().wssi.slice(0, 3); return d; };
+const DEC23_SNOW = { start: Date.parse('2026-11-12T15:00:00Z'), end: Date.parse('2026-11-13T00:00:00Z'), short: 'Slight Chance Light Snow', pop: 20 };
+/* one SPC Day 1 category over CVG (and the nearby box for Columbus), for the palette checks */
+for (const cat of ['MRGL', 'SLGT', 'ENH', 'MDT', 'HIGH']) SCENARIOS['spc-' + cat] = () => { const d = base(); d.spc = spcProducts(1, [['TSTM', box(-87, 37.5, -82, 41)], [cat, MRGL_BOX]]); return d; };
+module.exports = { DEC23_SNOW, NOW, LOC, SCENARIOS, base, alert, spcProducts, box, MRGL_BOX, SLGT_FAR, WIND_ADV, D1, H };
