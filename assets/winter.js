@@ -37,7 +37,7 @@
   async function run() {
     const my = ++runGen;
     $("runBtn").disabled = true; O.beginLoad(picker, ENS.map((e) => e.id));
-    data = null; det = null; nwsW = null; selH = null; delete $("ptCard").dataset.stripPage; if (tChart) { tChart.destroy(); tChart = null; } restorePanels(); render(); // the previous point's ensembles and profiles leave the page now
+    data = null; det = null; nwsW = null; selH = null; delete $("ptCard").dataset.stripPage; if (tChart) { tChart.destroy(); tChart = null; } restorePanels(); $("tlCard").hidden = true; $("tlCard").innerHTML = ""; render(); // the previous point's ensembles and profiles leave the page now
     $("runMsg").className = "msg"; $("runMsg").textContent = `Requesting ${ENS.length} ensembles…`;
     const where = { lat: O.location.lat, lon: O.location.lon };
     const [res, dt, nw] = await Promise.all([O.Data.loadEnsemble(SPEC, where), O.Data.loadModels(C.config.winterDet, { ...where, days: 5 }), O.Data.loadNWS(where)]);
@@ -310,8 +310,10 @@
 
   function renderDiag(msStart, msEnd) {
     lastWin = [msStart, msEnd];
+    if (!det) tlNote("The deterministic models are unavailable, so the site timeline can't be built. Ensemble snow odds above are unaffected.");
     if (!det) { $("ptCard").innerHTML = '<div class="section-title">Precipitation type &amp; transitions</div><p class="msg">Deterministic models are unavailable, so precipitation type and profiles can\'t be shown. Ensemble snow odds above are unaffected.</p>'; $("amtCard").innerHTML = ""; return; }
     const idx = det.ms.map((m, i) => (m >= msStart && m <= msEnd ? i : -1)).filter((i) => i >= 0);
+    if (!idx.length) tlNote("The deterministic models don't reach this window (they run 2–5 days), so there is no site timeline for it.");
     if (!idx.length) { $("ptCard").innerHTML = '<div class="section-title">Precipitation type &amp; transitions</div><p class="msg">The deterministic models don\'t reach this window (they run 2–5 days).</p>'; $("amtCard").innerHTML = ""; return; }
     const s = idx[0], e = idx[idx.length - 1] + 1, ids = DET.map((m) => m.id).filter((id) => det.models[id]);
     if (selH == null || selH < s || selH >= e) selH = (() => { for (const id of ids) { const k = det.rows[id].findIndex((r, i) => i >= s && i < e && r.wet); if (k >= 0) return k; } return s; })();
@@ -319,6 +321,7 @@
     if (!diagLogged) { logPtype(ids, s, e); diagLogged = true; }
     renderAmounts(ids, s, e);
     renderTemps(ids, s, e);
+    renderTimeline(ids, s, e);
   }
 
   /* timeline rows: model type, NWS wording type, experimental profile type */
@@ -363,6 +366,113 @@
   }
 
   /* temperature profiles of every model at the selected hour */
+  /* ---------- Site timeline (PROTOTYPE, heads-up#76 8007524812) ----------
+     One site, one hourly row per lane (precipitation type from the models and from NWS wording, snow per hour, ice,
+     wind gust, visibility, and what the observation log recorded), the times that matter in local time, and one line on
+     the top impact. A short list of nearby preset sites uses the NWS point forecast alone. Nothing new is fetched for
+     the selected site: models, NWS grid and log are what this page already loads. Shown on preview deployments and with
+     #timeline only, until the owner decides. */
+  /* on with #timeline in the address (the location card's share link keeps the hash, not other parameters), with
+     ?timeline=1 where the browser still reports the address the page was opened with, and on pages.dev previews */
+  const TL_ON = (() => { const nav = (performance.getEntriesByType && performance.getEntriesByType("navigation")[0]) || {}, has = (u) => { try { return new URL(u, location.href).searchParams.get("timeline") === "1"; } catch (e) { return false; } };
+    return /(^#|[#&])timeline(&|=|$)/.test(location.hash) || has(nav.name || "") || /\.pages\.dev$/.test(location.hostname); })();
+  const TL_HEAD = '<div class="section-title" id="tlTitle">Site timeline <span class="flag">PROTOTYPE</span></div>';
+  const OBS_T = { snow: "snow", graupel: "snow", sleet: "sleet", freezing_rain: "freezing", freezing_drizzle: "freezing", rain: "rain", drizzle: "rain", none: "none" };
+  const tlRegion = { key: null, rows: null, busy: false };
+  function tlNote(text) { if (!TL_ON) return; const c = $("tlCard"); c.hidden = false; c.innerHTML = `${TL_HEAD}<p class="msg unavail">${O.esc(text)}</p>`; }
+  function tlObs() {
+    const L = O.location;
+    return O.store.get(O.LOG_KEYS.observations, []).filter((o) => o && o.location && Math.abs(o.location.lat - L.lat) < 0.3 && Math.abs(o.location.lon - L.lon) < 0.3)
+      .map((o) => ({ ms: Date.parse(o.validUtc), types: o.types || [], certainty: o.certainty, source: o.source })).filter((o) => isFinite(o.ms));
+  }
+  function renderTimeline(ids, s1, e) {
+    if (!TL_ON) return;
+    const card = $("tlCard"), A = det.nwsAxis, nowMs = Date.now(), { loc, span } = tlFmt();
+    /* the rows also show the last 12 hours, where the observation log can sit beside what was forecast */
+    const back = det.ms.findIndex((m) => m >= nowMs - 12 * 3600e3), s = back >= 0 && back < s1 ? back : s1;
+    const t = W.siteTimeline({ ms: det.ms, s, e, models: ids.map((id) => ({ id, rows: det.rows[id] })), nws: A, obs: tlObs(), nowMs, fmt: loc, range: span });
+    const times = det.times.slice(s, e), n = times.length, tpl = `grid-template-columns:150px repeat(${n},minmax(5px,1fr))`;
+    const nowI = t.hours.findIndex((h) => nowMs >= h.ms && nowMs < h.ms + 3600e3);
+    const cls = (i, extra) => `strip-cell tl${O.hourOf(times[i]) === 0 ? " d0" : ""}${i === nowI ? " now" : ""}${extra ? " " + extra : ""}`;
+    const miss = (i, what) => `<div class="${cls(i, "tl-miss")}" title="${O.esc(`${O.fmtWhen(times[i])} · ${what}: no data`)}"></div>`;
+    const fill = (i, bg, title, extra) => `<div class="${cls(i, extra)}" style="background:${bg}" title="${O.esc(`${O.fmtWhen(times[i])} · ${title}`)}"></div>`;
+    const tyName = (k) => (k && TYPE[k] ? TYPE[k][0] : "no precip");
+    const mix = (c, p) => `color-mix(in srgb, ${c} ${Math.round(p)}%, var(--raised))`;
+    const row = (name, f, note) => `<div class="strip-row" style="${tpl}"><div class="strip-name"${note ? ` title="${O.esc(note)}"` : ""}>${name}</div>${t.hours.map((h, i) => f(h, i)).join("")}</div>`;
+    const rows = [
+      row("Type · models", (h, i) => (h.model.type === undefined ? miss(i, "models") : fill(i, h.model.type ? TYPE[h.model.type][1] : "var(--raised)", `models: ${tyName(h.model.type)} (${h.model.wet} of ${h.model.n} with data wet)`)), "Most common type when at least half the models with data have precipitation"),
+      row("Type · NWS", (h, i) => (h.nws.type === undefined ? miss(i, "NWS") : fill(i, h.nws.type ? TYPE[h.nws.type][1] : "var(--raised)", `NWS wording: ${tyName(h.nws.type)}`)), "NWS forecast wording; the only source that names sleet"),
+      row("Snow · models", (h, i) => (h.model.snowIn == null ? (h.nws.snowIn != null && h.nws.type === "snow" ? fill(i, mix(TYPE.snow[1], 25 + Math.min(1, h.nws.snowIn) * 75), `NWS snow about ${h.nws.snowIn.toFixed(2)}"/h (its interval total spread evenly)`, "tl-alt") : miss(i, "snow per hour"))
+        : fill(i, h.model.snowIn >= 0.05 ? mix(TYPE.snow[1], 25 + Math.min(1, h.model.snowIn) * 75) : "var(--raised)", `models (median): ${h.model.snowIn.toFixed(2)}" snow`)), "Median hourly snowfall across the models (as each model reports it)"),
+      row("Ice · NWS", (h, i) => (h.nws.type === undefined ? miss(i, "NWS ice") : h.nws.type === "freezing" || h.nws.type === "sleet"
+        ? fill(i, h.nws.type === "sleet" ? TYPE.sleet[1] : TYPE.freezing[1], `NWS: ${tyName(h.nws.type)}${h.nws.iceIn ? ` · ice about ${h.nws.iceIn.toFixed(3)}"/h (interval total spread evenly)` : ""}`) : fill(i, "var(--raised)", "NWS: no sleet or freezing rain"))),
+      row("Gust · NWS", (h, i) => (h.nws.gustMph == null ? miss(i, "NWS gust") : fill(i, h.nws.gustMph >= 58 ? "var(--action)" : h.nws.gustMph >= 40 ? "var(--prepare)" : h.nws.gustMph >= 25 ? "var(--monitor)" : "var(--raised)", `NWS gust ${Math.round(h.nws.gustMph)} mph`))),
+      row("Vis · NWS", (h, i) => (h.nws.visMi == null ? miss(i, "NWS visibility") : fill(i, h.nws.visMi < 0.25 ? "var(--action)" : h.nws.visMi < 0.5 ? "var(--prepare)" : h.nws.visMi < 1 ? "var(--monitor)" : "var(--raised)", `NWS visibility ${h.nws.visMi < 10 ? h.nws.visMi.toFixed(2) : Math.round(h.nws.visMi)} mi`))),
+      row("Observed", (h, i) => { if (!h.obs.length) return `<div class="${cls(i, "tl-none")}" title="${O.esc(`${O.fmtWhen(times[i])} · ${h.ms > nowMs ? "not yet" : "no report in your observation log"}`)}"></div>`;
+        const k = h.obs.map((o) => o.types.map((x) => OBS_T[x]).find((x) => x && x !== "none")).find(Boolean) || "none";
+        return fill(i, k === "none" ? "var(--bg)" : TYPE[k][1], `observed (your log): ${h.obs.map((o) => o.types.join(" + ").replace(/_/g, " ")).join("; ")}`, "tl-obs"); }, "Reports saved in the observation log below; never a forecast"),
+    ];
+    const head = `<div class="strip-row" style="${tpl}"><div></div>${times.map((x, i) => `<div class="strip-lab day">${O.hourOf(x) === 0 || i === 0 ? O.fmtDay(O.dayOf(x)).slice(0, 3) : ""}</div>`).join("")}</div>` +
+      `<div class="strip-row" style="${tpl}"><div></div>${times.map((x) => `<div class="strip-lab">${O.hourOf(x) % 6 === 0 && O.hourOf(x) ? O.fmtHour(O.hourOf(x)) : ""}</div>`).join("")}</div>`;
+    const src = (a) => (a && a.length ? ` <span class="msg">(${a.join(" + ")})</span>` : "");
+    const chg = (l) => (l.length ? l.map((x) => `${TYPE[x.from][0]} → ${TYPE[x.to][0]} <span class="mono">${O.esc(loc(x.ms))}</span>`).join(" · ") : '<span class="msg">none</span>');
+    const kv = [
+      ["Starts", t.onset ? `<span class="mono">${O.esc(loc(t.onset.ms))}</span>${src(t.onset.src)}` : '<span class="msg">no snow, sleet or freezing rain in this window</span>'],
+      ["Ends", t.end ? `<span class="mono">${O.esc(loc(t.end.ms))}</span>${src(t.end.src)}` : '<span class="msg">none</span>'],
+      ["Heaviest snow", t.peak && t.peak.src === "models" ? `${t.peak.in.toFixed(2)}"/h at <span class="mono">${O.esc(loc(t.peak.ms))}</span>${src([t.peak.src])}` : t.peak ? '<span class="msg">NWS gives 6-hour totals only</span>' : '<span class="msg">none</span>'],
+      ["Snow total", t.snowTotal && t.snowTotal.in < 0.05 ? '<span class="msg">none</span>' : t.snowTotal ? `about ${t.snowTotal.in.toFixed(1)}"${src([t.snowTotal.src + (t.snowTotal.hours < t.snowTotal.of ? `, ${t.snowTotal.of - t.snowTotal.hours} of ${t.snowTotal.of} h missing` : "")])}` : '<span class="msg">no data</span>'],
+      ["Type changes · models", chg(t.modelChanges)], ["Type changes · NWS", A ? chg(t.nwsChanges) : '<span class="msg">NWS unavailable</span>'],
+      ["Sleet / freezing rain", t.ice ? `<span class="mono">${O.esc(span(t.ice.s, t.ice.e))}</span>${t.ice.iceIn >= 0.01 ? ` · NWS ice about ${t.ice.iceIn.toFixed(2)}"` : ""}` : '<span class="msg">none</span>'],
+      ["Strongest gust", t.gust ? `${Math.round(t.gust.mph)} mph at <span class="mono">${O.esc(loc(t.gust.ms))}</span>${src(["NWS"])}` : '<span class="msg">no data</span>'],
+      ["Lowest visibility", t.lowVis ? `${t.lowVis.minMi < 0.25 ? "under 1/4" : t.lowVis.minMi.toFixed(2)} mi, under 1 mi <span class="mono">${O.esc(span(t.lowVis.s, t.lowVis.e))}</span>${src(["NWS"])}` : A && t.hours.some((h) => h.nws.visMi != null) ? '<span class="msg">1 mi or more throughout</span>' : '<span class="msg">no data</span>'],
+    ];
+    card.hidden = false;
+    card.innerHTML = `${TL_HEAD}
+      <p class="section-sub">${O.esc(O.location.name || "This site")}, one column an hour from 12 hours ago, times in ${O.esc(O.tzShort(det.tz))}. <b>Filled</b> cells are forecasts, <b>outlined</b> cells are reports from your observation log, and <b>hatched</b> cells have no data. Models and NWS stay in separate rows. The summary covers the hours still to come.</p>
+      <p class="tl-impact" id="tlImpact"><span class="kicker">Top impact</span> ${O.esc(t.impact.text)}</p>
+      <dl class="tl-kv">${kv.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>
+      <div class="tablewrap strip-scroll" id="tlStrip"><div class="strip">${head}${rows.join("")}</div></div>
+      <div class="legend tl-legend"><span><i class="sw tl-key" style="background:${TYPE.snow[1]}"></i>Forecast</span><span><i class="sw tl-key tl-obs" style="background:${TYPE.snow[1]}"></i>Observed (your log)</span><span><i class="sw tl-key tl-miss"></i>No data</span><span><i class="sw tl-key tl-none"></i>No report</span><span><i class="sw tl-key tl-now"></i>Now</span>${["snow", "sleet", "freezing", "rain", "mix"].map((k) => `<span><i class="sw" style="background:${TYPE[k][1]};height:10px"></i>${TYPE[k][0]}</span>`).join("")}<span><i class="sw" style="background:var(--monitor);height:10px"></i>gust 25+ mph / vis under 1 mi</span><span><i class="sw" style="background:var(--prepare);height:10px"></i>40+ / under 1/2</span><span><i class="sw" style="background:var(--action);height:10px"></i>58+ / under 1/4</span></div>
+      <p class="msg">Prototype wording rules for the top impact: freezing rain, then sleet, then heavy snow (${W.TL.heavyRateIn}"/h or ${W.TL.heavyTotalIn}" total), then snow, then gusts of ${W.TL.gustMph}+ mph, then visibility under ${W.TL.lowVisMi} mi. They choose words only; no forecast changes.</p>
+      <div id="tlRegion"></div>`;
+    const first = t.onset ? t.hours.findIndex((h) => h.ms === t.onset.ms) : -1;
+    O.stripPager($("tlStrip"), times, { dense: true, nowIdx: nowI, start: nowI >= 0 ? Math.max(0, nowI - 3) : first < 0 ? null : Math.max(0, first - 1) });
+    tlRegional(t, s, e);
+  }
+  /* local times: the day once, and a span on one day names it once ("THU DEC 24 4a – 1p") */
+  function tlFmt() {
+    const L = (ms) => C.time.toLocal(ms, det.tz), loc = (ms) => O.fmtLocal(L(ms));
+    return { loc, span: (a, b) => { const x = L(a), y = L(b); return `${O.fmtLocal(x)} – ${O.fmtLocal(y, x.slice(0, 10) !== y.slice(0, 10))}`; } };
+  }
+  /* nearby preset sites: the NWS point forecast only (the models stay with the selected site) */
+  function tlRegional(self, s, e) {
+    const L = O.location, rad = Math.PI / 180, { loc, span } = tlFmt();
+    const km = (a, b, c, d) => 12742 * Math.asin(Math.sqrt(Math.sin((c - a) * rad / 2) ** 2 + Math.cos(a * rad) * Math.cos(c * rad) * Math.sin((d - b) * rad / 2) ** 2));
+    const near = O.PRESETS.map(([name, lat, lon]) => ({ name, lat, lon, km: km(L.lat, L.lon, lat, lon) })).filter((x) => x.km > 10 && x.km < 250).sort((a, b) => a.km - b.km).slice(0, 5);
+    const key = `${L.lat},${L.lon}|${det.ms[s]}|${det.ms[e - 1]}`, host = $("tlRegion");
+    const draw = () => {
+      if (!host.isConnected) return;
+      const rs = tlRegion.key === key && tlRegion.rows ? tlRegion.rows : near.map((x) => ({ ...x, loading: true }));
+      const item = (name, sub, text, starts, k, self) => `<li class="tl-site${self ? " tl-self" : ""}"><div class="tl-site-h"><div><b>${O.esc(name)}</b> <span class="msg">${O.esc(sub)}</span></div>${k == null ? "" : `<button class="btn ghost sm" type="button" data-tl-open="${k}">OPEN</button>`}</div><p class="tl-site-t">${text}</p>${starts ? `<p class="msg">Starts <span class="mono">${O.esc(starts)}</span></p>` : ""}</li>`;
+      host.innerHTML = `<div class="kicker" style="margin-top:12px">Nearby sites · NWS point forecast only</div>
+        <ul class="tl-sites">${item(L.name || "This site", "this site · models + NWS", O.esc(self.impact.text), self.onset ? loc(self.onset.ms) : "", null, true)}
+        ${rs.map((r, k) => item(r.name, `${Math.round(r.km * 0.621371)} mi away`, r.loading ? '<span class="msg">Loading NWS…</span>' : r.fail ? `<span class="msg unavail">${O.esc(r.fail)}</span>` : O.esc(r.t.impact.text), r.t && r.t.onset ? loc(r.t.onset.ms) : "", k)).join("")}</ul>
+        ${near.length ? "" : '<p class="msg">No preset sites within 150 miles of this point.</p>'}`;
+      host.querySelectorAll("[data-tl-open]").forEach((b) => b.addEventListener("click", () => { const r = near[+b.dataset.tlOpen]; O.setLocation({ name: r.name, lat: r.lat, lon: r.lon }); }));
+    };
+    draw();
+    if (tlRegion.key === key || !near.length) return;
+    tlRegion.key = key; tlRegion.rows = null; const my = runGen, out = near.map((x) => ({ ...x, loading: true }));
+    let next = 0;
+    const one = async () => { while (next < near.length) { const k = next++, x = near[k];
+      const nw = await O.Data.loadNWS({ lat: x.lat, lon: x.lon }).catch(() => null);
+      if (my !== runGen || tlRegion.key !== key) return;
+      const ax = nw && nw.ok ? C.nws.onAxis(nw, det.ms) : null;
+      out[k] = ax ? { ...x, t: W.siteTimeline({ ms: det.ms, s, e, models: [], nws: ax, nowMs: Date.now(), fmt: loc, range: span }) } : { ...x, fail: nw && nw.reason ? nw.reason : "NWS unavailable" };
+      tlRegion.rows = out.slice(); draw(); } };
+    Promise.all([one(), one()]).catch(() => {});
+  }
+
   function renderProfile(ids) {
     const i = selH, Z = 300, H = 280, top = 4000, fg = O.css("--text"), line = O.css("--line"), muted = O.css("--muted"), mono = O.css("--font-mono");
     const profs = ids.map((id) => ({ id, pts: W.profile(det.models[id].h, i, det.models[id].elev), r: det.rows[id][i] })).filter((p) => p.pts.length >= 3);

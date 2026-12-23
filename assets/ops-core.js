@@ -1244,6 +1244,7 @@
       const wx = nws.weatherAt(N.parts.grid, ms);
       return { temperature_2m: f("temperature"), dew_point_2m: f("dewpoint"), apparent_temperature: f("apparentTemperature"), precipitation_probability: f("probabilityOfPrecipitation"),
         wind_speed_10m: f("windSpeed"), wind_direction_10m: f("windDirection"), wind_gusts_10m: f("windGust"), cloud_cover: f("skyCover"),
+        visibility: f("visibility"), // feet (the grid's metres converted like every other length)
         /* thunder probability: kept as NWS's own intervals; "thunder" samples the value valid at each hour */
         thunder: f("probabilityOfThunder"), thunderIv: nws.intervals(g.probabilityOfThunder ? { ...g.probabilityOfThunder, uom: "percent" } : null), weather: wx, ptype: wx.map(nws.ptype),
         qpf: nws.intervals(g.quantitativePrecipitation), snow: nws.intervals(g.snowfallAmount), ice: nws.intervals(g.iceAccumulation),
@@ -1438,6 +1439,78 @@
       const out = []; let prev = null;
       for (let i = s; i < e; i++) { const t = types[i]; if (!t || t === "none") continue; if (prev && t !== prev) out.push({ i, from: prev, to: t }); prev = t; }
       return out;
+    },
+    /* Site timeline (PROTOTYPE, heads-up#76 8007524812): one site, one hourly row per lane, built only from data the
+       Winter page already loads: the deterministic models' rows (winter.series), the NWS grid on the same hourly axis
+       (nws.onAxis) and the observation log. Every value says where it came from, and an hour nothing covers stays
+       missing (undefined/null), never "none". TL holds the prototype's WORDING rules for the one-line summary; they are
+       not forecast thresholds and change no forecast.
+       in: {ms, s, e, models: [{id, rows}], nws, obs: [{ms, types[]}], nowMs, fmt(ms) -> local time text, range(a, b) -> local span text}
+       out: {hours[], upcoming, onset, end, peak, modelChanges[], nwsChanges[], ice, gust, lowVis, snowTotal, impact {kind, text}}
+       hours before nowMs are kept in hours[] (marked past) but the summary covers only the hours still to come */
+    TL: { heavyRateIn: 1, heavyTotalIn: 4, gustMph: 40, lowVisMi: 1 },
+    siteTimeline({ ms, s, e, models = [], nws = null, obs = [], nowMs = null, fmt = (m) => new Date(m).toISOString().slice(0, 16), range = null }) {
+      const H = 3600e3, WINTER = new Set(["snow", "sleet", "freezing", "mix"]), hours = [];
+      const med = (a) => { const v = a.filter((x) => x != null && isFinite(x)).sort((x, y) => x - y); if (!v.length) return null; const k = v.length >> 1; return v.length % 2 ? v[k] : (v[k - 1] + v[k]) / 2; };
+      /* an NWS interval total spread evenly over its hours (NWS gives 6-hour snow and ice totals, not hourly rates) */
+      const spread = (ivs, t) => { const x = (ivs || []).find((y) => t >= y.s && t < y.e); return x && x.v != null ? x.v / Math.max(1, (x.e - x.s) / H) : x ? null : undefined; };
+      for (let i = s; i < e; i++) {
+        const t = ms[i], rows = models.map((m) => m.rows && m.rows[i]).filter((r) => r && r.precipIn != null);
+        const types = rows.filter((r) => r.wet).map((r) => { const ty = r.codeType || r.split; return ty && ty !== "none" ? ty : null; }).filter(Boolean);
+        const count = {}; types.forEach((x) => (count[x] = (count[x] || 0) + 1));
+        const top = Object.entries(count).sort((a, b) => b[1] - a[1])[0];
+        /* consensus type: the most common wet type when at least half the models with data are wet there; no models: missing */
+        const mType = !rows.length ? undefined : top && top[1] * 2 >= rows.length ? top[0] : null;
+        const cov = !!(nws && nws.covered && nws.covered[i]);
+        const nType = !cov ? undefined : nws.ptype[i] || null;
+        const g = cov && nws.wind_gusts_10m ? nws.wind_gusts_10m[i] : null, v = cov && nws.visibility ? nws.visibility[i] : null;
+        const o = obs.filter((x) => x.ms >= t && x.ms < t + H);
+        hours.push({ i, ms: t, past: nowMs != null && t + H <= nowMs,
+          model: { type: mType, n: rows.length, wet: types.length, of: models.length, snowIn: rows.length ? med(rows.map((r) => r.snowIn)) : null },
+          nws: { type: nType, gustMph: g == null ? null : g, visMi: v == null ? null : v / 5280, snowIn: cov ? spread(nws.snow, t) ?? null : null, iceIn: cov ? spread(nws.ice, t) ?? null : null },
+          obs: o.map((x) => ({ ms: x.ms, types: x.types || [], certainty: x.certainty || null, source: x.source || null })) });
+      }
+      /* the summary (times, totals, top impact) is about what is still to come; earlier hours stay in the rows, beside what was observed */
+      const fut = hours.filter((h) => !h.past);
+      /* an evenly spread NWS interval total never sets the timing by itself: it counts only where NWS wording names a winter type */
+      const isW = (h) => WINTER.has(h.model.type) || WINTER.has(h.nws.type) || (h.model.snowIn || 0) >= 0.05;
+      const wh = fut.filter(isW), first = wh[0], last = wh[wh.length - 1];
+      const srcOf = (h) => [WINTER.has(h.model.type) || (h.model.snowIn || 0) >= 0.05 ? "models" : null, WINTER.has(h.nws.type) ? "NWS" : null].filter(Boolean);
+      const rate = (h) => (h.model.snowIn != null ? { v: h.model.snowIn, src: "models" } : h.nws.snowIn != null && WINTER.has(h.nws.type) ? { v: h.nws.snowIn, src: "NWS" } : null);
+      const peakH = fut.reduce((b, h) => { const r = rate(h); return r && r.v >= 0.05 && (!b || r.v > rate(b).v) ? h : b; }, null);
+      const changes = (key) => { const ty = fut.map((h) => h[key].type || null); return winter.transitions(ty, 0, ty.length).map((x) => ({ ms: fut[x.i].ms, from: x.from, to: x.to })); };
+      /* like snow, NWS 6-hour ice totals spread evenly never set the window: hours count when a source names sleet or freezing rain */
+      const iceH = fut.filter((h) => h.model.type === "freezing" || h.nws.type === "freezing" || h.nws.type === "sleet");
+      const frz = iceH.some((h) => h.model.type === "freezing" || h.nws.type === "freezing");
+      const gH = fut.reduce((b, h) => (h.nws.gustMph != null && (!b || h.nws.gustMph > b.nws.gustMph) ? h : b), null);
+      const lv = fut.filter((h) => h.nws.visMi != null && h.nws.visMi < winter.TL.lowVisMi);
+      const vMin = lv.reduce((b, h) => (!b || h.nws.visMi < b.nws.visMi ? h : b), null);
+      const mHours = fut.filter((h) => h.model.snowIn != null);
+      const snowTotal = mHours.length ? { in: mHours.reduce((a, h) => a + h.model.snowIn, 0), hours: mHours.length, of: fut.length, src: "models" }
+        : fut.some((h) => h.nws.snowIn != null) ? { in: fut.reduce((a, h) => a + (h.nws.snowIn || 0), 0), hours: fut.filter((h) => h.nws.snowIn != null).length, of: fut.length, src: "NWS" } : null;
+      const out = { hours, upcoming: fut.length, onset: first ? { ms: first.ms, src: srcOf(first) } : null, end: last ? { ms: last.ms + H, src: srcOf(last) } : null,
+        peak: peakH ? { ms: peakH.ms, in: rate(peakH).v, src: rate(peakH).src } : null, modelChanges: changes("model"), nwsChanges: changes("nws"),
+        ice: iceH.length ? { s: iceH[0].ms, e: iceH[iceH.length - 1].ms + H, freezing: frz, iceIn: iceH.reduce((a, h) => a + (h.nws.iceIn || 0), 0) } : null,
+        gust: gH ? { ms: gH.ms, mph: gH.nws.gustMph } : null, lowVis: lv.length ? { s: lv[0].ms, e: lv[lv.length - 1].ms + H, minMi: vMin.nws.visMi, ms: vMin.ms } : null, snowTotal };
+      out.impact = winter.topImpact(out, fmt, range);
+      return out;
+    },
+    /* The one line a site summary leads with: the impact that matters most, said with its time window and its source.
+       Order: freezing rain, sleet, heavy snow, snow, wind, visibility. Prototype wording, not a forecast threshold. */
+    topImpact(t, fmt, range = null) {
+      const T = winter.TL, n = (x, d = 1) => (x < 10 ? x.toFixed(d) : x.toFixed(0)), rng = range || ((a, b) => `${fmt(a)} – ${fmt(b)}`);
+      const known = t.hours.some((h) => !h.past && (h.model.type !== undefined || h.nws.type !== undefined || h.nws.gustMph != null || h.nws.visMi != null));
+      if (!known) return { kind: "nodata", text: "Not enough data for this window." };
+      if (t.ice && t.ice.freezing) return { kind: "ice", text: `Freezing rain ${rng(t.ice.s, t.ice.e)} could glaze untreated roads, walks and lines${t.ice.iceIn >= 0.01 ? ` (NWS ice about ${t.ice.iceIn.toFixed(2)}")` : ""}.` };
+      if (t.ice) return { kind: "sleet", text: `Sleet ${rng(t.ice.s, t.ice.e)} makes slick, slushy roads.` };
+      const tot = t.snowTotal && t.snowTotal.in, src = t.snowTotal ? ` (${t.snowTotal.src}${t.snowTotal.hours < t.snowTotal.of ? `, ${t.snowTotal.of - t.snowTotal.hours} h missing` : ""})` : "";
+      /* an NWS-only peak would come from spreading a 6-hour total evenly: it is never quoted as a rate or a time */
+      if (t.peak && (t.peak.in >= T.heavyRateIn || tot >= T.heavyTotalIn)) return { kind: "heavy", text: t.peak.src === "models" ? `Heavy snow: about ${n(tot)}" ${rng(t.onset.ms, t.end.ms)}, fastest near ${n(t.peak.in)}"/h around ${fmt(t.peak.ms)}${src}.` : `Heavy snow: about ${n(tot)}" ${rng(t.onset.ms, t.end.ms)}${src}.` };
+      if (t.onset && tot >= 0.05) return { kind: "snow", text: `Snow ${rng(t.onset.ms, t.end.ms)}, about ${n(tot)}"${src}.` };
+      if (t.gust && t.gust.mph >= T.gustMph) return { kind: "wind", text: `Gusts to ${Math.round(t.gust.mph)} mph around ${fmt(t.gust.ms)} (NWS).` };
+      if (t.lowVis) return { kind: "vis", text: `Visibility down to ${t.lowVis.minMi < 0.25 ? "under 1/4" : n(t.lowVis.minMi, 2)} mi ${rng(t.lowVis.s, t.lowVis.e)} (NWS).` };
+      if (t.onset) return { kind: "light", text: `A little snow or mixed precipitation ${rng(t.onset.ms, t.end.ms)}, little or no accumulation.` };
+      return { kind: "none", text: "No snow, sleet or freezing rain in this window." };
     },
     /* Snow totals over [s, e) from one model: as reported (7:1), 10:1 and Kuchera, all from the model's
        own snow water. Only when every hour is present. */

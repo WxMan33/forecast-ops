@@ -988,3 +988,27 @@ body.winter-page #amtCard:empty { display: none; } /* no amounts yet: no empty c
 .msg-more { margin-top: 4px; }
 .msg-more summary { cursor: pointer; width: max-content; }
 .msg-more ul { margin: 4px 0 0; padding-left: 18px; }
+
+/* Winter site timeline (PROTOTYPE, heads-up#76 8007524812): forecast cells are filled, observed reports are outlined,
+   hours without data are hatched; "no report" is a plain empty cell */
+.strip-cell.tl { cursor: default; }
+.strip-cell.tl-miss, .sw.tl-miss { background: repeating-linear-gradient(135deg, var(--raised) 0 3px, color-mix(in srgb, var(--muted) 45%, transparent) 3px 4.5px) !important; }
+.strip-cell.tl-obs, .sw.tl-obs { box-shadow: inset 0 0 0 2px var(--text); }
+.strip-cell.tl-none, .sw.tl-none { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+.strip-cell.tl-alt { opacity: .7; }
+.sw.tl-now { background: var(--raised); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.sw.tl-key { width: 14px; height: 10px; border-radius: 2px; display: inline-block; }
+.tl-impact { margin: 8px 0 10px; font-size: 15px; font-weight: 700; line-height: 1.35; }
+.tl-impact .kicker { display: block; margin-bottom: 2px; }
+.tl-kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px 14px; margin: 0 0 10px; }
+.tl-kv div { min-width: 0; }
+.tl-kv dt { font-size: 10.5px; font-weight: 800; letter-spacing: .4px; text-transform: uppercase; color: var(--muted); }
+.tl-kv dd { margin: 1px 0 0; font-size: 13px; overflow-wrap: anywhere; }
+.tl-legend { flex-wrap: wrap; }
+.tl-sites { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+.tl-site { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+.tl-site.tl-self { background: var(--band); }
+.tl-site-h { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.tl-site-h > div { min-width: 0; overflow-wrap: anywhere; }
+.tl-site-t { margin: 4px 0 2px; font-size: 13px; line-height: 1.35; }
+.tl-site .msg { margin: 0; }
