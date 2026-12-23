@@ -91,6 +91,10 @@
   function plain(flags) {
     const items = [];
     for (const f of flags) if (f.origin === 'nws') items.push({ kind: f.kind, official: true, text: f.label, flags: [f] });
+    // WPC winter outlook chances (official outlooks, not model guidance), after NWS alerts (heads-up#76 7995874514)
+    // NWS point-forecast snow windows (the official hourly wording), after alerts (heads-up#76 7996239685)
+    for (const f of flags) if (f.kind === 'snow' && f.origin === 'nws-point') items.push({ kind: 'snow', official: true, text: f.label, title: 'NWS point forecast · ' + f.label + (f.part ? ', ' + f.part : ''), flags: [f] });
+    for (const f of flags) if (f.kind === 'winter' && f.origin === 'wpc') items.push({ kind: 'winter', text: f.label, title: 'WPC winter outlook · ' + f.label, flags: [f] });
     const vis = flags.filter(f => f.kind === 'fog' && f.origin !== 'nws');
     if (vis.length) {
       const rows = vis.find(f => f.visibility)?.visibility || [], point = rows[0]?.site;
@@ -138,13 +142,23 @@
         const fog = [...new Set(rows.filter(v => v.fogTimes.length).map(v => v.site))], low = [...new Set(rows.filter(v => v.lowTimes.length).map(v => v.site))].filter(x => !fog.includes(x));
         return `${fog.length ? `<p>Fog ingredients with low visibility: ${E(fog.map(name).join('; '))}</p>` : ''}${low.length ? `<p>Low visibility, cause uncertain: ${E(low.map(name).join('; '))}</p>` : ''}`;
       };
-      return `${title?`<strong>Heads-up · ${E(O.fmtDay(day))}</strong>`:''}<p class="msg">NWS tags are official point alerts; other flags are model guidance for investigation. No flag is not an all-clear.</p>${plain(flags).filter(item => !item.sameDetails).map(item => { const f = item.flags[0]; return `<div class="impact-explanation"><b>${E(heading(item))}</b>${item.kind === 'fog' ? fogSites(item) : ''}<p>${E(item.kind === 'wind' && finite(f.gust) ? 'Upcoming blended peak hourly gust ' + f.gust.toFixed(0) + ' mph, from the same weights and aggregation as the daily table. Not an NWS wind-advisory threshold.' : f.criteria)}</p>${f.origin==='nws'?`<p><strong>${E(f.sender)}</strong> · ${E(new Date(f.start).toLocaleString('en-US',{timeZone:tz,weekday:'short',hour:'numeric',minute:'2-digit',timeZoneName:'short'}))}–${E(new Date(f.end).toLocaleString('en-US',{timeZone:tz,weekday:'short',hour:'numeric',minute:'2-digit',timeZoneName:'short'}))}</p><p>${E(f.description)}</p>`:''}${f.sources.length ? `<p>${f.sources.length} of ${f.checked} sources with at least two consecutive usable samples support the temperature screen. Partial mornings can qualify; these counts do not measure full-window coverage.</p><ul>${f.sources.map(s => `<li>${E(names[s.id] || s.id)}: ${E(times(s.times))}</li>`).join('')}</ul>` : ''}</div>`; }).join('')}${visibilityRows ? visTable(visibilityRows) : ''}<p class="msg">Morning flags refer to this date. Times are hourly samples; refresh to update.</p>`;
+      return `${title?`<strong>Heads-up · ${E(O.fmtDay(day))}</strong>`:''}<p class="msg">NWS tags are official point alerts${flags.some(f => f.origin === 'nws-point') ? '; NWS snow lines are the official point forecast' : ''}${flags.some(f => f.origin === 'wpc') ? '; WPC winter lines are official outlooks' : ''}; other flags are model guidance for investigation. No flag is not an all-clear.</p>${plain(flags).filter(item => !item.sameDetails).map(item => { const f = item.flags[0]; return `<div class="impact-explanation"><b>${E(heading(item))}</b>${item.kind === 'fog' ? fogSites(item) : ''}<p>${E(item.kind === 'wind' && finite(f.gust) ? 'Upcoming blended peak hourly gust ' + f.gust.toFixed(0) + ' mph, from the same weights and aggregation as the daily table. Not an NWS wind-advisory threshold.' : f.criteria)}</p>${f.origin==='wpc'&&f.url?`<p><a href="${E(f.url)}" target="_blank" rel="noopener">WPC WSSI-P source<span class="sr-only"> (opens in a new tab)</span></a></p>`:''}${f.origin==='nws'?`<p><strong>${E(f.sender)}</strong> · ${E(new Date(f.start).toLocaleString('en-US',{timeZone:tz,weekday:'short',hour:'numeric',minute:'2-digit',timeZoneName:'short'}))}–${E(new Date(f.end).toLocaleString('en-US',{timeZone:tz,weekday:'short',hour:'numeric',minute:'2-digit',timeZoneName:'short'}))}</p><p>${E(f.description)}</p>`:''}${f.sources.length ? `<p>${f.sources.length} of ${f.checked} sources with at least two consecutive usable samples support the temperature screen. Partial mornings can qualify; these counts do not measure full-window coverage.</p><ul>${f.sources.map(s => `<li>${E(names[s.id] || s.id)}: ${E(times(s.times))}</li>`).join('')}</ul>` : ''}</div>`; }).join('')}${visibilityRows ? visTable(visibilityRows) : ''}<p class="msg">Morning flags refer to this date. Times are hourly samples; refresh to update.</p>`;
     }
     function details(day,flags,names,tz,columns){return flags.length?`<tr class="impact-detail" id="impact-${E(day)}" hidden><td colspan="${columns}">${content(day,flags,names,tz)}</td></tr>`:'';}
     function wire(table) {
       table.querySelectorAll('[data-impact-day]').forEach(b => {
         b.onclick = e => { e.stopPropagation(); const row = table.querySelector('#impact-' + b.dataset.impactDay); row.hidden = !row.hidden; table.querySelectorAll(`[data-impact-day="${b.dataset.impactDay}"]`).forEach(x => x.setAttribute('aria-expanded', String(!row.hidden))); };
         b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); };
+      });
+      fit(table);
+      if (!table.dataset.impactFit) { table.dataset.impactFit = '1'; let t = 0; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => fit(table), 150); }); }
+    }
+    /* Desktop shows two items; when the capped line cannot fit the second, it is dropped for a +N count, as on phones, so a
+       second hazard is never hidden behind an ellipsis alone. */
+    function fit(table) {
+      table.querySelectorAll('.impact-toggle').forEach(b => {
+        b.classList.remove('is-cut'); const line = b.querySelector('.impact-line');
+        if (line && b.querySelector('.impact-second') && line.scrollWidth > line.clientWidth + 1) b.classList.add('is-cut');
       });
     }
     return { badges, details, wire, content };

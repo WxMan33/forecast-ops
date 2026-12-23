@@ -123,4 +123,13 @@ t('alert kinds: warnings, watches, advisories and statements are told apart; con
   assert.equal(s.lead.kind, 'alert');
 });
 
+t('SPC palette: the Blend accent uses the same category colours as the Threat Map legend (no second set of hexes)', () => {
+  const pal = require('../assets/spc-palette.js');
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'assets', 'threats.js'), 'utf8');
+  const m = /const OUTLOOK_COLOR = (\{[^}]*\})/.exec(src); assert.ok(m, 'threats.js OUTLOOK_COLOR found');
+  const legend = Function('return ' + m[1])();
+  assert.deepEqual({ ...pal.COLOR }, legend);
+  assert.equal(pal.color('slgt'), '#F6E05E'); assert.equal(pal.color('15%'), null);
+});
+
 console.log(passed + ' passed');

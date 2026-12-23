@@ -320,6 +320,33 @@
   O.onLocation(() => { const h = $("recordPotential"); if (h) { h.hidden = true; h.innerHTML = ""; } }); // a new market clears the card at once
   const recordWatch = window.RecordWatch.mount({ O, C, rerender: () => { if (data) renderDaily(); } });
   const impactFlags = window.ImpactFlags.mount({ O, C });
+  const ohWinter = (k) => (window.OfficialHazardsUI && window.OfficialHazardsUI.winterFlags ? window.OfficialHazardsUI.winterFlags(k) : []);
+  const winterSig = (rows) => JSON.stringify((rows || []).map((r) => ohWinter(r.k).map((f) => f.label + "|" + f.period)));
+  let ohRows = null, ohSig = "";
+  /* NWS point-forecast snow (heads-up#76 7996239685): the hours whose official hourly wording names snow, grouped into windows.
+     Display only: no threshold of ours; NWS's own words, hours and hourly chance. Labelled as the NWS point forecast, never
+     model guidance, and kept apart from district discussions. */
+  const SNOW_WORD = /snow|flurr/i;
+  const snowWords = (short) => { const s = String(short).toLowerCase();
+    const type = /rain and snow|snow and rain|wintry mix|sleet/.test(s) ? "Wintry mix" : /snow showers/.test(s) ? "Snow showers" : /flurr/.test(s) ? "Flurries" : /heavy snow/.test(s) ? "Heavy snow" : /light snow/.test(s) ? "Light snow" : "Snow";
+    const cov = /likely/.test(s) ? "likely" : /chance/.test(s) ? "possible" : ""; return cov ? type + " " + cov : type; };
+  function nwsSnowFlags(k) {
+    if (!data || !nws || !nws.ok || !nws.hourly || !nws.hourly.length) return [];
+    const tz = data.tz, d0 = C.time.toUtc(k + "T00:00", tz), d1 = C.time.toUtc(new Date(Date.parse(k + "T12:00:00Z") + 86400000).toISOString().slice(0, 10) + "T00:00", tz);
+    const groups = [];
+    for (const h of nws.hourly) { if (h.s < d0 || h.s >= d1 || !SNOW_WORD.test(h.short)) continue; const g = groups.at(-1); if (g && g.at(-1).e === h.s) g.push(h); else groups.push([h]); }
+    const t = (ms) => new Date(ms).toLocaleTimeString("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).replace(":00", "");
+    const upd = nws.status && nws.status.updated && nws.status.updated.hourly;
+    return groups.map((g) => {
+      const top = g.reduce((a, b) => ((b.pop || 0) > (a.pop || 0) ? b : a)), words = snowWords(top.short), part = t(g[0].s) + "–" + t(g.at(-1).e); // NWS's own hours, never a daypart guess (ws3)
+      const said = [...new Set(g.map((h) => h.short))], pop = Math.max(...g.map((h) => h.pop || 0)), period = t(g[0].s) + "–" + t(g.at(-1).e) + " " + C.time.abbr(g[0].s, tz);
+      // the closed day line names the hazard only (a desktop cap must never cut its words); hours go in the title, details and Next 48
+      return { kind: "snow", origin: "nws-point", agency: "NWS", label: words, chipLabel: words, part, start: g[0].s, end: g.at(-1).e, pop, sources: [],
+        criteria: `NWS hourly point forecast for this location: ${said.join("; ")}, ${period}${pop ? `, hourly chance up to ${pop}%` : ""}${upd ? `. Updated ${new Date(upd).toLocaleString("en-US", { timeZone: tz, weekday: "short", hour: "numeric", minute: "2-digit" })}` : ""}. Official point forecast, not model guidance; the forecast office's discussion is separate context.` };
+    });
+  }
+  // official hazards load on their own clock: redraw the daily table only when its winter flags change
+  window.addEventListener("ops:official-hazards", () => { if (ohRows && winterSig(ohRows) !== ohSig) renderDaily(); });
   const headsUp=window.Next48HeadsUp.mount({O,C,host:$("next48HeadsUp"),details:item=>impactFlags.content(item.day,[item.flag],NAMES,data?.tz||O.alertState.tz,false)});
   O.onAlerts(state=>{if(state.status!=="loading"){if(data)renderDaily();else refreshHeadsUp();}});
 
@@ -374,12 +401,16 @@
       const remaining = r.k === impactToday && idx.length ? C.blend.windowRow(data, W(), idx, idx, OPTS()) : null;
       return [r.k, window.ImpactFlags.assess(data, r.k, C, impactNow, r.k === impactToday ? remaining?.gust : r.gust, O.alertState.locationKey===data.pointKey?O.alertState.items:[], { point: nws && nws.office ? { office: nws.office, zone: nws.zone, county: nws.county } : null })];
     }));
-    data.headsUpInput={rows,impacts,temps};refreshHeadsUp(impactNow);
+    const snowByDay = new Map(rows.map(r => [r.k, nwsSnowFlags(r.k)]));
+    data.headsUpInput={rows,impacts:new Map(rows.map(r => [r.k, [...(impacts.get(r.k) || []), ...snowByDay.get(r.k)]])),temps};refreshHeadsUp(impactNow);
+    /* WPC winter outlook chances join the day flags in this table only (heads-up#76 7995874514); the next-48 summary is unchanged */
+    const dayFlags = new Map(rows.map(r => [r.k, [...(impacts.get(r.k) || []), ...snowByDay.get(r.k), ...ohWinter(r.k)]]));
+    ohRows = rows; ohSig = winterSig(rows);
     const hasN = nws && nws.periods && nws.periods.length;
     /* Columns. tier: 1 always shown; 2 moves into the day's details when the table is narrow (< 880 px);
        3 also moves there on phone widths (< 600 px). Breakpoints follow the table's own width. */
     const COLS = [
-      { l: ["Day"], def: "Calendar day (midnight to midnight local time). Click a row to zoom the chart and see that day's source breakdown. Small impact flags open supporting guidance below the day.", tier: 1, cell: (r) => `<td class="display day"><button type="button" class="detbtn" aria-expanded="false" aria-label="Show details for ${O.fmtDay(r.k)}">▸</button>${O.fmtDay(r.k)}${cueHtml(patterns.get(r.k), "Hourly blend")}${impactFlags.badges(r.k, impacts.get(r.k))}</td>` },
+      { l: ["Day"], def: "Calendar day (midnight to midnight local time). Click a row to zoom the chart and see that day's source breakdown. Small impact flags open supporting guidance below the day.", tier: 1, cell: (r) => `<td class="display day"><button type="button" class="detbtn" aria-expanded="false" aria-label="Show details for ${O.fmtDay(r.k)}">▸</button>${O.fmtDay(r.k).replace(/ (\d+)$/, "\u00a0$1")}${cueHtml(patterns.get(r.k), "Hourly blend")}${impactFlags.badges(r.k, dayFlags.get(r.k))}</td>` },
       { l: ["Low"], def: "Blended daily low for the calendar day (midnight to midnight), usually the morning low. Small numbers: weighted guidance spread (10th–90th percentile across all sources; not a calibrated probability).", tier: 1, cell: (r) => r.k === clock.day && (clock.dayLead || clock.forward) ? `<td class="num" title="Morning low elapsed; focus is on upcoming hours">—</td>` : `<td class="num"><span class="lo">${f(r.lo, 0, "°")}</span>${rng(r.loR, 0, r.ensR.lo)}${recordWatch.badge(r, "lo", O.location, data.tz)}</td>`, txt: (r) => f(r.lo, 0, "°") },
       { l: ["High"], def: "Blended daily high for the calendar day. Small numbers: weighted guidance spread (10th–90th percentile across all sources; not a calibrated probability). Hover a range for the ensembles-only range.", tier: 1, cell: (r) => `<td class="num"><span class="hi">${f(r.hi, 0, "°")}</span>${rng(r.hiR, 0, r.ensR.hi)}${recordWatch.badge(r, "hi", O.location, data.tz)}</td>`, txt: (r) => f(r.hi, 0, "°") },
       { l: ["Precip"], def: "Blended liquid-equivalent precipitation for the calendar day, with its guidance spread.", tier: 1,
@@ -405,7 +436,7 @@
     { const w = $("dailyWindow"); if (w) w.textContent = `Each row is a calendar day, midnight to midnight, ${O.tzShort(data.tz)} at the forecast point.${hasN ? " NWS columns follow NWS's own night and daytime periods." : ""}`; } // heads-up#76 7960829537
     $("daily").innerHTML = `<thead><tr>${COLS.map((c, i) => `<th class="${tcls(c)}" scope="col"><button type="button" class="thd" data-i="${i}" aria-describedby="thd${i}">${c.l.map((x, k) => (k ? "<br>" : "") + (/<span/.test(x) ? x : O.esc(x))).join("")}</button><span class="sr" id="thd${i}">${O.esc(c.def)}</span></th>`).join("")}</tr></thead><tbody>` +
       visibleRows.map((r) => `<tr data-k="${r.k}" class="${viewDay === r.k ? "sel" : ""}${r.k === clock.day ? " is-today" : ""}" tabindex="0">${COLS.map((c) => c.cell(r).replace(/^<td( class="([^"]*)")?/, (m, a, cl) => `<td class="${[cl || "", tcls(c)].join(" ").trim()}"`)).join("")}</tr>` +
-        `<tr class="detrow" data-for="${r.k}" hidden><td colspan="${COLS.length}"><dl class="detlist">${COLS.filter((c) => c.tier > 1).map((c) => `<div class="${tcls(c)}d"><dt>${c.l.join(" ").replace(/<[^>]+>/g, "")}</dt><dd>${c.txt(r)}</dd></div>`).join("")}</dl></td></tr>` + impactFlags.details(r.k, impacts.get(r.k), NAMES, data.tz, COLS.length)).join("") + "</tbody>";
+        `<tr class="detrow" data-for="${r.k}" hidden><td colspan="${COLS.length}"><dl class="detlist">${COLS.filter((c) => c.tier > 1).map((c) => `<div class="${tcls(c)}d"><dt>${c.l.join(" ").replace(/<[^>]+>/g, "")}</dt><dd>${c.txt(r)}</dd></div>`).join("")}</dl></td></tr>` + impactFlags.details(r.k, dayFlags.get(r.k), NAMES, data.tz, COLS.length)).join("") + "</tbody>";
     wireHeaders(COLS);
     $("dailyNote").innerHTML = `Small numbers under each value: <b>weighted guidance spread</b>, the 10th–90th percentile across all sources (ensemble members share their system's weight; NWS, NBM and each model count once). It mixes ensembles with single forecasts, so it is not a calibrated probability; hover for the ensembles-only range. Ensemble highs and lows are each member's own daily extreme, then combined. NWS enters highs and lows through its hourly temperatures over the calendar day, not its official day-high / night-low. Click a day for its source breakdown. ` + (hasN ? `${nwsTag} columns show the preceding night’s morning low first, then the daytime high (usually 6a–6p), not calendar days, so they can differ from the blend's midnight-to-midnight high and low. See <b>NWS vs blend</b> for a same-hours comparison.` : "");
     $("daily").querySelectorAll("tr[data-k]").forEach((tr) => {
