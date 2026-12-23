@@ -389,7 +389,7 @@
     if (!TL_ON) return;
     const nowMs = Date.now();
     /* the rows also show the last 12 hours, where the observation log can sit beside what was forecast */
-    const back = det.ms.findIndex((m) => m >= nowMs - 12 * 3600e3), s = back >= 0 && back < s1 ? back : s1;
+    const back = det.ms.findIndex((m) => m + 3600e3 > nowMs - 12 * 3600e3), s = back >= 0 && back < s1 ? back : s1;
     const t = tlDraw({ card: $("tlCard"), tz: det.tz, ms: det.ms, times: det.times, s, e, nowMs, name: O.location.name || "This site",
       models: ids.map((id) => ({ id, rows: det.rows[id] })), nws: det.nwsAxis, obs: tlObs() });
     tlRegional(t, s, e);

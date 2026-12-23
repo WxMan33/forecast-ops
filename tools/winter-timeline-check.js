@@ -243,6 +243,13 @@ const sepOf = (p, idp) => p.evaluate((idp) => {
       await o.ctx.close(); }
 
     /* 4. the snow-to-ice replay */
+    /* the 12-hour look-back keeps the hour that holds "12 hours ago", so a clock a few minutes past the hour (as on a
+       slow runner) starts at the same column */
+    { const o = await open({ ...CASES.dec24, now: CASES.dec24.now + 45 * 60e3 }, base, '#timeline', { viewport: { width: 1280, height: 900 } });
+      const r = (await ready(o.p)) ? await read(o.p) : {};
+      check(r.firstHour === 'WED 3a', 'dec24 at 3:45 PM: the rows still start in the 3 AM hour', r.firstHour);
+      await o.ctx.close(); }
+
     { const o = await open(CASES.ice, base, '#timeline', { viewport: { width: 1280, height: 900 } });
       check(await ready(o.p), 'ice: the timeline renders');
       const r = await read(o.p);
