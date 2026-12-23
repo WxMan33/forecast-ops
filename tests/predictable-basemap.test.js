@@ -63,4 +63,20 @@ ok("badgeMinzoom: route badges start at the given zoom (z8 for Live Venue)", () 
   assert.strictEqual(layer(PB.style({ badgeMinzoom: 8 }), "pb-shield").minzoom, 8);
 });
 
+ok("route markers: Interstates and US routes from badgeMinzoom, state routes from z9 with an OH/KY/IN prefix, TV Interstates only", () => {
+  const s = PB.style({ theme: "light" }), sh = layer(s, "pb-shield"), st = layer(s, "pb-shield-state");
+  assert.deepStrictEqual(sh.filter[1][2][1], ["us-interstate", "us-highway"]);
+  assert.strictEqual(st.minzoom, 9); assert.strictEqual(layer(PB.style({ badgeMinzoom: 10 }), "pb-shield-state").minzoom, 10);
+  const pre = JSON.stringify(st.layout["text-field"]);
+  for (const k of ["OH ", "KY ", "IN ", "SR "]) assert.ok(pre.includes(JSON.stringify(k)), k);
+  assert.ok(pre.includes('"within"'));
+  assert.deepStrictEqual(Object.keys(PB.STATE_AREAS).sort(), ["IN", "KY", "OH"]);
+  for (const g of Object.values(PB.STATE_AREAS)) assert.ok(/Polygon$/.test(g.type));
+  assert.ok(JSON.stringify(sh.layout["icon-image"]).includes("light"), "themed marker images");
+  assert.ok(JSON.stringify(layer(PB.style({ theme: "dark" }), "pb-shield").layout["icon-image"]).includes("dark"));
+  const tv = PB.style({ tv: true }); assert.ok(!layer(tv, "pb-shield-state")); assert.deepStrictEqual(layer(tv, "pb-shield").filter[1][2][1], ["us-interstate"]);
+  assert.strictEqual(PB.SHIELD_VARIANT, undefined); // Style B only: no review variant left
+  for (const k of Object.keys(PB.BADGE)) assert.ok(PB.BADGE[k]["us-interstate"].cap, k + ": the Interstate shield has its muted cap colour");
+});
+
 console.log(`\n${n} passed`);
