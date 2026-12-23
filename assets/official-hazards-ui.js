@@ -15,6 +15,10 @@
   const host = document.getElementById("officialHazards"), spcHost = document.getElementById("officialSpc");
   if (!host && !spcHost) return;
   const LV = (x) => "lv" + Math.max(0, Math.min(4, x.level | 0));
+  /* SPC convective categories take the official SPC palette as a flat accent (assets/spc-palette.js); text stays neutral */
+  const spcColor = (x) => (x && x.key === "severe" && window.SpcPalette ? window.SpcPalette.color(x.category) : null);
+  const spcAttr = (x) => { const c = spcColor(x); return c ? ` spc" style="--spc:${c}` : ""; };
+  const swatch = (x) => (spcColor(x) ? '<i class="spc-sw" aria-hidden="true"></i>' : "");
   let gen = 0, cur = null, timer = null;
 
   const keyOf = (l) => (+l.lat).toFixed(4) + "," + (+l.lon).toFixed(4);
@@ -37,7 +41,7 @@
     const per = x.validStart && x.validEnd ? H.period(x.validStart, x.validEnd, tz) : null;
     const when = x.kind === "alert" ? (per ? "In effect " + per : "") : per ? "Outlook period " + per : "";
     const meta = [when, x.issued ? "issued " + time(x.issued, tz, true) : null, esc(x.issuer)].filter(Boolean).join(" · ");
-    return `<li class="oh-item ${LV(x)}${x.near ? " near" : ""}${x.kind === "alert" ? " alert" : ""}" data-date="${esc(x.date)}">
+    return `<li class="oh-item ${LV(x)}${x.near ? " near" : ""}${x.kind === "alert" ? " alert" : ""}${spcAttr(x)}" data-date="${esc(x.date)}">
       <span class="oh-day">${esc(x.dayLabel)}</span><span class="oh-what">${what}</span>
       <span class="oh-meta">${meta}${x.url ? ` · <a href="${esc(x.url)}" target="_blank" rel="noopener">source<span class="sr-only"> (${esc(x.product)}, opens in a new tab)</span></a>` : ""}</span></li>`;
   }
@@ -66,7 +70,7 @@
   function leadHtml(L) {
     if (L.state === "site") {
       const x = L.r.site, thunder = x.category === "TSTM";
-      return `<p class="oh-lead ${LV(x)}"><span class="oh-lead-day">${esc(dayWord(L.r))}</span> · <span class="oh-lead-what">${thunder ? "Thunderstorms" : "Severe storms"}</span> · <b class="oh-cat ${LV(x)}">${esc(x.categoryName)}</b></p>
+      return `<p class="oh-lead ${LV(x)}${spcAttr(x)}"><span class="oh-lead-day">${esc(dayWord(L.r))}</span> · <span class="oh-lead-what">${thunder ? "Thunderstorms" : "Severe storms"}</span> · ${swatch(x)}<b class="oh-lead-cat">${esc(x.categoryName)}</b></p>
         <p class="oh-lead-sub">NWS Storm Prediction Center, Day ${esc(L.r.day)} outlook. It covers the forecast day, not when storms arrive.</p>`;
     }
     if (L.state === "unknown") return `<p class="oh-lead unk"><span class="oh-lead-day">${esc(dayWord(L.r))}</span> · <span class="oh-unk">SPC severe outlook not confirmed</span></p>
@@ -155,7 +159,7 @@
       const top = site[0] || near[0]; if (!top) continue;
       const rest = show.length - 1, label = (top.near ? "Nearby " : "") + shortLabel(top);
       const td = tr.querySelector("td"); if (!td) continue;
-      td.insertAdjacentHTML("beforeend", `<span class="oh-badges"><span class="oh-badge ${LV({ level: top.catLevel })}${top.near ? " near" : ""}" title="${esc(show.map((x) => (x.near ? "Nearby: " : "") + x.source + ": " + (x.categoryName || x.text)).join("\n"))}">${esc(label)}${rest > 0 ? ` +${rest}` : ""}</span></span>`);
+      td.insertAdjacentHTML("beforeend", `<span class="oh-badges"><span class="oh-badge ${LV({ level: top.catLevel })}${top.near ? " near" : ""}${spcAttr(top)}" title="${esc(show.map((x) => (x.near ? "Nearby: " : "") + x.source + ": " + (x.categoryName || x.text)).join("\n"))}">${swatch(top)}${esc(label)}${rest > 0 ? ` +${rest}` : ""}</span></span>`);
     }
     const g = document.getElementById("hgGrid");
     if (g) for (const th of g.querySelectorAll("th[data-ms]")) {

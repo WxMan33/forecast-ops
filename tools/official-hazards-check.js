@@ -27,7 +27,7 @@ let failed = 0, browser, base;
 const check = (ok, name, detail = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok || !detail ? '' : ' — ' + detail)); if (!ok) failed++; };
 const fixture = (scenario, cmh = scenario, now = oh.NOW) => ({ tz: 'America/New_York', now, data: [{ ...CVG, data: oh.SCENARIOS[scenario]('cvg') }, { ...CMH, data: oh.SCENARIOS[cmh]('cmh') }] });
 
-async function open(page, loc, scenario, { phone = false, cmh = scenario, now = oh.NOW } = {}) {
+async function open(page, loc, scenario, { phone = false, cmh = scenario, now = oh.NOW, theme = 'light', hourly = null } = {}) {
   const ctx = await browser.newContext({ ...(phone ? devices['iPhone 13'] : { viewport: { width: 1280, height: 900 } }), timezoneId: 'America/New_York' });
   await ctx.route('**/*', async (r) => {
     const u = new URL(r.request().url());
@@ -35,6 +35,7 @@ async function open(page, loc, scenario, { phone = false, cmh = scenario, now = 
     if (/^(api|ensemble-api)\.open-meteo\.com$|^api\.weather\.gov$/.test(u.hostname)) {
       const a = await sim.answer(u.href, {}, oh.NOW, []).catch(() => null);
       if (!a) return r.fulfill({ status: 404, headers: CORS, body: '' }).catch(() => {});
+      if (hourly && a.status === 200 && u.pathname.endsWith('/forecast/hourly')) { const j = JSON.parse(a.body); j.properties.periods = j.properties.periods.map((x) => hourly(x, u)); a.body = JSON.stringify(j); }
       return r.fulfill({ status: a.status, headers: { ...CORS, ...(a.headers || {}) }, contentType: 'application/json', body: a.body }).catch(() => {});
     }
     return r.fulfill({ status: 503, headers: CORS, body: '' }).catch(() => {});
@@ -42,7 +43,7 @@ async function open(page, loc, scenario, { phone = false, cmh = scenario, now = 
   const p = await ctx.newPage(), errors = [];
   p.on('pageerror', (e) => errors.push(e.message.split('\n')[0]));
   await p.clock.install({ time: new Date(now) });
-  await p.addInitScript((fx) => { localStorage.setItem('fo_analytics_optout', '1'); localStorage.setItem('ops_theme', JSON.stringify('light')); window.__OFFICIAL_HAZARDS_FIXTURE = fx; }, fixture(scenario, cmh, now));
+  await p.addInitScript((fx) => { localStorage.setItem('fo_analytics_optout', '1'); localStorage.setItem('ops_theme', JSON.stringify(fx.theme)); window.__OFFICIAL_HAZARDS_FIXTURE = fx; }, { ...fixture(scenario, cmh, now), theme });
   await p.goto(`${base}/${page}?lat=${loc.lat}&lon=${loc.lon}&name=${encodeURIComponent(loc.name)}`);
   return { ctx, p, errors };
 }
@@ -185,6 +186,67 @@ const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth > 
     check(d3.includes('2026-11-12') && !d3.includes('2026-11-13') && d3.every((k) => k === '2026-11-12' || k === '2026-11-14'), 'Changed date: the Thu flag stays on Thu (today), nothing moves to Fri', JSON.stringify(f3));
     check(!o2.errors.length, 'Blend winter, next day: no page errors', o2.errors.join('; '));
     await o2.ctx.close();
+  }
+  /* ---- Blend: the Dec 23 CVG pattern. SPC stays the lead; the NWS point forecast's Thu PM snow is one timed line ---- */
+  {
+    const S = oh.DEC23_SNOW, snowHour = (x, u) => (/\/cvg\//.test(u.pathname) && Date.parse(x.startTime) >= S.start && Date.parse(x.startTime) < S.end ? { ...x, shortForecast: S.short, probabilityOfPrecipitation: { value: S.pop } } : x);
+    for (const phone of [false, true]) {
+      const o = await open('blend.html', CVG, 'dec23', { phone, hourly: snowHour });
+      await ready(o.p, '#officialHazards'); await o.p.waitForSelector('#daily tr[data-k]', { timeout: 60000 }).catch(() => {});
+      await o.p.waitForFunction(() => [...document.querySelectorAll('#next48HeadsUp .heads-up-chip')].some((c) => /snow/i.test(c.textContent)), null, { timeout: 30000 }).catch(() => {});
+      const w = phone ? 'phone' : 'desktop', s = await text(o.p, '#officialHazards');
+      check(/^Today · Severe storms · Slight risk \(2 of 5\)$/m.test(s) && /Severe Thunderstorm Warning/.test(s), `Dec 23 case (${w}): the SPC Slight still leads and the warning stays visible`, s.slice(0, 300));
+      check(!/Winter weather possible|WSSI|Slight Chance Light Snow/.test(s), `Dec 23 case (${w}): no WPC stack and no point-forecast snow in Official hazards`, s.slice(0, 400));
+      const chips = await o.p.evaluate(() => [...document.querySelectorAll('#next48HeadsUp .heads-up-chip')].map((c) => c.textContent.replace(/\s+/g, ' ').trim()));
+      const snowChips = chips.filter((c) => /snow/i.test(c));
+      check(snowChips.length === 1 && /^NWS Thu PM ?Light snow possible$/.test(snowChips[0]), `Dec 23 case (${w}): Next 48 hours has one line, "Thu PM · Light snow possible", tagged NWS`, JSON.stringify(chips));
+      const f = await flagsOf(o.p);
+      check((f['2026-11-12'] || []).filter((x) => /snow possible/i.test(x)).join() === 'NWS PM · Light snow possible', `Dec 23 case (${w}): Thursday's day flags carry the same timed line`, JSON.stringify(f['2026-11-12']));
+      check(!(f['2026-11-13'] || []).some((x) => /snow/i.test(x)) && !(f['2026-11-11'] || []).some((x) => /snow/i.test(x)), `Dec 23 case (${w}): nothing on Wed or Fri (no NWS snow wording there)`, JSON.stringify(f));
+      if (!phone) {
+        await o.p.locator('#daily [data-impact-day="2026-11-12"]').first().click();
+        const det = await text(o.p, '#impact-2026-11-12');
+        check(/NWS point forecast · PM · Light snow possible/.test(det) && /NWS hourly point forecast for this location: Slight Chance Light Snow, 10 AM–7 PM EST, hourly chance up to 20%/.test(det), 'Dec 23 case: the detail quotes the NWS wording, hours and chance', det.slice(0, 500));
+        check(/Official point forecast, not model guidance/.test(det) && /NWS snow lines are the official point forecast/.test(det), 'Dec 23 case: labelled the NWS point forecast, not model guidance');
+        await o.p.locator('#next48HeadsUp .heads-up-chip', { hasText: 'snow' }).click();
+        const hd = await text(o.p, '#next48Detail');
+        check(/Thu PM · Light snow possible/.test(hd) && /10 AM–7 PM EST/.test(hd), 'Dec 23 case: the Next 48 detail gives the same window', hd.slice(0, 300));
+        await o.p.locator('#next48HeadsUp .heads-up-chip', { hasText: 'snow' }).click();
+      }
+      if (phone) { const ov = await overflow(o.p); check(!ov, 'Dec 23 case (phone): no sideways scroll', ov ? JSON.stringify(await o.p.evaluate(() => { const W = document.documentElement.clientWidth; return [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > W + 1 && e.getClientRects().length).slice(0, 6).map((e) => e.tagName + '.' + e.className + ' ' + Math.round(e.getBoundingClientRect().right) + ' ' + (e.textContent || '').slice(0, 40)).concat([...document.querySelectorAll('#daily tr[data-k] > :first-child')].map((td) => td.parentElement.dataset.k + ' w' + Math.round(td.getBoundingClientRect().width) + ' ' + [...td.querySelectorAll('.oh-badge,.impact-toggle')].map((b) => b.className.split(' ')[0] + ':' + Math.round(b.getBoundingClientRect().width) + ':' + b.textContent.slice(0, 30)).join('|'))); })) : ''); }
+      await shot(o.p, '#officialHazards', 'dec23-strip-' + w); await shot(o.p, '#next48HeadsUp', 'dec23-next48-' + w); await shot(o.p, '#daily', 'dec23-daily-' + w);
+      check(!o.errors.length, `Dec 23 case (${w}): no page errors`, o.errors.join('; '));
+      await o.ctx.close();
+    }
+  }
+  /* ---- Blend: SPC categories in the official SPC palette, the same hexes as the Threat Map legend ---- */
+  {
+    const PAL = require('../assets/spc-palette.js').COLOR, NAME = { MRGL: 'Marginal risk (1 of 5)', SLGT: 'Slight risk (2 of 5)', ENH: 'Enhanced risk (3 of 5)', MDT: 'Moderate risk (4 of 5)', HIGH: 'High risk (5 of 5)' };
+    const rgb = (hex) => 'rgb(' + [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ') + ')';
+    for (const [cat, theme] of [['MRGL', 'light'], ['SLGT', 'light'], ['SLGT', 'dark'], ['ENH', 'dark'], ['MDT', 'light'], ['HIGH', 'dark']]) {
+      const o = await open('blend.html', CVG, 'spc-' + cat, { theme });
+      await ready(o.p, '#officialHazards'); await o.p.waitForSelector('#daily tr[data-k="2026-11-11"] .oh-badge', { timeout: 60000 }).catch(() => {});
+      const r = await o.p.evaluate(() => {
+        const L = (c) => { const m = c.match(/\d+(\.\d+)?/g).map(Number).slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]; };
+        const bgOf = (el) => { for (let e = el; e; e = e.parentElement) { const b = getComputedStyle(e).backgroundColor; if (b && !/rgba\(0, 0, 0, 0\)|transparent/.test(b)) return b; } return 'rgb(255, 255, 255)'; };
+        const ratio = (el) => { const a = L(getComputedStyle(el).color), b = L(bgOf(el)); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
+        const lead = document.querySelector('#officialHazards .oh-lead'), lsw = lead && lead.querySelector('.spc-sw'), cat = lead && lead.querySelector('.oh-lead-cat');
+        const badge = document.querySelector('#daily tr[data-k="2026-11-11"] .oh-badge'), bsw = badge && badge.querySelector('.spc-sw');
+        return { lead: lead && lead.innerText, leadRule: lead && getComputedStyle(lead).borderLeftColor, leadSw: lsw && getComputedStyle(lsw).backgroundColor, leadRatio: cat && ratio(cat),
+          badge: badge && badge.innerText, badgeSw: bsw && getComputedStyle(bsw).backgroundColor, badgeRatio: badge && ratio(badge) };
+      });
+      check(r.lead && r.lead.includes(NAME[cat]) && r.leadSw === rgb(PAL[cat]) && r.leadRule === rgb(PAL[cat]), `SPC palette (${theme}): ${cat} lead names "${NAME[cat]}" with the official ${PAL[cat]} swatch and rule`, JSON.stringify(r));
+      check(r.badgeSw === rgb(PAL[cat]) && /^SPC /.test(r.badge || ''), `SPC palette (${theme}): ${cat} daily chip carries the ${PAL[cat]} swatch and keeps its name in text`, JSON.stringify(r));
+      check(r.leadRatio >= 4.5 && r.badgeRatio >= 4.5, `SPC palette (${theme}): ${cat} text contrast at least 4.5:1 (lead ${r.leadRatio && r.leadRatio.toFixed(1)}, chip ${r.badgeRatio && r.badgeRatio.toFixed(1)})`, JSON.stringify(r));
+      if (cat === 'SLGT') { await shot(o.p, '#officialHazards', 'blend-strip-slight-' + theme); await shot(o.p, '#daily tr[data-k="2026-11-11"]', 'blend-chip-slight-' + theme); }
+      check(!o.errors.length, `SPC palette ${cat}: no page errors`, o.errors.join('; '));
+      await o.ctx.close();
+    }
+    const o = await open('blend.html', CVG, 'spc-SLGT', { phone: true });
+    await ready(o.p, '#officialHazards'); await o.p.waitForSelector('#daily tr[data-k="2026-11-11"] .oh-badge', { timeout: 60000 }).catch(() => {});
+    await shot(o.p, '#officialHazards', 'blend-strip-slight-phone'); await shot(o.p, '#daily tr[data-k="2026-11-11"]', 'blend-chip-slight-phone');
+    check(!(await overflow(o.p)), 'SPC palette phone: no sideways scroll');
+    await o.ctx.close();
   }
   /* ---- Blend, phone ---- */
   {

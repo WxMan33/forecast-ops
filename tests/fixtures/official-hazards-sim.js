@@ -71,4 +71,10 @@ const SCENARIOS = {
     return d;
   }
 };
-module.exports = { NOW, LOC, SCENARIOS, base, alert, spcProducts, box, MRGL_BOX, SLGT_FAR, WIND_ADV, D1, H };
+/* the Dec 23 2026 CVG pattern, SYNTHETIC and moved onto this clock: an SPC Slight and a warning today, a WPC winter line
+   tomorrow (Thu); the NWS hourly "Slight Chance Light Snow" for Thu 10 AM-6 PM is injected by the check (DEC23_SNOW) */
+SCENARIOS.dec23 = (loc) => { const d = SCENARIOS.warning(loc); d.wssi = SCENARIOS.winter().wssi.slice(0, 3); return d; };
+const DEC23_SNOW = { start: Date.parse('2026-11-12T15:00:00Z'), end: Date.parse('2026-11-13T00:00:00Z'), short: 'Slight Chance Light Snow', pop: 20 };
+/* one SPC Day 1 category over CVG (and the nearby box for Columbus), for the palette checks */
+for (const cat of ['MRGL', 'SLGT', 'ENH', 'MDT', 'HIGH']) SCENARIOS['spc-' + cat] = () => { const d = base(); d.spc = spcProducts(1, [['TSTM', box(-87, 37.5, -82, 41)], [cat, MRGL_BOX]]); return d; };
+module.exports = { DEC23_SNOW, NOW, LOC, SCENARIOS, base, alert, spcProducts, box, MRGL_BOX, SLGT_FAR, WIND_ADV, D1, H };

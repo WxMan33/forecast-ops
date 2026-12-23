@@ -7,7 +7,11 @@
    for(const row of rows){const day=row.k;
      for(const f of impacts.get(day)||[]){
        const key=day+'-'+f.kind+'-'+(f.signal||f.origin||'model')+(f.alertId?'-'+f.alertId:'');
-       if(f.origin==='nws'){
+       if(f.kind==='snow'&&f.origin==='nws-point'){
+         // NWS point-forecast snow window: its own hours, clipped to the next 48 hours (heads-up#76 7996239685)
+         const s=Math.max(now,f.start),e=Math.min(end,f.end);
+         if(e>s)items.push({key,day,kind:'snow',label:f.chipLabel,part:f.part,origin:'nws-point',start:s,end:e,flag:f});
+       }else if(f.origin==='nws'){
          const morningStart=C.time.toUtc(day+'T00:00',data.tz),morningEnd=C.time.toUtc(day+'T09:00',data.tz);
          const s=Math.max(now,f.start,morningStart),e=Math.min(end,f.end,morningEnd,f.expires);
          if(e>s)items.push({key,day,kind:f.kind,label:f.label,origin:'nws',start:s,end:e,flag:f});
@@ -34,12 +38,12 @@
  }
  function mount({O,C,host,details}){
    let active=null,current=[],zone='America/New_York';
-   const labelDay=item=>{const d=new Date(C.time.toUtc(item.day+'T12:00',zone)).toLocaleDateString('en-US',{weekday:'short',timeZone:zone});return d+(item.kind==='frost'||item.kind==='freeze'||item.kind==='fog'?' AM':'');};
+   const labelDay=item=>{const d=new Date(C.time.toUtc(item.day+'T12:00',zone)).toLocaleDateString('en-US',{weekday:'short',timeZone:zone});return d+(item.kind==='frost'||item.kind==='freeze'||item.kind==='fog'?' AM':item.part?' '+item.part:'');};
    function select(key){active=active===key?null:key;draw();if(active)host.querySelector('.heads-up-detail')?.focus({preventScroll:true});}
    function draw(){
      const selected=current.find(i=>i.key===active);
      const chips=host.querySelector('.heads-up-chips');
-     chips.innerHTML=current.map((i,n)=>`<button type="button" class="heads-up-chip impact-${O.esc(i.kind)} ${i.origin==='nws'?'impact-official':''}" data-heads-up="${n}" aria-expanded="${i.key===active}" aria-controls="next48Detail">${i.origin==='nws'?'<span class="impact-agency">NWS</span> ':''}<span class="heads-up-day">${O.esc(labelDay(i))}</span><span>${O.esc(i.label)}</span></button>`).join('');
+     chips.innerHTML=current.map((i,n)=>`<button type="button" class="heads-up-chip impact-${O.esc(i.kind)} ${i.origin==='nws'||i.origin==='nws-point'?'impact-official':''}" data-heads-up="${n}" aria-expanded="${i.key===active}" aria-controls="next48Detail">${i.origin==='nws'||i.origin==='nws-point'?'<span class="impact-agency">NWS</span> ':''}<span class="heads-up-day">${O.esc(labelDay(i))}</span><span>${O.esc(i.label)}</span></button>`).join('');
      const panel=host.querySelector('.heads-up-detail');panel.hidden=!selected;
      if(selected){panel.innerHTML=`<div class="heads-up-detail-head"><strong>${O.esc(labelDay(selected)+' · '+selected.label)}</strong><button class="btn ghost sm" type="button" data-close-heads-up aria-label="Close heads-up details">Close</button></div>`+(selected.origin==='record'?`<p>${O.esc(selected.detail)}</p>`:details(selected));panel.querySelector('[data-close-heads-up]').onclick=()=>{active=null;draw();host.querySelector(`[data-heads-up="${current.indexOf(selected)}"]`)?.focus();};}
      chips.querySelectorAll('[data-heads-up]').forEach(b=>b.onclick=()=>select(current[+b.dataset.headsUp].key));

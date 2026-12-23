@@ -323,6 +323,28 @@
   const ohWinter = (k) => (window.OfficialHazardsUI && window.OfficialHazardsUI.winterFlags ? window.OfficialHazardsUI.winterFlags(k) : []);
   const winterSig = (rows) => JSON.stringify((rows || []).map((r) => ohWinter(r.k).map((f) => f.label + "|" + f.period)));
   let ohRows = null, ohSig = "";
+  /* NWS point-forecast snow (heads-up#76 7996239685): the hours whose official hourly wording names snow, grouped into windows.
+     Display only: no threshold of ours; NWS's own words, hours and hourly chance. Labelled as the NWS point forecast, never
+     model guidance, and kept apart from district discussions. */
+  const SNOW_WORD = /snow|flurr/i;
+  const snowWords = (short) => { const s = String(short).toLowerCase();
+    const type = /rain and snow|snow and rain|wintry mix|sleet/.test(s) ? "Wintry mix" : /snow showers/.test(s) ? "Snow showers" : /flurr/.test(s) ? "Flurries" : /heavy snow/.test(s) ? "Heavy snow" : /light snow/.test(s) ? "Light snow" : "Snow";
+    const cov = /likely/.test(s) ? "likely" : /chance/.test(s) ? "possible" : ""; return cov ? type + " " + cov : type; };
+  const dayPart = (ms, tz) => { const h = +C.time.toLocal(ms, tz).slice(11, 13); return h < 5 ? "Overnight" : h < 12 ? "AM" : h < 18 ? "PM" : "Evening"; };
+  function nwsSnowFlags(k) {
+    if (!data || !nws || !nws.ok || !nws.hourly || !nws.hourly.length) return [];
+    const tz = data.tz, d0 = C.time.toUtc(k + "T00:00", tz), d1 = C.time.toUtc(new Date(Date.parse(k + "T12:00:00Z") + 86400000).toISOString().slice(0, 10) + "T00:00", tz);
+    const groups = [];
+    for (const h of nws.hourly) { if (h.s < d0 || h.s >= d1 || !SNOW_WORD.test(h.short)) continue; const g = groups.at(-1); if (g && g.at(-1).e === h.s) g.push(h); else groups.push([h]); }
+    const t = (ms) => new Date(ms).toLocaleTimeString("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).replace(":00", "");
+    const upd = nws.status && nws.status.updated && nws.status.updated.hourly;
+    return groups.map((g) => {
+      const top = g.reduce((a, b) => ((b.pop || 0) > (a.pop || 0) ? b : a)), words = snowWords(top.short), part = dayPart((g[0].s + g.at(-1).e) / 2, tz);
+      const said = [...new Set(g.map((h) => h.short))], pop = Math.max(...g.map((h) => h.pop || 0)), period = t(g[0].s) + "–" + t(g.at(-1).e) + " " + C.time.abbr(g[0].s, tz);
+      return { kind: "snow", origin: "nws-point", agency: "NWS", label: part + " · " + words, chipLabel: words, part, start: g[0].s, end: g.at(-1).e, pop, sources: [],
+        criteria: `NWS hourly point forecast for this location: ${said.join("; ")}, ${period}${pop ? `, hourly chance up to ${pop}%` : ""}${upd ? `. Updated ${new Date(upd).toLocaleString("en-US", { timeZone: tz, weekday: "short", hour: "numeric", minute: "2-digit" })}` : ""}. Official point forecast, not model guidance; the forecast office's discussion is separate context.` };
+    });
+  }
   // official hazards load on their own clock: redraw the daily table only when its winter flags change
   window.addEventListener("ops:official-hazards", () => { if (ohRows && winterSig(ohRows) !== ohSig) renderDaily(); });
   const headsUp=window.Next48HeadsUp.mount({O,C,host:$("next48HeadsUp"),details:item=>impactFlags.content(item.day,[item.flag],NAMES,data?.tz||O.alertState.tz,false)});
@@ -379,9 +401,10 @@
       const remaining = r.k === impactToday && idx.length ? C.blend.windowRow(data, W(), idx, idx, OPTS()) : null;
       return [r.k, window.ImpactFlags.assess(data, r.k, C, impactNow, r.k === impactToday ? remaining?.gust : r.gust, O.alertState.locationKey===data.pointKey?O.alertState.items:[], { point: nws && nws.office ? { office: nws.office, zone: nws.zone, county: nws.county } : null })];
     }));
-    data.headsUpInput={rows,impacts,temps};refreshHeadsUp(impactNow);
+    const snowByDay = new Map(rows.map(r => [r.k, nwsSnowFlags(r.k)]));
+    data.headsUpInput={rows,impacts:new Map(rows.map(r => [r.k, [...(impacts.get(r.k) || []), ...snowByDay.get(r.k)]])),temps};refreshHeadsUp(impactNow);
     /* WPC winter outlook chances join the day flags in this table only (heads-up#76 7995874514); the next-48 summary is unchanged */
-    const dayFlags = new Map(rows.map(r => [r.k, [...(impacts.get(r.k) || []), ...ohWinter(r.k)]]));
+    const dayFlags = new Map(rows.map(r => [r.k, [...(impacts.get(r.k) || []), ...snowByDay.get(r.k), ...ohWinter(r.k)]]));
     ohRows = rows; ohSig = winterSig(rows);
     const hasN = nws && nws.periods && nws.periods.length;
     /* Columns. tier: 1 always shown; 2 moves into the day's details when the table is narrow (< 880 px);
