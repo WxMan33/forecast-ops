@@ -210,11 +210,14 @@ const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth > 
       const r = await o.p.evaluate(() => { const W = document.documentElement.clientWidth, t = document.getElementById('daily'), w = t && t.parentElement;
         return { W, doc: document.documentElement.scrollWidth - W, table: t ? Math.round(t.getBoundingClientRect().right) : null, box: w ? Math.round(w.getBoundingClientRect().right) : null,
           past: [...document.querySelectorAll('body *')].filter((e) => { if (!e.getClientRects().length || e.getBoundingClientRect().right <= W + 1) return false; for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) if (/(auto|scroll|hidden|clip)/.test(getComputedStyle(a).overflowX) && a.getBoundingClientRect().right <= W + 1) return false; return true; }).slice(0, 4).map((e) => e.tagName + '.' + String(e.className).split(' ')[0] + ' ' + Math.round(e.getBoundingClientRect().right)),
-          lines: [...document.querySelectorAll('#daily td.day')].map((d) => d.innerText.split('\n').map((x) => x.trim())) }; });
+          lines: [...document.querySelectorAll('#daily td.day')].map((d) => d.innerText.split('\n').map((x) => x.trim())),
+          spill: [...document.querySelectorAll('#daily td.day .oh-badge, #daily td.day .impact-toggle')].filter((b) => b.getClientRects().length).map((b) => { const td = b.closest('td').getBoundingClientRect(), r = b.getBoundingClientRect();
+            return { t: b.textContent.trim().slice(0, 40), over: b.scrollWidth - b.clientWidth, past: Math.round(r.right - td.right) }; }).filter((x) => x.over > 1 || x.past > 1) }; });
       const name = page.replace('.html', '');
       check(r.W === 320 && r.doc <= 0 && !r.past.length, `${name} at 320 px: no sideways scroll, nothing past the screen edge`, JSON.stringify(r));
       if (page === 'blend.html') {
         check(r.table != null && r.table <= r.box + 1, 'blend at 320 px: the daily table ends inside its card', JSON.stringify(r));
+        check(!r.spill.length, 'blend at 320 px: every day flag and warning pill fits its own box and its cell (ws4: "Thunderstorm" once ran into Low)', JSON.stringify(r.spill));
         check(r.lines.length && r.lines.every((l) => !l.some((x) => /^\d{1,2}$/.test(x))), 'blend at 320 px: a date never splits between month and day', JSON.stringify(r.lines.map((l) => l.slice(0, 2))));
         await shot(o.p, '#daily', 'dec23-daily-320');
       }
