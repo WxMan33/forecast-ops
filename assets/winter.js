@@ -37,7 +37,7 @@
   async function run() {
     const my = ++runGen;
     $("runBtn").disabled = true; O.beginLoad(picker, ENS.map((e) => e.id));
-    data = null; det = null; nwsW = null; selH = null; if (tChart) { tChart.destroy(); tChart = null; } restorePanels(); render(); // the previous point's ensembles and profiles leave the page now
+    data = null; det = null; nwsW = null; selH = null; delete $("ptCard").dataset.stripPage; if (tChart) { tChart.destroy(); tChart = null; } restorePanels(); render(); // the previous point's ensembles and profiles leave the page now
     $("runMsg").className = "msg"; $("runMsg").textContent = `Requesting ${ENS.length} ensembles…`;
     const where = { lat: O.location.lat, lon: O.location.lon };
     const [res, dt, nw] = await Promise.all([O.Data.loadEnsemble(SPEC, where), O.Data.loadModels(C.config.winterDet, { ...where, days: 5 }), O.Data.loadNWS(where)]);
@@ -339,20 +339,25 @@
     const nSens = profIds.reduce((a, id) => a + det.rows[id].slice(s, e).filter((r) => r.bour && r.bour.type && r.bour.repSensitive).length, 0);
     /* transitions per model, by model type; and the spread of each transition across models */
     const tr = ids.map((id) => { const types = det.rows[id].map((r) => (r.wet ? r.codeType || r.split : null)); return { id, first: types.findIndex((x, i) => i >= s && i < e && x && x !== "none"), list: W.transitions(types, s, e) }; });
+    const firstWet = Math.min(...tr.map((m) => (m.first < 0 ? Infinity : m.first))), firstWetOk = isFinite(firstWet); // earliest hour any model has precipitation
     const byKind = {};
     tr.forEach((m) => m.list.forEach((x) => { const k = `${TYPE[x.from][0]} → ${TYPE[x.to][0]}`; (byKind[k] = byKind[k] || []).push({ id: m.id, ms: det.ms[x.i] }); }));
     const loc = (ms) => O.fmtLocal(C.time.toLocal(ms, det.tz));
+    /* models whose type changes read the same, hour for hour, share one row (model order kept) */
+    const trGroups = [];
+    tr.forEach((m) => { const html = m.first < 0 ? '<span class="msg">no precipitation in window</span>' : m.list.length ? m.list.map((x) => `${TYPE[x.from][0]} → ${TYPE[x.to][0]} <span class="mono">${loc(det.ms[x.i])}</span>`).join(" · ") : `${TYPE[(det.rows[m.id][m.first].codeType || det.rows[m.id][m.first].split)][0]} throughout`;
+      const g = trGroups.find((x) => x.html === html); if (g) g.ids.push(m.id); else trGroups.push({ html, ids: [m.id] }); });
     const nwsTr = A ? (() => { const types = A.ptype.map((x) => x || null); return W.transitions(types, s, e).map((x) => `${TYPE[x.from][0]} → ${TYPE[x.to][0]} ${loc(det.ms[x.i])}`); })() : [];
     $("ptCard").innerHTML = `<div class="section-title">Precipitation type &amp; transitions</div>
       <p class="section-sub">Hours with precipitation (≥ 0.1 mm/h) only. Model type is each model's own weather code; the profile rows are an experimental reading of each model's temperature profile (Bourgouin method, see "Precip type methods"). <b>Click an hour</b> for the profiles. Counts of models are not probabilities.</p>
       <div class="tablewrap strip-scroll" id="ptStrip"><div class="strip">${head}${grp("Model weather code")}${modelRows}${nwsRow ? grp("NWS (official wording; can include sleet)") + nwsRow : ""}${profRows ? grp("Profile type · experimental") + profRows : ""}</div></div>
       ${profRows ? `<p class="msg" style="margin-top:6px">${nSens ? `<span class="repsens">REP-SENSITIVE</span> ${nSens} model-hour${nSens > 1 ? "s" : ""} (dashed outline): the two ways of turning the model's levels into layers give different profile types. Hover or click for both diagnoses.` : "No representation-sensitive hours: both layer representations give the same profile type in this window."}</p>` : ""}
       <div class="legend">${Object.entries(TYPE).filter(([k]) => k !== "none").map(([k, [w, c]]) => `<span><i class="sw" style="background:${c};height:10px"></i>${w}</span>`).join("")}<span><i class="sw" style="background:var(--raised);height:10px;border:1px solid var(--line)"></i>No precip / not available</span></div>
-      <div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>Model</th><th style="text-align:left">Type changes (model weather code)</th></tr></thead><tbody>${tr.map((m) => `<tr><td>${O.esc(DNAMES[m.id])}</td><td style="text-align:left;white-space:normal">${m.first < 0 ? '<span class="msg">no precipitation in window</span>' : m.list.length ? m.list.map((x) => `${TYPE[x.from][0]} → ${TYPE[x.to][0]} <span class="mono">${loc(det.ms[x.i])}</span>`).join(" · ") : `${TYPE[(det.rows[m.id][m.first].codeType || det.rows[m.id][m.first].split)][0]} throughout`}</td></tr>`).join("")}
+      <div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>Model</th><th style="text-align:left">Type changes (model weather code)</th></tr></thead><tbody>${trGroups.map((g) => `<tr><td style="white-space:normal">${g.ids.length > 1 ? `<b>${g.ids.length} models</b><br><span class="msg">${O.esc(g.ids.map((id) => DNAMES[id]).join(", "))}</span>` : O.esc(DNAMES[g.ids[0]])}</td><td style="text-align:left;white-space:normal">${g.html}</td></tr>`).join("")}
       ${A ? `<tr class="nwscol"><td><span class="src-nws">NWS</span></td><td style="text-align:left;white-space:normal">${nwsTr.length ? O.esc(nwsTr.join(" · ")) : '<span class="msg">no type change in NWS wording</span>'}</td></tr>` : ""}</tbody></table></div>
       ${Object.keys(byKind).length ? `<p class="msg" style="margin-top:8px">Transition timing across models: ${Object.entries(byKind).map(([k, v]) => { const t = v.map((x) => x.ms).sort((a, b) => a - b); return `<b style="color:var(--text)">${O.esc(k)}</b> ${loc(t[0])}${t.length > 1 ? ` – ${loc(t[t.length - 1])}` : ""} (${v.length} model${v.length > 1 ? "s" : ""})`; }).join(" · ")}.</p>` : ""}
       <div id="profPanel"></div>`;
-    O.stripPager($("ptStrip"), times, { sel: selH == null ? null : selH - s, dense: true }); // hour pages: no sideways drag on a phone; about 48 h at once on a wide desktop
+    O.stripPager($("ptStrip"), times, { sel: selH == null ? null : selH - s, dense: true, start: !firstWetOk ? null : Math.max(0, firstWet - s - 1) }); // hour pages: no sideways drag on a phone; about 48 h at once on a wide desktop
     $("ptStrip").addEventListener("click", (ev) => { const c = ev.target.closest("[data-i]"); if (!c) return; selH = +c.dataset.i; renderPtype(ids, s, e); });
     renderProfile(ids);
   }
