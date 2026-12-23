@@ -320,6 +320,11 @@
   O.onLocation(() => { const h = $("recordPotential"); if (h) { h.hidden = true; h.innerHTML = ""; } }); // a new market clears the card at once
   const recordWatch = window.RecordWatch.mount({ O, C, rerender: () => { if (data) renderDaily(); } });
   const impactFlags = window.ImpactFlags.mount({ O, C });
+  const ohWinter = (k) => (window.OfficialHazardsUI && window.OfficialHazardsUI.winterFlags ? window.OfficialHazardsUI.winterFlags(k) : []);
+  const winterSig = (rows) => JSON.stringify((rows || []).map((r) => ohWinter(r.k).map((f) => f.label + "|" + f.period)));
+  let ohRows = null, ohSig = "";
+  // official hazards load on their own clock: redraw the daily table only when its winter flags change
+  window.addEventListener("ops:official-hazards", () => { if (ohRows && winterSig(ohRows) !== ohSig) renderDaily(); });
   const headsUp=window.Next48HeadsUp.mount({O,C,host:$("next48HeadsUp"),details:item=>impactFlags.content(item.day,[item.flag],NAMES,data?.tz||O.alertState.tz,false)});
   O.onAlerts(state=>{if(state.status!=="loading"){if(data)renderDaily();else refreshHeadsUp();}});
 
@@ -375,11 +380,14 @@
       return [r.k, window.ImpactFlags.assess(data, r.k, C, impactNow, r.k === impactToday ? remaining?.gust : r.gust, O.alertState.locationKey===data.pointKey?O.alertState.items:[], { point: nws && nws.office ? { office: nws.office, zone: nws.zone, county: nws.county } : null })];
     }));
     data.headsUpInput={rows,impacts,temps};refreshHeadsUp(impactNow);
+    /* WPC winter outlook chances join the day flags in this table only (heads-up#76 7995874514); the next-48 summary is unchanged */
+    const dayFlags = new Map(rows.map(r => [r.k, [...(impacts.get(r.k) || []), ...ohWinter(r.k)]]));
+    ohRows = rows; ohSig = winterSig(rows);
     const hasN = nws && nws.periods && nws.periods.length;
     /* Columns. tier: 1 always shown; 2 moves into the day's details when the table is narrow (< 880 px);
        3 also moves there on phone widths (< 600 px). Breakpoints follow the table's own width. */
     const COLS = [
-      { l: ["Day"], def: "Calendar day (midnight to midnight local time). Click a row to zoom the chart and see that day's source breakdown. Small impact flags open supporting guidance below the day.", tier: 1, cell: (r) => `<td class="display day"><button type="button" class="detbtn" aria-expanded="false" aria-label="Show details for ${O.fmtDay(r.k)}">▸</button>${O.fmtDay(r.k)}${cueHtml(patterns.get(r.k), "Hourly blend")}${impactFlags.badges(r.k, impacts.get(r.k))}</td>` },
+      { l: ["Day"], def: "Calendar day (midnight to midnight local time). Click a row to zoom the chart and see that day's source breakdown. Small impact flags open supporting guidance below the day.", tier: 1, cell: (r) => `<td class="display day"><button type="button" class="detbtn" aria-expanded="false" aria-label="Show details for ${O.fmtDay(r.k)}">▸</button>${O.fmtDay(r.k)}${cueHtml(patterns.get(r.k), "Hourly blend")}${impactFlags.badges(r.k, dayFlags.get(r.k))}</td>` },
       { l: ["Low"], def: "Blended daily low for the calendar day (midnight to midnight), usually the morning low. Small numbers: weighted guidance spread (10th–90th percentile across all sources; not a calibrated probability).", tier: 1, cell: (r) => r.k === clock.day && (clock.dayLead || clock.forward) ? `<td class="num" title="Morning low elapsed; focus is on upcoming hours">—</td>` : `<td class="num"><span class="lo">${f(r.lo, 0, "°")}</span>${rng(r.loR, 0, r.ensR.lo)}${recordWatch.badge(r, "lo", O.location, data.tz)}</td>`, txt: (r) => f(r.lo, 0, "°") },
       { l: ["High"], def: "Blended daily high for the calendar day. Small numbers: weighted guidance spread (10th–90th percentile across all sources; not a calibrated probability). Hover a range for the ensembles-only range.", tier: 1, cell: (r) => `<td class="num"><span class="hi">${f(r.hi, 0, "°")}</span>${rng(r.hiR, 0, r.ensR.hi)}${recordWatch.badge(r, "hi", O.location, data.tz)}</td>`, txt: (r) => f(r.hi, 0, "°") },
       { l: ["Precip"], def: "Blended liquid-equivalent precipitation for the calendar day, with its guidance spread.", tier: 1,
@@ -405,7 +413,7 @@
     { const w = $("dailyWindow"); if (w) w.textContent = `Each row is a calendar day, midnight to midnight, ${O.tzShort(data.tz)} at the forecast point.${hasN ? " NWS columns follow NWS's own night and daytime periods." : ""}`; } // heads-up#76 7960829537
     $("daily").innerHTML = `<thead><tr>${COLS.map((c, i) => `<th class="${tcls(c)}" scope="col"><button type="button" class="thd" data-i="${i}" aria-describedby="thd${i}">${c.l.map((x, k) => (k ? "<br>" : "") + (/<span/.test(x) ? x : O.esc(x))).join("")}</button><span class="sr" id="thd${i}">${O.esc(c.def)}</span></th>`).join("")}</tr></thead><tbody>` +
       visibleRows.map((r) => `<tr data-k="${r.k}" class="${viewDay === r.k ? "sel" : ""}${r.k === clock.day ? " is-today" : ""}" tabindex="0">${COLS.map((c) => c.cell(r).replace(/^<td( class="([^"]*)")?/, (m, a, cl) => `<td class="${[cl || "", tcls(c)].join(" ").trim()}"`)).join("")}</tr>` +
-        `<tr class="detrow" data-for="${r.k}" hidden><td colspan="${COLS.length}"><dl class="detlist">${COLS.filter((c) => c.tier > 1).map((c) => `<div class="${tcls(c)}d"><dt>${c.l.join(" ").replace(/<[^>]+>/g, "")}</dt><dd>${c.txt(r)}</dd></div>`).join("")}</dl></td></tr>` + impactFlags.details(r.k, impacts.get(r.k), NAMES, data.tz, COLS.length)).join("") + "</tbody>";
+        `<tr class="detrow" data-for="${r.k}" hidden><td colspan="${COLS.length}"><dl class="detlist">${COLS.filter((c) => c.tier > 1).map((c) => `<div class="${tcls(c)}d"><dt>${c.l.join(" ").replace(/<[^>]+>/g, "")}</dt><dd>${c.txt(r)}</dd></div>`).join("")}</dl></td></tr>` + impactFlags.details(r.k, dayFlags.get(r.k), NAMES, data.tz, COLS.length)).join("") + "</tbody>";
     wireHeaders(COLS);
     $("dailyNote").innerHTML = `Small numbers under each value: <b>weighted guidance spread</b>, the 10th–90th percentile across all sources (ensemble members share their system's weight; NWS, NBM and each model count once). It mixes ensembles with single forecasts, so it is not a calibrated probability; hover for the ensembles-only range. Ensemble highs and lows are each member's own daily extreme, then combined. NWS enters highs and lows through its hourly temperatures over the calendar day, not its official day-high / night-low. Click a day for its source breakdown. ` + (hasN ? `${nwsTag} columns show the preceding night’s morning low first, then the daytime high (usually 6a–6p), not calendar days, so they can differ from the blend's midnight-to-midnight high and low. See <b>NWS vs blend</b> for a same-hours comparison.` : "");
     $("daily").querySelectorAll("tr[data-k]").forEach((tr) => {

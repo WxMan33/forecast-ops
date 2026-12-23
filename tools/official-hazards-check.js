@@ -25,9 +25,9 @@ const CORS = { 'Access-Control-Allow-Origin': '*' };
 const CVG = { name: sim.VENUES.cvg.name, lat: sim.VENUES.cvg.lat, lon: sim.VENUES.cvg.lon }, CMH = { name: sim.VENUES.cmh.name, lat: sim.VENUES.cmh.lat, lon: sim.VENUES.cmh.lon };
 let failed = 0, browser, base;
 const check = (ok, name, detail = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok || !detail ? '' : ' — ' + detail)); if (!ok) failed++; };
-const fixture = (scenario) => ({ tz: 'America/New_York', now: oh.NOW, data: [{ ...CVG, data: oh.SCENARIOS[scenario]('cvg') }, { ...CMH, data: oh.SCENARIOS[scenario]('cmh') }] });
+const fixture = (scenario, cmh = scenario, now = oh.NOW) => ({ tz: 'America/New_York', now, data: [{ ...CVG, data: oh.SCENARIOS[scenario]('cvg') }, { ...CMH, data: oh.SCENARIOS[cmh]('cmh') }] });
 
-async function open(page, loc, scenario, { phone = false } = {}) {
+async function open(page, loc, scenario, { phone = false, cmh = scenario, now = oh.NOW } = {}) {
   const ctx = await browser.newContext({ ...(phone ? devices['iPhone 13'] : { viewport: { width: 1280, height: 900 } }), timezoneId: 'America/New_York' });
   await ctx.route('**/*', async (r) => {
     const u = new URL(r.request().url());
@@ -41,8 +41,8 @@ async function open(page, loc, scenario, { phone = false } = {}) {
   });
   const p = await ctx.newPage(), errors = [];
   p.on('pageerror', (e) => errors.push(e.message.split('\n')[0]));
-  await p.clock.install({ time: new Date(oh.NOW) });
-  await p.addInitScript((fx) => { localStorage.setItem('fo_analytics_optout', '1'); localStorage.setItem('ops_theme', JSON.stringify('light')); window.__OFFICIAL_HAZARDS_FIXTURE = fx; }, fixture(scenario));
+  await p.clock.install({ time: new Date(now) });
+  await p.addInitScript((fx) => { localStorage.setItem('fo_analytics_optout', '1'); localStorage.setItem('ops_theme', JSON.stringify('light')); window.__OFFICIAL_HAZARDS_FIXTURE = fx; }, fixture(scenario, cmh, now));
   await p.goto(`${base}/${page}?lat=${loc.lat}&lon=${loc.lon}&name=${encodeURIComponent(loc.name)}`);
   return { ctx, p, errors };
 }
@@ -53,6 +53,8 @@ const badgeNear = (p, k) => p.evaluate((k) => { const b = document.querySelector
 const tinted = (p) => p.evaluate(() => [...document.querySelectorAll('#hgGrid th.oh-hr')].map((th) => +th.dataset.ms));
 const hours = (p) => p.evaluate(() => [...document.querySelectorAll('#hgGrid th[data-ms]')].map((th) => +th.dataset.ms));
 const shot = async (p, sel, name) => { if (!shots) return; fs.mkdirSync(shots, { recursive: true }); const e = await p.$(sel); if (e) await e.screenshot({ path: path.join(shots, name + '.png') }); };
+const openDetails = (p) => p.evaluate(() => { const d = document.querySelector('#officialHazards details.oh-details'); if (d) d.open = true; });
+const flagsOf = (p) => p.evaluate(() => Object.fromEntries([...document.querySelectorAll('#daily tr[data-k]')].map((r) => [r.dataset.k, [...r.querySelectorAll('.impact-item')].map((i) => i.textContent.trim())])));
 const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
 
 (async () => {
@@ -68,11 +70,15 @@ const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth > 
     await o.p.waitForSelector('#hgGrid th[data-ms]', { timeout: 60000 }).catch(() => {});
     await o.p.waitForTimeout(800);
     const s = await text(o.p, '#officialHazards');
-    check(/SPC Day 1: Marginal risk \(1 of 5\) at this location/.test(s), 'Blend strip: SPC Day 1 Marginal at this location', s.slice(0, 300));
-    check(/Outlook period 7 AM Wed – 7 AM Thu EST/.test(s), 'Blend strip: the outlook keeps its own valid period (Wed to early Thu)');
-    check(/NWS Storm Prediction Center/.test(s) && /issued /.test(s), 'Blend strip: issuer and issued time');
-    check(/Wind Advisory advisory in effect/.test(s) && /In effect 10 PM Wed – 4 AM Thu EST/.test(s), 'Blend strip: the advisory with its real start and end');
-    check(/Warnings, watches and advisories in effect/i.test(s) && /Outlooks at this location/i.test(s), 'Blend strip: warnings kept apart from outlooks');
+    check(/^Today · Severe storms · Marginal risk \(1 of 5\)$/m.test(s), 'Blend strip: leads with the SPC severe line ("Today · Severe storms · Marginal risk (1 of 5)")', s.slice(0, 300));
+    check(/not when storms arrive/.test(s), 'Blend strip: the outlook day is told apart from storm arrival');
+    check(/Wind Advisory advisory in effect/.test(s) && /In effect 10 PM Wed – 4 AM Thu EST/.test(s), 'Blend strip: the advisory stays visible with its real start and end');
+    check(/Warnings, watches and advisories in effect/i.test(s), 'Blend strip: warnings kept apart from the outlook line');
+    check(!/Outlook period/.test(s) && !/SPC Day 1: Marginal/.test(s) && !/checked \d/.test(s), 'Blend strip: the outlook\'s source, validity and issue time wait behind Details (the advisory keeps its own)', s.slice(0, 400));
+    await openDetails(o.p);
+    const sd = await text(o.p, '#officialHazards');
+    check(/SPC Day 1: Marginal risk \(1 of 5\) at this location/.test(sd) && /Outlook period 7 AM Wed – 7 AM Thu EST/.test(sd), 'Blend Details: SPC Day 1 Marginal with its own valid period (Wed to early Thu)', sd.slice(0, 500));
+    check(/NWS Storm Prediction Center/.test(sd) && /issued /.test(sd) && /checked/.test(sd), 'Blend Details: issuer, issued time and when it was checked');
     const href = await o.p.evaluate(() => [...document.querySelectorAll('#officialHazards a')].map((a) => a.href));
     check(href.includes('https://www.spc.noaa.gov/products/outlook/day1otlk.html'), 'Blend strip: links to the SPC Day 1 outlook');
     const strip = await o.p.evaluate(() => { const a = document.getElementById('officialHazards'), b = [...document.querySelectorAll('.section-title')].find((x) => /Next 24 hours/.test(x.textContent)); return !!(a && b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)); });
@@ -96,8 +102,11 @@ const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth > 
     await ready(o.p, '#officialHazards'); await o.p.waitForTimeout(1500);
     const c = await text(o.p, '#officialHazards'), cB = await badges(o.p), cT = await tinted(o.p);
     check(!/Wind Advisory/.test(c) && !cT.length, 'Changed location: no Cincinnati advisory and no marked hours at Columbus');
-    check(/Nearby outlooks \(1\), not over this location/.test(c), 'Nearby-only polygon: listed under nearby, not at this location', c.slice(0, 300));
-    await o.p.locator('#officialHazards details.oh-near summary').click();
+    check(/No SPC severe risk area at this location/.test(c), 'No SPC severe area at the site: the lead says so (general thunder is not called severe)', c.slice(0, 300));
+    check(/Nearby today: SPC Marginal risk \(1 of 5\), \d+ mi [a-z]+ \(not over this location\)/.test(c) && /General thunderstorms possible: Today/.test(c), 'No SPC severe area at the site: the nearby Marginal and the general thunder stay visible in one line', c.slice(0, 400));
+    await openDetails(o.p);
+    const c1 = await text(o.p, '#officialHazards');
+    check(/Nearby outlooks \(1\), not over this location/i.test(c1), 'Nearby-only polygon: listed under nearby, not at this location', c1.slice(0, 400));
     const c2 = await text(o.p, '#officialHazards');
     check(/Nearby: SPC Day 1 Marginal risk \(1 of 5\)/.test(c2) && /\d+ mi [a-z]+ of this location, not over it/.test(c2), 'Nearby-only polygon: distance and direction, "not over it"');
     check(!/Marginal risk \(1 of 5\) at this location/.test(c2), 'Nearby-only polygon: never claimed at the site');
@@ -111,18 +120,79 @@ const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth > 
     const o = await open('blend.html', CVG, 'quiet');
     await ready(o.p, '#officialHazards'); await o.p.waitForSelector('#daily tr[data-k]', { timeout: 60000 }).catch(() => {}); await o.p.waitForTimeout(800);
     const s = await text(o.p, '#officialHazards');
-    check(/No official warnings, watches, advisories or outlooks at this location for the next 7 days/.test(s), 'Quiet day: the strip says so');
+    check(/No SPC severe risk area at this location/.test(s) && /No NWS warnings, watches or advisories at this location/.test(s), 'Quiet day: the strip says so', s.slice(0, 300));
     check(!/Not confirmed/.test(s), 'Quiet day: nothing reported as not confirmed');
     check(!Object.values(await badges(o.p)).some(Boolean) && !(await tinted(o.p)).length, 'Quiet day: no badges and no marked hours');
     await shot(o.p, '#officialHazards', 'blend-strip-quiet');
     check(!o.errors.length, 'Blend quiet: no page errors', o.errors.join('; '));
     await o.ctx.close();
   }
+  /* ---- Blend, Cincinnati: an active warning under an SPC Slight ---- */
+  {
+    const o = await open('blend.html', CVG, 'warning');
+    await ready(o.p, '#officialHazards'); await o.p.waitForSelector('#daily tr[data-k]', { timeout: 60000 }).catch(() => {}); await o.p.waitForTimeout(800);
+    const s = await text(o.p, '#officialHazards');
+    check(/^Today · Severe storms · Slight risk \(2 of 5\)$/m.test(s), 'Active warning: the lead reads "Today · Severe storms · Slight risk (2 of 5)"', s.slice(0, 300));
+    check(/Severe Thunderstorm Warning warning in effect/.test(s) && /In effect 8 AM Wed – 9:30 AM Wed EST/.test(s), 'Active warning: plainly visible with its own times', s.slice(0, 400));
+    check(!/Outlook period/.test(s), 'Active warning: outlook details stay behind Details');
+    await shot(o.p, '#officialHazards', 'blend-strip-warning');
+    check(!o.errors.length, 'Blend warning: no page errors', o.errors.join('; '));
+    await o.ctx.close();
+  }
+  /* ---- Blend: SPC Day 1 did not answer ---- */
+  {
+    const o = await open('blend.html', CVG, 'stale');
+    await ready(o.p, '#officialHazards'); await o.p.waitForTimeout(800);
+    const s = await text(o.p, '#officialHazards');
+    check(/^Today · SPC severe outlook not confirmed$/m.test(s) && /not an all-clear/i.test(s), 'Unavailable source: the lead says not confirmed, never quiet', s.slice(0, 300));
+    check(!/No SPC severe risk area/.test(s), 'Unavailable source: no "no risk area" claim');
+    check(/Not refreshed recently: last checked/.test(s), 'Unavailable source: an old answer says when it was checked, outside Details');
+    check(!o.errors.length, 'Blend unavailable: no page errors', o.errors.join('; '));
+    await o.ctx.close();
+  }
+  /* ---- Blend: a winter-only week (WPC WSSI-P), then a changed location and a changed date ---- */
+  {
+    const o = await open('blend.html', CVG, 'winter', { cmh: 'quiet' });
+    await ready(o.p, '#officialHazards'); await o.p.waitForSelector('#daily tr[data-k]', { timeout: 60000 }).catch(() => {});
+    await o.p.waitForFunction(() => [...document.querySelectorAll('#daily .impact-item')].some((i) => /Winter weather possible/.test(i.textContent)), null, { timeout: 30000 }).catch(() => {});
+    await openDetails(o.p);
+    const s = await text(o.p, '#officialHazards'), f = await flagsOf(o.p), b = await badges(o.p);
+    check(!/Winter weather possible|Winter storm impacts|WSSI/.test(s), 'Winter: WSSI-P chances are out of the top panel (Details included)', s.slice(0, 400));
+    check(/winter outlook chances are on their days in the daily table/i.test(s) && /No SPC severe risk area at this location/.test(s), 'Winter: the panel points to the daily table; no SPC area is stated');
+    const winterDays = Object.entries(f).filter(([, v]) => v.some((x) => /winter/i.test(x))).map(([k]) => k);
+    check(JSON.stringify(winterDays) === JSON.stringify(['2026-11-12', '2026-11-14']), 'Winter: flags only on Thu and Sat (no adjacent-day leakage into Fri, none on Wed)', JSON.stringify(f));
+    check((f['2026-11-12'] || []).filter((x) => /winter/i.test(x)).join() === 'Winter weather possible (50%)', 'Winter: Thu reads "Winter weather possible (50%)", once', JSON.stringify(f['2026-11-12']));
+    check((f['2026-11-14'] || []).some((x) => x === 'Minor winter impacts possible (40%)'), 'Winter: Sat names the Minor level and its chance', JSON.stringify(f['2026-11-14']));
+    check(!Object.values(b).some((v) => /winter/i.test(v)), 'Winter: no duplicate winter badge on the day', JSON.stringify(b));
+    await o.p.locator('#daily [data-impact-day="2026-11-12"]').first().click();
+    const det = await text(o.p, '#impact-2026-11-12'), dHref = await o.p.evaluate(() => [...document.querySelectorAll('#impact-2026-11-12 a')].map((a) => a.href));
+    check(/1 AM Thu – 1 AM Fri EST/.test(det), 'Winter detail: the exact WSSI-P window the chance came from (PR 208)', det.slice(0, 400));
+    check(/NWS Weather Prediction Center/.test(det) && /WPC winter lines are official outlooks/.test(det) && dHref.includes('https://www.wpc.ncep.noaa.gov/wwd/pwssi/'), 'Winter detail: WPC attribution and source link');
+    check(!/model guidance for investigation\. No flag/.test(det) || /WPC winter lines are official outlooks/.test(det), 'Winter detail: not called model guidance');
+    await shot(o.p, '#daily', 'blend-daily-winter');
+    // changed location: Columbus answers quiet, so no winter flag may remain
+    await o.p.evaluate((l) => window.Ops.setLocation(l), CMH);
+    await ready(o.p, '#officialHazards'); await o.p.waitForTimeout(2500);
+    const f2 = await flagsOf(o.p);
+    check(!Object.values(f2).some((v) => v.some((x) => /winter/i.test(x))), 'Changed location: no Cincinnati winter flag remains at Columbus', JSON.stringify(f2));
+    check(!o.errors.length, 'Blend winter: no page errors', o.errors.join('; '));
+    await o.ctx.close();
+    // changed date: a day later (Thu 8:30 AM EST), Thu is today and still the only Thu-window day
+    const o2 = await open('blend.html', CVG, 'winter', { now: oh.NOW + 24 * oh.H });
+    await ready(o2.p, '#officialHazards'); await o2.p.waitForSelector('#daily tr[data-k]', { timeout: 60000 }).catch(() => {});
+    await o2.p.waitForFunction(() => [...document.querySelectorAll('#daily .impact-item')].some((i) => /winter/i.test(i.textContent)), null, { timeout: 30000 }).catch(() => {});
+    const f3 = await flagsOf(o2.p), d3 = Object.entries(f3).filter(([, v]) => v.some((x) => /winter/i.test(x))).map(([k]) => k);
+    check(d3.includes('2026-11-12') && !d3.includes('2026-11-13') && d3.every((k) => k === '2026-11-12' || k === '2026-11-14'), 'Changed date: the Thu flag stays on Thu (today), nothing moves to Fri', JSON.stringify(f3));
+    check(!o2.errors.length, 'Blend winter, next day: no page errors', o2.errors.join('; '));
+    await o2.ctx.close();
+  }
   /* ---- Blend, phone ---- */
   {
     const o = await open('blend.html', CVG, 'active', { phone: true });
     await ready(o.p, '#officialHazards'); await o.p.waitForSelector('#daily tr[data-k] .oh-badge', { timeout: 60000 }).catch(() => {}); await o.p.waitForTimeout(800);
     check(!(await overflow(o.p)), 'Blend phone: no sideways scroll');
+    await openDetails(o.p); await o.p.waitForTimeout(200);
+    check(!(await overflow(o.p)), 'Blend phone: Details open, still no sideways scroll');
     await shot(o.p, '#officialHazards', 'blend-strip-phone');
     check(!o.errors.length, 'Blend phone: no page errors', o.errors.join('; '));
     await o.ctx.close();

@@ -46,6 +46,21 @@ const SCENARIOS = {
   },
   /* nothing official anywhere, every source answered */
   quiet() { return base(); },
+  /* CVG: an SPC Day 1 Slight over the site and a Severe Thunderstorm Warning in effect now (8 AM to 9:30 AM EST) */
+  warning(loc) {
+    const d = base();
+    d.spc = spcProducts(1, [['TSTM', box(-87, 37.5, -82, 41)], ['MRGL', box(-86, 38, -83, 40.5)], ['SLGT', MRGL_BOX]]);
+    d.alerts = loc === 'cmh' ? [] : [alert('Severe Thunderstorm Warning', '2026-11-11T13:00:00Z', '2026-11-11T14:30:00Z')];
+    return d;
+  },
+  /* winter only, no SPC area: WPC WSSI-P rolling 24-hour windows (every 6 hours). Thu carries "winter weather" 50% from the
+     06Z Thu window (1 AM Thu to 1 AM Fri EST); its later windows run into Fri but still belong to Thu. Sat: Minor 40%. */
+  winter() {
+    const d = base(), W = (start, levels) => ({ start, end: iso(Date.parse(start) + 24 * H), levels });
+    d.wssi = [W('2026-11-12T06:00:00Z', { WWA: 50 }), W('2026-11-12T12:00:00Z', { WWA: 40 }), W('2026-11-12T18:00:00Z', { WWA: 30 }),
+      W('2026-11-14T12:00:00Z', { WWA: 70, MINOR: 40 })];
+    return d;
+  },
   /* SPC Day 1 did not answer, the answer is 40 minutes old, and SPC's Day 4-8 files are past their valid period */
   stale() {
     const d = base(NOW - 40 * 60e3);

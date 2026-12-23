@@ -26,6 +26,19 @@
 .oh .oh-near { margin-top: 8px; }
 .oh .oh-near > summary { cursor: pointer; font-size: 12.5px; color: var(--muted); }
 .oh .oh-near .oh-list { margin-top: 6px; }
+/* Blend: SPC's severe line leads; sources, periods and nearby outlooks sit behind Details (heads-up#76 7995874514) */
+.oh .oh-lead { margin: 2px 0 0; font-size: 17px; line-height: 1.35; padding-left: 10px; border-left: 4px solid var(--line); }
+.oh .oh-lead.lv1 { border-left-color: var(--monitor); } .oh .oh-lead.lv2 { border-left-color: var(--prepare); }
+.oh .oh-lead.lv3, .oh .oh-lead.lv4 { border-left-color: var(--action); } .oh .oh-lead.unk { border-left-color: var(--monitor); }
+.oh .oh-lead-day { font-weight: 700; }
+.oh .oh-lead.none { font-size: 15px; }
+.oh .oh-lead-sub { margin: 2px 0 8px; padding-left: 14px; font-size: 12.5px; color: var(--muted); }
+.oh .oh-also { margin: 6px 0 0; font-size: 13px; }
+.oh .oh-also a { color: var(--accent); }
+.oh .oh-details { margin-top: 8px; }
+.oh .oh-details > summary { cursor: pointer; font-size: 12.5px; color: var(--accent); width: fit-content; }
+.oh .oh-details[open] > summary { margin-bottom: 6px; }
+.oh .oh-details .oh-asof { margin-bottom: 6px; }
 @media (max-width: 560px) { .oh .oh-item { grid-template-columns: 1fr; } .oh .oh-meta { grid-column: 1; } }
 
 /* Severe: the SPC table */

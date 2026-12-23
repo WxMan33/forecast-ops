@@ -49,18 +49,70 @@
   }
   function unknownLine(s) { return s.unknown.length ? `<p class="oh-unknown"><b>Not confirmed:</b> ${esc(s.unknown.join("; "))}. A source that did not answer is not an all-clear.</p>` : ""; }
 
+  /* Blend leads with SPC's severe line at this location (heads-up#76 7995874514): the first SPC day, in order, that either
+     carries a risk area over the site or did not answer (never skipped as quiet). Days 1-3 are always checked; Days 4-8 count
+     only while current. */
+  function severeLead(s) {
+    for (const r of s.spcDays) {
+      if (r.state === "stale") continue;
+      if (r.state !== "ok") return { state: "unknown", r };
+      if (r.site && r.site.category !== "TSTM") return { state: "site", r };   // general thunder is not a severe risk
+    }
+    const ok = s.spcDays.filter((r) => r.state === "ok");
+    return { state: "none", r: s.spcDays[0] || null, stale48: s.spcDays.some((r) => r.state === "stale"),
+      thunder: ok.filter((r) => r.site && r.site.category === "TSTM"), near: ok.filter((r) => r.near && r.near.category !== "TSTM") };
+  }
+  const dayWord = (r) => r.dayLabel || (r.day === "4-8" ? "Days 4-8" : "Day " + r.day);
+  function leadHtml(L) {
+    if (L.state === "site") {
+      const x = L.r.site, thunder = x.category === "TSTM";
+      return `<p class="oh-lead ${LV(x)}"><span class="oh-lead-day">${esc(dayWord(L.r))}</span> · <span class="oh-lead-what">${thunder ? "Thunderstorms" : "Severe storms"}</span> · <b class="oh-cat ${LV(x)}">${esc(x.categoryName)}</b></p>
+        <p class="oh-lead-sub">NWS Storm Prediction Center, Day ${esc(L.r.day)} outlook. It covers the forecast day, not when storms arrive.</p>`;
+    }
+    if (L.state === "unknown") return `<p class="oh-lead unk"><span class="oh-lead-day">${esc(dayWord(L.r))}</span> · <span class="oh-unk">SPC severe outlook not confirmed</span></p>
+        <p class="oh-lead-sub">SPC did not answer for this day. This is not an all-clear.</p>`;
+    const extra = [...L.near.map((r) => `Nearby ${esc(dayWord(r).toLowerCase() === "today" ? "today" : dayWord(r))}: SPC ${esc(r.near.categoryName)}${r.near.nearText ? ", " + esc(r.near.nearText) : ""} (not over this location)`),
+      ...(L.thunder.length ? [`General thunderstorms possible: ${L.thunder.map((r) => esc(dayWord(r))).join(", ")}`] : [])];
+    return `<p class="oh-lead none">No SPC severe risk area at this location <span class="oh-kind">(${L.stale48 ? "Days 1-3; Days 4-8 not current" : "next 8 days"})</span></p>
+      ${extra.length ? `<p class="oh-lead-sub">${extra.join(" · ")}</p>` : ""}`;
+  }
   function renderBlend(s) {
     if (!host) return;
-    const all = distinct(s.items), alerts = all.filter((x) => x.kind === "alert"), site = all.filter((x) => x.kind !== "alert" && !x.near), near = all.filter((x) => x.near);
-    const body = s.quiet ? `<p class="oh-quiet">No official warnings, watches, advisories or outlooks at this location for the next 7 days.</p>`
-      : (alerts.length ? `<h3 class="oh-sub">Warnings, watches and advisories in effect</h3><ul class="oh-list">${alerts.map((x) => itemLine(x, s.tz)).join("")}</ul>` : "")
-        + (site.length ? `<h3 class="oh-sub">Outlooks at this location</h3><ul class="oh-list">${site.map((x) => itemLine(x, s.tz)).join("")}</ul>` : "")
-        + (near.length ? `<details class="oh-near"><summary>Nearby outlooks (${near.length}), not over this location</summary><ul class="oh-list">${near.map((x) => itemLine(x, s.tz)).join("")}</ul></details>` : "")
-        + (!alerts.length && !site.length && !near.length ? `<p class="oh-quiet">No official hazards found in the sources that answered.</p>` : "");
-    host.innerHTML = `<div class="oh-head"><h2 class="section-title" id="ohTitle">Official hazards</h2>${statusLine(s)}</div>${body}${unknownLine(s)}
-      ${site.length || near.length ? `<p class="oh-note">An outlook's period is the forecast day it covers, not when storms or rain arrive.</p>` : ""}`;
+    const all = distinct(s.items), notWinter = (x) => x.key !== "winter"; // WPC winter chances live on the daily table's day flags
+    const alerts = all.filter((x) => x.kind === "alert"), site = all.filter((x) => x.kind !== "alert" && !x.near && notWinter(x)), near = all.filter((x) => x.near && notWinter(x));
+    const winter = all.filter((x) => x.key === "winter" && !x.near), L = severeLead(s);
+    const others = site.filter((x) => x.key !== "severe" || !(L.state === "site" && x === L.r.site)); // full lines in Details
+    const brief = site.filter((x) => x.key !== "severe"); // rain, fire, tropical at the site: one compact visible line
+    const quiet = !alerts.length && !site.length && !near.length && !s.unknown.length;
+    host.innerHTML = `<div class="oh-head"><h2 class="section-title" id="ohTitle">Official hazards</h2>${s.stale ? statusLine(s) : ""}</div>
+      ${leadHtml(L)}
+      ${alerts.length ? `<h3 class="oh-sub">Warnings, watches and advisories in effect</h3><ul class="oh-list">${alerts.map((x) => itemLine(x, s.tz)).join("")}</ul>`
+        : quiet || (!s.unknown.some((u) => /alert/i.test(u))) ? `<p class="oh-quiet">No NWS warnings, watches or advisories at this location.</p>` : ""}
+      ${brief.length ? `<p class="oh-also">Also at this location: ${brief.map((x) => `${esc(shortLabel(x))} <span class="oh-kind">(${esc(x.dayLabel)})</span>`).join(" · ")}</p>` : ""}
+      ${winter.length ? `<p class="oh-also">WPC winter outlook chances are on their days in the <a href="#daily">daily table</a>.</p>` : ""}
+      ${unknownLine(s)}
+      <details class="oh-details"><summary>Details<span class="sr-only"> of the official outlooks: sources, valid periods and issue times</span></summary>
+        ${!s.stale ? statusLine(s) : ""}
+        ${L.state === "site" ? `<ul class="oh-list">${itemLine(L.r.site, s.tz)}</ul>` : `<p class="oh-note">SPC convective outlooks checked: <a href="${esc((L.r || {}).url || "https://www.spc.noaa.gov/products/outlook/")}" target="_blank" rel="noopener">SPC source<span class="sr-only"> (opens in a new tab)</span></a></p>`}
+        ${others.length ? `<h3 class="oh-sub">Other outlooks at this location</h3><ul class="oh-list">${others.map((x) => itemLine(x, s.tz)).join("")}</ul>` : ""}
+        ${near.length ? `<h3 class="oh-sub">Nearby outlooks (${near.length}), not over this location</h3><ul class="oh-list">${near.map((x) => itemLine(x, s.tz)).join("")}</ul>` : ""}
+        <p class="oh-note">An outlook's period is the forecast day it covers, not when storms or rain arrive. Warnings, watches and advisories show their own start and end times.</p>
+      </details>`;
     host.hidden = false; host.setAttribute("aria-busy", "false");
     decorate();
+  }
+  /* WPC WSSI-P lines for one local day as Daily blend day flags (heads-up#76 7995874514): the same item the Threat Map places on
+     that day, with the exact 24-hour window it came from (PR 208). Only for the location being shown. */
+  function winterFlags(date) {
+    const l = O.location; if (!cur || !l || keyOf(cur.venue) !== keyOf(l)) return [];
+    const d = cur.days.find((x) => x.date === date); if (!d) return [];
+    return distinct(d.items).filter((x) => x.key === "winter" && !x.near).map((x) => {
+      const pct = (/(\d+)%/.exec(x.text) || [])[1], worse = (/% chance of (\w+) or worse/.exec(x.text) || [])[1];
+      const per = x.validStart && x.validEnd ? H.period(x.validStart, x.validEnd, cur.tz) : null;
+      const label = worse ? `${worse} winter impacts possible (${pct}%)` : `Winter weather possible (${pct}%)`;
+      return { kind: "winter", origin: "wpc", agency: "WPC", label, sources: [], checked: 0, url: x.url, period: per, issuer: x.issuer, product: x.product,
+        criteria: `${x.issuer}, ${x.product}: ${x.text}${per ? ", for the 24-hour window " + per : ""}. The window is WPC's outlook period, not when snow or ice arrives. Official outlook for this location, not model guidance.` };
+    });
   }
   function renderSpc(s) {
     if (!spcHost) return;
@@ -88,7 +140,7 @@
     for (const [h, title] of [[host, "Official hazards"], [spcHost, "Official SPC outlook at this location"]]) if (h) {
       h.innerHTML = `<div class="oh-head"><h2 class="section-title">${title}</h2></div><p class="oh-unknown"><b>Not confirmed:</b> official hazards could not be checked (${esc(msg)}). This is not an all-clear. Retrying.</p>`;
       h.hidden = false; h.setAttribute("aria-busy", "false"); }
-    cur = null; decorate();
+    cur = null; decorate(); window.dispatchEvent(new CustomEvent("ops:official-hazards", { detail: null }));
   }
 
   /* ---------- Blend: daily rows and hourly columns ---------- */
@@ -98,7 +150,7 @@
       const old = tr.querySelector(".oh-badges"); if (old) old.remove();
       if (!cur) continue;
       const d = cur.days.find((x) => x.date === tr.dataset.k); if (!d) continue;
-      const show = distinct(d.items).filter((x) => x.catLevel >= 1); // restrained: general thunder and "possible" winter lines stay in the strip only
+      const show = distinct(d.items).filter((x) => x.catLevel >= 1 && x.key !== "winter"); // restrained: general thunder stays in the strip; WPC winter lines are day flags
       const site = show.filter((x) => !x.near), near = show.filter((x) => x.near);
       const top = site[0] || near[0]; if (!top) continue;
       const rest = show.length - 1, label = (top.near ? "Nearby " : "") + shortLabel(top);
@@ -142,5 +194,5 @@
   O.onLocation(() => load());
   document.addEventListener("visibilitychange", () => { if (!document.hidden && cur && cur.stale) load(); });
   load(); schedule();
-  window.OfficialHazardsUI = { reload: load, get current() { return cur; } };
+  window.OfficialHazardsUI = { reload: load, winterFlags, get current() { return cur; } };
 })();
