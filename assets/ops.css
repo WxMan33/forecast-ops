@@ -144,6 +144,16 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 .side { grid-area: side; display: grid; gap: 12px; }
 .side-extra { grid-area: extra; display: grid; gap: 12px; align-self: start; }
+/* Location and run settings that fold away on a phone (Severe). Desktop: always open, no summary line, same layout as before. */
+.side-fold-body { display: grid; gap: 12px; }
+.side-fold-summary { display: none; }
+@media (max-width: 900px) {
+  .side-fold { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+  .side-fold-summary { display: list-item; cursor: pointer; font-weight: 700; font-size: 13px; padding: 14px; min-height: 44px; box-sizing: border-box; }
+  .side-fold-status { display: block; margin-top: 3px; font-weight: 400; font-size: 12px; color: var(--muted); }
+  .side-fold-status:empty { display: none; }
+  .side-fold-body { padding: 0 10px 10px; }
+}
 .main { grid-area: main; display: grid; gap: 16px; min-width: 0; }
 /* Phones: location + run first, then the forecast, then models and methods. */
 @media (max-width: 900px) { .workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "side" "main" "extra"; } }
@@ -747,7 +757,7 @@ body:not(.almanac-page) .statusbar:has(.site-id) { display:grid; grid-template-c
  .statusbar:has(.site-id) .hl-label { grid-column:1/-1; }
  .statusbar:has(.site-id) .hl-label>div { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 12px; }
  .statusbar:has(.site-id) .hl-word { font-size:18px; }
- .statusbar:has(.site-id) .hl-num { font-size:20px; }
+ .statusbar:has(.site-id) .hl-num { font-size:20px; white-space:normal; overflow-wrap:anywhere; } /* a long pair ("12.3 / 45.6") wraps in its own column instead of running into the next one */
  .statusbar:has(.site-id) .hl-unit { font-size:10px; }
  .navbar { padding:6px 12px; gap:4px; scrollbar-width:thin; }
  .navbar a { padding:8px 10px; font-size:11px; }
@@ -917,6 +927,8 @@ body.embed .mapstage .maplibregl-ctrl-bottom-right { bottom: 4px; }
 .wr-why summary { cursor: pointer; font-weight: 700; }
 .wr-why .wr-drivers { margin-top: 6px; }
 
+body.winter-page #amtCard:empty { display: none; } /* no amounts yet: no empty card */
+
 /* Winter on a phone: compact location and window controls, then the read, then everything else */
 @media (max-width: 900px) {
   body.winter-page .workspace { grid-template-areas: none; }
@@ -939,6 +951,10 @@ body.embed .mapstage .maplibregl-ctrl-bottom-right { bottom: 4px; }
   .wr-cell { padding: 10px 12px; }
   .wr-nums b { font-size: 24px; }
   .wr-grid { gap: 8px; }
+}
+@media (max-width: 479px) {
+  /* side by side, the search box cut its hint short ("City, ZIP, venue or a"): stack it over Quick pick on a phone */
+  body.winter-page #locCard .stack { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Overview tiles on a phone: icon beside the name, one line of description, one status line; all four in view */

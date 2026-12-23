@@ -134,8 +134,9 @@
       tier: worst, note: `Severe environment only · next 24 h${ltd ? ` · limited data ${ltd} h` : ""}`,
       stats: [
         { num: O.TIER[worst].rank >= 1 ? O.fmtWhen(data.times[now + first]) : "—", unit: O.TIER[worst].rank >= 1 ? "first" : "no signal" },
-        { num: `${fmt(mx("scp", now, end), 1)} / ${fmt(mx("scp", now, end, "max"), 1)}`, unit: "SCP ≈ blend / max model" },
-        { num: `${fmt(mx("stp", now, end), 1)} / ${fmt(mx("stp", now, end, "max"), 1)}`, unit: "STP ≈ blend / max model" },
+        /* thin spaces keep the pair compact in the phone header's narrow columns (heads-up#76 7960829537) */
+        { num: `${fmt(mx("scp", now, end), 1)}\u2009/\u2009${fmt(mx("scp", now, end, "max"), 1)}`, unit: "SCP ≈ blend / max model" },
+        { num: `${fmt(mx("stp", now, end), 1)}\u2009/\u2009${fmt(mx("stp", now, end, "max"), 1)}`, unit: "STP ≈ blend / max model" },
       ],
     });
 

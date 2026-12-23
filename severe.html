@@ -26,7 +26,7 @@
     if (st.indexOf(location.origin) >= 0) show("A script error stopped it (" + (r.message || r) + ").");
   });
 })();</script><!--/load-guard-->
-<link rel="stylesheet" href="assets/ops.css?v=e1e82dc7bd">
+<link rel="stylesheet" href="assets/ops.css?v=7d5b218e63">
 <link rel="stylesheet" href="assets/vendor/maplibre-gl-4.7.1.css?v=576b085fdd">
 <link rel="stylesheet" href="assets/severe-research.css?v=da198515d8">
 <link rel="stylesheet" href="assets/official-hazards.css?v=eeeb394bac">
@@ -34,7 +34,9 @@
 <body>
 <div class="pagehead" id="severeViews"></div>
 <main class="workspace">
-  <aside class="side" aria-label="Location and run settings">
+  <aside class="side" aria-label="Location and run settings"><details class="side-fold" id="sideFold" open>
+    <summary class="side-fold-summary">Location &amp; run settings<span class="side-fold-status" id="sideFoldStatus" aria-live="polite"></span></summary>
+    <div class="side-fold-body">
     <section class="card tight" id="locCard"></section>
     <section class="card tight">
       <div class="section-title">Run</div>
@@ -45,6 +47,7 @@
       </div>
       <p class="msg" id="runMsg" style="margin-top:8px"></p>
     </section>
+    </div></details>
   </aside>
 
   <div class="main">
@@ -299,8 +302,8 @@
 <script src="assets/vendor/chart.umd-4.4.1.js?v=74401d738d"></script>
 <script src="assets/ops-core.js?v=70fe3c2190"></script>
 <script src="assets/ops-data.js?v=b8b592bd8f"></script>
-<script src="assets/ops.js?v=916d71b094"></script>
-<script src="assets/severe.js?v=cbb1e18ade"></script>
+<script src="assets/ops.js?v=7e912795b0"></script>
+<script src="assets/severe.js?v=67f21e005c"></script>
 <script src="assets/vendor/maplibre-gl-4.7.1.js?v=be9633c4d8"></script>
 <script src="assets/severe-research-core.js?v=d3ca3809d8"></script>
 <script src="assets/vendor/d3-array-3.2.4.js?v=80aa70d0cd"></script>
@@ -311,12 +314,12 @@
 <script src="assets/severe-daily-core.js?v=8b3bc7c800"></script>
 <script src="assets/severe-research.js?v=4854b37596"></script>
 <script src="assets/severe-conus-six-core.js?v=892054e650"></script>
-<script src="assets/severe-conus.js?v=bb2242e3b5"></script>
+<script src="assets/severe-conus.js?v=5fc9655c01"></script>
 <script src="assets/threats-core.js?v=082bdb6545"></script>
 <script src="assets/threats-feeds.js?v=cbe9ddcc9b"></script>
 <script src="assets/threats-live.js?v=22ae421870"></script>
-<script src="assets/threats-outlook.js?v=a74b84c795"></script>
-<script src="assets/official-hazards.js?v=dfff123910"></script>
+<script src="assets/threats-outlook.js?v=14b751ad14"></script>
+<script src="assets/official-hazards.js?v=c00e0d8bba"></script>
 <script src="assets/official-hazards-ui.js?v=2f7c4c781a"></script>
 <script src="assets/table-pages.js?v=5852a434bf"></script>
 </body>
