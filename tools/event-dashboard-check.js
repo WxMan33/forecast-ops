@@ -55,7 +55,8 @@ const firstScreen = (p) => p.evaluate(() => { const vh = innerHeight, dd = [...d
         const txt = [...document.querySelectorAll('body *')].filter((e) => vis(e) && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())).map((e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(''));
         const all = txt.join(' \n ');
         return { det: (all.match(/not detected lightning/g) || []).length, onChart: !!document.querySelector('#evCharts [data-variable=thunder], #evCharts .evc-card:last-child') && /not detected lightning/.test((document.querySelector('#evCharts') || {}).innerText || ''),
-          safety: (all.match(/Follow NWS warnings and your venue's lightning policy/g) || []).length, footer: /Follow NWS warnings and your venue's lightning policy/.test(document.getElementById('foot').innerText) }; });
+          safety: (all.match(/Follow NWS warnings and your venue's lightning policy/g) || []).length, footer: /Follow NWS warnings and your venue's lightning policy/.test(document.getElementById('foot').innerText), pop: /hourly PoP/.test(all) }; });
+      check(!once.pop, `${L} no "hourly PoP" jargon on the page (the Rain chance row has no sub-line)`);
       check(once.det === 1 && once.onChart && once.safety === 1 && once.footer, `${L} "not detected lightning" once, on the Lightning chart; one safety line, in the footer (${JSON.stringify(once)})`);
       check(/Reach your 25 mph limit/.test(row(f, 'Gusts')) && /(Mainly|During) setup/.test(row(f, 'Gusts')), `${L} gusts reach the 25 mph venue limit, mainly during setup`);
       const keysText = await p.locator('#keys').innerText();

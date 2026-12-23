@@ -89,7 +89,7 @@
       const w = LIGHTNING_WORD[h.thunder] || "Unavailable", raised = h.thunder !== "normal";
       return raised ? { state: "concern", tier: h.thunder, icon: "ϟ", text: w, why: `Lightning potential ${w.toLowerCase()} (forecast signal, not detected lightning)` } : { state: "clear", text: "Low", why: "Lightning potential low, not zero (forecast signal, not detected lightning)" };
     });
-    const values = valueRows(hrs, now, "No data").filter((r) => r.key !== "chance").map((r) => (r.key === "pop" ? { ...r, label: "Rain chance" } : r.key === "qpf" ? { ...r, label: "Rain amount", sub: "inches" } : r));
+    const values = valueRows(hrs, now, "No data").filter((r) => r.key !== "chance").map((r) => (r.key === "pop" ? { ...r, label: "Rain chance", sub: "" } : r.key === "qpf" ? { ...r, label: "Rain amount", sub: "inches" } : r));
     /* planner-defined slots: say which hour each column's hour-ending values cover */
     if (custom) values.forEach((r) => { if (r.key === "pop") r.sub = "hour ending at the time shown"; if (r.key === "qpf") r.sub = "inches, hour ending at the time shown"; if (r.key === "gust") r.sub = "mph, hour ending at the time shown"; });
     const rows = [
