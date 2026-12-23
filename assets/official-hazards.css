@@ -26,6 +26,19 @@
 .oh .oh-near { margin-top: 8px; }
 .oh .oh-near > summary { cursor: pointer; font-size: 12.5px; color: var(--muted); }
 .oh .oh-near .oh-list { margin-top: 6px; }
+/* Blend: SPC's severe line leads; sources, periods and nearby outlooks sit behind Details (heads-up#76 7995874514) */
+.oh .oh-lead { margin: 2px 0 0; font-size: 17px; line-height: 1.35; padding-left: 10px; border-left: 4px solid var(--line); }
+.oh .oh-lead.lv1 { border-left-color: var(--monitor); } .oh .oh-lead.lv2 { border-left-color: var(--prepare); }
+.oh .oh-lead.lv3, .oh .oh-lead.lv4 { border-left-color: var(--action); } .oh .oh-lead.unk { border-left-color: var(--monitor); }
+.oh .oh-lead-day { font-weight: 700; }
+.oh .oh-lead.none { font-size: 15px; }
+.oh .oh-lead-sub { margin: 2px 0 8px; padding-left: 14px; font-size: 12.5px; color: var(--muted); }
+.oh .oh-also { margin: 6px 0 0; font-size: 13px; }
+.oh .oh-also a { color: var(--accent); }
+.oh .oh-details { margin-top: 8px; }
+.oh .oh-details > summary { cursor: pointer; font-size: 12.5px; color: var(--accent); width: fit-content; }
+.oh .oh-details[open] > summary { margin-bottom: 6px; }
+.oh .oh-details .oh-asof { margin-bottom: 6px; }
 @media (max-width: 560px) { .oh .oh-item { grid-template-columns: 1fr; } .oh .oh-meta { grid-column: 1; } }
 
 /* Severe: the SPC table */
@@ -53,6 +66,20 @@
 .oh-badge.lv2 { border-color: var(--prepare); color: var(--prepare-ink); }
 .oh-badge.lv3, .oh-badge.lv4 { border-color: var(--action); color: var(--action-ink); }
 .oh-badge.near { border-style: dashed; font-weight: 500; }
+/* phones: like the impact flags, the badge must not size the date column by its full text (a "Severe Thunderstorm Warning +1"
+   badge held it at 190 px and pushed the table past a 390 px screen); it wraps at word breaks instead */
+/* desktop: a plain px cap (a % of an auto-width table cell does not limit its intrinsic width), so a long alert name ellipsizes */
+@media (min-width: 601px) { .oh-badge { max-width: 210px; } }
+@media (max-width: 600px) { .oh-badges { width: 0; min-width: max(100%, 90px); } .oh-badge { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.35; border-radius: 6px; padding: 1px 6px; } }
 th.oh-hr { box-shadow: inset 0 3px var(--monitor); }
 th.oh-hr.lv2 { box-shadow: inset 0 3px var(--prepare); }
 th.oh-hr.lv3, th.oh-hr.lv4 { box-shadow: inset 0 3px var(--action); }
+/* SPC categories in the official SPC palette (assets/spc-palette.js): a flat swatch and rule, text in the normal ink, so a
+   yellow Slight or pale Marginal stays readable on light and dark themes. Replaces the level colour for SPC lines only. */
+.spc-sw { display: inline-block; width: .8em; height: .8em; margin-right: .35em; vertical-align: -.05em; border-radius: 2px; background: var(--spc);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 50%, transparent); } /* about 3.5:1 on white (ws3) */
+.oh .oh-lead.spc { border-left-color: var(--spc); }
+.oh .oh-lead-cat { font-weight: 700; color: var(--text); }
+.oh .oh-item.spc { border-left-color: var(--spc); }
+.oh-badge.spc { border-color: color-mix(in srgb, var(--spc) 70%, var(--text) 30%); color: var(--text); }
+.oh-badge.spc .spc-sw { width: .75em; height: .75em; margin-right: .3em; }

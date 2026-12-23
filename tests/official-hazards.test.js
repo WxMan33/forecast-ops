@@ -36,6 +36,26 @@ t('Wed-to-early-Thu overlap: an SPC Day 1 valid 12Z Wed to 12Z Thu is a Wednesda
   assert.equal(H.period(x.validStart, x.validEnd, 'America/Los_Angeles'), '4 AM Wed – 4 AM Thu PST');
 });
 
+t('WSSI-P: each line keeps the window its chance came from (overlapping 6-hourly windows), the same as the Threat Map', () => {
+  const d = sim.SCENARIOS.quiet();
+  /* SYNTHETIC: rolling 24-hour windows every 6 hours, as the NOAA service returns them; the strongest on Wed is the 12Z one */
+  const W = (start, pct) => ({ start, end: new Date(Date.parse(start) + 24 * 3600e3).toISOString().replace('.000', ''), levels: { WWA: pct } });
+  d.wssi = [W('2026-11-11T00:00:00Z', 20), W('2026-11-11T06:00:00Z', 30), W('2026-11-11T12:00:00Z', 50), W('2026-11-11T18:00:00Z', 40),
+    W('2026-11-12T00:00:00Z', 60), W('2026-11-12T06:00:00Z', 80), W('2026-11-12T12:00:00Z', 70)];
+  const s = run(d);
+  const line = (date) => day(s, date).items.filter((x) => x.source === 'WPC WSSI-P');
+  const wed = line('2026-11-11'), thu = line('2026-11-12');
+  assert.equal(wed.length, 1); assert.equal(thu.length, 1);
+  assert.equal(wed[0].categoryName, 'Winter weather possible (50%)'); assert.equal(H.period(wed[0].validStart, wed[0].validEnd, NY), '7 AM Wed – 7 AM Thu EST');
+  assert.equal(thu[0].categoryName, 'Winter weather possible (80%)'); assert.equal(H.period(thu[0].validStart, thu[0].validEnd, NY), '1 AM Thu – 1 AM Fri EST');
+  // the Threat Map's own line for each day: the same chance and the same window
+  const b = OL.build({ ...d, now: sim.NOW, tz: NY, venue: sim.LOC.cvg, days: 7 });
+  for (const [date, x] of [['2026-11-11', wed[0]], ['2026-11-12', thu[0]]]) {
+    const o = b.days.find((y) => y.date === date).items.find((y) => y.source === 'WPC WSSI-P');
+    assert.equal(o.text, x.categoryName); assert.deepEqual(o.valid, [Date.parse(x.validStart), Date.parse(x.validEnd)]);
+  }
+});
+
 t('local midnight: an alert from 10 PM Wed to 4 AM Thu is on both days, with its real timing; one ending at midnight is not on the next day', () => {
   const s = run(sim.SCENARIOS.active('cvg'));
   for (const d of ['2026-11-11', '2026-11-12']) assert.ok(day(s, d).items.some((x) => x.kind === 'alert' && x.event === 'Wind Advisory'), d);
@@ -101,6 +121,15 @@ t('alert kinds: warnings, watches, advisories and statements are told apart; con
   const s = run(d);
   assert.deepEqual(s.alerts.map((a) => [a.event, a.convective]), [['Severe Thunderstorm Watch', true], ['Wind Advisory', false]]);
   assert.equal(s.lead.kind, 'alert');
+});
+
+t('SPC palette: the Blend accent uses the same category colours as the Threat Map legend (no second set of hexes)', () => {
+  const pal = require('../assets/spc-palette.js');
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'assets', 'threats.js'), 'utf8');
+  const m = /const OUTLOOK_COLOR = (\{[^}]*\})/.exec(src); assert.ok(m, 'threats.js OUTLOOK_COLOR found');
+  const legend = Function('return ' + m[1])();
+  assert.deepEqual({ ...pal.COLOR }, legend);
+  assert.equal(pal.color('slgt'), '#F6E05E'); assert.equal(pal.color('15%'), null);
 });
 
 console.log(passed + ' passed');

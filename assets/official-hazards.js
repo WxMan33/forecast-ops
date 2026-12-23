@@ -64,9 +64,11 @@
         issued: p.issued || null, validStart: p.validStart || null, validEnd: p.validEnd || null, url: URL.fire, day: d };
     }
     if (it.source === "WPC WSSI-P") {
-      const w = (data.wssi || []).find((x) => OL.localDate(Date.parse(x.start) + 6 * 3600e3, tz) === date) || {};
+      /* the 24-hour window this line's chance belongs to, as the Threat Map picked it (it.valid). WSSI-P windows overlap every
+         6 hours, so several fall on one local day; looking one up again by date would pair the chance with another window */
+      const v = Array.isArray(it.valid) && it.valid.every(isFinite) ? it.valid : null;
       return { issuer: ISSUER.wpc, product: "Probabilistic Winter Storm Severity Index (WSSI-P)", category: null, categoryName: it.text,
-        issued: null, validStart: w.start || null, validEnd: w.end || null, url: URL.wssi, day: null };
+        issued: null, validStart: v ? new Date(v[0]).toISOString() : null, validEnd: v ? new Date(v[1]).toISOString() : null, url: URL.wssi, day: null };
     }
     if (it.source === "NHC") return { issuer: ISSUER.nhc, product: "Tropical outlook / forecast cone", category: null, categoryName: it.text, issued: null, validStart: null, validEnd: null, url: URL.nhc, day: null };
     return { issuer: it.source, product: it.source, category: null, categoryName: it.text, issued: null, validStart: null, validEnd: null, url: null, day: null };
