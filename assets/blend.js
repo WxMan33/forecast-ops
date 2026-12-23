@@ -330,7 +330,6 @@
   const snowWords = (short) => { const s = String(short).toLowerCase();
     const type = /rain and snow|snow and rain|wintry mix|sleet/.test(s) ? "Wintry mix" : /snow showers/.test(s) ? "Snow showers" : /flurr/.test(s) ? "Flurries" : /heavy snow/.test(s) ? "Heavy snow" : /light snow/.test(s) ? "Light snow" : "Snow";
     const cov = /likely/.test(s) ? "likely" : /chance/.test(s) ? "possible" : ""; return cov ? type + " " + cov : type; };
-  const dayPart = (ms, tz) => { const h = +C.time.toLocal(ms, tz).slice(11, 13); return h < 5 ? "Overnight" : h < 12 ? "AM" : h < 18 ? "PM" : "Evening"; };
   function nwsSnowFlags(k) {
     if (!data || !nws || !nws.ok || !nws.hourly || !nws.hourly.length) return [];
     const tz = data.tz, d0 = C.time.toUtc(k + "T00:00", tz), d1 = C.time.toUtc(new Date(Date.parse(k + "T12:00:00Z") + 86400000).toISOString().slice(0, 10) + "T00:00", tz);
@@ -339,7 +338,7 @@
     const t = (ms) => new Date(ms).toLocaleTimeString("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).replace(":00", "");
     const upd = nws.status && nws.status.updated && nws.status.updated.hourly;
     return groups.map((g) => {
-      const top = g.reduce((a, b) => ((b.pop || 0) > (a.pop || 0) ? b : a)), words = snowWords(top.short), part = dayPart((g[0].s + g.at(-1).e) / 2, tz);
+      const top = g.reduce((a, b) => ((b.pop || 0) > (a.pop || 0) ? b : a)), words = snowWords(top.short), part = t(g[0].s) + "–" + t(g.at(-1).e); // NWS's own hours, never a daypart guess (ws3)
       const said = [...new Set(g.map((h) => h.short))], pop = Math.max(...g.map((h) => h.pop || 0)), period = t(g[0].s) + "–" + t(g.at(-1).e) + " " + C.time.abbr(g[0].s, tz);
       return { kind: "snow", origin: "nws-point", agency: "NWS", label: part + " · " + words, chipLabel: words, part, start: g[0].s, end: g.at(-1).e, pop, sources: [],
         criteria: `NWS hourly point forecast for this location: ${said.join("; ")}, ${period}${pop ? `, hourly chance up to ${pop}%` : ""}${upd ? `. Updated ${new Date(upd).toLocaleString("en-US", { timeZone: tz, weekday: "short", hour: "numeric", minute: "2-digit" })}` : ""}. Official point forecast, not model guidance; the forecast office's discussion is separate context.` };

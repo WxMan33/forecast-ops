@@ -150,6 +150,16 @@
         b.onclick = e => { e.stopPropagation(); const row = table.querySelector('#impact-' + b.dataset.impactDay); row.hidden = !row.hidden; table.querySelectorAll(`[data-impact-day="${b.dataset.impactDay}"]`).forEach(x => x.setAttribute('aria-expanded', String(!row.hidden))); };
         b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); };
       });
+      fit(table);
+      if (!table.dataset.impactFit) { table.dataset.impactFit = '1'; let t = 0; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => fit(table), 150); }); }
+    }
+    /* Desktop shows two items; when the capped line cannot fit the second, it is dropped for a +N count, as on phones, so a
+       second hazard is never hidden behind an ellipsis alone. */
+    function fit(table) {
+      table.querySelectorAll('.impact-toggle').forEach(b => {
+        b.classList.remove('is-cut'); const line = b.querySelector('.impact-line');
+        if (line && b.querySelector('.impact-second') && line.scrollWidth > line.clientWidth + 1) b.classList.add('is-cut');
+      });
     }
     return { badges, details, wire, content };
   }

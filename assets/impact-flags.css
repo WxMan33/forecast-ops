@@ -8,6 +8,11 @@
 .impact-chevron{flex:none;font-size:9px;color:var(--muted)}.impact-chevron::after{content:"\25B8"}.impact-toggle[aria-expanded=true] .impact-chevron::after{content:"\25BE"}
 .impact-item.impact-fog,.impact-item.impact-wind{color:var(--text)}.impact-frost,.impact-freeze{color:var(--cold)}
 .impact-toggle:hover,.impact-toggle[aria-expanded=true]{border-color:var(--line);background:var(--raised)}.impact-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* Desktop: the closed line gets a definite cap so a long second item ellipsizes instead of widening the date column (two
+   official lines, "NWS PM · Light snow possible · Winter weather possible (50%)", reached 354 px and pushed the daily
+   table past a 1366 px screen); a plain px cap, since a % of an auto-width cell does not limit its intrinsic width. The
+   details keep the full text. */
+@media(min-width:601px){.impact-toggle{max-width:210px}.impact-toggle.is-cut .impact-second,.impact-toggle.is-cut .impact-more-wide{display:none}.impact-toggle.is-cut .impact-more-narrow{display:inline}}
 @media(max-width:600px){.impact-second,.impact-more-wide{display:none}.impact-more-narrow{display:inline}
   /* On a phone the closed line must not size the date column by its full text (wider system fonts reached 389 px at 375):
      it asks for 90 px, as the earlier stacked flags did, takes any wider column it is given, and wraps to a second line at

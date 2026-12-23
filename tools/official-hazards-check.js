@@ -27,8 +27,8 @@ let failed = 0, browser, base;
 const check = (ok, name, detail = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok || !detail ? '' : ' — ' + detail)); if (!ok) failed++; };
 const fixture = (scenario, cmh = scenario, now = oh.NOW) => ({ tz: 'America/New_York', now, data: [{ ...CVG, data: oh.SCENARIOS[scenario]('cvg') }, { ...CMH, data: oh.SCENARIOS[cmh]('cmh') }] });
 
-async function open(page, loc, scenario, { phone = false, cmh = scenario, now = oh.NOW, theme = 'light', hourly = null } = {}) {
-  const ctx = await browser.newContext({ ...(phone ? devices['iPhone 13'] : { viewport: { width: 1280, height: 900 } }), timezoneId: 'America/New_York' });
+async function open(page, loc, scenario, { phone = false, cmh = scenario, now = oh.NOW, theme = 'light', hourly = null, width = 1280 } = {}) {
+  const ctx = await browser.newContext({ ...(phone ? devices['iPhone 13'] : { viewport: { width, height: 900 } }), timezoneId: 'America/New_York' });
   await ctx.route('**/*', async (r) => {
     const u = new URL(r.request().url());
     if (u.origin === base) return r.continue();
@@ -187,9 +187,20 @@ const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth > 
     check(!o2.errors.length, 'Blend winter, next day: no page errors', o2.errors.join('; '));
     await o2.ctx.close();
   }
-  /* ---- Blend: the Dec 23 CVG pattern. SPC stays the lead; the NWS point forecast's Thu PM snow is one timed line ---- */
+  /* ---- Blend: the Dec 23 CVG pattern. SPC stays the lead; the NWS point forecast's Thursday snow is one timed line ---- */
   {
     const S = oh.DEC23_SNOW, snowHour = (x, u) => (/\/cvg\//.test(u.pathname) && Date.parse(x.startTime) >= S.start && Date.parse(x.startTime) < S.end ? { ...x, shortForecast: S.short, probabilityOfPrecipitation: { value: S.pop } } : x);
+    /* laptop widths: the daily table must fit its box (two official day lines once widened it by 37 px at 1366, #76) */
+    for (const px of [1280, 1366, 1440]) {
+      const o = await open('blend.html', CVG, 'dec23', { width: px, hourly: snowHour });
+      await ready(o.p, '#officialHazards'); await o.p.waitForSelector('#daily tr[data-k="2026-11-12"] .impact-toggle', { timeout: 60000 }).catch(() => {}); await o.p.waitForTimeout(1500);
+      const r = await o.p.evaluate(() => { const t = document.getElementById('daily'), w = t.parentElement; return { table: Math.round(t.getBoundingClientRect().width), box: Math.round(w.getBoundingClientRect().width), scroll: w.scrollWidth - w.clientWidth, doc: document.documentElement.scrollWidth - document.documentElement.clientWidth, line: (document.querySelector('#daily tr[data-k="2026-11-12"] .impact-line') || {}).textContent, shown: (document.querySelector('#daily tr[data-k="2026-11-12"] .impact-toggle') || {}).innerText }; });
+      check(r.table <= r.box && r.scroll <= 0 && r.doc <= 0 && /Light snow possible/.test(r.line || ''), `Dec 23 case (${px} px): the daily table fits its box, no sideways scroll, with both Thursday lines`, JSON.stringify(r));
+      check(/^NWS 10 AM–7 PM · Light snow possible\s*\+1/.test(r.shown || ''), `Dec 23 case (${px} px): the cut second line becomes a visible +1, never a bare ellipsis`, JSON.stringify(r.shown));
+      await shot(o.p, '#daily', 'dec23-daily-' + px);
+      check(!o.errors.length, `Dec 23 case (${px} px): no page errors`, o.errors.join('; '));
+      await o.ctx.close();
+    }
     for (const phone of [false, true]) {
       const o = await open('blend.html', CVG, 'dec23', { phone, hourly: snowHour });
       await ready(o.p, '#officialHazards'); await o.p.waitForSelector('#daily tr[data-k]', { timeout: 60000 }).catch(() => {});
@@ -199,18 +210,18 @@ const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth > 
       check(!/Winter weather possible|WSSI|Slight Chance Light Snow/.test(s), `Dec 23 case (${w}): no WPC stack and no point-forecast snow in Official hazards`, s.slice(0, 400));
       const chips = await o.p.evaluate(() => [...document.querySelectorAll('#next48HeadsUp .heads-up-chip')].map((c) => c.textContent.replace(/\s+/g, ' ').trim()));
       const snowChips = chips.filter((c) => /snow/i.test(c));
-      check(snowChips.length === 1 && /^NWS Thu PM ?Light snow possible$/.test(snowChips[0]), `Dec 23 case (${w}): Next 48 hours has one line, "Thu PM · Light snow possible", tagged NWS`, JSON.stringify(chips));
+      check(snowChips.length === 1 && /^NWS Thu 10 AM–7 PM ?Light snow possible$/.test(snowChips[0]), `Dec 23 case (${w}): Next 48 hours has one line, "Thu 10 AM–7 PM · Light snow possible", tagged NWS`, JSON.stringify(chips));
       const f = await flagsOf(o.p);
-      check((f['2026-11-12'] || []).filter((x) => /snow possible/i.test(x)).join() === 'NWS PM · Light snow possible', `Dec 23 case (${w}): Thursday's day flags carry the same timed line`, JSON.stringify(f['2026-11-12']));
+      check((f['2026-11-12'] || []).filter((x) => /snow possible/i.test(x)).join() === 'NWS 10 AM–7 PM · Light snow possible', `Dec 23 case (${w}): Thursday's day flags carry the same timed line`, JSON.stringify(f['2026-11-12']));
       check(!(f['2026-11-13'] || []).some((x) => /snow/i.test(x)) && !(f['2026-11-11'] || []).some((x) => /snow/i.test(x)), `Dec 23 case (${w}): nothing on Wed or Fri (no NWS snow wording there)`, JSON.stringify(f));
       if (!phone) {
         await o.p.locator('#daily [data-impact-day="2026-11-12"]').first().click();
         const det = await text(o.p, '#impact-2026-11-12');
-        check(/NWS point forecast · PM · Light snow possible/.test(det) && /NWS hourly point forecast for this location: Slight Chance Light Snow, 10 AM–7 PM EST, hourly chance up to 20%/.test(det), 'Dec 23 case: the detail quotes the NWS wording, hours and chance', det.slice(0, 500));
+        check(/NWS point forecast · 10 AM–7 PM · Light snow possible/.test(det) && /NWS hourly point forecast for this location: Slight Chance Light Snow, 10 AM–7 PM EST, hourly chance up to 20%/.test(det), 'Dec 23 case: the detail quotes the NWS wording, hours and chance', det.slice(0, 500));
         check(/Official point forecast, not model guidance/.test(det) && /NWS snow lines are the official point forecast/.test(det), 'Dec 23 case: labelled the NWS point forecast, not model guidance');
         await o.p.locator('#next48HeadsUp .heads-up-chip', { hasText: 'snow' }).click();
         const hd = await text(o.p, '#next48Detail');
-        check(/Thu PM · Light snow possible/.test(hd) && /10 AM–7 PM EST/.test(hd), 'Dec 23 case: the Next 48 detail gives the same window', hd.slice(0, 300));
+        check(/Thu 10 AM–7 PM · Light snow possible/.test(hd) && /10 AM–7 PM EST/.test(hd), 'Dec 23 case: the Next 48 detail gives the same window', hd.slice(0, 300));
         await o.p.locator('#next48HeadsUp .heads-up-chip', { hasText: 'snow' }).click();
       }
       if (phone) { const ov = await overflow(o.p); check(!ov, 'Dec 23 case (phone): no sideways scroll', ov ? JSON.stringify(await o.p.evaluate(() => { const W = document.documentElement.clientWidth; return [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > W + 1 && e.getClientRects().length).slice(0, 6).map((e) => e.tagName + '.' + e.className + ' ' + Math.round(e.getBoundingClientRect().right) + ' ' + (e.textContent || '').slice(0, 40)).concat([...document.querySelectorAll('#daily tr[data-k] > :first-child')].map((td) => td.parentElement.dataset.k + ' w' + Math.round(td.getBoundingClientRect().width) + ' ' + [...td.querySelectorAll('.oh-badge,.impact-toggle')].map((b) => b.className.split(' ')[0] + ':' + Math.round(b.getBoundingClientRect().width) + ':' + b.textContent.slice(0, 30)).join('|'))); })) : ''); }

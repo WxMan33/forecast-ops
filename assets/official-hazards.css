@@ -68,6 +68,8 @@
 .oh-badge.near { border-style: dashed; font-weight: 500; }
 /* phones: like the impact flags, the badge must not size the date column by its full text (a "Severe Thunderstorm Warning +1"
    badge held it at 190 px and pushed the table past a 390 px screen); it wraps at word breaks instead */
+/* desktop: a plain px cap (a % of an auto-width table cell does not limit its intrinsic width), so a long alert name ellipsizes */
+@media (min-width: 601px) { .oh-badge { max-width: 210px; } }
 @media (max-width: 600px) { .oh-badges { width: 0; min-width: max(100%, 90px); } .oh-badge { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.35; border-radius: 6px; padding: 1px 6px; } }
 th.oh-hr { box-shadow: inset 0 3px var(--monitor); }
 th.oh-hr.lv2 { box-shadow: inset 0 3px var(--prepare); }
@@ -75,7 +77,7 @@ th.oh-hr.lv3, th.oh-hr.lv4 { box-shadow: inset 0 3px var(--action); }
 /* SPC categories in the official SPC palette (assets/spc-palette.js): a flat swatch and rule, text in the normal ink, so a
    yellow Slight or pale Marginal stays readable on light and dark themes. Replaces the level colour for SPC lines only. */
 .spc-sw { display: inline-block; width: .8em; height: .8em; margin-right: .35em; vertical-align: -.05em; border-radius: 2px; background: var(--spc);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 35%, transparent); }
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 50%, transparent); } /* about 3.5:1 on white (ws3) */
 .oh .oh-lead.spc { border-left-color: var(--spc); }
 .oh .oh-lead-cat { font-weight: 700; color: var(--text); }
 .oh .oh-item.spc { border-left-color: var(--spc); }
