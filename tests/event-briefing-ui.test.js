@@ -29,4 +29,9 @@ check("page 2 follows window 1 only when it falls beyond the first 24 hours",()=
 check("printed NWS block: event period first, at most two, thunder kept, nothing reworded",()=>{const T=Date.parse("2026-11-12T14:00Z"),P=[{s:T,e:T+15*H,name:"Thursday",short:"Rain showers likely before 4pm, then a chance of showers and drizzle in the evening. Cloudy, high near 54. Isolated thunderstorms."},{s:T+15*H,e:T+24*H,name:"Thursday night",short:"Showers likely."},{s:T+24*H,e:T+40*H,name:"Friday",short:"Mostly cloudy."}];
   const x=U.nwsPrint(P,{startMs:T+8*H,endMs:T+12*H},{startMs:T,endMs:T+40*H});assert.equal(x.shown.length,2);assert.equal(x.shown[0].name,"Thursday");assert.equal(x.omitted,1);assert.equal(x.cut,true);assert.ok(x.shown[0].text.length<=66);assert.ok(P[0].short.startsWith(x.shown[0].text.replace(/…$/,"")));assert.equal(x.shown[0].thunder,true);
   const y=U.nwsPrint(P.slice(1,2),{startMs:T+16*H,endMs:T+18*H},{startMs:T+15*H,endMs:T+20*H});assert.equal(y.cut,false);assert.equal(y.omitted,0);assert.equal(y.shown[0].text,"Showers likely.")});
+check("focusOf: hours outside every part of the schedule give the hours alone, never a script error",()=>{const T=Date.parse("2026-12-27T15:00Z"),H=36e5;
+  const phases=[{label:"Gates",startMs:T+H,endMs:T+2*H},{label:"Show",startMs:T+2*H,endMs:T+12*H}];
+  const it={windows:[{from:T-2*H,to:T,hours:[{ms:T-2*H},{ms:T-H}]}],phaseOnly:[]};
+  const f=U.focusOf(it,phases);assert.equal(f.text,"");assert.equal(f.from,T-2*H);assert.equal(f.to,T);
+  assert.equal(U.focusOf({windows:[{from:T+3*H,to:T+5*H,hours:[{ms:T+3*H},{ms:T+4*H}]}],phaseOnly:[]},phases).text,"During show")});
 console.log(n+" presentation checks passed");
