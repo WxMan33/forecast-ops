@@ -75,7 +75,8 @@ ok("route markers: Interstates and US routes from badgeMinzoom, state routes fro
   assert.ok(JSON.stringify(sh.layout["icon-image"]).includes("light"), "themed marker images");
   assert.ok(JSON.stringify(layer(PB.style({ theme: "dark" }), "pb-shield").layout["icon-image"]).includes("dark"));
   const tv = PB.style({ tv: true }); assert.ok(!layer(tv, "pb-shield-state")); assert.deepStrictEqual(layer(tv, "pb-shield").filter[1][2][1], ["us-interstate"]);
-  assert.strictEqual(PB.SHIELD_VARIANT, "B");
+  assert.strictEqual(PB.SHIELD_VARIANT, undefined); // Style B only: no review variant left
+  for (const k of Object.keys(PB.BADGE)) assert.ok(PB.BADGE[k]["us-interstate"].cap, k + ": the Interstate shield has its muted cap colour");
 });
 
 console.log(`\n${n} passed`);
