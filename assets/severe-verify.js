@@ -116,7 +116,7 @@
   }
 
   /* ---------- full page ---------- */
-  function renderAll() { renderControls(); renderAnswer(); renderCases(); renderWeek(); renderMore(); syncUrl(); }
+  function renderAll() { renderControls(); renderAnswer(); renderCases(); renderCoverage(); renderWeek(); renderMore(); syncUrl(); }
   function seg(host, items, cur, onPick) {
     host.innerHTML = items.map((it) => `<button type="button" data-v="${esc(String(it.v))}" aria-pressed="${String(it.v) === String(cur)}"${it.disabled ? " disabled" : ""}>${it.icon ? svg(it.icon) : ""}<span>${esc(it.label)}</span></button>`).join("");
     host.onclick = (e) => { const b = e.target.closest("button"); if (!b || b.disabled) return; onPick(b.dataset.v); };
@@ -200,6 +200,19 @@
   }
 
   /* ---------- weekly scorecard ---------- */
+  function renderCoverage() {
+    const rows = V.coverage(index), host = $("svCoverageTable"); if (!host) return;
+    const date = (iso) => iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : "";
+    host.innerHTML = `<thead><tr><th scope="col">Product</th><th scope="col">Status</th><th scope="col" class="num">Scored days</th><th scope="col" class="num">Storm days</th><th scope="col" class="num">Pending</th><th scope="col" class="num">Not scored</th></tr></thead><tbody>` +
+      rows.map((r) => {
+        const name = `${esc(r.domainLabel)} · Day ${r.day} ${esc(V.HAZARD[r.hazard])}`;
+        if (r.state !== "scored") return `<tr class="sv-cov-none"><th scope="row">${name}</th><td>NOT SCORED YET<br><span class="sv-cov-sub">not in the verification data</span></td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td></tr>`;
+        const n = r.n, off = n.unavailable + n.ineligible + n.superseded;
+        const link = urlFor({ kind: r.kind, day: r.day, hazard: r.hazard, region: r.region, common: undefined });
+        return `<tr><th scope="row"><a href="${esc(link)}">${name}</a></th><td>SCORED${r.kind === "replay" ? " · research replay" : ""}<br><span class="sv-cov-sub">${date(n.first)} to ${date(n.last)}</span></td><td class="num">${n.scored}</td><td class="num">${n.event_dates}</td><td class="num">${n.pending}</td><td class="num">${off}</td></tr>`;
+      }).join("") + "</tbody>";
+    $("svCoverageNote").textContent = "Storm days: scored days with at least one eligible storm report within 25 miles. Pending: the window is still open or its report file is missing. Not scored: ineligible, unavailable or replaced runs. On the Severe page, the three six-product lower-48 replays (Apr 15, May 15 and Jun 15, 2024) carry no storm reports, so they are not scored here.";
+  }
   function weekRows(region, end) {
     return index.cohorts.filter((c) => c.kind === "issued" && c.region === region && !c.sensitivity_of).sort((a, b) => a.day - b.day || ["wind", "hail", "tornado"].indexOf(a.hazard) - ["wind", "hail", "tornado"].indexOf(b.hazard)).map((co) => {
       const cs = V.week(co.cases, end), agg = V.aggregate(cs, []), n = V.counts(cs);

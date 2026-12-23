@@ -66,6 +66,20 @@
     return out;
   }
 
+  /* What's scored: one row per product the Severe page shows (regional box and lower 48, Day 1/2, three hazards),
+     whether or not the verification data has a cohort for it. Primary cohorts only, whole-area terms; no verdicts. */
+  const COVERAGE_DOMAINS = [{ id: "regional-box", label: "Regional box" }, { id: "conus", label: "Lower 48" }];
+  function coverage(index) {
+    const C = primary((index && index.cohorts) || []), rows = [];
+    for (const d of COVERAGE_DOMAINS) for (const day of [1, 2]) for (const hazard of ["wind", "hail", "tornado"]) {
+      const mine = C.filter((c) => c.domain === d.id && c.day === day && c.hazard === hazard);   // whole area: "all", or the domain's own key
+      const co = mine.find((c) => c.region === "all") || mine.find((c) => c.region === d.id) || null;
+      rows.push({ domain: d.id, domainLabel: d.label, day, hazard, cohort: co, kind: co ? co.kind : null,
+        region: co ? co.region : null, state: co ? "scored" : "not-scored", n: co ? counts(co.cases) : null });
+    }
+    return rows;
+  }
+
   /* totals over scored cases; comparators only over the dates each one has */
   function aggregate(cases, comparatorIds) {
     const S = scored(cases);
@@ -238,6 +252,6 @@
     if (!/^[0-9a-f]{40}$/.test(c || "") || !/^[\w./-]+$/.test(p || "") || p.includes("..")) return null;
     return { abs: `https://raw.githubusercontent.com/WxMan33/forecast-ops/${c}/${p}` };
   }
-  return { plainLabel, pairOf, headlineComparator, SIBLING, normalize, sensitivity, forecastUrl, REGION_LABEL, MIN_EVENT_DATES, LOW_SAMPLE_DATES, HAZARD, KIND, REPORTS, STATUS, scored, counts, aggregate, bootstrap, lean, skillVerdict, comparatorVerdict, finding,
+  return { coverage, COVERAGE_DOMAINS, plainLabel, pairOf, headlineComparator, SIBLING, normalize, sensitivity, forecastUrl, REGION_LABEL, MIN_EVENT_DATES, LOW_SAMPLE_DATES, HAZARD, KIND, REPORTS, STATUS, scored, counts, aggregate, bootstrap, lean, skillVerdict, comparatorVerdict, finding,
     commonDates, onDates, week, latestValidDay, reportSummary, inWindow, select, options, fmtDay, fmtWindow, fmtTime, leadHours, pct, num, signed, ci };
 });

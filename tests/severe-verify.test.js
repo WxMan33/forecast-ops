@@ -143,4 +143,19 @@ t("comparator ids get plain ET labels; the base SPC fill comes from the engine's
   assert.strictEqual(V.plainLabel("something-new", "Engine label"), "Engine label");
 });
 
+t("What's scored: one row per Severe product; a product with no cohort says not scored, never zero", () => {
+  const ix = V.normalize({ ...RAW, cohorts: RAW.cohorts.map((c) => ({ ...c, region: c.id.startsWith("conus") ? "conus" : "regional-box" })) });
+  const rows = V.coverage(ix);
+  assert.strictEqual(rows.length, 12);
+  const key = (r) => `${r.domain} d${r.day} ${r.hazard}`;
+  assert.deepStrictEqual(rows.filter((r) => r.state === "scored").map(key),
+    ["regional-box d1 wind", "regional-box d1 hail", "regional-box d1 tornado", "regional-box d2 wind", "regional-box d2 hail", "regional-box d2 tornado", "conus d2 wind"]);
+  for (const r of rows.filter((x) => x.state !== "scored")) { assert.strictEqual(r.n, null); assert.strictEqual(r.cohort, null); }
+  const d2w = rows.find((r) => key(r) === "regional-box d2 wind");
+  assert.strictEqual(d2w.cohort.base_id, "regional-v07-d2-wind-v2", "the sensitivity copy is never the row's cohort");
+  assert.deepStrictEqual(d2w.n, V.counts(d2w.cohort.cases));
+  assert.strictEqual(rows.find((r) => key(r) === "conus d2 wind").kind, "replay");
+  assert.ok(V.coverage(I).every((r) => r.state === "not-scored"), "cohorts with no stated domain are not guessed into a product");
+});
+
 console.log(`${n} passed`);

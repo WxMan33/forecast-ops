@@ -29,7 +29,7 @@
 })();</script><!--/load-guard-->
 <link rel="stylesheet" href="assets/ops.css?v=e1e82dc7bd">
 <link rel="stylesheet" href="assets/vendor/maplibre-gl-4.7.1.css?v=576b085fdd">
-<link rel="stylesheet" href="assets/severe-verify.css?v=945535b1c4">
+<link rel="stylesheet" href="assets/severe-verify.css?v=2675ee5546">
 </head>
 <body class="sv">
 <div class="pagehead sv-full" id="severeViews"></div>
@@ -70,6 +70,13 @@
     <div class="sv-actions"><button type="button" class="btn ghost sm" id="svQuiet" aria-expanded="false" hidden></button></div>
   </section>
 
+  <section class="card sv-full" id="svCoverage" aria-labelledby="svCoverageT">
+    <h2 class="section-title" id="svCoverageT">What's scored</h2>
+    <p class="sv-filter">Every Day 1 and Day 2 product on the Severe page, and whether this page has scores for it. Counts only, no verdicts. Pending days are never counted as quiet.</p>
+    <div class="sv-tablewrap"><table class="sv-table" id="svCoverageTable"></table></div>
+    <p class="sv-note" id="svCoverageNote"></p>
+  </section>
+
   <section class="card sv-full" aria-labelledby="svWeekT">
     <h2 class="section-title" id="svWeekT">Weekly regional scorecard <span class="flag">PROTOTYPE</span></h2>
     <div class="sv-controls" style="margin-bottom:10px">
@@ -98,7 +105,7 @@
 <script src="assets/vendor/d3-contour-4.0.2.js?v=78e1d80350"></script>
 <script src="assets/vendor/d3-delaunay-6.0.4.js?v=efc726aa8a"></script>
 <script src="assets/severe-research-contours.js?v=8dcd6682ae"></script>
-<script src="assets/severe-verify-core.js?v=011e7fc3af"></script>
-<script src="assets/severe-verify.js?v=7e2357892a"></script>
+<script src="assets/severe-verify-core.js?v=f3c3ee2950"></script>
+<script src="assets/severe-verify.js?v=e1784390cd"></script>
 </body>
 </html>
