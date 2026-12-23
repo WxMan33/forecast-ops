@@ -301,6 +301,40 @@
       times: { setup: `${day}T12:00`, gates: `${day}T16:30`, start: `${day}T17:00`, end: `${day}T22:00`, teardown: `${add(day, 1)}T00:00` } };
   }
 
+  /* wedding sample (?sample=wedding): a garden wedding at a public park on the coming Saturday, always inside the 7-day
+     guidance. Saturday 1-6 days ahead; on a Saturday, the next day (Sunday). The wedding type's own limits and the
+     editor's wedding template slots (vendor setup, outdoor ceremony as the main slot, reception). */
+  const WEDDING_VENUE = { name: "Ault Park, Cincinnati, OH", lat: 39.1345, lon: -84.411 };
+  const WEDDING_LIMITS = { wind: 20, light: 10, rain: 0.1, heat: 90, chill: 32 };
+  function weddingSample(C, now = Date.now(), tz = "America/New_York", venue = null) {
+    const add = (d, n) => new Date(Date.parse(d + "T12:00Z") + n * 86400e3).toISOString().slice(0, 10);
+    const today = C.time.toLocal(now, tz).slice(0, 10), dow = new Date(today + "T12:00Z").getUTCDay(), ahead = dow === 6 ? 1 : 6 - dow;
+    const day = add(today, ahead), v = venue || WEDDING_VENUE, at = (hm) => `${day}T${hm}`;
+    return { id: "sample", sample: true, sampleKind: "wedding", picked: true, name: "Garden wedding (sample)", loc: { name: v.name, lat: +v.lat, lon: +v.lon }, tz,
+      kind: "wedding", gust: 25, limits: { ...WEDDING_LIMITS }, times: { start: at("13:00"), end: at("22:00") },
+      slots: [{ id: "s1", name: "Vendor setup", start: at("13:00"), end: at("15:00"), phase: "setup" }, { id: "s2", name: "Outdoor ceremony", start: at("16:00"), end: at("16:30"), main: true, phase: "public" },
+        { id: "s3", name: "Reception", start: at("17:00"), end: at("22:00"), phase: "public" }] };
+  }
+
+  /* festival sample (?sample=festival): a two-day festival at a public park, built from existing slots only. Load-in the
+     day before, Gates and Show on each public day (day 1 runs past midnight), next-morning teardown; the overnight gaps
+     are unscheduled and left out of totals. Day 1 is the coming Saturday when that is 2-4 days ahead, otherwise three days
+     out, so teardown always falls inside the 7-day guidance. */
+  const FESTIVAL_VENUE = { name: "Washington Park, Cincinnati, OH", lat: 39.1091, lon: -84.5175 };
+  const FESTIVAL_LIMITS = { wind: 20, light: 10, rain: 0.3, heat: 90, chill: 20 };
+  function festivalSample(C, now = Date.now(), tz = "America/New_York", venue = null) {
+    const add = (d, n) => new Date(Date.parse(d + "T12:00Z") + n * 86400e3).toISOString().slice(0, 10);
+    const today = C.time.toLocal(now, tz).slice(0, 10), dow = new Date(today + "T12:00Z").getUTCDay(), toSat = (6 - dow + 7) % 7;
+    const d1 = add(today, toSat >= 2 && toSat <= 4 ? toSat : 3), d0 = add(d1, -1), d2 = add(d1, 1), d3 = add(d1, 2), v = venue || FESTIVAL_VENUE;
+    return { id: "sample", sample: true, sampleKind: "festival", picked: true, name: "Riverside Music Festival (sample)", loc: { name: v.name, lat: +v.lat, lon: +v.lon }, tz,
+      kind: "festival", gust: 25, limits: { ...FESTIVAL_LIMITS }, times: { start: `${d0}T08:00`, end: `${d3}T14:00` },
+      slots: [{ id: "s1", name: "Load-in", start: `${d0}T08:00`, end: `${d0}T18:00`, phase: "setup" },
+        { id: "s2", name: "Gates", start: `${d1}T11:00`, end: `${d1}T12:00`, phase: "public" }, { id: "s3", name: "Show", start: `${d1}T12:00`, end: `${d2}T01:00`, main: true, phase: "public" },
+        { id: "s4", name: "Gates", start: `${d2}T11:00`, end: `${d2}T12:00`, phase: "public" }, { id: "s5", name: "Show", start: `${d2}T12:00`, end: `${d2}T22:00`, phase: "public" },
+        { id: "s6", name: "Teardown", start: `${d3}T08:00`, end: `${d3}T14:00`, phase: "teardown" }] };
+  }
+  const SAMPLES = { wedding: { make: weddingSample, venue: WEDDING_VENUE }, festival: { make: festivalSample, venue: FESTIVAL_VENUE } };
+
   function pickSample(ctx, C, tz, offsets = [1, 2, 3], venue = null) {
     const cands = offsets.map((o) => { const ev = sampleEvent(C, ctx.now, tz, o, venue), b = eventBrief(ctx, ev); return { ev, score: b.top ? b.top.level * 10 + b.concerns.length : 0, full: b.coverage === "full" }; }).filter((c) => c.full);
     if (!cands.length) return sampleEvent(C, ctx.now, tz, 1, venue);
@@ -319,11 +353,13 @@
      event type, other limits and decide-by time (k, l, d), and (when a
      time happens twice on a fall-back night) which occurrence is meant, so the link keeps the exact times. Nothing else
      from the workspace travels. Links made before "f" existed still open (first occurrence, as before). */
+  const PHASE_CODE = { setup: "s", public: "p", teardown: "t", none: "n" }, PHASE_FROM = { s: "setup", p: "public", t: "teardown", n: "none" };
   function eventToParam(ev) {
     const f = Object.fromEntries(Object.entries(ev.fold || {}).filter(([k, x]) => ev.times && ev.times[k] && (x === 0 || x === 1)));
     /* planner-defined slots travel as s: [[name, start, end, flags?], …] (flags: 1 = main slot; fold as {s:1,e:1});
        t keeps the outer start and end, so a page from before slots opens the link as one window over the same hours */
     const sl = ev.slots && ev.slots.length ? ev.slots.map((x) => { const fl = {}; if (x.main === true) fl.m = 1; if (x.fold && x.fold.start === 1) fl.s = 1; if (x.fold && x.fold.end === 1) fl.e = 1;
+      if (PHASE_CODE[x.phase]) fl.p = PHASE_CODE[x.phase]; // the part's planner-set type: s setup, p public, t teardown, n "Not set"
       return Object.keys(fl).length ? [x.name, x.start, x.end, fl] : [x.name, x.start, x.end]; }) : null;
     return JSON.stringify({ n: ev.name, v: ev.loc, z: ev.tz, t: ev.times, ...(ev.gustStd === true ? {} : { g: ev.gust || 25 }), ...(Object.keys(f).length ? { f } : {}), ...(sl ? { s: sl } : {}),
       ...(ev.kind ? { k: ev.kind } : {}), ...(ev.limits && Object.keys(ev.limits).length ? { l: ev.limits } : {}), ...(ev.decide ? { d: ev.decide } : {}) });
@@ -335,7 +371,7 @@
       if (Array.isArray(x.s) && x.s.length) {
         ev.slots = x.s.slice(0, 24).map((r, i) => { const fl = (Array.isArray(r) && r[3] && typeof r[3] === "object") ? r[3] : {}, fold = {};
           if (fl.s === 1) fold.start = 1; if (fl.e === 1) fold.end = 1;
-          return { id: `s${i + 1}`, name: String((Array.isArray(r) && r[0]) || "Event").slice(0, 40), start: Array.isArray(r) ? r[1] : null, end: Array.isArray(r) ? r[2] : null, ...(fl.m === 1 ? { main: true } : {}), ...(Object.keys(fold).length ? { fold } : {}) }; });
+          return { id: `s${i + 1}`, name: String((Array.isArray(r) && r[0]) || "Event").slice(0, 40), start: Array.isArray(r) ? r[1] : null, end: Array.isArray(r) ? r[2] : null, ...(fl.m === 1 ? { main: true } : {}), ...(Object.keys(fold).length ? { fold } : {}), ...(PHASE_FROM[fl.p] ? { phase: PHASE_FROM[fl.p] } : {}) }; });
         if (!C.event.validate(ev).length) ev.times = C.event.outerTimes(ev.slots, ev.tz);
       }
       /* the planner's event type, own limits and decide-by time travel too (EventPlanner); anything malformed is dropped */
@@ -414,7 +450,7 @@
   const icsText = (t) => String(t).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
   const hash = (t) => [...String(t)].reduce((h, c) => ((h << 5) - h + c.charCodeAt(0)) | 0, 0);
 
-  const api = { opCheck, nextModelUpdate, OP_LEAD, partWord, partPhrase, precipTimingIn, lightningWord, LIGHTNING_WORD, market, eventToParam, eventFromParam, CINCY_DMA, HRRR_BOX, signals, decision, formatPrecipPercent, precipShowsNone, pickSample, phaseRow, HAZARDS, LEVEL_WORD, LEVEL_TIER, AGREE_WORD, context, windowRow, hourly, precipTiming, disagreement, guidanceAge, nextUpdates, hazardTiming, certainty, eventBrief, planChanges, checkAgain, sampleEvent, SAMPLE_VENUE, readiness, reminder, listWords };
+  const api = { opCheck, nextModelUpdate, OP_LEAD, partWord, partPhrase, precipTimingIn, lightningWord, LIGHTNING_WORD, market, eventToParam, eventFromParam, CINCY_DMA, HRRR_BOX, signals, decision, formatPrecipPercent, precipShowsNone, pickSample, phaseRow, HAZARDS, LEVEL_WORD, LEVEL_TIER, AGREE_WORD, context, windowRow, hourly, precipTiming, disagreement, guidanceAge, nextUpdates, hazardTiming, certainty, eventBrief, planChanges, checkAgain, sampleEvent, SAMPLE_VENUE, weddingSample, WEDDING_VENUE, festivalSample, FESTIVAL_VENUE, SAMPLES, readiness, reminder, listWords };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.BetaStory = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

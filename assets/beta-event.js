@@ -15,12 +15,15 @@
   /* a link can carry a whole event (?e=…) or just a city (?lat=&lon=&name=&tz=) for a sample there */
   const linkEvent = Q.get("e") ? S.eventFromParam(Q.get("e"), C) : null;
   const linkCity = (() => { const lat = parseFloat(Q.get("lat")), lon = parseFloat(Q.get("lon")); return fin(lat) && fin(lon) ? { name: Q.get("name") || `${lat.toFixed(3)}, ${lon.toFixed(3)}`, lat, lon, tz: Q.get("tz") || null } : null; })();
-  const sampleAt = (city) => S.sampleEvent(C, Date.now(), (city && city.tz) || "America/New_York", 1, city || null);
+  /* ?sample=wedding or ?sample=festival opens that sample (dated from today) instead of the concert sample */
+  const sampleKind = Object.prototype.hasOwnProperty.call(S.SAMPLES, Q.get("sample") || "") ? Q.get("sample") : null;
+  const sampleAt = (city) => sampleKind ? S.SAMPLES[sampleKind].make(C, Date.now(), (city && city.tz) || "America/New_York", city || null)
+    : S.sampleEvent(C, Date.now(), (city && city.tz) || "America/New_York", 1, city || null);
   let retried = false;
   let lastView = null, chartController = null, dashController = null, updatedMs = null, lastHourly = null, hourlyJumped = false;
   /* a local event address (?ev=…) opened in a browser that doesn't have that event: say so; never show another event */
   let missingId = Q.get("ev") && !storedOk(Q.get("ev")) && !linkEvent ? Q.get("ev") : null;
-  let ev = storedOk(Q.get("ev")) || linkEvent || (linkCity || missingId ? null : storedOk(E.last())) || null, tzFromPick = false, pickSeq = 0, gen = 0, lastRes = null, bus = null, pendingCity = linkCity;
+  let ev = storedOk(Q.get("ev")) || linkEvent || (linkCity || missingId || sampleKind ? null : storedOk(E.last())) || null, tzFromPick = false, pickSeq = 0, gen = 0, lastRes = null, bus = null, pendingCity = linkCity;
   if (!ev) ev = sampleAt(linkCity && linkCity.tz ? linkCity : null);
   /* multi-day events (EventDays): "plan" is the planner's whole event (what is saved, edited and shared); "ev" is what the
      briefing covers: the selected day's scheduled time for a multi-day event, otherwise the event itself, unchanged */
@@ -44,7 +47,8 @@
   /* a saved event opened again in a later session (approximate, per browser) */
   if (!linkEvent && !linkCity && !isSample()) { const last = O.store.get(SEEN, null); let sess = null; try { sess = sessionStorage.getItem("beta_sess_seen"); sessionStorage.setItem("beta_sess_seen", "1"); } catch (e) { /* no storage */ }
     if (last && !sess) U.track("event_revisited"); }
-  const link = () => { const u = new URL(location.href); u.hash = ""; u.search = isSample() ? new URLSearchParams({ lat: plan.loc.lat, lon: plan.loc.lon, name: plan.loc.name, tz: plan.tz }) : new URLSearchParams({ e: S.eventToParam(plan) });
+  const link = () => { const u = new URL(location.href); u.hash = ""; u.search = isSample() ? new URLSearchParams(plan.sampleKind && plan.loc.name === S.SAMPLES[plan.sampleKind].venue.name ? { sample: plan.sampleKind }
+    : { ...(plan.sampleKind ? { sample: plan.sampleKind } : {}), lat: plan.loc.lat, lon: plan.loc.lon, name: plan.loc.name, tz: plan.tz }) : new URLSearchParams({ e: S.eventToParam(plan) });
     if (ev.day) u.searchParams.set("day", ev.day.date); else if (dayList.length > 1 && dayPick === "all") u.searchParams.set("day", "all"); // a multi-day event opens on the day being looked at
     const x = !isSample() && window.EventThreats && window.EventThreats.shareParams ? window.EventThreats.shareParams(plan) : null; if (x) Object.entries(x).forEach(([k, v]) => u.searchParams.set(k, v)); // weather threats: airports travel beside the event, never inside e
     return u.toString(); };
@@ -206,8 +210,10 @@
     /* one compact row (about 40 px) so the decision, callouts and next check, and any warning, stay on a phone's first
        screen: day, a one- or two-word status coloured by tier; the full line is the chip's tooltip and accessible name */
     const chip = (d) => { const x = stat(d), on = !all && d.date === ev.day.date, nm = d.label.replace(/^(\w+), \w+ (\d+)$/, "$1 $2"), slots = x && x.state === "concern" && x.slots && x.slots.length && d.pieces.length > 1 ? ` · ${x.slots.join(", ")}` : "";
-      const full = `${d.label}, ${span(d.startMs, d.endMs)}: ${x ? x.text + slots : "loading"}`;
-      return `<button type="button" class="ev-day${on ? " is-on" : ""}" data-day="${esc(d.date)}" aria-pressed="${on}" title="${esc(full)}" aria-label="${esc(full)}"${x && x.tier ? ` data-tier="${esc(x.tier)}" style="--tier:var(--${esc(x.tier)})"` : ""} data-state="${esc(x ? x.state : "loading")}"${x && x.cover ? ` data-cover="${esc(x.cover)}"` : ""}><b>${esc(nm)}</b><span class="ev-day-s">${esc(x ? x.short : "…")}</span></button>`; };
+      /* a setup or teardown day says so on its button, from the planner's own part tags (public days and untagged days as before) */
+      const ty = DY.dayType ? DY.dayType(d) : null, kind = ty === "setup" || ty === "teardown" ? E.PHASE_LABEL[ty] : "";
+      const full = `${d.label}${kind ? ` (${kind.toLowerCase()} day)` : ""}, ${span(d.startMs, d.endMs)}: ${x ? x.text + slots : "loading"}`;
+      return `<button type="button" class="ev-day${on ? " is-on" : ""}" data-day="${esc(d.date)}" aria-pressed="${on}" title="${esc(full)}" aria-label="${esc(full)}"${x && x.tier ? ` data-tier="${esc(x.tier)}" style="--tier:var(--${esc(x.tier)})"` : ""} data-state="${esc(x ? x.state : "loading")}"${x && x.cover ? ` data-cover="${esc(x.cover)}"` : ""}${kind ? ` data-kind="${esc(ty)}"` : ""}><b>${esc(nm)}${kind ? ` <i class="ev-day-k">${esc(kind)}</i>` : ""}</b><span class="ev-day-s">${esc(x ? x.short : "…")}</span></button>`; };
     host.innerHTML = `<div class="ev-days-row" role="group" aria-label="${esc(all ? `All ${dayList.length} days` : `Day ${ev.day.index + 1} of ${ev.day.count}`)}: choose a day">${dayList.map(chip).join("")}` +
       `<button type="button" class="ev-day ev-day-all${all ? " is-on" : ""}" data-day="all" aria-pressed="${all}" title="The whole event in one briefing" aria-label="All ${dayList.length} days: the whole event in one briefing"><b>All</b><span class="ev-day-s">${esc(dayList[0].label.split(",")[0])}–${esc(dayList[dayList.length - 1].label.split(",")[0])}</span></button></div>`;
     { const row = host.querySelector(".ev-days-row"), on = host.querySelector(".ev-day.is-on"); // keep the selected day in view in the sideways-scrolling row
@@ -262,7 +268,10 @@
   /* a part's time range, each end kept whole so a time never wraps away from its AM/PM; the text is fmt.span's, unchanged */
   const spanHtml = (a, b, tz) => esc(fmt.span(a, b, tz)).split(" – ").map((x) => `<span class="nw">${x}</span>`).join(" – ");
   /* the part's name: the first child of .nm, so checks and the printout keep reading the label the same way */
-  const partHead = (p, i, tz) => `<div class="nm"><span class="lb">${esc(p.label)}</span> <span class="tm">${spanHtml(p.startMs, p.endMs, tz)}</span>${dayTag(i)}</div>`;
+  /* the part's planner-set type (Setup, Public, Teardown), drawn after its name from data-type (CSS), so the name's own
+     text, which checks and the printout read, is unchanged; nothing for an untagged part */
+  const partKind = (p) => { const sl = (ev.slots || []).find((x) => x.id === p.id), t = E.phaseOf(sl); return t ? ` data-phase-type="${t}" data-type="${E.PHASE_LABEL[t]}"` : ""; };
+  const partHead = (p, i, tz) => `<div class="nm"><span class="lb"${partKind(p)}>${esc(p.label)}</span> <span class="tm">${spanHtml(p.startMs, p.endMs, tz)}</span>${dayTag(i)}</div>`;
   const dayTag = (i) => { const T = dayTags[i]; return T && T.length ? ` <em class="ev-dl-tag" data-daylight-tag="${esc(T.map((t) => t.kind).join(" "))}">${esc(T.map((t) => t.text).join(" · ")).replace(/\b(\d{1,2}(?::\d\d)? [AP]M)\b/g, '<span class="nw">$1</span>')}</em>` : ""; };
   /* the rain-timing state the briefing uses for slots shorter than an hour, so the support panel says the same thing */
   function rainLimitedOf(b) {
