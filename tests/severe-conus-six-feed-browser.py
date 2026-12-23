@@ -304,6 +304,21 @@ with sync_playwright() as p:
     page.close()
     print("version mismatch: product vs index -> FEED INVALID; contours vs product -> STALE, browser-built on desktop, withheld on phones")
 
+    # A Day-2-wind-only replay: its storm-report box shows on Day 2 wind, and goes away (no count, no note) on a product
+    # the case doesn't carry, which reads UNAVAILABLE.
+    page = open_page("fresh", "2026-11-21T20:00:00Z")
+    page.select_option("#scCase", "replay-synthetic")
+    s = pick(page, 2, "wind")
+    box = lambda: page.evaluate("({box:!document.getElementById('scReportsWrap').hidden,note:document.getElementById('scReportNote').textContent,count:document.getElementById('scReportCount').textContent})")
+    r = box(); assert r["box"] and r["note"] == "Reports unavailable for this replay.", r
+    s = pick(page, 1, "tornado")
+    assert s["pstate"] == "unavailable", s
+    r = box(); assert not r["box"] and r["note"] == "" and r["count"] == "", r
+    s = pick(page, 2, "wind")
+    r = box(); assert r["box"] and r["note"] == "Reports unavailable for this replay.", r
+    page.close()
+    print("Day-2-wind-only replay: storm-report box on Day 2 wind, hidden on an UNAVAILABLE product, back on Day 2 wind")
+
     # Six-product feed on another grid: dropped, and the case list says so; Day 2 wind still works.
     page = open_page("other-grid", "2026-11-21T20:00:00Z")
     s = snap(page)
