@@ -166,7 +166,7 @@ def build_dec24(raw):
                           models=dict(hrrr=model_rows(H, "hrrr", k), rrfs=model_rows(H, "rrfs", k)), grid=trim_grid(N[k]["grid"], START, end)))
     upd = dt.datetime.fromisoformat(N["cvg"]["grid"]["updateTime"])
     return dict(schema=1, kind="archived", key="dec24", title="Dec 24 forecast snapshot",
-                label="Inputs as of 3 PM ET Wed Dec 23 2026. Not the live forecast.",
+                label="Inputs as of 3 PM ET Wed Dec 23 2026. Not the live forecast.", short="inputs as of 3 PM ET Wed Dec 23",
                 nowUtc=iso(NOW), startUtc=iso(START), hours=HOURS, tz="America/New_York",
                 sources=dict(hrrr="HRRR 12Z Dec 23 run (NOAA open data), runs to 7 AM ET Fri Dec 25",
                              rrfs="RRFS 12Z Dec 23 run (NOAA open data), runs to 7 PM ET Fri Dec 25",
@@ -223,7 +223,7 @@ def build_synthetic():
         sites.append(dict(key=k, name=name, lat=la, lon=lo, office="synthetic", obs=dict(station=st, hours=obs) if st else None,
                           models=dict(hrrr=hr, rrfs=rr), grid=grid))
     return dict(schema=1, kind="synthetic", key="snowice", title="Snow-to-ice replay (SYNTHETIC)",
-                label="Every value is invented to test the layout. Not a forecast and not observed.",
+                label="Every value is invented to test the layout. Not a forecast and not observed.", short="invented values",
                 nowUtc=iso(now), startUtc=iso(start), hours=n, tz="America/New_York",
                 sources=dict(hrrr="synthetic HRRR-like rows (end 6 h before RRFS)", rrfs="synthetic RRFS-like rows (an hour behind HRRR)",
                              nws="synthetic NWS grid (no visibility layer)", obs="synthetic METARs; the 7 PM report is missing at CVG and Florence; no station near Lawrenceburg"),

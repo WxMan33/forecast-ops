@@ -135,4 +135,8 @@ test("A2: hours before now are left out", () => {
   const r = W.agreeA2({ ms, nowMs: T0 + 10 * H, systems: [sys("hrrr", (i) => sn(i < 3 ? 0.1 : 0)), sys("rrfs", (i) => sn(i < 3 ? 0.1 : 0))] });
   A.equal(r.status, "none"); A.equal(r.hours, 14);
 });
+test("A2: an hour with no temperature counts only with the model's own snow type", () => {
+  A.equal(W.agreeA2({ ms, systems: [sys("hrrr", (i) => (i < 3 ? { sn: 0.1, t: null, ty: "rain" } : sn(0))), sys("rrfs", (i) => sn(i < 3 ? 0.1 : 0))] }).status, "either");
+  A.equal(W.agreeA2({ ms, systems: [sys("hrrr", (i) => (i < 3 ? { sn: 0.1, t: null, ty: "snow" } : sn(0))), sys("rrfs", (i) => sn(i < 3 ? 0.1 : 0))] }).status, "both");
+});
 console.log(`${n} winter timeline tests passed`);

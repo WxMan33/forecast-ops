@@ -1026,3 +1026,22 @@ body.winter-page #amtCard:empty { display: none; } /* no amounts yet: no empty c
 /* replay links lead with the replay card on phones (it does not use the location or window cards) */
 @media (max-width: 900px) { body.winter-page.tl-replay .main { order: 0; } }
 .tl-unc { margin: 2px 0 6px; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+/* the observed block under the forecast grid: its own heading and tint, same hour columns */
+.strip-row.tl-obs-head { display: block; margin-top: 14px; padding-top: 8px; border-top: 2px dashed var(--line); }
+.tl-obs-title { font-family: var(--font-mono); font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding-bottom: 2px; }
+.strip-row.tl-obs-row { background: var(--band); border-radius: 4px; padding: 3px 0; }
+.tl-leg-h { font-family: var(--font-mono); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-right: 2px; }
+/* replay, kept simple: a tag on model-guidance lines, one Details toggle, one-line site buttons */
+.tl-impact b { font-weight: 700; }
+.tl-tag { display: inline-block; font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; margin-right: 4px; vertical-align: 2px; }
+.tl-also { display: block; font-size: 14px; font-weight: 400; margin-top: 2px; }
+.tl-details > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+.tl-details[open] > summary { margin-bottom: 4px; }
+.tl-dsub { margin: 8px 0 2px; font-size: 13px; }
+.tl-sites-short { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.tl-sites-short .tl-site { padding: 0; }
+.tl-site-b { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 8px 10px; cursor: pointer; border-radius: 8px; }
+.tl-site-b:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tl-site-b[disabled] { cursor: default; }
+.tl-site-b .tl-site-t { display: block; margin: 2px 0 0; }
+.tl-sites-short .tl-site.tl-self { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }

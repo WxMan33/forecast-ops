@@ -394,41 +394,62 @@
       models: ids.map((id) => ({ id, rows: det.rows[id] })), nws: det.nwsAxis, obs: tlObs() });
     tlRegional(t, s, e);
   }
-  /* One site's timeline into a card. ctx: {card, tz, ms, times?, s, e, nowMs, name, models: [{id, rows}], nws, obs,
-     top?: html above the headline, snowRows?: lanes in place of "Snow · models", obsRow?: lane in place of the log,
-     extraKv?: [[label, html]], sub?: text, after?: html below the legend}. Returns the siteTimeline summary. */
+  /* One site's timeline into a card, kept short: headline, an optional line under it, the forecast grid (rows with
+     nothing to show for the whole window are left out), the observed block on the same hours, one legend of the states
+     actually drawn, and everything else behind one closed Details toggle.
+     Top-impact wording, in order: freezing rain, sleet, heavy snow (1"/h or 4" total), snow, gusts of 40+ mph, then
+     visibility under 1 mi (winter.TL); it chooses words only and changes no forecast.
+     ctx: {card, idp?, head?, tz, ms, times?, s, e, nowMs, name, models: [{id, rows}], nws, obs, top?, headline?, badge?,
+     snowRows?: [{name, note, cell, has}], obsRow?, obsTitle?, details?: html, detailsLead?: html} */
   function tlDraw(ctx) {
-    const { card, ms, s, e, nowMs } = ctx, A = ctx.nws, { loc, span } = tlFmt(ctx.tz);
+    const { card, ms, s, e, nowMs } = ctx, A = ctx.nws, id = ctx.idp || "tl", { loc, span } = tlFmt(ctx.tz);
     const t = W.siteTimeline({ ms, s, e, models: ctx.models, nws: A, obs: ctx.obs || [], nowMs, fmt: loc, range: span });
     const times = (ctx.times || ms.map((m) => C.time.toLocal(m, ctx.tz))).slice(s, e), n = times.length, tpl = `grid-template-columns:150px repeat(${n},minmax(5px,1fr))`;
     const nowI = t.hours.findIndex((h) => nowMs >= h.ms && nowMs < h.ms + 3600e3);
+    const used = new Set();
     const cls = (i, extra) => `strip-cell tl${O.hourOf(times[i]) === 0 ? " d0" : ""}${i === nowI ? " now" : ""}${extra ? " " + extra : ""}`;
-    const miss = (i, what) => `<div class="${cls(i, "tl-miss")}" title="${O.esc(`${O.fmtWhen(times[i])} · ${what}: no data`)}"></div>`;
+    const miss = (i, what) => (used.add("miss"), `<div class="${cls(i, "tl-miss")}" title="${O.esc(`${O.fmtWhen(times[i])} · ${what}: no data`)}"></div>`);
     const fill = (i, bg, title, extra) => `<div class="${cls(i, extra)}" style="background:${bg}" title="${O.esc(`${O.fmtWhen(times[i])} · ${title}`)}"></div>`;
     const tyName = (k) => (k && TYPE[k] ? TYPE[k][0] : "no precip");
     const mix = (c, p) => `color-mix(in srgb, ${c} ${Math.round(p)}%, var(--raised))`;
-    const snowBg = (v) => (v >= 0.05 ? mix(TYPE.snow[1], 25 + Math.min(1, v) * 75) : "var(--raised)");
-    const H = { miss, fill, mix, snowBg, tyName, times, cls };
-    const row = (name, f, note) => `<div class="strip-row" style="${tpl}"><div class="strip-name"${note ? ` title="${O.esc(note)}"` : ""}>${name}</div>${t.hours.map((h, i) => f(h, i)).join("")}</div>`;
-    const snowRows = ctx.snowRows ? ctx.snowRows.map((r) => row(r.name, (h, i) => r.cell(h, i, H), r.note)) : [
-      row("Snow · models", (h, i) => (h.model.snowIn == null ? (h.nws.snowIn != null && h.nws.type === "snow" ? fill(i, snowBg(h.nws.snowIn), `NWS snow about ${h.nws.snowIn.toFixed(2)}"/h (its interval total spread evenly)`, "tl-alt") : miss(i, "snow per hour"))
-        : fill(i, snowBg(h.model.snowIn), `models (median): ${h.model.snowIn.toFixed(2)}" snow`)), "Median hourly snowfall across the models (as each model reports it)")];
-    const obsRow = ctx.obsRow ? row(ctx.obsRow.name, (h, i) => ctx.obsRow.cell(h, i, H), ctx.obsRow.note)
-      : row("Observed", (h, i) => { if (!h.obs.length) return `<div class="${cls(i, "tl-none")}" title="${O.esc(`${O.fmtWhen(times[i])} · ${h.ms > nowMs ? "not yet" : "no report in your observation log"}`)}"></div>`;
-        const k = h.obs.map((o) => o.types.map((x) => OBS_T[x]).find((x) => x && x !== "none")).find(Boolean) || "none";
-        return fill(i, k === "none" ? "var(--bg)" : TYPE[k][1], `observed (your log): ${h.obs.map((o) => o.types.join(" + ").replace(/_/g, " ")).join("; ")}`, "tl-obs"); }, "Reports saved in the observation log below; never a forecast");
-    const rows = [
-      row("Type · models", (h, i) => (h.model.type === undefined ? miss(i, "models") : fill(i, h.model.type ? TYPE[h.model.type][1] : "var(--raised)", `models: ${tyName(h.model.type)} (${h.model.wet} of ${h.model.n} with data wet)`)), "Most common type when at least half the models with data have precipitation"),
-      row("Type · NWS", (h, i) => (h.nws.type === undefined ? miss(i, "NWS") : fill(i, h.nws.type ? TYPE[h.nws.type][1] : "var(--raised)", `NWS wording: ${tyName(h.nws.type)}`)), "NWS forecast wording; the only source that names sleet"),
-      ...snowRows,
-      row("Ice · NWS", (h, i) => (h.nws.type === undefined ? miss(i, "NWS ice") : h.nws.type === "freezing" || h.nws.type === "sleet"
-        ? fill(i, h.nws.type === "sleet" ? TYPE.sleet[1] : TYPE.freezing[1], `NWS: ${tyName(h.nws.type)}${h.nws.iceIn ? ` · ice about ${h.nws.iceIn.toFixed(3)}"/h (interval total spread evenly)` : ""}`) : fill(i, "var(--raised)", "NWS: no sleet or freezing rain"))),
-      row("Gust · NWS", (h, i) => (h.nws.gustMph == null ? miss(i, "NWS gust") : fill(i, h.nws.gustMph >= 58 ? "var(--action)" : h.nws.gustMph >= 40 ? "var(--prepare)" : h.nws.gustMph >= 25 ? "var(--monitor)" : "var(--raised)", `NWS gust ${Math.round(h.nws.gustMph)} mph`))),
-      row("Vis · NWS", (h, i) => (h.nws.visMi == null ? miss(i, "NWS visibility") : fill(i, h.nws.visMi < 0.25 ? "var(--action)" : h.nws.visMi < 0.5 ? "var(--prepare)" : h.nws.visMi < 1 ? "var(--monitor)" : "var(--raised)", `NWS visibility ${h.nws.visMi < 10 ? h.nws.visMi.toFixed(2) : Math.round(h.nws.visMi)} mi`))),
-      obsRow,
-    ];
-    const head = `<div class="strip-row" style="${tpl}"><div></div>${times.map((x, i) => `<div class="strip-lab day">${O.hourOf(x) === 0 || i === 0 ? O.fmtDay(O.dayOf(x)).slice(0, 3) : ""}</div>`).join("")}</div>` +
-      `<div class="strip-row" style="${tpl}"><div></div>${times.map((x) => `<div class="strip-lab">${O.hourOf(x) % 6 === 0 && O.hourOf(x) ? O.fmtHour(O.hourOf(x)) : ""}</div>`).join("")}</div>`;
+    const snowBg = (v) => (v >= 0.05 ? (used.add("snow"), mix(TYPE.snow[1], 25 + Math.min(1, v) * 75)) : "var(--raised)");
+    const ty = (k) => (k ? (used.add(k), TYPE[k][1]) : "var(--raised)");
+    const lvl = (v, cuts, tag) => { const k = cuts.findIndex((c) => v >= c); if (k < 0) return "var(--raised)"; used.add(tag + k); return ["var(--action)", "var(--prepare)", "var(--monitor)"][k]; };
+    const H = { miss, fill, mix, snowBg, tyName, times, cls, ty, used };
+    /* a lane is drawn unless it has nothing to show all window: no notable hour, and not wholly missing (a wholly missing
+       lane stays, hatched, so missing data is never hidden) */
+    const lane = (name, f, note, has, extra) => ({ html: `<div class="strip-row${extra ? " " + extra : ""}" style="${tpl}"><div class="strip-name"${note ? ` title="${O.esc(note)}"` : ""}>${name}</div>${t.hours.map((h, i) => f(h, i)).join("")}</div>`,
+      keep: !has || t.hours.some((h, i) => has(h, i) === true) || t.hours.every((h, i) => has(h, i) === null) });
+    const gustV = (h) => (h.nws.gustMph == null ? null : h.nws.gustMph), visV = (h) => h.nws.visMi;
+    const snowLanes = ctx.snowRows ? ctx.snowRows.map((r) => ({ ...r, f: (h, i) => r.cell(h, i, H) })) : [{ name: "Snow · models", note: "Median hourly snowfall across the models (as each model reports it)",
+      has: (h) => (h.model.snowIn == null ? null : h.model.snowIn >= 0.05),
+      f: (h, i) => (h.model.snowIn == null ? (h.nws.snowIn != null && h.nws.type === "snow" ? fill(i, snowBg(h.nws.snowIn), `NWS snow about ${h.nws.snowIn.toFixed(2)}"/h (its interval total spread evenly)`, "tl-alt") : miss(i, "snow per hour"))
+        : fill(i, snowBg(h.model.snowIn), `models (median): ${h.model.snowIn.toFixed(2)}" snow`)) }];
+    /* lanes are rendered after the keep test so the legend lists only what is drawn */
+    const specs = [
+      { name: "Type · models", note: "Most common type when at least half the models with data have precipitation", always: true,
+        f: (h, i) => (h.model.type === undefined ? miss(i, "models") : fill(i, ty(h.model.type), `models: ${tyName(h.model.type)} (${h.model.wet} of ${h.model.n} with data wet)`)) },
+      { name: "Type · NWS", note: "NWS forecast wording; the only source that names sleet", always: true,
+        f: (h, i) => (h.nws.type === undefined ? miss(i, "NWS") : fill(i, ty(h.nws.type), `NWS wording: ${tyName(h.nws.type)}`)) },
+      ...snowLanes,
+      { name: "Ice · NWS", has: (h) => (h.nws.type === undefined ? null : h.nws.type === "freezing" || h.nws.type === "sleet"),
+        f: (h, i) => (h.nws.type === undefined ? miss(i, "NWS ice") : h.nws.type === "freezing" || h.nws.type === "sleet" ? fill(i, ty(h.nws.type), `NWS: ${tyName(h.nws.type)}${h.nws.iceIn ? ` · ice about ${h.nws.iceIn.toFixed(3)}"/h (interval total spread evenly)` : ""}`) : fill(i, "var(--raised)", "NWS: no sleet or freezing rain")) },
+      { name: "Gust · NWS", has: (h) => (gustV(h) == null ? null : gustV(h) >= 25),
+        f: (h, i) => (gustV(h) == null ? miss(i, "NWS gust") : fill(i, lvl(gustV(h), [58, 40, 25], "g"), `NWS gust ${Math.round(gustV(h))} mph`)) },
+      { name: "Vis · NWS", has: (h) => (visV(h) == null ? null : visV(h) < 1),
+        f: (h, i) => (visV(h) == null ? miss(i, "NWS visibility") : fill(i, lvl(-visV(h), [-0.25, -0.5, -1 + 1e-9], "v"), `NWS visibility ${visV(h) < 10 ? visV(h).toFixed(2) : Math.round(visV(h))} mi`)) },
+    ].map((x) => ({ x, keep: x.always || lane(x.name, () => "", x.note, x.has).keep }));
+    const rows = specs.filter((y) => y.keep).map((y) => lane(y.x.name, y.x.f, y.x.note).html);
+    const hidden = specs.filter((y) => !y.keep).map((y) => y.x.name);
+    const obsRow = ctx.obsRow ? lane(ctx.obsRow.name, (h, i) => ctx.obsRow.cell(h, i, H), ctx.obsRow.note, null, "tl-obs-row").html
+      : lane("Observed", (h, i) => { if (!h.obs.length) return `<div class="${cls(i, "tl-none")}" title="${O.esc(`${O.fmtWhen(times[i])} · ${h.ms > nowMs ? "not yet" : "no report in your observation log"}`)}"></div>`;
+        const k = h.obs.map((o) => o.types.map((x) => OBS_T[x]).find((x) => x && x !== "none")).find(Boolean) || "none"; used.add(k === "none" ? "obsdry" : "obs"); if (k !== "none" && !used.obsK) used.obsK = k;
+        return fill(i, k === "none" ? "var(--bg)" : TYPE[k][1], `observed (your log): ${h.obs.map((o) => o.types.join(" + ").replace(/_/g, " ")).join("; ")}`, "tl-obs"); }, "Reports saved in the observation log below; never a forecast", null, "tl-obs-row").html;
+    const labs = `<div class="strip-row" style="${tpl}"><div></div>${times.map((x) => `<div class="strip-lab">${O.hourOf(x) % 6 === 0 && O.hourOf(x) ? O.fmtHour(O.hourOf(x)) : ""}</div>`).join("")}</div>`;
+    const head = `<div class="strip-row" style="${tpl}"><div></div>${times.map((x, i) => `<div class="strip-lab day">${O.hourOf(x) === 0 || i === 0 ? O.fmtDay(O.dayOf(x)).slice(0, 3) : ""}</div>`).join("")}</div>${labs}`;
+    /* observations sit in their own block under the forecast grid: a heading, the hour labels again, then the observed
+       lane, on the same columns (the pager leaves the one-child heading row alone) */
+    const obsBlock = `<div class="strip-row tl-obs-head" id="${id}ObsHead"><div class="tl-obs-title">${O.esc(ctx.obsTitle || "What was observed · your log")}</div></div>${labs}${obsRow}`;
     const src = (a) => (a && a.length ? ` <span class="msg">(${a.join(" + ")})</span>` : "");
     const chg = (l) => (l.length ? l.map((x) => `${TYPE[x.from][0]} → ${TYPE[x.to][0]} <span class="mono">${O.esc(loc(x.ms))}</span>`).join(" · ") : '<span class="msg">none</span>');
     const kv = [
@@ -436,24 +457,33 @@
       ["Ends", t.end ? `<span class="mono">${O.esc(loc(t.end.ms))}</span>${src(t.end.src)}` : '<span class="msg">none</span>'],
       ["Heaviest snow", t.peak && t.peak.src === "models" ? `${t.peak.in.toFixed(2)}"/h at <span class="mono">${O.esc(loc(t.peak.ms))}</span>${src([t.peak.src])}` : t.peak ? '<span class="msg">NWS gives 6-hour totals only</span>' : '<span class="msg">none</span>'],
       ["Snow total", t.snowTotal && t.snowTotal.in < 0.05 ? '<span class="msg">none</span>' : t.snowTotal ? `about ${t.snowTotal.in.toFixed(1)}"${src([t.snowTotal.src + (t.snowTotal.hours < t.snowTotal.of ? `, ${t.snowTotal.of - t.snowTotal.hours} of ${t.snowTotal.of} h missing` : "")])}` : '<span class="msg">no data</span>'],
-      ...(ctx.extraKv || []),
       ["Type changes · models", chg(t.modelChanges)], ["Type changes · NWS", A ? chg(t.nwsChanges) : '<span class="msg">NWS unavailable</span>'],
       ["Sleet / freezing rain", t.ice ? `<span class="mono">${O.esc(span(t.ice.s, t.ice.e))}</span>${t.ice.iceIn >= 0.01 ? ` · NWS ice about ${t.ice.iceIn.toFixed(2)}"` : ""}` : '<span class="msg">none</span>'],
       ["Strongest gust", t.gust ? `${Math.round(t.gust.mph)} mph at <span class="mono">${O.esc(loc(t.gust.ms))}</span>${src(["NWS"])}` : '<span class="msg">no data</span>'],
       ["Lowest visibility", t.lowVis ? `${t.lowVis.minMi < 0.25 ? "under 1/4" : t.lowVis.minMi.toFixed(2)} mi, under 1 mi <span class="mono">${O.esc(span(t.lowVis.s, t.lowVis.e))}</span>${src(["NWS"])}` : A && t.hours.some((h) => h.nws.visMi != null) ? '<span class="msg">1 mi or more throughout</span>' : '<span class="msg">no data</span>'],
     ];
+    const sw = (st, label) => `<span><i class="sw tl-key${st}"></i>${label}</span>`;
+    const legend = [
+      ...[["snow", "Snow"], ["sleet", "Sleet"], ["freezing", "Freezing rain"], ["rain", "Rain"], ["mix", "Mix"]].filter(([k]) => used.has(k)).map(([k, l]) => `<span><i class="sw" style="background:${TYPE[k][1]}"></i>${l}</span>`),
+      ...[["g2", "Gust 25+"], ["g1", "Gust 40+"], ["g0", "Gust 58+"], ["v2", "Vis < 1 mi"], ["v1", "Vis < 1/2"], ["v0", "Vis < 1/4"]].filter(([k]) => used.has(k)).map(([k, l]) => `<span><i class="sw" style="background:${["var(--action)", "var(--prepare)", "var(--monitor)"][+k[1]]}"></i>${l}</span>`),
+      ...(used.has("obs") ? [`<span><i class="sw tl-key tl-obs" style="background:${TYPE[used.obsK || "snow"][1]}"></i>Observed</span>`] : []), ...(used.has("obsdry") ? [`<span><i class="sw tl-key tl-obs" style="background:var(--bg)"></i>Observed dry</span>`] : []),
+      ...(used.has("miss") ? [sw(" tl-miss", "No data")] : []), ...(nowI >= 0 ? [sw(" tl-now", "Now")] : []),
+    ];
     card.hidden = false;
     card.innerHTML = `${ctx.head || TL_HEAD}${ctx.top || ""}
-      <p class="tl-impact" id="${ctx.idp || "tl"}Impact"><span class="kicker">Top impact</span> ${O.esc(t.impact.text)}</p>
+      <div class="tl-impact" id="${id}Impact">${ctx.headline || `<span class="kicker">Top impact</span> ${O.esc(t.impact.text)}`}</div>
       ${ctx.badge || ""}
-      <p class="section-sub">${O.esc(ctx.sub || `${ctx.name}, one column an hour from 12 hours ago, times in ${O.tzShort(ctx.tz)}. Filled cells are forecasts, outlined cells are reports from your observation log, and hatched cells have no data. Models and NWS stay in separate rows. The summary covers the hours still to come.`)}</p>
-      <dl class="tl-kv">${kv.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>
-      <div class="tablewrap strip-scroll" id="${ctx.idp || "tl"}Strip"><div class="strip">${head}${rows.join("")}</div></div>
-      <div class="legend tl-legend"><span><i class="sw tl-key" style="background:${TYPE.snow[1]}"></i>Forecast</span><span><i class="sw tl-key tl-obs" style="background:${TYPE.snow[1]}"></i>Observed</span><span><i class="sw tl-key tl-miss"></i>No data</span><span><i class="sw tl-key tl-none"></i>No report yet</span><span><i class="sw tl-key tl-now"></i>Now</span>${["snow", "sleet", "freezing", "rain", "mix"].map((k) => `<span><i class="sw" style="background:${TYPE[k][1]};height:10px"></i>${TYPE[k][0]}</span>`).join("")}<span><i class="sw" style="background:var(--monitor);height:10px"></i>gust 25+ mph / vis under 1 mi</span><span><i class="sw" style="background:var(--prepare);height:10px"></i>40+ / under 1/2</span><span><i class="sw" style="background:var(--action);height:10px"></i>58+ / under 1/4</span></div>
-      <p class="msg">Prototype wording rules for the top impact: freezing rain, then sleet, then heavy snow (${W.TL.heavyRateIn}"/h or ${W.TL.heavyTotalIn}" total), then snow, then gusts of ${W.TL.gustMph}+ mph, then visibility under ${W.TL.lowVisMi} mi. They choose words only; no forecast changes.</p>
-      ${ctx.after || ""}<div id="${ctx.idp || "tl"}Region"></div>`;
+      <div class="tablewrap strip-scroll" id="${id}Strip"><div class="strip">${head}${rows.join("")}${obsBlock}</div></div>
+      <div class="legend tl-legend" id="${id}Legend">${legend.join("")}</div>
+      <details class="tl-details" id="${id}Details"><summary>Details</summary>
+        ${ctx.detailsLead || ""}
+        <p class="msg">${O.esc(ctx.sub || `${ctx.name}: one column an hour from 12 hours ago, times in ${O.tzShort(ctx.tz)}. Forecast rows above (models and NWS kept apart), what was observed below; hatched means no data.`)}${hidden.length ? ` Not shown (nothing all window): ${O.esc(hidden.join(", "))}.` : ""}</p>
+        <dl class="tl-kv">${kv.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>
+        ${ctx.details || ""}
+      </details>
+      <div id="${id}Region"></div>`;
     const first = t.onset ? t.hours.findIndex((h) => h.ms === t.onset.ms) : -1;
-    O.stripPager($(`${ctx.idp || "tl"}Strip`), times, { dense: true, nowIdx: nowI, start: nowI >= 0 ? Math.max(0, nowI - 3) : first < 0 ? null : Math.max(0, first - 1) });
+    O.stripPager($(`${id}Strip`), times, { dense: true, nowIdx: nowI, start: nowI >= 0 ? Math.max(0, nowI - 3) : first < 0 ? null : Math.max(0, first - 1) });
     return t;
   }
   /* local times: the day once, and a span on one day names it once ("THU DEC 24 4a – 1p") */
@@ -470,7 +500,7 @@
     const draw = () => {
       if (!host.isConnected) return;
       const rs = tlRegion.key === key && tlRegion.rows ? tlRegion.rows : near.map((x) => ({ ...x, loading: true }));
-      const item = (name, sub, text, starts, k, self) => `<li class="tl-site${self ? " tl-self" : ""}"><div class="tl-site-h"><div><b>${O.esc(name)}</b> <span class="msg">${O.esc(sub)}</span></div>${k == null ? "" : `<button class="btn ghost sm" type="button" data-tl-open="${k}">OPEN</button>`}</div><p class="tl-site-t">${text}</p>${starts ? `<p class="msg">Starts <span class="mono">${O.esc(starts)}</span></p>` : ""}</li>`;
+      const item = (name, sub, text, starts, k, self) => `<li class="tl-site${self ? " tl-self" : ""}"><div class="tl-site-h"><div><b>${O.esc(name)}</b> <span class="msg">${O.esc(sub)}</span></div>${k == null ? "" : `<button class="btn ghost sm" type="button" data-tl-open="${k}">OPEN</button>`}</div><p class="tl-site-t">${text}</p></li>`;
       host.innerHTML = `<div class="kicker" style="margin-top:12px">Nearby sites · NWS point forecast only</div>
         <ul class="tl-sites">${item(L.name || "This site", "this site · models + NWS", O.esc(self.impact.text), self.onset ? loc(self.onset.ms) : "", null, true)}
         ${rs.map((r, k) => item(r.name, `${Math.round(r.km * 0.621371)} mi away`, r.loading ? '<span class="msg">Loading NWS…</span>' : r.fail ? `<span class="msg unavail">${O.esc(r.fail)}</span>` : O.esc(r.t.impact.text), r.t && r.t.onset ? loc(r.t.onset.ms) : "", k)).join("")}</ul>
@@ -523,6 +553,29 @@
     const obs = obsH ? obsH.map((o, i) => (o ? { ms: ms[i] + 1800e3, types: o.types, source: `METAR ${S.obs.station}`, raw: o.raw } : null)).filter(Boolean) : [];
     return { ms, nws, obs, obsH, models: [{ id: "hrrr", rows: rows("hrrr", "sn") }, { id: "rrfs", rows: rows("rrfs", "s7") }] };
   }
+  /* plain local times for the replay's own lines: "Thu 7a", and "Thu 7a – 1p" / "Thu 7a – Fri 8a" */
+  function rpTimes(tz) {
+    const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], L = (ms) => C.time.toLocal(ms, tz);
+    const hr = (l) => { const h = +l.slice(11, 13); return `${h % 12 || 12}${h < 12 ? "a" : "p"}`; }, wd = (l) => WD[new Date(`${l.slice(0, 10)}T12:00:00Z`).getUTCDay()];
+    return { at: (ms) => { const l = L(ms); return `${wd(l)} ${hr(l)}`; }, span: (a, b) => { const x = L(a), y = L(b); return `${wd(x)} ${hr(x)} – ${x.slice(0, 10) === y.slice(0, 10) ? "" : wd(y) + " "}${hr(y)}`; } };
+  }
+  const rpIn = (x) => (x < 0.1 ? "0" : String(+x.toFixed(1)));
+  /* one line for a site, from the timeline summary and the two models' snow still to come (HRRR ASNOW, RRFS at 7:1).
+     When the models disagree it gives their range, never a middle value (owner decision on #76). */
+  function rpLine(t, snow, T, short) {
+    const lo = Math.min(snow.hrrr, snow.rrfs), hi = Math.max(snow.hrrr, snow.rrfs), split = hi - lo >= 0.5 && hi >= 2 * lo;
+    const range = split ? (short ? `Snow possible · ${rpIn(lo)}–${rpIn(hi)} in` : `Snow possible · models range from ${rpIn(lo)} to ${rpIn(hi)} inches`)
+      : `Snow ${t.onset && t.end ? T.span(t.onset.ms, t.end.ms) + " · " : ""}${rpIn(lo) === rpIn(hi) ? `about ${rpIn(hi)} in` : `${rpIn(lo)}–${rpIn(hi)} in`}`;
+    const before = hi >= 0.1 ? `Snow before it · ${rpIn(lo) === rpIn(hi) ? `about ${rpIn(hi)} in` : `${rpIn(lo)}–${rpIn(hi)} in`}` : null;
+    const k = t.impact.kind;
+    if (k === "ice") return { text: `Freezing rain ${T.span(t.ice.s, t.ice.e)}${t.ice.iceIn >= 0.01 ? ` · ice about ${t.ice.iceIn.toFixed(2)} in` : ""}`, also: before };
+    if (k === "sleet") return { text: `Sleet ${T.span(t.ice.s, t.ice.e)}`, also: before };
+    if (k === "heavy" || k === "snow" || hi >= 0.1) return { text: range, model: true };
+    if (k === "wind") return { text: `Gusts to ${Math.round(t.gust.mph)} mph · ${T.at(t.gust.ms)}` };
+    if (k === "vis") return { text: `Visibility under 1 mi · ${T.span(t.lowVis.s, t.lowVis.e)}` };
+    if (k === "nodata") return { text: "No forecast data for this site" };
+    return { text: "No snow or ice in this window" };
+  }
   async function rpRender() {
     if (!RP_ON) return;
     document.body.classList.add("tl-replay");
@@ -531,49 +584,52 @@
     let F;
     try { F = await rpLoad(st.cs); } catch (e) { if (rp.busy === my) card.innerHTML = `${RP_HEAD}<p class="msg unavail">${O.esc(e.message)}</p>`; return; }
     if (rp.busy !== my) return;
-    const S = F.sites.find((x) => x.key === st.site) || F.sites[0], X = rpSite(F, S), nowMs = Date.parse(F.nowUtc), { loc, span } = tlFmt(F.tz);
-    const fut = (i) => X.ms[i] + 3600e3 > nowMs;
+    const S = F.sites.find((x) => x.key === st.site) || F.sites[0], X = rpSite(F, S), nowMs = Date.parse(F.nowUtc), { loc, span } = tlFmt(F.tz), T = rpTimes(F.tz);
+    const futOf = (ms) => (i) => ms[i] + 3600e3 > nowMs, fut = futOf(X.ms);
+    const sumOf = (site, k, key) => site.models[k].reduce((a, r, i) => a + (r && fut(i) && r[key] != null ? r[key] : 0), 0);
+    const snowOf = (site) => ({ hrrr: sumOf(site, "hrrr", "sn"), rrfs: sumOf(site, "rrfs", "s7"), asnow: sumOf(site, "rrfs", "sn") });
     /* which model carries each stretch of snow still to come (snow = 0.05"/h or more, or the model's own snow type) */
     const snowAt = (k, i) => { const r = S.models[k][i]; return r == null ? null : (r.sn || 0) >= 0.05 || r.ty === "snow"; };
     const segs = []; X.ms.forEach((m, i) => { if (!fut(i)) return; const h = snowAt("hrrr", i), r = snowAt("rrfs", i);
       const who = h && r ? "HRRR and RRFS" : h ? (r === null ? "HRRR only (no RRFS data)" : "HRRR only (RRFS dry)") : r ? (h === null ? "RRFS only (HRRR run has ended)" : "RRFS only (HRRR dry)") : null;
       const last = segs[segs.length - 1]; if (who && last && last.who === who && last.e === m) last.e = m + 3600e3; else if (who) segs.push({ who, s: m, e: m + 3600e3 }); });
     const hEnd = S.models.hrrr.reduce((b, r, i) => (r ? i : b), -1), rEnd = S.models.rrfs.reduce((b, r, i) => (r ? i : b), -1);
-    const sum = (k, key) => S.models[k].reduce((a, r, i) => a + (r && fut(i) && r[key] != null ? r[key] : 0), 0);
     const a2 = W.agreeA2({ ms: X.ms, nowMs, systems: ["hrrr", "rrfs"].map((k) => ({ id: k, rows: S.models[k].map((r) => (r ? { sn: r.sn, t: r.t, ty: r.ty } : null)) })) });
-    /* the spread between the two models, right under the headline, so a midpoint is never read as agreement */
-    const tH = sum("hrrr", "sn"), t7 = sum("rrfs", "s7"), tA = sum("rrfs", "sn"), lo = Math.min(tH, t7), hi = Math.max(tH, t7);
-    const unc = `<p class="tl-unc" id="rpUnc"><b>${hi - lo >= 0.5 && hi >= 2 * lo ? "Models disagree" : "Model range"}:</b> HRRR ${tH.toFixed(1)}" · RRFS ${t7.toFixed(1)}" at 7:1 (baseline) · RRFS ASNOW ${tA.toFixed(1)}". The headline uses their middle value.</p>`;
-    const badge = unc + (a2.status === "both"
-      ? `<div class="tl-a2 on" id="rpA2"><b>HRRR and RRFS show snow</b> <span class="mono">${O.esc(span(a2.both.s, a2.both.e))}</span></div>`
-      : `<div class="tl-a2 off" id="rpA2"><b>${a2.status === "unavailable" ? "Model agreement can't be judged" : "No model agreement badge"}</b> This is not an all-clear: ${a2.status === "either" ? `${a2.either.map((x) => RP_NAMES[x.id]).join(" and ")} alone shows snow.` : a2.status === "unavailable" ? "a model has no data for these hours." : "neither model reaches the rule; light snow can still fall."}</div>`);
-    const a2d = `<details class="tl-details" id="rpA2d"><summary>Agreement details (replay only)</summary><ul>
-      <li><b>Rule (A2):</b> a model shows snow when 3 hours of snow-capable snowfall (33 °F or colder, or its own snow type) add up to 0.2" or more. Both must, within 3 hours of each other, over the hours both have.</li>
-      <li><b>Either model:</b> ${a2.either.length ? a2.either.map((x) => `${RP_NAMES[x.id]} <span class="mono">${O.esc(span(x.s, x.e))}</span>`).join(" · ") : "neither"}</li>
-      <li><b>Unavailable:</b> ${a2.missing.length ? a2.missing.map((x) => `${RP_NAMES[x.id]} ${x.all ? "has no data" : `no data <span class="mono">${O.esc(span(x.s, x.e))}</span> (${x.hours} h)`}`).join(" · ") : "none"}</li>
-      <li><b>Offline test</b> (heads-up#76, 1,156 station-days): when both showed snow it was usually right (FAR 0.05), but it caught under half the snow days (POD 0.46). Absence is not a forecast of no snow. The official NWS forecast stays the default.</li></ul></details>`;
-    const sr = (name, k, key, note) => ({ name, note, cell: (h, i, Hp) => { const r = S.models[k][s0 + i];
-      return r == null ? Hp.miss(i, `${name}`) : r[key] == null ? Hp.miss(i, `${name} (record missing)`) : Hp.fill(i, Hp.snowBg(r[key]), `${name}: ${r[key].toFixed(2)}" snow${r.ty ? ` · type ${Hp.tyName(r.ty)}` : ""} · ${Math.round(r.t)} °F`); } });
-    const s0 = 0;
-    const obsRow = { name: S.obs ? `Observed · ${S.obs.station}` : "Observed", note: "Hourly METAR weather; a missing report is hatched, never dry", cell: (h, i, Hp) => {
+    const badge = a2.status === "both" ? `<p class="tl-a2 on" id="rpA2"><b>HRRR and RRFS show snow</b> · ${O.esc(T.span(a2.both.s, a2.both.e))}</p>`
+      : `<p class="tl-a2 off" id="rpA2">${a2.status === "unavailable" ? "Model agreement can't be judged" : "No model agreement on snow"} · not an all-clear</p>`;
+    const sr = (name, k, key, note) => ({ name, note, has: (h, i) => { const r = S.models[k][i]; return r == null || r[key] == null ? null : r[key] >= 0.05; },
+      cell: (h, i, Hp) => { const r = S.models[k][i];
+        return r == null ? Hp.miss(i, name) : r[key] == null ? Hp.miss(i, `${name} (record missing)`) : Hp.fill(i, Hp.snowBg(r[key]), `${name}: ${r[key].toFixed(2)}" snow${r.ty ? ` · type ${Hp.tyName(r.ty)}` : ""} · ${Math.round(r.t)} °F`); } });
+    const obsRow = { name: "Observed", note: "Hourly METAR weather; a missing report is hatched, never dry", cell: (h, i, Hp) => {
       if (!S.obs) return Hp.miss(i, "observed (no station near this site)");
       if (X.ms[i] >= nowMs) return `<div class="${Hp.cls(i, "tl-none")}" title="${O.esc(`${O.fmtWhen(Hp.times[i])} · not yet`)}"></div>`;
       const o = X.obsH[i]; if (!o) return Hp.miss(i, `observed (no ${S.obs.station} report this hour)`);
-      const k = o.types.map((x) => OBS_T[x]).find((x) => x && x !== "none") || "none";
+      const k = o.types.map((x) => OBS_T[x]).find((x) => x && x !== "none") || "none"; Hp.used.add(k === "none" ? "obsdry" : "obs"); if (k !== "none" && !Hp.used.obsK) Hp.used.obsK = k;
       return Hp.fill(i, k === "none" ? "var(--bg)" : TYPE[k][1], `observed (METAR ${S.obs.station}): ${o.raw === "M" ? "no precipitation reported" : o.raw}`, "tl-obs"); } };
     const sw = (items, cur, attr) => `<div class="tl-switch" role="group">${items.map(([k, label]) => `<button class="btn ghost sm" type="button" ${attr}="${k}" aria-pressed="${k === cur}">${O.esc(label)}</button>`).join("")}</div>`;
-    const top = `<p class="tl-banner ${F.kind}" id="rpBanner"><b>${F.kind === "synthetic" ? "SYNTHETIC REPLAY" : "ARCHIVED REPLAY"}</b> ${O.esc(F.label)} Fixed inputs from the repository; the live page below is unchanged.</p>
+    const top = `<p class="tl-banner ${F.kind}" id="rpBanner">${F.kind === "synthetic" ? "<b>SYNTHETIC</b> · invented values to test the layout, not a forecast" : `<b>REPLAY</b> · ${O.esc(F.short)} · not the live forecast`}</p>
       ${sw(RP_CASES.map((c) => [c[0], c[2]]), st.cs, "data-rp-case")}${sw(F.sites.map((x) => [x.key, x.name]), S.key, "data-rp-site")}`;
-    const after = `<div class="kicker" style="margin-top:12px">Source details</div><ul class="tl-src" id="rpSrc">
+    const sn = snowOf(S);
+    const details = `<p class="tl-dsub"><b>Snow by model</b> (hours still to come): HRRR ${rpIn(sn.hrrr)} in · RRFS ${rpIn(sn.rrfs)} in at 7:1, the production baseline · RRFS ASNOW ${rpIn(sn.asnow)} in</p>
+      <p class="tl-dsub"><b>Sources</b></p><ul class="tl-src" id="rpSrc">
       ${segs.length ? segs.map((x) => `<li><span class="mono">${O.esc(span(x.s, x.e))}</span> snow: ${O.esc(x.who)}</li>`).join("") : "<li>No model snow in the hours still to come.</li>"}
       <li>HRRR: ${O.esc(F.sources.hrrr)}${hEnd >= 0 ? ` · last hour <span class="mono">${O.esc(loc(X.ms[hEnd]))}</span>` : ""}</li><li>RRFS: ${O.esc(F.sources.rrfs)}${rEnd >= 0 ? ` · last hour <span class="mono">${O.esc(loc(X.ms[rEnd]))}</span>` : ""}</li>
-      <li>NWS: ${O.esc(F.sources.nws)}${S.office && S.office !== "synthetic" ? ` (grid ${O.esc(S.office)})` : ""}</li><li>Observed: ${O.esc(F.sources.obs)}</li><li>${O.esc(F.validate)}</li></ul>${a2d}`;
-    const t = tlDraw({ card, idp: "rp", head: RP_HEAD, tz: F.tz, ms: X.ms, s: 0, e: X.ms.length, nowMs, name: S.name, models: X.models, nws: X.nws, obs: X.obs, top, badge, after, obsRow,
-      sub: `${S.name}: one column an hour from 12 hours before the replay's "now", times in ${O.tzShort(F.tz)}. Filled cells are forecasts, outlined cells are observed, hatched cells have no data. Models and NWS stay in separate rows; model type and snow come from the archived HRRR and RRFS runs. The summary covers the hours after "now".`,
-      snowRows: [sr("Snow · HRRR", "hrrr", "sn", "HRRR ASNOW, hourly"), sr("Snow · RRFS 7:1", "rrfs", "s7", "RRFS at the fixed 7:1 ratio: the production baseline"), sr("ASNOW · RRFS", "rrfs", "sn", "RRFS ASNOW, side by side with 7:1 (evaluation only)")] });
-    /* the other replay sites, each with its own top impact from the same fixed inputs */
-    const list = F.sites.map((x) => { const Y = rpSite(F, x); return { x, t: x.key === S.key ? t : W.siteTimeline({ ms: Y.ms, s: 0, e: Y.ms.length, models: Y.models, nws: Y.nws, obs: Y.obs, nowMs, fmt: loc, range: span }) }; });
-    $("rpRegion").innerHTML = `<div class="kicker" style="margin-top:12px">Replay sites · same fixed inputs</div><ul class="tl-sites">${list.map(({ x, t: u }) => `<li class="tl-site${x.key === S.key ? " tl-self" : ""}"><div class="tl-site-h"><div><b>${O.esc(x.name)}</b>${x.key === S.key ? ' <span class="msg">selected</span>' : ""}</div>${x.key === S.key ? "" : `<button class="btn ghost sm" type="button" data-rp-site="${x.key}">SELECT</button>`}</div><p class="tl-site-t">${O.esc(u.impact.text)}</p></li>`).join("")}</ul>`;
+      <li>NWS: ${O.esc(F.sources.nws)}${S.office && S.office !== "synthetic" ? ` (grid ${O.esc(S.office)})` : ""}</li><li>Observed: ${O.esc(F.sources.obs)}</li><li>${O.esc(F.label)} ${O.esc(F.validate)}</li></ul>
+      <p class="tl-dsub"><b>Model agreement</b> (replay only)</p><ul class="tl-src" id="rpA2d">
+      <li>Rule (A2): a model shows snow when 3 hours of snow-capable snowfall (33 °F or colder, or its own snow type) add up to 0.2" or more; both must, within 3 hours of each other, over the hours both have.</li>
+      <li>Either model: ${a2.either.length ? a2.either.map((x) => `${RP_NAMES[x.id]} <span class="mono">${O.esc(span(x.s, x.e))}</span>`).join(" · ") : "neither"}</li>
+      <li>Unavailable: ${a2.missing.length ? a2.missing.map((x) => `${RP_NAMES[x.id]} ${x.all ? "has no data" : `no data <span class="mono">${O.esc(span(x.s, x.e))}</span> (${x.hours} h)`}`).join(" · ") : "none"}</li>
+      <li>Offline test (heads-up#76, 1,156 station-days): when both showed snow it was usually right (FAR 0.05) but it caught under half the snow days (POD 0.46). No badge is not a forecast of no snow; the official NWS forecast stays the default.</li></ul>`;
+    const t = tlDraw({ card, idp: "rp", head: RP_HEAD, tz: F.tz, ms: X.ms, s: 0, e: X.ms.length, nowMs, name: S.name, models: X.models, nws: X.nws, obs: X.obs, top, badge, obsRow,
+      obsTitle: S.obs ? `What was observed · ${S.obs.station}` : "What was observed · no station nearby", details,
+      sub: `${S.name}: one column an hour from 12 hours before the replay's "now", times in ${O.tzShort(F.tz)}. Forecast rows above (models and NWS kept apart), what was observed below; hatched means no data.`,
+      snowRows: [sr("Snow · HRRR", "hrrr", "sn", "HRRR ASNOW, hourly"), sr("Snow · RRFS", "rrfs", "s7", "RRFS at the fixed 7:1 ratio: the production baseline"), sr("ASNOW · RRFS", "rrfs", "sn", "RRFS ASNOW, side by side with 7:1 (evaluation only)")] });
+    /* the headline needs the summary, so it is written after the draw */
+    const line = rpLine(t, sn, T, false);
+    $("rpImpact").innerHTML = `${line.model ? '<span class="tl-tag">Model guidance</span> ' : ""}<b>${O.esc(line.text)}</b>${line.also ? `<span class="tl-also"><span class="tl-tag">Model guidance</span> ${O.esc(line.also)}</span>` : ""}`;
+    /* the other replay sites: one short line each, from the same fixed inputs */
+    const list = F.sites.map((x) => { const Y = rpSite(F, x); const u = x.key === S.key ? t : W.siteTimeline({ ms: Y.ms, s: 0, e: Y.ms.length, models: Y.models, nws: Y.nws, obs: Y.obs, nowMs, fmt: loc, range: span }); return { x, l: rpLine(u, snowOf(x), T, true) }; });
+    $("rpRegion").innerHTML = `<ul class="tl-sites tl-sites-short">${list.map(({ x, l }) => `<li class="tl-site${x.key === S.key ? " tl-self" : ""}"${x.key === S.key ? ' aria-current="true"' : ""}><button class="tl-site-b" type="button" data-rp-site="${x.key}"${x.key === S.key ? " disabled" : ""}><b>${O.esc(x.name)}</b><span class="tl-site-t">${O.esc(l.text)}</span></button></li>`).join("")}</ul>`;
     card.querySelectorAll("[data-rp-case]").forEach((b) => b.addEventListener("click", () => rpGo(b.dataset.rpCase, st.site)));
     card.querySelectorAll("[data-rp-site]").forEach((b) => b.addEventListener("click", () => rpGo(st.cs, b.dataset.rpSite)));
   }

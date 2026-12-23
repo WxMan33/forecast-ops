@@ -18,11 +18,14 @@
       the visibility row is all "no data"; two observed cells (snow, sleet) in the 12 hours before now;
    5. phones (iPhone 13, 320 px iPhone SE) and desktop: no sideways scroll, the strip pages by hours, the key times fit,
       no page errors.
-   6. replay (#replay, fixed inputs from docs/beta/winter-replay only): the archived Dec 24 snapshot at CVG (headline,
-      model spread, no agreement badge and no all-clear, EITHER and unavailable HRRR hours apart, the HRRR-only tail,
-      snow lanes for HRRR, RRFS 7:1 and RRFS ASNOW, every missing hour hatched, METARs outlined), Lawrenceburg (no
-      station: all hatched), then the SYNTHETIC snow-to-ice night (freezing rain across midnight, the agreement badge,
-      snow -> sleet -> freezing rain times, the missing 7 PM report); phones lead with the replay and fit 320 px.
+   6. replay (#replay, fixed inputs from docs/beta/winter-replay only), kept simple: one-line banner, headline (a model
+      range, never a middle value, when the models disagree), one agreement line, the grid without empty lanes, the
+      observed block apart, one legend of the states drawn, everything else behind one closed Details toggle; the
+      archived Dec 24 snapshot at CVG (no badge and not an all-clear, EITHER and unavailable HRRR hours apart, the
+      HRRR-only tail, every missing hour hatched, METARs outlined), Lawrenceburg (no station: all hatched), the
+      SYNTHETIC snow-to-ice night (freezing rain across midnight, the badge, snow -> sleet -> freezing rain, the missing
+      7 PM report); site cards as one short line; on phones the replay leads, headline and grid fit one screen, no
+      clipped labels.
    Usage: node tools/winter-timeline-check.js [screenshot-dir] */
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium, devices } = require('playwright');
@@ -179,6 +182,19 @@ const read = (p) => p.evaluate(() => {
   };
 });
 
+const sepOf = (p, idp) => p.evaluate((idp) => {
+  const sc = document.getElementById(idp + 'Strip'), head = document.getElementById(idp + 'ObsHead');
+  const rows = [...sc.querySelectorAll('.strip-row')].filter((r) => r.querySelector('.strip-name'));
+  const obs = rows[rows.length - 1], fc = rows[rows.length - 2];
+  if (!head || !obs || !fc) return { ok: false, why: 'missing' };
+  const vis = (r) => [...r.querySelectorAll('.strip-cell')].filter((c) => c.getBoundingClientRect().width > 0).map((c) => Math.round(c.getBoundingClientRect().left));
+  const gap = obs.getBoundingClientRect().top - fc.getBoundingClientRect().bottom, a = vis(obs), b = vis(fc);
+  return { ok: true, title: head.textContent.trim(), afterHead: head.compareDocumentPosition(obs) & Node.DOCUMENT_POSITION_FOLLOWING ? true : false, gap: Math.round(gap),
+    aligned: a.length === b.length && a.every((x, i) => Math.abs(x - b[i]) <= 1), tinted: getComputedStyle(obs).backgroundColor !== 'rgba(0, 0, 0, 0)',
+    legend: [...document.querySelectorAll(`#${idp}Legend > span`)].map((x) => x.textContent.trim()),
+    clipped: [...sc.querySelectorAll('.strip-name')].filter((x) => x.getBoundingClientRect().width > 0 && x.scrollWidth > x.clientWidth + 1).map((x) => `${x.textContent} ${x.scrollWidth}/${x.clientWidth}`),
+    together: (() => { const h = document.getElementById(idp + 'Impact').getBoundingClientRect().top, g = fc.getBoundingClientRect().bottom; return Math.round(g - h); })(), vh: innerHeight };
+}, idp);
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -202,7 +218,8 @@ const read = (p) => p.evaluate(() => {
       check(/^33 mph at THU DEC 24 6a/.test(r.kv['Strongest gust']), 'dec24: strongest gust 33 mph, NWS', r.kv['Strongest gust']);
       check(/^0\.40 mi, under 1 mi THU DEC 24 7a – 10a/.test(r.kv['Lowest visibility']), 'dec24: lowest visibility 0.40 mi with its window', r.kv['Lowest visibility']);
       check(/none/.test(r.kv['Type changes · models']) && /none/.test(r.kv['Type changes · NWS']) && /none/.test(r.kv['Sleet / freezing rain']), 'dec24: no type changes and no ice', r.kv);
-      check(JSON.stringify(r.names) === JSON.stringify(['Type · models', 'Type · NWS', 'Snow · models', 'Ice · NWS', 'Gust · NWS', 'Vis · NWS', 'Observed']), 'dec24: seven lanes, models and NWS apart', r.names);
+      check(JSON.stringify(r.names) === JSON.stringify(['Type · models', 'Type · NWS', 'Snow · models', 'Gust · NWS', 'Vis · NWS', 'Observed']), 'dec24: forecast lanes with something to show (no ice all window: that lane is left out), models and NWS apart, then observed', r.names);
+      check(await o.p.evaluate(() => !document.getElementById('tlDetails').open && /Not shown \(nothing all window\): Ice · NWS/.test(document.getElementById('tlDetails').textContent) && !/Prototype wording rules/.test(document.getElementById('tlCard').textContent)), 'dec24: key times and notes sit behind one closed Details toggle, which names the lane left out; no wording-rules paragraph');
       check(r.miss['Type · NWS'] === 0 && r.miss['Gust · NWS'] === 0 && r.miss['Vis · NWS'] === 0 && r.miss['Type · models'] === 0, 'dec24: no "no data" cells where every source has data', r.miss);
       check(r.obs.length === 1 && /^WED 2p · observed \(your log\): none$/.test(r.obs[0].title), 'dec24: the logged report sits outlined in its hour', r.obs);
       check(r.firstHour === 'WED 3a', 'dec24: the rows start 12 hours before now (3 AM Wed)', r.firstHour);
@@ -214,11 +231,13 @@ const read = (p) => p.evaluate(() => {
       check(/^Freezing rain .*NWS ice about 0\.\d\d"/.test(reg['Louisville, KY'] || ''), 'dec24: Louisville leads with freezing rain and its NWS ice', reg['Louisville, KY']);
       check(/NWS points lookup failed|unavailable/i.test(reg['Indianapolis, IN'] || ''), 'dec24: Indianapolis says its NWS forecast is unavailable', reg['Indianapolis, IN']);
       check(!r.hs && r.kvFit, 'desktop: no sideways scroll, key times fit', r.hsWhy);
+      { const q = await sepOf(o.p, 'tl'); check(q.ok && q.title === 'What was observed · your log' && q.afterHead && q.gap >= 20 && q.aligned && q.tinted && q.legend.includes('Now') && q.legend.includes('Gust 25+') && !q.legend.includes('Sleet'),
+        'dec24: observations sit in their own block under the forecast grid (heading, gap, tint), on the same hour columns; one legend of the states drawn', q); }
       if (shots) await o.p.locator('#tlCard').screenshot({ path: path.join(shots, 'timeline-dec24-desktop.png') });
       /* OPEN on Dayton */
       const before = o.state.nws;
       await o.p.evaluate(() => { const li = [...document.querySelectorAll('#tlRegion .tl-site')].find((x) => /Dayton/.test(x.textContent)); li.querySelector('[data-tl-open]').click(); });
-      const moved = await waitFor(o.p, () => /Dayton/.test((document.querySelector('#tlCard .section-sub') || {}).textContent || ''), null, 40000);
+      const moved = await waitFor(o.p, () => /^Dayton/.test(((document.querySelector('#tlDetails .msg') || {}).textContent || '').trim()), null, 40000);
       check(moved && o.state.nws > before, 'dec24: OPEN moves the page to Dayton and the timeline follows', { moved });
       check(!o.state.errors.length, 'dec24: no page errors', o.state.errors.join('; '));
       await o.ctx.close(); }
@@ -243,12 +262,13 @@ const read = (p) => p.evaluate(() => {
       const row = (name) => rows.find((r) => r.querySelector('.strip-name').textContent.trim() === name);
       const cells = (r) => (r ? [...r.querySelectorAll('.strip-cell')] : []);
       return { banner: document.getElementById('rpBanner').textContent.replace(/\s+/g, ' ').trim(), impact: document.getElementById('rpImpact').textContent.replace(/^\s*Top impact\s*/, '').trim(),
-        unc: document.getElementById('rpUnc').textContent.trim(), a2: document.getElementById('rpA2').textContent.replace(/\s+/g, ' ').trim(), a2on: document.getElementById('rpA2').classList.contains('on'),
-        a2d: document.getElementById('rpA2d').textContent.replace(/\s+/g, ' '), src: document.getElementById('rpSrc').innerText, names: rows.map((r) => r.querySelector('.strip-name').textContent.trim()),
+        details: document.getElementById('rpDetails').textContent.replace(/\s+/g, ' '), detailsOpen: document.getElementById('rpDetails').open,
+        a2: document.getElementById('rpA2').textContent.replace(/\s+/g, ' ').trim(), a2on: document.getElementById('rpA2').classList.contains('on'),
+        a2d: document.getElementById('rpA2d').textContent.replace(/\s+/g, ' '), src: [...document.querySelectorAll('#rpSrc li')].map((x) => x.textContent.replace(/\s+/g, ' ').trim()).join('\n'), names: rows.map((r) => r.querySelector('.strip-name').textContent.trim()),
         missOf: (() => { const o = {}; rows.forEach((r) => { const c = cells(r); o[r.querySelector('.strip-name').textContent.trim()] = c.filter((x) => x.classList.contains('tl-miss')).length; }); return o; })(),
         obsCells: cells(rows[rows.length - 1]).map((c) => (c.classList.contains('tl-miss') ? 'miss' : c.classList.contains('tl-obs') ? 'obs' : 'none')),
         obsTitles: cells(rows[rows.length - 1]).map((c) => c.title), total: cells(rows[0]).length,
-        sites: [...document.querySelectorAll('#rpRegion .tl-site')].map((li) => li.querySelector('.tl-site-t').textContent.trim()),
+        sites: [...document.querySelectorAll('#rpRegion .tl-site')].map((li) => li.querySelector('.tl-site-t').textContent.trim()), selfSite: (document.querySelector('#rpRegion .tl-site.tl-self') || {}).textContent || '',
         pressed: [...card.querySelectorAll('.tl-switch [aria-pressed="true"]')].map((b) => b.textContent.trim()),
         top: Math.round(card.getBoundingClientRect().top + scrollY), headBottom: Math.round(document.getElementById('rpA2').getBoundingClientRect().bottom + scrollY), vh: innerHeight,
         hs: document.documentElement.scrollWidth > innerWidth + 1, hsWhy: `${document.documentElement.scrollWidth}/${innerWidth}`, cardFit: card.getBoundingClientRect().right <= innerWidth + 1,
@@ -258,22 +278,25 @@ const read = (p) => p.evaluate(() => {
     const fx = (f) => JSON.parse(fs.readFileSync(path.join(root, 'docs/beta/winter-replay', f), 'utf8'));
     const D24 = fx('dec24-snapshot.json'), SI = fx('snow-ice-synthetic.json');
     { const o = await open(CASES.dec24, base, '#replay', { viewport: { width: 1280, height: 900 } });
-      check(await rpReady(o.p, 'ARCHIVED'), 'replay: #replay opens the archived Dec 24 snapshot, CVG selected');
+      check(await rpReady(o.p, '^REPLAY ·'), 'replay: #replay opens the archived Dec 24 snapshot, CVG selected');
       let r = await rpRead(o.p);
-      check(/^ARCHIVED REPLAY Inputs as of 3 PM ET Wed Dec 23 2026\. Not the live forecast\./.test(r.banner), 'replay dec24: the banner says archived inputs, not the live forecast', r.banner);
+      check(r.banner === 'REPLAY · inputs as of 3 PM ET Wed Dec 23 · not the live forecast', 'replay dec24: a one-line banner: replay, inputs as of when, not the live forecast', r.banner);
       check(JSON.stringify(r.pressed) === JSON.stringify(['Dec 24 snapshot', 'CVG airport']), 'replay dec24: case and site switches show the selection', r.pressed);
-      check(/^Snow THU DEC 24 7a – FRI DEC 25 8a, about 0\.9" \(models\)\.$/.test(r.impact), 'replay dec24: headline from the archived runs', r.impact);
-      check(/^Models disagree: HRRR 1\.8" · RRFS 0\.0" at 7:1 \(baseline\) · RRFS ASNOW 0\.0"\./.test(r.unc), 'replay dec24: the model spread sits under the headline (HRRR 1.8", RRFS 0.0", 7:1 the baseline)', r.unc);
-      check(!r.a2on && /^No model agreement badge This is not an all-clear: HRRR alone shows snow\.$/.test(r.a2), 'replay dec24: no agreement badge, said to be no all-clear, HRRR alone (EITHER)', r.a2);
+      check(r.impact === 'Model guidance Snow possible · models range from 0 to 1.8 inches', 'replay dec24: models disagree, so the headline gives their range (never a middle value), tagged model guidance', r.impact);
+      check(!r.detailsOpen && /Snow by model \(hours still to come\): HRRR 1\.8 in · RRFS 0 in at 7:1, the production baseline · RRFS ASNOW 0 in/.test(r.details), 'replay dec24: each model\'s amount (HRRR, RRFS 7:1 baseline, RRFS ASNOW) sits behind the closed Details toggle', r.details.slice(0, 200));
+      check(!r.a2on && r.a2 === 'No model agreement on snow · not an all-clear', 'replay dec24: no agreement badge, one short line saying it is not an all-clear', r.a2);
       check(/Either model: HRRR/.test(r.a2d) && /Unavailable: HRRR no data FRI DEC 25 8a – 7p \(11 h\)/.test(r.a2d), 'replay dec24: details keep EITHER and the unavailable HRRR hours apart', r.a2d);
       check(/9p – FRI DEC 25 8a snow: HRRR only \(RRFS dry\)/.test(r.src) && /last hour FRI DEC 25 7a/.test(r.src), 'replay dec24: source details keep the HRRR-only overnight tail and where the HRRR run ends', r.src);
-      check(['Snow · HRRR', 'Snow · RRFS 7:1', 'ASNOW · RRFS'].every((x) => r.names.includes(x)), 'replay dec24: snow lanes for HRRR, RRFS 7:1 (baseline) and RRFS ASNOW side by side', r.names);
-      const nullsH = D24.sites[0].models.hrrr.filter((x) => x == null).length, nullsR = D24.sites[0].models.rrfs.filter((x) => x == null).length;
-      check(r.missOf['Snow · HRRR'] === nullsH && r.missOf['Snow · RRFS 7:1'] === nullsR && r.missOf['ASNOW · RRFS'] === nullsR, `replay dec24: every hour a model has no record is hatched, never dry (HRRR ${nullsH}, RRFS ${nullsR})`, r.missOf);
+      check(r.names.includes('Snow · HRRR') && !r.names.includes('Snow · RRFS') && !r.names.includes('ASNOW · RRFS') && !r.names.includes('Ice · NWS') && /Not shown \(nothing all window\): Snow · RRFS, ASNOW · RRFS, Ice · NWS, Vis · NWS/.test(r.details), 'replay dec24: lanes with nothing all window (RRFS 7:1, ASNOW, ice, visibility) are left out and named in Details', { n: r.names });
+      const nullsH = D24.sites[0].models.hrrr.filter((x) => x == null).length;
+      check(r.missOf['Snow · HRRR'] === nullsH, `replay dec24: every hour HRRR has no record is hatched, never dry (${nullsH})`, r.missOf);
       const past = D24.sites[0].obs.hours;
       check(past.every((x, i) => (x ? r.obsCells[i] === 'obs' : r.obsCells[i] === 'miss')) && r.obsCells.slice(past.length).every((x) => x === 'none'), 'replay dec24: each archived CVG METAR hour is outlined, a missing one hatched, later hours "not yet"', r.obsCells.slice(0, 14));
       check(/-RA/.test(r.obsTitles.join('|')), 'replay dec24: observed rain is labelled with its METAR code', r.obsTitles.slice(0, 4));
-      check(r.sites.length === 4 && r.sites.every((x) => x.length > 10), 'replay dec24: the four replay sites each have a top impact', r.sites);
+      check(r.sites.length === 4 && r.sites[0] === 'Snow possible · 0–1.8 in' && r.sites.every((x) => x.length > 10 && !/\(models\)|[A-Z]{3} [A-Z]{3} \d/.test(x)), 'replay dec24: each site card is one short normal-case line (CVG: "Snow possible · 0–1.8 in")', r.sites);
+      check(/^CVG airport/.test(r.selfSite) && !/selected/i.test(r.selfSite), 'replay dec24: the selected site is shown by its highlight, not a word', r.selfSite);
+      { const q = await sepOf(o.p, 'rp'); check(q.ok && q.title === 'What was observed · CVG' && q.afterHead && q.gap >= 20 && q.aligned && q.tinted && JSON.stringify(q.legend) === JSON.stringify(['Snow', 'Rain', 'Gust 25+', 'Observed', 'Observed dry', 'No data', 'Now']),
+        'replay dec24: the CVG METARs sit in their own block under the forecast grid (heading, gap, tint), on the same hour columns; one legend row of the states drawn', q); }
       await o.p.click('[data-rp-site="law"] >> nth=0');
       await waitFor(o.p, () => /site=law/.test(location.hash) && /Lawrenceburg/.test(document.querySelector('#rpCard .tl-switch [aria-pressed="true"]:last-child, #rpCard .section-sub').textContent), null, 10000);
       r = await rpRead(o.p);
@@ -283,9 +306,10 @@ const read = (p) => p.evaluate(() => {
       await o.p.click('[data-rp-case="snowice"]'); await o.p.click('[data-rp-site="cvg"] >> nth=0');
       check(await rpReady(o.p, 'SYNTHETIC'), 'replay: the case switch opens the synthetic snow-to-ice night');
       r = await rpRead(o.p);
-      check(/^SYNTHETIC REPLAY Every value is invented/.test(r.banner), 'replay snow-ice: the banner says SYNTHETIC', r.banner);
-      check(/^Freezing rain MON DEC 28 10p – TUE DEC 29 7a could glaze untreated roads, walks and lines \(NWS ice about 0\.\d\d"\)\.$/.test(r.impact), 'replay snow-ice: freezing rain leads, its window crossing midnight with both days named', r.impact);
-      check(r.a2on && /^HRRR and RRFS show snow MON DEC 28 8p – TUE DEC 29 1a$/.test(r.a2), 'replay snow-ice: the agreement badge shows both models with its window', r.a2);
+      check(r.banner === 'SYNTHETIC · invented values to test the layout, not a forecast', 'replay snow-ice: the one-line banner says SYNTHETIC', r.banner);
+      check(/^Freezing rain Mon 10p – Tue 7a · ice about 0\.\d\d inModel guidance Snow before it · 0\.7–1\.3 in$/.test(r.impact), 'replay snow-ice: freezing rain leads, its window crossing midnight with both days named; the snow before it as a model range', r.impact);
+      check(r.a2on && r.a2 === 'HRRR and RRFS show snow · Mon 8p – Tue 1a', 'replay snow-ice: the agreement badge shows both models with its window', r.a2);
+      check(['Snow · HRRR', 'Snow · RRFS', 'ASNOW · RRFS', 'Ice · NWS'].every((x) => r.names.includes(x)) && r.missOf['Snow · HRRR'] === SI.sites[0].models.hrrr.filter((x) => x == null).length, 'replay snow-ice: snow lanes for HRRR, RRFS (7:1) and RRFS ASNOW side by side, and ice; the hours after the HRRR run are hatched', { n: r.names, m: r.missOf });
       const kv = await o.p.evaluate(() => Object.fromEntries([...document.querySelectorAll('#rpCard .tl-kv > div')].map((d) => [d.querySelector('dt').textContent.trim(), d.querySelector('dd').textContent.replace(/\s+/g, ' ').trim()])));
       check(/SNOW → SLEET MON DEC 28 10p · SLEET → FZRA TUE DEC 29 1a/.test(kv['Type changes · NWS']), 'replay snow-ice: NWS snow → sleet at 10 PM, sleet → freezing rain at 1 AM', kv['Type changes · NWS']);
       const miss7 = SI.sites[0].obs.hours.findIndex((x) => x == null);
@@ -294,11 +318,14 @@ const read = (p) => p.evaluate(() => {
       check(!o.state.errors.length, 'replay desktop: no page errors', o.state.errors.join('; '));
       if (shots) await o.p.locator('#rpCard').screenshot({ path: path.join(shots, 'replay-snowice-desktop.png') });
       await o.ctx.close(); }
-    for (const dev of ['iPhone 13', 'iPhone SE']) for (const [hash, re, nm] of [['#replay', 'ARCHIVED', 'dec24'], ['#replay=snowice&site=cvg', 'SYNTHETIC', 'snowice']]) {
+    for (const dev of ['iPhone 13', 'iPhone SE']) for (const [hash, re, nm] of [['#replay', '^REPLAY ·', 'dec24'], ['#replay=snowice&site=cvg', 'SYNTHETIC', 'snowice']]) {
       const o = await open(CASES.dec24, base, hash, { ...devices[dev] });
       const ok = await rpReady(o.p, re); const r = ok ? await rpRead(o.p) : {};
       check(ok && !r.hs && r.cardFit, `${dev} replay ${nm}: no sideways scroll, the card fits`, r.hsWhy);
       check(ok && r.top < 400 && r.headBottom - r.top < 2 * r.vh, `${dev} replay ${nm}: the replay leads the page, headline, spread and badge near the top`, { top: r.top, headBottom: r.headBottom, vh: r.vh });
+      { const q = ok ? await sepOf(o.p, 'rp') : {}; check(q.ok && q.afterHead && q.gap >= 20 && q.aligned, `${dev} replay ${nm}: the observed block stays separate and lines up with the forecast hours`, q);
+        check(q.ok && q.together < q.vh, `${dev} replay ${nm}: headline and forecast grid fit on one screen (${q.together} px of ${q.vh})`, q);
+        check(q.ok && !q.clipped.length, `${dev} replay ${nm}: no lane label is clipped`, q.clipped); }
       check(!o.state.errors.length, `${dev} replay ${nm}: no page errors`, o.state.errors.join('; '));
       if (shots) await o.p.locator('#rpCard').screenshot({ path: path.join(shots, `replay-${nm}-${dev.replace(/\s+/g, '').toLowerCase()}.png`) });
       await o.ctx.close();

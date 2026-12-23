@@ -1505,7 +1505,7 @@
     A2: { winH: 3, inches: 0.2, capF: 33, nearH: 3 },
     agreeA2({ ms, systems, nowMs = null }) {
       const P = winter.A2, H = 3600e3, idx = ms.map((m, i) => i).filter((i) => nowMs == null || ms[i] + H > nowMs);
-      const val = (r) => (r == null || r.sn == null ? null : r.t <= P.capF || r.ty === "snow" ? r.sn : 0);
+      const val = (r) => (r == null || r.sn == null ? null : (r.t != null && r.t <= P.capF) || r.ty === "snow" ? r.sn : 0);
       /* a flagged hour ends a run of up to 3 hours (fewer at the start of the window) adding up to the threshold, as in the evaluation */
       const flags = (rows, ok) => idx.filter((i) => { if (!ok(i)) return false;
         const w = idx.filter((j) => j <= i && j > i - P.winH && ok(j)).map((j) => val(rows[j]));
