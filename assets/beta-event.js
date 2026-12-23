@@ -255,7 +255,7 @@
     const D = daylight(); $("daylight").innerHTML = window.EventDaylight ? window.EventDaylight.rowHtml(D) : ""; document.body.dataset.daylight = D ? (D.note ? "note" : "times") : "";
     /* the site overview keeps the day's sunrise and sunset too, including one outside the hours the hourly view shows */
     { const sun = $("evSun"), t0 = D && window.EventDaylight.lineText ? window.EventDaylight.lineText(D) : "", t = D && D.zones.length === 1 ? t0.replace(new RegExp(` ${D.zone}$`), "") : t0; // one zone: already named in "Venue time"
-      if (sun) { sun.textContent = t ? ` · ${t}` : ""; sun.hidden = !t; } }
+      if (sun) { sun.textContent = ""; sun.hidden = true; void t; } } // Brad 8009494317: sunrise/sunset once, in the Daylight strip
     $("secTimeline").hidden = false;
     /* each part daylight affects: starts before sunrise, has a sunrise or sunset inside it, or runs after dark */
     dayTags = window.EventDaylight && window.EventDaylight.phaseTags ? window.EventDaylight.phaseTags(D, phases) : [];
@@ -395,7 +395,7 @@
       const L = P.lightning, lw = L.state === "limited" ? `${L.word} · limited guidance` : L.word;
       const lim = !past && PL && PL.sum && PL.sum.chips[p.label], chip = lim ? `<div class="ev-limchip" data-limchip>Your limits: ${esc(lim.join(", "))}</div>` : "";
       return `<div class="bx-phase ${past ? "past" : ""}" data-phase="${esc(p.key)}"><div>${partHead(p, i, tz)}<div class="ps">${status}</div></div><div class="tp">${temp}</div>
-        <div class="mt">${chip}<span data-row="rain">Peak hourly rain chance: <span class="nw"><b data-peak>${esc(P.peakPop ? (U.pctNone(P.peakPop.v) ? "No rain expected" : U.pct(P.peakPop.v)) : "No data")}</b>${P.peakPop && !U.pctNone(P.peakPop.v) ? ` <span class="bx-note">${esc(BUI.hourWindow(P.peakPop.at, tz))}</span>` : ""}</span></span><span data-row="light">Lightning potential: <b data-light>${esc(lw)}</b></span><span data-row="gust">Gusts to <b>${esc(P.gust ? mph(P.gust.v) : "No data")}</b></span></div></div>`;
+        <div class="mt">${chip}<span data-row="rain">Rain <span class="nw"><b data-peak>${esc(P.peakPop ? (U.pctNone(P.peakPop.v) ? "No rain expected" : U.pct(P.peakPop.v)) : "No data")}</b>${P.peakPop && !U.pctNone(P.peakPop.v) ? ` <span class="bx-note">${esc(BUI.hourWindow(P.peakPop.at, tz))}</span>` : ""}</span></span><span data-row="light">Lightning: <b data-light>${esc(lw)}</b></span><span data-row="gust">Gusts to <b>${esc(P.gust ? mph(P.gust.v) : "No data")}</b></span></div></div>`;
     }).join("");
     {
       $("nwsEv").innerHTML = thunderNote(nwsTh, lightAll, tz); }
@@ -475,7 +475,7 @@
       : `<dd class="ev-c">${live.length ? "Unavailable" : "Not in range yet"}<span class="bx-note">${live.length ? "No hourly rain chance came back for these hours (not zero). Try <span aria-hidden='true'>↻</span> later." : ""}</span></dd>`;
     const lnote = gapAll && lightAll.limited && lightAll.base === "Low" ? "Low is not zero; some hours have no data." : lightAll.note; // shorter when the lead already names the missing hours
     const lightDd = light && light === primary && light.word ? `<dd${tierCls(light)}>${esc(lightAll.word)} potential${impact(light)}</dd>`
-      : `<dd${tierCls(light)}>${esc(lightAll.word)}<span class="bx-note">${light ? `${esc(when(light))}. ` : ""}${esc(lnote)}</span></dd>`;
+      : `<dd${tierCls(light)}>${esc(lightAll.word)}<span class="bx-note">${[light ? esc(when(light)) : "", esc(lnote.trim())].filter(Boolean).join(". ")}</span></dd>`;
     /* third: another hazard the engine ranks above wind (heat, snow, cold), else gusts against the venue's own limit */
     const other = A.items.find((x) => !["rain", "lightning", "wind"].includes(x.key) && (!wind || x.level > wind.level));
     let third;
@@ -536,7 +536,7 @@
     if (!withL.length) return { word: live.length ? "Unavailable" : "Not available yet", note: "No lightning guidance reaches these hours. Use lightning detection and NWS forecasts.", state: "missing" };
     const w = withL.reduce((a, p) => (RANK[p.lightning.word] > RANK[a] ? p.lightning.word : a), "Low"), limited = withL.length < live.length || withL.some((p) => p.lightning.state === "limited");
     return { word: limited ? `${w} · limited guidance` : w, base: w, limited, state: limited ? "limited" : "ok",
-      note: `${w === "Low" ? "Low is not zero. " : ""}${limited ? "Some hours have no lightning guidance." : "Forecast potential, not detected lightning."}` };
+      note: `${w === "Low" ? "Low is not zero. " : ""}${limited ? "Some hours have no lightning guidance." : ""}` };
   }
   /* NWS thunderstorm wording during the event, and one line when it differs from the model signal */
   function thunderNote(nwsTh, L, tz) {
@@ -605,8 +605,8 @@
     const grid = G.render($("evGrid"), { marks: sun.map((m) => ({ ms: m.col, kind: m.kind, at: (m.ms - m.from) / H, text: `${m.kind === "rise" ? "☀↑ Sunrise" : "☀↓ Sunset"} ${m.label.replace(/^Sun(rise|set) /, "")}` })), axis: V.axis, rows: V.rows, selected: sel0, now, label: "Event hour by hour", caption: C.event.hasSlots(ev) ? "Event weather hour by hour, across your time slots" : "Event weather hour by hour, setup through teardown",
       onSelect: (ms) => { if (bus) bus.set(ms, "grid"); } });
     /* the key, shown plainly under the charts and the table: no separate "how to read" disclosure */
-    $("evGridLegend").innerHTML = `<p class="bx-note">Swipe or use Earlier and Later for more hours; tap an hour to select it in every chart and the table.</p>${G.legend(V.legend)}<p class="bx-note">${esc(V.note)}</p><p class="bx-note">Follow NWS warnings and your venue's lightning policy for live decisions.</p><p class="bx-note ev-shareto"><button type="button" class="bx-link" data-open-share="table">Share a link or export this table as a TV image (PNG)</button></p>`;
-    $("hourlyDaylight").innerHTML = window.EventDaylight && window.EventDaylight.marksHtml ? window.EventDaylight.marksHtml(sun) : "";
+    $("evGridLegend").innerHTML = `${G.legend(V.legend)}<p class="bx-note ev-shareto"><button type="button" class="bx-link" data-open-share="table">Share a link or export this table as a TV image (PNG)</button></p>`;
+    $("hourlyDaylight").innerHTML = "";
     chartController = window.EventHourlyCharts.render($("evCharts"), { view: V, selected: sel0, tz: ev.tz, gustLimit: ev.gust || 25, nwsTypes, nwsThunder, sun, onSelect: ms => { if (bus) bus.set(ms, "variable-charts"); } });
     /* the dashboard under the callouts: the same view, the same selected hour */
     if (dashController) dashController.destroy();
@@ -688,7 +688,7 @@
       <details><summary>NWS forecast wording</summary><p>${words.length ? esc(words.slice(0, 6).join(" → ")) : "NWS hourly wording unavailable."}</p></details>
       ${lastView ? `<details id="ensDetail"><summary>Rain across ensemble members (a different measure)</summary><p class="bx-note">The share of ensemble model runs with at least 0.01″ of rain at some point during each part of the event. It is not the hourly rain chance shown above, and it usually differs from it.</p><table class="bx-age"><tbody>${lastView.PS.map((P) => `<tr><td>${esc(P.label)}</td><td class="n">${P.ensemble != null ? esc(U.pct(P.ensemble * 100)) + " of members" : "not available"}</td></tr>`).join("")}</tbody></table></details>` : ""}
       <details><summary>Why the numbers can differ</summary><p class="bx-note">Rain chance is the blended hourly chance of rain at the venue's exact location; each part of the event shows its highest single hour, which is not the chance of rain sometime during that part. The rating in the headline (watch, plan for it, likely disruptive) weighs all the guidance for each part, including the ensemble share and how much rain falls, so a part can be rated “plan for it” with a modest hourly chance, or the reverse. The NWS forecast is issued separately and is shown alongside, not mixed in.</p></details>
-      <details><summary>How this briefing is built</summary><p class="bx-note">Values are the Forecast Ops model blend (${esc(lastRes.recipe)}${lastRes.market.tuned ? "" : ", unverified for this market"}) at the venue's coordinates, the same calculation as Model Blend. Lightning potential uses the Thunder page's tiers: Low (its LOW tier, not zero), Moderate (MARGINAL or ELEVATED), High (HIGH); hours without thunder guidance read Unavailable. It describes forecast potential, not detected lightning. Ratings use display thresholds: gusts ${thr.gust}/35/45 mph; rain 20/50/70% of ensemble members or 0.02/0.1/0.25″; snow 0.05/0.3/1″; heat 90/95°; feels-like 32/20°. They are not calibrated probabilities. Timing compares when each model source first shows the hazard.</p></details>
+      <details><summary>How this briefing is built</summary><p class="bx-note">Values are the Forecast Ops model blend (${esc(lastRes.recipe)}${lastRes.market.tuned ? "" : ", unverified for this market"}) at the venue's coordinates, the same calculation as Model Blend. Lightning potential uses the Thunder page's tiers: Low (its LOW tier, not zero), Moderate (MARGINAL or ELEVATED), High (HIGH); hours without thunder guidance read Unavailable. It describes forecast potential, not detected lightning. NWS thunder percentages are rounded to the nearest 5%; a multi-hour NWS value repeats across its interval.${lastView && lastView.V && lastView.V.note ? ` Hour by hour: ${esc(lastView.V.note)} Tap an hour to select it in every chart and the table.` : ""} Ratings use display thresholds: gusts ${thr.gust}/35/45 mph; rain 20/50/70% of ensemble members or 0.02/0.1/0.25″; snow 0.05/0.3/1″; heat 90/95°; feels-like 32/20°. They are not calibrated probabilities. Timing compares when each model source first shows the hazard.</p></details>
       <details><summary>Sources and how recent they are</summary><table class="bx-age"><tbody>${ages.map((a) => `<tr><td>${esc(a.name)}</td><td class="n ${a.late ? "bx-late" : ""}">${a.unknown ? "run time unknown" : esc(fmt.age(a.ageH)) + " old" + (a.late ? " · late" : "")}</td></tr>`).join("")}</tbody></table></details>
       <p style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><a class="bx-btn" href="meteorologist-beta.html?${mq}">Meteorologist view of this venue</a><button class="bx-btn" type="button" id="printBtn">Print / PDF</button></p>`;
     $("printBtn").addEventListener("click", () => { printView(lastRes); window.print(); });

@@ -71,7 +71,7 @@ let base;
         return { card: card && card.dataset.variable, glyph: [...g.querySelectorAll('text')].map((x) => x.textContent).join(' '), label: g.dataset.label, title: (g.querySelector('title') || {}).textContent, hit, w: tb.width, lines }; }));
       check(ch.length >= 3 && ch.every((m) => m.glyph === '☀↓ 5:17' && m.lines === 0 && /☀↓ Sunset 5:17 PM/.test(m.label) && m.title === m.label && !m.hit && m.w < 70), `${dev}: each chart marks sunset with a small "☀↓ 5:17" under the hour labels and no line (${ch.length} charts; full label on hover: "${ch[0] && ch[0].label}"); none overlaps an hour label`);
       const line = await p.evaluate(() => ((document.querySelector('#hourlyDaylight [data-sun-marks]') || {}).textContent || '').replace(/\s+/g, ' ').trim());
-      check(/Sunset 5:17 PM/.test(line), `${dev}: the line over the charts names it: "${line}"`);
+      check(line === '', `${dev}: no extra sun line over the charts ("${line}"); each chart marks it (Brad 8009494317)`);
       const card = p.locator('#evCharts [data-variable=pop]'); await card.scrollIntoViewIfNeeded(); await card.screenshot({ path: path.join(out, `tv-chart-${dev}.png`) });
       /* 4. the Share menu: event, table and charts links, and the image (charts or table) */
       await p.evaluate(() => scrollTo(0, 0)); await p.click('#shareMenu > summary'); await p.waitForTimeout(200);

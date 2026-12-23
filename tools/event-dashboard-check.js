@@ -48,7 +48,15 @@ const firstScreen = (p) => p.evaluate(() => { const vh = innerHeight, dd = [...d
       /* the rain number and the planning impact are separate lines; the concern's hours and parts are in the lead line */
       const leadWhen = await p.locator('[data-lead=when]').innerText();
       check(/^Up to 60% in the likeliest hour/.test(row(f, 'Rain chance')) && /Plan for it\. Cover gear and protect power\./.test(row(f, 'Rain chance')) && !/Plan for it · up to/.test(row(f, 'Rain chance')) && /setup through teardown/.test(leadWhen), `${L} rain chance and planning impact on separate lines; the lead says rain affects setup through teardown (${row(f, 'Rain chance')} | ${leadWhen.replace(/\s+/g, ' ')})`);
-      check(/^(Moderate|High)/.test(row(f, 'Lightning potential')) && /(Mainly|During) setup/.test(row(f, 'Lightning potential')) && /not detected/.test(row(f, 'Lightning potential')), `${L} lightning potential is mainly a setup concern, labelled as forecast potential`);
+      check(/^(Moderate|High)/.test(row(f, 'Lightning potential')) && /(Mainly|During) setup/.test(row(f, 'Lightning potential')) && !/not detected/.test(row(f, 'Lightning potential')), `${L} lightning potential is mainly a setup concern; the forecast-potential caveat is said once, on the Lightning chart (Brad 8009494317)`);
+      /* Brad 8009494317: each caveat once on the visible page (closed "More details" not counted): the lightning caveat by the
+         Lightning chart, one footer safety line naming NWS warnings and the venue lightning policy */
+      const once = await p.evaluate(() => { const vis = (e) => e.getClientRects().length && !e.closest('details:not([open])') && !e.closest('.sr-only'); // screen-reader text is not visible copy
+        const txt = [...document.querySelectorAll('body *')].filter((e) => vis(e) && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())).map((e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(''));
+        const all = txt.join(' \n ');
+        return { det: (all.match(/not detected lightning/g) || []).length, onChart: !!document.querySelector('#evCharts [data-variable=thunder], #evCharts .evc-card:last-child') && /not detected lightning/.test((document.querySelector('#evCharts') || {}).innerText || ''),
+          safety: (all.match(/Follow NWS warnings and your venue's lightning policy/g) || []).length, footer: /Follow NWS warnings and your venue's lightning policy/.test(document.getElementById('foot').innerText) }; });
+      check(once.det === 1 && once.onChart && once.safety === 1 && once.footer, `${L} "not detected lightning" once, on the Lightning chart; one safety line, in the footer (${JSON.stringify(once)})`);
       check(/Reach your 25 mph limit/.test(row(f, 'Gusts')) && /(Mainly|During) setup/.test(row(f, 'Gusts')), `${L} gusts reach the 25 mph venue limit, mainly during setup`);
       const keysText = await p.locator('#keys').innerText();
       check(/Rain chance/.test(keysText) && /Lightning potential\s*(Low|Moderate|High|Unavailable|Not available yet)/.test(keysText) && /Next check/.test(keysText), `${L} callout labels read in sentence case as rendered (the live preview check matches this text)`);
