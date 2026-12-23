@@ -31,7 +31,9 @@
     if (st.day == null || !res.days.some((d) => d.date === st.day)) st.day = (res.top[0] || res.days[0]).date;
   }
   const chip = (s, label) => `<span class="wo-chip" data-s="${s}"><span aria-hidden="true">${ICON[s]}</span> ${esc(label || W.LABEL[s])}</span>`;
-  const conf = (c) => `<span class="wo-conf" data-c="${c}">${c === "higher" ? "Higher" : c === "medium" ? "Medium" : "Lower"} confidence</span>`;
+  const conf = (c) => (c === "higher" ? "Higher" : c === "medium" ? "Medium" : "Lower") + " confidence";
+  /* each site's number, the same on its map pin and in the list (the list order of the sample sites) */
+  const siteNo = (id) => C.SITES.findIndex((s) => s.id === id) + 1;
 
   function render() {
     compute();
@@ -47,7 +49,7 @@
       <header class="wo-head">
         <h2 class="wo-h">Work outlook <span class="wo-span">· next 7 days</span></h2>
         <label class="wo-case"><span>Sample case</span><select class="input inline" data-wo-case>${opts}</select></label>
-        <p class="wo-sample">SAMPLE guidance (synthetic) for the pilot demo, not a forecast. Tri-State sites, ${esc(c.days[0].date.slice(0, 7) === c.days[6].date.slice(0, 7) ? new Date(c.start + "T12:00Z").toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }) : "sample week")}.</p>
+        <p class="wo-sample">SAMPLE · not a forecast</p>
       </header>
       <div class="wo-sum" data-wo-summary>
         <p class="wo-big">${esc(headline)}</p>
@@ -55,24 +57,24 @@
         <p class="wo-call" data-wo-site><span class="wo-k">Start with</span> ${fc.site ? esc(fc.site.name) + " <span class=\"wo-dim\">(" + esc(fc.site.note) + ")</span>" : "all sites <span class=\"wo-dim\">(the same at every site)</span>"}</p>
         <p class="wo-call" data-wo-why><span class="wo-k">Why</span> ${esc(fc.why)}</p>` : `<p class="wo-sub">${esc(sub)}</p>`}
         ${res.gaps.length ? `<p class="wo-call" data-wo-gaps><span class="wo-k">Rain gaps</span> ${esc(res.gaps.map((g) => g.text).join("; "))}</p>` : ""}
-        ${res.windows.length && fc && !res.gaps.length ? `<p class="wo-sub">Work windows: ${esc(res.windows.join(", "))}</p>` : ""}
       </div>
       <ol class="wo-days" aria-label="Days: pick one to see each site">
         ${res.days.map((d) => `<li><button type="button" class="wo-day" data-wo-day="${d.date}" data-s="${d.status}" aria-pressed="${d.date === st.day}">
           <span class="wo-dn">${esc(d.name)}</span>${chip(d.status)}${d.summary && d.summary !== W.LABEL[d.status] ? `<span class="wo-ds">${esc(d.summary)}</span>` : ""}</button></li>`).join("")}
       </ol>
       <section class="wo-detail" aria-live="polite" data-wo-detail>
-        <h3 class="wo-h3">${esc(day.long)} <span class="wo-dim">· ${conf(day.confidence)}</span></h3>
-        ${day.timing ? `<p class="wo-timing">Timing: ${esc(day.timing)}</p>` : ""}
-        <p class="wo-guid">${esc(guidanceLine(day.guidance))}</p>
-        <ul class="wo-sites">${day.sites.map((p) => `<li data-site="${p.site.id}" data-s="${p.status}">${chip(p.status)}<span class="wo-sn">${esc(p.site.name)}</span><span class="wo-tag">${esc(p.site.note)}</span><span class="wo-why">${esc(p.reason)}</span></li>`).join("")}</ul>
+        <h3 class="wo-h3">${esc(day.long)}</h3>
+        <ul class="wo-sites">${day.sites.map((p) => `<li data-site="${p.site.id}" data-s="${p.status}"><span class="wo-n" aria-hidden="true">${siteNo(p.site.id)}</span>${chip(p.status)}<span class="wo-sn">${esc(p.site.name)} <span class="wo-tag">${esc(p.site.note)}</span></span>${p.status === "staff" || p.status === "watch" || p.status === "unknown" ? `<span class="wo-why">${esc(p.reason)}</span>` : ""}</li>`).join("")}</ul>
       </section>
-      ${res.trend ? `<section class="wo-trend" data-wo-trend><h3 class="wo-h3">${res.trend.days} <span class="wo-dim">· planning trend, low confidence</span></h3><p>${esc(res.trend.text)}</p><p class="wo-note">Broad and conditional: no day-by-day calls past day 7.</p></section>` : ""}
-      <details class="wo-about"><summary>How this works</summary>
-        <ul>${res.notes.map((n) => `<li>${esc(n)}</li>`).join("")}
-          <li>Forecast amounts and site impact are shown separately: the forecast is the same for every site; your site tags decide where a small amount matters.</li>
+      <details class="wo-about"><summary>Details</summary>
+        <ul>
+          <li data-wo-daynote>${esc(day.long)}: ${esc(conf(day.confidence))}${day.timing ? `; timing ${esc(day.timing)}` : ""}. ${esc(guidanceLine(day.guidance))}.</li>
+          ${res.windows.length ? `<li>Work windows: ${esc(res.windows.join(", "))}.</li>` : ""}
+          ${res.trend ? `<li data-wo-trend>${esc(res.trend.days)} (planning trend, low confidence): ${esc(res.trend.text)}</li>` : ""}
+          ${res.notes.map((n) => `<li>${esc(n)}</li>`).join("")}
           <li>Your triggers: plow at ${C.WINTER_CREW.plowIn} in${c.season === "warm" ? `; rain stops work at ${(c.crew || C.WINTER_CREW).rainStopIn} in; mow after ${(c.crew || C.WINTER_CREW).mowDryHours} h dry` : ""}. Official NWS warnings stay on the map as their own layer.</li>
-          <li>No treatment recommendations and no billing totals: this is a planning aid.</li></ul>
+          <li>Synthetic sample guidance for the pilot demo (Tri-State sites, ${esc(new Date(c.start + "T12:00Z").toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }))}). No treatment advice or billing.</li>
+        </ul>
       </details>`;
     drawSites();
   }
@@ -82,24 +84,41 @@
     if (g.rainIn) parts.push("Rain " + g.rainIn + " in");
     if (g.popPct != null) parts.push(g.popPct + "% chance of precipitation");
     if (g.minF != null) parts.push("Low " + g.minF + "°F, high " + g.maxF + "°F (air)");
-    return "Area guidance: " + parts.join(" · ");
+    return "Area guidance: " + parts.join(", ");
   }
 
   function drawSites() {
     const t = window.__threats, map = t && t.map;
     if (!map || !mapReady) return;
     const day = res.days.find((d) => d.date === st.day);
-    const fc = { type: "FeatureCollection", features: day.sites.map((p) => ({ type: "Feature", properties: { id: p.site.id, name: p.site.name, s: p.status, c: COLOR[p.status], icon: ICON[p.status], r: p.status === "staff" ? 9 : 7 }, geometry: { type: "Point", coordinates: [p.site.lon, p.site.lat] } })) };
+    const fc = { type: "FeatureCollection", features: day.sites.map((p) => ({ type: "Feature", properties: { id: p.site.id, name: p.site.name, s: p.status, n: siteNo(p.site.id) }, geometry: { type: "Point", coordinates: [p.site.lon, p.site.lat] } })) };
     const src = map.getSource("wo-sites");
     if (src) { src.setData(fc); return; }
     map.addSource("wo-sites", { type: "geojson", data: fc });
-    map.addLayer({ id: "wo-sites-c", type: "circle", source: "wo-sites", paint: { "circle-radius": ["get", "r"], "circle-color": ["get", "c"], "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
-    map.addLayer({ id: "wo-sites-l", type: "symbol", source: "wo-sites", layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Bold"], "text-size": 12, "text-offset": [0, 1.3], "text-anchor": "top", "text-allow-overlap": false },
-      paint: { "text-color": "#1f2933", "text-halo-color": "#fff", "text-halo-width": 1.6 } });
+    pinImages(map);
+    /* pins: a numbered circle per site, matching the list. A symbol layer, so it takes part in label placement: basemap
+       labels under a pin are dropped instead of drawn through it. Names sit beside the pins on wider screens only; on a
+       phone the numbers and the list carry them (heads-up#76 8009518035). */
+    map.addLayer({ id: "wo-sites-c", type: "symbol", source: "wo-sites", layout: { "icon-image": ["concat", "wo-pin-", ["get", "s"]], "icon-size": ["case", ["==", ["get", "s"], "staff"], 1.15, 1],
+      "icon-allow-overlap": true, "text-allow-overlap": true, "text-field": ["to-string", ["get", "n"]], "text-font": ["Noto Sans Bold"], "text-size": 11.5, "symbol-sort-key": ["-", 0, ["get", "n"]] } /* site 1 drawn on top where pins touch */,
+      paint: { "text-color": "#ffffff" } });
+    map.addLayer({ id: "wo-sites-l", type: "symbol", source: "wo-sites", layout: { visibility: phoneMq.matches ? "none" : "visible", "text-field": ["get", "name"], "text-font": ["Noto Sans Bold"], "text-size": 12,
+      "text-variable-anchor": ["left", "right", "top", "bottom"], "text-radial-offset": 1.1, "text-justify": "auto", "text-allow-overlap": false, "text-padding": 4 },
+      paint: { "text-color": light() ? "#1f2933" : "#e7ecf3", "text-halo-color": light() ? "#ffffff" : "#12161d", "text-halo-width": 1.6 } });
+    if (phoneMq.addEventListener) phoneMq.addEventListener("change", () => map.getLayer("wo-sites-l") && map.setLayoutProperty("wo-sites-l", "visibility", phoneMq.matches ? "none" : "visible"));
     frame();
     // the live map may re-frame itself once its feeds land, and the phone sheet changes height: keep the sites in view
     const w = window.__threats; if (w.liveReady && w.liveReady.then) w.liveReady.then(() => { if (st.tab === "work") frame(); }, () => {});
     new MutationObserver(() => { if (st.tab === "work") setTimeout(frame, 50); }).observe(panel, { attributes: true, attributeFilter: ["data-sheet"] });
+  }
+  const light = () => document.documentElement.getAttribute("data-theme") === "light";
+  /* one flat circle per status, white ring, drawn once (the number is the layer's text) */
+  function pinImages(map) {
+    const r = devicePixelRatio || 1, d = Math.round(18 * r);
+    Object.entries(COLOR).forEach(([k, col]) => { if (map.hasImage("wo-pin-" + k)) return;
+      const cv = document.createElement("canvas"); cv.width = cv.height = d; const x = cv.getContext("2d");
+      x.beginPath(); x.arc(d / 2, d / 2, d / 2 - 1.5 * r, 0, 2 * Math.PI); x.fillStyle = col; x.fill(); x.lineWidth = 2 * r; x.strokeStyle = "#ffffff"; x.stroke();
+      map.addImage("wo-pin-" + k, x.getImageData(0, 0, d, d), { pixelRatio: r }); });
   }
   function frame() {
     const map = window.__threats.map, xs = C.SITES.map((s) => s.lon), ys = C.SITES.map((s) => s.lat);

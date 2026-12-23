@@ -54,6 +54,17 @@ async function one(b, key, dev) {
   ok(u.hscroll <= 0, `${tag}: sideways scroll ${u.hscroll}`);
   ok(u.feats.length === C.SITES.length, `${tag}: ${u.feats.length} site dots`);
   ok(!u.emoji.length, `${tag}: no emoji in the Work outlook (${u.emoji.join(" ")})`);
+  /* map pins carry the site's list number; names beside the pins on wider screens only (phone: numbers + list) */
+  const pins = await p.evaluate(() => { const m = window.__threats.map, f = (m.getSource("wo-sites")._data || {}).features || [];
+    return { n: f.map((x) => x.properties.n), names: m.getLayoutProperty("wo-sites-l", "visibility"), pinType: m.getLayer("wo-sites-c").type,
+      list: [...document.querySelectorAll(".wo-sites li")].map((li) => +li.querySelector(".wo-n").textContent) }; });
+  ok(pins.pinType === "symbol" && JSON.stringify(pins.n) === JSON.stringify(pins.list), `${tag}: pin numbers match the list (${pins.n} / ${pins.list})`);
+  ok(pins.names === (dev === "phone" ? "none" : "visible"), `${tag}: site names on the map ${dev === "phone" ? "hidden on a phone" : "shown"} (${pins.names})`);
+  /* simple first screen (heads-up#76 8009494317): no confidence, timing, guidance or trend outside the one closed Details */
+  const extra = await p.evaluate(() => { const w = document.getElementById("txWork"), d = w.querySelector("details.wo-about");
+    const out = [...w.querySelectorAll("*")].filter((e) => !e.closest("details.wo-about") && e.children.length === 0).map((e) => e.textContent).join(" ");
+    return { details: w.querySelectorAll("details").length, open: d ? d.open : null, leak: /confidence|Area guidance|planning trend|Work windows/i.test(out) }; });
+  ok(extra.details === 1 && extra.open === false && !extra.leak, `${tag}: one closed Details holds the extras (${JSON.stringify(extra)})`);
   /* the first screen: which day needs attention, which site comes first, and why, readable without scrolling */
   const fc = exp.firstCall;
   if (fc) {
@@ -97,7 +108,7 @@ async function one(b, key, dev) {
 }
 
 (async () => {
-  const b = await chromium.launch();
+  const b = await chromium.launch(process.env.HTTPS_PROXY ? { proxy: { server: process.env.HTTPS_PROXY, bypass: "127.0.0.1,localhost" } } : {});
   try { for (const key of Object.keys(C.CASES)) for (const dev of ["desktop", "phone"]) { console.log(`${key} ${dev}`); await one(b, key, dev); } }
   finally { await b.close(); }
   console.log(`${pass}/${pass + fail} work outlook checks passed`); process.exit(fail ? 1 : 0);
