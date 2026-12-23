@@ -221,6 +221,14 @@ const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth > 
         check(r.lines.length && r.lines.every((l) => !l.some((x) => /^\d{1,2}$/.test(x))), 'blend at 320 px: a date never splits between month and day', JSON.stringify(r.lines.map((l) => l.slice(0, 2))));
         await shot(o.p, '#daily', 'dec23-daily-320');
       }
+      /* CI's Ubuntu draws the page in DejaVu Sans, much wider than a dev box's sans-serif (Severe's view switch fit
+         here with 0 px to spare and ran 19 px past in CI): draw it in DejaVu Sans everywhere and look again */
+      await o.p.addStyleTag({ content: 'body, body * { font-family: "DejaVu Sans", "Verdana", sans-serif !important; }' }); await o.p.waitForTimeout(500);
+      const wide = await o.p.evaluate(() => { const W = document.documentElement.clientWidth;
+        const spill = [...document.querySelectorAll('#daily td.day .oh-badge, #daily td.day .impact-toggle')].filter((b) => b.getClientRects().length).map((b) => { const td = b.closest('td').getBoundingClientRect(), r = b.getBoundingClientRect();
+          return { t: b.textContent.trim().slice(0, 40), over: b.scrollWidth - b.clientWidth, past: Math.round(r.right - td.right) }; }).filter((x) => x.over > 1 || x.past > 1);
+        return { spill, doc: document.documentElement.scrollWidth - W, past: [...document.querySelectorAll('body *')].filter((e) => { if (!e.getClientRects().length || e.getBoundingClientRect().right <= W + 1) return false; for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) if (/(auto|scroll|hidden|clip)/.test(getComputedStyle(a).overflowX) && a.getBoundingClientRect().right <= W + 1) return false; return true; }).map((e) => e.tagName + '.' + (e.className.baseVal ?? e.className).split(' ')[0] + ' ' + Math.round(e.getBoundingClientRect().right)).slice(0, 6) }; });
+      check(wide.doc <= 0 && !wide.past.length && !wide.spill.length, `${name} at 320 px in DejaVu Sans: still nothing past the screen edge, every flag and pill inside its box`, JSON.stringify(wide));
       check(!o.errors.length, `${name} at 320 px: no page errors`, o.errors.join('; '));
       await o.ctx.close();
     }

@@ -417,7 +417,7 @@ table.daily tr.detrow td { white-space: normal; text-align: left; background: va
   table.daily th, table.daily td { padding: 6px 3px; }
   table.daily td.day { white-space: normal; }
   table.daily .impact-flags, table.daily .oh-badges { min-width: max(100%, 72px); }
-  table.daily .oh-badge { font-size: 9.5px; padding: 1px 3px; } /* "Thunderstorm" must fit the pill (ws4) */
+  table.daily .oh-badge { font-size: 9.5px; padding: 1px 3px; overflow-wrap: anywhere; } /* "Thunderstorm" must fit the pill (ws4); a wide fallback font may break the word, never spill it */
   table.daily td.num .msg { font-size: 9.5px !important; } /* the spread line sets 10.5px inline; ranges stay on one line */
 }
 @media (max-width: 340px) { .card:has(> .dailywrap) { padding-left: 8px; padding-right: 8px; } }
