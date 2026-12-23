@@ -87,4 +87,44 @@ check("single-day events are not multi-day; days of an event with no times are e
   const one = { id: "x", name: "One", loc, tz, times: { start: `${day}T17:00`, end: `${day}T22:00` }, slots: [{ id: "a", name: "Reception", start: `${day}T17:00`, end: `${day}T22:00` }] };
   assert.equal(DY.isMultiDay(C, one), false); assert.deepEqual(DY.days(C, { id: "y", name: "None", loc, tz, times: {} }), []);
 });
+check("part types: suggested from obvious names only; kept through storage and the share link; older links open untagged", () => {
+  assert.equal(E.suggestPhase("Load-in"), "setup"); assert.equal(E.suggestPhase("Vendor setup"), "setup"); assert.equal(E.suggestPhase("Teardown"), "teardown");
+  assert.equal(E.suggestPhase("Load-out"), "teardown"); assert.equal(E.suggestPhase("Gates"), "public"); assert.equal(E.suggestPhase("Outdoor ceremony"), "public");
+  assert.equal(E.suggestPhase("Event"), null); assert.equal(E.suggestPhase("Rehearsal"), null); assert.equal(E.suggestPhase("Slot 3"), null);
+  assert.equal(E.suggestPhase("Show setup"), null, "a name that fits two types gets none");
+  assert.equal(E.cleanSlot({ id: "a", name: "X", start: `${day}T08:00`, end: `${day}T09:00`, phase: "setup" }, 0).phase, "setup");
+  assert.equal(E.cleanSlot({ id: "a", name: "X", start: `${day}T08:00`, end: `${day}T09:00`, phase: "none" }, 0).phase, "none");
+  assert.equal("phase" in E.cleanSlot({ id: "a", name: "X", start: `${day}T08:00`, end: `${day}T09:00`, phase: "backstage" }, 0), false);
+  assert.equal(E.phaseOf({ phase: "none" }), null); assert.equal(E.phaseOf({}), null); assert.equal(E.phaseOf({ phase: "teardown" }), "teardown");
+  const ev = { id: "p", name: "Tagged", loc, tz, times: { start: `${day}T08:00`, end: "2026-12-06T14:00" }, slots: [
+    { id: "s1", name: "Build", start: `${day}T08:00`, end: `${day}T12:00`, phase: "setup" }, { id: "s2", name: "Rehearsal", start: `${day}T13:00`, end: `${day}T14:00`, phase: "none" },
+    { id: "s3", name: "Show", start: `${day}T19:00`, end: "2026-12-06T01:00", main: true, phase: "public" }, { id: "s4", name: "Strike", start: "2026-12-06T08:00", end: "2026-12-06T14:00", phase: "teardown" }] };
+  const back = S.eventFromParam(S.eventToParam(ev), C);
+  assert.deepEqual(back.slots.map((x) => x.phase), ["setup", "none", "public", "teardown"]);
+  const old = JSON.parse(S.eventToParam(ev)); old.s = old.s.map((r) => r.slice(0, 3)); // a link made before part types
+  assert.deepEqual(S.eventFromParam(JSON.stringify(old), C).slots.map((x) => "phase" in x), [false, false, false, false]);
+});
+check("day types: an overnight public slot stays on its day and the next-day teardown is a teardown day; untagged or mixed days get none", () => {
+  const d0 = day, d1 = "2026-12-06", d2 = "2026-12-07";
+  const ev = { id: "o", name: "Overnight", loc, tz, times: { start: `${d0}T08:00`, end: `${d2}T12:00` }, slots: [
+    { id: "s1", name: "Load-in", start: `${d0}T08:00`, end: `${d0}T16:00`, phase: "setup" },
+    { id: "s2", name: "Show", start: `${d1}T18:00`, end: `${d2}T01:00`, main: true, phase: "public" },
+    { id: "s3", name: "Teardown", start: `${d2}T08:00`, end: `${d2}T12:00`, phase: "teardown" }] };
+  const L = DY.days(C, ev);
+  assert.deepEqual(L.map((d) => d.date), [d0, d1, d2]);
+  assert.deepEqual(L.map((d) => DY.dayType(d)), ["setup", "public", "teardown"]);
+  assert.equal(DY.dayEvent(C, ev, d1).slots[0].end, `${d2}T01:00`, "the overnight show stays whole on its own day");
+  assert.equal(DY.dayEvent(C, ev, d2).slots[0].phase, "teardown");
+  const untagged = { ...ev, slots: ev.slots.map(({ phase, ...x }) => x) };
+  assert.deepEqual(DY.days(C, untagged).map((d) => DY.dayType(d)), [null, null, null]);
+  const early = { ...ev, slots: [ev.slots[1], { ...ev.slots[2], start: `${d2}T05:00`, end: `${d2}T07:00` }] }; // teardown 4 h after the show: same day
+  assert.deepEqual(DY.days(C, early).map((d) => DY.dayType(d)), ["public"]);
+  assert.equal(DY.dayType({ pieces: [{ phase: "setup" }, { phase: "teardown" }] }), null);
+});
+check("festival sample: Load-in day is a setup day, the two show days public, Monday a teardown day", () => {
+  const f = S.festivalSample(C, Date.parse("2026-12-21T15:00Z"), tz);
+  assert.deepEqual(f.slots.map((x) => x.phase), ["setup", "public", "public", "public", "public", "teardown"]);
+  assert.deepEqual(DY.days(C, f).map((d) => DY.dayType(d)), ["setup", "public", "public", "teardown"]);
+  assert.deepEqual(S.eventFromParam(S.eventToParam(f), C).slots.map((x) => x.phase), f.slots.map((x) => x.phase));
+});
 console.log(`${n} checks passed`);

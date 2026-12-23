@@ -312,8 +312,8 @@
     const day = add(today, ahead), v = venue || WEDDING_VENUE, at = (hm) => `${day}T${hm}`;
     return { id: "sample", sample: true, sampleKind: "wedding", picked: true, name: "Garden wedding (sample)", loc: { name: v.name, lat: +v.lat, lon: +v.lon }, tz,
       kind: "wedding", gust: 25, limits: { ...WEDDING_LIMITS }, times: { start: at("13:00"), end: at("22:00") },
-      slots: [{ id: "s1", name: "Vendor setup", start: at("13:00"), end: at("15:00") }, { id: "s2", name: "Outdoor ceremony", start: at("16:00"), end: at("16:30"), main: true },
-        { id: "s3", name: "Reception", start: at("17:00"), end: at("22:00") }] };
+      slots: [{ id: "s1", name: "Vendor setup", start: at("13:00"), end: at("15:00"), phase: "setup" }, { id: "s2", name: "Outdoor ceremony", start: at("16:00"), end: at("16:30"), main: true, phase: "public" },
+        { id: "s3", name: "Reception", start: at("17:00"), end: at("22:00"), phase: "public" }] };
   }
 
   /* festival sample (?sample=festival): a two-day festival at a public park, built from existing slots only. Load-in the
@@ -328,10 +328,10 @@
     const d1 = add(today, toSat >= 2 && toSat <= 4 ? toSat : 3), d0 = add(d1, -1), d2 = add(d1, 1), d3 = add(d1, 2), v = venue || FESTIVAL_VENUE;
     return { id: "sample", sample: true, sampleKind: "festival", picked: true, name: "Riverside Music Festival (sample)", loc: { name: v.name, lat: +v.lat, lon: +v.lon }, tz,
       kind: "festival", gust: 25, limits: { ...FESTIVAL_LIMITS }, times: { start: `${d0}T08:00`, end: `${d3}T14:00` },
-      slots: [{ id: "s1", name: "Load-in", start: `${d0}T08:00`, end: `${d0}T18:00` },
-        { id: "s2", name: "Gates", start: `${d1}T11:00`, end: `${d1}T12:00` }, { id: "s3", name: "Show", start: `${d1}T12:00`, end: `${d2}T01:00`, main: true },
-        { id: "s4", name: "Gates", start: `${d2}T11:00`, end: `${d2}T12:00` }, { id: "s5", name: "Show", start: `${d2}T12:00`, end: `${d2}T22:00` },
-        { id: "s6", name: "Teardown", start: `${d3}T08:00`, end: `${d3}T14:00` }] };
+      slots: [{ id: "s1", name: "Load-in", start: `${d0}T08:00`, end: `${d0}T18:00`, phase: "setup" },
+        { id: "s2", name: "Gates", start: `${d1}T11:00`, end: `${d1}T12:00`, phase: "public" }, { id: "s3", name: "Show", start: `${d1}T12:00`, end: `${d2}T01:00`, main: true, phase: "public" },
+        { id: "s4", name: "Gates", start: `${d2}T11:00`, end: `${d2}T12:00`, phase: "public" }, { id: "s5", name: "Show", start: `${d2}T12:00`, end: `${d2}T22:00`, phase: "public" },
+        { id: "s6", name: "Teardown", start: `${d3}T08:00`, end: `${d3}T14:00`, phase: "teardown" }] };
   }
   const SAMPLES = { wedding: { make: weddingSample, venue: WEDDING_VENUE }, festival: { make: festivalSample, venue: FESTIVAL_VENUE } };
 
@@ -353,11 +353,13 @@
      event type, other limits and decide-by time (k, l, d), and (when a
      time happens twice on a fall-back night) which occurrence is meant, so the link keeps the exact times. Nothing else
      from the workspace travels. Links made before "f" existed still open (first occurrence, as before). */
+  const PHASE_CODE = { setup: "s", public: "p", teardown: "t", none: "n" }, PHASE_FROM = { s: "setup", p: "public", t: "teardown", n: "none" };
   function eventToParam(ev) {
     const f = Object.fromEntries(Object.entries(ev.fold || {}).filter(([k, x]) => ev.times && ev.times[k] && (x === 0 || x === 1)));
     /* planner-defined slots travel as s: [[name, start, end, flags?], …] (flags: 1 = main slot; fold as {s:1,e:1});
        t keeps the outer start and end, so a page from before slots opens the link as one window over the same hours */
     const sl = ev.slots && ev.slots.length ? ev.slots.map((x) => { const fl = {}; if (x.main === true) fl.m = 1; if (x.fold && x.fold.start === 1) fl.s = 1; if (x.fold && x.fold.end === 1) fl.e = 1;
+      if (PHASE_CODE[x.phase]) fl.p = PHASE_CODE[x.phase]; // the part's planner-set type: s setup, p public, t teardown, n "Not set"
       return Object.keys(fl).length ? [x.name, x.start, x.end, fl] : [x.name, x.start, x.end]; }) : null;
     return JSON.stringify({ n: ev.name, v: ev.loc, z: ev.tz, t: ev.times, ...(ev.gustStd === true ? {} : { g: ev.gust || 25 }), ...(Object.keys(f).length ? { f } : {}), ...(sl ? { s: sl } : {}),
       ...(ev.kind ? { k: ev.kind } : {}), ...(ev.limits && Object.keys(ev.limits).length ? { l: ev.limits } : {}), ...(ev.decide ? { d: ev.decide } : {}) });
@@ -369,7 +371,7 @@
       if (Array.isArray(x.s) && x.s.length) {
         ev.slots = x.s.slice(0, 24).map((r, i) => { const fl = (Array.isArray(r) && r[3] && typeof r[3] === "object") ? r[3] : {}, fold = {};
           if (fl.s === 1) fold.start = 1; if (fl.e === 1) fold.end = 1;
-          return { id: `s${i + 1}`, name: String((Array.isArray(r) && r[0]) || "Event").slice(0, 40), start: Array.isArray(r) ? r[1] : null, end: Array.isArray(r) ? r[2] : null, ...(fl.m === 1 ? { main: true } : {}), ...(Object.keys(fold).length ? { fold } : {}) }; });
+          return { id: `s${i + 1}`, name: String((Array.isArray(r) && r[0]) || "Event").slice(0, 40), start: Array.isArray(r) ? r[1] : null, end: Array.isArray(r) ? r[2] : null, ...(fl.m === 1 ? { main: true } : {}), ...(Object.keys(fold).length ? { fold } : {}), ...(PHASE_FROM[fl.p] ? { phase: PHASE_FROM[fl.p] } : {}) }; });
         if (!C.event.validate(ev).length) ev.times = C.event.outerTimes(ev.slots, ev.tz);
       }
       /* the planner's event type, own limits and decide-by time travel too (EventPlanner); anything malformed is dropped */

@@ -210,8 +210,10 @@
     /* one compact row (about 40 px) so the decision, callouts and next check, and any warning, stay on a phone's first
        screen: day, a one- or two-word status coloured by tier; the full line is the chip's tooltip and accessible name */
     const chip = (d) => { const x = stat(d), on = !all && d.date === ev.day.date, nm = d.label.replace(/^(\w+), \w+ (\d+)$/, "$1 $2"), slots = x && x.state === "concern" && x.slots && x.slots.length && d.pieces.length > 1 ? ` · ${x.slots.join(", ")}` : "";
-      const full = `${d.label}, ${span(d.startMs, d.endMs)}: ${x ? x.text + slots : "loading"}`;
-      return `<button type="button" class="ev-day${on ? " is-on" : ""}" data-day="${esc(d.date)}" aria-pressed="${on}" title="${esc(full)}" aria-label="${esc(full)}"${x && x.tier ? ` data-tier="${esc(x.tier)}" style="--tier:var(--${esc(x.tier)})"` : ""} data-state="${esc(x ? x.state : "loading")}"${x && x.cover ? ` data-cover="${esc(x.cover)}"` : ""}><b>${esc(nm)}</b><span class="ev-day-s">${esc(x ? x.short : "…")}</span></button>`; };
+      /* a setup or teardown day says so on its button, from the planner's own part tags (public days and untagged days as before) */
+      const ty = DY.dayType ? DY.dayType(d) : null, kind = ty === "setup" || ty === "teardown" ? E.PHASE_LABEL[ty] : "";
+      const full = `${d.label}${kind ? ` (${kind.toLowerCase()} day)` : ""}, ${span(d.startMs, d.endMs)}: ${x ? x.text + slots : "loading"}`;
+      return `<button type="button" class="ev-day${on ? " is-on" : ""}" data-day="${esc(d.date)}" aria-pressed="${on}" title="${esc(full)}" aria-label="${esc(full)}"${x && x.tier ? ` data-tier="${esc(x.tier)}" style="--tier:var(--${esc(x.tier)})"` : ""} data-state="${esc(x ? x.state : "loading")}"${x && x.cover ? ` data-cover="${esc(x.cover)}"` : ""}${kind ? ` data-kind="${esc(ty)}"` : ""}><b>${esc(nm)}${kind ? ` <i class="ev-day-k">${esc(kind)}</i>` : ""}</b><span class="ev-day-s">${esc(x ? x.short : "…")}</span></button>`; };
     host.innerHTML = `<div class="ev-days-row" role="group" aria-label="${esc(all ? `All ${dayList.length} days` : `Day ${ev.day.index + 1} of ${ev.day.count}`)}: choose a day">${dayList.map(chip).join("")}` +
       `<button type="button" class="ev-day ev-day-all${all ? " is-on" : ""}" data-day="all" aria-pressed="${all}" title="The whole event in one briefing" aria-label="All ${dayList.length} days: the whole event in one briefing"><b>All</b><span class="ev-day-s">${esc(dayList[0].label.split(",")[0])}–${esc(dayList[dayList.length - 1].label.split(",")[0])}</span></button></div>`;
     { const row = host.querySelector(".ev-days-row"), on = host.querySelector(".ev-day.is-on"); // keep the selected day in view in the sideways-scrolling row
@@ -266,7 +268,10 @@
   /* a part's time range, each end kept whole so a time never wraps away from its AM/PM; the text is fmt.span's, unchanged */
   const spanHtml = (a, b, tz) => esc(fmt.span(a, b, tz)).split(" – ").map((x) => `<span class="nw">${x}</span>`).join(" – ");
   /* the part's name: the first child of .nm, so checks and the printout keep reading the label the same way */
-  const partHead = (p, i, tz) => `<div class="nm"><span class="lb">${esc(p.label)}</span> <span class="tm">${spanHtml(p.startMs, p.endMs, tz)}</span>${dayTag(i)}</div>`;
+  /* the part's planner-set type (Setup, Public, Teardown), drawn after its name from data-type (CSS), so the name's own
+     text, which checks and the printout read, is unchanged; nothing for an untagged part */
+  const partKind = (p) => { const sl = (ev.slots || []).find((x) => x.id === p.id), t = E.phaseOf(sl); return t ? ` data-phase-type="${t}" data-type="${E.PHASE_LABEL[t]}"` : ""; };
+  const partHead = (p, i, tz) => `<div class="nm"><span class="lb"${partKind(p)}>${esc(p.label)}</span> <span class="tm">${spanHtml(p.startMs, p.endMs, tz)}</span>${dayTag(i)}</div>`;
   const dayTag = (i) => { const T = dayTags[i]; return T && T.length ? ` <em class="ev-dl-tag" data-daylight-tag="${esc(T.map((t) => t.kind).join(" "))}">${esc(T.map((t) => t.text).join(" · ")).replace(/\b(\d{1,2}(?::\d\d)? [AP]M)\b/g, '<span class="nw">$1</span>')}</em>` : ""; };
   /* the rain-timing state the briefing uses for slots shorter than an hour, so the support panel says the same thing */
   function rainLimitedOf(b) {
