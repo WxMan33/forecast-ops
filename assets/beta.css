@@ -322,6 +322,12 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .ev-slot .bx-check { min-height: 44px; }
 .ev-slot .bx-check input { width: 22px !important; height: 22px; }
 .ev-slot-f { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.ev-slot-ph { display: inline-flex; align-items: center; gap: 6px; }
+.ev-slot-ph select { min-height: 44px; }
+/* a part's planner-set type after its name, and a setup or teardown day on its day button: small, muted, one line */
+.event-planner .bx-phase .lb[data-type]::after { content: attr(data-type); display: inline-block; margin-left: 6px; padding: 0 6px; border: 1px solid var(--line); border-radius: 999px;
+  font-size: 11px; font-weight: 600; line-height: 1.5; letter-spacing: .02em; color: var(--muted); vertical-align: 1px; white-space: nowrap; }
+.event-planner .ev-day .ev-day-k { font-style: normal; font-weight: 600; font-size: 11px; color: var(--muted); }
 .ev-slot-add { justify-self: start; }
 @media (max-width: 400px) { .ev-slot-t { grid-template-columns: 1fr 1fr; } .ev-slot-t label:first-child { grid-column: 1 / -1; } }
 
