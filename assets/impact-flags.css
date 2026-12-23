@@ -3,7 +3,7 @@
 .impact-flags{margin-top:3px;max-width:100%;min-width:0;white-space:nowrap}
 .impact-toggle{display:inline-flex;align-items:center;gap:5px;max-width:100%;min-height:26px;box-sizing:border-box;margin:0 0 0 -5px;padding:2px 5px;border:1px solid transparent;border-radius:5px;background:none;color:var(--muted);font:600 11px/1.3 var(--font-body);cursor:pointer;text-align:left;white-space:nowrap}
 .impact-line{display:inline-block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.impact-item{white-space:nowrap}.impact-item+.impact-item::before{content:" \00B7  ";white-space:pre;color:var(--muted)}
+.impact-item{white-space:nowrap}.impact-nw{white-space:nowrap}.impact-item+.impact-item::before{content:" \00B7  ";white-space:pre;color:var(--muted)}
 .impact-extra,.impact-more-narrow{display:none}.impact-more{flex:none;font-weight:700;color:var(--muted)}
 .impact-chevron{flex:none;font-size:9px;color:var(--muted)}.impact-chevron::after{content:"\25B8"}.impact-toggle[aria-expanded=true] .impact-chevron::after{content:"\25BE"}
 .impact-item.impact-fog,.impact-item.impact-wind{color:var(--text)}.impact-frost,.impact-freeze{color:var(--cold)}
