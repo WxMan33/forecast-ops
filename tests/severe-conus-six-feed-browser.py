@@ -311,9 +311,12 @@ with sync_playwright() as p:
     s = pick(page, 2, "wind")
     box = lambda: page.evaluate("({box:!document.getElementById('scReportsWrap').hidden,note:document.getElementById('scReportNote').textContent,count:document.getElementById('scReportCount').textContent})")
     r = box(); assert r["box"] and r["note"] == "Reports unavailable for this replay.", r
+    # a count left from an earlier view must not survive behind the hidden box (screen readers, ws4 on #209)
+    page.evaluate("document.getElementById('scReportCount').textContent='(12)';document.getElementById('scReports').disabled=false")
     s = pick(page, 1, "tornado")
     assert s["pstate"] == "unavailable", s
     r = box(); assert not r["box"] and r["note"] == "" and r["count"] == "", r
+    assert page.evaluate("document.getElementById('scReports').disabled"), "hidden storm-report checkbox stays enabled"
     s = pick(page, 2, "wind")
     r = box(); assert r["box"] and r["note"] == "Reports unavailable for this replay.", r
     page.close()
