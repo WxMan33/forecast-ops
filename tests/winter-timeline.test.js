@@ -106,4 +106,33 @@ test("an NWS-only heavy snow line quotes the total, never a rate or time made by
   A.equal(X.impact.kind, "heavy"); A.equal(X.peak.src, "NWS");
   A.equal(X.impact.text, 'Heavy snow: about 5.0" 06:00 – 12:00 (NWS).');
 });
+/* ---- A2 model agreement (replay preview) ---- */
+const sys = (id, f, n2 = N) => ({ id, rows: Array.from({ length: n2 }, (_, i) => f(i)) });
+const sn = (v, t = 30, ty = "snow") => ({ sn: v, t, ty });
+test("A2: both systems with 3 h of 0.2 in or more, flagged hours within 3 h, give BOTH and its window", () => {
+  const r = W.agreeA2({ ms, systems: [sys("hrrr", (i) => sn(i >= 6 && i <= 8 ? 0.1 : 0)), sys("rrfs", (i) => sn(i >= 8 && i <= 10 ? 0.08 : 0))] });
+  A.equal(r.status, "both"); A.equal(fmt(r.both.s), "07:00"); A.equal(fmt(r.both.e), "11:00"); A.equal(r.either.length, 2);
+});
+test("A2: one system alone is EITHER, never BOTH, and never an all-clear", () => {
+  const r = W.agreeA2({ ms, systems: [sys("hrrr", (i) => sn(i >= 6 && i <= 8 ? 0.1 : 0)), sys("rrfs", () => sn(0))] });
+  A.equal(r.status, "either"); A.equal(r.both, null); A.deepEqual(r.either.map((x) => x.id), ["hrrr"]);
+});
+test("A2: snow above 33 F without a snow type does not count; 0.19 in over 3 h does not flag", () => {
+  A.equal(W.agreeA2({ ms, systems: [sys("hrrr", (i) => sn(i < 3 ? 0.2 : 0, 35, "rain")), sys("rrfs", () => sn(0))] }).status, "none");
+  A.equal(W.agreeA2({ ms, systems: [sys("hrrr", (i) => sn(i < 3 ? 0.19 / 3 : 0)), sys("rrfs", (i) => sn(i < 3 ? 0.1 : 0))] }).status, "either");
+});
+test("A2: flags far apart (more than 3 h) are not agreement", () => {
+  const r = W.agreeA2({ ms, systems: [sys("hrrr", (i) => sn(i >= 2 && i <= 4 ? 0.1 : 0)), sys("rrfs", (i) => sn(i >= 12 && i <= 14 ? 0.1 : 0))] });
+  A.equal(r.status, "either"); A.equal(r.both, null);
+});
+test("A2: missing hours are reported apart; BOTH is judged only where both have data; no data at all is unavailable", () => {
+  const r = W.agreeA2({ ms, systems: [sys("hrrr", (i) => (i >= 12 ? null : sn(0))), sys("rrfs", (i) => sn(i >= 14 && i <= 16 ? 0.1 : 0))] });
+  A.equal(r.status, "either"); A.equal(r.missing.length, 1); A.equal(r.missing[0].id, "hrrr"); A.equal(fmt(r.missing[0].s), "12:00"); A.equal(r.missing[0].all, false);
+  const u = W.agreeA2({ ms, systems: [sys("hrrr", () => null), sys("rrfs", (i) => sn(i < 3 ? 0.1 : 0))] });
+  A.equal(u.status, "unavailable"); A.equal(u.missing[0].all, true); A.deepEqual(u.either.map((x) => x.id), ["rrfs"]);
+});
+test("A2: hours before now are left out", () => {
+  const r = W.agreeA2({ ms, nowMs: T0 + 10 * H, systems: [sys("hrrr", (i) => sn(i < 3 ? 0.1 : 0)), sys("rrfs", (i) => sn(i < 3 ? 0.1 : 0))] });
+  A.equal(r.status, "none"); A.equal(r.hours, 14);
+});
 console.log(`${n} winter timeline tests passed`);

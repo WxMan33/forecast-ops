@@ -1012,3 +1012,17 @@ body.winter-page #amtCard:empty { display: none; } /* no amounts yet: no empty c
 .tl-site-h > div { min-width: 0; overflow-wrap: anywhere; }
 .tl-site-t { margin: 4px 0 2px; font-size: 13px; line-height: 1.35; }
 .tl-site .msg { margin: 0; }
+/* Winter replay preview */
+.tl-banner { margin: 6px 0 8px; padding: 6px 10px; border-radius: 6px; font-size: 13px; line-height: 1.35; border: 1px solid var(--line); background: var(--band); }
+.tl-banner.synthetic { border-color: var(--prepare); background: color-mix(in srgb, var(--prepare) 14%, var(--raised)); }
+.tl-switch { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.tl-switch .btn[aria-pressed="true"] { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.tl-a2 { margin: 6px 0; padding: 6px 10px; border-radius: 6px; font-size: 13px; line-height: 1.35; border: 1px solid var(--line); overflow-wrap: anywhere; }
+.tl-a2.on { border-color: #60A5FA; background: color-mix(in srgb, #60A5FA 16%, var(--raised)); }
+.tl-a2.off { background: var(--raised); }
+.tl-src { margin: 4px 0 6px; padding-left: 18px; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.tl-details { font-size: 13px; line-height: 1.4; margin: 6px 0; overflow-wrap: anywhere; }
+.tl-details ul { margin: 4px 0; padding-left: 18px; }
+/* replay links lead with the replay card on phones (it does not use the location or window cards) */
+@media (max-width: 900px) { body.winter-page.tl-replay .main { order: 0; } }
+.tl-unc { margin: 2px 0 6px; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }

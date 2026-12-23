@@ -1497,6 +1497,34 @@
     },
     /* The one line a site summary leads with: the impact that matters most, said with its time window and its source.
        Order: freezing rain, sleet, heavy snow, snow, wind, visibility. Prototype wording, not a forecast threshold. */
+    /* Model snow agreement, replay preview only (heads-up#76 science item 6, rule A2): a system flags snow when any
+       3 hours of snow-capable snowfall (2 m temperature 33 F or lower, or the model's own snow type) add up
+       to 0.2" or more. BOTH: both systems flag, with flagged hours within 3 h of each other, over the hours both have.
+       EITHER and unavailable hours are reported apart, and no flag is never an all-clear.
+       in: {ms, systems: [{id, rows: [{sn, t, ty} | null]}], nowMs}; out: {status, both, either[], missing[]} */
+    A2: { winH: 3, inches: 0.2, capF: 33, nearH: 3 },
+    agreeA2({ ms, systems, nowMs = null }) {
+      const P = winter.A2, H = 3600e3, idx = ms.map((m, i) => i).filter((i) => nowMs == null || ms[i] + H > nowMs);
+      const val = (r) => (r == null || r.sn == null ? null : r.t <= P.capF || r.ty === "snow" ? r.sn : 0);
+      /* a flagged hour ends a run of up to 3 hours (fewer at the start of the window) adding up to the threshold, as in the evaluation */
+      const flags = (rows, ok) => idx.filter((i) => { if (!ok(i)) return false;
+        const w = idx.filter((j) => j <= i && j > i - P.winH && ok(j)).map((j) => val(rows[j]));
+        return !w.some((x) => x == null) && w.reduce((a, x) => a + x, 0) >= P.inches - 1e-9; });
+      const per = systems.map((x) => { const miss = idx.filter((i) => val(x.rows[i]) == null);
+        return { id: x.id, rows: x.rows, miss, none: miss.length === idx.length, own: flags(x.rows, () => true) }; });
+      const common = (i) => per.every((x) => val(x.rows[i]) != null);
+      const span = (l) => (l.length ? { s: ms[l[0]], e: ms[l[l.length - 1]] + H } : null);
+      const either = per.filter((x) => x.own.length).map((x) => ({ id: x.id, ...span(x.own) }));
+      const missing = per.filter((x) => x.miss.length).map((x) => ({ id: x.id, all: x.none, s: ms[x.miss[0]], e: ms[x.miss[x.miss.length - 1]] + H, hours: x.miss.length }));
+      let both = null;
+      if (per.length >= 2 && !per.some((x) => x.none)) {
+        const f = per.map((x) => flags(x.rows, common)), near = (i, l) => l.some((j) => Math.abs(ms[i] - ms[j]) <= P.nearH * H);
+        if (f.every((l) => l.length)) { const keep = f.map((l, k) => l.filter((i) => f.every((o, q) => q === k || near(i, o)))).flat().sort((a, b) => a - b);
+          if (keep.length) both = span([...new Set(keep)]); }
+      }
+      const status = both ? "both" : per.some((x) => x.none) || per.length < 2 ? "unavailable" : either.length ? "either" : "none";
+      return { status, both, either, missing, hours: idx.length };
+    },
     topImpact(t, fmt, range = null) {
       const T = winter.TL, n = (x, d = 1) => (x < 10 ? x.toFixed(d) : x.toFixed(0)), rng = range || ((a, b) => `${fmt(a)} – ${fmt(b)}`);
       const known = t.hours.some((h) => !h.past && (h.model.type !== undefined || h.nws.type !== undefined || h.nws.gustMph != null || h.nws.visMi != null));
