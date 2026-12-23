@@ -88,7 +88,9 @@
   function render() {
     if (!data) {
       $("odds").innerHTML = '<tbody><tr><td class="msg">No ensemble loaded yet.</td></tr></tbody>';
-      $("daily").innerHTML = ""; if (chart) { chart.destroy(); chart = null; } $("legend").innerHTML = "";
+      /* nothing loaded: say so in each place, rather than leaving a blank table and an empty chart area (heads-up#76 7960829537) */
+      $("daily").innerHTML = '<tbody><tr><td class="msg">No ensemble loaded yet.</td></tr></tbody>'; if (chart) { chart.destroy(); chart = null; }
+      $("chart").parentElement.hidden = true; $("legend").innerHTML = '<p class="msg" style="margin:0">No ensemble loaded yet.</p>';
       $("ptCard").innerHTML = '<div class="section-title">Precipitation type &amp; transitions</div><p class="msg unavail">Needs the ensemble window; nothing loaded yet. Use FETCH ENSEMBLES to try again.</p>'; $("amtCard").innerHTML = ""; renderRead(null); return;
     }
     data.ctx = O.eventContext(data);
@@ -274,6 +276,7 @@
       $("legend").innerHTML = `<span><i class="sw" style="background:${fg};height:4px"></i>Median</span><span><i class="sw" style="background:var(--band);height:10px"></i>10–90% range</span><span><i class="sw" style="background:var(--cold)"></i>Freezing</span>`;
     }
     if (chart) chart.destroy();
+    $("chart").parentElement.hidden = false;
     chart = new Chart($("chart"), { type: "line", data: { labels, datasets: ds }, options: base.options, plugins: base.plugins });
   }
 
