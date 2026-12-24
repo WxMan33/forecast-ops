@@ -48,7 +48,14 @@
 .sm-field input { width: 72px; }
 .sm-unit { color: var(--muted); font-size: 12px; }
 .sm-details p { font-size: 13px; margin: 8px 0 0; }
+.sm-map { height: 620px; border-radius: 8px; overflow: hidden; margin-top: 10px; border: 1px solid var(--border, #2a3140); }
+.sm-rsites { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; }
+.sm-rsites a { font-weight: 700; color: var(--text); }
+.sm-pin { font: 700 12px/1 system-ui, sans-serif; color: #fff; background: rgba(10,13,18,.82); border: 2px solid; border-radius: 999px; padding: 4px 8px 4px 6px; text-decoration: none; white-space: nowrap; }
+.sm-pin::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: currentColor; margin-right: 5px; vertical-align: 0; }
+.sm-pin.sm-favorable { border-color: var(--sm-fav); } .sm-pin.sm-marginal { border-color: var(--sm-marg); } .sm-pin.sm-tooWarm { border-color: var(--sm-warm); } .sm-pin.sm-unavailable { border-color: var(--sm-na); border-style: dashed; }
 @media (max-width: 640px) {
+  .sm-map { height: 440px; }
   .sm-when { font-size: 20px; }
   .sm-nights { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .sm-nf { display: none; }

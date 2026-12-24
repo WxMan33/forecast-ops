@@ -52,5 +52,17 @@
       ecmwf_ifs025: c.hours.map((x, i) => ({ ...x, tempF: x.tempF + (Math.floor(i / 24) === 4 ? 3 : -0.5) })),
     };
   }
-  return { NOW, TZ, CASES };
+  /* Region tab sample: the "sustained" night at every point, warmer to the south and colder to the north (about 4 °F per
+     degree of latitude from 40° N), with gusty hours over the lake-shore cells; returned as an Open-Meteo multi-point answer */
+  function region(points) {
+    const base = CASES.sustained.hours;
+    return points.map((p) => {
+      const dT = (40 - p.lat) * 4, windy = p.lat >= 44 && p.lon <= -86;
+      return { latitude: p.lat, longitude: p.lon, hourly: { time: base.map((h) => h.t / 1000), temperature_2m: base.map((h) => +(h.tempF + dT).toFixed(1)),
+        relative_humidity_2m: base.map((h) => h.rh), surface_pressure: base.map((h) => h.pressureHpa), wind_speed_10m: base.map((h) => (windy ? 24 : h.windMph)),
+        wind_gusts_10m: base.map((h) => (windy ? 36 : h.gustMph)), precipitation: base.map(() => 0), rain: base.map(() => 0), showers: base.map(() => 0),
+        snowfall: base.map(() => 0), weather_code: base.map((h) => h.code) } };
+    });
+  }
+  return { NOW, TZ, CASES, region };
 });

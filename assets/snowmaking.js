@@ -17,7 +17,9 @@
   const PROFILE_KEY = "snowmaking_profile_v1";
   const q = new URLSearchParams(location.search), caseId = q.get("case");
   const savedSite = (() => { try { return localStorage.getItem(SITE_KEY); } catch (e) { return null; } })();
-  const site = SITES.find((x) => x.id === q.get("site")) || SITES.find((x) => x.id === savedSite) || SITES[0], tz = site.tz;
+  const REGION = { id: "region", name: "Region", short: "Region", state: "IN · OH · KY · MI", tz: "America/New_York" };
+  const pick = q.get("site") || savedSite, isRegion = pick === "region";
+  const site = isRegion ? REGION : SITES.find((x) => x.id === pick) || SITES[0], tz = site.tz;
   let data = null, profile = loadProfile();
 
   function loadProfile() { try { return C.cleanProfile(JSON.parse(localStorage.getItem(PROFILE_KEY) || "null")); } catch (e) { return C.cleanProfile(null); } }
@@ -55,6 +57,10 @@
 
   /* ---------- render ---------- */
   function render() {
+    if (isRegion) {
+      window.SnowmakingRegion.render({ data, profile, tz, sites: SITES }).then(() => { document.body.dataset.ready = "1"; });
+      renderProfile(); renderDetails(); return;
+    }
     const cl = C.classify(data.hours, profile), w = C.nextWindow(cl, profile, { now: data.now, horizonH: 72 });
     const ns = C.nights(cl, profile, { tz, now: data.now, count: 7, models: data.models });
     renderHead(w); renderNights(ns); renderTimeline(cl, w); renderProfile(); renderDetails();
@@ -130,7 +136,8 @@
     const m = data.meta || {}, run = (k, label) => (m[k] && m[k].lastRunInit ? `${label} run ${fmt(Date.parse(m[k].lastRunInit), { hour: "numeric", timeZoneName: "short" })} (${ago(m[k].lastRunInit)})` : `${label} run time unknown`);
     $("smSource").textContent = data.live ? `${run("hrrr", "HRRR")} · ${run("gfs", "GFS")}` : `Frozen sample: ${data.caseTitle}. Not a forecast.`;
     $("smDetails").innerHTML = `<details><summary>Details</summary>
-      <p><b>Data.</b> ${data.live ? `Open-Meteo NOAA GFS seamless (HRRR for the first 48 h, then GFS), hourly at one grid point near ${esc(site.lat.toFixed(3))}, ${esc(site.lon.toFixed(3))}${data.elevationFt ? `, grid elevation ${data.elevationFt} ft` : ""}. Nights 4–7 compare ECMWF IFS. ${esc(run("ecmwf", "ECMWF"))}. Retrieved ${esc(fmt(Date.parse(data.retrievedAt), { hour: "numeric", minute: "2-digit", timeZoneName: "short" }))}.` : "Synthetic frozen case for review."}</p>
+      <p><b>Data.</b> ${isRegion ? (data.live ? `Open-Meteo NOAA GFS seamless, one request for ${data.cells} cells on a 1° grid (37–46° N, 80–88° W) plus the two demo points; each cell is scored at its centre for tonight, 6 PM – 9 AM. Retrieved ${esc(fmt(Date.parse(data.retrievedAt), { hour: "numeric", minute: "2-digit", timeZoneName: "short" }))}.` : "Synthetic regional sample for review.")
+        : data.live ? `Open-Meteo NOAA GFS seamless (HRRR for the first 48 h, then GFS), hourly at one grid point near ${esc(site.lat.toFixed(3))}, ${esc(site.lon.toFixed(3))}${data.elevationFt ? `, grid elevation ${data.elevationFt} ft` : ""}. Nights 4–7 compare ECMWF IFS. ${esc(run("ecmwf", "ECMWF"))}. Retrieved ${esc(fmt(Date.parse(data.retrievedAt), { hour: "numeric", minute: "2-digit", timeZoneName: "short" }))}.` : "Synthetic frozen case for review."}</p>
       <p><b>Wet bulb.</b> ${esc(C.METHOD)}</p>
       <p><b>Status.</b> Favorable: wet bulb at or below the start limit, wind and gusts within limits, no rain or mixed precipitation. Marginal: wet bulb between the start and stop limits, or wind, gusts, rain or mixed precipitation over the limits. Too warm: wet bulb above the stop limit. Data unavailable: an input is missing.</p>
       <p><b>Run.</b> Starts on a Favorable hour and continues through hours below the stop limit. Any warm, windy, wet or missing hour ends it. Runs can cross midnight.</p>
@@ -140,10 +147,14 @@
   /* ---------- start ---------- */
   async function start() {
     $("smSite").textContent = `${site.name}, ${site.state}`;
-    $("smSites").innerHTML = SITES.map((x) => `<a class="sm-tab" href="?site=${x.id}${caseId ? "&case=" + encodeURIComponent(caseId) : ""}"${x.id === site.id ? ' aria-current="page"' : ""} data-site="${x.id}">${esc(x.short)}</a>`).join("");
+    if (isRegion) { ["smHead", "smNights", "smTimeline"].forEach((id) => { $(id).hidden = true; }); $("smRegion").hidden = false;
+      document.querySelector(".sm-site .sm-sub").textContent = "tonight's best run per grid cell"; }
+    $("smSites").innerHTML = [...SITES, REGION].map((x) => `<a class="sm-tab" href="?site=${x.id}${caseId ? "&case=" + encodeURIComponent(caseId) : ""}"${x.id === site.id ? ' aria-current="page"' : ""} data-site="${x.id}">${esc(x.short)}</a>`).join("");
     $("smSites").querySelectorAll("a").forEach((a) => a.addEventListener("click", () => { try { localStorage.setItem(SITE_KEY, a.dataset.site); } catch (e) { /* none */ } }));
-    try { data = caseId ? loadCase(caseId) : await loadLive(); render(); }
+    try { data = isRegion ? await window.SnowmakingRegion.load({ sites: SITES, caseId }) : caseId ? loadCase(caseId) : await loadLive(); render(); }
     catch (e) {
+      if (isRegion) { $("smRegion").innerHTML = `<h2 class="sm-h">Tonight across the region</h2><p class="sm-when">Forecast unavailable</p><p class="sm-limit">${esc(String(e.message || e).replace(/\.+$/, ""))}. Try again later.</p>`;
+        document.body.dataset.ready = "error"; return; }
       $("smHead").innerHTML = `<p class="sm-kicker">Next potential run ${pill("unavailable")}</p><p class="sm-when">Forecast unavailable</p><p class="sm-limit">${esc(String(e.message || e).replace(/\.+$/, ""))}. Try again later.</p>`;
       document.body.dataset.ready = "error";
     }

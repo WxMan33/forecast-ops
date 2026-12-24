@@ -49,4 +49,12 @@ test("nights: seven nights from tonight, 6 PM – 9 AM; nights 4–7 marked outl
 test("nights: a night with too few readable hours is unavailable", () => {
   const hs = C.classify(K.CASES.sustained.hours.map((h, i) => (i >= 4 && i < 18 ? { ...h, rh: null } : h)), P);
   A.equal(C.nights(hs, P, { tz: K.TZ, now: K.NOW })[0].status, "unavailable"); });
+test("region: grid covers the box at the step, south-west first", () => {
+  const g = C.grid({ south: 37, north: 46, west: -88, east: -80, step: 1 }); A.equal(g.length, 10 * 9); A.deepEqual(g[0], { lat: 37, lon: -88 }); A.deepEqual(g.at(-1), { lat: 46, lon: -80 }); });
+test("region: tonight per point from a multi-point answer; an empty answer is unavailable", () => {
+  const toAns = (hs) => ({ hourly: { time: hs.map((h) => h.t / 1000), temperature_2m: hs.map((h) => h.tempF), relative_humidity_2m: hs.map((h) => h.rh),
+    surface_pressure: hs.map((h) => h.pressureHpa), wind_speed_10m: hs.map((h) => h.windMph), wind_gusts_10m: hs.map((h) => h.gustMph), weather_code: hs.map((h) => h.code) } });
+  const pts = [{ lat: 39, lon: -85 }, { lat: 40, lon: -83 }, { lat: 41, lon: -84 }];
+  const r = C.regionTonight(pts, [toAns(K.CASES.sustained.hours), toAns(K.CASES.humid.hours), {}], P, { tz: K.TZ, now: K.NOW });
+  A.deepEqual(r.map((x) => x.status), ["favorable", "marginal", "unavailable"]); A.equal(r[0].longest, 13); A.equal(r[1].lat, 40); });
 console.log(`ok - ${n} snowmaking checks`);

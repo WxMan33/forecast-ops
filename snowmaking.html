@@ -25,8 +25,9 @@
     if (st.indexOf(location.origin) >= 0) show("A script error stopped it (" + (r.message || r) + ").");
   });
 })();</script><!--/load-guard-->
+<link rel="stylesheet" href="assets/vendor/maplibre-gl-4.7.1.css?v=576b085fdd">
 <link rel="stylesheet" href="assets/ops.css?v=b0965ef914">
-<link rel="stylesheet" href="assets/snowmaking.css?v=aa561e7485">
+<link rel="stylesheet" href="assets/snowmaking.css?v=0a43de7e4c">
 </head>
 <body class="sm-body">
 <main class="sm-page">
@@ -37,6 +38,7 @@
   </header>
   <section class="card sm-head" id="smHead" aria-live="polite"><p class="sm-when">Loading forecast…</p></section>
   <p class="sm-source" id="smSource"></p>
+  <section class="card" id="smRegion" hidden></section>
   <section class="card" id="smNights"></section>
   <section class="card" id="smTimeline"></section>
   <section class="card" id="smProfile"></section>
@@ -44,8 +46,11 @@
 </main>
 <script src="assets/ops-core.js?v=3ab2c624b6"></script>
 <script src="assets/ops-data.js?v=b8b592bd8f"></script>
-<script src="assets/snowmaking-core.js?v=0e8215c598"></script>
-<script src="assets/snowmaking-cases.js?v=e6b2262f7e"></script>
-<script src="assets/snowmaking.js?v=90a683e908"></script>
+<script src="assets/snowmaking-core.js?v=2b5b3b2b48"></script>
+<script src="assets/snowmaking-cases.js?v=aeab91ff08"></script>
+<script src="assets/vendor/maplibre-gl-4.7.1.js?v=be9633c4d8"></script>
+<script src="assets/predictable-basemap.js?v=55500bf537"></script>
+<script src="assets/snowmaking-region.js?v=b37c8f1ae1"></script>
+<script src="assets/snowmaking.js?v=4bb73aeb8c"></script>
 </body>
 </html>

@@ -161,5 +161,29 @@
     });
   }
 
-  return { H, METHOD, wetBulbC, wetBulbF, stullC, fToC, cToF, DEMO_PROFILE, cleanProfile, precipKind, classifyHour, classify, runs, nextWindow, afterCue, nights, localParts, REASON_TEXT };
+  /* ---------- region ---------- */
+  /* a lat/lon grid over a box, south-west to north-east, at a fixed step (degrees) */
+  function grid({ south, north, west, east, step }) {
+    const pts = [];
+    for (let la = south; la <= north + 1e-9; la += step) for (let lo = west; lo <= east + 1e-9; lo += step) pts.push({ lat: +la.toFixed(3), lon: +lo.toFixed(3) });
+    return pts;
+  }
+  /* Open-Meteo answers a multi-point request with an array (one object per point, same order); one point is a plain object */
+  function hoursFromAnswer(j) {
+    const h = (j && j.hourly) || {};
+    return (h.time || []).map((t, i) => ({ t: t * 1000, tempF: h.temperature_2m?.[i] ?? null, rh: h.relative_humidity_2m?.[i] ?? null, pressureHpa: h.surface_pressure?.[i] ?? null,
+      windMph: h.wind_speed_10m?.[i] ?? null, gustMph: h.wind_gusts_10m?.[i] ?? null, precipIn: h.precipitation?.[i] ?? null, rainIn: h.rain?.[i] ?? null,
+      showersIn: h.showers?.[i] ?? null, snowIn: h.snowfall?.[i] ?? null, code: h.weather_code?.[i] ?? null }));
+  }
+  /* tonight (6 PM - 9 AM local) at each point: status, longest run, coldest wet bulb */
+  function regionTonight(points, answers, profile, { tz = "America/New_York", now } = {}) {
+    const list = Array.isArray(answers) ? answers : [answers];
+    return points.map((p, i) => {
+      const hs = hoursFromAnswer(list[i]); if (!hs.length) return { ...p, status: "unavailable", longest: 0, minWbF: null };
+      const n = nights(classify(hs, profile), profile, { tz, now: now ?? hs[0].t, count: 1 })[0];
+      return n ? { ...p, status: n.status, longest: n.longest, minWbF: n.minWbF, rain: n.rain, wind: n.wind } : { ...p, status: "unavailable", longest: 0, minWbF: null };
+    });
+  }
+
+  return { H, METHOD, wetBulbC, wetBulbF, stullC, fToC, cToF, DEMO_PROFILE, cleanProfile, precipKind, classifyHour, classify, runs, nextWindow, afterCue, nights, localParts, REASON_TEXT, grid, hoursFromAnswer, regionTonight };
 });

@@ -106,6 +106,42 @@ function liveAnswer() {
     check(!errors.length, `desktop sites: no errors ${errors.join('; ')}`);
     await ctx.close();
   }
+  for (const [dev, opt] of [['desktop', DESK], ['phone', PHONE]]) { // Region tab (owner decision heads-up#76 8037694422, Option A)
+    for (const mode of ['case', 'live']) {
+      const ctx = await browser.newContext({ ...opt, timezoneId: 'America/New_York' }), page = await ctx.newPage(), errors = [], asked = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      await ctx.route('**/*', (r) => { const u = r.request().url();
+        if (u.startsWith('http://127.0.0.1')) return r.continue();
+        if (u.startsWith('https://api.open-meteo.com/v1/forecast')) { const sp = new URL(u).searchParams, lat = sp.get('latitude').split(','), lon = sp.get('longitude').split(',');
+          asked.push(lat.length); const pts = lat.map((a, i) => ({ lat: +a, lon: +lon[i] })), ans = K.region(pts), shift = Math.floor(Date.now() / 3600e3) * 3600e3 - K.NOW;
+          ans.forEach((a) => { a.hourly.time = a.hourly.time.map((t) => t + shift / 1000); });
+          return r.fulfill({ contentType: 'application/json', body: JSON.stringify(ans) }); }
+        if (/meta\.json/.test(u)) return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ last_run_initialisation_time: Math.floor(Date.now() / 1000) - 3600 }) });
+        return r.abort(); });
+      await page.goto(base + '?site=region' + (mode === 'case' ? '&case=sustained' : ''));
+      await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 20000 }).catch(() => {});
+      const r = await page.evaluate(() => ({ ready: document.body.dataset.ready, lead: document.querySelector('[data-region-lead]')?.textContent || '', counts: window.__sm?.counts,
+        cells: window.__sm?.cells.length, layer: !!window.__sm?.map.getLayer('sm-grid-fill'), pins: [...document.querySelectorAll('.sm-pin')].map((a) => a.getAttribute('href')),
+        sites: [...document.querySelectorAll('.sm-rsites li')].map((l) => l.textContent.replace(/\s+/g, ' ').trim()), hidden: ['smHead', 'smNights', 'smTimeline'].every((id) => document.getElementById(id).hidden),
+        current: document.querySelector('.sm-tab[aria-current="page"]')?.dataset.site, hx: document.documentElement.scrollWidth - innerWidth, src: document.getElementById('smSource').textContent }));
+      const tag = `${dev} region ${mode}:`;
+      check(r.ready === '1' && !errors.length, `${tag} renders without errors ${errors.join('; ')}`);
+      check(r.cells === 90 && r.layer, `${tag} 90 grid cells drawn (${r.cells})`);
+      check(r.counts && r.counts.favorable === 72 && r.counts.marginal === 9 && r.counts.tooWarm === 9, `${tag} sample scores: warm south, windy north-west (${JSON.stringify(r.counts)})`);
+      check(/^Favorable in 80% of the region · Marginal 10% · Too warm 10%$/.test(r.lead), `${tag} one-line summary (${r.lead})`);
+      check(r.pins.join() === '?site=perfect-north,?site=snow-trails' && r.sites.length === 2 && r.sites.every((x) => /Favorable/.test(x)), `${tag} only the two demo points, each linking to its screen`);
+      check(r.hidden && r.current === 'region', `${tag} resort sections hidden, Region tab current`);
+      check(r.hx <= 1, `${tag} no sideways page scroll (${r.hx}px)`);
+      if (mode === 'live') { check(asked.length === 1 && asked[0] === 92, `${tag} one multi-point request for 90 cells + 2 points (${asked.join()})`); check(/HRRR run/.test(r.src), `${tag} source age shown`); }
+      else check(/Not a forecast/.test(r.src), `${tag} labelled as a frozen sample`);
+      if (mode === 'case') { await page.click('#smProfile summary'); await page.fill('#smProfile input[data-k="startWbF"]', '20'); await page.dispatchEvent('#smProfile input[data-k="startWbF"]', 'change');
+        await page.waitForFunction(() => window.__sm && window.__sm.counts.favorable !== 72, null, { timeout: 5000 }).catch(() => {});
+        check((await page.evaluate(() => window.__sm.counts.favorable)) < 72, `${tag} profile edit re-scores the grid`);
+        await page.click('#smReset'); }
+      if (mode === 'case') await page.screenshot({ path: path.join(out, `region-${dev}.png`), fullPage: true });
+      await ctx.close();
+    }
+  }
   await browser.close(); srv.close();
   console.log(failed ? `FAILED ${failed}` : 'ok - snowmaking browser check'); process.exit(failed ? 1 : 0);
 })();
