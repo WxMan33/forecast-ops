@@ -6,6 +6,7 @@
   const initialBrief = new URLSearchParams(location.search).get("view") === "brief";
   O.shell("blend", "Model Blend");
   const focus = window.ForecastFocus.mount({ O, C, initialBrief });
+  window.BlendCohort && window.BlendCohort.mount({ O, cohort: new URLSearchParams(location.search).get("cohort"), demo: O.demo });
 
   /* Models, variables and request settings are shared with the overview: OpsCore.config.blend */
   const SPEC = C.config.blend, MODELS = SPEC.models, SOURCES = [...SPEC.extra, ...MODELS];

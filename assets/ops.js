@@ -23,9 +23,13 @@
   /* ======================================================= */
 
   const $ = (id) => document.getElementById(id);
+  /* demo links (?demo=1): settings changed on the page live in this tab only, so a shared demo never rewrites the
+     tester's own saved location, recipe or weights. Reads see the tab's changes first, then the saved values. */
+  const DEMO = (() => { try { return new URLSearchParams(location.search).get("demo") === "1"; } catch (e) { return false; } })();
+  const demoMem = new Map();
   const store = {
-    get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
-    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage blocked */ } },
+    get(k, d) { if (DEMO && demoMem.has(k)) return demoMem.get(k); try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+    set(k, v) { if (DEMO) { demoMem.set(k, JSON.parse(JSON.stringify(v))); return; } try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage blocked */ } },
   };
   const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -246,7 +250,8 @@
   let loc = startupLocation || store.get("ops_loc", DEFAULT_LOC);
   if (!EMBED) store.set("ops_loc", loc); // an embedded page (the Overview's threats map) shows its own venue without moving the saved point
   const locListeners = [];
-  const shareUrl = (page) => { const u = new URL(page || location.href, location.href); u.search = new URLSearchParams({ lat: loc.lat, lon: loc.lon, name: loc.name }).toString(); return u.toString(); };
+  const KEEP = (() => { try { const q = new URLSearchParams(location.search); return DEMO ? { demo: "1", ...(q.get("cohort") ? { cohort: q.get("cohort") } : {}) } : {}; } catch (e) { return {}; } })(); // a demo stays a demo across pages
+  const shareUrl = (page) => { const u = new URL(page || location.href, location.href); u.search = new URLSearchParams({ lat: loc.lat, lon: loc.lon, name: loc.name, ...KEEP }).toString(); return u.toString(); };
   function showLocation() {
     const n = $("siteName"); if (!n) return;
     const parts = loc.name.split(", "), head = parts[0], rest = parts.slice(1).join(", ");
@@ -969,7 +974,7 @@
   }
   window.Ops = {
     pct5, Core, BRAND, PRESETS, TIER, maxTier, badge, $, esc, store, css, icon,
-    shell, severeViews, msgDetails, loadFailText, retryWhenLimited, beginLoad, pristine, onAlerts, searchPlaces, zoneFor, stateAbbr, onLocation: (f) => locListeners.push(f), get alertState(){return alertState;}, setChip, dataStatus, headline, locationCard, get location() { return loc; }, setLocation, shareUrl,
+    shell, severeViews, msgDetails, loadFailText, retryWhenLimited, beginLoad, pristine, onAlerts, searchPlaces, zoneFor, stateAbbr, onLocation: (f) => locListeners.push(f), get alertState(){return alertState;}, setChip, dataStatus, headline, locationCard, get location() { return loc; }, setLocation, shareUrl, demo: DEMO,
     Data, getJSON, hasData, savedWeights, savedDays, align: Core.stats.align,
     nowIndex, hourOf, dayOf, fmtDay, fmtHour, fmtWhen, tzShort, hourLabels, dayGroups,
     blendSeries: Core.stats.blendSeries, weightedQuantile: Core.stats.weightedQuantile,
