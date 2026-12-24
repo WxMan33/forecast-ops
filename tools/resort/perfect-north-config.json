@@ -57,7 +57,7 @@
    "tow": 2
   },
   "resortSource": "perfectnorth.com, per the spec (forecast-ops #223 8048921647): 5 chairs, 8 carpets, 2 rope tows",
-  "note": "Mapped 14 of 15: one carpet is not in OSM. Unknown geometry stays unknown."
+  "note": "14 OSM lift lines; type counts 5/7/2 vs the resort's 5/8/2; names not cross-checked. Possible duplicates and tubing conveyors are flagged per asset, unconfirmed."
  },
  "zoneBands": [
   {
@@ -91,5 +91,25 @@
    "zoneId": "summit",
    "representativeOf": "t-osm-256851056-top"
   }
- ]
+ ],
+ "flags": {
+  "1012568124": [
+   "Possible duplicate of osm-256851051 (Carpet 5): ends about 2 m apart in OSM. Unconfirmed."
+  ],
+  "256851051": [
+   "Possible duplicate of osm-1012568124 (Carpet 4): ends about 2 m apart in OSM. Unconfirmed."
+  ],
+  "432397424": [
+   "Possible duplicate of osm-432397425 (rope tow): ends about 4 m apart in OSM. Unconfirmed."
+  ],
+  "432397425": [
+   "Possible duplicate of osm-432397424 (rope tow): ends about 4 m apart in OSM. Unconfirmed."
+  ],
+  "256851047": [
+   "Unnamed carpet with about 103 ft rise: looks like a tubing conveyor, not a ski carpet. Unconfirmed."
+  ],
+  "1012568128": [
+   "Unnamed carpet with about 75 ft rise: looks like a tubing conveyor, not a ski carpet. Unconfirmed."
+  ]
+ }
 }

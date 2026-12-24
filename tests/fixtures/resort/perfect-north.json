@@ -51,7 +51,7 @@
     "tow": 2
    },
    "resortSource": "perfectnorth.com, per the spec (forecast-ops #223 8048921647): 5 chairs, 8 carpets, 2 rope tows",
-   "note": "Mapped 14 of 15: one carpet is not in OSM. Unknown geometry stays unknown.",
+   "note": "14 OSM lift lines; type counts 5/7/2 vs the resort's 5/8/2; names not cross-checked. Possible duplicates and tubing conveyors are flagged per asset, unconfirmed.",
    "mappedLines": 14,
    "mappedByType": {
     "chair": 5,
@@ -544,7 +544,8 @@
     ],
     "lineReversed": false,
     "source": "OpenStreetMap way 28742250 (ODbL, (c) OpenStreetMap contributors), fetched 2026-12-24",
-    "verified": false
+    "verified": false,
+    "flags": []
    },
    {
     "id": "osm-256851047",
@@ -565,7 +566,10 @@
     ],
     "lineReversed": false,
     "source": "OpenStreetMap way 256851047 (ODbL, (c) OpenStreetMap contributors), fetched 2026-12-24",
-    "verified": false
+    "verified": false,
+    "flags": [
+     "Unnamed carpet with about 103 ft rise: looks like a tubing conveyor, not a ski carpet. Unconfirmed."
+    ]
    },
    {
     "id": "osm-256851050",
@@ -610,7 +614,8 @@
     ],
     "lineReversed": false,
     "source": "OpenStreetMap way 256851050 (ODbL, (c) OpenStreetMap contributors), fetched 2026-12-24",
-    "verified": false
+    "verified": false,
+    "flags": []
    },
    {
     "id": "osm-256851051",
@@ -631,7 +636,10 @@
     ],
     "lineReversed": false,
     "source": "OpenStreetMap way 256851051 (ODbL, (c) OpenStreetMap contributors), fetched 2026-12-24",
-    "verified": false
+    "verified": false,
+    "flags": [
+     "Possible duplicate of osm-1012568124 (Carpet 4): ends about 2 m apart in OSM. Unconfirmed."
+    ]
    },
    {
     "id": "osm-256851052",
@@ -652,7 +660,8 @@
     ],
     "lineReversed": false,
     "source": "OpenStreetMap way 256851052 (ODbL, (c) OpenStreetMap contributors), fetched 2026-12-24",
-    "verified": false
+    "verified": false,
+    "flags": []
    },
    {
     "id": "osm-256851053",
@@ -673,7 +682,8 @@
     ],
     "lineReversed": false,
     "source": "OpenStreetMap way 256851053 (ODbL, (c) OpenStreetMap contributors), fetched 2026-12-24",
-    "verified": false
+    "verified": false,
+    "flags": []
    },
    {
     "id": "osm-256851054",
@@ -694,7 +704,8 @@
     ],
     "lineReversed": false,
     "source": "OpenStreetMap way 256851054 (ODbL, (c) OpenStreetMap contributors), fetched 2026-12-24",
-    "verified": false
+    "verified": false,
+    "flags": []
    },
    {
     "id": "osm-256851055",
@@ -743,7 +754,8 @@
     ],
     "lineReversed": false,
     "source": "OpenStreetMap way 256851055 (ODbL, (c) OpenStreetMap contributors), fetched 2026-12-24",
-    "verified": false
+    "verified": false,
+    "flags": []
    },
    {
     "id": "osm-256851056",
@@ -800,7 +812,8 @@
     ],
     "lineReversed": false,
     "source": "OpenStreetMap way 256851056 (ODbL, (c) OpenStreetMap contributors), fetched 2026-12-24",
-    "verified": false
+    "verified": false,
+    "flags": []
    },
    {
     "id": "osm-256851057",
@@ -865,7 +878,8 @@
     ],
     "lineReversed": false,
     "source": "OpenStreetMap way 256851057 (ODbL, (c) OpenStreetMap contributors), fetched 2026-12-24",
-    "verified": false
+    "verified": false,
+    "flags": []
    },
    {
     "id": "osm-432397424",
@@ -886,7 +900,10 @@
     ],
     "lineReversed": false,
     "source": "OpenStreetMap way 432397424 (ODbL, (c) OpenStreetMap contributors), fetched 2026-12-24",
-    "verified": false
+    "verified": false,
+    "flags": [
+     "Possible duplicate of osm-432397425 (rope tow): ends about 4 m apart in OSM. Unconfirmed."
+    ]
    },
    {
     "id": "osm-432397425",
@@ -907,7 +924,10 @@
     ],
     "lineReversed": false,
     "source": "OpenStreetMap way 432397425 (ODbL, (c) OpenStreetMap contributors), fetched 2026-12-24",
-    "verified": false
+    "verified": false,
+    "flags": [
+     "Possible duplicate of osm-432397424 (rope tow): ends about 4 m apart in OSM. Unconfirmed."
+    ]
    },
    {
     "id": "osm-1012568124",
@@ -928,7 +948,10 @@
     ],
     "lineReversed": false,
     "source": "OpenStreetMap way 1012568124 (ODbL, (c) OpenStreetMap contributors), fetched 2026-12-24",
-    "verified": false
+    "verified": false,
+    "flags": [
+     "Possible duplicate of osm-256851051 (Carpet 5): ends about 2 m apart in OSM. Unconfirmed."
+    ]
    },
    {
     "id": "osm-1012568128",
@@ -949,7 +972,10 @@
     ],
     "lineReversed": false,
     "source": "OpenStreetMap way 1012568128 (ODbL, (c) OpenStreetMap contributors), fetched 2026-12-24",
-    "verified": false
+    "verified": false,
+    "flags": [
+     "Unnamed carpet with about 75 ft rise: looks like a tubing conveyor, not a ski carpet. Unconfirmed."
+    ]
    }
   ],
   "locations": [

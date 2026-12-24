@@ -18,7 +18,7 @@ for w in osm["ways"]:
     if rev: ends.reverse()
     src = SRC_GEO.format(w=wid, t=osm["fetchedAt"][:10])
     assets.append({"id": a, "name": name, "type": t, "typeGroup": cfg["typeGroups"].get(t, "other"), "osmWay": int(wid), "osmNodes": len(c),
-                   "line": c, "lineReversed": rev, "source": src, "verified": False})
+                   "line": c, "lineReversed": rev, "source": src, "verified": False, "flags": cfg.get("flags", {}).get(wid, [])})
     for end, ((lon, lat), el) in zip(("bottom", "top"), ends):
         tid = f"t-{a}-{end}"
         z = cfg.get("terminalZones", {}).get(tid) or cfg.get("assetZones", {}).get(a)

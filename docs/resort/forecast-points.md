@@ -33,7 +33,9 @@ What the layout shows:
 - The gondola runs from the town zone to Peak 8 and crosses two HRRR cells.
 
 **Perfect North public layout.** The same pipeline, with the same OSM and EPQS sources and caveats.
-- **Mapped 14 of 15:** 5 of 5 chairs, 7 of 8 carpets, 2 of 2 rope tows. The resort counts come from the spec. One carpet is not in OSM, and its geometry stays unknown.
+- **14 OSM lift lines.** By type that's 5/7/2 against the resort's 5/8/2 (chairs, carpets, rope tows; the resort counts come from the spec). Names are not cross-checked. These are flagged per asset, all unconfirmed:
+  - possible duplicates: Carpet 4 and Carpet 5 have ends about 2 m apart, and the two rope tows about 4 m apart;
+  - two unnamed carpets with about 103 ft and 75 ft of rise that look like tubing conveyors.
 - **Zones** are elevation bands chosen by Claude: base under 165 m, summit 230 m and up.
 
 What the layout shows:

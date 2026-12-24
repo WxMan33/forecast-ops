@@ -102,5 +102,9 @@ assert.ok(zb.sharedWith.hrrr.includes("z-summit"), "said out loud: base and summ
 assert.ok(zb.hrrr.diffFt > 0 && zs.hrrr.diffFt < 0, "the cell's ground sits between base and summit");
 assert.ok(pn.assets.filter((a) => a.typeGroup === "chair").every((a) => a.rise && a.rise.kind === "dem" && a.rise.ft > 50 && a.rise.ft < 400));
 assert.ok(pn.stations.every((s) => s.ageH != null));
+assert.match(pn.inventory.note, /names not cross-checked/);
+assert.deepEqual(pn.assets.filter((a) => a.flags.some((x) => /duplicate/.test(x))).map((a) => a.id).sort(), ["osm-1012568124", "osm-256851051", "osm-432397424", "osm-432397425"]);
+assert.deepEqual(pn.assets.filter((a) => a.flags.some((x) => /tubing/.test(x))).map((a) => a.id).sort(), ["osm-1012568128", "osm-256851047"]);
+assert.ok(pn.assets.every((a) => a.flags.every((x) => /Unconfirmed/.test(x))));
 console.log("ok - resort forecast points (" + pn.requests.length + " requests for " + pn.locations.length + " Perfect North locations)");
 console.log("ok - resort forecast points (" + p.requests.length + " requests for " + p.locations.length + " locations)");
