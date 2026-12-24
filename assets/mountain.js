@@ -64,7 +64,7 @@
     $("mtHead").innerHTML = `<p class="sm-kicker">New snow by the report cutoff</p>
       <div class="sm-lead"><p class="sm-big"><b data-snow-range>${esc(big)}</b> <span>in</span>${inc.length ? ` <span class="mt-inc" data-range-incomplete>incomplete</span>` : ""}</p>
         <div><p class="sm-when" data-cutoff="${c.next}">by ${esc(dtz(c.next))}</p><p class="sm-facts">forecast, from ${archived ? esc(dt(data.now)) : "now"} · report period ${esc(dt(c.prev))} – ${esc(dt(c.next))} (${c.periodH} h${c.dst ? ", time change" : ""})</p>${inc.length ? `<p class="sm-facts" data-range-why>${esc(inc.map((b) => `${b.name} ${b.byCutoff.missing} h missing`).join(", "))}, so those totals are low</p>` : ""}</div></div>
-      <ul class="mt-bands">${order.map((b) => `<li data-band="${b.id}"><span class="mt-bn">${esc(b.name)} <span class="sm-sub">${esc(ft(b.elevFt))}</span></span>
+      <ul class="mt-bands" role="list">${order.map((b) => `<li role="listitem" data-band="${b.id}"><span class="mt-bn">${esc(b.name)} <span class="sm-sub">${esc(ft(b.elevFt))}</span></span>
         <span class="mt-bar"><i style="width:${Math.round(b.byCutoff.sum / max * 100)}%"></i></span><b>${esc(inch(b.byCutoff.sum))}</b>${b.byCutoff.complete ? "" : ` <span class="mt-inc" data-incomplete>${b.byCutoff.missing} h missing</span>`}</li>`).join("")}</ul>
       <dl class="sm-keys">
         <div class="sm-key sm-key-lead"><dt>Differs</dt><dd data-diff="${diff.length}">${diff.length ? diff.map((d) => `<span class="mt-line" data-d="${d.key}">${esc(d.text)}</span>`).join("") : "Similar across the bands"}</dd></div>
@@ -207,7 +207,7 @@
     $("smSites").innerHTML = Object.entries({ ...ARCHIVED, ...K.CASES }).map(([id, c]) => `<a class="sm-tab" href="?mode=operations&case=${id}"${id === caseId ? ' aria-current="page"' : ""} data-case="${id}">${esc(c.title)}</a>`).join("");
     $("smSites").setAttribute("aria-label", "Case");
     const modes = $("smMode"); modes.hidden = false;
-    modes.querySelectorAll("a").forEach((a) => { const op = a.dataset.mode === "operations"; a.href = op ? "?mode=operations" : "?"; if (op) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+    modes.querySelectorAll("a").forEach((a) => { const m = a.dataset.mode; a.href = m === "snowmaking" ? "?" : `?mode=${m}`; if (m === "operations") a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
     const go = () => { $("smSite").textContent = /Colorado/.test(data.area.name) ? data.area.name : `${data.area.name}, ${data.area.state}`;
       /* the area name may already say it has no resort affiliation: then drop the page's generic note so it reads once */
       const note = document.querySelector(".sm-site .sm-sub"); if (note) note.hidden = /affiliat/i.test(data.area.name); render(); };

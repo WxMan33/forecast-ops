@@ -53,7 +53,7 @@ const EXPECT = {
     check(/regional backcountry forecast$/.test(r.bull) && r.bullHref === 'https://avalanche.state.co.us/' && /issued .* expires /.test(r.bullTimes), `${tag} CAIC link labelled "regional backcountry forecast", with issue and expiry`);
     check(/Snow density not available · Powder totals not available/.test(r.na) && /Visibility not available/.test(r.vis), `${tag} unsupported fields stay visibly unavailable`);
     check(!/\b(safe|unsafe|danger|operating|cleared|closed?|closure|reopen|route|mitigat)/i.test(r.liftChecks + r.patrol + r.lead), `${tag} no safety, rating, closure or lift-state wording outside the limits notes`);
-    check(r.modes === 'snowmaking:,operations:page' && r.snowHidden, `${tag} the "New snow & operations" mode is current; the Snowmaking view is hidden`);
+    check(r.modes === 'snowmaking:,operations:page,resort:' && r.snowHidden, `${tag} the "New snow & operations" mode is current; the Snowmaking view is hidden`);
     { const ri = await page.evaluate(() => ({ inc: !!document.querySelector('[data-range-incomplete]'), why: (document.querySelector('[data-range-why]') || {}).textContent || '' }));
       check(id === 'missing' ? ri.inc && /^Lower 2 h missing, Mid 2 h missing, so those totals are low$/.test(ri.why) : !ri.inc, `${tag} the lead says when its range is incomplete (${ri.why || 'complete'})`); }
     if (id === 'missing') check(r.stale >= 1 && r.inc >= 3 && r.anemo === 'missing', `${tag} stale SNOTEL, incomplete intervals and a summit anemometer with no reading are shown (stale ${r.stale}, incomplete ${r.inc}, anemometer ${r.anemo})`);

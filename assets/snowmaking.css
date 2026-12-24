@@ -215,3 +215,24 @@
 .mt-card { border: 1px solid var(--border, rgba(148,163,184,.25)); border-radius: 10px; padding: 10px 12px; }
 .mt-card > b { font-size: 15px; } .mt-card p { margin: 4px 0; font-size: 14px; } .mt-card .sm-kn { display: block; font-size: 12px; color: var(--muted); }
 .mt-card[data-full="false"], .mt-card[data-check="flag"] { border-color: var(--monitor-ink); }
+
+/* Resort map (assets/resort.js): map plus list, type filters, bottom-to-top card */
+.rm-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 6px; }
+.rm-filters .sm-tab[aria-pressed="true"] { border-color: var(--accent, #6aa9ff); color: var(--ink, #E8EDF3); }
+.rm-filters .sm-tab[data-none] { opacity: 0.65; }
+.rm-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.rm-zone { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--muted); }
+.rm-split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr); gap: 14px; }
+.rm-map { height: 460px; border-radius: 10px; overflow: hidden; }
+.rm-listcard { max-height: 492px; overflow: auto; }
+.rm-gh { margin: 10px 0 4px; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.rm-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.rm-item { width: 100%; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px; text-align: left; padding: 8px 10px; border-radius: 8px; border: 1px solid transparent; background: none; color: inherit; font: inherit; cursor: pointer; }
+.rm-item:hover { background: color-mix(in srgb, var(--muted) 10%, transparent); }
+.rm-item[aria-pressed="true"] { border-color: var(--accent, #6aa9ff); background: color-mix(in srgb, var(--accent, #6aa9ff) 12%, transparent); }
+.rm-name { margin: 2px 0 8px; font-size: 20px; }
+.rm-bt { display: grid; gap: 4px; margin: 0 0 8px; }
+.rm-bt > div { display: grid; grid-template-columns: 5em 1fr; gap: 8px; align-items: baseline; }
+.rm-bt dt { color: var(--muted); font-size: 13px; } .rm-bt dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rm-bt [data-rise] dd { font-weight: 500; }
+@media (max-width: 720px) { .rm-split { grid-template-columns: 1fr; } .rm-map { height: 320px; } .rm-listcard { max-height: none; } }
