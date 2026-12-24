@@ -285,13 +285,15 @@
         nwsGrid: pt.nws.grid || null, nwsModelElevFt: pt.nws.modelElevFt == null ? null : pt.nws.modelElevFt, nwsUnavailable: pt.nws.unavailable || null,
         hours, prov, toCutoff: o.periods[p.id].toCutoff || null, periods: o.periods[p.id], totals: o.series[p.id].totals };
     });
+    /* ms of the station's last report at or before "now" (the window's rows, or the recorded report before a silent window) */
+    const lastT = (rows, last, now) => { const ts = rows.filter((x) => x.ms <= now).map((x) => x.ms); if (last && Date.parse(last) <= now) ts.push(Date.parse(last)); return ts.length ? Math.max(...ts) : null; };
     const st = [];
     if (o.obs.snotel) st.push({ id: "snotel-335", name: "Berthoud Summit SNOTEL (NRCS 335)", kind: "snotel", band: "mid", elevFt: o.obs.snotel.elevFt, via: o.obs.snotel.via,
       obs: o.obs.snotel.rows.flatMap((x) => ["depthIn", "sweIn", "tempF"].filter((k) => x[k] != null).map((k) => ({ t: x.ms, field: k, value: x[k] }))),
-      stale: o.status.snotel.state !== "ok", lastAgeH: o.obs.snotel.lastAgeH, trends: o.obs.snotel.periods, note: LABELS.snotelTrend });
+      stale: o.status.snotel.state !== "ok", lastAgeH: o.obs.snotel.lastAgeH, lastReportT: lastT(o.obs.snotel.rows, null, o.asOfMs), trends: o.obs.snotel.periods, note: LABELS.snotelTrend });
     if (o.obs.ridge) st.push({ id: "awos-0CO", name: o.obs.ridge.name, kind: "anemometer", public: true, band: "summit", elevFt: o.obs.ridge.elevFt, via: o.obs.ridge.via,
       obs: o.obs.ridge.rows.flatMap((x) => ["windMph", "gustMph", "dirDeg", "tempF"].filter((k) => x[k] != null).map((k) => ({ t: x.ms, field: k, value: round(x[k], 0) }))),
-      stale: o.status.ridgeObs.state !== "ok", lastAgeH: o.obs.ridge.lastAgeH, lastReport: o.obs.ridge.lastReport, note: LABELS.ridgeObs });
+      stale: o.status.ridgeObs.state !== "ok", lastAgeH: o.obs.ridge.lastAgeH, lastReport: o.obs.ridge.lastReport, lastReportT: lastT(o.obs.ridge.rows, o.obs.ridge.lastReport, o.asOfMs), note: LABELS.ridgeObs });
     return { area: { id: "berthoud", name: o.area, state: "CO", tz: o.tz, bands }, now: o.asOfMs, issued: Date.parse(cs.hrrr.init), title: o.title,
       stations: st, obs: [], bulletin: { label: "regional backcountry forecast", center: "Colorado Avalanche Information Center (CAIC)", area: LINKS.regionalAvalanche.area, url: LINKS.regionalAvalanche.url, issued: null, expires: null, unavailable: UNAVAILABLE.find((u) => u.field === "avalancheBulletinTimes").why },
       sources: [{ id: "hrrr", name: "NOAA HRRR", cycle: cs.hrrr.init }, { id: "nws", name: "NWS gridpoint forecast", cycle: (Object.values(cs.nws).find((x) => x.updateTime) || {}).updateTime || null }],
