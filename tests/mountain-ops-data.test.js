@@ -58,6 +58,7 @@ assert.equal(M.dirFrom(0, 0), null, "calm has no direction");
   assert.ok(tc.complete && tc.snowModelIn > 5 && tc.liquidIn > 0.3 && tc.peakRateInPerH > 0.5, "storm snow, liquid and peak rate to the cutoff");
   assert.ok(o.periods.mid.every((q) => !q.complete), "full report periods that run outside the 30 h forecast are marked incomplete");
   assert.ok(o.periods.mid.every((q) => q.impliedRatio == null || (q.impliedRatio > 5 && q.impliedRatio < 30)), "implied ratio is plausible when shown");
+  assert.ok(o.periods.base.concat(o.periods.mid).every((q) => q.impliedRatio == null || q.liquidIn >= M.RATIO_MIN_LIQ_IN), "no ratio below 0.10 in of liquid");
   assert.match(o.labels.snowModel, /ASNOW/); assert.match(o.labels.impliedRatio, /not an observed density/);
   assert.ok(o.series.base.totals.stormModelIn < o.series.mid.totals.stormModelIn, "more model snow at the pass than at Winter Park");
   assert.ok(o.series.mid.totals.stormComplete && o.series.mid.hrrr.snowIn[1] != null, "the run total includes the first hour (ASNOW is zero at the run start)");
@@ -71,6 +72,15 @@ assert.equal(M.dirFrom(0, 0), null, "calm has no direction");
     g.obs.BTSC2.rows = g.obs.BTSC2.rows.filter((r) => Math.abs(Date.parse(r.t) - a) > 5 * H);
     const t0 = M.build(g, { C }).obs.snotel.periods[0].trend;
     assert.ok(t0 && t0.partial && t0.gapStartH >= 5 && t0.fromMs >= a, "a gap at the start: partial, starts inside the period, gap reported"); }
+  /* ws4's case: a reading long before the start with nothing near it must not be used as the base */
+  { const g = JSON.parse(JSON.stringify(storm)), a = o.obs.snotel.periods[0].startMs;
+    g.obs.BTSC2.rows = g.obs.BTSC2.rows.filter((r) => { const t = Date.parse(r.t); return t < a - 3 * H || t > a + 2 * H; });
+    const t1 = M.build(g, { C }).obs.snotel.periods[0].trend;
+    assert.ok(t1 && t1.fromMs >= a && t1.partial, "a reading 3 h or more before the start is never the base: the trend starts inside the period, partial"); }
+  { const g = JSON.parse(JSON.stringify(storm)), a = o.obs.snotel.periods[0].startMs;
+    g.obs.BTSC2.rows = g.obs.BTSC2.rows.filter((r) => Date.parse(r.t) !== a);
+    const t2 = M.build(g, { C }).obs.snotel.periods[0].trend;
+    assert.ok(t2 && Math.abs(t2.fromMs - a) <= H && !t2.partial, "a reading 1 h from the start is close enough"); }
   /* station vs forecast, for fields that exist */
   const names = o.comparisons.map((c) => c.name);
   assert.ok(names.some((n) => /HRRR 10 m summit cell vs AWOS/.test(n)) && names.some((n) => /700 hPa vs AWOS/.test(n)) && names.some((n) => /SNOTEL/.test(n)), "ridge and mid comparisons present");

@@ -19,14 +19,14 @@ Everything here is a weather input. Nothing declares a lift open, a slope safe o
 
 | Field | Source | Note |
 |---|---|---|
-| New snow, liquid, peak rate to the operator's cutoff | HRRR ASNOW (model-native, variable density) and APCP; NWS snowfallAmount | Cutoff is an operator setting in local time (default 6 AM). DST-safe: a period is 23, 24 or 25 h. A period not fully covered is marked incomplete, with the reason. NWS intervals split by a cutoff are prorated and flagged. |
-| Implied snow-to-liquid ratio | HRRR ASNOW ÷ HRRR liquid | Derived from the forecast, labelled as not an observed density. Only from model-native snow: never from Open-Meteo `snowfall`, which is liquid × 7 (a fixed ratio). |
+| New snow, liquid, peak rate to the operator's cutoff | HRRR ASNOW ("Total Snowfall" in NOAA's HRRR GRIB2 inventory; the RUC land-surface model's snow, with temperature-dependent fresh-snow density, Smirnova et al. 2016) and APCP; NWS snowfallAmount | Cutoff is an operator setting in local time (default 6 AM). DST-safe: a period is 23, 24 or 25 h. A period not fully covered is marked incomplete, with the reason. NWS intervals split by a cutoff are prorated and flagged. |
+| Implied snow-to-liquid ratio | HRRR ASNOW ÷ HRRR liquid | Shown only at 0.10 in of liquid or more (the view's floor). Derived from the forecast, labelled as not an observed density. Only from model-native snow: never from Open-Meteo `snowfall`, which is liquid × 7 (a fixed ratio). |
 | Snow level | NWS grid `snowLevel` | Labelled separately from the freezing level. Values at or below the grid ground are flagged (snow all the way down). Crossings of each point are listed. |
 | Freezing level | HRRR 0 °C height | A height below the model ground means the whole column is below freezing: no number, flagged. Crossings of each point are listed. |
 | Zone wind | HRRR 10 m; NWS wind, gust and direction | The point's grid cell. |
 | Ridge wind | HRRR 700 hPa | A fixed pressure level, labelled as not a ridge or lift-tower reading. NWS transport wind is technical detail only. |
 | Ridge observations | Berthoud Pass AWOS via IEM | A public station, labelled as not a lift anemometer. |
-| Snowpack trend | Berthoud Summit SNOTEL via IEM | Depth and SWE change per report period, labelled as a station trend, not a new-snow or storm total. Gap-safe: each end uses a reading within 2 h of it, otherwise the nearest one inside the period, marked partial with the gap in hours. |
+| Snowpack trend | Berthoud Summit SNOTEL via IEM | Depth and SWE change per report period, labelled as a station trend, not a new-snow or storm total. Gap-safe: each end uses a reading within 1 h of it, otherwise the nearest one inside the period, marked partial with the gap in hours. |
 | Station vs forecast | AWOS vs HRRR and NWS summit cells; SNOTEL vs HRRR mid cell | Only for fields that exist at both. A pair set with no overlapping hours is listed as unavailable, not shown as a number. |
 | Source status | all | ok / partial (fields missing from the response) / stale (NWS > 12 h; stations > 3 h) / unavailable, with the reason. |
 

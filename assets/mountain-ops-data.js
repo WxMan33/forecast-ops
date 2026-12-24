@@ -10,7 +10,8 @@
 })(typeof self !== "undefined" ? self : globalThis, function () {
   "use strict";
   const H = 3600e3, MPS_MPH = 2.23694, KT_MPH = 1.15078, M_FT = 3.28084, MM_IN = 1 / 25.4, M_IN = 39.3701;
-  const STALE = { nwsH: 12, obsH: 3, trendEdgeH: 2 };
+  const RATIO_MIN_LIQ_IN = 0.10;
+  const STALE = { nwsH: 12, obsH: 3, trendEdgeH: 1 };
   const round = (v, d = 1) => (v == null || !isFinite(v) ? null : Math.round(v * 10 ** d) / 10 ** d);
   const kToF = (k) => (k == null ? null : (k - 273.15) * 9 / 5 + 32);
   const speed = (u, v) => (u == null || v == null ? null : Math.hypot(u, v));
@@ -20,12 +21,14 @@
   /* Labels the page must use: the wording is part of the data contract so the screen cannot drift into stronger claims. */
   const LABELS = {
     snowLevel: "NWS snow level (forecast height where snow turns to rain), ft above sea level",
-    freezingLevel: "HRRR freezing level (height of 0 °C), ft above sea level. Not the snow level: snow usually reaches 1,000 ft or so below it",
+    freezingLevel: "HRRR freezing level (0 °C height), ft above sea level. Not the snow level",
     zoneWind: "Forecast wind at 10 m above the model ground for this point's grid cell",
     ridgeWind700: "HRRR wind at the 700 hPa pressure level (about 10,000 ft), a fixed level. Not a ridge or lift-tower reading",
     transportWind: "NWS transport wind (mean wind through the mixed layer). Technical detail only",
     ridgeObs: "Observed at Berthoud Pass AWOS on Colorado Mines Peak (12,441 ft). A public airport-style station, not a lift anemometer",
-    snowModel: "HRRR model snowfall (ASNOW: the model's own snow accumulation with its variable snow density)",
+    /* ASNOW: "Total Snowfall [m]" in NOAA's HRRR GRIB2 inventory, accumulated from the RUC land-surface model's snow, whose
+       fresh-snow density varies with temperature (Smirnova et al. 2016, Mon. Wea. Rev. 144, 1851-1865), not a fixed ratio */
+    snowModel: "HRRR model snowfall (ASNOW, the model's own variable-density snow)",
     snowNws: "NWS forecast snowfall (official grid)",
     liquid: "Liquid equivalent (forecast precipitation, rain and melted snow)",
     impliedRatio: "Implied snow-to-liquid ratio = model snow ÷ model liquid. Derived from the forecast, not an observed density",
@@ -171,7 +174,8 @@
         const sn = sumHourly(snow, q.startMs, q.endMs), lq = sumHourly(liq, q.startMs, q.endMs);
         return { ...q, snowModelIn: round(sn.total, 1), liquidIn: round(lq.total, 2), complete: sn.complete && lq.complete, incompleteReason: sn.incompleteReason || lq.incompleteReason,
           hoursCovered: sn.hoursCovered, peakRateInPerH: round(sn.peakPerHour, 2), peakMs: sn.peakMs,
-          impliedRatio: lq.total > 0.02 && sn.total != null ? round(sn.total / lq.total, 0) : null,
+          /* the same 0.10 in liquid floor the view uses: below it a ratio is noise */
+          impliedRatio: lq.total >= RATIO_MIN_LIQ_IN && sn.total != null ? round(sn.total / lq.total, 0) : null,
           nwsSnow: n.available ? (({ total, ...r }) => ({ ...r, totalIn: round(total, 1) }))(nwsOver(n.snowIv, q.startMs, q.endMs, C)) : null };
       });
       /* the operator's question: new snow from now to the next cutoff */
@@ -295,5 +299,5 @@
       unavailable: UNAVAILABLE, labels: LABELS, patrolCopy: LABELS.patrol };
   }
 
-  return { build, toBands, cutoffPeriods, localInstant, sumHourly, rolling, hrrrSeries, nwsSeries, dirFrom, LABELS, UNAVAILABLE, LINKS, STALE };
+  return { RATIO_MIN_LIQ_IN, build, toBands, cutoffPeriods, localInstant, sumHourly, rolling, hrrrSeries, nwsSeries, dirFrom, LABELS, UNAVAILABLE, LINKS, STALE };
 });
