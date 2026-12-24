@@ -124,6 +124,23 @@ assert.equal(M.dirFrom(0, 0), null, "calm has no direction");
   assert.ok(pr.status.nws.base.state === "partial" && pr.status.nws.base.missingFields.includes("snowLevel"), "a field missing from the NWS response is reported");
 }
 
+/* ---- adapter to the view's band shape (hour-starting) ---- */
+{ const o = M.build(storm, { C }), b = M.toBands(o, storm);
+  assert.deepEqual(b.area.bands.map((x) => x.id), ["base", "mid", "summit"]); assert.equal(b.area.tz, "America/Denver");
+  assert.ok(b.area.bands.every((x) => x.verified && x.elevFt && x.modelElevFt && x.gridId && x.elevSource), "verified points with model elevation and grid id");
+  assert.deepEqual(b.area.bands.find((x) => x.id === "mid").sharedWith, ["summit"], "shared cell carried to the view");
+  const mid = b.area.bands[1], s = o.series.mid.hrrr;
+  /* hour-starting: the record at t carries the hour-ending value valid at t+1h */
+  mid.hours.forEach((h, i) => { assert.equal(h.t, o.ms[i]); if (s.snowIn[i + 1] != null) assert.ok(Math.abs(h.snowIn - s.snowIn[i + 1]) < 0.006, `snow shifted to hour-starting at ${i}`); });
+  assert.ok(Math.abs(mid.hours.reduce((a, h) => a + (h.snowIn || 0), 0) - o.series.mid.totals.stormModelIn) < 0.1, "shifting keeps the storm total");
+  assert.ok(mid.hours.every((h) => h.snowLevelFt === undefined), "no NWS snow level invented for the archived storm");
+  assert.ok(mid.hours.every((h) => h.pressureHpa > 600 && h.pressureHpa < 720), "surface pressure for the wet bulb at 11,300 ft");
+  assert.ok(b.stations.some((x) => x.kind === "snotel" && x.band === "mid") && b.stations.some((x) => x.id === "awos-0CO" && x.public && /not a lift anemometer/.test(x.note)), "SNOTEL and the public ridge station");
+  assert.ok(b.bulletin.issued === null && b.bulletin.unavailable && /regional backcountry/.test(b.bulletin.label), "bulletin linked; its times stated as unavailable, not invented");
+  const q = M.toBands(M.build(quiet, { C }), quiet);
+  assert.ok(q.area.bands.every((x) => x.hours.some((h) => h.snowLevelFt != null || h.snowLevelBelowGround)), "NWS snow level per band in the live case");
+  assert.ok(q.stations.find((x) => x.id === "awos-0CO").stale, "the silent ridge station is stale"); }
+
 /* ---- wording guard: weather inputs only ---- */
 { const text = JSON.stringify([M.LABELS, M.UNAVAILABLE, M.LINKS]).toLowerCase();
   assert.ok(!/\b(safe|unsafe|cleared|danger rating|open the lift|close the)\b/.test(text.replace(/not a lift anemometer|not a ridge or lift-tower reading/g, "")), "no safety, clearance or closure claims");

@@ -32,6 +32,15 @@ Everything here is a weather input. Nothing declares a lift open, a slope safe o
 
 **Visibly unavailable:** observed new snow (needs an authorized snow stake or crew report), snow density, summit visibility forecast, powder totals, lift anemometers (resort consent needed), and the regional avalanche bulletin's issue and expiry times. The bulletin is linked as "Regional backcountry forecast (CAIC)". The patrol copy is fixed: "Weather inputs for resort patrol. Use your patrol assessment and procedures for inbounds decisions."
 
+## For the view
+
+`MountainOpsData.toBands(build(case, {C}), case)` returns the band shape the Mountain Operations view reads (`assets/mountain-cases.js`):
+- `area.bands[]`: id, name, place, lat, lon, elevFt, elevSource, `verified: true`, modelElevFt, gridId, sharedWith, nwsGrid, nwsModelElevFt, prov, toCutoff, periods and totals.
+- `hours[]`: **hour-starting** records. HRRR precipitation and snow are moved back one hour from hour-ending. Each record carries tempF, tdF, pressureHpa (for the wet bulb), windMph, gustMph, dirDeg, wind700Mph, precipIn, snowIn, ptype, freezingLevelFt, snowLevelFt (NWS, only when present) and a per-hour `nws` block.
+- `stations[]`: SNOTEL 335 (`band: mid`) and the public ridge AWOS (`kind: anemometer`, `public: true`, labelled as not a lift anemometer), with stale, lastAgeH and the SNOTEL trends.
+- `bulletin`: CAIC link with issued/expires `null` and the reason they are unavailable.
+- `sources`, `status`, `comparisons`, `unavailable`, `labels`.
+
 ## Fixtures (real archived data, no 2025 data)
 
 | Case | Forecast | Observations | What it shows |

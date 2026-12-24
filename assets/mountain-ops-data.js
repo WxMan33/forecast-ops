@@ -248,5 +248,46 @@
     return { id: cs.id, title: cs.title, area: cs.area, tz, asOfMs: asOf, cutoff, points, sharedCells, ms, series, periods: periodsOut, crossings, freezingCrossings, obs, comparisons, comparisonsUnavailable, status, labels: LABELS, unavailable: UNAVAILABLE, links: LINKS };
   }
 
-  return { build, cutoffPeriods, localInstant, sumHourly, rolling, hrrrSeries, nwsSeries, dirFrom, LABELS, UNAVAILABLE, LINKS, STALE };
+  /* ---------- adapter for the Mountain Operations view (ws3's band shape, assets/mountain-cases.js) ----------
+     Hours are hour-STARTING: a record at t covers [t, t+1h). HRRR accumulations are hour-ending, so precipitation and snow
+     move back one hour here (the value valid at t+1h covers [t, t+1h)). State fields (temperature, wind, levels) stay at t. */
+  function toBands(o, cs) {
+    const ix = new Map(o.ms.map((t, i) => [t, i]));
+    const shared = (id, key) => (o.sharedCells[key].find((g) => g.includes(id)) || []).filter((x) => x !== id);
+    const prov = {
+      tempF: { source: "HRRR 2 m temperature (grid cell)" }, tdF: { source: "HRRR 2 m dew point (grid cell)" }, pressureHpa: { source: "HRRR surface pressure, for the wet bulb" },
+      windMph: { source: "HRRR 10 m wind (grid cell)", note: LABELS.zoneWind }, gustMph: { source: "HRRR surface gust (grid cell)" },
+      wind700Mph: { source: "HRRR 700 hPa wind", note: LABELS.ridgeWind700 },
+      precipIn: { source: "HRRR precipitation, hour-starting (shifted from hour-ending)", note: LABELS.liquid }, snowIn: { source: "HRRR ASNOW, hour-starting (shifted)", note: LABELS.snowModel },
+      snowLevelFt: { source: "NWS gridpoint snowLevel", note: LABELS.snowLevel }, freezingLevelFt: { source: "HRRR 0 °C height", note: LABELS.freezingLevel },
+    };
+    const r = (v, d) => round(v, d);
+    const bands = cs.points.map((p) => {
+      const pt = o.points.find((x) => x.id === p.id), s = o.series[p.id].hrrr, n = o.series[p.id].nws;
+      const hours = o.ms.slice(0, -1).map((t, i) => { const j = ix.get(t + H);
+        return { t, tempF: r(s.tempF[i], 1), tdF: r(s.tdF[i], 1), pressureHpa: r((cs.hrrr.hours[i].values[p.id] || {}).psfc / 100, 1), windMph: r(s.windMph[i], 0), gustMph: r(s.gustMph[i], 0), dirDeg: r(s.dirDeg[i], 0),
+          wind700Mph: r(s.wind700Mph[i], 0), dir700Deg: r(s.dir700Deg[i], 0), precipIn: j == null ? null : r(s.liquidIn[j], 3), snowIn: j == null ? null : r(s.snowIn[j], 2), ptype: s.ptype[i],
+          freezingLevelFt: r(s.freezingLevelFt[i], 0), freezingBelowGround: s.freezingBelowGround[i] || undefined,
+          snowLevelFt: n.available ? r(n.snowLevelFt[i], 0) : undefined, snowLevelBelowGround: n.available ? n.snowLevelBelowGround[i] || undefined : undefined,
+          nws: n.available ? { tempF: r(n.tempF[i], 0), windMph: r(n.windMph[i], 0), gustMph: r(n.gustMph[i], 0), dirDeg: r(n.dirDeg[i], 0) } : undefined }; });
+      return { id: p.id, name: p.label, place: p.name, lat: p.lat, lon: p.lon, elevFt: pt.elevFt, elevSource: p.elevSource, verified: true,
+        modelElevFt: pt.hrrr.modelElevFt, gridId: pt.hrrr.cell ? `hrrr:${pt.hrrr.cell.join(",")}` : null, sharedWith: shared(p.id, "hrrr"),
+        nwsGrid: pt.nws.grid || null, nwsModelElevFt: pt.nws.modelElevFt == null ? null : pt.nws.modelElevFt, nwsUnavailable: pt.nws.unavailable || null,
+        hours, prov, toCutoff: o.periods[p.id].toCutoff || null, periods: o.periods[p.id], totals: o.series[p.id].totals };
+    });
+    const st = [];
+    if (o.obs.snotel) st.push({ id: "snotel-335", name: "Berthoud Summit SNOTEL (NRCS 335)", kind: "snotel", band: "mid", elevFt: o.obs.snotel.elevFt, via: o.obs.snotel.via,
+      obs: o.obs.snotel.rows.flatMap((x) => ["depthIn", "sweIn", "tempF"].filter((k) => x[k] != null).map((k) => ({ t: x.ms, field: k, value: x[k] }))),
+      stale: o.status.snotel.state !== "ok", lastAgeH: o.obs.snotel.lastAgeH, trends: o.obs.snotel.periods, note: LABELS.snotelTrend });
+    if (o.obs.ridge) st.push({ id: "awos-0CO", name: o.obs.ridge.name, kind: "anemometer", public: true, band: "summit", elevFt: o.obs.ridge.elevFt, via: o.obs.ridge.via,
+      obs: o.obs.ridge.rows.flatMap((x) => ["windMph", "gustMph", "dirDeg", "tempF"].filter((k) => x[k] != null).map((k) => ({ t: x.ms, field: k, value: round(x[k], 0) }))),
+      stale: o.status.ridgeObs.state !== "ok", lastAgeH: o.obs.ridge.lastAgeH, lastReport: o.obs.ridge.lastReport, note: LABELS.ridgeObs });
+    return { area: { id: "berthoud", name: o.area, state: "CO", tz: o.tz, bands }, now: o.asOfMs, issued: Date.parse(cs.hrrr.init), title: o.title,
+      stations: st, obs: [], bulletin: { label: "regional backcountry forecast", center: "Colorado Avalanche Information Center (CAIC)", area: LINKS.regionalAvalanche.area, url: LINKS.regionalAvalanche.url, issued: null, expires: null, unavailable: UNAVAILABLE.find((u) => u.field === "avalancheBulletinTimes").why },
+      sources: [{ id: "hrrr", name: "NOAA HRRR", cycle: cs.hrrr.init }, { id: "nws", name: "NWS gridpoint forecast", cycle: (Object.values(cs.nws).find((x) => x.updateTime) || {}).updateTime || null }],
+      sharedCells: o.sharedCells, comparisons: o.comparisons, comparisonsUnavailable: o.comparisonsUnavailable, status: o.status, crossings: o.crossings, freezingCrossings: o.freezingCrossings,
+      unavailable: UNAVAILABLE, labels: LABELS, patrolCopy: LABELS.patrol };
+  }
+
+  return { build, toBands, cutoffPeriods, localInstant, sumHourly, rolling, hrrrSeries, nwsSeries, dirFrom, LABELS, UNAVAILABLE, LINKS, STALE };
 });
