@@ -62,15 +62,16 @@
       window.SnowmakingRegion.render({ data, profile, tz, sites: SITES }).then(() => { document.body.dataset.ready = "1"; });
       renderProfile(); renderDetails(); return;
     }
-    const cl = C.classify(data.hours, profile), w = C.nextWindow(cl, profile, { now: data.now, horizonH: 72 });
+    const cl = C.classify(data.hours, profile), u = C.nextUsable(cl, profile, { now: data.now, horizonH: 72, tz }), w = u.gross;
     const ns = C.nights(cl, profile, { tz, now: data.now, count: 7, models: data.models });
-    renderHead(w); renderModels(data.fb ? C.compareWindows(data.fb, profile, { now: data.now, horizonH: 72 }) : null); renderNights(ns); renderTimeline(cl, w); renderProfile(); renderDetails();
+    renderHead(w, u); renderModels(data.fb ? C.compareWindows(data.fb, profile, { now: data.now, horizonH: 72 }) : null); renderNights(ns); renderTimeline(cl, u.usable ? { found: true, start: u.usable.run.start, end: u.usable.run.end } : u.first ? { found: true, start: u.first.run.start, end: u.first.run.end } : w); renderProfile(); renderDetails();
     document.body.dataset.ready = "1";
   }
   const pill = (s) => `<span class="sm-pill sm-${s}">${STATUS[s]}</span>`;
   /* blended run next to each model's own run: one line by default, the table on demand */
+  let modelTable = "";
   function renderModels(cw) {
-    const el = $("smModels"); if (!cw) { el.hidden = true; return; } el.hidden = false;
+    const el = $("smModels"); modelTable = ""; if (!cw) { el.hidden = true; return; } el.hidden = false;
     const span = (a, b) => (a === b ? hourTxt(a) : `${hourTxt(a)} – ${hourTxt(b)}`), names = Object.values(cw.per).map((w) => w.name);
     let line;
     if (cw.agree) line = `Models agree within 1 h (${names.join(", ")})`;
@@ -81,32 +82,52 @@
       <td>${w.missing ? "–" : w.found ? w.hours + " h" : `0 h${w.longest ? ` (longest ${w.longest} h)` : ""}`}</td></tr>`;
     el.innerHTML = `<p class="sm-mline${cw.agree ? "" : " sm-mdiff"}" data-models="${cw.agree ? "agree" : cw.spread ? "differ" : "other"}">${esc(line)}</p>
       ${cw.hidden ? `<p class="sm-mwarn" data-hidden>The blended run is longer than any single model's. Treat its edges with care.</p>` : ""}
-      <details class="sm-mcomp"><summary>Compare models</summary><table class="sm-mtable"><thead><tr><th></th><th scope="col">Run</th><th scope="col">Length</th></tr></thead>
+`;
+    modelTable = `<div class="sm-mcomp"><p><b>Per-model timing.</b> Each model's own wet bulb, the same profile, the same run rules.</p><table class="sm-mtable"><thead><tr><th></th><th scope="col">Run</th><th scope="col">Length</th></tr></thead>
       <tbody>${row("Blend", cw.blend)}${Object.values(cw.per).map((w) => row(w.name, w)).join("")}</tbody></table>
-      <p class="sm-note">Agreement between models is not a probability.</p></details>`;
+      <p class="sm-note">Agreement between models is not a probability. Weather hours, before setup and clear-by.</p></div>`;
   }
-  function renderHead(w) {
+  const tm = (t) => fmt(t, { hour: "numeric", minute: "2-digit" }).replace(":00", "").replace(" ", "\u202f");
+  const range = (a, b) => `${dayTxt(a)} · ${tm(a)} – ${fmt(a, { day: "numeric" }) === fmt(b, { day: "numeric" }) ? "" : dayTxt(b) + " "}${tm(b)} ${zone(a)}`;
+  const hrs = (h) => `${String(h).replace(/\.5$/, "½")} h`;
+  /* what cut the weather window down to usable time, in one short line */
+  function cutLine(n) {
+    const parts = [];
+    if (n.underway) parts.push("weather window already underway");
+    if (n.cut.includes("setup")) parts.push(`${hrs(n.setupMin / 60)} setup`);
+    if (n.clearAt) parts.push(`the ${tm(n.clearAt)} clear-by`);
+    if (n.cut.includes("teardown")) parts.push(`${n.teardownMin} min teardown`);
+    return parts.length ? "After " + parts.join(", ").replace(/, ([^,]*)$/, " and $1") : "";
+  }
+  function renderHead(w, u) {
     const el = $("smHead"), P = profile;
-    if (w.found) {
-      const sameDay = fmt(w.start, { day: "numeric" }) === fmt(w.end, { day: "numeric" });
-      const when = `${dayTxt(w.start)} · ${hourTxt(w.start)} – ${sameDay ? "" : dayTxt(w.end) + " "}${hourTxt(w.end)} ${zone(w.start)}`;
-      const after = [w.after.rainAt ? `${w.after.rainKind === "mixed" ? "Mixed precipitation" : w.after.rainKind === "freezing" ? "Freezing rain" : "Rain"} ${dayTxt(w.after.rainAt)} ${hourTxt(w.after.rainAt)}` : "",
-        w.after.meltAt ? `wet bulb back above 32°F ${dayTxt(w.after.meltAt)} ${hourTxt(w.after.meltAt)}` : ""].filter(Boolean);
-      el.innerHTML = `<p class="sm-kicker">Next potential run ${pill("favorable")}</p>
-        <p class="sm-when" data-window-start="${w.start}" data-window-end="${w.end}">${esc(when)}</p>
-        <p class="sm-facts"><b data-hours>${w.hours} consecutive hours</b> · coldest wet bulb ${Math.round(w.minWbF)}°F</p>
-        <p class="sm-limit" data-limit="${w.limitedBy}">Ends: ${esc(C.REASON_TEXT[w.limitedBy])}</p>
+    if (u.usable) {
+      const n = u.usable.net, r = u.usable.run, a = C.afterCue(C.classify(data.hours, profile), r.end);
+      const after = [a.rainAt ? `${a.rainKind === "mixed" ? "Mixed precipitation" : a.rainKind === "freezing" ? "Freezing rain" : "Rain"} ${dayTxt(a.rainAt)} ${hourTxt(a.rainAt)}` : "",
+        a.meltAt ? `wet bulb back above 32°F ${dayTxt(a.meltAt)} ${hourTxt(a.meltAt)}` : ""].filter(Boolean);
+      const sk = u.skipped && u.skipped.net;
+      el.innerHTML = `<p class="sm-kicker">Next usable window ${pill("favorable")}${n.underway ? ' <span class="sm-tagline" data-underway>Underway</span>' : ""}</p>
+        <p class="sm-when" data-window-start="${n.start}" data-window-end="${n.end}">${esc(range(n.start, n.end))}</p>
+        <p class="sm-facts"><b data-net-hours="${n.hours}">${hrs(n.hours)} usable</b> · weather window ${esc(tm(r.start))} – ${esc(tm(r.end))} (<span data-hours>${r.hours}</span> h)</p>
+        <p class="sm-limit" data-state="${n.state}" data-limit="${r.endReason}">${esc(cutLine(n))}${n.clearAt ? "" : `${cutLine(n) ? ". " : ""}Weather ends: ${esc(C.REASON_TEXT[r.endReason])}`}</p>
+        ${sk ? `<p class="sm-skip" data-skipped="${sk.state}">Earlier ${esc(dayTxt(sk.grossStart))} ${esc(tm(sk.grossStart))} – ${esc(tm(sk.grossEnd))}: ${sk.grossHours} cold hours, ${sk.state === "none" ? "none" : "only " + hrs(sk.hours)} usable (needs ${hrs(sk.minNetH)}).</p>` : ""}
         ${after.length ? `<p class="sm-after" data-after>After the run: ${esc(after.join(" · "))}</p>` : ""}`;
+    } else if (u.first) {
+      const n = u.first.net;
+      el.innerHTML = `<p class="sm-kicker">Next 72 hours ${pill("marginal")}</p>
+        <p class="sm-when">No usable window of ${hrs(n.minNetH)}+</p>
+        <p class="sm-limit" data-state="${n.state}" data-limit="short">Best: ${esc(dayTxt(n.grossStart))} ${esc(tm(n.grossStart))} – ${esc(tm(n.grossEnd))}, ${n.grossHours} cold hours, ${n.state === "none" ? "none" : "only " + hrs(n.hours)} usable. ${esc(cutLine(n))}.</p>`;
     } else {
       const why = w.limitedBy === "short" ? `${C.REASON_TEXT.short} (longest ${w.longest.hours} h, needs ${P.requiredHours})`
         : w.limitedBy === "data" ? "forecast data unavailable" : C.REASON_TEXT[w.limitedBy] || w.limitedBy;
       const st = w.limitedBy === "data" ? "unavailable" : w.limitedBy === "wb" || w.limitedBy === "short" || w.limitedBy === "wind" || w.limitedBy === "rain" ? "marginal" : "tooWarm";
       el.innerHTML = `<p class="sm-kicker">Next 72 hours ${pill(st)}</p>
-        <p class="sm-when">No run of ${P.requiredHours}+ hours</p>
-        <p class="sm-limit" data-limit="${w.limitedBy}">Limited by: ${esc(why)}</p>
+        <p class="sm-when">No weather window of ${P.requiredHours}+ hours</p>
+        <p class="sm-limit" data-state="${w.limitedBy === "data" ? "missing" : "noWindow"}" data-limit="${w.limitedBy}">Limited by: ${esc(why)}</p>
         ${w.coldest ? `<p class="sm-facts">Coldest wet bulb ${Math.round(w.coldest.wbF)}°F, ${esc(dayTxt(w.coldest.t))} ${esc(hourTxt(w.coldest.t))}</p>` : ""}`;
     }
   }
+
   function renderNights(ns) {
     $("smNights").innerHTML = `<h2 class="sm-h">Next 7 nights <span class="sm-sub">6 PM – 9 AM</span></h2><ol class="sm-nights">${ns.map((n) => {
       const t = Date.parse(n.date + "T17:00:00Z"), label = n.n === 1 ? "Tonight" : new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short" }).format(new Date(t));
@@ -141,11 +162,13 @@
       <p class="sm-legend">${Object.keys(STATUS).map((s) => `<span><span class="sm-cell sm-${s}">${SHORT[s]}</span> ${STATUS[s]}</span>`).join("")}</p>`;
   }
   function renderProfile() {
-    const P = profile, f = (k, label, unit, step = 1) => `<label class="sm-field"><span>${label}</span><input class="input" type="number" step="${step}" data-k="${k}" value="${P[k]}"> <span class="sm-unit">${unit}</span></label>`;
-    $("smProfile").innerHTML = `<details class="sm-prof"><summary>Demo profile <span class="sm-sub">illustrative · start ≤ ${P.startWbF}°F wet bulb, ${P.requiredHours} h, wind ≤ ${P.maxWindMph} mph</span></summary>
+    const P = profile, f = (k, label, unit, step = 1, type = "number") => `<label class="sm-field"><span>${label}</span><input class="input" type="${type}"${type === "number" ? ` step="${step}"` : ""} data-k="${k}" value="${P[k]}"> <span class="sm-unit">${unit}</span></label>`;
+    $("smProfile").innerHTML = `<details class="sm-prof"><summary>Demo profile <span class="sm-sub">illustrative · start ≤ ${P.startWbF}°F wet bulb, ${hrs(P.setupMin / 60)} setup, clear by ${P.clearBy || "—"}, ${hrs(P.minNetH)} minimum</span></summary>
       <p class="sm-note">Example limits for this demo. Each resort sets its own for its own equipment.</p>
-      <div class="sm-fields">${f("startWbF", "Start at or below", "°F wet bulb", 0.5)}${f("stopWbF", "Stop above", "°F wet bulb", 0.5)}${f("requiredHours", "Continuous hours needed", "h")}
-      ${f("maxWindMph", "Wind up to", "mph")}${f("maxGustMph", "Gusts up to", "mph")}</div>
+      <div class="sm-fields">${f("startWbF", "Start at or below", "°F wet bulb", 0.5)}${f("stopWbF", "Stop above", "°F wet bulb", 0.5)}${f("requiredHours", "Weather hours needed", "h")}
+      ${f("maxWindMph", "Wind up to", "mph")}${f("maxGustMph", "Gusts up to", "mph")}
+      ${f("setupMin", "Setup (call-out to guns on)", "min", 15)}${f("teardownMin", "Teardown (guns off to clear)", "min", 15)}
+      ${f("clearBy", "Slopes clear by", "local", 1, "time")}${f("minNetH", "Shortest run worth a crew", "h", 0.5)}</div>
       <button class="btn" type="button" id="smReset">Reset demo profile</button></details>`;
     $("smProfile").querySelectorAll("input").forEach((i) => i.addEventListener("change", () => { profile = C.cleanProfile({ ...profile, [i.dataset.k]: i.value }); saveProfile(); const open = true; render(); $("smProfile").querySelector("details").open = open; }));
     $("smReset").addEventListener("click", () => { profile = C.cleanProfile(null); saveProfile(); render(); $("smProfile").querySelector("details").open = true; });
@@ -156,6 +179,8 @@
     $("smDetails").innerHTML = `<details><summary>Details</summary>
       <p><b>Data.</b> ${isRegion ? (data.live ? `Open-Meteo NOAA GFS seamless, one request for ${data.cells} cells on a 1° grid (37–46° N, 80–88° W) plus the two demo points; each cell is scored at its centre for tonight, 6 PM – 9 AM. Retrieved ${esc(fmt(Date.parse(data.retrievedAt), { hour: "numeric", minute: "2-digit", timeZoneName: "short" }))}.` : "Synthetic regional sample for review.")
         : data.live ? `Open-Meteo NOAA GFS seamless (HRRR for the first 48 h, then GFS), hourly at one grid point near ${esc(site.lat.toFixed(3))}, ${esc(site.lon.toFixed(3))}${data.elevationFt ? `, grid elevation ${data.elevationFt} ft` : ""}. Nights 4–7 compare ECMWF IFS. ${esc(run("ecmwf", "ECMWF"))}. Retrieved ${esc(fmt(Date.parse(data.retrievedAt), { hour: "numeric", minute: "2-digit", timeZoneName: "short" }))}.` : "Synthetic frozen case for review."}</p>
+      ${modelTable}
+      <p><b>Usable time.</b> The weather window minus setup, then cut at the clear-by time and minus teardown. A window shorter than the minimum is "shortened" and the next one is shown. A window already under way counts from now.</p>
       <p><b>Wet bulb.</b> ${esc(C.METHOD)}</p>
       <p><b>Status.</b> Favorable: wet bulb at or below the start limit, wind and gusts within limits, no rain or mixed precipitation. Marginal: wet bulb between the start and stop limits, or wind, gusts, rain or mixed precipitation over the limits. Too warm: wet bulb above the stop limit. Data unavailable: an input is missing.</p>
       <p><b>Run.</b> Starts on a Favorable hour and continues through hours below the stop limit. Any warm, windy, wet or missing hour ends it. Runs can cross midnight.</p>

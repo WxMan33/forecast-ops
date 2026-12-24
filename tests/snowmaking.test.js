@@ -70,4 +70,27 @@ test("blend path: a source without wind borrows the blended wind (flagged); HRRR
   const fb = C.fromBlend(K.blendInput("sustained")); A.ok(["windMph", "gustMph"].every((k) => fb.sources.ecmwf.hours[0].borrowed.includes(k))); A.ok(!fb.sources.gfs.hours[0].borrowed.includes("windMph")); A.equal(fb.sources.ecmwf.hours[0].windMph, 8);
   A.equal(fb.sources.hrrr.hours.length, 48); A.equal(fb.sources.gfs.hours.length, 168); A.ok(fb.trace.segments[1].renormalized); });
 test("blend path: missing hours stay missing in the blend", () => { const fb = C.fromBlend(K.blendInput("missing")); A.ok(fb.blend.some((h) => h.wbF === null)); A.equal(fb.blend.length, K.CASES.missing.hours.length); });
+test("usable time: acceptance fixture — 5 cold hours leave 2 usable after setup and the 5 AM clear-by; next usable window shown", () => {
+  const u = C.nextUsable(C.classify(K.CASES.clearby.hours, P), P, { now: K.NOW, tz: K.TZ });
+  A.equal(u.skipped.net.grossHours, 5); A.equal(u.skipped.net.hours, 2); A.equal(u.skipped.net.state, "shortened");
+  A.equal(local(u.skipped.net.start), "Fri 2 AM"); A.equal(new Date(u.skipped.net.start).getUTCMinutes(), 30); A.equal(local(u.skipped.net.clearAt), "Fri 5 AM");
+  A.deepEqual(u.skipped.net.cut, ["setup", "clearBy", "teardown"]); A.equal(u.usable.net.hours, 8); A.equal(local(u.usable.run.start), "Fri 7 PM"); });
+test("usable time: a window already under way counts from now", () => {
+  const cl = C.classify(K.CASES.sustained.hours, P), now = K.NOW + 6 * 3600e3; // Thu 9 PM, run began 7 PM
+  const u = C.nextUsable(cl, P, { now, tz: K.TZ }); A.ok(u.usable.net.underway); A.equal(u.usable.net.start, now + 90 * 60e3); A.ok(u.usable.net.cut.includes("underway")); });
+test("usable time: setup longer than the window leaves none (not missing, not shortened)", () => {
+  const p = C.cleanProfile({ setupMin: 600, minNetH: 0.5 }), n = C.netWindow({ start: K.NOW, end: K.NOW + 5 * 3600e3, hours: 5 }, p, { now: K.NOW, tz: K.TZ });
+  A.equal(n.state, "none"); A.equal(n.hours, 0); A.equal(n.start, null); });
+test("usable time: no clear-by — runs to the weather end minus teardown", () => {
+  const p = C.cleanProfile({ clearBy: "" }), u = C.nextUsable(C.classify(K.CASES.sustained.hours, p), p, { now: K.NOW, tz: K.TZ });
+  A.equal(u.usable.net.hours, 11); A.equal(u.usable.net.clearAt, null); A.equal(p.clearBy, ""); });
+test("usable time: clear-by across the spring DST change (2 AM skipped) lands on local 5 AM EDT", () => {
+  const start = Date.parse("2027-03-14T00:00:00Z"); // 7 PM EST Sat Mar 13; clocks jump 2 AM -> 3 AM
+  const t = C.nextLocal(start, "05:00", K.TZ); A.equal(new Date(t).toISOString(), "2027-03-14T09:00:00.000Z");
+  const n = C.netWindow({ start, end: start + 14 * 3600e3, hours: 14 }, P, { now: start, tz: K.TZ }); A.equal(n.hours, 7); }); // 9 real hours to 5 AM EDT, minus 1.5 h setup and 0.5 h teardown
+test("usable time: fall DST change (1 AM twice) still counts real hours", () => {
+  const start = Date.parse("2027-11-06T23:00:00Z"); // 7 PM EDT Sat Nov 6
+  const n = C.netWindow({ start, end: start + 14 * 3600e3, hours: 14 }, P, { now: start, tz: K.TZ }); A.equal(new Date(n.clearAt).toISOString(), "2027-11-07T10:00:00.000Z"); A.equal(n.hours, 9); }); // 11 real hours to 5 AM EST (1 AM happens twice)
+test("profile: setup, teardown, clear-by and minimum are clamped; a bad clear-by falls back", () => {
+  const p = C.cleanProfile({ setupMin: -5, teardownMin: 9999, clearBy: "25:99", minNetH: 0 }); A.equal(p.setupMin, 0); A.equal(p.teardownMin, 600); A.equal(p.clearBy, "05:00"); A.equal(p.minNetH, 0.5); });
 console.log(`ok - ${n} snowmaking checks`);

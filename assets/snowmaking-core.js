@@ -34,12 +34,16 @@
 
   /* ---------- profile ---------- */
   /* ILLUSTRATIVE demo values only: every resort sets its own limits for its own equipment and terrain */
-  const DEMO_PROFILE = { name: "Demo profile", startWbF: 27, stopWbF: 29, requiredHours: 4, maxWindMph: 20, maxGustMph: 30 };
+  /* setupMin: crew call-out to guns running; teardownMin: guns off to clear; clearBy: local time the slopes must be clear
+     (grooming / opening prep), "" for none; minNetH: shortest production run worth calling a crew for */
+  const DEMO_PROFILE = { name: "Demo profile", startWbF: 27, stopWbF: 29, requiredHours: 4, maxWindMph: 20, maxGustMph: 30, setupMin: 90, teardownMin: 30, clearBy: "05:00", minNetH: 3 };
   function cleanProfile(p) {
     const n = (v, d, lo, hi) => (Number.isFinite(+v) && v !== "" && v !== null ? Math.min(hi, Math.max(lo, +v)) : d);
     const q = { ...DEMO_PROFILE, ...(p || {}) };
     const out = { name: q.name || DEMO_PROFILE.name, startWbF: n(q.startWbF, 27, -10, 32), stopWbF: n(q.stopWbF, 29, -10, 34),
-      requiredHours: Math.round(n(q.requiredHours, 4, 1, 24)), maxWindMph: n(q.maxWindMph, 20, 0, 80), maxGustMph: n(q.maxGustMph, 30, 0, 100) };
+      requiredHours: Math.round(n(q.requiredHours, 4, 1, 24)), maxWindMph: n(q.maxWindMph, 20, 0, 80), maxGustMph: n(q.maxGustMph, 30, 0, 100),
+      setupMin: Math.round(n(q.setupMin, 90, 0, 600)), teardownMin: Math.round(n(q.teardownMin, 30, 0, 600)),
+      clearBy: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(q.clearBy || "")) ? q.clearBy : q.clearBy === "" ? "" : DEMO_PROFILE.clearBy, minNetH: n(q.minNetH, 3, 0.5, 24) };
     if (out.stopWbF < out.startWbF) out.stopWbF = out.startWbF; // stop can't be colder than start
     return out;
   }
@@ -122,6 +126,34 @@
     const rain = next.find((c) => c.precip === "rain" || c.precip === "mixed" || c.precip === "freezing");
     const melt = next.find((c) => Number.isFinite(c.wbF) && c.wbF >= 32);
     return { rainAt: rain ? rain.t : null, rainKind: rain ? rain.precip : null, meltAt: melt ? melt.t : null };
+  }
+
+  /* ---------- usable production time (net) ---------- */
+  /* the first moment after t whose local clock reads HH:MM (DST-safe: walks real hours, then adds minutes) */
+  function nextLocal(t, hhmm, tz) {
+    const [hh, mm] = hhmm.split(":").map(Number), t0 = Math.floor(t / H) * H;
+    for (let k = 0; k <= 49; k++) { const tt = t0 + k * H; if (localParts(tt, tz).hour === hh && tt + mm * 60e3 > t) return tt + mm * 60e3; }
+    return null;
+  }
+  /* a gross weather run → the usable production window after setup, teardown and the clear-by deadline.
+     state: ok | shortened (less than minNetH) | none (setup and deadlines leave nothing). underway: the weather window began before now. */
+  function netWindow(run, profile, { now, tz = "America/New_York" } = {}) {
+    const P = cleanProfile(profile), underway = run.start < now, from = Math.max(run.start, now);
+    const clear = P.clearBy ? nextLocal(from, P.clearBy, tz) : null, hard = clear != null && clear < run.end ? clear : run.end;
+    const start = from + P.setupMin * 60e3, end = hard - P.teardownMin * 60e3, hours = Math.max(0, (end - start) / H);
+    const cut = []; if (P.setupMin) cut.push("setup"); if (clear != null && clear < run.end) cut.push("clearBy"); if (P.teardownMin) cut.push("teardown"); if (underway) cut.push("underway");
+    const state = hours <= 0 ? "none" : hours + 1e-9 < P.minNetH ? "shortened" : "ok";
+    return { start: hours > 0 ? start : null, end: hours > 0 ? end : null, hours: Math.round(hours * 2) / 2, grossStart: run.start, grossEnd: run.end, grossHours: run.hours,
+      underway, clearAt: clear != null && clear < run.end ? clear : null, cut, state, minNetH: P.minNetH, setupMin: P.setupMin, teardownMin: P.teardownMin };
+  }
+  /* the next usable window: the first weather run (at least requiredHours) whose net time reaches minNetH. Also returns the first
+     weather run when it is shortened, so the screen can say why the earlier window doesn't count. */
+  function nextUsable(classified, profile, { now = classified.length ? classified[0].t : 0, horizonH = 72, tz = "America/New_York" } = {}) {
+    const P = cleanProfile(profile), end = now + horizonH * H;
+    // look back a day so a window already under way keeps its real start (and its real weather length)
+    const span = classified.filter((c) => c.t >= now - 24 * H && c.t < end), all = runs(span).filter((r) => r.hours >= P.requiredHours && r.end > now);
+    const nets = all.map((r) => ({ run: r, net: netWindow(r, P, { now, tz }) })), first = nets[0] || null, ok = nets.find((x) => x.net.state === "ok") || null;
+    return { usable: ok, first, skipped: ok && first && ok !== first ? first : null, gross: nextWindow(classified, P, { now, horizonH }) };
   }
 
   /* ---------- nights ---------- */
@@ -214,5 +246,5 @@
     });
   }
 
-  return { H, METHOD, wetBulbC, wetBulbF, stullC, fToC, cToF, DEMO_PROFILE, cleanProfile, precipKind, classifyHour, classify, runs, nextWindow, afterCue, nights, localParts, REASON_TEXT, grid, hoursFromAnswer, regionTonight, fromBlend, compareWindows };
+  return { H, METHOD, wetBulbC, wetBulbF, stullC, fToC, cToF, DEMO_PROFILE, cleanProfile, precipKind, classifyHour, classify, runs, nextWindow, afterCue, nights, localParts, REASON_TEXT, grid, hoursFromAnswer, regionTonight, fromBlend, compareWindows, nextLocal, netWindow, nextUsable };
 });

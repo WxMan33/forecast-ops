@@ -64,6 +64,11 @@
         snowfall: base.map(() => 0), weather_code: base.map((h) => h.code) } };
     });
   }
+  /* clearby: Brad's acceptance fixture. Five qualifying weather hours, 1 AM - 6 AM; with the demo profile's 90 min setup,
+     5 AM clear-by and 30 min teardown only 2:30 - 4:30 AM is usable (2 h, under the 3 h minimum): shortened. A second,
+     longer cold night follows (Fri 7 PM - Sat 8 AM), which becomes the next usable window. */
+  CASES.clearby = { title: "Short window before the clear-by time", hours: series((t, i) => { if (i >= 72) return later(t, i); const h = localHour(t);
+    if (i < 24) return { tempF: h >= 1 && h < 6 ? 22 : 36, rh: 66 }; return { tempF: nightCold(t, 22, 36), rh: 66 }; }) };
   /* split: two model families disagree on timing. HRRR and GFS turn cold 7 PM - 3 AM; ECMWF stays mild until 1 AM, then
      turns cold until 9 AM. Each has an 8 h run, but averaging their wet bulbs gives one long run that no model shows. */
   CASES.split = { title: "Models split on timing", hours: series((t, i) => (i < 72 ? { tempF: nightCold(t, 22, 36), rh: 66 } : later(t, i))) };

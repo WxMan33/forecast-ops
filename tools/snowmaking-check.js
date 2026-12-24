@@ -14,14 +14,16 @@ const serve = () => http.createServer((req, res) => { const rel = decodeURICompo
   res.writeHead(200, { 'Content-Type': type }); fs.createReadStream(file).pipe(res); });
 let failed = 0; const check = (ok, name) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, DESK = { viewport: { width: 1280, height: 900 } };
-const EXPECT = {
-  sustained: { when: /Thu, Dec 24 · 7\s?PM – Fri, Dec 25 8\s?AM EST/, hours: '13', limit: 'warm' },
-  humid: { when: /No run of 4\+ hours/, limit: 'wb' },
-  warmgap: { when: /11\s?PM – Fri, Dec 25 8\s?AM/, hours: '9', limit: 'warm' },
-  windrain: { when: /7\s?PM – Fri, Dec 25 1\s?AM/, hours: '6', limit: 'wind', after: /Rain Fri, Dec 25 1\s?PM/ },
-  missing: { when: /7\s?PM – 11\s?PM EST/, hours: '4', limit: 'data', gaps: true },
-  midnight: { when: /10\s?PM – Fri, Dec 25 5\s?AM/, hours: '7', limit: 'warm' },
-  split: { when: /7\s?PM – Fri, Dec 25 9\s?AM/, hours: '14', limit: 'warm', models: 'differ', hidden: true },
+const EXPECT = { // headline = next USABLE window (demo profile: 90 min setup, 5 AM clear-by, 30 min teardown, 3 h minimum)
+  sustained: { when: /Thu, Dec 24 · 8:30\s?PM – Fri, Dec 25 4:30\s?AM EST/, net: '8', hours: '13', state: 'ok' },
+  humid: { when: /No weather window of 4\+ hours/, limit: 'wb', state: 'noWindow' },
+  warmgap: { when: /Fri, Dec 25 · 12:30\s?AM – 4:30\s?AM/, net: '4', hours: '9', state: 'ok' },
+  windrain: { when: /8:30\s?PM – Fri, Dec 25 12:30\s?AM/, net: '4', hours: '6', limit: 'wind', state: 'ok', after: /Rain Fri, Dec 25 1\s?PM/ },
+  missing: { when: /Fri, Dec 25 · 8:30\s?PM – Sat, Dec 26 4:30\s?AM/, net: '8', hours: '13', state: 'ok', gaps: true, skipped: 'shortened' },
+  midnight: { when: /11:30\s?PM – Fri, Dec 25 4:30\s?AM/, net: '5', hours: '7', limit: 'warm', state: 'ok' },
+  split: { when: /8:30\s?PM – Fri, Dec 25 4:30\s?AM/, net: '8', hours: '14', state: 'ok', models: 'differ', hidden: true },
+  clearby: { when: /Fri, Dec 25 · 8:30\s?PM – Sat, Dec 26 4:30\s?AM/, net: '8', hours: '13', state: 'ok', skipped: 'shortened',
+    skipText: /Earlier Fri, Dec 25 1\s?AM – 6\s?AM: 5 cold hours, only 2 h usable \(needs 3 h\)\./ },
 };
 /* the sustained case as an Open-Meteo forecast answer, shifted so it starts at the current hour */
 function liveAnswer() {
@@ -48,12 +50,12 @@ function liveAnswer() {
       await page.goto(id === 'live' ? base : `${base}?case=${id}`);
       await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 15000 }).catch(() => {});
       const r = await page.evaluate(() => ({ ready: document.body.dataset.ready, when: (document.querySelector('.sm-when') || {}).textContent || '',
-        hours: ((document.querySelector('[data-hours]') || {}).textContent || '').split(' ')[0], limit: (document.querySelector('[data-limit]') || {}).dataset?.limit,
+        hours: ((document.querySelector('[data-hours]') || {}).textContent || '').split(' ')[0], net: document.querySelector('[data-net-hours]')?.dataset.netHours, state: document.querySelector('[data-state]')?.dataset.state, skipped: document.querySelector('[data-skipped]')?.dataset.skipped, skipText: document.querySelector('[data-skipped]')?.textContent || '', limit: (document.querySelector('[data-limit]') || {}).dataset?.limit,
         after: (document.querySelector('[data-after]') || {}).textContent || '', nights: document.querySelectorAll('.sm-night').length,
         labelled: [...document.querySelectorAll('.sm-night')].every((n) => /Favorable|Marginal|Too warm|Data unavailable/.test(n.textContent)),
         cols: document.querySelectorAll('.sm-tl thead tr:nth-child(2) th').length - 1, gaps: !!document.querySelector('[data-gaps]'),
         hx: document.documentElement.scrollWidth - innerWidth, src: document.getElementById('smSource').textContent,
-models: document.querySelector('[data-models]')?.dataset.models, mline: document.querySelector('.sm-mline')?.textContent, hidden: !!document.querySelector('[data-hidden]'), mrows: document.querySelectorAll('.sm-mtable tbody tr').length, mClosed: !document.querySelector('.sm-mcomp')?.open,
+models: document.querySelector('[data-models]')?.dataset.models, mline: document.querySelector('.sm-mline')?.textContent, hidden: !!document.querySelector('[data-hidden]'), mrows: document.querySelectorAll('.sm-mtable tbody tr').length, mClosed: !!document.querySelector('#smDetails .sm-mcomp') && !document.querySelector('#smDetails details').open,
                 detailsClosed: !document.querySelector('#smDetails details').open, profileClosed: !document.querySelector('#smProfile details').open }));
       const tag = `${dev} ${id}:`;
       check(r.ready === '1' && !errors.length, `${tag} renders without errors ${errors.join('; ')}`);
@@ -68,22 +70,29 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
       } else {
         const e = EXPECT[id];
         check(e.when.test(r.when), `${tag} headline ${r.when.trim()}`);
-        if (e.hours) check(r.hours === e.hours, `${tag} ${e.hours} consecutive hours (${r.hours})`);
-        check(r.limit === e.limit, `${tag} limited by ${e.limit} (${r.limit})`);
+        if (e.hours) check(r.hours === e.hours, `${tag} ${e.hours} weather hours (${r.hours})`);
+        if (e.net) check(r.net === e.net, `${tag} ${e.net} h usable (${r.net})`);
+        check(r.state === e.state, `${tag} state ${e.state} (${r.state})`);
+        check(r.skipped === e.skipped, `${tag} earlier shortened window ${e.skipped ? 'noted' : 'absent'} (${r.skipped})`);
+        if (e.skipText) check(e.skipText.test(r.skipText), `${tag} one-line reason (${r.skipText.trim()})`);
+        if (e.limit) check(r.limit === e.limit, `${tag} limited by ${e.limit} (${r.limit})`);
         if (e.after) check(e.after.test(r.after), `${tag} after-run cue (${r.after.trim()})`);
         check(r.gaps === !!e.gaps, `${tag} missing-hours note ${e.gaps ? 'shown' : 'absent'}`);
         check(/Not a forecast/.test(r.src), `${tag} labelled as a frozen sample`);
         check(r.models === (e.models || (id === 'humid' ? 'other' : 'agree')), `${tag} model line: ${r.models} (${r.mline})`);
         check(r.hidden === !!e.hidden, `${tag} blended-run caution ${e.hidden ? 'shown' : 'absent'}`);
-        check(r.mrows === 4 && r.mClosed, `${tag} Compare models closed, Blend + 3 models`);
+        check(r.mrows === 4 && r.mClosed, `${tag} per-model timing under the closed Details: Blend + 3 models`);
       }
       if (id === 'sustained') {
         await page.click('#smProfile summary'); await page.fill('#smProfile input[data-k="requiredHours"]', '14'); await page.dispatchEvent('#smProfile input[data-k="requiredHours"]', 'change');
-        const t = await page.textContent('#smHead'); check(/No run of 14\+ hours/.test(t) && /longest 13 h, needs 14/.test(t), `${tag} profile edit to 14 h updates the headline`);
+        const t = await page.textContent('#smHead'); check(/No weather window of 14\+ hours/.test(t) && /longest 13 h, needs 14/.test(t), `${tag} profile edit to 14 h updates the headline`);
         await page.reload(); await page.waitForFunction(() => document.body.dataset.ready);
-        check(/No run of 14\+ hours/.test(await page.textContent('#smHead')), `${tag} profile is remembered`);
+        check(/No weather window of 14\+ hours/.test(await page.textContent('#smHead')), `${tag} profile is remembered`);
         await page.click('#smProfile summary'); await page.click('#smReset');
-        check(/13 consecutive hours/.test(await page.textContent('#smHead')), `${tag} reset restores the demo profile`);
+        check(/8 h usable/.test(await page.textContent('#smHead')), `${tag} reset restores the demo profile`);
+        if (!(await page.$eval('#smProfile details', (d) => d.open))) await page.click('#smProfile summary'); await page.fill('#smProfile input[data-k="clearBy"]', ''); await page.dispatchEvent('#smProfile input[data-k="clearBy"]', 'change');
+        const t2 = await page.textContent('#smHead'); check(/11 h usable/.test(t2) && /Weather ends/.test(t2), `${tag} no clear-by: usable runs to the weather end minus teardown (${(t2.match(/[\d½]+ h usable/) || [''])[0]})`);
+        await page.click('#smReset'); if (await page.$eval('#smProfile details', (d) => d.open)) await page.click('#smProfile summary');
         await page.click('#smDetails summary'); check(/psychrometric/.test(await page.textContent('#smDetails')), `${tag} Details opens with the wet-bulb method`);
         await page.click('#smDetails summary');
       }

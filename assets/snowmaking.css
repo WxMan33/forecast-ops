@@ -60,6 +60,9 @@
 .sm-mwarn { margin-top: 4px !important; color: var(--monitor-ink); font-size: 13px; }
 .sm-mcomp { margin-top: 6px; } .sm-mcomp summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .sm-mtable { border-collapse: collapse; font-size: 13px; margin-top: 6px; } .sm-mtable th, .sm-mtable td { padding: 3px 12px 3px 0; text-align: left; }
+.sm-skip { margin-top: 4px !important; font-size: 13px; color: var(--monitor-ink); }
+.sm-tagline { font-size: 11px; font-weight: 700; border: 1px solid var(--muted); border-radius: 5px; padding: 1px 6px; color: var(--text); }
+.sm-field input[type="time"] { width: 100%; }
 @media (max-width: 640px) {
   .sm-map { height: 440px; }
   .sm-when { font-size: 20px; }
