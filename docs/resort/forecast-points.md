@@ -15,6 +15,6 @@
 
 **Breckenridge reference** (`tools/resort/breckenridge-layout.json`, built by `tools/resort/build_resort.py`). The points are approximate and unverified, placed for structure testing only, because OpenStreetMap, USGS EPQS and the resort site are blocked from the build machine. Elevations are DEM estimates from AWS Terrain Tiles (USGS 3DEP in the US). HRRR terrain is from 2026-12-24 12Z, NWS from api.weather.gov, and station ages from IEM. What the fixture shows:
 - 13 locations need 10 requests (4 HRRR cells, 6 NWS cells).
-- The upper chair's bottom terminal shares the Peak 8 base HRRR cell, whose ground is about 1,700 ft below the terminal.
+- The upper chair's bottom terminal shares the Peak 8 base HRRR cell, whose ground is about 1,740 ft below the terminal.
 - The exposed ridge point has its own HRRR and NWS cells, about 1,160 ft above HRRR ground.
 - The gondola crosses three zones and two cells of each model.

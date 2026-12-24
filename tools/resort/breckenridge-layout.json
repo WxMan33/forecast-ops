@@ -1,30 +1,193 @@
 {
-  "id": "breckenridge-ref",
-  "name": "Breckenridge (multi-peak reference layout)",
-  "tz": "America/Denver",
-  "geometryNote": "APPROXIMATE representative points placed for structure testing only. Not verified, not OpenStreetMap, not resort data. Replace with OSM aerialway geometry or resort-supplied terminals before any operational use.",
-  "areas": [
-    { "id": "peak6", "name": "Peak 6" }, { "id": "peak7", "name": "Peak 7" }, { "id": "peak8", "name": "Peak 8" },
-    { "id": "peak9", "name": "Peak 9" }, { "id": "peak10", "name": "Peak 10" }, { "id": "town", "name": "Town" }
-  ],
-  "locations": [
-    { "id": "z-town-base",   "kind": "zone", "name": "Town base (gondola lot)", "zoneId": "town",   "lat": 39.4855, "lon": -106.0459 },
-    { "id": "z-peak9-base",  "kind": "zone", "name": "Peak 9 base",             "zoneId": "peak9",  "lat": 39.4740, "lon": -106.0560 },
-    { "id": "z-peak8-base",  "kind": "zone", "name": "Peak 8 base",             "zoneId": "peak8",  "lat": 39.4797, "lon": -106.0717 },
-    { "id": "z-peak6-upper", "kind": "zone", "name": "Peak 6 upper bowl",       "zoneId": "peak6",  "lat": 39.4930, "lon": -106.0960 },
-    { "id": "t-gondola-bottom", "kind": "terminal", "name": "Gondola bottom (town)",      "assetId": "gondola", "zoneId": "town",  "lat": 39.4855, "lon": -106.0459 },
-    { "id": "t-gondola-mid1",   "kind": "terminal", "name": "Gondola middle (Shock Hill)", "assetId": "gondola", "zoneId": "town",  "lat": 39.4880, "lon": -106.0560 },
-    { "id": "t-gondola-mid2",   "kind": "terminal", "name": "Gondola middle (Peak 7)",    "assetId": "gondola", "zoneId": "peak7", "lat": 39.4876, "lon": -106.0663 },
-    { "id": "t-gondola-top",    "kind": "terminal", "name": "Gondola top (Peak 8 base)",  "assetId": "gondola", "zoneId": "peak8", "lat": 39.4797, "lon": -106.0717 },
-    { "id": "t-imperial-bottom","kind": "terminal", "name": "Upper chair bottom (Peak 8)", "assetId": "imperial", "zoneId": "peak8", "lat": 39.4752, "lon": -106.0960 },
-    { "id": "t-imperial-top",   "kind": "terminal", "name": "Upper chair top (Peak 8)",    "assetId": "imperial", "zoneId": "peak8", "lat": 39.4706, "lon": -106.1018, "exposed": true },
-    { "id": "t-falcon-bottom",  "kind": "terminal", "name": "Chair bottom (Peak 10)",      "assetId": "falcon",  "zoneId": "peak10", "lat": 39.4570, "lon": -106.0700 },
-    { "id": "t-falcon-top",     "kind": "terminal", "name": "Chair top (Peak 10)",         "assetId": "falcon",  "zoneId": "peak10", "lat": 39.4470, "lon": -106.0800 },
-    { "id": "f-peak8-ridge",    "kind": "forecastPoint", "name": "Exposed upper point (Peak 8 ridge)", "zoneId": "peak8", "lat": 39.4706, "lon": -106.1018, "exposed": true }
-  ],
-  "stations": [
-    { "id": "CPMC2", "network": "CO_DCP",  "name": "Copper Mountain SNOTEL", "kind": "snotel",  "lat": 39.4895, "lon": -106.1710, "elevM": 3216, "elevSource": "IEM station metadata" },
-    { "id": "BKRC2", "network": "CO_DCP",  "name": "Breckenridge 5S",        "kind": "dcp",     "lat": 39.4086, "lon": -106.0458, "elevM": 3132, "elevSource": "IEM station metadata" },
-    { "id": "CCU",   "network": "CO_ASOS", "name": "Copper Mtn / Red Cliff Pass (CDOT)", "kind": "awos", "lat": 39.4750, "lon": -106.1530, "elevM": 3680, "elevSource": "IEM station metadata" }
-  ]
+ "id": "breckenridge-ref",
+ "name": "Breckenridge (multi-peak reference layout)",
+ "tz": "America/Denver",
+ "geometryNote": "APPROXIMATE representative points placed for structure testing only. Not verified, not OpenStreetMap, not resort data. Replace with OSM aerialway geometry or resort-supplied terminals before any operational use.",
+ "areas": [
+  {
+   "id": "peak6",
+   "name": "Peak 6"
+  },
+  {
+   "id": "peak7",
+   "name": "Peak 7"
+  },
+  {
+   "id": "peak8",
+   "name": "Peak 8"
+  },
+  {
+   "id": "peak9",
+   "name": "Peak 9"
+  },
+  {
+   "id": "peak10",
+   "name": "Peak 10"
+  },
+  {
+   "id": "town",
+   "name": "Town"
+  }
+ ],
+ "locations": [
+  {
+   "id": "z-town-base",
+   "kind": "zone",
+   "name": "Town base (gondola lot)",
+   "zoneId": "town",
+   "lat": 39.4855,
+   "lon": -106.0459,
+   "verified": false
+  },
+  {
+   "id": "z-peak9-base",
+   "kind": "zone",
+   "name": "Peak 9 base",
+   "zoneId": "peak9",
+   "lat": 39.474,
+   "lon": -106.056,
+   "verified": false
+  },
+  {
+   "id": "z-peak8-base",
+   "kind": "zone",
+   "name": "Peak 8 base",
+   "zoneId": "peak8",
+   "lat": 39.4797,
+   "lon": -106.0717,
+   "verified": false
+  },
+  {
+   "id": "z-peak6-upper",
+   "kind": "zone",
+   "name": "Peak 6 upper bowl",
+   "zoneId": "peak6",
+   "lat": 39.493,
+   "lon": -106.096,
+   "verified": false
+  },
+  {
+   "id": "t-gondola-bottom",
+   "kind": "terminal",
+   "name": "Gondola bottom (town)",
+   "assetId": "gondola",
+   "zoneId": "town",
+   "lat": 39.4855,
+   "lon": -106.0459,
+   "verified": false
+  },
+  {
+   "id": "t-gondola-mid1",
+   "kind": "terminal",
+   "name": "Gondola middle (Shock Hill)",
+   "assetId": "gondola",
+   "zoneId": "town",
+   "lat": 39.488,
+   "lon": -106.056,
+   "verified": false
+  },
+  {
+   "id": "t-gondola-mid2",
+   "kind": "terminal",
+   "name": "Gondola middle (Peak 7)",
+   "assetId": "gondola",
+   "zoneId": "peak7",
+   "lat": 39.4876,
+   "lon": -106.0663,
+   "verified": false
+  },
+  {
+   "id": "t-gondola-top",
+   "kind": "terminal",
+   "name": "Gondola top (Peak 8 base)",
+   "assetId": "gondola",
+   "zoneId": "peak8",
+   "lat": 39.4797,
+   "lon": -106.0717,
+   "verified": false
+  },
+  {
+   "id": "t-p8chair-bottom",
+   "kind": "terminal",
+   "name": "Upper chair bottom (Peak 8)",
+   "assetId": "p8-upper-chair",
+   "zoneId": "peak8",
+   "lat": 39.4752,
+   "lon": -106.096,
+   "verified": false
+  },
+  {
+   "id": "t-p8chair-top",
+   "kind": "terminal",
+   "name": "Upper chair top (Peak 8)",
+   "assetId": "p8-upper-chair",
+   "zoneId": "peak8",
+   "lat": 39.4706,
+   "lon": -106.1018,
+   "exposed": true,
+   "verified": false
+  },
+  {
+   "id": "t-p10chair-bottom",
+   "kind": "terminal",
+   "name": "Chair bottom (Peak 10)",
+   "assetId": "p10-chair",
+   "zoneId": "peak10",
+   "lat": 39.457,
+   "lon": -106.07,
+   "verified": false
+  },
+  {
+   "id": "t-p10chair-top",
+   "kind": "terminal",
+   "name": "Chair top (Peak 10)",
+   "assetId": "p10-chair",
+   "zoneId": "peak10",
+   "lat": 39.447,
+   "lon": -106.08,
+   "verified": false
+  },
+  {
+   "id": "f-peak8-ridge",
+   "kind": "forecastPoint",
+   "name": "Exposed upper point (Peak 8 ridge)",
+   "zoneId": "peak8",
+   "lat": 39.4706,
+   "lon": -106.1018,
+   "exposed": true,
+   "verified": false
+  }
+ ],
+ "stations": [
+  {
+   "id": "CPMC2",
+   "network": "CO_DCP",
+   "name": "Copper Mountain SNOTEL",
+   "kind": "snotel",
+   "lat": 39.4895,
+   "lon": -106.171,
+   "elevM": 3216,
+   "elevSource": "IEM station metadata"
+  },
+  {
+   "id": "BKRC2",
+   "network": "CO_DCP",
+   "name": "Breckenridge 5S",
+   "kind": "dcp",
+   "lat": 39.4086,
+   "lon": -106.0458,
+   "elevM": 3132,
+   "elevSource": "IEM station metadata"
+  },
+  {
+   "id": "CCU",
+   "network": "CO_ASOS",
+   "name": "Copper Mtn / Red Cliff Pass (CDOT)",
+   "kind": "awos",
+   "lat": 39.475,
+   "lon": -106.153,
+   "elevM": 3680,
+   "elevSource": "IEM station metadata"
+  }
+ ]
 }
