@@ -268,7 +268,7 @@
       tempF: { source: "HRRR 2 m temperature (grid cell)" }, tdF: { source: "HRRR 2 m dew point (grid cell)" }, pressureHpa: { source: "HRRR surface pressure, for the wet bulb" },
       windMph: { source: "HRRR 10 m wind (grid cell)", note: LABELS.zoneWind }, gustMph: { source: "HRRR surface gust (grid cell)" },
       wind700Mph: { source: "HRRR 700 hPa wind", note: LABELS.ridgeWind700 },
-      precipIn: { source: "HRRR precipitation, hour-starting (shifted from hour-ending)", note: LABELS.liquid }, snowIn: { source: "HRRR ASNOW, hour-starting (shifted)", note: LABELS.snowModel },
+      precipIn: { source: "HRRR precipitation, hour-starting (shifted from hour-ending)", note: LABELS.liquid }, snowIn: { source: "HRRR ASNOW, hour-starting (shifted)", note: LABELS.snowModel, native: true },
       snowLevelFt: { source: "NWS gridpoint snowLevel", note: LABELS.snowLevel }, freezingLevelFt: { source: "HRRR 0 °C height", note: LABELS.freezingLevel },
     };
     const r = (v, d) => round(v, d);

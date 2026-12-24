@@ -149,6 +149,8 @@ assert.equal(M.dirFrom(0, 0), null, "calm has no direction");
   mid.hours.forEach((h, i) => { assert.equal(h.t, o.ms[i]); if (s.snowIn[i + 1] != null) assert.ok(Math.abs(h.snowIn - s.snowIn[i + 1]) < 0.006, `snow shifted to hour-starting at ${i}`); });
   assert.ok(Math.abs(mid.hours.reduce((a, h) => a + (h.snowIn || 0), 0) - o.series.mid.totals.stormModelIn) < 0.1, "shifting keeps the storm total");
   assert.ok(mid.hours.every((h) => h.snowLevelFt === undefined), "no NWS snow level invented for the archived storm");
+  assert.equal(mid.prov.snowIn.native, true, "ASNOW is model-native snow: the view may show a ratio from it");
+  assert.ok(!mid.prov.precipIn.native, "liquid is not marked as native snow");
   assert.ok(mid.hours.every((h) => h.pressureHpa > 600 && h.pressureHpa < 720), "surface pressure for the wet bulb at 11,300 ft");
   assert.ok(b.stations.some((x) => x.kind === "snotel" && x.band === "mid") && b.stations.some((x) => x.id === "awos-0CO" && x.public && /not a lift anemometer/.test(x.note)), "SNOTEL and the public ridge station");
   assert.ok(b.bulletin.issued === null && b.bulletin.unavailable && /regional backcountry/.test(b.bulletin.label), "bulletin linked; its times stated as unavailable, not invented");
