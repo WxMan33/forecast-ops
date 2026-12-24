@@ -10,7 +10,7 @@
 })(typeof self !== "undefined" ? self : globalThis, function () {
   "use strict";
   const H = 3600e3, MPS_MPH = 2.23694, KT_MPH = 1.15078, M_FT = 3.28084, MM_IN = 1 / 25.4, M_IN = 39.3701;
-  const STALE = { nwsH: 12, obsH: 3 };
+  const STALE = { nwsH: 12, obsH: 3, trendEdgeH: 2 };
   const round = (v, d = 1) => (v == null || !isFinite(v) ? null : Math.round(v * 10 ** d) / 10 ** d);
   const kToF = (k) => (k == null ? null : (k - 273.15) * 9 / 5 + 32);
   const speed = (u, v) => (u == null || v == null ? null : Math.hypot(u, v));
@@ -202,11 +202,17 @@
     const ob = cs.obs || {}, sn = ob.BTSC2, aw = ob["0CO"];
     /* a row with no values is a placeholder for a report not yet received, not a report */
     const snotelRows = sn ? sn.rows.filter((r) => r.depthIn != null || r.sweIn != null || r.tempF != null).map((r) => ({ ms: Date.parse(r.t), ...r })) : [];
-    /* change between the last reading at or before each end; if the station has nothing before the start, the first
-       reading after it is used and the trend is marked partial */
-    const trend = (a, b) => { const ok = snotelRows.filter((r) => r.depthIn != null && r.sweIn != null);
-      const A = ok.filter((r) => r.ms <= a).pop() || ok.find((r) => r.ms > a && r.ms < b), B = ok.filter((r) => r.ms <= b).pop();
-      return A && B && B.ms > A.ms ? { fromMs: A.ms, toMs: B.ms, depthChangeIn: round(B.depthIn - A.depthIn, 0), sweChangeIn: round(B.sweIn - A.sweIn, 1), partial: A.ms > a || B.ms < b, label: LABELS.snotelTrend } : null; };
+    /* gap-safe change: the readings nearest each end, each within STALE.trendEdgeH of it. If an end has no reading that
+       close, the nearest one inside the period is used and the trend is marked partial with the gap; no reading from
+       outside the period is ever stretched across it. */
+    const trend = (a, b) => { const ok = snotelRows.filter((r) => r.depthIn != null && r.sweIn != null), edge = STALE.trendEdgeH * H;
+      const near = (t) => ok.filter((r) => Math.abs(r.ms - t) <= edge).sort((x, y) => Math.abs(x.ms - t) - Math.abs(y.ms - t))[0];
+      const inside = ok.filter((r) => r.ms >= a && r.ms <= b);
+      const A = near(a) || inside[0], B = near(b) || inside[inside.length - 1];
+      if (!A || !B || B.ms <= A.ms) return null;
+      const gapStartH = round((A.ms - a) / H, 1), gapEndH = round((b - B.ms) / H, 1);
+      return { fromMs: A.ms, toMs: B.ms, depthChangeIn: round(B.depthIn - A.depthIn, 0), sweChangeIn: round(B.sweIn - A.sweIn, 1),
+        partial: Math.abs(A.ms - a) > edge || Math.abs(b - B.ms) > edge, gapStartH, gapEndH, coveredH: round((B.ms - A.ms) / H, 1), label: LABELS.snotelTrend }; };
     const awRows = aw ? aw.rows.map((r) => ({ ms: Date.parse(r.t), tempF: r.tempF, windMph: r.windKt == null ? null : r.windKt * KT_MPH, gustMph: r.gustKt == null ? null : r.gustKt * KT_MPH, dirDeg: r.dirDeg, visMi: r.visMi, wx: r.wx })) : [];
     /* hours since the last report at or before "now"; a station silent through the whole window falls back to the last
        report the fixture recorded before it */

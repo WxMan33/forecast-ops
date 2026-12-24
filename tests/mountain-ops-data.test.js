@@ -66,6 +66,11 @@ assert.equal(M.dirFrom(0, 0), null, "calm has no direction");
   assert.ok(tr[0] && tr[0].depthChangeIn >= 4 && !tr[0].partial, "SNOTEL depth rose through the first report period");
   assert.ok(tr[1] && tr[1].partial, "the second period runs past the station data: partial");
   assert.match(tr[0].label, /not a measured new-snow/);
+  /* gap-safe: knock out the readings near the period start; the trend must not reach back across the gap */
+  { const g = JSON.parse(JSON.stringify(storm)), a = o.obs.snotel.periods[0].startMs;
+    g.obs.BTSC2.rows = g.obs.BTSC2.rows.filter((r) => Math.abs(Date.parse(r.t) - a) > 5 * H);
+    const t0 = M.build(g, { C }).obs.snotel.periods[0].trend;
+    assert.ok(t0 && t0.partial && t0.gapStartH >= 5 && t0.fromMs >= a, "a gap at the start: partial, starts inside the period, gap reported"); }
   /* station vs forecast, for fields that exist */
   const names = o.comparisons.map((c) => c.name);
   assert.ok(names.some((n) => /HRRR 10 m summit cell vs AWOS/.test(n)) && names.some((n) => /700 hPa vs AWOS/.test(n)) && names.some((n) => /SNOTEL/.test(n)), "ridge and mid comparisons present");
