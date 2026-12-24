@@ -122,6 +122,27 @@ const pick = async (p, d) => { await p.click(`#dayPick [data-day="${d}"]`); awai
         return { urgent: b('leadUrgent'), urgentText: (document.getElementById('leadUrgent') || {}).innerText || '', pick: b('dayPick'), head: Math.round(document.getElementById('siteOverview').getBoundingClientRect().top), watch: wt ? Math.round(wt.getBoundingClientRect().bottom) : null, vh: innerHeight }; });
       check(w.urgent && w.urgent <= w.head && w.urgent < w.pick && w.urgent <= w.vh && /Flash Flood Warning in effect/.test(w.urgentText) && w.watch <= w.vh, `active warning (synthetic) on Saturday at 375×667: the warning ends at ${w.urgent} px, above the site overview (${w.head} px) and the day chips (${w.pick} px); "Watch for" at ${w.watch} px, on the first screen`);
       await p.screenshot({ path: path.join(out, 'days-phone-warning.png') }); check(!errors.length, 'warning case: no page errors'); await ctx.close(); }
+    /* the overnight sample (?sample=overnight): setup and a public night past midnight, then a next-morning teardown */
+    for (const [dev, device] of [['phone', PHONE], ['desktop', { viewport: { width: 1280, height: 900 } }]]) {
+      const { ctx, p, errors } = await open(browser, srv, { fixture: 'event-slots-data.js', query: '?sample=overnight&wx=festival', device }), L = `overnight sample (${dev}):`;
+      await p.waitForFunction(() => document.body.dataset.leadKind, null, { timeout: 25000 }).catch(() => {});
+      let k = await picker(p), x = await texts(p);
+      check(!k.hidden && k.on === '2026-11-28' && /^Day 1 of 2/.test(k.group) && k.days.map((d) => d.day).join() === '2026-11-28,2026-11-29' && k.all && k.all.text === 'All Sat–Sun', `${L} two days, opening on the party night (${k.days.map((d) => d.short).join(' | ')} | ${k.all && k.all.text})`);
+      const [night, td] = k.days;
+      check(/^Sat, Nov 28, 3 PM–1 AM: /.test(night.text), `${L} the night's chip runs past midnight to 1 AM (${night.text})`);
+      check(/Teardown/.test(td.short) && td.text === 'Sun, Nov 29 (teardown day), 9 AM–1 PM: Not in the hourly forecast yet' && td.state === 'pending' && !/no concern/i.test(td.short + td.text), `${L} the next-morning teardown is its own day, beyond the guidance, never "no concern" (${td.short} / ${td.text})`);
+      check(x.name === 'Late-night block party' && x.when === 'Sat, Nov 28, 2026 · 3 PM – Sun, Nov 29, 2026 · 1 AM EST' && x.schedule === 'Setup Sat 3 PM – 7 PM Block party Sat 7 PM – Sun 1 AM', `${L} the night is one briefing from setup to 1 AM, both dates named (${x.when} · ${x.schedule})`);
+      check(/no data for 2 of 10 event hours/i.test(x.keys) && /not clear/.test(x.keys) && /partly covered/.test(x.lead), `${L} the after-midnight hours without guidance are named, never counted as clear`);
+      check(JSON.stringify(x.dayTags) === JSON.stringify(['Setup: Sunset Sat, Nov 28 5:17 PM, then dark', 'Block party: After dark (sunset Sat, Nov 28 5:17 PM)']), `${L} setup and the party carry their daylight tags (${x.dayTags.join('; ')})`);
+      check((await pngWhen(p)) === 'Day 1 of 2 · Sat, Nov 28, 2026 · 3 PM – Sun, Nov 29, 2026 · 1 AM EST', `${L} the image header names the day and the past-midnight window`);
+      if (dev === 'phone') { check(!x.hscroll && x.decisionBottom <= x.vh, `${L} the decision is on the first 375×667 screen, no sideways scroll (${x.decisionBottom} px)`); await p.screenshot({ path: path.join(out, 'overnight-phone-night.png') }); }
+      if (dev === 'desktop') { const P = await pdf(p, path.join(out, 'overnight-night.pdf'));
+        check(P.pages === 2 && /Late-night block party \(sample\) · Sat,\s+Nov 28/.test(P.p1) && /Block party\s+7 PM–Sun 1 AM/.test(P.p1) && /follow official NWS warnings/.test(P.p1), `${L} the night prints on two pages: titled with the day, the party to Sun 1 AM, the safety line (${P.pages} pages)`);
+        check(/Sun, Nov 29/.test(P.p2) && /12 AM/.test(P.p2) && /1 AM\s+Block party\s+No data/.test(P.p2), `${L} page 2's hours cross midnight, and the hours without guidance read "No data"`); }
+      await pick(p, '2026-11-29'); x = await texts(p);
+      check(x.when === 'Sun, Nov 29, 2026 · 9 AM – 1 PM EST' && x.schedule === 'Teardown Sun 9 AM – 1 PM' && x.decision === 'Weather briefing pending' && !/no (weather )?concern/i.test(x.decision), `${L} the teardown day: its own window and slot, briefing pending until guidance arrives (${x.when} · ${x.decision})`);
+      if (dev === 'phone') await p.screenshot({ path: path.join(out, 'overnight-phone-teardown.png') });
+      check(!errors.length, `${L} no page errors ${errors.join('; ')}`); await ctx.close(); }
     /* an address with ?day= opens that day; a single-day event shows no picker */
     { const { ctx, p, errors } = await open(browser, srv, { fixture: 'event-slots-data.js', query: fest + '&day=2026-11-28' }); const k = await picker(p);
       check(k.on === '2026-11-28', `a link with day=2026-11-28 opens Saturday (${k.on})`); check(!errors.length, 'no page errors'); await ctx.close(); }

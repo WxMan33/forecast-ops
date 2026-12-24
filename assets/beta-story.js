@@ -333,7 +333,22 @@
         { id: "s4", name: "Gates", start: `${d2}T11:00`, end: `${d2}T12:00`, phase: "public" }, { id: "s5", name: "Show", start: `${d2}T12:00`, end: `${d2}T22:00`, phase: "public" },
         { id: "s6", name: "Teardown", start: `${d3}T08:00`, end: `${d3}T14:00`, phase: "teardown" }] };
   }
-  const SAMPLES = { wedding: { make: weddingSample, venue: WEDDING_VENUE }, festival: { make: festivalSample, venue: FESTIVAL_VENUE } };
+  /* overnight sample (?sample=overnight): one public night that runs past midnight, then a next-morning teardown.
+     Setup the afternoon of the coming Saturday (when that is 2-5 days ahead, otherwise three days out), the party
+     7 PM to 1 AM, teardown 9 AM to 1 PM the next day; the overnight gap is unscheduled. Teardown stays inside the
+     7-day guidance. */
+  const OVERNIGHT_VENUE = { name: "Fountain Square, Cincinnati, OH", lat: 39.1015, lon: -84.5124 };
+  function overnightSample(C, now = Date.now(), tz = "America/New_York", venue = null) {
+    const add = (d, n) => new Date(Date.parse(d + "T12:00Z") + n * 86400e3).toISOString().slice(0, 10);
+    const today = C.time.toLocal(now, tz).slice(0, 10), dow = new Date(today + "T12:00Z").getUTCDay(), toSat = (6 - dow + 7) % 7;
+    const d1 = add(today, toSat >= 2 && toSat <= 5 ? toSat : 3), d2 = add(d1, 1), v = venue || OVERNIGHT_VENUE;
+    return { id: "sample", sample: true, sampleKind: "overnight", picked: true, name: "Late-night block party (sample)", loc: { name: v.name, lat: +v.lat, lon: +v.lon }, tz,
+      kind: "festival", gust: 25, limits: { ...FESTIVAL_LIMITS }, times: { start: `${d1}T15:00`, end: `${d2}T13:00` },
+      slots: [{ id: "s1", name: "Setup", start: `${d1}T15:00`, end: `${d1}T19:00`, phase: "setup" },
+        { id: "s2", name: "Block party", start: `${d1}T19:00`, end: `${d2}T01:00`, main: true, phase: "public" },
+        { id: "s3", name: "Teardown", start: `${d2}T09:00`, end: `${d2}T13:00`, phase: "teardown" }] };
+  }
+  const SAMPLES = { wedding: { make: weddingSample, venue: WEDDING_VENUE }, festival: { make: festivalSample, venue: FESTIVAL_VENUE }, overnight: { make: overnightSample, venue: OVERNIGHT_VENUE } };
 
   function pickSample(ctx, C, tz, offsets = [1, 2, 3], venue = null) {
     const cands = offsets.map((o) => { const ev = sampleEvent(C, ctx.now, tz, o, venue), b = eventBrief(ctx, ev); return { ev, score: b.top ? b.top.level * 10 + b.concerns.length : 0, full: b.coverage === "full" }; }).filter((c) => c.full);
@@ -450,7 +465,7 @@
   const icsText = (t) => String(t).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
   const hash = (t) => [...String(t)].reduce((h, c) => ((h << 5) - h + c.charCodeAt(0)) | 0, 0);
 
-  const api = { opCheck, nextModelUpdate, OP_LEAD, partWord, partPhrase, precipTimingIn, lightningWord, LIGHTNING_WORD, market, eventToParam, eventFromParam, CINCY_DMA, HRRR_BOX, signals, decision, formatPrecipPercent, precipShowsNone, pickSample, phaseRow, HAZARDS, LEVEL_WORD, LEVEL_TIER, AGREE_WORD, context, windowRow, hourly, precipTiming, disagreement, guidanceAge, nextUpdates, hazardTiming, certainty, eventBrief, planChanges, checkAgain, sampleEvent, SAMPLE_VENUE, weddingSample, WEDDING_VENUE, festivalSample, FESTIVAL_VENUE, SAMPLES, readiness, reminder, listWords };
+  const api = { opCheck, nextModelUpdate, OP_LEAD, partWord, partPhrase, precipTimingIn, lightningWord, LIGHTNING_WORD, market, eventToParam, eventFromParam, CINCY_DMA, HRRR_BOX, signals, decision, formatPrecipPercent, precipShowsNone, pickSample, phaseRow, HAZARDS, LEVEL_WORD, LEVEL_TIER, AGREE_WORD, context, windowRow, hourly, precipTiming, disagreement, guidanceAge, nextUpdates, hazardTiming, certainty, eventBrief, planChanges, checkAgain, sampleEvent, SAMPLE_VENUE, weddingSample, WEDDING_VENUE, festivalSample, overnightSample, FESTIVAL_VENUE, SAMPLES, readiness, reminder, listWords };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.BetaStory = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

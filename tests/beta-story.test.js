@@ -148,7 +148,29 @@ eq(S.pickSample(ctx, C, TZ).times.start.slice(0, 10), "2026-11-11", "picker choo
   eq([f.loc.name, f.kind, f.limits.rain], ["Washington Park, Cincinnati, OH", "festival", 0.3], "festival sample: public park, festival limits");
   const link = S.eventFromParam(S.eventToParam(f), C);
   eq([link.slots.length, link.slots.map((x) => x[0] || x.name).join("/")], [6, "Load-in/Gates/Show/Gates/Show/Teardown"], "festival sample survives a share link");
-  eq(Object.keys(S.SAMPLES).sort(), ["festival", "wedding"], "sample kinds offered by ?sample=");
+  eq(Object.keys(S.SAMPLES).sort(), ["festival", "overnight", "wedding"], "sample kinds offered by ?sample=");
+}
+/* overnight sample (?sample=overnight): setup, one public night past midnight, next-morning teardown; two briefing days;
+   the overnight gap unscheduled; everything inside the 7-day guidance */
+{
+  const DY = require("../assets/event-days.js");
+  const noonOn = (d) => Date.parse(`${d}T17:00:00Z`);
+  // today -> the public night: Saturday when 2-5 days ahead, otherwise three days out
+  [["2026-12-21", "2026-12-26"], ["2026-12-24", "2026-12-26"], ["2026-12-25", "2026-12-28"], ["2026-12-26", "2026-12-29"], ["2026-12-27", "2026-12-30"], ["2026-12-28", "2027-01-02"]].forEach(([today, d1]) => {
+    const n = S.overnightSample(C, noonOn(today), TZ), last = n.slots[n.slots.length - 1].end.slice(0, 10);
+    eq(n.slots[1].start, `${d1}T19:00`, `overnight sample from ${today}: the public night is ${d1}`);
+    eq(C.event.validate(n), [], `overnight sample from ${today} is valid`);
+    ok((Date.parse(last) - Date.parse(today)) / 864e5 <= 6, `overnight sample from ${today}: teardown within 6 days`);
+  });
+  const n = S.overnightSample(C, noonOn("2026-12-24"), TZ), days = DY.days(C, n);
+  eq(days.map((d) => d.date), ["2026-12-26", "2026-12-27"], "overnight: the party night, then the teardown day");
+  eq(DY.pieces(C, n).filter((p) => p.date === "2026-12-26").map((p) => p.name), ["Setup", "Block party"], "overnight night: setup, then the party (past midnight)");
+  eq([n.slots[1].end, n.slots[1].main, n.slots[2].phase], ["2026-12-27T01:00", true, "teardown"], "the party ends at 1 AM and leads; teardown the next morning");
+  const sched = C.event.slotList({ ...n, slots: C.event.slotsOf(n) }).reduce((h, x) => h + (x.endMs - x.startMs) / 36e5, 0);
+  eq(sched, 4 + 6 + 4, "overnight: only scheduled hours (14 h of 22) count; the gap before teardown is not scheduled");
+  eq([n.loc.name, n.kind, n.limits.rain], ["Fountain Square, Cincinnati, OH", "festival", 0.3], "overnight sample: public plaza, festival limits");
+  const link = S.eventFromParam(S.eventToParam(n), C);
+  eq([link.slots.length, link.slots.map((x) => x[0] || x.name).join("/")], [3, "Setup/Block party/Teardown"], "overnight sample survives a share link");
 }
 /* disagreement: the quick read reports split timing */
 const d = S.disagreement(ctx, at(1, 12), at(2, 0));

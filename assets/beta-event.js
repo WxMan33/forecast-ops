@@ -15,7 +15,7 @@
   /* a link can carry a whole event (?e=…) or just a city (?lat=&lon=&name=&tz=) for a sample there */
   const linkEvent = Q.get("e") ? S.eventFromParam(Q.get("e"), C) : null;
   const linkCity = (() => { const lat = parseFloat(Q.get("lat")), lon = parseFloat(Q.get("lon")); return fin(lat) && fin(lon) ? { name: Q.get("name") || `${lat.toFixed(3)}, ${lon.toFixed(3)}`, lat, lon, tz: Q.get("tz") || null } : null; })();
-  /* ?sample=wedding or ?sample=festival opens that sample (dated from today) instead of the concert sample */
+  /* ?sample=wedding, ?sample=festival or ?sample=overnight opens that sample (dated from today) instead of the concert sample */
   const sampleKind = Object.prototype.hasOwnProperty.call(S.SAMPLES, Q.get("sample") || "") ? Q.get("sample") : null;
   const sampleAt = (city) => sampleKind ? S.SAMPLES[sampleKind].make(C, Date.now(), (city && city.tz) || "America/New_York", city || null)
     : S.sampleEvent(C, Date.now(), (city && city.tz) || "America/New_York", 1, city || null);
