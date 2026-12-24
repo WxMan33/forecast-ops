@@ -57,4 +57,17 @@ test("region: tonight per point from a multi-point answer; an empty answer is un
   const pts = [{ lat: 39, lon: -85 }, { lat: 40, lon: -83 }, { lat: 41, lon: -84 }];
   const r = C.regionTonight(pts, [toAns(K.CASES.sustained.hours), toAns(K.CASES.humid.hours), {}], P, { tz: K.TZ, now: K.NOW });
   A.deepEqual(r.map((x) => x.status), ["favorable", "marginal", "unavailable"]); A.equal(r[0].longest, 13); A.equal(r[1].lat, 40); });
+test("blend path: split case — each model has 8 h, the blend shows a 14 h run no model has", () => {
+  const cw = C.compareWindows(C.fromBlend(K.blendInput("split")), P, { now: K.NOW });
+  A.equal(cw.blend.hours, 14); A.equal(local(cw.blend.start), "Thu 7 PM"); A.equal(local(cw.blend.end), "Fri 9 AM");
+  A.deepEqual(Object.values(cw.per).map((w) => `${w.name} ${local(w.start)}-${local(w.end)} ${w.hours}`), ["HRRR Thu 7 PM-Fri 3 AM 8", "GFS Thu 7 PM-Fri 3 AM 8", "ECMWF IFS Fri 1 AM-Fri 9 AM 8"]);
+  A.equal(cw.agree, false); A.ok(cw.hidden); A.equal(cw.startH, 6); A.equal(cw.endH, 6); A.deepEqual(cw.spread.hours, { min: 8, max: 8 }); });
+test("blend path: sustained case — models agree within 1 h", () => { const cw = C.compareWindows(C.fromBlend(K.blendInput("sustained")), P, { now: K.NOW }); A.ok(cw.agree); A.ok(!cw.hidden); A.equal(cw.blend.hours, 13); });
+test("blend path: 0 qualifying hours is not missing data", () => {
+  const fb = C.fromBlend(K.blendInput("humid")); fb.sources.none = { name: "Empty", hours: [] };
+  const cw = C.compareWindows(fb, P, { now: K.NOW }); A.equal(cw.per.gfs.found, false); A.ok(!cw.per.gfs.missing); A.ok(cw.per.none.missing); A.equal(cw.none, 3); A.equal(cw.missing, 1); });
+test("blend path: a source without wind borrows the blended wind (flagged); HRRR stops after 48 h", () => {
+  const fb = C.fromBlend(K.blendInput("sustained")); A.ok(["windMph", "gustMph"].every((k) => fb.sources.ecmwf.hours[0].borrowed.includes(k))); A.ok(!fb.sources.gfs.hours[0].borrowed.includes("windMph")); A.equal(fb.sources.ecmwf.hours[0].windMph, 8);
+  A.equal(fb.sources.hrrr.hours.length, 48); A.equal(fb.sources.gfs.hours.length, 168); A.ok(fb.trace.segments[1].renormalized); });
+test("blend path: missing hours stay missing in the blend", () => { const fb = C.fromBlend(K.blendInput("missing")); A.ok(fb.blend.some((h) => h.wbF === null)); A.equal(fb.blend.length, K.CASES.missing.hours.length); });
 console.log(`ok - ${n} snowmaking checks`);

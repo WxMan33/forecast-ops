@@ -161,6 +161,35 @@
     });
   }
 
+  /* ---------- shared Blend path (ws2's BlendPath.wetBulbInputs shape) ---------- */
+  /* { hours: [{ t, blend: {...}, sources: { id: {...} } }], trace } → my hour records: the blend series and one per source.
+     A source's missing wind or precipitation falls back to the blended value (flagged), never to 0. */
+  const HOUR_KEYS = ["tempF", "tdF", "rh", "pressureHpa", "wbF", "windMph", "gustMph", "dirDeg", "precipIn", "rainIn", "showersIn", "snowIn", "code"];
+  function fromBlend(input) {
+    const hours = (input && input.hours) || [], ids = [], names = {};
+    hours.forEach((h) => Object.entries(h.sources || {}).forEach(([id, v]) => { if (!names[id]) { ids.push(id); names[id] = (v && v.name) || id; } }));
+    const pickH = (t, v, fb) => { const o = { t }; HOUR_KEYS.forEach((k) => { o[k] = v && v[k] != null ? v[k] : null; }); o.borrowed = [];
+      if (fb) ["windMph", "gustMph", "precipIn", "rainIn", "showersIn", "snowIn", "code"].forEach((k) => { if (o[k] == null && fb[k] != null) { o[k] = fb[k]; o.borrowed.push(k); } });
+      return o; };
+    const blend = hours.map((h) => pickH(h.t, h.blend, null));
+    const sources = Object.fromEntries(ids.map((id) => [id, { name: names[id], hours: hours.filter((h) => h.sources && h.sources[id]).map((h) => pickH(h.t, h.sources[id], h.blend)) }]));
+    return { blend, sources, trace: (input && input.trace) || null };
+  }
+  /* the next window for the blend and for each source, with the spread of start, end and duration among sources that have one.
+     A source with hours but no qualifying run says so (found: false); a source with no hours is "missing". */
+  function compareWindows(fb, profile, { now, horizonH = 72 } = {}) {
+    const one = (hours) => { if (!hours.length) return { missing: true }; const cl = classify(hours, profile), w = nextWindow(cl, profile, { now, horizonH });
+      return w.found ? { found: true, start: w.start, end: w.end, hours: w.hours, limitedBy: w.limitedBy } : { found: false, limitedBy: w.limitedBy, longest: w.longest ? w.longest.hours : 0 }; };
+    const blend = one(fb.blend), per = Object.fromEntries(Object.entries(fb.sources).map(([id, s]) => [id, { name: s.name, ...one(s.hours) }]));
+    const got = Object.values(per).filter((w) => w.found), span = (k) => (got.length ? { min: Math.min(...got.map((w) => w[k])), max: Math.max(...got.map((w) => w[k])) } : null);
+    const spread = got.length >= 2 ? { start: span("start"), end: span("end"), hours: span("hours"), n: got.length } : null;
+    const startH = spread ? (spread.start.max - spread.start.min) / H : 0, endH = spread ? (spread.end.max - spread.end.min) / H : 0;
+    const none = Object.values(per).filter((w) => w.found === false).length, missing = Object.values(per).filter((w) => w.missing).length;
+    /* a blended window none of the sources shares closely: some source starts or ends 3+ h away from it */
+    const hidden = blend.found && got.some((w) => Math.abs(w.start - blend.start) >= 3 * H || Math.abs(w.end - blend.end) >= 3 * H);
+    return { blend, per, spread, startH, endH, agree: !!spread && startH <= 1 && endH <= 1 && none === 0, none, missing, hidden };
+  }
+
   /* ---------- region ---------- */
   /* a lat/lon grid over a box, south-west to north-east, at a fixed step (degrees) */
   function grid({ south, north, west, east, step }) {
@@ -185,5 +214,5 @@
     });
   }
 
-  return { H, METHOD, wetBulbC, wetBulbF, stullC, fToC, cToF, DEMO_PROFILE, cleanProfile, precipKind, classifyHour, classify, runs, nextWindow, afterCue, nights, localParts, REASON_TEXT, grid, hoursFromAnswer, regionTonight };
+  return { H, METHOD, wetBulbC, wetBulbF, stullC, fToC, cToF, DEMO_PROFILE, cleanProfile, precipKind, classifyHour, classify, runs, nextWindow, afterCue, nights, localParts, REASON_TEXT, grid, hoursFromAnswer, regionTonight, fromBlend, compareWindows };
 });

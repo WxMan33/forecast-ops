@@ -64,5 +64,35 @@
         snowfall: base.map(() => 0), weather_code: base.map((h) => h.code) } };
     });
   }
-  return { NOW, TZ, CASES, region };
+  /* split: two model families disagree on timing. HRRR and GFS turn cold 7 PM - 3 AM; ECMWF stays mild until 1 AM, then
+     turns cold until 9 AM. Each has an 8 h run, but averaging their wet bulbs gives one long run that no model shows. */
+  CASES.split = { title: "Models split on timing", hours: series((t, i) => (i < 72 ? { tempF: nightCold(t, 22, 36), rh: 66 } : later(t, i))) };
+  /* A stand-in for ws2's BlendPath.wetBulbInputs answer, built from a case: three sources, HRRR for the first 48 h only,
+     temperature weights HRRR 2, GFS 1, ECMWF 2, blended wet bulb = weighted mean of each source's own wet bulb. */
+  const SRC = [{ id: "hrrr", name: "HRRR", w: 2, hours: 48 }, { id: "gfs", name: "GFS", w: 1 }, { id: "ecmwf", name: "ECMWF IFS", w: 2 }];
+  function sourceTemp(id, caseId, h, i) {
+    if (caseId === "split" && i < 24) { const lh = localHour(h.t), cold = (a, b) => (a <= b ? lh >= a && lh < b : lh >= a || lh < b);
+      return id === "ecmwf" ? (cold(1, 9) ? 22 : 34.5) : (cold(19, 3) ? 22 : 34.5); }
+    return h.tempF + ({ hrrr: -0.4, gfs: 0.6, ecmwf: 0 })[id] + (Math.floor(i / 24) === 4 ? ({ hrrr: 0, gfs: -4, ecmwf: 3 })[id] : 0);
+  }
+  function blendInput(caseId) {
+    const c = CASES[caseId]; if (!c) return null;
+    const Core = (typeof self !== "undefined" && self.SnowmakingCore) || (typeof require !== "undefined" ? require("./snowmaking-core.js") : null);
+    const hours = c.hours.map((h, i) => {
+      const sources = {};
+      SRC.forEach((s) => { if (s.hours && i >= s.hours) return;
+        const tempF = h.tempF == null ? null : +sourceTemp(s.id, caseId, h, i).toFixed(1), wbF = Core.wetBulbF(tempF, h.rh, h.pressureHpa);
+        sources[s.id] = { name: s.name, tempF, tdF: null, rh: h.rh, pressureHpa: h.pressureHpa, wbF: wbF == null ? null : +wbF.toFixed(2), elevM: 160,
+          windMph: s.id === "ecmwf" ? null : h.windMph, gustMph: s.id === "ecmwf" ? null : h.gustMph }; });
+      const ok = SRC.filter((s) => sources[s.id] && sources[s.id].wbF != null), W = ok.reduce((a, s) => a + s.w, 0);
+      const mean = (k) => (W ? +(ok.reduce((a, s) => a + s.w * sources[s.id][k], 0) / W).toFixed(2) : null);
+      return { t: h.t, sources, blend: { tempF: mean("tempF"), tdF: null, rh: h.rh, pressureHpa: h.pressureHpa, wbF: mean("wbF"), windMph: h.windMph, gustMph: h.gustMph,
+        dirDeg: h.dirDeg, precipIn: h.precipIn, rainIn: h.rainIn, showersIn: h.showersIn, snowIn: h.snowIn, code: h.code } };
+    });
+    const cut = c.hours[48] ? c.hours[48].t : null;
+    return { hours, trace: { recipeId: "stand-in (frozen sample)", segments: [{ from: c.hours[0].t, to: cut, weights: { hrrr: 0.4, gfs: 0.2, ecmwf: 0.4 }, dropped: [], renormalized: false },
+      { from: cut, to: null, weights: { gfs: 1 / 3, ecmwf: 2 / 3 }, dropped: ["hrrr"], renormalized: true }], mixChanges: cut ? [cut] : [], lastHour: { hrrr: c.hours[47] && c.hours[47].t },
+      cycles: {}, notes: ["Sample weights, not the user's Blend recipe.", "ECMWF wind not supplied; its window uses the blended wind."] } };
+  }
+  return { NOW, TZ, CASES, region, blendInput };
 });

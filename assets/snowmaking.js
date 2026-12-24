@@ -52,7 +52,8 @@
   }
   function loadCase(id) {
     const c = K.CASES[id]; if (!c) throw new Error("unknown case " + id);
-    return { now: K.NOW, hours: c.hours, models: c.models, meta: {}, elevationFt: null, live: false, caseTitle: c.title };
+    const fb = C.fromBlend(K.blendInput(id)); // the frozen stand-in for the shared Blend path (BlendPath.wetBulbInputs shape)
+    return { now: K.NOW, hours: fb.blend, fb, models: c.models, meta: {}, elevationFt: null, live: false, caseTitle: c.title };
   }
 
   /* ---------- render ---------- */
@@ -63,10 +64,27 @@
     }
     const cl = C.classify(data.hours, profile), w = C.nextWindow(cl, profile, { now: data.now, horizonH: 72 });
     const ns = C.nights(cl, profile, { tz, now: data.now, count: 7, models: data.models });
-    renderHead(w); renderNights(ns); renderTimeline(cl, w); renderProfile(); renderDetails();
+    renderHead(w); renderModels(data.fb ? C.compareWindows(data.fb, profile, { now: data.now, horizonH: 72 }) : null); renderNights(ns); renderTimeline(cl, w); renderProfile(); renderDetails();
     document.body.dataset.ready = "1";
   }
   const pill = (s) => `<span class="sm-pill sm-${s}">${STATUS[s]}</span>`;
+  /* blended run next to each model's own run: one line by default, the table on demand */
+  function renderModels(cw) {
+    const el = $("smModels"); if (!cw) { el.hidden = true; return; } el.hidden = false;
+    const span = (a, b) => (a === b ? hourTxt(a) : `${hourTxt(a)} – ${hourTxt(b)}`), names = Object.values(cw.per).map((w) => w.name);
+    let line;
+    if (cw.agree) line = `Models agree within 1 h (${names.join(", ")})`;
+    else if (cw.spread) line = `Models differ: start ${span(cw.spread.start.min, cw.spread.start.max)}, end ${span(cw.spread.end.min, cw.spread.end.max)}, ${cw.spread.hours.min === cw.spread.hours.max ? cw.spread.hours.min : cw.spread.hours.min + "–" + cw.spread.hours.max} h`;
+    else if (Object.values(cw.per).every((w) => !w.found)) line = cw.missing === names.length ? "No model data" : "No model shows a qualifying run";
+    else line = `Only ${Object.values(cw.per).filter((w) => w.found).map((w) => w.name).join(", ")} shows a run`;
+    const row = (label, w) => `<tr><th scope="row">${esc(label)}</th><td>${w.missing ? "No data" : w.found ? `${esc(dayTxt(w.start))} ${esc(span(w.start, w.end))}` : "No run"}</td>
+      <td>${w.missing ? "–" : w.found ? w.hours + " h" : `0 h${w.longest ? ` (longest ${w.longest} h)` : ""}`}</td></tr>`;
+    el.innerHTML = `<p class="sm-mline${cw.agree ? "" : " sm-mdiff"}" data-models="${cw.agree ? "agree" : cw.spread ? "differ" : "other"}">${esc(line)}</p>
+      ${cw.hidden ? `<p class="sm-mwarn" data-hidden>The blended run is longer than any single model's. Treat its edges with care.</p>` : ""}
+      <details class="sm-mcomp"><summary>Compare models</summary><table class="sm-mtable"><thead><tr><th></th><th scope="col">Run</th><th scope="col">Length</th></tr></thead>
+      <tbody>${row("Blend", cw.blend)}${Object.values(cw.per).map((w) => row(w.name, w)).join("")}</tbody></table>
+      <p class="sm-note">Agreement between models is not a probability.</p></details>`;
+  }
   function renderHead(w) {
     const el = $("smHead"), P = profile;
     if (w.found) {

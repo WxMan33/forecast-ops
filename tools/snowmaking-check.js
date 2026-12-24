@@ -21,6 +21,7 @@ const EXPECT = {
   windrain: { when: /7\s?PM – Fri, Dec 25 1\s?AM/, hours: '6', limit: 'wind', after: /Rain Fri, Dec 25 1\s?PM/ },
   missing: { when: /7\s?PM – 11\s?PM EST/, hours: '4', limit: 'data', gaps: true },
   midnight: { when: /10\s?PM – Fri, Dec 25 5\s?AM/, hours: '7', limit: 'warm' },
+  split: { when: /7\s?PM – Fri, Dec 25 9\s?AM/, hours: '14', limit: 'warm', models: 'differ', hidden: true },
 };
 /* the sustained case as an Open-Meteo forecast answer, shifted so it starts at the current hour */
 function liveAnswer() {
@@ -52,7 +53,8 @@ function liveAnswer() {
         labelled: [...document.querySelectorAll('.sm-night')].every((n) => /Favorable|Marginal|Too warm|Data unavailable/.test(n.textContent)),
         cols: document.querySelectorAll('.sm-tl thead tr:nth-child(2) th').length - 1, gaps: !!document.querySelector('[data-gaps]'),
         hx: document.documentElement.scrollWidth - innerWidth, src: document.getElementById('smSource').textContent,
-        detailsClosed: !document.querySelector('#smDetails details').open, profileClosed: !document.querySelector('#smProfile details').open }));
+models: document.querySelector('[data-models]')?.dataset.models, mline: document.querySelector('.sm-mline')?.textContent, hidden: !!document.querySelector('[data-hidden]'), mrows: document.querySelectorAll('.sm-mtable tbody tr').length, mClosed: !document.querySelector('.sm-mcomp')?.open,
+                detailsClosed: !document.querySelector('#smDetails details').open, profileClosed: !document.querySelector('#smProfile details').open }));
       const tag = `${dev} ${id}:`;
       check(r.ready === '1' && !errors.length, `${tag} renders without errors ${errors.join('; ')}`);
       check(!outside.length, `${tag} no requests outside the page and Open-Meteo ${outside.slice(0, 2).join(' ')}`);
@@ -71,6 +73,9 @@ function liveAnswer() {
         if (e.after) check(e.after.test(r.after), `${tag} after-run cue (${r.after.trim()})`);
         check(r.gaps === !!e.gaps, `${tag} missing-hours note ${e.gaps ? 'shown' : 'absent'}`);
         check(/Not a forecast/.test(r.src), `${tag} labelled as a frozen sample`);
+        check(r.models === (e.models || (id === 'humid' ? 'other' : 'agree')), `${tag} model line: ${r.models} (${r.mline})`);
+        check(r.hidden === !!e.hidden, `${tag} blended-run caution ${e.hidden ? 'shown' : 'absent'}`);
+        check(r.mrows === 4 && r.mClosed, `${tag} Compare models closed, Blend + 3 models`);
       }
       if (id === 'sustained') {
         await page.click('#smProfile summary'); await page.fill('#smProfile input[data-k="requiredHours"]', '14'); await page.dispatchEvent('#smProfile input[data-k="requiredHours"]', 'change');

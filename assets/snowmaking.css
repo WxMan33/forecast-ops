@@ -54,6 +54,12 @@
 .sm-pin { font: 700 12px/1 system-ui, sans-serif; color: #fff; background: rgba(10,13,18,.82); border: 2px solid; border-radius: 999px; padding: 4px 8px 4px 6px; text-decoration: none; white-space: nowrap; }
 .sm-pin::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: currentColor; margin-right: 5px; vertical-align: 0; }
 .sm-pin.sm-favorable { border-color: var(--sm-fav); } .sm-pin.sm-marginal { border-color: var(--sm-marg); } .sm-pin.sm-tooWarm { border-color: var(--sm-warm); } .sm-pin.sm-unavailable { border-color: var(--sm-na); border-style: dashed; }
+.sm-models p { margin: 0; }
+.sm-mline { font-weight: 600; }
+.sm-mdiff { color: var(--monitor-ink); }
+.sm-mwarn { margin-top: 4px !important; color: var(--monitor-ink); font-size: 13px; }
+.sm-mcomp { margin-top: 6px; } .sm-mcomp summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.sm-mtable { border-collapse: collapse; font-size: 13px; margin-top: 6px; } .sm-mtable th, .sm-mtable td { padding: 3px 12px 3px 0; text-align: left; }
 @media (max-width: 640px) {
   .sm-map { height: 440px; }
   .sm-when { font-size: 20px; }
