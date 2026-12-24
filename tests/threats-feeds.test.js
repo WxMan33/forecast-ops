@@ -426,6 +426,15 @@ ok("Dense Fog Advisory for marine zones (VTEC MF.Y, real NWS answer of Dec 6 202
   assert.ok(ps.some((p) => /\.MF\.Y\./.test(p.id)) && ps.some((p) => /\.FG\.Y\./.test(p.id)), ps.map((p) => p.id).join(" "));
 });
 
+ok("Flood Watch for a river forecast point (VTEC FL.A, real NWS answer of Dec 24 2026) is read: the active list stays confirmed", () => {
+  const fw = JSON.parse(fs.readFileSync(FX("nws-flood-watch-river-20261224.json"), "utf8")), s = F.createAlertStore();
+  s.ingest({ type: "FeatureCollection", features: fw.features }, fw.fetched);
+  assert.strictEqual(s.sourceInfo().state, "ok", s.sourceInfo().error); // the FL.A watch used to mark every NWS alert "status unknown"
+  const ps = s.products(at(fw.fetched)).filter((p) => p.event === "Flood Watch");
+  assert.ok(ps.some((p) => /^KPQR\.FL\.A\.0007\./.test(p.id) && p.kind === "watch" && p.family === "flood"), JSON.stringify(ps.map((p) => [p.id, p.kind, p.family, p.status])));
+  assert.ok(ps.some((p) => /\.FA\.A\./.test(p.id)), ps.map((p) => p.id).join(" "));
+});
+
 /* NWPS stageflow, shaped as the live answer (ws2, CCNO1/EDGK2, 2026-12-14): placeholder issue time, empty forecast, -999 */
 ok("gauge series: live stageflow shape, forecast trimmed to after the last reading, no-forecast placeholder", () => {
   const now = Date.parse("2026-12-14T15:00:00Z"), d = (t, p, s) => ({ validTime: t, generatedTime: t, primary: p, secondary: s });
