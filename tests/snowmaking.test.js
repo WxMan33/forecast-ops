@@ -93,4 +93,22 @@ test("usable time: fall DST change (1 AM twice) still counts real hours", () => 
   const n = C.netWindow({ start, end: start + 14 * 3600e3, hours: 14 }, P, { now: start, tz: K.TZ }); A.equal(new Date(n.clearAt).toISOString(), "2027-11-07T10:00:00.000Z"); A.equal(n.hours, 9); }); // 11 real hours to 5 AM EST (1 AM happens twice)
 test("profile: setup, teardown, clear-by and minimum are clamped; a bad clear-by falls back", () => {
   const p = C.cleanProfile({ setupMin: -5, teardownMin: 9999, clearBy: "25:99", minNetH: 0 }); A.equal(p.setupMin, 0); A.equal(p.teardownMin, 600); A.equal(p.clearBy, "05:00"); A.equal(p.minNetH, 0.5); });
+const plan = (id, mod) => { const hs = C.fromBlend(K.blendInput(id)).blend.map((h, i) => (mod ? mod(h, i) : h)), cl = C.classify(hs, P), u = C.nextUsable(cl, P, { now: K.NOW, tz: K.TZ });
+  return C.surfacePlan(cl, P, { now: K.NOW, tz: K.TZ, usable: u.usable }); };
+test("surface: late run, morning rain, cooling before opening (Brad's acceptance case)", () => {
+  const sp = plan("rainmorning"); A.equal(local(sp.after.gunsOff), "Fri 1 AM"); A.equal(sp.after.groom, null); A.equal(sp.after.why, "rain");
+  A.equal(local(sp.rain.start), "Fri 3 AM"); A.equal(local(sp.rain.end), "Fri 6 AM"); A.equal(local(sp.rain.heaviest), "Fri 4 AM"); A.equal(sp.rain.totalIn, 0.32);
+  A.equal(sp.rain.hoursAboveFreezing, 5); A.equal(local(sp.rain.inspectFrom), "Fri 7 AM"); A.equal(local(sp.rain.topUp.start), "Fri 8 PM"); });
+test("surface: a pleasant dry night offers a groom window from guns off + curing to opening", () => {
+  const sp = plan("sustained"); A.equal(sp.rain, null); A.equal(sp.dryUnknown, false); A.equal(local(sp.after.groom.start), "Fri 6 AM"); A.equal(local(sp.after.groom.end), "Fri 9 AM"); A.equal(sp.after.groom.hours, 2.5); });
+test("surface: missing forecast hours never give a positive cue", () => {
+  const sp = plan("sustained", (h) => { const lh = +new Date(h.t).toLocaleString("en-US", { timeZone: K.TZ, hour: "2-digit", hourCycle: "h23" }); return h.t > K.NOW + 12 * 3600e3 && lh === 7 ? { ...h, wbF: null, tempF: null } : h; });
+  A.equal(sp.after.groom, null); A.equal(sp.after.why, "data"); A.equal(sp.dryUnknown, true);
+  const sp2 = plan("rainmorning", (h) => { const lh = +new Date(h.t).toLocaleString("en-US", { timeZone: K.TZ, hour: "2-digit", hourCycle: "h23" }); return h.t < K.NOW + 24 * 3600e3 && lh >= 6 && lh < 9 ? { ...h, wbF: null, tempF: null } : h; });
+  A.equal(sp2.rain.inspectFrom, null); A.equal(sp2.rain.inspectWhy, "data"); });
+test("surface: rain during a candidate groom window is flagged as a conflict", () => {
+  const sp = plan("sustained", (h) => { const lh = +new Date(h.t).toLocaleString("en-US", { timeZone: K.TZ, hour: "2-digit", hourCycle: "h23" }); return h.t > K.NOW + 12 * 3600e3 && h.t < K.NOW + 24 * 3600e3 && lh === 8 ? { ...h, precipIn: 0.05, rainIn: 0.05, code: 61 } : h; });
+  A.equal(sp.after.groom, null); A.equal(sp.after.why, "rain"); A.equal(local(sp.rain.start), "Fri 8 AM"); });
+test("surface: Blend's missing rain field — precipitation with a wet bulb above freezing counts as rain, below does not", () => {
+  A.ok(C.isWet({ precip: "none", rainIn: null, precipIn: 0.05, wbF: 33 })); A.ok(!C.isWet({ precip: "none", rainIn: null, precipIn: 0.05, wbF: 30 })); A.ok(!C.isWet({ precip: "none", rainIn: 0, precipIn: 0.05, wbF: 33 })); });
 console.log(`ok - ${n} snowmaking checks`);

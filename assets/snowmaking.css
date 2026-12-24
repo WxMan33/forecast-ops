@@ -63,6 +63,12 @@
 .sm-skip { margin-top: 4px !important; font-size: 13px; color: var(--monitor-ink); }
 .sm-tagline { font-size: 11px; font-weight: 700; border: 1px solid var(--muted); border-radius: 5px; padding: 1px 6px; color: var(--text); }
 .sm-field input[type="time"] { width: 100%; }
+.sm-surface p { margin: 4px 0 0; font-size: 14px; }
+.sm-surface [data-conflict] b { color: var(--monitor-ink); }
+.sm-crew { margin-top: 8px; } .sm-crew summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.sm-marks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; } .sm-marks > span { min-width: 96px; color: var(--muted); }
+.sm-mark { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border, #2a3140); background: transparent; color: var(--text); cursor: pointer; }
+.sm-mark[aria-pressed="true"] { border-color: var(--accent, #38BDF8); background: color-mix(in srgb, var(--accent, #38BDF8) 18%, transparent); font-weight: 700; }
 @media (max-width: 640px) {
   .sm-map { height: 440px; }
   .sm-when { font-size: 20px; }

@@ -69,6 +69,20 @@
      longer cold night follows (Fri 7 PM - Sat 8 AM), which becomes the next usable window. */
   CASES.clearby = { title: "Short window before the clear-by time", hours: series((t, i) => { if (i >= 72) return later(t, i); const h = localHour(t);
     if (i < 24) return { tempF: h >= 1 && h < 6 ? 22 : 36, rh: 66 }; return { tempF: nightCold(t, 22, 36), rh: 66 }; }) };
+  /* rainmorning: Brad's surface acceptance case. A late run (cold 7 PM - 2 AM), rain 3 - 6 AM with the air at 37 °F, then a
+     drop below freezing before the 9 AM opening (31 °F at 7 AM, 29 °F 8 - 11 AM, then milder). Expect: guns off, no groom window before the
+     rain, rain onset/heaviest/end, a candidate inspection from 7 AM with a refreeze caveat, and a separate top-up window. */
+  CASES.rainmorning = { title: "Late run, morning rain, cooling before opening", hours: series((t, i) => { if (i >= 72) return later(t, i); const h = localHour(t);
+    if (i < 24) {
+      if (h >= 19 || h < 2) return { tempF: 22, rh: 66 };
+      if (h >= 3 && h < 6) return { tempF: 37, rh: 96, precipIn: h === 4 ? 0.18 : 0.07, rainIn: h === 4 ? 0.18 : 0.07, code: h === 4 ? 63 : 61 };
+      if (h === 2) return { tempF: 33, rh: 90 };
+      if (h === 6) return { tempF: 33, rh: 92 };
+      if (h === 7) return { tempF: 31, rh: 85 };
+      if (h >= 8 && h < 11) return { tempF: 29, rh: 75 };
+      return { tempF: 33, rh: 70 };
+    }
+    return { tempF: nightCold(t, 22, 36), rh: 66 }; }) };
   /* split: two model families disagree on timing. HRRR and GFS turn cold 7 PM - 3 AM; ECMWF stays mild until 1 AM, then
      turns cold until 9 AM. Each has an 8 h run, but averaging their wet bulbs gives one long run that no model shows. */
   CASES.split = { title: "Models split on timing", hours: series((t, i) => (i < 72 ? { tempF: nightCold(t, 22, 36), rh: 66 } : later(t, i))) };

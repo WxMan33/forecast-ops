@@ -36,14 +36,15 @@
   /* ILLUSTRATIVE demo values only: every resort sets its own limits for its own equipment and terrain */
   /* setupMin: crew call-out to guns running; teardownMin: guns off to clear; clearBy: local time the slopes must be clear
      (grooming / opening prep), "" for none; minNetH: shortest production run worth calling a crew for */
-  const DEMO_PROFILE = { name: "Demo profile", startWbF: 27, stopWbF: 29, requiredHours: 4, maxWindMph: 20, maxGustMph: 30, setupMin: 90, teardownMin: 30, clearBy: "05:00", minNetH: 3 };
+  const DEMO_PROFILE = { name: "Demo profile", startWbF: 27, stopWbF: 29, requiredHours: 4, maxWindMph: 20, maxGustMph: 30, setupMin: 90, teardownMin: 30, clearBy: "05:00", minNetH: 3, cureMin: 120, openAt: "09:00", groomMinH: 1 };
   function cleanProfile(p) {
     const n = (v, d, lo, hi) => (Number.isFinite(+v) && v !== "" && v !== null ? Math.min(hi, Math.max(lo, +v)) : d);
     const q = { ...DEMO_PROFILE, ...(p || {}) };
     const out = { name: q.name || DEMO_PROFILE.name, startWbF: n(q.startWbF, 27, -10, 32), stopWbF: n(q.stopWbF, 29, -10, 34),
       requiredHours: Math.round(n(q.requiredHours, 4, 1, 24)), maxWindMph: n(q.maxWindMph, 20, 0, 80), maxGustMph: n(q.maxGustMph, 30, 0, 100),
       setupMin: Math.round(n(q.setupMin, 90, 0, 600)), teardownMin: Math.round(n(q.teardownMin, 30, 0, 600)),
-      clearBy: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(q.clearBy || "")) ? q.clearBy : q.clearBy === "" ? "" : DEMO_PROFILE.clearBy, minNetH: n(q.minNetH, 3, 0.5, 24) };
+      clearBy: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(q.clearBy || "")) ? q.clearBy : q.clearBy === "" ? "" : DEMO_PROFILE.clearBy, minNetH: n(q.minNetH, 3, 0.5, 24),
+      cureMin: Math.round(n(q.cureMin, 120, 0, 1440)), openAt: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(q.openAt || "")) ? q.openAt : DEMO_PROFILE.openAt, groomMinH: n(q.groomMinH, 1, 0.5, 12) };
     if (out.stopWbF < out.startWbF) out.stopWbF = out.startWbF; // stop can't be colder than start
     return out;
   }
@@ -156,6 +157,52 @@
     return { usable: ok, first, skipped: ok && first && ok !== first ? first : null, gross: nextWindow(classified, P, { now, horizonH }) };
   }
 
+  /* ---------- surface plan (forecast only; the crew confirms the surface) ---------- */
+  /* liquid precipitation this hour: rain, mixed or freezing rain by code, or (Blend has no rain field) precipitation with a wet bulb above freezing */
+  const isWet = (c) => c.precip === "rain" || c.precip === "mixed" || c.precip === "freezing" || (c.rainIn == null && (c.precipIn || 0) > 0.004 && Number.isFinite(c.wbF) && c.wbF > 32);
+  /* after a run: guns off, the candidate groom window (guns off + staging/curing to the guest opening), rain or thaw in the next
+     day, the first plausible inspection after rain (dry and air at or below freezing: a forecast hint, not a refreeze check)
+     and the next top-up window. Any missing hour in a span makes that answer "unknown", never a positive cue. */
+  function surfacePlan(classified, profile, { now, tz = "America/New_York", usable, modelsPrecip = null } = {}) {
+    const P = cleanProfile(profile);
+    const from = usable ? usable.net.end : now, horizon = from + 30 * H, hourAt = new Map(classified.map((c) => [c.t, c]));
+    const span = (a, b) => { const out = []; for (let t = Math.floor(a / H) * H; t < b; t += H) out.push(hourAt.get(t) || { t, status: "unavailable", missing: true }); return out; };
+    const unknown = (hs) => hs.some((c) => c.missing || c.status === "unavailable");
+    /* after the run */
+    let after = null;
+    if (usable) {
+      const gunsOff = usable.net.end, readyAt = gunsOff + P.cureMin * 60e3, openAt = nextLocal(gunsOff, P.openAt, tz), hs = span(readyAt, openAt);
+      const wet = hs.find(isWet), len = (openAt - readyAt) / H;
+      let groom = null, why;
+      if (unknown(span(gunsOff, openAt))) why = "data";
+      else if (len < P.groomMinH) why = "time";
+      else if (wet) why = "rain";
+      else { groom = { start: readyAt, end: openAt, hours: Math.round(len * 2) / 2 }; why = null; }
+      after = { gunsOff, readyAt, openAt, groom, why };
+    }
+    /* rain or thaw ahead */
+    const ahead = span(from, horizon), wetH = ahead.filter((c) => !c.missing && isWet(c));
+    let rain = null;
+    if (wetH.length) {
+      const first = wetH[0]; let last = first; for (const c of ahead.slice(ahead.indexOf(first))) { if (isWet(c)) last = c; else if (!c.missing && c.t > last.t + 2 * H) break; }
+      const inEvent = ahead.filter((c) => c.t >= first.t && c.t <= last.t), heavy = inEvent.reduce((a, c) => ((c.precipIn || 0) > (a.precipIn || 0) ? c : a), first);
+      const total = inEvent.reduce((a, c) => a + (c.precipIn || 0), 0);
+      const range = modelsPrecip ? modelsPrecip(first.t, last.t + H) : null;
+      rain = { start: first.t, end: last.t + H, heaviest: heavy.t, totalIn: Math.round(total * 100) / 100, range, hoursAboveFreezing: 0, missing: unknown(inEvent),
+        conflict: !!(after && after.groom && first.t < after.groom.end && last.t + H > after.groom.start) };
+      /* after the rain: first dry hour with air at or below freezing, before the horizon */
+      const post = span(rain.end, rain.end + 24 * H), cold = post.find((c) => !c.missing && !isWet(c) && Number.isFinite(c.tempF) && c.tempF <= 32);
+      rain.inspectFrom = cold && !unknown(post.slice(0, post.indexOf(cold) + 1)) ? cold.t : null;
+      rain.inspectWhy = rain.inspectFrom ? null : unknown(post) ? "data" : "warm";
+      // thaw: hours with the air above freezing from the run's end (or now) until the first refreeze hint
+      rain.hoursAboveFreezing = span(from, rain.inspectFrom || rain.end + 24 * H).filter((c) => Number.isFinite(c.tempF) && c.tempF > 32).length;
+      const next = nextUsable(classified, P, { now: rain.end, horizonH: 72, tz });
+      rain.topUp = next.usable ? { start: next.usable.net.start, end: next.usable.net.end, hours: next.usable.net.hours } : null;
+    }
+    const thawOnly = !rain && ahead.some((c) => Number.isFinite(c.tempF) && c.tempF > 32) ? ahead.filter((c) => Number.isFinite(c.tempF) && c.tempF > 32).length : 0;
+    return { after, rain, thawHours: thawOnly, dryUnknown: !rain && unknown(ahead), horizonEnd: horizon };
+  }
+
   /* ---------- nights ---------- */
   /* local hour and local calendar date for a time in a time zone */
   function localParts(t, tz) {
@@ -246,5 +293,5 @@
     });
   }
 
-  return { H, METHOD, wetBulbC, wetBulbF, stullC, fToC, cToF, DEMO_PROFILE, cleanProfile, precipKind, classifyHour, classify, runs, nextWindow, afterCue, nights, localParts, REASON_TEXT, grid, hoursFromAnswer, regionTonight, fromBlend, compareWindows, nextLocal, netWindow, nextUsable };
+  return { H, METHOD, wetBulbC, wetBulbF, stullC, fToC, cToF, DEMO_PROFILE, cleanProfile, precipKind, classifyHour, classify, runs, nextWindow, afterCue, nights, localParts, REASON_TEXT, grid, hoursFromAnswer, regionTonight, fromBlend, compareWindows, nextLocal, netWindow, nextUsable, isWet, surfacePlan };
 });

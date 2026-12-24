@@ -15,13 +15,15 @@ const serve = () => http.createServer((req, res) => { const rel = decodeURICompo
 let failed = 0; const check = (ok, name) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, DESK = { viewport: { width: 1280, height: 900 } };
 const EXPECT = { // headline = next USABLE window (demo profile: 90 min setup, 5 AM clear-by, 30 min teardown, 3 h minimum)
-  sustained: { when: /Thu, Dec 24 · 8:30\s?PM – Fri, Dec 25 4:30\s?AM EST/, net: '8', hours: '13', state: 'ok' },
+  sustained: { when: /Thu, Dec 24 · 8:30\s?PM – Fri, Dec 25 4:30\s?AM EST/, net: '8', hours: '13', state: 'ok', surface: { groom: 'candidate', after: /guns off 4:30\s?AM · candidate groom 6:30\s?AM – 9\s?AM opening/, dry: true } },
   humid: { when: /No weather window of 4\+ hours/, limit: 'wb', state: 'noWindow' },
   warmgap: { when: /Fri, Dec 25 · 12:30\s?AM – 4:30\s?AM/, net: '4', hours: '9', state: 'ok' },
-  windrain: { when: /8:30\s?PM – Fri, Dec 25 12:30\s?AM/, net: '4', hours: '6', limit: 'wind', state: 'ok', after: /Rain Fri, Dec 25 1\s?PM/ },
+  windrain: { when: /8:30\s?PM – Fri, Dec 25 12:30\s?AM/, net: '4', hours: '6', limit: 'wind', state: 'ok', after: /Rain · Fri, Dec 25 1\s?PM – 6\s?PM/ },
   missing: { when: /Fri, Dec 25 · 8:30\s?PM – Sat, Dec 26 4:30\s?AM/, net: '8', hours: '13', state: 'ok', gaps: true, skipped: 'shortened' },
   midnight: { when: /11:30\s?PM – Fri, Dec 25 4:30\s?AM/, net: '5', hours: '7', limit: 'warm', state: 'ok' },
   split: { when: /8:30\s?PM – Fri, Dec 25 4:30\s?AM/, net: '8', hours: '14', state: 'ok', models: 'differ', hidden: true },
+  rainmorning: { when: /Thu, Dec 24 · 8:30\s?PM – Fri, Dec 25 1:30\s?AM/, net: '5', hours: '7', state: 'ok', surface: { groom: 'rain', inspect: 'candidate',
+    rain: /Rain · Fri, Dec 25 3\s?AM – 6\s?AM, heaviest 4\s?AM, 0\.32 in · above freezing 5 h/, post: /inspect from 7\s?AM if it refreezes · top-up Fri, Dec 25 8:30\s?PM/ } },
   clearby: { when: /Fri, Dec 25 · 8:30\s?PM – Sat, Dec 26 4:30\s?AM/, net: '8', hours: '13', state: 'ok', skipped: 'shortened',
     skipText: /Earlier Fri, Dec 25 1\s?AM – 6\s?AM: 5 cold hours, only 2 h usable \(needs 3 h\)\./ },
 };
@@ -51,7 +53,7 @@ function liveAnswer() {
       await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 15000 }).catch(() => {});
       const r = await page.evaluate(() => ({ ready: document.body.dataset.ready, when: (document.querySelector('.sm-when') || {}).textContent || '',
         hours: ((document.querySelector('[data-hours]') || {}).textContent || '').split(' ')[0], net: document.querySelector('[data-net-hours]')?.dataset.netHours, state: document.querySelector('[data-state]')?.dataset.state, skipped: document.querySelector('[data-skipped]')?.dataset.skipped, skipText: document.querySelector('[data-skipped]')?.textContent || '', limit: (document.querySelector('[data-limit]') || {}).dataset?.limit,
-        after: (document.querySelector('[data-after]') || {}).textContent || '', nights: document.querySelectorAll('.sm-night').length,
+        after: document.querySelector('[data-surface="rain"]')?.textContent || '', nights: document.querySelectorAll('.sm-night').length,
         labelled: [...document.querySelectorAll('.sm-night')].every((n) => /Favorable|Marginal|Too warm|Data unavailable/.test(n.textContent)),
         cols: document.querySelectorAll('.sm-tl thead tr:nth-child(2) th').length - 1, gaps: !!document.querySelector('[data-gaps]'),
         hx: document.documentElement.scrollWidth - innerWidth, src: document.getElementById('smSource').textContent,
@@ -74,6 +76,23 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
         if (e.net) check(r.net === e.net, `${tag} ${e.net} h usable (${r.net})`);
         check(r.state === e.state, `${tag} state ${e.state} (${r.state})`);
         check(r.skipped === e.skipped, `${tag} earlier shortened window ${e.skipped ? 'noted' : 'absent'} (${r.skipped})`);
+        if (e.surface) { const f = e.surface, sv = await page.evaluate(() => ({ groom: document.querySelector('[data-groom]')?.dataset.groom, after: document.querySelector('[data-surface="after"]')?.textContent || '',
+            rain: document.querySelector('[data-surface="rain"]')?.textContent || '', post: document.querySelector('[data-surface="post"]')?.textContent || '', inspect: document.querySelector('[data-inspect]')?.dataset.inspect,
+            dry: !!document.querySelector('[data-surface="dry"]'), crew: document.querySelector('[data-crew]')?.dataset.crew, lines: document.querySelectorAll('#smSurface > p').length }));
+          check(sv.groom === f.groom, `${tag} surface: groom ${f.groom} (${sv.groom})`);
+          if (f.after) check(f.after.test(sv.after), `${tag} surface: after-run line (${sv.after.trim()})`);
+          if (f.rain) check(f.rain.test(sv.rain), `${tag} surface: rain line (${sv.rain.trim()})`);
+          if (f.post) check(f.post.test(sv.post) && sv.inspect === f.inspect, `${tag} surface: after-rain line (${sv.post.trim()})`);
+          if (f.dry) check(sv.dry, `${tag} surface: dry line`);
+          check(sv.lines <= 3 && sv.crew === 'none', `${tag} surface: ${sv.lines} short lines, not confirmed by crew by default`);
+          if (id === 'rainmorning') {
+            await page.click('#smSurface .sm-crew summary'); await page.click('.sm-mark[data-grp="after"][data-mark="ready"]'); await page.click('.sm-mark[data-grp="rain"][data-mark="monitor"]');
+            check(/Crew: Ready · Monitor \(this device\)/.test(await page.textContent('#smSurface .sm-crew summary')), `${tag} crew marks recorded on this device`);
+            await page.reload(); await page.waitForFunction(() => document.body.dataset.ready);
+            check((await page.getAttribute('[data-crew]', 'data-crew')) === 'marked', `${tag} crew marks kept after reload`);
+            await page.goto(base + '?case=sustained'); await page.waitForFunction(() => document.body.dataset.ready);
+            check((await page.getAttribute('[data-crew]', 'data-crew')) === 'none', `${tag} marks belong to their own run, not another`);
+          } }
         if (e.skipText) check(e.skipText.test(r.skipText), `${tag} one-line reason (${r.skipText.trim()})`);
         if (e.limit) check(r.limit === e.limit, `${tag} limited by ${e.limit} (${r.limit})`);
         if (e.after) check(e.after.test(r.after), `${tag} after-run cue (${r.after.trim()})`);
@@ -136,7 +155,7 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
       await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 20000 }).catch(() => {});
       const r = await page.evaluate(() => ({ ready: document.body.dataset.ready, lead: document.querySelector('[data-region-lead]')?.textContent || '', counts: window.__sm?.counts,
         cells: window.__sm?.cells.length, layer: !!window.__sm?.map.getLayer('sm-grid-fill'), pins: [...document.querySelectorAll('.sm-pin')].map((a) => a.getAttribute('href')),
-        sites: [...document.querySelectorAll('.sm-rsites li')].map((l) => l.textContent.replace(/\s+/g, ' ').trim()), hidden: ['smHead', 'smNights', 'smTimeline'].every((id) => document.getElementById(id).hidden),
+        sites: [...document.querySelectorAll('.sm-rsites li')].map((l) => l.textContent.replace(/\s+/g, ' ').trim()), hidden: ['smHead', 'smSurface', 'smNights', 'smTimeline'].every((id) => document.getElementById(id).hidden),
         current: document.querySelector('.sm-tab[aria-current="page"]')?.dataset.site, hx: document.documentElement.scrollWidth - innerWidth, src: document.getElementById('smSource').textContent }));
       const tag = `${dev} region ${mode}:`;
       check(r.ready === '1' && !errors.length, `${tag} renders without errors ${errors.join('; ')}`);
