@@ -988,3 +988,60 @@ body.winter-page #amtCard:empty { display: none; } /* no amounts yet: no empty c
 .msg-more { margin-top: 4px; }
 .msg-more summary { cursor: pointer; width: max-content; }
 .msg-more ul { margin: 4px 0 0; padding-left: 18px; }
+
+/* Winter site timeline (PROTOTYPE, heads-up#76 8007524812): forecast cells are filled, observed reports are outlined,
+   hours without data are hatched; "no report" is a plain empty cell */
+.strip-cell.tl { cursor: default; }
+.strip-cell.tl-miss, .sw.tl-miss { background: repeating-linear-gradient(135deg, var(--raised) 0 3px, color-mix(in srgb, var(--muted) 45%, transparent) 3px 4.5px) !important; }
+.strip-cell.tl-obs, .sw.tl-obs { box-shadow: inset 0 0 0 2px var(--text); }
+.strip-cell.tl-none, .sw.tl-none { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+.strip-cell.tl-alt { opacity: .7; }
+.sw.tl-now { background: var(--raised); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.sw.tl-key { width: 14px; height: 10px; border-radius: 2px; display: inline-block; }
+.tl-impact { margin: 8px 0 10px; font-size: 15px; font-weight: 700; line-height: 1.35; }
+.tl-impact .kicker { display: block; margin-bottom: 2px; }
+.tl-kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px 14px; margin: 0 0 10px; }
+.tl-kv div { min-width: 0; }
+.tl-kv dt { font-size: 10.5px; font-weight: 800; letter-spacing: .4px; text-transform: uppercase; color: var(--muted); }
+.tl-kv dd { margin: 1px 0 0; font-size: 13px; overflow-wrap: anywhere; }
+.tl-legend { flex-wrap: wrap; }
+.tl-sites { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+.tl-site { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+.tl-site.tl-self { background: var(--band); }
+.tl-site-h { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.tl-site-h > div { min-width: 0; overflow-wrap: anywhere; }
+.tl-site-t { margin: 4px 0 2px; font-size: 13px; line-height: 1.35; }
+.tl-site .msg { margin: 0; }
+/* Winter replay preview */
+.tl-banner { margin: 6px 0 8px; padding: 6px 10px; border-radius: 6px; font-size: 13px; line-height: 1.35; border: 1px solid var(--line); background: var(--band); }
+.tl-banner.synthetic { border-color: var(--prepare); background: color-mix(in srgb, var(--prepare) 14%, var(--raised)); }
+.tl-switch { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.tl-switch .btn[aria-pressed="true"] { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.tl-a2 { margin: 6px 0; padding: 6px 10px; border-radius: 6px; font-size: 13px; line-height: 1.35; border: 1px solid var(--line); overflow-wrap: anywhere; }
+.tl-a2.on { border-color: #60A5FA; background: color-mix(in srgb, #60A5FA 16%, var(--raised)); }
+.tl-a2.off { background: var(--raised); }
+.tl-src { margin: 4px 0 6px; padding-left: 18px; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.tl-details { font-size: 13px; line-height: 1.4; margin: 6px 0; overflow-wrap: anywhere; }
+.tl-details ul { margin: 4px 0; padding-left: 18px; }
+/* replay links lead with the replay card on phones (it does not use the location or window cards) */
+@media (max-width: 900px) { body.winter-page.tl-replay .main { order: 0; } }
+.tl-unc { margin: 2px 0 6px; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+/* the observed block under the forecast grid: its own heading and tint, same hour columns */
+.strip-row.tl-obs-head { display: block; margin-top: 14px; padding-top: 8px; border-top: 2px dashed var(--line); }
+.tl-obs-title { font-family: var(--font-mono); font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding-bottom: 2px; }
+.strip-row.tl-obs-row { background: var(--band); border-radius: 4px; padding: 3px 0; }
+.tl-leg-h { font-family: var(--font-mono); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-right: 2px; }
+/* replay, kept simple: a tag on model-guidance lines, one Details toggle, one-line site buttons */
+.tl-impact b { font-weight: 700; }
+.tl-tag { display: inline-block; font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; margin-right: 4px; vertical-align: 2px; }
+.tl-also { display: block; font-size: 14px; font-weight: 400; margin-top: 2px; }
+.tl-details > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+.tl-details[open] > summary { margin-bottom: 4px; }
+.tl-dsub { margin: 8px 0 2px; font-size: 13px; }
+.tl-sites-short { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.tl-sites-short .tl-site { padding: 0; }
+.tl-site-b { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 8px 10px; cursor: pointer; border-radius: 8px; }
+.tl-site-b:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tl-site-b[disabled] { cursor: default; }
+.tl-site-b .tl-site-t { display: block; margin: 2px 0 0; }
+.tl-sites-short .tl-site.tl-self { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }

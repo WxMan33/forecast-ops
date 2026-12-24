@@ -25,7 +25,7 @@
     if (st.indexOf(location.origin) >= 0) show("A script error stopped it (" + (r.message || r) + ").");
   });
 })();</script><!--/load-guard-->
-<link rel="stylesheet" href="assets/ops.css?v=23a8a0b234">
+<link rel="stylesheet" href="assets/ops.css?v=b0965ef914">
 </head>
 <body class="winter-page">
 <main class="workspace">
@@ -44,12 +44,14 @@
 
   <div class="main">
     <h1 class="sr-only">Winter</h1>
+    <section class="card" id="rpCard" hidden aria-labelledby="rpTitle"></section>
 
     <section class="card wread" id="winterRead" aria-labelledby="wrTitle">
       <div class="section-title" id="wrTitle">How much could stick, and when</div>
       <p class="msg" id="wrBody">Loading guidance…</p>
     </section>
     <section class="card" id="changes" hidden></section>
+    <section class="card" id="tlCard" hidden aria-labelledby="tlTitle"></section>
     <h2 class="group-title">Accumulation guidance</h2>
     <section class="card">
       <div class="section-title">Snow odds for the window</div>
@@ -115,10 +117,10 @@
 </main>
 
 <script src="assets/vendor/chart.umd-4.4.1.js?v=74401d738d"></script>
-<script src="assets/ops-core.js?v=70fe3c2190"></script>
+<script src="assets/ops-core.js?v=3ab2c624b6"></script>
 <script src="assets/ops-data.js?v=b8b592bd8f"></script>
 <script src="assets/ops.js?v=4e1ec76653"></script>
-<script src="assets/winter.js?v=8f6100dc06"></script>
+<script src="assets/winter.js?v=333275ef68"></script>
 <script src="assets/table-pages.js?v=5852a434bf"></script>
 </body>
 </html>
