@@ -2,7 +2,10 @@
 .sm-body { --sm-fav: #16A34A; --sm-marg: #EAB308; --sm-warm: #EF4444; --sm-na: #6B7280; }
 :root[data-theme="light"] .sm-body { --sm-fav: #15803D; --sm-marg: #A16207; --sm-warm: #B91C1C; --sm-na: #6B7280; }
 .sm-page { max-width: 980px; margin: 0 auto; padding: 14px 14px 40px; display: grid; gap: 12px; }
-.sm-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+.sm-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.sm-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+.sm-tab { padding: 5px 10px; border-radius: 7px; border: 1px solid var(--border, #2a3140); color: var(--muted); text-decoration: none; font-size: 13px; font-weight: 600; }
+.sm-tab[aria-current="page"] { color: var(--text); border-color: var(--accent, #38BDF8); }
 .sm-title { margin: 0; font-size: 20px; }
 .sm-proto { font-size: 11px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; border: 1px dashed var(--muted); color: var(--muted); border-radius: 6px; padding: 2px 6px; vertical-align: middle; }
 .sm-site { margin: 4px 0 0; font-weight: 600; }

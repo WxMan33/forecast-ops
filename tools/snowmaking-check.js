@@ -86,6 +86,26 @@ function liveAnswer() {
       await ctx.close();
     }
   }
+  { // second demo location: Snow Trails, chosen by tab and remembered
+    const ctx = await browser.newContext({ ...DESK, timezoneId: 'America/New_York' }), page = await ctx.newPage(), lats = [], errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await ctx.route('**/*', (r) => { const u = r.request().url();
+      if (u.startsWith('http://127.0.0.1')) return r.continue();
+      if (u.startsWith('https://api.open-meteo.com/v1/forecast')) { lats.push(new URL(u).searchParams.get('latitude')); return r.fulfill({ contentType: 'application/json', body: JSON.stringify(liveAnswer()) }); }
+      if (/meta\.json/.test(u)) return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ last_run_initialisation_time: Math.floor(Date.now() / 1000) - 3600 }) });
+      return r.abort(); });
+    await page.goto(base); await page.waitForFunction(() => document.body.dataset.ready);
+    check((await page.textContent('#smSite')) === 'Perfect North Slopes area, IN' && lats[0] === '39.14717', `desktop sites: Perfect North by default (${lats[0]})`);
+    await page.click('#smSites a[data-site="snow-trails"]'); await page.waitForFunction(() => document.body.dataset.ready);
+    check((await page.textContent('#smSite')) === 'Snow Trails area, OH' && lats[1] === '40.67253', `desktop sites: Snow Trails tab loads its own point (${lats[1]})`);
+    check(await page.$eval('#smSites a[aria-current="page"]', (a) => a.dataset.site) === 'snow-trails', 'desktop sites: current tab marked');
+    await page.goto(base); await page.waitForFunction(() => document.body.dataset.ready);
+    check((await page.textContent('#smSite')) === 'Snow Trails area, OH', 'desktop sites: choice remembered');
+    await page.goto(base + '?site=perfect-north&case=midnight'); await page.waitForFunction(() => document.body.dataset.ready);
+    check((await page.getAttribute('#smSites a[data-site="snow-trails"]', 'href')) === '?site=snow-trails&case=midnight', 'desktop sites: tabs keep a frozen case');
+    check(!errors.length, `desktop sites: no errors ${errors.join('; ')}`);
+    await ctx.close();
+  }
   await browser.close(); srv.close();
   console.log(failed ? `FAILED ${failed}` : 'ok - snowmaking browser check'); process.exit(failed ? 1 : 0);
 })();

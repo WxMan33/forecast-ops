@@ -8,12 +8,16 @@
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const H = C.H;
   /* public demo locations: approximate base-area coordinates, no affiliation */
-  const SITES = [{ id: "perfect-north", name: "Perfect North Slopes area", state: "IN", lat: 39.1464, lon: -84.8853, tz: "America/New_York" }];
+  /* coordinates from OpenStreetMap features (tests/fixtures/snowmaking/sites.json, ws2) */
+  const SITES = [{ id: "perfect-north", name: "Perfect North Slopes area", short: "Perfect North", state: "IN", lat: 39.14717, lon: -84.88726, tz: "America/New_York" },
+    { id: "snow-trails", name: "Snow Trails area", short: "Snow Trails", state: "OH", lat: 40.67253, lon: -82.50079, tz: "America/New_York" }];
+  const SITE_KEY = "snowmaking_site_v1";
   const STATUS = { favorable: "Favorable", marginal: "Marginal", tooWarm: "Too warm", unavailable: "Data unavailable" };
   const SHORT = { favorable: "Fav", marginal: "Marg", tooWarm: "Warm", unavailable: "n/a" };
   const PROFILE_KEY = "snowmaking_profile_v1";
   const q = new URLSearchParams(location.search), caseId = q.get("case");
-  const site = SITES[0], tz = site.tz;
+  const savedSite = (() => { try { return localStorage.getItem(SITE_KEY); } catch (e) { return null; } })();
+  const site = SITES.find((x) => x.id === q.get("site")) || SITES.find((x) => x.id === savedSite) || SITES[0], tz = site.tz;
   let data = null, profile = loadProfile();
 
   function loadProfile() { try { return C.cleanProfile(JSON.parse(localStorage.getItem(PROFILE_KEY) || "null")); } catch (e) { return C.cleanProfile(null); } }
@@ -136,6 +140,8 @@
   /* ---------- start ---------- */
   async function start() {
     $("smSite").textContent = `${site.name}, ${site.state}`;
+    $("smSites").innerHTML = SITES.map((x) => `<a class="sm-tab" href="?site=${x.id}${caseId ? "&case=" + encodeURIComponent(caseId) : ""}"${x.id === site.id ? ' aria-current="page"' : ""} data-site="${x.id}">${esc(x.short)}</a>`).join("");
+    $("smSites").querySelectorAll("a").forEach((a) => a.addEventListener("click", () => { try { localStorage.setItem(SITE_KEY, a.dataset.site); } catch (e) { /* none */ } }));
     try { data = caseId ? loadCase(caseId) : await loadLive(); render(); }
     catch (e) {
       $("smHead").innerHTML = `<p class="sm-kicker">Next potential run ${pill("unavailable")}</p><p class="sm-when">Forecast unavailable</p><p class="sm-limit">${esc(String(e.message || e).replace(/\.+$/, ""))}. Try again later.</p>`;
