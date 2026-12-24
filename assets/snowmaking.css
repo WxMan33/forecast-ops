@@ -1,0 +1,51 @@
+/* Snowmaking Outlook (prototype, forecast-ops #223). Status colours carry a text label everywhere. */
+.sm-body { --sm-fav: #16A34A; --sm-marg: #EAB308; --sm-warm: #EF4444; --sm-na: #6B7280; }
+:root[data-theme="light"] .sm-body { --sm-fav: #15803D; --sm-marg: #A16207; --sm-warm: #B91C1C; --sm-na: #6B7280; }
+.sm-page { max-width: 980px; margin: 0 auto; padding: 14px 14px 40px; display: grid; gap: 12px; }
+.sm-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+.sm-title { margin: 0; font-size: 20px; }
+.sm-proto { font-size: 11px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; border: 1px dashed var(--muted); color: var(--muted); border-radius: 6px; padding: 2px 6px; vertical-align: middle; }
+.sm-site { margin: 4px 0 0; font-weight: 600; }
+.sm-sub { color: var(--muted); font-weight: 400; font-size: 12.5px; }
+.sm-h { margin: 0 0 8px; font-size: 15px; }
+.sm-note { color: var(--muted); font-size: 12.5px; margin: 6px 0 0; }
+.sm-head p { margin: 0; }
+.sm-kicker { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--muted); font-size: 13px; }
+.sm-when { font-size: 24px; font-weight: 700; margin: 6px 0 4px !important; line-height: 1.2; }
+.sm-facts { font-size: 15px; }
+.sm-limit { margin-top: 4px !important; }
+.sm-after { margin-top: 4px !important; color: var(--muted); }
+.sm-source { margin: -4px 4px 0; color: var(--muted); font-size: 12px; }
+.sm-pill { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 2px 9px; border: 1.5px solid; color: var(--text); }
+.sm-pill.sm-favorable { border-color: var(--sm-fav); } .sm-pill.sm-marginal { border-color: var(--sm-marg); }
+.sm-pill.sm-tooWarm { border-color: var(--sm-warm); } .sm-pill.sm-unavailable { border-color: var(--sm-na); border-style: dashed; }
+.sm-nights { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.sm-night { border: 1px solid var(--border, #2a3140); border-top: 4px solid var(--sm-na); border-radius: 8px; padding: 6px 7px; display: grid; gap: 2px; font-size: 12.5px; min-width: 0; }
+.sm-night.sm-favorable { border-top-color: var(--sm-fav); } .sm-night.sm-marginal { border-top-color: var(--sm-marg); } .sm-night.sm-tooWarm { border-top-color: var(--sm-warm); }
+.sm-night.sm-outlook { border-style: dashed; border-top-style: solid; }
+.sm-nd { font-weight: 700; } .sm-ns { font-weight: 600; } .sm-nn, .sm-nf { color: var(--muted); }
+.sm-scroll { overflow-x: auto; border: 1px solid var(--border, #2a3140); border-radius: 8px; }
+.sm-tl { border-collapse: collapse; font-size: 12px; white-space: nowrap; }
+.sm-tl th, .sm-tl td { padding: 4px 5px; text-align: center; border-left: 1px solid color-mix(in srgb, var(--muted) 18%, transparent); }
+.sm-tl .sm-rh { position: sticky; left: 0; background: var(--panel, var(--bg)); text-align: left; z-index: 1; font-weight: 600; min-width: 92px; }
+.sm-tl .sm-day { text-align: left; font-weight: 700; border-left: 2px solid var(--muted); }
+.sm-tl .sm-in { background: color-mix(in srgb, var(--sm-fav) 14%, transparent); }
+.sm-tl .sm-flag { font-weight: 700; color: var(--prepare-ink); }
+.sm-tl .sm-src { color: var(--muted); font-size: 11px; }
+.sm-cell { display: inline-block; min-width: 34px; border-radius: 5px; padding: 1px 3px; font-weight: 700; font-size: 11px; border: 1.5px solid var(--sm-na); }
+.sm-cell.sm-favorable { background: color-mix(in srgb, var(--sm-fav) 28%, transparent); border-color: var(--sm-fav); }
+.sm-cell.sm-marginal { background: color-mix(in srgb, var(--sm-marg) 22%, transparent); border-color: var(--sm-marg); }
+.sm-cell.sm-tooWarm { background: color-mix(in srgb, var(--sm-warm) 16%, transparent); border-color: var(--sm-warm); }
+.sm-cell.sm-unavailable { border-style: dashed; color: var(--muted); }
+.sm-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; margin: 8px 0 0; }
+.sm-prof summary, .sm-details summary { cursor: pointer; font-weight: 700; }
+.sm-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin: 10px 0; }
+.sm-field { display: grid; grid-template-columns: 1fr 72px auto; align-items: center; gap: 6px; font-size: 13px; }
+.sm-field input { width: 72px; }
+.sm-unit { color: var(--muted); font-size: 12px; }
+.sm-details p { font-size: 13px; margin: 8px 0 0; }
+@media (max-width: 640px) {
+  .sm-when { font-size: 20px; }
+  .sm-nights { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .sm-nf { display: none; }
+}

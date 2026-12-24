@@ -1,0 +1,145 @@
+/* Snowmaking Outlook page (prototype, forecast-ops #223): one resort screen. Live data from Open-Meteo (NOAA GFS seamless,
+   which uses HRRR for the first two days; ECMWF IFS for the nights 4-7 spread), or a frozen case with ?case=<id>.
+   Forecast suitability against an editable demo profile only: no crew decisions, snow volume or equipment. */
+(function () {
+  "use strict";
+  const C = window.SnowmakingCore, K = window.SnowmakingCases, D = window.OpsData;
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const H = C.H;
+  /* public demo locations: approximate base-area coordinates, no affiliation */
+  const SITES = [{ id: "perfect-north", name: "Perfect North Slopes area", state: "IN", lat: 39.1464, lon: -84.8853, tz: "America/New_York" }];
+  const STATUS = { favorable: "Favorable", marginal: "Marginal", tooWarm: "Too warm", unavailable: "Data unavailable" };
+  const SHORT = { favorable: "Fav", marginal: "Marg", tooWarm: "Warm", unavailable: "n/a" };
+  const PROFILE_KEY = "snowmaking_profile_v1";
+  const q = new URLSearchParams(location.search), caseId = q.get("case");
+  const site = SITES[0], tz = site.tz;
+  let data = null, profile = loadProfile();
+
+  function loadProfile() { try { return C.cleanProfile(JSON.parse(localStorage.getItem(PROFILE_KEY) || "null")); } catch (e) { return C.cleanProfile(null); } }
+  function saveProfile() { try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch (e) { /* private mode */ } }
+
+  const fmt = (t, o) => new Intl.DateTimeFormat("en-US", { timeZone: tz, ...o }).format(new Date(t));
+  const hourTxt = (t) => fmt(t, { hour: "numeric" }).replace(" ", "\u202f");
+  const dayTxt = (t) => fmt(t, { weekday: "short", month: "short", day: "numeric" });
+  const zone = (t) => fmt(t, { timeZoneName: "short" }).split(" ").pop();
+  const ago = (iso) => { if (!iso) return "run time unknown"; const h = (Date.now() - Date.parse(iso)) / H; return h < 1 ? "under 1 h old" : `${Math.round(h)} h old`; };
+
+  /* ---------- data ---------- */
+  const VARS = ["temperature_2m", "relative_humidity_2m", "surface_pressure", "wind_speed_10m", "wind_gusts_10m", "wind_direction_10m", "precipitation", "rain", "showers", "snowfall", "weather_code"];
+  const MODELS = ["gfs_seamless", "ecmwf_ifs025"];
+  function hoursFrom(j, model) {
+    const h = j.hourly || {}, get = (v) => h[v + "_" + model] || (model === MODELS[0] ? h[v] : null) || [];
+    return (h.time || []).map((t, i) => ({ t: t * 1000, tempF: get("temperature_2m")[i], rh: get("relative_humidity_2m")[i], pressureHpa: get("surface_pressure")[i],
+      windMph: get("wind_speed_10m")[i], gustMph: get("wind_gusts_10m")[i], dirDeg: get("wind_direction_10m")[i], precipIn: get("precipitation")[i],
+      rainIn: get("rain")[i], showersIn: get("showers")[i], snowIn: get("snowfall")[i], code: get("weather_code")[i] }))
+      .map((x) => { for (const k of Object.keys(x)) if (x[k] === null || x[k] === undefined) x[k] = k === "t" ? x[k] : null; return x; });
+  }
+  async function loadLive() {
+    const url = "https://api.open-meteo.com/v1/forecast?" + new URLSearchParams({ latitude: site.lat, longitude: site.lon, hourly: VARS.join(","),
+      models: MODELS.join(","), temperature_unit: "fahrenheit", wind_speed_unit: "mph", precipitation_unit: "inch", timezone: "GMT", timeformat: "unixtime", forecast_days: 8 });
+    const [j, meta] = await Promise.all([D.getJSON(url, 15), D.loadModelMeta({ hrrr: "ncep_hrrr_conus", gfs: "ncep_gfs013", ecmwf: "ecmwf_ifs025" }).catch(() => ({}))]);
+    if (!j || !j.hourly) throw new Error((j && j.reason) || "no hourly data");
+    const now = Math.floor(Date.now() / H) * H, primary = hoursFrom(j, MODELS[0]).filter((x) => x.t >= now);
+    return { now, hours: primary, models: Object.fromEntries(MODELS.map((m) => [m, hoursFrom(j, m).filter((x) => x.t >= now)])), meta,
+      elevationFt: Number.isFinite(j.elevation) ? Math.round(j.elevation * 3.28084) : null, retrievedAt: j.__retrievedAt || new Date().toISOString(), live: true };
+  }
+  function loadCase(id) {
+    const c = K.CASES[id]; if (!c) throw new Error("unknown case " + id);
+    return { now: K.NOW, hours: c.hours, models: c.models, meta: {}, elevationFt: null, live: false, caseTitle: c.title };
+  }
+
+  /* ---------- render ---------- */
+  function render() {
+    const cl = C.classify(data.hours, profile), w = C.nextWindow(cl, profile, { now: data.now, horizonH: 72 });
+    const ns = C.nights(cl, profile, { tz, now: data.now, count: 7, models: data.models });
+    renderHead(w); renderNights(ns); renderTimeline(cl, w); renderProfile(); renderDetails();
+    document.body.dataset.ready = "1";
+  }
+  const pill = (s) => `<span class="sm-pill sm-${s}">${STATUS[s]}</span>`;
+  function renderHead(w) {
+    const el = $("smHead"), P = profile;
+    if (w.found) {
+      const sameDay = fmt(w.start, { day: "numeric" }) === fmt(w.end, { day: "numeric" });
+      const when = `${dayTxt(w.start)} · ${hourTxt(w.start)} – ${sameDay ? "" : dayTxt(w.end) + " "}${hourTxt(w.end)} ${zone(w.start)}`;
+      const after = [w.after.rainAt ? `${w.after.rainKind === "mixed" ? "Mixed precipitation" : w.after.rainKind === "freezing" ? "Freezing rain" : "Rain"} ${dayTxt(w.after.rainAt)} ${hourTxt(w.after.rainAt)}` : "",
+        w.after.meltAt ? `wet bulb back above 32°F ${dayTxt(w.after.meltAt)} ${hourTxt(w.after.meltAt)}` : ""].filter(Boolean);
+      el.innerHTML = `<p class="sm-kicker">Next potential run ${pill("favorable")}</p>
+        <p class="sm-when" data-window-start="${w.start}" data-window-end="${w.end}">${esc(when)}</p>
+        <p class="sm-facts"><b data-hours>${w.hours} consecutive hours</b> · coldest wet bulb ${Math.round(w.minWbF)}°F</p>
+        <p class="sm-limit" data-limit="${w.limitedBy}">Ends: ${esc(C.REASON_TEXT[w.limitedBy])}</p>
+        ${after.length ? `<p class="sm-after" data-after>After the run: ${esc(after.join(" · "))}</p>` : ""}`;
+    } else {
+      const why = w.limitedBy === "short" ? `${C.REASON_TEXT.short} (longest ${w.longest.hours} h, needs ${P.requiredHours})`
+        : w.limitedBy === "data" ? "forecast data unavailable" : C.REASON_TEXT[w.limitedBy] || w.limitedBy;
+      const st = w.limitedBy === "data" ? "unavailable" : w.limitedBy === "wb" || w.limitedBy === "short" || w.limitedBy === "wind" || w.limitedBy === "rain" ? "marginal" : "tooWarm";
+      el.innerHTML = `<p class="sm-kicker">Next 72 hours ${pill(st)}</p>
+        <p class="sm-when">No run of ${P.requiredHours}+ hours</p>
+        <p class="sm-limit" data-limit="${w.limitedBy}">Limited by: ${esc(why)}</p>
+        ${w.coldest ? `<p class="sm-facts">Coldest wet bulb ${Math.round(w.coldest.wbF)}°F, ${esc(dayTxt(w.coldest.t))} ${esc(hourTxt(w.coldest.t))}</p>` : ""}`;
+    }
+  }
+  function renderNights(ns) {
+    $("smNights").innerHTML = `<h2 class="sm-h">Next 7 nights <span class="sm-sub">6 PM – 9 AM</span></h2><ol class="sm-nights">${ns.map((n) => {
+      const t = Date.parse(n.date + "T17:00:00Z"), label = n.n === 1 ? "Tonight" : new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short" }).format(new Date(t));
+      const note = n.status === "favorable" ? `${n.longest} h run` : n.minWbF != null ? `min ${Math.round(n.minWbF)}°F` : "no data";
+      const flags = [n.rain ? "rain" : "", n.wind ? "wind" : "", n.disagree ? "models differ" : ""].filter(Boolean);
+      return `<li class="sm-night sm-${n.status}${n.outlook ? " sm-outlook" : ""}" data-night="${n.date}" data-status="${n.status}">
+        <span class="sm-nd">${esc(label)}</span><span class="sm-ns">${STATUS[n.status]}</span><span class="sm-nn">${esc(note)}</span>
+        ${flags.length ? `<span class="sm-nf">${esc(flags.join(" · "))}</span>` : ""}</li>`; }).join("")}</ol>
+      <p class="sm-note">Nights 4–7: planning outlook, wider timing uncertainty.</p>`;
+  }
+  function renderTimeline(cl, w) {
+    const span = cl.filter((c) => c.t >= data.now && c.t < data.now + 72 * H);
+    const inWin = (c) => w.found && c.t >= w.start && c.t < w.end;
+    const days = []; span.forEach((c) => { const d = dayTxt(c.t); if (!days.length || days[days.length - 1].d !== d) days.push({ d, n: 0 }); days[days.length - 1].n++; });
+    const cell = (c, body, cls = "") => `<td class="${cls}${inWin(c) ? " sm-in" : ""}">${body}</td>`;
+    const src = (c) => (!data.live ? "sample" : c.t - data.now < 48 * H ? "HRRR" : "GFS");
+    const rows = [
+      ["Status", (c) => cell(c, `<span class="sm-cell sm-${c.status}" title="${STATUS[c.status]}${c.reasons.length && c.status !== "tooWarm" ? ": " + c.reasons.join(", ") : ""}">${SHORT[c.status]}</span>`, "sm-st")],
+      ["Wet bulb °F", (c) => cell(c, Number.isFinite(c.wbF) ? Math.round(c.wbF) : "–")],
+      ["Wind / gust mph", (c) => cell(c, Number.isFinite(c.windMph) ? `${Math.round(c.windMph)}/${Math.round(c.gustMph)}` : "–", c.reasons.includes("wind") ? "sm-flag" : "")],
+      ["Precip", (c) => cell(c, c.precip === "none" ? "" : c.precip === "snow" ? "snow" : c.precip, c.reasons.includes("rain") ? "sm-flag" : "")],
+      ["Source", (c) => cell(c, src(c), "sm-src")],
+    ];
+    const gaps = []; for (let i = 1; i < span.length; i++) if (span[i].t - span[i - 1].t > H * 1.01) gaps.push(span[i - 1].t);
+    $("smTimeline").innerHTML = `<h2 class="sm-h">Next 72 hours <span class="sm-sub">hourly, ${esc(zone(data.now))}</span></h2>
+      ${gaps.length ? `<p class="sm-note sm-gapnote" data-gaps="${gaps.length}">Some hours are missing from the forecast; they count as unavailable and break a run.</p>` : ""}
+      <div class="sm-scroll" tabindex="0" role="region" aria-label="Next 72 hours, hour by hour"><table class="sm-tl">
+      <thead><tr><th scope="col" class="sm-rh"></th>${days.map((d) => `<th scope="colgroup" colspan="${d.n}" class="sm-day">${esc(d.d)}</th>`).join("")}</tr>
+      <tr><th scope="row" class="sm-rh">Hour</th>${span.map((c) => `<th scope="col" class="${inWin(c) ? "sm-in" : ""}">${esc(hourTxt(c.t))}</th>`).join("")}</tr></thead>
+      <tbody>${rows.map(([label, f]) => `<tr><th scope="row" class="sm-rh">${label}</th>${span.map(f).join("")}</tr>`).join("")}</tbody></table></div>
+      <p class="sm-legend">${Object.keys(STATUS).map((s) => `<span><span class="sm-cell sm-${s}">${SHORT[s]}</span> ${STATUS[s]}</span>`).join("")}</p>`;
+  }
+  function renderProfile() {
+    const P = profile, f = (k, label, unit, step = 1) => `<label class="sm-field"><span>${label}</span><input class="input" type="number" step="${step}" data-k="${k}" value="${P[k]}"> <span class="sm-unit">${unit}</span></label>`;
+    $("smProfile").innerHTML = `<details class="sm-prof"><summary>Demo profile <span class="sm-sub">illustrative · start ≤ ${P.startWbF}°F wet bulb, ${P.requiredHours} h, wind ≤ ${P.maxWindMph} mph</span></summary>
+      <p class="sm-note">Example limits for this demo. Each resort sets its own for its own equipment.</p>
+      <div class="sm-fields">${f("startWbF", "Start at or below", "°F wet bulb", 0.5)}${f("stopWbF", "Stop above", "°F wet bulb", 0.5)}${f("requiredHours", "Continuous hours needed", "h")}
+      ${f("maxWindMph", "Wind up to", "mph")}${f("maxGustMph", "Gusts up to", "mph")}</div>
+      <button class="btn" type="button" id="smReset">Reset demo profile</button></details>`;
+    $("smProfile").querySelectorAll("input").forEach((i) => i.addEventListener("change", () => { profile = C.cleanProfile({ ...profile, [i.dataset.k]: i.value }); saveProfile(); const open = true; render(); $("smProfile").querySelector("details").open = open; }));
+    $("smReset").addEventListener("click", () => { profile = C.cleanProfile(null); saveProfile(); render(); $("smProfile").querySelector("details").open = true; });
+  }
+  function renderDetails() {
+    const m = data.meta || {}, run = (k, label) => (m[k] && m[k].lastRunInit ? `${label} run ${fmt(Date.parse(m[k].lastRunInit), { hour: "numeric", timeZoneName: "short" })} (${ago(m[k].lastRunInit)})` : `${label} run time unknown`);
+    $("smSource").textContent = data.live ? `${run("hrrr", "HRRR")} · ${run("gfs", "GFS")}` : `Frozen sample: ${data.caseTitle}. Not a forecast.`;
+    $("smDetails").innerHTML = `<details><summary>Details</summary>
+      <p><b>Data.</b> ${data.live ? `Open-Meteo NOAA GFS seamless (HRRR for the first 48 h, then GFS), hourly at one grid point near ${esc(site.lat.toFixed(3))}, ${esc(site.lon.toFixed(3))}${data.elevationFt ? `, grid elevation ${data.elevationFt} ft` : ""}. Nights 4–7 compare ECMWF IFS. ${esc(run("ecmwf", "ECMWF"))}. Retrieved ${esc(fmt(Date.parse(data.retrievedAt), { hour: "numeric", minute: "2-digit", timeZoneName: "short" }))}.` : "Synthetic frozen case for review."}</p>
+      <p><b>Wet bulb.</b> ${esc(C.METHOD)}</p>
+      <p><b>Status.</b> Favorable: wet bulb at or below the start limit, wind and gusts within limits, no rain or mixed precipitation. Marginal: wet bulb between the start and stop limits, or wind, gusts, rain or mixed precipitation over the limits. Too warm: wet bulb above the stop limit. Data unavailable: an input is missing.</p>
+      <p><b>Run.</b> Starts on a Favorable hour and continues through hours below the stop limit. Any warm, windy, wet or missing hour ends it. Runs can cross midnight.</p>
+      <p><b>Limits.</b> Forecast suitability only. It is not the crew's decision, and it doesn't estimate snow made or depth. No observations are scored yet.</p></details>`;
+  }
+
+  /* ---------- start ---------- */
+  async function start() {
+    $("smSite").textContent = `${site.name}, ${site.state}`;
+    try { data = caseId ? loadCase(caseId) : await loadLive(); render(); }
+    catch (e) {
+      $("smHead").innerHTML = `<p class="sm-kicker">Next potential run ${pill("unavailable")}</p><p class="sm-when">Forecast unavailable</p><p class="sm-limit">${esc(String(e.message || e).replace(/\.+$/, ""))}. Try again later.</p>`;
+      document.body.dataset.ready = "error";
+    }
+  }
+  start();
+})();

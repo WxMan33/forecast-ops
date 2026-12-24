@@ -1,0 +1,91 @@
+#!/usr/bin/env node
+/* Offline browser check of the Snowmaking Outlook prototype (forecast-ops #223). Opens snowmaking.html on a local server
+   for each frozen case (assets/snowmaking-cases.js) on desktop and phone, then once more with a synthetic Open-Meteo
+   answer standing in for live data: the "sustained" case rebuilt as a forecast response (model-suffixed keys, unix
+   times) so the live parsing path runs without the network. Checks the headline, the nights, the 72 h table, missing
+   hours, no sideways scroll, the profile editor and the Details toggle. Usage: node tools/snowmaking-check.js [dir] */
+'use strict';
+const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
+const root = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(require('node:os').tmpdir(), 'snowmaking-check')); fs.mkdirSync(out, { recursive: true });
+const K = require('../assets/snowmaking-cases.js');
+const serve = () => http.createServer((req, res) => { const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\//, ''); const file = path.resolve(root, rel || 'index.html');
+  if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) { res.writeHead(404).end(); return; }
+  const type = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' }[path.extname(file)] || 'application/octet-stream';
+  res.writeHead(200, { 'Content-Type': type }); fs.createReadStream(file).pipe(res); });
+let failed = 0; const check = (ok, name) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
+const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, DESK = { viewport: { width: 1280, height: 900 } };
+const EXPECT = {
+  sustained: { when: /Thu, Dec 24 · 7\s?PM – Fri, Dec 25 8\s?AM EST/, hours: '13', limit: 'warm' },
+  humid: { when: /No run of 4\+ hours/, limit: 'wb' },
+  warmgap: { when: /11\s?PM – Fri, Dec 25 8\s?AM/, hours: '9', limit: 'warm' },
+  windrain: { when: /7\s?PM – Fri, Dec 25 1\s?AM/, hours: '6', limit: 'wind', after: /Rain Fri, Dec 25 1\s?PM/ },
+  missing: { when: /7\s?PM – 11\s?PM EST/, hours: '4', limit: 'data', gaps: true },
+  midnight: { when: /10\s?PM – Fri, Dec 25 5\s?AM/, hours: '7', limit: 'warm' },
+};
+/* the sustained case as an Open-Meteo forecast answer, shifted so it starts at the current hour */
+function liveAnswer() {
+  const c = K.CASES.sustained, now = Math.floor(Date.now() / 3600e3) * 3600e3, shift = now - K.NOW, hourly = { time: c.hours.map((h) => (h.t + shift) / 1000) };
+  const put = (m, list) => { const map = { temperature_2m: 'tempF', relative_humidity_2m: 'rh', surface_pressure: 'pressureHpa', wind_speed_10m: 'windMph', wind_gusts_10m: 'gustMph',
+    wind_direction_10m: 'dirDeg', precipitation: 'precipIn', rain: 'rainIn', showers: 'showersIn', snowfall: 'snowIn', weather_code: 'code' };
+    for (const [k, v] of Object.entries(map)) hourly[`${k}_${m}`] = list.map((h) => h[v]); };
+  put('gfs_seamless', c.hours); put('ecmwf_ifs025', c.models.ecmwf_ifs025);
+  hourly.relative_humidity_2m_gfs_seamless[30] = null; // one hour without humidity in live data
+  return { latitude: 39.15, longitude: -84.88, elevation: 160, hourly };
+}
+(async () => {
+  const srv = serve().listen(0, '127.0.0.1'); await new Promise((r) => srv.once('listening', r));
+  const base = `http://127.0.0.1:${srv.address().port}/snowmaking.html`, browser = await chromium.launch();
+  for (const [dev, opt] of [['desktop', DESK], ['phone', PHONE]]) {
+    for (const id of [...Object.keys(EXPECT), 'live']) {
+      const ctx = await browser.newContext({ ...opt, timezoneId: 'America/New_York' }), page = await ctx.newPage(), errors = [], outside = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      await ctx.route('**/*', (r) => { const u = r.request().url();
+        if (u.startsWith('http://127.0.0.1')) return r.continue();
+        if (u.startsWith('https://api.open-meteo.com/v1/forecast')) return r.fulfill({ contentType: 'application/json', body: JSON.stringify(liveAnswer()) });
+        if (/open-meteo\.com\/data\/.*meta\.json/.test(u)) return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ last_run_initialisation_time: Math.floor(Date.now() / 1000) - 3 * 3600 }) });
+        outside.push(u); return r.abort(); });
+      await page.goto(id === 'live' ? base : `${base}?case=${id}`);
+      await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 15000 }).catch(() => {});
+      const r = await page.evaluate(() => ({ ready: document.body.dataset.ready, when: (document.querySelector('.sm-when') || {}).textContent || '',
+        hours: ((document.querySelector('[data-hours]') || {}).textContent || '').split(' ')[0], limit: (document.querySelector('[data-limit]') || {}).dataset?.limit,
+        after: (document.querySelector('[data-after]') || {}).textContent || '', nights: document.querySelectorAll('.sm-night').length,
+        labelled: [...document.querySelectorAll('.sm-night')].every((n) => /Favorable|Marginal|Too warm|Data unavailable/.test(n.textContent)),
+        cols: document.querySelectorAll('.sm-tl thead tr:nth-child(2) th').length - 1, gaps: !!document.querySelector('[data-gaps]'),
+        hx: document.documentElement.scrollWidth - innerWidth, src: document.getElementById('smSource').textContent,
+        detailsClosed: !document.querySelector('#smDetails details').open, profileClosed: !document.querySelector('#smProfile details').open }));
+      const tag = `${dev} ${id}:`;
+      check(r.ready === '1' && !errors.length, `${tag} renders without errors ${errors.join('; ')}`);
+      check(!outside.length, `${tag} no requests outside the page and Open-Meteo ${outside.slice(0, 2).join(' ')}`);
+      check(r.nights === 7 && r.labelled, `${tag} seven nights, each with a text status`);
+      check(r.hx <= 1, `${tag} no sideways page scroll (${r.hx}px)`);
+      check(r.detailsClosed && r.profileClosed, `${tag} Details and profile closed by default`);
+      if (id === 'live') {
+        check(r.cols === 72, `${tag} 72 hourly columns (${r.cols})`);
+        check(/HRRR run .* \(3 h old\)/.test(r.src), `${tag} source age shown (${r.src})`);
+        check(/^\S/.test(r.when) && r.ready === '1', `${tag} headline from live parsing (${r.when.trim()})`);
+      } else {
+        const e = EXPECT[id];
+        check(e.when.test(r.when), `${tag} headline ${r.when.trim()}`);
+        if (e.hours) check(r.hours === e.hours, `${tag} ${e.hours} consecutive hours (${r.hours})`);
+        check(r.limit === e.limit, `${tag} limited by ${e.limit} (${r.limit})`);
+        if (e.after) check(e.after.test(r.after), `${tag} after-run cue (${r.after.trim()})`);
+        check(r.gaps === !!e.gaps, `${tag} missing-hours note ${e.gaps ? 'shown' : 'absent'}`);
+        check(/Not a forecast/.test(r.src), `${tag} labelled as a frozen sample`);
+      }
+      if (id === 'sustained') {
+        await page.click('#smProfile summary'); await page.fill('#smProfile input[data-k="requiredHours"]', '14'); await page.dispatchEvent('#smProfile input[data-k="requiredHours"]', 'change');
+        const t = await page.textContent('#smHead'); check(/No run of 14\+ hours/.test(t) && /longest 13 h, needs 14/.test(t), `${tag} profile edit to 14 h updates the headline`);
+        await page.reload(); await page.waitForFunction(() => document.body.dataset.ready);
+        check(/No run of 14\+ hours/.test(await page.textContent('#smHead')), `${tag} profile is remembered`);
+        await page.click('#smProfile summary'); await page.click('#smReset');
+        check(/13 consecutive hours/.test(await page.textContent('#smHead')), `${tag} reset restores the demo profile`);
+        await page.click('#smDetails summary'); check(/psychrometric/.test(await page.textContent('#smDetails')), `${tag} Details opens with the wet-bulb method`);
+        await page.click('#smDetails summary');
+      }
+      if (id === 'sustained' || id === 'live') await page.screenshot({ path: path.join(out, `${id}-${dev}.png`), fullPage: true });
+      await ctx.close();
+    }
+  }
+  await browser.close(); srv.close();
+  console.log(failed ? `FAILED ${failed}` : 'ok - snowmaking browser check'); process.exit(failed ? 1 : 0);
+})();

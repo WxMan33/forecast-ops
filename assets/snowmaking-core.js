@@ -1,0 +1,163 @@
+/* Snowmaking Outlook core (prototype, forecast-ops #223): wet-bulb temperature, hourly suitability against an operator
+   profile, the next contiguous run, the after-run melt/rain cue and the seven-night summary. Pure functions, no DOM.
+   Browser (window.SnowmakingCore) or Node (require).
+   Forecast suitability only: it never says what a crew will do, how much snow it makes, or anything about equipment. */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.SnowmakingCore = factory();
+})(typeof self !== "undefined" ? self : globalThis, function () {
+  "use strict";
+  const H = 3600e3;
+
+  /* ---------- wet bulb ---------- */
+  const METHOD = "Wet bulb from same-hour 2 m temperature, relative humidity and surface pressure: the psychrometric equation " +
+    "e = es(Tw) − A·p·(T − Tw), A = 6.6×10⁻⁴·(1 + 0.00115·Tw) per °C (ventilated psychrometer), with Magnus saturation vapour " +
+    "pressure over water (6.112·exp(17.62·T / (243.12 + T)) hPa), solved for Tw by bisection to 0.001 °C. Missing input → no value.";
+  const es = (c) => 6.112 * Math.exp((17.62 * c) / (243.12 + c));
+  const fToC = (f) => ((f - 32) * 5) / 9, cToF = (c) => (c * 9) / 5 + 32;
+  function wetBulbC(tC, rh, pHpa) {
+    if ([tC, rh, pHpa].some((v) => !Number.isFinite(v)) || rh <= 0 || rh > 100.5 || pHpa < 500 || pHpa > 1100) return null;
+    const e = (Math.min(rh, 100) / 100) * es(tC);
+    let lo = tC - 40, hi = tC;
+    const f = (tw) => es(tw) - 6.6e-4 * (1 + 0.00115 * tw) * pHpa * (tC - tw) - e; // rises with tw
+    for (let i = 0; i < 60 && hi - lo > 1e-4; i++) { const mid = (lo + hi) / 2; if (f(mid) > 0) hi = mid; else lo = mid; }
+    return (lo + hi) / 2;
+  }
+  const wetBulbF = (tF, rh, pHpa) => { const c = wetBulbC(Number.isFinite(tF) ? fToC(tF) : NaN, rh, pHpa); return c == null ? null : cToF(c); };
+  /* Stull (2011) empirical wet bulb at 1013.25 hPa: an independent cross-check, valid roughly RH 5–99 %, −20 to 50 °C */
+  function stullC(tC, rh) {
+    return tC * Math.atan(0.151977 * Math.sqrt(rh + 8.313659)) + Math.atan(tC + rh) - Math.atan(rh - 1.676331) +
+      0.00391838 * Math.pow(rh, 1.5) * Math.atan(0.023101 * rh) - 4.686035;
+  }
+
+  /* ---------- profile ---------- */
+  /* ILLUSTRATIVE demo values only: every resort sets its own limits for its own equipment and terrain */
+  const DEMO_PROFILE = { name: "Demo profile", startWbF: 27, stopWbF: 29, requiredHours: 4, maxWindMph: 20, maxGustMph: 30 };
+  function cleanProfile(p) {
+    const n = (v, d, lo, hi) => (Number.isFinite(+v) && v !== "" && v !== null ? Math.min(hi, Math.max(lo, +v)) : d);
+    const q = { ...DEMO_PROFILE, ...(p || {}) };
+    const out = { name: q.name || DEMO_PROFILE.name, startWbF: n(q.startWbF, 27, -10, 32), stopWbF: n(q.stopWbF, 29, -10, 34),
+      requiredHours: Math.round(n(q.requiredHours, 4, 1, 24)), maxWindMph: n(q.maxWindMph, 20, 0, 80), maxGustMph: n(q.maxGustMph, 30, 0, 100) };
+    if (out.stopWbF < out.startWbF) out.stopWbF = out.startWbF; // stop can't be colder than start
+    return out;
+  }
+
+  /* ---------- hourly ---------- */
+  const WET_CODES = new Set([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82]); // drizzle, rain, freezing rain, showers
+  const FREEZING = new Set([56, 57, 66, 67]);
+  function precipKind(h) {
+    const liquid = (h.rainIn || 0) + (h.showersIn || 0), wetCode = WET_CODES.has(h.code);
+    if (FREEZING.has(h.code)) return "freezing";
+    if ((liquid > 0.004 || wetCode) && ((h.snowIn || 0) > 0.004 || [71, 73, 75, 77, 85, 86].includes(h.code))) return "mixed";
+    if (liquid > 0.004 || wetCode) return "rain";
+    if ((h.snowIn || 0) > 0.004) return "snow";
+    return "none";
+  }
+  /* one hour → { status: favorable | marginal | tooWarm | unavailable, reasons[], wbF, precip } */
+  function classifyHour(h, profile) {
+    const P = cleanProfile(profile), wbF = Number.isFinite(h.wbF) ? h.wbF : wetBulbF(h.tempF, h.rh, h.pressureHpa);
+    if (!Number.isFinite(wbF)) return { ...h, wbF: null, status: "unavailable", reasons: ["data"], precip: precipKind(h) };
+    const precip = precipKind(h), reasons = [];
+    if (wbF > P.stopWbF) return { ...h, wbF, status: "tooWarm", reasons: ["warm"], precip };
+    if (wbF > P.startWbF) reasons.push("wb");
+    if (!Number.isFinite(h.windMph) || !Number.isFinite(h.gustMph)) reasons.push("windData");
+    else if (h.windMph > P.maxWindMph || h.gustMph > P.maxGustMph) reasons.push("wind");
+    if (precip === "rain" || precip === "mixed" || precip === "freezing") reasons.push("rain");
+    return { ...h, wbF, status: reasons.length ? "marginal" : "favorable", reasons, precip };
+  }
+  const classify = (hours, profile) => hours.map((h) => classifyHour(h, profile));
+
+  /* an hour that keeps a run going: favorable, or only between the start and stop limits (the stop limit ends a run) */
+  const keeps = (c) => c.status === "favorable" || (c.status === "marginal" && c.reasons.length === 1 && c.reasons[0] === "wb");
+  /* why a run ended, from the hour that broke it (or the gap / horizon) */
+  function endReason(next, gap) {
+    if (gap) return "data";
+    if (!next) return "horizon";
+    if (next.status === "unavailable" || next.reasons.includes("windData")) return "data";
+    if (next.status === "tooWarm") return "warm";
+    if (next.reasons.includes("rain")) return "rain";
+    if (next.reasons.includes("wind")) return "wind";
+    return "warm";
+  }
+  /* contiguous runs: start on a favorable hour, continue while the hour keeps the run, break on any gap in time (a missing
+     hour is unavailable; no gap rule bridges it). Midnight is just another hour boundary. */
+  function runs(classified) {
+    const out = []; let cur = null;
+    for (let i = 0; i < classified.length; i++) {
+      const c = classified[i], prev = classified[i - 1], gap = prev && c.t - prev.t > H * 1.01;
+      if (cur && (gap || !keeps(c))) { cur.end = prev.t + H; cur.endReason = endReason(gap ? null : c, gap); out.push(cur); cur = null; }
+      if (!cur && c.status === "favorable") cur = { start: c.t, hours: 0, i0: i, minWbF: Infinity };
+      if (cur) { cur.hours++; cur.i1 = i; cur.minWbF = Math.min(cur.minWbF, c.wbF); }
+    }
+    if (cur) { const last = classified[classified.length - 1]; cur.end = last.t + H; cur.endReason = "horizon"; out.push(cur); }
+    return out;
+  }
+  const REASON_TEXT = { warm: "wet bulb rises above the stop limit", wind: "wind or gusts over the limit", rain: "rain or mixed precipitation",
+    data: "forecast data missing", horizon: "end of the hourly forecast",
+    wb: "wet bulb stays between the start and stop limits", short: "no run lasts the required hours" };
+
+  /* the next usable run within the horizon, or why there is none */
+  function nextWindow(classified, profile, { now = classified.length ? classified[0].t : 0, horizonH = 72 } = {}) {
+    const P = cleanProfile(profile), end = now + horizonH * H;
+    const span = classified.filter((c) => c.t >= now - H + 1 && c.t < end);
+    const all = runs(span), ok = all.filter((r) => r.hours >= P.requiredHours);
+    if (ok.length) { const w = ok[0]; return { found: true, ...w, limitedBy: w.endReason, limitText: REASON_TEXT[w.endReason], after: afterCue(classified, w.end), others: ok.length - 1 }; }
+    // no run long enough: say what limits it
+    const counts = { warm: 0, wb: 0, wind: 0, rain: 0, data: 0 };
+    span.forEach((c) => { if (c.status === "tooWarm") counts.warm++; else if (c.status === "unavailable") counts.data++;
+      else if (c.reasons.includes("rain")) counts.rain++; else if (c.reasons.includes("wind")) counts.wind++; else if (c.reasons.includes("wb")) counts.wb++; });
+    const longest = all.reduce((a, r) => (r.hours > (a ? a.hours : 0) ? r : a), null);
+    const coldest = span.filter((c) => Number.isFinite(c.wbF)).reduce((a, c) => (!a || c.wbF < a.wbF ? c : a), null);
+    let limitedBy = Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
+    if (longest) limitedBy = "short";
+    if (!span.length || counts.data === span.length) limitedBy = "data";
+    return { found: false, limitedBy, longest, coldest, counts, hoursChecked: span.length };
+  }
+  /* melt or rain after a run (a planning cue, not a snow-depth prediction): first liquid precipitation, and first wet bulb at
+     or above freezing, within 24 h of the run's end */
+  function afterCue(classified, endT) {
+    const next = classified.filter((c) => c.t >= endT && c.t < endT + 24 * H);
+    const rain = next.find((c) => c.precip === "rain" || c.precip === "mixed" || c.precip === "freezing");
+    const melt = next.find((c) => Number.isFinite(c.wbF) && c.wbF >= 32);
+    return { rainAt: rain ? rain.t : null, rainKind: rain ? rain.precip : null, meltAt: melt ? melt.t : null };
+  }
+
+  /* ---------- nights ---------- */
+  /* local hour and local calendar date for a time in a time zone */
+  function localParts(t, tz) {
+    const f = new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" });
+    const p = Object.fromEntries(f.formatToParts(new Date(t)).map((x) => [x.type, x.value]));
+    return { ymd: `${p.year}-${p.month}-${p.day}`, hour: +p.hour };
+  }
+  /* night n: 6 PM local on a date to 9 AM local the next day, labelled by the evening's date */
+  function nights(classified, profile, { tz = "America/New_York", count = 7, now = classified.length ? classified[0].t : 0, models = null } = {}) {
+    const P = cleanProfile(profile), byNight = new Map();
+    for (const c of classified) {
+      const lp = localParts(c.t, tz); let key = null;
+      if (lp.hour >= 18) key = lp.ymd; else if (lp.hour < 9) key = localParts(c.t - 12 * H, tz).ymd;
+      if (!key) continue;
+      if (!byNight.has(key)) byNight.set(key, []);
+      byNight.get(key).push(c);
+    }
+    const tonight = (() => { const lp = localParts(now, tz); return lp.hour < 9 ? localParts(now - 12 * H, tz).ymd : lp.ymd; })();
+    const keys = [...byNight.keys()].filter((k) => k >= tonight).sort().slice(0, count);
+    return keys.map((k, n) => {
+      const hs = byNight.get(k).filter((c) => c.t + H > now), ok = hs.filter((c) => c.status !== "unavailable");
+      const rs = runs(hs), longest = rs.reduce((a, r) => Math.max(a, r.hours), 0);
+      const minWb = ok.length ? Math.min(...ok.map((c) => c.wbF)) : null;
+      const rain = hs.some((c) => c.reasons && c.reasons.includes("rain")), wind = hs.some((c) => c.reasons && c.reasons.includes("wind"));
+      let status = "unavailable";
+      if (hs.length && ok.length >= hs.length / 2) status = longest >= P.requiredHours ? "favorable" : minWb != null && minWb <= P.stopWbF ? "marginal" : "tooWarm";
+      const out = { date: k, n: n + 1, hours: hs.length, longest, minWbF: minWb, rain, wind, status, outlook: n >= 3 };
+      if (models && n >= 3) {
+        const mins = Object.entries(models).map(([id, series]) => {
+          const v = series.filter((x) => byNight.get(k).some((c) => c.t === x.t)).map((x) => wetBulbF(x.tempF, x.rh, x.pressureHpa)).filter(Number.isFinite);
+          return v.length ? [id, Math.min(...v)] : null; }).filter(Boolean);
+        if (mins.length >= 2) { const vals = mins.map((m) => m[1]); out.models = Object.fromEntries(mins); out.spreadF = Math.max(...vals) - Math.min(...vals); out.disagree = out.spreadF >= 3; }
+      }
+      return out;
+    });
+  }
+
+  return { H, METHOD, wetBulbC, wetBulbF, stullC, fToC, cToF, DEMO_PROFILE, cleanProfile, precipKind, classifyHour, classify, runs, nextWindow, afterCue, nights, localParts, REASON_TEXT };
+});

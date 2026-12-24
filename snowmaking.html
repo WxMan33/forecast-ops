@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Snowmaking Outlook (prototype)</title>
+<meta name="description" content="Prototype: hours suited to snowmaking at one public demo resort location, from forecast wet bulb, wind and precipitation.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="assets/icon.svg?v=05c4bd5103" type="image/svg+xml">
+<script>try { var t = JSON.parse(localStorage.getItem("ops_theme") || "null"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<!--load-guard--><script>/* Load guard (managed by tools/stamp-assets.js). Shown only if a page script fails to download or throws. */
+(function () { var shown = false;
+  function show(msg) { if (shown) return; shown = true;
+    var go = function () { var b = document.createElement("div"); b.setAttribute("role", "alert"); b.id = "loadGuard";
+      b.style.cssText = "position:sticky;top:0;z-index:9999;margin:0;padding:10px 16px;background:#7a1f12;color:#fff;font:600 14px/1.4 system-ui,sans-serif;display:flex;gap:12px;align-items:center;flex-wrap:wrap";
+      b.innerHTML = '<span>This page didn\u2019t finish loading. <span style="font-weight:400"></span></span><button type="button" style="font:inherit;padding:4px 12px;border-radius:6px;border:1px solid #fff;background:#fff;color:#7a1f12;cursor:pointer">Reload</button>';
+      b.querySelector("span span").textContent = msg; b.querySelector("button").onclick = function () { location.reload(); };
+      document.body.insertBefore(b, document.body.firstChild); };
+    if (document.body) go(); else document.addEventListener("DOMContentLoaded", go); }
+  window.addEventListener("error", function (e) { var t = e.target;
+    if (t && (t.tagName === "SCRIPT" || (t.tagName === "LINK" && t.rel === "stylesheet")) && (t.src || t.href || "").indexOf(location.origin) === 0) show("A site file (" + (t.src || t.href).split("/").pop().split("?")[0] + ") could not be downloaded.");
+    else if (e.filename && e.filename.indexOf(location.origin) === 0) show("A script error stopped it (" + e.message + ").");
+  }, true);
+  window.addEventListener("unhandledrejection", function (e) { var r = e.reason, st = (r && r.stack) || "";
+    if (st.indexOf(location.origin) >= 0) show("A script error stopped it (" + (r.message || r) + ").");
+  });
+})();</script><!--/load-guard-->
+<link rel="stylesheet" href="assets/ops.css?v=b0965ef914">
+<link rel="stylesheet" href="assets/snowmaking.css?v=900b94e40b">
+</head>
+<body class="sm-body">
+<main class="sm-page">
+  <header class="sm-top">
+    <div><h1 class="sm-title">Snowmaking Outlook <span class="sm-proto">Prototype</span></h1>
+      <p class="sm-site"><span id="smSite"></span> <span class="sm-sub">public demo location, not affiliated</span></p></div>
+  </header>
+  <section class="card sm-head" id="smHead" aria-live="polite"><p class="sm-when">Loading forecast…</p></section>
+  <p class="sm-source" id="smSource"></p>
+  <section class="card" id="smNights"></section>
+  <section class="card" id="smTimeline"></section>
+  <section class="card" id="smProfile"></section>
+  <section class="card sm-details" id="smDetails"></section>
+</main>
+<script src="assets/ops-core.js?v=3ab2c624b6"></script>
+<script src="assets/ops-data.js?v=b8b592bd8f"></script>
+<script src="assets/snowmaking-core.js?v=82694b5c08"></script>
+<script src="assets/snowmaking-cases.js?v=e6b2262f7e"></script>
+<script src="assets/snowmaking.js?v=3f15888134"></script>
+</body>
+</html>
