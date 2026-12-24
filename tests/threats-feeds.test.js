@@ -188,6 +188,25 @@ ok("a response with an unreadable severe message keeps the last known products a
   assert.strictEqual(s.products(at("2026-11-20T20:42:00Z"))[0].status, "active");
   assert.strictEqual(s.sourceInfo().state, "failed"); assert.strictEqual(s.sourceInfo().lastOk, "2026-11-20T20:32:00Z");
 });
+ok("an unrecognised product (readable VTEC, phenomenon not listed for its event) is dropped and logged; the rest stay confirmed", () => {
+  const s = F.createAlertStore();
+  const wwa = msg({ sent: "2026-11-20T20:31:00Z", ends: "2026-11-21T06:00:00Z", event: "Winter Weather Advisory", phen: "WW", sig: "Y", etn: "0010" });
+  s.ingest(coll(msg({ sent: "2026-11-20T20:31:00Z", ends: "2026-11-20T21:15:00Z" }), wwa), "2026-11-20T20:32:00Z");
+  const odd = msg({ sent: "2026-11-20T20:40:00Z", ends: "2026-11-21T06:00:00Z", event: "Winter Weather Advisory", phen: "ZZ", sig: "Y", etn: "0011" });
+  s.ingest(coll(msg({ sent: "2026-11-20T20:31:00Z", ends: "2026-11-20T21:15:00Z" }), odd), "2026-11-20T20:41:00Z");
+  const info = s.sourceInfo(); assert.strictEqual(info.state, "ok", info.error);
+  assert.deepStrictEqual(info.skipped.map((x) => x.vtec + " " + x.event), ["ZZ.Y Winter Weather Advisory"]);
+  const ps = s.products(at("2026-11-20T20:42:00Z"));
+  assert.strictEqual(ps.find((p) => p.event === "Tornado Warning").status, "active");
+  // the advisory the odd message may update is held, not ended as "no longer listed"
+  assert.strictEqual(ps.find((p) => p.event === "Winter Weather Advisory").status, "active");
+});
+ok("a life-safety warning we cannot read still marks the active set incomplete (never dropped quietly)", () => {
+  const s = F.createAlertStore();
+  s.ingest(coll(msg({ sent: "2026-11-20T20:31:00Z", ends: "2026-11-20T21:15:00Z" })), "2026-11-20T20:32:00Z");
+  s.ingest(coll(msg({ sent: "2026-11-20T20:40:00Z", ends: "2026-11-20T21:30:00Z", etn: "0072", phen: "ZZ", sig: "W" })), "2026-11-20T20:41:00Z");
+  assert.strictEqual(s.sourceInfo().state, "failed"); assert.deepStrictEqual(s.sourceInfo().skipped, []);
+});
 ok("a paged (possibly partial) response or null entries do not end products", () => {
   const s = F.createAlertStore();
   s.ingest(coll(msg({ sent: "2026-11-20T20:31:00Z", ends: "2026-11-20T21:15:00Z" })), "2026-11-20T20:32:00Z");

@@ -44,6 +44,8 @@
   const MD_LIST_URL = "https://www.spc.noaa.gov/products/md/";
   const MD_URL = (n) => "https://www.spc.noaa.gov/products/md/md" + String(n).padStart(4, "0") + ".html";
   const MD_SERVICE_URL = "https://mapservices.weather.noaa.gov/vector/rest/services/outlooks/spc_mesoscale_discussion/MapServer/0/query?where=1%3D1&outFields=*&f=geojson";
+  // warnings where a message we cannot read must never be dropped quietly: the active set is then reported incomplete
+  const STRICT_EVENTS = new Set(["Tornado Warning", "Severe Thunderstorm Warning", "Flash Flood Warning", "Extreme Wind Warning", "Hurricane Warning", "Storm Surge Warning", "Tornado Watch", "Severe Thunderstorm Watch"]);
   const ACTIVE_ACTIONS = new Set(["NEW", "CON", "EXT", "EXA", "EXB", "COR"]);
   const iso = (s) => (s ? new Date(s).toISOString() : null);
   const first = (v) => (Array.isArray(v) ? v[0] : v);
@@ -229,7 +231,17 @@
       if (!collection || !Array.isArray(collection.features)) return fail(fetchedAt, "unrecognized response");
       // a severe message we cannot read, or a paged answer, means we do not have the complete active set
       const ours = collection.features.filter((f) => f && f.properties && EVENTS.includes(f.properties.event));
-      const parsed = ours.map(normalizeAlert), bad = parsed.filter((m) => !m).length + collection.features.filter((f) => !f || !f.properties).length;
+      const parsed = ours.map(normalizeAlert);
+      /* an unrecognised product (a readable VTEC whose phenomenon this event name does not list, e.g. a new NWS product
+         type) is dropped and logged, so it can't fail every alert. Life-safety warnings stay strict: one we can't read
+         still marks the set incomplete. */
+      st.skipped = [];
+      ours.forEach((f, i) => { if (parsed[i] || STRICT_EVENTS.has(f.properties.event)) return;
+        const v = ((f.properties.parameters && f.properties.parameters.VTEC) || []).map(parseVTEC).find((x) => x && KIND[x.sig]);
+        if (v) { parsed[i] = undefined; st.skipped.push({ id: f.properties.id, event: f.properties.event, vtec: v.phen + "." + v.sig, office: v.office });
+          st.ignored.push({ id: f.properties.id, why: "unrecognised product " + v.phen + "." + v.sig + " for " + f.properties.event }); } });
+      const held = new Set(st.skipped.map((x) => x.office + "|" + x.event)); // a record the skipped message may update is not ended as "no longer listed"
+      const bad = parsed.filter((m) => m === null).length + collection.features.filter((f) => !f || !f.properties).length;
       const paged = !!(collection.pagination && collection.pagination.next);
       const msgs = parsed.filter(Boolean).flatMap(explode).sort((a, b) => Date.parse(a.sent) - Date.parse(b.sent));
       const listed = new Set(msgs.map((m) => m.id));
@@ -237,7 +249,7 @@
       for (const p of byKey.values()) {
         if (p.ended) continue;
         if (!ACTIVE_ACTIONS.has(p.action)) { p.ended = p.sent; p.endedBy = p.action === "CAN" ? "cancelled" : p.action === "UPG" ? "upgraded" : "expired"; }
-        else if (!listed.has(p.id) && !bad && !paged) { p.ended = fetchedAt; p.endedBy = "no longer listed"; }
+        else if (!listed.has(p.id) && !bad && !paged && !held.has(p.vtec.office + "|" + p.event)) { p.ended = fetchedAt; p.endedBy = "no longer listed"; }
       }
       if (bad || paged) return fail(fetchedAt, bad ? bad + " unreadable alert message(s) in the response" : "response was paged; the active list may be incomplete");
       st.lastOk = fetchedAt; st.state = "ok"; st.lastError = null;
@@ -269,7 +281,7 @@
       }
       return out;
     }
-    const sourceInfo = () => ({ state: st.state === "never" ? "failed" : st.state, lastOk: st.lastOk, lastTry: st.lastTry, error: st.lastError });
+    const sourceInfo = () => ({ state: st.state === "never" ? "failed" : st.state, lastOk: st.lastOk, lastTry: st.lastTry, error: st.lastError, skipped: (st.skipped || []).slice() });
     return { ingest, fail, products, sourceInfo, get: (k) => byKey.get(k), _st: st };
   }
 
