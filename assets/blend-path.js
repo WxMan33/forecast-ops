@@ -100,7 +100,7 @@
       const sp = md.h.surface_pressure || null, P = T.map((_, i) => (sp && sp[i] != null && isFinite(sp[i]) ? sp[i] : p));
       const RH = T.map((t, i) => (Td ? rhOf(t, Td[i]) : null)), Tw = T.map((t, i) => (RH[i] == null || P[i] == null ? null : wetBulbF(t, RH[i], P[i])));
       const band = T.map((t, i) => (Tw[i] == null ? null : Math.max(Math.abs(wetBulbF(t, RH[i], P[i] + PRESSURE_BAND_HPA) - Tw[i]), Math.abs(wetBulbF(t, RH[i], P[i] - PRESSURE_BAND_HPA) - Tw[i]))));
-      sources[id] = { name: names[id] || id, kind: md.kind || "model", elevation_m: elev, pressureHpa: p, P, pressureSource: sp ? "model" : "standard", elevationSource: hasOwn ? "own" : elev != null ? "point (other sources' median)" : null, band, T: T.slice(0, n), Td: Td ? Td.slice(0, n) : null, RH, Tw, hasDewPoint: !!Td,
+      sources[id] = { name: names[id] || id, kind: md.kind || "model", elevation_m: elev, pressureHpa: p, P, pressureSource: sp ? "model" : "standard", elevationSource: hasOwn ? "own" : elev != null ? "point (other sources' median)" : null, band, T: T.slice(0, n), Td: Td ? Td.slice(0, n) : null, RH, Tw, hasDewPoint: !!Td && Td.slice(0, n).some(Number.isFinite) /* ops-data fills unrequested-but-listed fields with aligned nulls */,
         lastHour: (() => { for (let i = n - 1; i >= 0; i--) if (T[i] != null) return data.ms[i]; return null; })(),
         lastPairHour: (() => { for (let i = n - 1; i >= 0; i--) if (Tw[i] != null) return data.ms[i]; return null; })() };
     }
