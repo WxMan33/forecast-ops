@@ -205,5 +205,30 @@ function wetBulbF(tF, rh, p) { if (![tF, rh, p].every((x) => typeof x === 'numbe
   for (const id of Object.keys(dirs)) data.models[id].h.wind_speed_10m = ms.map(() => 0);
   const calm = BP.wetBulbInputs(data, base, { wetBulbF, C, now: t0 }).hours[3].blend;
   assert.ok(calm.dirDeg === null && calm.dirCalm, 'calm has no direction');
+  /* elevation fallback (physics validation finding 2): a source without its own elevation uses the point elevation the
+     others report (median), so it keeps its wet bulb; the trace names it; a caller value wins */
+  { const savedE = data.models.ncep_rrfs_conus.elev; data.models.ncep_rrfs_conus.elev = null;
+    const fb = BP.wetBulbInputs(data, base, { wetBulbF, C, now: t0 });
+    assert.ok(fb.hours[10].sources.ncep_rrfs_conus && fb.hours[10].sources.ncep_rrfs_conus.wbF != null, 'RRFS without an elevation keeps its wet bulb');
+    assert.equal(fb.sources.ncep_rrfs_conus.elevationSource, "point (other sources' median)"); assert.equal(fb.sources.gfs_seamless.elevationSource, 'own');
+    assert.equal(fb.trace.pointElevationM, 300); assert.deepEqual(fb.trace.elevationFallback.slice().sort(), ['ecmwf_ens', 'ncep_rrfs_conus', 'nws']);
+    assert.ok(fb.hours[10].sources.nws && fb.hours[10].sources.nws.wbF != null && fb.sources.nws.elevationSource !== 'own', 'NWS (no elevation in Blend data) now has a wet bulb from the point elevation');
+    assert.equal(fb.sources.ncep_rrfs_conus.pressureHpa, BP.pStd(300));
+    const given = BP.wetBulbInputs(data, base, { wetBulbF, C, now: t0, fallbackElevation: 450 });
+    assert.equal(given.sources.ncep_rrfs_conus.pressureHpa, BP.pStd(450)); assert.equal(given.sources.gfs_seamless.pressureHpa, BP.pStd(300), 'a caller elevation fills gaps only');
+    for (const id of Object.keys(data.models)) if (data.models[id].elev != null) data.models[id]._e = data.models[id].elev, data.models[id].elev = null;
+    const none = BP.wetBulbInputs(data, base, { wetBulbF, C, now: t0 });
+    assert.ok(none.hours.every((h) => h.blend.wbF == null) && none.trace.pointElevationM === null, 'no elevation anywhere: no wet bulb, never a sea-level default');
+    for (const id of Object.keys(data.models)) if ('_e' in data.models[id]) data.models[id].elev = data.models[id]._e, delete data.models[id]._e;
+    /* median, not min or max: three different elevations among the sources that have one */
+    { const keep = {}; for (const id of Object.keys(data.models)) keep[id] = data.models[id].elev;
+      for (const id of Object.keys(data.models)) data.models[id].elev = null;
+      data.models.ecmwf_ifs025.elev = 200; data.models.gfs_seamless.elev = 350; data.models.ncep_nbm_conus.elev = 900;
+      const med = BP.wetBulbInputs(data, base, { wetBulbF, C, now: t0 });
+      assert.equal(med.trace.pointElevationM, 350, 'point elevation is the median of 200, 350 and 900 m');
+      data.models.gfs_hrrr.elev = 500;
+      assert.equal(BP.wetBulbInputs(data, base, { wetBulbF, C, now: t0 }).trace.pointElevationM, 425, 'even count: mean of the middle two (350, 500)');
+      for (const id of Object.keys(data.models)) data.models[id].elev = keep[id]; }
+    data.models.ncep_rrfs_conus.elev = savedE; }
   console.log(`ok - blend path: request parity (${before.length} requests; elevation only on non-RRFS), recipe parity for 5 presets, read-only, blended T/Td parity, weight changes, renormalization and coverage traced`);
 })().catch((e) => { console.error(e); process.exit(1); });

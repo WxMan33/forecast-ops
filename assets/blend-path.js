@@ -89,12 +89,18 @@
     const ws = present(r, data), rules = r.rules ? { ...r.rules, referenceMs: now } : { referenceMs: now }, n = data.ms.length;
     const wT = (id, i) => C.blend.hourWeight(data, ws, rules, id, "temperature_2m", i), wD = (id, i) => C.blend.hourWeight(data, ws, rules, id, "dew_point_2m", i);
     const ids = Object.keys(ws), sources = {};
+    /* A source with no elevation of its own (the native RRFS feed, or Open-Meteo with height adjustment off) uses the
+       point elevation the other sources report (their median), unless the caller gives one. The temperature such a
+       source carries is at its own cell height. A 300-500 m mismatch between that height and the point is 25-57 hPa, which
+       moves that source's wet bulb 0.11-0.23 F and the blend at most about 0.06 F (ws4 review, heads-up#76 8041796160). */
+    const own = ids.map((id) => data.models[id] && data.models[id].elev).filter((z) => z != null && isFinite(z)).sort((a, b) => a - b);
+    const pointElev = fallbackElevation != null ? fallbackElevation : own.length ? (own.length % 2 ? own[(own.length - 1) / 2] : (own[own.length / 2 - 1] + own[own.length / 2]) / 2) : null;
     for (const id of ids) {
-      const md = data.models[id], T = md.h.temperature_2m || [], Td = md.h.dew_point_2m || null, elev = md.elev != null ? md.elev : fallbackElevation, p = pStd(elev);
+      const md = data.models[id], T = md.h.temperature_2m || [], Td = md.h.dew_point_2m || null, hasOwn = md.elev != null && isFinite(md.elev), elev = hasOwn ? md.elev : pointElev, p = pStd(elev);
       const sp = md.h.surface_pressure || null, P = T.map((_, i) => (sp && sp[i] != null && isFinite(sp[i]) ? sp[i] : p));
       const RH = T.map((t, i) => (Td ? rhOf(t, Td[i]) : null)), Tw = T.map((t, i) => (RH[i] == null || P[i] == null ? null : wetBulbF(t, RH[i], P[i])));
       const band = T.map((t, i) => (Tw[i] == null ? null : Math.max(Math.abs(wetBulbF(t, RH[i], P[i] + PRESSURE_BAND_HPA) - Tw[i]), Math.abs(wetBulbF(t, RH[i], P[i] - PRESSURE_BAND_HPA) - Tw[i]))));
-      sources[id] = { name: names[id] || id, kind: md.kind || "model", elevation_m: elev, pressureHpa: p, P, pressureSource: sp ? "model" : "standard", band, T: T.slice(0, n), Td: Td ? Td.slice(0, n) : null, RH, Tw, hasDewPoint: !!Td,
+      sources[id] = { name: names[id] || id, kind: md.kind || "model", elevation_m: elev, pressureHpa: p, P, pressureSource: sp ? "model" : "standard", elevationSource: hasOwn ? "own" : elev != null ? "point (other sources' median)" : null, band, T: T.slice(0, n), Td: Td ? Td.slice(0, n) : null, RH, Tw, hasDewPoint: !!Td,
         lastHour: (() => { for (let i = n - 1; i >= 0; i--) if (T[i] != null) return data.ms[i]; return null; })(),
         lastPairHour: (() => { for (let i = n - 1; i >= 0; i--) if (Tw[i] != null) return data.ms[i]; return null; })() };
     }
@@ -105,7 +111,7 @@
       const t = pick((id) => wT(id, i), (id) => sources[id].T[i]), d = pick((id) => wD(id, i), (id) => sources[id].Td && sources[id].Td[i]);
       const tw = pick((id) => wT(id, i), (id) => sources[id].Tw[i]);
       blended.T.push(t.v); blended.Td.push(d.v); blended.Tw.push(tw.v);
-      const pb = (() => { const rh = rhOf(t.v, d.v); const elevs = tw.parts.map(([id]) => sources[id].elevation_m).filter((z) => z != null); const z = elevs.length ? elevs.reduce((a, b) => a + b, 0) / elevs.length : fallbackElevation; const p = pStd(z); return rh == null || p == null ? null : wetBulbF(t.v, rh, p); })();
+      const pb = (() => { const rh = rhOf(t.v, d.v); const elevs = tw.parts.map(([id]) => sources[id].elevation_m).filter((z) => z != null); const z = elevs.length ? elevs.reduce((a, b) => a + b, 0) / elevs.length : pointElev; const p = pStd(z); return rh == null || p == null ? null : wetBulbF(t.v, rh, p); })();
       blended.TwFromBlendPair.push(pb);
       const configured = ids.filter((id) => wT(id, i) > 0), used = tw.parts.map(([id]) => id);
       const wAll = configured.reduce((a, id) => a + wT(id, i), 0), retained = wAll ? tw.w / wAll : null;
@@ -127,7 +133,7 @@
     const hourList = data.ms.slice(0, n).map((t, i) => {
       const src = {};
       for (const id of ids) { const S = sources[id], md = data.models[id]; if (S.Tw[i] == null) continue;
-        src[id] = { name: S.name, tempF: S.T[i], tdF: S.Td[i], rh: S.RH[i], pressureHpa: S.P[i], pressureSource: S.pressureSource, wbF: S.Tw[i], wbPressureBandF: +S.band[i].toFixed(3), elevM: S.elevation_m,
+        src[id] = { name: S.name, tempF: S.T[i], tdF: S.Td[i], rh: S.RH[i], pressureHpa: S.P[i], pressureSource: S.pressureSource, elevationSource: S.elevationSource, wbF: S.Tw[i], wbPressureBandF: +S.band[i].toFixed(3), elevM: S.elevation_m,
           windMph: val(md.h.wind_speed_10m, i), dirDeg: val(md.h.wind_direction_10m, i), gustMph: val(md.h.wind_gusts_10m, i), precipIn: val(md.h.precipitation, i), rainIn: null, snowIn: val(md.h.snowfall, i) }; }
       /* direction the wind blows FROM: Blend's own C.blend.windDirection (vector mean at the hour's wind-speed weights;
          calm and variable have no direction; never a plain average of angles) */
@@ -153,7 +159,8 @@
     return { tz: data.tz, ms: data.ms.slice(0, n), sources, blended, hours: hourList,
       trace: { recipeId: r.id, recipe: { preset: r.preset, label: r.label, id: r.id, weights: { ...r.ws }, rules: r.rules ? clone(r.rules) : null }, referenceMs: now, basis: BASIS, pressure: PRESSURE_METHOD,
         rain: "Model Blend fetches no separate rain field: rainIn is null; precipIn and snowIn are Blend's own values.",
-        hours, segments, mixChanges: changes, heavyShare: HEAVY_SHARE, pressureBandHpa: PRESSURE_BAND_HPA,
+        hours, segments, mixChanges: changes, heavyShare: HEAVY_SHARE, pressureBandHpa: PRESSURE_BAND_HPA, pointElevationM: pointElev,
+        elevationFallback: ids.filter((id) => sources[id].elevationSource && sources[id].elevationSource !== "own"),
         heavyDrops: hours.filter((h) => h.heavyDrop).map((h) => ({ ms: h.ms, dropped: h.heavyDropped, retainedWeight: h.retainedWeight })), lastHour: Object.fromEntries(ids.map((id) => [id, sources[id].lastPairHour])),
         cycles: cycles ? Object.fromEntries(Object.entries(cycles).map(([id, c]) => [id, c && c.lastRunInit || null])) : null, coverageEnds: Object.fromEntries(ids.map((id) => [id, { lastHour: sources[id].lastHour, lastPairHour: sources[id].lastPairHour, hasDewPoint: sources[id].hasDewPoint }])),
         noDewPoint: ids.filter((id) => !sources[id].hasDewPoint) } };
