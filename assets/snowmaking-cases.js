@@ -83,6 +83,13 @@
       return { tempF: 33, rh: 70 };
     }
     return { tempF: nightCold(t, 22, 36), rh: 66 }; }) };
+  /* race: the resort-events demo (#223 8040009356). The rainmorning forecast with a sample morning race on Fri, Dec 25:
+     course prep 6:30 - 8 AM, warmups 8 - 9, race 9 - 11:30, teardown 11:30 - 12:30. Rain 3 - 6 AM at 37 °F, then 31 °F at 7 AM:
+     wet conditions turning to a possible refreeze before the starts. The sample is not saved unless the planner saves it. */
+  CASES.race = { title: "Morning race after overnight rain", hours: CASES.rainmorning.hours,
+    event: { name: "Sample: Christmas morning slalom", date: "2026-12-25", zone: "a", rows: [
+      { name: "Course prep", start: "06:30", end: "08:00", phase: "setup" }, { name: "Warmups", start: "08:00", end: "09:00", phase: "public" },
+      { name: "Race", start: "09:00", end: "11:30", phase: "public", main: true }, { name: "Teardown", start: "11:30", end: "12:30", phase: "teardown" }] } };
   /* windshift: a cold night (7 PM - 8 AM) with light wind turning from W to SE at 11 PM. Zone B's SE drift rule leaves it
      2½ h (out), while Zone A stays ready for the whole window and Zone C (after A) follows A. */
   CASES.windshift = { title: "Wind turns SE at 11 PM", hours: series((t, i) => { if (i >= 72) return later(t, i); const h = localHour(t);

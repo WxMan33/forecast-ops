@@ -146,6 +146,32 @@
 @media (max-width: 640px) { .sm-page { padding: 14px 14px 40px; } .sm-night { border-top-width: 3px; } .sm-night:nth-child(5) { border-left: 0; } .sm-night:nth-child(n+5) { border-top: 3px solid; }
   .sm-night.sm-favorable:nth-child(n+5) { border-top-color: var(--sm-fav); } .sm-night.sm-marginal:nth-child(n+5) { border-top-color: var(--sm-marg); } .sm-night.sm-tooWarm:nth-child(n+5) { border-top-color: var(--sm-warm); }
   .sm-topr { justify-content: flex-start; } .sm-key { grid-template-columns: minmax(0, 1fr); padding-left: 10px; } .sm-title { font-size: 22px; } .sm-big b { font-size: 48px; } }
+/* resort events: a compact strip, then the selected event's parts and what to monitor */
+.sm-evlist { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.sm-evitem { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.sm-evpick { font: inherit; text-align: left; display: grid; gap: 1px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--sm-rule); background: transparent; color: var(--text); cursor: pointer; min-width: 0; max-width: 100%; }
+.sm-evpick b { font-weight: 600; overflow-wrap: anywhere; } .sm-evpick span { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sm-evpick[aria-pressed="true"] { border-color: var(--accent, #38BDF8); background: color-mix(in srgb, var(--accent, #38BDF8) 10%, transparent); }
+.sm-evacts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 0; } a.sm-btn { text-decoration: none; display: inline-block; }
+.sm-evwatch { margin-top: 14px; border-left: 3px solid var(--accent, #38BDF8); padding-left: 14px; }
+.sm-evh { font-size: 18px; font-weight: 600; margin: 0 0 8px; }
+.sm-evparts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); border: 1px solid var(--sm-rule); border-radius: 10px; overflow: hidden; }
+.sm-evpart { display: grid; gap: 3px; padding: 9px 12px; border-left: 1px solid var(--sm-rule); border-top: 3px solid var(--sm-na); min-width: 0; }
+.sm-evpart:first-child { border-left: 0; } .sm-evpart .sm-tagline { justify-self: start; } .sm-evt { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sm-ev-setup { border-top-color: #64748B; } .sm-ev-public { border-top-color: var(--accent, #38BDF8); } .sm-ev-teardown { border-top-color: #A78BFA; }
+.sm-evitems .sm-key dt { font: 600 10.5px var(--sm-font); letter-spacing: .08em; text-transform: uppercase; padding-top: 4px; } .sm-key-mon { border-left-color: var(--monitor-ink); } .sm-key-mon dt { color: var(--monitor-ink); }
+.sm-evitems .sm-key dd { font-size: 15px; }
+.sm-tl td.sm-ev { border-top: 3px solid var(--sm-na); background: color-mix(in srgb, var(--text) 5%, transparent); } .sm-tl td.sm-ev-public { border-top-color: var(--accent, #38BDF8); }
+.sm-tl td.sm-ev-setup { border-top-color: #64748B; } .sm-tl td.sm-ev-teardown { border-top-color: #A78BFA; } .sm-evmark { font-size: 11px; font-weight: 700; }
+.sm-evf { display: flex; flex-wrap: wrap; gap: 10px 14px; } .sm-evf label { display: grid; gap: 3px; font-size: 13px; color: var(--muted); } .sm-evf #smEvName { min-width: min(280px, 100%); }
+.sm-evrows { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; } .sm-evrows th { text-align: left; color: var(--muted); font-weight: 600; padding: 4px 6px 4px 0; }
+.sm-evrows td { padding: 4px 6px 4px 0; } .sm-evrows input[data-r="name"] { width: 100%; min-width: 7em; }
+.sm-evprob { color: var(--monitor-ink); font-size: 13px; margin: 8px 0 0; padding-left: 18px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 640px) {
+  .sm-evrows thead { display: none; } .sm-evrows tr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; padding: 8px 0; border-top: 1px solid var(--sm-rule); }
+  .sm-evrows td { padding: 0; } .sm-evrows td:first-child { grid-column: 1 / -1; } .sm-evrows input[type=time], .sm-evrows select { width: 100%; }
+  .sm-evparts { grid-template-columns: 1fr 1fr; } .sm-evpart:nth-child(3) { border-left: 0; } .sm-evwatch { padding-left: 10px; } }
 @media print {
   body.sm-body { background: #fff; } .sm-page > :not(#smHandoff) { display: none !important; }
   #smHandoff { border: 0; padding: 0; margin: 0; background: #fff; box-shadow: none; } #smHandoff summary, #smPrint, #smHandSaved { display: none !important; }

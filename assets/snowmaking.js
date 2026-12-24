@@ -55,7 +55,7 @@
   function loadCase(id) {
     const c = K.CASES[id]; if (!c) throw new Error("unknown case " + id);
     const fb = C.fromBlend(K.blendInput(id)); // the frozen stand-in for the shared Blend path (BlendPath.wetBulbInputs shape)
-    return { now: K.NOW, hours: fb.blend, fb, models: c.models, meta: {}, elevationFt: null, live: false, caseTitle: c.title };
+    return { now: K.NOW, hours: fb.blend, fb, models: c.models, meta: {}, elevationFt: null, live: false, caseTitle: c.title, event: c.event || null };
   }
 
   /* ---------- render ---------- */
@@ -68,8 +68,10 @@
     const ns = C.nights(cl, profile, { tz, now: data.now, count: 7, models: data.models });
     const cw = data.fb ? C.compareWindows(data.fb, profile, { now: data.now, horizonH: 72 }) : null;
     lastBand = data.live ? pressureBand(u) : null; lastUsable = !!u.usable;
+    selParts = null; const evNow = eventList(), sel = evNow.find((e) => e.id === selId) || null; if (sel) selParts = E.parts(sel, OC);
     const sp = C.surfacePlan(cl, profile, { now: data.now, tz, usable: u.usable }), zp = C.zonePlan(cl, profile, u.usable, zones, { override: overrideFor(), now: data.now, tz });
     renderHead(w, u, cw); renderSurface(sp, u); renderZones(zp); renderModels(cw); renderNights(ns); renderTimeline(cl, u.usable ? { found: true, start: u.usable.run.start, end: u.usable.run.end } : u.first ? { found: true, start: u.first.run.start, end: u.first.run.end } : w); renderProfile(); renderDetails();
+    renderEvents(evNow, sel, cl, u, sp);
     renderHandoff({ u, cw, sp, zp }); // after Details, so the sheet carries the same source line
     document.body.dataset.ready = "1";
   }
@@ -263,6 +265,9 @@
       ["Precip", (c) => cell(c, c.precip === "none" ? "" : c.precip === "snow" ? "snow" : c.precip, c.reasons.includes("rain") ? "sm-flag" : "")],
       ["Source", (c) => cell(c, src(c), "sm-src")],
     ];
+    /* the selected event's parts, one marker per hour; the part's name where it starts */
+    if (selParts) rows.unshift(["Event", (c) => { const starts = selParts.list.find((w) => c.t <= w.startMs && w.startMs < c.t + H), p = starts || E.partAt(selParts, c.t), st = !!starts;
+      return cell(c, p ? (st ? `<span class="sm-evmark" title="${esc(p.label)}">${esc(p.label)}</span>` : "") : "", p ? `sm-ev sm-ev-${p.phase || "none"}` : ""); }]);
     const gaps = []; for (let i = 1; i < span.length; i++) if (span[i].t - span[i - 1].t > H * 1.01) gaps.push(span[i - 1].t);
     $("smTimeline").innerHTML = `<details class="sm-disc"><summary>Hourly detail <span class="sm-sub">next 72 h, ${esc(zone(data.now))}</span></summary>
       ${gaps.length ? `<p class="sm-note sm-gapnote" data-gaps="${gaps.length}">Some hours are missing from the forecast; they count as unavailable and break a run.</p>` : ""}
@@ -273,6 +278,77 @@
       <tbody>${rows.map(([label, f]) => `<tr><th scope="row" class="sm-rh">${label}</th>${span.map(f).join("")}</tr>`).join("")}</tbody></table></div>
       <p class="sm-legend">${Object.keys(STATUS).map((s) => `<span><span class="sm-cell sm-${s}">${SHORT[s]}</span> ${STATUS[s]}</span>`).join("")}</p></details>`;
   }
+  /* ---------- optional resort events (#223 8040009356): Event Manager's record, store and links ---------- */
+  const E = window.SnowmakingEvents, ES = window.EventStore, OC = window.OpsCore, EP = window.EventPlanner, SEL_KEY = "snowmaking_event_sel_v1";
+  let selId = loadJSON(SEL_KEY, null), selParts = null, sample = null, editing = null;
+  const zoneName = (id) => { const z = C.cleanZones(zones).find((x) => x.id === id); return z ? z.name : "Whole resort"; };
+  const siteRec = () => ({ ...site, locName: `${site.name}, ${site.state}` });
+  function eventList() {
+    if (isRegion || !E || !ES) return [];
+    if (caseId && data && data.event && !sample) { const r = E.record({ ...data.event, site: siteRec() }, { C: OC, P: EP }); if (r.record) { sample = { ...r.record, id: "sample" }; if (selId == null) selId = "sample"; } }
+    return [...(sample ? [sample] : []), ...E.forResort(ES.events(), site.id, data.now, OC)];
+  }
+  const shareURL = (rec) => new URL(`event-beta.html?e=${encodeURIComponent(window.BetaStory.eventToParam(rec))}`, location.href).href;
+  const briefURL = (rec) => (rec.id === "sample" ? shareURL(rec) : new URL(`event-beta.html?ev=${encodeURIComponent(rec.id)}`, location.href).href);
+  function renderEvents(list, sel, cl, u, sp) {
+    const el = $("smEvents"); document.body.dataset.event = sel ? sel.id : "";
+    if (!list.length) { el.hidden = true; el.innerHTML = ""; return; } el.hidden = false;
+    const span = (e) => { const p = E.parts(e, OC).all; return `${dayTxt(p.startMs)} · ${tm(p.startMs)} – ${tm(p.endMs)}`; };
+    let watchHtml = "";
+    if (sel) {
+      const w = E.watch(sel, cl, { C: OC, S: C, usable: u.usable, plan: sp, fmt: { time: tm, range: (a, b) => `${dayTxt(a)} ${tm(a)} – ${tm(b)}`, gap: (ms) => (ms < H ? `${Math.round(ms / 60e3)} min` : hrs(Math.round(ms / H * 2) / 2)) } });
+      const items = [...w.items.filter((x) => x.level === "monitor"), ...w.items.filter((x) => x.level !== "monitor")];
+      watchHtml = `<div class="sm-evwatch" data-watch="${esc(sel.id)}">
+        <h3 class="sm-evh">${esc(sel.name)} <span class="sm-sub">${esc(zoneName(sel.source && sel.source.zone))} · ${w.monitor ? `${w.monitor} to monitor` : "nothing flagged"}</span></h3>
+        <ol class="sm-evparts">${w.parts.list.map((p) => `<li class="sm-evpart sm-ev-${p.phase || "none"}" data-part="${esc(p.id)}"><b>${esc(p.label)}</b><span class="sm-tagline">${esc(E.PHASE_LABEL[p.phase] || "Not set")}</span><span class="sm-evt">${esc(tm(p.startMs))} – ${esc(tm(p.endMs))}</span></li>`).join("")}</ol>
+        <dl class="sm-keys sm-evitems">${items.map((x) => `<div class="sm-key${x.level === "monitor" ? " sm-key-mon" : ""}" data-item="${x.key}" data-level="${x.level}"><dt>${x.level === "monitor" ? "Monitor" : "OK"}</dt><dd>${esc(x.title)}<span class="sm-kn">${esc(x.text)}</span></dd></div>`).join("")}</dl>
+        <p class="sm-note">Planning inputs: your event times and the race type's default limits, checked against the same forecast as the resort view. Not a go/no-go decision; no alerts are sent.</p></div>`;
+    }
+    el.innerHTML = `<h2 class="sm-h">Upcoming events <span class="sm-sub">${list.length} at this resort</span></h2>
+      <ul class="sm-evlist">${list.map((e) => `<li class="sm-evitem${sel && sel.id === e.id ? " sm-evsel" : ""}"><button type="button" class="sm-evpick" data-ev="${esc(e.id)}" aria-pressed="${sel && sel.id === e.id}">
+        <b>${esc(e.name)}</b><span>${esc(span(e))}</span></button>${e.id === "sample" ? '<span class="sm-tagline">Sample</span>' : ""}</li>`).join("")}</ul>
+      ${sel ? `<div class="sm-evacts"><a class="sm-btn" id="smEvBrief" href="${esc(briefURL(sel))}">Open briefing</a><button class="sm-btn" type="button" id="smEvShare">Copy share link</button>
+        ${sel.id === "sample" ? '<button class="sm-btn" type="button" id="smEvSave">Save to my events</button>' : '<button class="sm-btn" type="button" id="smEvEdit">Edit</button>'}<button class="sm-btn" type="button" id="smEvClear">Hide event</button>
+        <span class="sm-copymsg" id="smEvMsg" role="status" aria-live="polite"></span></div>${watchHtml}` : ""}`;
+    el.querySelectorAll(".sm-evpick").forEach((b) => b.addEventListener("click", () => { selId = b.dataset.ev === selId ? "" : b.dataset.ev; saveJSON(SEL_KEY, selId); render(); $("smEvents").querySelector(`[data-ev="${CSS.escape(b.dataset.ev)}"]`)?.focus(); }));
+    if (!sel) return;
+    $("smEvClear").addEventListener("click", () => { selId = ""; saveJSON(SEL_KEY, selId); render(); });
+    $("smEvShare").addEventListener("click", async () => { const url = shareURL(sel); let ok = false; try { await navigator.clipboard.writeText(url); ok = true; } catch (e) { /* refused */ }
+      $("smEvMsg").textContent = ok ? "Share link copied" : url; $("smEvShare").dataset.link = url; });
+    if ($("smEvSave")) $("smEvSave").addEventListener("click", () => { const { id, ...rec } = sel; const saved = ES.saveEvent(rec); selId = saved.id; saveJSON(SEL_KEY, selId); render(); $("smEvMsg") && ($("smEvMsg").textContent = "Saved to your events"); });
+    if ($("smEvEdit")) $("smEvEdit").addEventListener("click", () => openForm(sel));
+  }
+  /* Add / edit: name, zone, local date and time blocks with editable Setup / Public / Teardown tags */
+  function openForm(rec) {
+    editing = rec ? { id: rec.id, ...E.rows(rec) } : { name: "", zone: "", date: fmt(data ? data.now + 24 * H : Date.now(), { year: "numeric", month: "2-digit", day: "2-digit" }).replace(/(\d+)\/(\d+)\/(\d+)/, "$3-$1-$2"), rows: E.TEMPLATE.map((r) => ({ ...r })) };
+    drawForm([]); $("smEvForm").hidden = false; $("smEvName").focus();
+  }
+  function drawForm(problems) {
+    const f = editing, el = $("smEvForm"), zs = C.cleanZones(zones);
+    el.innerHTML = `<h2 class="sm-h">${f.id ? "Edit event" : "Add event"} <span class="sm-sub">${esc(site.name)} · times ${esc(zone(data ? data.now : Date.now()))}</span></h2>
+      <div class="sm-evf"><label>Name <input class="input" id="smEvName" maxlength="80" value="${esc(f.name)}"></label>
+        <label>Zone <select class="input" id="smEvZone"><option value="">Whole resort</option>${zs.map((z) => `<option value="${esc(z.id)}"${z.id === f.zone ? " selected" : ""}>${esc(z.name)}</option>`).join("")}</select></label>
+        <label>Date <input class="input" type="date" id="smEvDate" value="${esc(f.date)}"></label></div>
+      <table class="sm-evrows"><thead><tr><th scope="col">Time block</th><th scope="col">Start</th><th scope="col">End</th><th scope="col">Type</th><th scope="col">Main</th><th scope="col"><span class="sr-only">Remove</span></th></tr></thead>
+      <tbody>${f.rows.map((r, i) => `<tr data-i="${i}"><td><input class="input" data-r="name" maxlength="40" value="${esc(r.name)}" aria-label="Block ${i + 1} name"></td>
+        <td><input class="input" type="time" data-r="start" value="${esc(r.start)}" aria-label="${esc(r.name || "Block " + (i + 1))} start"></td><td><input class="input" type="time" data-r="end" value="${esc(r.end)}" aria-label="${esc(r.name || "Block " + (i + 1))} end"></td>
+        <td><select class="input" data-r="phase" aria-label="${esc(r.name || "Block " + (i + 1))} type">${E.PHASES.map((p) => `<option value="${p}"${p === r.phase ? " selected" : ""}>${E.PHASE_LABEL[p]}</option>`).join("")}</select></td>
+        <td><input type="radio" name="smEvMain" data-r="main"${r.main ? " checked" : ""} aria-label="${esc(r.name || "Block " + (i + 1))} is the main part"></td>
+        <td><button type="button" class="sm-btn" data-del="${i}" aria-label="Remove ${esc(r.name || "block " + (i + 1))}">Remove</button></td></tr>`).join("")}</tbody></table>
+      <p class="sm-note">An end at or before its start runs into the next morning. Times are this resort's local time.</p>
+      ${problems.length ? `<ul class="sm-evprob" role="alert">${problems.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}
+      <p class="sm-evacts"><button type="button" class="sm-btn" id="smEvRow">Add block</button><button type="button" class="btn primary" id="smEvOk">Save event</button><button type="button" class="sm-btn" id="smEvCancel">Cancel</button></p>`;
+    const read = () => { f.name = $("smEvName").value; f.zone = $("smEvZone").value; f.date = $("smEvDate").value;
+      el.querySelectorAll("tbody tr").forEach((tr) => { const r = f.rows[+tr.dataset.i]; tr.querySelectorAll("[data-r]").forEach((i) => { r[i.dataset.r] = i.type === "radio" ? i.checked : i.value; }); }); };
+    $("smEvRow").addEventListener("click", () => { read(); f.rows.push({ name: "", start: "", end: "", phase: "public" }); drawForm([]); });
+    el.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", () => { read(); f.rows.splice(+b.dataset.del, 1); drawForm([]); }));
+    $("smEvCancel").addEventListener("click", () => { el.hidden = true; editing = null; $("smAddEv").focus(); });
+    $("smEvOk").addEventListener("click", () => { read();
+      const r = E.record({ ...f, site: siteRec() }, { C: OC, P: EP }); if (!r.record) { drawForm(r.problems); return; }
+      const prev = f.id ? ES.getEvent(f.id) : null, saved = ES.saveEvent(prev ? { ...prev, ...r.record, updated: Date.now() } : r.record);
+      selId = saved.id; saveJSON(SEL_KEY, selId); el.hidden = true; editing = null; render(); $("smEvents").querySelector(".sm-evsel .sm-evpick")?.focus(); });
+  }
+
   function renderProfile() {
     const P = profile, f = (k, label, unit, step = 1, type = "number") => `<label class="sm-field"><span>${label}</span><input class="input" type="${type}"${type === "number" ? ` step="${step}"` : ""} data-k="${k}" value="${P[k]}"> <span class="sm-unit">${unit}</span></label>`;
     $("smProfile").innerHTML = `<details class="sm-prof"><summary>Demo profile <span class="sm-sub">illustrative · start ≤ ${P.startWbF}°F wet bulb, ${hrs(P.setupMin / 60)} setup, clear by ${P.clearBy || "—"}, ${hrs(P.minNetH)} minimum</span></summary>
@@ -338,6 +414,7 @@
     if (isRegion) { ["smHead", "smSurface", "smZones", "smHandoff", "smNights", "smTimeline"].forEach((id) => { $(id).hidden = true; }); document.querySelector(".sm-decide").hidden = true; $("smRegion").hidden = false;
       document.querySelector(".sm-site .sm-sub").textContent = "tonight's best run per grid cell"; }
     $("smSites").innerHTML = [...SITES, REGION].map((x) => `<a class="sm-tab" href="?site=${x.id}${caseId ? "&case=" + encodeURIComponent(caseId) : ""}"${x.id === site.id ? ' aria-current="page"' : ""} data-site="${x.id}">${esc(x.short)}</a>`).join("");
+    if (isRegion) $("smAddEv").hidden = true; else $("smAddEv").addEventListener("click", () => openForm(null));
     /* share: the same view (resort, or the frozen sample) as a link; nothing else is carried */
     $("smCopy").addEventListener("click", async () => { const u = new URL(location.href); u.search = ""; u.searchParams.set("site", site.id); if (caseId) u.searchParams.set("case", caseId);
       let ok = false; try { await navigator.clipboard.writeText(u.href); ok = true; } catch (e) { /* clipboard refused */ }
@@ -347,8 +424,9 @@
     catch (e) {
       if (isRegion) { $("smRegion").innerHTML = `<h2 class="sm-h">Tonight across the region</h2><p class="sm-when">Forecast unavailable</p><p class="sm-limit">${esc(String(e.message || e).replace(/\.+$/, ""))}. Try again later.</p>`;
         document.body.dataset.ready = "error"; return; }
-      $("smHead").innerHTML = `<p class="sm-kicker">Next usable window ${pill("unavailable")}</p><p class="sm-when sm-state">Forecast unavailable</p><p class="sm-limit" data-state="error">${esc(String(e.message || e).replace(/\.+$/, ""))}. Try again later.</p>`;
-      ["smSurface", "smZones", "smModels", "smNights", "smTimeline", "smHandoff", "smDetails"].forEach((id) => { $(id).hidden = true; });
+      $("smHead").innerHTML = `<p class="sm-kicker">Next usable window ${pill("unavailable")}</p><p class="sm-when sm-state">Forecast unavailable</p><p class="sm-limit" data-state="error">The forecast couldn't be loaded. Try again in a few minutes.</p>
+        <details class="sm-crew sm-why"><summary>What failed</summary><p class="sm-note" data-error>${esc(String(e.message || e).replace(/\.+$/, ""))}.</p></details>`;
+      ["smSurface", "smZones", "smModels", "smNights", "smTimeline", "smHandoff", "smDetails"].forEach((id) => { $(id).hidden = true; }); $("smAddEv").hidden = true; $("smEvForm").hidden = true;
       $("smSource").textContent = "No forecast loaded."; renderProfile();
       document.body.dataset.ready = "error";
     }

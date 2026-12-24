@@ -182,6 +182,71 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
       check(v.zones && v.nights && v.zones.t > v.surf.b - 1 && v.nights.t > v.zones.b - 1, `${tag} then zone priorities, then the seven-night board`);
       await ctx.close(); }
   }
+  { // resort events (#223 8040009356): clean view without events; the race demo; save, reopen and open in Event Manager by ?ev= and ?e=
+    const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, timezoneId: 'America/New_York', permissions: ['clipboard-read', 'clipboard-write'] }), page = await ctx.newPage(), errs = [];
+    page.on('pageerror', (e) => errs.push(e.message));
+    await ctx.addInitScript(() => { localStorage.setItem('beta_analytics_optout', '1'); }); // Event Manager's own checks opt out of its analytics beacon too
+    await ctx.route('**/*', (r) => (r.request().url().startsWith('http://127.0.0.1') ? r.continue() : r.abort()));
+    const ready = async (u) => { await page.goto(base + u); await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 20000 }).catch(() => {}); };
+    await ready('?case=sustained');
+    const clean = await page.evaluate(() => ({ strip: !document.getElementById('smEvents').hidden, evRow: [...document.querySelectorAll('.sm-tl th.sm-rh')].some((t) => t.textContent === 'Event'), add: !!document.getElementById('smAddEv') && !document.getElementById('smAddEv').hidden }));
+    check(!clean.strip && !clean.evRow && clean.add, 'events: no events → no strip and no event row; "Add event" offered');
+    await ready('?case=race');
+    const headWith = await page.locator('#smHead').innerText(), surfWith = await page.locator('#smSurface').innerText();
+    const r = await page.evaluate(() => ({ strip: !document.getElementById('smEvents').hidden, picks: document.querySelectorAll('.sm-evpick').length, sel: document.querySelector('.sm-evpick[aria-pressed=true]')?.textContent || '',
+      items: [...document.querySelectorAll('[data-item]')].map((d) => d.dataset.item + ':' + d.dataset.level), refreeze: document.querySelector('[data-item=refreeze] dd')?.textContent || '',
+      parts: [...document.querySelectorAll('.sm-evpart')].map((p) => [...p.children].map((x) => x.textContent.trim()).join(' ')),
+      evRow: [...document.querySelectorAll('.sm-tl tbody tr')].find((tr) => tr.querySelector('th').textContent === 'Event'), brief: document.getElementById('smEvBrief')?.getAttribute('href') || '' }));
+    check(r.strip && r.picks === 1 && /Christmas morning slalom/.test(r.sel), 'events: race demo shows the strip with the sample event selected');
+    check(r.parts.length === 4 && /^Course prep Setup 6:30\s?AM – 8\s?AM$/.test(r.parts[0]) && /^Teardown Teardown/.test(r.parts[3]) && /^Race Public 9\s?AM – 11:30\s?AM$/.test(r.parts[2]), `events: four parts with Setup/Public/Teardown tags (${r.parts.join(' | ')})`);
+    check(['groom:monitor', 'rain:monitor', 'refreeze:monitor'].every((k) => r.items.includes(k)) && r.items.includes('guns:clear') && r.items.includes('wind:clear'), `events: monitor groom, rain and refreeze; guns and wind clear (${r.items.join()})`);
+    check(/31°F at 7\s?AM, before Race at 9\s?AM/.test(r.refreeze), `events: refreeze before the start (${r.refreeze})`);
+    const tl = await page.evaluate(() => { const tr = [...document.querySelectorAll('.sm-tl tbody tr')].find((x) => x.querySelector('th').textContent === 'Event'); if (!tr) return null;
+      const marks = [...tr.querySelectorAll('td')].map((td, i) => [i, td.className, td.textContent]).filter((x) => /sm-ev/.test(x[1])); return { n: marks.length, labels: marks.map((m) => m[2]).filter(Boolean) }; });
+    check(tl && tl.n >= 6 && tl.labels.join() === 'Course prep,Warmups,Race,Teardown', `events: phase markers on the hourly timeline (${JSON.stringify(tl)})`);
+    check(/event-beta\.html\?e=/.test(r.brief), 'events: sample "Open briefing" uses Event Manager\'s share link (not saved)');
+    await page.click('#smEvClear'); await page.waitForTimeout(150);
+    check(await page.locator('#smHead').innerText() === headWith && await page.locator('#smSurface').innerText() === surfWith && await page.locator('.sm-evwatch').count() === 0, 'events: the resort view is identical with the event selected or hidden');
+    await page.click('.sm-evpick'); await page.waitForTimeout(150);
+    await page.click('#smEvSave'); await page.waitForTimeout(150);
+    const saved = await page.evaluate(() => { const l = JSON.parse(localStorage.getItem('beta_events_v2') || '[]'); return { l, sel: document.querySelector('.sm-evpick[aria-pressed=true]')?.dataset.ev, brief: document.getElementById('smEvBrief')?.getAttribute('href') || '' }; });
+    const rec = saved.l[0] || {};
+    check(saved.l.length === 1 && /^ev_/.test(rec.id) && rec.kind === 'race' && rec.source && rec.source.kind === 'snowmaking' && rec.source.resort === 'perfect-north' && saved.sel === rec.id && saved.brief.endsWith('event-beta.html?ev=' + rec.id),
+      `events: "Save to my events" stores one Event Manager record via EventStore and opens it by ?ev= (${rec.id})`);
+    await ready('?case=race');
+    check(await page.evaluate((id) => [...document.querySelectorAll('.sm-evpick')].map((b) => b.dataset.ev).includes(id), rec.id), 'events: the saved event is listed again after reopening the page');
+    if (await page.getAttribute(`.sm-evpick[data-ev="${rec.id}"]`, 'aria-pressed') !== 'true') { await page.click(`.sm-evpick[data-ev="${rec.id}"]`); await page.waitForTimeout(150); }
+    check(await page.getAttribute(`.sm-evpick[data-ev="${rec.id}"]`, 'aria-pressed') === 'true', 'events: the selected event is remembered on reopening');
+    await page.click('#smEvShare'); await page.waitForTimeout(150);
+    const share = await page.evaluate(() => document.getElementById('smEvShare').dataset.link);
+    /* Event Manager opens the same record both ways, with the same parts and types (its forecast requests are refused offline) */
+    const em = async (u) => { await page.goto(u); await page.waitForFunction(() => /\S/.test(document.getElementById('evName')?.textContent || '') && !/Loading/.test(document.getElementById('evName').textContent), null, { timeout: 15000 }).catch(() => {});
+      return page.evaluate(() => ({ name: document.getElementById('evName')?.textContent || '', when: document.getElementById('evWhen')?.textContent || '' })); };
+    const byId = await em(base.replace(/snowmaking\.html.*$/, '') + 'event-beta.html?ev=' + rec.id), byLink = await em(share);
+    check(byId.name === rec.name && byLink.name === rec.name, `events: Event Manager opens the record by ?ev= and by ?e= (${byId.name} / ${byLink.name})`);
+    const emSlots = await page.evaluate(async (param) => { const ev = window.BetaStory.eventFromParam(param, window.OpsCore); return ev && ev.slots.map((x) => [x.name, x.start, x.end, x.phase, x.main === true]); }, decodeURIComponent(new URL(share).searchParams.get('e')));
+    check(JSON.stringify(emSlots) === JSON.stringify(rec.slots.map((x) => [x.name, x.start, x.end, x.phase, x.main === true])), 'events: the share link carries identical slots and phases');
+    /* add: validation, then a saved planner event */
+    await ready('?site=snow-trails&case=sustained'); await page.waitForTimeout(100);
+    await page.click('#smAddEv'); await page.click('#smEvOk');
+    check(/Give the event a name/.test(await page.locator('.sm-evprob').innerText().catch(() => '')), 'events: a nameless event is refused with a reason');
+    await page.fill('#smEvName', 'Sunday GS'); await page.selectOption('[data-i="0"] [data-r=phase]', 'teardown'); await page.click('#smEvOk'); await page.waitForTimeout(150);
+    const added = await page.evaluate(() => JSON.parse(localStorage.getItem('beta_events_v2') || '[]').find((e) => e.name === 'Sunday GS'));
+    check(added && added.source.resort === 'snow-trails' && added.slots[0].phase === 'teardown' && added.slots.length === 4, 'events: "Add event" saves a record for the active resort with the edited type');
+    check(added && added.loc.lat === 40.67253 && await page.locator('#smEvForm').isHidden() && (await page.locator('.sm-evpick[aria-pressed=true]').innerText()).includes('Sunday GS'), 'events: the new event is selected and the form closes');
+    await ready(''); check(await page.locator('#smAddEv').isHidden(), 'events: no "Add event" while the forecast is unavailable');
+    check(await page.locator('#smHead .sm-limit').innerText() === "The forecast couldn't be loaded. Try again in a few minutes." && /request failed|network|Failed/i.test(await page.locator('[data-error]').textContent()) && !(await page.locator('.sm-why').evaluate((d) => d.open)), 'unavailable: plain words, the technical reason under "What failed" (closed)');
+    check(errs.length === 0, `events: no script errors (${errs.join('; ')})`);
+    await ctx.close();
+  }
+  { // events on a phone: strip, watch and form fit with no sideways scroll
+    for (const w of [390, 320]) { const ctx = await browser.newContext({ viewport: { width: w, height: 800 }, timezoneId: 'America/New_York' }), page = await ctx.newPage();
+      await ctx.route('**/*', (r) => (r.request().url().startsWith('http://127.0.0.1') ? r.continue() : r.abort()));
+      await page.goto(base + '?case=race'); await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 20000 }).catch(() => {});
+      const a = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); await page.click('#smAddEv'); await page.waitForTimeout(100);
+      const b = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      check(a <= 1 && b <= 1, `events ${w}: race view and the Add event form fit (${a}px, ${b}px)`); await ctx.close(); }
+  }
   { // share: Copy link carries the resort and the frozen sample, nothing else
     const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, timezoneId: 'America/New_York', permissions: ['clipboard-read', 'clipboard-write'] }), page = await ctx.newPage();
     await ctx.route('**/*', (r) => (r.request().url().startsWith('http://127.0.0.1') ? r.continue() : r.abort()));

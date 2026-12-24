@@ -28,22 +28,24 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="assets/vendor/maplibre-gl-4.7.1.css?v=576b085fdd">
 <link rel="stylesheet" href="assets/ops.css?v=b0965ef914">
-<link rel="stylesheet" href="assets/snowmaking.css?v=51b4e91d17">
+<link rel="stylesheet" href="assets/snowmaking.css?v=761662f109">
 </head>
 <body class="sm-body">
 <main class="sm-page">
   <header class="sm-top">
     <div><h1 class="sm-title">Snowmaking Outlook <span class="sm-proto">Prototype</span></h1>
       <p class="sm-site"><span id="smSite"></span> <span class="sm-sub">public demo location, not affiliated</span></p></div>
-    <div class="sm-topr"><nav class="sm-tabs" id="smSites" aria-label="Demo location"></nav><button class="sm-btn" type="button" id="smCopy">Copy link</button><span class="sm-copymsg" id="smCopyMsg" role="status" aria-live="polite"></span></div>
+    <div class="sm-topr"><nav class="sm-tabs" id="smSites" aria-label="Demo location"></nav><button class="sm-btn" type="button" id="smAddEv">Add event</button><button class="sm-btn" type="button" id="smCopy">Copy link</button><span class="sm-copymsg" id="smCopyMsg" role="status" aria-live="polite"></span></div>
     <!-- mode switch placeholder: "New snow & operations" (western resorts) is not built yet; hidden until it is -->
     <nav class="sm-tabs sm-mode" id="smMode" aria-label="Mode" hidden><a class="sm-tab" aria-current="page" data-mode="snowmaking">Snowmaking</a><a class="sm-tab" data-mode="operations">New snow &amp; operations</a></nav>
   </header>
   <p class="sm-source" id="smSource"></p>
+  <section class="card sm-evform" id="smEvForm" hidden></section>
   <div class="sm-decide">
   <section class="card sm-head" id="smHead" aria-live="polite"><p class="sm-when">Loading forecast…</p></section>
   <section class="card sm-surface" id="smSurface"></section>
   </div>
+  <section class="card sm-events" id="smEvents" hidden></section>
   <section class="card sm-zonecard" id="smZones"></section>
   <section class="card" id="smRegion" hidden></section>
   <section class="card" id="smNights"></section>
@@ -56,11 +58,15 @@
 <script src="assets/ops-core.js?v=3ab2c624b6"></script>
 <script src="assets/ops-data.js?v=e1c5304b67"></script>
 <script src="assets/blend-path.js?v=de05217a04"></script>
+<script src="assets/event-store.js?v=79b48dbac3"></script>
+<script src="assets/event-planner.js?v=53d458707a"></script>
+<script src="assets/beta-story.js?v=278dd77358"></script>
 <script src="assets/snowmaking-core.js?v=b37d3fa947"></script>
-<script src="assets/snowmaking-cases.js?v=8a37d92482"></script>
+<script src="assets/snowmaking-cases.js?v=84c4bc23c4"></script>
 <script src="assets/vendor/maplibre-gl-4.7.1.js?v=be9633c4d8"></script>
 <script src="assets/predictable-basemap.js?v=55500bf537"></script>
 <script src="assets/snowmaking-region.js?v=b37c8f1ae1"></script>
-<script src="assets/snowmaking.js?v=473f73d955"></script>
+<script src="assets/snowmaking-events.js?v=751f91d7dd"></script>
+<script src="assets/snowmaking.js?v=d7ed30a089"></script>
 </body>
 </html>
