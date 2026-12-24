@@ -179,5 +179,15 @@ function wetBulbF(tF, rh, p) { if (![tF, rh, p].every((x) => typeof x === 'numbe
     assert.ok(Math.abs(gS.wbPressureBandF - exact) < 1e-3, 'per-source band = larger wet-bulb change for +/-30 hPa');
     const h = a.hours[i0], wsum = Object.entries(a.trace.hours[i0].weights).reduce((x, [id, w]) => x + w * a.hours[i0].sources[id].wbPressureBandF, 0);
     assert.ok(Math.abs(h.blend.wbPressureBandF - wsum) < 2e-3, 'blended band = weighted mean of source bands'); }
+  /* wind direction: Blend's own vector mean at the hour's wind weights; per-source raw direction; nulls kept */
+  const dirs = { ecmwf_ifs025: 350, gfs_seamless: 10, ncep_nbm_conus: 20, gfs_hrrr: 340, ecmwf_aifs025_single: 0, ncep_rrfs_conus: 5 };
+  for (const [id, d] of Object.entries(dirs)) { data.models[id].h.wind_direction_10m = ms.map((_, i) => (id === 'ncep_nbm_conus' && i === 7 ? null : d)); data.models[id].h.wind_speed_10m = ms.map(() => 10); }
+  const wd = BP.wetBulbInputs(data, base, { wetBulbF, C, now: t0 });
+  const exp = C.blend.windDirection(data, SOURCES.map((m) => m.id).filter((id) => data.models[id]), (id) => C.blend.hourWeight(data, BP.present(base, data), base.rules, id, 'wind_speed_10m', 3), [3]);
+  assert.equal(wd.hours[3].blend.dirDeg, Math.round(exp.deg)); assert.ok(wd.hours[3].blend.dirDeg <= 15 || wd.hours[3].blend.dirDeg >= 345, 'north winds average near north, never near 180');
+  assert.equal(wd.hours[3].sources.ecmwf_ifs025.dirDeg, 350); assert.equal(wd.hours[7].sources.ncep_nbm_conus.dirDeg, null, 'missing direction stays null');
+  for (const id of Object.keys(dirs)) data.models[id].h.wind_speed_10m = ms.map(() => 0);
+  const calm = BP.wetBulbInputs(data, base, { wetBulbF, C, now: t0 }).hours[3].blend;
+  assert.ok(calm.dirDeg === null && calm.dirCalm, 'calm has no direction');
   console.log(`ok - blend path: request parity (${before.length} requests; elevation only on non-RRFS), recipe parity for 5 presets, read-only, blended T/Td parity, weight changes, renormalization and coverage traced`);
 })().catch((e) => { console.error(e); process.exit(1); });

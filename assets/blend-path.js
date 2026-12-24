@@ -122,8 +122,11 @@
       const src = {};
       for (const id of ids) { const S = sources[id], md = data.models[id]; if (S.Tw[i] == null) continue;
         src[id] = { name: S.name, tempF: S.T[i], tdF: S.Td[i], rh: S.RH[i], pressureHpa: S.P[i], pressureSource: S.pressureSource, wbF: S.Tw[i], wbPressureBandF: +S.band[i].toFixed(3), elevM: S.elevation_m,
-          windMph: val(md.h.wind_speed_10m, i), gustMph: val(md.h.wind_gusts_10m, i), precipIn: val(md.h.precipitation, i), rainIn: null, snowIn: val(md.h.snowfall, i) }; }
-      return { t, blend: { tempF: blended.T[i], tdF: blended.Td[i], rh: rhOf(blended.T[i], blended.Td[i]), wbF: blended.Tw[i], wbFromBlendPairF: blended.TwFromBlendPair[i], wbPressureBandF: hours[i].wbPressureBandF,
+          windMph: val(md.h.wind_speed_10m, i), dirDeg: val(md.h.wind_direction_10m, i), gustMph: val(md.h.wind_gusts_10m, i), precipIn: val(md.h.precipitation, i), rainIn: null, snowIn: val(md.h.snowfall, i) }; }
+      /* direction the wind blows FROM: Blend's own C.blend.windDirection (vector mean at the hour's wind-speed weights;
+         calm and variable have no direction; never a plain average of angles) */
+      const dir = C.blend.windDirection(data, ids, (id) => C.blend.hourWeight(data, ws, rules, id, "wind_speed_10m", i), [i]);
+      return { t, blend: { dirDeg: dir.deg == null ? null : Math.round(dir.deg), dirCalm: dir.calm, dirVariable: dir.variable, tempF: blended.T[i], tdF: blended.Td[i], rh: rhOf(blended.T[i], blended.Td[i]), wbF: blended.Tw[i], wbFromBlendPairF: blended.TwFromBlendPair[i], wbPressureBandF: hours[i].wbPressureBandF,
         retainedWeight: hours[i].retainedWeight, eligible: hours[i].eligible, heavyDrop: hours[i].heavyDrop, heavyDropped: hours[i].heavyDropped,
         windMph: other.windMph[i], gustMph: other.gustMph[i], precipIn: other.precipIn[i], rainIn: null, snowIn: other.snowIn[i] }, sources: src };
     });
