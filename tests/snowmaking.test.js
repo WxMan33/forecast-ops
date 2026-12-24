@@ -146,4 +146,12 @@ test("zones: calm hours clear a wind rule; variable direction stays Check (Blend
   A.equal(vr.rows.find((r) => r.zone.id === "b").state, "unknown");
   const dis = zones("windshift", null, {}, (h) => (h.dirDeg === 270 ? { ...h, dirAgree: false } : h)).rows.find((r) => r.zone.id === "b");
   A.equal(dis.state, "unknown"); A.match(dis.reason, /^models disagree on wind direction; check the SE drift rule$/); });
+test("zones: lance zones use the lance wet-bulb limits (a marginal night runs fan guns only); bands and elevation are kept", () => {
+  const marg = (h) => (Number.isFinite(h.wbF) && h.wbF < 27 ? { ...h, wbF: 26, tempF: null } : h);
+  const hs = C.fromBlend(K.blendInput("sustained")).blend.map(marg), cl = C.classify(hs, P), u = C.nextUsable(cl, P, { now: K.NOW, tz: K.TZ });
+  const z = C.zonePlan(cl, P, u.usable, null, { now: K.NOW, tz: K.TZ }), by = Object.fromEntries(z.rows.map((r) => [r.zone.id, r]));
+  A.ok(u.usable); A.equal(by.a.state, "ready"); A.equal(by.c.zone.gun, "lance"); A.equal(by.c.state, "none"); A.equal(by.c.reason, "no usable lance window (start ≤ 25°F)");
+  const cz = C.cleanZones([{ name: "Summit bowl", gun: "lance", band: "summit", elevFt: "9800" }, { gun: "laser", band: "moon", elevFt: "high" }]);
+  A.equal(cz[0].elevFt, 9800); A.equal(cz[0].band, "summit"); A.equal(cz[1].gun, "fan"); A.equal(cz[1].band, ""); A.equal(cz[1].elevFt, null);
+  const pr = C.cleanProfile({ lanceStartWbF: 26, lanceStopWbF: 20 }); A.equal(pr.lanceStopWbF, 26); });
 console.log(`ok - ${n} snowmaking checks`);

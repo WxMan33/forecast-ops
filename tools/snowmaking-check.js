@@ -115,6 +115,8 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
         if (e.zones) { const zs = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.sm-zone')].map((z) => [z.dataset.zone, { st: z.dataset.zstate, why: z.querySelector('.sm-zwhy').textContent }])));
           check(Object.entries(e.zones).every(([k, v]) => zs[k] && zs[k].st === v), `${tag} zone states ${JSON.stringify(Object.fromEntries(Object.entries(zs).map(([k, v]) => [k, v.st])))}`);
           for (const [k, re] of Object.entries(e.zoneWhy || {})) check(re.test(zs[k].why), `${tag} ${k} reason in one line (${zs[k].why})`);
+          { const m = await page.evaluate(() => ({ mode: document.getElementById('smMode').hidden, guns: [...document.querySelectorAll('.sm-zmeta')].map((x) => x.dataset.gun).join() }));
+            check(m.mode && m.guns === 'fan,fan,lance', `${tag} mode switch hidden until built; gun type on each zone (${m.guns})`); }
           if (dev === 'desktop') {
             await page.evaluate(() => { window.print = () => { window.__printed = (window.__printed || 0) + 1; }; });
             await page.click('#smHandoff summary');
@@ -131,6 +133,9 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
             await page.click('#smHandoff summary'); const ch2 = await page.textContent('[data-hand-changes]');
             check(/^Zone order changed: Zone C, Zone A, Zone B \(supervisor\)\.$/.test(ch2.trim()) && !/First handoff/.test(ch2), `handoff: changes compared with the saved handoff (${ch2.trim()})`);
             check((await page.evaluate(() => [...document.querySelectorAll('.sm-zone')].map((z) => z.dataset.zone).join())) === 'c,a,b', 'override kept after reload');
+            await page.click('#smProfile summary'); await page.selectOption('.sm-zrow[data-i="0"] select[data-z="band"]', 'summit'); await page.fill('.sm-zrow[data-i="0"] input[data-z="elevFt"]', '9800');
+            await page.dispatchEvent('.sm-zrow[data-i="0"] input[data-z="elevFt"]', 'change');
+            check(/summit 9,800 ft/.test(await page.textContent('.sm-zone[data-zone="a"] .sm-zmeta')), 'zone editor: band and elevation saved and shown');
           } }
         if (e.skipText) check(e.skipText.test(r.skipText), `${tag} one-line reason (${r.skipText.trim()})`);
         if (e.limit) check(r.limit === e.limit, `${tag} limited by ${e.limit} (${r.limit})`);

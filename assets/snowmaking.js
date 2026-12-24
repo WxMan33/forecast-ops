@@ -68,7 +68,7 @@
     const ns = C.nights(cl, profile, { tz, now: data.now, count: 7, models: data.models });
     const cw = data.fb ? C.compareWindows(data.fb, profile, { now: data.now, horizonH: 72 }) : null;
     lastBand = data.live ? pressureBand(u) : null; lastUsable = !!u.usable;
-    const sp = C.surfacePlan(cl, profile, { now: data.now, tz, usable: u.usable }), zp = C.zonePlan(cl, profile, u.usable, zones, { override: overrideFor() });
+    const sp = C.surfacePlan(cl, profile, { now: data.now, tz, usable: u.usable }), zp = C.zonePlan(cl, profile, u.usable, zones, { override: overrideFor(), now: data.now, tz });
     renderHead(w, u, cw); renderSurface(sp, u); renderZones(zp); renderModels(cw); renderNights(ns); renderTimeline(cl, u.usable ? { found: true, start: u.usable.run.start, end: u.usable.run.end } : u.first ? { found: true, start: u.first.run.start, end: u.first.run.end } : w); renderProfile(); renderDetails();
     renderHandoff({ u, cw, sp, zp }); // after Details, so the sheet carries the same source line
     document.body.dataset.ready = "1";
@@ -140,7 +140,7 @@
   function renderZones(zp) {
     const el = $("smZones"), span = (r) => (r.span ? `${tm(r.span.start)} – ${tm(r.span.end)}` : "");
     const rows = zp.rows.map((r, i) => `<li class="sm-zone" data-zone="${esc(r.zone.id)}" data-zstate="${r.state}"><span class="sm-zrank">${i + 1}</span>
-      <span class="sm-zname"><b>${esc(r.zone.name)}</b>${r.zone.purpose ? ` · ${esc(r.zone.purpose)}` : ""}</span>
+      <span class="sm-zname"><b>${esc(r.zone.name)}</b>${r.zone.purpose ? ` · ${esc(r.zone.purpose)}` : ""}<span class="sm-zmeta" data-gun="${r.zone.gun}"> · ${r.zone.gun}${r.zone.band ? ` · ${r.zone.band}` : ""}${r.zone.elevFt != null ? ` ${r.zone.elevFt.toLocaleString("en-US")} ft` : ""}</span></span>
       <span class="sm-zst sm-z-${r.state}">${ZSTATE[r.state]}</span><span class="sm-zwhy">${esc(span(r) ? `${span(r)} · ${r.reason}` : r.reason)}</span></li>`).join("");
     const ov = zp.override, opts = zp.rows.map((r) => `<option value="${esc(r.zone.id)}">${esc(r.zone.name)}</option>`).join("");
     el.innerHTML = `<h2 class="sm-h">Zones <span class="sm-sub">same forecast point · your zone rules</span></h2><ol class="sm-zones">${rows}</ol>
@@ -149,7 +149,7 @@
         <div class="sm-ovr"><label>Put first <select class="input" id="smOvZone">${opts}</select></label>
         <label>Note <input class="input" id="smOvNote" maxlength="120" placeholder="why"></label>
         <button class="btn" type="button" id="smOvSet">Apply</button>${ov ? '<button class="btn" type="button" id="smOvClear">Clear</button>' : ""}</div>
-        <p class="sm-note">All zones read the same forecast point, so differences come only from the zone rules (wind-from limits, order). Overlap is not capacity: pumps and power are not modelled.</p></details>`;
+        <p class="sm-note">All zones read the same forecast point, so differences come only from the zone rules: gun type (its own wet-bulb limits), wind-from limits and order. Elevation is recorded but not yet applied. Overlap is not capacity: pumps and power are not modelled.</p></details>`;
     const save = (v) => { const all = loadJSON(OVERRIDE_KEY, {}) || {}; if (v) all[overrideKey()] = v; else delete all[overrideKey()]; saveJSON(OVERRIDE_KEY, all); render(); };
     $("smOvSet").addEventListener("click", () => { const id = $("smOvZone").value, rest = zp.rows.map((r) => r.zone.id).filter((x) => x !== id);
       save({ order: [id, ...rest], note: $("smOvNote").value.trim(), at: new Date().toISOString() }); });
@@ -269,11 +269,15 @@
       ${f("maxWindMph", "Wind up to", "mph")}${f("maxGustMph", "Gusts up to", "mph")}
       ${f("setupMin", "Setup (call-out to guns on)", "min", 15)}${f("teardownMin", "Teardown (guns off to clear)", "min", 15)}
       ${f("clearBy", "Slopes clear by", "local", 1, "time")}${f("minNetH", "Shortest run worth a crew", "h", 0.5)}
+      ${f("lanceStartWbF", "Lance guns: start at or below", "°F wet bulb", 0.5)}${f("lanceStopWbF", "Lance guns: stop above", "°F wet bulb", 0.5)}
       ${f("cureMin", "Staging / curing after guns off", "min", 15)}${f("openAt", "Guest opening", "local", 1, "time")}${f("groomMinH", "Shortest groom window", "h", 0.5)}</div>
       <h3 class="sm-h3">Zones <span class="sm-sub">demo, yours to rename</span></h3>
       <div class="sm-zedit">${C.cleanZones(zones).map((z, i) => `<div class="sm-zrow" data-i="${i}"><input class="input" data-z="name" value="${esc(z.name)}" aria-label="Zone name">
         <input class="input" data-z="purpose" value="${esc(z.purpose)}" aria-label="Purpose"><label>Order <input class="input" type="number" min="1" max="99" data-z="priority" value="${z.priority}"></label>
         <label>After <select class="input" data-z="after"><option value="">—</option>${C.cleanZones(zones).filter((x) => x.id !== z.id).map((x) => `<option value="${esc(x.id)}"${x.id === z.after ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
+        <label>Guns <select class="input" data-z="gun">${C.GUNS.map((g) => `<option${g === z.gun ? " selected" : ""}>${g}</option>`).join("")}</select></label>
+        <label>Band <select class="input" data-z="band"><option value="">—</option>${C.BANDS.map((b) => `<option${b === z.band ? " selected" : ""}>${b}</option>`).join("")}</select></label>
+        <label>Elevation <input class="input" type="number" step="10" data-z="elevFt" value="${z.elevFt == null ? "" : z.elevFt}" placeholder="ft"></label>
         <label>No wind from <select class="input" data-z="blockFrom"><option value="">—</option>${C.DIRS.map((d) => `<option${d === z.blockFrom ? " selected" : ""}>${d}</option>`).join("")}</select></label></div>`).join("")}</div>
       <button class="btn" type="button" id="smReset">Reset demo profile and zones</button></details>`;
     $("smProfile").querySelectorAll("[data-z]").forEach((i) => i.addEventListener("change", () => { const list = C.cleanZones(zones), r = list[+i.closest(".sm-zrow").dataset.i];

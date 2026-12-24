@@ -27,7 +27,7 @@
 })();</script><!--/load-guard-->
 <link rel="stylesheet" href="assets/vendor/maplibre-gl-4.7.1.css?v=576b085fdd">
 <link rel="stylesheet" href="assets/ops.css?v=b0965ef914">
-<link rel="stylesheet" href="assets/snowmaking.css?v=60609be012">
+<link rel="stylesheet" href="assets/snowmaking.css?v=1b2e010c46">
 </head>
 <body class="sm-body">
 <main class="sm-page">
@@ -35,6 +35,8 @@
     <div><h1 class="sm-title">Snowmaking Outlook <span class="sm-proto">Prototype</span></h1>
       <p class="sm-site"><span id="smSite"></span> <span class="sm-sub">public demo location, not affiliated</span></p></div>
     <nav class="sm-tabs" id="smSites" aria-label="Demo location"></nav>
+    <!-- mode switch placeholder: "New snow & operations" (western resorts) is not built yet; hidden until it is -->
+    <nav class="sm-tabs sm-mode" id="smMode" aria-label="Mode" hidden><a class="sm-tab" aria-current="page" data-mode="snowmaking">Snowmaking</a><a class="sm-tab" data-mode="operations">New snow &amp; operations</a></nav>
   </header>
   <section class="card sm-head" id="smHead" aria-live="polite"><p class="sm-when">Loading forecast…</p></section>
   <section class="card sm-surface" id="smSurface"></section>
@@ -51,11 +53,11 @@
 <script src="assets/ops-core.js?v=3ab2c624b6"></script>
 <script src="assets/ops-data.js?v=e1c5304b67"></script>
 <script src="assets/blend-path.js?v=de05217a04"></script>
-<script src="assets/snowmaking-core.js?v=45880dea8d"></script>
+<script src="assets/snowmaking-core.js?v=b37d3fa947"></script>
 <script src="assets/snowmaking-cases.js?v=8a37d92482"></script>
 <script src="assets/vendor/maplibre-gl-4.7.1.js?v=be9633c4d8"></script>
 <script src="assets/predictable-basemap.js?v=55500bf537"></script>
 <script src="assets/snowmaking-region.js?v=b37c8f1ae1"></script>
-<script src="assets/snowmaking.js?v=7e7446e8ee"></script>
+<script src="assets/snowmaking.js?v=b8554b52ca"></script>
 </body>
 </html>

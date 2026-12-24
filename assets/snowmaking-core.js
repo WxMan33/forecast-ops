@@ -36,7 +36,9 @@
   /* ILLUSTRATIVE demo values only: every resort sets its own limits for its own equipment and terrain */
   /* setupMin: crew call-out to guns running; teardownMin: guns off to clear; clearBy: local time the slopes must be clear
      (grooming / opening prep), "" for none; minNetH: shortest production run worth calling a crew for */
-  const DEMO_PROFILE = { name: "Demo profile", startWbF: 27, stopWbF: 29, requiredHours: 4, maxWindMph: 20, maxGustMph: 30, setupMin: 90, teardownMin: 30, clearBy: "05:00", minNetH: 3, cureMin: 120, openAt: "09:00", groomMinH: 1 };
+  const DEMO_PROFILE = { name: "Demo profile", startWbF: 27, stopWbF: 29, requiredHours: 4, maxWindMph: 20, maxGustMph: 30, setupMin: 90, teardownMin: 30, clearBy: "05:00", minNetH: 3, cureMin: 120, openAt: "09:00", groomMinH: 1,
+    /* gun types: the main start/stop above are the fan-gun limits; lances get their own (illustrative demo values) */
+    lanceStartWbF: 25, lanceStopWbF: 27 };
   function cleanProfile(p) {
     const n = (v, d, lo, hi) => (Number.isFinite(+v) && v !== "" && v !== null ? Math.min(hi, Math.max(lo, +v)) : d);
     const q = { ...DEMO_PROFILE, ...(p || {}) };
@@ -44,8 +46,10 @@
       requiredHours: Math.round(n(q.requiredHours, 4, 1, 24)), maxWindMph: n(q.maxWindMph, 20, 0, 80), maxGustMph: n(q.maxGustMph, 30, 0, 100),
       setupMin: Math.round(n(q.setupMin, 90, 0, 600)), teardownMin: Math.round(n(q.teardownMin, 30, 0, 600)),
       clearBy: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(q.clearBy || "")) ? q.clearBy : q.clearBy === "" ? "" : DEMO_PROFILE.clearBy, minNetH: n(q.minNetH, 3, 0.5, 24),
-      cureMin: Math.round(n(q.cureMin, 120, 0, 1440)), openAt: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(q.openAt || "")) ? q.openAt : DEMO_PROFILE.openAt, groomMinH: n(q.groomMinH, 1, 0.5, 12) };
+      cureMin: Math.round(n(q.cureMin, 120, 0, 1440)), openAt: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(q.openAt || "")) ? q.openAt : DEMO_PROFILE.openAt, groomMinH: n(q.groomMinH, 1, 0.5, 12),
+      lanceStartWbF: n(q.lanceStartWbF, 25, -10, 32), lanceStopWbF: n(q.lanceStopWbF, 27, -10, 34) };
     if (out.stopWbF < out.startWbF) out.stopWbF = out.startWbF; // stop can't be colder than start
+    if (out.lanceStopWbF < out.lanceStartWbF) out.lanceStopWbF = out.lanceStartWbF;
     return out;
   }
 
@@ -211,26 +215,35 @@
   const DIRS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
   /* demo zones: generic purposes, no real trail names */
   const DEMO_ZONES = [
-    { id: "a", name: "Zone A", purpose: "Beginner area", priority: 1, after: "", blockFrom: "" },
-    { id: "b", name: "Zone B", purpose: "Main connector", priority: 2, after: "", blockFrom: "SE" },
-    { id: "c", name: "Zone C", purpose: "Tubing lane", priority: 3, after: "a", blockFrom: "" }];
+    { id: "a", name: "Zone A", purpose: "Beginner area", priority: 1, after: "", blockFrom: "", gun: "fan", band: "base", elevFt: null },
+    { id: "b", name: "Zone B", purpose: "Main connector", priority: 2, after: "", blockFrom: "SE", gun: "fan", band: "mid", elevFt: null },
+    { id: "c", name: "Zone C", purpose: "Tubing lane", priority: 3, after: "a", blockFrom: "", gun: "lance", band: "base", elevFt: null }];
+  const BANDS = ["base", "mid", "summit"], GUNS = ["fan", "lance"];
   function cleanZones(z) {
     const list = Array.isArray(z) && z.length ? z : DEMO_ZONES;
     return list.slice(0, 8).map((x, i) => ({ id: String(x.id || "z" + i).replace(/[^\w-]/g, "").slice(0, 12) || "z" + i, name: String(x.name || `Zone ${i + 1}`).slice(0, 40),
       purpose: String(x.purpose || "").slice(0, 40), priority: Number.isFinite(+x.priority) ? Math.max(1, Math.min(99, Math.round(+x.priority))) : i + 1,
-      after: String(x.after || ""), blockFrom: DIRS.includes(x.blockFrom) ? x.blockFrom : "" }));
+      after: String(x.after || ""), blockFrom: DIRS.includes(x.blockFrom) ? x.blockFrom : "",
+      gun: GUNS.includes(x.gun) ? x.gun : "fan", band: BANDS.includes(x.band) ? x.band : "",
+      /* elevation is recorded for later use; every zone still reads the one forecast point */
+      elevFt: Number.isFinite(+x.elevFt) && x.elevFt !== "" && x.elevFt !== null ? Math.max(-500, Math.min(15000, Math.round(+x.elevFt))) : null }));
   }
   /* wind FROM a 45° sector centred on a compass point (e.g. NW = 292.5–337.5°) */
   const inSector = (deg, dir) => { const c = DIRS.indexOf(dir) * 45, d = ((deg - c + 540) % 360) - 180; return Math.abs(d) <= 22.5; };
   /* each zone's usable hours inside the next usable window, in priority order (or the supervisor's override), with one short reason.
      No sequencing or capacity: zones can overlap; pumps and power are not modelled. Missing wind direction never clears a zone. */
-  function zonePlan(classified, profile, usable, zones, { override = null } = {}) {
+  function zonePlan(classified, profile, usable, zones, { override = null, now = null, tz = "America/New_York" } = {}) {
     const P = cleanProfile(profile), Z = cleanZones(zones), byT = new Map(classified.map((c) => [c.t, c]));
+    /* lance zones get their own usable window from the lance wet-bulb limits (same hours, same setup/clear-by) */
+    let lance;
+    const lanceUsable = () => { if (lance === undefined) { const PL = { ...P, startWbF: P.lanceStartWbF, stopWbF: P.lanceStopWbF }, cl = classify(classified, PL);
+      lance = nextUsable(cl, PL, { now: now == null ? (classified.length ? classified[0].t : 0) : now, horizonH: 72, tz }); lance.byT = new Map(cl.map((c) => [c.t, c])); } return lance; };
     let order = Z.slice().sort((a, b) => a.priority - b.priority || Z.indexOf(a) - Z.indexOf(b));
     if (override && Array.isArray(override.order)) { const rank = (z) => { const i = override.order.indexOf(z.id); return i < 0 ? 99 + order.indexOf(z) : i; }; order = order.slice().sort((a, b) => rank(a) - rank(b)); }
     const rows = order.map((z) => {
-      if (!usable) return { zone: z, state: "none", reason: "no usable window" };
-      const n = usable.net, hs = []; for (let t = Math.floor(n.start / H) * H; t < n.end; t += H) hs.push(byT.get(t) || { t, missing: true });
+      const L = z.gun === "lance" ? lanceUsable() : null, zu = L ? L.usable : usable, src = L ? L.byT : byT;
+      if (!zu) return { zone: z, state: "none", reason: L ? `no usable lance window (start ≤ ${P.lanceStartWbF}°F)` : "no usable window" };
+      const n = zu.net, hs = []; for (let t = Math.floor(n.start / H) * H; t < n.end; t += H) hs.push(src.get(t) || { t, missing: true });
       /* calm: no wind from any sector. A direction resolves a rule only when the models agree on it (BlendPath dirAgree);
          variable, missing or disputed direction is unknown and never clears a zone with a wind rule. */
       const known = (c) => c.dirCalm === true || (Number.isFinite(c.dirDeg) && c.dirAgree === true);
@@ -240,10 +253,12 @@
       const blocked = z.blockFrom ? hs.filter((c) => !c.missing && known(c) && c.dirCalm !== true && inSector(c.dirDeg, z.blockFrom)).length : 0;
       const h = best ? Math.round(((best.end - best.start) / H) * 2) / 2 : 0;
       let state, reason;
+      const own = L && usable && (n.start !== usable.net.start || n.end !== usable.net.end) ? "lance window; " : "";
       if (unknownDir) { state = "unknown"; reason = `${disputed ? "models disagree on wind direction" : "wind direction not available"}; check the ${z.blockFrom} drift rule`; }
-      else if (!blocked) { state = "ready"; reason = "whole window"; }
+      else if (!blocked) { state = "ready"; reason = own ? "lance window" : "whole window"; }
       else if (h >= P.minNetH) { state = "limited"; reason = `wind from ${z.blockFrom} blocks ${blocked} h`; }
       else { state = "out"; reason = `wind from ${z.blockFrom} leaves ${h} h (needs ${P.minNetH} h)`; }
+      if (own && state !== "ready" && reason.indexOf(own) !== 0) reason = own + reason;
       return { zone: z, state, reason, span: state === "ready" ? { start: n.start, end: n.end } : state === "limited" ? best : null, hours: state === "ready" ? n.hours : state === "limited" ? h : 0 };
     });
     rows.forEach((r) => { const dep = r.zone.after && rows.find((x) => x.zone.id === r.zone.after);
@@ -344,5 +359,5 @@
     });
   }
 
-  return { H, METHOD, wetBulbC, wetBulbF, stullC, fToC, cToF, DEMO_PROFILE, cleanProfile, precipKind, classifyHour, classify, runs, nextWindow, afterCue, nights, localParts, REASON_TEXT, grid, hoursFromAnswer, regionTonight, fromBlend, compareWindows, nextLocal, netWindow, nextUsable, isWet, surfacePlan, DIRS, DEMO_ZONES, cleanZones, inSector, zonePlan };
+  return { H, METHOD, wetBulbC, wetBulbF, stullC, fToC, cToF, DEMO_PROFILE, cleanProfile, precipKind, classifyHour, classify, runs, nextWindow, afterCue, nights, localParts, REASON_TEXT, grid, hoursFromAnswer, regionTonight, fromBlend, compareWindows, nextLocal, netWindow, nextUsable, isWet, surfacePlan, DIRS, BANDS, GUNS, DEMO_ZONES, cleanZones, inSector, zonePlan };
 });

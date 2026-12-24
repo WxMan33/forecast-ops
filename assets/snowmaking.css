@@ -71,6 +71,8 @@
 .sm-mark[aria-pressed="true"] { border-color: var(--accent, #38BDF8); background: color-mix(in srgb, var(--accent, #38BDF8) 18%, transparent); font-weight: 700; }
 .sm-zones { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
 .sm-zone { display: grid; grid-template-columns: 22px 1fr auto; gap: 2px 8px; align-items: baseline; font-size: 14px; }
+.sm-zmeta { color: var(--muted); font-size: 13px; }
+.sm-zrow input[data-z="elevFt"] { width: 6em; }
 .sm-zrank { color: var(--muted); font-variant-numeric: tabular-nums; } .sm-zwhy { grid-column: 2 / 4; color: var(--muted); font-size: 13px; }
 .sm-zst { font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; }
 .sm-z-ready { color: var(--go-ink, #34d399); } .sm-z-limited, .sm-z-unknown, .sm-z-waiting { color: var(--monitor-ink, #fbbf24); } .sm-z-out, .sm-z-none { color: var(--muted); }
