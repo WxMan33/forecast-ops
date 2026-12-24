@@ -11,7 +11,7 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const H = M.H, OPS_KEY = "mountain_ops_v1", OBS_KEY = "mountain_obs_v1";
-  const caseId = K.CASES[q.get("case")] ? q.get("case") : "storm", live = !q.get("case");
+  const caseId = K.CASES[q.get("case")] ? q.get("case") : "storm", live = !q.get("case"), unknownCase = !!q.get("case") && !K.CASES[q.get("case")];
   const load = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
   const save = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } };
   let ops = M.cleanOps(load(OPS_KEY, null)), data = null;
@@ -25,6 +25,7 @@
   const inch = (x) => `${x} in`;
   const ft = (x) => `${Math.round(x).toLocaleString("en-US")} ft`;
   const NA = (what) => `<span class="mt-na" data-na>${esc(what)}</span>`;
+  const chg = (x) => (x == null ? "" : x === 0 ? " (no change in 24 h)" : ` (${x > 0 ? "+" : ""}${x} in in 24 h)`);
   const bandName = (id) => (data.area.bands.find((b) => b.id === id) || {}).name || id;
 
   function obsList() { return [...(data.obs || []), ...M.cleanObs(load(OBS_KEY, []))]; }
@@ -32,17 +33,18 @@
     const A = data.area, now = data.now, rep = M.report(A, now, ops), pat = M.patrol(A, now, ops, data.stations), gr = M.groom(A, now, ops), lf = M.lifts(A, now, ops, data.stations);
     const obs = Object.fromEntries(A.bands.map((b) => [b.id, M.observedFor(obsList(), b.id, rep.cut, now)]));
     const diff = M.differences(A, now, rep, pat), checks = M.crewChecks(gr, lf, rep, obs);
-    $("smSource").textContent = `${live ? "Live data for this view isn't connected yet. Showing a sample: " : "Sample: "}${data.title}. Not a forecast. · Times in Mountain Time (${tzn(now)})`;
+    $("smSource").textContent = `${live ? "Live data for this view isn't connected yet. Showing a sample: " : unknownCase ? "Unknown sample name. Showing: " : "Sample: "}${data.title}. Not a forecast. · Times in Mountain Time (${tzn(now)})`;
     renderHead(rep, diff, checks); renderReport(rep, obs, pat); renderGroom(gr); renderLifts(lf); renderChecks(checks); renderPatrol(pat, rep); renderOps(); renderDetails(rep);
     document.body.dataset.ready = "1";
   }
 
   function renderHead(rep, diff, checks) {
     const c = rep.cut, r = rep.range, order = [...rep.bands].sort((a, b) => b.elevFt - a.elevFt), max = Math.max(1, ...rep.bands.map((b) => b.byCutoff.sum));
+    const inc = rep.bands.filter((b) => !b.byCutoff.complete);
     const lo = r ? Math.round(r.min) : 0, hi = r ? Math.round(r.max) : 0, big = !r ? "—" : lo === hi ? `${hi}` : `${lo}–${hi}`;
     $("mtHead").innerHTML = `<p class="sm-kicker">New snow by the report cutoff</p>
-      <div class="sm-lead"><p class="sm-big"><b data-snow-range>${esc(big)}</b> <span>in</span></p>
-        <div><p class="sm-when" data-cutoff="${c.next}">by ${esc(dtz(c.next))}</p><p class="sm-facts">forecast, from now · report period ${esc(dt(c.prev))} – ${esc(dt(c.next))} (${c.periodH} h${c.dst ? ", time change" : ""})</p></div></div>
+      <div class="sm-lead"><p class="sm-big"><b data-snow-range>${esc(big)}</b> <span>in</span>${inc.length ? ` <span class="mt-inc" data-range-incomplete>incomplete</span>` : ""}</p>
+        <div><p class="sm-when" data-cutoff="${c.next}">by ${esc(dtz(c.next))}</p><p class="sm-facts">forecast, from now · report period ${esc(dt(c.prev))} – ${esc(dt(c.next))} (${c.periodH} h${c.dst ? ", time change" : ""})</p>${inc.length ? `<p class="sm-facts" data-range-why>${esc(inc.map((b) => `${b.name} ${b.byCutoff.missing} h missing`).join(", "))}, so those totals are low</p>` : ""}</div></div>
       <ul class="mt-bands">${order.map((b) => `<li data-band="${b.id}"><span class="mt-bn">${esc(b.name)} <span class="sm-sub">${esc(ft(b.elevFt))}</span></span>
         <span class="mt-bar"><i style="width:${Math.round(b.byCutoff.sum / max * 100)}%"></i></span><b>${esc(inch(b.byCutoff.sum))}</b>${b.byCutoff.complete ? "" : ` <span class="mt-inc" data-incomplete>${b.byCutoff.missing} h missing</span>`}</li>`).join("")}</ul>
       <dl class="sm-keys">
@@ -60,11 +62,11 @@
         <td data-roll>${esc(inch(b.roll24.sum))}</td>
         <td data-storm>${b.storm ? `${esc(inch(b.storm.snow))}<span class="sm-kn">${esc(dt(b.storm.start))} – ${esc(dt(b.storm.end))}</span>` : "—"}</td>
         <td data-rate>${b.peak ? `${b.peak.rate} in/h<span class="sm-kn">${esc(dt(b.peak.t))}</span>` : "—"}</td>
-        <td data-liq>${esc(inch(b.liquid.sum))}${b.ratio ? `<span class="sm-kn" data-ratio>${b.ratio.value}:1 from ${esc(b.ratio.prov)}</span>` : ""}</td></tr>`; }).join("");
+        <td data-liq>${esc(inch(b.liquid.sum))}${b.ratio ? `<span class="sm-kn" data-ratio>${b.ratio.value != null ? `${b.ratio.value}:1 from ${esc(b.ratio.prov)}` : "snow-to-liquid not available"}</span>` : ""}</td></tr>`; }).join("");
     $("mtReport").innerHTML = `<h2 class="sm-h">Morning snow report <span class="sm-sub">cutoff ${esc(dtz(rep.cut.next))}</span></h2>
       <div class="sm-scroll"><table class="sm-mtable mt-rep"><thead><tr><th></th><th>Observed (stake or crew)</th><th>Forecast by cutoff</th><th>Next 24 h</th><th>Storm</th><th>Peak rate</th><th>Liquid by cutoff</th></tr></thead><tbody>${rows}</tbody></table></div>
       <p class="sm-note">Observed new snow comes only from a timestamped stake or crew entry. Forecast amounts are model snowfall, not measured snow.</p>
-      ${st ? `<p class="sm-note" data-station="${dep.state}"><b>${esc(st.name)}</b> (${esc(ft(st.elevFt))}): ${dep.state === "missing" ? NA("no reading") : `depth ${esc(inch(dep.last))}${dep.change24 != null ? ` (${dep.change24 >= 0 ? "+" : ""}${dep.change24} in in 24 h)` : ""}, SWE ${swe.state === "missing" ? "—" : esc(inch(swe.last))}, as of ${esc(dtz(dep.t))}${dep.state === "stale" ? ` <span class="mt-inc" data-stale>${dep.agoH} h old</span>` : ""}. A station trend, not a new-snow or storm SWE total.`}</p>` : ""}
+      ${st ? `<p class="sm-note" data-station="${dep.state}"><b>${esc(st.name)}</b> (${esc(ft(st.elevFt))}): ${dep.state === "missing" ? NA("no reading") : `depth ${esc(inch(dep.last))}${chg(dep.change24)}, SWE ${swe.state === "missing" ? "—" : esc(inch(swe.last))}, as of ${esc(dtz(dep.t))}${dep.state === "stale" ? ` <span class="mt-inc" data-stale>${dep.agoH} h old</span>` : ""}. A station trend, not a new-snow or storm SWE total.`}</p>` : ""}
       <p class="sm-note" data-unsupported>Snow density ${NA("not available")} · Powder totals ${NA("not available")}</p>
       <details class="sm-crew" id="mtObsForm"><summary>Add a stake or crew reading</summary>${obsForm()}</details>
       <p class="sm-note">Publishing the daily snow report stays manual.</p>`;
@@ -132,7 +134,7 @@
         <li data-ros>Rain on snow: ${pat.ros.map((r) => `${esc(r.name)} ${r.state === "none" ? "no rain or mixed forecast" : r.state === "potential" ? `potential ${esc(dt(r.first))} – ${esc(dt(r.last))}` : r.state === "noCover" ? "rain or mixed, no snow cover reported" : `rain or mixed ${esc(dt(r.first))} – ${esc(dt(r.last))}, snow cover not available`}`).join(" · ")}</li></ul>
       <h3 class="sm-h3">Observed</h3>
       <ul class="mt-lines">${st.length ? st.map((s) => { const fld = s.kind === "snotel" ? "depthIn" : "gustMph", tr = M.stationTrend(s, fld, data.now, s.kind === "snotel" ? 6 : 2);
-        return `<li data-pobs="${s.id}" data-state="${tr.state}">${esc(s.name)} (${esc(ft(s.elevFt))}): ${tr.state === "missing" ? NA("no reading") : s.kind === "snotel" ? `depth ${esc(inch(tr.last))}${tr.change24 != null ? `, ${tr.change24 >= 0 ? "+" : ""}${tr.change24} in in 24 h` : ""}` : `gust ${tr.last} mph`}${tr.state !== "missing" ? ` at ${esc(dtz(tr.t))}` : ""}${tr.state === "stale" ? ` <span class="mt-inc" data-stale>${tr.agoH} h old</span>` : ""}</li>`; }).join("") : `<li>${NA("No station readings")}</li>`}</ul>
+        return `<li data-pobs="${s.id}" data-state="${tr.state}">${esc(s.name)} (${esc(ft(s.elevFt))}): ${tr.state === "missing" ? NA("no reading") : s.kind === "snotel" ? `depth ${esc(inch(tr.last))}${chg(tr.change24)}` : `gust ${tr.last} mph`}${tr.state !== "missing" ? ` at ${esc(dtz(tr.t))}` : ""}${tr.state === "stale" ? ` <span class="mt-inc" data-stale>${tr.agoH} h old</span>` : ""}</li>`; }).join("") : `<li>${NA("No station readings")}</li>`}</ul>
       <p class="mt-bull" data-bulletin>${b ? `<a href="${esc(b.url)}" rel="noopener" target="_blank">${esc(b.center)}: ${esc(b.area)}, regional backcountry forecast</a>${b.issued ? ` · issued ${esc(dtz(b.issued))}, expires ${esc(dtz(b.expires))}` : " · issue and expiry not loaded"}${b.sample ? " (sample times)" : ""}` : ""}</p>
       <p class="sm-note">Wind is a weather input only: no slope or aspect loading, stability or danger rating here. Inbounds decisions stay with resort patrol and its own observations.</p>`;
   }
@@ -159,7 +161,8 @@
       <p><b>Points.</b> ${A.bands.map((b) => `${esc(b.name)} ${esc(ft(b.elevFt))} (model ${b.modelElevFt != null ? esc(ft(b.modelElevFt)) : "—"}${b.gridId ? `, grid ${esc(b.gridId)}` : ""})`).join(" · ")}. Approximate public points${A.bands.some((b) => b.verified === false) ? ", not yet verified" : ""}; no resort affiliation. A 3 km grid smooths mountain terrain, so target and model elevation differ.</p>
       <p><b>Sources by field.</b> ${Object.entries(prov).map(([k, v]) => `${esc(k)}: ${esc(v.source)}`).join(" · ")}.</p>
       <p><b>Hours.</b> Each hour runs from its start time; amounts are for that hour. Report cutoff and work windows are wall-clock Mountain Time, so a report period is 23 or 25 h across a time change.</p>
-      <p><b>Not available.</b> Snow density, summit visibility and powder totals are not supplied by any source here. Snow-to-liquid is the model's own snowfall over its liquid, not observed density.</p>
+      <p><b>Crew checks.</b> Listed when tonight's grooming window has no full clean stretch under your limits; 0.5 in+ of new snow, air crossing freezing (or a thaw before the window), rain or mixed, or visibility under ½ mi during the window; a lift's forecast gusts reaching its operator check level, or freezing precipitation; a lift anemometer that is stale or silent; forecast hours missing before the cutoff; or 1 in+ forecast with no stake or crew reading entered.</p>
+      <p><b>Not available.</b> Snow density, summit visibility and powder totals are not supplied by any source here. Snow-to-liquid is shown only from a model-native snow field (not a fixed conversion such as Open-Meteo's snowfall) and is not observed density.</p>
       <p><b>Limits.</b> Weather inputs only. No avalanche danger rating, safe or not-safe call, terrain routing, mitigation task, closure or reopening decision, and no lift is ever shown as operating, safe or cleared.</p></details>`;
   }
 

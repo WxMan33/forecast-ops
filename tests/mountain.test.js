@@ -11,6 +11,7 @@ test("cutoff: next 5 AM in Mountain Time, report period 24 h", () => {
 test("cutoff: spring change gives a 23 h period, fall change 25 h; midnight cutoff works", () => {
   const s = M.cutoffs(Date.UTC(2027, 2, 13, 20), "05:00", TZ); A.equal(iso(s.next), "2027-03-14T11:00"); A.equal(s.periodH, 23); A.ok(s.dst);
   const f = M.cutoffs(Date.UTC(2026, 10, 1, 3), "05:00", TZ); A.equal(iso(f.next), "2026-11-01T12:00"); A.equal(f.periodH, 25);
+  A.equal(M.cutoffs(Date.UTC(2027, 2, 13, 20), "02:30", TZ).periodH, 23.5, "a cutoff in the spring gap gives a 23.5 h period");
   const m = M.cutoffs(Date.UTC(2026, 11, 26, 21), "00:00", TZ); A.equal(iso(m.next), "2026-12-27T07:00"); A.equal(m.periodH, 24); });
 test("zoned: a skipped spring time moves to the end of the gap; a repeated fall time takes its first occurrence", () => {
   const g = M.zoned(2027, 3, 14, 2, 30, TZ); A.ok(g.gap); A.equal(iso(g.t), "2027-03-14T09:00");
@@ -23,7 +24,9 @@ test("storm sample: amounts by band, shared grid, ratio from model snowfall, sto
   const d = K.load("storm"), r = M.report(d.area, d.now);
   const by = Object.fromEntries(r.bands.map((b) => [b.id, b]));
   A.equal(by.summit.byCutoff.sum, 16.6); A.equal(by.base.byCutoff.sum, 11.4); A.deepEqual(r.range, { min: 11.4, max: 16.6 }); A.deepEqual(r.shared, [["base", "mid"]]);
-  A.equal(by.summit.ratio.value, 15); A.match(by.summit.ratio.prov, /model snowfall/); A.equal(by.summit.peak.rate, 1.9);
+  A.equal(by.summit.ratio.value, 15); A.match(by.summit.ratio.prov, /model-native snowfall/);
+  const fixed = { ...d.area, bands: d.area.bands.map((b) => ({ ...b, prov: { snowIn: { source: "Open-Meteo snowfall (fixed 7:1)" } } })) };
+  A.equal(M.report(fixed, d.now).bands[2].ratio.value, null, "no ratio from a fixed snowfall conversion"); A.equal(by.summit.peak.rate, 1.9);
   A.equal(iso(by.summit.storm.start), "2026-12-26T22:00"); A.equal(by.summit.storm.snow, 17.9);
   const q = M.report(K.load("quiet").area, K.load("quiet").now); A.ok(q.bands.every((b) => b.ratio === null && b.storm === null && b.peak === null)); });
 test("missing sample: model gaps are counted and shown as incomplete", () => {
@@ -38,6 +41,9 @@ test("observed: only timestamped entries with an author count; new snow, depth a
 test("station trend: change over 24 h, stale after its limit, missing when absent", () => {
   const d = K.load("storm"), sn = d.stations.find((s) => s.kind === "snotel"), t = M.stationTrend(sn, "depthIn", d.now);
   A.equal(t.state, "ok"); A.equal(t.last, 48); A.equal(t.change24, 0);
+  const sparse = { obs: [{ t: 0, field: "depthIn", value: 30 }, { t: 72 * H, field: "depthIn", value: 48 }] };
+  A.equal(M.stationTrend(sparse, "depthIn", 72 * H).change24, null, "readings 72 h apart give no 24 h change");
+  A.equal(M.stationTrend({ obs: [{ t: 0, field: "depthIn", value: 30 }, { t: 24.5 * H, field: "depthIn", value: 33 }] }, "depthIn", 25 * H).change24, 3);
   const m = K.load("missing"); A.equal(M.stationTrend(m.stations.find((s) => s.kind === "snotel"), "depthIn", m.now).state, "stale");
   A.equal(M.stationTrend(m.stations.find((s) => s.kind === "anemometer"), "gustMph", m.now).state, "missing"); });
 test("grooming: tonight's window in Mountain Time, the clean stretch, why it shortened, and the alternate night", () => {
@@ -68,8 +74,10 @@ test("differences and crew checks name the band and the reason", () => {
   const d = K.load("storm"), rep = M.report(d.area, d.now), pat = M.patrol(d.area, d.now, null, d.stations), dif = M.differences(d.area, d.now, rep, pat);
   A.deepEqual(dif.map((x) => x.key), ["snow", "phase", "wind", "level"]);
   const gr = M.groom(d.area, d.now), lf = M.lifts(d.area, d.now, null, d.stations), obs = { summit: M.observedFor(d.obs, "summit", rep.cut, d.now) };
-  const ch = M.crewChecks(gr, lf, rep, obs); A.ok(ch.some((c) => /Summit: no clean stretch/.test(c.text))); A.ok(ch.some((c) => /Lower: no stake or crew reading/.test(c.text)));
-  A.ok(!ch.some((c) => /Summit: no stake/.test(c.text)), "the summit has a stake entry"); });
+  const ch = M.crewChecks(gr, lf, rep, obs); A.ok(ch.some((c) => /Summit: no clean stretch/.test(c.text)));
+  A.ok(!ch.some((c) => /Summit: no stake/.test(c.text)), "the summit has a stake entry");
+  A.ok(ch.some((c) => /^Lower and Mid: no stake or crew reading entered yet$/.test(c.text)), "the shared-grid bands' identical checks read once");
+  A.ok(!ch.some((c) => /^Lower: /.test(c.text)) && ch.some((c) => /^Lower and Mid: clean stretch 3 of 8 h/.test(c.text))); });
 test("settings: clamped, times validated, lift levels optional", () => {
   const o = M.cleanOps({ cutoff: "25:00", workStart: "9:30", settleH: 99, groomGustMph: "", lifts: [{ name: "X", from: "base", to: "moon", checkGustMph: "500" }] });
   A.equal(o.cutoff, "05:00"); A.equal(o.workStart, "09:30"); A.equal(o.settleH, 12); A.equal(o.groomGustMph, 40); A.equal(o.lifts[0].to, "mid"); A.equal(o.lifts[0].checkGustMph, 120);

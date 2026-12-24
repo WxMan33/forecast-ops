@@ -53,6 +53,8 @@ const EXPECT = {
     check(/Snow density not available · Powder totals not available/.test(r.na) && /Visibility not available/.test(r.vis), `${tag} unsupported fields stay visibly unavailable`);
     check(!/\b(safe|unsafe|danger|operating|cleared|closed?|closure|reopen|route|mitigat)/i.test(r.liftChecks + r.patrol + r.lead), `${tag} no safety, rating, closure or lift-state wording outside the limits notes`);
     check(r.modes === 'snowmaking:,operations:page' && r.snowHidden, `${tag} the "New snow & operations" mode is current; the Snowmaking view is hidden`);
+    { const ri = await page.evaluate(() => ({ inc: !!document.querySelector('[data-range-incomplete]'), why: (document.querySelector('[data-range-why]') || {}).textContent || '' }));
+      check(id === 'missing' ? ri.inc && /^Lower 2 h missing, Mid 2 h missing, so those totals are low$/.test(ri.why) : !ri.inc, `${tag} the lead says when its range is incomplete (${ri.why || 'complete'})`); }
     if (id === 'missing') check(r.stale >= 1 && r.inc >= 3 && r.anemo === 'missing', `${tag} stale SNOTEL, incomplete intervals and a summit anemometer with no reading are shown (stale ${r.stale}, incomplete ${r.inc}, anemometer ${r.anemo})`);
     else check(r.inc === 0, `${tag} no incomplete intervals`);
     check(r.scroll <= 0, `${tag} no sideways scroll (${r.scroll}px)`);
@@ -79,7 +81,7 @@ const EXPECT = {
     await page.fill('[data-o="t"]', '2026-12-26T13:30'); await page.fill('[data-o="by"]', 'Test crew'); await page.click('#mtObsAdd');
     const o = await page.textContent('tr[data-band="base"] [data-obs]');
     check(/^3 in new.*stake, Sat 1:30 PM MST, Test crew$/.test(o.trim()), `${tag} the reading shows as observed, with time and author (${o.trim()})`);
-    check(!/Lower: no stake/.test(await page.textContent('#mtChecks')), `${tag} the crew check for a missing Lower reading clears`);
+    { const ct = await page.textContent('#mtChecks'); check(/Mid: no stake or crew reading/.test(ct) && !/Lower( and Mid)?: no stake/.test(ct), `${tag} the crew check for a missing Lower reading clears; Mid's stays`); }
     await ctx.close();
   }
   { /* the Snowmaking view keeps working and links to the new mode */
@@ -87,6 +89,8 @@ const EXPECT = {
     await ctx.route('**/*', (r) => (r.request().url().startsWith('http://127.0.0.1') ? r.continue() : r.abort()));
     await page.goto(`${base}?site=snow-trails&case=sustained`); await page.waitForFunction(() => document.body.dataset.ready);
     const m = await page.evaluate(() => ({ hidden: document.getElementById('mtPage').hidden, href: document.querySelector('#smMode [data-mode="operations"]').getAttribute('href'), cur: document.querySelector('#smMode [aria-current]').dataset.mode, head: !!document.querySelector('[data-net-hours]') }));
+    await page.goto(`${base}?mode=operations&case=nope`); await page.waitForFunction(() => document.body.dataset.ready);
+    check(/^Unknown sample name\. Showing: Storm sample\./.test(await page.textContent('#smSource')), 'operations: an unknown sample name says so and shows the storm sample');
     check(m.hidden && m.href === '?mode=operations' && m.cur === 'snowmaking' && m.head, 'snowmaking: the Snowmaking view is unchanged and links to "New snow & operations"');
     await ctx.close();
   }

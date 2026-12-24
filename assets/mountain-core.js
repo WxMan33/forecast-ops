@@ -38,7 +38,7 @@
     const day = (dd) => { const u = new Date(Date.UTC(p.y, p.m - 1, p.d + dd)); return zoned(u.getUTCFullYear(), u.getUTCMonth() + 1, u.getUTCDate(), c.h, c.mi, tz); };
     let next = day(0); if (next.t <= now) next = day(1);
     const nd = localParts(next.t, tz), prev = (() => { const u = new Date(Date.UTC(nd.y, nd.m - 1, nd.d - 1)); return zoned(u.getUTCFullYear(), u.getUTCMonth() + 1, u.getUTCDate(), c.h, c.mi, tz); })();
-    const periodH = Math.round((next.t - prev.t) / H);
+    const periodH = Math.round((next.t - prev.t) / H * 10) / 10; // 23.5 h when a cutoff falls in the spring gap
     return { next: next.t, prev: prev.t, periodH, gap: next.gap, dst: periodH !== 24 };
   }
 
@@ -85,8 +85,10 @@
     const roll24 = sumOver(hs, now, now + 24 * H, "snowIn"), liquid = sumOver(hs, now, cut.next, "precipIn");
     const ahead = hs.filter((h) => h.t >= now && h.t < now + 72 * H && fin(h.snowIn)), peak = ahead.reduce((a, h) => (!a || h.snowIn > a.snowIn ? h : a), null);
     const st = storm(hs, now);
-    /* snow-to-liquid: the model's own snowfall over its liquid, never a fixed ratio; shown only with 0.10 in+ of liquid */
-    const ratio = liquid.sum >= 0.1 && byCutoff.sum > 0 ? { value: Math.round(byCutoff.sum / liquid.sum), prov: (band.prov && band.prov.snowIn && band.prov.snowIn.source) || "model snowfall" } : null;
+    /* snow-to-liquid: only from a model-native snow field (prov.snowIn.native), never from a fixed conversion such as
+       Open-Meteo's snowfall; shown only with 0.10 in+ of liquid */
+    const sp = (band.prov && band.prov.snowIn) || {}, enough = liquid.sum >= 0.1 && byCutoff.sum > 0;
+    const ratio = !enough ? null : sp.native === true ? { value: Math.round(byCutoff.sum / liquid.sum), prov: sp.source || "model-native snowfall" } : { value: null, prov: sp.source || "model snowfall" };
     return { id: band.id, name: band.name, elevFt: band.elevFt, modelElevFt: band.modelElevFt ?? null, gridId: band.gridId || null,
       byCutoff, period, roll24, liquid, peak: peak && peak.snowIn > 0 ? { rate: r1(peak.snowIn), t: peak.t } : null, storm: st, ratio };
   }
@@ -118,7 +120,9 @@
   function stationTrend(st, field, now, staleH = 6) {
     const xs = ((st && st.obs) || []).filter((o) => o.field === field && fin(o.value) && o.t <= now).sort((a, b) => a.t - b.t);
     if (!xs.length) return { state: "missing" };
-    const last = xs[xs.length - 1], ago = (now - last.t) / H, base = xs.filter((o) => o.t <= last.t - 24 * H + H / 2).pop();
+    /* the 24 h change needs a reading 23-25 h before the latest one; otherwise there is no 24 h change */
+    const last = xs[xs.length - 1], ago = (now - last.t) / H;
+    const base = xs.filter((o) => Math.abs(last.t - o.t - 24 * H) <= H).sort((a, b) => Math.abs(last.t - a.t - 24 * H) - Math.abs(last.t - b.t - 24 * H))[0];
     return { state: ago > staleH ? "stale" : "ok", last: last.value, t: last.t, agoH: Math.round(ago), change24: base ? r1(last.value - base.value) : null };
   }
 
@@ -241,7 +245,11 @@
       if (l.anemometer && l.anemometer.state !== "ok") out.push({ key: "anemo-" + l.id, area: "Lifts", text: `${l.name}: ${l.anemometer.name} ${l.anemometer.state === "stale" ? "reading is stale" : "has no reading"}` }); });
     rep.bands.forEach((b) => { if (!b.byCutoff.complete) out.push({ key: "data-" + b.id, area: "Snow report", text: `${b.name}: ${b.byCutoff.missing} forecast hour${b.byCutoff.missing === 1 ? "" : "s"} missing before the cutoff` });
       if (!obs[b.id] && b.byCutoff.sum >= 1) out.push({ key: "stake-" + b.id, area: "Snow report", text: `${b.name}: no stake or crew reading entered yet` }); });
-    return out;
+    /* the same check at several bands (e.g. bands that share one grid point) reads once: "Lower and Mid: ..." */
+    const merged = [];
+    for (const c of out) { const m = /^([^:]+): (.*)$/.exec(c.text), body = m ? m[2] : c.text, prev = m && merged.find((x) => x.area === c.area && x.body === body && x.t === c.t);
+      if (prev) { prev.names.push(m[1]); prev.text = `${prev.names.join(" and ")}: ${body}`; prev.key += "+" + c.key; } else merged.push({ ...c, body, names: m ? [m[1]] : [] }); }
+    return merged.map(({ body, names, ...c }) => c);
   }
 
   return { H, DEMO_OPS, cleanOps, localParts, offsetMin, zoned, cutoffs, sumOver, storm, reportBand, report, sharedGrid, cleanObs, observedFor, stationTrend,

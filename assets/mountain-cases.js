@@ -15,7 +15,7 @@
   const r2 = (x) => Math.round(x * 100) / 100, r1 = (x) => Math.round(x * 10) / 10;
   /* wet bulb from temperature and dew point (a small, documented stand-in for the sample only; live hours carry BlendPath's) */
   const wb = (t, td) => r1(t - (t - td) / 3);
-  const PROV = { snowIn: { source: "model snowfall (sample)" }, precipIn: { source: "model precipitation, hour-starting (sample)" }, windMph: { source: "model 10 m wind at the grid point (sample)" },
+  const PROV = { snowIn: { source: "model-native snowfall (sample)", native: true }, precipIn: { source: "model precipitation, hour-starting (sample)" }, windMph: { source: "model 10 m wind at the grid point (sample)" },
     snowLevelFt: { source: "NWS snow level (sample)" } };
   function build(now, fn, { from = -24, to = 96 } = {}) {
     const lower = [], summit = [];
