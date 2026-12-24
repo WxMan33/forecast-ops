@@ -34,13 +34,14 @@ const EXPECT = { // headline = next USABLE window (demo profile: 90 min setup, 5
 function blendAnswer(u) {
   const sp = new URL(u).searchParams, model = sp.get('models'), names = (sp.get('hourly') || '').split(','), c = K.CASES.sustained;
   const now = Math.floor(Date.now() / 3600e3) * 3600e3, shift = now - K.NOW;
-  const src = model === 'gfs_seamless' ? c.hours : model === 'gfs_hrrr' ? c.hours.slice(0, 48) : model === 'ecmwf_ifs025' ? c.models.ecmwf_ifs025 : null;
+  const src = model === 'gfs_seamless' || model === 'ncep_rrfs_conus' ? c.hours : model === 'gfs_hrrr' ? c.hours.slice(0, 48) : model === 'ecmwf_ifs025' ? c.models.ecmwf_ifs025 : null;
   const list = src || c.hours.slice(0, 24), es = (t) => 6.112 * Math.exp(17.62 * t / (t + 243.12));
   const td = (h) => { if (!Number.isFinite(h.tempF) || !Number.isFinite(h.rh)) return null; const t = (h.tempF - 32) * 5 / 9, g = Math.log(Math.max(h.rh, 1) / 100 * es(t) / 6.112); return (243.12 * g / (17.62 - g)) * 9 / 5 + 32; };
   const map = { temperature_2m: (h) => h.tempF, dew_point_2m: td, precipitation: (h) => h.precipIn ?? 0, snowfall: (h) => h.snowIn ?? 0, wind_speed_10m: (h) => h.windMph, wind_gusts_10m: (h) => h.gustMph,
     wind_direction_10m: (h) => h.dirDeg ?? 200, apparent_temperature: (h) => h.tempF, precipitation_probability: () => 10, cloud_cover: () => 50, weather_code: (h) => h.code ?? 0 };
   const hourly = { time: list.map((h) => new Date(h.t + shift).toISOString().slice(0, 16)) };
   for (const n of names) if (n) hourly[n] = list.map((h) => (src && map[n] ? map[n](h) : null));
+  if (model === 'ncep_rrfs_conus') delete hourly.dew_point_2m; // RRFS sends no dew point: weighted, never paired
   if (model === 'gfs_seamless') hourly.dew_point_2m[30] = null; // one hour without dew point in live data
   if (model === 'gfs_hrrr') for (let i = 36; i < 48; i++) hourly.dew_point_2m[i] = null; // HRRR without dew point for 12 h: its weight is renormalized
   return { latitude: 39.15, longitude: -84.88, elevation: 160, timezone: 'GMT', utc_offset_seconds: 0, hourly };
@@ -84,6 +85,7 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
         { const zb = await page.evaluate(() => { const z = document.querySelector('.sm-zone[data-zone="b"]'); return { st: z.dataset.zstate, why: z.querySelector('.sm-zwhy').textContent }; });
           check(zb.st === 'ready', `${tag} Blend wind direction (models agree, from the WNW) clears Zone B's SE rule (${zb.st}: ${zb.why})`); }
         { await page.click('#smDetails summary'); const d = await page.textContent('#smDetails');
+          check(/Weighted but without paired inputs: [^;]*RRFS 3 km \(no dew point\)/.test(d) && /^Hours\. Each hour runs from its start time\. Open-Meteo reports rain and snow for the hour ending at a time, so they are moved back one hour here\.$/.test(await page.textContent('[data-hourconv]')), `${tag} Details: RRFS shows "no dew point"; the hour convention is stated (${(d.match(/Weighted but without[^.]*\./) || ['no dropped line'])[0]} | ${(await page.textContent('[data-hourconv]').catch(() => 'none'))})`);
           check(/Sources with paired inputs: [^.]*GFS[^.]*\./.test(d) && /Weighted but without paired inputs: .*renormalized in \d+ of 72 h/.test(d) && /At least \d+% of the recipe's temperature weight kept a paired dew point/.test(d) && /Pressure\. Model Blend fetches no pressure.*For the usable window here: up to \d\.\d\d °F\./.test(d), `${tag} Details name the paired sources and the renormalized weight (${(d.match(/Sources with[^]*?h\./) || ['none'])[0]})`); }
         check(/^\S/.test(r.when) && r.ready === '1', `${tag} headline from live parsing (${r.when.trim()})`);
       } else {
@@ -157,7 +159,7 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
         if (!(await page.$eval('#smProfile details', (d) => d.open))) await page.click('#smProfile summary'); await page.fill('#smProfile input[data-k="clearBy"]', ''); await page.dispatchEvent('#smProfile input[data-k="clearBy"]', 'change');
         const t2 = await page.textContent('#smHead'); check(/11 h usable/.test(t2) && /Weather ends/.test(t2), `${tag} no clear-by: usable runs to the weather end minus teardown (${(t2.match(/[\d½]+ h usable/) || [''])[0]})`);
         await page.click('#smReset'); if (await page.$eval('#smProfile details', (d) => d.open)) await page.click('#smProfile summary');
-        await page.click('#smDetails summary'); check(/psychrometric/.test(await page.textContent('#smDetails')), `${tag} Details opens with the wet-bulb method`);
+        await page.click('#smDetails summary'); check(/psychrometric/.test(await page.textContent('#smDetails')) && !(await page.$('[data-hourconv]')), `${tag} Details opens with the wet-bulb method; no hour-shift line on a frozen sample`);
         await page.click('#smDetails summary');
       }
       if (id === 'sustained' || id === 'live') await page.screenshot({ path: path.join(out, `${id}-${dev}.png`), fullPage: true });

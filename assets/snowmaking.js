@@ -47,10 +47,11 @@
     const cycles = await BP.cycles(O, bd).catch(() => ({}));
     const spec = O.Core.config.blend, names = Object.fromEntries([...spec.extra, ...spec.models].map((m) => [m.id, m.name || m.id]));
     const out = BP.wetBulbInputs(bd, recipe, { wetBulbF: C.wetBulbF, C: O.Core, cycles, names });
-    const now = Math.floor(Date.now() / H) * H, fb = C.fromBlend(out), cut = (hs) => hs.filter((x) => x.t >= now - 24 * H);
+    const now = Math.floor(Date.now() / H) * H, fb = C.fromBlend(C.hourStartingBlend(out)), cut = (hs) => hs.filter((x) => x.t >= now - 24 * H);
     fb.blend = cut(fb.blend); Object.values(fb.sources).forEach((s) => { s.hours = cut(s.hours); });
     return { now, hours: fb.blend, fb, models: Object.fromEntries(Object.entries(fb.sources).map(([id, s]) => [id, s.hours])), meta: cycles || {}, recipe,
-      trace: out.trace, retrievedAt: new Date(bd.viewedAt || Date.now()).toISOString(), live: true, blend: true };
+      trace: out.trace, noDewPoint: Object.keys(out.sources || {}).filter((id) => { const td = out.sources[id].Td; return !td || !td.some(Number.isFinite); }),
+      srcNames: Object.fromEntries(Object.entries(out.sources || {}).map(([id, s]) => [id, s.name || id])), retrievedAt: new Date(bd.viewedAt || Date.now()).toISOString(), live: true, blend: true };
   }
   function loadCase(id) {
     const c = K.CASES[id]; if (!c) throw new Error("unknown case " + id);
@@ -436,9 +437,10 @@
      and heavy drops (a source with 25%+ of that weight missing its dew point) */
   function retained() {
     const hs = ((data.trace && data.trace.hours) || []).filter((h) => h.ms >= data.now && h.ms < data.now + 72 * H); if (!hs.length) return "";
-    const nm = (id) => ((data.fb && data.fb.sources[id]) || {}).name || id, used = [...new Set(hs.flatMap((h) => Object.keys(h.weights || {})))].map(nm);
+    const nm = (id) => ((data.fb && data.fb.sources[id]) || {}).name || (data.srcNames || {})[id] || id, used = [...new Set(hs.flatMap((h) => Object.keys(h.weights || {})))].map(nm);
     const rw = hs.map((h) => h.retainedWeight).filter(Number.isFinite), heavy = hs.filter((h) => h.heavyDrop), who = [...new Set(heavy.flatMap((h) => h.heavyDropped || []))].map(nm);
-    const dropped = [...new Set(hs.flatMap((h) => h.dropped || []))].map(nm), ren = hs.filter((h) => h.renormalized).length;
+    const noTd = new Set(data.noDewPoint || []); // a source whose feed has no dew point value at all (e.g. RRFS)
+    const dropped = [...new Set(hs.flatMap((h) => h.dropped || []))].map((id) => (noTd.has(id) ? `${nm(id)} (no dew point)` : nm(id))), ren = hs.filter((h) => h.renormalized).length;
     return ` Sources with paired inputs: ${esc(used.join(", "))}.${rw.length ? ` At least ${Math.round(Math.min(...rw) * 100)}% of the recipe's temperature weight kept a paired dew point.` : ""}` +
       (dropped.length ? ` Weighted but without paired inputs: ${esc(dropped.join(", "))}; weights renormalized in ${ren} of ${hs.length} h.` : "") +
       (heavy.length ? ` Heavy drop (25%+ of the weight): ${esc(who.join(", "))} for ${heavy.length} h.` : "");
@@ -457,6 +459,7 @@
     $("smDetails").innerHTML = `<details><summary>Details</summary>
       <p><b>Data.</b> ${isRegion ? (data.live ? `Open-Meteo NOAA GFS seamless, one request for ${data.cells} cells on a 1° grid (37–46° N, 80–88° W) plus the two demo points; each cell is scored at its centre for tonight, 6 PM – 9 AM. Retrieved ${esc(fmt(Date.parse(data.retrievedAt), { hour: "numeric", minute: "2-digit", timeZoneName: "short" }))}.` : "Synthetic regional sample for review.")
         : data.live ? `The shared Model Blend path: your Blend recipe (${esc(data.recipe ? data.recipe.label : "")}) with its near and far weights, read-only, the same requests as the Blend page, at ${esc(site.lat.toFixed(3))}, ${esc(site.lon.toFixed(3))}. Each model's wet bulb comes from its own temperature and dew point, then the weights are applied${data.trace && data.trace.mixChanges && data.trace.mixChanges.length ? `; the model mix changes ${data.trace.mixChanges.length}×` : ""}. Ensembles are not in the wet bulb.${retained()} Blend has no rain field, so precipitation without snowfall shows as "type unresolved" and never as dry. Retrieved ${esc(fmt(Date.parse(data.retrievedAt), { hour: "numeric", minute: "2-digit", timeZoneName: "short" }))}.` : "Synthetic frozen case for review."}</p>
+      ${data.live ? `<p data-hourconv><b>Hours.</b> Each hour runs from its start time. Open-Meteo reports rain and snow for the hour ending at a time, so they are moved back one hour here.</p>` : ""}
       ${modelTable}
       <p><b>Usable time.</b> The weather window minus setup, then cut at the clear-by time and minus teardown. A window shorter than the minimum is "shortened" and the next one is shown. A window already under way counts from now.</p>
       <p><b>Surface plan.</b> Guns off is the end of the usable window. A groom window is offered only from guns off plus staging/curing to the guest opening, when it is long enough, dry and every hour has data. Rain is liquid precipitation in the next 30 h (Blend has no rain field, so precipitation with a wet bulb above freezing counts). "Inspect from" is the first dry hour with the air at or below freezing: a forecast hint, not a surface check.</p>

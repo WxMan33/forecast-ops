@@ -303,6 +303,25 @@
     });
   }
 
+  /* ---------- hour convention ---------- */
+  /* Open-Meteo's precipitation, rain, showers and snowfall at hour t are totals for the hour ENDING at t (ws2, #76). This page reads
+     every hour as the one STARTING at t, so live hours take those four amounts from hour t + 1; an hour with no next hour gets none
+     (null, never 0). Temperature, wind and the weather code are left as they are. The frozen samples are already hour-starting. */
+  const ACCUM = ["precipIn", "rainIn", "showersIn", "snowIn"];
+  const shiftOne = (h, nx) => { const o = { ...h }; ACCUM.forEach((k) => { if (k in o) o[k] = nx && nx[k] != null ? nx[k] : null; }); return o; };
+  function hourStarting(hours) {
+    const at = new Map((hours || []).map((h) => [h.t, h]));
+    return (hours || []).map((h) => shiftOne(h, at.get(h.t + H)));
+  }
+  /* the same for BlendPath.wetBulbInputs output: the blend and each source (a source absent next hour gets null here, and
+     fromBlend then borrows the blend's shifted value, flagged) */
+  function hourStartingBlend(input) {
+    const hours = (input && input.hours) || [], at = new Map(hours.map((h) => [h.t, h]));
+    return { ...input, hours: hours.map((h) => { const nx = at.get(h.t + H);
+      return { ...h, blend: h.blend ? shiftOne(h.blend, nx && nx.blend) : h.blend,
+        sources: Object.fromEntries(Object.entries(h.sources || {}).map(([id, v]) => [id, shiftOne(v, nx && nx.sources && nx.sources[id])])) }; }) };
+  }
+
   /* ---------- shared Blend path (ws2's BlendPath.wetBulbInputs shape) ---------- */
   /* { hours: [{ t, blend: {...}, sources: { id: {...} } }], trace } → my hour records: the blend series and one per source.
      A source's missing wind or precipitation falls back to the blended value (flagged), never to 0. */
@@ -350,14 +369,14 @@
       showersIn: h.showers?.[i] ?? null, snowIn: h.snowfall?.[i] ?? null, code: h.weather_code?.[i] ?? null }));
   }
   /* tonight (6 PM - 9 AM local) at each point: status, longest run, coldest wet bulb */
-  function regionTonight(points, answers, profile, { tz = "America/New_York", now } = {}) {
+  function regionTonight(points, answers, profile, { tz = "America/New_York", now, hourEnding = false } = {}) {
     const list = Array.isArray(answers) ? answers : [answers];
     return points.map((p, i) => {
-      const hs = hoursFromAnswer(list[i]); if (!hs.length) return { ...p, status: "unavailable", longest: 0, minWbF: null };
+      const hs = hourEnding ? hourStarting(hoursFromAnswer(list[i])) : hoursFromAnswer(list[i]); if (!hs.length) return { ...p, status: "unavailable", longest: 0, minWbF: null };
       const n = nights(classify(hs, profile), profile, { tz, now: now ?? hs[0].t, count: 1 })[0];
       return n ? { ...p, status: n.status, longest: n.longest, minWbF: n.minWbF, rain: n.rain, wind: n.wind } : { ...p, status: "unavailable", longest: 0, minWbF: null };
     });
   }
 
-  return { H, METHOD, wetBulbC, wetBulbF, stullC, fToC, cToF, DEMO_PROFILE, cleanProfile, precipKind, classifyHour, classify, runs, nextWindow, afterCue, nights, localParts, REASON_TEXT, grid, hoursFromAnswer, regionTonight, fromBlend, compareWindows, nextLocal, netWindow, nextUsable, isWet, surfacePlan, DIRS, BANDS, GUNS, DEMO_ZONES, cleanZones, inSector, zonePlan };
+  return { H, METHOD, wetBulbC, wetBulbF, stullC, fToC, cToF, DEMO_PROFILE, cleanProfile, precipKind, classifyHour, classify, runs, nextWindow, afterCue, nights, localParts, REASON_TEXT, grid, hoursFromAnswer, regionTonight, hourStarting, hourStartingBlend, fromBlend, compareWindows, nextLocal, netWindow, nextUsable, isWet, surfacePlan, DIRS, BANDS, GUNS, DEMO_ZONES, cleanZones, inSector, zonePlan };
 });

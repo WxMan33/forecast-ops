@@ -154,4 +154,22 @@ test("zones: lance zones use the lance wet-bulb limits (a marginal night runs fa
   const cz = C.cleanZones([{ name: "Summit bowl", gun: "lance", band: "summit", elevFt: "9800" }, { gun: "laser", band: "moon", elevFt: "high" }]);
   A.equal(cz[0].elevFt, 9800); A.equal(cz[0].band, "summit"); A.equal(cz[1].gun, "fan"); A.equal(cz[1].band, ""); A.equal(cz[1].elevFt, null);
   const pr = C.cleanProfile({ lanceStartWbF: 26, lanceStopWbF: 20 }); A.equal(pr.lanceStopWbF, 26); });
+test("hour convention: live Open-Meteo amounts (hour ending at t) move back one hour; other fields stay; frozen cases untouched", () => {
+  const base = K.CASES.sustained.hours, k = 10, t0 = base[k].t;
+  const ending = base.map((h, i) => (i === k ? { ...h, precipIn: 0.05, rainIn: 0.05, snowIn: 0 } : { ...h, precipIn: 0, rainIn: 0, snowIn: 0 }));
+  const hs = C.hourStarting(ending), at = (t) => hs.find((h) => h.t === t);
+  A.equal(at(t0 - C.H).rainIn, 0.05); A.equal(at(t0 - C.H).precipIn, 0.05); A.equal(at(t0).rainIn, 0);
+  A.equal(at(t0).tempF, base[k].tempF); A.equal(at(t0).code, base[k].code); A.equal(hs.at(-1).precipIn, null); A.equal(hs.at(-1).rainIn, null);
+  const wet = (list) => C.classify(list, P).filter((h) => h.reasons.includes("rain")).map((h) => h.t);
+  A.deepEqual(wet(ending), [t0]); A.deepEqual(wet(hs), [t0 - C.H]);
+  const gap = ending.filter((h, i) => i !== k + 1), g = C.hourStarting(gap).find((h) => h.t === t0);
+  A.equal(g.precipIn, null); A.equal(g.rainIn, null);
+  const bi = K.blendInput("rainmorning"), sh = C.hourStartingBlend(bi), id = Object.keys(bi.hours[0].sources)[0];
+  A.equal(sh.hours[3].blend.precipIn, bi.hours[4].blend.precipIn); A.equal(sh.hours[3].blend.snowIn, bi.hours[4].blend.snowIn); A.equal(sh.hours[3].blend.wbF, bi.hours[3].blend.wbF);
+  A.equal(sh.hours[3].sources[id].precipIn ?? null, bi.hours[4].sources[id].precipIn ?? null); A.equal(sh.hours.at(-1).blend.precipIn, null); A.equal(sh.trace, bi.trace);
+  const toAns = (list) => ({ hourly: { time: list.map((h) => h.t / 1000), temperature_2m: list.map((h) => h.tempF), relative_humidity_2m: list.map((h) => h.rh),
+    surface_pressure: list.map((h) => h.pressureHpa), wind_speed_10m: list.map((h) => h.windMph), wind_gusts_10m: list.map((h) => h.gustMph), precipitation: list.map((h) => h.precipIn), rain: list.map((h) => h.rainIn), snowfall: list.map((h) => h.snowIn), weather_code: list.map((h) => h.code) } });
+  const pt = [{ lat: 39, lon: -85 }], plain = C.regionTonight(pt, [toAns(ending)], P, { tz: K.TZ, now: K.NOW }), live = C.regionTonight(pt, [toAns(ending)], P, { tz: K.TZ, now: K.NOW, hourEnding: true });
+  A.deepEqual(plain, C.regionTonight(pt, [toAns(ending)], P, { tz: K.TZ, now: K.NOW, hourEnding: false })); A.deepEqual(live, C.regionTonight(pt, [toAns(hs)], P, { tz: K.TZ, now: K.NOW }));
+  A.equal(C.fromBlend(K.blendInput("rainmorning")).blend[3].precipIn, bi.hours[3].blend.precipIn); });
 console.log(`ok - ${n} snowmaking checks`);

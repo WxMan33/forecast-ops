@@ -23,7 +23,7 @@
   }
 
   function score(data, profile, tz) {
-    const r = C.regionTonight(data.points, data.answers, profile, { tz, now: data.now });
+    const r = C.regionTonight(data.points, data.answers, profile, { tz, now: data.now, hourEnding: !!data.live });
     return { cells: r.slice(0, data.cells), sites: r.slice(data.cells) };
   }
   const square = (c, h = BOX.step / 2) => ({ type: "Feature", properties: { status: c.status, longest: c.longest },
