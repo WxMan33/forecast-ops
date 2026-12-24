@@ -31,24 +31,22 @@
   const zone = (t) => fmt(t, { timeZoneName: "short" }).split(" ").pop();
   const ago = (iso) => { if (!iso) return "run time unknown"; const h = (Date.now() - Date.parse(iso)) / H; return h < 1 ? "under 1 h old" : `${Math.round(h)} h old`; };
 
-  /* ---------- data ---------- */
-  const VARS = ["temperature_2m", "relative_humidity_2m", "surface_pressure", "wind_speed_10m", "wind_gusts_10m", "wind_direction_10m", "precipitation", "rain", "showers", "snowfall", "weather_code"];
-  const MODELS = ["gfs_seamless", "ecmwf_ifs025"];
-  function hoursFrom(j, model) {
-    const h = j.hourly || {}, get = (v) => h[v + "_" + model] || (model === MODELS[0] ? h[v] : null) || [];
-    return (h.time || []).map((t, i) => ({ t: t * 1000, tempF: get("temperature_2m")[i], rh: get("relative_humidity_2m")[i], pressureHpa: get("surface_pressure")[i],
-      windMph: get("wind_speed_10m")[i], gustMph: get("wind_gusts_10m")[i], dirDeg: get("wind_direction_10m")[i], precipIn: get("precipitation")[i],
-      rainIn: get("rain")[i], showersIn: get("showers")[i], snowIn: get("snowfall")[i], code: get("weather_code")[i] }))
-      .map((x) => { for (const k of Object.keys(x)) if (x[k] === null || x[k] === undefined) x[k] = k === "t" ? x[k] : null; return x; });
-  }
+  /* ---------- data: the shared Model Blend path (assets/blend-path.js, ws2) ---------- */
+  /* The user's own Blend recipe, read-only (same localStorage keys as the Blend page), and the Blend page's own requests,
+     so the tab's forecast cache serves both pages and the saved weights are never changed here. */
+  const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set() { /* read-only here */ } };
+  const O = { Core: window.OpsCore, Data: D, store };
   async function loadLive() {
-    const url = "https://api.open-meteo.com/v1/forecast?" + new URLSearchParams({ latitude: site.lat, longitude: site.lon, hourly: VARS.join(","),
-      models: MODELS.join(","), temperature_unit: "fahrenheit", wind_speed_unit: "mph", precipitation_unit: "inch", timezone: "GMT", timeformat: "unixtime", forecast_days: 8 });
-    const [j, meta] = await Promise.all([D.getJSON(url, 15), D.loadModelMeta({ hrrr: "ncep_hrrr_conus", gfs: "ncep_gfs013", ecmwf: "ecmwf_ifs025" }).catch(() => ({}))]);
-    if (!j || !j.hourly) throw new Error((j && j.reason) || "no hourly data");
-    const now = Math.floor(Date.now() / H) * H, primary = hoursFrom(j, MODELS[0]).filter((x) => x.t >= now);
-    return { now, hours: primary, models: Object.fromEntries(MODELS.map((m) => [m, hoursFrom(j, m).filter((x) => x.t >= now)])), meta,
-      elevationFt: Number.isFinite(j.elevation) ? Math.round(j.elevation * 3.28084) : null, retrievedAt: j.__retrievedAt || new Date().toISOString(), live: true };
+    const BP = window.BlendPath, recipe = BP.recipe(store, O.Core);
+    const { data: bd, res } = await BP.load(O, { lat: site.lat, lon: site.lon, days: 7 });
+    if (!bd) throw new Error((res && res.problems && res.problems[0]) || "no Blend data");
+    const cycles = await BP.cycles(O, bd).catch(() => ({}));
+    const spec = O.Core.config.blend, names = Object.fromEntries([...spec.extra, ...spec.models].map((m) => [m.id, m.name || m.id]));
+    const out = BP.wetBulbInputs(bd, recipe, { wetBulbF: C.wetBulbF, C: O.Core, cycles, names });
+    const now = Math.floor(Date.now() / H) * H, fb = C.fromBlend(out), cut = (hs) => hs.filter((x) => x.t >= now - 24 * H);
+    fb.blend = cut(fb.blend); Object.values(fb.sources).forEach((s) => { s.hours = cut(s.hours); });
+    return { now, hours: fb.blend, fb, models: Object.fromEntries(Object.entries(fb.sources).map(([id, s]) => [id, s.hours])), meta: cycles || {}, recipe,
+      trace: out.trace, retrievedAt: new Date(bd.viewedAt || Date.now()).toISOString(), live: true, blend: true };
   }
   function loadCase(id) {
     const c = K.CASES[id]; if (!c) throw new Error("unknown case " + id);
@@ -64,7 +62,8 @@
     }
     const cl = C.classify(data.hours, profile), u = C.nextUsable(cl, profile, { now: data.now, horizonH: 72, tz }), w = u.gross;
     const ns = C.nights(cl, profile, { tz, now: data.now, count: 7, models: data.models });
-    renderHead(w, u); renderSurface(C.surfacePlan(cl, profile, { now: data.now, tz, usable: u.usable }), u); renderModels(data.fb ? C.compareWindows(data.fb, profile, { now: data.now, horizonH: 72 }) : null); renderNights(ns); renderTimeline(cl, u.usable ? { found: true, start: u.usable.run.start, end: u.usable.run.end } : u.first ? { found: true, start: u.first.run.start, end: u.first.run.end } : w); renderProfile(); renderDetails();
+    const cw = data.fb ? C.compareWindows(data.fb, profile, { now: data.now, horizonH: 72 }) : null;
+    renderHead(w, u, cw); renderSurface(C.surfacePlan(cl, profile, { now: data.now, tz, usable: u.usable }), u); renderModels(cw); renderNights(ns); renderTimeline(cl, u.usable ? { found: true, start: u.usable.run.start, end: u.usable.run.end } : u.first ? { found: true, start: u.first.run.start, end: u.first.run.end } : w); renderProfile(); renderDetails();
     document.body.dataset.ready = "1";
   }
   const pill = (s) => `<span class="sm-pill sm-${s}">${STATUS[s]}</span>`;
@@ -76,6 +75,7 @@
     let line;
     if (cw.agree) line = `Models agree within 1 h (${names.join(", ")})`;
     else if (cw.spread) line = `Models differ: start ${span(cw.spread.start.min, cw.spread.start.max)}, end ${span(cw.spread.end.min, cw.spread.end.max)}, ${cw.spread.hours.min === cw.spread.hours.max ? cw.spread.hours.min : cw.spread.hours.min + "–" + cw.spread.hours.max} h`;
+    else if (cw.limited && Object.values(cw.per).some((w) => !w.missing)) line = `Limited guidance: only ${Object.values(cw.per).filter((w) => !w.missing).map((w) => w.name).join(", ")} has data`;
     else if (Object.values(cw.per).every((w) => !w.found)) line = cw.missing === names.length ? "No model data" : "No model shows a qualifying run";
     else line = `Only ${Object.values(cw.per).filter((w) => w.found).map((w) => w.name).join(", ")} shows a run`;
     const row = (label, w) => `<tr><th scope="row">${esc(label)}</th><td>${w.missing ? "No data" : w.found ? `${esc(dayTxt(w.start))} ${esc(span(w.start, w.end))}` : "No run"}</td>
@@ -107,14 +107,14 @@
     const el = $("smSurface"), lines = [];
     const key = `${site.id}|${caseId || "live"}|${u.usable ? fmt(u.usable.run.start, { year: "numeric", month: "2-digit", day: "2-digit" }) : "none"}`, mine = readMarks()[key] || {};
     if (sp.after) {
-      const a = sp.after, g = a.groom ? `candidate groom ${tm(a.groom.start)} – ${tm(a.groom.end)} opening` : a.why === "rain" ? "no groom window before the rain" : a.why === "data" ? "groom window unknown (forecast data missing)" : `no time to groom before the ${tm(a.openAt)} opening`;
+      const a = sp.after, g = a.groom ? `candidate groom ${tm(a.groom.start)} – ${tm(a.groom.end)} opening` : a.why === "rain" ? (sp.rain && !sp.rain.typed ? "no groom window (precipitation of unresolved type)" : "no groom window before the rain") : a.why === "data" ? "groom window unknown (forecast data missing)" : `no time to groom before the ${tm(a.openAt)} opening`;
       lines.push(`<p data-surface="after" data-groom="${a.groom ? "candidate" : a.why}"><b>After the run</b> · guns off ${esc(tm(a.gunsOff))} · ${esc(g)}</p>`);
     }
     if (sp.rain) {
       const r = sp.rain, amt = r.range ? `${r.range.min}–${r.range.max} in` : `${r.totalIn} in`;
-      lines.push(`<p data-surface="rain"${r.conflict ? " data-conflict" : ""}><b>Rain</b> · ${esc(dayTxt(r.start))} ${esc(tm(r.start))} – ${esc(tm(r.end))}, heaviest ${esc(tm(r.heaviest))}, ${esc(amt)} · above freezing ${r.hoursAboveFreezing} h${r.missing ? " · some hours missing" : ""}</p>`);
+      lines.push(`<p data-surface="rain"${r.conflict ? " data-conflict" : ""}${r.typed ? "" : " data-untyped"}><b>${r.typed ? "Rain" : "Precipitation, type unresolved"}</b> · ${esc(dayTxt(r.start))} ${esc(tm(r.start))} – ${esc(tm(r.end))}, heaviest ${esc(tm(r.heaviest))}, ${esc(amt)} · above freezing ${r.hoursAboveFreezing} h${r.missing ? " · some hours missing" : ""}</p>`);
       lines.push(`<p data-surface="post" data-inspect="${r.inspectFrom ? "candidate" : r.inspectWhy}"><b>After rain</b> · ${r.inspectFrom ? `inspect from ${esc(tm(r.inspectFrom))} if it refreezes` : r.inspectWhy === "data" ? "inspection time unknown (data missing)" : "no refreeze in the next day"}${r.topUp ? ` · top-up ${esc(dayTxt(r.topUp.start))} ${esc(tm(r.topUp.start))}` : ""}</p>`);
-    } else lines.push(`<p data-surface="dry"><b>${sp.dryUnknown ? "Rain unknown" : "Dry"}</b> · ${sp.dryUnknown ? "forecast data missing" : `no rain through ${esc(dayTxt(sp.horizonEnd))} ${esc(tm(sp.horizonEnd))}`}${sp.thawHours ? ` · above freezing ${sp.thawHours} h` : ""}</p>`);
+    } else lines.push(`<p data-surface="dry"><b>${sp.dryUnknown ? "Rain unknown" : "Dry"}</b> · ${sp.dryUnknown ? "forecast data missing" : `no precipitation through ${esc(dayTxt(sp.horizonEnd))} ${esc(tm(sp.horizonEnd))}`}${sp.thawHours ? ` · above freezing ${sp.thawHours} h` : ""}</p>`);
     const markRow = (grp, label) => `<div class="sm-marks" role="group" aria-label="${label}"><span>${label}</span>${Object.entries(MARKS[grp]).map(([k, v]) => `<button type="button" class="sm-mark" data-grp="${grp}" data-mark="${k}" aria-pressed="${mine[grp] === k}">${v}</button>`).join("")}</div>`;
     const status = ["after", "rain"].filter((g) => mine[g]).map((g) => MARKS[g][mine[g]]).join(" · ");
     el.innerHTML = `<h2 class="sm-h">Surface plan <span class="sm-sub">forecast only</span></h2>${lines.join("")}
@@ -126,15 +126,18 @@
       try { localStorage.setItem(MARKS_KEY, JSON.stringify(all)); } catch (e) { /* private mode */ }
       renderSurface(sp, u); $("smSurface").querySelector(".sm-crew").open = true; }));
   }
-  function renderHead(w, u) {
+  function renderHead(w, u, cw) {
     const el = $("smHead"), P = profile;
     if (u.usable) {
       const n = u.usable.net, r = u.usable.run; // rain and thaw after the run: the Surface plan below
       const sk = u.skipped && u.skipped.net;
-      el.innerHTML = `<p class="sm-kicker">Next usable window ${pill("favorable")}${n.underway ? ' <span class="sm-tagline" data-underway>Underway</span>' : ""}</p>
+      /* a stitched blended run, longer than any one model's: tentative, with each model's own duration alongside */
+      const tent = cw && cw.tentative && cw.blend.found && cw.blend.start === r.start, durs = tent ? Object.values(cw.per).map((m) => `${m.name} ${m.missing ? "no data" : m.found ? m.hours + " h" : "0 h"}`).join(" · ") : "";
+      el.innerHTML = `<p class="sm-kicker">Next usable window ${pill("favorable")}${n.underway ? ' <span class="sm-tagline" data-underway>Underway</span>' : ""}${tent ? ' <span class="sm-tagline" data-tentative>Tentative</span>' : ""}</p>
         <p class="sm-when" data-window-start="${n.start}" data-window-end="${n.end}">${esc(range(n.start, n.end))}</p>
         <p class="sm-facts"><b data-net-hours="${n.hours}">${hrs(n.hours)} usable</b> · weather window ${esc(tm(r.start))} – ${esc(tm(r.end))} (<span data-hours>${r.hours}</span> h)</p>
         <p class="sm-limit" data-state="${n.state}" data-limit="${r.endReason}">${esc(cutLine(n))}${n.clearAt ? "" : `${cutLine(n) ? ". " : ""}Weather ends: ${esc(C.REASON_TEXT[r.endReason])}`}</p>
+        ${tent ? `<p class="sm-skip" data-tentative-line>No single model shows more than ${cw.maxModelH} h: ${esc(durs)}.</p>` : ""}
         ${sk ? `<p class="sm-skip" data-skipped="${sk.state}">Earlier ${esc(dayTxt(sk.grossStart))} ${esc(tm(sk.grossStart))} – ${esc(tm(sk.grossEnd))}: ${sk.grossHours} cold hours, ${sk.state === "none" ? "none" : "only " + hrs(sk.hours)} usable (needs ${hrs(sk.minNetH)}).</p>` : ""}
 `;
     } else if (u.first) {
@@ -168,7 +171,7 @@
     const inWin = (c) => w.found && c.t >= w.start && c.t < w.end;
     const days = []; span.forEach((c) => { const d = dayTxt(c.t); if (!days.length || days[days.length - 1].d !== d) days.push({ d, n: 0 }); days[days.length - 1].n++; });
     const cell = (c, body, cls = "") => `<td class="${cls}${inWin(c) ? " sm-in" : ""}">${body}</td>`;
-    const src = (c) => (!data.live ? "sample" : c.t - data.now < 48 * H ? "HRRR" : "GFS");
+    const src = (c) => (!data.live ? "sample" : "Blend");
     const rows = [
       ["Status", (c) => cell(c, `<span class="sm-cell sm-${c.status}" title="${STATUS[c.status]}${c.reasons.length && c.status !== "tooWarm" ? ": " + c.reasons.join(", ") : ""}">${SHORT[c.status]}</span>`, "sm-st")],
       ["Wet bulb °F", (c) => cell(c, Number.isFinite(c.wbF) ? Math.round(c.wbF) : "–")],
@@ -199,12 +202,21 @@
     $("smProfile").querySelectorAll("input").forEach((i) => i.addEventListener("change", () => { profile = C.cleanProfile({ ...profile, [i.dataset.k]: i.value }); saveProfile(); const open = true; render(); $("smProfile").querySelector("details").open = open; }));
     $("smReset").addEventListener("click", () => { profile = C.cleanProfile(null); saveProfile(); render(); $("smProfile").querySelector("details").open = true; });
   }
+  /* sources the recipe weights that lacked paired temperature and dew point (their weight renormalized onto the rest), next 72 h */
+  function retained() {
+    const hs = ((data.trace && data.trace.hours) || []).filter((h) => h.ms >= data.now && h.ms < data.now + 72 * H); if (!hs.length) return "";
+    const nm = (id) => ((data.fb && data.fb.sources[id]) || {}).name || id, used = [...new Set(hs.flatMap((h) => Object.keys(h.weights || {})))].map(nm);
+    const dropped = [...new Set(hs.flatMap((h) => h.dropped || []))].map(nm), ren = hs.filter((h) => h.renormalized).length;
+    return ` Sources with paired inputs: ${esc(used.join(", "))}.${dropped.length ? ` Weighted but without paired inputs: ${esc(dropped.join(", "))}; weights renormalized in ${ren} of ${hs.length} h.` : ""}`;
+  }
   function renderDetails() {
     const m = data.meta || {}, run = (k, label) => (m[k] && m[k].lastRunInit ? `${label} run ${fmt(Date.parse(m[k].lastRunInit), { hour: "numeric", timeZoneName: "short" })} (${ago(m[k].lastRunInit)})` : `${label} run time unknown`);
-    $("smSource").textContent = data.live ? `${run("hrrr", "HRRR")} · ${run("gfs", "GFS")}` : `Frozen sample: ${data.caseTitle}. Not a forecast.`;
+    const runs = () => { const xs = Object.entries(m).filter(([, v]) => v && v.lastRunInit).sort((a, b) => Date.parse(a[1].lastRunInit) - Date.parse(b[1].lastRunInit));
+      return xs.length ? `oldest run ${fmt(Date.parse(xs[0][1].lastRunInit), { hour: "numeric", timeZoneName: "short" })} (${ago(xs[0][1].lastRunInit)})` : "run times unknown"; };
+    $("smSource").textContent = !data.live ? `Frozen sample: ${data.caseTitle}. Not a forecast.` : isRegion ? `Open-Meteo GFS, not your Blend · ${run("hrrr", "HRRR")} · ${run("gfs", "GFS")}` : `Snowmaking wet-bulb blend · your Blend recipe (${data.recipe ? data.recipe.label : "recipe"}) · ${runs()}`;
     $("smDetails").innerHTML = `<details><summary>Details</summary>
       <p><b>Data.</b> ${isRegion ? (data.live ? `Open-Meteo NOAA GFS seamless, one request for ${data.cells} cells on a 1° grid (37–46° N, 80–88° W) plus the two demo points; each cell is scored at its centre for tonight, 6 PM – 9 AM. Retrieved ${esc(fmt(Date.parse(data.retrievedAt), { hour: "numeric", minute: "2-digit", timeZoneName: "short" }))}.` : "Synthetic regional sample for review.")
-        : data.live ? `Open-Meteo NOAA GFS seamless (HRRR for the first 48 h, then GFS), hourly at one grid point near ${esc(site.lat.toFixed(3))}, ${esc(site.lon.toFixed(3))}${data.elevationFt ? `, grid elevation ${data.elevationFt} ft` : ""}. Nights 4–7 compare ECMWF IFS. ${esc(run("ecmwf", "ECMWF"))}. Retrieved ${esc(fmt(Date.parse(data.retrievedAt), { hour: "numeric", minute: "2-digit", timeZoneName: "short" }))}.` : "Synthetic frozen case for review."}</p>
+        : data.live ? `The shared Model Blend path: your Blend recipe (${esc(data.recipe ? data.recipe.label : "")}) with its near and far weights, read-only, the same requests as the Blend page, at ${esc(site.lat.toFixed(3))}, ${esc(site.lon.toFixed(3))}. Each model's wet bulb comes from its own temperature and dew point, then the weights are applied${data.trace && data.trace.mixChanges && data.trace.mixChanges.length ? `; the model mix changes ${data.trace.mixChanges.length}×` : ""}. Ensembles are not in the wet bulb.${retained()} Blend has no rain field, so precipitation without snowfall shows as "type unresolved" and never as dry. Retrieved ${esc(fmt(Date.parse(data.retrievedAt), { hour: "numeric", minute: "2-digit", timeZoneName: "short" }))}.` : "Synthetic frozen case for review."}</p>
       ${modelTable}
       <p><b>Usable time.</b> The weather window minus setup, then cut at the clear-by time and minus teardown. A window shorter than the minimum is "shortened" and the next one is shown. A window already under way counts from now.</p>
       <p><b>Surface plan.</b> Guns off is the end of the usable window. A groom window is offered only from guns off plus staging/curing to the guest opening, when it is long enough, dry and every hour has data. Rain is liquid precipitation in the next 30 h (Blend has no rain field, so precipitation with a wet bulb above freezing counts). "Inspect from" is the first dry hour with the air at or below freezing: a forecast hint, not a surface check.</p>

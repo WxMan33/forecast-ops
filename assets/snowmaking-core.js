@@ -64,7 +64,10 @@
   function classifyHour(h, profile) {
     const P = cleanProfile(profile), wbF = Number.isFinite(h.wbF) ? h.wbF : wetBulbF(h.tempF, h.rh, h.pressureHpa);
     if (!Number.isFinite(wbF)) return { ...h, wbF: null, status: "unavailable", reasons: ["data"], precip: precipKind(h) };
-    const precip = precipKind(h), reasons = [];
+    let precip = precipKind(h); const reasons = [];
+    /* Blend carries precipitation and snowfall but no rain field or weather code: precipitation without snowfall has an unresolved type
+       (no rain is inferred from temperature; it never counts as dry either) */
+    if (precip === "none" && h.rainIn == null && h.code == null && (h.precipIn || 0) > 0.004) precip = "unresolved";
     if (wbF > P.stopWbF) return { ...h, wbF, status: "tooWarm", reasons: ["warm"], precip };
     if (wbF > P.startWbF) reasons.push("wb");
     if (!Number.isFinite(h.windMph) || !Number.isFinite(h.gustMph)) reasons.push("windData");
@@ -159,7 +162,8 @@
 
   /* ---------- surface plan (forecast only; the crew confirms the surface) ---------- */
   /* liquid precipitation this hour: rain, mixed or freezing rain by code, or (Blend has no rain field) precipitation with a wet bulb above freezing */
-  const isWet = (c) => c.precip === "rain" || c.precip === "mixed" || c.precip === "freezing" || (c.rainIn == null && (c.precipIn || 0) > 0.004 && Number.isFinite(c.wbF) && c.wbF > 32);
+  /* liquid precipitation, or precipitation of unresolved type (never treated as dry) */
+  const isWet = (c) => c.precip === "rain" || c.precip === "mixed" || c.precip === "freezing" || c.precip === "unresolved";
   /* after a run: guns off, the candidate groom window (guns off + staging/curing to the guest opening), rain or thaw in the next
      day, the first plausible inspection after rain (dry and air at or below freezing: a forecast hint, not a refreeze check)
      and the next top-up window. Any missing hour in a span makes that answer "unknown", never a positive cue. */
@@ -188,7 +192,7 @@
       const inEvent = ahead.filter((c) => c.t >= first.t && c.t <= last.t), heavy = inEvent.reduce((a, c) => ((c.precipIn || 0) > (a.precipIn || 0) ? c : a), first);
       const total = inEvent.reduce((a, c) => a + (c.precipIn || 0), 0);
       const range = modelsPrecip ? modelsPrecip(first.t, last.t + H) : null;
-      rain = { start: first.t, end: last.t + H, heaviest: heavy.t, totalIn: Math.round(total * 100) / 100, range, hoursAboveFreezing: 0, missing: unknown(inEvent),
+      rain = { start: first.t, end: last.t + H, heaviest: heavy.t, totalIn: Math.round(total * 100) / 100, range, hoursAboveFreezing: 0, missing: unknown(inEvent), typed: !inEvent.some((c) => c.precip === "unresolved"),
         conflict: !!(after && after.groom && first.t < after.groom.end && last.t + H > after.groom.start) };
       /* after the rain: first dry hour with air at or below freezing, before the horizon */
       const post = span(rain.end, rain.end + 24 * H), cold = post.find((c) => !c.missing && !isWet(c) && Number.isFinite(c.tempF) && c.tempF <= 32);
@@ -232,7 +236,7 @@
       const out = { date: k, n: n + 1, hours: hs.length, longest, minWbF: minWb, rain, wind, status, outlook: n >= 3 };
       if (models && n >= 3) {
         const mins = Object.entries(models).map(([id, series]) => {
-          const v = series.filter((x) => byNight.get(k).some((c) => c.t === x.t)).map((x) => wetBulbF(x.tempF, x.rh, x.pressureHpa)).filter(Number.isFinite);
+          const v = series.filter((x) => byNight.get(k).some((c) => c.t === x.t)).map((x) => (Number.isFinite(x.wbF) ? x.wbF : wetBulbF(x.tempF, x.rh, x.pressureHpa))).filter(Number.isFinite);
           return v.length ? [id, Math.min(...v)] : null; }).filter(Boolean);
         if (mins.length >= 2) { const vals = mins.map((m) => m[1]); out.models = Object.fromEntries(mins); out.spreadF = Math.max(...vals) - Math.min(...vals); out.disagree = out.spreadF >= 3; }
       }
@@ -266,7 +270,10 @@
     const none = Object.values(per).filter((w) => w.found === false).length, missing = Object.values(per).filter((w) => w.missing).length;
     /* a blended window none of the sources shares closely: some source starts or ends 3+ h away from it */
     const hidden = blend.found && got.some((w) => Math.abs(w.start - blend.start) >= 3 * H || Math.abs(w.end - blend.end) >= 3 * H);
-    return { blend, per, spread, startH, endH, agree: !!spread && startH <= 1 && endH <= 1 && none === 0, none, missing, hidden };
+    /* tentative: the blended run is longer than every model's own run (stitched, not continuous support in any one model) */
+    const maxModelH = got.length ? Math.max(...got.map((w) => w.hours)) : 0, tentative = blend.found && got.length > 0 && blend.hours > maxModelH;
+    const withData = Object.values(per).filter((w) => !w.missing).length;
+    return { blend, per, spread, startH, endH, agree: !!spread && startH <= 1 && endH <= 1 && none === 0, none, missing, hidden, tentative, maxModelH, limited: withData < 2 };
   }
 
   /* ---------- region ---------- */

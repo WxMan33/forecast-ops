@@ -109,6 +109,14 @@ test("surface: missing forecast hours never give a positive cue", () => {
 test("surface: rain during a candidate groom window is flagged as a conflict", () => {
   const sp = plan("sustained", (h) => { const lh = +new Date(h.t).toLocaleString("en-US", { timeZone: K.TZ, hour: "2-digit", hourCycle: "h23" }); return h.t > K.NOW + 12 * 3600e3 && h.t < K.NOW + 24 * 3600e3 && lh === 8 ? { ...h, precipIn: 0.05, rainIn: 0.05, code: 61 } : h; });
   A.equal(sp.after.groom, null); A.equal(sp.after.why, "rain"); A.equal(local(sp.rain.start), "Fri 8 AM"); });
-test("surface: Blend's missing rain field — precipitation with a wet bulb above freezing counts as rain, below does not", () => {
-  A.ok(C.isWet({ precip: "none", rainIn: null, precipIn: 0.05, wbF: 33 })); A.ok(!C.isWet({ precip: "none", rainIn: null, precipIn: 0.05, wbF: 30 })); A.ok(!C.isWet({ precip: "none", rainIn: 0, precipIn: 0.05, wbF: 33 })); });
+test("Blend precipitation without type: unresolved, never rain by temperature and never dry", () => {
+  const h = { t: K.NOW, tempF: 36, rh: 95, pressureHpa: 990, windMph: 5, gustMph: 8, precipIn: 0.1, rainIn: null, snowIn: 0, code: null };
+  A.equal(C.classifyHour(h, P).precip, "unresolved"); A.ok(C.isWet({ precip: "unresolved" }));
+  A.equal(C.classifyHour({ ...h, snowIn: 0.3 }, P).precip, "snow");
+  const sp = plan("rainmorning", (x) => ({ ...x, rainIn: null, code: null }));
+  A.equal(sp.rain.typed, false); A.equal(sp.after.groom, null); });
+test("split run is tentative: longer than every model's own run; one model with data is limited guidance", () => {
+  const cw = C.compareWindows(C.fromBlend(K.blendInput("split")), P, { now: K.NOW }); A.ok(cw.tentative); A.ok(cw.blend.hours > cw.maxModelH);
+  A.ok(!C.compareWindows(C.fromBlend(K.blendInput("sustained")), P, { now: K.NOW }).tentative);
+  const fb = C.fromBlend(K.blendInput("sustained")); fb.sources = { gfs: fb.sources.gfs }; A.ok(C.compareWindows(fb, P, { now: K.NOW }).limited); });
 console.log(`ok - ${n} snowmaking checks`);

@@ -21,33 +21,42 @@ const EXPECT = { // headline = next USABLE window (demo profile: 90 min setup, 5
   windrain: { when: /8:30\s?PM – Fri, Dec 25 12:30\s?AM/, net: '4', hours: '6', limit: 'wind', state: 'ok', after: /Rain · Fri, Dec 25 1\s?PM – 6\s?PM/ },
   missing: { when: /Fri, Dec 25 · 8:30\s?PM – Sat, Dec 26 4:30\s?AM/, net: '8', hours: '13', state: 'ok', gaps: true, skipped: 'shortened' },
   midnight: { when: /11:30\s?PM – Fri, Dec 25 4:30\s?AM/, net: '5', hours: '7', limit: 'warm', state: 'ok' },
-  split: { when: /8:30\s?PM – Fri, Dec 25 4:30\s?AM/, net: '8', hours: '14', state: 'ok', models: 'differ', hidden: true },
+  split: { when: /8:30\s?PM – Fri, Dec 25 4:30\s?AM/, net: '8', hours: '14', state: 'ok', models: 'differ', hidden: true, tentative: /^No single model shows more than \d+ h: HRRR \d+ h · GFS \d+ h · ECMWF IFS \d+ h\.$/ },
   rainmorning: { when: /Thu, Dec 24 · 8:30\s?PM – Fri, Dec 25 1:30\s?AM/, net: '5', hours: '7', state: 'ok', surface: { groom: 'rain', inspect: 'candidate',
     rain: /Rain · Fri, Dec 25 3\s?AM – 6\s?AM, heaviest 4\s?AM, 0\.32 in · above freezing 5 h/, post: /inspect from 7\s?AM if it refreezes · top-up Fri, Dec 25 8:30\s?PM/ } },
   clearby: { when: /Fri, Dec 25 · 8:30\s?PM – Sat, Dec 26 4:30\s?AM/, net: '8', hours: '13', state: 'ok', skipped: 'shortened',
     skipText: /Earlier Fri, Dec 25 1\s?AM – 6\s?AM: 5 cold hours, only 2 h usable \(needs 3 h\)\./ },
 };
-/* the sustained case as an Open-Meteo forecast answer, shifted so it starts at the current hour */
-function liveAnswer() {
-  const c = K.CASES.sustained, now = Math.floor(Date.now() / 3600e3) * 3600e3, shift = now - K.NOW, hourly = { time: c.hours.map((h) => (h.t + shift) / 1000) };
-  const put = (m, list) => { const map = { temperature_2m: 'tempF', relative_humidity_2m: 'rh', surface_pressure: 'pressureHpa', wind_speed_10m: 'windMph', wind_gusts_10m: 'gustMph',
-    wind_direction_10m: 'dirDeg', precipitation: 'precipIn', rain: 'rainIn', showers: 'showersIn', snowfall: 'snowIn', weather_code: 'code' };
-    for (const [k, v] of Object.entries(map)) hourly[`${k}_${m}`] = list.map((h) => h[v]); };
-  put('gfs_seamless', c.hours); put('ecmwf_ifs025', c.models.ecmwf_ifs025);
-  hourly.relative_humidity_2m_gfs_seamless[30] = null; // one hour without humidity in live data
-  return { latitude: 39.15, longitude: -84.88, elevation: 160, hourly };
+/* The Blend page's own per-model requests (BlendPath.load), answered from the sustained case shifted to the current hour:
+   GFS seamless and ECMWF IFS full length, HRRR for 48 h, the other models with no coverage. Ensembles and NWS are refused,
+   so the page must carry on without them. */
+function blendAnswer(u) {
+  const sp = new URL(u).searchParams, model = sp.get('models'), names = (sp.get('hourly') || '').split(','), c = K.CASES.sustained;
+  const now = Math.floor(Date.now() / 3600e3) * 3600e3, shift = now - K.NOW;
+  const src = model === 'gfs_seamless' ? c.hours : model === 'gfs_hrrr' ? c.hours.slice(0, 48) : model === 'ecmwf_ifs025' ? c.models.ecmwf_ifs025 : null;
+  const list = src || c.hours.slice(0, 24), es = (t) => 6.112 * Math.exp(17.62 * t / (t + 243.12));
+  const td = (h) => { if (!Number.isFinite(h.tempF) || !Number.isFinite(h.rh)) return null; const t = (h.tempF - 32) * 5 / 9, g = Math.log(Math.max(h.rh, 1) / 100 * es(t) / 6.112); return (243.12 * g / (17.62 - g)) * 9 / 5 + 32; };
+  const map = { temperature_2m: (h) => h.tempF, dew_point_2m: td, precipitation: (h) => h.precipIn ?? 0, snowfall: (h) => h.snowIn ?? 0, wind_speed_10m: (h) => h.windMph, wind_gusts_10m: (h) => h.gustMph,
+    wind_direction_10m: (h) => h.dirDeg ?? 200, apparent_temperature: (h) => h.tempF, precipitation_probability: () => 10, cloud_cover: () => 50, weather_code: (h) => h.code ?? 0 };
+  const hourly = { time: list.map((h) => new Date(h.t + shift).toISOString().slice(0, 16)) };
+  for (const n of names) if (n) hourly[n] = list.map((h) => (src && map[n] ? map[n](h) : null));
+  if (model === 'gfs_seamless') hourly.dew_point_2m[30] = null; // one hour without dew point in live data
+  if (model === 'gfs_hrrr') for (let i = 36; i < 48; i++) hourly.dew_point_2m[i] = null; // HRRR without dew point for 12 h: its weight is renormalized
+  return { latitude: 39.15, longitude: -84.88, elevation: 160, timezone: 'GMT', utc_offset_seconds: 0, hourly };
 }
+const forecastRoute = (r, u, onAsk) => { const sp = new URL(u).searchParams; if (onAsk) onAsk(sp); return r.fulfill({ contentType: 'application/json', body: JSON.stringify(blendAnswer(u)) }); };
 (async () => {
   const srv = serve().listen(0, '127.0.0.1'); await new Promise((r) => srv.once('listening', r));
   const base = `http://127.0.0.1:${srv.address().port}/snowmaking.html`, browser = await chromium.launch();
   for (const [dev, opt] of [['desktop', DESK], ['phone', PHONE]]) {
     for (const id of [...Object.keys(EXPECT), 'live']) {
-      const ctx = await browser.newContext({ ...opt, timezoneId: 'America/New_York' }), page = await ctx.newPage(), errors = [], outside = [];
+      const ctx = await browser.newContext({ ...opt, timezoneId: 'America/New_York' }), page = await ctx.newPage(), errors = [], outside = [], asked = [];
       page.on('pageerror', (e) => errors.push(e.message));
       await ctx.route('**/*', (r) => { const u = r.request().url();
         if (u.startsWith('http://127.0.0.1')) return r.continue();
-        if (u.startsWith('https://api.open-meteo.com/v1/forecast')) return r.fulfill({ contentType: 'application/json', body: JSON.stringify(liveAnswer()) });
+        if (u.startsWith('https://api.open-meteo.com/v1/forecast')) { asked.push(new URL(u).searchParams.get('models')); return forecastRoute(r, u); }
         if (/open-meteo\.com\/data\/.*meta\.json/.test(u)) return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ last_run_initialisation_time: Math.floor(Date.now() / 1000) - 3 * 3600 }) });
+        if (/ensemble-api\.open-meteo\.com|api\.weather\.gov|raw\.githubusercontent\.com\/WxMan33\/forecast-ops\/main\/feeds\//.test(u)) return r.abort(); // the Blend page's own ensemble, NWS and native RRFS requests, refused here
         outside.push(u); return r.abort(); });
       await page.goto(id === 'live' ? base : `${base}?case=${id}`);
       await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 15000 }).catch(() => {});
@@ -67,7 +76,11 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
       check(r.detailsClosed && r.profileClosed, `${tag} Details and profile closed by default`);
       if (id === 'live') {
         check(r.cols === 72, `${tag} 72 hourly columns (${r.cols})`);
-        check(/HRRR run .* \(3 h old\)/.test(r.src), `${tag} source age shown (${r.src})`);
+        check(/^Snowmaking wet-bulb blend · your Blend recipe \(.+\) · oldest run .*\(3 h old\)$/.test(r.src), `${tag} source is the user's Blend recipe, with run age (${r.src})`);
+        check(asked.includes('gfs_seamless') && asked.includes('ecmwf_ifs025') && asked.includes('gfs_hrrr') && asked.length >= 8 && new Set(asked).size === asked.length, `${tag} the Blend page's own per-model requests, once each (${asked.length})`);
+        check(await page.evaluate(() => !localStorage.getItem('ops_blend_period_weights_v1')), `${tag} the user's saved Blend weights are not written`);
+        { await page.click('#smDetails summary'); const d = await page.textContent('#smDetails');
+          check(/Sources with paired inputs: [^.]*GFS[^.]*\./.test(d) && /Weighted but without paired inputs: .*renormalized in \d+ of 72 h/.test(d), `${tag} Details name the paired sources and the renormalized weight (${(d.match(/Sources with[^]*?h\./) || ['none'])[0]})`); }
         check(/^\S/.test(r.when) && r.ready === '1', `${tag} headline from live parsing (${r.when.trim()})`);
       } else {
         const e = EXPECT[id];
@@ -93,6 +106,9 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
             await page.goto(base + '?case=sustained'); await page.waitForFunction(() => document.body.dataset.ready);
             check((await page.getAttribute('[data-crew]', 'data-crew')) === 'none', `${tag} marks belong to their own run, not another`);
           } }
+        { const tv = await page.evaluate(() => ({ tag: !!document.querySelector('[data-tentative]'), line: document.querySelector('[data-tentative-line]')?.textContent || '' }));
+          if (e.tentative) check(tv.tag && e.tentative.test(tv.line), `${tag} stitched run marked tentative, model durations alongside (${tv.line})`);
+          else check(!tv.tag, `${tag} not marked tentative`); }
         if (e.skipText) check(e.skipText.test(r.skipText), `${tag} one-line reason (${r.skipText.trim()})`);
         if (e.limit) check(r.limit === e.limit, `${tag} limited by ${e.limit} (${r.limit})`);
         if (e.after) check(e.after.test(r.after), `${tag} after-run cue (${r.after.trim()})`);
@@ -124,7 +140,7 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
     page.on('pageerror', (e) => errors.push(e.message));
     await ctx.route('**/*', (r) => { const u = r.request().url();
       if (u.startsWith('http://127.0.0.1')) return r.continue();
-      if (u.startsWith('https://api.open-meteo.com/v1/forecast')) { lats.push(new URL(u).searchParams.get('latitude')); return r.fulfill({ contentType: 'application/json', body: JSON.stringify(liveAnswer()) }); }
+      if (u.startsWith('https://api.open-meteo.com/v1/forecast')) return forecastRoute(r, u, (sp) => { if (sp.get('models') === 'gfs_seamless') lats.push(sp.get('latitude')); });
       if (/meta\.json/.test(u)) return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ last_run_initialisation_time: Math.floor(Date.now() / 1000) - 3600 }) });
       return r.abort(); });
     await page.goto(base); await page.waitForFunction(() => document.body.dataset.ready);
@@ -165,7 +181,7 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
       check(r.pins.join() === '?site=perfect-north,?site=snow-trails' && r.sites.length === 2 && r.sites.every((x) => /Favorable/.test(x)), `${tag} only the two demo points, each linking to its screen`);
       check(r.hidden && r.current === 'region', `${tag} resort sections hidden, Region tab current`);
       check(r.hx <= 1, `${tag} no sideways page scroll (${r.hx}px)`);
-      if (mode === 'live') { check(asked.length === 1 && asked[0] === 92, `${tag} one multi-point request for 90 cells + 2 points (${asked.join()})`); check(/HRRR run/.test(r.src), `${tag} source age shown`); }
+      if (mode === 'live') { check(asked.length === 1 && asked[0] === 92, `${tag} one multi-point request for 90 cells + 2 points (${asked.join()})`); check(/^Open-Meteo GFS, not your Blend · HRRR run/.test(r.src), `${tag} source says it is not the Blend (${r.src})`); }
       else check(/Not a forecast/.test(r.src), `${tag} labelled as a frozen sample`);
       if (mode === 'case') { await page.click('#smProfile summary'); await page.fill('#smProfile input[data-k="startWbF"]', '20'); await page.dispatchEvent('#smProfile input[data-k="startWbF"]', 'change');
         await page.waitForFunction(() => window.__sm && window.__sm.counts.favorable !== 72, null, { timeout: 5000 }).catch(() => {});
