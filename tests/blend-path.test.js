@@ -140,5 +140,44 @@ function wetBulbF(tF, rh, p) { if (![tF, rh, p].every((x) => typeof x === 'numbe
   assert.ok(!('e' in x.bySource) && x.firstStart.noStart.includes('c'), 'no data is not "no start"; a source that never qualifies is listed');
   assert.deepEqual([x.firstStart.earliest.id, x.firstStart.latest.id], ['a', 'b'], 'earliest and latest first start by source');
   assert.throws(() => BP.crossings(toy, {}), /startF/);
+  /* retained weight, eligible sources and heavy-dropout flags (ChatGPT science review, heads-up#76 8038592728) */
+  const sh = (id, i) => C.blend.hourWeight(data, BP.present(base, data), base.rules, id, 'temperature_2m', i);
+  for (const i of [10, 50, 70]) {
+    const h = a.trace.hours[i], cfg = SOURCES.map((m) => m.id).filter((id) => sh(id, i) > 0), wAll = cfg.reduce((x, id) => x + sh(id, i), 0);
+    const kept = h.eligible.reduce((x, id) => x + sh(id, i), 0);
+    assert.ok(Math.abs(h.retainedWeight - kept / wAll) < 1e-4, `hour ${i}: retained weight = eligible weight / configured weight`);
+    assert.deepEqual(h.heavyDropped, cfg.filter((id) => !h.eligible.includes(id) && sh(id, i) / wAll >= BP.HEAVY_SHARE), `hour ${i}: heavy dropouts by share`);
+  }
+  assert.ok(a.trace.hours[10].retainedWeight < 1 && a.trace.hours[10].dropped.includes('ecmwf_ens'), 'the ensemble temperature weight is not retained in the wet bulb');
+  /* make one heavily weighted source lose its dew point for six hours: flagged, renormalized, traced */
+  const heavyProf = JSON.parse(JSON.stringify(custom)); for (const sc of ['near', 'nearTemp', 'far']) heavyProf[sc].ecmwf_ifs025 = { on: true, w: 30 };
+  const hr = BP.recipe(store({ ops_blend_cfg_v: 3, ops_blend_preset: 'custom', ops_blend_period_weights_v1: heavyProf }), C);
+  const savedTd = data.models.ecmwf_ifs025.h.dew_point_2m; data.models.ecmwf_ifs025.h.dew_point_2m = savedTd.map((v, i) => (i >= 20 && i < 26 ? null : v));
+  const hd = BP.wetBulbInputs(data, hr, { wetBulbF, C, now: t0 });
+  data.models.ecmwf_ifs025.h.dew_point_2m = savedTd;
+  assert.ok(hd.trace.hours.slice(20, 26).every((h) => h.heavyDrop && h.heavyDropped.includes('ecmwf_ifs025') && h.retainedWeight < 0.5), 'a heavily weighted source without its pair is flagged and retained weight falls');
+  assert.ok(!hd.trace.hours[19].heavyDrop && !hd.trace.hours[26].heavyDrop && hd.trace.heavyDrops.length === 6, 'flag only for those hours; trace lists them');
+  assert.ok(hd.hours[22].blend.heavyDrop && hd.hours[22].sources.ecmwf_ifs025 === undefined, 'hour view carries the flag; the source is absent that hour');
+  /* pressure: sensitivity near the start/stop cutoffs, standard atmosphere vs a model's own surface pressure */
+  let worst = { dry: 0, moist: 0 };
+  for (const z of [150, 300, 600]) { const ps = BP.pStd(z);
+    for (let t = 20; t <= 40; t += 0.5) for (let rh = 10; rh <= 100; rh += 5) { const w0 = wetBulbF(t, rh, ps); if (w0 < 22 || w0 > 30) continue;
+      const d = Math.max(Math.abs(wetBulbF(t, rh, ps + 30) - w0), Math.abs(wetBulbF(t, rh, ps - 30) - w0)); if (rh >= 50) worst.moist = Math.max(worst.moist, d); else worst.dry = Math.max(worst.dry, d); } }
+  assert.ok(worst.dry <= 0.255 && worst.moist <= 0.125, `30 hPa sensitivity near cutoffs: dry ${worst.dry.toFixed(3)} °F, moist ${worst.moist.toFixed(3)} °F (disclosed figures 0.25 and 0.12)`);
+  assert.ok(worst.dry > 0.245 && worst.moist > 0.115, 'the disclosed figures match the measured worst case to rounding (neither under- nor overstated)');
+  assert.ok(/30 hPa/.test(BP.PRESSURE_METHOD) && !/under 0\.1/.test(BP.PRESSURE_METHOD), 'disclosure states the measured band, not a fixed under-0.1 claim');
+  const pTest = BP.pStd(300) + 30, savedSP = data.models.gfs_seamless.h.surface_pressure;
+  data.models.gfs_seamless.h.surface_pressure = ms.map(() => pTest);
+  const pa = BP.wetBulbInputs(data, base, { wetBulbF, C, now: t0 });
+  delete data.models.gfs_seamless.h.surface_pressure; if (savedSP) data.models.gfs_seamless.h.surface_pressure = savedSP;
+  const i0 = 12, gS = a.hours[i0].sources.gfs_seamless, gA = pa.hours[i0].sources.gfs_seamless;
+  assert.equal(gA.pressureSource, 'model'); assert.equal(gS.pressureSource, 'standard'); assert.equal(gA.pressureHpa, pTest);
+  assert.ok(Math.abs(gA.wbF - gS.wbF) > 0 && Math.abs(gA.wbF - gS.wbF) <= gS.wbPressureBandF + 1e-9, 'a model surface pressure 30 hPa off moves Tw within the reported band');
+  assert.ok(a.hours.every((h) => h.blend.wbF == null || (h.blend.wbPressureBandF > 0 && h.blend.wbPressureBandF < 0.3)), 'every hour reports a pressure band');
+  { const T = data.models.gfs_seamless.h.temperature_2m[i0], rh = BP.rhOf(T, data.models.gfs_seamless.h.dew_point_2m[i0]), p0 = BP.pStd(300), w0 = wetBulbF(T, rh, p0);
+    const exact = Math.max(Math.abs(wetBulbF(T, rh, p0 + 30) - w0), Math.abs(wetBulbF(T, rh, p0 - 30) - w0));
+    assert.ok(Math.abs(gS.wbPressureBandF - exact) < 1e-3, 'per-source band = larger wet-bulb change for +/-30 hPa');
+    const h = a.hours[i0], wsum = Object.entries(a.trace.hours[i0].weights).reduce((x, [id, w]) => x + w * a.hours[i0].sources[id].wbPressureBandF, 0);
+    assert.ok(Math.abs(h.blend.wbPressureBandF - wsum) < 2e-3, 'blended band = weighted mean of source bands'); }
   console.log(`ok - blend path: request parity (${before.length} requests; elevation only on non-RRFS), recipe parity for 5 presets, read-only, blended T/Td parity, weight changes, renormalization and coverage traced`);
 })().catch((e) => { console.error(e); process.exit(1); });
