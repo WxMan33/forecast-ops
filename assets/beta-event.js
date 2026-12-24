@@ -185,7 +185,7 @@
       .then((out) => {
         if (g !== gen || out.cancelled) return;
         recovery = null; document.body.dataset.recovery = "done";
-        if (fromEmpty && !lastView) { retried = false; $("decision").textContent = "Weather guidance could not be loaded."; $("keys").innerHTML = '<p class="bx-note">The forecast service kept limiting requests. Try <span aria-hidden="true">↻</span> in a minute.</p>'; coverageNote(null); }
+        if (fromEmpty && !lastView) { retried = false; $("decision").textContent = "Weather guidance could not be loaded."; $("keys").innerHTML = '<p class="bx-note">The forecast service kept limiting requests from this network. Try <span aria-hidden="true">↻</span> later, or from another network.</p>'; coverageNote(null); }
       });
   }
   function coverageNote(text, state) {
