@@ -70,10 +70,15 @@ def route(r):
   r.fulfill(status=503,body='test outage');return
  r.fulfill(content_type='application/octet-stream',body=((new_fixture if '/surface/' in url else fixture)/name).read_bytes())
 def count(name):return sum(u.endswith(name) for u in requests)
+def settle(page):
+ # let the current map finish drawing and its debounced resize/limits handlers run before navigating away, so a
+ # half-torn-down map never throws into the error list (a slow runner otherwise races the next page.goto)
+ page.wait_for_function("(() => { const m = (window.__conus || window.__maps || {}).map; return !m || (m.loaded() && !m.isMoving()); })()")
+ page.wait_for_timeout(300)
 with sync_playwright() as p:
  browser=p.chromium.launch(args=['--use-angle=swiftshader','--enable-unsafe-swiftshader'])
  context=browser.new_context(viewport={'width':1440,'height':1000})
- context.route('**/*',route);page=context.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
+ context.route('**/*',route);page=context.new_page();page.on('pageerror',lambda e:errors.append(f'{e} [{page.url}]\n{e.stack}'))
  page.goto(origin+'/maps.html?data='+origin+'/qa-map/data')
  page.wait_for_function('document.querySelector("#runInfo").textContent.includes("loaded for this run")')
  page.wait_for_function('window.__maps && __maps.map.queryRenderedFeatures({layers:["place-labels"]}).length>0')
@@ -149,7 +154,7 @@ with sync_playwright() as p:
   assert page.evaluate('Math.max(document.body.scrollWidth,document.documentElement.scrollWidth)<=innerWidth+1')
   page.screenshot(path=str(out/f'maps-demand-surface-{width}.png'),full_page=True)
  # County geography and town forecasts stay distinct from the Values toggle.
- page.goto(origin+'/maps.html?domain=conus&data='+origin+'/qa-map/data&field=apcp_run&map=39.1,-84.5,8.1')
+ settle(page);page.goto(origin+'/maps.html?domain=conus&data='+origin+'/qa-map/data&field=apcp_run&map=39.1,-84.5,8.1')
  page.wait_for_function("window.__conus?.map.queryRenderedFeatures({layers:['counties']}).length > 0")
  page.wait_for_function("window.__conus?.labelsShown?.some(x => String(x.k).startsWith('town:') && x.name && x.text === '0.24')")
  page.wait_for_function("window.__conus?.map.queryRenderedFeatures({layers:['places']}).some(f => f.properties.name === 'Cincinnati')")
@@ -161,7 +166,7 @@ with sync_playwright() as p:
  page.wait_for_function("window.__conus?.map.queryRenderedFeatures({layers:['counties']}).length === 0")
  print('CONUS browser: county lines at local zoom, native named plots, dry city name and Values Off pass')
  # ECMWF on its lat-lon grid: offered in the model menu off GitHub Pages, drawn on the lat-lon projection, its own credit
- page.goto(origin+'/maps.html?domain=conus&model=ecmwf&data='+origin+'/qa-map/data&field=t2m&map=39.1,-84.5,5')
+ settle(page);page.goto(origin+'/maps.html?domain=conus&model=ecmwf&data='+origin+'/qa-map/data&field=t2m&map=39.1,-84.5,5')
  page.wait_for_function("window.__conus?.man && __conus.draw && __conus.draw.length > 0")
  assert page.evaluate("__conus.P.kind")=='latlon','a regular_ll manifest selects the lat-lon projection'
  assert 'ecmwf' in page.evaluate("[...document.querySelectorAll('#modelSel option')].map(o=>o.value)"),'ECMWF is in the model menu off GitHub Pages'
@@ -185,7 +190,7 @@ with sync_playwright() as p:
  page.evaluate("MapsConus.api.point(39.1,-84.5)")
  page.wait_for_function("document.querySelector('#inspect').innerText.includes('Total snowfall since run start (ECMWF, Kuchera)')")
  page.select_option('#fieldSel','t2m')
- page.goto(origin+'/maps.html?domain=conus&field=t2m')
+ settle(page);page.goto(origin+'/maps.html?domain=conus&field=t2m')
  page.wait_for_function("document.querySelectorAll('#modelSel option').length>0")
  assert not {'ecmwf','rrfs'}&set(page.evaluate("[...document.querySelectorAll('#modelSel option')].map(o=>o.value)")),'R2-only models are not offered on GitHub Pages'
  print('CONUS browser: ECMWF lat-lon grid, menu, native cell value, Kuchera snowfall entries and credit pass')

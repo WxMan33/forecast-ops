@@ -89,13 +89,13 @@
       const w = LIGHTNING_WORD[h.thunder] || "Unavailable", raised = h.thunder !== "normal";
       return raised ? { state: "concern", tier: h.thunder, icon: "ϟ", text: w, why: `Lightning potential ${w.toLowerCase()} (forecast signal, not detected lightning)` } : { state: "clear", text: "Low", why: "Lightning potential low, not zero (forecast signal, not detected lightning)" };
     });
-    const values = valueRows(hrs, now, "No data").filter((r) => r.key !== "chance").map((r) => (r.key === "pop" ? { ...r, label: "Rain chance", sub: "each hour, at the venue" } : r.key === "qpf" ? { ...r, label: "Rain amount", sub: "inches" } : r));
+    const values = valueRows(hrs, now, "No data").filter((r) => r.key !== "chance").map((r) => (r.key === "pop" ? { ...r, label: "Rain chance", sub: "" } : r.key === "qpf" ? { ...r, label: "Rain amount", sub: "inches" } : r));
     /* planner-defined slots: say which hour each column's hour-ending values cover */
     if (custom) values.forEach((r) => { if (r.key === "pop") r.sub = "hour ending at the time shown"; if (r.key === "qpf") r.sub = "inches, hour ending at the time shown"; if (r.key === "gust") r.sub = "mph, hour ending at the time shown"; });
     const rows = [
       { key: "phase", kind: "phase", label: "Phase", cells: phaseCells },
-      { key: "concern", kind: "summary", label: "Hourly signal", sub: summary.every((c) => c.state === "clear") ? "none in these hours" : "tap to select the hour", cells: summary },
-      ...con.rows.filter((r) => r.key !== "lightning").map((r) => ({ key: `hz-${r.key}`, kind: "concern", label: `${HZ_ICON[r.key]} ${r.label}`, sub: "rating for this part of the event", cells: r.cells.map((c) => cellOf(c, "")) })),
+      { key: "concern", kind: "summary", label: "Hourly signal", sub: summary.every((c) => c.state === "clear") ? "none in these hours" : "", cells: summary },
+      ...con.rows.filter((r) => r.key !== "lightning").map((r) => ({ key: `hz-${r.key}`, kind: "concern", label: `${HZ_ICON[r.key]} ${r.label}`, cells: r.cells.map((c) => cellOf(c, "")) })),
       { key: "lightning", kind: "concern", label: "ϟ Lightning", sub: "potential", cells: lightningCells },
       ...values,
     ];
@@ -103,7 +103,9 @@
     const legend = [
       ...["monitor", "prepare", "action"].filter((t) => tiers.includes(t)).map((t) => ({ state: "concern", tier: t, text: { monitor: "Watch: the lowest planning rating", prepare: "Plan for it: the middle rating", action: "Likely disruptive: the highest rating" }[t] })),
       { state: "flag", text: "Low: a signal below the phase planning threshold" }, { state: "clear", text: "– no specific hourly signal; see phase plan above" },
-      { state: "partial", text: "Limited: some guidance missing" }, { state: "missing", text: "n/a or No data: no guidance (not an all-clear)" }];
+      { state: "partial", text: "Limited: some guidance missing" }, { state: "missing", text: "n/a or No data: no guidance (not an all-clear)" }]
+      /* Brad 8009494317: the key lists only what this table draws; "No data" always stays (missing is never an all-clear) */
+      .filter((k) => k.state === "concern" || k.state === "missing" || rows.some((r) => (r.cells || []).some((c) => c && c.state === k.state && k.state !== "clear")));
     const note = "Shading marks hours with an identified signal; its colour uses the existing phase rating. A phase plan does not mean every hour has that threat. Rain chance is the blended hourly chance at the venue. Lightning potential is forecast guidance, not detected lightning.";
     function detail(i) {
       const h = hrs[i], a = axis[i], hits = con.rows.map((r) => ({ r, c: r.cells[i] })).filter((x) => x.c.state === "concern" || x.c.state === "flag");
