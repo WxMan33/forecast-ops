@@ -26,6 +26,7 @@ jobs:
       - run: node tests/snowmaking.test.js && node tests/snowmaking-wetbulb.test.js && node tests/snowmaking-physics.test.js && node tests/snowmaking-events.test.js && node tests/snowmaking-equipment.test.js && node tests/mountain.test.js
       - run: node tests/threats-core.test.js && node tests/threats-colors.test.js && node tests/threats-codes.test.js && node tests/threats-feeds.test.js && node tests/threats-match.test.js && node tests/threats-outlook.test.js && node tests/threats-functions.test.mjs
       - run: node tests/official-hazards.test.js
+      - run: node tests/mountain-ops-data.test.js
       - run: node tests/severe-research.test.js
       - run: node tests/severe-daily.test.js
       - run: node tests/severe-contours.test.js
