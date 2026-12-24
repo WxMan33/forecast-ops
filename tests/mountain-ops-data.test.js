@@ -156,7 +156,9 @@ assert.equal(M.dirFrom(0, 0), null, "calm has no direction");
   assert.ok(b.bulletin.issued === null && b.bulletin.unavailable && /regional backcountry/.test(b.bulletin.label), "bulletin linked; its times stated as unavailable, not invented");
   const q = M.toBands(M.build(quiet, { C }), quiet);
   assert.ok(q.area.bands.every((x) => x.hours.some((h) => h.snowLevelFt != null || h.snowLevelBelowGround)), "NWS snow level per band in the live case");
-  assert.ok(q.stations.find((x) => x.id === "awos-0CO").stale, "the silent ridge station is stale"); }
+  assert.ok(q.stations.find((x) => x.id === "awos-0CO").stale, "the silent ridge station is stale");
+  assert.equal(q.stations.find((x) => x.id === "awos-0CO").lastReportT, Date.parse("2026-12-23T09:15Z"), "the station carries its last report time (ms)");
+  assert.ok(q.stations.find((x) => x.id === "snotel-335").lastReportT <= q.now, "SNOTEL last report at or before now"); }
 
 /* ---- wording guard: weather inputs only ---- */
 { const text = JSON.stringify([M.LABELS, M.UNAVAILABLE, M.LINKS]).toLowerCase();
