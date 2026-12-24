@@ -306,9 +306,14 @@
   /* ---------- hour convention ---------- */
   /* Open-Meteo's precipitation, rain, showers and snowfall at hour t are totals for the hour ENDING at t (ws2, #76). This page reads
      every hour as the one STARTING at t, so live hours take those four amounts from hour t + 1; an hour with no next hour gets none
-     (null, never 0). Temperature, wind and the weather code are left as they are. The frozen samples are already hour-starting. */
+     (null, never 0). Temperature and wind are left as they are. The weather code is "instant for clouds and fog, preceding hour for
+     precipitation" (Open-Meteo docs): a precipitation code (WMO 50-99) moves back with the amounts, a cloud or fog code stays.
+     The frozen samples are already hour-starting. */
   const ACCUM = ["precipIn", "rainIn", "showersIn", "snowIn"];
-  const shiftOne = (h, nx) => { const o = { ...h }; ACCUM.forEach((k) => { if (k in o) o[k] = nx && nx[k] != null ? nx[k] : null; }); return o; };
+  const wetCode = (c) => Number.isFinite(c) && c >= 50;
+  const shiftOne = (h, nx) => { const o = { ...h }; ACCUM.forEach((k) => { if (k in o) o[k] = nx && nx[k] != null ? nx[k] : null; });
+    if ("code" in o) { const next = nx ? nx.code : null; o.code = wetCode(next) ? next : wetCode(h.code) ? (Number.isFinite(next) ? next : null) : h.code; }
+    return o; };
   function hourStarting(hours) {
     const at = new Map((hours || []).map((h) => [h.t, h]));
     return (hours || []).map((h) => shiftOne(h, at.get(h.t + H)));

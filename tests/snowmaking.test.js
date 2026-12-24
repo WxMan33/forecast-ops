@@ -159,7 +159,9 @@ test("hour convention: live Open-Meteo amounts (hour ending at t) move back one 
   const ending = base.map((h, i) => (i === k ? { ...h, precipIn: 0.05, rainIn: 0.05, snowIn: 0 } : { ...h, precipIn: 0, rainIn: 0, snowIn: 0 }));
   const hs = C.hourStarting(ending), at = (t) => hs.find((h) => h.t === t);
   A.equal(at(t0 - C.H).rainIn, 0.05); A.equal(at(t0 - C.H).precipIn, 0.05); A.equal(at(t0).rainIn, 0);
-  A.equal(at(t0).tempF, base[k].tempF); A.equal(at(t0).code, base[k].code); A.equal(hs.at(-1).precipIn, null); A.equal(hs.at(-1).rainIn, null);
+  A.equal(at(t0).tempF, base[k].tempF);
+  const codes = [3, 61, 63, 2, 45, 0].map((code, i) => ({ t: t0 + i * C.H, code, precipIn: 0 })), cs = C.hourStarting(codes).map((h) => h.code);
+  A.deepEqual(cs, [61, 63, 2, 2, 45, 0]); A.equal(C.hourStarting([{ t: t0, code: 61 }])[0].code, null); // rain codes (hour ending) move back an hour; cloud and fog codes stay A.equal(hs.at(-1).precipIn, null); A.equal(hs.at(-1).rainIn, null);
   const wet = (list) => C.classify(list, P).filter((h) => h.reasons.includes("rain")).map((h) => h.t);
   A.deepEqual(wet(ending), [t0]); A.deepEqual(wet(hs), [t0 - C.H]);
   const gap = ending.filter((h, i) => i !== k + 1), g = C.hourStarting(gap).find((h) => h.t === t0);
