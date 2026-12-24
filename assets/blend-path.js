@@ -62,7 +62,14 @@
   const es = (c) => 6.112 * Math.exp(17.62 * c / (c + 243.12));            // Magnus over water, hPa (same constants as snowmaking-core)
   const rhOf = (tF, tdF) => (tF == null || tdF == null || !isFinite(tF) || !isFinite(tdF) ? null : Math.min(100, 100 * es(fToC(tdF)) / es(fToC(tF))));
   const pStd = (z) => (z == null || !isFinite(z) ? null : 1013.25 * Math.pow(1 - 2.25577e-5 * z, 5.25588)); // ICAO standard atmosphere, hPa
-  const PRESSURE_METHOD = "Model Blend fetches no pressure: surface pressure is the ICAO standard atmosphere at each source's own grid elevation (under 0.1 °F effect on wet bulb for ordinary weather).";
+  /* Pressure. Model Blend fetches no surface pressure, so each source uses the ICAO standard atmosphere at its own grid
+     elevation, or the model's own hourly surface_pressure if the data ever carries it. Measured sensitivity for wet bulbs
+     of 22-30 °F at grid elevations up to 600 m (heads-up#76): a 30 hPa error moves the wet bulb up to 0.25 °F in dry air
+     (RH under 50%) and 0.12 °F at RH 50% or more; 20 hPa moves it up to 0.17 °F and 0.08 °F. Winter highs can sit 20-30 hPa above standard, so every
+     hour reports the band for +/-30 hPa rather than a fixed claim. */
+  const PRESSURE_BAND_HPA = 30;
+  const HEAVY_SHARE = 0.25;   // a dropped source carrying at least this share of the hour's configured temperature weight is flagged
+  const PRESSURE_METHOD = "Model Blend fetches no pressure: each source uses the standard atmosphere at its own grid elevation (or the model's surface pressure if supplied). Each hour reports how far the wet bulb would move for a 30 hPa error (wbPressureBandF); near snowmaking cutoffs that is up to about 0.25 °F in dry air and 0.12 °F in moist air.";
   const BASIS = "Blended wet bulb: each source's own wet bulb from its same-hour temperature and dew point, combined at the user's Blend temperature weights, renormalized over the sources that have both fields that hour. Sources without dew point (the ensembles) do not enter it.";
 
   /* Blend's own hourly value for v, exactly as the Blend page computes it (weights per hour, sources with data). */
@@ -78,8 +85,10 @@
     const ids = Object.keys(ws), sources = {};
     for (const id of ids) {
       const md = data.models[id], T = md.h.temperature_2m || [], Td = md.h.dew_point_2m || null, elev = md.elev != null ? md.elev : fallbackElevation, p = pStd(elev);
-      const RH = T.map((t, i) => (Td ? rhOf(t, Td[i]) : null)), Tw = T.map((t, i) => (RH[i] == null || p == null ? null : wetBulbF(t, RH[i], p)));
-      sources[id] = { name: names[id] || id, kind: md.kind || "model", elevation_m: elev, pressureHpa: p, T: T.slice(0, n), Td: Td ? Td.slice(0, n) : null, RH, Tw, hasDewPoint: !!Td,
+      const sp = md.h.surface_pressure || null, P = T.map((_, i) => (sp && sp[i] != null && isFinite(sp[i]) ? sp[i] : p));
+      const RH = T.map((t, i) => (Td ? rhOf(t, Td[i]) : null)), Tw = T.map((t, i) => (RH[i] == null || P[i] == null ? null : wetBulbF(t, RH[i], P[i])));
+      const band = T.map((t, i) => (Tw[i] == null ? null : Math.max(Math.abs(wetBulbF(t, RH[i], P[i] + PRESSURE_BAND_HPA) - Tw[i]), Math.abs(wetBulbF(t, RH[i], P[i] - PRESSURE_BAND_HPA) - Tw[i]))));
+      sources[id] = { name: names[id] || id, kind: md.kind || "model", elevation_m: elev, pressureHpa: p, P, pressureSource: sp ? "model" : "standard", band, T: T.slice(0, n), Td: Td ? Td.slice(0, n) : null, RH, Tw, hasDewPoint: !!Td,
         lastHour: (() => { for (let i = n - 1; i >= 0; i--) if (T[i] != null) return data.ms[i]; return null; })(),
         lastPairHour: (() => { for (let i = n - 1; i >= 0; i--) if (Tw[i] != null) return data.ms[i]; return null; })() };
     }
@@ -93,10 +102,15 @@
       const pb = (() => { const rh = rhOf(t.v, d.v); const elevs = tw.parts.map(([id]) => sources[id].elevation_m).filter((z) => z != null); const z = elevs.length ? elevs.reduce((a, b) => a + b, 0) / elevs.length : fallbackElevation; const p = pStd(z); return rh == null || p == null ? null : wetBulbF(t.v, rh, p); })();
       blended.TwFromBlendPair.push(pb);
       const configured = ids.filter((id) => wT(id, i) > 0), used = tw.parts.map(([id]) => id);
+      const wAll = configured.reduce((a, id) => a + wT(id, i), 0), retained = wAll ? tw.w / wAll : null;
+      const heavy = configured.filter((id) => !used.includes(id) && wT(id, i) / wAll >= HEAVY_SHARE);
+      const bandF = tw.w ? tw.parts.reduce((a, [id, w]) => a + w * sources[id].band[i], 0) / tw.w : null;
       const tIds = t.parts.map(([id]) => id).sort().join(), dIds = d.parts.map(([id]) => id).sort().join();
       hours.push({ ms: data.ms[i], weights: Object.fromEntries(tw.parts.map(([id, w]) => [id, +(w / tw.w).toFixed(4)])),
         dropped: configured.filter((id) => !used.includes(id)), renormalized: used.length > 0 && used.length < configured.length,
-        mixedBlendPair: tIds !== dIds, lead: data.ms[i] < now + 48 * 3600e3 ? "near" : "far" });
+        mixedBlendPair: tIds !== dIds, lead: data.ms[i] < now + 48 * 3600e3 ? "near" : "far",
+        eligible: used, retainedWeight: retained == null ? null : +retained.toFixed(4), heavyDropped: heavy, heavyDrop: heavy.length > 0,
+        wbPressureBandF: bandF == null ? null : +bandF.toFixed(3) });
       const mix = used.slice().sort().join();
       if (prevMix !== null && mix !== prevMix) changes.push({ ms: data.ms[i], from: prevMix ? prevMix.split(",") : [], to: mix ? mix.split(",") : [] });
       prevMix = mix;
@@ -107,18 +121,20 @@
     const hourList = data.ms.slice(0, n).map((t, i) => {
       const src = {};
       for (const id of ids) { const S = sources[id], md = data.models[id]; if (S.Tw[i] == null) continue;
-        src[id] = { name: S.name, tempF: S.T[i], tdF: S.Td[i], rh: S.RH[i], pressureHpa: S.pressureHpa, wbF: S.Tw[i], elevM: S.elevation_m,
+        src[id] = { name: S.name, tempF: S.T[i], tdF: S.Td[i], rh: S.RH[i], pressureHpa: S.P[i], pressureSource: S.pressureSource, wbF: S.Tw[i], wbPressureBandF: +S.band[i].toFixed(3), elevM: S.elevation_m,
           windMph: val(md.h.wind_speed_10m, i), gustMph: val(md.h.wind_gusts_10m, i), precipIn: val(md.h.precipitation, i), rainIn: null, snowIn: val(md.h.snowfall, i) }; }
-      return { t, blend: { tempF: blended.T[i], tdF: blended.Td[i], rh: rhOf(blended.T[i], blended.Td[i]), wbF: blended.Tw[i], wbFromBlendPairF: blended.TwFromBlendPair[i],
+      return { t, blend: { tempF: blended.T[i], tdF: blended.Td[i], rh: rhOf(blended.T[i], blended.Td[i]), wbF: blended.Tw[i], wbFromBlendPairF: blended.TwFromBlendPair[i], wbPressureBandF: hours[i].wbPressureBandF,
+        retainedWeight: hours[i].retainedWeight, eligible: hours[i].eligible, heavyDrop: hours[i].heavyDrop, heavyDropped: hours[i].heavyDropped,
         windMph: other.windMph[i], gustMph: other.gustMph[i], precipIn: other.precipIn[i], rainIn: null, snowIn: other.snowIn[i] }, sources: src };
     });
-    const segments = []; for (const h of hours) { const key = JSON.stringify([h.weights, h.dropped, h.renormalized]), last = segments[segments.length - 1];
-      if (last && last.key === key) last.to = h.ms; else segments.push({ key, from: h.ms, to: h.ms, weights: h.weights, dropped: h.dropped, renormalized: h.renormalized }); }
+    const segments = []; for (const h of hours) { const key = JSON.stringify([h.weights, h.dropped, h.renormalized, h.retainedWeight, h.heavyDropped]), last = segments[segments.length - 1];
+      if (last && last.key === key) last.to = h.ms; else segments.push({ key, from: h.ms, to: h.ms, weights: h.weights, dropped: h.dropped, renormalized: h.renormalized, retainedWeight: h.retainedWeight, heavyDropped: h.heavyDropped }); }
     segments.forEach((x) => delete x.key);
     return { tz: data.tz, ms: data.ms.slice(0, n), sources, blended, hours: hourList,
       trace: { recipeId: r.id, recipe: { preset: r.preset, label: r.label, id: r.id, weights: { ...r.ws }, rules: r.rules ? clone(r.rules) : null }, referenceMs: now, basis: BASIS, pressure: PRESSURE_METHOD,
         rain: "Model Blend fetches no separate rain field: rainIn is null; precipIn and snowIn are Blend's own values.",
-        hours, segments, mixChanges: changes, lastHour: Object.fromEntries(ids.map((id) => [id, sources[id].lastPairHour])),
+        hours, segments, mixChanges: changes, heavyShare: HEAVY_SHARE, pressureBandHpa: PRESSURE_BAND_HPA,
+        heavyDrops: hours.filter((h) => h.heavyDrop).map((h) => ({ ms: h.ms, dropped: h.heavyDropped, retainedWeight: h.retainedWeight })), lastHour: Object.fromEntries(ids.map((id) => [id, sources[id].lastPairHour])),
         cycles: cycles ? Object.fromEntries(Object.entries(cycles).map(([id, c]) => [id, c && c.lastRunInit || null])) : null, coverageEnds: Object.fromEntries(ids.map((id) => [id, { lastHour: sources[id].lastHour, lastPairHour: sources[id].lastPairHour, hasDewPoint: sources[id].hasDewPoint }])),
         noDewPoint: ids.filter((id) => !sources[id].hasDewPoint) } };
   }
@@ -163,7 +179,7 @@
     try { return await O.Data.loadModelMeta(ids); } catch (e) { return {}; }
   }
 
-  const api = { preset, profiles, recipe, present, load, wetBulbInputs, crossings, cycles, rhOf, pStd, BASIS, PRESSURE_METHOD };
+  const api = { preset, profiles, recipe, present, load, wetBulbInputs, crossings, cycles, rhOf, pStd, BASIS, PRESSURE_METHOD, PRESSURE_BAND_HPA, HEAVY_SHARE };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.BlendPath = api;
 })(typeof self !== "undefined" ? self : globalThis);
