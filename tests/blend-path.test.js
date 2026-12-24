@@ -186,6 +186,19 @@ function wetBulbF(tF, rh, p) { if (![tF, rh, p].every((x) => typeof x === 'numbe
   const exp = C.blend.windDirection(data, SOURCES.map((m) => m.id).filter((id) => data.models[id]), (id) => C.blend.hourWeight(data, BP.present(base, data), base.rules, id, 'wind_speed_10m', 3), [3]);
   assert.equal(wd.hours[3].blend.dirDeg, Math.round(exp.deg)); assert.ok(wd.hours[3].blend.dirDeg <= 15 || wd.hours[3].blend.dirDeg >= 345, 'north winds average near north, never near 180');
   assert.equal(wd.hours[3].sources.ecmwf_ifs025.dirDeg, 350); assert.equal(wd.hours[7].sources.ncep_nbm_conus.dirDeg, null, 'missing direction stays null');
+  assert.ok(wd.hours[3].blend.dirAgree && wd.hours[3].blend.dirSpreadDeg <= 25 && wd.hours[3].blend.dirAgreement > 0.95, 'winds 340-20 agree');
+  data.models.gfs_seamless.h.wind_direction_10m = ms.map(() => 200); data.models.ncep_nbm_conus.h.wind_direction_10m = ms.map(() => 220);
+  const dis = BP.wetBulbInputs(data, base, { wetBulbF, C, now: t0 }).hours[3].blend;
+  assert.ok(dis.dirDeg != null && !dis.dirAgree && dis.dirSpreadDeg > 90, 'sources split north vs south-southwest: a direction exists but they do not agree');
+  { const one = (a, b) => { data.models.gfs_seamless.h.wind_direction_10m = ms.map(() => a); data.models.ncep_nbm_conus.h.wind_direction_10m = ms.map(() => b); return BP.wetBulbInputs(data, base, { wetBulbF, C, now: t0 }).hours[3].blend; };
+    const out1 = one(65, 20); assert.ok(out1.dirAgreement >= 0.8 && out1.dirSpreadDeg > 45 && !out1.dirAgree, 'one source more than an octant off: no agreement even with a high vector agreement');
+    { const split = { ecmwf_ifs025: 318, gfs_seamless: 42, ncep_nbm_conus: 318, gfs_hrrr: 42, ecmwf_aifs025_single: 318, ncep_rrfs_conus: 42 };
+      for (const [id, d] of Object.entries(split)) data.models[id].h.wind_direction_10m = ms.map(() => d);
+      const sp = BP.wetBulbInputs(data, base, { wetBulbF, C, now: t0 }).hours[3].blend;
+      assert.ok(sp.dirSpreadDeg <= 45 && sp.dirAgreement < 0.8 && !sp.dirAgree, `two camps within an octant of the mean but 84 degrees apart: no agreement (spread ${sp.dirSpreadDeg}, agreement ${sp.dirAgreement})`);
+      for (const [id, d] of Object.entries(dirs)) data.models[id].h.wind_direction_10m = ms.map(() => d); }
+    const in1 = one(30, 20); assert.ok(in1.dirSpreadDeg <= 45 && in1.dirAgreement >= 0.8 && in1.dirAgree, 'all within an octant: agree'); }
+  for (const [id, d] of Object.entries(dirs)) data.models[id].h.wind_direction_10m = ms.map(() => d);
   for (const id of Object.keys(dirs)) data.models[id].h.wind_speed_10m = ms.map(() => 0);
   const calm = BP.wetBulbInputs(data, base, { wetBulbF, C, now: t0 }).hours[3].blend;
   assert.ok(calm.dirDeg === null && calm.dirCalm, 'calm has no direction');

@@ -68,7 +68,10 @@
      (RH under 50%) and 0.12 °F at RH 50% or more; 20 hPa moves it up to 0.17 °F and 0.08 °F. Winter highs can sit 20-30 hPa above standard, so every
      hour reports the band for +/-30 hPa rather than a fixed claim. */
   const PRESSURE_BAND_HPA = 30;
-  const HEAVY_SHARE = 0.25;   // a dropped source carrying at least this share of the hour's configured temperature weight is flagged
+  const HEAVY_SHARE = 0.25;
+  /* sources "agree" on wind direction when every moving source is within 45 degrees of the blended direction (one compass
+     octant either side) and the weighted unit vectors keep at least 0.8 of their length. Display and rule-gating only. */
+  const DIR_AGREE = { spreadDeg: 45, minAgreement: 0.8 };   // a dropped source carrying at least this share of the hour's configured temperature weight is flagged
   const PRESSURE_METHOD = "Model Blend fetches no pressure: each source uses the standard atmosphere at its own grid elevation (or the model's surface pressure if supplied). Each hour reports how far the wet bulb would move for a 30 hPa error (wbPressureBandF); near snowmaking cutoffs that is up to about 0.25 °F in dry air and 0.12 °F in moist air.";
   const BASIS = "Blended wet bulb: each source's own wet bulb from its same-hour temperature and dew point, combined at the user's Blend temperature weights, renormalized over the sources that have both fields that hour. Sources without dew point (the ensembles) do not enter it.";
 
@@ -125,8 +128,19 @@
           windMph: val(md.h.wind_speed_10m, i), dirDeg: val(md.h.wind_direction_10m, i), gustMph: val(md.h.wind_gusts_10m, i), precipIn: val(md.h.precipitation, i), rainIn: null, snowIn: val(md.h.snowfall, i) }; }
       /* direction the wind blows FROM: Blend's own C.blend.windDirection (vector mean at the hour's wind-speed weights;
          calm and variable have no direction; never a plain average of angles) */
-      const dir = C.blend.windDirection(data, ids, (id) => C.blend.hourWeight(data, ws, rules, id, "wind_speed_10m", i), [i]);
-      return { t, blend: { dirDeg: dir.deg == null ? null : Math.round(dir.deg), dirCalm: dir.calm, dirVariable: dir.variable, tempF: blended.T[i], tdF: blended.Td[i], rh: rhOf(blended.T[i], blended.Td[i]), wbF: blended.Tw[i], wbFromBlendPairF: blended.TwFromBlendPair[i], wbPressureBandF: hours[i].wbPressureBandF,
+      const wW = (id) => C.blend.hourWeight(data, ws, rules, id, "wind_speed_10m", i);
+      const dir = C.blend.windDirection(data, ids, wW, [i]);
+      /* agreement: how far the sources' directions spread. dirAgreement = length of the weighted mean unit vector (1 =
+         all the same direction, 0 = evenly opposed); dirSpreadDeg = the widest angle between any source and the blended
+         direction. A sector rule should resolve only when the sources agree (dirAgree, see DIR_AGREE). */
+      let cu = 0, cv = 0, cw = 0; const ang = [];
+      for (const id of ids) { const md = data.models[id], d = val(md && md.h.wind_direction_10m, i), sp = val(md && md.h.wind_speed_10m, i), w = wW(id);
+        if (d == null || sp == null || !(sp > 0) || !(w > 0)) continue; const r = d * Math.PI / 180; cu += w * Math.sin(r); cv += w * Math.cos(r); cw += w; ang.push(d); }
+      const agreement = cw ? Math.hypot(cu, cv) / cw : null;
+      const spread = dir.deg == null || !ang.length ? null : Math.max(...ang.map((d) => { const x = Math.abs(((d - dir.deg) % 360 + 540) % 360 - 180); return x; }));
+      return { t, blend: { dirDeg: dir.deg == null ? null : Math.round(dir.deg), dirCalm: dir.calm, dirVariable: dir.variable,
+        dirAgreement: agreement == null ? null : +agreement.toFixed(3), dirSpreadDeg: spread == null ? null : Math.round(spread),
+        dirAgree: dir.deg != null && spread != null && spread <= DIR_AGREE.spreadDeg && agreement >= DIR_AGREE.minAgreement, tempF: blended.T[i], tdF: blended.Td[i], rh: rhOf(blended.T[i], blended.Td[i]), wbF: blended.Tw[i], wbFromBlendPairF: blended.TwFromBlendPair[i], wbPressureBandF: hours[i].wbPressureBandF,
         retainedWeight: hours[i].retainedWeight, eligible: hours[i].eligible, heavyDrop: hours[i].heavyDrop, heavyDropped: hours[i].heavyDropped,
         windMph: other.windMph[i], gustMph: other.gustMph[i], precipIn: other.precipIn[i], rainIn: null, snowIn: other.snowIn[i] }, sources: src };
     });
@@ -182,7 +196,7 @@
     try { return await O.Data.loadModelMeta(ids); } catch (e) { return {}; }
   }
 
-  const api = { preset, profiles, recipe, present, load, wetBulbInputs, crossings, cycles, rhOf, pStd, BASIS, PRESSURE_METHOD, PRESSURE_BAND_HPA, HEAVY_SHARE };
+  const api = { preset, profiles, recipe, present, load, wetBulbInputs, crossings, cycles, rhOf, pStd, BASIS, PRESSURE_METHOD, PRESSURE_BAND_HPA, HEAVY_SHARE, DIR_AGREE };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.BlendPath = api;
 })(typeof self !== "undefined" ? self : globalThis);
