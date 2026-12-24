@@ -25,10 +25,10 @@ test("no automatic offset: an unmodeled additive leaves the window exactly as th
   for (const id of Object.keys(K.CASES)) for (const a of [Q.EXAMPLES.unverified, { mode: "unknown" }, { mode: "verified", product: "X", limits: { startWbF: 30, stopWbF: 31 } }]) {
     const c = Q.compare(K.CASES[id].hours, P, a, o, S); A.equal(c.alt, null, id); A.equal(JSON.stringify(c.base), JSON.stringify(base(id)), id); } });
 test("crew-entered limits change only start and stop; every other profile setting is the baseline's", () => {
-  const c = Q.compare(K.CASES.humid.hours, P, Q.EXAMPLES.hypothetical, o, S), p2 = c.profile;
-  A.equal(p2.startWbF, 28); A.equal(p2.stopWbF, 29.5);
+  const c = Q.compare(S.fromBlend(K.blendInput("humid")).blend, P, Q.EXAMPLES.hypothetical, o, S), p2 = c.profile;
+  A.equal(p2.startWbF, 29); A.equal(p2.stopWbF, 31); A.equal(c.base.usable, null); A.ok(c.alt.usable && c.alt.usable.net.hours > 0, "humid: the entered limits bind");
   for (const k of Object.keys(P)) if (k !== "startWbF" && k !== "stopWbF") A.deepEqual(p2[k], S.cleanProfile(P)[k], k);
-  A.equal(JSON.stringify(c.alt), JSON.stringify(S.nextUsable(S.classify(K.CASES.humid.hours, p2), p2, o))); });
+  A.equal(JSON.stringify(c.alt), JSON.stringify(S.nextUsable(S.classify(S.fromBlend(K.blendInput("humid")).blend, p2), p2, o))); });
 test("examples: the unverified additive says 'Additive effect not modeled'; the hypothetical one is labelled illustrative", () => {
   A.equal(Q.additiveStatus(Q.EXAMPLES.unverified).line, "Additive effect not modeled."); A.equal(Q.EXAMPLES.hypothetical.illustrative, true); A.match(Q.EXAMPLES.hypothetical.evidence, /^Hypothetical/); });
 test("sources: each states what it supports and what it does not establish", () => {

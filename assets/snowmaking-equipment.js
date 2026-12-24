@@ -63,7 +63,7 @@
   /* the two labelled examples behind Details: an unverified additive (same forecast, no lift) and hypothetical crew-entered limits */
   const EXAMPLES = {
     unverified: { mode: "verified", product: "Example nucleating additive (unverified)", limits: {}, evidence: "", validatedBy: "", validatedOn: "", illustrative: true },
-    hypothetical: { mode: "verified", product: "Hypothetical additive configuration", limits: { startWbF: 28, stopWbF: 29.5 }, evidence: "Hypothetical: crew log of matched runs (example only)", validatedBy: "Example crew", validatedOn: "2026-12-01", illustrative: true },
+    hypothetical: { mode: "verified", product: "Hypothetical additive configuration", limits: { startWbF: 29, stopWbF: 31 }, evidence: "Hypothetical: crew log of matched runs (example only)", validatedBy: "Example crew", validatedOn: "2026-12-01", illustrative: true },
   };
   /* sources behind the profile (#223 8041044228): what each supports, and what it does not */
   const SOURCES = [
