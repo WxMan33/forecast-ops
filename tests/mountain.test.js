@@ -113,4 +113,26 @@ test("ws2's data layer: real archived runs through the adapter (precip type, lev
   A.ok(g(wet).checks.some((c) => c.key === "rain"), "model rain type at 30 °F is rain");
   A.ok(g({ ...dry, ptype: "none" }).checks.some((c) => c.key === "rain"), "type \"none\" with precipitation at 36 °F falls back to temperature: wet");
   A.ok(!g({ ...wet, tempF: 25, ptype: "none" }).checks.some((c) => c.key === "rain"), "type \"none\" at 25 °F: not wet"); A.ok(!g(dry).checks.some((c) => c.key === "rain"), "model snow type at 36 °F is not rain"); });
+test("observation path: hour by hour up to the replay time; nothing later; public sensor vs lift instrument; stale and missing", () => {
+  const t0 = Date.UTC(2026, 11, 3, 6), ob = (field, pts) => pts.map(([h, v]) => ({ t: t0 + h * H, field, value: v }));
+  const snotel = { id: "s", kind: "snotel", name: "Test SNOTEL", elevFt: 11300, obs: [...ob("depthIn", [[0, 6], [1, 7], [2, 9], [3, 10], [9, 14]]), ...ob("tempF", [[0, 22], [3, 20]])] };
+  const awos = { id: "a", kind: "anemometer", public: true, name: "Test AWOS", elevFt: 12400, obs: [...ob("windMph", [[0.25, 20], [0.9, 24]]), ...ob("gustMph", [[0.25, 30], [0.6, 38], [0.9, 33]]), ...ob("dirDeg", [[0.9, 270]])] };
+  const p = M.obsPath([snotel, awos], [{ id: "o1", band: "mid", kind: "stake", t: t0 + 2.5 * H, newIn: 3, by: "Sam" }, { id: "o2", band: "mid", kind: "stake", t: t0 + 8 * H, newIn: 4, by: "Sam" }], t0 + 3 * H, { hours: 4, staleH: 2 });
+  A.deepEqual(p.rows.map((r) => iso(r.t)), ["2026-12-03T09:00", "2026-12-03T08:00", "2026-12-03T07:00", "2026-12-03T06:00"], "newest first, 4 h");
+  A.equal(p.rows[0].partial, true); A.deepEqual(p.rows[0].snow, { depthIn: 10, tempF: 20, wbF: null });
+  A.deepEqual(p.rows[3].ridge, { windMph: 24, gustMph: 38, dir: "W", tempF: null, wbF: null }, "last wind in the hour, highest gust in the hour");
+  A.equal(p.rows[1].ridge, null, "no ridge report that hour"); A.equal(p.rows[1].entries[0].newIn, 3); A.ok(p.rows.every((r) => r.entries.every((e) => e.id !== "o2")), "an entry after the replay time isn't shown");
+  A.ok(!JSON.stringify(p.rows).includes("14"), "a reading after the replay time isn't used");
+  const src = Object.fromEntries(p.sources.map((s) => [s.id, s]));
+  A.equal(src.snow.kind, "public"); A.equal(src.snow.state, "ok"); A.equal(src.ridge.state, "stale", "last ridge report 2.1 h before, over the 2 h limit: stale"); A.equal(src.ridge.what, "Nearby ridge wind sensor, not a lift instrument");
+  A.equal(src.lift.kind, "resort"); A.equal(src.lift.state, "none", "no lift instrument connected"); A.equal(src.entries.state, "ok"); A.equal(p.wetBulb, "none");
+  A.equal(M.obsPath([snotel], [], t0 - H).sources.find((s) => s.id === "snow").state, "missing", "before any reading: missing");
+  A.equal(M.obsPath([], [], t0).rows.every((r) => !r.snow && !r.ridge), true); });
+test("observation path: wet bulb only where the station reports humidity; a lift instrument is kept apart from the public sensor", () => {
+  const t0 = Date.UTC(2026, 11, 3, 6), wbF = (tf, rh) => tf - (100 - rh) / 10;
+  const s = { kind: "snotel", name: "S", obs: [{ t: t0, field: "tempF", value: 30 }, { t: t0, field: "rhPct", value: 80 }] };
+  const lift = { kind: "anemometer", public: false, name: "Summit lift anemometer", obs: [{ t: t0 + 600e3, field: "windMph", value: 18 }, { t: t0 + 1200e3, field: "gustMph", value: 29 }] };
+  const p = M.obsPath([s, lift], [], t0 + H, { hours: 2, wbF });
+  A.equal(p.wetBulb, "observed"); A.equal(p.rows[1].snow.wbF, 28); A.deepEqual(p.rows[1].lift, { windMph: 18, gustMph: 29 });
+  A.equal(p.sources.find((x) => x.id === "lift").name, "Summit lift anemometer"); A.equal(p.sources.find((x) => x.id === "ridge").state, "none"); });
 console.log(`ok - ${n} mountain checks`);

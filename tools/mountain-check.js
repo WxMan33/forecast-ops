@@ -116,6 +116,30 @@ const EXPECT = {
       check(!/\b(safe|unsafe|danger|operating|cleared|closed?|closure|reopen|route|mitigat)/i.test(a.lead), `${tag} no safety, rating, closure or lift-state wording`);
       { const ui = await o.page.evaluate(() => ({ site: document.querySelector('.sm-site').innerText.replace(/\s+/g, ' ').trim(), x: [...document.querySelectorAll('.mt-bands .mt-bar')].map((b) => Math.round(b.getBoundingClientRect().left)) }));
         check((ui.site.match(/affiliat/gi) || []).length === 1 && ui.x.length === 3 && new Set(ui.x).size === 1, `${tag} the affiliation note reads once; all three bars start at the same x (${ui.site}; ${ui.x.join(',')})`); }
+      /* observation path: 6 h up to the replay time, public sensors vs resort instruments, stale/missing as of that time */
+      { const ob = () => o.page.evaluate(() => ({ head: document.querySelector('#mtObs .sm-h').textContent, after: (document.querySelector('[data-o-after]') || {}).dataset,
+          src: [...document.querySelectorAll('#mtObs [data-src]')].map((x) => `${x.dataset.src}:${x.dataset.state}:${x.querySelector('[data-kind]').dataset.kind}`).join(','),
+          srcText: document.querySelector('#mtObs .mt-src').textContent.replace(/\s+/g, ' '), hours: [...document.querySelectorAll('#mtObs [data-ohour]')].map((r) => r.textContent.replace(/\s+/g, ' ').trim()),
+          cols: [...document.querySelectorAll('#mtObs thead th')].map((x) => x.textContent).join('|'), lim: document.querySelector('[data-o-limits]').textContent,
+          scroll: document.documentElement.scrollWidth - innerWidth }));
+        const b = await ob();
+        check(b.head === `Observations 6 h to Wed ${storm ? '12' : '4'} PM MST` && b.after && b.after.oAfter === 'false' && b.hours.length === 6, `${tag} observations: 6 h to the run time (${b.head})`);
+        check(b.src === `entries:none:resort,snow:ok:public,ridge:${storm ? 'ok' : 'stale'}:public,lift:none:resort`, `${tag} sources: resort entries, public snow sensor, public ridge sensor${storm ? '' : ' (stale)'}, lift instrument not connected (${b.src})`);
+        check(/Public sensor Nearby ridge wind sensor, not a lift instrument: Berthoud Pass AWOS/.test(b.srcText) && /Resort Lift wind instrument · none connected/.test(b.srcText), `${tag} the ridge station is a nearby public sensor; no lift instrument is connected`);
+        check(b.cols === '|Snow sensor|Ridge wind' && /^Wet bulb: not observed\. Neither station reports humidity\. No lift wind instrument is connected/.test(b.lim), `${tag} wet bulb shown as not observed, not as a value (${b.cols})`);
+        check(/^12 PM so far depth 6 in · 34°F none yet$/.test(b.hours[0]) || !storm, `${tag} the hour in progress says "so far" and "none yet" (${b.hours[0]})`);
+        if (storm && dev === 'desktop' && !id) {
+          await o.page.click('#mtObsForm summary'); await o.page.selectOption('[data-o="band"]', 'mid'); await o.page.fill('[data-o="t"]', '2026-12-02T10:30');
+          await o.page.fill('[data-o="newIn"]', '1.5'); await o.page.fill('[data-o="by"]', 'Test crew'); await o.page.click('#mtObsAdd');
+          const e = await ob();
+          check(/Stake or crew/.test(e.cols) && e.hours.some((h) => /^10 AM Stake Mid: 1\.5 in new 10:30 AM, Test crew/.test(h)) && /entries:ok:resort/.test(e.src), `${tag} a saved stake reading shows in its hour, as a resort entry (${e.hours.find((h) => /Stake/.test(h)) || 'none'})`);
+          await o.page.evaluate(() => localStorage.removeItem('mountain_obs_v1')); }
+        if (storm) {
+          await o.page.$eval('#mtObsT', (r) => { r.value = String(Date.parse('2026-12-03T12:00Z')); r.dispatchEvent(new Event('input')); });
+          const c = await ob();
+          check(c.head === 'Observations 6 h to Thu 5 AM MST' && c.after.oAfter === 'true' && /^5 AM so far depth 11 in/.test(c.hours[0]) && /^12 AM depth 7 in/.test(c.hours[5]), `${tag} replay past the run: "observations only", depth 7 → 11 in (${c.hours[0]})`);
+        }
+        check(b.scroll <= 0, `${tag} observations: no sideways scroll`); }
       check(a.scroll <= 0 && !o.errs.length && !o.outside.length, `${tag} no sideways scroll, page errors or outside requests`);
       await o.ctx.close(); }
     { const o = await open('desktop', '&case=quiet-2026-12-24', (p) => p.route('**/assets/mountain-data/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>x</title>' })));

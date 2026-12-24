@@ -53,7 +53,7 @@
     const obs = Object.fromEntries(A.bands.map((b) => [b.id, M.observedFor(obsList(), b.id, rep.cut, now)]));
     const diff = M.differences(A, now, rep, pat), checks = M.crewChecks(gr, lf, rep, obs);
     $("smSource").textContent = `${unknownCase ? "Unknown case name. Showing: " : ""}${archived ? `${data.title}. Real archived data, replayed as of ${dtz(now)}; not a live forecast.` : `Sample: ${data.title}. Synthetic, not a forecast.`} · Times in Mountain Time (${tzn(now)})`;
-    renderHead(rep, diff, checks); renderReport(rep, obs, pat); renderGroom(gr); renderLifts(lf); renderChecks(checks); renderPatrol(pat, rep); renderOps(); renderDetails(rep);
+    renderHead(rep, diff, checks); renderReport(rep, obs, pat); renderObsPath(); renderGroom(gr); renderLifts(lf); renderChecks(checks); renderPatrol(pat, rep); renderOps(); renderDetails(rep);
     document.body.dataset.ready = "1";
   }
 
@@ -90,6 +90,34 @@
       <details class="sm-crew" id="mtObsForm"><summary>Add a stake or crew reading</summary>${obsForm()}</details>
       <p class="sm-note">Publishing the daily snow report stays manual.</p>`;
     bindObs();
+  }
+  /* observation path: what was observed hour by hour up to a replay time (default: the run time); in an archived case the
+     slider can move past the run time to see how the storm was observed, but the forecast above stays as of the run */
+  let obsCursor = null;
+  function renderObsPath() {
+    const ts = (data.stations || []).flatMap((s) => (s.obs || []).map((o) => o.t));
+    if (!ts.length) { $("mtObs").innerHTML = `<h2 class="sm-h">Observations</h2><p class="sm-note" data-obs-none>${NA("No observing stations in this case.")}</p>`; return; }
+    const lo = Math.ceil(Math.min(...ts) / H) * H + 6 * H, hi = Math.floor(Math.max(...ts) / H) * H;
+    if (obsCursor == null) obsCursor = Math.min(Math.max(data.now, lo), hi);
+    const SM = window.SnowmakingCore, p = M.obsPath(data.stations, obsList(), obsCursor, { hours: 6, staleH: 3, wbF: SM && SM.wetBulbF }), after = obsCursor > data.now;
+    const src = (s) => { const name = s.name ? `${esc(s.name)}${s.elevFt ? ` (${esc(ft(s.elevFt))})` : ""}` : "";
+      const stt = s.state === "none" ? (s.id === "lift" ? "none connected" : "none entered") : s.state === "missing" ? "no reading" : s.state === "stale" ? `stale, last ${esc(dt(s.lastT))}` : `last ${esc(dt(s.lastT))}`;
+      return `<li data-src="${s.id}" data-state="${s.state}"><span class="mt-kind" data-kind="${s.kind}">${s.kind === "public" ? "Public sensor" : "Resort"}</span> <b>${esc(s.what)}</b>${name ? `: ${name}` : ""} · ${s.state === "stale" || s.state === "missing" ? `<span class="mt-inc">${stt}</span>` : stt}</li>`; };
+    const hasLift = p.sources.find((s) => s.id === "lift").state !== "none", wb = p.wetBulb === "observed";
+    const hasEnt = p.rows.some((r) => r.entries.length);
+    const rows = p.rows.map((r) => { const cell = (x, f) => (x ? f(x) : NA(r.partial ? "none yet" : "no report")); return `<tr data-ohour="${r.t}"${r.partial ? " data-partial" : ""}><th>${esc(tm(r.t))}${r.partial ? ` <span class="sm-kn">so far</span>` : ""}</th>
+      ${hasEnt ? `<td data-o-entry>${r.entries.length ? r.entries.map((e) => `${esc(e.kind === "stake" ? "Stake" : "Crew")} ${esc(bandName(e.band))}: ${e.newIn != null ? esc(inch(e.newIn)) + " new" : ""}${e.depthIn != null ? ` depth ${esc(inch(e.depthIn))}` : ""} <span class="sm-kn">${esc(tm(e.t))}, ${esc(e.by)}</span>`).join("<br>") : "—"}</td>` : ""}
+      <td data-o-snow>${cell(r.snow, (s) => `${s.depthIn != null ? `depth ${esc(inch(s.depthIn))}` : ""}${s.tempF != null ? `${s.depthIn != null ? " · " : ""}${s.tempF}°F` : ""}`)}</td>
+      ${wb ? `<td data-o-wb>${r.snow && r.snow.wbF != null ? `${r.snow.wbF}°F` : r.ridge && r.ridge.wbF != null ? `${r.ridge.wbF}°F` : NA("no humidity")}</td>` : ""}
+      <td data-o-ridge>${cell(r.ridge, (w) => `${w.windMph != null ? `${w.dir ? esc(w.dir) + " " : ""}${w.windMph} mph` : ""}${w.gustMph != null ? `, gusts ${w.gustMph}` : ""}${w.tempF != null ? ` · ${w.tempF}°F` : ""}`)}</td>
+      ${hasLift ? `<td data-o-lift>${cell(r.lift, (w) => `${w.windMph != null ? w.windMph + " mph" : ""}${w.gustMph != null ? `, gusts ${w.gustMph}` : ""}`)}</td>` : ""}</tr>`; }).join("");
+    $("mtObs").innerHTML = `<h2 class="sm-h">Observations <span class="sm-sub">6 h to ${esc(dtz(obsCursor))}</span></h2>
+      ${archived ? `<label class="mt-replay">Replay to <input type="range" id="mtObsT" min="${lo}" max="${hi}" step="${H}" value="${obsCursor}" aria-valuetext="${esc(dtz(obsCursor))}"> <output data-o-when>${esc(dt(obsCursor))}</output></label>
+        <p class="sm-note" data-o-after="${after}">${after ? "After the forecast run: observations only. The forecast on this page is still from the run time." : "At or before the forecast run time."}</p>` : ""}
+      <ul class="mt-src">${p.sources.map(src).join("")}</ul>
+      <div class="sm-scroll"><table class="sm-mtable mt-obs"><thead><tr><th></th>${hasEnt ? "<th>Stake or crew</th>" : ""}<th>Snow sensor</th>${wb ? "<th>Wet bulb</th>" : ""}<th>Ridge wind</th>${hasLift ? "<th>Lift instrument</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="sm-note" data-o-limits>${wb ? "" : "Wet bulb: not observed. Neither station reports humidity. "}${hasLift ? "" : "No lift wind instrument is connected; the ridge sensor is a public airport-style station, not a lift anemometer. "}A snow sensor's depth change is a station trend, not a measured new-snow total.</p>`;
+    const r = $("mtObsT"); if (r) r.addEventListener("input", () => { obsCursor = +r.value; renderObsPath(); const n = $("mtObsT"); if (n) n.focus(); });
   }
   function obsForm() {
     return `<div class="sm-zrow" data-obsform><label>Band<select data-o="band">${data.area.bands.map((b) => `<option value="${b.id}">${esc(b.name)}</option>`).join("")}</select></label>

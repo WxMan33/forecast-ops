@@ -236,3 +236,11 @@
 .rm-bt dt { color: var(--muted); font-size: 13px; } .rm-bt dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 .rm-bt [data-rise] dd { font-weight: 500; }
 @media (max-width: 720px) { .rm-split { grid-template-columns: 1fr; } .rm-map { height: 320px; } .rm-listcard { max-height: none; } }
+
+/* Mountain Operations: observation path */
+.mt-replay { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0; }
+.mt-replay input[type="range"] { flex: 1 1 200px; min-width: 0; }
+.mt-src { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 4px; font-size: 0.92rem; }
+.mt-kind { display: inline-block; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; padding: 1px 6px; border-radius: 6px; border: 1px solid var(--line, #2a3340); color: var(--muted, #9aa7b4); }
+.mt-kind[data-kind="resort"] { border-color: #4FA3FF; color: #9fcbff; }
+.mt-obs td, .mt-obs th { white-space: nowrap; }
