@@ -288,7 +288,7 @@
   /* ---------- shared Blend path (ws2's BlendPath.wetBulbInputs shape) ---------- */
   /* { hours: [{ t, blend: {...}, sources: { id: {...} } }], trace } → my hour records: the blend series and one per source.
      A source's missing wind or precipitation falls back to the blended value (flagged), never to 0. */
-  const HOUR_KEYS = ["tempF", "tdF", "rh", "pressureHpa", "wbF", "windMph", "gustMph", "dirDeg", "precipIn", "rainIn", "showersIn", "snowIn", "code"];
+  const HOUR_KEYS = ["tempF", "tdF", "rh", "pressureHpa", "wbF", "wbPressureBandF", "windMph", "gustMph", "dirDeg", "precipIn", "rainIn", "showersIn", "snowIn", "code"];
   function fromBlend(input) {
     const hours = (input && input.hours) || [], ids = [], names = {};
     hours.forEach((h) => Object.entries(h.sources || {}).forEach(([id, v]) => { if (!names[id]) { ids.push(id); names[id] = (v && v.name) || id; } }));

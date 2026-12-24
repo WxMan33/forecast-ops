@@ -22,6 +22,7 @@
   const site = isRegion ? REGION : SITES.find((x) => x.id === pick) || SITES[0], tz = site.tz;
   const ZONES_KEY = "snowmaking_zones_v1", OVERRIDE_KEY = "snowmaking_override_v1", HANDOFF_KEY = "snowmaking_handoff_v1";
   let data = null, profile = loadProfile(), zones = loadJSON(ZONES_KEY, null);
+  let lastBand = null, lastUsable = false; // pressure sensitivity for Details
   function loadJSON(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
   function saveJSON(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } }
 
@@ -66,6 +67,7 @@
     const cl = C.classify(data.hours, profile), u = C.nextUsable(cl, profile, { now: data.now, horizonH: 72, tz }), w = u.gross;
     const ns = C.nights(cl, profile, { tz, now: data.now, count: 7, models: data.models });
     const cw = data.fb ? C.compareWindows(data.fb, profile, { now: data.now, horizonH: 72 }) : null;
+    lastBand = data.live ? pressureBand(u) : null; lastUsable = !!u.usable;
     const sp = C.surfacePlan(cl, profile, { now: data.now, tz, usable: u.usable }), zp = C.zonePlan(cl, profile, u.usable, zones, { override: overrideFor() });
     renderHead(w, u, cw); renderSurface(sp, u); renderZones(zp); renderModels(cw); renderNights(ns); renderTimeline(cl, u.usable ? { found: true, start: u.usable.run.start, end: u.usable.run.end } : u.first ? { found: true, start: u.first.run.start, end: u.first.run.end } : w); renderProfile(); renderDetails();
     renderHandoff({ u, cw, sp, zp }); // after Details, so the sheet carries the same source line
@@ -279,12 +281,22 @@
     $("smProfile").querySelectorAll("input[data-k]").forEach((i) => i.addEventListener("change", () => { profile = C.cleanProfile({ ...profile, [i.dataset.k]: i.value }); saveProfile(); const open = true; render(); $("smProfile").querySelector("details").open = open; }));
     $("smReset").addEventListener("click", () => { profile = C.cleanProfile(null); saveProfile(); zones = null; saveJSON(ZONES_KEY, null); render(); $("smProfile").querySelector("details").open = true; });
   }
-  /* sources the recipe weights that lacked paired temperature and dew point (their weight renormalized onto the rest), next 72 h */
+  /* paired-input coverage over the next 72 h (BlendPath trace): the sources used, the least recipe temperature weight retained,
+     and heavy drops (a source with 25%+ of that weight missing its dew point) */
   function retained() {
     const hs = ((data.trace && data.trace.hours) || []).filter((h) => h.ms >= data.now && h.ms < data.now + 72 * H); if (!hs.length) return "";
     const nm = (id) => ((data.fb && data.fb.sources[id]) || {}).name || id, used = [...new Set(hs.flatMap((h) => Object.keys(h.weights || {})))].map(nm);
+    const rw = hs.map((h) => h.retainedWeight).filter(Number.isFinite), heavy = hs.filter((h) => h.heavyDrop), who = [...new Set(heavy.flatMap((h) => h.heavyDropped || []))].map(nm);
     const dropped = [...new Set(hs.flatMap((h) => h.dropped || []))].map(nm), ren = hs.filter((h) => h.renormalized).length;
-    return ` Sources with paired inputs: ${esc(used.join(", "))}.${dropped.length ? ` Weighted but without paired inputs: ${esc(dropped.join(", "))}; weights renormalized in ${ren} of ${hs.length} h.` : ""}`;
+    return ` Sources with paired inputs: ${esc(used.join(", "))}.${rw.length ? ` At least ${Math.round(Math.min(...rw) * 100)}% of the recipe's temperature weight kept a paired dew point.` : ""}` +
+      (dropped.length ? ` Weighted but without paired inputs: ${esc(dropped.join(", "))}; weights renormalized in ${ren} of ${hs.length} h.` : "") +
+      (heavy.length ? ` Heavy drop (25%+ of the weight): ${esc(who.join(", "))} for ${heavy.length} h.` : "");
+  }
+  /* the wet-bulb change for a 30 hPa pressure error, largest in the usable window (or the next 24 h) */
+  function pressureBand(u) {
+    const a = u && u.usable ? u.usable.net.start : data.now, b = u && u.usable ? u.usable.net.end : data.now + 24 * H;
+    const v = data.hours.filter((h) => h.t >= a - H && h.t < b && Number.isFinite(h.wbPressureBandF)).map((h) => h.wbPressureBandF);
+    return v.length ? Math.max(...v) : null;
   }
   function renderDetails() {
     const m = data.meta || {}, run = (k, label) => (m[k] && m[k].lastRunInit ? `${label} run ${fmt(Date.parse(m[k].lastRunInit), { hour: "numeric", timeZoneName: "short" })} (${ago(m[k].lastRunInit)})` : `${label} run time unknown`);
@@ -298,6 +310,7 @@
       <p><b>Usable time.</b> The weather window minus setup, then cut at the clear-by time and minus teardown. A window shorter than the minimum is "shortened" and the next one is shown. A window already under way counts from now.</p>
       <p><b>Surface plan.</b> Guns off is the end of the usable window. A groom window is offered only from guns off plus staging/curing to the guest opening, when it is long enough, dry and every hour has data. Rain is liquid precipitation in the next 30 h (Blend has no rain field, so precipitation with a wet bulb above freezing counts). "Inspect from" is the first dry hour with the air at or below freezing: a forecast hint, not a surface check.</p>
       <p><b>Wet bulb.</b> ${esc(C.METHOD)}</p>
+      ${data.live && window.BlendPath && !isRegion ? `<p data-pressure><b>Pressure.</b> ${esc(window.BlendPath.PRESSURE_METHOD)}${lastBand != null ? ` For the ${lastUsable ? "usable window" : "next 24 h"} here: up to ${lastBand.toFixed(2)} °F.` : ""}</p>` : ""}
       <p><b>Status.</b> Favorable: wet bulb at or below the start limit, wind and gusts within limits, no rain or mixed precipitation. Marginal: wet bulb between the start and stop limits, or wind, gusts, rain or mixed precipitation over the limits. Too warm: wet bulb above the stop limit. Data unavailable: an input is missing.</p>
       <p><b>Run.</b> Starts on a Favorable hour and continues through hours below the stop limit. Any warm, windy, wet or missing hour ends it. Runs can cross midnight.</p>
       <p><b>Limits.</b> Forecast suitability only. It is not the crew's decision, and it doesn't estimate snow made or depth. No observations are scored yet.</p></details>`;

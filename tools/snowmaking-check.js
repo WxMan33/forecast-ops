@@ -82,7 +82,7 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
         check(await page.evaluate(() => !localStorage.getItem('ops_blend_period_weights_v1')), `${tag} the user's saved Blend weights are not written`);
         check((await page.getAttribute('.sm-zone[data-zone="b"]', 'data-zstate')) === 'unknown', `${tag} Blend carries no wind direction, so the zone with a wind rule reads Check`);
         { await page.click('#smDetails summary'); const d = await page.textContent('#smDetails');
-          check(/Sources with paired inputs: [^.]*GFS[^.]*\./.test(d) && /Weighted but without paired inputs: .*renormalized in \d+ of 72 h/.test(d), `${tag} Details name the paired sources and the renormalized weight (${(d.match(/Sources with[^]*?h\./) || ['none'])[0]})`); }
+          check(/Sources with paired inputs: [^.]*GFS[^.]*\./.test(d) && /Weighted but without paired inputs: .*renormalized in \d+ of 72 h/.test(d) && /At least \d+% of the recipe's temperature weight kept a paired dew point/.test(d) && /Pressure\. Model Blend fetches no pressure.*For the usable window here: up to \d\.\d\d °F\./.test(d), `${tag} Details name the paired sources and the renormalized weight (${(d.match(/Sources with[^]*?h\./) || ['none'])[0]})`); }
         check(/^\S/.test(r.when) && r.ready === '1', `${tag} headline from live parsing (${r.when.trim()})`);
       } else {
         const e = EXPECT[id];
