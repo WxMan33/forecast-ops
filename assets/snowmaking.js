@@ -50,8 +50,7 @@
     const now = Math.floor(Date.now() / H) * H, fb = C.fromBlend(C.hourStartingBlend(out)), cut = (hs) => hs.filter((x) => x.t >= now - 24 * H);
     fb.blend = cut(fb.blend); Object.values(fb.sources).forEach((s) => { s.hours = cut(s.hours); });
     return { now, hours: fb.blend, fb, models: Object.fromEntries(Object.entries(fb.sources).map(([id, s]) => [id, s.hours])), meta: cycles || {}, recipe,
-      trace: out.trace, noDewPoint: Object.keys(out.sources || {}).filter((id) => { const td = out.sources[id].Td; return !td || !td.some(Number.isFinite); }),
-      srcNames: Object.fromEntries(Object.entries(out.sources || {}).map(([id, s]) => [id, s.name || id])), retrievedAt: new Date(bd.viewedAt || Date.now()).toISOString(), live: true, blend: true };
+      trace: out.trace, srcNames: Object.fromEntries(Object.entries(out.sources || {}).map(([id, s]) => [id, s.name || id])), retrievedAt: new Date(bd.viewedAt || Date.now()).toISOString(), live: true, blend: true };
   }
   function loadCase(id) {
     const c = K.CASES[id]; if (!c) throw new Error("unknown case " + id);
@@ -439,7 +438,7 @@
     const hs = ((data.trace && data.trace.hours) || []).filter((h) => h.ms >= data.now && h.ms < data.now + 72 * H); if (!hs.length) return "";
     const nm = (id) => ((data.fb && data.fb.sources[id]) || {}).name || (data.srcNames || {})[id] || id, used = [...new Set(hs.flatMap((h) => Object.keys(h.weights || {})))].map(nm);
     const rw = hs.map((h) => h.retainedWeight).filter(Number.isFinite), heavy = hs.filter((h) => h.heavyDrop), who = [...new Set(heavy.flatMap((h) => h.heavyDropped || []))].map(nm);
-    const noTd = new Set(data.noDewPoint || []); // a source whose feed has no dew point value at all (e.g. RRFS)
+    const noTd = new Set((data.trace && data.trace.noDewPoint) || []); // BlendPath: a source whose feed has no dew point value at all (e.g. RRFS)
     const dropped = [...new Set(hs.flatMap((h) => h.dropped || []))].map((id) => (noTd.has(id) ? `${nm(id)} (no dew point)` : nm(id))), ren = hs.filter((h) => h.renormalized).length;
     return ` Sources with paired inputs: ${esc(used.join(", "))}.${rw.length ? ` At least ${Math.round(Math.min(...rw) * 100)}% of the recipe's temperature weight kept a paired dew point.` : ""}` +
       (dropped.length ? ` Weighted but without paired inputs: ${esc(dropped.join(", "))}; weights renormalized in ${ren} of ${hs.length} h.` : "") +
