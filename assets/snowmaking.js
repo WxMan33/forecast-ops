@@ -105,6 +105,7 @@
     const gaps = []; for (let i = 1; i < span.length; i++) if (span[i].t - span[i - 1].t > H * 1.01) gaps.push(span[i - 1].t);
     $("smTimeline").innerHTML = `<h2 class="sm-h">Next 72 hours <span class="sm-sub">hourly, ${esc(zone(data.now))}</span></h2>
       ${gaps.length ? `<p class="sm-note sm-gapnote" data-gaps="${gaps.length}">Some hours are missing from the forecast; they count as unavailable and break a run.</p>` : ""}
+      <p class="sm-swipe" aria-hidden="true">Swipe for more hours →</p>
       <div class="sm-scroll" tabindex="0" role="region" aria-label="Next 72 hours, hour by hour"><table class="sm-tl">
       <thead><tr><th scope="col" class="sm-rh"></th>${days.map((d) => `<th scope="colgroup" colspan="${d.n}" class="sm-day">${esc(d.d)}</th>`).join("")}</tr>
       <tr><th scope="row" class="sm-rh">Hour</th>${span.map((c) => `<th scope="col" class="${inWin(c) ? "sm-in" : ""}">${esc(hourTxt(c.t))}</th>`).join("")}</tr></thead>

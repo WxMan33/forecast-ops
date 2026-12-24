@@ -37,10 +37,11 @@
 .sm-cell.sm-marginal { background: color-mix(in srgb, var(--sm-marg) 22%, transparent); border-color: var(--sm-marg); }
 .sm-cell.sm-tooWarm { background: color-mix(in srgb, var(--sm-warm) 16%, transparent); border-color: var(--sm-warm); }
 .sm-cell.sm-unavailable { border-style: dashed; color: var(--muted); }
+.sm-swipe { display: none; margin: 0 0 6px; color: var(--muted); font-size: 12px; text-align: right; }
 .sm-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; margin: 8px 0 0; }
 .sm-prof summary, .sm-details summary { cursor: pointer; font-weight: 700; }
 .sm-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin: 10px 0; }
-.sm-field { display: grid; grid-template-columns: 1fr 72px auto; align-items: center; gap: 6px; font-size: 13px; }
+.sm-field { display: grid; grid-template-columns: 1fr 72px 64px; align-items: center; gap: 6px; font-size: 13px; }
 .sm-field input { width: 72px; }
 .sm-unit { color: var(--muted); font-size: 12px; }
 .sm-details p { font-size: 13px; margin: 8px 0 0; }
@@ -48,4 +49,5 @@
   .sm-when { font-size: 20px; }
   .sm-nights { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .sm-nf { display: none; }
+  .sm-swipe { display: block; }
 }
