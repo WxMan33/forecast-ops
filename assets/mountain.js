@@ -10,7 +10,7 @@
   const M = window.MountainCore, K = window.MountainCases;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-  const H = M.H, OPS_KEY = "mountain_ops_v1", OBS_KEY = "mountain_obs_v1";
+  const H = M.H, OPS_KEY = "mountain_ops_v1", OBS_KEY = "mountain_obs_v1", BOARD_KEY = "shift_board_v1";
   /* real archived runs from ws2's data layer (assets/mountain-ops-data.js; served copies in assets/mountain-data), then the
      synthetic samples; the default is the archived storm */
   const ARCHIVED = { "storm-2026-12-03": { title: "Archived storm, Dec 2–3" }, "quiet-2026-12-24": { title: "Archived quiet, Dec 24" } };
@@ -53,7 +53,7 @@
     const obs = Object.fromEntries(A.bands.map((b) => [b.id, M.observedFor(obsList(), b.id, rep.cut, now)]));
     const diff = M.differences(A, now, rep, pat), checks = M.crewChecks(gr, lf, rep, obs);
     $("smSource").textContent = `${unknownCase ? "Unknown case name. Showing: " : ""}${archived ? `${data.title}. Real archived data, replayed as of ${dtz(now)}; not a live forecast.` : `Sample: ${data.title}. Synthetic, not a forecast.`} · Times in Mountain Time (${tzn(now)})`;
-    renderHead(rep, diff, checks); renderReport(rep, obs, pat); renderObsPath(); renderGroom(gr); renderLifts(lf); renderChecks(checks); renderPatrol(pat, rep); renderOps(); renderDetails(rep);
+    renderHead(rep, diff, checks); renderReport(rep, obs, pat); renderObsPath(); renderGroom(gr); renderLifts(lf); renderChecks(checks); renderBoard(); renderPatrol(pat, rep); renderOps(); renderDetails(rep);
     document.body.dataset.ready = "1";
   }
 
@@ -160,6 +160,44 @@
       <p class="sm-note">Model wind is the 10 m wind at the band's grid point, not a tower reading. Check levels come from each lift operator. Weather can only flag a scheduled check.</p>`;
   }
 
+  /* shared shift board (#223 8049664087, item 2): a labelled sample team and plan on the archived quiet night; people set
+     status, reason and actual start/stop (this device); the forecast adds notes and handoff flags only */
+  function renderBoard() {
+    const SB = window.ShiftBoard, el = $("mtBoard"), P = SB && SB.SAMPLE;
+    if (!SB) { el.hidden = true; return; }
+    if (caseId !== P.caseId) { el.innerHTML = `<h2 class="sm-h">Shift board</h2><p class="sm-note" data-board-elsewhere>The sample shift board is set on the archived quiet night. <a href="?mode=operations&case=${P.caseId}">Open it</a></p>`; return; }
+    const SM = window.SnowmakingCore, entries = load(BOARD_KEY, {}) || {};
+    const b = SB.board(P, data.area, entries, { limits: { ...(SM ? SM.DEMO_PROFILE : {}), ...ops }, wbF: SM && SM.wetBulbF });
+    const span = (it) => (it.kind === "event" ? `Clear by ${esc(dt(it.clearBy))} · race ${esc(tm(it.start))} – ${esc(tm(it.stop))}` : `${esc(dt(it.start))} – ${esc(dt(it.stop))}`);
+    const act = (it) => (it.actualStart != null && it.actualStop != null ? `${esc(dt(it.actualStart))} – ${esc(dt(it.actualStop))}` : it.actualStart != null ? `started ${esc(dt(it.actualStart))}` : it.actualStop != null ? `stopped ${esc(dt(it.actualStop))}` : "not recorded");
+    const evLink = (() => { const E = window.SnowmakingEvents, BS = window.BetaStory; if (!E || !BS || !window.OpsCore || !window.EventPlanner) return "";
+      const pt = data.area.bands[0] || {}, r = E.record({ ...P.event, site: { id: "sample-area", name: data.area.name, locName: data.area.name, lat: pt.lat, lon: pt.lon, tz: tz() } }, { C: window.OpsCore, P: window.EventPlanner });
+      return r.record ? `<a href="event-beta.html?e=${encodeURIComponent(BS.eventToParam(r.record))}" target="_blank" rel="noopener" data-board-event>Event brief: ${esc(P.event.name)}</a>` : ""; })();
+    const local = (t) => (t == null ? "" : (() => { const p = M.localParts(t, tz()); const z = (n) => String(n).padStart(2, "0"); return `${p.y}-${z(p.m)}-${z(p.d)}T${z(p.h)}:${z(p.mi)}`; })());
+    el.innerHTML = `<h2 class="sm-h">Shift board <span class="sm-sub">snowmaking, grooming and the race</span></h2>
+      <p class="sm-note" data-board-label>${esc(b.label)}. Statuses and actual times are entered by people and saved on this device only.</p>
+      ${b.flagged ? `<p class="mt-line" data-board-flagged="${b.flagged}"><span class="mt-inc">${b.flagged} handoff${b.flagged === 1 ? "" : "s"} to check</span></p>` : ""}
+      <ol class="mt-boardlist">${b.items.map((it, i) => `<li class="mt-card" data-item="${it.id}" data-status="${it.status}"${it.flags.length ? " data-flag" : ""}>
+        <p class="mt-brow"><span class="sm-sub">${i + 1} · ${esc(SB.KINDS[it.kind])}</span> <b>${esc(it.zoneName)}</b> <span class="mt-status" data-st="${it.status}">${esc(SB.STATUSES[it.status])}</span></p>
+        <p data-target>${span(it)}<span class="sm-kn">${esc(it.owner || "no owner")}</span></p>
+        <p class="sm-note" data-actual>Actual: ${act(it)}${it.reason ? ` · ${esc(it.reason)}` : ""}</p>
+        ${it.flags.length ? `<ul class="mt-checks">${it.flags.map((f) => `<li data-bflag="${f.key}">${esc(f.text)}${f.at && f.key === "settle" ? ` (ready ${esc(tm(f.at))})` : ""}</li>`).join("")}</ul>` : ""}
+        <p class="sm-note" data-notes>Forecast: ${esc(it.notes.map((n) => n.text).join("; ") || "—")}</p>
+        <details class="sm-crew"><summary>Update</summary><div class="sm-zrow">
+          <label>Status<select data-b="status">${Object.entries(SB.STATUSES).map(([k, v]) => `<option value="${k}"${k === it.status ? " selected" : ""}>${esc(v)}</option>`).join("")}</select></label>
+          <label>Reason<input type="text" maxlength="120" data-b="reason" value="${esc(it.reason)}"></label>
+          <label>Actual start<input type="datetime-local" data-b="actualStart" value="${local(it.actualStart)}"></label><label>Actual stop<input type="datetime-local" data-b="actualStop" value="${local(it.actualStop)}"></label>
+          <button class="sm-btn" type="button" data-bsave>Save</button><span class="sm-copymsg" data-bmsg role="status"></span></div></details></li>`).join("")}</ol>
+      <p class="sm-note">${evLink ? `${evLink} · ` : ""}Weather notes use the demo limits in the settings below; every limit is the operator's. Forecast guidance only: no equipment commands, assignments or opening calls.</p>
+      <button class="sm-btn" type="button" id="mtBoardPrint">Print shift board</button> <button class="sm-btn" type="button" id="mtBoardReset">Clear entries</button>`;
+    el.querySelectorAll("[data-item]").forEach((li) => li.querySelector("[data-bsave]").addEventListener("click", () => {
+      const v = (k) => li.querySelector(`[data-b="${k}"]`).value, t = (k) => { const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(v(k)); return m ? M.zoned(+m[1], +m[2], +m[3], +m[4], +m[5], tz()).t : null; };
+      const e = SB.cleanEntry({ status: v("status"), reason: v("reason"), actualStart: t("actualStart"), actualStop: t("actualStop") });
+      if (e.error) { li.querySelector("[data-bmsg]").textContent = e.error; return; }
+      save(BOARD_KEY, { ...(load(BOARD_KEY, {}) || {}), [li.dataset.item]: e }); renderBoard(); }));
+    $("mtBoardPrint").addEventListener("click", () => { document.body.classList.add("mt-printing"); window.print(); setTimeout(() => document.body.classList.remove("mt-printing"), 500); });
+    $("mtBoardReset").addEventListener("click", () => { save(BOARD_KEY, null); renderBoard(); });
+  }
   function renderChecks(checks) {
     $("mtChecks").innerHTML = `<h2 class="sm-h">What needs a crew check <span class="sm-sub">${checks.length}</span></h2>
       ${checks.length ? `<ul class="mt-checks">${checks.map((c) => `<li data-ccheck="${esc(c.key)}"><span class="sm-sub">${esc(c.area)}</span> ${esc(c.text)}${c.t ? ` <span class="sm-kn">${esc(dt(c.t))}</span>` : ""}</li>`).join("")}</ul>` : `<p class="sm-note">Nothing flagged by the forecast.</p>`}`;

@@ -140,6 +140,29 @@ const EXPECT = {
           check(c.head === 'Observations 6 h to Thu 5 AM MST' && c.after.oAfter === 'true' && /^5 AM so far depth 11 in/.test(c.hours[0]) && /^12 AM depth 7 in/.test(c.hours[5]), `${tag} replay past the run: "observations only", depth 7 → 11 in (${c.hours[0]})`);
         }
         check(b.scroll <= 0, `${tag} observations: no sideways scroll`); }
+      /* shared shift board: only on the quiet night; elsewhere a link to it */
+      { const bd = () => o.page.evaluate(() => ({ items: [...document.querySelectorAll('#mtBoard [data-item]')].map((li) => `${li.dataset.item}:${li.dataset.status}:${li.hasAttribute('data-flag') ? 'flag' : ''}`).join(','),
+          label: (document.querySelector('[data-board-label]') || {}).textContent || '', flagged: (document.querySelector('[data-board-flagged]') || {}).textContent || '',
+          gr: (document.querySelector('[data-item="gr-race"]') || {}).innerText || '', ev: (document.querySelector('[data-board-event]') || {}).href || '',
+          elsewhere: (document.querySelector('[data-board-elsewhere] a') || {}).href || '', text: document.getElementById('mtBoard').textContent, scroll: document.documentElement.scrollWidth - innerWidth }));
+        const x = await bd();
+        if (storm) check(!x.items && /case=quiet-2026-12-24$/.test(x.elsewhere), `${tag} shift board: links to the quiet night where the sample board is set`);
+        else {
+          check(x.items === 'sm-upper:progress:,sm-lower:planned:,gr-race:planned:flag,ev-race:planned:' && /^Sample team and plan \(illustrative, not a real crew\)\. Statuses and actual times are entered by people and saved on this device only\.$/.test(x.label), `${tag} shift board: labelled sample, four items in order (${x.items})`);
+          check(/Starts before Race hill lower and finish snowmaking stops plus 1 h settle time \(ready 5 AM\)/.test(x.gr) && /Forecast: within your grooming limits/.test(x.gr) && x.flagged === '1 handoff to check', `${tag} shift board: grooming handoff flagged against snowmaking stop plus settle`);
+          check(/\/event-beta\.html\?e=/.test(x.ev) && /Clear by Fri 8 AM · race 9:30 AM – 12 PM/.test(x.text) && /wet bulb at or below 27°F for 11 of 11 h/.test(x.text), `${tag} shift board: race clear-by, event brief link from the shared event record, wet bulb hours`);
+          check(!/\b(turn on|turn off|assign(ed)? to|must|safe|unsafe|cleared|open the|close the)\b/i.test(x.text.replace('no equipment commands, assignments or opening calls', '')), `${tag} shift board: no commands, assignments or decisions`);
+          /* handoff: lower snowmaking recorded done, stopped 3 AM: the grooming flag clears; a held item needs a reason */
+          const li = '[data-item="sm-lower"]';
+          await o.page.click(`${li} summary`); await o.page.selectOption(`${li} [data-b="status"]`, 'done');
+          await o.page.fill(`${li} [data-b="actualStart"]`, '2026-12-24T18:05'); await o.page.fill(`${li} [data-b="actualStop"]`, '2026-12-25T03:00'); await o.page.click(`${li} [data-bsave]`);
+          const y = await bd();
+          check(y.items === 'sm-upper:progress:,sm-lower:done:,gr-race:planned:,ev-race:planned:' && !y.flagged && /Actual: Thu 6:05 PM – Fri 3 AM/.test(await o.page.innerText(li)), `${tag} shift board: recording the 3 AM stop clears the grooming flag (${y.items})`);
+          await o.page.click('[data-item="sm-upper"] summary'); await o.page.selectOption('[data-item="sm-upper"] [data-b="status"]', 'held'); await o.page.click('[data-item="sm-upper"] [data-bsave]');
+          check(await o.page.textContent('[data-item="sm-upper"] [data-bmsg]') === 'A held item needs a reason.', `${tag} shift board: held needs a reason`);
+          await o.page.click('#mtBoardReset'); check((await bd()).items === x.items, `${tag} shift board: clear entries returns to the sample plan`);
+          check(x.scroll <= 0, `${tag} shift board: no sideways scroll`);
+        } }
       check(a.scroll <= 0 && !o.errs.length && !o.outside.length, `${tag} no sideways scroll, page errors or outside requests`);
       await o.ctx.close(); }
     { const o = await open('desktop', '&case=quiet-2026-12-24', (p) => p.route('**/assets/mountain-data/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>x</title>' })));

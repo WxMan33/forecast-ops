@@ -244,3 +244,16 @@
 .mt-kind { display: inline-block; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; padding: 1px 6px; border-radius: 6px; border: 1px solid var(--line, #2a3340); color: var(--muted, #9aa7b4); }
 .mt-kind[data-kind="resort"] { border-color: #4FA3FF; color: #9fcbff; }
 .mt-obs td, .mt-obs th { white-space: nowrap; }
+
+/* Mountain Operations: shared shift board */
+.mt-boardlist { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 8px; }
+.mt-boardlist .mt-card p { margin: 2px 0; }
+.mt-brow { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.mt-status { margin-left: auto; font-size: 0.8rem; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line, #2a3340); }
+.mt-status[data-st="progress"] { border-color: #4FA3FF; color: #9fcbff; } .mt-status[data-st="done"] { border-color: #5FD3A8; color: #8fe6c6; } .mt-status[data-st="held"] { border-color: #F2B84B; color: #f6d08a; }
+.mt-boardlist [data-flag] { border-color: #F2B84B; }
+@media print {
+  body.mt-printing .sm-page > :not(#mtBoard), body.mt-printing .sm-top, body.mt-printing #smSource { display: none !important; }
+  body.mt-printing #mtBoard { color: #000; background: #fff; border: 0; } body.mt-printing #mtBoard details, body.mt-printing #mtBoard button { display: none !important; }
+  body.mt-printing .mt-boardlist .mt-card { break-inside: avoid; border: 1px solid #888; color: #000; background: #fff; }
+}
