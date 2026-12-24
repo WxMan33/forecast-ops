@@ -96,6 +96,12 @@ function wetBulbF(tF, rh, p) { if (![tF, rh, p].every((x) => typeof x === 'numbe
   assert.ok(a.sources.ecmwf_ifs025.Tw.every((x, i) => Math.abs(x - wetBulbF(data.models.ecmwf_ifs025.h.temperature_2m[i], BP.rhOf(data.models.ecmwf_ifs025.h.temperature_2m[i], data.models.ecmwf_ifs025.h.dew_point_2m[i]), BP.pStd(300))) < 1e-9), 'per-source wet bulb from its own same-hour pair');
   assert.ok(a.trace.noDewPoint.includes('ecmwf_ens') && a.sources.ecmwf_ens.Tw.every((x) => x == null), 'ensembles without dew point never enter the wet bulb, and the trace names them');
   assert.ok(a.trace.hours.every((h) => !('ecmwf_ens' in h.weights)), 'no hour weights the ensemble in the wet bulb');
+  /* ops-data hands back an aligned all-null array for a field the model lacks: still "no dew point" (ws3, RRFS native) */
+  { const keep = data.models.ecmwf_ens.h.dew_point_2m; data.models.ecmwf_ens.h.dew_point_2m = ms.map(() => null);
+    const z = BP.wetBulbInputs(data, base, { wetBulbF, C, now: t0 });
+    assert.ok(z.trace.noDewPoint.includes('ecmwf_ens') && !z.sources.ecmwf_ens.hasDewPoint && z.trace.coverageEnds.ecmwf_ens.hasDewPoint === false, 'an all-null dew point array counts as no dew point');
+    assert.ok(!z.trace.noDewPoint.includes('ecmwf_ifs025'), 'a source with dew point values is not named');
+    data.models.ecmwf_ens.h.dew_point_2m = keep; }
   assert.ok(a.trace.hours.every((h) => Object.keys(h.weights).length === 0 || Math.abs(Object.values(h.weights).reduce((s, x) => s + x, 0) - 1) < 1e-3), 'per-hour wet-bulb weights renormalize to 1');
   assert.ok(a.trace.hours.every((h) => h.mixedBlendPair), 'the Blend page pair is flagged mixed (ensemble temperature without dew point)');
   /* HRRR ends at hour 48 and RRFS at 60: dropped, renormalized, a mix change, coverage ends */
