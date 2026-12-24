@@ -23,6 +23,7 @@ jobs:
         with:
           node-version: 20
       - run: node tests/event-lead.test.js
+      - run: node tests/snowmaking.test.js && node tests/snowmaking-wetbulb.test.js
       - run: node tests/threats-core.test.js && node tests/threats-colors.test.js && node tests/threats-codes.test.js && node tests/threats-feeds.test.js && node tests/threats-match.test.js && node tests/threats-outlook.test.js && node tests/threats-functions.test.mjs
       - run: node tests/official-hazards.test.js
       - run: node tests/severe-research.test.js

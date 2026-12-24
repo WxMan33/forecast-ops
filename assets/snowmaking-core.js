@@ -12,7 +12,9 @@
   /* ---------- wet bulb ---------- */
   const METHOD = "Wet bulb from same-hour 2 m temperature, relative humidity and surface pressure: the psychrometric equation " +
     "e = es(Tw) − A·p·(T − Tw), A = 6.6×10⁻⁴·(1 + 0.00115·Tw) per °C (ventilated psychrometer), with Magnus saturation vapour " +
-    "pressure over water (6.112·exp(17.62·T / (243.12 + T)) hPa), solved for Tw by bisection to 0.001 °C. Missing input → no value.";
+    "pressure over water (6.112·exp(17.62·T / (243.12 + T)) hPa), solved for Tw by bisection to 0.001 °C. Missing input → no value. " +
+    "Saturation over liquid water at all temperatures, including below 32 °F, as snowmaking wet-bulb charts use; inputs are same-hour 2 m temperature, RH and surface pressure (not sea-level). " +
+    "Checked against 150 isobaric reference cases (tests/fixtures/snowmaking/wetbulb-ref.json) within 0.3 °F.";
   const es = (c) => 6.112 * Math.exp((17.62 * c) / (243.12 + c));
   const fToC = (f) => ((f - 32) * 5) / 9, cToF = (c) => (c * 9) / 5 + 32;
   function wetBulbC(tC, rh, pHpa) {
