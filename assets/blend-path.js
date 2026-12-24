@@ -63,16 +63,19 @@
   const rhOf = (tF, tdF) => (tF == null || tdF == null || !isFinite(tF) || !isFinite(tdF) ? null : Math.min(100, 100 * es(fToC(tdF)) / es(fToC(tF))));
   const pStd = (z) => (z == null || !isFinite(z) ? null : 1013.25 * Math.pow(1 - 2.25577e-5 * z, 5.25588)); // ICAO standard atmosphere, hPa
   /* Pressure. Model Blend fetches no surface pressure, so each source uses the ICAO standard atmosphere at its own grid
-     elevation, or the model's own hourly surface_pressure if the data ever carries it. Measured sensitivity for wet bulbs
-     of 22-30 °F at grid elevations up to 600 m (heads-up#76): a 30 hPa error moves the wet bulb up to 0.25 °F in dry air
-     (RH under 50%) and 0.12 °F at RH 50% or more; 20 hPa moves it up to 0.17 °F and 0.08 °F. Winter highs can sit 20-30 hPa above standard, so every
-     hour reports the band for +/-30 hPa rather than a fixed claim. */
+     elevation (or the point elevation, see wetBulbInputs), or the model's own hourly surface_pressure if the data ever
+     carries it. Measured sensitivity to a 30 hPa error for wet bulbs of 22-30 F (air 15-45 F; heads-up#76): it grows with
+     altitude, because the psychrometric term scales with pressure. Every hour reports its own band (wbPressureBandF);
+     PRESSURE_SENSITIVITY is the worst case by elevation, dry air (RH under 50%) and moist air (RH 50% or more). */
+  const PRESSURE_SENSITIVITY = [
+    { upToM: 600, dryF: 0.27, moistF: 0.12 }, { upToM: 1500, dryF: 0.31, moistF: 0.14 },
+    { upToM: 2500, dryF: 0.37, moistF: 0.16 }, { upToM: 3500, dryF: 0.43, moistF: 0.19 }];
   const PRESSURE_BAND_HPA = 30;
   const HEAVY_SHARE = 0.25;
   /* sources "agree" on wind direction when every moving source is within 45 degrees of the blended direction (one compass
      octant either side) and the weighted unit vectors keep at least 0.8 of their length. Display and rule-gating only. */
   const DIR_AGREE = { spreadDeg: 45, minAgreement: 0.8 };   // a dropped source carrying at least this share of the hour's configured temperature weight is flagged
-  const PRESSURE_METHOD = "Model Blend fetches no pressure: each source uses the standard atmosphere at its own grid elevation (or the model's surface pressure if supplied). Each hour reports how far the wet bulb would move for a 30 hPa error (wbPressureBandF); near snowmaking cutoffs that is up to about 0.25 °F in dry air and 0.12 °F in moist air.";
+  const PRESSURE_METHOD = "Model Blend fetches no pressure: each source uses the standard atmosphere at its own grid elevation (or the point elevation; or the model's surface pressure if supplied). Each hour reports how far the wet bulb would move for a 30 hPa error (wbPressureBandF). Near snowmaking cutoffs that is up to about 0.27 °F in dry air and 0.12 °F in moist air up to 600 m, rising with altitude to about 0.43 °F and 0.19 °F at 3,500 m.";
   const BASIS = "Blended wet bulb: each source's own wet bulb from its same-hour temperature and dew point, combined at the user's Blend temperature weights, renormalized over the sources that have both fields that hour. Sources without dew point (the ensembles) do not enter it.";
 
   /* Blend's own hourly value for v, exactly as the Blend page computes it (weights per hour, sources with data). */
@@ -196,7 +199,7 @@
     try { return await O.Data.loadModelMeta(ids); } catch (e) { return {}; }
   }
 
-  const api = { preset, profiles, recipe, present, load, wetBulbInputs, crossings, cycles, rhOf, pStd, BASIS, PRESSURE_METHOD, PRESSURE_BAND_HPA, HEAVY_SHARE, DIR_AGREE };
+  const api = { preset, profiles, recipe, present, load, wetBulbInputs, crossings, cycles, rhOf, pStd, BASIS, PRESSURE_METHOD, PRESSURE_BAND_HPA, PRESSURE_SENSITIVITY, HEAVY_SHARE, DIR_AGREE };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.BlendPath = api;
 })(typeof self !== "undefined" ? self : globalThis);
