@@ -159,13 +159,16 @@ function wetBulbF(tF, rh, p) { if (![tF, rh, p].every((x) => typeof x === 'numbe
   assert.ok(!hd.trace.hours[19].heavyDrop && !hd.trace.hours[26].heavyDrop && hd.trace.heavyDrops.length === 6, 'flag only for those hours; trace lists them');
   assert.ok(hd.hours[22].blend.heavyDrop && hd.hours[22].sources.ecmwf_ifs025 === undefined, 'hour view carries the flag; the source is absent that hour');
   /* pressure: sensitivity near the start/stop cutoffs, standard atmosphere vs a model's own surface pressure */
-  let worst = { dry: 0, moist: 0 };
-  for (const z of [150, 300, 600]) { const ps = BP.pStd(z);
-    for (let t = 20; t <= 40; t += 0.5) for (let rh = 10; rh <= 100; rh += 5) { const w0 = wetBulbF(t, rh, ps); if (w0 < 22 || w0 > 30) continue;
-      const d = Math.max(Math.abs(wetBulbF(t, rh, ps + 30) - w0), Math.abs(wetBulbF(t, rh, ps - 30) - w0)); if (rh >= 50) worst.moist = Math.max(worst.moist, d); else worst.dry = Math.max(worst.dry, d); } }
-  assert.ok(worst.dry <= 0.255 && worst.moist <= 0.125, `30 hPa sensitivity near cutoffs: dry ${worst.dry.toFixed(3)} °F, moist ${worst.moist.toFixed(3)} °F (disclosed figures 0.25 and 0.12)`);
-  assert.ok(worst.dry > 0.245 && worst.moist > 0.115, 'the disclosed figures match the measured worst case to rounding (neither under- nor overstated)');
-  assert.ok(/30 hPa/.test(BP.PRESSURE_METHOD) && !/under 0\.1/.test(BP.PRESSURE_METHOD), 'disclosure states the measured band, not a fixed under-0.1 claim');
+  /* measured sensitivity by elevation must match the disclosed table to rounding (neither under- nor overstated) */
+  { let lo = 0;
+    for (const row of BP.PRESSURE_SENSITIVITY) { let dry = 0, moist = 0;
+      for (const z of [lo, (lo + row.upToM) / 2, row.upToM]) { const ps = BP.pStd(z);
+        for (let t = 15; t <= 45; t += 0.5) for (let rh = 10; rh <= 100; rh += 5) { const w0 = wetBulbF(t, rh, ps); if (w0 < 22 || w0 > 30) continue;
+          const d = Math.max(Math.abs(wetBulbF(t, rh, ps + 30) - w0), Math.abs(wetBulbF(t, rh, ps - 30) - w0)); if (rh >= 50) moist = Math.max(moist, d); else dry = Math.max(dry, d); } }
+      assert.ok(dry <= row.dryF + 0.005 && dry > row.dryF - 0.015, `up to ${row.upToM} m dry: measured ${dry.toFixed(3)} vs disclosed ${row.dryF}`);
+      assert.ok(moist <= row.moistF + 0.005 && moist > row.moistF - 0.015, `up to ${row.upToM} m moist: measured ${moist.toFixed(3)} vs disclosed ${row.moistF}`);
+      lo = row.upToM; } }
+  assert.ok(/30 hPa/.test(BP.PRESSURE_METHOD) && /0\.27 °F/.test(BP.PRESSURE_METHOD) && /0\.43 °F/.test(BP.PRESSURE_METHOD) && !/under 0\.1/.test(BP.PRESSURE_METHOD), 'disclosure states the measured figures, including altitude');
   const pTest = BP.pStd(300) + 30, savedSP = data.models.gfs_seamless.h.surface_pressure;
   data.models.gfs_seamless.h.surface_pressure = ms.map(() => pTest);
   const pa = BP.wetBulbInputs(data, base, { wetBulbF, C, now: t0 });

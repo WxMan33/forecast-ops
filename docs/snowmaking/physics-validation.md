@@ -28,11 +28,13 @@ For the science gate on forecast-ops #223 (comment 8041044228). Covers **computa
 
 | Comparison (core minus reference) | Plausible nights (15 to 40 °F, RH ≥ 30%) | Whole grid |
 |---|---|---|
-| vs thermodynamic wet bulb | max 0.18 °F, mean +0.06 °F (core slightly warm) | max 0.24 °F |
+| vs thermodynamic wet bulb | max 0.18 °F, mean +0.06 °F | max 0.24 °F |
 | vs WMO psychrometer | max 0.08 °F | max 0.10 °F |
 | MetPy adiabatic vs thermodynamic | max 0.18 °F | |
 | First fixture set (150 cases) vs thermodynamic | max 0.03 °F | |
 
+- **Direction:** the core reads slightly warm of **both** references in most plausible cases. That is the cautious direction: it can delay a start, never bring one forward. The two references differ from each other by up to 0.11 °F on plausible nights.
+- **Test tolerances** are the core's own measured offset plus a little headroom: 0.20 / 0.10 °F on plausible nights, 0.25 / 0.12 °F on the whole grid. They are not the spread between the two definitions.
 - **Altitude does not degrade agreement.** The worst cases are the same at 620 hPa as at sea level.
 - **Near the limits:** the core's call differs from the thermodynamic reference only when the reference is within the formulation gap of the limit (52 of 540 cases, all 0.05 °F from a limit). At 0.2 °F or more from a limit, the call always matches.
 - **Wrong definitions are caught.** Computing saturation over ice below 32 °F, or using sea-level pressure in the psychrometer term, fails the test. Swapping Magnus 17.62 for 17.27 changes Tw by hundredths of a degree, well inside the gap between the two definitions, and is not flagged (an equivalent variant).
@@ -53,9 +55,9 @@ For the science gate on forecast-ops #223 (comment 8041044228). Covers **computa
 |---|---|---|
 | Standard atmosphere instead of station pressure | ≤ 0.04 °F; 0 changed | (base) |
 | ±30 hPa | ≤ 0.20 °F; 0 at 27 °F, 2 at 29 °F | ≤ 0.32 °F; 2 at 27 °F |
-| Thermodynamic instead of core formula | ≤ 0.23 °F; 0 changed | ≤ 0.18 °F; 1 at 27 °F |
+| Thermodynamic instead of core formula (computed with the wetbulb_indep.py solver; not produced by flip-obs.js) | ≤ 0.23 °F; 0 changed | ≤ 0.18 °F; 1 at 27 °F |
 | **Sea-level pressure used by mistake** | ≤ 0.19 °F; 2 at 29 °F | **≤ 2.70 °F; 6 at 27 °F** |
-| **Temperature ±1 °F (stand-in for model spread)** | **7 to 9 at 27 °F, 14 to 44 at 29 °F** | 2 to 3 at 27 °F |
+| **Temperature ±1 °F at fixed RH (stand-in for model spread; dew point moves with it)** | **7 to 9 at 27 °F, 14 to 44 at 29 °F** | 2 to 3 at 27 °F |
 | Temperature +2 °F | 14 at 27 °F, 23 at 29 °F | 7 at 27 °F |
 
 **Conclusion.** Pressure choice and formulation change at most a few hours. Model spread of about 1 °F changes many more. So the calculation isn't the weak point; the forecast is. That's why each model's crossings, the spread and the retained weight are shown, and why hours within about 1 °F of a limit should read as marginal. At altitude, a sea-level pressure would be a real error (up to 2.7 °F), and the preview never uses one.

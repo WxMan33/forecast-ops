@@ -17,9 +17,10 @@ assert.ok(/Murphy and Koop/.test(fx.method.es) && !/Murphy/.test(C.METHOD) && !/
 assert.ok(/17\.62/.test(C.METHOD) && /17\.67/.test(ref1.method), 'core and ref set 1 use different Magnus constants');
 
 /* 1. agreement with both liquid-water definitions at every pressure, including 662.4 hPa (3,444 m) and 620 hPa.
-   Tolerances are the measured spread between the two independent definitions, not tuned to the core:
-   plausible snowmaking nights (15-40 F, RH 30 %+): 0.20 F to thermodynamic, 0.10 F to the WMO psychrometer;
-   the whole grid (10-45 F, RH 20 %+): 0.25 F and 0.12 F. */
+   Tolerances are the core's own measured offset plus a little headroom (ws4 review, heads-up#76 8041423144): on
+   plausible snowmaking nights (15-40 F, RH 30 %+) the core is at most 0.18 F from the thermodynamic wet bulb and 0.08 F
+   from the WMO psychrometer, so 0.20 / 0.10 F; on the whole grid (10-45 F, RH 20 %+) 0.24 / 0.10 F, so 0.25 / 0.12 F.
+   For scale, the two references differ from each other by up to 0.11 F (plausible) and 0.14 F (whole grid). */
 const plausible = (r) => r.tempF >= 15 && r.tempF <= 40 && r.rh >= 30;
 const worst = (rows, k) => rows.reduce((m, r) => Math.max(m, Math.abs(W(r) - r[k])), 0);
 for (const p of fx.pressures) {
@@ -29,9 +30,12 @@ for (const p of fx.pressures) {
   assert.ok(worst(rows, 'thermoF') <= 0.25 && worst(rows, 'wmoF') <= 0.12, `${p} hPa whole grid within 0.25 / 0.12 F`);
 }
 assert.ok(fx.cases.filter((r) => r.metpyF != null).every((r) => Math.abs(r.metpyF - r.thermoF) <= 0.25), 'MetPy adiabatic wet bulb (a different method) agrees within 0.25 F: method cross-check');
-/* the core is a psychrometric (ventilated-thermometer) form: it sits between the two definitions and slightly warm of thermodynamic */
+/* the core is a psychrometric (ventilated-thermometer) form and reads slightly warm of BOTH references on plausible
+   nights, the cautious direction for a start decision (a warm wet bulb delays a start, never brings one forward) */
 const bias = fx.cases.filter(plausible).reduce((s, r) => s + W(r) - r.thermoF, 0) / fx.cases.filter(plausible).length;
 assert.ok(bias > 0 && bias < 0.1, `core bias vs thermodynamic on plausible nights is small and warm (${bias.toFixed(3)} F)`);
+{ const pl = fx.cases.filter(plausible), warmBoth = pl.filter((r) => W(r) > r.thermoF && W(r) > r.wmoF).length;
+  assert.ok(warmBoth / pl.length > 0.8, `warm of both references in most plausible cases (${warmBoth} of ${pl.length})`); }
 
 /* 2. near threshold (25, 27, 29 F at 985 and 662.4 hPa): a start/stop call can differ from the reference only when the
    reference is closer to the limit than the formulation difference itself */
