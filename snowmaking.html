@@ -25,16 +25,17 @@
     if (st.indexOf(location.origin) >= 0) show("A script error stopped it (" + (r.message || r) + ").");
   });
 })();</script><!--/load-guard-->
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="assets/vendor/maplibre-gl-4.7.1.css?v=576b085fdd">
 <link rel="stylesheet" href="assets/ops.css?v=b0965ef914">
-<link rel="stylesheet" href="assets/snowmaking.css?v=33eb9db627">
+<link rel="stylesheet" href="assets/snowmaking.css?v=51b4e91d17">
 </head>
 <body class="sm-body">
 <main class="sm-page">
   <header class="sm-top">
     <div><h1 class="sm-title">Snowmaking Outlook <span class="sm-proto">Prototype</span></h1>
       <p class="sm-site"><span id="smSite"></span> <span class="sm-sub">public demo location, not affiliated</span></p></div>
-    <nav class="sm-tabs" id="smSites" aria-label="Demo location"></nav>
+    <div class="sm-topr"><nav class="sm-tabs" id="smSites" aria-label="Demo location"></nav><button class="sm-btn" type="button" id="smCopy">Copy link</button><span class="sm-copymsg" id="smCopyMsg" role="status" aria-live="polite"></span></div>
     <!-- mode switch placeholder: "New snow & operations" (western resorts) is not built yet; hidden until it is -->
     <nav class="sm-tabs sm-mode" id="smMode" aria-label="Mode" hidden><a class="sm-tab" aria-current="page" data-mode="snowmaking">Snowmaking</a><a class="sm-tab" data-mode="operations">New snow &amp; operations</a></nav>
   </header>
@@ -60,6 +61,6 @@
 <script src="assets/vendor/maplibre-gl-4.7.1.js?v=be9633c4d8"></script>
 <script src="assets/predictable-basemap.js?v=55500bf537"></script>
 <script src="assets/snowmaking-region.js?v=b37c8f1ae1"></script>
-<script src="assets/snowmaking.js?v=473fd42bd6"></script>
+<script src="assets/snowmaking.js?v=473f73d955"></script>
 </body>
 </html>

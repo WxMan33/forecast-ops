@@ -117,13 +117,13 @@
       const a = sp.after, act = a.groom ? ["Confirm snow is ready", `candidate groom ${tm(a.groom.start)} – ${tm(a.groom.end)}, before the ${tm(a.openAt)} opening`]
         : a.why === "rain" ? ["Hold grooming", sp.rain && !sp.rain.typed ? "precipitation of unresolved type before opening" : "rain before opening"]
         : a.why === "data" ? ["Check the forecast", "groom window unknown (data missing)"] : ["No groom window", `too little time before the ${tm(a.openAt)} opening`];
-      lines.push(`<p data-surface="after" data-groom="${a.groom ? "candidate" : a.why}"><b>${act[0]}</b> · ${esc(act[1])} · guns off ${esc(tm(a.gunsOff))}</p>`);
+      lines.push(`<p data-surface="after" data-groom="${a.groom ? "candidate" : a.why}"><b>${act[0]}</b><span class="sm-sep"> · </span>${esc(act[1])} · guns off ${esc(tm(a.gunsOff))}</p>`);
     }
     if (sp.rain) {
       const r = sp.rain, amt = r.range ? `${r.range.min}–${r.range.max} in` : `${r.totalIn} in`;
-      lines.push(`<p data-surface="rain"${r.conflict ? " data-conflict" : ""}${r.typed ? "" : " data-untyped"}><b>${r.typed ? "Monitor rain" : "Monitor precipitation"}</b>${r.typed ? "" : " (type unresolved)"} · ${esc(dayTxt(r.start))} ${esc(tm(r.start))} – ${esc(tm(r.end))}, heaviest ${esc(tm(r.heaviest))}, ${esc(amt)} · ${r.hoursAboveFreezing} h above freezing${r.missing ? " · some hours missing" : ""}</p>`);
-      lines.push(`<p data-surface="post" data-inspect="${r.inspectFrom ? "candidate" : r.inspectWhy}">${r.inspectFrom ? `<b>Inspect after rain</b> · from ${esc(tm(r.inspectFrom))}, if it refreezes` : r.inspectWhy === "data" ? "<b>Check the forecast</b> · inspection time unknown (data missing)" : "<b>Check for refreeze</b> · none forecast in the next day"}${r.topUp ? ` · top-up ${esc(dayTxt(r.topUp.start))} ${esc(tm(r.topUp.start))}` : ""}</p>`);
-    } else lines.push(`<p data-surface="dry"><b>${sp.dryUnknown ? "Check the forecast" : "No rain expected"}</b> · ${sp.dryUnknown ? "rain unknown (data missing)" : `through ${esc(dayTxt(sp.horizonEnd))} ${esc(tm(sp.horizonEnd))}`}${sp.thawHours ? ` · ${sp.thawHours} h above freezing` : ""}</p>`);
+      lines.push(`<p data-surface="rain"${r.conflict ? " data-conflict" : ""}${r.typed ? "" : " data-untyped"}><b>${r.typed ? "Monitor rain" : "Monitor precipitation (type unresolved)"}</b><span class="sm-sep"> · </span>${esc(dayTxt(r.start))} ${esc(tm(r.start))} – ${esc(tm(r.end))}, heaviest ${esc(tm(r.heaviest))}, ${esc(amt)} · ${r.hoursAboveFreezing} h above freezing${r.missing ? " · some hours missing" : ""}</p>`);
+      lines.push(`<p data-surface="post" data-inspect="${r.inspectFrom ? "candidate" : r.inspectWhy}">${r.inspectFrom ? `<b>Inspect after rain</b><span class="sm-sep"> · </span>from ${esc(tm(r.inspectFrom))}, if it refreezes` : r.inspectWhy === "data" ? "<b>Check the forecast</b><span class='sm-sep'> · </span>inspection time unknown (data missing)" : "<b>Check for refreeze</b><span class='sm-sep'> · </span>none forecast in the next day"}${r.topUp ? ` · top-up ${esc(dayTxt(r.topUp.start))} ${esc(tm(r.topUp.start))}` : ""}</p>`);
+    } else lines.push(`<p data-surface="dry"><b>${sp.dryUnknown ? "Check the forecast" : "No rain expected"}</b><span class="sm-sep"> · </span>${sp.dryUnknown ? "rain unknown (data missing)" : `through ${esc(dayTxt(sp.horizonEnd))} ${esc(tm(sp.horizonEnd))}`}${sp.thawHours ? ` · ${sp.thawHours} h above freezing` : ""}</p>`);
     const markRow = (grp, label) => `<div class="sm-marks" role="group" aria-label="${label}"><span>${label}</span>${Object.entries(MARKS[grp]).map(([k, v]) => `<button type="button" class="sm-mark" data-grp="${grp}" data-mark="${k}" aria-pressed="${mine[grp] === k}">${v}</button>`).join("")}</div>`;
     const status = ["after", "rain"].filter((g) => mine[g]).map((g) => MARKS[g][mine[g]]).join(" · ");
     el.innerHTML = `<h2 class="sm-h">Surface plan <span class="sm-sub">forecast only</span></h2>${lines.join("")}
@@ -219,8 +219,10 @@
         <div class="sm-lead"><p class="sm-big"><b data-net-hours="${n.hours}">${hrs(n.hours)}</b> <span>usable</span></p>
           <div><p class="sm-when" data-window-start="${n.start}" data-window-end="${n.end}">${esc(range(n.start, n.end))}</p>
           ${tent ? `<p class="sm-tent" data-tentative-line><span class="sm-tagline" data-tentative>Tentative</span> No single model shows more than ${cw.maxModelH} h: ${esc(durs)}.</p>` : ""}</div></div>
-        <p class="sm-limit" data-state="${n.state}" data-limit="${r.endReason}">${esc(limitLine(n, r))}</p>
-        <p class="sm-facts">${esc(call)} · weather window ${esc(tm(r.start))} – ${esc(tm(r.end))} (<span data-hours>${r.hours}</span> h)${budget(n) ? ` · ${esc(budget(n))}` : ""}</p>
+        <dl class="sm-keys">
+          <div class="sm-key sm-key-lead"><dt>Limited by</dt><dd class="sm-limit" data-state="${n.state}" data-limit="${r.endReason}">${esc(limitLine(n, r))}</dd></div>
+          <div class="sm-key"><dt>Crew</dt><dd>${esc(call)}${budget(n) ? `<span class="sm-kn">${esc(budget(n))}</span>` : ""}</dd></div>
+          <div class="sm-key"><dt>Weather window</dt><dd class="sm-facts">${esc(tm(r.start))} – ${esc(tm(r.end))} <span class="sm-kn sm-kin">(<span data-hours>${r.hours}</span> h cold enough)</span></dd></div></dl>
         ${sk ? `<p class="sm-skip" data-skipped="${sk.state}">Skipped: ${esc(dayTxt(sk.grossStart))} ${esc(tm(sk.grossStart))} – ${esc(tm(sk.grossEnd))} has ${sk.grossHours} cold hours, ${sk.state === "none" ? "none" : "only " + hrs(sk.hours)} usable after setup${sk.clearAt ? " and the clear-by" : ""} (needs ${hrs(sk.minNetH)}).</p>` : ""}`;
     } else if (u.first) {
       const n = u.first.net;
@@ -336,6 +338,10 @@
     if (isRegion) { ["smHead", "smSurface", "smZones", "smHandoff", "smNights", "smTimeline"].forEach((id) => { $(id).hidden = true; }); document.querySelector(".sm-decide").hidden = true; $("smRegion").hidden = false;
       document.querySelector(".sm-site .sm-sub").textContent = "tonight's best run per grid cell"; }
     $("smSites").innerHTML = [...SITES, REGION].map((x) => `<a class="sm-tab" href="?site=${x.id}${caseId ? "&case=" + encodeURIComponent(caseId) : ""}"${x.id === site.id ? ' aria-current="page"' : ""} data-site="${x.id}">${esc(x.short)}</a>`).join("");
+    /* share: the same view (resort, or the frozen sample) as a link; nothing else is carried */
+    $("smCopy").addEventListener("click", async () => { const u = new URL(location.href); u.search = ""; u.searchParams.set("site", site.id); if (caseId) u.searchParams.set("case", caseId);
+      let ok = false; try { await navigator.clipboard.writeText(u.href); ok = true; } catch (e) { /* clipboard refused */ }
+      $("smCopyMsg").textContent = ok ? "Link copied" : u.href; $("smCopy").dataset.link = u.href; });
     $("smSites").querySelectorAll("a").forEach((a) => a.addEventListener("click", () => { try { localStorage.setItem(SITE_KEY, a.dataset.site); } catch (e) { /* none */ } }));
     try { data = isRegion ? await window.SnowmakingRegion.load({ sites: SITES, caseId }) : caseId ? loadCase(caseId) : await loadLive(); render(); }
     catch (e) {

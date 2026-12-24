@@ -58,6 +58,7 @@ const forecastRoute = (r, u, onAsk) => { const sp = new URL(u).searchParams; if 
         if (u.startsWith('https://api.open-meteo.com/v1/forecast')) { asked.push(new URL(u).searchParams.get('models')); return forecastRoute(r, u); }
         if (/open-meteo\.com\/data\/.*meta\.json/.test(u)) return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ last_run_initialisation_time: Math.floor(Date.now() / 1000) - 3 * 3600 }) });
         if (/ensemble-api\.open-meteo\.com|api\.weather\.gov|raw\.githubusercontent\.com\/WxMan33\/forecast-ops\/main\/feeds\//.test(u)) return r.abort(); // the Blend page's own ensemble, NWS and native RRFS requests, refused here
+        if (/^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(u)) return r.abort(); // the Archivo webfont Event Manager also loads (falls back to system fonts offline)
         outside.push(u); return r.abort(); });
       await page.goto(id === 'live' ? base : `${base}?case=${id}`);
       await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 15000 }).catch(() => {});
@@ -180,6 +181,16 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
       else check(v.surf && v.surf.t >= v.head.b, `${tag} surface plan stacked under the window`);
       check(v.zones && v.nights && v.zones.t > v.surf.b - 1 && v.nights.t > v.zones.b - 1, `${tag} then zone priorities, then the seven-night board`);
       await ctx.close(); }
+  }
+  { // share: Copy link carries the resort and the frozen sample, nothing else
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, timezoneId: 'America/New_York', permissions: ['clipboard-read', 'clipboard-write'] }), page = await ctx.newPage();
+    await ctx.route('**/*', (r) => (r.request().url().startsWith('http://127.0.0.1') ? r.continue() : r.abort()));
+    await page.goto(base + '?case=rainmorning&site=snow-trails'); await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 20000 }).catch(() => {});
+    await page.click('#smCopy'); await page.waitForTimeout(200);
+    const got = await page.evaluate(async () => ({ msg: document.getElementById('smCopyMsg').textContent, link: document.getElementById('smCopy').dataset.link, clip: await navigator.clipboard.readText().catch(() => '') }));
+    const u = new URL(got.link || 'http://x/');
+    check(u.searchParams.get('site') === 'snow-trails' && u.searchParams.get('case') === 'rainmorning' && [...u.searchParams.keys()].length === 2 && got.clip === got.link && got.msg === 'Link copied', `share: Copy link copies this resort and sample (${got.link})`);
+    await ctx.close();
   }
   { // second demo location: Snow Trails, chosen by tab and remembered
     const ctx = await browser.newContext({ ...DESK, timezoneId: 'America/New_York' }), page = await ctx.newPage(), lats = [], errors = [];
