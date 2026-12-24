@@ -217,10 +217,10 @@
       /* a stitched blended run, longer than any one model's: tentative, with each model's own duration alongside */
       const tent = cw && cw.tentative && cw.blend.found && cw.blend.start === r.start, durs = tent ? Object.values(cw.per).map((m) => `${m.name} ${m.missing ? "no data" : m.found ? m.hours + " h" : "0 h"}`).join(" · ") : "";
       const call = n.underway ? "Crew now (window underway)" : `Call-out ${tm(n.grossStart)}`;
-      el.innerHTML = `<p class="sm-kicker">Next usable window ${pill("favorable")}${n.underway ? ' <span class="sm-tagline" data-underway>Underway</span>' : ""}</p>
+      el.innerHTML = `<p class="sm-kicker">Next usable window ${tent ? '<span class="sm-pill sm-marginal" data-tentative>Tentative</span>' : pill("favorable")}${n.underway ? ' <span class="sm-tagline" data-underway>Underway</span>' : ""}</p>
         <div class="sm-lead"><p class="sm-big"><b data-net-hours="${n.hours}">${hrs(n.hours)}</b> <span>usable</span></p>
           <div><p class="sm-when" data-window-start="${n.start}" data-window-end="${n.end}">${esc(range(n.start, n.end))}</p>
-          ${tent ? `<p class="sm-tent" data-tentative-line><span class="sm-tagline" data-tentative>Tentative</span> No single model shows more than ${cw.maxModelH} h: ${esc(durs)}.</p>` : ""}</div></div>
+          ${tent ? `<p class="sm-tent" data-tentative-line>No single model shows more than ${cw.maxModelH} h: ${esc(durs)}.</p>` : ""}</div></div>
         <dl class="sm-keys">
           <div class="sm-key sm-key-lead"><dt>Limited by</dt><dd class="sm-limit" data-state="${n.state}" data-limit="${r.endReason}">${esc(limitLine(n, r))}</dd></div>
           <div class="sm-key"><dt>Crew</dt><dd>${esc(call)}${budget(n) ? `<span class="sm-kn">${esc(budget(n))}</span>` : ""}</dd></div>

@@ -21,7 +21,7 @@ const EXPECT = { // headline = next USABLE window (demo profile: 90 min setup, 5
   windrain: { when: /8:30\s?PM – Fri, Dec 25 12:30\s?AM/, net: '4', hours: '6', limit: 'wind', state: 'ok', after: /^Monitor rain · Fri, Dec 25 1\s?PM – 6\s?PM/ },
   missing: { when: /Fri, Dec 25 · 8:30\s?PM – Sat, Dec 26 4:30\s?AM/, net: '8', hours: '13', state: 'ok', gaps: true, skipped: 'shortened' },
   midnight: { when: /11:30\s?PM – Fri, Dec 25 4:30\s?AM/, net: '5', hours: '7', limit: 'warm', state: 'ok' },
-  split: { when: /8:30\s?PM – Fri, Dec 25 4:30\s?AM/, net: '8', hours: '14', state: 'ok', models: 'differ', hidden: true, tentative: /^Tentative No single model shows more than \d+ h: HRRR \d+ h · GFS \d+ h · ECMWF IFS \d+ h\.$/ },
+  split: { when: /8:30\s?PM – Fri, Dec 25 4:30\s?AM/, net: '8', hours: '14', state: 'ok', models: 'differ', hidden: true, tentative: /^No single model shows more than \d+ h: HRRR \d+ h · GFS \d+ h · ECMWF IFS \d+ h\.$/ },
   rainmorning: { when: /Thu, Dec 24 · 8:30\s?PM – Fri, Dec 25 1:30\s?AM/, net: '5', hours: '7', state: 'ok', surface: { groom: 'rain', inspect: 'candidate',
     rain: /^Monitor rain · Fri, Dec 25 3\s?AM – 6\s?AM, heaviest 4\s?AM, 0\.32 in · 5 h above freezing$/, post: /^Inspect after rain · from 7\s?AM, if it refreezes · top-up Fri, Dec 25 8:30\s?PM$/ } },
   windshift: { when: /Thu, Dec 24 · 8:30\s?PM – Fri, Dec 25 4:30\s?AM/, net: '8', hours: '13', state: 'ok', zones: { a: 'ready', b: 'out', c: 'ready' }, zoneWhy: { b: /wind from SE leaves 2\.5 h \(needs 3 h\)/ } },
@@ -110,8 +110,8 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
             await page.goto(base + '?case=sustained'); await page.waitForFunction(() => document.body.dataset.ready);
             check((await page.getAttribute('[data-crew]', 'data-crew')) === 'none', `${tag} marks belong to their own run, not another`);
           } }
-        { const tv = await page.evaluate(() => ({ tag: !!document.querySelector('[data-tentative]'), line: document.querySelector('[data-tentative-line]')?.textContent || '' }));
-          if (e.tentative) check(tv.tag && e.tentative.test(tv.line), `${tag} stitched run marked tentative, model durations alongside (${tv.line})`);
+        { const tv = await page.evaluate(() => ({ tag: !!document.querySelector('.sm-kicker [data-tentative]') && !/Favorable/.test(document.querySelector('.sm-kicker').textContent), line: document.querySelector('[data-tentative-line]')?.textContent || '' }));
+          if (e.tentative) check(tv.tag && e.tentative.test(tv.line), `${tag} stitched run: "Tentative" in place of "Favorable", model durations alongside (${tv.line})`);
           else check(!tv.tag, `${tag} not marked tentative`); }
         if (e.zones) { const zs = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.sm-zone')].map((z) => [z.dataset.zone, { st: z.dataset.zstate, why: z.querySelector('.sm-zwhy').textContent }])));
           check(Object.entries(e.zones).every(([k, v]) => zs[k] && zs[k].st === v), `${tag} zone states ${JSON.stringify(Object.fromEntries(Object.entries(zs).map(([k, v]) => [k, v.st])))}`);
