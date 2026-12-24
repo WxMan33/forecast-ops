@@ -36,8 +36,9 @@
     "Extreme Heat Warning": "XH", "Extreme Heat Watch": "XH", "Heat Advisory": "HT", "Excessive Heat Warning": "EH", "Excessive Heat Watch": "EH", "Extreme Cold Warning": "EC", "Extreme Cold Watch": "EC", "Cold Weather Advisory": "CW",
     "Wind Chill Warning": "WC", "Wind Chill Watch": "WC", "Wind Chill Advisory": "WC", "Freeze Warning": "FZ", "Freeze Watch": "FZ", "Frost Advisory": "FR",
     "High Wind Warning": "HW", "High Wind Watch": "HW", "Wind Advisory": "WI", "Extreme Wind Warning": "EW", "Dust Storm Warning": "DS", "Blowing Dust Advisory": "DU", "Lake Wind Advisory": "LW", "Dense Fog Advisory": ["FG", "MF"], "Dense Smoke Advisory": ["SM", "MS"], // MF, MS: the same advisories issued for marine zones (NWS names them alike)
-    // one event name, two VTEC phenomena: river (FL) or areal (FA) flooding; a Flood Watch can also carry FF
-    "Flood Warning": ["FL", "FA"], "Flood Watch": ["FA", "FF"], "Flood Advisory": ["FA", "FL"] };
+    // one event name, two VTEC phenomena: river (FL) or areal (FA) flooding; a Flood Watch can also carry FF, or FL for a
+    // river forecast point (NWS Portland OR's FL.A of Dec 24 2026 was read as unreadable and failed every alert)
+    "Flood Warning": ["FL", "FA"], "Flood Watch": ["FA", "FF", "FL"], "Flood Advisory": ["FA", "FL"] };
   const ALERTS_URL = "https://api.weather.gov/alerts/active?event=" + EVENTS.map(encodeURIComponent).join(",");
   const OUTLOOK_URL = (day) => "https://www.spc.noaa.gov/products/outlook/day" + day + "otlk_cat.nolyr.geojson";
   const MD_LIST_URL = "https://www.spc.noaa.gov/products/md/";

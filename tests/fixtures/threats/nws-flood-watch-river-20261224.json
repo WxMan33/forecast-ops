@@ -1,0 +1,337 @@
+{
+ "type": "FeatureCollection",
+ "source": "https://api.weather.gov/alerts/active",
+ "fetched": "2026-12-24T04:15:48+00:00",
+ "note": "Flood Watch messages from the live NWS active-alerts answer of 2026-12-24 ~04:16Z: NWS Portland OR's river forecast-point watch (VTEC FL.A) and one areal watch (FA.A or FF.A) for contrast. Descriptions trimmed.",
+ "features": [
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.93c984d3a0f26758469d5dcf8a3221103aa28f49.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -123.68,
+       46.32
+      ],
+      [
+       -123.68,
+       46.33
+      ],
+      [
+       -123.61,
+       46.36
+      ],
+      [
+       -123.58,
+       46.36
+      ],
+      [
+       -123.56,
+       46.37
+      ],
+      [
+       -123.55,
+       46.36
+      ],
+      [
+       -123.58,
+       46.34
+      ],
+      [
+       -123.61,
+       46.34
+      ],
+      [
+       -123.66,
+       46.31
+      ],
+      [
+       -123.68,
+       46.32
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.93c984d3a0f26758469d5dcf8a3221103aa28f49.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.93c984d3a0f26758469d5dcf8a3221103aa28f49.001.1",
+    "areaDesc": "Willapa and Wahkiakum Lowlands",
+    "geocode": {
+     "SAME": [
+      "053049",
+      "053069"
+     ],
+     "UGC": [
+      "WAZ202"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/forecast/WAZ202"
+    ],
+    "references": [],
+    "sent": "2026-12-23T15:10:00-08:00",
+    "effective": "2026-12-23T15:10:00-08:00",
+    "onset": "2026-12-24T04:00:00-08:00",
+    "expires": "2026-12-24T08:00:00-08:00",
+    "ends": "2026-12-24T13:00:00-08:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Possible",
+    "urgency": "Future",
+    "event": "Flood Watch",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Portland OR",
+    "headline": "Flood Watch issued December 23 at 3:10PM PST until December 24 at 1:00PM PST by NWS Portland OR",
+    "description": "...The National Weather Service in Portland has issued a Flood Watch\nfor the following rivers in Washington...\n\nGrays River at Covered Bridge near Rosburg affecting Willapa and\nWahkiakum Lowlands zone.\n\n.Heavy rain will fall on a primed snowpack leading to snowmelt and\nincreased runoff. Flows in riv …",
+    "instruction": "If you are in the watch area, remain alert to possible flooding.\n\nResidents and those with interests near the river should monitor\nrising water levels and be prepared for possible Flood Warnings.\n\nAdditional information is available at www.weather.gov.\n\nThe next statement will be issued Thursday mor …",
+    "response": "Prepare",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "FFAPQR"
+     ],
+     "WMOidentifier": [
+      "WGUS66 KPQR 232310"
+     ],
+     "NWSheadline": [
+      "FLOOD WATCH IN EFFECT FROM LATE TONIGHT TO THURSDAY AFTERNOON"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KPQR.FL.A.0007.261224T1200Z-261224T2100Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-24T13:00:00-08:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "FLA"
+     ],
+     "NationalWeatherService": [
+      "FLA"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.c909dd5ff48d9e2abe52723a587f7731f6c101a0.001.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.c909dd5ff48d9e2abe52723a587f7731f6c101a0.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.c909dd5ff48d9e2abe52723a587f7731f6c101a0.001.1",
+    "areaDesc": "New Castle; Kent; Inland Sussex; Delaware Beaches; Kent; Queen Anne's; Talbot; Caroline; Sussex; Warren; Morris; Hunterdon; Somerset; Middlesex; Western Monmouth; Eastern Monmouth; Mercer; Salem; Gloucester; Camden; Northwestern Burlington; Ocean; Cumberland; Atlantic; Cape May; Atlantic Coastal Cape May; Coastal Atlantic; Coastal Ocean; Southeastern Burlington; Carbon; Monroe; Berks; Lehigh; Northampton; Delaware; Philadelphia; Western Chester; Eastern Chester; Western Montgomery; Eastern Montgomery; Upper Bucks; Lower Bucks",
+    "geocode": {
+     "SAME": [
+      "010003",
+      "010001",
+      "010005",
+      "024029",
+      "024035",
+      "024041",
+      "024011",
+      "034037",
+      "034041",
+      "034027",
+      "034019",
+      "034035",
+      "034023",
+      "034025",
+      "034021",
+      "034033",
+      "034015",
+      "034007",
+      "034005",
+      "034029",
+      "034011",
+      "034001",
+      "034009",
+      "042025",
+      "042089",
+      "042011",
+      "042077",
+      "042095",
+      "042045",
+      "042101",
+      "042029",
+      "042091",
+      "042017"
+     ],
+     "UGC": [
+      "DEZ001",
+      "DEZ002",
+      "DEZ003",
+      "DEZ004",
+      "MDZ012",
+      "MDZ015",
+      "MDZ019",
+      "MDZ020",
+      "NJZ001",
+      "NJZ007",
+      "NJZ008",
+      "NJZ009",
+      "NJZ010",
+      "NJZ012",
+      "NJZ013",
+      "NJZ014",
+      "NJZ015",
+      "NJZ016",
+      "NJZ017",
+      "NJZ018",
+      "NJZ019",
+      "NJZ020",
+      "NJZ021",
+      "NJZ022",
+      "NJZ023",
+      "NJZ024",
+      "NJZ025",
+      "NJZ026",
+      "NJZ027",
+      "PAZ054",
+      "PAZ055",
+      "PAZ060",
+      "PAZ061",
+      "PAZ062",
+      "PAZ070",
+      "PAZ071",
+      "PAZ101",
+      "PAZ102",
+      "PAZ103",
+      "PAZ104",
+      "PAZ105",
+      "PAZ106"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/forecast/DEZ001",
+     "https://api.weather.gov/zones/forecast/DEZ002",
+     "https://api.weather.gov/zones/forecast/DEZ003",
+     "https://api.weather.gov/zones/forecast/DEZ004",
+     "https://api.weather.gov/zones/forecast/MDZ012",
+     "https://api.weather.gov/zones/forecast/MDZ015",
+     "https://api.weather.gov/zones/forecast/MDZ019",
+     "https://api.weather.gov/zones/forecast/MDZ020",
+     "https://api.weather.gov/zones/forecast/NJZ001",
+     "https://api.weather.gov/zones/forecast/NJZ007",
+     "https://api.weather.gov/zones/forecast/NJZ008",
+     "https://api.weather.gov/zones/forecast/NJZ009",
+     "https://api.weather.gov/zones/forecast/NJZ010",
+     "https://api.weather.gov/zones/forecast/NJZ012",
+     "https://api.weather.gov/zones/forecast/NJZ013",
+     "https://api.weather.gov/zones/forecast/NJZ014",
+     "https://api.weather.gov/zones/forecast/NJZ015",
+     "https://api.weather.gov/zones/forecast/NJZ016",
+     "https://api.weather.gov/zones/forecast/NJZ017",
+     "https://api.weather.gov/zones/forecast/NJZ018",
+     "https://api.weather.gov/zones/forecast/NJZ019",
+     "https://api.weather.gov/zones/forecast/NJZ020",
+     "https://api.weather.gov/zones/forecast/NJZ021",
+     "https://api.weather.gov/zones/forecast/NJZ022",
+     "https://api.weather.gov/zones/forecast/NJZ023",
+     "https://api.weather.gov/zones/forecast/NJZ024",
+     "https://api.weather.gov/zones/forecast/NJZ025",
+     "https://api.weather.gov/zones/forecast/NJZ026",
+     "https://api.weather.gov/zones/forecast/NJZ027",
+     "https://api.weather.gov/zones/forecast/PAZ054",
+     "https://api.weather.gov/zones/forecast/PAZ055",
+     "https://api.weather.gov/zones/forecast/PAZ060",
+     "https://api.weather.gov/zones/forecast/PAZ061",
+     "https://api.weather.gov/zones/forecast/PAZ062",
+     "https://api.weather.gov/zones/forecast/PAZ070",
+     "https://api.weather.gov/zones/forecast/PAZ071",
+     "https://api.weather.gov/zones/forecast/PAZ101",
+     "https://api.weather.gov/zones/forecast/PAZ102",
+     "https://api.weather.gov/zones/forecast/PAZ103",
+     "https://api.weather.gov/zones/forecast/PAZ104",
+     "https://api.weather.gov/zones/forecast/PAZ105",
+     "https://api.weather.gov/zones/forecast/PAZ106"
+    ],
+    "references": [
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.763822410f0d51fb4ed61d23fc4fb6bc48f4c260.001.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.763822410f0d51fb4ed61d23fc4fb6bc48f4c260.001.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-12-23T13:54:00-05:00"
+     }
+    ],
+    "sent": "2026-12-23T22:35:00-05:00",
+    "effective": "2026-12-23T22:35:00-05:00",
+    "onset": "2026-12-23T22:35:00-05:00",
+    "expires": "2026-12-24T10:00:00-05:00",
+    "ends": "2026-12-25T07:00:00-05:00",
+    "status": "Actual",
+    "messageType": "Update",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Possible",
+    "urgency": "Future",
+    "event": "Flood Watch",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Mount Holly NJ",
+    "headline": "Flood Watch issued December 23 at 10:35PM EST until December 25 at 7:00AM EST by NWS Mount Holly NJ",
+    "description": "* WHAT...Flooding caused by excessive rainfall continues to be\npossible.\n\n* WHERE...Portions of Delaware, including the following areas,\nDelaware Beaches, Inland Sussex, Kent and New Castle, northeast\nMaryland, including the following areas, Caroline, Kent MD, Queen\nAnnes and Talbot, New Jersey, inc …",
+    "instruction": "You should monitor later forecasts and be alert for possible Flood\nWarnings. Those living in areas prone to flooding should be prepared\nto take action should flooding develop.",
+    "response": "Prepare",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "FFAPHI"
+     ],
+     "WMOidentifier": [
+      "WGUS61 KPHI 240335"
+     ],
+     "NWSheadline": [
+      "FLOOD WATCH REMAINS IN EFFECT THROUGH FRIDAY MORNING"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.CON.KPHI.FA.A.0011.000000T0000Z-261225T1200Z/"
+     ],
+     "eventEndingTime": [
+      "2026-12-25T07:00:00-05:00"
+     ],
+     "expiredReferences": [
+      "w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.717398ba91b471ae44cb9385b720047aa7817671.001.1,2026-12-23T01:52:00-05:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.92cb825a633ba920121699e4b0e48825beb07fe1.001.1,2026-12-22T13:47:00-05:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.0939f9bfcaf213a5dfcb66f601361e398709275a.001.1,2026-12-22T01:37:00-05:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.761c0f50ee6e200c8f6fd0a43ccb0b2f5cfd1e86.001.1,2026-12-22T01:08:00-05:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "FFA"
+     ],
+     "NationalWeatherService": [
+      "FAA"
+     ]
+    }
+   }
+  }
+ ]
+}
