@@ -40,15 +40,9 @@
 
   let weightScope=O.store.get("ops_blend_weight_scope","near");
   if(!["near","nearTemp","far","all"].includes(weightScope))weightScope="near";
-  let weightProfiles=O.store.get("ops_blend_period_weights_v1",null);
-  if(!weightProfiles?.near||!weightProfiles?.far){
-    const legacy=O.store.get("ops_blend_models",{}),base=C.blend.presetWeights(preset,SPEC,Object.fromEntries(SOURCES.map(m=>[m.id,legacy[m.id]?legacy[m.id].on?legacy[m.id].w:0:m.on!==false?m.w:0])));
-    const state=()=>Object.fromEntries(SOURCES.map(m=>[m.id,{on:(base[m.id]||0)>0,w:base[m.id]??m.w}]));
-    weightProfiles={near:state(),far:state()};
-    if(preset==="near48")for(const id of ["gfs_hrrr","ncep_rrfs_conus","rrfs_ens"]){if(weightProfiles.near[id].on)weightProfiles.near[id].w*=id==="rrfs_ens"?2:3;}
-    O.store.set("ops_blend_period_weights_v1",weightProfiles);
-  }
-  if(!weightProfiles.nearTemp)weightProfiles.nearTemp=JSON.parse(JSON.stringify(weightProfiles.near));
+  /* weight profiles and the recipe come from the shared Blend path (assets/blend-path.js), the same code other pages read */
+  const BP = window.BlendPath;
+  let weightProfiles=BP.profiles(O.store,SOURCES,SPEC,C,{write:true,presetId:preset});
   const picker = O.modelPicker($("models"), "ops_blend_models", SOURCES, (id)=>{
     const edited=picker.state(),scopes=weightScope==="all"?["near","nearTemp","far"]:[weightScope];
     for(const scope of scopes){if(id)weightProfiles[scope][id]={...edited[id]};else weightProfiles[scope]=JSON.parse(JSON.stringify(edited));}
@@ -102,13 +96,12 @@
     const where = { lat: O.location.lat, lon: O.location.lon }, days = +$("days").value;
     // Native IFS 9 km visibility is a separate diagnostic; never add it to blend sources or weights.
     const visibilitySpec = { id: "visibility", base: SPEC.base, params: SPEC.params, days: 3, require: ["visibility"], models: [{ id: "ecmwf_ifs", name: "ECMWF IFS 9 km visibility" }], hourly: ["visibility", "temperature_2m", "dew_point_2m", "precipitation", "snowfall", "weather_code"], daily: [] };
-    const [res, nw, en, vis, airports] = await Promise.all([O.Data.loadModels(SPEC, { ...where, days }), O.Data.loadNWS(where),
-      O.Data.loadEnsemble(C.config.blendEns, { ...where, days }).catch(() => ({ empty: true, problems: ["ensembles unavailable"], status: {} })),
+    const [core, vis, airports] = await Promise.all([BP.load(O, { ...where, days }),
       O.Data.loadModels(visibilitySpec, { ...where, days: Math.min(days, 7) }).catch(() => ({ empty: true })),
       window.AirportVisibility.load(where, days, O.Data, C).catch(() => [])]);
     if (myRun !== runGen) return;
+    const res = core.res, nw = core.nws, en = core.ens; // sources already combined by BlendPath.load (C.blend.addSources)
     $("runBtn").disabled = false;
-    if (!res.empty) C.blend.addSources(res, en, nw && nw.ok ? N.onAxis(nw, res.ms) : null);
     SOURCES.forEach((m) => picker.setStatus(m.id, !res.empty && res.models[m.id] ? "ok" : "none"));
     picker.redraw();
     nws = nw;
@@ -174,7 +167,7 @@
   function renderCoverage() {
     const el = $("covCard"); if (!el) return;
     if (!data) { el.innerHTML = ""; return; }
-    const req = (preset==="custom"?C.blend.scopedWeights(weightProfiles).ws:C.blend.presetWeights(preset, SPEC, picker.weights()));
+    const req = recipeNow().ws;
     const cov = C.blend.coverage(data, req, W(), OPTS());
     const V = C.blend.VARS.find((v) => v.key === covVar) || C.blend.VARS[1];
     const ids = SOURCES.map((m) => m.id).filter((id) => C.blend.w(req, R(), id, V.hv) > 0);
@@ -220,12 +213,9 @@
   }
 
   /* Current weights: the chosen preset applied to sources that returned data; rules = per-variable factors. */
-  const W = () => {
-    const base = (preset==="custom"?C.blend.scopedWeights(weightProfiles).ws:C.blend.presetWeights(preset, SPEC, picker.weights())), w = {};
-    Object.keys(base).forEach((id) => { if (data && data.models[id] && base[id] > 0) w[id] = base[id]; });
-    return w;
-  };
-  const R = () => preset==="custom"?C.blend.scopedWeights(weightProfiles).rules:C.blend.presetRules(preset);
+  const recipeNow = () => BP.recipe(O.store, C, { sources: SOURCES, spec: SPEC, presetId: preset, profilesIn: weightProfiles, custom: picker.weights() });
+  const W = () => BP.present(recipeNow(), data);
+  const R = () => recipeNow().rules;
   const OPTS = () => ({ rules: R() });
   const wv = (id, v) => C.blend.w(W(), R(), id, v);
   const active = (v) => (data ? SOURCES.filter((m) => wv(m.id, v) > 0 && data.models[m.id] && O.hasData(data.models[m.id].h[v])) : []);
@@ -665,7 +655,7 @@
     if(span)supportSpan=span;
     else span=supportSpan;
     if(!span?.length)return;
-    const requested=preset==='custom'?C.blend.scopedWeights(weightProfiles).ws:C.blend.presetWeights(preset,SPEC,picker.weights());
+    const requested=recipeNow().ws;
     const open=$("guidanceSupport").querySelector('details')?.open;
     $("guidanceSupport").innerHTML=window.ForecastSupport.html(window.ForecastSupport.analyze({C,B:data,requested,rules:R(),start:span[0],end:span.at(-1)+3600e3,now,names:NAMES,meta:meta||{},nws}),{level:2});
     if(open)$("guidanceSupport").querySelector('details').open=true;
@@ -690,9 +680,10 @@
     const at = new Date().toISOString(), loc = { lat: O.location.lat, lon: O.location.lon, name: O.location.name }, recs = [];
     const presets = ["near48", "preferred", "custom", "equal", "nbm"];
     presets.forEach((p) => {
-      const base = p==="custom"?C.blend.scopedWeights(weightProfiles).ws:C.blend.presetWeights(p, SPEC, picker.weights()), ws = {}; Object.keys(base).forEach((id) => { if (data.models[id]) ws[id] = base[id]; });
+      const rp = BP.recipe(O.store, C, { sources: SOURCES, spec: SPEC, presetId: p, profilesIn: weightProfiles, custom: picker.weights() });
+      const base = rp.ws, ws = {}; Object.keys(base).forEach((id) => { if (data.models[id]) ws[id] = base[id]; });
       if (!Object.keys(ws).length) return;
-      const rules = p==="custom"?C.blend.scopedWeights(weightProfiles).rules:C.blend.presetRules(p);
+      const rules = rp.rules;
       C.blend.dailyRows(data, ws, { rules }).forEach((r) => recs.push(C.verify.record({ kind: "calendar-day", source: `blend:${p}`, location: loc, retrievedAt: at, cycle: null,
         window: { key: r.win, tz: data.tz }, contributors: r.contrib, weights: rules ? { ...ws, rules: {...rules,referenceMs:data.viewedAt} } : ws,
         values: { hi: r.hi, lo: r.lo, qpf: r.qpf, snow: r.sn, gust: r.gust, hiP10P90: r.hiR, loP10P90: r.loR, chance01: r.chance ? r.chance.v : null, nwsPrecipProrated: r.prorated,

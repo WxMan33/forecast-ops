@@ -1,0 +1,169 @@
+/* The shared Model Blend path for pages that build on the blend (Snowmaking Outlook, forecast-ops #223; heads-up#76
+   8036986898). One recipe and one set of loaders, used by blend.js and by other pages, so a page never forks the recipe,
+   never fetches a run the blend already fetched for the same point (the tab's forecast cache shares identical requests),
+   and never changes the user's saved weights.
+   - profiles(store, sources, spec): the user's Blend weight profiles exactly as the Blend page starts with them. Read-only
+     unless `write` is passed (only blend.js does, to save its first-visit defaults as before).
+   - recipe(store, C): { preset, label, id, ws, rules } — the effective preset and weights. blend.js's W()/R() use this.
+   - load(O, where): the Blend page's own model, ensemble and NWS requests, combined with C.blend.addSources.
+   - wetBulbInputs(data, recipe, opts): per-source same-hour temperature, dew point, RH, pressure and wet bulb; the blended
+     wet bulb; and a trace of the recipe, per-hour weights, renormalization, source-mix changes and coverage ends.
+   Browser and Node (tests). */
+(function (root) {
+  "use strict";
+  const HI_RES = ["gfs_hrrr", "ncep_rrfs_conus", "rrfs_ens"];
+  const clone = (x) => JSON.parse(JSON.stringify(x));
+
+  /* Effective preset, as the Blend page resolves it after its one-time settings migrations (without writing them). */
+  function preset(store, C) {
+    let p;
+    if (store.get("ops_blend_cfg_v", 1) < 3) p = store.get("ops_scoped_default_version", null) ? "custom" : "near48";
+    else p = store.get("ops_blend_preset", "preferred");
+    return C.blend.PRESETS[p] ? p : "preferred";
+  }
+  function profiles(store, sources, spec, C, { write = false, presetId } = {}) {
+    const pre = presetId || preset(store, C);
+    let wp = store.get("ops_blend_period_weights_v1", null);
+    if (!wp || !wp.near || !wp.far) {
+      const legacy = store.get("ops_blend_models", {}) || {};
+      const base = C.blend.presetWeights(pre, spec, Object.fromEntries(sources.map((m) => [m.id, legacy[m.id] ? (legacy[m.id].on ? legacy[m.id].w : 0) : m.on !== false ? m.w : 0])));
+      const state = () => Object.fromEntries(sources.map((m) => [m.id, { on: (base[m.id] || 0) > 0, w: base[m.id] ?? m.w }]));
+      wp = { near: state(), far: state() };
+      if (pre === "near48") for (const id of HI_RES) { if (wp.near[id].on) wp.near[id].w *= id === "rrfs_ens" ? 2 : 3; }
+      if (write) store.set("ops_blend_period_weights_v1", wp);
+    } else wp = clone(wp);
+    if (!wp.nearTemp) wp.nearTemp = clone(wp.near);
+    return wp;
+  }
+  /* custom: picker weights only matter for presets presetWeights passes them through (none of the named ones) */
+  function recipe(store, C, { sources, spec, presetId, profilesIn, custom } = {}) {
+    spec = spec || C.config.blend; sources = sources || [...spec.extra, ...spec.models];
+    const pre = presetId || preset(store, C), wp = profilesIn || profiles(store, sources, spec, C, { presetId: pre });
+    const scoped = pre === "custom" ? C.blend.scopedWeights(wp) : null;
+    const ws = scoped ? scoped.ws : C.blend.presetWeights(pre, spec, custom || {});
+    const rules = scoped ? scoped.rules : C.blend.presetRules(pre);
+    const id = pre === "preferred" || pre === "near48" ? C.blend.PREFERRED.id + (pre === "near48" ? "+near48" : "") : pre === "custom" ? C.blend.CUSTOM_DEFAULTS.id + ":user" : pre;
+    return { preset: pre, label: C.blend.PRESETS[pre].label, id, ws, rules, profiles: wp };
+  }
+  /* The weights the Blend page uses for loaded data: recipe weights limited to sources present. */
+  function present(r, data) { const w = {}; Object.keys(r.ws).forEach((id) => { if (data && data.models[id] && r.ws[id] > 0) w[id] = r.ws[id]; }); return w; }
+
+  /* The Blend page's requests. where: { lat, lon, days, elevation? }. Returns { data|null, res, nws, ens }. */
+  async function load(O, where) {
+    const C = O.Core, SPEC = C.config.blend, loc = { lat: where.lat, lon: where.lon, days: where.days || SPEC.days, ...(where.elevation != null ? { elevation: where.elevation } : {}) };
+    const [res, nw, en] = await Promise.all([O.Data.loadModels(SPEC, loc), O.Data.loadNWS({ lat: where.lat, lon: where.lon }),
+      O.Data.loadEnsemble(C.config.blendEns, loc).catch(() => ({ empty: true, problems: ["ensembles unavailable"], status: {} }))]);
+    if (!res.empty) { C.blend.addSources(res, en, nw && nw.ok ? C.nws.onAxis(nw, res.ms) : null); res.viewedAt = Date.now(); }
+    return { data: res.empty ? null : res, res, nws: nw, ens: en };
+  }
+
+  /* ---------- wet-bulb inputs ---------- */
+  const fToC = (f) => (f - 32) * 5 / 9;
+  const es = (c) => 6.112 * Math.exp(17.62 * c / (c + 243.12));            // Magnus over water, hPa (same constants as snowmaking-core)
+  const rhOf = (tF, tdF) => (tF == null || tdF == null || !isFinite(tF) || !isFinite(tdF) ? null : Math.min(100, 100 * es(fToC(tdF)) / es(fToC(tF))));
+  const pStd = (z) => (z == null || !isFinite(z) ? null : 1013.25 * Math.pow(1 - 2.25577e-5 * z, 5.25588)); // ICAO standard atmosphere, hPa
+  const PRESSURE_METHOD = "Model Blend fetches no pressure: surface pressure is the ICAO standard atmosphere at each source's own grid elevation (under 0.1 °F effect on wet bulb for ordinary weather).";
+  const BASIS = "Blended wet bulb: each source's own wet bulb from its same-hour temperature and dew point, combined at the user's Blend temperature weights, renormalized over the sources that have both fields that hour. Sources without dew point (the ensembles) do not enter it.";
+
+  /* Blend's own hourly value for v, exactly as the Blend page computes it (weights per hour, sources with data). */
+  function blendHourly(data, ws, rules, C, v) {
+    const act = Object.keys(ws).filter((id) => C.blend.w(ws, rules, id, v) > 0 && data.models[id] && data.models[id].h[v] && C.stats.hasData(data.models[id].h[v]));
+    return C.stats.blendSeries(act.map((id) => ({ w: (i) => C.blend.hourWeight(data, ws, rules, id, v, i), data: data.models[id].h[v] })), data.ms.length).mean;
+  }
+  const OTHER = { windMph: "wind_speed_10m", gustMph: "wind_gusts_10m", precipIn: "precipitation", snowIn: "snowfall" };
+  function wetBulbInputs(data, r, { wetBulbF, C, now = data.viewedAt || Date.now(), names = {}, fallbackElevation = null, cycles = null } = {}) {
+    if (typeof wetBulbF !== "function") throw Error("wetBulbInputs needs wetBulbF (assets/snowmaking-core.js)");
+    const ws = present(r, data), rules = r.rules ? { ...r.rules, referenceMs: now } : { referenceMs: now }, n = data.ms.length;
+    const wT = (id, i) => C.blend.hourWeight(data, ws, rules, id, "temperature_2m", i), wD = (id, i) => C.blend.hourWeight(data, ws, rules, id, "dew_point_2m", i);
+    const ids = Object.keys(ws), sources = {};
+    for (const id of ids) {
+      const md = data.models[id], T = md.h.temperature_2m || [], Td = md.h.dew_point_2m || null, elev = md.elev != null ? md.elev : fallbackElevation, p = pStd(elev);
+      const RH = T.map((t, i) => (Td ? rhOf(t, Td[i]) : null)), Tw = T.map((t, i) => (RH[i] == null || p == null ? null : wetBulbF(t, RH[i], p)));
+      sources[id] = { name: names[id] || id, kind: md.kind || "model", elevation_m: elev, pressureHpa: p, T: T.slice(0, n), Td: Td ? Td.slice(0, n) : null, RH, Tw, hasDewPoint: !!Td,
+        lastHour: (() => { for (let i = n - 1; i >= 0; i--) if (T[i] != null) return data.ms[i]; return null; })(),
+        lastPairHour: (() => { for (let i = n - 1; i >= 0; i--) if (Tw[i] != null) return data.ms[i]; return null; })() };
+    }
+    const pick = (fn, valOf) => { let s = 0, w = 0; const parts = []; for (const id of ids) { const v = valOf(id), wi = fn(id); if (v == null || !isFinite(v) || !(wi > 0)) continue; s += wi * v; w += wi; parts.push([id, wi]); } return { v: w ? s / w : null, parts, w }; };
+    const blended = { T: [], Td: [], Tw: [], TwFromBlendPair: [] }, hours = [];
+    let prevMix = null; const changes = [];
+    for (let i = 0; i < n; i++) {
+      const t = pick((id) => wT(id, i), (id) => sources[id].T[i]), d = pick((id) => wD(id, i), (id) => sources[id].Td && sources[id].Td[i]);
+      const tw = pick((id) => wT(id, i), (id) => sources[id].Tw[i]);
+      blended.T.push(t.v); blended.Td.push(d.v); blended.Tw.push(tw.v);
+      const pb = (() => { const rh = rhOf(t.v, d.v); const elevs = tw.parts.map(([id]) => sources[id].elevation_m).filter((z) => z != null); const z = elevs.length ? elevs.reduce((a, b) => a + b, 0) / elevs.length : fallbackElevation; const p = pStd(z); return rh == null || p == null ? null : wetBulbF(t.v, rh, p); })();
+      blended.TwFromBlendPair.push(pb);
+      const configured = ids.filter((id) => wT(id, i) > 0), used = tw.parts.map(([id]) => id);
+      const tIds = t.parts.map(([id]) => id).sort().join(), dIds = d.parts.map(([id]) => id).sort().join();
+      hours.push({ ms: data.ms[i], weights: Object.fromEntries(tw.parts.map(([id, w]) => [id, +(w / tw.w).toFixed(4)])),
+        dropped: configured.filter((id) => !used.includes(id)), renormalized: used.length > 0 && used.length < configured.length,
+        mixedBlendPair: tIds !== dIds, lead: data.ms[i] < now + 48 * 3600e3 ? "near" : "far" });
+      const mix = used.slice().sort().join();
+      if (prevMix !== null && mix !== prevMix) changes.push({ ms: data.ms[i], from: prevMix ? prevMix.split(",") : [], to: mix ? mix.split(",") : [] });
+      prevMix = mix;
+    }
+    /* hour view for the resort screen (ws3): missing stays null; a source without a pair that hour is absent from it */
+    const other = Object.fromEntries(Object.entries(OTHER).map(([k, v]) => [k, blendHourly(data, ws, rules, C, v)]));
+    const val = (a, i) => (a && a[i] != null && isFinite(a[i]) ? a[i] : null);
+    const hourList = data.ms.slice(0, n).map((t, i) => {
+      const src = {};
+      for (const id of ids) { const S = sources[id], md = data.models[id]; if (S.Tw[i] == null) continue;
+        src[id] = { name: S.name, tempF: S.T[i], tdF: S.Td[i], rh: S.RH[i], pressureHpa: S.pressureHpa, wbF: S.Tw[i], elevM: S.elevation_m,
+          windMph: val(md.h.wind_speed_10m, i), gustMph: val(md.h.wind_gusts_10m, i), precipIn: val(md.h.precipitation, i), rainIn: null, snowIn: val(md.h.snowfall, i) }; }
+      return { t, blend: { tempF: blended.T[i], tdF: blended.Td[i], rh: rhOf(blended.T[i], blended.Td[i]), wbF: blended.Tw[i], wbFromBlendPairF: blended.TwFromBlendPair[i],
+        windMph: other.windMph[i], gustMph: other.gustMph[i], precipIn: other.precipIn[i], rainIn: null, snowIn: other.snowIn[i] }, sources: src };
+    });
+    const segments = []; for (const h of hours) { const key = JSON.stringify([h.weights, h.dropped, h.renormalized]), last = segments[segments.length - 1];
+      if (last && last.key === key) last.to = h.ms; else segments.push({ key, from: h.ms, to: h.ms, weights: h.weights, dropped: h.dropped, renormalized: h.renormalized }); }
+    segments.forEach((x) => delete x.key);
+    return { tz: data.tz, ms: data.ms.slice(0, n), sources, blended, hours: hourList,
+      trace: { recipeId: r.id, recipe: { preset: r.preset, label: r.label, id: r.id, weights: { ...r.ws }, rules: r.rules ? clone(r.rules) : null }, referenceMs: now, basis: BASIS, pressure: PRESSURE_METHOD,
+        rain: "Model Blend fetches no separate rain field: rainIn is null; precipIn and snowIn are Blend's own values.",
+        hours, segments, mixChanges: changes, lastHour: Object.fromEntries(ids.map((id) => [id, sources[id].lastPairHour])),
+        cycles: cycles ? Object.fromEntries(Object.entries(cycles).map(([id, c]) => [id, c && c.lastRunInit || null])) : null, coverageEnds: Object.fromEntries(ids.map((id) => [id, { lastHour: sources[id].lastHour, lastPairHour: sources[id].lastPairHour, hasDewPoint: sources[id].hasDewPoint }])),
+        noDewPoint: ids.filter((id) => !sources[id].hasDewPoint) } };
+  }
+  /* Hourly wet-bulb threshold crossings per source and for the blend (forecast-ops #223 ops research 8038074804), so a
+     screen can show each model's earliest and latest start. limits: { startF, stopF } (operator settings; stopF defaults
+     to startF). A crossing is between two consecutive hours that both have a value: "start" when the wet bulb falls to
+     startF or below, "stop" when it rises above stopF. t is linearly interpolated between the hours (a planning
+     estimate, not a forecast to the minute); hour is the first hour on the new side. A gap (missing hour) is never
+     bridged: it ends any run and is reported as { kind: "gap" }. */
+  function crossings(out, { startF, stopF = startF } = {}) {
+    if (!isFinite(startF) || !isFinite(stopF)) throw Error("crossings needs startF (and optionally stopF)");
+    const ms = out.ms;
+    const scan = (series) => {
+      const list = []; let on = false;
+      for (let i = 0; i < series.length; i++) {
+        const v = series[i];
+        if (v == null) { if (i > 0 && series[i - 1] != null) list.push({ kind: "gap", hour: ms[i] }); on = false; continue; }
+        const prev = i > 0 ? series[i - 1] : null;
+        if (!on && v <= startF) {
+          const t = prev == null ? ms[i] : ms[i - 1] + (ms[i] - ms[i - 1]) * (prev - startF) / (prev - v);
+          list.push({ kind: "start", hour: ms[i], t: Math.round(t), from: prev, to: v, atStartOfData: prev == null }); on = true;
+        } else if (on && v > stopF) {
+          const t = ms[i - 1] + (ms[i] - ms[i - 1]) * (stopF - prev) / (v - prev);
+          list.push({ kind: "stop", hour: ms[i], t: Math.round(t), from: prev, to: v }); on = false;
+        }
+      }
+      return list;
+    };
+    const bySource = {};
+    for (const id of Object.keys(out.sources)) if (out.sources[id].Tw.some((x) => x != null)) bySource[id] = scan(out.sources[id].Tw);
+    const blend = scan(out.blended.Tw);
+    const firstStart = (l) => (l.find((c) => c.kind === "start") || {}).t ?? null;
+    const starts = Object.entries(bySource).map(([id, l]) => [id, firstStart(l)]).filter(([, t]) => t != null).sort((a, b) => a[1] - b[1]);
+    return { limits: { startF, stopF }, blend, bySource,
+      firstStart: { blend: firstStart(blend), earliest: starts[0] ? { id: starts[0][0], t: starts[0][1] } : null, latest: starts.length ? { id: starts.at(-1)[0], t: starts.at(-1)[1] } : null,
+        noStart: Object.keys(bySource).filter((id) => firstStart(bySource[id]) == null) } };
+  }
+
+  /* Run cycles for the trace (provider-reported latest run per source); same metadata call the Blend page makes. */
+  async function cycles(O, data) {
+    const C = O.Core, ids = Object.fromEntries(Object.entries(C.config.metaIds).filter(([id]) => data && data.models[id] && !(data.models[id].provenance && data.models[id].provenance.provider === "NOAA native GRIB2")));
+    try { return await O.Data.loadModelMeta(ids); } catch (e) { return {}; }
+  }
+
+  const api = { preset, profiles, recipe, present, load, wetBulbInputs, crossings, cycles, rhOf, pStd, BASIS, PRESSURE_METHOD };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  root.BlendPath = api;
+})(typeof self !== "undefined" ? self : globalThis);

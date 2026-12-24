@@ -75,6 +75,16 @@ const SCENARIOS = {
    tomorrow (Thu); the NWS hourly "Slight Chance Light Snow" for Thu 10 AM-6 PM is injected by the check (DEC23_SNOW) */
 SCENARIOS.dec23 = (loc) => { const d = SCENARIOS.warning(loc); d.wssi = SCENARIOS.winter().wssi.slice(0, 3); return d; };
 const DEC23_SNOW = { start: Date.parse('2026-11-12T15:00:00Z'), end: Date.parse('2026-11-13T00:00:00Z'), short: 'Slight Chance Light Snow', pop: 20 };
+/* Blend's hidden-card cases (heads-up#76 8035701264), SYNTHETIC:
+   cvgquiet: the Dec 24 CVG screenshot pattern: nothing local, SPC Days 4-8 past their valid period, WPC winter chances Thu and Sat.
+   alertsfail: NWS alerts did not answer; everything else quiet. spcfail: SPC Day 1 did not answer; nothing else.
+   advstale: a Wind Advisory in effect while SPC Day 1 did not answer. watch: a Winter Storm Watch only. */
+const STALE48 = () => { const old = Date.parse('2026-11-01T12:00:00Z'); return [4, 5, 6, 7, 8].map((x) => ({ day: x, products: [], validStart: iso(old + (x - 4) * 24 * H), validEnd: iso(old + (x - 3) * 24 * H), issued: iso(old - 50 * H), status: 'none' })); };
+SCENARIOS.cvgquiet = () => { const d = SCENARIOS.winter(); d.spc48 = STALE48(); return d; };
+SCENARIOS.alertsfail = () => { const d = base(); d.states.alerts = 'failed'; return d; };
+SCENARIOS.spcfail = () => { const d = base(); d.states.spc[1] = 'failed'; return d; };
+SCENARIOS.advstale = (loc) => { const d = base(); d.states.spc[1] = 'failed'; d.alerts = loc === 'cmh' ? [] : [WIND_ADV]; return d; };
+SCENARIOS.watch = (loc) => { const d = base(); d.alerts = loc === 'cmh' ? [] : [alert('Winter Storm Watch', '2026-11-12T11:00:00Z', '2026-11-13T05:00:00Z')]; return d; };
 /* one SPC Day 1 category over CVG (and the nearby box for Columbus), for the palette checks */
 for (const cat of ['MRGL', 'SLGT', 'ENH', 'MDT', 'HIGH']) SCENARIOS['spc-' + cat] = () => { const d = base(); d.spc = spcProducts(1, [['TSTM', box(-87, 37.5, -82, 41)], [cat, MRGL_BOX]]); return d; };
 module.exports = { DEC23_SNOW, NOW, LOC, SCENARIOS, base, alert, spcProducts, box, MRGL_BOX, SLGT_FAR, WIND_ADV, D1, H };
