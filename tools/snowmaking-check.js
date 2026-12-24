@@ -185,7 +185,7 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
   { // resort events (#223 8040009356): clean view without events; the race demo; save, reopen and open in Event Manager by ?ev= and ?e=
     const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, timezoneId: 'America/New_York', permissions: ['clipboard-read', 'clipboard-write'] }), page = await ctx.newPage(), errs = [];
     page.on('pageerror', (e) => errs.push(e.message));
-    await ctx.addInitScript(() => { localStorage.setItem('beta_analytics_optout', '1'); }); // Event Manager's own checks opt out of its analytics beacon too
+    await ctx.addInitScript(() => { localStorage.setItem('fo_analytics_optout', '1'); }); // Event Manager's analytics beacon stays off in this offline check (a beacon is not routed)
     await ctx.route('**/*', (r) => (r.request().url().startsWith('http://127.0.0.1') ? r.continue() : r.abort()));
     const ready = async (u) => { await page.goto(base + u); await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 20000 }).catch(() => {}); };
     await ready('?case=sustained');
@@ -246,6 +246,38 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
       const a = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); await page.click('#smAddEv'); await page.waitForTimeout(100);
       const b = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       check(a <= 1 && b <= 1, `events ${w}: race view and the Add event form fit (${a}px, ${b}px)`); await ctx.close(); }
+  }
+  { // equipment and additive profiles (#223 8041044228): closed by default, separate from the forecast, versioned, no automatic uplift
+    const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, timezoneId: 'America/New_York' }), page = await ctx.newPage(), errs = [];
+    page.on('pageerror', (e) => errs.push(e.message));
+    await ctx.route('**/*', (r) => (r.request().url().startsWith('http://127.0.0.1') ? r.continue() : r.abort()));
+    const ready = async (u) => { await page.goto(base + u); await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 20000 }).catch(() => {}); };
+    await ready('?case=humid');
+    const head0 = await page.locator('#smHead').innerText(), tl0 = await page.locator('#smTimeline').innerHTML();
+    const e0 = await page.evaluate(() => ({ closed: !document.querySelector('#smEquip details.sm-eq').open, sum: document.querySelector('#smEquip summary').textContent, guns: document.querySelectorAll('#smEquip tr[data-gi]').length,
+      st: document.querySelector('.sm-adst').textContent, exA: document.querySelector('[data-ex=unverified]').textContent, exB: document.querySelector('[data-ex=hypothetical]').textContent, src: document.querySelectorAll('.sm-srct tbody tr').length }));
+    check(e0.closed && /equipment v1 · 2026-12-24 · Demo · illustrative · no additive/.test(e0.sum) && e0.guns === 3, `equipment: behind a closed disclosure, demo labelled illustrative (${e0.sum.trim()})`);
+    check(/^Additive effect not modeled\. The window stays /.test(e0.exA) && /with these limits/.test(e0.exB) && e0.src === 5, 'equipment: worked examples (unverified: not modeled, same window; hypothetical crew limits) and the five sources');
+    await page.click('#smEquip summary');
+    await page.selectOption('[data-a=mode]', 'unknown'); await page.fill('[data-a=product]', 'Product X'); await page.fill('[data-a=startWbF]', '29'); await page.fill('[data-a=stopWbF]', '31'); await page.fill('#smEqBy', 'Ops lead'); await page.click('#smAdSave');
+    const u1 = await page.evaluate(() => ({ st: document.querySelector('.sm-adst').textContent, cmp: !!document.querySelector('.sm-adcmp'), ver: document.querySelector('[data-adver]').textContent }));
+    check(/^Additive effect not modeled\./.test(u1.st) && !u1.cmp && /v v2 · \d{4}-\d{2}-\d{2} · Ops lead$/.test(u1.ver), `equipment: an unknown additive is not modeled even with limits typed in; saved as v2 by its author (${u1.ver})`);
+    await page.selectOption('[data-a=mode]', 'verified'); await page.fill('[data-a=evidence]', 'matched runs'); await page.fill('[data-a=validatedBy]', 'Night crew'); await page.fill('[data-a=validatedOn]', '2026-12-10'); await page.click('#smAdSave');
+    const v1 = await page.evaluate(() => ({ st: document.querySelector('.sm-adst').textContent, base: document.querySelector('[data-cmp=base]')?.textContent || '', alt: document.querySelector('[data-cmp=alt]')?.textContent || '' }));
+    check(/Resort-entered limits for Product X: start at or below 29°F, stop above 31°F .*Not validated by this tool/.test(v1.st) && v1.base && v1.alt, 'equipment: a complete verified record shows a separate comparison with the resort-entered limits');
+    check(await page.locator('#smHead').innerText() === head0 && await page.locator('#smTimeline').innerHTML() === tl0, 'equipment: the forecast headline and hourly table are unchanged by any additive setting');
+    await page.fill('tr[data-gi="1"] [data-g=startWbF]', '26.5'); await page.click('#smEqSave');
+    await ready('?case=humid');
+    const r1 = await page.evaluate(() => ({ eq: JSON.parse(localStorage.getItem('snowmaking_equipment_v1')), ad: JSON.parse(localStorage.getItem('snowmaking_additive_v1')), sum: document.querySelector('#smEquip summary').textContent }));
+    check(r1.eq.current.version === 2 && r1.eq.current.guns[1].startWbF === 26.5 && r1.eq.history.length === 1 && r1.eq.history[0].version === 1 && r1.ad.current.version === 3 && r1.ad.history.length === 2 && /equipment v2 .*Ops lead · operator-verified/.test(r1.sum),
+      `equipment: versions persist with history after reopening (${r1.sum.trim()})`);
+    check(errs.length === 0, `equipment: no script errors (${errs.join('; ')})`);
+    await ctx.close();
+    for (const w of [390, 320]) { const c2 = await browser.newContext({ viewport: { width: w, height: 800 }, timezoneId: 'America/New_York' }), p2 = await c2.newPage();
+      await c2.route('**/*', (r) => (r.request().url().startsWith('http://127.0.0.1') ? r.continue() : r.abort()));
+      await p2.goto(base + '?case=humid'); await p2.waitForFunction(() => document.body.dataset.ready, null, { timeout: 20000 }).catch(() => {});
+      await p2.click('#smEquip summary'); await p2.click('[data-sub=ex] summary'); await p2.click('[data-sub=src] summary');
+      check(await p2.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1, `equipment ${w}: the open section fits (the gun table scrolls inside its own frame)`); await c2.close(); }
   }
   { // share: Copy link carries the resort and the frozen sample, nothing else
     const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, timezoneId: 'America/New_York', permissions: ['clipboard-read', 'clipboard-write'] }), page = await ctx.newPage();

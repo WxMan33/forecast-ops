@@ -71,7 +71,7 @@
     selParts = null; const evNow = eventList(), sel = evNow.find((e) => e.id === selId) || null; if (sel) selParts = E.parts(sel, OC);
     const sp = C.surfacePlan(cl, profile, { now: data.now, tz, usable: u.usable }), zp = C.zonePlan(cl, profile, u.usable, zones, { override: overrideFor(), now: data.now, tz });
     renderHead(w, u, cw); renderSurface(sp, u); renderZones(zp); renderModels(cw); renderNights(ns); renderTimeline(cl, u.usable ? { found: true, start: u.usable.run.start, end: u.usable.run.end } : u.first ? { found: true, start: u.first.run.start, end: u.first.run.end } : w); renderProfile(); renderDetails();
-    renderEvents(evNow, sel, cl, u, sp);
+    renderEvents(evNow, sel, cl, u, sp); renderEquip();
     renderHandoff({ u, cw, sp, zp }); // after Details, so the sheet carries the same source line
     document.body.dataset.ready = "1";
   }
@@ -349,6 +349,64 @@
       selId = saved.id; saveJSON(SEL_KEY, selId); el.hidden = true; editing = null; render(); $("smEvents").querySelector(".sm-evsel .sm-evpick")?.focus(); });
   }
 
+  /* ---------- equipment and additive profiles (#223 8041044228): separate from the forecast, versioned, no automatic uplift ---------- */
+  const Q = window.SnowmakingEquipment, EQ_KEY = "snowmaking_equipment_v1", AD_KEY = "snowmaking_additive_v1";
+  const loadRec = (k, demo, clean) => { const v = loadJSON(k, null); return v && v.current ? { current: clean(v.current), history: (v.history || []).slice(-5).map(clean) } : { current: clean(demo), history: [] }; };
+  let savedBy = "";
+  let equip = loadRec(EQ_KEY, Q.DEMO_EQUIPMENT, Q.cleanEquipment), additive = loadRec(AD_KEY, Q.DEMO_ADDITIVE, Q.cleanAdditive);
+  const today = () => fmt(Date.now(), { year: "numeric", month: "2-digit", day: "2-digit" }).replace(/(\d+)\/(\d+)\/(\d+)/, "$3-$1-$2");
+  const verLine = (m, what) => `${what} v${m.version}${m.date ? " · " + m.date : ""}${m.by ? " · " + m.by : ""}${m.illustrative ? " · illustrative" : ""}`;
+  const winTxt = (u) => (u.usable ? `${range(u.usable.net.start, u.usable.net.end)} · ${hrs(u.usable.net.hours)} usable` : "no usable window in the next 72 hours");
+  function renderEquip() {
+    const el = $("smEquip"); if (isRegion || !Q || !data) { el.hidden = true; return; } el.hidden = false;
+    const wasOpen = !!el.querySelector("details.sm-eq[open]"), openSub = [...el.querySelectorAll("details[data-sub][open]")].map((d) => d.dataset.sub);
+    const E0 = equip.current, A0 = additive.current, st = Q.additiveStatus(A0), o = { now: data.now, horizonH: 72, tz };
+    const cmp = Q.compare(data.hours, profile, A0, o, C), ex = Object.fromEntries(Object.entries(Q.EXAMPLES).map(([k, a]) => [k, Q.compare(data.hours, profile, a, o, C)]));
+    const zs = C.cleanZones(zones), zn = (id) => (zs.find((z) => z.id === id) || {}).name || id || "—";
+    const n = (g, k, unit, step = 1) => `<input class="input sm-eqn" type="number" step="${step}" data-g="${k}" value="${g[k] == null ? "" : g[k]}" aria-label="${esc(g.id)} ${unit}">`;
+    const t = (g, k, label, w = 8) => `<input class="input" data-g="${k}" value="${esc(g[k])}" style="width:${w}em" aria-label="${esc(g.id)} ${label}">`;
+    el.innerHTML = `<details class="sm-disc sm-eq"${wasOpen ? " open" : ""}><summary>Equipment &amp; additives <span class="sm-sub">${esc(verLine(E0, "equipment"))} · ${esc(Q.MODE_LABEL[A0.mode].toLowerCase())}</span></summary>
+      <p class="sm-note">Three separate records: the weather estimate above, this equipment profile, and the additive profile. The window above uses the demo profile only; nothing here changes it.</p>
+      <h3 class="sm-h3">Equipment profile <span class="sm-sub" data-eqver>${esc(verLine(E0, "v"))}</span></h3>
+      <p class="sm-note">Operator-set conditions per gun or gun group, as each resort runs its own equipment. Wet bulb in °F; leave unknown values blank.</p>
+      <div class="sm-scroll" tabindex="0" role="region" aria-label="Equipment profile"><table class="sm-eqt"><thead><tr><th scope="col">Gun</th><th scope="col">Zone</th><th scope="col">Make / model</th><th scope="col">Type</th><th scope="col">Nucleator</th>
+        <th scope="col">Start ≤</th><th scope="col">Continue ≤</th><th scope="col">Stop &gt;</th><th scope="col">Water °F</th><th scope="col">psi</th><th scope="col">gpm</th><th scope="col">Air cfm</th><th scope="col">Wind sector</th><th scope="col">Quality target</th></tr></thead>
+      <tbody>${E0.guns.map((g, i) => `<tr data-gi="${i}"><th scope="row">${esc(g.id)}</th><td><select class="input" data-g="zone" aria-label="${esc(g.id)} zone"><option value="">—</option>${zs.map((z) => `<option value="${esc(z.id)}"${z.id === g.zone ? " selected" : ""}>${esc(z.name)}</option>`).join("")}</select></td>
+        <td>${t(g, "make", "make", 6)} ${t(g, "model", "model", 6)}</td><td><select class="input" data-g="type" aria-label="${esc(g.id)} type">${Q.TYPES.map((x) => `<option${x === g.type ? " selected" : ""}>${x}</option>`).join("")}</select></td>
+        <td>${t(g, "nucleator", "nucleator", 10)}</td><td>${n(g, "startWbF", "start wet bulb", 0.5)}</td><td>${n(g, "continueWbF", "continue wet bulb", 0.5)}</td><td>${n(g, "stopWbF", "stop wet bulb", 0.5)}</td>
+        <td>${n(g, "waterTempF", "water temperature")}</td><td>${n(g, "pressurePsi", "pressure")}</td><td>${n(g, "flowGpm", "flow")}</td><td>${n(g, "airCfm", "air")}</td><td>${t(g, "windSector", "wind sector", 6)}</td>
+        <td><select class="input" data-g="quality" aria-label="${esc(g.id)} quality target">${Q.QUALITY.map((x) => `<option value="${x}"${x === g.quality ? " selected" : ""}>${x || "—"}</option>`).join("")}</select></td></tr>`).join("")}</tbody></table></div>
+      <p class="sm-evacts"><button type="button" class="sm-btn" id="smEqAdd">Add gun</button><label class="sm-eqby">Saved by <input class="input" id="smEqBy" maxlength="60" value="${esc(savedBy)}" placeholder="name"></label><button type="button" class="sm-btn" id="smEqSave">Save equipment version</button>
+        ${equip.history.length ? `<span class="sm-note">Earlier: ${equip.history.map((h) => esc(verLine(h, "v"))).join("; ")}</span>` : ""}</p>
+      <h3 class="sm-h3">Additive profile <span class="sm-sub" data-adver>${esc(verLine(A0, "v"))}</span></h3>
+      <p class="sm-note">Kept apart from the equipment profile. No offset, window extension, quality change, recommendation or dosage comes from this tool.</p>
+      <div class="sm-evf sm-adf"><label>Mode <select class="input" data-a="mode">${Q.MODES.map((m) => `<option value="${m}"${m === A0.mode ? " selected" : ""}>${esc(Q.MODE_LABEL[m])}</option>`).join("")}</select></label>
+        <label>Product or configuration <input class="input" data-a="product" maxlength="80" value="${esc(A0.product)}"></label>
+        <label>Observed start ≤ °F wb <input class="input sm-eqn" type="number" step="0.5" data-a="startWbF" value="${A0.limits.startWbF == null ? "" : A0.limits.startWbF}"></label>
+        <label>Observed stop &gt; °F wb <input class="input sm-eqn" type="number" step="0.5" data-a="stopWbF" value="${A0.limits.stopWbF == null ? "" : A0.limits.stopWbF}"></label>
+        <label>Evidence <input class="input" data-a="evidence" maxlength="200" value="${esc(A0.evidence)}" placeholder="gun logs, matched runs"></label>
+        <label>Validated by <input class="input" data-a="validatedBy" maxlength="60" value="${esc(A0.validatedBy)}"></label>
+        <label>On <input class="input" type="date" data-a="validatedOn" value="${esc(A0.validatedOn)}"></label></div>
+      <p class="sm-evacts"><button type="button" class="sm-btn" id="smAdSave">Save additive version</button>${additive.history.length ? `<span class="sm-note">Earlier: ${additive.history.map((h) => esc(verLine(h, "v"))).join("; ")}</span>` : ""}</p>
+      <p class="sm-adst" data-modeled="${st.modeled}"><b>${esc(st.line)}</b>${st.missing.length ? ` Missing: ${esc(st.missing.join(", "))}.` : ""}</p>
+      ${cmp.alt ? `<dl class="sm-keys sm-adcmp"><div class="sm-key"><dt>Demo profile</dt><dd data-cmp="base">${esc(winTxt(cmp.base))}</dd></div><div class="sm-key"><dt>Resort-entered limits</dt><dd data-cmp="alt">${esc(winTxt(cmp.alt))}<span class="sm-kn">Same forecast, only the start and stop limits the crew entered. Not a forecast of output or quality.</span></dd></div></dl>` : ""}
+      <details class="sm-crew" data-sub="ex"${openSub.includes("ex") ? " open" : ""}><summary>Two worked examples (illustrative)</summary>
+        <p class="sm-note"><b>A. Unverified additive.</b> ${esc(Q.EXAMPLES.unverified.product)}, no crew limits or evidence: <span data-ex="unverified">${esc(ex.unverified.status.line)} The window stays ${esc(winTxt(ex.unverified.base))}.</span></p>
+        <p class="sm-note"><b>B. Hypothetical crew-entered limits.</b> ${esc(Q.EXAMPLES.hypothetical.product)}, start ≤ ${Q.EXAMPLES.hypothetical.limits.startWbF}°F and stop &gt; ${Q.EXAMPLES.hypothetical.limits.stopWbF}°F as a crew might enter from its own logs: <span data-ex="hypothetical">demo profile ${esc(winTxt(ex.hypothetical.base))}; with these limits ${esc(winTxt(ex.hypothetical.alt))}.</span> ${winTxt(ex.hypothetical.base) === winTxt(ex.hypothetical.alt) ? "No difference on this forecast: something other than the wet-bulb limits sets this window." : "Any difference comes only from the entered numbers; this tool adds no lift."}</p></details>
+      <details class="sm-crew" data-sub="src"${openSub.includes("src") ? " open" : ""}><summary>Sources and assumptions</summary>
+        <div class="sm-scroll"><table class="sm-srct"><thead><tr><th scope="col">Source</th><th scope="col">Supports</th><th scope="col">Does not establish</th></tr></thead>
+        <tbody>${Q.SOURCES.map((x) => `<tr><th scope="row"><a href="${esc(x.url)}" rel="noopener" target="_blank">${esc(x.ref)}</a></th><td>${esc(x.supports)}</td><td>${esc(x.not)}</td></tr>`).join("")}</tbody></table></div>
+        <p class="sm-note">Validation is a separate step: forecast wet bulb against time-matched resort observations, forecast windows against gun logs and crew decisions, and no-run reasons kept apart from forecast misses. A live pilot involving an additive needs the site's own authorization first.</p></details></details>`;
+    const readGuns = () => { const list = equip.current.guns.map((g) => ({ ...g })); el.querySelectorAll("tr[data-gi]").forEach((tr) => { const g = list[+tr.dataset.gi]; tr.querySelectorAll("[data-g]").forEach((i) => { g[i.dataset.g] = i.value; }); }); return list; };
+    $("smEqBy").addEventListener("input", (e) => { savedBy = e.target.value; });
+    $("smEqAdd").addEventListener("click", () => { const g = readGuns(); g.push({ id: `g${g.length + 1}`, type: "fan" }); equip = { ...equip, current: Q.cleanEquipment({ ...equip.current, guns: g }) }; renderEquip(); });
+    $("smEqSave").addEventListener("click", () => { const next = Q.bump(equip.current, Q.cleanEquipment({ ...equip.current, guns: readGuns() }), $("smEqBy").value || "this browser", today());
+      equip = { current: next, history: [...equip.history, equip.current].slice(-5) }; saveJSON(EQ_KEY, equip); renderEquip(); $("smEqSave").focus(); });
+    $("smAdSave").addEventListener("click", () => { const v = Object.fromEntries([...el.querySelectorAll("[data-a]")].map((i) => [i.dataset.a, i.value]));
+      const next = Q.bump(additive.current, Q.cleanAdditive({ ...v, limits: { startWbF: v.startWbF, stopWbF: v.stopWbF } }), $("smEqBy").value || "this browser", today());
+      additive = { current: next, history: [...additive.history, additive.current].slice(-5) }; saveJSON(AD_KEY, additive); renderEquip(); $("smAdSave").focus(); });
+  }
+
   function renderProfile() {
     const P = profile, f = (k, label, unit, step = 1, type = "number") => `<label class="sm-field"><span>${label}</span><input class="input" type="${type}"${type === "number" ? ` step="${step}"` : ""} data-k="${k}" value="${P[k]}"> <span class="sm-unit">${unit}</span></label>`;
     $("smProfile").innerHTML = `<details class="sm-prof"><summary>Demo profile <span class="sm-sub">illustrative · start ≤ ${P.startWbF}°F wet bulb, ${hrs(P.setupMin / 60)} setup, clear by ${P.clearBy || "—"}, ${hrs(P.minNetH)} minimum</span></summary>
@@ -411,7 +469,7 @@
   /* ---------- start ---------- */
   async function start() {
     $("smSite").textContent = `${site.name}, ${site.state}`;
-    if (isRegion) { ["smHead", "smSurface", "smZones", "smHandoff", "smNights", "smTimeline"].forEach((id) => { $(id).hidden = true; }); document.querySelector(".sm-decide").hidden = true; $("smRegion").hidden = false;
+    if (isRegion) { ["smHead", "smSurface", "smZones", "smHandoff", "smNights", "smTimeline", "smEquip"].forEach((id) => { $(id).hidden = true; }); document.querySelector(".sm-decide").hidden = true; $("smRegion").hidden = false;
       document.querySelector(".sm-site .sm-sub").textContent = "tonight's best run per grid cell"; }
     $("smSites").innerHTML = [...SITES, REGION].map((x) => `<a class="sm-tab" href="?site=${x.id}${caseId ? "&case=" + encodeURIComponent(caseId) : ""}"${x.id === site.id ? ' aria-current="page"' : ""} data-site="${x.id}">${esc(x.short)}</a>`).join("");
     if (isRegion) $("smAddEv").hidden = true; else $("smAddEv").addEventListener("click", () => openForm(null));
@@ -426,7 +484,7 @@
         document.body.dataset.ready = "error"; return; }
       $("smHead").innerHTML = `<p class="sm-kicker">Next usable window ${pill("unavailable")}</p><p class="sm-when sm-state">Forecast unavailable</p><p class="sm-limit" data-state="error">The forecast couldn't be loaded. Try again in a few minutes.</p>
         <details class="sm-crew sm-why"><summary>What failed</summary><p class="sm-note" data-error>${esc(String(e.message || e).replace(/\.+$/, ""))}.</p></details>`;
-      ["smSurface", "smZones", "smModels", "smNights", "smTimeline", "smHandoff", "smDetails"].forEach((id) => { $(id).hidden = true; }); $("smAddEv").hidden = true; $("smEvForm").hidden = true;
+      ["smSurface", "smZones", "smModels", "smNights", "smTimeline", "smHandoff", "smDetails", "smEquip"].forEach((id) => { $(id).hidden = true; }); $("smAddEv").hidden = true; $("smEvForm").hidden = true;
       $("smSource").textContent = "No forecast loaded."; renderProfile();
       document.body.dataset.ready = "error";
     }
