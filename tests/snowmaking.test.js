@@ -139,4 +139,11 @@ test("zones: a supervisor override reorders, keeps its note; zones are cleaned a
   A.deepEqual(z.rows.map((r) => r.zone.id), ["c", "a", "b"]); A.equal(z.override.note, "Tubing first for the event");
   const cz = C.cleanZones([{ name: "<b>x</b>".repeat(20), priority: "abc", blockFrom: "XX" }]); A.equal(cz[0].name.length, 40); A.equal(cz[0].priority, 1); A.equal(cz[0].blockFrom, "");
   A.ok(C.inSector(315, "NW") && !C.inSector(270, "NW") && C.inSector(359, "N") && C.inSector(10, "N")); });
+test("zones: calm hours clear a wind rule; variable direction stays Check (BlendPath dirCalm / dirVariable)", () => {
+  const calm = zones("windshift", null, {}, (h) => (h.dirDeg === 135 ? { ...h, dirDeg: null, dirCalm: true } : h)), by = Object.fromEntries(calm.rows.map((r) => [r.zone.id, r]));
+  A.equal(by.b.state, "ready");
+  const vr = zones("windshift", null, {}, (h) => (h.dirDeg === 135 ? { ...h, dirDeg: null, dirVariable: true } : h));
+  A.equal(vr.rows.find((r) => r.zone.id === "b").state, "unknown");
+  const dis = zones("windshift", null, {}, (h) => (h.dirDeg === 270 ? { ...h, dirAgree: false } : h)).rows.find((r) => r.zone.id === "b");
+  A.equal(dis.state, "unknown"); A.match(dis.reason, /^models disagree on wind direction; check the SE drift rule$/); });
 console.log(`ok - ${n} snowmaking checks`);

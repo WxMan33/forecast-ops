@@ -111,7 +111,7 @@
       const ok = SRC.filter((s) => sources[s.id] && sources[s.id].wbF != null), W = ok.reduce((a, s) => a + s.w, 0);
       const mean = (k) => (W ? +(ok.reduce((a, s) => a + s.w * sources[s.id][k], 0) / W).toFixed(2) : null);
       return { t: h.t, sources, blend: { tempF: mean("tempF"), tdF: null, rh: h.rh, pressureHpa: h.pressureHpa, wbF: mean("wbF"), windMph: h.windMph, gustMph: h.gustMph,
-        dirDeg: h.dirDeg, precipIn: h.precipIn, rainIn: h.rainIn, showersIn: h.showersIn, snowIn: h.snowIn, code: h.code } };
+        dirDeg: h.dirDeg, dirAgree: Number.isFinite(h.dirDeg) ? true : null, precipIn: h.precipIn, rainIn: h.rainIn, showersIn: h.showersIn, snowIn: h.snowIn, code: h.code } };
     });
     const cut = c.hours[48] ? c.hours[48].t : null;
     return { hours, trace: { recipeId: "stand-in (frozen sample)", segments: [{ from: c.hours[0].t, to: cut, weights: { hrrr: 0.4, gfs: 0.2, ecmwf: 0.4 }, dropped: [], renormalized: false },

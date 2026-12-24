@@ -231,13 +231,16 @@
     const rows = order.map((z) => {
       if (!usable) return { zone: z, state: "none", reason: "no usable window" };
       const n = usable.net, hs = []; for (let t = Math.floor(n.start / H) * H; t < n.end; t += H) hs.push(byT.get(t) || { t, missing: true });
-      const ok = (c) => !c.missing && (!z.blockFrom || (Number.isFinite(c.dirDeg) && !inSector(c.dirDeg, z.blockFrom)));
-      const unknownDir = z.blockFrom && hs.some((c) => !c.missing && !Number.isFinite(c.dirDeg));
+      /* calm: no wind from any sector. A direction resolves a rule only when the models agree on it (BlendPath dirAgree);
+         variable, missing or disputed direction is unknown and never clears a zone with a wind rule. */
+      const known = (c) => c.dirCalm === true || (Number.isFinite(c.dirDeg) && c.dirAgree === true);
+      const ok = (c) => !c.missing && (!z.blockFrom || c.dirCalm === true || (known(c) && !inSector(c.dirDeg, z.blockFrom)));
+      const unsure = z.blockFrom ? hs.filter((c) => !c.missing && !known(c)) : [], unknownDir = unsure.length > 0, disputed = unsure.some((c) => Number.isFinite(c.dirDeg) && c.dirAgree !== true);
       let best = null, cur = null; for (const c of hs) { if (ok(c)) { if (!cur) cur = { start: Math.max(c.t, n.start), end: Math.min(c.t + H, n.end) }; else cur.end = Math.min(c.t + H, n.end); if (!best || cur.end - cur.start > best.end - best.start) best = { ...cur }; } else cur = null; }
-      const blocked = z.blockFrom ? hs.filter((c) => !c.missing && Number.isFinite(c.dirDeg) && inSector(c.dirDeg, z.blockFrom)).length : 0;
+      const blocked = z.blockFrom ? hs.filter((c) => !c.missing && known(c) && c.dirCalm !== true && inSector(c.dirDeg, z.blockFrom)).length : 0;
       const h = best ? Math.round(((best.end - best.start) / H) * 2) / 2 : 0;
       let state, reason;
-      if (unknownDir) { state = "unknown"; reason = `wind direction not available; check the ${z.blockFrom} drift rule`; }
+      if (unknownDir) { state = "unknown"; reason = `${disputed ? "models disagree on wind direction" : "wind direction not available"}; check the ${z.blockFrom} drift rule`; }
       else if (!blocked) { state = "ready"; reason = "whole window"; }
       else if (h >= P.minNetH) { state = "limited"; reason = `wind from ${z.blockFrom} blocks ${blocked} h`; }
       else { state = "out"; reason = `wind from ${z.blockFrom} leaves ${h} h (needs ${P.minNetH} h)`; }
@@ -288,7 +291,7 @@
   /* ---------- shared Blend path (ws2's BlendPath.wetBulbInputs shape) ---------- */
   /* { hours: [{ t, blend: {...}, sources: { id: {...} } }], trace } → my hour records: the blend series and one per source.
      A source's missing wind or precipitation falls back to the blended value (flagged), never to 0. */
-  const HOUR_KEYS = ["tempF", "tdF", "rh", "pressureHpa", "wbF", "wbPressureBandF", "windMph", "gustMph", "dirDeg", "precipIn", "rainIn", "showersIn", "snowIn", "code"];
+  const HOUR_KEYS = ["tempF", "tdF", "rh", "pressureHpa", "wbF", "wbPressureBandF", "windMph", "gustMph", "dirDeg", "dirCalm", "dirVariable", "dirAgree", "dirSpreadDeg", "precipIn", "rainIn", "showersIn", "snowIn", "code"];
   function fromBlend(input) {
     const hours = (input && input.hours) || [], ids = [], names = {};
     hours.forEach((h) => Object.entries(h.sources || {}).forEach(([id, v]) => { if (!names[id]) { ids.push(id); names[id] = (v && v.name) || id; } }));
