@@ -24,6 +24,7 @@ const EXPECT = { // headline = next USABLE window (demo profile: 90 min setup, 5
   split: { when: /8:30\s?PM – Fri, Dec 25 4:30\s?AM/, net: '8', hours: '14', state: 'ok', models: 'differ', hidden: true, tentative: /^No single model shows more than \d+ h: HRRR \d+ h · GFS \d+ h · ECMWF IFS \d+ h\.$/ },
   rainmorning: { when: /Thu, Dec 24 · 8:30\s?PM – Fri, Dec 25 1:30\s?AM/, net: '5', hours: '7', state: 'ok', surface: { groom: 'rain', inspect: 'candidate',
     rain: /Rain · Fri, Dec 25 3\s?AM – 6\s?AM, heaviest 4\s?AM, 0\.32 in · above freezing 5 h/, post: /inspect from 7\s?AM if it refreezes · top-up Fri, Dec 25 8:30\s?PM/ } },
+  windshift: { when: /Thu, Dec 24 · 8:30\s?PM – Fri, Dec 25 4:30\s?AM/, net: '8', hours: '13', state: 'ok', zones: { a: 'ready', b: 'out', c: 'ready' }, zoneWhy: { b: /wind from SE leaves 2\.5 h \(needs 3 h\)/ } },
   clearby: { when: /Fri, Dec 25 · 8:30\s?PM – Sat, Dec 26 4:30\s?AM/, net: '8', hours: '13', state: 'ok', skipped: 'shortened',
     skipText: /Earlier Fri, Dec 25 1\s?AM – 6\s?AM: 5 cold hours, only 2 h usable \(needs 3 h\)\./ },
 };
@@ -79,6 +80,7 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
         check(/^Snowmaking wet-bulb blend · your Blend recipe \(.+\) · oldest run .*\(3 h old\)$/.test(r.src), `${tag} source is the user's Blend recipe, with run age (${r.src})`);
         check(asked.includes('gfs_seamless') && asked.includes('ecmwf_ifs025') && asked.includes('gfs_hrrr') && asked.length >= 8 && new Set(asked).size === asked.length, `${tag} the Blend page's own per-model requests, once each (${asked.length})`);
         check(await page.evaluate(() => !localStorage.getItem('ops_blend_period_weights_v1')), `${tag} the user's saved Blend weights are not written`);
+        check((await page.getAttribute('.sm-zone[data-zone="b"]', 'data-zstate')) === 'unknown', `${tag} Blend carries no wind direction, so the zone with a wind rule reads Check`);
         { await page.click('#smDetails summary'); const d = await page.textContent('#smDetails');
           check(/Sources with paired inputs: [^.]*GFS[^.]*\./.test(d) && /Weighted but without paired inputs: .*renormalized in \d+ of 72 h/.test(d), `${tag} Details name the paired sources and the renormalized weight (${(d.match(/Sources with[^]*?h\./) || ['none'])[0]})`); }
         check(/^\S/.test(r.when) && r.ready === '1', `${tag} headline from live parsing (${r.when.trim()})`);
@@ -109,6 +111,26 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
         { const tv = await page.evaluate(() => ({ tag: !!document.querySelector('[data-tentative]'), line: document.querySelector('[data-tentative-line]')?.textContent || '' }));
           if (e.tentative) check(tv.tag && e.tentative.test(tv.line), `${tag} stitched run marked tentative, model durations alongside (${tv.line})`);
           else check(!tv.tag, `${tag} not marked tentative`); }
+        if (e.zones) { const zs = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.sm-zone')].map((z) => [z.dataset.zone, { st: z.dataset.zstate, why: z.querySelector('.sm-zwhy').textContent }])));
+          check(Object.entries(e.zones).every(([k, v]) => zs[k] && zs[k].st === v), `${tag} zone states ${JSON.stringify(Object.fromEntries(Object.entries(zs).map(([k, v]) => [k, v.st])))}`);
+          for (const [k, re] of Object.entries(e.zoneWhy || {})) check(re.test(zs[k].why), `${tag} ${k} reason in one line (${zs[k].why})`);
+          if (dev === 'desktop') {
+            await page.evaluate(() => { window.print = () => { window.__printed = (window.__printed || 0) + 1; }; });
+            await page.click('#smHandoff summary');
+            const h = await page.evaluate(() => ({ win: document.querySelector('[data-hand-window]').textContent, rows: document.querySelectorAll('.sm-htable tbody tr').length,
+              watch: document.querySelector('[data-hand-watch]').textContent, ch: document.querySelector('[data-hand-changes]').textContent, sheet: document.getElementById('smSheet').textContent }));
+            check(/8:30\s?PM .* 8 h usable \(weather 7\s?PM – 8\s?AM, 13 h\)/.test(h.win) && h.rows === 3, `handoff: window and three zone rows (${h.win})`);
+            check(/Zone B: wind from SE leaves 2\.5 h/.test(h.watch) && /First handoff on this device/.test(h.ch), `handoff: watch-outs and first-handoff note`);
+            check(/Frozen sample/.test(h.sheet) && /no equipment commands and not an opening declaration/.test(h.sheet) && /Actual start \/ stop/.test(h.sheet), 'handoff: source, disclaimer and fill-in columns');
+            await page.click('#smPrint'); check((await page.evaluate(() => window.__printed)) === 1, 'handoff: Print opens the print dialog once');
+            await page.click('#smZones .sm-crew summary'); await page.selectOption('#smOvZone', 'c'); await page.fill('#smOvNote', 'Tubing first'); await page.click('#smOvSet');
+            const ord = await page.evaluate(() => [...document.querySelectorAll('.sm-zone')].map((z) => z.dataset.zone).join());
+            check(ord === 'c,a,b' && /Supervisor order: Tubing first/.test(await page.textContent('#smZones')), `override: Zone C first with the note (${ord})`);
+            await page.reload(); await page.waitForFunction(() => document.body.dataset.ready); await page.evaluate(() => { window.print = () => {}; });
+            await page.click('#smHandoff summary'); const ch2 = await page.textContent('[data-hand-changes]');
+            check(/^Zone order changed: Zone C, Zone A, Zone B \(supervisor\)\.$/.test(ch2.trim()) && !/First handoff/.test(ch2), `handoff: changes compared with the saved handoff (${ch2.trim()})`);
+            check((await page.evaluate(() => [...document.querySelectorAll('.sm-zone')].map((z) => z.dataset.zone).join())) === 'c,a,b', 'override kept after reload');
+          } }
         if (e.skipText) check(e.skipText.test(r.skipText), `${tag} one-line reason (${r.skipText.trim()})`);
         if (e.limit) check(r.limit === e.limit, `${tag} limited by ${e.limit} (${r.limit})`);
         if (e.after) check(e.after.test(r.after), `${tag} after-run cue (${r.after.trim()})`);
@@ -171,7 +193,7 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
       await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 20000 }).catch(() => {});
       const r = await page.evaluate(() => ({ ready: document.body.dataset.ready, lead: document.querySelector('[data-region-lead]')?.textContent || '', counts: window.__sm?.counts,
         cells: window.__sm?.cells.length, layer: !!window.__sm?.map.getLayer('sm-grid-fill'), pins: [...document.querySelectorAll('.sm-pin')].map((a) => a.getAttribute('href')),
-        sites: [...document.querySelectorAll('.sm-rsites li')].map((l) => l.textContent.replace(/\s+/g, ' ').trim()), hidden: ['smHead', 'smSurface', 'smNights', 'smTimeline'].every((id) => document.getElementById(id).hidden),
+        sites: [...document.querySelectorAll('.sm-rsites li')].map((l) => l.textContent.replace(/\s+/g, ' ').trim()), hidden: ['smHead', 'smSurface', 'smZones', 'smHandoff', 'smNights', 'smTimeline'].every((id) => document.getElementById(id).hidden),
         current: document.querySelector('.sm-tab[aria-current="page"]')?.dataset.site, hx: document.documentElement.scrollWidth - innerWidth, src: document.getElementById('smSource').textContent }));
       const tag = `${dev} region ${mode}:`;
       check(r.ready === '1' && !errors.length, `${tag} renders without errors ${errors.join('; ')}`);

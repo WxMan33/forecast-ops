@@ -119,4 +119,24 @@ test("split run is tentative: longer than every model's own run; one model with 
   const cw = C.compareWindows(C.fromBlend(K.blendInput("split")), P, { now: K.NOW }); A.ok(cw.tentative); A.ok(cw.blend.hours > cw.maxModelH);
   A.ok(!C.compareWindows(C.fromBlend(K.blendInput("sustained")), P, { now: K.NOW }).tentative);
   const fb = C.fromBlend(K.blendInput("sustained")); fb.sources = { gfs: fb.sources.gfs }; A.ok(C.compareWindows(fb, P, { now: K.NOW }).limited); });
+const zones = (id, z, opt, mod) => { const hs = C.fromBlend(K.blendInput(id)).blend.map((h, i) => (mod ? mod(h, i) : h)), cl = C.classify(hs, P), u = C.nextUsable(cl, P, { now: K.NOW, tz: K.TZ });
+  return C.zonePlan(cl, P, u.usable, z || null, opt || {}); };
+test("zones: a wind shift takes one zone out while its neighbour stays ready (Brad's surprise case)", () => {
+  const z = zones("windshift"), by = Object.fromEntries(z.rows.map((r) => [r.zone.id, r]));
+  A.deepEqual(z.rows.map((r) => r.zone.id), ["a", "b", "c"]); A.equal(by.a.state, "ready"); A.equal(by.a.hours, 8);
+  A.equal(by.b.state, "out"); A.equal(by.b.reason, "wind from SE leaves 2.5 h (needs 3 h)"); A.equal(by.c.state, "ready"); A.equal(by.c.after, "Zone A"); A.ok(z.sameGrid); });
+test("zones: limited when enough hours remain; a dependent zone waits when its first zone is out", () => {
+  const lim = zones("windshift", [{ id: "x", name: "X", blockFrom: "SE" }], {}, (h) => ({ ...h, dirDeg: h.dirDeg === 135 && new Date(h.t).getUTCHours() >= 8 ? 135 : h.dirDeg === 135 ? 270 : h.dirDeg }));
+  A.equal(lim.rows[0].state, "limited"); A.match(lim.rows[0].reason, /^wind from SE blocks \d h$/);
+  const w = zones("windshift", [{ id: "b", name: "B", blockFrom: "SE", priority: 1 }, { id: "c", name: "C", after: "b", priority: 2 }]);
+  A.equal(w.rows[1].state, "waiting"); A.equal(w.rows[1].reason, "waits on B (out)"); });
+test("zones: missing wind direction never clears a zone with a wind rule; no window gives none", () => {
+  const z = zones("sustained", null, {}, (h) => ({ ...h, dirDeg: null })), by = Object.fromEntries(z.rows.map((r) => [r.zone.id, r]));
+  A.equal(by.b.state, "unknown"); A.equal(by.a.state, "ready");
+  A.ok(zones("humid").rows.every((r) => r.state === "none")); });
+test("zones: a supervisor override reorders, keeps its note; zones are cleaned and capped", () => {
+  const z = zones("sustained", null, { override: { order: ["c", "a", "b"], note: "Tubing first for the event", at: "x" } });
+  A.deepEqual(z.rows.map((r) => r.zone.id), ["c", "a", "b"]); A.equal(z.override.note, "Tubing first for the event");
+  const cz = C.cleanZones([{ name: "<b>x</b>".repeat(20), priority: "abc", blockFrom: "XX" }]); A.equal(cz[0].name.length, 40); A.equal(cz[0].priority, 1); A.equal(cz[0].blockFrom, "");
+  A.ok(C.inSector(315, "NW") && !C.inSector(270, "NW") && C.inSector(359, "N") && C.inSector(10, "N")); });
 console.log(`ok - ${n} snowmaking checks`);

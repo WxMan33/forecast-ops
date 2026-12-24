@@ -83,6 +83,11 @@
       return { tempF: 33, rh: 70 };
     }
     return { tempF: nightCold(t, 22, 36), rh: 66 }; }) };
+  /* windshift: a cold night (7 PM - 8 AM) with light wind turning from W to SE at 11 PM. Zone B's SE drift rule leaves it
+     2½ h (out), while Zone A stays ready for the whole window and Zone C (after A) follows A. */
+  CASES.windshift = { title: "Wind turns SE at 11 PM", hours: series((t, i) => { if (i >= 72) return later(t, i); const h = localHour(t);
+    if (i < 24 && (h >= 19 || h < 8)) return { tempF: 22, rh: 66, windMph: 9, gustMph: 16, dirDeg: h >= 19 && h < 23 ? 270 : 135 };
+    return { tempF: nightCold(t, 24, 36), rh: 66 }; }) };
   /* split: two model families disagree on timing. HRRR and GFS turn cold 7 PM - 3 AM; ECMWF stays mild until 1 AM, then
      turns cold until 9 AM. Each has an 8 h run, but averaging their wet bulbs gives one long run that no model shows. */
   CASES.split = { title: "Models split on timing", hours: series((t, i) => (i < 72 ? { tempF: nightCold(t, 22, 36), rh: 66 } : later(t, i))) };

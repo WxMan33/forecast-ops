@@ -207,6 +207,47 @@
     return { after, rain, thawHours: thawOnly, dryUnknown: !rain && unknown(ahead), horizonEnd: horizon };
   }
 
+  /* ---------- zones (resort-defined; every zone reads the same forecast point) ---------- */
+  const DIRS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+  /* demo zones: generic purposes, no real trail names */
+  const DEMO_ZONES = [
+    { id: "a", name: "Zone A", purpose: "Beginner area", priority: 1, after: "", blockFrom: "" },
+    { id: "b", name: "Zone B", purpose: "Main connector", priority: 2, after: "", blockFrom: "SE" },
+    { id: "c", name: "Zone C", purpose: "Tubing lane", priority: 3, after: "a", blockFrom: "" }];
+  function cleanZones(z) {
+    const list = Array.isArray(z) && z.length ? z : DEMO_ZONES;
+    return list.slice(0, 8).map((x, i) => ({ id: String(x.id || "z" + i).replace(/[^\w-]/g, "").slice(0, 12) || "z" + i, name: String(x.name || `Zone ${i + 1}`).slice(0, 40),
+      purpose: String(x.purpose || "").slice(0, 40), priority: Number.isFinite(+x.priority) ? Math.max(1, Math.min(99, Math.round(+x.priority))) : i + 1,
+      after: String(x.after || ""), blockFrom: DIRS.includes(x.blockFrom) ? x.blockFrom : "" }));
+  }
+  /* wind FROM a 45° sector centred on a compass point (e.g. NW = 292.5–337.5°) */
+  const inSector = (deg, dir) => { const c = DIRS.indexOf(dir) * 45, d = ((deg - c + 540) % 360) - 180; return Math.abs(d) <= 22.5; };
+  /* each zone's usable hours inside the next usable window, in priority order (or the supervisor's override), with one short reason.
+     No sequencing or capacity: zones can overlap; pumps and power are not modelled. Missing wind direction never clears a zone. */
+  function zonePlan(classified, profile, usable, zones, { override = null } = {}) {
+    const P = cleanProfile(profile), Z = cleanZones(zones), byT = new Map(classified.map((c) => [c.t, c]));
+    let order = Z.slice().sort((a, b) => a.priority - b.priority || Z.indexOf(a) - Z.indexOf(b));
+    if (override && Array.isArray(override.order)) { const rank = (z) => { const i = override.order.indexOf(z.id); return i < 0 ? 99 + order.indexOf(z) : i; }; order = order.slice().sort((a, b) => rank(a) - rank(b)); }
+    const rows = order.map((z) => {
+      if (!usable) return { zone: z, state: "none", reason: "no usable window" };
+      const n = usable.net, hs = []; for (let t = Math.floor(n.start / H) * H; t < n.end; t += H) hs.push(byT.get(t) || { t, missing: true });
+      const ok = (c) => !c.missing && (!z.blockFrom || (Number.isFinite(c.dirDeg) && !inSector(c.dirDeg, z.blockFrom)));
+      const unknownDir = z.blockFrom && hs.some((c) => !c.missing && !Number.isFinite(c.dirDeg));
+      let best = null, cur = null; for (const c of hs) { if (ok(c)) { if (!cur) cur = { start: Math.max(c.t, n.start), end: Math.min(c.t + H, n.end) }; else cur.end = Math.min(c.t + H, n.end); if (!best || cur.end - cur.start > best.end - best.start) best = { ...cur }; } else cur = null; }
+      const blocked = z.blockFrom ? hs.filter((c) => !c.missing && Number.isFinite(c.dirDeg) && inSector(c.dirDeg, z.blockFrom)).length : 0;
+      const h = best ? Math.round(((best.end - best.start) / H) * 2) / 2 : 0;
+      let state, reason;
+      if (unknownDir) { state = "unknown"; reason = `wind direction not available; check the ${z.blockFrom} drift rule`; }
+      else if (!blocked) { state = "ready"; reason = "whole window"; }
+      else if (h >= P.minNetH) { state = "limited"; reason = `wind from ${z.blockFrom} blocks ${blocked} h`; }
+      else { state = "out"; reason = `wind from ${z.blockFrom} leaves ${h} h (needs ${P.minNetH} h)`; }
+      return { zone: z, state, reason, span: state === "ready" ? { start: n.start, end: n.end } : state === "limited" ? best : null, hours: state === "ready" ? n.hours : state === "limited" ? h : 0 };
+    });
+    rows.forEach((r) => { const dep = r.zone.after && rows.find((x) => x.zone.id === r.zone.after);
+      if (dep) { r.after = dep.zone.name; if (r.state !== "none" && (dep.state === "out" || dep.state === "none" || dep.state === "unknown")) { r.state = "waiting"; r.reason = `waits on ${dep.zone.name} (${dep.state === "unknown" ? "unconfirmed" : "out"})`; r.span = null; r.hours = 0; } } });
+    return { rows, override: override && override.order ? { note: String(override.note || ""), at: override.at || null } : null, sameGrid: true };
+  }
+
   /* ---------- nights ---------- */
   /* local hour and local calendar date for a time in a time zone */
   function localParts(t, tz) {
@@ -300,5 +341,5 @@
     });
   }
 
-  return { H, METHOD, wetBulbC, wetBulbF, stullC, fToC, cToF, DEMO_PROFILE, cleanProfile, precipKind, classifyHour, classify, runs, nextWindow, afterCue, nights, localParts, REASON_TEXT, grid, hoursFromAnswer, regionTonight, fromBlend, compareWindows, nextLocal, netWindow, nextUsable, isWet, surfacePlan };
+  return { H, METHOD, wetBulbC, wetBulbF, stullC, fToC, cToF, DEMO_PROFILE, cleanProfile, precipKind, classifyHour, classify, runs, nextWindow, afterCue, nights, localParts, REASON_TEXT, grid, hoursFromAnswer, regionTonight, fromBlend, compareWindows, nextLocal, netWindow, nextUsable, isWet, surfacePlan, DIRS, DEMO_ZONES, cleanZones, inSector, zonePlan };
 });

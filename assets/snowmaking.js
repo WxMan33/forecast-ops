@@ -1,6 +1,6 @@
-/* Snowmaking Outlook page (prototype, forecast-ops #223): one resort screen. Live data from Open-Meteo (NOAA GFS seamless,
-   which uses HRRR for the first two days; ECMWF IFS for the nights 4-7 spread), or a frozen case with ?case=<id>.
-   Forecast suitability against an editable demo profile only: no crew decisions, snow volume or equipment. */
+/* Snowmaking Outlook page (prototype, forecast-ops #223): resort screens on the shared Model Blend path (BlendPath), a Region
+   map (standalone GFS), or a frozen case with ?case=<id>. Forecast guidance against an editable demo profile and demo zones:
+   no snow volume, capacity, equipment commands or opening declarations. Crew marks, overrides and handoffs stay on this device. */
 (function () {
   "use strict";
   const C = window.SnowmakingCore, K = window.SnowmakingCases, D = window.OpsData;
@@ -20,7 +20,10 @@
   const REGION = { id: "region", name: "Region", short: "Region", state: "IN · OH · KY · MI", tz: "America/New_York" };
   const pick = q.get("site") || savedSite, isRegion = pick === "region";
   const site = isRegion ? REGION : SITES.find((x) => x.id === pick) || SITES[0], tz = site.tz;
-  let data = null, profile = loadProfile();
+  const ZONES_KEY = "snowmaking_zones_v1", OVERRIDE_KEY = "snowmaking_override_v1", HANDOFF_KEY = "snowmaking_handoff_v1";
+  let data = null, profile = loadProfile(), zones = loadJSON(ZONES_KEY, null);
+  function loadJSON(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+  function saveJSON(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } }
 
   function loadProfile() { try { return C.cleanProfile(JSON.parse(localStorage.getItem(PROFILE_KEY) || "null")); } catch (e) { return C.cleanProfile(null); } }
   function saveProfile() { try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch (e) { /* private mode */ } }
@@ -63,7 +66,9 @@
     const cl = C.classify(data.hours, profile), u = C.nextUsable(cl, profile, { now: data.now, horizonH: 72, tz }), w = u.gross;
     const ns = C.nights(cl, profile, { tz, now: data.now, count: 7, models: data.models });
     const cw = data.fb ? C.compareWindows(data.fb, profile, { now: data.now, horizonH: 72 }) : null;
-    renderHead(w, u, cw); renderSurface(C.surfacePlan(cl, profile, { now: data.now, tz, usable: u.usable }), u); renderModels(cw); renderNights(ns); renderTimeline(cl, u.usable ? { found: true, start: u.usable.run.start, end: u.usable.run.end } : u.first ? { found: true, start: u.first.run.start, end: u.first.run.end } : w); renderProfile(); renderDetails();
+    const sp = C.surfacePlan(cl, profile, { now: data.now, tz, usable: u.usable }), zp = C.zonePlan(cl, profile, u.usable, zones, { override: overrideFor() });
+    renderHead(w, u, cw); renderSurface(sp, u); renderZones(zp); renderModels(cw); renderNights(ns); renderTimeline(cl, u.usable ? { found: true, start: u.usable.run.start, end: u.usable.run.end } : u.first ? { found: true, start: u.first.run.start, end: u.first.run.end } : w); renderProfile(); renderDetails();
+    renderHandoff({ u, cw, sp, zp }); // after Details, so the sheet carries the same source line
     document.body.dataset.ready = "1";
   }
   const pill = (s) => `<span class="sm-pill sm-${s}">${STATUS[s]}</span>`;
@@ -126,6 +131,71 @@
       try { localStorage.setItem(MARKS_KEY, JSON.stringify(all)); } catch (e) { /* private mode */ }
       renderSurface(sp, u); $("smSurface").querySelector(".sm-crew").open = true; }));
   }
+  /* ---------- zones ---------- */
+  const ZSTATE = { ready: "Ready", limited: "Limited", out: "Out", unknown: "Check", waiting: "Waiting", none: "No window" };
+  const overrideKey = () => `${site.id}|${caseId || "live"}`;
+  const overrideFor = () => (loadJSON(OVERRIDE_KEY, {}) || {})[overrideKey()] || null;
+  function renderZones(zp) {
+    const el = $("smZones"), span = (r) => (r.span ? `${tm(r.span.start)} – ${tm(r.span.end)}` : "");
+    const rows = zp.rows.map((r, i) => `<li class="sm-zone" data-zone="${esc(r.zone.id)}" data-zstate="${r.state}"><span class="sm-zrank">${i + 1}</span>
+      <span class="sm-zname"><b>${esc(r.zone.name)}</b>${r.zone.purpose ? ` · ${esc(r.zone.purpose)}` : ""}</span>
+      <span class="sm-zst sm-z-${r.state}">${ZSTATE[r.state]}</span><span class="sm-zwhy">${esc(span(r) ? `${span(r)} · ${r.reason}` : r.reason)}</span></li>`).join("");
+    const ov = zp.override, opts = zp.rows.map((r) => `<option value="${esc(r.zone.id)}">${esc(r.zone.name)}</option>`).join("");
+    el.innerHTML = `<h2 class="sm-h">Zones <span class="sm-sub">same forecast point · your zone rules</span></h2><ol class="sm-zones">${rows}</ol>
+      ${ov ? `<p class="sm-note" data-override>Supervisor order${ov.note ? `: ${esc(ov.note)}` : ""}</p>` : ""}
+      <details class="sm-crew"><summary>Supervisor override</summary>
+        <div class="sm-ovr"><label>Put first <select class="input" id="smOvZone">${opts}</select></label>
+        <label>Note <input class="input" id="smOvNote" maxlength="120" placeholder="why"></label>
+        <button class="btn" type="button" id="smOvSet">Apply</button>${ov ? '<button class="btn" type="button" id="smOvClear">Clear</button>' : ""}</div>
+        <p class="sm-note">All zones read the same forecast point, so differences come only from the zone rules (wind-from limits, order). Overlap is not capacity: pumps and power are not modelled.</p></details>`;
+    const save = (v) => { const all = loadJSON(OVERRIDE_KEY, {}) || {}; if (v) all[overrideKey()] = v; else delete all[overrideKey()]; saveJSON(OVERRIDE_KEY, all); render(); };
+    $("smOvSet").addEventListener("click", () => { const id = $("smOvZone").value, rest = zp.rows.map((r) => r.zone.id).filter((x) => x !== id);
+      save({ order: [id, ...rest], note: $("smOvNote").value.trim(), at: new Date().toISOString() }); });
+    if (ov) $("smOvClear").addEventListener("click", () => save(null));
+  }
+
+  /* ---------- printable crew handoff ---------- */
+  function renderHandoff({ u, cw, sp, zp }) {
+    const el = $("smHandoff"), now = Date.now(), hk = `${site.id}|${caseId || "live"}`, prev = (loadJSON(HANDOFF_KEY, {}) || {})[hk] || null;
+    const n = u.usable && u.usable.net, snap = { at: new Date().toISOString(), start: n ? n.start : null, end: n ? n.end : null, hours: n ? n.hours : 0, order: zp.rows.map((r) => `${r.zone.id}:${r.state}`) };
+    const changes = [];
+    if (!prev) changes.push("First handoff on this device.");
+    else {
+      if (prev.start !== snap.start || prev.end !== snap.end) changes.push(prev.start && snap.start ? `Window moved: was ${dayTxt(prev.start)} ${tm(prev.start)} – ${tm(prev.end)}.` : snap.start ? "A usable window appeared." : "The usable window is gone.");
+      if (prev.hours !== snap.hours) changes.push(`Usable hours ${hrs(prev.hours)} → ${hrs(snap.hours)}.`);
+      const pz = Object.fromEntries((prev.order || []).map((x) => x.split(":"))), zc = zp.rows.filter((r) => pz[r.zone.id] && pz[r.zone.id] !== r.state).map((r) => `${r.zone.name} ${ZSTATE[pz[r.zone.id]]} → ${ZSTATE[r.state]}`);
+      if (zc.length) changes.push(zc.join(" · ") + ".");
+      const po = (prev.order || []).map((x) => x.split(":")[0]).join(), no = zp.rows.map((r) => r.zone.id).join();
+      if (po && po !== no) changes.push(`Zone order changed: ${zp.rows.map((r) => r.zone.name).join(", ")}${zp.override ? " (supervisor)" : ""}.`);
+      if (!changes.length) changes.push(`No change since ${fmt(Date.parse(prev.at), { weekday: "short", hour: "numeric", minute: "2-digit" })}.`);
+    }
+    const watch = [];
+    if (cw && cw.tentative) watch.push(`Tentative: no single model shows more than ${cw.maxModelH} h.`);
+    if (cw && cw.limited) watch.push("Limited guidance: one model with data.");
+    if (sp.rain) watch.push(`${sp.rain.typed ? "Rain" : "Precipitation (type unresolved)"} ${dayTxt(sp.rain.start)} ${tm(sp.rain.start)} – ${tm(sp.rain.end)}, heaviest ${tm(sp.rain.heaviest)}.`);
+    if (sp.rain && sp.rain.inspectFrom) watch.push(`After rain: inspect from ${tm(sp.rain.inspectFrom)} if it refreezes (forecast only).`);
+    if (sp.after && sp.after.groom) watch.push(`Candidate groom ${tm(sp.after.groom.start)} – ${tm(sp.after.groom.end)} (crew confirms the surface).`);
+    zp.rows.filter((r) => r.state !== "ready" && r.state !== "none").forEach((r) => watch.push(`${r.zone.name}: ${r.reason}.`));
+    const src = $("smSource").textContent || "";
+    const zrows = zp.rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.zone.name)}${r.zone.purpose ? ` · ${esc(r.zone.purpose)}` : ""}</td><td>${ZSTATE[r.state]}</td><td>${r.span ? `${esc(tm(r.span.start))} – ${esc(tm(r.span.end))}` : "–"}</td><td>${esc(r.reason)}</td><td class="sm-fill"></td></tr>`).join("");
+    el.innerHTML = `<details class="sm-hand"><summary>Crew handoff <span class="sm-sub">printable</span></summary>
+      <div class="sm-sheet" id="smSheet">
+        <h2>Snowmaking crew handoff · ${esc(site.name)}${site.state ? `, ${esc(site.state)}` : ""}</h2>
+        <p class="sm-note">Prepared ${esc(fmt(now, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" }))} · ${esc(src)}</p>
+        <h3>Next usable window</h3>
+        <p data-hand-window>${n ? `${esc(range(n.start, n.end))} · ${hrs(n.hours)} usable (weather ${esc(tm(n.grossStart))} – ${esc(tm(n.grossEnd))}, ${n.grossHours} h)` : `Standby: ${esc($("smHead").querySelector(".sm-when") ? $("smHead").querySelector(".sm-when").textContent : "no usable window")}`}</p>
+        <h3>Zone order</h3>${zp.override ? `<p class="sm-note">Supervisor order${zp.override.note ? `: ${esc(zp.override.note)}` : ""}</p>` : ""}
+        <table class="sm-htable"><thead><tr><th>#</th><th>Zone</th><th>Status</th><th>Usable</th><th>Why</th><th>Actual start / stop</th></tr></thead><tbody>${zrows}</tbody></table>
+        <h3>Watch-outs</h3><ul data-hand-watch>${(watch.length ? watch : ["None from the forecast."]).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+        <h3>Changes since last handoff</h3><ul data-hand-changes>${changes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+        <h3>Crew notes</h3><p class="sm-lines">Stopped early or missed because: ______________________________</p><p class="sm-lines">Settings, gun checks, notes: ______________________________</p>
+        <p class="sm-note">Forecast guidance only. The crew decides; no equipment commands and not an opening declaration. Zones share one forecast point.</p>
+      </div>
+      <button class="btn" type="button" id="smPrint">Print handoff</button> <span class="sm-note" id="smHandSaved"></span></details>`;
+    $("smPrint").addEventListener("click", () => { const all = loadJSON(HANDOFF_KEY, {}) || {}; all[hk] = snap; saveJSON(HANDOFF_KEY, all); $("smHandSaved").textContent = "Saved as the last handoff on this device.";
+      el.querySelector("details").open = true; window.print(); });
+  }
+
   function renderHead(w, u, cw) {
     const el = $("smHead"), P = profile;
     if (u.usable) {
@@ -198,9 +268,16 @@
       ${f("setupMin", "Setup (call-out to guns on)", "min", 15)}${f("teardownMin", "Teardown (guns off to clear)", "min", 15)}
       ${f("clearBy", "Slopes clear by", "local", 1, "time")}${f("minNetH", "Shortest run worth a crew", "h", 0.5)}
       ${f("cureMin", "Staging / curing after guns off", "min", 15)}${f("openAt", "Guest opening", "local", 1, "time")}${f("groomMinH", "Shortest groom window", "h", 0.5)}</div>
-      <button class="btn" type="button" id="smReset">Reset demo profile</button></details>`;
-    $("smProfile").querySelectorAll("input").forEach((i) => i.addEventListener("change", () => { profile = C.cleanProfile({ ...profile, [i.dataset.k]: i.value }); saveProfile(); const open = true; render(); $("smProfile").querySelector("details").open = open; }));
-    $("smReset").addEventListener("click", () => { profile = C.cleanProfile(null); saveProfile(); render(); $("smProfile").querySelector("details").open = true; });
+      <h3 class="sm-h3">Zones <span class="sm-sub">demo, yours to rename</span></h3>
+      <div class="sm-zedit">${C.cleanZones(zones).map((z, i) => `<div class="sm-zrow" data-i="${i}"><input class="input" data-z="name" value="${esc(z.name)}" aria-label="Zone name">
+        <input class="input" data-z="purpose" value="${esc(z.purpose)}" aria-label="Purpose"><label>Order <input class="input" type="number" min="1" max="99" data-z="priority" value="${z.priority}"></label>
+        <label>After <select class="input" data-z="after"><option value="">—</option>${C.cleanZones(zones).filter((x) => x.id !== z.id).map((x) => `<option value="${esc(x.id)}"${x.id === z.after ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
+        <label>No wind from <select class="input" data-z="blockFrom"><option value="">—</option>${C.DIRS.map((d) => `<option${d === z.blockFrom ? " selected" : ""}>${d}</option>`).join("")}</select></label></div>`).join("")}</div>
+      <button class="btn" type="button" id="smReset">Reset demo profile and zones</button></details>`;
+    $("smProfile").querySelectorAll("[data-z]").forEach((i) => i.addEventListener("change", () => { const list = C.cleanZones(zones), r = list[+i.closest(".sm-zrow").dataset.i];
+      r[i.dataset.z] = i.value; zones = C.cleanZones(list); saveJSON(ZONES_KEY, zones); render(); $("smProfile").querySelector("details").open = true; }));
+    $("smProfile").querySelectorAll("input[data-k]").forEach((i) => i.addEventListener("change", () => { profile = C.cleanProfile({ ...profile, [i.dataset.k]: i.value }); saveProfile(); const open = true; render(); $("smProfile").querySelector("details").open = open; }));
+    $("smReset").addEventListener("click", () => { profile = C.cleanProfile(null); saveProfile(); zones = null; saveJSON(ZONES_KEY, null); render(); $("smProfile").querySelector("details").open = true; });
   }
   /* sources the recipe weights that lacked paired temperature and dew point (their weight renormalized onto the rest), next 72 h */
   function retained() {
@@ -229,7 +306,7 @@
   /* ---------- start ---------- */
   async function start() {
     $("smSite").textContent = `${site.name}, ${site.state}`;
-    if (isRegion) { ["smHead", "smSurface", "smNights", "smTimeline"].forEach((id) => { $(id).hidden = true; }); $("smRegion").hidden = false;
+    if (isRegion) { ["smHead", "smSurface", "smZones", "smHandoff", "smNights", "smTimeline"].forEach((id) => { $(id).hidden = true; }); $("smRegion").hidden = false;
       document.querySelector(".sm-site .sm-sub").textContent = "tonight's best run per grid cell"; }
     $("smSites").innerHTML = [...SITES, REGION].map((x) => `<a class="sm-tab" href="?site=${x.id}${caseId ? "&case=" + encodeURIComponent(caseId) : ""}"${x.id === site.id ? ' aria-current="page"' : ""} data-site="${x.id}">${esc(x.short)}</a>`).join("");
     $("smSites").querySelectorAll("a").forEach((a) => a.addEventListener("click", () => { try { localStorage.setItem(SITE_KEY, a.dataset.site); } catch (e) { /* none */ } }));
