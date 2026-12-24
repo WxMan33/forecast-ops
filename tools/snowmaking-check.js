@@ -15,18 +15,18 @@ const serve = () => http.createServer((req, res) => { const rel = decodeURICompo
 let failed = 0; const check = (ok, name) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, DESK = { viewport: { width: 1280, height: 900 } };
 const EXPECT = { // headline = next USABLE window (demo profile: 90 min setup, 5 AM clear-by, 30 min teardown, 3 h minimum)
-  sustained: { when: /Thu, Dec 24 · 8:30\s?PM – Fri, Dec 25 4:30\s?AM EST/, net: '8', hours: '13', state: 'ok', surface: { groom: 'candidate', after: /guns off 4:30\s?AM · candidate groom 6:30\s?AM – 9\s?AM opening/, dry: true } },
+  sustained: { when: /Thu, Dec 24 · 8:30\s?PM – Fri, Dec 25 4:30\s?AM EST/, net: '8', hours: '13', state: 'ok', surface: { groom: 'candidate', after: /^Confirm snow is ready · candidate groom 6:30\s?AM – 9\s?AM, before the 9\s?AM opening · guns off 4:30\s?AM$/, dry: true } },
   humid: { when: /No weather window of 4\+ hours/, limit: 'wb', state: 'noWindow' },
   warmgap: { when: /Fri, Dec 25 · 12:30\s?AM – 4:30\s?AM/, net: '4', hours: '9', state: 'ok' },
-  windrain: { when: /8:30\s?PM – Fri, Dec 25 12:30\s?AM/, net: '4', hours: '6', limit: 'wind', state: 'ok', after: /Rain · Fri, Dec 25 1\s?PM – 6\s?PM/ },
+  windrain: { when: /8:30\s?PM – Fri, Dec 25 12:30\s?AM/, net: '4', hours: '6', limit: 'wind', state: 'ok', after: /^Monitor rain · Fri, Dec 25 1\s?PM – 6\s?PM/ },
   missing: { when: /Fri, Dec 25 · 8:30\s?PM – Sat, Dec 26 4:30\s?AM/, net: '8', hours: '13', state: 'ok', gaps: true, skipped: 'shortened' },
   midnight: { when: /11:30\s?PM – Fri, Dec 25 4:30\s?AM/, net: '5', hours: '7', limit: 'warm', state: 'ok' },
-  split: { when: /8:30\s?PM – Fri, Dec 25 4:30\s?AM/, net: '8', hours: '14', state: 'ok', models: 'differ', hidden: true, tentative: /^No single model shows more than \d+ h: HRRR \d+ h · GFS \d+ h · ECMWF IFS \d+ h\.$/ },
+  split: { when: /8:30\s?PM – Fri, Dec 25 4:30\s?AM/, net: '8', hours: '14', state: 'ok', models: 'differ', hidden: true, tentative: /^Tentative No single model shows more than \d+ h: HRRR \d+ h · GFS \d+ h · ECMWF IFS \d+ h\.$/ },
   rainmorning: { when: /Thu, Dec 24 · 8:30\s?PM – Fri, Dec 25 1:30\s?AM/, net: '5', hours: '7', state: 'ok', surface: { groom: 'rain', inspect: 'candidate',
-    rain: /Rain · Fri, Dec 25 3\s?AM – 6\s?AM, heaviest 4\s?AM, 0\.32 in · above freezing 5 h/, post: /inspect from 7\s?AM if it refreezes · top-up Fri, Dec 25 8:30\s?PM/ } },
+    rain: /^Monitor rain · Fri, Dec 25 3\s?AM – 6\s?AM, heaviest 4\s?AM, 0\.32 in · 5 h above freezing$/, post: /^Inspect after rain · from 7\s?AM, if it refreezes · top-up Fri, Dec 25 8:30\s?PM$/ } },
   windshift: { when: /Thu, Dec 24 · 8:30\s?PM – Fri, Dec 25 4:30\s?AM/, net: '8', hours: '13', state: 'ok', zones: { a: 'ready', b: 'out', c: 'ready' }, zoneWhy: { b: /wind from SE leaves 2\.5 h \(needs 3 h\)/ } },
   clearby: { when: /Fri, Dec 25 · 8:30\s?PM – Sat, Dec 26 4:30\s?AM/, net: '8', hours: '13', state: 'ok', skipped: 'shortened',
-    skipText: /Earlier Fri, Dec 25 1\s?AM – 6\s?AM: 5 cold hours, only 2 h usable \(needs 3 h\)\./ },
+    skipText: /^Skipped: Fri, Dec 25 1\s?AM – 6\s?AM has 5 cold hours, only 2 h usable after setup and the clear-by \(needs 3 h\)\.$/ },
 };
 /* The Blend page's own per-model requests (BlendPath.load), answered from the sustained case shifted to the current hour:
    GFS seamless and ECMWF IFS full length, HRRR for 48 h, the other models with no coverage. Ensembles and NWS are refused,
@@ -77,7 +77,7 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
       check(r.detailsClosed && r.profileClosed, `${tag} Details and profile closed by default`);
       if (id === 'live') {
         check(r.cols === 72, `${tag} 72 hourly columns (${r.cols})`);
-        check(/^Snowmaking wet-bulb blend · your Blend recipe \(.+\) · oldest run .*\(3 h old\)$/.test(r.src), `${tag} source is the user's Blend recipe, with run age (${r.src})`);
+        check(/^Snowmaking wet-bulb blend · your Blend recipe \(.+\) · oldest run .*\(3 h old\) · times E[SD]T$/.test(r.src), `${tag} source is the user's Blend recipe, with run age (${r.src})`);
         check(asked.includes('gfs_seamless') && asked.includes('ecmwf_ifs025') && asked.includes('gfs_hrrr') && asked.length >= 8 && new Set(asked).size === asked.length, `${tag} the Blend page's own per-model requests, once each (${asked.length})`);
         check(await page.evaluate(() => !localStorage.getItem('ops_blend_period_weights_v1')), `${tag} the user's saved Blend weights are not written`);
         { const zb = await page.evaluate(() => { const z = document.querySelector('.sm-zone[data-zone="b"]'); return { st: z.dataset.zstate, why: z.querySelector('.sm-zwhy').textContent }; });
@@ -94,7 +94,7 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
         check(r.skipped === e.skipped, `${tag} earlier shortened window ${e.skipped ? 'noted' : 'absent'} (${r.skipped})`);
         if (e.surface) { const f = e.surface, sv = await page.evaluate(() => ({ groom: document.querySelector('[data-groom]')?.dataset.groom, after: document.querySelector('[data-surface="after"]')?.textContent || '',
             rain: document.querySelector('[data-surface="rain"]')?.textContent || '', post: document.querySelector('[data-surface="post"]')?.textContent || '', inspect: document.querySelector('[data-inspect]')?.dataset.inspect,
-            dry: !!document.querySelector('[data-surface="dry"]'), crew: document.querySelector('[data-crew]')?.dataset.crew, lines: document.querySelectorAll('#smSurface > p').length }));
+            dry: !!document.querySelector('[data-surface="dry"]'), crew: document.querySelector('[data-crew]')?.dataset.crew, lines: document.querySelectorAll('#smSurface > p[data-surface]').length }));
           check(sv.groom === f.groom, `${tag} surface: groom ${f.groom} (${sv.groom})`);
           if (f.after) check(f.after.test(sv.after), `${tag} surface: after-run line (${sv.after.trim()})`);
           if (f.rain) check(f.rain.test(sv.rain), `${tag} surface: rain line (${sv.rain.trim()})`);
@@ -162,6 +162,24 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
       if (id === 'sustained' || id === 'live') await page.screenshot({ path: path.join(out, `${id}-${dev}.png`), fullPage: true });
       await ctx.close();
     }
+  }
+  { // visual clarity: the decision on the first screen, side by side on desktop, stacked on phones, no sideways scroll
+    for (const w of [1366, 390, 320]) for (const id of ['sustained', 'split', 'rainmorning', 'unavailable']) {
+      const ctx = await browser.newContext({ viewport: { width: w, height: 800 }, timezoneId: 'America/New_York' }), page = await ctx.newPage();
+      await ctx.route('**/*', (r) => (r.request().url().startsWith('http://127.0.0.1') ? r.continue() : r.abort()));
+      await page.goto(base + (id === 'unavailable' ? '' : `?case=${id}`)); await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 20000 }).catch(() => {});
+      const v = await page.evaluate(() => { const box = (q) => { const e = document.querySelector(q); if (!e || e.hidden || !e.offsetParent) return null; const b = e.getBoundingClientRect(); return { t: b.top, b: b.bottom, l: b.left }; };
+        return { hx: document.documentElement.scrollWidth - innerWidth, head: box('#smHead'), surf: box('#smSurface'), big: box('.sm-big'), limit: box('#smHead .sm-limit'), tent: box('[data-tentative-line]'),
+          zones: box('#smZones'), nights: box('#smNights'), vis: ['smSurface', 'smZones', 'smNights', 'smTimeline', 'smHandoff', 'smDetails'].filter((i) => !document.getElementById(i).hidden), h: innerHeight }; });
+      const tag = `layout ${w} ${id}:`;
+      check(v.hx <= 1, `${tag} no page-wide horizontal scroll (${v.hx}px)`);
+      if (id === 'unavailable') { check(v.vis.length === 0, `${tag} only the heading and profile, no empty cards (${v.vis.join()})`); await ctx.close(); continue; }
+      check(v.big && v.limit && v.limit.b <= v.h, `${tag} usable hours and the limiting factor on the first screen`);
+      if (id === 'split') check(v.tent && v.tent.b <= v.h, `${tag} Tentative and why beside the time, on the first screen`);
+      if (w === 1366) check(v.surf && Math.abs(v.surf.t - v.head.t) < 2 && v.surf.l > v.head.l, `${tag} window summary and surface plan side by side`);
+      else check(v.surf && v.surf.t >= v.head.b, `${tag} surface plan stacked under the window`);
+      check(v.zones && v.nights && v.zones.t > v.surf.b - 1 && v.nights.t > v.zones.b - 1, `${tag} then zone priorities, then the seven-night board`);
+      await ctx.close(); }
   }
   { // second demo location: Snow Trails, chosen by tab and remembered
     const ctx = await browser.newContext({ ...DESK, timezoneId: 'America/New_York' }), page = await ctx.newPage(), lats = [], errors = [];

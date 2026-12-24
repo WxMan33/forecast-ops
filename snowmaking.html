@@ -27,7 +27,7 @@
 })();</script><!--/load-guard-->
 <link rel="stylesheet" href="assets/vendor/maplibre-gl-4.7.1.css?v=576b085fdd">
 <link rel="stylesheet" href="assets/ops.css?v=b0965ef914">
-<link rel="stylesheet" href="assets/snowmaking.css?v=1b2e010c46">
+<link rel="stylesheet" href="assets/snowmaking.css?v=33eb9db627">
 </head>
 <body class="sm-body">
 <main class="sm-page">
@@ -38,13 +38,15 @@
     <!-- mode switch placeholder: "New snow & operations" (western resorts) is not built yet; hidden until it is -->
     <nav class="sm-tabs sm-mode" id="smMode" aria-label="Mode" hidden><a class="sm-tab" aria-current="page" data-mode="snowmaking">Snowmaking</a><a class="sm-tab" data-mode="operations">New snow &amp; operations</a></nav>
   </header>
+  <p class="sm-source" id="smSource"></p>
+  <div class="sm-decide">
   <section class="card sm-head" id="smHead" aria-live="polite"><p class="sm-when">Loading forecast…</p></section>
   <section class="card sm-surface" id="smSurface"></section>
+  </div>
   <section class="card sm-zonecard" id="smZones"></section>
-  <section class="card sm-models" id="smModels" hidden></section>
-  <p class="sm-source" id="smSource"></p>
   <section class="card" id="smRegion" hidden></section>
   <section class="card" id="smNights"></section>
+  <section class="sm-models" id="smModels" hidden></section>
   <section class="card" id="smTimeline"></section>
   <section class="card" id="smProfile"></section>
   <section class="card sm-handcard" id="smHandoff"></section>
@@ -58,6 +60,6 @@
 <script src="assets/vendor/maplibre-gl-4.7.1.js?v=be9633c4d8"></script>
 <script src="assets/predictable-basemap.js?v=55500bf537"></script>
 <script src="assets/snowmaking-region.js?v=b37c8f1ae1"></script>
-<script src="assets/snowmaking.js?v=b8554b52ca"></script>
+<script src="assets/snowmaking.js?v=473fd42bd6"></script>
 </body>
 </html>

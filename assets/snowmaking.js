@@ -114,24 +114,28 @@
     const el = $("smSurface"), lines = [];
     const key = `${site.id}|${caseId || "live"}|${u.usable ? fmt(u.usable.run.start, { year: "numeric", month: "2-digit", day: "2-digit" }) : "none"}`, mine = readMarks()[key] || {};
     if (sp.after) {
-      const a = sp.after, g = a.groom ? `candidate groom ${tm(a.groom.start)} – ${tm(a.groom.end)} opening` : a.why === "rain" ? (sp.rain && !sp.rain.typed ? "no groom window (precipitation of unresolved type)" : "no groom window before the rain") : a.why === "data" ? "groom window unknown (forecast data missing)" : `no time to groom before the ${tm(a.openAt)} opening`;
-      lines.push(`<p data-surface="after" data-groom="${a.groom ? "candidate" : a.why}"><b>After the run</b> · guns off ${esc(tm(a.gunsOff))} · ${esc(g)}</p>`);
+      const a = sp.after, act = a.groom ? ["Confirm snow is ready", `candidate groom ${tm(a.groom.start)} – ${tm(a.groom.end)}, before the ${tm(a.openAt)} opening`]
+        : a.why === "rain" ? ["Hold grooming", sp.rain && !sp.rain.typed ? "precipitation of unresolved type before opening" : "rain before opening"]
+        : a.why === "data" ? ["Check the forecast", "groom window unknown (data missing)"] : ["No groom window", `too little time before the ${tm(a.openAt)} opening`];
+      lines.push(`<p data-surface="after" data-groom="${a.groom ? "candidate" : a.why}"><b>${act[0]}</b> · ${esc(act[1])} · guns off ${esc(tm(a.gunsOff))}</p>`);
     }
     if (sp.rain) {
       const r = sp.rain, amt = r.range ? `${r.range.min}–${r.range.max} in` : `${r.totalIn} in`;
-      lines.push(`<p data-surface="rain"${r.conflict ? " data-conflict" : ""}${r.typed ? "" : " data-untyped"}><b>${r.typed ? "Rain" : "Precipitation, type unresolved"}</b> · ${esc(dayTxt(r.start))} ${esc(tm(r.start))} – ${esc(tm(r.end))}, heaviest ${esc(tm(r.heaviest))}, ${esc(amt)} · above freezing ${r.hoursAboveFreezing} h${r.missing ? " · some hours missing" : ""}</p>`);
-      lines.push(`<p data-surface="post" data-inspect="${r.inspectFrom ? "candidate" : r.inspectWhy}"><b>After rain</b> · ${r.inspectFrom ? `inspect from ${esc(tm(r.inspectFrom))} if it refreezes` : r.inspectWhy === "data" ? "inspection time unknown (data missing)" : "no refreeze in the next day"}${r.topUp ? ` · top-up ${esc(dayTxt(r.topUp.start))} ${esc(tm(r.topUp.start))}` : ""}</p>`);
-    } else lines.push(`<p data-surface="dry"><b>${sp.dryUnknown ? "Rain unknown" : "Dry"}</b> · ${sp.dryUnknown ? "forecast data missing" : `no precipitation through ${esc(dayTxt(sp.horizonEnd))} ${esc(tm(sp.horizonEnd))}`}${sp.thawHours ? ` · above freezing ${sp.thawHours} h` : ""}</p>`);
+      lines.push(`<p data-surface="rain"${r.conflict ? " data-conflict" : ""}${r.typed ? "" : " data-untyped"}><b>${r.typed ? "Monitor rain" : "Monitor precipitation"}</b>${r.typed ? "" : " (type unresolved)"} · ${esc(dayTxt(r.start))} ${esc(tm(r.start))} – ${esc(tm(r.end))}, heaviest ${esc(tm(r.heaviest))}, ${esc(amt)} · ${r.hoursAboveFreezing} h above freezing${r.missing ? " · some hours missing" : ""}</p>`);
+      lines.push(`<p data-surface="post" data-inspect="${r.inspectFrom ? "candidate" : r.inspectWhy}">${r.inspectFrom ? `<b>Inspect after rain</b> · from ${esc(tm(r.inspectFrom))}, if it refreezes` : r.inspectWhy === "data" ? "<b>Check the forecast</b> · inspection time unknown (data missing)" : "<b>Check for refreeze</b> · none forecast in the next day"}${r.topUp ? ` · top-up ${esc(dayTxt(r.topUp.start))} ${esc(tm(r.topUp.start))}` : ""}</p>`);
+    } else lines.push(`<p data-surface="dry"><b>${sp.dryUnknown ? "Check the forecast" : "No rain expected"}</b> · ${sp.dryUnknown ? "rain unknown (data missing)" : `through ${esc(dayTxt(sp.horizonEnd))} ${esc(tm(sp.horizonEnd))}`}${sp.thawHours ? ` · ${sp.thawHours} h above freezing` : ""}</p>`);
     const markRow = (grp, label) => `<div class="sm-marks" role="group" aria-label="${label}"><span>${label}</span>${Object.entries(MARKS[grp]).map(([k, v]) => `<button type="button" class="sm-mark" data-grp="${grp}" data-mark="${k}" aria-pressed="${mine[grp] === k}">${v}</button>`).join("")}</div>`;
     const status = ["after", "rain"].filter((g) => mine[g]).map((g) => MARKS[g][mine[g]]).join(" · ");
     el.innerHTML = `<h2 class="sm-h">Surface plan <span class="sm-sub">forecast only</span></h2>${lines.join("")}
       <details class="sm-crew"><summary data-crew="${status ? "marked" : "none"}">${status ? `Crew: ${esc(status)} (this device)` : "Not confirmed by crew"}</summary>
       ${sp.after ? markRow("after", "After the run") : ""}${sp.rain ? markRow("rain", "Rain") : ""}
-      <p class="sm-note">Marks stay on this device. The forecast never confirms the surface; an air temperature below freezing does not mean the snow has refrozen.</p></details>`;
+      <p class="sm-note">Marks stay on this device. The forecast never confirms the surface; an air temperature below freezing does not mean the snow has refrozen.</p></details>
+      <p class="sm-act"><button class="btn" type="button" id="smPrintTop">Print shift brief</button></p>`;
     el.querySelectorAll(".sm-mark").forEach((b) => b.addEventListener("click", () => {
       const all = readMarks(), cur = all[key] || {}; cur[b.dataset.grp] = cur[b.dataset.grp] === b.dataset.mark ? undefined : b.dataset.mark; cur.at = new Date().toISOString(); all[key] = cur;
       try { localStorage.setItem(MARKS_KEY, JSON.stringify(all)); } catch (e) { /* private mode */ }
       renderSurface(sp, u); $("smSurface").querySelector(".sm-crew").open = true; }));
+    $("smPrintTop").addEventListener("click", () => { const b = $("smPrint"); if (b) b.click(); });
   }
   /* ---------- zones ---------- */
   const ZSTATE = { ready: "Ready", limited: "Limited", out: "Out", unknown: "Check", waiting: "Waiting", none: "No window" };
@@ -143,7 +147,9 @@
       <span class="sm-zname"><b>${esc(r.zone.name)}</b>${r.zone.purpose ? ` · ${esc(r.zone.purpose)}` : ""}<span class="sm-zmeta" data-gun="${r.zone.gun}"> · ${r.zone.gun}${r.zone.band ? ` · ${r.zone.band}` : ""}${r.zone.elevFt != null ? ` ${r.zone.elevFt.toLocaleString("en-US")} ft` : ""}</span></span>
       <span class="sm-zst sm-z-${r.state}">${ZSTATE[r.state]}</span><span class="sm-zwhy">${esc(span(r) ? `${span(r)} · ${r.reason}` : r.reason)}</span></li>`).join("");
     const ov = zp.override, opts = zp.rows.map((r) => `<option value="${esc(r.zone.id)}">${esc(r.zone.name)}</option>`).join("");
-    el.innerHTML = `<h2 class="sm-h">Zones <span class="sm-sub">same forecast point · your zone rules</span></h2><ol class="sm-zones">${rows}</ol>
+    const attn = zp.rows.filter((r) => r.state !== "ready" && r.state !== "none");
+    el.innerHTML = `<h2 class="sm-h">Zone priorities <span class="sm-sub">same forecast point · your zone rules</span></h2>
+      <p class="sm-attn" data-attn="${attn.length}">${attn.length ? `Needs attention: ${attn.map((r) => `${esc(r.zone.name)} (${esc(r.reason)})`).join("; ")}` : zp.rows.every((r) => r.state === "none") ? "No usable window for any zone" : "All zones ready for the window"}</p><ol class="sm-zones">${rows}</ol>
       ${ov ? `<p class="sm-note" data-override>Supervisor order${ov.note ? `: ${esc(ov.note)}` : ""}</p>` : ""}
       <details class="sm-crew"><summary>Supervisor override</summary>
         <div class="sm-ovr"><label>Put first <select class="input" id="smOvZone">${opts}</select></label>
@@ -180,9 +186,9 @@
     zp.rows.filter((r) => r.state !== "ready" && r.state !== "none").forEach((r) => watch.push(`${r.zone.name}: ${r.reason}.`));
     const src = $("smSource").textContent || "";
     const zrows = zp.rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.zone.name)}${r.zone.purpose ? ` · ${esc(r.zone.purpose)}` : ""}</td><td>${ZSTATE[r.state]}</td><td>${r.span ? `${esc(tm(r.span.start))} – ${esc(tm(r.span.end))}` : "–"}</td><td>${esc(r.reason)}</td><td class="sm-fill"></td></tr>`).join("");
-    el.innerHTML = `<details class="sm-hand"><summary>Crew handoff <span class="sm-sub">printable</span></summary>
+    el.innerHTML = `<details class="sm-hand"><summary>Shift brief <span class="sm-sub">printable crew handoff</span></summary>
       <div class="sm-sheet" id="smSheet">
-        <h2>Snowmaking crew handoff · ${esc(site.name)}${site.state ? `, ${esc(site.state)}` : ""}</h2>
+        <h2>Snowmaking shift brief · ${esc(site.name)}${site.state ? `, ${esc(site.state)}` : ""}</h2>
         <p class="sm-note">Prepared ${esc(fmt(now, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" }))} · ${esc(src)}</p>
         <h3>Next usable window</h3>
         <p data-hand-window>${n ? `${esc(range(n.start, n.end))} · ${hrs(n.hours)} usable (weather ${esc(tm(n.grossStart))} – ${esc(tm(n.grossEnd))}, ${n.grossHours} h)` : `Standby: ${esc($("smHead").querySelector(".sm-when") ? $("smHead").querySelector(".sm-when").textContent : "no usable window")}`}</p>
@@ -193,45 +199,49 @@
         <h3>Crew notes</h3><p class="sm-lines">Stopped early or missed because: ______________________________</p><p class="sm-lines">Settings, gun checks, notes: ______________________________</p>
         <p class="sm-note">Forecast guidance only. The crew decides; no equipment commands and not an opening declaration. Zones share one forecast point.</p>
       </div>
-      <button class="btn" type="button" id="smPrint">Print handoff</button> <span class="sm-note" id="smHandSaved"></span></details>`;
+      <button class="btn" type="button" id="smPrint">Print shift brief</button> <span class="sm-note" id="smHandSaved"></span></details>`;
     $("smPrint").addEventListener("click", () => { const all = loadJSON(HANDOFF_KEY, {}) || {}; all[hk] = snap; saveJSON(HANDOFF_KEY, all); $("smHandSaved").textContent = "Saved as the last handoff on this device.";
       el.querySelector("details").open = true; window.print(); });
   }
 
+  /* one limiting factor for the headline: the clear-by when it cut the run, else what ends the weather */
+  /* setup and teardown only (the clear-by has its own line) */
+  const budget = (n) => [n.underway ? "already underway" : "", n.cut.includes("setup") ? `${hrs(n.setupMin / 60)} setup` : "", n.cut.includes("teardown") ? `${n.teardownMin} min teardown` : ""].filter(Boolean).join(", ");
+  const limitLine = (n, r) => (n.clearAt ? `Cut short by the ${tm(n.clearAt)} clear-by` : `Weather ends: ${C.REASON_TEXT[r.endReason]}`);
   function renderHead(w, u, cw) {
     const el = $("smHead"), P = profile;
     if (u.usable) {
-      const n = u.usable.net, r = u.usable.run; // rain and thaw after the run: the Surface plan below
-      const sk = u.skipped && u.skipped.net;
+      const n = u.usable.net, r = u.usable.run, sk = u.skipped && u.skipped.net;
       /* a stitched blended run, longer than any one model's: tentative, with each model's own duration alongside */
       const tent = cw && cw.tentative && cw.blend.found && cw.blend.start === r.start, durs = tent ? Object.values(cw.per).map((m) => `${m.name} ${m.missing ? "no data" : m.found ? m.hours + " h" : "0 h"}`).join(" · ") : "";
-      el.innerHTML = `<p class="sm-kicker">Next usable window ${pill("favorable")}${n.underway ? ' <span class="sm-tagline" data-underway>Underway</span>' : ""}${tent ? ' <span class="sm-tagline" data-tentative>Tentative</span>' : ""}</p>
-        <p class="sm-when" data-window-start="${n.start}" data-window-end="${n.end}">${esc(range(n.start, n.end))}</p>
-        <p class="sm-facts"><b data-net-hours="${n.hours}">${hrs(n.hours)} usable</b> · weather window ${esc(tm(r.start))} – ${esc(tm(r.end))} (<span data-hours>${r.hours}</span> h)</p>
-        <p class="sm-limit" data-state="${n.state}" data-limit="${r.endReason}">${esc(cutLine(n))}${n.clearAt ? "" : `${cutLine(n) ? ". " : ""}Weather ends: ${esc(C.REASON_TEXT[r.endReason])}`}</p>
-        ${tent ? `<p class="sm-skip" data-tentative-line>No single model shows more than ${cw.maxModelH} h: ${esc(durs)}.</p>` : ""}
-        ${sk ? `<p class="sm-skip" data-skipped="${sk.state}">Earlier ${esc(dayTxt(sk.grossStart))} ${esc(tm(sk.grossStart))} – ${esc(tm(sk.grossEnd))}: ${sk.grossHours} cold hours, ${sk.state === "none" ? "none" : "only " + hrs(sk.hours)} usable (needs ${hrs(sk.minNetH)}).</p>` : ""}
-`;
+      const call = n.underway ? "Crew now (window underway)" : `Call-out ${tm(n.grossStart)}`;
+      el.innerHTML = `<p class="sm-kicker">Next usable window ${pill("favorable")}${n.underway ? ' <span class="sm-tagline" data-underway>Underway</span>' : ""}</p>
+        <div class="sm-lead"><p class="sm-big"><b data-net-hours="${n.hours}">${hrs(n.hours)}</b> <span>usable</span></p>
+          <div><p class="sm-when" data-window-start="${n.start}" data-window-end="${n.end}">${esc(range(n.start, n.end))}</p>
+          ${tent ? `<p class="sm-tent" data-tentative-line><span class="sm-tagline" data-tentative>Tentative</span> No single model shows more than ${cw.maxModelH} h: ${esc(durs)}.</p>` : ""}</div></div>
+        <p class="sm-limit" data-state="${n.state}" data-limit="${r.endReason}">${esc(limitLine(n, r))}</p>
+        <p class="sm-facts">${esc(call)} · weather window ${esc(tm(r.start))} – ${esc(tm(r.end))} (<span data-hours>${r.hours}</span> h)${budget(n) ? ` · ${esc(budget(n))}` : ""}</p>
+        ${sk ? `<p class="sm-skip" data-skipped="${sk.state}">Skipped: ${esc(dayTxt(sk.grossStart))} ${esc(tm(sk.grossStart))} – ${esc(tm(sk.grossEnd))} has ${sk.grossHours} cold hours, ${sk.state === "none" ? "none" : "only " + hrs(sk.hours)} usable after setup${sk.clearAt ? " and the clear-by" : ""} (needs ${hrs(sk.minNetH)}).</p>` : ""}`;
     } else if (u.first) {
       const n = u.first.net;
       el.innerHTML = `<p class="sm-kicker">Next 72 hours ${pill("marginal")}</p>
-        <p class="sm-when">No usable window of ${hrs(n.minNetH)}+</p>
+        <p class="sm-when sm-state">No usable window of ${hrs(n.minNetH)}+</p>
         <p class="sm-limit" data-state="${n.state}" data-limit="short">Best: ${esc(dayTxt(n.grossStart))} ${esc(tm(n.grossStart))} – ${esc(tm(n.grossEnd))}, ${n.grossHours} cold hours, ${n.state === "none" ? "none" : "only " + hrs(n.hours)} usable. ${esc(cutLine(n))}.</p>`;
     } else {
       const why = w.limitedBy === "short" ? `${C.REASON_TEXT.short} (longest ${w.longest.hours} h, needs ${P.requiredHours})`
         : w.limitedBy === "data" ? "forecast data unavailable" : C.REASON_TEXT[w.limitedBy] || w.limitedBy;
       const st = w.limitedBy === "data" ? "unavailable" : w.limitedBy === "wb" || w.limitedBy === "short" || w.limitedBy === "wind" || w.limitedBy === "rain" ? "marginal" : "tooWarm";
       el.innerHTML = `<p class="sm-kicker">Next 72 hours ${pill(st)}</p>
-        <p class="sm-when">No weather window of ${P.requiredHours}+ hours</p>
+        <p class="sm-when sm-state">${w.limitedBy === "data" ? "Forecast data unavailable" : `No weather window of ${P.requiredHours}+ hours`}</p>
         <p class="sm-limit" data-state="${w.limitedBy === "data" ? "missing" : "noWindow"}" data-limit="${w.limitedBy}">Limited by: ${esc(why)}</p>
         ${w.coldest ? `<p class="sm-facts">Coldest wet bulb ${Math.round(w.coldest.wbF)}°F, ${esc(dayTxt(w.coldest.t))} ${esc(hourTxt(w.coldest.t))}</p>` : ""}`;
     }
   }
 
   function renderNights(ns) {
-    $("smNights").innerHTML = `<h2 class="sm-h">Next 7 nights <span class="sm-sub">6 PM – 9 AM</span></h2><ol class="sm-nights">${ns.map((n) => {
+    $("smNights").innerHTML = `<h2 class="sm-h">Seven-night run board <span class="sm-sub">6 PM – 9 AM · longest run</span></h2><ol class="sm-nights">${ns.map((n) => {
       const t = Date.parse(n.date + "T17:00:00Z"), label = n.n === 1 ? "Tonight" : new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short" }).format(new Date(t));
-      const note = n.status === "favorable" ? `${n.longest} h run` : n.minWbF != null ? `min ${Math.round(n.minWbF)}°F` : "no data";
+      const note = n.status === "favorable" ? `${n.longest} h` : n.minWbF != null ? `min ${Math.round(n.minWbF)}°F` : "no data";
       const flags = [n.rain ? "rain" : "", n.wind ? "wind" : "", n.disagree ? "models differ" : ""].filter(Boolean);
       return `<li class="sm-night sm-${n.status}${n.outlook ? " sm-outlook" : ""}" data-night="${n.date}" data-status="${n.status}">
         <span class="sm-nd">${esc(label)}</span><span class="sm-ns">${STATUS[n.status]}</span><span class="sm-nn">${esc(note)}</span>
@@ -252,14 +262,14 @@
       ["Source", (c) => cell(c, src(c), "sm-src")],
     ];
     const gaps = []; for (let i = 1; i < span.length; i++) if (span[i].t - span[i - 1].t > H * 1.01) gaps.push(span[i - 1].t);
-    $("smTimeline").innerHTML = `<h2 class="sm-h">Next 72 hours <span class="sm-sub">hourly, ${esc(zone(data.now))}</span></h2>
+    $("smTimeline").innerHTML = `<details class="sm-disc"><summary>Hourly detail <span class="sm-sub">next 72 h, ${esc(zone(data.now))}</span></summary>
       ${gaps.length ? `<p class="sm-note sm-gapnote" data-gaps="${gaps.length}">Some hours are missing from the forecast; they count as unavailable and break a run.</p>` : ""}
       <p class="sm-swipe" aria-hidden="true">Swipe for more hours →</p>
       <div class="sm-scroll" tabindex="0" role="region" aria-label="Next 72 hours, hour by hour"><table class="sm-tl">
       <thead><tr><th scope="col" class="sm-rh"></th>${days.map((d) => `<th scope="colgroup" colspan="${d.n}" class="sm-day">${esc(d.d)}</th>`).join("")}</tr>
       <tr><th scope="row" class="sm-rh">Hour</th>${span.map((c) => `<th scope="col" class="${inWin(c) ? "sm-in" : ""}">${esc(hourTxt(c.t))}</th>`).join("")}</tr></thead>
       <tbody>${rows.map(([label, f]) => `<tr><th scope="row" class="sm-rh">${label}</th>${span.map(f).join("")}</tr>`).join("")}</tbody></table></div>
-      <p class="sm-legend">${Object.keys(STATUS).map((s) => `<span><span class="sm-cell sm-${s}">${SHORT[s]}</span> ${STATUS[s]}</span>`).join("")}</p>`;
+      <p class="sm-legend">${Object.keys(STATUS).map((s) => `<span><span class="sm-cell sm-${s}">${SHORT[s]}</span> ${STATUS[s]}</span>`).join("")}</p></details>`;
   }
   function renderProfile() {
     const P = profile, f = (k, label, unit, step = 1, type = "number") => `<label class="sm-field"><span>${label}</span><input class="input" type="${type}"${type === "number" ? ` step="${step}"` : ""} data-k="${k}" value="${P[k]}"> <span class="sm-unit">${unit}</span></label>`;
@@ -306,7 +316,7 @@
     const m = data.meta || {}, run = (k, label) => (m[k] && m[k].lastRunInit ? `${label} run ${fmt(Date.parse(m[k].lastRunInit), { hour: "numeric", timeZoneName: "short" })} (${ago(m[k].lastRunInit)})` : `${label} run time unknown`);
     const runs = () => { const xs = Object.entries(m).filter(([, v]) => v && v.lastRunInit).sort((a, b) => Date.parse(a[1].lastRunInit) - Date.parse(b[1].lastRunInit));
       return xs.length ? `oldest run ${fmt(Date.parse(xs[0][1].lastRunInit), { hour: "numeric", timeZoneName: "short" })} (${ago(xs[0][1].lastRunInit)})` : "run times unknown"; };
-    $("smSource").textContent = !data.live ? `Frozen sample: ${data.caseTitle}. Not a forecast.` : isRegion ? `Open-Meteo GFS, not your Blend · ${run("hrrr", "HRRR")} · ${run("gfs", "GFS")}` : `Snowmaking wet-bulb blend · your Blend recipe (${data.recipe ? data.recipe.label : "recipe"}) · ${runs()}`;
+    $("smSource").textContent = (!data.live ? `Frozen sample: ${data.caseTitle}. Not a forecast.` : isRegion ? `Open-Meteo GFS, not your Blend · ${run("hrrr", "HRRR")} · ${run("gfs", "GFS")}` : `Snowmaking wet-bulb blend · your Blend recipe (${data.recipe ? data.recipe.label : "recipe"}) · ${runs()}`) + ` · times ${zone(data.now || Date.now())}`;
     $("smDetails").innerHTML = `<details><summary>Details</summary>
       <p><b>Data.</b> ${isRegion ? (data.live ? `Open-Meteo NOAA GFS seamless, one request for ${data.cells} cells on a 1° grid (37–46° N, 80–88° W) plus the two demo points; each cell is scored at its centre for tonight, 6 PM – 9 AM. Retrieved ${esc(fmt(Date.parse(data.retrievedAt), { hour: "numeric", minute: "2-digit", timeZoneName: "short" }))}.` : "Synthetic regional sample for review.")
         : data.live ? `The shared Model Blend path: your Blend recipe (${esc(data.recipe ? data.recipe.label : "")}) with its near and far weights, read-only, the same requests as the Blend page, at ${esc(site.lat.toFixed(3))}, ${esc(site.lon.toFixed(3))}. Each model's wet bulb comes from its own temperature and dew point, then the weights are applied${data.trace && data.trace.mixChanges && data.trace.mixChanges.length ? `; the model mix changes ${data.trace.mixChanges.length}×` : ""}. Ensembles are not in the wet bulb.${retained()} Blend has no rain field, so precipitation without snowfall shows as "type unresolved" and never as dry. Retrieved ${esc(fmt(Date.parse(data.retrievedAt), { hour: "numeric", minute: "2-digit", timeZoneName: "short" }))}.` : "Synthetic frozen case for review."}</p>
@@ -323,7 +333,7 @@
   /* ---------- start ---------- */
   async function start() {
     $("smSite").textContent = `${site.name}, ${site.state}`;
-    if (isRegion) { ["smHead", "smSurface", "smZones", "smHandoff", "smNights", "smTimeline"].forEach((id) => { $(id).hidden = true; }); $("smRegion").hidden = false;
+    if (isRegion) { ["smHead", "smSurface", "smZones", "smHandoff", "smNights", "smTimeline"].forEach((id) => { $(id).hidden = true; }); document.querySelector(".sm-decide").hidden = true; $("smRegion").hidden = false;
       document.querySelector(".sm-site .sm-sub").textContent = "tonight's best run per grid cell"; }
     $("smSites").innerHTML = [...SITES, REGION].map((x) => `<a class="sm-tab" href="?site=${x.id}${caseId ? "&case=" + encodeURIComponent(caseId) : ""}"${x.id === site.id ? ' aria-current="page"' : ""} data-site="${x.id}">${esc(x.short)}</a>`).join("");
     $("smSites").querySelectorAll("a").forEach((a) => a.addEventListener("click", () => { try { localStorage.setItem(SITE_KEY, a.dataset.site); } catch (e) { /* none */ } }));
@@ -331,7 +341,9 @@
     catch (e) {
       if (isRegion) { $("smRegion").innerHTML = `<h2 class="sm-h">Tonight across the region</h2><p class="sm-when">Forecast unavailable</p><p class="sm-limit">${esc(String(e.message || e).replace(/\.+$/, ""))}. Try again later.</p>`;
         document.body.dataset.ready = "error"; return; }
-      $("smHead").innerHTML = `<p class="sm-kicker">Next potential run ${pill("unavailable")}</p><p class="sm-when">Forecast unavailable</p><p class="sm-limit">${esc(String(e.message || e).replace(/\.+$/, ""))}. Try again later.</p>`;
+      $("smHead").innerHTML = `<p class="sm-kicker">Next usable window ${pill("unavailable")}</p><p class="sm-when sm-state">Forecast unavailable</p><p class="sm-limit" data-state="error">${esc(String(e.message || e).replace(/\.+$/, ""))}. Try again later.</p>`;
+      ["smSurface", "smZones", "smModels", "smNights", "smTimeline", "smHandoff", "smDetails"].forEach((id) => { $(id).hidden = true; });
+      $("smSource").textContent = "No forecast loaded."; renderProfile();
       document.body.dataset.ready = "error";
     }
   }
