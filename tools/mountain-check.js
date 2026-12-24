@@ -9,7 +9,7 @@ const fs = require('node:fs'), path = require('node:path'), http = require('node
 const root = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(require('node:os').tmpdir(), 'mountain-check')); fs.mkdirSync(out, { recursive: true });
 const serve = () => http.createServer((req, res) => { const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\//, ''); const file = path.resolve(root, rel || 'index.html');
   if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) { res.writeHead(404).end(); return; }
-  const type = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' }[path.extname(file)] || 'application/octet-stream';
+  const type = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json' }[path.extname(file)] || 'application/octet-stream';
   res.writeHead(200, { 'Content-Type': type }); fs.createReadStream(file).pipe(res); });
 let failed = 0; const check = (ok, name) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, DESK = { viewport: { width: 1366, height: 900 } };
@@ -46,7 +46,7 @@ const EXPECT = {
       inc: document.querySelectorAll('[data-incomplete]').length, anemo: (document.querySelector('[data-anemo]') || {}).dataset ? document.querySelector('[data-anemo]').dataset.anemo : null }));
     check(r.range === e.range, `${tag} lead: new snow by the cutoff ${r.range} in (expected ${e.range})`);
     check(e.cut.test(r.cut) && e.period.test(r.period), `${tag} cutoff in Mountain Time (${r.cut}; ${r.period.trim()})`);
-    check(/Times in Mountain Time \(M[SD]T\)$/.test(r.src) && /Not a forecast/.test(r.src), `${tag} source line says sample and Mountain Time (${r.src})`);
+    check(/Times in Mountain Time \(M[SD]T\)$/.test(r.src) && /Synthetic, not a forecast/.test(r.src), `${tag} source line says sample and Mountain Time (${r.src})`);
     check(r.bands.join() === 'summit,mid,base' && /^Lower and Mid share one model grid point/.test(r.shared), `${tag} bands high to low; shared grid point named`);
     check(r.copy === COPY, `${tag} patrol copy is ChatGPT's suggested text, verbatim`);
     check(/regional backcountry forecast$/.test(r.bull) && r.bullHref === 'https://avalanche.state.co.us/' && /issued .* expires /.test(r.bullTimes), `${tag} CAIC link labelled "regional backcountry forecast", with issue and expiry`);
@@ -89,8 +89,32 @@ const EXPECT = {
     await ctx.route('**/*', (r) => (r.request().url().startsWith('http://127.0.0.1') ? r.continue() : r.abort()));
     await page.goto(`${base}?site=snow-trails&case=sustained`); await page.waitForFunction(() => document.body.dataset.ready);
     const m = await page.evaluate(() => ({ hidden: document.getElementById('mtPage').hidden, href: document.querySelector('#smMode [data-mode="operations"]').getAttribute('href'), cur: document.querySelector('#smMode [aria-current]').dataset.mode, head: !!document.querySelector('[data-net-hours]') }));
+    /* real archived runs through ws2's data layer (tests/fixtures/mountain) */
+    for (const dev of ['desktop', 'phone']) for (const id of ['', 'storm-2026-12-03', 'quiet-2026-12-24']) {
+      const tag = `${dev} archived ${id || '(default)'}:`, o = await open(dev, id ? `&case=${id}` : '');
+      const a = await o.page.evaluate(() => ({ src: document.getElementById('smSource').textContent, range: document.querySelector('[data-snow-range]').textContent,
+        shared: (document.querySelector('[data-shared]') || {}).textContent || '', anemo: (document.querySelector('[data-anemo][data-public]') || {}).textContent || '',
+        bull: document.querySelector('[data-bulletin]').textContent, checks: document.getElementById('mtChecks').textContent, level: document.querySelector('[data-level]').textContent,
+        ratio: [...document.querySelectorAll('[data-ratio]')].map((x) => x.textContent).join('|'), pinc: [...document.querySelectorAll('[data-p-inc]')].map((x) => x.textContent),
+        details: document.getElementById('mtDetails').textContent, cur: (document.querySelector('#smSites [aria-current]') || {}).dataset, scroll: document.documentElement.scrollWidth - innerWidth,
+        lead: document.getElementById('mtHead').textContent + document.getElementById('mtChecks').textContent + document.getElementById('mtLifts').textContent }));
+      const storm = id !== 'quiet-2026-12-24';
+      check(/Real archived data, replayed as of .*; not a live forecast\. · Times in Mountain Time \(MST\)$/.test(a.src) && a.cur && a.cur.case === (id || 'storm-2026-12-03'), `${tag} source line says real archived data, replayed (${a.src})`);
+      check(a.range === (storm ? '5–9' : '0'), `${tag} lead from the real run: ${a.range} in by the 5 AM cutoff`);
+      check(/^Mid and Summit \(ridge\) share one model grid point/.test(a.shared), `${tag} the shared HRRR cell (Mid and Summit) is named`);
+      check(/\(a public station, not a lift anemometer\)/.test(a.anemo), `${tag} the ridge AWOS is labelled a public station, not a lift anemometer`);
+      check(/regional backcountry forecast · issue and expiry times not available$/.test(a.bull), `${tag} bulletin times shown as not available, not sample times`);
+      { const alt = await o.page.evaluate(() => [...document.querySelectorAll('[data-alt]')].map((x) => x.textContent).join('|'));
+        check(/^(Next window (Thu|Fri): beyond this forecast\|?){3}$/.test(alt) && (!storm || /Snow report Base, Mid and Summit \(ridge\): no stake/.test(a.checks)), `${tag} next night past the run says "beyond this forecast"; three bands listed with commas (${alt.split('|')[0]})`); }
+      check(storm ? /^16:1 implied by HRRR snow\|16:1 implied by HRRR snow\|11:1 implied by HRRR snow$/.test(a.ratio) : a.ratio === '', `${tag} snow-to-liquid only from HRRR's own snow (${a.ratio || 'none'})`);
+      check(a.pinc.length === 6 && a.pinc.every((x) => /^forecast ends (Thu|Fri) 5 PM$/.test(x)), `${tag} 48 and 72 h say where the run ends, not "missing" (${a.pinc[0]})`);
+      check(/Station vs forecast/.test(a.details) === storm && /Sources\. HRRR .* ok/.test(a.details) && /Public points with published elevations/.test(a.details), `${tag} Details: sources, verified points${storm ? ', station vs forecast' : ''}`);
+      if (!storm) check(/Lift B: public ridge station Berthoud Pass AWOS \(Colorado Mines Peak\) reading is stale/.test(a.checks) && /no report since Wed 2:15 AM MST/.test(a.anemo) && /^Snow level \(NWS\): snow to all elevations · Freezing level: 9,200 ft, at times below the slopes$/.test(a.level.trim()), `${tag} silent AWOS shown with its last report; snow level below the slopes said in words (${a.level.trim()})`);
+      check(!/\b(safe|unsafe|danger|operating|cleared|closed?|closure|reopen|route|mitigat)/i.test(a.lead), `${tag} no safety, rating, closure or lift-state wording`);
+      check(a.scroll <= 0 && !o.errs.length && !o.outside.length, `${tag} no sideways scroll, page errors or outside requests`);
+      await o.ctx.close(); }
     await page.goto(`${base}?mode=operations&case=nope`); await page.waitForFunction(() => document.body.dataset.ready);
-    check(/^Unknown sample name\. Showing: Storm sample\./.test(await page.textContent('#smSource')), 'operations: an unknown sample name says so and shows the storm sample');
+    check(/^Unknown case name\. Showing: Archived storm: Dec 2-3, 2026/.test(await page.textContent('#smSource')), 'operations: an unknown case name says so and shows the archived storm');
     check(m.hidden && m.href === '?mode=operations' && m.cur === 'snowmaking' && m.head, 'snowmaking: the Snowmaking view is unchanged and links to "New snow & operations"');
     await ctx.close();
   }

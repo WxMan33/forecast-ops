@@ -66,7 +66,7 @@ test("patrol: 12/24/48/72 h rows per band, ridge gust and shift, NWS snow level 
   const d = K.load("storm"), p = M.patrol(d.area, d.now, null, d.stations);
   A.deepEqual(p.periods.map((x) => x.h), [12, 24, 48, 72]); A.equal(p.periods[0].rows.find((r) => r.id === "summit").snow.sum, 13.3);
   A.equal(p.ridge.maxGust.v, 58); A.deepEqual(p.ridge.shifts.map((s) => s.from + ">" + s.to), ["SW>NW"]);
-  A.deepEqual(p.snowLevel, { min: 8500, max: 10300 }); A.equal(p.freezingLevel, null);
+  A.deepEqual(p.snowLevel, { min: 8500, max: 10300, belowGround: false }); A.equal(p.freezingLevel, null);
   A.equal(p.ros.find((r) => r.id === "base").state, "unknownCover"); A.equal(p.ros.find((r) => r.id === "summit").state, "none");
   const cov = { ...d.area, bands: d.area.bands.map((b) => ({ ...b, hours: b.hours.map((h) => ({ ...h, snowDepthIn: 30 })) })) };
   A.equal(M.patrol(cov, d.now, null, []).ros.find((r) => r.id === "base").state, "potential"); });
@@ -87,4 +87,26 @@ test("wording: nothing the core says declares safety, a rating, a closure, or a 
     lf = M.lifts(d.area, d.now, { lifts: M.DEMO_OPS.lifts.map((l) => ({ ...l, checkGustMph: 30 })) }, d.stations);
     return JSON.stringify([M.differences(d.area, d.now, rep, pat), M.crewChecks(gr, lf, rep, {}), gr, lf]); }).join(" ");
   A.ok(!/\b(safe|unsafe|danger|hazard rating|operating|cleared|closed?|closure|reopen|open the lift|route|mitigat)/i.test(all)); });
+test("ws2's data layer: real archived runs through the adapter (precip type, levels below ground, silent AWOS, run end)", () => {
+  const C = require("../assets/ops-core.js"), D = require("../assets/mountain-ops-data.js");
+  const get = (f) => { const j = require(`./fixtures/mountain/${f}.json`), v = D.toBands(D.build(j, { C }), j);
+    return v; };
+  A.ok(get("storm-2026-12-03").area.bands.every((b) => b.prov.snowIn.native === true), "ws2 marks HRRR ASNOW as model-native");
+  const s = get("storm-2026-12-03"), rs = M.report(s.area, s.now);
+  A.deepEqual(rs.bands.map((b) => b.byCutoff.sum), [4.6, 9.4, 9.4]); A.ok(rs.bands.every((b) => b.byCutoff.complete));
+  A.deepEqual(rs.shared, [["mid", "summit"]], "real HRRR puts Mid and Summit in one cell");
+  A.equal(rs.bands[2].ratio.value, 16, "ratio from HRRR ASNOW");
+  const p48 = M.patrol(s.area, s.now, null, s.stations).periods[2].rows[0].snow;
+  A.ok(!p48.complete && p48.beyond === p48.missing && p48.end === s.area.bands[0].hours.at(-1).t + H, "48 h past a 30 h run: the hours are beyond the run, not gaps");
+  const q = get("quiet-2026-12-24"), pq = M.patrol(q.area, q.now, null, q.stations);
+  A.deepEqual(pq.snowLevel, { min: null, max: null, belowGround: true }, "NWS snow level at or below the ground everywhere");
+  A.ok(!M.differences(q.area, q.now, M.report(q.area, q.now), pq).some((d) => d.key === "level"), "no '0-0 ft' snow level difference");
+  const awos = q.stations.find((x) => x.kind === "anemometer"); A.equal(awos.obs.length, 0);
+  A.equal(M.stationTrend({ ...awos, lastReportT: Date.parse("2026-12-23T09:15Z") }, "gustMph", q.now, 2).state, "stale", "a silent station with a known last report is stale");
+  const wet = { t: 0, precipIn: 0.05, tempF: 30, ptype: "rain" }, dry = { t: 0, precipIn: 0.05, tempF: 36, ptype: "snow" };
+  const bands = (h) => ({ bands: [{ id: "base", name: "Base", elevFt: 9000, hours: [h] }, { id: "summit", name: "Summit", elevFt: 12000, hours: [h] }] });
+  A.equal(M.lifts(bands({ ...wet, t: q.now, gustMph: 10, ptype: "freezing" }), q.now)[0].icing.state, "flag", "HRRR freezing-rain type flags icing");
+  A.equal(M.lifts(bands({ ...dry, t: q.now, gustMph: 10 }), q.now)[0].icing.state, "none");
+  const g = (h) => M.groom({ bands: [{ id: "base", name: "Base", hours: Array.from({ length: 30 }, (_, k) => ({ ...h, t: q.now + k * H, windMph: 5, gustMph: 10, snowIn: 0 })) }] }, q.now)[0];
+  A.ok(g(wet).checks.some((c) => c.key === "rain"), "model rain type at 30 °F is rain"); A.ok(!g(dry).checks.some((c) => c.key === "rain"), "model snow type at 36 °F is not rain"); });
 console.log(`ok - ${n} mountain checks`);

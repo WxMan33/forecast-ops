@@ -63,9 +63,12 @@
   /* hours in [a, b): the sum of a field, how many hours had it, and how many hours the interval should have */
   function sumOver(hours, a, b, key) {
     const want = Math.round((b - a) / H), inn = hours.filter((h) => h.t >= a && h.t < b), have = inn.filter((h) => fin(h[key]));
-    return { sum: r1(have.reduce((s, h) => s + h[key], 0)), n: have.length, expected: want, missing: want - have.length, complete: have.length === want, from: a, to: b };
+    const lastT = (hours || []).reduce((m, h) => (fin(h.t) && h.t > m ? h.t : m), -Infinity), beyond = Math.max(0, Math.min(want, Math.ceil((b - Math.max(a, lastT + H)) / H)));
+    return { sum: r1(have.reduce((s, h) => s + h[key], 0)), n: have.length, expected: want, missing: want - have.length, beyond, end: beyond ? lastT + H : null, complete: have.length === want, from: a, to: b };
   }
-  const isWetPrecip = (h) => fin(h.precipIn) && h.precipIn > 0.004 && (fin(h.wbF) ? h.wbF > 32 : fin(h.tempF) && h.tempF > 33);
+  /* wet precipitation: the model's own precipitation type when it has one (ws2's HRRR ptype), else the air temperature */
+  const WET_PTYPES = new Set(["rain", "mix", "freezing", "sleet"]);
+  const isWetPrecip = (h) => fin(h.precipIn) && h.precipIn > 0.004 && (typeof h.ptype === "string" ? WET_PTYPES.has(h.ptype) : fin(h.wbF) ? h.wbF > 32 : fin(h.tempF) && h.tempF > 33);
   const FREEZING_CODES = new Set([56, 57, 66, 67]);
 
   /* the next storm (snow hours, gaps of up to 6 h bridged) starting within the next 72 h or under way now */
@@ -119,7 +122,8 @@
   /* a station's depth or SWE change over 24 h: a trend, never an exact new-snow or storm SWE total */
   function stationTrend(st, field, now, staleH = 6) {
     const xs = ((st && st.obs) || []).filter((o) => o.field === field && fin(o.value) && o.t <= now).sort((a, b) => a.t - b.t);
-    if (!xs.length) return { state: "missing" };
+    /* no reading in this window, but the source says when it last reported (ws2's lastReportT): stale, with that time */
+    if (!xs.length) return fin(st && st.lastReportT) && st.lastReportT <= now ? { state: "stale", last: null, t: st.lastReportT, agoH: Math.round((now - st.lastReportT) / H) } : { state: "missing" };
     /* the 24 h change needs a reading 23-25 h before the latest one; otherwise there is no 24 h change */
     const last = xs[xs.length - 1], ago = (now - last.t) / H;
     const base = xs.filter((o) => Math.abs(last.t - o.t - 24 * H) <= H).sort((a, b) => Math.abs(last.t - a.t - 24 * H) - Math.abs(last.t - b.t - 24 * H))[0];
@@ -159,7 +163,7 @@
     if (hs.some(isWetPrecip)) checks.push({ key: "rain", text: "Rain or mixed precipitation forecast: check the surface" });
     const vis = hs.filter((h) => fin(h.visMi)); if (vis.some((h) => h.visMi < 0.5)) checks.push({ key: "vis", text: "Low visibility forecast (under ½ mi)" });
     return { id: band.id, name: band.name, window: w, hours: want, clean: best ? { start: best.start, end: best.end, hours: Math.round((best.end - best.start) / H) } : null,
-      full: !!best && best.start === w.start && best.end === w.end, reasons, settleEnd, readyBeforeOpen: settleEnd != null ? settleEnd <= w.open : null, checks };
+      full: !!best && best.start === w.start && best.end === w.end, covered: hs.length, reasons, settleEnd, readyBeforeOpen: settleEnd != null ? settleEnd <= w.open : null, checks };
   }
   function groom(area, now, opsIn) {
     const ops = cleanOps(opsIn), tz = area.tz;
@@ -181,15 +185,16 @@
       const g = hs.filter((h) => fin(h.gustMph)), maxG = g.reduce((a, h) => (!a || h.gustMph > a.gustMph ? h : a), null);
       const w = hs.filter((h) => fin(h.windMph)), maxW = w.reduce((a, h) => (!a || h.windMph > a.windMph ? h : a), null);
       const over = l.checkGustMph != null ? g.find((h) => h.gustMph >= l.checkGustMph) : null;
-      const codes = hs.filter((h) => fin(h.code));
-      const icing = !codes.length ? { state: "unavailable", text: "Icing: no weather code from this source" }
+      const codes = hs.filter((h) => fin(h.code)), pts = hs.filter((h) => typeof h.ptype === "string");
+      const icing = pts.length ? (pts.some((h) => h.ptype === "freezing") ? { state: "flag", text: "Freezing rain in the forecast", t: pts.find((h) => h.ptype === "freezing").t } : { state: "none", text: "No freezing rain forecast" })
+        : !codes.length ? { state: "unavailable", text: "Icing: no weather code from this source" }
         : codes.some((h) => FREEZING_CODES.has(h.code)) ? { state: "flag", text: "Freezing precipitation in the forecast", t: codes.find((h) => FREEZING_CODES.has(h.code)).t } : { state: "none", text: "No freezing precipitation forecast" };
       const vis = hs.some((h) => fin(h.visMi)) ? { state: "ok", min: Math.min(...hs.filter((h) => fin(h.visMi)).map((h) => h.visMi)) } : { state: "unavailable" };
       const an = (stations || []).find((s) => s.kind === "anemometer" && s.band === (top && top.id));
       const anemo = an ? stationTrend(an, "gustMph", now, 2) : { state: "none" };
       return { id: l.id, name: l.name, from: l.from, to: l.to, exposure: l.exposure, band: top ? top.id : null, bandName: top ? top.name : null, elevFt: top ? top.elevFt : null,
         missing: horizonH - g.length, maxGust: maxG ? { v: Math.round(maxG.gustMph), t: maxG.t, dir: compass(maxG.dirDeg) } : null, maxWind: maxW ? { v: Math.round(maxW.windMph), t: maxW.t } : null,
-        checkLevel: l.checkGustMph, check: over ? { t: over.t, v: Math.round(over.gustMph) } : null, icing, vis, anemometer: an ? { name: an.name, ...anemo } : null };
+        checkLevel: l.checkGustMph, check: over ? { t: over.t, v: Math.round(over.gustMph) } : null, icing, vis, anemometer: an ? { name: an.name, public: !!an.public, note: an.note || null, ...anemo } : null };
     });
   }
 
@@ -208,10 +213,11 @@
       return { id: b.id, snow: s, liquid: l, rate: r1(rate) }; }) }));
     const ridge = top ? (top.hours || []).filter((h) => h.t >= now && h.t < now + 72 * H) : [];
     const g = ridge.filter((h) => fin(h.gustMph)), maxG = g.reduce((a, h) => (!a || h.gustMph > a.gustMph ? h : a), null);
-    const lv = bands.flatMap((b) => (b.hours || []).filter((h) => h.t >= now && h.t < now + 72 * H && fin(h.snowLevelFt)));
-    const snowLevel = lv.length ? { min: Math.min(...lv.map((h) => h.snowLevelFt)), max: Math.max(...lv.map((h) => h.snowLevelFt)) } : null;
-    const fz = bands.flatMap((b) => (b.hours || []).filter((h) => h.t >= now && h.t < now + 72 * H && fin(h.freezingLevelFt)));
-    const freezingLevel = fz.length ? { min: Math.min(...fz.map((h) => h.freezingLevelFt)), max: Math.max(...fz.map((h) => h.freezingLevelFt)) } : null;
+    /* levels: heights at or below a band's model ground (ws2 flags them) mean snow, or below-freezing air, all the way down */
+    const level = (key, below) => { const hs = bands.flatMap((b) => (b.hours || []).filter((h) => h.t >= now && h.t < now + 72 * H));
+      const up = hs.filter((h) => fin(h[key]) && !h[below]), down = hs.filter((h) => h[below]).length;
+      return up.length ? { min: Math.min(...up.map((h) => h[key])), max: Math.max(...up.map((h) => h[key])), belowGround: down > 0 } : down ? { min: null, max: null, belowGround: true } : null; };
+    const snowLevel = level("snowLevelFt", "snowLevelBelowGround"), freezingLevel = level("freezingLevelFt", "freezingBelowGround");
     const warming = bands.map((b) => { const hs = (b.hours || []).filter((h) => h.t >= now && h.t < now + 72 * H && fin(h.tempF));
       const mx = hs.reduce((a, h) => (!a || h.tempF > a.tempF ? h : a), null); return { id: b.id, name: b.name, maxF: mx ? Math.round(mx.tempF) : null, t: mx ? mx.t : null, above: hs.filter((h) => h.tempF > 32).length }; });
     /* rain-on-snow potential: wet precipitation at a band whose snow cover is known; without snow-cover data, say so */
@@ -233,7 +239,7 @@
     const wet = pat.ros.filter((r) => r.wetHours > 0); if (wet.length && wet.length < bands.length) out.push({ key: "phase", text: `Rain or mixed at ${wet.map((r) => r.name).join(" and ")}, snow above` });
     const gusts = bands.map((b) => { const g = (b.hours || []).filter((h) => h.t >= now && h.t < now + 24 * H && fin(h.gustMph)).map((h) => h.gustMph); return { name: b.name, v: g.length ? Math.round(Math.max(...g)) : null }; }).filter((x) => x.v != null);
     if (gusts.length > 1) { const hi = gusts.reduce((a, b) => (b.v > a.v ? b : a)), lo = gusts.reduce((a, b) => (b.v < a.v ? b : a)); if (hi.v - lo.v >= 15) out.push({ key: "wind", text: `Gusts ${hi.v} mph at ${hi.name} vs ${lo.v} mph at ${lo.name} (next 24 h)` }); }
-    if (pat.snowLevel) out.push({ key: "level", text: `NWS snow level ${Math.round(pat.snowLevel.min / 100) * 100}–${Math.round(pat.snowLevel.max / 100) * 100} ft` });
+    if (pat.snowLevel && pat.snowLevel.min != null) out.push({ key: "level", text: `NWS snow level ${Math.round(pat.snowLevel.min / 100) * 100}–${Math.round(pat.snowLevel.max / 100) * 100} ft` });
     return out;
   }
   function crewChecks(gr, lf, rep, obs) {
@@ -242,13 +248,13 @@
       g.checks.forEach((c) => out.push({ key: c.key + "-" + g.id, area: "Grooming", text: `${g.name}: ${c.text}` })); });
     lf.forEach((l) => { if (l.check) out.push({ key: "lift-" + l.id, area: "Lifts", text: `${l.name}: scheduled check, gusts forecast to reach ${l.check.v} mph (your check level ${l.checkLevel} mph)`, t: l.check.t });
       if (l.icing.state === "flag") out.push({ key: "ice-" + l.id, area: "Lifts", text: `${l.name}: freezing precipitation in the forecast`, t: l.icing.t });
-      if (l.anemometer && l.anemometer.state !== "ok") out.push({ key: "anemo-" + l.id, area: "Lifts", text: `${l.name}: ${l.anemometer.name} ${l.anemometer.state === "stale" ? "reading is stale" : "has no reading"}` }); });
+      if (l.anemometer && l.anemometer.state !== "ok") out.push({ key: "anemo-" + l.id, area: "Lifts", text: `${l.name}: ${l.anemometer.public ? "public ridge station " : ""}${l.anemometer.name} ${l.anemometer.state === "stale" ? "reading is stale" : "has no reading"}` }); });
     rep.bands.forEach((b) => { if (!b.byCutoff.complete) out.push({ key: "data-" + b.id, area: "Snow report", text: `${b.name}: ${b.byCutoff.missing} forecast hour${b.byCutoff.missing === 1 ? "" : "s"} missing before the cutoff` });
       if (!obs[b.id] && b.byCutoff.sum >= 1) out.push({ key: "stake-" + b.id, area: "Snow report", text: `${b.name}: no stake or crew reading entered yet` }); });
     /* the same check at several bands (e.g. bands that share one grid point) reads once: "Lower and Mid: ..." */
     const merged = [];
     for (const c of out) { const m = /^([^:]+): (.*)$/.exec(c.text), body = m ? m[2] : c.text, prev = m && merged.find((x) => x.area === c.area && x.body === body && x.t === c.t);
-      if (prev) { prev.names.push(m[1]); prev.text = `${prev.names.join(" and ")}: ${body}`; prev.key += "+" + c.key; } else merged.push({ ...c, body, names: m ? [m[1]] : [] }); }
+      if (prev) { prev.names.push(m[1]); prev.text = `${prev.names.length > 2 ? prev.names.slice(0, -1).join(", ") + " and " + prev.names.at(-1) : prev.names.join(" and ")}: ${body}`; prev.key += "+" + c.key; } else merged.push({ ...c, body, names: m ? [m[1]] : [] }); }
     return merged.map(({ body, names, ...c }) => c);
   }
 
