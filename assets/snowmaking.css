@@ -196,8 +196,9 @@
 .sm-surface .sm-sep { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
 /* Mountain Operations (assets/mountain.js) */
-.mt-bands { list-style: none; margin: 10px 0 4px; padding: 0; display: grid; gap: 6px; }
-.mt-bands li { display: grid; grid-template-columns: minmax(7.5em, auto) 1fr auto; gap: 10px; align-items: center; font-size: 14px; }
+/* one grid for all bands (rows via display: contents) so every bar starts at the same x, whatever the label length */
+.mt-bands { list-style: none; margin: 10px 0 4px; padding: 0; display: grid; grid-template-columns: fit-content(45%) 1fr auto; column-gap: 10px; row-gap: 6px; align-items: center; font-size: 14px; }
+.mt-bands li { display: contents; }
 .mt-bands li > b { font-variant-numeric: tabular-nums; min-width: 4.2em; text-align: right; }
 .mt-bar { height: 10px; border-radius: 5px; background: color-mix(in srgb, var(--muted) 18%, transparent); overflow: hidden; }
 .mt-bar i { display: block; height: 100%; background: var(--accent, #6aa9ff); border-radius: 5px; }
@@ -214,4 +215,3 @@
 .mt-card { border: 1px solid var(--border, rgba(148,163,184,.25)); border-radius: 10px; padding: 10px 12px; }
 .mt-card > b { font-size: 15px; } .mt-card p { margin: 4px 0; font-size: 14px; } .mt-card .sm-kn { display: block; font-size: 12px; color: var(--muted); }
 .mt-card[data-full="false"], .mt-card[data-check="flag"] { border-color: var(--monitor-ink); }
-@media (max-width: 480px) { .mt-bands li { grid-template-columns: 6.5em 1fr auto; } }

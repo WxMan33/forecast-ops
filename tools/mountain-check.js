@@ -114,6 +114,8 @@ const EXPECT = {
       check(/Station vs forecast/.test(a.details) === storm && /Sources\. HRRR .* ok/.test(a.details) && /Public points with published elevations/.test(a.details), `${tag} Details: sources, verified points${storm ? ', station vs forecast' : ''}`);
       if (!storm) check(/Lift B: public ridge station Berthoud Pass AWOS \(Colorado Mines Peak\) reading is stale/.test(a.checks) && /no report since Wed 2:15 AM MST/.test(a.anemo) && /^Snow level \(NWS\): snow to all elevations · Freezing level: 9,200 ft, at times below the slopes$/.test(a.level.trim()), `${tag} silent AWOS shown with its last report; snow level below the slopes said in words (${a.level.trim()})`);
       check(!/\b(safe|unsafe|danger|operating|cleared|closed?|closure|reopen|route|mitigat)/i.test(a.lead), `${tag} no safety, rating, closure or lift-state wording`);
+      { const ui = await o.page.evaluate(() => ({ site: document.querySelector('.sm-site').innerText.replace(/\s+/g, ' ').trim(), x: [...document.querySelectorAll('.mt-bands .mt-bar')].map((b) => Math.round(b.getBoundingClientRect().left)) }));
+        check((ui.site.match(/affiliat/gi) || []).length === 1 && ui.x.length === 3 && new Set(ui.x).size === 1, `${tag} the affiliation note reads once; all three bars start at the same x (${ui.site}; ${ui.x.join(',')})`); }
       check(a.scroll <= 0 && !o.errs.length && !o.outside.length, `${tag} no sideways scroll, page errors or outside requests`);
       await o.ctx.close(); }
     { const o = await open('desktop', '&case=quiet-2026-12-24', (p) => p.route('**/assets/mountain-data/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>x</title>' })));

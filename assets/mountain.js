@@ -208,7 +208,9 @@
     $("smSites").setAttribute("aria-label", "Case");
     const modes = $("smMode"); modes.hidden = false;
     modes.querySelectorAll("a").forEach((a) => { const op = a.dataset.mode === "operations"; a.href = op ? "?mode=operations" : "?"; if (op) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
-    const go = () => { $("smSite").textContent = /Colorado/.test(data.area.name) ? data.area.name : `${data.area.name}, ${data.area.state}`; render(); };
+    const go = () => { $("smSite").textContent = /Colorado/.test(data.area.name) ? data.area.name : `${data.area.name}, ${data.area.state}`;
+      /* the area name may already say it has no resort affiliation: then drop the page's generic note so it reads once */
+      const note = document.querySelector(".sm-site .sm-sub"); if (note) note.hidden = /affiliat/i.test(data.area.name); render(); };
     if (!archived) { data = K.load(caseId); go(); return; }
     loadArchived(caseId).then((v) => { data = v; go(); }).catch((e) => {
       $("smSource").textContent = `The archived case couldn't be loaded (${e.message}). Showing the storm sample instead.`;
