@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a resort forecast-point fixture: DEM estimates (AWS Terrain Tiles, Terrarium), NWS points (one per location, cached)
+"""Build a resort forecast-point fixture: DEM estimates where none are supplied (AWS Terrain Tiles, Terrarium), NWS points (one per location, cached)
 and gridpoint elevations (one per distinct cell), HRRR terrain (one GRIB field, cells looked up locally), station ages (IEM).
 Usage: build_resort.py LAYOUT.json HRRR_HGT.grib2 OUT.json"""
 import json, math, sys, io, time, urllib.request
@@ -17,6 +17,7 @@ def dem(lat, lon):
     return round(r * 256 + g + b / 256 - 32768, 1)
 asof = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
 for l in lay["locations"]:
+    if l.get("elevations"): continue   # supplied (e.g. EPQS at OSM nodes): keep, never overwrite with the tile DEM
     l["elevations"] = [{"kind": "dem", "m": dem(l["lat"], l["lon"]), "source": f"AWS Terrain Tiles (Terrarium z{Z}; USGS 3DEP in the US), terrain estimate, not a surveyed terminal height", "asOf": asof}]
 nwsPoints, nwsElevM, cache = {}, {}, {}
 for l in lay["locations"]:
@@ -43,7 +44,7 @@ for s in lay["stations"]:
     t = cur.get((s["network"], s["id"])); s["lastReportT"] = int(datetime.fromisoformat(t.replace("Z", "+00:00")).timestamp() * 1000) if t else None
 json.dump({"layout": lay, "lookups": {"nwsPoints": nwsPoints, "nwsElevM": nwsElevM, "hrrrTerrainM": hrrrTerrainM, "nowMs": int(time.time() * 1000)},
            "check": {"hrrrNearestByGribLatLon": hrrrNearest},
-           "sources": {"dem": "AWS Terrain Tiles (Mapzen/Amazon), USGS 3DEP in the US: terrain estimate", "nws": "api.weather.gov points + gridpoint elevation",
+           "sources": {"geometry": lay.get("geometryNote"), "dem": "as supplied per location (EPQS/3DEP), else AWS Terrain Tiles: terrain estimates", "nws": "api.weather.gov points + gridpoint elevation",
                        "hrrr": "NOAA HRRR HGT surface, 2026-12-24 12Z f00 (noaa-hrrr-bdp-pds)", "stations": "IEM currents (mesonet.agron.iastate.edu)"},
            "builtAt": asof}, open(sys.argv[3], "w"), indent=1)
 print("ok", len(lay["locations"]), "locations,", len(nwsElevM), "NWS cells,", len(set(hrrrNearest.values())), "HRRR cells")

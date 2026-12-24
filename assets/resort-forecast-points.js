@@ -62,7 +62,7 @@
       const kinds = Object.keys(byKind).filter((k) => byKind[k][0].m != null), disc = [];
       for (let a = 0; a < kinds.length; a++) for (let b = a + 1; b < kinds.length; b++) { const d = byKind[kinds[a]][0].m - byKind[kinds[b]][0].m; if (Math.abs(d) > DISCREPANCY_M) disc.push({ kinds: [kinds[a], kinds[b]], diffFt: round(d * M_FT) }); }
       const hm = hc ? (lookups.hrrrTerrainM || {})[hc.key] : null, nm = nk ? (lookups.nwsElevM || {})[nk] : null;
-      return { id: l.id, kind: l.kind, name: l.name, assetId: l.assetId || null, zoneId: l.zoneId || null, lat: l.lat, lon: l.lon, exposed: !!l.exposed, verified: l.verified === true,
+      return { id: l.id, kind: l.kind, name: l.name, geometrySource: l.geometrySource || null, assetId: l.assetId || null, zoneId: l.zoneId || null, lat: l.lat, lon: l.lon, exposed: !!l.exposed, verified: l.verified === true,
         elevations: byKind, target: tgt, discrepancies: disc,
         hrrr: hc ? { key: hc.key, cell: [hc.i, hc.j], distKm: hc.distKm, gridElevFt: round(hm * M_FT), diffFt: hm != null && tgt ? round((hm - tgt.m) * M_FT) : null } : { unavailable: "outside the HRRR grid" },
         nws: nk ? { key: nk, grid: `${np.gridId}/${np.gridX},${np.gridY}`, gridElevFt: round(nm * M_FT), diffFt: nm != null && tgt ? round((nm - tgt.m) * M_FT) : null } : { unavailable: "NWS point not looked up" } };
@@ -83,7 +83,9 @@
     /* lifts: terminals in the given order (bottom first), zones and cells crossed, rise from matching elevation kinds */
     const assets = [];
     locs.filter((l) => l.kind === "terminal" && l.assetId).forEach((l) => { let a = assets.find((x) => x.id === l.assetId); if (!a) assets.push((a = { id: l.assetId, terminals: [] })); a.terminals.push(l.id); });
-    assets.forEach((a) => { const t = a.terminals.map((id) => locs.find((l) => l.id === id));
+    const meta = Object.fromEntries((resort.assets || []).map((a) => [a.id, a]));
+    assets.forEach((a) => { const t = a.terminals.map((id) => locs.find((l) => l.id === id)), m = meta[a.id] || {};
+      Object.assign(a, { name: m.name || null, type: m.type || null, source: m.source || null, verified: m.verified === true });
       a.zones = [...new Set(t.map((x) => x.zoneId).filter(Boolean))]; a.crossesZones = a.zones.length > 1;
       a.hrrrCells = [...new Set(t.map((x) => x.hrrr.key).filter(Boolean))]; a.nwsCells = [...new Set(t.map((x) => x.nws.key).filter(Boolean))];
       a.rise = t.length > 1 ? rise(t[0], t[t.length - 1]) : null; });

@@ -1,9 +1,31 @@
 {
- "id": "breckenridge-ref",
- "name": "Breckenridge (multi-peak reference layout)",
+ "id": "breckenridge-osm",
+ "name": "Breckenridge (public OSM layout)",
  "tz": "America/Denver",
- "geometryNote": "APPROXIMATE representative points placed for structure testing only. Not verified, not OpenStreetMap, not resort data. Replace with OSM aerialway geometry or resort-supplied terminals before any operational use.",
+ "geometryNote": "Lift lines and end nodes from OpenStreetMap (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24. Elevations are USGS 3DEP ground estimates (EPQS) at OSM end nodes, not surveyed terminal heights. Bottom/top chosen by the lower EPQS end. Zone assignments (per terminal where a lift crosses zones) and zone representative points are by Claude, not resort-supplied. Intermediate gondola stations are not in this extract. Not verified by the resort.",
+ "inventory": {
+  "mappedLines": 35,
+  "resortLiftCount": 35,
+  "resortSource": "breckenridge.com mountain info, 'LIFTS 35' (rendered 2026-12-24)",
+  "note": "Mapped line count is an OSM coverage check; names not cross-checked against a resort lift list."
+ },
+ "resortFigures": [
+  {
+   "label": "Highest elevation (Peak 8)",
+   "ft": 12998,
+   "place": "Peak 8 summit, no coordinates given"
+  },
+  {
+   "label": "Base elevation",
+   "ft": 9600,
+   "place": "not tied to a named base"
+  }
+ ],
  "areas": [
+  {
+   "id": "town",
+   "name": "Town"
+  },
   {
    "id": "peak6",
    "name": "Peak 6"
@@ -25,137 +47,1810 @@
    "name": "Peak 10"
   },
   {
-   "id": "town",
-   "name": "Town"
+   "id": "base-areas",
+   "name": "Base-area surface lifts"
+  }
+ ],
+ "assets": [
+  {
+   "id": "osm-23260005",
+   "name": "6-Chair",
+   "type": "chair_lift",
+   "osmWay": 23260005,
+   "osmNodes": 21,
+   "zoneId": "peak8",
+   "source": "OpenStreetMap way 23260005 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
+  },
+  {
+   "id": "osm-128943483",
+   "name": "A-Chair",
+   "type": "chair_lift",
+   "osmWay": 128943483,
+   "osmNodes": 35,
+   "zoneId": "peak9",
+   "source": "OpenStreetMap way 128943483 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
+  },
+  {
+   "id": "osm-23259988",
+   "name": "Beaver Run SuperChair",
+   "type": "chair_lift",
+   "osmWay": 23259988,
+   "osmNodes": 32,
+   "zoneId": "peak9",
+   "source": "OpenStreetMap way 23259988 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
+  },
+  {
+   "id": "osm-23259987",
+   "name": "C-Chair",
+   "type": "chair_lift",
+   "osmWay": 23259987,
+   "osmNodes": 25,
+   "zoneId": "peak9",
+   "source": "OpenStreetMap way 23259987 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
+  },
+  {
+   "id": "osm-23259944",
+   "name": "Colorado SuperChair",
+   "type": "chair_lift",
+   "osmWay": 23259944,
+   "osmNodes": 23,
+   "zoneId": "peak8",
+   "source": "OpenStreetMap way 23259944 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
+  },
+  {
+   "id": "osm-23260016",
+   "name": "E-Chair",
+   "type": "chair_lift",
+   "osmWay": 23260016,
+   "osmNodes": 13,
+   "zoneId": "peak9",
+   "source": "OpenStreetMap way 23260016 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
+  },
+  {
+   "id": "osm-1127989862",
+   "name": "FIVE SuperChair",
+   "type": "chair_lift",
+   "osmWay": 1127989862,
+   "osmNodes": 13,
+   "zoneId": "peak8",
+   "source": "OpenStreetMap way 1127989862 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
+  },
+  {
+   "id": "osm-23259961",
+   "name": "Falcon SuperChair",
+   "type": "chair_lift",
+   "osmWay": 23259961,
+   "osmNodes": 24,
+   "zoneId": "peak10",
+   "source": "OpenStreetMap way 23259961 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
+  },
+  {
+   "id": "osm-842876947",
+   "name": "Freedom Superchair",
+   "type": "chair_lift",
+   "osmWay": 842876947,
+   "osmNodes": 16,
+   "zoneId": "peak7",
+   "source": "OpenStreetMap way 842876947 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
+  },
+  {
+   "id": "osm-23260004",
+   "name": "Imperial SuperChair",
+   "type": "chair_lift",
+   "osmWay": 23260004,
+   "osmNodes": 11,
+   "zoneId": "peak8",
+   "source": "OpenStreetMap way 23260004 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
+  },
+  {
+   "id": "osm-23259945",
+   "name": "Independence SuperChair",
+   "type": "chair_lift",
+   "osmWay": 23259945,
+   "osmNodes": 27,
+   "zoneId": "peak7",
+   "source": "OpenStreetMap way 23259945 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
+  },
+  {
+   "id": "osm-268512446",
+   "name": "Kensho SuperChair",
+   "type": "chair_lift",
+   "osmWay": 268512446,
+   "osmNodes": 23,
+   "zoneId": "peak6",
+   "source": "OpenStreetMap way 268512446 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
+  },
+  {
+   "id": "osm-23259960",
+   "name": "Mercury SuperChair",
+   "type": "chair_lift",
+   "osmWay": 23259960,
+   "osmNodes": 22,
+   "zoneId": "peak9",
+   "source": "OpenStreetMap way 23259960 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
+  },
+  {
+   "id": "osm-23259946",
+   "name": "Peak 8 SuperConnect Lower",
+   "type": "chair_lift",
+   "osmWay": 23259946,
+   "osmNodes": 20,
+   "zoneId": null,
+   "source": "OpenStreetMap way 23259946 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false,
+   "zoneNote": "crosses zones: see terminal zoneId"
+  },
+  {
+   "id": "osm-1547803505",
+   "name": "Peak 8 SuperConnect Upper",
+   "type": "chair_lift",
+   "osmWay": 1547803505,
+   "osmNodes": 15,
+   "zoneId": "peak8",
+   "source": "OpenStreetMap way 1547803505 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
+  },
+  {
+   "id": "osm-23260007",
+   "name": "QuickSilver SuperChair",
+   "type": "chair_lift",
+   "osmWay": 23260007,
+   "osmNodes": 19,
+   "zoneId": "peak9",
+   "source": "OpenStreetMap way 23260007 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
+  },
+  {
+   "id": "osm-31535691",
+   "name": "Rip's Ride",
+   "type": "chair_lift",
+   "osmWay": 31535691,
+   "osmNodes": 9,
+   "zoneId": "peak8",
+   "source": "OpenStreetMap way 31535691 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
+  },
+  {
+   "id": "osm-129449255",
+   "name": "Rocky Mountain SuperChair",
+   "type": "chair_lift",
+   "osmWay": 129449255,
+   "osmNodes": 20,
+   "zoneId": "peak8",
+   "source": "OpenStreetMap way 129449255 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
+  },
+  {
+   "id": "osm-31535680",
+   "name": "Snowflake",
+   "type": "chair_lift",
+   "osmWay": 31535680,
+   "osmNodes": 21,
+   "zoneId": "peak9",
+   "source": "OpenStreetMap way 31535680 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
+  },
+  {
+   "id": "osm-268511248",
+   "name": "Zendo Chair",
+   "type": "chair_lift",
+   "osmWay": 268511248,
+   "osmNodes": 13,
+   "zoneId": "peak6",
+   "source": "OpenStreetMap way 268511248 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
+  },
+  {
+   "id": "osm-31535782",
+   "name": "BreckConnect Gondola",
+   "type": "gondola",
+   "osmWay": 31535782,
+   "osmNodes": 27,
+   "zoneId": null,
+   "source": "OpenStreetMap way 31535782 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false,
+   "zoneNote": "crosses zones: see terminal zoneId"
+  },
+  {
+   "id": "osm-258686272",
+   "name": "Admin Carpet 1",
+   "type": "magic_carpet",
+   "osmWay": 258686272,
+   "osmNodes": 2,
+   "zoneId": "base-areas",
+   "source": "OpenStreetMap way 258686272 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
+  },
+  {
+   "id": "osm-258686273",
+   "name": "Admin Carpet 2",
+   "type": "magic_carpet",
+   "osmWay": 258686273,
+   "osmNodes": 2,
+   "zoneId": "base-areas",
+   "source": "OpenStreetMap way 258686273 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
+  },
+  {
+   "id": "osm-1232448765",
+   "name": "BR Adult Carpet",
+   "type": "magic_carpet",
+   "osmWay": 1232448765,
+   "osmNodes": 2,
+   "zoneId": "base-areas",
+   "source": "OpenStreetMap way 1232448765 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
+  },
+  {
+   "id": "osm-1232456115",
+   "name": "BR Kids Carpet",
+   "type": "magic_carpet",
+   "osmWay": 1232456115,
+   "osmNodes": 2,
+   "zoneId": "base-areas",
+   "source": "OpenStreetMap way 1232456115 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
+  },
+  {
+   "id": "osm-1213908176",
+   "name": "El Dorado Carpet",
+   "type": "magic_carpet",
+   "osmWay": 1213908176,
+   "osmNodes": 2,
+   "zoneId": "base-areas",
+   "source": "OpenStreetMap way 1213908176 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
+  },
+  {
+   "id": "osm-258687189",
+   "name": "Peak 8 kids Carpet 1",
+   "type": "magic_carpet",
+   "osmWay": 258687189,
+   "osmNodes": 4,
+   "zoneId": "base-areas",
+   "source": "OpenStreetMap way 258687189 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
+  },
+  {
+   "id": "osm-258687190",
+   "name": "Peak 8 kids Carpet 2",
+   "type": "magic_carpet",
+   "osmWay": 258687190,
+   "osmNodes": 2,
+   "zoneId": "base-areas",
+   "source": "OpenStreetMap way 258687190 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
+  },
+  {
+   "id": "osm-258689562",
+   "name": "Tweener Carpet",
+   "type": "magic_carpet",
+   "osmWay": 258689562,
+   "osmNodes": 2,
+   "zoneId": "base-areas",
+   "source": "OpenStreetMap way 258689562 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
+  },
+  {
+   "id": "osm-258689777",
+   "name": "Village Carpet A",
+   "type": "magic_carpet",
+   "osmWay": 258689777,
+   "osmNodes": 2,
+   "zoneId": "base-areas",
+   "source": "OpenStreetMap way 258689777 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
+  },
+  {
+   "id": "osm-258689778",
+   "name": "Village Carpet B",
+   "type": "magic_carpet",
+   "osmWay": 258689778,
+   "osmNodes": 2,
+   "zoneId": "base-areas",
+   "source": "OpenStreetMap way 258689778 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
+  },
+  {
+   "id": "osm-1232448835",
+   "name": "Camelback Platter",
+   "type": "platter",
+   "osmWay": 1232448835,
+   "osmNodes": 5,
+   "zoneId": "base-areas",
+   "source": "OpenStreetMap way 1232448835 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
+  },
+  {
+   "id": "osm-1213908177",
+   "name": "El Dorado Platter",
+   "type": "platter",
+   "osmWay": 1213908177,
+   "osmNodes": 2,
+   "zoneId": "base-areas",
+   "source": "OpenStreetMap way 1213908177 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
+  },
+  {
+   "id": "osm-258687507",
+   "name": "Trygve's Platter",
+   "type": "platter",
+   "osmWay": 258687507,
+   "osmNodes": 2,
+   "zoneId": "base-areas",
+   "source": "OpenStreetMap way 258687507 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
+  },
+  {
+   "id": "osm-1332924725",
+   "name": "Horseshoe Bowl T-Bar",
+   "type": "t-bar",
+   "osmWay": 1332924725,
+   "osmNodes": 15,
+   "zoneId": "peak8",
+   "source": "OpenStreetMap way 1332924725 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "verified": false
   }
  ],
  "locations": [
   {
-   "id": "z-town-base",
+   "id": "z-town",
    "kind": "zone",
-   "name": "Town base (gondola lot)",
+   "name": "Town base",
    "zoneId": "town",
-   "lat": 39.4855,
-   "lon": -106.0459,
-   "verified": false
+   "lat": 39.485413,
+   "lon": -106.047644,
+   "verified": false,
+   "representativeOf": "t-osm-31535782-bottom",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 2912.6,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
   },
   {
-   "id": "z-peak9-base",
+   "id": "z-peak9",
    "kind": "zone",
    "name": "Peak 9 base",
    "zoneId": "peak9",
-   "lat": 39.474,
-   "lon": -106.056,
-   "verified": false
+   "lat": 39.47543,
+   "lon": -106.047949,
+   "verified": false,
+   "representativeOf": "t-osm-23260007-bottom",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 2936.3,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
   },
   {
-   "id": "z-peak8-base",
+   "id": "z-peak8",
    "kind": "zone",
    "name": "Peak 8 base",
    "zoneId": "peak8",
-   "lat": 39.4797,
-   "lon": -106.0717,
-   "verified": false
+   "lat": 39.480737,
+   "lon": -106.067966,
+   "verified": false,
+   "representativeOf": "t-osm-23259944-bottom",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3033.4,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
   },
   {
-   "id": "z-peak6-upper",
+   "id": "z-peak7",
    "kind": "zone",
-   "name": "Peak 6 upper bowl",
-   "zoneId": "peak6",
-   "lat": 39.493,
-   "lon": -106.096,
-   "verified": false
-  },
-  {
-   "id": "t-gondola-bottom",
-   "kind": "terminal",
-   "name": "Gondola bottom (town)",
-   "assetId": "gondola",
-   "zoneId": "town",
-   "lat": 39.4855,
-   "lon": -106.0459,
-   "verified": false
-  },
-  {
-   "id": "t-gondola-mid1",
-   "kind": "terminal",
-   "name": "Gondola middle (Shock Hill)",
-   "assetId": "gondola",
-   "zoneId": "town",
-   "lat": 39.488,
-   "lon": -106.056,
-   "verified": false
-  },
-  {
-   "id": "t-gondola-mid2",
-   "kind": "terminal",
-   "name": "Gondola middle (Peak 7)",
-   "assetId": "gondola",
+   "name": "Peak 7 base",
    "zoneId": "peak7",
-   "lat": 39.4876,
-   "lon": -106.0663,
-   "verified": false
+   "lat": 39.485457,
+   "lon": -106.067683,
+   "verified": false,
+   "representativeOf": "t-osm-23259945-bottom",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3049.6,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
   },
   {
-   "id": "t-gondola-top",
-   "kind": "terminal",
-   "name": "Gondola top (Peak 8 base)",
-   "assetId": "gondola",
-   "zoneId": "peak8",
-   "lat": 39.4797,
-   "lon": -106.0717,
-   "verified": false
+   "id": "z-peak6",
+   "kind": "zone",
+   "name": "Peak 6 upper",
+   "zoneId": "peak6",
+   "lat": 39.494502,
+   "lon": -106.108328,
+   "verified": false,
+   "representativeOf": "t-osm-268512446-top",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3748.9,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
   },
   {
-   "id": "t-p8chair-bottom",
-   "kind": "terminal",
-   "name": "Upper chair bottom (Peak 8)",
-   "assetId": "p8-upper-chair",
-   "zoneId": "peak8",
-   "lat": 39.4752,
-   "lon": -106.096,
-   "verified": false
-  },
-  {
-   "id": "t-p8chair-top",
-   "kind": "terminal",
-   "name": "Upper chair top (Peak 8)",
-   "assetId": "p8-upper-chair",
-   "zoneId": "peak8",
-   "lat": 39.4706,
-   "lon": -106.1018,
-   "exposed": true,
-   "verified": false
-  },
-  {
-   "id": "t-p10chair-bottom",
-   "kind": "terminal",
-   "name": "Chair bottom (Peak 10)",
-   "assetId": "p10-chair",
+   "id": "z-peak10",
+   "kind": "zone",
+   "name": "Peak 10 upper",
    "zoneId": "peak10",
-   "lat": 39.457,
-   "lon": -106.07,
-   "verified": false
+   "lat": 39.453551,
+   "lon": -106.074406,
+   "verified": false,
+   "representativeOf": "t-osm-23259961-top",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3534.8,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
   },
   {
-   "id": "t-p10chair-top",
+   "id": "t-osm-23260005-bottom",
    "kind": "terminal",
-   "name": "Chair top (Peak 10)",
-   "assetId": "p10-chair",
-   "zoneId": "peak10",
-   "lat": 39.447,
-   "lon": -106.08,
-   "verified": false
+   "name": "6-Chair bottom",
+   "assetId": "osm-23260005",
+   "zoneId": "peak8",
+   "lat": 39.465899,
+   "lon": -106.084084,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 23260005 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3346.0,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
   },
   {
-   "id": "f-peak8-ridge",
-   "kind": "forecastPoint",
-   "name": "Exposed upper point (Peak 8 ridge)",
+   "id": "t-osm-23260005-top",
+   "kind": "terminal",
+   "name": "6-Chair top",
+   "assetId": "osm-23260005",
    "zoneId": "peak8",
-   "lat": 39.4706,
-   "lon": -106.1018,
-   "exposed": true,
-   "verified": false
+   "lat": 39.468902,
+   "lon": -106.094749,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 23260005 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3647.3,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-128943483-bottom",
+   "kind": "terminal",
+   "name": "A-Chair bottom",
+   "assetId": "osm-128943483",
+   "zoneId": "peak9",
+   "lat": 39.469438,
+   "lon": -106.054721,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 128943483 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3026.5,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-128943483-top",
+   "kind": "terminal",
+   "name": "A-Chair top",
+   "assetId": "osm-128943483",
+   "zoneId": "peak9",
+   "lat": 39.459944,
+   "lon": -106.065583,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 128943483 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3213.9,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-23259988-bottom",
+   "kind": "terminal",
+   "name": "Beaver Run SuperChair bottom",
+   "assetId": "osm-23259988",
+   "zoneId": "peak9",
+   "lat": 39.473362,
+   "lon": -106.051876,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 23259988 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 2960.2,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-23259988-top",
+   "kind": "terminal",
+   "name": "Beaver Run SuperChair top",
+   "assetId": "osm-23259988",
+   "zoneId": "peak9",
+   "lat": 39.4604,
+   "lon": -106.078363,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 23259988 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3445.2,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-23259987-bottom",
+   "kind": "terminal",
+   "name": "C-Chair bottom",
+   "assetId": "osm-23259987",
+   "zoneId": "peak9",
+   "lat": 39.472651,
+   "lon": -106.060749,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 23259987 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3038.0,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-23259987-top",
+   "kind": "terminal",
+   "name": "C-Chair top",
+   "assetId": "osm-23259987",
+   "zoneId": "peak9",
+   "lat": 39.462811,
+   "lon": -106.076123,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 23259987 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3420.8,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-23259944-bottom",
+   "kind": "terminal",
+   "name": "Colorado SuperChair bottom",
+   "assetId": "osm-23259944",
+   "zoneId": "peak8",
+   "lat": 39.480737,
+   "lon": -106.067966,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 23259944 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3033.4,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-23259944-top",
+   "kind": "terminal",
+   "name": "Colorado SuperChair top",
+   "assetId": "osm-23259944",
+   "zoneId": "peak8",
+   "lat": 39.470923,
+   "lon": -106.085274,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 23259944 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3436.2,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-23260016-bottom",
+   "kind": "terminal",
+   "name": "E-Chair bottom",
+   "assetId": "osm-23260016",
+   "zoneId": "peak9",
+   "lat": 39.46665,
+   "lon": -106.079603,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 23260016 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3225.8,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-23260016-top",
+   "kind": "terminal",
+   "name": "E-Chair top",
+   "assetId": "osm-23260016",
+   "zoneId": "peak9",
+   "lat": 39.458934,
+   "lon": -106.082558,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 23260016 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3519.1,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-1127989862-bottom",
+   "kind": "terminal",
+   "name": "FIVE SuperChair bottom",
+   "assetId": "osm-1127989862",
+   "zoneId": "peak8",
+   "lat": 39.479982,
+   "lon": -106.06742,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 1127989862 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3037.0,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-1127989862-top",
+   "kind": "terminal",
+   "name": "FIVE SuperChair top",
+   "assetId": "osm-1127989862",
+   "zoneId": "peak8",
+   "lat": 39.473289,
+   "lon": -106.075021,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 1127989862 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3252.1,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-23259961-bottom",
+   "kind": "terminal",
+   "name": "Falcon SuperChair bottom",
+   "assetId": "osm-23259961",
+   "zoneId": "peak10",
+   "lat": 39.462275,
+   "lon": -106.05808,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 23259961 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3107.7,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-23259961-top",
+   "kind": "terminal",
+   "name": "Falcon SuperChair top",
+   "assetId": "osm-23259961",
+   "zoneId": "peak10",
+   "lat": 39.453551,
+   "lon": -106.074406,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 23259961 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3534.8,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-842876947-bottom",
+   "kind": "terminal",
+   "name": "Freedom Superchair bottom",
+   "assetId": "osm-842876947",
+   "zoneId": "peak7",
+   "lat": 39.488169,
+   "lon": -106.07633,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 842876947 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3169.9,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-842876947-top",
+   "kind": "terminal",
+   "name": "Freedom Superchair top",
+   "assetId": "osm-842876947",
+   "zoneId": "peak7",
+   "lat": 39.48154,
+   "lon": -106.094288,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 842876947 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3483.1,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-23260004-bottom",
+   "kind": "terminal",
+   "name": "Imperial SuperChair bottom",
+   "assetId": "osm-23260004",
+   "zoneId": "peak8",
+   "lat": 39.469231,
+   "lon": -106.093456,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 23260004 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3627.7,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-23260004-top",
+   "kind": "terminal",
+   "name": "Imperial SuperChair top",
+   "assetId": "osm-23260004",
+   "zoneId": "peak8",
+   "lat": 39.472729,
+   "lon": -106.101334,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 23260004 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3913.8,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    },
+    {
+     "kind": "resort",
+     "m": 3913.6,
+     "source": "breckenridge.com mountain info (rendered 2026-12-24): 'Sitting at 12,840ft above sea level, Breck is home to the Imperial SuperChair'",
+     "asOf": "2026-12-24"
+    }
+   ],
+   "exposed": true
+  },
+  {
+   "id": "t-osm-23259945-bottom",
+   "kind": "terminal",
+   "name": "Independence SuperChair bottom",
+   "assetId": "osm-23259945",
+   "zoneId": "peak7",
+   "lat": 39.485457,
+   "lon": -106.067683,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 23259945 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3049.6,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-23259945-top",
+   "kind": "terminal",
+   "name": "Independence SuperChair top",
+   "assetId": "osm-23259945",
+   "zoneId": "peak7",
+   "lat": 39.481601,
+   "lon": -106.093634,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 23259945 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3475.0,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-268512446-bottom",
+   "kind": "terminal",
+   "name": "Kensho SuperChair bottom",
+   "assetId": "osm-268512446",
+   "zoneId": "peak6",
+   "lat": 39.492786,
+   "lon": -106.088106,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 268512446 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3280.2,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-268512446-top",
+   "kind": "terminal",
+   "name": "Kensho SuperChair top",
+   "assetId": "osm-268512446",
+   "zoneId": "peak6",
+   "lat": 39.494502,
+   "lon": -106.108328,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 268512446 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3748.9,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ],
+   "exposed": true
+  },
+  {
+   "id": "t-osm-23259960-bottom",
+   "kind": "terminal",
+   "name": "Mercury SuperChair bottom",
+   "assetId": "osm-23259960",
+   "zoneId": "peak9",
+   "lat": 39.468242,
+   "lon": -106.058282,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 23259960 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3060.3,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-23259960-top",
+   "kind": "terminal",
+   "name": "Mercury SuperChair top",
+   "assetId": "osm-23259960",
+   "zoneId": "peak9",
+   "lat": 39.458294,
+   "lon": -106.081157,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 23259960 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3507.1,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-23259946-bottom",
+   "kind": "terminal",
+   "name": "Peak 8 SuperConnect Lower bottom",
+   "assetId": "osm-23259946",
+   "zoneId": "peak9",
+   "lat": 39.470982,
+   "lon": -106.055204,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 23259946 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3001.6,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-23259946-top",
+   "kind": "terminal",
+   "name": "Peak 8 SuperConnect Lower top",
+   "assetId": "osm-23259946",
+   "zoneId": "peak8",
+   "lat": 39.470838,
+   "lon": -106.073501,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 23259946 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3152.5,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-1547803505-bottom",
+   "kind": "terminal",
+   "name": "Peak 8 SuperConnect Upper bottom",
+   "assetId": "osm-1547803505",
+   "zoneId": "peak8",
+   "lat": 39.470838,
+   "lon": -106.073501,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 1547803505 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3152.5,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-1547803505-top",
+   "kind": "terminal",
+   "name": "Peak 8 SuperConnect Upper top",
+   "assetId": "osm-1547803505",
+   "zoneId": "peak8",
+   "lat": 39.46958,
+   "lon": -106.084321,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 1547803505 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3434.8,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-23260007-bottom",
+   "kind": "terminal",
+   "name": "QuickSilver SuperChair bottom",
+   "assetId": "osm-23260007",
+   "zoneId": "peak9",
+   "lat": 39.47543,
+   "lon": -106.047949,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 23260007 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 2936.3,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-23260007-top",
+   "kind": "terminal",
+   "name": "QuickSilver SuperChair top",
+   "assetId": "osm-23260007",
+   "zoneId": "peak9",
+   "lat": 39.463446,
+   "lon": -106.060224,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 23260007 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3129.0,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-31535691-bottom",
+   "kind": "terminal",
+   "name": "Rip's Ride bottom",
+   "assetId": "osm-31535691",
+   "zoneId": "peak8",
+   "lat": 39.479676,
+   "lon": -106.066151,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 31535691 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3040.0,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-31535691-top",
+   "kind": "terminal",
+   "name": "Rip's Ride top",
+   "assetId": "osm-31535691",
+   "zoneId": "peak8",
+   "lat": 39.474925,
+   "lon": -106.067238,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 31535691 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3131.8,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-129449255-bottom",
+   "kind": "terminal",
+   "name": "Rocky Mountain SuperChair bottom",
+   "assetId": "osm-129449255",
+   "zoneId": "peak8",
+   "lat": 39.480879,
+   "lon": -106.068025,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 129449255 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3033.2,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-129449255-top",
+   "kind": "terminal",
+   "name": "Rocky Mountain SuperChair top",
+   "assetId": "osm-129449255",
+   "zoneId": "peak8",
+   "lat": 39.475366,
+   "lon": -106.085448,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 129449255 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3403.2,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-31535680-bottom",
+   "kind": "terminal",
+   "name": "Snowflake bottom",
+   "assetId": "osm-31535680",
+   "zoneId": "peak9",
+   "lat": 39.47832,
+   "lon": -106.053215,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 31535680 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 2959.7,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-31535680-top",
+   "kind": "terminal",
+   "name": "Snowflake top",
+   "assetId": "osm-31535680",
+   "zoneId": "peak9",
+   "lat": 39.47479,
+   "lon": -106.068585,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 31535680 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3150.9,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-268511248-bottom",
+   "kind": "terminal",
+   "name": "Zendo Chair bottom",
+   "assetId": "osm-268511248",
+   "zoneId": "peak6",
+   "lat": 39.488635,
+   "lon": -106.079554,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 268511248 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3208.9,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-268511248-top",
+   "kind": "terminal",
+   "name": "Zendo Chair top",
+   "assetId": "osm-268511248",
+   "zoneId": "peak6",
+   "lat": 39.491888,
+   "lon": -106.087888,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 268511248 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3305.5,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-31535782-bottom",
+   "kind": "terminal",
+   "name": "BreckConnect Gondola bottom",
+   "assetId": "osm-31535782",
+   "zoneId": "town",
+   "lat": 39.485413,
+   "lon": -106.047644,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 31535782 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 2912.6,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-31535782-top",
+   "kind": "terminal",
+   "name": "BreckConnect Gondola top",
+   "assetId": "osm-31535782",
+   "zoneId": "peak8",
+   "lat": 39.481071,
+   "lon": -106.066902,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 31535782 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3029.2,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-258686272-bottom",
+   "kind": "terminal",
+   "name": "Admin Carpet 1 bottom",
+   "assetId": "osm-258686272",
+   "zoneId": "base-areas",
+   "lat": 39.479566,
+   "lon": -106.065349,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 258686272 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3045.4,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-258686272-top",
+   "kind": "terminal",
+   "name": "Admin Carpet 1 top",
+   "assetId": "osm-258686272",
+   "zoneId": "base-areas",
+   "lat": 39.479225,
+   "lon": -106.0653,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 258686272 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3051.6,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-258686273-bottom",
+   "kind": "terminal",
+   "name": "Admin Carpet 2 bottom",
+   "assetId": "osm-258686273",
+   "zoneId": "base-areas",
+   "lat": 39.479662,
+   "lon": -106.064793,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 258686273 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3043.8,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-258686273-top",
+   "kind": "terminal",
+   "name": "Admin Carpet 2 top",
+   "assetId": "osm-258686273",
+   "zoneId": "base-areas",
+   "lat": 39.479446,
+   "lon": -106.064786,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 258686273 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3045.5,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-1232448765-bottom",
+   "kind": "terminal",
+   "name": "BR Adult Carpet bottom",
+   "assetId": "osm-1232448765",
+   "zoneId": "base-areas",
+   "lat": 39.472784,
+   "lon": -106.050413,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 1232448765 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 2958.5,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-1232448765-top",
+   "kind": "terminal",
+   "name": "BR Adult Carpet top",
+   "assetId": "osm-1232448765",
+   "zoneId": "base-areas",
+   "lat": 39.472625,
+   "lon": -106.050494,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 1232448765 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 2959.7,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-1232456115-bottom",
+   "kind": "terminal",
+   "name": "BR Kids Carpet bottom",
+   "assetId": "osm-1232456115",
+   "zoneId": "base-areas",
+   "lat": 39.473314,
+   "lon": -106.050686,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 1232456115 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 2958.0,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-1232456115-top",
+   "kind": "terminal",
+   "name": "BR Kids Carpet top",
+   "assetId": "osm-1232456115",
+   "zoneId": "base-areas",
+   "lat": 39.47322,
+   "lon": -106.050761,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 1232456115 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 2958.9,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-1213908176-bottom",
+   "kind": "terminal",
+   "name": "El Dorado Carpet bottom",
+   "assetId": "osm-1213908176",
+   "zoneId": "base-areas",
+   "lat": 39.464972,
+   "lon": -106.061532,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 1213908176 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3126.7,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-1213908176-top",
+   "kind": "terminal",
+   "name": "El Dorado Carpet top",
+   "assetId": "osm-1213908176",
+   "zoneId": "base-areas",
+   "lat": 39.464345,
+   "lon": -106.062407,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 1213908176 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3146.7,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-258687189-bottom",
+   "kind": "terminal",
+   "name": "Peak 8 kids Carpet 1 bottom",
+   "assetId": "osm-258687189",
+   "zoneId": "base-areas",
+   "lat": 39.47989,
+   "lon": -106.067022,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 258687189 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3039.8,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-258687189-top",
+   "kind": "terminal",
+   "name": "Peak 8 kids Carpet 1 top",
+   "assetId": "osm-258687189",
+   "zoneId": "base-areas",
+   "lat": 39.479672,
+   "lon": -106.067005,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 258687189 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3042.9,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-258687190-bottom",
+   "kind": "terminal",
+   "name": "Peak 8 kids Carpet 2 bottom",
+   "assetId": "osm-258687190",
+   "zoneId": "base-areas",
+   "lat": 39.479745,
+   "lon": -106.066846,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 258687190 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3042.3,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-258687190-top",
+   "kind": "terminal",
+   "name": "Peak 8 kids Carpet 2 top",
+   "assetId": "osm-258687190",
+   "zoneId": "base-areas",
+   "lat": 39.479617,
+   "lon": -106.066829,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 258687190 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3044.0,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-258689562-bottom",
+   "kind": "terminal",
+   "name": "Tweener Carpet bottom",
+   "assetId": "osm-258689562",
+   "zoneId": "base-areas",
+   "lat": 39.474477,
+   "lon": -106.048192,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 258689562 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 2941.3,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-258689562-top",
+   "kind": "terminal",
+   "name": "Tweener Carpet top",
+   "assetId": "osm-258689562",
+   "zoneId": "base-areas",
+   "lat": 39.474311,
+   "lon": -106.04841,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 258689562 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 2943.0,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-258689777-bottom",
+   "kind": "terminal",
+   "name": "Village Carpet A bottom",
+   "assetId": "osm-258689777",
+   "zoneId": "base-areas",
+   "lat": 39.476505,
+   "lon": -106.047683,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 258689777 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 2935.3,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-258689777-top",
+   "kind": "terminal",
+   "name": "Village Carpet A top",
+   "assetId": "osm-258689777",
+   "zoneId": "base-areas",
+   "lat": 39.47645,
+   "lon": -106.047997,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 258689777 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 2937.9,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-258689778-bottom",
+   "kind": "terminal",
+   "name": "Village Carpet B bottom",
+   "assetId": "osm-258689778",
+   "zoneId": "base-areas",
+   "lat": 39.47623,
+   "lon": -106.047708,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 258689778 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 2935.6,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-258689778-top",
+   "kind": "terminal",
+   "name": "Village Carpet B top",
+   "assetId": "osm-258689778",
+   "zoneId": "base-areas",
+   "lat": 39.476198,
+   "lon": -106.047922,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 258689778 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 2938.1,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-1232448835-bottom",
+   "kind": "terminal",
+   "name": "Camelback Platter bottom",
+   "assetId": "osm-1232448835",
+   "zoneId": "base-areas",
+   "lat": 39.474159,
+   "lon": -106.048597,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 1232448835 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 2943.6,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-1232448835-top",
+   "kind": "terminal",
+   "name": "Camelback Platter top",
+   "assetId": "osm-1232448835",
+   "zoneId": "base-areas",
+   "lat": 39.472979,
+   "lon": -106.05013,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 1232448835 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 2959.9,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-1213908177-bottom",
+   "kind": "terminal",
+   "name": "El Dorado Platter bottom",
+   "assetId": "osm-1213908177",
+   "zoneId": "base-areas",
+   "lat": 39.466255,
+   "lon": -106.060211,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 1213908177 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3099.3,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-1213908177-top",
+   "kind": "terminal",
+   "name": "El Dorado Platter top",
+   "assetId": "osm-1213908177",
+   "zoneId": "base-areas",
+   "lat": 39.465337,
+   "lon": -106.061376,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 1213908177 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3120.4,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-258687507-bottom",
+   "kind": "terminal",
+   "name": "Trygve's Platter bottom",
+   "assetId": "osm-258687507",
+   "zoneId": "base-areas",
+   "lat": 39.477001,
+   "lon": -106.065284,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 258687507 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3095.8,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-258687507-top",
+   "kind": "terminal",
+   "name": "Trygve's Platter top",
+   "assetId": "osm-258687507",
+   "zoneId": "base-areas",
+   "lat": 39.475652,
+   "lon": -106.066605,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 258687507 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3119.6,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-1332924725-bottom",
+   "kind": "terminal",
+   "name": "Horseshoe Bowl T-Bar bottom",
+   "assetId": "osm-1332924725",
+   "zoneId": "peak8",
+   "lat": 39.479277,
+   "lon": -106.08426,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 1332924725 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3348.1,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "t-osm-1332924725-top",
+   "kind": "terminal",
+   "name": "Horseshoe Bowl T-Bar top",
+   "assetId": "osm-1332924725",
+   "zoneId": "peak8",
+   "lat": 39.473217,
+   "lon": -106.094702,
+   "verified": false,
+   "geometrySource": "OpenStreetMap way 1332924725 (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24 via api.openstreetmap.org (ws0, #76 8049295528)",
+   "elevations": [
+    {
+     "kind": "dem",
+     "m": 3720.9,
+     "source": "USGS 3DEP via EPQS at the OSM end node: ground-elevation estimate, not a surveyed terminal height",
+     "asOf": "2026-12-24"
+    }
+   ]
   }
  ],
  "stations": [
