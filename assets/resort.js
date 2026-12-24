@@ -1,6 +1,6 @@
 /* Resort map and lift inventory view (prototype, forecast-ops #223, spec 8048921647): the "Resort map" mode of the Snowmaking
    page (?mode=resort&resort=<id>). An original operations map on the shared Predictable basemap with a paired list: a resort
-   picker, filters by lift type and zone, "mapped X of Y" against the resort's published counts, and one bottom-to-top card for
+   picker, filters by lift type and zone, public lift lines against the resort's published counts, and one bottom-to-top card for
    the selected lift (terminal ground elevations, rise, length, zones, the forecast cells its terminals fall in, nearby station
    age). Public data only (OpenStreetMap lift lines, USGS 3DEP terrain estimates), no affiliation; the resort's own trail map is
    linked, never reproduced. No operating status, availability or lift-specific wind. */
@@ -41,12 +41,12 @@
   function renderHead() {
     const cov = R.coverage(res), zones = res.zones;
     $("rmHead").innerHTML = `<p class="sm-kicker">Lift inventory</p>
-      <div class="sm-lead"><p class="sm-big"><b data-mapped>${cov.mapped}</b> <span>${cov.official != null ? `of ${cov.official}` : ""} lifts mapped</span></p>
+      <div class="sm-lead"><p class="sm-big"><b data-mapped>${cov.mapped}</b> <span>public lift line${cov.mapped === 1 ? "" : "s"}${cov.official != null ? ` · the resort lists ${cov.official}` : ""}</span></p>
         <div><p class="sm-facts">${cov.official != null ? `Published count: ${esc(RESORTS[resortId].countSource)}` : "No published count to check against"}${res.officialMap ? ` · <a href="${esc(res.officialMap.url)}" target="_blank" rel="noopener" data-official>${esc(res.officialMap.label || "Resort trail map")}</a>` : ""}</p></div></div>
       <div class="rm-filters" role="group" aria-label="Lift type"><button type="button" class="sm-tab" data-type=""${!st.type ? ' aria-pressed="true"' : ' aria-pressed="false"'}>All</button>${cov.rows.map((r) =>
         `<button type="button" class="sm-tab" data-type="${r.type}" aria-pressed="${st.type === r.type}"${r.mapped ? "" : " data-none"}><i class="rm-dot" style="background:${COLORS[r.type]}"></i>${esc(r.label)} <span class="sm-kn" data-count>${r.mapped}${r.official != null ? ` of ${r.official}` : ""}</span></button>`).join("")}</div>
       ${zones.length > 1 ? `<label class="rm-zone">Zone <select id="rmZone"><option value="">All zones</option>${zones.map((z) => `<option value="${esc(z.id)}"${st.zone === z.id ? " selected" : ""}>${esc(z.name)}</option>`).join("")}</select></label>` : ""}
-      ${cov.missing.length ? `<p class="sm-note" data-missing>Not mapped yet: ${esc(cov.missing.map((m) => `${m.missing} ${m.missing === 1 ? m.one : m.label.toLowerCase()}`).join(", "))}. They're in the published count, but no public line exists for them yet.</p>` : ""}`;
+      ${cov.missing.length ? `<p class="sm-note" data-missing>Fewer public lines than listed: ${esc(cov.missing.map((m) => `${m.missing} ${m.missing === 1 ? m.one : m.label.toLowerCase()}`).join(", "))}. Names aren't cross-checked against the resort, and lines marked "check" may be duplicates.</p>` : ""}`;
     $("rmHead").querySelectorAll("[data-type]").forEach((b) => b.addEventListener("click", () => { st.type = b.dataset.type || null; if (st.sel && !visible().some((a) => a.id === st.sel)) st.sel = null; render(); }));
     const zs = $("rmZone"); if (zs) zs.addEventListener("change", () => { st.zone = zs.value || null; if (st.sel && !visible().some((a) => a.id === st.sel)) st.sel = null; render(); });
   }
@@ -99,7 +99,7 @@
     $("rmDetails").innerHTML = `<details><summary>Details</summary>
       <p><b>Sources.</b> ${esc(res.note || "")} Published lift count: ${esc(RESORTS[resortId].countSource)}.</p>
       ${res.inventory && res.inventory.note ? `<p data-inv-note><b>Coverage.</b> ${esc(res.inventory.note)}</p>` : ""}
-      <p><b>Missing and unknown.</b> A lift in the published count with no public line is listed as not mapped. An end with no elevation stays unknown, and then bottom and top aren't assigned.</p>
+      <p><b>Missing and unknown.</b> When there are fewer public lines than the resort lists, the shortfall is shown by type; names aren't matched one to one. An end with no elevation stays unknown, and then bottom and top aren't assigned.</p>
       <p><b>Forecast cells.</b> Each terminal is matched to the model grid cell it falls in; terminals in one cell share one forecast. A cell's forecast is a weather input at a terrain point, not a lift-specific wind, status or availability.</p>
       <p><b>Limits.</b> No affiliation with ${esc(res.name)}. No operating status, availability, lift-specific wind or clearance; the resort's trail map is linked, not reproduced.</p></details>`;
   }

@@ -37,9 +37,9 @@ const BANNED = /\b(open|opened|closed|operating|running|on hold|wind hold|safe|u
       modes: [...document.querySelectorAll('#smMode a')].map((a) => `${a.dataset.mode}:${a.getAttribute('href')}:${a.getAttribute('aria-current') || ''}`).join(','),
       tabs: [...document.querySelectorAll('#smSites [data-resort]')].map((a) => `${a.dataset.resort}:${a.getAttribute('aria-current') || ''}`).join(','),
       others: [...document.querySelectorAll('.sm-page:not(#rmPage)')].every((m) => m.hidden), scroll: document.documentElement.scrollWidth - innerWidth }));
-    check(h.lead === `${cov.mapped} of ${cov.official} lifts mapped` && h.mapped === String(cov.mapped), `${tag} lead "${h.lead}"`);
+    check(h.lead === `${cov.mapped} public lift lines · the resort lists ${cov.official}` && h.mapped === String(cov.mapped), `${tag} lead "${h.lead}"`);
     check(h.chips === 'all:|chair:5 of 5|carpet:7 of 8|tow:2 of 2', `${tag} type filters with mapped of published (${h.chips})`);
-    check(/^Not mapped yet: 1 carpet\. /.test(h.missing), `${tag} missing assets named (${h.missing.slice(0, 60)})`);
+    check(/^Fewer public lines than listed: 1 carpet\. Names aren't cross-checked/.test(h.missing), `${tag} missing assets named (${h.missing.slice(0, 60)})`);
     check(h.official === 'https://perfectnorth.com/', `${tag} the resort's own trail map is linked, not reproduced`);
     check(h.items.length === 14 && h.card === 'none', `${tag} 14 lifts listed; no lift picked yet (${h.items.length})`);
     check(/^Perfect North Slopes, IN public data, no affiliation$/.test(h.site) && /^Public data: OpenStreetMap lift lines, USGS 3DEP ground estimates\. Not resort data, unverified\.$/.test(h.src), `${tag} public data, no affiliation (${h.site})`);
@@ -89,7 +89,7 @@ const BANNED = /\b(open|opened|closed|operating|running|on hold|wind hold|safe|u
       chips: [...document.querySelectorAll('#rmHead [data-type]')].map((b) => `${b.dataset.type || 'all'}:${(b.querySelector('[data-count]') || {}).textContent || ''}`).join('|'),
       missing: !!document.querySelector('[data-missing]'), zones: [...document.querySelectorAll('#rmZone option')].map((o) => o.value).join(','), official: (document.querySelector('[data-official]') || {}).href || '',
       scroll: document.documentElement.scrollWidth - innerWidth }));
-    check(h.lead === '35 of 35 lifts mapped' && !h.missing && /^Breckenridge, CO public data, no affiliation$/.test(h.site), `${tag} "${h.lead}", public data, no affiliation`);
+    check(h.lead === '35 public lift lines · the resort lists 35' && !h.missing && /^Breckenridge, CO public data, no affiliation$/.test(h.site), `${tag} "${h.lead}", public data, no affiliation`);
     check(h.chips === 'all:|chair:20|gondola:1|carpet:10|surface:4', `${tag} type filters show counts only (no per-type published count) (${h.chips})`);
     check(h.zones === ',town,peak9,peak8,peak7,peak6,peak10' && /^https:\/\/www\.breckenridge\.com\//.test(h.official), `${tag} zone picker and the resort's own map link`);
     await page.selectOption('#rmZone', 'peak6');
