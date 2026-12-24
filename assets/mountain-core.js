@@ -66,9 +66,10 @@
     const lastT = (hours || []).reduce((m, h) => (fin(h.t) && h.t > m ? h.t : m), -Infinity), beyond = Math.max(0, Math.min(want, Math.ceil((b - Math.max(a, lastT + H)) / H)));
     return { sum: r1(have.reduce((s, h) => s + h[key], 0)), n: have.length, expected: want, missing: want - have.length, beyond, end: beyond ? lastT + H : null, complete: have.length === want, from: a, to: b };
   }
-  /* wet precipitation: the model's own precipitation type when it has one (ws2's HRRR ptype), else the air temperature */
+  /* wet precipitation: the model's own precipitation type when it names one (ws2's HRRR ptype). The type is instantaneous at
+     the hour's start while the amount covers the hour, so "none" (or no type) with precipitation falls back to the air temperature */
   const WET_PTYPES = new Set(["rain", "mix", "freezing", "sleet"]);
-  const isWetPrecip = (h) => fin(h.precipIn) && h.precipIn > 0.004 && (typeof h.ptype === "string" ? WET_PTYPES.has(h.ptype) : fin(h.wbF) ? h.wbF > 32 : fin(h.tempF) && h.tempF > 33);
+  const isWetPrecip = (h) => fin(h.precipIn) && h.precipIn > 0.004 && (typeof h.ptype === "string" && h.ptype !== "none" ? WET_PTYPES.has(h.ptype) : fin(h.wbF) ? h.wbF > 32 : fin(h.tempF) && h.tempF > 33);
   const FREEZING_CODES = new Set([56, 57, 66, 67]);
 
   /* the next storm (snow hours, gaps of up to 6 h bridged) starting within the next 72 h or under way now */

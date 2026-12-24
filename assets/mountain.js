@@ -11,20 +11,20 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const H = M.H, OPS_KEY = "mountain_ops_v1", OBS_KEY = "mountain_obs_v1";
-  /* real archived runs from ws2's data layer (assets/mountain-ops-data.js; fixtures in tests/fixtures/mountain), then the
+  /* real archived runs from ws2's data layer (assets/mountain-ops-data.js; served copies in assets/mountain-data), then the
      synthetic samples; the default is the archived storm */
   const ARCHIVED = { "storm-2026-12-03": { title: "Archived storm, Dec 2–3" }, "quiet-2026-12-24": { title: "Archived quiet, Dec 24" } };
   const known = (id) => !!(ARCHIVED[id] || K.CASES[id]);
   const caseId = known(q.get("case")) ? q.get("case") : "storm-2026-12-03", archived = !!ARCHIVED[caseId], unknownCase = !!q.get("case") && !known(q.get("case"));
-  /* ws2's adapter output is already the band shape, with hour-starting hours, and marks HRRR ASNOW as model-native
-     (prov.snowIn.native); snow-to-liquid is allowed only from that, never from a fixed conversion */
+  /* ws2's adapter output is already the band shape, with hour-starting hours; it marks HRRR ASNOW as model-native
+     (prov.snowIn.native; snow-to-liquid only from that) and gives each station's last report (stations[].lastReportT) */
   function fromOpsData(v) {
-    const ro = v.status && v.status.ridgeObs, lr = ro && ro.lastReport ? Date.parse(ro.lastReport) : NaN;
-    (v.stations || []).forEach((s) => { if (s.kind === "anemometer" && Number.isFinite(lr)) s.lastReportT = lr; });
     return v;
   }
   async function loadArchived(id) {
-    const r = await fetch(`tests/fixtures/mountain/${id}.json`); if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    /* served copies of ws2's fixtures (tests/fixtures/mountain is not served by Pages); a unit test keeps them byte-identical */
+    const r = await fetch(`assets/mountain-data/${id}.json`); if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    if (!/json/.test(r.headers.get("content-type") || "")) throw new Error("not served as JSON");
     const j = await r.json(), D = window.MountainOpsData;
     return fromOpsData(D.toBands(D.build(j, { C: window.OpsCore }), j));
   }

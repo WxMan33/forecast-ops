@@ -23,8 +23,9 @@ const EXPECT = {
 (async () => {
   const srv = serve().listen(0, '127.0.0.1'); await new Promise((r) => srv.once('listening', r));
   const base = `http://127.0.0.1:${srv.address().port}/snowmaking.html`, browser = await chromium.launch();
-  const open = async (dev, qs) => {
+  const open = async (dev, qs, hook) => {
     const ctx = await browser.newContext(dev === 'phone' ? PHONE : DESK), page = await ctx.newPage(), errs = [], outside = [];
+    if (hook) hook(page);
     page.on('pageerror', (e) => errs.push(e.message));
     await ctx.route('**/*', (r) => { const u = r.request().url(); if (u.startsWith('http://127.0.0.1')) return r.continue(); if (/^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(u)) return r.abort(); outside.push(u); return r.abort(); });
     await page.goto(`${base}?mode=operations${qs}`); await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 10000 });
@@ -91,7 +92,9 @@ const EXPECT = {
     const m = await page.evaluate(() => ({ hidden: document.getElementById('mtPage').hidden, href: document.querySelector('#smMode [data-mode="operations"]').getAttribute('href'), cur: document.querySelector('#smMode [aria-current]').dataset.mode, head: !!document.querySelector('[data-net-hours]') }));
     /* real archived runs through ws2's data layer (tests/fixtures/mountain) */
     for (const dev of ['desktop', 'phone']) for (const id of ['', 'storm-2026-12-03', 'quiet-2026-12-24']) {
-      const tag = `${dev} archived ${id || '(default)'}:`, o = await open(dev, id ? `&case=${id}` : '');
+      const tag = `${dev} archived ${id || '(default)'}:`, fetched = [];
+      const o = await open(dev, id ? `&case=${id}` : '', (p) => p.on('response', (r) => { if (/mountain-data|fixtures/.test(r.url())) fetched.push(`${new URL(r.url()).pathname} ${r.status()} ${r.headers()['content-type']}`); }));
+      check(fetched.length === 1 && new RegExp(`^/assets/mountain-data/${id || 'storm-2026-12-03'}\\.json 200 application/json$`).test(fetched[0]), `${tag} the page fetches the served data path (${fetched.join('; ')})`);
       const a = await o.page.evaluate(() => ({ src: document.getElementById('smSource').textContent, range: document.querySelector('[data-snow-range]').textContent,
         shared: (document.querySelector('[data-shared]') || {}).textContent || '', anemo: (document.querySelector('[data-anemo][data-public]') || {}).textContent || '',
         bull: document.querySelector('[data-bulletin]').textContent, checks: document.getElementById('mtChecks').textContent, level: document.querySelector('[data-level]').textContent,
@@ -113,6 +116,9 @@ const EXPECT = {
       check(!/\b(safe|unsafe|danger|operating|cleared|closed?|closure|reopen|route|mitigat)/i.test(a.lead), `${tag} no safety, rating, closure or lift-state wording`);
       check(a.scroll <= 0 && !o.errs.length && !o.outside.length, `${tag} no sideways scroll, page errors or outside requests`);
       await o.ctx.close(); }
+    { const o = await open('desktop', '&case=quiet-2026-12-24', (p) => p.route('**/assets/mountain-data/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>x</title>' })));
+      const src = await o.page.textContent('#smSource');
+      check(/^The archived case couldn't be loaded \(not served as JSON\)\. Showing the storm sample instead\./.test(src) && !o.errs.length, `archived: a host that answers with an HTML page instead of the data falls back visibly (${src.slice(0, 90)})`); await o.ctx.close(); }
     await page.goto(`${base}?mode=operations&case=nope`); await page.waitForFunction(() => document.body.dataset.ready);
     check(/^Unknown case name\. Showing: Archived storm: Dec 2-3, 2026/.test(await page.textContent('#smSource')), 'operations: an unknown case name says so and shows the archived storm');
     check(m.hidden && m.href === '?mode=operations' && m.cur === 'snowmaking' && m.head, 'snowmaking: the Snowmaking view is unchanged and links to "New snow & operations"');

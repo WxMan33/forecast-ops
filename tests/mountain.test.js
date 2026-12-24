@@ -88,7 +88,8 @@ test("wording: nothing the core says declares safety, a rating, a closure, or a 
     return JSON.stringify([M.differences(d.area, d.now, rep, pat), M.crewChecks(gr, lf, rep, {}), gr, lf]); }).join(" ");
   A.ok(!/\b(safe|unsafe|danger|hazard rating|operating|cleared|closed?|closure|reopen|open the lift|route|mitigat)/i.test(all)); });
 test("ws2's data layer: real archived runs through the adapter (precip type, levels below ground, silent AWOS, run end)", () => {
-  const C = require("../assets/ops-core.js"), D = require("../assets/mountain-ops-data.js");
+  const C = require("../assets/ops-core.js"), D = require("../assets/mountain-ops-data.js"), fs = require("fs"), path = require("path");
+  for (const f of ["storm-2026-12-03", "quiet-2026-12-24"]) A.ok(fs.readFileSync(path.join(__dirname, "..", "assets", "mountain-data", f + ".json")).equals(fs.readFileSync(path.join(__dirname, "fixtures", "mountain", f + ".json"))), `served copy of ${f} matches ws2's fixture`);
   const get = (f) => { const j = require(`./fixtures/mountain/${f}.json`), v = D.toBands(D.build(j, { C }), j);
     return v; };
   A.ok(get("storm-2026-12-03").area.bands.every((b) => b.prov.snowIn.native === true), "ws2 marks HRRR ASNOW as model-native");
@@ -102,11 +103,14 @@ test("ws2's data layer: real archived runs through the adapter (precip type, lev
   A.deepEqual(pq.snowLevel, { min: null, max: null, belowGround: true }, "NWS snow level at or below the ground everywhere");
   A.ok(!M.differences(q.area, q.now, M.report(q.area, q.now), pq).some((d) => d.key === "level"), "no '0-0 ft' snow level difference");
   const awos = q.stations.find((x) => x.kind === "anemometer"); A.equal(awos.obs.length, 0);
-  A.equal(M.stationTrend({ ...awos, lastReportT: Date.parse("2026-12-23T09:15Z") }, "gustMph", q.now, 2).state, "stale", "a silent station with a known last report is stale");
+  A.equal(awos.lastReportT, Date.parse("2026-12-23T09:15Z"), "ws2 gives the station's last report");
+  A.equal(M.stationTrend(awos, "gustMph", q.now, 2).state, "stale", "a silent station with a known last report is stale");
   const wet = { t: 0, precipIn: 0.05, tempF: 30, ptype: "rain" }, dry = { t: 0, precipIn: 0.05, tempF: 36, ptype: "snow" };
   const bands = (h) => ({ bands: [{ id: "base", name: "Base", elevFt: 9000, hours: [h] }, { id: "summit", name: "Summit", elevFt: 12000, hours: [h] }] });
   A.equal(M.lifts(bands({ ...wet, t: q.now, gustMph: 10, ptype: "freezing" }), q.now)[0].icing.state, "flag", "HRRR freezing-rain type flags icing");
   A.equal(M.lifts(bands({ ...dry, t: q.now, gustMph: 10 }), q.now)[0].icing.state, "none");
   const g = (h) => M.groom({ bands: [{ id: "base", name: "Base", hours: Array.from({ length: 30 }, (_, k) => ({ ...h, t: q.now + k * H, windMph: 5, gustMph: 10, snowIn: 0 })) }] }, q.now)[0];
-  A.ok(g(wet).checks.some((c) => c.key === "rain"), "model rain type at 30 °F is rain"); A.ok(!g(dry).checks.some((c) => c.key === "rain"), "model snow type at 36 °F is not rain"); });
+  A.ok(g(wet).checks.some((c) => c.key === "rain"), "model rain type at 30 °F is rain");
+  A.ok(g({ ...dry, ptype: "none" }).checks.some((c) => c.key === "rain"), "type \"none\" with precipitation at 36 °F falls back to temperature: wet");
+  A.ok(!g({ ...wet, tempF: 25, ptype: "none" }).checks.some((c) => c.key === "rain"), "type \"none\" at 25 °F: not wet"); A.ok(!g(dry).checks.some((c) => c.key === "rain"), "model snow type at 36 °F is not rain"); });
 console.log(`ok - ${n} mountain checks`);
