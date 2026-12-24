@@ -3,6 +3,7 @@
    no snow volume, capacity, equipment commands or opening declarations. Crew marks, overrides and handoffs stay on this device. */
 (function () {
   "use strict";
+  if (new URLSearchParams(location.search).get("mode") === "operations") return; // Mountain Operations (assets/mountain.js)
   const C = window.SnowmakingCore, K = window.SnowmakingCases, D = window.OpsData;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);

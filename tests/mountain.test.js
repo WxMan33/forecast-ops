@@ -1,0 +1,82 @@
+/* Mountain Operations core: report cutoffs in Mountain Time (DST, midnight), sums and incomplete intervals, storm, observed
+   entries, station trends, grooming, lift checks, patrol inputs, and wording limits. node tests/mountain.test.js */
+const A = require("assert"), M = require("../assets/mountain-core.js"), K = require("../assets/mountain-cases.js");
+let n = 0; const test = (name, fn) => { fn(); n++; console.log("PASS " + name); };
+const TZ = "America/Denver", H = 3600e3, iso = (t) => new Date(t).toISOString().slice(0, 16);
+
+test("cutoff: next 5 AM in Mountain Time, report period 24 h", () => {
+  const c = M.cutoffs(Date.UTC(2026, 11, 26, 21), "05:00", TZ);
+  A.equal(iso(c.next), "2026-12-27T12:00"); A.equal(iso(c.prev), "2026-12-26T12:00"); A.equal(c.periodH, 24); A.equal(c.dst, false);
+  A.equal(iso(M.cutoffs(Date.UTC(2026, 11, 27, 12), "05:00", TZ).next), "2026-12-28T12:00", "at the cutoff itself, the next one is tomorrow"); });
+test("cutoff: spring change gives a 23 h period, fall change 25 h; midnight cutoff works", () => {
+  const s = M.cutoffs(Date.UTC(2027, 2, 13, 20), "05:00", TZ); A.equal(iso(s.next), "2027-03-14T11:00"); A.equal(s.periodH, 23); A.ok(s.dst);
+  const f = M.cutoffs(Date.UTC(2026, 10, 1, 3), "05:00", TZ); A.equal(iso(f.next), "2026-11-01T12:00"); A.equal(f.periodH, 25);
+  const m = M.cutoffs(Date.UTC(2026, 11, 26, 21), "00:00", TZ); A.equal(iso(m.next), "2026-12-27T07:00"); A.equal(m.periodH, 24); });
+test("zoned: a skipped spring time moves to the end of the gap; a repeated fall time takes its first occurrence", () => {
+  const g = M.zoned(2027, 3, 14, 2, 30, TZ); A.ok(g.gap); A.equal(iso(g.t), "2027-03-14T09:00");
+  A.equal(iso(M.zoned(2026, 11, 1, 1, 30, TZ).t), "2026-11-01T07:30"); A.equal(M.cutoffs(Date.UTC(2027, 2, 13, 20), "02:30", TZ).gap, true); });
+test("sums: missing hours mark the interval incomplete instead of counting as zero", () => {
+  const hs = [0, 1, 3].map((k) => ({ t: k * H, snowIn: 1 })), s = M.sumOver(hs, 0, 4 * H, "snowIn");
+  A.equal(s.sum, 3); A.equal(s.expected, 4); A.equal(s.missing, 1); A.equal(s.complete, false);
+  const nul = M.sumOver([{ t: 0, snowIn: null }], 0, H, "snowIn"); A.equal(nul.n, 0); A.equal(nul.missing, 1); });
+test("storm sample: amounts by band, shared grid, ratio from model snowfall, storm span and peak rate", () => {
+  const d = K.load("storm"), r = M.report(d.area, d.now);
+  const by = Object.fromEntries(r.bands.map((b) => [b.id, b]));
+  A.equal(by.summit.byCutoff.sum, 16.6); A.equal(by.base.byCutoff.sum, 11.4); A.deepEqual(r.range, { min: 11.4, max: 16.6 }); A.deepEqual(r.shared, [["base", "mid"]]);
+  A.equal(by.summit.ratio.value, 15); A.match(by.summit.ratio.prov, /model snowfall/); A.equal(by.summit.peak.rate, 1.9);
+  A.equal(iso(by.summit.storm.start), "2026-12-26T22:00"); A.equal(by.summit.storm.snow, 17.9);
+  const q = M.report(K.load("quiet").area, K.load("quiet").now); A.ok(q.bands.every((b) => b.ratio === null && b.storm === null && b.peak === null)); });
+test("missing sample: model gaps are counted and shown as incomplete", () => {
+  const d = K.load("missing"), r = M.report(d.area, d.now), base = r.bands.find((b) => b.id === "base");
+  A.equal(base.byCutoff.missing, 2); A.equal(base.byCutoff.complete, false); });
+test("observed: only timestamped entries with an author count; new snow, depth and SWE stay separate", () => {
+  const ok = M.cleanObs([{ band: "summit", kind: "stake", t: 1, newIn: "2", depthIn: 46, by: "A" }, { band: "summit", t: 1, newIn: 3 }, { band: "summit", by: "B", newIn: 3 }, { band: "moon", t: 1, by: "C", newIn: 1 }]);
+  A.equal(ok.length, 1); A.equal(ok[0].newIn, 2); A.equal(ok[0].depthIn, 46); A.equal(ok[0].sweIn, null);
+  const d = K.load("storm"), cut = M.cutoffs(d.now, "05:00", TZ);
+  A.equal(M.observedFor(d.obs, "summit", cut, d.now).newIn, 2); A.equal(M.observedFor(d.obs, "base", cut, d.now), null);
+  A.equal(M.observedFor([{ band: "base", t: d.now + H, newIn: 1, by: "x" }], "base", cut, d.now), null, "a future time is ignored"); });
+test("station trend: change over 24 h, stale after its limit, missing when absent", () => {
+  const d = K.load("storm"), sn = d.stations.find((s) => s.kind === "snotel"), t = M.stationTrend(sn, "depthIn", d.now);
+  A.equal(t.state, "ok"); A.equal(t.last, 48); A.equal(t.change24, 0);
+  const m = K.load("missing"); A.equal(M.stationTrend(m.stations.find((s) => s.kind === "snotel"), "depthIn", m.now).state, "stale");
+  A.equal(M.stationTrend(m.stations.find((s) => s.kind === "anemometer"), "gustMph", m.now).state, "missing"); });
+test("grooming: tonight's window in Mountain Time, the clean stretch, why it shortened, and the alternate night", () => {
+  const d = K.load("storm"), g = M.groom(d.area, d.now), base = g.find((x) => x.id === "base"), top = g.find((x) => x.id === "summit");
+  A.equal(iso(base.window.start), "2026-12-27T04:00"); A.equal(base.hours, 8); A.equal(base.clean.hours, 3); A.deepEqual(base.reasons, ["snow"]); A.equal(base.readyBeforeOpen, true);
+  A.equal(top.clean, null); A.deepEqual(top.reasons.sort(), ["gust", "snow"]); A.ok(base.alternate.full);
+  A.ok(base.checks.some((c) => c.key === "snow"));
+  const off = M.groom(d.area, d.now, { groomGustMph: null, groomSnowRate: null }).find((x) => x.id === "summit"); A.ok(off.full, "no operator limits, nothing breaks the window");
+  const dst = K.load("dst"); A.equal(M.groom(dst.area, dst.now)[0].hours, 7, "the spring change shortens the night window to 7 h");
+  const q = K.load("quiet"); A.ok(M.groom(q.area, q.now).find((x) => x.id === "base").checks.some((c) => c.key === "refreeze")); });
+test("lifts: a scheduled check only against the operator's own level; icing unavailable without a weather code", () => {
+  const d = K.load("storm"), plain = M.lifts(d.area, d.now, null, d.stations);
+  A.ok(plain.every((l) => l.check === null && l.checkLevel === null)); A.equal(plain[1].maxGust.v, 58); A.equal(plain[1].icing.state, "unavailable"); A.equal(plain[1].vis.state, "unavailable");
+  const ops = { lifts: [{ ...M.DEMO_OPS.lifts[0] }, { ...M.DEMO_OPS.lifts[1], checkGustMph: 50 }] }, set = M.lifts(d.area, d.now, ops, d.stations);
+  A.equal(set[1].check.v, 58); A.equal(set[1].checkLevel, 50); A.equal(set[0].check, null);
+  const coded = { ...d.area, bands: d.area.bands.map((b) => ({ ...b, hours: b.hours.map((h, i) => ({ ...h, code: i === 30 ? 66 : 3 })) })) };
+  A.equal(M.lifts(coded, d.now, null, [])[1].icing.state, "flag");
+  A.equal(M.lifts(K.load("missing").area, d.now, null, K.load("missing").stations)[1].anemometer.state, "missing"); });
+test("patrol: 12/24/48/72 h rows per band, ridge gust and shift, NWS snow level apart from freezing level, rain on snow", () => {
+  const d = K.load("storm"), p = M.patrol(d.area, d.now, null, d.stations);
+  A.deepEqual(p.periods.map((x) => x.h), [12, 24, 48, 72]); A.equal(p.periods[0].rows.find((r) => r.id === "summit").snow.sum, 13.3);
+  A.equal(p.ridge.maxGust.v, 58); A.deepEqual(p.ridge.shifts.map((s) => s.from + ">" + s.to), ["SW>NW"]);
+  A.deepEqual(p.snowLevel, { min: 8500, max: 10300 }); A.equal(p.freezingLevel, null);
+  A.equal(p.ros.find((r) => r.id === "base").state, "unknownCover"); A.equal(p.ros.find((r) => r.id === "summit").state, "none");
+  const cov = { ...d.area, bands: d.area.bands.map((b) => ({ ...b, hours: b.hours.map((h) => ({ ...h, snowDepthIn: 30 })) })) };
+  A.equal(M.patrol(cov, d.now, null, []).ros.find((r) => r.id === "base").state, "potential"); });
+test("differences and crew checks name the band and the reason", () => {
+  const d = K.load("storm"), rep = M.report(d.area, d.now), pat = M.patrol(d.area, d.now, null, d.stations), dif = M.differences(d.area, d.now, rep, pat);
+  A.deepEqual(dif.map((x) => x.key), ["snow", "phase", "wind", "level"]);
+  const gr = M.groom(d.area, d.now), lf = M.lifts(d.area, d.now, null, d.stations), obs = { summit: M.observedFor(d.obs, "summit", rep.cut, d.now) };
+  const ch = M.crewChecks(gr, lf, rep, obs); A.ok(ch.some((c) => /Summit: no clean stretch/.test(c.text))); A.ok(ch.some((c) => /Lower: no stake or crew reading/.test(c.text)));
+  A.ok(!ch.some((c) => /Summit: no stake/.test(c.text)), "the summit has a stake entry"); });
+test("settings: clamped, times validated, lift levels optional", () => {
+  const o = M.cleanOps({ cutoff: "25:00", workStart: "9:30", settleH: 99, groomGustMph: "", lifts: [{ name: "X", from: "base", to: "moon", checkGustMph: "500" }] });
+  A.equal(o.cutoff, "05:00"); A.equal(o.workStart, "09:30"); A.equal(o.settleH, 12); A.equal(o.groomGustMph, 40); A.equal(o.lifts[0].to, "mid"); A.equal(o.lifts[0].checkGustMph, 120);
+  A.equal(M.cleanOps({ groomGustMph: null }).groomGustMph, null); });
+test("wording: nothing the core says declares safety, a rating, a closure, or a lift state", () => {
+  const all = Object.keys(K.CASES).map((id) => { const d = K.load(id), rep = M.report(d.area, d.now), pat = M.patrol(d.area, d.now, null, d.stations), gr = M.groom(d.area, d.now),
+    lf = M.lifts(d.area, d.now, { lifts: M.DEMO_OPS.lifts.map((l) => ({ ...l, checkGustMph: 30 })) }, d.stations);
+    return JSON.stringify([M.differences(d.area, d.now, rep, pat), M.crewChecks(gr, lf, rep, {}), gr, lf]); }).join(" ");
+  A.ok(!/\b(safe|unsafe|danger|hazard rating|operating|cleared|closed?|closure|reopen|open the lift|route|mitigat)/i.test(all)); });
+console.log(`ok - ${n} mountain checks`);

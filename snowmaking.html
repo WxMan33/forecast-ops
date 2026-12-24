@@ -28,7 +28,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="assets/vendor/maplibre-gl-4.7.1.css?v=576b085fdd">
 <link rel="stylesheet" href="assets/ops.css?v=b0965ef914">
-<link rel="stylesheet" href="assets/snowmaking.css?v=ca276f631c">
+<link rel="stylesheet" href="assets/snowmaking.css?v=218dc450a7">
 </head>
 <body class="sm-body">
 <main class="sm-page">
@@ -36,8 +36,8 @@
     <div><h1 class="sm-title">Snowmaking Outlook <span class="sm-proto">Prototype</span></h1>
       <p class="sm-site"><span id="smSite"></span> <span class="sm-sub">public demo location, not affiliated</span></p></div>
     <div class="sm-topr"><nav class="sm-tabs" id="smSites" aria-label="Demo location"></nav><button class="sm-btn" type="button" id="smAddEv">Add event</button><button class="sm-btn" type="button" id="smCopy">Copy link</button><span class="sm-copymsg" id="smCopyMsg" role="status" aria-live="polite"></span></div>
-    <!-- mode switch placeholder: "New snow & operations" (western resorts) is not built yet; hidden until it is -->
-    <nav class="sm-tabs sm-mode" id="smMode" aria-label="Mode" hidden><a class="sm-tab" aria-current="page" data-mode="snowmaking">Snowmaking</a><a class="sm-tab" data-mode="operations">New snow &amp; operations</a></nav>
+    <!-- mode switch: Snowmaking, or "New snow & operations" (Mountain Operations, ?mode=operations, assets/mountain.js) -->
+    <nav class="sm-tabs sm-mode" id="smMode" aria-label="Mode"><a class="sm-tab" href="?" aria-current="page" data-mode="snowmaking">Snowmaking</a><a class="sm-tab" href="?mode=operations" data-mode="operations">New snow &amp; operations</a></nav>
   </header>
   <p class="sm-source" id="smSource"></p>
   <section class="card sm-evform" id="smEvForm" hidden></section>
@@ -56,6 +56,16 @@
   <section class="card sm-equip" id="smEquip"></section>
   <section class="card sm-details" id="smDetails"></section>
 </main>
+<main class="sm-page mt-page" id="mtPage" hidden>
+  <section class="card sm-head mt-head" id="mtHead" aria-live="polite"><p class="sm-when">Loading…</p></section>
+  <section class="card" id="mtChecks"></section>
+  <section class="card" id="mtReport"></section>
+  <section class="card" id="mtGroom"></section>
+  <section class="card" id="mtLifts"></section>
+  <section class="card mt-patrol" id="mtPatrol"></section>
+  <section class="card" id="mtOps"></section>
+  <section class="card sm-details" id="mtDetails"></section>
+</main>
 <script src="assets/ops-core.js?v=3ab2c624b6"></script>
 <script src="assets/ops-data.js?v=e1c5304b67"></script>
 <script src="assets/blend-path.js?v=3bd7fbbf15"></script>
@@ -69,6 +79,9 @@
 <script src="assets/snowmaking-region.js?v=cdd4179097"></script>
 <script src="assets/snowmaking-events.js?v=751f91d7dd"></script>
 <script src="assets/snowmaking-equipment.js?v=725f4de7c7"></script>
-<script src="assets/snowmaking.js?v=1ec348be84"></script>
+<script src="assets/mountain-core.js?v=02c236e1e6"></script>
+<script src="assets/mountain-cases.js?v=9f585fc295"></script>
+<script src="assets/mountain.js?v=51d0df8891"></script>
+<script src="assets/snowmaking.js?v=a19dc6dff1"></script>
 </body>
 </html>

@@ -118,8 +118,8 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
         if (e.zones) { const zs = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.sm-zone')].map((z) => [z.dataset.zone, { st: z.dataset.zstate, why: z.querySelector('.sm-zwhy').textContent }])));
           check(Object.entries(e.zones).every(([k, v]) => zs[k] && zs[k].st === v), `${tag} zone states ${JSON.stringify(Object.fromEntries(Object.entries(zs).map(([k, v]) => [k, v.st])))}`);
           for (const [k, re] of Object.entries(e.zoneWhy || {})) check(re.test(zs[k].why), `${tag} ${k} reason in one line (${zs[k].why})`);
-          { const m = await page.evaluate(() => ({ mode: document.getElementById('smMode').hidden, guns: [...document.querySelectorAll('.sm-zmeta')].map((x) => x.dataset.gun).join() }));
-            check(m.mode && m.guns === 'fan,fan,lance', `${tag} mode switch hidden until built; gun type on each zone (${m.guns})`); }
+          { const m = await page.evaluate(() => ({ mode: !document.getElementById('smMode').hidden && document.querySelector('#smMode [aria-current]').dataset.mode === 'snowmaking', guns: [...document.querySelectorAll('.sm-zmeta')].map((x) => x.dataset.gun).join() }));
+            check(m.mode && m.guns === 'fan,fan,lance', `${tag} mode switch shows Snowmaking as current; gun type on each zone (${m.guns})`); }
           if (dev === 'desktop') {
             await page.evaluate(() => { window.print = () => { window.__printed = (window.__printed || 0) + 1; }; });
             await page.click('#smHandoff summary');

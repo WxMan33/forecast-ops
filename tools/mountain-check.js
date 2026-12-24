@@ -1,0 +1,95 @@
+#!/usr/bin/env node
+/* Offline browser check of the Mountain Operations view (snowmaking.html?mode=operations, forecast-ops #223). Each frozen
+   sample on desktop and iPhone: the lead (new snow by the cutoff, in Mountain Time), report period across the time change,
+   shared grid, incomplete intervals, stale or missing stations, unavailable fields, the patrol copy and bulletin link, the
+   wording limits, operator check levels, a crew reading, a midnight cutoff, no sideways scroll and no outside requests.
+   Usage: node tools/mountain-check.js [dir] */
+'use strict';
+const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
+const root = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(require('node:os').tmpdir(), 'mountain-check')); fs.mkdirSync(out, { recursive: true });
+const serve = () => http.createServer((req, res) => { const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\//, ''); const file = path.resolve(root, rel || 'index.html');
+  if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) { res.writeHead(404).end(); return; }
+  const type = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' }[path.extname(file)] || 'application/octet-stream';
+  res.writeHead(200, { 'Content-Type': type }); fs.createReadStream(file).pipe(res); });
+let failed = 0; const check = (ok, name) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
+const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, DESK = { viewport: { width: 1366, height: 900 } };
+const COPY = 'Weather inputs for resort patrol. Use your patrol assessment and procedures for inbounds decisions.';
+const EXPECT = {
+  storm: { range: '11–17', cut: /^by Sun 5 AM MST$/, period: /\(24 h\)/ },
+  quiet: { range: '0', cut: /^by Sat 5 AM MST$/, period: /\(24 h\)/ },
+  dst: { range: '2–3', cut: /^by Sun 5 AM MDT$/, period: /\(23 h, time change\)/ },
+  missing: { range: '10–17', cut: /^by Sun 5 AM MST$/, period: /\(24 h\)/ },
+};
+(async () => {
+  const srv = serve().listen(0, '127.0.0.1'); await new Promise((r) => srv.once('listening', r));
+  const base = `http://127.0.0.1:${srv.address().port}/snowmaking.html`, browser = await chromium.launch();
+  const open = async (dev, qs) => {
+    const ctx = await browser.newContext(dev === 'phone' ? PHONE : DESK), page = await ctx.newPage(), errs = [], outside = [];
+    page.on('pageerror', (e) => errs.push(e.message));
+    await ctx.route('**/*', (r) => { const u = r.request().url(); if (u.startsWith('http://127.0.0.1')) return r.continue(); if (/^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(u)) return r.abort(); outside.push(u); return r.abort(); });
+    await page.goto(`${base}?mode=operations${qs}`); await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 10000 });
+    return { ctx, page, errs, outside };
+  };
+  for (const dev of ['desktop', 'phone']) for (const [id, e] of Object.entries(EXPECT)) {
+    const tag = `${dev} ${id}:`, { ctx, page, errs, outside } = await open(dev, `&case=${id}`);
+    const r = await page.evaluate(() => ({ range: document.querySelector('[data-snow-range]').textContent, cut: document.querySelector('[data-cutoff]').textContent,
+      period: document.querySelector('.mt-head .sm-facts').textContent, src: document.getElementById('smSource').textContent, bands: [...document.querySelectorAll('.mt-bands li')].map((li) => li.dataset.band),
+      shared: (document.querySelector('[data-shared]') || {}).textContent || '', copy: document.querySelector('[data-patrol-copy]').textContent,
+      bull: document.querySelector('[data-bulletin] a') && document.querySelector('[data-bulletin] a').textContent, bullHref: document.querySelector('[data-bulletin] a') && document.querySelector('[data-bulletin] a').getAttribute('href'),
+      bullTimes: document.querySelector('[data-bulletin]').textContent, scroll: document.documentElement.scrollWidth - innerWidth,
+      na: document.querySelector('[data-unsupported]').textContent, vis: [...document.querySelectorAll('[data-lift] .sm-note')].map((p) => p.textContent).join(' '),
+      liftChecks: [...document.querySelectorAll('[data-liftcheck]')].map((p) => p.textContent).join(' '),
+      patrol: [...document.querySelectorAll('#mtPatrol > :not(.sm-note)')].map((x) => x.textContent).join(' '),
+      lead: document.getElementById('mtHead').textContent + document.getElementById('mtChecks').textContent + document.getElementById('mtGroom').textContent,
+      modes: [...document.querySelectorAll('#smMode a')].map((a) => `${a.dataset.mode}:${a.getAttribute('aria-current') || ''}`).join(),
+      snowHidden: [...document.querySelectorAll('.sm-page:not(#mtPage)')].every((m) => m.hidden), stale: document.querySelectorAll('[data-stale]').length,
+      inc: document.querySelectorAll('[data-incomplete]').length, anemo: (document.querySelector('[data-anemo]') || {}).dataset ? document.querySelector('[data-anemo]').dataset.anemo : null }));
+    check(r.range === e.range, `${tag} lead: new snow by the cutoff ${r.range} in (expected ${e.range})`);
+    check(e.cut.test(r.cut) && e.period.test(r.period), `${tag} cutoff in Mountain Time (${r.cut}; ${r.period.trim()})`);
+    check(/Times in Mountain Time \(M[SD]T\)$/.test(r.src) && /Not a forecast/.test(r.src), `${tag} source line says sample and Mountain Time (${r.src})`);
+    check(r.bands.join() === 'summit,mid,base' && /^Lower and Mid share one model grid point/.test(r.shared), `${tag} bands high to low; shared grid point named`);
+    check(r.copy === COPY, `${tag} patrol copy is ChatGPT's suggested text, verbatim`);
+    check(/regional backcountry forecast$/.test(r.bull) && r.bullHref === 'https://avalanche.state.co.us/' && /issued .* expires /.test(r.bullTimes), `${tag} CAIC link labelled "regional backcountry forecast", with issue and expiry`);
+    check(/Snow density not available · Powder totals not available/.test(r.na) && /Visibility not available/.test(r.vis), `${tag} unsupported fields stay visibly unavailable`);
+    check(!/\b(safe|unsafe|danger|operating|cleared|closed?|closure|reopen|route|mitigat)/i.test(r.liftChecks + r.patrol + r.lead), `${tag} no safety, rating, closure or lift-state wording outside the limits notes`);
+    check(r.modes === 'snowmaking:,operations:page' && r.snowHidden, `${tag} the "New snow & operations" mode is current; the Snowmaking view is hidden`);
+    if (id === 'missing') check(r.stale >= 1 && r.inc >= 3 && r.anemo === 'missing', `${tag} stale SNOTEL, incomplete intervals and a summit anemometer with no reading are shown (stale ${r.stale}, incomplete ${r.inc}, anemometer ${r.anemo})`);
+    else check(r.inc === 0, `${tag} no incomplete intervals`);
+    check(r.scroll <= 0, `${tag} no sideways scroll (${r.scroll}px)`);
+    check(!errs.length && !outside.length, `${tag} no script errors, no outside requests (${errs.concat(outside).join(' | ')})`);
+    if (dev === 'phone' || id === 'storm') await page.screenshot({ path: path.join(out, `mt-${id}-${dev}.png`), fullPage: true });
+    await ctx.close();
+  }
+  { /* operator settings: a lift check level flags a scheduled check; a midnight cutoff moves the report */
+    const tag = 'desktop storm settings:', { ctx, page } = await open('desktop', '&case=storm');
+    await page.click('#mtOps summary'); await page.fill('#mtOps input[data-lift="1"]', '50'); await page.press('#mtOps input[data-lift="1"]', 'Tab');
+    let t = await page.textContent('[data-lift="b"] [data-liftcheck]');
+    check(/^Scheduled check: gusts forecast to reach 58 mph at Sun 12 AM \(your check level 50 mph\)\.$/.test(t.trim()), `${tag} a check level of 50 mph flags a scheduled check (${t.trim()})`);
+    check(/Lift B: scheduled check/.test(await page.textContent('#mtChecks')), `${tag} the check is listed under crew checks`);
+    await page.fill('#mtOps input[data-lift="1"]', '70'); await page.press('#mtOps input[data-lift="1"]', 'Tab'); t = await page.textContent('[data-lift="b"] [data-liftcheck]');
+    check(/^Below your check level \(70 mph\)\.$/.test(t.trim()), `${tag} above the forecast gusts, no flag (${t.trim()})`);
+    await page.fill('#mtOps input[data-k="cutoff"]', '00:00'); await page.press('#mtOps input[data-k="cutoff"]', 'Tab');
+    t = await page.textContent('[data-cutoff]'); check(/^by Sun 12 AM MST$/.test(t), `${tag} a midnight cutoff (${t})`);
+    await page.reload(); await page.waitForFunction(() => document.body.dataset.ready);
+    check(/^by Sun 12 AM MST$/.test(await page.textContent('[data-cutoff]')), `${tag} settings persist on this device`);
+    await page.click('#mtOps summary'); await page.click('#mtOpsReset'); check(/^by Sun 5 AM MST$/.test(await page.textContent('[data-cutoff]')), `${tag} reset restores the demo values`);
+    /* crew reading: needs a time and a name; then it shows as observed */
+    await page.click('#mtObsForm summary'); await page.selectOption('[data-o="band"]', 'base'); await page.fill('[data-o="newIn"]', '3'); await page.click('#mtObsAdd');
+    check(/Needs a time, a name/.test(await page.textContent('#mtObsMsg')), `${tag} a reading without time and name is refused`);
+    await page.fill('[data-o="t"]', '2026-12-26T13:30'); await page.fill('[data-o="by"]', 'Test crew'); await page.click('#mtObsAdd');
+    const o = await page.textContent('tr[data-band="base"] [data-obs]');
+    check(/^3 in new.*stake, Sat 1:30 PM MST, Test crew$/.test(o.trim()), `${tag} the reading shows as observed, with time and author (${o.trim()})`);
+    check(!/Lower: no stake/.test(await page.textContent('#mtChecks')), `${tag} the crew check for a missing Lower reading clears`);
+    await ctx.close();
+  }
+  { /* the Snowmaking view keeps working and links to the new mode */
+    const ctx = await browser.newContext(DESK), page = await ctx.newPage();
+    await ctx.route('**/*', (r) => (r.request().url().startsWith('http://127.0.0.1') ? r.continue() : r.abort()));
+    await page.goto(`${base}?site=snow-trails&case=sustained`); await page.waitForFunction(() => document.body.dataset.ready);
+    const m = await page.evaluate(() => ({ hidden: document.getElementById('mtPage').hidden, href: document.querySelector('#smMode [data-mode="operations"]').getAttribute('href'), cur: document.querySelector('#smMode [aria-current]').dataset.mode, head: !!document.querySelector('[data-net-hours]') }));
+    check(m.hidden && m.href === '?mode=operations' && m.cur === 'snowmaking' && m.head, 'snowmaking: the Snowmaking view is unchanged and links to "New snow & operations"');
+    await ctx.close();
+  }
+  await browser.close(); srv.close();
+  console.log(failed ? `FAILED ${failed}` : 'ok - mountain browser check'); process.exit(failed ? 1 : 0);
+})();
