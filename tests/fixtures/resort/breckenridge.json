@@ -1,0 +1,397 @@
+{
+ "layout": {
+  "id": "breckenridge-ref",
+  "name": "Breckenridge (multi-peak reference layout)",
+  "tz": "America/Denver",
+  "geometryNote": "APPROXIMATE representative points placed for structure testing only. Not verified, not OpenStreetMap, not resort data. Replace with OSM aerialway geometry or resort-supplied terminals before any operational use.",
+  "areas": [
+   {
+    "id": "peak6",
+    "name": "Peak 6"
+   },
+   {
+    "id": "peak7",
+    "name": "Peak 7"
+   },
+   {
+    "id": "peak8",
+    "name": "Peak 8"
+   },
+   {
+    "id": "peak9",
+    "name": "Peak 9"
+   },
+   {
+    "id": "peak10",
+    "name": "Peak 10"
+   },
+   {
+    "id": "town",
+    "name": "Town"
+   }
+  ],
+  "locations": [
+   {
+    "id": "z-town-base",
+    "kind": "zone",
+    "name": "Town base (gondola lot)",
+    "zoneId": "town",
+    "lat": 39.4855,
+    "lon": -106.0459,
+    "elevations": [
+     {
+      "kind": "dem",
+      "m": 2911.4,
+      "source": "AWS Terrain Tiles (Terrarium z14; USGS 3DEP in the US), terrain estimate, not a surveyed terminal height",
+      "asOf": "2026-12-24T23:05Z"
+     }
+    ]
+   },
+   {
+    "id": "z-peak9-base",
+    "kind": "zone",
+    "name": "Peak 9 base",
+    "zoneId": "peak9",
+    "lat": 39.474,
+    "lon": -106.056,
+    "elevations": [
+     {
+      "kind": "dem",
+      "m": 3010.6,
+      "source": "AWS Terrain Tiles (Terrarium z14; USGS 3DEP in the US), terrain estimate, not a surveyed terminal height",
+      "asOf": "2026-12-24T23:05Z"
+     }
+    ]
+   },
+   {
+    "id": "z-peak8-base",
+    "kind": "zone",
+    "name": "Peak 8 base",
+    "zoneId": "peak8",
+    "lat": 39.4797,
+    "lon": -106.0717,
+    "elevations": [
+     {
+      "kind": "dem",
+      "m": 3095.4,
+      "source": "AWS Terrain Tiles (Terrarium z14; USGS 3DEP in the US), terrain estimate, not a surveyed terminal height",
+      "asOf": "2026-12-24T23:05Z"
+     }
+    ]
+   },
+   {
+    "id": "z-peak6-upper",
+    "kind": "zone",
+    "name": "Peak 6 upper bowl",
+    "zoneId": "peak6",
+    "lat": 39.493,
+    "lon": -106.096,
+    "elevations": [
+     {
+      "kind": "dem",
+      "m": 3397.1,
+      "source": "AWS Terrain Tiles (Terrarium z14; USGS 3DEP in the US), terrain estimate, not a surveyed terminal height",
+      "asOf": "2026-12-24T23:05Z"
+     }
+    ]
+   },
+   {
+    "id": "t-gondola-bottom",
+    "kind": "terminal",
+    "name": "Gondola bottom (town)",
+    "assetId": "gondola",
+    "zoneId": "town",
+    "lat": 39.4855,
+    "lon": -106.0459,
+    "elevations": [
+     {
+      "kind": "dem",
+      "m": 2911.4,
+      "source": "AWS Terrain Tiles (Terrarium z14; USGS 3DEP in the US), terrain estimate, not a surveyed terminal height",
+      "asOf": "2026-12-24T23:05Z"
+     }
+    ]
+   },
+   {
+    "id": "t-gondola-mid1",
+    "kind": "terminal",
+    "name": "Gondola middle (Shock Hill)",
+    "assetId": "gondola",
+    "zoneId": "town",
+    "lat": 39.488,
+    "lon": -106.056,
+    "elevations": [
+     {
+      "kind": "dem",
+      "m": 2977.0,
+      "source": "AWS Terrain Tiles (Terrarium z14; USGS 3DEP in the US), terrain estimate, not a surveyed terminal height",
+      "asOf": "2026-12-24T23:05Z"
+     }
+    ]
+   },
+   {
+    "id": "t-gondola-mid2",
+    "kind": "terminal",
+    "name": "Gondola middle (Peak 7)",
+    "assetId": "gondola",
+    "zoneId": "peak7",
+    "lat": 39.4876,
+    "lon": -106.0663,
+    "elevations": [
+     {
+      "kind": "dem",
+      "m": 3035.9,
+      "source": "AWS Terrain Tiles (Terrarium z14; USGS 3DEP in the US), terrain estimate, not a surveyed terminal height",
+      "asOf": "2026-12-24T23:05Z"
+     }
+    ]
+   },
+   {
+    "id": "t-gondola-top",
+    "kind": "terminal",
+    "name": "Gondola top (Peak 8 base)",
+    "assetId": "gondola",
+    "zoneId": "peak8",
+    "lat": 39.4797,
+    "lon": -106.0717,
+    "elevations": [
+     {
+      "kind": "dem",
+      "m": 3095.4,
+      "source": "AWS Terrain Tiles (Terrarium z14; USGS 3DEP in the US), terrain estimate, not a surveyed terminal height",
+      "asOf": "2026-12-24T23:05Z"
+     }
+    ]
+   },
+   {
+    "id": "t-imperial-bottom",
+    "kind": "terminal",
+    "name": "Upper chair bottom (Peak 8)",
+    "assetId": "imperial",
+    "zoneId": "peak8",
+    "lat": 39.4752,
+    "lon": -106.096,
+    "elevations": [
+     {
+      "kind": "dem",
+      "m": 3692.2,
+      "source": "AWS Terrain Tiles (Terrarium z14; USGS 3DEP in the US), terrain estimate, not a surveyed terminal height",
+      "asOf": "2026-12-24T23:05Z"
+     }
+    ]
+   },
+   {
+    "id": "t-imperial-top",
+    "kind": "terminal",
+    "name": "Upper chair top (Peak 8)",
+    "assetId": "imperial",
+    "zoneId": "peak8",
+    "lat": 39.4706,
+    "lon": -106.1018,
+    "exposed": true,
+    "elevations": [
+     {
+      "kind": "dem",
+      "m": 3838.4,
+      "source": "AWS Terrain Tiles (Terrarium z14; USGS 3DEP in the US), terrain estimate, not a surveyed terminal height",
+      "asOf": "2026-12-24T23:05Z"
+     }
+    ]
+   },
+   {
+    "id": "t-falcon-bottom",
+    "kind": "terminal",
+    "name": "Chair bottom (Peak 10)",
+    "assetId": "falcon",
+    "zoneId": "peak10",
+    "lat": 39.457,
+    "lon": -106.07,
+    "elevations": [
+     {
+      "kind": "dem",
+      "m": 3379.6,
+      "source": "AWS Terrain Tiles (Terrarium z14; USGS 3DEP in the US), terrain estimate, not a surveyed terminal height",
+      "asOf": "2026-12-24T23:05Z"
+     }
+    ]
+   },
+   {
+    "id": "t-falcon-top",
+    "kind": "terminal",
+    "name": "Chair top (Peak 10)",
+    "assetId": "falcon",
+    "zoneId": "peak10",
+    "lat": 39.447,
+    "lon": -106.08,
+    "elevations": [
+     {
+      "kind": "dem",
+      "m": 3591.3,
+      "source": "AWS Terrain Tiles (Terrarium z14; USGS 3DEP in the US), terrain estimate, not a surveyed terminal height",
+      "asOf": "2026-12-24T23:05Z"
+     }
+    ]
+   },
+   {
+    "id": "f-peak8-ridge",
+    "kind": "forecastPoint",
+    "name": "Exposed upper point (Peak 8 ridge)",
+    "zoneId": "peak8",
+    "lat": 39.4706,
+    "lon": -106.1018,
+    "exposed": true,
+    "elevations": [
+     {
+      "kind": "dem",
+      "m": 3838.4,
+      "source": "AWS Terrain Tiles (Terrarium z14; USGS 3DEP in the US), terrain estimate, not a surveyed terminal height",
+      "asOf": "2026-12-24T23:05Z"
+     }
+    ]
+   }
+  ],
+  "stations": [
+   {
+    "id": "CPMC2",
+    "network": "CO_DCP",
+    "name": "Copper Mountain SNOTEL",
+    "kind": "snotel",
+    "lat": 39.4895,
+    "lon": -106.171,
+    "elevM": 3216,
+    "elevSource": "IEM station metadata",
+    "lastReportT": 1798149600000
+   },
+   {
+    "id": "BKRC2",
+    "network": "CO_DCP",
+    "name": "Breckenridge 5S",
+    "kind": "dcp",
+    "lat": 39.4086,
+    "lon": -106.0458,
+    "elevM": 3132,
+    "elevSource": "IEM station metadata",
+    "lastReportT": 1798149600000
+   },
+   {
+    "id": "CCU",
+    "network": "CO_ASOS",
+    "name": "Copper Mtn / Red Cliff Pass (CDOT)",
+    "kind": "awos",
+    "lat": 39.475,
+    "lon": -106.153,
+    "elevM": 3680,
+    "elevSource": "IEM station metadata",
+    "lastReportT": 1798152900000
+   }
+  ]
+ },
+ "lookups": {
+  "nwsPoints": {
+   "z-town-base": {
+    "gridId": "BOU",
+    "gridX": 25,
+    "gridY": 53
+   },
+   "z-peak9-base": {
+    "gridId": "BOU",
+    "gridX": 25,
+    "gridY": 52
+   },
+   "z-peak8-base": {
+    "gridId": "BOU",
+    "gridX": 24,
+    "gridY": 53
+   },
+   "z-peak6-upper": {
+    "gridId": "BOU",
+    "gridX": 24,
+    "gridY": 53
+   },
+   "t-gondola-bottom": {
+    "gridId": "BOU",
+    "gridX": 25,
+    "gridY": 53
+   },
+   "t-gondola-mid1": {
+    "gridId": "BOU",
+    "gridX": 25,
+    "gridY": 53
+   },
+   "t-gondola-mid2": {
+    "gridId": "BOU",
+    "gridX": 25,
+    "gridY": 53
+   },
+   "t-gondola-top": {
+    "gridId": "BOU",
+    "gridX": 24,
+    "gridY": 53
+   },
+   "t-imperial-bottom": {
+    "gridId": "BOU",
+    "gridX": 24,
+    "gridY": 53
+   },
+   "t-imperial-top": {
+    "gridId": "BOU",
+    "gridX": 23,
+    "gridY": 52
+   },
+   "t-falcon-bottom": {
+    "gridId": "BOU",
+    "gridX": 24,
+    "gridY": 52
+   },
+   "t-falcon-top": {
+    "gridId": "BOU",
+    "gridX": 24,
+    "gridY": 51
+   },
+   "f-peak8-ridge": {
+    "gridId": "BOU",
+    "gridX": 23,
+    "gridY": 52
+   }
+  },
+  "nwsElevM": {
+   "nws:BOU/24,52": 3401.0,
+   "nws:BOU/25,52": 3073.0,
+   "nws:BOU/23,52": 3738.1,
+   "nws:BOU/24,51": 3525.0,
+   "nws:BOU/24,53": 3290.9,
+   "nws:BOU/25,53": 2986.1
+  },
+  "hrrrTerrainM": {
+   "hrrr:655,577": 2984.7,
+   "hrrr:654,577": 3162.1,
+   "hrrr:653,577": 3485.0,
+   "hrrr:654,576": 3390.1
+  },
+  "nowMs": 1798153562733
+ },
+ "check": {
+  "hrrrNearestByGribLatLon": {
+   "z-town-base": "hrrr:655,577",
+   "z-peak9-base": "hrrr:655,577",
+   "z-peak8-base": "hrrr:654,577",
+   "z-peak6-upper": "hrrr:654,577",
+   "t-gondola-bottom": "hrrr:655,577",
+   "t-gondola-mid1": "hrrr:655,577",
+   "t-gondola-mid2": "hrrr:654,577",
+   "t-gondola-top": "hrrr:654,577",
+   "t-imperial-bottom": "hrrr:654,577",
+   "t-imperial-top": "hrrr:653,577",
+   "t-falcon-bottom": "hrrr:654,576",
+   "t-falcon-top": "hrrr:654,576",
+   "f-peak8-ridge": "hrrr:653,577"
+  }
+ },
+ "sources": {
+  "dem": "AWS Terrain Tiles (Mapzen/Amazon), USGS 3DEP in the US: terrain estimate",
+  "nws": "api.weather.gov points + gridpoint elevation",
+  "hrrr": "NOAA HRRR HGT surface, 2026-12-24 12Z f00 (noaa-hrrr-bdp-pds)",
+  "stations": "IEM currents (mesonet.agron.iastate.edu)"
+ },
+ "builtAt": "2026-12-24T23:05Z"
+}
