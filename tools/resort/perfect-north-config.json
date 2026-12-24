@@ -1,0 +1,95 @@
+{
+ "id": "perfect-north-osm",
+ "name": "Perfect North Slopes (public OSM layout)",
+ "tz": "America/New_York",
+ "geometryNote": "Lift lines and end nodes from OpenStreetMap (ODbL, (c) OpenStreetMap contributors), fetched 2026-12-24. Elevations are USGS 3DEP ground estimates (EPQS) at OSM end nodes, not surveyed terminal heights. Bottom/top chosen by the lower EPQS end. Zones are elevation bands chosen by Claude (base under 165 m, summit 230 m and up), not resort-supplied. Not verified by the resort.",
+ "resortFigures": [],
+ "areas": [
+  {
+   "id": "base",
+   "name": "Base"
+  },
+  {
+   "id": "mid",
+   "name": "Mid"
+  },
+  {
+   "id": "summit",
+   "name": "Summit"
+  }
+ ],
+ "stations": [
+  {
+   "id": "CVG",
+   "network": "KY_ASOS",
+   "name": "Cincinnati / N Kentucky Intl",
+   "kind": "asos",
+   "lat": 39.0431,
+   "lon": -84.6717,
+   "elevM": 267.0,
+   "elevSource": "IEM station metadata"
+  },
+  {
+   "id": "LUK",
+   "network": "OH_ASOS",
+   "name": "Cincinnati / Lunken",
+   "kind": "asos",
+   "lat": 39.1033,
+   "lon": -84.4186,
+   "elevM": 155.0,
+   "elevSource": "IEM station metadata"
+  }
+ ],
+ "typeGroups": {
+  "chair_lift": "chair",
+  "gondola": "gondola",
+  "t-bar": "surface",
+  "platter": "surface",
+  "magic_carpet": "carpet",
+  "rope_tow": "tow"
+ },
+ "skip": {},
+ "inventory": {
+  "resortLiftCount": 15,
+  "resortByType": {
+   "chair": 5,
+   "carpet": 8,
+   "tow": 2
+  },
+  "resortSource": "perfectnorth.com, per the spec (forecast-ops #223 8048921647): 5 chairs, 8 carpets, 2 rope tows",
+  "note": "Mapped 14 of 15: one carpet is not in OSM. Unknown geometry stays unknown."
+ },
+ "zoneBands": [
+  {
+   "zone": "base",
+   "minM": 0,
+   "maxM": 165
+  },
+  {
+   "zone": "mid",
+   "minM": 165,
+   "maxM": 230
+  },
+  {
+   "zone": "summit",
+   "minM": 230,
+   "maxM": 9999
+  }
+ ],
+ "exposed": [],
+ "resortElevations": [],
+ "zones": [
+  {
+   "id": "z-base",
+   "name": "Base (chair bottoms)",
+   "zoneId": "base",
+   "representativeOf": "t-osm-28742250-bottom"
+  },
+  {
+   "id": "z-summit",
+   "name": "Summit (chair tops)",
+   "zoneId": "summit",
+   "representativeOf": "t-osm-256851056-top"
+  }
+ ]
+}

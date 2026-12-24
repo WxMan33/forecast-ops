@@ -85,11 +85,12 @@
     locs.filter((l) => l.kind === "terminal" && l.assetId).forEach((l) => { let a = assets.find((x) => x.id === l.assetId); if (!a) assets.push((a = { id: l.assetId, terminals: [] })); a.terminals.push(l.id); });
     const meta = Object.fromEntries((resort.assets || []).map((a) => [a.id, a]));
     assets.forEach((a) => { const t = a.terminals.map((id) => locs.find((l) => l.id === id)), m = meta[a.id] || {};
-      Object.assign(a, { name: m.name || null, type: m.type || null, source: m.source || null, verified: m.verified === true });
+      Object.assign(a, { name: m.name || null, type: m.type || null, typeGroup: m.typeGroup || null, source: m.source || null, verified: m.verified === true,
+        line: m.line || null, lineReversed: m.lineReversed === true });
       a.zones = [...new Set(t.map((x) => x.zoneId).filter(Boolean))]; a.crossesZones = a.zones.length > 1;
       a.hrrrCells = [...new Set(t.map((x) => x.hrrr.key).filter(Boolean))]; a.nwsCells = [...new Set(t.map((x) => x.nws.key).filter(Boolean))];
       a.rise = t.length > 1 ? rise(t[0], t[t.length - 1]) : null; });
-    return { resort: resort.id, name: resort.name, tz: resort.tz, geometryNote: resort.geometryNote || null, locations: locs, assets, forecastPoints: points, requests, sharedGroups: points.filter((p) => p.shared).map((p) => ({ key: p.key, members: p.members })), exposed, stations,
+    return { resort: resort.id, name: resort.name, tz: resort.tz, geometryNote: resort.geometryNote || null, inventory: resort.inventory || null, boundary: resort.boundary || null, excluded: resort.excluded || null, locations: locs, assets, forecastPoints: points, requests, sharedGroups: points.filter((p) => p.shared).map((p) => ({ key: p.key, members: p.members })), exposed, stations,
       counts: { locations: locs.length, hrrrCells: points.filter((p) => p.source === "hrrr").length, nwsCells: points.filter((p) => p.source === "nws").length } };
   }
 

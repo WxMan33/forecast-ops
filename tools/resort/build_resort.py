@@ -30,13 +30,11 @@ for p in {(v["gridId"], v["gridX"], v["gridY"]) for v in nwsPoints.values()}:
 h = eccodes.codes_new_from_message(open(sys.argv[2], "rb").read())
 la = eccodes.codes_get_double_array(h, "latitudes"); lo = eccodes.codes_get_double_array(h, "longitudes"); hv = eccodes.codes_get_double_array(h, "values"); nx = eccodes.codes_get(h, "Nx")
 hrrrTerrainM, hrrrNearest = {}, {}
+import numpy as np
+la, lo, hv = np.asarray(la), np.asarray(lo) - 360, np.asarray(hv)
 for l in lay["locations"]:
-    best = None
-    for j in range(560, 620):
-        for i in range(640, 700):
-            k = j * nx + i; d = (la[k] - l["lat"]) ** 2 + ((lo[k] - 360 - l["lon"]) * math.cos(math.radians(l["lat"]))) ** 2
-            if best is None or d < best[0]: best = (d, i, j, k)
-    key = f"hrrr:{best[1]},{best[2]}"; hrrrTerrainM[key] = round(hv[best[3]], 1); hrrrNearest[l["id"]] = key
+    k = int(np.argmin((la - l["lat"]) ** 2 + ((lo - l["lon"]) * math.cos(math.radians(l["lat"]))) ** 2))
+    key = f"hrrr:{k % nx},{k // nx}"; hrrrTerrainM[key] = round(float(hv[k]), 1); hrrrNearest[l["id"]] = key
 cur = {}
 for net in {s["network"] for s in lay["stations"]}:
     for r in json.loads(get(f"https://mesonet.agron.iastate.edu/api/1/currents.json?network={net}"))["data"]: cur[(net, r["station"])] = r.get("utc_valid")

@@ -1,5 +1,5 @@
 /* Resort forecast points: cell math, one request per distinct cell, shared cells stated, elevation kinds kept apart,
-   stations separate with age. Fixture: Breckenridge public layout. OpenStreetMap lift lines (ODbL) and USGS 3DEP (EPQS)
+   stations separate with age. Fixtures: Breckenridge and Perfect North public layouts. OpenStreetMap lift lines (ODbL) and USGS 3DEP (EPQS)
    end-node estimates, fetched by ws0 (#76 8049295528). NWS, HRRR and IEM lookups via tools/resort/build_resort.py. */
 "use strict";
 const assert = require("assert");
@@ -71,4 +71,36 @@ assert.equal(both.assets[0].rise.kind, "resort", "rise prefers the better kind p
 assert.ok(p.stations.every((s) => s.ageH != null && s.ageH >= 0 && /observed, not a forecast/.test(s.note)));
 assert.ok(!p.forecastPoints.some((fp) => p.stations.some((s) => fp.members.includes(s.id))));
 assert.match(p.geometryNote, /OpenStreetMap/); assert.match(p.geometryNote, /not surveyed/);
+/* full OSM lines: GeoJSON [lon, lat] in OSM order; reversed when that order runs top to bottom */
+for (const a of p.assets) {
+  assert.ok(Array.isArray(a.line) && a.line.length >= 2 && a.line.every((c) => c.length === 2 && c[0] < -100 && c[1] > 39), `line for ${a.id}`);
+  const b = loc(a.terminals[0]), t = loc(a.terminals[a.terminals.length - 1]), first = a.line[0], last = a.line[a.line.length - 1];
+  const [lo, hi] = a.lineReversed ? [last, first] : [first, last];
+  assert.deepEqual([lo[1], lo[0], hi[1], hi[0]], [b.lat, b.lon, t.lat, t.lon], `terminals are the line ends, bottom first (${a.id})`);
+}
+assert.equal(asset("osm-1332924725").lineReversed, false);
+/* no included line is mapped top to bottom here, so check the converter's flag on a synthetic reversed way */
+{ const { execFileSync } = require("child_process"), fs = require("fs"), os = require("os"), path = require("path");
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "rfp-")), w = (n, o) => fs.writeFileSync(path.join(d, n), JSON.stringify(o));
+  w("osm.json", { fetchedAt: "2026-12-24T00:00Z", ways: [{ id: 1, tags: { aerialway: "chair_lift", name: "Synthetic" }, coords: [[-106.10, 39.47], [-106.09, 39.475], [-106.07, 39.48]] }], ends: { 1: { first: 3600, last: 3000 } } });
+  w("cfg.json", { id: "s", name: "s", tz: "UTC", geometryNote: "synthetic", resortFigures: [], areas: [], stations: [], typeGroups: { chair_lift: "chair" }, inventory: {}, zones: [] });
+  execFileSync("python3", [path.join(__dirname, "../tools/resort/osm_to_layout.py"), path.join(d, "osm.json"), path.join(d, "cfg.json"), path.join(d, "out.json")]);
+  const s = JSON.parse(fs.readFileSync(path.join(d, "out.json"))), sp = R.plan(s, {}), a = sp.assets[0], b = sp.locations.find((l) => l.id === a.terminals[0]);
+  assert.equal(a.lineReversed, true, "a way mapped top to bottom is flagged");
+  assert.deepEqual([b.lon, b.lat], a.line[a.line.length - 1], "its bottom terminal is the line's last node");
+  assert.equal(a.rise.ft, Math.round(600 * 3.28084)); } assert.equal(p.inventory.mappedLines, 35);
+assert.deepEqual(Object.keys(p.excluded).sort(), ["1524991765", "1586659564"], "the two goods ways are excluded on purpose");
+
+/* Perfect North: mapped 14 of 15; base and summit share one HRRR and one NWS cell, so the models give one forecast for both */
+const fn = require("./fixtures/resort/perfect-north.json"), pn = R.plan(fn.layout, fn.lookups), pl = (id) => pn.locations.find((l) => l.id === id);
+for (const l of pn.locations) assert.equal(l.hrrr.key, fn.check.hrrrNearestByGribLatLon[l.id], `HRRR cell for ${l.id}`);
+assert.deepEqual(pn.inventory.mappedByType, { chair: 5, carpet: 7, tow: 2 }); assert.equal(pn.inventory.mappedLines, 14); assert.equal(pn.inventory.resortLiftCount, 15);
+assert.deepEqual(pn.counts, { locations: 30, hrrrCells: 2, nwsCells: 2 }, "30 locations need 4 requests");
+const zb = pl("z-base"), zs = pl("z-summit");
+assert.equal(zb.hrrr.key, zs.hrrr.key); assert.equal(zb.nws.key, zs.nws.key);
+assert.ok(zb.sharedWith.hrrr.includes("z-summit"), "said out loud: base and summit share the cell");
+assert.ok(zb.hrrr.diffFt > 0 && zs.hrrr.diffFt < 0, "the cell's ground sits between base and summit");
+assert.ok(pn.assets.filter((a) => a.typeGroup === "chair").every((a) => a.rise && a.rise.kind === "dem" && a.rise.ft > 50 && a.rise.ft < 400));
+assert.ok(pn.stations.every((s) => s.ageH != null));
+console.log("ok - resort forecast points (" + pn.requests.length + " requests for " + pn.locations.length + " Perfect North locations)");
 console.log("ok - resort forecast points (" + p.requests.length + " requests for " + p.locations.length + " locations)");

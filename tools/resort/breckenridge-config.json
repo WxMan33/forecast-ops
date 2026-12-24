@@ -1,0 +1,188 @@
+{
+ "id": "breckenridge-osm",
+ "name": "Breckenridge (public OSM layout)",
+ "tz": "America/Denver",
+ "geometryNote": "Lift lines and end nodes from OpenStreetMap (ODbL, \u00a9 OpenStreetMap contributors), fetched 2026-12-24. Elevations are USGS 3DEP ground estimates (EPQS) at OSM end nodes, not surveyed terminal heights. Bottom/top chosen by the lower EPQS end. Zone assignments (per terminal where a lift crosses zones) and zone representative points are by Claude, not resort-supplied. Intermediate gondola stations are not in this extract. Not verified by the resort.",
+ "resortFigures": [
+  {
+   "label": "Highest elevation (Peak 8)",
+   "ft": 12998,
+   "place": "Peak 8 summit, no coordinates given"
+  },
+  {
+   "label": "Base elevation",
+   "ft": 9600,
+   "place": "not tied to a named base"
+  }
+ ],
+ "areas": [
+  {
+   "id": "town",
+   "name": "Town"
+  },
+  {
+   "id": "peak6",
+   "name": "Peak 6"
+  },
+  {
+   "id": "peak7",
+   "name": "Peak 7"
+  },
+  {
+   "id": "peak8",
+   "name": "Peak 8"
+  },
+  {
+   "id": "peak9",
+   "name": "Peak 9"
+  },
+  {
+   "id": "peak10",
+   "name": "Peak 10"
+  },
+  {
+   "id": "base-areas",
+   "name": "Base-area surface lifts"
+  }
+ ],
+ "stations": [
+  {
+   "id": "CPMC2",
+   "network": "CO_DCP",
+   "name": "Copper Mountain SNOTEL",
+   "kind": "snotel",
+   "lat": 39.4895,
+   "lon": -106.171,
+   "elevM": 3216,
+   "elevSource": "IEM station metadata"
+  },
+  {
+   "id": "BKRC2",
+   "network": "CO_DCP",
+   "name": "Breckenridge 5S",
+   "kind": "dcp",
+   "lat": 39.4086,
+   "lon": -106.0458,
+   "elevM": 3132,
+   "elevSource": "IEM station metadata"
+  },
+  {
+   "id": "CCU",
+   "network": "CO_ASOS",
+   "name": "Copper Mtn / Red Cliff Pass (CDOT)",
+   "kind": "awos",
+   "lat": 39.475,
+   "lon": -106.153,
+   "elevM": 3680,
+   "elevSource": "IEM station metadata"
+  }
+ ],
+ "typeGroups": {
+  "chair_lift": "chair",
+  "gondola": "gondola",
+  "t-bar": "surface",
+  "platter": "surface",
+  "magic_carpet": "carpet",
+  "rope_tow": "tow"
+ },
+ "skip": {
+  "1524991765": "aerialway=goods duplicate of the Horseshoe Bowl T-Bar (way 1332924725), mapped reversed",
+  "1586659564": "aerialway=goods 'Snowflake': closed zero-length loop, not a lift line"
+ },
+ "inventory": {
+  "resortLiftCount": 35,
+  "resortSource": "breckenridge.com mountain info, 'LIFTS 35' (rendered 2026-12-24)",
+  "note": "OSM coverage check; names not cross-checked against a resort lift list."
+ },
+ "assetZones": {
+  "osm-23260005": "peak8",
+  "osm-128943483": "peak9",
+  "osm-23259988": "peak9",
+  "osm-23259987": "peak9",
+  "osm-23259944": "peak8",
+  "osm-23260016": "peak9",
+  "osm-1127989862": "peak8",
+  "osm-23259961": "peak10",
+  "osm-842876947": "peak7",
+  "osm-23260004": "peak8",
+  "osm-23259945": "peak7",
+  "osm-268512446": "peak6",
+  "osm-23259960": "peak9",
+  "osm-1547803505": "peak8",
+  "osm-23260007": "peak9",
+  "osm-31535691": "peak8",
+  "osm-129449255": "peak8",
+  "osm-31535680": "peak9",
+  "osm-268511248": "peak6",
+  "osm-258686272": "base-areas",
+  "osm-258686273": "base-areas",
+  "osm-1232448765": "base-areas",
+  "osm-1232456115": "base-areas",
+  "osm-1213908176": "base-areas",
+  "osm-258687189": "base-areas",
+  "osm-258687190": "base-areas",
+  "osm-258689562": "base-areas",
+  "osm-258689777": "base-areas",
+  "osm-258689778": "base-areas",
+  "osm-1232448835": "base-areas",
+  "osm-1213908177": "base-areas",
+  "osm-258687507": "base-areas",
+  "osm-1332924725": "peak8"
+ },
+ "terminalZones": {
+  "t-osm-23259946-bottom": "peak9",
+  "t-osm-23259946-top": "peak8",
+  "t-osm-31535782-bottom": "town",
+  "t-osm-31535782-top": "peak8"
+ },
+ "exposed": [
+  "t-osm-23260004-top",
+  "t-osm-268512446-top"
+ ],
+ "resortElevations": [
+  {
+   "terminal": "t-osm-23260004-top",
+   "ft": 12840,
+   "source": "breckenridge.com mountain info (rendered 2026-12-24): 'Sitting at 12,840ft above sea level, Breck is home to the Imperial SuperChair'",
+   "asOf": "2026-12-24"
+  }
+ ],
+ "zones": [
+  {
+   "id": "z-town",
+   "name": "Town base",
+   "zoneId": "town",
+   "representativeOf": "t-osm-31535782-bottom"
+  },
+  {
+   "id": "z-peak9",
+   "name": "Peak 9 base",
+   "zoneId": "peak9",
+   "representativeOf": "t-osm-23260007-bottom"
+  },
+  {
+   "id": "z-peak8",
+   "name": "Peak 8 base",
+   "zoneId": "peak8",
+   "representativeOf": "t-osm-23259944-bottom"
+  },
+  {
+   "id": "z-peak7",
+   "name": "Peak 7 base",
+   "zoneId": "peak7",
+   "representativeOf": "t-osm-23259945-bottom"
+  },
+  {
+   "id": "z-peak6",
+   "name": "Peak 6 upper",
+   "zoneId": "peak6",
+   "representativeOf": "t-osm-268512446-top"
+  },
+  {
+   "id": "z-peak10",
+   "name": "Peak 10 upper",
+   "zoneId": "peak10",
+   "representativeOf": "t-osm-23259961-top"
+  }
+ ]
+}
