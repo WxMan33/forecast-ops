@@ -12,7 +12,7 @@
   const H = window.OfficialHazards, O = window.Ops;
   if (!H || !O) return;
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-  const host = document.getElementById("officialHazards"), spcHost = document.getElementById("officialSpc");
+  const host = document.getElementById("officialHazards"), spcHost = document.getElementById("officialSpc"), stHost = document.getElementById("ohStatus");
   if (!host && !spcHost) return;
   const LV = (x) => "lv" + Math.max(0, Math.min(4, x.level | 0));
   /* SPC convective categories take the official SPC palette as a flat accent (assets/spc-palette.js); text stays neutral */
@@ -80,6 +80,19 @@
     return `<p class="oh-lead none">No SPC severe risk area at this location <span class="oh-kind">(${L.stale48 ? "Days 1-3; Days 4-8 not current" : "next 8 days"})</span></p>
       ${extra.length ? `<p class="oh-lead-sub">${extra.join(" · ")}</p>` : ""}`;
   }
+  /* Blend's Sources & freshness line for the official feeds: when they were checked, what was found, what is stale or did
+     not answer. Always written, so a hidden card never hides a source problem. */
+  function blendStatus(s, near) {
+    if (!stHost) return;
+    const checked = s.at ? time(s.at, s.tz) + " " + zone(s.at, s.tz) : "unknown";
+    const L = severeLead(s), parts = [s.stale ? `Official hazards: not refreshed recently (last checked ${checked}); refreshing` : `Official hazards (NWS, SPC, WPC): checked ${checked}`];
+    const found = s.items.filter((x) => x.kind === "alert" || (!x.near && x.key !== "winter")).length;
+    if (!found && !s.unknown.length) parts.push("nothing in effect at this location");
+    if (near && near.length) parts.push(`${near.length} nearby outlook${near.length > 1 ? "s" : ""}, not over this location`);
+    if (L.stale48) parts.push("SPC Days 4-8 not current");
+    if (s.unknown.length) parts.push(`not confirmed: ${s.unknown.join("; ")} (not an all-clear)`);
+    stHost.textContent = parts.join(" · ") + ".";
+  }
   function renderBlend(s) {
     if (!host) return;
     const all = distinct(s.items), notWinter = (x) => x.key !== "winter"; // WPC winter chances live on the daily table's day flags
@@ -88,6 +101,19 @@
     const others = site.filter((x) => x.key !== "severe" || !(L.state === "site" && x === L.r.site)); // full lines in Details
     const brief = site.filter((x) => x.key !== "severe"); // rain, fire, tropical at the site: one compact visible line
     const quiet = !alerts.length && !site.length && !near.length && !s.unknown.length;
+    const alertUnk = s.unknown.filter((u) => /alert/i.test(u));
+    blendStatus(s, near);
+    /* Blend shows the card only when something official applies at this location: an alert in effect, an SPC severe risk
+       area over it, or another official outlook over it (rain, fire, tropical). WPC winter chances (day flags), nearby-only
+       outlooks, quiet lines and stale or unconfirmed sources never summon it; those live in Sources & freshness (#ohStatus).
+       If alerts could not be checked, one compact line says so (not an all-clear). (heads-up#76 8035701264) */
+    const applies = alerts.length > 0 || site.some((x) => !(x.key === "severe" && x.category === "TSTM")); // general thunder alone is not a risk
+
+    if (!applies) {
+      if (alertUnk.length) { host.innerHTML = `<p class="oh-unknown oh-compact" id="ohTitle"><b>NWS alerts not confirmed</b> for this location. Not an all-clear.</p>`; host.hidden = false; }
+      else { host.innerHTML = ""; host.hidden = true; }
+      host.setAttribute("aria-busy", "false"); decorate(); return;
+    }
     host.innerHTML = `<div class="oh-head"><h2 class="section-title" id="ohTitle">Official hazards</h2>${s.stale ? statusLine(s) : ""}</div>
       ${leadHtml(L)}
       ${alerts.length ? `<h3 class="oh-sub">Warnings, watches and advisories in effect</h3><ul class="oh-list">${alerts.map((x) => itemLine(x, s.tz)).join("")}</ul>`
@@ -141,7 +167,10 @@
     spcHost.hidden = false; spcHost.setAttribute("aria-busy", "false");
   }
   function renderFail(msg) {
-    for (const [h, title] of [[host, "Official hazards"], [spcHost, "Official SPC outlook at this location"]]) if (h) {
+    if (host) { host.innerHTML = `<p class="oh-unknown oh-compact" id="ohTitle"><b>Official hazards not confirmed</b> for this location: NWS, SPC and WPC could not be checked (${esc(msg)}). Not an all-clear. Retrying.</p>`;
+      host.hidden = false; host.setAttribute("aria-busy", "false"); }
+    if (stHost) stHost.textContent = `Official hazards: could not be checked (${msg}). Not an all-clear. Retrying.`;
+    for (const [h, title] of [[spcHost, "Official SPC outlook at this location"]]) if (h) {
       h.innerHTML = `<div class="oh-head"><h2 class="section-title">${title}</h2></div><p class="oh-unknown"><b>Not confirmed:</b> official hazards could not be checked (${esc(msg)}). This is not an all-clear. Retrying.</p>`;
       h.hidden = false; h.setAttribute("aria-busy", "false"); }
     cur = null; decorate(); window.dispatchEvent(new CustomEvent("ops:official-hazards", { detail: null }));
@@ -180,7 +209,8 @@
   async function load() {
     const l = O.location; if (!l || !isFinite(+l.lat)) return;
     const my = ++gen, key = keyOf(l);
-    for (const h of [host, spcHost]) if (h && (!cur || keyOf(cur.venue) !== key)) { h.setAttribute("aria-busy", "true"); if (h.hidden || !cur) { h.hidden = false; h.innerHTML = `<div class="oh-head"><h2 class="section-title">${h === host ? "Official hazards" : "Official SPC outlook at this location"}</h2></div><p class="msg">Checking NWS, SPC and WPC for this location…</p>`; } }
+    if (host && (!cur || keyOf(cur.venue) !== key)) { host.setAttribute("aria-busy", "true"); host.hidden = true; host.innerHTML = ""; if (stHost) stHost.textContent = "Official hazards: checking NWS, SPC and WPC for this location…"; }
+    for (const h of [spcHost]) if (h && (!cur || keyOf(cur.venue) !== key)) { h.setAttribute("aria-busy", "true"); if (h.hidden || !cur) { h.hidden = false; h.innerHTML = `<div class="oh-head"><h2 class="section-title">${h === host ? "Official hazards" : "Official SPC outlook at this location"}</h2></div><p class="msg">Checking NWS, SPC and WPC for this location…</p>`; } }
     if (cur && keyOf(cur.venue) !== key) { cur = null; decorate(); } // a new location never shows the old one's hazards
     try {
       const fx = window.__OFFICIAL_HAZARDS_FIXTURE;

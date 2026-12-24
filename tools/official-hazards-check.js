@@ -8,7 +8,9 @@
      tinted, never the outlook's (no claimed storm arrival).
    - Changed location (Cincinnati to Columbus): nothing of Cincinnati remains, at once and after loading; Columbus shows the
      Marginal only as nearby (distance and direction), with a dashed "Nearby" badge.
-   - Quiet: the strip says so, no badges, no tinted hours.
+   - Quiet, winter-only, nearby-only and SPC-unconfirmed points: no Official hazards card at all (Next 24 hours comes first);
+     Sources & freshness says when it was checked and what is stale or not confirmed. Unconfirmed NWS alerts keep one
+     compact line. Advisory, watch, warning and a local SPC risk show the card; active to quiet removes it without a flash.
    - Severe: the official SPC block sits above the experimental sections; Day 1 Marginal at Cincinnati; with a failed Day 1
      and expired Day 4-8 files: "Not confirmed", "Not current" and "Not refreshed recently", never quiet.
    - Phone width: no sideways scroll; no page errors anywhere.
@@ -48,6 +50,10 @@ async function open(page, loc, scenario, { phone = false, cmh = scenario, now = 
   return { ctx, p, errors };
 }
 const ready = (p, sel) => p.waitForFunction((s) => { const e = document.querySelector(s); return e && !e.hidden && e.getAttribute('aria-busy') === 'false'; }, sel, { timeout: 30000 });
+/* the Blend card settles hidden when nothing official applies: wait for the answer, not for the card */
+const settled = (p) => p.waitForFunction(() => { const e = document.getElementById('officialHazards'); return e && e.getAttribute('aria-busy') === 'false'; }, null, { timeout: 30000 });
+const card = (p) => p.evaluate(() => { const e = document.getElementById('officialHazards'), r = e.getBoundingClientRect(); return { hidden: e.hidden, h: Math.round(r.height), text: e.innerText || '', title: !!e.querySelector('#ohTitle.section-title'), status: (document.getElementById('ohStatus') || {}).textContent || '' }; });
+const firstCard = (p) => p.evaluate(() => { const v = [...document.querySelectorAll('.main > section.card')].find((e) => !e.hidden && e.getBoundingClientRect().height > 0); return v ? (v.querySelector('.section-title') || {}).textContent || v.id : null; });
 const text = (p, sel) => p.evaluate((s) => (document.querySelector(s) || {}).innerText || '', sel);
 const badges = (p) => p.evaluate(() => Object.fromEntries([...document.querySelectorAll('#daily tr[data-k]')].map((r) => [r.dataset.k, (r.querySelector('.oh-badge') || {}).textContent || ''])));
 const badgeNear = (p, k) => p.evaluate((k) => { const b = document.querySelector(`#daily tr[data-k="${k}"] .oh-badge`); return !!b && b.classList.contains('near'); }, k);
@@ -100,31 +106,24 @@ const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth > 
     else await o.p.evaluate((l) => window.Ops.setLocation(l), CMH);
     const now = await text(o.p, '#officialHazards'), nowB = await badges(o.p), nowT = await tinted(o.p);
     check(!/Wind Advisory|Marginal risk \(1 of 5\) at this location/.test(now) && !Object.values(nowB).some((v) => /Wind Advisory|^SPC Marginal/.test(v)) && !nowT.length, 'Changed location: nothing of Cincinnati remains while Columbus loads', now.slice(0, 200));
-    await ready(o.p, '#officialHazards'); await o.p.waitForTimeout(1500);
-    const c = await text(o.p, '#officialHazards'), cB = await badges(o.p), cT = await tinted(o.p);
-    check(!/Wind Advisory/.test(c) && !cT.length, 'Changed location: no Cincinnati advisory and no marked hours at Columbus');
-    check(/No SPC severe risk area at this location/.test(c), 'No SPC severe area at the site: the lead says so (general thunder is not called severe)', c.slice(0, 300));
-    check(/Nearby today: SPC Marginal risk \(1 of 5\), \d+ mi [a-z]+ \(not over this location\)/.test(c) && /General thunderstorms possible: Today/.test(c), 'No SPC severe area at the site: the nearby Marginal and the general thunder stay visible in one line', c.slice(0, 400));
-    await openDetails(o.p);
-    const c1 = await text(o.p, '#officialHazards');
-    check(/Nearby outlooks \(1\), not over this location/i.test(c1), 'Nearby-only polygon: listed under nearby, not at this location', c1.slice(0, 400));
-    const c2 = await text(o.p, '#officialHazards');
-    check(/Nearby: SPC Day 1 Marginal risk \(1 of 5\)/.test(c2) && /\d+ mi [a-z]+ of this location, not over it/.test(c2), 'Nearby-only polygon: distance and direction, "not over it"');
-    check(!/Marginal risk \(1 of 5\) at this location/.test(c2), 'Nearby-only polygon: never claimed at the site');
-    check(/Nearby SPC Marginal/.test(cB['2026-11-11'] || '') && await badgeNear(o.p, '2026-11-11'), 'Nearby-only polygon: a dashed "Nearby" badge on Wed', JSON.stringify(cB));
-    await shot(o.p, '#officialHazards', 'blend-strip-cmh-nearby');
+    await settled(o.p); await o.p.waitForTimeout(1500);
+    const c = await card(o.p), cB = await badges(o.p), cT = await tinted(o.p);
+    check(!/Wind Advisory/.test(c.text) && !cT.length, 'Changed location: no Cincinnati advisory and no marked hours at Columbus');
+    check(c.hidden && c.h === 0, 'Nearby-only and general thunder: the Official hazards card is gone, space included', JSON.stringify(c));
+    check(/checked/.test(c.status) && /1 nearby outlook, not over this location/.test(c.status), 'Nearby-only: Sources & freshness says when it was checked and that one outlook is nearby, not here', c.status);
+    check(/Nearby SPC Marginal/.test(cB['2026-11-11'] || '') && await badgeNear(o.p, '2026-11-11'), 'Nearby-only polygon: the dashed "Nearby" badge stays on Wed', JSON.stringify(cB));
     check(!o.errors.length, 'Blend: no page errors', o.errors.join('; '));
     await o.ctx.close();
   }
   /* ---- Blend, quiet ---- */
   {
     const o = await open('blend.html', CVG, 'quiet');
-    await ready(o.p, '#officialHazards'); await o.p.waitForSelector('#daily tr[data-k]', { timeout: 60000 }).catch(() => {}); await o.p.waitForTimeout(800);
-    const s = await text(o.p, '#officialHazards');
-    check(/No SPC severe risk area at this location/.test(s) && /No NWS warnings, watches or advisories at this location/.test(s), 'Quiet day: the strip says so', s.slice(0, 300));
-    check(!/Not confirmed/.test(s), 'Quiet day: nothing reported as not confirmed');
+    await settled(o.p); await o.p.waitForSelector('#daily tr[data-k]', { timeout: 60000 }).catch(() => {}); await o.p.waitForTimeout(800);
+    const c = await card(o.p);
+    check(c.hidden && c.h === 0 && !c.text, 'Quiet day: no Official hazards card and no quiet copy', JSON.stringify(c));
+    check(/checked/.test(c.status) && /nothing in effect at this location/.test(c.status) && !/not confirmed/i.test(c.status), 'Quiet day: Sources & freshness says checked, nothing in effect', c.status);
+    check(await firstCard(o.p) === 'Next 24 hours', 'Quiet day: Next 24 hours comes first', await firstCard(o.p));
     check(!Object.values(await badges(o.p)).some(Boolean) && !(await tinted(o.p)).length, 'Quiet day: no badges and no marked hours');
-    await shot(o.p, '#officialHazards', 'blend-strip-quiet');
     check(!o.errors.length, 'Blend quiet: no page errors', o.errors.join('; '));
     await o.ctx.close();
   }
@@ -148,18 +147,19 @@ const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth > 
     check(/^Today · SPC severe outlook not confirmed$/m.test(s) && /not an all-clear/i.test(s), 'Unavailable source: the lead says not confirmed, never quiet', s.slice(0, 300));
     check(!/No SPC severe risk area/.test(s), 'Unavailable source: no "no risk area" claim');
     check(/Not refreshed recently: last checked/.test(s), 'Unavailable source: an old answer says when it was checked, outside Details');
+    check(/Marginal risk/.test(await o.p.evaluate(() => { const d = document.querySelector('#officialHazards details'); d.open = true; return d.innerText; })), 'Unavailable Day 1, Day 2 Marginal at the site: the card shows (a later-day risk here still summons it)');
     check(!o.errors.length, 'Blend unavailable: no page errors', o.errors.join('; '));
     await o.ctx.close();
   }
   /* ---- Blend: a winter-only week (WPC WSSI-P), then a changed location and a changed date ---- */
   {
     const o = await open('blend.html', CVG, 'winter', { cmh: 'quiet' });
-    await ready(o.p, '#officialHazards'); await o.p.waitForSelector('#daily tr[data-k]', { timeout: 60000 }).catch(() => {});
+    await settled(o.p); await o.p.waitForSelector('#daily tr[data-k]', { timeout: 60000 }).catch(() => {});
     await o.p.waitForFunction(() => [...document.querySelectorAll('#daily .impact-item')].some((i) => /Winter weather possible/.test(i.textContent)), null, { timeout: 30000 }).catch(() => {});
     await openDetails(o.p);
     const s = await text(o.p, '#officialHazards'), f = await flagsOf(o.p), b = await badges(o.p);
-    check(!/Winter weather possible|Winter storm impacts|WSSI/.test(s), 'Winter: WSSI-P chances are out of the top panel (Details included)', s.slice(0, 400));
-    check(/winter outlook chances are on their days in the daily table/i.test(s) && /No SPC severe risk area at this location/.test(s), 'Winter: the panel points to the daily table; no SPC area is stated');
+    check(!/Winter weather possible|Winter storm impacts|WSSI/.test(s), 'Winter: WSSI-P chances are out of the top panel', s.slice(0, 400));
+    check((await card(o.p)).hidden, 'Winter-only week: WPC winter chances do not summon the Official hazards card');
     const winterDays = Object.entries(f).filter(([, v]) => v.some((x) => /winter/i.test(x))).map(([k]) => k);
     check(JSON.stringify(winterDays) === JSON.stringify(['2026-11-12', '2026-11-14']), 'Winter: flags only on Thu and Sat (no adjacent-day leakage into Fri, none on Wed)', JSON.stringify(f));
     check((f['2026-11-12'] || []).filter((x) => /winter/i.test(x)).join() === 'Winter weather possible (50%)', 'Winter: Thu reads "Winter weather possible (50%)", once', JSON.stringify(f['2026-11-12']));
@@ -173,14 +173,14 @@ const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth > 
     await shot(o.p, '#daily', 'blend-daily-winter');
     // changed location: Columbus answers quiet, so no winter flag may remain
     await o.p.evaluate((l) => window.Ops.setLocation(l), CMH);
-    await ready(o.p, '#officialHazards'); await o.p.waitForTimeout(2500);
+    await settled(o.p); await o.p.waitForTimeout(2500);
     const f2 = await flagsOf(o.p);
     check(!Object.values(f2).some((v) => v.some((x) => /winter/i.test(x))), 'Changed location: no Cincinnati winter flag remains at Columbus', JSON.stringify(f2));
     check(!o.errors.length, 'Blend winter: no page errors', o.errors.join('; '));
     await o.ctx.close();
     // changed date: a day later (Thu 8:30 AM EST), Thu is today and still the only Thu-window day
     const o2 = await open('blend.html', CVG, 'winter', { now: oh.NOW + 24 * oh.H });
-    await ready(o2.p, '#officialHazards'); await o2.p.waitForSelector('#daily tr[data-k]', { timeout: 60000 }).catch(() => {});
+    await settled(o2.p); await o2.p.waitForSelector('#daily tr[data-k]', { timeout: 60000 }).catch(() => {});
     await o2.p.waitForFunction(() => [...document.querySelectorAll('#daily .impact-item')].some((i) => /winter/i.test(i.textContent)), null, { timeout: 30000 }).catch(() => {});
     const f3 = await flagsOf(o2.p), d3 = Object.entries(f3).filter(([, v]) => v.some((x) => /winter/i.test(x))).map(([k]) => k);
     check(d3.includes('2026-11-12') && !d3.includes('2026-11-13') && d3.every((k) => k === '2026-11-12' || k === '2026-11-14'), 'Changed date: the Thu flag stays on Thu (today), nothing moves to Fri', JSON.stringify(f3));
@@ -300,6 +300,74 @@ const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth > 
     await shot(o.p, '#officialHazards', 'blend-strip-phone');
     check(!o.errors.length, 'Blend phone: no page errors', o.errors.join('; '));
     await o.ctx.close();
+  }
+  /* ---- Blend: the card shows only when something official applies here (heads-up#76 8035701264), phone and desktop ---- */
+  {
+    const S = oh.DEC23_SNOW, snowHour = (x, u) => (/\/cvg\//.test(u.pathname) && Date.parse(x.startTime) >= S.start && Date.parse(x.startTime) < S.end ? { ...x, shortForecast: S.short, probabilityOfPrecipitation: { value: S.pop } } : x);
+    for (const phone of [false, true]) {
+      const w = phone ? 'phone' : 'desktop';
+      /* the CVG screenshot: quiet here, SPC Days 4-8 stale, WPC winter chances Thu and Sat, the NWS timed snow line */
+      {
+        const o = await open('blend.html', CVG, 'cvgquiet', { phone, hourly: snowHour });
+        await settled(o.p); await o.p.waitForSelector('#daily tr[data-k]', { timeout: 60000 }).catch(() => {});
+        await o.p.waitForFunction(() => [...document.querySelectorAll('#next48HeadsUp .heads-up-chip')].some((c) => /snow/i.test(c.textContent)), null, { timeout: 30000 }).catch(() => {});
+        await o.p.waitForTimeout(800);
+        const c = await card(o.p), f = await flagsOf(o.p);
+        check(c.hidden && c.h === 0, `CVG quiet (${w}): no Official hazards card, space included`, JSON.stringify(c));
+        check(await firstCard(o.p) === 'Next 24 hours', `CVG quiet (${w}): Next 24 hours comes first`, await firstCard(o.p));
+        check(/SPC Days 4-8 not current/.test(c.status) && /checked/.test(c.status), `CVG quiet (${w}): the stale Days 4-8 file stays findable in Sources & freshness`, c.status);
+        check((f['2026-11-12'] || []).some((x) => /Winter weather possible \(50%\)/.test(x)) && (f['2026-11-14'] || []).some((x) => /Minor winter impacts possible/.test(x)), `CVG quiet (${w}): WPC winter chances stay on Thu and Sat`, JSON.stringify(f));
+        const chips = await o.p.evaluate(() => [...document.querySelectorAll('#next48HeadsUp .heads-up-chip')].map((x) => x.textContent.replace(/\s+/g, ' ').trim()));
+        check(chips.filter((x) => /snow/i.test(x)).length === 1 && chips.some((x) => /^NWS Thu 10 AM–7 PM ?Light snow possible$/.test(x)), `CVG quiet (${w}): the NWS timed snow chip stays in Next 48 hours`, JSON.stringify(chips));
+        if (phone) check(!(await overflow(o.p)), 'CVG quiet (phone): no sideways scroll');
+        await shot(o.p, '.main', 'blend-cvgquiet-' + w);
+        check(!o.errors.length, `CVG quiet (${w}): no page errors`, o.errors.join('; '));
+        await o.ctx.close();
+      }
+      /* unconfirmed feeds: alerts that did not answer keep one compact line; SPC that did not answer goes to Sources */
+      {
+        const o = await open('blend.html', CVG, 'alertsfail', { phone });
+        await settled(o.p); await o.p.waitForTimeout(500);
+        const c = await card(o.p);
+        check(!c.hidden && /^NWS alerts not confirmed for this location\. Not an all-clear\.$/.test(c.text.trim()) && !c.title, `Alerts unconfirmed (${w}): one compact line, never quiet, no full card`, JSON.stringify(c));
+        check(/not confirmed: NWS alerts for the venue not confirmed \(not an all-clear\)/.test(c.status), `Alerts unconfirmed (${w}): Sources & freshness says so too`, c.status);
+        check(!(phone && await overflow(o.p)), `Alerts unconfirmed (${w}): no sideways scroll`);
+        await shot(o.p, '#officialHazards', 'blend-alertsfail-' + w);
+        await o.ctx.close();
+        const o2 = await open('blend.html', CVG, 'spcfail', { phone });
+        await settled(o2.p); await o2.p.waitForTimeout(500);
+        const c2 = await card(o2.p);
+        check(c2.hidden && /not confirmed: SPC Day 1 outlook not confirmed \(not an all-clear\)/.test(c2.status) && !/nothing in effect/.test(c2.status), `SPC unconfirmed (${w}): no card; Sources says not confirmed, never "nothing in effect"`, JSON.stringify(c2));
+        check(!o.errors.length && !o2.errors.length, `Unconfirmed feeds (${w}): no page errors`, [...o.errors, ...o2.errors].join('; '));
+        await o2.ctx.close();
+      }
+      /* a confirmed advisory stays visible while another source is unconfirmed; a watch alone summons the card */
+      for (const [scen, re, name] of [['advstale', /Wind Advisory advisory in effect/, 'Advisory with SPC unconfirmed'], ['watch', /Winter Storm Watch watch in effect/, 'Watch only'], ['warning', /Severe Thunderstorm Warning warning in effect/, 'Warning'], ['spc-SLGT', /Slight risk \(2 of 5\)/, 'Local SPC Slight']]) {
+        const o = await open('blend.html', CVG, scen, { phone });
+        await ready(o.p, '#officialHazards'); await o.p.waitForTimeout(500);
+        const c = await card(o.p);
+        check(!c.hidden && c.title && re.test(c.text), `${name} (${w}): the Official hazards card shows`, c.text.slice(0, 300));
+        if (scen === 'spc-SLGT') { const sw = await o.p.evaluate(() => { const e = document.querySelector('#officialHazards .oh-lead .spc-sw'); return e ? getComputedStyle(e).backgroundColor : null; });
+          check(sw === 'rgb(246, 224, 94)' && /Slight risk \(2 of 5\)/.test(c.text), `${name} (${w}): SPC Slight keeps its yellow and the risk name`, String(sw)); }
+        if (phone) check(!(await overflow(o.p)), `${name} (phone): no sideways scroll`);
+        check(!o.errors.length, `${name} (${w}): no page errors`, o.errors.join('; '));
+        await o.ctx.close();
+      }
+      /* active to quiet point change: the card goes, with no old hazards and no placeholder flash */
+      {
+        const o = await open('blend.html', CVG, 'warning', { phone, cmh: 'quiet' });
+        await ready(o.p, '#officialHazards'); await o.p.waitForTimeout(500);
+        await o.p.evaluate(() => { window.__ohSeen = []; new MutationObserver(() => { const e = document.getElementById('officialHazards'); window.__ohSeen.push(e.hidden ? '' : e.innerText.slice(0, 80)); }).observe(document.getElementById('officialHazards'), { attributes: true, childList: true, subtree: true }); });
+        await o.p.evaluate((l) => window.Ops.setLocation(l), CMH);
+        await settled(o.p); await o.p.waitForTimeout(1500);
+        const c = await card(o.p), seen = await o.p.evaluate(() => window.__ohSeen.filter(Boolean));
+        check(c.hidden && c.h === 0, `Active to quiet (${w}): the card is gone at the quiet point`, JSON.stringify(c));
+        check(!seen.length, `Active to quiet (${w}): no placeholder or old warning shown during the switch`, JSON.stringify(seen));
+        check(!(await tinted(o.p)).length && !Object.values(await badges(o.p)).some(Boolean), `Active to quiet (${w}): no badges or marked hours remain`);
+        check(!o.errors.length, `Active to quiet (${w}): no page errors`, o.errors.join('; '));
+        await o.ctx.close();
+      }
+    }
   }
   /* ---- Severe ---- */
   {
