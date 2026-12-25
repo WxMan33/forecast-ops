@@ -204,7 +204,7 @@
     if (dayList.length < 2) { host.hidden = true; host.innerHTML = ""; delete document.body.dataset.day; return; }
     const tz = plan.tz, clock = (ms) => fmt.clock(ms, tz).replace(":00", "");
     /* "5–11 PM", "10 AM–6 PM", "9 PM–3 AM": the day is already on the button */
-    const span = (a, z) => { const x = clock(a), y = clock(z), ax = x.split(" "), ay = y.split(" "); return ax[1] && ax[1] === ay[1] ? `${ax[0]}–${y}` : `${x}–${y}`; };
+    const span = (a, z) => { const x = clock(a), y = clock(z), ax = x.split(" "), ay = y.split(" "); return ax[1] && ax[1] === ay[1] && z - a < 12 * H ? `${ax[0]}–${y}` : `${x}–${y}`; }; // 11 AM–1 AM keeps both halves
     const stat = (d) => (ctx ? DY.status(C, S, ctx, plan, d.date, thr, tz) : null);
     const all = !ev.day; host.hidden = false; document.body.dataset.day = all ? "all" : ev.day.date;
     /* one compact row (about 40 px) so the decision, callouts and next check, and any warning, stay on a phone's first
@@ -251,14 +251,17 @@
       h.querySelector("select").addEventListener("change", (e) => selectDay(e.target.value, { host: h.id, role: "pick" })); });
     /* a day the hourly guidance doesn't reach yet: the controls stay, with a plain note in place of the charts */
     const charts = !!lastHourly; sec.hidden = false; none.hidden = charts; if (share) share.hidden = !charts;
-    if (!charts) { $("evCharts").innerHTML = ""; none.textContent = all ? "The hourly guidance doesn't cover these days yet." : `The hourly guidance doesn't reach ${ev.day.label} yet. Check back closer to the day.`; }
+    if (!charts) { $("evCharts").innerHTML = ""; const past = !all && dayList[i] && dayList[i].endMs < Date.now();
+      none.textContent = all ? "The hourly guidance doesn't cover these days yet." : past ? `${ev.day.label} has passed; the hourly guidance no longer covers it.` : `The hourly guidance doesn't reach ${ev.day.label} yet. Check back closer to the day.`; }
     if (chartAnchor && chartAnchor.gen === gen) {
       const a = chartAnchor, place = () => { const el = $(a.host); if (el && !el.hidden) window.scrollBy(0, el.getBoundingClientRect().top - a.top); };
       const f = $(a.host).querySelector(`[data-cd="${a.role}"]`), target = f && !f.disabled ? f : $(a.host).querySelector("select");
       place(); if (target) target.focus({ preventScroll: true });
       /* late content above (alerts, the map) can still move the page: hold the control in place until the viewer acts */
-      let user = false; const stop = () => { user = true; }; ["wheel", "touchstart", "mousedown"].forEach((t) => addEventListener(t, stop, { once: true, passive: true }));
-      [150, 600, 1500].forEach((ms) => setTimeout(() => { if (!user && gen === a.gen) place(); }, ms));
+      const hold = new AbortController(), stop = () => hold.abort(); // any wheel, touch, click or key from the viewer ends the hold
+      ["wheel", "touchstart", "mousedown", "keydown"].forEach((t) => addEventListener(t, stop, { passive: true, signal: hold.signal }));
+      [150, 600, 1500].forEach((ms) => setTimeout(() => { if (!hold.signal.aborted && gen === a.gen) place(); }, ms));
+      setTimeout(stop, 1600); /* the listeners go with the hold */
       chartAnchor = null; document.body.style.minHeight = ""; }
   }
   function context() {

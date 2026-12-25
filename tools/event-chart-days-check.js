@@ -34,7 +34,7 @@ const state = (p) => p.evaluate(() => { const ctl = (id) => { const h = document
     return { value: s.value, text: s.selectedOptions[0].textContent, prev: !b('prev').disabled, next: !b('next').disabled, top: Math.round(r.top), height: Math.round(r.height),
       minTap: Math.min(...[...h.querySelectorAll('button, select')].map((x) => Math.round(x.getBoundingClientRect().height))), font: parseFloat(getComputedStyle(s).fontSize) }; };
   const a = document.activeElement, on = document.querySelector('#dayPick .ev-day.is-on');
-  return { day: document.body.dataset.day, chip: on ? on.dataset.day : null, top: ctl('chartDays'), end: ctl('chartDaysEnd'), search: location.search,
+  return { when: (document.getElementById('evWhen') || {}).textContent || '', satLabel: (document.querySelector('#dayPick [data-day="2026-11-28"]') || { getAttribute: () => '' }).getAttribute('aria-label'), day: document.body.dataset.day, chip: on ? on.dataset.day : null, top: ctl('chartDays'), end: ctl('chartDaysEnd'), search: location.search,
     focus: a ? `${(a.closest('[id]') || {}).id || ''}:${a.dataset.cd || a.tagName}` : '', secHidden: document.getElementById('evChartsSec').hidden,
     charts: document.getElementById('evCharts').children.length, none: document.getElementById('chartsNone').hidden ? '' : document.getElementById('chartsNone').textContent,
     share: !document.querySelector('#evChartsSec .ev-shareto').hidden, atEnd: Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight - 2, hscroll: document.documentElement.scrollWidth > innerWidth + 1, vh: innerHeight }; });
@@ -59,6 +59,7 @@ const settle = (p, d) => p.waitForFunction((d) => document.body.dataset.day === 
         check(s.day === DAYS[k] && s.chip === DAYS[k] && s.top.value === DAYS[k] && s.search.includes(`day=${DAYS[k]}`), `${L} Next day → ${DAYS[k]}: top chip, both controls and ?day= agree`);
         check((Math.abs(s.end.top - before) <= 4 || s.atEnd) && s.end.top >= 0 && s.end.top + s.end.height <= s.vh, `${L} ${DAYS[k]}: the control stays put on screen, or as near as a shorter page allows (${before} → ${s.end.top} px${s.atEnd ? ', page end' : ''})`);
         check(s.focus === (last ? 'chartDaysEnd:pick' : 'chartDaysEnd:next'), `${L} ${DAYS[k]}: focus stays on the control (${s.focus})`);
+        check(s.when.startsWith(s.end.text.split(' · ')[0] + ', 2026'), `${L} ${DAYS[k]}: the briefing is for that day ("${s.when}")`);
         check(new RegExp(`· Day ${k + 1} of 4$`).test(s.end.text) && s.end.next === !last && s.end.prev, `${L} ${DAYS[k]}: "${s.end.text}"${last ? ', Next day disabled at the end' : ''}`);
         if (DAYS[k] === '2026-11-28') check(s.charts > 0 && !s.none && s.share, `${L} Saturday: the four charts drawn, share link shown`);
         if (DAYS[k] >= '2026-11-29') check(!s.secHidden && !s.charts && /The hourly guidance doesn't reach (Sun|Mon), Nov (29|30) yet\./.test(s.none) && !s.share && s.top && s.end, `${L} ${DAYS[k]} (no guidance yet): a plain note, the controls stay ("${s.none}")`);
@@ -77,6 +78,14 @@ const settle = (p, d) => p.waitForFunction((d) => document.body.dataset.day === 
       check(s.day === DAYS[0] && s.end.value === DAYS[0] && s.focus === 'chartDays:pick', `${L} Previous day at the heading → Friday; the bottom control follows`);
       await p.evaluate(() => scrollTo(0, 0)); await p.click(`#dayPick [data-day="${DAYS[1]}"]`); await settle(p, DAYS[1]); s = await state(p);
       check(s.top.value === DAYS[1] && s.end.value === DAYS[1], `${L} a chip at the top moves both chart controls to Saturday`);
+      check(/^Sat, Nov 28, 11 AM–1 AM:/.test(s.satLabel), `${L} Saturday's chip label keeps both halves of an overnight show ("${s.satLabel.slice(0, 40)}")`);
+      /* the viewer scrolls away with the keyboard right after a day change: the hold lets go */
+      await p.evaluate(() => document.getElementById('chartDaysEnd').scrollIntoView({ block: 'center' })); await p.click('#chartDaysEnd [data-cd=next]');
+      await p.waitForFunction((d) => document.body.dataset.day === d && document.body.dataset.leadKind && (document.querySelector('#chartDaysEnd select') || {}).value === d, DAYS[2], { timeout: 25000 }); await p.waitForTimeout(100);
+      await p.evaluate(() => document.activeElement && document.activeElement.blur()); const y0 = await p.evaluate(() => scrollY); await p.keyboard.press('PageUp'); await p.keyboard.press('PageUp'); await p.waitForTimeout(300);
+      const y1 = await p.evaluate(() => scrollY); await p.waitForTimeout(2000); const y2 = await p.evaluate(() => scrollY);
+      check(y1 < y0 && Math.abs(y2 - y1) <= 4, `${L} PageUp after a day change isn't pulled back (${y0} → ${y1} → ${y2} px)`);
+      await p.click('#chartDaysEnd [data-cd=prev]').catch(() => {}); await settle(p, DAYS[1]);
       /* keyboard: Tab to Next day after the last chart, press Enter */
       await p.focus('#chartDaysEnd [data-cd=prev]'); await p.keyboard.press('Tab'); await p.keyboard.press('Tab'); await p.keyboard.press('Enter'); await settle(p, DAYS[2]); s = await state(p);
       check(s.day === DAYS[2] && s.focus === 'chartDaysEnd:next', `${L} keyboard: Tab to Next day, Enter → Sunday, focus kept (${s.focus})`);
