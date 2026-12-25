@@ -122,7 +122,10 @@
          left out of the event totals and concerns, never out of the chart) */
       /* (only on the charts of hour-ending values: precipitation chance and amount, and wind with its gusts) */
       runs(ids.map((i) => ((s.key === "pop" || s.key === "wind") && rows.phase && rows.phase.cells[i] && rows.phase.cells[i].text === "Between slots" ? "g" : null))).forEach((r) => { const x0 = left + r.a * bw, wd = (r.b - r.a + 1) * bw;
-        under += `<rect x="${x0}" y="${top}" width="${wd}" height="${base - top}" class="evc-between" data-between="${r.b - r.a + 1}"><title>Between slots: not part of the schedule</title></rect>${wd >= 36 ? `<text x="${x0 + wd / 2}" y="${top + 14}" text-anchor="middle" class="evc-betweentext">${wd >= 90 ? "Between slots" : "Gap"}</text>` : ""}`; });
+        /* the label goes to the band's foot when the venue limit's words would cross it at the top */
+        const lt = s.limit && s.limit <= hi ? { y: y(s.limit) - 6, x0: w - right - `${s.limit} mph venue limit`.length * 6.4, x1: w - right } : null, lx = x0 + wd / 2, lw = (wd >= 90 ? 13 : 3) * 6.4;
+        const ty = lt && Math.abs(top + 14 - lt.y) < 16 && lx + lw / 2 > lt.x0 && lx - lw / 2 < lt.x1 ? base - 7 : top + 14;
+        under += `<rect x="${x0}" y="${top}" width="${wd}" height="${base - top}" class="evc-between" data-between="${r.b - r.a + 1}"><title>Between slots: not part of the schedule</title></rect>${wd >= 36 ? `<text x="${x0 + wd / 2}" y="${ty}" text-anchor="middle" class="evc-betweentext">${wd >= 90 ? "Between slots" : "Gap"}</text>` : ""}`; });
       /* missing hours: a light gap, "No data" when there is room */
       ids.forEach((i, j) => { if (value(s, i) === null && V.hrs[i]?.state !== "beyond") marks += `<rect x="${left + j * bw + 2}" y="${top}" width="${bw - 4}" height="${base - top}" class="evc-gap"><title>No data</title></rect>${bw >= 58 ? `<text x="${x(j)}" y="${(top + base) / 2 + 5}" text-anchor="middle" class="evc-gaptext">No data</text>` : ""}`; }); /* a narrow bar keeps its hatching and a "No data" title; the label is written out where it fits */
       /* hours the hourly guidance doesn't reach yet: left blank, with one label over them */

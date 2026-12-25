@@ -224,6 +224,7 @@
     host.querySelectorAll("[data-day]").forEach((btn) => btn.addEventListener("click", () => selectDay(btn.dataset.day)));
   }
   /* one way to change the day, from the picker or the charts: the same dayPick, ?day= and briefing (cached guidance) */
+  let selStart = null; /* the event start instant, while it is still the untouched selection (see hourGrid) */
   let chartEnter = null; /* "start" or "end": where the charts open after Earlier / Later crossed into this day */
   let chartAnchor = null;
   function selectDay(day, from) {
@@ -251,7 +252,7 @@
     [["prev", -1, e.atStart, "Earlier"], ["next", 1, e.atEnd, "Later"]].forEach(([role, dir, atEdge, word]) => { const d = atEdge ? nearDay(dir) : null;
       document.querySelectorAll(`#chartDays [data-cd="${role}"], #chartDaysEnd [data-cd="${role}"]`).forEach((b) => {
         const off = atEdge && !d; if (off && document.activeElement === b) b.parentElement.querySelector("select").focus({ preventScroll: true }); // focus never strands on a button that just switched off
-        b.disabled = off; b.setAttribute("aria-label", d ? `${word}: ${d.label}` : `${word} hours`); }); });
+        b.disabled = off; b.setAttribute("aria-label", d ? `${word}: ${d.label}` : off ? word : `${word} hours`); }); }); // off at the event's start or end: plain "Earlier" / "Later" (ws3)
   }
   function chartDays() {
     const hosts = ["chartDays", "chartDaysEnd"].map($), none = $("chartsNone"), sec = $("evChartsSec"), share = sec.querySelector(".ev-shareto");
@@ -477,7 +478,7 @@
     const evStart = (b.phases.find((p) => p.key === "event") || b.phases[0]).startMs, focus = top && top.from != null ? top.from : evStart;
     const key = selectionKey(), prev = bus && selKey === key ? bus.get() : null;
     const keep = fin(prev) && prev >= b.all.startMs - 2 * H && prev < b.all.endMs + H ? prev : null;
-    bus = U.timeBus(keep ?? focus); selKey = key;
+    bus = U.timeBus(keep ?? focus); selKey = key; selStart = keep == null && !(top && top.from != null) ? focus : null;
     bus.on((ms) => { document.body.dataset.selected = ms; }); document.body.dataset.selected = bus.get();
     if (S.market(ev.loc.lat, ev.loc.lon).map) U.mapPanel($("map"), { view: "venue", field: "refc", place: { ...ev.loc }, bus, tz, now, autoRun: true, parts: b.phases.map((p) => ({ key: p.key, label: p.label, startMs: p.startMs, endMs: p.endMs })) }); else U.mapUnavailable($("map"), ev.loc);
     $("hourlyValid").innerHTML = `${esc(fmt.span(V.span[0], V.span[V.span.length - 1] + H, tz))} ${esc(fmt.zone(V.span[0], tz))}`;
@@ -669,7 +670,9 @@
     const nwsTypes = nwsAxis?.ptype || [], nwsThunder = nwsAxis?.thunderIv || [];
     if (chartController) chartController.destroy();
     const pick = (ms) => (fin(ms) ? Math.min(V.span[V.span.length - 1], Math.max(V.span[0], Math.floor(ms / H) * H)) : V.span[0]);
-    const sel0 = pick(bus && bus.get());
+    /* the columns are hours ending at their time: an untouched selection at the event's start instant (4:00 PM) opens on the
+       hour holding it (the 5 PM column, 4–5 PM), not the hour before the event; a clicked hour or a concern's hour is a column */
+    const cur = bus && bus.get(), sel0 = pick(fin(cur) && cur === selStart ? Math.floor(cur / H) * H + H : cur);
     /* sunrise and sunset inside these hours: marked on the charts at their exact time, on the data table's column for the
        hour that contains them (columns are labelled by the hour they end), and listed over the charts */
     const D = lastView && lastView.daylight, sun = window.EventDaylight && window.EventDaylight.sunMarks ? window.EventDaylight.sunMarks(D, V.span, !!V.custom) : [];

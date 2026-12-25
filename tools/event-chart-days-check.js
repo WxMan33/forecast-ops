@@ -67,6 +67,7 @@ const cross = async (p, host, role, d) => { await toEdge(p, host, role); await p
         check(s.focus === (last ? 'chartDaysEnd:pick' : 'chartDaysEnd:next'), `${L} ${DAYS[k]}: focus stays on the control (${s.focus})`);
         check(s.when.startsWith(s.end.text.split(' · ')[0] + ', 2026'), `${L} ${DAYS[k]}: the briefing is for that day ("${s.when}")`);
         check(new RegExp(`· Day ${k + 1} of 4$`).test(s.end.text) && s.end.next === !last && s.end.prev, `${L} ${DAYS[k]}: "${s.end.text}"${last ? ', Later off at the very end' : ''}`);
+        if (last) { const al = await p.getAttribute('#chartDaysEnd [data-cd=next]', 'aria-label'); check(al === 'Later', `${L} the switched-off Later is named plain "Later" ("${al}")`); }
         if (DAYS[k] === '2026-11-28') check(s.charts > 0 && !s.none && s.share, `${L} Saturday: the four charts drawn, share link shown`);
         if (DAYS[k] >= '2026-11-29') check(!s.secHidden && !s.charts && /The hourly guidance doesn't reach (Sun|Mon), Nov (29|30) yet\./.test(s.none) && !s.share && s.top && s.end, `${L} ${DAYS[k]} (no guidance yet): a plain note, the controls stay ("${s.none}")`);
       }
@@ -123,6 +124,13 @@ const cross = async (p, host, role, d) => { await toEdge(p, host, role); await p
     const w = await open(browser, srv, '?sample=wedding&wx=ceremony', DEVICES[0][1]); const ws = await state(w.p);
     check(!ws.top && !ws.end && !ws.none && ws.charts > 0, 'wedding (one day): no day controls at the charts, charts drawn');
     check(await w.p.$$eval('#evCharts .evc-nav [data-move]', (b) => b.length) === 2, 'wedding (one day): the charts keep their Earlier / Later hour buttons');
+    /* the charts open on the ceremony's hour (the 5 PM column, 4–5 PM), not the gap before it (the 4 PM column, 3–4 PM) */
+    const sel = await w.p.evaluate(() => (document.querySelector('#evCharts .evc-selected') || {}).textContent || '');
+    check(/4 PM–5 PM|5 PM/.test(sel) && !/Between slots/.test(sel) && /Outdoor ceremony/.test(sel), `wedding: the charts open on the ceremony hour, not a gap ("${sel}")`);
+    /* no chart words overlap: the "Gap" label and the venue limit's words */
+    const clash = await w.p.evaluate(() => { const out = []; document.querySelectorAll('#evCharts svg').forEach((svg) => { const t = [...svg.querySelectorAll('.evc-betweentext, .evc-limittext')].map((e) => ({ s: e.textContent, b: e.getBBox() }));
+      t.forEach((a, i) => t.slice(i + 1).forEach((c) => { if (a.b.x < c.b.x + c.b.width && c.b.x < a.b.x + a.b.width && a.b.y < c.b.y + c.b.height && c.b.y < a.b.y + a.b.height) out.push(`${a.s} × ${c.s}`); })); }); return out; });
+    check(!clash.length, `wedding: chart labels don't overlap (${clash.join('; ') || 'none'})`);
     await w.ctx.close();
   } finally { await browser.close(); srv.s.close(); }
   console.log(failed ? `${failed} failed` : 'ok - event chart days check'); process.exit(failed ? 1 : 0);
