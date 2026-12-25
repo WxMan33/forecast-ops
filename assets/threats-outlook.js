@@ -94,11 +94,14 @@
     const NEAR_KM = 161, nearHigher = (ps, levelOf, atLevel) => { let best = null; for (const p of ps) { if (!p.geometry || inside(p.geometry)) continue; const lv = levelOf(p); if (!(lv > atLevel)) continue; const r = T.relation({ kind: "outlook", geometry: p.geometry }, inp.venue, NEAR_KM); if (r.kind === "near" && (!best || lv > best.lv || (lv === best.lv && r.km < best.r.km))) best = { p, lv, r }; } return best; };
     const nearText = (b) => Math.max(1, Math.round(T.miles(b.r.km))) + " mi " + b.r.dir;
     /* a convective day's afternoon (12Z start + 6 h) decides which local day it belongs to */
-    const mid = (p) => Date.parse(p.validStart) + 6 * 3600e3;
+    /* overnight (local midnight to 12Z) the convective day in progress started yesterday: still in force, it belongs on today,
+       not on a date before the week where it would vanish (ws4, heads-up#76) */
+    const today = (ms, endMs) => (localDate(ms, tz) < days[0].date && endMs > now ? now : ms);
+    const mid = (p) => { const s = Date.parse(p.validStart), e = p.validEnd ? Date.parse(p.validEnd) : s + 864e5; return today(s + 6 * 3600e3, e); };
     /* SPC and WPC Day N start at 12Z, N-1 days after the convective day in progress: the afternoon of Day N from the clock alone.
        A failed product that never loaded has no date of its own; it is still marked on its day, never skipped (heads-up#76) */
     const u12 = new Date(now - 12 * 3600e3), day1 = Date.UTC(u12.getUTCFullYear(), u12.getUTCMonth(), u12.getUTCDate(), 12);
-    const dayN = (n) => day1 + (n - 1) * 864e5 + 6 * 3600e3;
+    const dayN = (n) => today(day1 + (n - 1) * 864e5 + 6 * 3600e3, day1 + n * 864e5);
     const failedOn = (o, n) => (o && o.validStart ? mid(o) : dayN(n));
     /* an official product's valid period, kept with its line so the card can say it (a period, not storm timing) */
     const span = (a, b) => { const s = typeof a === "number" ? a : Date.parse(a), e = typeof b === "number" ? b : Date.parse(b); return isFinite(s) && isFinite(e) ? [s, e] : null; };
