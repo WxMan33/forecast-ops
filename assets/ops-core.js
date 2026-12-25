@@ -1528,7 +1528,7 @@
     /* Snow hours, replay preview candidate (heads-up#76 8073766950; archive only, not live). Two scores kept apart:
        A "measurable precip with snow indicated": the model's own snow signal AND at least 0.01" hourly liquid equivalent;
        B new snowfall of 0.1" or more in the hour. B is never ORed into A, and snowfall under the A gate stays in totals.
-       Flurries: a snow signal with positive precipitation under 0.01". Dry flag: a snow signal with no precipitation;
+       Flurries: a snow signal with positive precipitation (or positive model snow) under 0.01". Dry flag: a snow signal with neither;
        the operator view leaves those out. Valid window: a replay model row holds APCP and ASNOW accumulated over the
        hour ending at its valid time, and its type flag at that instant, so a flag is not evidence of snow all hour.
        in: rows [{p, sn, ty} | null]; out: {hours: [{signal, a, b, flurries, dryFlag, missing}], counts} */
@@ -1537,9 +1537,10 @@
       const P = winter.SH, e = 1e-9;
       const hours = rows.map((r) => {
         if (r == null) return { missing: true, signal: null, a: null, b: null, flurries: null, dryFlag: null };
-        const signal = r.ty === "snow", p = r.p == null ? null : r.p;
+        /* the archive rounds precipitation to 0.001": an hour at 0.000 with positive model snow still had some, so it is flurries */
+        const signal = r.ty === "snow", p = r.p == null ? null : r.p, some = p != null && (p > 0 || (r.sn || 0) > 0);
         return { missing: false, signal, a: signal && p != null ? p >= P.liqIn - e : signal ? null : false,
-          b: r.sn == null ? null : r.sn >= P.snowIn - e, flurries: signal && p != null && p > 0 && p < P.liqIn - e, dryFlag: signal && p === 0 };
+          b: r.sn == null ? null : r.sn >= P.snowIn - e, flurries: signal && some && p < P.liqIn - e, dryFlag: signal && p === 0 && !some };
       });
       const c = (k) => hours.filter((h) => h[k] === true).length;
       return { hours, counts: { a: c("a"), b: c("b"), flurries: c("flurries"), dryFlag: c("dryFlag"), signal: c("signal"), missing: c("missing"),

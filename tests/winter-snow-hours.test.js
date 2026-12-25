@@ -11,6 +11,10 @@ test("dry flag (synthetic): a snow type with no precipitation is not a snow hour
   const h = one({ ty: "snow", p: 0, sn: 0 });
   A.deepEqual([h.signal, h.a, h.b, h.flurries, h.dryFlag], [true, false, false, false, true]); });
 
+test("rounded to zero (synthetic): precipitation stored as 0.000 with positive model snow is flurries, not a dry flag", () => {
+  const h = one({ ty: "snow", p: 0, sn: 0.004 });
+  A.deepEqual([h.a, h.flurries, h.dryFlag], [false, true, false]); });
+
 test("measurable with snow indicated (synthetic): 0.01\" liquid with a snow signal is score A", () => {
   A.equal(one({ ty: "snow", p: 0.01, sn: 0.1 }).a, true); A.equal(one({ ty: "snow", p: 0.0099, sn: 0.1 }).a, false); });
 
@@ -32,10 +36,10 @@ test("observed occurrence (synthetic): snow, trace, none and a missing report ke
   A.deepEqual([{ types: ["snow"], p: 0.02 }, { types: ["snow"], p: 0.0001 }, { types: ["snow"], p: null }, { types: ["none"], p: 0 }, null, { types: ["rain", "snow"], p: 0 }].map(W.observedSnow),
     ["snow", "trace", "snow", "none", null, "trace"]); });
 
-test("Dec 24 replay snapshot (real archive values): HRRR CVG flags snow 22 h but only 6 are measurable; 7 are dry flags", () => {
+test("Dec 24 replay snapshot (real archive values): HRRR CVG flags snow 22 h but only 6 are measurable; 3 are dry flags", () => {
   const F = require("../docs/beta/winter-replay/dec24-snapshot.json"), cvg = F.sites.find((s) => s.key === "cvg");
   const h = W.snowHours(cvg.models.hrrr).counts, r = W.snowHours(cvg.models.rrfs).counts;
-  A.deepEqual([h.signal, h.a, h.flurries, h.dryFlag, h.b], [22, 6, 9, 7, 7]);
+  A.deepEqual([h.signal, h.a, h.flurries, h.dryFlag, h.b], [22, 6, 13, 3, 7]);
   A.deepEqual([r.signal, r.a], [1, 0]); });
 
 test("valid window (synthetic): the model hour ending 07Z and the 06:52Z report sit in the same 06-07Z column", () => {

@@ -569,7 +569,7 @@
     if (r.ty !== "snow") return ` · type ${Hp.tyName(r.ty)}`;
     if (r.p == null) return " · model type signal: snow · precipitation missing";
     if (r.p >= 0.01 - 1e-9) return ` · model type signal: snow · ${r.p.toFixed(2)}" precip`;
-    return r.p > 0 ? " · flurries possible (model type signal: snow, under 0.01\" precip)" : "";
+    return r.p > 0 || (r.sn || 0) > 0 ? " · flurries possible (model type signal: snow, under 0.01\" precip)" : "";
   };
   const rpIn = (x) => (x < 0.1 ? "0" : String(+x.toFixed(1)));
   /* one line for a site, from the timeline summary and the two models' snow still to come (HRRR ASNOW, RRFS at 7:1).
