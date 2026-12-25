@@ -41,3 +41,16 @@ What the layout shows:
 What the layout shows:
 - 30 locations need 4 requests.
 - **The base and the summit share one HRRR cell and one NWS cell.** That cell's ground (about 616 ft HRRR, 666 ft NWS) sits between the base (about 478 ft) and the summit (about 854 ft). So these models give one forecast for both: a base-versus-summit comparison here can't come from them. The page should say so rather than show two identical columns.
+
+## Station matching
+
+`matchStations(stations, plan)` says which forecast point each observing station is compared with. It is time-free: the observation path judges age and staleness at the replay time.
+
+- **Which point:** a station with a band (a zone id) is compared with that zone's location. A station without one is compared with the nearest mapped zone.
+- **What comes back:** the matched location, its HRRR cell and the cell's ground height, the signed gap (station minus cell ground), and the distance to the compared point.
+- **Flags (plain text):**
+  - "station not on the mountain (N km from the nearest mapped point)" when no mapped point is within 2 km;
+  - "different forecast cell from the band it's compared with";
+  - "elevation gap over 1,000 ft (station N ft above/below the cell ground)";
+  - a missing location, elevation or band.
+- **Today's result:** every real station near Breckenridge (Copper Mountain SNOTEL, Breckenridge 5S, Copper/Red Cliff Pass) and Perfect North (CVG, Lunken) is off the mapped mountain. They describe the area, not a lift or a band.
