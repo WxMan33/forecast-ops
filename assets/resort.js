@@ -101,7 +101,10 @@
     const what = `${s.public === true ? "public " : ""}${KIND_WORD[s.kind] || "weather station"}${s.public == null ? ", source not stated" : s.public === false ? ", not public" : ""}`;
     const off = s.flags.find((f) => /^station not on the mountain/.test(f)), km = off && /\(([\d.]+) km/.exec(off);
     const gap = s.elevGapFt == null ? "" : `${Math.abs(s.elevGapFt).toLocaleString("en-US")} ft ${s.elevGapFt >= 0 ? "above" : "below"} the model ground it's compared with`;
-    return [`<b>${esc(s.name)}</b>`, esc(what), km ? `not on the mountain (${esc(km[1])} km from the nearest mapped point)` : "", esc(gap)].filter(Boolean).join(" · ");
+    /* the other flags as given; "different forecast cell" only matters for a station on the mountain, and the gap
+       flag repeats the gap already shown */
+    const other = s.flags.filter((f) => f !== off && !/^elevation gap over/.test(f) && !(off && /^different forecast cell/.test(f)));
+    return [`<b>${esc(s.name)}</b>`, esc(what), km ? `not on the mountain (${esc(km[1])} km from the nearest mapped point)` : "", esc(gap), ...other.map(esc)].filter(Boolean).join(" · ");
   }
   function renderDetails() {
     $("rmDetails").innerHTML = `<details><summary>Details</summary>
