@@ -21,6 +21,18 @@ Map with its own link parameters, at a public demo point. Nothing is special-cas
 4. If a source doesn't answer, every day it covers says "Not confirmed" and names the source. The page never shows an
    all-clear it couldn't check.
 
+## Walk-through stops
+
+The check's fixed replay (below) has one stop for each decision. The page shows the facts; the crew makes the call.
+
+1. **Snow day**: Friday leads with the Winter Weather Advisory, then "Snow likely" with about 4 in in More.
+2. **Refreeze night**: Sunday says "Rain likely" and Monday "Feels like 15°F". Rain followed by a hard cold day is when
+   wet surfaces can refreeze; the page doesn't predict ice on the ground.
+3. **Rain gap**: Tuesday reads "No alerts or outlook risks shown at this venue" between Sunday's and Wednesday's rain:
+   a window to plan around. Rain under a 40% chance isn't shown, so check the hourly forecast before committing a crew.
+4. **Source outage**: with the NWS grid, alerts and WPC winter outlook down, every day says "Not confirmed" and names
+   them. No all-clear.
+
 ## What it isn't
 
 - Not pavement temperature or ice detection: air-temperature guidance and official products only.
@@ -29,5 +41,6 @@ Map with its own link parameters, at a public demo point. Nothing is special-cas
 ## Check
 
 `node tools/threats-contractor-demo-check.js http://host [outDir]` uses a fixed replay: the real ILN grid of Dec 3 with
-Friday snow, Saturday freezing rain, Sunday rain and a Winter Weather Advisory, plus a case where the NWS grid, alerts and
+Friday snow, Saturday freezing rain, Sunday rain, a cold dry Monday, a dry Tuesday, Wednesday rain and a Winter Weather
+Advisory, plus a case where the NWS grid, alerts and
 WPC winter outlook all fail. It runs on desktop and iPhone 13, in dark and light. Nothing goes to the network.

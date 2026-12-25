@@ -6,12 +6,14 @@
    rainfall; freeze, frost and cold alerts.)
    TEST REPLAY: the clock is held at 2026-12-03 22:00Z (Thursday 5 PM at CVG). The point's 7-day data is the real ILN 35,38
    grid of 21Z Dec 3 (tests/fixtures/threats/nws-gridpoints-ILN-35-38-20261203T2100Z.json) with the next three days'
-   weather rewritten: Friday snow (about 4 in), Saturday freezing rain (about 0.2 in of ice), Sunday rain; a synthetic Winter
-   Weather Advisory over the point for Friday. Nothing goes to the network.
+   weather rewritten: Friday snow (about 4 in), Saturday freezing rain (about 0.2 in of ice), Sunday rain, Monday dry and
+   cold (feels like 15°F), Tuesday dry, Wednesday rain; a synthetic Winter Weather Advisory over the point for Friday.
+   Nothing goes to the network.
    Cases: week (all sources answer), stale (the NWS grid, NWS alerts and the WPC winter outlook failed: every day says what
    isn't confirmed, no precipitation type and no all-clear). Each on desktop and iPhone 13, dark and light.
    Checks: the venue name and the three layers from the link; Friday snow, Saturday freezing rain, Sunday rain, each with
-   its official source; amounts labelled liquid; never "Rain or snow"; the advisory leads its day; the stale case shows
+   its official source; the walk-through stops (refreeze night: Monday cold and dry after Sunday's rain; rain gap: nothing on
+   Tuesday between Sunday's and Wednesday's rain); amounts labelled liquid; never "Rain or snow"; the advisory leads its day; the stale case shows
    "not confirmed" lines and no "No alerts or outlook risks" all-clear; no horizontal scroll; no page errors.
    Usage: node tools/threats-contractor-demo-check.js http://host [outDir] */
 "use strict";
@@ -30,13 +32,18 @@ const iso = (ms) => new Date(ms).toISOString().replace(".000Z", "+00:00");
 const at = (h) => iso(FRI0 + h * H);
 function grid() {
   const j = JSON.parse(fs.readFileSync(FX, "utf8")), t0 = (v) => Date.parse(v.validTime.split("/")[0]);
-  const outside = (v) => t0(v) >= FRI0 + 72 * H || t0(v) + 6 * H <= FRI0 + 1;
+  const outside = (v) => t0(v) >= FRI0 + 144 * H || t0(v) + 6 * H <= FRI0 + 1; // Fri–Wed rewritten; Thu on is the real grid
   j.properties.weather.values = [...j.properties.weather.values.filter(outside),
     { validTime: at(0) + "/PT24H", value: [{ weather: "snow", coverage: "likely", intensity: null }] },
     { validTime: at(24) + "/PT24H", value: [{ weather: "freezing_rain", coverage: "likely", intensity: null }] },
-    { validTime: at(48) + "/PT24H", value: [{ weather: "rain", coverage: "likely", intensity: null }] }].sort((x, y) => t0(x) - t0(y));
+    { validTime: at(48) + "/PT24H", value: [{ weather: "rain", coverage: "likely", intensity: null }] },
+    { validTime: at(72) + "/PT48H", value: [{ weather: null, coverage: null, intensity: null }] }, // Mon and Tue dry: the gap between rain days
+    { validTime: at(120) + "/PT24H", value: [{ weather: "rain", coverage: "likely", intensity: null }] }].sort((x, y) => t0(x) - t0(y));
   j.properties.probabilityOfPrecipitation.values = [...j.properties.probabilityOfPrecipitation.values.filter(outside),
-    ...[0, 24, 48].map((h) => ({ validTime: at(h) + "/PT24H", value: 80 }))].sort((x, y) => t0(x) - t0(y));
+    ...[0, 24, 48, 120].map((h) => ({ validTime: at(h) + "/PT24H", value: 80 })), { validTime: at(72) + "/PT48H", value: 5 }].sort((x, y) => t0(x) - t0(y));
+  /* after Sunday's rain, Monday turns cold: feels like 15°F (-9.4 °C) through the day; Tuesday back near 30°F */
+  j.properties.apparentTemperature.values = [...j.properties.apparentTemperature.values.filter((v) => t0(v) >= FRI0 + 144 * H || t0(v) + 6 * H <= FRI0 + 72 * H + 1),
+    { validTime: at(72) + "/PT24H", value: -9.4 }, { validTime: at(96) + "/PT24H", value: -1.1 }].sort((x, y) => t0(x) - t0(y));
   j.properties.snowfallAmount = { uom: "wmoUnit:mm", values: [0, 6, 12, 18].map((h) => ({ validTime: at(h) + "/PT6H", value: 25.4 })) };
   j.properties.iceAccumulation = { uom: "wmoUnit:mm", values: [24, 30, 36, 42].map((h) => ({ validTime: at(h) + "/PT6H", value: 1.27 })) };
   return F.parseGrid(j, NOW, 168);
@@ -80,7 +87,7 @@ const read = (p) => p.evaluate(() => {
     return { lead: ((el.querySelector("[data-ol-lead]") || {}).textContent || "").trim(), info: [...el.querySelectorAll(".px-olinfo")].map((x) => x.textContent), text: el.textContent,
       unk: [...el.querySelectorAll(".px-olunk")].map((x) => x.textContent), alert: el.classList.contains("px-olday-alert") }; };
   const layers = [...document.querySelectorAll("input[data-layer], [data-layer][aria-pressed], [data-layer][aria-checked]")].filter((x) => x.checked || x.getAttribute("aria-pressed") === "true" || x.getAttribute("aria-checked") === "true").map((x) => x.dataset.layer);
-  return { theme: document.documentElement.dataset.theme, fri: day("2026-12-04"), sat: day("2026-12-05"), sun: day("2026-12-06"),
+  return { theme: document.documentElement.dataset.theme, fri: day("2026-12-04"), sat: day("2026-12-05"), sun: day("2026-12-06"), mon: day("2026-12-07"), tue: day("2026-12-08"), wed: day("2026-12-09"),
     all: [...document.querySelectorAll(".px-olday")].map((x) => x.textContent).join(" | "), head: ((document.querySelector(".px-olhead .px-big") || {}).textContent) || "",
     body: document.body.innerText,
     layers: [...new Set(layers)].sort(), hscroll: document.documentElement.scrollWidth > window.innerWidth + 1 };
@@ -99,6 +106,10 @@ const read = (p) => p.evaluate(() => {
       check(`${tag}: Friday leads with the Winter Weather Advisory, then snow ('${head(s.fri)}')`, s.fri && /^Tomorrow.{0,6}Winter Weather Advisory/.test(s.fri.text) && s.fri.info.some((x) => /^Snow · .*liquid \(melted\) · snow about 4\.0 in/.test(x)), s.fri);
       check(`${tag}: Saturday freezing rain with the grid's ice amount ('${head(s.sat)}')`, s.sat && /^Sat, Dec 5.{0,4}Freezing rain likely/.test(s.sat.text) && s.sat.info.some((x) => /^Freezing rain · peak precipitation chance 80% · ice about 0\.20 in/.test(x)), s.sat);
       check(`${tag}: Sunday rain ('${head(s.sun)}')`, s.sun && /^Sun, Dec 6.{0,4}Rain likely/.test(s.sun.text) && s.sun.info.some((x) => /^Rain · peak precipitation chance 80%/.test(x)), s.sun);
+      /* walk-through stops (heads-up#76 7935967528): the page states the facts; the crew reads refreeze and the dry gap from them */
+      check(`${tag}: refreeze night: after Sunday's rain, Monday feels like 15°F, dry ('${head(s.mon)}')`, s.mon && /^Mon, Dec 7.{0,4}Feels like 15°F/.test(s.mon.text) && !/Snow|Freezing rain|Rain likely|precipitation chance/.test(s.mon.text), s.mon);
+      check(`${tag}: rain gap: Tuesday shows nothing between Sunday's and Wednesday's rain ('${head(s.tue)}')`, s.tue && s.tue.lead === "No alerts or outlook risks shown at this venue" && !/Snow|Rain|precipitation chance/.test(s.tue.text)
+        && s.wed && /^Wed, Dec 9.{0,4}Rain likely/.test(s.wed.text), { tue: s.tue, wed: s.wed });
       check(`${tag}: the forecast lines name their source (NWS hourly forecast ILN)`, /NWS hourly forecast ILN/.test(s.all), {});
     } else {
       const days = s.all.split(" | ");
