@@ -178,6 +178,14 @@ const EXPECT = {
           await o.page.reload(); await o.page.waitForSelector('[data-caps]'); const c1 = await cs();
           check(c1.caps === 'Capacities (yours)' && !(await o.page.$('[data-caps-sample]')) && /^Crew on shift: 4 people planned Thu 6 PM – Fri 1 AM, over the 3 people entered/.test(c1.over) && !/Water/.test(c1.over), `${tag} shared constraints: entered capacities replace the sample and persist (${c1.over})`);
           await o.page.click('[data-caps] summary'); await o.page.click('#mtCapsSample'); check((await cs()).over === c0.over, `${tag} shared constraints: "Use sample figures" restores the sample`);
+          /* the printed board: one Letter page, every card shown, no controls (the snowmaking handoff's print rule once hid it) */
+          await o.page.evaluate(() => { window.print = () => {}; }); await o.page.click('#mtBoardPrint'); await o.page.evaluate(() => document.body.classList.add('mt-printing')); await o.page.emulateMedia({ media: 'print' });
+          const pr = await o.page.evaluate(() => { const v = (e) => !!e && e.getBoundingClientRect().height > 0, b = document.getElementById('mtBoard');
+            return { board: v(b), cards: [...b.querySelectorAll('[data-item]')].filter(v).length, all: b.querySelectorAll('[data-item]').length, controls: [...b.querySelectorAll('button, details')].filter(v).length,
+              printed: b.querySelector('[data-board-printed]').textContent, others: [...document.querySelectorAll('#mtPage > :not(#mtBoard), .sm-top')].filter(v).length }; });
+          const pdf = await o.page.pdf({ format: 'Letter', printBackground: true }), pages = (pdf.toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length;
+          check(pr.board && pr.cards === pr.all && pr.all > 0 && !pr.controls && !pr.others && pages === 1 && /^Printed .+ · /.test(pr.printed), `${tag} printed shift board: ${pr.cards} of ${pr.all} cards on ${pages} page, no controls (${pr.printed.slice(0, 60)})`);
+          await o.page.emulateMedia({ media: 'screen' }); await o.page.evaluate(() => document.body.classList.remove('mt-printing'));
         } }
       check(a.scroll <= 0 && !o.errs.length && !o.outside.length, `${tag} no sideways scroll, page errors or outside requests`);
       await o.ctx.close(); }

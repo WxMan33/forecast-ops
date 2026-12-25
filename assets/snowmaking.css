@@ -179,7 +179,7 @@
 .sm-srct { border-collapse: collapse; font-size: 13px; margin-top: 6px; } .sm-srct thead th { color: var(--muted); font-weight: 600; text-align: left; }
 .sm-srct td, .sm-srct th { padding: 4px 12px 4px 0; text-align: left;  white-space: normal; vertical-align: top; min-width: 10em; }
 @media print {
-  body.sm-body { background: #fff; } .sm-page > :not(#smHandoff) { display: none !important; }
+  body.sm-body { background: #fff; } body:not(.mt-printing) .sm-page > :not(#smHandoff) { display: none !important; }
   #smHandoff { border: 0; padding: 0; margin: 0; background: #fff; box-shadow: none; } #smHandoff summary, #smPrint, #smHandSaved { display: none !important; }
   #smSheet { margin: 0; color: #000; background: #fff; }
   #smSheet .sm-note { color: #333; } .sm-htable th, .sm-htable td { border-color: #888; color: #000; }
@@ -256,7 +256,20 @@
   body.mt-printing .sm-page > :not(#mtBoard), body.mt-printing .sm-top, body.mt-printing #smSource { display: none !important; }
   body.mt-printing #mtBoard { color: #000; background: #fff; border: 0; } body.mt-printing #mtBoard details, body.mt-printing #mtBoard button { display: none !important; }
   body.mt-printing .mt-boardlist .mt-card { break-inside: avoid; border: 1px solid #888; color: #000; background: #fff; }
+  /* one page: two columns of compact cards, black on white */
+  body.mt-printing #mtBoard { margin: 0; padding: 0; box-shadow: none; font-size: 9.5pt; line-height: 1.3; }
+  body.mt-printing #mtBoard .sm-h { margin: 0 0 2pt; font-size: 14pt; color: #000; }
+  body.mt-printing #mtBoard p { margin: 1pt 0; }
+  body.mt-printing #mtBoard .sm-note, body.mt-printing #mtBoard .sm-sub, body.mt-printing #mtBoard .sm-kn { color: #333; font-size: 8.5pt; }
+  body.mt-printing #mtBoard .mt-inc { color: #000; font-weight: 700; }
+  body.mt-printing .mt-boardlist { display: grid; grid-template-columns: 1fr 1fr; gap: 5pt; margin: 4pt 0; padding: 0; }
+  body.mt-printing .mt-boardlist .mt-card { padding: 4pt 6pt; margin: 0; }
+  body.mt-printing .mt-checks { margin: 1pt 0; padding-left: 12pt; font-size: 9pt; }
+  body.mt-printing .mt-status { color: #000 !important; border-color: #000 !important; }
+  body.mt-printing #mtBoard a { color: #000; }
+  body.mt-printing .mt-printonly { display: block; }
 }
+.mt-printonly { display: none; }
 .rm-mapcard #rmMap { position: relative; }
 .rm-mapnote { position: absolute; left: 8px; top: 8px; margin: 0; padding: 2px 8px; border-radius: 6px; font-size: 12px; background: rgba(10, 13, 18, 0.75); color: #cfd6de; pointer-events: none; z-index: 2; }
 .mt-changes li[data-trend="better"] { color: var(--muted, #9aa4b2); }

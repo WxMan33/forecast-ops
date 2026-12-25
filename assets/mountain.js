@@ -195,6 +195,7 @@
       return r.record ? `<a href="event-beta.html?e=${encodeURIComponent(BS.eventToParam(r.record))}" target="_blank" rel="noopener" data-board-event>Event brief: ${esc(P.event.name)}</a>` : ""; })();
     const local = (t) => (t == null ? "" : (() => { const p = M.localParts(t, tz()); const z = (n) => String(n).padStart(2, "0"); return `${p.y}-${z(p.m)}-${z(p.d)}T${z(p.h)}:${z(p.mi)}`; })());
     el.innerHTML = `<h2 class="sm-h">Shift board <span class="sm-sub">snowmaking, grooming and the race</span></h2>
+      <p class="sm-note mt-printonly" data-board-printed></p>
       <p class="sm-note" data-board-label>${esc(b.label)}. Statuses and actual times are entered by people and saved on this device only.</p>
       ${chHead}
       ${conHead}
@@ -212,7 +213,7 @@
           <label>Reason<input type="text" maxlength="120" data-b="reason" value="${esc(it.reason)}"></label>
           <label>Actual start<input type="datetime-local" data-b="actualStart" value="${local(it.actualStart)}"></label><label>Actual stop<input type="datetime-local" data-b="actualStop" value="${local(it.actualStop)}"></label>
           <button class="sm-btn" type="button" data-bsave>Save</button><span class="sm-copymsg" data-bmsg role="status"></span></div></details></li>`).join("")}</ol>
-      <p class="sm-note">${evLink ? `${evLink} · ` : ""}Weather notes use the demo limits in the settings below; every limit is the operator's. Forecast guidance only: no equipment commands, assignments or opening calls.</p>
+      <p class="sm-note">${evLink ? `${evLink} · ` : ""}Weather notes use the demo limits in this page's settings; every limit is the operator's. Forecast guidance only: no equipment commands, assignments or opening calls.</p>
       <details class="sm-crew" data-caps><summary>Capacities${capsSample ? " (sample figures)" : " (yours)"}</summary>
         <p class="sm-note">${capsSample ? "Illustrative figures, not this or any resort's. Enter your own approved capacities; they're saved on this device only." : "Your entered capacities, saved on this device only."} Overlaps are flagged only where a capacity is entered${con.unset.length ? `; none entered for ${esc(con.unset.map((u) => u.label.toLowerCase()).join(", "))}` : ""}.</p>
         <div class="sm-zrow">${P.resources.map((r) => `<label>${esc(r.label)} (${esc(r.unit)})<input type="number" min="0" step="any" inputmode="decimal" data-cap="${r.id}" value="${caps[r.id] != null ? caps[r.id] : ""}"></label>`).join("")}
@@ -223,7 +224,9 @@
       const e = SB.cleanEntry({ status: v("status"), reason: v("reason"), actualStart: t("actualStart"), actualStop: t("actualStop") });
       if (e.error) { li.querySelector("[data-bmsg]").textContent = e.error; return; }
       save(BOARD_KEY, { ...(load(BOARD_KEY, {}) || {}), [li.dataset.item]: e }); renderBoard(); }));
-    $("mtBoardPrint").addEventListener("click", () => { document.body.classList.add("mt-printing"); window.print(); setTimeout(() => document.body.classList.remove("mt-printing"), 500); });
+    $("mtBoardPrint").addEventListener("click", () => {
+      el.querySelector("[data-board-printed]").textContent = `Printed ${new Date().toLocaleString("en-US", { timeZone: tz(), weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" })} · ${runLabel(data)}`;
+      document.body.classList.add("mt-printing"); window.print(); setTimeout(() => document.body.classList.remove("mt-printing"), 500); });
     $("mtBoardReset").addEventListener("click", () => { save(BOARD_KEY, null); renderBoard(); });
     $("mtCapsSave").addEventListener("click", () => { const v = {}; el.querySelectorAll("[data-cap]").forEach((i) => { if (i.value !== "") v[i.dataset.cap] = Number(i.value); });
       save(CAPS_KEY, SB.cleanCaps(v, P.resources)); renderBoard(); const d = el.querySelector("[data-caps]"); if (d) d.open = true; });
