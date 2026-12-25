@@ -107,7 +107,8 @@
   function eventFeeds(feeds, B, startMs, endMs) {
     if (!feeds || !Array.isArray(feeds.usedIds) || !B || !Array.isArray(B.ms)) return feeds;
     const idx = B.ms.map((m,i)=>m+3600e3>startMs&&m<endMs?i:-1).filter(i=>i>=0);
-    const reaches = id => { const h = B.models && B.models[id] && B.models[id].h; return !!h && Object.values(h).some(a=>Array.isArray(a)&&idx.some(i=>Number.isFinite(a[i]))); };
+    /* a source counted once (GFS repeating HRRR) still reaches the hours its delivered values cover (heads-up#76, ws4) */
+    const reaches = id => { const md = B.models && B.models[id], h = md && md.h, raw = md && md.sameAs && md.sameAs.raw || {}; return !!h && [...Object.values(h), ...Object.values(raw)].some(a=>Array.isArray(a)&&idx.some(i=>Number.isFinite(a[i]))); };
     const used=[], usedIds=[], short=[];
     feeds.usedIds.forEach((id,k)=>{ if(reaches(id)){used.push(feeds.used[k]);usedIds.push(id);} else short.push({id,name:feeds.used[k],why:'does not reach the event hours yet',range:true}); });
     return {...feeds, used, usedIds, missing:[...(feeds.missing||[]), ...short]};
