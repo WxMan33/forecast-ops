@@ -93,6 +93,16 @@ test('a source whose forecast ends before the event is not counted as available 
 test('a source covering any event hour is counted', () => {
   const f = BUI.eventFeeds(feeds, B2, NOW + 8 * H, NOW + 30 * H); A.deepEqual(f.used, ['GFS', 'HRRR (48 h)']);
 });
+test('GFS counted once (repeating HRRR) still reaches the event and is not reported as short (ws4, heads-up#76)', () => {
+  const Cc = require('../assets/ops-core.js'), F = ['temperature_2m', 'dew_point_2m', 'wind_speed_10m', 'wind_gusts_10m', 'precipitation'];
+  const mk = (f) => Object.fromEntries(F.map((v, k) => [v, Array.from({ length: 48 }, (_, i) => f(i, k))]));
+  const B3 = { ms: B2.ms, times: B2.ms.map((m) => new Date(m).toISOString()), models: { gfs_hrrr: { h: mk((i, k) => (i < 46 ? 40 + k + i / 10 : null)) }, gfs_seamless: { h: mk((i, k) => (i < 42 ? 40 + k + i / 10 : 60 + k)) } } };
+  Cc.blend.addSources(B3, null, null);
+  A.ok(B3.countedOnce.gfs_seamless, 'GFS counted once for the first 42 h');
+  const fd = { used: ['GFS', 'HRRR (48 h)'], usedIds: ['gfs_seamless', 'gfs_hrrr'], missing: [] }, f = BUI.eventFeeds(fd, B3, NOW + 5 * H, NOW + 9 * H), c = BUI.coverage({ feeds: f });
+  A.deepEqual(f.used, ['GFS', 'HRRR (48 h)']); A.equal(c.text, '2 of 2 model sources available'); A.doesNotMatch(c.detail, /does not reach/);
+  A.deepEqual(Cc.blend.ownSeries(B3.models.gfs_seamless, 'temperature_2m').slice(0, 3), [40, 40.1, 40.2], 'its own line is drawn from the delivered values');
+});
 test('without source ids the published counts are left as they are', () => {
   const f = BUI.eventFeeds({ used: ['GFS'], missing: [] }, B2, NOW, NOW + H); A.deepEqual(f.used, ['GFS']);
 });

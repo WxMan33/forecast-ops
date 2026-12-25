@@ -103,6 +103,14 @@
       sources[id] = { name: names[id] || id, kind: md.kind || "model", elevation_m: elev, pressureHpa: p, P, pressureSource: sp ? "model" : "standard", elevationSource: hasOwn ? "own" : elev != null ? "point (other sources' median)" : null, band, T: T.slice(0, n), Td: Td ? Td.slice(0, n) : null, RH, Tw, hasDewPoint: !!Td && Td.slice(0, n).some(Number.isFinite) /* ops-data fills unrequested-but-listed fields with aligned nulls */,
         lastHour: (() => { for (let i = n - 1; i >= 0; i--) if (T[i] != null) return data.ms[i]; return null; })(),
         lastPairHour: (() => { for (let i = n - 1; i >= 0; i--) if (Tw[i] != null) return data.ms[i]; return null; })() };
+      /* counted once (heads-up#76 8070348525): where this source repeats another exactly, its blended values are blank
+         (weight 0). countedOnce[i] marks those hours; own.{T,Td,Tw} are its delivered values for the per-source rows, so
+         they read "same as HRRR · counted once", never as missing. Never blended. */
+      if (md.sameAs) {
+        const set = new Set(md.sameAs.hours), oT = C.blend.ownSeries(md, "temperature_2m") || [], oTd = C.blend.ownSeries(md, "dew_point_2m") || null;
+        const oTw = oT.map((t, i) => { const rh = oTd ? rhOf(t, oTd[i]) : null; return rh == null || P[i] == null ? null : wetBulbF(t, rh, P[i]); });
+        Object.assign(sources[id], { countedOnce: data.ms.map((_, i) => set.has(i)), sameAs: md.sameAs.of, own: { T: oT, Td: oTd, Tw: oTw } });
+      }
     }
     const pick = (fn, valOf) => { let s = 0, w = 0; const parts = []; for (const id of ids) { const v = valOf(id), wi = fn(id); if (v == null || !isFinite(v) || !(wi > 0)) continue; s += wi * v; w += wi; parts.push([id, wi]); } return { v: w ? s / w : null, parts, w }; };
     const blended = { T: [], Td: [], Tw: [], TwFromBlendPair: [] }, hours = [];
@@ -113,7 +121,8 @@
       blended.T.push(t.v); blended.Td.push(d.v); blended.Tw.push(tw.v);
       const pb = (() => { const rh = rhOf(t.v, d.v); const elevs = tw.parts.map(([id]) => sources[id].elevation_m).filter((z) => z != null); const z = elevs.length ? elevs.reduce((a, b) => a + b, 0) / elevs.length : pointElev; const p = pStd(z); return rh == null || p == null ? null : wetBulbF(t.v, rh, p); })();
       blended.TwFromBlendPair.push(pb);
-      const configured = ids.filter((id) => wT(id, i) > 0), used = tw.parts.map(([id]) => id);
+      const once = ids.filter((id) => sources[id].countedOnce && sources[id].countedOnce[i]);
+      const configured = ids.filter((id) => wT(id, i) > 0 && !once.includes(id)), used = tw.parts.map(([id]) => id);
       const wAll = configured.reduce((a, id) => a + wT(id, i), 0), retained = wAll ? tw.w / wAll : null;
       const heavy = configured.filter((id) => !used.includes(id) && wT(id, i) / wAll >= HEAVY_SHARE);
       const bandF = tw.w ? tw.parts.reduce((a, [id, w]) => a + w * sources[id].band[i], 0) / tw.w : null;
@@ -121,7 +130,7 @@
       hours.push({ ms: data.ms[i], weights: Object.fromEntries(tw.parts.map(([id, w]) => [id, +(w / tw.w).toFixed(4)])),
         dropped: configured.filter((id) => !used.includes(id)), renormalized: used.length > 0 && used.length < configured.length,
         mixedBlendPair: tIds !== dIds, lead: data.ms[i] < now + 48 * 3600e3 ? "near" : "far",
-        eligible: used, retainedWeight: retained == null ? null : +retained.toFixed(4), heavyDropped: heavy, heavyDrop: heavy.length > 0,
+        eligible: used, countedOnce: once, retainedWeight: retained == null ? null : +retained.toFixed(4), heavyDropped: heavy, heavyDrop: heavy.length > 0,
         wbPressureBandF: bandF == null ? null : +bandF.toFixed(3) });
       const mix = used.slice().sort().join();
       if (prevMix !== null && mix !== prevMix) changes.push({ ms: data.ms[i], from: prevMix ? prevMix.split(",") : [], to: mix ? mix.split(",") : [] });
@@ -132,7 +141,14 @@
     const val = (a, i) => (a && a[i] != null && isFinite(a[i]) ? a[i] : null);
     const hourList = data.ms.slice(0, n).map((t, i) => {
       const src = {};
-      for (const id of ids) { const S = sources[id], md = data.models[id]; if (S.Tw[i] == null) continue;
+      for (const id of ids) { const S = sources[id], md = data.models[id];
+        /* counted once: the per-source row shows its delivered values, marked, with weight 0 in the blend */
+        if (S.Tw[i] == null && S.countedOnce && S.countedOnce[i] && S.own.Tw[i] != null) {
+          const ow = (v) => val(C.blend.ownSeries(md, v), i), rh = S.own.Td ? rhOf(S.own.T[i], S.own.Td[i]) : null;
+          src[id] = { name: S.name, tempF: S.own.T[i], tdF: S.own.Td ? S.own.Td[i] : null, rh, pressureHpa: S.P[i], pressureSource: S.pressureSource, elevationSource: S.elevationSource, wbF: S.own.Tw[i], wbPressureBandF: null, elevM: S.elevation_m,
+            windMph: ow("wind_speed_10m"), dirDeg: ow("wind_direction_10m"), gustMph: ow("wind_gusts_10m"), precipIn: ow("precipitation"), rainIn: null, snowIn: ow("snowfall"), countedOnce: true, sameAs: S.sameAs };
+          continue; }
+        if (S.Tw[i] == null) continue;
         src[id] = { name: S.name, tempF: S.T[i], tdF: S.Td[i], rh: S.RH[i], pressureHpa: S.P[i], pressureSource: S.pressureSource, elevationSource: S.elevationSource, wbF: S.Tw[i], wbPressureBandF: +S.band[i].toFixed(3), elevM: S.elevation_m,
           windMph: val(md.h.wind_speed_10m, i), dirDeg: val(md.h.wind_direction_10m, i), gustMph: val(md.h.wind_gusts_10m, i), precipIn: val(md.h.precipitation, i), rainIn: null, snowIn: val(md.h.snowfall, i) }; }
       /* direction the wind blows FROM: Blend's own C.blend.windDirection (vector mean at the hour's wind-speed weights;

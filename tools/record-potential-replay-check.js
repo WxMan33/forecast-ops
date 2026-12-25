@@ -8,10 +8,12 @@
       1°F above the real blend high for that day; the card must then show exactly that candidate.
    3. Las Vegas, recorded 2026-11-27 by a one-off GitHub Actions capture (live Open-Meteo, NWS and RCC-ACIS, nothing edited;
       tests/fixtures/blend/las-real-20261127.json.gz): the card must show, among others, Saturday Nov 28's blend low of
-      51°F within 1°F of the 52°F record warm low (LASthr, 2017) and Tuesday Dec 1's blend total of 1.00 in above the
+      52°F tying the 52°F record warm low (LASthr, 2017) and Tuesday Dec 1's blend total of 1.00 in above the
       0.77 in daily precipitation record (1978). (The live page showed 0.88 in: it then added the hours labelled
       00:00-23:00, an hour early, and used provider daily sums; daily totals now add the hours ending 1 AM through
-      midnight, and rain was still falling at midnight going into Dec 2.)
+      midnight, and rain was still falling at midnight going into Dec 2.) The Nov 28 low was 51.44°F (51°F, "near") until
+      GFS seamless was counted once where it repeats HRRR (heads-up#76 8070348525): GFS (45.0°F, the same as HRRR) no
+      longer adds its 2.6% share, and the low is 51.61°F (52°F, "would tie").
    Usage: node tools/record-potential-replay-check.js [out-dir] [--trim] */
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), zlib = require('node:zlib'), { chromium } = require('playwright');
@@ -61,7 +63,7 @@ const state = (p) => p.evaluate(() => { const h = document.getElementById('recor
       const { ctx, p, errors } = await open(b, base, { vp, theme, clock: Date.parse(LAS.recordedAt) + 60e3 }), s = await state(p), by = (k) => s.items.find((i) => i.key === k) || {};
       const low = by('2026-11-28-highMin'), rain = by('2026-12-01-pcpn');
       check(!s.hidden && /Record watch/.test(await p.evaluate(() => document.getElementById('dailyNote').textContent)) && !s.unavailable, `Las Vegas ${dev} ${theme}: real forecast and LASthr records loaded, card shown (${s.items.map((i) => i.key).join(', ')})`);
-      check(low.state === 'near' && low.sentence === "Near record Saturday's forecast low is within 1°F of the record warm low." && low.nums.includes('Blend 51°F') && low.nums.includes('Record 52°F (2017)'), `Las Vegas ${dev} ${theme}: unedited Sat Nov 28 blend low 51°F within 1°F of the 52°F record warm low (${low.sentence} | ${low.nums})`);
+      check(low.state === 'tie' && low.sentence === "Would tie The current blend would tie Saturday's record warm low." && low.nums.includes('Blend 52°F') && low.nums.includes('Record 52°F (2017)'), `Las Vegas ${dev} ${theme}: unedited Sat Nov 28 blend low 52°F ties the 52°F record warm low (${low.sentence} | ${low.nums})`);
       check(rain.state === 'break' && rain.sentence === "Would break The current blend would break Tuesday's daily precipitation record." && rain.nums.includes('Blend 1.00 in') && rain.nums.includes('Record 0.77 in (1978)') && !s.hs && !errors.length, `Las Vegas ${dev} ${theme}: unedited Tue Dec 1 blend 1.00 in above the 0.77 in daily precipitation record (${rain.sentence} | ${rain.nums}) ${errors.join('; ')}`);
       await p.locator('#recordPotential').screenshot({ path: path.join(out, `replay-las-${dev}-${theme}.png`) }); await ctx.close(); }
     /* --trim: rewrite each fixture with only the responses the page used */
