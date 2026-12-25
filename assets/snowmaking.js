@@ -197,7 +197,7 @@
         <h3>Next usable window</h3>
         <p data-hand-window>${n ? `${esc(range(n.start, n.end))} · ${hrs(n.hours)} usable (weather ${esc(tm(n.grossStart))} – ${esc(tm(n.grossEnd))}, ${n.grossHours} h)` : `Standby: ${esc($("smHead").querySelector(".sm-when") ? $("smHead").querySelector(".sm-when").textContent : "no usable window")}`}</p>
         <h3>Zone order</h3>${zp.override ? `<p class="sm-note">Supervisor order${zp.override.note ? `: ${esc(zp.override.note)}` : ""}</p>` : ""}
-        <table class="sm-htable"><thead><tr><th>#</th><th>Zone</th><th>Status</th><th>Usable</th><th>Why</th><th>Actual start / stop</th></tr></thead><tbody>${zrows}</tbody></table>
+        <div class="sm-hscroll" role="region" aria-label="Zone hand-off table" tabindex="0"><table class="sm-htable"><thead><tr><th>#</th><th>Zone</th><th>Status</th><th>Usable</th><th>Why</th><th>Actual start / stop</th></tr></thead><tbody>${zrows}</tbody></table></div>
         <h3>Watch-outs</h3><ul data-hand-watch>${(watch.length ? watch : ["None from the forecast."]).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
         <h3>Changes since last handoff</h3><ul data-hand-changes>${changes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
         <h3>Crew notes</h3><p class="sm-lines">Stopped early or missed because: ______________________________</p><p class="sm-lines">Settings, gun checks, notes: ______________________________</p>

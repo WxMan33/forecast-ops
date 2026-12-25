@@ -124,6 +124,16 @@ const BANNED = /\b(open|opened|closed|operating|running|on hold|wind hold|safe|u
       return { sw: document.documentElement.scrollWidth, n: all.length, small: all.map((e) => ({ t: (e.textContent || '').trim().slice(0, 24), h: Math.round(e.getBoundingClientRect().height) })).filter((x) => x.h < 44) }; });
     check(m.sw <= 320 && m.n > 10 && !m.small.length, `phone 320 ${id}: no sideways scroll (${m.sw} px), ${m.n} controls all at least 44 px tall${m.small.length ? ` (under: ${JSON.stringify(m.small.slice(0, 4))})` : ''}`);
     await ctx.close(); }
+  /* 320 px with every Details panel open (shift brief included): the page never scrolls sideways; a counted-once model note reads as plain text */
+  { const ctx = await browser.newContext({ viewport: { width: 320, height: 640 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true }), page = await ctx.newPage();
+    await ctx.route('**/*', (r) => (r.request().url().startsWith('http://127.0.0.1') ? r.continue() : r.abort()));
+    await page.route(/snowmaking-cases\.js/, async (r) => { const res = await r.fetch(); r.fulfill({ response: res, body: (await res.text()) + ';(function(){const K=window.SnowmakingCases,o=K.blendInput;K.blendInput=function(id){const inp=o(id),ids=Object.keys(inp.hours[0].sources),dup=ids.find((x)=>/gfs/.test(x)),of=ids.find((x)=>/hrrr/.test(x));inp.hours.slice(0,6).forEach((h)=>{if(h.sources[dup])Object.assign(h.sources[dup],{countedOnce:true,sameAs:of});});return inp;};})();' }); });
+    await page.goto(`${base}?case=sustained`); await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 15000 });
+    const m = await page.evaluate(() => { document.querySelectorAll('details').forEach((d) => { d.open = true; }); const n = document.querySelector('[data-counted-once]'), cs = n && getComputedStyle(n), box = document.querySelector('.sm-hscroll');
+      return { sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, note: !!n, tt: cs && cs.textTransform, fw: cs && cs.fontWeight, box: !!box, scrolls: box ? box.scrollWidth > box.clientWidth : null, focus: box ? box.tabIndex === 0 && !!box.getAttribute('aria-label') : false }; });
+    check(m.sw <= m.cw && m.box && m.focus, `phone 320 snowmaking, all Details open: no sideways page scroll (${m.sw}/${m.cw} px); hand-off table scrolls in its own labelled box (${m.scrolls ? 'scrolls' : 'fits'})`);
+    check(m.note && m.tt === 'none' && Number(m.fw) < 600, `counted-once note is plain text (${m.tt}, ${m.fw})`);
+    await ctx.close(); }
   /* the Snowmaking page and Mountain Operations keep working with the third mode */
   { const ctx = await browser.newContext(DESK), page = await ctx.newPage();
     await ctx.route('**/*', (r) => (r.request().url().startsWith('http://127.0.0.1') ? r.continue() : r.abort()));

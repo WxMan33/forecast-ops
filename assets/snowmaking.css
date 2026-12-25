@@ -102,6 +102,8 @@
 .sm-hand summary { cursor: pointer; font-weight: 700; } .sm-sheet { margin: 10px 0; } .sm-sheet h2 { font-size: 16px; margin: 0 0 4px; } .sm-sheet h3 { font-size: 14px; margin: 12px 0 4px; }
 .sm-sheet ul { margin: 0; padding-left: 18px; font-size: 14px; } .sm-htable { width: 100%; border-collapse: collapse; font-size: 13px; }
 .sm-htable th, .sm-htable td { border: 1px solid var(--border, #2a3140); padding: 4px 6px; text-align: left; vertical-align: top; } .sm-fill { min-width: 9em; }
+.sm-hscroll { overflow-x: auto; max-width: 100%; } /* phones: the 6-column hand-off table scrolls inside its box, not the page */
+.sm-mtable [data-counted-once] { text-transform: none; letter-spacing: normal; font-weight: 400; margin-top: 2px; } /* plain note under the model name */
 .sm-lines { font-size: 13px; margin: 6px 0; }
 /* Event Manager benchmark (#223 8040009356): Archivo, flat sections on hairline rules, label/value callouts, quiet bordered buttons */
 .sm-body { --sm-font: "Archivo", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; --sm-rule: color-mix(in srgb, var(--line) 80%, transparent);
@@ -182,7 +184,7 @@
   body.sm-body { background: #fff; } body:not(.mt-printing) .sm-page > :not(#smHandoff) { display: none !important; }
   #smHandoff { border: 0; padding: 0; margin: 0; background: #fff; box-shadow: none; } #smHandoff summary, #smPrint, #smHandSaved { display: none !important; }
   #smSheet { margin: 0; color: #000; background: #fff; }
-  #smSheet .sm-note { color: #333; } .sm-htable th, .sm-htable td { border-color: #888; color: #000; }
+  #smSheet .sm-note { color: #333; } .sm-htable th, .sm-htable td { border-color: #888; color: #000; } .sm-hscroll { overflow: visible; }
 }
 @media (max-width: 760px) { .sm-decide { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 640px) {
