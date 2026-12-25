@@ -241,7 +241,24 @@
     return m < 60 ? m + " min left" : Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0") + " min left";
   }
 
+  /* source names for the status line, with one product's days folded together: "WPC excessive rainfall · Day 1" and
+     "· Day 2" read "WPC excessive rainfall · Days 1–2"; "SPC Day 1 outlook" and "SPC Day 3 outlook" read
+     "SPC Days 1, 3 outlook". Other names pass through; order is first appearance. */
+  function groupSourceNames(names) {
+    const out = [], at = new Map();
+    for (const n of names || []) {
+      const a = /^(.*) · Day (\d+)$/.exec(n), b = a ? null : /^(.+?) Day (\d+) (outlook)$/.exec(n), m = a || b;
+      if (!m) { if (!at.has("=" + n)) { at.set("=" + n, out.length); out.push({ name: n }); } continue; }
+      const key = (a ? "a:" : "b:") + m[1];
+      if (!at.has(key)) { at.set(key, out.length); out.push({ pre: m[1], form: a ? "a" : "b", days: [] }); }
+      const g = out[at.get(key)], d = Number(m[2]); if (!g.days.includes(d)) g.days.push(d);
+    }
+    return out.map((g) => { if (g.name) return g.name; const ds = g.days.sort((x, y) => x - y);
+      const run = ds.length > 1 && ds.every((d, i) => !i || d === ds[i - 1] + 1), dd = ds.length === 1 ? "Day " + ds[0] : "Days " + (run ? ds[0] + "–" + ds[ds.length - 1] : ds.join(", "));
+      return g.form === "a" ? g.pre + " · " + dd : g.pre + " " + dd + " outlook"; });
+  }
+
   return { NEAR_KM, KM_PER_MI, OUTLOOK, OUTLOOK_NAME, OUTLOOK_LEVEL, outlookLabel, contains, nearestEdge, pointDistance, bbox, overlaps, areaKm2,
     relation, relationText, distanceText, expiredUnconfirmed, miles, rank, compare, sort, group, placeName, outlookAt, highestOutlook, changes, sourceState,
-    fmtTime, fmtZ, untilText, polygonsOf, bboxOverlap };
+    fmtTime, fmtZ, untilText, polygonsOf, bboxOverlap, groupSourceNames };
 });

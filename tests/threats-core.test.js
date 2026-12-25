@@ -97,4 +97,11 @@ ok("contains(): a missing or non-numeric point is never inside (live zone-based 
   const sq = { type: "Polygon", coordinates: [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]] };
   assert.strictEqual(T.contains(sq, null), false); assert.strictEqual(T.contains(sq, undefined), false); assert.strictEqual(T.contains(sq, [NaN, 0.5]), false); assert.strictEqual(T.contains(sq, [0.5, 0.5]), true);
 });
+ok("status line folds one product's days together (WPC excessive rainfall · Days 1–3)", () => {
+  assert.deepStrictEqual(T.groupSourceNames(["WPC excessive rainfall · Day 1", "WPC excessive rainfall · Day 2", "NWS alerts", "WPC excessive rainfall · Day 3"]), ["WPC excessive rainfall · Days 1–3", "NWS alerts"]);
+  assert.deepStrictEqual(T.groupSourceNames(["SPC Day 1 outlook", "SPC Day 3 outlook"]), ["SPC Days 1, 3 outlook"]);
+  assert.deepStrictEqual(T.groupSourceNames(["SPC fire weather · Day 2"]), ["SPC fire weather · Day 2"]);
+  assert.deepStrictEqual(T.groupSourceNames(["NWS alerts", "NWS alerts"]), ["NWS alerts"]);
+  assert.deepStrictEqual(T.groupSourceNames([]), []);
+});
 console.log(n + " passed");

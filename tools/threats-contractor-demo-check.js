@@ -90,7 +90,7 @@ const read = (p) => p.evaluate(() => {
   return { theme: document.documentElement.dataset.theme, fri: day("2026-12-04"), sat: day("2026-12-05"), sun: day("2026-12-06"), mon: day("2026-12-07"), tue: day("2026-12-08"), wed: day("2026-12-09"),
     all: [...document.querySelectorAll(".px-olday")].map((x) => x.textContent).join(" | "), head: ((document.querySelector(".px-olhead .px-big") || {}).textContent) || "",
     body: document.body.innerText,
-    layers: [...new Set(layers)].sort(), hscroll: document.documentElement.scrollWidth > window.innerWidth + 1 };
+    layers: [...new Set(layers)].sort(), hscroll: document.documentElement.scrollWidth > window.innerWidth + 1, status: ((document.getElementById("txStatusSum") || {}).textContent || "").trim() };
 });
 (async () => {
   const b = await chromium.launch();
@@ -100,6 +100,7 @@ const read = (p) => p.evaluate(() => {
     await p.screenshot({ path: path.join(OUT, `${kind}-${dev}-${theme}.png`) });
     const base = s.fri && s.theme === theme && !errs.length && !s.hscroll && !/Rain or snow/.test(s.all);
     check(`${tag}: page loads the link's venue, day cards, no page errors or sideways scroll`, base && s.body.includes(V.name), { errs, hscroll: s.hscroll, theme: s.theme, fri: !!s.fri });
+    { const prods = (s.status.match(/(WPC|SPC) [a-z][a-z ]+?(?= ·| Day)/g) || []); check(`${tag}: the status line names each product once ('${s.status}')`, new Set(prods).size === prods.length, { status: s.status }); }
     if (dev === "desktop" && theme === "dark") check(`${tag}: the link's layers are on: ${s.layers.join(",")}`, ["flood", "heat", "winter"].every((k) => s.layers.includes(k)), { layers: s.layers });
     if (kind === "week") {
       const head = (d) => (d ? d.text.slice(0, 90) : "");
