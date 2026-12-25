@@ -7,10 +7,12 @@
    the peak is in the second phase), partial (types for part of the day only), frz, unknown (100% with no type
    named), trace (under 40%: no line), missing (the NWS grid and SPC Day 2 failed: "not confirmed", no type, no all-clear).
    Each on desktop and phone, dark and light; the Overview page's embedded card (index.html) for fri-rain, snow, rain-snow, peak-2nd and partial, both themes.
-   Checks: Friday's lead and info line wording; the accent kind; never "Rain or snow"; snow and ice amounts labelled liquid;
+   Checks (the Dec 21 day card): Friday's top line, its "how the day goes" hours and SPC thunderstorm row, and the info line
+   wording; the precipitation accent kind; never "Rain or snow"; snow and ice amounts labelled liquid;
    no accent on an unknown type; the official SPC level colours untouched; text contrast 4.5:1 and the accent mark 3:1 against
    the card in both themes; no horizontal scroll.
-   Usage: node tools/threats-precip-type-check.js http://host [outDir]      ONLY=fri-rain,snow for a subset */
+   Usage: node tools/threats-precip-type-check.js http://host [outDir]      ONLY=fri-rain,snow for a subset
+          PROBE=1 prints what each case's Friday card shows (desktop, dark) without checking, for updating expectations */
 "use strict";
 const { chromium, devices } = require("playwright");
 const fs = require("fs"), path = require("path");
@@ -82,25 +84,30 @@ const read = (f) => f.evaluate(() => {
   const bgOf = (el) => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (c && !/rgba\(0, 0, 0, 0\)|transparent/.test(c) && !/rgba\([^)]*, 0\.\d+\)/.test(c)) return c; } return getComputedStyle(document.body).backgroundColor; };
   const day = document.querySelector('.px-olday[data-ol-day="2026-12-04"]');
   const accs = day ? [...day.querySelectorAll(".px-acc")].map((a) => { const cs = getComputedStyle(a), bg = bgOf(a.parentElement); return { acc: a.dataset.acc, text: a.textContent, mark: ratio(cs.borderLeftColor, bg), text_contrast: ratio(cs.color, bg) }; }) : [];
-  const lead = day && day.querySelector("[data-ol-lead]"), info = day ? [...day.querySelectorAll(".px-olinfo")].map((x) => x.textContent) : [], chips = day ? [...day.querySelectorAll(".px-olchip:not(.px-olhl)")].map((x) => ({ t: x.textContent, c: getComputedStyle(x).borderLeftColor })) : [];
-  return { theme: document.documentElement.dataset.theme, have: !!day, lead: lead ? lead.textContent : "", info, unk: day ? [...day.querySelectorAll(".px-olunk")].map((x) => x.textContent) : [], accs, chips,
+  /* the day's first line: the top concern's row when there is one (the Dec 21 card), else the day's own lead */
+  const lead = day && (day.querySelector("[data-ol-top] .px-olrow-t") || day.querySelector("[data-ol-lead]")), info = day ? [...day.querySelectorAll(".px-olinfo")].map((x) => x.textContent) : [], chips = day ? [...day.querySelectorAll(".px-olchip:not(.px-olhl)")].map((x) => ({ t: x.textContent, c: getComputedStyle(x).borderLeftColor })) : [];
+  const how = day && day.querySelector("[data-ol-how]"), rows = day ? [...day.querySelectorAll(".px-olrows .px-olrow-t")].map((x) => x.textContent) : [];
+  return { theme: document.documentElement.dataset.theme, have: !!day, lead: lead ? lead.textContent : "", how: how ? how.firstChild.textContent : "", rows, info, unk: day ? [...day.querySelectorAll(".px-olunk")].map((x) => x.textContent) : [], accs, chips,
     all: [...document.querySelectorAll(".px-olday")].map((x) => x.textContent).join(" | "), head: ((document.querySelector(".px-olhead .px-big") || {}).textContent) || "",
     hscroll: document.documentElement.scrollWidth > window.innerWidth + 1 };
 });
 const EXPECT = {
-  "fri-rain": { lead: "💧Rain likely · ⚡Thunderstorms possible", info: /Rain · peak precipitation chance 100% · about 0\.70 in/, acc: ["rain", "thunder"] },
-  snow: { lead: "❄Snow likely · ⚡Thunderstorms possible", info: /Snow · peak precipitation chance 100% · about 0\.70 in liquid \(melted\) · snow about 4\.0 in/, acc: ["snow", "thunder"] },
-  "rain-snow": { lead: "🌨Precipitation likely: rain changing to snow · ⚡Thunderstorms possible", info: /Rain changing to snow · peak precipitation chance 100% · about 0\.70 in liquid \(melted\)/, acc: ["change", "thunder"] },
-  frz: { lead: "🧊Freezing rain likely · ⚡Thunderstorms possible", info: /Freezing rain · peak precipitation chance 100% · about 0\.70 in liquid \(melted\) · ice about 0\.20 in/, acc: ["ice", "thunder"] },
-  "peak-2nd": { lead: "🌨Precipitation likely: rain changing to snow · ⚡Thunderstorms possible", info: /Rain changing to snow · peak precipitation chance 90%/, acc: ["change", "thunder"] },
-  partial: { lead: "💧Precipitation likely: rain · ⚡Thunderstorms possible", info: /Rain · peak precipitation chance 100%.*\(precipitation type not in the NWS forecast for part of this day\)/, acc: ["rain", "thunder"] },
-  unknown: { lead: "Precipitation likely · ⚡Thunderstorms possible", info: /Peak precipitation chance 100% · about 0\.70 in \(the NWS forecast names no precipitation type for this day\)/, acc: ["thunder"] },
-  trace: { lead: "⚡Thunderstorms possible", info: null, acc: ["thunder"] },
+  /* the Dec 21 day card (f205c932): the top line is the precipitation in words, the hours read in "how the day goes",
+     SPC's thunderstorms are their own row, and the precipitation accent is in "More" */
+  "fri-rain": { lead: "Rain likely", how: /^Mainly 5 AM–4 PM; thunder possible 7 AM–10 AM$/, rows: ["Thunderstorms possible"], info: /Rain · peak precipitation chance 100% · about 0\.70 in/, acc: ["rain"] },
+  snow: { lead: "Snow likely", how: /^Mainly 5 AM–4 PM$/, rows: ["Thunderstorms possible"], info: /Snow · peak precipitation chance 100% · about 0\.70 in liquid \(melted\) · snow about 4\.0 in/, acc: ["snow"] },
+  "rain-snow": { lead: "Precipitation likely: rain changing to snow", how: /^Mainly 5 AM–4 PM$/, rows: ["Thunderstorms possible"], info: /Rain changing to snow · peak precipitation chance 100% · about 0\.70 in liquid \(melted\)/, acc: ["change"] },
+  frz: { lead: "Freezing rain likely", how: /^Mainly 5 AM–4 PM$/, rows: ["Thunderstorms possible"], info: /Freezing rain · peak precipitation chance 100% · about 0\.70 in liquid \(melted\) · ice about 0\.20 in/, acc: ["ice"] },
+  "peak-2nd": { lead: "Precipitation likely: rain changing to snow", how: /^Mainly 12 PM–midnight$/, rows: ["Thunderstorms possible"], info: /Rain changing to snow · peak precipitation chance 90%/, acc: ["change"] },
+  partial: { lead: "Precipitation likely: rain", how: /^Mainly 5 AM–4 PM$/, rows: ["Thunderstorms possible"], info: /Rain · peak precipitation chance 100%.*\(precipitation type not in the NWS forecast for part of this day\)/, acc: ["rain"] },
+  unknown: { lead: "Precipitation likely", how: /^Mainly 5 AM–4 PM$/, rows: ["Thunderstorms possible"], info: /Peak precipitation chance 100% · about 0\.70 in \(the NWS forecast names no precipitation type for this day\)/, acc: [] },
+  trace: { lead: "Thunderstorms possible", how: /^$/, rows: [], info: null, acc: ["thunder"] },
   missing: { lead: "", info: null, acc: [] },
 };
 (async () => {
   const b = await chromium.launch(), only = (process.env.ONLY || "").split(",").filter(Boolean);
   const kinds = Object.keys(EXPECT).filter((k) => !only.length || only.includes(k));
+  if (process.env.PROBE) { for (const kind of kinds) { const { ctx, f } = await open(b, "desktop", "dark", kind, false), s = await read(f); console.log("PROBE " + JSON.stringify({ kind, lead: s.lead, how: s.how, rows: s.rows, accs: s.accs.map((a) => a.acc), info: s.info, unk: s.unk })); await ctx.close(); } await b.close(); return; }
   for (const kind of kinds) for (const dev of ["desktop", "phone"]) for (const theme of ["dark", "light"]) {
     const { ctx, p, f, errs } = await open(b, dev, theme, kind, false), s = await read(f), e = EXPECT[kind], tag = `(${dev}, ${theme}) ${kind}`;
     if (dev === "phone") { await p.locator("#txPeek").click().catch(() => {}); await p.waitForTimeout(700); }
@@ -108,9 +115,10 @@ const EXPECT = {
     await p.screenshot({ path: path.join(OUT, `${kind}-${dev}-${theme}.png`) });
     const base = s.have && s.theme === theme && !errs.length && !s.hscroll && !/Rain or snow/.test(s.all);
     if (kind === "missing") {
-      check(`${tag}: grid and SPC Day 2 failed: no type, no accent, Friday 'not confirmed', no all-clear ('${s.unk.join("; ").slice(0, 120)}')`, base && !s.accs.length && !/Rain|Snow|Precipitation (likely|chance)|precipitation chance/.test(s.all) && s.unk.some((u) => /SPC Day 2 outlook not confirmed/.test(u)) && /not confirmed|Not confirmed/.test(s.all + s.head) && !/No alerts or outlook risks shown at this venue in the next 7 days/.test(s.head), { s, errs });
+      check(`${tag}: grid and SPC Day 2 failed: no type, no accent, Friday 'not confirmed', no all-clear ('${s.unk.join("; ").slice(0, 120)}')`, base && !s.accs.length && !/Rain|Snow|Precipitation (likely|chance)|precipitation chance/.test(s.all) && s.unk.some((u) => /SPC Day 2 outlook/.test(u)) && /not confirmed|Not confirmed/.test(s.all + s.head) && !/No alerts or outlook risks shown at this venue in the next 7 days/.test(s.head), { s, errs });
     } else {
-      check(`${tag}: Friday lead '${s.lead}'`, base && s.lead === e.lead, { s, errs });
+      check(`${tag}: Friday lead '${s.lead}'`, base && s.lead === e.lead, { lead: s.lead, how: s.how, rows: s.rows, errs });
+      check(`${tag}: how the day goes '${s.how}'; rows ${JSON.stringify(s.rows)}`, e.how.test(s.how) && JSON.stringify(s.rows) === JSON.stringify(e.rows), { how: s.how, rows: s.rows });
       check(`${tag}: Friday info ${e.info ? "'" + (s.info[0] || "") + "'" : "has no precipitation line"}`, e.info ? s.info.some((x) => e.info.test(x)) : !s.info.some((x) => /chance \d+%/.test(x)), { info: s.info });
       const kindsSeen = [...new Set(s.accs.map((a) => a.acc))];
       check(`${tag}: accents ${JSON.stringify(kindsSeen)}; text ≥ 4.5:1, mark ≥ 3:1`, JSON.stringify(kindsSeen) === JSON.stringify(e.acc) && s.accs.every((a) => a.text_contrast >= 4.5 && a.mark >= 3), { accs: s.accs });
