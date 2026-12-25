@@ -27,7 +27,7 @@ jobs:
       - run: node tests/threats-core.test.js && node tests/threats-colors.test.js && node tests/threats-codes.test.js && node tests/threats-feeds.test.js && node tests/threats-match.test.js && node tests/threats-outlook.test.js && node tests/threats-functions.test.mjs
       - run: node tests/official-hazards.test.js
       - run: node tests/mountain-ops-data.test.js
-      - run: node tests/resort-forecast-points.test.js && node tests/resort.test.js && node tests/shift-board.test.js
+      - run: node tests/resort-forecast-points.test.js && node tests/resort.test.js && node tests/shift-board.test.js && node tests/shared-ids.test.js
       - run: node tests/severe-research.test.js
       - run: node tests/severe-daily.test.js
       - run: node tests/severe-contours.test.js
