@@ -95,13 +95,18 @@
     const nearText = (b) => Math.max(1, Math.round(T.miles(b.r.km))) + " mi " + b.r.dir;
     /* a convective day's afternoon (12Z start + 6 h) decides which local day it belongs to */
     const mid = (p) => Date.parse(p.validStart) + 6 * 3600e3;
+    /* SPC and WPC Day N start at 12Z, N-1 days after the convective day in progress: the afternoon of Day N from the clock alone.
+       A failed product that never loaded has no date of its own; it is still marked on its day, never skipped (heads-up#76) */
+    const u12 = new Date(now - 12 * 3600e3), day1 = Date.UTC(u12.getUTCFullYear(), u12.getUTCMonth(), u12.getUTCDate(), 12);
+    const dayN = (n) => day1 + (n - 1) * 864e5 + 6 * 3600e3;
+    const failedOn = (o, n) => (o && o.validStart ? mid(o) : dayN(n));
     /* an official product's valid period, kept with its line so the card can say it (a period, not storm timing) */
     const span = (a, b) => { const s = typeof a === "number" ? a : Date.parse(a), e = typeof b === "number" ? b : Date.parse(b); return isFinite(s) && isFinite(e) ? [s, e] : null; };
 
     // SPC Days 1-3: the highest category over the venue
     for (const d of [1, 2, 3]) {
       const st = (inp.states.spc || {})[d], ps = (inp.spc || []).filter((p) => p.day === d);
-      if (st !== "ok") { const ref = ps[0] || null; if (ref) unknownOn(mid(ref), "SPC Day " + d + " outlook not confirmed"); else if (inp.spcDayStart && inp.spcDayStart[d]) unknownOn(mid({ validStart: inp.spcDayStart[d] }), "SPC Day " + d + " outlook not confirmed"); continue; }
+      if (st !== "ok") { const ref = ps[0] || null; unknownOn(failedOn(ref || (inp.spcDayStart && inp.spcDayStart[d] ? { validStart: inp.spcDayStart[d] } : null), d), "SPC Day " + d + " outlook not confirmed"); continue; }
       const top = T.outlookAt(ps, pt); if (top) put(mid(top), { key: "severe", level: SPC_LEVEL[top.category] || 0, text: top.category === "TSTM" ? "Thunderstorms possible" : "Severe storms: " + SPC_NAME[top.category], source: "SPC Day " + d, link: "day" + d, valid: span(top.validStart, top.validEnd) });
       const nb = nearHigher(ps.filter((p) => p.category !== "TSTM"), (p) => SPC_LEVEL[p.category] || 0, top ? SPC_LEVEL[top.category] || 0 : 0);
       if (nb) put(mid(nb.p), { key: "severe", level: Math.max(0, nb.lv - 1), text: "Nearby: " + SPC_NAME[nb.p.category] + ", " + nearText(nb), source: "SPC Day " + d, link: "day" + d, near: true, valid: span(nb.p.validStart, nb.p.validEnd) });
@@ -112,12 +117,12 @@
        its Day 4-8 slots in this week say so instead of reading quiet. Same rule and wording as Blend and Severe
        (official-hazards.js): validEnd at or before now. SPC Day N starts at 12Z, N-1 days after the convective day in progress. */
     const old48 = (inp.spc48 || []).filter((o) => !o.failed && o.validEnd && Date.parse(o.validEnd) <= now);
-    if (old48.length) { const u = new Date(now - 12 * 3600e3), day1 = Date.UTC(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate(), 12);
+    if (old48.length) {
       const fresh = new Set((inp.spc48 || []).filter((o) => !old48.includes(o) && o.validStart).map((o) => localDate(mid(o), tz)));
-      for (let n = 4; n <= 8; n++) { const ms = day1 + (n - 1) * 864e5 + 6 * 3600e3; if (!fresh.has(localDate(ms, tz))) unknownOn(ms, STALE48); } }
+      for (let n = 4; n <= 8; n++) { const ms = dayN(n); if (!fresh.has(localDate(ms, tz))) unknownOn(ms, STALE48); } }
     for (const o of inp.spc48 || []) {
       if (old48.includes(o)) continue;
-      if (o.failed) { if (o.validStart) unknownOn(mid(o), "SPC Day " + o.day + " outlook not confirmed"); continue; }
+      if (o.failed) { unknownOn(failedOn(o, o.day), "SPC Day " + o.day + " outlook not confirmed"); continue; }
       const hit = o.products.filter((p) => inside(p.geometry)).sort((a, b) => b.prob - a.prob)[0];
       if (hit) put(mid(o), { key: "severe", level: hit.prob >= 30 ? 3 : 2, text: "Severe storms: " + hit.prob + "% chance within 25 miles", source: "SPC Day " + o.day, link: null, valid: span(o.validStart, o.validEnd) });
       const nb = nearHigher(o.products, (p) => (p.prob >= 30 ? 3 : 2), hit ? (hit.prob >= 30 ? 3 : 2) : 0);
@@ -126,7 +131,7 @@
     }
     // WPC excessive rainfall Days 1-5
     for (const o of inp.ero || []) {
-      if (o.failed) { if (o.validStart) unknownOn(mid(o), "WPC Day " + o.day + " rainfall outlook not confirmed"); continue; }
+      if (o.failed) { unknownOn(failedOn(o, o.day), "WPC Day " + o.day + " rainfall outlook not confirmed"); continue; }
       const hit = (o.products || []).filter((p) => inside(p.geometry)).sort((a, b) => (ERO_LEVEL[b.category] || 0) - (ERO_LEVEL[a.category] || 0))[0];
       if (hit) put(mid(o), { key: "rain", level: ERO_LEVEL[hit.category] || 1, text: "Excessive rainfall: " + ERO_NAME[hit.category], source: "WPC Day " + o.day, link: o.day <= 3 ? "day" + o.day : null, valid: span(hit.validStart || o.validStart, hit.validEnd || o.validEnd) });
       const nb = nearHigher(o.products || [], (p) => ERO_LEVEL[p.category] || 0, hit ? ERO_LEVEL[hit.category] || 0 : 0);
