@@ -1,0 +1,41 @@
+// Winter snow hours, replay preview candidate (heads-up#76 8073766950): OpsCore.winter.snowHours and observedSnow.
+// Archive checks: dry flag, observed trace, positive low-QPF snow, mixed precipitation, missing data. The labelled
+// cases are SYNTHETIC; the last check reads the committed Dec 24 replay snapshot (real HRRR/RRFS archive values).
+// Run with: node tests/winter-snow-hours.test.js
+const A = require("node:assert/strict");
+const C = require("../assets/ops-core.js"), W = C.winter;
+let n = 0; const test = (s, f) => { f(); console.log("PASS " + s); n++; };
+const one = (r) => W.snowHours([r]).hours[0];
+
+test("dry flag (synthetic): a snow type with no precipitation is not a snow hour and is counted apart", () => {
+  const h = one({ ty: "snow", p: 0, sn: 0 });
+  A.deepEqual([h.signal, h.a, h.b, h.flurries, h.dryFlag], [true, false, false, false, true]); });
+
+test("measurable with snow indicated (synthetic): 0.01\" liquid with a snow signal is score A", () => {
+  A.equal(one({ ty: "snow", p: 0.01, sn: 0.1 }).a, true); A.equal(one({ ty: "snow", p: 0.0099, sn: 0.1 }).a, false); });
+
+test("positive low-QPF snow (synthetic): high-ratio snow under 0.01\" liquid is flurries for A, still counts for B and in totals", () => {
+  const rows = [{ ty: "snow", p: 0.008, sn: 0.12 }, { ty: "snow", p: 0.004, sn: 0.03 }], r = W.snowHours(rows);
+  A.deepEqual(r.hours.map((h) => [h.a, h.b, h.flurries]), [[false, true, true], [false, false, true]]);
+  A.deepEqual([r.counts.a, r.counts.b, r.counts.flurries], [0, 1, 2], "B is never ORed into A"); });
+
+test("mixed precipitation (synthetic): a sleet or rain hour never scores A, even when wet, and B follows its own snowfall", () => {
+  A.deepEqual([one({ ty: "sleet", p: 0.05, sn: 0 }).a, one({ ty: "rain", p: 0.2, sn: 0.1 }).a, one({ ty: "rain", p: 0.2, sn: 0.1 }).b], [false, false, true]);
+  A.equal(one({ ty: null, p: 0.05, sn: 0.02 }).signal, false); });
+
+test("missing data (synthetic): a missing hour or missing precipitation is unknown, never dry", () => {
+  const r = W.snowHours([null, { ty: "snow", p: null, sn: 0.05 }, { ty: "snow", p: 0.02, sn: null }]);
+  A.deepEqual(r.hours.map((h) => [h.missing, h.a, h.b]), [[true, null, null], [false, null, false], [false, true, null]]);
+  A.deepEqual([r.counts.missing, r.counts.precipMissing, r.counts.a], [1, 1, 1]); });
+
+test("observed occurrence (synthetic): snow, trace, none and a missing report kept apart", () => {
+  A.deepEqual([{ types: ["snow"], p: 0.02 }, { types: ["snow"], p: 0.0001 }, { types: ["snow"], p: null }, { types: ["none"], p: 0 }, null, { types: ["rain", "snow"], p: 0 }].map(W.observedSnow),
+    ["snow", "trace", "snow", "none", null, "trace"]); });
+
+test("Dec 24 replay snapshot (real archive values): HRRR CVG flags snow 22 h but only 6 are measurable; 7 are dry flags", () => {
+  const F = require("../docs/beta/winter-replay/dec24-snapshot.json"), cvg = F.sites.find((s) => s.key === "cvg");
+  const h = W.snowHours(cvg.models.hrrr).counts, r = W.snowHours(cvg.models.rrfs).counts;
+  A.deepEqual([h.signal, h.a, h.flurries, h.dryFlag, h.b], [22, 6, 9, 7, 7]);
+  A.deepEqual([r.signal, r.a], [1, 0]); });
+
+console.log(`ok - ${n} winter snow-hour checks`);

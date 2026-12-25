@@ -559,6 +559,14 @@
     const hr = (l) => { const h = +l.slice(11, 13); return `${h % 12 || 12}${h < 12 ? "a" : "p"}`; }, wd = (l) => WD[new Date(`${l.slice(0, 10)}T12:00:00Z`).getUTCDay()];
     return { at: (ms) => { const l = L(ms); return `${wd(l)} ${hr(l)}`; }, span: (a, b) => { const x = L(a), y = L(b); return `${wd(x)} ${hr(x)} – ${x.slice(0, 10) === y.slice(0, 10) ? "" : wd(y) + " "}${hr(y)}`; } };
   }
+  /* a model's type in a cell's title: a snow signal with no precipitation is left out (dry flag-only, heads-up#76 8073766950) */
+  const rpType = (r, Hp) => {
+    if (!r.ty) return "";
+    if (r.ty !== "snow") return ` · type ${Hp.tyName(r.ty)}`;
+    if (r.p == null) return " · model type signal: snow · precipitation missing";
+    if (r.p >= 0.01 - 1e-9) return ` · model type signal: snow · ${r.p.toFixed(2)}" precip`;
+    return r.p > 0 ? " · flurries possible (model type signal: snow, under 0.01\" precip)" : "";
+  };
   const rpIn = (x) => (x < 0.1 ? "0" : String(+x.toFixed(1)));
   /* one line for a site, from the timeline summary and the two models' snow still to come (HRRR ASNOW, RRFS at 7:1).
      When the models disagree it gives their range, never a middle value (owner decision on #76). */
@@ -588,8 +596,10 @@
     const futOf = (ms) => (i) => ms[i] + 3600e3 > nowMs, fut = futOf(X.ms);
     const sumOf = (site, k, key) => site.models[k].reduce((a, r, i) => a + (r && fut(i) && r[key] != null ? r[key] : 0), 0);
     const snowOf = (site) => ({ hrrr: sumOf(site, "hrrr", "sn"), rrfs: sumOf(site, "rrfs", "s7"), asnow: sumOf(site, "rrfs", "sn") });
-    /* which model carries each stretch of snow still to come (snow = 0.05"/h or more, or the model's own snow type) */
-    const snowAt = (k, i) => { const r = S.models[k][i]; return r == null ? null : (r.sn || 0) >= 0.05 || r.ty === "snow"; };
+    /* which model carries each stretch of snow still to come (candidate, heads-up#76 8073766950): measurable precipitation
+       with the model's snow signal (score A), or 0.1" or more of new snow (score B). A dry type flag alone is not snow. */
+    const SH = { hrrr: W.snowHours(S.models.hrrr), rrfs: W.snowHours(S.models.rrfs) };
+    const snowAt = (k, i) => { const h = SH[k].hours[i]; return h.missing ? null : h.a === true || h.b === true; };
     const segs = []; X.ms.forEach((m, i) => { if (!fut(i)) return; const h = snowAt("hrrr", i), r = snowAt("rrfs", i);
       const who = h && r ? "HRRR and RRFS" : h ? (r === null ? "HRRR only (no RRFS data)" : "HRRR only (RRFS dry)") : r ? (h === null ? "RRFS only (HRRR run has ended)" : "RRFS only (HRRR dry)") : null;
       const last = segs[segs.length - 1]; if (who && last && last.who === who && last.e === m) last.e = m + 3600e3; else if (who) segs.push({ who, s: m, e: m + 3600e3 }); });
@@ -599,7 +609,7 @@
       : `<p class="tl-a2 off" id="rpA2">${a2.status === "unavailable" ? "Model agreement can't be judged" : "No model agreement on snow"} · not an all-clear</p>`;
     const sr = (name, k, key, note) => ({ name, note, has: (h, i) => { const r = S.models[k][i]; return r == null || r[key] == null ? null : r[key] >= 0.05; },
       cell: (h, i, Hp) => { const r = S.models[k][i];
-        return r == null ? Hp.miss(i, name) : r[key] == null ? Hp.miss(i, `${name} (record missing)`) : Hp.fill(i, Hp.snowBg(r[key]), `${name}: ${r[key].toFixed(2)}" snow${r.ty ? ` · type ${Hp.tyName(r.ty)}` : ""} · ${Math.round(r.t)} °F`); } });
+        return r == null ? Hp.miss(i, name) : r[key] == null ? Hp.miss(i, `${name} (record missing)`) : Hp.fill(i, Hp.snowBg(r[key]), `${name}: ${r[key].toFixed(2)}" snow${rpType(r, Hp)} · ${Math.round(r.t)} °F`); } });
     const obsRow = { name: "Observed", note: "Hourly METAR weather; a missing report is hatched, never dry", cell: (h, i, Hp) => {
       if (!S.obs) return Hp.miss(i, "observed (no station near this site)");
       if (X.ms[i] >= nowMs) return `<div class="${Hp.cls(i, "tl-none")}" title="${O.esc(`${O.fmtWhen(Hp.times[i])} · not yet`)}"></div>`;
@@ -610,11 +620,16 @@
     const top = `<p class="tl-banner ${F.kind}" id="rpBanner">${F.kind === "synthetic" ? "<b>SYNTHETIC</b> · invented values to test the layout, not a forecast" : `<b>REPLAY</b> · ${O.esc(F.short)} · not the live forecast`}</p>
       ${sw(RP_CASES.map((c) => [c[0], c[2]]), st.cs, "data-rp-case")}${sw(F.sites.map((x) => [x.key, x.name]), S.key, "data-rp-site")}`;
     const sn = snowOf(S);
+    const shc = (k) => { const h = SH[k].hours.filter((x, i) => fut(i)), c = (f) => h.filter((x) => x[f] === true).length;
+      return `${RP_NAMES[k]}: measurable with snow signal ${c("a")} h · flurries possible ${c("flurries")} h · new snow 0.1" or more ${c("b")} h · dry type flag, not shown ${c("dryFlag")} h${h.some((x) => x.missing) ? ` · no data ${h.filter((x) => x.missing).length} h` : ""}`; };
     const details = `<p class="tl-dsub"><b>Snow by model</b> (hours still to come): HRRR ${rpIn(sn.hrrr)} in · RRFS ${rpIn(sn.rrfs)} in at 7:1, the production baseline · RRFS ASNOW ${rpIn(sn.asnow)} in</p>
       <p class="tl-dsub"><b>Sources</b></p><ul class="tl-src" id="rpSrc">
       ${segs.length ? segs.map((x) => `<li><span class="mono">${O.esc(span(x.s, x.e))}</span> snow: ${O.esc(x.who)}</li>`).join("") : "<li>No model snow in the hours still to come.</li>"}
       <li>HRRR: ${O.esc(F.sources.hrrr)}${hEnd >= 0 ? ` · last hour <span class="mono">${O.esc(loc(X.ms[hEnd]))}</span>` : ""}</li><li>RRFS: ${O.esc(F.sources.rrfs)}${rEnd >= 0 ? ` · last hour <span class="mono">${O.esc(loc(X.ms[rEnd]))}</span>` : ""}</li>
       <li>NWS: ${O.esc(F.sources.nws)}${S.office && S.office !== "synthetic" ? ` (grid ${O.esc(S.office)})` : ""}</li><li>Observed: ${O.esc(F.sources.obs)}</li><li>${O.esc(F.label)} ${O.esc(F.validate)}</li></ul>
+      <p class="tl-dsub"><b>Snow hours</b> (candidate scoring, replay only)</p><ul class="tl-src" id="rpSH">
+      <li>${O.esc(shc("hrrr"))}</li><li>${O.esc(shc("rrfs"))}</li>
+      <li>Measurable means 0.01" or more of liquid in the hour. A model's precipitation and snow are totals for the hour ending at each column's time, and its type flag is for that moment only.</li></ul>
       <p class="tl-dsub"><b>Model agreement</b> (replay only)</p><ul class="tl-src" id="rpA2d">
       <li>Rule (A2): a model shows snow when 3 hours of snow-capable snowfall (33 °F or colder, or its own snow type) add up to 0.2" or more; both must, within 3 hours of each other, over the hours both have.</li>
       <li>Either model: ${a2.either.length ? a2.either.map((x) => `${RP_NAMES[x.id]} <span class="mono">${O.esc(span(x.s, x.e))}</span>`).join(" · ") : "neither"}</li>

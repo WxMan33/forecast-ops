@@ -1525,6 +1525,34 @@
       const status = both ? "both" : per.some((x) => x.none) || per.length < 2 ? "unavailable" : either.length ? "either" : "none";
       return { status, both, either, missing, hours: idx.length };
     },
+    /* Snow hours, replay preview candidate (heads-up#76 8073766950; archive only, not live). Two scores kept apart:
+       A "measurable precip with snow indicated": the model's own snow signal AND at least 0.01" hourly liquid equivalent;
+       B new snowfall of 0.1" or more in the hour. B is never ORed into A, and snowfall under the A gate stays in totals.
+       Flurries: a snow signal with positive precipitation under 0.01". Dry flag: a snow signal with no precipitation;
+       the operator view leaves those out. Valid window: a replay model row holds APCP and ASNOW accumulated over the
+       hour ending at its valid time, and its type flag at that instant, so a flag is not evidence of snow all hour.
+       in: rows [{p, sn, ty} | null]; out: {hours: [{signal, a, b, flurries, dryFlag, missing}], counts} */
+    SH: { liqIn: 0.01, snowIn: 0.1 },
+    snowHours(rows) {
+      const P = winter.SH, e = 1e-9;
+      const hours = rows.map((r) => {
+        if (r == null) return { missing: true, signal: null, a: null, b: null, flurries: null, dryFlag: null };
+        const signal = r.ty === "snow", p = r.p == null ? null : r.p;
+        return { missing: false, signal, a: signal && p != null ? p >= P.liqIn - e : signal ? null : false,
+          b: r.sn == null ? null : r.sn >= P.snowIn - e, flurries: signal && p != null && p > 0 && p < P.liqIn - e, dryFlag: signal && p === 0 };
+      });
+      const c = (k) => hours.filter((h) => h[k] === true).length;
+      return { hours, counts: { a: c("a"), b: c("b"), flurries: c("flurries"), dryFlag: c("dryFlag"), signal: c("signal"), missing: c("missing"),
+        precipMissing: hours.filter((h) => h.signal && h.a === null).length } };
+    },
+    /* Observed snow occurrence for one hour, kept apart from the model scores: "snow" (snow reported with 0.01" or more,
+       or with no precipitation amount), "trace" (snow reported, less than 0.01"), "none", or null when the report is missing.
+       in: {types: ["snow"|...], p: inches | null} | null */
+    observedSnow(o) {
+      if (o == null || !Array.isArray(o.types)) return null;
+      if (!o.types.includes("snow")) return "none";
+      return o.p != null && o.p < winter.SH.liqIn - 1e-9 ? "trace" : "snow";
+    },
     topImpact(t, fmt, range = null) {
       const T = winter.TL, n = (x, d = 1) => (x < 10 ? x.toFixed(d) : x.toFixed(0)), rng = range || ((a, b) => `${fmt(a)} – ${fmt(b)}`);
       const known = t.hours.some((h) => !h.past && (h.model.type !== undefined || h.nws.type !== undefined || h.nws.gustMph != null || h.nws.visMi != null));
