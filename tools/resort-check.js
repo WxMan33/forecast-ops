@@ -38,8 +38,8 @@ const BANNED = /\b(open|opened|closed|operating|running|on hold|wind hold|safe|u
       tabs: [...document.querySelectorAll('#smSites [data-resort]')].map((a) => `${a.dataset.resort}:${a.getAttribute('aria-current') || ''}`).join(','),
       others: [...document.querySelectorAll('.sm-page:not(#rmPage)')].every((m) => m.hidden), scroll: document.documentElement.scrollWidth - innerWidth }));
     check(h.lead === `${cov.mapped} public lift lines · the resort lists ${cov.official}` && h.mapped === String(cov.mapped), `${tag} lead "${h.lead}"`);
-    check(h.chips === 'all:|chair:5 of 5|carpet:7 of 8|tow:2 of 2', `${tag} type filters with mapped of published (${h.chips})`);
-    check(/^Fewer public lines than listed: 1 carpet\. Names aren't cross-checked/.test(h.missing), `${tag} missing assets named (${h.missing.slice(0, 60)})`);
+    check(h.chips === 'all:|chair:5|carpet:7|tow:2', `${tag} type filters show line counts only; the resort's figures stay in the headline and note (${h.chips})`);
+    check(/^Fewer public lines than listed: 1 carpet \(7 lines, the resort lists 8\)\. Names aren't cross-checked/.test(h.missing), `${tag} missing assets named (${h.missing.slice(0, 60)})`);
     check(h.official === 'https://perfectnorth.com/', `${tag} the resort's own trail map is linked, not reproduced`);
     check(h.items.length === 14 && h.card === 'none', `${tag} 14 lifts listed; no lift picked yet (${h.items.length})`);
     check(/^Perfect North Slopes, IN public data, no affiliation$/.test(h.site) && /^Public data: OpenStreetMap lift lines, USGS 3DEP ground estimates\. Not resort data, unverified\.$/.test(h.src), `${tag} public data, no affiliation (${h.site})`);
@@ -67,6 +67,10 @@ const BANNED = /\b(open|opened|closed|operating|running|on hold|wind hold|safe|u
     await page.click('#rmHead [data-type=""]').catch(() => {}); await page.click(`#rmList [data-lift="${fl.id}"]`);
     const ft = await page.evaluate((id) => ({ tag: !!document.querySelector(`#rmList [data-lift="${id}"] [data-flagged]`), note: (document.querySelector('#rmCard [data-flags]') || {}).textContent || '' }), fl.id);
     check(ft.tag && ft.note === fl.flags.join(' '), `${tag} flagged lift marked "check" with its note (${ft.note.slice(0, 60)})`);
+    /* the basemap is blocked here: the page says so and the lift lines still draw */
+    const off = await page.evaluate(() => { const m = window.ResortView.map(); return { basemap: document.getElementById('rmMap').dataset.basemap, note: (document.querySelector('[data-basemap-off]') || {}).textContent || '',
+      drawn: m ? [...new Set(m.queryRenderedFeatures({ layers: ['rm-lines'] }).map((f) => f.properties.id))] : [], sel: document.getElementById('rmMap').dataset.sel }; });
+    check(off.basemap === 'off' && off.note === 'Basemap unavailable: lift lines only' && !!off.sel && off.drawn.includes(off.sel), `${tag} basemap blocked: says so, and the lift lines still draw, the selected one included (${off.drawn.length} on screen)`);
     /* select from the map: click the middle of Orange Chair's line */
     const orange = pn.assets.find((a) => a.name === 'Orange Chair');
     const pt = await page.evaluate((L) => { const m = window.ResortView.map(); if (!m) return null; document.getElementById('rmMap').scrollIntoView({ block: 'center' });

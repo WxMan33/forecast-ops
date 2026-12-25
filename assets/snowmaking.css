@@ -257,3 +257,5 @@
   body.mt-printing #mtBoard { color: #000; background: #fff; border: 0; } body.mt-printing #mtBoard details, body.mt-printing #mtBoard button { display: none !important; }
   body.mt-printing .mt-boardlist .mt-card { break-inside: avoid; border: 1px solid #888; color: #000; background: #fff; }
 }
+.rm-mapcard #rmMap { position: relative; }
+.rm-mapnote { position: absolute; left: 8px; top: 8px; margin: 0; padding: 2px 8px; border-radius: 6px; font-size: 12px; background: rgba(10, 13, 18, 0.75); color: #cfd6de; pointer-events: none; z-index: 2; }

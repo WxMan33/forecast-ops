@@ -44,9 +44,9 @@
       <div class="sm-lead"><p class="sm-big"><b data-mapped>${cov.mapped}</b> <span>public lift line${cov.mapped === 1 ? "" : "s"}${cov.official != null ? ` · the resort lists ${cov.official}` : ""}</span></p>
         <div><p class="sm-facts">${cov.official != null ? `Published count: ${esc(RESORTS[resortId].countSource)}` : "No published count to check against"}${res.officialMap ? ` · <a href="${esc(res.officialMap.url)}" target="_blank" rel="noopener" data-official>${esc(res.officialMap.label || "Resort trail map")}</a>` : ""}</p></div></div>
       <div class="rm-filters" role="group" aria-label="Lift type"><button type="button" class="sm-tab" data-type=""${!st.type ? ' aria-pressed="true"' : ' aria-pressed="false"'}>All</button>${cov.rows.map((r) =>
-        `<button type="button" class="sm-tab" data-type="${r.type}" aria-pressed="${st.type === r.type}"${r.mapped ? "" : " data-none"}><i class="rm-dot" style="background:${COLORS[r.type]}"></i>${esc(r.label)} <span class="sm-kn" data-count>${r.mapped}${r.official != null ? ` of ${r.official}` : ""}</span></button>`).join("")}</div>
+        `<button type="button" class="sm-tab" data-type="${r.type}" aria-pressed="${st.type === r.type}"${r.mapped ? "" : " data-none"}><i class="rm-dot" style="background:${COLORS[r.type]}"></i>${esc(r.label)} <span class="sm-kn" data-count>${r.mapped}</span></button>`).join("")}</div>
       ${zones.length > 1 ? `<label class="rm-zone">Zone <select id="rmZone"><option value="">All zones</option>${zones.map((z) => `<option value="${esc(z.id)}"${st.zone === z.id ? " selected" : ""}>${esc(z.name)}</option>`).join("")}</select></label>` : ""}
-      ${cov.missing.length ? `<p class="sm-note" data-missing>Fewer public lines than listed: ${esc(cov.missing.map((m) => `${m.missing} ${m.missing === 1 ? m.one : m.label.toLowerCase()}`).join(", "))}. Names aren't cross-checked against the resort, and lines marked "check" may be duplicates.</p>` : ""}`;
+      ${cov.missing.length ? `<p class="sm-note" data-missing>Fewer public lines than listed: ${esc(cov.missing.map((m) => `${m.missing} ${m.missing === 1 ? m.one : m.label.toLowerCase()} (${m.mapped} line${m.mapped === 1 ? "" : "s"}, the resort lists ${m.official})`).join(", "))}. Names aren't cross-checked against the resort, and lines marked "check" may be duplicates.</p>` : ""}`;
     $("rmHead").querySelectorAll("[data-type]").forEach((b) => b.addEventListener("click", () => { st.type = b.dataset.type || null; if (st.sel && !visible().some((a) => a.id === st.sel)) st.sel = null; render(); }));
     const zs = $("rmZone"); if (zs) zs.addEventListener("change", () => { st.zone = zs.value || null; if (st.sel && !visible().some((a) => a.id === st.sel)) st.sel = null; render(); });
   }
@@ -112,11 +112,22 @@
     map = new maplibregl.Map({ container: el, style: window.PB.style({ theme }), bounds: b, fitBoundsOptions: { padding: 40, maxZoom: 16 }, maxZoom: 18, dragRotate: false, pitchWithRotate: false, attributionControl: false, cooperativeGestures: true });
     map.addControl(new maplibregl.AttributionControl({ compact: true }));
     map.touchZoomRotate.disableRotation();
-    mapReady = new Promise((ok) => { if (map.loaded()) ok(); else map.once("load", ok); setTimeout(ok, 8000); }).then(() => {
+    /* if the basemap's tiles can't load (blocked or offline), its style never finishes loading and nothing draws: after the
+       wait, swap to a plain background so the lift lines still draw, and say the basemap is unavailable */
+    const plain = () => new Promise((ok) => {
+      const st = window.PB.style({ theme });
+      map.setStyle({ version: 8, glyphs: st.glyphs, sources: {}, layers: [{ id: "rm-bg", type: "background", paint: { "background-color": theme === "light" ? "#EEF1F4" : "#10151C" } }] }, { diff: false });
+      const wait = () => (map.isStyleLoaded() ? ok() : setTimeout(wait, 50)); wait();
+      el.dataset.basemap = "off";
+      const note = document.createElement("p"); note.className = "rm-mapnote"; note.dataset.basemapOff = ""; note.textContent = "Basemap unavailable: lift lines only"; el.appendChild(note);
+    });
+    mapReady = new Promise((ok) => { if (map.loaded()) ok(); else map.once("load", ok); setTimeout(ok, 8000); }).then(() => (map.isStyleLoaded() ? null : plain())).then(() => {
       if (map.getSource("rm-lines")) return;
       const g = R.geojson(res);
       map.addSource("rm-lines", { type: "geojson", data: g.lines, promoteId: "id" });
       map.addSource("rm-terms", { type: "geojson", data: g.terminals });
+      /* names have their own copy of the lines: if the label font can't load, only the names are lost, not the lines */
+      map.addSource("rm-names", { type: "geojson", data: g.lines });
       const color = ["match", ["get", "type"], ...Object.entries(COLORS).flat(), "#B0B8C4"];
       map.addLayer({ id: "rm-lines-hit", type: "line", source: "rm-lines", paint: { "line-color": "#000", "line-opacity": 0.01, "line-width": 18 } });
       map.addLayer({ id: "rm-lines-casing", type: "line", source: "rm-lines", layout: { "line-cap": "round" }, paint: { "line-color": "#0A0D12", "line-width": ["case", ["boolean", ["feature-state", "sel"], false], 9, 5], "line-opacity": ["case", ["boolean", ["feature-state", "dim"], false], 0.2, 0.9] } });
@@ -125,7 +136,7 @@
       const ex = (res.forecast && res.forecast.exposed || []).map((x) => locOf(x.id)).filter(Boolean);
       map.addSource("rm-exposed", { type: "geojson", data: { type: "FeatureCollection", features: ex.map((l) => ({ type: "Feature", properties: { id: l.id, name: "Exposed point" }, geometry: { type: "Point", coordinates: [l.lon, l.lat] } })) } });
       map.addLayer({ id: "rm-exposed", type: "circle", source: "rm-exposed", paint: { "circle-radius": 7, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": "#FFD166", "circle-stroke-width": 2 } });
-      map.addLayer({ id: "rm-labels", type: "symbol", source: "rm-lines", layout: { "symbol-placement": "line-center", "text-field": ["get", "name"], "text-size": 12, "text-font": ["Noto Sans Regular"] }, paint: { "text-color": "#E8EDF3", "text-halo-color": "#0A0D12", "text-halo-width": 1.4 } });
+      map.addLayer({ id: "rm-labels", type: "symbol", source: "rm-names", layout: { "symbol-placement": "line-center", "text-field": ["get", "name"], "text-size": 12, "text-font": ["Noto Sans Regular"] }, paint: { "text-color": "#E8EDF3", "text-halo-color": "#0A0D12", "text-halo-width": 1.4 } });
       /* our own hit test in screen pixels (nearest visible line within 14 px), so a tap works whether or not the basemap has
          finished loading, and a finger doesn't need to land on a 3 px line */
       map.on("click", (ev) => { const id = nearest(ev.point); if (id) select(id, false); });
