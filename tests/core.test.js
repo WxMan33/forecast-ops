@@ -396,5 +396,36 @@ eq(C.verify.record({ kind: "daily", source: "nws", values: { hi: 60 } }).schema,
   eq([h[0].det[0].type, h[1].det[0].type], ["none", "snow"], "readHours: a dry model hour reads as none, a wet one as its type");
   eq(RH({ ms, snow: [], temp: [], det: null, s: 4, e: 7 }).every((x) => x.snow50 === null && x.t50 === null && !x.det.length), true, "readHours: missing guidance stays missing, never zero");
 }
+/* option B: HRRR counted once (heads-up#76 8070348525). Per-hour identity, partial matches kept, fallback kept. */
+{
+  const N = 50, ms = Array.from({ length: N }, (_, i) => Date.UTC(2026, 11, 25, 12) + i * 3600e3);
+  const F = ["temperature_2m", "dew_point_2m", "wind_speed_10m", "wind_direction_10m", "wind_gusts_10m", "precipitation"];
+  const hr = {}, sm = {}, x = { temperature_2m: ms.map(() => 30) };
+  F.forEach((v, k) => { hr[v] = ms.map((_, i) => (i < 45 ? 20 + k + i / 10 : null)); sm[v] = ms.map((_, i) => (i < 42 ? hr[v][i] : 60 + k + i / 10)); });
+  for (let i = 42; i < 45; i++) { sm.temperature_2m[i] = hr.temperature_2m[i]; sm.dew_point_2m[i] = hr.dew_point_2m[i]; } /* 42-44 h: only 2 of 6 fields match */
+  [2, 3].forEach((k) => (hr[F[k]][10] = null)); hr.precipitation[10] = null; /* hour 10: HRRR has 3 shared fields, below minFields */
+  sm.wind_gusts_10m[20] = hr.wind_gusts_10m[20] + 0.1; /* hour 20: one field differs */
+  sm.snowfall = ms.map(() => 0.1); /* a field HRRR does not have stays */
+  const mk = () => ({ times: ms.map((t) => new Date(t).toISOString()), ms, models: { gfs_hrrr: { h: JSON.parse(JSON.stringify(hr)), d: {} }, gfs_seamless: { h: JSON.parse(JSON.stringify(sm)), d: {} }, x: { h: JSON.parse(JSON.stringify(x)), d: {} } } });
+  const D = C.blend.addSources(mk(), null, null), S2 = D.models.gfs_seamless;
+  const dup = Array.from({ length: 42 }, (_, i) => i).filter((i) => i !== 10 && i !== 20);
+  eq(S2.sameAs.hours, dup, "count once: duplicate hours found per hour, not by a fixed lead (hours 10 and 20 kept)");
+  eq(D.countedOnce.gfs_seamless, { of: "gfs_hrrr", policy: C.blend.SOURCE_POLICY.id, hours: 40, firstMs: ms[0], lastMs: ms[41] }, "count once: recorded with the policy id");
+  eq(dup.every((i) => F.every((v) => S2.h[v][i] === null)), true, "count once: every shared field left out at a duplicate hour");
+  eq(S2.h.snowfall.every((v) => v === 0.1), true, "count once: a field only GFS has stays");
+  eq([42, 43, 44].map((i) => S2.h.temperature_2m[i]), [42, 43, 44].map((i) => sm.temperature_2m[i]), "count once: 42-44 h partial match (2 of 6 fields) keeps GFS, including its matching fields");
+  eq(S2.h.wind_gusts_10m[20], sm.wind_gusts_10m[20], "count once: one differing field keeps the whole hour"); eq(S2.h.temperature_2m[10], sm.temperature_2m[10], "count once: too few shared fields keeps the hour");
+  eq(S2.h.temperature_2m.slice(45), sm.temperature_2m.slice(45), "count once: after HRRR ends, GFS is the fallback");
+  eq(S2.sameAs.raw.temperature_2m, sm.temperature_2m, "count once: raw values kept for display");
+  const ws = { gfs_hrrr: 1.5, gfs_seamless: 0.75, x: 1 }, bl = (d) => C.stats.blendSeries(Object.keys(ws).map((id) => ({ w: ws[id], data: d.models[id].h.temperature_2m })), N).mean;
+  const m1 = bl(D), m0 = bl(mk());
+  near(m1[5], (1.5 * hr.temperature_2m[5] + 30) / 2.5, 1e-9, "count once: at a duplicate hour HRRR counts 1.5, the others scale up (renormalized)");
+  near(m0[5], (2.25 * hr.temperature_2m[5] + 30) / 3.25, 1e-9, "before: HRRR effectively counted 2.25");
+  near(m1[43], m0[43], 1e-12, "count once: no change where GFS differs");
+  const again = JSON.stringify(D.models.gfs_seamless.h); C.blend.addSources(D, null, null); eq(JSON.stringify(D.models.gfs_seamless.h), again, "count once: idempotent");
+  const off = C.blend.addSources(mk(), null, null, { countOnce: false }); eq([off.models.gfs_seamless.h.temperature_2m, off.countedOnce], [sm.temperature_2m, undefined], "count once: the verification scorer opts out");
+  eq(C.blend.PREFERRED.appliedId, C.blend.PREFERRED.id + "+" + C.blend.SOURCE_POLICY.id, "count once: applied recipe version names the weights and the source policy");
+  const noH = mk(); delete noH.models.gfs_hrrr; C.blend.addSources(noH, null, null); eq([noH.models.gfs_seamless.h.temperature_2m, noH.countedOnce], [sm.temperature_2m, {}], "count once: no HRRR loaded, GFS kept in full");
+}
 console.log(`ok - ${n} checks passed`);
 

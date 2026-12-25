@@ -240,8 +240,40 @@
        data.models[id] is one blend source. Deterministic: {h, d}. Ensemble: {kind:"ens", h: member
        mean per hour, members: [{h}]}. NWS: {kind:"nws", h: hourly state fields, iv: {var: intervals}}. */
 
-    /* Add ensemble systems and NWS to deterministic data as blend sources, on the same UTC axis. */
-    addSources(data, ens, nwsAxis) {
+    /* Count a source once when another source in the blend is the same model data (owner decision, option B,
+       heads-up#76 8070348525; comparison 8070084520). Open-Meteo's GFS seamless repeats HRRR for HRRR's own range, so the
+       preferred recipe gave HRRR 1.5 + 0.75. Identity is checked per valid hour, never assumed by lead time: at an hour
+       where both have at least minFields of the shared fields and EVERY shared field is exactly equal, the duplicate's
+       equal fields are left out for that hour. Where any field differs (HRRR's last hours, when seamless is already
+       moving to GFS), where HRRR has no value, or where HRRR did not load, the duplicate stays (the fallback).
+       Renormalization policy: a left-out value is a missing value, so the other sources keep their relative weights and
+       scale up to fill its share, exactly as when any source has no value for an hour. Raw values stay in md.sameAs.raw
+       for display. Records data.countedOnce[id] = { of, policy, hours, firstMs, lastMs }. Idempotent. */
+    SOURCE_POLICY: { id: "count-once-2026-12-25-v1", label: "HRRR counted once", note: "Where GFS repeats HRRR exactly at an hour, it is counted once (as HRRR); elsewhere GFS keeps its own weight." },
+    DUPLICATES: [{ id: "gfs_seamless", of: "gfs_hrrr", minFields: 5 }],
+    countOnce(data) {
+      if (!data || !data.models || !data.ms) return data;
+      data.countedOnce = data.countedOnce || {};
+      for (const D of blend.DUPLICATES) {
+        const a = data.models[D.id], b = data.models[D.of];
+        if (!a || !b || a.kind || b.kind || a.sameAs || !a.h || !b.h) continue;
+        const fields = Object.keys(a.h).filter((v) => Array.isArray(a.h[v]) && Array.isArray(b.h[v]));
+        const raw = {}, hours = [];
+        for (let i = 0; i < data.ms.length; i++) {
+          const both = fields.filter((v) => a.h[v][i] != null && b.h[v][i] != null);
+          if (both.length < D.minFields || !both.every((v) => a.h[v][i] === b.h[v][i])) continue;
+          both.forEach((v) => { if (!raw[v]) raw[v] = a.h[v].slice(); a.h[v][i] = null; });
+          hours.push(i);
+        }
+        a.sameAs = { of: D.of, policy: blend.SOURCE_POLICY.id, hours, raw };
+        if (hours.length) data.countedOnce[D.id] = { of: D.of, policy: blend.SOURCE_POLICY.id, hours: hours.length, firstMs: data.ms[hours[0]], lastMs: data.ms[hours[hours.length - 1]] };
+      }
+      return data;
+    },
+    /* Add ensemble systems and NWS to deterministic data as blend sources, on the same UTC axis. Duplicate sources are
+       counted once (countOnce) unless opts.countOnce === false (the verification scorer, whose frozen recipes predate it). */
+    addSources(data, ens, nwsAxis, opts = {}) {
+      if (opts.countOnce !== false) blend.countOnce(data);
       const at = new Map(data.ms.map((m, i) => [m, i]));
       if (ens && !ens.empty && ens.ms) {
         (config.blendEns.models).forEach((m) => {
@@ -401,6 +433,9 @@
     },
     PREFERRED: {
       id: "brad-default-2026-11-03-v2",
+      /* Recipe version as applied on the site: the frozen v2 weights plus the count-once source policy (option B).
+         The weights id stays v2 so the verification scorer's frozen recipe keeps its hash. */
+      appliedId: "brad-default-2026-11-03-v2+count-once-2026-12-25-v1",
       weights: {"nws":3,"ecmwf_ens":4,"gefs":0.75,"rrfs_ens":1.25,"ecmwf_ifs025":1.25,"ecmwf_aifs025_single":1,"gfs_seamless":0.75,"ncep_nbm_conus":2,"gfs_hrrr":1.5,"ncep_rrfs_conus":1.5},
       /* Exact ten-source screenshot: no hidden variable or temperature multiplier. */
       rules: null,
@@ -545,6 +580,8 @@
             }
             if (md.kind === "nws" && v.hv === "precipitation" && md.iv && md.iv.precipitation) { missing.push({ id, reason: "no-data", detail: "NWS precipitation intervals do not cover this day" }); return; }
             const a = md.h && md.h[v.hv], k = a ? H.filter((i) => a[i] != null).length : 0, end = hz[id][v.hv], start = data.ms[d.idx[0]];
+            const same = md.sameAs && md.sameAs.raw[v.hv] ? H.filter((i) => a[i] == null && md.sameAs.raw[v.hv][i] != null).length : 0;
+            if (same) { missing.push({ id, reason: "same-as", of: md.sameAs.of, detail: `${same} of ${of} hours repeat ${md.sameAs.of} exactly and are counted once, as ${md.sameAs.of}`, hours: k, sameHours: same }); return; }
             missing.push(k ? { id, reason: "partial", detail: `${k} of ${of} hours`, hours: k, of }
               : end != null && end >= 0 && end < start ? { id, reason: "beyond-horizon", detail: "forecast ends before this day" } : { id, reason: "no-data", detail: "no values for this day" });
           });
