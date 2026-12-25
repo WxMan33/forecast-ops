@@ -224,6 +224,7 @@
     host.querySelectorAll("[data-day]").forEach((btn) => btn.addEventListener("click", () => selectDay(btn.dataset.day)));
   }
   /* one way to change the day, from the picker or the charts: the same dayPick, ?day= and briefing (cached guidance) */
+  let chartEnter = null; /* "start" or "end": where the charts open after Earlier / Later crossed into this day */
   let chartAnchor = null;
   function selectDay(day, from) {
     if (!day || day === dayPick) return;
@@ -237,19 +238,36 @@
   }
   /* the day control at the four charts, at their heading and after the last chart (so a phone needn't scroll back up):
      Previous day, the day with "Day X of Y" (a menu of every day and All days), Next day. Multi-day events only. */
+  /* the neighbouring day for Earlier (-1) / Later (+1), or null at the first or last day (and for All days) */
+  const nearDay = (dir) => { if (!ev.day || dayList.length < 2) return null; return dayList[ev.day.index + dir] || null; };
+  function step(dir, host, role) {
+    if (chartController && lastHourly && chartController.move(dir)) return; // paged within the day
+    const d = nearDay(dir); if (!d) return;
+    chartEnter = dir < 0 ? "end" : "start"; selectDay(d.date, { host, role });
+  }
+  /* Earlier / Later: off only at the very start and end of the event; the label says when a press moves to another day */
+  function dayButtons() {
+    const e = chartController && lastHourly ? chartController.edge() : { atStart: true, atEnd: true };
+    [["prev", -1, e.atStart, "Earlier"], ["next", 1, e.atEnd, "Later"]].forEach(([role, dir, atEdge, word]) => { const d = atEdge ? nearDay(dir) : null;
+      document.querySelectorAll(`#chartDays [data-cd="${role}"], #chartDaysEnd [data-cd="${role}"]`).forEach((b) => {
+        const off = atEdge && !d; if (off && document.activeElement === b) b.parentElement.querySelector("select").focus({ preventScroll: true }); // focus never strands on a button that just switched off
+        b.disabled = off; b.setAttribute("aria-label", d ? `${word}: ${d.label}` : `${word} hours`); }); });
+  }
   function chartDays() {
     const hosts = ["chartDays", "chartDaysEnd"].map($), none = $("chartsNone"), sec = $("evChartsSec"), share = sec.querySelector(".ev-shareto");
     if (dayList.length < 2) { hosts.forEach((h) => { h.hidden = true; h.innerHTML = ""; }); none.hidden = true; if (share) share.hidden = false; delete document.body.dataset.chartDays; return; }
     document.body.dataset.chartDays = "1"; // the section stays up for its day control, even for a day the guidance doesn't reach
     const n = dayList.length, all = !ev.day, i = all ? -1 : ev.day.index;
-    const prev = i > 0 ? dayList[i - 1] : null, next = all ? dayList[0] : i < n - 1 ? dayList[i + 1] : null;
+
     const opts = dayList.map((d, k) => `<option value="${esc(d.date)}"${k === i ? " selected" : ""}>${esc(d.label)} · Day ${k + 1} of ${n}</option>`).join("") + `<option value="all"${all ? " selected" : ""}>All ${n} days</option>`;
-    const arrow = (role, d, word) => `<button type="button" class="bx-btn ev-cd-arrow" data-cd="${role}"${d ? ` data-day="${esc(d.date)}" aria-label="${word}: ${esc(d.label)}"` : ` aria-label="${word}" disabled`}>${role === "prev" ? `<span aria-hidden="true">‹</span><span class="ev-cd-w">${word}</span>` : `<span class="ev-cd-w">${word}</span><span aria-hidden="true">›</span>`}</button>`;
+    /* Earlier / Later (Brad, via heads-up#76): page the charts' hours and carry on into the previous or next day */
+    const arrow = (role) => `<button type="button" class="bx-btn ev-cd-arrow" data-cd="${role}">${role === "prev" ? `<span aria-hidden="true">←</span><span class="ev-cd-w">Earlier</span>` : `<span class="ev-cd-w">Later</span><span aria-hidden="true">→</span>`}</button>`;
     hosts.forEach((h) => { h.hidden = false;
-      h.innerHTML = `<div class="ev-cd" role="group" aria-label="Day shown in the charts">${arrow("prev", prev, "Previous day")}<label class="ev-cd-pick"><span class="sr-only">Day</span><select data-cd="pick">${opts}</select></label>${arrow("next", next, "Next day")}</div>`;
-      h.querySelectorAll("button[data-day]").forEach((b) => b.addEventListener("click", () => selectDay(b.dataset.day, { host: h.id, role: b.dataset.cd })));
+      h.innerHTML = `<div class="ev-cd" role="group" aria-label="Hours and day shown in the charts">${arrow("prev")}<label class="ev-cd-pick"><span class="sr-only">Day</span><select data-cd="pick">${opts}</select></label>${arrow("next")}</div>`;
+      h.querySelectorAll("button[data-cd]").forEach((b) => b.addEventListener("click", () => step(b.dataset.cd === "prev" ? -1 : 1, h.id, b.dataset.cd)));
       h.querySelector("select").addEventListener("change", (e) => selectDay(e.target.value, { host: h.id, role: "pick" })); });
     /* a day the hourly guidance doesn't reach yet: the controls stay, with a plain note in place of the charts */
+    dayButtons(); chartEnter = null; // used once, by the charts just drawn
     const charts = !!lastHourly; sec.hidden = false; none.hidden = charts; if (share) share.hidden = !charts;
     if (!charts) { $("evCharts").innerHTML = ""; const past = !all && dayList[i] && dayList[i].endMs < Date.now();
       none.textContent = all ? "The hourly guidance doesn't cover these days yet." : past ? `${ev.day.label} has passed; the hourly guidance no longer covers it.` : `The hourly guidance doesn't reach ${ev.day.label} yet. Check back closer to the day.`; 
@@ -660,7 +678,7 @@
     /* the key, shown plainly under the charts and the table: no separate "how to read" disclosure */
     $("evGridLegend").innerHTML = `${G.legend(V.legend)}<p class="bx-note ev-shareto"><button type="button" class="bx-link" data-open-share="table">Share a link or export this table as a TV image (PNG)</button></p>`;
     $("hourlyDaylight").innerHTML = "";
-    chartController = window.EventHourlyCharts.render($("evCharts"), { view: V, selected: sel0, tz: ev.tz, gustLimit: ev.gust || 25, nwsTypes, nwsThunder, sun, hourNav: dayList.length > 1 ? "secondary" : "primary", onSelect: ms => { if (bus) bus.set(ms, "variable-charts"); } });
+    chartController = window.EventHourlyCharts.render($("evCharts"), { view: V, selected: sel0, tz: ev.tz, gustLimit: ev.gust || 25, nwsTypes, nwsThunder, sun, hourNav: dayList.length > 1 ? "none" : "primary", enter: chartEnter, onWindow: () => dayButtons(), onSelect: ms => { if (bus) bus.set(ms, "variable-charts"); } }); chartEnter = null;
     /* the dashboard under the callouts: the same view, the same selected hour */
     if (dashController) dashController.destroy();
     $("evDash").hidden = false;

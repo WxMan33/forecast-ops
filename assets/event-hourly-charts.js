@@ -54,8 +54,8 @@
   const TYPE = { rain: { sym: "☂", cls: "rain" }, mix: { sym: "✱", cls: "mix" }, snow: { sym: "❄", cls: "snow" } };
 
   /* sun: sunrises and sunsets inside these hours ([{ kind, ms, label }], EventDaylight.sunMarks), marked at their exact time */
-  function render(host, { view: V, selected, onSelect, gustLimit = 25, tz, nwsTypes = [], nwsThunder = [], sun = [], hourNav = "primary" }) {
-    let sel = selected, start = 0, width = 0, first = true;
+  function render(host, { view: V, selected, onSelect, gustLimit = 25, tz, nwsTypes = [], nwsThunder = [], sun = [], hourNav = "primary", enter = null, onWindow = null }) {
+    let sel = selected, start = 0, width = 0, first = true, edge = { atStart: true, atEnd: true };
     const rows = Object.fromEntries(V.rows.map((r) => [r.key, r]));
     const types = precipTypes(V.hrs, nwsTypes), tsum = typeSummary(types);
     const specs = [
@@ -81,19 +81,23 @@
     };
     function draw(recenter = false) {
       const phone = host.clientWidth < 600, count = phone ? 6 : 12, w = Math.max(280, host.clientWidth), endMax = Math.max(0, V.axis.length - count);
-      if (first || recenter) start = windowFor(V.axis, sel, count);
+      /* arriving from the neighbouring day: its first hours, or its last ones with the last hour selected (so a redraw that
+         re-centres on the selection keeps the same window) */
+      if (first && enter) { start = enter === "end" ? endMax : 0; sel = V.span[Math.min(V.span.length - 1, enter === "end" ? start + count - 1 : start)]; }
+      else if (first || recenter) start = windowFor(V.axis, sel, count);
       start = Math.max(0, Math.min(start, endMax)); first = false; width = w;
       const ids = V.axis.map((_, i) => i).slice(start, start + count), a = V.axis[start], z = V.axis[ids[ids.length - 1]]; if (!a) return;
       const iSel = V.span.indexOf(sel), dayLabel = (d) => new Date(d + "T12:00Z").toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" });
-      /* a multi-day event (hourNav "secondary"): the day control at the charts is the one pair of buttons; paging through
-         a day's hours is a small pair on the time line, shown only when the day has more hours than fit */
-      const second = hourNav === "secondary", win = esc(root.EventBriefingUI.dateSpan(a.ms, z.ms + H, tz));
-      host.innerHTML = (second ? `<p class="evc-window evc-window-nav"><span>${win}</span>${endMax > 0 ? `<span class="evc-hours"><button type="button" class="bx-link" data-move="-1" aria-label="Earlier forecast hours" ${start === 0 ? "disabled" : ""}>‹ Earlier hours</button><button type="button" class="bx-link" data-move="1" aria-label="Later forecast hours" ${start === endMax ? "disabled" : ""}>Later hours ›</button></span>` : ""}</p>`
+      /* a multi-day event (hourNav "none"): the day control's Earlier / Later pair (above and below the charts) pages
+         these hours and carries on into the next or previous day, so the charts draw no pair of their own */
+      const own = hourNav !== "none", win = esc(root.EventBriefingUI.dateSpan(a.ms, z.ms + H, tz));
+      host.innerHTML = (!own ? `<p class="evc-window">${win}</p>`
         : `<div class="evc-tools"><div></div><div class="evc-nav"><button class="bx-btn" data-move="-1" aria-label="Earlier forecast hours" ${start === 0 ? "disabled" : ""}>← Earlier</button><button class="bx-btn" data-move="1" aria-label="Later forecast hours" ${start === endMax ? "disabled" : ""}>Later →</button></div></div>` +
         `<p class="evc-window">${win}</p>`) +
         `<p class="evc-selected">Selected <b>${esc(dayLabel(V.axis[iSel]?.date))} · ${esc(V.axis[iSel]?.hourText)} ${esc(V.axis[iSel]?.zone)}</b><span> · ${esc(text("phase", iSel))}</span></p>` +
         `<div class="evc-stack">${specs.map((s) => card(s, ids, w, iSel, phone)).join("")}</div>`;
       host.querySelectorAll("[data-move]").forEach((b) => (b.onclick = () => { start = Math.max(0, Math.min(endMax, start + Number(b.dataset.move) * count)); sel = V.span[start]; draw(); onSelect(sel); }));
+      edge = { atStart: start === 0, atEnd: start >= endMax }; if (onWindow) onWindow(edge);
       host.querySelectorAll("[data-hour]").forEach((g) => { const choose = () => { sel = +g.dataset.hour; draw(); onSelect(sel); }; g.onclick = choose; g.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); choose(); } }; });
     }
     /* runs of consecutive chart columns with the same key: [{key, a, b}] (column indexes, inclusive) */
@@ -183,6 +187,9 @@
     observer.observe(host);
     return {
       setSelected(ms) { if (sel === ms) return; sel = ms; const i = V.span.indexOf(ms), count = host.clientWidth < 600 ? 6 : 12; draw(i < start || i >= start + count); },
+      /* page by one screen of hours; false at the first or last hours (the caller then moves to the neighbouring day) */
+      move(dir) { if (dir < 0 ? edge.atStart : edge.atEnd) return false; const count = host.clientWidth < 600 ? 6 : 12; start = Math.max(0, Math.min(Math.max(0, V.axis.length - count), start + dir * count)); sel = V.span[start]; draw(); onSelect(sel); return true; },
+      edge: () => edge,
       destroy() { observer.disconnect(); if (frame !== null) cancelAnimationFrame(frame); },
     };
   }

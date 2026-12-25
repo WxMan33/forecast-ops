@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-/* The day control at the four charts (forecast-ops #225 8070128764): Previous day · the day (a menu of every day and All
-   days) · Next day, at the charts' heading and after the last chart, sharing the day picker's selected day.
+/* The control at the four charts (forecast-ops #225 8070128764; Brad via heads-up#76): ← Earlier · the day (a menu of every
+   day and All days) · Later →, at the charts' heading and after the last chart. Earlier / Later page the hours and carry on
+   into the previous or next day, sharing the day picker's selected day.
    Weather is SYNTHETIC (tests/fixtures/event-slots-data.js, wx=festival): the guidance ends Saturday night, so Sunday and
    Monday have none yet. The festival sample runs Fri (load-in), Sat, Sun and Mon (teardown). Not a forecast.
    Usage: node tools/event-chart-days-check.js [out-dir] */
@@ -40,6 +41,9 @@ const state = (p) => p.evaluate(() => { const ctl = (id) => { const h = document
     share: !document.querySelector('#evChartsSec .ev-shareto').hidden, atEnd: Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight - 2, hscroll: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1, vh: innerHeight }; });
 const settle = (p, d) => p.waitForFunction((d) => document.body.dataset.day === d && document.body.dataset.loaded && document.body.dataset.leadKind && (document.querySelector('#chartDaysEnd select') || {}).value === d, d, { timeout: 25000 })
   .then(() => p.waitForTimeout(1700));
+/* page Earlier / Later within the day until the next press moves to another day (its label names that day) */
+const toEdge = async (p, host, role) => { for (let i = 0; i < 12; i++) { const l = await p.getAttribute(`#${host} [data-cd=${role}]`, 'aria-label'); if (/: /.test(l || '') || await p.isDisabled(`#${host} [data-cd=${role}]`)) return; await p.click(`#${host} [data-cd=${role}]`); await p.waitForTimeout(250); } };
+const cross = async (p, host, role, d) => { await toEdge(p, host, role); await p.click(`#${host} [data-cd=${role}]`); await settle(p, d); };
 (async () => {
   const browser = await chromium.launch(), srv = await serve(here);
   try {
@@ -47,48 +51,52 @@ const settle = (p, d) => p.waitForFunction((d) => document.body.dataset.day === 
       const L = `festival (${dev}):`, { ctx, p, errors } = await open(browser, srv, '?sample=festival&wx=festival', device);
       let s = await state(p); const d0 = s.day;
       check(DAYS.includes(d0) && s.chip === d0 && s.top && s.end && s.top.value === d0 && s.end.value === d0, `${L} both chart controls show the picker's day (${d0}: "${s.end && s.end.text}")`);
-      check(/^Fri, Nov 27 · Day 1 of 4$/.test(s.end.text) && !s.end.prev && s.end.next, `${L} first day: "Day 1 of 4", Previous day disabled, Next day enabled`);
+      check(/^Fri, Nov 27 · Day 1 of 4$/.test(s.end.text) && !s.end.prev && s.end.next, `${L} first day: "Day 1 of 4", Earlier off at the very start, Later on`);
       check(s.end.minTap >= 44 && s.end.font >= 16, `${L} controls at least 44 px tall (${s.end.minTap}); menu text ${s.end.font} px (no iOS zoom)`);
       check(!s.hscroll, `${L} no sideways page scroll`);
       /* scroll to the very bottom and walk the days from the control after the last chart, never leaving the chart area */
       await p.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); await p.waitForTimeout(300);
       await p.evaluate(() => document.getElementById('chartDaysEnd').scrollIntoView({ block: 'center' })); await p.waitForTimeout(300);
       for (let k = 1; k < DAYS.length; k++) {
+        await toEdge(p, 'chartDaysEnd', 'next'); const label = await p.getAttribute('#chartDaysEnd [data-cd=next]', 'aria-label');
+        check(label === `Later: ${(await p.$eval(`#chartDaysEnd option[value="${DAYS[k]}"]`, (o) => o.textContent)).split(' · ')[0]}`, `${L} at the end of ${DAYS[k - 1]}'s hours, Later names the next day ("${label}")`);
         const before = (await state(p)).end.top; await p.click('#chartDaysEnd [data-cd=next]'); await settle(p, DAYS[k]); s = await state(p);
         const last = k === DAYS.length - 1;
-        check(s.day === DAYS[k] && s.chip === DAYS[k] && s.top.value === DAYS[k] && s.search.includes(`day=${DAYS[k]}`), `${L} Next day → ${DAYS[k]}: top chip, both controls and ?day= agree`);
+        check(s.day === DAYS[k] && s.chip === DAYS[k] && s.top.value === DAYS[k] && s.search.includes(`day=${DAYS[k]}`), `${L} Later → ${DAYS[k]}: top chip, both controls and ?day= agree`);
         check((Math.abs(s.end.top - before) <= 4 || s.atEnd) && s.end.top >= 0 && s.end.top + s.end.height <= s.vh, `${L} ${DAYS[k]}: the control stays put on screen, or as near as a shorter page allows (${before} → ${s.end.top} px${s.atEnd ? ', page end' : ''})`);
         check(s.focus === (last ? 'chartDaysEnd:pick' : 'chartDaysEnd:next'), `${L} ${DAYS[k]}: focus stays on the control (${s.focus})`);
         check(s.when.startsWith(s.end.text.split(' · ')[0] + ', 2026'), `${L} ${DAYS[k]}: the briefing is for that day ("${s.when}")`);
-        check(new RegExp(`· Day ${k + 1} of 4$`).test(s.end.text) && s.end.next === !last && s.end.prev, `${L} ${DAYS[k]}: "${s.end.text}"${last ? ', Next day disabled at the end' : ''}`);
+        check(new RegExp(`· Day ${k + 1} of 4$`).test(s.end.text) && s.end.next === !last && s.end.prev, `${L} ${DAYS[k]}: "${s.end.text}"${last ? ', Later off at the very end' : ''}`);
         if (DAYS[k] === '2026-11-28') check(s.charts > 0 && !s.none && s.share, `${L} Saturday: the four charts drawn, share link shown`);
         if (DAYS[k] >= '2026-11-29') check(!s.secHidden && !s.charts && /The hourly guidance doesn't reach (Sun|Mon), Nov (29|30) yet\./.test(s.none) && !s.share && s.top && s.end, `${L} ${DAYS[k]} (no guidance yet): a plain note, the controls stay ("${s.none}")`);
       }
-      for (let k = DAYS.length - 2; k >= 0; k--) { await p.click('#chartDaysEnd [data-cd=prev]'); await settle(p, DAYS[k]); }
-      s = await state(p);
-      check(s.day === DAYS[0] && s.chip === DAYS[0] && !s.end.prev && s.focus === 'chartDaysEnd:pick' && s.charts > 0, `${L} back to Friday with Previous day: first day, Previous disabled, focus on the menu, charts drawn`);
+      for (let k = DAYS.length - 2; k >= 0; k--) await cross(p, 'chartDaysEnd', 'prev', DAYS[k]);
+      s = await state(p); const fridayEnd = await p.evaluate(() => (document.querySelector('.evc-window') || {}).textContent || '');
+      check(s.day === DAYS[0] && /7 PM EST$/.test(fridayEnd) && s.end.prev === !/8 AM/.test(fridayEnd), `${L} Earlier from Saturday lands on Friday's last hours ("${fridayEnd}"); Earlier ${s.end.prev ? 'still on' : 'off (the whole day fits)'}`);
+      await toEdge(p, 'chartDaysEnd', 'prev'); s = await state(p);
+      check(s.day === DAYS[0] && s.chip === DAYS[0] && !s.end.prev && s.focus === 'chartDaysEnd:pick' && s.charts > 0, `${L} back to Friday's first hours: Earlier off, focus on the menu, charts drawn (${s.focus})`);
       /* the menu: All days, and from All, Next day goes to Day 1 */
       await p.selectOption('#chartDaysEnd select', 'all'); await settle(p, 'all'); s = await state(p);
-      check(s.day === 'all' && s.chip === 'all' && s.top.value === 'all' && /^All 4 days$/.test(s.end.text) && !s.end.prev && s.end.next && s.search.includes('day=all'), `${L} All days from the menu: picker and ?day=all agree`);
+      check(s.day === 'all' && s.chip === 'all' && s.top.value === 'all' && /^All 4 days$/.test(s.end.text) && (s.end.prev || s.end.next) && s.search.includes('day=all'), `${L} All days from the menu: picker and ?day=all agree; Earlier / Later page the whole event`);
       await p.selectOption('#chartDaysEnd select', DAYS[1]); await settle(p, DAYS[1]); s = await state(p);
       check(s.day === DAYS[1] && s.focus === 'chartDaysEnd:pick', `${L} jump to Saturday from the menu (focus ${s.focus})`);
       /* the top control and the picker chips move the same state */
       await p.evaluate(() => document.getElementById('evChartsSec').scrollIntoView({ block: 'start' })); await p.waitForTimeout(200);
-      await p.click('#chartDays [data-cd=prev]'); await settle(p, DAYS[0]); s = await state(p);
-      check(s.day === DAYS[0] && s.end.value === DAYS[0] && s.focus === 'chartDays:pick', `${L} Previous day at the heading → Friday; the bottom control follows`);
+      await cross(p, 'chartDays', 'prev', DAYS[0]); s = await state(p);
+      check(s.day === DAYS[0] && s.end.value === DAYS[0] && s.focus === (s.top.prev ? 'chartDays:prev' : 'chartDays:pick'), `${L} Earlier at the heading → Friday; the bottom control follows (${s.focus})`);
       await p.evaluate(() => scrollTo(0, 0)); await p.click(`#dayPick [data-day="${DAYS[1]}"]`); await settle(p, DAYS[1]); s = await state(p);
       check(s.top.value === DAYS[1] && s.end.value === DAYS[1], `${L} a chip at the top moves both chart controls to Saturday`);
       check(/^Sat, Nov 28, 11 AM–1 AM:/.test(s.satLabel), `${L} Saturday's chip label keeps both halves of an overnight show ("${s.satLabel.slice(0, 40)}")`);
       /* the viewer scrolls away with the keyboard right after a day change: the hold lets go */
-      await p.evaluate(() => document.getElementById('chartDaysEnd').scrollIntoView({ block: 'center' })); await p.click('#chartDaysEnd [data-cd=next]');
+      await p.evaluate(() => document.getElementById('chartDaysEnd').scrollIntoView({ block: 'center' })); await toEdge(p, 'chartDaysEnd', 'next'); await p.click('#chartDaysEnd [data-cd=next]');
       await p.waitForFunction((d) => document.body.dataset.day === d && document.body.dataset.leadKind && (document.querySelector('#chartDaysEnd select') || {}).value === d, DAYS[2], { timeout: 25000 }); await p.waitForTimeout(100);
       await p.evaluate(() => document.activeElement && document.activeElement.blur()); const y0 = await p.evaluate(() => scrollY); await p.keyboard.press('PageUp'); await p.keyboard.press('PageUp'); await p.waitForTimeout(300);
       const y1 = await p.evaluate(() => scrollY); await p.waitForTimeout(2000); const y2 = await p.evaluate(() => scrollY);
       check(y1 < y0 && Math.abs(y2 - y1) <= 4, `${L} PageUp after a day change isn't pulled back (${y0} → ${y1} → ${y2} px)`);
-      await p.click('#chartDaysEnd [data-cd=prev]').catch(() => {}); await settle(p, DAYS[1]);
-      /* keyboard: Tab to Next day after the last chart, press Enter */
+      await p.click('#chartDaysEnd [data-cd=prev]').catch(() => {}); await settle(p, DAYS[1]); await toEdge(p, 'chartDaysEnd', 'next');
+      /* keyboard: Tab to Later after the last chart, press Enter */
       await p.focus('#chartDaysEnd [data-cd=prev]'); await p.keyboard.press('Tab'); await p.keyboard.press('Tab'); await p.keyboard.press('Enter'); await settle(p, DAYS[2]); s = await state(p);
-      check(s.day === DAYS[2] && s.focus === 'chartDaysEnd:next', `${L} keyboard: Tab to Next day, Enter → Sunday, focus kept (${s.focus})`);
+      check(s.day === DAYS[2] && s.focus === 'chartDaysEnd:next', `${L} keyboard: Tab to Later, Enter → Sunday, focus kept (${s.focus})`);
       /* the PNG export dates the day being looked at */
       await p.click('#chartDaysEnd [data-cd=prev]'); await settle(p, DAYS[1]);
       const when = await p.evaluate(async () => { window.__lastHourly = null; document.getElementById('shareImage').click(); for (let i = 0; i < 60 && !window.__lastHourly; i++) await new Promise((r) => setTimeout(r, 250)); return (window.__lastHourly || {}).when || ''; });
@@ -102,14 +110,15 @@ const settle = (p, d) => p.waitForFunction((d) => document.body.dataset.day === 
       check(!errors.length && !f.errors.length, `${L} no page errors (${[...errors, ...f.errors].join('; ').slice(0, 120)})`);
       await f.ctx.close(); await ctx.close();
     }
-    /* a single-day event: no extra controls */
-    /* Brad (forecast-ops #225, via heads-up#76): the buttons at the charts move through days. For a multi-day event the day
-       control is the one pair; paging a day's hours is a small pair on the time line */
+    /* Brad (via heads-up#76): Earlier / Later move seamlessly through the hours and days. A multi-day event has one pair,
+       the control's (no second pair at the charts); Later pages within the day before it moves to the next one */
     for (const [dn, dev] of DEVICES) { const f = await open(browser, srv, `?sample=festival&wx=festival&day=${DAYS[1]}`, dev);
-      const m = await f.p.evaluate(() => ({ nav: document.querySelectorAll('#evCharts .evc-nav').length, hrs: [...document.querySelectorAll('#evCharts .evc-hours [data-move]')].map((b) => ({ t: b.textContent.trim(), h: Math.round(b.getBoundingClientRect().height), off: b.disabled })) }));
-      check(!m.nav && m.hrs.length === 2 && m.hrs[0].t === '‹ Earlier hours' && m.hrs[1].t === 'Later hours ›' && m.hrs.every((b) => b.h >= 44), `${dn} festival: no Earlier / Later pair at the charts; the hours are a small pair on the time line (${JSON.stringify(m.hrs)})`);
-      await f.p.click('#evCharts [data-move="1"]'); await f.p.waitForTimeout(200);
-      check(await f.p.evaluate((d) => document.body.dataset.day === d, DAYS[1]), `${dn} festival: Later hours pages within the day (day stays ${DAYS[1]})`);
+      const m = await f.p.evaluate(() => ({ own: document.querySelectorAll('#evCharts [data-move], #evCharts .evc-nav').length, words: [...document.querySelectorAll('#chartDays [data-cd=prev], #chartDays [data-cd=next]')].map((b) => b.textContent.trim()) }));
+      check(!m.own && m.words[0] === '←Earlier' && m.words[1] === 'Later→', `${dn} festival: one Earlier / Later pair, the control's; none drawn by the charts (${JSON.stringify(m.words)})`);
+      const w0 = await f.p.evaluate(() => document.querySelector('.evc-window').textContent);
+      if (/hours$/.test(await f.p.getAttribute('#chartDays [data-cd=next]', 'aria-label'))) { await f.p.click('#chartDays [data-cd=next]'); await f.p.waitForTimeout(250);
+        const w1 = await f.p.evaluate(() => document.querySelector('.evc-window').textContent);
+        check(await f.p.evaluate((d) => document.body.dataset.day === d, DAYS[1]) && w1 !== w0, `${dn} festival: Later pages Saturday's hours first (${w0} → ${w1})`); }
       await f.ctx.close(); }
     const w = await open(browser, srv, '?sample=wedding&wx=ceremony', DEVICES[0][1]); const ws = await state(w.p);
     check(!ws.top && !ws.end && !ws.none && ws.charts > 0, 'wedding (one day): no day controls at the charts, charts drawn');
