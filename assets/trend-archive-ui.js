@@ -103,7 +103,7 @@
     }
     function wire(container) {
       const s = container && container.querySelector("#archiveLag");
-      if (s) s.addEventListener("change", () => { st.lag = +s.value; try { localStorage.setItem("ops_trend_lag", String(st.lag)); } catch (e) { /* ok */ } rerender(); });
+      if (s) s.addEventListener("change", () => { st.lag = +s.value; if (!/[?&]demo=1(&|$)/.test(location.search)) try { localStorage.setItem("ops_trend_lag", String(st.lag)); } catch (e) { /* ok */ } /* demo link: this tab only */ rerender(); });
     }
     return { load, cardHtml, timingHtml, wire, state: () => st };
   }

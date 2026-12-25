@@ -62,6 +62,22 @@ async function cohortChecks(base) {
     await p.evaluate(() => { const d = document.getElementById('forecastControls'); if (d) d.open = true; });
     const tabs = p.locator('#presetTabs .tab'); const n = await tabs.count();
     for (let i = 0; i < n; i++) { const t = tabs.nth(i); if ((await t.getAttribute('aria-selected')) !== 'true') { await t.click(); break; } }
+    await p.evaluate(() => { const s = document.getElementById('archiveLag'); if (s && s.options.length > 1) { s.selectedIndex = (s.selectedIndex + 1) % s.options.length; s.dispatchEvent(new Event('change', { bubbles: true })); } });
+    const logOk = await p.evaluate(() => { const r = window.Ops && window.Ops.appendLog ? window.Ops.appendLog('ops_demo_probe_log', [{ id: 1 }], 10, (x) => x.id) : null; return !!(r && r.ok && r.added === 1); });
+    check(logOk, `${tag}: logs still record in a demo tab`);
+    /* The archive's run-lag control only renders at CVG once the shared archive loads, so drive its wiring directly. */
+    const lagOk = await p.evaluate(() => { if (!window.TrendArchiveUI) return false; const ui = window.TrendArchiveUI.create({ E: (x) => String(x), dayLabel: () => '', name: '', rerender: () => {} });
+      const d = document.createElement('div'); d.innerHTML = '<select id="archiveLag"><option value="12">12</option><option value="24">24</option></select>'; ui.wire(d);
+      const sel = d.querySelector('select'); sel.value = '24'; sel.dispatchEvent(new Event('change')); return ui.state().lag === 24; });
+    check(lagOk, `${tag}: run-lag choice still applies in a demo tab`);
+    await waitFor(p, () => false, null, 1500);
+    const whole = await p.evaluate(() => Object.fromEntries(Object.keys(localStorage).sort().map((k) => [k, localStorage.getItem(k)])));
+    const expect = Object.fromEntries([['fo_analytics_optout', '1'], ...Object.entries(SAVED).map(([k, v]) => [k, JSON.stringify(v)])].sort((a, b) => (a[0] < b[0] ? -1 : 1)));
+    /* Not settings, so allowed: the NWS point-to-grid cache (ops_nwspt:*) and the analytics browser id (fo_bid), which
+       every page visit writes. Anything else a demo writes fails here. */
+    const NOT_SETTINGS = (k) => /^ops_nwspt:/.test(k) || k === 'fo_bid';
+    const extra = Object.keys(whole).filter((k) => whole[k] !== expect[k] && !NOT_SETTINGS(k));
+    check(!extra.length && Object.keys(expect).every((k) => k in whole), `${tag}: demo writes nothing to the browser's saved storage${extra.length ? ' (wrote ' + extra.join(', ') + ')' : ''}`);
     const after = await saved(p);
     check(JSON.stringify(after) === JSON.stringify(before) && JSON.parse(after.ops_loc).name === 'Columbus, OH' && JSON.parse(after.ops_blend_preset) === 'near48', `${tag}: demo leaves the saved location and recipe untouched`);
     const nav = await p.evaluate(() => [...document.querySelectorAll('a[href*="lat="]')].map((a) => a.href));

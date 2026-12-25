@@ -885,6 +885,7 @@
     const have = new Set(all.map(keyOf)); let added = 0;
     records.forEach((r) => { if (!have.has(keyOf(r))) { all.push(r); added++; } });
     let dropped = Math.max(0, all.length - cap); all = all.slice(-cap);
+    if (DEMO) { store.set(key, all); return { ok: true, added, dropped, size: all.length }; } /* demo link: this tab only */
     for (let tries = 0; tries < 6; tries++) {
       try { localStorage.setItem(key, JSON.stringify(all)); return { ok: true, added, dropped, size: all.length }; }
       catch (e) { const cut = Math.max(1, Math.ceil(all.length * 0.2)); all = all.slice(cut); dropped += cut; }
@@ -962,7 +963,7 @@
     const wait = ra ? ` Open-Meteo asked to wait ${ra < 120 ? `${ra} s` : `about ${Math.ceil(ra / 60)} min`}.` : "";
     const limited = !!fails.length && statuses.length === 1 && statuses[0] === 429 && fails.every((f) => f.status === 429);
     const text = limited ? `Open-Meteo is limiting requests right now (HTTP 429 for every model).${wait}`
-      : fails.length && statuses.length && fails.every((f) => f.status) ? `Open-Meteo answered with an error for every model (HTTP ${statuses.join(", ")}).${wait} Try again in a minute.` : unreachable;
+      : fails.length && statuses.length && fails.every((f) => f.status) ? `Open-Meteo answered with an error for every model (HTTP ${statuses.join(", ")}).${wait} Try again ${wait ? "after that" : "in a minute"}.` : unreachable;
     return { limited, wait: ra, text };
   }
   /* one automatic retry per page after a rate limit (every model HTTP 429): after the wait Open-Meteo asked for,

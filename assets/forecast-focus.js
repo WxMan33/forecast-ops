@@ -2,8 +2,9 @@
 (function(root){'use strict';
 const T=root.ModelTrends,E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),F=(v,d=0,u='')=>typeof v==='number'&&Number.isFinite(v)?v.toFixed(d)+u:'—';
 const KEY='ops_model_guidance_history_v1';let memory=null,warning='';
+const DEMO=(()=>{try{return new URLSearchParams(location.search).get('demo')==='1';}catch(e){return false;}})(); // demo link: history stays in this tab
 function read(){if(memory)return memory;try{const x=JSON.parse(localStorage.getItem(KEY)||'{}');return x&&typeof x==='object'&&!Array.isArray(x)?x:{};}catch(e){return {}; }}
-function save(loc,items){const all=read();all[loc]={at:Date.now(),items};const kept=Object.fromEntries(Object.entries(all).sort((a,b)=>b[1].at-a[1].at).slice(0,3));memory=kept;try{localStorage.setItem(KEY,JSON.stringify(kept));warning='';}catch(e){warning='History is available for this session only; browser storage is unavailable or full.';}}
+function save(loc,items){const all=read();all[loc]={at:Date.now(),items};const kept=Object.fromEntries(Object.entries(all).sort((a,b)=>b[1].at-a[1].at).slice(0,3));memory=kept;if(DEMO){warning='';return;}try{localStorage.setItem(KEY,JSON.stringify(kept));warning='';}catch(e){warning='History is available for this session only; browser storage is unavailable or full.';}}
 const TRENDS_PARAM=(()=>{try{return new URLSearchParams(location.search).get('trends');}catch(e){return null;}})(); // read before the shell rewrites the URL (tests point it at a local archive)
 function mount({O,C,initialBrief=false}){
  const $=O.$;let state=null,reference=1,chosenDay='',dayExplicit=false,brief=initialBrief,pair=null,lastData=null,lastSnapshot=null;
