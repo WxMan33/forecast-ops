@@ -127,7 +127,10 @@ assert.ok(off.flags[0].startsWith("station not on the mountain ("), "a synthetic
 const [noLoc] = M([{ id: "syn-noloc", kind: "snotel", elevFt: 10000, band: "peak8" }]);
 assert.equal(noLoc.match.locationId, "z-peak8"); assert.equal(noLoc.distanceKm, null); assert.deepEqual(noLoc.flags, ["station location not given"]);
 const [badBand] = M([{ id: "syn-band", kind: "snotel", lat: p8.lat, lon: p8.lon, elevFt: 10000, band: "peak99" }]);
-assert.equal(badBand.match.locationId, "z-peak8", "an unknown band falls back to the nearest zone"); assert.ok(badBand.flags.includes('no mapped location for band "peak99"'));
+assert.equal(badBand.match.locationId, "z-peak8", "an unknown band falls back to the nearest zone"); assert.equal(badBand.match.band, "peak8", "and reports the zone it used"); assert.ok(badBand.flags.includes('no mapped location for band "peak99"'));
+assert.deepEqual(real.map((x) => x.public), [true, null, true, true, true], "SNOTEL/AWOS/ASOS are public; a DCP that doesn't say is unknown");
+assert.equal(M([{ id: "d", kind: "dcp", public: true }])[0].public, true); assert.equal(M([{ id: "s", kind: "snotel", public: false }])[0].public, false, "an explicit value wins");
+assert.equal(near.match.band, "peak6", "no band given: the nearest zone's band");
 assert.deepEqual(R.matchStations([], p), []); assert.ok(M([{ id: "x" }])[0].flags.includes("station elevation not given"));
 assert.ok(!Object.keys(on).some((k) => /age|stale|last/i.test(k)), "time-free: no age fields");
 console.log("ok - station matching (" + real.length + " real stations, 7 synthetic)");

@@ -47,7 +47,7 @@ What the layout shows:
 `matchStations(stations, plan)` says which forecast point each observing station is compared with. It is time-free: the observation path judges age and staleness at the replay time.
 
 - **Which point:** a station with a band (a zone id) is compared with that zone's location. A station without one is compared with the nearest mapped zone.
-- **What comes back:** the matched location, its HRRR cell and the cell's ground height, the signed gap (station minus cell ground), and the distance to the compared point.
+- **What comes back:** the matched location and its zone (the zone actually used, even when the requested band is unknown), whether the station is public (as given; otherwise yes for SNOTEL, AWOS and ASOS, unknown for others), its HRRR cell and the cell's ground height, the signed gap (station minus cell ground), and the distance to the compared point.
 - **Flags (plain text):**
   - "station not on the mountain (N km from the nearest mapped point)" when no mapped point is within 2 km;
   - "different forecast cell from the band it's compared with";
