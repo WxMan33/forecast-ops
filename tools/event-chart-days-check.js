@@ -124,6 +124,10 @@ const cross = async (p, host, role, d) => { await toEdge(p, host, role); await p
     const w = await open(browser, srv, '?sample=wedding&wx=ceremony', DEVICES[0][1]); const ws = await state(w.p);
     check(!ws.top && !ws.end && !ws.none && ws.charts > 0, 'wedding (one day): no day controls at the charts, charts drawn');
     check(await w.p.$$eval('#evCharts .evc-nav [data-move]', (b) => b.length) === 2, 'wedding (one day): the charts keep their Earlier / Later hour buttons');
+    /* a concern opens on its first hour: Saturday's "rain from 1 PM" opens on the 2 PM column (1–2 PM, 60%), not 12–1 PM (10%) */
+    { const q = await open(browser, srv, '?sample=festival&wx=festival&day=2026-11-28', DEVICES[2][1]);
+      const r = await q.p.evaluate(() => ({ head: (document.querySelector('.bx-lead, #lead, h2') || {}).textContent || '', sel: ((document.querySelector('#evCharts .evc-selected') || {}).textContent || '').replace(/\s+/g, ' ').trim(), big: ((document.querySelector('#evCharts .evc-card .evc-big, #evCharts .evc-now') || {}).textContent || '').trim() }));
+      check(/2 PM EST/.test(r.sel), `festival Sat: the charts open on the rain's first hour (1–2 PM), not the hour before ("${r.sel}" · ${r.big})`); await q.ctx.close(); }
     /* the charts open on the ceremony's hour (the 5 PM column, 4–5 PM), not the gap before it (the 4 PM column, 3–4 PM) */
     const sel = await w.p.evaluate(() => (document.querySelector('#evCharts .evc-selected') || {}).textContent || '');
     check(/4 PM–5 PM|5 PM/.test(sel) && !/Between slots/.test(sel) && /Outdoor ceremony/.test(sel), `wedding: the charts open on the ceremony hour, not a gap ("${sel}")`);

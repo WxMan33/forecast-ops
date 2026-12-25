@@ -478,7 +478,7 @@
     const evStart = (b.phases.find((p) => p.key === "event") || b.phases[0]).startMs, focus = top && top.from != null ? top.from : evStart;
     const key = selectionKey(), prev = bus && selKey === key ? bus.get() : null;
     const keep = fin(prev) && prev >= b.all.startMs - 2 * H && prev < b.all.endMs + H ? prev : null;
-    bus = U.timeBus(keep ?? focus); selKey = key; selStart = keep == null && !(top && top.from != null) ? focus : null;
+    bus = U.timeBus(keep ?? focus); selKey = key; selStart = keep == null ? focus : null; /* the concern's start or the event's start: an instant, not a column */
     bus.on((ms) => { document.body.dataset.selected = ms; }); document.body.dataset.selected = bus.get();
     if (S.market(ev.loc.lat, ev.loc.lon).map) U.mapPanel($("map"), { view: "venue", field: "refc", place: { ...ev.loc }, bus, tz, now, autoRun: true, parts: b.phases.map((p) => ({ key: p.key, label: p.label, startMs: p.startMs, endMs: p.endMs })) }); else U.mapUnavailable($("map"), ev.loc);
     $("hourlyValid").innerHTML = `${esc(fmt.span(V.span[0], V.span[V.span.length - 1] + H, tz))} ${esc(fmt.zone(V.span[0], tz))}`;
@@ -678,8 +678,9 @@
     const nwsTypes = nwsAxis?.ptype || [], nwsThunder = nwsAxis?.thunderIv || [];
     if (chartController) chartController.destroy();
     const pick = (ms) => (fin(ms) ? Math.min(V.span[V.span.length - 1], Math.max(V.span[0], Math.floor(ms / H) * H)) : V.span[0]);
-    /* the columns are hours ending at their time: an untouched selection at the event's start instant (4:00 PM) opens on the
-       hour holding it (the 5 PM column, 4–5 PM), not the hour before the event; a clicked hour or a concern's hour is a column */
+    /* the columns are hours ending at their time: an untouched selection at a start instant (the event's start, 4:00 PM, or
+       a concern's start, "rain from 1 PM") opens on the hour holding it (4–5 PM, 1–2 PM), not the hour before; a clicked
+       hour is already a column */
     const cur = bus && bus.get(), sel0 = pick(fin(cur) && cur === selStart ? Math.floor(cur / H) * H + H : cur);
     /* sunrise and sunset inside these hours: marked on the charts at their exact time, on the data table's column for the
        hour that contains them (columns are labelled by the hour they end), and listed over the charts */
