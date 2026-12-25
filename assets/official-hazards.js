@@ -121,11 +121,15 @@
     const out = [];
     /* a day with no areas has no product to date it: SPC Day 1 is the convective day (12Z to 12Z) in progress, Day N follows */
     const u = new Date(now - 12 * 3600e3), day1 = Date.UTC(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate(), 12);
+    /* its local day by its afternoon (start + 6 h); overnight, the convective day in progress started yesterday but is still in
+       force, so it is today's, as the Threat Map places it (threats-outlook.js) */
+    const dateOf = (startIso, endIso) => { const s = Date.parse(startIso), e = endIso ? Date.parse(endIso) : s + 864e5, date = OL.localDate(s + 6 * 3600e3, tz);
+      return days.length && date < days[0].date && e > now ? days[0].date : date; };
     for (const d of [1, 2, 3]) {
       const st = ((data.states || {}).spc || {})[d], start = (data.spcDayStart || {})[d] || ((data.spc || []).find((p) => p.day === d) || {}).validStart || new Date(day1 + (d - 1) * 864e5).toISOString();
-      const date = start ? OL.localDate(Date.parse(start) + 6 * 3600e3, tz) : null, day = date && days.find((x) => x.date === date);
-      const its = day ? day.items.filter((x) => x.source === "SPC Day " + d) : [];
       const p0 = (data.spc || []).find((p) => p.day === d) || {};
+      const date = start ? dateOf(start, p0.validEnd) : null, day = date && days.find((x) => x.date === date);
+      const its = day ? day.items.filter((x) => x.source === "SPC Day " + d) : [];
       out.push({ day: d, date, dayLabel: day ? day.label : null, state: st === "ok" ? "ok" : "failed", site: its.find((x) => !x.near) || null, near: its.find((x) => x.near) || null,
         validStart: p0.validStart || start || null, validEnd: p0.validEnd || null, issued: p0.issued || null, url: URL.spc(d) });
     }
