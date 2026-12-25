@@ -14,7 +14,7 @@
   /* real archived runs from ws2's data layer (assets/mountain-ops-data.js; served copies in assets/mountain-data), then the
      synthetic samples; the default is the archived storm */
   /* earlier: an archived earlier run of the same night, for the shift board's "What changed?" (set once its file is served) */
-  const EARLIER = null; /* "quiet-2026-12-24-06z" once ws2's earlier-run fixture is served */
+  const EARLIER = "quiet-2026-12-24-06z"; /* ws2's earlier HRRR run of the quiet night (a31c65f0) */
   const ARCHIVED = { "storm-2026-12-03": { title: "Archived storm, Dec 2–3" }, "quiet-2026-12-24": { title: "Archived quiet, Dec 24", earlier: q.get("earlier") === "off" ? null : EARLIER } };
   const known = (id) => !!(ARCHIVED[id] || K.CASES[id]);
   const caseId = known(q.get("case")) ? q.get("case") : "storm-2026-12-03", archived = !!ARCHIVED[caseId], unknownCase = !!q.get("case") && !known(q.get("case"));
@@ -186,7 +186,7 @@
     const draws = (it) => (it.uses ? P.resources.filter((r) => Number.isFinite(it.uses[r.id])).map((r) => unitOf(r, it.uses[r.id])).join(" · ") : "");
     const conHead = con.over.length ? `<p class="mt-line" data-constraints="${con.over.length}"><span class="mt-inc">${con.over.length} over capacity</span></p>${con.over.map((o) => `<p class="sm-note" data-over="${o.resource}">${esc(o.label)}: ${esc(num(o.peak))} ${esc(o.unit)} planned ${esc(dt(o.from))} – ${esc(dt(o.to))}, over the ${esc(num(o.capacity))} ${esc(o.unit)} entered · ${esc(o.items.map(nameOf).join(", "))}</p>`).join("")}` : "";
     const conCard = (it) => con.over.filter((o) => o.items.includes(it.id)).map((o) => `<li data-bflag="resource">${esc(o.label)} over the capacity entered with ${esc(o.items.filter((x) => x !== it.id).map(nameOf).join(", "))}</li>`).join("");
-    const chHead = ch ? `<p class="mt-line" data-changed="${ch.changed}">What changed since the ${esc(ch.before)}: ${ch.changed ? `<span class="mt-inc">${ch.changed} item${ch.changed === 1 ? "" : "s"}</span>` : "nothing on this plan"} <span class="sm-sub">compared with the ${esc(ch.after)}, over each item's own hours</span></p>`
+    const chHead = ch ? `<p class="mt-line" data-changed="${ch.changed}">What changed since the ${esc(ch.before)}: ${ch.changed ? `<span class="mt-inc">${ch.changed} item${ch.changed === 1 ? "" : "s"}</span>` : "nothing changed"}${ch.unknown ? ` · <span data-notcompared="${ch.unknown}">${ch.unknown} not compared</span>` : ""} <span class="sm-sub">compared with the ${esc(ch.after)}, over each item's own hours</span></p>`
       : earlier === "failed" ? `<p class="sm-note" data-changed="failed">What changed: the earlier run couldn't be loaded, so nothing is compared.</p>` : "";
     const span = (it) => (it.kind === "event" ? `Clear by ${esc(dt(it.clearBy))} · race ${esc(tm(it.start))} – ${esc(tm(it.stop))}` : `${esc(dt(it.start))} – ${esc(dt(it.stop))}`);
     const act = (it) => (it.actualStart != null && it.actualStop != null ? `${esc(dt(it.actualStart))} – ${esc(dt(it.actualStop))}` : it.actualStart != null ? `started ${esc(dt(it.actualStart))}` : it.actualStop != null ? `stopped ${esc(dt(it.actualStop))}` : "not recorded");

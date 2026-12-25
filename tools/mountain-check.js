@@ -94,7 +94,9 @@ const EXPECT = {
     for (const dev of ['desktop', 'phone']) for (const id of ['', 'storm-2026-12-03', 'quiet-2026-12-24']) {
       const tag = `${dev} archived ${id || '(default)'}:`, fetched = [];
       const o = await open(dev, id ? `&case=${id}` : '', (p) => p.on('response', (r) => { if (/mountain-data|fixtures/.test(r.url())) fetched.push(`${new URL(r.url()).pathname} ${r.status()} ${r.headers()['content-type']}`); }));
-      check(fetched.length === 1 && new RegExp(`^/assets/mountain-data/${id || 'storm-2026-12-03'}\\.json 200 application/json$`).test(fetched[0]), `${tag} the page fetches the served data path (${fetched.join('; ')})`);
+      /* the quiet night also fetches its earlier run, for the shift board's "What changed?" */
+      const want = [id || 'storm-2026-12-03', ...(id === 'quiet-2026-12-24' ? ['quiet-2026-12-24-06z'] : [])].map((x) => `/assets/mountain-data/${x}.json 200 application/json`).sort();
+      check(JSON.stringify([...fetched].sort()) === JSON.stringify(want), `${tag} the page fetches the served data path (${fetched.join('; ')})`);
       const a = await o.page.evaluate(() => ({ src: document.getElementById('smSource').textContent, range: document.querySelector('[data-snow-range]').textContent,
         shared: (document.querySelector('[data-shared]') || {}).textContent || '', anemo: (document.querySelector('[data-anemo][data-public]') || {}).textContent || '',
         bull: document.querySelector('[data-bulletin]').textContent, checks: document.getElementById('mtChecks').textContent, level: document.querySelector('[data-level]').textContent,
@@ -162,6 +164,9 @@ const EXPECT = {
           check(await o.page.textContent('[data-item="sm-upper"] [data-bmsg]') === 'A held item needs a reason.', `${tag} shift board: held needs a reason`);
           await o.page.click('#mtBoardReset'); check((await bd()).items === x.items, `${tag} shift board: clear entries returns to the sample plan`);
           check(x.scroll <= 0, `${tag} shift board: no sideways scroll`);
+          /* "What changed?" against ws2's archived 06Z run: the real runs don't change this plan */
+          const wc = await o.page.evaluate(() => (document.querySelector('[data-changed]') || {}).textContent || '');
+          check(wc === "What changed since the HRRR 06Z run: nothing changed compared with the HRRR 12Z run, over each item's own hours", `${tag} what changed: compared with the archived 06Z run (${wc})`);
           /* shared constraints: the sample capacities flag water; entered capacities replace them and persist; "Use sample figures" restores */
           const cs = () => o.page.evaluate(() => ({ head: (document.querySelector('[data-constraints]') || {}).textContent || '', over: [...document.querySelectorAll('[data-over]')].map((x) => x.textContent).join(' | '),
             cards: [...document.querySelectorAll('[data-item]')].filter((li) => li.querySelector('[data-bflag="resource"]')).map((li) => li.dataset.item).join(), caps: document.querySelector('[data-caps] summary').textContent,
@@ -179,6 +184,9 @@ const EXPECT = {
     { const o = await open('desktop', '&case=quiet-2026-12-24', (p) => p.route('**/assets/mountain-data/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>x</title>' })));
       const src = await o.page.textContent('#smSource');
       check(/^The archived case couldn't be loaded \(not served as JSON\)\. Showing the storm sample instead\./.test(src) && !o.errs.length, `archived: a host that answers with an HTML page instead of the data falls back visibly (${src.slice(0, 90)})`); await o.ctx.close(); }
+    { const o = await open('desktop', '&case=quiet-2026-12-24', (p) => p.route('**/assets/mountain-data/quiet-2026-12-24-06z.json', (r) => r.fulfill({ status: 404, body: '' })));
+      await o.page.waitForSelector('[data-changed]'); const t = await o.page.textContent('[data-changed]');
+      check(t === "What changed: the earlier run couldn't be loaded, so nothing is compared." && !(await o.page.$('[data-ch]')) && !o.errs.length, `what changed: an earlier run that fails to load says so and compares nothing (${t})`); await o.ctx.close(); }
     await page.goto(`${base}?mode=operations&case=nope`); await page.waitForFunction(() => document.body.dataset.ready);
     check(/^Unknown case name\. Showing: Archived storm: Dec 2-3, 2026/.test(await page.textContent('#smSource')), 'operations: an unknown case name says so and shows the archived storm');
     check(m.hidden && m.href === '?mode=operations' && m.cur === 'snowmaking' && m.head, 'snowmaking: the Snowmaking view is unchanged and links to "New snow & operations"');

@@ -89,7 +89,7 @@ test("wording: nothing the core says declares safety, a rating, a closure, or a 
   A.ok(!/\b(safe|unsafe|danger|hazard rating|operating|cleared|closed?|closure|reopen|open the lift|route|mitigat)/i.test(all)); });
 test("ws2's data layer: real archived runs through the adapter (precip type, levels below ground, silent AWOS, run end)", () => {
   const C = require("../assets/ops-core.js"), D = require("../assets/mountain-ops-data.js"), fs = require("fs"), path = require("path");
-  for (const f of ["storm-2026-12-03", "quiet-2026-12-24"]) A.ok(fs.readFileSync(path.join(__dirname, "..", "assets", "mountain-data", f + ".json")).equals(fs.readFileSync(path.join(__dirname, "fixtures", "mountain", f + ".json"))), `served copy of ${f} matches ws2's fixture`);
+  for (const f of ["storm-2026-12-03", "quiet-2026-12-24", "quiet-2026-12-24-06z"]) A.ok(fs.readFileSync(path.join(__dirname, "..", "assets", "mountain-data", f + ".json")).equals(fs.readFileSync(path.join(__dirname, "fixtures", "mountain", f + ".json"))), `served copy of ${f} matches ws2's fixture`);
   const get = (f) => { const j = require(`./fixtures/mountain/${f}.json`), v = D.toBands(D.build(j, { C }), j);
     return v; };
   A.ok(get("storm-2026-12-03").area.bands.every((b) => b.prov.snowIn.native === true), "ws2 marks HRRR ASNOW as model-native");

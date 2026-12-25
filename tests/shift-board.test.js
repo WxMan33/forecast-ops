@@ -83,6 +83,22 @@ test("what changed: missing hours are 'not compared', never better; an improveme
   A.equal(better[0].key, "gained"); A.equal(better[0].trend, "better");
   const words = JSON.stringify(c); A.ok(!/\b(turn on|turn off|start the|stop the|assign|must|should|safe|unsafe|open the|close the|cleared)\b/i.test(words)); });
 
+test("what changed (ws4): items not compared are counted; a wet-bulb gap isn't a lost hour; race gusts missing in one run say so", () => {
+  const short = run("HRRR 12Z", same); short.area.bands.forEach((b) => { b.hours = b.hours.filter((h) => h.t < mst(25, "03:00")); });
+  const c = B.changes(B.SAMPLE, base, short, { limits: lim }); A.equal(c.changed, 0); A.equal(c.unknown, 3, "sm-lower, gr-race and ev-race not compared");
+  const gap = B.changes(B.SAMPLE, base, run("b", (t) => (t >= mst(24, "20:00") && t < mst(24, "22:00") ? { wbF: NaN, tempF: NaN } : {})), { limits: lim }).items.find((i) => i.id === "sm-upper");
+  A.deepEqual(gap.zones[0].list.map((x) => [x.key, x.text]), [["partial", "2 h not compared: wet bulb missing in one run"]]); A.equal(gap.changed, false);
+  const ev = B.changes(B.SAMPLE, base, run("HRRR 12Z", (t) => (t >= mst(25, "09:00") ? { gustMph: NaN } : {})), { limits: lim }).items.find((i) => i.id === "ev-race").zones[0].list;
+  A.deepEqual(ev.map((x) => x.text), ["Gusts not compared: none in the HRRR 12Z"]); });
+test("what changed: the real HRRR 06Z and 12Z runs of the quiet night (ws2's archive)", () => {
+  const early = (() => { const j = require("./fixtures/mountain/quiet-2026-12-24-06z.json"); return D.toBands(D.build(j, { C }), j); })();
+  const c = B.changes(B.SAMPLE, { label: "HRRR 06Z run", area: early.area }, { label: "HRRR 12Z run", area: quiet.area }, { limits: lim, wbF: S.wetBulbF });
+  A.equal(c.unknown, 0, "the 06Z run covers the whole shift window");
+  /* the runs differ (mid gust 54 vs 44 mph at 2 PM), but not on this plan's terms: upper is over the gust limit in both,
+     the race gusts move by less than 5 mph. Locked so a change in either file shows here. */
+  A.equal(c.changed, 0);
+  A.ok(c.items.every((i) => i.zones.every((z) => z.list.every((x) => typeof x.text === "string" && x.text.length))));
+  console.log("   06Z → 12Z: " + c.items.map((i) => `${i.id} ${i.zones.flatMap((z) => z.list.map((x) => x.text)).join("; ") || "no change"}`).join(" | ")); });
 test("shared constraints: overlap over the entered capacity names the resource, the window and the competing items", () => {
   const items = (e) => B.board(B.SAMPLE, null, e || {}, { limits: lim }).items;
   const c = B.constraints(B.SAMPLE, items(), B.SAMPLE.sampleCaps);

@@ -117,7 +117,7 @@
     const m = { n: hs.length, wet, refreezeT: refreeze ? refreeze.t : null };
     if (item.kind === "snowmaking") {
       const use = hs.filter((h) => { const w = wb(h); return fin(w) && w <= lim.startWbF && !(fin(h.gustMph) && h.gustMph > lim.maxGustMph); }).map((h) => h.t);
-      Object.assign(m, { use, wbKnown: hs.some((h) => fin(wb(h))), gusty: hs.filter((h) => fin(h.gustMph) && h.gustMph > lim.maxGustMph).length });
+      Object.assign(m, { use, wbHours: hs.filter((h) => fin(wb(h))).map((h) => h.t), gusty: hs.filter((h) => fin(h.gustMph) && h.gustMph > lim.maxGustMph).length });
     } else if (item.kind === "grooming") {
       m.over = hs.filter((h) => (fin(h.gustMph) && h.gustMph > lim.groomGustMph) || (fin(h.snowIn) && h.snowIn > lim.groomSnowRate)).length;
     } else {
@@ -139,11 +139,16 @@
         const res = { zone: zid, name, list: [] };
         if (both.size < want) { res.list.push({ key: "notcompared", trend: "none", text: `Not compared: ${want - both.size} of ${want} h missing from ${a0.length < b0.length ? before.label : b0.length < a0.length ? after.label : "both runs"}` });
           per.push(res); continue; }
-        const A = metrics(it, a0.filter((h) => both.has(h.t)), lim, wbF), B = metrics(it, b0.filter((h) => both.has(h.t)), lim, wbF);
+        let A = metrics(it, a0.filter((h) => both.has(h.t)), lim, wbF), B = metrics(it, b0.filter((h) => both.has(h.t)), lim, wbF);
+        /* snowmaking hours count only where both runs give a wet bulb: a gap is not a lost or gained hour */
+        if (it.kind === "snowmaking") { const wbBoth = new Set(A.wbHours.filter((t) => B.wbHours.includes(t)));
+          if (wbBoth.size < both.size && wbBoth.size) { const keep = (h) => wbBoth.has(h.t); A = metrics(it, a0.filter(keep), lim, wbF); B = metrics(it, b0.filter(keep), lim, wbF); res.gap = both.size - wbBoth.size; }
+          if (!wbBoth.size) A.wbHours = []; }
         const add = (key, trend, text) => res.list.push({ key, trend, text });
         if (it.kind === "snowmaking") {
-          if (!A.wbKnown || !B.wbKnown) add("notcompared", "none", "Not compared: wet bulb not available in one run");
+          if (!A.wbHours.length || !B.wbHours.length) add("notcompared", "none", "Not compared: wet bulb not available in one run");
           else {
+            if (res.gap) add("partial", "none", `${res.gap} h not compared: wet bulb missing in one run`);
             const d = B.use.length - A.use.length;
             if (d <= -1) add("lost", "worse", `${-d} fewer h within your snowmaking limits (${B.use.length} of ${want}, was ${A.use.length})`);
             if (d >= 1) add("gained", "better", `${d} more h within your snowmaking limits (${B.use.length} of ${want}, was ${A.use.length})`);
@@ -159,7 +164,8 @@
           else if (B.over > A.over) add("monitor", "worse", `${B.over} h over your grooming limits (was ${A.over})`);
           else if (A.over && !B.over) add("clear", "better", "Now within your grooming limits");
         } else {
-          if (fin(A.gustMax) && fin(B.gustMax) && Math.abs(B.gustMax - A.gustMax) >= 5) add("gust", B.gustMax > A.gustMax ? "worse" : "better", `Gusts to ${B.gustMax} mph (was ${A.gustMax})`);
+          if (fin(A.gustMax) !== fin(B.gustMax)) add("notcompared", "none", `Gusts not compared: none in the ${fin(A.gustMax) ? after.label : before.label}`);
+          else if (fin(A.gustMax) && Math.abs(B.gustMax - A.gustMax) >= 5) add("gust", B.gustMax > A.gustMax ? "worse" : "better", `Gusts to ${B.gustMax} mph (was ${A.gustMax})`);
           if (B.precipH && !A.precipH) add("monitor", "worse", `New: precipitation for ${B.precipH} h`);
           else if (A.precipH && !B.precipH) add("clear", "better", "No precipitation now");
         }
@@ -173,7 +179,7 @@
       const zones = ids.length > 1 && sig.every((s) => s === sig[0]) ? [{ ...per[0], zone: null, name: null }] : per;
       out.push({ id: it.id, kind: it.kind, zones, changed: zones.some((z) => z.list.some((x) => x.trend !== "none")), unknown: zones.some((z) => z.list.some((x) => x.trend === "none")) });
     }
-    return { before: before.label, after: after.label, items: out, changed: out.filter((x) => x.changed).length };
+    return { before: before.label, after: after.label, items: out, changed: out.filter((x) => x.changed).length, unknown: out.filter((x) => x.unknown).length };
   }
   /* Shared constraints (#223 8049664087, item 4): where items running at the same time draw more of a resource than the
      capacity the operator entered. Times are the effective ones (actual start/stop when recorded); held items draw
