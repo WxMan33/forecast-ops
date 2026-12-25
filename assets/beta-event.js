@@ -584,6 +584,14 @@
     getX: () => (lastAsk && lastRes ? { C, S, ctx: lastRes.ctx, b: lastAsk.b, V: lastAsk.V, op: S.opCheck({ now: Date.now() }, lastAsk.b), alerts: lastRes.alerts, alertsAvailable: lastRes.alertsAvailable,
       thr: lastAsk.thr, ev, tz: lastAsk.tz, now: Date.now(), multiDayAll: dayList.length > 1 && (!ev.day), lightning: lastAsk.lightAll && lastAsk.lightAll.word } : null),
     onLink: (href) => { if (href === "#secHourly") { jumpHourly(); return; } const t = document.querySelector(href); if (t) { if (t.tagName === "DETAILS") t.open = true; t.scrollIntoView({ behavior: "smooth", block: "start" }); } } }) : null;
+  /* phones: the floating Ask launcher stays hidden while the key facts (#keys) are on screen, so it never covers a line of
+     them; the toolbar's Ask is always there. It appears once the facts scroll away. */
+  if ($("askHelper") && $("keys") && "IntersectionObserver" in window) {
+    const mq = matchMedia("(max-width: 600px)"); let factsShown = false;
+    const quiet = () => $("askHelper").classList.toggle("ask-quiet", mq.matches && factsShown);
+    new IntersectionObserver((es) => { factsShown = es[es.length - 1].isIntersecting; quiet(); }).observe($("keys"));
+    if (mq.addEventListener) mq.addEventListener("change", quiet);
+  }
   function refreshCheck() {
     clearTimeout(opTimer); if (!lastView || !lastView.b || !ev) return;
     const now = Date.now(), tz = ev.tz, op = S.opCheck({ now }, lastView.b), dd = document.querySelector("#keys dd.ev-next");

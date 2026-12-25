@@ -131,6 +131,18 @@ const cross = async (p, host, role, d) => { await toEdge(p, host, role); await p
     const clash = await w.p.evaluate(() => { const out = []; document.querySelectorAll('#evCharts svg').forEach((svg) => { const t = [...svg.querySelectorAll('.evc-betweentext, .evc-limittext')].map((e) => ({ s: e.textContent, b: e.getBBox() }));
       t.forEach((a, i) => t.slice(i + 1).forEach((c) => { if (a.b.x < c.b.x + c.b.width && c.b.x < a.b.x + a.b.width && a.b.y < c.b.y + c.b.height && c.b.y < a.b.y + a.b.height) out.push(`${a.s} × ${c.s}`); })); }); return out; });
     check(!clash.length, `wedding: chart labels don't overlap (${clash.join('; ') || 'none'})`);
+    /* the hour-by-hour table names clock times ("Outdoor ceremony until 4:30 PM"), not ":30" */
+    const grid = await w.p.evaluate(() => document.getElementById('evGrid').innerText.replace(/\s+/g, ' '));
+    check(/Outdoor ceremony until 4:30 PM/.test(grid) && !/ (to|until|from)? ?:\d\d\b/.test(grid.replace(/\d:\d\d/g, '')), `wedding: the table says "Outdoor ceremony until 4:30 PM" (${(grid.match(/Outdoor ceremony[^·]{0,20}/) || ['none'])[0].trim()})`);
+    /* the Daylight times use the surrounding typeface */
+    const fonts = await w.p.evaluate(() => { const b = document.querySelector('.ev-daylight [data-sunrise]') || document.querySelector('.ev-daylight .ev-dl-t b'), d = document.querySelector('.ev-daylight .ev-dl-date'); return b && d ? [getComputedStyle(b).fontFamily, getComputedStyle(d).fontFamily] : null; });
+    check(fonts && fonts[0] === fonts[1], `wedding: Daylight times use the text's typeface (${fonts ? fonts[0].slice(0, 30) : 'none'})`);
+    /* phone: the floating Ask launcher never covers the key facts; it waits while they are on screen and appears after */
+    const fab = async () => w.p.evaluate(() => { const b = document.querySelector('#askHelper .ask-open'), k = document.getElementById('keys'); if (!b || !k) return null; const r = b.getBoundingClientRect(), q = k.getBoundingClientRect(), vis = getComputedStyle(b).visibility === 'visible';
+      return { vis, over: vis && r.left < q.right && q.left < r.right && r.top < q.bottom && q.top < r.bottom }; });
+    await w.p.evaluate(() => window.scrollTo(0, 0)); await w.p.waitForTimeout(300); const f0 = await fab();
+    await w.p.evaluate(() => { const k = document.getElementById('keys'); window.scrollTo(0, k.getBoundingClientRect().bottom + window.scrollY + 40); }); await w.p.waitForTimeout(300); const f1 = await fab();
+    check(f0 && !f0.over && f1 && f1.vis, `wedding phone: the help button doesn't cover the key facts (top: ${f0 && (f0.vis ? 'shown' : 'waiting')}, past the facts: ${f1 && (f1.vis ? 'shown' : 'hidden')})`);
     await w.ctx.close();
   } finally { await browser.close(); srv.s.close(); }
   console.log(failed ? `${failed} failed` : 'ok - event chart days check'); process.exit(failed ? 1 : 0);

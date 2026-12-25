@@ -49,6 +49,11 @@ const layout = (p) => p.evaluate(() => { const dd = document.querySelector('#key
       /* the closed helper: below the callouts; the warning and Next check sit exactly where they would without it */
       { const { ctx, p, errors } = await open(browser, srv, { query: stadium + '&wx=ceremony&meta=a&alerts=warn&thunder=1', device }), L = await layout(p);
         check(L.next === L.nextWithout && L.alert === L.alertWithout && L.fixed && !L.covers && !L.hs && !errors.length, `${dev} closed helper: it floats (fixed) and never moves or covers the warning (${L.alert} px) or Next check (${L.next} px)`);
+        /* phone: the floating launcher waits while the key facts are on screen (the toolbar's Ask is there) and appears once they
+           scroll away, so it never covers them; the rest of these checks use it from there */
+        const past = () => p.evaluate(() => { if (!matchMedia('(max-width: 600px)').matches) return; const k = document.getElementById('keys'); window.scrollTo({ top: k.getBoundingClientRect().bottom + window.scrollY + 40, behavior: 'instant' }); });
+        if (dev === 'phone') { const v0 = await p.evaluate(() => getComputedStyle(document.querySelector('#askHelper .ask-open')).visibility); await past(); await p.waitForTimeout(200);
+          const v1 = await p.evaluate(() => getComputedStyle(document.querySelector('#askHelper .ask-open')).visibility); check(v0 === 'hidden' && v1 === 'visible', `phone: the floating launcher waits over the key facts (${v0}) and appears past them (${v1})`); }
         const closed = await p.evaluate(() => { const b = document.querySelector('#askHelper .ask-open'); const r = b.getBoundingClientRect(); return { label: b.innerText.trim(), name: b.getAttribute('aria-label'), title: b.title, qs: (b.textContent.match(/\?/g) || []).length, w: Math.round(r.width), h: Math.round(r.height), neil: /neil/i.test(b.outerHTML + document.getElementById('askHelper').getAttribute('aria-label')), expanded: b.getAttribute('aria-expanded'), panel: document.getElementById('askPanel').hidden, mascot: !!b.querySelector('svg.ask-mascot'), anim: getComputedStyle(b.querySelector('svg')).animationName }; });
         check(closed.label === '?' && closed.qs === 1 && closed.name === 'Ask about this event\'s weather' && closed.title === closed.name && !closed.neil && closed.w >= 44 && closed.h >= 44 && closed.expanded === 'false' && closed.panel && closed.mascot && closed.anim === 'none', `${dev} closed helper: the still cloud with one "?" (${closed.qs}), named and titled "${closed.name}", no "Neil" outside the panel, ${closed.w}×${closed.h} px; the panel stays shut until tapped (${closed.label})`);
         /* both launchers while enabled; Esc returns focus to the one used; the bottom launcher stays put while scrolling */
@@ -72,7 +77,7 @@ const layout = (p) => p.evaluate(() => { const dd = document.querySelector('#key
           for (const e of document.querySelectorAll('a, button, input, select, textarea, summary')) { if (e.closest('#askHelper') || !e.offsetParent || shut(e)) continue; const q = e.getBoundingClientRect(); if (q.width && over(q)) hits.push('<' + e.tagName.toLowerCase() + '> ' + (e.innerText || e.value || '').trim().slice(0, 20)); }
           return hits; });
         check(!under.length, `${dev} scrolled to the bottom, the floating launcher covers no content or controls${under.length ? ': ' + under.join(' | ') : ''}`);
-        await p.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+        await p.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' })); await past(); await p.waitForTimeout(200);
         /* off switch: Settings -> Turn off helper; remembered across a reload; the toolbar reads "Enable helper" and brings both back */
         await p.click('#askHelper .ask-open'); await p.click('#askHelper .ask-gear'); await p.click('#askHelper .ask-hide');
         const offNow = await p.evaluate(() => ({ gone: getComputedStyle(document.getElementById('askHelper')).display === 'none', panel: document.getElementById('askPanel').hidden, top: document.getElementById('askTop').innerText.trim(), focus: document.activeElement.id }));

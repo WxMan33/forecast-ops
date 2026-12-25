@@ -32,14 +32,14 @@ const report = (ok, name, detail) => { if (!ok) failed++; console.log(`${ok ? "P
     /* ---------- ordinary ---------- */
     { const { ctx, p, errors } = await open(dev, `case=ordinary&theme=${theme}`), g = await read(p);
       report(g.hours[0] === "3 PM EST" && g.hours[g.hours.length - 1] === "9 PM" && g.hours.length === 7 && !Object.keys(g.rows).some((k) => k.startsWith("hz-"))
-        && g.rows.concern.every((c) => c.state === "clear" && c.text === "–") && g.rows.phase[3].text === "Setup → Gates :30" && !errors.length,
+        && g.rows.concern.every((c) => c.state === "clear" && c.text === "–") && g.rows.phase[3].text === "Setup → Gates from 6:30 PM" && !errors.length,
         `ordinary event (${devName}, ${theme}): setup 3 PM to teardown 10 PM is 7 hours; no concern rows; every hour "no concern identified"; gates at 6:30 shown inside the 6 PM hour`,
         `hours ${g.hours.join(", ")} · phase@6PM "${g.rows.phase[3].text}" · concern row ${[...new Set(g.rows.concern.map((c) => c.state))].join("/")}${errors.length ? " · " + errors.join("; ") : ""}`);
       await ctx.close(); }
     /* ---------- overnight ---------- */
     { const { ctx, p, errors } = await open(dev, `case=overnight&theme=${theme}`), g = await read(p);
       const mid = g.hours.indexOf("12 AM");
-      report(g.days.length === 2 && mid > 0 && g.rows.phase[g.rows.phase.length - 1].text === "Teardown to :30" && g.rows.phase[3].text === "Setup → Gates :30" && !errors.length,
+      report(g.days.length === 2 && mid > 0 && g.rows.phase[g.rows.phase.length - 1].text === "Teardown until 2:30 AM" && /^Setup → Gates from \d{1,2}:30 (AM|PM)$/.test(g.rows.phase[3].text) && !errors.length,
         `overnight event (${devName}, ${theme}): two local dates, midnight starts the second; gates at :30 and teardown ending at 2:30 sit inside their hours`,
         `days ${g.days.join(" | ")} · 12 AM at column ${mid} · last phase cell "${g.rows.phase[g.rows.phase.length - 1].text}"${errors.length ? " · " + errors.join("; ") : ""}`);
       await ctx.close(); }
@@ -83,7 +83,7 @@ const report = (ok, name, detail) => { if (!ok) failed++; console.log(`${ok ? "P
     /* ---------- DST fall-back ---------- */
     { const { ctx, p, errors } = await open(dev, `case=dst&theme=${theme}`), g = await read(p);
       const ones = g.hours.filter((h) => h.startsWith("1 AM"));
-      report(ones.length === 2 && ones[0] === "1 AM EDT" && ones[1] === "1 AM EST" && g.hours.length === 7 && g.rows.phase[g.hours.indexOf("1 AM EST")].text === "Event → Teardown :30" && !errors.length,
+      report(ones.length === 2 && ones[0] === "1 AM EDT" && ones[1] === "1 AM EST" && g.hours.length === 7 && g.rows.phase[g.hours.indexOf("1 AM EST")].text === "Event → Teardown from 1:30 AM" && !errors.length,
         `fall-back night (${devName}, ${theme}): both 1 AM hours appear, labelled EDT and EST; the event ends at the second 1:30`,
         `hours ${g.hours.join(", ")} · 1 AM EST phase "${g.rows.phase[g.hours.indexOf("1 AM EST")] && g.rows.phase[g.hours.indexOf("1 AM EST")].text}"${errors.length ? " · " + errors.join("; ") : ""}`);
       if (shots.includes("dst")) await p.screenshot({ path: `${out}/hourly-event-dst-${devName}-${theme}.png` });

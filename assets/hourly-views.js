@@ -72,7 +72,8 @@
       if (custom && !ps.length) return { state: "clear", text: "", title: `Outside the schedule: rain, chance and gusts here are for ${hourOf(span[ci])}` };
       if (!ps.length) return { state: "clear", text: "" };
       const main = ps.reduce((a, c) => (c.fraction > a.fraction ? c : a));
-      const text = ps.length > 1 ? ps.map((p, i) => (i && p.starts ? `${p.label} ${clock(p.from)}` : p.label)).join(" → ") : main.starts ? `${main.label} ${clock(main.from)}` : main.ends ? `${main.label} to ${clock(main.to)}` : main.label;
+      const at = (min) => hhmm(hourStart[ci] + Math.round(min) * 60e3); /* "until 4:30 PM", not "to :30": an operator reads the clock time cold */
+      const text = ps.length > 1 ? ps.map((p, i) => (i && p.starts ? `${p.label} from ${at(p.from)}` : p.label)).join(" → ") : main.starts ? `${main.label} from ${at(main.from)}` : main.ends ? `${main.label} until ${at(main.to)}` : main.label;
       const pt = custom ? partial.find((x) => x.e === span[ci]) : null;
       if (pt) return { state: "ok", text, split: ps.length === 1 && main.fraction < 1 ? { from: main.from, to: main.to } : null, title: `Hourly data: ${hourOf(span[ci])} counted with ${pt.labels.join(" and ")}; the forecast can't separate parts of an hour` };
       return { state: "ok", text, split: ps.length === 1 && main.fraction < 1 ? { from: main.from, to: main.to } : null, title: ps.map((p) => `${p.label} ${clock(p.from)}–${p.to === 60 ? ":00 next hour" : clock(p.to)}`).join(" · ") };

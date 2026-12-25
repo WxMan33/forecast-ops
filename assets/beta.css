@@ -1008,7 +1008,7 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .ev-daylight .ev-dl-kick { color: var(--text); }
 .ev-daylight .ev-dl-day { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
 .ev-daylight .ev-dl-date { font-weight: 700; }
-.ev-daylight .ev-dl-t b { font-family: var(--font-mono); font-weight: 800; font-variant-numeric: tabular-nums; }
+.ev-daylight .ev-dl-t b { font-weight: 800; font-variant-numeric: tabular-nums; } /* the surrounding typeface, not mono */
 .ev-daylight .ev-dl-zone, .ev-daylight .ev-dl-more { font-size: 12.5px; }
 .ev-dl-note { margin: -4px 0 10px; font-size: 13.5px; font-weight: 600; }
 @media print { .pv .pv-daylight { margin: 6pt 0 0; font-size: 11pt; } .pv .pv-daylight b { margin-right: 4pt; } }
@@ -1266,6 +1266,8 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .bx .ev-ask.ask-float { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: max(16px, env(safe-area-inset-bottom, 0px)); z-index: 40; margin: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
 .bx .ask-float > * { pointer-events: auto; }
 .bx .ask-float.ask-hidden { display: none; }
+/* phones: the floating launcher waits while the key facts are on screen (the toolbar's Ask is there), so it never covers them */
+.bx .ask-float.ask-quiet:not(.ask-on) .ask-open { visibility: hidden; }
 .bx .ask-float .ask-open { order: 2; position: relative; box-shadow: 0 6px 20px rgb(15 23 42 / .18); padding: 4px; min-width: 52px; min-height: 52px; justify-content: center; }
 /* one clear "?" on the cloud: a filled badge at the top right, readable in light and dark */
 .bx .ask-badge { position: absolute; top: -5px; right: -5px; width: 22px; height: 22px; border-radius: 50%; background: var(--accent, #2563eb); color: #fff; font-size: 15px; font-weight: 800; line-height: 22px; text-align: center; box-shadow: 0 0 0 2px var(--panel, #fff); }
