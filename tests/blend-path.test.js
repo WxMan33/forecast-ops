@@ -255,6 +255,9 @@ function wetBulbF(tF, rh, p) { if (![tF, rh, p].every((x) => typeof x === 'numbe
     assert.ok(Math.abs(g.own.Tw[10] - o2.sources.gfs_hrrr.Tw[10]) < 1e-9 && g.own.T[10] === hr.temperature_2m[10], 'count once: its own wet bulb is kept for the per-source rows (same as HRRR), not blank');
     const h10 = o2.trace.hours[10];
     assert.ok(h10.countedOnce.includes('gfs_seamless') && !h10.dropped.includes('gfs_seamless') && !h10.renormalized && !h10.heavyDrop, 'count once: not reported as dropped or renormalized');
-    assert.ok(o2.trace.hours[43].countedOnce.length === 0, 'count once: no marker where GFS differs'); }
+    assert.ok(o2.trace.hours[43].countedOnce.length === 0, 'count once: no marker where GFS differs');
+    const r10 = o2.hours[10].sources.gfs_seamless, r43 = o2.hours[43].sources.gfs_seamless;
+    assert.ok(r10 && r10.countedOnce === true && r10.sameAs === 'gfs_hrrr' && Math.abs(r10.wbF - o2.hours[10].sources.gfs_hrrr.wbF) < 1e-9 && r10.windMph === hr.wind_speed_10m[10], 'count once: the hourly per-source row is present, marked, with its delivered values');
+    assert.ok(r43 && !r43.countedOnce, 'count once: an ordinary row where GFS differs'); }
   console.log(`ok - blend path: request parity (${before.length} requests; elevation only on non-RRFS), recipe parity for 5 presets, read-only, blended T/Td parity, weight changes, renormalization and coverage traced`);
 })().catch((e) => { console.error(e); process.exit(1); });

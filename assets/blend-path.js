@@ -141,7 +141,14 @@
     const val = (a, i) => (a && a[i] != null && isFinite(a[i]) ? a[i] : null);
     const hourList = data.ms.slice(0, n).map((t, i) => {
       const src = {};
-      for (const id of ids) { const S = sources[id], md = data.models[id]; if (S.Tw[i] == null) continue;
+      for (const id of ids) { const S = sources[id], md = data.models[id];
+        /* counted once: the per-source row shows its delivered values, marked, with weight 0 in the blend */
+        if (S.Tw[i] == null && S.countedOnce && S.countedOnce[i] && S.own.Tw[i] != null) {
+          const ow = (v) => val(C.blend.ownSeries(md, v), i), rh = S.own.Td ? rhOf(S.own.T[i], S.own.Td[i]) : null;
+          src[id] = { name: S.name, tempF: S.own.T[i], tdF: S.own.Td ? S.own.Td[i] : null, rh, pressureHpa: S.P[i], pressureSource: S.pressureSource, elevationSource: S.elevationSource, wbF: S.own.Tw[i], wbPressureBandF: null, elevM: S.elevation_m,
+            windMph: ow("wind_speed_10m"), dirDeg: ow("wind_direction_10m"), gustMph: ow("wind_gusts_10m"), precipIn: ow("precipitation"), rainIn: null, snowIn: ow("snowfall"), countedOnce: true, sameAs: S.sameAs };
+          continue; }
+        if (S.Tw[i] == null) continue;
         src[id] = { name: S.name, tempF: S.T[i], tdF: S.Td[i], rh: S.RH[i], pressureHpa: S.P[i], pressureSource: S.pressureSource, elevationSource: S.elevationSource, wbF: S.Tw[i], wbPressureBandF: +S.band[i].toFixed(3), elevM: S.elevation_m,
           windMph: val(md.h.wind_speed_10m, i), dirDeg: val(md.h.wind_direction_10m, i), gustMph: val(md.h.wind_gusts_10m, i), precipIn: val(md.h.precipitation, i), rainIn: null, snowIn: val(md.h.snowfall, i) }; }
       /* direction the wind blows FROM: Blend's own C.blend.windDirection (vector mean at the hour's wind-speed weights;
