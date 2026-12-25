@@ -171,6 +171,11 @@
     if (!m || m.error) return '<span class="msg">no run information</span>';
     return `${utc(m.lastRunInit)} <span class="cyc rep">provider-reported</span>${SEAMLESS.has(id) ? '<div class="msg">seamless: combines runs</div>' : ""}`;
   }
+  /* option B (heads-up#76 8070348525): where a source repeats another one exactly, it is counted once */
+  function sameAsNote(id) {
+    const c = data && data.countedOnce && data.countedOnce[id]; if (!c) return "";
+    return `<div class="msg" data-counted-once="${O.esc(id)}">same as ${O.esc(NAMES[c.of] || c.of)} through ${O.esc(local(c.lastMs))}: counted once</div>`;
+  }
   function renderCoverage() {
     const el = $("covCard"); if (!el) return;
     if (!data) { el.innerHTML = ""; return; }
@@ -180,7 +185,7 @@
     const ids = SOURCES.map((m) => m.id).filter((id) => C.blend.w(req, R(), id, V.hv) > 0);
     const unit = V.key === "qpf" ? '"' : "°", dec = V.key === "qpf" ? 2 : 1;
     const sgn = (x) => (x > 0 ? "+" : x < 0 ? "−" : "±") + Math.abs(x).toFixed(dec) + unit;
-    const REASON = { unavailable: "unavailable", "beyond-horizon": "past horizon", partial: "partial", "no-data": "no data", excluded: "not used" };
+    const REASON = { "same-as": "same as HRRR", unavailable: "unavailable", "beyond-horizon": "past horizon", partial: "partial", "no-data": "no data", excluded: "not used" };
     const cell = (day, id) => {
       const v = day.vars[V.key], c = v.contributors.find((x) => x.id === id), miss = v.missing.find((x) => x.id === id);
       const left = day.changes[V.key] && day.changes[V.key].left.includes(id), joined = day.changes[V.key] && day.changes[V.key].joined.includes(id);
@@ -211,7 +216,7 @@
       <details class="fold" style="margin-top:8px"><summary>Retrieval, model runs and forecast horizons</summary>
         <div class="tablewrap" tabindex="0" role="region" aria-label="Forecast detail table; use Previous and Next columns for additional fields"><table class="provtab"><thead><tr><th style="text-align:left">Source</th><th>Retrieved</th><th style="text-align:left">Run</th><th>Temperature to</th><th>Precipitation to</th><th>Members</th></tr></thead><tbody>
         ${ids.map((id) => { const md = data.models[id], h = cov.horizons[id] || {};
-          return `<tr><td style="text-align:left">${O.esc(NAMES[id] || id)}</td><td class="num">${md && md.retrievedAt ? `${O.esc(local(Date.parse(md.retrievedAt)))}${md.fromCache ? '<div class="msg">from this browser\'s cache</div>' : ""}` : '<span class="msg">—</span>'}</td><td style="text-align:left">${md ? runCell(id) : '<span class="msg">unavailable this run</span>'}</td><td class="num">${fmtH(h.temperature)}</td><td class="num">${id === "nws" ? '<span class="msg">intervals</span>' : fmtH(h.precipitation)}</td><td class="num">${md && md.kind === "ens" ? md.members.length : "—"}</td></tr>`; }).join("")}
+          return `<tr><td style="text-align:left">${O.esc(NAMES[id] || id)}</td><td class="num">${md && md.retrievedAt ? `${O.esc(local(Date.parse(md.retrievedAt)))}${md.fromCache ? '<div class="msg">from this browser\'s cache</div>' : ""}` : '<span class="msg">—</span>'}</td><td style="text-align:left">${md ? runCell(id) + sameAsNote(id) : '<span class="msg">unavailable this run</span>'}</td><td class="num">${fmtH(h.temperature)}</td><td class="num">${id === "nws" ? '<span class="msg">intervals</span>' : fmtH(h.precipitation)}</td><td class="num">${md && md.kind === "ens" ? md.members.length : "—"}</td></tr>`; }).join("")}
         </tbody></table></div>
         <p class="msg"><span class="cyc conf">confirmed</span> = stated by the data itself (NOAA GRIB2 initialization; NWS update time). <span class="cyc rep">provider-reported</span> = the latest run Open-Meteo's metadata reports when checked; Open-Meteo responses do not say which run produced them, so the forecast may come from that run or an earlier one. Horizon = last hour with a value.</p>
       </details>`;
@@ -275,6 +280,7 @@
     const mig = O.store.get("ops_blend_migrated", null), v3 = O.store.get("ops_blend_v3", null);
     const tw = (id) => { const t = C.blend.w(w, rules, id, "temperature_2m"); return t !== w[id] ? ` (temps ×${t})` : ""; };
     $("recipeNote").innerHTML = `${O.esc(p.note)}${w ? ` In use: ${Object.keys(w).map((id) => `${O.esc(NAMES[id])} ×${w[id]}${tw(id)}`).join(", ") || "none"}.` : ""}` +
+      ` <span class="msg" data-source-policy="${O.esc(C.blend.SOURCE_POLICY.id)}">${O.esc(C.blend.SOURCE_POLICY.label)}: ${O.esc(C.blend.SOURCE_POLICY.note)}${preset === "preferred" ? ` Recipe ${O.esc(C.blend.PREFERRED.appliedId)}.` : ""}</span>` +
       (preset !== "custom" ? ' <span class="msg">The Custom weights list below edits your own preset.</span>' : "") +
       (mig ? ` <span class="msg">Your weights saved before presets existed were kept as Custom weights.</span>` : "") +
       (v3 ? ` <span class="msg">Ensembles and NWS are now blend sources; this page switched once to "Your preferred weighting".</span>` : "") +
@@ -605,7 +611,7 @@
       ds.push({ label: "spread", data: B.max, borderWidth: 0, pointRadius: 0, fill: "-1", backgroundColor: O.css("--band"), spanGaps: true, hideTip: true, order: 5 });
     }
     if (showLines() || ms.length === 1) ms.forEach((m) => {
-      const raw = sl(data.models[m.id].h[t.v]);
+      const raw = sl(C.blend.ownSeries(data.models[m.id], t.v)); /* a source counted once still draws its own line */
       ds.push(O.modelLine(m.kind === "ens" ? `${m.name} (member mean)` : m.name, t.accum ? C.stats.cumulativeStrict(raw) : raw, colorOf(m)));
     });
     if (ms.length > 1 || t.accum) ds.push({ label: preset === "nbm" ? "NBM" : "BLEND", data: t.accum ? C.stats.cumulativeStrict(B.mean) : B.mean, borderColor: fg, borderWidth: 3.25, pointRadius: 0, tension: 0.25, spanGaps: true, order: 1 });
