@@ -109,12 +109,15 @@
       return `<li data-src="${s.id}" data-state="${s.state}"><span class="mt-kind" data-kind="${s.kind}">${s.kind === "public" ? "Public sensor" : "Resort"}</span> <b>${esc(s.what)}</b>${name ? `: ${name}` : ""} · ${s.state === "stale" || s.state === "missing" ? `<span class="mt-inc">${stt}</span>` : stt}</li>`; };
     const hasLift = p.sources.find((s) => s.id === "lift").state !== "none", wb = p.wetBulb === "observed";
     const hasEnt = p.rows.some((r) => r.entries.length);
+    /* "SW 20 mph, gusts 37", or "gusts 37 mph" when only a gust was reported (no stray comma) */
+    const windTxt = (w, dir) => { const v = w.windMph != null ? `${dir && w.dir ? esc(w.dir) + " " : ""}${w.windMph} mph` : "";
+      return v + (w.gustMph != null ? (v ? `, gusts ${w.gustMph}` : `gusts ${w.gustMph} mph`) : ""); };
     const rows = p.rows.map((r) => { const cell = (x, f) => (x ? f(x) : NA(r.partial ? "none yet" : "no report")); return `<tr data-ohour="${r.t}"${r.partial ? " data-partial" : ""}><th>${esc(tm(r.t))}${r.partial ? ` <span class="sm-kn">so far</span>` : ""}</th>
       ${hasEnt ? `<td data-o-entry>${r.entries.length ? r.entries.map((e) => `${esc(e.kind === "stake" ? "Stake" : "Crew")} ${esc(bandName(e.band))}: ${e.newIn != null ? esc(inch(e.newIn)) + " new" : ""}${e.depthIn != null ? ` depth ${esc(inch(e.depthIn))}` : ""} <span class="sm-kn">${esc(tm(e.t))}, ${esc(e.by)}</span>`).join("<br>") : "—"}</td>` : ""}
       <td data-o-snow>${cell(r.snow, (s) => `${s.depthIn != null ? `depth ${esc(inch(s.depthIn))}` : ""}${s.tempF != null ? `${s.depthIn != null ? " · " : ""}${s.tempF}°F` : ""}`)}</td>
       ${wb ? `<td data-o-wb>${r.snow && r.snow.wbF != null ? `${r.snow.wbF}°F` : r.ridge && r.ridge.wbF != null ? `${r.ridge.wbF}°F` : NA("no humidity")}</td>` : ""}
-      <td data-o-ridge>${cell(r.ridge, (w) => `${w.windMph != null ? `${w.dir ? esc(w.dir) + " " : ""}${w.windMph} mph` : ""}${w.gustMph != null ? `, gusts ${w.gustMph}` : ""}${w.tempF != null ? ` · ${w.tempF}°F` : ""}`)}</td>
-      ${hasLift ? `<td data-o-lift>${cell(r.lift, (w) => `${w.windMph != null ? w.windMph + " mph" : ""}${w.gustMph != null ? `, gusts ${w.gustMph}` : ""}`)}</td>` : ""}</tr>`; }).join("");
+      <td data-o-ridge>${cell(r.ridge, (w) => [windTxt(w, true), w.tempF != null ? `${w.tempF}°F` : ""].filter(Boolean).join(" · "))}</td>
+      ${hasLift ? `<td data-o-lift>${cell(r.lift, (w) => windTxt(w, false))}</td>` : ""}</tr>`; }).join("");
     $("mtObs").innerHTML = `<h2 class="sm-h">Observations <span class="sm-sub">6 h to ${esc(dtz(obsCursor))}</span></h2>
       ${archived ? `<label class="mt-replay">Replay to <input type="range" id="mtObsT" min="${lo}" max="${hi}" step="${H}" value="${obsCursor}" aria-valuetext="${esc(dtz(obsCursor))}"> <output data-o-when>${esc(dt(obsCursor))}</output></label>
         <p class="sm-note" data-o-after="${after}">${after ? "After the forecast run: observations only. The forecast on this page is still from the run time." : "At or before the forecast run time."}</p>` : ""}

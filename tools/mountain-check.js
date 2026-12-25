@@ -65,6 +65,10 @@ const EXPECT = {
   }
   { /* operator settings: a lift check level flags a scheduled check; a midnight cutoff moves the report */
     const tag = 'desktop storm settings:', { ctx, page } = await open('desktop', '&case=storm');
+    /* observation cells never start with a stray comma or dot when a reading has only some fields (a gust without a sustained wind) */
+    { const cells = await page.$$eval('#mtObs td[data-o-lift], #mtObs td[data-o-ridge]', (xs) => xs.map((x) => x.textContent.replace(/\s+/g, ' ').trim()));
+      const lift = cells.filter((c, i) => i % 2 === 1);
+      check(cells.length >= 2 && !cells.some((c) => /^[,·]|, ,|· ·/.test(c)) && lift.length && lift.every((c) => /^gusts \d+ mph$|^\d+ mph(, gusts \d+)?$|^(no report|none yet)$/.test(c)), `${tag} observation wind cells read cleanly (${lift.slice(0, 2).join(' | ')})`); }
     await page.click('#mtOps summary'); await page.fill('#mtOps input[data-lift="1"]', '50'); await page.press('#mtOps input[data-lift="1"]', 'Tab');
     let t = await page.textContent('[data-lift="b"] [data-liftcheck]');
     check(/^Scheduled check: gusts forecast to reach 58 mph at Sun 12 AM \(your check level 50 mph\)\.$/.test(t.trim()), `${tag} a check level of 50 mph flags a scheduled check (${t.trim()})`);

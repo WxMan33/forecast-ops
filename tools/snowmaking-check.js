@@ -15,17 +15,17 @@ const serve = () => http.createServer((req, res) => { const rel = decodeURICompo
 let failed = 0; const check = (ok, name) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, DESK = { viewport: { width: 1280, height: 900 } };
 const EXPECT = { // headline = next USABLE window (demo profile: 90 min setup, 5 AM clear-by, 30 min teardown, 3 h minimum)
-  sustained: { when: /Thu, Dec 24 · 8:30\s?PM – Fri, Dec 25 4:30\s?AM EST/, net: '8', hours: '13', state: 'ok', surface: { groom: 'candidate', after: /^Confirm snow is ready · candidate groom 6:30\s?AM – 9\s?AM, before the 9\s?AM opening · guns off 4:30\s?AM$/, dry: true } },
+  sustained: { when: /Thu, Dec 24 · 8:30\s?PM – Fri, Dec 25 · 4:30\s?AM EST/, net: '8', hours: '13', state: 'ok', surface: { groom: 'candidate', after: /^Confirm snow is ready · candidate groom 6:30\s?AM – 9\s?AM, before the 9\s?AM opening · guns off 4:30\s?AM$/, dry: true } },
   humid: { when: /No weather window of 4\+ hours/, limit: 'wb', state: 'noWindow' },
   warmgap: { when: /Fri, Dec 25 · 12:30\s?AM – 4:30\s?AM/, net: '4', hours: '9', state: 'ok' },
-  windrain: { when: /8:30\s?PM – Fri, Dec 25 12:30\s?AM/, net: '4', hours: '6', limit: 'wind', state: 'ok', after: /^Monitor rain · Fri, Dec 25 1\s?PM – 6\s?PM/ },
-  missing: { when: /Fri, Dec 25 · 8:30\s?PM – Sat, Dec 26 4:30\s?AM/, net: '8', hours: '13', state: 'ok', gaps: true, skipped: 'shortened' },
-  midnight: { when: /11:30\s?PM – Fri, Dec 25 4:30\s?AM/, net: '5', hours: '7', limit: 'warm', state: 'ok' },
-  split: { when: /8:30\s?PM – Fri, Dec 25 4:30\s?AM/, net: '8', hours: '14', state: 'ok', models: 'differ', hidden: true, tentative: /^No single model shows more than \d+ h: HRRR \d+ h · GFS \d+ h · ECMWF IFS \d+ h\.$/ },
-  rainmorning: { when: /Thu, Dec 24 · 8:30\s?PM – Fri, Dec 25 1:30\s?AM/, net: '5', hours: '7', state: 'ok', surface: { groom: 'rain', inspect: 'candidate',
+  windrain: { when: /8:30\s?PM – Fri, Dec 25 · 12:30\s?AM/, net: '4', hours: '6', limit: 'wind', state: 'ok', after: /^Monitor rain · Fri, Dec 25 1\s?PM – 6\s?PM/ },
+  missing: { when: /Fri, Dec 25 · 8:30\s?PM – Sat, Dec 26 · 4:30\s?AM/, net: '8', hours: '13', state: 'ok', gaps: true, skipped: 'shortened' },
+  midnight: { when: /11:30\s?PM – Fri, Dec 25 · 4:30\s?AM/, net: '5', hours: '7', limit: 'warm', state: 'ok' },
+  split: { when: /8:30\s?PM – Fri, Dec 25 · 4:30\s?AM/, net: '8', hours: '14', state: 'ok', models: 'differ', hidden: true, tentative: /^No single model shows more than \d+ h: HRRR \d+ h · GFS \d+ h · ECMWF IFS \d+ h\.$/ },
+  rainmorning: { when: /Thu, Dec 24 · 8:30\s?PM – Fri, Dec 25 · 1:30\s?AM/, net: '5', hours: '7', state: 'ok', surface: { groom: 'rain', inspect: 'candidate',
     rain: /^Monitor rain · Fri, Dec 25 3\s?AM – 6\s?AM, heaviest 4\s?AM, 0\.32 in · 5 h above freezing$/, post: /^Inspect after rain · from 7\s?AM, if it refreezes · top-up Fri, Dec 25 8:30\s?PM$/ } },
-  windshift: { when: /Thu, Dec 24 · 8:30\s?PM – Fri, Dec 25 4:30\s?AM/, net: '8', hours: '13', state: 'ok', zones: { a: 'ready', b: 'out', c: 'ready' }, zoneWhy: { b: /wind from SE leaves 2\.5 h \(needs 3 h\)/ } },
-  clearby: { when: /Fri, Dec 25 · 8:30\s?PM – Sat, Dec 26 4:30\s?AM/, net: '8', hours: '13', state: 'ok', skipped: 'shortened',
+  windshift: { when: /Thu, Dec 24 · 8:30\s?PM – Fri, Dec 25 · 4:30\s?AM/, net: '8', hours: '13', state: 'ok', zones: { a: 'ready', b: 'out', c: 'ready' }, zoneWhy: { b: /wind from SE leaves 2\.5 h \(needs 3 h\)/ } },
+  clearby: { when: /Fri, Dec 25 · 8:30\s?PM – Sat, Dec 26 · 4:30\s?AM/, net: '8', hours: '13', state: 'ok', skipped: 'shortened',
     skipText: /^Skipped: Fri, Dec 25 1\s?AM – 6\s?AM has 5 cold hours, only 2 h usable after setup and the clear-by \(needs 3 h\)\.$/ },
 };
 /* The Blend page's own per-model requests (BlendPath.load), answered from the sustained case shifted to the current hour:

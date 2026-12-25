@@ -99,7 +99,7 @@
       <p class="sm-note">Agreement between models is not a probability. Weather hours, before setup and clear-by.</p></div>`;
   }
   const tm = (t) => fmt(t, { hour: "numeric", minute: "2-digit" }).replace(":00", "").replace(" ", "\u202f");
-  const range = (a, b) => `${dayTxt(a)} · ${tm(a)} – ${fmt(a, { day: "numeric" }) === fmt(b, { day: "numeric" }) ? "" : dayTxt(b) + " "}${tm(b)} ${zone(a)}`;
+  const range = (a, b) => `${dayTxt(a)} · ${tm(a)} – ${fmt(a, { day: "numeric" }) === fmt(b, { day: "numeric" }) ? "" : dayTxt(b) + " · "}${tm(b)} ${zone(a)}`; /* both dates take the " · " */
   const hrs = (h) => `${String(h).replace(/\.5$/, "½")} h`;
   /* what cut the weather window down to usable time, in one short line */
   function cutLine(n) {
