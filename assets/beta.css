@@ -1459,3 +1459,6 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .event-planner .ev-chartsnone { margin: 10px 0 0; }
 @media (max-width: 480px) { .event-planner .ev-cd-w { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
 body[data-readiness="pending"][data-chart-days] #evChartsSec:not([hidden]) { display: block; }
+/* the venue on Model Blend and the Threat Map, under the charts' day control: one short row, links at least 44 px tall */
+.event-planner .ev-open { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 0; }
+.event-planner .ev-open .bx-btn { min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; font-size: 14px; }

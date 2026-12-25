@@ -158,7 +158,7 @@
     if (tzFromPick) { tzFromPick = false; setPlan({ ...plan, tz: res.ctx.B.tz }); if (isStored()) setPlan(E.saveEvent(plan)); context(); document.body.dataset.tz = ev.tz; }
     res.alerts = await alertsPromise; res.alertsAvailable = res.alerts.available !== false;
     if (g !== gen) return false;
-    lastRes = res; render(res, opts); chartDays();
+    lastRes = res; render(res, opts); chartDays(); openLinks();
     document.body.dataset.loaded = ev.loc.name; document.body.dataset.office = res.NW && res.NW.ok ? res.NW.office : "";
     if (!document.body.dataset.firstUsable) document.body.dataset.firstUsable = String(Date.now() - t0);
     return true;
@@ -252,7 +252,10 @@
     /* a day the hourly guidance doesn't reach yet: the controls stay, with a plain note in place of the charts */
     const charts = !!lastHourly; sec.hidden = false; none.hidden = charts; if (share) share.hidden = !charts;
     if (!charts) { $("evCharts").innerHTML = ""; const past = !all && dayList[i] && dayList[i].endMs < Date.now();
-      none.textContent = all ? "The hourly guidance doesn't cover these days yet." : past ? `${ev.day.label} has passed; the hourly guidance no longer covers it.` : `The hourly guidance doesn't reach ${ev.day.label} yet. Check back closer to the day.`; }
+      none.textContent = all ? "The hourly guidance doesn't cover these days yet." : past ? `${ev.day.label} has passed; the hourly guidance no longer covers it.` : `The hourly guidance doesn't reach ${ev.day.label} yet. Check back closer to the day.`; 
+      /* a …#charts link (or Back from Model Blend or the Threat Map) to a day without charts still lands on its day control */
+      if (location.hash === "#charts" && !hourlyJumped) { hourlyJumped = true; let user = false; ["wheel", "touchstart", "keydown", "mousedown"].forEach((t) => addEventListener(t, () => { user = true; }, { once: true, passive: true }));
+        [0, 400, 1200, 2500].forEach((ms) => setTimeout(() => { if (!user) sec.scrollIntoView({ block: "start" }); }, ms)); } }
     if (chartAnchor && chartAnchor.gen === gen) {
       const a = chartAnchor, place = () => { const el = $(a.host); if (el && !el.hidden) window.scrollBy(0, el.getBoundingClientRect().top - a.top); };
       const f = $(a.host).querySelector(`[data-cd="${a.role}"]`), target = f && !f.disabled ? f : $(a.host).querySelector("select");
@@ -263,6 +266,20 @@
       [150, 600, 1500].forEach((ms) => setTimeout(() => { if (!hold.signal.aborted && gen === a.gen) place(); }, ms));
       setTimeout(stop, 1600); /* the listeners go with the hold */
       chartAnchor = null; document.body.style.minHeight = ""; }
+  }
+  /* the venue on the other pages, from the charts: Model Blend at the venue, and the Threat Map's venue view on the SPC
+     outlook day for the day shown when it is 1 to 3 days out (the map's own days); Back returns to this day's charts */
+  function openLinks() {
+    const host = $("chartsOpen"), loc = ev.loc, tz = ev.tz; if (!host || !loc || !fin(+loc.lat) || !fin(+loc.lon)) { if (host) host.hidden = true; return; }
+    const q = { lat: (+loc.lat).toFixed(4), lon: (+loc.lon).toFixed(4), name: loc.name };
+    const ymd = (ms) => new Date(ms).toLocaleDateString("en-CA", { timeZone: tz || undefined });
+    const main = C.event.windows(ev).find((w) => w.key === "event") || C.event.windows(ev)[0];
+    const date = ev.day ? ev.day.date : main ? ymd(main.startMs) : null, ahead = date ? Math.round((Date.parse(date) - Date.parse(ymd(Date.now()))) / 864e5) : null;
+    const tq = new URLSearchParams({ ...q, ...(tz ? { tz } : {}), ...(ahead >= 0 && ahead <= 2 ? { view: `day${ahead + 1}` } : {}) });
+    host.innerHTML = `<span class="bx-note">Open this venue in</span><a class="bx-btn" data-open="blend" href="blend.html?${esc(new URLSearchParams(q).toString())}">Model Blend</a><a class="bx-btn" data-open="threats" href="threats.html?${esc(tq.toString())}">Threat Map</a>`;
+    host.hidden = false;
+    /* Back lands on these charts for the same day: the address already holds ?day=; add #charts before leaving */
+    host.querySelectorAll("a").forEach((a) => a.addEventListener("click", () => { const u = new URL(location.href); u.hash = "charts"; history.replaceState(history.state, "", u); }));
   }
   function context() {
     const w = C.event.windows(ev), ph = Object.fromEntries(w.map((x) => [x.key, x])), main = ph.event || ph.all, tz = ev.tz;
