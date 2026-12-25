@@ -20,7 +20,7 @@ Two tester groups, one link each. No account and no sign-in: the samples always 
 1. Open the wedding link and read the decision line out loud.
 2. Scroll to **By part of the event** and find the outdoor ceremony.
 3. Tap **Share → Copy event link**, open it on a second phone and check it shows the same day.
-4. Tap the print button (**Print or save as PDF**) for a two-page PDF, or **Share → Export image (PNG)** for a picture to drop in a group chat.
+4. Tap **Print / PDF** for a two-page PDF, or **Share → Export image (PNG)** for a picture to drop in a group chat.
 
 **Venue or festival (multi-day, overnight)**
 1. Open the festival link and tap through the day buttons, setup to teardown.
@@ -43,7 +43,7 @@ Two tester groups, one link each. No account and no sign-in: the samples always 
 - **Details:** which forecasts were used and how fresh they are, plus official NWS alerts.
 
 **Known limits**
-- Lightning guidance reaches about 48 hours ahead. Before that it says "Unavailable", never "clear".
+- Lightning guidance reaches about 3 days ahead. Before that it says "Unavailable", never "clear".
 - The tuned forecast covers the Cincinnati area. Elsewhere the page works with area guidance and says so.
 - Saved events live in one browser. The share link is the record.
 - This is planning guidance, not an official forecast or warning. Follow NWS warnings and your venue's emergency plan.
@@ -55,6 +55,6 @@ Two tester groups, one link each. No account and no sign-in: the samples always 
   - both samples open;
   - a copied link opens the same event in a fresh browser set to another time zone;
   - edit, save and reopen keep one saved event.
-- Live image and PDF export with real forecasts could not be checked, because the forecast service's daily free limit was used up for the test machine's network.
+- Live image and PDF export with real forecasts (wedding sample, from another network): the image is 1920 × 1080 and the PDF is 2 pages (heads-up#76 8050229154).
 
 </details>
