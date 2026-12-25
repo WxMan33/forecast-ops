@@ -23,10 +23,15 @@
       rows: [{ name: "Course set", start: "07:00", end: "08:00", phase: "setup" }, { name: "Inspection", start: "08:30", end: "09:15", phase: "public" },
         { name: "Race", start: "09:30", end: "12:00", phase: "public", main: true }] },
     items: [
-      { id: "sm-upper", kind: "snowmaking", zone: "upper", owner: "a", start: mst(24, "14:00"), stop: mst(25, "01:00"), status: "progress", actualStart: mst(24, "14:15") },
-      { id: "sm-lower", kind: "snowmaking", zone: "lower", owner: "a", start: mst(24, "18:00"), stop: mst(25, "04:00"), status: "planned" },
-      { id: "gr-race", kind: "grooming", name: "Race hill, both zones", zone: "upper", zones: ["upper", "lower"], owner: "b", start: mst(25, "04:30"), stop: mst(25, "06:30"), status: "planned", after: ["sm-upper", "sm-lower"] },
-      { id: "ev-race", kind: "event", zone: "upper", owner: "c", clearBy: mst(25, "08:00"), start: mst(25, "09:30"), stop: mst(25, "12:00"), status: "planned", after: ["gr-race"] }] };
+      { id: "sm-upper", kind: "snowmaking", zone: "upper", owner: "a", start: mst(24, "14:00"), stop: mst(25, "01:00"), status: "progress", actualStart: mst(24, "14:15"), uses: { crew: 2, pumps: 1, water: 900 } },
+      { id: "sm-lower", kind: "snowmaking", zone: "lower", owner: "a", start: mst(24, "18:00"), stop: mst(25, "04:00"), status: "planned", uses: { crew: 2, pumps: 1, water: 700 } },
+      { id: "gr-race", kind: "grooming", name: "Race hill, both zones", zone: "upper", zones: ["upper", "lower"], owner: "b", start: mst(25, "04:30"), stop: mst(25, "06:30"), status: "planned", after: ["sm-upper", "sm-lower"], uses: { crew: 1 } },
+      { id: "ev-race", kind: "event", zone: "upper", owner: "c", clearBy: mst(25, "08:00"), start: mst(25, "09:30"), stop: mst(25, "12:00"), status: "planned", after: ["gr-race"] }],
+    /* shared resources: what each item draws (sample figures) and the capacities, which are the operator's own inputs.
+       The sample capacities are illustrative, not this or any resort's; nothing here infers a real capacity. */
+    resources: [{ id: "crew", label: "Crew on shift", unit: "people" }, { id: "pumps", label: "Pumps", unit: "pumps" },
+      { id: "water", label: "Water", unit: "gpm" }, { id: "power", label: "Power", unit: "kW" }],
+    sampleCaps: { crew: 5, pumps: 2, water: 1200 } };
 
   /* entries people make on the board: status, reason, actual start/stop (validated; held needs a reason) */
   function cleanEntry(e) {
@@ -170,5 +175,31 @@
     }
     return { before: before.label, after: after.label, items: out, changed: out.filter((x) => x.changed).length };
   }
-  return { H, KINDS, STATUSES, SAMPLE, cleanEntry, rhFrom, board, changes };
+  /* Shared constraints (#223 8049664087, item 4): where items running at the same time draw more of a resource than the
+     capacity the operator entered. Times are the effective ones (actual start/stop when recorded); held items draw
+     nothing. A resource with no capacity entered is never flagged, only listed as "no capacity entered". */
+  function cleanCaps(caps, resources) {
+    const out = {}; for (const r of resources || []) { const v = Number((caps || {})[r.id]); if (fin(v) && v > 0 && v < 1e7) out[r.id] = v; } return out;
+  }
+  function constraints(plan, items, caps) {
+    const res = plan.resources || [], cap = cleanCaps(caps, res), span = (it) => [fin(it.actualStart) ? it.actualStart : it.start, it.status === "done" && fin(it.actualStop) ? it.actualStop : it.stop];
+    const live = items.filter((it) => it.status !== "held" && it.uses);
+    const over = [], unset = [];
+    for (const r of res) {
+      if (!live.some((it) => fin(it.uses[r.id]) && it.uses[r.id] > 0)) continue;
+      if (!(r.id in cap)) { unset.push({ resource: r.id, label: r.label }); continue; }
+      const cuts = [...new Set(live.flatMap((it) => span(it)))].sort((a, b) => a - b);
+      let cur = null;
+      for (let i = 0; i < cuts.length - 1; i++) {
+        const a = cuts[i], b = cuts[i + 1], on = live.filter((it) => { const [s, e] = span(it); return fin(it.uses[r.id]) && s < b && e > a; });
+        const total = on.reduce((t, it) => t + it.uses[r.id], 0);
+        if (total > cap[r.id]) {
+          if (cur && cur.to === a) { cur.to = b; cur.peak = Math.max(cur.peak, total); on.forEach((it) => { if (!cur.items.includes(it.id)) cur.items.push(it.id); }); }
+          else { cur = { resource: r.id, label: r.label, unit: r.unit, capacity: cap[r.id], peak: total, from: a, to: b, items: on.map((it) => it.id) }; over.push(cur); }
+        }
+      }
+    }
+    return { over, unset, caps: cap };
+  }
+  return { H, KINDS, STATUSES, SAMPLE, cleanEntry, rhFrom, board, changes, cleanCaps, constraints };
 });

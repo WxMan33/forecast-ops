@@ -10,7 +10,7 @@
   const M = window.MountainCore, K = window.MountainCases;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-  const H = M.H, OPS_KEY = "mountain_ops_v1", OBS_KEY = "mountain_obs_v1", BOARD_KEY = "shift_board_v1";
+  const H = M.H, OPS_KEY = "mountain_ops_v1", OBS_KEY = "mountain_obs_v1", BOARD_KEY = "shift_board_v1", CAPS_KEY = "shift_board_caps_v1";
   /* real archived runs from ws2's data layer (assets/mountain-ops-data.js; served copies in assets/mountain-data), then the
      synthetic samples; the default is the archived storm */
   /* earlier: an archived earlier run of the same night, for the shift board's "What changed?" (set once its file is served) */
@@ -177,6 +177,15 @@
     const chOf = (id) => (ch ? ch.items.find((x) => x.id === id) : null);
     const chLine = (it) => { const c = chOf(it.id); if (!c || (!c.changed && !c.unknown)) return "";
       return `<ul class="mt-checks mt-changes" data-changes="${c.changed ? "changed" : "unknown"}">${c.zones.flatMap((z) => z.list.map((x) => `<li data-ch="${x.key}" data-trend="${x.trend}">${z.name ? `${esc(z.name)}: ` : ""}${esc(x.text)}</li>`)).join("")}</ul>`; };
+    /* shared constraints: capacities are the operator's (saved here); until entered, the labelled sample figures */
+    const savedCaps = load(CAPS_KEY, null), capsSample = !savedCaps, caps = SB.cleanCaps(savedCaps || P.sampleCaps, P.resources);
+    const con = SB.constraints ? SB.constraints(P, b.items, caps) : { over: [], unset: [] };
+    const nameOf = (id) => { const it = b.items.find((x) => x.id === id); return it ? `${it.zoneName} ${SB.KINDS[it.kind].toLowerCase()}` : id; };
+    const num = (v) => Number(v).toLocaleString("en-US");
+    const unitOf = (r, v) => (r.unit === "people" ? `${num(v)} crew` : r.unit === "pumps" ? `${num(v)} pump${v === 1 ? "" : "s"}` : `${num(v)} ${r.unit}`);
+    const draws = (it) => (it.uses ? P.resources.filter((r) => Number.isFinite(it.uses[r.id])).map((r) => unitOf(r, it.uses[r.id])).join(" · ") : "");
+    const conHead = con.over.length ? `<p class="mt-line" data-constraints="${con.over.length}"><span class="mt-inc">${con.over.length} over capacity</span></p>${con.over.map((o) => `<p class="sm-note" data-over="${o.resource}">${esc(o.label)}: ${esc(num(o.peak))} ${esc(o.unit)} planned ${esc(dt(o.from))} – ${esc(dt(o.to))}, over the ${esc(num(o.capacity))} ${esc(o.unit)} entered · ${esc(o.items.map(nameOf).join(", "))}</p>`).join("")}` : "";
+    const conCard = (it) => con.over.filter((o) => o.items.includes(it.id)).map((o) => `<li data-bflag="resource">${esc(o.label)} over the capacity entered with ${esc(o.items.filter((x) => x !== it.id).map(nameOf).join(", "))}</li>`).join("");
     const chHead = ch ? `<p class="mt-line" data-changed="${ch.changed}">What changed since the ${esc(ch.before)}: ${ch.changed ? `<span class="mt-inc">${ch.changed} item${ch.changed === 1 ? "" : "s"}</span>` : "nothing on this plan"} <span class="sm-sub">compared with the ${esc(ch.after)}, over each item's own hours</span></p>`
       : earlier === "failed" ? `<p class="sm-note" data-changed="failed">What changed: the earlier run couldn't be loaded, so nothing is compared.</p>` : "";
     const span = (it) => (it.kind === "event" ? `Clear by ${esc(dt(it.clearBy))} · race ${esc(tm(it.start))} – ${esc(tm(it.stop))}` : `${esc(dt(it.start))} – ${esc(dt(it.stop))}`);
@@ -188,12 +197,14 @@
     el.innerHTML = `<h2 class="sm-h">Shift board <span class="sm-sub">snowmaking, grooming and the race</span></h2>
       <p class="sm-note" data-board-label>${esc(b.label)}. Statuses and actual times are entered by people and saved on this device only.</p>
       ${chHead}
+      ${conHead}
       ${b.flagged ? `<p class="mt-line" data-board-flagged="${b.flagged}"><span class="mt-inc">${b.flagged} handoff${b.flagged === 1 ? "" : "s"} to check</span></p>` : ""}
       <ol class="mt-boardlist">${b.items.map((it, i) => `<li class="mt-card" data-item="${it.id}" data-status="${it.status}"${it.flags.length ? " data-flag" : ""}>
         <p class="mt-brow"><span class="sm-sub">${i + 1} · ${esc(SB.KINDS[it.kind])}</span> <b>${esc(it.zoneName)}</b> <span class="mt-status" data-st="${it.status}">${esc(SB.STATUSES[it.status])}</span></p>
         <p data-target>${span(it)}<span class="sm-kn">${esc(it.owner || "no owner")}</span></p>
         <p class="sm-note" data-actual>Actual: ${act(it)}${it.reason ? ` · ${esc(it.reason)}` : ""}</p>
-        ${it.flags.length ? `<ul class="mt-checks">${it.flags.map((f) => `<li data-bflag="${f.key}">${esc(f.text)}${f.at && f.key === "settle" ? ` (ready ${esc(tm(f.at))})` : ""}</li>`).join("")}</ul>` : ""}
+        ${draws(it) ? `<p class="sm-note" data-draws>Draws: ${esc(draws(it))}</p>` : ""}
+        ${it.flags.length || conCard(it) ? `<ul class="mt-checks">${it.flags.map((f) => `<li data-bflag="${f.key}">${esc(f.text)}${f.at && f.key === "settle" ? ` (ready ${esc(tm(f.at))})` : ""}</li>`).join("")}${conCard(it)}</ul>` : ""}
         <p class="sm-note" data-notes>Forecast: ${esc(it.notes.map((n) => n.text).join("; ") || "—")}</p>
         ${chLine(it)}
         <details class="sm-crew"><summary>Update</summary><div class="sm-zrow">
@@ -202,6 +213,10 @@
           <label>Actual start<input type="datetime-local" data-b="actualStart" value="${local(it.actualStart)}"></label><label>Actual stop<input type="datetime-local" data-b="actualStop" value="${local(it.actualStop)}"></label>
           <button class="sm-btn" type="button" data-bsave>Save</button><span class="sm-copymsg" data-bmsg role="status"></span></div></details></li>`).join("")}</ol>
       <p class="sm-note">${evLink ? `${evLink} · ` : ""}Weather notes use the demo limits in the settings below; every limit is the operator's. Forecast guidance only: no equipment commands, assignments or opening calls.</p>
+      <details class="sm-crew" data-caps><summary>Capacities${capsSample ? " (sample figures)" : " (yours)"}</summary>
+        <p class="sm-note">${capsSample ? "Illustrative figures, not this or any resort's. Enter your own approved capacities; they're saved on this device only." : "Your entered capacities, saved on this device only."} Overlaps are flagged only where a capacity is entered${con.unset.length ? `; none entered for ${esc(con.unset.map((u) => u.label.toLowerCase()).join(", "))}` : ""}.</p>
+        <div class="sm-zrow">${P.resources.map((r) => `<label>${esc(r.label)} (${esc(r.unit)})<input type="number" min="0" step="any" inputmode="decimal" data-cap="${r.id}" value="${caps[r.id] != null ? caps[r.id] : ""}"></label>`).join("")}
+        <button class="sm-btn" type="button" id="mtCapsSave">Save capacities</button>${capsSample ? "" : ' <button class="sm-btn" type="button" id="mtCapsSample">Use sample figures</button>'}</div></details>
       <button class="sm-btn" type="button" id="mtBoardPrint">Print shift board</button> <button class="sm-btn" type="button" id="mtBoardReset">Clear entries</button>`;
     el.querySelectorAll("[data-item]").forEach((li) => li.querySelector("[data-bsave]").addEventListener("click", () => {
       const v = (k) => li.querySelector(`[data-b="${k}"]`).value, t = (k) => { const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(v(k)); return m ? M.zoned(+m[1], +m[2], +m[3], +m[4], +m[5], tz()).t : null; };
@@ -210,6 +225,9 @@
       save(BOARD_KEY, { ...(load(BOARD_KEY, {}) || {}), [li.dataset.item]: e }); renderBoard(); }));
     $("mtBoardPrint").addEventListener("click", () => { document.body.classList.add("mt-printing"); window.print(); setTimeout(() => document.body.classList.remove("mt-printing"), 500); });
     $("mtBoardReset").addEventListener("click", () => { save(BOARD_KEY, null); renderBoard(); });
+    $("mtCapsSave").addEventListener("click", () => { const v = {}; el.querySelectorAll("[data-cap]").forEach((i) => { if (i.value !== "") v[i.dataset.cap] = Number(i.value); });
+      save(CAPS_KEY, SB.cleanCaps(v, P.resources)); renderBoard(); const d = el.querySelector("[data-caps]"); if (d) d.open = true; });
+    if ($("mtCapsSample")) $("mtCapsSample").addEventListener("click", () => { save(CAPS_KEY, null); renderBoard(); });
   }
   function renderChecks(checks) {
     $("mtChecks").innerHTML = `<h2 class="sm-h">What needs a crew check <span class="sm-sub">${checks.length}</span></h2>

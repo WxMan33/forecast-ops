@@ -162,6 +162,17 @@ const EXPECT = {
           check(await o.page.textContent('[data-item="sm-upper"] [data-bmsg]') === 'A held item needs a reason.', `${tag} shift board: held needs a reason`);
           await o.page.click('#mtBoardReset'); check((await bd()).items === x.items, `${tag} shift board: clear entries returns to the sample plan`);
           check(x.scroll <= 0, `${tag} shift board: no sideways scroll`);
+          /* shared constraints: the sample capacities flag water; entered capacities replace them and persist; "Use sample figures" restores */
+          const cs = () => o.page.evaluate(() => ({ head: (document.querySelector('[data-constraints]') || {}).textContent || '', over: [...document.querySelectorAll('[data-over]')].map((x) => x.textContent).join(' | '),
+            cards: [...document.querySelectorAll('[data-item]')].filter((li) => li.querySelector('[data-bflag="resource"]')).map((li) => li.dataset.item).join(), caps: document.querySelector('[data-caps] summary').textContent,
+            draws: (document.querySelector('[data-item="sm-upper"] [data-draws]') || {}).textContent || '' }));
+          const c0 = await cs();
+          check(c0.head === '1 over capacity' && c0.over === 'Water: 1,600 gpm planned Thu 6 PM – Fri 1 AM, over the 1,200 gpm entered · Race hill upper snowmaking, Race hill lower and finish snowmaking'
+            && c0.cards === 'sm-upper,sm-lower' && c0.caps === 'Capacities (sample figures)' && c0.draws === 'Draws: 2 crew · 1 pump · 900 gpm', `${tag} shared constraints: sample water overlap named with both snowmaking items (${c0.over})`);
+          await o.page.click('[data-caps] summary'); await o.page.fill('[data-cap="water"]', '2000'); await o.page.fill('[data-cap="crew"]', '3'); await o.page.click('#mtCapsSave');
+          await o.page.reload(); await o.page.waitForSelector('[data-caps]'); const c1 = await cs();
+          check(c1.caps === 'Capacities (yours)' && /^Crew on shift: 4 people planned Thu 6 PM – Fri 1 AM, over the 3 people entered/.test(c1.over) && !/Water/.test(c1.over), `${tag} shared constraints: entered capacities replace the sample and persist (${c1.over})`);
+          await o.page.click('[data-caps] summary'); await o.page.click('#mtCapsSample'); check((await cs()).over === c0.over, `${tag} shared constraints: "Use sample figures" restores the sample`);
         } }
       check(a.scroll <= 0 && !o.errs.length && !o.outside.length, `${tag} no sideways scroll, page errors or outside requests`);
       await o.ctx.close(); }

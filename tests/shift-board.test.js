@@ -83,4 +83,19 @@ test("what changed: missing hours are 'not compared', never better; an improveme
   A.equal(better[0].key, "gained"); A.equal(better[0].trend, "better");
   const words = JSON.stringify(c); A.ok(!/\b(turn on|turn off|start the|stop the|assign|must|should|safe|unsafe|open the|close the|cleared)\b/i.test(words)); });
 
+test("shared constraints: overlap over the entered capacity names the resource, the window and the competing items", () => {
+  const items = (e) => B.board(B.SAMPLE, null, e || {}, { limits: lim }).items;
+  const c = B.constraints(B.SAMPLE, items(), B.SAMPLE.sampleCaps);
+  A.equal(c.over.length, 1); A.deepEqual({ ...c.over[0] }, { resource: "water", label: "Water", unit: "gpm", capacity: 1200, peak: 1600, from: mst(24, "18:00"), to: mst(25, "01:00"), items: ["sm-upper", "sm-lower"] });
+  A.equal(B.constraints(B.SAMPLE, items(), { ...B.SAMPLE.sampleCaps, water: 1600 }).over.length, 0, "at capacity is not over");
+  A.deepEqual(B.constraints(B.SAMPLE, items(), { crew: 3 }).over.map((o) => [o.resource, o.peak, o.items.join()]), [["crew", 4, "sm-upper,sm-lower"]]);
+  A.deepEqual(B.constraints(B.SAMPLE, items(), { crew: 3 }).unset.map((u) => u.resource), ["pumps", "water"], "no capacity entered: listed, never flagged"); });
+test("shared constraints: actual times and held items change the overlap; bad capacities are ignored", () => {
+  const items = (e) => B.board(B.SAMPLE, null, e, { limits: lim }).items;
+  const held = B.constraints(B.SAMPLE, items({ "sm-lower": { status: "held", reason: "pump repair" } }), B.SAMPLE.sampleCaps);
+  A.equal(held.over.length, 0, "a held item draws nothing");
+  const early = B.constraints(B.SAMPLE, items({ "sm-upper": { status: "done", actualStop: mst(24, "20:00") } }), B.SAMPLE.sampleCaps);
+  A.equal(early.over[0].to, mst(24, "20:00"), "done early: the overlap ends at the actual stop");
+  A.deepEqual(B.cleanCaps({ crew: "4", pumps: -1, water: "lots", power: 0 }, B.SAMPLE.resources), { crew: 4 }); });
+
 console.log(`ok - ${n} shift board checks`);
