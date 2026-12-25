@@ -42,12 +42,45 @@ test("forecast notes on the real quiet night: wet bulb hours against the demo st
   A.deepEqual(t["sm-upper"], ["wet bulb at or below 27°F for 11 of 11 h", "gusts over 30 mph for 11 h"]);
   A.deepEqual(t["sm-lower"], ["wet bulb at or below 27°F for 10 of 10 h"]);
   A.deepEqual(t["gr-race"], ["within your grooming limits"]);
-  A.deepEqual(t["ev-race"], ["gusts to 44 mph, no precipitation during the race", "1 h past the end of the forecast"]);
+  /* the race starts 9:30, so the 9 AM hour counts; the run reaches 5 PM, so nothing is past its end */
+  A.deepEqual(t["ev-race"], ["gusts to 44 mph, no precipitation during the race"]);
+  const cut = { ...quiet.area, bands: quiet.area.bands.map((bd) => ({ ...bd, hours: bd.hours.filter((h) => h.t < mst(25, "11:00")) })) };
+  A.deepEqual(B.board(B.SAMPLE, cut, {}, { limits: lim, wbF: S.wetBulbF }).items.find((i) => i.id === "ev-race").notes.map((x) => x.text).slice(-1), ["1 h past the end of the forecast"]);
   A.ok(Math.abs(B.rhFrom(20, 10) - 64.6) < 1, "RH from dew point (Magnus)"); });
 
 test("wording: no commands, assignments or decisions in the board's own text", () => {
   const b = B.board(B.SAMPLE, quiet.area, {}, { limits: lim, wbF: S.wetBulbF });
   const words = JSON.stringify(b.items.map((i) => [i.notes, i.flags]));
   A.ok(!/\b(turn on|turn off|start the|stop the|assign|must|should|safe|unsafe|open the|close the|cleared)\b/i.test(words)); });
+
+/* "What changed?": a synthetic earlier and later run over the sample plan's night, hour by hour */
+const run = (label, f) => { const hrs = []; for (let t = mst(24, "12:00"); t < mst(25, "14:00"); t += H) hrs.push({ t, tempF: 22, wbF: 20, gustMph: 10, precipIn: 0, ptype: "none", snowIn: 0, ...f(t) });
+  return { label, area: { bands: [{ id: "mid", hours: hrs.map((h) => ({ ...h })) }, { id: "base", hours: hrs.map((h) => ({ ...h })) }] } }; };
+const same = () => ({}), base = run("HRRR 06Z", same);
+test("what changed: identical runs report nothing; the earlier and later run are named", () => {
+  const c = B.changes(B.SAMPLE, base, run("HRRR 12Z", same), { limits: lim });
+  A.equal(c.changed, 0); A.equal(c.before, "HRRR 06Z"); A.equal(c.after, "HRRR 12Z"); A.ok(c.items.every((i) => !i.unknown && i.zones.every((z) => !z.list.length))); });
+test("what changed: lost snowmaking hours, a later start and an earlier end, said once when both zones share the change", () => {
+  const warm = run("HRRR 12Z", (t) => (t < mst(24, "17:00") || t >= mst(24, "23:00") ? { wbF: 30 } : {}));
+  const up = B.changes(B.SAMPLE, base, warm, { limits: lim }).items.find((i) => i.id === "sm-upper");
+  const keys = up.zones[0].list.map((x) => x.key); A.deepEqual(keys, ["lost", "start", "end"]);
+  A.match(up.zones[0].list[0].text, /^5 fewer h within your snowmaking limits \(6 of 11, was 11\)$/);
+  A.match(up.zones[0].list[1].text, /now start 5 PM \(was 2 PM\)/); A.match(up.zones[0].list[2].text, /now end 11 PM \(was 1 AM\)/);
+  const gr = B.changes(B.SAMPLE, base, run("x", (t) => (t >= mst(25, "05:00") && t < mst(25, "06:00") ? { gustMph: 45 } : {})), { limits: lim }).items.find((i) => i.id === "gr-race");
+  A.equal(gr.zones.length, 1); A.equal(gr.zones[0].zone, null, "both zones say the same: said once"); A.match(gr.zones[0].list[0].text, /^New: 1 h over your grooming limits$/); });
+test("what changed: new rain, then refreeze; the race's gusts and precipitation", () => {
+  const wet = run("HRRR 12Z", (t) => (t >= mst(24, "20:00") && t < mst(24, "22:00") ? { precipIn: 0.05, ptype: "rain", tempF: 34, wbF: 33 } : t >= mst(24, "22:00") ? { tempF: 28 } : {}));
+  const up = B.changes(B.SAMPLE, base, wet, { limits: lim }).items.find((i) => i.id === "sm-upper").zones[0].list;
+  A.ok(up.some((x) => x.key === "rain" && /^New: rain or mixed for 2 h from 8 PM$/.test(x.text)), JSON.stringify(up));
+  A.ok(up.some((x) => x.key === "refreeze" && /from 10 PM \(refreeze\)$/.test(x.text)));
+  const ev = B.changes(B.SAMPLE, base, run("x", (t) => (t >= mst(25, "10:00") && t < mst(25, "11:00") ? { gustMph: 28, precipIn: 0.02, ptype: "snow" } : {})), { limits: lim }).items.find((i) => i.id === "ev-race").zones[0].list;
+  A.deepEqual(ev.map((x) => x.text), ["Gusts to 28 mph (was 10)", "New: precipitation for 1 h"]); });
+test("what changed: missing hours are 'not compared', never better; an improvement needs the same hours", () => {
+  const short = run("HRRR 12Z", same); short.area.bands.forEach((b) => { b.hours = b.hours.filter((h) => h.t < mst(25, "03:00")); });
+  const c = B.changes(B.SAMPLE, base, short, { limits: lim }), lo = c.items.find((i) => i.id === "sm-lower");
+  A.equal(lo.zones[0].list[0].key, "notcompared"); A.match(lo.zones[0].list[0].text, /^Not compared: 1 of 10 h missing from HRRR 12Z$/); A.equal(lo.changed, false); A.equal(lo.unknown, true);
+  const better = B.changes(B.SAMPLE, run("a", (t) => (t >= mst(24, "20:00") && t < mst(24, "22:00") ? { wbF: 30 } : {})), run("b", same), { limits: lim }).items.find((i) => i.id === "sm-upper").zones[0].list;
+  A.equal(better[0].key, "gained"); A.equal(better[0].trend, "better");
+  const words = JSON.stringify(c); A.ok(!/\b(turn on|turn off|start the|stop the|assign|must|should|safe|unsafe|open the|close the|cleared)\b/i.test(words)); });
 
 console.log(`ok - ${n} shift board checks`);

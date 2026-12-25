@@ -259,3 +259,5 @@
 }
 .rm-mapcard #rmMap { position: relative; }
 .rm-mapnote { position: absolute; left: 8px; top: 8px; margin: 0; padding: 2px 8px; border-radius: 6px; font-size: 12px; background: rgba(10, 13, 18, 0.75); color: #cfd6de; pointer-events: none; z-index: 2; }
+.mt-changes li[data-trend="better"] { color: var(--muted, #9aa4b2); }
+.mt-changes li[data-trend="none"] { font-style: italic; }

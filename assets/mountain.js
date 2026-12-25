@@ -13,7 +13,9 @@
   const H = M.H, OPS_KEY = "mountain_ops_v1", OBS_KEY = "mountain_obs_v1", BOARD_KEY = "shift_board_v1";
   /* real archived runs from ws2's data layer (assets/mountain-ops-data.js; served copies in assets/mountain-data), then the
      synthetic samples; the default is the archived storm */
-  const ARCHIVED = { "storm-2026-12-03": { title: "Archived storm, Dec 2–3" }, "quiet-2026-12-24": { title: "Archived quiet, Dec 24" } };
+  /* earlier: an archived earlier run of the same night, for the shift board's "What changed?" (set once its file is served) */
+  const EARLIER = null; /* "quiet-2026-12-24-06z" once ws2's earlier-run fixture is served */
+  const ARCHIVED = { "storm-2026-12-03": { title: "Archived storm, Dec 2–3" }, "quiet-2026-12-24": { title: "Archived quiet, Dec 24", earlier: q.get("earlier") === "off" ? null : EARLIER } };
   const known = (id) => !!(ARCHIVED[id] || K.CASES[id]);
   const caseId = known(q.get("case")) ? q.get("case") : "storm-2026-12-03", archived = !!ARCHIVED[caseId], unknownCase = !!q.get("case") && !known(q.get("case"));
   /* ws2's adapter output is already the band shape, with hour-starting hours; it marks HRRR ASNOW as model-native
@@ -21,6 +23,8 @@
   function fromOpsData(v) {
     return v;
   }
+  let earlier = null; /* { label, area } once loaded; "failed" when it couldn't be */
+  const runLabel = (v) => (v && Number.isFinite(v.issued) ? `HRRR ${String(new Date(v.issued).getUTCHours()).padStart(2, "0")}Z run` : "earlier run");
   async function loadArchived(id) {
     /* served copies of ws2's fixtures (tests/fixtures/mountain is not served by Pages); a unit test keeps them byte-identical */
     const r = await fetch(`assets/mountain-data/${id}.json`); if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -168,6 +172,13 @@
     if (caseId !== P.caseId) { el.innerHTML = `<h2 class="sm-h">Shift board</h2><p class="sm-note" data-board-elsewhere>The sample shift board is set on the archived quiet night. <a href="?mode=operations&case=${P.caseId}">Open it</a></p>`; return; }
     const SM = window.SnowmakingCore, entries = load(BOARD_KEY, {}) || {};
     const b = SB.board(P, data.area, entries, { limits: { ...(SM ? SM.DEMO_PROFILE : {}), ...ops }, wbF: SM && SM.wetBulbF });
+    /* "What changed?": the same plan against the earlier run, in the app only (no notifications) */
+    const ch = earlier && earlier !== "failed" && SB.changes ? SB.changes(P, earlier, { label: runLabel(data), area: data.area }, { limits: { ...(SM ? SM.DEMO_PROFILE : {}), ...ops }, wbF: SM && SM.wetBulbF, tz: tz() }) : null;
+    const chOf = (id) => (ch ? ch.items.find((x) => x.id === id) : null);
+    const chLine = (it) => { const c = chOf(it.id); if (!c || (!c.changed && !c.unknown)) return "";
+      return `<ul class="mt-checks mt-changes" data-changes="${c.changed ? "changed" : "unknown"}">${c.zones.flatMap((z) => z.list.map((x) => `<li data-ch="${x.key}" data-trend="${x.trend}">${z.name ? `${esc(z.name)}: ` : ""}${esc(x.text)}</li>`)).join("")}</ul>`; };
+    const chHead = ch ? `<p class="mt-line" data-changed="${ch.changed}">What changed since the ${esc(ch.before)}: ${ch.changed ? `<span class="mt-inc">${ch.changed} item${ch.changed === 1 ? "" : "s"}</span>` : "nothing on this plan"} <span class="sm-sub">compared with the ${esc(ch.after)}, over each item's own hours</span></p>`
+      : earlier === "failed" ? `<p class="sm-note" data-changed="failed">What changed: the earlier run couldn't be loaded, so nothing is compared.</p>` : "";
     const span = (it) => (it.kind === "event" ? `Clear by ${esc(dt(it.clearBy))} · race ${esc(tm(it.start))} – ${esc(tm(it.stop))}` : `${esc(dt(it.start))} – ${esc(dt(it.stop))}`);
     const act = (it) => (it.actualStart != null && it.actualStop != null ? `${esc(dt(it.actualStart))} – ${esc(dt(it.actualStop))}` : it.actualStart != null ? `started ${esc(dt(it.actualStart))}` : it.actualStop != null ? `stopped ${esc(dt(it.actualStop))}` : "not recorded");
     const evLink = (() => { const E = window.SnowmakingEvents, BS = window.BetaStory; if (!E || !BS || !window.OpsCore || !window.EventPlanner) return "";
@@ -176,6 +187,7 @@
     const local = (t) => (t == null ? "" : (() => { const p = M.localParts(t, tz()); const z = (n) => String(n).padStart(2, "0"); return `${p.y}-${z(p.m)}-${z(p.d)}T${z(p.h)}:${z(p.mi)}`; })());
     el.innerHTML = `<h2 class="sm-h">Shift board <span class="sm-sub">snowmaking, grooming and the race</span></h2>
       <p class="sm-note" data-board-label>${esc(b.label)}. Statuses and actual times are entered by people and saved on this device only.</p>
+      ${chHead}
       ${b.flagged ? `<p class="mt-line" data-board-flagged="${b.flagged}"><span class="mt-inc">${b.flagged} handoff${b.flagged === 1 ? "" : "s"} to check</span></p>` : ""}
       <ol class="mt-boardlist">${b.items.map((it, i) => `<li class="mt-card" data-item="${it.id}" data-status="${it.status}"${it.flags.length ? " data-flag" : ""}>
         <p class="mt-brow"><span class="sm-sub">${i + 1} · ${esc(SB.KINDS[it.kind])}</span> <b>${esc(it.zoneName)}</b> <span class="mt-status" data-st="${it.status}">${esc(SB.STATUSES[it.status])}</span></p>
@@ -183,6 +195,7 @@
         <p class="sm-note" data-actual>Actual: ${act(it)}${it.reason ? ` · ${esc(it.reason)}` : ""}</p>
         ${it.flags.length ? `<ul class="mt-checks">${it.flags.map((f) => `<li data-bflag="${f.key}">${esc(f.text)}${f.at && f.key === "settle" ? ` (ready ${esc(tm(f.at))})` : ""}</li>`).join("")}</ul>` : ""}
         <p class="sm-note" data-notes>Forecast: ${esc(it.notes.map((n) => n.text).join("; ") || "—")}</p>
+        ${chLine(it)}
         <details class="sm-crew"><summary>Update</summary><div class="sm-zrow">
           <label>Status<select data-b="status">${Object.entries(SB.STATUSES).map(([k, v]) => `<option value="${k}"${k === it.status ? " selected" : ""}>${esc(v)}</option>`).join("")}</select></label>
           <label>Reason<input type="text" maxlength="120" data-b="reason" value="${esc(it.reason)}"></label>
@@ -278,6 +291,7 @@
       /* the area name may already say it has no resort affiliation: then drop the page's generic note so it reads once */
       const note = document.querySelector(".sm-site .sm-sub"); if (note) note.hidden = /affiliat/i.test(data.area.name); render(); };
     if (!archived) { data = K.load(caseId); go(); return; }
+    if (ARCHIVED[caseId].earlier) loadArchived(ARCHIVED[caseId].earlier).then((v) => { earlier = { label: runLabel(v), area: v.area }; if (data) renderBoard(); }, () => { earlier = "failed"; if (data) renderBoard(); });
     loadArchived(caseId).then((v) => { data = v; go(); }).catch((e) => {
       $("smSource").textContent = `The archived case couldn't be loaded (${e.message}). Showing the storm sample instead.`;
       data = K.load("storm"); const keep = $("smSource").textContent; go(); $("smSource").textContent = keep + " · Times in Mountain Time"; });
