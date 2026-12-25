@@ -26,10 +26,11 @@ Map with its own link parameters, at a public demo point. Nothing is special-cas
 The check's fixed replay (below) has one stop for each decision. The page shows the facts; the crew makes the call.
 
 1. **Snow day**: Friday leads with the Winter Weather Advisory, then "Snow likely" with about 4 in in More.
-2. **Refreeze night**: Sunday says "Rain likely" and Monday "Feels like 15°F". Rain followed by a hard cold day is when
-   wet surfaces can refreeze; the page doesn't predict ice on the ground.
+2. **Refreeze night**: Sunday says "Rain likely" and Monday "Feels like 15°F". Treat it as **a crew check after rain**:
+   feels-like temperature can't tell you pavement temperature or whether ice has formed, and the page doesn't predict ice
+   on the ground.
 3. **Rain gap**: Tuesday reads "No alerts or outlook risks shown at this venue" between Sunday's and Wednesday's rain:
-   a window to plan around. Rain under a 40% chance isn't shown, so check the hourly forecast before committing a crew.
+   a window to plan around. Rain under a 40% chance isn't shown, so check the hourly forecast before scheduling a crew.
 4. **Source outage**: with the NWS grid, alerts and WPC winter outlook down, every day says "Not confirmed" and names
    them. No all-clear.
 

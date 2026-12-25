@@ -43,7 +43,10 @@ function grid() {
     ...[0, 24, 48, 120].map((h) => ({ validTime: at(h) + "/PT24H", value: 80 })), { validTime: at(72) + "/PT48H", value: 5 }].sort((x, y) => t0(x) - t0(y));
   /* after Sunday's rain, Monday turns cold: feels like 15°F (-9.4 °C) through the day; Tuesday back near 30°F */
   j.properties.apparentTemperature.values = [...j.properties.apparentTemperature.values.filter((v) => t0(v) >= FRI0 + 144 * H || t0(v) + 6 * H <= FRI0 + 72 * H + 1),
-    { validTime: at(72) + "/PT24H", value: -9.4 }, { validTime: at(96) + "/PT24H", value: -1.1 }].sort((x, y) => t0(x) - t0(y));
+    { validTime: at(72) + "/PT24H", value: -9.4 }, { validTime: at(96) + "/PT24H", value: -1.1 }, { validTime: at(120) + "/PT24H", value: 2.2 }].sort((x, y) => t0(x) - t0(y));
+  /* air temperature to match: Monday about 21°F (feels like 15°F in the wind), Tuesday about 32°F, Wednesday about 38°F */
+  j.properties.temperature.values = [...j.properties.temperature.values.filter((v) => t0(v) >= FRI0 + 144 * H || t0(v) + 6 * H <= FRI0 + 72 * H + 1),
+    { validTime: at(72) + "/PT24H", value: -6.1 }, { validTime: at(96) + "/PT24H", value: 0 }, { validTime: at(120) + "/PT24H", value: 3.3 }].sort((x, y) => t0(x) - t0(y));
   j.properties.snowfallAmount = { uom: "wmoUnit:mm", values: [0, 6, 12, 18].map((h) => ({ validTime: at(h) + "/PT6H", value: 25.4 })) };
   j.properties.iceAccumulation = { uom: "wmoUnit:mm", values: [24, 30, 36, 42].map((h) => ({ validTime: at(h) + "/PT6H", value: 1.27 })) };
   return F.parseGrid(j, NOW, 168);
