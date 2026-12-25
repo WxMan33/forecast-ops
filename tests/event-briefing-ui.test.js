@@ -34,4 +34,10 @@ check("focusOf: hours outside every part of the schedule give the hours alone, n
   const it={windows:[{from:T-2*H,to:T,hours:[{ms:T-2*H},{ms:T-H}]}],phaseOnly:[]};
   const f=U.focusOf(it,phases);assert.equal(f.text,"");assert.equal(f.from,T-2*H);assert.equal(f.to,T);
   assert.equal(U.focusOf({windows:[{from:T+3*H,to:T+5*H,hours:[{ms:T+3*H},{ms:T+4*H}]}],phaseOnly:[]},phases).text,"During show")});
+check("SPC outlook day follows the 12Z days and the 06Z issuance, not the local date (ws3, heads-up#76)",()=>{const D=Date.parse;
+  assert.equal(U.spcDay(D("2026-12-27T16:00Z"),D("2026-12-25T14:00Z")),3); assert.equal(U.spcDay(D("2026-12-25T13:00Z"),D("2026-12-25T14:00Z")),1);
+  assert.equal(U.spcDay(D("2026-12-26T16:00Z"),D("2026-12-26T05:30Z")),2,"00:30 EST: an 11 AM show that day is still Day 2 until the 06Z issuance");
+  assert.equal(U.spcDay(D("2026-12-28T16:00Z"),D("2026-12-26T05:30Z")),null,"Day 4 is past the map's days");
+  assert.equal(U.spcDay(D("2026-12-26T17:00Z"),D("2026-12-26T06:30Z")),1,"11:30 PM MST: after the 06Z issuance, tomorrow 10 AM is Day 1");
+  assert.equal(U.spcDay(D("2026-12-25T11:00Z"),D("2026-12-25T14:00Z")),null,"before Day 1 began"); assert.equal(U.spcDay(NaN),null)});
 console.log(n+" presentation checks passed");

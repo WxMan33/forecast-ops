@@ -268,14 +268,12 @@
       chartAnchor = null; document.body.style.minHeight = ""; }
   }
   /* the venue on the other pages, from the charts: Model Blend at the venue, and the Threat Map's venue view on the SPC
-     outlook day for the day shown when it is 1 to 3 days out (the map's own days); Back returns to this day's charts */
+     outlook day (12Z to 12Z) holding the start of the day shown, when that is Day 1 to 3; Back returns to this day's charts */
   function openLinks() {
     const host = $("chartsOpen"), loc = ev.loc, tz = ev.tz; if (!host || !loc || !fin(+loc.lat) || !fin(+loc.lon)) { if (host) host.hidden = true; return; }
     const q = { lat: (+loc.lat).toFixed(4), lon: (+loc.lon).toFixed(4), name: loc.name };
-    const ymd = (ms) => new Date(ms).toLocaleDateString("en-CA", { timeZone: tz || undefined });
-    const main = C.event.windows(ev).find((w) => w.key === "event") || C.event.windows(ev)[0];
-    const date = ev.day ? ev.day.date : main ? ymd(main.startMs) : null, ahead = date ? Math.round((Date.parse(date) - Date.parse(ymd(Date.now()))) / 864e5) : null;
-    const tq = new URLSearchParams({ ...q, ...(tz ? { tz } : {}), ...(ahead >= 0 && ahead <= 2 ? { view: `day${ahead + 1}` } : {}) });
+    const main = C.event.windows(ev).find((w) => w.key === "event") || C.event.windows(ev)[0], spc = main ? BUI.spcDay(main.startMs) : null;
+    const tq = new URLSearchParams({ ...q, ...(tz ? { tz } : {}), ...(spc ? { view: `day${spc}` } : {}) });
     host.innerHTML = `<span class="bx-note">Open this venue in</span><a class="bx-btn" data-open="blend" href="blend.html?${esc(new URLSearchParams(q).toString())}">Model Blend</a><a class="bx-btn" data-open="threats" href="threats.html?${esc(tq.toString())}">Threat Map</a>`;
     host.hidden = false;
     /* Back lands on these charts for the same day: the address already holds ?day=; add #charts before leaving */

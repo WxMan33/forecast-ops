@@ -544,7 +544,13 @@
     host.dataset.fit = result.join(' '); host.dataset.fitPx = `${heights.join(' ')} of ${Math.round(PAGE_PX)}`; // the measured page heights, for checks
     return result;
   }
-  const api={rounds,roundsText,anchored,date,dateSpan,hourWindow,windowText,headline,coverage,eventFeeds,sourceHtml,rainAmount,nwsPrint,focusOf,clockSpan,phaseWords,planLines,phaseCellText,attention,attentionText,attentionHtml,attentionList,watchLines,pageHours,printMarkup,fitPrint};
+  /* SPC convective outlook day (1-3) whose 12Z-12Z period holds ms, or null. Day 1 starts at 12Z of the UTC date six
+     hours before now: the 06Z issuance starts the new Day 1 (the Threat Map's ?view=day1..day3). */
+  function spcDay(ms, now=Date.now()){
+    if(!Number.isFinite(ms)) return null; const d=new Date(now-6*36e5), day1=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate(),12);
+    const n=Math.floor((ms-day1)/864e5)+1; return n>=1&&n<=3?n:null;
+  }
+  const api={spcDay,rounds,roundsText,anchored,date,dateSpan,hourWindow,windowText,headline,coverage,eventFeeds,sourceHtml,rainAmount,nwsPrint,focusOf,clockSpan,phaseWords,planLines,phaseCellText,attention,attentionText,attentionHtml,attentionList,watchLines,pageHours,printMarkup,fitPrint};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   root.EventBriefingUI=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
