@@ -270,6 +270,9 @@
       }
       return data;
     },
+    /* A source's own hourly values for display and availability: for a source counted once, its values as delivered
+       (sameAs.raw), so charts draw its line and "does it reach these hours" stays true. Never use this for blending. */
+    ownSeries(md, v) { return md && md.sameAs && md.sameAs.raw && md.sameAs.raw[v] ? md.sameAs.raw[v] : md && md.h ? md.h[v] : undefined; },
     /* Add ensemble systems and NWS to deterministic data as blend sources, on the same UTC axis. Duplicate sources are
        counted once (countOnce) unless opts.countOnce === false (the verification scorer, whose frozen recipes predate it). */
     addSources(data, ens, nwsAxis, opts = {}) {

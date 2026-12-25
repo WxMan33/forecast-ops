@@ -611,7 +611,7 @@
       ds.push({ label: "spread", data: B.max, borderWidth: 0, pointRadius: 0, fill: "-1", backgroundColor: O.css("--band"), spanGaps: true, hideTip: true, order: 5 });
     }
     if (showLines() || ms.length === 1) ms.forEach((m) => {
-      const raw = sl(data.models[m.id].h[t.v]);
+      const raw = sl(C.blend.ownSeries(data.models[m.id], t.v)); /* a source counted once still draws its own line */
       ds.push(O.modelLine(m.kind === "ens" ? `${m.name} (member mean)` : m.name, t.accum ? C.stats.cumulativeStrict(raw) : raw, colorOf(m)));
     });
     if (ms.length > 1 || t.accum) ds.push({ label: preset === "nbm" ? "NBM" : "BLEND", data: t.accum ? C.stats.cumulativeStrict(B.mean) : B.mean, borderColor: fg, borderWidth: 3.25, pointRadius: 0, tension: 0.25, spanGaps: true, order: 1 });
