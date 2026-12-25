@@ -77,6 +77,15 @@ ok("DASHBOARD overnight (local midnight to 12Z): Day 1 started yesterday but is 
   assert.strictEqual(r.headline.text, "No significant threats in the next 7 days");
 });
 
+ok("DASHBOARD: a failed source that covers the whole week (NWS grid and alerts, WPC winter, SPC fire, river gauges) leaves every day 'not confirmed', so no later day reads as an all-clear (contractor demo check, heads-up#76)", () => {
+  const i = base(); Object.assign(i.states, { grid: "failed", alerts: "failed", wssi: "failed", fire: "failed", gauges: "failed" }); i.grid = null;
+  const r = O.build(i), want = ["SPC fire weather outlooks not confirmed", "WPC winter outlook not confirmed", "NWS forecast for the venue not confirmed", "NOAA river gauges not confirmed", "NWS alerts for the venue not confirmed"];
+  assert.strictEqual(r.days.length, 7);
+  r.days.forEach((d, k) => assert.deepStrictEqual(d.unknown, want, "day " + k));
+  assert.strictEqual(r.headline.text, "Outlook not fully confirmed"); // not "no significant threat": the main sources never answered
+  const ok1 = base(); assert.ok(O.build(ok1).days.every((d) => !d.unknown.length), "with every source answering, nothing is marked");
+});
+
 ok("DASHBOARD: NWS alerts at the venue are listed and placed on every local day they cover; the NWS grid adds gusts and rain chance by day", () => {
   const i = base(); i.alerts = [{ event: "Wind Advisory", onset: "2026-11-24T15:00:00Z", ends: "2026-11-25T23:00:00Z", senderName: "NWS Wilmington OH" }, { event: "Special Weather Statement", onset: "2026-11-23T20:00:00Z", ends: "2026-11-23T23:00:00Z" }];
   const r = O.build(i);
