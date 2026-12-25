@@ -63,6 +63,14 @@ test("blend path: split case — each model has 8 h, the blend shows a 14 h run 
   A.deepEqual(Object.values(cw.per).map((w) => `${w.name} ${local(w.start)}-${local(w.end)} ${w.hours}`), ["HRRR Thu 7 PM-Fri 3 AM 8", "GFS Thu 7 PM-Fri 3 AM 8", "ECMWF IFS Fri 1 AM-Fri 9 AM 8"]);
   A.equal(cw.agree, false); A.ok(cw.hidden); A.equal(cw.startH, 6); A.equal(cw.endH, 6); A.deepEqual(cw.spread.hours, { min: 8, max: 8 }); });
 test("blend path: sustained case — models agree within 1 h", () => { const cw = C.compareWindows(C.fromBlend(K.blendInput("sustained")), P, { now: K.NOW }); A.ok(cw.agree); A.ok(!cw.hidden); A.equal(cw.blend.hours, 13); });
+test("blend path: a counted-once source keeps its own run, marked same as HRRR (heads-up#76 8070348525)", () => {
+  const inp = K.blendInput("sustained"), ids = Object.keys(inp.hours[0].sources), dup = ids.find((id) => id !== "hrrr" && /gfs/.test(id)) || ids[1], of = ids.find((id) => id !== dup);
+  inp.hours.slice(0, 6).forEach((h) => { if (h.sources[dup]) Object.assign(h.sources[dup], { countedOnce: true, sameAs: of }); });
+  const fb = C.fromBlend(inp), cw = C.compareWindows(fb, P, { now: K.NOW });
+  A.ok(fb.sources[dup].hours[0].countedOnce && fb.sources[dup].hours[0].sameAs === of, "the marker reaches the per-source hours");
+  A.ok(!fb.sources[dup].hours[0].borrowed.includes("countedOnce"));
+  A.equal(cw.per[dup].sameAs, of); A.ok(!cw.per[dup].missing, "not missing"); A.equal(cw.per[of].sameAs, null);
+  A.deepEqual({ ...cw, per: undefined }, { ...C.compareWindows(C.fromBlend(K.blendInput("sustained")), P, { now: K.NOW }), per: undefined }, "windows and agreement unchanged by the marker"); });
 test("blend path: 0 qualifying hours is not missing data", () => {
   const fb = C.fromBlend(K.blendInput("humid")); fb.sources.none = { name: "Empty", hours: [] };
   const cw = C.compareWindows(fb, P, { now: K.NOW }); A.equal(cw.per.gfs.found, false); A.ok(!cw.per.gfs.missing); A.ok(cw.per.none.missing); A.equal(cw.none, 3); A.equal(cw.missing, 1); });

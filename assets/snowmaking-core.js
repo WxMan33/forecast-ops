@@ -336,6 +336,7 @@
     hours.forEach((h) => Object.entries(h.sources || {}).forEach(([id, v]) => { if (!names[id]) { ids.push(id); names[id] = (v && v.name) || id; } }));
     const pickH = (t, v, fb) => { const o = { t }; HOUR_KEYS.forEach((k) => { o[k] = v && v[k] != null ? v[k] : null; }); o.borrowed = [];
       if (fb) ["windMph", "gustMph", "precipIn", "rainIn", "showersIn", "snowIn", "code"].forEach((k) => { if (o[k] == null && fb[k] != null) { o[k] = fb[k]; o.borrowed.push(k); } });
+      if (v && v.countedOnce) { o.countedOnce = true; o.sameAs = v.sameAs || null; } /* repeats another source exactly here: weight 0 in the blend (heads-up#76 8070348525) */
       return o; };
     const blend = hours.map((h) => pickH(h.t, h.blend, null));
     const sources = Object.fromEntries(ids.map((id) => [id, { name: names[id], hours: hours.filter((h) => h.sources && h.sources[id]).map((h) => pickH(h.t, h.sources[id], h.blend)) }]));
@@ -346,7 +347,8 @@
   function compareWindows(fb, profile, { now, horizonH = 72 } = {}) {
     const one = (hours) => { if (!hours.length) return { missing: true }; const cl = classify(hours, profile), w = nextWindow(cl, profile, { now, horizonH });
       return w.found ? { found: true, start: w.start, end: w.end, hours: w.hours, limitedBy: w.limitedBy } : { found: false, limitedBy: w.limitedBy, longest: w.longest ? w.longest.hours : 0 }; };
-    const blend = one(fb.blend), per = Object.fromEntries(Object.entries(fb.sources).map(([id, s]) => [id, { name: s.name, ...one(s.hours) }]));
+    const sameAsOf = (hours) => { const h = hours.find((x) => x.countedOnce); return h ? h.sameAs || true : null; };
+    const blend = one(fb.blend), per = Object.fromEntries(Object.entries(fb.sources).map(([id, s]) => [id, { name: s.name, ...one(s.hours), sameAs: sameAsOf(s.hours) }]));
     const got = Object.values(per).filter((w) => w.found), span = (k) => (got.length ? { min: Math.min(...got.map((w) => w[k])), max: Math.max(...got.map((w) => w[k])) } : null);
     const spread = got.length >= 2 ? { start: span("start"), end: span("end"), hours: span("hours"), n: got.length } : null;
     const startH = spread ? (spread.start.max - spread.start.min) / H : 0, endH = spread ? (spread.end.max - spread.end.min) / H : 0;

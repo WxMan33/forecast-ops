@@ -88,7 +88,8 @@
     else if (cw.limited && Object.values(cw.per).some((w) => !w.missing)) line = `Limited guidance: only ${Object.values(cw.per).filter((w) => !w.missing).map((w) => w.name).join(", ")} has data`;
     else if (Object.values(cw.per).every((w) => !w.found)) line = cw.missing === names.length ? "No model data" : "No model shows a qualifying run";
     else line = `Only ${Object.values(cw.per).filter((w) => w.found).map((w) => w.name).join(", ")} shows a run`;
-    const row = (label, w) => `<tr><th scope="row">${esc(label)}</th><td>${w.missing ? "No data" : w.found ? `${esc(dayTxt(w.start))} ${esc(span(w.start, w.end))}` : "No run"}</td>
+    const srcName = (id) => (cw.per[id] && cw.per[id].name) || (id === "gfs_hrrr" ? "HRRR" : id);
+    const row = (label, w) => `<tr><th scope="row">${esc(label)}${w.sameAs ? `<div class="sm-note" data-counted-once>same as ${esc(srcName(w.sameAs))} for its first hours · counted once</div>` : ""}</th><td>${w.missing ? "No data" : w.found ? `${esc(dayTxt(w.start))} ${esc(span(w.start, w.end))}` : "No run"}</td>
       <td>${w.missing ? "–" : w.found ? w.hours + " h" : `0 h${w.longest ? ` (longest ${w.longest} h)` : ""}`}</td></tr>`;
     el.innerHTML = `<p class="sm-mline${cw.agree ? "" : " sm-mdiff"}" data-models="${cw.agree ? "agree" : cw.spread ? "differ" : "other"}">${esc(line)}</p>
       ${cw.hidden ? `<p class="sm-mwarn" data-hidden>The blended run is longer than any single model's. Treat its edges with care.</p>` : ""}
