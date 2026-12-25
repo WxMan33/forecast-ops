@@ -1,0 +1,33 @@
+name: Severe NadoCast fresh-comparison feasibility (research, read-only)
+# tools/severe/nadocast_feasibility.py: list recent NadoCast 12Z daily wind products, fetch the benchmark file once per date
+# for its SHA-256 and Last-Modified, decode-check it, and count dates meeting the 18Z issue-date cutoff. No capture
+# into the daily archive, no scoring, no outcomes; 2025 never requested; nothing live touched.
+on:
+  push:
+    branches: [claude/severe-phase2-training]
+    paths: ['research/severe/nadocast/fresh/request.json']
+permissions:
+  contents: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -r tools/severe/requirements.txt scikit-learn==1.9.1 shapely==2.2.0
+      - name: Feasibility check
+        run: |
+          f=research/severe/nadocast/fresh/request.json
+          PYTHONPATH=tools/severe python3 tools/severe/nadocast_feasibility.py --start "$(jq -r .start $f)" --end "$(jq -r .end $f)" --output research/severe/nadocast/fresh
+      - name: Commit
+        if: always()
+        run: |
+          echo "run_id: $GITHUB_RUN_ID" > research/severe/nadocast/fresh/run.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add research/severe/nadocast/fresh
+          git commit -m "NadoCast fresh-comparison feasibility (run $GITHUB_RUN_ID)" || exit 0
+          for i in 1 2 3 4; do git pull --rebase -q origin "$GITHUB_REF_NAME" && git push -q origin HEAD:"$GITHUB_REF_NAME" && exit 0; sleep $((i*15)); done
+          exit 1

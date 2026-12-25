@@ -1,0 +1,543 @@
+[
+ {
+  "issue_date": "2026-11-24",
+  "status": "on_time",
+  "generated_at": "2026-11-25T03:17:19.333268+00:00",
+  "lagged_candidates": "not_in_record",
+  "lagged_detail": null
+ },
+ {
+  "issue_date": "2026-11-25",
+  "status": "on_time",
+  "generated_at": "2026-11-25T15:19:04.215647+00:00",
+  "lagged_candidates": "not_in_record",
+  "lagged_detail": null
+ },
+ {
+  "issue_date": "2026-11-26",
+  "status": "on_time",
+  "generated_at": "2026-11-26T15:18:59.934121+00:00",
+  "lagged_candidates": "ok",
+  "lagged_detail": {
+   "runs": {
+    "12z": {
+     "latest_listed": "2026-11-26T13:57:48.000Z",
+     "listed_before_cutoff": true
+    },
+    "06z": {
+     "latest_listed": "2026-11-26T07:47:41.000Z",
+     "listed_before_cutoff": true
+    }
+   }
+  }
+ },
+ {
+  "issue_date": "2026-11-27",
+  "status": "on_time",
+  "generated_at": "2026-11-27T15:20:02.625899+00:00",
+  "lagged_candidates": "ok",
+  "lagged_detail": {
+   "runs": {
+    "12z": {
+     "latest_listed": "2026-11-27T13:52:51.000Z",
+     "listed_before_cutoff": true
+    },
+    "06z": {
+     "latest_listed": "2026-11-27T07:50:27.000Z",
+     "listed_before_cutoff": true
+    }
+   }
+  }
+ },
+ {
+  "issue_date": "2026-11-28",
+  "status": "on_time",
+  "generated_at": "2026-11-28T15:17:51.008089+00:00",
+  "lagged_candidates": "ok",
+  "lagged_detail": {
+   "runs": {
+    "12z": {
+     "latest_listed": "2026-11-28T13:46:26.000Z",
+     "listed_before_cutoff": true
+    },
+    "06z": {
+     "latest_listed": "2026-11-28T07:46:17.000Z",
+     "listed_before_cutoff": true
+    }
+   }
+  }
+ },
+ {
+  "issue_date": "2026-11-29",
+  "status": "on_time",
+  "generated_at": "2026-11-29T15:16:19.509299+00:00",
+  "lagged_candidates": "ok",
+  "lagged_detail": {
+   "runs": {
+    "12z": {
+     "latest_listed": "2026-11-29T13:47:03.000Z",
+     "listed_before_cutoff": true
+    },
+    "06z": {
+     "latest_listed": "2026-11-29T07:46:02.000Z",
+     "listed_before_cutoff": true
+    }
+   }
+  }
+ },
+ {
+  "issue_date": "2026-11-30",
+  "status": "on_time",
+  "generated_at": "2026-11-30T15:21:19.758906+00:00",
+  "lagged_candidates": "ok",
+  "lagged_detail": {
+   "runs": {
+    "12z": {
+     "latest_listed": "2026-11-30T13:47:28.000Z",
+     "listed_before_cutoff": true
+    },
+    "06z": {
+     "latest_listed": "2026-11-30T07:46:06.000Z",
+     "listed_before_cutoff": true
+    }
+   }
+  }
+ },
+ {
+  "issue_date": "2026-12-01",
+  "status": "missed",
+  "generated_at": null
+ },
+ {
+  "issue_date": "2026-12-02",
+  "status": "on_time",
+  "generated_at": "2026-12-02T15:22:48.485238+00:00",
+  "lagged_candidates": "ok",
+  "lagged_detail": {
+   "runs": {
+    "12z": {
+     "latest_listed": "2026-12-02T13:47:25.000Z",
+     "listed_before_cutoff": true
+    },
+    "06z": {
+     "latest_listed": "2026-12-02T07:46:44.000Z",
+     "listed_before_cutoff": true
+    }
+   }
+  }
+ },
+ {
+  "issue_date": "2026-12-03",
+  "status": "on_time",
+  "generated_at": "2026-12-03T15:25:07.680964+00:00",
+  "lagged_candidates": "ok",
+  "lagged_detail": {
+   "runs": {
+    "12z": {
+     "latest_listed": "2026-12-03T13:45:01.000Z",
+     "listed_before_cutoff": true
+    },
+    "06z": {
+     "latest_listed": "2026-12-03T07:47:50.000Z",
+     "listed_before_cutoff": true
+    }
+   }
+  }
+ },
+ {
+  "issue_date": "2026-12-04",
+  "status": "on_time",
+  "generated_at": "2026-12-04T15:19:10.881774+00:00",
+  "lagged_candidates": "ok",
+  "lagged_detail": {
+   "runs": {
+    "12z": {
+     "latest_listed": "2026-12-04T13:46:18.000Z",
+     "listed_before_cutoff": true
+    },
+    "06z": {
+     "latest_listed": "2026-12-04T07:56:33.000Z",
+     "listed_before_cutoff": true
+    }
+   }
+  }
+ },
+ {
+  "issue_date": "2026-12-05",
+  "status": "on_time",
+  "generated_at": "2026-12-05T15:17:14.068428+00:00",
+  "lagged_candidates": "ok",
+  "lagged_detail": {
+   "runs": {
+    "12z": {
+     "latest_listed": "2026-12-05T13:45:59.000Z",
+     "listed_before_cutoff": true
+    },
+    "06z": {
+     "latest_listed": "2026-12-05T07:52:58.000Z",
+     "listed_before_cutoff": true
+    }
+   }
+  }
+ },
+ {
+  "issue_date": "2026-12-06",
+  "status": "on_time",
+  "generated_at": "2026-12-06T15:16:41.006207+00:00",
+  "lagged_candidates": "ok",
+  "lagged_detail": {
+   "runs": {
+    "12z": {
+     "latest_listed": "2026-12-06T13:46:58.000Z",
+     "listed_before_cutoff": true
+    },
+    "06z": {
+     "latest_listed": "2026-12-06T07:49:14.000Z",
+     "listed_before_cutoff": true
+    }
+   }
+  }
+ },
+ {
+  "issue_date": "2026-12-07",
+  "status": "on_time",
+  "generated_at": "2026-12-07T15:19:50.566618+00:00",
+  "lagged_candidates": "ok",
+  "lagged_detail": {
+   "runs": {
+    "12z": {
+     "latest_listed": "2026-12-07T13:50:43.000Z",
+     "listed_before_cutoff": true
+    },
+    "06z": {
+     "latest_listed": "2026-12-07T07:47:53.000Z",
+     "listed_before_cutoff": true
+    }
+   }
+  }
+ },
+ {
+  "issue_date": "2026-12-08",
+  "status": "on_time",
+  "generated_at": "2026-12-08T15:19:35.405455+00:00",
+  "lagged_candidates": "ok",
+  "lagged_detail": {
+   "runs": {
+    "12z": {
+     "latest_listed": "2026-12-08T13:46:29.000Z",
+     "listed_before_cutoff": true
+    },
+    "06z": {
+     "latest_listed": "2026-12-08T07:56:27.000Z",
+     "listed_before_cutoff": true
+    }
+   }
+  }
+ },
+ {
+  "issue_date": "2026-12-09",
+  "status": "on_time",
+  "generated_at": "2026-12-09T15:22:16.838837+00:00",
+  "lagged_candidates": "ok",
+  "lagged_detail": {
+   "runs": {
+    "12z": {
+     "latest_listed": "2026-12-09T13:45:23.000Z",
+     "listed_before_cutoff": true
+    },
+    "06z": {
+     "latest_listed": "2026-12-09T07:51:17.000Z",
+     "listed_before_cutoff": true
+    }
+   }
+  }
+ },
+ {
+  "issue_date": "2026-12-10",
+  "status": "on_time",
+  "generated_at": "2026-12-10T15:25:00.832404+00:00",
+  "lagged_candidates": "ok",
+  "lagged_detail": {
+   "runs": {
+    "12z": {
+     "latest_listed": "2026-12-10T13:45:33.000Z",
+     "listed_before_cutoff": true
+    },
+    "06z": {
+     "latest_listed": "2026-12-10T07:45:06.000Z",
+     "listed_before_cutoff": true
+    }
+   }
+  }
+ },
+ {
+  "issue_date": "2026-12-11",
+  "status": "on_time",
+  "generated_at": "2026-12-11T15:21:48.167026+00:00",
+  "lagged_candidates": "ok",
+  "lagged_detail": {
+   "runs": {
+    "12z": {
+     "latest_listed": "2026-12-11T13:44:30.000Z",
+     "listed_before_cutoff": true
+    },
+    "06z": {
+     "latest_listed": "2026-12-11T07:47:41.000Z",
+     "listed_before_cutoff": true
+    }
+   }
+  }
+ },
+ {
+  "issue_date": "2026-12-12",
+  "status": "on_time",
+  "generated_at": "2026-12-12T15:19:49.448461+00:00",
+  "lagged_candidates": "ok",
+  "lagged_detail": {
+   "runs": {
+    "12z": {
+     "latest_listed": "2026-12-12T13:46:33.000Z",
+     "listed_before_cutoff": true
+    },
+    "06z": {
+     "latest_listed": "2026-12-12T07:47:38.000Z",
+     "listed_before_cutoff": true
+    }
+   }
+  }
+ },
+ {
+  "issue_date": "2026-12-13",
+  "status": "on_time",
+  "generated_at": "2026-12-13T15:20:17.161373+00:00",
+  "lagged_candidates": "ok",
+  "lagged_detail": {
+   "runs": {
+    "12z": {
+     "latest_listed": "2026-12-13T13:51:11.000Z",
+     "listed_before_cutoff": true
+    },
+    "06z": {
+     "latest_listed": "2026-12-13T07:56:42.000Z",
+     "listed_before_cutoff": true
+    }
+   }
+  }
+ },
+ {
+  "issue_date": "2026-12-14",
+  "status": "on_time",
+  "generated_at": "2026-12-14T15:23:43.199441+00:00",
+  "lagged_candidates": "ok",
+  "lagged_detail": {
+   "runs": {
+    "12z": {
+     "latest_listed": "2026-12-14T13:46:22.000Z",
+     "listed_before_cutoff": true
+    },
+    "06z": {
+     "latest_listed": "2026-12-14T07:57:08.000Z",
+     "listed_before_cutoff": true
+    }
+   }
+  }
+ },
+ {
+  "issue_date": "2026-12-15",
+  "status": "on_time",
+  "generated_at": "2026-12-15T15:22:51.949442+00:00",
+  "lagged_candidates": "ok",
+  "lagged_detail": {
+   "runs": {
+    "12z": {
+     "latest_listed": "2026-12-15T13:54:00.000Z",
+     "listed_before_cutoff": true
+    },
+    "06z": {
+     "latest_listed": "2026-12-15T07:45:59.000Z",
+     "listed_before_cutoff": true
+    }
+   }
+  }
+ },
+ {
+  "issue_date": "2026-12-16",
+  "status": "on_time",
+  "generated_at": "2026-12-16T15:16:45.570626+00:00",
+  "lagged_candidates": "ok",
+  "lagged_detail": {
+   "runs": {
+    "12z": {
+     "latest_listed": "2026-12-16T13:47:09.000Z",
+     "listed_before_cutoff": true
+    },
+    "06z": {
+     "latest_listed": "2026-12-16T07:47:16.000Z",
+     "listed_before_cutoff": true
+    }
+   }
+  }
+ },
+ {
+  "issue_date": "2026-12-17",
+  "status": "on_time",
+  "generated_at": "2026-12-17T15:17:16.372086+00:00",
+  "lagged_candidates": "ok",
+  "lagged_detail": {
+   "runs": {
+    "12z": {
+     "latest_listed": "2026-12-17T13:51:43.000Z",
+     "listed_before_cutoff": true
+    },
+    "06z": {
+     "latest_listed": "2026-12-17T07:46:10.000Z",
+     "listed_before_cutoff": true
+    }
+   }
+  }
+ },
+ {
+  "issue_date": "2026-12-18",
+  "status": "on_time",
+  "generated_at": "2026-12-18T15:17:18.063364+00:00",
+  "lagged_candidates": "ok",
+  "lagged_detail": {
+   "runs": {
+    "12z": {
+     "latest_listed": "2026-12-18T13:45:05.000Z",
+     "listed_before_cutoff": true
+    },
+    "06z": {
+     "latest_listed": "2026-12-18T07:45:14.000Z",
+     "listed_before_cutoff": true
+    }
+   }
+  }
+ },
+ {
+  "issue_date": "2026-12-19",
+  "status": "on_time",
+  "generated_at": "2026-12-19T15:16:23.036721+00:00",
+  "lagged_candidates": "ok",
+  "lagged_detail": {
+   "runs": {
+    "12z": {
+     "latest_listed": "2026-12-19T13:50:30.000Z",
+     "listed_before_cutoff": true
+    },
+    "06z": {
+     "latest_listed": "2026-12-19T07:47:08.000Z",
+     "listed_before_cutoff": true
+    }
+   }
+  }
+ },
+ {
+  "issue_date": "2026-12-20",
+  "status": "on_time",
+  "generated_at": "2026-12-20T15:17:37.955536+00:00",
+  "lagged_candidates": "ok",
+  "lagged_detail": {
+   "runs": {
+    "12z": {
+     "latest_listed": "2026-12-20T13:47:33.000Z",
+     "listed_before_cutoff": true
+    },
+    "06z": {
+     "latest_listed": "2026-12-20T07:52:30.000Z",
+     "listed_before_cutoff": true
+    }
+   }
+  }
+ },
+ {
+  "issue_date": "2026-12-21",
+  "status": "on_time",
+  "generated_at": "2026-12-21T15:18:06.397310+00:00",
+  "lagged_candidates": "ok",
+  "lagged_detail": {
+   "runs": {
+    "12z": {
+     "latest_listed": "2026-12-21T13:50:30.000Z",
+     "listed_before_cutoff": true
+    },
+    "06z": {
+     "latest_listed": "2026-12-21T07:57:09.000Z",
+     "listed_before_cutoff": true
+    }
+   }
+  }
+ },
+ {
+  "issue_date": "2026-12-22",
+  "status": "on_time",
+  "generated_at": "2026-12-22T15:18:56.477129+00:00",
+  "lagged_candidates": "ok",
+  "lagged_detail": {
+   "runs": {
+    "12z": {
+     "latest_listed": "2026-12-22T13:57:01.000Z",
+     "listed_before_cutoff": true
+    },
+    "06z": {
+     "latest_listed": "2026-12-22T07:56:28.000Z",
+     "listed_before_cutoff": true
+    }
+   }
+  }
+ },
+ {
+  "issue_date": "2026-12-23",
+  "status": "on_time",
+  "generated_at": "2026-12-23T15:17:54.161920+00:00",
+  "lagged_candidates": "ok",
+  "lagged_detail": {
+   "runs": {
+    "12z": {
+     "latest_listed": "2026-12-23T13:48:02.000Z",
+     "listed_before_cutoff": true
+    },
+    "06z": {
+     "latest_listed": "2026-12-23T07:51:40.000Z",
+     "listed_before_cutoff": true
+    }
+   }
+  }
+ },
+ {
+  "issue_date": "2026-12-24",
+  "status": "on_time",
+  "generated_at": "2026-12-24T15:18:16.299878+00:00",
+  "lagged_candidates": "ok",
+  "lagged_detail": {
+   "runs": {
+    "12z": {
+     "latest_listed": "2026-12-24T13:47:39.000Z",
+     "listed_before_cutoff": true
+    },
+    "06z": {
+     "latest_listed": "2026-12-24T07:47:38.000Z",
+     "listed_before_cutoff": true
+    }
+   }
+  }
+ },
+ {
+  "issue_date": "2026-12-25",
+  "status": "on_time",
+  "generated_at": "2026-12-25T15:16:53.900675+00:00",
+  "lagged_candidates": "ok",
+  "lagged_detail": {
+   "runs": {
+    "12z": {
+     "latest_listed": "2026-12-25T13:47:13.000Z",
+     "listed_before_cutoff": true
+    },
+    "06z": {
+     "latest_listed": "2026-12-25T07:46:23.000Z",
+     "listed_before_cutoff": true
+    }
+   }
+  }
+ }
+]
