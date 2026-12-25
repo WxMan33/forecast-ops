@@ -249,6 +249,12 @@ function wetBulbF(tF, rh, p) { if (![tF, rh, p].every((x) => typeof x === 'numbe
     assert.ok([42, 43, 50].every((i) => w(i, 'gfs_seamless') > 0), 'count once: GFS keeps its weight where it differs and after HRRR ends');
     const T = (i) => (1.5 * hr.temperature_2m[i] + 1.25 * D2.models.ecmwf_ifs025.h.temperature_2m[i]) / 2.75;
     assert.ok(Math.abs(o2.blended.T[10] - T(10)) < 1e-9, 'count once: blended temperature renormalizes over HRRR and IFS at a duplicate hour');
-    assert.equal(o2.sources.gfs_seamless.Tw[10] == null, true, 'count once: GFS has no wet bulb of its own at a duplicate hour'); }
+    assert.equal(o2.sources.gfs_seamless.Tw[10] == null, true, 'count once: GFS adds no blended wet bulb at a duplicate hour');
+    const g = o2.sources.gfs_seamless;
+    assert.ok(g.countedOnce[10] && !g.countedOnce[42] && g.sameAs === 'gfs_hrrr', 'count once: duplicate hours marked, with the source it repeats');
+    assert.ok(Math.abs(g.own.Tw[10] - o2.sources.gfs_hrrr.Tw[10]) < 1e-9 && g.own.T[10] === hr.temperature_2m[10], 'count once: its own wet bulb is kept for the per-source rows (same as HRRR), not blank');
+    const h10 = o2.trace.hours[10];
+    assert.ok(h10.countedOnce.includes('gfs_seamless') && !h10.dropped.includes('gfs_seamless') && !h10.renormalized && !h10.heavyDrop, 'count once: not reported as dropped or renormalized');
+    assert.ok(o2.trace.hours[43].countedOnce.length === 0, 'count once: no marker where GFS differs'); }
   console.log(`ok - blend path: request parity (${before.length} requests; elevation only on non-RRFS), recipe parity for 5 presets, read-only, blended T/Td parity, weight changes, renormalization and coverage traced`);
 })().catch((e) => { console.error(e); process.exit(1); });
