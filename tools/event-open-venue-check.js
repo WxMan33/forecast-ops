@@ -34,7 +34,7 @@ async function open(browser, srv, query, device) {
 }
 const loaded = (p) => p.waitForFunction(() => document.body.dataset.loaded && (document.body.dataset.leadKind || document.body.dataset.readiness === 'pending'), null, { timeout: 25000 }).then(() => p.waitForTimeout(500));
 const row = (p) => p.evaluate(() => { const h = document.getElementById('chartsOpen'); if (!h || h.hidden) return null; const r = h.getBoundingClientRect();
-  return { links: [...h.querySelectorAll('a')].map((a) => ({ t: a.textContent.trim(), href: a.getAttribute('href'), h: Math.round(a.getBoundingClientRect().height) })), top: Math.round(r.top), vh: innerHeight, hscroll: document.documentElement.scrollWidth > innerWidth + 1 }; });
+  return { links: [...h.querySelectorAll('a')].map((a) => ({ t: a.textContent.trim(), href: a.getAttribute('href'), h: Math.round(a.getBoundingClientRect().height) })), top: Math.round(r.top), vh: innerHeight, hscroll: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1 }; });
 const where = (p) => p.evaluate(() => ({ day: document.body.dataset.day || '', url: location.search + location.hash, sel: (document.querySelector('#chartDaysEnd select') || {}).value || '',
   chip: (document.querySelector('#dayPick .ev-day.is-on') || { dataset: {} }).dataset.day || '', secTop: Math.round(document.getElementById('evChartsSec').getBoundingClientRect().top), charts: document.getElementById('evCharts').children.length, atEnd: Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight - 2, vh: innerHeight }));
 (async () => {

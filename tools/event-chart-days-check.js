@@ -37,7 +37,7 @@ const state = (p) => p.evaluate(() => { const ctl = (id) => { const h = document
   return { when: (document.getElementById('evWhen') || {}).textContent || '', satLabel: (document.querySelector('#dayPick [data-day="2026-11-28"]') || { getAttribute: () => '' }).getAttribute('aria-label'), day: document.body.dataset.day, chip: on ? on.dataset.day : null, top: ctl('chartDays'), end: ctl('chartDaysEnd'), search: location.search,
     focus: a ? `${(a.closest('[id]') || {}).id || ''}:${a.dataset.cd || a.tagName}` : '', secHidden: document.getElementById('evChartsSec').hidden,
     charts: document.getElementById('evCharts').children.length, none: document.getElementById('chartsNone').hidden ? '' : document.getElementById('chartsNone').textContent,
-    share: !document.querySelector('#evChartsSec .ev-shareto').hidden, atEnd: Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight - 2, hscroll: document.documentElement.scrollWidth > innerWidth + 1, vh: innerHeight }; });
+    share: !document.querySelector('#evChartsSec .ev-shareto').hidden, atEnd: Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight - 2, hscroll: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1, vh: innerHeight }; });
 const settle = (p, d) => p.waitForFunction((d) => document.body.dataset.day === d && document.body.dataset.loaded && document.body.dataset.leadKind && (document.querySelector('#chartDaysEnd select') || {}).value === d, d, { timeout: 25000 })
   .then(() => p.waitForTimeout(1700));
 (async () => {

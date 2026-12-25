@@ -1448,13 +1448,13 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 }
 /* the day control at the four charts (multi-day events): Previous day · the day (a menu) · Next day, at the heading and
    after the last chart; at least 44 px tall to tap, and the words drop to arrows on a narrow phone */
-.event-planner .ev-chartdays { flex: 1 1 320px; max-width: 460px; }
+.event-planner .ev-chartdays { flex: 1 1 320px; max-width: 460px; min-width: 0; } /* min-width 0: fits a 320 px phone (ws3) */
 .event-planner .ev-chartdays-end { margin: 12px 0 0; max-width: none; }
 .event-planner .ev-cd { display: flex; align-items: stretch; gap: 6px; }
 .event-planner .ev-cd-arrow { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; }
 .event-planner .ev-cd-arrow:disabled { opacity: .45; cursor: default; }
 .event-planner .ev-cd-pick { flex: 1 1 auto; min-width: 0; display: flex; }
-.event-planner .ev-cd-pick select { flex: 1 1 auto; min-width: 0; min-height: 44px; font: 600 16px var(--bx-font); padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+.event-planner .ev-cd-pick select { flex: 1 1 auto; min-width: 0; width: 0; min-height: 44px; font: 600 16px var(--bx-font); padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
 .event-planner .ev-cd :focus-visible { outline: 2px solid var(--accent, #2563eb); outline-offset: 2px; }
 .event-planner .ev-chartsnone { margin: 10px 0 0; }
 @media (max-width: 480px) { .event-planner .ev-cd-w { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
