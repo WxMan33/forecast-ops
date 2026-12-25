@@ -38,7 +38,7 @@ ok("DASHBOARD: a source that did not answer is 'not confirmed' on its day, never
   const r = O.build(i);
   assert.deepStrictEqual(r.days[0].unknown, ["SPC Day 1 outlook not confirmed", "WPC Day 1 rainfall outlook not confirmed"]);
   assert.deepStrictEqual(r.days[5].unknown, []); assert.deepStrictEqual(r.days[5].limits, ["SPC can't say yet for severe storms (Day 6: predictability too low)"]);
-  assert.ok(/sources that answered/.test(r.headline.text) || r.headline.level >= 1, r.headline.text);
+  assert.ok(r.headline.text === "Outlook not fully confirmed" || r.headline.level >= 1, r.headline.text);
 });
 
 ok("DASHBOARD: a failed source that covers the whole week (NWS grid and alerts, WPC winter, SPC fire, river gauges) leaves every day 'not confirmed', so no later day reads as an all-clear (contractor demo check, heads-up#76)", () => {
@@ -46,7 +46,7 @@ ok("DASHBOARD: a failed source that covers the whole week (NWS grid and alerts, 
   const r = O.build(i), want = ["SPC fire weather outlooks not confirmed", "WPC winter outlook not confirmed", "NWS forecast for the venue not confirmed", "NOAA river gauges not confirmed", "NWS alerts for the venue not confirmed"];
   assert.strictEqual(r.days.length, 7);
   r.days.forEach((d, k) => assert.deepStrictEqual(d.unknown, want, "day " + k));
-  assert.ok(/sources that answered/.test(r.headline.text), r.headline.text);
+  assert.strictEqual(r.headline.text, "Outlook not fully confirmed"); // not "no significant threat": the main sources never answered
   const ok1 = base(); assert.ok(O.build(ok1).days.every((d) => !d.unknown.length), "with every source answering, nothing is marked");
 });
 

@@ -212,7 +212,7 @@
     let best = null; days.forEach((d, i) => { const it = d.lead; if (it && (!best || order(it, best.it) < 0)) best = { it, d, i }; });
     const unknownAll = [...new Set(days.flatMap((d) => d.unknown))];
     const headline = best ? { level: Math.min(best.it.impact > 10 ? best.it.impact - 10 : best.it.impact, 4), text: best.it.leadText || best.it.text, when: best.d.label, source: best.it.source }
-      : { level: 0, text: unknownAll.length ? "No significant threat in the sources that answered" : "No significant threats in the next " + nDays + " days", when: null, source: null };
+      : { level: 0, text: unknownAll.length ? "Outlook not fully confirmed" /* never an all-clear while a source is unknown (heads-up#76) */ : "No significant threats in the next " + nDays + " days", when: null, source: null };
     return { headline, alerts, days, unknown: unknownAll };
   }
   return { build, alertLevel, localDate, precipType, precipLead };

@@ -93,7 +93,7 @@ const read = (p) => p.evaluate(() => {
   return { theme: document.documentElement.dataset.theme, fri: day("2026-12-04"), sat: day("2026-12-05"), sun: day("2026-12-06"), mon: day("2026-12-07"), tue: day("2026-12-08"), wed: day("2026-12-09"),
     all: [...document.querySelectorAll(".px-olday")].map((x) => x.textContent).join(" | "), head: ((document.querySelector(".px-olhead .px-big") || {}).textContent) || "",
     body: document.body.innerText,
-    layers: [...new Set(layers)].sort(), hscroll: document.documentElement.scrollWidth > window.innerWidth + 1, status: ((document.getElementById("txStatusSum") || {}).textContent || "").trim() };
+    layers: [...new Set(layers)].sort(), hscroll: document.documentElement.scrollWidth > window.innerWidth + 1, status: ((document.getElementById("txStatusSum") || {}).textContent || "").trim(), peek: ((document.getElementById("txPeek1") || {}).textContent || "").trim() };
 });
 (async () => {
   const b = await chromium.launch();
@@ -118,6 +118,7 @@ const read = (p) => p.evaluate(() => {
     } else {
       const days = s.all.split(" | ");
       check(`${tag}: stale sources: every day says "Not confirmed" with what failed (${days.length} days)`, days.length >= 7 && days.every((d) => /Not confirmed: WPC winter outlook; NWS forecast for the venue; NWS alerts for the venue/.test(d)), { days: days.map((d) => d.slice(0, 120)) });
+      if (dev === "phone") check(`${tag}: the phone summary says the outlook isn't confirmed, not "no significant threat" ('${s.peek}')`, /not fully confirmed/.test(s.peek) && !/no significant threat/i.test(s.peek), { peek: s.peek });
       check(`${tag}: no precipitation type and no all-clear when sources failed`, !/Snow|Freezing rain|Rain likely|precipitation chance/.test(s.all) && !/No alerts or outlook risks shown/.test(s.all + s.head), { head: s.head, all: s.all.slice(0, 300) });
     }
     await ctx.close();
