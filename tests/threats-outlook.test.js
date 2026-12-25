@@ -38,7 +38,52 @@ ok("DASHBOARD: a source that did not answer is 'not confirmed' on its day, never
   const r = O.build(i);
   assert.deepStrictEqual(r.days[0].unknown, ["SPC Day 1 outlook not confirmed", "WPC Day 1 rainfall outlook not confirmed"]);
   assert.deepStrictEqual(r.days[5].unknown, []); assert.deepStrictEqual(r.days[5].limits, ["SPC can't say yet for severe storms (Day 6: predictability too low)"]);
-  assert.ok(/sources that answered/.test(r.headline.text) || r.headline.level >= 1, r.headline.text);
+  assert.ok(r.headline.text === "Outlook not fully confirmed" || r.headline.level >= 1, r.headline.text);
+});
+
+ok("DASHBOARD: a product that failed before it ever loaded (no date of its own) is still 'not confirmed' on its Day N, never a quiet week: WPC ERO Day 2, SPC Day 4-8, SPC Day 1-3 with no products (heads-up#76, ws4)", () => {
+  const quiet = () => { const i = base(); i.grid = null; return i; }; // every source answered, nothing at the venue
+  assert.strictEqual(O.build(quiet()).headline.text, "No significant threats in the next 7 days", "the quiet week itself");
+  const one = (f) => { const i = quiet(); f(i); return O.build(i); };
+  // live: eroDay() for a product that never loaded is { failed: true, validStart: null }
+  let r = one((i) => { i.ero = [{ day: 2, failed: true, validStart: null }]; });
+  assert.deepStrictEqual(r.days[1].unknown, ["WPC Day 2 rainfall outlook not confirmed"]); assert.strictEqual(r.headline.text, "Outlook not fully confirmed");
+  // live: a Day 4-8 fetch failure is { day, failed: true, error } with no dates
+  r = one((i) => { i.spc48 = [{ day: 4, failed: true, error: "HTTP 503" }]; });
+  assert.deepStrictEqual(r.days[3].unknown, ["SPC Day 4 outlook not confirmed"]); assert.strictEqual(r.headline.text, "Outlook not fully confirmed");
+  // live: SPC Day 1 not ok with no products, so spcDayStart[1] is undefined
+  r = one((i) => { i.states.spc[1] = "failed"; i.spcDayStart = { 1: undefined, 2: undefined, 3: undefined }; });
+  assert.deepStrictEqual(r.days[0].unknown, ["SPC Day 1 outlook not confirmed"]); assert.strictEqual(r.headline.text, "Outlook not fully confirmed");
+  // late evening (10:30 PM EST, already the next UTC date): Day 1 is still today and Day 3 two days on
+  r = one((i) => { i.now = Date.parse("2026-11-24T03:30:00Z"); i.states.spc[3] = "failed"; i.ero = [{ day: 1, failed: true, validStart: null }]; });
+  assert.deepStrictEqual(r.days[0].unknown, ["WPC Day 1 rainfall outlook not confirmed"]); assert.deepStrictEqual(r.days[2].unknown, ["SPC Day 3 outlook not confirmed"]);
+});
+
+ok("DASHBOARD overnight (local midnight to 12Z): Day 1 started yesterday but is still in force, so it shows on today, risk or failure, never a quiet week (ws4, heads-up#76)", () => {
+  const night = () => { const i = base(); i.grid = null; i.now = Date.parse("2026-11-24T07:00:00Z"); return i; }; // 2 AM EST Tue
+  const enh = (extra) => ({ day: 1, category: "ENH", geometry: box(V.lon, V.lat, 1), validStart: "2026-11-23T12:00:00Z", ...extra });
+  for (const p of [enh({ validEnd: "2026-11-24T12:00:00Z" }), enh({})]) { // with its valid end, and without (a convective day is 24 h)
+    const i = night(); i.spc = [p]; const r = O.build(i);
+    assert.strictEqual(r.headline.level, 3, r.headline.text); assert.strictEqual(r.headline.when, "Today");
+    assert.ok(r.days[0].items.some((x) => x.key === "severe" && /Enhanced/.test(x.text)), JSON.stringify(r.days[0].items)); }
+  let i = night(); i.states.spc[1] = "failed"; i.spcDayStart = {}; let r = O.build(i);
+  assert.deepStrictEqual(r.days[0].unknown, ["SPC Day 1 outlook not confirmed"]); assert.strictEqual(r.headline.text, "Outlook not fully confirmed");
+  i = night(); i.ero = [{ day: 1, failed: true, validStart: null }]; r = O.build(i);
+  assert.deepStrictEqual(r.days[0].unknown, ["WPC Day 1 rainfall outlook not confirmed"]);
+  i = night(); i.ero = [{ day: 2, failed: true, validStart: null }]; r = O.build(i); // Day 2 is today's 12Z-12Z: also today
+  assert.deepStrictEqual(r.days[0].unknown, ["WPC Day 2 rainfall outlook not confirmed"]);
+  // a product that has ended is not moved onto today
+  i = night(); i.spc = [enh({ validStart: "2026-11-22T12:00:00Z", validEnd: "2026-11-23T12:00:00Z" })]; r = O.build(i);
+  assert.strictEqual(r.headline.text, "No significant threats in the next 7 days");
+});
+
+ok("DASHBOARD: a failed source that covers the whole week (NWS grid and alerts, WPC winter, SPC fire, river gauges) leaves every day 'not confirmed', so no later day reads as an all-clear (contractor demo check, heads-up#76)", () => {
+  const i = base(); Object.assign(i.states, { grid: "failed", alerts: "failed", wssi: "failed", fire: "failed", gauges: "failed" }); i.grid = null;
+  const r = O.build(i), want = ["SPC fire weather outlooks not confirmed", "WPC winter outlook not confirmed", "NWS forecast for the venue not confirmed", "NOAA river gauges not confirmed", "NWS alerts for the venue not confirmed"];
+  assert.strictEqual(r.days.length, 7);
+  r.days.forEach((d, k) => assert.deepStrictEqual(d.unknown, want, "day " + k));
+  assert.strictEqual(r.headline.text, "Outlook not fully confirmed"); // not "no significant threat": the main sources never answered
+  const ok1 = base(); assert.ok(O.build(ok1).days.every((d) => !d.unknown.length), "with every source answering, nothing is marked");
 });
 
 ok("DASHBOARD: NWS alerts at the venue are listed and placed on every local day they cover; the NWS grid adds gusts and rain chance by day", () => {

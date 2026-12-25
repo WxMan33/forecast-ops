@@ -132,4 +132,14 @@ t('SPC palette: the Blend accent uses the same category colours as the Threat Ma
   assert.equal(pal.color('slgt'), '#F6E05E'); assert.equal(pal.color('15%'), null);
 });
 
+t('overnight (2 AM, before 12Z): SPC Day 1 started yesterday but is still in force, so its row is today\'s with the venue\'s risk, as on the Threat Map (heads-up#76, ws4)', () => {
+  const sq = (lon, lat, d = 1) => ({ type: 'Polygon', coordinates: [[[lon - d, lat - d], [lon + d, lat - d], [lon + d, lat + d], [lon - d, lat + d], [lon - d, lat - d]]] });
+  const loc = sim.LOC.cvg, data = sim.SCENARIOS.quiet();
+  data.spc = [{ day: 1, category: 'ENH', geometry: sq(+loc.lon, +loc.lat), validStart: '2026-11-23T12:00:00Z', validEnd: '2026-11-24T12:00:00Z' }];
+  data.spcDayStart = { 1: '2026-11-23T12:00:00Z' };
+  const s = run(data, loc, NY, Date.parse('2026-11-24T07:00:00Z')), d1 = s.spcDays.find((x) => x.day === 1);
+  assert.equal(d1.dayLabel, 'Today'); assert.ok(d1.site && /Enhanced/.test(d1.site.text), JSON.stringify(d1));
+  assert.equal(s.quiet, false);
+});
+
 console.log(passed + ' passed');
