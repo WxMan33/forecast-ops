@@ -38,4 +38,14 @@ test("Dec 24 replay snapshot (real archive values): HRRR CVG flags snow 22 h but
   A.deepEqual([h.signal, h.a, h.flurries, h.dryFlag, h.b], [22, 6, 9, 7, 7]);
   A.deepEqual([r.signal, r.a], [1, 0]); });
 
+test("valid window (synthetic): the model hour ending 07Z and the 06:52Z report sit in the same 06-07Z column", () => {
+  const H = 3600e3, T0 = Date.parse("2026-12-24T05:00:00Z"), N = 6;
+  const rows = Array.from({ length: N }, (_, i) => ({ valid: T0 + i * H, p: T0 + i * H === Date.parse("2026-12-24T07:00:00Z") ? 0.03 : 0, ty: "snow" }));
+  const reports = [{ ms: Date.parse("2026-12-24T06:52:00Z"), types: ["snow"] }];
+  /* the replay builder puts a report in the column whose hour [t, t + 1 h) holds it */
+  const obsCol = (o) => Math.floor((o.ms - T0) / H), cols = W.hourEndingToColumns(rows), c = obsCol(reports[0]);
+  A.equal(c, 1); A.equal(cols[c].valid, Date.parse("2026-12-24T07:00:00Z")); A.equal(cols[c].p, 0.03);
+  A.equal(cols[N - 1], null, "the last column's hour ends after the rows: no data, never dry");
+  A.equal(rows[c].p, 0, "without the shift the wet hour sat one column late"); });
+
 console.log(`ok - ${n} winter snow-hour checks`);

@@ -528,7 +528,9 @@
      side), which model carries each stretch of snow, and the replay-only "HRRR and RRFS show snow" agreement badge
      (rule A2 from the offline test). */
   const RP_ON = /(^#|[#&])replay(&|=|$)/.test(location.hash);
-  const RP_CASES = [["dec24", "dec24-snapshot.json", "Dec 24 snapshot"], ["snowice", "snow-ice-synthetic.json", "Snow-to-ice (synthetic)"]];
+  /* the 4th field says how a case's model rows are timed: the archive's rows are hour-ending (APCP/ASNOW over the hour
+     before their valid time), so they move one column to sit with the observed report from the same hour */
+  const RP_CASES = [["dec24", "dec24-snapshot.json", "Dec 24 snapshot", "hour-ending"], ["snowice", "snow-ice-synthetic.json", "Snow-to-ice (synthetic)", "column"]];
   const RP_NAMES = { hrrr: "HRRR", rrfs: "RRFS" };
   const rp = { data: {}, busy: null };
   const rpState = () => { const q = new URLSearchParams(location.hash.slice(1)); const c = RP_CASES.find((x) => x[0] === q.get("replay")) || RP_CASES[0]; return { cs: c[0], site: q.get("site") || "cvg" }; };
@@ -539,10 +541,12 @@
   }
   async function rpLoad(cs) {
     if (rp.data[cs]) return rp.data[cs];
-    const f = RP_CASES.find((x) => x[0] === cs)[1];
+    const c = RP_CASES.find((x) => x[0] === cs), f = c[1];
     const r = await fetch(`docs/beta/winter-replay/${f}`, { cache: "no-store" });
     if (!r.ok) throw new Error(`replay inputs unavailable (${r.status})`);
-    return (rp.data[cs] = await r.json());
+    const d = await r.json();
+    if (c[3] === "hour-ending") d.sites.forEach((x) => Object.keys(x.models).forEach((k) => { x.models[k] = W.hourEndingToColumns(x.models[k]); }));
+    return (rp.data[cs] = d);
   }
   /* one fixture site on the page's own model-row and NWS-axis shapes (RRFS snow at 7:1, the production baseline) */
   function rpSite(F, S) {
@@ -629,7 +633,7 @@
       <li>NWS: ${O.esc(F.sources.nws)}${S.office && S.office !== "synthetic" ? ` (grid ${O.esc(S.office)})` : ""}</li><li>Observed: ${O.esc(F.sources.obs)}</li><li>${O.esc(F.label)} ${O.esc(F.validate)}</li></ul>
       <p class="tl-dsub"><b>Snow hours</b> (candidate scoring, replay only)</p><ul class="tl-src" id="rpSH">
       <li>${O.esc(shc("hrrr"))}</li><li>${O.esc(shc("rrfs"))}</li>
-      <li>Measurable means 0.01" or more of liquid in the hour. A model's precipitation and snow are totals for the hour ending at each column's time, and its type flag is for that moment only.</li></ul>
+      <li>Measurable means 0.01" or more of liquid in the hour. Each column is one hour: the model's precipitation and snow for that hour and the observed report from it sit together. A model's type flag is for the end of the hour only.</li></ul>
       <p class="tl-dsub"><b>Model agreement</b> (replay only)</p><ul class="tl-src" id="rpA2d">
       <li>Rule (A2): a model shows snow when 3 hours of snow-capable snowfall (33 °F or colder, or its own snow type) add up to 0.2" or more; both must, within 3 hours of each other, over the hours both have.</li>
       <li>Either model: ${a2.either.length ? a2.either.map((x) => `${RP_NAMES[x.id]} <span class="mono">${O.esc(span(x.s, x.e))}</span>`).join(" · ") : "neither"}</li>

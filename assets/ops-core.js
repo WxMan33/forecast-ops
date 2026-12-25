@@ -1545,6 +1545,10 @@
       return { hours, counts: { a: c("a"), b: c("b"), flurries: c("flurries"), dryFlag: c("dryFlag"), signal: c("signal"), missing: c("missing"),
         precipMissing: hours.filter((h) => h.signal && h.a === null).length } };
     },
+    /* Archive model rows hold precipitation and snow for the hour ENDING at their valid time (row i: valid start + i h).
+       A timeline column i is the hour from start + i h to start + (i + 1) h, the hour its observed report comes from.
+       So column i takes row i + 1, and the last column, whose hour ends past the rows, has no data (null, never dry). */
+    hourEndingToColumns(rows) { return rows.map((_, i) => (i + 1 < rows.length ? rows[i + 1] : null)); },
     /* Observed snow occurrence for one hour, kept apart from the model scores: "snow" (snow reported with 0.01" or more,
        or with no precipitation amount), "trace" (snow reported, less than 0.01"), "none", or null when the report is missing.
        in: {types: ["snow"|...], p: inches | null} | null */
