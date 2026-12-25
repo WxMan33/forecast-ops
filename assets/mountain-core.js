@@ -135,8 +135,10 @@
      What was observed, hour by hour, up to a replay time: resort stake/crew entries, a nearby snow sensor (SNOTEL depth and
      air temperature), wet bulb only where a station reports humidity, and ridge wind. Each source says whether it's a
      nearby public sensor or a resort lift instrument; none of the public stations is a lift instrument. Nothing after the
-     replay time is used, and each source's state (ok, stale, missing) is judged as of that time. wbF(tempF, rh) is passed
-     in (SnowmakingCore.wetBulbF in the page) so this file stays standalone. */
+     replay time is used, and each source's state (ok, stale, missing) is judged as of that time. wbF(tempF, rh, pressureHpa)
+     is passed in (SnowmakingCore.wetBulbF in the page) so this file stays standalone. Pressure is the station's own reading
+     in that hour when it reports one, else the standard atmosphere at the station's elevation (labelled); with neither,
+     or when wbF gives no value, the wet bulb is left blank, never 0. */
   function obsPath(stations, entries, cursor, opt = {}) {
     const hours = opt.hours || 6, staleH = opt.staleH || 3, wbF = typeof opt.wbF === "function" ? opt.wbF : null;
     const st = Array.isArray(stations) ? stations : [], snow = st.find((s) => s.kind === "snotel"), ridge = st.find((s) => s.kind === "anemometer" && s.public);
@@ -152,25 +154,30 @@
     const rw = upTo(ridge, "windMph"), rg = upTo(ridge, "gustMph"), rdir = upTo(ridge, "dirDeg"), rtf = upTo(ridge, "tempF"), rrh = upTo(ridge, "rhPct");
     const lw = upTo(lift, "windMph"), lg = upTo(lift, "gustMph");
     const ent = cleanObs(entries).filter((e) => e.t <= cursor);
-    const wb = (t, tf, rh) => { const a = lastIn(tf, t), b = lastIn(rh, t); return a && b && wbF ? r1(wbF(a.value, b.value)) : null; };
+    const stdP = (s) => (s && fin(s.elevFt) ? 1013.25 * Math.pow(1 - 2.25577e-5 * s.elevFt * 0.3048, 5.25588) : null);
+    const pUsed = new Set();
+    const wb = (s, t, tf, rh) => { const a = lastIn(tf, t), b = lastIn(rh, t); if (!a || !b || !wbF) return null;
+      const own = lastIn(upTo(s, "pressureHpa"), t), p = own ? own.value : stdP(s); if (!fin(p)) return null;
+      const v = wbF(a.value, b.value, p); if (!fin(v)) return null; pUsed.add(own ? "station" : "standard"); return r1(v); };
     const rows = [];
     for (let t = end; t > end - hours * H; t -= H) {
       const d = lastIn(sd, t), tf = lastIn(stf, t), w = lastIn(rw, t), g = inHour(rg, t), dir = lastIn(rdir, t), rt = lastIn(rtf, t), lwv = lastIn(lw, t), lgv = inHour(lg, t);
       rows.push({ t, partial: t + H > cursor,
         entries: ent.filter((e) => e.t >= t && e.t < t + H).sort((a, b) => a.t - b.t),
-        snow: d || tf ? { depthIn: d ? d.value : null, tempF: tf ? Math.round(tf.value) : null, wbF: wb(t, stf, srh) } : null,
+        snow: d || tf ? { depthIn: d ? d.value : null, tempF: tf ? Math.round(tf.value) : null, wbF: wb(snow, t, stf, srh) } : null,
         ridge: w || g.length || rt ? { windMph: w ? Math.round(w.value) : null, gustMph: g.length ? Math.round(Math.max(...g.map((o) => o.value))) : null, dir: dir ? compass(dir.value) : null,
-          tempF: rt ? Math.round(rt.value) : null, wbF: wb(t, rtf, rrh) } : null,
+          tempF: rt ? Math.round(rt.value) : null, wbF: wb(ridge, t, rtf, rrh) } : null,
         lift: lwv || lgv.length ? { windMph: lwv ? Math.round(lwv.value) : null, gustMph: lgv.length ? Math.round(Math.max(...lgv.map((o) => o.value))) : null } : null });
     }
-    const humid = srh.length > 0 || rrh.length > 0;
+    const humid = rows.some((r) => (r.snow && fin(r.snow.wbF)) || (r.ridge && fin(r.ridge.wbF)));
     return { cursor, hours, rows,
       sources: [
         { id: "entries", kind: "resort", what: "Snow stake or crew entry", name: "Resort entries (this device)", ...(ent.length ? { state: "ok", lastT: Math.max(...ent.map((e) => e.t)) } : { state: "none" }) },
         { id: "snow", kind: "public", what: "Nearby snow sensor", name: snow ? snow.name : null, elevFt: snow ? snow.elevFt : null, ...state(snow, ["depthIn", "tempF"]) },
         { id: "ridge", kind: "public", what: "Nearby ridge wind sensor, not a lift instrument", name: ridge ? ridge.name : null, elevFt: ridge ? ridge.elevFt : null, ...state(ridge, ["windMph", "gustMph"]) },
         { id: "lift", kind: "resort", what: "Lift wind instrument", name: lift ? lift.name : null, elevFt: lift ? lift.elevFt : null, ...state(lift, ["windMph", "gustMph"]) }],
-      wetBulb: humid ? "observed" : "none" };
+      wetBulb: humid ? "observed" : "none",
+      wbPressure: !humid ? null : pUsed.has("standard") ? "standard" : "station" };
   }
 
   /* ---------- grooming against the operator's work window ---------- */

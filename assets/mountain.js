@@ -116,7 +116,7 @@
         <p class="sm-note" data-o-after="${after}">${after ? "After the forecast run: observations only. The forecast on this page is still from the run time." : "At or before the forecast run time."}</p>` : ""}
       <ul class="mt-src">${p.sources.map(src).join("")}</ul>
       <div class="sm-scroll"><table class="sm-mtable mt-obs"><thead><tr><th></th>${hasEnt ? "<th>Stake or crew</th>" : ""}<th>Snow sensor</th>${wb ? "<th>Wet bulb</th>" : ""}<th>Ridge wind</th>${hasLift ? "<th>Lift instrument</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>
-      <p class="sm-note" data-o-limits>${wb ? "" : "Wet bulb: not observed. Neither station reports humidity. "}${hasLift ? "" : "No lift wind instrument is connected; the ridge sensor is a public airport-style station, not a lift anemometer. "}A snow sensor's depth change is a station trend, not a measured new-snow total.</p>`;
+      <p class="sm-note" data-o-limits>${wb ? (p.wbPressure === "standard" ? "Wet bulb uses standard-atmosphere pressure for the station's elevation. " : "") : "Wet bulb: not observed. Neither station reports humidity. "}${hasLift ? "" : "No lift wind instrument is connected; the ridge sensor is a public airport-style station, not a lift anemometer. "}A snow sensor's depth change is a station trend, not a measured new-snow total.</p>`;
     const r = $("mtObsT"); if (r) r.addEventListener("input", () => { obsCursor = +r.value; renderObsPath(); const n = $("mtObsT"); if (n) n.focus(); });
   }
   function obsForm() {

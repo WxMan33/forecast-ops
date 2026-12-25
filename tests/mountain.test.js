@@ -130,9 +130,17 @@ test("observation path: hour by hour up to the replay time; nothing later; publi
   A.equal(M.obsPath([], [], t0).rows.every((r) => !r.snow && !r.ridge), true); });
 test("observation path: wet bulb only where the station reports humidity; a lift instrument is kept apart from the public sensor", () => {
   const t0 = Date.UTC(2026, 11, 3, 6), wbF = (tf, rh) => tf - (100 - rh) / 10;
-  const s = { kind: "snotel", name: "S", obs: [{ t: t0, field: "tempF", value: 30 }, { t: t0, field: "rhPct", value: 80 }] };
+  const s = { kind: "snotel", name: "S", elevFt: 6000, obs: [{ t: t0, field: "tempF", value: 30 }, { t: t0, field: "rhPct", value: 80 }] };
   const lift = { kind: "anemometer", public: false, name: "Summit lift anemometer", obs: [{ t: t0 + 600e3, field: "windMph", value: 18 }, { t: t0 + 1200e3, field: "gustMph", value: 29 }] };
   const p = M.obsPath([s, lift], [], t0 + H, { hours: 2, wbF });
   A.equal(p.wetBulb, "observed"); A.equal(p.rows[1].snow.wbF, 28); A.deepEqual(p.rows[1].lift, { windMph: 18, gustMph: 29 });
   A.equal(p.sources.find((x) => x.id === "lift").name, "Summit lift anemometer"); A.equal(p.sources.find((x) => x.id === "ridge").state, "none"); });
+
+test("observation path wet bulb with the real wetBulbF: station pressure, else standard atmosphere at its elevation, never 0", () => {
+  const SM = require("../assets/snowmaking-core.js"), t0 = Date.UTC(2026, 11, 3, 6);
+  const at = (extra, elevFt) => M.obsPath([{ kind: "snotel", name: "S", elevFt, obs: [{ t: t0, field: "tempF", value: 30 }, { t: t0, field: "rhPct", value: 80 }, ...extra] }], [], t0 + H, { hours: 2, wbF: SM.wetBulbF });
+  const own = at([{ t: t0, field: "pressureHpa", value: 750 }], 8000), std = at([], 8000), none = at([], null);
+  A.equal(own.rows[1].snow.wbF, Math.round(SM.wetBulbF(30, 80, 750) * 10) / 10); A.equal(own.wbPressure, "station");
+  A.ok(std.rows[1].snow.wbF > 26 && std.rows[1].snow.wbF < 30, `standard-atmosphere wet bulb ${std.rows[1].snow.wbF}`); A.equal(std.wbPressure, "standard");
+  A.equal(none.rows[1].snow.wbF, null, "no pressure and no elevation: blank, not 0"); A.equal(none.wetBulb, "none"); });
 console.log(`ok - ${n} mountain checks`);
