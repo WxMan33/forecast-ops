@@ -167,4 +167,18 @@ assert.equal(M.dirFrom(0, 0), null, "calm has no direction");
   assert.ok(M.UNAVAILABLE.some((u) => u.field === "observedNewSnow") && M.UNAVAILABLE.some((u) => u.field === "summitVisibilityForecast") && M.UNAVAILABLE.some((u) => u.field === "snowDensity"), "unsupported fields are listed as unavailable");
   assert.match(M.LINKS.regionalAvalanche.label, /Regional backcountry forecast/);
 }
+/* ---- the run before: quiet case from the HRRR 06Z Dec 24 run, same points, cells and valid hours as the 12Z case ---- */
+{ const q6 = require("./fixtures/mountain/quiet-2026-12-24-06z.json");
+  assert.equal(q6.hrrr.init, "2026-12-24T06:00Z"); assert.equal(quiet.hrrr.init, "2026-12-24T12:00Z");
+  assert.deepEqual(q6.hrrr.points, quiet.hrrr.points, "same HRRR cells");
+  assert.deepEqual(q6.hrrr.hours.map((h) => h.valid), quiet.hrrr.hours.map((h) => h.valid), "same 37 valid hours (06Z f06-f42 vs 12Z f00-f36)");
+  assert.ok(q6.hrrr.hours.every((h) => !h.missing.length), "every field present in every hour");
+  assert.deepEqual(q6.obs, quiet.obs, "same observations"); assert.deepEqual(q6.window, quiet.window);
+  assert.ok(Object.values(q6.nws).every((x) => /No NWS gridpoint archive/.test(x.unavailable)), "NWS for the earlier run was not archived, and says so");
+  const o6 = M.build(q6, { C }), b6 = M.toBands(o6, q6).area.bands;
+  const shift = [Date.parse("2026-12-24T21:00Z"), Date.parse("2026-12-25T15:00Z")];
+  for (const b of b6) { const hs = b.hours.filter((h) => h.t >= shift[0] && h.t < shift[1]);
+    assert.equal(hs.length, 18, `${b.id}: all 18 shift-board hours (2 PM to 8 AM MT) covered`);
+    assert.ok(hs.every((h) => h.tempF != null && h.tdF != null && h.gustMph != null && h.precipIn != null), `${b.id}: temperature, dew point, gust and precipitation in every shift hour`); }
+}
 console.log("ok - mountain ops data: DST cutoffs, completeness, shared cells, snow level vs freezing level, ridge vs zone wind, SNOTEL trend, missing/stale sources");
