@@ -1462,3 +1462,8 @@ body[data-readiness="pending"][data-chart-days] #evChartsSec:not([hidden]) { dis
 /* the venue on Model Blend and the Threat Map, under the charts' day control: one short row, links at least 44 px tall */
 .event-planner .ev-open { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 0; }
 .event-planner .ev-open .bx-btn { min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; font-size: 14px; }
+/* a multi-day event's charts: the hour paging is secondary, on the time line beside the hours shown (the day control is the main pair) */
+.evc-window-nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+.evc-hours { display: inline-flex; gap: 4px; }
+.evc-hours .bx-link { min-height: 44px; padding: 0 8px; font-size: 13px; }
+.evc-hours .bx-link:disabled { opacity: .4; cursor: default; text-decoration: none; }

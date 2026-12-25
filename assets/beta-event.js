@@ -660,7 +660,7 @@
     /* the key, shown plainly under the charts and the table: no separate "how to read" disclosure */
     $("evGridLegend").innerHTML = `${G.legend(V.legend)}<p class="bx-note ev-shareto"><button type="button" class="bx-link" data-open-share="table">Share a link or export this table as a TV image (PNG)</button></p>`;
     $("hourlyDaylight").innerHTML = "";
-    chartController = window.EventHourlyCharts.render($("evCharts"), { view: V, selected: sel0, tz: ev.tz, gustLimit: ev.gust || 25, nwsTypes, nwsThunder, sun, onSelect: ms => { if (bus) bus.set(ms, "variable-charts"); } });
+    chartController = window.EventHourlyCharts.render($("evCharts"), { view: V, selected: sel0, tz: ev.tz, gustLimit: ev.gust || 25, nwsTypes, nwsThunder, sun, hourNav: dayList.length > 1 ? "secondary" : "primary", onSelect: ms => { if (bus) bus.set(ms, "variable-charts"); } });
     /* the dashboard under the callouts: the same view, the same selected hour */
     if (dashController) dashController.destroy();
     $("evDash").hidden = false;

@@ -103,8 +103,17 @@ const settle = (p, d) => p.waitForFunction((d) => document.body.dataset.day === 
       await f.ctx.close(); await ctx.close();
     }
     /* a single-day event: no extra controls */
+    /* Brad (forecast-ops #225, via heads-up#76): the buttons at the charts move through days. For a multi-day event the day
+       control is the one pair; paging a day's hours is a small pair on the time line */
+    for (const [dn, dev] of DEVICES) { const f = await open(browser, srv, `?sample=festival&wx=festival&day=${DAYS[1]}`, dev);
+      const m = await f.p.evaluate(() => ({ nav: document.querySelectorAll('#evCharts .evc-nav').length, hrs: [...document.querySelectorAll('#evCharts .evc-hours [data-move]')].map((b) => ({ t: b.textContent.trim(), h: Math.round(b.getBoundingClientRect().height), off: b.disabled })) }));
+      check(!m.nav && m.hrs.length === 2 && m.hrs[0].t === '‹ Earlier hours' && m.hrs[1].t === 'Later hours ›' && m.hrs.every((b) => b.h >= 44), `${dn} festival: no Earlier / Later pair at the charts; the hours are a small pair on the time line (${JSON.stringify(m.hrs)})`);
+      await f.p.click('#evCharts [data-move="1"]'); await f.p.waitForTimeout(200);
+      check(await f.p.evaluate((d) => document.body.dataset.day === d, DAYS[1]), `${dn} festival: Later hours pages within the day (day stays ${DAYS[1]})`);
+      await f.ctx.close(); }
     const w = await open(browser, srv, '?sample=wedding&wx=ceremony', DEVICES[0][1]); const ws = await state(w.p);
     check(!ws.top && !ws.end && !ws.none && ws.charts > 0, 'wedding (one day): no day controls at the charts, charts drawn');
+    check(await w.p.$$eval('#evCharts .evc-nav [data-move]', (b) => b.length) === 2, 'wedding (one day): the charts keep their Earlier / Later hour buttons');
     await w.ctx.close();
   } finally { await browser.close(); srv.s.close(); }
   console.log(failed ? `${failed} failed` : 'ok - event chart days check'); process.exit(failed ? 1 : 0);
