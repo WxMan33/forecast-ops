@@ -236,5 +236,19 @@ function wetBulbF(tF, rh, p) { if (![tF, rh, p].every((x) => typeof x === 'numbe
       assert.equal(BP.wetBulbInputs(data, base, { wetBulbF, C, now: t0 }).trace.pointElevationM, 425, 'even count: mean of the middle two (350, 500)');
       for (const id of Object.keys(data.models)) data.models[id].elev = keep[id]; }
     data.models.ncep_rrfs_conus.elev = savedE; }
+  /* ---- count once (heads-up#76 8070348525): GFS repeating HRRR adds no wet-bulb weight at those hours ---- */
+  { const F = ['temperature_2m', 'dew_point_2m', 'wind_speed_10m', 'wind_direction_10m', 'wind_gusts_10m'];
+    const hr = Object.fromEntries(F.map((v, k) => [v, wave(28 + k, 4, -2).map((x, i) => (i < 46 ? x : null))]));
+    const gf = Object.fromEntries(F.map((v, k) => [v, wave(28 + k, 4, -2).map((x, i) => (i < 42 ? x : x + 3))]));
+    const D2 = { ms, tz: data.tz, viewedAt: t0, models: { gfs_hrrr: { h: hr, elev: 300 }, gfs_seamless: { h: gf, elev: 300 }, ecmwf_ifs025: mk(wave(29, 4, 0), wave(24, 3, 0)) } };
+    D2.models.ecmwf_ifs025.h.wind_speed_10m = ms.map(() => 8); D2.models.ecmwf_ifs025.h.wind_direction_10m = ms.map(() => 200);
+    C.blend.addSources(D2, null, null);
+    const r = BP.recipe(store({ ops_blend_cfg_v: 3, ops_blend_preset: 'preferred' }), C), o2 = BP.wetBulbInputs(D2, r, { wetBulbF, C, now: t0 });
+    const w = (i, id) => o2.trace.hours[i].weights[id] || 0;
+    assert.ok([0, 20, 41].every((i) => w(i, 'gfs_seamless') === 0 && w(i, 'gfs_hrrr') > 0), 'count once: GFS has no wet-bulb weight where it repeats HRRR');
+    assert.ok([42, 43, 50].every((i) => w(i, 'gfs_seamless') > 0), 'count once: GFS keeps its weight where it differs and after HRRR ends');
+    const T = (i) => (1.5 * hr.temperature_2m[i] + 1.25 * D2.models.ecmwf_ifs025.h.temperature_2m[i]) / 2.75;
+    assert.ok(Math.abs(o2.blended.T[10] - T(10)) < 1e-9, 'count once: blended temperature renormalizes over HRRR and IFS at a duplicate hour');
+    assert.equal(o2.sources.gfs_seamless.Tw[10] == null, true, 'count once: GFS has no wet bulb of its own at a duplicate hour'); }
   console.log(`ok - blend path: request parity (${before.length} requests; elevation only on non-RRFS), recipe parity for 5 presets, read-only, blended T/Td parity, weight changes, renormalization and coverage traced`);
 })().catch((e) => { console.error(e); process.exit(1); });
