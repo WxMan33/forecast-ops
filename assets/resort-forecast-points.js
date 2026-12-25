@@ -101,5 +101,41 @@
     return null;
   }
 
-  return { HRRR, hrrrCell, targetElevation, plan, rise, DISCREPANCY_M, TARGET_ORDER };
+  /* matchStations(stations, plan, opts): which forecast point each observing station is compared with. Time-free (age and
+     staleness are judged by the observation path at the replay time).
+     stations[]: {id, kind, public?, lat, lon, elevFt | elevM, band?}. public: as given; else true for SNOTEL/AWOS/ASOS, otherwise null. A station with a band (a zone id, or a location id)
+       is compared with that band's location; otherwise with the nearest mapped location.
+     Returns one entry per station: {stationId, kind, public, stationElevFt, match: {locationId, band, gridId, cellElevFt},
+       elevGapFt (station minus forecast-cell ground, signed), distanceKm, flags: [plain text]}. */
+  const OFF_MOUNTAIN_KM = 2, GAP_FT = 1000;
+  const KIND = { snotel: "snotel", awos: "anemometer", asos: "anemometer", anemometer: "anemometer" };
+  /* Public networks: NRCS SNOTEL and airport AWOS/ASOS. Any other station is public only when it says so; otherwise unknown (null). */
+  const PUBLIC_KINDS = new Set(["snotel", "awos", "asos"]);
+  const fmtFt = (x) => Math.abs(x).toLocaleString("en-US");
+  function matchStations(stations, pl, opts = {}) {
+    const offKm = opts.offMountainKm != null ? opts.offMountainKm : OFF_MOUNTAIN_KM, locs = (pl && pl.locations) || [];
+    const comparable = locs.filter((l) => l.kind === "zone" || l.kind === "forecastPoint"), pool = comparable.length ? comparable : locs;
+    return (stations || []).map((s) => {
+      const has = s.lat != null && s.lon != null && isFinite(s.lat) && isFinite(s.lon);
+      const elevFt = s.elevFt != null ? round(s.elevFt) : s.elevM != null ? round(s.elevM * M_FT) : null, flags = [];
+      let loc = null; const asked = s.band || null;
+      if (asked) { loc = locs.find((l) => l.kind === "zone" && l.zoneId === asked) || locs.find((l) => l.id === asked) || null; if (!loc) flags.push(`no mapped location for band "${asked}"`); }
+      const bandMatched = !!(asked && loc);
+      if (!loc && has && pool.length) loc = pool.map((l) => [l, distKm(s, l)]).sort((a, b) => a[1] - b[1])[0][0];
+      const cell = loc && loc.hrrr && loc.hrrr.key ? loc.hrrr : null, cellElevFt = cell && cell.gridElevFt != null ? cell.gridElevFt : null;
+      const nearestKm = has && locs.length ? Math.min(...locs.map((l) => distKm(s, l))) : null;
+      if (!has) flags.push("station location not given");
+      if (nearestKm != null && nearestKm > offKm) flags.push(`station not on the mountain (${round(nearestKm, 1)} km from the nearest mapped point)`);
+      if (has && cell) { const own = hrrrCell(s.lat, s.lon); if (own && own.key !== cell.key) flags.push(`different forecast cell from the ${bandMatched ? "band" : "point"} it's compared with`); }
+      const gap = elevFt != null && cellElevFt != null ? elevFt - cellElevFt : null;
+      if (gap != null && Math.abs(gap) > GAP_FT) flags.push(`elevation gap over ${fmtFt(GAP_FT)} ft (station ${fmtFt(gap)} ft ${gap > 0 ? "above" : "below"} the cell ground)`);
+      if (loc && cell && cellElevFt == null) flags.push("forecast cell ground height not looked up");
+      if (elevFt == null) flags.push("station elevation not given");
+      return { stationId: s.id, kind: KIND[s.kind] || s.kind || null, public: typeof s.public === "boolean" ? s.public : PUBLIC_KINDS.has(s.kind) ? true : null, stationElevFt: elevFt,
+        match: { locationId: loc ? loc.id : null, band: loc ? loc.zoneId || (bandMatched ? asked : null) : null, gridId: cell ? cell.key : null, cellElevFt },
+        elevGapFt: gap, distanceKm: has && loc ? round(distKm(s, loc), 1) : null, flags };
+    });
+  }
+
+  return { HRRR, hrrrCell, targetElevation, plan, rise, matchStations, DISCREPANCY_M, TARGET_ORDER, OFF_MOUNTAIN_KM };
 });

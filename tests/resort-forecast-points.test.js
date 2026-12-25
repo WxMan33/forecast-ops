@@ -91,7 +91,7 @@ assert.equal(asset("osm-1332924725").lineReversed, false);
   assert.equal(a.rise.ft, Math.round(600 * 3.28084)); } assert.equal(p.inventory.mappedLines, 35);
 assert.deepEqual(Object.keys(p.excluded).sort(), ["1524991765", "1586659564"], "the two goods ways are excluded on purpose");
 
-/* Perfect North: mapped 14 of 15; base and summit share one HRRR and one NWS cell, so the models give one forecast for both */
+/* Perfect North: 14 OSM lift lines for a resort count of 15 (type count, not name match); base and summit share one HRRR and one NWS cell, so the models give one forecast for both */
 const fn = require("./fixtures/resort/perfect-north.json"), pn = R.plan(fn.layout, fn.lookups), pl = (id) => pn.locations.find((l) => l.id === id);
 for (const l of pn.locations) assert.equal(l.hrrr.key, fn.check.hrrrNearestByGribLatLon[l.id], `HRRR cell for ${l.id}`);
 assert.deepEqual(pn.inventory.mappedByType, { chair: 5, carpet: 7, tow: 2 }); assert.equal(pn.inventory.mappedLines, 14); assert.equal(pn.inventory.resortLiftCount, 15);
@@ -106,5 +106,33 @@ assert.match(pn.inventory.note, /names not cross-checked/);
 assert.deepEqual(pn.assets.filter((a) => a.flags.some((x) => /duplicate/.test(x))).map((a) => a.id).sort(), ["osm-1012568124", "osm-256851051", "osm-432397424", "osm-432397425"]);
 assert.deepEqual(pn.assets.filter((a) => a.flags.some((x) => /tubing/.test(x))).map((a) => a.id).sort(), ["osm-1012568128", "osm-256851047"]);
 assert.ok(pn.assets.every((a) => a.flags.every((x) => /Unconfirmed/.test(x))));
+/* matchStations: which forecast point each station is compared with (time-free) */
+const M = (st, pl0 = p) => R.matchStations(st, pl0);
+const real = M(f.layout.stations).concat(R.matchStations(fn.layout.stations, pn));
+assert.deepEqual(real.map((x) => [x.stationId, x.kind]), [["CPMC2", "snotel"], ["BKRC2", "dcp"], ["CCU", "anemometer"], ["CVG", "anemometer"], ["LUK", "anemometer"]], "SNOTEL and AWOS/ASOS kinds; others kept as given");
+assert.ok(real.every((x) => x.flags.some((t) => /^station not on the mountain \(\d+(\.\d)? km/.test(t))), "every real nearby station is off the mapped mountain, and says so");
+real.forEach((x) => assert.equal(x.elevGapFt, x.stationElevFt - x.match.cellElevFt, `${x.stationId}: gap is station minus cell ground`));
+const p8 = p.locations.find((l) => l.id === "z-peak8"), p6 = p.locations.find((l) => l.id === "z-peak6");
+assert.notEqual(p8.hrrr.key, p6.hrrr.key, "Peak 8 base and Peak 6 upper are in different HRRR cells");
+const [on] = M([{ id: "syn-on", kind: "snotel", lat: p8.lat, lon: p8.lon, elevFt: p8.hrrr.gridElevFt + 420, band: "peak8" }]);
+assert.deepEqual(on, { stationId: "syn-on", kind: "snotel", public: true, stationElevFt: p8.hrrr.gridElevFt + 420,
+  match: { locationId: "z-peak8", band: "peak8", gridId: p8.hrrr.key, cellElevFt: p8.hrrr.gridElevFt }, elevGapFt: 420, distanceKm: 0, flags: [] }, "a station at its band: no flags, 420 ft above the cell ground");
+const [cross] = M([{ id: "syn-cross", kind: "anemometer", public: false, lat: p6.lat, lon: p6.lon, elevFt: p8.hrrr.gridElevFt - 1500, band: "peak8" }]);
+assert.equal(cross.match.locationId, "z-peak8"); assert.equal(cross.public, false);
+assert.deepEqual(cross.flags, ["different forecast cell from the band it's compared with", "elevation gap over 1,000 ft (station 1,500 ft below the cell ground)"]);
+const [near] = M([{ id: "syn-near", kind: "snotel", lat: p6.lat + 0.001, lon: p6.lon, elevM: 3500 }]);
+assert.equal(near.match.locationId, "z-peak6", "no band: the nearest mapped zone"); assert.equal(near.stationElevFt, Math.round(3500 * 3.28084));
+const [off] = M([{ id: "syn-off", kind: "snotel", lat: 39.62, lon: -105.95, elevFt: 11000 }]);
+assert.ok(off.flags[0].startsWith("station not on the mountain ("), "a synthetic station 15 km away is off the mountain");
+const [noLoc] = M([{ id: "syn-noloc", kind: "snotel", elevFt: 10000, band: "peak8" }]);
+assert.equal(noLoc.match.locationId, "z-peak8"); assert.equal(noLoc.distanceKm, null); assert.deepEqual(noLoc.flags, ["station location not given"]);
+const [badBand] = M([{ id: "syn-band", kind: "snotel", lat: p8.lat, lon: p8.lon, elevFt: 10000, band: "peak99" }]);
+assert.equal(badBand.match.locationId, "z-peak8", "an unknown band falls back to the nearest zone"); assert.equal(badBand.match.band, "peak8", "and reports the zone it used"); assert.ok(badBand.flags.includes('no mapped location for band "peak99"'));
+assert.deepEqual(real.map((x) => x.public), [true, null, true, true, true], "SNOTEL/AWOS/ASOS are public; a DCP that doesn't say is unknown");
+assert.equal(M([{ id: "d", kind: "dcp", public: true }])[0].public, true); assert.equal(M([{ id: "s", kind: "snotel", public: false }])[0].public, false, "an explicit value wins");
+assert.equal(near.match.band, "peak6", "no band given: the nearest zone's band");
+assert.deepEqual(R.matchStations([], p), []); assert.ok(M([{ id: "x" }])[0].flags.includes("station elevation not given"));
+assert.ok(!Object.keys(on).some((k) => /age|stale|last/i.test(k)), "time-free: no age fields");
+console.log("ok - station matching (" + real.length + " real stations, 7 synthetic)");
 console.log("ok - resort forecast points (" + pn.requests.length + " requests for " + pn.locations.length + " Perfect North locations)");
 console.log("ok - resort forecast points (" + p.requests.length + " requests for " + p.locations.length + " locations)");
