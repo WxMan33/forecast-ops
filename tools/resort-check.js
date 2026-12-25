@@ -115,6 +115,15 @@ const BANNED = /\b(open|opened|closed|operating|running|on hold|wind hold|safe|u
     check(h.scroll <= 0 && !errs.length, `${tag} no sideways scroll or page errors (${errs.join('; ').slice(0, 120)})`);
     await ctx.close();
   }
+  /* a small phone (320 px): no sideways scroll, and every control in the Resort map at least 44 px tall to tap */
+  for (const id of ['perfect-north', 'breckenridge']) {
+    const ctx = await browser.newContext({ viewport: { width: 320, height: 640 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true }), page = await ctx.newPage();
+    await ctx.route('**/*', (r) => (r.request().url().startsWith('http://127.0.0.1') ? r.continue() : r.abort()));
+    await page.goto(`${base}?mode=resort&resort=${id}`); await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 15000 });
+    const m = await page.evaluate(() => { const all = [...document.querySelectorAll('#rmPage button, #rmPage a, #rmPage select, #rmPage summary, #rmDetails summary, #smSites a, #smMode a')].filter((e) => e.getBoundingClientRect().height > 0);
+      return { sw: document.documentElement.scrollWidth, n: all.length, small: all.map((e) => ({ t: (e.textContent || '').trim().slice(0, 24), h: Math.round(e.getBoundingClientRect().height) })).filter((x) => x.h < 44) }; });
+    check(m.sw <= 320 && m.n > 10 && !m.small.length, `phone 320 ${id}: no sideways scroll (${m.sw} px), ${m.n} controls all at least 44 px tall${m.small.length ? ` (under: ${JSON.stringify(m.small.slice(0, 4))})` : ''}`);
+    await ctx.close(); }
   /* the Snowmaking page and Mountain Operations keep working with the third mode */
   { const ctx = await browser.newContext(DESK), page = await ctx.newPage();
     await ctx.route('**/*', (r) => (r.request().url().startsWith('http://127.0.0.1') ? r.continue() : r.abort()));
