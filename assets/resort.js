@@ -95,12 +95,21 @@
       <h3 class="rm-gh">Weather points</h3>${weatherLines(a, e)}
       <p class="sm-note" data-asset-source>${a.verified ? "Verified" : "Unverified public data"}: ${esc((a.source && a.source.name) || "unknown source")}${a.source && a.source.asOf ? `, as of ${esc(a.source.asOf)}` : ""}. Operating status isn't shown here.</p></div>`;
   }
+  let stations = [];
+  const KIND_WORD = { snotel: "snow sensor", anemometer: "airport or road weather station" };
+  function stationLine(s) {
+    const what = `${s.public === true ? "public " : ""}${KIND_WORD[s.kind] || "weather station"}${s.public == null ? ", source not stated" : s.public === false ? ", not public" : ""}`;
+    const off = s.flags.find((f) => /^station not on the mountain/.test(f)), km = off && /\(([\d.]+) km/.exec(off);
+    const gap = s.elevGapFt == null ? "" : `${Math.abs(s.elevGapFt).toLocaleString("en-US")} ft ${s.elevGapFt >= 0 ? "above" : "below"} the model ground it's compared with`;
+    return [`<b>${esc(s.name)}</b>`, esc(what), km ? `not on the mountain (${esc(km[1])} km from the nearest mapped point)` : "", esc(gap)].filter(Boolean).join(" · ");
+  }
   function renderDetails() {
     $("rmDetails").innerHTML = `<details><summary>Details</summary>
       <p><b>Sources.</b> ${esc(res.note || "")} Published lift count: ${esc(RESORTS[resortId].countSource)}.</p>
       ${res.inventory && res.inventory.note ? `<p data-inv-note><b>Coverage.</b> ${esc(res.inventory.note)}</p>` : ""}
       <p><b>Missing and unknown.</b> When there are fewer public lines than the resort lists, the shortfall is shown by type; names aren't matched one to one. An end with no elevation stays unknown, and then bottom and top aren't assigned.</p>
       <p><b>Forecast cells.</b> Each terminal is matched to the model grid cell it falls in; terminals in one cell share one forecast. A cell's forecast is a weather input at a terrain point, not a lift-specific wind, status or availability.</p>
+      ${stations.length ? `<p><b>Nearby observing stations.</b> They describe the area, not a lift or a zone.</p><ul class="rm-stations" data-stations="${stations.length}">${stations.map((s) => `<li data-station="${esc(s.stationId)}">${stationLine(s)}</li>`).join("")}</ul>` : ""}
       <p><b>Limits.</b> No affiliation with ${esc(res.name)}. No operating status, availability, lift-specific wind or clearance; the resort's trail map is linked, not reproduced.</p></details>`;
   }
 
@@ -182,7 +191,11 @@
       const r = await fetch(`assets/resort-data/${resortId}.json`); if (!r.ok) throw new Error(`HTTP ${r.status}`);
       if (!/json/.test(r.headers.get("content-type") || "")) throw new Error("not served as JSON");
       const j = await r.json(), meta = RESORTS[resortId];
-      res = R.fromPlan(j.layout, window.ResortForecastPoints.plan(j.layout, j.lookups), { id: resortId, name: meta.name, state: meta.state, officialMap: meta.officialMap });
+      const FP = window.ResortForecastPoints, pl = FP.plan(j.layout, j.lookups);
+      res = R.fromPlan(j.layout, pl, { id: resortId, name: meta.name, state: meta.state, officialMap: meta.officialMap });
+      /* nearby observing stations and the forecast point each is compared with (ws2's matchStations) */
+      const raw = (j.layout && j.layout.stations) || [];
+      stations = FP.matchStations ? FP.matchStations(raw, pl).map((m, i) => ({ ...m, name: raw[i].name || m.stationId })) : [];
     } catch (e) {
       $("smSource").textContent = `The resort data couldn't be loaded (${e.message}).`; document.body.dataset.ready = "1"; return;
     }

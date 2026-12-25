@@ -80,6 +80,8 @@ const BANNED = /\b(open|opened|closed|operating|running|on hold|wind hold|safe|u
     const mc = await page.evaluate(() => document.querySelector('[data-card]').dataset.card);
     check(mc === orange.id, `${tag} tapping Orange Chair on the map selects it (${mc})`);
     await page.screenshot({ path: path.join(out, `perfect-north-${dev}.png`), fullPage: true });
+    { const sts = await page.evaluate(() => [...document.querySelectorAll('.rm-stations [data-station]')].map((x) => x.textContent));
+      check(sts.length === 2 && sts.every((x) => /^Cincinnati .* · public airport or road weather station · not on the mountain \(\d+\.\d km/.test(x)), `${tag} nearby stations: CVG and Lunken, both off the mountain (${sts.length})`); }
     check(h.scroll <= 0 && !errs.length && !outside.length, `${tag} no sideways scroll, page errors or outside requests (${errs.concat(outside).join('; ').slice(0, 120)})`);
     await ctx.close();
   }
@@ -106,6 +108,10 @@ const BANNED = /\b(open|opened|closed|operating|running|on hold|wind hold|safe|u
     check(/Top 12,840 ft resort figure Rise 939 ft estimate from terrain/.test(c) && /The top is an exposed upper point \(its cell also covers Peak 6 upper, Kensho SuperChair top\)\. Its forecast is a weather input at a terrain point, not a lift-specific wind\./.test(c) && /Nearest station: .*observed, not a forecast/.test(c), `${tag} Imperial card: resort top figure, terrain rise, exposed top, station (${c.slice(0, 90)})`);
     check(!BANNED.test(c.replace("Operating status isn't shown here.", '')), `${tag} card has no status, availability or safety wording`);
     await page.screenshot({ path: path.join(out, `breckenridge-${dev}.png`), fullPage: true });
+    /* nearby observing stations (ws2's matchStations): each says it's off the mountain, with the gap to the model ground */
+    const sts = await page.evaluate(() => [...document.querySelectorAll('.rm-stations [data-station]')].map((x) => x.textContent));
+    check(sts.length === 3 && sts[0] === "Copper Mountain SNOTEL · public snow sensor · not on the mountain (5.4 km from the nearest mapped point) · 883 ft below the model ground it's compared with"
+      && /^Breckenridge 5S · weather station, source not stated · not on the mountain/.test(sts[1]), `${tag} nearby stations listed with their match (${sts.length})`);
     check(h.scroll <= 0 && !errs.length, `${tag} no sideways scroll or page errors (${errs.join('; ').slice(0, 120)})`);
     await ctx.close();
   }
