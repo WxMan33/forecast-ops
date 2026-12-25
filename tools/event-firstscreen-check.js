@@ -44,7 +44,7 @@ const serve = () => new Promise((ok) => { const s = http.createServer((req, res)
         return { vh, sw: document.documentElement.scrollWidth > innerWidth + 1, late: +window.__late.toFixed(3), urgent: box('#leadUrgent'), decision: box('#decision'), when: box('[data-lead=when]'), next: box('#keys dd.ev-next'), outlook: box('#outlook'),
           firstKeys: [...document.querySelectorAll('#keys dt')].map((d) => d.textContent.trim()), schedule: box('#secTimeline'), scheduleH: (document.getElementById('secTimelineH') || {}).textContent, phases: document.querySelectorAll('#secTimeline #phases .bx-phase').length,
           hourly: box('#secHourly'), grid: !!document.querySelector('#secHourly #evGrid table'), hourlyLink: !!document.querySelector('#hourlyLink'), oldStrip: !!document.querySelector('#schedule, ol.ev-schedule'),
-          order: ['lead', 'secTimeline', 'evChartsSec', 'secHourly', 'secDetails'].map((id) => { const e = document.getElementById(id); return e && e.getBoundingClientRect().height > 0 ? Math.round(e.getBoundingClientRect().top + scrollY) : null; }), detailsOpen: (document.getElementById('secDetails') || {}).open,
+          chartsDrawn: document.getElementById('evCharts').children.length, chartsNone: !document.getElementById('chartsNone').hidden, chartDay: !!document.querySelector('#chartDays select'), order: ['lead', 'secTimeline', 'evChartsSec', 'secHourly', 'secDetails'].map((id) => { const e = document.getElementById(id); return e && e.getBoundingClientRect().height > 0 ? Math.round(e.getBoundingClientRect().top + scrollY) : null; }), detailsOpen: (document.getElementById('secDetails') || {}).open,
           ask: box('#askHelper .ask-open') }; });
       const on = (b) => b && b.top >= 0 && b.bottom <= m.vh;
       if (c.warn) check(on(m.urgent) && m.urgent.bottom <= m.decision.top && /Warning/.test(m.urgent.text), `${L} the active warning comes first, above the concern (${m.urgent && m.urgent.text.slice(0, 60)})`);
@@ -69,7 +69,8 @@ const serve = () => new Promise((ok) => { const s = http.createServer((req, res)
       else check(m.schedule && m.scheduleH === 'By part of the event' && m.phases > 0 && m.hourly && m.grid && !m.hourlyLink && !m.oldStrip && m.ask, `${L} "By part of the event" (${m.phases} part cards), the "Hour by hour" table and Ask Forecast Ops are on the page; no old schedule strip or hourly link`);
       /* page order below the briefing: By part of the event, then the Hourly charts and Hour by hour (when shown), then the closed More details */
       const ord = c.pending ? [m.order[0], m.order[1], m.order[4]] : m.order;
-      if (c.pending) check(m.order[2] === null && m.order[3] === null, `${L} with no guidance yet, no Hourly charts and no Hour by hour table (${m.order.join(', ')})`);
+      /* a multi-day event keeps the Hourly charts heading for its day control (#225 8070128764): no charts, a plain note instead */
+      if (c.pending) check(!m.chartsDrawn && m.chartsNone && m.chartDay && m.order[3] === null, `${L} with no guidance yet, no charts drawn (the day control and a note only) and no Hour by hour table (${m.order.join(', ')})`);
       check(ord.every((t, i) => t !== null && (!i || t > ord[i - 1])) && m.detailsOpen === false, `${L} order: briefing, By part of the event, Hourly charts, Hour by hour, then More details (closed) (${m.order.join(', ')}; open ${m.detailsOpen})`);
       check(!m.sw && m.late < 0.05 && !errors.length, `${L} no sideways scroll, no layout jump after the page settles (late shift ${m.late}), no page errors ${errors.join('; ')}`);
       /* longer messages: a long coverage update and a long missing-guidance flag must not overflow or move the briefing above them */

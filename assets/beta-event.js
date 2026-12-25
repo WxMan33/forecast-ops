@@ -158,7 +158,7 @@
     if (tzFromPick) { tzFromPick = false; setPlan({ ...plan, tz: res.ctx.B.tz }); if (isStored()) setPlan(E.saveEvent(plan)); context(); document.body.dataset.tz = ev.tz; }
     res.alerts = await alertsPromise; res.alertsAvailable = res.alerts.available !== false;
     if (g !== gen) return false;
-    lastRes = res; render(res, opts);
+    lastRes = res; render(res, opts); chartDays();
     document.body.dataset.loaded = ev.loc.name; document.body.dataset.office = res.NW && res.NW.ok ? res.NW.office : "";
     if (!document.body.dataset.firstUsable) document.body.dataset.firstUsable = String(Date.now() - t0);
     return true;
@@ -221,10 +221,45 @@
       /* when the row is wider than the screen, fade the edge that has more days, so it reads as scrollable */
       if (row) { const edge = () => { const L = row.scrollLeft > 1, R = row.scrollLeft + row.clientWidth < row.scrollWidth - 1; if (L || R) row.dataset.more = L && R ? "both" : L ? "left" : "right"; else delete row.dataset.more; };
         edge(); row.addEventListener("scroll", edge, { passive: true }); if (window.ResizeObserver) new ResizeObserver(edge).observe(row); } }
-    host.querySelectorAll("[data-day]").forEach((btn) => btn.addEventListener("click", () => { if (btn.dataset.day === dayPick) return;
-      dayPick = btn.dataset.day; applyDay();
-      const u = new URL(location.href); u.searchParams.set("day", dayPick); history.replaceState(null, "", u.toString());
-      run(); }));
+    host.querySelectorAll("[data-day]").forEach((btn) => btn.addEventListener("click", () => selectDay(btn.dataset.day)));
+  }
+  /* one way to change the day, from the picker or the charts: the same dayPick, ?day= and briefing (cached guidance) */
+  let chartAnchor = null;
+  function selectDay(day, from) {
+    if (!day || day === dayPick) return;
+    dayPick = day; applyDay();
+    const u = new URL(location.href); u.searchParams.set("day", dayPick); history.replaceState(null, "", u.toString());
+    if (from) { /* changed at the charts: keep that control where it is on screen while the page re-briefs, and keep focus on it */
+      const el = $(from.host); chartAnchor = { host: from.host, role: from.role, top: el.getBoundingClientRect().top, gen: gen + 1 };
+      document.body.style.minHeight = `${document.documentElement.scrollHeight}px`;
+      setTimeout(() => { if (chartAnchor && chartAnchor.gen <= gen) { chartAnchor = null; document.body.style.minHeight = ""; } }, 6000); }
+    run();
+  }
+  /* the day control at the four charts, at their heading and after the last chart (so a phone needn't scroll back up):
+     Previous day, the day with "Day X of Y" (a menu of every day and All days), Next day. Multi-day events only. */
+  function chartDays() {
+    const hosts = ["chartDays", "chartDaysEnd"].map($), none = $("chartsNone"), sec = $("evChartsSec"), share = sec.querySelector(".ev-shareto");
+    if (dayList.length < 2) { hosts.forEach((h) => { h.hidden = true; h.innerHTML = ""; }); none.hidden = true; if (share) share.hidden = false; delete document.body.dataset.chartDays; return; }
+    document.body.dataset.chartDays = "1"; // the section stays up for its day control, even for a day the guidance doesn't reach
+    const n = dayList.length, all = !ev.day, i = all ? -1 : ev.day.index;
+    const prev = i > 0 ? dayList[i - 1] : null, next = all ? dayList[0] : i < n - 1 ? dayList[i + 1] : null;
+    const opts = dayList.map((d, k) => `<option value="${esc(d.date)}"${k === i ? " selected" : ""}>${esc(d.label)} · Day ${k + 1} of ${n}</option>`).join("") + `<option value="all"${all ? " selected" : ""}>All ${n} days</option>`;
+    const arrow = (role, d, word) => `<button type="button" class="bx-btn ev-cd-arrow" data-cd="${role}"${d ? ` data-day="${esc(d.date)}" aria-label="${word}: ${esc(d.label)}"` : ` aria-label="${word}" disabled`}>${role === "prev" ? `<span aria-hidden="true">‹</span><span class="ev-cd-w">${word}</span>` : `<span class="ev-cd-w">${word}</span><span aria-hidden="true">›</span>`}</button>`;
+    hosts.forEach((h) => { h.hidden = false;
+      h.innerHTML = `<div class="ev-cd" role="group" aria-label="Day shown in the charts">${arrow("prev", prev, "Previous day")}<label class="ev-cd-pick"><span class="sr-only">Day</span><select data-cd="pick">${opts}</select></label>${arrow("next", next, "Next day")}</div>`;
+      h.querySelectorAll("button[data-day]").forEach((b) => b.addEventListener("click", () => selectDay(b.dataset.day, { host: h.id, role: b.dataset.cd })));
+      h.querySelector("select").addEventListener("change", (e) => selectDay(e.target.value, { host: h.id, role: "pick" })); });
+    /* a day the hourly guidance doesn't reach yet: the controls stay, with a plain note in place of the charts */
+    const charts = !!lastHourly; sec.hidden = false; none.hidden = charts; if (share) share.hidden = !charts;
+    if (!charts) { $("evCharts").innerHTML = ""; none.textContent = all ? "The hourly guidance doesn't cover these days yet." : `The hourly guidance doesn't reach ${ev.day.label} yet. Check back closer to the day.`; }
+    if (chartAnchor && chartAnchor.gen === gen) {
+      const a = chartAnchor, place = () => { const el = $(a.host); if (el && !el.hidden) window.scrollBy(0, el.getBoundingClientRect().top - a.top); };
+      const f = $(a.host).querySelector(`[data-cd="${a.role}"]`), target = f && !f.disabled ? f : $(a.host).querySelector("select");
+      place(); if (target) target.focus({ preventScroll: true });
+      /* late content above (alerts, the map) can still move the page: hold the control in place until the viewer acts */
+      let user = false; const stop = () => { user = true; }; ["wheel", "touchstart", "mousedown"].forEach((t) => addEventListener(t, stop, { once: true, passive: true }));
+      [150, 600, 1500].forEach((ms) => setTimeout(() => { if (!user && gen === a.gen) place(); }, ms));
+      chartAnchor = null; document.body.style.minHeight = ""; }
   }
   function context() {
     const w = C.event.windows(ev), ph = Object.fromEntries(w.map((x) => [x.key, x])), main = ph.event || ph.all, tz = ev.tz;
