@@ -55,7 +55,13 @@
     if (mk.tuned) { const RB = O.blendRecipe(); return { ...RB, label: "Cincinnati-tuned blend", verified: "Weights tuned for CVG; prospective verification at CVG is under way." }; }
     return { preset: "preferred", ws: C.blend.presetWeights("preferred", CFG.blend, {}), rules: C.blend.presetRules("preferred"), label: "Default blend recipe", verified: "Not verified for this market: weights were chosen for Cincinnati, not tested here." };
   }
-  const COMMERCIAL_RECIPE = { preset: "commercial", ws: { nws_grid: 1 }, rules: null, label: "NWS forecast grid", verified: "Commercial profile (preview): the National Weather Service forecast grid only. No model blend or ensemble spread." };
+  /* commercial profile: the sources present, each at today's preferred-preset weight (no new weighting) */
+  const PRESET = C.blend.presetWeights("preferred", CFG.blend, {});
+  const COMMERCIAL_RECIPE = { preset: "commercial", ws: { nws_grid: PRESET.nws, ncep_rrfs_conus: PRESET.ncep_rrfs_conus, rrfs_ens: PRESET.rrfs_ens }, rules: null, label: "NWS forecast grid",
+    verified: "Commercial profile (preview): National Weather Service and NOAA data only." };
+  /* our native RRFS point feed (NOAA, public domain) covers venues within 3 km of CVG; older than the direct reader allows: not used */
+  const RRFS_PT = { lat: 39.04456, lon: -84.67229 }, nearRrfs = (w) => Math.hypot((w.lat - RRFS_PT.lat) * 111.2, (w.lon - RRFS_PT.lon) * 86.4) <= 3;
+  const rrfsFresh = (f, now = Date.now()) => { const i = Date.parse(f && f.cycle), g = Date.parse(f && f.generatedAt); return Number.isFinite(i) && Number.isFinite(g) && now - i <= 16 * 3600e3 && now - g <= 8 * 3600e3 && i <= now && g <= now + 5 * 60e3; };
   async function load(where, { days = 7, thunder = true } = {}) {
     /* a slow secondary feed (NWS, ensembles, thunder data, run metadata) must not hold the briefing hostage:
        after its cap the page renders without it and names it as missing */
@@ -64,7 +70,8 @@
        ensemble, thunder or run-time request is made */
     if (O.Data.commercial) {
       const NW = await capped(O.Data.loadNWS(where).catch((e) => ({ ok: false, reason: `NWS unavailable (${e.message || e})` })), 15000, { ok: false, reason: "NWS did not respond within 15 s" });
-      return assemble(where, { B: O.Data.nwsAxis(NW, days), NW, BE: { empty: true }, TH: null, META: {}, days });
+      const RF = nearRrfs(where) ? await capped(O.Data.getJSON(O.Data.RRFS_FEED, 2).catch(() => null), 10000, null) : null;
+      return assemble(where, { B: O.Data.nwsAxis(NW, days), NW, BE: { empty: true }, TH: null, META: {}, days, RF });
     }
     const [B, NW, BE, TH, META] = await Promise.all([
       O.Data.loadModels(CFG.blend, { ...where, days }),
@@ -99,7 +106,17 @@
       const P = root.OpsPoint, pay = P.fromNwsGrid(NW.parts.grid, { lat: where.lat, lon: where.lon, from: B.ms[0], hours: B.ms.length }), bad = P.validate(pay, { commercial: true });
       if (bad.length) (B.problems = B.problems || []).push(`NWS forecast grid: ${bad[0]}`);
       else { const M = P.toModel(pay, B.ms, CFG.blend.params), { ptype, ...h } = M.h; B.models.nws_grid = { ...M, kind: "nws", h, ptype, iv: { precipitation: M.iv.precipitation || [], snowfall: M.iv.snowfall || [] }, payload: pay }; }
-      delete B.models.nws; }
+      delete B.models.nws;
+      /* at CVG: the RRFS deterministic run and its members, through the same payload and licence check */
+      if (parts.RF) {
+        if (!rrfsFresh(parts.RF)) (B.problems = B.problems || []).push("RRFS point feed: older than allowed, not used");
+        else [["ncep_rrfs_conus", "deterministic"], ["rrfs_ens", "ensemble"]].forEach(([id, kind]) => {
+          const pay = P.fromNoaaPoints(parts.RF, { kind }), bad = pay.error ? [pay.error] : P.validate(pay, { commercial: true });
+          if (bad.length) { (B.problems = B.problems || []).push(`RRFS ${kind}: ${bad[0]}`); return; }
+          const M = P.toModel(pay, B.ms, CFG.blend.params), { ptype, ...h } = M.h;
+          B.models[id] = { ...M, h, kind: kind === "ensemble" ? "ens" : "model", n: M.members ? M.members.length : undefined, retrievedAt: parts.RF.__retrievedAt || null, fromCache: !!parts.RF.__fromCache, payload: pay };
+        });
+      } }
     B.viewedAt = Date.now();
     const ws = {}; Object.keys(RB.ws).forEach((id) => { if (B.models[id] && RB.ws[id] > 0) ws[id] = RB.ws[id]; });
     const ctx = S.context({ C, T: root.ModelTrends, B, ws, rules: RB.rules, TH, thWs: O.savedWeights(CFG.thunder), meta: META, nws: NW, now: Date.now() });
@@ -158,7 +175,7 @@
     return { log, parts };
   }
   /* "Model blend: default recipe · 9 of 13 sources · missing RRFS 3 km (no coverage here)" */
-  const blendLine = (res) => res.commercial ? `NWS forecast grid${res.NW && res.NW.status && res.NW.status.ageH && Number.isFinite(res.NW.status.ageH.grid) ? `, updated ${fmt.age(res.NW.status.ageH.grid)} ago` : ""}` : `${res.recipe}${res.market.tuned ? "" : " · unverified for this market"} · ${res.feeds.used.length} of ${res.feeds.used.length + res.feeds.missing.length} sources${res.feeds.missing.length ? ` · missing ${res.feeds.missing.map((m) => `${m.name} (${m.why})`).join(", ")}` : ""}`;
+  const blendLine = (res) => res.commercial ? `NWS forecast grid${res.NW && res.NW.status && res.NW.status.ageH && Number.isFinite(res.NW.status.ageH.grid) ? `, updated ${fmt.age(res.NW.status.ageH.grid)} ago` : ""}${res.ctx && res.ctx.ws && res.ctx.ws.ncep_rrfs_conus ? ` · NOAA RRFS at CVG${res.ctx.ws.rrfs_ens ? " with its 5 members" : ""}` : ""}` : `${res.recipe}${res.market.tuned ? "" : " · unverified for this market"} · ${res.feeds.used.length} of ${res.feeds.used.length + res.feeds.missing.length} sources${res.feeds.missing.length ? ` · missing ${res.feeds.missing.map((m) => `${m.name} (${m.why})`).join(", ")}` : ""}`;
   /* the official NWS point forecast, labelled as NWS and kept separate from the blend */
   function nwsBlock(res, tz, { from = null, to = null, max = 4 } = {}) {
     const NW = res.NW;

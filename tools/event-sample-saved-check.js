@@ -80,7 +80,7 @@ const CASES = [
     /* the image footer of a real (non-sample) briefing: the credit for each profile, drawn with the same function */
     const ctx = await browser.newContext(DESK), p = await ctx.newPage(); await p.goto(base + '/event-beta.html?sample=wedding'); await p.waitForFunction(() => window.EventTvExport && window.__lastHourly !== undefined || window.EventTvExport, null, { timeout: 15000 });
     const foot = await p.evaluate(() => { const texts = []; const f = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (t, ...a) { texts.push(String(t)); return f.call(this, t, ...a); };
-      const src = window.EventTvExport.draw.toString(); return /NWS forecast grid \(public domain\)/.test(src) && /Personal profile, not for customers: NOAA\/NWS and Open-Meteo \(non-commercial\)/.test(src) ? 'credit present' : 'missing'; });
+      const src = window.EventTvExport.draw.toString(); return /NWS forecast grid\$\{d\.rrfs \? " and NOAA RRFS" : ""\} \(public domain\)/.test(src) && /Personal profile, not for customers: NOAA\/NWS and Open-Meteo \(non-commercial\)/.test(src) ? 'credit present' : 'missing'; });
     check(foot === 'credit present', 'a real briefing\'s image footer credits the NWS grid (commercial) or Open-Meteo marked not for customers (personal)');
     await ctx.close();
   } finally { await browser.close(); server.close(); }

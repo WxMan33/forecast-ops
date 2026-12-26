@@ -24,7 +24,15 @@ const server = http.createServer((req, res) => { const f = path.resolve(root, de
 let failed = 0;
 const check = (ok, name) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
 
-async function open(browser, base, { phone = false, seed = true, scenario = {}, ctx: given = null, personal = false } = {}) {
+/* a synthetic NOAA RRFS point feed at CVG airport (schema 1, as feeds/rrfs-cvg.json): a deterministic run and 5 members */
+const RRFS_AT = { lat: 39.04456, lon: -84.67229 }, AIR = { ...EVENT, id: 'ev_air', name: 'Synthetic Airport Night', loc: { name: 'CVG Airport, Hebron, KY', ...RRFS_AT } };
+function rrfsFeed(ageH = 3) { const init = NOW - ageH * 3600e3 - ((NOW - ageH * 3600e3) % 3600e3), n = 61, row = (f) => Array.from({ length: n }, (_, i) => f(i)), hourly = (d) => ({ temperature_2m: row((i) => 4 + d + Math.sin(i / 4)), precipitation: row(() => 0), snowfall: row(() => 0) });
+  const members = { deterministic: { hourly: { ...hourly(0), visibility: row(() => 16000) }, grid: { lat: RRFS_AT.lat, lon: RRFS_AT.lon, distance: 1, elevation: 270 } } };
+  for (let m = 1; m <= 5; m++) members[`member0${m}`] = { hourly: hourly(m - 3), grid: { lat: RRFS_AT.lat, lon: RRFS_AT.lon, distance: 1, elevation: 270 } };
+  return { schema: 1, method: 'rrfs-cvg-native-v1', generatedAt: new Date(init + 100 * 60e3).toISOString(), cycle: new Date(init).toISOString(), point: { name: 'CVG', ...RRFS_AT }, source: 'https://noaa-rrfs-pds.s3.amazonaws.com/', timezone: 'UTC',
+    units: { temperature_2m: '°C', precipitation: 'mm', snowfall: 'cm', visibility: 'm' }, members }; }
+
+async function open(browser, base, { phone = false, seed = true, scenario = {}, ctx: given = null, personal = false, rrfs = null, events = [EVENT] } = {}) {
   const ctx = given || await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, timezoneId: 'America/New_York' } : { viewport: { width: 1280, height: 960 }, timezoneId: 'America/New_York' });
   const st = { restricted: {}, outside: {}, allowed: {}, errors: [], personal }, key = (u) => u.hostname + u.pathname.split('/').slice(0, 3).join('/');
   if (given) await ctx.unrouteAll({ behavior: 'ignoreErrors' });
@@ -38,10 +46,11 @@ async function open(browser, base, { phone = false, seed = true, scenario = {}, 
     if (!ALLOWED.some((x) => x.test(u.hostname))) { st.outside[key(u)] = (st.outside[key(u)] || 0) + 1; return r.abort(); }
     st.allowed[u.hostname] = (st.allowed[u.hostname] || 0) + 1;
     if (u.hostname === 'api.weather.gov') { const a = await sim.answer(u.href, scenario, NOW, []).catch(() => null); if (!a) return r.fulfill({ status: 404, headers: CORS, body: '' }); return r.fulfill({ status: a.status, headers: CORS, contentType: 'application/json', body: a.body }); }
+    if (rrfs && /\/feeds\/rrfs-cvg\.json$/.test(u.pathname)) return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(rrfs) });
     return r.fulfill({ status: 404, headers: CORS, body: '' }); // our own map frames and feeds: absent offline
   });
   if (!given) await ctx.addInitScript((sd) => { localStorage.setItem('beta_analytics_optout', '1'); localStorage.setItem('fo_analytics_optout', '1');
-    if (sd && !sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('beta_events_v2', sd); } }, seed ? JSON.stringify([EVENT]) : null);
+    if (sd && !sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('beta_events_v2', sd); } }, seed ? JSON.stringify(events) : null);
   const p = await ctx.newPage(); p.on('pageerror', (e) => st.errors.push(e.message));
   await p.clock.install({ time: new Date(NOW - 60000) }); await p.clock.pauseAt(new Date(NOW));
   return { ctx, p, st };
@@ -133,6 +142,21 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
     { const { ctx, p, st } = await open(browser, base);
       await p.goto(`${base}/event-beta.html?ev=${EVENT.id}`); await settle(p);
       check(Object.keys(st.restricted).some((k) => /open-meteo/.test(k)), `control (no flag): the guard sees Open-Meteo requests (${Object.keys(st.restricted).length} kinds)`);
+      await ctx.close(); }
+    /* 7. a venue at CVG airport, inside our NOAA RRFS feed's 3 km: the RRFS run and its 5 members join the NWS grid at the standard
+       recipe's weights, named on the sources line, footer and print; a stale feed is left out and named, never used */
+    { const { ctx, p, st } = await open(browser, base, { rrfs: rrfsFeed(3), events: [AIR] });
+      await p.goto(`${base}/event-beta.html?data=commercial&ev=${AIR.id}`); await settle(p);
+      const v = await p.evaluate(() => { document.querySelectorAll('details').forEach((d) => (d.open = true)); const t = (s) => ((document.querySelector(s) || {}).textContent || '').replace(/\s+/g, ' ');
+        return { line: t('#blendLine'), foot: t('#foot'), ens: !!document.querySelector('#ensDetail'), built: t('#evExtra') + t('main') }; });
+      check(/NOAA RRFS at CVG with its 5 members/.test(v.line) && /NOAA RRFS \(public domain\)/.test(v.foot), `CVG airport: RRFS and its members join the NWS grid, named on the sources line and footer ("${v.line.slice(0, 90)}")`);
+      check(v.ens && /with NOAA's RRFS model run and its 5 members/.test(v.built), 'CVG airport: the members show the rain-across-members detail, and "How this briefing is built" says what is blended');
+      check(!Object.keys(st.restricted).length && !Object.keys(st.outside).length && !st.errors.length, `CVG airport: restricted ${list(st.restricted)}; outside ${list(st.outside)}; errors ${st.errors.length}`);
+      await ctx.close(); }
+    { const { ctx, p, st } = await open(browser, base, { rrfs: rrfsFeed(20), events: [AIR] });
+      await p.goto(`${base}/event-beta.html?data=commercial&ev=${AIR.id}`); await settle(p);
+      const v = await p.evaluate(() => { document.querySelectorAll('details').forEach((d) => (d.open = true)); return { line: (document.querySelector('#blendLine') || {}).textContent || '', all: document.body.textContent.replace(/\s+/g, ' ') }; });
+      check(!/RRFS/.test(v.line) && /RRFS point feed: older than allowed, not used/.test(v.all) && !Object.keys(st.restricted).length, 'CVG airport, stale RRFS feed: not used, and named as missing; still no restricted request');
       await ctx.close(); }
   } finally { await browser.close(); server.close(); }
   console.log(failed ? `${failed} commercial-profile check(s) failed` : 'all commercial-profile checks passed');
