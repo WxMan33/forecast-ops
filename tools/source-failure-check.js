@@ -14,7 +14,8 @@ const server = http.createServer((req, res) => { const rel = decodeURIComponent(
 let failed = 0, browser;
 const check = (ok, name) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'Retry-After' };
-const GEO = { results: [{ name: 'Columbus', latitude: sim.VENUES.cmh.lat, longitude: sim.VENUES.cmh.lon, country_code: 'US', admin1: 'Ohio', timezone: 'America/New_York', population: 900000 }] };
+/* place search reads the Census places list; here one row, Columbus at the simulated venue's coordinates */
+const PLACES = [['Columbus', 'OH', sim.VENUES.cmh.lat, sim.VENUES.cmh.lon, 900000]];
 const EVENT = { id: 'ev_sim', name: 'Synthetic Riverfront Night', loc: { name: sim.VENUES.cvg.name, lat: sim.VENUES.cvg.lat, lon: sim.VENUES.cvg.lon }, tz: 'America/New_York',
   times: { setup: '2026-11-12T12:00', gates: '2026-11-12T16:30', start: '2026-11-12T17:00', end: '2026-11-12T22:00', teardown: '2026-11-13T00:00' }, gust: 25 };
 
@@ -23,8 +24,8 @@ async function open(base, { phone = false, theme = 'light' } = {}) {
   const state = { scenario: {}, log: [], errors: [] };
   await ctx.route('**/*', async (r) => {
     const url = r.request().url(), u = new URL(url);
+    if (u.origin === base && /\/data\/census\/us-places\.json$/.test(u.pathname)) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(PLACES) });
     if (u.origin === base) return r.continue();
-    if (u.hostname === 'geocoding-api.open-meteo.com') return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(GEO) });
     if (/^(api|ensemble-api)\.open-meteo\.com$|^api\.weather\.gov$/.test(u.hostname)) {
       const a = await sim.answer(url, state.scenario, NOW, state.log).catch(() => null);
       if (!a) return r.fulfill({ status: 404, headers: CORS, body: '' });
