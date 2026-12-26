@@ -405,9 +405,10 @@
          deterministic models (and NWS) only and can look narrower than usual; pages label it instead of narrowing silently */
       const recipe = opts.recipe || ws, wantedEns = config.blend.extra.filter((e) => e.kind === "ens" && (recipe[e.id] || 0) > 0), ensWanted = wantedEns.length > 0;
       const modelsOnly = { hi: ensWanted && hi.v != null && !ensR.hi, lo: ensWanted && lo.v != null && !ensR.lo, qpf: ensWanted && qpf.v != null && !ensR.qpf };
-      /* why: "down" when none of the recipe's ensembles loaded (the same for every day, so pages say it once);
-         "range" when one loaded but has no value here, usually past its forecast length (e.g. RRFS after ~60 h) */
-      const modelsOnlyWhy = !(modelsOnly.hi || modelsOnly.lo || modelsOnly.qpf) ? null : wantedEns.some((e) => (ws[e.id] || 0) > 0 && data.models[e.id]) ? "range" : "down";
+      /* why: "down" when any of the recipe's ensembles did not load (the same for every day, so pages say it once);
+         "range" when all of them loaded but none has a value here, usually past their forecast length (e.g. RRFS after
+         ~60 h). The recipe says which ensembles were wanted; ws (unloaded sources dropped) says which loaded. */
+      const modelsOnlyWhy = !(modelsOnly.hi || modelsOnly.lo || modelsOnly.qpf) ? null : wantedEns.every((e) => (ws[e.id] || 0) > 0 && data.models[e.id]) ? "range" : "down";
       return {
         hi: hi.v, lo: lo.v, qpf: qpf.v, sn: sn.v, pop: pop.v, gust: gust.v, feel: feel.v, dew: dew.v, wind: wind.v, windDir: windDir.deg, windCalm: windDir.calm, windVariable: windDir.variable,
         hiR: [hi.p10, hi.p90], loR: [lo.p10, lo.p90], qpfR: [qpf.p10, qpf.p90], snR: [sn.p10, sn.p90],

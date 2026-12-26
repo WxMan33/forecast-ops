@@ -454,12 +454,16 @@ eq(C.verify.record({ kind: "daily", source: "nws", values: { hi: 60 } }).schema,
   const short = (v) => T.map(() => v); // values for Dec 24 only; the Dec 26 hours added below are null
   const rr = { kind: "ens", n: 2, members: [{ h: { temperature_2m: short(56), precipitation: short(0.01) } }, { h: { temperature_2m: short(60), precipitation: short(0.03) } }], h: { temperature_2m: short(58) } };
   const T2 = T.map((t) => t.replace("2026-12-24", "2026-12-26")), ms2 = ms.map((m) => m + 2 * 864e5);
-  const late = C.blend.dailyRows({ times: T.concat(T2.slice(1)), ms: ms.concat(ms2.slice(1)), dtimes: [], models: {
+  const lateData = { times: T.concat(T2.slice(1)), ms: ms.concat(ms2.slice(1)), dtimes: [], models: {
     a: { h: { temperature_2m: T.concat(T2.slice(1)).map(() => 58), precipitation: T.concat(T2.slice(1)).map((_, i) => (i ? 0.01 : 0)) }, d: {} },
     b: { h: { temperature_2m: T.concat(T2.slice(1)).map(() => 61), precipitation: T.concat(T2.slice(1)).map((_, i) => (i ? 0.02 : 0)) }, d: {} },
-    rrfs_ens: { ...rr, members: rr.members.map((m) => ({ h: { temperature_2m: m.h.temperature_2m.concat(T2.slice(1).map(() => null)), precipitation: m.h.precipitation.concat(T2.slice(1).map(() => null)) } })), h: { temperature_2m: rr.h.temperature_2m.concat(T2.slice(1).map(() => null)) } } } }, { a: 1, b: 1, rrfs_ens: 1 });
+    rrfs_ens: { ...rr, members: rr.members.map((m) => ({ h: { temperature_2m: m.h.temperature_2m.concat(T2.slice(1).map(() => null)), precipitation: m.h.precipitation.concat(T2.slice(1).map(() => null)) } })), h: { temperature_2m: rr.h.temperature_2m.concat(T2.slice(1).map(() => null)) } } } };
+  const late = C.blend.dailyRows(lateData, { a: 1, b: 1, rrfs_ens: 1 });
   const lastDay = late[late.length - 1];
   eq([late[0].modelsOnlyWhy, lastDay.modelsOnly.hi, lastDay.modelsOnlyWhy], [null, true, "range"], "models only: past a loaded ensemble's range the reason is \"range\", not ensembles down");
+  /* ws4's mixed case: the recipe also weights ECMWF ENS, which did not load, so past RRFS's range the reason is "down" */
+  const mixed = C.blend.dailyRows(lateData, { a: 1, b: 1, rrfs_ens: 1 }, { recipe: { a: 1, b: 1, rrfs_ens: 1, ecmwf_ens: 4 } });
+  eq(mixed[mixed.length - 1].modelsOnlyWhy, "down", "models only: one wanted ensemble down and another past its range reads \"down\"");
 }
 console.log(`ok - ${n} checks passed`);
 
