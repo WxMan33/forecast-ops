@@ -173,6 +173,7 @@
     const long = part({ timeZoneName: "longGeneric" }, now), abbrs = [...new Set([now, new Date(now.getTime() + spanDays * 864e5)].map((d) => part({ timeZoneName: "short" }, d)))];
     return abbrs.some((a) => /^GMT/.test(a)) || long === abbrs[0] ? long : long + " (" + abbrs.join("/") + ")"; } catch (e) { return z; } };
   const t = (iso, day) => T.fmtTime(iso, tz(), { day });
+  const tEnd = (iso) => t(iso, T.otherDay(iso, now, tz())); // an end time names its day when it is not today
   const shown = (p) => S.layers[p.family || "severe"] !== false;
   /* NWS alerts and SPC MDs stay in the side panel whatever the map shows: a hazard turned off in Layers hides it from the map only */
   const panelAlert = (p) => isLive() && (p.sourceId === "nws-alerts" || p.kind === "md");
@@ -1220,7 +1221,7 @@
   const lastKnown = (u) => `<span class="tx-flag">LAST CONFIRMED ${esc(t(u).toUpperCase())} · SOURCE NOT RESPONDING</span>`;
   function item(p, opts = {}) {
     const r = rel(p), u = unconfirmed(p);
-    const when = p.kind === "outlook" ? "Day " + p.day + " · until " + t(p.validEnd, true) : p.expires == null ? "Valid time unavailable (NOAA map service)" : (u ? "Published expiration " : "Until ") + t(p.expires) + (u ? "" : " · " + T.untilText(p.expires, now));
+    const when = p.kind === "outlook" ? "Day " + p.day + " · until " + t(p.validEnd, true) : p.expires == null ? "Valid time unavailable (NOAA map service)" : (u ? "Published expiration " : "Until ") + tEnd(p.expires) + (u ? "" : " · " + T.untilText(p.expires, now));
     const title = p.kind === "outlook" ? olabel(p) : p.title;
     const showRel = opts.rel !== false && p.kind !== "outlook" && r.kind !== "none";
     return `<button type="button" class="tx-item${S.hover === p.id ? " hl" : ""}" data-id="${esc(p.id)}" style="--tx-c:${colorOf(p)}">${swatch(p)}<span>`
@@ -1278,7 +1279,7 @@
     for (const p of data.ended || []) { const r = rel(p); if (!["covers", "near"].includes(r.kind)) continue;
       out.push(`<div class="px-notice info"><b>${esc(p.title)} ${p.endedBy === "cancelled" ? "cancelled by NWS" : p.endedBy === "no longer listed" ? "no longer listed by NWS" : p.endedBy === "upgraded" ? "replaced by a new product" : "ended"} at ${esc(t(p.ended || p.expires))}.</b> It ${r.kind === "covers" ? "covered" : "was near"} the venue.</div>`); }
     for (const o of [1, 2]) if (data.sources["day" + o].outlook === "expired") out.push(`<div class="px-notice"><b>SPC Day ${o} outlook expired at ${esc(t(data.sources["day" + o].validEnd))}.</b> It is no longer drawn; waiting for SPC's next issuance.</div>`);
-    for (const p of lapsed()) out.push(`<div class="px-notice"><b>${esc(p.title)} reached its published expiration (${esc(t(p.expires))}).</b> It is no longer shown as active. We could not confirm it with NWS after ${esc(t(data.sources[SRC_OF(p)].lastOk))}, so current status, including any new warning, is unknown.</div>`);
+    for (const p of lapsed()) out.push(`<div class="px-notice"><b>${esc(p.title)} reached its published expiration (${esc(tEnd(p.expires))}).</b> It is no longer shown as active. We could not confirm it with NWS after ${esc(t(data.sources[SRC_OF(p)].lastOk))}, so current status, including any new warning, is unknown.</div>`);
     return out.join("");
   }
 
@@ -1289,12 +1290,12 @@
     for (const p of covers.filter((x) => ["warning", "watch", "advisory", "statement"].includes(x.kind))) {
       const u = unconfirmed(p);
       lines.push({ p, at: true, head: u ? `Last known: ${p.event} at the venue` : `${p.event} in effect at the venue`,
-        sub: u ? `Last confirmed ${t(u)} · published expiration ${t(p.expires)}` : `Until ${t(p.expires)} · ${T.untilText(p.expires, now)}` });
+        sub: u ? `Last confirmed ${t(u)} · published expiration ${tEnd(p.expires)}` : `Until ${tEnd(p.expires)} · ${T.untilText(p.expires, now)}` });
     }
     for (const p of near) {
       const r = rel(p), u = unconfirmed(p);
       lines.push({ p, at: false, head: `${u ? "Last known: " : ""}${p.event} ${T.distanceText(r.km)} ${r.dir} of the venue`,
-        sub: `The venue is outside the warning area · ${u ? "published expiration " : "until "}${t(p.expires)}` });
+        sub: `The venue is outside the warning area · ${u ? "published expiration " : "until "}${tEnd(p.expires)}` });
     }
     return lines;
   }
@@ -1394,7 +1395,7 @@
     const row = (k, what, val, color, when, sec) => `<div class="px-site" data-sec="${sec}"><span class="px-site-sw" style="background:${color || "transparent"};border-color:${color ? "transparent" : "var(--line)"}"></span><span class="px-site-k">${official() && SRC_LINK[k] ? `<a href="${esc(SRC_LINK[k])}" target="_blank" rel="noopener">${esc(what)}</a>` : esc(what)}</span><span class="px-site-v">${esc(val)}${when ? `<small>${esc(when)}</small>` : ""}</span></div>`;
     { const o = T.outlookAt(outlooks(1), pt);
       rows.push(row("day1", "SPC Day 1 outlook", o ? lastKnownArea("day1", T.outlookLabel(o.category)) : olUnknown(1) || sayNone("day1", "No severe or thunderstorm area", "Severe risk"), o ? OUTLOOK_COLOR[o.category] : null, o ? "until " + t(o.validEnd, true) : "", "spc")); }
-    for (const p of venueCovers().filter((x) => x.kind === "md")) rows.push(row("md", "SPC " + shortTitle(p), "discussion area includes the venue", colorOf(p), p.expires ? "until " + t(p.expires) : "", "spc-md"));
+    for (const p of venueCovers().filter((x) => x.kind === "md")) rows.push(row("md", "SPC " + shortTitle(p), "discussion area includes the venue", colorOf(p), p.expires ? "until " + tEnd(p.expires) : "", "spc-md"));
     { const at = eroOut(1).filter((p) => p.geometry && T.contains(p.geometry, pt)).sort((a, b) => FX.ERO_CATS.indexOf(b.category) - FX.ERO_CATS.indexOf(a.category))[0];
       rows.push(row("ero1", "WPC excessive rainfall, Day 1", at ? lastKnownArea("ero1", FX.ERO_NAME[at.category] + " risk (" + (FX.ERO_CATS.indexOf(at.category) + 1) + " of 4)") : sayNone("ero1", "Below Marginal (no area at the venue)", "Excessive rainfall risk"), at ? ERO_COLOR[at.category] : null, at && at.validEnd ? "until " + t(at.validEnd, true) : "", "ero")); }
     return `<div class="px-h">Today at the venue</div>` + rows.join("");
@@ -1497,7 +1498,7 @@
     }
     if (sev) h += `<div class="px-h">Outlook areas</div>` + (sorted.length ? sorted.map((p) => item(p, { tag: S.scope === "venue" && at && p.id === at.id ? "Highest category at the venue" : "" })).join("") : `<p class="px-empty">${unk ? esc(unk) + "." : "No outlook areas."}</p>`);
     const actW = active().filter((p) => p.kind === "warning");
-    if (actW.length) h += `<div class="px-h">Active now</div><button type="button" class="tx-item" data-view-go="active" style="--tx-c:${colorOf(actW[0])}">${swatch(actW[0])}<span><b>${actW.length} active warning${actW.length > 1 ? "s" : ""}</b><span class="tx-meta">${day === 1 ? "Shown as dashed outlines, labelled Active now · " : "Not drawn on the Day 2 map · "}open Active now →</span></span></button>`;
+    if (actW.length) h += `<div class="px-h">Active now</div><button type="button" class="tx-item" data-view-go="active" style="--tx-c:${colorOf(actW[0])}">${swatch(actW[0])}<span><b>${actW.length} active warning${actW.length > 1 ? "s" : ""}</b><span class="tx-meta">${day === 1 ? "Shown as dashed outlines, labelled Active now · " : `Not drawn on the Day ${day} map · `}open Active now →</span></span></button>`;
     h += `<a class="px-link" href="severe.html#severe-daily">Open the regional Severe viewer →</a>`;
     return h;
   }
@@ -1576,7 +1577,7 @@
   }
   function mapRow(p, named) {
     const u = unconfirmed(p), r = rel(p), area = String(p.area || "").trim();
-    const when = p.expires == null ? "Valid time unavailable" : (u ? "Published expiration " : "Until ") + t(p.expires) + (u ? "" : " · " + T.untilText(p.expires, now));
+    const when = p.expires == null ? "Valid time unavailable" : (u ? "Published expiration " : "Until ") + tEnd(p.expires) + (u ? "" : " · " + T.untilText(p.expires, now));
     return `<button type="button" class="tx-item px-maprow${S.hover === p.id ? " hl" : ""}" data-id="${esc(p.id)}" data-maprow style="--tx-c:${colorOf(p)}">${swatch(p)}<span>`
       + (named ? `<b>${esc(p.event || p.title)}</b>` : "")
       + (area ? `<span class="tx-meta px-area">${esc(area.length > 160 ? area.slice(0, 157) + "…" : area)}</span>` : p.geometrySource === "counties" ? `<span class="tx-meta">${esc(countyText(p))}</span>` : "")

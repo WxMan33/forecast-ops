@@ -24,7 +24,7 @@
   const ISSUER = { spc: "NWS Storm Prediction Center", wpc: "NWS Weather Prediction Center", nhc: "National Hurricane Center" };
   const URL = {
     spc: (d) => "https://www.spc.noaa.gov/products/outlook/day" + d + "otlk.html",
-    spc48: "https://www.spc.noaa.gov/products/exper/day4-8/",
+    spc48: "https://www.spc.noaa.gov/products/outlook/day48otlk.html",
     fire: "https://www.spc.noaa.gov/products/fire_wx/",
     ero: "https://www.wpc.ncep.noaa.gov/qpf/excessive_rainfall_outlook_ero.php",
     wssi: "https://www.wpc.ncep.noaa.gov/wwd/pwssi/",

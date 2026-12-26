@@ -97,4 +97,17 @@ ok("contains(): a missing or non-numeric point is never inside (live zone-based 
   const sq = { type: "Polygon", coordinates: [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]] };
   assert.strictEqual(T.contains(sq, null), false); assert.strictEqual(T.contains(sq, undefined), false); assert.strictEqual(T.contains(sq, [NaN, 0.5]), false); assert.strictEqual(T.contains(sq, [0.5, 0.5]), true);
 });
+ok("sweep Dec 26: an expiry on another day names the day; the Day N note names its own day", () => {
+  const fs = require("fs"), path = require("path"); // a warning ending on another day named only the clock time ("Until 4:00 AM EST · 64 h 14 min left")
+  const now = Date.parse("2026-12-26T16:46:00Z"), tz = "America/New_York";
+  assert.strictEqual(T.otherDay("2026-12-26T21:00:00Z", now, tz), false);   // 4 PM today
+  assert.strictEqual(T.otherDay("2026-12-27T04:59:00Z", now, tz), false);   // 11:59 PM today in ET (already tomorrow in UTC)
+  assert.strictEqual(T.otherDay("2026-12-27T05:00:00Z", now, tz), true);    // midnight: tomorrow
+  assert.strictEqual(T.otherDay("2026-12-29T09:00:00Z", now, tz), true);    // 64 h out
+  const src = fs.readFileSync(path.join(__dirname, "..", "assets", "threats.js"), "utf8");
+  assert.ok(!/"Not drawn on the Day 2 map/.test(src), "Day 3 view said Day 2");
+  assert.ok(!/[^.\w]t\(p\.expires\)/.test(src), "an expiry printed without its day (use tEnd)"); // all end-time sites go through tEnd
+  assert.ok(/const tEnd = \(iso\) => t\(iso, T\.otherDay\(iso, now, tz\(\)\)\)/.test(src), "tEnd names the day when it is not today");
+});
+
 console.log(n + " passed");
