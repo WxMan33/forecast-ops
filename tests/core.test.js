@@ -427,5 +427,14 @@ eq(C.verify.record({ kind: "daily", source: "nws", values: { hi: 60 } }).schema,
   eq(C.blend.PREFERRED.appliedId, C.blend.PREFERRED.id + "+" + C.blend.SOURCE_POLICY.id, "count once: applied recipe version names the weights and the source policy");
   const noH = mk(); delete noH.models.gfs_hrrr; C.blend.addSources(noH, null, null); eq([noH.models.gfs_seamless.h.temperature_2m, noH.countedOnce], [sm.temperature_2m, {}], "count once: no HRRR loaded, GFS kept in full");
 }
+/* status chip time names its zone: the page's stated zone, not a bare browser clock (heads-up#76 8098509375) */
+{
+  const at = Date.UTC(2026, 11, 26, 21, 48);
+  eq(C.time.clockStamp(at, "America/New_York"), "4:48PM EST", "chip time: page zone with abbreviation");
+  eq(C.time.clockStamp(at, "America/Denver"), "2:48PM MST", "chip time: follows the forecast point's zone, not the browser's");
+  eq(C.time.clockStamp(Date.UTC(2026, 6, 4, 21, 48), "America/New_York"), "5:48PM EDT", "chip time: daylight time named EDT");
+  assert.ok(/^\d{1,2}:\d{2}(AM|PM) \S+$/.test(C.time.clockStamp(at)), "chip time: no page zone still carries a zone name"); n++;
+  eq(C.time.clockStamp(at, "Not/AZone").split(" ").length, 2, "chip time: a bad zone falls back to the browser clock, still labelled");
+}
 console.log(`ok - ${n} checks passed`);
 
