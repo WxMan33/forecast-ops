@@ -58,7 +58,7 @@
     }
     data = res;
     data.nws = nw; data.nwsAxis = nw && nw.ok ? C.nws.onAxis(nw, data.ms) : null;
-    O.dataStatus([...res.problems, ...(nw && nw.ok ? [] : [`NWS: ${nw ? nw.reason : "unavailable"}`])]);
+    O.dataStatus([...res.problems, ...(nw && nw.ok ? [] : [`NWS: ${nw ? nw.reason : "unavailable"}`])], data.tz);
     $("runMsg").textContent = `${Object.keys(res.models).length} models loaded` + (res.problems.length ? ` · ${res.problems.join(" · ")}` : "") + ` · times in ${O.tzShort(data.tz)}`;
     sel = null; fresh = true;
     render();
