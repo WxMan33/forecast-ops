@@ -110,7 +110,17 @@
     if (Date.now() >= w.until) { try { store.removeItem(waitKey(url)); } catch (e) { /* none */ } return null; }
     return w;
   }
+  /* Open-Meteo through the server relay (functions/api/om), which adds the commercial key on the server: branch previews
+     only, with ?om=relay (this site's relay) or ?omBase=<url>. Off by default: without either, every address is unchanged. */
+  const OM_BASE = (() => { try { if (typeof location === "undefined") return null; const q = new URLSearchParams(location.search);
+    if (q.get("omBase")) return q.get("omBase").replace(/\/$/, ""); if (q.get("om") === "relay") return new URL("api/om", location.href).href; } catch (e) { /* default */ } return null; })();
+  function omUrl(u) {
+    if (!OM_BASE) return u;
+    return u.replace(/^https:\/\/api\.open-meteo\.com\/v1\/forecast\?/, OM_BASE + "/forecast?").replace(/^https:\/\/ensemble-api\.open-meteo\.com\/v1\/ensemble\?/, OM_BASE + "/ensemble?")
+      .replace(/^https:\/\/geocoding-api\.open-meteo\.com\/v1\/search\?/, OM_BASE + "/geocoding?").replace(/^https:\/\/api\.open-meteo\.com\/data\/([a-z0-9_]+)\/static\/meta\.json$/, OM_BASE + "/meta/$1");
+  }
   async function getJSON(url, cacheMin = 15, headers) {
+    url = omUrl(url);
     const key = CACHE + url, waits = storeOf(), store = cacheMin ? waits : null;
     if (store) {
       const c = cacheRead(store, key, cacheMin * 60e3);
@@ -366,7 +376,7 @@
     }));
     return out;
   }
-  const OpsData = { getJSON, retryAfterSeconds, loadModelMeta, fetchModel, pick, loadModels, buildModels, loadEnsemble, buildEnsemble, zeroTinySnowfall, toMeters, loadNWS, withAxis, directRrfsResponse, loadDirectRrfs };
+  const OpsData = { getJSON, retryAfterSeconds, loadModelMeta, fetchModel, pick, loadModels, buildModels, loadEnsemble, buildEnsemble, zeroTinySnowfall, toMeters, loadNWS, withAxis, directRrfsResponse, loadDirectRrfs, omUrl };
   if (typeof module !== "undefined" && module.exports) module.exports = OpsData;
   root.OpsData = OpsData;
 })(typeof self !== "undefined" ? self : globalThis);
