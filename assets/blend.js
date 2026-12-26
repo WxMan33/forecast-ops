@@ -167,9 +167,10 @@
       return `<b>${utc(md.provenance.cycle)}</b> <span class="cyc conf">confirmed</span><div class="msg">NOAA GRIB2 init; feed built ${utc(md.provenance.generatedAt)}</div>`;
     if (id === "nws") { const u = nws && nws.status && nws.status.updated && nws.status.updated.grid; return u ? `updated ${O.esc(local(u))} <span class="cyc conf">from NWS</span><div class="msg">issuance, not a model run</div>` : '<span class="msg">update time unavailable</span>'; }
     const m = meta && meta[id];
+    if (!(id in C.config.metaIds)) return '<span class="msg">run time not reported by provider</span>';
     if (!meta) return '<span class="msg">checking…</span>';
     if (!m || m.error) return '<span class="msg">no run information</span>';
-    return `${utc(m.lastRunInit)} <span class="cyc rep">provider-reported</span>${SEAMLESS.has(id) ? '<div class="msg">seamless: combines runs</div>' : ""}`;
+    return `${utc(m.lastRunInit)} <span class="cyc rep">provider-reported</span>${SEAMLESS.has(id) ? '<div class="msg">global run (seamless: combines runs)</div>' : ""}`;
   }
   /* option B (heads-up#76 8070348525): where a source repeats another one exactly, it is counted once */
   function sameAsNote(id) {

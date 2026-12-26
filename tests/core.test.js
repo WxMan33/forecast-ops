@@ -465,5 +465,9 @@ eq(C.verify.record({ kind: "daily", source: "nws", values: { hi: 60 } }).schema,
   const mixed = C.blend.dailyRows(lateData, { a: 1, b: 1, rrfs_ens: 1 }, { recipe: { a: 1, b: 1, rrfs_ens: 1, ecmwf_ens: 4 } });
   eq(mixed[mixed.length - 1].modelsOnlyWhy, "down", "models only: one wanted ensemble down and another past its range reads \"down\"");
 }
+/* run-time metadata is asked only for sources whose provider publishes it: no RRFS ensemble meta.json exists (404) */
+eq("rrfs_ens" in C.config.metaIds, false, "meta ids: RRFS ensemble not asked for a run time it has no file for");
+eq(Object.values(C.config.metaIds).includes("ncep_rrfs_conus_ensemble"), false, "meta ids: no request to the missing RRFS ensemble metadata");
+eq([C.config.metaIds.meteofrance_seamless, C.config.metaIds.jma_seamless], ["meteofrance_arpege_world025", undefined], "meta ids: Météo-France reports its global run time; JMA is leaving Blend, so it has no meta id");
 console.log(`ok - ${n} checks passed`);
 
