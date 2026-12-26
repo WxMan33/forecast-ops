@@ -469,5 +469,14 @@ eq(C.verify.record({ kind: "daily", source: "nws", values: { hi: 60 } }).schema,
 eq("rrfs_ens" in C.config.metaIds, false, "meta ids: RRFS ensemble not asked for a run time it has no file for");
 eq(Object.values(C.config.metaIds).includes("ncep_rrfs_conus_ensemble"), false, "meta ids: no request to the missing RRFS ensemble metadata");
 eq([C.config.metaIds.meteofrance_seamless, C.config.metaIds.jma_seamless], ["meteofrance_arpege_world025", undefined], "meta ids: Météo-France reports its global run time; JMA is leaving Blend, so it has no meta id");
+/* status chip time names its zone: the page's stated zone, not a bare browser clock (heads-up#76 8098509375) */
+{
+  const at = Date.UTC(2026, 11, 26, 21, 48);
+  eq(C.time.clockStamp(at, "America/New_York"), "4:48PM EST", "chip time: page zone with abbreviation");
+  eq(C.time.clockStamp(at, "America/Denver"), "2:48PM MST", "chip time: follows the forecast point's zone, not the browser's");
+  eq(C.time.clockStamp(Date.UTC(2026, 6, 4, 21, 48), "America/New_York"), "5:48PM EDT", "chip time: daylight time named EDT");
+  assert.ok(/^\d{1,2}:\d{2}(AM|PM) \S+$/.test(C.time.clockStamp(at)), "chip time: no page zone still carries a zone name"); n++;
+  eq(C.time.clockStamp(at, "Not/AZone").split(" ").length, 2, "chip time: a bad zone falls back to the browser clock, still labelled");
+}
 console.log(`ok - ${n} checks passed`);
 

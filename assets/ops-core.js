@@ -113,6 +113,13 @@
       }
       return { ms, mode, consistent: !tz || ms.every((m, i) => time.toLocal(m, tz) === times[i].slice(0, 16)) };
     },
+    /* Status-chip clock with its zone named, e.g. "4:48PM EST": in the page's zone when given (the zone the page says its
+       times are in), else the browser's. Never a bare clock time. */
+    clockStamp(ms, tz) {
+      let t; try { t = new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz || undefined }); } catch (e) { t = new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }); tz = undefined; }
+      const z = time.abbr(ms, tz || undefined);
+      return t.replace(/\s/g, "").toUpperCase() + (z ? " " + z : "");
+    },
     /* Short zone name at an instant, e.g. "EDT". */
     abbr(ms, tz) { try { return new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "short" }).formatToParts(new Date(ms)).find((p) => p.type === "timeZoneName").value; } catch (e) { return ""; } },
   };
