@@ -50,7 +50,7 @@
   const link = () => { const u = new URL(location.href); u.hash = ""; u.search = isSample() ? new URLSearchParams(plan.sampleKind && plan.loc.name === S.SAMPLES[plan.sampleKind].venue.name ? { sample: plan.sampleKind }
     : { ...(plan.sampleKind ? { sample: plan.sampleKind } : {}), lat: plan.loc.lat, lon: plan.loc.lon, name: plan.loc.name, tz: plan.tz }) : new URLSearchParams({ e: S.eventToParam(plan) });
     if (ev.day) u.searchParams.set("day", ev.day.date); else if (dayList.length > 1 && dayPick === "all") u.searchParams.set("day", "all"); // a multi-day event opens on the day being looked at
-    if (O.Data.commercial) u.searchParams.set("data", "commercial"); // the commercial profile (preview) travels with the link
+    u.searchParams.set("data", "commercial"); // a shared link always opens on the commercial profile: a personal (Open-Meteo) session never reaches a customer
     const x = !isSample() && window.EventThreats && window.EventThreats.shareParams ? window.EventThreats.shareParams(plan) : null; if (x) Object.entries(x).forEach(([k, v]) => u.searchParams.set(k, v)); // weather threats: airports travel beside the event, never inside e
     return u.toString(); };
   /* Print / PDF sits in the toolbar with the other page controls (before Feedback); live once a briefing is ready */
@@ -699,7 +699,7 @@
       <details><summary>Sources and how recent they are</summary><table class="bx-age"><tbody>${ages.map((a) => `<tr><td>${esc(a.name)}</td><td class="n ${a.late ? "bx-late" : ""}">${a.unknown ? "run time unknown" : esc(fmt.age(a.ageH)) + " old" + (a.late ? " · late" : "")}</td></tr>`).join("")}</tbody></table></details>`}
       <p style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><a class="bx-btn" href="meteorologist-beta.html?${mq}">Meteorologist view of this venue</a><button class="bx-btn" type="button" id="printBtn">Print / PDF</button></p>`;
     $("printBtn").addEventListener("click", () => { printView(lastRes); window.print(); });
-    $("foot").innerHTML = `<span>Model guidance only, not an official forecast or warning. Follow NWS warnings and your venue's lightning policy.</span><span>${lastRes.sample ? "Sample weather, not a forecast." : lastRes.commercial ? "Data: National Weather Service forecast grid (public domain); map: NOAA HRRR." : "Data: Open-Meteo (CC BY 4.0), NWS, NOAA HRRR."} ${lastRes.problems.length ? `Partial data: ${esc(lastRes.problems.slice(0, 3).join("; "))}.` : ""}</span><span>Your events and venues are stored only in this browser.</span>`;
+    $("foot").innerHTML = `<span>Model guidance only, not an official forecast or warning. Follow NWS warnings and your venue's lightning policy.</span><span>${lastRes.sample ? "Sample weather, not a forecast." : lastRes.commercial ? "Data: National Weather Service forecast grid (public domain); map: NOAA HRRR." : "Personal profile, not for customers: Open-Meteo (non-commercial use), NWS, NOAA HRRR."} ${lastRes.problems.length ? `Partial data: ${esc(lastRes.problems.slice(0, 3).join("; "))}.` : ""}</span><span>Your events and venues are stored only in this browser.</span>`;
   }
 
   /* ---- printout: two US Letter pages for a typical single-day event, built from the same values as the screen ---- */
@@ -723,7 +723,7 @@
       const data = { title: lastRes && lastRes.sample ? ev.name : $("evName").textContent /* a sample image keeps "(sample)", like print */, venue: $("evVenue").textContent, when: (ev.day ? `Day ${ev.day.index + 1} of ${ev.day.count} · ` : "") + $("evWhen").textContent, takeaway: $("decision").textContent,
         daylight: lastView && lastView.daylight && lastView.daylight.note ? lastView.daylight.note : "",
         daylightLine: lastView && lastView.daylight && window.EventDaylight ? window.EventDaylight.lineText(lastView.daylight) : "",
-        sample: !!(lastRes && lastRes.sample), updated: when(updatedMs), zone: fmt.zone(lastHourly.V.span[0], ev.tz), view: lastHourly.V, nwsTypes: lastHourly.nwsTypes, gustLimit: ev.gust || 25, sun: lastHourly.sun || [],
+        sample: !!(lastRes && lastRes.sample), commercial: !!(lastRes && lastRes.commercial), updated: when(updatedMs), zone: fmt.zone(lastHourly.V.span[0], ev.tz), view: lastHourly.V, nwsTypes: lastHourly.nwsTypes, gustLimit: ev.gust || 25, sun: lastHourly.sun || [],
         /* the four charts (default) or the hourly table, both 1920 x 1080 */
         layout: layoutSel && layoutSel.value === "table" ? "table" : "charts",
         stamp: `${l.slice(0, 10)}-${l.slice(11, 13)}${l.slice(14, 16)}`,

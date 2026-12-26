@@ -232,7 +232,10 @@
     const times = ms.map((m) => Core.time.toLocal(m, tz)), dtimes = [...new Set(times.map((t) => t.slice(0, 10)))];
     return withAxis({ times, dtimes, tz, offset: Core.time.offsetMin(start, tz) * 60, models: {}, status: { nws: "ok" }, problems: [], failures: {}, commercial: true });
   }
-  /* preview flag: ?data=commercial runs a page on the commercial profile (NWS and NOAA only, no Open-Meteo) */
+  /* data profiles. commercial (?data=commercial): NWS and NOAA only, no Open-Meteo request of any kind. personal (today's
+     default, or ?data=personal): Brad's own non-commercial workflow on Open-Meteo, labelled "not for customers" on its
+     footer and PDF. A shared link always opens on commercial (beta-event.js), and the commercial guard below refuses
+     Open-Meteo before the browser cache is read, so a personal session in the same browser can't reach a commercial page. */
   const RESTRICTED = /^https?:\/\/([a-z0-9-]+\.)*open-meteo\.com\//i;
   const commercial = (() => { try { return /[?&]data=commercial(&|$)/.test(root.location.search); } catch (e) { return false; } })();
   async function nwsZone(lat, lon) { const pt = await nwsPoint(lat, lon); const z = pt && pt.properties && pt.properties.timeZone; if (!z) throw new Error("Couldn't look up the time zone."); return z; }

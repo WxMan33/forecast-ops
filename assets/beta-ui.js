@@ -94,9 +94,11 @@
     if (B.empty) return { empty: true, problems: B.problems || [], retryAfter: B.retryAfter ?? null, NW, market: mk, parts };
     C.blend.addSources(B, BE, NW && NW.ok ? C.nws.onAxis(NW, B.ms) : null);
     /* the commercial profile's one source is the NWS grid, its own rain chance included (named as the NWS chance) */
-    if (B.commercial && B.models.nws) { const A = C.nws.onAxis(NW, B.ms); const gp = NW.parts.grid, issued = NW.status && NW.status.updated ? NW.status.updated.grid : null;
-      B.models.nws_grid = { ...B.models.nws, h: { ...B.models.nws.h, precipitation_probability: A.precipitation_probability, visibility: A.visibility },
-        retrievedAt: gp.__retrievedAt || null, fromCache: !!gp.__fromCache, provenance: issued ? { cycle: new Date(issued).toISOString(), provider: "NWS forecast grid" } : null };
+    /* read through the shared point payload (fo-point/1): adapter -> licence check -> the page's units and axis */
+    if (B.commercial && B.models.nws) {
+      const P = root.OpsPoint, pay = P.fromNwsGrid(NW.parts.grid, { lat: where.lat, lon: where.lon, from: B.ms[0], hours: B.ms.length }), bad = P.validate(pay, { commercial: true });
+      if (bad.length) (B.problems = B.problems || []).push(`NWS forecast grid: ${bad[0]}`);
+      else { const M = P.toModel(pay, B.ms, CFG.blend.params), { ptype, ...h } = M.h; B.models.nws_grid = { ...M, kind: "nws", h, ptype, iv: { precipitation: M.iv.precipitation || [], snowfall: M.iv.snowfall || [] }, payload: pay }; }
       delete B.models.nws; }
     B.viewedAt = Date.now();
     const ws = {}; Object.keys(RB.ws).forEach((id) => { if (B.models[id] && RB.ws[id] > 0) ws[id] = RB.ws[id]; });
