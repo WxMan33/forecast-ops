@@ -210,9 +210,10 @@ class Collector:
                         a[a == codes_get(g, "missingValue")] = np.nan
                         plain = np.nanmean(np.abs(a[1::2] - a[0:-1:2][: a[1::2].shape[0]]))
                         flip = np.nanmean(np.abs(a[1::2, ::-1] - a[0:-1:2][: a[1::2].shape[0]]))
-                        if not flip < plain:
+                        if flip > plain or not (np.isfinite(flip) and np.isfinite(plain)):
                             raise ValueError(f"alternate-row check failed (mirrored {flip:.3f} vs plain {plain:.3f}): "
                                              "ecCodes may already re-order values; refusing to guess")
+                        undecided = flip == plain  # e.g. an all-zero precipitation field: can't tell, so don't cache
                     for p in self.points:
                         n = dict(codes_grib_find_nearest(g, p["lat"], p["lon"] % 360, npoints=1)[0])
                         idx = n["index"]
@@ -221,8 +222,10 @@ class Collector:
                             if row % 2: idx = row * nx + (nx - 1 - col)
                         near.append({"index": idx, "lat": round(n["lat"], 4), "lon": round(((n["lon"] + 180) % 360) - 180, 4),
                                      "dist_km": round(n["distance"], 2)})
-                    self.grid[gid] = near
-                near = self.grid[gid]
+                    if not (boustro and undecided):
+                        self.grid[gid] = near
+                else:
+                    near = self.grid[gid]
             miss = codes_get(g, "missingValue")
             vals = []
             for n in near:

@@ -46,7 +46,7 @@ assert 'codes_get(g, "alternativeRowScanning") == 1' in src and "row * nx + (nx 
 # NBM: hourly through f048, 6-hourly cycles only (ws3 review)
 nh = m.MODELS["nbm"]["hours"](m.dt.datetime(2026, 12, 26, 12, tzinfo=m.UTC))
 assert nh[:48] == list(range(1, 49)) and nh[48:50] == [51, 54], nh[:52]
-assert "if not flip < plain" in src, "runtime guard on the alternate-row flip"
+assert "if flip > plain" in src and "undecided = flip == plain" in src, "runtime guard on the alternate-row flip; a tie is not cached"
 
 # model tables
 for name, spec in m.MODELS.items():
