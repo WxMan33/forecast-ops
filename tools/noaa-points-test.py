@@ -67,6 +67,18 @@ def check_feed(path):
             if name == "precipitation": assert all(v is None or 0 <= v < 300 for v in arr)
             if name in ("cloud_cover", "frozen_precip_percent"): assert all(v is None or 0 <= v <= 100 for v in arr), name
     assert "snowfall" not in f["units"], "snowfall is an owner decision"
+    assert f["license"] == "public-domain" and f["accumulation"] == "hour-ending"
+    assert set(f["units"].values()) <= {"°C", "kn", "m/s", "mm", "cm", "m", "%", "°", "J/kg", "K"}, f["units"]
+    for p in f["points"]:
+        for lab, mem in p["members"].items():
+            ivs = mem.get("intervals", {}).get("precipitation", [])
+            spans = [(x["s"], x["e"]) for x in ivs]
+            assert spans == sorted(spans) and all(a[1] <= b[0] for a, b in zip(spans, spans[1:])), f"{lab}: intervals overlap"
+            assert all(x["v"] >= 0 for x in ivs)
+            hourly = mem["hourly"].get("precipitation", [])
+            for t, v in zip(f["times"], hourly):
+                if v is not None:  # an hourly total never sits inside an interval
+                    assert not any(s < t <= e for s, e in spans), f"{lab}: hourly {t} inside an interval"
     print(f"ok - feed {f['model']} {f['cycle']}: {n} steps, {len(f['points'])} points, missing {sorted(f['missing'])}")
 
 

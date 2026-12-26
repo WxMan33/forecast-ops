@@ -59,6 +59,7 @@ MODELS["gefs"] = {"root": "https://noaa-gefs-pds.s3.amazonaws.com/",
                   "fields": {"temperature_2m": COMMON["temperature_2m"], "precipitation": COMMON["precipitation"],
                              "frozen_precip_percent": ("CPOFP", "surface", "inst")},
                   "attribution": "NOAA/NCEP GEFS"}
+# Unit strings are exactly the ones fo-point/1's adapter accepts: °C, kn, m/s, mm, cm, m, %, °, J/kg, K.
 UNITS = {"temperature_2m": "°C", "dew_point_2m": "°C", "precipitation": "mm", "wind_speed_10m": "kn", "wind_direction_10m": "°",
          "wind_gusts_10m": "kn", "cape": "J/kg", "visibility": "m", "cloud_cover": "%",
          "frozen_precip_percent": "%"}
@@ -176,6 +177,7 @@ class Collector:
         have = [h for h in hours if idx[h] is not None]
         if not have: raise SystemExit(f"{self.name} {self.cycle:%Y%m%d%H}: no .idx files found")
         jobs, missing, unavailable, why = [], {}, {}, {}
+        self.spans = {}  # accumulation field -> {step index: (start hour, end hour)} of the window actually used
 
         def gap(name, i, reason):
             unavailable.setdefault(name, []).append(i)
@@ -190,13 +192,16 @@ class Collector:
                     if i == 0 and h == 0: continue
                     prev = hours[i - 1] if i else 0  # NBM starts at f001: its first window runs from the cycle start
                     win = acc_windows(rows, var, level, h, self.ens)
+                    longest = {a: r for a, r in win.items() if h - a == 6 and a < prev}  # NBM 6 h chain after f036
                     if prev is not None and prev in win:
-                        jobs.append((name, i, h, [(h, win[prev], var, +1)]))
+                        jobs.append((name, i, h, [(h, win[prev], var, +1)])); self.spans.setdefault(name, {})[i] = (prev, h)
                     elif win and prev is not None and idx.get(prev):
                         a = min(win)  # e.g. GFS 0-2 minus 0-1
                         sub = acc_windows(idx[prev], var, level, prev, self.ens).get(a) if a < prev else None
                         if a < prev and sub:
-                            jobs.append((name, i, h, [(h, win[a], var, +1), (prev, sub, var, -1)]))
+                            jobs.append((name, i, h, [(h, win[a], var, +1), (prev, sub, var, -1)])); self.spans.setdefault(name, {})[i] = (prev, h)
+                        elif longest:
+                            a = min(longest); jobs.append((name, i, h, [(h, longest[a], var, +1)])); self.spans.setdefault(name, {})[i] = (a, h)
                         else:
                             gap(name, i, f"no accumulation window covers the whole step (file has {sorted(f'{x}-{h}' for x in win)})")
                     else:
@@ -253,17 +258,34 @@ def convert(name, v, unit):
     return round(v, 2 if name == "precipitation" else 1)
 
 
-def hourly_for(raw, units, k):
-    hourly = {}
+def hourly_for(raw, units, k, hours=None, spans=None, cycle=None):
+    """(hourly, intervals). Accumulations over one hour stay in the hourly array (hour-ending). Longer source windows
+    (GFS after f120, GEFS, the NBM 6 h chain) go to intervals [{s, e, v}] with the hourly value null, and an hourly
+    value inside any interval is nulled too, so a total is never counted twice or spread over invented hours."""
+    hourly, intervals = {}, {}
     for name in raw:
         if name in ("wind_u_10m", "wind_v_10m"): continue
-        hourly[name] = [convert(name, v, units.get(name, "")) for v in raw[name][k]]
+        vals = [convert(name, v, units.get(name, "")) for v in raw[name][k]]
+        sp = (spans or {}).get(name)
+        if sp:
+            iv = []
+            for i, (a, b) in sorted(sp.items()):
+                if b - a > 1:
+                    if vals[i] is not None:
+                        iv.append({"s": (cycle + dt.timedelta(hours=a)).strftime("%Y-%m-%dT%H:00Z"),
+                                   "e": (cycle + dt.timedelta(hours=b)).strftime("%Y-%m-%dT%H:00Z"), "v": vals[i]})
+                    vals[i] = None
+            for i, h in enumerate(hours):
+                if i in sp and sp[i][1] - sp[i][0] == 1 and any(a <= h - 1 and h <= b for a, b in sp.values() if b - a > 1):
+                    vals[i] = None
+            if iv: intervals[name] = iv
+        hourly[name] = vals
     if "wind_u_10m" in raw:
         us, vs = raw["wind_u_10m"][k], raw["wind_v_10m"][k]
         hourly["wind_speed_10m"] = [None if u is None or v is None else round(math.hypot(u, v) * KN, 1) for u, v in zip(us, vs)]
         hourly["wind_direction_10m"] = [None if u is None or v is None else round((math.degrees(math.atan2(-u, -v)) + 360) % 360)
                                         for u, v in zip(us, vs)]
-    return hourly
+    return hourly, intervals
 
 
 def label(member):
@@ -283,7 +305,7 @@ def build(model, cycle, points, workers):
         except SystemExit as e:  # a member with no files is recorded, the others still count
             missing[label(mem)] = str(e); continue
         hours = hours or hrs
-        out_members[label(mem)] = [hourly_for(raw, units, k) for k in range(len(points))]
+        out_members[label(mem)] = [hourly_for(raw, units, k, hrs, c.spans, cycle) for k in range(len(points))]
         for name, r in miss.items(): missing.setdefault(name, r if mem is None else f"{r} ({label(mem)})")
         for name, ix in unav.items():
             key = name if mem is None else f"{name}@{label(mem)}"
@@ -296,7 +318,8 @@ def build(model, cycle, points, workers):
     for k, p in enumerate(points):
         near = next(iter(grid.values()))[k] if grid else None
         out_points.append({**{x: p[x] for x in ("id", "name", "lat", "lon")}, "grid": near,
-                           "members": {lab: {"hourly": per[k]} for lab, per in out_members.items()}})
+                           "members": {lab: {"hourly": per[k][0], **({"intervals": per[k][1]} if per[k][1] else {})}
+                                       for lab, per in out_members.items()}})
     for d in (missing, unavailable, why):
         for name in [n for n in d if n.split("@")[0] in ("wind_u_10m", "wind_v_10m")]: d.pop(name)
     times = [(cycle + dt.timedelta(hours=h)).strftime("%Y-%m-%dT%H:00Z") for h in hours]
@@ -305,8 +328,8 @@ def build(model, cycle, points, workers):
             "generatedAt": dt.datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), "source": spec["root"],
             "attribution": spec["attribution"] + " via NOAA Open Data Dissemination; point values extracted by Forecast Ops",
             "timezone": "UTC", "times": times, "units": {n: UNITS[n] for n in names if n in UNITS},
-            "memberCount": len(out_members),
-            "precipitation": "liquid-equivalent total for the step ending at each time (hourly, or 3-hourly where the model steps 3 h)",
+            "memberCount": len(out_members), "license": "public-domain", "accumulation": "hour-ending",
+            "precipitation": "liquid-equivalent total for the hour ending at each time; longer source windows (3 h or 6 h) are under each member's intervals, never split into hours",
             "snowfall": "not written: converting precipitation to snowfall is an owner decision",
             "frozen_precip_percent": "GEFS CPOFP as published; null where the model has no precipitation (it writes -50 there)",
             "points": out_points, "missing": missing, "unavailableHours": unavailable, "unavailableWhy": why,
