@@ -14,19 +14,27 @@ Two tester groups, one link each. No account and no sign-in: the samples always 
 3. Tap **Edit event**. Put in your venue, date and the parts of your event. Tap **Save event**.
 4. Tap **Share → Copy event link** and send it to someone on your team.
 
-## Demo script (5 minutes)
+## Demo script (2 minutes each)
 
 **Wedding (one day)**
 1. Open the wedding link and read the decision line out loud.
-2. Scroll to **By part of the event** and find the outdoor ceremony.
-3. Tap **Share → Copy event link**, open it on a second phone and check it shows the same day.
-4. Tap **Print / PDF** for a two-page PDF, or **Share → Export image (PNG)** for a picture to drop in a group chat.
+2. The charts open on the hour that matters most, usually the outdoor ceremony. Point to its rain, wind and lightning against the limits.
+3. Tap **Share → Copy event link**, open it on a second phone and check it shows the same day in venue time.
+4. Tap **Print / PDF** for a two-page PDF, or **Share → Export image (PNG)** for a group chat.
 
 **Venue or festival (multi-day, overnight)**
-1. Open the festival link and tap through the day buttons, setup to teardown.
-2. On the first public day, note the show runs past midnight and the teardown is on the last morning.
+1. Open the festival link and tap the first public day. The charts open on the first hour of the biggest concern, or the start of the show.
+2. Scroll to the bottom chart and tap **Later** until it moves to the next day. Note the show runs past midnight.
 3. Tap **Edit event**, change one weather limit (for example wind) and save. The brief rechecks against the new limit.
 4. Share the link. A teammate in another time zone sees venue time.
+
+## Hand off to the event-day operator
+
+The planner owns the forecast brief; the person on site owns the call on the day.
+1. **About 48 hours before:** send the crew lead the PDF and the share link. The link keeps updating on its own.
+2. **Morning of:** reopen the event. If the forecast changed, the top shows **Since your last briefing** and what changed. Send "no change", or the new PDF.
+3. **On the day:** the page shows **Event day: switch to live monitoring**. Tap **Copy venue & coordinates** and give them to whoever watches live radar and lightning.
+4. **Stop and resume decisions** follow the venue's lightning policy and NWS warnings, not this page.
 
 ## One question per group
 
