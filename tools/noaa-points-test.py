@@ -99,3 +99,59 @@ def check_feed(path):
 ap = argparse.ArgumentParser(); ap.add_argument("--feed", nargs="*", default=[])
 for p in ap.parse_args().feed: check_feed(p)
 print("ok - noaa-points offline checks")
+
+
+# ---- stale and unavailable behaviour, with the network replaced (no eccodes, no requests) ----
+def offline_build(missing_hours=(), members_missing=()):
+    cyc = m.dt.datetime(2026, 12, 26, 12, tzinfo=m.UTC)
+    def fake_fetch(url, rng=None, limit=0):
+        h = int(url.split("wrfsfcf")[1][:2]) if "wrfsfcf" in url else int(url.split(".f")[-1][:3])
+        if h in missing_hours or any(f"ge{x}." in url for x in members_missing): raise FileNotFoundError(url)
+        tt = "anl" if h == 0 else f"{h} hour fcst"
+        lines = [f"1:0:d=2026122612:TMP:2 m above ground:{tt}:", f"2:100:d=2026122612:APCP:surface:{max(h - 1, 0)}-{h} hour acc fcst:", "3:200:d=x:END:x:x:"]
+        if "gefs" in url: lines = [l.replace(f"{tt}:", f"{tt}:ENS=+1") if "TMP" in l else l for l in lines]
+        return "\n".join(lines).encode()
+    def fake_decode(self, h, rng, var):
+        self.grid.setdefault("g", [{"index": 0, "lat": 39.0, "lon": -84.7, "dist_km": 1.0}])
+        self.evidence.append({"hour": h}); return [273.15 + h if var == "TMP" else 1.0], "K" if var == "TMP" else "kg m**-2", None
+    orig = (m.fetch, m.Collector.decode, dict(m.MODELS["hrrr"]))
+    m.fetch, m.Collector.decode = fake_fetch, fake_decode
+    m.MODELS["hrrr"] = {**orig[2], "hours": lambda c: [0, 1, 2, 3], "fields": {"temperature_2m": m.COMMON["temperature_2m"], "precipitation": m.COMMON["precipitation"]}}
+    m.IDX_CACHE.clear()
+    try:
+        return m.build("hrrr", cyc, [{"id": "cvg", "name": "CVG", "lat": 39.0, "lon": -84.7}], 2)[0]
+    finally:
+        m.fetch, m.Collector.decode = orig[0], orig[1]; m.MODELS["hrrr"] = orig[2]; m.IDX_CACHE.clear()
+
+
+f = offline_build()
+h = f["points"][0]["members"]["deterministic"]["hourly"]
+assert h["temperature_2m"] == [0.0, 1.0, 2.0, 3.0] and h["precipitation"] == [None, 1.0, 1.0, 1.0], h
+assert f["unavailableHours"] == {} and f["missing"] == {}
+
+f = offline_build(missing_hours=(2,))  # a forecast hour not yet published: null with the reason, the rest intact
+h = f["points"][0]["members"]["deterministic"]["hourly"]
+assert h["temperature_2m"] == [0.0, 1.0, None, 3.0], h
+assert h["precipitation"][2] is None and h["precipitation"][1] == 1.0
+assert f["unavailableHours"]["temperature_2m"] == [2]
+assert any("forecast-hour file not published" in r for r in f["unavailableWhy"]["temperature_2m"])
+try:
+    offline_build(missing_hours=(0, 1, 2, 3))  # nothing published: the run fails loudly, no empty file is written
+    raise AssertionError("a cycle with no files must not produce a feed")
+except SystemExit as e:
+    assert "no .idx files found" in str(e) or "no member files" in str(e), e
+
+# latest_cycle: the newest cycle is incomplete (last hour not out yet), so the one before is chosen
+calls = []
+def fetch_lc(url, rng=None, limit=0):
+    calls.append(url)
+    if "hrrr.t12z" in url: raise FileNotFoundError(url)
+    return b"1:0:d=x:TMP:2 m above ground:anl:"
+orig = m.fetch; m.fetch = fetch_lc
+try:
+    got = m.latest_cycle("hrrr", now=m.dt.datetime(2026, 12, 26, 12, 40, tzinfo=m.UTC))
+finally:
+    m.fetch = orig
+assert got == m.dt.datetime(2026, 12, 26, 11, tzinfo=m.UTC), got
+assert calls[0].endswith("hrrr.t12z.wrfsfcf48.grib2.idx"), "completeness is judged by the last forecast hour"
+print("ok - stale and unavailable checks")
