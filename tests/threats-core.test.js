@@ -110,4 +110,12 @@ ok("sweep Dec 26: an expiry on another day names the day; the Day N note names i
   assert.ok(/const tEnd = \(iso\) => t\(iso, T\.otherDay\(iso, now, tz\(\)\)\)/.test(src), "tEnd names the day when it is not today");
 });
 
+ok("credits: the Threat Map footer names its own sources, not Open-Meteo (it shows no Open-Meteo data)", () => {
+  const fs = require("fs"), path = require("path"), root = path.join(__dirname, "..");
+  const body = (/<body[^>]*>/.exec(fs.readFileSync(path.join(root, "threats.html"), "utf8")) || [""])[0], credit = (/data-credit="([^"]*)"/.exec(body) || [])[1] || "";
+  assert.ok(/NOAA/.test(credit) && /AirNow/.test(credit) && /NIFC/.test(credit) && /Iowa Environmental Mesonet/.test(credit), "per-source credit: " + credit);
+  assert.ok(!/Open-Meteo/.test(credit), "no Open-Meteo credit on the Threat Map");
+  assert.ok(/document\.body\.dataset\.credit \? esc\(document\.body\.dataset\.credit\)/.test(fs.readFileSync(path.join(root, "assets", "ops.js"), "utf8")), "the shared footer uses a page's own credit");
+});
+
 console.log(n + " passed");
