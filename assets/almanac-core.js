@@ -225,12 +225,14 @@
   const ZONE = { E: "America/New_York", C: "America/Chicago", M: "America/Denver", P: "America/Los_Angeles" };
   const STATE_ZONE = {
     CT: "E", DE: "E", DC: "E", GA: "E", ME: "E", MD: "E", MA: "E", NH: "E", NJ: "E", NY: "E", NC: "E", OH: "E", PA: "E", RI: "E", SC: "E", VT: "E", VA: "E", WV: "E",
-    MI: "America/Detroit", AL: "C", AR: "C", IL: "C", IA: "C", LA: "C", MN: "C", MS: "C", MO: "C", OK: "C", WI: "C",
+    AL: "C", AR: "C", IL: "C", IA: "C", LA: "C", MN: "C", MS: "C", MO: "C", OK: "C", WI: "C",
     CO: "M", MT: "M", NM: "M", UT: "M", WY: "M", AZ: "America/Phoenix", CA: "P", WA: "P", NV: "P", HI: "Pacific/Honolulu", PR: "America/Puerto_Rico",
     IN: (lat, lon) => (lon < -87.0 && (lat > 41.0 || lat < 38.5) ? "C" : "America/Indiana/Indianapolis"),
     KY: (lat, lon) => (lon < -86.0 ? "C" : "E"), TN: (lat, lon) => (lon < -85.5 ? "C" : "E"), FL: (lat, lon) => (lon < -85.0 ? "C" : "E"),
     TX: (lat, lon) => (lon < -104.9 ? "M" : "C"), KS: (lat, lon) => (lon < -101.5 ? "M" : "C"), NE: (lat, lon) => (lon < -101.0 ? "M" : "C"),
-    SD: (lat, lon) => (lon < -100.6 ? "M" : "C"), ND: (lat, lon) => (lon < -101.5 ? "M" : "C"),
+    SD: (lat, lon) => (lon < -100.6 ? "M" : "C"),
+    ND: (lat, lon) => (lon < -101.3 && lat < 47.6 ? "M" : "C"), // only the southwest is Mountain
+    MI: (lat, lon) => ((lat > 45.0 && lat < 46.3 && lon < -87.3) || (lat > 46 && lon < -89.4) ? "C" : "America/Detroit"), // western Upper Peninsula is Central
     ID: (lat) => (lat > 45.5 ? "P" : "America/Boise"), OR: (lat, lon) => (lon > -117.7 && lat < 44.5 ? "America/Boise" : "P"),
     AK: (lat, lon) => (lon < -169.5 ? "America/Adak" : "America/Anchorage"),
   };

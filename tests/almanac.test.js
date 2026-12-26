@@ -124,6 +124,10 @@ eq([A.metSeason("2026-11-02").start, A.metSeason("2027-02-28").start, A.metSeaso
   eq(Z("El Paso, TX", 31.76, -106.49), "America/Denver", "El Paso: Mountain");
   eq(Z("Pensacola, FL", 30.42, -87.22), "America/Chicago", "Florida panhandle: Central");
   eq(Z("Detroit, MI", 42.33, -83.05), "America/Detroit", "Michigan");
+  eq(Z("Iron Mountain, MI", 45.82, -88.07), "America/Chicago", "western Upper Peninsula: Central");
+  eq(Z("Marquette, MI", 46.54, -87.40), "America/Detroit", "central Upper Peninsula: Eastern");
+  eq(Z("Williston, ND", 48.15, -103.62), "America/Chicago", "northwest North Dakota: Central");
+  eq(Z("Dickinson, ND", 46.88, -102.79), "America/Denver", "southwest North Dakota: Mountain");
   eq(Z("CVG airport, Cincinnati/Northern Kentucky", 39.04, -84.67), "America/New_York", "the default CVG preset: full state name, Eastern");
   eq(Z("Charleston, West Virginia", 38.35, -81.63), "America/New_York", "West Virginia is not read as Virginia");
   eq(Z("Cincinnati", 39.10, -84.51), null, "no state in the name: no guess");
