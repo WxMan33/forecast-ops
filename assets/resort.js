@@ -205,7 +205,7 @@
     if (st.sel && !res.assets.some((a) => a.id === st.sel)) st.sel = null;
     $("smSite").textContent = `${res.name}${res.state ? ", " + res.state : ""}`;
     const note = document.querySelector(".sm-site .sm-sub"); if (note) note.textContent = "public data, no affiliation";
-    $("smSource").textContent = `Public data: OpenStreetMap lift lines, USGS 3DEP ground estimates. Not resort data, unverified.`;
+    $("smSource").textContent = `Public data: lift lines © OpenStreetMap contributors (ODbL), USGS 3DEP ground estimates. Not resort data, unverified.`;
     render(); ensureMap();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();

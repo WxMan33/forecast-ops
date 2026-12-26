@@ -288,7 +288,7 @@
   function renderDetails(rep) {
     const A = data.area, prov = (A.bands[0] && A.bands[0].prov) || {};
     $("mtDetails").innerHTML = `<details><summary>Details</summary>
-      <p><b>Data.</b> ${archived ? "A real archived HRRR run with NWS where a snapshot exists, plus SNOTEL and AWOS observations, from ws2's data layer. Replayed as of the run time; live loading isn't connected yet." : "Synthetic sample hours in the data layer's shape; not an archive of a real storm."}</p>
+      <p><b>Data.</b> ${archived ? "A real archived HRRR run with NWS where a snapshot exists, plus SNOTEL and AWOS observations via the Iowa Environmental Mesonet. Replayed as of the run time; live loading isn't connected yet." : "Synthetic sample hours in the data layer's shape; not an archive of a real storm."}</p>
       ${archived ? srcStatus() : ""}
       <p><b>Points.</b> ${A.bands.map((b) => `${esc(b.name)}${b.place ? `, ${esc(b.place)}` : ""}: ${esc(ft(b.elevFt))}, model ${b.modelElevFt != null ? esc(ft(b.modelElevFt)) : "—"}${b.gridId ? `, grid ${esc(b.gridId)}` : ""}`).join(" · ")}. ${A.bands.every((b) => b.verified === true) ? "Public points with published elevations" : "Approximate public points, not yet verified"}; no resort affiliation. A 3 km grid smooths mountain terrain, so target and model elevation differ.</p>
       ${archived && (data.comparisons || []).length ? `<p data-comparisons><b>Station vs forecast</b> (this run): ${data.comparisons.map((c) => `${esc(c.name)}: bias ${c.meanBias > 0 ? "+" : ""}${c.meanBias}, typical miss ${c.mae} (${c.n} h)`).join(" · ")}.</p>` : ""}

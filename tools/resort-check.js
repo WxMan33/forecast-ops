@@ -42,7 +42,7 @@ const BANNED = /\b(open|opened|closed|operating|running|on hold|wind hold|safe|u
     check(/^Fewer public lines than listed: 1 carpet \(7 lines, the resort lists 8\)\. Names aren't cross-checked/.test(h.missing), `${tag} missing assets named (${h.missing.slice(0, 60)})`);
     check(h.official === 'https://perfectnorth.com/', `${tag} the resort's own trail map is linked, not reproduced`);
     check(h.items.length === 14 && h.card === 'none', `${tag} 14 lifts listed; no lift picked yet (${h.items.length})`);
-    check(/^Perfect North Slopes, IN public data, no affiliation$/.test(h.site) && /^Public data: OpenStreetMap lift lines, USGS 3DEP ground estimates\. Not resort data, unverified\.$/.test(h.src), `${tag} public data, no affiliation (${h.site})`);
+    check(/^Perfect North Slopes, IN public data, no affiliation$/.test(h.site) && /^Public data: lift lines © OpenStreetMap contributors \(ODbL\), USGS 3DEP ground estimates\. Not resort data, unverified\.$/.test(h.src), `${tag} public data, no affiliation (${h.site})`);
     check(h.modes === 'snowmaking:?:,operations:?mode=operations:,resort:?mode=resort:page' && h.tabs === 'perfect-north:page,breckenridge:' && h.others, `${tag} mode switch has three modes, Resort map current; resort picker (${h.modes})`);
     /* filter: carpets have no lines */
     await page.click('#rmHead [data-type="carpet"]');
