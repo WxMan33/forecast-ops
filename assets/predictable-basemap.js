@@ -1,6 +1,6 @@
 /* Predictable basemap: one shared MapLibre style for Live Venue, Threat Map, Severe and Event Manager (DESIGN PREVIEW).
-   Data: OpenFreeMap vector tiles (OpenMapTiles schema, built from OpenStreetMap). Glyphs: Noto Sans (SIL OFL 1.1) as
-   served by OpenFreeMap. Route badges: our own canvas drawings (no sprite sheet, no sign shapes, nothing copied from another map).
+   Data: OpenFreeMap vector tiles (OpenMapTiles schema, built from OpenStreetMap). Glyphs: Noto Sans (SIL OFL 1.1), the
+   blocks OpenFreeMap serves, hosted with the site (assets/maps/fonts/noto-sans-v1, README and OFL.txt there). Route badges: our own canvas drawings (no sprite sheet, no sign shapes, nothing copied from another map).
    Credit that must stay visible wherever this map is shown or exported: "OpenFreeMap © OpenMapTiles Data from
    OpenStreetMap" (OpenStreetMap data is ODbL; the credit links to openstreetmap.org/copyright).
 
@@ -25,7 +25,7 @@
    Usage: new maplibregl.Map({ style: PB.style({ theme: "light" | "dark", tv: false }) }); PB.attachShields(map).
    With a TileJSON already fetched (to know the tiles answer), pass it: PB.style({ theme, tilejson }).
    Options for pages that draw weather above the roads (Live Venue); the defaults leave the style unchanged:
-     glyphs                label glyph URL template (default OpenFreeMap's Noto Sans), e.g. a local protocol when third-party hosts are blocked
+     glyphs                label glyph URL template (default the bundled Noto Sans, GLYPHS), e.g. a local protocol
      typeScale             text size multiplier (default 1, or 1.4 with tv: true)
      roadOpacity           0-1, or a zoom expression, for road casings and fills, so radar and warnings under the roads show through (default opaque)
      boundariesUnderRoads  draw state and country lines just under the first road line instead of above the roads (default false)
@@ -33,6 +33,10 @@
 (function (root) {
   "use strict";
   const OFM = "https://tiles.openfreemap.org", TILEJSON = OFM + "/planet";
+  /* label glyphs hosted with the site, resolved next to this script so pages under docs/beta work too */
+  const HERE = (typeof document !== "undefined" && document.currentScript && document.currentScript.src) || (typeof location !== "undefined" && location.href) || "";
+  const GLYPHS = HERE ? new URL("maps/fonts/noto-sans-v1/{fontstack}/{range}.pbf", HERE).href.replace(/%7B/g, "{").replace(/%7D/g, "}")
+    : "assets/maps/fonts/noto-sans-v1/{fontstack}/{range}.pbf";
   const ATTRIBUTION = '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> '
     + '<a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> '
     + 'Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
@@ -224,7 +228,7 @@
     return {
       version: 8, name: `Predictable ${tv ? "TV" : o.theme}`,
       metadata: { "predictable:slots": SLOTS, "predictable:theme": tv ? "tv" : o.theme },
-      glyphs: typeof o.glyphs === "string" && o.glyphs ? o.glyphs : OFM + "/fonts/{fontstack}/{range}.pbf",
+      glyphs: typeof o.glyphs === "string" && o.glyphs ? o.glyphs : GLYPHS,
       sources: { [src]: o.tilejson && o.tilejson.tiles && o.tilejson.tiles.length
         ? { type: "vector", tiles: o.tilejson.tiles, minzoom: o.tilejson.minzoom || 0, maxzoom: o.tilejson.maxzoom || 14, attribution: ATTRIBUTION }
         : { type: "vector", url: TILEJSON, attribution: ATTRIBUTION } },
@@ -286,5 +290,5 @@
     if (map.getLayer(COUNTY_LAYER)) map.setLayoutProperty(COUNTY_LAYER, "visibility", on ? "visible" : "none");
   }
 
-  root.PB = { style, attachShields, setCountyLines, milesAcross, COUNTY_LAYER, PARK_LAYER, PARK_MILES, LANDUSE_LAYERS, BADGE, STATE_AREAS, SLOTS, ATTRIBUTION, ATTRIBUTION_TEXT, PALETTE, TILEJSON };
+  root.PB = { style, attachShields, setCountyLines, milesAcross, COUNTY_LAYER, PARK_LAYER, PARK_MILES, LANDUSE_LAYERS, BADGE, STATE_AREAS, SLOTS, ATTRIBUTION, ATTRIBUTION_TEXT, PALETTE, TILEJSON, GLYPHS, FONT };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -729,7 +729,7 @@
     const down = baseDown ? bad > 0 : n > 0 && bad * 3 >= n; if (down === baseDown) return;
     baseDown = down; outlineUnderStreets(); if (down) checkGlyphs(); watchHealth();
   }
-  const streetGlyphs = () => { const st = map && map.getStyle(); return st && st.glyphs && st.glyphs !== LOCAL_GLYPHS ? st.glyphs : window.PB ? "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf" : null; };
+  const streetGlyphs = () => { const st = map && map.getStyle(); return st && st.glyphs && st.glyphs !== LOCAL_GLYPHS ? st.glyphs : window.PB ? window.PB.GLYPHS : null; };
   async function glyphsOk() {
     const g = streetGlyphs(); if (!g) return true; const c = new AbortController(), timer = setTimeout(() => c.abort(), 6000);
     try { return (await fetch(g.replace("{fontstack}", encodeURIComponent(STREET_FONT[0])).replace("{range}", "0-255"), { signal: c.signal })).ok; }

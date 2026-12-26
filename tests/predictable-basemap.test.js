@@ -8,13 +8,23 @@ let n = 0; const ok = (name, fn) => { fn(); n++; console.log("ok -", name); };
 const ids = (s) => s.layers.map((l) => l.id), layer = (s, id) => s.layers.find((l) => l.id === id);
 const ROADS = ["pb-road-minor", "pb-road-minor-case", "pb-road-secondary", "pb-road-secondary-case", "pb-road-primary", "pb-road-primary-case", "pb-road-motorway", "pb-road-motorway-case"];
 
-ok("defaults: OpenFreeMap glyphs, opaque roads, boundaries above the roads, badges from z6", () => {
+ok("defaults: bundled Noto Sans glyphs, opaque roads, boundaries above the roads, badges from z6", () => {
   const s = PB.style({ theme: "light" });
-  assert.strictEqual(s.glyphs, "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf");
+  assert.strictEqual(s.glyphs, PB.GLYPHS);
+  assert.ok(/(^|\/)assets\/maps\/fonts\/noto-sans-v1\/\{fontstack\}\/\{range\}\.pbf$/.test(PB.GLYPHS), PB.GLYPHS);
   for (const id of ROADS) assert.ok(!("line-opacity" in layer(s, id).paint), id + " has no opacity");
   const L = ids(s); assert.ok(L.indexOf("pb-boundary-state") > L.indexOf("pb-road-motorway"), "state lines above the roads");
   assert.ok(L.indexOf("pb-boundary-state") < L.indexOf(PB.SLOTS.hazards), "state lines under the hazards slot");
   assert.strictEqual(layer(s, "pb-shield").minzoom, 6);
+});
+
+ok("glyphs: every font the style uses is bundled in the four ranges, with its licence; no third-party glyph host", () => {
+  const fs = require("fs"), path = require("path"), dir = path.join(__dirname, "..", "assets", "maps", "fonts", "noto-sans-v1");
+  const used = new Set(); for (const t of [{ theme: "light" }, { theme: "dark" }, { tv: true }]) for (const l of PB.style(t).layers) { const f = l.layout && l.layout["text-font"]; if (Array.isArray(f)) f.forEach((x) => used.add(x)); }
+  assert.deepStrictEqual([...used].sort(), ["Noto Sans Bold", "Noto Sans Italic", "Noto Sans Regular"]);
+  for (const f of used) for (const r of ["0-255", "256-511", "512-767", "8192-8447"]) assert.ok(fs.statSync(path.join(dir, f, r + ".pbf")).size > 10000, f + " " + r);
+  assert.ok(/SIL Open Font License, Version 1\.1/.test(fs.readFileSync(path.join(dir, "OFL.txt"), "utf8")), "OFL.txt");
+  for (const a of ["predictable-basemap.js", "threats.js"]) assert.ok(!/openfreemap\.org\/fonts/.test(fs.readFileSync(path.join(__dirname, "..", "assets", a), "utf8")), a + " still names OpenFreeMap's glyph host");
 });
 
 ok("explicit defaults give the same style as no options (Threat Map unchanged)", () => {

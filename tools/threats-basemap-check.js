@@ -6,7 +6,7 @@
      style-blocked  the TileJSON request fails (connection refused)
      style-timeout  the TileJSON request hangs past the page's 6 s limit
      tiles-failed   the TileJSON loads, the street tiles (.pbf) fail; the street map's fonts still load
-     tilehost-down  the TileJSON loads, everything else on the tile host fails (tiles and fonts)
+     tilehost-down  the TileJSON loads, everything else on the tile host fails (tiles; the fonts are hosted with the site)
      tiles-mixed    the style loads; every other street tile fails (a mixed outage): the outline map shows under the weather
                     and stays while tiles in view still fail, even as other tiles load; then the tiles come back and the page's
                     minute check (window.__threats.base.recheck) hides it again
@@ -153,8 +153,8 @@ async function shot(f, p, layout, mode, tag) {
       else { check(`${tag}: some geography still drawn under the weather (street map, or the outline map's state lines)`, d.base > 0 || d.states > 0 || d.hu > 0, { base: d.base, states: d.states, hu: d.hu, tiles: net });
         check(`${tag}: the street tiles were requested and failed (the mode took effect)`, net.tilesFailed > 0, net);
         check(`${tag}: the outline map (state lines${layout === "standalone" ? ", lakes, cities" : ""}) shows under the weather`, d.baseDown === true && d.outlineVisible === 3 && d.states > 0, { down: d.baseDown, outline: d.outlineVisible, states: d.states });
-        if (mode === "tilehost-down") check(`${tag}: the street map's fonts are down, so our labels use the bundled Open Sans`, d.glyphsDown === true && /open-sans-v1/.test(d.glyphs || ""), { glyphsDown: d.glyphsDown, glyphs: d.glyphs });
-        else check(`${tag}: the street map's fonts still load, so they stay in use`, d.glyphsDown === false && /openfreemap/.test(d.glyphs || ""), { glyphsDown: d.glyphsDown, glyphs: d.glyphs });
+        // the street map's Noto Sans is hosted with the site (assets/maps/fonts/noto-sans-v1), so a tile-host outage leaves the labels' fonts alone
+        check(`${tag}: the street map's fonts (hosted with the site) still load, so they stay in use${mode === "tilehost-down" ? " though the tile host is down" : ""}`, d.glyphsDown === false && /noto-sans-v1/.test(d.glyphs || ""), { glyphsDown: d.glyphsDown, glyphs: d.glyphs });
         if (mode === "tiles-mixed") {
           check(`${tag}: a mixed outage: some street tiles load, some fail`, net.tilesOk > 0 && net.tilesFailed > 0 && d.base > 0, { ok: net.tilesOk, failed: net.tilesFailed, base: d.base });
           // a neighbouring area loads (new tiles, some fine) while tiles in view still fail: the outline must stay

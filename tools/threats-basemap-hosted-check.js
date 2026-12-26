@@ -8,7 +8,7 @@
         the phone sits above the sheet without covering the chips or the Legend; the Legend names only drawn alert types
      P  print at 1440 and 390 px (standalone and Overview embed): the credit is visible
      O  outage (standalone desktop and phone): every street tile fails -> the outline map shows under the weather and the
-        warning labels (if any are drawn) stay; tiles and fonts fail -> our labels switch to the bundled fonts; recovery ->
+        warning labels (if any are drawn) stay; the whole tile host fails -> the street map's fonts, hosted with the site, stay in use; recovery ->
         the street map comes back, the outline hides again, the credit is restored, no page errors
      G  with --gauges: runs tools/threats-live-gauge-check.js against the same host (real gauge, hydrograph, flood stages
         unavailable never read as no flooding), standalone and embed
@@ -160,9 +160,9 @@ async function openOverview(browser, ctxOpts, scene) {
           await page.screenshot({ path: path.join(OUT, `outage-tiles-${vp}.png`) });
           // tiles and fonts down: reload so the font check runs with fonts failing
           mode = "host"; await page.reload({ waitUntil: "domcontentloaded" }); await waitReady(page);
-          await page.waitForFunction(() => window.__threats.base.glyphsDown === true, null, { timeout: 30000 }).catch(() => {});
+          await page.waitForFunction(() => window.__threats.base.down === true, null, { timeout: 30000 }).catch(() => {}); await page.waitForTimeout(7000); // past the 6 s font test
           c = await creditState(page);
-          check(scene, "host down: our labels use the bundled fonts", c.glyphsDown === true, { glyphsDown: c.glyphsDown });
+          check(scene, "host down: the street map's fonts are hosted with the site, so they stay in use", c.glyphsDown === false, { glyphsDown: c.glyphsDown });
           check(scene, "host down: the outline map shows", c.outline === true, { outline: c.outline, down: c.down });
           await page.screenshot({ path: path.join(OUT, `outage-host-${vp}.png`) });
           // recovery
