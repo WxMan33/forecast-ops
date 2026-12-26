@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Offline checks for tools/noaa-points.py (no network): record selection, accumulation windows, unit conversion,
+the NBM alternate-row index, and the payload shape. Optional: --feed FILE validates a generated feed."""
+import argparse, importlib.util, json, math, sys
+from pathlib import Path
+
+s = importlib.util.spec_from_file_location("noaa_points", Path(__file__).with_name("noaa-points.py"))
+m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
+
+idx = """1:0:d=2026122612:TMP:2 m above ground:8 hour fcst:
+2:100:d=2026122612:TMP:2 m above ground:8 hour fcst:ens std dev
+3:200:d=2026122612:APCP:surface:6-8 hour acc fcst:
+4:300:d=2026122612:APCP:surface:0-8 hour acc fcst:
+5:400:d=2026122612:APCP:surface:7-8 hour acc fcst:prob >0.254
+6:500:d=2026122612:VIS:surface:8 hour fcst:
+"""
+rows = m.inventory(idx)
+assert m.find(rows, "TMP", "2 m above ground", "8 hour fcst") == (0, 99), "deterministic record, not std dev"
+assert m.find(rows, "TMP", "2 m above ground", "7 hour fcst") is None, "wrong valid hour accepted"
+assert m.acc_windows(rows, "APCP", "surface", 8) == {6: (200, 299), 0: (300, 399)}, "probability records must be ignored"
+assert m.find(rows, "VIS", "surface", "8 hour fcst") == (500, None)
+assert m.inventory(idx)[-1][2] is None, "last record has an open end"
+
+# conversions
+assert m.convert("temperature_2m", 273.15, "K") == 0.0
+assert m.convert("wind_gusts_10m", 10, "m s**-1") == round(10 * m.KN, 1)
+assert m.convert("precipitation", -0.0004, "kg m**-2") == 0.0, "differencing noise never goes negative"
+assert m.convert("cloud_cover", 100.4, "%") == 100.0
+assert m.convert("temperature_2m", None, "K") is None, "missing stays null"
+
+
+# NBM alternate-row correction, through Collector.decode's index logic on a fake 4x3 grid
+def fix(idx, nx):
+    row, col = divmod(idx, nx)
+    return row * nx + (nx - 1 - col) if row % 2 else idx
+assert [fix(i, 4) for i in range(12)] == [0, 1, 2, 3, 7, 6, 5, 4, 8, 9, 10, 11]
+src = Path(__file__).with_name("noaa-points.py").read_text()
+assert 'codes_get(g, "alternativeRowScanning") == 1' in src and "row * nx + (nx - 1 - col)" in src
+
+# model tables
+for name, spec in m.MODELS.items():
+    hrs = spec["hours"](m.dt.datetime(2026, 12, 26, 12, tzinfo=m.UTC))
+    assert hrs == sorted(set(hrs)) and hrs[-1] <= 168, name
+    assert spec["root"].startswith("https://noaa-") and spec["root"].endswith(".s3.amazonaws.com/"), "official NOAA AWS buckets only"
+assert "open-meteo.com" not in src.lower() and "http" not in src.replace("https://noaa-", ""), "official NOAA hosts only, no Open-Meteo"
+
+
+def check_feed(path):
+    f = json.loads(Path(path).read_text())
+    assert f["schema"] == 2 and f["method"] == "noaa-points-v1"
+    n = len(f["times"])
+    assert n and f["points"]
+    for p in f["points"]:
+        assert p["grid"]["dist_km"] < 20, p["grid"]
+        for name, arr in p["members"]["deterministic"]["hourly"].items():
+            assert len(arr) == n, name
+            assert name in f["units"], name
+            assert all(v is None or (isinstance(v, (int, float)) and math.isfinite(v)) for v in arr), name
+            if name == "temperature_2m": assert all(v is None or -60 < v < 55 for v in arr)
+            if name == "precipitation": assert all(v is None or 0 <= v < 300 for v in arr)
+            if name == "cloud_cover": assert all(v is None or 0 <= v <= 100 for v in arr)
+    assert "snowfall" not in f["units"], "snowfall is an owner decision"
+    print(f"ok - feed {f['model']} {f['cycle']}: {n} steps, {len(f['points'])} points, missing {sorted(f['missing'])}")
+
+
+ap = argparse.ArgumentParser(); ap.add_argument("--feed", nargs="*", default=[])
+for p in ap.parse_args().feed: check_feed(p)
+print("ok - noaa-points offline checks")

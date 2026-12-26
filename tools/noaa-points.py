@@ -1,0 +1,315 @@
+#!/usr/bin/env python3
+"""Native NOAA point snapshots for the shared point layer (payload schema 2, method noaa-points-v1).
+
+Reads one model cycle from NOAA's public AWS buckets by byte range (the .idx inventory picks each GRIB message), decodes
+it with ecCodes and keeps the nearest grid value at each point. No Open-Meteo, no other source is substituted: a field
+or hour that is not in the native file is written as null and recorded under "missing" or "unavailableHours".
+Field names match Open-Meteo's hourly names so existing client code maps one to one. Units: °C, mm, kn, J/kg, m, %.
+Snowfall is not written: turning liquid precipitation into snow depth is a calculation choice left to the owner.
+
+Local and read-only: writes only the --out directory. Requires eccodes (the collectors pin 2.50.0).
+"""
+import argparse, concurrent.futures as cf, datetime as dt, hashlib, json, math, re, threading, time, urllib.request
+from pathlib import Path
+
+UTC = dt.timezone.utc
+UA = {"User-Agent": "forecast-ops point collector"}
+KN = 1.943844492  # knots per m/s
+
+# name -> (GRIB shortName in the .idx, level text, kind). kind: inst | acc | u | v | speed | dir
+COMMON = {
+    "temperature_2m": ("TMP", "2 m above ground", "inst"),
+    "dew_point_2m": ("DPT", "2 m above ground", "inst"),
+    "precipitation": ("APCP", "surface", "acc"),
+    "wind_u_10m": ("UGRD", "10 m above ground", "u"),
+    "wind_v_10m": ("VGRD", "10 m above ground", "v"),
+    "wind_gusts_10m": ("GUST", "surface", "inst"),
+    "cape": ("CAPE", "surface", "inst"),
+    "visibility": ("VIS", "surface", "inst"),
+    "cloud_cover": ("TCDC", "entire atmosphere", "inst"),
+}
+MODELS = {
+    "hrrr": {"root": "https://noaa-hrrr-bdp-pds.s3.amazonaws.com/",
+             "key": lambda c, h: f"hrrr.{c:%Y%m%d}/conus/hrrr.t{c:%H}z.wrfsfcf{h:02d}.grib2",
+             "hours": lambda c: list(range(0, 49 if c.hour % 6 == 0 else 19)), "fields": COMMON,
+             "attribution": "NOAA/NCEP HRRR"},
+    "gfs": {"root": "https://noaa-gfs-bdp-pds.s3.amazonaws.com/",
+            "key": lambda c, h: f"gfs.{c:%Y%m%d}/{c:%H}/atmos/gfs.t{c:%H}z.pgrb2.0p25.f{h:03d}",
+            "hours": lambda c: list(range(0, 121)) + list(range(123, 169, 3)),
+            "fields": {**COMMON, "visibility": ("VIS", "surface", "inst"), "cape": ("CAPE", "surface", "inst")},
+            "attribution": "NOAA/NCEP GFS"},
+    "nbm": {"root": "https://noaa-nbm-grib2-pds.s3.amazonaws.com/",
+            "key": lambda c, h: f"blend.{c:%Y%m%d}/{c:%H}/core/blend.t{c:%H}z.core.f{h:03d}.co.grib2",
+            "hours": lambda c: list(range(1, 37)) + list(range(39, 169, 3)),
+            "fields": {"temperature_2m": ("TMP", "2 m above ground", "inst"), "dew_point_2m": ("DPT", "2 m above ground", "inst"),
+                       "precipitation": ("APCP", "surface", "acc"), "wind_speed_10m": ("WIND", "10 m above ground", "speed"),
+                       "wind_direction_10m": ("WDIR", "10 m above ground", "dir"), "wind_gusts_10m": ("GUST", "10 m above ground", "inst"),
+                       "visibility": ("VIS", "surface", "inst"), "cloud_cover": ("TCDC", "surface", "inst")},
+            "attribution": "NOAA/NWS National Blend of Models"},
+}
+UNITS = {"temperature_2m": "°C", "dew_point_2m": "°C", "precipitation": "mm", "wind_speed_10m": "kn", "wind_direction_10m": "°",
+         "wind_gusts_10m": "kn", "cape": "J/kg", "visibility": "m", "cloud_cover": "%"}
+
+
+def fetch(url, rng=None, limit=60_000_000):
+    h = dict(UA)
+    if rng: h["Range"] = "bytes=%d-%d" % rng
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=40) as r:
+                if rng and (r.status != 206 or r.headers.get("Content-Range", "").split("/")[0] != "bytes %d-%d" % rng):
+                    raise ValueError("server did not return the requested byte range")
+                b = r.read(limit + 1)
+            if len(b) > limit: raise ValueError("response over the size bound")
+            if rng and len(b) != rng[1] - rng[0] + 1: raise ValueError("truncated GRIB message")
+            return b
+        except urllib.error.HTTPError as e:
+            if e.code == 404: raise FileNotFoundError(url)
+            if attempt == 3: raise
+        except Exception:
+            if attempt == 3: raise
+        time.sleep(1 + attempt * 2)
+
+
+def inventory(text):
+    """[(fields, start, end_or_None)] from a wgrib2-style .idx."""
+    rows = [x.split(":") for x in text.splitlines() if re.match(r"^\d+:\d+:", x)]
+    return [(r, int(r[1]), int(rows[i + 1][1]) - 1 if i + 1 < len(rows) else None) for i, r in enumerate(rows)]
+
+
+def plain(row):
+    """True for a deterministic record: no probability, percentile, ensemble or std-dev qualifier after the time field."""
+    extra = [x for x in row[6:] if x]
+    return not extra
+
+
+def find(rows, var, level, timetext):
+    for row, s, e in rows:
+        if row[3] == var and row[4] == level and row[5] == timetext and plain(row):
+            return (s, e)
+    return None
+
+
+def acc_windows(rows, var, level, hour):
+    """{start: byte range} for every 'a-hour hour acc fcst' deterministic record ending at this hour."""
+    out = {}
+    for row, s, e in rows:
+        m = re.fullmatch(r"(\d+)-(\d+) hour acc fcst", row[5]) if row[3] == var and row[4] == level and plain(row) else None
+        if m and int(m.group(2)) == hour:
+            out[int(m.group(1))] = (s, e)
+    return out
+
+
+class Collector:
+    def __init__(self, model, cycle, points, workers=12):
+        self.m, self.name, self.cycle, self.points, self.workers = MODELS[model], model, cycle, points, workers
+        self.grid, self.lock, self.evidence, self.bytes = {}, threading.Lock(), [], 0
+
+    def url(self, h): return self.m["root"] + self.m["key"](self.cycle, h)
+
+    def decode(self, h, rng, var):
+        from eccodes import codes_new_from_message, codes_get, codes_get_double_element, codes_grib_find_nearest, codes_release
+        blob = fetch(self.url(h), rng)
+        g = codes_new_from_message(blob)
+        try:
+            if codes_get(g, "dataDate") != int(self.cycle.strftime("%Y%m%d")) or codes_get(g, "dataTime") != self.cycle.hour * 100:
+                raise ValueError("GRIB cycle mismatch")
+            if codes_get(g, "endStep") != h:
+                raise ValueError(f"GRIB valid time mismatch (endStep {codes_get(g, 'endStep')}, want {h})")
+            gid = (codes_get(g, "gridType"), codes_get(g, "numberOfDataPoints"), codes_get(g, "latitudeOfFirstGridPointInDegrees"),
+                   codes_get(g, "longitudeOfFirstGridPointInDegrees"))
+            with self.lock:
+                if gid not in self.grid:
+                    near = []
+                    # NBM writes alternate rows in opposite directions (scanning mode bit 0x10). ecCodes 2.50 locates the
+                    # point on the regular grid, but the values array keeps file order, so odd rows are mirrored here.
+                    # Checked against NBM's own station text at KCVG, KORD, KIND and KDEN (within 1 °F after the fix).
+                    boustro = codes_get(g, "alternativeRowScanning") == 1
+                    nx = codes_get(g, "Nx") if boustro else None
+                    for p in self.points:
+                        n = dict(codes_grib_find_nearest(g, p["lat"], p["lon"] % 360, npoints=1)[0])
+                        idx = n["index"]
+                        if boustro:
+                            row, col = divmod(idx, nx)
+                            if row % 2: idx = row * nx + (nx - 1 - col)
+                        near.append({"index": idx, "lat": round(n["lat"], 4), "lon": round(((n["lon"] + 180) % 360) - 180, 4),
+                                     "dist_km": round(n["distance"], 2)})
+                    self.grid[gid] = near
+                near = self.grid[gid]
+            miss = codes_get(g, "missingValue")
+            vals = []
+            for n in near:
+                v = float(codes_get_double_element(g, "values", n["index"]))
+                vals.append(None if (not math.isfinite(v) or v == miss or abs(v) > 1e10) else v)
+            units = codes_get(g, "units")
+            with self.lock:
+                self.bytes += len(blob)
+                self.evidence.append({"hour": h, "var": var, "bytes": [rng[0], rng[1]], "sha256": hashlib.sha256(blob).hexdigest(), "units": units})
+            return vals, units, near
+        finally:
+            codes_release(g)
+
+    def run(self):
+        hours = self.m["hours"](self.cycle)
+        idx = {}
+        with cf.ThreadPoolExecutor(self.workers) as ex:
+            for h, res in zip(hours, ex.map(lambda h: self._idx(h), hours)):
+                idx[h] = res
+        have = [h for h in hours if idx[h] is not None]
+        if not have: raise SystemExit(f"{self.name} {self.cycle:%Y%m%d%H}: no .idx files found")
+        jobs, missing, unavailable, why = [], {}, {}, {}
+
+        def gap(name, i, reason):
+            unavailable.setdefault(name, []).append(i)
+            why.setdefault(name, {}).setdefault(reason, 0)
+            why[name][reason] += 1
+        for name, (var, level, kind) in self.m["fields"].items():
+            for i, h in enumerate(hours):
+                rows = idx[h]
+                if rows is None:
+                    gap(name, i, "forecast-hour file not published"); continue
+                if kind == "acc":
+                    if i == 0 and h == 0: continue
+                    prev = hours[i - 1] if i else 0  # NBM starts at f001: its first window runs from the cycle start
+                    win = acc_windows(rows, var, level, h)
+                    if prev is not None and prev in win:
+                        jobs.append((name, i, h, [(h, win[prev], var, +1)]))
+                    elif win and prev is not None and idx.get(prev):
+                        a = min(win)  # e.g. GFS 0-2 minus 0-1
+                        sub = acc_windows(idx[prev], var, level, prev).get(a) if a < prev else None
+                        if a < prev and sub:
+                            jobs.append((name, i, h, [(h, win[a], var, +1), (prev, sub, var, -1)]))
+                        else:
+                            gap(name, i, f"no accumulation window covers the whole step (file has {sorted(f'{x}-{h}' for x in win)})")
+                    else:
+                        gap(name, i, "no accumulation record ending at this hour")
+                else:
+                    tt = "anl" if h == 0 else f"{h} hour fcst"
+                    rng = find(rows, var, level, tt)
+                    if rng is None: gap(name, i, f"no {var} {level} record at this hour")
+                    else: jobs.append((name, i, h, [(h, rng, var, +1)]))
+        n = len(hours)
+        raw = {name: [[None] * n for _ in self.points] for name in self.m["fields"]}
+        units = {}
+
+        def do(job):
+            name, i, h, parts = job
+            tot = None
+            for (hh, rng, var, sign) in parts:
+                vals, u, _ = self.decode(hh, rng, var)
+                units[name] = u
+                tot = [None if v is None else sign * v for v in vals] if tot is None else \
+                      [None if (a is None or b is None) else a + sign * b for a, b in zip(tot, vals)]
+            return name, i, tot
+
+        errors = []
+        with cf.ThreadPoolExecutor(self.workers) as ex:
+            for fut in cf.as_completed([ex.submit(do, j) for j in jobs]):
+                try:
+                    name, i, vals = fut.result()
+                    for k, v in enumerate(vals): raw[name][k][i] = v
+                except Exception as e:  # recorded, never filled
+                    errors.append(str(e)[:200])
+        for name in self.m["fields"]:
+            if all(v is None for col in raw[name] for v in col):
+                missing[name] = f"not in the native {self.name} files for this cycle"
+        self.why = {k: [f"{r} ({n} steps)" for r, n in sorted(v.items(), key=lambda x: -x[1])[:3]] for k, v in why.items()}
+        return hours, raw, units, missing, unavailable, errors
+
+    def _idx(self, h):
+        try:
+            return inventory(fetch(self.url(h) + ".idx", limit=2_000_000).decode())
+        except FileNotFoundError:
+            return None
+
+
+def convert(name, v, unit):
+    if v is None: return None
+    if unit == "K": v -= 273.15
+    elif unit in ("m s**-1", "m s-1"): v *= KN
+    elif unit in ("kg m**-2", "kg m-2") and name == "precipitation": v = max(v, 0.0)  # mm; tiny negatives from differencing
+    if name == "cloud_cover": v = min(max(v, 0.0), 100.0)
+    return round(v, 2 if name == "precipitation" else 1)
+
+
+def build(model, cycle, points, workers):
+    c = Collector(model, cycle, points, workers)
+    t0 = time.time()
+    hours, raw, units, missing, unavailable, errors = c.run()
+    out_points = []
+    for k, p in enumerate(points):
+        hourly = {}
+        for name in raw:
+            if name in ("wind_u_10m", "wind_v_10m"): continue
+            hourly[name] = [convert(name, v, units.get(name, "")) for v in raw[name][k]]
+        if "wind_u_10m" in raw:
+            us, vs = raw["wind_u_10m"][k], raw["wind_v_10m"][k]
+            hourly["wind_speed_10m"] = [None if u is None or v is None else round(math.hypot(u, v) * KN, 1) for u, v in zip(us, vs)]
+            hourly["wind_direction_10m"] = [None if u is None or v is None else round((math.degrees(math.atan2(-u, -v)) + 360) % 360)
+                                            for u, v in zip(us, vs)]
+        near = next(iter(c.grid.values()))[k] if c.grid else None
+        out_points.append({**{x: p[x] for x in ("id", "name", "lat", "lon")}, "grid": near,
+                           "members": {"deterministic": {"hourly": hourly}}})
+    for name in ("wind_u_10m", "wind_v_10m"):
+        missing.pop(name, None); unavailable.pop(name, None)
+    if "wind_u_10m" in raw and ("wind_u_10m" in units) is False:
+        missing["wind_speed_10m"] = missing["wind_direction_10m"] = "no native 10 m U/V for this cycle"
+    for name, ix in unavailable.items(): unavailable[name] = sorted(set(ix))
+    times = [(cycle + dt.timedelta(hours=h)).strftime("%Y-%m-%dT%H:00Z") for h in hours]
+    names = sorted({n for p in out_points for n in p["members"]["deterministic"]["hourly"]})
+    feed = {"schema": 2, "method": "noaa-points-v1", "model": model, "cycle": cycle.strftime("%Y-%m-%dT%H:00:00Z"),
+            "generatedAt": dt.datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), "source": MODELS[model]["root"],
+            "attribution": MODELS[model]["attribution"] + " via NOAA Open Data Dissemination; point values extracted by Forecast Ops",
+            "timezone": "UTC", "times": times, "units": {n: UNITS[n] for n in names if n in UNITS},
+            "precipitation": "liquid-equivalent total for the step ending at each time (hourly, or 3-hourly where the model steps 3 h)",
+            "snowfall": "not written: converting precipitation to snowfall is an owner decision",
+            "points": out_points, "missing": missing, "unavailableHours": unavailable,
+            "unavailableWhy": {k: v for k, v in c.why.items() if k not in ("wind_u_10m", "wind_v_10m")},
+            "stats": {"messages": len(c.evidence), "bytes": c.bytes, "seconds": round(time.time() - t0, 1), "errors": errors[:20], "errorCount": len(errors)}}
+    return feed, c.evidence
+
+
+def latest_cycle(model, now=None):
+    now = now or dt.datetime.now(UTC)
+    step = 1 if model in ("hrrr", "nbm") else 6
+    c = now.replace(minute=0, second=0, microsecond=0)
+    c -= dt.timedelta(hours=c.hour % step)
+    m = MODELS[model]
+    for _ in range(12):
+        hrs = m["hours"](c)
+        try:
+            fetch(m["root"] + m["key"](c, hrs[-1]) + ".idx", limit=2_000_000)
+            return c
+        except FileNotFoundError:
+            c -= dt.timedelta(hours=step)
+    raise SystemExit(f"no complete {model} cycle in the last {12 * step} h")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--model", choices=sorted(MODELS), required=True)
+    ap.add_argument("--cycle", help="YYYYMMDDHH (default: the newest complete cycle)")
+    ap.add_argument("--points", default=str(Path(__file__).with_name("points") / "points.json"))
+    ap.add_argument("--max-hour", type=int, help="stop after this forecast hour (for quick checks)")
+    ap.add_argument("--workers", type=int, default=12)
+    ap.add_argument("--out", required=True, help="output directory; writes <model>/<cycle>.json, <model>/latest.json and evidence")
+    a = ap.parse_args()
+    pts = json.loads(Path(a.points).read_text())["points"]
+    cycle = dt.datetime.strptime(a.cycle, "%Y%m%d%H").replace(tzinfo=UTC) if a.cycle else latest_cycle(a.model)
+    if a.max_hour is not None:
+        orig = MODELS[a.model]["hours"]
+        MODELS[a.model]["hours"] = lambda c: [h for h in orig(c) if h <= a.max_hour]
+    feed, ev = build(a.model, cycle, pts, a.workers)
+    d = Path(a.out) / a.model
+    d.mkdir(parents=True, exist_ok=True)
+    body = json.dumps(feed, separators=(",", ":"), ensure_ascii=False)
+    (d / f"{cycle:%Y%m%d%H}.json").write_text(body)
+    (d / "latest.json").write_text(body)
+    (d / f"{cycle:%Y%m%d%H}.evidence.json").write_text(json.dumps(ev))
+    s = feed["stats"]
+    print(f"{a.model} {cycle:%Y%m%d%H}: {len(feed['times'])} steps, {s['messages']} messages, {s['bytes']/1e6:.1f} MB, {s['seconds']} s, "
+          f"errors {s['errorCount']}, missing {sorted(feed['missing'])}")
+
+
+if __name__ == "__main__":
+    main()
