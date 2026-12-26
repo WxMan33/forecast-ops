@@ -75,8 +75,9 @@
       }
     }
     text(d.takeaway || "", PAD, Y.take, { font: FONT(700, 36), max: W - 2 * PAD });
-    text("Forecast updated", W - PAD, 70, { font: FONT(500, 24), color: C.muted, align: "right" });
-    text(d.updated || "Unavailable", W - PAD, 108, { font: FONT(700, 32), align: "right" });
+    /* a sample's image never carries a forecast time: cropped, it must still read as sample weather */
+    text(d.sample ? "Sample weather" : "Forecast updated", W - PAD, 70, { font: FONT(500, 24), color: C.muted, align: "right" });
+    text(d.sample ? "Not a forecast" : d.updated || "Unavailable", W - PAD, 108, { font: FONT(700, 32), align: "right" });
     text(MODEL_NOTE, W - PAD, 140, { font: MODEL_FONT, color: C.muted, align: "right" });
     g.fillStyle = C.rule; g.fillRect(PAD, 214, W - 2 * PAD, 2);
     const top0 = 236, gap = 24;

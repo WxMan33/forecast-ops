@@ -2,7 +2,7 @@
 /* Event Manager public samples read sample weather, never the live model services (the free Open-Meteo API is
    non-commercial only). Real page, no fixture: every sample (wedding, festival, the first-run sample, a sample moved to
    another city) on desktop and phone must load a briefing with ZERO requests to any open-meteo.com host or to
-   raw.githubusercontent.com, label the weather as sample on the page, in print and in the image export, and show no
+   raw.githubusercontent.com, label the weather as sample on the page and in the headers and footers of the print and the image export, and show no
    live forecast map. Your own event (?e=) still asks the live services, and its image export credits Open-Meteo with
    its CC BY 4.0 licence. External requests are answered empty here, so nothing leaves this machine.
    Usage: node tools/event-sample-saved-check.js [screenshot-dir] */
@@ -49,12 +49,18 @@ const CASES = [
       check(/Sample weather, not a forecast/.test(d.foot) && !/Open-Meteo/.test(d.foot), `${L} the page footer credits sample weather, not Open-Meteo`);
       check(/not for sample weather/.test(d.map), `${L} no live forecast map on sample weather`);
       check(!d.hscroll, `${L} no sideways scroll`);
-      await p.evaluate(() => window.dispatchEvent(new Event('beforeprint'))); const pv = await p.evaluate(() => document.getElementById('printView').innerText);
+      await p.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+      const pv = await p.evaluate(() => document.getElementById('printView').innerText);
+      const ph = await p.evaluate(() => ({ iss: [...document.querySelectorAll('#printView .pv-iss')].map((e) => e.innerText.replace(/\s+/g, ' ').trim()), titles: [...document.querySelectorAll('#printView .pv-title, #printView h1')].map((e) => e.textContent) }));
       check(/Sample weather to show how a briefing reads: not a forecast/.test(pv) && !/Open-Meteo/.test(pv), `${L} print says sample weather and doesn't credit Open-Meteo`);
+      /* the headers, not only the footers: a cropped or copied page must still read as sample weather */
+      check(ph.iss.length >= 2 && ph.iss.every((x) => /^Sample weather\s*Not a forecast$/.test(x)) && !/Forecast issued/.test(pv), `${L} both print headers say "Sample weather, not a forecast", no issue time (${JSON.stringify(ph.iss)})`);
+      check(ph.titles.length >= 1 && ph.titles.some((x) => /\(sample\)/.test(x)), `${L} the printed name keeps "(sample)" (${JSON.stringify(ph.titles)})`);
       await p.evaluate(() => { const m = document.getElementById('shareMenu'); if (m) m.open = true; });
       const dl = await Promise.all([p.waitForEvent('download', { timeout: 20000 }), p.click('#shareImage')]).then(([x]) => x).catch(() => null);
       const texts = await p.evaluate(() => window.__texts.join(' | '));
       check(!!dl && /Sample weather, not a forecast/.test(texts) && !/Open-Meteo/.test(texts), `${L} the image export says sample weather`);
+      check(!!dl && /\| Sample weather \| Not a forecast \|/.test(' | ' + texts + ' | ') && !/Forecast updated/.test(texts), `${L} the image header says "Sample weather / Not a forecast", no forecast time`);
       if (dl) await dl.saveAs(path.join(out, c.name.replace(/[^a-z0-9]+/gi, '-') + '.png'));
       await p.screenshot({ path: path.join(out, c.name.replace(/[^a-z0-9]+/gi, '-') + '-screen.png') });
       await ctx.close();
