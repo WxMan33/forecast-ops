@@ -27,6 +27,12 @@ assert m.convert("wind_gusts_10m", 10, "m s**-1") == round(10 * m.KN, 1)
 assert m.convert("precipitation", -0.0004, "kg m**-2") == 0.0, "differencing noise never goes negative"
 assert m.convert("cloud_cover", 100.4, "%") == 100.0
 assert m.convert("temperature_2m", None, "K") is None, "missing stays null"
+assert m.convert("frozen_precip_percent", -50, "%") is None, "GEFS -50 means no precipitation, not a percentage"
+assert m.convert("frozen_precip_percent", 37.25, "%") == 37.2
+assert m.label(None) == "deterministic" and m.label("c00") == "control" and m.label("p07") == "member07"
+assert m.plain(["1", "0", "d", "TMP", "2 m above ground", "9 hour fcst", "ENS=+1", ""], m.MODELS["gefs"]["ens"])
+assert not m.plain(["1", "0", "d", "TMP", "2 m above ground", "9 hour fcst", "ENS=+1", ""]), "member tag rejected for deterministic files"
+assert not m.plain(["1", "0", "d", "TMP", "2 m above ground", "9 hour fcst", "ENS=+1", "prob >0"], m.MODELS["gefs"]["ens"])
 
 
 # NBM alternate-row correction, through Collector.decode's index logic on a fake 4x3 grid
@@ -52,13 +58,14 @@ def check_feed(path):
     assert n and f["points"]
     for p in f["points"]:
         assert p["grid"]["dist_km"] < 20, p["grid"]
-        for name, arr in p["members"]["deterministic"]["hourly"].items():
+        assert p["members"], "at least one member"
+        for name, arr in ((n, a) for mem in p["members"].values() for n, a in mem["hourly"].items()):
             assert len(arr) == n, name
             assert name in f["units"], name
             assert all(v is None or (isinstance(v, (int, float)) and math.isfinite(v)) for v in arr), name
             if name == "temperature_2m": assert all(v is None or -60 < v < 55 for v in arr)
             if name == "precipitation": assert all(v is None or 0 <= v < 300 for v in arr)
-            if name == "cloud_cover": assert all(v is None or 0 <= v <= 100 for v in arr)
+            if name in ("cloud_cover", "frozen_precip_percent"): assert all(v is None or 0 <= v <= 100 for v in arr), name
     assert "snowfall" not in f["units"], "snowfall is an owner decision"
     print(f"ok - feed {f['model']} {f['cycle']}: {n} steps, {len(f['points'])} points, missing {sorted(f['missing'])}")
 

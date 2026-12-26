@@ -30,16 +30,16 @@ COMMON = {
 }
 MODELS = {
     "hrrr": {"root": "https://noaa-hrrr-bdp-pds.s3.amazonaws.com/",
-             "key": lambda c, h: f"hrrr.{c:%Y%m%d}/conus/hrrr.t{c:%H}z.wrfsfcf{h:02d}.grib2",
+             "key": lambda c, h, e=None: f"hrrr.{c:%Y%m%d}/conus/hrrr.t{c:%H}z.wrfsfcf{h:02d}.grib2",
              "hours": lambda c: list(range(0, 49 if c.hour % 6 == 0 else 19)), "fields": COMMON,
              "attribution": "NOAA/NCEP HRRR"},
     "gfs": {"root": "https://noaa-gfs-bdp-pds.s3.amazonaws.com/",
-            "key": lambda c, h: f"gfs.{c:%Y%m%d}/{c:%H}/atmos/gfs.t{c:%H}z.pgrb2.0p25.f{h:03d}",
+            "key": lambda c, h, e=None: f"gfs.{c:%Y%m%d}/{c:%H}/atmos/gfs.t{c:%H}z.pgrb2.0p25.f{h:03d}",
             "hours": lambda c: list(range(0, 121)) + list(range(123, 169, 3)),
             "fields": {**COMMON, "visibility": ("VIS", "surface", "inst"), "cape": ("CAPE", "surface", "inst")},
             "attribution": "NOAA/NCEP GFS"},
     "nbm": {"root": "https://noaa-nbm-grib2-pds.s3.amazonaws.com/",
-            "key": lambda c, h: f"blend.{c:%Y%m%d}/{c:%H}/core/blend.t{c:%H}z.core.f{h:03d}.co.grib2",
+            "key": lambda c, h, e=None: f"blend.{c:%Y%m%d}/{c:%H}/core/blend.t{c:%H}z.core.f{h:03d}.co.grib2",
             "hours": lambda c: list(range(1, 37)) + list(range(39, 169, 3)),
             "fields": {"temperature_2m": ("TMP", "2 m above ground", "inst"), "dew_point_2m": ("DPT", "2 m above ground", "inst"),
                        "precipitation": ("APCP", "surface", "acc"), "wind_speed_10m": ("WIND", "10 m above ground", "speed"),
@@ -47,8 +47,21 @@ MODELS = {
                        "visibility": ("VIS", "surface", "inst"), "cloud_cover": ("TCDC", "surface", "inst")},
             "attribution": "NOAA/NWS National Blend of Models"},
 }
+# GEFS 0.25° "s" files: control (gec00) and 30 perturbed members (gep01..gep30), 3-hourly. Records carry an ENS=
+# qualifier. TCDC here is a time average, so it is left out; CPOFP (percent frozen) is kept as data for a later
+# owner-approved snow method, and is not turned into snowfall.
+MODELS["gefs"] = {"root": "https://noaa-gefs-pds.s3.amazonaws.com/",
+                  "key": lambda c, h, e: f"gefs.{c:%Y%m%d}/{c:%H}/atmos/pgrb2sp25/ge{e}.t{c:%H}z.pgrb2s.0p25.f{h:03d}",
+                  "hours": lambda c: list(range(0, 169, 3)), "members": ["c00"] + [f"p{i:02d}" for i in range(1, 31)],
+                  "ens": r"ENS=(low-res ctl|hi-res ctl|[+-]\d+)",
+                  # Only what the ensemble views read (blendEns, winter: temperature, precipitation, snowfall inputs).
+                  # All fields would be about 10 GB a cycle; these three are about a third of that.
+                  "fields": {"temperature_2m": COMMON["temperature_2m"], "precipitation": COMMON["precipitation"],
+                             "frozen_precip_percent": ("CPOFP", "surface", "inst")},
+                  "attribution": "NOAA/NCEP GEFS"}
 UNITS = {"temperature_2m": "°C", "dew_point_2m": "°C", "precipitation": "mm", "wind_speed_10m": "kn", "wind_direction_10m": "°",
-         "wind_gusts_10m": "kn", "cape": "J/kg", "visibility": "m", "cloud_cover": "%"}
+         "wind_gusts_10m": "kn", "cape": "J/kg", "visibility": "m", "cloud_cover": "%",
+         "frozen_precip_percent": "%"}
 
 
 def fetch(url, rng=None, limit=60_000_000):
@@ -77,35 +90,38 @@ def inventory(text):
     return [(r, int(r[1]), int(rows[i + 1][1]) - 1 if i + 1 < len(rows) else None) for i, r in enumerate(rows)]
 
 
-def plain(row):
-    """True for a deterministic record: no probability, percentile, ensemble or std-dev qualifier after the time field."""
+def plain(row, ens=None):
+    """True for a single-forecast record: no probability, percentile or std-dev qualifier after the time field.
+    For ensemble files (ens = regex), exactly one member tag is allowed."""
     extra = [x for x in row[6:] if x]
+    if ens: return len(extra) == 1 and re.fullmatch(ens, extra[0]) is not None
     return not extra
 
 
-def find(rows, var, level, timetext):
+def find(rows, var, level, timetext, ens=None):
     for row, s, e in rows:
-        if row[3] == var and row[4] == level and row[5] == timetext and plain(row):
+        if row[3] == var and row[4] == level and row[5] == timetext and plain(row, ens):
             return (s, e)
     return None
 
 
-def acc_windows(rows, var, level, hour):
-    """{start: byte range} for every 'a-hour hour acc fcst' deterministic record ending at this hour."""
+def acc_windows(rows, var, level, hour, ens=None):
+    """{start: byte range} for every 'a-hour hour acc fcst' single-forecast record ending at this hour."""
     out = {}
     for row, s, e in rows:
-        m = re.fullmatch(r"(\d+)-(\d+) hour acc fcst", row[5]) if row[3] == var and row[4] == level and plain(row) else None
+        m = re.fullmatch(r"(\d+)-(\d+) hour acc fcst", row[5]) if row[3] == var and row[4] == level and plain(row, ens) else None
         if m and int(m.group(2)) == hour:
             out[int(m.group(1))] = (s, e)
     return out
 
 
 class Collector:
-    def __init__(self, model, cycle, points, workers=12):
-        self.m, self.name, self.cycle, self.points, self.workers = MODELS[model], model, cycle, points, workers
-        self.grid, self.lock, self.evidence, self.bytes = {}, threading.Lock(), [], 0
+    def __init__(self, model, cycle, points, workers=12, member=None, grid=None):
+        self.m, self.name, self.cycle, self.points, self.workers, self.member = MODELS[model], model, cycle, points, workers, member
+        self.ens = self.m.get("ens")
+        self.grid, self.lock, self.evidence, self.bytes = grid if grid is not None else {}, threading.Lock(), [], 0
 
-    def url(self, h): return self.m["root"] + self.m["key"](self.cycle, h)
+    def url(self, h): return self.m["root"] + self.m["key"](self.cycle, h, self.member)
 
     def decode(self, h, rng, var):
         from eccodes import codes_new_from_message, codes_get, codes_get_double_element, codes_grib_find_nearest, codes_release
@@ -116,6 +132,8 @@ class Collector:
                 raise ValueError("GRIB cycle mismatch")
             if codes_get(g, "endStep") != h:
                 raise ValueError(f"GRIB valid time mismatch (endStep {codes_get(g, 'endStep')}, want {h})")
+            if self.member is not None and codes_get(g, "perturbationNumber") != int(self.member[1:]):
+                raise ValueError(f"GRIB member mismatch ({codes_get(g, 'perturbationNumber')}, want {self.member})")
             gid = (codes_get(g, "gridType"), codes_get(g, "numberOfDataPoints"), codes_get(g, "latitudeOfFirstGridPointInDegrees"),
                    codes_get(g, "longitudeOfFirstGridPointInDegrees"))
             with self.lock:
@@ -171,12 +189,12 @@ class Collector:
                 if kind == "acc":
                     if i == 0 and h == 0: continue
                     prev = hours[i - 1] if i else 0  # NBM starts at f001: its first window runs from the cycle start
-                    win = acc_windows(rows, var, level, h)
+                    win = acc_windows(rows, var, level, h, self.ens)
                     if prev is not None and prev in win:
                         jobs.append((name, i, h, [(h, win[prev], var, +1)]))
                     elif win and prev is not None and idx.get(prev):
                         a = min(win)  # e.g. GFS 0-2 minus 0-1
-                        sub = acc_windows(idx[prev], var, level, prev).get(a) if a < prev else None
+                        sub = acc_windows(idx[prev], var, level, prev, self.ens).get(a) if a < prev else None
                         if a < prev and sub:
                             jobs.append((name, i, h, [(h, win[a], var, +1), (prev, sub, var, -1)]))
                         else:
@@ -185,7 +203,7 @@ class Collector:
                         gap(name, i, "no accumulation record ending at this hour")
                 else:
                     tt = "anl" if h == 0 else f"{h} hour fcst"
-                    rng = find(rows, var, level, tt)
+                    rng = find(rows, var, level, tt, self.ens)
                     if rng is None: gap(name, i, f"no {var} {level} record at this hour")
                     else: jobs.append((name, i, h, [(h, rng, var, +1)]))
         n = len(hours)
@@ -229,44 +247,71 @@ def convert(name, v, unit):
     elif unit in ("m s**-1", "m s-1"): v *= KN
     elif unit in ("kg m**-2", "kg m-2") and name == "precipitation": v = max(v, 0.0)  # mm; tiny negatives from differencing
     if name == "cloud_cover": v = min(max(v, 0.0), 100.0)
+    if name == "frozen_precip_percent":
+        if v < 0: return None  # GEFS writes -50 where no precipitation falls: undefined, not a percentage
+        v = min(v, 100.0)
     return round(v, 2 if name == "precipitation" else 1)
 
 
+def hourly_for(raw, units, k):
+    hourly = {}
+    for name in raw:
+        if name in ("wind_u_10m", "wind_v_10m"): continue
+        hourly[name] = [convert(name, v, units.get(name, "")) for v in raw[name][k]]
+    if "wind_u_10m" in raw:
+        us, vs = raw["wind_u_10m"][k], raw["wind_v_10m"][k]
+        hourly["wind_speed_10m"] = [None if u is None or v is None else round(math.hypot(u, v) * KN, 1) for u, v in zip(us, vs)]
+        hourly["wind_direction_10m"] = [None if u is None or v is None else round((math.degrees(math.atan2(-u, -v)) + 360) % 360)
+                                        for u, v in zip(us, vs)]
+    return hourly
+
+
+def label(member):
+    """GEFS c00 -> control, p07 -> member07 (the member keys the existing RRFS feed uses)."""
+    return "deterministic" if member is None else ("control" if member.startswith("c") else f"member{int(member[1:]):02d}")
+
+
 def build(model, cycle, points, workers):
-    c = Collector(model, cycle, points, workers)
     t0 = time.time()
-    hours, raw, units, missing, unavailable, errors = c.run()
+    spec = MODELS[model]
+    members = spec.get("members") or [None]
+    grid, out_members, missing, unavailable, why, errors, ev, nbytes, hours = {}, {}, {}, {}, {}, [], [], 0, None
+    for mem in members:
+        c = Collector(model, cycle, points, workers, member=mem, grid=grid)
+        try:
+            hrs, raw, units, miss, unav, errs = c.run()
+        except SystemExit as e:  # a member with no files is recorded, the others still count
+            missing[label(mem)] = str(e); continue
+        hours = hours or hrs
+        out_members[label(mem)] = [hourly_for(raw, units, k) for k in range(len(points))]
+        for name, r in miss.items(): missing.setdefault(name, r if mem is None else f"{r} ({label(mem)})")
+        for name, ix in unav.items():
+            key = name if mem is None else f"{name}@{label(mem)}"
+            unavailable[key] = sorted(set(ix))
+        for name, r in c.why.items(): why.setdefault(name, r)
+        errors += [f"{label(mem)}: {e}" for e in errs]
+        ev += [{**x, "member": mem} for x in c.evidence]; nbytes += c.bytes
+    if hours is None: raise SystemExit(f"{model} {cycle:%Y%m%d%H}: no member files found")
     out_points = []
     for k, p in enumerate(points):
-        hourly = {}
-        for name in raw:
-            if name in ("wind_u_10m", "wind_v_10m"): continue
-            hourly[name] = [convert(name, v, units.get(name, "")) for v in raw[name][k]]
-        if "wind_u_10m" in raw:
-            us, vs = raw["wind_u_10m"][k], raw["wind_v_10m"][k]
-            hourly["wind_speed_10m"] = [None if u is None or v is None else round(math.hypot(u, v) * KN, 1) for u, v in zip(us, vs)]
-            hourly["wind_direction_10m"] = [None if u is None or v is None else round((math.degrees(math.atan2(-u, -v)) + 360) % 360)
-                                            for u, v in zip(us, vs)]
-        near = next(iter(c.grid.values()))[k] if c.grid else None
+        near = next(iter(grid.values()))[k] if grid else None
         out_points.append({**{x: p[x] for x in ("id", "name", "lat", "lon")}, "grid": near,
-                           "members": {"deterministic": {"hourly": hourly}}})
-    for name in ("wind_u_10m", "wind_v_10m"):
-        missing.pop(name, None); unavailable.pop(name, None)
-    if "wind_u_10m" in raw and ("wind_u_10m" in units) is False:
-        missing["wind_speed_10m"] = missing["wind_direction_10m"] = "no native 10 m U/V for this cycle"
-    for name, ix in unavailable.items(): unavailable[name] = sorted(set(ix))
+                           "members": {lab: {"hourly": per[k]} for lab, per in out_members.items()}})
+    for d in (missing, unavailable, why):
+        for name in [n for n in d if n.split("@")[0] in ("wind_u_10m", "wind_v_10m")]: d.pop(name)
     times = [(cycle + dt.timedelta(hours=h)).strftime("%Y-%m-%dT%H:00Z") for h in hours]
-    names = sorted({n for p in out_points for n in p["members"]["deterministic"]["hourly"]})
+    names = sorted({n for p in out_points for m in p["members"].values() for n in m["hourly"]})
     feed = {"schema": 2, "method": "noaa-points-v1", "model": model, "cycle": cycle.strftime("%Y-%m-%dT%H:00:00Z"),
-            "generatedAt": dt.datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), "source": MODELS[model]["root"],
-            "attribution": MODELS[model]["attribution"] + " via NOAA Open Data Dissemination; point values extracted by Forecast Ops",
+            "generatedAt": dt.datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), "source": spec["root"],
+            "attribution": spec["attribution"] + " via NOAA Open Data Dissemination; point values extracted by Forecast Ops",
             "timezone": "UTC", "times": times, "units": {n: UNITS[n] for n in names if n in UNITS},
+            "memberCount": len(out_members),
             "precipitation": "liquid-equivalent total for the step ending at each time (hourly, or 3-hourly where the model steps 3 h)",
             "snowfall": "not written: converting precipitation to snowfall is an owner decision",
-            "points": out_points, "missing": missing, "unavailableHours": unavailable,
-            "unavailableWhy": {k: v for k, v in c.why.items() if k not in ("wind_u_10m", "wind_v_10m")},
-            "stats": {"messages": len(c.evidence), "bytes": c.bytes, "seconds": round(time.time() - t0, 1), "errors": errors[:20], "errorCount": len(errors)}}
-    return feed, c.evidence
+            "frozen_precip_percent": "GEFS CPOFP as published; null where the model has no precipitation (it writes -50 there)",
+            "points": out_points, "missing": missing, "unavailableHours": unavailable, "unavailableWhy": why,
+            "stats": {"messages": len(ev), "bytes": nbytes, "seconds": round(time.time() - t0, 1), "errors": errors[:20], "errorCount": len(errors)}}
+    return feed, ev
 
 
 def latest_cycle(model, now=None):
@@ -278,7 +323,7 @@ def latest_cycle(model, now=None):
     for _ in range(12):
         hrs = m["hours"](c)
         try:
-            fetch(m["root"] + m["key"](c, hrs[-1]) + ".idx", limit=2_000_000)
+            fetch(m["root"] + m["key"](c, hrs[-1], (m.get("members") or [None])[-1]) + ".idx", limit=2_000_000)
             return c
         except FileNotFoundError:
             c -= dt.timedelta(hours=step)
