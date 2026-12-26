@@ -441,7 +441,9 @@
       ] : []),
     ];
     const tcls = (c) => `t${c.tier}${c.nws ? " nwscol" : ""}`;
-    { const m = $("modelsOnlyNote"); if (m) m.hidden = !visibleRows.some((r) => r.modelsOnlyWhy === "down"); } // ensembles down: said once, not on every row
+    { /* ensembles down: said once, not on every row, naming the ensembles in this recipe that did not load */
+      const m = $("modelsOnlyNote"), on = visibleRows.some((r) => r.modelsOnlyWhy === "down");
+      if (m) { m.hidden = !on; if (on) m.innerHTML = modelsOnlyNote(SPEC.extra.filter((e) => e.kind === "ens" && (recipeWs()[e.id] || 0) > 0), (id) => !!(data && data.models[id])); } }
     { const w = $("dailyWindow"); if (w) w.textContent = `Each row is a calendar day, midnight to midnight, ${O.tzShort(data.tz)} at the forecast point.${hasN ? " NWS columns follow NWS's own night and daytime periods." : ""}`; } // heads-up#76 7960829537
     $("daily").innerHTML = `<thead><tr>${COLS.map((c, i) => `<th class="${tcls(c)}" scope="col"><button type="button" class="thd" data-i="${i}" aria-describedby="thd${i}">${c.l.map((x, k) => (k ? "<br>" : "") + (/<span/.test(x) ? x : O.esc(x))).join("")}</button><span class="sr" id="thd${i}">${O.esc(c.def)}</span></th>`).join("")}</tr></thead><tbody>` +
       visibleRows.map((r) => `<tr data-k="${r.k}" class="${viewDay === r.k ? "sel" : ""}${r.k === clock.day ? " is-today" : ""}" tabindex="0">${COLS.map((c) => c.cell(r).replace(/^<td( class="([^"]*)")?/, (m, a, cl) => `<td class="${[cl || "", tcls(c)].join(" ").trim()}"`)).join("")}</tr>` +
@@ -496,6 +498,12 @@
   const MODELS_ONLY = { down: "Models only, ensembles unavailable: this range covers the deterministic models (and NWS) alone, so it can look narrower than usual.",
     range: "Beyond the ensembles' forecast range: this range covers the deterministic models (and NWS) only." };
   const moWhy = (r, on) => (on ? r.modelsOnlyWhy : null);
+  /* the line above the table: which of the recipe's ensembles did not load ("RRFS ensemble (5 members)" → "RRFS ensemble") */
+  const modelsOnlyNote = (wanted, loaded) => {
+    const down = wanted.filter((e) => !loaded(e.id)).map((e) => O.esc(e.name.replace(/\s*\(.*\)$/, ""))), some = down.length < wanted.length;
+    const list = down.length > 2 ? down.slice(0, -1).join(", ") + " and " + down[down.length - 1] : down.join(" and ");
+    return `<b>Spread: models only.</b> ${list || "The ensembles"} didn't load, so ${some ? "on days no other ensemble covers, " : ""}the small ranges cover the deterministic models (and NWS) alone and can look narrower than usual.`;
+  };
   const rng = (a, d = 0, ens, modelsOnly) => (a && a[0] != null && a[1] != null && a[1] - a[0] >= (d ? 0.005 : 0.5) ? `<div class="msg" style="font-size:10.5px" title="Weighted guidance spread (10th–90th percentile across all sources; ensemble members share their system's weight). Not a calibrated probability.${ens ? ` Ensembles alone: ${ens[0].toFixed(d)}–${ens[1].toFixed(d)}.` : ""}${modelsOnly && MODELS_ONLY[modelsOnly] ? " " + MODELS_ONLY[modelsOnly] : ""}">${a[0].toFixed(d)}–${a[1].toFixed(d)}</div>` : "");
 
 
