@@ -755,7 +755,6 @@
   const fmtSpan = (w) => `${fmtLocal(w.startLocal)} – ${fmtLocal(w.endLocal, w.endLocal.slice(0, 10) !== w.startLocal.slice(0, 10))}`;
   const zoneAbbr = (ms, tz) => { try { return new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "short" }).formatToParts(new Date(ms)).find((p) => p.type === "timeZoneName").value; } catch (e) { return tz; } };
 
-  /* The location's IANA time zone, from Open-Meteo (cached for a day). */
   /* the event's zone: a searched place's own zone, else the NWS point's zone (public domain, week-cached), else Open-Meteo's
      lookup, so one service being down or unreachable doesn't stop an event from saving */
   async function zoneFor(lat, lon, given) {
@@ -768,7 +767,6 @@
     } catch (e) { /* unreachable or timed out: fall through to the message */ }
     throw new Error("Couldn't look up the time zone (the Weather Service and Open-Meteo didn't answer). Try again in a minute.");
   }
-
 
   /* Event card: pick, create, edit, delete. Saved events keep their ID across edits. */
   function eventCard(container) {
