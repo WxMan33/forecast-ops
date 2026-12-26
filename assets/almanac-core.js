@@ -217,7 +217,41 @@
       normalHigh: r1(nh), normalLow: r1(nl), normalMean: nh == null ? null : r1((nh + nl) / 2),
       departure: complete ? r1((mh + ml) / 2 - (nh + nl) / 2) : null };
   }
-  const API = { rankBoth, leadRank, ordinal, monthWeightingNote, metSeason, meanTemps, noaaSun, eventMs, solarNoonMs, roundMin, fmtHMS, fmtDelta, jdOf, usnoInstant, parseOneDay, daylightMin, fmtDur, daylightChange, nextPhase, val, show, records, accumulate, dryStreak, countDays, rank, addDays, dayDiff };
+
+  /* ---------- time zone when no lookup answered ---------- */
+  /* A U.S. location's zone from the state in its name ("Florence, KY"), so the last-resort fallback keeps DST and the
+     right zone instead of an offset from longitude (Cincinnati's longitude rounds to GMT-6, but it is Eastern).
+     Split states are divided by longitude (or latitude), which is approximate near the line. null: no state in the name. */
+  const ZONE = { E: "America/New_York", C: "America/Chicago", M: "America/Denver", P: "America/Los_Angeles" };
+  const STATE_ZONE = {
+    CT: "E", DE: "E", DC: "E", GA: "E", ME: "E", MD: "E", MA: "E", NH: "E", NJ: "E", NY: "E", NC: "E", OH: "E", PA: "E", RI: "E", SC: "E", VT: "E", VA: "E", WV: "E",
+    MI: "America/Detroit", AL: "C", AR: "C", IL: "C", IA: "C", LA: "C", MN: "C", MS: "C", MO: "C", OK: "C", WI: "C",
+    CO: "M", MT: "M", NM: "M", UT: "M", WY: "M", AZ: "America/Phoenix", CA: "P", WA: "P", NV: "P", HI: "Pacific/Honolulu", PR: "America/Puerto_Rico",
+    IN: (lat, lon) => (lon < -87.0 && (lat > 41.0 || lat < 38.5) ? "C" : "America/Indiana/Indianapolis"),
+    KY: (lat, lon) => (lon < -86.0 ? "C" : "E"), TN: (lat, lon) => (lon < -85.5 ? "C" : "E"), FL: (lat, lon) => (lon < -85.0 ? "C" : "E"),
+    TX: (lat, lon) => (lon < -104.9 ? "M" : "C"), KS: (lat, lon) => (lon < -101.5 ? "M" : "C"), NE: (lat, lon) => (lon < -101.0 ? "M" : "C"),
+    SD: (lat, lon) => (lon < -100.6 ? "M" : "C"), ND: (lat, lon) => (lon < -101.5 ? "M" : "C"),
+    ID: (lat) => (lat > 45.5 ? "P" : "America/Boise"), OR: (lat, lon) => (lon > -117.7 && lat < 44.5 ? "America/Boise" : "P"),
+    AK: (lat, lon) => (lon < -169.5 ? "America/Adak" : "America/Anchorage"),
+  };
+  /* full names, longest first so "West Virginia" is not read as "Virginia" */
+  const STATE_NAMES = [["West Virginia", "WV"], ["North Carolina", "NC"], ["South Carolina", "SC"], ["North Dakota", "ND"], ["South Dakota", "SD"], ["New Hampshire", "NH"],
+    ["New Jersey", "NJ"], ["New Mexico", "NM"], ["New York", "NY"], ["Rhode Island", "RI"], ["Massachusetts", "MA"], ["Pennsylvania", "PA"], ["Connecticut", "CT"],
+    ["Mississippi", "MS"], ["Washington", "WA"], ["California", "CA"], ["Tennessee", "TN"], ["Louisiana", "LA"], ["Minnesota", "MN"], ["Wisconsin", "WI"], ["Kentucky", "KY"],
+    ["Michigan", "MI"], ["Illinois", "IL"], ["Indiana", "IN"], ["Missouri", "MO"], ["Arkansas", "AR"], ["Oklahoma", "OK"], ["Nebraska", "NE"], ["Colorado", "CO"],
+    ["Virginia", "VA"], ["Maryland", "MD"], ["Delaware", "DE"], ["Alabama", "AL"], ["Georgia", "GA"], ["Florida", "FL"], ["Arizona", "AZ"], ["Montana", "MT"],
+    ["Wyoming", "WY"], ["Vermont", "VT"], ["Nevada", "NV"], ["Oregon", "OR"], ["Kansas", "KS"], ["Alaska", "AK"], ["Hawaii", "HI"], ["Idaho", "ID"], ["Texas", "TX"],
+    ["Maine", "ME"], ["Iowa", "IA"], ["Utah", "UT"], ["Ohio", "OH"]];
+  function usZoneGuess(name, lat, lon) {
+    const n = String(name || ""), m = /,\s*([A-Z]{2})\b/.exec(n);
+    let code = m && STATE_ZONE[m[1]] ? m[1] : null;
+    if (!code) { const w = STATE_NAMES.find(([full]) => new RegExp(`\\b${full}\\b`, "i").test(n)); code = w ? w[1] : null; }
+    const z = code && STATE_ZONE[code];
+    if (!z) return null;
+    const v = typeof z === "function" ? z(+lat, +lon) : z;
+    return ZONE[v] || v;
+  }
+  const API = { usZoneGuess, rankBoth, leadRank, ordinal, monthWeightingNote, metSeason, meanTemps, noaaSun, eventMs, solarNoonMs, roundMin, fmtHMS, fmtDelta, jdOf, usnoInstant, parseOneDay, daylightMin, fmtDur, daylightChange, nextPhase, val, show, records, accumulate, dryStreak, countDays, rank, addDays, dayDiff };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   root.AlmanacCore = API;
 })(typeof self !== "undefined" ? self : globalThis);

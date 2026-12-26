@@ -110,4 +110,22 @@ eq([A.metSeason("2026-11-02").start, A.metSeason("2027-02-28").start, A.metSeaso
   eq(/each day counts equally/.test(A.monthWeightingNote("2026-09-01", "2026-11-29")) && /Average of months/.test(A.monthWeightingNote("2026-09-01", "2026-11-29")), true, "season to date: the note explains days vs ACIS's Average of months");
   eq(A.monthWeightingNote("2026-11-01", "2026-11-29"), "", "month to date: no note (both methods agree within one month)");
   eq(A.monthWeightingNote("2026-12-01", "2027-01-15") !== "", true, "a season that crosses the year still gets the note"); }
+
+/* ---------- time zone when no lookup answered: the state in the name, never longitude alone ---------- */
+{ const Z = (name, lat, lon) => A.usZoneGuess(name, lat, lon);
+  eq(Z("Cincinnati, OH", 39.10, -84.51), "America/New_York", "Cincinnati: Eastern (longitude alone rounds to GMT-6)");
+  eq(Z("Florence, KY", 38.99, -84.63), "America/New_York", "northern Kentucky: Eastern");
+  eq(Z("Bowling Green, KY", 36.99, -86.44), "America/Chicago", "western Kentucky: Central");
+  eq(Z("Indianapolis, IN", 39.77, -86.16), "America/Indiana/Indianapolis", "Indianapolis: Indiana Eastern");
+  eq(Z("Gary, IN", 41.59, -87.35), "America/Chicago", "northwest Indiana: Central");
+  eq(Z("Evansville, IN", 37.97, -87.57), "America/Chicago", "southwest Indiana: Central");
+  eq(Z("Denver, CO", 39.74, -104.99), "America/Denver", "Denver: Mountain");
+  eq(Z("Phoenix, AZ", 33.45, -112.07), "America/Phoenix", "Arizona: no daylight time");
+  eq(Z("El Paso, TX", 31.76, -106.49), "America/Denver", "El Paso: Mountain");
+  eq(Z("Pensacola, FL", 30.42, -87.22), "America/Chicago", "Florida panhandle: Central");
+  eq(Z("Detroit, MI", 42.33, -83.05), "America/Detroit", "Michigan");
+  eq(Z("CVG airport, Cincinnati/Northern Kentucky", 39.04, -84.67), "America/New_York", "the default CVG preset: full state name, Eastern");
+  eq(Z("Charleston, West Virginia", 38.35, -81.63), "America/New_York", "West Virginia is not read as Virginia");
+  eq(Z("Cincinnati", 39.10, -84.51), null, "no state in the name: no guess");
+  eq(Z("Toronto, ON", 43.65, -79.38), null, "not a U.S. state: no guess"); }
 console.log(`ok - ${n} almanac checks passed`);

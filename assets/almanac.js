@@ -69,16 +69,22 @@
   /* retrieval times in the location's zone, with the zone named (a viewer elsewhere never sees an unlabelled own-zone time) */
   const stampTxt = (r) => (r ? `${new Date(r.at).toLocaleString("en-US", { timeZone: (CLIM && CLIM.tz) || undefined, month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" })}${r.stale ? ` (saved copy; refresh failed: ${r.error})` : r.cached ? " (from this browser's cache)" : ""}` : "—");
 
-  async function tzOf(lat, lon) {
-    const r = await cached(`tz:${lat.toFixed(3)},${lon.toFixed(3)}`, 30 * D, () => getJ(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&timezone=auto&forecast_days=1&daily=temperature_2m_max`).then((j) => (j && j.timezone ? { tz: j.timezone } : { error: "no timezone" })));
-    if (r.v && r.v.tz) return r.v.tz;
-    /* lookup unavailable: the NWS point's own time zone (the same request the station search makes) */
+  /* the location's IANA zone: the zone a searched place already carries, else the NWS point (public domain, and the same request the station search makes), then
+     Open-Meteo's lookup, then the state in the location's name (abbreviation or full name), then the standard offset from longitude (approximate) —
+     never the viewer's own time zone */
+  async function tzOf(lat, lon, name, given) {
+    if (given) { try { new Intl.DateTimeFormat("en-US", { timeZone: given }); return given; } catch (e) { /* not a zone name: look it up */ } } // a searched place already carries its zone
+    const key = `tz:${lat.toFixed(3)},${lon.toFixed(3)}`, hit = cget(key, 30 * D);
+    if (hit && hit.v && hit.v.tz) return hit.v.tz;
     const pt = await getJ(`https://api.weather.gov/points/${lat.toFixed(4)},${lon.toFixed(4)}`, { headers: { Accept: "application/geo+json" } });
     const z = pt && pt.properties && pt.properties.timeZone;
-    if (z) { cset(`tz:${lat.toFixed(3)},${lon.toFixed(3)}`, { tz: z }); return z; }
-    /* neither: the location's standard offset from its longitude (approximate), never the viewer's own time zone */
+    if (z) { cset(key, { tz: z }); return z; }
+    const r = await cached(key, 30 * D, () => getJ(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&timezone=auto&forecast_days=1&daily=temperature_2m_max`).then((j) => (j && j.timezone ? { tz: j.timezone } : null)));
+    if (r.v && r.v.tz) return r.v.tz;
+    const g = A.usZoneGuess(name, lat, lon); if (g) return g;
     const off = Math.round(lon / 15); return off === 0 ? "Etc/GMT" : `Etc/GMT${off > 0 ? "-" : "+"}${Math.abs(off)}`;
   }
+
   const fetchJSON = (url, opt) => getJ(url, opt);
   async function render() {
     const my = ++run, loc = O.location;
@@ -86,7 +92,7 @@
     ["climCard", "factCard"].forEach((id) => { $(id).innerHTML = `<div class="section-title">${id === "climCard" ? "Daily climate" : "Weather numbers"}</div><div class="state loading">Finding the climate station for ${esc(loc.name.split(",")[0])}…</div>`; });
     $("climName").textContent = "…"; $("climMeta").textContent = "";
     $("dailyCard").hidden = true; // another station's or day's reports never stay on screen while this one loads
-    const tzP = await tzOf(+loc.lat, +loc.lon);
+    const tzP = await tzOf(+loc.lat, +loc.lon, loc.name, loc.tz);
     if (my !== run) return;
     locTz = tzP;
     if (!chosen) { sel = todayIn(tzP); $("almDate").value = sel; } // "today" is the selected location's today
