@@ -395,9 +395,12 @@
     const issued = res.ctx.B.viewedAt || now, issue = `${date(issued, tz)} · ${clock(issued, tz)} ${zone(issued, tz)}`;
     const main = b.phases.find((p) => p.key === 'event') || b.all, area = !!(ev.loc && ev.loc.approximate), nextCk = view.next !== undefined ? view.next : checks[0];
     const LD = view.lead && root.EventLead ? view.lead : null; // the screen's lead (EventLead.model / why), when the page built one
-    const decision = headline(b, !top && R && R.state === 'partial' ? `No weather concern so far for ${R.inRange}.` : S.decision(b).text, { limited: !!(LD && LD.L.gaps.limited), incomplete: LD ? LD.L.gaps.incomplete : '', partial: !!(R && R.state === 'partial'), windows: b.top ? rounds(A.items.find((x) => x.key === b.top.key), b, A) : null });
+    /* guidance that doesn't reach the event yet (readiness "pending") prints as pending, never as "no concern": the screen
+       says "Weather briefing pending", and the browser's own Print can still print this page */
+    const pend = !!(R && R.state === 'pending'), inRange = pend && Number.isFinite(R.firstAt) ? `${date(R.firstAt, tz)} · ${clock(R.firstAt, tz)} ${zone(R.firstAt, tz)}` : '';
+    const decision = pend ? 'Weather briefing pending: the hourly forecast doesn’t reach this event yet.' : headline(b, !top && R && R.state === 'partial' ? `No weather concern so far for ${R.inRange}.` : S.decision(b).text, { limited: !!(LD && LD.L.gaps.limited), incomplete: LD ? LD.L.gaps.incomplete : '', partial: !!(R && R.state === 'partial'), windows: b.top ? rounds(A.items.find((x) => x.key === b.top.key), b, A) : null });
     const foot = (n) => `<footer class="pv-footer"><span class="pv-footer-l">${esc(name)}</span><span class="pv-policy">This is forecast planning guidance. For live decisions, follow official NWS warnings and your venue’s lightning and weather policy.</span><span>${n} / 2</span></footer>`;
-    const gapTxt = LD ? LD.L.gaps.incomplete : '', lines = planLines(A, b, lightAll, tz, (v) => U.pct(v), gapTxt);
+    const gapTxt = LD ? LD.L.gaps.incomplete : '', lines = pend ? [{ key: 'none', label: '', text: `No forecast for the event hours yet (missing, not “no concern”).${inRange ? ` It should start covering the event around ${inRange}; print again then.` : ''}` }] : planLines(A, b, lightAll, tz, (v) => U.pct(v), gapTxt);
     /* amounts in plain words for readers without a weather background: event totals with the forecast range across
        models, and when the heaviest hour is (V.totals: one blend over setup through teardown; see hourly-views.js) */
     const T = V.totals || null, f2 = (v) => (Number.isFinite(v) ? Math.max(0, v).toFixed(2) : 'no data'), f1 = (v) => (Number.isFinite(v) ? Math.max(0, v).toFixed(1) : 'no data');
