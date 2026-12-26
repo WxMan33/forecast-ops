@@ -50,15 +50,22 @@
   /* ---------- data: the same requests and recipe as Model Blend / overview ---------- */
   /* Cincinnati's tuned recipe where it was set (Cincinnati DMA); the site's default ten-source recipe elsewhere,
      labelled unverified for that market. Missing feeds are named; whatever loaded stays usable. */
-  const FEED_NAMES = { ...Object.fromEntries([...CFG.blend.models, ...CFG.blend.extra].map((m) => [m.id, m.name.replace(/ \(\d+ members\)$/, "")])) };
+  const FEED_NAMES = { nws_grid: "NWS forecast grid", ...Object.fromEntries([...CFG.blend.models, ...CFG.blend.extra].map((m) => [m.id, m.name.replace(/ \(\d+ members\)$/, "")])) };
   function recipeFor(mk) {
     if (mk.tuned) { const RB = O.blendRecipe(); return { ...RB, label: "Cincinnati-tuned blend", verified: "Weights tuned for CVG; prospective verification at CVG is under way." }; }
     return { preset: "preferred", ws: C.blend.presetWeights("preferred", CFG.blend, {}), rules: C.blend.presetRules("preferred"), label: "Default blend recipe", verified: "Not verified for this market: weights were chosen for Cincinnati, not tested here." };
   }
+  const COMMERCIAL_RECIPE = { preset: "commercial", ws: { nws_grid: 1 }, rules: null, label: "NWS forecast grid", verified: "Commercial profile (preview): the National Weather Service forecast grid only. No model blend or ensemble spread." };
   async function load(where, { days = 7, thunder = true } = {}) {
     /* a slow secondary feed (NWS, ensembles, thunder data, run metadata) must not hold the briefing hostage:
        after its cap the page renders without it and names it as missing */
     const capped = (p, ms, late) => Promise.race([p, new Promise((ok) => setTimeout(() => ok(late), ms))]);
+    /* commercial profile (preview, ?data=commercial): the NWS forecast grid is the only source; no Open-Meteo model,
+       ensemble, thunder or run-time request is made */
+    if (O.Data.commercial) {
+      const NW = await capped(O.Data.loadNWS(where).catch((e) => ({ ok: false, reason: `NWS unavailable (${e.message || e})` })), 15000, { ok: false, reason: "NWS did not respond within 15 s" });
+      return assemble(where, { B: O.Data.nwsAxis(NW, days), NW, BE: { empty: true }, TH: null, META: {}, days });
+    }
     const [B, NW, BE, TH, META] = await Promise.all([
       O.Data.loadModels(CFG.blend, { ...where, days }),
       capped(O.Data.loadNWS(where).catch((e) => ({ ok: false, reason: `NWS unavailable (${e.message || e})` })), 15000, { ok: false, reason: "NWS did not respond within 15 s" }),
@@ -72,6 +79,7 @@
      and recipe), for events the 7-day hourly briefing doesn't fully reach. Separate from the briefing's own load, so
      the hourly briefing is unchanged. Returns { rows } (blend.dailyRows) or { empty } when the models did not load. */
   async function outlook(where, { ws, rules, NW, days = 10 } = {}) {
+    if (O.Data.commercial) return { empty: true }; // commercial profile (preview): no 10-day model outlook
     const capped = (p, ms, late) => Promise.race([p, new Promise((ok) => setTimeout(() => ok(late), ms))]);
     const [B, BE] = await Promise.all([O.Data.loadModels(CFG.blend, { ...where, days }),
       capped(O.Data.loadEnsemble(CFG.blendEns, { ...where, days }).catch(() => ({ empty: true })), 20000, { empty: true })]);
@@ -82,9 +90,14 @@
   }
   /* the briefing's inputs → the briefing's result. Recovery re-runs this with the sources that have since answered. */
   function assemble(where, parts) {
-    const { B, NW, BE, TH, META } = parts, mk = S.market(where.lat, where.lon), RB = recipeFor(mk);
+    const { B, NW, BE, TH, META } = parts, mk = S.market(where.lat, where.lon), RB = B.commercial ? COMMERCIAL_RECIPE : recipeFor(mk);
     if (B.empty) return { empty: true, problems: B.problems || [], retryAfter: B.retryAfter ?? null, NW, market: mk, parts };
     C.blend.addSources(B, BE, NW && NW.ok ? C.nws.onAxis(NW, B.ms) : null);
+    /* the commercial profile's one source is the NWS grid, its own rain chance included (named as the NWS chance) */
+    if (B.commercial && B.models.nws) { const A = C.nws.onAxis(NW, B.ms); const gp = NW.parts.grid, issued = NW.status && NW.status.updated ? NW.status.updated.grid : null;
+      B.models.nws_grid = { ...B.models.nws, h: { ...B.models.nws.h, precipitation_probability: A.precipitation_probability, visibility: A.visibility },
+        retrievedAt: gp.__retrievedAt || null, fromCache: !!gp.__fromCache, provenance: issued ? { cycle: new Date(issued).toISOString(), provider: "NWS forecast grid" } : null };
+      delete B.models.nws; }
     B.viewedAt = Date.now();
     const ws = {}; Object.keys(RB.ws).forEach((id) => { if (B.models[id] && RB.ws[id] > 0) ws[id] = RB.ws[id]; });
     const ctx = S.context({ C, T: root.ModelTrends, B, ws, rules: RB.rules, TH, thWs: O.savedWeights(CFG.thunder), meta: META, nws: NW, now: Date.now() });
@@ -93,7 +106,7 @@
     const why = (id) => id === "nws" ? (NW && NW.reason) || "unavailable" : B.status && B.status[id] === "empty" ? "no coverage here" : B.status && B.status[id] === "failed" ? `request failed${B.failures && B.failures[id] ? ` (${B.failures[id].error})` : ""}` : BE && BE.status && Object.entries(BE.status).some(([e, st]) => st !== "ok" && (CFG.blendEns.models.find((m) => m.id === e) || {}).source === id) ? "ensemble unavailable" : BE && BE.empty ? "ensemble did not answer in time" : "no data returned";
     const feeds = { usedIds: requested.filter((id) => ws[id]), used: requested.filter((id) => ws[id]).map((id) => FEED_NAMES[id] || id), missing: requested.filter((id) => !ws[id]).map((id) => ({ id, name: FEED_NAMES[id] || id, why: why(id) })) };
     const problems = [...(B.problems || []), ...(NW && !NW.ok ? [`NWS: ${NW.reason}`] : [])];
-    return { ctx, RB, NW, problems, feeds, market: mk, recipe: RB.label, verified: RB.verified, parts };
+    return { ctx, RB, NW, problems, feeds, market: mk, recipe: RB.label, verified: RB.verified, parts, commercial: !!B.commercial };
   }
 
   /* ---------- rate-limited sources: one later try each, one at a time ----------
@@ -143,7 +156,7 @@
     return { log, parts };
   }
   /* "Model blend: default recipe · 9 of 13 sources · missing RRFS 3 km (no coverage here)" */
-  const blendLine = (res) => `${res.recipe}${res.market.tuned ? "" : " · unverified for this market"} · ${res.feeds.used.length} of ${res.feeds.used.length + res.feeds.missing.length} sources${res.feeds.missing.length ? ` · missing ${res.feeds.missing.map((m) => `${m.name} (${m.why})`).join(", ")}` : ""}`;
+  const blendLine = (res) => res.commercial ? `NWS forecast grid${res.NW && res.NW.status && res.NW.status.ageH && Number.isFinite(res.NW.status.ageH.grid) ? `, updated ${fmt.age(res.NW.status.ageH.grid)} ago` : ""}` : `${res.recipe}${res.market.tuned ? "" : " · unverified for this market"} · ${res.feeds.used.length} of ${res.feeds.used.length + res.feeds.missing.length} sources${res.feeds.missing.length ? ` · missing ${res.feeds.missing.map((m) => `${m.name} (${m.why})`).join(", ")}` : ""}`;
   /* the official NWS point forecast, labelled as NWS and kept separate from the blend */
   function nwsBlock(res, tz, { from = null, to = null, max = 4 } = {}) {
     const NW = res.NW;

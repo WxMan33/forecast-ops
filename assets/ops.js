@@ -761,6 +761,7 @@
 
   /* The location's IANA time zone, from Open-Meteo (cached for a day). */
   async function zoneFor(lat, lon) {
+    if (Data.commercial) return Data.nwsZone(lat, lon); // commercial profile: the NWS point's own zone, no Open-Meteo request
     const j = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m&forecast_days=1&timezone=auto`, 1440);
     if (j.error || !j.timezone) throw new Error("Couldn't look up the time zone.");
     return j.timezone;

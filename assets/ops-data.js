@@ -111,6 +111,9 @@
     return w;
   }
   async function getJSON(url, cacheMin = 15, headers) {
+    /* commercial profile: one guard for every caller. A source we can't use commercially is refused here, before any
+       request, so a new or forgotten call site fails visibly instead of quietly reaching it */
+    if (commercial && RESTRICTED.test(String(url))) throw new Error("Not available on the commercial data profile");
     const key = CACHE + url, waits = storeOf(), store = cacheMin ? waits : null;
     if (store) {
       const c = cacheRead(store, key, cacheMin * 60e3);
@@ -215,6 +218,24 @@
     d.times = inst.ms.map((m) => Core.time.toLocal(m, d.tz));
     return d;
   }
+
+  /* ---------- commercial data profile (preview): the briefing's time axis from the NWS grid alone ----------
+     No model request is made. Hours run from the current hour to the end of the grid's valid time (at most `days`);
+     the NWS point's own time zone. Returns the same shape as buildModels with no models yet: addSources adds the
+     NWS grid as the one source. Empty (with the reason) when the grid did not load. */
+  function nwsAxis(NW, days = 7, now = Date.now()) {
+    const g = NW && NW.ok && NW.parts && NW.parts.grid ? NW.parts.grid.properties : null;
+    if (!g) return { times: [], dtimes: [], tz: null, models: {}, status: { nws: "failed" }, problems: [`NWS: ${(NW && NW.reason) || "unavailable"}`], failures: {}, empty: true };
+    const tz = NW.tz || "UTC", vt = g.validTimes ? Core.nws.interval(g.validTimes) : null, start = Math.floor(now / 3600e3) * 3600e3;
+    const end = Math.min(vt ? vt.e : start + days * 86400e3, start + days * 86400e3), ms = [];
+    for (let m = start; m < end; m += 3600e3) ms.push(m);
+    const times = ms.map((m) => Core.time.toLocal(m, tz)), dtimes = [...new Set(times.map((t) => t.slice(0, 10)))];
+    return withAxis({ times, dtimes, tz, offset: Core.time.offsetMin(start, tz) * 60, models: {}, status: { nws: "ok" }, problems: [], failures: {}, commercial: true });
+  }
+  /* preview flag: ?data=commercial runs a page on the commercial profile (NWS and NOAA only, no Open-Meteo) */
+  const RESTRICTED = /^https?:\/\/([a-z0-9-]+\.)*open-meteo\.com\//i;
+  const commercial = (() => { try { return /[?&]data=commercial(&|$)/.test(root.location.search); } catch (e) { return false; } })();
+  async function nwsZone(lat, lon) { const pt = await nwsPoint(lat, lon); const z = pt && pt.properties && pt.properties.timeZone; if (!z) throw new Error("Couldn't look up the time zone."); return z; }
 
   /* ---------- NWS point forecasts ---------- */
   const NWS_HEADERS = IN_NODE ? { "User-Agent": "(forecast-ops, github.com/WxMan33/forecast-ops)", Accept: "application/geo+json" } : { Accept: "application/geo+json" };
@@ -366,7 +387,7 @@
     }));
     return out;
   }
-  const OpsData = { getJSON, retryAfterSeconds, loadModelMeta, fetchModel, pick, loadModels, buildModels, loadEnsemble, buildEnsemble, zeroTinySnowfall, toMeters, loadNWS, withAxis, directRrfsResponse, loadDirectRrfs };
+  const OpsData = { getJSON, retryAfterSeconds, loadModelMeta, fetchModel, pick, loadModels, buildModels, loadEnsemble, buildEnsemble, zeroTinySnowfall, toMeters, loadNWS, nwsAxis, nwsZone, commercial, withAxis, directRrfsResponse, loadDirectRrfs };
   if (typeof module !== "undefined" && module.exports) module.exports = OpsData;
   root.OpsData = OpsData;
 })(typeof self !== "undefined" ? self : globalThis);

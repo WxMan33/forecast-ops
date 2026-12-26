@@ -1,0 +1,111 @@
+#!/usr/bin/env node
+/* Commercial profile (preview): Event Manager on ?data=commercial makes requests only to an allowlist of sources we can use
+   commercially (the page itself, the National Weather Service, and our own NOAA-derived files), so a restricted
+   fallback such as Open-Meteo can never come back silently. Every other request is blocked and counted; any request
+   to a restricted host fails the check. Cases: an own event on desktop (briefing, sources line, footer, print view),
+   its shared link opened fresh on a phone, every restricted loader refusing without a request, the NWS grid failing (no fallback to Open-Meteo), and a control run without
+   the flag that proves the guard sees Open-Meteo requests. Weather is synthetic (tests/fixtures/source-sim.js).
+   Usage: node tools/commercial-profile-check.js */
+'use strict';
+const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
+const sim = require('../tests/fixtures/source-sim.js');
+const root = path.resolve(__dirname, '..'), NOW = Date.parse('2026-11-11T20:30:00Z');
+/* the commercial allowlist: hosts a page on this profile may reach. Anything else is a failure if restricted, and blocked either way */
+const ALLOWED = [/^api\.weather\.gov$/, /^wxman33\.github\.io$/, /^raw\.githubusercontent\.com$/];
+/* restricted for commercial use (non-commercial terms, or not cleared): never requested on this profile */
+const RESTRICTED = [/(^|\.)open-meteo\.com$/, /^fonts\.(googleapis|gstatic)\.com$/];
+const CORS = { 'Access-Control-Allow-Origin': '*' };
+const PLACES = [['Columbus', 'OH', sim.VENUES.cmh.lat, sim.VENUES.cmh.lon, 900000]];
+const EVENT = { id: 'ev_sim', name: 'Synthetic Riverfront Night', venueId: null, loc: { name: sim.VENUES.cvg.name, lat: sim.VENUES.cvg.lat, lon: sim.VENUES.cvg.lon }, tz: 'America/New_York',
+  times: { setup: '2026-11-12T12:00', start: '2026-11-12T17:00', end: '2026-11-12T22:00' }, fold: { start: 1 }, gust: 25, overrides: [], source: { kind: 'manual' }, created: 1, updated: 1 };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const server = http.createServer((req, res) => { const f = path.resolve(root, decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\//, '') || 'index.html');
+  if (!f.startsWith(root)) { res.writeHead(403); return res.end(); } fs.readFile(f, (e, d) => { if (e) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); res.end(d); }); });
+let failed = 0;
+const check = (ok, name) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
+
+async function open(browser, base, { phone = false, seed = true, scenario = {} } = {}) {
+  const ctx = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, timezoneId: 'America/New_York' } : { viewport: { width: 1280, height: 960 }, timezoneId: 'America/New_York' });
+  const st = { restricted: {}, outside: {}, allowed: {}, errors: [] }, key = (u) => u.hostname + u.pathname.split('/').slice(0, 3).join('/');
+  await ctx.route('**/*', async (r) => {
+    const u = new URL(r.request().url());
+    if (u.origin === base && /\/data\/census\/us-places\.json$/.test(u.pathname)) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(PLACES) });
+    if (u.origin === base) return r.continue();
+    if (RESTRICTED.some((x) => x.test(u.hostname))) { st.restricted[key(u)] = (st.restricted[key(u)] || 0) + 1; return r.abort(); }
+    if (!ALLOWED.some((x) => x.test(u.hostname))) { st.outside[key(u)] = (st.outside[key(u)] || 0) + 1; return r.abort(); }
+    st.allowed[u.hostname] = (st.allowed[u.hostname] || 0) + 1;
+    if (u.hostname === 'api.weather.gov') { const a = await sim.answer(u.href, scenario, NOW, []).catch(() => null); if (!a) return r.fulfill({ status: 404, headers: CORS, body: '' }); return r.fulfill({ status: a.status, headers: CORS, contentType: 'application/json', body: a.body }); }
+    return r.fulfill({ status: 404, headers: CORS, body: '' }); // our own map frames and feeds: absent offline
+  });
+  await ctx.addInitScript((sd) => { localStorage.setItem('beta_analytics_optout', '1'); localStorage.setItem('fo_analytics_optout', '1');
+    if (sd && !sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('beta_events_v2', sd); } }, seed ? JSON.stringify([EVENT]) : null);
+  const p = await ctx.newPage(); p.on('pageerror', (e) => st.errors.push(e.message));
+  await p.clock.install({ time: new Date(NOW - 60000) }); await p.clock.pauseAt(new Date(NOW));
+  return { ctx, p, st };
+}
+async function settle(p) { for (let i = 0; i < 160; i++) { if (await p.evaluate(() => !!document.body.dataset.loaded).catch(() => false)) break; await p.clock.runFor(250); await new Promise((r) => setTimeout(r, 25)); }
+  await p.clock.runFor(1500); }
+const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') || 'none';
+
+(async () => {
+  await new Promise((r) => server.listen(0, '127.0.0.1', r)); const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch();
+  try {
+    /* 1. own event, desktop */
+    { const { ctx, p, st } = await open(browser, base);
+      await p.goto(`${base}/event-beta.html?data=commercial&ev=${EVENT.id}`); await settle(p);
+      const v = await p.evaluate(() => { const t = (s) => (document.querySelector(s) || {}).textContent || ''; document.querySelectorAll('details').forEach((d) => (d.open = true));
+        return { loaded: !!document.body.dataset.loaded, decision: t('.bx-decision') || t('#decision') || t('h2'), blend: t('#blendLine'), foot: t('#foot'), body: document.body.textContent }; });
+      check(v.loaded && !/briefing (is )?unavailable|couldn.t load/i.test(v.decision), `own event: the briefing loads from the NWS grid alone ("${v.decision.trim().slice(0, 60)}")`);
+      check(!Object.keys(st.restricted).length, `own event: no request to a restricted host (${list(st.restricted)})`);
+      check(!Object.keys(st.outside).length, `own event: no request outside the commercial allowlist (${list(st.outside)})`);
+      check(/^Source: NWS forecast grid/.test(v.blend.trim()), `own event: the sources line names the NWS forecast grid only ("${v.blend.trim().slice(0, 70)}")`);
+      check(/National Weather Service/.test(v.foot) && !/Open-Meteo/.test(v.foot), `own event: the footer credits the NWS and not Open-Meteo`);
+      check(!/Open-Meteo/.test(v.body), 'own event: Open-Meteo is not named anywhere on the page');
+      await p.emulateMedia({ media: 'print' }); await p.evaluate(() => { const b = document.getElementById('printBtn'); window.print = () => {}; if (b) b.click(); }); await p.clock.runFor(500);
+      const src = await p.evaluate(() => [...document.querySelectorAll('.pv-src')].map((e) => e.textContent).join(' '));
+      check(/National Weather Service forecast grid/.test(src) && !/Open-Meteo/.test(src), `print / PDF: the source line credits the NWS grid only ("${src.trim().slice(0, 70)}")`);
+      await p.emulateMedia({ media: 'screen' });
+      await ctx.grantPermissions(['clipboard-read', 'clipboard-write']); await p.locator('button', { hasText: 'Copy link' }).first().click().catch(() => {}); await p.clock.runFor(300);
+      const link = await p.evaluate(() => navigator.clipboard.readText()).catch(() => '');
+      check(/[?&]data=commercial(&|$)/.test(link) && /[?&]e=/.test(link), `shared link carries the event and the commercial profile (${link ? 'data=commercial present' : 'no link copied'})`);
+      check(!st.errors.length, `own event: no page errors${st.errors.length ? ' (' + st.errors[0] + ')' : ''}`);
+      await ctx.close();
+      /* 2. the shared link, fresh browser, phone */
+      if (link) { const s = await open(browser, base, { phone: true, seed: false });
+        await s.p.goto(link.replace(/^https?:\/\/[^/]+/, base)); await settle(s.p);
+        const name = await s.p.evaluate(() => document.body.textContent.includes('Synthetic Riverfront Night'));
+        check(name && !Object.keys(s.st.restricted).length && !Object.keys(s.st.outside).length, `shared link on a phone: the event opens with no restricted or outside request (${list(s.st.restricted)}; ${list(s.st.outside)})`);
+        await s.ctx.close(); } }
+    /* 3. the network guard: every restricted loader the page has refuses without a request (the winter box, the 10-day
+       outlook, source recovery and venue time zones all go through these, as would a new call site) */
+    { const { ctx, p, st } = await open(browser, base);
+      await p.goto(`${base}/event-beta.html?data=commercial&ev=${EVENT.id}`); await settle(p); st.restricted = {};
+      const r = await p.evaluate(async () => { const O = window.Ops, C = O.Core, CFG = C.config, where = { lat: 39.1, lon: -84.5 }, out = {};
+        const t = async (k, f) => { try { const x = await f(); out[k] = x && (x.empty || (x.failures && Object.keys(x.failures).length)) ? 'refused' : 'returned data'; } catch (e) { out[k] = /commercial/.test(e.message) ? 'refused' : 'error: ' + e.message; } };
+        await t('forecast API', () => O.Data.getJSON('https://api.open-meteo.com/v1/forecast?latitude=39.1&longitude=-84.5&hourly=temperature_2m'));
+        await t('blend models', () => O.Data.loadModels(CFG.blend, { ...where, days: 2 }));
+        await t('ensembles', () => O.Data.loadEnsemble(CFG.blendEns, { ...where, days: 2 }));
+        await t('winter guidance', () => O.Data.loadEnsemble(CFG.winter, { ...where, days: 2 }));
+        await t('run metadata', () => O.Data.loadModelMeta(CFG.metaIds).then((m) => (Object.values(m || {}).some((x) => x && x.lastRunInit) ? m : { empty: true })));
+        await t('time zone', () => O.zoneFor(39.1, -84.5).then((z) => (z === 'America/New_York' ? { empty: true } : z)));
+        return out; });
+      const bad = Object.entries(r).filter(([k, v]) => v !== 'refused');
+      check(!bad.length, `guard: ${Object.keys(r).length} restricted loaders refuse on the commercial profile${bad.length ? ' (' + bad.map(([k, v]) => k + ': ' + v).join('; ') + ')' : ''}`);
+      check(!Object.keys(st.restricted).length, `guard: no restricted request was sent while trying (${list(st.restricted)})`);
+      await ctx.close(); }
+    /* 4. NWS grid down: no silent fallback */
+    { const { ctx, p, st } = await open(browser, base, { scenario: { nws: { status: 500 } } });
+      await p.goto(`${base}/event-beta.html?data=commercial&ev=${EVENT.id}`); await settle(p); await p.clock.runFor(16000);
+      check(!Object.keys(st.restricted).length, `NWS down: still no request to a restricted host, so no silent fallback (${list(st.restricted)})`);
+      check(!st.errors.length, `NWS down: no page errors${st.errors.length ? ' (' + st.errors[0] + ')' : ''}`);
+      await ctx.close(); }
+    /* 5. control: without the flag the same page does reach Open-Meteo, so the guard above would catch it */
+    { const { ctx, p, st } = await open(browser, base);
+      await p.goto(`${base}/event-beta.html?ev=${EVENT.id}`); await settle(p);
+      check(Object.keys(st.restricted).some((k) => /open-meteo/.test(k)), `control (no flag): the guard sees Open-Meteo requests (${Object.keys(st.restricted).length} kinds)`);
+      await ctx.close(); }
+  } finally { await browser.close(); server.close(); }
+  console.log(failed ? `${failed} commercial-profile check(s) failed` : 'all commercial-profile checks passed');
+  process.exit(failed ? 1 : 0);
+})();
