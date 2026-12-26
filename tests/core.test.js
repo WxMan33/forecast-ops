@@ -427,5 +427,30 @@ eq(C.verify.record({ kind: "daily", source: "nws", values: { hi: 60 } }).schema,
   eq(C.blend.PREFERRED.appliedId, C.blend.PREFERRED.id + "+" + C.blend.SOURCE_POLICY.id, "count once: applied recipe version names the weights and the source policy");
   const noH = mk(); delete noH.models.gfs_hrrr; C.blend.addSources(noH, null, null); eq([noH.models.gfs_seamless.h.temperature_2m, noH.countedOnce], [sm.temperature_2m, {}], "count once: no HRRR loaded, GFS kept in full");
 }
+/* place search over the Census places list (public domain), replacing Open-Meteo geocoding */
+{
+  const P = C.places, ST = { Ohio: "OH", Kentucky: "KY", Missouri: "MO", Louisiana: "LA", Indiana: "IN", "District of Columbia": "DC" };
+  const L = [["Florence", "AL", 34.83, -87.66, 42437], ["Florence", "KY", 38.99, -84.65, 32917], ["Cincinnati", "OH", 39.14, -84.51, 311097], ["Cinco Bayou", "FL", 30.42, -86.61, 469],
+    ["Cincinnati", "AR", 36.05, -94.53, 0], ["St. Louis", "MO", 38.64, -90.24, 281754], ["St. Louis Park", "MN", 44.95, -93.35, 49697], ["East St. Louis", "IL", 38.62, -90.13, 17144],
+    ["Metairie", "LA", 30.0, -90.18, 0], ["Washington", "DC", 38.9, -77.02, 678972], ["Cañon City", "CO", 38.44, -105.24, 17210], ["Kansas City", "MO", 39.13, -94.55, 510704]];
+  const names = (q, o) => P.match(L, q, { states: ST, ...o }).map((r) => `${r.name}, ${r.st}`);
+  eq(names("Cincinnati"), ["Cincinnati, OH", "Cincinnati, AR"], "places: exact name first, a CDP (no estimate) after");
+  eq(names("cinc"), ["Cincinnati, OH", "Cinco Bayou, FL", "Cincinnati, AR"], "places: prefix match, bigger place first, CDP last");
+  eq(names("Florence, KY"), ["Florence, KY"], "places: 'City, ST' narrows to the state");
+  eq(names("florence kentucky"), ["Florence, KY"], "places: a full state name narrows too");
+  eq(names("Saint Louis", { count: 2 }), ["St. Louis, MO", "St. Louis Park, MN"], "places: Saint = St., periods ignored");
+  eq(names("louis"), ["St. Louis, MO", "St. Louis Park, MN", "East St. Louis, IL"], "places: a word inside the name matches, bigger places first");
+  eq(names("canon city"), ["Cañon City, CO"], "places: accents ignored");
+  eq(names("Kansas City"), ["Kansas City, MO"], "places: 'City' is part of the name");
+  eq(names("Metairie"), ["Metairie, LA"], "places: unincorporated places (CDPs) are found");
+  eq(names("x"), [], "places: one letter returns nothing");
+  eq(P.match(L, "Washington, DC")[0], undefined, "places: without the states map, ', DC' is part of the query");
+  eq(P.match(L, "Washington, DC", { states: ST })[0], { name: "Washington", st: "DC", lat: 38.9, lon: -77.02, pop: 678972 }, "places: result shape");
+  /* the shipped list: well formed, and the big "City" names kept whole (a build once stripped "City": "Kansas, MO") */
+  const real = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "..", "data", "census", "us-places.json"), "utf8"));
+  assert.ok(real.length > 30000 && real.every((r) => r.length === 5 && typeof r[0] === "string" && /^[A-Z]{2}$/.test(r[1]) && isFinite(r[2]) && isFinite(r[3]) && Number.isInteger(r[4])), "places data: [name, ST, lat, lon, pop] rows"); n++;
+  for (const [nm, st] of [["Kansas City", "MO"], ["Oklahoma City", "OK"], ["Salt Lake City", "UT"], ["Jersey City", "NJ"], ["Carson City", "NV"], ["Nashville", "TN"], ["Louisville", "KY"], ["Honolulu", "HI"], ["Boise", "ID"], ["Cincinnati", "OH"]])
+    eq(P.match(real, `${nm}, ${st}`, { states: { x: st }, count: 1 }).map((r) => r.name + ", " + r.st)[0], `${nm}, ${st}`, `places data: ${nm}, ${st} is findable`);
+}
 console.log(`ok - ${n} checks passed`);
 

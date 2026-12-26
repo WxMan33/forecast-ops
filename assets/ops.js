@@ -395,18 +395,21 @@
       }, 300);
     });
   }
-  /* Place search (Open-Meteo geocoding), shared by the location card and the betas.
-     raw: the provider's results as-is; otherwise {name: "City, ST", city, state, country, county, lat, lon, tz, pop}. */
-  async function searchPlaces(q, { raw = false, usOnly = false, count = 6 } = {}) {
-    const j = await getJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=${usOnly ? Math.max(count, 10) : count}&language=en&format=json`, 0);
-    let r = j.results || [];
-    if (usOnly) r = r.filter((x) => x.country_code === "US").slice(0, count);
-    if (raw) return r;
-    return r.map((x) => ({ name: [x.name, x.admin1 && x.country_code === "US" ? stateAbbr(x.admin1) : x.country_code].filter(Boolean).join(", "), city: x.name, state: x.admin1 ? stateAbbr(x.admin1) : "",
-      country: x.country_code, county: x.admin2 || "", lat: x.latitude, lon: x.longitude, tz: x.timezone || null, pop: x.population || null }));
+  /* Place search, shared by the location card and the betas: U.S. Census places (public domain), loaded once on the
+     first search. raw: { name, admin1, country_code, latitude, longitude, population } as the location card draws them;
+     otherwise { name: "City, ST", city, state, country, county, lat, lon, tz, pop }. tz is null: callers that need it
+     look it up from the point (Event Manager uses zoneFor). Venues and addresses go through venue-search.js. */
+  const PLACES_URL = new URL("../data/census/us-places.json", (document.currentScript && document.currentScript.src) || location.href).href;
+  let placesList = null;
+  const loadPlaces = () => (placesList = placesList || fetch(PLACES_URL).then((r) => { if (!r.ok) throw Error("places " + r.status); return r.json(); }).catch((e) => { placesList = null; throw e; }));
+  async function searchPlaces(q, { raw = false, count = 6 } = {}) {
+    const r = Core.places.match(await loadPlaces(), q, { count, states: STATES });
+    if (raw) return r.map((x) => ({ name: x.name, admin1: STATE_NAME[x.st] || x.st, country_code: "US", latitude: x.lat, longitude: x.lon, population: x.pop || null }));
+    return r.map((x) => ({ name: `${x.name}, ${x.st}`, city: x.name, state: x.st, country: "US", county: "", lat: x.lat, lon: x.lon, tz: null, pop: x.pop || null }));
   }
   const STATES = { Alabama: "AL", Alaska: "AK", Arizona: "AZ", Arkansas: "AR", California: "CA", Colorado: "CO", Connecticut: "CT", Delaware: "DE", Florida: "FL", Georgia: "GA", Hawaii: "HI", Idaho: "ID", Illinois: "IL", Indiana: "IN", Iowa: "IA", Kansas: "KS", Kentucky: "KY", Louisiana: "LA", Maine: "ME", Maryland: "MD", Massachusetts: "MA", Michigan: "MI", Minnesota: "MN", Mississippi: "MS", Missouri: "MO", Montana: "MT", Nebraska: "NE", Nevada: "NV", "New Hampshire": "NH", "New Jersey": "NJ", "New Mexico": "NM", "New York": "NY", "North Carolina": "NC", "North Dakota": "ND", Ohio: "OH", Oklahoma: "OK", Oregon: "OR", Pennsylvania: "PA", "Rhode Island": "RI", "South Carolina": "SC", "South Dakota": "SD", Tennessee: "TN", Texas: "TX", Utah: "UT", Vermont: "VT", Virginia: "VA", Washington: "WA", "West Virginia": "WV", Wisconsin: "WI", Wyoming: "WY", "District of Columbia": "DC" };
   const stateAbbr = (s) => STATES[s] || s;
+  const STATE_NAME = Object.fromEntries(Object.entries(STATES).map(([n, a]) => [a, n]));
 
   /* NWS point alerts are shared with the forecast heads-up, separate from model screens. */
   let alertState={status:"loading",items:[],locationKey:null,tz:"UTC",retrievedAt:null}, alertGeneration=0,alertRefresh=null;

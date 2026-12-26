@@ -392,7 +392,7 @@
   /* analytics hook (filled in by beta-analytics.js when it loads; a no-op otherwise) */
   const track = (type, ctx) => { try { if (root.BetaAnalytics) root.BetaAnalytics.track(type, ctx); } catch (e) { /* never break the page */ } };
 
-  /* ---------- city search: the site's place search (Open-Meteo geocoding), U.S. results as "City, ST" ---------- */
+  /* ---------- city search: the site's place search (U.S. Census places), results as "City, ST" ---------- */
   /* quick picks are fixed, known places: their own time zones (anything else comes from the lookup or the forecast) */
   const QUICK_TZ = { "Indianapolis, IN": "America/Indiana/Indianapolis", "Louisville, KY": "America/Kentucky/Louisville" };
   const QUICK = O.PRESETS.map(([name, lat, lon]) => ({ name, lat, lon, tz: QUICK_TZ[name] || (/(, (OH|KY)$|Cincinnati)/.test(name) ? "America/New_York" : null), quick: true }));

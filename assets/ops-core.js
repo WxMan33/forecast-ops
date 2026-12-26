@@ -1611,7 +1611,35 @@
     },
   };
 
-  const OpsCore = { stats, time, TIERS, maxTier, config, blend, thunder, severe, winter, changes, event, nws, verify, MS };
+  /* U.S. place search over the Census places list (data/census/us-places.json: [name, state, lat, lon, pop2023], public
+     domain). match(list, query, { count, states }) -> [{ name, st, lat, lon, pop }]: exact name first, then names that
+     start with the query, then names with a word that does; bigger places first within each; CDPs (no estimate, pop 0)
+     after places of any size. "City, ST", "City ST" or "City, State" narrows to that state (states: name -> abbreviation). */
+  const places = {
+    keys: new WeakMap(),
+    norm(s) {
+      return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[.'’]/g, "").replace(/[^a-z0-9]+/g, " ").trim()
+        .replace(/\b(saint)\b/g, "st").replace(/\b(mount)\b/g, "mt").replace(/\b(fort)\b/g, "ft");
+    },
+    match(list, query, { count = 6, states = {} } = {}) {
+      let q = String(query || "").trim(), st = null;
+      const abbr = new Set(Object.values(states)), byName = Object.fromEntries(Object.entries(states).map(([n, a]) => [places.norm(n), a]));
+      const m = /^(.*?)[,\s]+([A-Za-z .]+)$/.exec(q);
+      if (m) { const t = m[2].trim(), a = t.length === 2 && abbr.has(t.toUpperCase()) ? t.toUpperCase() : byName[places.norm(t)]; if (a && m[1].trim()) { q = m[1]; st = a; } }
+      const n = places.norm(q); if (n.length < 2) return [];
+      let keys = places.keys.get(list); if (!keys) places.keys.set(list, (keys = list.map((r) => places.norm(r[0])))); // once per list
+      const hits = [];
+      for (let i = 0; i < list.length; i++) {
+        const r = list[i]; if (st && r[1] !== st) continue;
+        const k = keys[i];
+        const tier = k === n ? 0 : k.startsWith(n) ? 1 : (" " + k).includes(" " + n) ? 2 : -1;
+        if (tier >= 0) hits.push([tier, r]);
+      }
+      hits.sort((a, b) => a[0] - b[0] || (b[1][4] > 0) - (a[1][4] > 0) || b[1][4] - a[1][4]);
+      return hits.slice(0, count).map(([, r]) => ({ name: r[0], st: r[1], lat: r[2], lon: r[3], pop: r[4] }));
+    },
+  };
+  const OpsCore = { stats, time, TIERS, maxTier, config, blend, thunder, severe, winter, changes, event, nws, verify, places, MS };
   if (typeof module !== "undefined" && module.exports) module.exports = OpsCore;
   root.OpsCore = OpsCore;
 })(typeof self !== "undefined" ? self : globalThis);
