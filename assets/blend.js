@@ -170,7 +170,7 @@
     if (!(id in C.config.metaIds)) return '<span class="msg">run time not reported by provider</span>';
     if (!meta) return '<span class="msg">checking…</span>';
     if (!m || m.error) return '<span class="msg">no run information</span>';
-    return `${utc(m.lastRunInit)} <span class="cyc rep">provider-reported</span>${SEAMLESS.has(id) ? '<div class="msg">seamless: combines runs</div>' : ""}`;
+    return `${utc(m.lastRunInit)} <span class="cyc rep">provider-reported</span>${SEAMLESS.has(id) ? '<div class="msg">global run (seamless: combines runs)</div>' : ""}`;
   }
   /* option B (heads-up#76 8070348525): where a source repeats another one exactly, it is counted once */
   function sameAsNote(id) {
