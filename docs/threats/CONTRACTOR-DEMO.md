@@ -45,3 +45,9 @@ The check's fixed replay (below) has one stop for each decision. The page shows 
 Friday snow, Saturday freezing rain, Sunday rain, a cold dry Monday, a dry Tuesday, Wednesday rain and a Winter Weather
 Advisory, plus a case where the NWS grid, alerts and
 WPC winter outlook all fail. It runs on desktop and iPhone 13, in dark and light. Nothing goes to the network.
+
+## Runs
+
+| Date (UTC) | Commit | Result |
+|---|---|---|
+| 2026-12-26 | `c6b31d62` (demo + main with the overnight fixes) | 52/52 passed: snow 4, rain gap 4, refreeze 4, outage 19, on phone and desktop, dark and light |
