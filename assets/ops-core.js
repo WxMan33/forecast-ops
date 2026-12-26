@@ -151,7 +151,8 @@
         { id: "gem_seamless", name: "GEM", w: 1, on: false },
         { id: "ukmo_seamless", name: "UKMO", w: 1, on: false },
         { id: "meteofrance_seamless", name: "Météo-France", w: 0.75, on: false },
-        { id: "jma_seamless", name: "JMA", w: 0.75, on: false },
+        /* JMA is not offered: its redistribution and commercial terms are unconfirmed. Off by default before, it still
+           came in through the "Equal raw consensus" preset or a custom recipe. Saved weights naming it are ignored. */
       ],
       /* Sources inside the blend that are not Open-Meteo deterministic models. Each has ONE total
          weight; an ensemble's weight is shared equally by its members, so member count never decides

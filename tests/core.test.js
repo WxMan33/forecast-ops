@@ -427,5 +427,11 @@ eq(C.verify.record({ kind: "daily", source: "nws", values: { hi: 60 } }).schema,
   eq(C.blend.PREFERRED.appliedId, C.blend.PREFERRED.id + "+" + C.blend.SOURCE_POLICY.id, "count once: applied recipe version names the weights and the source policy");
   const noH = mk(); delete noH.models.gfs_hrrr; C.blend.addSources(noH, null, null); eq([noH.models.gfs_seamless.h.temperature_2m, noH.countedOnce], [sm.temperature_2m, {}], "count once: no HRRR loaded, GFS kept in full");
 }
+/* JMA (rights unconfirmed) is not a Blend source, so no preset or saved recipe can bring it in */
+{
+  eq(C.config.blend.models.some((m) => m.id === "jma_seamless"), false, "JMA: not in the Blend source list");
+  eq("jma_seamless" in C.blend.presetWeights("equal", C.config.blend, {}), false, "JMA: not in the Equal raw consensus preset");
+  eq(Object.keys(C.blend.presetWeights("equal", C.config.blend, {})).sort(), C.config.blend.models.map((m) => m.id).filter((id) => id !== "ncep_nbm_conus").sort(), "Equal preset: every other raw model, NBM excluded");
+}
 console.log(`ok - ${n} checks passed`);
 
