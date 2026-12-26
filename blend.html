@@ -6,8 +6,7 @@
 <title>Model Blend</title>
 <meta name="description" content="Weighted multi-model point forecast with spread and model agreement.">
 <link rel="icon" href="assets/icon.svg?v=05c4bd5103" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&display=swap">
+<link rel="stylesheet" href="assets/fonts/archivo-black.css?v=762db27822">
 <!--load-guard--><script>/* Load guard (managed by tools/stamp-assets.js). Shown only if a page script fails to download or throws. */
 (function () { var shown = false;
   function show(msg) { if (shown) return; shown = true;
@@ -50,6 +49,7 @@
         <div class="section-title" style="margin:0">Blend recipe</div>
         <div class="tabs" id="presetTabs" role="tablist" aria-label="Blend recipe" style="margin:0"></div>
       </div>
+      <p class="msg" id="jmaGone" role="status" hidden><b>The Japan model is no longer offered.</b> Pick another model below.</p>
       <details class="fold"><summary>Recipe details</summary><p class="msg" id="recipeNote"></p></details>
     </section>
 
@@ -139,9 +139,9 @@
 
 <script src="assets/vendor/chart.umd-4.4.1.js?v=74401d738d"></script>
 <script src="assets/forecast-support.js?v=0a6c7dec0a"></script>
-<script src="assets/ops-core.js?v=ab8c52cee4"></script>
+<script src="assets/ops-core.js?v=caf8074c33"></script>
 <script src="assets/ops-data.js?v=b8b592bd8f"></script>
-<script src="assets/ops.js?v=a05b5ad768"></script>
+<script src="assets/ops.js?v=afbe6f52fa"></script>
 <script src="assets/model-trends.js?v=3769abe2b7"></script>
 <script src="assets/forecast-clock.js?v=c6df9f20b7"></script>
 <script src="assets/trend-archive-core.js?v=d958373569"></script>
@@ -157,7 +157,7 @@
 <script src="assets/hourly-model.js?v=4a9d39462d"></script>
 <script src="assets/hourly-views.js?v=1644a416a2"></script>
 <script src="assets/hourly-grid.js?v=0680a7e101"></script>
-<script src="assets/blend.js?v=cba68be17f"></script>
+<script src="assets/blend.js?v=0ea89eaa31"></script>
 <script src="assets/beta-config.js?v=69b0bd8aed"></script>
 <script src="assets/beta-analytics.js?v=0509cc9ecc"></script>
 <script src="assets/threats-core.js?v=c0bafabc1e"></script>

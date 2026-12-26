@@ -158,7 +158,8 @@
         { id: "gem_seamless", name: "GEM", w: 1, on: false },
         { id: "ukmo_seamless", name: "UKMO", w: 1, on: false },
         { id: "meteofrance_seamless", name: "Météo-France", w: 0.75, on: false },
-        { id: "jma_seamless", name: "JMA", w: 0.75, on: false },
+        /* JMA is not offered: its redistribution and commercial terms are unconfirmed. Off by default before, it still
+           came in through the "Equal raw consensus" preset or a custom recipe. Saved weights naming it are ignored. */
       ],
       /* Sources inside the blend that are not Open-Meteo deterministic models. Each has ONE total
          weight; an ensemble's weight is shared equally by its members, so member count never decides
@@ -1652,6 +1653,9 @@
     hourly: ["temperature_2m", "dew_point_2m", "wet_bulb_temperature_2m", "precipitation", "rain", "showers", "snowfall", "weather_code", "surface_pressure", "soil_temperature_0cm",
       ...LEVELS.filter((p) => p >= 500).flatMap((p) => [`temperature_${p}hPa`, `geopotential_height_${p}hPa`, `relative_humidity_${p}hPa`])],
   };
+  /* Event Manager's winter box: the same deterministic set without UKMO. UKMO data is CC BY-SA, whose share-alike term
+     could attach to a paid brief that adapts it; the other sources are public domain or CC BY. The Winter page keeps UKMO. */
+  config.emWinterDet = { ...config.winterDet, id: "emWinterDet", models: config.winterDet.models.filter((m) => m.id !== "ukmo_seamless") };
 
   /* ======================= verification records ======================= */
   /* One record per source per valid window, so alternatives can later be scored against observations. */
@@ -1662,7 +1666,39 @@
     },
   };
 
-  const OpsCore = { stats, time, TIERS, maxTier, config, blend, thunder, severe, winter, changes, event, nws, verify, MS };
+  /* U.S. place search over the Census places list (data/census/us-places.json: [name, state, lat, lon, pop2023], public
+     domain). match(list, query, { count, states }) -> [{ name, st, lat, lon, pop }]: exact name first, then names that
+     start with the query, then names with a word that does; bigger places first within each; CDPs (no estimate, pop 0)
+     after places of any size. "City, ST", "City ST" or "City, State" narrows to that state (states: name -> abbreviation). */
+  const places = {
+    keys: new WeakMap(),
+    norm(s) {
+      return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[.'’]/g, "").replace(/[^a-z0-9]+/g, " ").trim()
+        .replace(/\b(saint)\b/g, "st").replace(/\b(mount)\b/g, "mt").replace(/\b(fort)\b/g, "ft");
+    },
+    match(list, query, { count = 6, states = {} } = {}) {
+      let q = String(query || "").trim(), st = null;
+      const abbr = new Set(Object.values(states)), byName = Object.fromEntries(Object.entries(states).map(([n, a]) => [places.norm(n), a]));
+      /* the state, if any, is the last 1-3 words ("Kansas City MO", "Charleston West Virginia"), longest first */
+      const words = q.split(/[\s,]+/).filter(Boolean);
+      for (let k = Math.min(3, words.length - 1); k >= 1; k--) {
+        const t = words.slice(-k).join(" "), a = k === 1 && t.length === 2 && abbr.has(t.toUpperCase()) ? t.toUpperCase() : byName[places.norm(t)];
+        if (a) { q = words.slice(0, -k).join(" "); st = a; break; }
+      }
+      const n = places.norm(q), n0 = n.replace(/ /g, ""); if (n.length < 2) return [];
+      let keys = places.keys.get(list); if (!keys) places.keys.set(list, (keys = list.map((r) => { const k = places.norm(r[0]); return [k, k.replace(/ /g, "")]; }))); // once per list
+      const hits = [];
+      for (let i = 0; i < list.length; i++) {
+        const r = list[i]; if (st && r[1] !== st) continue;
+        const [k, k0] = keys[i];
+        const tier = k === n ? 0 : k.startsWith(n) || k0.startsWith(n0) ? 1 : (" " + k).includes(" " + n) ? 2 : -1; // spaces ignored: "O Fallon" = "OFallon" = O'Fallon
+        if (tier >= 0) hits.push([tier, r]);
+      }
+      hits.sort((a, b) => a[0] - b[0] || (b[1][4] > 0) - (a[1][4] > 0) || b[1][4] - a[1][4]);
+      return hits.slice(0, count).map(([, r]) => ({ name: r[0], st: r[1], lat: r[2], lon: r[3], pop: r[4] }));
+    },
+  };
+  const OpsCore = { stats, time, TIERS, maxTier, config, blend, thunder, severe, winter, changes, event, nws, verify, places, MS };
   if (typeof module !== "undefined" && module.exports) module.exports = OpsCore;
   root.OpsCore = OpsCore;
 })(typeof self !== "undefined" ? self : globalThis);

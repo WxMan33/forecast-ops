@@ -7,8 +7,7 @@
 <meta name="description" content="Beta: phone-first weather briefing for an outdoor event: the biggest concern, its timing and when to check again.">
 <meta name="robots" content="noindex">
 <link rel="icon" href="assets/icon.svg?v=05c4bd5103" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=Archivo+Black&display=swap">
+<link rel="stylesheet" href="assets/fonts/archivo.css?v=6b9e5f1b73">
 <!--load-guard--><script>/* Load guard (managed by tools/stamp-assets.js). Shown only if a page script fails to download or throws. */
 (function () { var shown = false;
   function show(msg) { if (shown) return; shown = true;
@@ -27,7 +26,7 @@
   });
 })();</script><!--/load-guard-->
 <link rel="stylesheet" href="assets/ops.css?v=b0965ef914">
-<link rel="stylesheet" href="assets/beta.css?v=c218bcbe52">
+<link rel="stylesheet" href="assets/beta.css?v=435ace21b1">
 <link rel="stylesheet" href="assets/hourly-grid.css?v=01c4429e1e">
 <link rel="stylesheet" href="assets/forecast-support.css?v=4ba075027a">
 </head>
@@ -42,7 +41,7 @@
   <div id="leadUrgent" class="ev-lead-urgent" data-lead="urgent" aria-label="Official alerts in effect at the venue" hidden></div>
   <div class="ev-head" id="siteOverview">
     <div class="ev-head-text"><span class="bx-label" id="sampleTag" hidden>Sample</span><h1 class="ev-name" id="evName">Loading event…</h1>
-      <p class="ev-venue" id="evVenue"></p><p class="ev-when" id="evWhen"></p><p class="ev-zone" id="evSiteTime"><span id="evZone" data-venue-zone hidden></span><span id="evSun" data-site-daylight hidden></span></p><p class="ev-samplecta" id="sampleCta" hidden><span>This is a sample event, so you can see how a briefing reads.</span> <button class="bx-btn primary" type="button" id="addOwnBtn">+ Add your event</button></p></div>
+      <p class="ev-venue" id="evVenue"></p><p class="ev-when" id="evWhen"></p><p class="ev-zone" id="evSiteTime"><span id="evZone" data-venue-zone hidden></span><span id="evSun" data-site-daylight hidden></span></p><p class="ev-samplecta" id="sampleCta" hidden><span>This is a sample event with sample weather (not a forecast), so you can see how a briefing reads.</span> <button class="bx-btn primary" type="button" id="addOwnBtn">+ Add your event</button></p></div>
     <div class="ev-head-actions"><details class="ev-sharemenu" id="shareMenu"><summary class="bx-btn ev-sharebtn">Share</summary>
       <div class="ev-sharepop" role="group" aria-label="Share this event">
         <div class="ev-shareitem"><button class="bx-btn" type="button" id="shareEvent">Copy event link</button><p class="bx-note">Opens this event on any device, with no sign-in. The weather loads when the link is opened, and the other person's saved model weights can change the numbers.</p></div>
@@ -87,15 +86,15 @@
 <div id="printView" class="pv" aria-hidden="true"></div>
 <dialog id="editDlg" aria-labelledby="editTitle"><form class="bx-form" id="editForm" method="dialog"></form></dialog>
 <script src="assets/forecast-support.js?v=0a6c7dec0a"></script>
-<script src="assets/ops-core.js?v=ab8c52cee4"></script>
+<script src="assets/ops-core.js?v=caf8074c33"></script>
 <script src="assets/ops-data.js?v=b8b592bd8f"></script>
-<script src="assets/ops.js?v=a05b5ad768"></script>
+<script src="assets/ops.js?v=afbe6f52fa"></script>
 <script src="assets/forecast-clock.js?v=c6df9f20b7"></script>
 <script src="assets/model-trends.js?v=3769abe2b7"></script>
 <script src="assets/beta-story.js?v=278dd77358"></script>
 <script src="assets/beta-config.js?v=69b0bd8aed"></script>
 <script src="assets/beta-analytics.js?v=0509cc9ecc"></script>
-<script src="assets/beta-ui.js?v=250f2809cd"></script>
+<script src="assets/beta-ui.js?v=a2d880abe5"></script>
 <script src="assets/event-store.js?v=79b48dbac3"></script>
 <script src="assets/event-planner.js?v=53d458707a"></script>
 <script src="assets/predictable-basemap.js?v=55500bf537"></script>
@@ -107,16 +106,17 @@
 <script src="assets/hourly-grid.js?v=0680a7e101"></script>
 <script src="assets/event-briefing-history.js?v=3baffaf999"></script>
 <script src="assets/event-ops-handoff.js?v=fa83113129"></script>
-<script src="assets/event-hourly-charts.js?v=d11a77f771"></script>
+<script src="assets/event-hourly-charts.js?v=f8ee9c5cdc"></script>
 <script src="assets/event-outlook.js?v=b0a12c6400"></script>
-<script src="assets/event-tv-export.js?v=f66c6d4793"></script>
+<script src="assets/event-tv-export.js?v=872238c072"></script>
 <script src="assets/almanac-core.js?v=061067ba0c"></script>
 <script src="assets/event-daylight.js?v=c9d8aa3cab"></script>
 <script src="assets/event-days.js?v=f070b7b591"></script>
 <script src="assets/event-lead.js?v=096d8c3ba7"></script>
-<script src="assets/event-briefing-ui.js?v=4b15624d64"></script>
+<script src="assets/event-briefing-ui.js?v=73dcdd8d3f"></script>
 <script src="assets/event-ask.js?v=6ddb85f591"></script>
-<script src="assets/beta-event.js?v=cbe5e7b6a2"></script>
+<script src="assets/event-sample-guidance.js?v=165e5043ff"></script>
+<script src="assets/beta-event.js?v=4178b53399"></script>
 <script src="assets/table-pages.js?v=5852a434bf"></script>
 </body>
 </html>

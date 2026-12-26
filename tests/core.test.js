@@ -427,6 +427,61 @@ eq(C.verify.record({ kind: "daily", source: "nws", values: { hi: 60 } }).schema,
   eq(C.blend.PREFERRED.appliedId, C.blend.PREFERRED.id + "+" + C.blend.SOURCE_POLICY.id, "count once: applied recipe version names the weights and the source policy");
   const noH = mk(); delete noH.models.gfs_hrrr; C.blend.addSources(noH, null, null); eq([noH.models.gfs_seamless.h.temperature_2m, noH.countedOnce], [sm.temperature_2m, {}], "count once: no HRRR loaded, GFS kept in full");
 }
+/* Event Manager's winter box leaves out UKMO (CC BY-SA); the Winter page keeps it */
+{
+  const em = C.config.emWinterDet.models.map((m) => m.id), page = C.config.winterDet.models.map((m) => m.id);
+  eq(em.includes("ukmo_seamless"), false, "EM winter box: no UKMO");
+  eq(em, page.filter((id) => id !== "ukmo_seamless"), "EM winter box: every other deterministic model kept, same order");
+  eq(page.includes("ukmo_seamless"), true, "Winter page: UKMO unchanged");
+  eq(C.config.emWinterDet.hourly, C.config.winterDet.hourly, "EM winter box: same variables");
+  const src = require("fs").readFileSync(require("path").join(__dirname, "..", "assets", "beta-event.js"), "utf8");
+  assert.ok(/DS = C\.config\.emWinterDet/.test(src) && !/C\.config\.winterDet/.test(src), "Event Manager reads the UKMO-free set"); n++;
+}
+/* JMA (rights unconfirmed) is not a Blend source, so no preset or saved recipe can bring it in */
+{
+  eq(C.config.blend.models.some((m) => m.id === "jma_seamless"), false, "JMA: not in the Blend source list");
+  eq("jma_seamless" in C.blend.presetWeights("equal", C.config.blend, {}), false, "JMA: not in the Equal raw consensus preset");
+  eq(Object.keys(C.blend.presetWeights("equal", C.config.blend, {})).sort(), C.config.blend.models.map((m) => m.id).filter((id) => id !== "ncep_nbm_conus").sort(), "Equal preset: every other raw model, NBM excluded");
+}
+/* place search over the Census places list (public domain), replacing Open-Meteo geocoding */
+{
+  const P = C.places, ST = { Ohio: "OH", Kentucky: "KY", Missouri: "MO", Louisiana: "LA", Indiana: "IN", "District of Columbia": "DC" };
+  const L = [["Florence", "AL", 34.83, -87.66, 42437], ["Florence", "KY", 38.99, -84.65, 32917], ["Cincinnati", "OH", 39.14, -84.51, 311097], ["Cinco Bayou", "FL", 30.42, -86.61, 469],
+    ["Cincinnati", "AR", 36.05, -94.53, 0], ["St. Louis", "MO", 38.64, -90.24, 281754], ["St. Louis Park", "MN", 44.95, -93.35, 49697], ["East St. Louis", "IL", 38.62, -90.13, 17144],
+    ["Metairie", "LA", 30.0, -90.18, 0], ["Washington", "DC", 38.9, -77.02, 678972], ["Cañon City", "CO", 38.44, -105.24, 17210], ["Kansas City", "MO", 39.13, -94.55, 510704]];
+  const names = (q, o) => P.match(L, q, { states: ST, ...o }).map((r) => `${r.name}, ${r.st}`);
+  eq(names("Cincinnati"), ["Cincinnati, OH", "Cincinnati, AR"], "places: exact name first, a CDP (no estimate) after");
+  eq(names("cinc"), ["Cincinnati, OH", "Cinco Bayou, FL", "Cincinnati, AR"], "places: prefix match, bigger place first, CDP last");
+  eq(names("Florence, KY"), ["Florence, KY"], "places: 'City, ST' narrows to the state");
+  eq(names("florence kentucky"), ["Florence, KY"], "places: a full state name narrows too");
+  eq(names("Saint Louis", { count: 2 }), ["St. Louis, MO", "St. Louis Park, MN"], "places: Saint = St., periods ignored");
+  eq(names("louis"), ["St. Louis, MO", "St. Louis Park, MN", "East St. Louis, IL"], "places: a word inside the name matches, bigger places first");
+  eq(names("canon city"), ["Cañon City, CO"], "places: accents ignored");
+  eq(names("Kansas City"), ["Kansas City, MO"], "places: 'City' is part of the name");
+  eq(names("Metairie"), ["Metairie, LA"], "places: unincorporated places (CDPs) are found");
+  eq(names("x"), [], "places: one letter returns nothing");
+  eq(names("Kansas City MO"), ["Kansas City, MO"], "places: a multi-word city plus a state, no comma (ws2's review)");
+  eq(names("florence kentucky"), ["Florence, KY"], "places: a full state name without a comma");
+  const L2 = [["O'Fallon", "MO", 38.78, -90.7, 94216], ["Charleston", "WV", 38.35, -81.63, 46838], ["Charleston", "SC", 32.82, -79.96, 155369], ["Virginia Beach", "VA", 36.78, -76.02, 455618], ["Salt Lake City", "UT", 40.78, -111.93, 209593]];
+  const n2 = (q) => P.match(L2, q, { states: { "West Virginia": "WV", "South Carolina": "SC", Virginia: "VA", Missouri: "MO", Utah: "UT" } }).map((r) => `${r.name}, ${r.st}`);
+  eq(n2("Charleston West Virginia"), ["Charleston, WV"], "places: a two-word state name, longest first (not Virginia)");
+  eq(n2("Salt Lake City UT"), ["Salt Lake City, UT"], "places: three-word city plus a state code");
+  eq(n2("Virginia Beach"), ["Virginia Beach, VA"], "places: a state name at the start is part of the city");
+  eq([n2("O Fallon"), n2("ofallon"), n2("O'Fallon")], [["O'Fallon, MO"], ["O'Fallon, MO"], ["O'Fallon, MO"]], "places: spaces and apostrophes don't matter (O'Fallon)");
+  eq(P.match(L, "Washington, DC")[0], undefined, "places: without the states map, ', DC' is part of the query");
+  eq(P.match(L, "Washington, DC", { states: ST })[0], { name: "Washington", st: "DC", lat: 38.9, lon: -77.02, pop: 678972 }, "places: result shape");
+  /* the Census Bureau is credited wherever place-search results show (location card and the betas' city picker) */
+  const src = (f) => require("fs").readFileSync(require("path").join(__dirname, "..", "assets", f), "utf8");
+  assert.ok(/Places: U\.S\. Census Bureau/.test(src("ops.js")) && /show\(r, "Places: U\.S\. Census Bureau"\)/.test(src("beta-ui.js")), "places: Census credit on search results"); n++;
+  assert.ok(!/geocoding-api\.open-meteo\.com/.test(src("ops.js") + src("beta-ui.js")), "places: no Open-Meteo geocoding left"); n++;
+  /* the shipped list: well formed, and the big "City" names kept whole (a build once stripped "City": "Kansas, MO") */
+  const real = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "..", "data", "census", "us-places.json"), "utf8"));
+  assert.ok(real.length > 30000 && real.every((r) => r.length === 5 && typeof r[0] === "string" && /^[A-Z]{2}$/.test(r[1]) && isFinite(r[2]) && isFinite(r[3]) && Number.isInteger(r[4])), "places data: [name, ST, lat, lon, pop] rows"); n++;
+  for (const q of ["Kansas City MO", "Fort Wayne IN", "Salt Lake City UT", "Las Vegas NV", "Saint Paul MN", "Mt Pleasant SC"])
+    assert.ok(P.match(real, q, { states: { Indiana: "IN", Missouri: "MO", Utah: "UT", Nevada: "NV", Minnesota: "MN", "South Carolina": "SC" }, count: 1 }).length === 1, "places data: finds " + q), n++;
+  for (const [nm, st] of [["Kansas City", "MO"], ["Oklahoma City", "OK"], ["Salt Lake City", "UT"], ["Jersey City", "NJ"], ["Carson City", "NV"], ["Nashville", "TN"], ["Louisville", "KY"], ["Honolulu", "HI"], ["Boise", "ID"], ["Cincinnati", "OH"]])
+    eq(P.match(real, `${nm}, ${st}`, { states: { x: st }, count: 1 }).map((r) => r.name + ", " + r.st)[0], `${nm}, ${st}`, `places data: ${nm}, ${st} is findable`);
+}
 /* ---------- spread marked "models only" when weighted ensembles are missing ----------
    Synthetic values in the pattern of the Dec 24 CVG replay: with the ensembles gone the precipitation spread narrowed
    from 0.11–1.19 in. to 0.32–0.41 in. and nothing on the page said so. */

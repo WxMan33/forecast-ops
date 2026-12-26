@@ -41,6 +41,8 @@
   let weightScope=O.store.get("ops_blend_weight_scope","near");
   if(!["near","nearTemp","far","all"].includes(weightScope))weightScope="near";
   let weightProfiles=O.store.get("ops_blend_period_weights_v1",null);
+  /* JMA is no longer a source (rights unconfirmed); a saved recipe that had it on is noted when nothing else is left */
+  const jmaSaved=[weightProfiles?.near,weightProfiles?.far,weightProfiles?.nearTemp,O.store.get("ops_blend_models",null)].some(p=>p&&p.jma_seamless&&p.jma_seamless.on);
   if(!weightProfiles?.near||!weightProfiles?.far){
     const legacy=O.store.get("ops_blend_models",{}),base=C.blend.presetWeights(preset,SPEC,Object.fromEntries(SOURCES.map(m=>[m.id,legacy[m.id]?legacy[m.id].on?legacy[m.id].w:0:m.on!==false?m.w:0])));
     const state=()=>Object.fromEntries(SOURCES.map(m=>[m.id,{on:(base[m.id]||0)>0,w:base[m.id]??m.w}]));
@@ -282,6 +284,7 @@
     const p = C.blend.PRESETS[preset], w = data ? W() : null, rules = R();
     const mig = O.store.get("ops_blend_migrated", null), v3 = O.store.get("ops_blend_v3", null);
     const tw = (id) => { const t = C.blend.w(w, rules, id, "temperature_2m"); return t !== w[id] ? ` (temps ×${t})` : ""; };
+    $("jmaGone").hidden = !(jmaSaved && w && !Object.keys(w).length);
     $("recipeNote").innerHTML = `${O.esc(p.note)}${w ? ` In use: ${Object.keys(w).map((id) => `${O.esc(NAMES[id])} ×${w[id]}${tw(id)}`).join(", ") || "none"}.` : ""}` +
       ` <span class="msg" data-source-policy="${O.esc(C.blend.SOURCE_POLICY.id)}">${O.esc(C.blend.SOURCE_POLICY.label)}: ${O.esc(C.blend.SOURCE_POLICY.note)}${preset === "preferred" ? ` Recipe ${O.esc(C.blend.PREFERRED.appliedId)}.` : ""}</span>` +
       (preset !== "custom" ? ' <span class="msg">The Custom weights list below edits your own preset.</span>' : "") +

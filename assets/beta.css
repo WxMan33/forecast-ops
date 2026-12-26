@@ -1290,11 +1290,12 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
      header height stay as they were; the venue field gives up the width */
   /* 118 px holds "Enable helper" whole and the row gap with a wider system font (DejaVu Sans, 97 px of text) as well as Inter */
   .event-planner .bx-head #bxCtx { flex: 1 1 calc(100% - 118px); }
-  /* same height as Copy link so the row (and the header) keep their height; an invisible extension makes the tap
-     target 44 px tall, reaching into the row gap above and just below the button, never over the first row */
-  .event-planner .bx-head .bx-ask { order: 3; flex: 0 0 auto; position: relative; min-height: 0; height: 29px; padding: 0 6px; }
+  /* stretched to the row, so it is exactly as tall as Copy link whatever the font measures (28 px with the bundled
+     Archivo, 29 with a fallback) and the row (and the header) keep their height; an invisible extension makes the tap
+     target at least 44 px tall, reaching into the row gap above and just below the button, never over the first row */
+  .event-planner .bx-head .bx-ask { order: 3; flex: 0 0 auto; position: relative; min-height: 0; height: auto; align-self: stretch; padding: 0 6px; }
   .event-planner .bx-head .bx-pp input { text-overflow: ellipsis; }
-  .event-planner .bx-head .bx-ask::after { content: ""; position: absolute; left: -2px; right: -2px; top: -4px; bottom: -12px; }
+  .event-planner .bx-head .bx-ask::after { content: ""; position: absolute; left: -2px; right: -2px; top: -4px; bottom: -13px; }
   .event-planner .bx-head .bx-ask span { white-space: nowrap; }
   .event-planner .bx-head .bx-ask .bx-ico { display: none; }
 }

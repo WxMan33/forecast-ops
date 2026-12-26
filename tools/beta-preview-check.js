@@ -406,7 +406,7 @@ const iso = (ms) => (ms ? new Date(ms).toISOString().slice(5, 16).replace("T", "
   await section('11. city search unavailable (phone)', async () => {
     const { ctx, p, errors } = await go(PHONE, base + "event-beta.html");
     await eventReady(p, "Sawyer");
-    let blocked = 0; await ctx.route(/geocoding-api\.open-meteo\.com/, (r) => { blocked++; r.abort(); });
+    let blocked = 0; await ctx.route(/\/data\/census\/us-places\.json/, (r) => { blocked++; r.abort(); }); // the place list can't load
     await p.click(".bx-head .bx-ppin"); await p.keyboard.type("Cincinnati", { delay: 30 });
     const said = await until(p, () => [...document.querySelectorAll(".bx-head .bx-ppres")].some((x) => !x.hidden && /City search is unavailable/.test(x.innerText)), null, 30000);
     const msg = await p.evaluate(() => (document.querySelector(".bx-head .bx-ppres") || {}).innerText || "");
