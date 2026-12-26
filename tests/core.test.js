@@ -427,5 +427,8 @@ eq(C.verify.record({ kind: "daily", source: "nws", values: { hi: 60 } }).schema,
   eq(C.blend.PREFERRED.appliedId, C.blend.PREFERRED.id + "+" + C.blend.SOURCE_POLICY.id, "count once: applied recipe version names the weights and the source policy");
   const noH = mk(); delete noH.models.gfs_hrrr; C.blend.addSources(noH, null, null); eq([noH.models.gfs_seamless.h.temperature_2m, noH.countedOnce], [sm.temperature_2m, {}], "count once: no HRRR loaded, GFS kept in full");
 }
+/* run-time metadata is asked only for sources whose provider publishes it: no RRFS ensemble meta.json exists (404) */
+eq("rrfs_ens" in C.config.metaIds, false, "meta ids: RRFS ensemble not asked for a run time it has no file for");
+eq(Object.values(C.config.metaIds).includes("ncep_rrfs_conus_ensemble"), false, "meta ids: no request to the missing RRFS ensemble metadata");
 console.log(`ok - ${n} checks passed`);
 
