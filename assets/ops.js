@@ -756,10 +756,20 @@
   const zoneAbbr = (ms, tz) => { try { return new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "short" }).formatToParts(new Date(ms)).find((p) => p.type === "timeZoneName").value; } catch (e) { return tz; } };
 
   /* The location's IANA time zone, from Open-Meteo (cached for a day). */
-  async function zoneFor(lat, lon) {
+  /* the event's zone: a searched place's own zone, else Open-Meteo's lookup, else the NWS point's zone (public domain),
+     so one service being down doesn't stop an event from saving */
+  async function zoneFor(lat, lon, given) {
+    if (given) { try { new Intl.DateTimeFormat("en-US", { timeZone: given }); return given; } catch (e) { /* not a zone name: look it up */ } }
     const j = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m&forecast_days=1&timezone=auto`, 1440);
-    if (j.error || !j.timezone) throw new Error("Couldn't look up the time zone.");
-    return j.timezone;
+    if (!j.error && j.timezone) return j.timezone;
+    try {
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000);
+      const r = await fetch(`https://api.weather.gov/points/${(+lat).toFixed(4)},${(+lon).toFixed(4)}`, { headers: { Accept: "application/geo+json" }, signal: ctl.signal });
+      clearTimeout(t);
+      const z = r.ok && ((await r.json()).properties || {}).timeZone;
+      if (z) return z;
+    } catch (e) { /* fall through */ }
+    throw new Error("Couldn't look up the time zone (Open-Meteo and the Weather Service didn't answer). Try again in a minute.");
   }
 
   /* Event card: pick, create, edit, delete. Saved events keep their ID across edits. */
@@ -806,7 +816,7 @@
         const next = { ...e, name: $("ev_name").value.trim() || "Untitled event", times, fold: {} };
         document.querySelectorAll("[data-fold]").forEach((el) => { if (el.value !== "") next.fold[el.dataset.fold] = +el.value; });
         $("evErr").textContent = "Looking up the location's time zone…";
-        try { next.tz = await zoneFor(next.loc.lat, next.loc.lon); } catch (err) { $("evErr").textContent = err.message; return; }
+        try { next.tz = await zoneFor(next.loc.lat, next.loc.lon, next.loc.tz); } catch (err) { $("evErr").textContent = err.message; return; }
         /* a repeated fall-back time needs an explicit choice: offer both occurrences with their zone */
         Object.keys(times).forEach((k) => {
           const c = Core.time.classify(times[k], next.tz);
