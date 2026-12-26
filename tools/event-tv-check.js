@@ -8,6 +8,7 @@
    column and any header text shortened with "…". Synthetic weather (tests/fixtures/event-tv-data.js); real page.
    Usage: node tools/event-tv-check.js [screenshot-dir] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(require('node:os').tmpdir(), 'event-tv')); fs.mkdirSync(out, { recursive: true });
 const FIX = fs.readFileSync(path.join(root, 'tests/fixtures/event-tv-data.js'), 'utf8');
@@ -28,7 +29,7 @@ async function open(browser, device, q, { theme = 'dark', ready = () => document
   await p.addInitScript((t) => { localStorage.setItem('ops_theme', JSON.stringify(t)); localStorage.setItem('beta_analytics_optout', '1'); }, theme);
   await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.hostname !== '127.0.0.1') return r.fulfill({ status: 200, body: '' });
     if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: FIX + '\n' + fs.readFileSync(path.join(root, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
-  await p.goto(`${base}/event-beta.html${q}`); await p.waitForFunction(ready, null, { timeout: 30000 }); await p.waitForTimeout(700);
+  await p.goto(personal(`${base}/event-beta.html${q}`)); await p.waitForFunction(ready, null, { timeout: 30000 }); await p.waitForTimeout(700);
   return { ctx, p, errors };
 }
 let base;

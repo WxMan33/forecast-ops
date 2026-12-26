@@ -4,6 +4,7 @@
    Overview at one location. Reports provider requests per page, identical repeats of a request already answered
    earlier in the walk, and browser-storage writes that failed. Usage: node tools/navigation-cache-check.js [--json] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
 const sim = require('../tests/fixtures/source-sim.js');
 const root = path.resolve(__dirname, '..');
@@ -77,7 +78,7 @@ async function walk({ browser, base, scenario = {}, pages = WALK, between = null
   for (let i = 0; i < pages.length; i++) {
     st.page = `${i + 1}. ${pages[i]}`;
     if (between) await between(i, st, p);
-    await p.goto(`${base}/${pages[i]}?${LOC}`);
+    await p.goto(personal(`${base}/${pages[i]}?${LOC}`)); // Event Manager on the personal profile: this walk measures Open-Meteo reuse
     await p.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
     /* settle: a person stays on the page until its guidance has arrived; leave only once no provider request is
        still being answered (regional requests can start after the main guidance), at most 10 s */
@@ -160,7 +161,7 @@ if (require.main === module) (async () => {
       const ctx = await browser.newContext(); const p = await ctx.newPage(); let count = 0, counting = false;
       await ctx.route('**/*', async (rt) => { const u = new URL(rt.request().url()); if (u.origin === base) return rt.continue(); if (/^(api|ensemble-api)\.open-meteo\.com$|^api\.weather\.gov$/.test(u.hostname)) { if (counting && /\/v1\/(forecast|ensemble)$/.test(u.pathname)) count++; const a = await sim.answer(u.href, { ensemble: { '*': { realMembers: true } } }, NOW, []).catch(() => null); if (!a || a.hang) return rt.fulfill({ status: 503, headers: CORS, body: '' }); return rt.fulfill({ status: a.status, headers: { ...CORS, ...(a.headers || {}) }, contentType: 'application/json', body: a.body }); } return rt.fulfill({ status: 503, headers: CORS, body: '' }); });
       await p.clock.install({ time: new Date(NOW) });
-      for (const [i, [la, lo]] of locs.entries()) for (const pg of ['blend.html', 'event-beta.html', 'winter.html']) { await p.goto(`${base}/${pg}?lat=${la}&lon=${lo}&name=P${i}`); await p.waitForLoadState('networkidle').catch(() => {}); await p.waitForTimeout(1500); } // regional requests start after the main guidance
+      for (const [i, [la, lo]] of locs.entries()) for (const pg of ['blend.html', 'event-beta.html', 'winter.html']) { await p.goto(personal(`${base}/${pg}?lat=${la}&lon=${lo}&name=P${i}`)); await p.waitForLoadState('networkidle').catch(() => {}); await p.waitForTimeout(1500); } // regional requests start after the main guidance
       counting = true; const [la, lo] = locs[locs.length - 1];
       await p.goto(`${base}/blend.html?lat=${la}&lon=${lo}&name=P7`); await p.waitForLoadState('networkidle').catch(() => {}); await p.waitForTimeout(500);
       const kchars = await p.evaluate(() => Math.round(Object.keys(sessionStorage).reduce((a, k) => a + k.length + sessionStorage.getItem(k).length, 0) / 1024));

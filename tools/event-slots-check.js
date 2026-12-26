@@ -9,6 +9,7 @@
      --compare: also open the stadium cases from another checkout (e.g. the current beta) and require the same
      briefing text (decision, lead, callouts, schedule, printout) and the same first-screen pixels. */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { execFileSync } = require('node:child_process'), { chromium } = require('playwright');
 const args = process.argv.slice(2), ci = args.indexOf('--compare'), other = ci >= 0 ? path.resolve(args[ci + 1]) : null;
 const out = path.resolve(args.find((a, i) => !a.startsWith('--') && (ci < 0 || i !== ci + 1)) || path.join(require('node:os').tmpdir(), 'event-slots')); fs.mkdirSync(out, { recursive: true });
@@ -29,7 +30,7 @@ async function open(browser, srv, { fixture, query = '', store = null, device = 
   const fx = fs.readFileSync(path.join(here, 'tests/fixtures', fixture), 'utf8');
   await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.origin !== srv.base) return r.fulfill({ status: 200, body: '' });
     if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: fx + '\n' + fs.readFileSync(path.join(srv.root, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
-  await p.goto(`${srv.base}/event-beta.html${query}`);
+  await p.goto(personal(`${srv.base}/event-beta.html${query}`));
   const ok = await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 25000 }).then(() => true, () => false);
   if (!ok) throw new Error(`page did not load (${query}): ${errors.join('; ')}`);
   await p.waitForTimeout(400);

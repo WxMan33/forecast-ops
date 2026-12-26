@@ -6,6 +6,7 @@
    damaged file refused with nothing changed, and Bill's one-event TV workflow (import, open, Export hourly image).
    Synthetic records and weather (tests/fixtures/event-winter-data.js). Usage: node tools/event-workspace-check.js [dir] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(require('node:os').tmpdir(), 'event-workspace')); fs.mkdirSync(out, { recursive: true });
 const FIX = fs.readFileSync(path.join(root, 'tests/fixtures/event-winter-data.js'), 'utf8');
@@ -34,7 +35,7 @@ async function browserCtx(browser, device, store = {}) {
   const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message));
   return { ctx, p, errors };
 }
-const upcoming = async (p, base) => { await p.goto(`${base}/event-beta.html#upcoming`); await p.waitForFunction(() => document.querySelector('#upView:not([hidden]) #upWorkspace'), null, { timeout: 20000 }); };
+const upcoming = async (p, base) => { await p.goto(personal(`${base}/event-beta.html#upcoming`)); await p.waitForFunction(() => document.querySelector('#upView:not([hidden]) #upWorkspace'), null, { timeout: 20000 }); };
 const exportFile = async (p, ops = false) => {
   await p.click('#upWorkspace > summary'); if (ops) await p.check('#upExportOps');
   const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 15000 }), p.click('#upExport')]);
@@ -89,7 +90,7 @@ const state = (p) => p.evaluate(() => { const g = (k) => localStorage.getItem(k)
         check(/Every event and venue in this file is already saved here/.test(d0) && /Events: 0 new · 2 already here/.test(d0) && g.includes('forecast') && (await state(C.p)).raw === before,
           `${dev} repeat import after a merge: no duplicates; "Every event and venue … already saved here"; differing preferences still offered (${g.join(', ')})`); }
       /* Bill's TV workflow: open the imported event, Export hourly image */
-      await C.p.click(`text=${TV.name}`).catch(() => C.p.goto(`${Bo}/event-beta.html?ev=${TV.id}`));
+      await C.p.click(`text=${TV.name}`).catch(() => C.p.goto(personal(`${Bo}/event-beta.html?ev=${TV.id}`)));
       await C.p.waitForFunction(() => document.body.dataset.loaded && /\?ev=/.test(location.search), null, { timeout: 20000 });
       await C.p.waitForFunction(() => !document.getElementById('shareImage').disabled, null, { timeout: 20000 }).catch(() => {});
       const opened = await C.p.evaluate(() => ({ name: document.getElementById('evName').innerText, search: location.search, missing: document.body.dataset.missing }));

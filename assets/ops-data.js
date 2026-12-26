@@ -237,7 +237,10 @@
      footer and PDF. A shared link always opens on commercial (beta-event.js), and the commercial guard below refuses
      Open-Meteo before the browser cache is read, so a personal session in the same browser can't reach a commercial page. */
   const RESTRICTED = /^https?:\/\/([a-z0-9-]+\.)*open-meteo\.com\//i;
-  const commercial = (() => { try { return /[?&]data=commercial(&|$)/.test(root.location.search); } catch (e) { return false; } })();
+  /* data profile: ?data=commercial or ?data=personal; with neither, Event Manager opens on the commercial profile (preview)
+     and every other page on the personal one, as before */
+  const commercial = (() => { try { const q = root.location.search, m = /[?&]data=(commercial|personal)(&|$)/.exec(q);
+    return m ? m[1] === "commercial" : /\/event-beta(\.html)?$/.test(root.location.pathname); } catch (e) { return false; } })();
   async function nwsZone(lat, lon) { const pt = await nwsPoint(lat, lon); const z = pt && pt.properties && pt.properties.timeZone; if (!z) throw new Error("Couldn't look up the time zone."); return z; }
 
   /* ---------- NWS point forecasts ---------- */

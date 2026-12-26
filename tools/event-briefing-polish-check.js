@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /* Offline full-page visual regression. Only the data provider is substituted; rendering and engines are real. */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),{chromium}=require('playwright');
 const root=path.resolve(__dirname,'..'),out=path.join(root,'docs/beta/screens');fs.mkdirSync(out,{recursive:true});
 const fixture=fs.readFileSync(path.join(root,'tests/fixtures/event-polish-data.js'),'utf8');
@@ -13,7 +14,7 @@ for(const theme of ['dark','light'])for(const phone of [true,false]){
  p.on('pageerror',e=>errors.push(e.message));await p.clock.install({time:new Date('2026-11-11T20:30:00Z')});
  await p.addInitScript(t=>{localStorage.setItem('ops_theme',JSON.stringify(t));localStorage.setItem('beta_analytics_optout','1');window.__analytics=[];let A;Object.defineProperty(window,'BetaAnalytics',{configurable:true,get:()=>A,set:v=>{const t=v.track;v.track=(type,c)=>{window.__analytics.push([type,c]);return t(type,c)};A=v}})},theme);
  await ctx.route('**/*',r=>{const u=new URL(r.request().url());if(u.origin!==base)return r.fulfill({status:200,body:'',contentType:u.pathname.endsWith('.js')?'application/javascript':'text/plain'});if(u.pathname==='/assets/beta-event.js')return r.fulfill({contentType:'application/javascript',body:fixture+'\n'+fs.readFileSync(path.join(root,'assets/beta-event.js'),'utf8')});return r.continue()});
- await p.goto(base+'/event-beta.html');await p.waitForFunction(()=>document.body.dataset.loaded,{timeout:15000});check(await p.evaluate(t=>document.documentElement.dataset.theme===t,theme),'saved '+theme+' theme restored');
+ await p.goto(personal(base+'/event-beta.html'));await p.waitForFunction(()=>document.body.dataset.loaded,{timeout:15000});check(await p.evaluate(t=>document.documentElement.dataset.theme===t,theme),'saved '+theme+' theme restored');
  await p.locator('#bxTheme').click();check(await p.evaluate(t=>document.documentElement.dataset.theme!==t,theme),'theme toggle changes the page');await p.locator('#bxTheme').click();
  const label=(phone?'phone':'desktop')+' '+theme;
  if(phone)check(await p.evaluate(()=>[...document.querySelectorAll('#keys dd')].at(-1).getBoundingClientRect().bottom<=innerHeight),'decision and next check fit a smaller phone screen');
@@ -49,7 +50,7 @@ for(const theme of ['dark','light'])for(const phone of [true,false]){
   check(await p.locator('.pv-hour-bar').count()===0 && (await p.locator('.pv-hours thead th').allTextContents()).map(t=>t.replace(/\s+/g,' ').trim()).join('|')==='Local time|Phase|Signal|Rain chance|Rain amount|Temp / feels|Wind|Gusts|Lightning','hourly page is one plain table: local time, phase, signal, rain chance and amount, temperature and feels like, wind, gusts, lightning potential');
  }
  if(!phone&&theme==='light'){
- await p.emulateMedia({media:'screen'});await p.goto(base+'/event-beta.html?long=1&day=all'); /* day=all: the whole three-day event, as one briefing (a multi-day event opens on its next day otherwise) */await p.waitForFunction(()=>document.body.dataset.loaded);
+ await p.emulateMedia({media:'screen'});await p.goto(personal(base+'/event-beta.html?long=1&day=all')); /* day=all: the whole three-day event, as one briefing (a multi-day event opens on its next day otherwise) */await p.waitForFunction(()=>document.body.dataset.loaded);
  await p.emulateMedia({media:'print'});await p.evaluate(()=>window.dispatchEvent(new Event('beforeprint')));
  check(await p.evaluate(()=>getComputedStyle(document.documentElement).colorScheme==='light'),'dark theme prints with light paper margins');
  const pdf=await p.pdf({path:path.join(out,'event-polish-long-briefing.pdf'),preferCSSPageSize:true,printBackground:true});
@@ -61,7 +62,7 @@ for(const theme of ['dark','light'])for(const phone of [true,false]){
   const c2=await browser.newContext({...prof,timezoneId:'America/New_York'}),q=await c2.newPage();await q.clock.install({time:new Date('2026-11-11T20:30:00Z')});
   await q.addInitScript(()=>{localStorage.setItem('ops_theme',JSON.stringify('light'));localStorage.setItem('beta_analytics_optout','1')});
   await c2.route('**/*',r=>{const u=new URL(r.request().url());if(u.origin!==base)return r.fulfill({status:200,body:''});if(u.pathname==='/assets/beta-event.js')return r.fulfill({contentType:'application/javascript',body:fixture+'\n'+fs.readFileSync(path.join(root,'assets/beta-event.js'),'utf8')});return r.continue()});
-  await q.goto(base+'/event-beta.html?long=1&windy&longnws&day=all');await q.waitForFunction(()=>document.body.dataset.loaded,{timeout:15000});await q.emulateMedia({media:'print'});
+  await q.goto(personal(base+'/event-beta.html?long=1&windy&longnws&day=all'));await q.waitForFunction(()=>document.body.dataset.loaded,{timeout:15000});await q.emulateMedia({media:'print'});
   const pdf2=await q.pdf({format:'Letter',preferCSSPageSize:true});const n2=(pdf2.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length;
   const pv=await q.evaluate(()=>{const v=document.getElementById('printView');return {text:v.innerText,notes:[...v.querySelectorAll('.pv-hours td small')].map(x=>x.textContent),rows:v.querySelectorAll('.pv-hours tbody tr').length,sched:v.querySelectorAll('.pv-phs tbody tr').length,fit:v.dataset.fit,pt:parseFloat(getComputedStyle(v.querySelector('.pv-p2 .pv-hours')).fontSize)*.75}});
   const L2='60-hour event, gusts at the venue limit for 12 hours, long NWS wording ('+(prof.isMobile?'phone':'desktop')+' print):';
@@ -73,7 +74,7 @@ for(const theme of ['dark','light'])for(const phone of [true,false]){
  }
  }
  if(!phone&&theme==='light'){
- await p.emulateMedia({media:'screen'});await p.goto(base+'/event-beta.html?gaps=1');await p.waitForFunction(()=>document.body.dataset.loaded);
+ await p.emulateMedia({media:'screen'});await p.goto(personal(base+'/event-beta.html?gaps=1'));await p.waitForFunction(()=>document.body.dataset.loaded);
  await p.evaluate(()=>{document.getElementById('secDetails').open=true}); await p.waitForTimeout(250);
  await p.locator('#evCharts [data-variable=pop] [data-hour="'+Date.parse('2026-11-12T19:00Z')+'"]').click();
  check((await p.locator('#evCharts [data-value=pop]').innerText())==='No data','missing rain guidance stays missing ("No data") rather than zero');
@@ -87,8 +88,8 @@ for(const theme of ['dark','light'])for(const phone of [true,false]){
  }
  if(!phone&&theme==='light'){
  // Restore complete guidance before testing a weather change; the preceding fixture intentionally removed an hour.
- await p.goto(base+'/event-beta.html');await p.waitForFunction(()=>document.body.dataset.loaded);
- await p.goto(base+'/event-beta.html?delta=1');await p.waitForFunction(()=>document.body.dataset.loaded);
+ await p.goto(personal(base+'/event-beta.html'));await p.waitForFunction(()=>document.body.dataset.loaded);
+ await p.goto(personal(base+'/event-beta.html?delta=1'));await p.waitForFunction(()=>document.body.dataset.loaded);
  check(/Gusts now reach your 25 mph venue limit/.test(await p.locator('#briefUpdate').innerText()),'return visit explains the venue gust-limit crossing');
  /* before event day the OPE handoff sits in the check-in schedule group, under "More details" */
  if(!(await p.locator('#opsHandoff').isVisible()))await p.evaluate(()=>{document.getElementById('secDetails').open=true});
@@ -96,18 +97,18 @@ for(const theme of ['dark','light'])for(const phone of [true,false]){
  await p.locator('[data-ops-address]').fill('http://localhost:3000');await p.locator('[data-save-ops]').click();
  const href=await p.locator('#opsHandoff a').getAttribute('href'),u=new URL(href),data=JSON.parse(new URLSearchParams(u.hash.slice(1)).get('handoff'));
  check(u.pathname==='/forecast-event'&&u.search===''&&data.venue.lat===39.1005&&data.venue.lon===-84.5017&&!JSON.stringify(data).includes('lightning'),'OPE link carries the exact venue in a fragment, with no forecast threats');
- await p.goto(base+'/event-beta.html?improve=1');await p.waitForFunction(()=>document.body.dataset.loaded);
+ await p.goto(personal(base+'/event-beta.html?improve=1'));await p.waitForFunction(()=>document.body.dataset.loaded);
  const better=await p.locator('#briefUpdate').innerText();
  check(/^Improved since your last briefing/.test(better)&&/Better:/.test(better)&&!/No meaningful change/.test(better),'return visit explains improving conditions instead of reporting no change');
  check(/no longer reaches|now stay below your 25 mph venue limit|fell from/.test(better)&&!/Worse:/.test(better),'improvement names what got better in the same event hours');
  check(await p.evaluate(()=>{const s=JSON.stringify(window.__analytics||[]);const q=JSON.stringify(window.BetaAnalytics?._queue?.()||[]);return Array.isArray(window.__analytics)&&String(window.BetaAnalytics.track).includes('__analytics')&&!/Improved|no longer|venue limit|briefing|Riverfront|Sawyer|39\.1|84\.5/.test(s+q)}),'comparison text never reaches analytics');
  await p.screenshot({path:path.join(out,'event-polish-improved.png'),fullPage:false});
  await p.evaluate(()=>localStorage.removeItem('forecast_ops_briefing_history_v1'));
- await p.goto(base+'/event-beta.html');await p.waitForFunction(()=>document.body.dataset.loaded);
- await p.goto(base+'/event-beta.html?shift=1');await p.waitForFunction(()=>document.body.dataset.loaded);
+ await p.goto(personal(base+'/event-beta.html'));await p.waitForFunction(()=>document.body.dataset.loaded);
+ await p.goto(personal(base+'/event-beta.html?shift=1'));await p.waitForFunction(()=>document.body.dataset.loaded);
  const timing=await p.locator('#briefUpdate').innerText();
  check(/Timing:/.test(timing)&&/2 hours later/.test(timing)&&!/Worse:/.test(timing),'same-source rain shift is labelled Timing, not worsening or an all-clear ('+timing+')');
- await p.goto(base+'/event-beta.html?live=1');await p.waitForFunction(()=>document.body.dataset.loaded);
+ await p.goto(personal(base+'/event-beta.html?live=1'));await p.waitForFunction(()=>document.body.dataset.loaded);
  check(await p.evaluate(()=>!!(document.getElementById('opsHandoff').compareDocumentPosition(document.getElementById('decision'))&Node.DOCUMENT_POSITION_FOLLOWING)),'event-day monitoring handoff appears before the forecast decision');
  await p.screenshot({path:path.join(out,'event-polish-live-monitoring.png'),fullPage:true});
  await p.route('https://nominatim.openstreetmap.org/search?**',r=>r.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:[{category:'boundary',type:'administrative',addresstype:'city',name:'Miami',display_name:'Miami, Florida, United States',lat:'25.77417',lon:'-80.19362',address:{city:'Miami',state:'Florida'}}]}));

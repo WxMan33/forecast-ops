@@ -12,6 +12,7 @@
      - print: still two US Letter pages with no clipping, with the planner lines on page 1.
    Usage: node tools/event-planner-check.js [out-dir] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { execFileSync } = require('node:child_process'), { chromium } = require('playwright');
 const here = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(require('node:os').tmpdir(), 'event-planner')); fs.mkdirSync(out, { recursive: true });
 const P = require(path.join(here, 'assets/event-planner.js'));
@@ -35,7 +36,7 @@ const pdfText = (f, pg) => execFileSync('pdftotext', ['-layout', '-f', String(pg
     await p.addInitScript(() => { localStorage.setItem('ops_theme', JSON.stringify('light')); localStorage.setItem('beta_analytics_optout', '1'); window.__printed = 0; window.print = () => { window.__printed++; }; });
     await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.origin !== base) return r.fulfill({ status: 200, body: '', contentType: u.pathname.endsWith('.js') ? 'application/javascript' : 'text/plain' });
       if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: fx + '\n' + fs.readFileSync(path.join(here, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
-    await p.goto(`${base}/event-beta.html${q}`); await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 30000 }); await p.waitForTimeout(500);
+    await p.goto(personal(`${base}/event-beta.html${q}`)); await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 30000 }); await p.waitForTimeout(500);
     return { ctx, p, errors };
   }
   const keys = (p) => p.evaluate(() => { const k = document.getElementById('keys'), rows = {}; let dt = null;

@@ -7,6 +7,7 @@
    Cases: a run that ends mid-event (6 PM), one that covers the whole event, and one that ends before setup.
    Usage: node tools/event-map-check.js [screenshot-dir] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), zlib = require('node:zlib'), { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(require('node:os').tmpdir(), 'event-map')); fs.mkdirSync(out, { recursive: true });
 const FIX = fs.readFileSync(path.join(root, 'tests/fixtures/event-winter-data.js'), 'utf8');
@@ -64,7 +65,7 @@ async function open(browser, base, { device = DESK, theme = 'light' } = {}) {
     if (u.origin !== base) return r.fulfill({ status: 200, body: '' });
     if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: PAGE_JS() });
     return r.continue(); });
-  await p.goto(`${base}/event-beta.html`);
+  await p.goto(personal(`${base}/event-beta.html`));
   await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 30000 });
   /* the radar map lives in the closed "More details": open it as a viewer would (tap its summary) */
   await p.click('#secDetails > summary'); await p.locator('#map').scrollIntoViewIfNeeded();

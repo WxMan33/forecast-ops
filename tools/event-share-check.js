@@ -3,6 +3,7 @@
    Share menu, and both copied links opened in a separate, clean browser (no storage, no sign-in). Synthetic weather
    (tests/fixtures/event-winter-data.js); real page. Usage: node tools/event-share-check.js [screenshot-dir] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(require('node:os').tmpdir(), 'event-share')); fs.mkdirSync(out, { recursive: true });
 const FIX = fs.readFileSync(path.join(root, 'tests/fixtures/event-winter-data.js'), 'utf8');
@@ -33,21 +34,21 @@ const windowsOf = (p) => p.evaluate(() => { const C = window.Ops.Core, q = new U
     for (const [dev, device] of [['phone', PHONE], ['desktop', DESK]]) {
       /* 1. a local address in a browser that doesn't have the event: says so; no sample, no weather requests */
       { const { ctx, errors, external } = await browserCtx(browser, device, { fixture: false }), p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message));
-        await p.goto(`${base}/event-beta.html?ev=ev_1732000000000_abc`); await p.waitForTimeout(1500);
+        await p.goto(personal(`${base}/event-beta.html?ev=ev_1732000000000_abc`)); await p.waitForTimeout(1500);
         const f = await p.evaluate(() => ({ dec: document.getElementById('decision').innerText, name: document.getElementById('evName').innerText, keys: document.getElementById('coverage').innerText.replace(/\s+/g, ' '),
           missing: document.body.dataset.missing, share: document.getElementById('shareMenu').hidden, edit: document.getElementById('editBtn').hidden, sample: /Riverfront|sample/i.test(document.getElementById('evName').innerText), url: location.search }));
         check(/This event isn’t saved in this browser/.test(f.dec) && f.missing === '1' && !f.sample && f.name === 'Event not found', `${dev}: an unknown ?ev= address says "${f.dec}", not a different event`);
         check(/Share/.test(f.keys) && /Copy event link/.test(f.keys) && /Upcoming events/.test(f.keys) && /Workspace → Import workspace/.test(f.keys), `${dev}: tells the viewer to ask for the Share link or import a workspace backup`);
-        check(f.share && f.edit && f.url === '?ev=ev_1732000000000_abc' && !external.some((h) => /open-meteo|weather\.gov/.test(h)), `${dev}: no Share or Edit for a missing event; no weather requested; address unchanged`);
+        check(f.share && f.edit && f.url === '?ev=ev_1732000000000_abc&data=personal' && !external.some((h) => /open-meteo|weather\.gov/.test(h)), `${dev}: no Share or Edit for a missing event; no weather requested; address unchanged`);
         await p.screenshot({ path: path.join(out, `share-missing-${dev}.png`) });
         await p.click('#resetBtn'); await p.waitForTimeout(1500);
         check(/Open the sample event instead/.test('Open the sample event instead') && !(await p.evaluate(() => document.body.dataset.missing)), `${dev}: "Open the sample event instead" is a choice the viewer makes`);
         check(!errors.length, `${dev} missing: no script errors ${errors.join('; ')}`); await ctx.close(); }
       /* 2. the sender's saved event: short local address; Share menu explains links vs image; copy both links */
       const { ctx, errors } = await browserCtx(browser, device, { seed: SAVED }), p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message));
-      await p.goto(`${base}/event-beta.html?ev=${SAVED.id}`); await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 20000 }); await p.waitForTimeout(500);
+      await p.goto(personal(`${base}/event-beta.html?ev=${SAVED.id}`)); await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 20000 }); await p.waitForTimeout(500);
       const addr = await p.evaluate(() => location.search), sender = await windowsOf(p);
-      check(addr === `?ev=${SAVED.id}`, `${dev}: opening a saved event keeps the short local address (${addr})`);
+      check(addr === `?ev=${SAVED.id}&data=personal`, `${dev}: opening a saved event keeps the short local address (${addr})`);
       await p.click('#shareMenu > summary'); await p.waitForTimeout(200);
       const menu = await p.evaluate(() => { const pop = document.querySelector('.ev-sharepop'), r = pop.getBoundingClientRect(); return { text: pop.innerText.replace(/\s+/g, ' '), fits: r.left >= 0 && r.right <= innerWidth + 1, buttons: [...pop.querySelectorAll('button')].map((b) => b.textContent.trim()) }; });
       check(JSON.stringify(menu.buttons) === JSON.stringify(['Copy event link', 'Copy hourly display link', 'Copy charts link', 'Export image (PNG)']) && menu.fits, `${dev}: Share menu on the event header: ${menu.buttons.join(' · ')} (fits the screen: ${menu.fits})`);
@@ -57,10 +58,10 @@ const windowsOf = (p) => p.evaluate(() => { const C = window.Ops.Core, q = new U
       await p.click('#shareHourly'); const hourlyUrl = await p.evaluate(() => navigator.clipboard.readText());
       const ep = JSON.parse(new URL(eventUrl).searchParams.get('e'));
       check(Object.keys(ep).sort().join(',') === 'f,g,n,t,v,z' && !/ev_share_test|venueId|source|created/.test(eventUrl) && /#hourly$/.test(hourlyUrl) && /copied/.test(msg1), `${dev}: the event link carries only name, venue, time zone, times, gust limit and the fall-back choice (${Object.keys(ep).join(', ')})`);
-      check(await p.evaluate(() => location.search) === `?ev=${SAVED.id}`, `${dev}: copying a link doesn't change the address bar`);
+      check(await p.evaluate(() => location.search) === `?ev=${SAVED.id}&data=personal`, `${dev}: copying a link doesn't change the address bar`);
       check(await p.evaluate(() => document.getElementById('shareImage').disabled), `${dev}: the image waits until the hourly forecast covers the event (this one is a year out)`);
       /* the image from the menu, for an event the hourly forecast covers: timestamped, the sender's forecast */
-      { const q = await ctx.newPage(); q.on('pageerror', (e) => errors.push(e.message)); await q.goto(`${base}/event-beta.html?wx=transition`); await q.waitForFunction(() => document.body.dataset.loaded && !document.getElementById('shareImage').disabled, null, { timeout: 20000 });
+      { const q = await ctx.newPage(); q.on('pageerror', (e) => errors.push(e.message)); await q.goto(personal(`${base}/event-beta.html?wx=transition`)); await q.waitForFunction(() => document.body.dataset.loaded && !document.getElementById('shareImage').disabled, null, { timeout: 20000 });
         await q.click('#shareMenu > summary'); const [dl] = await Promise.all([q.waitForEvent('download', { timeout: 20000 }), q.click('#shareImage')]); await q.waitForFunction(() => document.getElementById('shareMsg').textContent.trim(), null, { timeout: 10000 }); const m = await q.locator('#shareMsg').innerText();
         check(/-hourly-(light|dark)-1920x1080-\d{4}-\d{2}-\d{2}-\d{4}\.png$/.test(dl.suggestedFilename()) && /the forecast as of/.test(m), `${dev}: Export hourly image from the menu: ${dl.suggestedFilename()} · "${m.slice(0, 90)}"`);
         /* the hourly display link for an event the hourly forecast covers, in a clean browser: opens at Hour by hour */
@@ -86,7 +87,7 @@ const windowsOf = (p) => p.evaluate(() => { const C = window.Ops.Core, q = new U
     }
     /* 4. links made before this change still open */
     { const r = await browserCtx(browser, DESK), q = await r.ctx.newPage(); const old = { n: 'Older link', v: { name: 'TQL Stadium, Cincinnati, OH', lat: 39.1113, lon: -84.5222 }, z: 'America/New_York', t: { start: '2026-11-21T19:30', end: '2026-11-21T21:30' }, g: 25 };
-      await q.goto(`${base}/event-beta.html?e=${encodeURIComponent(JSON.stringify(old))}`); await q.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 20000 });
+      await q.goto(personal(`${base}/event-beta.html?e=${encodeURIComponent(JSON.stringify(old))}`)); await q.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 20000 });
       check(await q.locator('#evName').innerText() === 'Older link', 'a share link made before this change still opens its event'); await r.ctx.close(); }
     /* sections 5 and 6 test the Weather threats airports and route; they run where the page loads that section (beta) */
     if (/assets\/event-threats\.js/.test(fs.readFileSync(path.join(root, 'event-beta.html'), 'utf8'))) {
@@ -96,7 +97,7 @@ const windowsOf = (p) => p.evaluate(() => { const C = window.Ops.Core, q = new U
       const AIRS = [{ i: 'KCVG', r: 'p', a: ['2027-11-06T22:00', '2027-11-06T23:00'], d: ['2027-11-07T10:00', '2027-11-07T11:00'] }, { i: 'KLUK', r: 'a', a: ['2027-11-06T22:30', '2027-11-06T23:30'], d: null }];
       const s = await browserCtx(browser, device, { seed: SAVED }); await s.ctx.addInitScript((a) => { if (!localStorage.getItem('threats_airports_v1')) localStorage.setItem('threats_airports_v1', JSON.stringify({ ev_share_test: a })); }, AIRS);
       const p = await s.ctx.newPage(); p.on('pageerror', (e) => s.errors.push(e.message));
-      await p.goto(`${base}/event-beta.html?ev=${SAVED.id}`); await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 20000 }); await p.waitForTimeout(500);
+      await p.goto(personal(`${base}/event-beta.html?ev=${SAVED.id}`)); await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 20000 }); await p.waitForTimeout(500);
       await p.click('#shareMenu > summary'); await p.waitForTimeout(200);
       const note = await p.locator('#shareAirNote').innerText().catch(() => '');
       check(/the event link and the hourly display link include KCVG \(primary, arrival and departure times\) and KLUK \(alternate, arrival times\)/.test(note), `${dev}: the Share menu says the link includes the airports (${note.slice(0, 90)}…)`);
@@ -143,7 +144,7 @@ const windowsOf = (p) => p.evaluate(() => { const C = window.Ops.Core, q = new U
       const AIRS = [{ i: 'KCVG', r: 'p', a: ['2027-11-06T22:00', '2027-11-06T23:00'], d: null }], RT = { o: 'KORD', d: 'KCVG', lo: 10000, hi: 16000, w: ['2027-11-06T20:30', '2027-11-06T21:45'] };
       const s = await browserCtx(browser, device, { seed: SAVED }); await s.ctx.addInitScript(([a, r]) => { if (!localStorage.getItem('threats_route_v1')) { localStorage.setItem('threats_airports_v1', JSON.stringify({ ev_share_test: a })); localStorage.setItem('threats_route_v1', JSON.stringify({ ev_share_test: r })); } }, [AIRS, RT]);
       const p = await s.ctx.newPage(); p.on('pageerror', (e) => s.errors.push(e.message));
-      await p.goto(`${base}/event-beta.html?ev=${SAVED.id}`); await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 20000 }); await p.waitForTimeout(500);
+      await p.goto(personal(`${base}/event-beta.html?ev=${SAVED.id}`)); await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 20000 }); await p.waitForTimeout(500);
       await p.click('#shareMenu > summary'); await p.waitForTimeout(200);
       const note = await p.locator('#shareAirNote').innerText().catch(() => '');
       check(/include KCVG \(primary, arrival times\), and the approximate route KORD → KCVG \(10,000–16,000 ft, with its time in the air\)/.test(note), `${dev}: the Share menu names the route the links include (${note.slice(0, 120)}…)`);

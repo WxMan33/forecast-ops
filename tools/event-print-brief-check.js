@@ -14,6 +14,7 @@
    the page's own @page size, read back with pdftotext, and rasterised to page captures.
    Usage: node tools/event-print-brief-check.js [out-dir] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { execFileSync } = require('node:child_process'), { chromium } = require('playwright');
 const here = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(require('node:os').tmpdir(), 'event-print-brief')); fs.mkdirSync(out, { recursive: true });
 let failed = 0; const check = (ok, name) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
@@ -45,7 +46,7 @@ const pdfText = (f, pg) => execFileSync('pdftotext', ['-layout', '-f', String(pg
       await p.addInitScript(() => { localStorage.setItem('ops_theme', JSON.stringify('light')); localStorage.setItem('beta_analytics_optout', '1'); window.__printed = 0; window.print = () => { window.__printed++; }; });
       await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.origin !== base) return r.fulfill({ status: 200, body: '', contentType: u.pathname.endsWith('.js') ? 'application/javascript' : 'text/plain' });
         if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: fx + '\n' + fs.readFileSync(path.join(here, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
-      await p.goto(`${base}/event-beta.html${c.q}`); await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 30000 }); await p.waitForTimeout(600);
+      await p.goto(personal(`${base}/event-beta.html${c.q}`)); await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 30000 }); await p.waitForTimeout(600);
       /* the live page: no "Why this is flagged" anywhere; an active warning stays on screen */
       const screen = await p.evaluate(() => ({ text: document.getElementById('briefView') ? document.getElementById('briefView').innerText : document.body.innerText, why: !!document.getElementById('whyFlagged') || /Why this is flagged/i.test(document.documentElement.textContent) }));
       check(!screen.why, `${L} the live page has no "Why this is flagged" (not in the DOM at all, shown or hidden)`);

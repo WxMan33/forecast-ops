@@ -7,6 +7,7 @@
    commercial profile, and Open-Meteo, marked "not for customers", on the personal one. External requests are answered empty here, so nothing leaves this machine.
    Usage: node tools/event-sample-saved-check.js [screenshot-dir] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(require('node:os').tmpdir(), 'event-sample-saved')); fs.mkdirSync(out, { recursive: true });
 const server = http.createServer((req, res) => { const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\//, ''); const file = path.resolve(root, rel || 'event-beta.html');
@@ -36,7 +37,7 @@ const CASES = [
         if (u.hostname === 'raw.githubusercontent.com') gh.push(u.pathname);
         if (u.origin !== base) return r.fulfill({ status: 200, body: '', contentType: 'text/plain' }); return r.continue(); });
       p.on('pageerror', (e) => errors.push(e.message)); await p.clock.install({ time: new Date('2026-11-25T14:00:00Z') });
-      await p.goto(base + '/event-beta.html' + c.q); await p.waitForTimeout(c.own ? 4000 : 0);
+      await p.goto(personal(base + '/event-beta.html' + c.q)); await p.waitForTimeout(c.own ? 4000 : 0);
       if (c.own) { check(om.length > 0, `${L} still asks the live forecast service (${om.length} requests)`); await ctx.close(); continue; }
       await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 30000 }).catch(() => errors.push('never loaded')); await p.waitForTimeout(800);
       const d = await p.evaluate(() => { const t = (s) => (document.querySelector(s) || {}).textContent || '';
@@ -78,7 +79,7 @@ const CASES = [
       await ctx.close();
     }
     /* the image footer of a real (non-sample) briefing: the credit for each profile, drawn with the same function */
-    const ctx = await browser.newContext(DESK), p = await ctx.newPage(); await p.goto(base + '/event-beta.html?sample=wedding'); await p.waitForFunction(() => window.EventTvExport && window.__lastHourly !== undefined || window.EventTvExport, null, { timeout: 15000 });
+    const ctx = await browser.newContext(DESK), p = await ctx.newPage(); await p.goto(personal(base + '/event-beta.html?sample=wedding')); await p.waitForFunction(() => window.EventTvExport && window.__lastHourly !== undefined || window.EventTvExport, null, { timeout: 15000 });
     const foot = await p.evaluate(() => { const texts = []; const f = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (t, ...a) { texts.push(String(t)); return f.call(this, t, ...a); };
       const src = window.EventTvExport.draw.toString(); return /NWS forecast grid\$\{d\.rrfs \? " and NOAA RRFS" : ""\} \(public domain\)/.test(src) && /Personal profile, not for customers: NOAA\/NWS and Open-Meteo \(non-commercial\)/.test(src) ? 'credit present' : 'missing'; });
     check(foot === 'credit present', 'a real briefing\'s image footer credits the NWS grid (commercial) or Open-Meteo marked not for customers (personal)');

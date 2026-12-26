@@ -4,7 +4,7 @@
    fallback such as Open-Meteo can never come back silently. Every other request is blocked and counted; any request
    to a restricted host fails the check. Cases: an own event on desktop (briefing, sources line, footer, print view),
    its shared link opened fresh on a phone, every restricted loader refusing without a request, the personal profile used first in the same browser (its link and the commercial page, link and PDF stay clean), the NWS grid failing (no fallback to Open-Meteo), and a control run without
-   the flag that proves the guard sees Open-Meteo requests. Weather is synthetic (tests/fixtures/source-sim.js).
+   the default (no profile named: commercial), and the personal profile as a control that proves the guard sees Open-Meteo requests. Weather is synthetic (tests/fixtures/source-sim.js).
    Usage: node tools/commercial-profile-check.js */
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
@@ -19,7 +19,7 @@ const PLACES = [['Columbus', 'OH', sim.VENUES.cmh.lat, sim.VENUES.cmh.lon, 90000
 const EVENT = { id: 'ev_sim', name: 'Synthetic Riverfront Night', venueId: null, loc: { name: sim.VENUES.cvg.name, lat: sim.VENUES.cvg.lat, lon: sim.VENUES.cvg.lon }, tz: 'America/New_York',
   times: { setup: '2026-11-12T12:00', start: '2026-11-12T17:00', end: '2026-11-12T22:00' }, fold: { start: 1 }, gust: 25, overrides: [], source: { kind: 'manual' }, created: 1, updated: 1 };
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png' };
-const server = http.createServer((req, res) => { const f = path.resolve(root, decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\//, '') || 'index.html');
+const server = http.createServer((req, res) => { const f = path.resolve(root, (decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\//, '') || 'index.html').replace(/^event-beta$/, 'event-beta.html')); // Cloudflare Pages serves /event-beta too
   if (!f.startsWith(root)) { res.writeHead(403); return res.end(); } fs.readFile(f, (e, d) => { if (e) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); res.end(d); }); });
 let failed = 0;
 const check = (ok, name) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
@@ -138,10 +138,29 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
       check(!Object.keys(st.restricted).length, `NWS down: still no request to a restricted host, so no silent fallback (${list(st.restricted)})`);
       check(!st.errors.length, `NWS down: no page errors${st.errors.length ? ' (' + st.errors[0] + ')' : ''}`);
       await ctx.close(); }
-    /* 6. control: without the flag the same page does reach Open-Meteo, so the guard above would catch it */
+    /* 6. the default: with no profile named, Event Manager opens on the commercial profile */
     { const { ctx, p, st } = await open(browser, base);
       await p.goto(`${base}/event-beta.html?ev=${EVENT.id}`); await settle(p);
-      check(Object.keys(st.restricted).some((k) => /open-meteo/.test(k)), `control (no flag): the guard sees Open-Meteo requests (${Object.keys(st.restricted).length} kinds)`);
+      const line = await p.evaluate(() => (document.querySelector('#blendLine') || {}).textContent || '');
+      check(/NWS forecast grid/.test(line) && !Object.keys(st.restricted).length && !Object.keys(st.outside).length, `default (no profile named): commercial, restricted ${list(st.restricted)}`);
+      await ctx.close(); }
+    /* the personal profile is opt-in and stays on: Upcoming -> open the event keeps ?data=personal; the extensionless
+       address Cloudflare Pages also serves (/event-beta) opens on the commercial profile like event-beta.html */
+    { const { ctx, p } = await open(browser, base, { personal: true });
+      await p.goto(`${base}/event-beta.html?data=personal#upcoming`); await settle(p);
+      await p.click(`text=${EVENT.name}`); await settle(p);
+      const v = await p.evaluate(() => ({ q: location.search, foot: (document.querySelector('#foot') || {}).textContent || '' }));
+      check(/[?&]data=personal/.test(v.q) && /Personal profile, not for customers/.test(v.foot), `personal profile: opening an event from Upcoming keeps it (${v.q})`);
+      await ctx.close(); }
+    { const { ctx, p, st } = await open(browser, base);
+      await p.goto(`${base}/event-beta?ev=${EVENT.id}`); await settle(p);
+      const line = await p.evaluate(() => (document.querySelector('#blendLine') || {}).textContent || '');
+      check(/NWS forecast grid/.test(line) && !Object.keys(st.restricted).length, `extensionless /event-beta: commercial too (restricted ${list(st.restricted)})`);
+      await ctx.close(); }
+    /* control: on the personal profile the same page does reach Open-Meteo, so the guard above would catch it */
+    { const { ctx, p, st } = await open(browser, base);
+      await p.goto(`${base}/event-beta.html?data=personal&ev=${EVENT.id}`); await settle(p);
+      check(Object.keys(st.restricted).some((k) => /open-meteo/.test(k)), `control (personal profile): the guard sees Open-Meteo requests (${Object.keys(st.restricted).length} kinds)`);
       await ctx.close(); }
     /* 7. a venue at CVG airport, inside our NOAA RRFS feed's 3 km: the RRFS run and its 5 members join the NWS grid at the standard
        recipe's weights, named on the sources line, footer and print; a stale feed is left out and named, never used */

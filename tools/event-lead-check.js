@@ -9,6 +9,7 @@
    Writes phone/desktop screenshots, each case's PDF and PNGs of both printed pages to the directory given.
    Usage: node tools/event-lead-check.js [output-dir] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { execFileSync } = require('node:child_process'), { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(require('node:os').tmpdir(), 'event-lead')); fs.mkdirSync(out, { recursive: true });
 const fixture = fs.readFileSync(path.join(root, 'tests/fixtures/event-thanksgiving-replay.js'), 'utf8');
@@ -22,7 +23,7 @@ async function open(base, query, { device = PHONE, theme = 'light' } = {}) {
   await p.addInitScript((t) => { localStorage.setItem('ops_theme', JSON.stringify(t)); localStorage.setItem('beta_analytics_optout', '1'); window.print = () => {}; }, theme);
   await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.origin !== base) return r.fulfill({ status: 200, body: '', contentType: u.pathname.endsWith('.js') ? 'application/javascript' : 'text/plain' });
     if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: fixture + '\n' + fs.readFileSync(path.join(root, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
-  await p.goto(base + '/event-beta.html' + query); await p.waitForFunction(() => document.body.dataset.loaded && document.body.dataset.leadKind, null, { timeout: 20000 }); await p.waitForTimeout(400);
+  await p.goto(personal(base + '/event-beta.html' + query)); await p.waitForFunction(() => document.body.dataset.loaded && document.body.dataset.leadKind, null, { timeout: 20000 }); await p.waitForTimeout(400);
   return { ctx, p, errors };
 }
 const state = (p) => p.evaluate(() => { const r = (s) => { const e = document.querySelector(s); return e ? e.getBoundingClientRect() : null; }, t = (s) => (document.querySelector(s) || {}).innerText || '';

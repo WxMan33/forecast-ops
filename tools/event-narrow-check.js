@@ -12,6 +12,7 @@
    3. A real event from a shared link: its header "Overview" opens Overview at the event's venue (320 px and desktop).
    Usage: node tools/event-narrow-check.js [screenshot-dir] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
 const sim = require('../tests/fixtures/source-sim.js');
 const root = path.resolve(__dirname, '..'), shots = process.argv[2] || null;
@@ -76,7 +77,7 @@ async function narrow(base) {
   for (const width of [320, 360, 375, 1280]) for (const [st, scenario] of [['quiet', { alerts: { features: [] } }], ['alerts', { alerts: { features: ALERTS } }]]) {
     const { ctx, p, state } = await open(base, width, scenario), tag = `${width} px ${st}`;
     try {
-      await p.goto(base + '/event-beta.html'); await loaded(p);
+      await p.goto(personal(base + '/event-beta.html')); await loaded(p);
       if (st === 'alerts') await waitFor(p, () => !document.getElementById('leadUrgent').hidden, null, 5000);
       const m = await measure(p);
       check(!m.hs, `${tag}: no sideways scroll`);
@@ -133,7 +134,7 @@ async function sharedEvent(base) {
   for (const width of [320, 1280]) {
     const { ctx, p, state } = await open(base, width, { alerts: { features: [] } }), tag = `${width} px shared event`, V = SHARED.v;
     try {
-      await p.goto(`${base}/event-beta.html?e=${encodeURIComponent(JSON.stringify(SHARED))}`);
+      await p.goto(personal(`${base}/event-beta.html?e=${encodeURIComponent(JSON.stringify(SHARED))}`));
       await waitFor(p, () => document.body.dataset.loaded && !!document.querySelector('.bx-head-in > a.bx-btn'), null, 20000);
       const back = await p.evaluate(() => { const a = [...document.querySelectorAll('.bx-head-in > a.bx-btn')].pop(); return a ? { label: a.textContent.trim(), href: a.href } : null; });
       const bq = back ? new URL(back.href).searchParams : new URLSearchParams();

@@ -10,6 +10,8 @@
   const E = window.EventStore, UP = window.BetaUpcoming, SEEN = "beta_event_seen_v1";
   const Q = new URLSearchParams(location.search);
   E.migrate(); // the earlier single saved event becomes the first item in Upcoming events
+  /* the personal profile is opt-in (?data=personal): the page's own addresses keep it, so it never switches silently */
+  const keepProfile = (u) => (/[?&]data=personal(&|$)/.test(location.search) ? u + (u.includes("?") ? "&" : "?") + "data=personal" : u);
   /* ?ev=<id> opens an event from Upcoming (and survives a refresh); otherwise the last one opened */
   const storedOk = (id) => { const x = id ? E.getEvent(id) : null; return x && (!C.event.validate(x).length || !fin(x.loc.lat)) ? x : null; };
   /* a link can carry a whole event (?e=…) or just a city (?lat=&lon=&name=&tz=) for a sample there */
@@ -72,9 +74,9 @@
   fbName(); addEventListener("load", fbName); setTimeout(fbName, 1500);
   { const pc = $("picker").querySelector(".bx-ppcopy"); if (pc) pc.title = "Copy a link to this event (also under Share)"; }
   /* first visit: the sample briefing says what it is and offers a blank event of the planner's own */
-  $("addOwnBtn").addEventListener("click", () => UP.editEvent(null, { title: "Add event", onSaved: (rec) => { setPlan(rec); E.setLast(rec.id); O.store.set(SEEN, Date.now()); history.replaceState(null, "", `?ev=${encodeURIComponent(rec.id)}`); upCount(); run(); } }));
-  $("editBtn").addEventListener("click", () => UP.editEvent(plan, { title: isStored() ? "Edit event" : "Save as your event", onSaved: (rec) => { setPlan(rec); E.setLast(rec.id); O.store.set(SEEN, Date.now()); history.replaceState(null, "", `?ev=${encodeURIComponent(rec.id)}`); upCount(); run(); } }));
-  $("resetBtn").addEventListener("click", () => { E.setLast(null); history.replaceState(null, "", location.pathname); dayPick = null; setPlan(sampleAt(null));
+  $("addOwnBtn").addEventListener("click", () => UP.editEvent(null, { title: "Add event", onSaved: (rec) => { setPlan(rec); E.setLast(rec.id); O.store.set(SEEN, Date.now()); history.replaceState(null, "", keepProfile(`?ev=${encodeURIComponent(rec.id)}`)); upCount(); run(); } }));
+  $("editBtn").addEventListener("click", () => UP.editEvent(plan, { title: isStored() ? "Edit event" : "Save as your event", onSaved: (rec) => { setPlan(rec); E.setLast(rec.id); O.store.set(SEEN, Date.now()); history.replaceState(null, "", keepProfile(`?ev=${encodeURIComponent(rec.id)}`)); upCount(); run(); } }));
+  $("resetBtn").addEventListener("click", () => { E.setLast(null); history.replaceState(null, "", keepProfile(location.pathname)); dayPick = null; setPlan(sampleAt(null));
     if (missingId) { missingId = null; delete document.body.dataset.missing; const pc = $("picker").querySelector(".bx-ppcopy"); if (pc) pc.hidden = false; $("editBtn").hidden = false; $("shareMenu").hidden = false; $("resetBtn").textContent = "Use sample event"; $("secDetails") && ($("secDetails").hidden = false); briefStarted = true; }
     run(); });
   /* two views on one page: the briefing (main screen) and Upcoming events (#upcoming) */
@@ -82,7 +84,7 @@
   function upCount() { const n = E.events().length; $("upLink").textContent = n ? `Upcoming events (${n})` : "Upcoming events"; }
   function view() {
     const up = location.hash === "#upcoming"; document.body.dataset.view = up ? "upcoming" : "brief"; $("briefView").hidden = up; $("upView").hidden = !up;
-    if (up) { U.track("upcoming_opened"); UP.render($("upView"), { onOpen: (id) => { location.href = `${location.pathname}?ev=${encodeURIComponent(id)}`; } }); window.scrollTo(0, 0); }
+    if (up) { U.track("upcoming_opened"); UP.render($("upView"), { onOpen: (id) => { location.href = keepProfile(`${location.pathname}?ev=${encodeURIComponent(id)}`); } }); window.scrollTo(0, 0); }
     else { upCount(); if (missingId) { notSaved(); return; } if (!briefStarted) { briefStarted = true; run(); } }
   }
   function notSaved() {
