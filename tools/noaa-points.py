@@ -47,6 +47,12 @@ MODELS = {
                        "visibility": ("VIS", "surface", "inst"), "cloud_cover": ("TCDC", "surface", "inst")},
             "attribution": "NOAA/NWS National Blend of Models"},
 }
+# RRFS (operational bucket, the one tools/rrfs-point.py reads): 3 km CONUS, hourly, 84 h at 00/06/12/18Z, else 18 h.
+MODELS["rrfs"] = {"root": "https://noaa-rrfs-ops-pds.s3.amazonaws.com/",
+                  "key": lambda c, h, e=None: f"rrfs.{c:%Y%m%d}/{c:%H}/rrfs.t{c:%H}z.2dfld.3km.f{h:03d}.conus.grib2",
+                  "hours": lambda c: list(range(0, 85 if c.hour % 6 == 0 else 19)),
+                  "fields": {**COMMON, "cloud_cover": ("TCDC", "entire atmosphere (considered as a single layer)", "inst")},
+                  "attribution": "NOAA/NCEP RRFS"}
 # GEFS 0.25° "s" files: control (gec00) and 30 perturbed members (gep01..gep30), 3-hourly. Records carry an ENS=
 # qualifier. TCDC here is a time average, so it is left out; CPOFP (percent frozen) is kept as data for a later
 # owner-approved snow method, and is not turned into snowfall.
@@ -339,7 +345,7 @@ def build(model, cycle, points, workers):
 
 def latest_cycle(model, now=None):
     now = now or dt.datetime.now(UTC)
-    step = 1 if model in ("hrrr", "nbm") else 6
+    step = 1 if model in ("hrrr", "nbm", "rrfs") else 6
     c = now.replace(minute=0, second=0, microsecond=0)
     c -= dt.timedelta(hours=c.hour % step)
     m = MODELS[model]
