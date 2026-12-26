@@ -1,0 +1,77 @@
+{
+ "schema": "severe-verification-v1",
+ "run_id": "2026122312-day2-conus",
+ "cohort": "conus-a9ff6aa7-d2-wind-v1",
+ "rules_version": "scorecard-rules-v1",
+ "kind": "replay",
+ "preliminary": true,
+ "valid_start": "2026-12-24T12:00:00+00:00",
+ "valid_end": "2026-12-25T12:00:00+00:00",
+ "init": "2026-12-23T12:00:00+00:00",
+ "published": "2026-12-23T15:17:54.141667+00:00",
+ "model": {
+  "version": "CONUS candidate a9ff6aa7",
+  "sha256": "a9ff6aa76b946c92a16d2148e3cdb1fb8920e6dd904789058edfddbde0af8d7a"
+ },
+ "forecast_ref": {
+  "repo": "WxMan33/forecast-ops",
+  "repo_path": "assets/severe-conus/current-2026-12-23.json",
+  "commit": "c28628f13f6ec10b94643311c78a785b7b80b2a2",
+  "sha256": "658252f63e5e73c9c9082fdb9186d45d8d9fe4127e7e4d8be0938d66f3a016c3",
+  "hazard_key": "wind",
+  "grid_path": "assets/severe-conus/grid.json",
+  "grid_commit": "c28628f13f6ec10b94643311c78a785b7b80b2a2",
+  "grid_sha256": "7b5a5c8e0be666329be30cf2c79968fae0d553fba9bd2b29b2c67ecad47e9673",
+  "mask_path": null,
+  "mask_commit": null,
+  "mask_sha256": null,
+  "mask_note": "Points with grid 'supported' false are outside coverage and not scored",
+  "converted": true
+ },
+ "reports": [
+  {
+   "hazard": "wind",
+   "time": "2026-12-24T17:45:00Z",
+   "lat": 43.06,
+   "lon": -76.13,
+   "magnitude": null,
+   "magnitude_unit": null,
+   "magnitude_known": false,
+   "in_window": true,
+   "counts_as_event": false,
+   "why": "unknown speed: nearby points not scored (rules v1)",
+   "source_row": 3,
+   "location": "1 NE Syracuse, Onondaga NY"
+  }
+ ],
+ "spc_outlooks": [
+  {
+   "id": "spc-0700",
+   "path": "outlooks/day2otlk_20261223_0700_wind.nolyr.geojson",
+   "url": "https://www.spc.noaa.gov/products/outlook/archive/2026/day2otlk_20261223_0700_wind.nolyr.geojson",
+   "sha256": "2e7e9942db406eeac33cbaff650d7efe3a9133187e38aaa1bb359a5bc2e3e47b",
+   "issued_at": "2026-12-23T06:44:00+00:00",
+   "retrieved_at": "2026-12-26T16:36:32.057036Z"
+  },
+  {
+   "id": "spc-1730",
+   "path": "outlooks/day2otlk_20261223_1730_wind.nolyr.geojson",
+   "url": "https://www.spc.noaa.gov/products/outlook/archive/2026/day2otlk_20261223_1730_wind.nolyr.geojson",
+   "sha256": "01e825d6fe2a3316bbf205db2fa01d3fc44543237b99e194541a97048744635d",
+   "issued_at": "2026-12-23T16:32:00+00:00",
+   "retrieved_at": "2026-12-26T16:36:32.257252Z"
+  }
+ ],
+ "metrics": {
+  "brier": 0.0006926833550450061,
+  "n_points": 38817,
+  "events": 0,
+  "mean_forecast": 0.008000514516835406,
+  "max_forecast": 0.5046,
+  "comparators": {
+   "spc-0700": 0.0005422830203261458,
+   "spc-0700-outside0": 0.0001693845480073164,
+   "spc-1730": 0.0005414174202024887
+  }
+ }
+}

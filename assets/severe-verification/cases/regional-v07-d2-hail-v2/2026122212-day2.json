@@ -1,0 +1,91 @@
+{
+ "schema": "severe-verification-v1",
+ "run_id": "2026122212-day2",
+ "cohort": "regional-v07-d2-hail-v2",
+ "rules_version": "scorecard-rules-v2",
+ "kind": "issued",
+ "preliminary": true,
+ "valid_start": "2026-12-23T12:00:00+00:00",
+ "valid_end": "2026-12-24T12:00:00+00:00",
+ "init": "2026-12-22T12:00:00+00:00",
+ "published": "2026-12-22T15:34:10.942078+00:00",
+ "model": {
+  "version": "v0.7",
+  "sha256": "a83218fb409683f2dd8b1a92c335c379010a2f7299b7a8705fb36960e9ae1e7e"
+ },
+ "forecast_ref": {
+  "repo": "WxMan33/forecast-ops",
+  "repo_path": "assets/severe-daily/day2.json",
+  "commit": "6fdbc347d1d732ad1022411e3f5cd7230c481cb6",
+  "sha256": "2ec0aca65ad239c94835b44504866dccb8326d42e1b4ee4764935dc5ded3dcd8",
+  "hazard_key": "hail",
+  "grid_path": "assets/severe-daily/grid.json",
+  "grid_commit": "6fdbc347d1d732ad1022411e3f5cd7230c481cb6",
+  "grid_sha256": "6088437e06a42f8794ad7e2c6fb3961d74e0f5fc1d39408315a25dc91a148245",
+  "mask_path": "assets/severe-daily/display-mask.json",
+  "mask_commit": "e00e541ee362271b6e9a8d75c28b0d123eaf8bf7",
+  "mask_sha256": "5cb69927c702109bb58c22ee579c7709699257d9c989a9228ed911958f56ca25",
+  "mask_note": "Scoring mask (main); the forecast's own commit may predate it",
+  "converted": false
+ },
+ "reports": [
+  {
+   "hazard": "hail",
+   "time": "2026-12-23T14:56:00Z",
+   "lat": 31.14,
+   "lon": -93.26,
+   "magnitude": 1.25,
+   "magnitude_unit": "in",
+   "magnitude_known": true,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "hail at least 1.00 in",
+   "source_row": 22,
+   "location": "1 NE Leesville, Vernon LA"
+  },
+  {
+   "hazard": "hail",
+   "time": "2026-12-23T16:20:00Z",
+   "lat": 31.14,
+   "lon": -83.42,
+   "magnitude": 1.0,
+   "magnitude_unit": "in",
+   "magnitude_known": true,
+   "in_window": true,
+   "counts_as_event": true,
+   "why": "hail at least 1.00 in",
+   "source_row": 23,
+   "location": "Adel, Cook GA"
+  }
+ ],
+ "spc_outlooks": [
+  {
+   "id": "spc-0700",
+   "path": "outlooks/day2otlk_20261222_0700_hail.nolyr.geojson",
+   "url": "https://www.spc.noaa.gov/products/outlook/archive/2026/day2otlk_20261222_0700_hail.nolyr.geojson",
+   "sha256": "85cac8cce0424f07425ca759475031c5c3adf738c1fbf4d57ecbe186bcfae5fc",
+   "issued_at": "2026-12-22T06:38:00+00:00",
+   "retrieved_at": "2026-12-26T16:36:12.768926Z"
+  },
+  {
+   "id": "spc-1730",
+   "path": "outlooks/day2otlk_20261222_1730_hail.nolyr.geojson",
+   "url": "https://www.spc.noaa.gov/products/outlook/archive/2026/day2otlk_20261222_1730_hail.nolyr.geojson",
+   "sha256": "a101f48d942cab38f7d41dd3c33d9032a5ccec8b5ff6613aed9a8a67e5f12ca8",
+   "issued_at": "2026-12-22T17:07:00+00:00",
+   "retrieved_at": "2026-12-26T16:36:13.229517Z"
+  }
+ ],
+ "metrics": {
+  "brier": 0.004010928155010928,
+  "n_points": 14940,
+  "events": 47,
+  "mean_forecast": 0.018680780669288893,
+  "max_forecast": 0.16505286801415536,
+  "comparators": {
+   "spc-0700": 0.0034791164658634533,
+   "spc-0700-outside0": 0.00321619812583668,
+   "spc-1730": 0.0035009036144578315
+  }
+ }
+}

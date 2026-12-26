@@ -23,7 +23,7 @@
   "grid_commit": "5fb31b12eba3c2ae9f1bd441e6ac7d984edb850e",
   "grid_sha256": "6088437e06a42f8794ad7e2c6fb3961d74e0f5fc1d39408315a25dc91a148245",
   "mask_path": "assets/severe-daily/display-mask.json",
-  "mask_commit": "bec70eccfefac7dee45636967d7a7a8c07ae6e5e",
+  "mask_commit": "e00e541ee362271b6e9a8d75c28b0d123eaf8bf7",
   "mask_sha256": "5cb69927c702109bb58c22ee579c7709699257d9c989a9228ed911958f56ca25",
   "mask_note": "Scoring mask (main); the forecast's own commit may predate it",
   "converted": false
