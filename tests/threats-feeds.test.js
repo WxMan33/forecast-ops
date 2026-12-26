@@ -146,6 +146,8 @@ ok("ARCHIVED SPC Tornado Watch 705 (official WOU, converted to the alert shape):
   assert.strictEqual(p.title, "Tornado Watch 705"); assert.strictEqual(p.id, "KWNS.TO.A.0705.2026"); assert.strictEqual(p.geometry, null);
   assert.strictEqual(p.zones.length, 23); assert.ok(p.zones.includes("https://api.weather.gov/zones/county/PAC101") && p.zones.includes("https://api.weather.gov/zones/forecast/ANZ430"));
   assert.strictEqual(p.issued, "2026-11-12T17:50:00.000Z"); assert.strictEqual(p.expires, "2026-11-13T00:00:00.000Z");
+  // the source link goes to SPC's watch page, so it is named that way (it read "NWS alerts (api.weather.gov)")
+  assert.deepStrictEqual(p.source, { name: "SPC watch page (spc.noaa.gov)", url: "https://www.spc.noaa.gov/products/watch/ww0705.html" });
 });
 const watchCases = [ok("ARCHIVED Watch 705 + real Philadelphia county shape: Lincoln Financial Field covered; Trenton unknown while Mercer is unresolved", async () => {
   const p = F.normalizeAlert(F.wouToAlert(fs.readFileSync(FX("spc-wou0705.txt"), "utf8")));
@@ -155,6 +157,11 @@ const watchCases = [ok("ARCHIVED Watch 705 + real Philadelphia county shape: Lin
   assert.strictEqual(T.relation(q, { lat: 39.9008, lon: -75.1675 }).kind, "covers");
   assert.strictEqual(T.relation(q, { lat: 40.2207, lon: -74.7569 }).kind, "unknown");
 })];
+
+ok("live NWS alerts keep their api.weather.gov source name and link", () => {
+  const n = F.normalizeAlert({ geometry: null, properties: { id: "urn:oid:x", "@id": "https://api.weather.gov/alerts/urn:oid:x", event: "Tornado Warning", sent: "2026-11-16T20:00:00Z", expires: "2026-11-16T21:00:00Z", parameters: { VTEC: ["/O.NEW.KILN.TO.W.0001.261116T2000Z-261116T2100Z/"] } } });
+  assert.deepStrictEqual(n.source, { name: "NWS alerts (api.weather.gov)", url: "https://api.weather.gov/alerts/urn:oid:x" });
+});
 
 /* ---------- zone union (watch outline) ---------- */
 const sq = (x, y, w = 1, h = 1) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]];
@@ -353,6 +360,8 @@ ok("TCV (archived NWS Mobile, Isaias): one alert per land-zone segment and VTEC 
   const p = a.find((x) => x.properties.geocode.UGC[0] === "ALZ266" && x.properties.event === "Hurricane Watch").properties;
   assert.deepStrictEqual([p.sent, p.ends, p.expires, p.areaDesc, p.messageType], ["2026-10-07T16:09:00.000Z", null, "2026-10-08T00:15:00.000Z", "Baldwin Coastal", "Alert"]);
   const n = F.normalizeAlert({ geometry: null, properties: p }); assert.deepStrictEqual([n.family, n.kind, n.openEnded, n.windWindow], ["tropical", "watch", true, "Friday afternoon until early Saturday morning"]);
+  // the link is IEM's archived copy of the official text (the NWS API keeps about 7 days), and is named so, not "api.weather.gov"
+  assert.deepStrictEqual(n.source, { name: "Archived NWS text (Iowa Environmental Mesonet)", url: "https://mesonet.agron.iastate.edu/p.php?pid=" + f });
   assert.throws(() => F.tcvToAlerts("not a product", f), /unrecognized TCV/);
 });
 ok("Coastal alerts: Rip Current Statement is a coastal 'statement'; Coastal Flood Warning keeps its real end time (not open-ended)", () => {

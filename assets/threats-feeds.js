@@ -150,7 +150,7 @@
       issued: iso(p.onset || p.effective || p.sent), sent: iso(p.sent), updated: iso(p.sent), expires: iso(ends), messageExpires: iso(p.expires),
       geometry: f.geometry || null, geometrySource: f.geometry ? "polygon" : "counties", zones: p.affectedZones || [], ugc: (p.geocode || {}).UGC || [],
       references: (p.references || []).map((r) => ({ id: r.identifier, url: r["@id"], sent: iso(r.sent) })),
-      source: { name: "NWS alerts (api.weather.gov)", url: p["@id"] || "https://api.weather.gov/alerts/" + encodeURIComponent(p.id || "") },
+      source: { name: p.sourceName || "NWS alerts (api.weather.gov)", url: p["@id"] || "https://api.weather.gov/alerts/" + encodeURIComponent(p.id || "") }, // archived texts name where their link goes
       bulletin: [p.headline, p.description, p.instruction ? "PRECAUTIONARY/PREPAREDNESS ACTIONS...\n" + p.instruction : ""].filter(Boolean).join("\n\n"),
       label: f.geometry ? labelPoint(f.geometry) : null, messageType: p.messageType,
       // tropical watches and warnings run "until further notice" (VTEC end 000000T0000Z); the message expiry is only when the
@@ -190,7 +190,7 @@
       for (const line of vtecs) {
         const v = parseVTEC(line), name = EVENT_NAME[v.phen + "." + v.sig]; if (!name || !TROPICAL_EVENTS.includes(name)) continue;
         const ended = ["CAN", "EXP", "UPG"].includes(v.action);
-        out.push({ type: "Feature", geometry: null, properties: { id: "urn:tcv:" + productId + ":" + ugc[0] + ":" + v.phen + v.sig, "@id": "https://mesonet.agron.iastate.edu/p.php?pid=" + productId,
+        out.push({ type: "Feature", geometry: null, properties: { id: "urn:tcv:" + productId + ":" + ugc[0] + ":" + v.phen + v.sig, "@id": "https://mesonet.agron.iastate.edu/p.php?pid=" + productId, sourceName: "Archived NWS text (Iowa Environmental Mesonet)",
           event: name, messageType: ended ? "Cancel" : v.action === "NEW" ? "Alert" : "Update", status: "Actual", sent, effective: sent, onset: v.begin || sent, ends: v.end, expires: ended ? sent : pd.toISOString(),
           senderName: "NWS " + (office ? office[1].trim() : ""), headline: (storm ? storm + " " : "") + heads.replace(/\.\.\./g, " ").replace(/\s+/g, " ").trim(), areaDesc: area,
           description: seg.trim().slice(0, 4000), affectedZones: ugc.map(zoneUrl), geocode: { UGC: ugc }, references: [], parameters: { VTEC: [line] } } });
@@ -317,7 +317,7 @@
     const begin = vt.begin, end = vt.end, sent = vt.begin;
     const event = n[1] === "TORNADO" ? "Tornado Watch" : "Severe Thunderstorm Watch";
     const areas = [...text.matchAll(/\.\s+([A-Z ]+?) (?:COUNTIES|PARISHES) INCLUDED ARE/g)].map((m) => m[1].toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()));
-    return { type: "Feature", geometry: null, properties: { id: "urn:spc:wou:" + n[2] + ":" + sent, "@id": "https://www.spc.noaa.gov/products/watch/ww" + n[2].padStart(4, "0") + ".html",
+    return { type: "Feature", geometry: null, properties: { id: "urn:spc:wou:" + n[2] + ":" + sent, "@id": "https://www.spc.noaa.gov/products/watch/ww" + n[2].padStart(4, "0") + ".html", sourceName: "SPC watch page (spc.noaa.gov)",
       event, messageType: "Alert", sent, effective: begin, onset: begin, expires: end, ends: end, senderName: "NWS Storm Prediction Center",
       headline: event + " " + n[2] + " in effect until " + end, areaDesc: ugc.filter((u) => u[2] === "C").length + " counties in " + areas.join(", ") + (ugc.some((u) => u[2] === "Z") ? ", plus adjacent coastal waters" : ""),
       description: text.trim(), affectedZones: ugc.map(zoneUrl), geocode: { UGC: ugc }, references: [], parameters: { VTEC: [v[0]] } } };
