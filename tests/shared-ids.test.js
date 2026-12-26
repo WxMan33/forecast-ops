@@ -49,4 +49,13 @@ test("a Snowmaking event names its site by the shared key", () => {
   const ok = (e) => E.forResort([e], "perfect-north", Date.now(), { event: { hasSlots: () => true, validate: () => [], windows: () => [{ key: "all", startMs: Date.now() + 1e6, endMs: Date.now() + 2e6 }] } }).length;
   A.strictEqual(ok(keep), 1); A.strictEqual(ok(other), 0);
 });
+test("Perfect North: the Snowmaking brief's forecast point is the model cell every chair on the Resort map reads", () => {
+  // The brief says "Zones share one forecast point"; the map's lift card gives each terminal's cell. If they parted, the
+  // brief's usable hours and the map's lift weather would describe different ground.
+  const pt = read("assets/snowmaking.js").match(/id: "perfect-north"[^}]*?lat: ([\d.-]+), lon: ([\d.-]+)/);
+  const cell = P.hrrrCell(+pt[1], +pt[2]).key;
+  const j = JSON.parse(read("assets/resort-data/perfect-north.json")), chairs = P.plan(j.layout, j.lookups).assets.filter((a) => a.type === "chair_lift");
+  A.strictEqual(chairs.length, 5);
+  for (const a of chairs) A.deepStrictEqual(a.hrrrCells, [cell], a.name);
+});
 console.log(n + " passed");
