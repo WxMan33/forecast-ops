@@ -227,6 +227,10 @@
     if (j && j.properties && j.properties.forecastGridData && store) { try { store.setItem(key, JSON.stringify({ at: Date.now(), json: j })); } catch (e) { /* full */ } }
     return j;
   }
+  /* the NWS point's IANA zone (public domain), from the same week-cached /points answer; null when it can't be had. Never throws. */
+  async function nwsZone(lat, lon) {
+    try { const j = await nwsPoint(lat, lon); return (j && j.properties && j.properties.timeZone) || null; } catch (e) { return null; }
+  }
   /* Everything NWS for a point. Never throws: failures come back as {ok:false, reason} so model tools keep working. */
   async function loadNWS({ lat, lon }) {
     try {
@@ -366,7 +370,7 @@
     }));
     return out;
   }
-  const OpsData = { getJSON, retryAfterSeconds, loadModelMeta, fetchModel, pick, loadModels, buildModels, loadEnsemble, buildEnsemble, zeroTinySnowfall, toMeters, loadNWS, withAxis, directRrfsResponse, loadDirectRrfs };
+  const OpsData = { getJSON, retryAfterSeconds, loadModelMeta, fetchModel, pick, loadModels, buildModels, loadEnsemble, buildEnsemble, zeroTinySnowfall, toMeters, loadNWS, nwsZone, withAxis, directRrfsResponse, loadDirectRrfs };
   if (typeof module !== "undefined" && module.exports) module.exports = OpsData;
   root.OpsData = OpsData;
 })(typeof self !== "undefined" ? self : globalThis);

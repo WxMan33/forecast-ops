@@ -756,21 +756,19 @@
   const zoneAbbr = (ms, tz) => { try { return new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "short" }).formatToParts(new Date(ms)).find((p) => p.type === "timeZoneName").value; } catch (e) { return tz; } };
 
   /* The location's IANA time zone, from Open-Meteo (cached for a day). */
-  /* the event's zone: a searched place's own zone, else Open-Meteo's lookup, else the NWS point's zone (public domain),
-     so one service being down doesn't stop an event from saving */
+  /* the event's zone: a searched place's own zone, else the NWS point's zone (public domain, week-cached), else Open-Meteo's
+     lookup, so one service being down or unreachable doesn't stop an event from saving */
   async function zoneFor(lat, lon, given) {
     if (given) { try { new Intl.DateTimeFormat("en-US", { timeZone: given }); return given; } catch (e) { /* not a zone name: look it up */ } }
-    const j = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m&forecast_days=1&timezone=auto`, 1440);
-    if (!j.error && j.timezone) return j.timezone;
+    const z = Data.nwsZone ? await Data.nwsZone(lat, lon) : null;
+    if (z) return z;
     try {
-      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000);
-      const r = await fetch(`https://api.weather.gov/points/${(+lat).toFixed(4)},${(+lon).toFixed(4)}`, { headers: { Accept: "application/geo+json" }, signal: ctl.signal });
-      clearTimeout(t);
-      const z = r.ok && ((await r.json()).properties || {}).timeZone;
-      if (z) return z;
-    } catch (e) { /* fall through */ }
-    throw new Error("Couldn't look up the time zone (Open-Meteo and the Weather Service didn't answer). Try again in a minute.");
+      const j = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m&forecast_days=1&timezone=auto`, 1440);
+      if (j && !j.error && j.timezone) return j.timezone;
+    } catch (e) { /* unreachable or timed out: fall through to the message */ }
+    throw new Error("Couldn't look up the time zone (the Weather Service and Open-Meteo didn't answer). Try again in a minute.");
   }
+
 
   /* Event card: pick, create, edit, delete. Saved events keep their ID across edits. */
   function eventCard(container) {
