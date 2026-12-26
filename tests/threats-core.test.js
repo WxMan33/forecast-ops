@@ -106,7 +106,8 @@ ok("sweep Dec 26: an expiry on another day names the day; the Day N note names i
   assert.strictEqual(T.otherDay("2026-12-29T09:00:00Z", now, tz), true);    // 64 h out
   const src = fs.readFileSync(path.join(__dirname, "..", "assets", "threats.js"), "utf8");
   assert.ok(!/"Not drawn on the Day 2 map/.test(src), "Day 3 view said Day 2");
-  assert.ok(!/(Until |expiration )\$\{t\(p\.expires\)\}|"Until "\) \+ t\(p\.expires\) \+/.test(src), "an expiry without its day");
+  assert.ok(!/[^.\w]t\(p\.expires\)/.test(src), "an expiry printed without its day (use tEnd)"); // all end-time sites go through tEnd
+  assert.ok(/const tEnd = \(iso\) => t\(iso, T\.otherDay\(iso, now, tz\(\)\)\)/.test(src), "tEnd names the day when it is not today");
 });
 
 console.log(n + " passed");
