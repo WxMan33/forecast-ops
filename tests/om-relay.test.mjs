@@ -74,4 +74,64 @@ await ok("page side: OpsData.omUrl leaves every address unchanged by default (no
   for (const u of ["https://api.open-meteo.com/v1/forecast?" + Q, "https://ensemble-api.open-meteo.com/v1/ensemble?" + Q, "https://geocoding-api.open-meteo.com/v1/search?name=x", "https://api.open-meteo.com/data/dwd_icon/static/meta.json"])
     assert.strictEqual(D.omUrl(u), u);
 });
+await ok("multi-point requests (Blend airport visibility: 3 points; Broadcast PoP: 9) route; counts must match, at most 12, each in range", async () => {
+  om.__test.reset();
+  const t = (lat, lon) => (om.route(new URL(`https://x.test/api/om/ensemble?latitude=${lat}&longitude=${lon}&hourly=precipitation`)) || {}).target;
+  assert.ok(t("39.10583,39.36121,39.531", "-84.66222,-84.52417,-84.22").includes("latitude=39.1058%2C39.3612%2C39.531"));
+  const nine = Array.from({ length: 9 }, (_, i) => 39 + i / 10), nineLon = nine.map(() => -84.5);
+  assert.ok(t(nine.join(","), nineLon.join(",")));
+  assert.strictEqual(t("39.1,39.2", "-84.5"), undefined, "counts differ");
+  assert.strictEqual(t(Array(13).fill(39).join(","), Array(13).fill(-84).join(",")), undefined, "more than 12 points");
+  assert.strictEqual(t("91", "0"), undefined, "latitude out of range"); assert.strictEqual(t("0", "181"), undefined, "longitude out of range");
+  assert.strictEqual(t("39.1,", "-84.5,-84.6"), undefined, "empty item");
+});
+await ok("coordinates are rounded to 4 decimals instead of refused, so a GPS fix works and shares the cache", async () => {
+  const a = om.route(new URL("https://x.test/api/om/forecast?latitude=39.1058345678&longitude=-84.5123456&hourly=x")).target;
+  const b = om.route(new URL("https://x.test/api/om/forecast?latitude=39.1058&longitude=-84.5123&hourly=x")).target;
+  assert.ok(a && a === b, a);
+});
+await ok("a 400 reason that ever contained the key is scrubbed", async () => {
+  om.__test.reset();
+  answer = () => new Response(JSON.stringify({ error: true, reason: "bad request for apikey=" + KEY }), { status: 400 });
+  const r = await get("/api/om/forecast?" + Q.replace("39.1", "39.4")), b = await r.json();
+  assert.strictEqual(r.status, 400); assert.ok(!JSON.stringify(b).includes(KEY) && /\[key\]/.test(b.reason), b.reason);
+  answer = () => new Response(JSON.stringify(SAMPLE), { status: 200 });
+});
+await ok("the memory cache is capped by size: 20 MB in total, nothing over 4 MB kept", async () => {
+  om.__test.reset();
+  const big = JSON.stringify({ ...SAMPLE, pad: "x".repeat(1.4e6) }); // about 2.8 MB counted (2 bytes per character)
+  answer = () => new Response(big, { status: 200 });
+  for (let i = 0; i < 12; i++) assert.strictEqual((await get("/api/om/forecast?" + Q.replace("39.1", "40." + (10 + i)))).status, 200);
+  assert.ok(om.__test.cacheBytes() <= 20e6 && om.__test.size() <= 7, om.__test.cacheBytes() + " bytes, " + om.__test.size() + " entries");
+  const huge = JSON.stringify({ ...SAMPLE, pad: "x".repeat(2.5e6) }); answer = () => new Response(huge, { status: 200 });
+  const p = "/api/om/forecast?" + Q.replace("39.1", "41.5"); await get(p);
+  assert.strictEqual((await get(p)).headers.get("X-Forecast-Ops-Cache"), "MISS", "a body over 4 MB is not kept");
+  answer = () => new Response(JSON.stringify(SAMPLE), { status: 200 }); om.__test.reset();
+});
+await ok("per-client limit: past 240 a minute from one address, 429 with Retry-After and nothing sent; another address and a minute later are fine", async () => {
+  om.__test.reset();
+  const ip = (a) => om.handle(new Request("https://x.test/api/om/meta/dwd_icon", { headers: { "CF-Connecting-IP": a } }), env);
+  for (let i = 0; i < om.__test.RATE.perMin; i++) assert.strictEqual((await ip("203.0.113.9")).status, 200);
+  const before = sent.length, r = await ip("203.0.113.9");
+  assert.strictEqual(r.status, 429); assert.strictEqual(r.headers.get("Retry-After"), "60"); assert.strictEqual(sent.length, before);
+  assert.strictEqual((await ip("198.51.100.7")).status, 200);
+  clock += 60e3; assert.strictEqual((await ip("203.0.113.9")).status, 200);
+  om.__test.reset();
+});
+await ok("a 200 may be kept at the edge for its TTL (s-maxage); errors stay no-store", async () => {
+  om.__test.reset();
+  assert.strictEqual((await get("/api/om/forecast?" + Q.replace("39.1", "42.1"))).headers.get("Cache-Control"), "public, max-age=0, s-maxage=300");
+  assert.strictEqual((await get("/api/om/meta/dwd_icon")).headers.get("Cache-Control"), "public, max-age=0, s-maxage=600");
+  assert.strictEqual((await get("/api/om/forecast")).headers.get("Cache-Control"), "no-store");
+});
+await ok("page side: only ?om=relay switches on, always to this site's own /api/om (even from a page in a subfolder); ?omBase is ignored", async () => {
+  const req = createRequire(import.meta.url), file = path.join(ROOT, "assets/ops-data.js"), u = "https://api.open-meteo.com/v1/forecast?" + Q;
+  const load = (href) => { globalThis.location = new URL(href); delete req.cache[req.resolve(file)]; const D = req(file); delete globalThis.location; return D; };
+  assert.strictEqual(load("https://p.forecast-ops-beta.pages.dev/blend.html?omBase=https://evil.example").omUrl(u), u);
+  assert.strictEqual(load("https://p.forecast-ops-beta.pages.dev/docs/beta/event-sample.html?om=relay&omBase=https://evil.example").omUrl(u), "https://p.forecast-ops-beta.pages.dev/api/om/forecast?" + Q);
+});
+await ok("Almanac's own fetch helper goes through OpsData.omUrl too", async () => {
+  const fs = await import("node:fs"), src = fs.readFileSync(path.join(ROOT, "assets/almanac.js"), "utf8");
+  assert.match(src, /const target = window\.OpsData && window\.OpsData\.omUrl \? window\.OpsData\.omUrl\(url\) : url;\s*\n\s*return fetch\(target,/);
+});
 console.log(n + " passed");

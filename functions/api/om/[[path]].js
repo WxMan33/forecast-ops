@@ -16,7 +16,14 @@
    - The key is never echoed: not in an answer, an error or a header. Cache keys are built from the request without it.
    - Open-Meteo's own 400 answers ({"error":true,"reason":…}) pass through unchanged (the page drops an unsupported
      variable and retries on them); 429 passes through with Retry-After; other failures are 502 with a JSON reason.
-   - Successful answers are cached briefly (forecast and ensemble 5 min, meta 10 min, geocoding 1 day); failures never. */
+   - Successful answers are cached briefly (forecast and ensemble 5 min, meta 10 min, geocoding 1 day); failures never.
+     The in-memory cache is capped by size (20 MB per isolate, nothing over 4 MB kept), and a 200 carries s-maxage so
+     Cloudflare's edge can serve repeats without reaching the function or the paid quota.
+   - Coordinates may be a comma list (Blend's 3 airport points, the 9-point Broadcast PoP): up to 12 points, the same
+     count for latitude and longitude, each in range; they are rounded to 4 decimals (about 11 m) for the cache and upstream.
+   - Per-client limit: about 240 requests a minute per IP and isolate (one Event Manager load makes ~46), then 429 with Retry-After. This is best effort only
+     (each isolate counts on its own). Before the key is set, the owner's account settings must add the real limits: a
+     Cloudflare rate-limiting rule on /api/om/* per IP, and a monthly usage cap on the Open-Meteo plan. */
 
 const HOSTS = {
   forecast: "https://customer-api.open-meteo.com/v1/forecast",
@@ -30,7 +37,32 @@ const PARAMS = { forecast: new Set(WX), ensemble: new Set(WX), geocoding: new Se
 const TTL_S = { forecast: 300, ensemble: 300, meta: 600, geocoding: 86400 };
 const ORIGINS = [/^https:\/\/wxman33\.github\.io$/, /^https:\/\/([a-z0-9-]+\.)?forecast-ops-beta\.pages\.dev$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
 const EXPOSE = "X-Upstream-Fetched-At, X-Upstream-Status, X-Forecast-Ops-Cache, Retry-After";
-const memory = new Map();
+const memory = new Map(), CACHE_MAX_BYTES = 20e6, ENTRY_MAX_BYTES = 4e6, MAX_POINTS = 12;
+let cacheBytes = 0;
+const RATE = { perMin: 240 }, buckets = new Map();
+/* one coordinate list: numbers in range, at most MAX_POINTS, rounded to 4 decimals; null when invalid */
+function coords(v, lim) {
+  const parts = String(v == null ? "" : v).split(",");
+  if (!parts.length || parts.length > MAX_POINTS) return null;
+  const out = [];
+  for (const x of parts) { if (!/^-?\d{1,3}(\.\d+)?$/.test(x)) return null; const n = Number(x); if (Math.abs(n) > lim) return null; out.push(String(Math.round(n * 1e4) / 1e4)); }
+  return out;
+}
+function remember(target, body, at) {
+  const size = body.length * 2; if (size > ENTRY_MAX_BYTES) return;
+  const old = memory.get(target); if (old) { cacheBytes -= old.size; memory.delete(target); }
+  memory.set(target, { body, at, size }); cacheBytes += size;
+  while (cacheBytes > CACHE_MAX_BYTES && memory.size) { const [k, v] = memory.entries().next().value; memory.delete(k); cacheBytes -= v.size; }
+}
+/* true when this client may make one more request now (a token bucket per IP, refilled per minute) */
+function allow(ip, now) {
+  const b = buckets.get(ip) || { tokens: RATE.perMin, at: now };
+  b.tokens = Math.min(RATE.perMin, b.tokens + ((now - b.at) / 60000) * RATE.perMin); b.at = now;
+  if (b.tokens < 1) { buckets.set(ip, b); return false; }
+  b.tokens -= 1; buckets.set(ip, b);
+  if (buckets.size > 10000) buckets.delete(buckets.keys().next().value);
+  return true;
+}
 
 /* the upstream address WITHOUT the key, or null for anything not forwarded */
 export function route(url) {
@@ -39,8 +71,13 @@ export function route(url) {
   if (m) return keys.length ? null : { kind: "meta", target: HOSTS.meta(m[1]) };
   m = /^\/(forecast|ensemble|geocoding)$/.exec(p);
   if (!m || !keys.length || new Set(keys).size !== keys.length || keys.some((k) => !PARAMS[m[1]].has(k))) return null;
-  if (m[1] !== "geocoding" && ["latitude", "longitude"].some((k) => !/^-?\d{1,3}(\.\d{1,6})?$/.test(url.searchParams.get(k)))) return null;
-  const q = new URLSearchParams([...url.searchParams].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+  const params = new URLSearchParams(url.searchParams);
+  if (m[1] !== "geocoding") {
+    const lat = coords(params.get("latitude"), 90), lon = coords(params.get("longitude"), 180);
+    if (!lat || !lon || lat.length !== lon.length) return null;
+    params.set("latitude", lat.join(",")); params.set("longitude", lon.join(","));
+  }
+  const q = new URLSearchParams([...params].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
   return { kind: m[1], target: HOSTS[m[1]] + "?" + q.toString() };
 }
 function cors(request) { const o = request.headers.get("Origin"); return o && ORIGINS.some((r) => r.test(o)) ? { "Access-Control-Allow-Origin": o, Vary: "Origin" } : { Vary: "Origin" }; }
@@ -55,11 +92,13 @@ export async function handle(request, env = {}) {
   if (request.method !== "GET") return json(405, { error: "GET only" }, head);
   const r = route(url);
   if (!r) return json(404, { error: "not a Forecast Ops Open-Meteo request" }, head);
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  if (!allow(ip, t.NOW ? t.NOW() : Date.now())) return json(429, { error: true, reason: "Too many requests from this address" }, { ...head, "Retry-After": "60" });
   const key = env.OPEN_METEO_API_KEY;
   if (!key) return json(503, { error: "commercial Open-Meteo key not configured; the free API is never used here" }, head);
   const target = t.UPSTREAM ? r.target.replace(/^https:\/\/[^/]+/, t.UPSTREAM) : r.target, now = t.NOW ? t.NOW() : Date.now(), ttl = TTL_S[r.kind] * 1000;
   const hit = memory.get(target);
-  if (hit && now - hit.at < ttl) return send(hit.body, hit.at, "HIT", head);
+  if (hit && now - hit.at < ttl) return send(hit.body, hit.at, "HIT", head, TTL_S[r.kind]);
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), t.TIMEOUT_MS || 20000);
   let res, body;
   try { res = await fetch(withKey(target, key), { headers: { Accept: "application/json" }, signal: ctl.signal }); body = await res.text(); }
@@ -67,15 +106,17 @@ export async function handle(request, env = {}) {
   finally { clearTimeout(timer); }
   const up = { ...head, "X-Upstream-Status": String(res.status) };
   let parsed = null; try { parsed = JSON.parse(body); } catch (e) { /* checked below */ }
-  if (res.status === 400 && parsed && parsed.error) return json(400, { error: true, reason: String(parsed.reason || "") }, up);
+  if (res.status === 400 && parsed && parsed.error) return json(400, { error: true, reason: String(parsed.reason || "").split(key).join("[key]") }, up);
   if (res.status === 429) return json(429, { error: true, reason: "Open-Meteo is limiting requests" }, { ...up, "Retry-After": res.headers.get("Retry-After") || "60" });
   if (!res.ok) return json(502, { error: "Open-Meteo answered HTTP " + res.status }, up);
   if (!parsed || typeof parsed !== "object" || parsed.error) return json(502, { error: "Open-Meteo answer was not usable JSON" }, up);
   const at = t.NOW ? t.NOW() : Date.now();
-  memory.set(target, { body, at }); if (memory.size > 500) memory.delete(memory.keys().next().value);
-  return send(body, at, "MISS", up);
+  remember(target, body, at);
+  return send(body, at, "MISS", up, TTL_S[r.kind]);
 }
-function send(body, at, cache, head) {
-  return new Response(body, { status: 200, headers: { ...head, "Content-Type": "application/json", "X-Upstream-Fetched-At": new Date(at).toISOString(), "X-Forecast-Ops-Cache": cache } });
+/* a 200 may be kept at Cloudflare's edge for its TTL (per Origin, because of the CORS header); browsers revalidate */
+function send(body, at, cache, head, ttlS) {
+  return new Response(body, { status: 200, headers: { ...head, "Cache-Control": `public, max-age=0, s-maxage=${ttlS}`, "Content-Type": "application/json", "X-Upstream-Fetched-At": new Date(at).toISOString(), "X-Forecast-Ops-Cache": cache } });
 }
+export const __test = { reset() { memory.clear(); cacheBytes = 0; buckets.clear(); }, cacheBytes: () => cacheBytes, size: () => memory.size, RATE };
 export async function onRequest(context) { return handle(context.request, context.env || {}); }

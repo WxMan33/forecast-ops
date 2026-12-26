@@ -111,9 +111,14 @@
     return w;
   }
   /* Open-Meteo through the server relay (functions/api/om), which adds the commercial key on the server: branch previews
-     only, with ?om=relay (this site's relay) or ?omBase=<url>. Off by default: without either, every address is unchanged. */
+     only, with ?om=relay: this site's own relay at /api/om (no other address can be chosen from a link, so a crafted link
+     cannot point the page at someone else's server). Off by default: without it, every address is unchanged. */
   const OM_BASE = (() => { try { if (typeof location === "undefined") return null; const q = new URLSearchParams(location.search);
-    if (q.get("omBase")) return q.get("omBase").replace(/\/$/, ""); if (q.get("om") === "relay") return new URL("api/om", location.href).href; } catch (e) { /* default */ } return null; })();
+    let on = q.get("om") === "relay";
+    /* a page embedded by one of our pages (the overview's Threat Map frame) follows its parent's OpsData (the parent's
+       own address may already be rewritten by then); a cross-origin parent throws */
+    try { if (!on && typeof window !== "undefined" && window.parent && window.parent !== window) on = !!(window.parent.OpsData && window.parent.OpsData.omRelay); } catch (e) { /* not ours */ }
+    if (on) return new URL("/api/om", location.href).href; } catch (e) { /* default */ } return null; })();
   function omUrl(u) {
     if (!OM_BASE) return u;
     return u.replace(/^https:\/\/api\.open-meteo\.com\/v1\/forecast\?/, OM_BASE + "/forecast?").replace(/^https:\/\/ensemble-api\.open-meteo\.com\/v1\/ensemble\?/, OM_BASE + "/ensemble?")
@@ -376,7 +381,7 @@
     }));
     return out;
   }
-  const OpsData = { getJSON, retryAfterSeconds, loadModelMeta, fetchModel, pick, loadModels, buildModels, loadEnsemble, buildEnsemble, zeroTinySnowfall, toMeters, loadNWS, withAxis, directRrfsResponse, loadDirectRrfs, omUrl };
+  const OpsData = { getJSON, retryAfterSeconds, loadModelMeta, fetchModel, pick, loadModels, buildModels, loadEnsemble, buildEnsemble, zeroTinySnowfall, toMeters, loadNWS, withAxis, directRrfsResponse, loadDirectRrfs, omUrl, omRelay: !!OM_BASE };
   if (typeof module !== "undefined" && module.exports) module.exports = OpsData;
   root.OpsData = OpsData;
 })(typeof self !== "undefined" ? self : globalThis);

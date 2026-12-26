@@ -38,7 +38,9 @@
     const ctl = typeof AbortController === "function" ? new AbortController() : null;
     const { timeoutMs = TIMEOUT_MS, ...init } = opt;
     const to = ctl ? setTimeout(() => ctl.abort(), timeoutMs) : null;
-    return fetch(url, ctl ? { ...init, signal: ctl.signal } : init)
+    /* Open-Meteo addresses go through OpsData.omUrl like every other page (unchanged unless the preview asks for the relay) */
+    const target = window.OpsData && window.OpsData.omUrl ? window.OpsData.omUrl(url) : url;
+    return fetch(target, ctl ? { ...init, signal: ctl.signal } : init)
       .then((r) => (r.ok ? r.json() : { error: `HTTP ${r.status}` }))
       .catch((e) => ({ error: e && e.name === "AbortError" ? `no response after ${timeoutMs / 1000} s` : String((e && e.message) || e) }))
       .finally(() => to && clearTimeout(to));
