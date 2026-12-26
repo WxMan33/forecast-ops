@@ -427,5 +427,15 @@ eq(C.verify.record({ kind: "daily", source: "nws", values: { hi: 60 } }).schema,
   eq(C.blend.PREFERRED.appliedId, C.blend.PREFERRED.id + "+" + C.blend.SOURCE_POLICY.id, "count once: applied recipe version names the weights and the source policy");
   const noH = mk(); delete noH.models.gfs_hrrr; C.blend.addSources(noH, null, null); eq([noH.models.gfs_seamless.h.temperature_2m, noH.countedOnce], [sm.temperature_2m, {}], "count once: no HRRR loaded, GFS kept in full");
 }
+/* Event Manager's winter box leaves out UKMO (CC BY-SA); the Winter page keeps it */
+{
+  const em = C.config.emWinterDet.models.map((m) => m.id), page = C.config.winterDet.models.map((m) => m.id);
+  eq(em.includes("ukmo_seamless"), false, "EM winter box: no UKMO");
+  eq(em, page.filter((id) => id !== "ukmo_seamless"), "EM winter box: every other deterministic model kept, same order");
+  eq(page.includes("ukmo_seamless"), true, "Winter page: UKMO unchanged");
+  eq(C.config.emWinterDet.hourly, C.config.winterDet.hourly, "EM winter box: same variables");
+  const src = require("fs").readFileSync(require("path").join(__dirname, "..", "assets", "beta-event.js"), "utf8");
+  assert.ok(/DS = C\.config\.emWinterDet/.test(src) && !/C\.config\.winterDet/.test(src), "Event Manager reads the UKMO-free set"); n++;
+}
 console.log(`ok - ${n} checks passed`);
 

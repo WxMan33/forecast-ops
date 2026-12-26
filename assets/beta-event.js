@@ -560,7 +560,7 @@
     if (lastView) lastView.winter = null;
     if (!wintry || !box) { if (box) { box.hidden = true; box.innerHTML = ""; } return; }
     box.hidden = false; box.innerHTML = '<p class="bx-note">Winter: checking what could stick at the venue…</p>';
-    const where = { lat: ev.loc.lat, lon: ev.loc.lon }, ES = C.config.winter, DS = C.config.winterDet;
+    const where = { lat: ev.loc.lat, lon: ev.loc.lon }, ES = C.config.winter, DS = C.config.emWinterDet; // no UKMO (CC BY-SA) in a brief
     let E = null, D = null;
     try { [E, D] = await Promise.all([O.Data.loadEnsemble(ES, where), O.Data.loadModels(DS, { ...where, days: 5 })]); } catch (e) { E = E || { empty: true }; }
     if (my !== winterGen) return;
