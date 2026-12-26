@@ -280,6 +280,9 @@ jobs:
           src="$(cd ../preview && pwd)/assets"
           dirs="severe-conus severe-conus-display severe-conus-six severe-conus-six-display"
           for d in $dirs; do [ -d "$src/$d" ] || { echo "::error::$d missing on the preview branch: main NOT updated"; exit 1; }; done
+          # Plain files only: cp -R copies a link as a link, which the path guard below would not see through.
+          links="$(cd "$src" && find $dirs -type l)"
+          [ -z "$links" ] || { echo "::error::links in the published feed: main NOT updated"; echo "$links"; exit 1; }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           for i in 1 2 3 4; do

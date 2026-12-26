@@ -98,6 +98,12 @@ cd {self.seed} && git pull -q {self.bare} main && echo more > other.txt && git a
         self.assertIn("severe-conus-six missing", r.stdout)
         self.assertNotIn("feeds/severe-conus/assets/severe-conus/index.json", self.main_files())
 
+    def test_refuses_links_in_the_feed(self):
+        os.symlink("../../../severe.html", self.preview / "assets/severe-conus/link.json")
+        r = self.run_step(); self.assertNotEqual(r.returncode, 0)
+        self.assertIn("links in the published feed", r.stdout); self.assertIn("link.json", r.stdout)
+        self.assertNotIn("feeds/severe-conus/assets/severe-conus/index.json", self.main_files())
+
     def test_refuses_change_outside_feed_path(self):
         # a cp that also edits a file outside feeds/severe-conus/ in the main worktree: the guard must refuse to commit
         real = shutil.which("cp")
