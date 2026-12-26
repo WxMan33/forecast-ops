@@ -414,7 +414,7 @@
     inp.addEventListener("input", () => { clearTimeout(timer); const q = inp.value.trim(), my = ++seq;
       if (q.length < 2) { show(QUICK, "Quick picks, or type any U.S. city"); return; }
       timer = setTimeout(async () => { try { const r = await O.searchPlaces(q, { usOnly: true, count: 7 }); if (my !== seq) return; track("city_searched");
-        if (!r.length) { track("search_no_results"); show([], "No U.S. city matches. Try the city name without the state."); } else show(r); }
+        if (!r.length) { track("search_no_results"); show([], "No U.S. city matches. Try the city name without the state."); } else show(r, "Places: U.S. Census Bureau"); }
         catch (e) { if (my === seq) { track("search_failed"); show([], "City search is unavailable right now."); } } }, 250); });
     host.querySelector(".bx-ppcopy").addEventListener("click", async () => { const url = link(); host.dataset.link = url; track("link_copied");
       try { await navigator.clipboard.writeText(url); msg.textContent = "Link copied"; } catch (e) { msg.textContent = "Copy this link: " + url; }

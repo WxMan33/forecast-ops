@@ -446,6 +446,10 @@ eq(C.verify.record({ kind: "daily", source: "nws", values: { hi: 60 } }).schema,
   eq(names("x"), [], "places: one letter returns nothing");
   eq(P.match(L, "Washington, DC")[0], undefined, "places: without the states map, ', DC' is part of the query");
   eq(P.match(L, "Washington, DC", { states: ST })[0], { name: "Washington", st: "DC", lat: 38.9, lon: -77.02, pop: 678972 }, "places: result shape");
+  /* the Census Bureau is credited wherever place-search results show (location card and the betas' city picker) */
+  const src = (f) => require("fs").readFileSync(require("path").join(__dirname, "..", "assets", f), "utf8");
+  assert.ok(/Places: U\.S\. Census Bureau/.test(src("ops.js")) && /show\(r, "Places: U\.S\. Census Bureau"\)/.test(src("beta-ui.js")), "places: Census credit on search results"); n++;
+  assert.ok(!/geocoding-api\.open-meteo\.com/.test(src("ops.js") + src("beta-ui.js")), "places: no Open-Meteo geocoding left"); n++;
   /* the shipped list: well formed, and the big "City" names kept whole (a build once stripped "City": "Kansas, MO") */
   const real = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "..", "data", "census", "us-places.json"), "utf8"));
   assert.ok(real.length > 30000 && real.every((r) => r.length === 5 && typeof r[0] === "string" && /^[A-Z]{2}$/.test(r[1]) && isFinite(r[2]) && isFinite(r[3]) && Number.isInteger(r[4])), "places data: [name, ST, lat, lon, pop] rows"); n++;
