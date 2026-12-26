@@ -114,7 +114,8 @@
     return {...feeds, used, usedIds, missing:[...(feeds.missing||[]), ...short]};
   }
   function sourceHtml(res) {
-    const c = coverage(res);
+    /* a sample uses no model source: its panel says so instead of naming real models (heads-up#76, ws2) */
+    const c = res.sample ? {limited:false, text:'Sample weather', detail:'No model sources were used. These numbers were made up to show how a briefing reads.'} : coverage(res);
     return `<aside class="brief-source${c.limited ? ' is-limited' : ''}" aria-label="Model source coverage"><span class="brief-source-dot" aria-hidden="true"></span><div><b>${esc(c.text)}</b><span>${esc(c.detail)}</span></div></aside>`;
   }
   const rainAmount = x => !Number.isFinite(x) ? 'No data' : !(x > 0) ? '0' : x < 0.01 ? '<0.01' : x.toFixed(2);

@@ -202,7 +202,7 @@
     if (V.totals && V.totals.spans) return "Your slots only, not the gaps between them";
     return seen.length === 1 ? `Over the ${seen[0]}` : `${seen[0]} through ${seen[seen.length - 1]}`;
   }
-  function dashModel(V, { tz, gustLimit = 25 } = {}) {
+  function dashModel(V, { tz, gustLimit = 25, sample = false } = {}) {
     const n = V.span.length, T = V.totals || {}, ok = V.hrs.filter((h) => h && h.state === "ok");
     const clock = (ms) => new Intl.DateTimeFormat("en-US", { timeZone: tz || undefined, hour: "numeric", minute: "2-digit" }).format(new Date(ms)).replace(":00", "");
     const dayOf = (ms) => new Intl.DateTimeFormat("en-US", { timeZone: tz || undefined, weekday: "short" }).format(new Date(ms));
@@ -229,7 +229,7 @@
     }).filter(Boolean).sort((a, b) => a.order - b.order);
     const by = Object.fromEntries(flags.map((f) => [f.key, f]));
     const f2 = (v) => Math.max(0, v).toFixed(2), f1 = (v) => Math.max(0, v).toFixed(1), lb = T.gap ? "at least" : "";
-    const range = (r, f) => (r && fin(r[0]) && fin(r[1]) && r[1] - r[0] >= 0.01 ? `Range across models ${f(r[0])}–${f(r[1])} in` : "");
+    const range = (r, f) => (r && fin(r[0]) && fin(r[1]) && r[1] - r[0] >= 0.01 ? `Range across ${sample ? "sample rows" : "models"} ${f(r[0])}–${f(r[1])} in` : "");
     /* coverage of the setup → teardown window by a tile's own data (no new calculation): the totals use the blend hours
        that have guidance (V.totals.gap counts the rest); gusts use the hours with a gust value. Full coverage: no note.
        Missing hours only at the end: "through" the last covered hour's end; only at the start: "from"; else N of M. The
@@ -308,8 +308,8 @@
         `<p class="evd-sel" data-sel aria-live="polite"></p>` : none}</div></section>`;
   }
   /* render into host; tapping a flagged window selects that hour on the page's shared timeline, like the charts */
-  function dashboard(host, { view: V, tz, gustLimit = 25, selected = null, onSelect = () => {}, onOpenHourly = null, gapText = "", schedule = null }) {
-    const M = dashModel(V, { tz, gustLimit });
+  function dashboard(host, { view: V, tz, gustLimit = 25, selected = null, onSelect = () => {}, onOpenHourly = null, gapText = "", schedule = null, sample = false }) {
+    const M = dashModel(V, { tz, gustLimit, sample });
     let sel = selected;
     host.innerHTML = dashboardHtml(V, M, { tz, sel, gapText, schedule });
     const readout = () => {

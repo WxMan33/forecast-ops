@@ -49,6 +49,16 @@ const CASES = [
       check(/Sample weather, not a forecast/.test(d.foot) && !/Open-Meteo/.test(d.foot), `${L} the page footer credits sample weather, not Open-Meteo`);
       check(/not for sample weather/.test(d.map), `${L} no live forecast map on sample weather`);
       check(!d.hscroll, `${L} no sideways scroll`);
+      /* no part of a sample reads as real model output (heads-up#76, ws2): the sources panel, the source count, the blend line,
+         "How this briefing is built", the source-age table and the totals' range name no model and count no model source */
+      { const m = await p.evaluate(() => { const t = (s) => (document.querySelector(s) || {}).textContent || ''; document.querySelectorAll('#detail details, #detailBody details').forEach((x) => (x.open = true));
+          return { src: t('#sourceCoverage'), note: t('#sourcesNote'), blend: t('#blendLine'), body: t('#detailBody'), dash: t('#evDash'), ens: !!document.getElementById('ensDetail') }; });
+        const MODELS = /\b(GFS|ECMWF|NBM|HRRR|RRFS|ICON|GEM|UKMO)\b|model sources? (available|returned)|of \d+ (model )?sources/;
+        check(/^Sample weather/.test(m.src) && /No model sources were used/.test(m.src) && !MODELS.test(m.src), `${L} sources panel: "Sample weather", no model named (${m.src.slice(0, 90)})`);
+        check(m.note === 'sample weather', `${L} the sources heading says "sample weather" (${m.note})`);
+        check(/^Sample weather, made up/.test(m.blend) && !/Model blend|Sample weather.*Sample weather/.test(m.blend) && !MODELS.test(m.blend), `${L} blend line says sample weather (${m.blend.slice(0, 80)})`);
+        check(/made up to show how a briefing reads/.test(m.body) && !/model blend \(/i.test(m.body) && !MODELS.test(m.body) && !/Sources and how recent/.test(m.body) && !m.ens, `${L} "How this briefing is built" says sample weather; no source-age table, no ensemble section`);
+        check(!/Range across models/.test(m.dash), `${L} totals never say "Range across models"${/Range across sample rows/.test(m.dash) ? ' (says "sample rows")' : ''}`); }
       await p.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
       const pv = await p.evaluate(() => document.getElementById('printView').innerText);
       const ph = await p.evaluate(() => ({ iss: [...document.querySelectorAll('#printView .pv-iss')].map((e) => e.innerText.replace(/\s+/g, ' ').trim()), titles: [...document.querySelectorAll('#printView .pv-title, #printView h1')].map((e) => e.textContent) }));
@@ -61,6 +71,7 @@ const CASES = [
       const texts = await p.evaluate(() => window.__texts.join(' | '));
       check(!!dl && /Sample weather, not a forecast/.test(texts) && !/Open-Meteo/.test(texts), `${L} the image export says sample weather`);
       check(!!dl && /\| Sample weather \| Not a forecast \|/.test(' | ' + texts + ' | ') && !/Forecast updated/.test(texts), `${L} the image header says "Sample weather / Not a forecast", no forecast time`);
+      check(!!dl && /\(sample\)/.test(texts) && !/Model guidance · not an official forecast/.test(texts), `${L} the image title keeps "(sample)", like print, and drops the model-guidance note under the sample stamp`);
       if (dl) await dl.saveAs(path.join(out, c.name.replace(/[^a-z0-9]+/gi, '-') + '.png'));
       await p.screenshot({ path: path.join(out, c.name.replace(/[^a-z0-9]+/gi, '-') + '-screen.png') });
       await ctx.close();
