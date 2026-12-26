@@ -66,6 +66,27 @@ MODELS["gefs"] = {"root": "https://noaa-gefs-pds.s3.amazonaws.com/",
                              "frozen_precip_percent": ("CPOFP", "surface", "inst")},
                   "attribution": "NOAA/NCEP GEFS"}
 # Unit strings are exactly the ones fo-point/1's adapter accepts: °C, kn, m/s, mm, cm, m, %, °, J/kg, K.
+# ECMWF open data on AWS (CC BY 4.0, attribution required; not public domain). IFS HRES 0.25°: 3-hourly to 144 h, then
+# 6-hourly (00/12Z to 240 h; 06/18Z to 90 h). ENS: 50 perturbed members (the control is in a separate stream), 2 m
+# temperature and precipitation only. 10fg is the maximum gust since the previous step; mucape is most-unstable CAPE.
+ECMWF_ROOT = "https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/"
+# The same files on ECMWF's Google Cloud open-data bucket (same paths, same bytes). --mirror gcs selects it; the AWS
+# bucket throttles some clients with 503 SlowDown.
+MIRRORS = {"ifs": {"gcs": "https://storage.googleapis.com/ecmwf-open-data/"}, "ens": {"gcs": "https://storage.googleapis.com/ecmwf-open-data/"}}
+ECMWF_HOURS = lambda c: [h for h in (list(range(0, 145, 3)) + list(range(150, 241, 6))) if h <= (168 if c.hour % 12 == 0 else 90)]
+MODELS["ifs"] = {"root": ECMWF_ROOT, "index": "ecmwf", "license": "CC-BY-4.0", "workers": 3,
+                 "key": lambda c, h, e=None: f"{c:%Y%m%d}/{c:%H}z/ifs/0p25/oper/{c:%Y%m%d%H}0000-{h}h-oper-fc.grib2",
+                 "hours": ECMWF_HOURS, "fields":
+                 {"temperature_2m": ("TMP", "2 m above ground", "inst"), "dew_point_2m": ("DPT", "2 m above ground", "inst"),
+                  "precipitation": ("APCP", "surface", "acc"), "wind_u_10m": ("UGRD", "10 m above ground", "u"),
+                  "wind_v_10m": ("VGRD", "10 m above ground", "v"), "wind_gusts_10m": ("GUST", "surface", "inst"),
+                  "cloud_cover": ("TCDC", "entire atmosphere", "inst"), "cape": ("CAPE", "surface", "inst")},
+                 "attribution": "© ECMWF, ECMWF open data (CC BY 4.0), source www.ecmwf.int"}
+MODELS["ens"] = {"root": ECMWF_ROOT, "index": "ecmwf", "license": "CC-BY-4.0", "workers": 3, "ens": r"ENS=\+\d+",
+                 "key": lambda c, h, e=None: f"{c:%Y%m%d}/{c:%H}z/ifs/0p25/enfo/{c:%Y%m%d%H}0000-{h}h-enfo-ef.grib2",
+                 "hours": ECMWF_HOURS, "members": [f"p{i:02d}" for i in range(1, 51)],
+                 "fields": {"temperature_2m": ("TMP", "2 m above ground", "inst"), "precipitation": ("APCP", "surface", "acc")},
+                 "attribution": "© ECMWF, ECMWF open data (CC BY 4.0), source www.ecmwf.int"}
 UNITS = {"temperature_2m": "°C", "dew_point_2m": "°C", "precipitation": "mm", "wind_speed_10m": "kn", "wind_direction_10m": "°",
          "wind_gusts_10m": "kn", "cape": "J/kg", "visibility": "m", "cloud_cover": "%",
          "frozen_precip_percent": "%"}
@@ -74,7 +95,8 @@ UNITS = {"temperature_2m": "°C", "dew_point_2m": "°C", "precipitation": "mm", 
 def fetch(url, rng=None, limit=60_000_000):
     h = dict(UA)
     if rng: h["Range"] = "bytes=%d-%d" % rng
-    for attempt in range(4):
+    tries = 8 if "ecmwf" in url else 4
+    for attempt in range(tries):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=40) as r:
                 if rng and (r.status != 206 or r.headers.get("Content-Range", "").split("/")[0] != "bytes %d-%d" % rng):
@@ -85,16 +107,39 @@ def fetch(url, rng=None, limit=60_000_000):
             return b
         except urllib.error.HTTPError as e:
             if e.code == 404: raise FileNotFoundError(url)
-            if attempt == 3: raise
+            if attempt == tries - 1: raise
         except Exception:
-            if attempt == 3: raise
-        time.sleep(1 + attempt * 2)
+            if attempt == tries - 1: raise
+        time.sleep((1 + attempt * 2) * (2 if "ecmwf" in url else 1))
 
 
 def inventory(text):
     """[(fields, start, end_or_None)] from a wgrib2-style .idx."""
     rows = [x.split(":") for x in text.splitlines() if re.match(r"^\d+:\d+:", x)]
     return [(r, int(r[1]), int(rows[i + 1][1]) - 1 if i + 1 < len(rows) else None) for i, r in enumerate(rows)]
+
+
+ECMWF_MAP = {  # ECMWF param -> (NOAA-style name, level text) so one selection path serves both index formats
+    "2t": ("TMP", "2 m above ground"), "2d": ("DPT", "2 m above ground"), "tp": ("APCP", "surface"),
+    "10u": ("UGRD", "10 m above ground"), "10v": ("VGRD", "10 m above ground"), "10fg": ("GUST", "surface"),
+    "tcc": ("TCDC", "entire atmosphere"), "mucape": ("CAPE", "surface")}
+
+
+def ecmwf_inventory(text):
+    """ECMWF open-data .index (JSON lines) -> the (fields, start, end) rows inventory() returns. tp is accumulated from
+    the start of the run, so it becomes '0-h hour acc fcst'; ensemble members get an ENS=+N tag."""
+    out = []
+    for line in text.splitlines():
+        if not line.startswith("{"): continue
+        d = json.loads(line)
+        if d.get("levtype") != "sfc" or d.get("param") not in ECMWF_MAP: continue
+        var, level = ECMWF_MAP[d["param"]]
+        h = int(d["step"])
+        tt = f"0-{h} hour acc fcst" if d["param"] == "tp" else ("anl" if h == 0 else f"{h} hour fcst")
+        extra = f"ENS=+{int(d['number'])}" if d.get("type") == "pf" else ""
+        row = ["0", str(d["_offset"]), f"d={d['date']}{d['time'][:2]}", var, level, tt, extra]
+        out.append((row, d["_offset"], d["_offset"] + d["_length"] - 1))
+    return out
 
 
 def plain(row, ens=None):
@@ -122,10 +167,15 @@ def acc_windows(rows, var, level, hour, ens=None):
     return out
 
 
+IDX_CACHE, IDX_LOCK = {}, threading.Lock()  # an ensemble file's index serves every member
+
+
 class Collector:
     def __init__(self, model, cycle, points, workers=12, member=None, grid=None):
         self.m, self.name, self.cycle, self.points, self.workers, self.member = MODELS[model], model, cycle, points, workers, member
         self.ens = self.m.get("ens")
+        if self.ens and member is not None:  # the tag must name THIS member (ECMWF ENS keeps all members in one file)
+            self.ens = r"ENS=(low-res ctl|hi-res ctl)" if member.startswith("c") else rf"ENS=\+{int(member[1:])}"
         self.grid, self.lock, self.evidence, self.bytes = grid if grid is not None else {}, threading.Lock(), [], 0
 
     def url(self, h): return self.m["root"] + self.m["key"](self.cycle, h, self.member)
@@ -246,10 +296,18 @@ class Collector:
         return hours, raw, units, missing, unavailable, errors
 
     def _idx(self, h):
+        ecm = self.m.get("index") == "ecmwf"
+        u = self.url(h)[:-len(".grib2")] + ".index" if ecm else self.url(h) + ".idx"
+        with IDX_LOCK:
+            if u in IDX_CACHE: return IDX_CACHE[u]
         try:
-            return inventory(fetch(self.url(h) + ".idx", limit=2_000_000).decode())
+            text = fetch(u, limit=20_000_000).decode()
+            rows = ecmwf_inventory(text) if ecm else inventory(text)
         except FileNotFoundError:
-            return None
+            rows = None
+        with IDX_LOCK:
+            IDX_CACHE[u] = rows
+        return rows
 
 
 def convert(name, v, unit):
@@ -257,6 +315,8 @@ def convert(name, v, unit):
     if unit == "K": v -= 273.15
     elif unit in ("m s**-1", "m s-1"): v *= KN
     elif unit in ("kg m**-2", "kg m-2") and name == "precipitation": v = max(v, 0.0)  # mm; tiny negatives from differencing
+    elif unit == "m" and name == "precipitation": v = max(v * 1000.0, 0.0)  # ECMWF tp is metres of water
+    elif unit == "(0 - 1)" and name == "cloud_cover": v *= 100.0
     if name == "cloud_cover": v = min(max(v, 0.0), 100.0)
     if name == "frozen_precip_percent":
         if v < 0: return None  # GEFS writes -50 where no precipitation falls: undefined, not a percentage
@@ -305,7 +365,7 @@ def build(model, cycle, points, workers):
     members = spec.get("members") or [None]
     grid, out_members, missing, unavailable, why, errors, ev, nbytes, hours = {}, {}, {}, {}, {}, [], [], 0, None
     for mem in members:
-        c = Collector(model, cycle, points, workers, member=mem, grid=grid)
+        c = Collector(model, cycle, points, min(workers, spec.get("workers", workers)), member=mem, grid=grid)
         try:
             hrs, raw, units, miss, unav, errs = c.run()
         except SystemExit as e:  # a member with no files is recorded, the others still count
@@ -332,9 +392,9 @@ def build(model, cycle, points, workers):
     names = sorted({n for p in out_points for m in p["members"].values() for n in m["hourly"]})
     feed = {"schema": 2, "method": "noaa-points-v1", "model": model, "cycle": cycle.strftime("%Y-%m-%dT%H:00:00Z"),
             "generatedAt": dt.datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), "source": spec["root"],
-            "attribution": spec["attribution"] + " via NOAA Open Data Dissemination; point values extracted by Forecast Ops",
+            "attribution": spec["attribution"] + ("" if spec.get("index") == "ecmwf" else " via NOAA Open Data Dissemination") + "; point values extracted by Forecast Ops",
             "timezone": "UTC", "times": times, "units": {n: UNITS[n] for n in names if n in UNITS},
-            "memberCount": len(out_members), "license": "public-domain", "accumulation": "hour-ending",
+            "memberCount": len(out_members), "license": spec.get("license", "public-domain"), "accumulation": "hour-ending",
             "precipitation": "liquid-equivalent total for the hour ending at each time; longer source windows (3 h or 6 h) are under each member's intervals, never split into hours",
             "snowfall": "not written: converting precipitation to snowfall is an owner decision",
             "frozen_precip_percent": "GEFS CPOFP as published; null where the model has no precipitation (it writes -50 there)",
@@ -345,14 +405,15 @@ def build(model, cycle, points, workers):
 
 def latest_cycle(model, now=None):
     now = now or dt.datetime.now(UTC)
-    step = 1 if model in ("hrrr", "nbm", "rrfs") else 6
+    step = 1 if model in ("hrrr", "nbm", "rrfs") else (12 if model in ("ifs", "ens") else 6)
     c = now.replace(minute=0, second=0, microsecond=0)
     c -= dt.timedelta(hours=c.hour % step)
     m = MODELS[model]
     for _ in range(12):
         hrs = m["hours"](c)
+        k = m["key"](c, hrs[-1], (m.get("members") or [None])[-1])
         try:
-            fetch(m["root"] + m["key"](c, hrs[-1], (m.get("members") or [None])[-1]) + ".idx", limit=2_000_000)
+            fetch(m["root"] + (k[:-len(".grib2")] + ".index" if m.get("index") == "ecmwf" else k + ".idx"), limit=20_000_000)
             return c
         except FileNotFoundError:
             c -= dt.timedelta(hours=step)
@@ -366,9 +427,13 @@ def main():
     ap.add_argument("--points", default=str(Path(__file__).with_name("points") / "points.json"))
     ap.add_argument("--max-hour", type=int, help="stop after this forecast hour (for quick checks)")
     ap.add_argument("--workers", type=int, default=12)
+    ap.add_argument("--mirror", default="aws", help="aws (default) or another official mirror listed in MIRRORS for the model")
     ap.add_argument("--out", required=True, help="output directory; writes <model>/<cycle>.json, <model>/latest.json and evidence")
     a = ap.parse_args()
     pts = json.loads(Path(a.points).read_text())["points"]
+    if a.mirror != "aws":
+        root = MIRRORS.get(a.model, {}).get(a.mirror) or ap.error(f"no {a.mirror} mirror for {a.model}")
+        MODELS[a.model] = {**MODELS[a.model], "root": root, "workers": 12}
     cycle = dt.datetime.strptime(a.cycle, "%Y%m%d%H").replace(tzinfo=UTC) if a.cycle else latest_cycle(a.model)
     if a.max_hour is not None:
         orig = MODELS[a.model]["hours"]
