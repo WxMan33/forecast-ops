@@ -449,6 +449,17 @@ eq(C.verify.record({ kind: "daily", source: "nws", values: { hi: 60 } }).schema,
   eq(noEnsRecipe.modelsOnly, { hi: false, lo: false, qpf: false }, "models only: a recipe with no ensemble weight is not flagged");
   const partial = C.blend.dailyRows({ times: T, ms, dtimes: [], models: { a: det(58, 0.32), b: det(60, 0.42), ecmwf_ens: { kind: "ens", n: 1, members: [{ h: { temperature_2m: T.map(() => 58) } }], h: { temperature_2m: T.map(() => 58) } } } }, ws)[0];
   eq(partial.modelsOnly, { hi: false, lo: false, qpf: true }, "models only: judged per field (ensemble temperature but no ensemble precipitation)");
+  eq([full.modelsOnlyWhy, lost.modelsOnlyWhy, pageWs.modelsOnlyWhy, noEnsRecipe.modelsOnlyWhy], [null, "down", "down", null], "models only: \"down\" when no weighted ensemble loaded, nothing when not models only");
+  /* an RRFS-only recipe past RRFS's forecast length: the ensemble loaded but has no value for the day, so "range", not "down" */
+  const short = (v) => T.map(() => v); // values for Dec 24 only; the Dec 26 hours added below are null
+  const rr = { kind: "ens", n: 2, members: [{ h: { temperature_2m: short(56), precipitation: short(0.01) } }, { h: { temperature_2m: short(60), precipitation: short(0.03) } }], h: { temperature_2m: short(58) } };
+  const T2 = T.map((t) => t.replace("2026-12-24", "2026-12-26")), ms2 = ms.map((m) => m + 2 * 864e5);
+  const late = C.blend.dailyRows({ times: T.concat(T2.slice(1)), ms: ms.concat(ms2.slice(1)), dtimes: [], models: {
+    a: { h: { temperature_2m: T.concat(T2.slice(1)).map(() => 58), precipitation: T.concat(T2.slice(1)).map((_, i) => (i ? 0.01 : 0)) }, d: {} },
+    b: { h: { temperature_2m: T.concat(T2.slice(1)).map(() => 61), precipitation: T.concat(T2.slice(1)).map((_, i) => (i ? 0.02 : 0)) }, d: {} },
+    rrfs_ens: { ...rr, members: rr.members.map((m) => ({ h: { temperature_2m: m.h.temperature_2m.concat(T2.slice(1).map(() => null)), precipitation: m.h.precipitation.concat(T2.slice(1).map(() => null)) } })), h: { temperature_2m: rr.h.temperature_2m.concat(T2.slice(1).map(() => null)) } } } }, { a: 1, b: 1, rrfs_ens: 1 });
+  const lastDay = late[late.length - 1];
+  eq([late[0].modelsOnlyWhy, lastDay.modelsOnly.hi, lastDay.modelsOnlyWhy], [null, true, "range"], "models only: past a loaded ensemble's range the reason is \"range\", not ensembles down");
 }
 console.log(`ok - ${n} checks passed`);
 
