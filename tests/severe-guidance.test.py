@@ -176,5 +176,36 @@ class RealCaseRecord(unittest.TestCase):
         self.assertEqual(len(table["sources"]["rrfs"]["messages"]), 192)
 
 
+class NbmRowOrder(unittest.TestCase):
+    """NBM alternate-row scanning: values are re-ordered to match ecCodes' regular-order latitudes/longitudes."""
+
+    def test_helper_mirrors_odd_rows_only(self):
+        grid = np.arange(12, dtype=np.float32).reshape(3, 4)
+        self.assertEqual(G.regular_rows(grid, True).tolist(), [[0, 1, 2, 3], [7, 6, 5, 4], [8, 9, 10, 11]])
+        self.assertEqual(G.regular_rows(grid, False).tolist(), grid.tolist())
+
+    def test_ecCodes_returns_file_order_values_and_regular_coordinates(self):
+        # A synthetic boustrophedon GRIB: each value is its own longitude, written in file order (odd rows reversed).
+        # After regular_rows the values must equal ecCodes' longitudes cell by cell; without it, odd rows differ.
+        import eccodes as ec
+        ni, nj = 5, 4
+        gid = ec.codes_grib_new_from_samples("regular_ll_sfc_grib2")
+        try:
+            for k, v in {"Ni": ni, "Nj": nj, "latitudeOfFirstGridPointInDegrees": 30, "longitudeOfFirstGridPointInDegrees": 260,
+                         "latitudeOfLastGridPointInDegrees": 33, "longitudeOfLastGridPointInDegrees": 264,
+                         "iDirectionIncrementInDegrees": 1, "jDirectionIncrementInDegrees": 1, "jScansPositively": 1}.items():
+                ec.codes_set(gid, k, v)
+            ec.codes_set(gid, "alternativeRowScanning", 1)
+            lons = np.array([260 + i for i in range(ni)], dtype=float)
+            rows = [lons if j % 2 == 0 else lons[::-1] for j in range(nj)]
+            ec.codes_set_values(gid, np.concatenate(rows))
+            values = np.asarray(ec.codes_get_array(gid, "values")).reshape(nj, ni)
+            coords = np.asarray(ec.codes_get_array(gid, "longitudes")).reshape(nj, ni)
+        finally:
+            ec.codes_release(gid)
+        self.assertFalse(np.allclose(values, coords), "file order differs from coordinate order on odd rows")
+        np.testing.assert_allclose(G.regular_rows(values, True), coords, atol=1e-3)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

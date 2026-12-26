@@ -278,6 +278,18 @@ def ingest_rrfs(window, cycle, offset, avail, client, expected_coordinates, budg
 # ---------------------------------------------------------------- NBM
 
 
+def regular_rows(grid, alternative):
+    """NBM stores alternate rows in opposite directions (GRIB2 scanning mode bit 0x10, alternativeRowScanning=1).
+    ecCodes returns the values array in that file order but latitudes/longitudes in regular row order, so the odd
+    rows of the values are mirrored back here. Before this fix every odd-row cell took the value from the mirrored
+    column on the far side of CONUS (found Dec 26: KORD 26.2 F read vs 40.4 F true, NBM's own station text 41 F)."""
+    if not alternative:
+        return grid
+    out = grid.copy()
+    out[1::2] = grid[1::2, ::-1]
+    return out
+
+
 def nbm_decode(path, cycle, f, kind, period=None):
     import eccodes as ec
     with open(path, "rb") as stream:
@@ -303,10 +315,15 @@ def nbm_decode(path, cycle, f, kind, period=None):
                      ("accum", period[0], period[1], 19, 2, "surface", "%")
             if not ok:
                 raise ValueError(f"NBM {kind} identity or valid interval differs: {meta}")
+            scan = {k: ec.codes_get(gid, k) for k in ("iScansNegatively", "jPointsAreConsecutive", "alternativeRowScanning")}
+            if scan["iScansNegatively"] or scan["jPointsAreConsecutive"]:
+                raise ValueError(f"Unsupported NBM scanning mode: {scan}")
+            meta["alternativeRowScanning"] = scan["alternativeRowScanning"]
             values = np.asarray(ec.codes_get_array(gid, "values"), dtype=np.float32)
             missing = values == meta["missingValue"]
             values[missing] = np.nan
             shape = (geometry["Nj"], geometry["Ni"])
+            values = regular_rows(values.reshape(shape), scan["alternativeRowScanning"] == 1).ravel()
             lat = lon = None
             if NBM_GRID.get("lat") is None:
                 lat = ec.codes_get_array(gid, "latitudes").reshape(shape)

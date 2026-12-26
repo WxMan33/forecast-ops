@@ -1,0 +1,28 @@
+{
+  "notice": "NBM-derived features are row-mirrored and unreliable from the first NBM collection to the fix below",
+  "found": "2026-12-26",
+  "cause": "NBM GRIB2 stores alternate rows in opposite directions (scanning mode 80, alternativeRowScanning=1). ecCodes returns values in file order but latitudes/longitudes in regular order; tools/severe/guidance.py nbm_decode did not re-order, so every odd-row cell held the value from the mirrored column on the far side of CONUS.",
+  "evidence": {
+    "cycle": "NBM 2026-12-26 21Z core",
+    "temperature_2m_f001_vs_nbm_station_text_F": {"KCVG": {"before": 36.6, "after": 44.3, "nbm_text": 44}, "KORD": {"before": 26.2, "after": 40.4, "nbm_text": 41},
+                                                  "KIND": {"before": 39.1, "after": 43.4, "nbm_text": 44}, "KDEN": {"before": 41.5, "after": 41.5, "nbm_text": 41}},
+    "gust_10m_f003_after_fix_vs_nbm_station_text_kt": {"KCVG": [8.7, 9], "KORD": [1.6, 2], "KIND": [6.8, 7], "KDEN": [7.0, 7], "KMIA": [15.0, 14], "KMSY": [13.8, 14]},
+    "unaffected_grids": "HRRR and RRFS (scanning mode 64) and GFS (0) store rows in one direction"
+  },
+  "affected": {
+    "code": ["tools/severe/guidance.py nbm_decode", "tools/severe/conus_nbm.py (imports nbm_decode)"],
+    "from": "2026-11-18 (#29, first NBM research collection)",
+    "until": "the first NBM collection that runs the fixed nbm_decode (the commit that adds this notice)",
+    "features": ["nbm_gust10m_nearby_max_max", "nbm_gust10m_nearby_max_mean", "nbm_tstm_<period>_nearby_max", "nbm_tstm_<period>_nearest", "nbm_tstm12_nearby_max_max"],
+    "status": "row-mirrored, unreliable: about half the cells in every 40 km neighbourhood, and every odd-row nearest value"
+  },
+  "results_that_used_nbm_features": [
+    {"path": "research/severe/conus-v1/nbm/", "what": "HRRR + NBM Day 2 wind gate, FAILED (run 45544910438), 2022-2023 dates", "branch": "claude/severe-phase2-training"},
+    {"path": "research/severe/conus-v1/nbm/diag-mar-apr/", "what": "March-April Florida/Gulf diagnostic of that gate (run 45654910378), including its maps", "branch": "claude/severe-phase2-training"},
+    {"path": "research/severe/conus-v1/nbm-gust/", "what": "gust-only NBM gate, FAILED (run 45658640918)", "branch": "claude/severe-phase2-training"},
+    {"path": "research/severe/conus-v1/rrfs/AUDIT-AND-PROPOSAL.md", "what": "dropped the NBM arms (B and D) because both NBM gates failed", "branch": "claude/severe-phase2-training"},
+    {"path": "research/severe/guidance-phase1/ and the private guidance archive", "what": "Phase 1 RRFS/NBM collection records since 2026-11-18 (the NBM columns only; RRFS columns are unaffected)", "branch": "main"}
+  ],
+  "sealed_2025_holdout": "not touched; the NBM gates used 2022-2023 dates only (dates.json: 728 dates, none in 2025)",
+  "rebuild": "possible from NOAA's AWS NBM archive (back to 2020-05-18); any rerun needs an owner line (runner minutes)"
+}
