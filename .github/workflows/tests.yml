@@ -40,6 +40,7 @@ jobs:
       - run: node tests/calendar-provider.test.js
       - run: node tests/forecast-support.test.js
       - run: node tests/winter-negative-snowfall.test.js
+      - run: node tests/winter-snow-hours.test.js
       - run: node tests/core.test.js
       - run: node tests/fixtures.test.js
       - run: node verify/tests/verify.test.js
