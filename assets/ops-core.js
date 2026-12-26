@@ -1601,6 +1601,9 @@
     hourly: ["temperature_2m", "dew_point_2m", "wet_bulb_temperature_2m", "precipitation", "rain", "showers", "snowfall", "weather_code", "surface_pressure", "soil_temperature_0cm",
       ...LEVELS.filter((p) => p >= 500).flatMap((p) => [`temperature_${p}hPa`, `geopotential_height_${p}hPa`, `relative_humidity_${p}hPa`])],
   };
+  /* Event Manager's winter box: the same deterministic set without UKMO. UKMO data is CC BY-SA, whose share-alike term
+     could attach to a paid brief that adapts it; the other sources are public domain or CC BY. The Winter page keeps UKMO. */
+  config.emWinterDet = { ...config.winterDet, id: "emWinterDet", models: config.winterDet.models.filter((m) => m.id !== "ukmo_seamless") };
 
   /* ======================= verification records ======================= */
   /* One record per source per valid window, so alternatives can later be scored against observations. */
