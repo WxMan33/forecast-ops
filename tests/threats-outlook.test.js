@@ -18,6 +18,15 @@ ok("SPC Day 4-8: today's real Day 4 file is 'Potential Too Low' (quiet); Days 6-
   assert.throws(() => F.parseDay48({ features: [] }, 4), /unrecognized SPC Day 4-8/);
 });
 
+ok("SPC Day 4-8: reads SPC's current product (the old exper/day4-8 files froze on Dec 2), and its real Dec 19 Day 4 file gives a 15% area", () => {
+  assert.strictEqual(F.DAY48_URL(4), "https://www.spc.noaa.gov/products/outlook/day4otlk_prob.nolyr.geojson");
+  for (let d = 4; d <= 8; d++) assert.ok(!/exper\/day4-8/.test(F.DAY48_URL(d)), "Day " + d + " still on the frozen path");
+  const d4 = F.parseDay48(JSON.parse(fs.readFileSync(FX("spc-day4otlk-prob-20261219.json"), "utf8")), 4);
+  assert.strictEqual(d4.status, "areas"); assert.strictEqual(d4.products[0].prob, 15);
+  assert.strictEqual(d4.validStart, "2026-12-22T12:00:00.000Z"); assert.strictEqual(d4.issued, "2026-12-19T09:58:00.000Z");
+  assert.ok(!/exper/.test(d4.products[0].source.url));
+});
+
 const grid = F.parseGrid(JSON.parse(fs.readFileSync(FX("nws-gridpoints-ILN-35-38.json"), "utf8")), NOW, 168);
 const base = () => ({ now: NOW, tz: TZ, venue: V, days: 7, states: { spc: { 1: "ok", 2: "ok", 3: "ok" }, fire: "ok", wssi: "ok", grid: "ok", alerts: "ok" },
   spc: [], spc48: [], ero: [], fire: [], wssi: [], nhc: [], aq: [], alerts: [], grid });
