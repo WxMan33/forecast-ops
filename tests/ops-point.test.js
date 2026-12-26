@@ -58,7 +58,31 @@ bad((q) => (q.fields.temperature_2m = { units: "degC", intervals: [] }), /only a
 bad((q) => (q.fields.ptype.values[0] = "hail"), /ptype: a value/, "an unknown precipitation type");
 bad((q) => (q.source.license = "non-commercial"), /not cleared for commercial use/, "a non-commercial licence on a commercial page");
 
-/* 4. the dormant Open-Meteo adapter: correct SI, but its payloads are refused on a commercial page */
+/* 4. our NOAA point files: schema 1 (today's RRFS CVG feed) and ws2's schema 2 */
+const F1 = { schema: 1, method: "rrfs-cvg-native-v1", cycle: "2026-12-27T00:00:00Z", generatedAt: "2026-12-27T02:00:00Z", source: "https://noaa-rrfs-ops-pds.s3.amazonaws.com/",
+  point: { name: "CVG", lat: 39.04456, lon: -84.67229 }, units: { temperature_2m: "°C", precipitation: "mm", snowfall: "cm", visibility: "m" }, snowMethod: "fixed 7:1",
+  members: { deterministic: { hourly: { temperature_2m: [1, 2, null], precipitation: [0, 0.5, 1], snowfall: [0, 0, 0.7], visibility: [9000, 8000, 7000] }, grid: { distance: 1 } },
+    member01: { hourly: { temperature_2m: [0, 2], precipitation: [0, 1], snowfall: [0, 0] } }, member02: { hourly: { temperature_2m: [2, null], precipitation: [0, 0], snowfall: [0, 0] } } } };
+const d1 = P.fromNoaaPoints(F1), e1 = P.fromNoaaPoints(F1, { kind: "ensemble" });
+ok(P.validate(d1, { commercial: true }).length === 0 && d1.source.license === "public-domain" && d1.run === F1.cycle, "schema 1 deterministic: valid, public domain, run = cycle");
+ok(d1.times.length === 3 && d1.times[1] === "2026-12-27T01:00:00.000Z" && d1.fields.temperature_2m.values[2] === null, "schema 1: times from the cycle, nulls kept");
+ok(e1.members.temperature_2m.length === 2 && e1.fields.temperature_2m.values[0] === 1 && e1.fields.temperature_2m.values[1] === 2 && e1.times.length === 2, "schema 1 ensemble: members kept; fields are the member mean, ignoring nulls");
+ok(P.toModel(e1, e1.times.map(Date.parse), US).members[1].h.temperature_2m[0] === 2 * 9 / 5 + 32, "ensemble members convert to the page's units");
+const F2 = { schema: 2, method: "noaa-points-v1", model: "nbm", cycle: "2026-12-27T00:00:00Z", generatedAt: "2026-12-27T01:10:00Z", license: "public-domain", accumulation: "hour-ending",
+  times: ["2026-12-27T01:00Z", "2026-12-27T02:00Z"], units: { temperature_2m: "°C", wind_speed_10m: "kn", precipitation: "mm", cape: "J/kg" },
+  points: [{ id: "a", lat: 1, lon: 2, members: { deterministic: { hourly: { temperature_2m: [0, 1], wind_speed_10m: [10, null], ptype: ["snow", "hail"] } } } },
+    { id: "cvg", lat: 39.1, lon: -84.5, members: { deterministic: { hourly: { temperature_2m: [3, 4], wind_speed_10m: [19.43844, 0] }, intervals: { precipitation: [{ s: "2026-12-27T00:00Z", e: "2026-12-27T06:00Z", v: 5 }] } } } }],
+  missing: { cape: "NBM has no CAPE" } };
+const d2 = P.fromNoaaPoints(F2, { point: "cvg" });
+ok(P.validate(d2, { commercial: true }).length === 0 && d2.point.lat === 39.1 && d2.source.id === "nbm", "schema 2: picks the named point; valid for commercial use");
+ok(near(d2.fields.wind_speed_10m.values[0], 10) && d2.fields.precipitation.intervals[0].v === 5 && d2.missing.cape === "NBM has no CAPE", "schema 2: kn -> m/s; a 6-h total stays an interval; the exact blocker travels");
+ok(P.fromNoaaPoints(F2, { point: "a" }).fields.ptype.values.join() === "snow,", "schema 2: an unknown ptype becomes null");
+ok(/not in the file/.test(P.fromNoaaPoints(F2, { point: "zzz" }).error) && /schema 1 or 2/.test(P.fromNoaaPoints({ schema: 9 }).error), "unknown point or schema: an error, never a guess");
+const typo = P.fromNoaaPoints({ ...F2, units: { ...F2.units, temperature_2m: "C" } }, { point: "cvg" });
+ok(!typo.fields.temperature_2m && typo.problems.some((x) => /temperature_2m: unit "C" not accepted/.test(x)), "a unit outside the closed list is refused, not guessed");
+ok(P.validate(P.fromNoaaPoints({ ...F2, license: undefined }, { point: "cvg" }), { commercial: true }).some((x) => /license missing/.test(x)), "a schema 2 file without a licence fails the commercial check");
+
+/* 5. the dormant Open-Meteo adapter: correct SI, but its payloads are refused on a commercial page */
 const OM = { latitude: 39.1, longitude: -84.5, elevation: 150, utc_offset_seconds: 0, hourly_units: { temperature_2m: "°F", wind_speed_10m: "mp/h", precipitation: "inch", snowfall: "inch", visibility: "ft" },
   hourly: { time: ["2026-12-27T00:00", "2026-12-27T01:00"], temperature_2m: [41, 32], wind_speed_10m: [11.18468, null], precipitation: [0.1, 0], snowfall: [1, 0], visibility: [32808.4, 1000] } };
 const om = P.fromOpenMeteo(OM, { model: "gfs_seamless", now: T0 });

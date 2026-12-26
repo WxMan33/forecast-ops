@@ -132,6 +132,45 @@
       notes: ["state fields sampled at each hour from the grid's own intervals; rain, snow and ice kept on the grid's 6-h intervals"] };
   }
 
+  /* ---- adapter: our NOAA point files (public domain, derived from NOAA/NCEP data) ----
+     schema 1: feeds/rrfs-cvg.json (one point; times from the cycle, one per hour from f000)
+     schema 2: ws2's collector files (many points; "times" given; "units" declared per file; "intervals" per member)
+     kind "deterministic" reads members.deterministic; kind "ensemble" reads member01.. as members, with fields = their mean */
+  const FILE_UNIT = { "°C": ["degC", (v) => v], "K": ["K", (v) => v], "kn": ["m/s", (v) => v / 1.943844], "m/s": ["m/s", (v) => v], "mm": ["mm", (v) => v], "cm": ["cm", (v) => v],
+    "m": ["m", (v) => v], "%": ["%", (v) => v], "°": ["deg", (v) => v], "J/kg": ["J/kg", (v) => v] };
+  function fromNoaaPoints(file, { point = null, kind = "deterministic", now = Date.now() } = {}) {
+    if (!file || (file.schema !== 1 && file.schema !== 2)) return { error: "not a NOAA point file (schema 1 or 2)" };
+    const pts = file.schema === 1 ? [{ id: "cvg", ...(file.point || {}), members: file.members }] : file.points || [];
+    const pt = point == null ? pts[0] : pts.find((x) => x.id === point);
+    if (!pt) return { error: `point ${point} not in the file` };
+    const keys = Object.keys(pt.members || {}), memberKeys = keys.filter((k) => /^member\d+$/.test(k)).sort();
+    const blocks = kind === "ensemble" ? memberKeys.map((k) => pt.members[k]) : [pt.members && pt.members.deterministic].filter(Boolean);
+    if (!blocks.length) return { error: `no ${kind} data for ${pt.id || "the point"}` };
+    const n = (blocks[0].hourly && blocks[0].hourly.temperature_2m || []).length, init = Date.parse(file.cycle);
+    const times = file.schema === 2 && Array.isArray(file.times) ? file.times.map((t) => new Date(Date.parse(t)).toISOString()) : Array.from({ length: n }, (_, i) => new Date(init + i * H).toISOString());
+    const fields = {}, members = {}, problems = [];
+    Object.keys(blocks[0].hourly || {}).forEach((k) => {
+      if (!(k in FIELDS)) return;
+      if (k === "ptype") { if (kind !== "ensemble") fields.ptype = { units: "category", values: blocks[0].hourly.ptype.map((v) => (PTYPES.has(v) ? v : null)) }; return; }
+      const u = FILE_UNIT[(file.units || {})[k]];
+      if (!u || u[0] !== FIELDS[k]) { problems.push(`${k}: unit ${JSON.stringify((file.units || {})[k])} not accepted`); return; }
+      const rows = blocks.map((b) => (b.hourly[k] || []).map((v) => (v == null || !fin(v) ? null : u[1](v))));
+      if (rows.some((r) => r.length !== times.length)) { problems.push(`${k}: values don't match the times`); return; }
+      if (kind === "ensemble") { members[k] = rows; fields[k] = { units: FIELDS[k], values: times.map((_, i) => { const xs = rows.map((r) => r[i]).filter((v) => v != null); return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null; }) }; }
+      else fields[k] = { units: FIELDS[k], values: rows[0] };
+    });
+    if (kind !== "ensemble") Object.entries(blocks[0].intervals || {}).forEach(([k, iv]) => {
+      const u = FILE_UNIT[(file.units || {})[k]]; if (!ACCUM.has(k) || !u || u[0] !== FIELDS[k]) { problems.push(`${k}: intervals not accepted`); return; }
+      fields[k] = { units: FIELDS[k], intervals: iv.map((x) => ({ s: new Date(Date.parse(x.s)).toISOString(), e: new Date(Date.parse(x.e)).toISOString(), v: x.v == null || !fin(x.v) ? null : u[1](x.v) })) };
+    });
+    const model = file.schema === 1 ? (kind === "ensemble" ? "rrfs_ens" : "rrfs") : file.model;
+    const notes = [file.snowMethod, file.visibilityMethod, ...Object.values(file.derived || {})].filter(Boolean);
+    return { schema: SCHEMA, point: { lat: pt.lat, lon: pt.lon, ...(pt.grid && fin(pt.grid.elev_m) ? { elev_m: pt.grid.elev_m } : {}) },
+      source: { id: model, provider: "NOAA/NCEP", product: `${String(model).toUpperCase()} (Forecast Ops point file)`, url: file.source || null, license: file.license || (file.schema === 1 ? "public-domain" : null) },
+      run: file.cycle, generatedAt: file.generatedAt, step: 3600, times, fields, ...(kind === "ensemble" ? { members } : {}),
+      notes, missing: file.missing || {}, ...(problems.length ? { problems } : {}) };
+  }
+
   /* ---- adapter: Open-Meteo (DORMANT) ----
      The personal profile only. Open-Meteo's free API is non-commercial, so its licence is "non-commercial" and
      validate(…, {commercial: true}) refuses its payloads: a commercial page can't show one even if it gets one. */
@@ -151,7 +190,7 @@
       run: j.__run || new Date(now).toISOString(), generatedAt: new Date(now).toISOString(), step: 3600, times, fields };
   }
 
-  const OpsPoint = { SCHEMA, FIELDS, ACCUM, COMMERCIAL_OK, validate, converter, toModel, fromNwsGrid, fromOpenMeteo, nwsPtype };
+  const OpsPoint = { SCHEMA, FIELDS, ACCUM, COMMERCIAL_OK, validate, converter, toModel, fromNwsGrid, fromNoaaPoints, fromOpenMeteo, nwsPtype };
   if (typeof module !== "undefined" && module.exports) module.exports = OpsPoint;
   root.OpsPoint = OpsPoint;
 })(typeof self !== "undefined" ? self : globalThis);
