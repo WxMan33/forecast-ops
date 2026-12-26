@@ -2,7 +2,7 @@
 /* Offline check: JMA is no longer a Blend source (its rights are unconfirmed), so a recipe saved before that change
    can't bring it back. Saved period weights or the older model picker naming JMA: JMA is never requested and never
    shown; the other saved weights still work; a recipe with only JMA on ends with no models in use, as when every model
-   is switched off. Pages and engines are the real ones; the network is tests/fixtures/source-sim.js.
+   is switched off, and a visible note says the Japan model is no longer offered. Pages and engines are the real ones; the network is tests/fixtures/source-sim.js.
    Usage: node tools/blend-saved-jma-check.js */
 'use strict';
 const path = require('node:path'), http = require('node:http'), fs = require('node:fs'), { chromium } = require('playwright');
@@ -19,7 +19,7 @@ const CASES = [
   { name: 'saved period weights: JMA plus GFS and ECMWF IFS', store: { ops_blend_cfg_v: 3, ops_blend_preset: 'custom', ops_blend_period_weights_v1: both({ ...off, jma_seamless: { on: true, w: 3 }, gfs_seamless: { on: true, w: 1 }, ecmwf_ifs025: { on: true, w: 1 } }) },
     inUse: (t) => /In use: ECMWF IFS ×1, GFS ×1\./.test(t) && /ECMWF IFS 50%, GFS 50%/.test(t), want: 'GFS and ECMWF IFS at half each' },
   { name: 'saved period weights: only JMA on', store: { ops_blend_cfg_v: 3, ops_blend_preset: 'custom', ops_blend_period_weights_v1: both({ ...off, jma_seamless: { on: true, w: 1 } }) },
-    inUse: (t) => /In use: none\./.test(t), want: 'no models in use, as with every model off' },
+    inUse: (t) => /In use: none\./.test(t), want: 'no models in use, as with every model off', note: true },
   { name: 'older model picker: only JMA on', store: { ops_blend_cfg_v: 3, ops_blend_preset: 'custom', ops_blend_models: { ...off, jma_seamless: { on: true, w: 1 } } },
     inUse: (t) => /In use: /.test(t) && !/JMA/.test(t), want: 'a recipe without JMA' },
 ];
@@ -48,6 +48,13 @@ const CASES = [
       check(jma.length === 0 && asked.length > 0, `${c.name}: JMA is never requested (${asked.length} model requests, ${jma.length} for JMA)`);
       check(!/\bJMA\b/.test(t), `${c.name}: JMA is not named anywhere on the page`);
       check(c.inUse(t), `${c.name}: ${c.want} (${(t.match(/In use: [^.]*\./) || ['?'])[0]})`);
+      { const note = await p.evaluate(() => { const n = document.getElementById('jmaGone'); return n && !n.hidden && n.offsetParent !== null ? n.textContent : ''; });
+        check(c.note ? /^The Japan model is no longer offered\. Pick another model below\.$/.test(note) : note === '', `${c.name}: ${c.note ? 'a visible note says the Japan model is no longer offered' : 'no note (models are still in use)'}${note ? ' (' + note + ')' : ''}`); }
+      if (c.note) { /* picking a model clears the note */
+        await p.evaluate(() => { document.querySelectorAll('#models details').forEach((d) => (d.open = true)); const b = document.getElementById('mp_ops_blend_models_gfs_seamless'); b.checked = true; b.dispatchEvent(new Event('change', { bubbles: true })); b.dispatchEvent(new Event('input', { bubbles: true })); });
+        await p.clock.runFor(1500);
+        const after = await p.evaluate(() => ({ hidden: document.getElementById('jmaGone').hidden, use: (document.body.textContent.replace(/\s+/g, ' ').match(/In use: [^.]*\./) || ['?'])[0] }));
+        check(after.hidden && /GFS/.test(after.use), `${c.name}: picking GFS clears the note (${after.use})`); }
       check(!errors.length, `${c.name}: no page errors ${errors.join(' | ')}`);
       await ctx.close();
     }
