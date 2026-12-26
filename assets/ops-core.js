@@ -201,7 +201,7 @@
        (static/meta.json answers 404, checked Dec 26), so it is left out rather than asked and failed on every load. */
     metaIds: { ecmwf_ifs025: "ecmwf_ifs025", ecmwf_aifs025_single: "ecmwf_aifs025_single", gfs_seamless: "ncep_gfs013", ncep_nbm_conus: "ncep_nbm_conus", gfs_hrrr: "ncep_hrrr_conus",
       ncep_rrfs_conus: "ncep_rrfs_conus", icon_seamless: "dwd_icon", gem_seamless: "cmc_gem_gdps", ukmo_seamless: "ukmo_global_deterministic_10km",
-      meteofrance_seamless: "meteofrance_arpege_world025", jma_seamless: "jma_gsm", ecmwf_ens: "ecmwf_ifs025_ensemble", gefs: "ncep_gefs025" },
+      meteofrance_seamless: "meteofrance_arpege_world025", ecmwf_ens: "ecmwf_ifs025_ensemble", gefs: "ncep_gefs025" },
     blendEns: {
       id: "blendEns", base: ENSEMBLE, params: US, days: 7, ensemble: true, require: ["temperature_2m"],
       models: [

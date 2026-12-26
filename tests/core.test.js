@@ -430,6 +430,6 @@ eq(C.verify.record({ kind: "daily", source: "nws", values: { hi: 60 } }).schema,
 /* run-time metadata is asked only for sources whose provider publishes it: no RRFS ensemble meta.json exists (404) */
 eq("rrfs_ens" in C.config.metaIds, false, "meta ids: RRFS ensemble not asked for a run time it has no file for");
 eq(Object.values(C.config.metaIds).includes("ncep_rrfs_conus_ensemble"), false, "meta ids: no request to the missing RRFS ensemble metadata");
-eq([C.config.metaIds.meteofrance_seamless, C.config.metaIds.jma_seamless], ["meteofrance_arpege_world025", "jma_gsm"], "meta ids: Météo-France and JMA report their global run (ARPEGE world, GSM)");
+eq([C.config.metaIds.meteofrance_seamless, C.config.metaIds.jma_seamless], ["meteofrance_arpege_world025", undefined], "meta ids: Météo-France reports its global run time; JMA is leaving Blend, so it has no meta id");
 console.log(`ok - ${n} checks passed`);
 
