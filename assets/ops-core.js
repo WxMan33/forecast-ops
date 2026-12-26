@@ -399,10 +399,16 @@
       const wind = one("wind_speed_10m", "max", idx, null);
       const windDir = blend.windDirection(data, ids, (id) => blend.w(ws, rules, id, "wind_speed_10m"), idx);
       const srcHighs = hi.parts.map((p) => p.v);
+      const ensR = { hi: eq("temperature_2m", "max", idx), lo: eq("temperature_2m", "min", idx), qpf: eq("precipitation", "sum", A) };
+      /* modelsOnly: the recipe (opts.recipe: weights before unloaded sources drop out; else ws) weights an ensemble but none
+         has a value for this field and window, so the spread covers
+         deterministic models (and NWS) only and can look narrower than usual; pages label it instead of narrowing silently */
+      const recipe = opts.recipe || ws, ensWanted = config.blend.extra.some((e) => e.kind === "ens" && (recipe[e.id] || 0) > 0);
+      const modelsOnly = { hi: ensWanted && hi.v != null && !ensR.hi, lo: ensWanted && lo.v != null && !ensR.lo, qpf: ensWanted && qpf.v != null && !ensR.qpf };
       return {
         hi: hi.v, lo: lo.v, qpf: qpf.v, sn: sn.v, pop: pop.v, gust: gust.v, feel: feel.v, dew: dew.v, wind: wind.v, windDir: windDir.deg, windCalm: windDir.calm, windVariable: windDir.variable,
         hiR: [hi.p10, hi.p90], loR: [lo.p10, lo.p90], qpfR: [qpf.p10, qpf.p90], snR: [sn.p10, sn.p90],
-        ensR: { hi: eq("temperature_2m", "max", idx), lo: eq("temperature_2m", "min", idx), qpf: eq("precipitation", "sum", A) },
+        ensR, modelsOnly,
         qpfBounds: qpf.bounds, snBounds: sn.bounds,
         chance: blend.ensChance(data, ids, (id) => blend.w(ws, accRules, id, "precipitation"), A, 0.01),
         parts: { hi: hi.parts, lo: lo.parts, qpf: qpf.parts, sn: sn.parts },

@@ -225,13 +225,15 @@
   }
 
   /* Current weights: the chosen preset applied to sources that returned data; rules = per-variable factors. */
+  const recipeWs = () => (preset==="custom"?C.blend.scopedWeights(weightProfiles).ws:C.blend.presetWeights(preset, SPEC, picker.weights()));
   const W = () => {
-    const base = (preset==="custom"?C.blend.scopedWeights(weightProfiles).ws:C.blend.presetWeights(preset, SPEC, picker.weights())), w = {};
+    const base = recipeWs(), w = {};
     Object.keys(base).forEach((id) => { if (data && data.models[id] && base[id] > 0) w[id] = base[id]; });
     return w;
   };
   const R = () => preset==="custom"?C.blend.scopedWeights(weightProfiles).rules:C.blend.presetRules(preset);
-  const OPTS = () => ({ rules: R() });
+  /* recipe: the weights before unloaded sources drop out, so a missing ensemble can be named (daily "models only") */
+  const OPTS = () => ({ rules: R(), recipe: recipeWs() });
   const wv = (id, v) => C.blend.w(W(), R(), id, v);
   const active = (v) => (data ? SOURCES.filter((m) => wv(m.id, v) > 0 && data.models[m.id] && O.hasData(data.models[m.id].h[v])) : []);
   const series = (v, ms) => ms.map((m) => ({ w: (i) => C.blend.hourWeight(data, W(), R(), m.id, v, i), data: data.models[m.id].h[v] }));
@@ -416,11 +418,11 @@
     /* Columns. tier: 1 always shown; 2 moves into the day's details when the table is narrow (< 880 px);
        3 also moves there on phone widths (< 600 px). Breakpoints follow the table's own width. */
     const COLS = [
-      { l: ["Day"], def: "Calendar day (midnight to midnight local time). Click a row to zoom the chart and see that day's source breakdown. Small impact flags open supporting guidance below the day.", tier: 1, cell: (r) => `<td class="display day"><button type="button" class="detbtn" aria-expanded="false" aria-label="Show details for ${O.fmtDay(r.k)}">▸</button>${O.fmtDay(r.k).replace(/ (\d+)$/, "\u00a0$1")}${cueHtml(patterns.get(r.k), "Hourly blend")}${impactFlags.badges(r.k, dayFlags.get(r.k))}</td>` },
-      { l: ["Low"], def: "Blended daily low for the calendar day (midnight to midnight), usually the morning low. Small numbers: weighted guidance spread (10th–90th percentile across all sources; not a calibrated probability).", tier: 1, cell: (r) => r.k === clock.day && (clock.dayLead || clock.forward) ? `<td class="num" title="Morning low elapsed; focus is on upcoming hours">—</td>` : `<td class="num"><span class="lo">${f(r.lo, 0, "°")}</span>${rng(r.loR, 0, r.ensR.lo)}${recordWatch.badge(r, "lo", O.location, data.tz)}</td>`, txt: (r) => f(r.lo, 0, "°") },
-      { l: ["High"], def: "Blended daily high for the calendar day. Small numbers: weighted guidance spread (10th–90th percentile across all sources; not a calibrated probability). Hover a range for the ensembles-only range.", tier: 1, cell: (r) => `<td class="num"><span class="hi">${f(r.hi, 0, "°")}</span>${rng(r.hiR, 0, r.ensR.hi)}${recordWatch.badge(r, "hi", O.location, data.tz)}</td>`, txt: (r) => f(r.hi, 0, "°") },
+      { l: ["Day"], def: "Calendar day (midnight to midnight local time). Click a row to zoom the chart and see that day's source breakdown. Small impact flags open supporting guidance below the day.", tier: 1, cell: (r) => `<td class="display day"><button type="button" class="detbtn" aria-expanded="false" aria-label="Show details for ${O.fmtDay(r.k)}">▸</button>${O.fmtDay(r.k).replace(/ (\d+)$/, "\u00a0$1")}${cueHtml(patterns.get(r.k), "Hourly blend")}${impactFlags.badges(r.k, dayFlags.get(r.k))}${modelsOnlyTag(r)}</td>` },
+      { l: ["Low"], def: "Blended daily low for the calendar day (midnight to midnight), usually the morning low. Small numbers: weighted guidance spread (10th–90th percentile across all sources; not a calibrated probability).", tier: 1, cell: (r) => r.k === clock.day && (clock.dayLead || clock.forward) ? `<td class="num" title="Morning low elapsed; focus is on upcoming hours">—</td>` : `<td class="num"><span class="lo">${f(r.lo, 0, "°")}</span>${rng(r.loR, 0, r.ensR.lo, r.modelsOnly && r.modelsOnly.lo)}${recordWatch.badge(r, "lo", O.location, data.tz)}</td>`, txt: (r) => f(r.lo, 0, "°") },
+      { l: ["High"], def: "Blended daily high for the calendar day. Small numbers: weighted guidance spread (10th–90th percentile across all sources; not a calibrated probability). Hover a range for the ensembles-only range.", tier: 1, cell: (r) => `<td class="num"><span class="hi">${f(r.hi, 0, "°")}</span>${rng(r.hiR, 0, r.ensR.hi, r.modelsOnly && r.modelsOnly.hi)}${recordWatch.badge(r, "hi", O.location, data.tz)}</td>`, txt: (r) => f(r.hi, 0, "°") },
       { l: ["Precip"], def: "Blended liquid-equivalent precipitation for the calendar day, with its guidance spread.", tier: 1,
-        cell: (r) => r.qpf == null && r.accGap ? gapCell(r) : `<td class="num">${f(r.qpf, 2, '"')}${rng(r.qpfR, 2, r.ensR.qpf)}</td>`, txt: (r) => r.qpf == null && r.accGap ? gapTxt(r) : f(r.qpf, 2, '"') },
+        cell: (r) => r.qpf == null && r.accGap ? gapCell(r) : `<td class="num">${f(r.qpf, 2, '"')}${rng(r.qpfR, 2, r.ensR.qpf, r.modelsOnly && r.modelsOnly.qpf)}</td>`, txt: (r) => r.qpf == null && r.accGap ? gapTxt(r) : f(r.qpf, 2, '"') },
       { l: ["Snow"], def: "Blended snowfall (model snow at Open-Meteo's 7:1 ratio; not ground accumulation). Shown from 0.05\".", tier: 3, cell: (r) => r.sn == null && r.accGap ? gapCell(r) : `<td class="num">${r.sn != null && r.sn >= 0.05 ? f(r.sn, 1, '"') : "—"}</td>`, txt: (r) => r.sn == null && r.accGap ? gapTxt(r) : (r.sn != null && r.sn >= 0.05 ? f(r.sn, 1, '"') : "—") },
       { l: ["Ens. chance", "≥0.01″"], def: "Ensemble threshold chance: the weighted share of ECMWF ENS and GEFS members with at least 0.01 in. over this calendar day. Not the same as the maximum hourly PoP.", tier: 1,
         cell: (r) => !r.chance && r.accGap ? gapCell(r) : `<td class="num">${r.chance ? `<span title="Share of ${r.chance.members} ensemble members with 0.01 in. or more this calendar day, weighted by system">${O.pct5(r.chance.v)}</span>` : "—"}</td>`, txt: (r) => !r.chance && r.accGap ? gapTxt(r) : (r.chance ? `${O.pct5(r.chance.v)} (${r.chance.members} members)` : "—") },
@@ -488,7 +490,15 @@
   applyWide(O.store.get("ops_blend_wide", false));
   $("wideBtn").addEventListener("click", () => { const on = !document.body.classList.contains("wide-main"); O.store.set("ops_blend_wide", on); applyWide(on); renderChart(); });
 
-  const rng = (a, d = 0, ens) => (a && a[0] != null && a[1] != null && a[1] - a[0] >= (d ? 0.005 : 0.5) ? `<div class="msg" style="font-size:10.5px" title="Weighted guidance spread (10th–90th percentile across all sources; ensemble members share their system's weight). Not a calibrated probability.${ens ? ` Ensembles alone: ${ens[0].toFixed(d)}–${ens[1].toFixed(d)}.` : ""}">${a[0].toFixed(d)}–${a[1].toFixed(d)}</div>` : "");
+  /* modelsOnly: no ensemble value for this field and day although the recipe weights one, so the spread is models only */
+  const MODELS_ONLY = "Models only, ensembles unavailable: this range covers the deterministic models (and NWS) alone, so it can look narrower than usual.";
+  const rng = (a, d = 0, ens, modelsOnly) => (a && a[0] != null && a[1] != null && a[1] - a[0] >= (d ? 0.005 : 0.5) ? `<div class="msg" style="font-size:10.5px" title="Weighted guidance spread (10th–90th percentile across all sources; ensemble members share their system's weight). Not a calibrated probability.${ens ? ` Ensembles alone: ${ens[0].toFixed(d)}–${ens[1].toFixed(d)}.` : ""}${modelsOnly ? " " + MODELS_ONLY : ""}">${a[0].toFixed(d)}–${a[1].toFixed(d)}</div>` : "");
+  /* once per day, under the day name: which spreads are models only (a range must be showing for the note to apply) */
+  const shown = (a, d) => !!(a && a[0] != null && a[1] != null && a[1] - a[0] >= (d ? 0.005 : 0.5));
+  const modelsOnlyTag = (r) => {
+    const mo = r.modelsOnly || {}, f = [["low", mo.lo && shown(r.loR, 0)], ["high", mo.hi && shown(r.hiR, 0)], ["precip", mo.qpf && shown(r.qpfR, 2)]].filter((x) => x[1]).map((x) => x[0]);
+    return f.length ? `<div class="msg models-only" style="font-size:10.5px;white-space:normal;line-height:1.15" title="${f.length < 3 ? f.join(", ") + " spread. " : ""}${MODELS_ONLY}">spread: models only</div>` : "";
+  };
 
   const sp = (a, d) => (a && a[0] != null ? `${a[0].toFixed(d)}–${a[1].toFixed(d)}` : "—");
   /* Source comparison for the selected day (or the first day): what is driving the blend. */

@@ -427,5 +427,28 @@ eq(C.verify.record({ kind: "daily", source: "nws", values: { hi: 60 } }).schema,
   eq(C.blend.PREFERRED.appliedId, C.blend.PREFERRED.id + "+" + C.blend.SOURCE_POLICY.id, "count once: applied recipe version names the weights and the source policy");
   const noH = mk(); delete noH.models.gfs_hrrr; C.blend.addSources(noH, null, null); eq([noH.models.gfs_seamless.h.temperature_2m, noH.countedOnce], [sm.temperature_2m, {}], "count once: no HRRR loaded, GFS kept in full");
 }
+/* ---------- spread marked "models only" when weighted ensembles are missing ----------
+   Synthetic values in the pattern of the Dec 24 CVG replay: with the ensembles gone the precipitation spread narrowed
+   from 0.11–1.19 in. to 0.32–0.41 in. and nothing on the page said so. */
+{
+  const T = Array.from({ length: 25 }, (_, i) => new Date(Date.UTC(2026, 11, 24, i)).toISOString().slice(0, 16)), ms = T.map((_, i) => Date.UTC(2026, 11, 24, i));
+  const det = (t, p) => ({ h: { temperature_2m: T.map(() => t), precipitation: T.map((_, i) => (i ? p / 24 : 0)) }, d: {} });
+  const mem = (t, p) => ({ h: { temperature_2m: T.map(() => t), precipitation: T.map((_, i) => (i ? p / 24 : 0)) } });
+  const ens = { kind: "ens", n: 4, members: [mem(55, 0.05), mem(57, 0.2), mem(59, 0.9), mem(61, 1.3)] };
+  ens.h = { temperature_2m: T.map(() => 58) };
+  const ws = { a: 1, b: 1, ecmwf_ens: 4 };
+  const full = C.blend.dailyRows({ times: T, ms, dtimes: [], models: { a: det(58, 0.32), b: det(60, 0.42), ecmwf_ens: ens } }, ws)[0];
+  eq(full.modelsOnly, { hi: false, lo: false, qpf: false }, "models only: ensembles present, spread is not marked");
+  const lost = C.blend.dailyRows({ times: T, ms, dtimes: [], models: { a: det(58, 0.32), b: det(60, 0.42) } }, ws)[0];
+  eq(lost.modelsOnly, { hi: true, lo: true, qpf: true }, "models only: recipe weights ECMWF ENS but it did not load, every spread is marked");
+  eq(lost.ensR, { hi: null, lo: null, qpf: null }, "models only: no ensembles-only range to show");
+  assert.ok(lost.qpfR[1] - lost.qpfR[0] < (full.qpfR[1] - full.qpfR[0]) / 2, "models only: the models-only spread is the narrower one the marker warns about"); n++;
+  const pageWs = C.blend.dailyRows({ times: T, ms, dtimes: [], models: { a: det(58, 0.32), b: det(60, 0.42) } }, { a: 1, b: 1 }, { recipe: ws })[0];
+  eq(pageWs.modelsOnly, { hi: true, lo: true, qpf: true }, "models only: the page drops unloaded sources from ws, opts.recipe still names the missing ensemble");
+  const noEnsRecipe = C.blend.dailyRows({ times: T, ms, dtimes: [], models: { a: det(58, 0.32), b: det(60, 0.42) } }, { a: 1, b: 1 })[0];
+  eq(noEnsRecipe.modelsOnly, { hi: false, lo: false, qpf: false }, "models only: a recipe with no ensemble weight is not flagged");
+  const partial = C.blend.dailyRows({ times: T, ms, dtimes: [], models: { a: det(58, 0.32), b: det(60, 0.42), ecmwf_ens: { kind: "ens", n: 1, members: [{ h: { temperature_2m: T.map(() => 58) } }], h: { temperature_2m: T.map(() => 58) } } } }, ws)[0];
+  eq(partial.modelsOnly, { hi: false, lo: false, qpf: true }, "models only: judged per field (ensemble temperature but no ensemble precipitation)");
+}
 console.log(`ok - ${n} checks passed`);
 
