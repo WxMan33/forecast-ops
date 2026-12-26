@@ -91,6 +91,8 @@ const lum = (rgb) => { const m = String(rgb).match(/[\d.]+/g); if (!m) return nu
       check(d.urgentTop == null && !d.official && !/Official NWS alert|Flash Flood Warning|No active official alerts|none active for the site|could not be checked/i.test(d.p1 + ' ' + d.p2), `${L} no official alert block or alert status on either page${c.warn ? ' (the active warning stays on the screen)' : ''}`);
       if (c.gates) check(/Gates\s*6:30–9 AM/.test(d.p1), `${L} the schedule shows the gates window`);
       if (c.pending) check(/Weather briefing pending/.test(d.p1) && /missing, not “no concern”/.test(d.p1) && !/No weather concern/i.test(d.p1 + d.p2), `${L} prints as pending, never "No weather concern"`);
+      if (c.pending) { const nx = (d.p1.match(/Next weather check:[^\n]*/) || [''])[0];
+        check(/The hourly forecast starts covering the event/.test(nx) && /\d{1,2}(:\d\d)? [AP]M/.test(nx) && !/Before/.test(nx), `${L} the next check is when the hourly forecast reaches the event, not the event morning ("${nx}")`); }
       if (c.missing) check(/Missing guidance:/.test(d.p1) && /9–11 AM/.test(d.p1), `${L} page 1 names the missing 9–11 AM hours`);
       check(!/pending Check again/.test(d.p1) && !/\. no weather change/.test(d.p1), `${L} page 1 sentences end and begin cleanly`);
       /* page 2, from the PDF's own text: "When to watch", then the titled table; no bars and no key */
