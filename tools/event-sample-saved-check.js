@@ -48,6 +48,7 @@ const CASES = [
       check(/sample weather \(not a forecast\)/.test(d.main), `${L} the page says the weather is sample, not a forecast`);
       check(/Sample weather, not a forecast/.test(d.foot) && !/Open-Meteo/.test(d.foot), `${L} the page footer credits sample weather, not Open-Meteo`);
       check(/not for sample weather/.test(d.map), `${L} no live forecast map on sample weather`);
+      check(await p.evaluate(() => document.getElementById('secMapH').textContent) === 'Forecast radar', `${L} the map heading names no model on sample weather`);
       check(!d.hscroll, `${L} no sideways scroll`);
       /* no part of a sample reads as real model output (heads-up#76, ws2): the sources panel, the source count, the blend line,
          "How this briefing is built", the source-age table and the totals' range name no model and count no model source */
