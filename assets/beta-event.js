@@ -131,7 +131,9 @@
     const alertsPromise = U.alerts(where);
     alertsPromise.then((a) => { if (g !== gen) return; alertsCheckedAt = Date.now(); officialBlock(a); });
     const endMs = Math.max(...C.event.windows(ev).map((w) => w.endMs)), days = 7; // the same forecast length Overview and Model Blend request, so this tab's answers for them are reused (briefing values are identical)
-    const res = await U.load(where, { days });
+    /* a sample reads sample weather (event-sample-guidance.js): no request to the live model services; a test fixture that
+       replaced U.load is used as is. The whole plan, not one day of it, so every day view shows the same weather */
+    const res = isSample() && U.sampleLoad && U.load === U.liveLoad ? await U.sampleLoad(where, plan) : await U.load(where, { days });
     if (g !== gen) return;
     if (res.empty) {
       U.track("load_failed", { what: "models" });
@@ -408,7 +410,8 @@
     const keep = fin(prev) && prev >= b.all.startMs - 2 * H && prev < b.all.endMs + H ? prev : null;
     bus = U.timeBus(keep ?? focus); selKey = key;
     bus.on((ms) => { document.body.dataset.selected = ms; }); document.body.dataset.selected = bus.get();
-    if (S.market(ev.loc.lat, ev.loc.lon).map) U.mapPanel($("map"), { view: "venue", field: "refc", place: { ...ev.loc }, bus, tz, now, autoRun: true, parts: b.phases.map((p) => ({ key: p.key, label: p.label, startMs: p.startMs, endMs: p.endMs })) }); else U.mapUnavailable($("map"), ev.loc);
+    if (res.sample) $("map").innerHTML = '<p class="bx-note">The forecast map shows for your own events, not for sample weather.</p>';
+    else if (S.market(ev.loc.lat, ev.loc.lon).map) U.mapPanel($("map"), { view: "venue", field: "refc", place: { ...ev.loc }, bus, tz, now, autoRun: true, parts: b.phases.map((p) => ({ key: p.key, label: p.label, startMs: p.startMs, endMs: p.endMs })) }); else U.mapUnavailable($("map"), ev.loc);
     $("hourlyValid").innerHTML = `${esc(fmt.span(V.span[0], V.span[V.span.length - 1] + H, tz))} ${esc(fmt.zone(V.span[0], tz))}`;
     hourGrid(V, now, res);
     winterRead(V);
@@ -655,7 +658,7 @@
      reach yet. Loaded only then, separately from the briefing; nothing hourly is inferred from it. */
   function earlyOutlook(res, R, around) {
     const host = $("outlook"), my = gen; host.innerHTML = ""; host.hidden = true; delete document.body.dataset.outlook;
-    if (!R || (R.state !== "pending" && R.state !== "partial")) return;
+    if (!R || (R.state !== "pending" && R.state !== "partial") || res.sample) return; // sample weather has no early outlook
     const ctx = res.ctx, tz = ev.tz, now = ctx.now, ms = ctx.B.ms, hourlyEndMs = ms.length ? ms[ms.length - 1] + H : now, windows = C.event.windows(ev);
     const f = { dayName: (k) => new Date(k + "T12:00Z").toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" }), when: (t) => `${around(t)} ${fmt.zone(t, tz)}`, first: R.names && R.names[0] };
     const remind = R.state === "pending" && R.readyAt ? remindHtml(R.readyAt, "Add a calendar reminder") : "";
@@ -692,7 +695,7 @@
       <details><summary>Sources and how recent they are</summary><table class="bx-age"><tbody>${ages.map((a) => `<tr><td>${esc(a.name)}</td><td class="n ${a.late ? "bx-late" : ""}">${a.unknown ? "run time unknown" : esc(fmt.age(a.ageH)) + " old" + (a.late ? " · late" : "")}</td></tr>`).join("")}</tbody></table></details>
       <p style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><a class="bx-btn" href="meteorologist-beta.html?${mq}">Meteorologist view of this venue</a><button class="bx-btn" type="button" id="printBtn">Print / PDF</button></p>`;
     $("printBtn").addEventListener("click", () => { printView(lastRes); window.print(); });
-    $("foot").innerHTML = `<span>Model guidance only, not an official forecast or warning. Follow NWS warnings and your venue's lightning policy.</span><span>Data: Open-Meteo (CC BY 4.0), NWS, NOAA HRRR. ${lastRes.problems.length ? `Partial data: ${esc(lastRes.problems.slice(0, 3).join("; "))}.` : ""}</span><span>Your events and venues are stored only in this browser.</span>`;
+    $("foot").innerHTML = `<span>Model guidance only, not an official forecast or warning. Follow NWS warnings and your venue's lightning policy.</span><span>${lastRes.sample ? "Sample weather, not a forecast." : "Data: Open-Meteo (CC BY 4.0), NWS, NOAA HRRR."} ${lastRes.problems.length ? `Partial data: ${esc(lastRes.problems.slice(0, 3).join("; "))}.` : ""}</span><span>Your events and venues are stored only in this browser.</span>`;
   }
 
   /* ---- printout: two US Letter pages for a typical single-day event, built from the same values as the screen ---- */
@@ -716,7 +719,7 @@
       const data = { title: $("evName").textContent, venue: $("evVenue").textContent, when: (ev.day ? `Day ${ev.day.index + 1} of ${ev.day.count} · ` : "") + $("evWhen").textContent, takeaway: $("decision").textContent,
         daylight: lastView && lastView.daylight && lastView.daylight.note ? lastView.daylight.note : "",
         daylightLine: lastView && lastView.daylight && window.EventDaylight ? window.EventDaylight.lineText(lastView.daylight) : "",
-        updated: when(updatedMs), zone: fmt.zone(lastHourly.V.span[0], ev.tz), view: lastHourly.V, nwsTypes: lastHourly.nwsTypes, gustLimit: ev.gust || 25, sun: lastHourly.sun || [],
+        sample: !!(lastRes && lastRes.sample), updated: when(updatedMs), zone: fmt.zone(lastHourly.V.span[0], ev.tz), view: lastHourly.V, nwsTypes: lastHourly.nwsTypes, gustLimit: ev.gust || 25, sun: lastHourly.sun || [],
         /* the four charts (default) or the hourly table, both 1920 x 1080 */
         layout: layoutSel && layoutSel.value === "table" ? "table" : "charts",
         stamp: `${l.slice(0, 10)}-${l.slice(11, 13)}${l.slice(14, 16)}`,

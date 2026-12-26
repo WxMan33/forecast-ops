@@ -47,6 +47,7 @@ jobs:
           node tools/event-hourly-charts-check.js /tmp/event-hourly-charts
           node tests/event-outlook.test.js && node tools/event-outlook-check.js /tmp/event-outlook
           node tools/event-share-check.js /tmp/event-share
+          node tools/event-sample-saved-check.js /tmp/event-sample-saved
           node tools/event-workspace-check.js /tmp/event-workspace
           node tools/event-daylight-check.js /tmp/event-daylight
           node tools/event-map-check.js /tmp/event-map

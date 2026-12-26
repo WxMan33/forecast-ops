@@ -131,7 +131,9 @@ async function cases(base) {
      banner once the forecast arrives */
   { const warn = A('Severe Thunderstorm Warning', -0.5, 2);
     const { ctx, p, state } = await open(base, { phone: true, scenario: { alerts: { features: [warn] }, delay: (u) => (u.hostname === 'api.weather.gov' ? 0 : 4000) } });
-    await p.goto(base + '/event-beta.html');
+    // an own event at the sample's venue: the public samples read sample weather with no network wait (event-sample-guidance.js)
+    const own = { n: 'Riverfront Music Night', v: { name: 'Sawyer Point, Cincinnati, OH', lat: 39.0966, lon: -84.4996 }, z: 'America/New_York', t: { start: '2026-11-12T17:00', end: '2026-11-12T22:00' } };
+    await p.goto(base + '/event-beta.html?e=' + encodeURIComponent(JSON.stringify(own)));
     const early = await waitFor(p, () => !document.getElementById('leadUrgent').hidden, null, 3500), s0 = await read(p);
     check(early && !s0.loaded && s0.items.length === 1 && /Severe Thunderstorm Warning in effect/.test(s0.items[0].name), `alerts first: the warning is in the banner before the forecast has loaded (decision "${s0.decision}")`);
     await settled(p, 30000); await waitFor(p, () => document.body.dataset.loaded, null, 10000); const s1 = await read(p);
