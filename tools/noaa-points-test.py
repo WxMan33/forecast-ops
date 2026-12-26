@@ -43,6 +43,11 @@ assert [fix(i, 4) for i in range(12)] == [0, 1, 2, 3, 7, 6, 5, 4, 8, 9, 10, 11]
 src = Path(__file__).with_name("noaa-points.py").read_text()
 assert 'codes_get(g, "alternativeRowScanning") == 1' in src and "row * nx + (nx - 1 - col)" in src
 
+# NBM: hourly through f048, 6-hourly cycles only (ws3 review)
+nh = m.MODELS["nbm"]["hours"](m.dt.datetime(2026, 12, 26, 12, tzinfo=m.UTC))
+assert nh[:48] == list(range(1, 49)) and nh[48:50] == [51, 54], nh[:52]
+assert "if not flip < plain" in src, "runtime guard on the alternate-row flip"
+
 # model tables
 for name, spec in m.MODELS.items():
     hrs = spec["hours"](m.dt.datetime(2026, 12, 26, 12, tzinfo=m.UTC))

@@ -40,7 +40,9 @@ MODELS = {
             "attribution": "NOAA/NCEP GFS"},
     "nbm": {"root": "https://noaa-nbm-grib2-pds.s3.amazonaws.com/",
             "key": lambda c, h, e=None: f"blend.{c:%Y%m%d}/{c:%H}/core/blend.t{c:%H}z.core.f{h:03d}.co.grib2",
-            "hours": lambda c: list(range(1, 37)) + list(range(39, 169, 3)),
+            # Hourly files through f048, then 3-hourly. Only the 00/06/12/18Z cycles have 6 h precipitation windows that
+            # tile from f048 (48-54, 54-60, ...); other cycles' windows end on odd hours (ws3 review, #84 8106026991).
+            "hours": lambda c: list(range(1, 49)) + list(range(51, 169, 3)),
             "fields": {"temperature_2m": ("TMP", "2 m above ground", "inst"), "dew_point_2m": ("DPT", "2 m above ground", "inst"),
                        "precipitation": ("APCP", "surface", "acc"), "wind_speed_10m": ("WIND", "10 m above ground", "speed"),
                        "wind_direction_10m": ("WDIR", "10 m above ground", "dir"), "wind_gusts_10m": ("GUST", "10 m above ground", "inst"),
@@ -201,6 +203,16 @@ class Collector:
                     # Checked against NBM's own station text at KCVG, KORD, KIND and KDEN (within 1 °F after the fix).
                     boustro = codes_get(g, "alternativeRowScanning") == 1
                     nx = codes_get(g, "Nx") if boustro else None
+                    if boustro:  # guard: re-check on the data that mirroring odd rows is what makes neighbours agree
+                        import numpy as np
+                        from eccodes import codes_get_values
+                        a = np.asarray(codes_get_values(g), dtype=float).reshape(-1, nx)
+                        a[a == codes_get(g, "missingValue")] = np.nan
+                        plain = np.nanmean(np.abs(a[1::2] - a[0:-1:2][: a[1::2].shape[0]]))
+                        flip = np.nanmean(np.abs(a[1::2, ::-1] - a[0:-1:2][: a[1::2].shape[0]]))
+                        if not flip < plain:
+                            raise ValueError(f"alternate-row check failed (mirrored {flip:.3f} vs plain {plain:.3f}): "
+                                             "ecCodes may already re-order values; refusing to guess")
                     for p in self.points:
                         n = dict(codes_grib_find_nearest(g, p["lat"], p["lon"] % 360, npoints=1)[0])
                         idx = n["index"]
@@ -397,6 +409,8 @@ def build(model, cycle, points, workers):
             "memberCount": len(out_members), "license": spec.get("license", "public-domain"), "accumulation": "hour-ending",
             "precipitation": "liquid-equivalent total for the hour ending at each time; longer source windows (3 h or 6 h) are under each member's intervals, never split into hours",
             "snowfall": "not written: converting precipitation to snowfall is an owner decision",
+            **({"derived": {"cape": "most-unstable CAPE (ECMWF mucape)", "wind_gusts_10m": "maximum gust since the previous step (ECMWF 10fg)"}}
+               if spec.get("index") == "ecmwf" and "cape" in spec["fields"] else {}),
             "frozen_precip_percent": "GEFS CPOFP as published; null where the model has no precipitation (it writes -50 there)",
             "points": out_points, "missing": missing, "unavailableHours": unavailable, "unavailableWhy": why,
             "stats": {"messages": len(ev), "bytes": nbytes, "seconds": round(time.time() - t0, 1), "errors": errors[:20], "errorCount": len(errors)}}
@@ -405,7 +419,7 @@ def build(model, cycle, points, workers):
 
 def latest_cycle(model, now=None):
     now = now or dt.datetime.now(UTC)
-    step = 1 if model in ("hrrr", "nbm", "rrfs") else (12 if model in ("ifs", "ens") else 6)
+    step = 1 if model in ("hrrr", "rrfs") else (12 if model in ("ifs", "ens") else 6)
     c = now.replace(minute=0, second=0, microsecond=0)
     c -= dt.timedelta(hours=c.hour % step)
     m = MODELS[model]
