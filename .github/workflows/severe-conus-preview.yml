@@ -2,7 +2,8 @@ name: Severe CONUS research preview feed (research)
 # Builds the static CONUS Day 2 damaging-wind preview feed from the frozen CONUS boosted-tree
 # candidate and pushes it to the preview branch named in the request. Replays use archived 2024
 # extraction outputs; the current run (optional) is a fresh audited HRRR extraction without labels.
-# Never touches main, the live Severe feed, the publisher, the registry or the RRFS/NBM collector.
+# Never touches the live Severe feed, the publisher, the registry or the RRFS/NBM collector. On main it writes only
+# feeds/severe-conus/ (a copy of the published preview feed, read same-origin by severe.html).
 on:
   push:
     branches: [claude/severe-phase2-training]
@@ -268,6 +269,37 @@ jobs:
             fi
           done
           echo "::error::CONUS feed NOT published: push to $branch failed 3 times; the previous feed stays up (the viewer marks it STALE after 19:15Z)"
+          exit 1
+      - name: Mirror the published feed to main (feeds/severe-conus/, read same-origin by the live Severe page)
+        # The live page must not read a preview branch through raw.githubusercontent.com (cache-age mismatches). This copies
+        # exactly the four directories just published on the preview branch into feeds/severe-conus/assets/ on main, and
+        # nothing else: the staged change is refused if any path outside feeds/severe-conus/ would change. Unchanged: no
+        # commit. A push rejected by a newer main is retried from a fresh copy of main (no rebase); after 4 attempts the
+        # step fails and the previous copy on main stays up (the viewer marks it STALE after 19:15Z).
+        run: |
+          src="$(cd ../preview && pwd)/assets"
+          dirs="severe-conus severe-conus-display severe-conus-six severe-conus-six-display"
+          for d in $dirs; do [ -d "$src/$d" ] || { echo "::error::$d missing on the preview branch: main NOT updated"; exit 1; }; done
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for i in 1 2 3 4; do
+            rm -rf ../main && git worktree prune
+            if ! git fetch -q origin main; then echo "::warning::fetch of main failed (attempt $i of 4)"; sleep $((i*10)); continue; fi
+            git worktree add -q --detach ../main FETCH_HEAD
+            rm -rf ../main/feeds/severe-conus && mkdir -p ../main/feeds/severe-conus/assets
+            for d in $dirs; do cp -R "$src/$d" ../main/feeds/severe-conus/assets/; done
+            git -C ../main add -A feeds/severe-conus
+            changed="$(git -C ../main diff --cached --name-only)"
+            outside="$(printf '%s\n' "$changed" | grep -v -e '^feeds/severe-conus/' -e '^$' || true)"
+            if [ -n "$outside" ]; then
+              echo "::error::mirror would change paths outside feeds/severe-conus/: main NOT updated"; echo "$outside"; exit 1
+            fi
+            if git -C ../main diff --cached --quiet; then echo "main copy unchanged: nothing to publish"; exit 0; fi
+            git -C ../main commit -q -m "Severe CONUS research feed: copy for the live page (run $GITHUB_RUN_ID)"
+            git -C ../main push -q origin HEAD:main && { echo "main copy updated"; exit 0; }
+            echo "::warning::push to main rejected (attempt $i of 4); retrying from a fresh copy"; sleep $((i*10))
+          done
+          echo "::error::main copy NOT updated: push failed 4 times; the previous copy stays up"
           exit 1
       - name: Run the hosted checks on the new feed (a bot push does not trigger them by itself)
         env:
