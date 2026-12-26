@@ -118,10 +118,35 @@ await ok("per-client limit: past 240 a minute from one address, 429 with Retry-A
   clock += 60e3; assert.strictEqual((await ip("203.0.113.9")).status, 200);
   om.__test.reset();
 });
-await ok("a 200 may be kept at the edge for its TTL (s-maxage); errors stay no-store", async () => {
+await ok("edge cache (Cloudflare Cache API): a repeat from another isolate is served without the upstream; keyed without the key, no CORS stored, TTL kept", async () => {
   om.__test.reset();
-  assert.strictEqual((await get("/api/om/forecast?" + Q.replace("39.1", "42.1"))).headers.get("Cache-Control"), "public, max-age=0, s-maxage=300");
-  assert.strictEqual((await get("/api/om/meta/dwd_icon")).headers.get("Cache-Control"), "public, max-age=0, s-maxage=600");
+  const store = new Map(), puts = [], waits = [];
+  const CACHE = { async match(req) { const e = store.get(req.url); return e ? new Response(e.body, { headers: e.headers }) : undefined; },
+    async put(req, res) { puts.push({ url: req.url, headers: Object.fromEntries(res.headers) }); store.set(req.url, { body: await res.text(), headers: Object.fromEntries(res.headers) }); } };
+  const e2 = { ...env, CACHE }, q = "/api/om/forecast?" + Q.replace("39.1", "43.1"), before = sent.length;
+  const first = await om.handle(new Request("https://x.test" + q, { headers: { Origin: "https://wxman33.github.io" } }), e2, { waitUntil: (pr) => waits.push(pr) });
+  await Promise.all(waits);
+  assert.strictEqual(first.headers.get("X-Forecast-Ops-Cache"), "MISS"); assert.strictEqual(sent.length, before + 1); assert.strictEqual(puts.length, 1);
+  assert.ok(!puts[0].url.includes(KEY) && !puts[0].url.includes("apikey"), "edge key carries no key: " + puts[0].url);
+  assert.strictEqual(puts[0].headers["cache-control"], "public, max-age=300"); assert.ok(!("access-control-allow-origin" in puts[0].headers), "no CORS header stored");
+  assert.ok(!JSON.stringify(puts[0]).includes(KEY));
+  om.__test.reset(); // a different isolate: empty memory, same data centre
+  const again = await get(q, e2);
+  assert.strictEqual(again.headers.get("X-Forecast-Ops-Cache"), "EDGE"); assert.strictEqual(sent.length, before + 1, "no second upstream request");
+  assert.strictEqual(again.headers.get("Access-Control-Allow-Origin"), "https://claude-em-january-beta.forecast-ops-beta.pages.dev", "CORS added for this caller");
+  assert.deepStrictEqual(JSON.parse(await again.text()), SAMPLE);
+  om.__test.reset(); clock += 301e3; // past the forecast TTL: the edge copy is stale, so the upstream is asked
+  assert.strictEqual((await get(q, e2)).headers.get("X-Forecast-Ops-Cache"), "MISS"); assert.strictEqual(sent.length, before + 2);
+  const failing = answer; answer = () => new Response("oops", { status: 500 }); const n0 = puts.length;
+  assert.strictEqual((await get(q.replace("43.1", "44.1"), e2)).status, 502); assert.strictEqual(puts.length, n0, "failures are never stored at the edge");
+  answer = failing;
+  const broken = { match: async () => { throw new Error("cache down"); }, put: async () => { throw new Error("cache down"); } };
+  om.__test.reset(); assert.strictEqual((await get(q.replace("43.1", "45.1"), { ...env, CACHE: broken })).status, 200, "a failing edge cache never fails the request");
+  om.__test.reset();
+});
+await ok("browsers don't keep relay answers (no-cache on 200; errors no-store)", async () => {
+  om.__test.reset();
+  assert.strictEqual((await get("/api/om/forecast?" + Q.replace("39.1", "42.1"))).headers.get("Cache-Control"), "no-cache");
   assert.strictEqual((await get("/api/om/forecast")).headers.get("Cache-Control"), "no-store");
 });
 await ok("page side: only ?om=relay switches on, always to this site's own /api/om (even from a page in a subfolder); ?omBase is ignored", async () => {

@@ -17,8 +17,11 @@
    - Open-Meteo's own 400 answers ({"error":true,"reason":…}) pass through unchanged (the page drops an unsupported
      variable and retries on them); 429 passes through with Retry-After; other failures are 502 with a JSON reason.
    - Successful answers are cached briefly (forecast and ensemble 5 min, meta 10 min, geocoding 1 day); failures never.
-     The in-memory cache is capped by size (20 MB per isolate, nothing over 4 MB kept), and a 200 carries s-maxage so
-     Cloudflare's edge can serve repeats without reaching the function or the paid quota.
+     Two layers: memory in this isolate (capped at 20 MB, nothing over 4 MB kept), then Cloudflare's Cache API
+     (caches.default, shared by the isolates in one data centre), so repeats don't reach the paid quota. A Function's
+     response headers alone (s-maxage) don't put it in the edge cache; the Cache API does. Cloudflare applies Cache API
+     writes on a custom domain; on a *.pages.dev preview they may have no effect, so there only memory helps.
+     Edge entries are keyed by the key-free upstream address and hold no CORS header (added per request).
    - Coordinates may be a comma list (Blend's 3 airport points, the 9-point Broadcast PoP): up to 12 points, the same
      count for latitude and longitude, each in range; they are rounded to 4 decimals (about 11 m) for the cache and upstream.
    - Per-client limit: about 240 requests a minute per IP and isolate (one Event Manager load makes ~46), then 429 with Retry-After. This is best effort only
@@ -84,7 +87,11 @@ function cors(request) { const o = request.headers.get("Origin"); return o && OR
 const json = (status, obj, head) => new Response(JSON.stringify(obj), { status, headers: { ...head, "Content-Type": "application/json" } });
 const withKey = (target, key) => target + (target.includes("?") ? "&" : "?") + "apikey=" + encodeURIComponent(key);
 
-export async function handle(request, env = {}) {
+/* the edge cache: caches.default where the runtime has it (the harness may pass its own) */
+const edgeOf = (t) => t.CACHE || (typeof caches !== "undefined" && caches.default) || null;
+const edgeKey = (url, target) => new Request(url.origin + "/api/om/__edge?u=" + encodeURIComponent(target));
+
+export async function handle(request, env = {}, ctx = null) {
   // test hooks (upstream hosts, clock, timeout) are honoured only from the local harness, which passes a boolean Pages cannot set
   const t = env.__harness === true ? env : {};
   const url = new URL(request.url), head = { ...cors(request), "Access-Control-Expose-Headers": EXPOSE, "Cache-Control": "no-store" };
@@ -98,7 +105,14 @@ export async function handle(request, env = {}) {
   if (!key) return json(503, { error: "commercial Open-Meteo key not configured; the free API is never used here" }, head);
   const target = t.UPSTREAM ? r.target.replace(/^https:\/\/[^/]+/, t.UPSTREAM) : r.target, now = t.NOW ? t.NOW() : Date.now(), ttl = TTL_S[r.kind] * 1000;
   const hit = memory.get(target);
-  if (hit && now - hit.at < ttl) return send(hit.body, hit.at, "HIT", head, TTL_S[r.kind]);
+  if (hit && now - hit.at < ttl) return send(hit.body, hit.at, "HIT", head);
+  const edge = edgeOf(t), ek = edge ? edgeKey(url, r.target) : null;
+  if (edge) {
+    try {
+      const e = await edge.match(ek);
+      if (e && e.ok) { const b = await e.text(), at = Date.parse(e.headers.get("X-Upstream-Fetched-At")) || now; if (now - at < ttl) { remember(target, b, at); return send(b, at, "EDGE", head); } }
+    } catch (err) { /* the edge cache is an optimisation only */ }
+  }
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), t.TIMEOUT_MS || 20000);
   let res, body;
   try { res = await fetch(withKey(target, key), { headers: { Accept: "application/json" }, signal: ctl.signal }); body = await res.text(); }
@@ -112,11 +126,15 @@ export async function handle(request, env = {}) {
   if (!parsed || typeof parsed !== "object" || parsed.error) return json(502, { error: "Open-Meteo answer was not usable JSON" }, up);
   const at = t.NOW ? t.NOW() : Date.now();
   remember(target, body, at);
-  return send(body, at, "MISS", up, TTL_S[r.kind]);
+  if (edge) {
+    const put = edge.put(ek, new Response(body, { status: 200, headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${TTL_S[r.kind]}`, "X-Upstream-Fetched-At": new Date(at).toISOString() } })).catch(() => {});
+    if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(put); else await put;
+  }
+  return send(body, at, "MISS", up);
 }
-/* a 200 may be kept at Cloudflare's edge for its TTL (per Origin, because of the CORS header); browsers revalidate */
-function send(body, at, cache, head, ttlS) {
-  return new Response(body, { status: 200, headers: { ...head, "Cache-Control": `public, max-age=0, s-maxage=${ttlS}`, "Content-Type": "application/json", "X-Upstream-Fetched-At": new Date(at).toISOString(), "X-Forecast-Ops-Cache": cache } });
+/* the page keeps its own short cache; the browser is told not to keep a copy (the relay's caches handle repeats) */
+function send(body, at, cache, head) {
+  return new Response(body, { status: 200, headers: { ...head, "Cache-Control": "no-cache", "Content-Type": "application/json", "X-Upstream-Fetched-At": new Date(at).toISOString(), "X-Forecast-Ops-Cache": cache } });
 }
 export const __test = { reset() { memory.clear(); cacheBytes = 0; buckets.clear(); }, cacheBytes: () => cacheBytes, size: () => memory.size, RATE };
-export async function onRequest(context) { return handle(context.request, context.env || {}); }
+export async function onRequest(context) { return handle(context.request, context.env || {}, context); }
