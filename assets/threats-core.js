@@ -235,6 +235,9 @@
     return d.toLocaleString("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric" }) + ", " + t;
   }
   const fmtZ = (iso) => { const d = new Date(iso); return String(d.getUTCHours()).padStart(2, "0") + String(d.getUTCMinutes()).padStart(2, "0") + "Z"; };
+  /* true when iso falls on a different local date than now: an end time on another day must name the day ("Until 4:00 AM EST"
+     64 hours out reads as this morning) */
+  const otherDay = (iso, now, tz) => { const f = (ms) => new Date(ms).toLocaleDateString("en-CA", { timeZone: tz }); return f(Date.parse(iso)) !== f(now); };
   function untilText(iso, now) {
     const m = Math.round((Date.parse(iso) - now) / 60e3);
     if (m <= 0) return "expired";
@@ -243,5 +246,5 @@
 
   return { NEAR_KM, KM_PER_MI, OUTLOOK, OUTLOOK_NAME, OUTLOOK_LEVEL, outlookLabel, contains, nearestEdge, pointDistance, bbox, overlaps, areaKm2,
     relation, relationText, distanceText, expiredUnconfirmed, miles, rank, compare, sort, group, placeName, outlookAt, highestOutlook, changes, sourceState,
-    fmtTime, fmtZ, untilText, polygonsOf, bboxOverlap };
+    fmtTime, fmtZ, otherDay, untilText, polygonsOf, bboxOverlap };
 });

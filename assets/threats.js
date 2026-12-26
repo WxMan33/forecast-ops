@@ -1220,7 +1220,7 @@
   const lastKnown = (u) => `<span class="tx-flag">LAST CONFIRMED ${esc(t(u).toUpperCase())} · SOURCE NOT RESPONDING</span>`;
   function item(p, opts = {}) {
     const r = rel(p), u = unconfirmed(p);
-    const when = p.kind === "outlook" ? "Day " + p.day + " · until " + t(p.validEnd, true) : p.expires == null ? "Valid time unavailable (NOAA map service)" : (u ? "Published expiration " : "Until ") + t(p.expires) + (u ? "" : " · " + T.untilText(p.expires, now));
+    const when = p.kind === "outlook" ? "Day " + p.day + " · until " + t(p.validEnd, true) : p.expires == null ? "Valid time unavailable (NOAA map service)" : (u ? "Published expiration " : "Until ") + t(p.expires, T.otherDay(p.expires, now, tz())) + (u ? "" : " · " + T.untilText(p.expires, now));
     const title = p.kind === "outlook" ? olabel(p) : p.title;
     const showRel = opts.rel !== false && p.kind !== "outlook" && r.kind !== "none";
     return `<button type="button" class="tx-item${S.hover === p.id ? " hl" : ""}" data-id="${esc(p.id)}" style="--tx-c:${colorOf(p)}">${swatch(p)}<span>`
@@ -1289,7 +1289,7 @@
     for (const p of covers.filter((x) => ["warning", "watch", "advisory", "statement"].includes(x.kind))) {
       const u = unconfirmed(p);
       lines.push({ p, at: true, head: u ? `Last known: ${p.event} at the venue` : `${p.event} in effect at the venue`,
-        sub: u ? `Last confirmed ${t(u)} · published expiration ${t(p.expires)}` : `Until ${t(p.expires)} · ${T.untilText(p.expires, now)}` });
+        sub: u ? `Last confirmed ${t(u)} · published expiration ${t(p.expires, T.otherDay(p.expires, now, tz()))}` : `Until ${t(p.expires, T.otherDay(p.expires, now, tz()))} · ${T.untilText(p.expires, now)}` });
     }
     for (const p of near) {
       const r = rel(p), u = unconfirmed(p);
@@ -1497,7 +1497,7 @@
     }
     if (sev) h += `<div class="px-h">Outlook areas</div>` + (sorted.length ? sorted.map((p) => item(p, { tag: S.scope === "venue" && at && p.id === at.id ? "Highest category at the venue" : "" })).join("") : `<p class="px-empty">${unk ? esc(unk) + "." : "No outlook areas."}</p>`);
     const actW = active().filter((p) => p.kind === "warning");
-    if (actW.length) h += `<div class="px-h">Active now</div><button type="button" class="tx-item" data-view-go="active" style="--tx-c:${colorOf(actW[0])}">${swatch(actW[0])}<span><b>${actW.length} active warning${actW.length > 1 ? "s" : ""}</b><span class="tx-meta">${day === 1 ? "Shown as dashed outlines, labelled Active now · " : "Not drawn on the Day 2 map · "}open Active now →</span></span></button>`;
+    if (actW.length) h += `<div class="px-h">Active now</div><button type="button" class="tx-item" data-view-go="active" style="--tx-c:${colorOf(actW[0])}">${swatch(actW[0])}<span><b>${actW.length} active warning${actW.length > 1 ? "s" : ""}</b><span class="tx-meta">${day === 1 ? "Shown as dashed outlines, labelled Active now · " : `Not drawn on the Day ${day} map · `}open Active now →</span></span></button>`;
     h += `<a class="px-link" href="severe.html#severe-daily">Open the regional Severe viewer →</a>`;
     return h;
   }
@@ -1576,7 +1576,7 @@
   }
   function mapRow(p, named) {
     const u = unconfirmed(p), r = rel(p), area = String(p.area || "").trim();
-    const when = p.expires == null ? "Valid time unavailable" : (u ? "Published expiration " : "Until ") + t(p.expires) + (u ? "" : " · " + T.untilText(p.expires, now));
+    const when = p.expires == null ? "Valid time unavailable" : (u ? "Published expiration " : "Until ") + t(p.expires, T.otherDay(p.expires, now, tz())) + (u ? "" : " · " + T.untilText(p.expires, now));
     return `<button type="button" class="tx-item px-maprow${S.hover === p.id ? " hl" : ""}" data-id="${esc(p.id)}" data-maprow style="--tx-c:${colorOf(p)}">${swatch(p)}<span>`
       + (named ? `<b>${esc(p.event || p.title)}</b>` : "")
       + (area ? `<span class="tx-meta px-area">${esc(area.length > 160 ? area.slice(0, 157) + "…" : area)}</span>` : p.geometrySource === "counties" ? `<span class="tx-meta">${esc(countyText(p))}</span>` : "")
