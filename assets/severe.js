@@ -74,7 +74,7 @@
       md.series = S.series(md.h, data.times.length, md.elev);
       if (!O.hasData(md.series.srh1)) thin.push(NAMES[id]);
     });
-    O.dataStatus([...res.problems, ...thin.map((n) => `${n}: no upper-air winds, so no shear, SRH, STP or SCP from it`)]);
+    O.dataStatus([...res.problems, ...thin.map((n) => `${n}: no upper-air winds, so no shear, SRH, STP or SCP from it`)], data.tz);
     /* Summary first; the per-model reasons sit behind Details so the box stays short. */
     const notes = [...thin.map((n) => `${n}: no upper-air winds`), ...res.problems];
     const nLoaded = Object.keys(data.models).length;

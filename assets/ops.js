@@ -179,8 +179,9 @@
   /* Standard chip after a fetch: "GUIDANCE · 2:15P" or "PARTIAL · 2:15P" with the reasons on hover. */
   /* Secondary detail for a status line: per-source reasons behind a small Details control. */
   const msgDetails = (notes) => (notes && notes.length ? `<details class="msg-more"><summary>Details</summary><ul>${notes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>` : "");
-  function dataStatus(problems) {
-    const t = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(" ", "").toUpperCase();
+  /* tz: the page's stated zone (data.tz), so the chip's time matches "times in EST" elsewhere on the page */
+  function dataStatus(problems, tz) {
+    const t = Core.time.clockStamp(Date.now(), tz);
     if (problems.length) setChip(`PARTIAL DATA · ${t}`, "warn", problems.join("\n"));
     else setChip(`GUIDANCE LOADED · ${t}`, "live", "All requested models returned data.");
   }

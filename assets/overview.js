@@ -159,7 +159,7 @@
       tileStatus("severe", `Thunder signal ${O.badge(worst)}${hotAll.length && TH ? ` <span class="msg">${O.fmtDay(O.dayOf(T.times[hotAll[0]])).slice(0, 3)} ${O.fmtHour(O.hourOf(T.times[hotAll[0]]))}</span>` : ""}`, worst);
       const wt = p1 == null ? null : p1 >= 0.4 ? "prepare" : p1 >= 0.1 ? "monitor" : "normal";
       tileStatus("winter", p1 == null ? '<span class="msg">Snow odds unavailable</span>' : `1"+ snow in 48 h: <b>${pctTxt(p1)}</b>`, wt); }
-    O.dataStatus([...(nwsOk ? (NW.errors || []).map((x) => `NWS ${x}`) : [`NWS: ${NW ? NW.reason : "unavailable"}`]), ...B.problems.map((p) => `Blend · ${p}`), ...T.problems.map((p) => `Thunder · ${p}`), ...W.problems.map((p) => `Winter · ${p}`)]);
+    O.dataStatus([...(nwsOk ? (NW.errors || []).map((x) => `NWS ${x}`) : [`NWS: ${NW ? NW.reason : "unavailable"}`]), ...B.problems.map((p) => `Blend · ${p}`), ...T.problems.map((p) => `Thunder · ${p}`), ...W.problems.map((p) => `Winter · ${p}`)], B.tz);
     $("sumMsg").textContent = `${Object.keys(wsB).length} blend sources (${O.esc(C.blend.PRESETS[RB.preset].label)}) · ${TH ? TH.ids.length : 0} thunder models · ${mem.length} ensemble members · ${O.tzShort(B.tz)}`;
 
     const recipeKey = `${RB.preset}|${CFG.fingerprint(wsB)}|${CFG.fingerprint(wsT)}|${CFG.fingerprint(wsW)}|${JSON.stringify(RB.rules)}`;
