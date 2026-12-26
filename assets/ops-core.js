@@ -1624,15 +1624,19 @@
     match(list, query, { count = 6, states = {} } = {}) {
       let q = String(query || "").trim(), st = null;
       const abbr = new Set(Object.values(states)), byName = Object.fromEntries(Object.entries(states).map(([n, a]) => [places.norm(n), a]));
-      const m = /^(.*?)[,\s]+([A-Za-z .]+)$/.exec(q);
-      if (m) { const t = m[2].trim(), a = t.length === 2 && abbr.has(t.toUpperCase()) ? t.toUpperCase() : byName[places.norm(t)]; if (a && m[1].trim()) { q = m[1]; st = a; } }
-      const n = places.norm(q); if (n.length < 2) return [];
-      let keys = places.keys.get(list); if (!keys) places.keys.set(list, (keys = list.map((r) => places.norm(r[0])))); // once per list
+      /* the state, if any, is the last 1-3 words ("Kansas City MO", "Charleston West Virginia"), longest first */
+      const words = q.split(/[\s,]+/).filter(Boolean);
+      for (let k = Math.min(3, words.length - 1); k >= 1; k--) {
+        const t = words.slice(-k).join(" "), a = k === 1 && t.length === 2 && abbr.has(t.toUpperCase()) ? t.toUpperCase() : byName[places.norm(t)];
+        if (a) { q = words.slice(0, -k).join(" "); st = a; break; }
+      }
+      const n = places.norm(q), n0 = n.replace(/ /g, ""); if (n.length < 2) return [];
+      let keys = places.keys.get(list); if (!keys) places.keys.set(list, (keys = list.map((r) => { const k = places.norm(r[0]); return [k, k.replace(/ /g, "")]; }))); // once per list
       const hits = [];
       for (let i = 0; i < list.length; i++) {
         const r = list[i]; if (st && r[1] !== st) continue;
-        const k = keys[i];
-        const tier = k === n ? 0 : k.startsWith(n) ? 1 : (" " + k).includes(" " + n) ? 2 : -1;
+        const [k, k0] = keys[i];
+        const tier = k === n ? 0 : k.startsWith(n) || k0.startsWith(n0) ? 1 : (" " + k).includes(" " + n) ? 2 : -1; // spaces ignored: "O Fallon" = "OFallon" = O'Fallon
         if (tier >= 0) hits.push([tier, r]);
       }
       hits.sort((a, b) => a[0] - b[0] || (b[1][4] > 0) - (a[1][4] > 0) || b[1][4] - a[1][4]);

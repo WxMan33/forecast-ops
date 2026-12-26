@@ -444,6 +444,14 @@ eq(C.verify.record({ kind: "daily", source: "nws", values: { hi: 60 } }).schema,
   eq(names("Kansas City"), ["Kansas City, MO"], "places: 'City' is part of the name");
   eq(names("Metairie"), ["Metairie, LA"], "places: unincorporated places (CDPs) are found");
   eq(names("x"), [], "places: one letter returns nothing");
+  eq(names("Kansas City MO"), ["Kansas City, MO"], "places: a multi-word city plus a state, no comma (ws2's review)");
+  eq(names("florence kentucky"), ["Florence, KY"], "places: a full state name without a comma");
+  const L2 = [["O'Fallon", "MO", 38.78, -90.7, 94216], ["Charleston", "WV", 38.35, -81.63, 46838], ["Charleston", "SC", 32.82, -79.96, 155369], ["Virginia Beach", "VA", 36.78, -76.02, 455618], ["Salt Lake City", "UT", 40.78, -111.93, 209593]];
+  const n2 = (q) => P.match(L2, q, { states: { "West Virginia": "WV", "South Carolina": "SC", Virginia: "VA", Missouri: "MO", Utah: "UT" } }).map((r) => `${r.name}, ${r.st}`);
+  eq(n2("Charleston West Virginia"), ["Charleston, WV"], "places: a two-word state name, longest first (not Virginia)");
+  eq(n2("Salt Lake City UT"), ["Salt Lake City, UT"], "places: three-word city plus a state code");
+  eq(n2("Virginia Beach"), ["Virginia Beach, VA"], "places: a state name at the start is part of the city");
+  eq([n2("O Fallon"), n2("ofallon"), n2("O'Fallon")], [["O'Fallon, MO"], ["O'Fallon, MO"], ["O'Fallon, MO"]], "places: spaces and apostrophes don't matter (O'Fallon)");
   eq(P.match(L, "Washington, DC")[0], undefined, "places: without the states map, ', DC' is part of the query");
   eq(P.match(L, "Washington, DC", { states: ST })[0], { name: "Washington", st: "DC", lat: 38.9, lon: -77.02, pop: 678972 }, "places: result shape");
   /* the Census Bureau is credited wherever place-search results show (location card and the betas' city picker) */
@@ -453,6 +461,8 @@ eq(C.verify.record({ kind: "daily", source: "nws", values: { hi: 60 } }).schema,
   /* the shipped list: well formed, and the big "City" names kept whole (a build once stripped "City": "Kansas, MO") */
   const real = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "..", "data", "census", "us-places.json"), "utf8"));
   assert.ok(real.length > 30000 && real.every((r) => r.length === 5 && typeof r[0] === "string" && /^[A-Z]{2}$/.test(r[1]) && isFinite(r[2]) && isFinite(r[3]) && Number.isInteger(r[4])), "places data: [name, ST, lat, lon, pop] rows"); n++;
+  for (const q of ["Kansas City MO", "Fort Wayne IN", "Salt Lake City UT", "Las Vegas NV", "Saint Paul MN", "Mt Pleasant SC"])
+    assert.ok(P.match(real, q, { states: { Indiana: "IN", Missouri: "MO", Utah: "UT", Nevada: "NV", Minnesota: "MN", "South Carolina": "SC" }, count: 1 }).length === 1, "places data: finds " + q), n++;
   for (const [nm, st] of [["Kansas City", "MO"], ["Oklahoma City", "OK"], ["Salt Lake City", "UT"], ["Jersey City", "NJ"], ["Carson City", "NV"], ["Nashville", "TN"], ["Louisville", "KY"], ["Honolulu", "HI"], ["Boise", "ID"], ["Cincinnati", "OH"]])
     eq(P.match(real, `${nm}, ${st}`, { states: { x: st }, count: 1 }).map((r) => r.name + ", " + r.st)[0], `${nm}, ${st}`, `places data: ${nm}, ${st} is findable`);
 }

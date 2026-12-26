@@ -359,7 +359,7 @@
     const venueBtn = (q) => `<button type="button" class="loc-venue" data-venue>${icon("pin", 13)} Search venues &amp; addresses for “${esc(q)}”</button>`;
     const drawCities = (q, r, note) => {
       $("locResults").innerHTML = (r.length ? r.map((x, i) => `<button type="button" data-i="${i}">${esc(x.name)} <small>${esc([x.admin1, x.country_code].filter(Boolean).join(", "))}</small></button>`).join("")
-        : `<p class="msg">${note || "No cities or towns match."}</p>`) + (r.length ? '<p class="msg loc-attr">Places: U.S. Census Bureau</p>' : "") + venueBtn(q);
+        : `<p class="msg">${note || (/^\d{5}$/.test(q.trim()) ? "Press Enter to search this ZIP code." : "No cities or towns match.")}</p>`) + (r.length ? '<p class="msg loc-attr">Places: U.S. Census Bureau</p>' : "") + venueBtn(q);
       $("locResults").querySelectorAll("[data-i]").forEach((b) => b.addEventListener("click", () => {
         const x = r[b.dataset.i];
         setLocation({ name: [x.name, x.admin1 && x.country_code === "US" ? stateAbbr(x.admin1) : x.country_code].filter(Boolean).join(", "), lat: x.latitude, lon: x.longitude });
