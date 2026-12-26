@@ -4,7 +4,7 @@
    headline and the line under it) and in print (page 1's "What to plan for", read from the PDF's own text; owner correction #76 7710261026), the summary
    names the hazard, a local time window and the part of the event, in short sentences, with no color key needed.
      Paycor race   tests/fixtures/event-outlook-data.js ?cov=full: rain from setup through teardown (synthetic)
-     Sawyer Point  the sample event on the simulated network (tests/fixtures/source-sim.js), with synthetic rain from
+     Sawyer Point  the sample event's venue and hours as an own event on the simulated network (tests/fixtures/source-sim.js), with synthetic rain from
                    9 PM to midnight: late in the event and through teardown
    Real page, engines and printing; synthetic weather; fixed clocks. Usage: node tools/event-plain-words-check.js [out-dir] */
 'use strict';
@@ -32,7 +32,10 @@ const CASES = [
       if (/^(api|ensemble-api)\.open-meteo\.com$|^api\.weather\.gov$/.test(u.hostname)) { const a = await sim.answer(url, { alerts: { features: [] } }, NOW, log).catch(() => null);
         if (!a) return r.fulfill({ status: 404, headers: CORS, body: '' }); if (a.hang) return;
         return r.fulfill({ status: a.status, headers: { ...CORS, ...(a.headers || {}) }, contentType: 'application/json', body: /open-meteo/.test(u.hostname) ? wet(a.body, 21, 24) : a.body }); }
-      return r.fulfill({ status: 200, headers: CORS, body: '' }); }; }, url: '/event-beta.html' },
+      return r.fulfill({ status: 200, headers: CORS, body: '' }); }; },
+    /* the sample event's venue and hours as an own event: the public samples read sample weather, not the network (event-sample-guidance.js) */
+    url: '/event-beta.html?e=' + encodeURIComponent(JSON.stringify({ n: 'Riverfront Music Night', v: { name: 'Sawyer Point, Cincinnati, OH', lat: 39.0966, lon: -84.4996 }, z: 'America/New_York',
+      t: { setup: '2026-11-12T12:00', start: '2026-11-12T17:00', end: '2026-11-12T22:00', teardown: '2026-11-13T00:00' } })) },
 ];
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r)); const base = 'http://127.0.0.1:' + server.address().port, browser = await chromium.launch();

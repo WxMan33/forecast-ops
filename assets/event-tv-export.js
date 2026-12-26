@@ -75,9 +75,10 @@
       }
     }
     text(d.takeaway || "", PAD, Y.take, { font: FONT(700, 36), max: W - 2 * PAD });
-    text("Forecast updated", W - PAD, 70, { font: FONT(500, 24), color: C.muted, align: "right" });
-    text(d.updated || "Unavailable", W - PAD, 108, { font: FONT(700, 32), align: "right" });
-    text(MODEL_NOTE, W - PAD, 140, { font: MODEL_FONT, color: C.muted, align: "right" });
+    /* a sample's image never carries a forecast time: cropped, it must still read as sample weather */
+    text(d.sample ? "Sample weather" : "Forecast updated", W - PAD, 70, { font: FONT(500, 24), color: C.muted, align: "right" });
+    text(d.sample ? "Not a forecast" : d.updated || "Unavailable", W - PAD, 108, { font: FONT(700, 32), align: "right" });
+    if (!d.sample) text(MODEL_NOTE, W - PAD, 140, { font: MODEL_FONT, color: C.muted, align: "right" }); // the sample stamp already says "Not a forecast"
     g.fillStyle = C.rule; g.fillRect(PAD, 214, W - 2 * PAD, 2);
     const top0 = 236, gap = 24;
     canvas.layout = d.layout === "table" ? "table" : "charts"; canvas.clipped = []; canvas.sunLines = 0; canvas.panels = [];
@@ -89,7 +90,7 @@
       canvas.panels = panels.map(([k, cx, cy]) => { const x = PAD + cx * (pw + gap), y = top0 + cy * (ph + gap); panel(k, x, y, pw, ph); return { k, x, y, w: pw, h: ph }; }); // where each panel is (read by the TV check)
     }
     /* ---- footer ---- */
-    const foot = `${cut ? `First ${ids.length} of ${total} event hours · ` : ""}${V.custom ? "Chance, rain and gusts: the hour ending at each time · " : ""}Times are the venue's local time${d.zone ? ` (${d.zone})` : ""} · Forecast Ops · NOAA/NWS and Open-Meteo guidance`;
+    const foot = `${cut ? `First ${ids.length} of ${total} event hours · ` : ""}${V.custom ? "Chance, rain and gusts: the hour ending at each time · " : ""}Times are the venue's local time${d.zone ? ` (${d.zone})` : ""} · Forecast Ops · ${d.sample ? "Sample weather, not a forecast" : "NOAA/NWS and Open-Meteo (CC BY 4.0) guidance"}`;
     text(foot, PAD, HGT - 22, { font: FONT(500, 20), color: C.muted });
     canvas.daylight = daylightAt;
     canvas.theme = C.name; canvas.minFontPx = minFont; canvas.lightning = lightningSummary(V, ids).allLow ? "low-throughout" : "blocks"; canvas.typeMode = tsum.mode;
