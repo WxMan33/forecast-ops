@@ -385,5 +385,13 @@
     });
   }
 
-  return { H, METHOD, wetBulbC, wetBulbF, stullC, fToC, cToF, DEMO_PROFILE, cleanProfile, precipKind, classifyHour, classify, runs, nextWindow, afterCue, nights, localParts, REASON_TEXT, grid, hoursFromAnswer, regionTonight, hourStarting, hourStartingBlend, fromBlend, compareWindows, nextLocal, netWindow, nextUsable, isWet, surfacePlan, DIRS, BANDS, GUNS, DEMO_ZONES, cleanZones, inSector, zonePlan };
+  /* a wet bulb for display: whole degrees, except when rounding would land on the start or stop limit from the other side
+     (29.4 would read "29", the stop limit, yet counts as too warm), then one decimal rounded away from the limit */
+  const wbText = (v, P) => {
+    if (!Number.isFinite(v)) return "–";
+    const r = Math.round(v);
+    for (const L of [P.startWbF, P.stopWbF]) if (r === L && v !== L) return ((v > L ? Math.ceil(v * 10 - 1e-9) : Math.floor(v * 10 + 1e-9)) / 10).toFixed(1);
+    return String(r);
+  };
+  return { H, METHOD, wbText, wetBulbC, wetBulbF, stullC, fToC, cToF, DEMO_PROFILE, cleanProfile, precipKind, classifyHour, classify, runs, nextWindow, afterCue, nights, localParts, REASON_TEXT, grid, hoursFromAnswer, regionTonight, hourStarting, hourStartingBlend, fromBlend, compareWindows, nextLocal, netWindow, nextUsable, isWet, surfacePlan, DIRS, BANDS, GUNS, DEMO_ZONES, cleanZones, inSector, zonePlan };
 });

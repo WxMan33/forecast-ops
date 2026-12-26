@@ -240,14 +240,14 @@
       el.innerHTML = `<p class="sm-kicker">Next 72 hours ${pill(st)}</p>
         <p class="sm-when sm-state">${w.limitedBy === "data" ? "Forecast data unavailable" : `No weather window of ${P.requiredHours}+ hours`}</p>
         <p class="sm-limit" data-state="${w.limitedBy === "data" ? "missing" : "noWindow"}" data-limit="${w.limitedBy}">Limited by: ${esc(why)}</p>
-        ${w.coldest ? `<p class="sm-facts">Coldest wet bulb ${Math.round(w.coldest.wbF)}°F, ${esc(dayTxt(w.coldest.t))} ${esc(hourTxt(w.coldest.t))}</p>` : ""}`;
+        ${w.coldest ? `<p class="sm-facts">Coldest wet bulb ${C.wbText(w.coldest.wbF, profile)}°F, ${esc(dayTxt(w.coldest.t))} ${esc(hourTxt(w.coldest.t))}</p>` : ""}`;
     }
   }
 
   function renderNights(ns) {
     $("smNights").innerHTML = `<h2 class="sm-h">Seven-night run board <span class="sm-sub">6 PM – 9 AM · longest run</span></h2><ol class="sm-nights">${ns.map((n) => {
       const t = Date.parse(n.date + "T17:00:00Z"), label = n.n === 1 ? "Tonight" : new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short" }).format(new Date(t));
-      const note = n.status === "favorable" ? `${n.longest} h` : n.minWbF != null ? `min ${Math.round(n.minWbF)}°F` : "no data";
+      const note = n.status === "favorable" ? `${n.longest} h` : n.minWbF != null ? `min ${C.wbText(n.minWbF, profile)}°F` : "no data";
       const flags = [n.rain ? "rain" : "", n.wind ? "wind" : "", n.disagree ? "models differ" : ""].filter(Boolean);
       return `<li class="sm-night sm-${n.status}${n.outlook ? " sm-outlook" : ""}" data-night="${n.date}" data-status="${n.status}">
         <span class="sm-nd">${esc(label)}</span><span class="sm-ns">${STATUS[n.status]}</span><span class="sm-nn">${esc(note)}</span>
@@ -262,7 +262,7 @@
     const src = (c) => (!data.live ? "sample" : "Blend");
     const rows = [
       ["Status", (c) => cell(c, `<span class="sm-cell sm-${c.status}" title="${STATUS[c.status]}${c.reasons.length && c.status !== "tooWarm" ? ": " + c.reasons.join(", ") : ""}">${SHORT[c.status]}</span>`, "sm-st")],
-      ["Wet bulb °F", (c) => cell(c, Number.isFinite(c.wbF) ? Math.round(c.wbF) : "–")],
+      ["Wet bulb °F", (c) => cell(c, C.wbText(c.wbF, profile))],
       ["Wind / gust mph", (c) => cell(c, Number.isFinite(c.windMph) ? `${Math.round(c.windMph)}/${Math.round(c.gustMph)}` : "–", c.reasons.includes("wind") ? "sm-flag" : "")],
       ["Precip", (c) => cell(c, c.precip === "none" ? "" : c.precip === "snow" ? "snow" : c.precip, c.reasons.includes("rain") ? "sm-flag" : "")],
       ["Source", (c) => cell(c, src(c), "sm-src")],

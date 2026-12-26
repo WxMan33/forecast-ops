@@ -183,4 +183,10 @@ test("hour convention: live Open-Meteo amounts (hour ending at t) move back one 
   const pt = [{ lat: 39, lon: -85 }], plain = C.regionTonight(pt, [toAns(ending)], P, { tz: K.TZ, now: K.NOW }), live = C.regionTonight(pt, [toAns(ending)], P, { tz: K.TZ, now: K.NOW, hourEnding: true });
   A.deepEqual(plain, C.regionTonight(pt, [toAns(ending)], P, { tz: K.TZ, now: K.NOW, hourEnding: false })); A.deepEqual(live, C.regionTonight(pt, [toAns(hs)], P, { tz: K.TZ, now: K.NOW }));
   A.equal(C.fromBlend(K.blendInput("rainmorning")).blend[3].precipIn, bi.hours[3].blend.precipIn); });
+test("wet bulb display: a value that would round onto a limit from the other side keeps one decimal", () => {
+  // the run board showed "Too warm · min 29°F" beside "Marginal · min 29°F": 29.4 is above the 29°F stop limit, 28.8 is not
+  A.deepEqual([29.4, 28.8, 29, 29.04, 28.96, 27.3, 26.6, 27, 30.2, 25.4, 31.6, NaN].map((v) => C.wbText(v, P)),
+    ["29.4", "28.8", "29", "29.1", "28.9", "27.3", "26.6", "27", "30", "25", "32", "–"]);
+  const nightNote = (minWbF) => C.wbText(minWbF, P);
+  A.notEqual(nightNote(29.4), nightNote(28.8), "too warm and marginal nights never show the same minimum"); });
 console.log(`ok - ${n} snowmaking checks`);

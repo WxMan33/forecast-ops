@@ -56,7 +56,7 @@
     box.querySelector("[data-top]").innerHTML = `<h2 class="sm-h">Tonight across the region <span class="sm-sub">6 PM – 9 AM, best run per 1° cell</span></h2>
       <p class="sm-facts" data-region-lead>${lead}</p>
       <ul class="sm-rsites">${out.sites.map((s) => `<li data-site="${s.site.id}"><a href="?site=${s.site.id}">${s.site.short}</a> <span class="sm-pill sm-${s.status}">${STATUS[s.status]}</span>
-        <span class="sm-sub">${s.status === "favorable" ? s.longest + " h run" : s.minWbF != null ? "min wet bulb " + Math.round(s.minWbF) + "°F" : ""}</span></li>`).join("")}</ul>
+        <span class="sm-sub">${s.status === "favorable" ? s.longest + " h run" : s.minWbF != null ? "min wet bulb " + C.wbText(s.minWbF, profile) + "°F" : ""}</span></li>`).join("")}</ul>
 `;
     box.querySelector("[data-bottom]").innerHTML = `<p class="sm-legend">${Object.keys(STATUS).map((s) => `<span><span class="sm-cell sm-${s}">&nbsp;</span> ${STATUS[s]}</span>`).join("")}</p>
       <p class="sm-note">Grid cells are about 50 miles wide: a regional picture, not a resort forecast. Open a demo location for its hours.</p>`;
