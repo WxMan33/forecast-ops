@@ -28,6 +28,8 @@ jobs:
         run: node tools/calendar-main-check.js
       - name: Missing, failed and delayed sources (simulated network; Event Manager and Model Blend)
         run: node tools/source-failure-check.js /tmp/source-failure
+      - name: A saved Blend recipe naming JMA can't bring it back (simulated network)
+        run: node tools/blend-saved-jma-check.js
       - name: Location switches on Thunder, Severe and Winter (simulated network; slow A/fast B, failed B/late A, loading, partial, rapid settings)
         run: node tools/location-race-check.js
       - name: Forecast reuse across pages (simulated network; walk, expiry, failed refresh, recovery, location change, full storage)

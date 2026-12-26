@@ -27,7 +27,6 @@ const EXCEPT = {
   /* Found in real responses (Nov 2026). Each one is handled on the site, not hidden. */
   /* ECMWF AIFS has no wind gusts: the blend averages gusts from the models that have them. */
   "blend:ecmwf_aifs025_single": ["wind_gusts_10m"],
-  "blend:jma_seamless": ["wind_gusts_10m"],
 };
 /* Upstream-sparse fields (diagnosed Nov 2026 from raw responses): Open-Meteo's GEM CAPE is null, not 0, through
    long stable stretches (Denver and Phoenix had 0-6 of 72 hours while GFS, ECMWF and ICON reported 0 J/kg; Houston

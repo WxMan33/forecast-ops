@@ -127,8 +127,8 @@ const sentFor = (log, model, kind = 'model', venue = 'paycor', spec = null) => l
 
   /* 2. recovery from zero sources: every deterministic model refused once, no Retry-After */
   /* every model the blend requests is refused, so the first load has no deterministic guidance at all; only the six the
-     recipe uses are worth a retry (the five off-by-default models are not asked again) */
-  const ids = ['ecmwf_ifs025', 'ecmwf_aifs025_single', 'gfs_seamless', 'ncep_nbm_conus', 'gfs_hrrr', 'ncep_rrfs_conus'], unused = ['icon_seamless', 'gem_seamless', 'ukmo_seamless', 'meteofrance_seamless', 'jma_seamless'];
+     recipe uses are worth a retry (the four off-by-default models are not asked again; JMA, rights unconfirmed, is not asked at all) */
+  const ids = ['ecmwf_ifs025', 'ecmwf_aifs025_single', 'gfs_seamless', 'ncep_nbm_conus', 'gfs_hrrr', 'ncep_rrfs_conus'], unused = ['icon_seamless', 'gem_seamless', 'ukmo_seamless', 'meteofrance_seamless'];
   await scenario(browser, base, 'recovery from zero sources', { rules: Object.fromEntries([...ids, ...unused].map((id) => [id, { refuse: 1, forSpec: BLEND }])),
     steps: async ({ p, until, state, log, check }) => {
       await until(() => /slow to answer/.test(document.getElementById('decision').textContent), 15000);
@@ -141,6 +141,7 @@ const sentFor = (log, model, kind = 'model', venue = 'paycor', spec = null) => l
       await until(() => document.body.dataset.recovery === 'done', 90000); const s = await state();
       check(ids.every((id) => sentFor(log, id, 'model', 'paycor', BLEND).length === 2), 'each refused model was asked exactly twice: no whole-page reload on top of the targeted retries');
       check(unused.every((id) => sentFor(log, id, 'model', 'paycor', BLEND).length === 1), 'models the recipe does not use are not retried');
+      check(sentFor(log, 'jma_seamless', 'model', 'paycor', BLEND).length === 0, 'JMA is never requested (not a Blend source)');
       check(s.firstUsable >= 8000, `the first usable briefing waits for the first retry (${s.firstUsable} ms), it does not appear from unused models`);
       const at = log.filter((x) => x.n > 1 && x.spec === BLEND).map((x) => x.at).sort((a, b) => a - b);
       check(at.every((t, i) => !i || t - at[i - 1] >= 8000), `retries are spaced by the 8 s default (${at.join(', ')} ms)`);

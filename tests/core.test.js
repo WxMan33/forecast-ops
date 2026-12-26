@@ -437,5 +437,11 @@ eq(C.verify.record({ kind: "daily", source: "nws", values: { hi: 60 } }).schema,
   const src = require("fs").readFileSync(require("path").join(__dirname, "..", "assets", "beta-event.js"), "utf8");
   assert.ok(/DS = C\.config\.emWinterDet/.test(src) && !/C\.config\.winterDet/.test(src), "Event Manager reads the UKMO-free set"); n++;
 }
+/* JMA (rights unconfirmed) is not a Blend source, so no preset or saved recipe can bring it in */
+{
+  eq(C.config.blend.models.some((m) => m.id === "jma_seamless"), false, "JMA: not in the Blend source list");
+  eq("jma_seamless" in C.blend.presetWeights("equal", C.config.blend, {}), false, "JMA: not in the Equal raw consensus preset");
+  eq(Object.keys(C.blend.presetWeights("equal", C.config.blend, {})).sort(), C.config.blend.models.map((m) => m.id).filter((id) => id !== "ncep_nbm_conus").sort(), "Equal preset: every other raw model, NBM excluded");
+}
 console.log(`ok - ${n} checks passed`);
 
