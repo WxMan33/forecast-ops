@@ -30,6 +30,7 @@
  },
  "summary": {
   "nbmAsnowCm": {
+   "counts": "points",
    "pointsWithSnow": 23,
    "meanDerivedCm": 4.18,
    "meanNativeCm": 0.44,

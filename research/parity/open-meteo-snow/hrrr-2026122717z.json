@@ -31,6 +31,7 @@
  },
  "summary": {
   "hrrrAsnowCm": {
+   "counts": "points",
    "pointsWithSnow": 15,
    "meanDerivedCm": 1.67,
    "meanNativeCm": 1.71,
@@ -41,6 +42,7 @@
    "nativeOnly": 6
   },
   "nbmAsnowCm": {
+   "counts": "points",
    "pointsWithSnow": 10,
    "meanDerivedCm": 2.51,
    "meanNativeCm": 1.0,

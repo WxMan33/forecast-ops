@@ -216,7 +216,8 @@ pp = importlib.util.module_from_spec(s2); s2.loader.exec_module(pp)
 T = ["2026-12-27T01:00Z", "2026-12-27T02:00Z", "2026-12-27T03:00Z", "2026-12-27T06:00Z"]
 mem = {"hourly": {"precipitation": [2.0, 1.0, 0.5, None], "frozen_precip_percent": [100.0, 40.0, None, 150.0]},
        "intervals": {"precipitation": [{"s": "2026-12-27T03:00Z", "e": "2026-12-27T06:00Z", "v": 3.0}]}}
-d = pp.derive(mem, T, set(T))
+ALL = set(T) | {"2026-12-27T04:00Z", "2026-12-27T05:00Z"}
+d = pp.derive(mem, T, ALL)
 # 2.0 x 100% + 1.0 x 40% + (0.5, CPOFP undefined: no snow, counted) + 3 h window 3.0 x 150% capped at 3.0
 assert d["snowWaterMm"] == 5.4 and d["undefinedFrozen"] == 1 and d["snowyWindows"] == 3, d
 assert d["depthCm7to1"] == round(5.4 * 0.7, 2), d
@@ -226,4 +227,15 @@ assert d2["snowWaterMm"] == 0.08 and d2["depthCm7to1Rounded"] == 0.0, d2  # 0.1 
 mem3 = {"hourly": {"precipitation": [1.0], "frozen_precip_percent": [-0.0]}}
 assert pp.derive(mem3, T[:1], set(T[:1]))["snowWaterMm"] == 0.0
 assert pp.derive(mem, T, {T[0]})["snowWaterMm"] == 2.0  # only hours every compared source covers
+assert pp.derive(mem, T, set(T))["snowWaterMm"] == 2.4  # the 3 h window isn't wholly inside: left out, not counted at its end hour
+# an hourly reference against a 3-hourly source: both summed over the same three hours, not just the window's end hour
+H3 = ["2026-12-27T01:00Z", "2026-12-27T02:00Z", "2026-12-27T03:00Z"]
+src = {"hourly": {"precipitation": [None, None, None], "frozen_precip_percent": [None, None, 100.0]},
+       "intervals": {"precipitation": [{"s": "2026-12-27T00:00Z", "e": "2026-12-27T03:00Z", "v": 3.0}]}}
+ref = {"hourly": {"snowfall": [1.0, 1.0, 1.0]}}
+keep = pp.common([(src, "precipitation", H3), (ref, "snowfall", H3)], set(H3))
+assert keep == set(H3) and pp.native(ref, H3, keep) == 3.0 and pp.derive(src, H3, keep)["snowWaterMm"] == 3.0, keep
+ref2 = {"hourly": {"snowfall": [None, 1.0, 1.0]}}  # the reference misses an hour: the whole 3 h window drops out
+keep2 = pp.common([(src, "precipitation", H3), (ref2, "snowfall", H3)], set(H3))
+assert keep2 == set() and pp.native(ref2, H3, keep2) == 0, keep2
 print("ok - parity method checks")
