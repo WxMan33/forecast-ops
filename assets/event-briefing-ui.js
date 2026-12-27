@@ -390,6 +390,20 @@
   /* The two-page printout. Page 1 is a handout anyone can read: the event, official alerts, one planning headline,
      what to plan for and when, the schedule, and the next weather check. Page 2 is the hour-by-hour reference.
      Values come from the same briefing as the screen; nothing here recalculates the forecast. Black-and-white safe. */
+  /* the commercial winter rows ([source, snow, ice, type], beta-event.js noaaWinterData) in one line. The PDF gives every
+     row ("NWS forecast grid: snow 0.7 in, ice 0.01 in, Snow 4–8 PM; NOAA NBM: …"); short, for the TV image, groups the amounts
+     by element ("Snow: NWS ~0.7 in, NBM 0.8 in · Ice: NWS ~0.01 in") and names types only when no source has an amount */
+  function winterLine(W, { short = false } = {}) {
+    if (!W || !W.rows) return '';
+    const quiet = (t) => !t || t === 'None' || t === 'Under 5%';
+    if (!short) return W.rows.map(([src, snow, ice, type]) => { const bits = [snow && `snow ${snow}`, ice && `ice ${ice}`, quiet(type) ? null : type].filter(Boolean); return bits.length ? `${src}: ${bits.join(', ')}` : ''; }).filter(Boolean).join('; ');
+    const nm = (n) => n.replace(/^NWS forecast grid$/, 'NWS').replace(/^NOAA /, ''), amt = (v) => v.replace(/^about /, '~');
+    const by = (k, label) => { const xs = W.rows.filter((r) => r[k]).map((r) => `${nm(r[0])} ${amt(r[k])}`); return xs.length ? `${label}: ${xs.join(', ')}` : ''; };
+    const amounts = [by(1, 'Snow'), by(2, 'Ice')].filter(Boolean);
+    if (amounts.length) return amounts.join(' · ');
+    const types = W.rows.filter((r) => !quiet(r[3])).map((r) => `${nm(r[0])} ${r[3]}`);
+    return types.length ? `Type: ${types.join(', ')}` : '';
+  }
   function printMarkup({ ev, res, view, S, U }) {
     const { b, V, lightAll, R, checks, top } = view, tz = ev.tz, now = res.ctx.now, name = res.sample ? ev.name : ev.name.replace(/ \(sample\)$/, ''); // a sample keeps "(sample)" in print
     const A = view.A || attention({ b, V, S, thr: { gust: ev.gust || 25 } }), PH = pageHours(A, V), off = PH.start, hours = V.span.slice(off, off + PH.count), clipped = PH.clipped;
@@ -422,6 +436,9 @@
     /* winter read (what could stick), when the event page loaded one: the same levels and hours as the screen */
     const WR = view.winter && view.winter.status === 'snow' ? view.winter : null, LVW = { favored: 'favored', possible: 'possible', unlikely: 'unlikely', none: 'not expected' };
     if (WR) watch.push({ key: 'winter', text: `Snow could stick: on grass and elevated surfaces ${LVW[WR.grass.level] || WR.grass.level}; on paved roads and sidewalks ${LVW[WR.paved.level] || WR.paved.level}${WR.ranges.length ? `, mainly ${WR.ranges.map((r) => `${clock(r.s, tz)}–${clock(r.e + H, tz)}`).join(', ')}` : ''}. Bridges and untreated roads are not assessed.` });
+    /* the commercial winter box (NWS grid and NOAA amounts and types), when the event is wintry: the same rows as the screen */
+    if (!WR && view.winterNoaa) { const wl = winterLine(view.winterNoaa);
+      watch.push({ key: 'winter', text: wl ? `Winter, event hours: ${wl}. Snow is before melting; whether it sticks isn't judged in this preview.${view.winterNoaa.sample ? ` NOAA values are sample data from ${view.winterNoaa.sample}, not current.` : ''}` : 'Winter: no snow or ice guidance reaches these hours yet.' }); }
     /* a practical gap, in one line, only when it changes what a reader can rely on */
     const f = res.feeds, total = f ? f.used.length + f.missing.length : 0;
     const gap = R && R.state === 'partial' ? `The forecast does not reach the whole event yet: ${R.line}. Check again for the rest.`
@@ -470,7 +487,7 @@
         <div class="pv-iss">${stamp}</div></header>
       ${LD ? root.EventLead.printLead(LD.L, { tz, next: nextCk, headline: decision }) : `<div class="pv-takeaway"><h2 class="pv-dec">${esc(decision)}</h2>
         <p class="pv-lead-next"><b>Next weather check:</b> ${nextCk ? `${esc(date(nextCk.at, tz))}, ${esc(clock(nextCk.at, tz))} ${esc(zone(nextCk.at, tz))} · ${esc(nextCk.what)}` : 'Now: use radar and lightning detection.'}</p></div>`}
-      <p class="pv-keyline" data-pv="peaks"><span><b>Peak hourly rain chance:</b> ${esc(peakTxt)}</span><span><b>Lightning potential:</b> ${esc(lightTxt)}</span></p>
+      <p class="pv-keyline" data-pv="peaks"><span><b>Peak hourly rain chance:</b> ${esc(peakTxt)}</span><span><b>Lightning potential:</b> ${esc(lightTxt)}${res.ctx && res.ctx.th && res.ctx.th.placeholder ? ' (placeholder thresholds, preview)' : ''}</span></p>
       ${view.planner && view.planner.print && view.planner.print.length ? `<p class="pv-keyline pv-planner" data-pv="planner">${view.planner.print.map((x) => `<span data-pl="${esc(x.key)}"><b>${esc(x.label)}:</b> ${esc(x.text)}</span>`).join('')}</p>` : ''}
       <h2 class="pv-section">What to plan for</h2>
       <ul class="pv-plan">${lines.map((l) => `<li data-key="${esc(l.key)}">${esc(l.text)}</li>`).join('')}${watch.filter((l) => l.key === 'winter').map((l) => `<li data-key="winter">${esc(l.text)}</li>`).join('')}</ul>
@@ -553,7 +570,7 @@
     host.dataset.fit = result.join(' '); host.dataset.fitPx = `${heights.join(' ')} of ${Math.round(PAGE_PX)}`; // the measured page heights, for checks
     return result;
   }
-  const api={rounds,roundsText,anchored,date,dateSpan,hourWindow,windowText,headline,coverage,eventFeeds,sourceHtml,rainAmount,nwsPrint,focusOf,clockSpan,phaseWords,planLines,phaseCellText,attention,attentionText,attentionHtml,attentionList,watchLines,pageHours,printMarkup,fitPrint};
+  const api={winterLine,rounds,roundsText,anchored,date,dateSpan,hourWindow,windowText,headline,coverage,eventFeeds,sourceHtml,rainAmount,nwsPrint,focusOf,clockSpan,phaseWords,planLines,phaseCellText,attention,attentionText,attentionHtml,attentionList,watchLines,pageHours,printMarkup,fitPrint};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   root.EventBriefingUI=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

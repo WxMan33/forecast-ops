@@ -220,7 +220,7 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
       await p.goto(`${base}/event-beta.html?data=commercial&ev=${events[0].id}${q}`); await settle(p);
       const v = await p.evaluate(() => { document.querySelectorAll('details').forEach((d) => (d.open = true)); const t = (s) => ((document.querySelector(s) || {}).textContent || '').replace(/\s+/g, ' ');
         const all = document.body.textContent.replace(/\s+/g, ' '); window.print = () => {}; const pb = document.getElementById('printBtn'); if (pb) pb.click();
-        return { line: t('#blendLine'), foot: t('#foot'), ens: !!document.querySelector('#ensDetail'), all, pdf: t('#printView .pv-src') }; });
+        return { line: t('#blendLine'), foot: t('#foot'), ens: !!document.querySelector('#ensDetail'), all, pdf: t('#printView') }; });
       await ctx.close(); return { v, st }; };
     { const { v, st } = await runCase('', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false) });
       check(!/cover the whole event/.test(v.line), `full runs, GEFS 3- and 6-hourly steps included: no short-run note (${v.line.slice(-80)})`);
@@ -242,13 +242,29 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
     { const { v } = await runCase('', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false) }, [DEN]);
       check(/NOAA NBM, GEFS with 31 members/.test(v.line), 'NOAA point files at the Denver site: NBM and GEFS join there too'); }
     /* 9. lightning potential from the NBM's thunder chance, through the isolated placeholder tiers (nbm-thunder-tiers.js) */
+    /* the PDF and the TV image of the open page: the print view's text, and the PNG's data drawn on a fresh canvas */
+    const exportsOf = async (p) => {
+      const pdf = await p.evaluate(() => { window.print = () => {}; const b = document.getElementById('printBtn'); if (b) b.click(); return ((document.getElementById('printView') || {}).textContent || '').replace(/\s+/g, ' '); });
+      await p.evaluate(() => { window.__lastHourly = null; document.getElementById('shareLayout').value = 'charts'; document.getElementById('shareImage').click(); });
+      for (let i = 0; i < 40 && !(await p.evaluate(() => !!window.__lastHourly)); i++) await p.clock.runFor(100);
+      const tv = await p.evaluate(() => { const d = window.__lastHourly; if (!d) return null; const cv = window.EventTvExport.draw(document.createElement('canvas'), d);
+        return { winter: d.winter, placeholder: d.lightningPlaceholder, footer: cv.footer, winterNote: cv.winterNote, clipped: cv.clipped.concat(cv.truncated), minFont: cv.minFontPx, png: cv.toDataURL('image/png') }; });
+      if (tv && process.env.COMMERCIAL_SHOTS) fs.writeFileSync(path.join(process.env.COMMERCIAL_SHOTS, `tv-${tv.winter ? 'winter' : 'lightning'}.png`), Buffer.from(tv.png.split(',')[1], 'base64')); // optional: the images, to look at
+      if (tv) delete tv.png;
+      return { pdf, tv };
+    };
     const setHourly = (f, k, v) => { f.points.forEach((p) => Object.values(p.members).forEach((b) => { const a = b.hourly[k]; if (a) b.hourly[k] = a.map((x, i) => (typeof v === 'function' ? v(x, i) : x == null && v != null ? x : v)); })); return f; };
     { const nb = setHourly(pointsAt('nbm', 3, false), 'thunder_probability', 60);
       const { v } = await runCase('', { nbm: nb, gefs: pointsAt('gefs', 4, false) });
       check(/Lightning potential\s*High/.test(v.all) && /thresholds for Low, Moderate and High are placeholders/.test(v.all) && /Placeholder thresholds \(preview\)/.test(v.all), 'NBM thunder chance 60% in the event hours: lightning potential High; the row and "How this briefing is built" say the tiers are placeholders');
+      { const { ctx, p } = await open(browser, base, { points: { nbm: setHourly(pointsAt('nbm', 3, false), 'thunder_probability', 60), gefs: pointsAt('gefs', 4, false) }, events: [AIR] });
+        await p.goto(`${base}/event-beta.html?data=commercial&ev=${AIR.id}`); await settle(p); const x = await exportsOf(p); await ctx.close();
+        check(/Lightning potential: [^·]*\(placeholder thresholds, preview\)/.test(x.pdf), `PDF: the lightning key number says the thresholds are placeholders ("${(/Lightning potential: [^)]*\)?/.exec(x.pdf) || [''])[0]}")`);
+        check(x.tv && x.tv.placeholder && /Lightning thresholds are placeholders \(preview\)$/.test(x.tv.footer) && !x.tv.clipped.length && x.tv.minFont >= 20, `TV image: the footer says the lightning thresholds are placeholders; nothing clipped (${x.tv ? x.tv.footer.slice(-60) : 'no image data'})`); }
       const none = pointsAt('nbm', 3, false); none.points.forEach((p) => { delete p.members.deterministic.hourly.thunder_probability; delete (p.members.deterministic.intervals || {}).thunder_probability; });
       const w = await runCase('', { nbm: none, gefs: pointsAt('gefs', 4, false) });
-      check(/needs thunder guidance this profile does not have yet/.test(w.v.all) && !/placeholders|Placeholder/.test(w.v.all), 'NBM file without thunder: lightning potential stays unavailable, as worded before'); }
+      check(/needs thunder guidance this profile does not have yet/.test(w.v.all) && !/placeholders|Placeholder/.test(w.v.all), 'NBM file without thunder: lightning potential stays unavailable, as worded before');
+      check(!/placeholder/i.test(w.v.pdf || ''), 'NBM file without thunder: the PDF says nothing about placeholder thresholds'); }
     /* 10. winter box: NWS snowfall, ice and weather type for the event hours, NBM snowfall and type chances, HRRR type */
     { const WIN = { ...AIR, id: 'ev_win', name: 'Synthetic Snow Night', times: { setup: '2026-11-11T16:00', start: '2026-11-11T17:00', end: '2026-11-11T20:00' } };
       const six = Math.floor(NOW / (6 * 3600e3)) * 6 * 3600e3 - 12 * 3600e3, iso = (m) => new Date(m).toISOString().slice(0, 19) + '+00:00';
@@ -267,6 +283,12 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
       check(/^\d+\.\d in$/.test(row('NOAA NBM')[1] || '') && row('NOAA NBM')[3] === 'Snow up to 70%', `winter box, NBM row: snowfall and type chance; under 5% left out (${row('NOAA NBM').join(' | ')})`);
       check(/^Sleet \d/.test(row('NOAA HRRR')[3] || ''), `winter box, HRRR row: native type (${row('NOAA HRRR').join(' | ')})`);
       check(/isn't judged in this preview/.test(box.text) && !/sample data/.test(box.text), 'winter box: says sticking is not judged; no sample note for live files');
+      { const x = await exportsOf(p), nws = row('NWS forecast grid'), nbmR = row('NOAA NBM');
+        check(x.pdf.includes(`Winter, event hours: NWS forecast grid: snow ${nws[1]}, ice ${nws[2]}, ${nws[3]}; NOAA NBM: snow ${nbmR[1]}, ${nbmR[3]}; NOAA HRRR: ${row('NOAA HRRR')[3]}.`) && /whether it sticks isn't judged in this preview/.test(x.pdf),
+          `PDF: the winter box's rows in one line, the same values as the screen ("${(/Winter, event hours:[^.]*\.[^.]*\./.exec(x.pdf) || [''])[0].slice(0, 200)}")`);
+        const ab = (v) => v.replace(/^about /, '~');
+        check(x.tv && x.tv.winter === `Snow: NWS ${ab(nws[1])}, NBM ${ab(nbmR[1])} · Ice: NWS ${ab(nws[2])}` && x.tv.winterNote === 'one line' && !x.tv.clipped.length && x.tv.minFont >= 20,
+          `TV image: winter amounts beside the precipitation title (${x.tv ? `"${x.tv.winter}", ${x.tv.winterNote}` : 'no image data'}); nothing clipped`); }
       check(!Object.keys(st.restricted).length && !Object.keys(st.outside).length && !st.errors.length, `winter box: restricted ${list(st.restricted)}; outside ${list(st.outside)}; errors ${st.errors.length}`);
       const cred = await p.evaluate(() => ({ line: (document.querySelector('#blendLine') || {}).textContent || '', foot: (document.querySelector('#foot') || {}).textContent || '' }));
       check(/NOAA HRRR for precipitation type/.test(cred.line) && !/NBM, HRRR|GEFS[^·]*HRRR/.test(cred.line.split('for precipitation type')[0].replace(/NOAA HRRR $/, '')) && /NOAA NBM, GEFS, HRRR/.test(cred.foot), `HRRR credited: on the sources line as precipitation type only, and in the footer (${cred.line.slice(0, 160)})`);

@@ -57,7 +57,7 @@
     text(d.title, PAD, Y.title, { font: FONT(800, fitPx(d.title, 800, 56, 1260)), max: 1260 });
     { const det = [d.venue, d.when].filter(Boolean).join("  ·  "); text(det, PAD, Y.details, { font: FONT(500, fitPx(det, 500, 30, 1260)), color: C.muted, max: 1260 }); }
     const widthOf = (t, f) => { g.font = f; return g.measureText(t).width; };
-    let daylightAt = "none"; canvas.daylightNotePx = null; canvas.lightningNote = null;
+    let daylightAt = "none"; canvas.daylightNotePx = null; canvas.lightningNote = null; canvas.winterNote = null;
     if (dlLine) {
       /* the sunrise / sunset line, readable across a room. The schedule note ("Sunset during the event (5:17 PM).") follows on
          the same row: the header has no spare row (the takeaway and the rule at 214 sit just below, and the panels stay put),
@@ -90,7 +90,8 @@
       canvas.panels = panels.map(([k, cx, cy]) => { const x = PAD + cx * (pw + gap), y = top0 + cy * (ph + gap); panel(k, x, y, pw, ph); return { k, x, y, w: pw, h: ph }; }); // where each panel is (read by the TV check)
     }
     /* ---- footer ---- */
-    const foot = `${cut ? `First ${ids.length} of ${total} event hours · ` : ""}${V.custom ? "Chance, rain and gusts: the hour ending at each time · " : ""}Times are the venue's local time${d.zone ? ` (${d.zone})` : ""} · Forecast Ops · ${d.sample ? "Sample weather, not a forecast" : d.commercial ? `NWS forecast grid${d.noaa ? ` and NOAA ${d.noaa}` : ""} (public domain)` : "Personal profile, not for customers: NOAA/NWS and Open-Meteo (non-commercial)"}`;
+    const foot = `${cut ? `First ${ids.length} of ${total} event hours · ` : ""}${V.custom ? "Chance, rain and gusts: the hour ending at each time · " : ""}Times are the venue's local time${d.zone ? ` (${d.zone})` : ""} · Forecast Ops · ${d.sample ? "Sample weather, not a forecast" : d.commercial ? `NWS forecast grid${d.noaa ? ` and NOAA ${d.noaa}` : ""} (public domain)` : "Personal profile, not for customers: NOAA/NWS and Open-Meteo (non-commercial)"}${d.lightningPlaceholder ? " · Lightning thresholds are placeholders (preview)" : ""}`;
+    canvas.footer = foot;
     text(foot, PAD, HGT - 22, { font: FONT(500, 20), color: C.muted });
     canvas.daylight = daylightAt;
     canvas.theme = C.name; canvas.minFontPx = minFont; canvas.lightning = lightningSummary(V, ids).allLow ? "low-throughout" : "blocks"; canvas.typeMode = tsum.mode;
@@ -100,6 +101,18 @@
       g.fillStyle = C.panel; g.strokeStyle = C.border; g.lineWidth = 2; roundRect(x, y, w, h, 14); g.fill(); g.stroke();
       const title = { pop: "Precipitation chance", temp: "Temperature", wind: "Wind & gusts", lightning: "Lightning potential" }[key];
       text(title, x + 24, y + 46, { font: FONT(800, 32) });
+      /* the commercial winter amounts for the event hours (the panel's own hours: "Snow: NWS ~0.7 in, NBM 0.8 in · Ice: NWS ~0.01 in"),
+         right of the precipitation title: one line at 20 px, else two, else left out (canvas.winterNote says which) */
+      if (key === "pop" && d.winter) {
+        const sub = d.winter, sf = FONT(600, 20), room = x + w - 24 - (x + 24 + widthOf(title, FONT(800, 32)) + 24), Rx = x + w - 24;
+        if (widthOf(sub, sf) <= room) { text(sub, Rx, y + 46, { font: sf, color: C.muted, align: "right" }); canvas.winterNote = "one line"; }
+        else {
+          const words = sub.split(" "); let best = null;
+          for (let i = 1; i < words.length; i++) { const a = words.slice(0, i).join(" "), b2 = words.slice(i).join(" "), m = Math.max(widthOf(a, sf), widthOf(b2, sf)); if (!best || m < best.m) best = { a, b: b2, m }; }
+          if (best && best.m <= room) { text(best.a, Rx, y + 30, { font: sf, color: C.muted, align: "right" }); text(best.b, Rx, y + 53, { font: sf, color: C.muted, align: "right" }); canvas.winterNote = "two lines"; }
+          else canvas.winterNote = "left out";
+        }
+      }
       const hz = { pop: "hz-rain", wind: "hz-wind" }[key], flagged = hz && rows[hz] && ids.some((i) => rows[hz].cells[i] && rows[hz].cells[i].state === "concern");
       const L = x + 84, R = x + w - 24, T = y + (flagged ? 150 : 116), B = y + h - 62, n = ids.length, bw = (R - L) / n, X = (j) => L + (j + 0.5) * bw;
       /* hour labels: every hour when they fit at 24 px, otherwise every 2nd or 3rd */

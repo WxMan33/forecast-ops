@@ -572,7 +572,8 @@
      model guidance where we have it (NBM snowfall and type chances, HRRR type). Amounts and type only: whether snow sticks
      to grass or pavement needs more than this and isn't judged here. Totals use the same hour-ending window as the page. */
   const PTYPE_WORD = { snow: "Snow", sleet: "Sleet", freezing_rain: "Freezing rain", mix: "Mixed", rain: "Rain" };
-  function noaaWinterBox(V) {
+  /* the winter rows for the event hours (NWS grid, NOAA NBM, NOAA HRRR): [source, snow, ice, type] */
+  function noaaWinterData(V) {
     const B = lastRes && lastRes.parts && lastRes.parts.B, ms = V.span, s = ms[0] - H, e = ms[ms.length - 1];
     const at = (m) => fmt.clock(m, ev.tz).replace(":00", "");
     const ix = B ? new Map(B.ms.map((m, i) => [m, i])) : new Map();
@@ -608,8 +609,14 @@
     const rows = [["NWS forecast grid", amount(nws, "snowfall", 1), amount(nws, "ice_accumulation", 2), typeRanges(nws)],
       ...(nbm ? [["NOAA NBM", amount(nbm, "snowfall", 1), null, typeChances(nbm)]] : []),
       ...(hrrr ? [["NOAA HRRR", null, null, typeRanges(hrrr)]] : [])].filter((r) => r.slice(1).some((x) => x != null));
-    const cell = (x) => `<td>${x == null ? '<span class="bx-note">—</span>' : esc(x)}</td>`;
     const sample = lastRes.noaa && lastRes.noaa.sample ? [lastRes.noaa.sample] : [];
+    return { rows, sample: sample[0] || null };
+  }
+  /* the screen's winter box; the PDF and the TV image say the same rows in a line (event-briefing-ui.js winterLine) */
+  function noaaWinterBox(V) {
+    const { rows, sample: smp } = noaaWinterData(V), sample = smp ? [smp] : [];
+    if (lastView) lastView.winterNoaa = { rows, sample: smp };
+    const cell = (x) => `<td>${x == null ? '<span class="bx-note">—</span>' : esc(x)}</td>`;
     return `<div class="ev-wbox" data-winter="noaa"><b>Winter: snow and ice</b>${rows.length ? `
       <table class="ev-wtab"><thead><tr><th scope="col">Source</th><th scope="col">Snow</th><th scope="col">Ice</th><th scope="col">Type</th></tr></thead>
       <tbody>${rows.map((r) => `<tr><th scope="row">${esc(r[0])}</th>${cell(r[1])}${cell(r[2])}${cell(r[3])}</tr>`).join("")}</tbody></table>` : '<p class="bx-note">No snow or ice guidance reaches these hours yet.</p>'}
@@ -619,7 +626,7 @@
   async function winterRead(V) {
     const my = ++winterGen, box = $("evWinter"), W = C.winter;
     const wintry = window.EventHourlyCharts.wintry(V); // the same test the dashboard's snow tile uses
-    if (lastView) lastView.winter = null;
+    if (lastView) { lastView.winter = null; lastView.winterNoaa = null; }
     if (!wintry || !box) { if (box) { box.hidden = true; box.innerHTML = ""; } return; }
     box.hidden = false; box.innerHTML = '<p class="bx-note">Winter: checking what could stick at the venue…</p>';
     if (O.Data.commercial) { box.innerHTML = noaaWinterBox(V); return; }
@@ -780,7 +787,9 @@
       const data = { title: lastRes && lastRes.sample ? ev.name : $("evName").textContent /* a sample image keeps "(sample)", like print */, venue: $("evVenue").textContent, when: (ev.day ? `Day ${ev.day.index + 1} of ${ev.day.count} · ` : "") + $("evWhen").textContent, takeaway: $("decision").textContent,
         daylight: lastView && lastView.daylight && lastView.daylight.note ? lastView.daylight.note : "",
         daylightLine: lastView && lastView.daylight && window.EventDaylight ? window.EventDaylight.lineText(lastView.daylight) : "",
-        sample: !!(lastRes && lastRes.sample), commercial: !!(lastRes && lastRes.commercial), noaa: (lastRes && lastRes.noaa && lastRes.noaa.names) || "", updated: when(updatedMs), zone: fmt.zone(lastHourly.V.span[0], ev.tz), view: lastHourly.V, nwsTypes: lastHourly.nwsTypes, gustLimit: ev.gust || 25, sun: lastHourly.sun || [],
+        sample: !!(lastRes && lastRes.sample), commercial: !!(lastRes && lastRes.commercial), noaa: (lastRes && lastRes.noaa && lastRes.noaa.names) || "",
+        winter: lastView && lastView.winterNoaa ? BUI.winterLine(lastView.winterNoaa, { short: true }) : "",
+        lightningPlaceholder: !!(lastRes && lastRes.ctx && lastRes.ctx.th && lastRes.ctx.th.placeholder), updated: when(updatedMs), zone: fmt.zone(lastHourly.V.span[0], ev.tz), view: lastHourly.V, nwsTypes: lastHourly.nwsTypes, gustLimit: ev.gust || 25, sun: lastHourly.sun || [],
         /* the four charts (default) or the hourly table, both 1920 x 1080 */
         layout: layoutSel && layoutSel.value === "table" ? "table" : "charts",
         stamp: `${l.slice(0, 10)}-${l.slice(11, 13)}${l.slice(14, 16)}`,
