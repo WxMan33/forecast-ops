@@ -171,4 +171,11 @@ finally:
     m.fetch = orig
 assert got == m.dt.datetime(2026, 12, 26, 11, tzinfo=m.UTC), got
 assert calls[0].endswith("hrrr.t12z.wrfsfcf48.grib2.idx"), "completeness is judged by the last forecast hour"
+calls.clear(); m.fetch = fetch_lc
+try:
+    got = m.latest_cycle("hrrr", now=m.dt.datetime(2026, 12, 26, 14, 40, tzinfo=m.UTC), every=6)
+finally:
+    m.fetch = orig
+assert got == m.dt.datetime(2026, 12, 26, 6, tzinfo=m.UTC), got  # 12Z incomplete in the fake, so the 06Z 48 h run
+assert calls[0].endswith("hrrr.t12z.wrfsfcf48.grib2.idx")
 print("ok - stale and unavailable checks")

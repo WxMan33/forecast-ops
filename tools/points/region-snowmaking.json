@@ -1,5 +1,5 @@
 {
- "note": "Public 1-degree grid for the Snowmaking Region tab (37-46N, 88-80W). No venue data.",
+ "note": "Public 1-degree grid for the Snowmaking Region tab (37-46N, 88-80W), plus the page's two public demo points. No venue data.",
  "points": [
   {
    "id": "g37_88",
@@ -540,6 +540,18 @@
    "name": "46N 80W",
    "lat": 46,
    "lon": -80
+  },
+  {
+   "id": "demo-a",
+   "name": "Demo A",
+   "lat": 39.14717,
+   "lon": -84.88726
+  },
+  {
+   "id": "demo-b",
+   "name": "Demo B",
+   "lat": 40.67253,
+   "lon": -82.50079
   }
  ]
 }

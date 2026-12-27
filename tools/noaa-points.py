@@ -455,9 +455,9 @@ def build(model, cycle, points, workers):
     return feed, ev
 
 
-def latest_cycle(model, now=None):
+def latest_cycle(model, now=None, every=None):
     now = now or dt.datetime.now(UTC)
-    step = 1 if model in ("hrrr", "rrfs") else (12 if model in ("ifs", "ens") else 6)
+    step = every or (1 if model in ("hrrr", "rrfs") else (12 if model in ("ifs", "ens") else 6))
     c = now.replace(minute=0, second=0, microsecond=0)
     c -= dt.timedelta(hours=c.hour % step)
     m = MODELS[model]
@@ -477,6 +477,8 @@ def main():
     ap.add_argument("--model", choices=sorted(MODELS), required=True)
     ap.add_argument("--cycle", help="YYYYMMDDHH (default: the newest complete cycle)")
     ap.add_argument("--points", default=str(Path(__file__).with_name("points") / "points.json"))
+    ap.add_argument("--every", type=int, choices=(1, 3, 6, 12), help="only consider cycles at multiples of this many hours "
+                    "(e.g. 6 for HRRR's 48 h runs)")
     ap.add_argument("--max-hour", type=int, help="stop after this forecast hour (for quick checks)")
     ap.add_argument("--workers", type=int, default=12)
     ap.add_argument("--fields", action="append", default=[], choices=sorted(FIELD_SETS), help="add an opt-in field set")
@@ -490,7 +492,7 @@ def main():
     if a.mirror != "aws":
         root = MIRRORS.get(a.model, {}).get(a.mirror) or ap.error(f"no {a.mirror} mirror for {a.model}")
         MODELS[a.model] = {**MODELS[a.model], "root": root, "workers": 12}
-    cycle = dt.datetime.strptime(a.cycle, "%Y%m%d%H").replace(tzinfo=UTC) if a.cycle else latest_cycle(a.model)
+    cycle = dt.datetime.strptime(a.cycle, "%Y%m%d%H").replace(tzinfo=UTC) if a.cycle else latest_cycle(a.model, every=a.every)
     if a.max_hour is not None:
         orig = MODELS[a.model]["hours"]
         MODELS[a.model]["hours"] = lambda c: [h for h in orig(c) if h <= a.max_hour]
