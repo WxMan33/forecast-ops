@@ -392,7 +392,8 @@
      Values come from the same briefing as the screen; nothing here recalculates the forecast. Black-and-white safe. */
   /* the commercial winter rows ([source, snow, ice, type], beta-event.js noaaWinterData) in one line. The PDF gives every
      row ("NWS forecast grid: snow 0.7 in, ice 0.01 in, Snow 4–8 PM; NOAA NBM: …"); short, for the TV image, groups the amounts
-     by element ("Snow: NWS ~0.7 in, NBM 0.8 in · Ice: NWS ~0.01 in") and names types only when no source has an amount */
+     by element ("Snow: NWS ~0.7 in, NBM 0.8 in · Ice: NWS ~0.01 in · HRRR Sleet 4–8 PM"): icy types (sleet, freezing rain,
+     mix) are always named, and snow's own ranges only when no source has an amount */
   function winterLine(W, { short = false } = {}) {
     if (!W || !W.rows) return '';
     const quiet = (t) => !t || t === 'None' || t === 'Under 5%';
@@ -400,7 +401,11 @@
     const nm = (n) => n.replace(/^NWS forecast grid$/, 'NWS').replace(/^NOAA /, ''), amt = (v) => v.replace(/^about /, '~');
     const by = (k, label) => { const xs = W.rows.filter((r) => r[k]).map((r) => `${nm(r[0])} ${amt(r[k])}`); return xs.length ? `${label}: ${xs.join(', ')}` : ''; };
     const amounts = [by(1, 'Snow'), by(2, 'Ice')].filter(Boolean);
-    if (amounts.length) return amounts.join(' · ');
+    /* with amounts shown, the icy types still are: each source's sleet, freezing rain or mix ranges and chances (snow is
+       already in the amounts) */
+    const icy = W.rows.filter((r) => !quiet(r[3])).map((r) => { const xs = String(r[3]).split(', ').filter((t) => !/^snow\b/i.test(t)).map((t) => t[0].toUpperCase() + t.slice(1));
+      return xs.length ? `${nm(r[0])} ${xs.join(', ')}` : ''; }).filter(Boolean);
+    if (amounts.length) return [...amounts, ...icy].join(' · ');
     const types = W.rows.filter((r) => !quiet(r[3])).map((r) => `${nm(r[0])} ${r[3]}`);
     return types.length ? `Type: ${types.join(', ')}` : '';
   }

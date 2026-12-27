@@ -34,4 +34,13 @@ check("focusOf: hours outside every part of the schedule give the hours alone, n
   const it={windows:[{from:T-2*H,to:T,hours:[{ms:T-2*H},{ms:T-H}]}],phaseOnly:[]};
   const f=U.focusOf(it,phases);assert.equal(f.text,"");assert.equal(f.from,T-2*H);assert.equal(f.to,T);
   assert.equal(U.focusOf({windows:[{from:T+3*H,to:T+5*H,hours:[{ms:T+3*H},{ms:T+4*H}]}],phaseOnly:[]},phases).text,"During show")});
+check("winter line: the PDF names every row; the TV groups amounts and always names icy types",()=>{
+  const W={rows:[["NWS forecast grid","about 0.7 in","about 0.01 in","Snow 4–8 PM"],["NOAA NBM","0.8 in",null,"Snow up to 70%"],["NOAA HRRR",null,null,"Sleet 4–8 PM"]]};
+  assert.equal(U.winterLine(W),"NWS forecast grid: snow about 0.7 in, ice about 0.01 in, Snow 4–8 PM; NOAA NBM: snow 0.8 in, Snow up to 70%; NOAA HRRR: Sleet 4–8 PM");
+  assert.equal(U.winterLine(W,{short:true}),"Snow: NWS ~0.7 in, NBM 0.8 in · Ice: NWS ~0.01 in · HRRR Sleet 4–8 PM");
+  assert.equal(U.winterLine({rows:[["NWS forecast grid","0.2 in","0.05 in","Snow 4–6 PM, Freezing rain 6–8 PM"],["NOAA NBM","0.3 in",null,"Snow up to 40%, freezing rain up to 30%"]]},{short:true}),
+    "Snow: NWS 0.2 in, NBM 0.3 in · Ice: NWS 0.05 in · NWS Freezing rain 6–8 PM · NBM Freezing rain up to 30%");
+  assert.equal(U.winterLine({rows:[["NWS forecast grid","1.0 in",null,"Snow 4–8 PM"],["NOAA NBM","1.1 in",null,"Under 5%"]]},{short:true}),"Snow: NWS 1.0 in, NBM 1.1 in");
+  assert.equal(U.winterLine({rows:[["NWS forecast grid",null,null,"None"],["NOAA HRRR",null,null,"Snow 4–8 PM"]]},{short:true}),"Type: HRRR Snow 4–8 PM");
+  assert.equal(U.winterLine({rows:[]},{short:true}),"");assert.equal(U.winterLine(null),"")});
 console.log(n+" presentation checks passed");

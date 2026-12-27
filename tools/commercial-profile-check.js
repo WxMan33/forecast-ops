@@ -287,8 +287,8 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
         check(x.pdf.includes(`Winter, event hours: NWS forecast grid: snow ${nws[1]}, ice ${nws[2]}, ${nws[3]}; NOAA NBM: snow ${nbmR[1]}, ${nbmR[3]}; NOAA HRRR: ${row('NOAA HRRR')[3]}.`) && /whether it sticks isn't judged in this preview/.test(x.pdf),
           `PDF: the winter box's rows in one line, the same values as the screen ("${(/Winter, event hours:[^.]*\.[^.]*\./.exec(x.pdf) || [''])[0].slice(0, 200)}")`);
         const ab = (v) => v.replace(/^about /, '~');
-        check(x.tv && x.tv.winter === `Snow: NWS ${ab(nws[1])}, NBM ${ab(nbmR[1])} · Ice: NWS ${ab(nws[2])}` && x.tv.winterNote === 'one line' && !x.tv.clipped.length && x.tv.minFont >= 20,
-          `TV image: winter amounts beside the precipitation title (${x.tv ? `"${x.tv.winter}", ${x.tv.winterNote}` : 'no image data'}); nothing clipped`); }
+        check(x.tv && x.tv.winter === `Snow: NWS ${ab(nws[1])}, NBM ${ab(nbmR[1])} · Ice: NWS ${ab(nws[2])} · HRRR ${row('NOAA HRRR')[3]}` && /^(one line|two lines)$/.test(x.tv.winterNote) && !x.tv.clipped.length && x.tv.minFont >= 20,
+          `TV image: winter amounts, and HRRR's sleet, beside the precipitation title (${x.tv ? `"${x.tv.winter}", ${x.tv.winterNote}` : 'no image data'}); nothing clipped`); }
       check(!Object.keys(st.restricted).length && !Object.keys(st.outside).length && !st.errors.length, `winter box: restricted ${list(st.restricted)}; outside ${list(st.outside)}; errors ${st.errors.length}`);
       const cred = await p.evaluate(() => ({ line: (document.querySelector('#blendLine') || {}).textContent || '', foot: (document.querySelector('#foot') || {}).textContent || '' }));
       check(/NOAA HRRR for precipitation type/.test(cred.line) && !/NBM, HRRR|GEFS[^·]*HRRR/.test(cred.line.split('for precipitation type')[0].replace(/NOAA HRRR $/, '')) && /NOAA NBM, GEFS, HRRR/.test(cred.foot), `HRRR credited: on the sources line as precipitation type only, and in the footer (${cred.line.slice(0, 160)})`);

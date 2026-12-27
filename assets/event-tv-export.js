@@ -102,14 +102,16 @@
       const title = { pop: "Precipitation chance", temp: "Temperature", wind: "Wind & gusts", lightning: "Lightning potential" }[key];
       text(title, x + 24, y + 46, { font: FONT(800, 32) });
       /* the commercial winter amounts for the event hours (the panel's own hours: "Snow: NWS ~0.7 in, NBM 0.8 in · Ice: NWS ~0.01 in"),
-         right of the precipitation title: one line at 20 px, else two, else left out (canvas.winterNote says which) */
+         right of the precipitation title: one line at 20 px, else two, else "Snow and ice: see the briefing" (canvas.winterNote says which) */
       if (key === "pop" && d.winter) {
         const sub = d.winter, sf = FONT(600, 20), room = x + w - 24 - (x + 24 + widthOf(title, FONT(800, 32)) + 24), Rx = x + w - 24;
         if (widthOf(sub, sf) <= room) { text(sub, Rx, y + 46, { font: sf, color: C.muted, align: "right" }); canvas.winterNote = "one line"; }
         else {
-          const words = sub.split(" "); let best = null;
-          for (let i = 1; i < words.length; i++) { const a = words.slice(0, i).join(" "), b2 = words.slice(i).join(" "), m = Math.max(widthOf(a, sf), widthOf(b2, sf)); if (!best || m < best.m) best = { a, b: b2, m }; }
+          /* two lines: broken between "·" groups when that fits, else between words, at the most even split */
+          const evenest = (parts, sep) => { let b0 = null; for (let i = 1; i < parts.length; i++) { const a = parts.slice(0, i).join(sep), b2 = parts.slice(i).join(sep), m = Math.max(widthOf(a, sf), widthOf(b2, sf)); if (!b0 || m < b0.m) b0 = { a, b: b2, m }; } return b0; };
+          const byGroup = evenest(sub.split(" · "), " · "); let best = byGroup && byGroup.m <= room ? byGroup : evenest(sub.split(" "), " ");
           if (best && best.m <= room) { text(best.a, Rx, y + 30, { font: sf, color: C.muted, align: "right" }); text(best.b, Rx, y + 53, { font: sf, color: C.muted, align: "right" }); canvas.winterNote = "two lines"; }
+          else if (widthOf("Snow and ice: see the briefing", sf) <= room) { text("Snow and ice: see the briefing", Rx, y + 46, { font: sf, color: C.muted, align: "right" }); canvas.winterNote = "pointer"; }
           else canvas.winterNote = "left out";
         }
       }
