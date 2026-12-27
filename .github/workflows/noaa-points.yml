@@ -1,0 +1,91 @@
+name: Refresh NOAA point files (feeds/points)
+# DRAFT, held for Brad's line: a new scheduled job on standard GitHub-hosted runners (forecast-ops is public, so no
+# minutes are billed). Schedules only run from main, so this file does nothing until it is merged.
+# Two schedules, from measured S3 finish times (ws3, #84 8108123033):
+#   HRRR + NBM at cycle + 2:20 (their 48 h / f168 files are complete by then)        about 2.5 min
+#   GFS + GEFS at cycle + 5:05 (GFS f168 lands about 4.3 h after the cycle, GEFS 4.8 h) about 3.5 min
+# Each model runs, is checked and is published on its own: one failure never blocks the others. A model's file is
+# replaced only when the new run decoded cleanly (no errors, no missing field, no hour lost to an unpublished file)
+# and is a newer cycle; otherwise the last good file stays and the new one is kept as run evidence.
+# TODO before merge: pin the three actions below to full commit SHAs (the lookup is outside ws2's repo scope).
+on:
+  schedule:
+    - cron: "20 2,8,14,20 * * *"
+    - cron: "5 5,11,17,23 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: noaa-points-feed
+  cancel-in-progress: false
+jobs:
+  points:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pinned GRIB decoder
+        run: python -m pip install eccodes==2.50.0 numpy
+      - name: Offline checks
+        run: python tools/noaa-points-test.py
+      - name: Collect, check and stage each model on its own
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          case "$SCHEDULE" in
+            "20 2,8,14,20 * * *") jobs="hrrr-sites nbm-sites hrrr-snowmaking-region" ;;
+            "5 5,11,17,23 * * *") jobs="gfs-sites gefs-sites" ;;
+            *) jobs="hrrr-sites nbm-sites hrrr-snowmaking-region gfs-sites gefs-sites" ;;
+          esac
+          mkdir -p feeds/points out
+          ok=0; failed=0; : > out/status.txt
+          for j in $jobs; do
+            case "$j" in
+              hrrr-sites) args="--model hrrr --fields snowmaking" ;;
+              hrrr-snowmaking-region) args="--model hrrr --every 6 --fields snowmaking --points tools/points/region-snowmaking.json" ;;
+              *) args="--model ${j%-sites}" ;;
+            esac
+            model="${j%%-*}"; dir="out/$j"
+            if ! python tools/noaa-points.py $args --workers 12 --out "$dir"; then
+              echo "$j: FAILED (collector error)" >> out/status.txt; failed=$((failed+1)); continue; fi
+            new="$dir/$model/latest.json"
+            if ! python tools/noaa-points-test.py --feed "$new" > /dev/null; then
+              echo "$j: FAILED (feed validation)" >> out/status.txt; failed=$((failed+1)); continue; fi
+            if ! why="$(python tools/noaa-points-test.py --publishable "$new" | tail -1)"; then
+              echo "$j: KEPT last good file ($why)" >> out/status.txt; failed=$((failed+1)); continue; fi
+            dest="feeds/points/$j.json"
+            newc="$(python -c "import json,sys;print(json.load(open(sys.argv[1]))['cycle'])" "$new")"
+            oldc="$(python -c "import json,sys;print(json.load(open(sys.argv[1]))['cycle'])" "$dest" 2>/dev/null || echo none)"
+            if [ "$newc" = "$oldc" ]; then echo "$j: unchanged ($newc)" >> out/status.txt; ok=$((ok+1)); continue; fi
+            cp "$new" "$dest"; echo "$j: updated to $newc" >> out/status.txt; ok=$((ok+1))
+          done
+          cat out/status.txt; cat out/status.txt >> "$GITHUB_STEP_SUMMARY"
+          if [ "$ok" = 0 ]; then echo "every model failed"; exit 1; fi
+      - name: Publish feeds/points (same-origin, read by Event Manager and Snowmaking)
+        run: |
+          git config user.name "forecast-ops NOAA points collector"
+          git config user.email "actions@users.noreply.github.com"
+          git add feeds/points
+          outside="$(git diff --cached --name-only | grep -v '^feeds/points/' || true)"
+          if [ -n "$outside" ]; then echo "refusing: staged outside feeds/points: $outside"; exit 1; fi
+          if git diff --cached --quiet; then echo "nothing new"; exit 0; fi
+          git commit -m "data: refresh NOAA point files (feeds/points)"
+          for try in 1 2 3; do
+            if git pull --rebase && git push; then exit 0; fi
+            echo "push attempt $try failed"; sleep $((try * 15))
+          done
+          exit 1
+      - name: Keep this run's files as evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: noaa-points-run
+          path: |
+            out/status.txt
+            out/**/latest.json
+          retention-days: 14
