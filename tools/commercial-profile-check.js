@@ -127,11 +127,34 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
       await com.p.evaluate(() => { window.print = () => {}; const b = document.getElementById('printBtn'); if (b) b.click(); }); await com.p.clock.runFor(500);
       const csrc = await com.p.evaluate(() => [...document.querySelectorAll('.pv-src')].map((e) => e.textContent).join(' '));
       check(!Object.keys(com.st.restricted).length, `same browser, commercial: the shared link and PDF made no Open-Meteo request (${list(com.st.restricted)})`);
-      check(!/Open-Meteo|Personal profile/.test(viaLink.foot + csrc), 'same browser, commercial: footer and PDF name neither Open-Meteo nor the personal profile');
+      check(!/Open-Meteo|Personal profile|Model guidance only/.test(viaLink.foot + csrc) && /Built from the NWS forecast grid; not an official forecast or warning/.test(viaLink.foot), 'same browser, commercial: footer and PDF name neither Open-Meteo nor the personal profile; the footer says it is built from the NWS grid');
       await com.ctx.close();
       const fresh = await open(browser, base, { seed: false }); await fresh.p.goto(plink.replace(/^https?:\/\/[^/]+/, base)); const clean = await read(fresh.p);
       check(JSON.stringify(viaLink) === JSON.stringify(clean), `same browser, commercial: the briefing equals a fresh browser's, so no Open-Meteo value carried over${JSON.stringify(viaLink) === JSON.stringify(clean) ? '' : ' (' + JSON.stringify(viaLink).slice(0, 160) + ' vs ' + JSON.stringify(clean).slice(0, 160) + ')'}`);
       await fresh.ctx.close(); }
+    /* 4b. personal then commercial in the SAME TAB (same sessionStorage, where the page caches answers): the personal page
+       fills the cache with Open-Meteo answers, then the tab opens the commercial shared link; asking again for an address
+       that is in the cache must still be refused, as must every restricted loader, with no request sent */
+    { const t = await open(browser, base, { personal: true });
+      await t.p.goto(`${base}/event-beta.html?data=personal&ev=${EVENT.id}`); await settle(t.p);
+      const cached = await t.p.evaluate(() => Object.keys(sessionStorage).map((k) => k.replace(/^[^h]*(?=https?:)/, '')).filter((u) => /open-meteo\.com/.test(u)));
+      await t.ctx.grantPermissions(['clipboard-read', 'clipboard-write']); await t.p.locator('button', { hasText: 'Copy link' }).first().click().catch(() => {}); await t.p.clock.runFor(300);
+      const link = await t.p.evaluate(() => navigator.clipboard.readText()).catch(() => '');
+      check(cached.length > 0, `same tab: the personal page cached ${cached.length} Open-Meteo answers in this tab`);
+      t.st.personal = false; t.st.restricted = {};
+      await t.p.goto(link.replace(/^https?:\/\/[^/]+/, base)); await settle(t.p);
+      const r = await t.p.evaluate(async (urls) => { const O = window.Ops, C = O.Core, CFG = C.config, where = { lat: 39.1, lon: -84.5 }, out = {};
+        const still = urls.filter((u) => Object.keys(sessionStorage).some((k) => k.endsWith(u))).length;
+        const tr = async (k, f) => { try { const x = await f(); out[k] = x && (x.empty || (x.failures && Object.keys(x.failures).length)) ? 'refused' : 'returned data'; } catch (e) { out[k] = /commercial/.test(e.message) ? 'refused' : 'error: ' + e.message; } };
+        for (const u of urls.slice(0, 3)) await tr('cached ' + u.slice(8, 60), () => O.Data.getJSON(u));
+        await tr('blend models', () => O.Data.loadModels(CFG.blend, { ...where, days: 2 }));
+        await tr('ensembles', () => O.Data.loadEnsemble(CFG.blendEns, { ...where, days: 2 }));
+        await tr('winter guidance', () => O.Data.loadEnsemble(CFG.winter, { ...where, days: 2 }));
+        return { out, still, commercial: O.Data.commercial }; }, cached);
+      const bad = Object.entries(r.out).filter(([, v]) => v !== 'refused');
+      check(r.commercial && r.still > 0 && !bad.length, `same tab, commercial: with ${r.still} Open-Meteo answers still cached, cached addresses and every restricted loader are refused${bad.length ? ' (' + bad.map(([k, v]) => k + ': ' + v).join('; ') + ')' : ''}`);
+      check(!Object.keys(t.st.restricted).length, `same tab, commercial: no restricted request (${list(t.st.restricted)})`);
+      await t.ctx.close(); }
     /* 5. NWS grid down: no silent fallback */
     { const { ctx, p, st } = await open(browser, base, { scenario: { nws: { status: 500 } } });
       await p.goto(`${base}/event-beta.html?data=commercial&ev=${EVENT.id}`); await settle(p); await p.clock.runFor(16000);

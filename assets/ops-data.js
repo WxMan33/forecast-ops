@@ -113,7 +113,7 @@
   async function getJSON(url, cacheMin = 15, headers) {
     /* commercial profile: one guard for every caller. A source we can't use commercially is refused here, before any
        request, so a new or forgotten call site fails visibly instead of quietly reaching it */
-    if (commercial && RESTRICTED.test(String(url))) throw new Error("Not available on the commercial data profile");
+    if (commercial && restricted(url)) throw new Error("Not available on the commercial data profile");
     const key = CACHE + url, waits = storeOf(), store = cacheMin ? waits : null;
     if (store) {
       const c = cacheRead(store, key, cacheMin * 60e3);
@@ -236,7 +236,10 @@
      default, or ?data=personal): Brad's own non-commercial workflow on Open-Meteo, labelled "not for customers" on its
      footer and PDF. A shared link always opens on commercial (beta-event.js), and the commercial guard below refuses
      Open-Meteo before the browser cache is read, so a personal session in the same browser can't reach a commercial page. */
-  const RESTRICTED = /^https?:\/\/([a-z0-9-]+\.)*open-meteo\.com\//i;
+  /* restricted on the commercial profile, judged by the host the browser would really contact (any port, userinfo,
+     protocol-relative or trailing-dot form); an address that can't be parsed is refused too */
+  const RESTRICTED_HOST = /(^|\.)open-meteo\.com\.?$/i;
+  const restricted = (url) => { try { return RESTRICTED_HOST.test(new URL(String(url).trim(), (root.location && root.location.href) || "https://x.invalid/").hostname); } catch (e) { return true; } };
   /* data profile: ?data=commercial or ?data=personal; with neither, Event Manager opens on the commercial profile (preview)
      and every other page on the personal one, as before */
   const commercial = (() => { try { const q = root.location.search, m = /[?&]data=(commercial|personal)(&|$)/.exec(q);
@@ -393,7 +396,7 @@
     }));
     return out;
   }
-  const OpsData = { getJSON, retryAfterSeconds, loadModelMeta, fetchModel, pick, loadModels, buildModels, loadEnsemble, buildEnsemble, zeroTinySnowfall, toMeters, loadNWS, nwsAxis, nwsZone, commercial, RRFS_FEED, withAxis, directRrfsResponse, loadDirectRrfs };
+  const OpsData = { getJSON, retryAfterSeconds, loadModelMeta, fetchModel, pick, loadModels, buildModels, loadEnsemble, buildEnsemble, zeroTinySnowfall, toMeters, loadNWS, nwsAxis, nwsZone, commercial, RRFS_FEED, restricted, withAxis, directRrfsResponse, loadDirectRrfs };
   if (typeof module !== "undefined" && module.exports) module.exports = OpsData;
   root.OpsData = OpsData;
 })(typeof self !== "undefined" ? self : globalThis);
