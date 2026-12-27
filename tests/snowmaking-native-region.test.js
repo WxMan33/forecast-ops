@@ -16,7 +16,9 @@ test("native file: every cell and both demo points are found; payloads are fo-po
   A.deepEqual(Object.fromEntries(Object.entries(p.fields).map(([k, f]) => [k, f.units])),
     { temperature_2m: "degC", dew_point_2m: "degC", wind_speed_10m: "m/s", wind_gusts_10m: "m/s", precipitation: "mm", surface_pressure: "hPa", ptype: "category" });
   const raw = FILE.points[0].members.deterministic.hourly;
-  A.equal(p.fields.surface_pressure.values[0], raw.surface_pressure[0] / 100, "Pa → hPa");
+  A.equal(FILE.units.surface_pressure, "hPa", "the point layer writes hPa"); A.equal(p.fields.surface_pressure.values[0], raw.surface_pressure[0]);
+  const pa = R.payload({ ...FILE, units: { ...FILE.units, surface_pressure: "Pa" } }, { ...FILE.points[0], members: { deterministic: { hourly: { surface_pressure: [97300] } } } });
+  A.equal(pa.fields.surface_pressure.values[0], 973, "Pa is also read, as hPa");
   A.ok(Math.abs(p.fields.wind_speed_10m.values[1] - raw.wind_speed_10m[1] / 1.943844) < 1e-9, "kn → m/s"); });
 test("native file refused, with the reason, when stale, foreign, incomplete or lacking a field", () => {
   A.match(R.nativeAnswers(FILE, POINTS, Date.parse("2026-12-27T07:00:00Z")).why, /13 h old/);
