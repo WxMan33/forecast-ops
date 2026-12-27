@@ -254,12 +254,12 @@ for dry in ((), tuple(p["id"] for p in REGION), ("cvg",)):
 assert fa["missing"] == {} and list(fb["missing"]) == ["precipitation"], "missing is worked out per file, not over both"
 
 # the command line: one pass only when both files pick the same cycle; otherwise each gets its own pass, as today
-def run_main(argv, cycles, also_fails=False):
+def run_main(argv, cycles, also_fails=False, fail_with=RuntimeError):
     calls, saved = [], (m.latest_cycle, m.build, m.build_sets, m.write, sys.argv)
     m.latest_cycle = lambda model, now=None, every=None: (_ for _ in ()).throw(SystemExit("no cycle")) if cycles.get(every) is None else cycles[every]
     def build(model, cycle, pts, w):
         calls.append(("build", cycle.hour, len(pts)))
-        if also_fails and len(pts) == 6: raise RuntimeError("decode failed")
+        if also_fails and len(pts) == 6: raise fail_with("hrrr 2026122718: no .idx files found")
         return {"n": len(pts)}, []
     m.build, m.build_sets = build, lambda model, cycle, sets, w: calls.append(("sets", cycle.hour, [len(s) for s in sets])) or [({"n": len(s)}, []) for s in sets]
     m.write = lambda model, cycle, feed, ev, out, note=None: calls.append(("write", out, cycle.hour, feed["n"]))
@@ -278,6 +278,8 @@ assert run_main(ALSO, {None: T(19), 6: T(18)}) == [("build", 19, 2), ("write", "
     "different cycles: two passes, each on its own cycle"
 assert run_main(ALSO, {None: T(19), 6: T(18)}, also_fails=True) == [("build", 19, 2), ("write", "S", 19, 2), ("build", 18, 6)], \
     "region pass fails: sites file still written, region left empty (the workflow then runs it on its own)"
+assert run_main(ALSO, {None: T(19), 6: T(18)}, also_fails=True, fail_with=SystemExit) == [("build", 19, 2), ("write", "S", 19, 2), ("build", 18, 6)], \
+    "the collector's own failure (SystemExit) in the region pass must not fail the sites file either (ws3)"
 assert run_main(ALSO, {None: T(19), 6: None}) == [("build", 19, 2), ("write", "S", 19, 2)], "no region cycle: sites only"
 assert run_main(["--cycle", "2026122718"] + ALSO, {}) == [("sets", 18, [2, 6]), ("write", "S", 18, 2), ("write", "R", 18, 6)]
 wf = (Path(__file__).parent.parent / ".github/workflows/noaa-points.yml").read_text()

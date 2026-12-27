@@ -599,7 +599,7 @@ def main():
     if also_cycle is None: return
     try:  # its own pass, exactly as a separate run; a failure here leaves --also-out empty and does not fail the main file
         write(a.model, also_cycle, *build(a.model, also_cycle, also, a.workers), a.also_out, "own pass, different cycle")
-    except Exception as e:
+    except (Exception, SystemExit) as e:  # the collector's own failures are SystemExit ("no .idx files found")
         print(f"--also-points {also_cycle:%Y%m%d%H}: failed ({str(e)[:200]})")
 
 
