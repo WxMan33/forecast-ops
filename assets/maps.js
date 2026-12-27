@@ -181,9 +181,13 @@
     /* closest zoom = the Cincinnati DMA view. Landscape: the whole DMA fits inside the map (clear of the overlays).
        Portrait phone: the DMA fills the map's height; fitting its width into ~390 px would make 3-km cells ~3 px wide. */
     const c = map.getContainer(), w = c.clientWidth, h = c.clientHeight, PAD = DMAPAD();
-    const zFit = map.cameraForBounds(dma, { padding: PAD }).zoom, mY = (la) => Math.log(Math.tan(Math.PI / 4 + (la * Math.PI) / 360)) / (2 * Math.PI);
+    /* cameraForBounds gives undefined when the map is smaller than the padding (a squeezed or mid-layout container,
+       e.g. while a page is resized or torn down); keep the last limits rather than throw */
+    const camFit = map.cameraForBounds(dma, { padding: PAD }), camExt = map.cameraForBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: 10 });
+    if (!camFit || !camExt) return;
+    const zFit = camFit.zoom, mY = (la) => Math.log(Math.tan(Math.PI / 4 + (la * Math.PI) / 360)) / (2 * Math.PI);
     const zH = Math.log2((h - 40) / (512 * (mY(dma[1][1]) - mY(dma[0][1])))); // a scale limit, so the overlays' padding is not subtracted
-    const zDMA = w >= h ? zFit : Math.max(zFit, zH), zExt = map.cameraForBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: 10 }).zoom;
+    const zDMA = w >= h ? zFit : Math.max(zFit, zH), zExt = camExt.zoom;
     map.setMaxZoom(zDMA); map.setMinZoom(Math.max(4, zExt - 0.6));
     map.setMaxBounds([[Math.min(...xs) - 2.5, Math.min(...ys) - 1.8], [Math.max(...xs) + 2.5, Math.max(...ys) + 1.8]]);
     st.limits = { zDMA, ext: [[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]] };
@@ -361,7 +365,7 @@
     /* phones: the info box sits just below the (wrapping) control rows */
     const place = () => { $("mapInfo").style.top = innerWidth < 700 ? `${$("mapCtl").offsetTop + $("mapCtl").offsetHeight + 4}px` : ""; };
     if (window.ResizeObserver) new ResizeObserver(place).observe($("mapCtl")); place(); syncLabels();
-    let rz = null; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { limits(); place(); syncLabels(); }, 200); });
+    let rz = null; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { st.map.resize(); limits(); place(); syncLabels(); }, 200); });
     st.layer = layer; window.__maps = st; // test hook (read-only use)
     window.MapEmbed = {
       state: embedState,
