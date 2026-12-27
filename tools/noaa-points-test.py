@@ -209,3 +209,80 @@ for body, want in (({"stats": {"errorCount": 0}, "missing": {}, "unavailableWhy"
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tf: json.dump(body, tf)
     assert publishable(tf.name)[0] is want, body
 print("ok - stale and unavailable checks")
+
+
+# ---- one HRRR pass for two point sets (sites + Snowmaking region): each file must equal its own separate run ----
+def offline_sets(sets, dry=()):
+    """build_sets over the given point sets with the network replaced. A point's values depend on the point only (as a
+    grid cell's do); precipitation is null at points whose id is in dry, to exercise "missing" per set."""
+    cyc = m.dt.datetime(2026, 12, 26, 12, tzinfo=m.UTC)
+    def fake_fetch(url, rng=None, limit=0):
+        h = int(url.split("wrfsfcf")[1][:2])
+        tt = "anl" if h == 0 else f"{h} hour fcst"
+        return "\n".join([f"1:0:d=2026122612:TMP:2 m above ground:{tt}:", f"2:100:d=2026122612:APCP:surface:{max(h - 1, 0)}-{h} hour acc fcst:",
+                          "3:200:d=x:END:x:x:"]).encode()
+    def fake_decode(self, h, rng, var):
+        near = self.grid.setdefault("g", [{"index": round(p["lat"] * 1000 - p["lon"]), "lat": p["lat"], "lon": p["lon"], "dist_km": 1.0} for p in self.points])
+        with self.lock: self.evidence.append({"hour": h, "var": var})
+        if var == "TMP": return [273.15 + h + p["lat"] / 10 for p in self.points], "K", near
+        return [None if p["id"] in dry else p["lat"] / 100 for p in self.points], "kg m**-2", near
+    orig = (m.fetch, m.Collector.decode, dict(m.MODELS["hrrr"]))
+    m.fetch, m.Collector.decode = fake_fetch, fake_decode
+    m.MODELS["hrrr"] = {**orig[2], "hours": lambda c: [0, 1, 2, 3], "fields": {"temperature_2m": m.COMMON["temperature_2m"], "precipitation": m.COMMON["precipitation"]}}
+    m.IDX_CACHE.clear()
+    try:
+        return m.build_sets("hrrr", cyc, sets, 2)
+    finally:
+        m.fetch, m.Collector.decode = orig[0], orig[1]; m.MODELS["hrrr"] = orig[2]; m.IDX_CACHE.clear()
+
+
+def same_bytes(f):  # everything but the two run-time fields
+    return json.dumps({**f, "generatedAt": None, "stats": {**f["stats"], "seconds": None}}, separators=(",", ":"), ensure_ascii=False)
+
+
+SITES = [{"id": "cvg", "name": "CVG", "lat": 39.04456, "lon": -84.67229}, {"id": "den", "name": "Denver (DEN)", "lat": 39.8561, "lon": -104.6737}]
+REGION = [{"id": f"g{la}_{lo}", "name": f"{la}N {lo}W", "lat": la, "lon": -lo} for la in (37, 38, 39) for lo in (80, 81)]
+for dry in ((), tuple(p["id"] for p in REGION), ("cvg",)):
+    (fa, eva), (fb, evb) = offline_sets([SITES, REGION], dry)
+    (sa, sev), = offline_sets([SITES], dry)
+    (sb, _), = offline_sets([REGION], dry)
+    assert same_bytes(fa) == same_bytes(sa), f"sites file differs from its own run (dry {dry})"
+    assert same_bytes(fb) == same_bytes(sb), f"region file differs from its own run (dry {dry})"
+    assert eva is evb and sorted(map(str, eva)) == sorted(map(str, sev)), "the same messages, fetched once for both"
+    assert fa["generatedAt"] == fb["generatedAt"] and fa["cycle"] == fb["cycle"] == sa["cycle"]
+(fa, _), (fb, _) = offline_sets([SITES, REGION], tuple(p["id"] for p in REGION))
+assert fa["missing"] == {} and list(fb["missing"]) == ["precipitation"], "missing is worked out per file, not over both"
+
+# the command line: one pass only when both files pick the same cycle; otherwise each gets its own pass, as today
+def run_main(argv, cycles, also_fails=False):
+    calls, saved = [], (m.latest_cycle, m.build, m.build_sets, m.write, sys.argv)
+    m.latest_cycle = lambda model, now=None, every=None: (_ for _ in ()).throw(SystemExit("no cycle")) if cycles.get(every) is None else cycles[every]
+    def build(model, cycle, pts, w):
+        calls.append(("build", cycle.hour, len(pts)))
+        if also_fails and len(pts) == 6: raise RuntimeError("decode failed")
+        return {"n": len(pts)}, []
+    m.build, m.build_sets = build, lambda model, cycle, sets, w: calls.append(("sets", cycle.hour, [len(s) for s in sets])) or [({"n": len(s)}, []) for s in sets]
+    m.write = lambda model, cycle, feed, ev, out, note=None: calls.append(("write", out, cycle.hour, feed["n"]))
+    with tempfile.TemporaryDirectory() as td:
+        sp, rp = Path(td, "s.json"), Path(td, "r.json")
+        sp.write_text(json.dumps({"points": SITES})); rp.write_text(json.dumps({"points": REGION}))
+        sys.argv = ["noaa-points.py", "--model", "hrrr", "--points", str(sp), "--out", "S"] + [x.replace("REGION", str(rp)) for x in argv]
+        try: m.main()
+        finally: m.latest_cycle, m.build, m.build_sets, m.write, sys.argv = saved
+    return calls
+T = lambda h: m.dt.datetime(2026, 12, 27, h, tzinfo=m.UTC)
+ALSO = ["--also-points", "REGION", "--also-out", "R", "--also-every", "6"]
+assert run_main([], {None: T(18)}) == [("build", 18, 2), ("write", "S", 18, 2)], "without --also-points: unchanged"
+assert run_main(ALSO, {None: T(18), 6: T(18)}) == [("sets", 18, [2, 6]), ("write", "S", 18, 2), ("write", "R", 18, 6)], "same cycle: one pass"
+assert run_main(ALSO, {None: T(19), 6: T(18)}) == [("build", 19, 2), ("write", "S", 19, 2), ("build", 18, 6), ("write", "R", 18, 6)], \
+    "different cycles: two passes, each on its own cycle"
+assert run_main(ALSO, {None: T(19), 6: T(18)}, also_fails=True) == [("build", 19, 2), ("write", "S", 19, 2), ("build", 18, 6)], \
+    "region pass fails: sites file still written, region left empty (the workflow then runs it on its own)"
+assert run_main(ALSO, {None: T(19), 6: None}) == [("build", 19, 2), ("write", "S", 19, 2)], "no region cycle: sites only"
+assert run_main(["--cycle", "2026122718"] + ALSO, {}) == [("sets", 18, [2, 6]), ("write", "S", 18, 2), ("write", "R", 18, 6)]
+wf = (Path(__file__).parent.parent / ".github/workflows/noaa-points.yml").read_text()
+assert "hrrr-sites) args=\"--model hrrr --fields snowmaking --also-points tools/points/region-snowmaking.json --also-out out/hrrr-snowmaking-region --also-every 6\"" in wf
+assert "hrrr-snowmaking-region) args=\"--model hrrr --every 6 --fields snowmaking --points tools/points/region-snowmaking.json\"" in wf, \
+    "the region keeps its own run when the shared pass left no file"
+assert 'if [ "$j" = hrrr-snowmaking-region ] && [ -f "$dir/$model/latest.json" ]; then' in wf
+print("ok - one-pass checks")

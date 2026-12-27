@@ -365,9 +365,7 @@ class Collector:
                     for k, v in enumerate(vals): raw[name][k][i] = v
                 except Exception as e:  # recorded, never filled
                     errors.append(str(e)[:200])
-        for name in self.m["fields"]:
-            if all(v is None for col in raw[name] for v in col):
-                missing[name] = f"not in the native {self.name} files for this cycle"
+        missing = missing_in(self.name, self.m["fields"], raw, range(len(self.points)))
         self.why = {k: [f"{r} ({n} steps)" for r, n in sorted(v.items(), key=lambda x: -x[1])[:3]] for k, v in why.items()}
         return hours, raw, units, missing, unavailable, errors
 
@@ -448,25 +446,45 @@ def hourly_for(raw, units, k, hours=None, spans=None, cycle=None):
     return hourly, intervals
 
 
+def missing_in(model, fields, raw, rows):
+    """Fields with no value at any step for these points (rows: indexes into the run's points)."""
+    return {name: f"not in the native {model} files for this cycle" for name in fields
+            if all(v is None for k in rows for v in raw[name][k])}
+
+
 def label(member):
     """GEFS c00 -> control, p07 -> member07 (the member keys the existing RRFS feed uses)."""
     return "deterministic" if member is None else ("control" if member.startswith("c") else f"member{int(member[1:]):02d}")
 
 
 def build(model, cycle, points, workers):
+    return build_sets(model, cycle, [points], workers)[0]
+
+
+def build_sets(model, cycle, point_sets, workers):
+    """One download and decode pass over every point set together; one feed (and the shared evidence) per set.
+    Each feed is what build() would give for that set alone: the same messages are fetched either way, each point's
+    values come from its own grid cell, and "missing" is worked out per set."""
     t0 = time.time()
     spec = MODELS[model]
     members = spec.get("members") or [None]
-    grid, out_members, missing, unavailable, why, errors, ev, nbytes, hours = {}, {}, {}, {}, {}, [], [], 0, None
+    points = [p for ps in point_sets for p in ps]
+    bounds, lo = [], 0
+    for ps in point_sets: bounds.append(range(lo, lo + len(ps))); lo += len(ps)
+    grid, out_members, unavailable, why, errors, ev, nbytes, hours = {}, {}, {}, {}, [], [], 0, None
+    missing = [{} for _ in point_sets]
     for mem in members:
         c = Collector(model, cycle, points, min(workers, spec.get("workers", workers)), member=mem, grid=grid)
         try:
-            hrs, raw, units, miss, unav, errs = c.run()
+            hrs, raw, units, _, unav, errs = c.run()
         except SystemExit as e:  # a member with no files is recorded, the others still count
-            missing[label(mem)] = str(e); continue
+            for ms in missing: ms[label(mem)] = str(e)
+            continue
         hours = hours or hrs
         out_members[label(mem)] = [hourly_for(raw, units, k, hrs, c.spans, cycle) for k in range(len(points))]
-        for name, r in miss.items(): missing.setdefault(name, r if mem is None else f"{r} ({label(mem)})")
+        for ms, rows in zip(missing, bounds):
+            for name, r in missing_in(model, spec["fields"], raw, rows).items():
+                ms.setdefault(name, r if mem is None else f"{r} ({label(mem)})")
         for name, ix in unav.items():
             key = name if mem is None else f"{name}@{label(mem)}"
             unavailable[key] = sorted(set(ix))
@@ -474,18 +492,27 @@ def build(model, cycle, points, workers):
         errors += [f"{label(mem)}: {e}" for e in errs]
         ev += [{**x, "member": mem} for x in c.evidence]; nbytes += c.bytes
     if hours is None: raise SystemExit(f"{model} {cycle:%Y%m%d%H}: no member files found")
-    out_points = []
-    for k, p in enumerate(points):
-        near = next(iter(grid.values()))[k] if grid else None
-        out_points.append({**{x: p[x] for x in ("id", "name", "lat", "lon")}, "grid": near,
-                           "members": {lab: {"hourly": per[k][0], **({"intervals": per[k][1]} if per[k][1] else {})}
-                                       for lab, per in out_members.items()}})
-    for d in (missing, unavailable, why):
+    for d in (*missing, unavailable, why):
         for name in [n for n in d if n.split("@")[0] in ("wind_u_10m", "wind_v_10m")]: d.pop(name)
     times = [(cycle + dt.timedelta(hours=h)).strftime("%Y-%m-%dT%H:00Z") for h in hours]
+    stats = {"messages": len(ev), "bytes": nbytes, "seconds": round(time.time() - t0, 1), "errors": errors[:20], "errorCount": len(errors)}
+    generated = dt.datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    feeds = []
+    for rows, ms in zip(bounds, missing):
+        out_points = []
+        for k in rows:
+            p, near = points[k], (next(iter(grid.values()))[k] if grid else None)
+            out_points.append({**{x: p[x] for x in ("id", "name", "lat", "lon")}, "grid": near,
+                               "members": {lab: {"hourly": per[k][0], **({"intervals": per[k][1]} if per[k][1] else {})}
+                                           for lab, per in out_members.items()}})
+        feeds.append(feed_dict(model, cycle, spec, generated, times, out_points, out_members, ms, unavailable, why, stats))
+    return [(f, ev) for f in feeds]
+
+
+def feed_dict(model, cycle, spec, generated, times, out_points, out_members, missing, unavailable, why, stats):
     names = sorted({n for p in out_points for m in p["members"].values() for n in m["hourly"]})
-    feed = {"schema": 2, "method": "noaa-points-v1", "model": model, "cycle": cycle.strftime("%Y-%m-%dT%H:00:00Z"),
-            "generatedAt": dt.datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), "source": spec["root"],
+    return {"schema": 2, "method": "noaa-points-v1", "model": model, "cycle": cycle.strftime("%Y-%m-%dT%H:00:00Z"),
+            "generatedAt": generated, "source": spec["root"],
             "attribution": spec["attribution"] + ("" if spec.get("index") == "ecmwf" else " via NOAA Open Data Dissemination") + "; point values extracted by Forecast Ops",
             "timezone": "UTC", "times": times, "units": {n: UNITS[n] for n in names if n in UNITS},
             "memberCount": len(out_members), "license": spec.get("license", "public-domain"), "accumulation": "hour-ending",
@@ -509,8 +536,7 @@ def build(model, cycle, points, workers):
                          "time, while precipitation is the total for the hour ending at that time"} if "rain_flag" in spec["fields"] else {}),
             "frozen_precip_percent": "GEFS CPOFP as published; null where the model has no precipitation (it writes -50 there)",
             "points": out_points, "missing": missing, "unavailableHours": unavailable, "unavailableWhy": why,
-            "stats": {"messages": len(ev), "bytes": nbytes, "seconds": round(time.time() - t0, 1), "errors": errors[:20], "errorCount": len(errors)}}
-    return feed, ev
+            "stats": dict(stats)}
 
 
 def latest_cycle(model, now=None, every=None):
@@ -542,7 +568,12 @@ def main():
     ap.add_argument("--fields", action="append", default=[], choices=sorted(FIELD_SETS), help="add an opt-in field set")
     ap.add_argument("--mirror", default="aws", help="aws (default) or another official mirror listed in MIRRORS for the model")
     ap.add_argument("--out", required=True, help="output directory; writes <model>/<cycle>.json, <model>/latest.json and evidence")
+    ap.add_argument("--also-points", help="a second points file, written to --also-out from the same download and decode "
+                    "pass when its cycle (picked with --also-every) is the same; otherwise it gets its own pass, as a separate run would")
+    ap.add_argument("--also-out", help="output directory for --also-points")
+    ap.add_argument("--also-every", type=int, choices=(1, 3, 6, 12), help="--every for --also-points")
     a = ap.parse_args()
+    if bool(a.also_points) != bool(a.also_out): ap.error("--also-points and --also-out go together")
     pts = json.loads(Path(a.points).read_text())["points"]
     for fs in a.fields:
         if a.model not in FIELD_SET_MODELS[fs]: ap.error(f"--fields {fs} is for {', '.join(FIELD_SET_MODELS[fs])}")
@@ -554,16 +585,34 @@ def main():
     if a.max_hour is not None:
         orig = MODELS[a.model]["hours"]
         MODELS[a.model]["hours"] = lambda c: [h for h in orig(c) if h <= a.max_hour]
-    feed, ev = build(a.model, cycle, pts, a.workers)
-    d = Path(a.out) / a.model
+    if not a.also_points:
+        write(a.model, cycle, *build(a.model, cycle, pts, a.workers), a.out); return
+    also = json.loads(Path(a.also_points).read_text())["points"]
+    try:
+        also_cycle = cycle if a.cycle else latest_cycle(a.model, every=a.also_every)
+    except SystemExit as e:
+        also_cycle = None; print(f"--also-points: {e}")
+    if also_cycle == cycle:  # one pass for both
+        (f1, ev), (f2, _) = build_sets(a.model, cycle, [pts, also], a.workers)
+        write(a.model, cycle, f1, ev, a.out, "shared pass"); write(a.model, cycle, f2, ev, a.also_out, "shared pass"); return
+    write(a.model, cycle, *build(a.model, cycle, pts, a.workers), a.out)
+    if also_cycle is None: return
+    try:  # its own pass, exactly as a separate run; a failure here leaves --also-out empty and does not fail the main file
+        write(a.model, also_cycle, *build(a.model, also_cycle, also, a.workers), a.also_out, "own pass, different cycle")
+    except Exception as e:
+        print(f"--also-points {also_cycle:%Y%m%d%H}: failed ({str(e)[:200]})")
+
+
+def write(model, cycle, feed, ev, out, note=None):
+    d = Path(out) / model
     d.mkdir(parents=True, exist_ok=True)
     body = json.dumps(feed, separators=(",", ":"), ensure_ascii=False)
     (d / f"{cycle:%Y%m%d%H}.json").write_text(body)
     (d / "latest.json").write_text(body)
     (d / f"{cycle:%Y%m%d%H}.evidence.json").write_text(json.dumps(ev))
     s = feed["stats"]
-    print(f"{a.model} {cycle:%Y%m%d%H}: {len(feed['times'])} steps, {s['messages']} messages, {s['bytes']/1e6:.1f} MB, {s['seconds']} s, "
-          f"errors {s['errorCount']}, missing {sorted(feed['missing'])}")
+    print(f"{model} {cycle:%Y%m%d%H}: {len(feed['times'])} steps, {s['messages']} messages, {s['bytes']/1e6:.1f} MB, {s['seconds']} s, "
+          f"errors {s['errorCount']}, missing {sorted(feed['missing'])}" + (f" [{note}]" if note else ""))
 
 
 if __name__ == "__main__":

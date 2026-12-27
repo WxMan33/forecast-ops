@@ -49,12 +49,15 @@ jobs:
           ok=0; failed=0; : > out/status.txt
           for j in $jobs; do
             case "$j" in
-              hrrr-sites) args="--model hrrr --fields snowmaking" ;;
+              # one HRRR download and decode pass also writes the Snowmaking region when both pick the same cycle
+              hrrr-sites) args="--model hrrr --fields snowmaking --also-points tools/points/region-snowmaking.json --also-out out/hrrr-snowmaking-region --also-every 6" ;;
               hrrr-snowmaking-region) args="--model hrrr --every 6 --fields snowmaking --points tools/points/region-snowmaking.json" ;;
               *) args="--model ${j%-sites}" ;;
             esac
             model="${j%%-*}"; dir="out/$j"
-            if ! python tools/noaa-points.py $args --workers 12 --out "$dir"; then
+            if [ "$j" = hrrr-snowmaking-region ] && [ -f "$dir/$model/latest.json" ]; then
+              echo "$j: from the hrrr-sites pass"   # checked and published below exactly like a file of its own
+            elif ! python tools/noaa-points.py $args --workers 12 --out "$dir"; then
               echo "$j: FAILED (collector error)" >> out/status.txt; failed=$((failed+1)); continue; fi
             new="$dir/$model/latest.json"
             if ! python tools/noaa-points-test.py --feed "$new" > /dev/null; then
