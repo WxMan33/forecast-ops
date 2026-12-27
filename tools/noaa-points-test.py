@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""Offline checks for tools/noaa-points.py (no network): record selection, accumulation windows, unit conversion,
+the NBM alternate-row index, and the payload shape. Optional: --feed FILE validates a generated feed."""
+import argparse, importlib.util, json, math, sys
+from pathlib import Path
+
+s = importlib.util.spec_from_file_location("noaa_points", Path(__file__).with_name("noaa-points.py"))
+m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
+
+idx = """1:0:d=2026122612:TMP:2 m above ground:8 hour fcst:
+2:100:d=2026122612:TMP:2 m above ground:8 hour fcst:ens std dev
+3:200:d=2026122612:APCP:surface:6-8 hour acc fcst:
+4:300:d=2026122612:APCP:surface:0-8 hour acc fcst:
+5:400:d=2026122612:APCP:surface:7-8 hour acc fcst:prob >0.254
+6:500:d=2026122612:VIS:surface:8 hour fcst:
+"""
+rows = m.inventory(idx)
+assert m.find(rows, "TMP", "2 m above ground", "8 hour fcst") == (0, 99), "deterministic record, not std dev"
+assert m.find(rows, "TMP", "2 m above ground", "7 hour fcst") is None, "wrong valid hour accepted"
+assert m.acc_windows(rows, "APCP", "surface", 8) == {6: (200, 299), 0: (300, 399)}, "probability records must be ignored"
+assert m.find(rows, "VIS", "surface", "8 hour fcst") == (500, None)
+assert m.inventory(idx)[-1][2] is None, "last record has an open end"
+
+# conversions
+assert m.convert("temperature_2m", 273.15, "K") == 0.0
+assert m.convert("wind_gusts_10m", 10, "m s**-1") == round(10 * m.KN, 1)
+assert m.convert("precipitation", -0.0004, "kg m**-2") == 0.0, "differencing noise never goes negative"
+assert m.convert("cloud_cover", 100.4, "%") == 100.0
+assert m.convert("temperature_2m", None, "K") is None, "missing stays null"
+assert m.convert("frozen_precip_percent", -50, "%") is None, "GEFS -50 means no precipitation, not a percentage"
+assert m.convert("frozen_precip_percent", 37.25, "%") == 37.2
+assert m.label(None) == "deterministic" and m.label("c00") == "control" and m.label("p07") == "member07"
+assert m.plain(["1", "0", "d", "TMP", "2 m above ground", "9 hour fcst", "ENS=+1", ""], m.MODELS["gefs"]["ens"])
+assert not m.plain(["1", "0", "d", "TMP", "2 m above ground", "9 hour fcst", "ENS=+1", ""]), "member tag rejected for deterministic files"
+assert not m.plain(["1", "0", "d", "TMP", "2 m above ground", "9 hour fcst", "ENS=+1", "prob >0"], m.MODELS["gefs"]["ens"])
+
+
+# NBM alternate-row correction, through Collector.decode's index logic on a fake 4x3 grid
+def fix(idx, nx):
+    row, col = divmod(idx, nx)
+    return row * nx + (nx - 1 - col) if row % 2 else idx
+assert [fix(i, 4) for i in range(12)] == [0, 1, 2, 3, 7, 6, 5, 4, 8, 9, 10, 11]
+src = Path(__file__).with_name("noaa-points.py").read_text()
+assert 'codes_get(g, "alternativeRowScanning") == 1' in src and "row * nx + (nx - 1 - col)" in src
+
+# snowmaking field set: flags -> ptype mapping
+raw = {"rain_flag": [[1, 0, 1, 0, None, 1, 1]], "snow_flag": [[0, 1, 1, 0, 0, 1, 0]], "freezing_rain_flag": [[0, 0, 0, 0, 0, 1, 0]],
+       "ice_pellets_flag": [[0, 0, 0, 0, 0, 0, 1]],
+       "surface_pressure": [[98770.0] * 7]}
+hh, _ = m.hourly_for(raw, {"surface_pressure": "Pa", "rain_flag": "(Code table 4.222)"}, 0)
+assert hh["ptype"] == ["rain", "snow", "mix", None, None, "freezing_rain", "sleet"], hh["ptype"]
+assert hh["surface_pressure"][0] == 987.7 and hh["rain_flag"][:4] == [1, 0, 1, 0]
+
+# NBM: hourly through f048, 6-hourly cycles only (ws3 review)
+nh = m.MODELS["nbm"]["hours"](m.dt.datetime(2026, 12, 26, 12, tzinfo=m.UTC))
+assert nh[:48] == list(range(1, 49)) and nh[48:50] == [51, 54], nh[:52]
+assert "if flip > plain" in src and "undecided = flip == plain" in src, "runtime guard on the alternate-row flip; a tie is not cached"
+
+# model tables
+for name, spec in m.MODELS.items():
+    hrs = spec["hours"](m.dt.datetime(2026, 12, 26, 12, tzinfo=m.UTC))
+    assert hrs == sorted(set(hrs)) and hrs[-1] <= 168, name
+    assert spec["root"] in ("https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/",) or \
+        (spec["root"].startswith("https://noaa-") and spec["root"].endswith(".s3.amazonaws.com/")), "official NOAA/ECMWF AWS buckets only"
+assert "open-meteo.com" not in src.lower() and "http" not in src.replace("https://noaa-", "").replace("https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/", "").replace("https://storage.googleapis.com/ecmwf-open-data/", ""), "official hosts only, no Open-Meteo"
+eidx = '{"date": "20261226", "time": "1200", "type": "pf", "number": "7", "step": "6", "levtype": "sfc", "param": "tp", "_offset": 10, "_length": 5}\n' \
+       '{"date": "20261226", "time": "1200", "type": "fc", "step": "6", "levtype": "pl", "levelist": "500", "param": "t", "_offset": 15, "_length": 5}'
+er = m.ecmwf_inventory(eidx)
+assert len(er) == 1 and er[0][1:] == (10, 14) and er[0][0][3:7] == ["APCP", "surface", "0-6 hour acc fcst", "ENS=+7"], er
+assert m.acc_windows(er, "APCP", "surface", 6, m.MODELS["ens"]["ens"]) == {0: (10, 14)}
+two = eidx.split("\n")[0] + "\n" + eidx.split("\n")[0].replace('"number": "7"', '"number": "8"').replace('"_offset": 10', '"_offset": 20')
+c7 = m.Collector("ens", m.dt.datetime(2026, 12, 26, 12, tzinfo=m.UTC), [], member="p07")
+c8 = m.Collector("ens", m.dt.datetime(2026, 12, 26, 12, tzinfo=m.UTC), [], member="p08")
+assert m.acc_windows(m.ecmwf_inventory(two), "APCP", "surface", 6, c7.ens) == {0: (10, 14)}, "member 7 must not take member 8"
+assert m.acc_windows(m.ecmwf_inventory(two), "APCP", "surface", 6, c8.ens) == {0: (20, 24)}
+assert m.Collector("gefs", m.dt.datetime(2026, 12, 26, 12, tzinfo=m.UTC), [], member="c00").ens == r"ENS=(low-res ctl|hi-res ctl)"
+assert m.convert("precipitation", 0.0021, "m") == 2.1 and m.convert("cloud_cover", 0.5, "(0 - 1)") == 50.0
+
+
+def check_feed(path):
+    f = json.loads(Path(path).read_text())
+    assert f["schema"] == 2 and f["method"] == "noaa-points-v1"
+    n = len(f["times"])
+    assert n and f["points"]
+    for p in f["points"]:
+        assert p["grid"]["dist_km"] < 20, p["grid"]
+        assert p["members"], "at least one member"
+        for name, arr in ((n, a) for mem in p["members"].values() for n, a in mem["hourly"].items()):
+            assert len(arr) == n, name
+            assert name in f["units"], name
+            if name == "ptype": assert "instantaneous" in f["flagTiming"], "say the flags are instantaneous"
+            if name == "ptype": assert all(v in (None, "rain", "snow", "sleet", "freezing_rain", "mix") for v in arr); continue
+            assert all(v is None or (isinstance(v, (int, float)) and math.isfinite(v)) for v in arr), name
+            if name == "temperature_2m": assert all(v is None or -60 < v < 55 for v in arr)
+            if name == "precipitation": assert all(v is None or 0 <= v < 300 for v in arr)
+            if name.endswith("_flag"): assert all(v in (None, 0, 1) for v in arr), name
+            if name.startswith("ptype_probability_"): assert all(v is None or 0 <= v <= 100 for v in arr) and "Unconditional" in f["ptypeProbability"], name
+            if name == "thunder_probability": assert all(v is None or 0 <= v <= 100 for v in arr), name
+            if name == "snowfall": assert all(v is None or 0 <= v < 200 for v in arr), name
+            if name == "surface_pressure": assert all(v is None or 400 < v < 1100 for v in arr), name
+            if name in ("cloud_cover", "frozen_precip_percent"): assert all(v is None or 0 <= v <= 100 for v in arr), name
+    if "snowfall" in f["units"]:  # only a model's own snowfall, never a conversion (an owner decision)
+        assert f["model"] == "nbm" and "ASNOW" in f["snowfall"] and f["units"]["snowfall"] == "cm", f["snowfall"]
+    if "thunder_probability" in f["units"]: assert "window probabilities" in f["thunderProbability"]
+    assert f["license"] in ("public-domain", "CC-BY-4.0") and f["accumulation"] == "hour-ending"
+    if f["license"] == "CC-BY-4.0": assert "ECMWF" in f["attribution"]
+    assert set(f["units"].values()) <= {"°C", "kn", "m/s", "mm", "cm", "m", "%", "°", "J/kg", "K", "hPa", "0/1", "category"}, f["units"]
+    for p in f["points"]:
+        for lab, mem in p["members"].items():
+            ivs = mem.get("intervals", {}).get("precipitation", [])
+            spans = [(x["s"], x["e"]) for x in ivs]
+            assert spans == sorted(spans) and all(a[1] <= b[0] for a, b in zip(spans, spans[1:])), f"{lab}: intervals overlap"
+            assert all(x["v"] >= 0 for x in ivs)
+            hourly = mem["hourly"].get("precipitation", [])
+            for t, v in zip(f["times"], hourly):
+                if v is not None:  # an hourly total never sits inside an interval
+                    assert not any(s < t <= e for s, e in spans), f"{lab}: hourly {t} inside an interval"
+    print(f"ok - feed {f['model']} {f['cycle']}: {n} steps, {len(f['points'])} points, missing {sorted(f['missing'])}")
+
+
+def publishable(path):
+    """(ok, reason). A feed is published only if it decoded cleanly: no errors, no missing field, and no hour lost to a
+    file that wasn't published yet. Gaps that are part of the model's design (hours between 3 or 6 h windows,
+    visibility past its range) don't block."""
+    f = json.load(open(path))
+    if f["stats"]["errorCount"]: return False, f"{f['stats']['errorCount']} decode errors"
+    if f["missing"]: return False, f"missing fields: {sorted(f['missing'])}"
+    lost = sorted(k for k, v in f["unavailableWhy"].items() for r in (v if isinstance(v, list) else v) if "not published" in r)
+    if lost: return False, f"hours lost to unpublished files in {lost}"
+    return True, "ok"
+
+
+ap = argparse.ArgumentParser(); ap.add_argument("--feed", nargs="*", default=[])
+ap.add_argument("--publishable", help="exit 3 (with the reason) if this feed should not replace the published one")
+a = ap.parse_args()
+for p in a.feed: check_feed(p)
+if a.publishable:
+    ok, why = publishable(a.publishable)
+    print(("publishable: " if ok else "not publishable: ") + why)
+    if not ok: sys.exit(3)
+print("ok - noaa-points offline checks")
+
+
+# ---- stale and unavailable behaviour, with the network replaced (no eccodes, no requests) ----
+def offline_build(missing_hours=(), members_missing=()):
+    cyc = m.dt.datetime(2026, 12, 26, 12, tzinfo=m.UTC)
+    def fake_fetch(url, rng=None, limit=0):
+        h = int(url.split("wrfsfcf")[1][:2]) if "wrfsfcf" in url else int(url.split(".f")[-1][:3])
+        if h in missing_hours or any(f"ge{x}." in url for x in members_missing): raise FileNotFoundError(url)
+        tt = "anl" if h == 0 else f"{h} hour fcst"
+        lines = [f"1:0:d=2026122612:TMP:2 m above ground:{tt}:", f"2:100:d=2026122612:APCP:surface:{max(h - 1, 0)}-{h} hour acc fcst:", "3:200:d=x:END:x:x:"]
+        if "gefs" in url: lines = [l.replace(f"{tt}:", f"{tt}:ENS=+1") if "TMP" in l else l for l in lines]
+        return "\n".join(lines).encode()
+    def fake_decode(self, h, rng, var):
+        self.grid.setdefault("g", [{"index": 0, "lat": 39.0, "lon": -84.7, "dist_km": 1.0}])
+        self.evidence.append({"hour": h}); return [273.15 + h if var == "TMP" else 1.0], "K" if var == "TMP" else "kg m**-2", None
+    orig = (m.fetch, m.Collector.decode, dict(m.MODELS["hrrr"]))
+    m.fetch, m.Collector.decode = fake_fetch, fake_decode
+    m.MODELS["hrrr"] = {**orig[2], "hours": lambda c: [0, 1, 2, 3], "fields": {"temperature_2m": m.COMMON["temperature_2m"], "precipitation": m.COMMON["precipitation"]}}
+    m.IDX_CACHE.clear()
+    try:
+        return m.build("hrrr", cyc, [{"id": "cvg", "name": "CVG", "lat": 39.0, "lon": -84.7}], 2)[0]
+    finally:
+        m.fetch, m.Collector.decode = orig[0], orig[1]; m.MODELS["hrrr"] = orig[2]; m.IDX_CACHE.clear()
+
+
+f = offline_build()
+h = f["points"][0]["members"]["deterministic"]["hourly"]
+assert h["temperature_2m"] == [0.0, 1.0, 2.0, 3.0] and h["precipitation"] == [None, 1.0, 1.0, 1.0], h
+assert f["unavailableHours"] == {} and f["missing"] == {}
+
+f = offline_build(missing_hours=(2,))  # a forecast hour not yet published: null with the reason, the rest intact
+h = f["points"][0]["members"]["deterministic"]["hourly"]
+assert h["temperature_2m"] == [0.0, 1.0, None, 3.0], h
+assert h["precipitation"][2] is None and h["precipitation"][1] == 1.0
+assert f["unavailableHours"]["temperature_2m"] == [2]
+assert any("forecast-hour file not published" in r for r in f["unavailableWhy"]["temperature_2m"])
+try:
+    offline_build(missing_hours=(0, 1, 2, 3))  # nothing published: the run fails loudly, no empty file is written
+    raise AssertionError("a cycle with no files must not produce a feed")
+except SystemExit as e:
+    assert "no .idx files found" in str(e) or "no member files" in str(e), e
+
+# latest_cycle: the newest cycle is incomplete (last hour not out yet), so the one before is chosen
+calls = []
+def fetch_lc(url, rng=None, limit=0):
+    calls.append(url)
+    if "hrrr.t12z" in url: raise FileNotFoundError(url)
+    return b"1:0:d=x:TMP:2 m above ground:anl:"
+orig = m.fetch; m.fetch = fetch_lc
+try:
+    got = m.latest_cycle("hrrr", now=m.dt.datetime(2026, 12, 26, 12, 40, tzinfo=m.UTC))
+finally:
+    m.fetch = orig
+assert got == m.dt.datetime(2026, 12, 26, 11, tzinfo=m.UTC), got
+assert calls[0].endswith("hrrr.t12z.wrfsfcf48.grib2.idx"), "completeness is judged by the last forecast hour"
+calls.clear(); m.fetch = fetch_lc
+try:
+    got = m.latest_cycle("hrrr", now=m.dt.datetime(2026, 12, 26, 14, 40, tzinfo=m.UTC), every=6)
+finally:
+    m.fetch = orig
+assert got == m.dt.datetime(2026, 12, 26, 6, tzinfo=m.UTC), got  # 12Z incomplete in the fake, so the 06Z 48 h run
+assert calls[0].endswith("hrrr.t12z.wrfsfcf48.grib2.idx")
+import tempfile
+for body, want in (({"stats": {"errorCount": 0}, "missing": {}, "unavailableWhy": {"visibility": {"no VIS surface record at this hour": 38}}}, True),
+                   ({"stats": {"errorCount": 2}, "missing": {}, "unavailableWhy": {}}, False),
+                   ({"stats": {"errorCount": 0}, "missing": {"cape": "x"}, "unavailableWhy": {}}, False),
+                   ({"stats": {"errorCount": 0}, "missing": {}, "unavailableWhy": {"temperature_2m": ["forecast-hour file not published (3 steps)"]}}, False)):
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tf: json.dump(body, tf)
+    assert publishable(tf.name)[0] is want, body
+print("ok - stale and unavailable checks")

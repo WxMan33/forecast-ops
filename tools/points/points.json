@@ -1,0 +1,7 @@
+{
+  "note": "Public reference points only (airports). Venue points stay private and are passed with --points at run time.",
+  "points": [
+    {"id": "cvg", "name": "CVG", "lat": 39.04456, "lon": -84.67229},
+    {"id": "den", "name": "Denver (DEN)", "lat": 39.8561, "lon": -104.6737}
+  ]
+}
