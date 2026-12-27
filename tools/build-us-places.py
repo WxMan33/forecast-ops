@@ -1,17 +1,27 @@
 #!/usr/bin/env python3
 """Builds data/census/us-places.json: [name, state, lat, lon, pop] for every U.S. Census place.
-pop is the Vintage 2023 estimate; places without one (mostly CDPs) were then filled with their 2020 Census count
-(PL 94-171 POP100, summary level 160), matched by state, normalized name and nearest internal point, in a separate
-step (heads-up claude/lv-census-places fc37a2c3); places created after 2020 stay 0. This script alone gives 0 there.
+pop is the Vintage 2023 estimate. Places without one (mostly CDPs) take their 2020 Census count when a third file is
+given: places2020.psv from the 2020 PL 94-171 redistricting files (summary level 160), matched by state, normalized name
+and nearest internal point (same name within 0.15 deg, else a similar name within 0.01 deg). Unmatched places (created
+after 2020) stay 0.
 Sources (U.S. Census Bureau, public domain; credit "U.S. Census Bureau"):
   2024 Gazetteer places: https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_place_national.zip
   Vintage 2023 population estimates: https://www2.census.gov/programs-surveys/popest/datasets/2020-2023/cities/totals/sub-est2023.csv
 The Gazetteer NAME ends in one lower-case legal description ("Kansas City city", "Metairie CDP", "Boise City city");
 exactly that one is removed, case-sensitively, so "Kansas City" keeps "City". Consolidated governments get the common
-name ("Nashville-Davidson metropolitan government (balance)" -> "Nashville"). Inactive places (FUNCSTAT I) are skipped, and a nonfunctioning place with no population (FUNCSTAT N, e.g. the pre-merger "Louisville city", KY) is dropped when a living place has the same name and state. CDPs have no population estimate (0 here; see the 2020 fill above).
+name ("Nashville-Davidson metropolitan government (balance)" -> "Nashville"). Inactive places (FUNCSTAT I) are skipped, and a nonfunctioning place with no population (FUNCSTAT N, e.g. the pre-merger "Louisville city", KY) is dropped when a living place has the same name and state. CDPs have no population estimate (0 unless the 2020 fill finds them).
 Sorted by population, descending.
-Usage: build-us-places.py 2024_Gaz_place_national.txt sub-est2023.csv > us-places.json"""
-import csv,json,re,sys
+Usage: build-us-places.py 2024_Gaz_place_national.txt sub-est2023.csv [places2020.psv] > us-places.json
+places2020.psv: build-us-places.py --pl2020 xxgeo2020.pl ... > places2020.psv, from every state's zip (50 states, DC, PR) at
+  https://www2.census.gov/programs-surveys/decennial/2020/data/01-Redistricting_File--PL_94-171/<State>/<st>2020.pl.zip"""
+import csv,json,math,re,sys,unicodedata,collections
+if sys.argv[1]=='--pl2020':
+    # geo header rows, pipe-separated: SUMLEV 160 (place), GEOCOMP 00; STUSAB, GEOCODE, BASENAME, NAME, POP100, INTPTLAT, INTPTLON
+    for f in sys.argv[2:]:
+        for l in open(f,encoding='latin-1'):
+            x=l.rstrip('\r\n').split('|')
+            if x[2]=='160' and x[4]=='00': print('|'.join(x[i] for i in (1,9,86,87,90,92,93)))
+    sys.exit()
 gaz,pe=sys.argv[1],sys.argv[2]
 pop={}
 for r in csv.DictReader(open(pe,encoding='latin-1')):
@@ -35,4 +45,26 @@ seen={(x[0],x[1]) for x in out if x[4]}
 out=[x for x in out if not (x[5]=='N' and not x[4] and (x[0],x[1]) in seen)]
 out=[x[:5] for x in out]
 out.sort(key=lambda x:-x[4])
+def norm(s):
+    s=unicodedata.normalize('NFKD',s).encode('ascii','ignore').decode().lower()
+    return ''.join(c for c in s if c.isalnum())
+if len(sys.argv)>3:  # 2020 counts for places with no estimate; the sort below is stable, so ties keep their order
+    by=collections.defaultdict(list)
+    for l in open(sys.argv[3],encoding='latin-1'):
+        st,geo,base,name,p,la,lo=l.rstrip('\n').split('|')
+        by[st].append((norm(base),int(p),float(la),float(lo)))
+    filled=0
+    for r in out:
+        if r[4]>0: continue
+        n,st,la,lo=r[0],r[1],r[2],r[3]; nn=norm(n); cands=by.get(st,[]); best=None
+        m=[c for c in cands if c[0]==nn]
+        if m:
+            best=min(m,key=lambda c:(c[2]-la)**2+(c[3]-lo)**2)
+            if math.hypot(best[2]-la,best[3]-lo)>0.15: best=None
+        if best is None and cands:
+            c=min(cands,key=lambda c:(c[2]-la)**2+(c[3]-lo)**2)
+            if math.hypot(c[2]-la,c[3]-lo)<0.01 and (c[0].startswith(nn[:4]) or nn.startswith(c[0][:4])): best=c
+        if best: r[4]=best[1]; filled+=1
+    print(f'2020 counts: {filled} matched, {sum(1 for r in out if r[4]==0)} places at 0',file=sys.stderr)
+    out.sort(key=lambda x:-x[4])
 sys.stdout.buffer.write(json.dumps(out,separators=(',',':'),ensure_ascii=False).encode())

@@ -1669,7 +1669,7 @@
   /* U.S. place search over the Census places list (data/census/us-places.json: [name, state, lat, lon, pop], public
      domain). match(list, query, { count, states }) -> [{ name, st, lat, lon, pop }]: exact name first, then names that
      start with the query, then names with a word that does; bigger places first within each; places with
-     pop 0 (no count: created after 2020) after places of any size. "City, ST", "City ST" or "City, State" narrows to that state (states: name -> abbreviation). */
+     pop 0 (no 2020 count, or a count of 0) after places of any size. "City, ST", "City ST" or "City, State" narrows to that state (states: name -> abbreviation). */
   const places = {
     keys: new WeakMap(),
     norm(s) {
