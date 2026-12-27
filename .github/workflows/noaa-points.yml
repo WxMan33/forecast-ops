@@ -7,7 +7,6 @@ name: Refresh NOAA point files (feeds/points)
 # Each model runs, is checked and is published on its own: one failure never blocks the others. A model's file is
 # replaced only when the new run decoded cleanly (no errors, no missing field, no hour lost to an unpublished file)
 # and is a newer cycle; otherwise the last good file stays and the new one is kept as run evidence.
-# TODO before merge: pin the three actions below to full commit SHAs (the lookup is outside ws2's repo scope).
 on:
   schedule:
     - cron: "20 2,8,14,20 * * *"
@@ -26,10 +25,10 @@ jobs:
       run:
         shell: bash   # bash --noprofile --norc -eo pipefail; the default without this is bash -e (no pipefail)
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: main
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - name: Install pinned GRIB decoder
@@ -87,7 +86,7 @@ jobs:
           exit 1
       - name: Keep this run's files as evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: noaa-points-run
           path: |
