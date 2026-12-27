@@ -94,6 +94,7 @@ def check_feed(path):
             if name == "temperature_2m": assert all(v is None or -60 < v < 55 for v in arr)
             if name == "precipitation": assert all(v is None or 0 <= v < 300 for v in arr)
             if name.endswith("_flag"): assert all(v in (None, 0, 1) for v in arr), name
+            if name.startswith("ptype_probability_"): assert all(v is None or 0 <= v <= 100 for v in arr) and "Unconditional" in f["ptypeProbability"], name
             if name == "thunder_probability": assert all(v is None or 0 <= v <= 100 for v in arr), name
             if name == "snowfall": assert all(v is None or 0 <= v < 200 for v in arr), name
             if name == "surface_pressure": assert all(v is None or 400 < v < 1100 for v in arr), name

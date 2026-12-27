@@ -49,7 +49,13 @@ MODELS = {
                        "visibility": ("VIS", "surface", "inst"), "cloud_cover": ("TCDC", "surface", "inst"),
                        # Native NBM fields (ws4/ws0): ASNOW is the Blend's own snowfall (metres; ecCodes names its unit
                        # "unknown"), not a conversion from precipitation. TSTM is the probability of thunder in a window.
-                       "snowfall": ("ASNOW", "surface", "acc"), "thunder_probability": ("TSTM", "surface", "probwin")},
+                       "snowfall": ("ASNOW", "surface", "acc"), "thunder_probability": ("TSTM", "surface", "probwin"),
+                       # NBM PTYPE probabilities (code table 4.201), instantaneous at each hour, unconditional (they
+                       # include the chance of no precipitation, so the four don't sum to 100). Flat fields (ws4).
+                       "ptype_probability_rain": ("PTYPE", "surface", "prob:prob >=1 <2"),
+                       "ptype_probability_freezing_rain": ("PTYPE", "surface", "prob:prob >=3 <4"),
+                       "ptype_probability_snow": ("PTYPE", "surface", "prob:prob >=5 <7"),
+                       "ptype_probability_ice_pellets": ("PTYPE", "surface", "prob:prob >=8 <9")},
             "units": {"snowfall": "m"},
             "attribution": "NOAA/NWS National Blend of Models"},
 }
@@ -106,7 +112,8 @@ UNITS = {"temperature_2m": "°C", "dew_point_2m": "°C", "precipitation": "mm", 
          "wind_gusts_10m": "kn", "cape": "J/kg", "visibility": "m", "cloud_cover": "%",
          "frozen_precip_percent": "%", "surface_pressure": "hPa", "rain_flag": "0/1", "snow_flag": "0/1",
          "freezing_rain_flag": "0/1", "ice_pellets_flag": "0/1", "ptype": "category", "snowfall": "cm",
-         "thunder_probability": "%"}
+         "thunder_probability": "%", "ptype_probability_rain": "%", "ptype_probability_freezing_rain": "%",
+         "ptype_probability_snow": "%", "ptype_probability_ice_pellets": "%"}
 
 
 def fetch(url, rng=None, limit=60_000_000):
@@ -165,6 +172,14 @@ def plain(row, ens=None):
     extra = [x for x in row[6:] if x]
     if ens: return len(extra) == 1 and re.fullmatch(ens, extra[0]) is not None
     return not extra
+
+
+def find_prob(rows, var, level, timetext, qualifier):
+    """A probability record with exactly this qualifier, e.g. NBM 'PTYPE:surface:6 hour fcst:prob >=1 <2:prob fcst 1/1'."""
+    for row, s, e in rows:
+        if row[3] == var and row[4] == level and row[5] == timetext and len(row) > 6 and row[6] == qualifier:
+            return (s, e)
+    return None
 
 
 def find(rows, var, level, timetext, ens=None):
@@ -299,6 +314,12 @@ class Collector:
                     else:
                         gap(name, i, f"no {var} window from f{covered:03d} to this hour (file has {sorted(f'{x}-{h}' for x in win)})")
                     continue
+                if kind.startswith("prob:"):
+                    tt = "anl" if h == 0 else f"{h} hour fcst"
+                    rng = find_prob(rows, var, level, tt, kind[5:])
+                    if rng is None: gap(name, i, f"no {var} {kind[5:]} record at this hour")
+                    else: jobs.append((name, i, h, [(h, rng, var, +1)]))
+                    continue
                 if kind == "acc":
                     if i == 0 and h == 0: continue
                     prev = hours[i - 1] if i else 0  # NBM starts at f001: its first window runs from the cycle start
@@ -374,7 +395,7 @@ def convert(name, v, unit):
     elif name == "snowfall":
         if unit != "m": raise ValueError(f"snowfall in {unit!r}: only metres (NBM ASNOW) are known")
         return round(max(v * 100.0, 0.0), 2)  # cm
-    elif name == "thunder_probability": return round(min(max(v, 0.0), 100.0), 1)
+    elif name == "thunder_probability" or name.startswith("ptype_probability_"): return round(min(max(v, 0.0), 100.0), 1)
     elif unit == "(0 - 1)" and name == "cloud_cover": v *= 100.0
     if name == "cloud_cover": v = min(max(v, 0.0), 100.0)
     if name == "surface_pressure": return round(v / 100.0, 1) if unit == "Pa" else round(v, 1)
@@ -476,6 +497,9 @@ def build(model, cycle, points, workers):
                                       "the hourly array (hour-ending); longer windows (3 h, 6 h, 12 h) are under intervals and "
                                       "are window probabilities, never split, summed or averaged into hours"}
                if "thunder_probability" in spec["fields"] else {}),
+            **({"ptypeProbability": "NBM PTYPE probabilities (code table 4.201: rain 1, freezing rain 3, snow 5-6, ice pellets 8), "
+                                    "instantaneous at each time, in %. Unconditional: they include the chance of no "
+                                    "precipitation, so the four do not sum to 100"} if "ptype_probability_rain" in spec["fields"] else {}),
             **({"derived": {"cape": "most-unstable CAPE (ECMWF mucape)", "wind_gusts_10m": "maximum gust since the previous step (ECMWF 10fg)"}}
                if spec.get("index") == "ecmwf" and "cape" in spec["fields"] else {}),
             **({"ptype": "from the model's categorical flags at each hour, in this order: CFRZR freezing_rain, else CICEP sleet, "
