@@ -19,8 +19,8 @@ jobs:
     env:
       OPENBLAS_NUM_THREADS: '1'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
       - run: pip install numpy==2.3.5 scipy==1.17.0
@@ -35,7 +35,7 @@ jobs:
           cases=[{'case':c,'reuse':c.endswith('-15')} for c in config['cases']]
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write('matrix='+json.dumps({'include':cases})+'\n')
           PY
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: severe-labels-v07
           path: tests/out/labels-v07
@@ -51,12 +51,12 @@ jobs:
     env:
       OPENBLAS_NUM_THREADS: '1'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
       - run: pip install -r tools/severe/requirements.txt
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: severe-labels-v07
           path: tests/out/labels-v07
@@ -72,7 +72,7 @@ jobs:
         env:
           CASE: ${{ matrix.case }}
         run: python tools/severe/history.py --case "$CASE" --cohort research/severe/cohort-v07.json --labels tests/out/labels-v07 --output tests/out/history --cache tests/out/grib-cache --purge-cache
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: severe-history-v07-${{ matrix.case }}
           path: tests/out/history/${{ matrix.case }}
@@ -86,22 +86,22 @@ jobs:
       OPENBLAS_NUM_THREADS: '1'
       OMP_NUM_THREADS: '1'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
       - run: pip install numpy==2.3.5 scipy==1.17.0
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: severe-labels-v07
           path: tests/out/labels-v07
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: severe-history-v07-*
           path: tests/out/expanded-history
       - name: Fit and evaluate the expanded cohort
         run: python tools/severe/train_daily.py --history tests/out/expanded-history --cohort research/severe/cohort-v07.json --labels tests/out/labels-v07 --output tests/out/expanded-models
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: severe-expanded-models-v07
           path: tests/out/expanded-models
