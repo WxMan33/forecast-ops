@@ -322,4 +322,13 @@ _r = ip.score(_icon, _gefs, _nbm, hours=6)[0]  # first 6 hours only: ICON's firs
 assert _r["hours"] == 6 and _r["iconDerivedCm7to1"]["max"] == 1.4 and _r["gefsDerivedCm7to1"]["control"] == 1.4 and _r["nbmAsnowCm"] == 0.6
 _r = ip.score(_icon)[0]  # ICON alone
 assert _r["hours"] == 12 and "gefsDerivedCm7to1" not in _r and "nbmAsnowCm" not in _r
+# interp: member 01's first window goes +1 -> -1 °C over 6 h: interpolated hours +0.67, +0.33, 0, -0.33, -0.67, -1 -> 3 of 6
+# below 0 -> 50 % of 2 mm -> 0.7 cm (headline 1.4); second window -1 -> +2: -0.5, 0, +0.5, ... -> 1 of 6 below 0 ->
+# 3 mm / 6 -> 0.35 cm (headline 0): member 01 = 1.05 cm. Member 02 all -1 -> 100 % of 1 mm -> 0.7 cm. Median 0.875.
+_r = ip.score(_icon, _gefs, _nbm)[0]
+assert _r["iconDerivedInterpCm7to1"] == {"min": 0.7, "median": 0.88, "max": 1.05}, _r["iconDerivedInterpCm7to1"]
+assert _r["hoursDropped"] == 0 and _r["iconMembersShort"] == 0
+_short = json.loads(json.dumps(_icon)); _short["points"][0]["members"]["02"]["tot_prec"][2] = None  # member 02 loses its last step
+_r = ip.score(_short)[0]
+assert _r["hours"] == 6 and _r["hoursDropped"] == 6 and _r["iconMembersShort"] == 1
 print("ok - icon parity checks")

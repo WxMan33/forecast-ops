@@ -7,7 +7,10 @@ For US points, the only branch of Open-Meteo's ICON-EPS snow fallback that can r
 written here independently) is precipitation masked by below-freezing 2 m temperature:
   precipitation per window = TOT_PREC at the window's end minus TOT_PREC at its start (DWD accumulates from the run
     start); a negative difference (packing noise) counts as 0 and is counted in "negativeSteps";
-  frozen share = 100 % where T_2M at the window's end is below 0 °C, else 0 %;
+  frozen share = 100 % where T_2M at the window's end is below 0 °C, else 0 % (the headline, like CPOFP at the end);
+    also reported: the share of the window's hours below 0 °C with T_2M interpolated linearly between the window's two
+    steps ("interp"). Open-Meteo interpolates temperature to hourly, so a +2 -> -2 °C window is about half snow there
+    and all snow in the headline; the two bracket it (ws4, #84 8128785017);
   snow water = precipitation x frozen share; depth (cm) = snow water (mm) x 0.7, i.e. 7:1.
 Each member is turned into the same layout as a noaa-points file (windows under "intervals", the frozen share as
 "frozen_precip_percent" at each window's end), so the window matching and the 7:1 arithmetic are the reviewed ones in
@@ -29,8 +32,9 @@ pp = importlib.util.module_from_spec(_s); _s.loader.exec_module(pp)
 def fmt(t): return t.strftime("%Y-%m-%dT%H:%MZ")
 
 
-def as_member(icon, mem):
-    """one ICON member as a noaa-points member: 6 h (or whatever the steps are) windows, frozen share at each end"""
+def as_member(icon, mem, interp=False):
+    """one ICON member as a noaa-points member: 6 h (or whatever the steps are) windows, frozen share at each end;
+    with interp, the share of the window's hours whose linearly interpolated T_2M is below 0 °C"""
     c0 = dt.datetime.strptime(icon["run"], "%Y-%m-%dT%H:%M")
     times = [fmt(c0 + dt.timedelta(hours=h)) for h in icon["steps"]]
     tp, t2 = mem["tot_prec"], mem["t_2m"]
@@ -41,7 +45,12 @@ def as_member(icon, mem):
         if d < 0: neg += 1; d = 0.0
         iv.append({"s": times[i - 1], "e": times[i], "v": round(d, 3)})
     for i, t in enumerate(t2):
-        if t is not None: frozen[i] = 100.0 if t < 0 else 0.0
+        if t is None: continue
+        if not interp or i == 0:
+            frozen[i] = 100.0 if t < 0 else 0.0
+        elif t2[i - 1] is not None:
+            n = icon["steps"][i] - icon["steps"][i - 1]
+            frozen[i] = round(100.0 * sum(t2[i - 1] + (t - t2[i - 1]) * k / n < 0 for k in range(1, n + 1)) / n, 2)
     return times, {"hourly": {"precipitation": [None] * len(times), "frozen_precip_percent": frozen},
                    "intervals": {"precipitation": iv}}, neg
 
@@ -65,6 +74,7 @@ def score(icon, gefs=None, nbm=None, hours=None):
     for p in icon["points"]:
         mems = {k: as_member(icon, m) for k, m in sorted(p["members"].items())}
         times = next(iter(mems.values()))[0]
+        alt = {k: as_member(icon, m, interp=True)[1] for k, m in sorted(p["members"].items())}
         gp, npt = g_pts.get(p["id"]), n_pts.get(p["id"])
         nm = npt and next(iter(npt["members"].values()))
         parts = [(m, "precipitation", times) for _, m, _ in mems.values()]
@@ -72,8 +82,12 @@ def score(icon, gefs=None, nbm=None, hours=None):
         if nm: parts.append((nm, "snowfall", nbm["times"]))
         keep = pp.common(parts, limit)
         ic = {k: pp.derive(m, times, keep) for k, (_, m, _) in mems.items()}
+        best = max(len(pp.covered(m, "precipitation", times) & limit) for _, m, _ in mems.values())
         r = {"point": p["id"], "hours": len(keep), "iconCellKm": p.get("distanceKm"),
+             "hoursDropped": len(limit) - len(keep),
+             "iconMembersShort": sum(len(pp.covered(m, "precipitation", times) & limit) < best for _, m, _ in mems.values()),
              "iconDerivedCm7to1": spread([d["depthCm7to1"] for d in ic.values()]),
+             "iconDerivedInterpCm7to1": spread([pp.derive(m, times, keep)["depthCm7to1"] for m in alt.values()]),
              "iconPrecipMm": spread([round(sum(v for _, v in pp.inside(m, "precipitation", times, keep)), 2) for _, m, _ in mems.values()]),
              "iconMembersWithSnow": sum(d["depthCm7to1"] > 0 for d in ic.values()), "iconMembers": len(ic),
              "iconNegativeSteps": sum(n for _, _, n in mems.values())}
@@ -107,7 +121,10 @@ def main():
                       **({"nbm": {"cycle": nbm["cycle"], "sha256": sha(a.nbm), "fields": ["snowfall"]}} if nbm else {})},
            "summary": {"points": len(rows), "pointsWithAnySnow": len(snowy),
                        "meanIconMedianCm": round(sum(r["iconDerivedCm7to1"]["median"] for r in snowy) / len(snowy), 2) if snowy else None,
-                       "meanGefsMedianCm": round(sum(r["gefsDerivedCm7to1"]["median"] for r in snowy if "gefsDerivedCm7to1" in r) / len(snowy), 2) if snowy and gefs else None,
+                       "meanIconInterpMedianCm": round(sum(r["iconDerivedInterpCm7to1"]["median"] for r in snowy) / len(snowy), 2) if snowy else None,
+                       "meanGefsMedianCm": (lambda g: round(sum(r["gefsDerivedCm7to1"]["median"] for r in g) / len(g), 2) if g else None)(
+                           [r for r in snowy if "gefsDerivedCm7to1" in r]),
+                       "pointsWithoutGefs": sum("gefsDerivedCm7to1" not in r for r in rows) if gefs else None,
                        "meanNbmCm": round(sum(r.get("nbmAsnowCm") or 0 for r in snowy) / len(snowy), 2) if snowy and nbm else None},
            "points": rows}
     json.dump(out, sys.stdout, indent=1); print()
