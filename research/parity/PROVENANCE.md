@@ -25,7 +25,7 @@ This covers how `tools/noaa-points.py` handles each field over time, and what th
 
 - Open-Meteo's `gfs_seamless` repeats HRRR within HRRR's range. The blend's rule (owner decision, option B, heads-up #76 8070348525) leaves GFS out at any hour where it **exactly** equals HRRR, so HRRR is counted once.
 - Our native NOAA GFS file is pure GFS. It never equals HRRR, so the rule never fires on it, and there is no double counting.
-- **What changes if native GFS replaces `gfs_seamless` in the blend:** GFS would keep its full weight (0.75 in the near-term recipe) through HRRR's 48 hours, where today it is dropped there. That is a weighting change. The choice goes to the owner: (a) GFS keeps its weight in HRRR's range, or (b) GFS is left out where HRRR has data, to match seamless. Nothing uses native GFS in the blend today: the commercial profile reads NBM and GEFS, and reads HRRR for the winter box only (`blend: false`).
+- **What changes if native GFS replaces `gfs_seamless` in the blend:** GFS would keep its full weight through HRRR's 48 hours (0.5–1 by recipe: blend default 0.75, near profile 0.5, Thunder and Severe 1), where today it is dropped there. That is a weighting change. The choice goes to the owner: (a) GFS keeps its weight in HRRR's range, or (b) GFS is left out where HRRR has data, to match seamless. Nothing uses native GFS in the blend today: the commercial profile reads NBM and GEFS, and reads HRRR for the winter box only (`blend: false`).
 
 ## Open
 

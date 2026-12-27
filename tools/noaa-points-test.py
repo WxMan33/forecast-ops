@@ -247,3 +247,41 @@ assert pp.common([(iv([(0, 3), (3, 6)]), "x", H8), (iv([(1, 4), (4, 7)]), "x", H
 rows = [{"point": "a", "member": f"m{i}", "hours": 3, "derived": {"depthCm7to1": v, "undefinedFrozen": 0}, "native": {}} for i, v in enumerate([1.0, 2.0, 4.0, 9.0])]
 assert pp.by_point(rows)[0]["derivedDepthCm7to1"]["median"] == 3.0
 print("ok - parity method checks")
+
+# run cost report (tools/points-run-report.py) against a fake API: a run that published HRRR and kept GFS
+s3 = importlib.util.spec_from_file_location("points_run_report", Path(__file__).with_name("points-run-report.py"))
+rr = importlib.util.module_from_spec(s3); s3.loader.exec_module(rr)
+import base64 as _b64
+_hrrr = json.dumps({"stats": {"bytes": 223475666, "seconds": 90.8, "messages": 224, "errorCount": 0}}).encode()
+_api = {
+    "repos/o/r/actions/runs/7": {"event": "schedule", "conclusion": "success", "run_started_at": "2026-12-28T02:20:05Z", "updated_at": "2026-12-28T02:23:35Z"},
+    "repos/o/r/actions/runs/7/timing": {"billable": {"UBUNTU": {"total_ms": 0}}, "run_duration_ms": 210000},
+    "repos/o/r/actions/runs/7/jobs": {"jobs": [{"steps": [
+        {"name": "Collect", "started_at": "2026-12-28T02:20:30Z", "completed_at": "2026-12-28T02:23:00Z", "conclusion": "success"},
+        {"name": "Publish", "started_at": "2026-12-28T02:23:00Z", "completed_at": "2026-12-28T02:23:20Z", "conclusion": "success"}]}]},
+    "repos/o/r/commits?sha=main&since=2026-12-28T02:20:05Z&until=2026-12-28T02:23:35Z&per_page=20": [
+        {"sha": "c1", "parents": [{"sha": "p1"}], "commit": {"committer": {"name": rr.COMMITTER}, "author": {"name": rr.COMMITTER}}}],
+    "repos/o/r": {"size": 51200},
+    "repos/o/r/git/trees/c1?recursive=1": {"tree": [
+        {"type": "blob", "path": "feeds/points/hrrr-sites.json", "size": 130000, "sha": "bh2"},
+        {"type": "blob", "path": "feeds/points/gfs-sites.json", "size": 250000, "sha": "bg1"},
+        {"type": "blob", "path": "index.html", "size": 9, "sha": "x"}]},
+    "repos/o/r/git/trees/p1?recursive=1": {"tree": [
+        {"type": "blob", "path": "feeds/points/hrrr-sites.json", "size": 126596, "sha": "bh1"},
+        {"type": "blob", "path": "feeds/points/gfs-sites.json", "size": 250000, "sha": "bg1"}]},
+    "repos/o/r/git/blobs/bh2": {"content": _b64.b64encode(_hrrr).decode()},
+}
+_r = rr.report(lambda p: _api[p], "o/r", 7)
+assert _r["wallSeconds"] == 210 and _r["billedMinutes"] == 0 and _r["commit"] == "c1"
+_pub = {f["file"]: f for f in _r["files"]}
+assert _pub["feeds/points/hrrr-sites.json"]["downloadedBytes"] == 223475666 and _pub["feeds/points/hrrr-sites.json"]["growthBytes"] == 3404
+assert _pub["feeds/points/gfs-sites.json"]["status"] == "not published" and "index.html" not in _pub
+assert _r["storage"]["bytesAdded"] == 3404 and [s["seconds"] for s in _r["steps"]] == [150, 20]
+_t = rr.text(_r)
+assert "223.5 MB" in _t and "gfs-sites.json: not published" in _t and "none expected" in _t
+# a billed run must stand out, and a run that published nothing has no commit
+_api["repos/o/r/actions/runs/7/timing"] = {"billable": {"UBUNTU": {"total_ms": 180000}}}
+_api["repos/o/r/commits?sha=main&since=2026-12-28T02:20:05Z&until=2026-12-28T02:23:35Z&per_page=20"] = []
+_r = rr.report(lambda p: _api[p], "o/r", 7)
+assert _r["billedMinutes"] == 3.0 and _r["commit"] is None and "CHECK: billed" in rr.text(_r)
+print("ok - run report checks")
