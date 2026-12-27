@@ -193,7 +193,7 @@ class Collector:
     def url(self, h): return self.m["root"] + self.m["key"](self.cycle, h, self.member)
 
     def decode(self, h, rng, var):
-        from eccodes import codes_new_from_message, codes_get, codes_get_double_element, codes_grib_find_nearest, codes_release
+        from eccodes import codes_new_from_message, codes_get, codes_grib_find_nearest, codes_release
         blob = fetch(self.url(h), rng)
         g = codes_new_from_message(blob)
         try:
@@ -237,9 +237,13 @@ class Collector:
                 else:
                     near = self.grid[gid]
             miss = codes_get(g, "missingValue")
+            # Unpack the field once and index it: codes_get_double_element unpacks the whole field on every call,
+            # which made a 90-point run 20x slower than a 3-point one.
+            from eccodes import codes_get_values
+            field = codes_get_values(g)
             vals = []
             for n in near:
-                v = float(codes_get_double_element(g, "values", n["index"]))
+                v = float(field[n["index"]])
                 vals.append(None if (not math.isfinite(v) or v == miss or abs(v) > 1e10) else v)
             units = codes_get(g, "units")
             with self.lock:
