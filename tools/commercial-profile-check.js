@@ -32,13 +32,21 @@ function rrfsFeed(ageH = 3) { const init = NOW - ageH * 3600e3 - ((NOW - ageH * 
   return { schema: 1, method: 'rrfs-cvg-native-v1', generatedAt: new Date(init + 100 * 60e3).toISOString(), cycle: new Date(init).toISOString(), point: { name: 'CVG', ...RRFS_AT }, source: 'https://noaa-rrfs-pds.s3.amazonaws.com/', timezone: 'UTC',
     units: { temperature_2m: '°C', precipitation: 'mm', snowfall: 'cm', visibility: 'm' }, members }; }
 
-async function open(browser, base, { phone = false, seed = true, scenario = {}, ctx: given = null, personal = false, rrfs = null, events = [EVENT] } = {}) {
+/* ws2's checked-in NOAA point files (feeds/points/), moved in time so their run is `ageH` old at NOW; `sample` as given */
+const POINTS = Object.fromEntries(['nbm', 'gefs'].map((m) => [m, JSON.parse(fs.readFileSync(path.join(root, 'feeds/points', m + '-sites.json'), 'utf8'))]));
+function pointsAt(m, ageH, sample) { const f = JSON.parse(JSON.stringify(POINTS[m])), d = Math.floor((NOW - ageH * 3600e3) / 3600e3) * 3600e3 - Date.parse(f.cycle), mv = (t) => new Date(Date.parse(t) + d).toISOString().slice(0, 16) + 'Z';
+  f.cycle = new Date(Date.parse(f.cycle) + d).toISOString().slice(0, 19) + 'Z'; f.generatedAt = new Date(Date.parse(f.cycle) + 3600e3).toISOString().slice(0, 19) + 'Z'; f.times = f.times.map(mv);
+  f.points.forEach((p) => Object.values(p.members).forEach((b) => Object.values(b.intervals || {}).forEach((a) => a.forEach((x) => { x.s = mv(x.s); x.e = mv(x.e); }))));
+  if (sample) f.sample = true; else delete f.sample; return f; }
+
+async function open(browser, base, { phone = false, seed = true, scenario = {}, ctx: given = null, personal = false, rrfs = null, events = [EVENT], points = null } = {}) {
   const ctx = given || await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, timezoneId: 'America/New_York' } : { viewport: { width: 1280, height: 960 }, timezoneId: 'America/New_York' });
   const st = { restricted: {}, outside: {}, allowed: {}, errors: [], personal }, key = (u) => u.hostname + u.pathname.split('/').slice(0, 3).join('/');
   if (given) await ctx.unrouteAll({ behavior: 'ignoreErrors' });
   await ctx.route('**/*', async (r) => {
     const u = new URL(r.request().url());
     if (u.origin === base && /\/data\/census\/us-places\.json$/.test(u.pathname)) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(PLACES) });
+    if (u.origin === base && points && /\/feeds\/points\/(nbm|gefs)-sites\.json$/.test(u.pathname)) { const m = /(nbm|gefs)-sites/.exec(u.pathname)[1]; return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(points[m]) }); }
     if (u.origin === base) return r.continue();
     if (RESTRICTED.some((x) => x.test(u.hostname))) { st.restricted[key(u)] = (st.restricted[key(u)] || 0) + 1;
       if (st.personal && /open-meteo\.com$/.test(u.hostname)) { const a = await sim.answer(u.href, scenario, NOW, []).catch(() => null); if (a) return r.fulfill({ status: a.status, headers: CORS, contentType: 'application/json', body: a.body }); }
@@ -193,8 +201,8 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
       await p.goto(`${base}/event-beta.html?data=commercial&ev=${AIR.id}`); await settle(p);
       const v = await p.evaluate(() => { document.querySelectorAll('details').forEach((d) => (d.open = true)); const t = (s) => ((document.querySelector(s) || {}).textContent || '').replace(/\s+/g, ' ');
         return { line: t('#blendLine'), foot: t('#foot'), ens: !!document.querySelector('#ensDetail'), built: t('#evExtra') + t('main') }; });
-      check(/NOAA RRFS at CVG with its 5 members/.test(v.line) && /NOAA RRFS \(public domain\)/.test(v.foot), `CVG airport: RRFS and its members join the NWS grid, named on the sources line and footer ("${v.line.slice(0, 90)}")`);
-      check(v.ens && /with NOAA's RRFS model run and its 5 members/.test(v.built), 'CVG airport: the members show the rain-across-members detail, and "How this briefing is built" says what is blended');
+      check(/NOAA RRFS with 5 members/.test(v.line) && /NOAA RRFS \(public domain\)/.test(v.foot), `CVG airport: RRFS and its members join the NWS grid, named on the sources line and footer ("${v.line.slice(0, 90)}")`);
+      check(v.ens && /with NOAA RRFS with 5 members/.test(v.built), 'CVG airport: the members show the rain-across-members detail, and "How this briefing is built" says what is blended');
       check(!Object.keys(st.restricted).length && !Object.keys(st.outside).length && !st.errors.length, `CVG airport: restricted ${list(st.restricted)}; outside ${list(st.outside)}; errors ${st.errors.length}`);
       await ctx.close(); }
     { const { ctx, p, st } = await open(browser, base, { rrfs: rrfsFeed(20), events: [AIR] });
@@ -202,6 +210,26 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
       const v = await p.evaluate(() => { document.querySelectorAll('details').forEach((d) => (d.open = true)); return { line: (document.querySelector('#blendLine') || {}).textContent || '', all: document.body.textContent.replace(/\s+/g, ' ') }; });
       check(!/RRFS/.test(v.line) && /RRFS point feed: older than allowed, not used/.test(v.all) && !Object.keys(st.restricted).length, 'CVG airport, stale RRFS feed: not used, and named as missing; still no restricted request');
       await ctx.close(); }
+    /* 8. our NOAA point files (NBM, GEFS) at the CVG site: a recent run joins at the standard weights and is named; a sample
+       run (checked in until the scheduled job exists) is used only with ?points=sample and is labelled sample, not current;
+       a stale run is left out and named. Denver-only sites are not near Sawyer Point, so the default event uses none */
+    const DEN = { ...EVENT, id: 'ev_den', name: 'Synthetic Denver Night', tz: 'America/Denver', loc: { name: 'Denver airport, CO', lat: 39.8561, lon: -104.6737 } };
+    const runCase = async (q, points, events = [AIR]) => { const { ctx, p, st } = await open(browser, base, { points, events, rrfs: null });
+      await p.goto(`${base}/event-beta.html?data=commercial&ev=${events[0].id}${q}`); await settle(p);
+      const v = await p.evaluate(() => { document.querySelectorAll('details').forEach((d) => (d.open = true)); const t = (s) => ((document.querySelector(s) || {}).textContent || '').replace(/\s+/g, ' ');
+        return { line: t('#blendLine'), foot: t('#foot'), ens: !!document.querySelector('#ensDetail'), all: document.body.textContent.replace(/\s+/g, ' ') }; });
+      await ctx.close(); return { v, st }; };
+    { const { v, st } = await runCase('', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false) });
+      check(/NOAA NBM, GEFS with 31 members/.test(v.line) && /and NOAA NBM, GEFS \(public domain\)/.test(v.foot) && v.ens && !/sample/.test(v.line), `NOAA point files, recent run: NBM and GEFS (31 members) join, named on the sources line and footer, with the members detail ("${v.line.slice(0, 120)}")`);
+      check(!Object.keys(st.restricted).length && !Object.keys(st.outside).length && !st.errors.length, `NOAA point files: restricted ${list(st.restricted)}; outside ${list(st.outside)}; errors ${st.errors.length}`); }
+    { const smp = { nbm: pointsAt('nbm', 3, true), gefs: pointsAt('gefs', 4, true) };
+      const off = await runCase('', smp), on = await runCase('&points=sample', smp);
+      check(!/NBM|GEFS/.test(off.v.line), 'NOAA point files marked sample: not used without ?points=sample');
+      check(/NBM, GEFS with 31 members · sample data from the .* run, not current/.test(on.v.line) && /NOAA sample data from the .* run, not current/.test(on.v.foot), `NOAA point files marked sample, with ?points=sample: used and labelled sample, not current, on the sources line and footer`); }
+    { const { v } = await runCase('', { nbm: pointsAt('nbm', 40, false), gefs: pointsAt('gefs', 40, false) });
+      check(!/NBM|GEFS/.test(v.line) && /NOAA NBM point file: older than allowed, not used/.test(v.all) && /NOAA GEFS point file: older than allowed, not used/.test(v.all), 'NOAA point files, stale run: left out and named as missing'); }
+    { const { v } = await runCase('', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false) }, [DEN]);
+      check(/NOAA NBM, GEFS with 31 members/.test(v.line), 'NOAA point files at the Denver site: NBM and GEFS join there too'); }
   } finally { await browser.close(); server.close(); }
   console.log(failed ? `${failed} commercial-profile check(s) failed` : 'all commercial-profile checks passed');
   process.exit(failed ? 1 : 0);
