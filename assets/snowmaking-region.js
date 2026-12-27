@@ -19,6 +19,9 @@
   const UNIT = { "°C": ["degC", (v) => v], kn: ["m/s", (v) => v / 1.943844], "m/s": ["m/s", (v) => v], mm: ["mm", (v) => v], Pa: ["hPa", (v) => v / 100], hPa: ["hPa", (v) => v] };
   const WANT = { temperature_2m: "degC", dew_point_2m: "degC", wind_speed_10m: "m/s", wind_gusts_10m: "m/s", precipitation: "mm", surface_pressure: "hPa" };
   const PTYPES = new Set(["rain", "snow", "sleet", "freezing_rain", "mix"]);
+  /* the collector's field names behind what this tab reads (wind speed comes from u and v) */
+  const USED_RAW = new Set(["temperature_2m", "dew_point_2m", "surface_pressure", "precipitation", "wind_u_10m", "wind_v_10m", "wind_gusts_10m",
+    "rain_flag", "snow_flag", "freezing_rain_flag", "ice_pellets_flag"]);
   /* one point of the file as a fo-point/1 payload (window.OpsPoint.fromNoaaPoints does the same once it is on this page) */
   function payload(file, pt) {
     const d = pt.members && pt.members.deterministic, hr = (d && d.hourly) || {}, fields = {};
@@ -38,8 +41,10 @@
     if (commercial && !COMMERCIAL_OK.has(file.license)) return { why: file.license ? `its licence (${file.license}) isn't cleared for commercial use` : "it states no licence" };
     const age = (now - Date.parse(file.cycle)) / 36e5;
     if (!(age >= 0 && age <= FRESH_H)) return { why: `HRRR run ${Number.isFinite(age) ? Math.round(age) + " h old" : "time unknown"}` };
-    /* a run NOAA throttled in part is written with gaps: not used, whatever the publishing job did */
-    const errs = file.stats && Number.isFinite(file.stats.errorCount) ? file.stats.errorCount : 0, gaps = Object.keys(file.unavailableHours || {}).length;
+    /* a run NOAA throttled in part is written with gaps: not used, whatever the publishing job did. Only gaps in the
+       fields this tab reads count (the collector's own names); a by-design gap elsewhere (visibility out of range) doesn't */
+    const errs = file.stats && Number.isFinite(file.stats.errorCount) ? file.stats.errorCount : 0;
+    const gaps = Object.keys(file.unavailableHours || {}).filter((k) => USED_RAW.has(k.split("@")[0])).length;
     if (errs || gaps) return { why: `part of the HRRR run failed to download (${errs ? errs + " file errors" : gaps + (gaps === 1 ? " field" : " fields") + " with missing hours"})` };
     const out = points.map((p) => { const m = file.points.find((x) => Math.abs(x.lat - p.lat) < 0.01 && Math.abs(x.lon - p.lon) < 0.01); return m ? payload(file, m) : null; });
     if (out.some((x) => !x)) return { why: "the file does not cover every cell" };
