@@ -22,6 +22,9 @@ jobs:
   points:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash   # bash --noprofile --norc -eo pipefail; the default without this is bash -e (no pipefail)
     steps:
       - uses: actions/checkout@v4
         with:
@@ -56,12 +59,14 @@ jobs:
             new="$dir/$model/latest.json"
             if ! python tools/noaa-points-test.py --feed "$new" > /dev/null; then
               echo "$j: FAILED (feed validation)" >> out/status.txt; failed=$((failed+1)); continue; fi
-            if ! why="$(python tools/noaa-points-test.py --publishable "$new" | tail -1)"; then
-              echo "$j: KEPT last good file ($why)" >> out/status.txt; failed=$((failed+1)); continue; fi
+            # no pipe here: the exit status must be the check's own, whatever the shell's pipefail setting
+            if ! why="$(python tools/noaa-points-test.py --publishable "$new" 2>&1)"; then
+              echo "$j: KEPT last good file (${why##*$'\n'})" >> out/status.txt; failed=$((failed+1)); continue; fi
             dest="feeds/points/$j.json"
             newc="$(python -c "import json,sys;print(json.load(open(sys.argv[1]))['cycle'])" "$new")"
             oldc="$(python -c "import json,sys;print(json.load(open(sys.argv[1]))['cycle'])" "$dest" 2>/dev/null || echo none)"
-            if [ "$newc" = "$oldc" ]; then echo "$j: unchanged ($newc)" >> out/status.txt; ok=$((ok+1)); continue; fi
+            if [ "$oldc" != none ] && ! [[ "$newc" > "$oldc" ]]; then   # ISO times: only a strictly newer cycle replaces
+              echo "$j: unchanged (have $oldc, new run $newc)" >> out/status.txt; ok=$((ok+1)); continue; fi
             cp "$new" "$dest"; echo "$j: updated to $newc" >> out/status.txt; ok=$((ok+1))
           done
           cat out/status.txt; cat out/status.txt >> "$GITHUB_STEP_SUMMARY"
