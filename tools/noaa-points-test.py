@@ -300,3 +300,26 @@ try:
 except SystemExit as e:
     assert "truncated" in str(e)
 print("ok - run report checks")
+
+# ICON-EPS parity (tools/icon-parity.py) on tiny synthetic files, answers worked out by hand
+s4 = importlib.util.spec_from_file_location("icon_parity", Path(__file__).with_name("icon-parity.py"))
+ip = importlib.util.module_from_spec(s4); s4.loader.exec_module(ip)
+_icon = {"model": "icon-eps", "run": "2026-12-27T12:00", "steps": [0, 6, 12], "points": [{"id": "a", "distanceKm": 9.1, "members": {
+    "01": {"tot_prec": [0.0, 2.0, 5.0], "t_2m": [1.0, -1.0, 2.0]},     # 2 mm frozen (-1 °C at 18Z) -> 1.4 cm; 3 mm warm -> 0
+    "02": {"tot_prec": [0.0, 1.0, 0.9], "t_2m": [-1.0, -1.0, -1.0]}}}]}  # 1 mm frozen -> 0.7 cm; a negative step -> 0, counted
+_gt = ["2026-12-27T12:00Z", "2026-12-27T15:00Z", "2026-12-27T18:00Z", "2026-12-27T21:00Z", "2026-12-28T00:00Z"]
+_gm = lambda v: {"hourly": {"precipitation": [None] * 5, "frozen_precip_percent": [None, 100.0, 100.0, 0.0, 0.0]},
+                 "intervals": {"precipitation": [{"s": _gt[i], "e": _gt[i + 1], "v": v} for i in range(4)]}}
+_gefs = {"model": "gefs", "times": _gt, "points": [{"id": "a", "members": {"control": _gm(1.0), "member01": _gm(2.0)}}]}
+_nt = [f"2026-12-27T{h:02d}:00Z" for h in range(13, 24)] + ["2026-12-28T00:00Z"]
+_nbm = {"model": "nbm", "times": _nt, "points": [{"id": "a", "members": {"deterministic": {"hourly": {"snowfall": [0.1] * 12}}}}]}
+_r = ip.score(_icon, _gefs, _nbm)[0]
+assert _r["hours"] == 12 and _r["iconDerivedCm7to1"] == {"min": 0.7, "median": 1.05, "max": 1.4} and _r["iconNegativeSteps"] == 1
+assert _r["iconMembersWithSnow"] == 2 and _r["iconPrecipMm"] == {"min": 1.0, "median": 3.0, "max": 5.0}
+assert _r["gefsDerivedCm7to1"] == {"min": 1.4, "median": 2.1, "max": 2.8, "control": 1.4}  # 2 frozen 3 h windows x 1 or 2 mm
+assert _r["nbmAsnowCm"] == 1.2 and _r["iconCellKm"] == 9.1
+_r = ip.score(_icon, _gefs, _nbm, hours=6)[0]  # first 6 hours only: ICON's first window, GEFS's first two
+assert _r["hours"] == 6 and _r["iconDerivedCm7to1"]["max"] == 1.4 and _r["gefsDerivedCm7to1"]["control"] == 1.4 and _r["nbmAsnowCm"] == 0.6
+_r = ip.score(_icon)[0]  # ICON alone
+assert _r["hours"] == 12 and "gefsDerivedCm7to1" not in _r and "nbmAsnowCm" not in _r
+print("ok - icon parity checks")
