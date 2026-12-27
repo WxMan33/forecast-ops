@@ -94,9 +94,13 @@ def check_feed(path):
             if name == "temperature_2m": assert all(v is None or -60 < v < 55 for v in arr)
             if name == "precipitation": assert all(v is None or 0 <= v < 300 for v in arr)
             if name.endswith("_flag"): assert all(v in (None, 0, 1) for v in arr), name
+            if name == "thunder_probability": assert all(v is None or 0 <= v <= 100 for v in arr), name
+            if name == "snowfall": assert all(v is None or 0 <= v < 200 for v in arr), name
             if name == "surface_pressure": assert all(v is None or 400 < v < 1100 for v in arr), name
             if name in ("cloud_cover", "frozen_precip_percent"): assert all(v is None or 0 <= v <= 100 for v in arr), name
-    assert "snowfall" not in f["units"], "snowfall is an owner decision"
+    if "snowfall" in f["units"]:  # only a model's own snowfall, never a conversion (an owner decision)
+        assert f["model"] == "nbm" and "ASNOW" in f["snowfall"] and f["units"]["snowfall"] == "cm", f["snowfall"]
+    if "thunder_probability" in f["units"]: assert "window probabilities" in f["thunderProbability"]
     assert f["license"] in ("public-domain", "CC-BY-4.0") and f["accumulation"] == "hour-ending"
     if f["license"] == "CC-BY-4.0": assert "ECMWF" in f["attribution"]
     assert set(f["units"].values()) <= {"°C", "kn", "m/s", "mm", "cm", "m", "%", "°", "J/kg", "K", "hPa", "0/1", "category"}, f["units"]

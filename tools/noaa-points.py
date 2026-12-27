@@ -46,7 +46,11 @@ MODELS = {
             "fields": {"temperature_2m": ("TMP", "2 m above ground", "inst"), "dew_point_2m": ("DPT", "2 m above ground", "inst"),
                        "precipitation": ("APCP", "surface", "acc"), "wind_speed_10m": ("WIND", "10 m above ground", "speed"),
                        "wind_direction_10m": ("WDIR", "10 m above ground", "dir"), "wind_gusts_10m": ("GUST", "10 m above ground", "inst"),
-                       "visibility": ("VIS", "surface", "inst"), "cloud_cover": ("TCDC", "surface", "inst")},
+                       "visibility": ("VIS", "surface", "inst"), "cloud_cover": ("TCDC", "surface", "inst"),
+                       # Native NBM fields (ws4/ws0): ASNOW is the Blend's own snowfall (metres; ecCodes names its unit
+                       # "unknown"), not a conversion from precipitation. TSTM is the probability of thunder in a window.
+                       "snowfall": ("ASNOW", "surface", "acc"), "thunder_probability": ("TSTM", "surface", "probwin")},
+            "units": {"snowfall": "m"},
             "attribution": "NOAA/NWS National Blend of Models"},
 }
 # RRFS (operational bucket, the one tools/rrfs-point.py reads): 3 km CONUS, hourly, 84 h at 00/06/12/18Z, else 18 h.
@@ -101,7 +105,8 @@ MODELS["ens"] = {"root": ECMWF_ROOT, "index": "ecmwf", "license": "CC-BY-4.0", "
 UNITS = {"temperature_2m": "°C", "dew_point_2m": "°C", "precipitation": "mm", "wind_speed_10m": "kn", "wind_direction_10m": "°",
          "wind_gusts_10m": "kn", "cape": "J/kg", "visibility": "m", "cloud_cover": "%",
          "frozen_precip_percent": "%", "surface_pressure": "hPa", "rain_flag": "0/1", "snow_flag": "0/1",
-         "freezing_rain_flag": "0/1", "ice_pellets_flag": "0/1", "ptype": "category"}
+         "freezing_rain_flag": "0/1", "ice_pellets_flag": "0/1", "ptype": "category", "snowfall": "cm",
+         "thunder_probability": "%"}
 
 
 def fetch(url, rng=None, limit=60_000_000):
@@ -167,6 +172,17 @@ def find(rows, var, level, timetext, ens=None):
         if row[3] == var and row[4] == level and row[5] == timetext and plain(row, ens):
             return (s, e)
     return None
+
+
+def prob_windows(rows, var, level, hour):
+    """{start: byte range} for every 'a-hour hour acc fcst' window-probability record (e.g. NBM TSTM) ending at this hour."""
+    out = {}
+    for row, s, e in rows:
+        extra = [x for x in row[6:] if x]
+        m = re.fullmatch(r"(\d+)-(\d+) hour acc fcst", row[5]) if row[3] == var and row[4] == level and extra == ["probability forecast"] else None
+        if m and int(m.group(2)) == hour:
+            out[int(m.group(1))] = (s, e)
+    return out
 
 
 def acc_windows(rows, var, level, hour, ens=None):
@@ -271,10 +287,18 @@ class Collector:
             why.setdefault(name, {}).setdefault(reason, 0)
             why[name][reason] += 1
         for name, (var, level, kind) in self.m["fields"].items():
+            covered = 0  # probwin: windows are chained end to end from the cycle start, never overlapping
             for i, h in enumerate(hours):
                 rows = idx[h]
                 if rows is None:
                     gap(name, i, "forecast-hour file not published"); continue
+                if kind == "probwin":
+                    win = prob_windows(rows, var, level, h)
+                    if covered in win:
+                        jobs.append((name, i, h, [(h, win[covered], var, +1)])); self.spans.setdefault(name, {})[i] = (covered, h); covered = h
+                    else:
+                        gap(name, i, f"no {var} window from f{covered:03d} to this hour (file has {sorted(f'{x}-{h}' for x in win)})")
+                    continue
                 if kind == "acc":
                     if i == 0 and h == 0: continue
                     prev = hours[i - 1] if i else 0  # NBM starts at f001: its first window runs from the cycle start
@@ -307,7 +331,7 @@ class Collector:
             tot = None
             for (hh, rng, var, sign) in parts:
                 vals, u, _ = self.decode(hh, rng, var)
-                units[name] = u
+                units[name] = self.m.get("units", {}).get(name, u) if u in ("unknown", "") else u
                 tot = [None if v is None else sign * v for v in vals] if tot is None else \
                       [None if (a is None or b is None) else a + sign * b for a, b in zip(tot, vals)]
             return name, i, tot
@@ -347,6 +371,10 @@ def convert(name, v, unit):
     elif unit in ("m s**-1", "m s-1"): v *= KN
     elif unit in ("kg m**-2", "kg m-2") and name == "precipitation": v = max(v, 0.0)  # mm; tiny negatives from differencing
     elif unit == "m" and name == "precipitation": v = max(v * 1000.0, 0.0)  # ECMWF tp is metres of water
+    elif name == "snowfall":
+        if unit != "m": raise ValueError(f"snowfall in {unit!r}: only metres (NBM ASNOW) are known")
+        return round(max(v * 100.0, 0.0), 2)  # cm
+    elif name == "thunder_probability": return round(min(max(v, 0.0), 100.0), 1)
     elif unit == "(0 - 1)" and name == "cloud_cover": v *= 100.0
     if name == "cloud_cover": v = min(max(v, 0.0), 100.0)
     if name == "surface_pressure": return round(v / 100.0, 1) if unit == "Pa" else round(v, 1)
@@ -441,7 +469,13 @@ def build(model, cycle, points, workers):
             "timezone": "UTC", "times": times, "units": {n: UNITS[n] for n in names if n in UNITS},
             "memberCount": len(out_members), "license": spec.get("license", "public-domain"), "accumulation": "hour-ending",
             "precipitation": "liquid-equivalent total for the hour ending at each time; longer source windows (3 h or 6 h) are under each member's intervals, never split into hours",
-            "snowfall": "not written: converting precipitation to snowfall is an owner decision",
+            "snowfall": ("the model's own snowfall (NBM ASNOW), in cm; hour-ending, longer windows under intervals. Never "
+                         "converted from precipitation") if "snowfall" in spec["fields"] else
+                        "not written: converting precipitation to snowfall is an owner decision",
+            **({"thunderProbability": "NBM TSTM: the chance of thunder at any time in the window. One-hour windows are in "
+                                      "the hourly array (hour-ending); longer windows (3 h, 6 h, 12 h) are under intervals and "
+                                      "are window probabilities, never split, summed or averaged into hours"}
+               if "thunder_probability" in spec["fields"] else {}),
             **({"derived": {"cape": "most-unstable CAPE (ECMWF mucape)", "wind_gusts_10m": "maximum gust since the previous step (ECMWF 10fg)"}}
                if spec.get("index") == "ecmwf" and "cape" in spec["fields"] else {}),
             **({"ptype": "from the model's categorical flags at each hour, in this order: CFRZR freezing_rain, else CICEP sleet, "
