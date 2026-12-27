@@ -39,4 +39,27 @@ test("wet bulb from HRRR's own pressure, not sea level: a 975 hPa cell is colder
   const p = R.nativeAnswers(FILE, POINTS, NOW).answers[0], h = C.hoursFromPoint(p)[3];
   A.ok(h.pressureHpa > 900 && h.pressureHpa < 1050, String(h.pressureHpa));
   A.ok(C.wetBulbF(h.tempF, h.rh, h.pressureHpa) <= C.wetBulbF(h.tempF, h.rh, 1013.25) + 1e-9); });
-console.log(`ok - ${n} native region checks`);
+test("only an HRRR file is used, and the licence is never assumed: none or an unknown one is refused on commercial", () => {
+  A.match(R.nativeAnswers({ ...FILE, model: "rrfs" }, POINTS, NOW).why, /RRFS, not HRRR/);
+  A.match(R.nativeAnswers({ ...FILE, model: undefined }, POINTS, NOW).why, /not HRRR/);
+  const noLic = { ...FILE }; delete noLic.license;
+  A.ok(R.nativeAnswers(noLic, POINTS, NOW).answers, "personal: a file without a licence is still read");
+  A.equal(R.nativeAnswers(noLic, POINTS, NOW).answers[0].source.license, null, "and its payloads say none, not public-domain");
+  A.match(R.nativeAnswers(noLic, POINTS, NOW, { commercial: true }).why, /states no licence/);
+  A.match(R.nativeAnswers({ ...FILE, license: "CC-BY-NC-4.0" }, POINTS, NOW, { commercial: true }).why, /CC-BY-NC-4.0.*commercial/);
+  A.ok(R.nativeAnswers(FILE, POINTS, NOW, { commercial: true }).answers, "public-domain HRRR is used on commercial"); });
+/* load() with a stand-in OpsData: which requests it makes on each profile */
+async function loadWith({ commercial, file }) {
+  const asked = [], D = { commercial, getJSON: async (u) => { asked.push(String(u)); if (u === R.NATIVE) { if (!file) throw new Error("404"); return file; } return [] ; }, loadModelMeta: async () => ({}) };
+  const w = { SnowmakingCore: C, OpsData: D, SnowmakingCases: {} }; vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../assets/snowmaking-region.js"), "utf8"), { window: w, document: {}, console, Date: class extends Date { static now() { return NOW; } }, URLSearchParams });
+  let out, err; try { out = await w.SnowmakingRegion.load({ sites: [{ id: "a", ...SITES[0] }, { id: "b", ...SITES[1] }] }); } catch (e) { err = e; }
+  return { asked, out, err, om: asked.filter((u) => /open-meteo\.com/.test(u)).length };
+}
+(async () => {
+  const a = await loadWith({ commercial: true, file: FILE }); A.ok(a.out && a.out.native, String(a.err)); A.equal(a.om, 0);
+  const b = await loadWith({ commercial: true, file: null }); A.match(String(b.err), /Native NOAA data unavailable.*commercial/); A.equal(b.om, 0, "commercial, no file: no Open-Meteo request");
+  const c = await loadWith({ commercial: undefined, file: null }); A.equal(c.om, 1, "personal (or no profile yet), no file: the labelled Open-Meteo fallback");
+  const d = await loadWith({ commercial: true, file: { ...FILE, model: "gfs" } }); A.equal(d.om, 0); A.match(String(d.err), /not HRRR/);
+  console.log("PASS load(): native on both profiles; with no usable file, commercial makes no Open-Meteo request and personal falls back"); n++;
+  console.log(`ok - ${n} native region checks`);
+})().catch((e) => { console.error(e); process.exit(1); });

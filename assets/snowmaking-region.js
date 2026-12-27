@@ -25,12 +25,17 @@
     Object.entries(WANT).forEach(([k, unit]) => { const u = UNIT[(file.units || {})[k]]; if (!u || u[0] !== unit || !Array.isArray(hr[k])) return;
       fields[k] = { units: unit, values: hr[k].map((v) => (Number.isFinite(v) ? u[1](v) : null)) }; });
     if (Array.isArray(hr.ptype)) fields.ptype = { units: "category", values: hr.ptype.map((v) => (PTYPES.has(v) ? v : null)) };
-    return { schema: "fo-point/1", point: { lat: pt.lat, lon: pt.lon }, source: { id: file.model, provider: "NOAA/NCEP", product: String(file.model).toUpperCase(), license: file.license || "public-domain" },
+    return { schema: "fo-point/1", point: { lat: pt.lat, lon: pt.lon }, source: { id: file.model, provider: "NOAA/NCEP", product: String(file.model).toUpperCase(), license: file.license || null },
       run: file.cycle, step: 3600, times: file.times, fields };
   }
-  /* the file's entry for each wanted point (nearest within 0.01°), or the reason the whole file is not used */
-  function nativeAnswers(file, points, now) {
+  /* licences a customer-facing page may use (the same two fo-point/1 allows commercially) */
+  const COMMERCIAL_OK = new Set(["public-domain", "CC-BY-4.0"]);
+  /* the file's entry for each wanted point (nearest within 0.01°), or the reason the whole file is not used. The licence is
+     never assumed: on the commercial profile a file without one we can use is refused. */
+  function nativeAnswers(file, points, now, { commercial = false } = {}) {
     if (!file || file.schema !== 2 || !Array.isArray(file.times) || !Array.isArray(file.points)) return { why: "not a point-layer file" };
+    if (file.model !== "hrrr") return { why: `the file is ${file.model ? String(file.model).toUpperCase() : "an unnamed model"}, not HRRR` };
+    if (commercial && !COMMERCIAL_OK.has(file.license)) return { why: file.license ? `its licence (${file.license}) isn't cleared for commercial use` : "it states no licence" };
     const age = (now - Date.parse(file.cycle)) / 36e5;
     if (!(age >= 0 && age <= FRESH_H)) return { why: `HRRR run ${Number.isFinite(age) ? Math.round(age) + " h old" : "time unknown"}` };
     const out = points.map((p) => { const m = file.points.find((x) => Math.abs(x.lat - p.lat) < 0.01 && Math.abs(x.lon - p.lon) < 0.01); return m ? payload(file, m) : null; });
@@ -43,10 +48,12 @@
     const cells = C.grid(BOX), points = [...cells, ...sites.map((s) => ({ lat: s.lat, lon: s.lon, site: s }))];
     if (caseId) return { points, cells: cells.length, answers: K.region(points), now: K.NOW, live: false, caseTitle: "Regional sample (" + (K.CASES[caseId] ? K.CASES[caseId].title : caseId) + ")" };
     const now = Date.now();
-    const file = await D.getJSON(NATIVE, 15).catch(() => null), nat = nativeAnswers(file, points, now);
+    const file = await D.getJSON(NATIVE, 15).catch(() => null), nat = nativeAnswers(file, points, now, { commercial: D.commercial === true });
     if (nat.answers) return { points, cells: cells.length, answers: nat.answers, now: Math.floor(now / C.H) * C.H, live: true, native: true, cycle: file.cycle,
       retrievedAt: (file && file.__retrievedAt) || new Date().toISOString(), generatedAt: file.generatedAt || null };
-    if (D.commercial) throw new Error(`Native NOAA data unavailable (${nat.why}); no other source on the commercial profile`);
+    /* D.commercial comes from the shared data profile (?data=commercial; ws4's Event Manager slices). Until that is on this
+       page it is undefined and this page is personal, as today; once it is, its getJSON guard refuses Open-Meteo as well. */
+    if (D.commercial === true) throw new Error(`Native NOAA data unavailable (${nat.why}); no other source on the commercial profile`);
     const url = "https://api.open-meteo.com/v1/forecast?" + new URLSearchParams({ latitude: points.map((p) => p.lat).join(","), longitude: points.map((p) => p.lon).join(","),
       hourly: VARS.join(","), models: "gfs_seamless", temperature_unit: "fahrenheit", wind_speed_unit: "mph", precipitation_unit: "inch", timezone: "GMT", timeformat: "unixtime", forecast_days: 2 });
     const [j, meta] = await Promise.all([D.getJSON(url, 30), D.loadModelMeta({ hrrr: "ncep_hrrr_conus", gfs: "ncep_gfs013" }).catch(() => ({}))]);
