@@ -144,6 +144,10 @@ with sync_playwright() as p:
  assert page.evaluate('__maps.map.getContainer().clientHeight')==100,'the map really is smaller than its padding for this check'
  assert not errors,('resize with the map smaller than its padding',errors)
  assert page.evaluate('JSON.stringify(__maps.limits)')==limits_before,'zoom limits kept when the map has no room'
+ # the DMA view button on the same squeezed map (goView's own cameraForBounds) does nothing rather than throw
+ page.evaluate("document.querySelector('[data-view=\"dma\"]').click()")
+ page.wait_for_timeout(300)
+ assert not errors,('DMA view button with the map smaller than its padding',errors)
  page.evaluate("""() => { const c = __maps.map.getContainer(); c.setAttribute('style', c.dataset.qaStyle); delete c.dataset.qaStyle;
    window.dispatchEvent(new Event('resize')); }""")
  page.wait_for_timeout(600)
