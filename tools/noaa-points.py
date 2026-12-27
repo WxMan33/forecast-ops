@@ -67,6 +67,15 @@ MODELS["gefs"] = {"root": "https://noaa-gefs-pds.s3.amazonaws.com/",
                   "fields": {"temperature_2m": COMMON["temperature_2m"], "precipitation": COMMON["precipitation"],
                              "frozen_precip_percent": ("CPOFP", "surface", "inst")},
                   "attribution": "NOAA/NCEP GEFS"}
+# Opt-in field sets (--fields NAME), for models whose files carry them. "snowmaking" (ws3's Region tab): surface pressure
+# for wet bulb, and HRRR/RRFS categorical precipitation flags (0/1 each hour). ptype is mapped one to one from the flags
+# (one flag -> its type, two or more -> mix, none -> null); nothing is converted to snowfall.
+FIELD_SETS = {"snowmaking": {"surface_pressure": ("PRES", "surface", "inst"), "rain_flag": ("CRAIN", "surface", "inst"),
+                             "snow_flag": ("CSNOW", "surface", "inst"), "freezing_rain_flag": ("CFRZR", "surface", "inst"),
+                             "ice_pellets_flag": ("CICEP", "surface", "inst")}}
+FIELD_SET_MODELS = {"snowmaking": ("hrrr", "rrfs")}
+FLAG_TYPE = {"rain_flag": "rain", "snow_flag": "snow", "freezing_rain_flag": "freezing_rain", "ice_pellets_flag": "sleet"}
+
 # Unit strings are exactly the ones fo-point/1's adapter accepts: °C, kn, m/s, mm, cm, m, %, °, J/kg, K.
 # ECMWF open data on AWS (CC BY 4.0, attribution required; not public domain). IFS HRES 0.25°: 3-hourly to 144 h, then
 # 6-hourly (00/12Z to 240 h; 06/18Z to 90 h). ENS: 50 perturbed members (the control is in a separate stream), 2 m
@@ -91,7 +100,8 @@ MODELS["ens"] = {"root": ECMWF_ROOT, "index": "ecmwf", "license": "CC-BY-4.0", "
                  "attribution": "© ECMWF, ECMWF open data (CC BY 4.0), source www.ecmwf.int"}
 UNITS = {"temperature_2m": "°C", "dew_point_2m": "°C", "precipitation": "mm", "wind_speed_10m": "kn", "wind_direction_10m": "°",
          "wind_gusts_10m": "kn", "cape": "J/kg", "visibility": "m", "cloud_cover": "%",
-         "frozen_precip_percent": "%"}
+         "frozen_precip_percent": "%", "surface_pressure": "hPa", "rain_flag": "0/1", "snow_flag": "0/1",
+         "freezing_rain_flag": "0/1", "ice_pellets_flag": "0/1", "ptype": "category"}
 
 
 def fetch(url, rng=None, limit=60_000_000):
@@ -333,6 +343,8 @@ def convert(name, v, unit):
     elif unit == "m" and name == "precipitation": v = max(v * 1000.0, 0.0)  # ECMWF tp is metres of water
     elif unit == "(0 - 1)" and name == "cloud_cover": v *= 100.0
     if name == "cloud_cover": v = min(max(v, 0.0), 100.0)
+    if name == "surface_pressure": return round(v / 100.0, 1) if unit == "Pa" else round(v, 1)
+    if name in FLAG_TYPE: return 1 if v >= 0.5 else 0
     if name == "frozen_precip_percent":
         if v < 0: return None  # GEFS writes -50 where no precipitation falls: undefined, not a percentage
         v = min(v, 100.0)
@@ -366,6 +378,13 @@ def hourly_for(raw, units, k, hours=None, spans=None, cycle=None):
         hourly["wind_speed_10m"] = [None if u is None or v is None else round(math.hypot(u, v) * KN, 1) for u, v in zip(us, vs)]
         hourly["wind_direction_10m"] = [None if u is None or v is None else round((math.degrees(math.atan2(-u, -v)) + 360) % 360)
                                         for u, v in zip(us, vs)]
+    if all(f in hourly for f in FLAG_TYPE):
+        def kind(i):
+            vals = {FLAG_TYPE[f]: hourly[f][i] for f in FLAG_TYPE}
+            if any(v is None for v in vals.values()): return None
+            on = [t for t, v in vals.items() if v == 1]
+            return on[0] if len(on) == 1 else ("mix" if on else None)
+        hourly["ptype"] = [kind(i) for i in range(len(hourly["rain_flag"]))]
     return hourly, intervals
 
 
@@ -414,6 +433,8 @@ def build(model, cycle, points, workers):
             "snowfall": "not written: converting precipitation to snowfall is an owner decision",
             **({"derived": {"cape": "most-unstable CAPE (ECMWF mucape)", "wind_gusts_10m": "maximum gust since the previous step (ECMWF 10fg)"}}
                if spec.get("index") == "ecmwf" and "cape" in spec["fields"] else {}),
+            **({"ptype": "from the model's categorical flags at each hour: one flag gives its type (CRAIN rain, CSNOW snow, "
+                         "CFRZR freezing_rain, CICEP sleet), two or more give mix, none gives null"} if "rain_flag" in spec["fields"] else {}),
             "frozen_precip_percent": "GEFS CPOFP as published; null where the model has no precipitation (it writes -50 there)",
             "points": out_points, "missing": missing, "unavailableHours": unavailable, "unavailableWhy": why,
             "stats": {"messages": len(ev), "bytes": nbytes, "seconds": round(time.time() - t0, 1), "errors": errors[:20], "errorCount": len(errors)}}
@@ -444,10 +465,14 @@ def main():
     ap.add_argument("--points", default=str(Path(__file__).with_name("points") / "points.json"))
     ap.add_argument("--max-hour", type=int, help="stop after this forecast hour (for quick checks)")
     ap.add_argument("--workers", type=int, default=12)
+    ap.add_argument("--fields", action="append", default=[], choices=sorted(FIELD_SETS), help="add an opt-in field set")
     ap.add_argument("--mirror", default="aws", help="aws (default) or another official mirror listed in MIRRORS for the model")
     ap.add_argument("--out", required=True, help="output directory; writes <model>/<cycle>.json, <model>/latest.json and evidence")
     a = ap.parse_args()
     pts = json.loads(Path(a.points).read_text())["points"]
+    for fs in a.fields:
+        if a.model not in FIELD_SET_MODELS[fs]: ap.error(f"--fields {fs} is for {', '.join(FIELD_SET_MODELS[fs])}")
+        MODELS[a.model] = {**MODELS[a.model], "fields": {**MODELS[a.model]["fields"], **FIELD_SETS[fs]}}
     if a.mirror != "aws":
         root = MIRRORS.get(a.model, {}).get(a.mirror) or ap.error(f"no {a.mirror} mirror for {a.model}")
         MODELS[a.model] = {**MODELS[a.model], "root": root, "workers": 12}

@@ -43,6 +43,13 @@ assert [fix(i, 4) for i in range(12)] == [0, 1, 2, 3, 7, 6, 5, 4, 8, 9, 10, 11]
 src = Path(__file__).with_name("noaa-points.py").read_text()
 assert 'codes_get(g, "alternativeRowScanning") == 1' in src and "row * nx + (nx - 1 - col)" in src
 
+# snowmaking field set: flags -> ptype mapping
+raw = {"rain_flag": [[1, 0, 1, 0, None]], "snow_flag": [[0, 1, 1, 0, 0]], "freezing_rain_flag": [[0, 0, 0, 0, 0]], "ice_pellets_flag": [[0, 0, 0, 0, 0]],
+       "surface_pressure": [[98770.0] * 5]}
+hh, _ = m.hourly_for(raw, {"surface_pressure": "Pa", "rain_flag": "(Code table 4.222)"}, 0)
+assert hh["ptype"] == ["rain", "snow", "mix", None, None], hh["ptype"]
+assert hh["surface_pressure"][0] == 987.7 and hh["rain_flag"][:4] == [1, 0, 1, 0]
+
 # NBM: hourly through f048, 6-hourly cycles only (ws3 review)
 nh = m.MODELS["nbm"]["hours"](m.dt.datetime(2026, 12, 26, 12, tzinfo=m.UTC))
 assert nh[:48] == list(range(1, 49)) and nh[48:50] == [51, 54], nh[:52]
@@ -80,14 +87,17 @@ def check_feed(path):
         for name, arr in ((n, a) for mem in p["members"].values() for n, a in mem["hourly"].items()):
             assert len(arr) == n, name
             assert name in f["units"], name
+            if name == "ptype": assert all(v in (None, "rain", "snow", "sleet", "freezing_rain", "mix") for v in arr); continue
             assert all(v is None or (isinstance(v, (int, float)) and math.isfinite(v)) for v in arr), name
             if name == "temperature_2m": assert all(v is None or -60 < v < 55 for v in arr)
             if name == "precipitation": assert all(v is None or 0 <= v < 300 for v in arr)
+            if name.endswith("_flag"): assert all(v in (None, 0, 1) for v in arr), name
+            if name == "surface_pressure": assert all(v is None or 400 < v < 1100 for v in arr), name
             if name in ("cloud_cover", "frozen_precip_percent"): assert all(v is None or 0 <= v <= 100 for v in arr), name
     assert "snowfall" not in f["units"], "snowfall is an owner decision"
     assert f["license"] in ("public-domain", "CC-BY-4.0") and f["accumulation"] == "hour-ending"
     if f["license"] == "CC-BY-4.0": assert "ECMWF" in f["attribution"]
-    assert set(f["units"].values()) <= {"°C", "kn", "m/s", "mm", "cm", "m", "%", "°", "J/kg", "K"}, f["units"]
+    assert set(f["units"].values()) <= {"°C", "kn", "m/s", "mm", "cm", "m", "%", "°", "J/kg", "K", "hPa", "0/1", "category"}, f["units"]
     for p in f["points"]:
         for lab, mem in p["members"].items():
             ivs = mem.get("intervals", {}).get("precipitation", [])
