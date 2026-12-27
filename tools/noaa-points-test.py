@@ -118,8 +118,26 @@ def check_feed(path):
     print(f"ok - feed {f['model']} {f['cycle']}: {n} steps, {len(f['points'])} points, missing {sorted(f['missing'])}")
 
 
+def publishable(path):
+    """(ok, reason). A feed is published only if it decoded cleanly: no errors, no missing field, and no hour lost to a
+    file that wasn't published yet. Gaps that are part of the model's design (hours between 3 or 6 h windows,
+    visibility past its range) don't block."""
+    f = json.load(open(path))
+    if f["stats"]["errorCount"]: return False, f"{f['stats']['errorCount']} decode errors"
+    if f["missing"]: return False, f"missing fields: {sorted(f['missing'])}"
+    lost = sorted(k for k, v in f["unavailableWhy"].items() for r in (v if isinstance(v, list) else v) if "not published" in r)
+    if lost: return False, f"hours lost to unpublished files in {lost}"
+    return True, "ok"
+
+
 ap = argparse.ArgumentParser(); ap.add_argument("--feed", nargs="*", default=[])
-for p in ap.parse_args().feed: check_feed(p)
+ap.add_argument("--publishable", help="exit 3 (with the reason) if this feed should not replace the published one")
+a = ap.parse_args()
+for p in a.feed: check_feed(p)
+if a.publishable:
+    ok, why = publishable(a.publishable)
+    print(("publishable: " if ok else "not publishable: ") + why)
+    if not ok: sys.exit(3)
 print("ok - noaa-points offline checks")
 
 
@@ -183,4 +201,11 @@ finally:
     m.fetch = orig
 assert got == m.dt.datetime(2026, 12, 26, 6, tzinfo=m.UTC), got  # 12Z incomplete in the fake, so the 06Z 48 h run
 assert calls[0].endswith("hrrr.t12z.wrfsfcf48.grib2.idx")
+import tempfile
+for body, want in (({"stats": {"errorCount": 0}, "missing": {}, "unavailableWhy": {"visibility": {"no VIS surface record at this hour": 38}}}, True),
+                   ({"stats": {"errorCount": 2}, "missing": {}, "unavailableWhy": {}}, False),
+                   ({"stats": {"errorCount": 0}, "missing": {"cape": "x"}, "unavailableWhy": {}}, False),
+                   ({"stats": {"errorCount": 0}, "missing": {}, "unavailableWhy": {"temperature_2m": ["forecast-hour file not published (3 steps)"]}}, False)):
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tf: json.dump(body, tf)
+    assert publishable(tf.name)[0] is want, body
 print("ok - stale and unavailable checks")
