@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Builds data/census/us-places.json: [name, state, lat, lon, pop2023] for every U.S. Census place.
+"""Builds data/census/us-places.json: [name, state, lat, lon, pop] for every U.S. Census place.
+pop is the Vintage 2023 estimate; places without one (mostly CDPs) were then filled with their 2020 Census count
+(PL 94-171 POP100, summary level 160), matched by state, normalized name and nearest internal point, in a separate
+step (heads-up claude/lv-census-places fc37a2c3); places created after 2020 stay 0. This script alone gives 0 there.
 Sources (U.S. Census Bureau, public domain; credit "U.S. Census Bureau"):
   2024 Gazetteer places: https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_place_national.zip
   Vintage 2023 population estimates: https://www2.census.gov/programs-surveys/popest/datasets/2020-2023/cities/totals/sub-est2023.csv
 The Gazetteer NAME ends in one lower-case legal description ("Kansas City city", "Metairie CDP", "Boise City city");
 exactly that one is removed, case-sensitively, so "Kansas City" keeps "City". Consolidated governments get the common
-name ("Nashville-Davidson metropolitan government (balance)" -> "Nashville"). Inactive places (FUNCSTAT I) are skipped, and a nonfunctioning place with no population (FUNCSTAT N, e.g. the pre-merger "Louisville city", KY) is dropped when a living place has the same name and state. CDPs have no population estimate (0).
+name ("Nashville-Davidson metropolitan government (balance)" -> "Nashville"). Inactive places (FUNCSTAT I) are skipped, and a nonfunctioning place with no population (FUNCSTAT N, e.g. the pre-merger "Louisville city", KY) is dropped when a living place has the same name and state. CDPs have no population estimate (0 here; see the 2020 fill above).
 Sorted by population, descending.
 Usage: build-us-places.py 2024_Gaz_place_national.txt sub-est2023.csv > us-places.json"""
 import csv,json,re,sys
