@@ -34,6 +34,7 @@
   const fin = (x) => typeof x === "number" && Number.isFinite(x);
 
   /* problems with a payload, [] when valid */
+  const badIv = (a) => a.some((x) => !x || isNaN(Date.parse(x.s)) || isNaN(Date.parse(x.e)) || Date.parse(x.e) <= Date.parse(x.s) || (x.v != null && !fin(x.v)));
   function validate(p, { commercial = false } = {}) {
     const out = [];
     if (!p || typeof p !== "object") return ["not an object"];
@@ -41,6 +42,7 @@
     if (!p.point || !fin(p.point.lat) || !fin(p.point.lon)) out.push("point.lat/lon missing");
     if (!p.source || !p.source.id || !p.source.provider || !p.source.license) out.push("source.id/provider/license missing");
     else if (commercial && !COMMERCIAL_OK.has(p.source.license)) out.push(`source licence ${p.source.license} is not cleared for commercial use`);
+    else if (/^CC-BY/.test(p.source.license) && !p.source.attribution) out.push("a CC BY source needs source.attribution");
     if (isNaN(Date.parse(p.run))) out.push("run is not a time");
     if (p.step !== 3600) out.push("step must be 3600");
     const t = Array.isArray(p.times) ? p.times.map(Date.parse) : null;
@@ -52,14 +54,18 @@
       if (f && f.values) {
         if (t && f.values.length !== t.length) out.push(`${k}: ${f.values.length} values for ${t.length} times`);
         if (k === "ptype" ? f.values.some((v) => v != null && !PTYPES.has(v)) : f.values.some((v) => v != null && !fin(v))) out.push(`${k}: a value is not a number or null`);
-      } else if (f && f.intervals) {
-        if (!ACCUM.has(k)) out.push(`${k}: only accumulations may use intervals`);
-        if (f.intervals.some((x) => isNaN(Date.parse(x.s)) || isNaN(Date.parse(x.e)) || Date.parse(x.e) <= Date.parse(x.s) || (x.v != null && !fin(x.v)))) out.push(`${k}: a bad interval`);
-      } else if (f) out.push(`${k}: neither values nor intervals`);
+      }
+      /* an accumulation may carry hour-ending values and longer windows together (the source guarantees they don't overlap) */
+      if (f && f.intervals) { if (!ACCUM.has(k)) out.push(`${k}: only accumulations may use intervals`); else badIv(f.intervals) && out.push(`${k}: a bad interval`); }
+      if (f && !f.values && !f.intervals) out.push(`${k}: neither values nor intervals`);
     });
     Object.entries(p.members || {}).forEach(([k, ms]) => {
       if (!(k in FIELDS) || k === "ptype") out.push(`members: unknown field ${k}`);
       else if (!Array.isArray(ms) || ms.some((m) => !Array.isArray(m) || (t && m.length !== t.length))) out.push(`members.${k}: each member needs one value per time`);
+    });
+    Object.entries(p.memberIntervals || {}).forEach(([k, ms]) => {
+      if (!ACCUM.has(k)) out.push(`memberIntervals: ${k} is not an accumulation`);
+      else if (!Array.isArray(ms) || ms.some((m) => !Array.isArray(m) || badIv(m))) out.push(`memberIntervals.${k}: a bad interval`);
     });
     return out;
   }
@@ -81,13 +87,15 @@
     Object.entries(p.fields || {}).forEach(([k, f]) => {
       const c = converter(k, params);
       if (f.values) h[k] = ms.map((m) => { const i = at.get(m), v = i == null ? null : f.values[i]; return v == null ? null : k === "ptype" ? v : c(v); });
-      else if (f.intervals) iv[k] = f.intervals.map((x) => ({ s: Date.parse(x.s), e: Date.parse(x.e), v: x.v == null ? null : c(x.v) }));
+      if (f.intervals) iv[k] = toIv(f.intervals, c);
     });
-    const out = { kind: p.members ? "ens" : "point", h, iv, provenance: { cycle: p.run, provider: p.source.product || p.source.provider, license: p.source.license, source: p.source.id },
+    const out = { kind: p.members ? "ens" : "point", h, iv, provenance: { cycle: p.run, provider: p.source.product || p.source.provider, license: p.source.license, source: p.source.id, ...(p.source.attribution ? { attribution: p.source.attribution } : {}) },
       retrievedAt: p.retrievedAt || p.generatedAt || null, fromCache: !!p.fromCache, schema: SCHEMA };
     if (p.members) out.members = Object.entries(p.members).reduce((acc, [k, mm]) => { const c = converter(k, params); mm.forEach((a, j) => { (acc[j] = acc[j] || { h: {} }).h[k] = ms.map((m) => { const i = at.get(m), v = i == null ? null : a[i]; return v == null ? null : c(v); }); }); return acc; }, []);
+    if (p.memberIntervals) Object.entries(p.memberIntervals).forEach(([k, mm]) => { const c = converter(k, params); out.members = out.members || []; mm.forEach((a, j) => { const m = (out.members[j] = out.members[j] || { h: {} }); (m.iv = m.iv || {})[k] = toIv(a, c); }); });
     return out;
   }
+  const toIv = (a, c) => a.map((x) => ({ s: Date.parse(x.s), e: Date.parse(x.e), v: x.v == null ? null : c(x.v) }));
 
   /* ---- adapter: NWS forecast grid (api.weather.gov /gridpoints/…; public domain) ---- */
   const NWS_UNIT = { "degC": (v) => v, "degF": (v) => (v - 32) * 5 / 9, "km_h-1": (v) => v / 3.6, "m_s-1": (v) => v, "percent": (v) => v, "degree_(angle)": (v) => v, "mm": (v) => v, "m": (v) => v, "km": (v) => v * 1000 };
@@ -134,41 +142,67 @@
 
   /* ---- adapter: our NOAA point files (public domain, derived from NOAA/NCEP data) ----
      schema 1: feeds/rrfs-cvg.json (one point; times from the cycle, one per hour from f000)
-     schema 2: ws2's collector files (many points; "times" given; "units" declared per file; "intervals" per member)
-     kind "deterministic" reads members.deterministic; kind "ensemble" reads member01.. as members, with fields = their mean */
+     schema 2: ws2's collector files (tools/noaa-points.py: many points; a times array that is hourly, then 3- or 6-hourly;
+       units declared per file; hour-ending values plus longer windows under each member's "intervals"; licence and attribution)
+     The times become one hourly axis; an instant between two steps stays null, never interpolated. Accumulations keep both
+     their hour-ending values and their longer windows (the collector guarantees they don't overlap).
+     kind "deterministic" reads the deterministic block; kind "ensemble" reads the control (first) and member01.., each with its
+     own windows, and fields are the member mean. Provider: ECMWF for ifs/ens, NOAA/NWS for the NBM, else NOAA/NCEP. */
   const FILE_UNIT = { "°C": ["degC", (v) => v], "K": ["K", (v) => v], "kn": ["m/s", (v) => v / 1.943844], "m/s": ["m/s", (v) => v], "mm": ["mm", (v) => v], "cm": ["cm", (v) => v],
     "m": ["m", (v) => v], "%": ["%", (v) => v], "°": ["deg", (v) => v], "J/kg": ["J/kg", (v) => v] };
+  const PROVIDERS = { ifs: "ECMWF", ens: "ECMWF", nbm: "NOAA/NWS" };
+  const isoH = (m) => new Date(m).toISOString();
   function fromNoaaPoints(file, { point = null, kind = "deterministic", now = Date.now() } = {}) {
     if (!file || (file.schema !== 1 && file.schema !== 2)) return { error: "not a NOAA point file (schema 1 or 2)" };
     const pts = file.schema === 1 ? [{ id: "cvg", ...(file.point || {}), members: file.members }] : file.points || [];
     const pt = point == null ? pts[0] : pts.find((x) => x.id === point);
     if (!pt) return { error: `point ${point} not in the file` };
-    const keys = Object.keys(pt.members || {}), memberKeys = keys.filter((k) => /^member\d+$/.test(k)).sort();
+    /* members: the control first (GEFS), then member01.. in order; the deterministic block on its own */
+    const keys = Object.keys(pt.members || {}), memberKeys = [...keys.filter((k) => k === "control"), ...keys.filter((k) => /^member\d+$/.test(k)).sort()];
     const blocks = kind === "ensemble" ? memberKeys.map((k) => pt.members[k]) : [pt.members && pt.members.deterministic].filter(Boolean);
     if (!blocks.length) return { error: `no ${kind} data for ${pt.id || "the point"}` };
+    /* the file's valid times (hourly, then 3- or 6-hourly) -> one hourly axis; an instant between two steps stays null, never interpolated */
     const n = (blocks[0].hourly && blocks[0].hourly.temperature_2m || []).length, init = Date.parse(file.cycle);
-    const times = file.schema === 2 && Array.isArray(file.times) ? file.times.map((t) => new Date(Date.parse(t)).toISOString()) : Array.from({ length: n }, (_, i) => new Date(init + i * H).toISOString());
-    const fields = {}, members = {}, problems = [];
-    Object.keys(blocks[0].hourly || {}).forEach((k) => {
+    const src = file.schema === 2 && Array.isArray(file.times) ? file.times.map((t) => Date.parse(t)) : Array.from({ length: n }, (_, i) => init + i * H);
+    if (!src.length || src.some((m, i) => isNaN(m) || (i && m <= src[i - 1]) || m % H)) return { error: "times are not increasing whole hours" };
+    const times = Array.from({ length: (src[src.length - 1] - src[0]) / H + 1 }, (_, i) => isoH(src[0] + i * H)), slot = src.map((m) => (m - src[0]) / H);
+    const spread = (arr) => { const out = new Array(times.length).fill(null); arr.forEach((v, i) => { out[slot[i]] = v; }); return out; };
+    const fields = {}, members = {}, memberIntervals = {}, problems = [], unitOf = (k) => FILE_UNIT[(file.units || {})[k]];
+    const ivOf = (b, k, u) => (b.intervals && b.intervals[k] || []).map((x) => ({ s: isoH(Date.parse(x.s)), e: isoH(Date.parse(x.e)), v: x.v == null || !fin(x.v) ? null : u[1](x.v) }));
+    const names = new Set(blocks.flatMap((b) => [...Object.keys(b.hourly || {}), ...Object.keys(b.intervals || {})]));
+    names.forEach((k) => {
       if (!(k in FIELDS)) return;
-      if (k === "ptype") { if (kind !== "ensemble") fields.ptype = { units: "category", values: blocks[0].hourly.ptype.map((v) => (PTYPES.has(v) ? v : null)) }; return; }
-      const u = FILE_UNIT[(file.units || {})[k]];
+      if (k === "ptype") { if (kind !== "ensemble") fields.ptype = { units: "category", values: spread(blocks[0].hourly.ptype.map((v) => (PTYPES.has(v) ? v : null))) }; return; }
+      const u = unitOf(k);
       if (!u || u[0] !== FIELDS[k]) { problems.push(`${k}: unit ${JSON.stringify((file.units || {})[k])} not accepted`); return; }
-      const rows = blocks.map((b) => (b.hourly[k] || []).map((v) => (v == null || !fin(v) ? null : u[1](v))));
-      if (rows.some((r) => r.length !== times.length)) { problems.push(`${k}: values don't match the times`); return; }
-      if (kind === "ensemble") { members[k] = rows; fields[k] = { units: FIELDS[k], values: times.map((_, i) => { const xs = rows.map((r) => r[i]).filter((v) => v != null); return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null; }) }; }
-      else fields[k] = { units: FIELDS[k], values: rows[0] };
-    });
-    if (kind !== "ensemble") Object.entries(blocks[0].intervals || {}).forEach(([k, iv]) => {
-      const u = FILE_UNIT[(file.units || {})[k]]; if (!ACCUM.has(k) || !u || u[0] !== FIELDS[k]) { problems.push(`${k}: intervals not accepted`); return; }
-      fields[k] = { units: FIELDS[k], intervals: iv.map((x) => ({ s: new Date(Date.parse(x.s)).toISOString(), e: new Date(Date.parse(x.e)).toISOString(), v: x.v == null || !fin(x.v) ? null : u[1](x.v) })) };
+      if (blocks.some((b) => b.intervals && b.intervals[k]) && !ACCUM.has(k)) { problems.push(`${k}: intervals on a field that is not an accumulation`); return; }
+      const hasVals = blocks.some((b) => b.hourly && b.hourly[k]);
+      const rows = hasVals ? blocks.map((b) => (b.hourly[k] || []).map((v) => (v == null || !fin(v) ? null : u[1](v)))) : null;
+      if (rows && rows.some((r) => r.length !== src.length)) { problems.push(`${k}: values don't match the times`); return; }
+      const ivs = ACCUM.has(k) ? blocks.map((b) => ivOf(b, k, u)) : null, anyIv = ivs && ivs.some((x) => x.length);
+      if (kind === "ensemble") {
+        const f = (fields[k] = { units: FIELDS[k] });
+        if (rows) { members[k] = rows.map(spread); f.values = times.map((_, i) => { const xs = members[k].map((r) => r[i]).filter((v) => v != null); return xs.length ? xs.reduce((a, c) => a + c, 0) / xs.length : null; }); }
+        if (anyIv) { memberIntervals[k] = ivs;
+          /* the mean over members of each window every member has */
+          const by = new Map(); ivs.forEach((a) => a.forEach((x) => { const key = x.s + "|" + x.e; if (x.v != null) (by.get(key) || by.set(key, []).get(key)).push(x.v); }));
+          f.intervals = [...by].filter(([, v]) => v.length === ivs.length).map(([key, v]) => { const [s0, e0] = key.split("|"); return { s: s0, e: e0, v: v.reduce((a, c) => a + c, 0) / v.length }; }); }
+      } else {
+        const f = (fields[k] = { units: FIELDS[k] });
+        if (rows) f.values = spread(rows[0]);
+        if (anyIv) f.intervals = ivs[0];
+      }
     });
     const model = file.schema === 1 ? (kind === "ensemble" ? "rrfs_ens" : "rrfs") : file.model;
     const notes = [file.snowMethod, file.visibilityMethod, ...Object.values(file.derived || {})].filter(Boolean);
+    const provider = PROVIDERS[model] || (/ECMWF/.test(file.attribution || "") ? "ECMWF" : "NOAA/NCEP");
     return { schema: SCHEMA, point: { lat: pt.lat, lon: pt.lon, ...(pt.grid && fin(pt.grid.elev_m) ? { elev_m: pt.grid.elev_m } : {}) },
-      source: { id: model, provider: "NOAA/NCEP", product: `${String(model).toUpperCase()} (Forecast Ops point file)`, url: file.source || null, license: file.license || (file.schema === 1 ? "public-domain" : null) },
-      run: file.cycle, generatedAt: file.generatedAt, step: 3600, times, fields, ...(kind === "ensemble" ? { members } : {}),
-      notes, missing: file.missing || {}, ...(problems.length ? { problems } : {}) };
+      source: { id: model, provider, product: `${String(model).toUpperCase()} (Forecast Ops point file)`, url: file.source || null,
+        license: file.license || (file.schema === 1 ? "public-domain" : null), ...(file.attribution ? { attribution: file.attribution } : {}) },
+      run: file.cycle, generatedAt: file.generatedAt, step: 3600, times, fields,
+      ...(kind === "ensemble" && Object.keys(members).length ? { members } : {}), ...(kind === "ensemble" && Object.keys(memberIntervals).length ? { memberIntervals } : {}),
+      ...(kind === "ensemble" ? { memberNames: memberKeys } : {}),
+      notes, missing: file.missing || {}, unavailableHours: file.unavailableHours || {}, ...(problems.length ? { problems } : {}) };
   }
 
   /* ---- adapter: Open-Meteo (DORMANT) ----

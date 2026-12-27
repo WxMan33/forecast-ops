@@ -82,6 +82,37 @@ const typo = P.fromNoaaPoints({ ...F2, units: { ...F2.units, temperature_2m: "C"
 ok(!typo.fields.temperature_2m && typo.problems.some((x) => /temperature_2m: unit "C" not accepted/.test(x)), "a unit outside the closed list is refused, not guessed");
 ok(P.validate(P.fromNoaaPoints({ ...F2, license: undefined }, { point: "cvg" }), { commercial: true }).some((x) => /license missing/.test(x)), "a schema 2 file without a licence fails the commercial check");
 
+/* 4b. real collector files (tests/fixtures/points/: tools/noaa-points.py output, trimmed to CVG and a few members).
+   Every model validates for commercial use; every source value lands at its time and none is invented between steps;
+   precipitation (hour-ending values plus longer windows) is conserved member by member; the control member is kept */
+const fs = require("fs"), path = require("path"), KN = 1.943844;
+for (const model of ["hrrr", "gfs", "nbm", "gefs", "ifs", "ens"]) {
+  const file = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures/points", model + ".json"), "utf8")), pt = file.points[0];
+  const kind = pt.members.deterministic ? "deterministic" : "ensemble", p = P.fromNoaaPoints(file, { kind });
+  const blocks = kind === "ensemble" ? p.memberNames.map((k) => pt.members[k]) : [pt.members.deterministic];
+  ok(!p.problems && P.validate(p, { commercial: true }).length === 0, `${model}: a real file validates for commercial use`);
+  const at = new Map(p.times.map((t, i) => [Date.parse(t), i])), src = new Set(file.times.map(Date.parse));
+  let placed = 0, wrong = 0, invented = 0;
+  Object.entries(p.fields).forEach(([k, f]) => { if (!f.values) return; const rows = kind === "ensemble" ? p.members[k] : [f.values];
+    blocks.forEach((b, j) => (b.hourly[k] || []).forEach((v, i) => { if (v == null) return; const want = /wind_(speed|gusts)/.test(k) ? v / KN : v; near(rows[j][at.get(Date.parse(file.times[i]))], want) ? placed++ : wrong++; }));
+    rows.forEach((r) => r.forEach((v, i) => { if (v != null && !src.has(Date.parse(p.times[i]))) invented++; })); });
+  ok(placed > 0 && !wrong && !invented, `${model}: ${placed} source values at their times, none moved or invented`);
+  const sum = (a) => a.reduce((x, v) => x + ((v && v.v != null ? v.v : v) || 0), 0);
+  ok(blocks.every((b, j) => { const vals = kind === "ensemble" ? (p.members.precipitation || [])[j] || [] : (p.fields.precipitation || {}).values || [];
+    const ivs = kind === "ensemble" ? ((p.memberIntervals || {}).precipitation || [])[j] || [] : (p.fields.precipitation || {}).intervals || [];
+    return near(sum(b.hourly.precipitation || []) + sum((b.intervals || {}).precipitation || []), sum(vals) + sum(ivs), 1e-9); }), `${model}: precipitation conserved (hour-ending values and longer windows)`);
+}
+{ const gfs = P.fromNoaaPoints(JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures/points/gfs.json"), "utf8")));
+  ok(gfs.fields.precipitation.values.slice(1, 121).some((v) => v != null) && gfs.fields.precipitation.intervals.length > 0, "GFS: hourly precipitation to f120 kept beside the 3-hourly windows after it");
+  ok(gfs.times.length === 169 && gfs.fields.temperature_2m.values[121] === null && gfs.fields.temperature_2m.values[123] != null, "GFS: 3-hourly steps on an hourly axis, the hours between left null");
+  const g = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures/points/gefs.json"), "utf8")), e = P.fromNoaaPoints(g, { kind: "ensemble" });
+  ok(e.memberNames[0] === "control" && e.members.temperature_2m.length === 4 && e.memberIntervals.precipitation.length === 4, "GEFS: the control member is kept (first), each member with its own windows");
+  ok(P.toModel(e, e.times.map(Date.parse), US).members[0].iv.precipitation.length > 0, "GEFS: toModel gives each member its windows in the page's units");
+  const ifs = P.fromNoaaPoints(JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures/points/ifs.json"), "utf8")));
+  ok(ifs.source.provider === "ECMWF" && ifs.source.license === "CC-BY-4.0" && /© ECMWF/.test(ifs.source.attribution) && /© ECMWF/.test(P.toModel(ifs, ifs.times.map(Date.parse), US).provenance.attribution), "ECMWF IFS: provider ECMWF, CC BY 4.0, attribution carried to provenance");
+  ok(P.validate({ ...ifs, source: { ...ifs.source, attribution: undefined } }, { commercial: true }).some((x) => /needs source.attribution/.test(x)), "a CC BY source without its attribution fails validation");
+}
+
 /* 5. the dormant Open-Meteo adapter: correct SI, but its payloads are refused on a commercial page */
 const OM = { latitude: 39.1, longitude: -84.5, elevation: 150, utc_offset_seconds: 0, hourly_units: { temperature_2m: "°F", wind_speed_10m: "mp/h", precipitation: "inch", snowfall: "inch", visibility: "ft" },
   hourly: { time: ["2026-12-27T00:00", "2026-12-27T01:00"], temperature_2m: [41, 32], wind_speed_10m: [11.18468, null], precipitation: [0.1, 0], snowfall: [1, 0], visibility: [32808.4, 1000] } };
