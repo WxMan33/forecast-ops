@@ -72,10 +72,11 @@ def common(parts, limit):
     """hours every source covers, then trimmed so each source's windows tile them exactly"""
     keep = set(limit)
     for m, name, times in parts: keep &= covered(m, name, times)
-    for _ in range(3):  # drop hours that some source covers only with a window reaching outside them
+    while True:  # drop hours some source covers only with a window reaching outside them, until nothing changes
+        before = len(keep)
         for m, name, times in parts:
             keep &= set().union(*[h for h, _, _ in windows(m, name, times) if h <= keep] or [set()])
-    return keep
+        if len(keep) == before: return keep
 
 
 def by_point(rows):
@@ -84,9 +85,11 @@ def by_point(rows):
     res = []
     for pid, rs in out.items():
         v = sorted(r["derived"]["depthCm7to1"] for r in rs)
+        mid = len(v) // 2
+        med = v[mid] if len(v) % 2 else round((v[mid - 1] + v[mid]) / 2, 2)
         ctl = [r["derived"]["depthCm7to1"] for r in rs if r["member"] == "control"]
         res.append({"point": pid, "members": len(rs), "hours": rs[0]["hours"],
-                    "derivedDepthCm7to1": {"min": v[0], "median": v[len(v) // 2], "max": v[-1], "control": ctl[0] if ctl else None},
+                    "derivedDepthCm7to1": {"min": v[0], "median": med, "max": v[-1], "control": ctl[0] if ctl else None},
                     "native": rs[0]["native"], "undefinedFrozen": sum(r["derived"]["undefinedFrozen"] for r in rs)})
     return res
 

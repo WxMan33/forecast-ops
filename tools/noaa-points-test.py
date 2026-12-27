@@ -238,4 +238,12 @@ assert keep == set(H3) and pp.native(ref, H3, keep) == 3.0 and pp.derive(src, H3
 ref2 = {"hourly": {"snowfall": [None, 1.0, 1.0]}}  # the reference misses an hour: the whole 3 h window drops out
 keep2 = pp.common([(src, "precipitation", H3), (ref2, "snowfall", H3)], set(H3))
 assert keep2 == set() and pp.native(ref2, H3, keep2) == 0, keep2
+# staggered windows: two sets that both tile hours 1-8 compare over all 8; offset sets share no whole window (ws4)
+H8 = [f"2026-12-27T{h:02d}:00Z" for h in range(1, 9)]
+iv = lambda pairs: {"hourly": {"x": [None] * 8}, "intervals": {"x": [{"s": f"2026-12-27T{a:02d}:00Z", "e": f"2026-12-27T{b:02d}:00Z", "v": 1.0} for a, b in pairs]}}
+assert pp.common([(iv([(0, 3), (3, 6), (6, 8)]), "x", H8), (iv([(0, 2), (2, 5), (5, 8)]), "x", H8)], set(H8)) == set(H8)  # both tile 1-8
+assert pp.common([(iv([(0, 3), (3, 6)]), "x", H8), (iv([(1, 4), (4, 7)]), "x", H8)], set(H8)) == set()
+# --by-point: the true median for an even member count
+rows = [{"point": "a", "member": f"m{i}", "hours": 3, "derived": {"depthCm7to1": v, "undefinedFrozen": 0}, "native": {}} for i, v in enumerate([1.0, 2.0, 4.0, 9.0])]
+assert pp.by_point(rows)[0]["derivedDepthCm7to1"]["median"] == 3.0
 print("ok - parity method checks")
