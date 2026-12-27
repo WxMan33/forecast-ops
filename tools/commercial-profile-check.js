@@ -46,7 +46,7 @@ async function open(browser, base, { phone = false, seed = true, scenario = {}, 
   await ctx.route('**/*', async (r) => {
     const u = new URL(r.request().url());
     if (u.origin === base && /\/data\/census\/us-places\.json$/.test(u.pathname)) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(PLACES) });
-    if (u.origin === base && points && /\/feeds\/points\/(nbm|gefs|hrrr)-sites\.json$/.test(u.pathname)) { const m = /(nbm|gefs|hrrr)-sites/.exec(u.pathname)[1]; return points[m] ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(points[m]) }) : r.fulfill({ status: 404, body: '' }); }
+    if (u.origin === base && points && /\/feeds\/points\/(nbm|gefs|hrrr)-sites\.json$/.test(u.pathname)) { const m = /(nbm|gefs|hrrr)-sites/.exec(u.pathname)[1]; return typeof points[m] === 'string' ? r.fulfill({ status: 200, contentType: 'text/html', body: points[m] }) : points[m] ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(points[m]) }) : r.fulfill({ status: 404, body: '' }); }
     if (u.origin === base) return r.continue();
     if (RESTRICTED.some((x) => x.test(u.hostname))) { st.restricted[key(u)] = (st.restricted[key(u)] || 0) + 1;
       if (st.personal && /open-meteo\.com$/.test(u.hostname)) { const a = await sim.answer(u.href, scenario, NOW, []).catch(() => null); if (a) return r.fulfill({ status: a.status, headers: CORS, contentType: 'application/json', body: a.body }); }
@@ -231,6 +231,10 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
       check(/NBM, GEFS with 31 members · sample data from the .* runs?, not current/.test(on.v.line) && /NOAA sample data from the .* runs?, not current/.test(on.v.foot), `NOAA point files marked sample, with ?points=sample: used and labelled sample, not current, on the sources line and footer`); }
     { const { v } = await runCase('', { nbm: pointsAt('nbm', 40, false), gefs: pointsAt('gefs', 40, false) });
       check(!/NBM|GEFS/.test(v.line) && /NOAA NBM point file: older than allowed, not used/.test(v.all) && /NOAA GEFS point file: older than allowed, not used/.test(v.all), 'NOAA point files, stale run: left out and named as missing'); }
+    { const { v } = await runCase('', { nbm: '<!doctype html><html><body>fallback page</body></html>', gefs: pointsAt('gefs', 4, false) });
+      check(!/NBM/.test(v.line) && /GEFS with 31 members/.test(v.line) && /NOAA NBM point file: unreadable, not used/.test(v.all) && !/GEFS point file: unreadable/.test(v.all), 'NOAA point file served as a web page (a host\'s fallback, status 200): left out and named as unreadable; GEFS still joins'); }
+    { const { v } = await runCase('', { gefs: pointsAt('gefs', 4, false) });
+      check(!/unreadable/.test(v.all), 'NOAA point file not published yet (404): left out quietly, not called unreadable'); }
     { const { v } = await runCase('', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false) }, [DEN]);
       check(/NOAA NBM, GEFS with 31 members/.test(v.line), 'NOAA point files at the Denver site: NBM and GEFS join there too'); }
     /* 9. lightning potential from the NBM's thunder chance, through the isolated placeholder tiers (nbm-thunder-tiers.js) */

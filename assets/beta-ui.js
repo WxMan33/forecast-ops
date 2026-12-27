@@ -149,7 +149,11 @@
       }
       /* NBM and GEFS at our fixed sites, through the same payload and licence check */
       (parts.PF || []).forEach((f, k) => {
-        const s = POINT_SOURCES[k], site = f && siteNear(f, where);
+        const s = POINT_SOURCES[k];
+        /* a file that came back but can't be read (a host's web page sent for a missing file, a server error, or JSON
+           without points) is named; one that isn't published yet (404) or didn't answer is left out quietly */
+        if (f && (f.error ? f.httpStatus !== 404 : !Array.isArray(f.points))) { (B.problems = B.problems || []).push(`NOAA ${s.name} point file: unreadable, not used`); return; }
+        const site = f && siteNear(f, where);
         if (!f || !site) return;
         if (f.sample && !pointsSample) return; // a checked-in sample run: only on request
         if (!f.sample && !runFresh(f, s.maxAgeH)) { (B.problems = B.problems || []).push(`NOAA ${s.name} point file: older than allowed, not used`); return; }
