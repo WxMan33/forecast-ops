@@ -88,6 +88,7 @@ def check_feed(path):
         for name, arr in ((n, a) for mem in p["members"].values() for n, a in mem["hourly"].items()):
             assert len(arr) == n, name
             assert name in f["units"], name
+            if name == "ptype": assert "instantaneous" in f["flagTiming"], "say the flags are instantaneous"
             if name == "ptype": assert all(v in (None, "rain", "snow", "sleet", "freezing_rain", "mix") for v in arr); continue
             assert all(v is None or (isinstance(v, (int, float)) and math.isfinite(v)) for v in arr), name
             if name == "temperature_2m": assert all(v is None or -60 < v < 55 for v in arr)

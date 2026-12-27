@@ -446,7 +446,9 @@ def build(model, cycle, points, workers):
                if spec.get("index") == "ecmwf" and "cape" in spec["fields"] else {}),
             **({"ptype": "from the model's categorical flags at each hour, in this order: CFRZR freezing_rain, else CICEP sleet, "
                          "else CRAIN and CSNOW mix, else CRAIN rain, else CSNOW snow, else null; null too when any flag is "
-                         "unavailable (see the flag's unavailableWhy)"} if "rain_flag" in spec["fields"] else {}),
+                         "unavailable (see the flag's unavailableWhy)",
+                "flagTiming": "rain_flag, snow_flag, freezing_rain_flag and ice_pellets_flag (and so ptype) are instantaneous at each "
+                         "time, while precipitation is the total for the hour ending at that time"} if "rain_flag" in spec["fields"] else {}),
             "frozen_precip_percent": "GEFS CPOFP as published; null where the model has no precipitation (it writes -50 there)",
             "points": out_points, "missing": missing, "unavailableHours": unavailable, "unavailableWhy": why,
             "stats": {"messages": len(ev), "bytes": nbytes, "seconds": round(time.time() - t0, 1), "errors": errors[:20], "errorCount": len(errors)}}
