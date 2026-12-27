@@ -1062,6 +1062,7 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 
 /* Event Manager: winter read (what could stick) above the hourly charts */
 .ev-wbox{border:1px solid var(--bx-rule,var(--line));border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:13px;display:grid;gap:6px}.ev-wbox p,.ev-wbox ul{margin:0}.ev-wbox ul{padding-left:18px}
+.ev-wtab{border-collapse:collapse;width:100%;font-size:13px}.ev-wtab th,.ev-wtab td{text-align:left;padding:3px 8px 3px 0;vertical-align:top;border-bottom:1px solid var(--bx-rule,var(--line))}.ev-wtab thead th{font-weight:600;color:var(--muted,inherit)}.ev-wtab tbody th{font-weight:500;white-space:nowrap}
 .ev-wrow{display:grid;grid-template-columns:auto auto;gap:6px 10px;align-items:center;justify-content:start}
 
 /* Event Manager "At a glance": the event totals as large tiles and the hours each flagged hazard covers. Colours are

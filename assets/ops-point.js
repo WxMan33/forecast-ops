@@ -27,8 +27,14 @@
     wind_speed_10m: "m/s", wind_gusts_10m: "m/s", wind_direction_10m: "deg",
     visibility: "m", cape: "J/kg", convective_inhibition: "J/kg", lifted_index: "K", ptype: "category",
     surface_pressure: "hPa", // for wet bulb (Snowmaking); passed through in hPa
+    /* the NBM's chance of each type falling in the hour, unconditional (they need not sum to 100) */
+    ptype_probability_rain: "%", ptype_probability_freezing_rain: "%", ptype_probability_snow: "%", ptype_probability_ice_pellets: "%",
   };
   const ACCUM = new Set(["precipitation", "snowfall", "ice_accumulation"]);
+  /* window probabilities: a value under intervals is the chance at any time in the window; never split, summed or averaged
+     into hours. Hourly values of these fields are the chance in the hour ending then */
+  const WINDOWED = new Set(["thunder_probability"]);
+  const ivOk = (k) => ACCUM.has(k) || WINDOWED.has(k);
   const PTYPES = new Set(["rain", "snow", "sleet", "freezing_rain", "mix"]);
   /* licences a commercial page may show; anything else is refused by validate(…, {commercial: true}) */
   const COMMERCIAL_OK = new Set(["public-domain", "CC-BY-4.0"]);
@@ -57,7 +63,7 @@
         if (k === "ptype" ? f.values.some((v) => v != null && !PTYPES.has(v)) : f.values.some((v) => v != null && !fin(v))) out.push(`${k}: a value is not a number or null`);
       }
       /* an accumulation may carry hour-ending values and longer windows together (the source guarantees they don't overlap) */
-      if (f && f.intervals) { if (!ACCUM.has(k)) out.push(`${k}: only accumulations may use intervals`); else badIv(f.intervals) && out.push(`${k}: a bad interval`); }
+      if (f && f.intervals) { if (!ivOk(k)) out.push(`${k}: only accumulations and window probabilities may use intervals`); else badIv(f.intervals) && out.push(`${k}: a bad interval`); }
       if (f && !f.values && !f.intervals) out.push(`${k}: neither values nor intervals`);
     });
     Object.entries(p.members || {}).forEach(([k, ms]) => {
@@ -65,7 +71,7 @@
       else if (!Array.isArray(ms) || ms.some((m) => !Array.isArray(m) || (t && m.length !== t.length))) out.push(`members.${k}: each member needs one value per time`);
     });
     Object.entries(p.memberIntervals || {}).forEach(([k, ms]) => {
-      if (!ACCUM.has(k)) out.push(`memberIntervals: ${k} is not an accumulation`);
+      if (!ivOk(k)) out.push(`memberIntervals: ${k} is not an accumulation or a window probability`);
       else if (!Array.isArray(ms) || ms.some((m) => !Array.isArray(m) || badIv(m))) out.push(`memberIntervals.${k}: a bad interval`);
     });
     return out;
@@ -176,11 +182,11 @@
       if (k === "ptype") { if (kind !== "ensemble") fields.ptype = { units: "category", values: spread(blocks[0].hourly.ptype.map((v) => (PTYPES.has(v) ? v : null))) }; return; }
       const u = unitOf(k);
       if (!u || u[0] !== FIELDS[k]) { problems.push(`${k}: unit ${JSON.stringify((file.units || {})[k])} not accepted`); return; }
-      if (blocks.some((b) => b.intervals && b.intervals[k]) && !ACCUM.has(k)) { problems.push(`${k}: intervals on a field that is not an accumulation`); return; }
+      if (blocks.some((b) => b.intervals && b.intervals[k]) && !ivOk(k)) { problems.push(`${k}: intervals on a field that is not an accumulation or a window probability`); return; }
       const hasVals = blocks.some((b) => b.hourly && b.hourly[k]);
       const rows = hasVals ? blocks.map((b) => (b.hourly[k] || []).map((v) => (v == null || !fin(v) ? null : u[1](v)))) : null;
       if (rows && rows.some((r) => r.length !== src.length)) { problems.push(`${k}: values don't match the times`); return; }
-      const ivs = ACCUM.has(k) ? blocks.map((b) => ivOf(b, k, u)) : null, anyIv = ivs && ivs.some((x) => x.length);
+      const ivs = ivOk(k) ? blocks.map((b) => ivOf(b, k, u)) : null, anyIv = ivs && ivs.some((x) => x.length);
       if (kind === "ensemble") {
         const f = (fields[k] = { units: FIELDS[k] });
         if (rows) { members[k] = rows.map(spread); f.values = times.map((_, i) => { const xs = members[k].map((r) => r[i]).filter((v) => v != null); return xs.length ? xs.reduce((a, c) => a + c, 0) / xs.length : null; }); }
@@ -225,7 +231,7 @@
       run: j.__run || new Date(now).toISOString(), generatedAt: new Date(now).toISOString(), step: 3600, times, fields };
   }
 
-  const OpsPoint = { SCHEMA, FIELDS, ACCUM, COMMERCIAL_OK, validate, converter, toModel, fromNwsGrid, fromNoaaPoints, fromOpenMeteo, nwsPtype };
+  const OpsPoint = { SCHEMA, FIELDS, ACCUM, WINDOWED, COMMERCIAL_OK, validate, converter, toModel, fromNwsGrid, fromNoaaPoints, fromOpenMeteo, nwsPtype };
   if (typeof module !== "undefined" && module.exports) module.exports = OpsPoint;
   root.OpsPoint = OpsPoint;
 })(typeof self !== "undefined" ? self : globalThis);

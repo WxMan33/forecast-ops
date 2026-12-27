@@ -404,7 +404,12 @@
     }).join("");
     {
       $("nwsEv").innerHTML = thunderNote(nwsTh, lightAll, tz); }
-    $("blendLine").innerHTML = res.sample ? "<b>Sample weather</b>, made up to show how a briefing reads: not a forecast." : `<b>${res.commercial ? "Source" : "Model blend"}:</b> ${esc(U.blendLine(res))}. ${esc(res.verified)}`;
+    /* a NOAA model whose run stops before the event ends (or starts after it begins) is named, not dropped silently */
+    const shortRuns = res.commercial && res.noaa && res.noaa.list && res.parts && res.parts.B ? res.noaa.list.filter((x) => { const md = res.parts.B.models[x.id], t = md && md.h.temperature_2m;
+      if (!t) return false; const ok = res.parts.B.ms.filter((m, i) => t[i] != null); // 3- and 6-hourly steps leave gaps inside a run: only its ends count
+      return !ok.length || V.span[0] < ok[0] || V.span[V.span.length - 1] > ok[ok.length - 1]; }).map((x) => x.name) : [];
+    $("blendLine").innerHTML = (res.sample ? "<b>Sample weather</b>, made up to show how a briefing reads: not a forecast." : `<b>${res.commercial ? "Source" : "Model blend"}:</b> ${esc(U.blendLine(res))}. ${esc(res.verified)}`)
+      + (shortRuns.length ? ` <span class="bx-note" data-short-run>The ${esc(shortRuns.join(" and "))} run${shortRuns.length > 1 ? "s don't" : " doesn't"} cover the whole event.</span>` : "");
     $("checksNote").textContent = op && op.state === "upcoming" ? `next ${fmt.time(op.at, tz)}` : op && op.state === "now" ? "check now" : "";
     $("checks").innerHTML = checks.length ? checks.map((c) => `<li><div class="when">${esc(fmt.time(c.at, tz))}<em>${esc(fmt.rel(c.at, now))}</em></div><div><b>${esc(c.what)}</b><div class="bx-note">${esc(c.why)}</div></div></li>`).join("") : '<li><div class="when">Now</div><div>Use radar, lightning detection and NWS warnings.</div></li>';
     /* ---- one selected time for the map and the hour-by-hour chart: the concern's start, or the event start ---- */
@@ -481,8 +486,10 @@
       : peak ? `<dd class="ev-c">Peak hourly ${esc(U.pct(peak.v))}<span class="bx-note">${esc(fmt.day(peak.at, tz))}, ${esc(BUI.hourWindow(peak.at, tz))} · no rain concern for the plan</span></dd>`
       : `<dd class="ev-c">${live.length ? "Unavailable" : "Not in range yet"}<span class="bx-note">${live.length ? "No hourly rain chance came back for these hours (not zero). Try <span aria-hidden='true'>↻</span> later." : ""}</span></dd>`;
     const lnote = gapAll && lightAll.limited && lightAll.base === "Low" ? "Low is not zero; some hours have no data." : lightAll.note; // shorter when the lead already names the missing hours
-    const lightDd = light && light === primary && light.word ? `<dd${tierCls(light)}>${esc(lightAll.word)} potential${impact(light)}</dd>`
-      : `<dd${tierCls(light)}>${esc(lightAll.word)}<span class="bx-note">${[light ? esc(when(light)) : "", esc(lnote.trim())].filter(Boolean).join(". ")}</span></dd>`;
+    /* NBM thunder tiers on the commercial profile are placeholders until reviewed: said on the row itself */
+    const lightPh = lastRes && lastRes.ctx && lastRes.ctx.th && lastRes.ctx.th.placeholder ? '<span class="bx-note" data-placeholder>Placeholder thresholds (preview).</span>' : "";
+    const lightDd = (light && light === primary && light.word ? `<dd${tierCls(light)}>${esc(lightAll.word)} potential${impact(light)}</dd>`
+      : `<dd${tierCls(light)}>${esc(lightAll.word)}<span class="bx-note">${[light ? esc(when(light)) : "", esc(lnote.trim())].filter(Boolean).join(". ")}</span></dd>`).replace(/<\/dd>$/, `${lightPh}</dd>`);
     /* third: another hazard the engine ranks above wind (heat, snow, cold), else gusts against the venue's own limit */
     const other = A.items.find((x) => !["rain", "lightning", "wind"].includes(x.key) && (!wind || x.level > wind.level));
     let third;
@@ -560,6 +567,53 @@
      The Winter page's own read (OpsCore.winter.stickRead) over the event's hours, from the same inputs that page uses:
      snow ensembles (the Winter page's saved weights, else its defaults) and the deterministic models' type, wet-bulb and
      ground temperature. Loaded only when the event's blend has snow, or precipitation at 35°F or colder. */
+  /* the commercial profile's winter box: official NWS snowfall, ice and weather type for the event hours, beside NOAA
+     model guidance where we have it (NBM snowfall and type chances, HRRR type). Amounts and type only: whether snow sticks
+     to grass or pavement needs more than this and isn't judged here. Totals use the same hour-ending window as the page. */
+  const PTYPE_WORD = { snow: "Snow", sleet: "Sleet", freezing_rain: "Freezing rain", mix: "Mixed", rain: "Rain" };
+  function noaaWinterBox(V) {
+    const B = lastRes && lastRes.parts && lastRes.parts.B, ms = V.span, s = ms[0] - H, e = ms[ms.length - 1];
+    const at = (m) => fmt.clock(m, ev.tz).replace(":00", "");
+    const ix = B ? new Map(B.ms.map((m, i) => [m, i])) : new Map();
+    /* an amount over the window: hourly values when every hour has one, else the model's longer windows ("about" when split) */
+    const amount = (md, k, dp) => {
+      if (!md) return null;
+      const h = md.h && md.h[k], vals = h ? ms.map((m) => (ix.has(m) ? h[ix.get(m)] : null)) : [];
+      if (vals.length && vals.every(fin)) return vals.reduce((a, b) => a + b, 0).toFixed(dp) + " in";
+      const iv = md.iv && md.iv[k]; if (!iv || !iv.length) return null;
+      const t = C.nws.totalOver(iv, s, e); if (!t.covers) return null;
+      if (t.exact) return t.lower.toFixed(dp) + " in";
+      const p = C.nws.prorate(iv, s, e); return p == null ? null : `about ${p.toFixed(dp)} in`;
+    };
+    /* wintry type ranges in the event hours: "Snow 7–9 PM" */
+    const typeRanges = (md) => {
+      const a = md && md.ptype; if (!a) return null;
+      const seen = ms.map((m) => (ix.has(m) ? a[ix.get(m)] : undefined));
+      if (seen.every((x) => x === undefined)) return null;
+      const out = []; let cur = null;
+      seen.forEach((t, j) => { const w = t && t !== "rain" ? t : null; if (w && cur && cur.t === w && cur.e === ms[j] - H) cur.e = ms[j]; else if (w) out.push((cur = { t: w, s: ms[j], e: ms[j] })); else cur = null; });
+      return out.length ? out.map((r) => `${PTYPE_WORD[r.t]} ${at(r.s)}–${at(r.e + H)}`).join(", ") : "None";
+    };
+    /* the NBM's chance of each wintry type, the highest hour in the event */
+    const typeChances = (md) => {
+      if (!md) return null;
+      const peak = (k) => { const h = md.h[k]; if (!h) return null; const xs = ms.map((m) => (ix.has(m) ? h[ix.get(m)] : null)).filter(fin); return xs.length ? Math.max(...xs) : null; };
+      const parts = [["ptype_probability_snow", "snow"], ["ptype_probability_freezing_rain", "freezing rain"], ["ptype_probability_ice_pellets", "sleet"]].map(([k, w]) => [peak(k), w]).filter(([v]) => v != null);
+      if (!parts.length) return null;
+      const shown = parts.filter(([v]) => v >= 5);
+      return shown.length ? shown.map(([v, w], i) => `${i ? w : w[0].toUpperCase() + w.slice(1)} up to ${Math.round(v)}%`).join(", ") : "Under 5%";
+    };
+    const nws = B && B.models.nws_grid, nbm = B && B.models.ncep_nbm_conus, hrrr = B && B.extra && B.extra.hrrr_point;
+    const rows = [["NWS forecast grid", amount(nws, "snowfall", 1), amount(nws, "ice_accumulation", 2), typeRanges(nws)],
+      ...(nbm ? [["NOAA NBM", amount(nbm, "snowfall", 1), null, typeChances(nbm)]] : []),
+      ...(hrrr ? [["NOAA HRRR", null, null, typeRanges(hrrr)]] : [])].filter((r) => r.slice(1).some((x) => x != null));
+    const cell = (x) => `<td>${x == null ? '<span class="bx-note">—</span>' : esc(x)}</td>`;
+    const sample = lastRes.noaa && lastRes.noaa.sample ? [lastRes.noaa.sample] : [];
+    return `<div class="ev-wbox" data-winter="noaa"><b>Winter: snow and ice</b>${rows.length ? `
+      <table class="ev-wtab"><thead><tr><th scope="col">Source</th><th scope="col">Snow</th><th scope="col">Ice</th><th scope="col">Type</th></tr></thead>
+      <tbody>${rows.map((r) => `<tr><th scope="row">${esc(r[0])}</th>${cell(r[1])}${cell(r[2])}${cell(r[3])}</tr>`).join("")}</tbody></table>` : '<p class="bx-note">No snow or ice guidance reaches these hours yet.</p>'}
+      <p class="bx-note">Event hours only. Snow is before melting. Whether it sticks to grass or pavement isn't judged in this preview.${sample.length ? ` NOAA rows are sample data from ${esc(sample[0])}, not current.` : ""}</p></div>`;
+  }
   let winterGen = 0;
   async function winterRead(V) {
     const my = ++winterGen, box = $("evWinter"), W = C.winter;
@@ -567,7 +621,7 @@
     if (lastView) lastView.winter = null;
     if (!wintry || !box) { if (box) { box.hidden = true; box.innerHTML = ""; } return; }
     box.hidden = false; box.innerHTML = '<p class="bx-note">Winter: checking what could stick at the venue…</p>';
-    if (O.Data.commercial) { box.innerHTML = '<div class="ev-wbox"><b>Winter: what could stick</b><p class="bx-note">Not in this preview: judging what could stick needs snow guidance from several models, which the NWS grid alone doesn\'t give. The NWS snow and ice amounts are in the hourly charts.</p></div>'; return; }
+    if (O.Data.commercial) { box.innerHTML = noaaWinterBox(V); return; }
     const where = { lat: ev.loc.lat, lon: ev.loc.lon }, ES = C.config.winter, DS = C.config.emWinterDet; // no UKMO (CC BY-SA) in a brief
     let E = null, D = null;
     try { [E, D] = await Promise.all([O.Data.loadEnsemble(ES, where), O.Data.loadModels(DS, { ...where, days: 5 })]); } catch (e) { E = E || { empty: true }; }
@@ -696,12 +750,12 @@
       <details><summary>NWS forecast wording</summary><p>${words.length ? esc(words.slice(0, 6).join(" → ")) : "NWS hourly wording unavailable."}</p></details>
       ${lastView && !lastRes.sample && !(lastRes.commercial && !(lastRes.noaa && lastRes.noaa.ensemble)) ? `<details id="ensDetail"><summary>Rain across ensemble members (a different measure)</summary><p class="bx-note">The share of ensemble model runs with at least 0.01″ of rain at some point during each part of the event. It is not the hourly rain chance shown above, and it usually differs from it.</p><table class="bx-age"><tbody>${lastView.PS.map((P) => `<tr><td>${esc(P.label)}</td><td class="n">${P.ensemble != null ? esc(U.pct(P.ensemble * 100)) + " of members" : "not available"}</td></tr>`).join("")}</tbody></table></details>` : ""}
       <details><summary>Why the numbers can differ</summary><p class="bx-note">Rain chance is the blended hourly chance of rain at the venue's exact location; each part of the event shows its highest single hour, which is not the chance of rain sometime during that part. The rating in the headline (watch, plan for it, likely disruptive) weighs all the guidance for each part, including the ensemble share and how much rain falls, so a part can be rated “plan for it” with a modest hourly chance, or the reverse. The NWS forecast is issued separately and is shown alongside, not mixed in.</p></details>
-      ${lastRes.commercial ? `<details><summary>How this briefing is built</summary><p class="bx-note">${lastRes.noaa && lastRes.noaa.names ? `Values blend the National Weather Service forecast grid for the venue's grid square with NOAA ${lastRes.noaa.detail}, read at our nearest fixed site, at the same weights as the standard recipe (commercial profile, preview). Rain chance is the NWS chance for each hour.${lastRes.noaa.sample ? ` The NOAA values are sample data from the ${lastRes.noaa.sample} run, not the current forecast.` : ""}` : "Values are the National Weather Service forecast grid for the venue's grid square, read hour by hour (commercial profile, preview). There is no model blend and no ensemble spread. Rain chance is the NWS chance for each hour."} Lightning potential needs thunder guidance this profile does not have yet.</p></details>` : ""}
+      ${lastRes.commercial ? `<details><summary>How this briefing is built</summary><p class="bx-note">${lastRes.noaa && lastRes.noaa.names ? `Values blend the National Weather Service forecast grid for the venue's grid square with NOAA ${lastRes.noaa.detail}, read at our nearest fixed site, at the same weights as the standard recipe (commercial profile, preview). Rain chance is the NWS chance for each hour.${lastRes.noaa.sample ? ` The NOAA values are sample data from ${lastRes.noaa.sample}, not the current forecast.` : ""}` : "Values are the National Weather Service forecast grid for the venue's grid square, read hour by hour (commercial profile, preview). There is no model blend and no ensemble spread. Rain chance is the NWS chance for each hour."} ${lastRes.ctx && lastRes.ctx.th && lastRes.ctx.th.source === "NBM" ? "Lightning potential comes from the NBM's thunder chance. The thresholds for Low, Moderate and High are placeholders still under review." : "Lightning potential needs thunder guidance this profile does not have yet."}</p></details>` : ""}
       ${lastRes.commercial ? "" : lastRes.sample ? `<details><summary>How this briefing is built</summary><p class="bx-note">This is sample weather, made up to show how a briefing reads. It is not the Forecast Ops model blend or any model's output. Add your own event for a briefing from the latest guidance.</p></details>` : `<details><summary>How this briefing is built</summary><p class="bx-note">Values are the Forecast Ops model blend (${esc(lastRes.recipe)}${lastRes.market.tuned ? "" : ", unverified for this market"}) at the venue's coordinates, the same calculation as Model Blend. Lightning potential uses the Thunder page's tiers: Low (its LOW tier, not zero), Moderate (MARGINAL or ELEVATED), High (HIGH); hours without thunder guidance read Unavailable. It describes forecast potential, not detected lightning. NWS thunder percentages are rounded to the nearest 5%; a multi-hour NWS value repeats across its interval.${lastView && lastView.V && lastView.V.note ? ` Hour by hour: ${esc(lastView.V.note)} Tap an hour to select it in every chart and the table.` : ""} Ratings use display thresholds: gusts ${thr.gust}/35/45 mph; rain 20/50/70% of ensemble members or 0.02/0.1/0.25″; snow 0.05/0.3/1″; heat 90/95°; feels-like 32/20°. They are not calibrated probabilities. Timing compares when each model source first shows the hazard.</p></details>
       <details><summary>Sources and how recent they are</summary><table class="bx-age"><tbody>${ages.map((a) => `<tr><td>${esc(a.name)}</td><td class="n ${a.late ? "bx-late" : ""}">${a.unknown ? "run time unknown" : esc(fmt.age(a.ageH)) + " old" + (a.late ? " · late" : "")}</td></tr>`).join("")}</tbody></table></details>`}
       <p style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">${lastRes.commercial ? "" : `<a class="bx-btn" href="meteorologist-beta.html?${mq}">Meteorologist view of this venue</a>`}<button class="bx-btn" type="button" id="printBtn">Print / PDF</button></p>`;
     $("printBtn").addEventListener("click", () => { printView(lastRes); window.print(); });
-    $("foot").innerHTML = `<span>${lastRes.commercial && !lastRes.sample ? `Built from the NWS forecast grid${lastRes.noaa && lastRes.noaa.names ? ` and NOAA ${lastRes.noaa.names}` : ""}${lastRes.noaa && lastRes.noaa.sample ? ` (NOAA sample data from the ${lastRes.noaa.sample} run, not current)` : ""}; not an official forecast or warning.` : "Model guidance only, not an official forecast or warning."} Follow NWS warnings and your venue's lightning policy.</span><span>${lastRes.sample ? "Sample weather, not a forecast." : lastRes.commercial ? `Data: National Weather Service forecast grid${lastRes.noaa && lastRes.noaa.names ? ` and NOAA ${lastRes.noaa.names}` : ""} (public domain); map: NOAA HRRR.` : "Personal profile, not for customers: Open-Meteo (non-commercial use), NWS, NOAA HRRR."} ${lastRes.problems.length ? `Partial data: ${esc(lastRes.problems.slice(0, 3).join("; "))}.` : ""}</span><span>Your events and venues are stored only in this browser.</span>`;
+    $("foot").innerHTML = `<span>${lastRes.commercial && !lastRes.sample ? `Built from the NWS forecast grid${lastRes.noaa && lastRes.noaa.names ? ` and NOAA ${lastRes.noaa.names}` : ""}${lastRes.noaa && lastRes.noaa.sample ? ` (NOAA sample data from ${lastRes.noaa.sample}, not current)` : ""}; not an official forecast or warning.` : "Model guidance only, not an official forecast or warning."} Follow NWS warnings and your venue's lightning policy.</span><span>${lastRes.sample ? "Sample weather, not a forecast." : lastRes.commercial ? `Data: National Weather Service forecast grid${lastRes.noaa && lastRes.noaa.names ? ` and NOAA ${lastRes.noaa.names}` : ""} (public domain); map: NOAA HRRR.` : "Personal profile, not for customers: Open-Meteo (non-commercial use), NWS, NOAA HRRR."} ${lastRes.problems.length ? `Partial data: ${esc(lastRes.problems.slice(0, 3).join("; "))}.` : ""}</span><span>Your events and venues are stored only in this browser.</span>`;
   }
 
   /* ---- printout: two US Letter pages for a typical single-day event, built from the same values as the screen ---- */

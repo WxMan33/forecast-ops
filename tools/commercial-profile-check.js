@@ -33,27 +33,29 @@ function rrfsFeed(ageH = 3) { const init = NOW - ageH * 3600e3 - ((NOW - ageH * 
     units: { temperature_2m: '°C', precipitation: 'mm', snowfall: 'cm', visibility: 'm' }, members }; }
 
 /* ws2's checked-in NOAA point files (feeds/points/), moved in time so their run is `ageH` old at NOW; `sample` as given */
-const POINTS = Object.fromEntries(['nbm', 'gefs'].map((m) => [m, JSON.parse(fs.readFileSync(path.join(root, 'feeds/points', m + '-sites.json'), 'utf8'))]));
+const POINTS = Object.fromEntries(['nbm', 'gefs', 'hrrr'].map((m) => [m, JSON.parse(fs.readFileSync(path.join(root, 'feeds/points', m + '-sites.json'), 'utf8'))]));
 function pointsAt(m, ageH, sample) { const f = JSON.parse(JSON.stringify(POINTS[m])), d = Math.floor((NOW - ageH * 3600e3) / 3600e3) * 3600e3 - Date.parse(f.cycle), mv = (t) => new Date(Date.parse(t) + d).toISOString().slice(0, 16) + 'Z';
   f.cycle = new Date(Date.parse(f.cycle) + d).toISOString().slice(0, 19) + 'Z'; f.generatedAt = new Date(Date.parse(f.cycle) + 3600e3).toISOString().slice(0, 19) + 'Z'; f.times = f.times.map(mv);
   f.points.forEach((p) => Object.values(p.members).forEach((b) => Object.values(b.intervals || {}).forEach((a) => a.forEach((x) => { x.s = mv(x.s); x.e = mv(x.e); }))));
   if (sample) f.sample = true; else delete f.sample; return f; }
 
-async function open(browser, base, { phone = false, seed = true, scenario = {}, ctx: given = null, personal = false, rrfs = null, events = [EVENT], points = null } = {}) {
+async function open(browser, base, { phone = false, seed = true, scenario = {}, ctx: given = null, personal = false, rrfs = null, events = [EVENT], points = null, gridPatch = null } = {}) {
   const ctx = given || await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, timezoneId: 'America/New_York' } : { viewport: { width: 1280, height: 960 }, timezoneId: 'America/New_York' });
   const st = { restricted: {}, outside: {}, allowed: {}, errors: [], personal }, key = (u) => u.hostname + u.pathname.split('/').slice(0, 3).join('/');
   if (given) await ctx.unrouteAll({ behavior: 'ignoreErrors' });
   await ctx.route('**/*', async (r) => {
     const u = new URL(r.request().url());
     if (u.origin === base && /\/data\/census\/us-places\.json$/.test(u.pathname)) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(PLACES) });
-    if (u.origin === base && points && /\/feeds\/points\/(nbm|gefs)-sites\.json$/.test(u.pathname)) { const m = /(nbm|gefs)-sites/.exec(u.pathname)[1]; return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(points[m]) }); }
+    if (u.origin === base && points && /\/feeds\/points\/(nbm|gefs|hrrr)-sites\.json$/.test(u.pathname)) { const m = /(nbm|gefs|hrrr)-sites/.exec(u.pathname)[1]; return points[m] ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(points[m]) }) : r.fulfill({ status: 404, body: '' }); }
     if (u.origin === base) return r.continue();
     if (RESTRICTED.some((x) => x.test(u.hostname))) { st.restricted[key(u)] = (st.restricted[key(u)] || 0) + 1;
       if (st.personal && /open-meteo\.com$/.test(u.hostname)) { const a = await sim.answer(u.href, scenario, NOW, []).catch(() => null); if (a) return r.fulfill({ status: a.status, headers: CORS, contentType: 'application/json', body: a.body }); }
       return r.abort(); }
     if (!ALLOWED.some((x) => x.test(u.hostname))) { st.outside[key(u)] = (st.outside[key(u)] || 0) + 1; return r.abort(); }
     st.allowed[u.hostname] = (st.allowed[u.hostname] || 0) + 1;
-    if (u.hostname === 'api.weather.gov') { const a = await sim.answer(u.href, scenario, NOW, []).catch(() => null); if (!a) return r.fulfill({ status: 404, headers: CORS, body: '' }); return r.fulfill({ status: a.status, headers: CORS, contentType: 'application/json', body: a.body }); }
+    if (u.hostname === 'api.weather.gov') { const a = await sim.answer(u.href, scenario, NOW, []).catch(() => null); if (!a) return r.fulfill({ status: 404, headers: CORS, body: '' });
+      const body = gridPatch && a.status === 200 && /^\/gridpoints\/[^/]+\/[^/]+$/.test(u.pathname) ? JSON.stringify(gridPatch(JSON.parse(a.body))) : a.body;
+      return r.fulfill({ status: a.status, headers: CORS, contentType: 'application/json', body }); }
     if (rrfs && /\/feeds\/rrfs-cvg\.json$/.test(u.pathname)) return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(rrfs) });
     return r.fulfill({ status: 404, headers: CORS, body: '' }); // our own map frames and feeds: absent offline
   });
@@ -220,16 +222,54 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
         return { line: t('#blendLine'), foot: t('#foot'), ens: !!document.querySelector('#ensDetail'), all: document.body.textContent.replace(/\s+/g, ' ') }; });
       await ctx.close(); return { v, st }; };
     { const { v, st } = await runCase('', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false) });
+      check(!/cover the whole event/.test(v.line), `full runs, GEFS 3- and 6-hourly steps included: no short-run note (${v.line.slice(-80)})`);
       check(/NOAA NBM, GEFS with 31 members/.test(v.line) && /and NOAA NBM, GEFS \(public domain\)/.test(v.foot) && v.ens && !/sample/.test(v.line), `NOAA point files, recent run: NBM and GEFS (31 members) join, named on the sources line and footer, with the members detail ("${v.line.slice(0, 120)}")`);
       check(!Object.keys(st.restricted).length && !Object.keys(st.outside).length && !st.errors.length, `NOAA point files: restricted ${list(st.restricted)}; outside ${list(st.outside)}; errors ${st.errors.length}`); }
     { const smp = { nbm: pointsAt('nbm', 3, true), gefs: pointsAt('gefs', 4, true) };
       const off = await runCase('', smp), on = await runCase('&points=sample', smp);
       check(!/NBM|GEFS/.test(off.v.line), 'NOAA point files marked sample: not used without ?points=sample');
-      check(/NBM, GEFS with 31 members · sample data from the .* run, not current/.test(on.v.line) && /NOAA sample data from the .* run, not current/.test(on.v.foot), `NOAA point files marked sample, with ?points=sample: used and labelled sample, not current, on the sources line and footer`); }
+      check(/NBM, GEFS with 31 members · sample data from the .* runs?, not current/.test(on.v.line) && /NOAA sample data from the .* runs?, not current/.test(on.v.foot), `NOAA point files marked sample, with ?points=sample: used and labelled sample, not current, on the sources line and footer`); }
     { const { v } = await runCase('', { nbm: pointsAt('nbm', 40, false), gefs: pointsAt('gefs', 40, false) });
       check(!/NBM|GEFS/.test(v.line) && /NOAA NBM point file: older than allowed, not used/.test(v.all) && /NOAA GEFS point file: older than allowed, not used/.test(v.all), 'NOAA point files, stale run: left out and named as missing'); }
     { const { v } = await runCase('', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false) }, [DEN]);
       check(/NOAA NBM, GEFS with 31 members/.test(v.line), 'NOAA point files at the Denver site: NBM and GEFS join there too'); }
+    /* 9. lightning potential from the NBM's thunder chance, through the isolated placeholder tiers (nbm-thunder-tiers.js) */
+    const setHourly = (f, k, v) => { f.points.forEach((p) => Object.values(p.members).forEach((b) => { const a = b.hourly[k]; if (a) b.hourly[k] = a.map((x, i) => (typeof v === 'function' ? v(x, i) : x == null && v != null ? x : v)); })); return f; };
+    { const nb = setHourly(pointsAt('nbm', 3, false), 'thunder_probability', 60);
+      const { v } = await runCase('', { nbm: nb, gefs: pointsAt('gefs', 4, false) });
+      check(/Lightning potential\s*High/.test(v.all) && /thresholds for Low, Moderate and High are placeholders/.test(v.all) && /Placeholder thresholds \(preview\)/.test(v.all), 'NBM thunder chance 60% in the event hours: lightning potential High; the row and "How this briefing is built" say the tiers are placeholders');
+      const none = pointsAt('nbm', 3, false); none.points.forEach((p) => { delete p.members.deterministic.hourly.thunder_probability; delete (p.members.deterministic.intervals || {}).thunder_probability; });
+      const w = await runCase('', { nbm: none, gefs: pointsAt('gefs', 4, false) });
+      check(/needs thunder guidance this profile does not have yet/.test(w.v.all) && !/placeholders|Placeholder/.test(w.v.all), 'NBM file without thunder: lightning potential stays unavailable, as worded before'); }
+    /* 10. winter box: NWS snowfall, ice and weather type for the event hours, NBM snowfall and type chances, HRRR type */
+    { const WIN = { ...AIR, id: 'ev_win', name: 'Synthetic Snow Night', times: { setup: '2026-11-11T16:00', start: '2026-11-11T17:00', end: '2026-11-11T20:00' } };
+      const six = Math.floor(NOW / (6 * 3600e3)) * 6 * 3600e3 - 12 * 3600e3, iso = (m) => new Date(m).toISOString().slice(0, 19) + '+00:00';
+      const blocks = (n, d, v) => Array.from({ length: n }, (_, k) => ({ validTime: `${iso(six + k * d * 3600e3)}/PT${d}H`, value: v }));
+      const gridPatch = (g) => { const P = g.properties; P.temperature = { uom: 'wmoUnit:degC', values: blocks(48, 1, -3) }; P.dewpoint = { uom: 'wmoUnit:degC', values: blocks(48, 1, -4) };
+        P.quantitativePrecipitation = { uom: 'wmoUnit:mm', values: blocks(8, 6, 3) }; P.snowfallAmount = { uom: 'wmoUnit:mm', values: blocks(8, 6, 25) }; P.iceAccumulation = { uom: 'wmoUnit:mm', values: blocks(8, 6, 0.5) };
+        P.weather = { values: blocks(48, 1, [{ coverage: 'likely', weather: 'snow', intensity: 'light', attributes: [] }]) }; return g; };
+      let nb = setHourly(pointsAt('nbm', 3, false), 'snowfall', 0.5); nb = setHourly(nb, 'ptype_probability_snow', 70); nb = setHourly(nb, 'ptype_probability_freezing_rain', 2); nb = setHourly(nb, 'temperature_2m', -3);
+      const hr = setHourly(pointsAt('hrrr', 1, false), 'ptype', () => 'sleet');
+      const { ctx, p, st } = await open(browser, base, { points: { nbm: nb, gefs: pointsAt('gefs', 4, false), hrrr: hr }, events: [WIN], gridPatch });
+      await p.goto(`${base}/event-beta.html?data=commercial&ev=ev_win`); await settle(p);
+      const box = await p.evaluate(() => { const b = document.querySelector('#evWinter'); return { shown: !!b && !b.hidden, rows: b ? [...b.querySelectorAll('tbody tr')].map((r) => [...r.children].map((c) => c.textContent.trim())) : [], text: b ? b.textContent.replace(/\s+/g, ' ') : '' }; });
+      const row = (n) => box.rows.find((r) => r[0] === n) || [];
+      check(box.shown && /Winter: snow and ice/.test(box.text), `winter box shown on the commercial profile (${box.text.slice(0, 80)})`);
+      check(/^\d+\.\d in$|^about \d+\.\d in$/.test(row('NWS forecast grid')[1] || '') && /in$/.test(row('NWS forecast grid')[2] || '') && /^Snow \d/.test(row('NWS forecast grid')[3] || ''), `winter box, NWS row: snow, ice and type from the grid (${row('NWS forecast grid').join(' | ')})`);
+      check(/^\d+\.\d in$/.test(row('NOAA NBM')[1] || '') && row('NOAA NBM')[3] === 'Snow up to 70%', `winter box, NBM row: snowfall and type chance; under 5% left out (${row('NOAA NBM').join(' | ')})`);
+      check(/^Sleet \d/.test(row('NOAA HRRR')[3] || ''), `winter box, HRRR row: native type (${row('NOAA HRRR').join(' | ')})`);
+      check(/isn't judged in this preview/.test(box.text) && !/sample data/.test(box.text), 'winter box: says sticking is not judged; no sample note for live files');
+      check(!Object.keys(st.restricted).length && !Object.keys(st.outside).length && !st.errors.length, `winter box: restricted ${list(st.restricted)}; outside ${list(st.outside)}; errors ${st.errors.length}`);
+      await ctx.close(); }
+    /* 11. a run that stops before the event ends is named; a run that reaches none of the page's hours is named as not used */
+    { const cut = (f, hrs) => { const keep = f.times.length - hrs; f.times = f.times.slice(0, keep); f.points.forEach((p) => Object.values(p.members).forEach((b) => { Object.keys(b.hourly).forEach((k) => (b.hourly[k] = b.hourly[k].slice(0, keep))); b.intervals = {}; })); return f; };
+      const nb = pointsAt('nbm', 3, false), endAt = Date.parse('2026-11-12T22:00:00-05:00') - 2 * 3600e3, n = nb.times.filter((t) => Date.parse(t) <= endAt).length;
+      const { v } = await runCase('', { nbm: cut(nb, nb.times.length - n), gefs: pointsAt('gefs', 4, false) });
+      check(/The NBM run doesn't cover the whole event/.test(v.line) && !/GEFS runs? don't/.test(v.line) && /NOAA NBM/.test(v.line), `a run that stops before the event ends: used, and the page says it doesn't cover the whole event (${v.line.slice(0, 260)})`);
+      const old = pointsAt('nbm', 3, false); old.times = old.times.map((t) => new Date(Date.parse(t) - 400 * 3600e3).toISOString().slice(0, 16) + 'Z'); old.cycle = new Date(Date.parse(old.cycle) - 400 * 3600e3).toISOString().slice(0, 19) + 'Z'; old.sample = true;
+      old.points.forEach((p) => Object.values(p.members).forEach((b) => { b.intervals = {}; }));
+      const w = await runCase('&points=sample', { nbm: old, gefs: pointsAt('gefs', 4, false) });
+      check(/NOAA NBM: this run doesn't reach these hours, not used/.test(w.v.all) && !/NOAA NBM/.test(w.v.line), 'a run that reaches none of these hours: left out and named'); }
   } finally { await browser.close(); server.close(); }
   console.log(failed ? `${failed} commercial-profile check(s) failed` : 'all commercial-profile checks passed');
   process.exit(failed ? 1 : 0);

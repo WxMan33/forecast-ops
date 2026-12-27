@@ -54,7 +54,7 @@ bad((q) => (q.fields.temperature_2m.units = "degF"), /units degF, expected degC/
 bad((q) => q.times.splice(3, 1), /hourly with no gaps/, "a gap in the times");
 bad((q) => (q.fields.temperature_2m.values = q.fields.temperature_2m.values.slice(1)), /11 values for 12 times/, "values not matching times");
 bad((q) => (q.fields.made_up = { units: "x", values: [] }), /unknown field made_up/, "an unknown field name");
-bad((q) => (q.fields.temperature_2m = { units: "degC", intervals: [] }), /only accumulations may use intervals/, "intervals on a state field");
+bad((q) => (q.fields.temperature_2m = { units: "degC", intervals: [] }), /only accumulations and window probabilities may use intervals/, "intervals on a state field");
 bad((q) => (q.fields.ptype.values[0] = "hail"), /ptype: a value/, "an unknown precipitation type");
 bad((q) => (q.source.license = "non-commercial"), /not cleared for commercial use/, "a non-commercial licence on a commercial page");
 
@@ -120,6 +120,24 @@ for (const model of ["hrrr", "gfs", "nbm", "gefs", "ifs", "ens"]) {
   ok(P.validate(p, { commercial: true }).length === 0 && p.fields.surface_pressure.units === "hPa" && near(p.fields.surface_pressure.values[0], 1013.25) && p.fields.surface_pressure.values[1] === null, "surface pressure: Pa in the file becomes hPa; a null stays null");
   ok(near(M.h.surface_pressure[0], 1013.25), "surface pressure: toModel passes hPa through unchanged");
   ok(near(P.fromNoaaPoints({ ...F, units: { ...F.units, surface_pressure: "hPa" }, points: [{ ...F.points[0], members: { deterministic: { hourly: { temperature_2m: [0, 1], surface_pressure: [1000, 990] } } } }] }).fields.surface_pressure.values[1], 990), "surface pressure: hPa in the file is kept");
+}
+
+/* 4d. ws2's NBM file with native thunder, snowfall and type chances; HRRR with native type (real runs, sample) */
+{ const fx = (n) => JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures/points", n), "utf8"));
+  const N = fx("nbm-sites-thunder.json"), p = P.fromNoaaPoints(N, { point: "cvg" });
+  ok(!p.problems && P.validate(p, { commercial: true }).length === 0, `NBM with thunder: valid for commercial use (${(p.problems || []).concat(P.validate(p, { commercial: true })).join("; ")})`);
+  const raw = N.points.find((x) => x.id === "cvg").members.deterministic, th = p.fields.thunder_probability;
+  ok(th.intervals && th.intervals.length === raw.intervals.thunder_probability.length && th.intervals.every((x, i) => x.v === raw.intervals.thunder_probability[i].v), "NBM thunder: every window kept as is, never split or summed");
+  ok(th.values.filter((v) => v != null).length === raw.hourly.thunder_probability.filter((v) => v != null).length, "NBM thunder: hourly chances kept one for one");
+  const M = P.toModel(p, p.times.map(Date.parse), US);
+  ok(M.iv.thunder_probability.length === th.intervals.length && M.iv.thunder_probability.every((x, i) => x.v === th.intervals[i].v), "NBM thunder: toModel keeps the windows in percent");
+  ["rain", "freezing_rain", "snow", "ice_pellets"].forEach((k) => ok(p.fields["ptype_probability_" + k] && p.fields["ptype_probability_" + k].units === "%", `NBM type chance ${k}: read in %`));
+  ok(p.fields.snowfall && p.fields.snowfall.values.some((v) => v != null) && p.fields.snowfall.intervals.length > 0, "NBM snowfall: hourly values and 6-h windows");
+  bad((q) => { q.fields.thunder_probability = { units: "%", intervals: [{ s: "2026-11-11T00:00Z", e: "2026-11-11T03:00Z", v: 20 }] }; q.fields.cape = { units: "J/kg", intervals: [{ s: "2026-11-11T00:00Z", e: "2026-11-11T03:00Z", v: 1 }] }; }, /cape: only accumulations and window probabilities/, "windows: allowed on thunder chance, refused on CAPE");
+  const R = P.fromNoaaPoints(fx("hrrr-sites-ptype.json"), { point: "den" });
+  ok(!R.problems && P.validate(R, { commercial: true }).length === 0 && R.fields.ptype && R.fields.surface_pressure.units === "hPa" && !R.fields.snow_flag, "HRRR with native type: valid; ptype and pressure read; the raw 0/1 flags are not fields");
+  const T = require("../assets/nbm-thunder-tiers.js");
+  ok(T.status === "placeholder" && T.tierOf(null) === null && T.tierOf(0) === "normal" && T.tierOf(T.thresholds.monitor) === "monitor" && T.tierOf(T.thresholds.action) === "action", "thunder tiers: one isolated mapping, marked placeholder; no data stays no data");
 }
 
 /* 5. the dormant Open-Meteo adapter: correct SI, but its payloads are refused on a commercial page */
