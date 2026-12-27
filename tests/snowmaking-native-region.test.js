@@ -24,6 +24,8 @@ test("native file refused, with the reason, when stale, foreign, incomplete or l
   A.match(R.nativeAnswers(FILE, POINTS, Date.parse("2026-12-27T07:00:00Z")).why, /13 h old/);
   A.match(R.nativeAnswers(FILE, POINTS, Date.parse("2026-12-26T17:00:00Z")).why, /h old|unknown/, "a cycle in the future is not used");
   A.match(R.nativeAnswers({ schema: 1 }, POINTS, NOW).why, /not a point-layer file/);
+  A.match(R.nativeAnswers({ ...FILE, stats: { ...FILE.stats, errorCount: 3 } }, POINTS, NOW).why, /failed to download \(3 file errors\)/, "a partly throttled run is not used");
+  A.match(R.nativeAnswers({ ...FILE, unavailableHours: { precipitation: [7, 8] } }, POINTS, NOW).why, /1 field with missing hours/);
   A.match(R.nativeAnswers(FILE, [...POINTS, { lat: 30, lon: -90 }], NOW).why, /every cell/);
   const noP = JSON.parse(JSON.stringify(FILE)); delete noP.units.surface_pressure;
   A.match(R.nativeAnswers(noP, POINTS, NOW).why, /lacks surface_pressure/, "no wet bulb without pressure: refused rather than guessed"); });

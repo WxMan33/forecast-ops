@@ -60,7 +60,8 @@
      dry and not snow guns can work through (conservative, like a mixed hour from Open-Meteo's codes) */
   const PTYPE_KIND = { rain: "rain", snow: "snow", freezing_rain: "freezing", mix: "mixed", sleet: "mixed" };
   function precipKind(h) {
-    if (h.ptype !== undefined) return h.ptype == null ? ((h.precipIn || 0) > 0.004 ? "unresolved" : "none") : PTYPE_KIND[h.ptype] || "unresolved";
+    /* a missing amount is unknown, never dry (like Blend's untyped precipitation); a known zero with no flag is dry */
+    if (h.ptype !== undefined) return h.ptype == null ? (h.precipIn == null || h.precipIn > 0.004 ? "unresolved" : "none") : PTYPE_KIND[h.ptype] || "unresolved";
     const liquid = (h.rainIn || 0) + (h.showersIn || 0), wetCode = WET_CODES.has(h.code);
     if (FREEZING.has(h.code)) return "freezing";
     if ((liquid > 0.004 || wetCode) && ((h.snowIn || 0) > 0.004 || [71, 73, 75, 77, 85, 86].includes(h.code))) return "mixed";

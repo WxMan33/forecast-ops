@@ -38,6 +38,9 @@
     if (commercial && !COMMERCIAL_OK.has(file.license)) return { why: file.license ? `its licence (${file.license}) isn't cleared for commercial use` : "it states no licence" };
     const age = (now - Date.parse(file.cycle)) / 36e5;
     if (!(age >= 0 && age <= FRESH_H)) return { why: `HRRR run ${Number.isFinite(age) ? Math.round(age) + " h old" : "time unknown"}` };
+    /* a run NOAA throttled in part is written with gaps: not used, whatever the publishing job did */
+    const errs = file.stats && Number.isFinite(file.stats.errorCount) ? file.stats.errorCount : 0, gaps = Object.keys(file.unavailableHours || {}).length;
+    if (errs || gaps) return { why: `part of the HRRR run failed to download (${errs ? errs + " file errors" : gaps + (gaps === 1 ? " field" : " fields") + " with missing hours"})` };
     const out = points.map((p) => { const m = file.points.find((x) => Math.abs(x.lat - p.lat) < 0.01 && Math.abs(x.lon - p.lon) < 0.01); return m ? payload(file, m) : null; });
     if (out.some((x) => !x)) return { why: "the file does not cover every cell" };
     const need = ["temperature_2m", "dew_point_2m", "surface_pressure", "ptype"].filter((k) => !out[0].fields[k]);

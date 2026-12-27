@@ -205,6 +205,7 @@ test("fo-point/1 → hours: SI to °F, mph and inches; humidity from temperature
 test("native precipitation type: NOAA's flags decide; sleet counts as mixed; no type with an amount is unresolved", () => {
   A.deepEqual(["rain", "snow", "freezing_rain", "mix", "sleet"].map((ptype) => C.precipKind({ ptype, precipIn: 0.02 })), ["rain", "snow", "freezing", "mixed", "mixed"]);
   A.equal(C.precipKind({ ptype: null, precipIn: 0 }), "none"); A.equal(C.precipKind({ ptype: null, precipIn: 0.02 }), "unresolved");
+  A.equal(C.precipKind({ ptype: null, precipIn: null }), "unresolved", "a missing amount is unknown, never dry");
   A.equal(C.precipKind({ ptype: "rain", precipIn: 0 }), "rain", "a rain flag counts even with a trace, like a rain code");
   const cold = { tempF: 20, rh: 70, pressureHpa: 1000, windMph: 5, gustMph: 8 };
   A.ok(C.classifyHour({ ...cold, ptype: "sleet", precipIn: 0.02 }, P).reasons.includes("rain"), "sleet keeps an hour from being favorable");
