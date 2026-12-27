@@ -260,7 +260,18 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
       check(/^Sleet \d/.test(row('NOAA HRRR')[3] || ''), `winter box, HRRR row: native type (${row('NOAA HRRR').join(' | ')})`);
       check(/isn't judged in this preview/.test(box.text) && !/sample data/.test(box.text), 'winter box: says sticking is not judged; no sample note for live files');
       check(!Object.keys(st.restricted).length && !Object.keys(st.outside).length && !st.errors.length, `winter box: restricted ${list(st.restricted)}; outside ${list(st.outside)}; errors ${st.errors.length}`);
+      const cred = await p.evaluate(() => ({ line: (document.querySelector('#blendLine') || {}).textContent || '', foot: (document.querySelector('#foot') || {}).textContent || '' }));
+      check(/NOAA HRRR for precipitation type/.test(cred.line) && !/NBM, HRRR|GEFS[^·]*HRRR/.test(cred.line.split('for precipitation type')[0].replace(/NOAA HRRR $/, '')) && /NOAA NBM, GEFS, HRRR/.test(cred.foot), `HRRR credited: on the sources line as precipitation type only, and in the footer (${cred.line.slice(0, 160)})`);
       await ctx.close(); }
+    /* HRRR comes 6-hourly: a 10-hour-old run is still used; a sample HRRR run is named in the "not current" note */
+    { const WIN = { ...AIR, id: 'ev_win2', name: 'Synthetic Snow Night', times: { setup: '2026-11-11T16:00', start: '2026-11-11T17:00', end: '2026-11-11T20:00' } };
+      const hr = setHourly(pointsAt('hrrr', 9, false), 'ptype', () => 'snow');
+      hr.times = hr.times.concat(Array.from({ length: 12 }, (_, k) => new Date(Date.parse(hr.times[hr.times.length - 1]) + (k + 1) * 3600e3).toISOString().slice(0, 16) + 'Z'));
+      hr.points.forEach((p) => Object.values(p.members).forEach((b) => Object.keys(b.hourly).forEach((k) => { const a = b.hourly[k]; b.hourly[k] = a.concat(Array(12).fill(a[a.length - 1])); })));
+      const { v } = await runCase('', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false), hrrr: hr }, [WIN]);
+      check(/NOAA HRRR for precipitation type/.test(v.line) && !/HRRR point file: older than allowed/.test(v.all), 'HRRR run 9 hours old: still used (limit 10 h; files come 6-hourly, ~2 h 20 min after the cycle)');
+      const smp = await runCase('&points=sample', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false), hrrr: pointsAt('hrrr', 1, true) }, [WIN]);
+      check(/HRRR for precipitation type · sample data from the .* run, not current/.test(smp.v.line) && !/cover the whole event/.test(smp.v.line), `HRRR sample run, alone among live runs: named in the "not current" note (${smp.v.line.slice(-130)})`); }
     /* 11. a run that stops before the event ends is named; a run that reaches none of the page's hours is named as not used */
     { const cut = (f, hrs) => { const keep = f.times.length - hrs; f.times = f.times.slice(0, keep); f.points.forEach((p) => Object.values(p.members).forEach((b) => { Object.keys(b.hourly).forEach((k) => (b.hourly[k] = b.hourly[k].slice(0, keep))); b.intervals = {}; })); return f; };
       const nb = pointsAt('nbm', 3, false), endAt = Date.parse('2026-11-12T22:00:00-05:00') - 2 * 3600e3, n = nb.times.filter((t) => Date.parse(t) <= endAt).length;

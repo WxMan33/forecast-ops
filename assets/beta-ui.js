@@ -66,7 +66,7 @@
      with ?points=sample, and the page then says it is sample data from that run */
   /* blend: false keeps a file out of the blend (HRRR here gives the winter box its precipitation type only) */
   const POINT_SOURCES = [{ file: "nbm", id: "ncep_nbm_conus", kind: "deterministic", name: "NBM", maxAgeH: 18 }, { file: "gefs", id: "gefs", kind: "ensemble", name: "GEFS", maxAgeH: 30 },
-    { file: "hrrr", id: "hrrr_point", kind: "deterministic", name: "HRRR", maxAgeH: 8, blend: false }];
+    { file: "hrrr", id: "hrrr_point", kind: "deterministic", name: "HRRR", maxAgeH: 10, blend: false }]; // HRRR files come 6-hourly, about 2 h 20 min after the cycle: up to ~8.5 h old
   /* lightning potential on the commercial profile: the NBM's own thunder chance, through the isolated tier mapping
      (assets/nbm-thunder-tiers.js, placeholder thresholds). An hour without an hourly value takes the window it falls in. */
   const nbmThunder = (md, ms) => {
@@ -81,11 +81,14 @@
   const siteNear = (f, w) => (f && f.points || []).find((p) => Math.hypot((w.lat - p.lat) * 111.2, (w.lon - p.lon) * 111.2 * Math.cos((w.lat * Math.PI) / 180)) <= 3);
   const runFresh = (f, maxH, now = Date.now()) => { const i = Date.parse(f && f.cycle), g = Date.parse(f && f.generatedAt); return Number.isFinite(i) && Number.isFinite(g) && now - i <= maxH * 3600e3 && i <= now && g <= now + 5 * 60e3; };
   /* the NOAA models a commercial briefing used: names for credits, a members note, and a sample run (if any) to say so */
+  /* extra: read for one panel only (HRRR's precipitation type in the winter box), not blended. It is credited and its
+     sample run named like the others, but the blend detail lists blended models only */
   const noaaInfo = (list = []) => {
     const when = (c) => `${new Date(c).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", timeZone: "UTC" }).replace(/,? (\d+) ([AP]M)/, " $1 $2")} UTC`;
-    const runs = [...new Set(list.map((x) => x.sample).filter(Boolean))].sort().reverse().map(when);
-    return { names: list.map((x) => x.name).join(", "), detail: list.map((x) => x.name + (x.members ? ` with ${x.members} members` : "")).join(", "),
-      ensemble: list.some((x) => x.members), list: list.map((x) => ({ name: x.name, id: x.id })), sample: runs.length ? `the ${runs.join(" and ")} run${runs.length > 1 ? "s" : ""}` : null }; };
+    const runs = [...new Set(list.map((x) => x.sample).filter(Boolean))].sort().reverse().map(when), blended = list.filter((x) => !x.extra), extra = list.filter((x) => x.extra);
+    return { names: list.map((x) => x.name).join(", "), detail: blended.map((x) => x.name + (x.members ? ` with ${x.members} members` : "")).join(", "),
+      extra: extra.map((x) => x.name).join(", "), ensemble: blended.some((x) => x.members), list: blended.map((x) => ({ name: x.name, id: x.id })),
+      sample: runs.length ? `the ${runs.join(" and ")} run${runs.length > 1 ? "s" : ""}` : null }; };
   const rrfsFresh = (f, now = Date.now()) => { const i = Date.parse(f && f.cycle), g = Date.parse(f && f.generatedAt); return Number.isFinite(i) && Number.isFinite(g) && now - i <= 16 * 3600e3 && now - g <= 8 * 3600e3 && i <= now && g <= now + 5 * 60e3; };
   async function load(where, { days = 7, thunder = true } = {}) {
     /* a slow secondary feed (NWS, ensembles, thunder data, run metadata) must not hold the briefing hostage:
@@ -155,7 +158,7 @@
         const M = P.toModel(pay, B.ms, CFG.blend.params), { ptype, ...h } = M.h;
         if (!Object.values(h).some((a) => a.some((v) => v != null))) { (B.problems = B.problems || []).push(`NOAA ${s.name}: this run doesn't reach these hours, not used`); return; }
         const md = { ...M, h, ptype, kind: s.kind === "ensemble" ? "ens" : "model", n: M.members ? M.members.length : undefined, retrievedAt: f.__retrievedAt || null, fromCache: !!f.__fromCache, payload: pay };
-        if (s.blend === false) { (B.extra = B.extra || {})[s.id] = md; (B.noaaExtra = B.noaaExtra || []).push({ name: s.name, sample: f.sample ? f.cycle : null }); return; }
+        if (s.blend === false) { (B.extra = B.extra || {})[s.id] = md; B.noaa.push({ name: s.name, id: s.id, extra: true, sample: f.sample ? f.cycle : null }); return; }
         B.models[s.id] = md;
         B.noaa.push({ name: s.name, id: s.id, members: M.members ? M.members.length : 0, sample: f.sample ? f.cycle : null });
       });
@@ -219,7 +222,7 @@
     return { log, parts };
   }
   /* "Model blend: default recipe · 9 of 13 sources · missing RRFS 3 km (no coverage here)" */
-  const blendLine = (res) => res.commercial ? `NWS forecast grid${res.NW && res.NW.status && res.NW.status.ageH && Number.isFinite(res.NW.status.ageH.grid) ? `, updated ${fmt.age(res.NW.status.ageH.grid)} ago` : ""}${res.noaa && res.noaa.names ? ` · NOAA ${res.noaa.detail}` : ""}${res.noaa && res.noaa.sample ? ` · sample data from ${res.noaa.sample}, not current` : ""}` : `${res.recipe}${res.market.tuned ? "" : " · unverified for this market"} · ${res.feeds.used.length} of ${res.feeds.used.length + res.feeds.missing.length} sources${res.feeds.missing.length ? ` · missing ${res.feeds.missing.map((m) => `${m.name} (${m.why})`).join(", ")}` : ""}`;
+  const blendLine = (res) => res.commercial ? `NWS forecast grid${res.NW && res.NW.status && res.NW.status.ageH && Number.isFinite(res.NW.status.ageH.grid) ? `, updated ${fmt.age(res.NW.status.ageH.grid)} ago` : ""}${res.noaa && res.noaa.detail ? ` · NOAA ${res.noaa.detail}` : ""}${res.noaa && res.noaa.extra ? ` · NOAA ${res.noaa.extra} for precipitation type` : ""}${res.noaa && res.noaa.sample ? ` · sample data from ${res.noaa.sample}, not current` : ""}` : `${res.recipe}${res.market.tuned ? "" : " · unverified for this market"} · ${res.feeds.used.length} of ${res.feeds.used.length + res.feeds.missing.length} sources${res.feeds.missing.length ? ` · missing ${res.feeds.missing.map((m) => `${m.name} (${m.why})`).join(", ")}` : ""}`;
   /* the official NWS point forecast, labelled as NWS and kept separate from the blend */
   function nwsBlock(res, tz, { from = null, to = null, max = 4 } = {}) {
     const NW = res.NW;
