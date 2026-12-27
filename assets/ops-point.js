@@ -26,6 +26,7 @@
     precipitation: "mm", ice_accumulation: "mm", snowfall: "cm",
     wind_speed_10m: "m/s", wind_gusts_10m: "m/s", wind_direction_10m: "deg",
     visibility: "m", cape: "J/kg", convective_inhibition: "J/kg", lifted_index: "K", ptype: "category",
+    surface_pressure: "hPa", // for wet bulb (Snowmaking); passed through in hPa
   };
   const ACCUM = new Set(["precipitation", "snowfall", "ice_accumulation"]);
   const PTYPES = new Set(["rain", "snow", "sleet", "freezing_rain", "mix"]);
@@ -78,7 +79,7 @@
       case "m/s": return { mph: (v) => v * 2.236936, kn: (v) => v * 1.943844, kmh: (v) => v * 3.6, ms: (v) => v }[params.wind_speed_unit || "kmh"];
       case "mm": return imperial ? (v) => v / 25.4 : (v) => v;
       case "cm": return imperial ? (v) => v / 2.54 : (v) => v;
-      default: return (v) => v; // %, deg, m (the engine keeps visibility in metres), J/kg, K, category
+      default: return (v) => v; // %, deg, m (the engine keeps visibility in metres), J/kg, K, hPa, category
     }
   }
   /* a payload on an hourly axis of instants (ms), in the spec's units: { h, iv, members?, provenance, ... } */
@@ -149,7 +150,7 @@
      kind "deterministic" reads the deterministic block; kind "ensemble" reads the control (first) and member01.., each with its
      own windows, and fields are the member mean. Provider: ECMWF for ifs/ens, NOAA/NWS for the NBM, else NOAA/NCEP. */
   const FILE_UNIT = { "°C": ["degC", (v) => v], "K": ["K", (v) => v], "kn": ["m/s", (v) => v / 1.943844], "m/s": ["m/s", (v) => v], "mm": ["mm", (v) => v], "cm": ["cm", (v) => v],
-    "m": ["m", (v) => v], "%": ["%", (v) => v], "°": ["deg", (v) => v], "J/kg": ["J/kg", (v) => v] };
+    "m": ["m", (v) => v], "%": ["%", (v) => v], "°": ["deg", (v) => v], "J/kg": ["J/kg", (v) => v], "Pa": ["hPa", (v) => v / 100], "hPa": ["hPa", (v) => v] };
   const PROVIDERS = { ifs: "ECMWF", ens: "ECMWF", nbm: "NOAA/NWS" };
   const isoH = (m) => new Date(m).toISOString();
   function fromNoaaPoints(file, { point = null, kind = "deterministic", now = Date.now() } = {}) {

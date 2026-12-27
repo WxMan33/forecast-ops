@@ -127,6 +127,8 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
       await com.p.evaluate(() => { window.print = () => {}; const b = document.getElementById('printBtn'); if (b) b.click(); }); await com.p.clock.runFor(500);
       const csrc = await com.p.evaluate(() => [...document.querySelectorAll('.pv-src')].map((e) => e.textContent).join(' '));
       check(!Object.keys(com.st.restricted).length, `same browser, commercial: the shared link and PDF made no Open-Meteo request (${list(com.st.restricted)})`);
+      const metLinks = await com.p.evaluate(() => [...document.querySelectorAll('a[href]')].filter((a) => /meteorologist-beta\.html/.test(a.getAttribute('href'))).length);
+      check(metLinks === 0, `same browser, commercial: no link to the Open-Meteo meteorologist view (${metLinks})`);
       check(!/Open-Meteo|Personal profile|Model guidance only/.test(viaLink.foot + csrc) && /Built from the NWS forecast grid; not an official forecast or warning/.test(viaLink.foot), 'same browser, commercial: footer and PDF name neither Open-Meteo nor the personal profile; the footer says it is built from the NWS grid');
       await com.ctx.close();
       const fresh = await open(browser, base, { seed: false }); await fresh.p.goto(plink.replace(/^https?:\/\/[^/]+/, base)); const clean = await read(fresh.p);

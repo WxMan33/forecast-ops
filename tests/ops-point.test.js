@@ -113,6 +113,15 @@ for (const model of ["hrrr", "gfs", "nbm", "gefs", "ifs", "ens"]) {
   ok(P.validate({ ...ifs, source: { ...ifs.source, attribution: undefined } }, { commercial: true }).some((x) => /needs source.attribution/.test(x)), "a CC BY source without its attribution fails validation");
 }
 
+/* 4c. surface pressure (wet bulb for Snowmaking): Pa or hPa in a file -> hPa, passed through unchanged by toModel */
+{ const F = { schema: 2, method: "noaa-points-v1", model: "hrrr", cycle: "2026-12-27T00:00:00Z", generatedAt: "2026-12-27T01:00:00Z", license: "public-domain", times: ["2026-12-27T01:00Z", "2026-12-27T02:00Z"],
+    units: { temperature_2m: "°C", surface_pressure: "Pa" }, points: [{ id: "a", lat: 1, lon: 2, members: { deterministic: { hourly: { temperature_2m: [0, 1], surface_pressure: [101325, null] } } } }] };
+  const p = P.fromNoaaPoints(F), M = P.toModel(p, p.times.map(Date.parse), US);
+  ok(P.validate(p, { commercial: true }).length === 0 && p.fields.surface_pressure.units === "hPa" && near(p.fields.surface_pressure.values[0], 1013.25) && p.fields.surface_pressure.values[1] === null, "surface pressure: Pa in the file becomes hPa; a null stays null");
+  ok(near(M.h.surface_pressure[0], 1013.25), "surface pressure: toModel passes hPa through unchanged");
+  ok(near(P.fromNoaaPoints({ ...F, units: { ...F.units, surface_pressure: "hPa" }, points: [{ ...F.points[0], members: { deterministic: { hourly: { temperature_2m: [0, 1], surface_pressure: [1000, 990] } } } }] }).fields.surface_pressure.values[1], 990), "surface pressure: hPa in the file is kept");
+}
+
 /* 5. the dormant Open-Meteo adapter: correct SI, but its payloads are refused on a commercial page */
 const OM = { latitude: 39.1, longitude: -84.5, elevation: 150, utc_offset_seconds: 0, hourly_units: { temperature_2m: "°F", wind_speed_10m: "mp/h", precipitation: "inch", snowfall: "inch", visibility: "ft" },
   hourly: { time: ["2026-12-27T00:00", "2026-12-27T01:00"], temperature_2m: [41, 32], wind_speed_10m: [11.18468, null], precipitation: [0.1, 0], snowfall: [1, 0], visibility: [32808.4, 1000] } };
