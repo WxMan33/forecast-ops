@@ -2,7 +2,8 @@
 """Builds data/census/us-places.json: [name, state, lat, lon, pop] for every U.S. Census place.
 pop is the Vintage 2023 estimate. Places without one (mostly CDPs) take their 2020 Census count when a third file is
 given: places2020.psv from the 2020 PL 94-171 redistricting files (summary level 160), matched by state, normalized name
-and nearest internal point (same name within 0.15 deg, else a similar name within 0.01 deg). Unmatched places (created
+and nearest internal point (same name within 0.15 deg first; then, for the rest, a similar name
+within 0.01 deg among 2020 places not already matched). Unmatched places (created
 after 2020) stay 0.
 Sources (U.S. Census Bureau, public domain; credit "U.S. Census Bureau"):
   2024 Gazetteer places: https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_place_national.zip
@@ -52,19 +53,22 @@ if len(sys.argv)>3:  # 2020 counts for places with no estimate; the sort below i
     by=collections.defaultdict(list)
     for l in open(sys.argv[3],encoding='latin-1'):
         st,geo,base,name,p,la,lo=l.rstrip('\n').split('|')
-        by[st].append((norm(base),int(p),float(la),float(lo)))
-    filled=0
-    for r in out:
-        if r[4]>0: continue
-        n,st,la,lo=r[0],r[1],r[2],r[3]; nn=norm(n); cands=by.get(st,[]); best=None
-        m=[c for c in cands if c[0]==nn]
+        by[st].append((norm(base),int(p),float(la),float(lo),geo))
+    d2=lambda c,la,lo:(c[2]-la)**2+(c[3]-lo)**2
+    zero=[r for r in out if r[4]<=0]; match={}; taken=set()
+    for i,r in enumerate(zero):  # pass 1: same normalized name, nearest, within 0.15 deg
+        nn=norm(r[0]); m=[c for c in by.get(r[1],[]) if c[0]==nn]
         if m:
-            best=min(m,key=lambda c:(c[2]-la)**2+(c[3]-lo)**2)
-            if math.hypot(best[2]-la,best[3]-lo)>0.15: best=None
-        if best is None and cands:
-            c=min(cands,key=lambda c:(c[2]-la)**2+(c[3]-lo)**2)
-            if math.hypot(c[2]-la,c[3]-lo)<0.01 and (c[0].startswith(nn[:4]) or nn.startswith(c[0][:4])): best=c
-        if best: r[4]=best[1]; filled+=1
+            c=min(m,key=lambda c:d2(c,r[2],r[3]))
+            if math.hypot(c[2]-r[2],c[3]-r[3])<=0.15: match[i]=c; taken.add(c[4])
+    for i,r in enumerate(zero):  # pass 2: nearest 2020 place not already taken, within 0.01 deg, similar name
+        if i in match: continue
+        nn=norm(r[0]); cands=[c for c in by.get(r[1],[]) if c[4] not in taken]
+        if not cands: continue
+        c=min(cands,key=lambda c:d2(c,r[2],r[3]))
+        if math.hypot(c[2]-r[2],c[3]-r[3])<0.01 and (c[0].startswith(nn[:4]) or nn.startswith(c[0][:4])): match[i]=c; taken.add(c[4])
+    for i,c in match.items(): zero[i][4]=c[1]
+    filled=len(match)
     print(f'2020 counts: {filled} matched, {sum(1 for r in out if r[4]==0)} places at 0',file=sys.stderr)
     out.sort(key=lambda x:-x[4])
 sys.stdout.buffer.write(json.dumps(out,separators=(',',':'),ensure_ascii=False).encode())
