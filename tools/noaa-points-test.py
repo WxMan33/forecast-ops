@@ -282,6 +282,21 @@ assert "223.5 MB" in _t and "gfs-sites.json: not published" in _t and "none expe
 # a billed run must stand out, and a run that published nothing has no commit
 _api["repos/o/r/actions/runs/7/timing"] = {"billable": {"UBUNTU": {"total_ms": 180000}}}
 _api["repos/o/r/commits?sha=main&since=2026-12-28T02:20:05Z&until=2026-12-28T02:23:35Z&per_page=20"] = []
+_api["repos/o/r/commits?sha=main&since=2026-12-28T02:20:05Z&per_page=20"] = []
 _r = rr.report(lambda p: _api[p], "o/r", 7)
 assert _r["billedMinutes"] == 3.0 and _r["commit"] is None and "CHECK: billed" in rr.text(_r)
+# a removed file, the head_sha fallback when the commit time falls outside the window, and a truncated tree
+_api["repos/o/r/actions/runs/7"]["head_sha"] = "p1"
+_api["repos/o/r/commits?sha=main&since=2026-12-28T02:20:05Z&per_page=20"] = [
+    {"sha": "c1", "parents": [{"sha": "p1"}], "commit": {"committer": {"name": "GitHub"}, "author": {"name": rr.COMMITTER}}}]
+_api["repos/o/r/git/trees/c1?recursive=1"]["tree"] = [e for e in _api["repos/o/r/git/trees/c1?recursive=1"]["tree"] if "gfs" not in e["path"]]
+_r = rr.report(lambda p: _api[p], "o/r", 7)
+_pub = {f["file"]: f for f in _r["files"]}
+assert _r["commit"] == "c1" and _pub["feeds/points/gfs-sites.json"]["status"] == "removed"
+assert _r["storage"]["bytesAdded"] == 3404 - 250000 and "REMOVED" in rr.text(_r)
+_api["repos/o/r/git/trees/c1?recursive=1"]["truncated"] = True
+try:
+    rr.report(lambda p: _api[p], "o/r", 7); raise AssertionError("truncated tree accepted")
+except SystemExit as e:
+    assert "truncated" in str(e)
 print("ok - run report checks")

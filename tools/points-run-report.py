@@ -36,6 +36,7 @@ def secs(a, b):
 def tree_sizes(api, repo, sha):
     """{path: (size, blob sha)} for feeds/points/* at a commit"""
     t = api(f"repos/{repo}/git/trees/{sha}?recursive=1")
+    if t.get("truncated"): sys.exit(f"tree {sha} is truncated by the API: sizes would be incomplete")
     return {e["path"]: (e["size"], e["sha"]) for e in t.get("tree", [])
             if e["type"] == "blob" and e["path"].startswith("feeds/points/")}
 
@@ -58,6 +59,10 @@ def report(api, repo, run_id=None):
     since, until = run["run_started_at"], run["updated_at"]
     commits = [c for c in api(f"repos/{repo}/commits?sha=main&since={since}&until={until}&per_page=20")
                if c["commit"]["committer"]["name"] == COMMITTER or c["commit"]["author"]["name"] == COMMITTER]
+    if not commits:  # the commit's time can fall just outside the window: look at main's next commit after the run's head
+        later = api(f"repos/{repo}/commits?sha=main&since={since}&per_page=20")
+        commits = [c for c in later if c["commit"]["author"]["name"] == COMMITTER
+                   and any(p["sha"] == run.get("head_sha") for p in c["parents"])]
     r["files"], r["storage"] = [], {"bytesAdded": 0, "repoSizeKb": api(f"repos/{repo}")["size"]}
     if not commits:
         r["commit"] = None
@@ -69,6 +74,10 @@ def report(api, repo, run_id=None):
         n, o = new.get(path, (0, None)), old.get(path, (0, None))
         if n[1] == o[1]:
             r["files"].append({"file": path, "status": "not published"})
+            continue
+        if n[1] is None:
+            r["files"].append({"file": path, "status": "removed", "growthBytes": -o[0]})
+            r["storage"]["bytesAdded"] -= o[0]
             continue
         blob = api(f"repos/{repo}/git/blobs/{n[1]}")
         st = json.loads(base64.b64decode(blob["content"])).get("stats", {})
@@ -93,7 +102,8 @@ def text(r):
             out.append(f"| {f['file'].split('/')[-1]} | {mb(f['downloadedBytes'])} | {f['decodeSeconds']} s | {mb(f['sizeBytes'])} | {f['growthBytes']:+,} B |")
         out.append(f"- total downloaded: {mb(sum(f['downloadedBytes'] or 0 for f in pub))}")
     for f in r["files"]:
-        if f["status"] != "published": out.append(f"- {f['file'].split('/')[-1]}: not published this run")
+        if f["status"] == "removed": out.append(f"- {f['file'].split('/')[-1]}: REMOVED this run ({f['growthBytes']:+,} B)")
+        elif f["status"] != "published": out.append(f"- {f['file'].split('/')[-1]}: not published this run")
     out.append(f"- storage: {r['storage']['bytesAdded']:+,} B in feeds/points this run; repository {r['storage']['repoSizeKb']:,} KB (GitHub's figure, lags)")
     slow = sorted((s for s in r["steps"] if s["seconds"]), key=lambda s: -s["seconds"])[:3]
     out.append("- slowest steps: " + ", ".join(f"{s['name']} {s['seconds']} s" for s in slow))
