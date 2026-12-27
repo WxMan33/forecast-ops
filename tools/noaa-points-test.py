@@ -44,10 +44,11 @@ src = Path(__file__).with_name("noaa-points.py").read_text()
 assert 'codes_get(g, "alternativeRowScanning") == 1' in src and "row * nx + (nx - 1 - col)" in src
 
 # snowmaking field set: flags -> ptype mapping
-raw = {"rain_flag": [[1, 0, 1, 0, None]], "snow_flag": [[0, 1, 1, 0, 0]], "freezing_rain_flag": [[0, 0, 0, 0, 0]], "ice_pellets_flag": [[0, 0, 0, 0, 0]],
-       "surface_pressure": [[98770.0] * 5]}
+raw = {"rain_flag": [[1, 0, 1, 0, None, 1, 1]], "snow_flag": [[0, 1, 1, 0, 0, 1, 0]], "freezing_rain_flag": [[0, 0, 0, 0, 0, 1, 0]],
+       "ice_pellets_flag": [[0, 0, 0, 0, 0, 0, 1]],
+       "surface_pressure": [[98770.0] * 7]}
 hh, _ = m.hourly_for(raw, {"surface_pressure": "Pa", "rain_flag": "(Code table 4.222)"}, 0)
-assert hh["ptype"] == ["rain", "snow", "mix", None, None], hh["ptype"]
+assert hh["ptype"] == ["rain", "snow", "mix", None, None, "freezing_rain", "sleet"], hh["ptype"]
 assert hh["surface_pressure"][0] == 987.7 and hh["rain_flag"][:4] == [1, 0, 1, 0]
 
 # NBM: hourly through f048, 6-hourly cycles only (ws3 review)

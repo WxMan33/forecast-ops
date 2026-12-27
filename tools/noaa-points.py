@@ -69,7 +69,7 @@ MODELS["gefs"] = {"root": "https://noaa-gefs-pds.s3.amazonaws.com/",
                   "attribution": "NOAA/NCEP GEFS"}
 # Opt-in field sets (--fields NAME), for models whose files carry them. "snowmaking" (ws3's Region tab): surface pressure
 # for wet bulb, and HRRR/RRFS categorical precipitation flags (0/1 each hour). ptype is mapped one to one from the flags
-# (one flag -> its type, two or more -> mix, none -> null); nothing is converted to snowfall.
+# (CFRZR -> freezing_rain, else CICEP -> sleet, else CRAIN+CSNOW -> mix, CRAIN -> rain, CSNOW -> snow, none -> null); nothing is converted to snowfall.
 FIELD_SETS = {"snowmaking": {"surface_pressure": ("PRES", "surface", "inst"), "rain_flag": ("CRAIN", "surface", "inst"),
                              "snow_flag": ("CSNOW", "surface", "inst"), "freezing_rain_flag": ("CFRZR", "surface", "inst"),
                              "ice_pellets_flag": ("CICEP", "surface", "inst")}}
@@ -206,6 +206,7 @@ class Collector:
             gid = (codes_get(g, "gridType"), codes_get(g, "numberOfDataPoints"), codes_get(g, "latitudeOfFirstGridPointInDegrees"),
                    codes_get(g, "longitudeOfFirstGridPointInDegrees"))
             with self.lock:
+                field = None
                 if gid not in self.grid:
                     near = []
                     # NBM writes alternate rows in opposite directions (scanning mode bit 0x10). ecCodes 2.50 locates the
@@ -216,7 +217,8 @@ class Collector:
                     if boustro:  # guard: re-check on the data that mirroring odd rows is what makes neighbours agree
                         import numpy as np
                         from eccodes import codes_get_values
-                        a = np.asarray(codes_get_values(g), dtype=float).reshape(-1, nx)
+                        field = codes_get_values(g)
+                        a = np.asarray(field, dtype=float).reshape(-1, nx)
                         a[a == codes_get(g, "missingValue")] = np.nan
                         plain = np.nanmean(np.abs(a[1::2] - a[0:-1:2][: a[1::2].shape[0]]))
                         flip = np.nanmean(np.abs(a[1::2, ::-1] - a[0:-1:2][: a[1::2].shape[0]]))
@@ -240,7 +242,7 @@ class Collector:
             # Unpack the field once and index it: codes_get_double_element unpacks the whole field on every call,
             # which made a 90-point run 20x slower than a 3-point one.
             from eccodes import codes_get_values
-            field = codes_get_values(g)
+            if field is None: field = codes_get_values(g)
             vals = []
             for n in near:
                 v = float(field[n["index"]])
@@ -386,8 +388,13 @@ def hourly_for(raw, units, k, hours=None, spans=None, cycle=None):
         def kind(i):
             vals = {FLAG_TYPE[f]: hourly[f][i] for f in FLAG_TYPE}
             if any(v is None for v in vals.values()): return None
-            on = [t for t, v in vals.items() if v == 1]
-            return on[0] if len(on) == 1 else ("mix" if on else None)
+            # ws3's mechanical order (#84): freezing rain, then sleet, then rain + snow = mix, then rain, then snow.
+            if vals["freezing_rain"] == 1: return "freezing_rain"
+            if vals["sleet"] == 1: return "sleet"
+            if vals["rain"] == 1 and vals["snow"] == 1: return "mix"
+            if vals["rain"] == 1: return "rain"
+            if vals["snow"] == 1: return "snow"
+            return None
         hourly["ptype"] = [kind(i) for i in range(len(hourly["rain_flag"]))]
     return hourly, intervals
 
@@ -437,8 +444,9 @@ def build(model, cycle, points, workers):
             "snowfall": "not written: converting precipitation to snowfall is an owner decision",
             **({"derived": {"cape": "most-unstable CAPE (ECMWF mucape)", "wind_gusts_10m": "maximum gust since the previous step (ECMWF 10fg)"}}
                if spec.get("index") == "ecmwf" and "cape" in spec["fields"] else {}),
-            **({"ptype": "from the model's categorical flags at each hour: one flag gives its type (CRAIN rain, CSNOW snow, "
-                         "CFRZR freezing_rain, CICEP sleet), two or more give mix, none gives null"} if "rain_flag" in spec["fields"] else {}),
+            **({"ptype": "from the model's categorical flags at each hour, in this order: CFRZR freezing_rain, else CICEP sleet, "
+                         "else CRAIN and CSNOW mix, else CRAIN rain, else CSNOW snow, else null; null too when any flag is "
+                         "unavailable (see the flag's unavailableWhy)"} if "rain_flag" in spec["fields"] else {}),
             "frozen_precip_percent": "GEFS CPOFP as published; null where the model has no precipitation (it writes -50 there)",
             "points": out_points, "missing": missing, "unavailableHours": unavailable, "unavailableWhy": why,
             "stats": {"messages": len(ev), "bytes": nbytes, "seconds": round(time.time() - t0, 1), "errors": errors[:20], "errorCount": len(errors)}}
