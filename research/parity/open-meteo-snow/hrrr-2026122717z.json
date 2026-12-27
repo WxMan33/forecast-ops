@@ -1,0 +1,1656 @@
+{
+ "kind": "parity-measurement",
+ "preview": true,
+ "label": "DERIVED for comparison only: precipitation x CPOFP, 7:1 (Open-Meteo legacy method, reimplemented). Not a forecast; not used by any page or feed.",
+ "inputs": {
+  "file": {
+   "model": "hrrr",
+   "cycle": "2026-12-27T17:00:00Z",
+   "source": "https://noaa-hrrr-bdp-pds.s3.amazonaws.com/",
+   "sha256": "8de8d0948b608081e1fb043b3be653f01d771305a0af2a5eb5ff4455838ff0d7",
+   "fields": [
+    "precipitation",
+    "frozen_precip_percent",
+    "snowfall"
+   ]
+  },
+  "nbm": {
+   "cycle": "2026-12-27T12:00:00Z",
+   "source": "https://noaa-nbm-grib2-pds.s3.amazonaws.com/",
+   "sha256": "949061704b6d3f0095d1d7c2a090cb37c4eda2ed08402e31c1056e71dc2dfe95",
+   "fields": [
+    "snowfall"
+   ]
+  }
+ },
+ "method": {
+  "snowWater": "min(max(precipitation x CPOFP/100, 0), precipitation), per window, CPOFP at the window end",
+  "depth": "snow water x 0.7 (7:1)",
+  "rounded": "same, each window's snow water rounded to 0.1 mm",
+  "undefinedFrozen": "windows with precipitation but CPOFP null (-50, no precipitation seen): counted as no snow"
+ },
+ "summary": {
+  "hrrrAsnowCm": {
+   "pointsWithSnow": 15,
+   "meanDerivedCm": 1.67,
+   "meanNativeCm": 1.71,
+   "meanDiffCm": -0.03,
+   "meanAbsDiffCm": 0.14,
+   "rmseCm": 0.23,
+   "derivedOnly": 0,
+   "nativeOnly": 6
+  },
+  "nbmAsnowCm": {
+   "pointsWithSnow": 10,
+   "meanDerivedCm": 2.51,
+   "meanNativeCm": 1.0,
+   "meanDiffCm": 1.51,
+   "meanAbsDiffCm": 1.53,
+   "rmseCm": 2.04,
+   "derivedOnly": 5,
+   "nativeOnly": 1
+  }
+ },
+ "roundingEffectCm": -0.04,
+ "undefinedFrozenWindows": 160,
+ "rows": [
+  {
+   "point": "cvg",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "den",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g37_88",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.02,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 1
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g37_87",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 1.03,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 4
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g37_86",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 1.48,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 1
+   },
+   "native": {
+    "hrrrAsnowCm": 0.01,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g37_85",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 1.57,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 3
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g37_84",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 2.86,
+   "derived": {
+    "snowWaterMm": 0.04,
+    "depthCm7to1": 0.03,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 3,
+    "undefinedFrozen": 7
+   },
+   "native": {
+    "hrrrAsnowCm": 0.07,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g37_83",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 7.28,
+   "derived": {
+    "snowWaterMm": 1.13,
+    "depthCm7to1": 0.79,
+    "depthCm7to1Rounded": 0.77,
+    "snowyWindows": 6,
+    "undefinedFrozen": 7
+   },
+   "native": {
+    "hrrrAsnowCm": 0.6,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g37_82",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 12.22,
+   "derived": {
+    "snowWaterMm": 0.2,
+    "depthCm7to1": 0.14,
+    "depthCm7to1Rounded": 0.14,
+    "snowyWindows": 7,
+    "undefinedFrozen": 6
+   },
+   "native": {
+    "hrrrAsnowCm": 0.14,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g37_81",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 11.53,
+   "derived": {
+    "snowWaterMm": 6.02,
+    "depthCm7to1": 4.22,
+    "depthCm7to1Rounded": 4.27,
+    "snowyWindows": 8,
+    "undefinedFrozen": 6
+   },
+   "native": {
+    "hrrrAsnowCm": 4.79,
+    "nbmAsnowCm": 1.8
+   }
+  },
+  {
+   "point": "g37_80",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 17.58,
+   "derived": {
+    "snowWaterMm": 9.56,
+    "depthCm7to1": 6.69,
+    "depthCm7to1Rounded": 6.72,
+    "snowyWindows": 7,
+    "undefinedFrozen": 4
+   },
+   "native": {
+    "hrrrAsnowCm": 6.82,
+    "nbmAsnowCm": 4.1
+   }
+  },
+  {
+   "point": "g38_88",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.24,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 3
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g38_87",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.01,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 1
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g38_86",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.17,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 1
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g38_85",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.04,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 2
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g38_84",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 2.4,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 3
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g38_83",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 5.15,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 6
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g38_82",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 3.56,
+   "derived": {
+    "snowWaterMm": 0.01,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 2,
+    "undefinedFrozen": 4
+   },
+   "native": {
+    "hrrrAsnowCm": 0.01,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g38_81",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 12.07,
+   "derived": {
+    "snowWaterMm": 4.62,
+    "depthCm7to1": 3.23,
+    "depthCm7to1Rounded": 3.22,
+    "snowyWindows": 11,
+    "undefinedFrozen": 2
+   },
+   "native": {
+    "hrrrAsnowCm": 2.71,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g38_80",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 12.05,
+   "derived": {
+    "snowWaterMm": 8.35,
+    "depthCm7to1": 5.84,
+    "depthCm7to1Rounded": 5.88,
+    "snowyWindows": 12,
+    "undefinedFrozen": 1
+   },
+   "native": {
+    "hrrrAsnowCm": 6.21,
+    "nbmAsnowCm": 3.3
+   }
+  },
+  {
+   "point": "g39_88",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g39_87",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.22,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 4
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g39_86",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g39_85",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g39_84",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.48,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 7
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g39_83",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.64,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 3
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g39_82",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.13,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 3
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g39_81",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 1.77,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 6
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g39_80",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 9.72,
+   "derived": {
+    "snowWaterMm": 5.84,
+    "depthCm7to1": 4.09,
+    "depthCm7to1Rounded": 4.06,
+    "snowyWindows": 9,
+    "undefinedFrozen": 2
+   },
+   "native": {
+    "hrrrAsnowCm": 4.03,
+    "nbmAsnowCm": 0.7
+   }
+  },
+  {
+   "point": "g40_88",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g40_87",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.52,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 2
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g40_86",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.22,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 3
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g40_85",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.02,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 2
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g40_84",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g40_83",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.41,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 4
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g40_82",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g40_81",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.03,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 2
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g40_80",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 3.51,
+   "derived": {
+    "snowWaterMm": 0.1,
+    "depthCm7to1": 0.07,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 4,
+    "undefinedFrozen": 1
+   },
+   "native": {
+    "hrrrAsnowCm": 0.06,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g41_88",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g41_87",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g41_86",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.26,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 4
+   },
+   "native": {
+    "hrrrAsnowCm": 0.01,
+    "nbmAsnowCm": 0.1
+   }
+  },
+  {
+   "point": "g41_85",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.06,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 4
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g41_84",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.02,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 2
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g41_83",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.06,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 4
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g41_82",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.01,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 1
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g41_81",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g41_80",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.78,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 8
+   },
+   "native": {
+    "hrrrAsnowCm": 0.08,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g42_88",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g42_87",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.01,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 1
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g42_86",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.03,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 2
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g42_85",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.07,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 4
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g42_84",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.32,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 6
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g42_83",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.07,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 5
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g42_82",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g42_81",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g42_80",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g43_88",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g43_87",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g43_86",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g43_85",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.15,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 4
+   },
+   "native": {
+    "hrrrAsnowCm": 0.01,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g43_84",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.19,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 3
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g43_83",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.02,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 1
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g43_82",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g43_81",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.02,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 2
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g43_80",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g44_88",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g44_87",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g44_86",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g44_85",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g44_84",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g44_83",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g44_82",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g44_81",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g44_80",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.05,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 4
+   },
+   "native": {
+    "hrrrAsnowCm": 0.04,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g45_88",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g45_87",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g45_86",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g45_85",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g45_84",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g45_83",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g45_82",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g45_81",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g45_80",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g46_88",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g46_87",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g46_86",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g46_85",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g46_84",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g46_83",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g46_82",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g46_81",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "g46_80",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.0,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 0
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "demo-a",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.01,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 1
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  },
+  {
+   "point": "demo-b",
+   "member": "deterministic",
+   "hours": 18,
+   "precipitationMm": 0.04,
+   "derived": {
+    "snowWaterMm": 0.0,
+    "depthCm7to1": 0.0,
+    "depthCm7to1Rounded": 0.0,
+    "snowyWindows": 0,
+    "undefinedFrozen": 3
+   },
+   "native": {
+    "hrrrAsnowCm": 0.0,
+    "nbmAsnowCm": 0.0
+   }
+  }
+ ]
+}

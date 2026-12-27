@@ -100,7 +100,7 @@ def check_feed(path):
             if name == "surface_pressure": assert all(v is None or 400 < v < 1100 for v in arr), name
             if name in ("cloud_cover", "frozen_precip_percent"): assert all(v is None or 0 <= v <= 100 for v in arr), name
     if "snowfall" in f["units"]:  # only a model's own snowfall, never a conversion (an owner decision)
-        assert f["model"] == "nbm" and "ASNOW" in f["snowfall"] and f["units"]["snowfall"] == "cm", f["snowfall"]
+        assert f["model"] in ("nbm", "hrrr") and "ASNOW" in f["snowfall"] and f["units"]["snowfall"] == "cm", f["snowfall"]
     if "thunder_probability" in f["units"]: assert "window probabilities" in f["thunderProbability"]
     assert f["license"] in ("public-domain", "CC-BY-4.0") and f["accumulation"] == "hour-ending"
     if f["license"] == "CC-BY-4.0": assert "ECMWF" in f["attribution"]
@@ -209,3 +209,21 @@ for body, want in (({"stats": {"errorCount": 0}, "missing": {}, "unavailableWhy"
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tf: json.dump(body, tf)
     assert publishable(tf.name)[0] is want, body
 print("ok - stale and unavailable checks")
+
+# points-parity.py (offline Open-Meteo method parity; derived values are measurements, never published)
+s2 = importlib.util.spec_from_file_location("points_parity", Path(__file__).with_name("points-parity.py"))
+pp = importlib.util.module_from_spec(s2); s2.loader.exec_module(pp)
+T = ["2026-12-27T01:00Z", "2026-12-27T02:00Z", "2026-12-27T03:00Z", "2026-12-27T06:00Z"]
+mem = {"hourly": {"precipitation": [2.0, 1.0, 0.5, None], "frozen_precip_percent": [100.0, 40.0, None, 150.0]},
+       "intervals": {"precipitation": [{"s": "2026-12-27T03:00Z", "e": "2026-12-27T06:00Z", "v": 3.0}]}}
+d = pp.derive(mem, T, set(T))
+# 2.0 x 100% + 1.0 x 40% + (0.5, CPOFP undefined: no snow, counted) + 3 h window 3.0 x 150% capped at 3.0
+assert d["snowWaterMm"] == 5.4 and d["undefinedFrozen"] == 1 and d["snowyWindows"] == 3, d
+assert d["depthCm7to1"] == round(5.4 * 0.7, 2), d
+mem2 = {"hourly": {"precipitation": [0.04, 0.04], "frozen_precip_percent": [100.0, 100.0]}}
+d2 = pp.derive(mem2, T[:2], set(T[:2]))
+assert d2["snowWaterMm"] == 0.08 and d2["depthCm7to1Rounded"] == 0.0, d2  # 0.1 mm rounding drops light snow
+mem3 = {"hourly": {"precipitation": [1.0], "frozen_precip_percent": [-0.0]}}
+assert pp.derive(mem3, T[:1], set(T[:1]))["snowWaterMm"] == 0.0
+assert pp.derive(mem, T, {T[0]})["snowWaterMm"] == 2.0  # only hours every compared source covers
+print("ok - parity method checks")

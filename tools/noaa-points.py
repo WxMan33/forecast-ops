@@ -83,7 +83,13 @@ MODELS["gefs"] = {"root": "https://noaa-gefs-pds.s3.amazonaws.com/",
 FIELD_SETS = {"snowmaking": {"surface_pressure": ("PRES", "surface", "inst"), "rain_flag": ("CRAIN", "surface", "inst"),
                              "snow_flag": ("CSNOW", "surface", "inst"), "freezing_rain_flag": ("CFRZR", "surface", "inst"),
                              "ice_pellets_flag": ("CICEP", "surface", "inst")}}
-FIELD_SET_MODELS = {"snowmaking": ("hrrr", "rrfs")}
+# "snowparity" (Open-Meteo method parity, preview only; never used by the scheduled job): the NATIVE inputs an offline
+# comparison needs. CPOFP is the model's percent of precipitation falling frozen, at the valid time (-50 = no
+# precipitation, written as null). HRRR also gives its own snowfall (ASNOW) as the native reference. Nothing here derives
+# snowfall from precipitation; that comparison lives in tools/points-parity.py and its output is labelled derived.
+FIELD_SETS["snowparity"] = {"frozen_precip_percent": ("CPOFP", "surface", "inst")}
+FIELD_SET_EXTRA = {("snowparity", "hrrr"): {"fields": {"snowfall": ("ASNOW", "surface", "acc")}, "units": {"snowfall": "m"}}}
+FIELD_SET_MODELS = {"snowmaking": ("hrrr", "rrfs"), "snowparity": ("gfs", "hrrr")}
 FLAG_TYPE = {"rain_flag": "rain", "snow_flag": "snow", "freezing_rain_flag": "freezing_rain", "ice_pellets_flag": "sleet"}
 
 # Unit strings are exactly the ones fo-point/1's adapter accepts: °C, kn, m/s, mm, cm, m, %, °, J/kg, K.
@@ -393,7 +399,7 @@ def convert(name, v, unit):
     elif unit in ("kg m**-2", "kg m-2") and name == "precipitation": v = max(v, 0.0)  # mm; tiny negatives from differencing
     elif unit == "m" and name == "precipitation": v = max(v * 1000.0, 0.0)  # ECMWF tp is metres of water
     elif name == "snowfall":
-        if unit != "m": raise ValueError(f"snowfall in {unit!r}: only metres (NBM ASNOW) are known")
+        if unit != "m": raise ValueError(f"snowfall in {unit!r}: only metres (NBM and HRRR ASNOW) are known")
         return round(max(v * 100.0, 0.0), 2)  # cm
     elif name == "thunder_probability" or name.startswith("ptype_probability_"): return round(min(max(v, 0.0), 100.0), 1)
     elif unit == "(0 - 1)" and name == "cloud_cover": v *= 100.0
@@ -490,7 +496,7 @@ def build(model, cycle, points, workers):
             "timezone": "UTC", "times": times, "units": {n: UNITS[n] for n in names if n in UNITS},
             "memberCount": len(out_members), "license": spec.get("license", "public-domain"), "accumulation": "hour-ending",
             "precipitation": "liquid-equivalent total for the hour ending at each time; longer source windows (3 h or 6 h) are under each member's intervals, never split into hours",
-            "snowfall": ("the model's own snowfall (NBM ASNOW), in cm; hour-ending, longer windows under intervals. Never "
+            "snowfall": (f"the model's own snowfall ({model.upper()} ASNOW), in cm; hour-ending, longer windows under intervals. Never "
                          "converted from precipitation") if "snowfall" in spec["fields"] else
                         "not written: converting precipitation to snowfall is an owner decision",
             **({"thunderProbability": "NBM TSTM: the chance of thunder at any time in the window. One-hour windows are in "
@@ -546,7 +552,9 @@ def main():
     pts = json.loads(Path(a.points).read_text())["points"]
     for fs in a.fields:
         if a.model not in FIELD_SET_MODELS[fs]: ap.error(f"--fields {fs} is for {', '.join(FIELD_SET_MODELS[fs])}")
-        MODELS[a.model] = {**MODELS[a.model], "fields": {**MODELS[a.model]["fields"], **FIELD_SETS[fs]}}
+        extra = FIELD_SET_EXTRA.get((fs, a.model), {})
+        MODELS[a.model] = {**MODELS[a.model], "fields": {**MODELS[a.model]["fields"], **FIELD_SETS[fs], **extra.get("fields", {})},
+                           "units": {**MODELS[a.model].get("units", {}), **extra.get("units", {})}}
     if a.mirror != "aws":
         root = MIRRORS.get(a.model, {}).get(a.mirror) or ap.error(f"no {a.mirror} mirror for {a.model}")
         MODELS[a.model] = {**MODELS[a.model], "root": root, "workers": 12}
