@@ -239,6 +239,14 @@
   /* restricted on the commercial profile, judged by the host the browser would really contact (any port, userinfo,
      protocol-relative or trailing-dot form); an address that can't be parsed is refused too */
   const RESTRICTED_HOST = /(^|\.)open-meteo\.com\.?$/i;
+  /* our NOAA point files (feeds/points/<model>-sites.json, ws2's scheduled job) are published to main only, so every
+     preview host (pages.dev, githack, the beta repo's Pages) reads them from the main Pages site, which allows any origin;
+     a local server (development, the checks) serves its own copy */
+  const POINTS_BASE = "https://wxman33.github.io/forecast-ops/";
+  function pointsUrl(file, href = (root.location && root.location.href) || POINTS_BASE) {
+    let host = ""; try { host = new URL(href).hostname; } catch (e) { /* none */ }
+    return (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(host) ? "" : POINTS_BASE) + `feeds/points/${file}-sites.json`;
+  }
   const restricted = (url) => { try { return RESTRICTED_HOST.test(new URL(String(url).trim(), (root.location && root.location.href) || "https://x.invalid/").hostname); } catch (e) { return true; } };
   /* data profile: ?data=commercial or ?data=personal; with neither, Event Manager opens on the commercial profile (preview)
      and every other page on the personal one, as before */
@@ -396,7 +404,7 @@
     }));
     return out;
   }
-  const OpsData = { getJSON, retryAfterSeconds, loadModelMeta, fetchModel, pick, loadModels, buildModels, loadEnsemble, buildEnsemble, zeroTinySnowfall, toMeters, loadNWS, nwsAxis, nwsZone, commercial, RRFS_FEED, restricted, withAxis, directRrfsResponse, loadDirectRrfs };
+  const OpsData = { getJSON, retryAfterSeconds, loadModelMeta, fetchModel, pick, loadModels, buildModels, loadEnsemble, buildEnsemble, zeroTinySnowfall, toMeters, loadNWS, nwsAxis, nwsZone, commercial, RRFS_FEED, restricted, pointsUrl, withAxis, directRrfsResponse, loadDirectRrfs };
   if (typeof module !== "undefined" && module.exports) module.exports = OpsData;
   root.OpsData = OpsData;
 })(typeof self !== "undefined" ? self : globalThis);

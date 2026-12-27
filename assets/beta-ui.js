@@ -88,7 +88,10 @@
     const runs = [...new Set(list.map((x) => x.sample).filter(Boolean))].sort().reverse().map(when), blended = list.filter((x) => !x.extra), extra = list.filter((x) => x.extra);
     return { names: list.map((x) => x.name).join(", "), detail: blended.map((x) => x.name + (x.members ? ` with ${x.members} members` : "")).join(", "),
       extra: extra.map((x) => x.name).join(", "), ensemble: blended.some((x) => x.members), list: blended.map((x) => ({ name: x.name, id: x.id })),
-      sample: runs.length ? `the ${runs.join(" and ")} run${runs.length > 1 ? "s" : ""}` : null }; };
+      sample: runs.length ? `the ${runs.join(" and ")} run${runs.length > 1 ? "s" : ""}` : null,
+      /* each current run and where its point file was read ("wxman33.github.io/forecast-ops", or "this site" locally) */
+      runs: list.filter((x) => !x.sample && x.cycle).map((x) => `${x.name} ${when(x.cycle)}`).join(", ") || null,
+      from: [...new Set(list.filter((x) => !x.sample && x.from).map((x) => /^https?:/.test(x.from) ? x.from.replace(/^https?:\/\/|\/feeds\/points\/.*$/g, "") : "this site"))].join(", ") || null }; };
   const rrfsFresh = (f, now = Date.now()) => { const i = Date.parse(f && f.cycle), g = Date.parse(f && f.generatedAt); return Number.isFinite(i) && Number.isFinite(g) && now - i <= 16 * 3600e3 && now - g <= 8 * 3600e3 && i <= now && g <= now + 5 * 60e3; };
   async function load(where, { days = 7, thunder = true } = {}) {
     /* a slow secondary feed (NWS, ensembles, thunder data, run metadata) must not hold the briefing hostage:
@@ -99,7 +102,7 @@
     if (O.Data.commercial) {
       const NW = await capped(O.Data.loadNWS(where).catch((e) => ({ ok: false, reason: `NWS unavailable (${e.message || e})` })), 15000, { ok: false, reason: "NWS did not respond within 15 s" });
       const [RF, ...PF] = await Promise.all([nearRrfs(where) ? capped(O.Data.getJSON(O.Data.RRFS_FEED, 2).catch(() => null), 10000, null) : null,
-        ...POINT_SOURCES.map((s) => capped(O.Data.getJSON(`feeds/points/${s.file}-sites.json`, 10).catch(() => null), 10000, null))]);
+        ...POINT_SOURCES.map((s) => capped(O.Data.getJSON(O.Data.pointsUrl(s.file), 10).catch(() => null), 10000, null))]);
       return assemble(where, { B: O.Data.nwsAxis(NW, days), NW, BE: { empty: true }, TH: null, META: {}, days, RF, PF });
     }
     const [B, NW, BE, TH, META] = await Promise.all([
@@ -150,9 +153,9 @@
       /* NBM and GEFS at our fixed sites, through the same payload and licence check */
       (parts.PF || []).forEach((f, k) => {
         const s = POINT_SOURCES[k];
-        /* a file that came back but can't be read (a host's web page sent for a missing file, a server error, or JSON
-           without points) is named; one that isn't published yet (404) or didn't answer is left out quietly */
-        if (f && (f.error ? f.httpStatus !== 404 : !Array.isArray(f.points))) { (B.problems = B.problems || []).push(`NOAA ${s.name} point file: unreadable, not used`); return; }
+        /* a file that came back but can't be read (a web page sent for it, or JSON without points) is named unreadable; a
+           server error or a remembered 429/503 wait, unavailable; one not published yet (404) or not answering, left out quietly */
+        if (f && (f.error ? f.httpStatus !== 404 : !Array.isArray(f.points))) { (B.problems = B.problems || []).push(`NOAA ${s.name} point file: ${f.error && (f.httpStatus || f.__notSent) ? "unavailable" : "unreadable"}, not used`); return; }
         const site = f && siteNear(f, where);
         if (!f || !site) return;
         if (f.sample && !pointsSample) return; // a checked-in sample run: only on request
@@ -162,9 +165,9 @@
         const M = P.toModel(pay, B.ms, CFG.blend.params), { ptype, ...h } = M.h;
         if (!Object.values(h).some((a) => a.some((v) => v != null))) { (B.problems = B.problems || []).push(`NOAA ${s.name}: this run doesn't reach these hours, not used`); return; }
         const md = { ...M, h, ptype, kind: s.kind === "ensemble" ? "ens" : "model", n: M.members ? M.members.length : undefined, retrievedAt: f.__retrievedAt || null, fromCache: !!f.__fromCache, payload: pay };
-        if (s.blend === false) { (B.extra = B.extra || {})[s.id] = md; B.noaa.push({ name: s.name, id: s.id, extra: true, sample: f.sample ? f.cycle : null }); return; }
+        if (s.blend === false) { (B.extra = B.extra || {})[s.id] = md; B.noaa.push({ name: s.name, id: s.id, extra: true, sample: f.sample ? f.cycle : null, cycle: f.cycle, from: O.Data.pointsUrl(s.file) }); return; }
         B.models[s.id] = md;
-        B.noaa.push({ name: s.name, id: s.id, members: M.members ? M.members.length : 0, sample: f.sample ? f.cycle : null });
+        B.noaa.push({ name: s.name, id: s.id, members: M.members ? M.members.length : 0, sample: f.sample ? f.cycle : null, cycle: f.cycle, from: O.Data.pointsUrl(s.file) });
       });
     }
     B.viewedAt = Date.now();

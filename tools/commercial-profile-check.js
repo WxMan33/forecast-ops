@@ -46,7 +46,7 @@ async function open(browser, base, { phone = false, seed = true, scenario = {}, 
   await ctx.route('**/*', async (r) => {
     const u = new URL(r.request().url());
     if (u.origin === base && /\/data\/census\/us-places\.json$/.test(u.pathname)) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(PLACES) });
-    if (u.origin === base && points && /\/feeds\/points\/(nbm|gefs|hrrr)-sites\.json$/.test(u.pathname)) { const m = /(nbm|gefs|hrrr)-sites/.exec(u.pathname)[1]; return typeof points[m] === 'string' ? r.fulfill({ status: 200, contentType: 'text/html', body: points[m] }) : points[m] ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(points[m]) }) : r.fulfill({ status: 404, body: '' }); }
+    if (u.origin === base && points && /\/feeds\/points\/(nbm|gefs|hrrr)-sites\.json$/.test(u.pathname)) { const m = /(nbm|gefs|hrrr)-sites/.exec(u.pathname)[1]; return typeof points[m] === 'number' ? r.fulfill({ status: points[m], contentType: 'application/json', body: '{}' }) : typeof points[m] === 'string' ? r.fulfill({ status: 200, contentType: 'text/html', body: points[m] }) : points[m] ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(points[m]) }) : r.fulfill({ status: 404, body: '' }); }
     if (u.origin === base) return r.continue();
     if (RESTRICTED.some((x) => x.test(u.hostname))) { st.restricted[key(u)] = (st.restricted[key(u)] || 0) + 1;
       if (st.personal && /open-meteo\.com$/.test(u.hostname)) { const a = await sim.answer(u.href, scenario, NOW, []).catch(() => null); if (a) return r.fulfill({ status: a.status, headers: CORS, contentType: 'application/json', body: a.body }); }
@@ -219,11 +219,13 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
     const runCase = async (q, points, events = [AIR]) => { const { ctx, p, st } = await open(browser, base, { points, events, rrfs: null });
       await p.goto(`${base}/event-beta.html?data=commercial&ev=${events[0].id}${q}`); await settle(p);
       const v = await p.evaluate(() => { document.querySelectorAll('details').forEach((d) => (d.open = true)); const t = (s) => ((document.querySelector(s) || {}).textContent || '').replace(/\s+/g, ' ');
-        return { line: t('#blendLine'), foot: t('#foot'), ens: !!document.querySelector('#ensDetail'), all: document.body.textContent.replace(/\s+/g, ' ') }; });
+        const all = document.body.textContent.replace(/\s+/g, ' '); window.print = () => {}; const pb = document.getElementById('printBtn'); if (pb) pb.click();
+        return { line: t('#blendLine'), foot: t('#foot'), ens: !!document.querySelector('#ensDetail'), all, pdf: t('#printView .pv-src') }; });
       await ctx.close(); return { v, st }; };
     { const { v, st } = await runCase('', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false) });
       check(!/cover the whole event/.test(v.line), `full runs, GEFS 3- and 6-hourly steps included: no short-run note (${v.line.slice(-80)})`);
       check(/NOAA NBM, GEFS with 31 members/.test(v.line) && /and NOAA NBM, GEFS \(public domain\)/.test(v.foot) && v.ens && !/sample/.test(v.line), `NOAA point files, recent run: NBM and GEFS (31 members) join, named on the sources line and footer, with the members detail ("${v.line.slice(0, 120)}")`);
+      check(/NOAA runs: NBM \w{3} \d+ \d+ [AP]M UTC, GEFS \w{3} \d+ \d+ [AP]M UTC, from our point files at this site\./.test(v.all) && /NOAA runs: NBM .* UTC, GEFS .* UTC \(this site\)\./.test(v.pdf), `NOAA point files: each run and where it was read, in the briefing and the PDF ("${(/NOAA runs:[^.]*\./.exec(v.all) || [''])[0]}" / "${(/NOAA runs:[^.]*\./.exec(v.pdf) || [''])[0]}")`);
       check(!Object.keys(st.restricted).length && !Object.keys(st.outside).length && !st.errors.length, `NOAA point files: restricted ${list(st.restricted)}; outside ${list(st.outside)}; errors ${st.errors.length}`); }
     { const smp = { nbm: pointsAt('nbm', 3, true), gefs: pointsAt('gefs', 4, true) };
       const off = await runCase('', smp), on = await runCase('&points=sample', smp);
@@ -234,7 +236,9 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
     { const { v } = await runCase('', { nbm: '<!doctype html><html><body>fallback page</body></html>', gefs: pointsAt('gefs', 4, false) });
       check(!/NBM/.test(v.line) && /GEFS with 31 members/.test(v.line) && /NOAA NBM point file: unreadable, not used/.test(v.all) && !/GEFS point file: unreadable/.test(v.all), 'NOAA point file served as a web page (a host\'s fallback, status 200): left out and named as unreadable; GEFS still joins'); }
     { const { v } = await runCase('', { gefs: pointsAt('gefs', 4, false) });
-      check(!/unreadable/.test(v.all), 'NOAA point file not published yet (404): left out quietly, not called unreadable'); }
+      check(!/NBM point file: (unreadable|unavailable)/.test(v.all), 'NOAA point file not published yet (404): left out quietly, not called unreadable'); }
+    { const { v } = await runCase('', { nbm: 503, gefs: pointsAt('gefs', 4, false) });
+      check(!/NBM/.test(v.line) && /NOAA NBM point file: unavailable, not used/.test(v.all) && !/unreadable/.test(v.all), 'NOAA point file, server error (503): named unavailable, not unreadable'); }
     { const { v } = await runCase('', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false) }, [DEN]);
       check(/NOAA NBM, GEFS with 31 members/.test(v.line), 'NOAA point files at the Denver site: NBM and GEFS join there too'); }
     /* 9. lightning potential from the NBM's thunder chance, through the isolated placeholder tiers (nbm-thunder-tiers.js) */
