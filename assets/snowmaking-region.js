@@ -1,6 +1,8 @@
 /* Snowmaking Outlook, Region tab (prototype, forecast-ops #223; owner decision on heads-up#76 8037694422, Option A):
    tonight's best run on a 1° grid across Indiana, Ohio, Kentucky and Michigan's south, plus the two public demo points.
-   No other resort is named. One Open-Meteo multi-point request (GFS seamless) for every cell and both demo points.
+   No other resort is named. Native NOAA first: HRRR at every cell and both demo points from the shared point layer
+   (tools/noaa-points.py, fo-point/1), read from this site. Only when that file is missing or stale, and only on the personal
+   profile, one Open-Meteo multi-point request (GFS seamless) as before; on the commercial profile, no Open-Meteo request.
    Forecast suitability against the demo profile only. */
 (function () {
   "use strict";
@@ -10,16 +12,47 @@
   const COLORS = { favorable: "#16A34A", marginal: "#EAB308", tooWarm: "#EF4444", unavailable: "#6B7280" };
   const STATUS = { favorable: "Favorable", marginal: "Marginal", tooWarm: "Too warm", unavailable: "Data unavailable" };
   let map = null, mapReady = null, markers = [];
+  /* the shared point layer's HRRR file for this grid (schema 2, one entry per cell and demo point) */
+  const NATIVE = "feeds/points/hrrr-snowmaking-region.json";
+  const FRESH_H = 12; // an HRRR cycle older than this is not used (synoptic runs every 6 h, f048 lands about 2 h after the cycle)
+  /* schema-2 units -> canonical fo-point/1 (the subset this tab reads) */
+  const UNIT = { "°C": ["degC", (v) => v], kn: ["m/s", (v) => v / 1.943844], "m/s": ["m/s", (v) => v], mm: ["mm", (v) => v], Pa: ["hPa", (v) => v / 100], hPa: ["hPa", (v) => v] };
+  const WANT = { temperature_2m: "degC", dew_point_2m: "degC", wind_speed_10m: "m/s", wind_gusts_10m: "m/s", precipitation: "mm", surface_pressure: "hPa" };
+  const PTYPES = new Set(["rain", "snow", "sleet", "freezing_rain", "mix"]);
+  /* one point of the file as a fo-point/1 payload (window.OpsPoint.fromNoaaPoints does the same once it is on this page) */
+  function payload(file, pt) {
+    const d = pt.members && pt.members.deterministic, hr = (d && d.hourly) || {}, fields = {};
+    Object.entries(WANT).forEach(([k, unit]) => { const u = UNIT[(file.units || {})[k]]; if (!u || u[0] !== unit || !Array.isArray(hr[k])) return;
+      fields[k] = { units: unit, values: hr[k].map((v) => (Number.isFinite(v) ? u[1](v) : null)) }; });
+    if (Array.isArray(hr.ptype)) fields.ptype = { units: "category", values: hr.ptype.map((v) => (PTYPES.has(v) ? v : null)) };
+    return { schema: "fo-point/1", point: { lat: pt.lat, lon: pt.lon }, source: { id: file.model, provider: "NOAA/NCEP", product: String(file.model).toUpperCase(), license: file.license || "public-domain" },
+      run: file.cycle, step: 3600, times: file.times, fields };
+  }
+  /* the file's entry for each wanted point (nearest within 0.01°), or the reason the whole file is not used */
+  function nativeAnswers(file, points, now) {
+    if (!file || file.schema !== 2 || !Array.isArray(file.times) || !Array.isArray(file.points)) return { why: "not a point-layer file" };
+    const age = (now - Date.parse(file.cycle)) / 36e5;
+    if (!(age >= 0 && age <= FRESH_H)) return { why: `HRRR run ${Number.isFinite(age) ? Math.round(age) + " h old" : "time unknown"}` };
+    const out = points.map((p) => { const m = file.points.find((x) => Math.abs(x.lat - p.lat) < 0.01 && Math.abs(x.lon - p.lon) < 0.01); return m ? payload(file, m) : null; });
+    if (out.some((x) => !x)) return { why: "the file does not cover every cell" };
+    const need = ["temperature_2m", "dew_point_2m", "surface_pressure", "ptype"].filter((k) => !out[0].fields[k]);
+    return need.length ? { why: `the file lacks ${need.join(", ")}` } : { answers: out };
+  }
 
   async function load({ sites, caseId }) {
     const cells = C.grid(BOX), points = [...cells, ...sites.map((s) => ({ lat: s.lat, lon: s.lon, site: s }))];
     if (caseId) return { points, cells: cells.length, answers: K.region(points), now: K.NOW, live: false, caseTitle: "Regional sample (" + (K.CASES[caseId] ? K.CASES[caseId].title : caseId) + ")" };
+    const now = Date.now();
+    const file = await D.getJSON(NATIVE, 15).catch(() => null), nat = nativeAnswers(file, points, now);
+    if (nat.answers) return { points, cells: cells.length, answers: nat.answers, now: Math.floor(now / C.H) * C.H, live: true, native: true, cycle: file.cycle,
+      retrievedAt: (file && file.__retrievedAt) || new Date().toISOString(), generatedAt: file.generatedAt || null };
+    if (D.commercial) throw new Error(`Native NOAA data unavailable (${nat.why}); no other source on the commercial profile`);
     const url = "https://api.open-meteo.com/v1/forecast?" + new URLSearchParams({ latitude: points.map((p) => p.lat).join(","), longitude: points.map((p) => p.lon).join(","),
       hourly: VARS.join(","), models: "gfs_seamless", temperature_unit: "fahrenheit", wind_speed_unit: "mph", precipitation_unit: "inch", timezone: "GMT", timeformat: "unixtime", forecast_days: 2 });
     const [j, meta] = await Promise.all([D.getJSON(url, 30), D.loadModelMeta({ hrrr: "ncep_hrrr_conus", gfs: "ncep_gfs013" }).catch(() => ({}))]);
     const answers = Array.isArray(j) ? j : j && j.hourly ? [j] : null;
     if (!answers || answers.length !== points.length) throw new Error((j && j.reason) || "no regional data");
-    return { points, cells: cells.length, answers, now: Math.floor(Date.now() / C.H) * C.H, live: true, meta, retrievedAt: (j.__retrievedAt) || new Date().toISOString() };
+    return { points, cells: cells.length, answers, now: Math.floor(Date.now() / C.H) * C.H, live: true, native: false, nativeWhy: nat.why, meta, retrievedAt: (j.__retrievedAt) || new Date().toISOString() };
   }
 
   function score(data, profile, tz) {
@@ -79,5 +112,5 @@
       markers.push(new maplibregl.Marker({ element: a, anchor: "left", offset: [-6, 0] }).setLngLat([s.lon, s.lat]).addTo(map));
     });
   }
-  window.SnowmakingRegion = { BOX, load, render, score };
+  window.SnowmakingRegion = { BOX, load, render, score, NATIVE, nativeAnswers, payload };
 })();

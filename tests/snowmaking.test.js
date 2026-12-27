@@ -189,4 +189,39 @@ test("wet bulb display: a value that would round onto a limit from the other sid
     ["29.4", "28.8", "29", "29.1", "28.9", "27.3", "26.6", "27", "30", "25", "32", "–"]);
   const nightNote = (minWbF) => C.wbText(minWbF, P);
   A.notEqual(nightNote(29.4), nightNote(28.8), "too warm and marginal nights never show the same minimum"); });
+
+/* ---------- native NOAA points (fo-point/1) ---------- */
+const pay = (fields, times = ["2026-12-27T00:00:00Z", "2026-12-27T01:00:00Z", "2026-12-27T02:00:00Z"]) => ({ schema: "fo-point/1", times, fields });
+test("fo-point/1 → hours: SI to °F, mph and inches; humidity from temperature and dew point; missing stays null", () => {
+  const h = C.hoursFromPoint(pay({ temperature_2m: { units: "degC", values: [0, -5, null] }, dew_point_2m: { units: "degC", values: [-2, -5, -8] },
+    surface_pressure: { units: "hPa", values: [985, 984, 983] }, wind_speed_10m: { units: "m/s", values: [4.4704, 0, null] }, wind_gusts_10m: { units: "m/s", values: [8.9408, 1, 2] },
+    precipitation: { units: "mm", values: [null, 2.54, 0] } }));
+  A.deepEqual(h.map((x) => x.t), [Date.parse("2026-12-27T00:00:00Z"), Date.parse("2026-12-27T01:00:00Z"), Date.parse("2026-12-27T02:00:00Z")]);
+  near(h[0].tempF, 32, 1e-9, "0 °C"); near(h[0].windMph, 10, 1e-4, "4.4704 m/s"); near(h[0].gustMph, 20, 1e-4, "gust"); near(h[1].precipIn, 0.1, 1e-9, "2.54 mm");
+  near(h[0].rh, 86.4, 0.1, "RH 0/−2 °C"); near(h[1].rh, 100, 1e-9, "saturated");
+  A.equal(h[2].tempF, null); A.equal(h[2].rh, null); A.equal(h[2].windMph, null); A.equal(h[0].precipIn, null, "a missing amount is null, never 0");
+  A.equal(h[0].pressureHpa, 985); A.ok(!("ptype" in h[0]), "no ptype field: the type is left to the amounts, as before");
+  near(C.wetBulbF(h[0].tempF, h[0].rh, h[0].pressureHpa), C.wetBulbF(32, h[0].rh, 985), 1e-9, "wet bulb from the converted hour"); });
+test("native precipitation type: NOAA's flags decide; sleet counts as mixed; no type with an amount is unresolved", () => {
+  A.deepEqual(["rain", "snow", "freezing_rain", "mix", "sleet"].map((ptype) => C.precipKind({ ptype, precipIn: 0.02 })), ["rain", "snow", "freezing", "mixed", "mixed"]);
+  A.equal(C.precipKind({ ptype: null, precipIn: 0 }), "none"); A.equal(C.precipKind({ ptype: null, precipIn: 0.02 }), "unresolved");
+  A.equal(C.precipKind({ ptype: "rain", precipIn: 0 }), "rain", "a rain flag counts even with a trace, like a rain code");
+  const cold = { tempF: 20, rh: 70, pressureHpa: 1000, windMph: 5, gustMph: 8 };
+  A.ok(C.classifyHour({ ...cold, ptype: "sleet", precipIn: 0.02 }, P).reasons.includes("rain"), "sleet keeps an hour from being favorable");
+  A.equal(C.classifyHour({ ...cold, ptype: "snow", precipIn: 0.02 }, P).status, "favorable"); });
+test("native type moves back with the hour's amounts (hour-ending → hour-starting)", () => {
+  const h = C.hoursFromPoint(pay({ temperature_2m: { units: "degC", values: [-5, -5, -5] }, dew_point_2m: { units: "degC", values: [-7, -7, -7] },
+    precipitation: { units: "mm", values: [0, 1, 0] }, ptype: { units: "category", values: [null, "freezing_rain", null] } }));
+  const s = C.hourStarting(h);
+  A.deepEqual(s.map((x) => [x.precipIn && +x.precipIn.toFixed(4), x.ptype]), [[0.0394, "freezing_rain"], [0, null], [null, null]]); });
+test("region: fo-point/1 payloads score like Open-Meteo answers of the same weather", () => {
+  const times = Array.from({ length: 30 }, (_, i) => new Date(Date.parse("2026-12-27T18:00:00Z") + i * 36e5).toISOString());
+  const p = pay({ temperature_2m: { units: "degC", values: times.map(() => -6) }, dew_point_2m: { units: "degC", values: times.map(() => -9) },
+    surface_pressure: { units: "hPa", values: times.map(() => 990) }, wind_speed_10m: { units: "m/s", values: times.map(() => 2) }, wind_gusts_10m: { units: "m/s", values: times.map(() => 4) },
+    precipitation: { units: "mm", values: times.map(() => 0) }, ptype: { units: "category", values: times.map(() => null) } }, times);
+  const om = { hourly: { time: times.map((t) => Date.parse(t) / 1000), temperature_2m: times.map(() => C.cToF(-6)), relative_humidity_2m: times.map(() => C.magnusRh(-6, -9)),
+    surface_pressure: times.map(() => 990), wind_speed_10m: times.map(() => 2 * 2.236936), wind_gusts_10m: times.map(() => 4 * 2.236936), precipitation: times.map(() => 0), rain: times.map(() => 0), showers: times.map(() => 0), snowfall: times.map(() => 0), weather_code: times.map(() => 0) } };
+  const opt = { tz: "America/New_York", now: Date.parse("2026-12-27T18:00:00Z"), hourEnding: true };
+  const [a] = C.regionTonight([{ lat: 40, lon: -84 }], [p], P, opt), [b] = C.regionTonight([{ lat: 40, lon: -84 }], [om], P, opt);
+  A.deepEqual([a.status, a.longest], [b.status, b.longest]); near(a.minWbF, b.minWbF, 1e-6, "same coldest wet bulb"); A.equal(a.status, "favorable"); });
 console.log(`ok - ${n} snowmaking checks`);

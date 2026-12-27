@@ -56,7 +56,11 @@
   /* ---------- hourly ---------- */
   const WET_CODES = new Set([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82]); // drizzle, rain, freezing rain, showers
   const FREEZING = new Set([56, 57, 66, 67]);
+  /* NOAA's own precipitation type (HRRR CRAIN/CSNOW/CFRZR/CICEP as fo-point/1 "ptype"). Sleet counts as mixed: it is not
+     dry and not snow guns can work through (conservative, like a mixed hour from Open-Meteo's codes) */
+  const PTYPE_KIND = { rain: "rain", snow: "snow", freezing_rain: "freezing", mix: "mixed", sleet: "mixed" };
   function precipKind(h) {
+    if (h.ptype !== undefined) return h.ptype == null ? ((h.precipIn || 0) > 0.004 ? "unresolved" : "none") : PTYPE_KIND[h.ptype] || "unresolved";
     const liquid = (h.rainIn || 0) + (h.showersIn || 0), wetCode = WET_CODES.has(h.code);
     if (FREEZING.has(h.code)) return "freezing";
     if ((liquid > 0.004 || wetCode) && ((h.snowIn || 0) > 0.004 || [71, 73, 75, 77, 85, 86].includes(h.code))) return "mixed";
@@ -312,6 +316,7 @@
   const ACCUM = ["precipIn", "rainIn", "showersIn", "snowIn"];
   const wetCode = (c) => Number.isFinite(c) && c >= 50;
   const shiftOne = (h, nx) => { const o = { ...h }; ACCUM.forEach((k) => { if (k in o) o[k] = nx && nx[k] != null ? nx[k] : null; });
+    if ("ptype" in o) o.ptype = nx ? nx.ptype : null;
     if ("code" in o) { const next = nx ? nx.code : null; o.code = wetCode(next) ? next : wetCode(h.code) ? (Number.isFinite(next) ? next : null) : h.code; }
     return o; };
   function hourStarting(hours) {
@@ -375,11 +380,26 @@
       windMph: h.wind_speed_10m?.[i] ?? null, gustMph: h.wind_gusts_10m?.[i] ?? null, precipIn: h.precipitation?.[i] ?? null, rainIn: h.rain?.[i] ?? null,
       showersIn: h.showers?.[i] ?? null, snowIn: h.snowfall?.[i] ?? null, code: h.weather_code?.[i] ?? null }));
   }
+  /* a fo-point/1 payload (canonical SI; the shared point layer) -> hour records. Relative humidity from temperature and dew
+     point (Magnus, Alduchov-Eskridge constants), the same humidity the wet bulb would get from any source. A field the
+     payload lacks stays null (never 0); with no ptype field the precipitation type is left to the amounts, as before. */
+  const magnusRh = (tC, tdC) => (Number.isFinite(tC) && Number.isFinite(tdC) ? Math.min(100, 100 * Math.exp((17.625 * tdC) / (243.04 + tdC) - (17.625 * tC) / (243.04 + tC))) : null);
+  function hoursFromPoint(p) {
+    const f = (p && p.fields) || {}, v = (k, i) => (f[k] && f[k].values ? f[k].values[i] ?? null : null), num = (x, g) => (Number.isFinite(x) ? g(x) : null);
+    return ((p && p.times) || []).map((t, i) => {
+      const tC = v("temperature_2m", i), tdC = v("dew_point_2m", i);
+      const h = { t: Date.parse(t), tempF: num(tC, cToF), tdF: num(tdC, cToF), rh: magnusRh(tC, tdC), pressureHpa: v("surface_pressure", i),
+        windMph: num(v("wind_speed_10m", i), (x) => x * 2.236936), gustMph: num(v("wind_gusts_10m", i), (x) => x * 2.236936), precipIn: num(v("precipitation", i), (x) => x / 25.4) };
+      if (f.ptype) h.ptype = v("ptype", i);
+      return h;
+    });
+  }
   /* tonight (6 PM - 9 AM local) at each point: status, longest run, coldest wet bulb */
   function regionTonight(points, answers, profile, { tz = "America/New_York", now, hourEnding = false } = {}) {
     const list = Array.isArray(answers) ? answers : [answers];
     return points.map((p, i) => {
-      const hs = hourEnding ? hourStarting(hoursFromAnswer(list[i])) : hoursFromAnswer(list[i]); if (!hs.length) return { ...p, status: "unavailable", longest: 0, minWbF: null };
+      const raw = list[i] && list[i].schema === "fo-point/1" ? hoursFromPoint(list[i]) : hoursFromAnswer(list[i]);
+      const hs = hourEnding ? hourStarting(raw) : raw; if (!hs.length) return { ...p, status: "unavailable", longest: 0, minWbF: null };
       const n = nights(classify(hs, profile), profile, { tz, now: now ?? hs[0].t, count: 1 })[0];
       return n ? { ...p, status: n.status, longest: n.longest, minWbF: n.minWbF, rain: n.rain, wind: n.wind } : { ...p, status: "unavailable", longest: 0, minWbF: null };
     });
@@ -393,5 +413,5 @@
     for (const L of [P.startWbF, P.stopWbF]) if (r === L && v !== L) return ((v > L ? Math.ceil(v * 10 - 1e-9) : Math.floor(v * 10 + 1e-9)) / 10).toFixed(1);
     return String(r);
   };
-  return { H, METHOD, wbText, wetBulbC, wetBulbF, stullC, fToC, cToF, DEMO_PROFILE, cleanProfile, precipKind, classifyHour, classify, runs, nextWindow, afterCue, nights, localParts, REASON_TEXT, grid, hoursFromAnswer, regionTonight, hourStarting, hourStartingBlend, fromBlend, compareWindows, nextLocal, netWindow, nextUsable, isWet, surfacePlan, DIRS, BANDS, GUNS, DEMO_ZONES, cleanZones, inSector, zonePlan };
+  return { H, METHOD, wbText, wetBulbC, wetBulbF, stullC, fToC, cToF, DEMO_PROFILE, cleanProfile, precipKind, classifyHour, classify, runs, nextWindow, afterCue, nights, localParts, REASON_TEXT, grid, hoursFromAnswer, hoursFromPoint, magnusRh, regionTonight, hourStarting, hourStartingBlend, fromBlend, compareWindows, nextLocal, netWindow, nextUsable, isWet, surfacePlan, DIRS, BANDS, GUNS, DEMO_ZONES, cleanZones, inSector, zonePlan };
 });
