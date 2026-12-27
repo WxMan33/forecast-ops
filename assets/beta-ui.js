@@ -62,7 +62,7 @@
   /* our native RRFS point feed (NOAA, public domain) covers venues within 3 km of CVG; older than the direct reader allows: not used */
   const RRFS_PT = { lat: 39.04456, lon: -84.67229 }, nearRrfs = (w) => Math.hypot((w.lat - RRFS_PT.lat) * 111.2, (w.lon - RRFS_PT.lon) * 86.4) <= 3;
   /* our NOAA point files at fixed sites (feeds/points/<model>-sites.json, ws2's collector): used when a site is within 3 km of
-     the venue and the run is recent. A file marked "sample" (a checked-in run, until the scheduled job exists) is used only
+     the venue and the run is recent. A checked-in sample run (docs/beta/points-sample/, marked "sample") is read and used only
      with ?points=sample, and the page then says it is sample data from that run */
   /* blend: false keeps a file out of the blend (HRRR here gives the winter box its precipitation type only) */
   const POINT_SOURCES = [{ file: "nbm", id: "ncep_nbm_conus", kind: "deterministic", name: "NBM", maxAgeH: 18 }, { file: "gefs", id: "gefs", kind: "ensemble", name: "GEFS", maxAgeH: 30 },
@@ -102,7 +102,7 @@
     if (O.Data.commercial) {
       const NW = await capped(O.Data.loadNWS(where).catch((e) => ({ ok: false, reason: `NWS unavailable (${e.message || e})` })), 15000, { ok: false, reason: "NWS did not respond within 15 s" });
       const [RF, ...PF] = await Promise.all([nearRrfs(where) ? capped(O.Data.getJSON(O.Data.RRFS_FEED, 2).catch(() => null), 10000, null) : null,
-        ...POINT_SOURCES.map((s) => capped(O.Data.getJSON(O.Data.pointsUrl(s.file), 10).catch(() => null), 10000, null))]);
+        ...POINT_SOURCES.map((s) => capped(O.Data.getJSON(O.Data.pointsUrl(s.file, undefined, pointsSample), 10).catch(() => null), 10000, null))]);
       return assemble(where, { B: O.Data.nwsAxis(NW, days), NW, BE: { empty: true }, TH: null, META: {}, days, RF, PF });
     }
     const [B, NW, BE, TH, META] = await Promise.all([

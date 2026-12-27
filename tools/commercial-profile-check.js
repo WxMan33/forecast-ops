@@ -32,8 +32,8 @@ function rrfsFeed(ageH = 3) { const init = NOW - ageH * 3600e3 - ((NOW - ageH * 
   return { schema: 1, method: 'rrfs-cvg-native-v1', generatedAt: new Date(init + 100 * 60e3).toISOString(), cycle: new Date(init).toISOString(), point: { name: 'CVG', ...RRFS_AT }, source: 'https://noaa-rrfs-pds.s3.amazonaws.com/', timezone: 'UTC',
     units: { temperature_2m: '°C', precipitation: 'mm', snowfall: 'cm', visibility: 'm' }, members }; }
 
-/* ws2's checked-in NOAA point files (feeds/points/), moved in time so their run is `ageH` old at NOW; `sample` as given */
-const POINTS = Object.fromEntries(['nbm', 'gefs', 'hrrr'].map((m) => [m, JSON.parse(fs.readFileSync(path.join(root, 'feeds/points', m + '-sites.json'), 'utf8'))]));
+/* ws2's checked-in NOAA sample point files (docs/beta/points-sample/), moved in time so their run is `ageH` old at NOW; `sample` as given */
+const POINTS = Object.fromEntries(['nbm', 'gefs', 'hrrr'].map((m) => [m, JSON.parse(fs.readFileSync(path.join(root, 'docs/beta/points-sample', m + '-sites.json'), 'utf8'))]));
 function pointsAt(m, ageH, sample) { const f = JSON.parse(JSON.stringify(POINTS[m])), d = Math.floor((NOW - ageH * 3600e3) / 3600e3) * 3600e3 - Date.parse(f.cycle), mv = (t) => new Date(Date.parse(t) + d).toISOString().slice(0, 16) + 'Z';
   f.cycle = new Date(Date.parse(f.cycle) + d).toISOString().slice(0, 19) + 'Z'; f.generatedAt = new Date(Date.parse(f.cycle) + 3600e3).toISOString().slice(0, 19) + 'Z'; f.times = f.times.map(mv);
   f.points.forEach((p) => Object.values(p.members).forEach((b) => Object.values(b.intervals || {}).forEach((a) => a.forEach((x) => { x.s = mv(x.s); x.e = mv(x.e); }))));
@@ -46,7 +46,7 @@ async function open(browser, base, { phone = false, seed = true, scenario = {}, 
   await ctx.route('**/*', async (r) => {
     const u = new URL(r.request().url());
     if (u.origin === base && /\/data\/census\/us-places\.json$/.test(u.pathname)) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(PLACES) });
-    if (u.origin === base && points && /\/feeds\/points\/(nbm|gefs|hrrr)-sites\.json$/.test(u.pathname)) { const m = /(nbm|gefs|hrrr)-sites/.exec(u.pathname)[1]; return typeof points[m] === 'number' ? r.fulfill({ status: points[m], contentType: 'application/json', body: '{}' }) : typeof points[m] === 'string' ? r.fulfill({ status: 200, contentType: 'text/html', body: points[m] }) : points[m] ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(points[m]) }) : r.fulfill({ status: 404, body: '' }); }
+    if (u.origin === base && points && /\/(feeds\/points|docs\/beta\/points-sample)\/(nbm|gefs|hrrr)-sites\.json$/.test(u.pathname)) { const m = /(nbm|gefs|hrrr)-sites/.exec(u.pathname)[1]; return typeof points[m] === 'number' ? r.fulfill({ status: points[m], contentType: 'application/json', body: '{}' }) : typeof points[m] === 'string' ? r.fulfill({ status: 200, contentType: 'text/html', body: points[m] }) : points[m] ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(points[m]) }) : r.fulfill({ status: 404, body: '' }); }
     if (u.origin === base) return r.continue();
     if (RESTRICTED.some((x) => x.test(u.hostname))) { st.restricted[key(u)] = (st.restricted[key(u)] || 0) + 1;
       if (st.personal && /open-meteo\.com$/.test(u.hostname)) { const a = await sim.answer(u.href, scenario, NOW, []).catch(() => null); if (a) return r.fulfill({ status: a.status, headers: CORS, contentType: 'application/json', body: a.body }); }

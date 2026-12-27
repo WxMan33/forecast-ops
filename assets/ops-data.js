@@ -241,11 +241,12 @@
   const RESTRICTED_HOST = /(^|\.)open-meteo\.com\.?$/i;
   /* our NOAA point files (feeds/points/<model>-sites.json, ws2's scheduled job) are published to main only, so every
      preview host (pages.dev, githack, the beta repo's Pages) reads them from the main Pages site, which allows any origin;
-     a local server (development, the checks) serves its own copy */
+     a local server (development, the checks) serves its own copy. The checked-in sample runs (?points=sample) live apart,
+     in docs/beta/points-sample/, so they can never sit at, or merge into, the job's live paths */
   const POINTS_BASE = "https://wxman33.github.io/forecast-ops/";
-  function pointsUrl(file, href = (root.location && root.location.href) || POINTS_BASE) {
+  function pointsUrl(file, href = (root.location && root.location.href) || POINTS_BASE, sample = false) {
     let host = ""; try { host = new URL(href).hostname; } catch (e) { /* none */ }
-    return (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(host) ? "" : POINTS_BASE) + `feeds/points/${file}-sites.json`;
+    return (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(host) ? "" : POINTS_BASE) + (sample ? "docs/beta/points-sample/" : "feeds/points/") + `${file}-sites.json`;
   }
   const restricted = (url) => { try { return RESTRICTED_HOST.test(new URL(String(url).trim(), (root.location && root.location.href) || "https://x.invalid/").hostname); } catch (e) { return true; } };
   /* data profile: ?data=commercial or ?data=personal; with neither, Event Manager opens on the commercial profile (preview)
