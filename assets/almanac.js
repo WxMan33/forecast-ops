@@ -69,14 +69,13 @@
   /* retrieval times in the location's zone, with the zone named (a viewer elsewhere never sees an unlabelled own-zone time) */
   const stampTxt = (r) => (r ? `${new Date(r.at).toLocaleString("en-US", { timeZone: (CLIM && CLIM.tz) || undefined, month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" })}${r.stale ? ` (saved copy; refresh failed: ${r.error})` : r.cached ? " (from this browser's cache)" : ""}` : "—");
 
+  /* the location's time zone: the NWS point's own (api.weather.gov, public domain; the same request the station search
+     makes), kept 30 days. With no answer, the location's standard offset from its longitude (approximate), never the
+     viewer's own time zone. No Open-Meteo request (its free API is non-commercial). */
   async function tzOf(lat, lon) {
-    const r = await cached(`tz:${lat.toFixed(3)},${lon.toFixed(3)}`, 30 * D, () => getJ(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&timezone=auto&forecast_days=1&daily=temperature_2m_max`).then((j) => (j && j.timezone ? { tz: j.timezone } : { error: "no timezone" })));
+    const r = await cached(`tz:${lat.toFixed(3)},${lon.toFixed(3)}`, 30 * D, () => getJ(`https://api.weather.gov/points/${lat.toFixed(4)},${lon.toFixed(4)}`, { headers: { Accept: "application/geo+json" } })
+      .then((pt) => { const z = pt && pt.properties && pt.properties.timeZone; return z ? { tz: z } : { error: (pt && pt.error) || "no time zone in the NWS point" }; }));
     if (r.v && r.v.tz) return r.v.tz;
-    /* lookup unavailable: the NWS point's own time zone (the same request the station search makes) */
-    const pt = await getJ(`https://api.weather.gov/points/${lat.toFixed(4)},${lon.toFixed(4)}`, { headers: { Accept: "application/geo+json" } });
-    const z = pt && pt.properties && pt.properties.timeZone;
-    if (z) { cset(`tz:${lat.toFixed(3)},${lon.toFixed(3)}`, { tz: z }); return z; }
-    /* neither: the location's standard offset from its longitude (approximate), never the viewer's own time zone */
     const off = Math.round(lon / 15); return off === 0 ? "Etc/GMT" : `Etc/GMT${off > 0 ? "-" : "+"}${Math.abs(off)}`;
   }
   const fetchJSON = (url, opt) => getJ(url, opt);
