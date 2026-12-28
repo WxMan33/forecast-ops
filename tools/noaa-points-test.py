@@ -283,7 +283,21 @@ assert run_main(ALSO, {None: T(19), 6: T(18)}, also_fails=True, fail_with=System
 assert run_main(ALSO, {None: T(19), 6: None}) == [("build", 19, 2), ("write", "S", 19, 2)], "no region cycle: sites only"
 assert run_main(["--cycle", "2026122718"] + ALSO, {}) == [("sets", 18, [2, 6]), ("write", "S", 18, 2), ("write", "R", 18, 6)]
 wf = (Path(__file__).parent.parent / ".github/workflows/noaa-points.yml").read_text()
-assert "hrrr-sites) args=\"--model hrrr --fields snowmaking --also-points tools/points/region-snowmaking.json --also-out out/hrrr-snowmaking-region --also-every 6\"" in wf
+# HRRR sites take the 6-hourly runs: at 02:27Z an hourly 01Z run whose last index is up can still be mid-publish
+seen = []
+def fake_fetch(url, limit=None):
+    seen.append(url)
+    if "t01z" in url or "t02z" in url or "t00z" in url: return b""
+    raise FileNotFoundError(url)
+real_fetch, m.fetch = m.fetch, fake_fetch
+try:
+    at = m.dt.datetime(2026, 12, 28, 2, 27, tzinfo=m.UTC)
+    assert m.latest_cycle("hrrr", now=at) == m.dt.datetime(2026, 12, 28, 2, tzinfo=m.UTC), "hourly: newest run with an index"
+    seen.clear(); c6 = m.latest_cycle("hrrr", now=at, every=6)
+    assert c6 == m.dt.datetime(2026, 12, 28, 0, tzinfo=m.UTC) and not any("t01z" in u or "t02z" in u for u in seen), "--every 6 never looks at hourly runs"
+finally:
+    m.fetch = real_fetch
+assert "hrrr-sites) args=\"--model hrrr --every 6 --fields snowmaking --also-points tools/points/region-snowmaking.json --also-out out/hrrr-snowmaking-region --also-every 6\"" in wf
 assert "hrrr-snowmaking-region) args=\"--model hrrr --every 6 --fields snowmaking --points tools/points/region-snowmaking.json\"" in wf, \
     "the region keeps its own run when the shared pass left no file"
 assert 'if [ "$j" = hrrr-snowmaking-region ] && [ -f "$dir/$model/latest.json" ]; then' in wf
