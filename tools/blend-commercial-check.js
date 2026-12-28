@@ -71,7 +71,7 @@ async function open(browser, base, where, { profile = 'commercial' } = {}) {
   /* the module on its own: a missing file is named, never filled from elsewhere */
   { const B = { ms: [NOW], models: {} }, P = require('../assets/ops-point.js');
     const got = PS.assemble(B, { files: PS.SOURCES.map(() => ({ error: true, httpStatus: 404 })), RF: null, where: { lat: 39.1, lon: -84.5 }, params: {}, P, now: NOW });
-    check(got.used.length === 0 && got.missing.length === PS.SOURCES.length + 1 && got.missing.every((m) => m.why) && Object.keys(B.models).length === 0,
+    check(got.used.length === 0 && got.missing.length === PS.SOURCES.length + 2 && got.missing.some((m) => m.id === 'rrfs_ens') && got.missing.every((m) => m.why) && Object.keys(B.models).length === 0,
       `module: every source unpublished -> nothing used, each named with a reason (${got.missing.map((m) => m.why).join('; ')})`);
     check(PS.SOURCES.every((s) => require('../assets/ops-core.js').config.blend.models.concat(require('../assets/ops-core.js').config.blend.extra).some((m) => m.id === s.id)),
       'module: every point source takes a slot the Model Blend already has (no new weight)'); }
@@ -91,7 +91,7 @@ async function open(browser, base, where, { profile = 'commercial' } = {}) {
       await ctx.close(); }
     { const { ctx, st, t } = await open(browser, base, sim.VENUES.cvg);
       check(st.meteo === 0, `downtown: no Open-Meteo request (${st.meteo})`);
-      check(/used: NWS forecast grid ·/.test(t.msg) && /NBM \(no site within 3 km\)/.test(t.msg) && /ECMWF IFS \(no site within 3 km\)/.test(t.msg) && /RRFS \(only at CVG\)/.test(t.msg),
+      check(/used: NWS forecast grid ·/.test(t.msg) && /NBM \(no site within 3 km\)/.test(t.msg) && /ECMWF IFS \(no site within 3 km\)/.test(t.msg) && /RRFS \(only at CVG\), RRFS ensemble \(only at CVG\)/.test(t.msg),
         `downtown: only the NWS forecast, each point source named as out of range (${t.msg.slice(0, 160)}…)`);
       check(/^NWS point forecast ×[\d.]+$/.test(t.use), `downtown: the recipe is the NWS forecast alone (In use: ${t.use})`);
       check(!st.errors.length, `downtown: no page errors ${st.errors.join(' | ')}`);
