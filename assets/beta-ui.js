@@ -172,14 +172,20 @@
     }
     B.viewedAt = Date.now();
     const ws = {}; Object.keys(RB.ws).forEach((id) => { if (B.models[id] && RB.ws[id] > 0) ws[id] = RB.ws[id]; });
-    const ctx = S.context({ C, T: root.ModelTrends, B, ws, rules: RB.rules, TH, thWs: O.savedWeights(CFG.thunder), meta: META, nws: NW, now: Date.now() });
+    /* commercial snow (owner decision, heads-up#84 8136347406): the snow amount is NOAA NBM's own snowfall, labelled model
+       guidance, never blended with the official NWS forecast; without an NBM site in range it is the NWS grid's, labelled
+       official. GEFS writes no snowfall; RRFS snowfall stays out of the amount. The winter box shows both side by side. */
+    const snowSrc = !B.commercial ? null : ws.ncep_nbm_conus ? "ncep_nbm_conus" : ws.nws_grid ? "nws_grid" : null;
+    const rules = snowSrc ? { ...(RB.rules || {}), absoluteByVar: { ...((RB.rules || {}).absoluteByVar || {}), snowfall: { [snowSrc]: 1 } } } : RB.rules;
+    const ctx = S.context({ C, T: root.ModelTrends, B, ws, rules, TH, thWs: O.savedWeights(CFG.thunder), meta: META, nws: NW, now: Date.now() });
     ctx.thRecipe = O.savedWeights(CFG.thunder);
     if (B.commercial) ctx.th = nbmThunder(B.models.ncep_nbm_conus, B.ms);
     const requested = Object.keys(RB.ws).filter((id) => RB.ws[id] > 0);
     const why = (id) => id === "nws" ? (NW && NW.reason) || "unavailable" : B.status && B.status[id] === "empty" ? "no coverage here" : B.status && B.status[id] === "failed" ? `request failed${B.failures && B.failures[id] ? ` (${B.failures[id].error})` : ""}` : BE && BE.status && Object.entries(BE.status).some(([e, st]) => st !== "ok" && (CFG.blendEns.models.find((m) => m.id === e) || {}).source === id) ? "ensemble unavailable" : BE && BE.empty ? "ensemble did not answer in time" : "no data returned";
     const feeds = { usedIds: requested.filter((id) => ws[id]), used: requested.filter((id) => ws[id]).map((id) => FEED_NAMES[id] || id), missing: requested.filter((id) => !ws[id]).map((id) => ({ id, name: FEED_NAMES[id] || id, why: why(id) })) };
     const problems = [...(B.problems || []), ...(NW && !NW.ok ? [`NWS: ${NW.reason}`] : [])];
-    return { ctx, RB, NW, problems, feeds, market: mk, recipe: RB.label, verified: RB.verified, parts, commercial: !!B.commercial, noaa: noaaInfo(B.noaa) };
+    return { ctx, RB, NW, problems, feeds, market: mk, recipe: RB.label, verified: RB.verified, parts, commercial: !!B.commercial, noaa: noaaInfo(B.noaa),
+      snowFrom: snowSrc === "ncep_nbm_conus" ? "NBM" : snowSrc === "nws_grid" ? "NWS" : null };
   }
 
   /* ---------- rate-limited sources: one later try each, one at a time ----------

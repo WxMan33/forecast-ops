@@ -394,10 +394,23 @@
      row ("NWS forecast grid: snow 0.7 in, ice 0.01 in, Snow 4–8 PM; NOAA NBM: …"); short, for the TV image, groups the amounts
      by element ("Snow: NWS ~0.7 in, NBM 0.8 in · Ice: NWS ~0.01 in · HRRR Sleet 4–8 PM"): icy types (sleet, freezing rain,
      mix) are always named, and snow's own ranges only when no source has an amount */
+  /* a material difference between NBM guidance and the official NWS snow amount over the same hours: 1 inch or more apart,
+     accumulating snow (0.5 in or more) against almost none (under 0.1 in), or one at least double the other from 1 inch up */
+  function snowDiff(nbmTxt, nwsTxt) {
+    const num = (t) => (t == null ? null : parseFloat(String(t).replace(/^about /, "")));
+    const a = num(nbmTxt), b = num(nwsTxt);
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+    const hi = Math.max(a, b), lo = Math.min(a, b);
+    return hi - lo >= 1 || (hi >= 0.5 && lo < 0.1) || (hi >= 1 && lo <= hi / 2) ? { nbm: nbmTxt, nws: nwsTxt } : null;
+  }
   function winterLine(W, { short = false } = {}) {
     if (!W || !W.rows) return '';
     const quiet = (t) => !t || t === 'None' || t === 'Under 5%';
-    if (!short) return W.rows.map(([src, snow, ice, type]) => { const bits = [snow && `snow ${snow}`, ice && `ice ${ice}`, quiet(type) ? null : type].filter(Boolean); return bits.length ? `${src}: ${bits.join(', ')}` : ''; }).filter(Boolean).join('; ');
+    /* the PDF: guidance first, each source named as guidance or official, and a material difference said (owner decision,
+       heads-up#84 8136347406) */
+    const role = (src, r) => `${src.replace(/^NWS forecast grid$/, 'NWS').replace(/^NOAA /, '')} ${r === 'official' ? 'official forecast' : 'guidance'}`;
+    if (!short) { const t = W.rows.map(([src, snow, ice, type, r]) => { const bits = [snow && `snow ${snow}`, ice && `ice ${ice}`, quiet(type) ? null : type].filter(Boolean); return bits.length ? `${role(src, r)}: ${bits.join(', ')}` : ''; }).filter(Boolean).join('; ');
+      return t && W.diff ? `${t}. They differ: NBM ${W.diff.nbm}, NWS ${W.diff.nws}; check the next update` : t; }
     const nm = (n) => n.replace(/^NWS forecast grid$/, 'NWS').replace(/^NOAA /, ''), amt = (v) => v.replace(/^about /, '~');
     const by = (k, label) => { const xs = W.rows.filter((r) => r[k]).map((r) => `${nm(r[0])} ${amt(r[k])}`); return xs.length ? `${label}: ${xs.join(', ')}` : ''; };
     const amounts = [by(1, 'Snow'), by(2, 'Ice')].filter(Boolean);
@@ -433,7 +446,7 @@
     const snowy = !!T && ((Number.isFinite(T.sn) && T.sn >= 0.05) || (T.peakSn && T.peakSn.v >= 0.02));
     const amounts = !T ? [] : [
       Number.isFinite(T.qpf) && T.qpf >= 0.005 ? `Rain: ${lb}${f2(T.qpf)} in. over ${b.spans && b.spans.length > 1 ? 'your slots (not the gaps between them)' : 'the event'}${rng(T.qpfR, f2)}${T.peakQ ? `; about ${f2(T.peakQ.v)} in. in the heaviest hour` : ''}.` : Number.isFinite(T.qpf) ? 'Rain: no measurable rain in the forecast for the event.' : '',
-      snowy ? `Snow: ${lb}${f1(T.sn)} in. could fall${rng(T.snR, f1)}${T.peakSn ? `, most around ${hr(T.peakSn.ms)}` : ''}. Forecast snowfall before melting; less may stay on the ground.` : '',
+      snowy ? `Snow${res.snowFrom === 'NBM' ? ' (NOAA NBM guidance)' : res.snowFrom === 'NWS' ? ' (official NWS forecast)' : ''}: ${lb}${f1(T.sn)} in. could fall${rng(T.snR, f1)}${T.peakSn ? `, most around ${hr(T.peakSn.ms)}` : ''}. Forecast snowfall before melting; less may stay on the ground.` : '',
       T.types && T.types.some((k) => k !== 'rain') ? `Precipitation type: ${T.types.map((k) => ({ rain: 'rain', mix: 'a rain/snow mix', snow: 'snow' })[k]).join(', then ')}.` : '',
     ].filter(Boolean);
     const amountsHtml = amounts.length ? `<ul class="pv-amounts">${amounts.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '';
@@ -443,7 +456,7 @@
     if (WR) watch.push({ key: 'winter', text: `Snow could stick: on grass and elevated surfaces ${LVW[WR.grass.level] || WR.grass.level}; on paved roads and sidewalks ${LVW[WR.paved.level] || WR.paved.level}${WR.ranges.length ? `, mainly ${WR.ranges.map((r) => `${clock(r.s, tz)}–${clock(r.e + H, tz)}`).join(', ')}` : ''}. Bridges and untreated roads are not assessed.` });
     /* the commercial winter box (NWS grid and NOAA amounts and types), when the event is wintry: the same rows as the screen */
     if (!WR && view.winterNoaa) { const wl = winterLine(view.winterNoaa);
-      watch.push({ key: 'winter', text: wl ? `Winter, event hours: ${wl}. Snow is before melting; whether it sticks isn't judged in this preview.${view.winterNoaa.sample ? ` NOAA values are sample data from ${view.winterNoaa.sample}, not current.` : ''}` : 'Winter: no snow or ice guidance reaches these hours yet.' }); }
+      watch.push({ key: 'winter', text: wl ? `Winter, event hours: ${wl}. Forecast snow before melting, not observed; whether it sticks isn't judged in this preview.${view.winterNoaa.sample ? ` NOAA values are sample data from ${view.winterNoaa.sample}, not current.` : ''}` : 'Winter: no snow or ice guidance reaches these hours yet.' }); }
     /* a practical gap, in one line, only when it changes what a reader can rely on */
     const f = res.feeds, total = f ? f.used.length + f.missing.length : 0;
     const gap = R && R.state === 'partial' ? `The forecast does not reach the whole event yet: ${R.line}. Check again for the rest.`
@@ -575,7 +588,7 @@
     host.dataset.fit = result.join(' '); host.dataset.fitPx = `${heights.join(' ')} of ${Math.round(PAGE_PX)}`; // the measured page heights, for checks
     return result;
   }
-  const api={winterLine,rounds,roundsText,anchored,date,dateSpan,hourWindow,windowText,headline,coverage,eventFeeds,sourceHtml,rainAmount,nwsPrint,focusOf,clockSpan,phaseWords,planLines,phaseCellText,attention,attentionText,attentionHtml,attentionList,watchLines,pageHours,printMarkup,fitPrint};
+  const api={winterLine,snowDiff,rounds,roundsText,anchored,date,dateSpan,hourWindow,windowText,headline,coverage,eventFeeds,sourceHtml,rainAmount,nwsPrint,focusOf,clockSpan,phaseWords,planLines,phaseCellText,attention,attentionText,attentionHtml,attentionList,watchLines,pageHours,printMarkup,fitPrint};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   root.EventBriefingUI=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

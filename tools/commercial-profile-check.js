@@ -265,7 +265,8 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
       const w = await runCase('', { nbm: none, gefs: pointsAt('gefs', 4, false) });
       check(/needs thunder guidance this profile does not have yet/.test(w.v.all) && !/placeholders|Placeholder/.test(w.v.all), 'NBM file without thunder: lightning potential stays unavailable, as worded before');
       check(!/placeholder/i.test(w.v.pdf || ''), 'NBM file without thunder: the PDF says nothing about placeholder thresholds'); }
-    /* 10. winter box: NWS snowfall, ice and weather type for the event hours, NBM snowfall and type chances, HRRR type */
+    /* 10. winter box (owner decision, heads-up#84 8136347406): NOAA guidance first (NBM snowfall and type chances, HRRR
+       type), the official NWS forecast apart below it over the same hours; the snow amount is NBM's alone, labelled */
     { const WIN = { ...AIR, id: 'ev_win', name: 'Synthetic Snow Night', times: { setup: '2026-11-11T16:00', start: '2026-11-11T17:00', end: '2026-11-11T20:00' } };
       const six = Math.floor(NOW / (6 * 3600e3)) * 6 * 3600e3 - 12 * 3600e3, iso = (m) => new Date(m).toISOString().slice(0, 19) + '+00:00';
       const blocks = (n, d, v) => Array.from({ length: n }, (_, k) => ({ validTime: `${iso(six + k * d * 3600e3)}/PT${d}H`, value: v }));
@@ -283,12 +284,36 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
       check(/^\d+\.\d in$/.test(row('NOAA NBM')[1] || '') && row('NOAA NBM')[3] === 'Snow up to 70%', `winter box, NBM row: snowfall and type chance; under 5% left out (${row('NOAA NBM').join(' | ')})`);
       check(/^Sleet \d/.test(row('NOAA HRRR')[3] || ''), `winter box, HRRR row: native type (${row('NOAA HRRR').join(' | ')})`);
       check(/isn't judged in this preview/.test(box.text) && !/sample data/.test(box.text), 'winter box: says sticking is not judged; no sample note for live files');
+      check(box.rows.map((r) => r[0]).join(' | ') === 'Model guidance | NOAA NBM | NOAA HRRR | Official NWS forecast | NWS forecast grid',
+        `winter box: guidance first, the official NWS forecast in its own group below (${box.rows.map((r) => r[0]).join(' | ')})`);
+      check(/NBM and NWS amounts cover the same event hours\./.test(box.text) && /NBM snowfall odds aren't in our data yet/.test(box.text) && /not observed totals/.test(box.text) && !/They differ/.test(box.text),
+        `winter box: NBM and NWS over the same hours, odds not covered said, observed kept apart; no difference flag for close amounts (${(/NBM and NWS amounts[^]*$/.exec(box.text) || [''])[0].slice(0, 160)})`);
       { const x = await exportsOf(p), nws = row('NWS forecast grid'), nbmR = row('NOAA NBM');
-        check(x.pdf.includes(`Winter, event hours: NWS forecast grid: snow ${nws[1]}, ice ${nws[2]}, ${nws[3]}; NOAA NBM: snow ${nbmR[1]}, ${nbmR[3]}; NOAA HRRR: ${row('NOAA HRRR')[3]}.`) && /whether it sticks isn't judged in this preview/.test(x.pdf),
-          `PDF: the winter box's rows in one line, the same values as the screen ("${(/Winter, event hours:[^.]*\.[^.]*\./.exec(x.pdf) || [''])[0].slice(0, 200)}")`);
+        const tile = await p.evaluate(() => { const t = document.querySelector('[data-tile="snow"]'); return t ? t.textContent.replace(/\s+/g, ' ') : ''; });
+        check(x.pdf.includes(`Winter, event hours: NBM guidance: snow ${nbmR[1]}, ${nbmR[3]}; HRRR guidance: ${row('NOAA HRRR')[3]}; NWS official forecast: snow ${nws[1]}, ice ${nws[2]}, ${nws[3]}.`) && /Forecast snow before melting, not observed; whether it sticks isn't judged in this preview/.test(x.pdf),
+          `PDF: the winter rows in one line, guidance first and the NWS named official, the same values as the screen ("${(/Winter, event hours[^;]*;[^;]*;[^.]*\./.exec(x.pdf) || [''])[0].slice(0, 220)}")`);
+        check(x.pdf.includes(`Snow (NOAA NBM guidance): about ${nbmR[1].replace(/ in$/, '')} in. could fall`) && /NBM guidance, before melting/.test(tile) && tile.includes(nbmR[1].replace(/ in$/, '')),
+          `the snow amount is NBM's own, labelled guidance, in the PDF and the snow tile (${(/Snow \([^)]*\): [^.]*\.\d in\. could fall/.exec(x.pdf) || ['none'])[0]}; tile "${tile.slice(0, 80)}")`);
         const ab = (v) => v.replace(/^about /, '~');
-        check(x.tv && x.tv.winter === `Snow: NWS ${ab(nws[1])}, NBM ${ab(nbmR[1])} · Ice: NWS ${ab(nws[2])} · HRRR ${row('NOAA HRRR')[3]}` && /^(one line|two lines)$/.test(x.tv.winterNote) && !x.tv.clipped.length && x.tv.minFont >= 20,
-          `TV image: winter amounts, and HRRR's sleet, beside the precipitation title (${x.tv ? `"${x.tv.winter}", ${x.tv.winterNote}` : 'no image data'}); nothing clipped`); }
+        check(x.tv && x.tv.winter === `Snow: NBM ${ab(nbmR[1])}, NWS ${ab(nws[1])} · Ice: NWS ${ab(nws[2])} · HRRR ${row('NOAA HRRR')[3]}` && /^(one line|two lines)$/.test(x.tv.winterNote) && !x.tv.clipped.length && x.tv.minFont >= 20,
+          `TV image: NBM first, then the NWS amounts, and HRRR's sleet, beside the precipitation title (${x.tv ? `"${x.tv.winter}", ${x.tv.winterNote}` : 'no image data'}); nothing clipped`); }
+      /* the same night with NBM far above the official forecast: the difference is said on screen and in the PDF */
+      { let nb2 = setHourly(pointsAt('nbm', 3, false), 'snowfall', 2); nb2 = setHourly(nb2, 'ptype_probability_snow', 70); nb2 = setHourly(nb2, 'temperature_2m', -3);
+        const o = await open(browser, base, { points: { nbm: nb2, gefs: pointsAt('gefs', 4, false), hrrr: hr }, events: [WIN], gridPatch });
+        await o.p.goto(`${base}/event-beta.html?data=commercial&ev=ev_win`); await settle(o.p);
+        const t = await o.p.evaluate(() => { const d = document.querySelector('[data-winter-diff]'); return d ? d.textContent.replace(/\s+/g, ' ') : ''; });
+        const x2 = await exportsOf(o.p);
+        check(/^They differ: NBM \d+\.\d in, NWS (about )?\d\.\d in\. Check the next update\.$/.test(t) && /They differ: NBM \d+\.\d in, NWS (about )?\d\.\d in; check the next update\./.test(x2.pdf),
+          `NBM well above the NWS forecast: the difference is flagged on screen and in the PDF, not blended ("${t}")`);
+        await o.ctx.close(); }
+      /* no NBM site in range: the snow amount is the official NWS forecast's, labelled so, and the box has only that group */
+      { const o = await open(browser, base, { points: { nbm: null, gefs: pointsAt('gefs', 4, false), hrrr: null }, events: [WIN], gridPatch });
+        await o.p.goto(`${base}/event-beta.html?data=commercial&ev=ev_win`); await settle(o.p);
+        const b = await o.p.evaluate(() => { const b = document.querySelector('#evWinter'); return { heads: b ? [...b.querySelectorAll('tbody tr')].map((r) => r.children[0].textContent.trim()) : [], tile: ((document.querySelector('[data-tile="snow"]') || {}).textContent || '').replace(/\s+/g, ' ') }; });
+        const x3 = await exportsOf(o.p);
+        check(b.heads.join(' | ') === 'Official NWS forecast | NWS forecast grid' && /Snow \(official NWS forecast\): about/.test(x3.pdf) && /NWS forecast, before melting/.test(b.tile),
+          `no NBM: the official NWS forecast alone, labelled official in the box, the PDF and the tile (${b.heads.join(' | ')}; tile "${b.tile.slice(0, 70)}")`);
+        await o.ctx.close(); }
       check(!Object.keys(st.restricted).length && !Object.keys(st.outside).length && !st.errors.length, `winter box: restricted ${list(st.restricted)}; outside ${list(st.outside)}; errors ${st.errors.length}`);
       const cred = await p.evaluate(() => ({ line: (document.querySelector('#blendLine') || {}).textContent || '', foot: (document.querySelector('#foot') || {}).textContent || '' }));
       check(/NOAA HRRR for precipitation type/.test(cred.line) && !/NBM, HRRR|GEFS[^·]*HRRR/.test(cred.line.split('for precipitation type')[0].replace(/NOAA HRRR $/, '')) && /NOAA NBM, GEFS, HRRR/.test(cred.foot), `HRRR credited: on the sources line as precipitation type only, and in the footer (${cred.line.slice(0, 160)})`);

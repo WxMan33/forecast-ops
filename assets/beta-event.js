@@ -337,6 +337,7 @@
     dayPicker(ctx, thr);
     /* one set of hourly values for everything below: the grid, the phase summaries and the printout */
     const V = window.HourlyViews.eventView({ C, S, M: window.HourlyModel, ctx, brief: b, thr, tz, now });
+    V.snowFrom = res.snowFrom || null; // the commercial snow amount's one source (NBM guidance, else the NWS forecast)
     const PS = window.HourlyModel.phaseSummaries(S, b, V.hrs, V.cover, V.coverAt), live = PS.filter((p) => p.covered);
     const peak = live.filter((p) => p.peakPop).reduce((a, p) => (!a || p.peakPop.v > a.v ? p.peakPop : a), null);
     const lightAll = lightningOf(PS), nwsTh = window.HourlyModel.nwsThunder(ctx.nws, b.all.startMs, b.all.endMs);
@@ -568,11 +569,13 @@
      The Winter page's own read (OpsCore.winter.stickRead) over the event's hours, from the same inputs that page uses:
      snow ensembles (the Winter page's saved weights, else its defaults) and the deterministic models' type, wet-bulb and
      ground temperature. Loaded only when the event's blend has snow, or precipitation at 35°F or colder. */
-  /* the commercial profile's winter box: official NWS snowfall, ice and weather type for the event hours, beside NOAA
-     model guidance where we have it (NBM snowfall and type chances, HRRR type). Amounts and type only: whether snow sticks
-     to grass or pavement needs more than this and isn't judged here. Totals use the same hour-ending window as the page. */
+  /* the commercial profile's winter box (owner decision, heads-up#84 8136347406): NOAA model guidance leads (NBM's own
+     snowfall and type chances, HRRR's type), labelled guidance; the official NWS forecast (snowfall, ice, type) sits apart
+     below it, over the same event hours, and a material difference between the two snow amounts is said, never blended.
+     Forecast amounts before melting only: no observed totals, and whether snow sticks isn't judged here. */
   const PTYPE_WORD = { snow: "Snow", sleet: "Sleet", freezing_rain: "Freezing rain", mix: "Mixed", rain: "Rain" };
-  /* the winter rows for the event hours (NWS grid, NOAA NBM, NOAA HRRR): [source, snow, ice, type] */
+  /* the winter rows for the event hours, guidance first (NOAA NBM, NOAA HRRR) then the official NWS grid:
+     [source, snow, ice, type, role]; role "guidance" or "official" */
   function noaaWinterData(V) {
     const B = lastRes && lastRes.parts && lastRes.parts.B, ms = V.span, s = ms[0] - H, e = ms[ms.length - 1];
     const at = (m) => fmt.clock(m, ev.tz).replace(":00", "");
@@ -606,21 +609,25 @@
       return shown.length ? shown.map(([v, w], i) => `${i ? w : w[0].toUpperCase() + w.slice(1)} up to ${Math.round(v)}%`).join(", ") : "Under 5%";
     };
     const nws = B && B.models.nws_grid, nbm = B && B.models.ncep_nbm_conus, hrrr = B && B.extra && B.extra.hrrr_point;
-    const rows = [["NWS forecast grid", amount(nws, "snowfall", 1), amount(nws, "ice_accumulation", 2), typeRanges(nws)],
-      ...(nbm ? [["NOAA NBM", amount(nbm, "snowfall", 1), null, typeChances(nbm)]] : []),
-      ...(hrrr ? [["NOAA HRRR", null, null, typeRanges(hrrr)]] : [])].filter((r) => r.slice(1).some((x) => x != null));
+    const rows = [...(nbm ? [["NOAA NBM", amount(nbm, "snowfall", 1), null, typeChances(nbm), "guidance"]] : []),
+      ...(hrrr ? [["NOAA HRRR", null, null, typeRanges(hrrr), "guidance"]] : []),
+      ["NWS forecast grid", amount(nws, "snowfall", 1), amount(nws, "ice_accumulation", 2), typeRanges(nws), "official"]].filter((r) => r.slice(1, 4).some((x) => x != null));
     const sample = lastRes.noaa && lastRes.noaa.sample ? [lastRes.noaa.sample] : [];
-    return { rows, sample: sample[0] || null };
+    const nbmSn = nbm ? amount(nbm, "snowfall", 1) : null, nwsSn = amount(nws, "snowfall", 1);
+    return { rows, sample: sample[0] || null, diff: BUI.snowDiff(nbmSn, nwsSn), prorated: rows.some((r) => /^about /.test(r[1] || "") || /^about /.test(r[2] || "")) };
   }
   /* the screen's winter box; the PDF and the TV image say the same rows in a line (event-briefing-ui.js winterLine) */
   function noaaWinterBox(V) {
-    const { rows, sample: smp } = noaaWinterData(V), sample = smp ? [smp] : [];
-    if (lastView) lastView.winterNoaa = { rows, sample: smp };
+    const W = noaaWinterData(V), { rows, sample: smp } = W, sample = smp ? [smp] : [];
+    if (lastView) lastView.winterNoaa = W;
     const cell = (x) => `<td>${x == null ? '<span class="bx-note">—</span>' : esc(x)}</td>`;
+    const group = (role, label) => { const rs = rows.filter((r) => r[4] === role); return rs.length ? `<tr class="ev-wgroup"><th colspan="4" scope="rowgroup">${label}</th></tr>${rs.map((r) => `<tr><th scope="row">${esc(r[0])}</th>${cell(r[1])}${cell(r[2])}${cell(r[3])}</tr>`).join("")}` : ""; };
+    const nbmOdds = rows.some((r) => r[0] === "NOAA NBM") ? " NBM snowfall odds aren't in our data yet." : "";
     return `<div class="ev-wbox" data-winter="noaa"><b>Winter: snow and ice</b>${rows.length ? `
       <table class="ev-wtab"><thead><tr><th scope="col">Source</th><th scope="col">Snow</th><th scope="col">Ice</th><th scope="col">Type</th></tr></thead>
-      <tbody>${rows.map((r) => `<tr><th scope="row">${esc(r[0])}</th>${cell(r[1])}${cell(r[2])}${cell(r[3])}</tr>`).join("")}</tbody></table>` : '<p class="bx-note">No snow or ice guidance reaches these hours yet.</p>'}
-      <p class="bx-note">Event hours only. Snow is before melting. Whether it sticks to grass or pavement isn't judged in this preview.${sample.length ? ` NOAA rows are sample data from ${esc(sample[0])}, not current.` : ""}</p></div>`;
+      <tbody>${group("guidance", "Model guidance")}${group("official", "Official NWS forecast")}</tbody></table>${W.diff ? `
+      <p class="ev-wdiff" data-winter-diff><b>They differ:</b> NBM ${esc(W.diff.nbm)}, NWS ${esc(W.diff.nws)}. Check the next update.</p>` : ""}` : '<p class="bx-note">No snow or ice guidance reaches these hours yet.</p>'}
+      <p class="bx-note">NBM and NWS amounts cover the same event hours.${W.prorated ? " “About” means split from a longer forecast period." : ""}${nbmOdds} Forecast snowfall before melting, not observed totals; whether it sticks isn't judged in this preview.${sample.length ? ` NOAA rows are sample data from ${esc(sample[0])}, not current.` : ""}</p></div>`;
   }
   let winterGen = 0;
   async function winterRead(V) {
