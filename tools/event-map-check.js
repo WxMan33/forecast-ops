@@ -110,6 +110,11 @@ const shot = async (p, name) => { await p.evaluate(() => document.querySelectorA
   {
     const { ctx, p, errors } = await open(browser, base, { device: DESK, theme: 'light' }); let x = await state(p);
     check(x.mode === 'event', `mid-event run: opens in Event mode (${x.mode})`);
+    /* the venue reaches the map in the fragment, never in an address a server sees (#84 8157404599) */
+    const fr = await p.evaluate(() => { const f = document.querySelector('#map iframe'), a = [...document.querySelectorAll('#map a')].find((x) => /maps\.html/.test(x.getAttribute('href') || ''));
+      const u = new URL(f.src), v = a ? new URL(a.href) : null, h = new URLSearchParams(u.hash.slice(1));
+      return { q: u.search, full: v ? v.search : '', lat: h.get('lat'), name: h.get('name'), shown: (f.contentDocument && f.contentWindow.Ops && f.contentWindow.Ops.location) ? f.contentWindow.Ops.location.name : null }; });
+    check(!/lat=|lon=|name=/.test(fr.q + fr.full) && fr.lat && fr.name, `the map's addresses (embedded and full map) carry the venue only in the fragment (${fr.q} · ${fr.full})`);
     let L0 = await layout(p);
     check(L0.heading === 'Forecast radar · HRRR model' && L0.labelled, `section heading "${L0.heading}" labels the map section`);
     check(/^Map time \w{3},? \d{1,2}(:\d\d)? [AP]M E[SD]T$/.test(x.now) && x.nowMs === x.selected && L0.nowAbove && L0.nowPx >= 14, `time readout right above the slider shows the selected day, hour and time zone (${x.now}, ${L0.nowPx} px, above ${L0.nowAbove})`);

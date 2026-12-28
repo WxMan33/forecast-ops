@@ -351,8 +351,9 @@
     return { s, e, first: parts[0].startMs, last: e, win: idx.length ? [idx[0], idx[idx.length - 1]] : null, end: b, start: a, covers: b != null && b >= e - HALF, reach };
   }
   function mapPanel(host, { view = "tristate", field = "refc", place = null, bus, tz = "America/New_York", now = Date.now(), want = null, autoRun = false, parts = null } = {}) {
-    const q = new URLSearchParams({ embed: "1", view, field }); if (place) { q.set("lat", place.lat); q.set("lon", place.lon); q.set("name", place.name); }
-    const full = new URLSearchParams({ view, field }); if (place) { full.set("lat", place.lat); full.set("lon", place.lon); full.set("name", place.name); }
+    /* the venue travels in the fragment (#lat=…&name=…), never in an address a server sees (#84 8157404599) */
+    const venueFrag = place ? `#${new URLSearchParams({ lat: place.lat, lon: place.lon, name: place.name })}` : "";
+    const q = `${new URLSearchParams({ embed: "1", view, field })}${venueFrag}`, full = `${new URLSearchParams({ view, field })}${venueFrag}`;
     const EV = parts && parts.length ? parts.map((p) => ({ key: p.key, label: p.label, startMs: p.startMs, endMs: p.endMs })) : null;
     let mode = EV ? "event" : "full";
     host.classList.add("bx-mapwrap"); host.classList.toggle("ev", !!EV); host.dataset.mode = EV ? mode : "";
