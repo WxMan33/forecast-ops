@@ -158,8 +158,9 @@
   async function runCommercial(myRun, where, days) {
     const PS = window.PointSources;
     $("runMsg").className = "msg"; $("runMsg").textContent = "Requesting the NWS forecast and our NOAA and ECMWF point files (commercial profile, no Open-Meteo)…";
-    const [nw, RF, ...files] = await Promise.all([O.Data.loadNWS(where),
+    const [nw, RF, HF, ...files] = await Promise.all([O.Data.loadNWS(where),
       PS.nearRrfs(where) ? O.Data.getJSON(O.Data.RRFS_FEED, 2).catch(() => null) : null,
+      O.Data.getJSON(O.Data.pointsUrl("hrrr"), 10).catch(() => null),
       ...PS.SOURCES.map((s) => O.Data.getJSON(O.Data.pointsUrl(s.file), 10).catch(() => null))]);
     if (myRun !== runGen) return;
     $("runBtn").disabled = false;
@@ -178,7 +179,10 @@
     data = res;
     data.pointKey = `${Number(where.lat).toFixed(4)},${Number(where.lon).toFixed(4)}`;
     data.visibilityPoint = window.AirportVisibility.identify(where);
-    data.visibilitySites = []; data.visibilitySources = {};
+    /* airport visibility from our own HRRR file (a diagnostic beside the blend, never in it) */
+    const vis = PS.airports(data, { file: HF, where, params: SPEC.params });
+    data.visibilitySites = vis.sites; data.visibilitySources = vis.point;
+    got.missing.push(...vis.missing);
     data.broadcast = { status: "unavailable", systems: [] };
     data.viewedAt = Date.now();
     data.nwsAxis = nws && nws.ok ? N.onAxis(nws, data.ms) : null;
