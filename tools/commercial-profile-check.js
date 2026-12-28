@@ -325,6 +325,31 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
         check(good !== early && r.box === `${good} in` && r.tile.includes(good),
           `winter box and snow tile, a different NBM amount every hour: both ${good} in, the event's own hours (one hour early would be ${early} in; box "${r.box}", tile "${r.tile.slice(0, 60)}")`);
         await o.ctx.close(); }
+      /* NBM snowfall stops short of the event's end: the snow total is the official NWS forecast's, labelled so on the tile and
+         in the PDF, and the box says why (ws3's question on 9a8babda) */
+      { const endMs = Date.parse(`${WIN.times.end}:00-05:00`);
+        let nb3 = setHourly(setHourly(setHourly(pointsAt('nbm', 3, false), 'ptype_probability_snow', 70), 'temperature_2m', -3), 'snowfall', 0.5);
+        nb3.points.forEach((pt) => Object.values(pt.members).forEach((b) => { b.hourly.snowfall = b.hourly.snowfall.map((v, i) => (Date.parse(nb3.times[i]) >= endMs ? null : v)); }));
+        const o = await open(browser, base, { points: { nbm: nb3, gefs: pointsAt('gefs', 4, false), hrrr: hr }, events: [WIN], gridPatch });
+        await o.p.goto(`${base}/event-beta.html?data=commercial&ev=ev_win`); await settle(o.p);
+        const r = await o.p.evaluate(() => { const t = document.querySelector('[data-tile="snow"]'), n = document.querySelector('[data-winter-src]');
+          return { tile: t ? t.textContent.replace(/\s+/g, ' ') : '', note: n ? n.textContent.replace(/\s+/g, ' ') : '' }; });
+        const x3 = await exportsOf(o.p);
+        check(/NWS forecast, before melting/.test(r.tile) && !/NBM guidance/.test(r.tile) && /Snow \(official NWS forecast\): /.test(x3.pdf) && !/Snow \(NOAA NBM guidance\)/.test(x3.pdf)
+          && /^NBM snowfall doesn't cover every event hour, so the snow total is the official NWS forecast's\./.test(r.note),
+          `NBM snowfall short of the event's end: the snow total is the NWS forecast's, labelled on the tile and in the PDF, and the box says why (tile "${r.tile.slice(0, 70)}"; "${r.note.slice(0, 100)}")`);
+        await o.ctx.close(); }
+      /* an NBM file that has no site near this venue (downtown, 16 km from the CVG site): NBM isn't here, so the snow total is
+         the official NWS forecast's, labelled so, never "No data" (ws3, #84) */
+      { const FAR = { ...WIN, id: 'ev_winfar', loc: EVENT.loc };
+        let nb4 = setHourly(setHourly(pointsAt('nbm', 3, false), 'snowfall', 0.5), 'temperature_2m', -3);
+        const o = await open(browser, base, { points: { nbm: nb4, gefs: pointsAt('gefs', 4, false), hrrr: hr }, events: [FAR], gridPatch });
+        await o.p.goto(`${base}/event-beta.html?data=commercial&ev=ev_winfar`); await settle(o.p);
+        const t = await o.p.evaluate(() => ((document.querySelector('[data-tile="snow"]') || {}).textContent || '').replace(/\s+/g, ' '));
+        const x4 = await exportsOf(o.p);
+        check(/NWS forecast, before melting/.test(t) && !/No data/.test(t) && /Snow \(official NWS forecast\): /.test(x4.pdf),
+          `NBM file present but no site within 3 km of the venue: the snow total is the NWS forecast's, labelled official (tile "${t.slice(0, 70)}")`);
+        await o.ctx.close(); }
       /* the same night with NBM far above the official forecast: the difference is said on screen and in the PDF */
       { let nb2 = setHourly(pointsAt('nbm', 3, false), 'snowfall', 2); nb2 = setHourly(nb2, 'ptype_probability_snow', 70); nb2 = setHourly(nb2, 'temperature_2m', -3);
         const o = await open(browser, base, { points: { nbm: nb2, gefs: pointsAt('gefs', 4, false), hrrr: hr }, events: [WIN], gridPatch });

@@ -322,16 +322,29 @@
     $("leadBody").innerHTML = LEAD.leadHtml(L, { tz: ev.tz, lat: ev.loc.lat, lon: ev.loc.lon });
     officialBlock(res.alerts);
   }
+  /* commercial snow: NBM leads only when its snowfall covers every hour of the event's totals (the hours ending after the
+     start through the end); otherwise the amount is the official NWS forecast's, labelled so, and the box says why */
+  function nbmCovers(ctx, b) {
+    const md = ctx.B.models.ncep_nbm_conus, sn = md && md.h && md.h.snowfall, ix = new Map(ctx.B.ms.map((m, i) => [m, i]));
+    if (!sn) return false;
+    for (let m = Math.floor(b.all.startMs / H) * H + H; m <= b.all.endMs; m += H) if (!ix.has(m) || !fin(sn[ix.get(m)])) return false;
+    return true;
+  }
   function render(res, { recovered = false } = {}) {
-    const ctx = res.ctx, tz = ev.tz, now = ctx.now, thr = { gust: ev.gust || 25 };
+    let ctx = res.ctx; const tz = ev.tz, now = ctx.now, thr = { gust: ev.gust || 25 };
     if (isSample() && !plan.picked) { const v = plan.loc.name === S.SAMPLE_VENUE.name ? null : plan.loc; setPlan({ ...S.pickSample(ctx, C, plan.tz, [1, 2, 3], v), picked: true }); context(); }
     /* guidance reused from this tab's short cache keeps its original retrieval time and is labelled as a saved copy
        (a copy under a minute old is simply current) */
     const got = Object.keys(ctx.ws).map((id) => ctx.B.models[id]).filter(Boolean), oldest = Math.min(...got.map((m) => Date.parse(m.retrievedAt)).filter(fin));
     const saved = got.some((m) => m.fromCache && ctx.B.viewedAt - Date.parse(m.retrievedAt) > 60e3);
     head.setUpdated(saved && fin(oldest) ? oldest : ctx.B.viewedAt, { saved: saved && fin(oldest) }); updatedMs = saved && fin(oldest) ? oldest : ctx.B.viewedAt;
-    const b = S.eventBrief(ctx, ev, thr);
+    let b = S.eventBrief(ctx, ev, thr), snowFrom = res.snowFrom || null, snowWhy = null;
     if (b.error) { $("decision").textContent = b.error; return; }
+    if (snowFrom === "NBM" && !nbmCovers(ctx, b)) {
+      snowWhy = "NBM snowfall doesn't cover every event hour";
+      const swap = ctx.ws.nws_grid ? "nws_grid" : null, rules = { ...(ctx.rules || {}), absoluteByVar: { ...((ctx.rules || {}).absoluteByVar || {}), snowfall: swap ? { [swap]: 1 } : {} } };
+      ctx = { ...ctx, rules, opts: { ...ctx.opts, rules } }; snowFrom = swap ? "NWS" : null; b = S.eventBrief(ctx, ev, thr);
+    }
     /* the operational check comes from the schedule and the clock (S.opCheck); the next model update is shown on its own,
        because it comes from each browser's own model metadata */
     const top = b.top, checks = S.checkAgain(ctx, b, U.NAMES), op = S.opCheck(ctx, b), mu = S.nextModelUpdate(ctx, U.NAMES, b.all.endMs);
@@ -339,7 +352,7 @@
     dayPicker(ctx, thr);
     /* one set of hourly values for everything below: the grid, the phase summaries and the printout */
     const V = window.HourlyViews.eventView({ C, S, M: window.HourlyModel, ctx, brief: b, thr, tz, now });
-    V.snowFrom = res.snowFrom || null; // the commercial snow amount's one source (NBM guidance, else the NWS forecast)
+    V.snowFrom = snowFrom; V.snowWhy = snowWhy; // the commercial snow amount's one source (NBM guidance, else the NWS forecast) and why NBM isn't
     const PS = window.HourlyModel.phaseSummaries(S, b, V.hrs, V.cover, V.coverAt), live = PS.filter((p) => p.covered);
     const peak = live.filter((p) => p.peakPop).reduce((a, p) => (!a || p.peakPop.v > a.v ? p.peakPop : a), null);
     const lightAll = lightningOf(PS), nwsTh = window.HourlyModel.nwsThunder(ctx.nws, b.all.startMs, b.all.endMs);
@@ -632,7 +645,7 @@
       <table class="ev-wtab"><thead><tr><th scope="col">Source</th><th scope="col">Snow</th><th scope="col">Ice</th><th scope="col">Type</th></tr></thead>
       <tbody>${group("guidance", "Model guidance")}${group("official", "Official NWS forecast")}</tbody></table>${W.diff ? `
       <p class="ev-wdiff" data-winter-diff><b>They differ:</b> NBM ${esc(W.diff.nbm)}, NWS ${esc(W.diff.nws)}. Check the next update.</p>` : ""}` : '<p class="bx-note">No snow or ice guidance reaches these hours yet.</p>'}
-      <p class="bx-note">NBM and NWS amounts cover the same event hours.${W.prorated ? " “About” means split from a longer forecast period." : ""}${nbmOdds} Forecast snowfall before melting, not observed totals; whether it sticks isn't judged in this preview.${sample.length ? ` NOAA rows are sample data from ${esc(sample[0])}, not current.` : ""}</p></div>`;
+      <p class="bx-note" data-winter-src>${V.snowWhy ? "NBM snowfall doesn't cover every event hour, so the snow total is the official NWS forecast's." : "NBM and NWS amounts cover the same event hours."}${W.prorated ? " “About” means split from a longer forecast period." : ""}${nbmOdds} Forecast snowfall before melting, not observed totals; whether it sticks isn't judged in this preview.${sample.length ? ` NOAA rows are sample data from ${esc(sample[0])}, not current.` : ""}</p></div>`;
   }
   let winterGen = 0;
   async function winterRead(V) {

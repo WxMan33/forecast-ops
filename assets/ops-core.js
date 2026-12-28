@@ -166,7 +166,7 @@
          its influence. Default weights here are the user's stated preference, not verified skill. */
       extra: [
         { id: "nws", name: "NWS point forecast", w: 3, kind: "nws", note: "NWS gridded forecast. Precip and snow come from its multi-hour interval totals." },
-        { id: "ecmwf_ens", name: "ECMWF ENS", w: 4, kind: "ens", ens: "ecmwf_ifs025", note: "51 members; the system's weight is shared by its members." },
+        { id: "ecmwf_ens", name: "ECMWF ENS", w: 4, kind: "ens", ens: "ecmwf_ifs025", note: "The system's weight is shared by its members." },
         { id: "gefs", name: "GEFS", w: 0.75, kind: "ens", ens: "gfs025", note: "31 members; the system's weight is shared by its members." },
         { id: "rrfs_ens", name: "RRFS ensemble (5 members)", w: 1.25, kind: "ens", ens: "ncep_rrfs_conus_ensemble", note: "Five RRFS perturbed members, not the full time-lagged REFS product. One system weight shared across its five members. Only covered variables and windows contribute." },
       ],
