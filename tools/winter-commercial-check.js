@@ -97,7 +97,7 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       check(!Object.keys(st.restricted).length, `airport: no request to a restricted host (${list(st.restricted)})`);
       check(!Object.keys(st.outside).length, `airport: no request outside the commercial allowlist (${list(st.outside)})`);
       check(st.points.sort().join() === 'hrrr,nbm', `airport: reads exactly the NBM and HRRR point files (${st.points.join() || 'none'})`);
-      check(/Not available on this plan/.test(v.odds) && /no snowfall/.test(v.odds) && /never turn rain/.test(v.odds), 'airport: snow odds say "Not available on this plan", and why');
+      check(/Not available yet/.test(v.odds) && /NBM's own snow odds/.test(v.odds) && /never turn rain/.test(v.odds) && !/on this plan/.test(v.odds), 'airport: snow odds say "Not available yet", and why');
       check(/Not available on this plan/.test(v.profiles) && /surface fields only/.test(v.profiles), 'airport: profiles say "Not available on this plan", and why');
       check(v.hiddenPlume && v.hiddenDaily && v.foldsHidden, 'airport: the ensemble plume, day-by-day cards and ensemble/Open-Meteo notes are hidden');
       check(/NWS forecast and NOAA NBM and HRRR point files/.test(v.foot) && !/Open-Meteo/.test(v.foot), `airport: the footer credits the NWS and NOAA, not Open-Meteo ("${v.foot.slice(0, 90)}")`);
@@ -135,6 +135,15 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
     { const { ctx, p } = await open(browser, base, AIRPORT, { win: 24 }), v = await read(p);
       const raw = rawNbmSnow('cvg', Math.floor(NOW / H) * H, Math.floor(NOW / H) * H + 24 * H), tot = v.amt[v.amt.length - 1];
       check(raw.total > 0.5 && v.amt.length === 6 && Math.abs(parseFloat(tot[1]) - raw.total) < 0.051, `24 h window: 5 blocks + total, NBM ${tot[1]}" = raw ${raw.total.toFixed(2)}"`); await ctx.close(); }
+    /* 5b. a saved "Active event" window is not offered here: the picker reads 72 h and says so, not a hidden swap */
+    { const { ctx, p } = await open(browser, base, AIRPORT, { win: 'event' }), v = await read(p);
+      const sel = await p.evaluate(() => { const o = document.querySelector('#win option[value="event"]'); return { val: document.getElementById('win').value, hidden: !!(o && o.hidden && o.disabled) }; });
+      check(sel.val === '72' && sel.hidden && v.amt.length === 14, `event window: "Active event" not offered, the picker shows 72 h (${sel.val}, ${v.amt.length - 1} blocks)`); await ctx.close(); }
+    /* 5c. ice ranges keep two decimals: 0.00-0.04" is a range, not "0.00" */
+    { const WC = require('../assets/winter-commercial.js'), s0 = Date.parse('2026-12-27T06:00Z'), b = { s: s0, e: s0 + 6 * H };
+      const one = (ice) => WC.amountsHtml({ used: {}, amounts: [{ ...b, nbm: null, nwsSnow: { lower: 0, upper: 0, exact: true, covers: true }, nwsIce: ice }], total: { ...b, nbm: null, nwsSnow: { lower: 0, upper: 0, exact: true, covers: true }, nwsIce: ice } }, 'America/New_York');
+      const r = one({ lower: 0, upper: 0.04, exact: false, covers: true }), e = one({ lower: 0.1, upper: 0.104, exact: false, covers: true });
+      check(/0\.00–0\.04/.test(r) && /<td>0\.10<\/td>/.test(e), 'ice amounts: a 0.00–0.04" range stays a range; under 0.005" apart reads as one value'); }
     /* 6. control: the personal profile does ask Open-Meteo, so the guard above would have seen it */
     { const { ctx, st } = await open(browser, base, AIRPORT, { profile: 'personal' });
       check(Object.keys(st.restricted).some((k) => /open-meteo/.test(k)), `control: the personal profile requests Open-Meteo (${list(st.restricted)})`); await ctx.close(); }
