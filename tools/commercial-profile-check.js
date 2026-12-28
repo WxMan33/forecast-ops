@@ -201,6 +201,18 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
       check(/^Columbus, OH/.test(hit) && /Pin the venue near here/.test(hit) && pinAt === 'No pin yet.',
         `venue form: a town opens the map over it with no pin placed, so the venue is pinned, never the town centre ("${hit}"; "${pinAt}")`);
       await ctx.close(); }
+    /* an event 9 days out on the commercial profile: no daily outlook past the hourly range, so the outlook says when figures
+       start, with the timing and the reminder, never "could not be loaded"; no outside request (coordinator, #84) */
+    { const loc = (m) => new Date(m - 5 * 3600e3).toISOString().slice(0, 16), t9 = Math.floor(NOW / 3600e3) * 3600e3 + 9 * 864e5;
+      const LATER = { ...EVENT, id: 'ev_later', name: 'Synthetic Later Fair', times: { setup: loc(t9), start: loc(t9 + 3600e3), end: loc(t9 + 4 * 3600e3) } };
+      const { ctx, p, st } = await open(browser, base, { events: [LATER] });
+      await p.goto(`${base}/event-beta.html?ev=ev_later`); await settle(p);
+      await p.waitForFunction(() => document.body.dataset.outlook, null, { timeout: 15000 }).catch(() => {});
+      const o = await p.evaluate(() => ({ state: document.body.dataset.outlook || '', text: ((document.getElementById('outlook') || {}).innerText || '').replace(/\s+/g, ' ') }));
+      check(o.state === 'later' && /^Early weather outlook Forecast figures start when guidance reaches the event's dates\. Hourly guidance should reach/.test(o.text) && /Add a calendar reminder/.test(o.text)
+        && !/could not be loaded|10-day/.test(o.text) && !Object.keys(st.outside).length && !Object.keys(st.restricted).length,
+        `event 9 days out, commercial: the outlook says when figures start, with timing and a reminder; no failure wording, no outside request ("${o.text.slice(0, 150)}")`);
+      await ctx.close(); }
     /* the personal profile is opt-in and stays on: Upcoming -> open the event keeps ?data=personal; the extensionless
        address Cloudflare Pages also serves (/event-beta) opens on the commercial profile like event-beta.html */
     { const { ctx, p } = await open(browser, base, { personal: true });
