@@ -1,0 +1,105 @@
+#!/usr/bin/env node
+/* Model Blend on the commercial profile (preview, ?data=commercial): the page reads the NWS forecast and our own point
+   files (assets/point-sources.js) and makes no Open-Meteo request of any kind; every other host is blocked and counted.
+   The source line names each source used (with its run) and each one left out with the reason; nothing is silently
+   replaced. Cases: a point at CVG airport (NOAA NBM and GEFS sample files, the ECMWF IFS fixture, a synthetic RRFS feed;
+   GFS, ECMWF ENS and AIFS not published), a downtown point with no site within 3 km (NWS only), and the personal profile
+   as a control that proves the counter sees Open-Meteo requests. NWS weather is synthetic (tests/fixtures/source-sim.js);
+   the IFS fixture is a real ECMWF open-data run (Dec 27 12Z, CC BY 4.0) moved in time.
+   Usage: node tools/blend-commercial-check.js */
+'use strict';
+const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
+const sim = require('../tests/fixtures/source-sim.js'), PS = require('../assets/point-sources.js');
+const root = path.resolve(__dirname, '..'), NOW = Date.parse('2026-11-11T20:30:00Z'), CORS = { 'Access-Control-Allow-Origin': '*' };
+/* the commercial allowlist: NWS and our own files, plus the official-hazard panels' public US-government sources (SPC, NWS map
+   services, NWPS water, RCC-ACIS climate) and EPA AirNow's own ArcGIS layers */
+const ALLOWED = [/^api\.weather\.gov$/, /^wxman33\.github\.io$/, /^raw\.githubusercontent\.com$/, /^www\.spc\.noaa\.gov$/, /^mapservices\.weather\.noaa\.gov$/,
+  /^api\.water\.noaa\.gov$/, /^data\.rcc-acis\.org$/];
+const AIRNOW = (u) => u.hostname === 'services.arcgis.com' && u.pathname.startsWith('/cJ9YHowT8TU7DUyn/');
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png' };
+const server = http.createServer((req, res) => { const file = path.resolve(root, decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\//, ''));
+  if (!file.startsWith(root + path.sep)) { res.writeHead(403); return res.end(); }
+  fs.readFile(file, (e, d) => { if (e) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' }); res.end(d); }); });
+let failed = 0; const check = (ok, name) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
+
+/* point files moved in time so their run is ageH old at NOW */
+const read = (p) => JSON.parse(fs.readFileSync(path.join(root, p), 'utf8'));
+const FILES = { nbm: read('docs/beta/points-sample/nbm-sites.json'), gefs: read('docs/beta/points-sample/gefs-sites.json'), ifs: read('tests/fixtures/points-ecmwf/ifs-sites.json') };
+function at(m, ageH) { const f = JSON.parse(JSON.stringify(FILES[m])), d = Math.floor((NOW - ageH * 3600e3) / 3600e3) * 3600e3 - Date.parse(f.cycle), mv = (t) => new Date(Date.parse(t) + d).toISOString().slice(0, 16) + 'Z';
+  f.cycle = new Date(Date.parse(f.cycle) + d).toISOString().slice(0, 19) + 'Z'; f.generatedAt = new Date(Date.parse(f.cycle) + 3600e3).toISOString().slice(0, 19) + 'Z'; f.times = f.times.map(mv);
+  f.points.forEach((p) => Object.values(p.members).forEach((b) => Object.values(b.intervals || {}).forEach((a) => a.forEach((x) => { x.s = mv(x.s); x.e = mv(x.e); }))));
+  delete f.sample; return f; }
+/* a synthetic RRFS point feed at CVG (schema 1, as feeds/rrfs-cvg.json) */
+const RRFS_AT = { lat: 39.04456, lon: -84.67229 };
+function rrfsFeed(ageH = 3) { const init = Math.floor((NOW - ageH * 3600e3) / 3600e3) * 3600e3, n = 61, row = (f) => Array.from({ length: n }, (_, i) => f(i));
+  const hourly = (d) => ({ temperature_2m: row((i) => 4 + d + Math.sin(i / 4)), precipitation: row(() => 0), snowfall: row(() => 0) }), grid = { lat: RRFS_AT.lat, lon: RRFS_AT.lon, distance: 1, elevation: 270 };
+  const members = { deterministic: { hourly: hourly(0), grid } }; for (let m = 1; m <= 5; m++) members[`member0${m}`] = { hourly: hourly(m - 3), grid };
+  return { schema: 1, method: 'synthetic', generatedAt: new Date(init + 100 * 60e3).toISOString(), cycle: new Date(init).toISOString(), point: { name: 'CVG', ...RRFS_AT },
+    units: { temperature_2m: '°C', precipitation: 'mm', snowfall: 'cm' }, members }; }
+
+async function open(browser, base, where, { profile = 'commercial' } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'America/New_York' });
+  const st = { meteo: 0, outside: {}, points: {}, errors: [] };
+  await ctx.route('**/*', async (r) => {
+    const u = new URL(r.request().url());
+    const pm = /\/feeds\/points\/([a-z]+)-sites\.json$/.exec(u.pathname);
+    if (pm) { st.points[pm[1]] = (st.points[pm[1]] || 0) + 1; const age = { nbm: 4, gefs: 8, ifs: 10 }[pm[1]];
+      return age ? r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(at(pm[1], age)) }) : r.fulfill({ status: 404, headers: CORS, body: '' }); }
+    if (/\/feeds\/rrfs-cvg\.json$/.test(u.pathname)) return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(rrfsFeed()) });
+    if (u.origin === base) return r.continue();
+    if (/(^|\.)open-meteo\.com$/.test(u.hostname)) { st.meteo++;
+      if (profile === 'personal') { const a = await sim.answer(u.href, {}, NOW, []).catch(() => null); if (a && !a.hang) return r.fulfill({ status: a.status, headers: CORS, contentType: 'application/json', body: a.body }); }
+      return r.abort(); }
+    if (!ALLOWED.some((x) => x.test(u.hostname)) && !AIRNOW(u)) { st.outside[u.hostname] = (st.outside[u.hostname] || 0) + 1; return r.abort(); }
+    if (u.hostname === 'api.weather.gov') { const a = await sim.answer(u.href, {}, NOW, []).catch(() => null);
+      return a ? r.fulfill({ status: a.status, headers: CORS, contentType: 'application/json', body: a.body }) : r.fulfill({ status: 404, headers: CORS, body: '' }); }
+    return r.fulfill({ status: 404, headers: CORS, body: '' });
+  });
+  await ctx.addInitScript(() => { localStorage.setItem('fo_analytics_optout', '1'); localStorage.setItem('beta_analytics_optout', '1'); });
+  const p = await ctx.newPage(); p.on('pageerror', (e) => st.errors.push(e.message));
+  await p.clock.install({ time: new Date(NOW - 60000) }); await p.clock.pauseAt(new Date(NOW));
+  await p.goto(`${base}/blend.html?data=${profile}&lat=${where.lat}&lon=${where.lon}&name=${encodeURIComponent(where.name)}`);
+  for (let i = 0; i < 120 && !(await p.evaluate(() => /In use: /.test(document.body.textContent) && !/Requesting/.test(document.getElementById('runMsg').textContent)).catch(() => false)); i++) {
+    await p.clock.runFor(250); await new Promise((r) => setTimeout(r, 40)); }
+  await p.clock.runFor(2000);
+  const t = await p.evaluate(() => ({ msg: document.getElementById('runMsg').textContent, body: document.body.textContent.replace(/\s+/g, ' '),
+    use: ((document.getElementById('recipeNote') || {}).textContent || '').replace(/\s+/g, ' ').replace(/^.*?In use: /, '').replace(/\. .*$/, '') }));
+  return { ctx, p, st, t };
+}
+
+(async () => {
+  /* the module on its own: a missing file is named, never filled from elsewhere */
+  { const B = { ms: [NOW], models: {} }, P = require('../assets/ops-point.js');
+    const got = PS.assemble(B, { files: PS.SOURCES.map(() => ({ error: true, httpStatus: 404 })), RF: null, where: { lat: 39.1, lon: -84.5 }, params: {}, P, now: NOW });
+    check(got.used.length === 0 && got.missing.length === PS.SOURCES.length + 1 && got.missing.every((m) => m.why) && Object.keys(B.models).length === 0,
+      `module: every source unpublished -> nothing used, each named with a reason (${got.missing.map((m) => m.why).join('; ')})`);
+    check(PS.SOURCES.every((s) => require('../assets/ops-core.js').config.blend.models.concat(require('../assets/ops-core.js').config.blend.extra).some((m) => m.id === s.id)),
+      'module: every point source takes a slot the Model Blend already has (no new weight)'); }
+
+  await new Promise((r) => server.listen(0, '127.0.0.1', r)); const base = 'http://127.0.0.1:' + server.address().port, browser = await chromium.launch();
+  try {
+    { const { ctx, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' });
+      check(st.meteo === 0, `CVG airport: no Open-Meteo request (${st.meteo})`);
+      check(!Object.keys(st.outside).length, `CVG airport: no request outside NWS and our own files (${JSON.stringify(st.outside)})`);
+      check(/^Commercial profile \(preview\): NWS, NOAA and ECMWF open data only, no Open-Meteo/.test(t.msg), `CVG airport: the source line says the profile (${t.msg.slice(0, 90)})`);
+      check(/used: NWS forecast grid, NBM \S+ \S+Z, GEFS \S+ \S+Z \(31 members\), ECMWF IFS \S+ \S+Z, RRFS \S+ \S+Z, RRFS ensemble \S+ \S+Z \(5 members\)/.test(t.msg), `CVG airport: NWS, NBM, GEFS (31), ECMWF IFS and RRFS (+5) used, each with its run (${(t.msg.match(/used: [^·]*/) || ['?'])[0]})`);
+      check(/not used: GFS \(not published yet\), ECMWF ENS \(not published yet\), ECMWF AIFS \(not published yet\)/.test(t.msg), `CVG airport: unpublished GFS, ECMWF ENS and AIFS are named, not replaced (${(t.msg.match(/not used: [^·]*/) || ['?'])[0]})`);
+      check(['NWS point forecast', 'NBM', 'GEFS', 'ECMWF IFS', 'RRFS 3 km', 'RRFS ensemble (5 members)'].every((n) => t.use.includes(n + ' ×')) && !/ECMWF AIFS|ECMWF ENS|GFS ×|HRRR/.test(t.use),
+        `CVG airport: the recipe uses exactly the sources present (In use: ${t.use})`);
+      check(['nbm', 'gfs', 'gefs', 'ifs', 'ens', 'aifs'].every((m) => st.points[m] === 1), `CVG airport: each point file asked once (${JSON.stringify(st.points)})`);
+      check(!st.errors.length, `CVG airport: no page errors ${st.errors.join(' | ')}`);
+      await ctx.close(); }
+    { const { ctx, st, t } = await open(browser, base, sim.VENUES.cvg);
+      check(st.meteo === 0, `downtown: no Open-Meteo request (${st.meteo})`);
+      check(/used: NWS forecast grid ·/.test(t.msg) && /NBM \(no site within 3 km\)/.test(t.msg) && /ECMWF IFS \(no site within 3 km\)/.test(t.msg) && /RRFS \(only at CVG\)/.test(t.msg),
+        `downtown: only the NWS forecast, each point source named as out of range (${t.msg.slice(0, 160)}…)`);
+      check(/^NWS point forecast ×[\d.]+$/.test(t.use), `downtown: the recipe is the NWS forecast alone (In use: ${t.use})`);
+      check(!st.errors.length, `downtown: no page errors ${st.errors.join(' | ')}`);
+      await ctx.close(); }
+    { const { ctx, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { profile: 'personal' });
+      check(st.meteo > 0 && !/Commercial profile/.test(t.msg), `control, personal profile: Open-Meteo is requested as before (${st.meteo}), no commercial line`);
+      await ctx.close(); }
+  } finally { await browser.close(); server.close(); }
+  console.log(failed ? `${failed} check(s) failed` : 'all Model Blend commercial-profile checks passed');
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });
