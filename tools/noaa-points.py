@@ -556,8 +556,9 @@ def build_sets(model, cycle, point_sets, workers):
         out_points = []
         for k in rows:
             p, near = points[k], (next(iter(grid.values()))[k] if grid else None)
+            keep = (lambda d: {n: v for n, v in d.items() if n in p["fields"]}) if "fields" in p else (lambda d: d)
             out_points.append({**{x: p[x] for x in ("id", "name", "lat", "lon")}, "grid": near,
-                               "members": {lab: {"hourly": per[k][0], **({"intervals": per[k][1]} if per[k][1] else {})}
+                               "members": {lab: {"hourly": keep(per[k][0]), **({"intervals": keep(per[k][1])} if keep(per[k][1] or {}) else {})}
                                            for lab, per in out_members.items()}})
         feeds.append(feed_dict(model, cycle, spec, generated, times, out_points, out_members, ms, unavailable, why, stats))
     return [(f, ev) for f in feeds]
@@ -646,7 +647,8 @@ def latest_cycle(model, now=None, every=None):
 # booking or contact detail can ride along. kind "venue" is a publicly cleared venue (Brad's standing rule,
 # heads-up#84 8136347406): its name must be its public point ID and nothing more. Uncleared venues are never listed.
 # An optional "models" list limits a site to those collectors (e.g. airports only HRRR's visibility needs), so the
-# other files don't grow for it; downloads don't change either way, since whole fields are read.
+# other files don't grow for it; downloads don't change either way, since whole fields are read. An optional "fields"
+# list keeps only those output fields for the site (the Broadcast PoP ring needs precipitation alone).
 POINT_KEYS, POINT_KINDS, FILE_KEYS = {"id", "name", "lat", "lon"}, {"reference", "venue"}, {"note", "points"}
 POINT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{1,31}")
 VENUE_ID = re.compile(r"v\d{3,}")  # a venue's public point ID: v001, v002, ... never a name
@@ -670,10 +672,14 @@ def check_points(doc, where="points file"):
     for i, p in enumerate(pts):
         at = f"points[{i}]"
         if not isinstance(p, dict): bad(f"{at} must be an object")
-        extra, missing = set(p) - POINT_KEYS - {"kind", "models"}, POINT_KEYS - set(p)
-        if extra: bad(f"{at} has fields that are not allowed: {sorted(extra)} (allowed: id, name, lat, lon, kind, models)")
+        extra, missing = set(p) - POINT_KEYS - {"kind", "models", "fields"}, POINT_KEYS - set(p)
+        if extra: bad(f"{at} has fields that are not allowed: {sorted(extra)} (allowed: id, name, lat, lon, kind, models, fields)")
         if "models" in p and (not isinstance(p["models"], list) or not p["models"] or any(m not in MODELS for m in p["models"])):
             bad(f"{at} models must be a non-empty list of {sorted(MODELS)}")
+        if "fields" in p:
+            known = {f for m in (p.get("models") or MODELS) if m in MODELS for f in MODELS[m]["fields"]}
+            if not isinstance(p["fields"], list) or not p["fields"] or any(f not in known for f in p["fields"]):
+                bad(f"{at} fields must be a non-empty list of its collectors' fields")
         if missing: bad(f"{at} is missing {sorted(missing)}")
         if not isinstance(p["id"], str) or not POINT_ID.fullmatch(p["id"]): bad(f"{at} id {p['id']!r} must be 2-32 of a-z 0-9 _ -")
         if p["id"] in seen: bad(f"{at} repeats id {p['id']!r}")

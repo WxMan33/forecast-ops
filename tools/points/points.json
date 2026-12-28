@@ -1,10 +1,26 @@
 {
-  "note": "Public sites only. One entry per site: {id, name, lat, lon} plus optional kind and models (the collectors that read the site; none means all). kind \"reference\" (default) is a public reference point such as an airport. kind \"venue\" is a venue cleared for public listing under Brad's standing rule (heads-up#84 8136347406): its coordinates are already public and the booking permits listing the location; its id is its public point ID (v followed by 3 or more digits, e.g. v001) and its name repeats that ID, nothing else. Never add customer, event, booking or contact details, and never list an uncleared venue (those stay on the NWS grid). tools/noaa-points.py refuses any other field.",
+  "note": "Public sites only. One entry per site: {id, name, lat, lon} plus optional kind, models (the collectors that read the site; none means all) and fields (the output fields kept for it; none means all). The cvg-r*/den-r* sites are the Model Blend's Broadcast PoP ring (80 km around each site, as assets/broadcast-pop.js samples it), precipitation only. kind \"reference\" (default) is a public reference point such as an airport. kind \"venue\" is a venue cleared for public listing under Brad's standing rule (heads-up#84 8136347406): its coordinates are already public and the booking permits listing the location; its id is its public point ID (v followed by 3 or more digits, e.g. v001) and its name repeats that ID, nothing else. Never add customer, event, booking or contact details, and never list an uncleared venue (those stay on the NWS grid). tools/noaa-points.py refuses any other field.",
   "points": [
     {"id": "cvg", "name": "CVG", "lat": 39.04456, "lon": -84.67229},
     {"id": "den", "name": "Denver (DEN)", "lat": 39.8561, "lon": -104.6737},
     {"id": "luk", "name": "Lunken Field (LUK)", "lat": 39.10583, "lon": -84.41583, "models": ["hrrr"]},
     {"id": "hao", "name": "Butler County (HAO)", "lat": 39.36121, "lon": -84.52061, "models": ["hrrr"]},
-    {"id": "mwo", "name": "Middletown (MWO)", "lat": 39.531, "lon": -84.3953, "models": ["hrrr"]}
+    {"id": "mwo", "name": "Middletown (MWO)", "lat": 39.531, "lon": -84.3953, "models": ["hrrr"]},
+    {"id": "cvg-rsw", "name": "CVG ring SW (80 km)", "lat": 38.3251, "lon": -85.5986, "models": ["gefs", "ens"], "fields": ["precipitation"]},
+    {"id": "cvg-rs", "name": "CVG ring S (80 km)", "lat": 38.3251, "lon": -84.6723, "models": ["gefs", "ens"], "fields": ["precipitation"]},
+    {"id": "cvg-rse", "name": "CVG ring SE (80 km)", "lat": 38.3251, "lon": -83.746, "models": ["gefs", "ens"], "fields": ["precipitation"]},
+    {"id": "cvg-rw", "name": "CVG ring W (80 km)", "lat": 39.0446, "lon": -85.5986, "models": ["gefs", "ens"], "fields": ["precipitation"]},
+    {"id": "cvg-re", "name": "CVG ring E (80 km)", "lat": 39.0446, "lon": -83.746, "models": ["gefs", "ens"], "fields": ["precipitation"]},
+    {"id": "cvg-rnw", "name": "CVG ring NW (80 km)", "lat": 39.764, "lon": -85.5986, "models": ["gefs", "ens"], "fields": ["precipitation"]},
+    {"id": "cvg-rn", "name": "CVG ring N (80 km)", "lat": 39.764, "lon": -84.6723, "models": ["gefs", "ens"], "fields": ["precipitation"]},
+    {"id": "cvg-rne", "name": "CVG ring NE (80 km)", "lat": 39.764, "lon": -83.746, "models": ["gefs", "ens"], "fields": ["precipitation"]},
+    {"id": "den-rsw", "name": "DEN ring SW (80 km)", "lat": 39.1367, "lon": -105.6109, "models": ["gefs", "ens"], "fields": ["precipitation"]},
+    {"id": "den-rs", "name": "DEN ring S (80 km)", "lat": 39.1367, "lon": -104.6737, "models": ["gefs", "ens"], "fields": ["precipitation"]},
+    {"id": "den-rse", "name": "DEN ring SE (80 km)", "lat": 39.1367, "lon": -103.7365, "models": ["gefs", "ens"], "fields": ["precipitation"]},
+    {"id": "den-rw", "name": "DEN ring W (80 km)", "lat": 39.8561, "lon": -105.6109, "models": ["gefs", "ens"], "fields": ["precipitation"]},
+    {"id": "den-re", "name": "DEN ring E (80 km)", "lat": 39.8561, "lon": -103.7365, "models": ["gefs", "ens"], "fields": ["precipitation"]},
+    {"id": "den-rnw", "name": "DEN ring NW (80 km)", "lat": 40.5755, "lon": -105.6109, "models": ["gefs", "ens"], "fields": ["precipitation"]},
+    {"id": "den-rn", "name": "DEN ring N (80 km)", "lat": 40.5755, "lon": -104.6737, "models": ["gefs", "ens"], "fields": ["precipitation"]},
+    {"id": "den-rne", "name": "DEN ring NE (80 km)", "lat": 40.5755, "lon": -103.7365, "models": ["gefs", "ens"], "fields": ["precipitation"]}
   ]
 }

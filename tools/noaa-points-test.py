@@ -40,10 +40,21 @@ root = Path(__file__).with_name("points")
 for f in ("points.json", "region-snowmaking.json"):
     assert m.load_points(root / f), f"{f} must pass its own validator"
 # the public sites, and three Cincinnati-area airports for HRRR only (airport visibility on the commercial Blend)
-assert [p["id"] for p in m.load_points(root / "points.json")] == ["cvg", "den", "luk", "hao", "mwo"], "exactly these sites"
+# ... and the Broadcast PoP ring (8 points 80 km around cvg and den, as assets/broadcast-pop.js grid() samples), GEFS and ENS only
+RING = [f"{s}-r{d}" for s in ("cvg", "den") for d in ("sw", "s", "se", "w", "e", "nw", "n", "ne")]
+assert [p["id"] for p in m.load_points(root / "points.json")] == ["cvg", "den", "luk", "hao", "mwo"] + RING, "exactly these sites"
 assert [p["id"] for p in m.load_points(root / "points.json", "hrrr")] == ["cvg", "den", "luk", "hao", "mwo"]
-for mod in sorted(set(m.MODELS) - {"hrrr"}):
-    assert [p["id"] for p in m.load_points(root / "points.json", mod)] == ["cvg", "den"], f"{mod}: the airports are HRRR's only"
+for mod in ("gefs", "ens"):
+    pts_ = m.load_points(root / "points.json", mod)
+    assert [p["id"] for p in pts_] == ["cvg", "den"] + RING, mod
+    assert all(p.get("fields") == ["precipitation"] for p in pts_ if p["id"] in RING) and all("fields" not in p for p in pts_[:2]), "ring: precipitation only"
+for mod in sorted(set(m.MODELS) - {"hrrr", "gefs", "ens"}):
+    assert [p["id"] for p in m.load_points(root / "points.json", mod)] == ["cvg", "den"], f"{mod}: airports and ring are not its"
+# the ring is the page's own 3x3 grid minus the centre (the site itself), to 4 decimals
+for site in m.load_points(root / "points.json", "ens")[:2]:
+    dy, dx = 80 / 111.2, 80 / (111.2 * math.cos(math.radians(site["lat"])))
+    want = {(round(site["lat"] + y * dy, 4), round(site["lon"] + x * dx, 4)) for y in (-1, 0, 1) for x in (-1, 0, 1) if (y, x) != (0, 0)}
+    assert {(p["lat"], p["lon"]) for p in m.load_points(root / "points.json", "ens") if p["id"].startswith(site["id"] + "-r")} == want, site["id"]
 assert all("models" not in p for p in m.load_points(root / "points.json", "hrrr")), "the models list never reaches a feed"
 def refused(doc, text):
     try: m.check_points(doc)
@@ -73,6 +84,25 @@ refused({"points": [{**ok, "models": "hrrr"}]}, "models must be a non-empty list
 refused({"points": [{**ok, "models": []}]}, "models must be a non-empty list")
 refused({"points": [{**ok, "models": ["openmeteo"]}]}, "models must be a non-empty list")
 assert m.check_points({"points": [{**ok, "models": ["hrrr", "nbm"]}]}), "a models list of known collectors is fine"
+# build_sets keeps only a site's listed fields in the feed (a stub collector, no download)
+class _StubC:
+    def __init__(self, model, cycle, points, workers, member=None, grid=None):
+        self.points, self.spans, self.why, self.evidence, self.bytes = points, {}, {}, [], 0
+        if grid is not None: grid["g"] = [{"index": i, "lat": q["lat"], "lon": q["lon"], "dist_km": 1.0} for i, q in enumerate(points)]
+    def run(self):
+        n = len(self.points)
+        return [0, 1], {"temperature_2m": [[1.0, 2.0]] * n, "precipitation": [[0.0, 0.5]] * n}, {"temperature_2m": "K", "precipitation": "kg m**-2"}, None, {}, []
+_C0, m.Collector = m.Collector, _StubC
+try:
+    (fs_, _), = m.build_sets("ens", m.dt.datetime(2026, 12, 28, 12, tzinfo=m.UTC), [[{"id": "aa", "name": "A", "lat": 39.0, "lon": -84.0},
+        {"id": "bb", "name": "B", "lat": 39.5, "lon": -84.0, "fields": ["precipitation"]}]], 1)
+finally: m.Collector = _C0
+_h = [p_["members"]["member01"]["hourly"] for p_ in fs_["points"]]
+assert "temperature_2m" in _h[0] and list(_h[1]) == ["precipitation"], _h
+assert all(set(p_) == {"id", "name", "lat", "lon", "grid", "members"} for p_ in fs_["points"]), "fields never reaches a feed's point"
+refused({"points": [{**ok, "fields": "precipitation"}]}, "fields must be a non-empty list")
+refused({"points": [{**ok, "models": ["ens"], "fields": ["visibility"]}]}, "fields must be a non-empty list of its collectors' fields")
+assert m.check_points({"points": [{**ok, "models": ["ens"], "fields": ["precipitation"]}]})
 _tmp = Path(__import__("tempfile").mkdtemp()) / "p.json"
 _tmp.write_text(json.dumps({"points": [{**ok, "models": ["hrrr"]}]}))
 try: m.load_points(_tmp, "nbm"); raise AssertionError("a file with no sites for this model must stop the run")
