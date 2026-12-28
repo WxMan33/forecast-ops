@@ -10,8 +10,11 @@
   const H = C.H;
   /* public demo locations: approximate base-area coordinates, no affiliation */
   /* coordinates from OpenStreetMap features (tests/fixtures/snowmaking/sites.json, ws2) */
-  const SITES = [{ id: "perfect-north", name: "Perfect North Slopes area", short: "Perfect North", state: "IN", lat: 39.14717, lon: -84.88726, tz: "America/New_York" },
-    { id: "snow-trails", name: "Snow Trails area", short: "Snow Trails", state: "OH", lat: 40.67253, lon: -82.50079, tz: "America/New_York" }];
+  const SITES = [{ id: "perfect-north", name: "Perfect North Slopes area", short: "Perfect North", state: "IN", lat: 39.14717, lon: -84.88726, tz: "America/New_York", elevM: 157.69 },
+    { id: "snow-trails", name: "Snow Trails area", short: "Snow Trails", state: "OH", lat: 40.67253, lon: -82.50079, tz: "America/New_York", elevM: 375.45 }];
+  /* elevM: USGS 3DEP elevation at the forecast point (EPQS, 1 m DEM, public domain; heads-up#84 8139027632). The ground at
+     that exact point, which may be the base area rather than the slopes: about 1 hPa per 8 m higher up. Used only for
+     the standard-atmosphere pressure of NBM hours (assets/snowmaking-noaa.js). */
   const SITE_KEY = "snowmaking_site_v1";
   const STATUS = { favorable: "Favorable", marginal: "Marginal", tooWarm: "Too warm", unavailable: "Data unavailable" };
   const SHORT = { favorable: "Fav", marginal: "Marg", tooWarm: "Warm", unavailable: "n/a" };
@@ -462,7 +465,7 @@
   }
   function noaaPressure() {
     const i = data.noaaInfo;
-    return `HRRR hours use HRRR's own surface pressure. ${i.nbmEnd ? `NBM carries no pressure, so NBM hours use the standard atmosphere ${i.elevSource === "site" ? `at the resort's elevation, ${esc(i.elevFt.toLocaleString("en-US"))} ft (${Math.round(i.pressureHpa)} hPa)` : i.pressureHpa != null ? `at about ${esc(i.elevFt.toLocaleString("en-US"))} ft (${Math.round(i.pressureHpa)} hPa): the height HRRR's median surface pressure here corresponds to, so it is HRRR's pressure carried forward, this week's weather included` : "(height unknown)"}. Weather moves real pressure by a few hPa to about 30 hPa.` : "No standard-atmosphere hours: NBM isn't in use here."}`;
+    return `HRRR hours use HRRR's own surface pressure. ${i.nbmEnd ? `NBM carries no pressure, so NBM hours use the standard atmosphere ${i.elevSource === "site" ? `at ${esc(i.elevFt.toLocaleString("en-US"))} ft (${Math.round(i.pressureHpa)} hPa), the USGS 3DEP elevation at the forecast point (it may be the base area: about 1 hPa less per 8 m higher up)` : i.pressureHpa != null ? `at about ${esc(i.elevFt.toLocaleString("en-US"))} ft (${Math.round(i.pressureHpa)} hPa): the height HRRR's median surface pressure here corresponds to, so it is HRRR's pressure carried forward, this week's weather included` : "(height unknown)"}. Weather moves real pressure by a few hPa to about 30 hPa.` : "No standard-atmosphere hours: NBM isn't in use here."}`;
   }
   /* paired-input coverage over the next 72 h (BlendPath trace): the sources used, the least recipe temperature weight retained,
      and heavy drops (a source with 25%+ of that weight missing its dew point) */

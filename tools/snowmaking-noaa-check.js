@@ -67,7 +67,7 @@ async function view(browser, base, { nbm, at = T0, phone = false, shot = null })
     check(/NOAA guidance runs to .* \(NBM, 7 days\)/.test(b.note), 'with NBM: the run board says how far guidance runs', b.note);
     check(b.models[0] === 'NOAA (HRRR, then NBM)' && b.models.includes('HRRR') && b.models.includes('NBM'), 'with NBM: models table names the NOAA blend, HRRR and NBM', b.models);
     check(b.tl.join() === 'HRRR,NBM', 'with NBM: the 72 h timeline shows HRRR, then NBM', b.tl);
-    check(/standard atmosphere at about [\d,]+ ft \(\d+ hPa\): the height HRRR's median surface pressure here corresponds to/.test(b.pressure), 'with NBM: Pressure paragraph labels the standard atmosphere', b.pressure);
+    check(/standard atmosphere at 520 ft \(994 hPa\), the USGS 3DEP elevation at the forecast point/.test(b.pressure), 'with NBM: Pressure paragraph labels the standard atmosphere at the USGS elevation', b.pressure);
     check(/drawn straight from one to the next/.test(b.data) && /never split into hours/.test(b.data), 'with NBM: Data paragraph explains 3-hour steps', b.data);
 
     const p = await view(browser, base, { nbm: NBM, phone: true, shot: 'noaa-hrrr-only-phone.png' });
