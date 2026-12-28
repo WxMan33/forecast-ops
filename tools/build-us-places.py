@@ -35,13 +35,20 @@ COMMON={('TN','Nashville-Davidson'):'Nashville',('KY','Louisville/Jefferson Coun
         ('GA','Athens-Clarke County'):'Athens',('GA','Augusta-Richmond County'):'Augusta',('GA','Macon-Bibb County'):'Macon',
         ('HI','Urban Honolulu'):'Honolulu',('MT','Butte-Silver Bow'):'Butte',('MT','Anaconda-Deer Lodge County'):'Anaconda',
         ('ID','Boise City'):'Boise'}
+# a Gazetteer internal point off the mainland, where a search would open the forecast over water: the place's Natural Earth
+# 10m populated-places point instead (public domain; the same file as the places in assets/maps/basemap-conus.json).
+# San Francisco's polygon takes in the Farallon Islands and the bay, so its internal point is about 31 km offshore, near the
+# Farallones. Corpus Christi's takes in the bay and part of the barrier islands, so its point is about 22 km east of
+# downtown, at the bay's far edge. tests/core.test.js checks both.
+POINT_FIX={('CA','San Francisco'):(37.784,-122.4),('TX','Corpus Christi'):(27.743,-97.402)}
 out=[]
 for r in csv.reader(open(gaz,encoding='utf-8'),delimiter='\t'):
     if r[0]=='USPS':continue
     r=[x.strip() for x in r]
     if r[5]=='I': continue  # inactive places
     n=LEGAL.sub('',r[3]); n=COMMON.get((r[0],n),n)
-    out.append([n,r[0],round(float(r[10]),4),round(float(r[11]),4),pop.get(r[1],0),r[5]])
+    la,lo=POINT_FIX.get((r[0],n),(round(float(r[10]),4),round(float(r[11]),4)))
+    out.append([n,r[0],la,lo,pop.get(r[1],0),r[5]])
 seen={(x[0],x[1]) for x in out if x[4]}
 out=[x for x in out if not (x[5]=='N' and not x[4] and (x[0],x[1]) in seen)]
 out=[x[:5] for x in out]
