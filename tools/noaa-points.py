@@ -88,12 +88,14 @@ FLAG_TYPE = {"rain_flag": "rain", "snow_flag": "snow", "freezing_rain_flag": "fr
 
 # Unit strings are exactly the ones fo-point/1's adapter accepts: °C, kn, m/s, mm, cm, m, %, °, J/kg, K.
 # ECMWF open data on AWS (CC BY 4.0, attribution required; not public domain). IFS HRES 0.25°: 3-hourly to 144 h, then
-# 6-hourly (00/12Z to 240 h; 06/18Z to 90 h). ENS: 50 perturbed members (the control is in a separate stream), 2 m
-# temperature and precipitation only. 10fg is the maximum gust since the previous step; mucape is most-unstable CAPE.
+# 6-hourly (00/12Z to 240 h; 06/18Z to 90 h). ENS: 50 perturbed members (the open ENS stream has no control member);
+# collected for 2 m temperature and precipitation. 10fg is the maximum gust since the previous step; mucape is
+# most-unstable CAPE. AIFS Single (ECMWF's machine-learning model, also CC BY 4.0): 6-hourly from every run, with no
+# gust, CAPE or precipitation type in the open feed; collected to 168 h.
 ECMWF_ROOT = "https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/"
 # The same files on ECMWF's Google Cloud open-data bucket (same paths, same bytes). --mirror gcs selects it; the AWS
 # bucket throttles some clients with 503 SlowDown.
-MIRRORS = {"ifs": {"gcs": "https://storage.googleapis.com/ecmwf-open-data/"}, "ens": {"gcs": "https://storage.googleapis.com/ecmwf-open-data/"}}
+MIRRORS = {k: {"gcs": "https://storage.googleapis.com/ecmwf-open-data/"} for k in ("ifs", "ens", "aifs")}
 ECMWF_HOURS = lambda c: [h for h in (list(range(0, 145, 3)) + list(range(150, 241, 6))) if h <= (168 if c.hour % 12 == 0 else 90)]
 MODELS["ifs"] = {"root": ECMWF_ROOT, "index": "ecmwf", "license": "CC-BY-4.0", "workers": 3,
                  "key": lambda c, h, e=None: f"{c:%Y%m%d}/{c:%H}z/ifs/0p25/oper/{c:%Y%m%d%H}0000-{h}h-oper-fc.grib2",
@@ -108,6 +110,13 @@ MODELS["ens"] = {"root": ECMWF_ROOT, "index": "ecmwf", "license": "CC-BY-4.0", "
                  "hours": ECMWF_HOURS, "members": [f"p{i:02d}" for i in range(1, 51)],
                  "fields": {"temperature_2m": ("TMP", "2 m above ground", "inst"), "precipitation": ("APCP", "surface", "acc")},
                  "attribution": "© ECMWF, ECMWF open data (CC BY 4.0), source www.ecmwf.int"}
+MODELS["aifs"] = {"root": ECMWF_ROOT, "index": "ecmwf", "license": "CC-BY-4.0", "workers": 3,
+                  "key": lambda c, h, e=None: f"{c:%Y%m%d}/{c:%H}z/aifs-single/0p25/oper/{c:%Y%m%d%H}0000-{h}h-oper-fc.grib2",
+                  "hours": lambda c: list(range(0, 169, 6)), "fields":
+                  {"temperature_2m": ("TMP", "2 m above ground", "inst"), "dew_point_2m": ("DPT", "2 m above ground", "inst"),
+                   "precipitation": ("APCP", "surface", "acc"), "wind_u_10m": ("UGRD", "10 m above ground", "u"),
+                   "wind_v_10m": ("VGRD", "10 m above ground", "v"), "cloud_cover": ("TCDC", "entire atmosphere", "inst")},
+                  "attribution": "© ECMWF, ECMWF open data, AIFS Single (CC BY 4.0), source www.ecmwf.int"}
 UNITS = {"temperature_2m": "°C", "dew_point_2m": "°C", "precipitation": "mm", "wind_speed_10m": "kn", "wind_direction_10m": "°",
          "wind_gusts_10m": "kn", "cape": "J/kg", "visibility": "m", "cloud_cover": "%",
          "frozen_precip_percent": "%", "surface_pressure": "hPa", "rain_flag": "0/1", "snow_flag": "0/1",

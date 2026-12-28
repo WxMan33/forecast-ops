@@ -102,6 +102,14 @@ er = m.ecmwf_inventory(eidx)
 assert len(er) == 1 and er[0][1:] == (10, 14) and er[0][0][3:7] == ["APCP", "surface", "0-6 hour acc fcst", "ENS=+7"], er
 assert m.acc_windows(er, "APCP", "surface", 6, m.MODELS["ens"]["ens"]) == {0: (10, 14)}
 two = eidx.split("\n")[0] + "\n" + eidx.split("\n")[0].replace('"number": "7"', '"number": "8"').replace('"_offset": 10', '"_offset": 20')
+# AIFS Single: ECMWF open data, every run, 6-hourly to 168 h, the same mirror swap as IFS and ENS
+a18 = m.dt.datetime(2026, 12, 27, 18, tzinfo=m.UTC)
+assert m.MODELS["aifs"]["key"](a18, 6) == "20261227/18z/aifs-single/0p25/oper/20261227180000-6h-oper-fc.grib2"
+assert m.MODELS["aifs"]["hours"](a18) == list(range(0, 169, 6)) and m.MODELS["aifs"]["license"] == "CC-BY-4.0"
+assert m.index_url(m.MODELS["aifs"], a18, 6, None).endswith("/20261227180000-6h-oper-fc.index")
+assert set(m.MODELS["aifs"]["fields"]) <= set(m.MODELS["ifs"]["fields"]) and "wind_gusts_10m" not in m.MODELS["aifs"]["fields"]
+assert m.MIRRORS["aifs"] == m.MIRRORS["ifs"] == m.MIRRORS["ens"]
+assert "AIFS" in m.MODELS["aifs"]["attribution"] and "CC BY 4.0" in m.MODELS["aifs"]["attribution"]
 c7 = m.Collector("ens", m.dt.datetime(2026, 12, 26, 12, tzinfo=m.UTC), [], member="p07")
 c8 = m.Collector("ens", m.dt.datetime(2026, 12, 26, 12, tzinfo=m.UTC), [], member="p08")
 assert m.acc_windows(m.ecmwf_inventory(two), "APCP", "surface", 6, c7.ens) == {0: (10, 14)}, "member 7 must not take member 8"
