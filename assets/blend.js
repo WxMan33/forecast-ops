@@ -102,6 +102,7 @@
     $("runMsg").className = "msg"; $("runMsg").textContent = `Requesting ${MODELS.length} models, ECMWF ENS, GEFS, RRFS ensemble and the NWS point forecast…`;
     announce("Fetching models…");
     const where = { lat: O.location.lat, lon: O.location.lon }, days = +$("days").value;
+    if (O.Data.commercial) return runCommercial(myRun, where, days);
     // Native IFS 9 km visibility is a separate diagnostic; never add it to blend sources or weights.
     const visibilitySpec = { id: "visibility", base: SPEC.base, params: SPEC.params, days: 3, require: ["visibility"], models: [{ id: "ecmwf_ifs", name: "ECMWF IFS 9 km visibility" }], hourly: ["visibility", "temperature_2m", "dew_point_2m", "precipitation", "snowfall", "weather_code"], daily: [] };
     const [res, nw, en, vis, airports] = await Promise.all([O.Data.loadModels(SPEC, { ...where, days }), O.Data.loadNWS(where),
@@ -151,6 +152,43 @@
     render();
   }
 
+  /* commercial profile (preview, ?data=commercial): the NWS forecast and our own NOAA and ECMWF point files
+     (assets/point-sources.js), no Open-Meteo request of any kind: no model, ensemble, visibility, airport, area-chance or
+     run-time call. A source the files don't cover here is named as not used, never replaced from another provider. */
+  async function runCommercial(myRun, where, days) {
+    const PS = window.PointSources;
+    $("runMsg").className = "msg"; $("runMsg").textContent = "Requesting the NWS forecast and our NOAA and ECMWF point files (commercial profile, no Open-Meteo)…";
+    const [nw, RF, ...files] = await Promise.all([O.Data.loadNWS(where),
+      PS.nearRrfs(where) ? O.Data.getJSON(O.Data.RRFS_FEED, 2).catch(() => null) : null,
+      ...PS.SOURCES.map((s) => O.Data.getJSON(O.Data.pointsUrl(s.file), 10).catch(() => null))]);
+    if (myRun !== runGen) return;
+    $("runBtn").disabled = false;
+    nws = nw;
+    const res = O.Data.nwsAxis(nw, days);
+    if (res.empty) {
+      data = null; refreshHeadsUp(); O.setChip("NO DATA", "err"); $("runMsg").className = "msg err";
+      $("runMsg").textContent = `The NWS forecast isn't available here (${(nw && nw.reason) || "no answer"}). The commercial profile uses no other provider.`;
+      announce($("runMsg").textContent); O.headline({ tier: "nodata", word: "NO DATA" }); render(); return;
+    }
+    C.blend.addSources(res, { empty: true }, nw && nw.ok ? N.onAxis(nw, res.ms) : null);
+    const got = PS.assemble(res, { files, RF, where, params: SPEC.params });
+    res.commercialSources = got;
+    SOURCES.forEach((m) => picker.setStatus(m.id, res.models[m.id] ? "ok" : "none"));
+    picker.redraw();
+    data = res;
+    data.pointKey = `${Number(where.lat).toFixed(4)},${Number(where.lon).toFixed(4)}`;
+    data.visibilityPoint = window.AirportVisibility.identify(where);
+    data.visibilitySites = []; data.visibilitySources = {};
+    data.broadcast = { status: "unavailable", systems: [] };
+    data.viewedAt = Date.now();
+    data.nwsAxis = nws && nws.ok ? N.onAxis(nws, data.ms) : null;
+    O.dataStatus([...(res.problems || []), ...got.missing.map((m) => `${m.name}: ${m.why}`)], data.tz);
+    $("runMsg").textContent = PS.summary(got, !!(nws && nws.ok)) + ` · times in ${O.tzShort(data.tz)}`;
+    announce(`Forecast loaded on the commercial profile: ${got.used.length + (nws && nws.ok ? 1 : 0)} sources, ${got.missing.length} not used.`);
+    fresh = true; meta = {};
+    render();
+  }
+
   /* ---------- source contributions by forecast day (point blend transparency) ---------- */
   let meta = null, covVar = O.store.get("ops_cov_var", "hi"), covMode = O.store.get("ops_cov_mode", "share");
   async function loadMeta() {
@@ -165,6 +203,8 @@
   function runCell(id) {
     const md = data.models[id];
     if (!md) return '<span class="msg">—</span>';
+    if (md.payload && md.provenance && md.provenance.cycle)
+      return `<b>${utc(md.provenance.cycle)}</b> <span class="cyc conf">from the file</span><div class="msg">${O.esc(md.payload.source.provider)} point file${md.provenance.attribution ? ` · ${O.esc(md.provenance.attribution)}` : ""}</div>`;
     if (md.provenance && md.provenance.provider === "NOAA native GRIB2")
       return `<b>${utc(md.provenance.cycle)}</b> <span class="cyc conf">confirmed</span><div class="msg">NOAA GRIB2 init; feed built ${utc(md.provenance.generatedAt)}</div>`;
     if (id === "nws") { const u = nws && nws.status && nws.status.updated && nws.status.updated.grid; return u ? `updated ${O.esc(local(u))} <span class="cyc conf">from NWS</span><div class="msg">issuance, not a model run</div>` : '<span class="msg">update time unavailable</span>'; }
