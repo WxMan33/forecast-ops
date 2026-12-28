@@ -7,8 +7,8 @@ let n = 0; const ok = (c, msg) => { assert.ok(c, msg); n++; };
 ok(/NOAA HRRR, NBM and RRFS/.test(credit("maps.html")) && /© ECMWF, CC BY 4\.0/.test(credit("maps.html")) && !/Open-Meteo/.test(credit("maps.html")), "maps: " + credit("maps.html"));
 /* Meteorologist beta: NWS and ACIS only */
 ok(/NWS/.test(credit("meteorologist-beta.html")) && /ACIS/.test(credit("meteorologist-beta.html")) && !/Open-Meteo/.test(credit("meteorologist-beta.html")), "meteorologist beta: " + credit("meteorologist-beta.html"));
-/* Almanac: USNO and ACIS; Open-Meteo only for the time zone lookup it really makes */
-ok(/U\.S\. Naval Observatory/.test(credit("almanac.html")) && /ACIS/.test(credit("almanac.html")) && /Time zone: Open-Meteo\.com \(CC BY 4\.0\)/.test(credit("almanac.html")), "almanac: " + credit("almanac.html"));
+/* Almanac: USNO, ACIS and NWS (station lookup and time zone); no Open-Meteo request, so no Open-Meteo credit */
+ok(/U\.S\. Naval Observatory/.test(credit("almanac.html")) && /ACIS/.test(credit("almanac.html")) && /Station lookup and time zone: NWS/.test(credit("almanac.html")) && !/Open-Meteo/.test(credit("almanac.html")), "almanac: " + credit("almanac.html"));
 /* pages that do use Open-Meteo forecasts keep the default credit (no data-credit) */
 for (const f of ["index.html", "blend.html", "winter.html", "thunder.html", "severe.html"]) ok(credit(f) === null, f + " keeps the Open-Meteo + NWS credit");
 console.log(`ok - ${n} page credit checks passed`);
