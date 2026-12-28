@@ -43,7 +43,7 @@ jobs:
         env:
           SCHEDULE: ${{ github.event.schedule }}
           # The one ENS switch: "on" adds the 50-member ECMWF ensemble (~6.4 GB/day more downloads); "off" keeps IFS + AIFS
-          ECMWF_ENS: "off"
+          ECMWF_ENS: "on"
         run: |
           case "$SCHEDULE" in
             "20 2,8,14,20 * * *") jobs="hrrr-sites nbm-sites hrrr-snowmaking-region" ;;

@@ -389,7 +389,7 @@ def jobs_for(schedule, ens):
     out = subprocess.run(["bash", "-c", sel + '\necho "$jobs"'], env={"SCHEDULE": schedule, "ECMWF_ENS": ens, "PATH": "/usr/bin:/bin"},
                          capture_output=True, text=True, check=True).stdout.split()
     return out
-assert 'ECMWF_ENS: "off"' in wf and wf.count("ECMWF_ENS:") == 1, "one ENS switch, off by default"
+assert 'ECMWF_ENS: "on"' in wf and wf.count("ECMWF_ENS:") == 1, "one ENS switch, on (Brad, heads-up#84 8161377534)"
 assert '- cron: "50 8,20 * * *"' in wf
 assert jobs_for("50 8,20 * * *", "off") == ["ifs-sites", "aifs-sites"]
 assert jobs_for("50 8,20 * * *", "on") == ["ifs-sites", "aifs-sites", "ens-sites"]
