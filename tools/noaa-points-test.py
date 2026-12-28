@@ -39,7 +39,8 @@ assert not m.plain(["1", "0", "d", "TMP", "2 m above ground", "9 hour fcst", "EN
 root = Path(__file__).with_name("points")
 for f in ("points.json", "region-snowmaking.json"):
     assert m.load_points(root / f), f"{f} must pass its own validator"
-assert [p["id"] for p in m.load_points(root / "points.json")] == ["cvg", "den"], "no sites added by this change"
+# the Snowmaking resort screens' two public demo points (the Region file has them too), for NBM past HRRR's 48 h
+assert [p["id"] for p in m.load_points(root / "points.json")] == ["cvg", "den", "demo-a", "demo-b"], "only the reviewed sites are listed"
 def refused(doc, text):
     try: m.check_points(doc)
     except SystemExit as e: assert text in str(e), (text, str(e)); return
