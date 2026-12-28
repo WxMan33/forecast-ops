@@ -577,13 +577,16 @@
   /* the winter rows for the event hours, guidance first (NOAA NBM, NOAA HRRR) then the official NWS grid:
      [source, snow, ice, type, role]; role "guidance" or "official" */
   function noaaWinterData(V) {
-    const B = lastRes && lastRes.parts && lastRes.parts.B, ms = V.span, s = ms[0] - H, e = ms[ms.length - 1];
+    /* amounts over the event: the hours ending after its start through its end (V.hourStart: each row's own hour), the
+       same window as the event totals; types at the rows' times */
+    const B = lastRes && lastRes.parts && lastRes.parts.B, ms = V.span, hs = V.hourStart || ms.map((m) => m - H), s = hs[0], e = hs[hs.length - 1] + H;
+    const accMs = hs.map((m) => m + H);
     const at = (m) => fmt.clock(m, ev.tz).replace(":00", "");
     const ix = B ? new Map(B.ms.map((m, i) => [m, i])) : new Map();
     /* an amount over the window: hourly values when every hour has one, else the model's longer windows ("about" when split) */
     const amount = (md, k, dp) => {
       if (!md) return null;
-      const h = md.h && md.h[k], vals = h ? ms.map((m) => (ix.has(m) ? h[ix.get(m)] : null)) : [];
+      const h = md.h && md.h[k], vals = h ? accMs.map((m) => (ix.has(m) ? h[ix.get(m)] : null)) : [];
       if (vals.length && vals.every(fin)) return vals.reduce((a, b) => a + b, 0).toFixed(dp) + " in";
       const iv = md.iv && md.iv[k]; if (!iv || !iv.length) return null;
       const t = C.nws.totalOver(iv, s, e); if (!t.covers) return null;
