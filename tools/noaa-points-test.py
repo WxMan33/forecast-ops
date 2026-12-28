@@ -39,7 +39,12 @@ assert not m.plain(["1", "0", "d", "TMP", "2 m above ground", "9 hour fcst", "EN
 root = Path(__file__).with_name("points")
 for f in ("points.json", "region-snowmaking.json"):
     assert m.load_points(root / f), f"{f} must pass its own validator"
-assert [p["id"] for p in m.load_points(root / "points.json")] == ["cvg", "den"], "no sites added by this change"
+# the public sites, and three Cincinnati-area airports for HRRR only (airport visibility on the commercial Blend)
+assert [p["id"] for p in m.load_points(root / "points.json")] == ["cvg", "den", "luk", "hao", "mwo"], "exactly these sites"
+assert [p["id"] for p in m.load_points(root / "points.json", "hrrr")] == ["cvg", "den", "luk", "hao", "mwo"]
+for mod in sorted(set(m.MODELS) - {"hrrr"}):
+    assert [p["id"] for p in m.load_points(root / "points.json", mod)] == ["cvg", "den"], f"{mod}: the airports are HRRR's only"
+assert all("models" not in p for p in m.load_points(root / "points.json", "hrrr")), "the models list never reaches a feed"
 def refused(doc, text):
     try: m.check_points(doc)
     except SystemExit as e: assert text in str(e), (text, str(e)); return
@@ -64,6 +69,14 @@ refused({"points": [ok, {**ok, "id": "v002", "name": "v002", "lat": 39.1001}]}, 
 refused({"points": [{**ok, "lat": 61.2}]}, "lat 61.2 is outside")
 refused({"points": [{**ok, "lon": "-84.5"}]}, "lon '-84.5' is outside")
 refused({"points": [{**ok, "lat": True}]}, "lat True is outside")
+refused({"points": [{**ok, "models": "hrrr"}]}, "models must be a non-empty list")
+refused({"points": [{**ok, "models": []}]}, "models must be a non-empty list")
+refused({"points": [{**ok, "models": ["openmeteo"]}]}, "models must be a non-empty list")
+assert m.check_points({"points": [{**ok, "models": ["hrrr", "nbm"]}]}), "a models list of known collectors is fine"
+_tmp = Path(__import__("tempfile").mkdtemp()) / "p.json"
+_tmp.write_text(json.dumps({"points": [{**ok, "models": ["hrrr"]}]}))
+try: m.load_points(_tmp, "nbm"); raise AssertionError("a file with no sites for this model must stop the run")
+except SystemExit as e: assert "no sites for nbm" in str(e), e
 try: m.load_points(root / "missing.json"); raise AssertionError("missing file accepted")
 except SystemExit as e: assert "cannot read" in str(e)
 print("ok - point files")

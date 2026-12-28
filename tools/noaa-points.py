@@ -645,6 +645,8 @@ def latest_cycle(model, now=None, every=None):
 # A site is exactly {id, name, lat, lon} plus an optional kind. Anything else is refused, so no customer, event,
 # booking or contact detail can ride along. kind "venue" is a publicly cleared venue (Brad's standing rule,
 # heads-up#84 8136347406): its name must be its public point ID and nothing more. Uncleared venues are never listed.
+# An optional "models" list limits a site to those collectors (e.g. airports only HRRR's visibility needs), so the
+# other files don't grow for it; downloads don't change either way, since whole fields are read.
 POINT_KEYS, POINT_KINDS, FILE_KEYS = {"id", "name", "lat", "lon"}, {"reference", "venue"}, {"note", "points"}
 POINT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{1,31}")
 VENUE_ID = re.compile(r"v\d{3,}")  # a venue's public point ID: v001, v002, ... never a name
@@ -668,8 +670,10 @@ def check_points(doc, where="points file"):
     for i, p in enumerate(pts):
         at = f"points[{i}]"
         if not isinstance(p, dict): bad(f"{at} must be an object")
-        extra, missing = set(p) - POINT_KEYS - {"kind"}, POINT_KEYS - set(p)
-        if extra: bad(f"{at} has fields that are not allowed: {sorted(extra)} (allowed: id, name, lat, lon, kind)")
+        extra, missing = set(p) - POINT_KEYS - {"kind", "models"}, POINT_KEYS - set(p)
+        if extra: bad(f"{at} has fields that are not allowed: {sorted(extra)} (allowed: id, name, lat, lon, kind, models)")
+        if "models" in p and (not isinstance(p["models"], list) or not p["models"] or any(m not in MODELS for m in p["models"])):
+            bad(f"{at} models must be a non-empty list of {sorted(MODELS)}")
         if missing: bad(f"{at} is missing {sorted(missing)}")
         if not isinstance(p["id"], str) or not POINT_ID.fullmatch(p["id"]): bad(f"{at} id {p['id']!r} must be 2-32 of a-z 0-9 _ -")
         if p["id"] in seen: bad(f"{at} repeats id {p['id']!r}")
@@ -688,10 +692,13 @@ def check_points(doc, where="points file"):
     return pts
 
 
-def load_points(path):
+def load_points(path, model=None):
+    """The validated sites for this model: those with no "models" list, or whose list names it (without the list)."""
     try: doc = json.loads(Path(path).read_text())
     except (OSError, ValueError) as e: raise SystemExit(f"{path}: cannot read ({e})")
-    return check_points(doc, str(path))
+    pts = [{k: v for k, v in p.items() if k != "models"} for p in check_points(doc, str(path)) if model is None or model in p.get("models", [model])]
+    if not pts: raise SystemExit(f"{path}: no sites for {model}")
+    return pts
 
 
 def main():
@@ -712,7 +719,7 @@ def main():
     ap.add_argument("--also-every", type=int, choices=(1, 3, 6, 12), help="--every for --also-points")
     a = ap.parse_args()
     if bool(a.also_points) != bool(a.also_out): ap.error("--also-points and --also-out go together")
-    pts = load_points(a.points)
+    pts = load_points(a.points, a.model)
     for fs in a.fields:
         if a.model not in FIELD_SET_MODELS[fs]: ap.error(f"--fields {fs} is for {', '.join(FIELD_SET_MODELS[fs])}")
         MODELS[a.model] = {**MODELS[a.model], "fields": {**MODELS[a.model]["fields"], **FIELD_SETS[fs]}}
@@ -725,7 +732,7 @@ def main():
         MODELS[a.model]["hours"] = lambda c: [h for h in orig(c) if h <= a.max_hour]
     if not a.also_points:
         write(a.model, cycle, *build(a.model, cycle, pts, a.workers), a.out); return
-    also = load_points(a.also_points)
+    also = load_points(a.also_points, a.model)
     try:
         also_cycle = cycle if a.cycle else latest_cycle(a.model, every=a.also_every)
     except SystemExit as e:
