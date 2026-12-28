@@ -556,6 +556,56 @@ def latest_cycle(model, now=None, every=None):
     raise SystemExit(f"no complete {model} cycle in the last {12 * step} h")
 
 
+# ---- point files: one entry per site, validated before anything is downloaded ----
+# A site is exactly {id, name, lat, lon} plus an optional kind. Anything else is refused, so no customer, event,
+# booking or contact detail can ride along. kind "venue" is a publicly cleared venue (Brad's standing rule,
+# heads-up#84 8136347406): its name must be its public point ID and nothing more. Uncleared venues are never listed.
+POINT_KEYS, POINT_KINDS, FILE_KEYS = {"id", "name", "lat", "lon"}, {"reference", "venue"}, {"note", "points"}
+POINT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{1,31}")
+DOMAIN = {"lat": (20.0, 53.0), "lon": (-135.0, -60.0)}  # inside the HRRR/NBM CONUS grids
+MIN_APART_KM = 0.5
+
+
+def km_apart(a, b):
+    la1, la2, dl = map(math.radians, (a["lat"], b["lat"], b["lon"] - a["lon"]))
+    return 6371.0 * 2 * math.asin(math.sqrt(math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin(dl / 2) ** 2))
+
+
+def check_points(doc, where="points file"):
+    """The validated site list, or SystemExit naming the first problem."""
+    def bad(msg): raise SystemExit(f"{where}: {msg}")
+    if not isinstance(doc, dict): bad("must be a JSON object")
+    if set(doc) - FILE_KEYS: bad(f"unexpected top-level keys {sorted(set(doc) - FILE_KEYS)}")
+    pts = doc.get("points")
+    if not isinstance(pts, list) or not pts: bad("points must be a non-empty list")
+    seen = {}
+    for i, p in enumerate(pts):
+        at = f"points[{i}]"
+        if not isinstance(p, dict): bad(f"{at} must be an object")
+        extra, missing = set(p) - POINT_KEYS - {"kind"}, POINT_KEYS - set(p)
+        if extra: bad(f"{at} has fields that are not allowed: {sorted(extra)} (allowed: id, name, lat, lon, kind)")
+        if missing: bad(f"{at} is missing {sorted(missing)}")
+        if not isinstance(p["id"], str) or not POINT_ID.fullmatch(p["id"]): bad(f"{at} id {p['id']!r} must be 2-32 of a-z 0-9 _ -")
+        if p["id"] in seen: bad(f"{at} repeats id {p['id']!r}")
+        if not isinstance(p["name"], str) or not p["name"].strip() or len(p["name"]) > 40: bad(f"{at} name must be 1-40 characters")
+        kind = p.get("kind", "reference")
+        if kind not in POINT_KINDS: bad(f"{at} kind {kind!r} must be one of {sorted(POINT_KINDS)}")
+        if kind == "venue" and p["name"] != p["id"]: bad(f"{at} is a venue: its name must be its public point ID ({p['id']!r})")
+        for k, (lo, hi) in DOMAIN.items():
+            v = p[k]
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not lo <= v <= hi: bad(f"{at} {k} {v!r} is outside {lo}..{hi}")
+        for q in seen.values():
+            if km_apart(p, q) < MIN_APART_KM: bad(f"{at} {p['id']!r} is within {MIN_APART_KM} km of {q['id']!r}")
+        seen[p["id"]] = p
+    return pts
+
+
+def load_points(path):
+    try: doc = json.loads(Path(path).read_text())
+    except (OSError, ValueError) as e: raise SystemExit(f"{path}: cannot read ({e})")
+    return check_points(doc, str(path))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--model", choices=sorted(MODELS), required=True)
@@ -574,7 +624,7 @@ def main():
     ap.add_argument("--also-every", type=int, choices=(1, 3, 6, 12), help="--every for --also-points")
     a = ap.parse_args()
     if bool(a.also_points) != bool(a.also_out): ap.error("--also-points and --also-out go together")
-    pts = json.loads(Path(a.points).read_text())["points"]
+    pts = load_points(a.points)
     for fs in a.fields:
         if a.model not in FIELD_SET_MODELS[fs]: ap.error(f"--fields {fs} is for {', '.join(FIELD_SET_MODELS[fs])}")
         MODELS[a.model] = {**MODELS[a.model], "fields": {**MODELS[a.model]["fields"], **FIELD_SETS[fs]}}
@@ -587,7 +637,7 @@ def main():
         MODELS[a.model]["hours"] = lambda c: [h for h in orig(c) if h <= a.max_hour]
     if not a.also_points:
         write(a.model, cycle, *build(a.model, cycle, pts, a.workers), a.out); return
-    also = json.loads(Path(a.also_points).read_text())["points"]
+    also = load_points(a.also_points)
     try:
         also_cycle = cycle if a.cycle else latest_cycle(a.model, every=a.also_every)
     except SystemExit as e:
