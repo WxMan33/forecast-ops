@@ -123,7 +123,7 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       const cell = await p.evaluate(() => [...document.querySelectorAll('td[title*="egional"]')].map((td) => td.title + ' | ' + td.textContent.replace(/\s+/g, ' ')));
       check(st.meteo === 0, `ring files: no Open-Meteo request (${st.meteo})`);
       check(!/Broadcast PoP/.test(t.msg), `ring files: both Broadcast PoP systems used (${(t.msg.match(/not used: [^·]*/) || ['none'])[0]})`);
-      check(cell.some((c) => /windows ending this day \(10 PM–10 PM\); 9 points; Euro ENS \+ GEFS/.test(c) && /10 PM–10 PM/.test(c.split(' | ')[1])), `ring files: a day shows the chance with its span, 9 points, both systems (${cell[1] || cell[0] || 'no cell'})`);
+      check(cell.some((c) => /windows ending this day \(\w{3} 10 PM to \w{3} 10 PM\); 9 points; Euro ENS \+ GEFS/.test(c) && /10 PM–10 PM/.test(c.split(' | ')[1])), `ring files: a day shows the chance with its span, 9 points, both systems (${cell[1] || cell[0] || 'no cell'})`);
       const wetDay = cell.map((c) => c.split(' | ')[1]).find((x) => /^[1-9]\d?%AM/.test(x));
       check(!!wetDay && /10 PM–10 PM$/.test(wetDay), `ring files: Nov 12 shows the members' chance with AM timing and its span (${wetDay || cell.map((c) => c.split(' | ')[1]).join(' / ')})`);
       check(!st.errors.length, `ring files: no page errors ${st.errors.join(' | ')}`);

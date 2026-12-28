@@ -44,28 +44,32 @@
  function assessWindows(area,day,C,weights,rules,reference,now=Date.now()){
   const tz=area.tz||'America/New_York',next=new Date(Date.parse(day+'T12:00Z')+86400000).toISOString().slice(0,10),dayEnd=C.time.toUtc(next+'T00:00',tz),lo=Math.max(C.time.toUtc(day+'T00:00',tz),Math.floor(now/H)*H);
   if(dayEnd<=lo)return null;const out=[];let spanS=Infinity,spanE=-Infinity;
-  for(const s of area.systems){if(s.sites.length!==9)continue;let wet=0,heavy=0,valid=true,used=0;const amounts=[0,0,0,0];
+  for(const s of area.systems){if(s.sites.length!==9)continue;let wet=0,heavy=0,valid=true,used=0,burst=false;const amounts=[0,0,0,0];
    for(const site of s.sites){
     // the windows ending in (lo, dayEnd], from every member, as one chain without gaps
     const keys=new Map();site.members.forEach(a=>a.forEach(x=>{if(x.e>lo&&x.e<=dayEnd&&x.e>x.s)keys.set(x.s+'|'+x.e,{s:x.s,e:x.e});}));
     const wins=[...keys.values()].sort((a,b)=>a.e-b.e);
-    if(!wins.length||wins.some((w,i)=>i&&w.s!==wins[i-1].e)){valid=false;break;}
+    // the chain must cover the whole day: from at or before its start to the window ending at (or within one window of)
+    // local midnight. A run that stops partway through the day, or starts after it began, leaves the day unread, not dry.
+    const last=wins[wins.length-1]||{s:0,e:0};
+    if(!wins.length||wins.some((w,i)=>i&&w.s!==wins[i-1].e)||wins[0].s>lo||last.e<=dayEnd-(last.e-last.s)){valid=false;break;}
     const members=site.members.map(a=>wins.map(w=>{const x=a.find(y=>y.s===w.s&&y.e===w.e);return x&&x.v!=null?x.v:null;})).filter(v=>v.every(x=>x!=null));
     if(members.length<Math.ceil(s.members*.9)){valid=false;break;}
     let sw=0,sh=0;const am=[0,0,0,0],bin=wins.map(w=>Math.floor(+C.time.toLocal((w.s+w.e)/2,tz).slice(11,13)/6));
+    if(wins.some(w=>w.e-w.s===3*H))burst=true;
     for(const v of members){if(v.reduce((x,y)=>x+y,0)>=.01-1e-9)sw++;if(v.some((x,i)=>wins[i].e-wins[i].s===3*H&&x>=.5))sh++;v.forEach((x,i)=>{am[bin[i]]+=x/members.length;});}
     wet+=sw/members.length/s.sites.length;heavy+=sh/members.length/s.sites.length;am.forEach((v,i)=>amounts[i]+=v/s.sites.length);used+=members.length;
     spanS=Math.min(spanS,wins[0].s);spanE=Math.max(spanE,wins[wins.length-1].e);
    }
    if(!valid)continue;
    const ms=Array.from({length:Math.max(1,Math.round((dayEnd-lo)/H))},(_,i)=>lo+(i+1)*H),axis={ms,viewedAt:reference},w=C.blend.w(weights,C.blend.periodRules(axis,rules,ms.map((_,i)=>i)),s.source,'precipitation');
-   if(w>0)out.push({name:s.name,w,wet,heavy,amounts,used});
+   if(w>0)out.push({name:s.name,w,wet,heavy,amounts,used,burst});
   }
-  if(!out.length)return null;const total=out.reduce((a,s)=>a+s.w,0),probability=Math.max(0,Math.min(100,100*out.reduce((a,s)=>a+s.w*s.wet,0)/total)),heavyShare=Math.max(0,Math.min(1,out.reduce((a,s)=>a+s.w*s.heavy,0)/total));
+  if(!out.length)return null;const total=out.reduce((a,s)=>a+s.w,0),probability=Math.max(0,Math.min(100,100*out.reduce((a,s)=>a+s.w*s.wet,0)/total)),hb=out.filter(s=>s.burst),hbw=hb.reduce((a,s)=>a+s.w,0),heavyShare=hbw?Math.max(0,Math.min(1,hb.reduce((a,s)=>a+s.w*s.heavy,0)/hbw)):null;
   const amounts=[0,1,2,3].map(i=>out.reduce((a,s)=>a+s.w*s.amounts[i],0)/total),max=Math.max(...amounts),bins=amounts.map((v,i)=>({v,i})).filter(p=>max>0&&p.v>=max*.6).map(p=>['Overnight','AM','PM','Evening'][p.i]);
-  const hr=ms=>{const h=+C.time.toLocal(ms,tz).slice(11,13);return (h%12||12)+(h<12?' AM':' PM');};
+  const hr=ms=>{const h=+C.time.toLocal(ms,tz).slice(11,13);return (h%12||12)+(h<12?' AM':' PM');},WDS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],wd=ms=>WDS[new Date(C.time.toLocal(ms,tz).slice(0,10)+'T12:00Z').getUTCDay()];
   return {probability,heavyShare,timing:bins.length>2?'Several windows':bins.join(' / ')||'Mostly dry',systems:out.map(s=>s.name),points:area.points.length,members:out.reduce((a,s)=>a+s.used,0),
-   start:spanS,end:spanE,span:{start:spanS,end:spanE},spanLabel:hr(spanS)+'–'+hr(spanE),partial:out.length<2,areaLabel:'160-km regional sample, 3-6 h windows ending this day ('+hr(spanS)+'–'+hr(spanE)+')'};
+   start:spanS,end:spanE,span:{start:spanS,end:spanE},spanLabel:hr(spanS)+'–'+hr(spanE),partial:out.length<2,areaLabel:'160-km regional sample, 3-6 h windows ending this day ('+wd(spanS)+' '+hr(spanS)+' to '+wd(spanE)+' '+hr(spanE)+')'+(heavyShare==null?'; heavier-burst signal not available (6 h windows only)':'')};
  }
  function assess(area,day,C,weights,rules,reference,now=Date.now()){
   if(!area?.systems?.length)return null;
