@@ -183,6 +183,9 @@
     const names = new Set(blocks.flatMap((b) => [...Object.keys(b.hourly || {}), ...Object.keys(b.intervals || {})]));
     names.forEach((k) => {
       if (!(k in FIELDS)) return;
+      /* a window probability (thunder, snow odds) is never averaged over ensemble members: the mean of members' chances is not a
+         chance anyone published, so an ensemble file's window probabilities are left out (ws3, #84) */
+      if (kind === "ensemble" && WINDOWED.has(k)) return;
       if (k === "ptype") { if (kind !== "ensemble") fields.ptype = { units: "category", values: spread(blocks[0].hourly.ptype.map((v) => (PTYPES.has(v) ? v : null))) }; return; }
       const u = unitOf(k);
       if (!u || u[0] !== FIELDS[k]) { problems.push(`${k}: unit ${JSON.stringify((file.units || {})[k])} not accepted`); return; }
@@ -244,7 +247,8 @@
     const W = 6 * H, rows = [];
     for (let ws = Math.floor(s / W) * W; ws < e; ws += W) {
       const vals = {}; let any = false;
-      have.forEach((o) => { const x = iv[o.key].find((w) => w.s === ws && w.e === ws + W); if (x && fin(x.v)) { vals[o.key] = x.v; any = true; } });
+      /* exactly one record for the window, or it is not available: a duplicate never picks one of its values (ws3, #84) */
+      have.forEach((o) => { const xs = iv[o.key].filter((w) => w.s === ws && w.e === ws + W); if (xs.length === 1 && fin(xs[0].v)) { vals[o.key] = xs[0].v; any = true; } });
       rows.push({ s: ws, e: ws + W, v: any ? vals : null });
     }
     return { keys: have, rows };

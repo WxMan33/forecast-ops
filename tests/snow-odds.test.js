@@ -37,4 +37,21 @@ check("a window of another length never stands in: a 12 h or 24 h record is not 
 check("no snow odds in the model: null (the page says not available)", () => {
   assert.equal(P.snowOdds({}, b, b + H), null); assert.equal(P.snowOdds(undefined, b, b + H), null); assert.equal(P.snowOdds({ [K("1in")]: [] }, b, b + H), null);
 });
+check("a window listed twice is not available: neither value is picked", () => {
+  const iv = { [K("1in")]: [{ s: b, e: b + 6 * H, v: 40 }, { s: b, e: b + 6 * H, v: 70 }, { s: b + 6 * H, e: b + 12 * H, v: 12 }] };
+  assert.deepEqual(P.snowOdds(iv, b, b + 12 * H).rows.map((x) => x.v), [null, { [K("1in")]: 12 }]);
+});
+check("an ensemble file's window probabilities (thunder, snow odds) are never averaged over members: they are left out", () => {
+  const times = Array.from({ length: 6 }, (_, i) => iso(b + (i + 1) * H)), blk = (v) => ({ hourly: { temperature_2m: Array(6).fill(1), thunder_probability: Array(6).fill(v), [K("1in")]: Array(6).fill(null) },
+    intervals: { thunder_probability: [{ s: iso(b), e: iso(b + 6 * H), v }], [K("1in")]: [{ s: iso(b), e: iso(b + 6 * H), v }], precipitation: [{ s: iso(b), e: iso(b + 6 * H), v: v / 10 }] } });
+  const file = { schema: 2, model: "gefs", cycle: iso(b), generatedAt: iso(b + H), license: "public-domain", times, units: { temperature_2m: "°C", thunder_probability: "%", precipitation: "mm", [K("1in")]: "%" },
+    points: [{ id: "x", lat: 39, lon: -84.7, members: { control: blk(10), member01: blk(90) } }] };
+  const ens = P.fromNoaaPoints(file, { point: "x", kind: "ensemble" });
+  assert.ok(!ens.error, ens.error); assert.deepEqual(ens.problems || [], []);
+  assert.ok(!("thunder_probability" in ens.fields) && !(K("1in") in ens.fields), "no averaged window chance");
+  assert.ok(!ens.memberIntervals || (!ens.memberIntervals.thunder_probability && !ens.memberIntervals[K("1in")]));
+  assert.equal(ens.fields.precipitation.intervals[0].v, 5, "accumulations are still the member mean");
+  const det = P.fromNoaaPoints({ ...file, points: [{ ...file.points[0], members: { deterministic: blk(30) } }] }, { point: "x" });
+  assert.equal(det.fields.thunder_probability.values[0], 30); assert.equal(det.fields[K("1in")].intervals[0].v, 30);
+});
 console.log(`\nall ${n} snow-odds checks passed`);
