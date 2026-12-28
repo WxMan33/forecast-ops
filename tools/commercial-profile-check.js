@@ -179,6 +179,28 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
       const line = await p.evaluate(() => (document.querySelector('#blendLine') || {}).textContent || '');
       check(/NWS forecast grid/.test(line) && !Object.keys(st.restricted).length && !Object.keys(st.outside).length, `default (no profile named): commercial, restricted ${list(st.restricted)}`);
       await ctx.close(); }
+    /* venue search on the commercial profile: U.S. Census town names from our own file, no geocoder request; the event form
+       may use a town for an area forecast, the venue form opens the map over the town for a pin (owner digest, #84) */
+    { const { ctx, p, st } = await open(browser, base);
+      await p.goto(`${base}/event-beta.html#upcoming`); await settle(p);
+      await p.click('#upAdd'); await p.waitForFunction(() => document.getElementById('editDlg').open, null, { timeout: 10000 });
+      const cap = await p.evaluate(() => document.querySelector('#fCity').parentElement.textContent);
+      await p.fill('#fCity .vs-q', 'Columbus OH'); await p.click('#fCity .vs-go'); await p.waitForSelector('#fCity .vs-hit', { timeout: 10000 });
+      const a = await p.evaluate(() => ({ hits: [...document.querySelectorAll('#fCity .vs-hit')].map((b) => b.textContent), msg: document.querySelector('#fCity .vs-msg').textContent, foot: document.querySelector('#fCity .vs-foot').textContent, ph: document.querySelector('#fCity .vs-q').placeholder }));
+      await p.fill('#fCity .vs-q', 'Paul Brown Stadium'); await p.click('#fCity .vs-go'); await p.waitForFunction(() => /No U.S. town matches/.test(document.querySelector('#fCity .vs-msg').textContent), null, { timeout: 10000 });
+      const none = await p.evaluate(() => document.querySelector('#fCity .vs-msg').textContent);
+      check(/Find the town, then pin the venue/.test(cap) && a.ph === 'Town, e.g. Cincinnati, OH' && /^Use Columbus, OH for planning/.test(a.hits[0] || '') && /area forecast/.test(a.msg) && /U\.S\. Census Bureau/.test(a.foot)
+        && /drop a pin at the venue or enter coordinates/.test(none) && !Object.keys(st.outside).length && !Object.keys(st.restricted).length,
+        `commercial venue search: Census towns, no geocoder request; a town is an area forecast, a venue name says to pin it (${a.hits[0]}; "${none.slice(0, 70)}"; outside ${list(st.outside)})`);
+      await p.keyboard.press('Escape');
+      await p.evaluate(() => window.BetaUpcoming.editVenue(null, {})); await p.waitForSelector('#vCity .vs-q', { timeout: 10000 });
+      await p.fill('#vCity .vs-q', 'Columbus, Ohio'); await p.click('#vCity .vs-go'); await p.waitForSelector('#vCity .vs-hit', { timeout: 10000 });
+      const hit = await p.evaluate(() => document.querySelector('#vCity .vs-hit').textContent);
+      await p.click('#vCity .vs-hit'); await p.waitForSelector('dialog.vs-pin[open]', { timeout: 10000 });
+      const pinAt = await p.evaluate(() => document.querySelector('#vsPinAt').textContent);
+      check(/^Columbus, OH/.test(hit) && /Pin the venue near here/.test(hit) && pinAt === 'No pin yet.',
+        `venue form: a town opens the map over it with no pin placed, so the venue is pinned, never the town centre ("${hit}"; "${pinAt}")`);
+      await ctx.close(); }
     /* the personal profile is opt-in and stays on: Upcoming -> open the event keeps ?data=personal; the extensionless
        address Cloudflare Pages also serves (/event-beta) opens on the commercial profile like event-beta.html */
     { const { ctx, p } = await open(browser, base, { personal: true });
