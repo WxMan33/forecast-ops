@@ -426,6 +426,11 @@ eq(C.verify.record({ kind: "daily", source: "nws", values: { hi: 60 } }).schema,
   const off = C.blend.addSources(mk(), null, null, { countOnce: false }); eq([off.models.gfs_seamless.h.temperature_2m, off.countedOnce], [sm.temperature_2m, undefined], "count once: the verification scorer opts out");
   eq(C.blend.PREFERRED.appliedId, C.blend.PREFERRED.id + "+" + C.blend.SOURCE_POLICY.id, "count once: applied recipe version names the weights and the source policy");
   const noH = mk(); delete noH.models.gfs_hrrr; C.blend.addSources(noH, null, null); eq([noH.models.gfs_seamless.h.temperature_2m, noH.countedOnce], [sm.temperature_2m, {}], "count once: no HRRR loaded, GFS kept in full");
+  /* owner decision (a): native GFS is its own model, so it keeps its weight beside HRRR even where its values equal HRRR's */
+  const nat = mk(); nat.models.gfs_native = nat.models.gfs_seamless; delete nat.models.gfs_seamless;
+  nat.models.gfs_native.h = JSON.parse(JSON.stringify(hr)); C.blend.addSources(nat, null, null);
+  eq([nat.models.gfs_native.h.temperature_2m, nat.models.gfs_native.sameAs, nat.countedOnce], [hr.temperature_2m, undefined, {}], "option (a): native GFS is never counted once, even at hours equal to HRRR");
+  eq(C.blend.DUPLICATES.map((d) => d.id), ["gfs_seamless"], "option (a): count-once covers the aliased source only (Open-Meteo's GFS seamless)");
 }
 /* Event Manager's winter box leaves out UKMO (CC BY-SA); the Winter page keeps it */
 {

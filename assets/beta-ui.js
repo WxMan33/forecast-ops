@@ -5,7 +5,7 @@
   "use strict";
   const O = root.Ops, C = O.Core, CFG = C.config, S = root.BetaStory, H = 3600e3;
   const esc = O.esc, fin = (x) => typeof x === "number" && Number.isFinite(x);
-  const NAMES = Object.fromEntries([...CFG.blend.models, ...CFG.blend.extra, ...CFG.thunder.models].map((m) => [m.id, m.name.replace(/ \(\d+ members\)$/, "")]));
+  const NAMES = Object.fromEntries([...CFG.blend.models, ...CFG.blend.extra, ...CFG.thunder.models].map((m) => [m.id, m.name.replace(/ \(\d+ members\)$/, "")]).concat([["gfs_native", "GFS"]]));
 
   /* ---------- time: weekday + clock + zone, with a relative hint ---------- */
   const fmt = {
@@ -50,14 +50,17 @@
   /* ---------- data: the same requests and recipe as Model Blend / overview ---------- */
   /* Cincinnati's tuned recipe where it was set (Cincinnati DMA); the site's default ten-source recipe elsewhere,
      labelled unverified for that market. Missing feeds are named; whatever loaded stays usable. */
-  const FEED_NAMES = { nws_grid: "NWS forecast grid", ...Object.fromEntries([...CFG.blend.models, ...CFG.blend.extra].map((m) => [m.id, m.name.replace(/ \(\d+ members\)$/, "")])) };
+  const FEED_NAMES = { nws_grid: "NWS forecast grid", gfs_native: "GFS", ...Object.fromEntries([...CFG.blend.models, ...CFG.blend.extra].map((m) => [m.id, m.name.replace(/ \(\d+ members\)$/, "")])) };
   function recipeFor(mk) {
     if (mk.tuned) { const RB = O.blendRecipe(); return { ...RB, label: "Cincinnati-tuned blend", verified: "Weights tuned for CVG; prospective verification at CVG is under way." }; }
     return { preset: "preferred", ws: C.blend.presetWeights("preferred", CFG.blend, {}), rules: C.blend.presetRules("preferred"), label: "Default blend recipe", verified: "Not verified for this market: weights were chosen for Cincinnati, not tested here." };
   }
   /* commercial profile: the sources present, each at today's preferred-preset weight (no new weighting) */
   const PRESET = C.blend.presetWeights("preferred", CFG.blend, {});
-  const COMMERCIAL_RECIPE = { preset: "commercial", ws: { nws_grid: PRESET.nws, ncep_rrfs_conus: PRESET.ncep_rrfs_conus, rrfs_ens: PRESET.rrfs_ens, ncep_nbm_conus: PRESET.ncep_nbm_conus, gefs: PRESET.gefs }, rules: null, label: "NWS forecast grid",
+  const COMMERCIAL_RECIPE = { preset: "commercial", ws: { nws_grid: PRESET.nws, ncep_rrfs_conus: PRESET.ncep_rrfs_conus, rrfs_ens: PRESET.rrfs_ens, ncep_nbm_conus: PRESET.ncep_nbm_conus, gefs: PRESET.gefs,
+    /* native GFS keeps the recipe's GFS weight at every hour, HRRR's 48 h included (owner decision (a), heads-up#84): it is a
+       separate model from HRRR, so count-once (which drops only an exact repeat, Open-Meteo's GFS seamless) never applies */
+    gfs_native: PRESET.gfs_seamless }, rules: null, label: "NWS forecast grid",
     verified: "Commercial profile (preview): National Weather Service and NOAA data only." };
   /* our native RRFS point feed (NOAA, public domain) covers venues within 3 km of CVG; older than the direct reader allows: not used */
   const RRFS_PT = { lat: 39.04456, lon: -84.67229 }, nearRrfs = (w) => Math.hypot((w.lat - RRFS_PT.lat) * 111.2, (w.lon - RRFS_PT.lon) * 86.4) <= 3;
@@ -66,6 +69,7 @@
      with ?points=sample, and the page then says it is sample data from that run */
   /* blend: false keeps a file out of the blend (HRRR here gives the winter box its precipitation type only) */
   const POINT_SOURCES = [{ file: "nbm", id: "ncep_nbm_conus", kind: "deterministic", name: "NBM", maxAgeH: 18 }, { file: "gefs", id: "gefs", kind: "ensemble", name: "GEFS", maxAgeH: 30 },
+    { file: "gfs", id: "gfs_native", kind: "deterministic", name: "GFS", maxAgeH: 30 }, // same job and cadence as GEFS
     { file: "hrrr", id: "hrrr_point", kind: "deterministic", name: "HRRR", maxAgeH: 10, blend: false }]; // HRRR files come 6-hourly, about 2 h 20 min after the cycle: up to ~8.5 h old
   /* lightning potential on the commercial profile: the NBM's own thunder chance, through the isolated tier mapping
      (assets/nbm-thunder-tiers.js, placeholder thresholds). An hour without an hourly value takes the window it falls in. */
@@ -156,7 +160,7 @@
         });
         if (B.models.ncep_rrfs_conus) B.noaa.push({ name: "RRFS", id: "ncep_rrfs_conus", members: B.models.rrfs_ens ? B.models.rrfs_ens.n : 0 });
       }
-      /* NBM and GEFS at our fixed sites, through the same payload and licence check */
+      /* NBM, GEFS and GFS at our fixed sites, through the same payload and licence check */
       (parts.PF || []).forEach((f, k) => {
         const s = POINT_SOURCES[k];
         /* a file that came back but can't be read (a web page sent for it, or JSON without points) is named unreadable; a

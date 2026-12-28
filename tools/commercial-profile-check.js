@@ -33,7 +33,7 @@ function rrfsFeed(ageH = 3) { const init = NOW - ageH * 3600e3 - ((NOW - ageH * 
     units: { temperature_2m: '°C', precipitation: 'mm', snowfall: 'cm', visibility: 'm' }, members }; }
 
 /* ws2's checked-in NOAA sample point files (docs/beta/points-sample/), moved in time so their run is `ageH` old at NOW; `sample` as given */
-const POINTS = Object.fromEntries(['nbm', 'gefs', 'hrrr'].map((m) => [m, JSON.parse(fs.readFileSync(path.join(root, 'docs/beta/points-sample', m + '-sites.json'), 'utf8'))]));
+const POINTS = Object.fromEntries(['nbm', 'gefs', 'hrrr', 'gfs'].map((m) => [m, JSON.parse(fs.readFileSync(path.join(root, 'docs/beta/points-sample', m + '-sites.json'), 'utf8'))]));
 function pointsAt(m, ageH, sample) { const f = JSON.parse(JSON.stringify(POINTS[m])), d = Math.floor((NOW - ageH * 3600e3) / 3600e3) * 3600e3 - Date.parse(f.cycle), mv = (t) => new Date(Date.parse(t) + d).toISOString().slice(0, 16) + 'Z';
   f.cycle = new Date(Date.parse(f.cycle) + d).toISOString().slice(0, 19) + 'Z'; f.generatedAt = new Date(Date.parse(f.cycle) + 3600e3).toISOString().slice(0, 19) + 'Z'; f.times = f.times.map(mv);
   f.points.forEach((p) => Object.values(p.members).forEach((b) => Object.values(b.intervals || {}).forEach((a) => a.forEach((x) => { x.s = mv(x.s); x.e = mv(x.e); }))));
@@ -46,7 +46,7 @@ async function open(browser, base, { phone = false, seed = true, scenario = {}, 
   await ctx.route('**/*', async (r) => {
     const u = new URL(r.request().url());
     if (u.origin === base && /\/data\/census\/us-places\.json$/.test(u.pathname)) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(PLACES) });
-    if (u.origin === base && points && /\/(feeds\/points|docs\/beta\/points-sample)\/(nbm|gefs|hrrr)-sites\.json$/.test(u.pathname)) { const m = /(nbm|gefs|hrrr)-sites/.exec(u.pathname)[1]; return typeof points[m] === 'number' ? r.fulfill({ status: points[m], contentType: 'application/json', body: '{}' }) : typeof points[m] === 'string' ? r.fulfill({ status: 200, contentType: 'text/html', body: points[m] }) : points[m] ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(points[m]) }) : r.fulfill({ status: 404, body: '' }); }
+    if (u.origin === base && points && /\/(feeds\/points|docs\/beta\/points-sample)\/(nbm|gefs|hrrr|gfs)-sites\.json$/.test(u.pathname)) { const m = /(nbm|gefs|hrrr|gfs)-sites/.exec(u.pathname)[1]; return typeof points[m] === 'number' ? r.fulfill({ status: points[m], contentType: 'application/json', body: '{}' }) : typeof points[m] === 'string' ? r.fulfill({ status: 200, contentType: 'text/html', body: points[m] }) : points[m] ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(points[m]) }) : r.fulfill({ status: 404, body: '' }); }
     if (u.origin === base) return r.continue();
     if (RESTRICTED.some((x) => x.test(u.hostname))) { st.restricted[key(u)] = (st.restricted[key(u)] || 0) + 1;
       if (st.personal && /open-meteo\.com$/.test(u.hostname)) { const a = await sim.answer(u.href, scenario, NOW, []).catch(() => null); if (a) return r.fulfill({ status: a.status, headers: CORS, contentType: 'application/json', body: a.body }); }
@@ -247,12 +247,20 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
         const r = await p.evaluate(() => { document.querySelectorAll('details').forEach((d) => (d.open = true)); const g = document.getElementById('gapFlag');
           return { gap: g && !g.hidden ? g.textContent.replace(/\s+/g, ' ') : '', cov: ((document.getElementById('sourceCoverage') || {}).textContent || '').replace(/\s+/g, ' '), all: document.body.textContent.replace(/\s+/g, ' ') }; });
         await ctx.close(); return r; };
-      const far = await gap({ nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false), hrrr: pointsAt('hrrr', 1, false) }, [EVENT]);
+      const far = await gap({ nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false), gfs: pointsAt('gfs', 5, false), hrrr: pointsAt('hrrr', 1, false) }, [EVENT]);
       check(!far.gap && !/did not answer in time/.test(far.all) && /1 of 1 sources complete/.test(far.cov) && !/NBM|GEFS|RRFS|HRRR/.test(far.cov) && !/nws_grid/.test(far.cov) && /Our NOAA point files have no site within 3 km of this venue, so they aren't used here\./.test(far.all),
         `no NOAA site within 3 km: no "Missing guidance", no false reason, no NOAA point model listed in sources and coverage, no raw source id, and the briefing says why the NWS grid is the only source (${far.gap.slice(0, 90) || 'no gap flag'}${(/.{40}(NBM|GEFS|RRFS|HRRR).{40}/.exec(far.cov) || [''])[0]})`);
       const stale = await gap({ nbm: pointsAt('nbm', 40, false), gefs: pointsAt('gefs', 4, false) }, [AIR]);
       check(/NBM: run older than allowed/.test(stale.gap) && /RRFS 3 km: RRFS point feed (unavailable|did not answer)/.test(stale.gap) && !/did not answer in time/.test(stale.gap),
         `at a covered venue, a stale NBM run and an absent RRFS feed are missing with their real reasons (${(/Why each source is missing.*$/.exec(stale.gap) || [stale.gap || 'no gap flag'])[0].slice(0, 160)})`); }
+    /* owner decision (a): native GFS joins beside NBM and GEFS at the recipe's GFS weight and is named; stale, it is left out */
+    { const { v, st } = await runCase('', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false), gfs: pointsAt('gfs', 5, false) });
+      check(/NOAA NBM, GEFS with 31 members, GFS/.test(v.line) && /NOAA NBM, GEFS, GFS \(public domain\)/.test(v.foot) && /NOAA runs: NBM .* UTC, GEFS .* UTC, GFS .* UTC/.test(v.all), `native GFS point file, recent run: joins and is named on the sources line, footer and runs ("${v.line.slice(0, 120)}")`);
+      check(!Object.keys(st.restricted).length && !st.errors.length, `native GFS: no restricted request, no page error`); }
+    { const { v } = await runCase('', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false), gfs: pointsAt('gfs', 40, false) });
+      check(/NOAA NBM, GEFS with 31 members/.test(v.line) && !/GFS(?! *with)/.test(v.line.replace(/GEFS/g, '')) && /NOAA GFS point file: older than allowed, not used/.test(v.all), 'native GFS point file, stale run: left out and named'); }
+    { const { v } = await runCase('', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false), gfs: pointsAt('gfs', 5, false) }, [EVENT]);
+      check(!/gfs_native/.test(v.all + v.pdf) && !/GFS/.test(v.line.replace(/GEFS/g, '')), 'native GFS at a venue with no site: not used, and never shown by its raw id'); }
     { const { v } = await runCase('', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false) }, [DEN]);
       check(/NOAA NBM, GEFS with 31 members/.test(v.line), 'NOAA point files at the Denver site: NBM and GEFS join there too'); }
     /* 9. lightning potential from the NBM's thunder chance, through the isolated placeholder tiers (nbm-thunder-tiers.js) */
