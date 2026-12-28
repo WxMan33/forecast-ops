@@ -60,6 +60,21 @@ MODELS = {
             "units": {"snowfall": "m"},
             "attribution": "NOAA/NWS National Blend of Models"},
 }
+# Vertical profiles (ws0): temperature, relative humidity, geopotential height and wind on the pressure levels the Winter
+# page's profile method reads (1000 to 500 hPa), with surface pressure, 2 m temperature and the model's terrain height.
+# Separate files from the surface feeds, so each can be scheduled (and costed) on its own. Levels the model puts below
+# its own surface pressure are written null: the model fills them by extrapolation, so they are not a forecast.
+PROFILE_LEVELS = (1000, 975, 950, 925, 900, 850, 800, 700, 600, 500)
+PROFILE = {"surface_pressure": ("PRES", "surface", "inst"), "temperature_2m": ("TMP", "2 m above ground", "inst"),
+           "terrain_height": ("HGT", "surface", "static"),
+           **{f"{n}_{p}hPa": (v, f"{p} mb", "inst") for p in PROFILE_LEVELS
+              for n, v in (("temperature", "TMP"), ("relative_humidity", "RH"), ("geopotential_height", "HGT"), ("wind_u", "UGRD"), ("wind_v", "VGRD"))}}
+MODELS["hrrr_profile"] = {"root": MODELS["hrrr"]["root"],
+                          "key": lambda c, h, e=None: f"hrrr.{c:%Y%m%d}/conus/hrrr.t{c:%H}z.wrfprsf{h:02d}.grib2",
+                          "hours": MODELS["hrrr"]["hours"], "fields": PROFILE, "attribution": "NOAA/NCEP HRRR (pressure levels)"}
+MODELS["gfs_profile"] = {"root": MODELS["gfs"]["root"], "key": MODELS["gfs"]["key"],
+                         "hours": lambda c: list(range(0, 121, 3)),  # 5 days, 3-hourly: the Winter page's window
+                         "fields": PROFILE, "attribution": "NOAA/NCEP GFS (pressure levels)"}
 # RRFS (operational bucket, the one tools/rrfs-point.py reads): 3 km CONUS, hourly, 84 h at 00/06/12/18Z, else 18 h.
 MODELS["rrfs"] = {"root": "https://noaa-rrfs-ops-pds.s3.amazonaws.com/",
                   "key": lambda c, h, e=None: f"rrfs.{c:%Y%m%d}/{c:%H}/rrfs.t{c:%H}z.2dfld.3km.f{h:03d}.conus.grib2",
@@ -120,7 +135,9 @@ MODELS["aifs"] = {"root": ECMWF_ROOT, "index": "ecmwf", "license": "CC-BY-4.0", 
                    "precipitation": ("APCP", "surface", "acc"), "wind_u_10m": ("UGRD", "10 m above ground", "u"),
                    "wind_v_10m": ("VGRD", "10 m above ground", "v"), "cloud_cover": ("TCDC", "entire atmosphere", "inst")},
                   "attribution": "© ECMWF, ECMWF open data, AIFS Single (CC BY 4.0), source www.ecmwf.int"}
-UNITS = {"temperature_2m": "°C", "dew_point_2m": "°C", "precipitation": "mm", "wind_speed_10m": "kn", "wind_direction_10m": "°",
+UNITS = {**{f"{n}_{p}hPa": u for p in PROFILE_LEVELS for n, u in (("temperature", "°C"), ("relative_humidity", "%"),
+            ("geopotential_height", "m"), ("wind_speed", "kn"), ("wind_direction", "°"))},
+         "temperature_2m": "°C", "dew_point_2m": "°C", "precipitation": "mm", "wind_speed_10m": "kn", "wind_direction_10m": "°",
          "wind_gusts_10m": "kn", "cape": "J/kg", "visibility": "m", "cloud_cover": "%",
          "frozen_precip_percent": "%", "surface_pressure": "hPa", "rain_flag": "0/1", "snow_flag": "0/1",
          "freezing_rain_flag": "0/1", "ice_pellets_flag": "0/1", "ptype": "category", "snowfall": "cm",
@@ -337,6 +354,12 @@ class Collector:
             why.setdefault(name, {}).setdefault(reason, 0)
             why[name][reason] += 1
         for name, (var, level, kind) in self.m["fields"].items():
+            if kind == "static":  # a fixed field (terrain): one read, from the first file that has it
+                for i, h in enumerate(hours):
+                    rng = find(idx[h], var, level, "anl" if h == 0 else f"{h} hour fcst", self.ens) if idx[h] else None
+                    if rng: jobs.append((name, i, h, [(h, rng, var, +1)])); break
+                else: gap(name, 0, f"no {var} {level} record in any file")
+                continue
             covered = 0  # probwin: windows are chained end to end from the cycle start, never overlapping
             for i, h in enumerate(hours):
                 rows = idx[h]
@@ -461,7 +484,7 @@ def hourly_for(raw, units, k, hours=None, spans=None, cycle=None):
     value inside any interval is nulled too, so a total is never counted twice or spread over invented hours."""
     hourly, intervals = {}, {}
     for name in raw:
-        if name in ("wind_u_10m", "wind_v_10m"): continue
+        if name.startswith(("wind_u_", "wind_v_")) or name in STATIC: continue
         vals = [convert(name, v, units.get(name, "")) for v in raw[name][k]]
         sp = (spans or {}).get(name)
         if sp:
@@ -482,6 +505,16 @@ def hourly_for(raw, units, k, hours=None, spans=None, cycle=None):
         hourly["wind_speed_10m"] = [None if u is None or v is None else round(math.hypot(u, v) * KN, 1) for u, v in zip(us, vs)]
         hourly["wind_direction_10m"] = [None if u is None or v is None else round((math.degrees(math.atan2(-u, -v)) + 360) % 360)
                                         for u, v in zip(us, vs)]
+    for u_name in [n for n in raw if n.startswith("wind_u_") and n != "wind_u_10m"]:  # winds on pressure levels
+        lev = u_name[len("wind_u_"):]; us, vs = raw[u_name][k], raw["wind_v_" + lev][k]
+        hourly["wind_speed_" + lev] = [None if u is None or v is None else round(math.hypot(u, v) * KN, 1) for u, v in zip(us, vs)]
+        hourly["wind_direction_" + lev] = [None if u is None or v is None else round((math.degrees(math.atan2(-u, -v)) + 360) % 360)
+                                           for u, v in zip(us, vs)]
+    if any(LEVEL.search(n) for n in hourly):  # below the model's own surface (or surface pressure unknown): not a forecast
+        sp = hourly.get("surface_pressure") or [None] * len(next(iter(hourly.values())))
+        for n in [n for n in hourly if LEVEL.search(n)]:
+            p = int(LEVEL.search(n).group(1))
+            hourly[n] = [None if sp[i] is None or p > sp[i] else v for i, v in enumerate(hourly[n])]
     if all(f in hourly for f in FLAG_TYPE):
         def kind(i):
             vals = {FLAG_TYPE[f]: hourly[f][i] for f in FLAG_TYPE}
@@ -495,6 +528,15 @@ def hourly_for(raw, units, k, hours=None, spans=None, cycle=None):
             return None
         hourly["ptype"] = [kind(i) for i in range(len(hourly["rain_flag"]))]
     return hourly, intervals
+
+
+STATIC = {"terrain_height"}  # fields read once per run and written on each point, not per hour
+LEVEL = re.compile(r"_(\d+)hPa$")
+
+
+def statics(raw, units, k):
+    """{name: value} for this point's fixed fields (terrain height in m)."""
+    return {n: next((round(v, 1) for v in raw[n][k] if v is not None), None) for n in STATIC if n in raw}
 
 
 def missing_in(model, fields, raw, rows):
@@ -523,6 +565,7 @@ def build_sets(model, cycle, point_sets, workers):
     bounds, lo = [], 0
     for ps in point_sets: bounds.append(range(lo, lo + len(ps))); lo += len(ps)
     grid, out_members, unavailable, why, errors, ev, nbytes, hours = {}, {}, {}, {}, [], [], 0, None
+    point_static = []
     missing = [{} for _ in point_sets]
     rotated = None
     for mem in members:
@@ -534,6 +577,7 @@ def build_sets(model, cycle, point_sets, workers):
             continue
         hours = hours or hrs
         out_members[label(mem)] = [hourly_for(raw, units, k, hrs, c.spans, cycle) for k in range(len(points))]
+        if mem is None or not point_static: point_static[:] = [statics(raw, units, k) for k in range(len(points))]
         for ms, rows in zip(missing, bounds):
             for name, r in missing_in(model, spec["fields"], raw, rows).items():
                 ms.setdefault(name, r if mem is None else f"{r} ({label(mem)})")
@@ -546,7 +590,7 @@ def build_sets(model, cycle, point_sets, workers):
         rotated = getattr(c, "rotated", None) or rotated
     if hours is None: raise SystemExit(f"{model} {cycle:%Y%m%d%H}: no member files found")
     for d in (*missing, unavailable, why):
-        for name in [n for n in d if n.split("@")[0] in ("wind_u_10m", "wind_v_10m")]: d.pop(name)
+        for name in [n for n in d if n.split("@")[0].startswith(("wind_u_", "wind_v_"))]: d.pop(name)
     times = [(cycle + dt.timedelta(hours=h)).strftime("%Y-%m-%dT%H:00Z") for h in hours]
     stats = {"messages": len(ev), "bytes": nbytes, "seconds": round(time.time() - t0, 1), "errors": errors[:20], "errorCount": len(errors),
              **({"windRotation": rotated} if rotated else {})}
@@ -557,6 +601,7 @@ def build_sets(model, cycle, point_sets, workers):
         for k in rows:
             p, near = points[k], (next(iter(grid.values()))[k] if grid else None)
             out_points.append({**{x: p[x] for x in ("id", "name", "lat", "lon")}, "grid": near,
+                               **({"terrain_m": point_static[k]["terrain_height"]} if point_static and "terrain_height" in point_static[k] else {}),
                                "members": {lab: {"hourly": per[k][0], **({"intervals": per[k][1]} if per[k][1] else {})}
                                            for lab, per in out_members.items()}})
         feeds.append(feed_dict(model, cycle, spec, generated, times, out_points, out_members, ms, unavailable, why, stats))
@@ -583,6 +628,12 @@ def feed_dict(model, cycle, spec, generated, times, out_points, out_members, mis
                                     "precipitation, so the four do not sum to 100"} if "ptype_probability_rain" in spec["fields"] else {}),
             **({"derived": {"cape": "most-unstable CAPE (ECMWF mucape)", "wind_gusts_10m": "maximum gust since the previous step (ECMWF 10fg)"}}
                if spec.get("index") == "ecmwf" and "cape" in spec["fields"] else {}),
+            **({"profile": "pressure-level temperature (°C), relative humidity (%), geopotential height (m above sea level) and "
+                           "wind (kn, from u and v) at 1000 to 500 hPa, as the model writes them. A level below the model's own "
+                           "surface pressure at that time is null (models fill those by extrapolation), and every level is null "
+                           "when surface pressure is unavailable. terrain_m on each point is the model's surface height (HGT), "
+                           "for heights above ground. Missing records stay null; nothing is interpolated between levels"}
+               if "temperature_850hPa" in spec["fields"] else {}),
             **({"ptype": "from the model's categorical flags at each hour, in this order: CFRZR freezing_rain, else CICEP sleet, "
                          "else CRAIN and CSNOW mix, else CRAIN rain, else CSNOW snow, else null; null too when any flag is "
                          "unavailable (see the flag's unavailableWhy)",

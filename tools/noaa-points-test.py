@@ -162,6 +162,14 @@ def _rdec(h, rng, var):  # what decode records for a grid-relative HRRR record
 rc_.decode = _rdec
 _, rraw, _, _, _, rerr = rc_.run()
 assert not rerr and (round(rraw["wind_u_10m"][0][0], 6), round(rraw["wind_v_10m"][0][0], 6)) == tuple(round(x, 6) for x in m.earth_relative(10.0, 0.0, -67.5, cone, 262.5)), rraw
+# profiles: level winds pair up by level and are turned too (ws3, heads-up#84 8162917053)
+pc_ = m.Collector("hrrr_profile", m.dt.datetime(2026, 12, 28, 12, tzinfo=m.UTC), [{"id": "a", "lat": 46.5, "lon": -67.5}])
+pc_.rot, pc_.rot_lons = {"UGRD": (cone, 262.5), "VGRD": (cone, 262.5)}, [-67.5]
+praw = {n: [[None]] for n in m.PROFILE}
+praw["wind_u_500hPa"], praw["wind_v_500hPa"], praw["wind_u_850hPa"], praw["wind_v_850hPa"] = [[10.0]], [[0.0]], [[0.0]], [[10.0]]
+pc_.rotate_winds(praw)
+assert (praw["wind_u_500hPa"][0][0], praw["wind_v_500hPa"][0][0]) == m.earth_relative(10.0, 0.0, -67.5, cone, 262.5)
+assert (praw["wind_u_850hPa"][0][0], praw["wind_v_850hPa"][0][0]) == m.earth_relative(0.0, 10.0, -67.5, cone, 262.5)
 # decode reads the flag from the GRIB itself: a grid-relative wind on a grid we can't rotate is refused, not used as is
 from eccodes import codes_grib_new_from_samples, codes_set, codes_get_message, codes_release as _rel
 def _msg(rel, grid="regular_ll"):
@@ -201,6 +209,48 @@ assert m.acc_windows(m.ecmwf_inventory(two), "APCP", "surface", 6, c8.ens) == {0
 assert m.Collector("gefs", m.dt.datetime(2026, 12, 26, 12, tzinfo=m.UTC), [], member="c00").ens == r"ENS=(low-res ctl|hi-res ctl)"
 assert m.convert("precipitation", 0.0021, "m") == 2.1 and m.convert("cloud_cover", 0.5, "(0 - 1)") == 50.0
 
+# vertical profiles (ws0): pressure-level fields read by byte range, a level below the model's own surface pressure is null,
+# every level is null when surface pressure is unavailable, a missing record stays missing, terrain is read once.
+def prof_rows(h):
+    recs = [("TMP", "2 m above ground")] + ([("PRES", "surface")] if h != 2 else []) + [("HGT", "surface")]
+    recs += [(v, f"{p} mb") for p in m.PROFILE_LEVELS for v in ("TMP", "RH", "HGT", "UGRD", "VGRD") if not (h == 1 and v == "RH" and p == 850)]
+    return m.inventory("\n".join(f"{i+1}:{1000*(i+1)}:d=2026122812:{v}:{lv}:{'anl' if h == 0 else f'{h} hour fcst'}:" for i, (v, lv) in enumerate(recs))
+                       + "\n999:999000:d=x:END:x:y:"), recs
+pv, pcalls = {}, []
+for h in (0, 1, 2):
+    for i, (v, lv) in enumerate(prof_rows(h)[1]):
+        p_ = int(lv.split()[0]) if lv.endswith(" mb") else None
+        pv[(h, 1000 * (i + 1))] = {"PRES": 95000.0, "HGT": 500.0 if p_ is None else 12000 - 10 * p_, "UGRD": 10.0, "VGRD": 0.0, "RH": 80.0}.get(v, 260.0 + (p_ or 1000) / 50)
+def prof_decode(h, rng, var):
+    pcalls.append((h, var)); return [pv[(h, rng[0])]], {"TMP": "K", "PRES": "Pa", "HGT": "gpm", "RH": "%"}.get(var, "m s**-1"), None
+pc = m.Collector("hrrr_profile", m.dt.datetime(2026, 12, 28, 12, tzinfo=m.UTC), [{"id": "x", "lat": 39.0, "lon": -84.7}])
+pc.m = {**pc.m, "hours": lambda _c: [0, 1, 2]}
+pc._idx = lambda h: prof_rows(h)[0]
+pc.decode = prof_decode
+hrs, raw, units, missing, unavailable, errors = pc.run()
+assert not errors and pcalls.count((0, "HGT")) == 11 and sum(1 for h, v in pcalls if v == "HGT") == 31, "terrain read once (10 levels x 3 hours + 1)"
+hh, _ = m.hourly_for(raw, units, 0, hrs, pc.spans, pc.cycle)
+assert m.statics(raw, units, 0) == {"terrain_height": 500.0} and "terrain_height" not in hh
+assert hh["surface_pressure"] == [950.0, 950.0, None]
+assert hh["temperature_1000hPa"] == hh["temperature_975hPa"] == [None, None, None], "below the 950 hPa surface: null, never the extrapolated value"
+assert hh["temperature_950hPa"][2] is None and hh["temperature_500hPa"][2] is None, "surface pressure unavailable: every level null"
+assert hh["temperature_950hPa"][0] == round(260.0 + 950 / 50 - 273.15, 1) and hh["geopotential_height_500hPa"][0] == 7000.0
+assert hh["relative_humidity_850hPa"] == [80.0, None, None] and unavailable == {"relative_humidity_850hPa": [1], "surface_pressure": [2]}, unavailable
+assert hh["wind_speed_500hPa"][0] == round(10 * m.KN, 1) and hh["wind_direction_500hPa"][0] == 270 and not any(k.startswith("wind_u_") for k in hh)
+pf_ = m.feed_dict("hrrr_profile", pc.cycle, m.MODELS["hrrr_profile"], "", [], [{"id": "x", "members": {"deterministic": {"hourly": hh}}}], {}, {}, {}, {}, {})
+assert "null" in pf_["profile"] and "terrain_m" in pf_["profile"] and pf_["units"]["geopotential_height_850hPa"] == "m" and pf_["units"]["wind_speed_850hPa"] == "kn"
+_saved = (m.Collector._idx, m.Collector.decode, m.MODELS["hrrr_profile"]["hours"])  # the whole build, downloads stubbed
+m.Collector._idx, m.Collector.decode = (lambda self, h: prof_rows(h)[0]), (lambda self, h, rng, var: prof_decode(h, rng, var))
+m.MODELS["hrrr_profile"]["hours"] = lambda c: [0, 1, 2]
+try: (bf, _), = m.build_sets("hrrr_profile", pc.cycle, [[{"id": "x", "name": "x", "lat": 39.0, "lon": -84.7}]], 2)
+finally: m.Collector._idx, m.Collector.decode, m.MODELS["hrrr_profile"]["hours"] = _saved
+bp = bf["points"][0]
+assert bp["terrain_m"] == 500.0 and "terrain_height" not in bp["members"]["deterministic"]["hourly"] and "terrain_height" not in bf["missing"], bp.keys()
+assert bf["units"]["temperature_850hPa"] == "°C" and "wind_u_850hPa" not in bf["unavailableHours"] and "null" in bf["profile"]
+assert m.MODELS["hrrr_profile"]["key"](pc.cycle, 6).endswith("wrfprsf06.grib2") and m.MODELS["hrrr_profile"]["hours"](pc.cycle) == list(range(49))
+assert m.MODELS["gfs_profile"]["key"] is m.MODELS["gfs"]["key"] and m.MODELS["gfs_profile"]["hours"](pc.cycle) == list(range(0, 121, 3))
+assert "temperature_850hPa" not in m.MODELS["hrrr"]["fields"] and "temperature_850hPa" not in m.MODELS["gfs"]["fields"], "the surface feeds are unchanged"
+
 
 def check_feed(path):
     f = json.loads(Path(path).read_text())
@@ -224,9 +274,23 @@ def check_feed(path):
             if name == "snowfall": assert all(v is None or 0 <= v < 200 for v in arr), name
             if name == "surface_pressure": assert all(v is None or 400 < v < 1100 for v in arr), name
             if name in ("cloud_cover", "frozen_precip_percent"): assert all(v is None or 0 <= v <= 100 for v in arr), name
+            lv = m.LEVEL.search(name)
+            if lv:  # a pressure level: null below the model's surface, or when surface pressure is unknown
+                assert len(p["members"]) == 1, "profiles are single-member files"
+                sp = next(iter(p["members"].values()))["hourly"].get("surface_pressure") or [None] * n
+                assert all(v is None for v, s_ in zip(arr, sp) if s_ is None or int(lv.group(1)) > s_), f"{name}: a value below ground"
+                if name.startswith("relative_humidity_"): assert all(v is None or 0 <= v <= 100.5 for v in arr), name
+                if name.startswith("temperature_"): assert all(v is None or -95 < v < 50 for v in arr), name
     if "snowfall" in f["units"]:  # only a model's own snowfall, never a conversion (an owner decision)
         assert f["model"] == "nbm" and "ASNOW" in f["snowfall"] and f["units"]["snowfall"] == "cm", f["snowfall"]
     if "thunder_probability" in f["units"]: assert "window probabilities" in f["thunderProbability"]
+    if "temperature_850hPa" in f["units"]:  # profiles: terrain on every point, heights rise with every level up
+        assert "null" in f["profile"] and all(isinstance(p.get("terrain_m"), (int, float)) for p in f["points"])
+        for p in f["points"]:
+            hz = p["members"]["deterministic"]["hourly"]
+            for i in range(n):
+                zs = [hz[f"geopotential_height_{L}hPa"][i] for L in m.PROFILE_LEVELS if hz[f"geopotential_height_{L}hPa"][i] is not None]
+                assert zs == sorted(zs) and len(set(zs)) == len(zs), f"{p['id']} {f['times'][i]}: heights must rise with each level"
     assert f["license"] in ("public-domain", "CC-BY-4.0") and f["accumulation"] == "hour-ending"
     if f["license"] == "CC-BY-4.0": assert "ECMWF" in f["attribution"]
     assert set(f["units"].values()) <= {"°C", "kn", "m/s", "mm", "cm", "m", "%", "°", "J/kg", "K", "hPa", "0/1", "category"}, f["units"]

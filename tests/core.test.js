@@ -540,5 +540,46 @@ eq([C.config.metaIds.meteofrance_seamless, C.config.metaIds.jma_seamless], ["met
   assert.ok(/^\d{1,2}:\d{2}(AM|PM) \S+$/.test(C.time.clockStamp(at)), "chip time: no page zone still carries a zone name"); n++;
   eq(C.time.clockStamp(at, "Not/AZone").split(" ").length, 2, "chip time: a bad zone falls back to the browser clock, still labelled");
 }
+
+/* ---------- our own point profiles (tools/noaa-points.py hrrr_profile, real HRRR output) through the Winter method, unchanged ---------- */
+{
+  const W = C.winter, fx = (n) => require(`./fixtures/points-profile/${n}`);
+  const LV = [1000, 975, 950, 925, 900, 850, 800, 700, 600, 500];
+  const at = (f, id, t) => { const p = f.points.find((q) => q.id === id), i = f.times.indexOf(t), h = p.members.deterministic.hourly, pts = W.profile(h, i, p.terrain_m);
+    return { p, h, i, pts, st: W.structure(pts), cov: W.coverage(pts, "ptype"), b: W.bourgouin(pts) }; };
+  const cd = fx("hrrr_profile-cvg-den.json"), ice = fx("hrrr_profile-ice-terrain.json");
+  for (const f of [cd, ice]) for (const p of f.points) f.times.forEach((t, i) => {  // below-ground levels null, every other level present
+    const h = p.members.deterministic.hourly, sp = h.surface_pressure[i];
+    for (const L of LV) for (const v of ["temperature", "relative_humidity", "geopotential_height", "wind_speed"]) {
+      const x = h[`${v}_${L}hPa`][i]; assert.ok(sp != null && (L > sp ? x === null : x !== null), `${p.id} ${t} ${v} ${L} hPa (surface ${sp} hPa): ${x}`); n++;
+    }
+    assert.ok(typeof p.terrain_m === "number", `${p.id}: model terrain height`); n++;
+  });
+  cd.times.forEach((t) => {
+    const c = at(cd, "cvg", t), d = at(cd, "den", t);
+    assert.ok(c.cov.pass && c.pts.length >= 10, `profiles: CVG ${t} passes the method's coverage checks (${c.cov.why})`); n++;
+    eq(LV.filter((L) => d.h[`temperature_${L}hPa`][d.i] !== null), [800, 700, 600, 500], `profiles: DEN ${t} keeps only levels above its ~840 hPa surface`);
+    assert.ok(d.cov.pass && d.pts[1].p === 800, `profiles: DEN ${t} first level 800 hPa, coverage passes`); n++;
+  });
+  const fz = at(ice, "g4650n6750w", "2026-12-29T02:00Z");  // warm nose over a sub-freezing surface: the method calls freezing rain
+  assert.ok(fz.st.sfcT < 0 && fz.st.maxAloftT > 1.5 && fz.st.warmDepth > 800 && fz.st.coldDepth > 400 && fz.b.type === "freezing" && fz.cov.pass,
+    `profiles: Maine warm nose ${JSON.stringify({ s: fz.st.sfcT, n: fz.st.maxAloftT, w: fz.st.warmDepth, c: fz.st.coldDepth, b: fz.b.type })}`); n++;
+  eq(at(ice, "g4650n6750w", "2026-12-28T21:00Z").b.type, "freezing", "profiles: the same warm nose five hours earlier");
+  const pl = at(ice, "g4650n7200w", "2026-12-29T09:00Z");  // a shallow warm nose over a deep cold layer: sleet
+  assert.ok(pl.b.type === "sleet" && pl.st.coldDepth > 1000 && pl.st.maxAloftT > 0 && pl.st.sfcT < 0, `profiles: sleet case (${pl.b.type})`); n++;
+  ice.times.forEach((t) => {  // high terrain: Berthoud Pass at ~3500 m keeps only 600 and 500 hPa, and the method says the data is too short
+    const b = at(ice, "berthoud", t);
+    eq(LV.filter((L) => b.h[`temperature_${L}hPa`][b.i] !== null), [600, 500], `profiles: Berthoud ${t} levels`);
+    assert.ok(b.pts.length === 3 && !b.cov.pass && b.cov.why.some((w) => /data stop/.test(w)) && !(b.b && b.b.type), `profiles: Berthoud ${t} fails coverage, no type (${b.cov.why})`); n++;
+  });
+  /* missing levels stay missing: drop the cold layer's 925 and 900 hPa at the freezing-rain hour. Nothing fills them; the
+     profile is two points shorter, the gap shows in the coverage numbers, and no point at those pressures appears. */
+  const cut = JSON.parse(JSON.stringify(ice)), cp = cut.points.find((q) => q.id === "g4650n6750w").members.deterministic.hourly, ci = cut.times.indexOf("2026-12-29T02:00Z");
+  for (const L of [925, 900]) for (const v of ["temperature", "relative_humidity", "geopotential_height"]) cp[`${v}_${L}hPa`][ci] = null;
+  const miss = at(cut, "g4650n6750w", "2026-12-29T02:00Z");
+  const k950 = miss.pts.findIndex((q) => q.p === 950);
+  assert.ok(miss.pts.length === fz.pts.length - 2 && !miss.pts.some((q) => q.p === 925 || q.p === 900) && miss.pts[k950 + 1].p === 850 && miss.cov.lowGap >= fz.cov.lowGap,
+    `profiles: missing levels (${miss.pts.length} vs ${fz.pts.length} points; after 950 hPa comes ${miss.pts[k950 + 1].p} hPa)`); n++;
+}
 console.log(`ok - ${n} checks passed`);
 
