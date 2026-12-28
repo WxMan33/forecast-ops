@@ -382,4 +382,35 @@ assert "hrrr-sites) args=\"--model hrrr --every 6 --fields snowmaking --also-poi
 assert "hrrr-snowmaking-region) args=\"--model hrrr --every 6 --fields snowmaking --points tools/points/region-snowmaking.json\"" in wf, \
     "the region keeps its own run when the shared pass left no file"
 assert 'if [ "$j" = hrrr-snowmaking-region ] && [ -f "$dir/$model/latest.json" ]; then' in wf
+# ECMWF: run the workflow's own job-selection lines under each schedule, with the ENS switch off (default) and on
+import subprocess, re
+sel = wf[wf.index('case "$SCHEDULE" in'):wf.index('ens-sites"; fi') + len('ens-sites"; fi')]
+def jobs_for(schedule, ens):
+    out = subprocess.run(["bash", "-c", sel + '\necho "$jobs"'], env={"SCHEDULE": schedule, "ECMWF_ENS": ens, "PATH": "/usr/bin:/bin"},
+                         capture_output=True, text=True, check=True).stdout.split()
+    return out
+assert 'ECMWF_ENS: "on"' in wf and wf.count("ECMWF_ENS:") == 1, "one ENS switch, on (Brad, heads-up#84 8161377534)"
+assert '- cron: "50 8,20 * * *"' in wf
+assert jobs_for("50 8,20 * * *", "off") == ["ifs-sites", "aifs-sites"]
+assert jobs_for("50 8,20 * * *", "on") == ["ifs-sites", "aifs-sites", "ens-sites"]
+for sch in ("20 2,8,14,20 * * *", "5 5,11,17,23 * * *"):
+    assert not {"ifs-sites", "aifs-sites", "ens-sites"} & set(jobs_for(sch, "on")), f"no ECMWF on the NOAA schedule {sch}"
+assert jobs_for("", "off")[-2:] == ["ifs-sites", "aifs-sites"] and jobs_for("", "on")[-1] == "ens-sites", "a manual run follows the switch"
+assert 'ifs-sites|aifs-sites|ens-sites) args="--model ${j%-sites} --mirror gcs" ;;' in wf
+for mdl in ("ifs", "aifs", "ens"):
+    assert m.MIRRORS[mdl]["gcs"].startswith("https://storage.googleapis.com/ecmwf-open-data/") and "ECMWF" in m.MODELS[mdl]["attribution"]
+# ECMWF cycles at 08:50 and 20:50: IFS/ENS take the 00/12Z run; AIFS's 06/18Z run is not out yet (it posts ~5.5 h
+# after the cycle), so it steps back to 00/12Z too. Only 00Z and 12Z files "exist" here.
+real_fetch, real_exists = m.fetch, m.exists
+up = lambda url: "/00z/" in url or "/12z/" in url
+m.fetch = lambda url, limit=None: b"" if up(url) else (_ for _ in ()).throw(FileNotFoundError(url))
+m.exists = up
+try:
+    for hh, want in ((8, 0), (20, 12)):
+        at = m.dt.datetime(2026, 12, 28, hh, 50, tzinfo=m.UTC)
+        for mdl in ("ifs", "ens", "aifs"):
+            got = m.latest_cycle(mdl, now=at)
+            assert got == m.dt.datetime(2026, 12, 28, want, tzinfo=m.UTC), f"{mdl} at {hh}:50 picks {got}"
+finally:
+    m.fetch, m.exists = real_fetch, real_exists
 print("ok - one-pass checks")
