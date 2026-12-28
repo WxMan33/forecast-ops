@@ -37,13 +37,24 @@ function rrfsFeed(ageH = 3) { const init = Math.floor((NOW - ageH * 3600e3) / 36
   return { schema: 1, method: 'synthetic', generatedAt: new Date(init + 100 * 60e3).toISOString(), cycle: new Date(init).toISOString(), point: { name: 'CVG', ...RRFS_AT },
     units: { temperature_2m: '°C', precipitation: 'mm', snowfall: 'cm' }, members }; }
 
-async function open(browser, base, where, { profile = 'commercial' } = {}) {
+/* a SYNTHETIC hrrr-sites file (labelled; not a forecast): CVG, DEN and the three airports around CVG, as
+   tools/points/points.json lists them for HRRR, with fog at Lunken (LUK) from 4 to 8 AM Eastern the next morning */
+function hrrrFile() { const H = 3600e3, init = Math.floor((NOW - 2.5 * H) / (6 * H)) * 6 * H, n = 49, t = Array.from({ length: n }, (_, i) => new Date(init + i * H).toISOString().slice(0, 16) + 'Z');
+  const fog = (i) => { const m = init + i * H; return m >= Date.parse('2026-11-12T09:00Z') && m <= Date.parse('2026-11-12T13:00Z'); };
+  const S = [['cvg', 39.04456, -84.67229], ['den', 39.8561, -104.6737], ['luk', 39.10583, -84.41583], ['hao', 39.36121, -84.52061], ['mwo', 39.531, -84.3953]];
+  return { schema: 2, method: 'synthetic', note: 'SYNTHETIC test file, not a forecast', model: 'hrrr', cycle: new Date(init).toISOString().slice(0, 19) + 'Z', generatedAt: new Date(init + 2.3 * H).toISOString().slice(0, 19) + 'Z',
+    license: 'public-domain', attribution: 'NOAA/NCEP HRRR (synthetic test values)', times: t, units: { visibility: 'm', temperature_2m: '°C', dew_point_2m: '°C', precipitation: 'mm', snowfall: 'cm' },
+    points: S.map(([id, lat, lon]) => ({ id, name: id.toUpperCase(), lat, lon, grid: { index: 1, lat, lon, dist_km: 1 }, members: { deterministic: { hourly: {
+      visibility: t.map((_, i) => (id === 'luk' && fog(i) ? 800 : 16000)), temperature_2m: t.map(() => 2), dew_point_2m: t.map(() => 1.5), precipitation: t.map(() => 0), snowfall: t.map(() => 0) } } } })) }; }
+
+async function open(browser, base, where, { profile = 'commercial', hrrr = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'America/New_York' });
   const st = { meteo: 0, outside: {}, points: {}, errors: [] };
   await ctx.route('**/*', async (r) => {
     const u = new URL(r.request().url());
     const pm = /\/feeds\/points\/([a-z]+)-sites\.json$/.exec(u.pathname);
     if (pm) { st.points[pm[1]] = (st.points[pm[1]] || 0) + 1; const age = { nbm: 4, gefs: 8, ifs: 10 }[pm[1]];
+      if (pm[1] === 'hrrr' && hrrr) return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(hrrrFile()) });
       return age ? r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(at(pm[1], age)) }) : r.fulfill({ status: 404, headers: CORS, body: '' }); }
     if (/\/feeds\/rrfs-cvg\.json$/.test(u.pathname)) return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(rrfsFeed()) });
     if (u.origin === base) return r.continue();
@@ -88,6 +99,13 @@ async function open(browser, base, where, { profile = 'commercial' } = {}) {
         `CVG airport: the recipe uses exactly the sources present (In use: ${t.use})`);
       check(['nbm', 'gfs', 'gefs', 'ifs', 'ens', 'aifs'].every((m) => st.points[m] === 1), `CVG airport: each point file asked once (${JSON.stringify(st.points)})`);
       check(!st.errors.length, `CVG airport: no page errors ${st.errors.join(' | ')}`);
+      await ctx.close(); }
+    { const { ctx, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { hrrr: true });
+      check(st.meteo === 0 && !Object.keys(st.outside).length, `CVG airport + HRRR file: still no Open-Meteo or outside request (${st.meteo})`);
+      check(!/HRRR visibility \(/.test(t.msg) && /ECMWF IFS 9 km visibility \(not in ECMWF open data\)/.test(t.msg), `CVG airport + HRRR file: HRRR visibility used; IFS visibility named (${(t.msg.match(/not used: [^·]*/) || ['?'])[0]})`);
+      check(/AM fog nearby/.test(t.body) && /LUK/.test(t.body), 'CVG airport + HRRR file: the day row shows fog nearby at LUK (synthetic fog, 4-8 AM)');
+      check(!/HRRR/.test(t.use), `CVG airport + HRRR file: HRRR is still not in the blend (In use: ${t.use})`);
+      check(!st.errors.length, `CVG airport + HRRR file: no page errors ${st.errors.join(' | ')}`);
       await ctx.close(); }
     { const { ctx, st, t } = await open(browser, base, sim.VENUES.cvg);
       check(st.meteo === 0, `downtown: no Open-Meteo request (${st.meteo})`);

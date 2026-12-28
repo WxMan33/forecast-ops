@@ -63,6 +63,39 @@
     return { used, missing };
   }
 
+  /* Airport visibility (a diagnostic, never blended): HRRR visibility from our own hrrr-sites file at the point and at the
+     airports AirportVisibility.nearby() names (Lunken, Butler County, Middletown around CVG; tools/points/points.json lists
+     them for HRRR only). Each site is read on the page's own axis B.ms, as the personal profile's Open-Meteo series are.
+     ECMWF IFS visibility is not in ECMWF open data, so it is named as not used. Returns { point, sites, missing }: point is
+     { gfs_hrrr: model } or {}, sites are AirportVisibility-shaped ({ id, name, lat, lon, tz, ms, models }). */
+  const HRRR_MAX_AGE_H = 10; // HRRR files come 6-hourly, about 2 h 20 min after the cycle (as on the Event Manager)
+  function airports(B, { file = null, where, params, P = root.OpsPoint, AV = root.AirportVisibility, now = Date.now() }) {
+    const near = (AV && AV.nearby(where)) || [], ours = siteNear(file, where) || near.length;
+    // only where the cue has something to check: a site in the HRRR file or an airport nearby (Cincinnati); elsewhere, silent
+    if (!ours) return { point: {}, sites: [], missing: [] };
+    const missing = [{ id: "ecmwf_ifs", name: "ECMWF IFS 9 km visibility", why: "not in ECMWF open data" }], out = { point: {}, sites: [], missing };
+    const miss = (why) => { missing.push({ id: "gfs_hrrr", name: "HRRR visibility", why }); return out; };
+    if (!file) return miss("not available");
+    if (file.error) return miss(file.httpStatus === 404 ? "not published yet" : "unavailable");
+    if (!Array.isArray(file.points)) return miss("unreadable");
+    if (file.sample) return miss("sample run, not current");
+    if (!runFresh(file, HRRR_MAX_AGE_H, now)) return miss("older than allowed");
+    const read = (site) => { const pay = P.fromNoaaPoints(file, { point: site.id, kind: "deterministic", now }), bad = pay.error ? [pay.error] : [...(pay.problems || []), ...P.validate(pay, { commercial: true })];
+      if (bad.length) return { why: bad[0] };
+      const M = P.toModel(pay, B.ms, params), { ptype, ...h } = M.h;
+      return (h.visibility || []).some((v) => v != null) ? { model: { ...M, h, kind: "point", retrievedAt: file.__retrievedAt || null, cycle: file.cycle } } : { why: "no visibility in these hours" }; };
+    const here = siteNear(file, where);
+    if (here) { const r = read(here); if (r.model) out.point.gfs_hrrr = r.model; else missing.push({ id: "gfs_hrrr", name: "HRRR visibility here", why: r.why }); }
+    near.forEach((a) => {
+      const site = siteNear(file, a);
+      if (!site) { missing.push({ id: "gfs_hrrr", name: `HRRR visibility at ${a.id}`, why: "not in the file" }); return; }
+      const r = read(site);
+      if (!r.model) { missing.push({ id: "gfs_hrrr", name: `HRRR visibility at ${a.id}`, why: r.why }); return; }
+      out.sites.push({ ...a, tz: B.tz, ms: B.ms, models: { gfs_hrrr: r.model }, cycle: file.cycle });
+    });
+    return out;
+  }
+
   /* the one-line source note: what was used (with runs and members), what was left out and why */
   function summary({ used, missing }, nwsOk) {
     const utc = (c) => (c ? ` ${String(c).slice(5, 10).replace("-", "/")} ${String(c).slice(11, 13)}Z` : "");
@@ -71,7 +104,7 @@
       (missing.length ? ` · not used: ${missing.map((m) => `${m.name} (${m.why})`).join(", ")}` : "");
   }
 
-  const PointSources = { SOURCES, assemble, summary, siteNear, runFresh, nearRrfs };
+  const PointSources = { SOURCES, assemble, airports, summary, siteNear, runFresh, nearRrfs, HRRR_MAX_AGE_H };
   if (typeof module !== "undefined" && module.exports) module.exports = PointSources;
   else root.PointSources = PointSources;
 })(typeof window !== "undefined" ? window : globalThis);
