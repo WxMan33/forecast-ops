@@ -562,6 +562,7 @@ def latest_cycle(model, now=None, every=None):
 # heads-up#84 8136347406): its name must be its public point ID and nothing more. Uncleared venues are never listed.
 POINT_KEYS, POINT_KINDS, FILE_KEYS = {"id", "name", "lat", "lon"}, {"reference", "venue"}, {"note", "points"}
 POINT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{1,31}")
+VENUE_ID = re.compile(r"v\d{3,}")  # a venue's public point ID: v001, v002, ... never a name
 DOMAIN = {"lat": (20.0, 53.0), "lon": (-135.0, -60.0)}  # inside the HRRR/NBM CONUS grids
 MIN_APART_KM = 0.5
 
@@ -590,6 +591,8 @@ def check_points(doc, where="points file"):
         if not isinstance(p["name"], str) or not p["name"].strip() or len(p["name"]) > 40: bad(f"{at} name must be 1-40 characters")
         kind = p.get("kind", "reference")
         if kind not in POINT_KINDS: bad(f"{at} kind {kind!r} must be one of {sorted(POINT_KINDS)}")
+        if kind == "venue" and not VENUE_ID.fullmatch(p["id"]): bad(f"{at} is a venue: its id {p['id']!r} must be v followed by 3 or more digits")
+        if kind != "venue" and VENUE_ID.fullmatch(p["id"]): bad(f"{at} id {p['id']!r} is a venue ID: it needs kind \"venue\"")
         if kind == "venue" and p["name"] != p["id"]: bad(f"{at} is a venue: its name must be its public point ID ({p['id']!r})")
         for k, (lo, hi) in DOMAIN.items():
             v = p[k]
