@@ -33,7 +33,9 @@ const EXPECT = { // headline = next USABLE window (demo profile: 90 min setup, 5
    so the page must carry on without them. */
 function blendAnswer(u) {
   const sp = new URL(u).searchParams, model = sp.get('models'), names = (sp.get('hourly') || '').split(','), c = K.CASES.sustained;
-  const now = Math.floor(Date.now() / 3600e3) * 3600e3, shift = now - K.NOW;
+  /* shifted by whole days, so the case's nights stay at their own clock times whatever hour the check runs (a part-day
+     shift moved the cold night out of the 6 PM - 9 AM window and failed the live checks at some hours) */
+  const shift = Math.round((Date.now() - K.NOW) / 86400e3) * 86400e3;
   const src = model === 'gfs_seamless' || model === 'ncep_rrfs_conus' ? c.hours : model === 'gfs_hrrr' ? c.hours.slice(0, 48) : model === 'ecmwf_ifs025' ? c.models.ecmwf_ifs025 : null;
   const list = src || c.hours.slice(0, 24), es = (t) => 6.112 * Math.exp(17.62 * t / (t + 243.12));
   const td = (h) => { if (!Number.isFinite(h.tempF) || !Number.isFinite(h.rh)) return null; const t = (h.tempF - 32) * 5 / 9, g = Math.log(Math.max(h.rh, 1) / 100 * es(t) / 6.112); return (243.12 * g / (17.62 - g)) * 9 / 5 + 32; };
