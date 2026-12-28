@@ -35,6 +35,39 @@ assert not m.plain(["1", "0", "d", "TMP", "2 m above ground", "9 hour fcst", "EN
 assert not m.plain(["1", "0", "d", "TMP", "2 m above ground", "9 hour fcst", "ENS=+1", "prob >0"], m.MODELS["gefs"]["ens"])
 
 
+# ---- point files: one validated entry per site (Brad's standing venue rule, heads-up#84 8136347406) ----
+root = Path(__file__).with_name("points")
+for f in ("points.json", "region-snowmaking.json"):
+    assert m.load_points(root / f), f"{f} must pass its own validator"
+assert [p["id"] for p in m.load_points(root / "points.json")] == ["cvg", "den"], "no sites added by this change"
+def refused(doc, text):
+    try: m.check_points(doc)
+    except SystemExit as e: assert text in str(e), (text, str(e)); return
+    raise AssertionError(f"accepted: {doc}")
+ok = {"id": "v001", "name": "v001", "lat": 39.1, "lon": -84.5, "kind": "venue"}
+assert m.check_points({"points": [ok]}) == [ok], "a cleared venue with only its public ID is accepted"
+assert m.check_points({"note": "x", "points": [{"id": "cvg", "name": "CVG", "lat": 39.04, "lon": -84.67}]}), "kind is optional"
+for extra in ("customer", "event", "booking", "contact", "email", "phone", "notes", "address"):
+    refused({"points": [{**ok, extra: "x"}]}, f"fields that are not allowed: ['{extra}']")
+refused({"points": [ok], "customers": []}, "unexpected top-level keys")
+refused({"points": []}, "non-empty list")
+refused({"points": [{"id": "v001", "lat": 39.1, "lon": -84.5}]}, "missing ['name']")
+refused({"points": [{**ok, "name": "Smith wedding"}]}, "its name must be its public point ID")
+refused({"points": [{**ok, "kind": "private"}]}, "kind 'private'")
+refused({"points": [{**ok, "id": "smith-wedding", "name": "smith-wedding"}]}, "must be v followed by 3 or more digits")
+refused({"points": [{**ok, "id": "v01", "name": "v01"}]}, "must be v followed by 3 or more digits")
+refused({"points": [{"id": "v002", "name": "Smith wedding", "lat": 39.1, "lon": -84.5}]}, "is a venue ID: it needs kind")
+assert m.check_points({"points": [{**ok, "id": "v1234", "name": "v1234"}]}), "longer venue IDs are fine"
+refused({"points": [{**ok, "id": "Bad ID"}]}, "id 'Bad ID'")
+refused({"points": [ok, {**ok, "lat": 40.0}]}, "repeats id 'v001'")
+refused({"points": [ok, {**ok, "id": "v002", "name": "v002", "lat": 39.1001}]}, "within 0.5 km of 'v001'")
+refused({"points": [{**ok, "lat": 61.2}]}, "lat 61.2 is outside")
+refused({"points": [{**ok, "lon": "-84.5"}]}, "lon '-84.5' is outside")
+refused({"points": [{**ok, "lat": True}]}, "lat True is outside")
+try: m.load_points(root / "missing.json"); raise AssertionError("missing file accepted")
+except SystemExit as e: assert "cannot read" in str(e)
+print("ok - point files")
+
 # NBM alternate-row correction, through Collector.decode's index logic on a fake 4x3 grid
 def fix(idx, nx):
     row, col = divmod(idx, nx)
