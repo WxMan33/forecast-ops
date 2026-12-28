@@ -290,13 +290,27 @@ def fake_fetch(url, limit=None):
     if "t01z" in url or "t02z" in url or "t00z" in url: return b""
     raise FileNotFoundError(url)
 real_fetch, m.fetch = m.fetch, fake_fetch
+real_exists = m.exists
+def fake_exists(url):
+    try: fake_fetch(url); return True
+    except FileNotFoundError: return False
+m.exists = fake_exists
 try:
     at = m.dt.datetime(2026, 12, 28, 2, 27, tzinfo=m.UTC)
     assert m.latest_cycle("hrrr", now=at) == m.dt.datetime(2026, 12, 28, 2, tzinfo=m.UTC), "hourly: newest run with an index"
     seen.clear(); c6 = m.latest_cycle("hrrr", now=at, every=6)
     assert c6 == m.dt.datetime(2026, 12, 28, 0, tzinfo=m.UTC) and not any("t01z" in u or "t02z" in u for u in seen), "--every 6 never looks at hourly runs"
+    # every hour's index must answer: the 01Z case, its last hour indexed while f016 isn't, falls back to 00Z
+    hole = lambda url: "t01z" in url and "f16" not in url or "t00z" in url
+    m.fetch = lambda url, limit=None: b"" if hole(url) else (_ for _ in ()).throw(FileNotFoundError(url))
+    m.exists = hole
+    seen.clear()
+    m.fetch = lambda url, limit=None: (seen.append(url), b"")[1] if hole(url) else (_ for _ in ()).throw(FileNotFoundError(url))
+    got = m.latest_cycle("hrrr", now=m.dt.datetime(2026, 12, 28, 1, 40, tzinfo=m.UTC))
+    assert got == m.dt.datetime(2026, 12, 28, 0, tzinfo=m.UTC), f"a run with an unindexed earlier hour is skipped ({got})"
+    assert m.latest_cycle("hrrr", now=m.dt.datetime(2026, 12, 28, 1, 40, tzinfo=m.UTC), every=6) == m.dt.datetime(2026, 12, 28, 0, tzinfo=m.UTC)
 finally:
-    m.fetch = real_fetch
+    m.fetch, m.exists = real_fetch, real_exists
 assert "hrrr-sites) args=\"--model hrrr --every 6 --fields snowmaking --also-points tools/points/region-snowmaking.json --also-out out/hrrr-snowmaking-region --also-every 6\"" in wf
 assert "hrrr-snowmaking-region) args=\"--model hrrr --every 6 --fields snowmaking --points tools/points/region-snowmaking.json\"" in wf, \
     "the region keeps its own run when the shared pass left no file"

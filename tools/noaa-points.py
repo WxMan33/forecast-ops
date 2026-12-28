@@ -539,6 +539,32 @@ def feed_dict(model, cycle, spec, generated, times, out_points, out_members, mis
             "stats": dict(stats)}
 
 
+def exists(url):
+    """True if the object is there (HEAD: no body is downloaded), False on 404; other errors retry, then raise."""
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=dict(UA), method="HEAD"), timeout=40) as r:
+                return 200 <= r.status < 300
+        except urllib.error.HTTPError as e:
+            if e.code == 404: return False
+            if attempt == 3: raise
+        except Exception:
+            if attempt == 3: raise
+        time.sleep(1 + attempt * 2)
+
+
+def index_url(m, c, h, member):
+    k = m["key"](c, h, member)
+    return m["root"] + (k[:-len(".grib2")] + ".index" if m.get("index") == "ecmwf" else k + ".idx")
+
+
+def all_hours_indexed(m, c, hrs, member):
+    """NOAA can post a later hour's index before earlier hours are out (HRRR 01Z, Dec 28): a cycle counts as complete only
+    when every hour's index answers. HEAD requests only, so this downloads no data."""
+    with cf.ThreadPoolExecutor(16) as ex:
+        return all(ex.map(lambda h: exists(index_url(m, c, h, member)), hrs[:-1]))
+
+
 def latest_cycle(model, now=None, every=None):
     now = now or dt.datetime.now(UTC)
     step = every or (1 if model in ("hrrr", "rrfs") else (12 if model in ("ifs", "ens") else 6))
@@ -550,9 +576,11 @@ def latest_cycle(model, now=None, every=None):
         k = m["key"](c, hrs[-1], (m.get("members") or [None])[-1])
         try:
             fetch(m["root"] + (k[:-len(".grib2")] + ".index" if m.get("index") == "ecmwf" else k + ".idx"), limit=20_000_000)
-            return c
+            if all_hours_indexed(m, c, hrs, (m.get("members") or [None])[-1]): return c
+            print(f"{model} {c:%Y%m%d%H}: last hour indexed but an earlier hour is not yet; trying the run before")
         except FileNotFoundError:
-            c -= dt.timedelta(hours=step)
+            pass
+        c -= dt.timedelta(hours=step)
     raise SystemExit(f"no complete {model} cycle in the last {12 * step} h")
 
 
