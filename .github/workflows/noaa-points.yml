@@ -48,8 +48,9 @@ jobs:
           ok=0; failed=0; : > out/status.txt
           for j in $jobs; do
             case "$j" in
-              # one HRRR download and decode pass also writes the Snowmaking region when both pick the same cycle
-              hrrr-sites) args="--model hrrr --fields snowmaking --also-points tools/points/region-snowmaking.json --also-out out/hrrr-snowmaking-region --also-every 6" ;;
+              # one HRRR download and decode pass also writes the Snowmaking region when both pick the same cycle. Both use the
+              # 6-hourly runs (48 h, long complete when the job starts): an hourly run can be caught mid-publish (Dec 28 01Z)
+              hrrr-sites) args="--model hrrr --every 6 --fields snowmaking --also-points tools/points/region-snowmaking.json --also-out out/hrrr-snowmaking-region --also-every 6" ;;
               hrrr-snowmaking-region) args="--model hrrr --every 6 --fields snowmaking --points tools/points/region-snowmaking.json" ;;
               *) args="--model ${j%-sites}" ;;
             esac
