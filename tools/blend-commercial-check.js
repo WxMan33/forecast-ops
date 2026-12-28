@@ -47,13 +47,25 @@ function hrrrFile() { const H = 3600e3, init = Math.floor((NOW - 2.5 * H) / (6 *
     points: S.map(([id, lat, lon]) => ({ id, name: id.toUpperCase(), lat, lon, grid: { index: 1, lat, lon, dist_km: 1 }, members: { deterministic: { hourly: {
       visibility: t.map((_, i) => (id === 'luk' && fog(i) ? 800 : 16000)), temperature_2m: t.map(() => 2), dew_point_2m: t.map(() => 1.5), precipitation: t.map(() => 0), snowfall: t.map(() => 0) } } } })) }; }
 
-async function open(browser, base, where, { profile = 'commercial', hrrr = false } = {}) {
+/* SYNTHETIC GEFS and ENS files with the Broadcast PoP ring (labelled; not a forecast): the CVG site and its eight 80-km
+   ring points, 3 h precipitation windows, 40% of ENS and 20% of GEFS members wet from 10 AM to 1 PM Eastern on Nov 12 */
+const BP = require('../assets/broadcast-pop.js');
+function ringFile(model, n, wetShare) { const H = 3600e3, cycle = Date.parse('2026-11-11T12:00Z'), iso = (m) => new Date(m).toISOString().slice(0, 16) + 'Z', s0 = Date.parse('2026-11-12T15:00Z');
+  const dirs = ['sw', 's', 'se', 'w', 'e', 'nw', 'n', 'ne'], g = BP.grid(RRFS_AT), pts = g.map((p, i) => (i === 4 ? { id: 'cvg', ...RRFS_AT } : { id: 'cvg-r' + dirs[i < 4 ? i : i - 1], ...p }));
+  const keys = Array.from({ length: n }, (_, i) => (model === 'gefs' && i === 0 ? 'control' : `member${String(model === 'gefs' ? i : i + 1).padStart(2, '0')}`));
+  return { schema: 2, method: 'synthetic', note: 'SYNTHETIC test file, not a forecast', model, cycle: iso(cycle).replace('Z', ':00Z'), generatedAt: iso(cycle + 5 * H).replace('Z', ':00Z'), license: model === 'ens' ? 'CC-BY-4.0' : 'public-domain', attribution: model === 'ens' ? '© ECMWF, ECMWF open data (CC BY 4.0), source www.ecmwf.int (synthetic test values)' : 'NOAA GEFS (synthetic test values)',
+    units: { precipitation: 'mm', temperature_2m: '°C' }, times: Array.from({ length: 57 }, (_, i) => iso(cycle + i * 3 * H)),
+    points: pts.map((p) => ({ ...p, name: p.id, members: Object.fromEntries(keys.map((k, m) => [k, { hourly: { precipitation: Array(57).fill(null), ...(p.id === 'cvg' ? { temperature_2m: Array(57).fill(5) } : {}) }, intervals: { precipitation:
+      Array.from({ length: 56 }, (_, i) => cycle + i * 3 * H).map((s) => ({ s: iso(s), e: iso(s + 3 * H), v: s === s0 && m < Math.round(n * wetShare) ? 1 : 0 })) } }])) })) }; }
+
+async function open(browser, base, where, { profile = 'commercial', hrrr = false, ring = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'America/New_York' });
   const st = { meteo: 0, outside: {}, points: {}, errors: [] };
   await ctx.route('**/*', async (r) => {
     const u = new URL(r.request().url());
     const pm = /\/feeds\/points\/([a-z]+)-sites\.json$/.exec(u.pathname);
     if (pm) { st.points[pm[1]] = (st.points[pm[1]] || 0) + 1; const age = { nbm: 4, gefs: 8, ifs: 10 }[pm[1]];
+      if (ring && (pm[1] === 'ens' || pm[1] === 'gefs')) return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(ringFile(pm[1], pm[1] === 'ens' ? 50 : 31, pm[1] === 'ens' ? .4 : .2)) });
       if (pm[1] === 'hrrr' && hrrr) return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(hrrrFile()) });
       return age ? r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(at(pm[1], age)) }) : r.fulfill({ status: 404, headers: CORS, body: '' }); }
     if (/\/feeds\/rrfs-cvg\.json$/.test(u.pathname)) return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(rrfsFeed()) });
@@ -106,6 +118,15 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       check(/AM fog nearby/.test(t.body) && /LUK/.test(t.body), 'CVG airport + HRRR file: the day row shows fog nearby at LUK (synthetic fog, 4-8 AM)');
       check(!/HRRR/.test(t.use), `CVG airport + HRRR file: HRRR is still not in the blend (In use: ${t.use})`);
       check(!st.errors.length, `CVG airport + HRRR file: no page errors ${st.errors.join(' | ')}`);
+      await ctx.close(); }
+    { const { ctx, p, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { ring: true });
+      const cell = await p.evaluate(() => [...document.querySelectorAll('td[title*="egional"]')].map((td) => td.title + ' | ' + td.textContent.replace(/\s+/g, ' ')));
+      check(st.meteo === 0, `ring files: no Open-Meteo request (${st.meteo})`);
+      check(!/Broadcast PoP/.test(t.msg), `ring files: both Broadcast PoP systems used (${(t.msg.match(/not used: [^·]*/) || ['none'])[0]})`);
+      check(cell.some((c) => /windows ending this day \(10 PM–10 PM\); 9 points; Euro ENS \+ GEFS/.test(c) && /10 PM–10 PM/.test(c.split(' | ')[1])), `ring files: a day shows the chance with its span, 9 points, both systems (${cell[1] || cell[0] || 'no cell'})`);
+      const wetDay = cell.map((c) => c.split(' | ')[1]).find((x) => /^[1-9]\d?%AM/.test(x));
+      check(!!wetDay && /10 PM–10 PM$/.test(wetDay), `ring files: Nov 12 shows the members' chance with AM timing and its span (${wetDay || cell.map((c) => c.split(' | ')[1]).join(' / ')})`);
+      check(!st.errors.length, `ring files: no page errors ${st.errors.join(' | ')}`);
       await ctx.close(); }
     { const { ctx, st, t } = await open(browser, base, sim.VENUES.cvg);
       check(st.meteo === 0, `downtown: no Open-Meteo request (${st.meteo})`);
