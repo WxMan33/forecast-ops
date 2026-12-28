@@ -164,7 +164,7 @@
   function provider(loc = root.location) {
     const c = root.BETA_GEOCODER || {}, l = c.locationiq || {}, liq = !!(l.key && loc && Array.isArray(l.origins) && l.origins.includes(loc.origin));
     if (commercial()) return liq && !refused ? "locationiq" : "census";
-    return liq ? "locationiq" : "nominatim";
+    return liq && !refused ? "locationiq" : "nominatim"; // personal profile: a refused key goes back to the public search
   }
   const PROVIDERS = {
     nominatim: { url: ENDPOINT, ttl: 30 * DAY, params: (q) => ({ format: "jsonv2", addressdetails: "1", countrycodes: "us", limit: "6", q }) },
@@ -249,7 +249,7 @@
       res.innerHTML = places.map((p, i) => `<button type="button" class="vs-hit" data-i="${i}"><b>${esc(p.kind === "area" ? `Use ${p.name} for planning` : p.name)}</b><span class="bx-note">${esc(p.address || p.label || "")}${p.kind === "area" ? " · area forecast" : ""}${matchNote(p)}</span></button>`).join("");
       res.querySelectorAll(".vs-hit").forEach((b) => b.addEventListener("click", () => { const p = places[+b.dataset.i]; res.innerHTML = ""; msg.textContent = `Selected: ${p.name}${p.address ? " · " + p.address : ""}`; if (onPick) onPick(p); }));
     };
-    const go = async () => {
+    const go = async (retry = false) => {
       const text = q.value.trim(); if (!text) return;
       const id = ++searchId;
       if (onNewSearch) onNewSearch();
@@ -270,12 +270,15 @@
         else show(exact.slice(0, 6), exact.length > 1 ? "Choose the place:" : "");
       } catch (e) { if (id !== searchId) return;
         if (commercial()) { foot.innerHTML = '<span class="vs-attr">Towns: U.S. Census Bureau (public domain)</span>'; return goTowns(text, id, "Address search isn't available, so this searches towns. "); }
+        /* personal profile: a key LocationIQ refused hands this search, and the rest of the visit, to the public search once */
+        if (refused && !retry && provider() === "nominatim") { foot.innerHTML = attribution(); return go(true); }
         show([], "Venue search is unavailable right now. Drop a pin or enter coordinates."); }
     };
     /* commercial profile: towns only. Planning forms may use a town for an area forecast; elsewhere a town opens the map
        over it, and the planner pins the venue */
+    /* towns from our own file, never LocationIQ again (after a refused key, a rate limit, a timeout or no answer) */
     const goTowns = async (text, id, why = "") => {
-      let places; try { places = await search(text); } catch (e) { if (id === searchId) show([], "Town search is unavailable right now. Drop a pin or enter coordinates."); return; }
+      let places; try { places = await census(text); } catch (e) { if (id === searchId) show([], "Town search is unavailable right now. Drop a pin or enter coordinates."); return; }
       if (id !== searchId) return;
       if (!places.length) return show([], `${why}No U.S. town matches “${text}”. Search covers town names only here: drop a pin at the venue or enter coordinates.`);
       if (allowArea) return show(places.slice(0, 6), `${why}Choose a town for an area forecast, or drop a pin at the venue for a site-specific forecast.`);
@@ -290,7 +293,7 @@
       show([], "");
       if (onNewSearch) onNewSearch();
     });
-    host.querySelector(".vs-go").addEventListener("click", go);
+    host.querySelector(".vs-go").addEventListener("click", () => go());
     q.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); go(); } });
     host.querySelector(".vs-pinbtn").addEventListener("click", async () => { const id = ++searchId, p = await pinDialog(null); if (p && id === searchId) { const place = { name: q.value.trim() || "Dropped pin", address: `Pin at ${p.lat}, ${p.lon}`, lat: p.lat, lon: p.lon, kind: "pin" }; msg.textContent = `Selected: ${place.address}`; res.innerHTML = ""; if (onPick) onPick(place); } });
     return { search: go, set(v) { q.value = v; } };

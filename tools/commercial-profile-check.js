@@ -50,7 +50,8 @@ async function open(browser, base, { phone = false, seed = true, scenario = {}, 
     /* geocoder: this page's origin gets a LocationIQ key (a test one) and LocationIQ answers from geocoder(url) */
     if (geocoder && u.origin === base && /\/assets\/beta-config\.js$/.test(u.pathname)) { const orig = await r.fetch();
       return r.fulfill({ status: 200, contentType: 'application/javascript', body: (await orig.text()) + `\nwindow.BETA_GEOCODER = { locationiq: { key: "pk.test", origins: [${JSON.stringify(base)}] } };` }); }
-    if (geocoder && u.hostname === 'us1.locationiq.com') { st.geo.push(u.searchParams.get('q')); const g = geocoder(u); return r.fulfill({ status: g.status, headers: CORS, contentType: 'application/json', body: JSON.stringify(g.body) }); }
+    if (geocoder && (u.hostname === 'us1.locationiq.com' || u.hostname === 'nominatim.openstreetmap.org')) { (u.hostname === 'us1.locationiq.com' ? st.geo : (st.nom = st.nom || [])).push(u.searchParams.get('q'));
+      const g = geocoder(u); return g.abort ? r.abort() : r.fulfill({ status: g.status, headers: CORS, contentType: 'application/json', body: JSON.stringify(g.body) }); }
     if (u.origin === base) return r.continue();
     if (RESTRICTED.some((x) => x.test(u.hostname))) { st.restricted[key(u)] = (st.restricted[key(u)] || 0) + 1;
       if (st.personal && /open-meteo\.com$/.test(u.hostname)) { const a = await sim.answer(u.href, scenario, NOW, []).catch(() => null); if (a) return r.fulfill({ status: a.status, headers: CORS, contentType: 'application/json', body: a.body }); }
@@ -225,6 +226,30 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
             && /^Choose the town/.test(b.msg) && /Pin the venue near here/.test(b.hit) && !Object.keys(st.outside).length,
             `a key LocationIQ refuses: town search plus a pin, said so, Census credit; the next search goes straight to towns (${st.geo.length} LocationIQ request; "${a.msg.slice(0, 70)}")`); }
         await ctx.close(); } }
+    /* LocationIQ rate-limited (429) or not answering: this search goes straight to towns from our own file, with no second
+       LocationIQ request (ws3, #84); and the personal profile, whose key LocationIQ refuses, goes back to its public search */
+    for (const how of [429, 'abort']) {
+      const { ctx, p, st } = await open(browser, base, { geocoder: () => (how === 'abort' ? { abort: true } : { status: 429, body: { error: 'Rate Limited Second' } }) });
+      await p.goto(`${base}/event-beta.html#upcoming`); await settle(p);
+      await p.evaluate(() => window.BetaUpcoming.editVenue(null, {})); await p.waitForSelector('#vCity .vs-q', { timeout: 10000 });
+      await p.fill('#vCity .vs-q', 'Columbus OH'); await p.click('#vCity .vs-go');
+      for (let i = 0; i < 40 && !(await p.evaluate(() => !!document.querySelector('#vCity .vs-hit') || /unavailable right now/.test(document.querySelector('#vCity .vs-msg').textContent))); i++) { await p.clock.runFor(500); await p.waitForTimeout(100); }
+      const a = await p.evaluate(() => ({ hit: (document.querySelector('#vCity .vs-hit') || {}).textContent || '', msg: document.querySelector('#vCity .vs-msg').textContent }));
+      check(/^Address search isn't available, so this searches towns\./.test(a.msg) && /^Columbus, OH/.test(a.hit) && st.geo.length === 1 && !Object.keys(st.outside).length,
+        `LocationIQ ${how === 'abort' ? 'not answering' : 'rate-limited (429)'}: towns from our own file at once, one LocationIQ request only (${st.geo.length}; "${a.msg.slice(0, 60)}"; hit "${a.hit.slice(0, 30)}")`);
+      await ctx.close(); }
+    { const NOM = [{ place_id: 2, lat: '39.0955', lon: '-84.516', category: 'leisure', type: 'stadium', addresstype: 'leisure', name: 'Paycor Stadium', display_name: 'Paycor Stadium, Cincinnati, Ohio, USA',
+        address: { leisure: 'Paycor Stadium', road: 'Paycor Stadium', city: 'Cincinnati', state: 'Ohio', postcode: '45202', 'ISO3166-2-lvl4': 'US-OH', country_code: 'us' } }];
+      const { ctx, p, st } = await open(browser, base, { personal: true, geocoder: (u) => (u.hostname === 'us1.locationiq.com' ? { status: 401, body: { error: 'Invalid key' } } : { status: 200, body: NOM }) });
+      await p.goto(`${base}/event-beta.html?data=personal#upcoming`); await settle(p);
+      await p.evaluate(() => window.BetaUpcoming.editVenue(null, {})); await p.waitForSelector('#vCity .vs-q', { timeout: 10000 });
+      await p.fill('#vCity .vs-q', 'Paycor Stadium Cincinnati'); await p.click('#vCity .vs-go');
+      for (let i = 0; i < 40 && !(await p.$('#vCity .vs-hit')); i++) { await p.clock.runFor(500); await p.waitForTimeout(100); } // the public search waits 1.1 s between requests (paused clock)
+      await p.waitForFunction(() => document.querySelector('#vCity .vs-hit') || /unavailable/.test(document.querySelector('#vCity .vs-msg').textContent), null, { timeout: 15000 });
+      const a = await p.evaluate(() => ({ hit: (document.querySelector('#vCity .vs-hit') || {}).textContent || '', msg: document.querySelector('#vCity .vs-msg').textContent, foot: document.querySelector('#vCity .vs-foot').textContent }));
+      check(/^Paycor Stadium/.test(a.hit) && st.geo.length === 1 && (st.nom || []).length === 1 && /OpenStreetMap/.test(a.foot),
+        `personal profile, key refused: the same search goes to the public search once and finds the venue, credited (LocationIQ ${st.geo.length}, public ${(st.nom || []).length}; hit "${a.hit.slice(0, 40)}"; "${a.foot}")`);
+      await ctx.close(); }
     /* an event 9 days out on the commercial profile: no daily outlook past the hourly range, so the outlook says when figures
        start, with the timing and the reminder, never "could not be loaded"; no outside request (coordinator, #84) */
     { const loc = (m) => new Date(m - 5 * 3600e3).toISOString().slice(0, 16), t9 = Math.floor(NOW / 3600e3) * 3600e3 + 9 * 864e5;
