@@ -276,19 +276,59 @@ jobs:
         # nothing else: the staged change is refused if any path outside feeds/severe-conus/ would change. Unchanged: no
         # commit. A push rejected by a newer main is retried from a fresh copy of main (no rebase); after 4 attempts the
         # step fails and the previous copy on main stays up (the viewer marks it STALE after 19:15Z).
+        # Freshness guard (before anything is copied): every file parses; the index is the research preview (status,
+        # not operational, 2025 outcomes untouched); it was built within the last 12 h; any current case is this run's
+        # bound issue date; and it is never older than the copy already on main. Any failure leaves main as it is.
+        env:
+          ISSUE_DATE: ${{ needs.plan.outputs.issue_date }}
         run: |
           src="$(cd ../preview && pwd)/assets"
+          guard() {
+            python3 - "$src" "${ISSUE_DATE:-}" "${1:-}" <<'PY'
+          import glob, json, os, re, sys
+          from datetime import datetime, timedelta, timezone
+          src, issue, prev = sys.argv[1:4]
+          def fail(m): print(f"::error::freshness guard: {m}: main NOT updated"); sys.exit(1)
+          def when(ix, where):
+              try: t = datetime.fromisoformat(ix["built_at"])
+              except Exception: fail(f"{where} has no readable built_at")
+              if t.tzinfo is None: fail(f"{where} built_at has no time zone")
+              return t
+          if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", issue): fail(f"no bound issue date ({issue!r})")
+          for f in glob.glob(os.path.join(src, "severe-conus*", "*.json")):
+              try: json.load(open(f))
+              except Exception: fail(f"{os.path.relpath(f, src)} is not valid JSON")
+          ix = json.load(open(os.path.join(src, "severe-conus", "index.json")))
+          if ix.get("schema_version") != 1: fail("index schema_version is not 1")
+          if ix.get("status") != "research_preview": fail("index status is not research_preview")
+          if ix.get("operational_forecast_eligible") is not False: fail("index is not marked non-operational")
+          if ix.get("protected_2025_outcomes_accessed") is not False: fail("index does not confirm 2025 outcomes untouched")
+          built, now = when(ix, "index"), datetime.now(timezone.utc)
+          if not now - timedelta(hours=12) <= built <= now + timedelta(minutes=10): fail(f"index built_at {ix['built_at']} is not from this run")
+          for d in ("severe-conus", "severe-conus-display"):
+              cur = sorted(os.path.basename(f) for f in glob.glob(os.path.join(src, d, "current-*.json")))
+              if any(c != f"current-{issue}.json" for c in cur): fail(f"{d} has a current case for another date: {cur}")
+              if (ix.get("current_run") or {}).get("status") == "available" and cur != [f"current-{issue}.json"]:
+                  fail(f"index says the current run is available but {d} lacks current-{issue}.json")
+          if prev and os.path.exists(prev):
+              old = when(json.load(open(prev)), "main's copy")
+              if built < old: fail(f"feed built {ix['built_at']} is older than main's copy")
+          print(f"freshness guard ok: built {ix['built_at']}, issue date {issue}")
+          PY
+          }
           dirs="severe-conus severe-conus-display severe-conus-six severe-conus-six-display"
           for d in $dirs; do [ -d "$src/$d" ] || { echo "::error::$d missing on the preview branch: main NOT updated"; exit 1; }; done
           # Plain files only: cp -R copies a link as a link, which the path guard below would not see through.
           links="$(cd "$src" && find $dirs -type l)"
           [ -z "$links" ] || { echo "::error::links in the published feed: main NOT updated"; echo "$links"; exit 1; }
+          guard
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           for i in 1 2 3 4; do
             rm -rf ../main && git worktree prune
             if ! git fetch -q origin main; then echo "::warning::fetch of main failed (attempt $i of 4)"; sleep $((i*10)); continue; fi
             git worktree add -q --detach ../main FETCH_HEAD
+            guard ../main/feeds/severe-conus/assets/severe-conus/index.json
             rm -rf ../main/feeds/severe-conus && mkdir -p ../main/feeds/severe-conus/assets
             for d in $dirs; do cp -R "$src/$d" ../main/feeds/severe-conus/assets/; done
             git -C ../main add -A feeds/severe-conus
