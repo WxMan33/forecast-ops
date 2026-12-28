@@ -562,13 +562,15 @@
     $("runMsg").textContent = n ? `Loaded ${n} source${n === 1 ? "" : "s"} on the commercial profile · times in ${tz}` : "No source is available here on the commercial profile.";
     renderCommercial();
   }
-  /* the window picker (24, 48 or 72 h; an event window reads as 72 h here) decides how far the amounts run */
-  const comBuild = () => window.WinterCommercial.build({ ...com.inputs, hours: $("win").value === "event" ? 72 : +$("win").value || 72, P: window.OpsPoint, N: C.nws });
+  /* the window picker (24, 48 or 72 h; "Active event" is not offered on this profile) decides how far the amounts run */
+  const comBuild = () => window.WinterCommercial.build({ ...com.inputs, hours: +$("win").value || 72, P: window.OpsPoint, N: C.nws });
   function renderCommercial() {
     const WC = window.WinterCommercial;
     ["dailyTitle", "chartTitle"].forEach((id) => { $(id).closest(".card").hidden = true; });
     ["winterRead", "changes", "tlCard"].forEach((id) => { const el = $(id); if (el) el.hidden = true; });
     $("runBtn").textContent = "Load forecast";
+    const evOpt = $("win").querySelector('option[value="event"]');  // an event window has no meaning here: offer 24, 48 or 72 h only
+    if (evOpt) { evOpt.hidden = evOpt.disabled = true; if ($("win").value === "event") $("win").value = "72"; }
     document.querySelectorAll(".side-extra details.fold").forEach((d) => { d.hidden = true; }); // ensemble signals, model-type methods, Open-Meteo snow notes
     $("oddsSub").innerHTML = WC.NOT_AVAILABLE.odds; $("odds").innerHTML = "";
     $("tTitle").textContent = "Upper-air profiles"; $("tTabs").hidden = true; $("tChart").parentElement.hidden = true; $("tLegend").innerHTML = ""; $("tSub").innerHTML = WC.NOT_AVAILABLE.profiles;

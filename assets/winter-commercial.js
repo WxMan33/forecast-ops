@@ -85,14 +85,14 @@
   /* ---- drawing (strings only) ---- */
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const amt = (t, d = 1) => { if (t == null) return "—"; if (!t.covers) return '<span class="msg" title="This run does not cover the whole block">n/a</span>'; const f = (v) => (v < 0.05 && d === 1 ? (v > 0 ? "T" : "0") : v.toFixed(d));
-    return t.exact || Math.abs(t.upper - t.lower) < 0.05 ? f(t.lower) : `${f(t.lower)}–${f(t.upper)}`; };
+    return t.exact || Math.abs(t.upper - t.lower) < (d === 2 ? 0.005 : 0.05) ? f(t.lower) : `${f(t.lower)}–${f(t.upper)}`; };
   const when = (m, tz, withDay) => new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: withDay ? "short" : undefined, hour: "numeric" }).format(new Date(m));
   const day = (m, tz) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(m));
   const zone = (m, tz) => { try { return new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "short" }).formatToParts(new Date(m)).find((x) => x.type === "timeZoneName").value; } catch (e) { return tz; } };
   const span = (b, tz) => `${when(b.s, tz, true)} – ${when(b.e, tz, day(b.s, tz) !== day(b.e, tz))}`;
-  const NA = (what, why) => `<p class="msg unavail"><b>Not available on this plan.</b> ${esc(what)} ${esc(why)}</p>`;
+  const NA = (what, why, head = "Not available on this plan.") => `<p class="msg unavail"><b>${head}</b> ${esc(what)} ${esc(why)}</p>`;
   const NOT_AVAILABLE = {
-    odds: NA("Snow odds from the ensembles (chance of 1\", 4\" and more).", "The free ensemble files we use carry no snowfall, and we never turn rain amounts into snow."),
+    odds: NA("Snow odds (chance of 1\", 4\" and more).", "NOAA NBM's own snow odds are being added to our point files. The free ensemble files carry no snowfall, and we never turn rain amounts into snow.", "Not available yet."),
     profiles: NA("Upper-air temperature profiles and the profile type.", "Our point files carry surface fields only."),
   };
 
