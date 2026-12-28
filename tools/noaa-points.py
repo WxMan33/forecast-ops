@@ -222,6 +222,20 @@ def acc_windows(rows, var, level, hour, ens=None):
     return out
 
 
+def lambert_cone(lat1, lat2):
+    """The cone constant of a Lambert conformal grid (sin of the standard latitude when there is one)."""
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    if abs(lat1 - lat2) < 1e-9: return math.sin(p1)
+    return math.log(math.cos(p1) / math.cos(p2)) / math.log(math.tan(math.pi / 4 + p2 / 2) / math.tan(math.pi / 4 + p1 / 2))
+
+
+def earth_relative(u, v, lon, cone, lov):
+    """Grid-relative (u, v) on a Lambert conformal grid -> earth-relative, at this longitude (the NCEP/WRF rotation:
+    angle = cone x (lon - LoV); u_e = u cos + v sin, v_e = -u sin + v cos)."""
+    a = math.radians(cone * ((((lon - lov) + 180) % 360) - 180))
+    return u * math.cos(a) + v * math.sin(a), -u * math.sin(a) + v * math.cos(a)
+
+
 IDX_CACHE, IDX_LOCK = {}, threading.Lock()  # an ensemble file's index serves every member
 
 
@@ -232,6 +246,7 @@ class Collector:
         if self.ens and member is not None:  # the tag must name THIS member (ECMWF ENS keeps all members in one file)
             self.ens = r"ENS=(low-res ctl|hi-res ctl)" if member.startswith("c") else rf"ENS=\+{int(member[1:])}"
         self.grid, self.lock, self.evidence, self.bytes = grid if grid is not None else {}, threading.Lock(), [], 0
+        self.rot, self.rot_lons = {}, None  # grid-relative winds: {var: (cone, LoV)} and the grid-cell longitudes
 
     def url(self, h): return self.m["root"] + self.m["key"](self.cycle, h, self.member)
 
@@ -291,6 +306,14 @@ class Collector:
                 v = float(field[n["index"]])
                 vals.append(None if (not math.isfinite(v) or v == miss or abs(v) > 1e10) else v)
             units = codes_get(g, "units")
+            if var in ("UGRD", "VGRD") and codes_get(g, "uvRelativeToGrid") == 1:
+                # HRRR and RRFS write u and v along their Lambert grid's axes, not east and north (ws3, heads-up#84)
+                if codes_get(g, "gridType") != "lambert":
+                    raise ValueError(f"{var} is grid-relative on a {codes_get(g, 'gridType')} grid: no rotation is known, so it is not used")
+                rot = (lambert_cone(codes_get(g, "Latin1InDegrees"), codes_get(g, "Latin2InDegrees")), codes_get(g, "LoVInDegrees"))
+                with self.lock:
+                    if self.rot.setdefault(var, rot) != rot: raise ValueError(f"{var}: the grid's rotation differs between records")
+                    self.rot_lons = [n["lon"] for n in near]
             with self.lock:
                 self.bytes += len(blob)
                 self.evidence.append({"hour": h, "var": var, "bytes": [rng[0], rng[1]], "sha256": hashlib.sha256(blob).hexdigest(), "units": units})
@@ -377,9 +400,25 @@ class Collector:
                     for k, v in enumerate(vals): raw[name][k][i] = v
                 except Exception as e:  # recorded, never filled
                     errors.append(str(e)[:200])
+        self.rotate_winds(raw)
         missing = missing_in(self.name, self.m["fields"], raw, range(len(self.points)))
         self.why = {k: [f"{r} ({n} steps)" for r, n in sorted(v.items(), key=lambda x: -x[1])[:3]] for k, v in why.items()}
         return hours, raw, units, missing, unavailable, errors
+
+    def rotate_winds(self, raw):
+        """Earth-relative u and v for every wind pair read grid-relative (needs both components of the same grid)."""
+        if not self.rot: return
+        if self.rot.get("UGRD") != self.rot.get("VGRD") or self.rot_lons is None:
+            raise SystemExit(f"{self.name} {self.cycle:%Y%m%d%H}: only one wind component is grid-relative; refusing to guess")
+        cone, lov = self.rot["UGRD"]
+        f = self.m["fields"]
+        for un, (uvar, ulev, _) in f.items():
+            vn = next((n for n, (var, lev, _) in f.items() if var == "VGRD" and lev == ulev), None) if uvar == "UGRD" else None
+            if vn is None: continue
+            for k, lon in enumerate(self.rot_lons):
+                for i, (u, v) in enumerate(zip(raw[un][k], raw[vn][k])):
+                    if u is not None and v is not None: raw[un][k][i], raw[vn][k][i] = earth_relative(u, v, lon, cone, lov)
+        self.rotated = {"cone": round(cone, 6), "LoV": lov}
 
     def _idx(self, h):
         ecm = self.m.get("index") == "ecmwf"
@@ -485,6 +524,7 @@ def build_sets(model, cycle, point_sets, workers):
     for ps in point_sets: bounds.append(range(lo, lo + len(ps))); lo += len(ps)
     grid, out_members, unavailable, why, errors, ev, nbytes, hours = {}, {}, {}, {}, [], [], 0, None
     missing = [{} for _ in point_sets]
+    rotated = None
     for mem in members:
         c = Collector(model, cycle, points, min(workers, spec.get("workers", workers)), member=mem, grid=grid)
         try:
@@ -503,11 +543,13 @@ def build_sets(model, cycle, point_sets, workers):
         for name, r in c.why.items(): why.setdefault(name, r)
         errors += [f"{label(mem)}: {e}" for e in errs]
         ev += [{**x, "member": mem} for x in c.evidence]; nbytes += c.bytes
+        rotated = getattr(c, "rotated", None) or rotated
     if hours is None: raise SystemExit(f"{model} {cycle:%Y%m%d%H}: no member files found")
     for d in (*missing, unavailable, why):
         for name in [n for n in d if n.split("@")[0] in ("wind_u_10m", "wind_v_10m")]: d.pop(name)
     times = [(cycle + dt.timedelta(hours=h)).strftime("%Y-%m-%dT%H:00Z") for h in hours]
-    stats = {"messages": len(ev), "bytes": nbytes, "seconds": round(time.time() - t0, 1), "errors": errors[:20], "errorCount": len(errors)}
+    stats = {"messages": len(ev), "bytes": nbytes, "seconds": round(time.time() - t0, 1), "errors": errors[:20], "errorCount": len(errors),
+             **({"windRotation": rotated} if rotated else {})}
     generated = dt.datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     feeds = []
     for rows, ms in zip(bounds, missing):
@@ -546,6 +588,9 @@ def feed_dict(model, cycle, spec, generated, times, out_points, out_members, mis
                          "unavailable (see the flag's unavailableWhy)",
                 "flagTiming": "rain_flag, snow_flag, freezing_rain_flag and ice_pellets_flag (and so ptype) are instantaneous at each "
                          "time, while precipitation is the total for the hour ending at that time"} if "rain_flag" in spec["fields"] else {}),
+            **({"wind": "the model writes u and v along its Lambert grid's axes; they are rotated to east and north at each "
+                        f"point (cone {stats['windRotation']['cone']}, LoV {stats['windRotation']['LoV']}) before speed and direction"}
+               if stats.get("windRotation") else {}),
             "frozen_precip_percent": "GEFS CPOFP as published; null where the model has no precipitation (it writes -50 there)",
             "points": out_points, "missing": missing, "unavailableHours": unavailable, "unavailableWhy": why,
             "stats": dict(stats)}
