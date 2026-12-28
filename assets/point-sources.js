@@ -49,9 +49,10 @@
       add(s.id, s.name, md, { cycle: f.cycle, members: md.n || 0, site: site.id, attribution: pay.source.attribution || null });
     });
     /* RRFS at CVG only: the deterministic run and its five members */
-    if (!nearRrfs(where)) missing.push({ id: "ncep_rrfs_conus", name: "RRFS", why: "only at CVG" });
-    else if (!RF || RF.error) missing.push({ id: "ncep_rrfs_conus", name: "RRFS", why: "not available" });
-    else if (!rrfsFresh(RF, now)) missing.push({ id: "ncep_rrfs_conus", name: "RRFS", why: "older than allowed" });
+    const rrfsMiss = (why) => missing.push({ id: "ncep_rrfs_conus", name: "RRFS", why }, { id: "rrfs_ens", name: "RRFS ensemble", why });
+    if (!nearRrfs(where)) rrfsMiss("only at CVG");
+    else if (!RF || RF.error) rrfsMiss("not available");
+    else if (!rrfsFresh(RF, now)) rrfsMiss("older than allowed");
     else [["ncep_rrfs_conus", "deterministic", "RRFS"], ["rrfs_ens", "ensemble", "RRFS ensemble"]].forEach(([id, kind, name]) => {
       const pay = P.fromNoaaPoints(RF, { kind, now }), bad = pay.error ? [pay.error] : P.validate(pay, { commercial: true });
       if (bad.length) { missing.push({ id, name, why: bad[0] }); return; }
