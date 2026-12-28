@@ -139,12 +139,18 @@
       if (bad.length) (B.problems = B.problems || []).push(`NWS forecast grid: ${bad[0]}`);
       else { const M = P.toModel(pay, B.ms, CFG.blend.params), { ptype, ...h } = M.h; B.models.nws_grid = { ...M, kind: "nws", h, ptype, iv: { precipitation: M.iv.precipitation || [], snowfall: M.iv.snowfall || [], ice_accumulation: M.iv.ice_accumulation || [] }, payload: pay }; }
       delete B.models.nws; B.noaa = [];
+      /* why each NOAA source isn't used here (feeds.missing reasons), and which ones this venue isn't covered by at all: no
+         point site within 3 km (or, for RRFS, not at CVG). Those aren't missing, the NWS grid is the designed source there */
+      B.whyNot = {}; B.notHere = [];
+      const not = (ids, why) => ids.forEach((id) => (B.whyNot[id] = why));
       /* at CVG: the RRFS deterministic run and its members, through the same payload and licence check */
+      if (!nearRrfs(where)) B.notHere.push("ncep_rrfs_conus", "rrfs_ens");
+      else if (!parts.RF || parts.RF.error) not(["ncep_rrfs_conus", "rrfs_ens"], parts.RF ? "RRFS point feed unavailable" : "RRFS point feed did not answer");
       if (parts.RF) {
-        if (!rrfsFresh(parts.RF)) (B.problems = B.problems || []).push("RRFS point feed: older than allowed, not used");
+        if (!rrfsFresh(parts.RF)) { (B.problems = B.problems || []).push("RRFS point feed: older than allowed, not used"); if (!parts.RF.error) not(["ncep_rrfs_conus", "rrfs_ens"], "run older than allowed"); }
         else [["ncep_rrfs_conus", "deterministic"], ["rrfs_ens", "ensemble"]].forEach(([id, kind]) => {
           const pay = P.fromNoaaPoints(parts.RF, { kind }), bad = pay.error ? [pay.error] : P.validate(pay, { commercial: true });
-          if (bad.length) { (B.problems = B.problems || []).push(`RRFS ${kind}: ${bad[0]}`); return; }
+          if (bad.length) { (B.problems = B.problems || []).push(`RRFS ${kind}: ${bad[0]}`); not([id], bad[0]); return; }
           const M = P.toModel(pay, B.ms, CFG.blend.params), { ptype, ...h } = M.h;
           B.models[id] = { ...M, h, kind: kind === "ensemble" ? "ens" : "model", n: M.members ? M.members.length : undefined, retrievedAt: parts.RF.__retrievedAt || null, fromCache: !!parts.RF.__fromCache, payload: pay };
         });
@@ -155,15 +161,16 @@
         const s = POINT_SOURCES[k];
         /* a file that came back but can't be read (a web page sent for it, or JSON without points) is named unreadable; a
            server error or a remembered 429/503 wait, unavailable; one not published yet (404) or not answering, left out quietly */
-        if (f && (f.error ? f.httpStatus !== 404 : !Array.isArray(f.points))) { (B.problems = B.problems || []).push(`NOAA ${s.name} point file: ${f.error && (f.httpStatus || f.__notSent) ? "unavailable" : "unreadable"}, not used`); return; }
-        const site = f && siteNear(f, where);
-        if (!f || !site) return;
-        if (f.sample && !pointsSample) return; // a checked-in sample run: only on request
-        if (!f.sample && !runFresh(f, s.maxAgeH)) { (B.problems = B.problems || []).push(`NOAA ${s.name} point file: older than allowed, not used`); return; }
+        if (f && (f.error ? f.httpStatus !== 404 : !Array.isArray(f.points))) { const w = f.error && (f.httpStatus || f.__notSent) ? "unavailable" : "unreadable"; (B.problems = B.problems || []).push(`NOAA ${s.name} point file: ${w}, not used`); not([s.id], `point file ${w}`); return; }
+        if (!f || f.error) { not([s.id], f ? "point file not published yet" : "point file did not answer"); return; }
+        const site = siteNear(f, where);
+        if (!site) { B.notHere.push(s.id); return; }
+        if (f.sample && !pointsSample) { not([s.id], "only a sample run is available"); return; } // a checked-in sample run: only on request
+        if (!f.sample && !runFresh(f, s.maxAgeH)) { (B.problems = B.problems || []).push(`NOAA ${s.name} point file: older than allowed, not used`); not([s.id], "run older than allowed"); return; }
         const pay = P.fromNoaaPoints(f, { point: site.id, kind: s.kind }), bad = pay.error ? [pay.error] : [...(pay.problems || []), ...P.validate(pay, { commercial: true })];
-        if (bad.length) { (B.problems = B.problems || []).push(`NOAA ${s.name}: ${bad[0]}`); return; }
+        if (bad.length) { (B.problems = B.problems || []).push(`NOAA ${s.name}: ${bad[0]}`); not([s.id], bad[0]); return; }
         const M = P.toModel(pay, B.ms, CFG.blend.params), { ptype, ...h } = M.h;
-        if (!Object.values(h).some((a) => a.some((v) => v != null))) { (B.problems = B.problems || []).push(`NOAA ${s.name}: this run doesn't reach these hours, not used`); return; }
+        if (!Object.values(h).some((a) => a.some((v) => v != null))) { (B.problems = B.problems || []).push(`NOAA ${s.name}: this run doesn't reach these hours, not used`); not([s.id], "this run doesn't reach these hours"); return; }
         const md = { ...M, h, ptype, kind: s.kind === "ensemble" ? "ens" : "model", n: M.members ? M.members.length : undefined, retrievedAt: f.__retrievedAt || null, fromCache: !!f.__fromCache, payload: pay };
         if (s.blend === false) { (B.extra = B.extra || {})[s.id] = md; B.noaa.push({ name: s.name, id: s.id, extra: true, sample: f.sample ? f.cycle : null, cycle: f.cycle, from: O.Data.pointsUrl(s.file) }); return; }
         B.models[s.id] = md;
@@ -180,11 +187,12 @@
     const ctx = S.context({ C, T: root.ModelTrends, B, ws, rules, TH, thWs: O.savedWeights(CFG.thunder), meta: META, nws: NW, now: Date.now() });
     ctx.thRecipe = O.savedWeights(CFG.thunder);
     if (B.commercial) ctx.th = nbmThunder(B.models.ncep_nbm_conus, B.ms);
-    const requested = Object.keys(RB.ws).filter((id) => RB.ws[id] > 0);
-    const why = (id) => id === "nws" ? (NW && NW.reason) || "unavailable" : B.status && B.status[id] === "empty" ? "no coverage here" : B.status && B.status[id] === "failed" ? `request failed${B.failures && B.failures[id] ? ` (${B.failures[id].error})` : ""}` : BE && BE.status && Object.entries(BE.status).some(([e, st]) => st !== "ok" && (CFG.blendEns.models.find((m) => m.id === e) || {}).source === id) ? "ensemble unavailable" : BE && BE.empty ? "ensemble did not answer in time" : "no data returned";
+    /* a commercial source this venue has no site for isn't expected here, so it is neither used nor missing */
+    const requested = Object.keys(RB.ws).filter((id) => RB.ws[id] > 0 && !(B.notHere || []).includes(id));
+    const why = (id) => B.whyNot && B.whyNot[id] ? B.whyNot[id] : id === "nws" ? (NW && NW.reason) || "unavailable" : B.status && B.status[id] === "empty" ? "no coverage here" : B.status && B.status[id] === "failed" ? `request failed${B.failures && B.failures[id] ? ` (${B.failures[id].error})` : ""}` : BE && BE.status && Object.entries(BE.status).some(([e, st]) => st !== "ok" && (CFG.blendEns.models.find((m) => m.id === e) || {}).source === id) ? "ensemble unavailable" : BE && BE.empty ? "ensemble did not answer in time" : "no data returned";
     const feeds = { usedIds: requested.filter((id) => ws[id]), used: requested.filter((id) => ws[id]).map((id) => FEED_NAMES[id] || id), missing: requested.filter((id) => !ws[id]).map((id) => ({ id, name: FEED_NAMES[id] || id, why: why(id) })) };
     const problems = [...(B.problems || []), ...(NW && !NW.ok ? [`NWS: ${NW.reason}`] : [])];
-    return { ctx, RB, NW, problems, feeds, market: mk, recipe: RB.label, verified: RB.verified, parts, commercial: !!B.commercial, noaa: noaaInfo(B.noaa),
+    return { ctx, RB, NW, problems, feeds, market: mk, recipe: RB.label, verified: RB.verified, parts, commercial: !!B.commercial, noaa: noaaInfo(B.noaa), notHere: [...new Set((B.notHere || []).map((id) => FEED_NAMES[id] || id))],
       snowFrom: snowSrc === "ncep_nbm_conus" ? "NBM" : snowSrc === "nws_grid" ? "NWS" : null };
   }
 
@@ -520,5 +528,6 @@
     host.innerHTML = `<div class="bx-mapoff" role="note"><b>HRRR map available for Cincinnati Tri-State only</b><span>The regional map is in development and covers the Cincinnati Tri-State. ${esc(place.name.split(",")[0])} is outside it; the timeline, signals and briefing below are complete for this location.</span><span class="bx-dev">In development</span></div>`;
   }
 
+  NAMES.nws_grid = NAMES.nws_grid || "NWS forecast grid"; // the commercial profile's grid source, by name in coverage lists
   root.BetaUI = { NAMES, fmt, vt, st, deg, inch, pct, pctNone, mph, fin, timeBus, header, load, outlook, assemble, recover, rateLimited, RETRY, alerts, timeline, mapPanel, eventSpan, mapUnavailable, placePicker, blendLine, nwsBlock, recipeFor, track };
 })(typeof globalThis !== "undefined" ? globalThis : this);

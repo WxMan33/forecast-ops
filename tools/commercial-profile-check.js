@@ -239,6 +239,20 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
       check(!/NBM point file: (unreadable|unavailable)/.test(v.all), 'NOAA point file not published yet (404): left out quietly, not called unreadable'); }
     { const { v } = await runCase('', { nbm: 503, gefs: pointsAt('gefs', 4, false) });
       check(!/NBM/.test(v.line) && /NOAA NBM point file: unavailable, not used/.test(v.all) && !/unreadable/.test(v.all), 'NOAA point file, server error (503): named unavailable, not unreadable'); }
+    /* a venue with no NOAA point site within 3 km: the NWS grid is the designed source, so nothing is "missing" and no
+       false reason is given; a source that should be there but fails says why */
+    { const gap = async (points, events) => { const { ctx, p } = await open(browser, base, { points, events, rrfs: null });
+        await p.goto(`${base}/event-beta.html?data=commercial&ev=${events[0].id}`); await settle(p);
+        for (let i = 0; i < 50 && !(await p.evaluate(() => /sources complete/.test((document.getElementById('sourceCoverage') || {}).textContent || ''))); i++) await p.clock.runFor(100); // coverage drawn
+        const r = await p.evaluate(() => { document.querySelectorAll('details').forEach((d) => (d.open = true)); const g = document.getElementById('gapFlag');
+          return { gap: g && !g.hidden ? g.textContent.replace(/\s+/g, ' ') : '', cov: ((document.getElementById('sourceCoverage') || {}).textContent || '').replace(/\s+/g, ' '), all: document.body.textContent.replace(/\s+/g, ' ') }; });
+        await ctx.close(); return r; };
+      const far = await gap({ nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false), hrrr: pointsAt('hrrr', 1, false) }, [EVENT]);
+      check(!far.gap && !/did not answer in time/.test(far.all) && /1 of 1 sources complete/.test(far.cov) && !/NBM|GEFS|RRFS|HRRR/.test(far.cov) && !/nws_grid/.test(far.cov) && /Our NOAA point files have no site within 3 km of this venue, so they aren't used here\./.test(far.all),
+        `no NOAA site within 3 km: no "Missing guidance", no false reason, no NOAA point model listed in sources and coverage, no raw source id, and the briefing says why the NWS grid is the only source (${far.gap.slice(0, 90) || 'no gap flag'}${(/.{40}(NBM|GEFS|RRFS|HRRR).{40}/.exec(far.cov) || [''])[0]})`);
+      const stale = await gap({ nbm: pointsAt('nbm', 40, false), gefs: pointsAt('gefs', 4, false) }, [AIR]);
+      check(/NBM: run older than allowed/.test(stale.gap) && /RRFS 3 km: RRFS point feed (unavailable|did not answer)/.test(stale.gap) && !/did not answer in time/.test(stale.gap),
+        `at a covered venue, a stale NBM run and an absent RRFS feed are missing with their real reasons (${(/Why each source is missing.*$/.exec(stale.gap) || [stale.gap || 'no gap flag'])[0].slice(0, 160)})`); }
     { const { v } = await runCase('', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false) }, [DEN]);
       check(/NOAA NBM, GEFS with 31 members/.test(v.line), 'NOAA point files at the Denver site: NBM and GEFS join there too'); }
     /* 9. lightning potential from the NBM's thunder chance, through the isolated placeholder tiers (nbm-thunder-tiers.js) */
@@ -297,6 +311,20 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
         const ab = (v) => v.replace(/^about /, '~');
         check(x.tv && x.tv.winter === `Snow: NBM ${ab(nbmR[1])}, NWS ${ab(nws[1])} · Ice: NWS ${ab(nws[2])} · HRRR ${row('NOAA HRRR')[3]}` && /^(one line|two lines)$/.test(x.tv.winterNote) && !x.tv.clipped.length && x.tv.minFont >= 20,
           `TV image: NBM first, then the NWS amounts, and HRRR's sleet, beside the precipitation title (${x.tv ? `"${x.tv.winter}", ${x.tv.winterNote}` : 'no image data'}); nothing clipped`); }
+      /* a different NBM amount in every hour (cm = UTC hour + 1, tenths): the box and the snow tile both sum the event's own
+         hours (setup through end: the hours ending after 4 PM through 8 PM), so one hour off in either changes the number (ws3, #84) */
+      { const hourly = setHourly(setHourly(setHourly(pointsAt('nbm', 3, false), 'ptype_probability_snow', 70), 'temperature_2m', -3), 'snowfall', 0);
+        hourly.points.forEach((pt) => Object.values(pt.members).forEach((b) => { b.hourly.snowfall = hourly.times.map((t) => (new Date(t).getUTCHours() + 1) / 10); }));
+        const s0 = Date.parse(`${WIN.times.setup}:00-05:00`), e0 = Date.parse(`${WIN.times.end}:00-05:00`), at = (m) => (new Date(m).getUTCHours() + 1) / 10;
+        const want = (a, b) => { let cm = 0; for (let m = a + 3600e3; m <= b; m += 3600e3) cm += at(m); return (cm / 2.54).toFixed(1); };
+        const o = await open(browser, base, { points: { nbm: hourly, gefs: pointsAt('gefs', 4, false), hrrr: hr }, events: [WIN], gridPatch });
+        await o.p.goto(`${base}/event-beta.html?data=commercial&ev=ev_win`); await settle(o.p);
+        const r = await o.p.evaluate(() => { const b = document.querySelector('#evWinter'), n = b ? [...b.querySelectorAll('tbody tr')].map((x) => [...x.children].map((c) => c.textContent.trim())).find((x) => x[0] === 'NOAA NBM') : null;
+          const t = document.querySelector('[data-tile="snow"]'); return { box: n ? n[1] : '', tile: t ? t.textContent.replace(/\s+/g, ' ') : '' }; });
+        const good = want(s0, e0), early = want(s0 - 3600e3, e0 - 3600e3);
+        check(good !== early && r.box === `${good} in` && r.tile.includes(good),
+          `winter box and snow tile, a different NBM amount every hour: both ${good} in, the event's own hours (one hour early would be ${early} in; box "${r.box}", tile "${r.tile.slice(0, 60)}")`);
+        await o.ctx.close(); }
       /* the same night with NBM far above the official forecast: the difference is said on screen and in the PDF */
       { let nb2 = setHourly(pointsAt('nbm', 3, false), 'snowfall', 2); nb2 = setHourly(nb2, 'ptype_probability_snow', 70); nb2 = setHourly(nb2, 'temperature_2m', -3);
         const o = await open(browser, base, { points: { nbm: nb2, gefs: pointsAt('gefs', 4, false), hrrr: hr }, events: [WIN], gridPatch });
