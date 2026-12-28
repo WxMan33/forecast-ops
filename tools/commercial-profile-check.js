@@ -39,14 +39,18 @@ function pointsAt(m, ageH, sample) { const f = JSON.parse(JSON.stringify(POINTS[
   f.points.forEach((p) => Object.values(p.members).forEach((b) => Object.values(b.intervals || {}).forEach((a) => a.forEach((x) => { x.s = mv(x.s); x.e = mv(x.e); }))));
   if (sample) f.sample = true; else delete f.sample; return f; }
 
-async function open(browser, base, { phone = false, seed = true, scenario = {}, ctx: given = null, personal = false, rrfs = null, events = [EVENT], points = null, gridPatch = null } = {}) {
+async function open(browser, base, { phone = false, seed = true, scenario = {}, ctx: given = null, personal = false, rrfs = null, events = [EVENT], points = null, gridPatch = null, geocoder = null } = {}) {
   const ctx = given || await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, timezoneId: 'America/New_York' } : { viewport: { width: 1280, height: 960 }, timezoneId: 'America/New_York' });
-  const st = { restricted: {}, outside: {}, allowed: {}, errors: [], personal }, key = (u) => u.hostname + u.pathname.split('/').slice(0, 3).join('/');
+  const st = { restricted: {}, outside: {}, allowed: {}, errors: [], personal, geo: [] }, key = (u) => u.hostname + u.pathname.split('/').slice(0, 3).join('/');
   if (given) await ctx.unrouteAll({ behavior: 'ignoreErrors' });
   await ctx.route('**/*', async (r) => {
     const u = new URL(r.request().url());
     if (u.origin === base && /\/data\/census\/us-places\.json$/.test(u.pathname)) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(PLACES) });
     if (u.origin === base && points && /\/(feeds\/points|docs\/beta\/points-sample)\/(nbm|gefs|hrrr|gfs)-sites\.json$/.test(u.pathname)) { const m = /(nbm|gefs|hrrr|gfs)-sites/.exec(u.pathname)[1]; return typeof points[m] === 'number' ? r.fulfill({ status: points[m], contentType: 'application/json', body: '{}' }) : typeof points[m] === 'string' ? r.fulfill({ status: 200, contentType: 'text/html', body: points[m] }) : points[m] ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(points[m]) }) : r.fulfill({ status: 404, body: '' }); }
+    /* geocoder: this page's origin gets a LocationIQ key (a test one) and LocationIQ answers from geocoder(url) */
+    if (geocoder && u.origin === base && /\/assets\/beta-config\.js$/.test(u.pathname)) { const orig = await r.fetch();
+      return r.fulfill({ status: 200, contentType: 'application/javascript', body: (await orig.text()) + `\nwindow.BETA_GEOCODER = { locationiq: { key: "pk.test", origins: [${JSON.stringify(base)}] } };` }); }
+    if (geocoder && u.hostname === 'us1.locationiq.com') { st.geo.push(u.searchParams.get('q')); const g = geocoder(u); return r.fulfill({ status: g.status, headers: CORS, contentType: 'application/json', body: JSON.stringify(g.body) }); }
     if (u.origin === base) return r.continue();
     if (RESTRICTED.some((x) => x.test(u.hostname))) { st.restricted[key(u)] = (st.restricted[key(u)] || 0) + 1;
       if (st.personal && /open-meteo\.com$/.test(u.hostname)) { const a = await sim.answer(u.href, scenario, NOW, []).catch(() => null); if (a) return r.fulfill({ status: a.status, headers: CORS, contentType: 'application/json', body: a.body }); }
@@ -201,6 +205,26 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
       check(/^Columbus, OH/.test(hit) && /Pin the venue near here/.test(hit) && pinAt === 'No pin yet.',
         `venue form: a town opens the map over it with no pin placed, so the venue is pinned, never the town centre ("${hit}"; "${pinAt}")`);
       await ctx.close(); }
+    /* paid address search (owner decision, #84): LocationIQ where its key is set for the origin, with its credit; a key
+       LocationIQ refuses falls back to town search plus a pin for the rest of the visit, and never to Nominatim */
+    { const PAYCOR = [{ place_id: '1', lat: '39.09550', lon: '-84.51600', display_name: 'Paycor Stadium, 1 Paycor Stadium, Cincinnati, Ohio, 45202, USA', class: 'leisure', type: 'stadium',
+        namedetails: { name: 'Paycor Stadium' }, address: { stadium: 'Paycor Stadium', house_number: '1', road: 'Paycor Stadium', city: 'Cincinnati', state: 'Ohio', postcode: '45202', country_code: 'us' } }];
+      for (const status of [200, 401]) {
+        const { ctx, p, st } = await open(browser, base, { geocoder: () => ({ status, body: status === 200 ? PAYCOR : { error: 'Invalid key' } }) });
+        await p.goto(`${base}/event-beta.html#upcoming`); await settle(p);
+        await p.evaluate(() => window.BetaUpcoming.editVenue(null, {})); await p.waitForSelector('#vCity .vs-q', { timeout: 10000 });
+        const ui = await p.evaluate(() => ({ ph: document.querySelector('#vCity .vs-q').placeholder, foot: document.querySelector('#vCity .vs-foot').textContent }));
+        await p.fill('#vCity .vs-q', status === 200 ? 'Paycor Stadium Cincinnati' : 'Columbus OH'); await p.click('#vCity .vs-go');
+        await p.waitForFunction(() => document.querySelector('#vCity .vs-hit') || /No |unavailable/.test(document.querySelector('#vCity .vs-msg').textContent), null, { timeout: 10000 });
+        const a = await p.evaluate(() => ({ hit: (document.querySelector('#vCity .vs-hit') || {}).textContent || '', msg: document.querySelector('#vCity .vs-msg').textContent, foot: document.querySelector('#vCity .vs-foot').textContent }));
+        if (status === 200) check(ui.ph === 'Venue name or street address' && /Search by LocationIQ\.com/.test(ui.foot) && /^Paycor Stadium/.test(a.hit) && st.geo.length === 1 && !Object.keys(st.outside).length && !Object.keys(st.restricted).length,
+          `paid address search: LocationIQ answers with the venue, its credit shown, nothing else outside (hit "${a.hit.slice(0, 60)}"; ${st.geo.length} LocationIQ request; outside ${list(st.outside)})`);
+        else { await p.fill('#vCity .vs-q', 'Columbus, Ohio'); await p.click('#vCity .vs-go'); await p.waitForFunction(() => document.querySelector('#vCity .vs-hit') || /unavailable/.test(document.querySelector('#vCity .vs-msg').textContent), null, { timeout: 10000 });
+          const b = await p.evaluate(() => ({ hit: (document.querySelector('#vCity .vs-hit') || {}).textContent || '', msg: document.querySelector('#vCity .vs-msg').textContent }));
+          check(/^Address search isn't available, so this searches towns\. Choose the town/.test(a.msg) && /^Columbus, OH/.test(a.hit) && /U\.S\. Census Bureau/.test(a.foot) && st.geo.length === 1
+            && /^Choose the town/.test(b.msg) && /Pin the venue near here/.test(b.hit) && !Object.keys(st.outside).length,
+            `a key LocationIQ refuses: town search plus a pin, said so, Census credit; the next search goes straight to towns (${st.geo.length} LocationIQ request; "${a.msg.slice(0, 70)}")`); }
+        await ctx.close(); } }
     /* an event 9 days out on the commercial profile: no daily outlook past the hourly range, so the outlook says when figures
        start, with the timing and the reminder, never "could not be loaded"; no outside request (coordinator, #84) */
     { const loc = (m) => new Date(m - 5 * 3600e3).toISOString().slice(0, 16), t9 = Math.floor(NOW / 3600e3) * 3600e3 + 9 * 864e5;

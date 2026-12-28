@@ -156,13 +156,15 @@
      OpenStreetMap service OPE uses, suitable only for these occasional, user-started, reviewed searches. */
   /* LocationIQ (Search by LocationIQ.com) on its authorized origin when a token is set; elsewhere (e.g. the Githack demo)
      the reviewed public search. Cached responses: 48 h for LocationIQ (free-plan terms), 30 days otherwise. */
-  /* the commercial profile (Event Manager's default, preview): U.S. Census town names only, from our own copy of the Census
-     places list (public domain), no outside request; the venue itself is a dropped pin near the town */
+  /* the commercial profile (Event Manager's default, preview; owner decision, heads-up#84): LocationIQ where its key is set
+     for this origin, never Nominatim; without the key, or once LocationIQ refuses it, U.S. Census town names from our own
+     copy of the places list (public domain, no outside request), and the venue itself is a dropped pin near the town */
+  let refused = false;
+  const commercial = () => !!(root.Ops && root.Ops.Data && root.Ops.Data.commercial && root.Ops.searchPlaces);
   function provider(loc = root.location) {
-    if (root.Ops && root.Ops.Data && root.Ops.Data.commercial && root.Ops.searchPlaces) return "census";
-    const c = root.BETA_GEOCODER || {}, l = c.locationiq || {};
-    if (l.key && loc && Array.isArray(l.origins) && l.origins.includes(loc.origin)) return "locationiq";
-    return "nominatim";
+    const c = root.BETA_GEOCODER || {}, l = c.locationiq || {}, liq = !!(l.key && loc && Array.isArray(l.origins) && l.origins.includes(loc.origin));
+    if (commercial()) return liq && !refused ? "locationiq" : "census";
+    return liq ? "locationiq" : "nominatim";
   }
   const PROVIDERS = {
     nominatim: { url: ENDPOINT, ttl: 30 * DAY, params: (q) => ({ format: "jsonv2", addressdetails: "1", countrycodes: "us", limit: "6", q }) },
@@ -181,7 +183,9 @@
       const wait = Math.max(0, last + 1100 - Date.now()); if (wait) await new Promise((ok) => setTimeout(ok, wait)); last = Date.now();
       const u = new URL(P.url); Object.entries(P.params(q)).forEach(([k, v]) => u.searchParams.set(k, v));
       const ctl = typeof AbortController === "function" ? new AbortController() : null, to = ctl && setTimeout(() => ctl.abort(), 15000);
-      try { const r = await fetch(u, { headers: { Accept: "application/json" }, signal: ctl && ctl.signal }); if (r.status === 404) return []; if (!r.ok) throw new Error(`HTTP ${r.status}`); const places = parse(await r.json());
+      try { const r = await fetch(u, { headers: { Accept: "application/json" }, signal: ctl && ctl.signal }); if (r.status === 404) return [];
+        if (r.status === 401 || r.status === 403) refused = true; // a key this origin may not use: town search for the rest of the visit
+        if (!r.ok) throw new Error(`HTTP ${r.status}`); const places = parse(await r.json());
         try { s && s.setItem(key, JSON.stringify({ at: Date.now(), places })); } catch (e) { /* storage full */ } return places; }
       finally { if (to) clearTimeout(to); }
     };
@@ -238,7 +242,7 @@
     const label = label0 || (towns ? "Town, e.g. Cincinnati, OH" : "Venue name or street address");
     host.innerHTML = `<div class="vs"><div class="vs-row"><input type="search" class="vs-q" id="${id}" aria-label="${esc(label)}" placeholder="${esc(label)}" value="${esc(initial)}"><button type="button" class="bx-btn vs-go">Search</button><button type="button" class="bx-btn vs-pinbtn">Drop a pin</button></div>
       <div class="vs-msg bx-note" aria-live="polite"></div><div class="vs-res"></div><div class="vs-foot bx-note">${attribution()}</div></div>`;
-    const q = host.querySelector(".vs-q"), msg = host.querySelector(".vs-msg"), res = host.querySelector(".vs-res");
+    const q = host.querySelector(".vs-q"), msg = host.querySelector(".vs-msg"), res = host.querySelector(".vs-res"), foot = host.querySelector(".vs-foot");
     let searchId = 0;
     const show = (places, note) => {
       msg.textContent = note || "";
@@ -250,7 +254,7 @@
       const id = ++searchId;
       if (onNewSearch) onNewSearch();
       msg.textContent = "Searching…"; res.innerHTML = "";
-      if (towns) return goTowns(text, id);
+      if (provider() === "census") return goTowns(text, id);
       try {
         if (splitLocation(text)) { /* "venue, street address": venue name + city first, the address checks it or stands in */
           const r = await resolve(text); if (id !== searchId) return;
@@ -264,16 +268,18 @@
         if (!exact.length && cities.length) show(cities.slice(0, 6), "Choose a city for an area forecast, or search for a venue or street address for a site-specific forecast.");
         else if (!exact.length) show([], places.length ? `Only a ${places[0].kind === "street" ? "street" : "city or area"} matches "${text}". Search for the venue name or street address, or drop a pin.` : `No place found for "${text}". Try the venue name with its city, or drop a pin.`);
         else show(exact.slice(0, 6), exact.length > 1 ? "Choose the place:" : "");
-      } catch (e) { if (id === searchId) show([], "Venue search is unavailable right now. Drop a pin or enter coordinates."); }
+      } catch (e) { if (id !== searchId) return;
+        if (commercial()) { foot.innerHTML = '<span class="vs-attr">Towns: U.S. Census Bureau (public domain)</span>'; return goTowns(text, id, "Address search isn't available, so this searches towns. "); }
+        show([], "Venue search is unavailable right now. Drop a pin or enter coordinates."); }
     };
     /* commercial profile: towns only. Planning forms may use a town for an area forecast; elsewhere a town opens the map
        over it, and the planner pins the venue */
-    const goTowns = async (text, id) => {
+    const goTowns = async (text, id, why = "") => {
       let places; try { places = await search(text); } catch (e) { if (id === searchId) show([], "Town search is unavailable right now. Drop a pin or enter coordinates."); return; }
       if (id !== searchId) return;
-      if (!places.length) return show([], `No U.S. town matches “${text}”. Search covers town names only here: drop a pin at the venue or enter coordinates.`);
-      if (allowArea) return show(places.slice(0, 6), "Choose a town for an area forecast, or drop a pin at the venue for a site-specific forecast.");
-      msg.textContent = "Choose the town, then pin the venue on the map:";
+      if (!places.length) return show([], `${why}No U.S. town matches “${text}”. Search covers town names only here: drop a pin at the venue or enter coordinates.`);
+      if (allowArea) return show(places.slice(0, 6), `${why}Choose a town for an area forecast, or drop a pin at the venue for a site-specific forecast.`);
+      msg.textContent = `${why}Choose the town, then pin the venue on the map:`;
       res.innerHTML = places.slice(0, 6).map((p, i) => `<button type="button" class="vs-hit" data-i="${i}"><b>${esc(p.name)}</b><span class="bx-note">Pin the venue near here</span></button>`).join("");
       res.querySelectorAll(".vs-hit").forEach((b) => b.addEventListener("click", async () => { const t = places[+b.dataset.i], k = ++searchId, p = await pinDialog(t, { near: true });
         if (!p || k !== searchId) return; res.innerHTML = ""; const place = { name: `Pin near ${t.name}`, address: `Pin at ${p.lat}, ${p.lon}`, lat: p.lat, lon: p.lon, kind: "pin" };

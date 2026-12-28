@@ -44,7 +44,7 @@ eq(V.provider({ origin: "https://forecast-ops-beta.pages.dev" }), "nominatim", "
 /* the commercial profile: Census towns from our own file on every origin, no geocoder; the personal profile keeps the old choice */
 { const keep = globalThis.Ops; globalThis.BETA_GEOCODER = { locationiq: { key: "pk.test", origins: ["https://forecast-ops-beta.pages.dev"] } };
   globalThis.Ops = { Data: { commercial: true }, searchPlaces: () => Promise.resolve([]) };
-  eq([V.provider({ origin: "https://forecast-ops-beta.pages.dev" }), V.provider({ origin: "https://wxman33.github.io" })], ["census", "census"], "commercial profile: Census towns on both origins, LocationIQ and Nominatim never asked");
+  eq([V.provider({ origin: "https://forecast-ops-beta.pages.dev" }), V.provider({ origin: "https://wxman33.github.io" })], ["locationiq", "census"], "commercial profile: LocationIQ where its key is set for the origin, else Census towns; never Nominatim");
   globalThis.Ops = { Data: { commercial: false }, searchPlaces: () => Promise.resolve([]) };
   eq(V.provider({ origin: "https://forecast-ops-beta.pages.dev" }), "locationiq", "personal profile: unchanged");
   if (keep === undefined) delete globalThis.Ops; else globalThis.Ops = keep; delete globalThis.BETA_GEOCODER; }
