@@ -122,6 +122,64 @@ pi = iv["precipitation"]
 assert [(x["s"], x["e"]) for x in pi][:2] == [("2027-01-04T18:00Z", "2027-01-05T00:00Z"), ("2027-01-05T00:00Z", "2027-01-05T06:00Z")] and pi[-1]["e"] == "2027-01-08T00:00Z", pi[:2]
 assert all(a["e"] <= b["s"] for a, b in zip(pi, pi[1:])) and len(pi) == 13, "windows chain end to end, no overlap"
 assert 1 in unavailable.get("precipitation", []), "f189 has no window covering 186-189: a gap, not a guess"
+# HRRR and RRFS winds are grid-relative on their Lambert grid (ws3, heads-up#84): rotated to east/north per point.
+cone = m.lambert_cone(38.5, 38.5)
+assert abs(cone - m.math.sin(m.math.radians(38.5))) < 1e-12 and abs(m.lambert_cone(33, 45) - 0.630477) < 1e-5, "cone: tangent and secant cases"
+assert m.earth_relative(10.0, 0.0, -97.5, cone, 262.5) == (10.0, 0.0), "no turn on the grid's central meridian"
+ue, ve = m.earth_relative(10.0, 0.0, -67.5, cone, 262.5)
+assert abs(m.math.hypot(ue, ve) - 10) < 1e-9 and abs(m.math.degrees(m.math.atan2(-ve, ue)) - cone * 30) < 1e-9, "speed kept; Maine turns by cone x 30 deg"
+# the known case: HRRR 500 hPa u/v as written beside GFS (earth-relative) at 24 CONUS points, 2026-12-28 12Z f006. Unrotated,
+# HRRR minus GFS direction trends with longitude by about the cone (-0.54 deg per deg); rotated, the trend is gone.
+_fx = json.loads((Path(__file__).resolve().parent.parent / "tests/fixtures/points-wind/hrrr-gfs-500hpa-2026122812-f006.json").read_text())["points"]
+_dir = lambda u, v: (m.math.degrees(m.math.atan2(-u, -v)) + 360) % 360
+def _trend(rot):
+    xs, ys = [], []
+    for r in _fx:
+        u, v = m.earth_relative(r["u_grid"], r["v_grid"], r["cell_lon"], cone, 262.5) if rot else (r["u_grid"], r["v_grid"])
+        xs.append(r["cell_lon"]); ys.append(((_dir(u, v) - _dir(r["gfs_u"], r["gfs_v"]) + 180) % 360) - 180)
+    mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
+    return sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sum((x - mx) ** 2 for x in xs), sum(abs(y) for y in ys) / len(ys)
+(_s0, _e0), (_s1, _e1) = _trend(False), _trend(True)
+assert len(_fx) >= 20 and _s0 < -0.4 and abs(_s1) < 0.15 and _e1 < 0.6 * _e0, (len(_fx), _s0, _s1, _e0, _e1)
+# in the collector: every u/v pair is turned at its grid cell's longitude; one grid-relative component alone is refused
+wc_ = m.Collector("hrrr", m.dt.datetime(2026, 12, 28, 12, tzinfo=m.UTC), [{"id": "a", "lat": 46.5, "lon": -67.5}, {"id": "b", "lat": 39, "lon": -97.5}])
+wc_.rot, wc_.rot_lons = {"UGRD": (cone, 262.5), "VGRD": (cone, 262.5)}, [-67.5, -97.5]
+wraw = {"wind_u_10m": [[10.0, None], [10.0, 3.0]], "wind_v_10m": [[0.0, 5.0], [0.0, 4.0]]}
+wc_.rotate_winds(wraw)
+assert wraw["wind_u_10m"][1] == [10.0, 3.0] and wraw["wind_v_10m"][0][1] == 5.0 and abs(wraw["wind_v_10m"][0][0] + 10 * m.math.sin(m.math.radians(cone * 30))) < 1e-9
+assert wc_.rotated == {"cone": round(cone, 6), "LoV": 262.5}
+hw, _ = m.hourly_for(wraw, {"wind_u_10m": "m s**-1"}, 0)
+assert hw["wind_direction_10m"][0] == round((_dir(*m.earth_relative(10.0, 0.0, -67.5, cone, 262.5)) + 360) % 360) and hw["wind_speed_10m"][1] is None
+wc_.rot = {"UGRD": (cone, 262.5)}
+try: wc_.rotate_winds(wraw); raise AssertionError("one grid-relative component must be refused")
+except SystemExit: pass
+assert m.Collector("gfs", m.dt.datetime(2026, 12, 28, 12, tzinfo=m.UTC), []).rot == {}, "earth-relative models are never turned"
+rc_ = m.Collector("hrrr", m.dt.datetime(2026, 12, 28, 12, tzinfo=m.UTC), [{"id": "a", "lat": 46.5, "lon": -67.5}])  # through run()
+rc_.m = {**rc_.m, "hours": lambda _c: [1], "fields": {"wind_u_10m": ("UGRD", "10 m above ground", "inst"), "wind_v_10m": ("VGRD", "10 m above ground", "inst")}}
+rc_._idx = lambda h: m.inventory("1:0:d=2026122812:UGRD:10 m above ground:1 hour fcst:\n2:100:d=2026122812:VGRD:10 m above ground:1 hour fcst:\n3:200:d=x:END:x:y:")
+def _rdec(h, rng, var):  # what decode records for a grid-relative HRRR record
+    rc_.rot[var], rc_.rot_lons = (cone, 262.5), [-67.5]; return [10.0 if var == "UGRD" else 0.0], "m s**-1", None
+rc_.decode = _rdec
+_, rraw, _, _, _, rerr = rc_.run()
+assert not rerr and (round(rraw["wind_u_10m"][0][0], 6), round(rraw["wind_v_10m"][0][0], 6)) == tuple(round(x, 6) for x in m.earth_relative(10.0, 0.0, -67.5, cone, 262.5)), rraw
+# decode reads the flag from the GRIB itself: a grid-relative wind on a grid we can't rotate is refused, not used as is
+from eccodes import codes_grib_new_from_samples, codes_set, codes_get_message, codes_release as _rel
+def _msg(rel, grid="regular_ll"):
+    g = codes_grib_new_from_samples("GRIB2")
+    try:
+        for k_, v_ in (("dataDate", 20261228), ("dataTime", 1200), ("discipline", 0), ("parameterCategory", 2), ("parameterNumber", 2),
+                       ("typeOfFirstFixedSurface", 103), ("scaledValueOfFirstFixedSurface", 10), ("forecastTime", 6)): codes_set(g, k_, v_)
+        codes_set(g, "uvRelativeToGrid", rel)
+        return codes_get_message(g)
+    finally: _rel(g)
+_fetch, dc = m.fetch, m.Collector("gfs", m.dt.datetime(2026, 12, 28, 12, tzinfo=m.UTC), [{"id": "a", "lat": 30.0, "lon": 15.0}])  # inside the sample grid
+try:
+    m.fetch = lambda url, rng=None, **kw: _msg(0)
+    dc.decode(6, (0, 1), "UGRD"); assert dc.rot == {}, "earth-relative: nothing to turn"
+    m.fetch = lambda url, rng=None, **kw: _msg(1)
+    try: dc.decode(6, (0, 1), "UGRD"); raise AssertionError("grid-relative on a lat-lon grid must be refused")
+    except ValueError as e: assert "no rotation is known" in str(e), e
+finally: m.fetch = _fetch
 eidx = '{"date": "20261226", "time": "1200", "type": "pf", "number": "7", "step": "6", "levtype": "sfc", "param": "tp", "_offset": 10, "_length": 5}\n' \
        '{"date": "20261226", "time": "1200", "type": "fc", "step": "6", "levtype": "pl", "levelist": "500", "param": "t", "_offset": 15, "_length": 5}'
 er = m.ecmwf_inventory(eidx)
