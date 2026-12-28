@@ -324,11 +324,12 @@
   }
   /* commercial snow: NBM leads only when its snowfall covers every hour of the event's totals (the hours ending after the
      start through the end); otherwise the amount is the official NWS forecast's, labelled so, and the box says why */
+  /* NBM's snowfall reaches every event hour: hourly to f048, then whole windows that fill the event exactly (ops-core sourceValue) */
   function nbmCovers(ctx, b) {
-    const md = ctx.B.models.ncep_nbm_conus, sn = md && md.h && md.h.snowfall, ix = new Map(ctx.B.ms.map((m, i) => [m, i]));
-    if (!sn) return false;
-    for (let m = Math.floor(b.all.startMs / H) * H + H; m <= b.all.endMs; m += H) if (!ix.has(m) || !fin(sn[ix.get(m)])) return false;
-    return true;
+    const md = ctx.B.models.ncep_nbm_conus, ix = new Map(ctx.B.ms.map((m, i) => [m, i])), use = [];
+    if (!md || !md.h || !md.h.snowfall) return false;
+    for (let m = Math.floor(b.all.startMs / H) * H + H; m <= b.all.endMs; m += H) { if (!ix.has(m)) return false; use.push(ix.get(m)); }
+    return !!C.blend.sourceValue(md, "snowfall", "sum", use, ctx.B);
   }
   function render(res, { recovered = false } = {}) {
     let ctx = res.ctx; const tz = ev.tz, now = ctx.now, thr = { gust: ev.gust || 25 };

@@ -358,6 +358,27 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
         check(/NWS forecast, before melting/.test(t) && !/No data/.test(t) && /Snow \(official NWS forecast\): /.test(x4.pdf),
           `NBM file present but no site within 3 km of the venue: the snow total is the NWS forecast's, labelled official (tile "${t.slice(0, 70)}")`);
         await o.ctx.close(); }
+      /* past NBM's hourly range (f048) its snowfall comes in 6-hour windows: a 60-72 h event that those windows fill exactly takes
+         NBM's total; one that a window only partly overlaps falls back to the official NWS forecast, said so (ws3, #84 8139037844) */
+      { const nb5 = setHourly(setHourly(pointsAt('nbm', 3, false), 'ptype_probability_snow', 70), 'temperature_2m', -3);
+        nb5.points.forEach((pt) => Object.values(pt.members).forEach((b) => { if (b.intervals && b.intervals.snowfall) b.intervals.snowfall.forEach((x) => { x.v = 1.27; }); }));
+        const w = nb5.points[0].members.deterministic.intervals.snowfall.map((x) => ({ s: Date.parse(x.s), e: Date.parse(x.e) })).find((x) => x.s >= NOW + 56 * 3600e3 && x.e - x.s === 6 * 3600e3);
+        const loc = (m) => new Date(m - 5 * 3600e3).toISOString().slice(0, 16);
+        const longGrid = (g) => { const P = gridPatch(g).properties; P.temperature = { uom: 'wmoUnit:degC', values: blocks(120, 1, -3) }; P.dewpoint = { uom: 'wmoUnit:degC', values: blocks(120, 1, -4) };
+          P.quantitativePrecipitation = { uom: 'wmoUnit:mm', values: blocks(20, 6, 3) }; P.snowfallAmount = { uom: 'wmoUnit:mm', values: blocks(20, 6, 25) }; P.iceAccumulation = { uom: 'wmoUnit:mm', values: blocks(20, 6, 0.5) };
+          P.weather = { values: blocks(120, 1, [{ coverage: 'likely', weather: 'snow', intensity: 'light', attributes: [] }]) }; return g; };
+        for (const [lag, nbmWins] of [[0, true], [3 * 3600e3, false]]) {
+          const LATE = { ...WIN, id: 'ev_winlate', times: { setup: loc(w.s + lag), start: loc(w.s + lag + 3600e3), end: loc(w.e + lag) } };
+          const o = await open(browser, base, { points: { nbm: nb5, gefs: pointsAt('gefs', 4, false), hrrr: hr }, events: [LATE], gridPatch: longGrid });
+          await o.p.goto(`${base}/event-beta.html?data=commercial&ev=ev_winlate`); await settle(o.p);
+          const r = await o.p.evaluate(() => { const t = document.querySelector('[data-tile="snow"]'), n = document.querySelector('[data-winter-src]');
+            return { tile: t ? t.textContent.replace(/\s+/g, ' ') : '', note: n ? n.textContent.replace(/\s+/g, ' ') : '' }; });
+          const hrs = (w.s - NOW) / 3600e3 + lag / 3600e3;
+          check(nbmWins ? /NBM guidance, before melting/.test(r.tile) && r.tile.includes('0.5') && /NBM and NWS amounts cover the same event hours/.test(r.note)
+            : /NWS forecast, before melting/.test(r.tile) && /^NBM snowfall doesn't cover every event hour/.test(r.note),
+            nbmWins ? `an event ${Math.round(hrs)} h out that NBM's 6-hour snow windows fill exactly: NBM's total (0.5 in), labelled guidance (tile "${r.tile.slice(0, 60)}")`
+              : `the same event 3 hours later, a window only partly inside: the NWS forecast's total, and the box says why (tile "${r.tile.slice(0, 60)}"; "${r.note.slice(0, 60)}")`);
+          await o.ctx.close(); } }
       /* the same night with NBM far above the official forecast: the difference is said on screen and in the PDF */
       { let nb2 = setHourly(pointsAt('nbm', 3, false), 'snowfall', 2); nb2 = setHourly(nb2, 'ptype_probability_snow', 70); nb2 = setHourly(nb2, 'temperature_2m', -3);
         const o = await open(browser, base, { points: { nbm: nb2, gefs: pointsAt('gefs', 4, false), hrrr: hr }, events: [WIN], gridPatch });

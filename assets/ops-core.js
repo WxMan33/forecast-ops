@@ -343,6 +343,15 @@
         const p = nws.prorate(md.iv[hv], s, e);
         return p == null ? null : { v: p, prorated: true, range: [t.lower, t.upper] };
       }
+      /* a model's snowfall past its hourly range comes in longer windows (NBM: 6 h past f048): its hours plus whole windows count
+         when they fill the window exactly; a window that only partly overlaps gives no total (no prorating) */
+      if (hv === "snowfall" && how === "sum" && data && md.iv && md.iv[hv] && use.length && !stats.complete(md.h[hv], use)) {
+        const s = data.ms[use[0]] - 3600e3, e = data.ms[use[use.length - 1]];
+        if (e - s !== use.length * 3600e3) return null;
+        const hrs = use.filter((i) => md.h[hv][i] != null && isFinite(md.h[hv][i])).map((i) => ({ s: data.ms[i] - 3600e3, e: data.ms[i], v: Math.max(0, md.h[hv][i]) }));
+        const t = nws.totalOver([...hrs, ...md.iv[hv].filter((x) => !hrs.some((h) => x.s < h.e && h.s < x.e))], s, e);
+        return t.covers && t.exact ? { v: t.lower, windows: true } : null;
+      }
       if (own != null) return { v: own };
       const v = blend.reduce(md.h[hv], use, how);
       return v == null ? null : { v };
