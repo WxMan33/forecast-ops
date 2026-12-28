@@ -35,14 +35,15 @@ MODELS = {
              "attribution": "NOAA/NCEP HRRR"},
     "gfs": {"root": "https://noaa-gfs-bdp-pds.s3.amazonaws.com/",
             "key": lambda c, h, e=None: f"gfs.{c:%Y%m%d}/{c:%H}/atmos/gfs.t{c:%H}z.pgrb2.0p25.f{h:03d}",
-            "hours": lambda c: list(range(0, 121)) + list(range(123, 169, 3)),
+            "hours": lambda c: list(range(0, 121)) + list(range(123, 241, 3)),  # 3-hourly to f240 (10 days; 12-hourly after)
             "fields": {**COMMON, "visibility": ("VIS", "surface", "inst"), "cape": ("CAPE", "surface", "inst")},
             "attribution": "NOAA/NCEP GFS"},
     "nbm": {"root": "https://noaa-nbm-grib2-pds.s3.amazonaws.com/",
             "key": lambda c, h, e=None: f"blend.{c:%Y%m%d}/{c:%H}/core/blend.t{c:%H}z.core.f{h:03d}.co.grib2",
-            # Hourly files through f048, then 3-hourly. Only the 00/06/12/18Z cycles have 6 h precipitation windows that
-            # tile from f048 (48-54, 54-60, ...); other cycles' windows end on odd hours (ws3 review, #84 8106026991).
-            "hours": lambda c: list(range(1, 49)) + list(range(51, 169, 3)),
+            # Hourly files through f048, then 3-hourly to f192, then 6-hourly to f264 (11 days; NBM publishes no later
+            # file). Only the 00/06/12/18Z cycles have 6 h precipitation windows that tile from f048 (48-54, 54-60, ...);
+            # other cycles' windows end on odd hours (ws3 review, #84 8106026991). Past f192 each step is one 6 h window.
+            "hours": lambda c: list(range(1, 49)) + list(range(51, 193, 3)) + list(range(198, 265, 6)),
             "fields": {"temperature_2m": ("TMP", "2 m above ground", "inst"), "dew_point_2m": ("DPT", "2 m above ground", "inst"),
                        "precipitation": ("APCP", "surface", "acc"), "wind_speed_10m": ("WIND", "10 m above ground", "speed"),
                        "wind_direction_10m": ("WDIR", "10 m above ground", "dir"), "wind_gusts_10m": ("GUST", "10 m above ground", "inst"),
@@ -65,7 +66,9 @@ MODELS["rrfs"] = {"root": "https://noaa-rrfs-ops-pds.s3.amazonaws.com/",
                   "hours": lambda c: list(range(0, 85 if c.hour % 6 == 0 else 19)),
                   "fields": {**COMMON, "cloud_cover": ("TCDC", "entire atmosphere (considered as a single layer)", "inst")},
                   "attribution": "NOAA/NCEP RRFS"}
-# GEFS 0.25° "s" files: control (gec00) and 30 perturbed members (gep01..gep30), 3-hourly. Records carry an ENS=
+# GEFS 0.25° "s" files: control (gec00) and 30 perturbed members (gep01..gep30), 3-hourly. Kept at f168: f240
+# posts about 5.5 h after the cycle, after this job starts, so a longer list would always step back a cycle (ws3,
+# heads-up#84). Records carry an ENS=
 # qualifier. TCDC here is a time average, so it is left out; CPOFP (percent frozen) is kept as data for a later
 # owner-approved snow method, and is not turned into snowfall.
 MODELS["gefs"] = {"root": "https://noaa-gefs-pds.s3.amazonaws.com/",

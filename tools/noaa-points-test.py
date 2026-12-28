@@ -59,10 +59,36 @@ assert "if flip > plain" in src and "undecided = flip == plain" in src, "runtime
 # model tables
 for name, spec in m.MODELS.items():
     hrs = spec["hours"](m.dt.datetime(2026, 12, 26, 12, tzinfo=m.UTC))
-    assert hrs == sorted(set(hrs)) and hrs[-1] <= 168, name
+    assert hrs == sorted(set(hrs)) and hrs[-1] <= {"nbm": 264, "gfs": 240}.get(name, 168), name
     assert spec["root"] in ("https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/",) or \
         (spec["root"].startswith("https://noaa-") and spec["root"].endswith(".s3.amazonaws.com/")), "official NOAA/ECMWF AWS buckets only"
 assert "open-meteo.com" not in src.lower() and "http" not in src.replace("https://noaa-", "").replace("https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/", "").replace("https://storage.googleapis.com/ecmwf-open-data/", ""), "official hosts only, no Open-Meteo"
+# the longer outlook (Brad, #84 8155629450): the exact last hours and cadences NOAA publishes
+_c = m.dt.datetime(2026, 12, 26, 12, tzinfo=m.UTC)
+assert nh[-20:] == list(range(171, 193, 3)) + list(range(198, 265, 6)) and len(nh) == 108, nh[-20:]
+assert m.MODELS["gefs"]["hours"](_c) == list(range(0, 169, 3)) and m.MODELS["gfs"]["hours"](_c)[-24:] == list(range(171, 241, 3))
+
+# NBM past f192: 6 h files, each step one 6 h precipitation window, never split into hours (no invented hourly
+# amounts) and never overlapping. Index records copied in shape from the real 2026-12-28 00Z files (f189 to f264).
+def nbm_rows(h):
+    recs = [("TMP", "2 m above ground", f"{h} hour fcst"), ("APCP", "surface", f"{h-1}-{h} hour acc fcst")]
+    if h % 6 == 0: recs += [("APCP", "surface", f"{h-6}-{h} hour acc fcst"), ("ASNOW", "surface", f"{h-6}-{h} hour acc fcst")]
+    return m.inventory("\n".join(f"{i+1}:{1000*(i+1)}:d=2026122800:{v}:{lv}:{t}:" for i, (v, lv, t) in enumerate(recs)) + "\n99:99000:d=2026122800:END:x:y:")
+tail = [h for h in m.MODELS["nbm"]["hours"](m.dt.datetime(2026, 12, 28, 0, tzinfo=m.UTC)) if h >= 186]
+c = m.Collector("nbm", m.dt.datetime(2026, 12, 28, 0, tzinfo=m.UTC), [{"id": "x", "lat": 39.0, "lon": -84.7}])
+c.m = {**c.m, "hours": lambda _c: tail}
+c._idx = nbm_rows
+c.decode = lambda h, rng, var: ([6.0 if var in ("APCP", "ASNOW") else 1.0], "kg m**-2" if var == "APCP" else "K", None)
+hrs, raw, units, missing, unavailable, errors = c.run()
+assert hrs == [186, 189, 192] + list(range(198, 265, 6)) and not errors
+sp = c.spans["precipitation"]
+assert [sp[i] for i in sorted(sp)] == [(186, 192)] + [(h - 6, h) for h in range(198, 265, 6)], sp
+hh, iv = m.hourly_for(raw, units, 0, hrs, c.spans, c.cycle)
+assert all(v is None for v in hh["precipitation"][2:]), "a 6 h total is never an hourly amount"
+pi = iv["precipitation"]
+assert [(x["s"], x["e"]) for x in pi][:2] == [("2027-01-04T18:00Z", "2027-01-05T00:00Z"), ("2027-01-05T00:00Z", "2027-01-05T06:00Z")] and pi[-1]["e"] == "2027-01-08T00:00Z", pi[:2]
+assert all(a["e"] <= b["s"] for a, b in zip(pi, pi[1:])) and len(pi) == 13, "windows chain end to end, no overlap"
+assert 1 in unavailable.get("precipitation", []), "f189 has no window covering 186-189: a gap, not a guess"
 eidx = '{"date": "20261226", "time": "1200", "type": "pf", "number": "7", "step": "6", "levtype": "sfc", "param": "tp", "_offset": 10, "_length": 5}\n' \
        '{"date": "20261226", "time": "1200", "type": "fc", "step": "6", "levtype": "pl", "levelist": "500", "param": "t", "_offset": 15, "_length": 5}'
 er = m.ecmwf_inventory(eidx)
