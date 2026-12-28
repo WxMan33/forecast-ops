@@ -13,11 +13,12 @@
      server, so no access log or third party sees them; older links carry them in the query (?e=…) and still open */
   const PRIVATE = ["e", "lat", "lon", "name", "tz", "day"];
   const hashParams = () => { const h = location.hash.slice(1); return new URLSearchParams(/=/.test(h) ? h : ""); };
-  const HP = hashParams(), P = (k) => (HP.has(k) ? HP.get(k) : Q.get(k));
   const hashView = () => { const h = location.hash.slice(1); return /=/.test(h) ? hashParams().get("v") || "" : h; };
   /* an older link: move its private details into the fragment now, so a refresh or a copied address doesn't send them again */
   if (PRIVATE.some((k) => Q.has(k))) { const u = new URL(location.href), h = hashParams(); PRIVATE.forEach((k) => { if (Q.has(k)) { if (!h.has(k)) h.set(k, Q.get(k)); u.searchParams.delete(k); } });
     const v = location.hash.slice(1); if (v && !/=/.test(v)) h.set("v", v); u.hash = h.toString(); history.replaceState(null, "", u.toString()); }
+  /* read after the move above, so an older link's details count as the fragment's (no reload on return from #upcoming; ws3) */
+  const HP = hashParams(), P = (k) => (HP.has(k) ? HP.get(k) : Q.get(k));
   /* the fragment's private details, kept when the day changes; a plain view (#upcoming) replaces them, as before */
   const setHashParam = (k, v) => { const u = new URL(location.href), h = hashParams(); h.set(k, v); u.hash = h.toString(); history.replaceState(null, "", u.toString()); };
   E.migrate(); // the earlier single saved event becomes the first item in Upcoming events

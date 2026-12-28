@@ -90,6 +90,14 @@
       return raised ? { state: "concern", tier: h.thunder, icon: "ϟ", text: w, why: `Lightning potential ${w.toLowerCase()} (forecast signal, not detected lightning)` } : { state: "clear", text: "Low", why: "Lightning potential low, not zero (forecast signal, not detected lightning)" };
     });
     const values = valueRows(hrs, now, "No data").filter((r) => r.key !== "chance").map((r) => (r.key === "pop" ? { ...r, label: "Rain chance", sub: "" } : r.key === "qpf" ? { ...r, label: "Rain amount", sub: "inches" } : r));
+    /* fixed parts (no slots): the columns are times, and an amount at a time is the hour ending then, so each rain amount
+       is labelled with the hour it covers ("12–1 PM"). The first column's hour falls before the event: it is shown grey and
+       is not in the totals; the last hour the totals count ends after the last column, so the key names it (#84 8157567316) */
+    const counted = custom ? null : new Set(span.map((L) => L + H)), amountOut = span.map((L) => !custom && !counted.has(L));
+    const tailHour = !custom && span.length ? hourOf(span[span.length - 1] + H) : null;
+    if (!custom) values.forEach((r) => { if (r.key !== "qpf") return; r.sub = "inches, prev. hour";
+      r.cells = r.cells.map((c, i) => ({ ...c, out: amountOut[i], unit: c.state === "ok" ? "in." : "", sr: `Rain ${hourOf(span[i])}${amountOut[i] ? ", before the event, not in its totals" : ""}`,
+        why: [c.why, `Rain ${hourOf(span[i])}${amountOut[i] ? ": before the event, not in its totals" : ""}`].filter(Boolean).join(" · ") })); });
     /* planner-defined slots: say which hour each column's hour-ending values cover */
     if (custom) values.forEach((r) => { if (r.key === "pop") r.sub = "hour ending at the time shown"; if (r.key === "qpf") r.sub = "inches, hour ending at the time shown"; if (r.key === "gust") r.sub = "mph, hour ending at the time shown"; });
     const rows = [
@@ -103,14 +111,16 @@
     const legend = [
       ...["monitor", "prepare", "action"].filter((t) => tiers.includes(t)).map((t) => ({ state: "concern", tier: t, text: { monitor: "Watch: the lowest planning rating", prepare: "Plan for it: the middle rating", action: "Likely disruptive: the highest rating" }[t] })),
       { state: "flag", text: "Low: a signal below the phase planning threshold" }, { state: "clear", text: "– no specific hourly signal; see phase plan above" },
-      { state: "partial", text: "Limited: some guidance missing" }, { state: "missing", text: "n/a or No data: no guidance (not an all-clear)" }]
+      { state: "partial", text: "Limited: some guidance missing" }, { state: "missing", text: "n/a or No data: no guidance (not an all-clear)" },
+      { state: "out", icon: "0.0", text: "Grey amount: before the event, not in its totals" }]
       /* Brad 8009494317: the key lists only what this table draws; "No data" always stays (missing is never an all-clear) */
-      .filter((k) => k.state === "concern" || k.state === "missing" || rows.some((r) => (r.cells || []).some((c) => c && c.state === k.state && k.state !== "clear")));
+      .filter((k) => k.state === "concern" || k.state === "missing" || (k.state === "out" ? amountOut.some(Boolean) : rows.some((r) => (r.cells || []).some((c) => c && c.state === k.state && k.state !== "clear"))));
+    if (tailHour) legend.push({ state: "note", text: `Rain totals also count ${tailHour}, after the last column.` });
     const note = "Shading marks hours with an identified signal; its colour uses the existing phase rating. A phase plan does not mean every hour has that threat. Rain chance is the blended hourly chance at the venue. Lightning potential is forecast guidance, not detected lightning.";
     function detail(i) {
       const h = hrs[i], a = axis[i], hits = con.rows.map((r) => ({ r, c: r.cells[i] })).filter((x) => x.c.state === "concern" || x.c.state === "flag");
       const head = custom ? `<h3>${esc(day(h.ms, tz))}, ${esc(a.hourText)} ${esc(a.zone)}</h3><p class="hg-note" data-interval>Rain, rain chance and gusts: ${esc(hourOf(h.ms))} (the hour ending ${esc(hhmm(h.ms))})${cover[i].length ? `, ${esc(cover[i].map((p) => p.label).join(" and "))}` : inside(i) ? ", between slots: not in the event totals" : ", outside the schedule"}. Temperature and wind: at ${esc(hhmm(h.ms))}${coverAt[i].length ? `, ${esc(coverAt[i].map((p) => p.label).join(" and "))}` : ""}.${partial.some((x) => x.e === h.ms) ? ` Hourly data: ${esc(hourOf(h.ms))} counted with ${esc(partial.find((x) => x.e === h.ms).labels.join(" and "))}; the forecast can't separate parts of an hour.` : ""}</p>`
-        : `<h3>${esc(day(h.ms, tz))}, ${esc(a.hourText)} ${esc(a.zone)}${cover[i].length ? ` · ${esc(cover[i].map((p) => p.label).join(", "))}` : ""}</h3>`;
+        : `<h3>${esc(day(h.ms, tz))}, ${esc(a.hourText)} ${esc(a.zone)}${cover[i].length ? ` · ${esc(cover[i].map((p) => p.label).join(", "))}` : ""}</h3><p class="hg-note" data-interval>Rain amount in this column: ${esc(hourOf(h.ms))}${amountOut[i] ? ", before the event (not in its totals)" : ""}.</p>`;
       if (h.state !== "ok") return head + `<p>${esc(h.state === "beyond" ? "Beyond the hourly guidance: this hour fills in as the date gets closer." : "No guidance source has values for this hour.")} This is missing guidance, not an all-clear.</p>`;
       return head + `<p>${hits.length ? hits.map((x) => `<b>${esc(x.r.label)}</b>: ${esc(x.c.word || "low")}. ${esc(x.c.why)}`).join("<br>") : esc(con.summary[i].why || "No concern identified")}</p>
         <p>Rain chance ${fin(h.pop) ? pct(h.pop) : "no data"} · lightning potential ${h.thunder && h.thunder !== "nodata" ? esc((LIGHTNING_WORD[h.thunder] || "unavailable").toLowerCase()) : "unavailable"} · temperature ${fin(h.temp) ? Math.round(h.temp) + "°" : "no data"} · gusts ${fin(h.gust) ? Math.round(h.gust) + " mph" : "no data"}</p>
@@ -134,7 +144,7 @@
       .filter(Boolean).filter((k, i, a) => i === 0 || a[i - 1] !== k);
     const totals = { hours: evH.length, gap: evH.length - idxs.length, spans: G && G.length > 1 ? G : null, custom, partial, qpf: T ? amt0(T.qpf) : null, qpfR: T ? amtR(T.qpfR) : null, sn: T ? amt0(T.sn) : null, snR: T ? amtR(T.snR) : null,
       peakQ: peak("qpf"), peakSn: peak("sn"), types: kinds };
-    return { span, hrs, axis, cover, coverAt, hourStart, custom, con, rows, legend, note, detail, totals };
+    return { span, hrs, axis, cover, coverAt, hourStart, custom, con, rows, legend, note, detail, totals, amountOut, tailHour, hourOf };
   }
 
   /* ---------- Model Blend: next 24/48/72 hours or a custom window ---------- */

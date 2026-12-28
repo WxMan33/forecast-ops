@@ -97,6 +97,10 @@ const windowsOf = (p) => p.evaluate(() => { const C = window.Ops.Core, q = new U
       await q.goto(personal(`${base}/event-beta.html?e=${encodeURIComponent(JSON.stringify(old))}`)); await q.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 20000 });
       const a = await q.evaluate(() => ({ search: location.search, e: new URLSearchParams(location.hash.slice(1)).get('e') }));
       check(await q.locator('#evName').innerText() === 'Older link' && a.search === '?data=personal' && JSON.parse(a.e).n === 'Older link', `a share link made before this change still opens its event, and its details move from the query to the fragment so a refresh doesn't send them again (${a.search})`);
+      /* Upcoming events and back again: the moved details are the page's own, so it doesn't reload (ws3's nit) */
+      await q.evaluate(() => { window.__noReload = 1; location.hash = 'upcoming'; }); await q.waitForTimeout(400); await q.goBack(); await q.waitForTimeout(800);
+      const kept = await q.evaluate(() => ({ same: window.__noReload === 1, name: document.getElementById('evName').innerText }));
+      check(kept.same && kept.name === 'Older link', `an older link: Upcoming events and back again keeps the page, with no reload (${kept.same ? 'same page' : 'reloaded'})`);
       /* another link pasted into the same tab changes only the fragment: it opens that event */
       const other = { ...old, n: 'Pasted link' }; await q.evaluate((e) => { location.hash = new URLSearchParams({ e }).toString(); }, JSON.stringify(other));
       await q.waitForFunction(() => document.body.dataset.loaded && /Pasted link/.test(document.getElementById('evName').innerText), null, { timeout: 20000 }).catch(() => {});

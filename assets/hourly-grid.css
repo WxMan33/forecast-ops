@@ -21,6 +21,10 @@
 .hg-sel { box-shadow: inset 2px 0 0 var(--accent), inset -2px 0 0 var(--accent); }
 .hg-h.hg-sel { background: color-mix(in srgb, var(--accent) 22%, var(--raised)); }
 .hg-past .hg-v, .hg-h.hg-past .hg-hb { color: var(--muted); }
+/* an amount for an hour before the event (it ends at the column's time): grey, never in the totals */
+.hg-out .hg-v, .hg-sw.hg-s-out { color: var(--muted); }
+.hg-sw.hg-s-out { font-size: 10px; font-weight: 600; background: none; display: inline-flex; align-items: center; justify-content: center; }
+.hg-lnote { color: var(--muted); }
 /* states */
 .hg-s-missing { color: var(--muted); background: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--muted) 22%, transparent) 5px 6px); }
 .hg-s-missing .hg-v { font-size: 11px; }

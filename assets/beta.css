@@ -866,6 +866,7 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
   .pv .pv-hours { font-size: 10.5pt; }
   .pv .pv-hours th { font-size: 8.5pt; color: #111; text-transform: none; letter-spacing: 0; border-bottom: 1pt solid #111; vertical-align: bottom; }
   .pv .pv-hours td, .pv .pv-hours th { padding: 4pt 6pt; border-bottom: .5pt solid #ccc; text-align: left !important; }
+  .pv .pv-hours td.pv-out { color: #6b7280; } /* an amount for an hour before the event: grey, not in its totals */
   .pv .pv-hours td.pv-time { white-space: nowrap; font-weight: 700; }
   .pv .pv-hours .pv-day { display: block; font-weight: 400; font-size: 8.5pt; color: #333; }
   .pv .pv-hours td.pv-over { font-weight: 700; }
