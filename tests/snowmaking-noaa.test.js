@@ -1,0 +1,67 @@
+// Snowmaking resort screens on NOAA's point files (assets/snowmaking-noaa.js): HRRR to 48 h, NBM to 168 h, then no forecast.
+// Real files from main (cycle 2026-12-28 00Z): the two demo points of the Region's HRRR file, and NBM's CVG entry moved
+// onto a demo resort's point to stand in for its site-list entry.
+// Run with: node tests/snowmaking-noaa.test.js
+const A = require("node:assert/strict"), fs = require("fs"), path = require("path");
+const C = require("../assets/snowmaking-core.js"), N = require("../assets/snowmaking-noaa.js");
+let n = 0; const test = (s, f) => { f(); console.log("PASS " + s); n++; };
+const fx = (f) => JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures/snowmaking", f), "utf8"));
+const HRRR = fx("hrrr-demo-2026122800.json"), NBM0 = fx("nbm-cvg-2026122800.json");
+const SITE = { lat: 39.14717, lon: -84.88726 }, TZ = "America/New_York", NOW = Date.parse("2026-12-28T03:00:00Z"), H = 3600e3;
+const onSite = (f) => { const c = JSON.parse(JSON.stringify(f)); c.points[0].lat = SITE.lat; c.points[0].lon = SITE.lon; return c; };
+const NBM = onSite(NBM0);
+const runBoard = (b) => N.beyondNights(C.nights(C.classify(b.blend, C.DEMO_PROFILE), C.DEMO_PROFILE, { tz: TZ, now: NOW, count: 7 }), { now: NOW, end: b.end, tz: TZ, localParts: C.localParts });
+
+test("HRRR hours: 48 hour-starting hours at the resort, its own surface pressure and precipitation type, in page units", () => {
+  const b = N.build({ hrrr: HRRR, nbm: null, site: SITE, now: NOW, C }), hs = b.sources.hrrr.hours, raw = HRRR.points.find((p) => p.id === "demo-a").members.deterministic.hourly;
+  A.equal(hs.length, 48, "49 times; the last has no next hour, so no amount, and is dropped");
+  A.ok(hs.every((h) => h.src === "hrrr" && h.pressureSource === "model" && h.wbPressureBandF === null && "ptype" in h));
+  A.equal(hs[0].t, Date.parse(HRRR.times[0])); A.equal(hs[0].pressureHpa, raw.surface_pressure[0]);
+  A.ok(Math.abs(hs[0].tempF - (raw.temperature_2m[0] * 9 / 5 + 32)) < 1e-9, "°C → °F");
+  A.ok(Math.abs(hs[0].windMph - raw.wind_speed_10m[0] * 1.150779) < 1e-9, "kn → mph");
+  A.ok(Math.abs(hs[0].precipIn - raw.precipitation[1] / 25.4) < 1e-12, "the hour starting at t takes the amount for the hour ending at t + 1");
+  A.equal(hs[0].ptype, HRRR.points.find((p) => p.id === "demo-a").members.deterministic.hourly.ptype[1] || null, "the type moves back with the amount (the Region's convention)");
+  const want = C.wetBulbF(hs[3].tempF, hs[3].rh, hs[3].pressureHpa); A.equal(hs[3].wbF, want); });
+test("no NBM entry for the resort (today's site list): HRRR only, the reason says so, nights past 48 h have no forecast", () => {
+  const b = N.build({ hrrr: HRRR, nbm: NBM0, site: SITE, now: NOW, C });
+  A.equal(b.sources.nbm, undefined); A.ok(b.nbmMissingPoint); A.match(b.nbmWhy, /isn't in the NBM file yet/);
+  A.equal(b.end, Date.parse("2026-12-30T00:00:00Z"));
+  const nb = runBoard(b); A.equal(nb.length, 7);
+  A.deepEqual(nb.map((x) => x.status === "beyond"), [false, false, true, true, true, true, true], "the night HRRR reaches for 1 hour is no forecast, not 'Too warm'");
+  A.ok(nb[2].cut); A.deepEqual(nb.map((x) => x.n), [1, 2, 3, 4, 5, 6, 7]); });
+test("with NBM at the resort: HRRR to 48 h, then NBM to 168 h filled hour by hour, standard-atmosphere pressure, labelled band", () => {
+  const b = N.build({ hrrr: HRRR, nbm: NBM, site: SITE, now: NOW, C });
+  A.equal(b.end, Date.parse(NBM.times[87]), "NBM reaches f168 (the last time), in 3 h steps after f048");
+  const nbh = b.sources.nbm.hours; A.ok(nbh.every((h, i) => !i || h.t - nbh[i - 1].t === H), "hourly, with no gaps");
+  const late3 = nbh.filter((h) => h.stepH === 3); A.equal(late3.filter((h) => h.interp).length, late3.length * 2 / 3, "two of every three 3 h-step hours are drawn between steps");
+  const r = NBM.points[0].members.deterministic.hourly, j = NBM.times.indexOf("2026-12-31T00:00Z"), at = (ms) => nbh.find((h) => h.t === ms);
+  A.ok(Math.abs(at(Date.parse(NBM.times[j])).tempF - (r.temperature_2m[j] * 9 / 5 + 32)) < 1e-9, "a step time keeps its own value");
+  A.ok(Math.abs(at(Date.parse(NBM.times[j]) + H).tempF - ((r.temperature_2m[j] * 2 / 3 + r.temperature_2m[j + 1] / 3) * 9 / 5 + 32)) < 1e-9, "a third of the way to the next step");
+  const hEnd = b.hrrrEnd; A.ok(b.blend.filter((h) => h.t < hEnd).every((h) => h.src === "hrrr")); A.ok(b.blend.filter((h) => h.t >= hEnd).every((h) => h.src === "nbm"));
+  A.equal(b.elevSource, "hrrr"); A.ok(Math.abs(N.pStd(b.elevM) - b.pressureHpa) < 1e-9);
+  const med = b.sources.hrrr.hours.map((h) => h.pressureHpa).sort((x, y) => x - y), m = (med[23] + med[24]) / 2; A.ok(Math.abs(b.pressureHpa - m) < 1e-6, "HRRR's median pressure, carried forward");
+  const nh = b.sources.nbm.hours; A.ok(nh.every((h) => h.pressureSource === "standard" && h.pressureHpa === b.pressureHpa));
+  A.ok(nh.every((h) => h.wbF == null || (h.wbPressureBandF > 0 && h.wbPressureBandF < 0.5)), "a 30 hPa band on every NBM hour");
+  const own = N.build({ hrrr: HRRR, nbm: NBM, site: { ...SITE, elevM: 300 }, now: NOW, C }); A.equal(own.elevSource, "site"); A.ok(Math.abs(own.pressureHpa - N.pStd(300)) < 1e-9, "a site elevation is used when given");
+  const nb = runBoard(b); A.equal(nb.filter((x) => x.status === "beyond").length, 0, "from 10 PM, NBM's 168 h (to 7 PM Jan 3) covers all seven nights");
+  const late = N.beyondNights(C.nights(C.classify(b.blend, C.DEMO_PROFILE), C.DEMO_PROFILE, { tz: TZ, now: NOW + 24 * H, count: 7 }), { now: NOW + 24 * H, end: b.end, tz: TZ, localParts: C.localParts });
+  A.equal(late[6].status, "beyond", "a day later the seventh night is past the guidance"); A.equal(late.length, 7); });
+test("NBM's 3 h and 6 h precipitation windows: an hour in a dry window is dry; in a wet one, type unresolved; never split", () => {
+  const b = N.build({ hrrr: HRRR, nbm: NBM, site: SITE, now: NOW, C }), nh = b.sources.nbm.hours;
+  const filled = nh.filter((h) => h.fromWindow); A.ok(filled.length >= 20); A.ok(filled.every((h) => (h.precipIn === 0 && h.snowIn === 0) || (h.precipIn == null && h.ptype === null)));
+  const wet = onSite(NBM0); const iv = wet.points[0].members.deterministic.intervals.precipitation; const k = iv.length - 2; iv[k] = { ...iv[k], v: 4.2 };
+  const wb = N.build({ hrrr: HRRR, nbm: wet, site: SITE, now: NOW, C }).sources.nbm.hours, s = Date.parse(iv[k].s), e = Date.parse(iv[k].e);
+  const inWin = wb.filter((h) => h.fromWindow && h.t >= s && h.t + H <= e); A.ok(inWin.length >= 1);
+  A.ok(inWin.every((h) => h.precipIn == null && h.ptype === null), "no amount is split out of the window");
+  A.ok(inWin.every((h) => C.precipKind(h) === "unresolved"), "an unknown amount is never dry");
+  const known = nh.find((h) => !h.fromWindow && h.precipIn > 0.004 && !(h.snowIn > 0.004)); if (known) A.equal(C.classifyHour(known, C.DEMO_PROFILE).precip, "unresolved", "NBM has no type: rain-or-snow unknown"); });
+test("files refused with a reason: stale, wrong model, partial run, wrong units, unlicensed on the commercial profile", () => {
+  A.throws(() => N.build({ hrrr: HRRR, nbm: NBM, site: SITE, now: NOW + 13 * H, C }), /HRRR run 16 h old/);
+  A.throws(() => N.build({ hrrr: { ...HRRR, model: "gfs" }, nbm: NBM, site: SITE, now: NOW, C }), /not HRRR/);
+  A.throws(() => N.build({ hrrr: { ...HRRR, stats: { errorCount: 2 } }, nbm: NBM, site: SITE, now: NOW, C }), /2 file errors/);
+  A.throws(() => N.build({ hrrr: { ...HRRR, units: { ...HRRR.units, temperature_2m: "K" } }, nbm: NBM, site: SITE, now: NOW, C }), /unexpected units for temperature_2m/);
+  A.throws(() => N.build({ hrrr: { ...HRRR, license: null }, nbm: NBM, site: SITE, now: NOW, C, commercial: true }), /states no licence/);
+  A.throws(() => N.build({ hrrr: HRRR, nbm: NBM, site: { lat: 41, lon: -85 }, now: NOW, C }), /isn't in the HRRR file yet/);
+  A.match(N.build({ hrrr: HRRR, nbm: { ...NBM, unavailableHours: { dew_point_2m: [70] } }, site: SITE, now: NOW, C }).nbmWhy, /1 field with missing hours/);
+  A.equal(N.build({ hrrr: HRRR, nbm: { ...NBM, unavailableHours: { precipitation: [50], snowfall: [50] } }, site: SITE, now: NOW, C }).nbmWhy, null, "NBM's by-design window gaps are fine"); });
+console.log(`${n} passed`);

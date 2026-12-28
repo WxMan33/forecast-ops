@@ -41,7 +41,17 @@
      so the tab's forecast cache serves both pages and the saved weights are never changed here. */
   const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set() { /* read-only here */ } };
   const O = { Core: window.OpsCore, Data: D, store };
+  /* NOAA's own point files first (free and cleared for commercial use: HRRR to 48 h, then NBM; assets/snowmaking-noaa.js).
+     If they can't be used, the personal profile falls back to the Blend path below, as the Region map falls back to
+     Open-Meteo; the commercial profile has no other source. */
   async function loadLive() {
+    try { return await window.SnowmakingNoaa.load({ site, D, C }); }
+    catch (e) {
+      if (D.commercial === true) throw e;
+      const d = await loadBlend(); d.noaaWhy = String(e.message || e).replace(/^NOAA HRRR at this resort unavailable \((.*)\)$/, "$1"); return d;
+    }
+  }
+  async function loadBlend() {
     const BP = window.BlendPath, recipe = BP.recipe(store, O.Core);
     const { data: bd, res } = await BP.load(O, { lat: site.lat, lon: site.lon, days: 7 });
     if (!bd) throw new Error((res && res.problems && res.problems[0]) || "no Blend data");
@@ -66,7 +76,8 @@
       renderProfile(); renderDetails(); return;
     }
     const cl = C.classify(data.hours, profile), u = C.nextUsable(cl, profile, { now: data.now, horizonH: 72, tz }), w = u.gross;
-    const ns = C.nights(cl, profile, { tz, now: data.now, count: 7, models: data.models });
+    const ns0 = C.nights(cl, profile, { tz, now: data.now, count: 7, models: data.models });
+    const ns = data.noaa ? window.SnowmakingNoaa.beyondNights(ns0, { now: data.now, end: data.noaaInfo.end, tz, localParts: C.localParts }) : ns0;
     const cw = data.fb ? C.compareWindows(data.fb, profile, { now: data.now, horizonH: 72 }) : null;
     lastBand = data.live ? pressureBand(u) : null; lastUsable = !!u.usable;
     selParts = null; const evNow = eventList(), sel = evNow.find((e) => e.id === selId) || null; if (sel) selParts = E.parts(sel, OC);
@@ -95,7 +106,7 @@
       ${cw.hidden ? `<p class="sm-mwarn" data-hidden>The blended run is longer than any single model's. Treat its edges with care.</p>` : ""}
 `;
     modelTable = `<div class="sm-mcomp"><p><b>Per-model timing.</b> Each model's own wet bulb, the same profile, the same run rules.</p><table class="sm-mtable"><thead><tr><th></th><th scope="col">Run</th><th scope="col">Length</th></tr></thead>
-      <tbody>${row("Blend", cw.blend)}${Object.values(cw.per).map((w) => row(w.name, w)).join("")}</tbody></table>
+      <tbody>${row(data.noaa ? "NOAA (HRRR, then NBM)" : "Blend", cw.blend)}${Object.values(cw.per).map((w) => row(w.name, w)).join("")}</tbody></table>
       <p class="sm-note">Agreement between models is not a probability. Weather hours, before setup and clear-by.</p></div>`;
   }
   const tm = (t) => fmt(t, { hour: "numeric", minute: "2-digit" }).replace(":00", "").replace(" ", "\u202f");
@@ -247,19 +258,25 @@
   function renderNights(ns) {
     $("smNights").innerHTML = `<h2 class="sm-h">Seven-night run board <span class="sm-sub">6 PM – 9 AM · longest run</span></h2><ol class="sm-nights">${ns.map((n) => {
       const t = Date.parse(n.date + "T17:00:00Z"), label = n.n === 1 ? "Tonight" : new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short" }).format(new Date(t));
-      const note = n.status === "favorable" ? `${n.longest} h` : n.minWbF != null ? `min ${C.wbText(n.minWbF, profile)}°F` : "no data";
-      const flags = [n.rain ? "rain" : "", n.wind ? "wind" : "", n.disagree ? "models differ" : ""].filter(Boolean);
+      const note = n.status === "beyond" ? "no forecast" : n.status === "favorable" ? `${n.longest} h` : n.minWbF != null ? `min ${C.wbText(n.minWbF, profile)}°F` : "no data";
+      const flags = [n.rain ? "rain" : "", n.wind ? "wind" : "", n.disagree ? "models differ" : "", n.partial ? "guidance ends overnight" : ""].filter(Boolean);
       return `<li class="sm-night sm-${n.status}${n.outlook ? " sm-outlook" : ""}" data-night="${n.date}" data-status="${n.status}">
-        <span class="sm-nd">${esc(label)}</span><span class="sm-ns">${STATUS[n.status]}</span><span class="sm-nn">${esc(note)}</span>
+        <span class="sm-nd">${esc(label)}</span><span class="sm-ns">${n.status === "beyond" ? "Beyond NOAA guidance" : STATUS[n.status]}</span><span class="sm-nn">${esc(note)}</span>
         ${flags.length ? `<span class="sm-nf">${esc(flags.join(" · "))}</span>` : ""}</li>`; }).join("")}</ol>
-      <p class="sm-note">Nights 4–7: planning outlook, wider timing uncertainty.</p>`;
+      <p class="sm-note">Nights 4–7: planning outlook, wider timing uncertainty.${data.noaa ? ` ${noaaReach()}` : ""}</p>`;
+  }
+  /* where NOAA's guidance stops for this resort (HRRR 48 h; NBM 7 days once the resort is on its site list) */
+  function noaaReach() {
+    const i = data.noaaInfo, end = i.end ? `${dayTxt(i.end)} ${tm(i.end)}` : "";
+    return i.nbmEnd ? `NOAA guidance runs to ${end} (NBM, 7 days); nights after that have no forecast.`
+      : `NOAA guidance runs to ${end} (HRRR, 48 h): ${i.nbmMissingPoint ? "this resort isn't on the NBM point list yet" : `NBM not used (${i.nbmWhy})`}.`;
   }
   function renderTimeline(cl, w) {
     const span = cl.filter((c) => c.t >= data.now && c.t < data.now + 72 * H);
     const inWin = (c) => w.found && c.t >= w.start && c.t < w.end;
     const days = []; span.forEach((c) => { const d = dayTxt(c.t); if (!days.length || days[days.length - 1].d !== d) days.push({ d, n: 0 }); days[days.length - 1].n++; });
     const cell = (c, body, cls = "") => `<td class="${cls}${inWin(c) ? " sm-in" : ""}">${body}</td>`;
-    const src = (c) => (!data.live ? "sample" : "Blend");
+    const src = (c) => (!data.live ? "sample" : data.noaa ? String(c.src || "").toUpperCase() : "Blend");
     const rows = [
       ["Status", (c) => cell(c, `<span class="sm-cell sm-${c.status}" title="${STATUS[c.status]}${c.reasons.length && c.status !== "tooWarm" ? ": " + c.reasons.join(", ") : ""}">${SHORT[c.status]}</span>`, "sm-st")],
       ["Wet bulb °F", (c) => cell(c, C.wbText(c.wbF, profile))],
@@ -434,6 +451,19 @@
     $("smProfile").querySelectorAll("input[data-k]").forEach((i) => i.addEventListener("change", () => { profile = C.cleanProfile({ ...profile, [i.dataset.k]: i.value }); saveProfile(); const open = true; render(); $("smProfile").querySelector("details").open = open; }));
     $("smReset").addEventListener("click", () => { profile = C.cleanProfile(null); saveProfile(); zones = null; saveJSON(ZONES_KEY, null); render(); $("smProfile").querySelector("details").open = true; });
   }
+  /* the NOAA path's Data and Pressure paragraphs */
+  function noaaData() {
+    const i = data.noaaInfo, at = (ms) => esc(fmt(ms, { weekday: "short", hour: "numeric", timeZoneName: "short" }));
+    return `NOAA's own model files (the shared point layer; public domain), at ${esc(site.lat.toFixed(3))}, ${esc(site.lon.toFixed(3))}. `
+      + `Through ${i.hrrrEnd ? at(i.hrrrEnd) : "48 h"}: HRRR, with wet bulb from its temperature, dew point and surface pressure, and rain, snow, sleet and freezing rain from its own precipitation type (sleet counts as mixed). `
+      + (i.nbmEnd ? `After that, to ${at(i.nbmEnd)}: NBM, with wet bulb from its temperature and dew point (pressure below). NBM gives a value every 3 hours here: temperature, dew point and wind for the two hours between are drawn straight from one to the next. Its precipitation is a 3-hour total and is never split into hours: an hour in a dry 3 hours is dry, and an hour in a wet one shows as "type unresolved" (NBM has no precipitation type), never as dry. `
+        : `${i.nbmMissingPoint ? "This resort isn't on the NBM point list yet, so there is no NOAA guidance after HRRR." : `NBM wasn't usable (${esc(i.nbmWhy)}), so there is no NOAA guidance after HRRR.`} `)
+      + `Nights past the last NOAA hour read "Beyond NOAA guidance". Your Blend recipe isn't used. Retrieved ${esc(fmt(Date.parse(data.retrievedAt), { hour: "numeric", minute: "2-digit", timeZoneName: "short" }))}.`;
+  }
+  function noaaPressure() {
+    const i = data.noaaInfo;
+    return `HRRR hours use HRRR's own surface pressure. ${i.nbmEnd ? `NBM carries no pressure, so NBM hours use the standard atmosphere ${i.elevSource === "site" ? `at the resort's elevation, ${esc(i.elevFt.toLocaleString("en-US"))} ft (${Math.round(i.pressureHpa)} hPa)` : i.pressureHpa != null ? `at about ${esc(i.elevFt.toLocaleString("en-US"))} ft (${Math.round(i.pressureHpa)} hPa): the height HRRR's median surface pressure here corresponds to, so it is HRRR's pressure carried forward, this week's weather included` : "(height unknown)"}. Weather moves real pressure by a few hPa to about 30 hPa.` : "No standard-atmosphere hours: NBM isn't in use here."}`;
+  }
   /* paired-input coverage over the next 72 h (BlendPath trace): the sources used, the least recipe temperature weight retained,
      and heavy drops (a source with 25%+ of that weight missing its dew point) */
   function retained() {
@@ -456,17 +486,19 @@
     const m = data.meta || {}, run = (k, label) => (m[k] && m[k].lastRunInit ? `${label} run ${fmt(Date.parse(m[k].lastRunInit), { hour: "numeric", timeZoneName: "short" })} (${ago(m[k].lastRunInit)})` : `${label} run time unknown`);
     const runs = () => { const xs = Object.entries(m).filter(([, v]) => v && v.lastRunInit).sort((a, b) => Date.parse(a[1].lastRunInit) - Date.parse(b[1].lastRunInit));
       return xs.length ? `oldest run ${fmt(Date.parse(xs[0][1].lastRunInit), { hour: "numeric", timeZoneName: "short" })} (${ago(xs[0][1].lastRunInit)})` : "run times unknown"; };
-    $("smSource").textContent = (!data.live ? `Frozen sample: ${data.caseTitle}. Not a forecast.` : isRegion ? (data.native ? `NOAA HRRR, read directly, not your Blend · run ${fmt(Date.parse(data.cycle), { hour: "numeric", timeZoneName: "short" })} (${ago(data.cycle)})` : `Open-Meteo GFS, not your Blend · ${run("hrrr", "HRRR")} · ${run("gfs", "GFS")}`) : `Snowmaking wet-bulb blend · your Blend recipe (${data.recipe ? data.recipe.label : "recipe"}) · ${runs()}`) + ` · times ${zone(data.now || Date.now())}`;
+    $("smSource").textContent = (!data.live ? `Frozen sample: ${data.caseTitle}. Not a forecast.` : isRegion ? (data.native ? `NOAA HRRR, read directly, not your Blend · run ${fmt(Date.parse(data.cycle), { hour: "numeric", timeZoneName: "short" })} (${ago(data.cycle)})` : `Open-Meteo GFS, not your Blend · ${run("hrrr", "HRRR")} · ${run("gfs", "GFS")}`) : data.noaa ? `NOAA HRRR${data.noaaInfo.nbmEnd ? " then NBM" : ""}, read directly, not your Blend · HRRR run ${fmt(Date.parse(data.noaaInfo.hrrrCycle), { hour: "numeric", timeZoneName: "short" })} (${ago(data.noaaInfo.hrrrCycle)})${data.noaaInfo.nbmCycle ? ` · NBM run ${fmt(Date.parse(data.noaaInfo.nbmCycle), { hour: "numeric", timeZoneName: "short" })} (${ago(data.noaaInfo.nbmCycle)})` : ""}` : `Snowmaking wet-bulb blend · your Blend recipe (${data.recipe ? data.recipe.label : "recipe"}) · ${runs()}`) + ` · times ${zone(data.now || Date.now())}`;
     $("smDetails").innerHTML = `<details><summary>Details</summary>
       <p><b>Data.</b> ${isRegion ? (data.live && data.native ? `NOAA's HRRR model, read from NOAA's own files (the shared point layer), for ${data.cells} cells on a 1° grid (37–46° N, 80–88° W) plus the two demo points; each cell is scored at its centre for tonight, 6 PM – 9 AM. Wet bulb from HRRR's temperature, dew point and surface pressure; rain, snow, sleet and freezing rain from HRRR's own precipitation type (sleet counts as mixed). Retrieved ${esc(fmt(Date.parse(data.retrievedAt), { hour: "numeric", minute: "2-digit", timeZoneName: "short" }))}.`
         : data.live ? `${data.nativeWhy ? `NOAA's HRRR file for this map wasn't usable (${esc(data.nativeWhy)}), so: ` : ""}Open-Meteo NOAA GFS seamless, one request for ${data.cells} cells on a 1° grid (37–46° N, 80–88° W) plus the two demo points; each cell is scored at its centre for tonight, 6 PM – 9 AM. Retrieved ${esc(fmt(Date.parse(data.retrievedAt), { hour: "numeric", minute: "2-digit", timeZoneName: "short" }))}.` : "Synthetic regional sample for review.")
-        : data.live ? `The shared Model Blend path: your Blend recipe (${esc(data.recipe ? data.recipe.label : "")}) with its near and far weights, read-only, the same requests as the Blend page, at ${esc(site.lat.toFixed(3))}, ${esc(site.lon.toFixed(3))}. Each model's wet bulb comes from its own temperature and dew point, then the weights are applied${data.trace && data.trace.mixChanges && data.trace.mixChanges.length ? `; the model mix changes ${data.trace.mixChanges.length}×` : ""}. Ensembles are not in the wet bulb.${retained()} Blend has no rain field, so precipitation without snowfall shows as "type unresolved" and never as dry. Retrieved ${esc(fmt(Date.parse(data.retrievedAt), { hour: "numeric", minute: "2-digit", timeZoneName: "short" }))}.` : "Synthetic frozen case for review."}</p>
-      ${data.live ? `<p data-hourconv><b>Hours.</b> Each hour runs from its start time. ${isRegion && data.native ? "HRRR" : "Open-Meteo"} reports rain and snow for the hour ending at a time, so they are moved back one hour here.</p>` : ""}
+        : data.live && data.noaa ? noaaData()
+        : data.live ? `${data.noaaWhy ? `NOAA's point files weren't usable here (${esc(data.noaaWhy)}), so: ` : ""}The shared Model Blend path: your Blend recipe (${esc(data.recipe ? data.recipe.label : "")}) with its near and far weights, read-only, the same requests as the Blend page, at ${esc(site.lat.toFixed(3))}, ${esc(site.lon.toFixed(3))}. Each model's wet bulb comes from its own temperature and dew point, then the weights are applied${data.trace && data.trace.mixChanges && data.trace.mixChanges.length ? `; the model mix changes ${data.trace.mixChanges.length}×` : ""}. Ensembles are not in the wet bulb.${retained()} Blend has no rain field, so precipitation without snowfall shows as "type unresolved" and never as dry. Retrieved ${esc(fmt(Date.parse(data.retrievedAt), { hour: "numeric", minute: "2-digit", timeZoneName: "short" }))}.` : "Synthetic frozen case for review."}</p>
+      ${data.live ? `<p data-hourconv><b>Hours.</b> Each hour runs from its start time. ${data.noaa ? "NOAA" : isRegion && data.native ? "HRRR" : "Open-Meteo"} reports rain and snow for the hour ending at a time, so they are moved back one hour here.</p>` : ""}
       ${modelTable}
       <p><b>Usable time.</b> The weather window minus setup, then cut at the clear-by time and minus teardown. A window shorter than the minimum is "shortened" and the next one is shown. A window already under way counts from now.</p>
       <p><b>Surface plan.</b> Guns off is the end of the usable window. A groom window is offered only from guns off plus staging/curing to the guest opening, when it is long enough, dry and every hour has data. Rain is liquid precipitation in the next 30 h (Blend has no rain field, so precipitation with a wet bulb above freezing counts). "Inspect from" is the first dry hour with the air at or below freezing: a forecast hint, not a surface check.</p>
       <p><b>Wet bulb.</b> ${esc(C.METHOD)}</p>
-      ${data.live && window.BlendPath && !isRegion ? `<p data-pressure><b>Pressure.</b> ${esc(window.BlendPath.PRESSURE_METHOD)}${lastBand != null ? ` For the ${lastUsable ? "usable window" : "next 24 h"} here: up to ${lastBand.toFixed(2)} °F.` : ""}</p>` : ""}
+      ${data.live && data.noaa ? `<p data-pressure><b>Pressure.</b> ${noaaPressure()}${lastBand != null ? ` For the ${lastUsable ? "usable window" : "next 24 h"} here, a 30 hPa error would move the wet bulb up to ${lastBand.toFixed(2)} °F.` : ""}</p>` : ""}
+      ${data.live && !data.noaa && window.BlendPath && !isRegion ? `<p data-pressure><b>Pressure.</b> ${esc(window.BlendPath.PRESSURE_METHOD)}${lastBand != null ? ` For the ${lastUsable ? "usable window" : "next 24 h"} here: up to ${lastBand.toFixed(2)} °F.` : ""}</p>` : ""}
       <p><b>Status.</b> Favorable: wet bulb at or below the start limit, wind and gusts within limits, no rain or mixed precipitation. Marginal: wet bulb between the start and stop limits, or wind, gusts, rain or mixed precipitation over the limits. Too warm: wet bulb above the stop limit. Data unavailable: an input is missing.</p>
       <p><b>Run.</b> Starts on a Favorable hour and continues through hours below the stop limit. Any warm, windy, wet or missing hour ends it. Runs can cross midnight.</p>
       <p><b>Limits.</b> Forecast suitability only. It is not the crew's decision, and it doesn't estimate snow made or depth. No observations are scored yet.</p></details>`;

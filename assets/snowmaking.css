@@ -291,3 +291,5 @@
 :root[data-theme="light"] .mt-kind[data-kind="resort"] { border-color: #1d4ed8; color: #1d4ed8; }
 .sm-scroll:focus-visible { outline: 2px solid var(--accent, #38BDF8); outline-offset: 2px; }
 .sm-body input:not([type="checkbox"]):not([type="radio"]), .sm-body select, .sm-body details > summary { min-height: 24px; }
+/* a night past the last NOAA forecast hour (resort screens on NOAA's point files): no forecast, so no status colour */
+.sm-night.sm-beyond { border-top-style: dotted; } .sm-night.sm-beyond .sm-ns { color: var(--muted); font-weight: 600; }

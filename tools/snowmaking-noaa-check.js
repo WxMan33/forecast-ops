@@ -1,0 +1,81 @@
+#!/usr/bin/env node
+/* Offline browser check of the Snowmaking resort screen on NOAA's own point files (assets/snowmaking-noaa.js), with the
+   real files of 2026-12-28 00Z (tests/fixtures/snowmaking) and the page clock fixed at 04:00Z:
+   - as published today (the resort isn't on the NBM site list): HRRR to 48 h; the run board's nights after that read
+     "Beyond NOAA guidance"; the source line, Data and Pressure say so;
+   - with an NBM entry at the resort (standing in for its site-list entry): HRRR then NBM to 7 days, no night beyond, the
+     models table names HRRR and NBM, NBM hours use the labelled standard-atmosphere pressure;
+   - phone layout: the run board doesn't overflow;
+   - a stale HRRR run (clock 13 h later) is not used: the page falls back to the Blend path, which is offline here, and
+     shows its unavailable state with the reason;
+   - no page errors. Outside requests are refused.
+   Usage: node tools/snowmaking-noaa-check.js [dir for screenshots] */
+'use strict';
+const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
+const root = path.resolve(__dirname, '..'), out = process.argv[2] && path.resolve(process.argv[2]);
+if (out) fs.mkdirSync(out, { recursive: true });
+const FX = path.join(root, 'tests/fixtures/snowmaking'), HRRR = fs.readFileSync(path.join(FX, 'hrrr-demo-2026122800.json'), 'utf8');
+const NBM = fs.readFileSync(path.join(FX, 'nbm-cvg-2026122800.json'), 'utf8');
+const NBM_AT_RESORT = (() => { const j = JSON.parse(NBM); Object.assign(j.points[0], { id: 'demo-a', lat: 39.14717, lon: -84.88726 }); return JSON.stringify(j); })();
+const serve = () => http.createServer((req, res) => { const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\//, ''); const file = path.resolve(root, rel || 'index.html');
+  if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404).end(); return; }
+  const type = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json' }[path.extname(file)] || 'application/octet-stream';
+  res.writeHead(200, { 'Content-Type': type }); fs.createReadStream(file).pipe(res); });
+let failed = 0, passed = 0; const check = (ok, name, detail) => { console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok || detail === undefined ? '' : ' :: ' + JSON.stringify(detail))); if (ok) passed++; else failed++; };
+const T0 = Date.parse('2026-12-28T04:00:00Z');
+
+async function view(browser, base, { nbm, at = T0, phone = false, shot = null }) {
+  const ctx = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage(), errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.clock.setFixedTime(new Date(at));
+  await page.route('**/*', (r) => { const u = r.request().url();
+    if (u.includes('/feeds/points/hrrr-snowmaking-region.json')) return r.fulfill({ body: HRRR, contentType: 'application/json' });
+    if (u.includes('/feeds/points/nbm-sites.json')) return r.fulfill({ body: nbm, contentType: 'application/json' });
+    return u.startsWith(base) ? r.continue() : r.abort(); });
+  await page.goto(base + '/snowmaking.html?site=perfect-north'); await page.waitForSelector('body[data-ready]', { timeout: 30000 }); await page.waitForTimeout(500);
+  const got = await page.evaluate(() => { const tx = (s) => (document.querySelector(s) || {}).textContent || '';
+    const srcRow = [...document.querySelectorAll('#smTimeline tr')].find((r) => /Source/.test(r.textContent));
+    const ol = document.querySelector('.sm-nights');
+    return { ready: document.body.dataset.ready, source: tx('#smSource'), head: tx('#smHead'),
+      nights: [...document.querySelectorAll('.sm-night')].map((n) => ({ status: n.dataset.status, text: n.textContent.replace(/\s+/g, ' ').trim() })),
+      note: tx('#smNights .sm-note'), models: [...document.querySelectorAll('.sm-mtable tbody th')].map((t) => t.textContent.trim()),
+      tl: srcRow ? [...new Set([...srcRow.querySelectorAll('td')].map((t) => t.textContent))] : [],
+      data: tx('#smDetails p'), pressure: tx('#smDetails p[data-pressure]'), overflow: ol ? ol.scrollWidth - ol.clientWidth : null, docOverflow: document.documentElement.scrollWidth - innerWidth }; });
+  if (shot && out) await page.screenshot({ path: path.join(out, shot), fullPage: true });
+  await ctx.close(); return { ...got, errors };
+}
+
+(async () => {
+  const srv = serve(); await new Promise((r) => srv.listen(0, '127.0.0.1', r)); const base = 'http://127.0.0.1:' + srv.address().port;
+  const browser = await chromium.launch();
+  try {
+    const a = await view(browser, base, { nbm: NBM, shot: 'noaa-hrrr-only.png' });
+    check(a.ready === '1' && !a.errors.length, 'today: page ready, no page errors', a.errors);
+    check(/^NOAA HRRR, read directly, not your Blend · HRRR run /.test(a.source) && !/NBM/.test(a.source), 'today: source line names HRRR only', a.source);
+    check(a.nights.length === 7 && a.nights.slice(2).every((n) => n.status === 'beyond' && /Beyond NOAA guidance/.test(n.text)), 'today: nights 3-7 read "Beyond NOAA guidance"', a.nights.map((n) => n.status));
+    check(a.nights.slice(0, 2).every((n) => n.status !== 'beyond'), 'today: tonight and tomorrow night have a forecast', a.nights.map((n) => n.status));
+    check(/HRRR, 48 h\): this resort isn't on the NBM point list yet/.test(a.note), 'today: the run board says why guidance stops', a.note);
+    check(a.tl.join() === 'HRRR', 'today: every timeline hour is HRRR', a.tl);
+    check(/HRRR, with wet bulb from its temperature, dew point and surface pressure/.test(a.data) && /isn't on the NBM point list yet/.test(a.data), 'today: Data paragraph', a.data);
+    check(/No standard-atmosphere hours/.test(a.pressure), 'today: Pressure paragraph', a.pressure);
+
+    const b = await view(browser, base, { nbm: NBM_AT_RESORT, shot: 'noaa-hrrr-nbm.png' });
+    check(b.ready === '1' && !b.errors.length, 'with NBM: page ready, no page errors', b.errors);
+    check(/^NOAA HRRR then NBM, read directly · |^NOAA HRRR then NBM, read directly, not your Blend · HRRR run .* · NBM run /.test(b.source), 'with NBM: source line names both runs', b.source);
+    check(b.nights.length === 7 && b.nights.every((n) => n.status !== 'beyond'), 'with NBM: all seven nights have a forecast', b.nights.map((n) => n.status));
+    check(/NOAA guidance runs to .* \(NBM, 7 days\)/.test(b.note), 'with NBM: the run board says how far guidance runs', b.note);
+    check(b.models[0] === 'NOAA (HRRR, then NBM)' && b.models.includes('HRRR') && b.models.includes('NBM'), 'with NBM: models table names the NOAA blend, HRRR and NBM', b.models);
+    check(b.tl.join() === 'HRRR,NBM', 'with NBM: the 72 h timeline shows HRRR, then NBM', b.tl);
+    check(/standard atmosphere at about [\d,]+ ft \(\d+ hPa\): the height HRRR's median surface pressure here corresponds to/.test(b.pressure), 'with NBM: Pressure paragraph labels the standard atmosphere', b.pressure);
+    check(/drawn straight from one to the next/.test(b.data) && /never split into hours/.test(b.data), 'with NBM: Data paragraph explains 3-hour steps', b.data);
+
+    const p = await view(browser, base, { nbm: NBM, phone: true, shot: 'noaa-hrrr-only-phone.png' });
+    check(p.ready === '1' && !p.errors.length && p.docOverflow <= 0, 'phone: ready, no page errors, no sideways scroll', { errors: p.errors, docOverflow: p.docOverflow });
+
+    const s = await view(browser, base, { nbm: NBM_AT_RESORT, at: T0 + 13 * 3600e3 });
+    check(s.ready === 'error' && !s.errors.length, 'stale HRRR run: not used; the offline Blend fallback shows the unavailable state', { ready: s.ready, errors: s.errors });
+  } finally { await browser.close(); srv.close(); }
+  console.log(failed ? `not ok - snowmaking NOAA check: ${failed} failed, ${passed} passed` : `ok - snowmaking NOAA check (${passed})`);
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });
