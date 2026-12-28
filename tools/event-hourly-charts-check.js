@@ -131,8 +131,9 @@ const facts = (p) => p.evaluate(() => {
       check(theme === 'dark' ? /rgb\((1[0-9]|2[0-9]|[0-9]),/.test(f.panel) && /rgb\(2[0-9]{2},/.test(f.text) : /rgb\(255, 255, 255\)/.test(f.panel) && /rgb\(([0-9]|1[0-9]|2[0-9]),/.test(f.text), `${L} ${theme} theme panel ${f.panel}, text ${f.text}`);
       check(Object.values(T).every((t) => !t.tier || (t.badge || /^(Moderate|High)$/.test(t.value))), `${L} every coloured tile also says its level in words`);
       if (kind === 'rainy') {
-        check(T.rain && T.rain.value === '1.28' && /Range across models 0\.\d\d–1\.\d\d in/.test(T.rain.text) && T.rain.tier, `${L} rain total 1.28 in with the range across models, flagged (${T.rain && T.rain.text})`);
-        check(T.rate && T.rate.value === '0.17' && /^Heaviest rain rate 0\.17 in\/hr/.test(T.rate.text) && /Around 5 PM/.test(T.rate.text) && /^Rain total 1\.28 in /.test(T.rain.text), `${L} heaviest rain rate 0.17 in/hr around 5 PM, the total in in (${T.rate && T.rate.text})`);
+        /* the event's own hours (the hours ending after its start through its end); 1.28 was the old window, one hour early */
+        check(T.rain && T.rain.value === '1.20' && /Range across models 0\.\d\d–1\.\d\d in/.test(T.rain.text) && T.rain.tier, `${L} rain total 1.20 in with the range across models, flagged (${T.rain && T.rain.text})`);
+        check(T.rate && T.rate.value === '0.17' && /^Heaviest rain rate 0\.17 in\/hr/.test(T.rate.text) && /Around 5 PM/.test(T.rate.text) && /^Rain total 1\.20 in /.test(T.rain.text), `${L} heaviest rain rate 0.17 in/hr around 5 PM, the total in in (${T.rate && T.rate.text})`);
         check(Object.values(T).every((t) => t.cover === 'all' && !/Partial coverage|No data/.test(t.text)), `${L} full coverage: no coverage note on any tile`);
         check(!T.gust && /^Gusts up to 16 mph · below your 25 mph limit, not a concern$/.test(f.gustLine || ''), `${L} gusts not flagged: no tile, one muted line (${f.gustLine})`);
         check(T.snow && T.snow.value === '0.3' && /7:1, before melting/.test(T.snow.text), `${L} a mix hour makes the event wintry: snow tile 0.3 in (${T.snow && T.snow.text})`);
