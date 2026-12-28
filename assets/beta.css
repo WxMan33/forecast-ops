@@ -1450,3 +1450,5 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
   .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours2.pv-gustnotes2.pv-snowy col:nth-child(9) { width: 17% !important; }
   .pv :is(.pv-fit2, .pv-fit3) .pv-hours2 td, .pv :is(.pv-fit2, .pv-fit3) .pv-hours2 th { padding-top: 1pt; padding-bottom: 1pt; line-height: 1.15; }
 }
+/* NBM snow odds under the winter box: one row per published 6 h period */
+.ev-odds{margin-top:10px}.ev-odds caption{text-align:left;font-weight:600;font-size:12px;padding-bottom:2px}.ev-odds td{font-variant-numeric:tabular-nums}

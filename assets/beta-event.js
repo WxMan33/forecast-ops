@@ -653,7 +653,23 @@
       ["NWS forecast grid", amount(nws, "snowfall", 1), amount(nws, "ice_accumulation", 2), typeRanges(nws), "official"]].filter((r) => r.slice(1, 4).some((x) => x != null));
     const sample = lastRes.noaa && lastRes.noaa.sample ? [lastRes.noaa.sample] : [];
     const nbmSn = nbm ? amount(nbm, "snowfall", 1) : null, nwsSn = amount(nws, "snowfall", 1);
-    return { rows, sample: sample[0] || null, diff: BUI.snowDiff(nbmSn, nwsSn), prorated: rows.some((r) => /^about /.test(r[1] || "") || /^about /.test(r[2] || "")) };
+    /* NBM snow odds: each published 6 h window that overlaps the event, as published (never added across windows) */
+    const odds = nbm ? window.OpsPoint.snowOdds(nbm.iv, s, e) : null;
+    return { rows, sample: sample[0] || null, diff: BUI.snowDiff(nbmSn, nwsSn), prorated: rows.some((r) => /^about /.test(r[1] || "") || /^about /.test(r[2] || "")),
+      odds, oddsLabel: (r) => oddsWindow(r.s, r.e) };
+  }
+  /* a 6 h window in the event's time zone: "Tue 7 AM–1 PM" (both days named when it crosses midnight) */
+  const oddsWindow = (s, e) => { const d = (m) => new Intl.DateTimeFormat("en-US", { timeZone: ev.tz, weekday: "short" }).format(new Date(m)), h = (m) => fmt.clock(m, ev.tz).replace(":00", "");
+    return d(s) === d(e - 1) ? `${d(s)} ${h(s)}–${h(e)}` : `${d(s)} ${h(s)}–${d(e)} ${h(e)}`; };
+  /* the snow-odds table: one row per window; the 0.1 to 6 in columns always, 8, 10 and 12 in only when a window reaches 1% */
+  function snowOddsHtml(W) {
+    const O2 = W.odds;
+    if (!O2) return '<p class="bx-note" data-snow-odds="none"><b>Snow odds:</b> not available yet.</p>';
+    const keys = O2.keys.filter((o) => o.inches <= 6 || O2.rows.some((r) => r.v && r.v[o.key] >= 1));
+    const pct = (v) => (v == null ? "—" : v > 0 && v < 1 ? "<1%" : `${Math.round(v)}%`);
+    const rows = O2.rows.map((r) => `<tr><th scope="row">${esc(W.oddsLabel(r))}</th>${r.v ? keys.map((o) => `<td>${pct(r.v[o.key])}</td>`).join("") : `<td colspan="${keys.length}" class="bx-note">not available</td>`}</tr>`).join("");
+    return `<table class="ev-wtab ev-odds" data-snow-odds><caption>NBM snow odds: chance of more than…</caption><thead><tr><th scope="col">6-hour period</th>${keys.map((o) => `<th scope="col">${o.inches} in</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>
+      <p class="bx-note" data-snow-odds-note>NBM's own 6-hour periods, as published. Each is a separate chance, never added together; a period can start before setup or end after teardown.</p>`;
   }
   /* the screen's winter box; the PDF and the TV image say the same rows in a line (event-briefing-ui.js winterLine) */
   function noaaWinterBox(V) {
@@ -661,12 +677,12 @@
     if (lastView) lastView.winterNoaa = W;
     const cell = (x) => `<td>${x == null ? '<span class="bx-note">—</span>' : esc(x)}</td>`;
     const group = (role, label) => { const rs = rows.filter((r) => r[4] === role); return rs.length ? `<tr class="ev-wgroup"><th colspan="4" scope="rowgroup">${label}</th></tr>${rs.map((r) => `<tr><th scope="row">${esc(r[0])}</th>${cell(r[1])}${cell(r[2])}${cell(r[3])}</tr>`).join("")}` : ""; };
-    const nbmOdds = rows.some((r) => r[0] === "NOAA NBM") ? " NBM snowfall odds aren't in our data yet." : "";
     return `<div class="ev-wbox" data-winter="noaa"><b>Winter: snow and ice</b>${rows.length ? `
       <table class="ev-wtab"><thead><tr><th scope="col">Source</th><th scope="col">Snow</th><th scope="col">Ice</th><th scope="col">Type</th></tr></thead>
       <tbody>${group("guidance", "Model guidance")}${group("official", "Official NWS forecast")}</tbody></table>${W.diff ? `
       <p class="ev-wdiff" data-winter-diff><b>They differ:</b> NBM ${esc(W.diff.nbm)}, NWS ${esc(W.diff.nws)}. Check the next update.</p>` : ""}` : '<p class="bx-note">No snow or ice guidance reaches these hours yet.</p>'}
-      <p class="bx-note" data-winter-src>${V.snowWhy ? "NBM snowfall doesn't cover every event hour, so the snow total is the official NWS forecast's." : "NBM and NWS amounts cover the same event hours."}${W.prorated ? " “About” means split from a longer forecast period." : ""}${nbmOdds} Forecast snowfall before melting, not observed totals; whether it sticks isn't judged in this preview.${sample.length ? ` NOAA rows are sample data from ${esc(sample[0])}, not current.` : ""}</p></div>`;
+      ${snowOddsHtml(W)}
+      <p class="bx-note" data-winter-src>${V.snowWhy ? "NBM snowfall doesn't cover every event hour, so the snow total is the official NWS forecast's." : "NBM and NWS amounts cover the same event hours."}${W.prorated ? " “About” means split from a longer forecast period." : ""} Forecast snowfall before melting, not observed totals; whether it sticks isn't judged in this preview.${sample.length ? ` NOAA rows are sample data from ${esc(sample[0])}, not current.` : ""}</p></div>`;
   }
   let winterGen = 0;
   async function winterRead(V) {

@@ -392,7 +392,7 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
       check(/isn't judged in this preview/.test(box.text) && !/sample data/.test(box.text), 'winter box: says sticking is not judged; no sample note for live files');
       check(box.rows.map((r) => r[0]).join(' | ') === 'Model guidance | NOAA NBM | NOAA HRRR | Official NWS forecast | NWS forecast grid',
         `winter box: guidance first, the official NWS forecast in its own group below (${box.rows.map((r) => r[0]).join(' | ')})`);
-      check(/NBM and NWS amounts cover the same event hours\./.test(box.text) && /NBM snowfall odds aren't in our data yet/.test(box.text) && /not observed totals/.test(box.text) && !/They differ/.test(box.text),
+      check(/NBM and NWS amounts cover the same event hours\./.test(box.text) && /Snow odds: not available yet\./.test(box.text) && /not observed totals/.test(box.text) && !/They differ/.test(box.text),
         `winter box: NBM and NWS over the same hours, odds not covered said, observed kept apart; no difference flag for close amounts (${(/NBM and NWS amounts[^]*$/.exec(box.text) || [''])[0].slice(0, 160)})`);
       { const x = await exportsOf(p), nws = row('NWS forecast grid'), nbmR = row('NOAA NBM');
         const tile = await p.evaluate(() => { const t = document.querySelector('[data-tile="snow"]'); return t ? t.textContent.replace(/\s+/g, ' ') : ''; });
@@ -403,6 +403,25 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
         const ab = (v) => v.replace(/^about /, '~');
         check(x.tv && x.tv.winter === `Snow: NBM ${ab(nbmR[1])}, NWS ${ab(nws[1])} · Ice: NWS ${ab(nws[2])} · HRRR ${row('NOAA HRRR')[3]}` && /^(one line|two lines)$/.test(x.tv.winterNote) && !x.tv.clipped.length && x.tv.minFont >= 20,
           `TV image: NBM first, then the NWS amounts, and HRRR's sleet, beside the precipitation title (${x.tv ? `"${x.tv.winter}", ${x.tv.winterNote}` : 'no image data'}); nothing clipped`); }
+      /* NBM snow odds (ws2's collector, #84 8162342267): each published 6 h window overlapping the event, as published, never
+         added; a window the file lacks says "not available". The event (4–8 PM EST = 21–01Z) overlaps 18–00Z and 00–06Z; the
+         file has 12–18Z (before the event: not shown) and 18–00Z only */
+      { const OD = { '0p1in': 90, '1in': 55, '2in': 30, '4in': 8, '6in': 2, '8in': 0.4, '10in': 0, '12in': 0 }, w18 = Date.parse('2026-11-11T18:00:00Z'), z = (m) => new Date(m).toISOString().slice(0, 16) + 'Z';
+        const nb6 = setHourly(setHourly(setHourly(pointsAt('nbm', 3, false), 'snowfall', 0.5), 'ptype_probability_snow', 70), 'temperature_2m', -3);
+        Object.keys(OD).forEach((t) => { const k = `snowfall_probability_gt_${t}`; nb6.units[k] = '%';
+          nb6.points.forEach((pt) => Object.values(pt.members).forEach((b) => { (b.intervals = b.intervals || {})[k] = [{ s: z(w18 - 6 * 3600e3), e: z(w18), v: 99 }, { s: z(w18), e: z(w18 + 6 * 3600e3), v: OD[t] }]; b.hourly[k] = nb6.times.map(() => null); })); });
+        const { ctx: c6, p: p6 } = await open(browser, base, { points: { nbm: nb6, gefs: pointsAt('gefs', 4, false), hrrr: hr }, events: [WIN], gridPatch });
+        await p6.goto(`${base}/event-beta.html?data=commercial&ev=ev_win`); await settle(p6);
+        const t6 = await p6.evaluate(() => { const t = document.querySelector('[data-snow-odds]'); return t ? { head: [...t.querySelectorAll('thead th')].map((x) => x.textContent.trim()), rows: [...t.querySelectorAll('tbody tr')].map((r) => [...r.children].map((c) => c.textContent.trim())), note: (document.querySelector('[data-snow-odds-note]') || {}).textContent || '', cap: (t.querySelector('caption') || {}).textContent || '' } : null; });
+        check(t6 && t6.head.join('|') === '6-hour period|0.1 in|1 in|2 in|4 in|6 in' && /NBM snow odds: chance of more than/.test(t6.cap),
+          `snow odds: NBM's thresholds 0.1 to 6 in; 8 in left out under 1% (${t6 ? t6.head.join('|') : 'no table'})`);
+        check(t6 && JSON.stringify(t6.rows) === JSON.stringify([['Wed 1 PM–7 PM', '90%', '55%', '30%', '8%', '2%'], ['Wed 7 PM–Thu 1 AM', 'not available']]),
+          `snow odds: one row per published window overlapping the event, values as published; the window the file lacks says "not available"; the window before the event is not shown (${t6 ? JSON.stringify(t6.rows) : ''})`);
+        check(t6 && /never added together/.test(t6.note) && /start before setup or end after teardown/.test(t6.note), `snow odds: the note says each period stands alone (${t6 ? t6.note.slice(0, 90) : ''})`);
+        const x6 = await exportsOf(p6);
+        check(x6.pdf.includes('NBM snow odds per 6-hour period, more than 0.1 / 1 / 4 in: Wed 1 PM–7 PM 90/55/8%; Wed 7 PM–Thu 1 AM not available.'),
+          `PDF: the same windows and values in one sentence (${(/NBM snow odds[^.]*\.[^.]*\./.exec(x6.pdf) || ['none'])[0].slice(0, 160)})`);
+        await c6.close(); }
       /* a different NBM amount in every hour (cm = UTC hour + 1, tenths): the box and the snow tile both sum the event's own
          hours (setup through end: the hours ending after 4 PM through 8 PM), so one hour off in either changes the number (ws3, #84) */
       { const hourly = setHourly(setHourly(setHourly(pointsAt('nbm', 3, false), 'ptype_probability_snow', 70), 'temperature_2m', -3), 'snowfall', 0);

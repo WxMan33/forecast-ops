@@ -30,10 +30,14 @@
     /* the NBM's chance of each type falling in the hour, unconditional (they need not sum to 100) */
     ptype_probability_rain: "%", ptype_probability_freezing_rain: "%", ptype_probability_snow: "%", ptype_probability_ice_pellets: "%",
   };
+  /* NBM snow odds (ws2's collector, heads-up#84 8162342267): the chance of more than N inches of NBM's own snowfall in each
+     published 6 h window ending 00/06/12/18Z, through f054. Window probabilities: never added across windows or split into hours */
+  const SNOW_ODDS = [["0p1in", 0.1], ["1in", 1], ["2in", 2], ["4in", 4], ["6in", 6], ["8in", 8], ["10in", 10], ["12in", 12]].map(([t, inches]) => ({ key: `snowfall_probability_gt_${t}`, inches }));
+  SNOW_ODDS.forEach((o) => { FIELDS[o.key] = "%"; });
   const ACCUM = new Set(["precipitation", "snowfall", "ice_accumulation"]);
   /* window probabilities: a value under intervals is the chance at any time in the window; never split, summed or averaged
      into hours. Hourly values of these fields are the chance in the hour ending then */
-  const WINDOWED = new Set(["thunder_probability"]);
+  const WINDOWED = new Set(["thunder_probability", ...SNOW_ODDS.map((o) => o.key)]);
   const ivOk = (k) => ACCUM.has(k) || WINDOWED.has(k);
   const PTYPES = new Set(["rain", "snow", "sleet", "freezing_rain", "mix"]);
   /* licences a commercial page may show; anything else is refused by validate(…, {commercial: true}) */
@@ -231,7 +235,21 @@
       run: j.__run || new Date(now).toISOString(), generatedAt: new Date(now).toISOString(), step: 3600, times, fields };
   }
 
-  const OpsPoint = { SCHEMA, FIELDS, ACCUM, WINDOWED, COMMERCIAL_OK, validate, converter, toModel, fromNwsGrid, fromNoaaPoints, fromOpenMeteo, nwsPtype };
+  /* the NBM snow odds for a time span [s, e] (ms), one row per 6 h window ending 00/06/12/18Z that overlaps it, each exactly as
+     published: { s, e, v: { key: % } } or { s, e, v: null } where the file has no such window (past f054, or a gap). The odds
+     are never added, averaged or split: a row is one window's own values. null when the model carries no snow odds at all */
+  function snowOdds(iv, s, e) {
+    const have = SNOW_ODDS.filter((o) => iv && Array.isArray(iv[o.key]) && iv[o.key].length);
+    if (!have.length || !(e > s)) return null;
+    const W = 6 * H, rows = [];
+    for (let ws = Math.floor(s / W) * W; ws < e; ws += W) {
+      const vals = {}; let any = false;
+      have.forEach((o) => { const x = iv[o.key].find((w) => w.s === ws && w.e === ws + W); if (x && fin(x.v)) { vals[o.key] = x.v; any = true; } });
+      rows.push({ s: ws, e: ws + W, v: any ? vals : null });
+    }
+    return { keys: have, rows };
+  }
+  const OpsPoint = { SCHEMA, FIELDS, ACCUM, WINDOWED, COMMERCIAL_OK, SNOW_ODDS, snowOdds, validate, converter, toModel, fromNwsGrid, fromNoaaPoints, fromOpenMeteo, nwsPtype };
   if (typeof module !== "undefined" && module.exports) module.exports = OpsPoint;
   root.OpsPoint = OpsPoint;
 })(typeof self !== "undefined" ? self : globalThis);

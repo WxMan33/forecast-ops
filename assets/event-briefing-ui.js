@@ -422,6 +422,13 @@
     const types = W.rows.filter((r) => !quiet(r[3])).map((r) => `${nm(r[0])} ${r[3]}`);
     return types.length ? `Type: ${types.join(', ')}` : '';
   }
+  /* the PDF's snow-odds sentence: each published NBM 6 h period overlapping the event, as published, at 0.1, 1 and 4 in */
+  function snowOddsLine(W) {
+    const O2 = W && W.odds; if (!O2) return '';
+    const ks = [0.1, 1, 4].map((i) => O2.keys.find((o) => o.inches === i)).filter(Boolean); if (!ks.length) return '';
+    const p = (v) => (v == null ? '–' : v > 0 && v < 1 ? '<1' : String(Math.round(v)));
+    return `NBM snow odds per 6-hour period, more than ${ks.map((o) => o.inches).join(' / ')} in: ${O2.rows.map((r) => `${W.oddsLabel(r)} ${r.v ? `${ks.map((o) => p(r.v[o.key])).join('/')}%` : 'not available'}`).join('; ')}`;
+  }
   function printMarkup({ ev, res, view, S, U }) {
     const { b, V, lightAll, R, checks, top } = view, tz = ev.tz, now = res.ctx.now, name = res.sample ? ev.name : ev.name.replace(/ \(sample\)$/, ''); // a sample keeps "(sample)" in print
     const A = view.A || attention({ b, V, S, thr: { gust: ev.gust || 25 } }), PH = pageHours(A, V), off = PH.start, hours = V.span.slice(off, off + PH.count), clipped = PH.clipped;
@@ -455,8 +462,8 @@
     const WR = view.winter && view.winter.status === 'snow' ? view.winter : null, LVW = { favored: 'favored', possible: 'possible', unlikely: 'unlikely', none: 'not expected' };
     if (WR) watch.push({ key: 'winter', text: `Snow could stick: on grass and elevated surfaces ${LVW[WR.grass.level] || WR.grass.level}; on paved roads and sidewalks ${LVW[WR.paved.level] || WR.paved.level}${WR.ranges.length ? `, mainly ${WR.ranges.map((r) => `${clock(r.s, tz)}–${clock(r.e + H, tz)}`).join(', ')}` : ''}. Bridges and untreated roads are not assessed.` });
     /* the commercial winter box (NWS grid and NOAA amounts and types), when the event is wintry: the same rows as the screen */
-    if (!WR && view.winterNoaa) { const wl = winterLine(view.winterNoaa);
-      watch.push({ key: 'winter', text: wl ? `Winter, event hours: ${wl}. Forecast snow before melting, not observed; whether it sticks isn't judged in this preview.${view.winterNoaa.sample ? ` NOAA values are sample data from ${view.winterNoaa.sample}, not current.` : ''}` : 'Winter: no snow or ice guidance reaches these hours yet.' }); }
+    if (!WR && view.winterNoaa) { const wl = winterLine(view.winterNoaa), ol = snowOddsLine(view.winterNoaa);
+      watch.push({ key: 'winter', text: wl ? `Winter, event hours: ${wl}.${ol ? ` ${ol}.` : ''} Forecast snow before melting, not observed; whether it sticks isn't judged in this preview.${view.winterNoaa.sample ? ` NOAA values are sample data from ${view.winterNoaa.sample}, not current.` : ''}` : 'Winter: no snow or ice guidance reaches these hours yet.' }); }
     /* a practical gap, in one line, only when it changes what a reader can rely on */
     const f = res.feeds, total = f ? f.used.length + f.missing.length : 0;
     const gap = R && R.state === 'partial' ? `The forecast does not reach the whole event yet: ${R.line}. Check again for the rest.`
