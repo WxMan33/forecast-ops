@@ -84,6 +84,8 @@ jobs:
   pages:
     name: Cloudflare Pages calendar origin
     runs-on: ubuntu-latest
+    permissions:
+      contents: read   # checks only, never pushes; the screenshot push is in the preview job
     timeout-minutes: 25
     env:
       PAGES: https://forecast-ops-beta.pages.dev/
