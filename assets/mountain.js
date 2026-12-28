@@ -87,7 +87,7 @@
         <td data-rate>${b.peak ? `${b.peak.rate} in/h<span class="sm-kn">${esc(dt(b.peak.t))}</span>` : "—"}</td>
         <td data-liq>${esc(inch(b.liquid.sum))}${b.ratio ? `<span class="sm-kn" data-ratio>${b.ratio.value != null ? `${b.ratio.value}:1 implied by ${esc(/HRRR/.test(b.ratio.prov) ? "HRRR snow" : b.ratio.prov)}` : "snow-to-liquid not available"}</span>` : ""}</td></tr>`; }).join("");
     $("mtReport").innerHTML = `<h2 class="sm-h">Morning snow report <span class="sm-sub">cutoff ${esc(dtz(rep.cut.next))}</span></h2>
-      <div class="sm-scroll"><table class="sm-mtable mt-rep"><thead><tr><th></th><th>Observed (stake or crew)</th><th>Forecast by cutoff</th><th>Next 24 h</th><th>Storm</th><th>Peak rate</th><th>Liquid by cutoff</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="sm-scroll" tabindex="0" role="region" aria-label="Morning snow report by zone"><table class="sm-mtable mt-rep"><thead><tr><th><span class="sr-only">Zone</span></th><th>Observed (stake or crew)</th><th>Forecast by cutoff</th><th>Next 24 h</th><th>Storm</th><th>Peak rate</th><th>Liquid by cutoff</th></tr></thead><tbody>${rows}</tbody></table></div>
       <p class="sm-note">Observed new snow comes only from a timestamped stake or crew entry. Forecast amounts are model snowfall, not measured snow.</p>
       ${st ? `<p class="sm-note" data-station="${dep.state}"><b>${esc(st.name)}</b> (${esc(ft(st.elevFt))}): ${dep.state === "missing" ? NA("no reading") : `depth ${esc(inch(dep.last))}${chg(dep.change24)}, SWE ${swe.state === "missing" ? "—" : esc(inch(swe.last))}, as of ${esc(dtz(dep.t))}${dep.state === "stale" ? ` <span class="mt-inc" data-stale>${dep.agoH} h old</span>` : ""}. A station trend, not a new-snow or storm SWE total.`}</p>` : ""}
       <p class="sm-note" data-unsupported>Snow density ${NA("not available")} · Powder totals ${NA("not available")}</p>
@@ -122,7 +122,7 @@
       ${archived ? `<label class="mt-replay">Replay to <input type="range" id="mtObsT" min="${lo}" max="${hi}" step="${H}" value="${obsCursor}" aria-valuetext="${esc(dtz(obsCursor))}"> <output data-o-when>${esc(dt(obsCursor))}</output></label>
         <p class="sm-note" data-o-after="${after}">${after ? "After the forecast run: observations only. The forecast on this page is still from the run time." : "At or before the forecast run time."}</p>` : ""}
       <ul class="mt-src">${p.sources.map(src).join("")}</ul>
-      <div class="sm-scroll"><table class="sm-mtable mt-obs"><thead><tr><th></th>${hasEnt ? "<th>Stake or crew</th>" : ""}<th>Snow sensor</th>${wb ? "<th>Wet bulb</th>" : ""}<th>Ridge wind</th>${hasLift ? "<th>Lift instrument</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="sm-scroll" tabindex="0" role="region" aria-label="Observations by hour"><table class="sm-mtable mt-obs"><thead><tr><th><span class="sr-only">Time</span></th>${hasEnt ? "<th>Stake or crew</th>" : ""}<th>Snow sensor</th>${wb ? "<th>Wet bulb</th>" : ""}<th>Ridge wind</th>${hasLift ? "<th>Lift instrument</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>
       <p class="sm-note" data-o-limits>${wb ? (p.wbPressure === "standard" ? "Wet bulb uses standard-atmosphere pressure for the station's elevation. " : "") : "Wet bulb: not observed. Neither station reports humidity. "}${hasLift ? "" : "No lift wind instrument is connected; the ridge sensor is a public airport-style station, not a lift anemometer. "}A snow sensor's depth change is a station trend, not a measured new-snow total.</p>`;
     const r = $("mtObsT"); if (r) r.addEventListener("input", () => { obsCursor = +r.value; renderObsPath(); const n = $("mtObsT"); if (n) n.focus(); });
   }
@@ -248,7 +248,7 @@
     $("mtPatrol").innerHTML = `<h2 class="sm-h">Weather for patrol</h2>
       <p class="mt-copy" data-patrol-copy>Weather inputs for resort patrol. Use your patrol assessment and procedures for inbounds decisions.</p>
       <h3 class="sm-h3">Forecast <span class="sm-sub">from ${esc(dtz(data.now))}</span></h3>
-      <div class="sm-scroll"><table class="sm-mtable mt-pat"><thead><tr><th>Next</th>${order.map((x) => `<th>${esc(x.name)}<span class="sm-sub">${esc(ft(x.elevFt))}</span></th>`).join("")}</tr></thead><tbody>${per}</tbody></table></div>
+      <div class="sm-scroll" tabindex="0" role="region" aria-label="Patrol forecast by zone"><table class="sm-mtable mt-pat"><thead><tr><th>Next</th>${order.map((x) => `<th>${esc(x.name)}<span class="sm-sub">${esc(ft(x.elevFt))}</span></th>`).join("")}</tr></thead><tbody>${per}</tbody></table></div>
       <ul class="mt-lines">
         <li data-ridge>Ridge wind (${esc(pat.ridge.name)}): gusts to ${pat.ridge.maxGust ? `${pat.ridge.maxGust.v} mph from the ${esc(pat.ridge.maxGust.dir)} at ${esc(dt(pat.ridge.maxGust.t))}` : "—"}${pat.ridge.shifts.length ? `; shifts ${pat.ridge.shifts.map((s) => `${esc(s.from)} to ${esc(s.to)} ${esc(dt(s.t))}`).join(", ")}` : "; no major direction shift"}</li>
         <li data-level>Snow level (NWS): ${lvl(pat.snowLevel, "snow to all elevations")} · Freezing level: ${lvl(pat.freezingLevel, "below freezing at all elevations")}</li>

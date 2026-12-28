@@ -220,7 +220,7 @@
 
 /* Resort map (assets/resort.js): map plus list, type filters, bottom-to-top card */
 .rm-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 6px; }
-.rm-filters .sm-tab[aria-pressed="true"] { border-color: var(--accent, #6aa9ff); color: var(--ink, #E8EDF3); }
+.rm-filters .sm-tab[aria-pressed="true"] { border-color: var(--accent, #6aa9ff); color: var(--text, #E8EDF3); }
 .rm-filters .sm-tab[data-none] { opacity: 0.65; }
 .rm-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
 .rm-zone { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--muted); }
@@ -285,3 +285,9 @@
   #rmPage details > summary, #rmDetails details > summary { min-height: 44px; display: flex; align-items: center; }
   #rmHead [data-official] { display: inline-block; padding: 12px 0; }
 }
+/* accessibility (WCAG 2.2 AA): the light theme's resort tag at 4.5:1 or better (#9fcbff on light read 1.54:1); a visible
+   focus ring on the scrolling tables, which take keyboard focus so they can be scrolled without a mouse; inputs, selects
+   and disclosure summaries at least 24 px tall (target size 2.5.8) */
+:root[data-theme="light"] .mt-kind[data-kind="resort"] { border-color: #1d4ed8; color: #1d4ed8; }
+.sm-scroll:focus-visible { outline: 2px solid var(--accent, #38BDF8); outline-offset: 2px; }
+.sm-body input:not([type="checkbox"]):not([type="radio"]), .sm-body select, .sm-body details > summary { min-height: 24px; }

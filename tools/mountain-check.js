@@ -132,7 +132,7 @@ const EXPECT = {
         check(b.head === `Observations 6 h to Wed ${storm ? '12' : '4'} PM MST` && b.after && b.after.oAfter === 'false' && b.hours.length === 6, `${tag} observations: 6 h to the run time (${b.head})`);
         check(b.src === `entries:none:resort,snow:ok:public,ridge:${storm ? 'ok' : 'stale'}:public,lift:none:resort`, `${tag} sources: resort entries, public snow sensor, public ridge sensor${storm ? '' : ' (stale)'}, lift instrument not connected (${b.src})`);
         check(/Public sensor Nearby ridge wind sensor, not a lift instrument: Berthoud Pass AWOS/.test(b.srcText) && /Resort Lift wind instrument · none connected/.test(b.srcText), `${tag} the ridge station is a nearby public sensor; no lift instrument is connected`);
-        check(b.cols === '|Snow sensor|Ridge wind' && /^Wet bulb: not observed\. Neither station reports humidity\. No lift wind instrument is connected/.test(b.lim), `${tag} wet bulb shown as not observed, not as a value (${b.cols})`);
+        check(b.cols === 'Time|Snow sensor|Ridge wind' && /^Wet bulb: not observed\. Neither station reports humidity\. No lift wind instrument is connected/.test(b.lim), `${tag} wet bulb shown as not observed, not as a value (${b.cols})`);
         check(/^12 PM so far depth 6 in · 34°F none yet$/.test(b.hours[0]) || !storm, `${tag} the hour in progress says "so far" and "none yet" (${b.hours[0]})`);
         if (storm && dev === 'desktop' && !id) {
           await o.page.click('#mtObsForm summary'); await o.page.selectOption('[data-o="band"]', 'mid'); await o.page.fill('[data-o="t"]', '2026-12-02T10:30');
