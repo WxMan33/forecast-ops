@@ -122,9 +122,12 @@
     /* planner-defined slots: amounts are summed over the hours whose own hour (ending at the label) overlaps a slot, each
        hour once however many slots it touches (the union); an hour that only partly overlaps a slot counts whole with it;
        instantaneous values come from the labels inside a slot. Same windowRow call; nothing per hour changes. */
-    const G = custom ? brief.spans : null, evH = G ? hrs.filter((h) => C.event.covers(G, h.ms, "end")) : hrs;
+    /* event hours (no slots): the rows are times (each hour's start); an amount at a time is the hour ending then, so the
+       event's amounts are the hours ending after its start through its end: a 4-8 PM event sums 4-5 ... 7-8 PM, never
+       3-4 PM (the instantaneous values, rain chance and gusts, stay on the rows' own times) */
+    const G = custom ? brief.spans : null, evH = G ? hrs.filter((h) => C.event.covers(G, h.ms, "end")) : M.blendHours(C, ctx.B, ctx.ws, ctx.opts, span.map((L) => L + H), ctx.th);
     const okH = evH.filter((h) => h.state === "ok" && fin(h.i)), idxs = okH.map((h) => h.i);
-    const atI = G ? hrs.filter((h) => h.state === "ok" && fin(h.i) && C.event.covers(G, h.ms, "at")).map((h) => h.i) : idxs;
+    const atI = G ? hrs.filter((h) => h.state === "ok" && fin(h.i) && C.event.covers(G, h.ms, "at")).map((h) => h.i) : hrs.filter((h) => h.state === "ok" && fin(h.i)).map((h) => h.i);
     const T = idxs.length ? C.blend.windowRow(ctx.B, ctx.ws, atI.length ? atI : idxs, idxs, ctx.opts) : null;
     const peak = (k) => okH.reduce((a, h) => (fin(h[k]) && h[k] > 0 && (!a || h[k] > a.v) ? { v: h[k], ms: h.ms } : a), null);
     const kinds = okH.map((h) => { if (!fin(h.qpf) || h.qpf < 0.005 || !fin(h.sn)) return null; const f = Math.min(1, Math.max(0, h.sn / (7 * h.qpf))); return f >= 0.8 ? "snow" : f <= 0.2 ? "rain" : "mix"; })
