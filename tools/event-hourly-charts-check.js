@@ -225,7 +225,7 @@ const facts = (p) => p.evaluate(() => {
           if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: FIX + '\n' + fs.readFileSync(path.join(root, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
         await q.goto(url); await q.waitForFunction(() => document.querySelector('#evCharts .evc-card'), null, { timeout: 20000 }); await q.waitForTimeout(500);
         const v = await q.evaluate(() => ({ shown: (() => { const d = document.getElementById('secHourly'); return !d.hidden && d.getBoundingClientRect().height > 0 && !!document.querySelector('#evGrid table'); })(), scrolled: Math.round(scrollY), top: Math.round(document.getElementById('secHourly').getBoundingClientRect().top), name: document.getElementById('evName').textContent, stored: Object.keys(localStorage).filter((k) => /beta_events/.test(k)).length }));
-        check(/#hourly$/.test(url) && /[?&]e=/.test(url) && v.shown && v.scrolled > 0 && v.top >= -2 && v.top < 200 && /FC Cincinnati/.test(v.name) && !errs2.length, `display link opens Hour by hour in a signed-out browser (section with its table, scrolled ${v.scrolled}px, ${v.top}px from top, "${v.name}")`);
+        check(new URLSearchParams(new URL(url).hash.slice(1)).get('v') === 'hourly' && new URLSearchParams(new URL(url).hash.slice(1)).has('e') && !/[?&]e=/.test(url) && v.shown && v.scrolled > 0 && v.top >= -2 && v.top < 200 && /FC Cincinnati/.test(v.name) && !errs2.length, `display link opens Hour by hour in a signed-out browser (section with its table, scrolled ${v.scrolled}px, ${v.top}px from top, "${v.name}")`);
         await ctx2.close();
       } else await ctx.close();
     }

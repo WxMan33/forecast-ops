@@ -95,7 +95,8 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
       await p.emulateMedia({ media: 'screen' });
       await ctx.grantPermissions(['clipboard-read', 'clipboard-write']); await p.locator('button', { hasText: 'Copy link' }).first().click().catch(() => {}); await p.clock.runFor(300);
       const link = await p.evaluate(() => navigator.clipboard.readText()).catch(() => '');
-      check(/[?&]data=commercial(&|$)/.test(link) && /[?&]e=/.test(link), `shared link carries the event and the commercial profile (${link ? 'data=commercial present' : 'no link copied'})`);
+      const lq = link ? new URL(link) : null, lh = lq ? new URLSearchParams(lq.hash.slice(1)) : null;
+      check(lq && lq.searchParams.get('data') === 'commercial' && lh.has('e') && !lq.searchParams.has('e'), `shared link: the commercial profile in the query, the event in the fragment, which browsers never send (${link ? lq.search : 'no link copied'})`);
       check(!st.errors.length, `own event: no page errors${st.errors.length ? ' (' + st.errors[0] + ')' : ''}`);
       await ctx.close();
       /* 2. the shared link, fresh browser, phone */
@@ -132,7 +133,7 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
       const psrc = await per.p.evaluate(() => [...document.querySelectorAll('.pv-src')].map((e) => e.textContent).join(' '));
       check(Object.keys(per.st.restricted).some((k) => /open-meteo/.test(k)), `personal profile: Open-Meteo answers it (${Object.keys(per.st.restricted).length} request kinds), so the browser cache now holds Open-Meteo data`);
       check(/Personal profile, not for customers/.test(pv.foot) && /Personal profile, not for customers/.test(psrc), 'personal profile: footer and PDF say "Personal profile, not for customers"');
-      check(/[?&]data=commercial(&|$)/.test(plink) && !/data=personal/.test(plink), 'personal profile: its shared link still opens on the commercial profile');
+      check(plink && new URL(plink).searchParams.get('data') === 'commercial' && !/data=personal/.test(plink), 'personal profile: its shared link still opens on the commercial profile');
       await per.p.close();
       /* same browser context, same storage and cache: now the commercial page */
       const com = await open(browser, base, { ctx: per.ctx });

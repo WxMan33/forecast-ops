@@ -9,14 +9,25 @@
   const BUI = window.EventBriefingUI;
   const E = window.EventStore, UP = window.BetaUpcoming, SEEN = "beta_event_seen_v1";
   const Q = new URLSearchParams(location.search);
+  /* private details (the event, a city, the day) travel in the URL fragment (#e=…), which browsers never send to a
+     server, so no access log or third party sees them; older links carry them in the query (?e=…) and still open */
+  const PRIVATE = ["e", "lat", "lon", "name", "tz", "day"];
+  const hashParams = () => { const h = location.hash.slice(1); return new URLSearchParams(/=/.test(h) ? h : ""); };
+  const HP = hashParams(), P = (k) => (HP.has(k) ? HP.get(k) : Q.get(k));
+  const hashView = () => { const h = location.hash.slice(1); return /=/.test(h) ? hashParams().get("v") || "" : h; };
+  /* an older link: move its private details into the fragment now, so a refresh or a copied address doesn't send them again */
+  if (PRIVATE.some((k) => Q.has(k))) { const u = new URL(location.href), h = hashParams(); PRIVATE.forEach((k) => { if (Q.has(k)) { if (!h.has(k)) h.set(k, Q.get(k)); u.searchParams.delete(k); } });
+    const v = location.hash.slice(1); if (v && !/=/.test(v)) h.set("v", v); u.hash = h.toString(); history.replaceState(null, "", u.toString()); }
+  /* the fragment's private details, kept when the day changes; a plain view (#upcoming) replaces them, as before */
+  const setHashParam = (k, v) => { const u = new URL(location.href), h = hashParams(); h.set(k, v); u.hash = h.toString(); history.replaceState(null, "", u.toString()); };
   E.migrate(); // the earlier single saved event becomes the first item in Upcoming events
   /* the personal profile is opt-in (?data=personal): the page's own addresses keep it, so it never switches silently */
   const keepProfile = (u) => (/[?&]data=personal(&|$)/.test(location.search) ? u + (u.includes("?") ? "&" : "?") + "data=personal" : u);
   /* ?ev=<id> opens an event from Upcoming (and survives a refresh); otherwise the last one opened */
   const storedOk = (id) => { const x = id ? E.getEvent(id) : null; return x && (!C.event.validate(x).length || !fin(x.loc.lat)) ? x : null; };
   /* a link can carry a whole event (?e=…) or just a city (?lat=&lon=&name=&tz=) for a sample there */
-  const linkEvent = Q.get("e") ? S.eventFromParam(Q.get("e"), C) : null;
-  const linkCity = (() => { const lat = parseFloat(Q.get("lat")), lon = parseFloat(Q.get("lon")); return fin(lat) && fin(lon) ? { name: Q.get("name") || `${lat.toFixed(3)}, ${lon.toFixed(3)}`, lat, lon, tz: Q.get("tz") || null } : null; })();
+  const linkEvent = P("e") ? S.eventFromParam(P("e"), C) : null;
+  const linkCity = (() => { const lat = parseFloat(P("lat")), lon = parseFloat(P("lon")); return fin(lat) && fin(lon) ? { name: P("name") || `${lat.toFixed(3)}, ${lon.toFixed(3)}`, lat, lon, tz: P("tz") || null } : null; })();
   /* ?sample=wedding or ?sample=festival opens that sample (dated from today) instead of the concert sample */
   const sampleKind = Object.prototype.hasOwnProperty.call(S.SAMPLES, Q.get("sample") || "") ? Q.get("sample") : null;
   const sampleAt = (city) => sampleKind ? S.SAMPLES[sampleKind].make(C, Date.now(), (city && city.tz) || "America/New_York", city || null)
@@ -30,7 +41,7 @@
   /* multi-day events (EventDays): "plan" is the planner's whole event (what is saved, edited and shared); "ev" is what the
      briefing covers: the selected day's scheduled time for a multi-day event, otherwise the event itself, unchanged */
   const DY = window.EventDays;
-  let plan = ev, dayPick = /^(\d{4}-\d{2}-\d{2}|all)$/.test(Q.get("day") || "") ? Q.get("day") : null, dayList = [];
+  let plan = ev, dayPick = /^(\d{4}-\d{2}-\d{2}|all)$/.test(P("day") || "") ? P("day") : null, dayList = [];
   function applyDay(now = Date.now()) {
     dayList = DY ? DY.days(C, plan) : [];
     if (dayList.length < 2) { ev = plan; return; }
@@ -40,20 +51,25 @@
   }
   /* header "Overview": a real event (opened from a shared link or saved here) opens Overview at its venue; a sample keeps
      Overview's own point (a sample opened from a city link is already at that city) */
-  const overviewHref = () => { if (isSample()) return O.shareUrl("index.html"); const u = new URL("index.html", location.href);
-    u.search = new URLSearchParams({ lat: plan.loc.lat, lon: plan.loc.lon, name: plan.loc.name }).toString(); return u.toString(); };
-  const syncOverview = () => { const a = document.querySelector(".bx-head-in > a.bx-btn:last-child"); if (a) a.href = overviewHref(); };
+  const overviewHref = () => (isSample() ? O.shareUrl("index.html") : new URL("index.html", location.href).toString());
+  /* a real event's venue reaches Overview through this site's own storage, never in the address */
+  const syncOverview = () => { const a = document.querySelector(".bx-head-in > a.bx-btn:last-child"); if (!a) return; a.href = overviewHref();
+    if (!a.dataset.venueHandoff) { a.dataset.venueHandoff = "1"; a.addEventListener("click", () => { if (!isSample()) O.store.set("ops_loc", { name: plan.loc.name, lat: plan.loc.lat, lon: plan.loc.lon }); }); } };
   const setPlan = (x) => { plan = x; applyDay(); syncOverview(); };
   applyDay();
   const isSample = () => !!plan.sample, isStored = () => !!(plan.id && E.getEvent(plan.id));
   /* a saved event opened again in a later session (approximate, per browser) */
   if (!linkEvent && !linkCity && !isSample()) { const last = O.store.get(SEEN, null); let sess = null; try { sess = sessionStorage.getItem("beta_sess_seen"); sessionStorage.setItem("beta_sess_seen", "1"); } catch (e) { /* no storage */ }
     if (last && !sess) U.track("event_revisited"); }
-  const link = () => { const u = new URL(location.href); u.hash = ""; u.search = isSample() ? new URLSearchParams(plan.sampleKind && plan.loc.name === S.SAMPLES[plan.sampleKind].venue.name ? { sample: plan.sampleKind }
-    : { ...(plan.sampleKind ? { sample: plan.sampleKind } : {}), lat: plan.loc.lat, lon: plan.loc.lon, name: plan.loc.name, tz: plan.tz }) : new URLSearchParams({ e: S.eventToParam(plan) });
-    if (ev.day) u.searchParams.set("day", ev.day.date); else if (dayList.length > 1 && dayPick === "all") u.searchParams.set("day", "all"); // a multi-day event opens on the day being looked at
+  /* the query says only which profile and sample; the event, its place and times, a city and the day go in the fragment */
+  const link = (view = "") => { const u = new URL(location.href), sampleOnly = isSample() && plan.sampleKind && plan.loc.name === S.SAMPLES[plan.sampleKind].venue.name;
+    u.search = new URLSearchParams(isSample() && plan.sampleKind ? { sample: plan.sampleKind } : {}).toString();
     u.searchParams.set("data", "commercial"); // a shared link always opens on the commercial profile: a personal (Open-Meteo) session never reaches a customer
-    const x = !isSample() && window.EventThreats && window.EventThreats.shareParams ? window.EventThreats.shareParams(plan) : null; if (x) Object.entries(x).forEach(([k, v]) => u.searchParams.set(k, v)); // weather threats: airports travel beside the event, never inside e
+    const h = new URLSearchParams(isSample() ? (sampleOnly ? {} : { lat: plan.loc.lat, lon: plan.loc.lon, name: plan.loc.name, tz: plan.tz }) : { e: S.eventToParam(plan) });
+    if (ev.day) h.set("day", ev.day.date); else if (dayList.length > 1 && dayPick === "all") h.set("day", "all"); // a multi-day event opens on the day being looked at
+    const x = !isSample() && window.EventThreats && window.EventThreats.shareParams ? window.EventThreats.shareParams(plan) : null; if (x) Object.entries(x).forEach(([k, v]) => h.set(k, v)); // weather threats: airports travel beside the event (they hint at its place), never inside e
+    if (view && [...h.keys()].length) h.set("v", view);
+    u.hash = [...h.keys()].length ? h.toString() : view;
     return u.toString(); };
   /* Print / PDF sits in the toolbar with the other page controls (before Feedback); live once a briefing is ready */
   const PRINT_ICON = '<svg class="bx-ico" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 6V1.5h8V6M4 12H2.5A1 1 0 0 1 1.5 11V7a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H12M4 9.5h8v5H4z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
@@ -69,6 +85,7 @@
       if (isSample()) setPlan(sampleAt({ ...p, tz })); else setPlan({ ...plan, loc: { name: p.name, lat: p.lat, lon: p.lon }, tz });
       run(); } });
   head.onRefresh(() => run());
+  syncOverview(); // the header's Overview hands a real event's venue over through storage, not the address
   /* on a phone the toolbar shows Print and Feedback as icons: keep their names for screen readers and a tooltip */
   const fbName = () => { const f = document.getElementById("bxFeedback"); if (f && !f.title) { f.title = "Feedback"; f.setAttribute("aria-label", "Feedback"); } };
   fbName(); addEventListener("load", fbName); setTimeout(fbName, 1500);
@@ -83,7 +100,7 @@
   let briefStarted = false;
   function upCount() { const n = E.events().length; $("upLink").textContent = n ? `Upcoming events (${n})` : "Upcoming events"; }
   function view() {
-    const up = location.hash === "#upcoming"; document.body.dataset.view = up ? "upcoming" : "brief"; $("briefView").hidden = up; $("upView").hidden = !up;
+    const up = hashView() === "upcoming"; document.body.dataset.view = up ? "upcoming" : "brief"; $("briefView").hidden = up; $("upView").hidden = !up;
     if (up) { U.track("upcoming_opened"); UP.render($("upView"), { onOpen: (id) => { location.href = keepProfile(`${location.pathname}?ev=${encodeURIComponent(id)}`); } }); window.scrollTo(0, 0); }
     else { upCount(); if (missingId) { notSaved(); return; } if (!briefStarted) { briefStarted = true; run(); } }
   }
@@ -98,7 +115,9 @@
       <p class="bx-note">Ask the person who sent it for the <b>Share</b> link (Share → Copy event link), which opens the event on any device, or import their workspace file under <a href="#upcoming">Upcoming events</a> → Workspace → Import workspace.</p>`;
     $("secTimeline").hidden = true; $("evChartsSec").hidden = true; $("secDetails") && ($("secDetails").hidden = true);
   }
-  window.addEventListener("hashchange", view);
+  /* another link pasted into this tab changes only the fragment: open what it carries, as a new address would */
+  const carried = (h) => ["e", "lat", "lon", "name", "tz"].map((k) => h.get(k) || "").join("|");
+  window.addEventListener("hashchange", () => { const h = hashParams(); if (/=/.test(location.hash) && carried(h) !== carried(HP)) { location.reload(); return; } view(); });
   if (isSample()) U.track("sample_opened");
 
   /* one recovery of rate-limited sources per briefing load; a new load (venue, schedule or ↻) cancels it */
@@ -228,7 +247,7 @@
         edge(); row.addEventListener("scroll", edge, { passive: true }); if (window.ResizeObserver) new ResizeObserver(edge).observe(row); } }
     host.querySelectorAll("[data-day]").forEach((btn) => btn.addEventListener("click", () => { if (btn.dataset.day === dayPick) return;
       dayPick = btn.dataset.day; applyDay();
-      const u = new URL(location.href); u.searchParams.set("day", dayPick); history.replaceState(null, "", u.toString());
+      setHashParam("day", dayPick);
       run(); }));
   }
   function context() {
@@ -711,7 +730,7 @@
       onSelect: (ms) => { if (bus) bus.set(ms, "dashboard"); }, onOpenHourly: () => jumpHourly() });
     lastHourly = { V, nwsTypes, sun }; ["shareImage"].forEach((id) => { $(id).disabled = false; $(id).title = "Save a 1920 × 1080 image of these hours for a TV display"; }); $("evChartsSec").hidden = false;
     /* a display link opens straight to the hourly table (…#hourly) or to the four charts on the page (…#charts) */
-    if ((location.hash === "#hourly" || location.hash === "#charts") && !hourlyJumped) { hourlyJumped = true; const charts = location.hash === "#charts", d = charts ? $("evChartsSec") : $("secHourly");
+    if ((hashView() === "hourly" || hashView() === "charts") && !hourlyJumped) { hourlyJumped = true; const charts = hashView() === "charts", d = charts ? $("evChartsSec") : $("secHourly");
       /* alerts, the map and late sources can still grow the page above; keep the section in place until the viewer acts */
       let user = false; const stop = () => { user = true; }; ["wheel", "touchstart", "keydown", "mousedown"].forEach((t) => addEventListener(t, stop, { once: true, passive: true }));
       [0, 400, 1200, 2500, 5000].forEach((ms) => setTimeout(() => { if (!user) d.scrollIntoView({ block: "start" }); }, ms)); }
@@ -828,7 +847,7 @@
     } catch (e) { msg.textContent = `Couldn't make the image (${e.message}).`; }
   }
   async function copyLink(kind, msg) {
-    const url = link() + (kind === "hourly" ? "#hourly" : kind === "charts" ? "#charts" : "");
+    const url = link(kind === "hourly" || kind === "charts" ? kind : "");
     const said = kind === "hourly" ? "Hourly display link copied. It opens the hourly table on any device, with the forecast loaded when it's opened."
       : kind === "charts" ? "Charts link copied. It opens the four hourly charts on any device, with the forecast loaded when it's opened."
       : "Event link copied. It opens this event on any device, with the forecast loaded when it's opened.";

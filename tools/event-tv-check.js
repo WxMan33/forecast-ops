@@ -82,7 +82,8 @@ let base;
       await p.screenshot({ path: path.join(out, `tv-sharemenu-${dev}.png`) });
       await p.click('#shareHourly'); const hourlyUrl = await p.evaluate(() => navigator.clipboard.readText());
       await p.click('#shareCharts'); const chartsUrl = await p.evaluate(() => navigator.clipboard.readText()), msg = await p.locator('#shareMsg').innerText();
-      check(/#hourly$/.test(hourlyUrl) && /#charts$/.test(chartsUrl) && /Charts link copied/.test(msg), `${dev}: links copied: …${hourlyUrl.slice(-8)} and …${chartsUrl.slice(-8)} ("${msg.slice(0, 40)}…")`);
+      const fv = (u) => new URLSearchParams(new URL(u).hash.slice(1)).get('v');
+      check(fv(hourlyUrl) === 'hourly' && fv(chartsUrl) === 'charts' && !/[?&]e=/.test(hourlyUrl) && /Charts link copied/.test(msg), `${dev}: links copied: …${hourlyUrl.slice(-8)} and …${chartsUrl.slice(-8)} ("${msg.slice(0, 40)}…")`);
       /* the PNGs: 1920 x 1080, both layouts, nothing clipped, large type */
       const png = {}; let downloads = 0; p.on('download', () => downloads++);
       for (const layout of ['charts', 'table']) {

@@ -137,13 +137,15 @@ async function sharedEvent(base) {
       await p.goto(personal(`${base}/event-beta.html?e=${encodeURIComponent(JSON.stringify(SHARED))}`));
       await waitFor(p, () => document.body.dataset.loaded && !!document.querySelector('.bx-head-in > a.bx-btn'), null, 20000);
       const back = await p.evaluate(() => { const a = [...document.querySelectorAll('.bx-head-in > a.bx-btn')].pop(); return a ? { label: a.textContent.trim(), href: a.href } : null; });
-      const bq = back ? new URL(back.href).searchParams : new URLSearchParams();
-      check(!!back && back.label === 'Overview' && same({ lat: +bq.get('lat'), lon: +bq.get('lon'), name: bq.get('name') || '' }, V),
-        `${tag}: "Overview" carries the event's venue (${back && back.href.replace(base, '')})`);
+      /* the venue reaches Overview through this site's own storage: the link's address carries no venue, name or place */
+      const bu = back ? new URL(back.href) : null;
+      check(!!back && back.label === 'Overview' && bu.pathname.endsWith('/index.html') && !bu.search && !bu.hash,
+        `${tag}: "Overview" leads to Overview and its address carries no venue (${back && back.href.replace(base, '')})`);
       await Promise.all([p.waitForURL(/index\.html/, { timeout: 15000 }), p.locator('.bx-head-in > a.bx-btn', { hasText: 'Overview' }).click()]);
       await waitFor(p, () => document.body.innerText.length > 200, null, 15000);
       const end = await where(p);
-      check(end.page === 'index.html' && same(end, V) && end.shown.includes('TQL Stadium'), `${tag}: Overview opens at the venue, named on the page (${end.name})`);
+      const at = await p.evaluate(() => JSON.parse(localStorage.getItem('ops_loc') || 'null'));
+      check(end.page === 'index.html' && at && same({ lat: +at.lat, lon: +at.lon, name: at.name || '' }, V) && end.shown.includes('TQL Stadium'), `${tag}: Overview opens at the venue, named on the page (${at && at.name})`);
       check(!state.errors.length, `${tag}: no script errors ${state.errors.join('; ')}`);
     } catch (e) { check(false, `${tag}: ${e.message.split('\n')[0]}`); }
     await ctx.close();

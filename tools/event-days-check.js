@@ -57,7 +57,7 @@ const picker = (p) => p.evaluate(() => { const row = document.querySelector('#da
   return { on: document.body.dataset.day, group: row ? row.getAttribute('aria-label') : '', hidden: document.getElementById('dayPick').hidden, height: Math.round(r.height), bottom: Math.round(r.bottom),
     all: (() => { const a = document.querySelector('#dayPick [data-day=all]'); return a ? { on: a.getAttribute('aria-pressed') === 'true', text: a.innerText.replace(/\s+/g, ' ').trim(), label: a.getAttribute('aria-label') } : null; })(),
     days: [...document.querySelectorAll('#dayPick .ev-day[data-day]:not([data-day=all])')].map((b) => ({ day: b.dataset.day, on: b.getAttribute('aria-pressed') === 'true', state: b.dataset.state, tier: b.dataset.tier || null, short: b.innerText.replace(/\s+/g, ' ').trim(), text: b.getAttribute('aria-label') })),
-    search: location.search }; });
+    search: location.search + location.hash }; }); // the day travels in the fragment (#…day=), with the event
 const pick = async (p, d) => { await p.click(`#dayPick [data-day="${d}"]`); await p.waitForFunction((d) => document.body.dataset.day === d && document.body.dataset.loaded && document.body.dataset.leadKind, d, { timeout: 25000 }).catch(() => {});
   await p.waitForFunction((d) => document.body.dataset.day === d && document.body.dataset.loaded, d, { timeout: 25000 }); await p.waitForTimeout(400); };
 (async () => {
