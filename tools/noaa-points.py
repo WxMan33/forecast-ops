@@ -158,6 +158,7 @@ def inventory(text):
 ECMWF_MAP = {  # ECMWF param -> (NOAA-style name, level text) so one selection path serves both index formats
     "2t": ("TMP", "2 m above ground"), "2d": ("DPT", "2 m above ground"), "tp": ("APCP", "surface"),
     "10u": ("UGRD", "10 m above ground"), "10v": ("VGRD", "10 m above ground"), "10fg": ("GUST", "surface"),
+    "10fg3": ("GUST", "surface"),  # ECMWF posts the gust since the previous step as 10fg3 at steps 93-144 (3-hourly), 10fg elsewhere
     "tcc": ("TCDC", "entire atmosphere"), "mucape": ("CAPE", "surface")}
 
 
@@ -393,13 +394,15 @@ class Collector:
             return name, i, tot
 
         errors = []
+        self.failed = {}  # field -> step indices whose decode raised (value left null, classified error)
         with cf.ThreadPoolExecutor(self.workers) as ex:
-            for fut in cf.as_completed([ex.submit(do, j) for j in jobs]):
+            futs = {ex.submit(do, j): j for j in jobs}
+            for fut in cf.as_completed(futs):
                 try:
                     name, i, vals = fut.result()
                     for k, v in enumerate(vals): raw[name][k][i] = v
                 except Exception as e:  # recorded, never filled
-                    errors.append(str(e)[:200])
+                    errors.append(str(e)[:200]); self.failed.setdefault(futs[fut][0], set()).add(futs[fut][1])
         self.rotate_winds(raw)
         missing = missing_in(self.name, self.m["fields"], raw, range(len(self.points)))
         self.why = {k: [f"{r} ({n} steps)" for r, n in sorted(v.items(), key=lambda x: -x[1])[:3]] for k, v in why.items()}
@@ -497,6 +500,47 @@ def hourly_for(raw, units, k, hours=None, spans=None, cycle=None):
     return hourly, intervals
 
 
+QUALITY_CODES = ("na", "upstream_unavailable", "missing", "stale", "error")  # v1; "ok" is implicit (any non-null value)
+NA_WHY = {"interval": "the source window is longer than an hour: the total is under this member's intervals, never split into hours",
+          "analysis": "no accumulation window at the analysis time (f000)",
+          "dry": "no precipitation flag set at this hour (CRAIN, CSNOW, CFRZR and CICEP all 0): nothing falling, so no type",
+          "cpofp": "the model writes -50 where no precipitation falls: percent frozen is undefined there"}
+
+
+def quality_for(hourly, intervals, raw_k, times, hours, unav, failed, why, acc):
+    """Data-quality contract v1 for one point and member: ({field: {code: [time indices]}}, {field: {code: {reason, ...}}}).
+    Every null in hourly gets exactly one code; non-null values get none (ok is implicit). Values are never changed here.
+    raw_k: this point's decoded values before conversion; unav/failed: step indices per field from the collector;
+    acc: accumulation and window fields (no value at f000)."""
+    q, why_out = {}, {}
+
+    def mark(f, i, code, text):
+        q.setdefault(f, {}).setdefault(code, []).append(i)
+        why_out.setdefault(f, {}).setdefault(code, set()).add(text)
+
+    def gap_code(f, i):  # a null that came straight from the collector's own step bookkeeping
+        if i in failed.get(f, ()): return "error", "decode failed (see stats.errors)"
+        if i in unav.get(f, ()): return "upstream_unavailable", "; ".join(why.get(f, [])) or "not in the source files"
+        return "missing", "expected but absent; cause unknown"
+    for f, vals in hourly.items():
+        spans = [(x["s"], x["e"]) for x in intervals.get(f, [])]
+        for i, v in enumerate(vals):
+            if v is not None: continue
+            if f in ("wind_speed_10m", "wind_direction_10m"):
+                c = next((gap_code(u, i) for u in ("wind_u_10m", "wind_v_10m") if raw_k.get(u, [0] * len(vals))[i] is None), None)
+                mark(f, i, *(c or ("missing", "expected but absent; cause unknown")))
+            elif f == "ptype":
+                flags = [x for x in FLAG_TYPE if hourly.get(x, [None])[i] is None]
+                if flags: mark(f, i, *gap_code(flags[0], i))
+                else: mark(f, i, "na", NA_WHY["dry"])  # kind() returns a type whenever any flag is 1
+            elif any(s < times[i] <= e for s, e in spans): mark(f, i, "na", NA_WHY["interval"])
+            elif f in acc and hours[i] == 0: mark(f, i, "na", NA_WHY["analysis"])
+            elif f == "frozen_precip_percent" and raw_k.get(f, [None] * len(vals))[i] is not None and raw_k[f][i] < 0:
+                mark(f, i, "na", NA_WHY["cpofp"])
+            else: mark(f, i, *gap_code(f, i))
+    return q, why_out
+
+
 def missing_in(model, fields, raw, rows):
     """Fields with no value at any step for these points (rows: indexes into the run's points)."""
     return {name: f"not in the native {model} files for this cycle" for name in fields
@@ -523,6 +567,8 @@ def build_sets(model, cycle, point_sets, workers):
     bounds, lo = [], 0
     for ps in point_sets: bounds.append(range(lo, lo + len(ps))); lo += len(ps)
     grid, out_members, unavailable, why, errors, ev, nbytes, hours = {}, {}, {}, {}, [], [], 0, None
+    quality, reasons = {}, {}  # member label -> [per point {field: {code: [indices]}}]; field -> code -> {reason}
+    acc = {n for n, (_, _, kind) in spec["fields"].items() if kind in ("acc", "probwin")}
     missing = [{} for _ in point_sets]
     rotated = None
     for mem in members:
@@ -534,6 +580,14 @@ def build_sets(model, cycle, point_sets, workers):
             continue
         hours = hours or hrs
         out_members[label(mem)] = [hourly_for(raw, units, k, hrs, c.spans, cycle) for k in range(len(points))]
+        times_m = [(cycle + dt.timedelta(hours=h)).strftime("%Y-%m-%dT%H:00Z") for h in hrs]
+        unav_sets = {n: set(ix) for n, ix in unav.items()}
+        quality[label(mem)] = []
+        for k, (hv, iv) in enumerate(out_members[label(mem)]):
+            qk, rk = quality_for(hv, iv, {n: raw[n][k] for n in raw}, times_m, hrs, unav_sets, c.failed, c.why, acc)
+            quality[label(mem)].append(qk)
+            for f, codes in rk.items():
+                for code, texts in codes.items(): reasons.setdefault(f, {}).setdefault(code, set()).update(texts)
         for ms, rows in zip(missing, bounds):
             for name, r in missing_in(model, spec["fields"], raw, rows).items():
                 ms.setdefault(name, r if mem is None else f"{r} ({label(mem)})")
@@ -557,13 +611,17 @@ def build_sets(model, cycle, point_sets, workers):
         for k in rows:
             p, near = points[k], (next(iter(grid.values()))[k] if grid else None)
             out_points.append({**{x: p[x] for x in ("id", "name", "lat", "lon")}, "grid": near,
-                               "members": {lab: {"hourly": per[k][0], **({"intervals": per[k][1]} if per[k][1] else {})}
+                               "members": {lab: {"hourly": per[k][0], **({"intervals": per[k][1]} if per[k][1] else {}),
+                                                 "quality": quality[lab][k]}
                                            for lab, per in out_members.items()}})
-        feeds.append(feed_dict(model, cycle, spec, generated, times, out_points, out_members, ms, unavailable, why, stats))
+        used = {(f, code) for p in out_points for mm in p["members"].values() for f, codes in mm["quality"].items() for code in codes}
+        qr = {}  # reasons for the codes this file uses only (one pass can serve several files)
+        for f, code in sorted(used): qr.setdefault(f, {})[code] = " / ".join(sorted(reasons[f][code]))
+        feeds.append(feed_dict(model, cycle, spec, generated, times, out_points, out_members, ms, unavailable, why, stats, qr))
     return [(f, ev) for f in feeds]
 
 
-def feed_dict(model, cycle, spec, generated, times, out_points, out_members, missing, unavailable, why, stats):
+def feed_dict(model, cycle, spec, generated, times, out_points, out_members, missing, unavailable, why, stats, quality_reasons=None):
     names = sorted({n for p in out_points for m in p["members"].values() for n in m["hourly"]})
     return {"schema": 2, "method": "noaa-points-v1", "model": model, "cycle": cycle.strftime("%Y-%m-%dT%H:00:00Z"),
             "generatedAt": generated, "source": spec["root"],
@@ -581,7 +639,7 @@ def feed_dict(model, cycle, spec, generated, times, out_points, out_members, mis
             **({"ptypeProbability": "NBM PTYPE probabilities (code table 4.201: rain 1, freezing rain 3, snow 5-6, ice pellets 8), "
                                     "instantaneous at each time, in %. Unconditional: they include the chance of no "
                                     "precipitation, so the four do not sum to 100"} if "ptype_probability_rain" in spec["fields"] else {}),
-            **({"derived": {"cape": "most-unstable CAPE (ECMWF mucape)", "wind_gusts_10m": "maximum gust since the previous step (ECMWF 10fg)"}}
+            **({"derived": {"cape": "most-unstable CAPE (ECMWF mucape)", "wind_gusts_10m": "maximum gust since the previous step (ECMWF 10fg; 10fg3 at steps 93-144): a 1 h window through 90 h, 3 h to 144 h, 6 h after"}}
                if spec.get("index") == "ecmwf" and "cape" in spec["fields"] else {}),
             **({"ptype": "from the model's categorical flags at each hour, in this order: CFRZR freezing_rain, else CICEP sleet, "
                          "else CRAIN and CSNOW mix, else CRAIN rain, else CSNOW snow, else null; null too when any flag is "
@@ -592,6 +650,15 @@ def feed_dict(model, cycle, spec, generated, times, out_points, out_members, mis
                         f"point (cone {stats['windRotation']['cone']}, LoV {stats['windRotation']['LoV']}) before speed and direction"}
                if stats.get("windRotation") else {}),
             "frozen_precip_percent": "GEFS CPOFP as published; null where the model has no precipitation (it writes -50 there)",
+            "qualityVersion": 1,
+            "quality": ("each member's quality gives, for every field with a null, {code: [indices into times]}: na (not "
+                        "applicable: no accumulation at f000, an hour represented by an interval, no precipitation type when "
+                        "nothing is falling, percent frozen where nothing falls), upstream_unavailable (the source has no record "
+                        "for that step, checked against its index), missing (expected but absent, cause unknown), stale (carried "
+                        "from an older cycle) or error (our decode failed). Every null has exactly one code; any value with no "
+                        "code is ok, so a 0 is a real zero. qualityReasons gives the reason text per field and code"),
+            "qualityReasons": quality_reasons or {},
+            "indexing": "unavailableHours and quality list indices into times (0-based), not forecast hours",
             "points": out_points, "missing": missing, "unavailableHours": unavailable, "unavailableWhy": why,
             "stats": dict(stats)}
 

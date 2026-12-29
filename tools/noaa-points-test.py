@@ -240,7 +240,31 @@ def check_feed(path):
             for t, v in zip(f["times"], hourly):
                 if v is not None:  # an hourly total never sits inside an interval
                     assert not any(s < t <= e for s, e in spans), f"{lab}: hourly {t} inside an interval"
+    check_quality(f)
     print(f"ok - feed {f['model']} {f['cycle']}: {n} steps, {len(f['points'])} points, missing {sorted(f['missing'])}")
+
+
+def check_quality(f):
+    """Data-quality contract v1: every null has exactly one code, no value has one, codes and indices are valid, and
+    every code used has a reason."""
+    assert f.get("qualityVersion") == 1 and "indices into times" in f["indexing"], "quality contract v1 header"
+    n = len(f["times"])
+    for p in f["points"]:
+        for lab, mem in p["members"].items():
+            q = mem["quality"]
+            for name, arr in mem["hourly"].items():
+                coded = {}
+                for code, ix in q.get(name, {}).items():
+                    assert code in m.QUALITY_CODES, f"{p['id']}/{lab}/{name}: unknown code {code}"
+                    assert ix == sorted(set(ix)) and all(0 <= i < n for i in ix), f"{p['id']}/{lab}/{name}/{code}: bad indices"
+                    assert f["qualityReasons"].get(name, {}).get(code), f"{name}/{code}: no reason given"
+                    for i in ix:
+                        assert i not in coded, f"{p['id']}/{lab}/{name}: index {i} has two codes"
+                        coded[i] = code
+                nulls = {i for i, v in enumerate(arr) if v is None}
+                assert nulls == set(coded), (f"{p['id']}/{lab}/{name}: unflagged nulls {sorted(nulls - set(coded))[:5]}, "
+                                             f"codes on values {sorted(set(coded) - nulls)[:5]}")
+            assert set(q) <= set(mem["hourly"]), f"{p['id']}/{lab}: quality for a field not in hourly"
 
 
 def publishable(path):
@@ -293,6 +317,9 @@ f = offline_build()
 h = f["points"][0]["members"]["deterministic"]["hourly"]
 assert h["temperature_2m"] == [0.0, 1.0, 2.0, 3.0] and h["precipitation"] == [None, 1.0, 1.0, 1.0], h
 assert f["unavailableHours"] == {} and f["missing"] == {}
+assert f["points"][0]["members"]["deterministic"]["quality"] == {"precipitation": {"na": [0]}}  # no accumulation at f000
+assert "analysis time" in f["qualityReasons"]["precipitation"]["na"]
+check_quality(f)
 
 f = offline_build(missing_hours=(2,))  # a forecast hour not yet published: null with the reason, the rest intact
 h = f["points"][0]["members"]["deterministic"]["hourly"]
@@ -300,11 +327,49 @@ assert h["temperature_2m"] == [0.0, 1.0, None, 3.0], h
 assert h["precipitation"][2] is None and h["precipitation"][1] == 1.0
 assert f["unavailableHours"]["temperature_2m"] == [2]
 assert any("forecast-hour file not published" in r for r in f["unavailableWhy"]["temperature_2m"])
+assert f["points"][0]["members"]["deterministic"]["quality"] == {"temperature_2m": {"upstream_unavailable": [2]},
+                                                                 "precipitation": {"na": [0], "upstream_unavailable": [2]}}
+assert "not published" in f["qualityReasons"]["temperature_2m"]["upstream_unavailable"]
+check_quality(f)
+import copy
+for bad in ("unflagged", "on a value", "unknown code", "no reason"):  # the checker refuses each break of the contract
+    g = copy.deepcopy(f); q = g["points"][0]["members"]["deterministic"]["quality"]
+    if bad == "unflagged": q["temperature_2m"] = {}
+    if bad == "on a value": q["temperature_2m"]["upstream_unavailable"] = [1, 2]
+    if bad == "unknown code": q["temperature_2m"] = {"zero": [2]}
+    if bad == "no reason": g["qualityReasons"].pop("temperature_2m")
+    try: check_quality(g); raise RuntimeError(bad)
+    except AssertionError: pass
 try:
     offline_build(missing_hours=(0, 1, 2, 3))  # nothing published: the run fails loudly, no empty file is written
     raise AssertionError("a cycle with no files must not produce a feed")
 except SystemExit as e:
     assert "no .idx files found" in str(e) or "no member files" in str(e), e
+
+# quality_for, one case per rule (synthetic values)
+T = ["2026-12-28T18:00Z", "2026-12-28T19:00Z", "2026-12-28T20:00Z", "2026-12-28T21:00Z"]
+H = [0, 1, 2, 3]
+hv = {"precipitation": [None, None, None, 0.0], "rain_flag": [0, 1, None, 0], "snow_flag": [0, 0, None, 0],
+      "freezing_rain_flag": [0, 0, None, 0], "ice_pellets_flag": [0, 0, None, 0], "ptype": [None, "rain", None, None],
+      "frozen_precip_percent": [None, None, 40.0, None], "temperature_2m": [1.0, None, None, 2.0],
+      "wind_speed_10m": [3.0, None, None, 4.0], "wind_direction_10m": [90, None, None, 180]}
+iv = {"precipitation": [{"s": "2026-12-28T18:00Z", "e": "2026-12-28T21:00Z", "v": 0.4}]}
+rk = {"frozen_precip_percent": [-50.0, None, 40.0, -50.0], "wind_u_10m": [1.0, None, 1.0, 1.0], "wind_v_10m": [1.0, 1.0, None, 1.0]}
+q, why = m.quality_for(hv, iv, rk, T, H, {"temperature_2m": {1}, "rain_flag": {2}, "snow_flag": {2}, "freezing_rain_flag": {2},
+                                          "ice_pellets_flag": {2}, "wind_u_10m": {1}},
+                       {"temperature_2m": {2}, "wind_v_10m": {2}}, {"temperature_2m": ["no TMP record at this hour (1 steps)"]},
+                       {"precipitation"})
+assert q["precipitation"] == {"na": [0, 1, 2]}, q            # f000 analysis is inside the interval here: interval wins
+assert q["ptype"] == {"na": [0, 3], "upstream_unavailable": [2]}, q  # all flags 0 = nothing falling; a lost flag = upstream
+assert q["frozen_precip_percent"] == {"na": [0, 3], "missing": [1]}, q  # -50 sentinel = na; a plain gap stays missing
+assert q["temperature_2m"] == {"upstream_unavailable": [1], "error": [2]}, q
+assert q["wind_speed_10m"] == {"upstream_unavailable": [1], "error": [2]} == q["wind_direction_10m"], q
+assert q["rain_flag"] == {"upstream_unavailable": [2]} and "nothing falling" in " ".join(why["ptype"]["na"])
+q, _ = m.quality_for({"precipitation": [None, 1.0]}, {}, {}, T[:2], H[:2], {}, {}, {}, {"precipitation"})
+assert q == {"precipitation": {"na": [0]}}, q                  # no interval: f000 accumulation is na by the analysis rule
+q, _ = m.quality_for({"visibility": [None, 5.0]}, {}, {}, T[:2], H[:2], {}, {}, {}, set())
+assert q == {"visibility": {"missing": [0]}}, q                # a null with no recorded cause is never called na
+assert m.ecmwf_inventory('{"param": "10fg3", "levtype": "sfc", "step": "99", "_offset": 5, "_length": 10, "date": "20261228", "time": "1200"}')[0][0][3:6] == ["GUST", "surface", "99 hour fcst"]
 
 # latest_cycle: the newest cycle is incomplete (last hour not out yet), so the one before is chosen
 calls = []
@@ -454,7 +519,9 @@ assert 'ECMWF_ENS: "on"' in wf and wf.count("ECMWF_ENS:") == 1, "one ENS switch,
 assert '- cron: "50 8,20 * * *"' in wf
 assert jobs_for("50 8,20 * * *", "off") == ["ifs-sites", "aifs-sites"]
 assert jobs_for("50 8,20 * * *", "on") == ["ifs-sites", "aifs-sites", "ens-sites"]
-for sch in ("20 2,8,14,20 * * *", "5 5,11,17,23 * * *"):
+assert '- cron: "35 5,11,17,23 * * *"' in wf and jobs_for("35 5,11,17,23 * * *", "on") == ["gfs-sites", "gefs-sites"], "GFS + GEFS at cycle + 5:35"
+assert '"5 5,11,17,23' not in wf, "the old 5:05 time is gone everywhere (cron and job selection move together)"
+for sch in ("20 2,8,14,20 * * *", "35 5,11,17,23 * * *"):
     assert not {"ifs-sites", "aifs-sites", "ens-sites"} & set(jobs_for(sch, "on")), f"no ECMWF on the NOAA schedule {sch}"
 assert jobs_for("", "off")[-2:] == ["ifs-sites", "aifs-sites"] and jobs_for("", "on")[-1] == "ens-sites", "a manual run follows the switch"
 assert 'ifs-sites|aifs-sites|ens-sites) args="--model ${j%-sites} --mirror gcs" ;;' in wf
