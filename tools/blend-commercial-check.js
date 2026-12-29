@@ -69,6 +69,7 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       if (pm[1] === 'hrrr' && hrrr) return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(hrrrFile()) });
       return age ? r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(at(pm[1], age)) }) : r.fulfill({ status: 404, headers: CORS, body: '' }); }
     if (/\/feeds\/rrfs-cvg\.json$/.test(u.pathname)) return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(rrfsFeed()) });
+    if (/\/data\/trends\//.test(u.pathname)) st.trends = (st.trends || 0) + 1;   // the CVG trend archive (built from Open-Meteo runs)
     if (u.origin === base) return r.continue();
     if (/(^|\.)open-meteo\.com$/.test(u.hostname)) { st.meteo++;
       if (profile === 'personal') { const a = await sim.answer(u.href, {}, NOW, []).catch(() => null); if (a && !a.hang) return r.fulfill({ status: a.status, headers: CORS, contentType: 'application/json', body: a.body }); }
@@ -103,6 +104,7 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
   try {
     { const { ctx, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' });
       check(st.meteo === 0, `CVG airport: no Open-Meteo request (${st.meteo})`);
+      check(!st.trends, `CVG airport: the trend archive, built from Open-Meteo runs, is not loaded (${st.trends || 0} requests)`);
       check(!Object.keys(st.outside).length, `CVG airport: no request outside NWS and our own files (${JSON.stringify(st.outside)})`);
       check(/^Commercial profile \(preview\): NWS, NOAA and ECMWF open data only, no Open-Meteo/.test(t.msg), `CVG airport: the source line says the profile (${t.msg.slice(0, 90)})`);
       check(/used: NWS forecast grid, NBM \S+ \S+Z, GEFS \S+ \S+Z \(31 members\), ECMWF IFS \S+ \S+Z, RRFS \S+ \S+Z, RRFS ensemble \S+ \S+Z \(5 members\)/.test(t.msg), `CVG airport: NWS, NBM, GEFS (31), ECMWF IFS and RRFS (+5) used, each with its run (${(t.msg.match(/used: [^·]*/) || ['?'])[0]})`);
