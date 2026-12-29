@@ -222,7 +222,7 @@
       : `<li><b>Official NWS forecast:</b> snow ${ns || "not covered"}, ice ${ni || "not covered"}.</li>`);
     if (r.used.nbm) amts.push(`<li><b>NOAA NBM snowfall</b> (model guidance, its own snow): ${nb || "not covered for the whole window"}${r.used.nbm.pay.fields.ice_accumulation ? `; NBM ice ${inchTxt(r.total.nbmIce, 2) || "not covered for the whole window"}` : ""}.</li>`);
     const ifsM = (r.byModel || []).find((m) => m.name === "ECMWF IFS");
-    if (ifsM) amts.push(`<li><b>ECMWF IFS snow water</b> (model guidance, melted): ${inchTxt(ifsM.swe, 2) || "not covered for the whole window"}; depth not estimated.</li>`);
+    if (ifsM) amts.push(`<li><b>ECMWF IFS snow water</b> (model guidance, melted): ${inchTxt(ifsM.swe, 2) || "not covered for the whole window"}; snowfall not estimated from snow water.</li>`);
     /* no chance anywhere: said once for every period, not pinned to the first one */
     if (L.measurable && !L.measurable.v && (!L.inch || !L.inch.v)) amts.push(`<li><b>NBM snow odds:</b> 0% for more than 0.1" in every published period.</li>`);
     else if (L.measurable || L.inch) amts.push(`<li><b>NBM snow odds</b>, highest single 6-hour period: ${[L.measurable ? `more than 0.1" ${pct(L.measurable.v)} ${span(L.measurable, tz)}` : "", L.inch ? `more than 1" ${pct(L.inch.v)} ${span(L.inch, tz)}` : ""].filter(Boolean).join("; ")}.</li>`);
@@ -239,7 +239,7 @@
 
   /* snow columns, then ice columns, each with the HRRR (high resolution, 48 h) first, then the NBM, then the official NWS. A model
      column appears only when its file carries that record; blocks past the HRRR run say so */
-  function amountsHtml(r, tz) {
+  function amountsHtml(r, tz, opt = {}) {
     const hu = r.used.hrrr ? r.used.hrrr.pay.fields : {}, nu = r.used.nbm ? r.used.nbm.pay.fields : {};
     const past = (b) => r.hrrrEnd != null && b.s >= r.hrrrEnd;
     const G = "model guidance, not the official forecast", O = "Official NWS forecast";
@@ -254,17 +254,25 @@
     const models = [hu.snowfall || hu.freezing_rain ? "the HRRR's own snowfall and freezing rain (high resolution, its 48-hour run)" : "", r.used.nbm ? "NOAA NBM's own snowfall" + (nu.ice_accumulation ? " and ice" : "") : ""].filter(Boolean);
     return `<div class="section-title">Snow and ice amounts</div><p class="section-sub">The official NWS forecast${models.length ? ` beside ${models.join(" and ")} (model guidance, shown separately and never blended)` : ""}. A range means an interval crosses the block's edge. T = a trace.</p>`
       + `<div class="tablewrap"><table class="wc-amounts"><thead><tr><th>Hours (${esc(zone(r.total.s, tz))})</th>${cols.map((c) => c.th).join("")}</tr></thead><tbody>${r.amounts.map((b) => row(b)).join("")}${row(r.total, "<b>Whole window</b>")}</tbody></table></div>`
-      + snowWaterHtml(r, tz) + rangeHtml(r, tz);
+      + snowWaterHtml(r, tz, opt) + rangeHtml(r, tz);
   }
   /* each model's own snowfall beside its snow water (melted), for the window or the model's run. undefined = the model
-     publishes no such record; a model with water but no snowfall of its own gets no depth (no ratio is applied) */
-  function snowWaterHtml(r, tz) {
+     publishes no such record; a model with water but no snowfall of its own gets no depth from it.
+     D2 (Brad, via ChatGPT heads-up#84 8203591979): published snowfall and odds lead; 10:1 is an optional, labelled scenario
+     only, off until the reader turns it on (opt.ten), never a headline or a default; no 7:1 on this profile; Kuchera waits
+     for the HRRR profiles */
+  const TEN = 10, scale = (t, k) => ({ ...t, lower: t.lower * k, upper: t.upper * k });
+  function snowWaterHtml(r, tz, opt = {}) {
     const B = r.byModel || []; if (!B.length || !B.some((m) => m.swe !== undefined)) return "";
     const thru = (m) => (m.e < r.total.e ? ` <span class="msg">(through ${when(m.e, tz, true)} ${esc(zone(m.e, tz))})</span>` : "");
-    const snow = (m) => (m.snow === undefined ? (m.swe !== undefined ? '<span class="msg">depth not estimated (snow water only)</span>' : '<span class="msg">not published</span>') : amt(m.snow));
+    const snow = (m) => (m.snow === undefined ? (m.swe !== undefined ? '<span class="msg">none published; not estimated from snow water</span>' : '<span class="msg">not published</span>') : amt(m.snow));
     const swe = (m) => (m.swe === undefined ? '<span class="msg">not published</span>' : amt(m.swe, 2));
-    return `<div class="section-title" style="margin-top:14px">Snow by model: its own snowfall and snow water</div><p class="section-sub">Each model's own snowfall where it publishes one, beside its snow water (melted), for this window or to the end of its run. Model guidance, not the official forecast. Snow water is never turned into snow depth here: where a model gives only water, no depth is estimated.</p>`
-      + `<div class="tablewrap strip-scroll"><table class="wc-swe"><thead><tr><th>Model</th><th>Its own snowfall (in)</th><th>Snow water, melted (in)</th></tr></thead><tbody>${B.map((m) => `<tr><td>${m.name}${thru(m)}</td><td>${snow(m)}</td><td>${swe(m)}</td></tr>`).join("")}</tbody></table></div>`;
+    const ten = (m) => (m.swe === undefined ? '<span class="msg">no snow water</span>' : m.swe == null || !m.swe.covers ? amt(m.swe) : amt(scale(m.swe, TEN)));
+    const on = !!opt.ten;
+    const toggle = `<p class="wc-ten-opt"><label><input type="checkbox" class="wc-ten"${on ? " checked" : ""}> Show a 10:1 scenario from snow water (optional)</label></p>`;
+    const tenNote = on ? `<p class="msg wc-ten-note">10:1 scenario: snow water × ${TEN}, a fixed what-if, not a forecast of snow depth. Real snow-to-liquid ratios vary a lot from storm to storm; the published snowfall above and the NBM odds are the forecast. Not ground or road accumulation.</p>` : "";
+    return `<div class="section-title" style="margin-top:14px">Snow by model: its own snowfall and snow water</div><p class="section-sub">Each model's own snowfall where it publishes one, beside its snow water (melted), for this window or to the end of its run. Model guidance, not the official forecast. No snow depth is estimated from snow water.</p>`
+      + `<div class="tablewrap strip-scroll"><table class="wc-swe"><thead><tr><th>Model</th><th>Its own snowfall (in)</th><th>Snow water, melted (in)</th>${on ? "<th>10:1 scenario (in)</th>" : ""}</tr></thead><tbody>${B.map((m) => `<tr><td>${m.name}${thru(m)}</td><td>${snow(m)}</td><td>${swe(m)}</td>${on ? `<td>${ten(m)}</td>` : ""}</tr>`).join("")}</tbody></table></div>` + toggle + tenNote;
   }
   /* NBM's snowfall range: its own 10th, 50th and 90th percentile in each published 6-hour period, as published */
   function rangeHtml(r, tz) {

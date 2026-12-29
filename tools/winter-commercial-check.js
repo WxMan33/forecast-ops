@@ -244,11 +244,20 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
     /* 4e. the new Winter fields (heads-up#84 8197513705): the HRRR's own snowfall and freezing rain lead the amounts for its run,
        NBM ice and its snowfall range beside them, ECMWF's type with code 12 named; each model apart from the official NWS */
     { const { ctx, p, st } = await open(browser, base, AIRPORT, { files: { nbm: NBM_W, hrrr: HRRR_W, ifs: IFS_W } }), v = await read(p);
-      /* D2's parity-safe step (ws0): each model's own snowfall beside its snow water; water only reads "depth not estimated" */
+      /* D2's parity-safe step (ws0): each model's own snowfall beside its snow water; water only reads "not estimated from snow water" (ws4 8203738144, was "depth not estimated" */
       const sw = await p.evaluate(() => [...document.querySelectorAll('table.wc-swe tr')].map((tr) => [...tr.cells].map((c) => c.textContent.replace(/\s+/g, ' ').trim()).join('|')));
-      check(sw[0] === 'Model|Its own snowfall (in)|Snow water, melted (in)' && sw.includes('NOAA HRRR (through Sun 12 PM EST)|1.2|0.12') && sw.includes('ECMWF IFS|depth not estimated (snow water only)|0.24') && sw.some((x) => /^NOAA NBM\|[\d.]+\|not published$/.test(x)), `snow by model: own snowfall and snow water; ECMWF water only, no depth (${sw.join(' / ')})`);
-      check(/ECMWF IFS snow water \(model guidance, melted\): 0\.24"; depth not estimated\./.test(v.lead), 'snow by model: the lead names ECMWF snow water and says no depth is estimated');
-      { const all = await p.evaluate(() => document.getElementById('amtCard').textContent + document.getElementById('winterRead').textContent); check(!/10:1|7:1|Kuchera|ratio/i.test(all), 'snow by model: no ratio turns snow water into depth anywhere (no 10:1, 7:1 or Kuchera)'); }
+      check(sw[0] === 'Model|Its own snowfall (in)|Snow water, melted (in)' && sw.includes('NOAA HRRR (through Sun 12 PM EST)|1.2|0.12') && sw.includes('ECMWF IFS|none published; not estimated from snow water|0.24') && sw.some((x) => /^NOAA NBM\|[\d.]+\|not published$/.test(x)), `snow by model: own snowfall and snow water; ECMWF water only, no depth (${sw.join(' / ')})`);
+      check(/ECMWF IFS snow water \(model guidance, melted\): 0\.24"; snowfall not estimated from snow water\./.test(v.lead), 'snow by model: the lead names ECMWF snow water and says no depth is estimated');
+      /* D2 (Brad via ChatGPT, heads-up#84 8203591979): 10:1 is an optional labelled scenario, off by default; never 7:1 or Kuchera */
+      { const off = await p.evaluate(() => { const c = document.getElementById('amtCard'), t = c.querySelector('table.wc-swe'), x = c.cloneNode(true); x.querySelectorAll('.wc-ten-opt').forEach((n) => n.remove());
+          return { th: [...t.rows[0].cells].map((c) => c.textContent), box: !!c.querySelector('input.wc-ten:not(:checked)'), rest: x.textContent + document.getElementById('winterRead').textContent }; });
+        check(off.box && off.th.length === 3 && !/10:1|7:1|Kuchera|ratio/i.test(off.rest), `10:1: off by default, only its unchecked toggle names it; no 7:1 or Kuchera (${off.th.join('|')})`); }
+      await p.click('input.wc-ten'); await p.clock.runFor(200);
+      { const on = await p.evaluate(() => ({ rows: [...document.querySelectorAll('table.wc-swe tr')].map((tr) => [...tr.cells].map((c) => c.textContent.replace(/\s+/g, ' ').trim()).join('|')), note: (document.querySelector('.wc-ten-note') || {}).textContent || '', lead: document.getElementById('winterRead').textContent, all: document.getElementById('amtCard').textContent }));
+        check(on.rows[0] === 'Model|Its own snowfall (in)|Snow water, melted (in)|10:1 scenario (in)' && on.rows.includes('NOAA HRRR (through Sun 12 PM EST)|1.2|0.12|1.2') && on.rows.includes('ECMWF IFS|none published; not estimated from snow water|0.24|2.4') && on.rows.some((x) => /^NOAA NBM\|[\d.]+\|not published\|no snow water$/.test(x)), `10:1: when turned on, a labelled column from snow water only (${on.rows.join(' / ')})`);
+        check(/a fixed what-if, not a forecast of snow depth/.test(on.note) && !/10:1/.test(on.lead) && !/7:1|Kuchera/.test(on.all), '10:1: labelled a what-if, never in the lead; still no 7:1 or Kuchera'); }
+      { await p.reload(); for (let i = 0; i < 60 && !(await p.evaluate(() => !!document.querySelector('table.wc-swe')).catch(() => false)); i++) await p.clock.runFor(500);
+        check(await p.evaluate(() => document.querySelectorAll('table.wc-swe tr:first-child th').length === 4 && document.querySelector('input.wc-ten').checked), '10:1: the reader\'s choice is remembered'); }
       check(v.amtHead.join('|') === 'Hours (EST)|HRRR snow (in)|NBM snow (in)|NWS snow (in)|HRRR freezing rain (in)|NBM ice (in)|NWS ice (in)', `fields: snow then ice columns, the HRRR first, the official NWS last in each (${v.amtHead.join(' | ')})`);
       const row = (lab) => v.amt.find((r) => r[0] === lab) || [];
       check(row('Sun 1 AM – 7 AM')[1] === '1.2' && row('Sun 1 AM – 7 AM')[3] === '1.0', `fields: 06-12Z, HRRR 1.2" of its own snow beside the NWS 1.0" (${row('Sun 1 AM – 7 AM').join(' | ')})`);
@@ -275,7 +284,9 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       check(/: snow from Sun 1 AM EST \(NWS; HRRR and NBM guidance\); freezing rain from Sun 1 AM EST \(HRRR guidance\)/.test(v.lead), `same block: NBM is named beside the HRRR, the NWS apart (${(v.lead.match(/forecast in this window[^.]*/) || [''])[0]})`); await ctx.close(); }
     /* 4f. phone with every new column: no sideways scroll */
     { const { ctx, p, st } = await open(browser, base, AIRPORT, { phone: true, files: { nbm: NBM_W, hrrr: HRRR_W, ifs: IFS_W } }), v = await read(p);
-      check(!v.overflow && !st.errors.length && v.amt.length > 1, `fields, phone: no sideways scroll, no errors (${v.amt.length} rows)`); await ctx.close(); }
+      check(!v.overflow && !st.errors.length && v.amt.length > 1, `fields, phone: no sideways scroll, no errors (${v.amt.length} rows)`);
+      await p.tap('input.wc-ten'); await p.clock.runFor(200);
+      check(await p.evaluate(() => document.querySelectorAll('table.wc-swe tr:first-child th').length === 4 && document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'fields, phone: the 10:1 column fits too'); await ctx.close(); }
     /* 4g. ws4's note (8198725944): NBM snowfall running past the NWS grid says nothing about ice. NWS amounts for 24 h, NBM snowfall
        (no ice record) for the whole window: no snow or ice through the NWS reach, then no snow, and no source has ice amounts */
     { const { ctx, p } = await open(browser, base, AIRPORT, { files: { nbm: SAMPLE.nbm, hrrr: null, ifs: IFS }, nwsGrid: DRY24 }), v = await read(p);
