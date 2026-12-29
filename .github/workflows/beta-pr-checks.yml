@@ -87,6 +87,8 @@ jobs:
         run: node tools/winter-ptype-strip-check.js
       - name: Winter site timeline prototype (synthetic Dec 24 snow and snow-to-ice cases; nearby sites; phone and 320 px; simulated network)
         run: node tools/winter-timeline-check.js /tmp/winter-timeline
+      - name: Winter on the commercial profile (lead card, NBM snow odds as published, NWS and NBM amounts, type; no Open-Meteo; phone)
+        run: node tools/winter-commercial-check.js
       - name: Official hazards on Model Blend and Severe (synthetic products; quiet, changed location, nearby-only, stale, Wed-Thu overlap, local midnight; phone)
         run: node tools/official-hazards-check.js /tmp/official-hazards
       - name: Whole-site layout sweep (every page; phone and desktop; light and dark; simulated network)

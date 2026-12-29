@@ -4,6 +4,7 @@
    - Precipitation type: NWS wording, the HRRR's own type (feeds/points/hrrr-sites.json, 48 h) and the NBM's chance of each type.
    - Snow odds from ensembles and the upper-air profiles are not in our data yet: the free ensemble files carry no
      snowfall, and our point files carry surface fields only.
+   - The lead card says what the sources show, where they reach and where they stop; nothing past their reach is guessed.
    Sites: a point file is used only when one of its sites is within 3 km and its run is fresh enough, as on the Event Manager's
    commercial profile (assets/beta-ui.js); otherwise it is named as not used, with the reason, and nothing replaces it.
    Pure functions here (no DOM, no network) so tools/winter-commercial-check.js can run them in Node. */
@@ -91,7 +92,23 @@
       return { ...b, nws, hrrr, nbm };
     });
     return { used, missing, notHere, odds, nwsOk, nwsReason: nw && !nw.ok ? nw.reason : null, amounts, total, ptype,
-      reach: used.hrrr ? Date.parse(used.hrrr.pay.times[used.hrrr.pay.times.length - 1]) : null };
+      reach: used.hrrr ? Date.parse(used.hrrr.pay.times[used.hrrr.pay.times.length - 1]) : null,
+      nwsReach: nwsSnow && nwsSnow.length ? Math.max(...nwsSnow.map((x) => x.e)) : null,
+      nbmReach: nbmSnow && nbmSnow.length ? Math.max(...nbmSnow.map((x) => x.e)) : null };
+  }
+
+  /* the lead: what could stick, how much and when, from what the sources show; plain words on a dry window. Never a tier */
+  const SNOW_SHOWN = 0.05, ICE_SHOWN = 0.005; // the table's own rounding: under these a block reads 0 or T
+  function lead(r) {
+    const hi = (t) => (t && t.covers ? t.upper : null);
+    const firstOf = (k, min) => { const b = r.amounts.find((x) => hi(x[k]) != null && hi(x[k]) >= min); return b ? b.s : null; };
+    const when = { nwsSnow: firstOf("nwsSnow", SNOW_SHOWN), nwsIce: firstOf("nwsIce", ICE_SHOWN), nbm: firstOf("nbm", SNOW_SHOWN) };
+    const peak = (key) => { if (!r.odds) return null; let best = null;
+      r.odds.rows.forEach((x) => { const v = !x.pastRun && x.v && x.v[key]; if (typeof v === "number" && (!best || v > best.v)) best = { v, s: x.s, e: x.e }; }); return best; };
+    const oddsReach = r.odds ? Math.max(r.total.s, ...r.odds.rows.filter((x) => x.v && !x.pastRun).map((x) => x.e)) : null;
+    const wet = [when.nwsSnow, when.nwsIce, when.nbm].some((x) => x != null);
+    return { wet, when, first: wet ? Math.min(...[when.nwsSnow, when.nwsIce, when.nbm].filter((x) => x != null)) : null,
+      measurable: peak("snowfall_probability_gt_0p1in"), inch: peak("snowfall_probability_gt_1in"), oddsReach: oddsReach > r.total.s ? oddsReach : null };
   }
 
   /* ---- drawing (strings only) ---- */
@@ -107,6 +124,33 @@
     odds: NA("Snow odds (chance of 1\", 4\" and more).", "NOAA NBM's own snow odds are being added to our point files. The free ensemble files carry no snowfall, and we never turn rain amounts into snow.", "Not available yet."),
     profiles: NA("Upper-air temperature profiles and the profile type.", "Our point files carry surface fields only."),
   };
+  const pct = (v) => (v == null ? "—" : v > 0 && v < 1 ? "<1%" : `${Math.round(v)}%`);
+  const inchTxt = (t, d = 1) => { if (!t || !t.covers) return null; const f = (v) => (v < SNOW_SHOWN && d === 1 ? (v > 0 ? "a trace" : "0") : v.toFixed(d) + '"');
+    return t.exact || Math.abs(t.upper - t.lower) < (d === 2 ? 0.005 : 0.05) ? f(t.lower) : `${f(t.lower)}–${f(t.upper)}`; };
+
+  /* the lead card: what could stick, how much and when; then what each source covers. Model guidance and the official NWS
+     forecast are named separately, never blended */
+  function leadHtml(r, tz) {
+    const L = lead(r), at = (m) => `${when(m, tz, true)} ${esc(zone(m, tz))}`, out = [], cover = [];
+    const ns = inchTxt(r.total.nwsSnow), ni = inchTxt(r.total.nwsIce, 2), nb = r.used.nbm ? inchTxt(r.total.nbm) : null;
+    const winTxt = `${span(r.total, tz)} ${esc(zone(r.total.s, tz))}`;
+    if (!L.wet) out.push(`<p class="wc-lead" data-lead="dry"><b>No snow or ice amounts are forecast in this window</b> (${winTxt}).</p>`);
+    else {
+      const starts = [L.when.nwsSnow != null ? `snow from ${at(L.when.nwsSnow)} (NWS)` : "", L.when.nwsIce != null ? `ice from ${at(L.when.nwsIce)} (NWS)` : "", L.when.nbm != null && L.when.nbm !== L.when.nwsSnow ? `snow from ${at(L.when.nbm)} (NBM guidance)` : ""].filter(Boolean);
+      out.push(`<p class="wc-lead" data-lead="wet"><b>Snow or ice is forecast in this window</b> (${winTxt}): ${starts.join("; ")}.</p>`);
+    }
+    const amts = [r.nwsOk ? `<li><b>Official NWS forecast:</b> snow ${ns || "not covered"}, ice ${ni || "not covered"}.</li>` : `<li><b>Official NWS forecast:</b> not available (${esc(r.nwsReason || "no answer")}).</li>`];
+    if (r.used.nbm) amts.push(`<li><b>NOAA NBM snowfall</b> (model guidance, its own snow): ${nb || "not covered for the whole window"}.</li>`);
+    if (L.measurable || L.inch) amts.push(`<li><b>NBM snow odds</b>, highest single 6-hour period: ${[L.measurable ? `more than 0.1" ${pct(L.measurable.v)} ${span(L.measurable, tz)}` : "", L.inch ? `more than 1" ${pct(L.inch.v)} ${span(L.inch, tz)}` : ""].filter(Boolean).join("; ")}.</li>`);
+    out.push(`<ul class="wc-lead-amts">${amts.join("")}</ul>`);
+    if (r.nwsOk) cover.push(`NWS amounts through ${r.nwsReach ? at(Math.min(r.nwsReach, r.total.e)) : "—"}`);
+    if (r.used.nbm) cover.push(`NBM snowfall through ${r.nbmReach ? at(Math.min(r.nbmReach, r.total.e)) : "—"}`, L.oddsReach ? `NBM snow odds through ${at(Math.min(L.oddsReach, r.total.e))}` : "NBM snow odds: none in this run");
+    if (r.used.hrrr) cover.push(`HRRR type through ${at(Math.min(r.reach, r.total.e))}`);
+    const gaps = [...r.missing.map((m) => `${m.name}: ${m.why}`), ...r.notHere.map((m) => `${m.name}: no site near here`)];
+    out.push(`<p class="wr-note" data-lead-cover><b>Covered:</b> ${cover.length ? cover.join(" · ") : "nothing in this window"}.${gaps.length ? ` <b>Not used:</b> ${esc(gaps.join("; "))}.` : ""} Nothing past a source's reach is guessed.</p>`);
+    out.push(`<p class="wr-note">Forecast snowfall before melting, not snow depth. Whether it sticks on pavement versus grass isn't judged yet: surface and ground temperatures are still being wired.</p>`);
+    return out.join("");
+  }
 
   function amountsHtml(r, tz) {
     const anyNbm = !!r.used.nbm, head = `<tr><th>Hours (${esc(zone(r.total.s, tz))})</th>${anyNbm ? '<th title="NOAA NBM snowfall: model guidance, not the official forecast">NBM snow (in)</th>' : ""}<th title="Official NWS forecast">NWS snow (in)</th><th title="Official NWS forecast">NWS ice (in)</th></tr>`;
@@ -129,7 +173,10 @@
     const big = new Set(["snowfall_probability_gt_8in", "snowfall_probability_gt_10in", "snowfall_probability_gt_12in"]);
     const keys = r.odds.keys.filter((o) => !big.has(o.key) || r.odds.rows.some((w) => w.v && w.v[o.key] > 0));
     const cell = (w, k) => w.pastRun ? '<td class="msg">past the run</td>' : !w.v || w.v[k] == null ? '<td class="msg" title="NBM did not publish this window">not published</td>' : `<td>${Math.round(w.v[k])}%</td>`;
-    const rows = r.odds.rows.map((w) => `<tr><td>${span(w, tz)}${w.underway ? ' <span class="msg">(under way)</span>' : ""}</td>${keys.map((o) => cell(w, o.key)).join("")}</tr>`).join("");
+    /* a window with nothing published in any column (or past the run) says so once across the row, so the words don't set
+       every column's width on a phone; a window with some values keeps each cell's own state */
+    const whole = (w) => w.pastRun ? "past the run" : !w.v || keys.every((o) => w.v[o.key] == null) ? "not published" : null;
+    const rows = r.odds.rows.map((w) => `<tr><td>${span(w, tz)}${w.underway ? ' <span class="msg">(under way)</span>' : ""}</td>${whole(w) ? `<td class="msg" colspan="${keys.length}"${w.pastRun ? "" : ' title="NBM did not publish this window"'}>${whole(w)}</td>` : keys.map((o) => cell(w, o.key)).join("")}</tr>`).join("");
     /* rows for the page's own <table id="odds"> (already in a .tablewrap) */
     return `<thead><tr><th>6-hour window (${esc(zone(r.odds.rows[0].s, tz))})</th>${keys.map((o) => `<th>More than ${ODDS_LABEL[o.key.replace("snowfall_probability_gt_", "")]}</th>`).join("")}</tr></thead><tbody>${rows}</tbody>`;
   }
@@ -145,7 +192,7 @@
       + `<p class="msg" style="margin:6px 0 0">No Open-Meteo request is made on this profile. A source that isn't available is named, never replaced from another provider.</p>`;
   }
 
-  const WinterCommercial = { SOURCES, siteNear, runFresh, readSource, accum, blocks, build, amountsHtml, ptypeHtml, oddsHtml, ODDS_SUB, sourcesHtml, NOT_AVAILABLE };
+  const WinterCommercial = { SOURCES, siteNear, runFresh, readSource, accum, blocks, build, amountsHtml, ptypeHtml, oddsHtml, ODDS_SUB, lead, leadHtml, sourcesHtml, NOT_AVAILABLE };
   if (typeof module !== "undefined" && module.exports) module.exports = WinterCommercial;
   root.WinterCommercial = WinterCommercial;
 })(typeof window !== "undefined" ? window : globalThis);
