@@ -53,9 +53,16 @@
       <p class="msg" id="nwsThunderMsg"></p>
     </section>
 
+    <section class="card" id="nbmThunder" hidden>
+      <div class="section-title">NBM thunder chance</div>
+      <p class="section-sub">NOAA's National Blend of Models chance of thunder, read from our NOAA point files. Model guidance, not a warning: a low chance is not zero. Hourly at first; later values are the chance at any time in a 3 h or 6 h window. Tiers: Marginal from 10%, Elevated from 25%, High from 50%.</p>
+      <div class="tablewrap"><table id="nbmThunderTable"><tbody><tr><td class="msg">Loading the NBM point file…</td></tr></tbody></table></div>
+      <p class="msg" id="nbmThunderMsg"></p>
+    </section>
+
     <section class="card tight" id="modelsOff" hidden>
       <div class="section-title">Model guidance</div>
-      <p class="section-sub">The hour-by-hour model thunder signal, CAPE, lifted index and shear are not shown on the public page. Their only source today is a third-party model service that isn't cleared for public use, so they stay off until a NOAA source is built. The NWS thunder chance above is unaffected.</p>
+      <p class="section-sub">The hour-by-hour model thunder signal, CAPE, lifted index and shear are not shown on the public page. Their only source today is a third-party model service that isn't cleared for public use, so they stay off until a NOAA source is built. The NWS and NBM thunder chances above are unaffected.</p>
     </section>
 
     <section class="card" data-models>
@@ -111,7 +118,9 @@
 <script src="assets/ops-core.js?v=27a42b3e7f"></script>
 <script src="assets/ops-data.js?v=3f5c157a7d"></script>
 <script src="assets/ops.js?v=599e3edfac"></script>
-<script src="assets/thunder.js?v=a050734137"></script>
+<script src="assets/nbm-thunder-tiers.js?v=cb87d965da"></script>
+<script src="assets/nbm-thunder.js?v=4e21098487"></script>
+<script src="assets/thunder.js?v=560dee5649"></script>
 <script src="assets/table-pages.js?v=5852a434bf"></script>
 </body>
 </html>

@@ -32,12 +32,26 @@
      explicit private opt-in (?data=personal) shows it, until a NOAA source is built. Official SPC/NWS and research
      panels are separate scripts and unaffected. */
   document.querySelectorAll("[data-models]").forEach((el) => { el.hidden = !MODELS_ON; });
-  $("modelsOff").hidden = MODELS_ON;
+  $("modelsOff").hidden = MODELS_ON; $("nbmSevere").hidden = MODELS_ON;
+  /* NOAA NBM thunder chance over the next 24 h (owner approval, heads-up #84 8195527006): the peak and its tier, model
+     guidance only; the hours are on Storm timing. Where no point file covers the venue, it says so; never an all-clear */
+  let nbmGen = 0;
+  async function nbmLine() {
+    const my = ++nbmGen, N = window.NbmThunder, where = { lat: O.location.lat, lon: O.location.lon };
+    $("nbmSevereLine").textContent = "Loading the NOAA NBM point file…";
+    const f = await O.Data.getJSON(O.Data.pointsUrl("nbm"), 10).catch(() => null);
+    if (my !== nbmGen) return;
+    const NB = N.read(f, where), now = Date.now(), p = NB.state === "ok" ? N.peak(NB, now, now + 24 * 3600e3) : null;
+    const link = ' <a href="thunder.html">Hour by hour on Storm timing</a>.';
+    $("nbmSevereLine").innerHTML = p
+      ? `Next 24 h: up to <b>${Math.round(p.v)}%</b> ${O.badge(N.tierOf(p.v))}${p.window ? ` <span class="msg">(${O.esc(N.spanNote(p))})</span>` : ""} · ${O.esc(N.LABEL)}, site ${O.esc(NB.site.id.toUpperCase())}. ${O.esc(N.NOT_ALL_CLEAR)}${link}`
+      : `NBM thunder chance: ${NB.state === "not-covered" ? "not covered here" : "not available"} (${O.esc(NB.state === "ok" ? "this NBM run doesn't reach the next 24 h" : NB.why)}). Not an all-clear.${link}`;
+  }
 
   let data = null, chart = null, fresh = false, tab = O.store.get("ops_severe_tab", "scp");
   const picker = O.modelPicker($("models"), "ops_severe_models", MODELS, render);
   const showLines = O.linesToggle($("linesBtn"), "ops_severe_lines", () => renderChart());
-  O.locationCard($("locCard"), () => { window.dispatchEvent(new Event("ops:research-location")); if (MODELS_ON) run(); });
+  O.locationCard($("locCard"), () => { window.dispatchEvent(new Event("ops:research-location")); if (MODELS_ON) run(); else nbmLine(); });
   O.eventCard($("evCard"));
   O.onEvent(() => render());
   $("runBtn").addEventListener("click", () => run());
@@ -284,5 +298,5 @@
 
   render();
   if (MODELS_ON) run();
-  else O.setChip("NO MODEL GUIDANCE", "", "Model guidance isn't shown on the public page (no NOAA source yet).");
+  else nbmLine(), O.setChip("NO MODEL PANEL", "", "The hour-by-hour model panel isn't shown on the public page; the NOAA NBM thunder chance below it is.");
 })();

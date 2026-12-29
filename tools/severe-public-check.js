@@ -68,7 +68,7 @@ server.listen(0, '127.0.0.1', async () => {
       check(r.om.length === 0, `${label}: no Open-Meteo request`, r.om.join(', '));
       check(r.blocks >= 9 && r.shown === 0, `${label}: every model-guidance block is hidden (${r.blocks} marked)`, `${r.shown} shown`);
       check(r.note && /not shown on the public page/.test(r.noteText) && /CAPE, shear, SRH, STP and SCP/.test(r.noteText), `${label}: a plain note says the panel isn't shown, not a silent gap`, r.noteText.slice(0, 120));
-      check(/NO MODEL GUIDANCE/.test(r.chip), `${label}: the status chip says no model guidance (never "fetching" or a stale state)`, r.chip);
+      check(/NO MODEL PANEL/.test(r.chip) && !/no NOAA source/i.test(r.chip), `${label}: the status chip says the model panel isn't shown (never "fetching", a stale state, or "no NOAA source" beside the NBM card)`, r.chip);
       check(!r.days, `${label}: the model run settings are hidden`);
       check(r.research && r.daily && r.spc, `${label}: official SPC and research panels stay on the page`);
       check(!/Open-Meteo/.test(r.credit) && /Storm Prediction Center/.test(r.credit) && /NOAA HRRR/.test(r.credit), `${label}: the footer credits SPC/NWS and NOAA HRRR, not Open-Meteo`, r.credit.slice(0, 160));
@@ -89,7 +89,7 @@ server.listen(0, '127.0.0.1', async () => {
       check(r.blocks >= 6 && r.shown === 0, `${label}: every model block is hidden (${r.blocks} marked)`, `${r.shown} shown`);
       check(r.note && /not shown on the public page/.test(r.noteText), `${label}: a plain note says the model guidance isn't shown`, r.noteText.slice(0, 120));
       check(r.nwsShown && r.nwsRows.length >= 11 && /[^0-9]10%$/.test(r.nwsRows[0]) && /[^0-9]20%$/.test(r.nwsRows[1]), `${label}: the NWS thunder chance is shown per published period, values as published (${r.nwsRows.length} rows)`, r.nwsRows.slice(0, 3).join(' | '));
-      check(/NWS THUNDER/.test(r.headline) && /[^0-9]50%max NWS/.test(r.headline) && /model guidance not shown/.test(r.headline), `${label}: the headline gives the highest NWS chance among periods starting in the next 24 h (50%: the fifth 6-hour period) and says model guidance isn't shown`, r.headline.slice(0, 160));
+      check(/NWS THUNDER/.test(r.headline) && /[^0-9]50%max NWS/.test(r.headline) && /NOAA NBM model guidance/.test(r.headline) && !/Open-Meteo/.test(r.headline), `${label}: the headline gives the highest NWS chance among periods starting in the next 24 h (50%: the fifth 6-hour period) and names the only model guidance shown, NOAA NBM (owner approval 8195527006)`, r.headline.slice(0, 160));
       check(/NWS FORECAST/.test(r.chip), `${label}: the chip names the NWS forecast`, r.chip);
       check(!/Open-Meteo/.test(r.credit) && /National Weather Service/.test(r.credit), `${label}: the footer credits the NWS grid, not Open-Meteo`, r.credit.slice(0, 120));
       check(r.errors.length === 0, `${label}: no page errors`, r.errors.join(' | '));
