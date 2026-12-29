@@ -519,7 +519,9 @@ assert 'ECMWF_ENS: "on"' in wf and wf.count("ECMWF_ENS:") == 1, "one ENS switch,
 assert '- cron: "50 8,20 * * *"' in wf
 assert jobs_for("50 8,20 * * *", "off") == ["ifs-sites", "aifs-sites"]
 assert jobs_for("50 8,20 * * *", "on") == ["ifs-sites", "aifs-sites", "ens-sites"]
-for sch in ("20 2,8,14,20 * * *", "5 5,11,17,23 * * *"):
+assert '- cron: "35 5,11,17,23 * * *"' in wf and jobs_for("35 5,11,17,23 * * *", "on") == ["gfs-sites", "gefs-sites"], "GFS + GEFS at cycle + 5:35"
+assert '"5 5,11,17,23' not in wf, "the old 5:05 time is gone everywhere (cron and job selection move together)"
+for sch in ("20 2,8,14,20 * * *", "35 5,11,17,23 * * *"):
     assert not {"ifs-sites", "aifs-sites", "ens-sites"} & set(jobs_for(sch, "on")), f"no ECMWF on the NOAA schedule {sch}"
 assert jobs_for("", "off")[-2:] == ["ifs-sites", "aifs-sites"] and jobs_for("", "on")[-1] == "ens-sites", "a manual run follows the switch"
 assert 'ifs-sites|aifs-sites|ens-sites) args="--model ${j%-sites} --mirror gcs" ;;' in wf
