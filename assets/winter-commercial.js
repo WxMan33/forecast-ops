@@ -258,7 +258,7 @@
   }
   /* each model's own snowfall beside its snow water (melted), for the window or the model's run. undefined = the model
      publishes no such record; a model with water but no snowfall of its own gets no depth from it.
-     D2 (Brad, via ChatGPT heads-up#84 8203591979): published snowfall and odds lead; 10:1 is an optional, labelled scenario
+     D2 (owner decision, heads-up#84 8203621153; science 8203591979): published snowfall and odds lead; 10:1 is an optional, labelled scenario
      only, off until the reader turns it on (opt.ten), never a headline or a default; no 7:1 on this profile; Kuchera waits
      for the HRRR profiles */
   const TEN = 10, scale = (t, k) => ({ ...t, lower: t.lower * k, upper: t.upper * k });
@@ -271,7 +271,7 @@
     const on = !!opt.ten;
     const toggle = `<p class="wc-ten-opt"><label><input type="checkbox" class="wc-ten"${on ? " checked" : ""}> Show a 10:1 scenario from snow water (optional)</label></p>`;
     const tenNote = on ? `<p class="msg wc-ten-note">10:1 scenario: snow water × ${TEN}, a fixed what-if, not a forecast of snow depth. Real snow-to-liquid ratios vary a lot from storm to storm; the published snowfall above and the NBM odds are the forecast. Not ground or road accumulation.</p>` : "";
-    return `<div class="section-title" style="margin-top:14px">Snow by model: its own snowfall and snow water</div><p class="section-sub">Each model's own snowfall where it publishes one, beside its snow water (melted), for this window or to the end of its run. Model guidance, not the official forecast. No snow depth is estimated from snow water.</p>`
+    return `<div class="section-title" style="margin-top:14px">Snow by model: its own snowfall and snow water</div><p class="section-sub">Each model's own snowfall where it publishes one, beside its snow water (melted), for this window or to the end of its run. Model guidance, not the official forecast. Snowfall is shown only where a model publishes its own; snow water is never made into a snowfall forecast.</p>`
       + `<div class="tablewrap strip-scroll"><table class="wc-swe"><thead><tr><th>Model</th><th>Its own snowfall (in)</th><th>Snow water, melted (in)</th>${on ? "<th>10:1 scenario (in)</th>" : ""}</tr></thead><tbody>${B.map((m) => `<tr><td>${m.name}${thru(m)}</td><td>${snow(m)}</td><td>${swe(m)}</td>${on ? `<td>${ten(m)}</td>` : ""}</tr>`).join("")}</tbody></table></div>` + toggle + tenNote;
   }
   /* NBM's snowfall range: its own 10th, 50th and 90th percentile in each published 6-hour period, as published */

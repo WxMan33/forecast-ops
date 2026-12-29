@@ -594,7 +594,7 @@
        .strip-scroll wrapper alone); with the 8, 10 and 12 in columns it pages like the other detailed tables */
     $("odds").parentElement.classList.toggle("strip-scroll", !!oh && $("odds").rows[0].cells.length - 1 <= 5);
     comLead(WC.leadHtml(r, com.tz));
-    /* the 10:1 scenario is optional and off unless the reader turns it on (D2, heads-up#84 8203591979); remembered */
+    /* the 10:1 scenario is optional and off unless the reader turns it on (D2, owner decision heads-up#84 8203621153); remembered */
     const amt = () => { $("amtCard").innerHTML = WC.amountsHtml(r, com.tz, { ten: O.store.get("ops_winter_ten", false) === true }); };
     amt(); $("amtCard").onchange = (ev) => { if (ev.target.classList.contains("wc-ten")) { O.store.set("ops_winter_ten", ev.target.checked); amt(); } };
     $("ptCard").innerHTML = WC.ptypeHtml(r, com.tz);
