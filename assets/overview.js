@@ -82,7 +82,7 @@
       B.commercialInputs = { files, RF, where }; B.problems = B.problems || []; B.viewedAt = Date.now();
       viewState = { B, T: { empty: true, problems: [], commercial: true }, W: { empty: true, problems: [], commercial: true }, NW, BE: { empty: true }, RB, wsT, wsW };
       renderLoaded(viewState);
-      return;
+      return;   // the Open-Meteo requests below are never reached on the commercial profile
     }
     try {
       data = await Promise.all([
