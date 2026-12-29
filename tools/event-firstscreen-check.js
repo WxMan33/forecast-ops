@@ -8,6 +8,7 @@
    the closed "More details", and longer coverage and missing-guidance messages neither overflow nor move the
    briefing above them. Usage: node tools/event-firstscreen-check.js [out-dir] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
 const here = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(require('node:os').tmpdir(), 'event-firstscreen')); fs.mkdirSync(out, { recursive: true });
 let failed = 0; const check = (ok, name) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
@@ -38,7 +39,7 @@ const serve = () => new Promise((ok) => { const s = http.createServer((req, res)
       const fx = fs.readFileSync(path.join(here, 'tests/fixtures', c.fx), 'utf8');
       await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.origin !== srv.base) return r.fulfill({ status: 200, body: '', contentType: u.pathname.endsWith('.js') ? 'application/javascript' : 'text/plain' });
         if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: fx + '\n' + fs.readFileSync(path.join(here, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
-      await p.goto(`${srv.base}/event-beta.html${c.q}`); await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 30000 }); await p.waitForTimeout(800);
+      await p.goto(personal(`${srv.base}/event-beta.html${c.q}`)); await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 30000 }); await p.waitForTimeout(800);
       await p.evaluate(() => { window.__settled = true; }); await p.waitForTimeout(1200);
       const m = await p.evaluate(() => { const vh = innerHeight, box = (s) => { const e = document.querySelector(s); if (!e || e.hidden || !e.offsetParent || !e.getBoundingClientRect().height) return null; const r = e.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), text: e.innerText.replace(/\s+/g, ' ').trim() }; };
         return { vh, sw: document.documentElement.scrollWidth > innerWidth + 1, late: +window.__late.toFixed(3), urgent: box('#leadUrgent'), decision: box('#decision'), when: box('[data-lead=when]'), next: box('#keys dd.ev-next'), outlook: box('#outlook'),
@@ -96,7 +97,7 @@ const serve = () => new Promise((ok) => { const s = http.createServer((req, res)
       const fx = fs.readFileSync(path.join(here, 'tests/fixtures', SLOTS), 'utf8');
       await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.origin !== srv.base) return r.fulfill({ status: 200, body: '', contentType: 'text/plain' });
         if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: fx + '\n' + fs.readFileSync(path.join(here, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
-      await p.goto(`${srv.base}/event-beta.html${q}`); await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 30000 }); await p.waitForTimeout(500);
+      await p.goto(personal(`${srv.base}/event-beta.html${q}`)); await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 30000 }); await p.waitForTimeout(500);
       const s = await p.evaluate(() => { const c = document.getElementById('sampleCta'), r = c.getBoundingClientRect(); return { tag: !document.getElementById('sampleTag').hidden, shown: !c.hidden && r.height > 0, onScreen: r.top >= 0 && r.bottom <= innerHeight, text: c.innerText.replace(/\s+/g, ' ').trim() }; });
       if (!sample) check(!s.tag && !s.shown && !errors.length, `${L} no Sample tag and no "+ Add your event" offer on the planner's own event`);
       else {

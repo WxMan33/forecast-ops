@@ -45,7 +45,7 @@
       <label>Venue<select id="fVenueSel">${vns.map(opt).join("")}<option value="" ${venue ? "" : "selected"}>${base && !venue && !base.sample && fin(base.loc.lat) ? "This event's venue (not saved)" : "New venue…"}</option></select></label>
       <div id="fNewVenue" class="bx-subform">
         <label>Venue name<input id="fVenue" maxlength="80" value="${esc(base && !venue && !base.sample ? (fin(base.loc.lat) ? base.loc.name : String(base.loc.name || "").split(",")[0].replace(/^Venue not set$/, "")) : "")}" placeholder="e.g. TQL Stadium"></label>
-        <div><span class="bx-cap" style="display:block;margin-bottom:4px">Find the venue (name or street address)</span><div id="fCity"></div></div>
+        <div><span class="bx-cap" style="display:block;margin-bottom:4px">${window.VenueSearch && window.VenueSearch.provider() === "census" ? "Find the town, then pin the venue" : "Find the venue (name or street address)"}</span><div id="fCity"></div></div>
         <details><summary class="bx-note">Exact coordinates (optional)</summary><div class="two" style="margin-top:8px"><label>Latitude<input id="fLat" inputmode="decimal" value="${fin(city.lat) ? city.lat : ""}"></label><label>Longitude<input id="fLon" inputmode="decimal" value="${fin(city.lon) ? city.lon : ""}"></label></div></details>
         <p class="bx-note" id="fAreaNote" hidden>City-area forecasts are for planning. Choose an exact point to save a venue or open live monitoring.</p>
         <label class="bx-check"><input type="checkbox" id="fSaveVenue" ${base && !base.sample && !venue && fin(base.loc.lat) ? "" : "checked"}> Save this venue and its schedule for future events</label>
@@ -320,7 +320,7 @@
     let city = v ? { name: v.city || v.name, lat: v.lat, lon: v.lon, tz: v.tz } : { name: "", lat: null, lon: null, tz: null };
     $("editForm").innerHTML = `<h2 id="editTitle">${v ? "Edit venue" : "Add venue"}</h2>
       <label>Venue name<input id="vName" maxlength="80" value="${esc(v ? v.name : "")}" placeholder="e.g. TQL Stadium"></label>
-      <div><span class="bx-cap" style="display:block;margin-bottom:4px">Find the venue (name or street address)</span><div id="vCity"></div></div>${v && v.address ? `<p class="bx-note" style="margin:0">Address: ${esc(v.address)}</p>` : ""}
+      <div><span class="bx-cap" style="display:block;margin-bottom:4px">${window.VenueSearch && window.VenueSearch.provider() === "census" ? "Find the town, then pin the venue" : "Find the venue (name or street address)"}</span><div id="vCity"></div></div>${v && v.address ? `<p class="bx-note" style="margin:0">Address: ${esc(v.address)}</p>` : ""}
       <details ${v ? "open" : ""}><summary class="bx-note">Exact coordinates</summary><div class="two" style="margin-top:8px"><label>Latitude<input id="vLat" inputmode="decimal" value="${v ? v.lat : ""}"></label><label>Longitude<input id="vLon" inputmode="decimal" value="${v ? v.lon : ""}"></label></div></details>
       <fieldset class="bx-sched-f"><legend>Default schedule</legend>
         <div class="two"><label>Setup starts (hours before)<input type="number" id="vSetup" min="0" max="48" step="0.25" value="${d.setup / 60}"></label><label>Gates open (minutes before)<input type="number" id="vGates" min="0" max="600" step="5" value="${d.gates}"></label></div>

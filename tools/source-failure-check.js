@@ -5,6 +5,7 @@
    requests are pending. Pages and engines are the real ones; only the network answers are synthetic.
    Usage: node tools/source-failure-check.js [screenshot-dir] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
 const sim = require('../tests/fixtures/source-sim.js');
 const root = path.resolve(__dirname, '..'), shots = process.argv[2] || null;
@@ -63,9 +64,9 @@ const requests = (st, host) => st.log.filter((x) => !host || x.host === host).le
 
 async function eventChecks(base) {
   const { ctx, p, state } = await open(base);
-  await p.goto(base + '/event-beta.html'); await settled(p);
+  await p.goto(personal(base + '/event-beta.html')); await settled(p);
   await p.evaluate((e) => window.EventStore.saveEvent(e), EVENT);
-  await p.goto(base + '/event-beta.html?ev=ev_sim'); await settled(p);
+  await p.goto(personal(base + '/event-beta.html?ev=ev_sim')); await settled(p);
   const all = (await text(p, '#sourceCoverage')).match(/(\d+) of (\d+)/);
   check(all && all[1] === all[2], 'event: all simulated sources answer and all are counted (' + (all && all[0]) + ')');
   const total = all ? +all[2] : 0;
@@ -73,7 +74,7 @@ async function eventChecks(base) {
 
   /* ---- one model rate-limited ---- */
   state.scenario = { forecast: { gfs_seamless: { status: 429 } } };
-  await p.goto(base + '/event-beta.html?ev=ev_sim'); await p.evaluate(() => sessionStorage.clear()); await p.reload(); await settled(p);
+  await p.goto(personal(base + '/event-beta.html?ev=ev_sim')); await p.evaluate(() => sessionStorage.clear()); await p.reload(); await settled(p);
   let cov = await text(p, '#sourceCoverage'), line = await text(p, '#blendLine');
   check(await p.locator('#sourceCoverage [data-support]').getAttribute('data-support')==='Limited coverage','event: rate limit leaves support limited, not improving weather');
   check(cov.includes(`${total - 1} of ${total}`) && /GFS/.test(cov), 'event: one rate-limited model is excluded from the count and named');
@@ -185,9 +186,9 @@ async function eventChecks(base) {
 async function historyChecks(base) {
   /* "Since your last briefing" never reads a lost source as better weather */
   const { ctx, p, state } = await open(base);
-  await p.goto(base + '/event-beta.html'); await settled(p);
+  await p.goto(personal(base + '/event-beta.html')); await settled(p);
   await p.evaluate((e) => window.EventStore.saveEvent(e), { ...EVENT, loc: { name: sim.VENUES.cmh.name, lat: sim.VENUES.cmh.lat, lon: sim.VENUES.cmh.lon }, gust: 25 });
-  await p.goto(base + '/event-beta.html?ev=ev_sim'); await settled(p);
+  await p.goto(personal(base + '/event-beta.html?ev=ev_sim')); await settled(p);
   await p.clock.fastForward(2 * H);
   // the wet, windy contributors fail; what is left is drier and calmer only because it is different guidance
   state.scenario = { forecast: { ecmwf_ifs025: { status: 500 }, gfs_seamless: { status: 429 }, ncep_nbm_conus: { hang: true } } };
@@ -202,7 +203,7 @@ async function raceChecks(base) {
   /* Event Manager: a slow answer for the previous venue cannot replace the new one */
   { const { ctx, p, state } = await open(base);
     state.scenario = { delay: { cvg: 3500 }, alerts: (u, v) => v === 'cvg' ? { features: [{ id: 'a1', properties: { event: 'Wind Advisory', headline: 'Synthetic', onset: '2026-11-11T18:00:00Z', ends: '2026-11-13T06:00:00Z', status: 'Actual', messageType: 'Alert', '@id': 'a1' } }] } : {} };
-    await p.goto(base + '/event-beta.html'); await settled(p, 30000);
+    await p.goto(personal(base + '/event-beta.html')); await settled(p, 30000);
     check(/Wind Advisory/.test(await text(p, '#leadUrgent')), 'race: the first venue\'s alert is shown for it, in the banner');
     state.scenario = { delay: { cvg: 4000, cmh: 1500 }, alerts: state.scenario.alerts };
     await p.locator('#bxRefresh').click(); await pass(p, 200);

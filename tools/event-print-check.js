@@ -16,6 +16,7 @@
    Every case: exactly two pages, nothing clipped, no text under 7.5 pt, and nothing that needs color or shade to read.
    Usage: node tools/event-print-check.js [out-dir] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { execFileSync } = require('node:child_process'), { chromium } = require('playwright');
 const here = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(require('node:os').tmpdir(), 'event-print')); fs.mkdirSync(out, { recursive: true });
 let failed = 0; const check = (ok, name) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
@@ -55,7 +56,7 @@ const lum = (rgb) => { const m = String(rgb).match(/[\d.]+/g); if (!m) return nu
       const fx = fs.readFileSync(path.join(here, 'tests/fixtures', c.fx), 'utf8');
       await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.origin !== base) return r.fulfill({ status: 200, body: '', contentType: u.pathname.endsWith('.js') ? 'application/javascript' : 'text/plain' });
         if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: fx + '\n' + fs.readFileSync(path.join(here, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
-      await p.goto(`${base}/event-beta.html${c.q}`); await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 30000 }); await p.waitForTimeout(600);
+      await p.goto(personal(`${base}/event-beta.html${c.q}`)); await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 30000 }); await p.waitForTimeout(600);
       await p.emulateMedia({ media: 'print' }); await p.setViewportSize({ width: Math.round(7.4 * 96), height: 1056 }); await p.evaluate(() => window.dispatchEvent(new Event('beforeprint'))); await p.waitForTimeout(300);
       const d = await p.evaluate(() => { const pv = document.getElementById('printView'), p1 = pv.querySelector('.pv-p1'), p2 = pv.querySelector('.pv-p2'), at = p2 && p2.querySelector('.at');
         const pos = (root, sel) => { const e = root && root.querySelector(sel); return e ? Math.round(e.getBoundingClientRect().top) : null; };

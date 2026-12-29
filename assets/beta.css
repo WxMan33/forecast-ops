@@ -866,6 +866,7 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
   .pv .pv-hours { font-size: 10.5pt; }
   .pv .pv-hours th { font-size: 8.5pt; color: #111; text-transform: none; letter-spacing: 0; border-bottom: 1pt solid #111; vertical-align: bottom; }
   .pv .pv-hours td, .pv .pv-hours th { padding: 4pt 6pt; border-bottom: .5pt solid #ccc; text-align: left !important; }
+  .pv .pv-hours td.pv-out { color: #6b7280; } /* an amount for an hour before the event: grey, not in its totals */
   .pv .pv-hours td.pv-time { white-space: nowrap; font-weight: 700; }
   .pv .pv-hours .pv-day { display: block; font-weight: 400; font-size: 8.5pt; color: #333; }
   .pv .pv-hours td.pv-over { font-weight: 700; }
@@ -1062,6 +1063,8 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 
 /* Event Manager: winter read (what could stick) above the hourly charts */
 .ev-wbox{border:1px solid var(--bx-rule,var(--line));border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:13px;display:grid;gap:6px}.ev-wbox p,.ev-wbox ul{margin:0}.ev-wbox ul{padding-left:18px}
+.ev-wtab{border-collapse:collapse;width:100%;font-size:13px}.ev-wtab th,.ev-wtab td{text-align:left;padding:3px 8px 3px 0;vertical-align:top;border-bottom:1px solid var(--bx-rule,var(--line))}.ev-wtab thead th{font-weight:600;color:var(--muted,inherit)}.ev-wtab tbody th{font-weight:500;white-space:nowrap}
+.ev-wtab tr.ev-wgroup th{font-weight:600;font-size:12px;padding-top:8px;color:var(--muted,inherit);border-bottom:0}.ev-wdiff{border-left:3px solid var(--warn,#b45309);padding-left:8px}
 .ev-wrow{display:grid;grid-template-columns:auto auto;gap:6px 10px;align-items:center;justify-content:start}
 
 /* Event Manager "At a glance": the event totals as large tiles and the hours each flagged hazard covers. Colours are
@@ -1447,3 +1450,5 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
   .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours2.pv-gustnotes2.pv-snowy col:nth-child(9) { width: 17% !important; }
   .pv :is(.pv-fit2, .pv-fit3) .pv-hours2 td, .pv :is(.pv-fit2, .pv-fit3) .pv-hours2 th { padding-top: 1pt; padding-bottom: 1pt; line-height: 1.15; }
 }
+/* NBM snow odds under the winter box: one row per published 6 h period */
+.ev-odds{margin-top:10px}.ev-odds caption{text-align:left;font-weight:600;font-size:12px;padding-bottom:2px}.ev-odds td{font-variant-numeric:tabular-nums}

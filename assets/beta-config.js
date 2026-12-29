@@ -10,6 +10,7 @@ window.BETA_CALENDAR = { clientId: "194107562342-hutpdsodiktf5j439n2laka2jkqk1eh
    Without a LocationIQ token for this origin: public OpenStreetMap Nominatim (the geocoder OPE uses), for occasional
    user-started searches only. */
 /* LocationIQ ("Search by LocationIQ.com") is used only on the origins listed with its token: a token dedicated to this
-   beta, restricted by HTTP referrer to forecast-ops-beta.pages.dev. Elsewhere (e.g. the Githack demo) the reviewed public
+   beta, restricted by HTTP referrer to forecast-ops-beta.pages.dev and wxman33.github.io (the paid Event Manager's
+   address search, owner decision on heads-up#84). Elsewhere (e.g. the Githack demo) the reviewed public
    search is used and the token is never sent. */
-window.BETA_GEOCODER = { locationiq: { key: "pk.373d7a892d05fd1086f525af6a916b25", origins: ["https://forecast-ops-beta.pages.dev"] } };
+window.BETA_GEOCODER = { locationiq: { key: "pk.373d7a892d05fd1086f525af6a916b25", origins: ["https://forecast-ops-beta.pages.dev", "https://wxman33.github.io"] } };

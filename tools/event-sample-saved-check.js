@@ -3,10 +3,11 @@
    non-commercial only). Real page, no fixture: every sample (wedding, festival, the first-run sample, a sample moved to
    another city) on desktop and phone must load a briefing with ZERO requests to any open-meteo.com host or to
    raw.githubusercontent.com, label the weather as sample on the page and in the headers and footers of the print and the image export, and show no
-   live forecast map. Your own event (?e=) still asks the live services, and its image export credits Open-Meteo with
-   its CC BY 4.0 licence. External requests are answered empty here, so nothing leaves this machine.
+   live forecast map. Your own event (?e=) still asks the live services; its image export credits the NWS grid on the
+   commercial profile, and Open-Meteo, marked "not for customers", on the personal one. External requests are answered empty here, so nothing leaves this machine.
    Usage: node tools/event-sample-saved-check.js [screenshot-dir] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(require('node:os').tmpdir(), 'event-sample-saved')); fs.mkdirSync(out, { recursive: true });
 const server = http.createServer((req, res) => { const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\//, ''); const file = path.resolve(root, rel || 'event-beta.html');
@@ -36,7 +37,7 @@ const CASES = [
         if (u.hostname === 'raw.githubusercontent.com') gh.push(u.pathname);
         if (u.origin !== base) return r.fulfill({ status: 200, body: '', contentType: 'text/plain' }); return r.continue(); });
       p.on('pageerror', (e) => errors.push(e.message)); await p.clock.install({ time: new Date('2026-11-25T14:00:00Z') });
-      await p.goto(base + '/event-beta.html' + c.q); await p.waitForTimeout(c.own ? 4000 : 0);
+      await p.goto(personal(base + '/event-beta.html' + c.q)); await p.waitForTimeout(c.own ? 4000 : 0);
       if (c.own) { check(om.length > 0, `${L} still asks the live forecast service (${om.length} requests)`); await ctx.close(); continue; }
       await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 30000 }).catch(() => errors.push('never loaded')); await p.waitForTimeout(800);
       const d = await p.evaluate(() => { const t = (s) => (document.querySelector(s) || {}).textContent || '';
@@ -77,11 +78,11 @@ const CASES = [
       await p.screenshot({ path: path.join(out, c.name.replace(/[^a-z0-9]+/gi, '-') + '-screen.png') });
       await ctx.close();
     }
-    /* the image footer of a real (non-sample) briefing: the CC BY 4.0 credit, drawn with the same function */
-    const ctx = await browser.newContext(DESK), p = await ctx.newPage(); await p.goto(base + '/event-beta.html?sample=wedding'); await p.waitForFunction(() => window.EventTvExport && window.__lastHourly !== undefined || window.EventTvExport, null, { timeout: 15000 });
+    /* the image footer of a real (non-sample) briefing: the credit for each profile, drawn with the same function */
+    const ctx = await browser.newContext(DESK), p = await ctx.newPage(); await p.goto(personal(base + '/event-beta.html?sample=wedding')); await p.waitForFunction(() => window.EventTvExport && window.__lastHourly !== undefined || window.EventTvExport, null, { timeout: 15000 });
     const foot = await p.evaluate(() => { const texts = []; const f = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (t, ...a) { texts.push(String(t)); return f.call(this, t, ...a); };
-      const src = window.EventTvExport.draw.toString(); return /NOAA\/NWS and Open-Meteo \(CC BY 4\.0\) guidance/.test(src) ? 'credit present' : 'missing'; });
-    check(foot === 'credit present', 'a real briefing\'s image footer names Open-Meteo with its CC BY 4.0 licence');
+      const src = window.EventTvExport.draw.toString(); return /NWS forecast grid\$\{d\.noaa \? ` and NOAA \$\{d\.noaa\}` : ""\} \(public domain\)/.test(src) && /Personal profile, not for customers: NOAA\/NWS and Open-Meteo \(non-commercial\)/.test(src) ? 'credit present' : 'missing'; });
+    check(foot === 'credit present', 'a real briefing\'s image footer credits the NWS grid (commercial) or Open-Meteo marked not for customers (personal)');
     await ctx.close();
   } finally { await browser.close(); server.close(); }
   console.log(failed ? `${failed} sample-weather checks failed` : 'all sample-weather checks passed'); process.exit(failed ? 1 : 0);

@@ -46,6 +46,22 @@ for (const profile of ["standard", "commercial"]) {
     assert.ok(Math.abs(a.qpf - b.qpf) < 1e-9 && Math.abs(a.sn - b.sn) < 1e-9, `plain ${a.qpf}/${a.sn}, slotted ${b.qpf}/${b.sn}`);
   });
 }
+/* the table labels each rain amount with the hour it covers (#84 8157567316): its columns are times and an amount is the
+   hour ending then, so the first column's hour (3–4 PM) is grey, before the event, and the last counted hour (7–8 PM)
+   ends after the last column and is named in the key; the grey-free amounts plus that hour are the total */
+check("the hourly table: 3–4 PM grey and outside the totals, 7–8 PM named in the key, the rest adds up to the total", () => {
+  const ctx = data("standard"), b = S.eventBrief(ctx, plain), V = HV.eventView({ C, S, M, ctx, brief: b, thr: { gust: 25 }, tz, now: ctx.now });
+  const row = V.rows.find((r) => r.key === "qpf"), hrsOf = V.span.map((L) => +C.time.toLocal(L, tz).slice(11, 13));
+  assert.deepEqual(hrsOf, [16, 17, 18, 19], "columns 4, 5, 6, 7 PM");
+  assert.deepEqual(V.amountOut, [true, false, false, false], "only the first column's amount (3–4 PM) is outside the event");
+  assert.equal(row.sub, "inches, prev. hour");
+  assert.ok(row.cells[0].out && /^Rain 3–4 PM, before the event, not in its totals$/.test(row.cells[0].sr) && row.cells[1].sr === "Rain 4–5 PM", `${row.cells[0].sr} | ${row.cells[1].sr}`);
+  assert.equal(V.tailHour, "7–8 PM");
+  assert.ok(V.legend.some((k) => k.state === "out") && V.legend.some((k) => k.state === "note" && k.text === "Rain totals also count 7–8 PM, after the last column."));
+  const shown = V.hrs.filter((h, i) => !V.amountOut[i]).reduce((a, h) => a + h.qpf, 0) + rainEnding(20);
+  assert.ok(Math.abs(shown - V.totals.qpf) < 1e-9, `shown ${shown}, total ${V.totals.qpf}`);
+  assert.ok(/Rain amount in this column: 3–4 PM, before the event \(not in its totals\)\./.test(V.detail(0)), "the selected-hour detail names the interval");
+});
 check("an event whose last hour is past the loaded guidance counts that hour as a gap, not as dry", () => {
   const late = { ...plain, id: "ev_late", times: { start: "2026-12-06T21:00", end: "2026-12-07T01:00" } };
   const t = totals(late, "standard"); assert.ok(t.gap >= 1, `gap ${t.gap}`);

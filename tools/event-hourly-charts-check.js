@@ -6,6 +6,7 @@
    "More details" (#secDetails), which each case opens first; the export image and hourly display link are the Share menu's.
    Usage: node tools/event-hourly-charts-check.js [screenshot-dir] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(require('node:os').tmpdir(), 'event-hourly-charts')); fs.mkdirSync(out, { recursive: true });
 const FIXES = { winter: fs.readFileSync(path.join(root, 'tests/fixtures/event-winter-data.js'), 'utf8'), orlando: fs.readFileSync(path.join(root, 'tests/fixtures/event-orlando-data.js'), 'utf8') };
@@ -23,7 +24,7 @@ async function open(browser, base, wx, device, theme, lightning = false) {
   await p.addInitScript((t) => { localStorage.setItem('ops_theme', JSON.stringify(t)); localStorage.setItem('beta_analytics_optout', '1'); window.print = () => {}; }, theme);
   await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.origin !== base) return r.fulfill({ status: 200, body: '' });
     if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: FIX + '\n' + fs.readFileSync(path.join(root, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
-  await p.goto(`${base}/event-beta.html?wx=${wx}${lightning ? '&lightning=1' : ''}`);
+  await p.goto(personal(`${base}/event-beta.html?wx=${wx}${lightning ? '&lightning=1' : ''}`));
   await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 20000 });
   await p.evaluate(() => { document.getElementById('secDetails').open = true; document.getElementById('evCharts').scrollIntoView(); }); await p.waitForTimeout(400);
   return { ctx, p, errors };
@@ -224,7 +225,7 @@ const facts = (p) => p.evaluate(() => {
           if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: FIX + '\n' + fs.readFileSync(path.join(root, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
         await q.goto(url); await q.waitForFunction(() => document.querySelector('#evCharts .evc-card'), null, { timeout: 20000 }); await q.waitForTimeout(500);
         const v = await q.evaluate(() => ({ shown: (() => { const d = document.getElementById('secHourly'); return !d.hidden && d.getBoundingClientRect().height > 0 && !!document.querySelector('#evGrid table'); })(), scrolled: Math.round(scrollY), top: Math.round(document.getElementById('secHourly').getBoundingClientRect().top), name: document.getElementById('evName').textContent, stored: Object.keys(localStorage).filter((k) => /beta_events/.test(k)).length }));
-        check(/#hourly$/.test(url) && /[?&]e=/.test(url) && v.shown && v.scrolled > 0 && v.top >= -2 && v.top < 200 && /FC Cincinnati/.test(v.name) && !errs2.length, `display link opens Hour by hour in a signed-out browser (section with its table, scrolled ${v.scrolled}px, ${v.top}px from top, "${v.name}")`);
+        check(new URLSearchParams(new URL(url).hash.slice(1)).get('v') === 'hourly' && new URLSearchParams(new URL(url).hash.slice(1)).has('e') && !/[?&]e=/.test(url) && v.shown && v.scrolled > 0 && v.top >= -2 && v.top < 200 && /FC Cincinnati/.test(v.name) && !errs2.length, `display link opens Hour by hour in a signed-out browser (section with its table, scrolled ${v.scrolled}px, ${v.top}px from top, "${v.name}")`);
         await ctx2.close();
       } else await ctx.close();
     }

@@ -4,6 +4,7 @@
    Saturday night, so Sunday has none yet) run through the real engines. Not a forecast.
    Usage: node tools/event-days-check.js [out-dir] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { execFileSync } = require('node:child_process'), { chromium } = require('playwright');
 const args = process.argv.slice(2), ci = args.indexOf('--compare'), other = ci >= 0 ? path.resolve(args[ci + 1]) : null;
 const out = path.resolve(args.find((a, i) => !a.startsWith('--') && (ci < 0 || i !== ci + 1)) || path.join(require('node:os').tmpdir(), 'event-days')); fs.mkdirSync(out, { recursive: true });
@@ -27,7 +28,7 @@ async function open(browser, srv, { fixture, query = '', store = null, device = 
   const fx = fs.readFileSync(path.join(here, 'tests/fixtures', fixture), 'utf8');
   await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.origin !== srv.base) return r.fulfill({ status: 200, body: '' });
     if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: fx + '\n' + fs.readFileSync(path.join(srv.root, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
-  await p.goto(`${srv.base}/event-beta.html${query}`);
+  await p.goto(personal(`${srv.base}/event-beta.html${query}`));
   const ok = await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 25000 }).then(() => true, () => false);
   if (!ok) throw new Error(`page did not load (${query}): ${errors.join('; ')}`);
   await p.waitForTimeout(400);
@@ -56,7 +57,7 @@ const picker = (p) => p.evaluate(() => { const row = document.querySelector('#da
   return { on: document.body.dataset.day, group: row ? row.getAttribute('aria-label') : '', hidden: document.getElementById('dayPick').hidden, height: Math.round(r.height), bottom: Math.round(r.bottom),
     all: (() => { const a = document.querySelector('#dayPick [data-day=all]'); return a ? { on: a.getAttribute('aria-pressed') === 'true', text: a.innerText.replace(/\s+/g, ' ').trim(), label: a.getAttribute('aria-label') } : null; })(),
     days: [...document.querySelectorAll('#dayPick .ev-day[data-day]:not([data-day=all])')].map((b) => ({ day: b.dataset.day, on: b.getAttribute('aria-pressed') === 'true', state: b.dataset.state, tier: b.dataset.tier || null, short: b.innerText.replace(/\s+/g, ' ').trim(), text: b.getAttribute('aria-label') })),
-    search: location.search }; });
+    search: location.search + location.hash }; }); // the day travels in the fragment (#…day=), with the event
 const pick = async (p, d) => { await p.click(`#dayPick [data-day="${d}"]`); await p.waitForFunction((d) => document.body.dataset.day === d && document.body.dataset.loaded && document.body.dataset.leadKind, d, { timeout: 25000 }).catch(() => {});
   await p.waitForFunction((d) => document.body.dataset.day === d && document.body.dataset.loaded, d, { timeout: 25000 }); await p.waitForTimeout(400); };
 (async () => {
