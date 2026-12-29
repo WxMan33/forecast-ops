@@ -21,6 +21,9 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 const server = http.createServer((req, res) => { const file = path.resolve(root, decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\//, '').replace(/(^|\/)$/, '$1index.html'));   // the site root is Home
   if (!file.startsWith(root + path.sep)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (e, d) => { if (e) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' }); res.end(d); }); });
+/* every word a reader can see, with each fold opened; the source line's own "no Open-Meteo" is the one allowed mention */
+const meteoWords = (p) => p.evaluate(() => { document.querySelectorAll('details').forEach((d) => { d.open = true; });
+  return (document.body.innerText.replace(/\bno Open-Meteo/gi, '').match(/[^.\n]*Open-Meteo[^.\n]*/gi) || []).map((x) => x.trim()); });
 let failed = 0; const check = (ok, name) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
 
 /* point files moved in time so their run is ageH old at NOW */
@@ -110,8 +113,11 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
 
   await new Promise((r) => server.listen(0, '127.0.0.1', r)); const base = 'http://127.0.0.1:' + server.address().port, browser = await chromium.launch();
   try {
-    { const { ctx, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' });
+    { const { ctx, p, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' });
       check(st.meteo === 0, `CVG airport: no Open-Meteo request (${st.meteo})`);
+      { const w = await meteoWords(p); check(!w.length, `CVG airport: no Open-Meteo credit or wording anywhere on the page, folds open (${w.join(' | ')})`); }
+      check(await p.evaluate(() => !!document.querySelector('#modelTrendCard .trend-archive-off') && /not shown on the public page/.test(document.querySelector('#modelTrendCard').textContent)),
+        'CVG airport: the model run archive says it is not shown on the public page');
       check(!st.trends, `CVG airport: the trend archive, built from Open-Meteo runs, is not loaded (${st.trends || 0} requests)`);
       check(!Object.keys(st.outside).length, `CVG airport: no request outside NWS and our own files (${JSON.stringify(st.outside)})`);
       check(/^Commercial profile \(preview\): NWS, NOAA and ECMWF open data only, no Open-Meteo/.test(t.msg), `CVG airport: the source line says the profile (${t.msg.slice(0, 90)})`);
@@ -154,7 +160,8 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       await ctx.close(); }
     /* Home (Brad's Dec 29 line, item 3): the site root opens on the commercial profile; point files at CVG, "Not covered"
        downtown, thunder and ensemble snow odds "not available"; Brad's opt-in keeps Open-Meteo */
-    { const { ctx, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { profile: '', page: 'index.html' });
+    { const { ctx, p, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { profile: '', page: 'index.html' });
+      { const w = await meteoWords(p); check(!w.length, `Home, CVG: no Open-Meteo credit or wording anywhere on the page, folds open (${w.join(' | ')})`); }
       check(st.meteo === 0 && !Object.keys(st.outside).length && !st.errors.length, `Home, CVG, no data=: no Open-Meteo or outside request, no errors (${st.meteo}; ${Object.keys(st.outside).join(', ') || 'none'}; ${st.errors.join(' | ')})`);
       check(/^Commercial profile \(preview\)/.test(t.msg) && /used: NWS forecast grid, NBM /.test(t.msg), `Home, CVG: the source line names the NWS grid and our point files (${t.msg.slice(0, 110)}…)`);
       check(/Thunder\s+not available/.test(t.card) && /Snow \(ens\.\)\s+not available/.test(t.card) && /Thunder signal not available/.test(t.tiles) && /Snow odds not available/.test(t.tiles),
@@ -163,8 +170,9 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
     { const { ctx, st, t } = await open(browser, base, { lat: 39.1031, lon: -84.512, name: 'Downtown Cincinnati' }, { profile: '', page: 'index.html' });
       check(st.meteo === 0 && /^Not covered: no point site near this location, so this is the NWS forecast only · /.test(t.msg), `Home, downtown: "Not covered" first, no Open-Meteo request (${st.meteo}; ${t.msg.slice(0, 90)}…)`);
       await ctx.close(); }
-    { const { ctx, st } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { profile: 'personal', page: 'index.html' });
-      check(st.meteo > 0, `Home, personal profile: Open-Meteo is requested as before (${st.meteo})`); await ctx.close(); }
+    { const { ctx, p, st } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { profile: 'personal', page: 'index.html' });
+      check(st.meteo > 0, `Home, personal profile: Open-Meteo is requested as before (${st.meteo})`);
+      check((await meteoWords(p)).some((x) => /Weather data by Open-Meteo/.test(x)), 'Home, personal profile: the Open-Meteo credit is kept'); await ctx.close(); }
     /* no profile in the address: Model Blend opens on the commercial profile (assets/ops-data.js) */
     { const { ctx, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { profile: '' });
       check(st.meteo === 0 && /Commercial profile/.test(t.msg), `default, no data= in the address: the commercial profile, no Open-Meteo request (${st.meteo})`);

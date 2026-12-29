@@ -59,6 +59,9 @@ let failed = 0;
 const check = (ok, name) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
 const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') || 'none';
 
+/* every word a reader can see, with each fold opened; the source line's own "no Open-Meteo" is the one allowed mention */
+const meteoWords = (p) => p.evaluate(() => { document.querySelectorAll('details').forEach((d) => { d.open = true; });
+  return (document.body.innerText.replace(/\bno Open-Meteo/gi, '').match(/[^.\n]*Open-Meteo[^.\n]*/gi) || []).map((x) => x.trim()); });
 async function open(browser, base, where, { profile = 'commercial', phone = false, files = FILES, win = null } = {}) {
   const ctx = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, timezoneId: 'America/New_York' } : { viewport: { width: 1280, height: 960 }, timezoneId: 'America/New_York' });
   const st = { restricted: {}, outside: {}, points: [], errors: [] }, key = (u) => u.hostname + u.pathname.split('/').slice(0, 3).join('/');
@@ -94,6 +97,7 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
   try {
     /* 1. CVG airport, desktop: NWS + NBM + HRRR */
     { const { ctx, p, st } = await open(browser, base, AIRPORT), v = await read(p);
+      { const w = await meteoWords(p); check(!w.length, `airport: no Open-Meteo credit or wording anywhere on the page, folds open (${w.join(' | ')})`); }
       check(!Object.keys(st.restricted).length, `airport: no request to a restricted host (${list(st.restricted)})`);
       check(!Object.keys(st.outside).length, `airport: no request outside the commercial allowlist (${list(st.outside)})`);
       check(st.points.sort().join() === 'hrrr,nbm', `airport: reads exactly the NBM and HRRR point files (${st.points.join() || 'none'})`);
@@ -147,6 +151,7 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       check(/0\.00–0\.04/.test(r) && /<td>0\.10<\/td>/.test(e), 'ice amounts: a 0.00–0.04" range stays a range; under 0.005" apart reads as one value'); }
     /* 6. control: the personal profile does ask Open-Meteo, so the guard above would have seen it */
     { const { ctx, p, st } = await open(browser, base, AIRPORT, { profile: 'personal' });
+      check((await meteoWords(p)).some((x) => /Open-Meteo/.test(x)), 'personal profile: the Open-Meteo wording is kept');
       check(Object.keys(st.restricted).some((k) => /open-meteo/.test(k)), `control: the personal profile requests Open-Meteo (${list(st.restricted)})`);
       const search = await p.evaluate(() => location.search);
       check(/[?&]data=personal(&|$)/.test(search), `personal profile: the page's own address keeps data=personal, so a reload stays on it (${search})`); await ctx.close(); }

@@ -253,6 +253,9 @@
      root or index.html) open on the commercial profile (no Open-Meteo), and every other page on the personal one, as before */
   const commercial = (() => { try { const q = root.location.search, m = /[?&]data=(commercial|personal)(&|$)/.exec(q);
     return m ? m[1] === "commercial" : (/\/(event-beta|blend|winter)(\.html)?$/.test(root.location.pathname) || /^\/(forecast-ops\/)?(index\.html)?$/.test(root.location.pathname)); } catch (e) { return false; } })();
+  /* the profile on <html>, so static copy can say which sources it is about: .personal-only text (Open-Meteo) is hidden on
+     commercial and .commercial-only text on personal (assets/ops.css) */
+  try { root.document.documentElement.classList.toggle("data-commercial", commercial); } catch (e) { /* no document (node) */ }
   async function nwsZone(lat, lon) { const pt = await nwsPoint(lat, lon); const z = pt && pt.properties && pt.properties.timeZone; if (!z) throw new Error("Couldn't look up the time zone."); return z; }
 
   /* ---------- NWS point forecasts ---------- */
