@@ -53,14 +53,15 @@ eq(I.plain(run(S.coldfog, 26, [ALERT]))[0].official, true);
 eq(text(run({ tz, ms, models: { a: model({ temperature_2m: 35, dew_point_2m: 34 }), b: model({ temperature_2m: 35, dew_point_2m: 34 }) } })), ['Frost possible']);
 eq(text(run(S.missing, 29.6)), ['Gusts 30 mph'], 'gust rounds to the nearest mph, no band jargon');
 
-/* 2b. mixed: the selected point has low visibility of uncertain cause, a nearby airport has fog. The site cue leads. */
+/* 2b. mixed: the selected point has low visibility of uncertain cause, a nearby airport has fog. The site cue is the one
+   headline for the morning (heads-up#84 8188883297); the nearby fog is named in the details. */
 {
   const flags = run(S.siteVisNearbyFog, 26);
   eq(flags.filter((f) => f.kind === 'fog').map((f) => f.signal).sort(), ['fog', 'visibility'], 'fixture: one fog flag (LUK) and one visibility flag (point)');
-  eq(text(flags), ['Low AM visibility', 'AM fog nearby', 'Gusts 26 mph'], 'site cue first, nearby fog after it, never in its place');
+  eq(text(flags), ['Low AM visibility', 'Gusts 26 mph'], 'one visibility headline for the morning: the site cue, never a second nearby-fog item');
   const html = ui.badges(day, flags);
   ok(/<span class="impact-item impact-fog">Low AM visibility<\/span>/.test(html), 'site cue is the first, always-visible item (phones too)');
-  ok(/impact-item impact-fog impact-second">AM fog nearby</.test(html), 'nearby fog is the second item');
+  ok(!/AM fog nearby</.test(html) && (html.match(/impact-item impact-fog/g) || []).length === 1, 'the closed row has no separate nearby-fog item');
   const d = ui.details(day, flags, {}, tz, 12);
   eq((d.match(/Sustained visibility of 3 miles or less/g) || []).length, 1, 'details render the fog block once');
   ok(d.includes('<b>Low AM visibility · AM fog nearby</b>'), 'details heading names both cues');

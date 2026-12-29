@@ -27,6 +27,27 @@ const v={site:'LUK',siteName:'Lunken',lowTimes:[now+H,now+2*H],fogTimes:[now+H,n
 assert.equal(collect(new Map([[day,[fog]]]))[0].label,'Fog','fog at the selected point (first visibility row)');
 assert.equal(collect(new Map([[day,[{...fog,visibility:[{site:'CVG',siteName:'Cincinnati',lowTimes:[],fogTimes:[]},v]}]]]))[0].label,'Fog nearby','fog only at a nearby airport, no code on the chip');
 assert.equal(collect(new Map([[day,[{...fog,visibility:[{...v,lowTimes:[now-H],fogTimes:[now-H]}]}]]])).length,0);
+// One visibility headline per morning (heads-up#84 8188883297): point fog, low visibility at the point, nearby fog, nearby low visibility
+{const point=(low,fogT)=>({site:'CVG',siteName:'Cincinnati',lowTimes:low,fogTimes:fogT}),win=[now+H,now+2*H];
+ const pair=rows=>[{kind:'fog',signal:'fog',visibility:rows,sources:[]},{kind:'fog',signal:'visibility',visibility:rows,sources:[]}];
+ const fogs=r=>r.filter(i=>i.kind==='fog');
+ let r=fogs(collect(new Map([[day,pair([point(win,[]),v])]])));
+ assert.deepEqual(r.map(i=>i.label),['Low visibility'],'low visibility at the point with fog nearby: one chip, the point cue');
+ assert.equal(r[0].flags.length,2,'both cues travel to the details');assert(r[0].flags.some(f=>f.signal==='fog'),'the nearby fog is in the details');
+ r=fogs(collect(new Map([[day,pair([point(win,win),{...v,site:'HAO',siteName:'Hamilton',fogTimes:[]}])]])));
+ assert.deepEqual(r.map(i=>i.label),['Fog'],'fog at the point: the existing label alone');
+ r=fogs(collect(new Map([[day,pair([point(win,[])])]])));
+ assert.deepEqual(r.map(i=>i.label),['Low visibility'],'low visibility alone');assert.equal(r[0].flags,undefined,'nothing folded in');
+ r=fogs(collect(new Map([[day,pair([point([],[]),v])]])));
+ assert.deepEqual(r.map(i=>i.label),['Fog nearby'],'nearby only');
+ const next='2026-11-08',later=[now+25*H,now+26*H];
+ r=fogs(collect(new Map([[day,pair([point(win,[]),v])],[next,pair([point(later,[]),{...v,lowTimes:later,fogTimes:later}])]])));
+ assert.deepEqual(r.map(i=>i.day+' '+i.label),[day+' Low visibility',next+' Low visibility'],'consecutive mornings keep one chip each');
+ r=fogs(collect(new Map([[day,pair([point(win,[]),{...v,lowTimes:[now+5*H,now+6*H],fogTimes:[now+5*H,now+6*H]}])]])));
+ assert.deepEqual(r.map(i=>i.label),['Low visibility','Fog nearby'],'a separate window keeps its own chip');
+ const nws={kind:'fog',origin:'nws',label:'Dense Fog Advisory',start:now+5*H,end:now+10*H,expires:now+12*H,sources:[]};
+ r=fogs(collect(new Map([[day,[nws,...pair([point(win,[]),v])]]])));
+ assert.deepEqual(r.map(i=>i.label).sort(),['Dense Fog Advisory','Low visibility'],'an official notice keeps its own chip');}
 result=collect(new Map(),{gusts:{[day]:{value:29,times:[now+H,now+2*H]}}});assert.equal(result[0].label,'Gusts 29 mph');assert.equal(result[0].flag.gust,29);
 assert.equal(collect(new Map(),{gusts:{[day]:{value:19.9,times:[now+H]}}}).length,0);
 assert.equal(collect(new Map(),{records:[{key:'r',day,kind:'record',label:'Record high?',times:[now+H]}]})[0].kind,'record');
