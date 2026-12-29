@@ -545,7 +545,7 @@
   }
   /* commercial profile (preview, ?data=commercial): the NWS forecast and our NOAA NBM and HRRR point files only, through
      assets/winter-commercial.js; no Open-Meteo request of any kind. The ensemble odds and the profiles say plainly that they
-     are not available on this plan. */
+     are not in our data yet. */
   let com = null;
   async function runCommercial(my) {
     const WC = window.WinterCommercial, where = { lat: O.location.lat, lon: O.location.lon };

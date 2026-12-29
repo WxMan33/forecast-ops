@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Winter on the commercial data profile (preview): ?data=commercial reads only the NWS forecast and our NOAA NBM and HRRR
    point files, and makes no request to a restricted host (Open-Meteo) or outside the commercial allowlist. Snow odds and
-   profiles say plainly that they are not available on this plan. The NBM snow total is checked against a sum taken
+   profiles say plainly that they are not in our data yet. The NBM snow total is checked against a sum taken
    straight from the raw file. Point files: ws2's checked-in samples (docs/beta/points-sample, real NOAA runs, CC0 / public
    domain); the NWS grid is synthetic.
    Cases: CVG airport (both files used) on desktop and phone; downtown Cincinnati (no point site within 3 km: NWS only); the
@@ -102,7 +102,8 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       check(!Object.keys(st.outside).length, `airport: no request outside the commercial allowlist (${list(st.outside)})`);
       check(st.points.sort().join() === 'hrrr,nbm', `airport: reads exactly the NBM and HRRR point files (${st.points.join() || 'none'})`);
       check(/Not available yet/.test(v.odds) && /NBM's own snow odds/.test(v.odds) && /never turn rain/.test(v.odds) && !/on this plan/.test(v.odds), 'airport: snow odds say "Not available yet", and why');
-      check(/Not available on this plan/.test(v.profiles) && /surface fields only/.test(v.profiles), 'airport: profiles say "Not available on this plan", and why');
+      /* Brad's #261 preview (heads-up#84 8195963580): a plain data-availability label, never "on this plan" (it reads like a paid tier) */
+      check(/^Not in our data yet\./.test(v.profiles) && /surface fields only/.test(v.profiles) && !/plan/i.test(v.profiles + v.odds), `airport: profiles say "Not in our data yet", and why; no "plan" wording (${v.profiles.slice(0, 90)})`);
       check(v.hiddenPlume && v.hiddenDaily && v.foldsHidden, 'airport: the ensemble plume, day-by-day cards and ensemble/Open-Meteo notes are hidden');
       check(/NWS forecast and NOAA NBM and HRRR point files/.test(v.foot) && !/Open-Meteo/.test(v.foot), `airport: the footer credits the NWS and NOAA, not Open-Meteo ("${v.foot.slice(0, 90)}")`);
       check(/^Load forecast$/i.test(v.button), `airport: the button says Load forecast, not Fetch ensembles ("${v.button}")`);

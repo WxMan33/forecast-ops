@@ -2,7 +2,7 @@
    - Snow and ice amounts: the official NWS forecast grid (snow, ice) beside NOAA NBM's own snowfall (native ASNOW, model
      guidance), from our point file (feeds/points/nbm-sites.json). Never blended, and precipitation is never turned into snow.
    - Precipitation type: NWS wording, the HRRR's own type (feeds/points/hrrr-sites.json, 48 h) and the NBM's chance of each type.
-   - Snow odds from ensembles and the upper-air profiles are not available on this plan: the free ensemble files carry no
+   - Snow odds from ensembles and the upper-air profiles are not in our data yet: the free ensemble files carry no
      snowfall, and our point files carry surface fields only.
    Sites: a point file is used only when one of its sites is within 3 km and its run is fresh enough, as on the Event Manager's
    commercial profile (assets/beta-ui.js); otherwise it is named as not used, with the reason, and nothing replaces it.
@@ -90,7 +90,7 @@
   const day = (m, tz) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(m));
   const zone = (m, tz) => { try { return new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "short" }).formatToParts(new Date(m)).find((x) => x.type === "timeZoneName").value; } catch (e) { return tz; } };
   const span = (b, tz) => `${when(b.s, tz, true)} – ${when(b.e, tz, day(b.s, tz) !== day(b.e, tz))}`;
-  const NA = (what, why, head = "Not available on this plan.") => `<p class="msg unavail"><b>${head}</b> ${esc(what)} ${esc(why)}</p>`;
+  const NA = (what, why, head = "Not in our data yet.") => /* a plain data-availability label (Brad, #261 preview), never "plan" */ `<p class="msg unavail"><b>${head}</b> ${esc(what)} ${esc(why)}</p>`;
   const NOT_AVAILABLE = {
     odds: NA("Snow odds (chance of 1\", 4\" and more).", "NOAA NBM's own snow odds are being added to our point files. The free ensemble files carry no snowfall, and we never turn rain amounts into snow.", "Not available yet."),
     profiles: NA("Upper-air temperature profiles and the profile type.", "Our point files carry surface fields only."),
