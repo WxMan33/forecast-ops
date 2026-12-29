@@ -471,19 +471,50 @@
       /* Exact ten-source screenshot: no hidden variable or temperature multiplier. */
       rules: null,
     },
-    presetRules(preset) { return preset === "near48" ? { near48: true } : preset === "preferred" ? blend.PREFERRED.rules : null; },
-    presetWeights(preset, spec, custom) {
+    /* Commercial profile, "Your preferred weighting": Brad's own weights for 2 m temperature in the first 48 h (his Custom
+       weights, First 48 h · temperature; owner direction recorded heads-up#84 8196485041, numbers approved by Brad through the
+       coordinator). Every other variable, and temperature after 48 h, keeps the preferred preset. A model not collected or not
+       cleared for commercial use has no data, so it drops out and the rest renormalise (the page names it). */
+    COMMERCIAL_TEMP48: {
+      id: "brad-commercial-temp48-2026-12-29-v1",
+      weights: { nws: 4.75, ecmwf_ens: 4, ncep_nbm_conus: 3, gfs_hrrr: 2.5, ncep_rrfs_conus: 2.5, rrfs_ens: 1.5, ecmwf_aifs025_single: 1.25, ecmwf_ifs025: 1,
+        icon_seamless: 1, gem_seamless: 1, ukmo_seamless: 1, gefs: 0.75, meteofrance_seamless: 0.75, gfs_seamless: 0.5 },
+    },
+    /* opts.commercial: the commercial profile's preferred preset (above); the personal profile and every other preset are unchanged */
+    presetRules(preset, opts = {}) {
+      if (opts.commercial && preset === "preferred") { const base = { ...blend.PREFERRED.weights };
+        return { commercialTemp48: blend.COMMERCIAL_TEMP48.id, periodWeights: { near: base, far: base, nearTemp: { ...blend.COMMERCIAL_TEMP48.weights } } }; }
+      return preset === "near48" ? { near48: true } : preset === "preferred" ? blend.PREFERRED.rules : null; },
+    presetWeights(preset, spec, custom, opts = {}) {
+      /* the gate (a source counts only with a weight above 0): every source either recipe weights; periodRules sets the values */
+      if (opts.commercial && preset === "preferred") { const a = blend.PREFERRED.weights, b = blend.COMMERCIAL_TEMP48.weights, out = {};
+        for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) out[id] = Math.max(a[id] || 0, b[id] || 0);
+        return out; }
       if (preset === "preferred" || preset === "near48") return { ...blend.PREFERRED.weights };
       if (preset === "nbm") return { ncep_nbm_conus: 1 };
       if (preset === "equal") { const w = {}; spec.models.forEach((m) => { if (m.id !== "ncep_nbm_conus") w[m.id] = 1; }); return w; }
       return { ...custom };
     },
     /* Resolve a separate, versioned website preset. The frozen preferred recipe is unchanged. */
+    /* v4 (heads-up#84 8196485041): First 48 h · temperature is Brad's own fourteen weights (COMMERCIAL_TEMP48); near and far
+       are v3's. Installed over v3 only where a visitor's nearTemp is still v3's untouched default (assets/ops.js). */
     CUSTOM_DEFAULTS: {
-      id: "brad-scoped-temp-2026-11-05-v3",
+      id: "brad-scoped-temp-2026-12-29-v4",
       near: {nws:4,ecmwf_ens:3,gefs:0.75,rrfs_ens:2,ecmwf_ifs025:1,ecmwf_aifs025_single:0.75,gfs_seamless:0.5,ncep_nbm_conus:3,gfs_hrrr:3,ncep_rrfs_conus:3},
       far: {nws:3,ecmwf_ens:4,gefs:1,rrfs_ens:0.5,ecmwf_ifs025:1.25,ecmwf_aifs025_single:1,gfs_seamless:0.75,ncep_nbm_conus:2,gfs_hrrr:0,ncep_rrfs_conus:0.5},
-      nearTemp: {nws:4,ecmwf_ens:4,gefs:0.75,rrfs_ens:1.5,ecmwf_ifs025:1,ecmwf_aifs025_single:1.25,gfs_seamless:0.5,ncep_nbm_conus:3,gfs_hrrr:2.5,ncep_rrfs_conus:2.5},
+      nearTemp: {nws:4.75,ecmwf_ens:4,ncep_nbm_conus:3,gfs_hrrr:2.5,ncep_rrfs_conus:2.5,rrfs_ens:1.5,ecmwf_aifs025_single:1.25,ecmwf_ifs025:1,icon_seamless:1,gem_seamless:1,ukmo_seamless:1,gefs:0.75,meteofrance_seamless:0.75,gfs_seamless:0.5},
+    },
+    /* the previous default's nearTemp, to recognise a visitor who never edited it */
+    CUSTOM_DEFAULTS_V3: { id: "brad-scoped-temp-2026-11-05-v3", nearTemp: {nws:4,ecmwf_ens:4,gefs:0.75,rrfs_ens:1.5,ecmwf_ifs025:1,ecmwf_aifs025_single:1.25,gfs_seamless:0.5,ncep_nbm_conus:3,gfs_hrrr:2.5,ncep_rrfs_conus:2.5} },
+    /* a profile scope ({id: {on, w}}) as the weights in use ({id: w}, on and above 0) */
+    scopeWeights(scope) { return Object.fromEntries(Object.entries(scope || {}).filter(([, x]) => x && x.on && Number.isFinite(x.w) && x.w > 0).map(([id, x]) => [id, x.w])); },
+    /* v3 -> v4: nearTemp becomes v4's only when it is exactly v3's untouched default; anything edited is kept, and so are near,
+       far, the preset and the scope. Returns the profiles to store (unchanged object when nothing is replaced). */
+    upgradeProfilesV4(profiles, sources) {
+      if (!profiles || !profiles.nearTemp) return profiles;
+      const same = (a, b) => { const ka = Object.keys(a).sort(), kb = Object.keys(b).sort(); return ka.length === kb.length && ka.every((k, i) => k === kb[i] && a[k] === b[k]); };
+      if (!same(blend.scopeWeights(profiles.nearTemp), blend.CUSTOM_DEFAULTS_V3.nearTemp)) return profiles;
+      return { ...profiles, nearTemp: blend.defaultProfiles(sources).nearTemp };
     },
     defaultProfiles(sources) {
       return Object.fromEntries(["near","far","nearTemp"].map(scope=>[scope,Object.fromEntries(sources.map(m=>{const w=blend.CUSTOM_DEFAULTS[scope][m.id]||0;return [m.id,{on:w>0,w:w||m.w||0}];}))]));

@@ -9,6 +9,9 @@
 
   /* Models, variables and request settings are shared with the overview: OpsCore.config.blend */
   const SPEC = C.config.blend, MODELS = SPEC.models, SOURCES = [...SPEC.extra, ...MODELS];
+  /* the data profile, for the preset: on commercial, "Your preferred weighting" uses Brad's first-48 h temperature weights
+     (C.blend.COMMERCIAL_TEMP48); personal is unchanged */
+  const PROF = { commercial: !!(O.Data && O.Data.commercial) };
   const TABS = [
     { id: "temp", label: "Temperature", v: "temperature_2m", unit: "°F", nws: true },
     { id: "dew", label: "Dew point", v: "dew_point_2m", unit: "°F", nws: true },
@@ -247,7 +250,7 @@
   function renderCoverage() {
     const el = $("covCard"); if (!el) return;
     if (!data) { el.innerHTML = ""; return; }
-    const req = (preset==="custom"?C.blend.scopedWeights(weightProfiles).ws:C.blend.presetWeights(preset, SPEC, picker.weights()));
+    const req = (preset==="custom"?C.blend.scopedWeights(weightProfiles).ws:C.blend.presetWeights(preset, SPEC, picker.weights(), PROF));
     const cov = C.blend.coverage(data, req, W(), OPTS());
     const V = C.blend.VARS.find((v) => v.key === covVar) || C.blend.VARS[1];
     const ids = SOURCES.map((m) => m.id).filter((id) => C.blend.w(req, R(), id, V.hv) > 0);
@@ -293,13 +296,13 @@
   }
 
   /* Current weights: the chosen preset applied to sources that returned data; rules = per-variable factors. */
-  const recipeWs = () => (preset==="custom"?C.blend.scopedWeights(weightProfiles).ws:C.blend.presetWeights(preset, SPEC, picker.weights()));
+  const recipeWs = () => (preset==="custom"?C.blend.scopedWeights(weightProfiles).ws:C.blend.presetWeights(preset, SPEC, picker.weights(), PROF));
   const W = () => {
     const base = recipeWs(), w = {};
     Object.keys(base).forEach((id) => { if (data && data.models[id] && base[id] > 0) w[id] = base[id]; });
     return w;
   };
-  const R = () => preset==="custom"?C.blend.scopedWeights(weightProfiles).rules:C.blend.presetRules(preset);
+  const R = () => preset==="custom"?C.blend.scopedWeights(weightProfiles).rules:C.blend.presetRules(preset, PROF);
   /* recipe: the weights before unloaded sources drop out, so a missing ensemble can be named (daily "models only") */
   const OPTS = () => ({ rules: R(), recipe: recipeWs() });
   const wv = (id, v) => C.blend.w(W(), R(), id, v);
@@ -350,7 +353,17 @@
     const mig = O.store.get("ops_blend_migrated", null), v3 = O.store.get("ops_blend_v3", null);
     const tw = (id) => { const t = C.blend.w(w, rules, id, "temperature_2m"); return t !== w[id] ? ` (temps ×${t})` : ""; };
     $("jmaGone").hidden = !(jmaSaved && w && !Object.keys(w).length);
-    $("recipeNote").innerHTML = `${O.esc(p.note)}${w ? ` In use: ${Object.keys(w).map((id) => `${O.esc(NAMES[id])} ×${w[id]}${tw(id)}`).join(", ") || "none"}.` : ""}` +
+    /* commercial preferred: the preset's weights for everything, and Brad's own weights for 2 m temperature in the first 48 h;
+       a model with no data here is named as left out (the rest renormalise) */
+    const t48 = rules && rules.commercialTemp48 ? C.blend.COMMERCIAL_TEMP48.weights : null, base = t48 ? C.blend.PREFERRED.weights : null;
+    const inUse = w ? (t48 ? Object.keys(w).filter((id) => base[id] > 0).map((id) => `${O.esc(NAMES[id])} ×${base[id]}`)
+      : Object.keys(w).map((id) => `${O.esc(NAMES[id])} ×${w[id]}${tw(id)}`)).join(", ") || "none" : "";
+    const t48Note = t48 && w ? ` <span class="msg" data-temp48="${O.esc(C.blend.COMMERCIAL_TEMP48.id)}"><b>First 48 h, 2 m temperature (Brad's weights):</b> ${Object.keys(t48).filter((id) => w[id]).map((id) => `${O.esc(NAMES[id] || id)} ×${t48[id]}`).join(", ") || "none"}.${(() => { const out = Object.keys(t48).filter((id) => !w[id]).map((id) => O.esc(NAMES[id] || (SOURCES.find((m) => m.id === id) || {}).name || id)); return out.length ? ` Not in the commercial blend here yet, so left out and the rest renormalised: ${out.join(", ")}.` : ""; })()} Other variables, and temperature after 48 h, use the weights above.</span>` : "";
+    const note = t48 ? "Brad’s default: the preferred preset (ECMWF ENS ×4, NWS ×3, with supporting guidance), with his own weights for 2 m temperature in the first 48 h. Preference, not verified skill." : p.note;
+    /* commercial, any other recipe: a weighted model with no data on this profile is named, not dropped silently */
+    const leftOut = PROF.commercial && !t48 && w && data ? Object.entries(recipeWs()).filter(([id, x]) => x > 0 && !data.models[id]).map(([id]) => O.esc(NAMES[id] || id)) : [];
+    const leftNote = leftOut.length ? ` <span class="msg" data-left-out="1">Not in the commercial blend here yet, so left out and the rest renormalised: ${leftOut.join(", ")}.</span>` : "";
+    $("recipeNote").innerHTML = `${O.esc(note)}${w ? ` In use: ${inUse}.` : ""}${t48Note}${leftNote}` +
       ` <span class="msg" data-source-policy="${O.esc(C.blend.SOURCE_POLICY.id)}">${O.esc(C.blend.SOURCE_POLICY.label)}: ${O.esc(C.blend.SOURCE_POLICY.note)}${preset === "preferred" ? ` Recipe ${O.esc(C.blend.PREFERRED.appliedId)}.` : ""}</span>` +
       (preset !== "custom" ? ' <span class="msg">The Custom weights list below edits your own preset.</span>' : "") +
       (mig ? ` <span class="msg">Your weights saved before presets existed were kept as Custom weights.</span>` : "") +
@@ -757,7 +770,7 @@
     if(span)supportSpan=span;
     else span=supportSpan;
     if(!span?.length)return;
-    const requested=preset==='custom'?C.blend.scopedWeights(weightProfiles).ws:C.blend.presetWeights(preset,SPEC,picker.weights());
+    const requested=preset==='custom'?C.blend.scopedWeights(weightProfiles).ws:C.blend.presetWeights(preset,SPEC,picker.weights(),PROF);
     const open=$("guidanceSupport").querySelector('details')?.open;
     $("guidanceSupport").innerHTML=window.ForecastSupport.html(window.ForecastSupport.analyze({C,B:data,requested,rules:R(),start:span[0],end:span.at(-1)+3600e3,now,names:NAMES,meta:meta||{},nws}),{level:2});
     if(open)$("guidanceSupport").querySelector('details').open=true;
@@ -782,9 +795,9 @@
     const at = new Date().toISOString(), loc = { lat: O.location.lat, lon: O.location.lon, name: O.location.name }, recs = [];
     const presets = ["near48", "preferred", "custom", "equal", "nbm"];
     presets.forEach((p) => {
-      const base = p==="custom"?C.blend.scopedWeights(weightProfiles).ws:C.blend.presetWeights(p, SPEC, picker.weights()), ws = {}; Object.keys(base).forEach((id) => { if (data.models[id]) ws[id] = base[id]; });
+      const base = p==="custom"?C.blend.scopedWeights(weightProfiles).ws:C.blend.presetWeights(p, SPEC, picker.weights(), PROF), ws = {}; Object.keys(base).forEach((id) => { if (data.models[id]) ws[id] = base[id]; });
       if (!Object.keys(ws).length) return;
-      const rules = p==="custom"?C.blend.scopedWeights(weightProfiles).rules:C.blend.presetRules(p);
+      const rules = p==="custom"?C.blend.scopedWeights(weightProfiles).rules:C.blend.presetRules(p, PROF);
       C.blend.dailyRows(data, ws, { rules }).forEach((r) => recs.push(C.verify.record({ kind: "calendar-day", source: `blend:${p}`, location: loc, retrievedAt: at, cycle: null,
         window: { key: r.win, tz: data.tz }, contributors: r.contrib, weights: rules ? { ...ws, rules: {...rules,referenceMs:data.viewedAt} } : ws,
         values: { hi: r.hi, lo: r.lo, qpf: r.qpf, snow: r.sn, gust: r.gust, hiP10P90: r.hiR, loP10P90: r.loR, chance01: r.chance ? r.chance.v : null, nwsPrecipProrated: r.prorated,

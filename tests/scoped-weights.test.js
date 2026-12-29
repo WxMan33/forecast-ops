@@ -29,7 +29,29 @@ assert.equal(flat.rules.periodWeights.nearTemp.ncep_rrfs_conus,2.5);
 assert.equal(flat.rules.periodWeights.nearTemp.rrfs_ens,1.5);
 assert.equal(flat.rules.periodWeights.nearTemp.ecmwf_ens,4);
 assert.equal(flat.rules.periodWeights.nearTemp.ecmwf_aifs025_single,1.25);
-assert.equal(Object.values(flat.rules.periodWeights.nearTemp).reduce((a,b)=>a+b,0),21);
+assert.equal(flat.rules.periodWeights.nearTemp.nws,4.75,'v4: Brad 2026-12-29 nws first-48h temperature weight');
+assert.equal(flat.rules.periodWeights.nearTemp.icon_seamless,1,'v4: ICON added to first-48h temperature');
+// v4 over the sources in this test (near keys + ICON): 25.5 in all, less GEM, UKMO and Meteo-France (2.75) not offered here
+assert.equal(Object.values(flat.rules.periodWeights.nearTemp).reduce((a,b)=>a+b,0),22.75);
+assert.equal(C.blend.CUSTOM_DEFAULTS.id,'brad-scoped-temp-2026-12-29-v4');
+assert.equal(Object.values(C.blend.CUSTOM_DEFAULTS.nearTemp).reduce((a,b)=>a+b,0),25.5);
+{ // v3 -> v4 guard: only an untouched v3 nearTemp is replaced; edits, near, far, on/off kept
+  const allIds=[...new Set([...Object.keys(C.blend.CUSTOM_DEFAULTS.near),...Object.keys(C.blend.CUSTOM_DEFAULTS.far),...Object.keys(C.blend.CUSTOM_DEFAULTS.nearTemp)])];
+  const srcs=allIds.map(id=>({id,w:1}));
+  const v3=p=>({near:C.blend.defaultProfiles(srcs).near,far:C.blend.defaultProfiles(srcs).far,nearTemp:Object.fromEntries(srcs.map(m=>{const w=C.blend.CUSTOM_DEFAULTS_V3.nearTemp[m.id]||0;return [m.id,{on:w>0,w:w||m.w}];}))});
+  const untouched=v3(),up=C.blend.upgradeProfilesV4(untouched,srcs);
+  assert.notEqual(up,untouched,'untouched v3 default is upgraded');
+  assert.deepEqual(C.blend.scopeWeights(up.nearTemp),C.blend.CUSTOM_DEFAULTS.nearTemp,'upgraded nearTemp is v4');
+  assert.deepEqual(up.near,untouched.near);assert.deepEqual(up.far,untouched.far);
+  const edited=v3();edited.nearTemp.gfs_hrrr.w=1.75;
+  assert.equal(C.blend.upgradeProfilesV4(edited,srcs),edited,'edited nearTemp weight is kept');
+  const off=v3();off.nearTemp.gfs_seamless.on=false;
+  assert.equal(C.blend.upgradeProfilesV4(off,srcs),off,'a source switched off is kept');
+  const added=v3();added.nearTemp.icon_seamless={on:true,w:2};
+  assert.equal(C.blend.upgradeProfilesV4(added,srcs),added,'a source switched on is kept');
+  assert.equal(C.blend.upgradeProfilesV4(null,srcs),null);
+  const noTemp={near:untouched.near,far:untouched.far};assert.equal(C.blend.upgradeProfilesV4(noTemp,srcs),noTemp);
+}
 const fw=(v,i)=>C.blend.hourWeight(data,flat.ws,flat.rules,'gfs_hrrr',v,i);
 assert.equal(fw('temperature_2m',1),2.5);assert.equal(fw('temperature_2m',3),0);
 for(const v of ['precipitation','wind_speed_10m','wind_gusts_10m','dew_point_2m','apparent_temperature'])assert.equal(fw(v,1),3,v+' stays unchanged');
