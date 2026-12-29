@@ -50,14 +50,15 @@ def rule_prefix(rule):
 
 def check_lifecycle(doc):
     """Stop unless every rule is limited to data/runs/. Disabled rules count too: enabling one later must stay safe."""
-    if isinstance(doc, dict) and isinstance(doc.get("result"), dict): doc = doc["result"]   # Cloudflare API envelope
-    if isinstance(doc, dict):
-        if "rules" in doc: rules = doc["rules"]
-        elif "Rules" in doc: rules = doc["Rules"]
-        elif not doc: rules = []
-        else: raise Stop("lifecycle: no 'rules' or 'Rules' list in the document (refusing to treat it as no rules)")
-    else: rules = doc
-    if not isinstance(rules, list) or not all(isinstance(r, dict) for r in rules): raise Stop("lifecycle: expected a list of rules")
+    # every rules list anywhere it can be (Cloudflare, S3, Cloudflare's API envelope) is checked: never just the first
+    if isinstance(doc, list): lists = [doc]
+    elif isinstance(doc, dict):
+        holders = [doc] + ([doc["result"]] if isinstance(doc.get("result"), dict) else [])
+        lists = [h[k] for h in holders for k in ("rules", "Rules") if k in h]
+        if not lists and doc: raise Stop("lifecycle: no 'rules' or 'Rules' list in the document (refusing to treat it as no rules)")
+    else: raise Stop("lifecycle: expected a list of rules")
+    if not all(isinstance(x, list) and all(isinstance(r, dict) for r in x) for x in lists): raise Stop("lifecycle: expected a list of rules")
+    rules = [r for x in lists for r in x]
     for i, r in enumerate(rules):
         p = rule_prefix(r)
         if not p.startswith("data/runs/"):

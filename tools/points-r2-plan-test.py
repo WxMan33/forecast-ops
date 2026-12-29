@@ -103,7 +103,10 @@ ok_s3 = {"Rules": [{"ID": "pts", "Status": "Enabled", "Filter": {"Prefix": "data
 assert m.check_lifecycle(ok_cf) == 1 and m.check_lifecycle(ok_s3) == 1 and m.check_lifecycle({"rules": []}) == 0
 assert m.check_lifecycle({"result": ok_cf, "success": True}) == 1 and m.check_lifecycle({"result": {"rules": []}}) == 0
 for bad, why in [({"result": {"rules": [{"id": "env", "conditions": {"prefix": "data/"}}]}, "success": True}, "'data/'"),   # Cloudflare API envelope
-                 ({"lifecycle": [{"id": "x"}]}, "no 'rules'"), ({"rules": ["data/runs/"]}, "list of rules")]:
+                 ({"lifecycle": [{"id": "x"}]}, "no 'rules'"), ({"rules": ["data/runs/"]}, "list of rules"),
+                 ({"rules": [], "Rules": [{"ID": "s3", "Filter": {"Prefix": "data/"}}]}, "'data/'"),                 # ws2: both lists read
+                 ({"result": {"rules": []}, "rules": [{"id": "top", "conditions": {"prefix": "data/"}}]}, "'data/'"),  # envelope and top level
+                 ({"result": {"rules": [{"id": "in", "conditions": {"prefix": "data/keep/"}}]}, "rules": []}, "data/keep/")]:
     stops(lambda: m.check_lifecycle(bad), why)
 feeds, _ = m.load_feeds(F)
 for bad, why in [({"rules": [{"id": "all", "enabled": True, "conditions": {}}]}, "whole bucket"),
