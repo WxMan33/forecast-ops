@@ -72,6 +72,14 @@ jobs:
       - run: node tests/next48-heads-up.test.js
       - run: node tests/impact-cold-season.test.js
       - run: python tools/rrfs-point-test.py
+      - name: Point files (noaa-points), offline, including the quality contract when present
+        run: pip install -q eccodes==2.50.0 && python tools/noaa-points-test.py
+      - name: Data-quality reader (codes v1), when present
+        if: hashFiles('tests/data-quality.test.mjs') != ''
+        run: node tests/data-quality.test.mjs
+      - name: Point files on R2 (sync planner and fallback loader), when present
+        if: hashFiles('tools/points-r2-plan-test.py') != '' && hashFiles('tests/points-r2.test.js') != ''   # both files, not either
+        run: python tools/points-r2-plan-test.py && node tests/points-r2.test.js
       - run: node tests/forecast-clock.test.js
       - run: node tests/scoped-weights.test.js
       - run: node tests/maps.test.js
