@@ -44,13 +44,13 @@
      so the tab's forecast cache serves both pages and the saved weights are never changed here. */
   const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set() { /* read-only here */ } };
   const O = { Core: window.OpsCore, Data: D, store };
-  /* NOAA's own point files first (free and cleared for commercial use: HRRR to 48 h, then NBM; assets/snowmaking-noaa.js).
-     If they can't be used, the personal profile falls back to the Blend path below, as the Region map falls back to
-     Open-Meteo; the commercial profile has no other source. */
+  /* NOAA's own point files only (free and cleared for commercial use: HRRR to 48 h, then NBM; assets/snowmaking-noaa.js).
+     If they can't be used, the page says the forecast is unavailable. Only an explicit private opt-in (?data=personal,
+     never set by a shared link) falls back to the Blend path below, which asks Open-Meteo. */
   async function loadLive() {
     try { return await window.SnowmakingNoaa.load({ site, D, C }); }
     catch (e) {
-      if (D.commercial === true) throw e;
+      if (D.commercial === true || !window.SnowmakingRegion.personalOptIn()) throw e;
       const d = await loadBlend(); d.noaaWhy = String(e.message || e).replace(/^NOAA HRRR at this resort unavailable \((.*)\)$/, "$1"); return d;
     }
   }
@@ -512,7 +512,8 @@
     $("smSite").textContent = `${site.name}, ${site.state}`;
     if (isRegion) { ["smHead", "smSurface", "smZones", "smHandoff", "smNights", "smTimeline", "smEquip"].forEach((id) => { $(id).hidden = true; }); document.querySelector(".sm-decide").hidden = true; $("smRegion").hidden = false;
       document.querySelector(".sm-site .sm-sub").textContent = "tonight's best run per grid cell"; }
-    $("smSites").innerHTML = [...SITES, REGION].map((x) => `<a class="sm-tab" href="?site=${x.id}${caseId ? "&case=" + encodeURIComponent(caseId) : ""}"${x.id === site.id ? ' aria-current="page"' : ""} data-site="${x.id}">${esc(x.short)}</a>`).join("");
+    /* the tabs keep a frozen case, and the explicit private opt-in (so it never switches off silently); a copied link keeps neither */
+    $("smSites").innerHTML = [...SITES, REGION].map((x) => `<a class="sm-tab" href="?site=${x.id}${caseId ? "&case=" + encodeURIComponent(caseId) : ""}${window.SnowmakingRegion.personalOptIn() ? "&data=personal" : ""}"${x.id === site.id ? ' aria-current="page"' : ""} data-site="${x.id}">${esc(x.short)}</a>`).join("");
     if (isRegion) $("smAddEv").hidden = true; else $("smAddEv").addEventListener("click", () => openForm(null));
     /* share: the same view (resort, or the frozen sample) as a link; nothing else is carried */
     $("smCopy").addEventListener("click", async () => { const u = new URL(location.href); u.search = ""; u.searchParams.set("site", site.id); if (caseId) u.searchParams.set("case", caseId);

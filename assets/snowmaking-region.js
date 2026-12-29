@@ -52,6 +52,8 @@
     return need.length ? { why: `the file lacks ${need.join(", ")}` } : { answers: out };
   }
 
+  /* the explicit private, non-commercial opt-in: only this lets the page ask Open-Meteo when NOAA's files can't be used */
+  const personalOptIn = () => { try { return /[?&]data=personal(&|$)/.test(location.search); } catch (e) { return false; } };
   async function load({ sites, caseId }) {
     const cells = C.grid(BOX), points = [...cells, ...sites.map((s) => ({ lat: s.lat, lon: s.lon, site: s }))];
     if (caseId) return { points, cells: cells.length, answers: K.region(points), now: K.NOW, live: false, caseTitle: "Regional sample (" + (K.CASES[caseId] ? K.CASES[caseId].title : caseId) + ")" };
@@ -59,9 +61,9 @@
     const file = await D.getJSON(NATIVE, 15).catch(() => null), nat = nativeAnswers(file, points, now, { commercial: D.commercial === true });
     if (nat.answers) return { points, cells: cells.length, answers: nat.answers, now: Math.floor(now / C.H) * C.H, live: true, native: true, cycle: file.cycle,
       retrievedAt: (file && file.__retrievedAt) || new Date().toISOString(), generatedAt: file.generatedAt || null };
-    /* D.commercial comes from the shared data profile (?data=commercial; ws4's Event Manager slices). Until that is on this
-       page it is undefined and this page is personal, as today; once it is, its getJSON guard refuses Open-Meteo as well. */
-    if (D.commercial === true) throw new Error(`Native NOAA data unavailable (${nat.why}); no other source on the commercial profile`);
+    /* no Open-Meteo request unless the URL explicitly opts in to the private profile (?data=personal); the commercial
+       profile never does, and a shared link never carries the opt-in */
+    if (D.commercial === true || !personalOptIn()) throw new Error(`Native NOAA data unavailable (${nat.why})`);
     const url = "https://api.open-meteo.com/v1/forecast?" + new URLSearchParams({ latitude: points.map((p) => p.lat).join(","), longitude: points.map((p) => p.lon).join(","),
       hourly: VARS.join(","), models: "gfs_seamless", temperature_unit: "fahrenheit", wind_speed_unit: "mph", precipitation_unit: "inch", timezone: "GMT", timeformat: "unixtime", forecast_days: 2 });
     const [j, meta] = await Promise.all([D.getJSON(url, 30), D.loadModelMeta({ hrrr: "ncep_hrrr_conus", gfs: "ncep_gfs013" }).catch(() => ({}))]);
@@ -127,5 +129,5 @@
       markers.push(new maplibregl.Marker({ element: a, anchor: "left", offset: [-6, 0] }).setLngLat([s.lon, s.lat]).addTo(map));
     });
   }
-  window.SnowmakingRegion = { BOX, load, render, score, NATIVE, nativeAnswers, payload };
+  window.SnowmakingRegion = { BOX, load, render, score, NATIVE, nativeAnswers, payload, personalOptIn };
 })();

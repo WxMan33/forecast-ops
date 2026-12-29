@@ -63,7 +63,7 @@ const forecastRoute = (r, u, onAsk) => { const sp = new URL(u).searchParams; if 
         if (/ensemble-api\.open-meteo\.com|api\.weather\.gov|raw\.githubusercontent\.com\/WxMan33\/forecast-ops\/main\/feeds\//.test(u)) return r.abort(); // the Blend page's own ensemble, NWS and native RRFS requests, refused here
         if (/^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(u)) return r.abort(); // the Archivo webfont Event Manager also loads (falls back to system fonts offline)
         outside.push(u); return r.abort(); });
-      await page.goto(id === 'live' ? base : `${base}?case=${id}`);
+      await page.goto(id === 'live' ? base + '?data=personal' : `${base}?case=${id}`); // the Blend path asks Open-Meteo: only with the explicit private opt-in
       await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 15000 }).catch(() => {});
       const r = await page.evaluate(() => ({ ready: document.body.dataset.ready, when: (document.querySelector('.sm-when') || {}).textContent || '',
         hours: ((document.querySelector('[data-hours]') || {}).textContent || '').split(' ')[0], net: document.querySelector('[data-net-hours]')?.dataset.netHours, state: document.querySelector('[data-state]')?.dataset.state, skipped: document.querySelector('[data-skipped]')?.dataset.skipped, skipText: document.querySelector('[data-skipped]')?.textContent || '', limit: (document.querySelector('[data-limit]') || {}).dataset?.limit,
@@ -172,7 +172,7 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
     for (const w of [1366, 390, 320]) for (const id of ['sustained', 'split', 'rainmorning', 'unavailable']) {
       const ctx = await browser.newContext({ viewport: { width: w, height: 800 }, timezoneId: 'America/New_York' }), page = await ctx.newPage();
       await ctx.route('**/*', (r) => (r.request().url().startsWith('http://127.0.0.1') ? r.continue() : r.abort()));
-      await page.goto(base + (id === 'unavailable' ? '' : `?case=${id}`)); await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 20000 }).catch(() => {});
+      await page.goto(base + (id === 'unavailable' ? '?data=personal' : `?case=${id}`)); await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 20000 }).catch(() => {});
       const v = await page.evaluate(() => { const box = (q) => { const e = document.querySelector(q); if (!e || e.hidden || !e.offsetParent) return null; const b = e.getBoundingClientRect(); return { t: b.top, b: b.bottom, l: b.left }; };
         return { hx: document.documentElement.scrollWidth - innerWidth, head: box('#smHead'), surf: box('#smSurface'), big: box('.sm-big'), limit: box('#smHead .sm-limit'), tent: box('[data-tentative-line]'),
           zones: box('#smZones'), nights: box('#smNights'), vis: ['smSurface', 'smZones', 'smNights', 'smTimeline', 'smHandoff', 'smDetails'].filter((i) => !document.getElementById(i).hidden), h: innerHeight }; });
@@ -239,7 +239,7 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
     check(added && added.source.resort === 'snow-trails' && added.slots[0].phase === 'teardown' && added.slots.length === 4, 'events: "Add event" saves a record for the active resort with the edited type');
     check(added && added.loc.lat === 40.67253 && await page.locator('#smEvForm').isHidden() && (await page.locator('.sm-evpick[aria-pressed=true]').innerText()).includes('Sunday GS'), 'events: the new event is selected and the form closes');
     await ready(''); check(await page.locator('#smAddEv').isHidden(), 'events: no "Add event" while the forecast is unavailable');
-    check(await page.locator('#smHead .sm-limit').innerText() === "The forecast couldn't be loaded. Try again in a few minutes." && /request failed|network|Failed/i.test(await page.locator('[data-error]').textContent()) && !(await page.locator('.sm-why').evaluate((d) => d.open)), 'unavailable: plain words, the technical reason under "What failed" (closed)');
+    check(await page.locator('#smHead .sm-limit').innerText() === "The forecast couldn't be loaded. Try again in a few minutes." && /request failed|network|Failed|NOAA HRRR at this resort unavailable/i.test(await page.locator('[data-error]').textContent()) && !(await page.locator('.sm-why').evaluate((d) => d.open)), 'unavailable: plain words, the technical reason under "What failed" (closed)');
     check(errs.length === 0, `events: no script errors (${errs.join('; ')})`);
     await ctx.close();
   }
@@ -303,12 +303,12 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
       if (u.startsWith('https://api.open-meteo.com/v1/forecast')) return forecastRoute(r, u, (sp) => { if (sp.get('models') === 'gfs_seamless') lats.push(sp.get('latitude')); });
       if (/meta\.json/.test(u)) return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ last_run_initialisation_time: Math.floor(Date.now() / 1000) - 3600 }) });
       return r.abort(); });
-    await page.goto(base); await page.waitForFunction(() => document.body.dataset.ready);
+    await page.goto(base + '?data=personal'); await page.waitForFunction(() => document.body.dataset.ready);
     check((await page.textContent('#smSite')) === 'Perfect North Slopes area, IN' && lats[0] === '39.14717', `desktop sites: Perfect North by default (${lats[0]})`);
     await page.click('#smSites a[data-site="snow-trails"]'); await page.waitForFunction(() => document.body.dataset.ready);
     check((await page.textContent('#smSite')) === 'Snow Trails area, OH' && lats[1] === '40.67253', `desktop sites: Snow Trails tab loads its own point (${lats[1]})`);
     check(await page.$eval('#smSites a[aria-current="page"]', (a) => a.dataset.site) === 'snow-trails', 'desktop sites: current tab marked');
-    await page.goto(base); await page.waitForFunction(() => document.body.dataset.ready);
+    await page.goto(base + '?data=personal'); await page.waitForFunction(() => document.body.dataset.ready);
     check((await page.textContent('#smSite')) === 'Snow Trails area, OH', 'desktop sites: choice remembered');
     await page.goto(base + '?site=perfect-north&case=midnight'); await page.waitForFunction(() => document.body.dataset.ready);
     check((await page.getAttribute('#smSites a[data-site="snow-trails"]', 'href')) === '?site=snow-trails&case=midnight', 'desktop sites: tabs keep a frozen case');
@@ -327,7 +327,7 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
           return r.fulfill({ contentType: 'application/json', body: JSON.stringify(ans) }); }
         if (/meta\.json/.test(u)) return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ last_run_initialisation_time: Math.floor(Date.now() / 1000) - 3600 }) });
         return r.abort(); });
-      await page.goto(base + '?site=region' + (mode === 'case' ? '&case=sustained' : ''));
+      await page.goto(base + '?site=region' + (mode === 'case' ? '&case=sustained' : '&data=personal'));
       await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 20000 }).catch(() => {});
       const r = await page.evaluate(() => ({ ready: document.body.dataset.ready, lead: document.querySelector('[data-region-lead]')?.textContent || '', counts: window.__sm?.counts,
         cells: window.__sm?.cells.length, layer: !!window.__sm?.map.getLayer('sm-grid-fill'), pins: [...document.querySelectorAll('.sm-pin')].map((a) => a.getAttribute('href')),
@@ -350,6 +350,26 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
       if (mode === 'case') await page.screenshot({ path: path.join(out, `region-${dev}.png`), fullPage: true });
       await ctx.close();
     }
+  }
+  /* zero Open-Meteo traffic by default (heads-up #84 8185952800): with NOAA's point files unusable, the resort screen and
+     the Region map say the forecast is unavailable and ask Open-Meteo nothing, unless the URL carries the explicit private
+     opt-in (?data=personal); a copied link never carries it */
+  for (const [what, u, sel] of [['resort', '', '#smHead'], ['region', '?site=region', '#smRegion']]) {
+    const ctx = await browser.newContext({ ...DESK, timezoneId: 'America/New_York' }), page = await ctx.newPage(), om = [], errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await ctx.route('**/*', (r) => { const x = r.request().url();
+      if (x.startsWith('http://127.0.0.1')) return /\/feeds\/points\//.test(x) ? r.fulfill({ status: 404, body: '' }) : r.continue(); // NOAA's point files unusable
+      if (/open-meteo\.com/.test(x)) om.push(x); return r.abort(); });
+    await page.goto(base + u); await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 20000 }).catch(() => {});
+    const st = await page.evaluate((q) => ({ ready: document.body.dataset.ready, text: (document.querySelector(q) || {}).textContent || '' }), sel);
+    check(!om.length && st.ready === 'error' && /Forecast unavailable/.test(st.text) && !errors.length, `default, NOAA files unusable (${what}): forecast unavailable, no Open-Meteo request (${om.length} asked; ${st.ready})`);
+    om.length = 0; await page.goto(base + u + (u ? '&' : '?') + 'data=personal'); await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 20000 }).catch(() => {});
+    check(om.length > 0, `explicit private opt-in (${what}, ?data=personal): the labelled Open-Meteo fallback is still offered (${om.length} asked)`);
+    if (what === 'resort') { const link = await page.evaluate(async () => { document.getElementById('smCopy').click(); await new Promise((r) => setTimeout(r, 300)); return document.getElementById('smCopy').dataset.link || ''; });
+      const tab = await page.getAttribute('#smSites a[data-site="snow-trails"]', 'href');
+      check(tab === '?site=snow-trails&data=personal', `the site tabs keep the private opt-in, so it never switches off silently (${tab})`);
+      check(/snowmaking\.html\?site=/.test(link) && !/data=personal/.test(link), `a copied link never carries the private opt-in (${link.replace(/^https?:\/\/[^/]+/, '')})`); }
+    await ctx.close();
   }
   await browser.close(); srv.close();
   console.log(failed ? `FAILED ${failed}` : 'ok - snowmaking browser check'); process.exit(failed ? 1 : 0);
