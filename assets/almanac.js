@@ -413,7 +413,7 @@
       const t = A.meanTemps(d.oRows, d.nRows, p.from, d.thru), pr = A.accumulate(d.oRows, d.nRows, p.from, d.thru, 3);
       /* temperature */
       const rt = p.rankT ? A.rankBoth(p.rankT, y) : null, lt = t.complete ? A.leadRank(rt, t.departure) : null;
-      cards.push(card({ id: `${p.key}T`, period: `${p.label} · ${span}`, kind: "Temperature", days, rank: rt, lead: lt, words: { high: "warmest", low: "coldest" },
+      cards.push(card({ id: `${p.key}T`, period: `${p.label} · ${span}`, basis: `vs. ${span} in every year`, kind: "Temperature", days, rank: rt, lead: lt, words: { high: "warmest", low: "coldest" },
         primary: t.mean != null ? `${t.mean.toFixed(1)}°F` : "—", primaryNote: "mean temperature",
         dep: t.complete ? { v: t.departure, txt: t.departure === 0 ? "at normal" : `${sgn(t.departure, 1, "°F")} ${t.departure > 0 ? "above" : "below"} normal`, cls: t.departure > 0 ? "warm" : t.departure < 0 ? "cold" : "" } : null,
         support: t.meanHigh != null ? `Mean high ${t.meanHigh.toFixed(1)}° · mean low ${t.meanLow.toFixed(1)}°${t.normalMean != null && !t.normalMissing.length ? ` · normal ${t.normalMean.toFixed(1)}°` : ""}` : "",
@@ -423,7 +423,7 @@
       /* precipitation */
       const rp = p.rankP ? A.rankBoth(p.rankP, y) : null, lp = pr.complete ? A.leadRank(rp, pr.departure) : null;
       const pct = pr.complete && pr.normal ? Math.round((pr.total / pr.normal) * 100) : null;
-      cards.push(card({ id: `${p.key}P`, period: `${p.label} · ${span}`, kind: "Precipitation", days, rank: rp, lead: lp, words: { high: "wettest", low: "driest" },
+      cards.push(card({ id: `${p.key}P`, period: `${p.label} · ${span}`, basis: `vs. ${span} in every year`, kind: "Precipitation", days, rank: rp, lead: lp, words: { high: "wettest", low: "driest" },
         primary: !pr.complete ? "—" : pr.traceOnly ? "Trace" : `${pr.total.toFixed(2)}″`, primaryNote: "total",
         dep: pr.complete && pr.departure != null ? { v: pr.departure, txt: pr.departure === 0 ? "at normal" : `${sgn(pr.departure, 2, "″")} ${pr.departure > 0 ? "above" : "below"} normal`, cls: pr.departure > 0 ? "wet" : pr.departure < 0 ? "dry" : "" } : null,
         support: pr.normal != null && !pr.normalMissing.length ? `Normal ${pr.normal.toFixed(2)}″${pct != null ? ` · ${pct}% of normal` : ""}` : "",
@@ -466,7 +466,8 @@
     const det = `${o.id}Det`;
     return `<article class="wncard ${level}">
       <div class="wnhead"><span class="wnper">${esc(o.period)}</span><span class="wnkind">${esc(o.kind)}</span></div>
-      ${head && !o.incomplete ? `<div class="wnbadge standing ${level === "strong" ? "emph" : level === "notable" ? "noteworthy" : "quiet"} ${L.side === "high" ? (o.kind === "Temperature" ? "warm" : "wet") : (o.kind === "Temperature" ? "cold" : "dry")}">${esc(head)}</div>` : ""}
+      ${head && !o.incomplete ? `<div class="wnbadge standing ${level === "strong" ? "emph" : level === "notable" ? "noteworthy" : "quiet"} ${L.side === "high" ? (o.kind === "Temperature" ? "warm" : "wet") : (o.kind === "Temperature" ? "cold" : "dry")}">${esc(head)}</div>
+      <div class="wnbasis">${esc(o.basis)}</div>` : ""}
       <div class="wnbig">${o.primary}<small>${esc(o.primaryNote)}</small></div>
       ${o.incomplete ? `<div class="wndep unavail">Incomplete: ${esc(o.incomplete)}. No departure or rank.</div>` : o.dep ? `<div class="wndep ${o.dep.cls}">${esc(o.dep.txt)}</div>` : ""}
       ${o.support ? `<div class="wnsup">${esc(o.support)}</div>` : ""}
