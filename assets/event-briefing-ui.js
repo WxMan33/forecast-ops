@@ -490,6 +490,9 @@
     const lightTxt = view.lightAll && view.lightAll.off ? 'not available' : !lcOk.length ? 'unavailable for the event hours' : lcWord
       ? `${lcWord}, ${clockSpan(lightStart(lcHrs[0]), lightStart(lcHrs[lcHrs.length - 1]) + H, tz, b.all.startMs)}${lcOk.length < lc.length ? '; some hours unavailable' : ''}`
       : `Low (not zero)${lcOk.length < lc.length ? '; some hours unavailable' : ''}`;
+    /* commercial: the NBM's own peak chance, labelled model guidance (owner decision, heads-up #84 8195527006) */
+    const nbmPk = view.lightAll && !view.lightAll.off && view.lightAll.nbm;
+    const lightNbm = nbmPk ? ` · NBM thunder chance up to ${Math.round(nbmPk.v)}%${nbmPk.win ? ` (for a ${nbmPk.win} h window)` : ''}, model guidance` : '';
     /* the schedule once, as a small by-phase table: exact times (half hours kept) and that phase's weather */
     const phaseWx = (ph) => {
       const js = V.span.map((_, j) => j).filter((j) => startOf(j) < ph.endMs && startOf(j) + H > ph.startMs);
@@ -512,7 +515,7 @@
         <div class="pv-iss">${stamp}</div></header>
       ${LD ? root.EventLead.printLead(LD.L, { tz, next: nextCk, headline: decision }) : `<div class="pv-takeaway"><h2 class="pv-dec">${esc(decision)}</h2>
         <p class="pv-lead-next"><b>Next weather check:</b> ${nextCk ? `${esc(date(nextCk.at, tz))}, ${esc(clock(nextCk.at, tz))} ${esc(zone(nextCk.at, tz))} · ${esc(nextCk.what)}` : 'Now: use radar and lightning detection.'}</p></div>`}
-      <p class="pv-keyline" data-pv="peaks"><span><b>Peak hourly rain chance:</b> ${esc(peakTxt)}</span><span><b>Lightning potential:</b> ${esc(lightTxt)}${res.ctx && res.ctx.th && res.ctx.th.placeholder ? ' (placeholder thresholds, preview)' : ''}</span></p>
+      <p class="pv-keyline" data-pv="peaks"><span><b>Peak hourly rain chance:</b> ${esc(peakTxt)}</span><span><b>Lightning potential:</b> ${esc(lightTxt + lightNbm)}${res.ctx && res.ctx.th && res.ctx.th.placeholder ? ' (placeholder thresholds, preview)' : ''}</span></p>
       ${view.planner && view.planner.print && view.planner.print.length ? `<p class="pv-keyline pv-planner" data-pv="planner">${view.planner.print.map((x) => `<span data-pl="${esc(x.key)}"><b>${esc(x.label)}:</b> ${esc(x.text)}</span>`).join('')}</p>` : ''}
       <h2 class="pv-section">What to plan for</h2>
       <ul class="pv-plan">${lines.map((l) => `<li data-key="${esc(l.key)}">${esc(l.text)}</li>`).join('')}${watch.filter((l) => l.key === 'winter').map((l) => `<li data-key="winter">${esc(l.text)}</li>`).join('')}</ul>

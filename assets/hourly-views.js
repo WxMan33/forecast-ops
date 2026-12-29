@@ -103,11 +103,15 @@
       : c.state === "rated" ? { state: "flag", icon: HZ_ICON[c.key] || "", text: "–", why: c.why } : { state: "clear", text: "–", why: c.why || "No concern identified" };
     const summary = con.summary.map((c) => { const x = cellOf(c, c.keys ? c.keys.map((k) => HZ_ICON[k]).join("") : ""); if (c.count > 1) x.text += ` ×${c.count}`; return x; });
     /* lightning potential for every hour, in plain words (the Thunder page's tiers; colour only where it is raised) */
+    const nbmTh = ctx.th && ctx.th.source === "NBM" && ctx.th.win ? ctx.th : null;
     const lightningCells = hrs.map((h) => {
       if (h.state !== "ok") return { state: "missing", text: "n/a", why: h.state === "beyond" ? "Beyond the hourly guidance" : "No guidance for this hour" };
       if (!h.thunder || h.thunder === "nodata") return { state: "missing", text: "Unavail.", why: "Lightning guidance unavailable for this hour" };
       const w = LIGHTNING_WORD[h.thunder] || "Unavailable", raised = h.thunder !== "normal";
-      return raised ? { state: "concern", tier: h.thunder, icon: "ϟ", text: w, why: `Lightning potential ${w.toLowerCase()} (forecast signal, not detected lightning)` } : { state: "clear", text: "Low", why: "Lightning potential low, not zero (forecast signal, not detected lightning)" };
+      /* commercial: the NBM's chance for this hour, or for the 3 or 6 h window the hour falls in past its first 36 h */
+      const nv = nbmTh ? nbmTh.pct(h.ms) : null, nw = nv != null ? nbmTh.win(h.ms) : null;
+      const nbm = nv != null ? ` · NBM thunder chance ${Math.round(nv)}%${nw ? ` in this ${nw} h window` : " this hour"}` : "";
+      return raised ? { state: "concern", tier: h.thunder, icon: "ϟ", text: w, why: `Lightning potential ${w.toLowerCase()} (forecast signal, not detected lightning)${nbm}` } : { state: "clear", text: "Low", why: `Lightning potential low, not zero (forecast signal, not detected lightning)${nbm}` };
     });
     const values = valueRows(hrs, now, "No data", qualityWhy(ctx)).filter((r) => r.key !== "chance").map((r) => (r.key === "pop" ? { ...r, label: "Rain chance", sub: "" } : r.key === "qpf" ? { ...r, label: "Rain amount", sub: "inches" } : r));
     /* fixed parts (no slots): the columns are times, and an amount at a time is the hour ending then, so each rain amount
