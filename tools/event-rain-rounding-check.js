@@ -7,6 +7,7 @@
    chance set to one value (2.4, 2.5, 4.99, 5.0) and no rain amount: the real page, engines and printout draw from it.
    Usage: node tools/event-rain-rounding-check.js [out-dir] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
 const sim = require('../tests/fixtures/source-sim.js');
 const root = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(require('node:os').tmpdir(), 'event-rain-rounding')); fs.mkdirSync(out, { recursive: true });
@@ -33,7 +34,7 @@ const CASES = [{ X: 2.4, shown: '<5%', none: true }, { X: 2.5, shown: '5%', none
         return r.fulfill({ status: 200, headers: CORS, body: '' }); });
       await p.clock.install({ time: new Date(NOW - 60000) }); await p.clock.pauseAt(new Date(NOW));
       await p.addInitScript(() => { localStorage.setItem('ops_theme', JSON.stringify('light')); localStorage.setItem('beta_analytics_optout', '1'); window.print = () => {}; });
-      await p.goto(base + '/event-beta.html');
+      await p.goto(personal(base + '/event-beta.html'));
       for (let i = 0; i < 300 && !(await p.evaluate(() => document.body.dataset.loaded && document.querySelector('#evGrid .hg-t') && document.querySelector('#printView .pv-p2'))); i++) { await p.clock.runFor(200); await new Promise((r) => setTimeout(r, 30)); }
       await p.waitForTimeout(300);
       const r = await p.evaluate(() => ({

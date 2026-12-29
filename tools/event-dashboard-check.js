@@ -5,6 +5,7 @@
    match, and the existing Cincinnati overnight and missing-hour fixtures. Real engines and page; data is synthetic.
    Usage: node tools/event-dashboard-check.js [screenshot-dir] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { execFileSync } = require('node:child_process'), { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(require('node:os').tmpdir(), 'event-dashboard')); fs.mkdirSync(out, { recursive: true });
 const ORL = fs.readFileSync(path.join(root, 'tests/fixtures/event-orlando-data.js'), 'utf8'), CIN = fs.readFileSync(path.join(root, 'tests/fixtures/event-polish-data.js'), 'utf8');
@@ -18,7 +19,7 @@ async function open(browser, base, { fixture, query = '', device = PHONE, theme 
   if (clock) await p.clock.install({ time: new Date(clock) });
   await p.addInitScript((t) => { localStorage.setItem('ops_theme', JSON.stringify(t)); localStorage.setItem('beta_analytics_optout', '1'); window.print = () => {}; }, theme);
   await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.origin !== base) return r.fulfill({ status: 200, body: '' }); if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: fixture + '\n' + fs.readFileSync(path.join(root, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
-  await p.goto(`${base}/event-beta.html${query}`);
+  await p.goto(personal(`${base}/event-beta.html${query}`));
   const ok = await p.waitForFunction(() => document.body.dataset.loaded || document.body.dataset.readiness === 'pending', null, { timeout: 20000 }).then(() => true, () => false);
   if (!ok) throw new Error(`page did not load: decision "${await p.locator('#decision').innerText().catch(() => '?')}" errors ${errors.join('; ')}`);
   await p.waitForTimeout(300);

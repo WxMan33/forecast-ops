@@ -34,4 +34,10 @@ m = O.build({ windows: [...W, all], rows: [], hourlyEndMs: T0 - 10 * D, R: R("pe
 eq([m.state, new Date(m.outlookAt).toISOString().slice(0, 10)], ["beyond", "2026-11-17"], "beyond: no numbers; outlook starts 9 days before");
 eq(O.build({ windows: [...W, all], rows: rows.slice(0, 1), hourlyEndMs: T0 - 2 * D, R: R("pending"), day, now: T0 - 9.5 * D }).state, "beyond", "beyond: past the rows' last day");
 eq(O.build({ windows: [...W, all], rows: null, hourlyEndMs: T0 - 2 * D, R: R("pending"), day, now: T0 - 8 * D }).state, "unavailable", "outlook failed to load: says so, keeps timing");
+/* commercial profile (offered: false): no daily figures past the hourly range, only when the briefing reaches the event; never "could not be loaded" */
+{ const c = O.build({ windows: [...W, all], rows: [], hourlyEndMs: T0 - 2 * D, R: R("pending"), day, now: T0 - 9 * D, offered: false });
+  const ch = O.html(c, { dayName: () => "", when: () => "Thu, Nov 19, about 2 AM EST" }, '<a data-remind="ics">r</a>');
+  eq(c.state, "later", "commercial: state later, whatever the date");
+  ok(/Forecast figures start when guidance reaches the event's dates\./.test(ch) && /reach setup around/.test(ch) && /data-remind/.test(ch) && !/could not be loaded|10-day|High \/ low/.test(ch), "commercial: the start line, timing and reminder; no failure wording, no 10-day promise, no figures");
+  eq(O.build({ windows: [...W, all], rows: [], hourlyEndMs: T0 + 8 * H, R: R("ready"), day, now: T0 - D, offered: false }).state, "none", "commercial: nothing once the hourly briefing covers the event"); }
 console.log(`ok - ${n} early outlook checks passed`);

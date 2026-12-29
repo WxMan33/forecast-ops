@@ -9,12 +9,26 @@
   const BUI = window.EventBriefingUI;
   const E = window.EventStore, UP = window.BetaUpcoming, SEEN = "beta_event_seen_v1";
   const Q = new URLSearchParams(location.search);
+  /* private details (the event, a city, the day) travel in the URL fragment (#e=…), which browsers never send to a
+     server, so no access log or third party sees them; older links carry them in the query (?e=…) and still open */
+  const PRIVATE = ["e", "lat", "lon", "name", "tz", "day"];
+  const hashParams = () => { const h = location.hash.slice(1); return new URLSearchParams(/=/.test(h) ? h : ""); };
+  const hashView = () => { const h = location.hash.slice(1); return /=/.test(h) ? hashParams().get("v") || "" : h; };
+  /* an older link: move its private details into the fragment now, so a refresh or a copied address doesn't send them again */
+  if (PRIVATE.some((k) => Q.has(k))) { const u = new URL(location.href), h = hashParams(); PRIVATE.forEach((k) => { if (Q.has(k)) { if (!h.has(k)) h.set(k, Q.get(k)); u.searchParams.delete(k); } });
+    const v = location.hash.slice(1); if (v && !/=/.test(v)) h.set("v", v); u.hash = h.toString(); history.replaceState(null, "", u.toString()); }
+  /* read after the move above, so an older link's details count as the fragment's (no reload on return from #upcoming; ws3) */
+  const HP = hashParams(), P = (k) => (HP.has(k) ? HP.get(k) : Q.get(k));
+  /* the fragment's private details, kept when the day changes; a plain view (#upcoming) replaces them, as before */
+  const setHashParam = (k, v) => { const u = new URL(location.href), h = hashParams(); h.set(k, v); u.hash = h.toString(); history.replaceState(null, "", u.toString()); };
   E.migrate(); // the earlier single saved event becomes the first item in Upcoming events
+  /* the personal profile is opt-in (?data=personal): the page's own addresses keep it, so it never switches silently */
+  const keepProfile = (u) => (/[?&]data=personal(&|$)/.test(location.search) ? u + (u.includes("?") ? "&" : "?") + "data=personal" : u);
   /* ?ev=<id> opens an event from Upcoming (and survives a refresh); otherwise the last one opened */
   const storedOk = (id) => { const x = id ? E.getEvent(id) : null; return x && (!C.event.validate(x).length || !fin(x.loc.lat)) ? x : null; };
   /* a link can carry a whole event (?e=…) or just a city (?lat=&lon=&name=&tz=) for a sample there */
-  const linkEvent = Q.get("e") ? S.eventFromParam(Q.get("e"), C) : null;
-  const linkCity = (() => { const lat = parseFloat(Q.get("lat")), lon = parseFloat(Q.get("lon")); return fin(lat) && fin(lon) ? { name: Q.get("name") || `${lat.toFixed(3)}, ${lon.toFixed(3)}`, lat, lon, tz: Q.get("tz") || null } : null; })();
+  const linkEvent = P("e") ? S.eventFromParam(P("e"), C) : null;
+  const linkCity = (() => { const lat = parseFloat(P("lat")), lon = parseFloat(P("lon")); return fin(lat) && fin(lon) ? { name: P("name") || `${lat.toFixed(3)}, ${lon.toFixed(3)}`, lat, lon, tz: P("tz") || null } : null; })();
   /* ?sample=wedding or ?sample=festival opens that sample (dated from today) instead of the concert sample */
   const sampleKind = Object.prototype.hasOwnProperty.call(S.SAMPLES, Q.get("sample") || "") ? Q.get("sample") : null;
   const sampleAt = (city) => sampleKind ? S.SAMPLES[sampleKind].make(C, Date.now(), (city && city.tz) || "America/New_York", city || null)
@@ -28,7 +42,7 @@
   /* multi-day events (EventDays): "plan" is the planner's whole event (what is saved, edited and shared); "ev" is what the
      briefing covers: the selected day's scheduled time for a multi-day event, otherwise the event itself, unchanged */
   const DY = window.EventDays;
-  let plan = ev, dayPick = /^(\d{4}-\d{2}-\d{2}|all)$/.test(Q.get("day") || "") ? Q.get("day") : null, dayList = [];
+  let plan = ev, dayPick = /^(\d{4}-\d{2}-\d{2}|all)$/.test(P("day") || "") ? P("day") : null, dayList = [];
   function applyDay(now = Date.now()) {
     dayList = DY ? DY.days(C, plan) : [];
     if (dayList.length < 2) { ev = plan; return; }
@@ -38,19 +52,25 @@
   }
   /* header "Overview": a real event (opened from a shared link or saved here) opens Overview at its venue; a sample keeps
      Overview's own point (a sample opened from a city link is already at that city) */
-  const overviewHref = () => { if (isSample()) return O.shareUrl("index.html"); const u = new URL("index.html", location.href);
-    u.search = new URLSearchParams({ lat: plan.loc.lat, lon: plan.loc.lon, name: plan.loc.name }).toString(); return u.toString(); };
-  const syncOverview = () => { const a = document.querySelector(".bx-head-in > a.bx-btn:last-child"); if (a) a.href = overviewHref(); };
+  const overviewHref = () => (isSample() ? O.shareUrl("index.html") : new URL("index.html", location.href).toString());
+  /* a real event's venue reaches Overview through this site's own storage, never in the address */
+  const syncOverview = () => { const a = document.querySelector(".bx-head-in > a.bx-btn:last-child"); if (!a) return; a.href = overviewHref();
+    if (!a.dataset.venueHandoff) { a.dataset.venueHandoff = "1"; a.addEventListener("click", () => { if (!isSample()) O.store.set("ops_loc", { name: plan.loc.name, lat: plan.loc.lat, lon: plan.loc.lon }); }); } };
   const setPlan = (x) => { plan = x; applyDay(); syncOverview(); };
   applyDay();
   const isSample = () => !!plan.sample, isStored = () => !!(plan.id && E.getEvent(plan.id));
   /* a saved event opened again in a later session (approximate, per browser) */
   if (!linkEvent && !linkCity && !isSample()) { const last = O.store.get(SEEN, null); let sess = null; try { sess = sessionStorage.getItem("beta_sess_seen"); sessionStorage.setItem("beta_sess_seen", "1"); } catch (e) { /* no storage */ }
     if (last && !sess) U.track("event_revisited"); }
-  const link = () => { const u = new URL(location.href); u.hash = ""; u.search = isSample() ? new URLSearchParams(plan.sampleKind && plan.loc.name === S.SAMPLES[plan.sampleKind].venue.name ? { sample: plan.sampleKind }
-    : { ...(plan.sampleKind ? { sample: plan.sampleKind } : {}), lat: plan.loc.lat, lon: plan.loc.lon, name: plan.loc.name, tz: plan.tz }) : new URLSearchParams({ e: S.eventToParam(plan) });
-    if (ev.day) u.searchParams.set("day", ev.day.date); else if (dayList.length > 1 && dayPick === "all") u.searchParams.set("day", "all"); // a multi-day event opens on the day being looked at
-    const x = !isSample() && window.EventThreats && window.EventThreats.shareParams ? window.EventThreats.shareParams(plan) : null; if (x) Object.entries(x).forEach(([k, v]) => u.searchParams.set(k, v)); // weather threats: airports travel beside the event, never inside e
+  /* the query says only which profile and sample; the event, its place and times, a city and the day go in the fragment */
+  const link = (view = "") => { const u = new URL(location.href), sampleOnly = isSample() && plan.sampleKind && plan.loc.name === S.SAMPLES[plan.sampleKind].venue.name;
+    u.search = new URLSearchParams(isSample() && plan.sampleKind ? { sample: plan.sampleKind } : {}).toString();
+    u.searchParams.set("data", "commercial"); // a shared link always opens on the commercial profile: a personal (Open-Meteo) session never reaches a customer
+    const h = new URLSearchParams(isSample() ? (sampleOnly ? {} : { lat: plan.loc.lat, lon: plan.loc.lon, name: plan.loc.name, tz: plan.tz }) : { e: S.eventToParam(plan) });
+    if (ev.day) h.set("day", ev.day.date); else if (dayList.length > 1 && dayPick === "all") h.set("day", "all"); // a multi-day event opens on the day being looked at
+    const x = !isSample() && window.EventThreats && window.EventThreats.shareParams ? window.EventThreats.shareParams(plan) : null; if (x) Object.entries(x).forEach(([k, v]) => h.set(k, v)); // weather threats: airports travel beside the event (they hint at its place), never inside e
+    if (view && [...h.keys()].length) h.set("v", view);
+    u.hash = [...h.keys()].length ? h.toString() : view;
     return u.toString(); };
   /* Print / PDF sits in the toolbar with the other page controls (before Feedback); live once a briefing is ready */
   const PRINT_ICON = '<svg class="bx-ico" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 6V1.5h8V6M4 12H2.5A1 1 0 0 1 1.5 11V7a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H12M4 9.5h8v5H4z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
@@ -66,22 +86,23 @@
       if (isSample()) setPlan(sampleAt({ ...p, tz })); else setPlan({ ...plan, loc: { name: p.name, lat: p.lat, lon: p.lon }, tz });
       run(); } });
   head.onRefresh(() => run());
+  syncOverview(); // the header's Overview hands a real event's venue over through storage, not the address
   /* on a phone the toolbar shows Print and Feedback as icons: keep their names for screen readers and a tooltip */
   const fbName = () => { const f = document.getElementById("bxFeedback"); if (f && !f.title) { f.title = "Feedback"; f.setAttribute("aria-label", "Feedback"); } };
   fbName(); addEventListener("load", fbName); setTimeout(fbName, 1500);
   { const pc = $("picker").querySelector(".bx-ppcopy"); if (pc) pc.title = "Copy a link to this event (also under Share)"; }
   /* first visit: the sample briefing says what it is and offers a blank event of the planner's own */
-  $("addOwnBtn").addEventListener("click", () => UP.editEvent(null, { title: "Add event", onSaved: (rec) => { setPlan(rec); E.setLast(rec.id); O.store.set(SEEN, Date.now()); history.replaceState(null, "", `?ev=${encodeURIComponent(rec.id)}`); upCount(); run(); } }));
-  $("editBtn").addEventListener("click", () => UP.editEvent(plan, { title: isStored() ? "Edit event" : "Save as your event", onSaved: (rec) => { setPlan(rec); E.setLast(rec.id); O.store.set(SEEN, Date.now()); history.replaceState(null, "", `?ev=${encodeURIComponent(rec.id)}`); upCount(); run(); } }));
-  $("resetBtn").addEventListener("click", () => { E.setLast(null); history.replaceState(null, "", location.pathname); dayPick = null; setPlan(sampleAt(null));
+  $("addOwnBtn").addEventListener("click", () => UP.editEvent(null, { title: "Add event", onSaved: (rec) => { setPlan(rec); E.setLast(rec.id); O.store.set(SEEN, Date.now()); history.replaceState(null, "", keepProfile(`?ev=${encodeURIComponent(rec.id)}`)); upCount(); run(); } }));
+  $("editBtn").addEventListener("click", () => UP.editEvent(plan, { title: isStored() ? "Edit event" : "Save as your event", onSaved: (rec) => { setPlan(rec); E.setLast(rec.id); O.store.set(SEEN, Date.now()); history.replaceState(null, "", keepProfile(`?ev=${encodeURIComponent(rec.id)}`)); upCount(); run(); } }));
+  $("resetBtn").addEventListener("click", () => { E.setLast(null); history.replaceState(null, "", keepProfile(location.pathname)); dayPick = null; setPlan(sampleAt(null));
     if (missingId) { missingId = null; delete document.body.dataset.missing; const pc = $("picker").querySelector(".bx-ppcopy"); if (pc) pc.hidden = false; $("editBtn").hidden = false; $("shareMenu").hidden = false; $("resetBtn").textContent = "Use sample event"; $("secDetails") && ($("secDetails").hidden = false); briefStarted = true; }
     run(); });
   /* two views on one page: the briefing (main screen) and Upcoming events (#upcoming) */
   let briefStarted = false;
   function upCount() { const n = E.events().length; $("upLink").textContent = n ? `Upcoming events (${n})` : "Upcoming events"; }
   function view() {
-    const up = location.hash === "#upcoming"; document.body.dataset.view = up ? "upcoming" : "brief"; $("briefView").hidden = up; $("upView").hidden = !up;
-    if (up) { U.track("upcoming_opened"); UP.render($("upView"), { onOpen: (id) => { location.href = `${location.pathname}?ev=${encodeURIComponent(id)}`; } }); window.scrollTo(0, 0); }
+    const up = hashView() === "upcoming"; document.body.dataset.view = up ? "upcoming" : "brief"; $("briefView").hidden = up; $("upView").hidden = !up;
+    if (up) { U.track("upcoming_opened"); UP.render($("upView"), { onOpen: (id) => { location.href = keepProfile(`${location.pathname}?ev=${encodeURIComponent(id)}`); } }); window.scrollTo(0, 0); }
     else { upCount(); if (missingId) { notSaved(); return; } if (!briefStarted) { briefStarted = true; run(); } }
   }
   function notSaved() {
@@ -95,7 +116,9 @@
       <p class="bx-note">Ask the person who sent it for the <b>Share</b> link (Share → Copy event link), which opens the event on any device, or import their workspace file under <a href="#upcoming">Upcoming events</a> → Workspace → Import workspace.</p>`;
     $("secTimeline").hidden = true; $("evChartsSec").hidden = true; $("secDetails") && ($("secDetails").hidden = true);
   }
-  window.addEventListener("hashchange", view);
+  /* another link pasted into this tab changes only the fragment: open what it carries, as a new address would */
+  const carried = (h) => ["e", "lat", "lon", "name", "tz"].map((k) => h.get(k) || "").join("|");
+  window.addEventListener("hashchange", () => { const h = hashParams(); if (/=/.test(location.hash) && carried(h) !== carried(HP)) { location.reload(); return; } view(); });
   if (isSample()) U.track("sample_opened");
 
   /* one recovery of rate-limited sources per briefing load; a new load (venue, schedule or ↻) cancels it */
@@ -225,7 +248,7 @@
         edge(); row.addEventListener("scroll", edge, { passive: true }); if (window.ResizeObserver) new ResizeObserver(edge).observe(row); } }
     host.querySelectorAll("[data-day]").forEach((btn) => btn.addEventListener("click", () => { if (btn.dataset.day === dayPick) return;
       dayPick = btn.dataset.day; applyDay();
-      const u = new URL(location.href); u.searchParams.set("day", dayPick); history.replaceState(null, "", u.toString());
+      setHashParam("day", dayPick);
       run(); }));
   }
   function context() {
@@ -284,7 +307,9 @@
   }
   function renderSupport(res,b,now=Date.now()) {
     const open=$("sourceCoverage").querySelector('details')?.open;
-    res.support=window.ForecastSupport.analyze({C,B:res.ctx.B,requested:res.RB?.ws||res.ctx.ws,rules:res.ctx.rules,
+    /* sources the venue has no NOAA site for (commercial) aren't expected here, so coverage doesn't list them */
+    const notHere=res.ctx.B.notHere||[],req=res.RB?.ws?Object.fromEntries(Object.entries(res.RB.ws).filter(([id])=>!notHere.includes(id))):res.ctx.ws;
+    res.support=window.ForecastSupport.analyze({C,B:res.ctx.B,requested:req,rules:res.ctx.rules,
       start:Math.max(b.all.startMs,Math.floor(now/3600e3)*3600e3),end:b.all.endMs,now,names:U.NAMES,meta:res.ctx.meta||{},nws:res.NW,rainLimited:rainLimitedOf(b)});
     $("sourceCoverage").innerHTML=BUI.sourceHtml({...res,feeds:res.eventFeeds||res.feeds})+(res.sample?'':window.ForecastSupport.html(res.support));
     if(open)$("sourceCoverage").querySelector('details').open=true;
@@ -317,16 +342,30 @@
     $("leadBody").innerHTML = LEAD.leadHtml(L, { tz: ev.tz, lat: ev.loc.lat, lon: ev.loc.lon });
     officialBlock(res.alerts);
   }
+  /* commercial snow: NBM leads only when its snowfall covers every hour of the event's totals (the hours ending after the
+     start through the end); otherwise the amount is the official NWS forecast's, labelled so, and the box says why */
+  /* NBM's snowfall reaches every event hour: hourly to f048, then whole windows that fill the event exactly (ops-core sourceValue) */
+  function nbmCovers(ctx, b) {
+    const md = ctx.B.models.ncep_nbm_conus, ix = new Map(ctx.B.ms.map((m, i) => [m, i])), use = [];
+    if (!md || !md.h || !md.h.snowfall) return false;
+    for (let m = Math.floor(b.all.startMs / H) * H + H; m <= b.all.endMs; m += H) { if (!ix.has(m)) return false; use.push(ix.get(m)); }
+    return !!C.blend.sourceValue(md, "snowfall", "sum", use, ctx.B);
+  }
   function render(res, { recovered = false } = {}) {
-    const ctx = res.ctx, tz = ev.tz, now = ctx.now, thr = { gust: ev.gust || 25 };
+    let ctx = res.ctx; const tz = ev.tz, now = ctx.now, thr = { gust: ev.gust || 25 };
     if (isSample() && !plan.picked) { const v = plan.loc.name === S.SAMPLE_VENUE.name ? null : plan.loc; setPlan({ ...S.pickSample(ctx, C, plan.tz, [1, 2, 3], v), picked: true }); context(); }
     /* guidance reused from this tab's short cache keeps its original retrieval time and is labelled as a saved copy
        (a copy under a minute old is simply current) */
     const got = Object.keys(ctx.ws).map((id) => ctx.B.models[id]).filter(Boolean), oldest = Math.min(...got.map((m) => Date.parse(m.retrievedAt)).filter(fin));
     const saved = got.some((m) => m.fromCache && ctx.B.viewedAt - Date.parse(m.retrievedAt) > 60e3);
     head.setUpdated(saved && fin(oldest) ? oldest : ctx.B.viewedAt, { saved: saved && fin(oldest) }); updatedMs = saved && fin(oldest) ? oldest : ctx.B.viewedAt;
-    const b = S.eventBrief(ctx, ev, thr);
+    let b = S.eventBrief(ctx, ev, thr), snowFrom = res.snowFrom || null, snowWhy = null;
     if (b.error) { $("decision").textContent = b.error; return; }
+    if (snowFrom === "NBM" && !nbmCovers(ctx, b)) {
+      snowWhy = "NBM snowfall doesn't cover every event hour";
+      const swap = ctx.ws.nws_grid ? "nws_grid" : null, rules = { ...(ctx.rules || {}), absoluteByVar: { ...((ctx.rules || {}).absoluteByVar || {}), snowfall: swap ? { [swap]: 1 } : {} } };
+      ctx = { ...ctx, rules, opts: { ...ctx.opts, rules } }; snowFrom = swap ? "NWS" : null; b = S.eventBrief(ctx, ev, thr);
+    }
     /* the operational check comes from the schedule and the clock (S.opCheck); the next model update is shown on its own,
        because it comes from each browser's own model metadata */
     const top = b.top, checks = S.checkAgain(ctx, b, U.NAMES), op = S.opCheck(ctx, b), mu = S.nextModelUpdate(ctx, U.NAMES, b.all.endMs);
@@ -334,6 +373,7 @@
     dayPicker(ctx, thr);
     /* one set of hourly values for everything below: the grid, the phase summaries and the printout */
     const V = window.HourlyViews.eventView({ C, S, M: window.HourlyModel, ctx, brief: b, thr, tz, now });
+    V.snowFrom = snowFrom; V.snowWhy = snowWhy; // the commercial snow amount's one source (NBM guidance, else the NWS forecast) and why NBM isn't
     const PS = window.HourlyModel.phaseSummaries(S, b, V.hrs, V.cover, V.coverAt), live = PS.filter((p) => p.covered);
     const peak = live.filter((p) => p.peakPop).reduce((a, p) => (!a || p.peakPop.v > a.v ? p.peakPop : a), null);
     const lightAll = lightningOf(PS), nwsTh = window.HourlyModel.nwsThunder(ctx.nws, b.all.startMs, b.all.endMs);
@@ -401,7 +441,13 @@
     }).join("");
     {
       $("nwsEv").innerHTML = thunderNote(nwsTh, lightAll, tz); }
-    $("blendLine").innerHTML = res.sample ? "<b>Sample weather</b>, made up to show how a briefing reads: not a forecast." : `<b>Model blend:</b> ${esc(U.blendLine(res))}. ${esc(res.verified)}`;
+    /* a NOAA model whose run stops before the event ends (or starts after it begins) is named, not dropped silently */
+    const shortRuns = res.commercial && res.noaa && res.noaa.list && res.parts && res.parts.B ? res.noaa.list.filter((x) => { const md = res.parts.B.models[x.id], t = md && md.h.temperature_2m;
+      if (!t) return false; // the run's own first and last valid times: 3- and 6-hourly steps leave gaps inside it, which don't count
+      const tt = (md.payload && md.payload.times) || [], a = Date.parse(tt[0]), z = Date.parse(tt[tt.length - 1]);
+      return !(a <= V.span[0] && V.span[V.span.length - 1] <= z); }).map((x) => x.name) : [];
+    $("blendLine").innerHTML = (res.sample ? "<b>Sample weather</b>, made up to show how a briefing reads: not a forecast." : `<b>${res.commercial ? "Source" : "Model blend"}:</b> ${esc(U.blendLine(res))}. ${esc(res.verified)}`)
+      + (shortRuns.length ? ` <span class="bx-note" data-short-run>The ${esc(shortRuns.join(" and "))} run${shortRuns.length > 1 ? "s don't" : " doesn't"} cover the whole event.</span>` : "");
     $("checksNote").textContent = op && op.state === "upcoming" ? `next ${fmt.time(op.at, tz)}` : op && op.state === "now" ? "check now" : "";
     $("checks").innerHTML = checks.length ? checks.map((c) => `<li><div class="when">${esc(fmt.time(c.at, tz))}<em>${esc(fmt.rel(c.at, now))}</em></div><div><b>${esc(c.what)}</b><div class="bx-note">${esc(c.why)}</div></div></li>`).join("") : '<li><div class="when">Now</div><div>Use radar, lightning detection and NWS warnings.</div></li>';
     /* ---- one selected time for the map and the hour-by-hour chart: the concern's start, or the event start ---- */
@@ -478,8 +524,10 @@
       : peak ? `<dd class="ev-c">Peak hourly ${esc(U.pct(peak.v))}<span class="bx-note">${esc(fmt.day(peak.at, tz))}, ${esc(BUI.hourWindow(peak.at, tz))} · no rain concern for the plan</span></dd>`
       : `<dd class="ev-c">${live.length ? "Unavailable" : "Not in range yet"}<span class="bx-note">${live.length ? "No hourly rain chance came back for these hours (not zero). Try <span aria-hidden='true'>↻</span> later." : ""}</span></dd>`;
     const lnote = gapAll && lightAll.limited && lightAll.base === "Low" ? "Low is not zero; some hours have no data." : lightAll.note; // shorter when the lead already names the missing hours
-    const lightDd = light && light === primary && light.word ? `<dd${tierCls(light)}>${esc(lightAll.word)} potential${impact(light)}</dd>`
-      : `<dd${tierCls(light)}>${esc(lightAll.word)}<span class="bx-note">${[light ? esc(when(light)) : "", esc(lnote.trim())].filter(Boolean).join(". ")}</span></dd>`;
+    /* NBM thunder tiers on the commercial profile are placeholders until reviewed: said on the row itself */
+    const lightPh = lastRes && lastRes.ctx && lastRes.ctx.th && lastRes.ctx.th.placeholder ? '<span class="bx-note" data-placeholder>Placeholder thresholds (preview).</span>' : "";
+    const lightDd = (light && light === primary && light.word ? `<dd${tierCls(light)}>${esc(lightAll.word)} potential${impact(light)}</dd>`
+      : `<dd${tierCls(light)}>${esc(lightAll.word)}<span class="bx-note">${[light ? esc(when(light)) : "", esc(lnote.trim())].filter(Boolean).join(". ")}</span></dd>`).replace(/<\/dd>$/, `${lightPh}</dd>`);
     /* third: another hazard the engine ranks above wind (heat, snow, cold), else gusts against the venue's own limit */
     const other = A.items.find((x) => !["rain", "lightning", "wind"].includes(x.key) && (!wind || x.level > wind.level));
     let third;
@@ -557,13 +605,93 @@
      The Winter page's own read (OpsCore.winter.stickRead) over the event's hours, from the same inputs that page uses:
      snow ensembles (the Winter page's saved weights, else its defaults) and the deterministic models' type, wet-bulb and
      ground temperature. Loaded only when the event's blend has snow, or precipitation at 35°F or colder. */
+  /* the commercial profile's winter box (owner decision, heads-up#84 8136347406): NOAA model guidance leads (NBM's own
+     snowfall and type chances, HRRR's type), labelled guidance; the official NWS forecast (snowfall, ice, type) sits apart
+     below it, over the same event hours, and a material difference between the two snow amounts is said, never blended.
+     Forecast amounts before melting only: no observed totals, and whether snow sticks isn't judged here. */
+  const PTYPE_WORD = { snow: "Snow", sleet: "Sleet", freezing_rain: "Freezing rain", mix: "Mixed", rain: "Rain" };
+  /* the winter rows for the event hours, guidance first (NOAA NBM, NOAA HRRR) then the official NWS grid:
+     [source, snow, ice, type, role]; role "guidance" or "official" */
+  function noaaWinterData(V) {
+    /* amounts over the event: the hours ending after its start through its end (V.hourStart: each row's own hour), the
+       same window as the event totals; types at the rows' times */
+    const B = lastRes && lastRes.parts && lastRes.parts.B, ms = V.span, hs = V.hourStart || ms.map((m) => m - H), s = hs[0], e = hs[hs.length - 1] + H;
+    const accMs = hs.map((m) => m + H);
+    const at = (m) => fmt.clock(m, ev.tz).replace(":00", "");
+    const ix = B ? new Map(B.ms.map((m, i) => [m, i])) : new Map();
+    /* an amount over the window: hourly values when every hour has one, else the model's longer windows ("about" when split) */
+    const amount = (md, k, dp) => {
+      if (!md) return null;
+      const h = md.h && md.h[k], vals = h ? accMs.map((m) => (ix.has(m) ? h[ix.get(m)] : null)) : [];
+      if (vals.length && vals.every(fin)) return vals.reduce((a, b) => a + b, 0).toFixed(dp) + " in";
+      const iv = md.iv && md.iv[k]; if (!iv || !iv.length) return null;
+      const t = C.nws.totalOver(iv, s, e); if (!t.covers) return null;
+      if (t.exact) return t.lower.toFixed(dp) + " in";
+      const p = C.nws.prorate(iv, s, e); return p == null ? null : `about ${p.toFixed(dp)} in`;
+    };
+    /* wintry type ranges in the event hours: "Snow 7–9 PM" */
+    const typeRanges = (md) => {
+      const a = md && md.ptype; if (!a) return null;
+      const seen = ms.map((m) => (ix.has(m) ? a[ix.get(m)] : undefined));
+      if (seen.every((x) => x === undefined)) return null;
+      const out = []; let cur = null;
+      seen.forEach((t, j) => { const w = t && t !== "rain" ? t : null; if (w && cur && cur.t === w && cur.e === ms[j] - H) cur.e = ms[j]; else if (w) out.push((cur = { t: w, s: ms[j], e: ms[j] })); else cur = null; });
+      return out.length ? out.map((r) => `${PTYPE_WORD[r.t]} ${at(r.s)}–${at(r.e + H)}`).join(", ") : "None";
+    };
+    /* the NBM's chance of each wintry type, the highest hour in the event */
+    const typeChances = (md) => {
+      if (!md) return null;
+      const peak = (k) => { const h = md.h[k]; if (!h) return null; const xs = ms.map((m) => (ix.has(m) ? h[ix.get(m)] : null)).filter(fin); return xs.length ? Math.max(...xs) : null; };
+      const parts = [["ptype_probability_snow", "snow"], ["ptype_probability_freezing_rain", "freezing rain"], ["ptype_probability_ice_pellets", "sleet"]].map(([k, w]) => [peak(k), w]).filter(([v]) => v != null);
+      if (!parts.length) return null;
+      const shown = parts.filter(([v]) => v >= 5);
+      return shown.length ? shown.map(([v, w], i) => `${i ? w : w[0].toUpperCase() + w.slice(1)} up to ${Math.round(v)}%`).join(", ") : "Under 5%";
+    };
+    const nws = B && B.models.nws_grid, nbm = B && B.models.ncep_nbm_conus, hrrr = B && B.extra && B.extra.hrrr_point;
+    const rows = [...(nbm ? [["NOAA NBM", amount(nbm, "snowfall", 1), null, typeChances(nbm), "guidance"]] : []),
+      ...(hrrr ? [["NOAA HRRR", null, null, typeRanges(hrrr), "guidance"]] : []),
+      ["NWS forecast grid", amount(nws, "snowfall", 1), amount(nws, "ice_accumulation", 2), typeRanges(nws), "official"]].filter((r) => r.slice(1, 4).some((x) => x != null));
+    const sample = lastRes.noaa && lastRes.noaa.sample ? [lastRes.noaa.sample] : [];
+    const nbmSn = nbm ? amount(nbm, "snowfall", 1) : null, nwsSn = amount(nws, "snowfall", 1);
+    /* NBM snow odds: each published 6 h window that overlaps the event, as published (never added across windows) */
+    const odds = nbm ? window.OpsPoint.snowOdds(nbm.iv, s, e) : null;
+    return { rows, sample: sample[0] || null, diff: BUI.snowDiff(nbmSn, nwsSn), prorated: rows.some((r) => /^about /.test(r[1] || "") || /^about /.test(r[2] || "")),
+      odds, oddsLabel: (r) => oddsWindow(r.s, r.e) };
+  }
+  /* a 6 h window in the event's time zone: "Tue 7 AM–1 PM" (both days named when it crosses midnight) */
+  const oddsWindow = (s, e) => { const d = (m) => new Intl.DateTimeFormat("en-US", { timeZone: ev.tz, weekday: "short" }).format(new Date(m)), h = (m) => fmt.clock(m, ev.tz).replace(":00", "");
+    return d(s) === d(e - 1) ? `${d(s)} ${h(s)}–${h(e)}` : `${d(s)} ${h(s)}–${d(e)} ${h(e)}`; };
+  /* the snow-odds table: one row per window; the 0.1 to 6 in columns always, 8, 10 and 12 in only when a window reaches 1% */
+  function snowOddsHtml(W) {
+    const O2 = W.odds;
+    if (!O2) return '<p class="bx-note" data-snow-odds="none"><b>Snow odds:</b> not available yet.</p>';
+    const keys = O2.keys.filter((o) => o.inches <= 6 || O2.rows.some((r) => r.v && r.v[o.key] >= 1));
+    const pct = (v) => (v == null ? "—" : v > 0 && v < 1 ? "<1%" : `${Math.round(v)}%`);
+    const rows = O2.rows.map((r) => `<tr><th scope="row">${esc(W.oddsLabel(r))}</th>${r.v ? keys.map((o) => `<td>${pct(r.v[o.key])}</td>`).join("") : `<td colspan="${keys.length}" class="bx-note">not available</td>`}</tr>`).join("");
+    return `<table class="ev-wtab ev-odds" data-snow-odds><caption>NBM snow odds: chance of more than…</caption><thead><tr><th scope="col">6-hour period</th>${keys.map((o) => `<th scope="col">${o.inches} in</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>
+      <p class="bx-note" data-snow-odds-note>NBM's own 6-hour periods, as published. Each is a separate chance, never added together; a period can start before setup or end after teardown.</p>`;
+  }
+  /* the screen's winter box; the PDF and the TV image say the same rows in a line (event-briefing-ui.js winterLine) */
+  function noaaWinterBox(V) {
+    const W = noaaWinterData(V), { rows, sample: smp } = W, sample = smp ? [smp] : [];
+    if (lastView) lastView.winterNoaa = W;
+    const cell = (x) => `<td>${x == null ? '<span class="bx-note">—</span>' : esc(x)}</td>`;
+    const group = (role, label) => { const rs = rows.filter((r) => r[4] === role); return rs.length ? `<tr class="ev-wgroup"><th colspan="4" scope="rowgroup">${label}</th></tr>${rs.map((r) => `<tr><th scope="row">${esc(r[0])}</th>${cell(r[1])}${cell(r[2])}${cell(r[3])}</tr>`).join("")}` : ""; };
+    return `<div class="ev-wbox" data-winter="noaa"><b>Winter: snow and ice</b>${rows.length ? `
+      <table class="ev-wtab"><thead><tr><th scope="col">Source</th><th scope="col">Snow</th><th scope="col">Ice</th><th scope="col">Type</th></tr></thead>
+      <tbody>${group("guidance", "Model guidance")}${group("official", "Official NWS forecast")}</tbody></table>${W.diff ? `
+      <p class="ev-wdiff" data-winter-diff><b>They differ:</b> NBM ${esc(W.diff.nbm)}, NWS ${esc(W.diff.nws)}. Check the next update.</p>` : ""}` : '<p class="bx-note">No snow or ice guidance reaches these hours yet.</p>'}
+      ${snowOddsHtml(W)}
+      <p class="bx-note" data-winter-src>${V.snowWhy ? "NBM snowfall doesn't cover every event hour, so the snow total is the official NWS forecast's." : "NBM and NWS amounts cover the same event hours."}${W.prorated ? " “About” means split from a longer forecast period." : ""} Forecast snowfall before melting, not observed totals; whether it sticks isn't judged in this preview.${sample.length ? ` NOAA rows are sample data from ${esc(sample[0])}, not current.` : ""}</p></div>`;
+  }
   let winterGen = 0;
   async function winterRead(V) {
     const my = ++winterGen, box = $("evWinter"), W = C.winter;
     const wintry = window.EventHourlyCharts.wintry(V); // the same test the dashboard's snow tile uses
-    if (lastView) lastView.winter = null;
+    if (lastView) { lastView.winter = null; lastView.winterNoaa = null; }
     if (!wintry || !box) { if (box) { box.hidden = true; box.innerHTML = ""; } return; }
     box.hidden = false; box.innerHTML = '<p class="bx-note">Winter: checking what could stick at the venue…</p>';
+    if (O.Data.commercial) { box.innerHTML = noaaWinterBox(V); return; }
     const where = { lat: ev.loc.lat, lon: ev.loc.lon }, ES = C.config.winter, DS = C.config.emWinterDet; // no UKMO (CC BY-SA) in a brief
     let E = null, D = null;
     try { [E, D] = await Promise.all([O.Data.loadEnsemble(ES, where), O.Data.loadModels(DS, { ...where, days: 5 })]); } catch (e) { E = E || { empty: true }; }
@@ -619,7 +747,7 @@
       onSelect: (ms) => { if (bus) bus.set(ms, "dashboard"); }, onOpenHourly: () => jumpHourly() });
     lastHourly = { V, nwsTypes, sun }; ["shareImage"].forEach((id) => { $(id).disabled = false; $(id).title = "Save a 1920 × 1080 image of these hours for a TV display"; }); $("evChartsSec").hidden = false;
     /* a display link opens straight to the hourly table (…#hourly) or to the four charts on the page (…#charts) */
-    if ((location.hash === "#hourly" || location.hash === "#charts") && !hourlyJumped) { hourlyJumped = true; const charts = location.hash === "#charts", d = charts ? $("evChartsSec") : $("secHourly");
+    if ((hashView() === "hourly" || hashView() === "charts") && !hourlyJumped) { hourlyJumped = true; const charts = hashView() === "charts", d = charts ? $("evChartsSec") : $("secHourly");
       /* alerts, the map and late sources can still grow the page above; keep the section in place until the viewer acts */
       let user = false; const stop = () => { user = true; }; ["wheel", "touchstart", "keydown", "mousedown"].forEach((t) => addEventListener(t, stop, { once: true, passive: true }));
       [0, 400, 1200, 2500, 5000].forEach((ms) => setTimeout(() => { if (!user) d.scrollIntoView({ block: "start" }); }, ms)); }
@@ -663,14 +791,15 @@
     const ctx = res.ctx, tz = ev.tz, now = ctx.now, ms = ctx.B.ms, hourlyEndMs = ms.length ? ms[ms.length - 1] + H : now, windows = C.event.windows(ev);
     const f = { dayName: (k) => new Date(k + "T12:00Z").toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" }), when: (t) => `${around(t)} ${fmt.zone(t, tz)}`, first: R.names && R.names[0] };
     const remind = R.state === "pending" && R.readyAt ? remindHtml(R.readyAt, "Add a calendar reminder") : "";
-    const show = (rows) => {
+    const show = (rows, offered = true) => {
       if (my !== gen) return;
-      const m = window.EventOutlook.build({ windows, rows, hourlyEndMs, R, day: (t) => C.time.toLocal(t, tz).slice(0, 10), now });
+      const m = window.EventOutlook.build({ windows, rows, hourlyEndMs, R, day: (t) => C.time.toLocal(t, tz).slice(0, 10), now, offered });
       host.innerHTML = window.EventOutlook.html(m, f, remind); host.hidden = !host.innerHTML; document.body.dataset.outlook = m.state;
       if (R.state === "pending" && host.innerHTML) { $("coverage").hidden = true; $("coverage").innerHTML = ""; } // the outlook carries the timing and the one reminder
       host.querySelectorAll("[data-remind]").forEach((a) => a.addEventListener("click", () => U.track("reminder_exported", { via: a.dataset.remind })));
     };
     const start = Math.min(...windows.map((w) => w.startMs));
+    if (res.commercial) { show([], false); return; } // commercial profile: no daily outlook past the hourly range, so no request
     if (start >= now + (window.EventOutlook.OUTLOOK_DAYS - 1) * 864e5) { show([]); return; } // past the daily outlook: no request
     host.hidden = false; host.innerHTML = '<p class="bx-note">Loading the early outlook…</p>';
     U.outlook({ lat: ev.loc.lat, lon: ev.loc.lon }, { ws: (res.RB || {}).ws || ctx.ws, rules: (res.RB || {}).rules || ctx.rules, NW: res.NW })
@@ -690,29 +819,42 @@
     $("detailBody").innerHTML = `
       <details><summary>All concerns</summary>${b.concerns.length ? `<ul class="bx-list" style="margin-top:8px">${b.concerns.map((c) => `<li><b>${esc(c.label)}: ${esc(c.word.toLowerCase())}.</b> ${esc(c.why)}. ${c.from != null ? "Most likely " + esc(fmt.span(c.from, c.to, tz)) + ". " : ""}Timing: ${esc(c.certainty.word)}.</li>`).join("")}</ul>` : (b.coverage === "full" ? '<p class="bx-note">No hazard reaches a planning threshold.</p>' : '<p class="bx-note">Concerns are listed once the guidance reaches every phase.</p>')}</details>
       <details><summary>NWS forecast wording</summary><p>${words.length ? esc(words.slice(0, 6).join(" → ")) : "NWS hourly wording unavailable."}</p></details>
-      ${lastView && !lastRes.sample ? `<details id="ensDetail"><summary>Rain across ensemble members (a different measure)</summary><p class="bx-note">The share of ensemble model runs with at least 0.01″ of rain at some point during each part of the event. It is not the hourly rain chance shown above, and it usually differs from it.</p><table class="bx-age"><tbody>${lastView.PS.map((P) => `<tr><td>${esc(P.label)}</td><td class="n">${P.ensemble != null ? esc(U.pct(P.ensemble * 100)) + " of members" : "not available"}</td></tr>`).join("")}</tbody></table></details>` : ""}
+      ${lastView && !lastRes.sample && !(lastRes.commercial && !(lastRes.noaa && lastRes.noaa.ensemble)) ? `<details id="ensDetail"><summary>Rain across ensemble members (a different measure)</summary><p class="bx-note">The share of ensemble model runs with at least 0.01″ of rain at some point during each part of the event. It is not the hourly rain chance shown above, and it usually differs from it.</p><table class="bx-age"><tbody>${lastView.PS.map((P) => `<tr><td>${esc(P.label)}</td><td class="n">${P.ensemble != null ? esc(U.pct(P.ensemble * 100)) + " of members" : "not available"}</td></tr>`).join("")}</tbody></table></details>` : ""}
       <details><summary>Why the numbers can differ</summary><p class="bx-note">Rain chance is the blended hourly chance of rain at the venue's exact location; each part of the event shows its highest single hour, which is not the chance of rain sometime during that part. The rating in the headline (watch, plan for it, likely disruptive) weighs all the guidance for each part, including the ensemble share and how much rain falls, so a part can be rated “plan for it” with a modest hourly chance, or the reverse. The NWS forecast is issued separately and is shown alongside, not mixed in.</p></details>
-      ${lastRes.sample ? `<details><summary>How this briefing is built</summary><p class="bx-note">This is sample weather, made up to show how a briefing reads. It is not the Forecast Ops model blend or any model's output. Add your own event for a briefing from the latest guidance.</p></details>` : `<details><summary>How this briefing is built</summary><p class="bx-note">Values are the Forecast Ops model blend (${esc(lastRes.recipe)}${lastRes.market.tuned ? "" : ", unverified for this market"}) at the venue's coordinates, the same calculation as Model Blend. Lightning potential uses the Thunder page's tiers: Low (its LOW tier, not zero), Moderate (MARGINAL or ELEVATED), High (HIGH); hours without thunder guidance read Unavailable. It describes forecast potential, not detected lightning. NWS thunder percentages are rounded to the nearest 5%; a multi-hour NWS value repeats across its interval.${lastView && lastView.V && lastView.V.note ? ` Hour by hour: ${esc(lastView.V.note)} Tap an hour to select it in every chart and the table.` : ""} Ratings use display thresholds: gusts ${thr.gust}/35/45 mph; rain 20/50/70% of ensemble members or 0.02/0.1/0.25″; snow 0.05/0.3/1″; heat 90/95°; feels-like 32/20°. They are not calibrated probabilities. Timing compares when each model source first shows the hazard.</p></details>
+      ${lastRes.commercial ? `<details><summary>How this briefing is built</summary><p class="bx-note">${lastRes.noaa && lastRes.noaa.detail ? `Values blend the National Weather Service forecast grid for the venue's grid square with NOAA ${lastRes.noaa.detail}, read at our nearest fixed site, at the same weights as the standard recipe (commercial profile, preview). Rain chance is the NWS chance for each hour.${lastRes.noaa.runs ? ` NOAA runs: ${lastRes.noaa.runs}, from our point files at ${lastRes.noaa.from}.` : ""}${lastRes.noaa.sample ? ` The NOAA values are sample data from ${lastRes.noaa.sample}, not the current forecast.` : ""}` : `Values are the National Weather Service forecast grid for the venue's grid square, read hour by hour (commercial profile, preview). There is no model blend and no ensemble spread.${lastRes.notHere && lastRes.notHere.length ? " Our NOAA point files have no site within 3 km of this venue, so they aren't used here." : ""} Rain chance is the NWS chance for each hour.`} ${lastRes.ctx && lastRes.ctx.th && lastRes.ctx.th.source === "NBM" ? "Lightning potential comes from the NBM's thunder chance. The thresholds for Low, Moderate and High are placeholders still under review." : "Lightning potential needs thunder guidance this profile does not have yet."}</p></details>` : ""}
+      ${lastRes.commercial ? "" : lastRes.sample ? `<details><summary>How this briefing is built</summary><p class="bx-note">This is sample weather, made up to show how a briefing reads. It is not the Forecast Ops model blend or any model's output. Add your own event for a briefing from the latest guidance.</p></details>` : `<details><summary>How this briefing is built</summary><p class="bx-note">Values are the Forecast Ops model blend (${esc(lastRes.recipe)}${lastRes.market.tuned ? "" : ", unverified for this market"}) at the venue's coordinates, the same calculation as Model Blend. Lightning potential uses the Thunder page's tiers: Low (its LOW tier, not zero), Moderate (MARGINAL or ELEVATED), High (HIGH); hours without thunder guidance read Unavailable. It describes forecast potential, not detected lightning. NWS thunder percentages are rounded to the nearest 5%; a multi-hour NWS value repeats across its interval.${lastView && lastView.V && lastView.V.note ? ` Hour by hour: ${esc(lastView.V.note)} Tap an hour to select it in every chart and the table.` : ""} Ratings use display thresholds: gusts ${thr.gust}/35/45 mph; rain 20/50/70% of ensemble members or 0.02/0.1/0.25″; snow 0.05/0.3/1″; heat 90/95°; feels-like 32/20°. They are not calibrated probabilities. Timing compares when each model source first shows the hazard.</p></details>
       <details><summary>Sources and how recent they are</summary><table class="bx-age"><tbody>${ages.map((a) => `<tr><td>${esc(a.name)}</td><td class="n ${a.late ? "bx-late" : ""}">${a.unknown ? "run time unknown" : esc(fmt.age(a.ageH)) + " old" + (a.late ? " · late" : "")}</td></tr>`).join("")}</tbody></table></details>`}
-      <p style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><a class="bx-btn" href="meteorologist-beta.html?${mq}">Meteorologist view of this venue</a><button class="bx-btn" type="button" id="printBtn">Print / PDF</button></p>`;
-    $("printBtn").addEventListener("click", () => { printView(lastRes); window.print(); });
-    $("foot").innerHTML = `<span>Model guidance only, not an official forecast or warning. Follow NWS warnings and your venue's lightning policy.</span><span>${lastRes.sample ? "Sample weather, not a forecast." : "Data: Open-Meteo (CC BY 4.0), NWS, NOAA HRRR."} ${lastRes.problems.length ? `Partial data: ${esc(lastRes.problems.slice(0, 3).join("; "))}.` : ""}</span><span>Your events and venues are stored only in this browser.</span>`;
+      <p style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">${lastRes.commercial ? "" : `<a class="bx-btn" href="meteorologist-beta.html?${mq}">Meteorologist view of this venue</a>`}<button class="bx-btn" type="button" id="printBtn">Print / PDF</button></p>`;
+    $("printBtn").addEventListener("click", () => { if (printView(lastRes)) window.print(); else refused(lastRes); });
+    $("foot").innerHTML = `<span>${lastRes.commercial && !lastRes.sample ? `Built from the NWS forecast grid${lastRes.noaa && lastRes.noaa.names ? ` and NOAA ${lastRes.noaa.names}` : ""}${lastRes.noaa && lastRes.noaa.sample ? ` (NOAA sample data from ${lastRes.noaa.sample}, not current)` : ""}; not an official forecast or warning.` : "Model guidance only, not an official forecast or warning."} Follow NWS warnings and your venue's lightning policy.</span><span>${lastRes.sample ? "Sample weather, not a forecast." : lastRes.commercial ? `Data: National Weather Service forecast grid${lastRes.noaa && lastRes.noaa.names ? ` and NOAA ${lastRes.noaa.names}` : ""} (public domain); map: NOAA HRRR.` : "Personal profile, not for customers: Open-Meteo (non-commercial use), NWS, NOAA HRRR."} ${lastRes.problems.length ? `Partial data: ${esc(lastRes.problems.slice(0, 3).join("; "))}.` : ""}</span><span>Your events and venues are stored only in this browser.</span>`;
   }
 
   /* ---- printout: two US Letter pages for a typical single-day event, built from the same values as the screen ---- */
   function printView(res) {
     const host = $("printView"); if (!host || !lastView || !res) return;
+    /* a paid printout carries only commercially cleared sources (paid-export-guard.js); otherwise the sheet says why */
+    if (!paidCheck(res).ok) { host.innerHTML = `<div class="pv-page" data-pv="refused"><p>${esc(refusalText(res))}</p></div>`; return false; }
     renderSupport(res, lastView.b);
     host.innerHTML = BUI.printMarkup({ ev: ev.day ? { ...ev, name: `${ev.name} · ${ev.day.label}` } : ev, res: { ...res, feeds: res.eventFeeds || res.feeds }, view: lastView, S, U });
     BUI.fitPrint(host); // two sheets whatever the content: tighten spacing on a page that would spill onto a third
-    printReady(true);
+    printReady(true); return true;
   }
+  /* without the guard script a commercial export is refused, never let through */
+  /* a refused export says why where it was asked for: one alert at the top of the page (the Print buttons), or the Share menu's line (the image) */
+  function refused(res) {
+    const t = refusalText(res);
+    let m = $("exportMsg"); if (!m) { m = document.createElement("p"); m.id = "exportMsg"; m.className = "bx-note ev-sharemsg"; m.setAttribute("role", "alert"); document.querySelector("main").prepend(m); }
+    m.textContent = t; return t;
+  }
+  const refusalText = (res) => (window.PaidExportGuard ? window.PaidExportGuard.refusal(paidCheck(res)) : "Not exported: the export check didn't load.");
+  const paidCheck = (res) => (window.PaidExportGuard ? window.PaidExportGuard.check(res) : res && res.commercial && !res.sample ? { ok: false, problems: ["the export check didn't load"] } : { ok: true, problems: [] });
   /* the top Print button is live only once a full briefing exists to print */
   function printReady(on) { const b = $("printTop"); if (!b) return; b.disabled = !on; b.title = on ? "Print or save the two-page briefing" : "Available once the briefing loads"; }
   /* TV displays: a 1920 x 1080 image of the hourly charts, or a link that opens them (no sign-in; the event is in the link) */
   /* ---- sharing: one set of actions, from the Share menu or from Hour by hour ---- */
   async function exportImage(themeSel, msg, layoutSel) {
     if (!lastHourly) { msg.textContent = "The image is available once the hourly forecast covers this event."; return; }
+    if (!paidCheck(lastRes).ok) { msg.textContent = refused(lastRes); return; }
     const when = (ms) => (fin(ms) ? `${new Date(ms).toLocaleString("en-US", { timeZone: ev.tz, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} ${fmt.zone(ms, ev.tz)}` : "Unavailable");
     const now = Date.now(), l = C.time.toLocal(now, ev.tz); // file name: the export time, venue-local
     try {
@@ -720,7 +862,9 @@
       const data = { title: lastRes && lastRes.sample ? ev.name : $("evName").textContent /* a sample image keeps "(sample)", like print */, venue: $("evVenue").textContent, when: (ev.day ? `Day ${ev.day.index + 1} of ${ev.day.count} · ` : "") + $("evWhen").textContent, takeaway: $("decision").textContent,
         daylight: lastView && lastView.daylight && lastView.daylight.note ? lastView.daylight.note : "",
         daylightLine: lastView && lastView.daylight && window.EventDaylight ? window.EventDaylight.lineText(lastView.daylight) : "",
-        sample: !!(lastRes && lastRes.sample), updated: when(updatedMs), zone: fmt.zone(lastHourly.V.span[0], ev.tz), view: lastHourly.V, nwsTypes: lastHourly.nwsTypes, gustLimit: ev.gust || 25, sun: lastHourly.sun || [],
+        sample: !!(lastRes && lastRes.sample), commercial: !!(lastRes && lastRes.commercial), noaa: (lastRes && lastRes.noaa && lastRes.noaa.names) || "",
+        winter: lastView && lastView.winterNoaa ? BUI.winterLine(lastView.winterNoaa, { short: true }) : "",
+        lightningPlaceholder: !!(lastRes && lastRes.ctx && lastRes.ctx.th && lastRes.ctx.th.placeholder), updated: when(updatedMs), zone: fmt.zone(lastHourly.V.span[0], ev.tz), view: lastHourly.V, nwsTypes: lastHourly.nwsTypes, gustLimit: ev.gust || 25, sun: lastHourly.sun || [],
         /* the four charts (default) or the hourly table, both 1920 x 1080 */
         layout: layoutSel && layoutSel.value === "table" ? "table" : "charts",
         stamp: `${l.slice(0, 10)}-${l.slice(11, 13)}${l.slice(14, 16)}`,
@@ -732,7 +876,7 @@
     } catch (e) { msg.textContent = `Couldn't make the image (${e.message}).`; }
   }
   async function copyLink(kind, msg) {
-    const url = link() + (kind === "hourly" ? "#hourly" : kind === "charts" ? "#charts" : "");
+    const url = link(kind === "hourly" || kind === "charts" ? kind : "");
     const said = kind === "hourly" ? "Hourly display link copied. It opens the hourly table on any device, with the forecast loaded when it's opened."
       : kind === "charts" ? "Charts link copied. It opens the four hourly charts on any device, with the forecast loaded when it's opened."
       : "Event link copied. It opens this event on any device, with the forecast loaded when it's opened.";
@@ -752,7 +896,7 @@
   document.addEventListener("click", (e) => { if (e.isTrusted && $("shareMenu").open && !$("shareMenu").contains(e.target) && !(e.target.closest && e.target.closest("[data-open-share]"))) $("shareMenu").open = false; });
   /* the hourly table is on the page: a jump to it scrolls there and moves focus to its heading */
   function jumpHourly() { const d = $("secHourly"), h = $("secHourlyH"); d.scrollIntoView({ behavior: "smooth", block: "start" }); h.tabIndex = -1; h.focus({ preventScroll: true }); }
-  $("printTop").addEventListener("click", () => { if (!lastRes) return; printView(lastRes); window.print(); });
+  $("printTop").addEventListener("click", () => { if (!lastRes) return; if (printView(lastRes)) window.print(); else refused(lastRes); });
   window.addEventListener("beforeprint", () => printView(lastRes));
 
   view();

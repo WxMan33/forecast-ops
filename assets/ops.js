@@ -234,7 +234,9 @@
   const DEFAULT_LOC = { name: PRESETS[0][0], lat: PRESETS[0][1], lon: PRESETS[0][2] };
   function fromUrl() {
     try {
-      const q = new URLSearchParams(location.search), lat = parseFloat(q.get("lat")), lon = parseFloat(q.get("lon"));
+      /* the place can also come in the fragment (#lat=…), which is never sent to a server: the Event Manager's map uses it */
+      const s = new URLSearchParams(location.search), h = new URLSearchParams(/=/.test(location.hash) ? location.hash.slice(1) : ""), q = s.has("lat") ? s : h;
+      const lat = parseFloat(q.get("lat")), lon = parseFloat(q.get("lon"));
       if (isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) return { name: q.get("name") || `${lat.toFixed(3)}, ${lon.toFixed(3)}`, lat, lon };
     } catch (e) { /* ignore */ }
     return null;

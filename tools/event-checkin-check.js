@@ -7,6 +7,7 @@
    single-window reception; a wedding's custom Outdoor ceremony slot; a multi-day festival, day by day.
    Usage: node tools/event-checkin-check.js [out-dir] [--before]   (--before: captures only, for the pre-fix build) */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
 const args = process.argv.slice(2), BEFORE = args.includes('--before'), out = path.resolve(args.find((a) => !a.startsWith('--')) || path.join(require('node:os').tmpdir(), 'event-checkin')); fs.mkdirSync(out, { recursive: true });
 const here = path.resolve(__dirname, '..');
@@ -22,7 +23,7 @@ async function open(browser, srv, { query, device = PHONE, clock }) {
   const fx = fs.readFileSync(path.join(here, 'tests/fixtures/event-slots-data.js'), 'utf8');
   await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.origin !== srv.base) return r.fulfill({ status: 200, body: '' });
     if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: fx + '\n' + fs.readFileSync(path.join(srv.root, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
-  await p.goto(`${srv.base}/event-beta.html${query}`);
+  await p.goto(personal(`${srv.base}/event-beta.html${query}`));
   await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 25000 }); await p.waitForTimeout(600);
   return { ctx, p, errors };
 }
