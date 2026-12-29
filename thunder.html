@@ -31,7 +31,7 @@
 <main class="workspace">
   <aside class="side" aria-label="Location and run settings">
     <section class="card tight" id="locCard"></section>
-    <section class="card tight">
+    <section class="card tight" data-models>
       <div class="section-title">Run</div>
       <div class="row">
         <div><label class="field-label" for="days">Days</label>
@@ -46,7 +46,19 @@
     <h1 class="sr-only">Thunder</h1>
     <section class="card" id="changes" hidden></section>
 
-    <section class="card">
+    <section class="card" id="nwsThunder" hidden>
+      <div class="section-title">NWS thunder chance</div>
+      <p class="section-sub">The National Weather Service forecast grid's chance of thunder at this point, for each period it publishes. Official NWS forecast; times in the location's zone.</p>
+      <div class="tablewrap"><table id="nwsThunderTable"><tbody><tr><td class="msg">Loading the NWS forecast…</td></tr></tbody></table></div>
+      <p class="msg" id="nwsThunderMsg"></p>
+    </section>
+
+    <section class="card tight" id="modelsOff" hidden>
+      <div class="section-title">Model guidance</div>
+      <p class="section-sub">The hour-by-hour model thunder signal, CAPE, lifted index and shear are not shown on the public page. Their only source today is a third-party model service that isn't cleared for public use, so they stay off until a NOAA source is built. The NWS thunder chance above is unaffected.</p>
+    </section>
+
+    <section class="card" data-models>
       <div class="section-title">Thunder signal, hour by hour</div>
       <p class="section-sub">Top row is the weighted blend; each model row applies the same rule to that model alone. <b>Click any hour</b> (or focus the strip and use ← →) for the details.</p>
       <div id="strip"><p class="msg">Fetch models to load the signal.</p></div>
@@ -61,12 +73,12 @@
       <div id="detail"></div>
     </section>
 
-    <section class="card">
+    <section class="card" data-models>
       <div class="section-title">Day by day</div>
       <div class="tablewrap"><table id="daily"></table></div>
     </section>
 
-    <section class="card">
+    <section class="card" data-models>
       <div class="section-title" id="chartTitle">CAPE</div>
       <div class="tabs" role="tablist" id="tabs"></div>
       <p class="section-sub" id="chartSub"></p>
@@ -79,8 +91,8 @@
   </div>
 
   <aside class="side-extra" aria-label="Models and signal guide">
-    <section class="card tight" id="models"></section>
-    <details class="card tight fold">
+    <section class="card tight" id="models" data-models></section>
+    <details class="card tight fold" data-models>
       <summary><span class="section-title" style="margin:0">How signals are set</span></summary>
       <div class="stack" style="font-size:12.5px;color:var(--muted);margin-top:10px">
         <div><span class="badge" style="--b:var(--action)">HIGH</span> Half or more of the model weight shows thunder, with CAPE ≥ 250 J/kg.</div>
@@ -99,7 +111,7 @@
 <script src="assets/ops-core.js?v=27a42b3e7f"></script>
 <script src="assets/ops-data.js?v=3f5c157a7d"></script>
 <script src="assets/ops.js?v=599e3edfac"></script>
-<script src="assets/thunder.js?v=2bf7277d2d"></script>
+<script src="assets/thunder.js?v=a050734137"></script>
 <script src="assets/table-pages.js?v=5852a434bf"></script>
 </body>
 </html>

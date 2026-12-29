@@ -1,6 +1,12 @@
 /* Thunder: hour-by-hour model thunder signal on the Heads-Up color scale. */
 (function () {
   "use strict";
+  /* Model guidance comes only from Open-Meteo today, which isn't cleared for public use (owner rule, heads-up #84
+     8189447422; Storm timing decided by the coordinator under it). The public page asks Open-Meteo nothing: it shows
+     the official NWS thunder chance alone, and the model views only with the private opt-in (?data=personal). Read
+     before O.shell(), which rewrites the address and draws the footer credit. */
+  const MODELS_ON = (() => { try { return /[?&]data=personal(&|$)/.test(location.search); } catch (e) { return false; } })();
+  if (!MODELS_ON) document.body.dataset.credit = "Weather data: National Weather Service forecast grid (public domain)";
   const O = window.Ops, $ = O.$, C = O.Core;
   O.shell("thunder", "Storm timing"); O.severeViews($("severeViews"), "thunder");
 
@@ -21,7 +27,7 @@
   let data = null, chart = null, sel = null, fresh = false, tab = O.store.get("ops_thunder_tab", "cape");
   const picker = O.modelPicker($("models"), "ops_thunder_models", MODELS, render);
   const showLines = O.linesToggle($("linesBtn"), "ops_thunder_lines", () => renderChart());
-  O.locationCard($("locCard"), () => run());
+  O.locationCard($("locCard"), () => (MODELS_ON ? run() : runNws()));
   O.eventCard($("evCard"));
   O.onEvent(() => render());
   $("runBtn").addEventListener("click", () => run());
@@ -39,6 +45,7 @@
   let runGen = 0;
   const restorePanels = O.pristine(["chartTitle", "chartSub", "legend", "strip", "detail", "daily", "changes", "eventCard"]);
   async function run() {
+    if (!MODELS_ON) return;
     const my = ++runGen, where = { lat: O.location.lat, lon: O.location.lon }, days = +$("days").value;
     $("runBtn").disabled = true; O.beginLoad(picker, MODELS.map((m) => m.id));
     data = null; sel = null; restorePanels(); render(); // the previous point's guidance leaves the page as soon as a new load starts
@@ -193,6 +200,34 @@
       (t.nwsOnly ? (data.nwsAxis ? `<span><span class="src-nws">NWS</span> thunder probability, each value drawn across its NWS interval (separate source)</span>` : "<span>NWS unavailable for this point.</span>") : !ms.length ? "<span>None of the checked models carry this field here.</span>" : "") + `<span>Dotted line: selected hour</span>`;
   }
 
+  /* public page: the NWS grid's thunder chance per published period, nothing from a model service */
+  async function runNws() {
+    const my = ++runGen, where = { lat: O.location.lat, lon: O.location.lon };
+    O.beginLoad(null, []);
+    $("nwsThunderTable").innerHTML = '<tbody><tr><td class="msg">Loading the NWS forecast…</td></tr></tbody>'; $("nwsThunderMsg").textContent = "";
+    const nw = await O.Data.loadNWS(where);
+    if (my !== runGen) return;
+    const g = nw && nw.ok && nw.parts && nw.parts.grid ? nw.parts.grid.properties : null;
+    const tz = (nw && nw.tz) || "America/New_York", now = Date.now(), until = now + 72 * 3600e3;
+    const ivs = g && g.probabilityOfThunder ? C.nws.intervals({ ...g.probabilityOfThunder, uom: "percent" }).filter((x) => x.e > now && x.s < until) : [];
+    if (!g || !ivs.length) {
+      const why = !nw || !nw.ok ? (nw && nw.reason) || "NWS unavailable" : !g ? "the NWS forecast grid didn't load" : "the NWS grid publishes no thunder chance for the next 3 days here";
+      $("nwsThunderTable").innerHTML = `<tbody><tr><td class="msg">NWS thunder chance not available: ${O.esc(why)}. Not an all-clear.</td></tr></tbody>`;
+      O.setChip("NWS UNAVAILABLE", "err", why); O.headline({ tier: "nodata", word: "NO DATA", note: "NWS thunder chance · model guidance not shown on the public page" });
+      return;
+    }
+    const at = (ms) => C.time.toLocal(ms, tz), span = (x) => `${O.fmtLocal(at(x.s))}–${O.fmtLocal(at(x.e), at(x.e).slice(0, 10) !== at(x.s).slice(0, 10))}`;
+    $("nwsThunderTable").innerHTML = `<thead><tr><th>Period (${O.esc(O.tzShort(tz))})</th><th>Chance of thunder</th></tr></thead><tbody>` +
+      ivs.map((x) => `<tr><td>${O.esc(span(x))}</td><td class="num">${x.v == null ? "—" : Math.round(x.v) + "%"}</td></tr>`).join("") + "</tbody>";
+    const next = ivs.filter((x) => x.s < now + 24 * 3600e3 && x.v != null), mx = next.length ? Math.max(...next.map((x) => x.v)) : null;
+    O.headline({ word: "NWS THUNDER", note: "Official NWS thunder chance · model guidance not shown on the public page",
+      stats: [{ num: mx == null ? "—" : Math.round(mx) + "%", unit: "max NWS thunder chance, next 24 h" }] });
+    $("nwsThunderMsg").textContent = nw.errors && nw.errors.length ? `NWS: ${nw.errors.join("; ")}` : (nw.office ? `NWS ${nw.office} forecast grid.` : "");
+    O.setChip(`NWS FORECAST · ${C.time.clockStamp(Date.now(), tz)}`, nw.errors && nw.errors.length ? "warn" : "live");
+  }
+
+  document.querySelectorAll("[data-models]").forEach((el) => { el.hidden = !MODELS_ON; });
+  $("nwsThunder").hidden = MODELS_ON; $("modelsOff").hidden = MODELS_ON;
   render();
-  run();
+  if (MODELS_ON) run(); else runNws();
 })();

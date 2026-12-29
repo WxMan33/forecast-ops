@@ -4,6 +4,7 @@
   "use strict";
   /* read before O.shell(), which rewrites the address to the shared lat/lon/name form (as ops-data reads ?data=) */
   const MODELS_ON = (() => { try { return /[?&]data=personal(&|$)/.test(location.search); } catch (e) { return false; } })();
+  if (!MODELS_ON) document.body.dataset.credit = "Official outlooks: NOAA Storm Prediction Center and National Weather Service · Research guidance: NOAA HRRR (public domain)";
   const O = window.Ops, $ = O.$, C = O.Core, S = C.severe;
   O.shell("severe", "Severe ingredients"); O.severeViews($("severeViews"), "severe");
 
@@ -58,6 +59,7 @@
   let runGen = 0, hModelChoice = null;
   const restorePanels = O.pristine(["chartTitle", "chartSub", "legend", "strip", "daily", "changes", "eventCard", "hModel", "hWhen", "hodo", "hTiles"]);
   async function run() {
+    if (!MODELS_ON) return;
     const my = ++runGen, where = { lat: O.location.lat, lon: O.location.lon }, days = +$("days").value;
     $("runBtn").disabled = true; O.beginLoad(picker, MODELS.map((m) => m.id));
     hModelChoice = $("hModel").value || hModelChoice; data = null; restorePanels(); render(); // the previous point's soundings leave the page as soon as a new load starts
