@@ -184,6 +184,12 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
     { const { ctx, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { profile: '' });
       check(st.meteo === 0 && /Commercial profile/.test(t.msg), `default, no data= in the address: the commercial profile, no Open-Meteo request (${st.meteo})`);
       await ctx.close(); }
+    /* Brad's #261 preview (heads-up#84 8195963580): he couldn't find Home. Every page's first tab is labelled HOME, goes to
+       index.html and keeps the location */
+    for (const page of ['blend.html', 'winter.html']) { const { ctx, p } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { page });
+      const home = await p.evaluate(() => { const a = document.querySelector('nav a[href*="index.html"]'); return a ? { text: a.textContent.trim(), href: a.getAttribute('href'), first: a === document.querySelector('nav a') } : null; });
+      check(home && home.text === 'HOME' && home.first && /index\.html\?lat=39\.04/.test(home.href), `${page}: the first tab reads HOME and goes to index.html at this location (${JSON.stringify(home)})`);
+      await ctx.close(); }
   } finally { await browser.close(); server.close(); }
   console.log(failed ? `${failed} check(s) failed` : 'all Model Blend commercial-profile checks passed');
   process.exit(failed ? 1 : 0);
