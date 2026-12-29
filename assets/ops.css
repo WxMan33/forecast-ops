@@ -928,6 +928,9 @@ body.embed .mapstage .maplibregl-ctrl-bottom-right { bottom: 4px; }
 table.wc-odds td, table.wc-odds th { text-align: right; white-space: nowrap; }
 table.wc-odds td:first-child, table.wc-odds th:first-child { text-align: left; }
 table.wc-odds td.msg { white-space: normal; text-align: right; }
+/* snow by model: three short columns that wrap to fit a phone whole */
+table.wc-swe td, table.wc-swe th { white-space: normal; }
+table.wc-swe td:not(:first-child), table.wc-swe th:not(:first-child) { text-align: right; }
 @media (max-width: 560px) { table.wc-odds { width: 100%; font-size: 13px; } table.wc-odds td, table.wc-odds th { padding-left: 4px; padding-right: 4px; } table.wc-odds td:first-child, table.wc-odds th { white-space: normal; } table.wc-odds td.msg { font-size: 12px; } }
 .wr-surf { display: grid; gap: 8px; }
 .wr-surf > div { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13.5px; font-weight: 600; }

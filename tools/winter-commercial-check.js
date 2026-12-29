@@ -42,6 +42,12 @@ const IFS = (() => { const c0 = Date.parse('2026-12-27T00:00:00Z'), n = 49, time
     attribution: '© ECMWF, ECMWF open data (CC BY 4.0), source www.ecmwf.int; point values extracted by Forecast Ops', times,
     units: { temperature_2m: '°C', ptype: 'category', ptype_code: 'code' }, points: SAMPLE.nbm.points.map(pt), synthetic: 'IFS file for tools/winter-commercial-check.js' }; })();
 const FILES = { nbm: SNOWY, hrrr: SAMPLE.hrrr, ifs: IFS };
+/* SYNTHETIC IFS snow water (not a forecast): ECMWF sf in 3 h windows, as the collector writes it, 3 mm in each of 06-09Z and
+   09-12Z (6 mm in all), 0 otherwise. Water only: ECMWF publishes no snowfall depth */
+const IFS_W = JSON.parse(JSON.stringify(IFS));
+{ const c0 = Date.parse(IFS_W.cycle), hz = (m) => new Date(m).toISOString().slice(0, 16) + 'Z';
+  IFS_W.points.forEach((p) => { p.members.deterministic.intervals = { snow_water_equivalent: Array.from({ length: 48 }, (_, j) => ({ s: hz(c0 + j * 3 * H), e: hz(c0 + (j + 1) * 3 * H), v: j === 2 || j === 3 ? 3 : 0 })) }; });
+  IFS_W.units.snow_water_equivalent = 'mm'; IFS_W.synthetic = 'IFS file with snow water for tools/winter-commercial-check.js'; }
 /* SYNTHETIC new Winter fields (not a forecast) on copies of the samples, as the collector writes them (hour-ending values): the
    HRRR's own snowfall (0.5 cm an hour ending 07-12Z), freezing rain (0.5 mm an hour ending 10-11Z) and snow water (0.5 mm an
    hour with the snow);
@@ -184,6 +190,7 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
        period, never a sum, and says the odds stop at f054 (Tue 1 AM EST); no signal tier is made from them */
     { const { ctx, p, st } = await open(browser, base, AIRPORT, { files: { nbm: ODDS54, hrrr: SAMPLE.hrrr } }), v = await read(p);
       check(v.leadKind === 'wet' && /more than 0\.1" 85% Sun 1 AM – 7 AM; more than 1" 40% Sun 1 AM – 7 AM/.test(v.lead), `lead with odds: the highest single-period NBM odds, with the period (${(v.lead.match(/NBM snow odds, highest[^.]*/) || [''])[0]})`);
+      check(!(await p.evaluate(() => document.querySelector('table.wc-swe'))), 'snow by model: no table when no file carries snow water');
       check(/NBM snow odds through Tue 1 AM EST/.test(v.lead), `lead with odds: coverage says the NBM odds stop at f054 (${(v.lead.match(/Covered:[^]*?guessed/) || [''])[0]})`);
       check(!/HIGH|ELEVATED|MARGINAL/.test(v.odds + v.lead) && !st.errors.length, 'lead with odds: no signal tier is made from NBM odds; no page errors');
       await ctx.close(); }
@@ -236,7 +243,12 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       check(v.leadKind === 'wet-guidance' && /Snow shows in NBM guidance in this window/.test(v.lead) && /none in the official NWS forecast/.test(v.lead) && !/Snow or ice is forecast/.test(v.lead), `NBM only: the headline says NBM guidance, and that the NWS forecast has none (${v.lead.slice(0, 160)})`); await ctx.close(); }
     /* 4e. the new Winter fields (heads-up#84 8197513705): the HRRR's own snowfall and freezing rain lead the amounts for its run,
        NBM ice and its snowfall range beside them, ECMWF's type with code 12 named; each model apart from the official NWS */
-    { const { ctx, p, st } = await open(browser, base, AIRPORT, { files: { nbm: NBM_W, hrrr: HRRR_W, ifs: IFS } }), v = await read(p);
+    { const { ctx, p, st } = await open(browser, base, AIRPORT, { files: { nbm: NBM_W, hrrr: HRRR_W, ifs: IFS_W } }), v = await read(p);
+      /* D2's parity-safe step (ws0): each model's own snowfall beside its snow water; water only reads "depth not estimated" */
+      const sw = await p.evaluate(() => [...document.querySelectorAll('table.wc-swe tr')].map((tr) => [...tr.cells].map((c) => c.textContent.replace(/\s+/g, ' ').trim()).join('|')));
+      check(sw[0] === 'Model|Its own snowfall (in)|Snow water, melted (in)' && sw.includes('NOAA HRRR (through Sun 12 PM EST)|1.2|0.12') && sw.includes('ECMWF IFS|depth not estimated (snow water only)|0.24') && sw.some((x) => /^NOAA NBM\|[\d.]+\|not published$/.test(x)), `snow by model: own snowfall and snow water; ECMWF water only, no depth (${sw.join(' / ')})`);
+      check(/ECMWF IFS snow water \(model guidance, melted\): 0\.24"; depth not estimated\./.test(v.lead), 'snow by model: the lead names ECMWF snow water and says no depth is estimated');
+      { const all = await p.evaluate(() => document.getElementById('amtCard').textContent + document.getElementById('winterRead').textContent); check(!/10:1|7:1|Kuchera|ratio/i.test(all), 'snow by model: no ratio turns snow water into depth anywhere (no 10:1, 7:1 or Kuchera)'); }
       check(v.amtHead.join('|') === 'Hours (EST)|HRRR snow (in)|NBM snow (in)|NWS snow (in)|HRRR freezing rain (in)|NBM ice (in)|NWS ice (in)', `fields: snow then ice columns, the HRRR first, the official NWS last in each (${v.amtHead.join(' | ')})`);
       const row = (lab) => v.amt.find((r) => r[0] === lab) || [];
       check(row('Sun 1 AM – 7 AM')[1] === '1.2' && row('Sun 1 AM – 7 AM')[3] === '1.0', `fields: 06-12Z, HRRR 1.2" of its own snow beside the NWS 1.0" (${row('Sun 1 AM – 7 AM').join(' | ')})`);
@@ -262,7 +274,7 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       const { ctx, p } = await open(browser, base, AIRPORT, { files: { nbm: SAME, hrrr: HRRR_W, ifs: IFS } }), v = await read(p);
       check(/: snow from Sun 1 AM EST \(NWS; HRRR and NBM guidance\); freezing rain from Sun 1 AM EST \(HRRR guidance\)/.test(v.lead), `same block: NBM is named beside the HRRR, the NWS apart (${(v.lead.match(/forecast in this window[^.]*/) || [''])[0]})`); await ctx.close(); }
     /* 4f. phone with every new column: no sideways scroll */
-    { const { ctx, p, st } = await open(browser, base, AIRPORT, { phone: true, files: { nbm: NBM_W, hrrr: HRRR_W, ifs: IFS } }), v = await read(p);
+    { const { ctx, p, st } = await open(browser, base, AIRPORT, { phone: true, files: { nbm: NBM_W, hrrr: HRRR_W, ifs: IFS_W } }), v = await read(p);
       check(!v.overflow && !st.errors.length && v.amt.length > 1, `fields, phone: no sideways scroll, no errors (${v.amt.length} rows)`); await ctx.close(); }
     /* 4g. ws4's note (8198725944): NBM snowfall running past the NWS grid says nothing about ice. NWS amounts for 24 h, NBM snowfall
        (no ice record) for the whole window: no snow or ice through the NWS reach, then no snow, and no source has ice amounts */
