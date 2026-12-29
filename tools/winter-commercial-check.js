@@ -210,6 +210,8 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       const { ctx, p, st } = await open(browser, base, AIRPORT, { files: { nbm: null, hrrr: old } }), v = await read(p);
       check(/NBM: not used \(point file not published yet\)/.test(v.sources) && /HRRR: not used \(run older than allowed\)/.test(v.sources), 'missing: NBM "not published yet", HRRR "run older than allowed"');
       check(v.amtHead.length === 3 && v.ptHead.length === 2 && v.amt[v.amt.length - 1][1] === '1.0', 'missing: NWS amounts and wording still shown, alone');
+      /* ws4 (8199470130): the footer credits ECMWF only when its file is used; here the IFS file isn't published */
+      check(/NWS forecast and NOAA NBM and HRRR point files \(public domain\), processed by Forecast Ops/.test(v.foot) && !/ECMWF/.test(v.foot), `missing: no ECMWF credit when no ECMWF file is used ("${v.foot.slice(-120)}")`);
       check(!Object.keys(st.restricted).length && !st.errors.length, 'missing: still no restricted request, no errors'); await ctx.close(); }
     /* 4b. a dry window: the NWS grid and the NBM sample carry no snow or ice, and that run carries no snow odds */
     { const { ctx, p, st } = await open(browser, base, AIRPORT, { files: { nbm: SAMPLE.nbm, hrrr: SAMPLE.hrrr }, nwsGrid: DRY }), v = await read(p);
@@ -247,12 +249,18 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       const li = await p.evaluate(() => [...document.querySelectorAll('.wc-lead-amts li')].map((x) => x.textContent));
       check(/^NOAA HRRR \(3 km, high-resolution guidance; leads the first 48 hours\) through Sun 12 PM EST: snow 1\.2", freezing rain 0\.04", snow water 0\.12" \(melted\)\.$/.test(li[0] || ''), `fields: the lead's first line is the HRRR's own amounts through its run (${li[0]})`);
       check(/^Official NWS forecast: snow 1\.0", ice 0\.10"\.$/.test(li[1] || '') && /NBM ice 0\.05"/.test(li[2] || ''), `fields: the official NWS line and the NBM line (with its ice) stay separate (${li[1]} / ${li[2]})`);
-      check(/Snow or ice is forecast in this window[^:]*: snow from Sun 1 AM EST \(HRRR guidance\); freezing rain from Sun 1 AM EST \(HRRR guidance\); snow from Sun 1 AM EST \(NWS\)/.test(v.lead), `fields: the starts list the HRRR first, each source named (${(v.lead.match(/forecast in this window[^.]*/) || [''])[0]})`);
+      check(/Snow or ice is forecast in this window[^:]*: snow from Sat 10 PM EST \(NBM guidance\); snow from Sun 1 AM EST \(NWS; HRRR guidance\); freezing rain from Sun 1 AM EST \(HRRR guidance\); ice from Sun 7 AM EST \(NWS; NBM guidance\)\./.test(v.lead), `fields: the starts in time order, each source named, the NWS apart from guidance (${(v.lead.match(/forecast in this window[^.]*/) || [''])[0]})`);
       check(/HRRR amounts and type through/.test(v.lead) && /ECMWF type through/.test(v.lead), 'fields: coverage names the HRRR amounts and the ECMWF type');
       const pt = (lab) => (v.pt.find((r) => r[0] === lab) || []);
       check(pt('Sun 7 AM – 10 AM')[3] === 'Freezing rain/drizzle' && pt('Sun 10 AM – 1 PM')[3] === 'Freezing rain' && pt('Sun 1 AM – 4 AM')[3] === 'Snow', `fields: ECMWF type, code 12 reads "Freezing rain/drizzle", code 3 "Freezing rain" (${pt('Sun 7 AM – 10 AM')[3]} / ${pt('Sun 10 AM – 1 PM')[3]} / ${pt('Sun 1 AM – 4 AM')[3]})`);
       check(/ECMWF IFS run 2026-12-27 00Z/.test(v.sources) && /© ECMWF/.test(v.sources) && (v.sources.match(/CC BY 4\.0/g) || []).length === 1 && /ECMWF IFS open data \(© ECMWF, CC BY 4\.0\)/.test(v.foot), 'fields: ECMWF is credited with its attribution and CC BY 4.0 in the sources and the footer');
       check(!Object.keys(st.restricted).length && !Object.keys(st.outside).length && !st.errors.length, 'fields: no restricted or outside request, no page errors'); await ctx.close(); }
+    /* 4e2. ws4 (8199470130): sources whose snow starts in the same block share one entry, each named: NBM snow beside the HRRR's */
+    { const SAME = JSON.parse(JSON.stringify(SAMPLE.nbm)), sb = SAME.points.find((x) => x.id === 'cvg').members.deterministic;
+      SAME.times.forEach((t, i) => { const h = Date.parse(t); if (h >= Date.parse('2026-12-27T07:00Z') && h <= Date.parse('2026-12-27T12:00Z')) sb.hourly.snowfall[i] = 0.5; });
+      SAME.synthetic = 'snowfall 07-12Z added for tools/winter-commercial-check.js';
+      const { ctx, p } = await open(browser, base, AIRPORT, { files: { nbm: SAME, hrrr: HRRR_W, ifs: IFS } }), v = await read(p);
+      check(/: snow from Sun 1 AM EST \(NWS; HRRR and NBM guidance\); freezing rain from Sun 1 AM EST \(HRRR guidance\)/.test(v.lead), `same block: NBM is named beside the HRRR, the NWS apart (${(v.lead.match(/forecast in this window[^.]*/) || [''])[0]})`); await ctx.close(); }
     /* 4f. phone with every new column: no sideways scroll */
     { const { ctx, p, st } = await open(browser, base, AIRPORT, { phone: true, files: { nbm: NBM_W, hrrr: HRRR_W, ifs: IFS } }), v = await read(p);
       check(!v.overflow && !st.errors.length && v.amt.length > 1, `fields, phone: no sideways scroll, no errors (${v.amt.length} rows)`); await ctx.close(); }

@@ -173,9 +173,12 @@
     /* never an all-clear past what the sources cover: "no snow" and "no ice" are each said only through the furthest reach of a
        source with amounts of that kind (ws4, #84 8198526761 and 8198725944) */
     const W = L.when, e = r.total.e;
-    const starts = [W.hrrrSnow != null ? `snow from ${at(W.hrrrSnow)} (HRRR guidance)` : "", W.hrrrIce != null ? `freezing rain from ${at(W.hrrrIce)} (HRRR guidance)` : "",
-      W.nwsSnow != null ? `snow from ${at(W.nwsSnow)} (NWS)` : "", W.nwsIce != null ? `ice from ${at(W.nwsIce)} (NWS)` : "",
-      W.nbm != null && W.nbm !== W.nwsSnow && W.nbm !== W.hrrrSnow ? `snow from ${at(W.nbm)} (NBM guidance)` : "", W.nbmIce != null && W.nbmIce !== W.nwsIce ? `ice from ${at(W.nbmIce)} (NBM guidance)` : ""].filter(Boolean);
+    /* when each kind starts, by source: sources starting in the same block share one entry, each still named (ws4, 8199470130),
+       the official NWS apart from model guidance. In time order, the HRRR first at a tie */
+    const st = [["snow", W.hrrrSnow, "HRRR"], ["freezing rain", W.hrrrIce, "HRRR"], ["snow", W.nwsSnow, "NWS"], ["ice", W.nwsIce, "NWS"], ["snow", W.nbm, "NBM"], ["ice", W.nbmIce, "NBM"]]
+      .filter(([, t]) => t != null).reduce((acc, [k, t, n]) => { const g = acc.find((x) => x.k === k && x.t === t) || (acc.push({ k, t, n: [] }), acc[acc.length - 1]); g.n.push(n); return acc; }, []).sort((x, y) => x.t - y.t); // by time; at the same time the HRRR stays first
+    const starts = st.map((g) => { const off = g.n.includes("NWS"), gd = g.n.filter((n) => n !== "NWS");
+      return `${g.k} from ${at(g.t)} (${[off ? "NWS" : "", gd.length ? `${gd.join(" and ")} guidance` : ""].filter(Boolean).join("; ")})`; });
     if (!L.wet) {
       const S = L.snowReach, I = L.iceReach;
       if (S == null && I == null) out.push(`<p class="wc-lead" data-lead="none"><b>No source covers this window</b> (${winTxt}): there are no snow or ice amounts to read, so nothing is said either way.</p>`);

@@ -2,8 +2,9 @@
 (function () {
   "use strict";
   const O = window.Ops, $ = O.$, C = O.Core, W = C.winter;
-  /* the commercial profile credits only what it uses (the footer is drawn by O.shell) */
-  if (O.Data.commercial) document.body.dataset.credit = "Data: NWS forecast and NOAA NBM and HRRR point files (public domain) and ECMWF IFS open data (© ECMWF, CC BY 4.0), processed by Forecast Ops";
+  /* the commercial profile credits only what it uses (the footer is drawn by O.shell); ECMWF is added once its file is used */
+  const CREDIT = "Data: NWS forecast and NOAA NBM and HRRR point files (public domain)", ECMWF_CREDIT = " and ECMWF IFS open data (© ECMWF, CC BY 4.0)", BY = ", processed by Forecast Ops";
+  if (O.Data.commercial) document.body.dataset.credit = CREDIT + BY;
   O.shell("winter", "Winter");
 
   /* Ensembles and request settings are shared with the overview: OpsCore.config.winter */
@@ -569,6 +570,9 @@
   /* the window picker (24, 48 or 72 h; "Active event" is not offered on this profile) decides how far the amounts run */
   const comBuild = () => window.WinterCommercial.build({ ...com.inputs, hours: +$("win").value || 72, P: window.OpsPoint, N: C.nws });
   /* the lead card is block content (paragraphs and a list), so it replaces the card's body, as the personal read does */
+  /* the footer's credit follows what this load used: ECMWF (CC BY 4.0) only when its point file is in use (ws4, #84 8199470130) */
+  const comCredit = (ifs) => { const t = CREDIT + (ifs ? ECMWF_CREDIT : "") + BY, f = document.querySelector(".foot-attribution"), n = f && f.lastChild;
+    document.body.dataset.credit = t; if (n && n.nodeType === 3 && /Data: NWS forecast/.test(n.textContent)) n.textContent = ` · ${t}`; };
   const comLead = (html) => { $("winterRead").innerHTML = `<div class="section-title" id="wrTitle">How much could stick, and when</div><div id="wrBody" class="wc-leadbox">${html}</div>`; };
   function renderCommercial() {
     const WC = window.WinterCommercial;
@@ -584,6 +588,7 @@
     if (!com) { const w = '<p class="msg">Loading the NWS forecast and our NOAA point files…</p>';
       $("amtCard").innerHTML = `<div class="section-title">Snow and ice amounts</div>${w}`; $("ptCard").innerHTML = `<div class="section-title">Precipitation type</div>${w}`; $("models").innerHTML = ""; comLead(w); return; }
     const r = comBuild();
+    comCredit(!!r.used.ifs);
     const oh = WC.oddsHtml(r, com.tz); if (oh) { $("oddsSub").textContent = WC.ODDS_SUB; $("odds").innerHTML = oh; $("odds").classList.add("wc-odds"); } // else the "not available yet" note stays
     /* up to five short percentage columns fit a phone whole, so they skip the column pager (table-pages.js leaves a
        .strip-scroll wrapper alone); with the 8, 10 and 12 in columns it pages like the other detailed tables */
