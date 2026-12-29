@@ -2,7 +2,7 @@
    parameters), encoded here exactly as the pipeline encodes conus-v1 tiles. Public test points only.
    Run: node tools/model-pack-check.js */
 "use strict";
-const assert = require("assert"), zlib = require("zlib");
+const assert = require("assert"), zlib = require("zlib"), crypto = require("crypto");
 const MP = require("../assets/model-pack.js"), MC = require("../assets/maps-core.js");
 let pass = 0, fail = 0;
 const t = (name, fn) => { try { fn(); pass++; } catch (e) { fail++; console.log(`FAIL ${name}: ${e.message}`); } };
@@ -28,7 +28,7 @@ function makePack({ hours = [0, 1, 2, 3], cycle = "2026-12-29T12:00:00Z", missin
   const order = ["cape", "cin", "u10", "v10", "hlcy1"];
   const fields = { cape: { scale: 1, units: "J/kg" }, cin: { scale: 1, units: "J/kg" }, u10: { scale: 0.1, units: "m/s" }, v10: { scale: 0.1, units: "m/s" }, hlcy1: { scale: 1, units: "m2/s2" } };
   const man = { schema: 1, product: "severe-pack-v1", model: "HRRR", cycle, hours, grid: GRID, every: EVERY, nx: NX, ny: NY, tile: TILE, tilesX: Math.ceil(NX / TILE), tilesY: Math.ceil(NY / TILE),
-    order, fields, winds, windsGridRelative: gridRel, missing, attribution: "NOAA/NCEP HRRR (synthetic test pack)" };
+    order, fields, winds, windsGridRelative: gridRel, missing, tiles: {}, attribution: "NOAA/NCEP HRRR (synthetic test pack)" };
   const tileFor = (loc) => Buffer.concat(order.flatMap((f, fi) => hours.map((fh, h) => {
     const a = new Int16Array(loc.nx * loc.ny);
     for (let j = 0; j < loc.ny; j++) for (let i = 0; i < loc.nx; i++) a[j * loc.nx + i] = fill ? fill(f, h, i, j) : 1000 * fi + 100 * h + ((i + 3 * j) % 97);
@@ -44,6 +44,7 @@ t("manifest validation refuses other products and broken layouts", () => {
   assert.throws(() => MP.checkManifest({ ...man, tilesX: 99 }), /tile counts/);
   assert.throws(() => MP.checkManifest({ ...man, order: ["cape", "nope"] }), /incomplete/);
   assert.throws(() => MP.checkManifest({ ...man, winds: [["u10", "gone"]] }), /wind pair/);
+  assert.throws(() => MP.checkManifest({ ...man, tiles: undefined }), /tile checksums/);
 });
 
 t("every public test point lands on the coarse cell nearest it, within half a coarse diagonal", () => {
@@ -147,7 +148,9 @@ async function loadChecks() {
   const short = makePack({ cycle: "2026-12-29T18:00:00Z", hours: [0, 1, 2] }), long = makePack({ cycle: "2026-12-29T12:00:00Z", hours: [0, 3, 6, 9, 12] });
   const files = {}, seen = [];
   const put = (path, pk) => { files[`${path}/manifest.json`] = JSON.stringify(pk.man); for (let ty = 0; ty < pk.man.tilesY; ty++) for (let tx = 0; tx < pk.man.tilesX; tx++) {
-    const L = { tx, ty, nx: Math.min(TILE, NX - tx * TILE), ny: Math.min(TILE, NY - ty * TILE) }; files[`${path}/${MP.tileName(tx, ty)}`] = zlib.gzipSync(pk.tileFor(L)); } };
+    const L = { tx, ty, nx: Math.min(TILE, NX - tx * TILE), ny: Math.min(TILE, NY - ty * TILE) }, z = zlib.gzipSync(pk.tileFor(L)), name = MP.tileName(tx, ty);
+    files[`${path}/${name}`] = z; pk.man.tiles[name] = [z.length, crypto.createHash("sha256").update(z).digest("hex")]; }
+    files[`${path}/manifest.json`] = JSON.stringify(pk.man); };
   put("hrrr/18", short); put("hrrr/12", long);
   const index = { schema: 1, product: "severe-pack-v1", model: "HRRR", runs: [{ id: "18", cycle: short.man.cycle, status: "complete", hours: short.man.hours, path: "hrrr/18" }, { id: "12", cycle: long.man.cycle, status: "complete", hours: long.man.hours, path: "hrrr/12" }] };
   files["index.json"] = JSON.stringify(index);
@@ -169,6 +172,14 @@ async function loadChecks() {
   t("load: London is not covered, and no tile is fetched", () => { assert.deepStrictEqual([r.ok, r.why], [false, "not-covered"]); assert(!seen.some((k) => k.endsWith(".bin.gz"))); });
   r = await MP.load("https://packs.test/severe", ...PTS.Phoenix, { ...opts, now: Date.parse("2026-12-30T07:00:00Z") });
   t("load: a run 13 h old is stale and shows nothing", () => assert.deepStrictEqual([r.ok, r.why], [false, "stale"]));
+  const cvg = MP.locate(short.man, ...PTS.CVG), cvgKey = `hrrr/18/${MP.tileName(cvg.tx, cvg.ty)}`, good = files[cvgKey];
+  const bad = Buffer.from(good); bad[bad.length - 9] ^= 0x40; files[cvgKey] = bad;   // same size, one byte changed
+  r = await MP.load("https://packs.test/severe", ...PTS.CVG, opts);
+  t("load: a tile that fails its manifest SHA-256 is an error, never decoded or shown", () => { assert.deepStrictEqual([r.ok, r.why], [false, "error"]); assert(/checksum/.test(r.detail), r.detail); });
+  files[cvgKey] = good.subarray(0, good.length - 1);
+  r = await MP.load("https://packs.test/severe", ...PTS.CVG, opts);
+  t("load: a short tile fails the size check", () => assert(!r.ok && /checksum/.test(r.detail)));
+  files[cvgKey] = good;
   delete files["hrrr/12/manifest.json"];
   r = await MP.load("https://packs.test/severe", ...PTS.Phoenix, opts);
   t("load: a broken extension run is dropped, the fresh run still shows", () => { assert(r.ok); assert.strictEqual(r.series.times.length, 3); assert.strictEqual(r.series.extendedBy, undefined); });

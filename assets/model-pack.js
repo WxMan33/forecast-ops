@@ -28,6 +28,7 @@
     if (!Array.isArray(man.order) || !man.order.length || man.order.some((f) => !man.fields[f] || !(man.fields[f].scale > 0))) throw new Error("manifest field list is incomplete");
     if (!Array.isArray(man.hours) || !man.hours.length) throw new Error("manifest has no hours");
     (man.winds || []).forEach(([u, v]) => { if (!man.fields[u] || !man.fields[v]) throw new Error(`wind pair ${u}/${v} is not in the pack`); });
+    if (!man.tiles || typeof man.tiles !== "object") throw new Error("manifest has no tile checksums");
     return man;
   }
 
@@ -125,11 +126,13 @@
 
   /* Browser and check entry point. base: the bucket root that run paths are relative to. opts: index (key of the index under
      base; default "index.json", the pipeline's is "data/conus/severe-hrrr/index.json"), fetch (url -> Response), gunzip
-     (Uint8Array -> Promise<Uint8Array>), now (ms), maxAgeH (default 12). Returns {ok:true, series, ...} or {ok:false, why} with why one of
+     (Uint8Array -> Promise<Uint8Array>), sha256 (Uint8Array -> Promise<hex>; default Web Crypto), now (ms), maxAgeH
+     (default 12). Every tile is checked against the manifest's [bytes, sha256] before it is decoded. Returns {ok:true, series, ...} or {ok:false, why} with why one of
      not-covered | unavailable | stale | error. */
   async function load(base, lat, lon, opts = {}) {
     const get = opts.fetch || root.fetch, now = opts.now == null ? Date.now() : opts.now, maxAgeH = opts.maxAgeH == null ? 12 : opts.maxAgeH;
     const gunzip = opts.gunzip || (async (b) => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()));
+    const sha256 = opts.sha256 || (async (b) => [...new Uint8Array(await root.crypto.subtle.digest("SHA-256", b))].map((x) => x.toString(16).padStart(2, "0")).join(""));
     const url = (p) => `${base.replace(/\/$/, "")}/${p}`;
     const json = async (p) => { const r = await get(url(p)); if (!r.ok) throw new Error(`${p}: HTTP ${r.status}`); return r.json(); };
     try {
@@ -138,9 +141,11 @@
       const one = async (run) => {
         const man = checkManifest(await json(`${run.path}/manifest.json`)), loc = locate(man, lat, lon);
         if (loc.why) return { why: loc.why, man };
-        const r = await get(url(`${run.path}/${tileName(loc.tx, loc.ty)}`));
-        if (!r.ok) throw new Error(`${tileName(loc.tx, loc.ty)}: HTTP ${r.status}`);
-        return { man, s: series(man, await gunzip(new Uint8Array(await r.arrayBuffer())), loc) };
+        const name = tileName(loc.tx, loc.ty), want = man.tiles[name], r = await get(url(`${run.path}/${name}`));
+        if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
+        const z = new Uint8Array(await r.arrayBuffer());
+        if (!want || z.length !== want[0] || (await sha256(z)) !== want[1]) throw new Error(`${name}: checksum does not match the manifest`);
+        return { man, s: series(man, await gunzip(z), loc) };
       };
       const a = await one(pick.primary);
       if (a.why) return { ok: false, why: a.why };
