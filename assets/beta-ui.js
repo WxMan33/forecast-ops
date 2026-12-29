@@ -81,6 +81,9 @@
     const at = (m) => T.tierOf(pct(m));
     return { at, perModel: (id, m) => at(m), ids: ["ncep_nbm_conus"], pct, source: "NBM", placeholder: T.status === "placeholder" };
   };
+  /* the fields the hourly table explains when no source has a value (hourly-views.js QUALITY_FIELD) */
+  const QUALITY_FIELDS = ["temperature_2m", "precipitation", "wind_gusts_10m"];
+  const dqReady = () => (typeof document === "object" && document && document.readyState === "loading" ? new Promise((ok) => document.addEventListener("DOMContentLoaded", ok, { once: true })) : Promise.resolve());
   const pointsSample = (() => { try { return /[?&]points=sample(&|$)/.test(root.location.search); } catch (e) { return false; } })();
   const siteNear = (f, w) => (f && f.points || []).find((p) => Math.hypot((w.lat - p.lat) * 111.2, (w.lon - p.lon) * 111.2 * Math.cos((w.lat * Math.PI) / 180)) <= 3);
   const runFresh = (f, maxH, now = Date.now()) => { const i = Date.parse(f && f.cycle), g = Date.parse(f && f.generatedAt); return Number.isFinite(i) && Number.isFinite(g) && now - i <= maxH * 3600e3 && i <= now && g <= now + 5 * 60e3; };
@@ -104,6 +107,7 @@
     /* commercial profile (preview, ?data=commercial): the NWS forecast grid is the only source; no Open-Meteo model,
        ensemble, thunder or run-time request is made */
     if (O.Data.commercial) {
+      await dqReady(); // the data-quality reader is a module script: it has run once the page has parsed
       const NW = await capped(O.Data.loadNWS(where).catch((e) => ({ ok: false, reason: `NWS unavailable (${e.message || e})` })), 15000, { ok: false, reason: "NWS did not respond within 15 s" });
       const [RF, ...PF] = await Promise.all([nearRrfs(where) ? capped(O.Data.getJSON(O.Data.RRFS_FEED, 2).catch(() => null), 10000, null) : null,
         ...POINT_SOURCES.map((s) => capped(O.Data.getJSON(O.Data.pointsUrl(s.file, undefined, pointsSample), 10).catch(() => null), 10000, null))]);
@@ -177,6 +181,9 @@
         if (!Object.values(h).some((a) => a.some((v) => v != null))) { (B.problems = B.problems || []).push(`NOAA ${s.name}: this run doesn't reach these hours, not used`); not([s.id], "this run doesn't reach these hours"); return; }
         const md = { ...M, h, ptype, kind: s.kind === "ensemble" ? "ens" : "model", n: M.members ? M.members.length : undefined, retrievedAt: f.__retrievedAt || null, fromCache: !!f.__fromCache, payload: pay };
         if (s.blend === false) { (B.extra = B.extra || {})[s.id] = md; B.noaa.push({ name: s.name, id: s.id, extra: true, sample: f.sample ? f.cycle : null, cycle: f.cycle, from: O.Data.pointsUrl(s.file) }); return; }
+        /* why an hour has no value (data-quality.js codes v1), per page hour, for the hourly table's hover; deterministic
+           runs only (an ensemble's hourly nulls are its own members'); values are not touched */
+        if (root.DataQuality && s.kind === "deterministic") md.quality = root.DataQuality.onAxis(f, B.ms, { point: site.id }, QUALITY_FIELDS);
         B.models[s.id] = md;
         B.noaa.push({ name: s.name, id: s.id, members: M.members ? M.members.length : 0, sample: f.sample ? f.cycle : null, cycle: f.cycle, from: O.Data.pointsUrl(s.file) });
       });

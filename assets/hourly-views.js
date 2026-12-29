@@ -35,12 +35,14 @@
 
   /* the value rows both pages share: same order, same definitions. `none` is the missing-value label: Event Manager
      writes it out ("No data"); Model Blend keeps its compact mark */
-  function valueRows(hrs, now, none = "—") {
+  /* explain(key, ms): optional words for why a row has no value at an hour (eventView's data-quality reasons) */
+  function valueRows(hrs, now, none = "—", explain = null) {
     const miss = (h) => ({ state: "missing", text: none, why: h.state === "beyond" ? "Beyond the hourly guidance" : "No guidance for this hour" });
     const val = (k, f) => hrs.map((h) => {
       if (h.state !== "ok") return miss(h);
       const past = now != null && h.ms + H <= now;
-      return fin(h[k]) ? { state: "ok", text: f(h[k]), past, why: past ? "Earlier hour: model guidance, not an observation" : "" } : { state: "missing", text: none, why: "Not in the guidance for this hour", past };
+      const why = () => ["Not in the guidance for this hour", explain ? explain(k, h.ms) : ""].filter(Boolean).join(" · ");
+      return fin(h[k]) ? { state: "ok", text: f(h[k]), past, why: past ? "Earlier hour: model guidance, not an observation" : "" } : { state: "missing", text: none, why: why(), past };
     });
     return [
       { key: "temp", label: "Temperature", sub: "°F", cells: val("temp", (x) => `${Math.round(x)}°`) },
@@ -51,6 +53,24 @@
       { key: "wind", label: "Wind", sub: "direction · sustained mph", cells: windCells(hrs, now, none) },
       { key: "gust", label: "Gusts", sub: "mph", cells: val("gust", (x) => `${Math.round(x)}`) },
     ];
+  }
+
+  /* why no source had a value at an hour, in each point source's own words (DataQuality codes v1 on the page axis,
+     beta-ui.js md.quality): "NBM: Not published by the source (no VIS surface record at this hour)". Wording only;
+     nothing is filled. Sources without quality (the NWS grid, ensembles) are not described. */
+  const QUALITY_FIELD = { temp: "temperature_2m", qpf: "precipitation", gust: "wind_gusts_10m" };
+  const SOURCE_NAME = { ncep_nbm_conus: "NBM", gfs_native: "GFS", hrrr_point: "HRRR" };
+  function qualityWhy(ctx) {
+    const DQ = root.DataQuality, B = ctx && ctx.B;
+    if (!DQ || !B || !B.models || !Array.isArray(B.ms)) return null;
+    const ix = new Map(B.ms.map((m, i) => [m, i]));
+    const used = Object.keys(B.models).filter((id) => B.models[id] && B.models[id].quality && (!ctx.ws || ctx.ws[id] > 0));
+    if (!used.length) return null;
+    return (key, ms) => {
+      const f = QUALITY_FIELD[key], i = ix.get(ms);
+      if (!f || i == null) return "";
+      return used.map((id) => { const q = (B.models[id].quality[f] || [])[i]; return q ? `${SOURCE_NAME[id] || id}: ${DQ.describe(q)}` : ""; }).filter(Boolean).join(" · ");
+    };
   }
 
   /* ---------- Event Manager: setup through teardown ---------- */
@@ -89,7 +109,7 @@
       const w = LIGHTNING_WORD[h.thunder] || "Unavailable", raised = h.thunder !== "normal";
       return raised ? { state: "concern", tier: h.thunder, icon: "ϟ", text: w, why: `Lightning potential ${w.toLowerCase()} (forecast signal, not detected lightning)` } : { state: "clear", text: "Low", why: "Lightning potential low, not zero (forecast signal, not detected lightning)" };
     });
-    const values = valueRows(hrs, now, "No data").filter((r) => r.key !== "chance").map((r) => (r.key === "pop" ? { ...r, label: "Rain chance", sub: "" } : r.key === "qpf" ? { ...r, label: "Rain amount", sub: "inches" } : r));
+    const values = valueRows(hrs, now, "No data", qualityWhy(ctx)).filter((r) => r.key !== "chance").map((r) => (r.key === "pop" ? { ...r, label: "Rain chance", sub: "" } : r.key === "qpf" ? { ...r, label: "Rain amount", sub: "inches" } : r));
     /* fixed parts (no slots): the columns are times, and an amount at a time is the hour ending then, so each rain amount
        is labelled with the hour it covers ("12–1 PM"). The first column's hour falls before the event: it is shown grey and
        is not in the totals; the last hour the totals count ends after the last column, so the key names it (#84 8157567316) */

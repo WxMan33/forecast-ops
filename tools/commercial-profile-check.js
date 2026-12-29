@@ -521,6 +521,22 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
       old.points.forEach((p) => Object.values(p.members).forEach((b) => { b.intervals = {}; }));
       const w = await runCase('&points=sample', { nbm: old, gefs: pointsAt('gefs', 4, false) });
       check(/NOAA NBM: this run doesn't reach these hours, not used/.test(w.v.all) && !/NOAA NBM/.test(w.v.line), 'a run that reaches none of these hours: left out and named'); }
+    /* 12. data quality (assets/data-quality.js, codes v1): an hour no source has a value for says why, in the source's own
+       words, and never reads 0. NBM's gusts for three event hours are marked "not published" in a quality block (the
+       producer's format) and the NWS grid sends no gusts, so the blended gust is missing there. */
+    { const nb = pointsAt('nbm', 3, false), from = Date.parse('2026-11-12T22:00Z'), to = from + 2 * 3600e3, idx = nb.times.map((t, i) => [Date.parse(t), i]).filter(([t]) => t >= from && t <= to).map(([, i]) => i);
+      nb.points.forEach((pt) => { const g = pt.members.deterministic.hourly.wind_gusts_10m; idx.forEach((i) => { g[i] = null; }); });
+      nb.qualityVersion = 1; nb.quality = { wind_gusts_10m: { upstream_unavailable: idx } }; nb.qualityReasons = { wind_gusts_10m: { upstream_unavailable: 'test: no gust record at this hour' } };
+      const gridPatch = (g) => { g.properties.windGust = { uom: 'wmoUnit:km_h-1', values: [] }; return g; };
+      const { ctx, p, st } = await open(browser, base, { points: { nbm: nb }, events: [AIR], gridPatch });
+      await p.goto(`${base}/event-beta.html?data=commercial&ev=${AIR.id}`); await settle(p);
+      const g = await p.evaluate(() => ({ dq: !!window.DataQuality, cells: [...document.querySelectorAll('#evGrid tr[data-row=gust] td')].map((td) => ({ ms: +td.dataset.ms, text: td.textContent.trim(), title: td.title || '' })) }));
+      const gap = g.cells.filter((c) => c.ms >= from && c.ms <= to), rest = g.cells.filter((c) => c.ms < from || c.ms > to);
+      check(g.dq && gap.length === idx.length && gap.every((c) => /^No data\b/.test(c.text) && /Not in the guidance for this hour · NBM: Not published by the source \(test: no gust record at this hour\)/.test(c.title)),
+        `data quality: an hour with no gust from any source says "No data", and the hover gives NBM's own reason (${gap.length}/${idx.length}: "${(gap[0] || {}).title || ''}")`);
+      check(!gap.some((c) => /^0\b/.test(c.text)) && rest.every((c) => !/NBM: /.test(c.title)), 'data quality: never shown as 0, and hours NBM has a value for carry no reason');
+      check(!Object.keys(st.restricted).length && !st.errors.length, `data quality: no restricted request and no page error${st.errors.length ? ' (' + st.errors[0] + ')' : ''}`);
+      await ctx.close(); }
   } finally { await browser.close(); server.close(); }
   console.log(failed ? `${failed} commercial-profile check(s) failed` : 'all commercial-profile checks passed');
   process.exit(failed ? 1 : 0);
