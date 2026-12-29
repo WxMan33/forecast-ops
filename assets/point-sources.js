@@ -63,6 +63,23 @@
     return { used, missing };
   }
 
+  /* how far each usable file runs (the same tests assemble() makes before reading a file: a site within 3 km, not a sample,
+     a recent run): [{ id, name, end }] with end the file's last valid time in ms. A page extends its axis to the furthest
+     one; nothing is padded past a file's own end */
+  function reach(files = [], where, now = Date.now()) {
+    return files.map((f, k) => {
+      const s = SOURCES[k];
+      if (!f || f.error || !Array.isArray(f.points) || f.sample || !siteNear(f, where) || !runFresh(f, s.maxAgeH, now) || !Array.isArray(f.times) || !f.times.length) return null;
+      const end = Date.parse(f.times[f.times.length - 1]);
+      return Number.isFinite(end) ? { id: s.id, name: s.name, end } : null;
+    }).filter(Boolean);
+  }
+  /* the honest horizon: past the NWS grid's end, which sources still run, and to when ({ through, gridEnd, late: [{name, end}] },
+     latest first). null when none runs past it */
+  function horizon(R, gridEnd, axisEnd) {
+    const late = R.filter((r) => r.end > gridEnd).sort((a, b) => b.end - a.end).map(({ name, end }) => ({ name, end }));
+    return late.length && axisEnd > gridEnd ? { through: axisEnd, gridEnd, late } : null;
+  }
   /* Airport visibility (a diagnostic, never blended): HRRR visibility from our own hrrr-sites file at the point and at the
      airports AirportVisibility.nearby() names (Lunken, Butler County, Middletown around CVG; tools/points/points.json lists
      them for HRRR only). Each site is read on the page's own axis B.ms, as the personal profile's Open-Meteo series are.
@@ -107,7 +124,7 @@
       (missing.length ? ` · not used: ${missing.map((m) => `${m.name} (${m.why})`).join(", ")}` : "");
   }
 
-  const PointSources = { SOURCES, assemble, airports, summary, siteNear, runFresh, nearRrfs, HRRR_MAX_AGE_H };
+  const PointSources = { SOURCES, assemble, reach, horizon, airports, summary, siteNear, runFresh, nearRrfs, HRRR_MAX_AGE_H };
   if (typeof module !== "undefined" && module.exports) module.exports = PointSources;
   else root.PointSources = PointSources;
 })(typeof window !== "undefined" ? window : globalThis);
