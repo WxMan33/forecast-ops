@@ -91,7 +91,7 @@ const state = (p) => p.evaluate(() => { const g = (k) => localStorage.getItem(k)
           `${dev} repeat import after a merge: no duplicates; "Every event and venue … already saved here"; differing preferences still offered (${g.join(', ')})`); }
       /* Bill's TV workflow: open the imported event, Export hourly image */
       await C.p.click(`text=${TV.name}`).catch(() => C.p.goto(personal(`${Bo}/event-beta.html?ev=${TV.id}`)));
-      await C.p.waitForFunction(() => document.body.dataset.loaded && /\?ev=/.test(location.search), null, { timeout: 20000 });
+      await C.p.waitForFunction(() => document.body && document.body.dataset.loaded && /\?ev=/.test(location.search), null, { timeout: 20000 });
       await C.p.waitForFunction(() => !document.getElementById('shareImage').disabled, null, { timeout: 20000 }).catch(() => {});
       const opened = await C.p.evaluate(() => ({ name: document.getElementById('evName').innerText, search: location.search, missing: document.body.dataset.missing }));
       await C.p.click('#shareMenu > summary'); const [png] = await Promise.all([C.p.waitForEvent('download', { timeout: 20000 }), C.p.click('#shareImage')]);

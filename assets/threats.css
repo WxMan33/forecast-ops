@@ -513,3 +513,6 @@ button.px-olrow:hover .px-olrow-t, button.px-olrow:focus-visible .px-olrow-t { t
 .px-hydro-go:hover { border-color: var(--text); }
 .px-hydro-off { margin: 10px 0; padding: 10px; font-size: 12.5px; color: var(--text); border: 1px dashed #c98a00; border-left: 4px solid #c98a00; border-radius: 8px; background: color-mix(in srgb, #c98a00 10%, transparent); }
 .px-hydro-note { margin: 8px 0 0; padding: 8px 10px; font-size: 12.5px; color: var(--text); border-left: 4px solid #c98a00; border-radius: 6px; background: color-mix(in srgb, #c98a00 10%, transparent); }
+/* WCAG 2.2 target size (2.5.8): the scope, filter, Refresh and phone MENU buttons were 22-23 px tall; links inside
+   sentences are exempt */
+.tx-sb, .tx-fb, button.px-link, .tx-menu { min-height: 24px; }

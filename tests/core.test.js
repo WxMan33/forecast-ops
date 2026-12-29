@@ -486,6 +486,13 @@ eq(C.verify.record({ kind: "daily", source: "nws", values: { hi: 60 } }).schema,
     assert.ok(P.match(real, q, { states: { Indiana: "IN", Missouri: "MO", Utah: "UT", Nevada: "NV", Minnesota: "MN", "South Carolina": "SC" }, count: 1 }).length === 1, "places data: finds " + q), n++;
   for (const [nm, st] of [["Kansas City", "MO"], ["Oklahoma City", "OK"], ["Salt Lake City", "UT"], ["Jersey City", "NJ"], ["Carson City", "NV"], ["Nashville", "TN"], ["Louisville", "KY"], ["Honolulu", "HI"], ["Boise", "ID"], ["Cincinnati", "OH"]])
     eq(P.match(real, `${nm}, ${st}`, { states: { x: st }, count: 1 }).map((r) => r.name + ", " + r.st)[0], `${nm}, ${st}`, `places data: ${nm}, ${st} is findable`);
+  /* a search opens the forecast on land: San Francisco's Census internal point was ~31 km offshore near the Farallones,
+     Corpus Christi's ~22 km east of downtown at the bay's far edge (tools/build-us-places.py POINT_FIX) */
+  const km = (a, b) => Math.hypot((a[1] - b[1]) * 111.2 * Math.cos(a[0] * Math.PI / 180), (a[0] - b[0]) * 111.2);
+  for (const [nm, st, at] of [["San Francisco", "CA", [37.7793, -122.4193]], ["Corpus Christi", "TX", [27.8006, -97.3964]]]) {
+    const r = real.find((x) => x[0] === nm && x[1] === st);
+    assert.ok(r && km([r[2], r[3]], at) < 8, `places data: ${nm}, ${st} opens near downtown, not over water (${r && r[2]}, ${r && r[3]})`); n++;
+  }
 }
 /* ---------- spread marked "models only" when weighted ensembles are missing ----------
    Synthetic values in the pattern of the Dec 24 CVG replay: with the ensembles gone the precipitation spread narrowed

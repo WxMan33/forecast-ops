@@ -134,6 +134,25 @@ with sync_playwright() as p:
    assert len(names)>=5,('regional cities remain available after phone-to-desktop resize',names)
    print('Desktop label candidates:',names)
   page.screenshot(path=str(out/f'maps-demand-{width}.png'),full_page=True)
+ # A resize while the map is smaller than its padding (MapLibre's cameraForBounds then gives undefined; a squeezed or
+ # mid-layout container on a slow runner) keeps the last zoom limits instead of throwing from the debounced handler.
+ # (A 0x0 container doesn't show it: MapLibre keeps a 400x300 size then.)
+ limits_before=page.evaluate('JSON.stringify(__maps.limits)')
+ page.evaluate("""() => { const c = __maps.map.getContainer(); c.dataset.qaStyle = c.getAttribute('style') || '';
+   c.style.width = '300px'; c.style.height = '100px'; __maps.map.resize(); window.dispatchEvent(new Event('resize')); }""")
+ page.wait_for_timeout(500)
+ assert page.evaluate('__maps.map.getContainer().clientHeight')==100,'the map really is smaller than its padding for this check'
+ assert not errors,('resize with the map smaller than its padding',errors)
+ assert page.evaluate('JSON.stringify(__maps.limits)')==limits_before,'zoom limits kept when the map has no room'
+ # the DMA view button on the same squeezed map (goView's own cameraForBounds) does nothing rather than throw
+ page.evaluate("document.querySelector('[data-view=\"dma\"]').click()")
+ page.wait_for_timeout(300)
+ assert not errors,('DMA view button with the map smaller than its padding',errors)
+ page.evaluate("""() => { const c = __maps.map.getContainer(); c.setAttribute('style', c.dataset.qaStyle); delete c.dataset.qaStyle;
+   window.dispatchEvent(new Event('resize')); }""")
+ page.wait_for_timeout(600)
+ page.wait_for_function('window.__maps && __maps.map.getContainer().clientWidth>0 && __maps.map.areTilesLoaded()')
+ assert page.evaluate('JSON.stringify(__maps.limits)')==limits_before,'limits worked out again once the map has room'
  # New surface package: actual GRIB definitions, point values and one download per selected field.
  page.locator('#runSel').select_option('surface')
  page.wait_for_function('document.querySelector("#mapInfo").textContent.includes("11/05 00Z")')

@@ -1,0 +1,109 @@
+name: Refresh NOAA point files (feeds/points)
+# DRAFT, held for Brad's line: a new scheduled job on standard GitHub-hosted runners (forecast-ops is public, so no
+# minutes are billed). Schedules only run from main, so this file does nothing until it is merged.
+# Two schedules, from measured S3 finish times (ws3, #84 8108123033):
+#   HRRR + NBM at cycle + 2:20 (their 48 h / f168 files are complete by then)        about 2.5 min
+#   GFS + GEFS at cycle + 5:05 (GFS f168 lands about 4.3 h after the cycle, GEFS 4.8 h) about 3.5 min
+#   ECMWF at 00/12Z + 8:50, from the Google mirror (Dec 28 00Z: AIFS done 5:32, IFS 7:36, ENS 8:22 after the cycle)
+#     IFS + AIFS about 0.3 GB a run (~0.6 GB/day); ENS adds 3.2 GB a run (~6.4 GB/day), only when ECMWF_ENS is on.
+#     ECMWF open data is CC BY 4.0: every file carries its "© ECMWF" attribution.
+# Each model runs, is checked and is published on its own: one failure never blocks the others. A model's file is
+# replaced only when the new run decoded cleanly (no errors, no missing field, no hour lost to an unpublished file)
+# and is a newer cycle; otherwise the last good file stays and the new one is kept as run evidence.
+on:
+  schedule:
+    - cron: "20 2,8,14,20 * * *"
+    - cron: "5 5,11,17,23 * * *"
+    - cron: "50 8,20 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: noaa-points-feed
+  cancel-in-progress: false
+jobs:
+  points:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash   # bash --noprofile --norc -eo pipefail; the default without this is bash -e (no pipefail)
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Install pinned GRIB decoder
+        run: python -m pip install eccodes==2.50.0 numpy
+      - name: Offline checks
+        run: python tools/noaa-points-test.py
+      - name: Collect, check and stage each model on its own
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+          # The one ENS switch: "on" adds the 50-member ECMWF ensemble (~6.4 GB/day more downloads); "off" keeps IFS + AIFS
+          ECMWF_ENS: "on"
+        run: |
+          case "$SCHEDULE" in
+            "20 2,8,14,20 * * *") jobs="hrrr-sites nbm-sites hrrr-snowmaking-region" ;;
+            "5 5,11,17,23 * * *") jobs="gfs-sites gefs-sites" ;;
+            "50 8,20 * * *") jobs="ifs-sites aifs-sites" ;;
+            *) jobs="hrrr-sites nbm-sites hrrr-snowmaking-region gfs-sites gefs-sites ifs-sites aifs-sites" ;;
+          esac
+          if [ "$ECMWF_ENS" = on ] && [[ " $jobs " == *" ifs-sites "* ]]; then jobs="$jobs ens-sites"; fi
+          mkdir -p feeds/points out
+          ok=0; failed=0; : > out/status.txt
+          for j in $jobs; do
+            case "$j" in
+              # one HRRR download and decode pass also writes the Snowmaking region when both pick the same cycle. Both use the
+              # 6-hourly runs (48 h, long complete when the job starts): an hourly run can be caught mid-publish (Dec 28 01Z)
+              hrrr-sites) args="--model hrrr --every 6 --fields snowmaking --also-points tools/points/region-snowmaking.json --also-out out/hrrr-snowmaking-region --also-every 6" ;;
+              hrrr-snowmaking-region) args="--model hrrr --every 6 --fields snowmaking --points tools/points/region-snowmaking.json" ;;
+              # ECMWF's Google Cloud bucket: same files as AWS, which throttles some clients with 503 SlowDown
+              ifs-sites|aifs-sites|ens-sites) args="--model ${j%-sites} --mirror gcs" ;;
+              *) args="--model ${j%-sites}" ;;
+            esac
+            model="${j%%-*}"; dir="out/$j"
+            if [ "$j" = hrrr-snowmaking-region ] && [ -f "$dir/$model/latest.json" ]; then
+              echo "$j: from the hrrr-sites pass"   # checked and published below exactly like a file of its own
+            elif ! python tools/noaa-points.py $args --workers 12 --out "$dir"; then
+              echo "$j: FAILED (collector error)" >> out/status.txt; failed=$((failed+1)); continue; fi
+            new="$dir/$model/latest.json"
+            if ! python tools/noaa-points-test.py --feed "$new" > /dev/null; then
+              echo "$j: FAILED (feed validation)" >> out/status.txt; failed=$((failed+1)); continue; fi
+            # no pipe here: the exit status must be the check's own, whatever the shell's pipefail setting
+            if ! why="$(python tools/noaa-points-test.py --publishable "$new" 2>&1)"; then
+              echo "$j: KEPT last good file (${why##*$'\n'})" >> out/status.txt; failed=$((failed+1)); continue; fi
+            dest="feeds/points/$j.json"
+            newc="$(python -c "import json,sys;print(json.load(open(sys.argv[1]))['cycle'])" "$new")"
+            oldc="$(python -c "import json,sys;print(json.load(open(sys.argv[1]))['cycle'])" "$dest" 2>/dev/null || echo none)"
+            if [ "$oldc" != none ] && ! [[ "$newc" > "$oldc" ]]; then   # ISO times: only a strictly newer cycle replaces
+              echo "$j: unchanged (have $oldc, new run $newc)" >> out/status.txt; ok=$((ok+1)); continue; fi
+            cp "$new" "$dest"; echo "$j: updated to $newc" >> out/status.txt; ok=$((ok+1))
+          done
+          cat out/status.txt; cat out/status.txt >> "$GITHUB_STEP_SUMMARY"
+          if [ "$ok" = 0 ]; then echo "every model failed"; exit 1; fi
+      - name: Publish feeds/points (same-origin, read by Event Manager and Snowmaking)
+        run: |
+          git config user.name "forecast-ops NOAA points collector"
+          git config user.email "actions@users.noreply.github.com"
+          git add feeds/points
+          outside="$(git diff --cached --name-only | grep -v '^feeds/points/' || true)"
+          if [ -n "$outside" ]; then echo "refusing: staged outside feeds/points: $outside"; exit 1; fi
+          if git diff --cached --quiet; then echo "nothing new"; exit 0; fi
+          git commit -m "data: refresh NOAA point files (feeds/points)"
+          for try in 1 2 3; do
+            if git pull --rebase && git push; then exit 0; fi
+            echo "push attempt $try failed"; sleep $((try * 15))
+          done
+          exit 1
+      - name: Keep this run's files as evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: noaa-points-run
+          path: |
+            out/status.txt
+            out/**/latest.json
+          retention-days: 14
