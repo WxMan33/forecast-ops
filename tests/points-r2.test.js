@@ -89,11 +89,13 @@ const ptrPath = (file) => path.join(bucket, `data/keep/points/${file}/latest.jso
 
   // 7. a new cycle synced: the pointer moves and the loader follows it; the old run file is still there (retention)
   const newer = path.join(tmp, "feeds2"); fs.mkdirSync(newer);
-  const d2 = { ...real(f), cycle: "2026-12-29T00:00:00Z" };
+  // the "new" cycle is 6 h after whatever the live file holds, so this never collides with a real later cycle
+  const iso = (ms) => new Date(ms).toISOString().replace(/\.000Z$/, "Z"), c2 = Date.parse(real(f).cycle) + 6 * 36e5;
+  const d2 = { ...real(f), cycle: iso(c2) };
   fs.writeFileSync(path.join(newer, `${f}.json`), JSON.stringify(d2));
-  plan(newer, "2026-12-29T04:00:00Z");
-  r = await P.load(f, opts(f, { now: nowMs("2026-12-29T04:30:00Z") }));
-  ok(r.source === "r2" && r.cycle === "2026-12-29T00:00:00Z" && fs.existsSync(runFile), `${r.source} ${r.cycle}`);
+  plan(newer, iso(c2 + 4 * 36e5));
+  r = await P.load(f, opts(f, { now: c2 + 4.5 * 36e5 }));
+  ok(r.source === "r2" && r.cycle === d2.cycle && fs.existsSync(runFile), `${r.source} ${r.cycle}`);
   ok(r.ageH === 4.5, `age ${r.ageH}`);
 
   // 8. hostile or broken pointers are refused, never followed
@@ -101,12 +103,12 @@ const ptrPath = (file) => path.join(bucket, `data/keep/points/${file}/latest.jso
     const p2 = { ...JSON.parse(fs.readFileSync(ptrPath(f), "utf8")), key };
     fs.writeFileSync(ptrPath(f), JSON.stringify(p2));
     const before = r2.log.length;
-    r = await P.load(f, opts(f, { now: nowMs("2026-12-29T04:30:00Z") }));
+    r = await P.load(f, opts(f, { now: c2 + 4.5 * 36e5 }));
     ok(r.source === "fallback" && /outside/.test(r.notes[0]) && r2.log.length === before + 1, `${key}: ${r.source} ${r.notes}`);
   }
   fs.writeFileSync(ptrPath(f), "{not json");
   r = await P.load(f, opts(f)); ok(r.source === "fallback", "an unreadable pointer falls back");
-  plan(newer, "2026-12-29T04:00:00Z");   // repair
+  plan(newer, iso(c2 + 4 * 36e5));   // repair
 
   // 9. R2 down (nothing listening) and R2 hanging -> GitHub copy, within the timeout
   const dead = await serve(bucket); const deadUrl = url(dead); await new Promise((k) => dead.close(k));
