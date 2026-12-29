@@ -826,7 +826,7 @@
       <details><summary>Sources and how recent they are</summary><table class="bx-age"><tbody>${ages.map((a) => `<tr><td>${esc(a.name)}</td><td class="n ${a.late ? "bx-late" : ""}">${a.unknown ? "run time unknown" : esc(fmt.age(a.ageH)) + " old" + (a.late ? " · late" : "")}</td></tr>`).join("")}</tbody></table></details>`}
       <p style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">${lastRes.commercial ? "" : `<a class="bx-btn" href="meteorologist-beta.html?${mq}">Meteorologist view of this venue</a>`}<button class="bx-btn" type="button" id="printBtn">Print / PDF</button></p>`;
     $("printBtn").addEventListener("click", () => { if (printView(lastRes)) window.print(); else refused(lastRes); });
-    $("foot").innerHTML = `<span>${lastRes.commercial && !lastRes.sample ? `Built from the NWS forecast grid${lastRes.noaa && lastRes.noaa.names ? ` and NOAA ${lastRes.noaa.names}` : ""}${lastRes.noaa && lastRes.noaa.sample ? ` (NOAA sample data from ${lastRes.noaa.sample}, not current)` : ""}; not an official forecast or warning.` : "Model guidance only, not an official forecast or warning."} Follow NWS warnings and your venue's lightning policy.</span><span>${lastRes.sample ? "Sample weather, not a forecast." : lastRes.commercial ? `Data: National Weather Service forecast grid${lastRes.noaa && lastRes.noaa.names ? ` and NOAA ${lastRes.noaa.names}` : ""} (public domain); map: NOAA HRRR.` : "Personal profile, not for customers: Open-Meteo (non-commercial use), NWS, NOAA HRRR."} ${lastRes.problems.length ? `Partial data: ${esc(lastRes.problems.slice(0, 3).join("; "))}.` : ""}</span><span>Your events and venues are stored only in this browser.</span>`;
+    $("foot").innerHTML = `<span>${lastRes.commercial && !lastRes.sample ? `Built from the NWS forecast grid${lastRes.noaa && lastRes.noaa.names ? ` and NOAA ${lastRes.noaa.names}` : ""}${lastRes.noaa && lastRes.noaa.sample ? ` (NOAA sample data from ${lastRes.noaa.sample}, not current)` : ""}; not an official forecast or warning.` : "Model guidance only, not an official forecast or warning."} Follow NWS warnings and your venue's lightning policy.</span><span>${lastRes.sample ? "Sample weather, not a forecast." : lastRes.commercial ? `Data: National Weather Service forecast grid${lastRes.noaa && lastRes.noaa.names ? ` and NOAA ${lastRes.noaa.names}` : ""} (public domain); map: NOAA HRRR.` : "Personal profile, not for customers: Open-Meteo (non-commercial use), NWS, NOAA HRRR."} ${lastRes.problems.length ? `Partial data: ${esc(lastRes.problems.slice(0, 3).join("; "))}.` : ""}</span>${creditsHtml(lastRes)}<span>Your events and venues are stored only in this browser.</span>`;
   }
 
   /* ---- printout: two US Letter pages for a typical single-day event, built from the same values as the screen ---- */
@@ -835,7 +835,7 @@
     /* a paid printout carries only commercially cleared sources (paid-export-guard.js); otherwise the sheet says why */
     if (!paidCheck(res).ok) { host.innerHTML = `<div class="pv-page" data-pv="refused"><p>${esc(refusalText(res))}</p></div>`; return false; }
     renderSupport(res, lastView.b);
-    host.innerHTML = BUI.printMarkup({ ev: ev.day ? { ...ev, name: `${ev.name} · ${ev.day.label}` } : ev, res: { ...res, feeds: res.eventFeeds || res.feeds }, view: lastView, S, U });
+    host.innerHTML = BUI.printMarkup({ ev: ev.day ? { ...ev, name: `${ev.name} · ${ev.day.label}` } : ev, res: { ...res, feeds: res.eventFeeds || res.feeds, credits: creditText(res) }, view: lastView, S, U });
     BUI.fitPrint(host); // two sheets whatever the content: tighten spacing on a page that would spill onto a third
     printReady(true); return true;
   }
@@ -846,6 +846,11 @@
     let m = $("exportMsg"); if (!m) { m = document.createElement("p"); m.id = "exportMsg"; m.className = "bx-note ev-sharemsg"; m.setAttribute("role", "alert"); document.querySelector("main").prepend(m); }
     m.textContent = t; return t;
   }
+  /* the licence credits a commercial briefing must show (PaidExportGuard.creditItems: DWD, ECCC, Météo-France when their
+     values are in it), on the page with links, on paper and in the image as one plain line; none for samples or the personal profile */
+  const creditItems = (res) => (res && res.commercial && !res.sample && window.PaidExportGuard ? paidCheck(res).creditItems || [] : []);
+  const creditText = (res) => (window.PaidExportGuard && window.PaidExportGuard.creditLine ? window.PaidExportGuard.creditLine(creditItems(res)) : "");
+  const creditsHtml = (res) => { const c = creditItems(res); return c.length ? `<span data-credits>Credits: ${c.map((x) => esc(x.text) + (x.url ? ` (<a href="${esc(x.url)}" rel="noopener" target="_blank">licence</a>)` : "")).join("; ")}.</span>` : ""; };
   const refusalText = (res) => (window.PaidExportGuard ? window.PaidExportGuard.refusal(paidCheck(res)) : "Not exported: the export check didn't load.");
   const paidCheck = (res) => (window.PaidExportGuard ? window.PaidExportGuard.check(res) : res && res.commercial && !res.sample ? { ok: false, problems: ["the export check didn't load"] } : { ok: true, problems: [] });
   /* the top Print button is live only once a full briefing exists to print */
@@ -862,6 +867,7 @@
       const data = { title: lastRes && lastRes.sample ? ev.name : $("evName").textContent /* a sample image keeps "(sample)", like print */, venue: $("evVenue").textContent, when: (ev.day ? `Day ${ev.day.index + 1} of ${ev.day.count} · ` : "") + $("evWhen").textContent, takeaway: $("decision").textContent,
         daylight: lastView && lastView.daylight && lastView.daylight.note ? lastView.daylight.note : "",
         daylightLine: lastView && lastView.daylight && window.EventDaylight ? window.EventDaylight.lineText(lastView.daylight) : "",
+        credits: creditText(lastRes),
         sample: !!(lastRes && lastRes.sample), commercial: !!(lastRes && lastRes.commercial), noaa: (lastRes && lastRes.noaa && lastRes.noaa.names) || "",
         winter: lastView && lastView.winterNoaa ? BUI.winterLine(lastView.winterNoaa, { short: true }) : "",
         lightningPlaceholder: !!(lastRes && lastRes.ctx && lastRes.ctx.th && lastRes.ctx.th.placeholder), updated: when(updatedMs), zone: fmt.zone(lastHourly.V.span[0], ev.tz), view: lastHourly.V, nwsTypes: lastHourly.nwsTypes, gustLimit: ev.gust || 25, sun: lastHourly.sun || [],

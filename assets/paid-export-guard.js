@@ -16,7 +16,8 @@
    - The event, venue and limits: the operator's own entries.
    Only the model values carry a licence to check; the guard checks every model the briefing holds, used or not.
 
-   PaidExportGuard.check(res) -> { ok, profile, sources: [{ id, provider, license }], problems: [text], credits: [text] } */
+   PaidExportGuard.check(res) -> { ok, profile, sources: [{ id, provider, license }], problems: [text], credits: [text], creditItems: [{ text, url }] }
+   PaidExportGuard.creditLine(items) -> the plain "Credits: …" line a printout or image prints */
 (function (root) {
   "use strict";
   const OM = /open[-_ ]?meteo/i; // "Open-Meteo", "open_meteo", "openmeteo"
@@ -51,13 +52,29 @@
         if (lack.length) problems.push(`the ${name(s.id)} values carry a ${s.license} licence but no ${lack.join(", ")}`); }
     });
     /* the credit lines the export must print, one per source that needs one (OpsPoint.credit) */
-    const credits = [...new Set(sources.map((s) => (root.OpsPoint && root.OpsPoint.credit ? root.OpsPoint.credit(s.terms) : "")).filter(Boolean))];
-    return { ok: !problems.length, profile: "commercial", sources: sources.map(({ id, provider, license }) => ({ id, provider, license })), problems, credits };
+    const creditItems = creditsOf(sources), credits = creditItems.map((c) => c.text);
+    return { ok: !problems.length, profile: "commercial", sources: sources.map(({ id, provider, license }) => ({ id, provider, license })), problems, credits, creditItems };
   }
+  /* the credits a page, printout or image must carry: one per source whose licence requires attribution (NOAA and NWS
+     public-domain values need none), deduplicated, each with its licence link when it has one (ECCC's licenseUrl; the
+     first link in a GeoNutzV legal notice). [{ text, url }] */
+  function creditsOf(sources) {
+    const OP = root.OpsPoint, out = [], seen = new Set();
+    if (!OP || !OP.credit || !OP.LICENSES) return out;
+    sources.forEach((s) => {
+      const lic = OP.LICENSES[s.license]; if (!lic || !lic.requires.includes("attribution")) return;
+      const text = OP.credit(s.terms); if (!text || seen.has(text)) return; seen.add(text);
+      const m = String(s.terms.licenseUrl || s.terms.legalNotice || "").match(/https?:\/\/[^\s)]+/);
+      out.push({ text, url: m ? m[0] : null });
+    });
+    return out;
+  }
+  /* one plain line for paper and images, where a link can't be clicked: "Credits: A; B (licence: https://…)." */
+  const creditLine = (items) => (items && items.length ? `Credits: ${items.map((c) => c.url ? `${c.text} (licence: ${c.url})` : c.text).join("; ")}.` : "");
   /* the words shown instead of an export, plain and short */
   const refusal = (g) => `Not exported: ${g.problems[0]}${g.problems.length > 1 ? ` (and ${g.problems.length - 1} more)` : ""}.`;
 
-  const api = { check, refusal, sourcesOf };
+  const api = { check, refusal, sourcesOf, creditsOf, creditLine };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.PaidExportGuard = api;
 })(typeof self !== "undefined" ? self : globalThis);
