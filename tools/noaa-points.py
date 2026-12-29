@@ -116,11 +116,15 @@ FIELD_SETS = {"snowmaking": {"surface_pressure": ("PRES", "surface", "inst"), "r
                              "snow_flag": ("CSNOW", "surface", "inst"), "freezing_rain_flag": ("CFRZR", "surface", "inst"),
                              "ice_pellets_flag": ("CICEP", "surface", "inst")}}
 # Winter fields kept opt-in until their cost or use is agreed (heads-up#84): NBM's snow-to-liquid ratio (1.2 MB a step,
-# about 135 MB a cycle; its use is owner decision D2) and each ECMWF ENS member's precipitation type (about 1 MB a member
-# a step, about 2.6 GB a cycle).
+# about 135 MB a cycle; its use is owner decision D2), each ECMWF ENS member's precipitation type (about 1 MB a member a
+# step, about 2.6 GB a cycle) and each ENS member's snowfall water (sf, about 2.1 GB a cycle to f168: over the ECMWF
+# download budget until the owner decides, ws0 8197513705 thread). "ens-snow" replaces the ENS fields rather than adding
+# to them, so it makes a file of its own (ens-snow-sites.json) and Blend's ENS file stays as small as it is.
 FIELD_SETS["nbm-ratio"] = {"snow_liquid_ratio": ("SNOWLR", "surface", "inst")}
 FIELD_SETS["ens-ptype"] = {"ptype_code": ("PTYPE", "surface", "inst")}
-FIELD_SET_MODELS = {"snowmaking": ("hrrr", "rrfs"), "nbm-ratio": ("nbm",), "ens-ptype": ("ens",)}
+FIELD_SETS["ens-snow"] = {"snow_water_equivalent": ("SF", "surface", "acc")}
+FIELD_SET_MODELS = {"snowmaking": ("hrrr", "rrfs"), "nbm-ratio": ("nbm",), "ens-ptype": ("ens",), "ens-snow": ("ens",)}
+FIELD_SET_ONLY = {"ens-snow"}  # these sets are the whole field list, not an addition to it
 FLAG_TYPE = {"rain_flag": "rain", "snow_flag": "snow", "freezing_rain_flag": "freezing_rain", "ice_pellets_flag": "sleet"}
 
 # Unit strings are exactly the ones fo-point/1's adapter accepts: °C, kn, m/s, mm, cm, m, %, °, J/kg, K.
@@ -149,8 +153,7 @@ MODELS["ifs"] = {"root": ECMWF_ROOT, "index": "ecmwf", "license": "CC-BY-4.0", "
 MODELS["ens"] = {"root": ECMWF_ROOT, "index": "ecmwf", "license": "CC-BY-4.0", "workers": 3, "ens": r"ENS=\+\d+",
                  "key": lambda c, h, e=None: f"{c:%Y%m%d}/{c:%H}z/ifs/0p25/enfo/{c:%Y%m%d%H}0000-{h}h-enfo-ef.grib2",
                  "hours": ECMWF_HOURS, "members": [f"p{i:02d}" for i in range(1, 51)],
-                 "fields": {"temperature_2m": ("TMP", "2 m above ground", "inst"), "precipitation": ("APCP", "surface", "acc"),
-                            "snow_water_equivalent": ("SF", "surface", "acc")},  # Winter: each member's own snowfall water
+                 "fields": {"temperature_2m": ("TMP", "2 m above ground", "inst"), "precipitation": ("APCP", "surface", "acc")},
                  "attribution": "© ECMWF, ECMWF open data (CC BY 4.0), source www.ecmwf.int"}
 MODELS["aifs"] = {"root": ECMWF_ROOT, "index": "ecmwf", "license": "CC-BY-4.0", "workers": 3,
                   "key": lambda c, h, e=None: f"{c:%Y%m%d}/{c:%H}z/aifs-single/0p25/oper/{c:%Y%m%d%H}0000-{h}h-oper-fc.grib2",
@@ -911,7 +914,9 @@ def main():
     pts = load_points(a.points)
     for fs in a.fields:
         if a.model not in FIELD_SET_MODELS[fs]: ap.error(f"--fields {fs} is for {', '.join(FIELD_SET_MODELS[fs])}")
-        MODELS[a.model] = {**MODELS[a.model], "fields": {**MODELS[a.model]["fields"], **FIELD_SETS[fs]}}
+        base = {} if fs in FIELD_SET_ONLY else MODELS[a.model]["fields"]
+        if fs in FIELD_SET_ONLY and len(a.fields) > 1: ap.error(f"--fields {fs} makes a file of its own: give it alone")
+        MODELS[a.model] = {**MODELS[a.model], "fields": {**base, **FIELD_SETS[fs]}}
     if a.mirror != "aws":
         root = MIRRORS.get(a.model, {}).get(a.mirror) or ap.error(f"no {a.mirror} mirror for {a.model}")
         MODELS[a.model] = {**MODELS[a.model], "root": root, "workers": 12}

@@ -330,7 +330,8 @@ for bad in (("snow_water_equivalent", 1.0, "m"), ("freezing_rain", 1.0, "m"), ("
     except ValueError: pass
 assert m.convert("snowfall_p50", 0.0254, "m") == 2.54 and m.convert("ptype_code", 5.0000001, "(Code table 4.201)") == 5
 assert m.convert("soil_temperature_l1", 276.6187, "K") == 3.5
-assert "snow_water_equivalent" in m.MODELS["ens"]["fields"] and "ptype_code" not in m.MODELS["ens"]["fields"]
+assert "snow_water_equivalent" not in m.MODELS["ens"]["fields"] and "ptype_code" not in m.MODELS["ens"]["fields"], "ENS snow and type are opt-in"
+assert m.FIELD_SETS["ens-snow"] == {"snow_water_equivalent": ("SF", "surface", "acc")} and m.FIELD_SET_ONLY == {"ens-snow"} and m.FIELD_SET_MODELS["ens-snow"] == ("ens",)
 assert {"snow_water_equivalent", "ptype_code", "surface_pressure", "soil_temperature_l1"} <= set(m.MODELS["ifs"]["fields"]) and "snow_water_equivalent" in m.MODELS["aifs"]["fields"]
 codes = [0, 1, 5, 6, 7, 8, 12, 3, 2, None]
 eh, _ = m.hourly_for({"ptype_code": [codes]}, {"ptype_code": "(Code table 4.201)"}, 0)
@@ -339,7 +340,8 @@ eq, er_ = m.quality_for(eh, {}, {"ptype_code": codes}, [f"t{i}" for i in range(1
 assert eq["ptype"] == {"na": [0], "missing": [8], "upstream_unavailable": [9]} and eq["ptype_code"] == {"upstream_unavailable": [9]}, eq
 fdi = m.feed_dict("ifs", HCYC, m.MODELS["ifs"], "", [], [], {}, {}, {}, {}, {})
 assert "12 freezing drizzle -> freezing_rain" in fdi["ptype"] and "instantaneous" in fdi["flagTiming"] and "ECMWF sf" in fdi["snowWaterEquivalent"] and "sot level 1" in fdi["soilTemperature"]
-assert "ECMWF sf" in m.feed_dict("ens", HCYC, m.MODELS["ens"], "", [], [], {}, {}, {}, {}, {})["snowWaterEquivalent"]
+assert "ECMWF sf" in m.feed_dict("ens", HCYC, {**m.MODELS["ens"], "fields": m.FIELD_SETS["ens-snow"]}, "", [], [], {}, {}, {}, {}, {})["snowWaterEquivalent"]
+assert "snowWaterEquivalent" not in m.feed_dict("ens", HCYC, m.MODELS["ens"], "", [], [], {}, {}, {}, {}, {}), "the default ENS file says nothing about snow"
 print("ok - winter parity fields")
 
 def check_feed(path):
