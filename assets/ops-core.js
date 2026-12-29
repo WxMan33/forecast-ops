@@ -381,22 +381,23 @@
        their system's weight shared equally) and per-source parts for the driver view. */
     combine(list, wOf) {
       let s = 0, w = 0, sLo = 0, sHi = 0, bounded = false; const vals = [], ws = [], parts = [];
-      let wAll = 0, ranged = false; const rparts = [];
+      let wAll = 0, aLo = 0, aHi = 0, ranged = false; const rparts = [];
       list.forEach(({ id, r }) => {
         const wi = wOf(id); if (!r || !(wi > 0)) return;
-        /* a ranged source (its windows straddle the period's edge) has no single total: it widens the bounds only, and the
-           blend's own number comes from the sources with a total (#84, ws0 option b) */
-        if (r.ranged) { ranged = true; wAll += wi; sLo += wi * r.range[0]; sHi += wi * r.range[1]; rparts.push({ id, v: null, w: wi, n: r.n || 1, prorated: false, ranged: true, range: r.range, share: 0 }); return; }
-        wAll += wi;
+        /* a ranged source (its windows straddle the period's edge) has no single total: it is not in the blend's number
+           (sources with a total only, #84 ws0 option b) and only enters winRange, a separate, labelled quantity (every source
+           at its low and high end). bounds stay the number's own (NWS proration), so the number is always inside them (ws2) */
+        if (r.ranged) { ranged = true; wAll += wi; aLo += wi * r.range[0]; aHi += wi * r.range[1]; rparts.push({ id, v: null, w: wi, n: r.n || 1, prorated: false, ranged: true, range: r.range, share: 0 }); return; }
+        wAll += wi; aLo += wi * (r.range ? r.range[0] : r.v); aHi += wi * (r.range ? r.range[1] : r.v);
         s += wi * r.v; w += wi; parts.push({ id, v: r.v, w: wi, n: r.members ? r.members.length : 1, prorated: !!r.prorated, range: r.range || null, ...(r.windows ? { windows: true } : {}) });
         /* a prorated NWS total could lie anywhere in its lower-upper bounds; carry them to the blend */
         if (r.range) { bounded = true; sLo += wi * r.range[0]; sHi += wi * r.range[1]; } else { sLo += wi * r.v; sHi += wi * r.v; }
         if (r.members) r.members.forEach((x) => { vals.push(x); ws.push(wi / r.members.length); }); else { vals.push(r.v); ws.push(wi); }
       });
-      const bounds = ranged ? [sLo / wAll, sHi / wAll] : bounded ? [sLo / w, sHi / w] : null;
-      if (!w) return { v: null, p10: null, p90: null, parts: rparts, bounds, ranged };
+      const bounds = bounded && w ? [sLo / w, sHi / w] : null, winRange = ranged ? [aLo / wAll, aHi / wAll] : null;
+      if (!w) return { v: null, p10: null, p90: null, parts: rparts, bounds, ranged, winRange };
       parts.forEach((p) => (p.share = p.w / w));
-      return { v: s / w, p10: stats.weightedQuantile(vals, ws, 0.1), p90: stats.weightedQuantile(vals, ws, 0.9), parts: parts.concat(rparts), bounds, ranged };
+      return { v: s / w, p10: stats.weightedQuantile(vals, ws, 0.1), p90: stats.weightedQuantile(vals, ws, 0.9), parts: parts.concat(rparts), bounds, ranged, winRange };
     },
     /* Chance of at least thr (data units) over the window from ensemble members only: the weighted
        share of members, each system at its own precipitation weight. Other sources' probabilities
@@ -458,7 +459,7 @@
         hi: hi.v, lo: lo.v, qpf: qpf.v, sn: sn.v, pop: pop.v, gust: gust.v, feel: feel.v, dew: dew.v, wind: wind.v, windDir: windDir.deg, windCalm: windDir.calm, windVariable: windDir.variable,
         hiR: [hi.p10, hi.p90], loR: [lo.p10, lo.p90], qpfR: [qpf.p10, qpf.p90], snR: [sn.p10, sn.p90],
         ensR, modelsOnly, modelsOnlyWhy,
-        qpfBounds: qpf.bounds, snBounds: sn.bounds, qpfRanged: !!qpf.ranged,
+        qpfBounds: qpf.bounds, snBounds: sn.bounds, qpfRanged: !!qpf.ranged, qpfWin: qpf.winRange,
         chance: blend.ensChance(data, ids, (id) => blend.w(ws, accRules, id, "precipitation"), A, 0.01),
         parts: { hi: hi.parts, lo: lo.parts, qpf: qpf.parts, sn: sn.parts },
         prorated: qpf.parts.some((p) => p.prorated) || sn.parts.some((p) => p.prorated),
