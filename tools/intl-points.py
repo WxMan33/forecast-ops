@@ -38,6 +38,10 @@ def _q(c): return urllib.parse.quote(f"{c:%Y-%m-%dT%H:%M}")
 
 ICON_ROOT = "https://opendata.dwd.de/weather/nwp/v1/m/icon/p/"
 GEM_ROOT = "https://dd.weather.gc.ca/today/model_gdps/15km/"
+GEM_PROTOTYPE = ("HTTPS reads of MSC Datamart for a named cycle (prototype). ECCC's usage policy asks systematic downloads to use "
+                 "its AMQPS notification service: https://eccc-msc.github.io/open-data/en/usage-policy/")
+GEM_AMQPS = ("cycle completion from ECCC's AMQPS announcements (Sarracenia sr3, the 240 h folder: tools/gem_amqp.py); the files "
+             "are read over HTTPS at the announced address. Usage policy: https://eccc-msc.github.io/open-data/en/usage-policy/")
 UKMO_ROOT = "https://met-office-atmospheric-model-data.s3.eu-west-2.amazonaws.com/global-deterministic-10km/"
 MODELS = {
     # ICON global (13 km): hourly to 78 h, then 3-hourly to 180 h (00/12Z) or 120 h (06/18Z). TOT_PREC is the total
@@ -59,7 +63,8 @@ MODELS = {
     # GEM global (GDPS, 15 km) at 00/12Z: hourly files to 84 h, then 3-hourly to 240 h (the hour folders past 84 h
     # hold only every third hour). Precip-Accum is the total since the run start: a 3 h step is one 3 h interval.
     "gem": {"root": GEM_ROOT, "decoder": "grib", "locator": "nearest", "acc": "total", "workers": 16,
-            "url": lambda c, var, h: f"{GEM_ROOT}{c:%H}/{h:03d}/{c:%Y%m%dT%H}Z_MSC_GDPS_{var}_LatLon0.15_PT{h:03d}H.grib2",
+            # the root is the announced folder root when the run follows the AMQPS announcements (--announced)
+            "url": lambda c, var, h: f"{MODELS['gem']['root']}{c:%H}/{h:03d}/{c:%Y%m%dT%H}Z_MSC_GDPS_{var}_LatLon0.15_PT{h:03d}H.grib2",
             "hours": lambda c: list(range(0, 85)) + list(range(87, 241, 3)),
             "fields": {"temperature_2m": ("AirTemp_AGL-2m", "2 m", "inst"), "dew_point_2m": ("DewPoint_AGL-2m", "2 m", "inst"),
                        "precipitation": ("Precip-Accum_Sfc", "surface", "acc"), "wind_u_10m": ("WindU_AGL-10m", "10 m", "u"),
@@ -69,8 +74,7 @@ MODELS = {
             "license": "ECCC-End-Use", "attribution": "Data Source: Environment and Climate Change Canada",
             "licenseUrl": "https://eccc-msc.github.io/open-data/licence/readme_en/",
             "sourceUrl": "https://dd.weather.gc.ca/today/model_gdps/15km/",
-            "retrieval": ("HTTPS reads of MSC Datamart (prototype). ECCC's usage policy asks systematic downloads to use its AMQPS "
-                          "notification service: https://eccc-msc.github.io/open-data/en/usage-policy/"),
+            "retrieval": GEM_PROTOTYPE,
             "terms": "https://eccc-msc.github.io/open-data/licence/readme_en/"},
     # UKMO global (10 km): hourly to 54 h, 3-hourly to 144 h, 6-hourly to 168 h (00/12Z; 06/18Z run to about 69 h).
     # Precipitation is published per window (PT01H, PT03H, PT06H) ending at each step. Wind is published as speed
@@ -480,6 +484,30 @@ def latest_cycle(model, now=None):
     raise SystemExit(f"no complete {model} cycle in the last {8 * m['cycles']} h")
 
 
+def announced_cycle(path):
+    """GEM's cycle from ECCC's AMQPS announcements (tools/gem_amqp.py): the newest complete one, with the file root set to
+    the announced address. Exit 4 (skipped, the published file kept) and say upstream_unavailable when there is none."""
+    if not path:
+        raise SystemExit("gem: give --announced (tools/gem_amqp.py listen): ECCC asks systematic downloads to follow its AMQPS "
+                         "announcements, not poll; --cycle YYYYMMDDHH reads one named cycle as a prototype")
+    spec = importlib.util.spec_from_file_location("gem_amqp", Path(__file__).with_name("gem_amqp.py"))
+    ga = importlib.util.module_from_spec(spec); spec.loader.exec_module(ga)
+    got = ga.complete(path) if Path(path).exists() else None
+    if not got:
+        why = [d.get("reason") for d in map(_json_line, Path(path).read_text().splitlines() if Path(path).exists() else []) if d.get("status")]
+        print(f"gem: upstream_unavailable: {why[-1] if why else 'no complete cycle announced'}; nothing downloaded")
+        raise SystemExit(4)
+    cycle, root = got
+    MODELS["gem"].update(root=root, retrieval=GEM_AMQPS)
+    return cycle
+
+
+def _json_line(line):
+    import json
+    try: return json.loads(line)
+    except ValueError: return {}
+
+
 def is_newer(cycle, published):
     """True when cycle is strictly newer than the published file's cycle, or there is no readable published file."""
     import json
@@ -533,9 +561,14 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--newer-than", help="a published point file: exit 4 without downloading anything when the newest "
                     "complete cycle is not newer than its cycle (a run that would only repeat the published one)")
+    ap.add_argument("--announced", help="GEM: the announcements tools/gem_amqp.py listen wrote; the newest cycle they show "
+                    "complete is read, at the announced address. Without --cycle, GEM needs this (no HTTPS polling)")
     a = ap.parse_args()
     pts = nop.load_points(a.points)
-    cycle = dt.datetime.strptime(a.cycle, "%Y%m%d%H").replace(tzinfo=UTC) if a.cycle else latest_cycle(a.model)
+    if a.model == "gem" and not a.cycle:
+        cycle = announced_cycle(a.announced)
+    else:
+        cycle = dt.datetime.strptime(a.cycle, "%Y%m%d%H").replace(tzinfo=UTC) if a.cycle else latest_cycle(a.model)
     if a.newer_than and not is_newer(cycle, a.newer_than):
         print(f"{a.model} {cycle:%Y%m%d%H}: not newer than {a.newer_than}; nothing downloaded"); raise SystemExit(4)
     if a.max_hour is not None:
