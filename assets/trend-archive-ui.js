@@ -1,4 +1,6 @@
 /* Run-to-run trends from the shared CVG archive (WxMan33/forecast-ops-maps, data/trends/CVG/).
+   The archive is built from our own point files (index source "direct-points", archive/trends-points.js). requireSource:
+   the commercial profile shows only an archive with that source, so an older Open-Meteo archive is never loaded there.
    Plain-language lines first; the per-source numbers, run identities and limitations are expandable.
    The browser's own saved updates remain available below as a fallback. */
 (function (root) {
@@ -7,7 +9,7 @@
   const CVG = { lat: 39.04456, lon: -84.67229 };
   const near = (a, b) => Math.hypot((a.lat - b.lat) * 111, (a.lon - b.lon) * 111 * Math.cos((a.lat * Math.PI) / 180)) <= 5;
   const LAGS = [[12, "previous run (12 h earlier)"], [24, "the run 24 h earlier"], [48, "the run 48 h earlier"]];
-  function create({ E, dayLabel, name, rerender, base }) {
+  function create({ E, dayLabel, name, rerender, base, requireSource }) {
     const BASE = (base || "https://wxman33.github.io/forecast-ops-maps/data/trends/CVG/").replace(/\/?$/, "/");
     let st = { status: "idle", index: null, files: {}, lag: 12, err: null, forLoc: null };
     try { st.lag = +(localStorage.getItem("ops_trend_lag") || 12) || 12; } catch (e) { /* default */ }
@@ -19,6 +21,7 @@
       st.status = "loading"; rerender();
       try {
         const idx = await get("index.json"); const want = new Set();
+        if (requireSource && idx.source !== requireSource) { st = { ...st, status: "rebuilding" }; rerender(); return; }
         (idx.cycles || []).forEach((c) => Object.values(c.sources).forEach((s) => s.file && want.add(s.file)));
         (idx.snapshots || []).slice(0, 2).forEach((s) => Object.values(s.sources).forEach((x) => x.file && want.add(x.file)));
         const files = {}; await Promise.all([...want].map(async (f) => { try { files[f] = await get(f); } catch (e) { /* listed as unavailable */ } }));
@@ -34,6 +37,16 @@
       const by = new Map(); lines.filter((l) => !day || l.day === day).forEach((l) => { if (!by.has(l.day)) by.set(l.day, []); by.get(l.day).push(l); });
       return [...by.entries()].map(([d, ls]) => `<li><b>${E(dayLabel(d))}</b><br>${ls.map((l) => `<span>${E(l.text)}</span>`).join("<br>")}</li>`).join("");
     }
+    const direct = () => st.index && st.index.source === "direct-points";
+    /* lags with at least one model's run that far before its newest */
+    const lagOk = (h) => TA.pairs(st.index, h).some((p) => p.ref);
+    function coverageHtml() {
+      const ix = st.index, cov = ix.coverage || {}, ids = Object.keys(cov).filter((id) => cov[id] > 0);
+      const runs = ids.map((id) => `${E(name(id))} ${cov[id]}`).join(", "), ecmwf = ids.some((id) => /^ecmwf_/.test(id));
+      const none = TA.pairs(ix, st.lag).map((p) => p.cur && st.files[p.cur.file] ? p : null).filter(Boolean)
+        .filter((p) => !Object.values(st.files[p.cur.file].rows || {}).some((r) => [r.hi, r.lo, r.qpf].some((v) => typeof v === "number"))).map((p) => E(name(p.id)));
+      return `<p class="msg trend-coverage">From our NOAA and ECMWF point files${ix.historyStart ? ` since ${E(cyc(Date.parse(ix.historyStart)))}` : ""} · runs archived of the last ${ix.cycles.length} 00Z/12Z cycles: ${runs || "none yet"} · CVG only.${none.length ? ` No whole-day values yet from ${none.join(", ")} (3- or 6-hourly output), so their highs, lows and daily precipitation are not compared.` : ""}${ecmwf ? " ECMWF IFS, ENS and AIFS: © ECMWF, ECMWF open data, CC BY 4.0." : ""}</p>`;
+    }
     function detailsHtml(t) {
       const rows = t.lines.map((l) => `<tr><td>${E(dayLabel(l.day))}</td><td>${E(l.text)}</td><td>${(l.sources || []).map((s) => `${E(name(s.id))}: ${E(fmt(l.kind, s.from))} → ${E(fmt(l.kind, s.to))}`).join("<br>")}</td></tr>`).join("");
       const runs = t.perSource.map((p) => `<tr><td>${E(name(p.id))}</td><td>${E(cyc(p.cur))}</td><td>${E(cyc(p.ref))}</td></tr>`).join("");
@@ -41,7 +54,7 @@
         ${rows ? `<div class="tablewrap"><table><thead><tr><th>Date</th><th>Trend</th><th>Each source, earlier run → newest run</th></tr></thead><tbody>${rows}</tbody></table></div>` : ""}
         <div class="tablewrap"><table><thead><tr><th>Source</th><th>Newest run</th><th>Compared with</th></tr></thead><tbody>${runs}</tbody></table></div>
         ${t.skipped.length ? `<p class="msg">Not compared: ${t.skipped.map((s) => `${E(name(s.id))} (${E(s.why)})`).join("; ")}.</p>` : ""}
-        <p class="msg">Runs are confirmed by the source itself (Open-Meteo Single Runs API: the run requested and a response that starts at that run). Each source is compared only with its own earlier run, over identical local calendar days and hours with the same member coverage; precipitation as liquid-equivalent amounts; timing as the first and last hour with ≥0.01″, each rain round kept separate. A line needs at least three sources and two-thirds agreement. Wording: temperatures "slightly" 1–3°F, plain 3–6°F, "sharply" 6°F+; precipitation "slightly" 0.03–0.10″, plain 0.10–0.35″, "sharply" 0.35″+. These describe guidance changes, not forecast skill. No blend weights are involved.</p>
+        <p class="msg">${direct() ? "Runs come from our own point files (NOAA GRIB2, public domain; ECMWF open data, CC BY 4.0). Each run's time is the GRIB files' own initialisation, which the collector checks; ensembles (GEFS, ECMWF ENS) are compared run to run, member by member, like the other models." : "Runs are confirmed by the source itself (Open-Meteo Single Runs API: the run requested and a response that starts at that run)."} Each source is compared only with its own earlier run, over identical local calendar days and hours with the same member coverage; precipitation as liquid-equivalent amounts; timing as the first and last hour with ≥0.01″, each rain round kept separate. A line needs at least three sources and two-thirds agreement. Wording: temperatures "slightly" 1–3°F, plain 3–6°F, "sharply" 6°F+; precipitation "slightly" 0.03–0.10″, plain 0.10–0.35″, "sharply" 0.35″+. These describe guidance changes, not forecast skill. No blend weights are involved.</p>
         ${snapshotsHtml()}</details>`;
     }
     /* Calendar-day precipitation, newest run of each model, with the run st.lag h earlier for the same day */
@@ -82,16 +95,17 @@
         }
         items.push(`<li>${E(name(id))}: snapshot ${E(new Date(s.retrievedAt).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}, ${E(lab)}${ch}</li>`);
       });
-      return `<p class="msg"><b>Ensembles and NWS</b> cannot be retrieved by run, so they are archived as timestamped snapshots and kept out of the run-to-run lines above:</p><ul class="msg">${items.join("")}</ul>`;
+      return `<p class="msg"><b>${direct() ? "NWS forecasts" : "Ensembles and NWS"}</b> ${direct() ? "are issuances, not model runs" : "cannot be retrieved by run"}, so they are archived as timestamped snapshots and kept out of the run-to-run lines above:</p><ul class="msg">${items.join("")}</ul>`;
     }
     /* Guidance updates card: archive block (or why it is unavailable) */
     function cardHtml() {
       if (st.status === "elsewhere") return `<p class="msg">The shared run archive covers CVG only. For this location, the comparison below uses updates saved in this browser.</p>`;
       if (st.status === "loading" || st.status === "idle") return `<p class="msg">Loading the CVG run archive…</p>`;
+      if (st.status === "rebuilding") return `<p class="msg trend-archive-off">The CVG run archive is being rebuilt from our NOAA and ECMWF point files. Until it is, the comparison below uses updates saved in this browser.</p>`;
       if (st.status === "error") return `<p class="msg">The CVG run archive is unavailable right now (${E(st.err)}); the comparison below uses updates saved in this browser.</p>`;
       const t = result(), nw = newest();
       return `<div class="archive-trends"><div class="row" style="justify-content:space-between;align-items:end;gap:8px;flex-wrap:wrap"><h3 style="margin:0">Run-to-run trends at CVG</h3>
-        <label>Compare newest run with<select id="archiveLag" class="input">${LAGS.map(([h, l]) => `<option value="${h}" ${h === st.lag ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
+        <label>Compare newest run with<select id="archiveLag" class="input">${LAGS.map(([h, l]) => `<option value="${h}" ${h === st.lag ? "selected" : ""} ${direct() && !lagOk(h) && h !== st.lag ? "disabled" : ""}>${l}${direct() && !lagOk(h) ? " (not enough runs yet)" : ""}</option>`).join("")}</select></label></div>${direct() ? coverageHtml() : ""}
         <p class="msg">Newest archived run ${nw ? E(cyc(nw)) : "—"} · archive updated ${E(new Date(st.index.generatedAt).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}. Each model compared with its own run ${st.lag} h earlier.</p>
         ${t.lines.length ? `<ul class="model-change-list">${linesHtml(t.lines)}</ul>` : `<p class="focus-empty">${t.perSource.length >= 3 ? "No consistent trend across models for these runs." : "Not enough archived runs to compare yet."}</p>`}
         ${totalsHtml()}${detailsHtml(t)}</div><h3 style="margin-top:14px">Updates saved in this browser</h3>`;

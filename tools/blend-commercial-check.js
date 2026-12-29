@@ -64,7 +64,11 @@ function ringFile(model, n, wetShare) { const H = 3600e3, cycle = Date.parse('20
     points: pts.map((p) => ({ ...p, name: p.id, members: Object.fromEntries(keys.map((k, m) => [k, { hourly: { precipitation: Array(57).fill(null), ...(p.id === 'cvg' ? { temperature_2m: Array(57).fill(5) } : {}) }, intervals: { precipitation:
       Array.from({ length: 56 }, (_, i) => cycle + i * 3 * H).map((s) => ({ s: iso(s), e: iso(s + 3 * H), v: s === s0 && m < Math.round(n * wetShare) ? 1 : 0 })) } }])) })) }; }
 
-async function open(browser, base, where, { profile = 'commercial', hrrr = false, ring = false, page = 'blend.html' } = {}) {
+/* the CVG run archive at its published path: 'points' = archive/trends-points.js output (tests/fixtures/trends-points), 'legacy' = an
+   index from the earlier Open-Meteo collector (no source field), anything else = not published (404) */
+const TRENDS_DIR = path.join(root, 'tests/fixtures/trends-points');
+const LEGACY_INDEX = { schema: 1, version: 'trend-archive-v1', generatedAt: '2026-11-11T18:00:00.000Z', cycles: [{ id: '2026111112', cycle: '2026-11-11T12:00:00.000Z', sources: { icon_seamless: { identity: 'confirmed-run', file: 'runs/2026111112/icon_seamless.json', sha256: 'x' } } }], snapshots: [] };
+async function open(browser, base, where, { profile = 'commercial', hrrr = false, ring = false, page = 'blend.html', trends = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'America/New_York' });
   const st = { meteo: 0, outside: {}, points: {}, errors: [] };
   await ctx.route('**/*', async (r) => {
@@ -75,7 +79,11 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       if (pm[1] === 'hrrr' && hrrr) return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(hrrrFile()) });
       return age ? r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(at(pm[1], age)) }) : r.fulfill({ status: 404, headers: CORS, body: '' }); }
     if (/\/feeds\/rrfs-cvg\.json$/.test(u.pathname)) return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(rrfsFeed()) });
-    if (/\/data\/trends\//.test(u.pathname)) st.trends = (st.trends || 0) + 1;   // the CVG trend archive (built from Open-Meteo runs)
+    const tm = /\/forecast-ops-maps\/data\/trends\/CVG\/(.+)$/.exec(u.pathname);
+    if (/\/data\/trends\//.test(u.pathname)) { st.trends = (st.trends || 0) + 1; (st.trendFiles = st.trendFiles || []).push(tm ? tm[1] : u.pathname); }   // the CVG run archive
+    if (tm && trends === 'legacy' && tm[1] === 'index.json') return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(LEGACY_INDEX) });
+    if (tm && trends === 'points' && /^[\w/.-]+\.json$/.test(tm[1]) && !tm[1].includes('..') && fs.existsSync(path.join(TRENDS_DIR, tm[1])))
+      return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: fs.readFileSync(path.join(TRENDS_DIR, tm[1])) });
     if (u.origin === base) return r.continue();
     if (/(^|\.)open-meteo\.com$/.test(u.hostname)) { st.meteo++;
       if (profile === 'personal') { const a = await sim.answer(u.href, {}, NOW, []).catch(() => null); if (a && !a.hang) return r.fulfill({ status: a.status, headers: CORS, contentType: 'application/json', body: a.body }); }
@@ -120,9 +128,8 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       { const w = await meteoWords(p); check(!w.length, `CVG airport: no Open-Meteo credit or wording anywhere on the page, folds open (${w.join(' | ')})`); }
       { const f = await footCredit(p); check(/National Weather Service/.test(f) && /NOAA model data/.test(f) && /ECMWF open data, © ECMWF, CC BY 4\.0/.test(f),
         `CVG airport: the footer credits the NWS, NOAA and, with the IFS file in use, ECMWF (${f})`); }
-      check(await p.evaluate(() => !!document.querySelector('#modelTrendCard .trend-archive-off') && /not shown on the public page/.test(document.querySelector('#modelTrendCard').textContent)),
-        'CVG airport: the model run archive says it is not shown on the public page');
-      check(!st.trends, `CVG airport: the trend archive, built from Open-Meteo runs, is not loaded (${st.trends || 0} requests)`);
+      check(await p.evaluate(() => /The CVG run archive is unavailable right now/.test(document.querySelector('#modelTrendCard').textContent)),
+        'CVG airport: with no archive published, the run-to-run panel says it is unavailable');
       check(!Object.keys(st.outside).length, `CVG airport: no request outside NWS and our own files (${JSON.stringify(st.outside)})`);
       check(/^Commercial profile \(preview\): NWS, NOAA and ECMWF open data only, no Open-Meteo/.test(t.msg), `CVG airport: the source line says the profile (${t.msg.slice(0, 90)})`);
       check(/used: NWS forecast grid, NBM \S+ \S+Z, GEFS \S+ \S+Z \(31 members\), ECMWF IFS \S+ \S+Z, RRFS \S+ \S+Z, RRFS ensemble \S+ \S+Z \(5 members\)/.test(t.msg), `CVG airport: NWS, NBM, GEFS (31), ECMWF IFS and RRFS (+5) used, each with its run (${(t.msg.match(/used: [^·]*/) || ['?'])[0]})`);
@@ -131,6 +138,24 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
         `CVG airport: the recipe uses exactly the sources present (In use: ${t.use})`);
       check(['nbm', 'gfs', 'gefs', 'ifs', 'ens', 'aifs'].every((m) => st.points[m] === 1), `CVG airport: each point file asked once (${JSON.stringify(st.points)})`);
       check(!st.errors.length, `CVG airport: no page errors ${st.errors.join(' | ')}`);
+      await ctx.close(); }
+    /* the run-to-run panel (heads-up#84, ws8): shown from the point-file archive, never from an Open-Meteo one */
+    { const { ctx, p, st } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { trends: 'legacy' });
+      const card = await p.evaluate(() => document.querySelector('#modelTrendCard').textContent);
+      check(/being rebuilt from our NOAA and ECMWF point files/.test(card) && !/Run-to-run trends at CVG/.test(card), `legacy archive: the commercial panel says it is being rebuilt (${card.slice(0, 160)})`);
+      check(JSON.stringify(st.trendFiles) === '["index.json"]', `legacy archive: only its index is read, none of its runs (${JSON.stringify(st.trendFiles)})`);
+      check(st.meteo === 0 && !Object.keys(st.outside).length, `legacy archive: no Open-Meteo or outside request (${st.meteo}, ${JSON.stringify(st.outside)})`);
+      await ctx.close(); }
+    { const { ctx, p, st } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { trends: 'points' });
+      const card = await p.evaluate(() => document.querySelector('#modelTrendCard').textContent.replace(/\s+/g, ' '));
+      check(/Run-to-run trends at CVG/.test(card) && /Newest archived run 12Z Dec 29/.test(card), `point-file archive: the commercial panel is shown, newest run 12Z Dec 29 (${card.slice(0, 200)})`);
+      check(/From our NOAA and ECMWF point files since 00Z Dec 28 · runs archived of the last 5 00Z\/12Z cycles: [^·]*GFS 4[^·]*· CVG only\./.test(card), `point-file archive: coverage label with history start and runs per model (${(card.match(/From our[^.]*\./) || ['?'])[0]})`);
+      check(/No whole-day values yet from [^(]*GEFS[^(]*\(3- or 6-hourly output\)/.test(card), `point-file archive: models without whole-day values are named (${(card.match(/No whole-day[^.]*\./) || ['?'])[0]})`);
+      check(/© ECMWF, ECMWF open data, CC BY 4\.0/.test(card) && /GRIB files' own initialisation/.test(card) && !/Single Runs API/.test(card), 'point-file archive: ECMWF credited, run identity from the GRIB files, no Open-Meteo method text');
+      check(await p.evaluate(() => { const o = [...document.querySelectorAll('#archiveLag option')]; return o.length === 3 && !o[0].disabled && o[2].disabled && /not enough runs yet/.test(o[2].textContent); }), 'point-file archive: 48 h comparison disabled until enough runs exist');
+      check(st.trendFiles.includes('runs/2026122912/gfs_seamless.json') && st.meteo === 0 && !Object.keys(st.outside).length, `point-file archive: runs read, no Open-Meteo or outside request (${st.meteo}, ${JSON.stringify(st.outside)})`);
+      { const w = await meteoWords(p); check(!w.length, `point-file archive: no Open-Meteo wording anywhere, folds open (${w.join(' | ')})`); }
+      check(!st.errors.length, `point-file archive: no page errors ${st.errors.join(' | ')}`);
       await ctx.close(); }
     { const { ctx, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { hrrr: true });
       check(st.meteo === 0 && !Object.keys(st.outside).length, `CVG airport + HRRR file: still no Open-Meteo or outside request (${st.meteo})`);
