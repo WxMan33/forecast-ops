@@ -347,7 +347,9 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
       check(!/gfs_native/.test(v.all + v.pdf) && !/GFS/.test(v.line.replace(/GEFS/g, '')), 'native GFS at a venue with no site: not used, and never shown by its raw id'); }
     { const { v } = await runCase('', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false) }, [DEN]);
       check(/NOAA NBM, GEFS with 31 members/.test(v.line), 'NOAA point files at the Denver site: NBM and GEFS join there too'); }
-    /* 9. lightning potential from the NBM's thunder chance, through the isolated placeholder tiers (nbm-thunder-tiers.js) */
+    /* 9. lightning potential: off on the commercial profile until the NBM thunder tiers are set (beta-ui.js COMMERCIAL_LIGHTNING).
+       Even with NBM thunder at 60% in every hour, the briefing, PDF and TV image say lightning guidance is unavailable, as
+       for an NBM file without thunder, and never show a tier or the word placeholder. */
     /* the PDF and the TV image of the open page: the print view's text, and the PNG's data drawn on a fresh canvas */
     const exportsOf = async (p) => {
       const pdf = await p.evaluate(() => { window.print = () => {}; const b = document.getElementById('printBtn'); if (b) b.click(); return ((document.getElementById('printView') || {}).textContent || '').replace(/\s+/g, ' '); });
@@ -362,11 +364,11 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
     const setHourly = (f, k, v) => { f.points.forEach((p) => Object.values(p.members).forEach((b) => { const a = b.hourly[k]; if (a) b.hourly[k] = a.map((x, i) => (typeof v === 'function' ? v(x, i) : x == null && v != null ? x : v)); })); return f; };
     { const nb = setHourly(pointsAt('nbm', 3, false), 'thunder_probability', 60);
       const { v } = await runCase('', { nbm: nb, gefs: pointsAt('gefs', 4, false) });
-      check(/Lightning potential\s*High/.test(v.all) && /thresholds for Low, Moderate and High are placeholders/.test(v.all) && /Placeholder thresholds \(preview\)/.test(v.all), 'NBM thunder chance 60% in the event hours: lightning potential High; the row and "How this briefing is built" say the tiers are placeholders');
+      check(/needs thunder guidance this profile does not have yet/.test(v.all) && !/Lightning potential\s*(Low|Moderate|High)/.test(v.all) && !/placeholders|Placeholder/.test(v.all), 'NBM thunder chance 60% in the event hours: lightning stays unavailable, no tier and no placeholder wording');
       { const { ctx, p } = await open(browser, base, { points: { nbm: setHourly(pointsAt('nbm', 3, false), 'thunder_probability', 60), gefs: pointsAt('gefs', 4, false) }, events: [AIR] });
         await p.goto(`${base}/event-beta.html?data=commercial&ev=${AIR.id}`); await settle(p); const x = await exportsOf(p); await ctx.close();
-        check(/Lightning potential: [^·]*\(placeholder thresholds, preview\)/.test(x.pdf), `PDF: the lightning key number says the thresholds are placeholders ("${(/Lightning potential: [^)]*\)?/.exec(x.pdf) || [''])[0]}")`);
-        check(x.tv && x.tv.placeholder && /Lightning thresholds are placeholders \(preview\)$/.test(x.tv.footer) && !x.tv.clipped.length && x.tv.minFont >= 20, `TV image: the footer says the lightning thresholds are placeholders; nothing clipped (${x.tv ? x.tv.footer.slice(-60) : 'no image data'})`); }
+        check(/Lightning potential: unavailable for the event hours/.test(x.pdf) && !/placeholder/i.test(x.pdf), `PDF: lightning unavailable, no placeholder ("${(/Lightning potential: [^·]*/.exec(x.pdf) || [''])[0].slice(0, 80)}")`);
+        check(x.tv && !x.tv.placeholder && !/placeholder/i.test(x.tv.footer) && !x.tv.clipped.length && x.tv.minFont >= 20, `TV image: no placeholder footer; nothing clipped (${x.tv ? x.tv.footer.slice(-60) : 'no image data'})`); }
       const none = pointsAt('nbm', 3, false); none.points.forEach((p) => { delete p.members.deterministic.hourly.thunder_probability; delete (p.members.deterministic.intervals || {}).thunder_probability; });
       const w = await runCase('', { nbm: none, gefs: pointsAt('gefs', 4, false) });
       check(/needs thunder guidance this profile does not have yet/.test(w.v.all) && !/placeholders|Placeholder/.test(w.v.all), 'NBM file without thunder: lightning potential stays unavailable, as worded before');

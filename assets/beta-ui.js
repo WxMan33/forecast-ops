@@ -81,6 +81,9 @@
     const at = (m) => T.tierOf(pct(m));
     return { at, perModel: (id, m) => at(m), ids: ["ncep_nbm_conus"], pct, source: "NBM", placeholder: T.status === "placeholder" };
   };
+  /* commercial lightning potential stays off until the NBM thunder tiers are set (owner decision): the briefing says lightning
+     guidance is unavailable, as it does for an NBM file without thunder, and never shows a placeholder tier */
+  const COMMERCIAL_LIGHTNING = false;
   /* the fields the hourly table explains when no source has a value (hourly-views.js QUALITY_FIELD) */
   const QUALITY_FIELDS = ["temperature_2m", "precipitation", "wind_gusts_10m"];
   const dqReady = () => (typeof document === "object" && document && document.readyState === "loading" ? new Promise((ok) => document.addEventListener("DOMContentLoaded", ok, { once: true })) : Promise.resolve());
@@ -197,7 +200,7 @@
     const rules = snowSrc ? { ...(RB.rules || {}), absoluteByVar: { ...((RB.rules || {}).absoluteByVar || {}), snowfall: { [snowSrc]: 1 } } } : RB.rules;
     const ctx = S.context({ C, T: root.ModelTrends, B, ws, rules, TH, thWs: O.savedWeights(CFG.thunder), meta: META, nws: NW, now: Date.now() });
     ctx.thRecipe = O.savedWeights(CFG.thunder);
-    if (B.commercial) ctx.th = nbmThunder(B.models.ncep_nbm_conus, B.ms);
+    if (B.commercial && COMMERCIAL_LIGHTNING) ctx.th = nbmThunder(B.models.ncep_nbm_conus, B.ms);
     /* a commercial source this venue has no site for isn't expected here, so it is neither used nor missing */
     const requested = Object.keys(RB.ws).filter((id) => RB.ws[id] > 0 && !(B.notHere || []).includes(id));
     const why = (id) => B.whyNot && B.whyNot[id] ? B.whyNot[id] : id === "nws" ? (NW && NW.reason) || "unavailable" : B.status && B.status[id] === "empty" ? "no coverage here" : B.status && B.status[id] === "failed" ? `request failed${B.failures && B.failures[id] ? ` (${B.failures[id].error})` : ""}` : BE && BE.status && Object.entries(BE.status).some(([e, st]) => st !== "ok" && (CFG.blendEns.models.find((m) => m.id === e) || {}).source === id) ? "ensemble unavailable" : BE && BE.empty ? "ensemble did not answer in time" : "no data returned";
