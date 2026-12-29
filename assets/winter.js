@@ -3,7 +3,7 @@
   "use strict";
   const O = window.Ops, $ = O.$, C = O.Core, W = C.winter;
   /* the commercial profile credits only what it uses (the footer is drawn by O.shell) */
-  if (O.Data.commercial) document.body.dataset.credit = "Data: NWS forecast and NOAA NBM and HRRR point files (public domain), processed by Forecast Ops";
+  if (O.Data.commercial) document.body.dataset.credit = "Data: NWS forecast and NOAA NBM and HRRR point files (public domain) and ECMWF IFS open data (© ECMWF, CC BY 4.0), processed by Forecast Ops";
   O.shell("winter", "Winter");
 
   /* Ensembles and request settings are shared with the overview: OpsCore.config.winter */
@@ -543,9 +543,10 @@
     try { history.replaceState(null, "", `${location.pathname}${location.search}#${q.toString().replace(/=(&|$)/g, "$1")}`); } catch (e) { location.hash = q.toString(); }
     rpRender();
   }
-  /* commercial profile (preview, ?data=commercial): the NWS forecast and our NOAA NBM and HRRR point files only, through
-     assets/winter-commercial.js; no Open-Meteo request of any kind. The lead card says what could stick and when, NBM's own
-     snow odds are shown when the file has them, and what is not in our data yet (ensemble odds, profiles) says so plainly. */
+  /* commercial profile (preview, ?data=commercial): the NWS forecast, our NOAA NBM and HRRR point files and our ECMWF IFS
+     point file (its own type) only, through assets/winter-commercial.js; no Open-Meteo request of any kind. The lead card says
+     what could stick and when (the HRRR first for 48 h), NBM's own snow odds are shown when the file has them, and what is not
+     in our data yet (ensemble odds, profiles) says so plainly. */
   let com = null;
   async function runCommercial(my) {
     const WC = window.WinterCommercial, where = { lat: O.location.lat, lon: O.location.lon };

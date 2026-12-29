@@ -29,15 +29,23 @@
     surface_pressure: "hPa", // for wet bulb (Snowmaking); passed through in hPa
     /* the NBM's chance of each type falling in the hour, unconditional (they need not sum to 100) */
     ptype_probability_rain: "%", ptype_probability_freezing_rain: "%", ptype_probability_snow: "%", ptype_probability_ice_pellets: "%",
+    /* Winter fields from the models' own records (tools/noaa-points.py, heads-up#84 8197513705): snow water equivalent of the
+       snowfall (HRRR WEASD hourly windows, ECMWF sf), freezing rain (HRRR FRZR), and ECMWF's raw type code (table 4.201, kept
+       so code 12, freezing drizzle, can be named apart from freezing rain) */
+    snow_water_equivalent: "mm", freezing_rain: "mm", ptype_code: "code",
   };
   /* NBM snow odds (ws2's collector, heads-up#84 8162342267): the chance of more than N inches of NBM's own snowfall in each
      published 6 h window ending 00/06/12/18Z, through f054. Window probabilities: never added across windows or split into hours */
   const SNOW_ODDS = [["0p1in", 0.1], ["1in", 1], ["2in", 2], ["4in", 4], ["6in", 6], ["8in", 8], ["10in", 10], ["12in", 12]].map(([t, inches]) => ({ key: `snowfall_probability_gt_${t}`, inches }));
   SNOW_ODDS.forEach((o) => { FIELDS[o.key] = "%"; });
-  const ACCUM = new Set(["precipitation", "snowfall", "ice_accumulation"]);
+  /* NBM's snowfall percentiles (10th, 50th, 90th) in each published 6 h window through f054: a window's own percentile, so
+     like the odds it is never added across windows or split into hours */
+  const SNOW_PCT = [10, 50, 90].map((q) => ({ key: `snowfall_p${q}`, q }));
+  SNOW_PCT.forEach((o) => { FIELDS[o.key] = "cm"; });
+  const ACCUM = new Set(["precipitation", "snowfall", "ice_accumulation", "snow_water_equivalent", "freezing_rain"]);
   /* window probabilities: a value under intervals is the chance at any time in the window; never split, summed or averaged
      into hours. Hourly values of these fields are the chance in the hour ending then */
-  const WINDOWED = new Set(["thunder_probability", ...SNOW_ODDS.map((o) => o.key)]);
+  const WINDOWED = new Set(["thunder_probability", ...SNOW_ODDS.map((o) => o.key), ...SNOW_PCT.map((o) => o.key)]);
   const ivOk = (k) => ACCUM.has(k) || WINDOWED.has(k);
   const PTYPES = new Set(["rain", "snow", "sleet", "freezing_rain", "mix"]);
   /* licences a commercial page may show; anything else is refused by validate(…, {commercial: true}) */
@@ -160,7 +168,7 @@
      kind "deterministic" reads the deterministic block; kind "ensemble" reads the control (first) and member01.., each with its
      own windows, and fields are the member mean. Provider: ECMWF for ifs/ens, NOAA/NWS for the NBM, else NOAA/NCEP. */
   const FILE_UNIT = { "°C": ["degC", (v) => v], "K": ["K", (v) => v], "kn": ["m/s", (v) => v / 1.943844], "m/s": ["m/s", (v) => v], "mm": ["mm", (v) => v], "cm": ["cm", (v) => v],
-    "m": ["m", (v) => v], "%": ["%", (v) => v], "°": ["deg", (v) => v], "J/kg": ["J/kg", (v) => v], "Pa": ["hPa", (v) => v / 100], "hPa": ["hPa", (v) => v] };
+    "m": ["m", (v) => v], "%": ["%", (v) => v], "°": ["deg", (v) => v], "J/kg": ["J/kg", (v) => v], "Pa": ["hPa", (v) => v / 100], "hPa": ["hPa", (v) => v], "code": ["code", (v) => v] };
   const PROVIDERS = { ifs: "ECMWF", ens: "ECMWF", nbm: "NOAA/NWS" };
   const isoH = (m) => new Date(m).toISOString();
   function fromNoaaPoints(file, { point = null, kind = "deterministic", now = Date.now() } = {}) {
@@ -186,6 +194,7 @@
       /* a window probability (thunder, snow odds) is never averaged over ensemble members: the mean of members' chances is not a
          chance anyone published, so an ensemble file's window probabilities are left out (ws3, #84) */
       if (kind === "ensemble" && WINDOWED.has(k)) return;
+      if (kind === "ensemble" && k === "ptype_code") return; // a code is a category: an average of codes means nothing
       if (k === "ptype") { if (kind !== "ensemble") fields.ptype = { units: "category", values: spread(blocks[0].hourly.ptype.map((v) => (PTYPES.has(v) ? v : null))) }; return; }
       const u = unitOf(k);
       if (!u || u[0] !== FIELDS[k]) { problems.push(`${k}: unit ${JSON.stringify((file.units || {})[k])} not accepted`); return; }
@@ -253,7 +262,7 @@
     }
     return { keys: have, rows };
   }
-  const OpsPoint = { SCHEMA, FIELDS, ACCUM, WINDOWED, COMMERCIAL_OK, SNOW_ODDS, snowOdds, validate, converter, toModel, fromNwsGrid, fromNoaaPoints, fromOpenMeteo, nwsPtype };
+  const OpsPoint = { SCHEMA, FIELDS, ACCUM, WINDOWED, COMMERCIAL_OK, SNOW_ODDS, SNOW_PCT, snowOdds, validate, converter, toModel, fromNwsGrid, fromNoaaPoints, fromOpenMeteo, nwsPtype };
   if (typeof module !== "undefined" && module.exports) module.exports = OpsPoint;
   root.OpsPoint = OpsPoint;
 })(typeof self !== "undefined" ? self : globalThis);
