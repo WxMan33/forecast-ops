@@ -162,6 +162,10 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
         /* a new visitor lands on Custom: the weighted models with no data on this profile are named, not dropped silently */
         check(/Not in the commercial blend here yet, so left out and the rest renormalised: [^.]*ECMWF ENS[^.]*ICON[^.]*\./.test(rn) && !/left out[^.]*(NBM|GEFS|ECMWF IFS|NWS point)/.test(rn),
           `CVG airport, Custom: weighted models without data here are named as left out (${(rn.match(/Not in the commercial[^.]*\./) || ['none'])[0]})`); }
+      { const q = await p.evaluate(() => [...document.querySelectorAll('[data-qpf-range]')].map((x) => x.textContent.replace(/\s+/g, ' ').trim()));
+        /* GEFS and IFS give precipitation in 3- or 6-hourly windows; a day whose windows cross midnight shows its range (#84, ws0),
+           never a prorated number, and never NaN */
+        check(q.length > 0 && q.every((x) => /^\d+\.\d\d(–\d+\.\d\d)?"/.test(x)) && !q.some((x) => /NaN/.test(x)), `CVG airport: days with 3/6-hourly model windows show a precipitation range (${q.slice(0, 4).join(' | ') || 'none'})`); }
       check(['nbm', 'gfs', 'gefs', 'ifs', 'ens', 'aifs'].every((m) => st.points[m] === 1), `CVG airport: each point file asked once (${JSON.stringify(st.points)})`);
       check(!st.errors.length, `CVG airport: no page errors ${st.errors.join(' | ')}`);
       await ctx.close(); }

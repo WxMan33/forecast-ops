@@ -558,7 +558,51 @@ eq([C.config.metaIds.meteofrance_seamless, C.config.metaIds.jma_seamless], ["met
   eq(at(0, 4), null, "model snowfall: a window only partly inside the event gives no total");
   eq(at(3, 8), null, "model snowfall: an event straddling two windows gives no total");
   eq(C.blend.sourceValue(md, "snowfall", "sum", [0, 1], { ms }).v, 1, "model snowfall: inside the hourly range, the hours alone (unchanged)");
-  eq(C.blend.sourceValue({ ...md, iv: { precipitation: md.iv.snowfall } , h: { precipitation: md.h.snowfall } }, "precipitation", "sum", [2, 3, 4, 5, 6, 7], { ms }), null, "model precipitation windows are not used (snowfall only)");
+  /* precipitation windows now count, by the NWS totalOver rule (#84, ws0): see the block below */
+  eq(C.blend.sourceValue({ ...md, iv: { precipitation: md.iv.snowfall } , h: { precipitation: md.h.snowfall } }, "precipitation", "sum", [2, 3, 4, 5, 6, 7], { ms }), { v: 3, windows: true }, "model precipitation: one window that fills the period exactly");
+  eq(at(0, 4), null, "model snowfall stays exact-only: a straddling window still gives null, not a range");
+}
+/* precipitation from 3- or 6-hourly windows (#84, ws0: "use the NWS rule exactly (C.nws.totalOver). A window inside a day
+   counts fully; a window straddling midnight contributes a range (0 to full), shown as a range, not prorated"), and the
+   blend's own number from sources with a total only (option b) */
+{
+  const H = 3600e3, t0 = Date.UTC(2026, 11, 30, 0), ms = Array.from({ length: 30 }, (_, k) => t0 + (k + 1) * H);
+  const w3 = (vals) => vals.map((v, k) => ({ s: t0 + k * 3 * H, e: t0 + (k + 1) * 3 * H, v }));   // 00Z-aligned 3-hourly windows
+  const nul = ms.map(() => null), det = { kind: "point", h: { precipitation: nul }, iv: { precipitation: w3([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) } };
+  const sv = (md, a, b) => C.blend.sourceValue(md, "precipitation", "sum", Array.from({ length: b - a + 1 }, (_, k) => a + k), { ms });
+  eq(sv(det, 0, 5), { v: 3, windows: true }, "windows inside the period count fully (00-03Z 1 + 03-06Z 2)");
+  eq(sv(det, 0, 23), { v: 36, windows: true }, "a day of whole windows is exact");
+  eq(sv(det, 5, 28), { v: null, ranged: true, range: [3 + 4 + 5 + 6 + 7 + 8 + 9, 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9 + 10], windows: true },
+    "a 05Z-05Z day: the windows straddling each edge count from none to all of them (lower 42, upper 54), never prorated");
+  eq(sv(det, 1, 1), { v: null, ranged: true, range: [0, 1], windows: true }, "one hour inside a window: 0 to the window");
+  eq(sv({ kind: "point", h: { precipitation: nul }, iv: { precipitation: w3([1, null, 3]) } }, 0, 8), null, "a missing window: not covered");
+  eq(sv({ kind: "point", h: { precipitation: nul }, iv: { precipitation: w3([1, 2]) } }, 0, 8), null, "windows that stop early: not covered");
+  const hourly = { kind: "point", h: { precipitation: ms.map(() => 0.5) }, iv: { precipitation: w3([9, 9, 9]) } };
+  eq(sv(hourly, 0, 5), { v: 3 }, "hourly values that fill the period are used alone (windows untouched)");
+  eq(sv({ kind: "point", h: { precipitation: nul } }, 0, 5), null, "no windows: no total, as before");
+  /* ensembles: each member by the same rule, then the mean */
+  const mb = (vals) => ({ h: { precipitation: nul }, iv: { precipitation: w3(vals) } }), ens = { kind: "ens", members: [mb([1, 1, 1, 1, 1, 1, 1, 1, 1, 1]), mb([3, 3, 3, 3, 3, 3, 3, 3, 3, 3])] };
+  eq(sv(ens, 0, 23), { v: 16, members: [8, 24], windows: true }, "ensemble, whole windows: each member's total, then the mean");
+  eq(sv(ens, 5, 28), { v: null, ranged: true, range: [14, 18], n: 2, windows: true }, "ensemble, straddling windows: the mean of the members' lower and upper ends");
+  eq(sv({ kind: "ens", members: [mb([1, 1]), { h: { precipitation: ms.map(() => 0.25) } }] }, 0, 5), { v: 1.75, members: [2, 1.5], windows: true }, "ensemble: a member with hours and one with windows");
+  /* the blend: the number from sources with a total; a ranged source widens the bounds only (shares unchanged), no proration */
+  const c = C.blend.combine([{ id: "a", r: { v: 10 } }, { id: "b", r: { v: null, ranged: true, range: [6, 18] } }], (id) => ({ a: 1, b: 3 }[id]));
+  eq(c.v, 10, "blend number: the source with a total only");
+  eq(c.bounds, [(10 + 3 * 6) / 4, (10 + 3 * 18) / 4], "blend bounds: every source at its low and high end, at its weight");
+  eq(c.ranged, true, "the blend says a source was ranged");
+  eq(c.parts.map((p) => [p.id, p.share, !!p.ranged]), [["a", 1, false], ["b", 0, true]], "a ranged source has no share of the number");
+  const only = C.blend.combine([{ id: "b", r: { v: null, ranged: true, range: [6, 18] } }], () => 2);
+  eq([only.v, only.bounds], [null, [6, 18]], "only ranged sources: no number, the range");
+  eq(C.blend.combine([{ id: "a", r: { v: 10 } }], () => 1).bounds, null, "no ranged or prorated source: no bounds, as before");
+  /* through aggregate: a day with an hourly model and a 3-hourly model */
+  const times = ms.map((m) => new Date(m).toISOString().slice(0, 16)), use = Array.from({ length: 24 }, (_, k) => k + 5);
+  const data = { ms, times, models: { gfs_seamless: { kind: "point", h: { precipitation: ms.map(() => 0.1), temperature_2m: ms.map(() => 5) } }, ecmwf_ifs025: { kind: "point", h: { precipitation: nul, temperature_2m: ms.map(() => 7) }, iv: { precipitation: w3([0, 0, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.6]) } } } };
+  const ag = C.blend.aggregate(data, { gfs_seamless: 1, ecmwf_ifs025: 1 }, use, use);
+  near(ag.qpf, 2.4, 1e-9, "aggregate: the number is the hourly model's 24 h total (2.4), the 3-hourly model is not prorated into it");
+  eq(ag.qpfRanged, true, "aggregate: says the precipitation had a ranged source");
+  near(ag.qpfBounds[0], (2.4 + 0.3 * 7) / 2, 1e-9, "aggregate: lower bound with IFS's windows inside the day only"); near(ag.qpfBounds[1], (2.4 + 0 + 0.3 * 7 + 0.6) / 2, 1e-9, "aggregate: upper bound with both edge windows");
+  eq(ag.prorated, false, "aggregate: nothing prorated");
+  near(ag.hi, 6, 1e-9, "aggregate: temperature unaffected");
 }
 /* ---------- commercial preferred preset: Brad's first-48 h 2 m temperature weights (heads-up#84 8196485041) ---------- */
 {
