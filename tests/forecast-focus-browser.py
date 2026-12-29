@@ -13,6 +13,7 @@ revision=0
 impact_mode=False
 visibility_clear=False
 valley_mode=False
+mixed_mode=False
 rain_mode=False
 frost_alert=False
 
@@ -30,10 +31,12 @@ def om_response(url):
  axis=[(base+timedelta(hours=i)).strftime('%Y-%m-%dT%H:%M') for i in range(n)]
  def values(v,k):
   if v=='visibility':
+   if mixed_mode and abs(float(lats[0])-39.05)<.001:return [2640 if 3<=i%24<9 else 52800 for i in range(n)]
    if valley_mode and abs(float(lats[0])-39.10583)<.01:return [2640 if 3<=i%24<9 else 52800 for i in range(n)]
    if visibility_clear:return [({'gfs_hrrr':8.5,'ncep_rrfs_conus':8.7,'ecmwf_ifs':17.4}.get(model,10))*5280]*n
    low=2640 if model=='gfs_hrrr' else 5280 if model=='ecmwf_ifs' else 10560
    return [low if impact_mode and 3<=i%24<9 else 52800 for i in range(n)]
+  if mixed_mode and v=='dew_point_2m' and abs(float(lats[0])-39.05)<.001:return [28]*n
   if rain_mode and v=='precipitation':return [.2]*n
   if impact_mode and v in ['temperature_2m','dew_point_2m','wind_speed_10m','wind_gusts_10m','cloud_cover','precipitation']:
    return [{'temperature_2m':35,'dew_point_2m':34,'wind_speed_10m':3,'wind_gusts_10m':26,'cloud_cover':20,'precipitation':0}[v]]*n
@@ -250,6 +253,28 @@ with sync_playwright() as p:
   page.set_viewport_size({'width':width,'height':900})
   assert page.evaluate('Math.max(document.body.scrollWidth,document.documentElement.scrollWidth)<=innerWidth+1'),f'airport visibility overflow at {width}'
   page.screenshot(path=str(out/f'focus-valley-fog-{width}.png'),full_page=True)
+ # One visibility headline per morning (heads-up#84 8188883297): low visibility at the selected point (dew point 7 F
+ # below the temperature, so no fog there) with fog at Lunken. Both surfaces show the point cue alone; the details keep the fog.
+ mixed_mode=True
+ for width in [1440,390]:
+  page.set_viewport_size({'width':width,'height':900})
+  page.evaluate('sessionStorage.clear()');page.reload()
+  page.wait_for_function('document.querySelector("#daily .impact-fog") && !document.querySelector("#runBtn").disabled')
+  row=page.locator('#daily tr[data-k="2026-11-04"]')
+  assert row.locator('.impact-fog').count()==1 and row.locator('.impact-fog').text_content()=='Low AM visibility',(width,row.locator('.impact-flags').text_content())
+  assert 'fog nearby' not in row.locator('.impact-flags').text_content().casefold(),'no second nearby-fog item on the closed row'
+  row.locator('.impact-toggle').click()
+  d=page.locator('#impact-2026-11-04').inner_text()
+  assert 'Fog ingredients with low visibility: LUK · Lunken Field' in d and 'Low visibility, cause uncertain' in d,d
+  fog=[' '.join(t.split()) for t in page.locator('#next48HeadsUp .heads-up-chip.impact-fog').all_inner_texts()]
+  days=[t.split(' AM')[0] for t in fog]
+  assert fog and all(t.endswith('AM Low visibility') for t in fog) and len(days)==len(set(days)),f'one visibility chip per morning at {width}: {fog}'
+  assert len(fog)>=2,f'consecutive mornings each keep their own chip: {fog}'
+  page.locator('#next48HeadsUp .heads-up-chip.impact-fog').first.click()
+  assert 'Lunken Field' in page.locator('#next48Detail').inner_text(),'the nearby fog is in the strip details'
+  assert page.evaluate('Math.max(document.body.scrollWidth,document.documentElement.scrollWidth)<=innerWidth+1'),f'mixed visibility overflow at {width}'
+  page.screenshot(path=str(out/f'focus-one-visibility-headline-{width}.png'),full_page=False)
+ mixed_mode=False
  rain_mode=True
  page.evaluate('sessionStorage.clear()');page.reload()
  page.wait_for_function('document.querySelector("#daily tr[data-k]") && !document.querySelector("#runBtn").disabled')

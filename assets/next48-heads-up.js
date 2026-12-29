@@ -33,6 +33,15 @@
        items.push({key:day+'-wind',day,kind:'wind',label:'Gusts '+Math.round(g.value)+' mph',origin:'model',start:gustTimes[0],end:Math.min(end,gustTimes.at(-1)+H),flag:{kind:'wind',label:'Gusts '+Math.round(g.value)+' mph',gust:g.value,sources:[],criteria:'Blended peak gust '+g.value.toFixed(0)+' mph over the upcoming part of this date inside the next 48 hours. This is an investigation cue, not an NWS wind advisory.'}});
      }
    }
+   // One visibility headline per morning (heads-up#84 8188883297), display only: point fog, then low visibility at the
+   // point, then nearby fog, then nearby low visibility. The lower cues stay in the details; a window that doesn't
+   // overlap the headline's keeps its own chip.
+   const RANK={'Fog':3,'Low visibility':2,'Fog nearby':1,'Low visibility nearby':0};
+   for(const day of new Set(items.filter(i=>i.kind==='fog'&&i.origin==='model').map(i=>i.day))){
+     const fogs=items.filter(i=>i.kind==='fog'&&i.origin==='model'&&i.day===day).sort((a,b)=>(RANK[b.label]??-1)-(RANK[a.label]??-1));
+     const top=fogs[0],folded=fogs.slice(1).filter(i=>i.start<top.end&&top.start<i.end);
+     if(folded.length){top.flags=[top.flag,...folded.map(i=>i.flag)];for(const i of folded)items.splice(items.indexOf(i),1);}
+   }
    for(const r of records){const times=within(r.times||[]);if(times.length)items.push({...r,times,origin:'record',start:Math.min(...times),end:Math.min(end,Math.max(...times)+H)});}
    return items.sort((a,b)=>a.start-b.start||((a.origin==='nws'?0:1)-(b.origin==='nws'?0:1))||a.key.localeCompare(b.key));
  }

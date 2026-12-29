@@ -359,7 +359,7 @@
   }
   // official hazards load on their own clock: redraw the daily table only when its winter flags change
   window.addEventListener("ops:official-hazards", () => { if (ohRows && winterSig(ohRows) !== ohSig) renderDaily(); });
-  const headsUp=window.Next48HeadsUp.mount({O,C,host:$("next48HeadsUp"),details:item=>impactFlags.content(item.day,[item.flag],NAMES,data?.tz||O.alertState.tz,false)});
+  const headsUp=window.Next48HeadsUp.mount({O,C,host:$("next48HeadsUp"),details:item=>impactFlags.content(item.day,item.flags||[item.flag],NAMES,data?.tz||O.alertState.tz,false)});
   O.onAlerts(state=>{if(state.status!=="loading"){if(data)renderDaily();else refreshHeadsUp();}});
 
   function refreshHeadsUp(now=Date.now()){
