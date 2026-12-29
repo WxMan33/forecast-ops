@@ -1,6 +1,7 @@
 /* NOAA NBM thunder chance -> lightning potential tiers. Thresholds 10, 25 and 50 percent: Brad's decision
    (heads-up #84 8195527006, owner approval; plan 8194981603 section 4). Everything about that choice lives in this
-   one object, so a later decision replaces it here and nowhere else. Tier names are the Thunder page's own (normal: Low; monitor, prepare: Moderate; action: High). */
+   one object, so a later decision replaces it here and nowhere else. Tier names are the Thunder page's own, the same words everywhere (normal: Low; monitor: Marginal; prepare: Elevated;
+   action: High; Brad's labels, heads-up #84 8197473923). */
 (function (root) {
   "use strict";
   const NbmThunderTiers = {

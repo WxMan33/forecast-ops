@@ -10,7 +10,7 @@
   /* never a negative amount or "-0.00": anything at or below zero is "0" */
   const rainAmount = (x) => (!(x > 0) ? "0" : x < 0.01 ? "<0.01" : x.toFixed(2));
   const amt0 = (x) => (fin(x) ? Math.max(0, x) : x), amtR = (r) => (Array.isArray(r) ? r.map(amt0) : r);
-  const LIGHTNING_WORD = { normal: "Low", monitor: "Moderate", prepare: "Moderate", action: "High" };
+  const LIGHTNING_WORD = { normal: "Low", monitor: "Marginal", prepare: "Elevated", action: "High" };
   const day = (ms, tz) => new Date(ms).toLocaleDateString("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric" });
   const HZ_ICON = { lightning: "ϟ", wind: "≋", rain: "☂", snow: "❄", heat: "☀", cold: "❆" };
   const SHORT = { "Plan for it": "Plan", "Likely disruptive": "Likely" };

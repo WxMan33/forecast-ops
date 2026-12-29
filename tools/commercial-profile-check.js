@@ -374,7 +374,7 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
       check(/Lightning potential\s*High/.test(r.all) && /NBM thunder chance up to 60%\. Model guidance, not detected lightning\./.test(r.all) && !/Lightning guidance: not available/.test(r.all) && !NO_ALLCLEAR.test(r.all),
         `NBM thunder chance 60% in the event hours: High, the NBM's peak 60% labelled model guidance, no placeholder (${(/Lightning potential.{0,120}/.exec(r.all) || [''])[0]})`);
       check(/NBM thunder chance 60% this hour/.test(r.t), 'NBM thunder 60%: each hour of the hourly table gives the NBM chance for that hour');
-      check(/Low under 10%, Moderate from 10%, High from 50%/.test(r.all) && !/placeholders still under review/.test(r.all), 'How this briefing is built: the owner tiers, 10% and 50%, and no placeholder note');
+      check(/Low under 10%, Marginal from 10%, Elevated from 25%, High from 50%/.test(r.all) && !/placeholders still under review/.test(r.all), 'How this briefing is built: the owner tiers 10/25/50 in Brad\'s four words, and no placeholder note');
       check(/Lightning potential: High, [^·]*· NBM thunder chance up to 60%, model guidance/.test(r.pdf) && !/placeholder/i.test(r.pdf), `PDF: High with the NBM's 60%, model guidance ("${(/Lightning potential: [^<]{0,110}/.exec(r.pdf) || [''])[0]}")`);
       check(r.tv && !r.tv.placeholder && !/placeholder/i.test(r.tv.footer) && !r.tv.clipped.length && r.tv.minFont >= 20, `TV image: no placeholder footer; nothing clipped (${r.tv ? r.tv.footer.slice(-60) : 'no image data'})`); }
     { const r = await thunderCase(setHourly(pointsAt('nbm', 3, false), 'thunder_probability', 0));
@@ -385,8 +385,8 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
       nb.points.forEach((p) => { const d = p.members.deterministic, c = Date.parse(nb.cycle); d.intervals = d.intervals || {};
         d.intervals.thunder_probability = Array.from({ length: 16 }, (_, k) => ({ s: new Date(c + k * 6 * 3600e3).toISOString().slice(0, 16) + 'Z', e: new Date(c + (k + 1) * 6 * 3600e3).toISOString().slice(0, 16) + 'Z', v: 30 })); });
       const r = await thunderCase(nb);
-      check(/Lightning potential\s*Moderate/.test(r.all) && /NBM thunder chance up to 30% \(for a 6 h window\)\. Model guidance, not detected lightning\./.test(r.all) && !NO_ALLCLEAR.test(r.all),
-        `NBM 6 h windows only: Moderate, with the chance said to be for a 6 h window (${(/Lightning potential.{0,140}/.exec(r.all) || [''])[0]})`);
+      check(/Lightning potential\s*Elevated/.test(r.all) && /NBM thunder chance up to 30% \(for a 6 h window\)\. Model guidance, not detected lightning\./.test(r.all) && !NO_ALLCLEAR.test(r.all),
+        `NBM 6 h windows only: Elevated (30%), with the chance said to be for a 6 h window (${(/Lightning potential.{0,140}/.exec(r.all) || [''])[0]})`);
       check(/NBM thunder chance 30% in this 6 h window/.test(r.t) && !/NBM thunder chance 30% this hour/.test(r.t), 'NBM 6 h windows: each hour says its chance is for the 6 h window, never "this hour"');
       check(/NBM thunder chance up to 30% \(for a 6 h window\), model guidance/.test(r.pdf), `PDF: the window is said ("${(/Lightning potential: [^<]{0,120}/.exec(r.pdf) || [''])[0]}")`); }
     { const none = pointsAt('nbm', 3, false); none.points.forEach((p) => { delete p.members.deterministic.hourly.thunder_probability; delete (p.members.deterministic.intervals || {}).thunder_probability; });

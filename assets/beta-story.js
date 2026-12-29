@@ -13,9 +13,9 @@
      is never said next to a chance that displays as 5% */
   const precipShowsNone = (x) => fin(x) && Math.round(x / 5) * 5 === 0;
   const formatPrecipPercent = (x) => { if (!fin(x)) return "—"; const r = Math.round(x / 5) * 5; return r === 0 && x > 0 ? "<5%" : `${r}%`; };
-  /* lightning potential in plain words, from the Thunder page's own tiers (thresholds unchanged):
-     LOW -> Low (not zero), MARGINAL and ELEVATED -> Moderate, HIGH -> High; no data -> Unavailable */
-  const LIGHTNING_WORD = { normal: "Low", monitor: "Moderate", prepare: "Moderate", action: "High" };
+  /* lightning potential in plain words, one per Thunder-page tier (Brad's labels, heads-up #84 8197473923; thresholds
+     unchanged): Low (not zero), Marginal, Elevated, High; no data -> Unavailable */
+  const LIGHTNING_WORD = { normal: "Low", monitor: "Marginal", prepare: "Elevated", action: "High" };
   const lightningWord = (tier) => LIGHTNING_WORD[tier] || "Unavailable";
   const RANK = { nodata: -1, normal: 0, monitor: 1, prepare: 2, action: 3 };
 
