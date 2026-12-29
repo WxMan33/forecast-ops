@@ -51,3 +51,12 @@ ok(tuned.hourly.temperature_2m['blend:'+V3.id][ti]>tuned.hourly.temperature_2m['
 ok(next.shares.near.temperature_2m.find(x=>x[0]==='gfs_hrrr')[1]<next.shares.near.precipitation.find(x=>x[0]==='gfs_hrrr')[1],'archive records distinct temperature and precipitation shares');
 ok(SC.retrospective(V3.id,{startedAt:new Date(Date.parse(V3.effectiveFrom)-1000).toISOString()}),'v3 cannot score earlier captures as prospective');
 console.log('Temperature-tuned v3 prospective normalization and unchanged precipitation checks pass');
+/* v4 (Brad, #84): frozen as its own recipe, equal to the website's current defaults; v3 above stays frozen and keeps the
+   temperature-tuned comparison set */
+const V4=BL.recipes.find(r=>r.id===C.blend.CUSTOM_DEFAULTS.id);
+ok(V4&&V4.id==='brad-scoped-temp-2026-12-29-v4'&&V4.effectiveFrom&&V4.frozen,'v4 is archived with an effectiveFrom');
+eq({weights:V4.weights,rules:V4.rules},{weights:site.ws,rules:site.rules},'v4 matches the website defaults');
+eq(U.configHash({weights:V4.weights,rules:V4.rules}),BL.FROZEN[V4.id],'v4 recipe hash is frozen');
+eq(BL.recipes.find(r=>r.rules?.periodWeights?.nearTemp).id,V3.id,'the temperature-tuned comparison set still uses v3');
+ok(SC.retrospective(V4.id,{startedAt:new Date(Date.parse(V4.effectiveFrom)-1000).toISOString()}),'v4 cannot score earlier captures as prospective');
+console.log('v4 frozen recipe checks pass');

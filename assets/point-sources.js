@@ -4,11 +4,14 @@
    A source is used only when one of its sites is within 3 km of the point and its run is recent. Every source that is
    not used is returned with the reason, so a page can say what it left out; nothing falls back to another provider.
    The ids are the Model Blend's own (assets/ops-core.js config.blend), so a source takes the slot, name and default
-   weight it already has there: native GFS takes the GFS slot (Blend (a), heads-up#84). HRRR is not blended here, as on
-   the Event Manager's commercial profile. ECMWF files appear once their schedule is approved; until then they are listed
+   weight it already has there: native GFS takes the GFS slot (Blend (a), heads-up#84). HRRR takes the Blend's "HRRR (48 h)"
+   slot (gfs_hrrr; #84, ws0, Brad weights it ×2.5 for first-48 h temperature). Native GFS here is not Open-Meteo's
+   "GFS seamless" (which had HRRR inside it for the first hours), so HRRR is counted once, never twice. The Event Manager's
+   commercial profile has its own source list and still leaves HRRR out of its blend. ECMWF files appear once their schedule is approved; until then they are listed
    as "not published yet". */
 (function (root) {
   "use strict";
+  const HRRR_MAX_AGE_H = 10; // HRRR files come 6-hourly, about 2 h 20 min after the cycle (as on the Event Manager)
   const SOURCES = [
     { file: "nbm", id: "ncep_nbm_conus", kind: "deterministic", name: "NBM", maxAgeH: 18 },
     { file: "gfs", id: "gfs_seamless", kind: "deterministic", name: "GFS", maxAgeH: 30 },
@@ -17,6 +20,8 @@
     { file: "ifs", id: "ecmwf_ifs025", kind: "deterministic", name: "ECMWF IFS", maxAgeH: 24 },
     { file: "ens", id: "ecmwf_ens", kind: "ensemble", name: "ECMWF ENS", maxAgeH: 24 },
     { file: "aifs", id: "ecmwf_aifs025_single", kind: "deterministic", name: "ECMWF AIFS", maxAgeH: 14 },
+    /* HRRR, hourly to 48 h; the same file also feeds the airport visibility cue (airports, below) */
+    { file: "hrrr", id: "gfs_hrrr", kind: "deterministic", name: "HRRR", maxAgeH: HRRR_MAX_AGE_H },
   ];
   /* our native RRFS point feed (one point, CVG) */
   const RRFS_PT = { lat: 39.04456, lon: -84.67229 };
@@ -85,7 +90,6 @@
      them for HRRR only). Each site is read on the page's own axis B.ms, as the personal profile's Open-Meteo series are.
      ECMWF IFS visibility is not in ECMWF open data, so it is named as not used. Returns { point, sites, missing }: point is
      { gfs_hrrr: model } or {}, sites are AirportVisibility-shaped ({ id, name, lat, lon, tz, ms, models }). */
-  const HRRR_MAX_AGE_H = 10; // HRRR files come 6-hourly, about 2 h 20 min after the cycle (as on the Event Manager)
   function airports(B, { file = null, where, params, P = root.OpsPoint, AV = root.AirportVisibility, now = Date.now() }) {
     const near = (AV && AV.nearby(where)) || [], ours = siteNear(file, where) || near.length;
     // only where the cue has something to check: a site in the HRRR file or an airport nearby (Cincinnati); elsewhere, silent
