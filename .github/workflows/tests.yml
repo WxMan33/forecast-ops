@@ -77,6 +77,9 @@ jobs:
       - name: Data-quality reader (codes v1), when present
         if: hashFiles('tests/data-quality.test.mjs') != ''
         run: node tests/data-quality.test.mjs
+      - name: Event Manager paid-export guard, when present
+        if: hashFiles('tests/paid-export-guard.test.mjs') != ''
+        run: node tests/paid-export-guard.test.mjs
       - name: Point files on R2 (sync planner and fallback loader), when present
         if: hashFiles('tools/points-r2-plan-test.py') != '' && hashFiles('tests/points-r2.test.js') != ''   # both files, not either
         run: python tools/points-r2-plan-test.py && node tests/points-r2.test.js

@@ -31,4 +31,13 @@ ok("not judged: the personal profile, samples; and nothing exports before the br
   assert.equal(G.check(res(bad, {}, { sample: true })).profile, "sample");
   assert.equal(G.check(null).ok, false); assert.equal(G.check({ commercial: true }).ok, false);
 });
+ok("ws3's nits: no source at all is refused; Open-Meteo named only in the attribution is refused; CC BY needs its attribution", () => {
+  assert.equal(G.refusal(G.check(res({}))), "Not exported: no forecast source was found for this briefing.");
+  assert.equal(G.check({ ctx: {}, commercial: true }).ok, false, "no parts at all");
+  const om = { provenance: { provider: "NBM", license: "public-domain", source: "nbm", attribution: "Data: Open-Meteo.com" } };
+  assert.match(G.check(res({ ...CLEAN, ncep_nbm_conus: om })).problems[0], /NBM values come from Open-Meteo/);
+  const ec = (attribution) => ({ provenance: { provider: "ECMWF", license: "CC-BY-4.0", source: "ifs", ...(attribution ? { attribution } : {}) } });
+  assert.equal(G.check(res({ ...CLEAN, ifs: ec("© ECMWF") })).ok, true, "ECMWF open data with its attribution passes");
+  assert.match(G.check(res({ ...CLEAN, ifs: ec(null) })).problems[0], /ifs values are CC BY but carry no attribution/);
+});
 console.log(`${n} checks passed`);

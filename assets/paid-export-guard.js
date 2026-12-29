@@ -28,7 +28,7 @@
     const B = res && res.parts && res.parts.B, out = [];
     [["models", B && B.models], ["extra", B && B.extra]].forEach(([where, set]) => Object.entries(set || {}).forEach(([id, md]) => {
       const p = (md && md.provenance) || null;
-      out.push({ id, where, provider: p ? p.provider || null : null, license: p ? p.license || null : null, source: p ? p.source || null : null });
+      out.push({ id, where, provider: p ? p.provider || null : null, license: p ? p.license || null : null, source: p ? p.source || null : null, attribution: p ? p.attribution || null : null });
     }));
     return out;
   }
@@ -38,10 +38,13 @@
     if (!res.commercial) return { ok: true, profile: "personal", sources: [], problems: [] };
     if (res.sample) return { ok: true, profile: "sample", sources: [], problems: [] };
     const OK = cleared(), sources = sourcesOf(res), problems = [];
+    /* nothing to vouch for is not a pass: a paid brief needs at least one cleared forecast source */
+    if (!sources.length) problems.push("no forecast source was found for this briefing");
     sources.forEach((s) => {
       if (!s.provider || !s.license) problems.push(`the ${name(s.id)} values have no source record`);
-      else if ([s.id, s.provider, s.source].some((x) => x && OM.test(x))) problems.push(`the ${name(s.id)} values come from Open-Meteo, which isn't cleared for paid briefings`);
+      else if ([s.id, s.provider, s.source, s.attribution].some((x) => x && OM.test(x))) problems.push(`the ${name(s.id)} values come from Open-Meteo, which isn't cleared for paid briefings`);
       else if (!OK.has(s.license)) problems.push(`the ${name(s.id)} values carry a ${s.license} licence, which isn't cleared for paid briefings`);
+      else if (/^CC-BY/.test(s.license) && !s.attribution) problems.push(`the ${name(s.id)} values are CC BY but carry no attribution`);
     });
     return { ok: !problems.length, profile: "commercial", sources: sources.map(({ id, provider, license }) => ({ id, provider, license })), problems };
   }
