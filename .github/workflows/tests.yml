@@ -102,6 +102,8 @@ jobs:
       - run: node tests/event-presets.test.js
       - run: node tests/venue-search.test.js
       - run: node tests/climate-station.test.js
+      - run: node tests/event-totals-window.test.js
+      - run: node tests/predictable-basemap.test.js
       - run: node tools/analytics/build.js --check
       - run: node tools/stamp-assets.js --check
 
@@ -172,6 +174,21 @@ jobs:
       - run: python tests/skywatch-race-browser.py
       - run: python tests/maps-browser.py
       - run: python tests/severe-current-browser.py
+      - run: python tests/severe-conus-feed-browser.py
+      - run: python tests/severe-conus-six-feed-browser.py
+      - name: Threat Map and basemap checks (served from this checkout; recorded or synthetic feeds, basemap tiles from OpenFreeMap)
+        run: |
+          npm install --no-save playwright@1.48.2 && npx playwright install chromium
+          python3 -m http.server 8765 >/dev/null 2>&1 &
+          for i in $(seq 1 20); do curl -fs http://localhost:8765/ >/dev/null && break; sleep 0.5; done
+          node tools/basemap-green-check.js http://localhost:8765 /tmp/basemap-green
+          node tools/threats-a11y-check.js http://localhost:8765 /tmp/threats-a11y
+          node tools/threats-alert-colors-check.js http://localhost:8765 /tmp/threats-alert-colors
+          node tools/threats-county-lines-check.js http://localhost:8765
+          node tools/threats-daycards-check.js http://localhost:8765 /tmp/threats-daycards
+          node tools/threats-gauge-hydrograph-check.js http://localhost:8765 /tmp/threats-gauge-hydrograph
+      - name: Severe and Storm timing public pages (no Open-Meteo; model guidance only with ?data=personal; NOAA NBM thunder chance)
+        run: npm install --no-save playwright@1.48.2 && npx playwright install chromium && node tools/severe-public-check.js && node tools/nbm-thunder-check.js
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
