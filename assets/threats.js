@@ -148,9 +148,17 @@
   }
   function withTz(v) {
     const k = v.lat.toFixed(3) + "," + v.lon.toFixed(3);
-    // the venue's own zone: from the NWS point record (through /api/nws), else Open-Meteo, else Eastern
-    if (!v.tz && !tzCache[k]) { tzCache[k] = "pending"; (Live.pointTz ? Live.pointTz(v.lat, v.lon) : Promise.reject()).catch(() => O.zoneFor(v.lat, v.lon)).then((z) => { tzCache[k] = z; load(); drawAll(); }).catch(() => { tzCache[k] = "America/New_York"; }); }
-    return { ...v, tz: v.tz || (tzCache[k] && tzCache[k] !== "pending" ? tzCache[k] : "America/New_York") };
+    // the venue's own zone: from the NWS point record (through /api/nws), else fallbackZone; never an outside lookup
+    if (!v.tz && !tzCache[k]) { tzCache[k] = "pending"; (Live.pointTz ? Live.pointTz(v.lat, v.lon) : Promise.reject()).catch(() => fallbackZone(v)).then((z) => { tzCache[k] = z; load(); drawAll(); }).catch(() => { tzCache[k] = "America/New_York"; }); }
+    const z = v.tz || (tzCache[k] && tzCache[k] !== "pending" ? tzCache[k] : "America/New_York");
+    return { ...v, tz: typeof z === "string" ? z : z.tz, tzApprox: !v.tz && typeof z === "object" && !!z.approx };
+  }
+  /* when the NWS point record fails: the nearest county's zone from our own files (county centroids and the county
+     time-zone table built from NWS's county zones; IANA, so daylight time is right), else the longitude offset, shown as
+     approximate (ThreatsCore.venueZone). Same-origin files only: never an outside lookup. */
+  async function fallbackZone(v) {
+    const [labels, table] = await Promise.all([getJSON("assets/geo/county-labels.json"), getJSON("assets/geo/county-tz.json")].map((p) => p.catch(() => null)));
+    return T.venueZone(labels, table, v.lat, v.lon);
   }
   function load() {
     if (isArchive()) {
@@ -1256,7 +1264,7 @@
       const name = official() && s.kind !== "na" ? `<a href="${esc(SRC_LINK[k])}" target="_blank" rel="noopener">${esc(SRC_NAME[k])}</a>` : esc(SRC_NAME[k]);
       return `<div class="px-src ${s.kind}"${src.error ? ` title="${esc(src.error)}"` : ""}><span><b>${name}</b></span><span>${esc(right)}</span></div>`;
     }).join("");
-    const foot = isArchive() ? `Archived sample: ${esc(data.archive ? data.archive.label : "")}. Official messages replayed through the same adapter the live preview uses; the clock is set to the message time. Not a live observation. Times in ${esc(tzName(venue.tz))}.` : isLive() ? `Live official feeds, fetched by your browser${refreshNote()}. Times in ${esc(tzName(venue.tz))}. A failed refresh never clears a product.` : `Demo clock ${esc(t(data.clock, true))}. A failed refresh never clears a product.`;
+    const foot = isArchive() ? `Archived sample: ${esc(data.archive ? data.archive.label : "")}. Official messages replayed through the same adapter the live preview uses; the clock is set to the message time. Not a live observation. Times in ${esc(tzName(venue.tz))}.` : isLive() ? `Live official feeds, fetched by your browser${refreshNote()}. Times in ${esc(tzName(venue.tz))}${venue.tzApprox ? " (approximate: the venue's time zone couldn't be looked up)" : ""}. A failed refresh never clears a product.` : `Demo clock ${esc(t(data.clock, true))}. A failed refresh never clears a product.`;
     return `<div class="px-sources" aria-label="Source status">${rows}${radarRow()}<div class="lg-note">${foot}</div></div>`;
   }
   /* the one status spot (top of the side panel): when the data was last updated, and which sources are not responding */
