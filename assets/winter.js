@@ -575,11 +575,12 @@
     const evOpt = $("win").querySelector('option[value="event"]');  // an event window has no meaning here: offer 24, 48 or 72 h only
     if (evOpt) { evOpt.hidden = evOpt.disabled = true; if ($("win").value === "event") $("win").value = "72"; }
     document.querySelectorAll(".side-extra details.fold").forEach((d) => { d.hidden = true; }); // ensemble signals, model-type methods, Open-Meteo snow notes
-    $("oddsSub").innerHTML = WC.NOT_AVAILABLE.odds; $("odds").innerHTML = "";
+    $("oddsSub").innerHTML = WC.NOT_AVAILABLE.odds; $("odds").innerHTML = ""; $("odds").classList.remove("wc-odds");
     $("tTitle").textContent = "Upper-air profiles"; $("tTabs").hidden = true; $("tChart").parentElement.hidden = true; $("tLegend").innerHTML = ""; $("tSub").innerHTML = WC.NOT_AVAILABLE.profiles;
     if (!com) { const w = '<p class="msg">Loading the NWS forecast and our NOAA point files…</p>';
       $("amtCard").innerHTML = `<div class="section-title">Snow and ice amounts</div>${w}`; $("ptCard").innerHTML = `<div class="section-title">Precipitation type</div>${w}`; $("models").innerHTML = ""; return; }
     const r = comBuild();
+    const oh = WC.oddsHtml(r, com.tz); if (oh) { $("oddsSub").textContent = WC.ODDS_SUB; $("odds").innerHTML = oh; $("odds").classList.add("wc-odds"); } // else the "not available yet" note stays
     $("amtCard").innerHTML = WC.amountsHtml(r, com.tz);
     $("ptCard").innerHTML = WC.ptypeHtml(r, com.tz);
     $("models").innerHTML = WC.sourcesHtml(r);

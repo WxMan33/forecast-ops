@@ -22,6 +22,15 @@ const SNOWY = JSON.parse(JSON.stringify(SAMPLE.nbm));
   SNOWY.times.forEach((t, i) => { const h = Date.parse(t); if (h >= Date.parse('2026-12-27T05:00Z') && h <= Date.parse('2026-12-27T10:00Z')) b.hourly.snowfall[i] = 0.5; });
   b.intervals.snowfall.slice(0, 2).forEach((x) => (x.v = 1.2)); SNOWY.synthetic = 'snowfall added for tools/winter-commercial-check.js'; }
 const FILES = { nbm: SNOWY, hrrr: SAMPLE.hrrr };
+/* SYNTHETIC snow odds (not a forecast), as the collector writes them (tools/noaa-points.py SNOW_ODDS): 6-hour windows on
+   00/06/12/18Z. 00-06Z is under way at NOW; 06-12Z has odds; 12-18Z has a published 0% for 1" and up; 18-24Z has no 1"
+   record (not published); 4" and up are left out of 18-24Z entirely */
+const ODDSY = JSON.parse(JSON.stringify(SNOWY));
+{ const b = ODDSY.points.find((x) => x.id === 'cvg').members.deterministic, W = (h) => ({ s: new Date(Date.parse('2026-12-27T00:00Z') + h * H).toISOString().slice(0, 16) + 'Z', e: new Date(Date.parse('2026-12-27T00:00Z') + (h + 6) * H).toISOString().slice(0, 16) + 'Z' });
+  const T = { '0p1in': [10, 80, 30, 25], '1in': [2, 45, 0, null], '2in': [0, 20, 0, 5], '4in': [0, 5, 0, undefined], '6in': [0, 0, 0, undefined] };
+  Object.entries(T).forEach(([t, vs]) => { const k = `snowfall_probability_gt_${t}`; ODDSY.units[k] = '%';
+    b.intervals[k] = vs.map((v, i) => (v === null || v === undefined ? null : { ...W(i * 6), v })).filter(Boolean); });
+  ODDSY.synthetic = 'snowfall and snow odds added for tools/winter-commercial-check.js'; }
 const AIRPORT = { lat: 39.04456, lon: -84.67229, name: 'CVG Airport' }, DOWNTOWN = { lat: 39.1005, lon: -84.5017, name: 'Downtown Cincinnati' };
 
 /* synthetic NWS grid: 1.0" of snow 06-12Z, 0.10" of ice 12-18Z, wording snow 06-12Z then freezing rain 12-15Z */
@@ -145,6 +154,20 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
     { const { ctx, p } = await open(browser, base, AIRPORT, { win: 'event' }), v = await read(p);
       const sel = await p.evaluate(() => { const o = document.querySelector('#win option[value="event"]'); return { val: document.getElementById('win').value, hidden: !!(o && o.hidden && o.disabled) }; });
       check(sel.val === '72' && sel.hidden && v.amt.length === 14, `event window: "Active event" not offered, the picker shows 72 h (${sel.val}, ${v.amt.length - 1} blocks)`); await ctx.close(); }
+    /* 5b2. Brad's #261 preview (heads-up#84 8195963580): Winter shows NBM's own published snow odds when the file carries
+       them, each cell in its own state: a chance (0% is NBM's zero), not published, under way. The note stays without them */
+    { const { ctx, p } = await open(browser, base, AIRPORT, { files: { nbm: ODDSY, hrrr: SAMPLE.hrrr } }), v = await read(p);
+      const t = await p.evaluate(() => [...document.querySelectorAll('table#odds.wc-odds tr')].map((tr) => [...tr.cells].map((c) => c.textContent.replace(/\s+/g, ' ').trim())));
+      check(t.length >= 4 && t[0].slice(1).join('|') === 'More than 0.1"|More than 1"|More than 2"|More than 4"|More than 6"', `snow odds: a table with columns 0.1" to 6" (${(t[0] || []).join('|')})`);
+      check(t[1] && /under way/.test(t[1][0]) && t[1][1] === '10%', `snow odds: the window under way is marked and keeps its chance (${(t[1] || []).join('|')})`);
+      check(t[2] && t[2].slice(1).join('|') === '80%|45%|20%|5%|0%', `snow odds: 06-12Z as published, 0% shown as 0% (${(t[2] || []).join('|')})`);
+      check(t[3] && t[3][2] === '0%' && t[4] && t[4][1] === '25%' && t[4][2] === 'not published' && t[4][4] === 'not published', `snow odds: a real 0% and a window NBM didn't publish stay apart (${(t[3] || []).join('|')} / ${(t[4] || []).join('|')})`);
+      check(/NBM's own published chance/.test(v.odds) && !/Not available yet/.test(v.odds), 'snow odds: the note explains the odds; "not available yet" is gone when the file has them');
+      await ctx.close(); }
+    { const WC = require('../assets/winter-commercial.js'), s = Date.parse('2026-12-27T06:00Z');
+      const h = WC.oddsHtml({ odds: { keys: [{ key: 'snowfall_probability_gt_1in' }], rows: [{ s, e: s + 6 * H, v: null, pastRun: true }] } }, 'America/New_York');
+      check(/past the run/.test(h) && !/\d%/.test(h), 'snow odds: a window past the end of the run says so, never 0%');
+      check(WC.oddsHtml({ odds: null }, 'UTC') === null, 'snow odds: no odds in the file, no table (the page keeps its note)'); }
     /* 5c. ice ranges keep two decimals: 0.00-0.04" is a range, not "0.00" */
     { const WC = require('../assets/winter-commercial.js'), s0 = Date.parse('2026-12-27T06:00Z'), b = { s: s0, e: s0 + 6 * H };
       const one = (ice) => WC.amountsHtml({ used: {}, amounts: [{ ...b, nbm: null, nwsSnow: { lower: 0, upper: 0, exact: true, covers: true }, nwsIce: ice }], total: { ...b, nbm: null, nwsSnow: { lower: 0, upper: 0, exact: true, covers: true }, nwsIce: ice } }, 'America/New_York');
