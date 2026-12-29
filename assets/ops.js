@@ -105,6 +105,7 @@
 
   function shell(pageId, title, opts = {}) {
     const fp = opts.forecastPoint !== false, sub = opts.subtitle || SUBTITLES[pageId] || "";
+    keepProfile = opts.keepProfile !== false;
     document.title = `${title} · ${BRAND.name}`;
     /* embed=1 (a page shown inside another page, e.g. the map in the beta briefings): no header,
        navigation, alerts or footer; the theme follows the host page through shared storage */
@@ -250,6 +251,7 @@
   let loc = startupLocation || store.get("ops_loc", DEFAULT_LOC);
   if (!EMBED) store.set("ops_loc", loc); // an embedded page (the Overview's threats map) shows its own venue without moving the saved point
   const locListeners = [];
+  let keepProfile = true; // O.shell(…, {keepProfile: false}): this page's own address never carries ?data= (Severe, #257)
   const shareUrl = (page) => { const u = new URL(page || location.href, location.href); u.search = new URLSearchParams({ lat: loc.lat, lon: loc.lon, name: loc.name }).toString(); return u.toString(); };
   function showLocation() {
     const n = $("siteName"); if (!n) return;
@@ -260,7 +262,7 @@
     /* the page's own address keeps a chosen data profile, so a reload stays on it (Model Blend and Winter now default to
        commercial); links built for sharing or other pages never carry it, so Brad's personal view is never handed on */
     try { const u = new URL(shareUrl()), d = new URLSearchParams(location.search).get("data");
-      if (d === "personal" || d === "commercial") u.searchParams.set("data", d);
+      if (keepProfile && (d === "personal" || d === "commercial")) u.searchParams.set("data", d);
       history.replaceState(null, "", u.toString()); } catch (e) { /* file:// may refuse */ }
   }
   function setLocation(next) {
