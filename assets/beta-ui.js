@@ -5,7 +5,7 @@
   "use strict";
   const O = root.Ops, C = O.Core, CFG = C.config, S = root.BetaStory, H = 3600e3;
   const esc = O.esc, fin = (x) => typeof x === "number" && Number.isFinite(x);
-  const NAMES = Object.fromEntries([...CFG.blend.models, ...CFG.blend.extra, ...CFG.thunder.models].map((m) => [m.id, m.name.replace(/ \(\d+ members\)$/, "")]).concat([["gfs_native", "GFS"]]));
+  const NAMES = Object.fromEntries([...CFG.blend.models, ...CFG.blend.extra, ...CFG.thunder.models].map((m) => [m.id, m.name.replace(/ \(\d+ members\)$/, "")]).concat([["gfs_native", "GFS"], ["hrrr_point", "HRRR"]]));
 
   /* ---------- time: weekday + clock + zone, with a relative hint ---------- */
   const fmt = {
@@ -50,36 +50,41 @@
   /* ---------- data: the same requests and recipe as Model Blend / overview ---------- */
   /* Cincinnati's tuned recipe where it was set (Cincinnati DMA); the site's default ten-source recipe elsewhere,
      labelled unverified for that market. Missing feeds are named; whatever loaded stays usable. */
-  const FEED_NAMES = { nws_grid: "NWS forecast grid", gfs_native: "GFS", ...Object.fromEntries([...CFG.blend.models, ...CFG.blend.extra].map((m) => [m.id, m.name.replace(/ \(\d+ members\)$/, "")])) };
+  const FEED_NAMES = { nws_grid: "NWS forecast grid", gfs_native: "GFS", hrrr_point: "HRRR", ...Object.fromEntries([...CFG.blend.models, ...CFG.blend.extra].map((m) => [m.id, m.name.replace(/ \(\d+ members\)$/, "")])) };
   function recipeFor(mk) {
     if (mk.tuned) { const RB = O.blendRecipe(); return { ...RB, label: "Cincinnati-tuned blend", verified: "Weights tuned for CVG; prospective verification at CVG is under way." }; }
     return { preset: "preferred", ws: C.blend.presetWeights("preferred", CFG.blend, {}), rules: C.blend.presetRules("preferred"), label: "Default blend recipe", verified: "Not verified for this market: weights were chosen for Cincinnati, not tested here." };
   }
-  /* commercial profile: the sources present, each at today's preferred-preset weight (no new weighting) */
-  const PRESET = C.blend.presetWeights("preferred", CFG.blend, {});
-  const COMMERCIAL_RECIPE = { preset: "commercial", ws: { nws_grid: PRESET.nws, ncep_rrfs_conus: PRESET.ncep_rrfs_conus, rrfs_ens: PRESET.rrfs_ens, ncep_nbm_conus: PRESET.ncep_nbm_conus, gefs: PRESET.gefs,
-    /* native GFS keeps the recipe's GFS weight at every hour, HRRR's 48 h included (owner decision (a), heads-up#84): it is a
-       separate model from HRRR, so count-once (which drops only an exact repeat, Open-Meteo's GFS seamless) never applies */
-    gfs_native: PRESET.gfs_seamless,
-    /* ECMWF open data (CC BY 4.0) from our point files (Brad, heads-up#84: "just rewire where it comes from"): IFS, ENS and
-       AIFS at the preferred preset's own weights, the same ids Model Blend uses */
-    ecmwf_ifs025: PRESET.ecmwf_ifs025, ecmwf_ens: PRESET.ecmwf_ens, ecmwf_aifs025_single: PRESET.ecmwf_aifs025_single }, rules: null, label: "NWS forecast grid",
-    verified: "Commercial profile (preview): National Weather Service and NOAA data only." };
   const COMMERCIAL_VERIFIED_ECMWF = "Commercial profile (preview): National Weather Service, NOAA and ECMWF open data only."; // only while an ECMWF file is in use
   /* our native RRFS point feed (NOAA, public domain) covers venues within 3 km of CVG; older than the direct reader allows: not used */
   const RRFS_PT = { lat: 39.04456, lon: -84.67229 }, nearRrfs = (w) => Math.hypot((w.lat - RRFS_PT.lat) * 111.2, (w.lon - RRFS_PT.lon) * 86.4) <= 3;
   /* our NOAA point files at fixed sites (feeds/points/<model>-sites.json, ws2's collector): used when a site is within 3 km of
      the venue and the run is recent. A checked-in sample run (docs/beta/points-sample/, marked "sample") is read and used only
      with ?points=sample, and the page then says it is sample data from that run */
-  /* blend: false keeps a file out of the blend (HRRR here gives the winter box its precipitation type only) */
+  /* blend: false keeps a file out of the blend; alsoExtra blends it and also hands it to the one panel that reads it directly
+     (HRRR: the winter box's precipitation type) */
   const POINT_SOURCES = [{ file: "nbm", id: "ncep_nbm_conus", kind: "deterministic", name: "NBM", maxAgeH: 18 }, { file: "gefs", id: "gefs", kind: "ensemble", name: "GEFS", maxAgeH: 30 },
     { file: "gfs", id: "gfs_native", kind: "deterministic", name: "GFS", maxAgeH: 30 }, // same job and cadence as GEFS
-    { file: "hrrr", id: "hrrr_point", kind: "deterministic", name: "HRRR", maxAgeH: 10, blend: false },
+    { file: "hrrr", id: "hrrr_point", kind: "deterministic", name: "HRRR", maxAgeH: 10, alsoExtra: true }, // HRRR files come 6-hourly, about 2 h 20 min after the cycle: up to ~8.5 h old
     /* ECMWF open data, as Model Blend reads it (assets/point-sources.js): IFS and ENS from the 00/12Z runs, AIFS from every
        run; ages allow for ECMWF's posting delay */
     { file: "ifs", id: "ecmwf_ifs025", kind: "deterministic", name: "ECMWF IFS", maxAgeH: 24, ecmwf: true },
     { file: "ens", id: "ecmwf_ens", kind: "ensemble", name: "ECMWF ENS", maxAgeH: 24, ecmwf: true },
-    { file: "aifs", id: "ecmwf_aifs025_single", kind: "deterministic", name: "ECMWF AIFS", maxAgeH: 14, ecmwf: true }]; // HRRR files come 6-hourly, about 2 h 20 min after the cycle: up to ~8.5 h old
+    { file: "aifs", id: "ecmwf_aifs025_single", kind: "deterministic", name: "ECMWF AIFS", maxAgeH: 14, ecmwf: true }];
+  /* commercial profile: the same recipe as Model Blend's commercial "Your preferred weighting" (Brad, #84: the Event Manager gives
+     the same forecast as the other 10-day views), per variable: Brad's own weights for 2 m temperature in the first 48 h, the
+     preset's weights for everything else, HRRR included. The shared blend's ids are renamed to this page's feeds (the NWS grid,
+     native GFS, our HRRR file); native GFS is not Open-Meteo's GFS seamless, so HRRR is counted once. Only the feeds this page
+     reads are requested; any other Blend source renormalises out. */
+  /* this page's feeds: the NWS grid, our RRFS feed and every point file it reads (POINT_SOURCES, above), so a point file added
+     there (ECMWF, ws2's em-ecmwf) is requested at Blend's weight with no change here */
+  const EM_ID = { nws: "nws_grid", gfs_seamless: "gfs_native", gfs_hrrr: "hrrr_point" }, EM_FEEDS = new Set(["nws_grid", "ncep_rrfs_conus", "rrfs_ens", ...POINT_SOURCES.filter((x) => x.blend !== false).map((x) => x.id)]);
+  const emIds = (o) => Object.fromEntries(Object.entries(o || {}).map(([id, w]) => [EM_ID[id] || id, w]).filter(([id]) => EM_FEEDS.has(id)));
+  const COMMERCIAL_RECIPE = (() => {
+    const PROF = { commercial: true }, ws = emIds(C.blend.presetWeights("preferred", CFG.blend, {}, PROF)), r = C.blend.presetRules("preferred", PROF);
+    const rules = r && r.periodWeights ? { ...r, periodWeights: Object.fromEntries(Object.entries(r.periodWeights).map(([k, v]) => [k, emIds(v)])) } : r;
+    return { preset: "commercial", ws, rules, label: "NWS forecast grid", verified: "Commercial profile (preview): National Weather Service and NOAA data only." };
+  })();
   /* lightning potential on the commercial profile: the NBM's own thunder chance, through the isolated tier mapping
      (assets/nbm-thunder-tiers.js, 10/25/50 by owner decision). An hour without an hourly value takes the window it falls in;
      win(m) gives that window's length in hours (3 or 6 past the first 36 h), null for an hourly value, so the page can say
@@ -117,7 +122,7 @@
       credit: two((x) => x.name, list), creditDetail: two(mem, blended), ecmwf: ec,
       licence: ec ? `${list.some((x) => !isEc(x)) ? "NOAA: public domain; " : ""}ECMWF open data: © ECMWF, CC BY 4.0` : "public domain",
       runsLabel: ec ? "Model runs" : "NOAA runs",
-      extra: extra.map((x) => x.name).join(", "), ensemble: blended.some((x) => x.members), list: blended.map((x) => ({ name: x.name, id: x.id })),
+      extra: extra.map((x) => x.name).join(", "), ensemble: blended.some((x) => x.members), interpolated: blended.some((x) => x.interpolated), list: blended.map((x) => ({ name: x.name, id: x.id })),
       sample: runs.length ? `the ${runs.join(" and ")} run${runs.length > 1 ? "s" : ""}` : null,
       /* each current run and where its point file was read ("wxman33.github.io/forecast-ops", or "this site" locally) */
       runs: list.filter((x) => !x.sample && x.cycle).map((x) => `${x.name} ${when(x.cycle)}`).join(", ") || null,
@@ -207,8 +212,9 @@
         /* why an hour has no value (data-quality.js codes v1), per page hour, for the hourly table's hover; deterministic
            runs only (an ensemble's hourly nulls are its own members'); values are not touched */
         if (root.DataQuality && s.kind === "deterministic") md.quality = root.DataQuality.onAxis(f, B.ms, { point: site.id }, QUALITY_FIELDS);
-        B.models[s.id] = md;
-        B.noaa.push({ name: s.name, id: s.id, members: M.members ? M.members.length : 0, sample: f.sample ? f.cycle : null, cycle: f.cycle, from: O.Data.pointsUrl(s.file) });
+        B.models[s.id] = md; if (s.alsoExtra) (B.extra = B.extra || {})[s.id] = md;
+        B.noaa.push({ name: s.name, id: s.id, members: M.members ? M.members.length : 0, sample: f.sample ? f.cycle : null, cycle: f.cycle, from: O.Data.pointsUrl(s.file),
+          ...(M.interpolated && Object.keys(M.interpolated).length ? { interpolated: true } : {}) });
       });
     }
     B.viewedAt = Date.now();
@@ -277,7 +283,7 @@
     return { log, parts };
   }
   /* "Model blend: default recipe · 9 of 13 sources · missing RRFS 3 km (no coverage here)" */
-  const blendLine = (res) => res.commercial ? `NWS forecast grid${res.NW && res.NW.status && res.NW.status.ageH && Number.isFinite(res.NW.status.ageH.grid) ? `, updated ${fmt.age(res.NW.status.ageH.grid)} ago` : ""}${res.noaa && res.noaa.detail ? ` · ${res.noaa.creditDetail}` : ""}${res.noaa && res.noaa.extra ? ` · NOAA ${res.noaa.extra} for precipitation type` : ""}${res.noaa && res.noaa.sample ? ` · sample data from ${res.noaa.sample}, not current` : ""}` : `${res.recipe}${res.market.tuned ? "" : " · unverified for this market"} · ${res.feeds.used.length} of ${res.feeds.used.length + res.feeds.missing.length} sources${res.feeds.missing.length ? ` · missing ${res.feeds.missing.map((m) => `${m.name} (${m.why})`).join(", ")}` : ""}`;
+  const blendLine = (res) => res.commercial ? `NWS forecast grid${res.NW && res.NW.status && res.NW.status.ageH && Number.isFinite(res.NW.status.ageH.grid) ? `, updated ${fmt.age(res.NW.status.ageH.grid)} ago` : ""}${res.noaa && res.noaa.detail ? ` · ${res.noaa.creditDetail}` : ""}${res.noaa && res.noaa.extra ? ` · NOAA ${res.noaa.extra} for precipitation type` : ""}${res.noaa && res.noaa.sample ? ` · sample data from ${res.noaa.sample}, not current` : ""}${res.noaa && res.noaa.interpolated ? " · between 3- and 6-hourly model steps, temperature, dew point and wind are interpolated; precipitation is not" : ""}` : `${res.recipe}${res.market.tuned ? "" : " · unverified for this market"} · ${res.feeds.used.length} of ${res.feeds.used.length + res.feeds.missing.length} sources${res.feeds.missing.length ? ` · missing ${res.feeds.missing.map((m) => `${m.name} (${m.why})`).join(", ")}` : ""}`;
   /* the official NWS point forecast, labelled as NWS and kept separate from the blend */
   function nwsBlock(res, tz, { from = null, to = null, max = 4 } = {}) {
     const NW = res.NW;
@@ -564,5 +570,5 @@
   }
 
   NAMES.nws_grid = NAMES.nws_grid || "NWS forecast grid"; // the commercial profile's grid source, by name in coverage lists
-  root.BetaUI = { NAMES, fmt, vt, st, deg, inch, pct, pctNone, mph, fin, timeBus, header, load, outlook, assemble, recover, rateLimited, RETRY, alerts, timeline, mapPanel, eventSpan, mapUnavailable, placePicker, blendLine, nwsBlock, recipeFor, track };
+  root.BetaUI = { NAMES, COMMERCIAL_RECIPE, fmt, vt, st, deg, inch, pct, pctNone, mph, fin, timeBus, header, load, outlook, assemble, recover, rateLimited, RETRY, alerts, timeline, mapPanel, eventSpan, mapUnavailable, placePicker, blendLine, nwsBlock, recipeFor, track };
 })(typeof globalThis !== "undefined" ? globalThis : this);

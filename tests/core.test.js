@@ -638,4 +638,9 @@ eq([C.config.metaIds.meteofrance_seamless, C.config.metaIds.jma_seamless], ["met
   near(d3.hi, (3 * 10 + 0.75 * 20) / 3.75, 1e-9, "commercial temp48: a day past 48 h blends them at the preset's 3 : 0.75");
 }
 console.log(`ok - ${n} checks passed`);
-
+/* periodRules keeps a caller's own per-variable rule (the Event Manager's snowfall source) beside the first-48 h temperature one */
+{
+  const ms = [Date.UTC(2026, 11, 30, 1)], r = C.blend.periodRules({ ms, viewedAt: ms[0] - 3600e3 }, { periodWeights: { near: { a: 1 }, far: { a: 2 }, nearTemp: { a: 3 } }, absoluteByVar: { snowfall: { a: 1 } } }, [0]);
+  eq(r.absoluteByVar, { snowfall: { a: 1 }, temperature_2m: { a: 3 } }, "periodRules: snowfall rule kept, temperature rule added");
+  console.log("ok - periodRules keeps other per-variable rules");
+}

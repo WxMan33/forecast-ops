@@ -557,7 +557,8 @@
       if(rules?.periodWeights&&idx.length){
         const now=rules.referenceMs||data.viewedAt||Date.now(),{near,far,nearTemp}=rules.periodWeights;
         const average=early=>Object.fromEntries([...new Set([...Object.keys(early),...Object.keys(far)])].map(id=>[id,idx.reduce((sum,i)=>sum+((data.ms[i]>=now&&data.ms[i]<now+48*3600000?early:far)[id]||0),0)/idx.length]));
-        return {...rules,absoluteWeights:average(near),...(nearTemp?{absoluteByVar:{temperature_2m:average(nearTemp)}}:{})};
+        /* a caller's own per-variable rule (the Event Manager's snowfall source) is kept beside the first-48 h temperature one */
+        return {...rules,absoluteWeights:average(near),...(nearTemp?{absoluteByVar:{...(rules.absoluteByVar||{}),temperature_2m:average(nearTemp)}}:{})};
       }
       if (!rules?.near48 || !idx.length) return rules;
       const now = rules.referenceMs || data.viewedAt || Date.now(), byVar = { ...(rules.byVar || {}) };
