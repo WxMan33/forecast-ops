@@ -365,9 +365,14 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
     { const nb = setHourly(pointsAt('nbm', 3, false), 'thunder_probability', 60);
       const { v } = await runCase('', { nbm: nb, gefs: pointsAt('gefs', 4, false) });
       check(/needs thunder guidance this profile does not have yet/.test(v.all) && !/Lightning potential\s*(Low|Moderate|High)/.test(v.all) && !/placeholders|Placeholder/.test(v.all), 'NBM thunder chance 60% in the event hours: lightning stays unavailable, no tier and no placeholder wording');
+      /* Brad's wording (heads-up #84 8189447422 item 1): commercial lightning says "not available", never a phrase about
+         "these hours" that could read as "no lightning expected" */
+      check(/Lightning potential\s*Not available\s*Lightning guidance: not available\./.test(v.all) && /Lightning: Not available/.test(v.all)
+        && !/No lightning guidance reaches these hours|Lightning (guidance|forecast) (is )?unavailable for these hours|Lightning: Unavailable|Lightning potential\s*Unavailable/.test(v.all),
+        `commercial lightning reads "not available" on the card and every part, with no "these hours" wording (${JSON.stringify([(/Lightning potential.{0,70}/.exec(v.all) || [''])[0], ...(v.all.match(/.{0,30}(Lightning: \w+|lightning guidance reaches these hours|unavailable for these hours).{0,20}/g) || [])])})`);
       { const { ctx, p } = await open(browser, base, { points: { nbm: setHourly(pointsAt('nbm', 3, false), 'thunder_probability', 60), gefs: pointsAt('gefs', 4, false) }, events: [AIR] });
         await p.goto(`${base}/event-beta.html?data=commercial&ev=${AIR.id}`); await settle(p); const x = await exportsOf(p); await ctx.close();
-        check(/Lightning potential: unavailable for the event hours/.test(x.pdf) && !/placeholder/i.test(x.pdf), `PDF: lightning unavailable, no placeholder ("${(/Lightning potential: [^·]*/.exec(x.pdf) || [''])[0].slice(0, 80)}")`);
+        check(/Lightning potential: not available/.test(x.pdf) && !/unavailable for (the event|these) hours/.test(x.pdf) && !/placeholder/i.test(x.pdf), `PDF: lightning not available, no placeholder ("${(/Lightning potential: [^·]*/.exec(x.pdf) || [''])[0].slice(0, 80)}")`);
         check(x.tv && !x.tv.placeholder && !/placeholder/i.test(x.tv.footer) && !x.tv.clipped.length && x.tv.minFont >= 20, `TV image: no placeholder footer; nothing clipped (${x.tv ? x.tv.footer.slice(-60) : 'no image data'})`); }
       const none = pointsAt('nbm', 3, false); none.points.forEach((p) => { delete p.members.deterministic.hourly.thunder_probability; delete (p.members.deterministic.intervals || {}).thunder_probability; });
       const w = await runCase('', { nbm: none, gefs: pointsAt('gefs', 4, false) });

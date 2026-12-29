@@ -311,7 +311,7 @@
         out.push({ key: 'lightning', text: c ? `${w} lightning potential ${when(c)}. This is a forecast, not detected lightning.` : `${w} lightning potential during ${listWords(it.phaseOnly.map((x) => PS(x)))}. This is a forecast, not detected lightning.` });
       } else out.push({ key: it.key, text: `${it.label}: ${(it.word || '').toLowerCase()}${c ? ` ${when(c)}` : ''}.` });
     });
-    if (!A.items.some((x) => x.key === 'lightning')) out.push({ key: 'lightning', text: lightAll.state === 'missing' ? 'Lightning guidance is unavailable for these hours; follow NWS forecasts and your lightning policy.'
+    if (!A.items.some((x) => x.key === 'lightning')) out.push({ key: 'lightning', text: lightAll.off ? 'Lightning guidance: not available. Follow NWS forecasts and your lightning policy.' : lightAll.state === 'missing' ? 'Lightning guidance is unavailable for these hours; follow NWS forecasts and your lightning policy.'
       : `Lightning potential is ${lightAll.base ? lightAll.base.toLowerCase() : 'low'}${lightAll.limited ? ', with some hours missing guidance' : ''}. This is a forecast, not detected lightning; low is not zero.` });
     if (!A.items.length) out.unshift({ key: 'none', text: incomplete ? `${incomplete}; no weather concern in the hours that have guidance.` : 'No weather concern for the event in the current forecast.' });
     return out;
@@ -351,7 +351,7 @@
       } else out.push({ key: it.key, label: it.label, text: `${{ cold: 'Feels like freezing or colder', heat: '90°F or hotter' }[it.key] || (it.level >= 3 ? 'Expected' : it.level === 2 ? 'Likely' : 'Possible')} ${c ? when(c) : only(it)}.` });
     });
     if (!out.some((l) => l.key !== 'official')) out.push({ key: 'none', label: '', text: incomplete ? `${incomplete}; no weather concern in the hours that have guidance.` : 'No weather concern for the event in the current forecast.' });
-    if (lightAll && lightAll.state === 'missing' && !A.items.some((x) => x.key === 'lightning')) out.push({ key: 'nolightning', label: '', text: 'Lightning forecast unavailable for these hours.' });
+    if (lightAll && lightAll.state === 'missing' && !A.items.some((x) => x.key === 'lightning')) out.push({ key: 'nolightning', label: '', text: lightAll.off ? 'Lightning guidance: not available.' : 'Lightning forecast unavailable for these hours.' });
     return out;
   }
   /* page 2's phase column in plain words: "Setup", "Gates from 4:30", "Teardown until 11:30", "Setup until 4:30, then Gates" */
@@ -487,7 +487,7 @@
     const lcHi = lcOk.filter((x) => x.c.state === 'concern'), lcTop = lcHi.reduce((m, x) => Math.max(m, LW[x.c.text] || 2), 0);
     const lcWord = lcTop >= 3 ? 'High' : lcTop >= 2 ? 'Moderate' : '';
     const lcHrs = lcHi.filter((x) => (LW[x.c.text] || 2) === lcTop).map((x) => x.j);
-    const lightTxt = !lcOk.length ? 'unavailable for the event hours' : lcWord
+    const lightTxt = view.lightAll && view.lightAll.off ? 'not available' : !lcOk.length ? 'unavailable for the event hours' : lcWord
       ? `${lcWord}, ${clockSpan(lightStart(lcHrs[0]), lightStart(lcHrs[lcHrs.length - 1]) + H, tz, b.all.startMs)}${lcOk.length < lc.length ? '; some hours unavailable' : ''}`
       : `Low (not zero)${lcOk.length < lc.length ? '; some hours unavailable' : ''}`;
     /* the schedule once, as a small by-phase table: exact times (half hours kept) and that phase's weather */
