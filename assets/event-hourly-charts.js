@@ -12,7 +12,7 @@
    - Hours the briefing flags are labelled directly over those hours (no unlabelled wash). Red is used only for the
      briefing's highest level ("Likely disruptive"), and always with its words.
    - Temperature coral (dashed: feels like); wind teal (solid sustained, dashed gusts, dotted venue limit); lightning
-     potential as Low / Moderate / High blocks, labelled as forecast potential, not detected lightning or a warning.
+     potential as Low / Marginal / Elevated / High blocks, labelled as forecast potential, not detected lightning or a warning.
    The same file draws the event dashboard ("At a glance", below the briefing's callouts): the event totals as large
    tiles and a window bar of the hours each flagged hazard covers (see dashModel). */
 (function (root) {
@@ -62,7 +62,7 @@
       { key: "pop", name: "Precipitation chance", unit: "%", color: "rain", type: "dots", hazard: "hz-rain", hazardWord: "Precip", max: 100 },
       { key: "temp", name: "Temperature", unit: "°F", color: "temp", second: "feel", secondLabel: "Feels like" },
       { key: "wind", name: "Wind & gusts", unit: "mph", color: "wind", second: "gust", secondLabel: "Gusts", hazard: "hz-wind", hazardWord: "Wind", limit: gustLimit },
-      { key: "lightning", name: "Lightning potential", unit: "", color: "lightning", type: "tier", max: 3 },
+      { key: "lightning", name: "Lightning potential", unit: "", color: "lightning", type: "tier", max: 4 },
     ];
     const text = (key, i) => rows[key]?.cells[i]?.text ?? "No data";
     const thunder = V.span.map((ms) => nwsThunder.find((v) => ms >= v.s && ms < v.e && fin(v.v) && v.v >= 0 && v.v <= 100));
@@ -76,7 +76,7 @@
     const hhmm = (ms) => new Date(ms).toLocaleTimeString("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).replace(":00", ""), hourText = (L) => { const a = hhmm(L - H), b = hhmm(L), ma = a.match(/^(.*) (AM|PM)$/), mb = b.match(/^(.*) (AM|PM)$/); return ma && mb && ma[2] === mb[2] ? `${ma[1]}–${b}` : `${a}–${b}`; };
     const value = (spec, i) => {
       if (!V.hrs[i] || V.hrs[i].state !== "ok") return null;
-      if (spec.type === "tier") { const c = rows.lightning?.cells[i]; return !c || c.state === "missing" ? null : { Low: 1, Moderate: 2, High: 3 }[c.text] ?? null; }
+      if (spec.type === "tier") { const c = rows.lightning?.cells[i]; return !c || c.state === "missing" ? null : { Low: 1, Marginal: 2, Elevated: 3, High: 4 }[c.text] ?? null; }
       return fin(V.hrs[i][spec.key]) ? V.hrs[i][spec.key] : null;
     };
     function draw(recenter = false) {
@@ -152,9 +152,9 @@
       if (s.type !== "tier") marks += line(s.key, false) + (s.second ? line(s.second, true) : "");
       if (s.type === "dots") ids.forEach((i, j) => { const v = value(s, i); if (v !== null) marks += `<circle cx="${x(j)}" cy="${y(v)}" r="${V.span[i] === sel ? 6.5 : 4.5}" class="evc-dot${V.span[i] === sel ? " evc-dot-sel" : ""}"/>`; });
       if (s.limit && s.limit <= hi) marks += `<line x1="${left}" x2="${w - right}" y1="${y(s.limit)}" y2="${y(s.limit)}" class="evc-limit"/><text x="${w - right}" y="${y(s.limit) - 6}" text-anchor="end" class="evc-axis evc-limittext">${s.limit} mph venue limit</text>`;
-      const ticks = s.type === "tier" ? [1, 2, 3] : s.key === "pop" ? [0, 50, 100] : [lo, (lo + hi) / 2, hi];
+      const ticks = s.type === "tier" ? [1, 2, 3, 4] : s.key === "pop" ? [0, 50, 100] : [lo, (lo + hi) / 2, hi];
       const axes = (s.key === "pop" ? [25, 75].map((v) => `<line x1="${left}" x2="${w - right}" y1="${y(v)}" y2="${y(v)}" class="evc-rule evc-rule-minor"/>`).join("") : "") +
-        ticks.map((v) => `<line x1="${left}" x2="${w - right}" y1="${y(v)}" y2="${y(v)}" class="evc-rule"/><text x="${left - 7}" y="${y(v) + 5}" text-anchor="end" class="evc-axis">${s.type === "tier" ? ["", "Low", "Mod", "High"][v] : Math.round(v) + (s.unit === "%" ? "%" : "")}</text>`).join("");
+        ticks.map((v) => `<line x1="${left}" x2="${w - right}" y1="${y(v)}" y2="${y(v)}" class="evc-rule"/><text x="${left - 7}" y="${y(v) + 5}" text-anchor="end" class="evc-axis">${s.type === "tier" ? ["", "Low", "Marg", "Elev", "High"][v] : Math.round(v) + (s.unit === "%" ? "%" : "")}</text>`).join("");
       const every = phone ? 1 : bw >= 52 ? 1 : 2;
       const buttons = ids.map((i, j) => { const a = V.axis[i], on = V.span[i] === sel, show = j % every === 0 || on;
         const odds = s.type === "tier" ? `; ${thunderPct(i) ? `${thunderPct(i)} ${thunderDetail(i)}` : thunderDetail(i)}` : "";
@@ -171,7 +171,7 @@
       if (s.key === "pop") return `<p class="evc-legend">${sw("k-line k-dots", "Chance of precipitation each hour (0–100%)")}${tsum.mode === "bands" ? sw("k-band k-rain", "☂ Rain") + sw("k-band k-mix", "✱ Mix") + sw("k-band k-snow", "❄ Snow") + sw("k-band k-unc", "? Type uncertain (unshaded)") : `<span class="evc-key evc-type" data-type-summary="${tsum.mode}">${esc(tsum.text)}</span>`}${sw("k-gap", "No data: guidance missing, not 0%")}${hasBetween ? sw("k-between", "Gap: between your time slots, not in the event totals") : ""}${V.custom ? `<span class="evc-key" data-interval-note>Chance, amount and gusts: the hour ending at each time</span>` : ""}</p>`;
       if (s.key === "temp") return `<p class="evc-legend">${sw("k-line", "Temperature")}${sw("k-line k-dash", "Feels like")}</p>`;
       if (s.key === "wind") return `<p class="evc-legend">${sw("k-line", "Sustained wind")}${sw("k-line k-dash", "Gusts")}${sw("k-limit", "Venue gust limit")}</p>`;
-      return `<p class="evc-legend"><span class="evc-key">Model tier</span>${sw("k-tier k-t1", "Low")}${sw("k-tier k-t2", "Moderate")}${sw("k-tier k-t3", "High")}</p>`;
+      return `<p class="evc-legend"><span class="evc-key">Model tier</span>${sw("k-tier k-t1", "Low")}${sw("k-tier k-t2", "Marginal")}${sw("k-tier k-t3", "Elevated")}${sw("k-tier k-t4", "High")}</p>`;
     }
     draw();
     let frame = null;

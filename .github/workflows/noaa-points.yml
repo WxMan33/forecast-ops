@@ -43,7 +43,7 @@ jobs:
       - name: Collect, check and stage each model on its own
         env:
           SCHEDULE: ${{ github.event.schedule }}
-          # The one ENS switch: "on" adds the 50-member ECMWF ensemble (~6.4 GB/day more downloads); "off" keeps IFS + AIFS
+          # The one ENS switch: "on" adds the 50-member ECMWF ensemble (~10.3 GB/day more downloads at f360); "off" keeps IFS + AIFS
           ECMWF_ENS: "on"
         run: |
           case "$SCHEDULE" in
