@@ -312,18 +312,21 @@ def fetch_lc(url, rng=None, limit=0):
     calls.append(url)
     if "hrrr.t12z" in url: raise FileNotFoundError(url)
     return b"1:0:d=x:TMP:2 m above ground:anl:"
-orig = m.fetch; m.fetch = fetch_lc
+def exists_lc(url):   # the every-hour completeness check uses HEAD requests: answer them from the same fake, offline
+    calls.append(url)
+    return "hrrr.t12z" not in url
+orig, orig_exists = m.fetch, m.exists; m.fetch, m.exists = fetch_lc, exists_lc
 try:
     got = m.latest_cycle("hrrr", now=m.dt.datetime(2026, 12, 26, 12, 40, tzinfo=m.UTC))
 finally:
-    m.fetch = orig
+    m.fetch, m.exists = orig, orig_exists
 assert got == m.dt.datetime(2026, 12, 26, 11, tzinfo=m.UTC), got
 assert calls[0].endswith("hrrr.t12z.wrfsfcf48.grib2.idx"), "completeness is judged by the last forecast hour"
-calls.clear(); m.fetch = fetch_lc
+calls.clear(); m.fetch, m.exists = fetch_lc, exists_lc
 try:
     got = m.latest_cycle("hrrr", now=m.dt.datetime(2026, 12, 26, 14, 40, tzinfo=m.UTC), every=6)
 finally:
-    m.fetch = orig
+    m.fetch, m.exists = orig, orig_exists
 assert got == m.dt.datetime(2026, 12, 26, 6, tzinfo=m.UTC), got  # 12Z incomplete in the fake, so the 06Z 48 h run
 assert calls[0].endswith("hrrr.t12z.wrfsfcf48.grib2.idx")
 import tempfile
