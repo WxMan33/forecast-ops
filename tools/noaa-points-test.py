@@ -180,6 +180,48 @@ try:
     try: dc.decode(6, (0, 1), "UGRD"); raise AssertionError("grid-relative on a lat-lon grid must be refused")
     except ValueError as e: assert "no rotation is known" in str(e), e
 finally: m.fetch = _fetch
+
+# NBM snow odds (ws0/ws4): ASNOW exceedance probabilities, one 6 h window ending on each synoptic hour through f054,
+# never the 1 h windows NBM also writes, never chained or summed. Record shapes copied from the real 2026-12-28 12Z files.
+SIX = [x[2] for x in m.SNOW_ODDS_IN]
+def odds_rows(cyc_h, drop=()):
+    def rows(h):
+        recs = [("TMP", "2 m above ground", f"{h} hour fcst", "")]
+        recs += [("ASNOW", "surface", f"{h-1}-{h} hour acc fcst", f"prob >{t}") for t in ("0.00254", "0.0127", "0.0254", "0.1016")]
+        if (cyc_h + h) % 6 == 0 and 6 <= h <= m.SNOW_ODDS_LAST:
+            recs += [("ASNOW", "surface", f"{h-6}-{h} hour acc fcst", f"prob >{t}") for t in SIX if (h, t) not in drop]
+        return m.inventory("\n".join(f"{i+1}:{1000*(i+1)}:d=20261228{cyc_h:02d}:{v}:{lv}:{t}:{q}{':prob fcst 255/255' if q else ''}"
+                                     for i, (v, lv, t, q) in enumerate(recs)) + "\n999:999000:d=x:END:x:y:")
+    return rows
+picked = []
+def odds_decode(h, rng, var):
+    picked.append((h, rng)); return [101.0 if h == 54 else -1.0 if h == 48 else 40.0], "%", None
+oc = m.Collector("nbm", m.dt.datetime(2026, 12, 28, 12, tzinfo=m.UTC), [{"id": "x", "lat": 39.0, "lon": -84.7}])
+ohrs = list(range(1, 49)) + [51, 54, 57, 60]
+oc.m = {**oc.m, "hours": lambda _c: ohrs, "fields": {k: v for k, v in oc.m["fields"].items() if k.startswith("snowfall_probability_gt_")}}
+oc._idx = odds_rows(12, drop={(30, "0.0254")})
+oc.decode = odds_decode
+hrs, raw, units, missing, unavailable, errors = oc.run()
+assert not errors and len(oc.m["fields"]) == 8, errors
+s1 = oc.spans["snowfall_probability_gt_1in"]
+assert sorted(s1.values()) == [(h - 6, h) for h in range(6, 55, 6) if h != 30], s1
+assert unavailable == {"snowfall_probability_gt_1in": [ohrs.index(30)]}, "a missing window is a gap; f057/f060 (none published) are not"
+assert all(h % 6 == 0 for h, _ in picked) and len(picked) == 8 * 9 - 1, "only the 6 h windows are read (71 = 8 x 9 - 1 dropped)"
+rows30 = odds_rows(12)(30)
+assert m.find_prob_window(rows30, "ASNOW", "surface", 24, 30, "prob >0.0254") != m.find_prob(rows30, "ASNOW", "surface", "29-30 hour acc fcst", "prob >0.0254")
+hh, iv = m.hourly_for(raw, units, 0, hrs, oc.spans, oc.cycle)
+assert all(v is None for v in hh["snowfall_probability_gt_4in"]), "window odds are never hourly values"
+w = iv["snowfall_probability_gt_4in"]
+assert [(x["s"], x["e"]) for x in w][:2] == [("2026-12-28T12:00Z", "2026-12-28T18:00Z"), ("2026-12-28T18:00Z", "2026-12-29T00:00Z")] and w[-1]["e"] == "2026-12-30T18:00Z", w[:2]
+assert [x["v"] for x in w][-2:] == [0.0, 100.0] and len(iv["snowfall_probability_gt_1in"]) == 8, "clamped to 0-100; the gap is left out, not filled"
+oc13 = m.Collector("nbm", m.dt.datetime(2026, 12, 28, 13, tzinfo=m.UTC), [{"id": "x", "lat": 39.0, "lon": -84.7}])
+oc13.m = oc.m; oc13._idx = odds_rows(13); oc13.decode = odds_decode
+oc13.run()
+assert sorted(oc13.spans["snowfall_probability_gt_0p1in"].values())[:2] == [(5, 11), (11, 17)], "an off-hour run: windows still end on 00/06/12/18Z"
+fd = m.feed_dict("nbm", oc.cycle, m.MODELS["nbm"], "", [], [], {}, {}, {}, {}, {})
+assert fd["snowfallProbability"].startswith("exceedance probability per published window, never summed")
+assert all(m.UNITS[k] == "%" for k in m.SNOW_ODDS) and m.SNOW_ODDS["snowfall_probability_gt_12in"][2] == "probacc6:prob >0.3048"
+assert [round(x[0] * 0.0254, 5) for x in m.SNOW_ODDS_IN] == [float(x[2]) for x in m.SNOW_ODDS_IN], "inch labels match the metre thresholds"
 eidx = '{"date": "20261226", "time": "1200", "type": "pf", "number": "7", "step": "6", "levtype": "sfc", "param": "tp", "_offset": 10, "_length": 5}\n' \
        '{"date": "20261226", "time": "1200", "type": "fc", "step": "6", "levtype": "pl", "levelist": "500", "param": "t", "_offset": 15, "_length": 5}'
 er = m.ecmwf_inventory(eidx)
@@ -221,6 +263,7 @@ def check_feed(path):
             if name.endswith("_flag"): assert all(v in (None, 0, 1) for v in arr), name
             if name.startswith("ptype_probability_"): assert all(v is None or 0 <= v <= 100 for v in arr) and "Unconditional" in f["ptypeProbability"], name
             if name == "thunder_probability": assert all(v is None or 0 <= v <= 100 for v in arr), name
+            if name.startswith("snowfall_probability_gt_"): assert all(v is None for v in arr) and "never summed" in f["snowfallProbability"], name
             if name == "snowfall": assert all(v is None or 0 <= v < 200 for v in arr), name
             if name == "surface_pressure": assert all(v is None or 400 < v < 1100 for v in arr), name
             if name in ("cloud_cover", "frozen_precip_percent"): assert all(v is None or 0 <= v <= 100 for v in arr), name
@@ -236,6 +279,14 @@ def check_feed(path):
             spans = [(x["s"], x["e"]) for x in ivs]
             assert spans == sorted(spans) and all(a[1] <= b[0] for a, b in zip(spans, spans[1:])), f"{lab}: intervals overlap"
             assert all(x["v"] >= 0 for x in ivs)
+            odds = [mem.get("intervals", {}).get(k, []) for k in m.SNOW_ODDS]  # 6 h windows ending 00/06/12/18Z, 0-100 %
+            for x in (x for o in odds for x in o):
+                s_, e_ = (m.dt.datetime.strptime(x[k], "%Y-%m-%dT%H:%MZ") for k in ("s", "e"))
+                assert e_ - s_ == m.dt.timedelta(hours=6) and e_.hour % 6 == 0 and 0 <= x["v"] <= 100, x
+            byw = {}
+            for o in odds:
+                for x in o: byw.setdefault(x["s"], []).append(x["v"])
+            assert all(all(a >= b - 0.05 for a, b in zip(v, v[1:])) for v in byw.values() if len(v) == len(odds)), f"{lab}: odds rise with the threshold"
             hourly = mem["hourly"].get("precipitation", [])
             for t, v in zip(f["times"], hourly):
                 if v is not None:  # an hourly total never sits inside an interval

@@ -28,6 +28,11 @@ COMMON = {
     "visibility": ("VIS", "surface", "inst"),
     "cloud_cover": ("TCDC", "entire atmosphere", "inst"),
 }
+SNOW_ODDS_IN = ((0.1, "0p1in", "0.00254"), (1, "1in", "0.0254"), (2, "2in", "0.0508"), (4, "4in", "0.1016"),
+                (6, "6in", "0.1524"), (8, "8in", "0.2032"), (10, "10in", "0.254"), (12, "12in", "0.3048"))
+SNOW_ODDS = {f"snowfall_probability_gt_{tag}": ("ASNOW", "surface", f"probacc6:prob >{m}") for _, tag, m in SNOW_ODDS_IN}
+SNOW_ODDS_LAST = 54  # NBM publishes 6 h ASNOW exceedance windows ending f006 to f054 only
+
 MODELS = {
     "hrrr": {"root": "https://noaa-hrrr-bdp-pds.s3.amazonaws.com/",
              "key": lambda c, h, e=None: f"hrrr.{c:%Y%m%d}/conus/hrrr.t{c:%H}z.wrfsfcf{h:02d}.grib2",
@@ -56,7 +61,10 @@ MODELS = {
                        "ptype_probability_rain": ("PTYPE", "surface", "prob:prob >=1 <2"),
                        "ptype_probability_freezing_rain": ("PTYPE", "surface", "prob:prob >=3 <4"),
                        "ptype_probability_snow": ("PTYPE", "surface", "prob:prob >=5 <7"),
-                       "ptype_probability_ice_pellets": ("PTYPE", "surface", "prob:prob >=8 <9")},
+                       "ptype_probability_ice_pellets": ("PTYPE", "surface", "prob:prob >=8 <9"),
+                       # NBM's chance of more than N inches of its own snowfall (ASNOW) in each 6 h window ending on
+                       # 00/06/12/18Z. Thresholds are published in metres; NBM has no such windows past f054.
+                       **SNOW_ODDS},
             "units": {"snowfall": "m"},
             "attribution": "NOAA/NWS National Blend of Models"},
 }
@@ -125,7 +133,7 @@ UNITS = {"temperature_2m": "°C", "dew_point_2m": "°C", "precipitation": "mm", 
          "frozen_precip_percent": "%", "surface_pressure": "hPa", "rain_flag": "0/1", "snow_flag": "0/1",
          "freezing_rain_flag": "0/1", "ice_pellets_flag": "0/1", "ptype": "category", "snowfall": "cm",
          "thunder_probability": "%", "ptype_probability_rain": "%", "ptype_probability_freezing_rain": "%",
-         "ptype_probability_snow": "%", "ptype_probability_ice_pellets": "%"}
+         "ptype_probability_snow": "%", "ptype_probability_ice_pellets": "%", **{k: "%" for k in SNOW_ODDS}}
 
 
 def fetch(url, rng=None, limit=60_000_000):
@@ -200,6 +208,11 @@ def find(rows, var, level, timetext, ens=None):
         if row[3] == var and row[4] == level and row[5] == timetext and plain(row, ens):
             return (s, e)
     return None
+
+
+def find_prob_window(rows, var, level, a, b, qualifier):
+    """The 'a-b hour acc fcst' record with exactly this probability qualifier, e.g. NBM 'ASNOW:surface:0-6 hour acc fcst:prob >0.0254'."""
+    return find_prob(rows, var, level, f"{a}-{b} hour acc fcst", qualifier)
 
 
 def prob_windows(rows, var, level, hour):
@@ -350,6 +363,15 @@ class Collector:
                     else:
                         gap(name, i, f"no {var} window from f{covered:03d} to this hour (file has {sorted(f'{x}-{h}' for x in win)})")
                     continue
+                if kind.startswith("probacc6:"):
+                    # one 6 h window ending on a synoptic hour (00/06/12/18Z valid), never chained or summed
+                    if h < 6 or (self.cycle.hour + h) % 6: continue
+                    rng = find_prob_window(rows, var, level, h - 6, h, kind[9:])
+                    if rng is not None:
+                        jobs.append((name, i, h, [(h, rng, var, +1)])); self.spans.setdefault(name, {})[i] = (h - 6, h)
+                    elif h <= SNOW_ODDS_LAST:
+                        gap(name, i, f"no {var} {h-6}-{h} h {kind[9:]} record")
+                    continue
                 if kind.startswith("prob:"):
                     tt = "anl" if h == 0 else f"{h} hour fcst"
                     rng = find_prob(rows, var, level, tt, kind[5:])
@@ -447,7 +469,7 @@ def convert(name, v, unit):
     elif name == "snowfall":
         if unit != "m": raise ValueError(f"snowfall in {unit!r}: only metres (NBM ASNOW) are known")
         return round(max(v * 100.0, 0.0), 2)  # cm
-    elif name == "thunder_probability" or name.startswith("ptype_probability_"): return round(min(max(v, 0.0), 100.0), 1)
+    elif name == "thunder_probability" or name.startswith(("ptype_probability_", "snowfall_probability_gt_")): return round(min(max(v, 0.0), 100.0), 1)
     elif unit == "(0 - 1)" and name == "cloud_cover": v *= 100.0
     if name == "cloud_cover": v = min(max(v, 0.0), 100.0)
     if name == "surface_pressure": return round(v / 100.0, 1) if unit == "Pa" else round(v, 1)
@@ -639,6 +661,11 @@ def feed_dict(model, cycle, spec, generated, times, out_points, out_members, mis
             **({"ptypeProbability": "NBM PTYPE probabilities (code table 4.201: rain 1, freezing rain 3, snow 5-6, ice pellets 8), "
                                     "instantaneous at each time, in %. Unconditional: they include the chance of no "
                                     "precipitation, so the four do not sum to 100"} if "ptype_probability_rain" in spec["fields"] else {}),
+            **({"snowfallProbability": "exceedance probability per published window, never summed. NBM's chance of more than "
+                                       "0.1, 1, 2, 4, 6, 8, 10 or 12 in of its own snowfall (ASNOW) in each 6 h window ending "
+                                       "00/06/12/18Z, through f054 (NBM publishes no later window), in %. Under each member's "
+                                       "intervals only; never split into hours, averaged or added across windows"}
+               if "snowfall_probability_gt_1in" in spec["fields"] else {}),
             **({"derived": {"cape": "most-unstable CAPE (ECMWF mucape)", "wind_gusts_10m": "maximum gust since the previous step (ECMWF 10fg; 10fg3 at steps 93-144): a 1 h window through 90 h, 3 h to 144 h, 6 h after"}}
                if spec.get("index") == "ecmwf" and "cape" in spec["fields"] else {}),
             **({"ptype": "from the model's categorical flags at each hour, in this order: CFRZR freezing_rain, else CICEP sleet, "
