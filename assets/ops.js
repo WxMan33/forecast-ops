@@ -234,7 +234,9 @@
   const DEFAULT_LOC = { name: PRESETS[0][0], lat: PRESETS[0][1], lon: PRESETS[0][2] };
   function fromUrl() {
     try {
-      const q = new URLSearchParams(location.search), lat = parseFloat(q.get("lat")), lon = parseFloat(q.get("lon"));
+      /* the place can also come in the fragment (#lat=…), which is never sent to a server: the Event Manager's map uses it */
+      const s = new URLSearchParams(location.search), h = new URLSearchParams(/=/.test(location.hash) ? location.hash.slice(1) : ""), q = s.has("lat") ? s : h;
+      const lat = parseFloat(q.get("lat")), lon = parseFloat(q.get("lon"));
       if (isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) return { name: q.get("name") || `${lat.toFixed(3)}, ${lon.toFixed(3)}`, lat, lon };
     } catch (e) { /* ignore */ }
     return null;
@@ -761,6 +763,7 @@
 
   /* The location's IANA time zone, from Open-Meteo (cached for a day). */
   async function zoneFor(lat, lon) {
+    if (Data.commercial) return Data.nwsZone(lat, lon); // commercial profile: the NWS point's own zone, no Open-Meteo request
     const j = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m&forecast_days=1&timezone=auto`, 1440);
     if (j.error || !j.timezone) throw new Error("Couldn't look up the time zone.");
     return j.timezone;

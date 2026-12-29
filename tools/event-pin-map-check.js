@@ -9,6 +9,7 @@
      no-maplibre    the vendored MapLibre file is missing: the same message
    Usage: node tools/event-pin-map-check.js [out-dir] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
 const here = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(require('node:os').tmpdir(), 'event-pin-map')); fs.mkdirSync(out, { recursive: true });
 let failed = 0; const check = (ok, name) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
@@ -34,7 +35,7 @@ const serve = () => new Promise((ok) => { const s = http.createServer((req, res)
           if (u.pathname === '/planet') return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: TILEJSON });
           return r.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*' }, body: '' }); }
         return r.fulfill({ status: 200, body: '', contentType: 'text/plain' }); });
-      await p.goto(`${srv.base}/event-beta.html`); await p.waitForSelector('#addOwnBtn', { state: 'visible', timeout: 30000 });
+      await p.goto(personal(`${srv.base}/event-beta.html`)); await p.waitForSelector('#addOwnBtn', { state: 'visible', timeout: 30000 });
       await p.click('#addOwnBtn'); await p.waitForSelector('#fCity .vs-pinbtn', { state: 'visible', timeout: 10000 });
       await p.click('#fCity .vs-pinbtn'); await p.waitForSelector('dialog.vs-pin[open]', { timeout: 10000 });
       if (mode !== 'normal') {

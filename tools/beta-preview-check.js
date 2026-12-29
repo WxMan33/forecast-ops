@@ -3,6 +3,7 @@
    Every scenario opens in a fresh browser context (no cookies, no storage, no GitHub session).
    Usage: node tools/beta-preview-check.js <base URL ending in /> <screenshot dir> [expected asset stamp] */
 "use strict";
+const { personal } = require('../tests/fixtures/em-profile.js'); // Event Manager on the personal profile: these checks read the model blend
 const { chromium, devices } = require("playwright");
 const [base, out, stamp] = process.argv.slice(2);
 const DESK = { viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 2 }, PHONE = { ...devices["iPhone 13"] };
@@ -45,7 +46,7 @@ const iso = (ms) => (ms ? new Date(ms).toISOString().slice(5, 16).replace("T", "
     await ctx.route(/script\.google\.com\/macros/, (r) => r.abort()); // automated checks never reach the real usage collector
     await ctx.route(/nominatim\.openstreetmap\.org\/search/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(GEO[new URL(r.request().url()).searchParams.get("q")] || []) })); // captured real responses
     const p = await ctx.newPage(), errors = []; p.on("pageerror", (e) => errors.push(e.message)); watchNet(p);
-    const res = await p.goto(url, { waitUntil: "domcontentloaded", timeout: 60000 });
+    const res = await p.goto(personal(url), { waitUntil: "domcontentloaded", timeout: 60000 });
     let notice = 0;
     if (await p.getByText("Open the page", { exact: true }).count()) { notice = 1; await Promise.all([p.waitForNavigation({ waitUntil: "domcontentloaded" }).catch(() => {}), p.getByText("Open the page", { exact: true }).first().click()]); }
     await p.waitForFunction(() => document.body && document.querySelector(".workspace, .bx-brief"), null, { timeout: 60000 });
@@ -305,7 +306,7 @@ const iso = (ms) => (ms ? new Date(ms).toISOString().slice(5, 16).replace("T", "
       await Promise.all([p.waitForNavigation({ waitUntil: "domcontentloaded" }), p.click(`.up-ev[data-id="${r.id}"] .up-open`)]);
       await until(p, () => document.body.dataset.readiness, null, 150000); await p.reload({ waitUntil: "domcontentloaded" }); await until(p, () => document.body.dataset.readiness, null, 150000);
       opened.push(await p.evaluate(() => ({ name: document.getElementById("evName").innerText, when: document.getElementById("evWhen").innerText, state: document.body.dataset.readiness, q: location.search })));
-      await p.goto(base + "event-beta.html#upcoming", { waitUntil: "domcontentloaded" }); await until(p, () => document.querySelector("#upView .up-ev"), null, 30000);
+      await p.goto(personal(base + "event-beta.html#upcoming"), { waitUntil: "domcontentloaded" }); await until(p, () => document.querySelector("#upView .up-ev"), null, 30000);
     }
     report(opened.length === 2 && opened.every((o) => /\(check\)/.test(o.name) && /^\?ev=ev_/.test(o.q)) && opened.some((o) => /from 3 PM/.test(o.when)) && !errors.length,
       "upcoming phone: one tap opens each match's briefing, and a refresh keeps it", opened.map((o) => `${o.name} · ${o.when} · ${o.state}`).join(" | ") + (errors.length ? " · " + errors.join("; ") : ""));
@@ -503,7 +504,7 @@ const iso = (ms) => (ms ? new Date(ms).toISOString().slice(5, 16).replace("T", "
       "venue search: re-importing updates the same events and recognises all three venues without asking or sending any lookup",
       `${second.slice(0, 3).map((r) => r.text.slice(0, 60)).join(" | ")} · ${geo2} geocoding requests on re-import · ${count2} events · "${note2.trim().slice(0, 80)}"`);
     /* the briefing's forecast request uses the venue's exact coordinates */
-    fc.length = 0; await p.goto(base + `event-beta.html?ev=${encodeURIComponent("cal_Memorial_Stadium_game")}`, { waitUntil: "domcontentloaded" });
+    fc.length = 0; await p.goto(personal(base + `event-beta.html?ev=${encodeURIComponent("cal_Memorial_Stadium_game")}`), { waitUntil: "domcontentloaded" });
     await until(p, () => document.body.dataset.readiness, null, 150000);
     const used = fc.find(([la, lo]) => Math.abs(la - 40.8207) < 0.0003 && Math.abs(lo + 96.7048) < 0.0003);
     report(!tokenSeen.length, "Githack demo: venue searches use the public search; no request goes to LocationIQ or carries its token", `${tokenSeen.length} LocationIQ/token requests over ${geo} searches`);

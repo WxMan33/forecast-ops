@@ -12,6 +12,7 @@
    3. A real event from a shared link: its header "Overview" opens Overview at the event's venue (320 px and desktop).
    Usage: node tools/event-narrow-check.js [screenshot-dir] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
 const sim = require('../tests/fixtures/source-sim.js');
 const root = path.resolve(__dirname, '..'), shots = process.argv[2] || null;
@@ -76,7 +77,7 @@ async function narrow(base) {
   for (const width of [320, 360, 375, 1280]) for (const [st, scenario] of [['quiet', { alerts: { features: [] } }], ['alerts', { alerts: { features: ALERTS } }]]) {
     const { ctx, p, state } = await open(base, width, scenario), tag = `${width} px ${st}`;
     try {
-      await p.goto(base + '/event-beta.html'); await loaded(p);
+      await p.goto(personal(base + '/event-beta.html')); await loaded(p);
       if (st === 'alerts') await waitFor(p, () => !document.getElementById('leadUrgent').hidden, null, 5000);
       const m = await measure(p);
       check(!m.hs, `${tag}: no sideways scroll`);
@@ -133,16 +134,18 @@ async function sharedEvent(base) {
   for (const width of [320, 1280]) {
     const { ctx, p, state } = await open(base, width, { alerts: { features: [] } }), tag = `${width} px shared event`, V = SHARED.v;
     try {
-      await p.goto(`${base}/event-beta.html?e=${encodeURIComponent(JSON.stringify(SHARED))}`);
+      await p.goto(personal(`${base}/event-beta.html?e=${encodeURIComponent(JSON.stringify(SHARED))}`));
       await waitFor(p, () => document.body.dataset.loaded && !!document.querySelector('.bx-head-in > a.bx-btn'), null, 20000);
       const back = await p.evaluate(() => { const a = [...document.querySelectorAll('.bx-head-in > a.bx-btn')].pop(); return a ? { label: a.textContent.trim(), href: a.href } : null; });
-      const bq = back ? new URL(back.href).searchParams : new URLSearchParams();
-      check(!!back && back.label === 'Overview' && same({ lat: +bq.get('lat'), lon: +bq.get('lon'), name: bq.get('name') || '' }, V),
-        `${tag}: "Overview" carries the event's venue (${back && back.href.replace(base, '')})`);
+      /* the venue reaches Overview through this site's own storage: the link's address carries no venue, name or place */
+      const bu = back ? new URL(back.href) : null;
+      check(!!back && back.label === 'Overview' && bu.pathname.endsWith('/index.html') && !bu.search && !bu.hash,
+        `${tag}: "Overview" leads to Overview and its address carries no venue (${back && back.href.replace(base, '')})`);
       await Promise.all([p.waitForURL(/index\.html/, { timeout: 15000 }), p.locator('.bx-head-in > a.bx-btn', { hasText: 'Overview' }).click()]);
       await waitFor(p, () => document.body.innerText.length > 200, null, 15000);
       const end = await where(p);
-      check(end.page === 'index.html' && same(end, V) && end.shown.includes('TQL Stadium'), `${tag}: Overview opens at the venue, named on the page (${end.name})`);
+      const at = await p.evaluate(() => JSON.parse(localStorage.getItem('ops_loc') || 'null'));
+      check(end.page === 'index.html' && at && same({ lat: +at.lat, lon: +at.lon, name: at.name || '' }, V) && end.shown.includes('TQL Stadium'), `${tag}: Overview opens at the venue, named on the page (${at && at.name})`);
       check(!state.errors.length, `${tag}: no script errors ${state.errors.join('; ')}`);
     } catch (e) { check(false, `${tag}: ${e.message.split('\n')[0]}`); }
     await ctx.close();

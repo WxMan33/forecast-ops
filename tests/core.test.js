@@ -426,6 +426,11 @@ eq(C.verify.record({ kind: "daily", source: "nws", values: { hi: 60 } }).schema,
   const off = C.blend.addSources(mk(), null, null, { countOnce: false }); eq([off.models.gfs_seamless.h.temperature_2m, off.countedOnce], [sm.temperature_2m, undefined], "count once: the verification scorer opts out");
   eq(C.blend.PREFERRED.appliedId, C.blend.PREFERRED.id + "+" + C.blend.SOURCE_POLICY.id, "count once: applied recipe version names the weights and the source policy");
   const noH = mk(); delete noH.models.gfs_hrrr; C.blend.addSources(noH, null, null); eq([noH.models.gfs_seamless.h.temperature_2m, noH.countedOnce], [sm.temperature_2m, {}], "count once: no HRRR loaded, GFS kept in full");
+  /* owner decision (a): native GFS is its own model, so it keeps its weight beside HRRR even where its values equal HRRR's */
+  const nat = mk(); nat.models.gfs_native = nat.models.gfs_seamless; delete nat.models.gfs_seamless;
+  nat.models.gfs_native.h = JSON.parse(JSON.stringify(hr)); C.blend.addSources(nat, null, null);
+  eq([nat.models.gfs_native.h.temperature_2m, nat.models.gfs_native.sameAs, nat.countedOnce], [hr.temperature_2m, undefined, {}], "option (a): native GFS is never counted once, even at hours equal to HRRR");
+  eq(C.blend.DUPLICATES.map((d) => d.id), ["gfs_seamless"], "option (a): count-once covers the aliased source only (Open-Meteo's GFS seamless)");
 }
 /* Event Manager's winter box leaves out UKMO (CC BY-SA); the Winter page keeps it */
 {
@@ -539,6 +544,21 @@ eq([C.config.metaIds.meteofrance_seamless, C.config.metaIds.jma_seamless], ["met
   eq(C.time.clockStamp(Date.UTC(2026, 6, 4, 21, 48), "America/New_York"), "5:48PM EDT", "chip time: daylight time named EDT");
   assert.ok(/^\d{1,2}:\d{2}(AM|PM) \S+$/.test(C.time.clockStamp(at)), "chip time: no page zone still carries a zone name"); n++;
   eq(C.time.clockStamp(at, "Not/AZone").split(" ").length, 2, "chip time: a bad zone falls back to the browser clock, still labelled");
+}
+/* a model's snowfall past its hourly range (NBM: 6-hour windows past f048): its hours plus whole windows count only when they
+   fill the window exactly; a window that only partly overlaps gives null, never a prorated total */
+{
+  const t0 = Date.UTC(2026, 10, 13, 0), ms = Array.from({ length: 12 }, (_, k) => t0 + (k + 1) * 3600e3);
+  const md = { kind: "model", h: { snowfall: ms.map((m, k) => (k < 2 ? 0.5 : null)) },
+    iv: { snowfall: [{ s: t0 + 2 * 3600e3, e: t0 + 8 * 3600e3, v: 3 }, { s: t0 + 8 * 3600e3, e: t0 + 14 * 3600e3, v: 6 }] } };
+  const at = (a, b) => C.blend.sourceValue(md, "snowfall", "sum", Array.from({ length: b - a + 1 }, (_, k) => a + k), { ms });
+  near(at(0, 7) && at(0, 7).v, 4, 1e-9, "model snowfall: two hours (0.5 each) plus one whole 6-hour window (3)");
+  eq(at(0, 7).windows, true, "model snowfall: a total built with windows says so");
+  eq(at(2, 7) && at(2, 7).v, 3, "model snowfall: one window that fills the event exactly");
+  eq(at(0, 4), null, "model snowfall: a window only partly inside the event gives no total");
+  eq(at(3, 8), null, "model snowfall: an event straddling two windows gives no total");
+  eq(C.blend.sourceValue(md, "snowfall", "sum", [0, 1], { ms }).v, 1, "model snowfall: inside the hourly range, the hours alone (unchanged)");
+  eq(C.blend.sourceValue({ ...md, iv: { precipitation: md.iv.snowfall } , h: { precipitation: md.h.snowfall } }, "precipitation", "sum", [2, 3, 4, 5, 6, 7], { ms }), null, "model precipitation windows are not used (snowfall only)");
 }
 console.log(`ok - ${n} checks passed`);
 

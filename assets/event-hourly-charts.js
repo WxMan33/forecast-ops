@@ -259,7 +259,7 @@
       : gustCov ? { text: `Gusts up to ${Math.round(g.v)} mph in the hours with data · ${g.v >= gustLimit ? `reach your ${gustLimit} mph limit around ${around(g.ms)}, rated low for this plan · ` : ""}partial coverage`, state: g.v >= gustLimit ? "low" : "partial", cover: "part", v: Math.round(g.v) }
       : { text: `Gusts up to ${Math.round(g.v)} mph · ${g.v >= gustLimit ? `reach your ${gustLimit} mph limit around ${around(g.ms)}, rated low for this plan` : `below your ${gustLimit} mph limit, not a concern`}`, state: g.v >= gustLimit ? "low" : "clear", cover: "all", v: Math.round(g.v) };
     if (wintry(V)) {
-      const snow = by.snow || null, sub = [range(T.snR, f1), "7:1, before melting"].filter(Boolean).join(" · ");
+      const snow = by.snow || null, sub = [range(T.snR, f1), V.snowFrom === "NBM" ? "NBM guidance, before melting" : V.snowFrom === "NWS" ? "NWS forecast, before melting" : "7:1, before melting"].filter(Boolean).join(" · ");
       tiles.push(fin(T.sn) ? { key: "snow", label: "Snow total", value: f1(T.sn), pre: lb, unit: "in", unitWord: "inches", sub: [sub, ...(T.peakSn && f1(T.peakSn.v) !== "0.0" ? [`Heaviest ${f1(T.peakSn.v)} in/hr around ${around(T.peakSn.ms)}`] : [])], cover: totCov, flag: snow }
         : { key: "snow", label: "Snow total", value: null, sub: ["No data (not zero)"], flag: null });
     }

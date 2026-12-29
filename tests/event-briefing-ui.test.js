@@ -34,4 +34,24 @@ check("focusOf: hours outside every part of the schedule give the hours alone, n
   const it={windows:[{from:T-2*H,to:T,hours:[{ms:T-2*H},{ms:T-H}]}],phaseOnly:[]};
   const f=U.focusOf(it,phases);assert.equal(f.text,"");assert.equal(f.from,T-2*H);assert.equal(f.to,T);
   assert.equal(U.focusOf({windows:[{from:T+3*H,to:T+5*H,hours:[{ms:T+3*H},{ms:T+4*H}]}],phaseOnly:[]},phases).text,"During show")});
+check("winter line: guidance first, NWS named official; the TV groups amounts and always names icy types",()=>{
+  const W={rows:[["NOAA NBM","0.8 in",null,"Snow up to 70%","guidance"],["NOAA HRRR",null,null,"Sleet 4–8 PM","guidance"],["NWS forecast grid","about 0.7 in","about 0.01 in","Snow 4–8 PM","official"]]};
+  assert.equal(U.winterLine(W),"NBM guidance: snow 0.8 in, Snow up to 70%; HRRR guidance: Sleet 4–8 PM; NWS official forecast: snow about 0.7 in, ice about 0.01 in, Snow 4–8 PM");
+  assert.equal(U.winterLine(W,{short:true}),"Snow: NBM 0.8 in, NWS ~0.7 in · Ice: NWS ~0.01 in · HRRR Sleet 4–8 PM");
+  assert.equal(U.winterLine({rows:[["NOAA NBM","0.3 in",null,"Snow up to 40%, freezing rain up to 30%","guidance"],["NWS forecast grid","0.2 in","0.05 in","Snow 4–6 PM, Freezing rain 6–8 PM","official"]]},{short:true}),
+    "Snow: NBM 0.3 in, NWS 0.2 in · Ice: NWS 0.05 in · NBM Freezing rain up to 30% · NWS Freezing rain 6–8 PM");
+  assert.equal(U.winterLine({rows:[["NOAA NBM","1.1 in",null,"Under 5%","guidance"],["NWS forecast grid","1.0 in",null,"Snow 4–8 PM","official"]]},{short:true}),"Snow: NBM 1.1 in, NWS 1.0 in");
+  assert.equal(U.winterLine({rows:[["NOAA HRRR",null,null,"Snow 4–8 PM","guidance"],["NWS forecast grid",null,null,"None","official"]]},{short:true}),"Type: HRRR Snow 4–8 PM");
+  assert.equal(U.winterLine({rows:[]},{short:true}),"");assert.equal(U.winterLine(null),"");
+  const D={rows:[["NOAA NBM","1.4 in",null,null,"guidance"],["NWS forecast grid","about 0.2 in",null,null,"official"]],diff:U.snowDiff("1.4 in","about 0.2 in")};
+  assert.equal(U.winterLine(D),"NBM guidance: snow 1.4 in; NWS official forecast: snow about 0.2 in. They differ: NBM 1.4 in, NWS about 0.2 in; check the next update")});
+check("snow difference: material only when it changes the picture, and only with both amounts",()=>{
+  const d=(a,b)=>!!U.snowDiff(a,b);
+  assert.equal(d("0.8 in","about 0.7 in"),false); assert.equal(d("1.1 in","1.0 in"),false); assert.equal(d("0.3 in","0.2 in"),false);
+  assert.equal(d("2.5 in","1.4 in"),true);                       // 1 inch or more apart
+  assert.equal(d("0.6 in","0.0 in"),true); assert.equal(d("0.0 in","about 0.5 in"),true); // accumulating against almost none
+  assert.equal(d("0.4 in","0.0 in"),false);
+  assert.equal(d("1.6 in","0.8 in"),true); assert.equal(d("1.6 in","0.9 in"),false);    // double, from 1 inch up
+  assert.equal(d("1.4 in",null),false); assert.equal(d(null,"1.4 in"),false);
+  assert.deepEqual(U.snowDiff("1.4 in","about 0.2 in"),{nbm:"1.4 in",nws:"about 0.2 in"})});
 console.log(n+" presentation checks passed");

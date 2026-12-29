@@ -7,6 +7,7 @@
    keyboard use, and a new day clears the old answer.
    Usage: node tools/event-ask-check.js [out-dir] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
 const out = path.resolve(process.argv[2] || path.join(require('node:os').tmpdir(), 'event-ask')); fs.mkdirSync(out, { recursive: true });
 const here = path.resolve(__dirname, '..');
@@ -23,7 +24,7 @@ async function open(browser, srv, { query, device = PHONE, clock = CLOCK }) {
   const fx = fs.readFileSync(path.join(here, 'tests/fixtures/event-slots-data.js'), 'utf8');
   await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.origin !== srv.base) { extReq.push(u.hostname); return r.fulfill({ status: 200, body: '' }); }
     if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: fx + '\n' + fs.readFileSync(path.join(here, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
-  await p.goto(`${srv.base}/event-beta.html${query}`);
+  await p.goto(personal(`${srv.base}/event-beta.html${query}`));
   await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 25000 }); await p.waitForTimeout(600);
   return { ctx, p, errors, extReq };
 }

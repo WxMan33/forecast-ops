@@ -166,7 +166,7 @@
          its influence. Default weights here are the user's stated preference, not verified skill. */
       extra: [
         { id: "nws", name: "NWS point forecast", w: 3, kind: "nws", note: "NWS gridded forecast. Precip and snow come from its multi-hour interval totals." },
-        { id: "ecmwf_ens", name: "ECMWF ENS", w: 4, kind: "ens", ens: "ecmwf_ifs025", note: "51 members; the system's weight is shared by its members." },
+        { id: "ecmwf_ens", name: "ECMWF ENS", w: 4, kind: "ens", ens: "ecmwf_ifs025", note: "The system's weight is shared by its members." },
         { id: "gefs", name: "GEFS", w: 0.75, kind: "ens", ens: "gfs025", note: "31 members; the system's weight is shared by its members." },
         { id: "rrfs_ens", name: "RRFS ensemble (5 members)", w: 1.25, kind: "ens", ens: "ncep_rrfs_conus_ensemble", note: "Five RRFS perturbed members, not the full time-lagged REFS product. One system weight shared across its five members. Only covered variables and windows contribute." },
       ],
@@ -342,6 +342,15 @@
         if (t.exact) return { v: t.lower };
         const p = nws.prorate(md.iv[hv], s, e);
         return p == null ? null : { v: p, prorated: true, range: [t.lower, t.upper] };
+      }
+      /* a model's snowfall past its hourly range comes in longer windows (NBM: 6 h past f048): its hours plus whole windows count
+         when they fill the window exactly; a window that only partly overlaps gives no total (no prorating) */
+      if (hv === "snowfall" && how === "sum" && data && md.iv && md.iv[hv] && use.length && !stats.complete(md.h[hv], use)) {
+        const s = data.ms[use[0]] - 3600e3, e = data.ms[use[use.length - 1]];
+        if (e - s !== use.length * 3600e3) return null;
+        const hrs = use.filter((i) => md.h[hv][i] != null && isFinite(md.h[hv][i])).map((i) => ({ s: data.ms[i] - 3600e3, e: data.ms[i], v: Math.max(0, md.h[hv][i]) }));
+        const t = nws.totalOver([...hrs, ...md.iv[hv].filter((x) => !hrs.some((h) => x.s < h.e && h.s < x.e))], s, e);
+        return t.covers && t.exact ? { v: t.lower, windows: true } : null;
       }
       if (own != null) return { v: own };
       const v = blend.reduce(md.h[hv], use, how);

@@ -3,6 +3,7 @@
    forecast cache and Retry-After cooldown are real. Timers run on Playwright's fake clock, paused, so waits are exact.
    Usage: node tools/event-429-recovery-check.js [results.json] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..'), outFile = process.argv[2] || null;
 const server = http.createServer((req, res) => { const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\//, ''); const file = path.resolve(root, rel || 'event-beta.html'); if (!file.startsWith(root + path.sep)) { res.writeHead(403).end(); return; } try { res.setHeader('Content-Type', file.endsWith('.js') ? 'application/javascript' : file.endsWith('.css') ? 'text/css' : file.endsWith('.json') ? 'application/json' : 'text/html'); res.end(fs.readFileSync(file)); } catch { res.writeHead(404).end(); } });
@@ -76,7 +77,7 @@ async function scenario(browser, base, name, { rules = {}, ensRules = {}, steps,
     /* the printout carries no source counts: it matches the screen when its decision and hourly rain chances do */
     printMatches: (document.querySelector('#printView .pv-dec') || {}).textContent === document.getElementById('decision').textContent && [...document.querySelectorAll('#printView td[data-pop]')].map((t) => t.textContent.replace(/\s*Watch$/, '').trim().replace(/^no data$/i, '—')).join() === [...document.querySelectorAll('#evGrid tr[data-row="pop"] td .hg-v')].slice(0, 24).map((t) => t.textContent.trim()).join(), selected: document.body.dataset.selected || '', venue: document.getElementById('evVenue').textContent, update: document.getElementById('briefUpdate').hidden ? '' : document.getElementById('briefUpdate').innerText,
     attempts: (window.EventRecoveryLog || []).map((x) => ({ id: x.id, kind: x.kind, waitMs: x.waitMs, retryAfter: x.retryAfter, outcome: x.outcome, at: x.at })) }));
-  await p.goto(`${base}/event-beta.html?e=${encodeURIComponent(EVENT(PAYCOR))}`);
+  await p.goto(personal(`${base}/event-beta.html?e=${encodeURIComponent(EVENT(PAYCOR))}`));
   const S = { p, state, advance, until, log, seen, check: (ok, msg) => check(ok, `${name}: ${msg}`) };
   await steps(S);
   const final = await state();
