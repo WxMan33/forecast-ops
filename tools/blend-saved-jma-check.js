@@ -7,6 +7,7 @@
 'use strict';
 const path = require('node:path'), http = require('node:http'), fs = require('node:fs'), { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..'), sim = require('../tests/fixtures/source-sim.js'), C = require('../assets/ops-core.js');
+const { personal } = require('../tests/fixtures/em-profile.js');
 const NOW = Date.parse('2026-11-11T20:30:00Z'), CORS = { 'Access-Control-Allow-Origin': '*' };
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 const server = http.createServer((req, res) => { const file = path.resolve(root, decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\//, ''));
@@ -41,7 +42,7 @@ const CASES = [
       await ctx.addInitScript((s) => { for (const [k, v] of Object.entries(s)) localStorage.setItem(k, JSON.stringify(v)); localStorage.setItem('fo_analytics_optout', '1'); }, c.store);
       const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message));
       await p.clock.install({ time: new Date(NOW - 60000) }); await p.clock.pauseAt(new Date(NOW));
-      await p.goto(`${base}/blend.html?lat=${sim.VENUES.cvg.lat}&lon=${sim.VENUES.cvg.lon}&name=CVG`);
+      await p.goto(personal(`${base}/blend.html?lat=${sim.VENUES.cvg.lat}&lon=${sim.VENUES.cvg.lon}&name=CVG`));
       for (let i = 0; i < 80 && !(await p.evaluate(() => /In use: /.test(document.body.textContent))); i++) { await p.clock.runFor(250); await new Promise((r) => setTimeout(r, 50)); }
       await p.clock.runFor(2000);
       const t = await p.evaluate(() => document.body.textContent.replace(/\s+/g, " ")); // the recipe line sits in a closed section

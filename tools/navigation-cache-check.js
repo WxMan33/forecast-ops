@@ -150,8 +150,8 @@ if (require.main === module) (async () => {
       await ctx.route('**/*', async (rt) => { const u = new URL(rt.request().url()); if (u.origin === base) return rt.continue(); if (/^(api|ensemble-api)\.open-meteo\.com$|^api\.weather\.gov$/.test(u.hostname)) { const fr = rt.request().frame(), from = fr ? fr.url() : ''; /* only requests the Columbus page itself starts: the previous page's late requests are abandoned with it */
         if (firstDone && /lat=39\.9612/.test(from) && /forecast|ensemble/.test(u.pathname) && u.searchParams.get('latitude')) seen.push(u.searchParams.get('latitude') + ' ' + (u.searchParams.get('models') || '') + ' d' + u.searchParams.get('forecast_days')); const a = await sim.answer(u.href, {}, NOW, []).catch(() => null); if (!a || a.hang) return rt.fulfill({ status: 503, headers: CORS, body: '' }); return rt.fulfill({ status: a.status, headers: { ...CORS, ...(a.headers || {}) }, contentType: 'application/json', body: a.body }); } return rt.fulfill({ status: 503, headers: CORS, body: '' }); });
       await p.clock.install({ time: new Date(NOW) });
-      await p.goto(`${base}/blend.html?${LOC}`); await p.waitForLoadState('networkidle').catch(() => {}); firstDone = true;
-      await p.goto(`${base}/blend.html?lat=39.9612&lon=-82.9988&name=Columbus%2C%20OH`); await p.waitForLoadState('networkidle').catch(() => {}); await p.waitForTimeout(500);
+      await p.goto(personal(`${base}/blend.html?${LOC}`)); await p.waitForLoadState('networkidle').catch(() => {}); firstDone = true;
+      await p.goto(personal(`${base}/blend.html?lat=39.9612&lon=-82.9988&name=Columbus%2C%20OH`)); await p.waitForLoadState('networkidle').catch(() => {}); await p.waitForTimeout(500);
       const msg = await p.evaluate(() => document.getElementById('runMsg').textContent);
       /* single-point requests are at the new point; regional ones (broadcast rain chance) are centred on it */
       check(seen.length > 0 && seen.every((x) => x.split(' ')[0].split(',').every((la) => Math.abs(+la - 39.9612) <= 1)) && /grid 82,70/.test(msg), `location change: every request the new page makes is for the new location, and the page shows it (${seen.length} requests; ${msg.match(/grid \d+,\d+/) || '—'})${seen.filter((x) => !x.split(' ')[0].split(',').every((la) => Math.abs(+la - 39.9612) <= 1)).map((x) => ' · elsewhere: ' + x).join('')}`);
@@ -163,7 +163,7 @@ if (require.main === module) (async () => {
       await p.clock.install({ time: new Date(NOW) });
       for (const [i, [la, lo]] of locs.entries()) for (const pg of ['blend.html', 'event-beta.html', 'winter.html']) { await p.goto(personal(`${base}/${pg}?lat=${la}&lon=${lo}&name=P${i}`)); await p.waitForLoadState('networkidle').catch(() => {}); await p.waitForTimeout(1500); } // regional requests start after the main guidance
       counting = true; const [la, lo] = locs[locs.length - 1];
-      await p.goto(`${base}/blend.html?lat=${la}&lon=${lo}&name=P7`); await p.waitForLoadState('networkidle').catch(() => {}); await p.waitForTimeout(500);
+      await p.goto(personal(`${base}/blend.html?lat=${la}&lon=${lo}&name=P7`)); await p.waitForLoadState('networkidle').catch(() => {}); await p.waitForTimeout(500);
       const kchars = await p.evaluate(() => Math.round(Object.keys(sessionStorage).reduce((a, k) => a + k.length + sessionStorage.getItem(k).length, 0) / 1024));
       check(count === 0, `storage pressure: after 8 locations (${kchars} k characters cached) a return to the last one needs no provider request (${count})`);
       await ctx.close(); }

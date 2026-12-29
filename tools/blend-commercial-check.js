@@ -82,7 +82,7 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
   await ctx.addInitScript(() => { localStorage.setItem('fo_analytics_optout', '1'); localStorage.setItem('beta_analytics_optout', '1'); });
   const p = await ctx.newPage(); p.on('pageerror', (e) => st.errors.push(e.message));
   await p.clock.install({ time: new Date(NOW - 60000) }); await p.clock.pauseAt(new Date(NOW));
-  await p.goto(`${base}/blend.html?data=${profile}&lat=${where.lat}&lon=${where.lon}&name=${encodeURIComponent(where.name)}`);
+  await p.goto(`${base}/blend.html?${profile ? `data=${profile}&` : ''}lat=${where.lat}&lon=${where.lon}&name=${encodeURIComponent(where.name)}`);
   for (let i = 0; i < 120 && !(await p.evaluate(() => /In use: /.test(document.body.textContent) && !/Requesting/.test(document.getElementById('runMsg').textContent)).catch(() => false)); i++) {
     await p.clock.runFor(250); await new Promise((r) => setTimeout(r, 40)); }
   await p.clock.runFor(2000);
@@ -137,8 +137,15 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       check(/^NWS point forecast ×[\d.]+$/.test(t.use), `downtown: the recipe is the NWS forecast alone (In use: ${t.use})`);
       check(!st.errors.length, `downtown: no page errors ${st.errors.join(' | ')}`);
       await ctx.close(); }
-    { const { ctx, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { profile: 'personal' });
+    { const { ctx, p, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { profile: 'personal' });
       check(st.meteo > 0 && !/Commercial profile/.test(t.msg), `control, personal profile: Open-Meteo is requested as before (${st.meteo}), no commercial line`);
+      const a = await p.evaluate(() => ({ search: location.search, links: [...document.querySelectorAll('a[href]')].map((x) => x.href).filter((h) => /[?&]data=/.test(h) && h.split('#')[0] !== location.href.split('#')[0]) })); // in-page jumps (#timingCard) are this page
+      check(/[?&]data=personal(&|$)/.test(a.search), `personal profile: the page's own address keeps data=personal, so a reload stays on it (${a.search})`);
+      check(!a.links.length, `personal profile: no link on the page carries the profile, so it is never handed on (${a.links.join(' ') || 'none'})`);
+      await ctx.close(); }
+    /* no profile in the address: Model Blend opens on the commercial profile (assets/ops-data.js) */
+    { const { ctx, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { profile: '' });
+      check(st.meteo === 0 && /Commercial profile/.test(t.msg), `default, no data= in the address: the commercial profile, no Open-Meteo request (${st.meteo})`);
       await ctx.close(); }
   } finally { await browser.close(); server.close(); }
   console.log(failed ? `${failed} check(s) failed` : 'all Model Blend commercial-profile checks passed');

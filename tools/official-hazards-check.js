@@ -18,6 +18,7 @@
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium, devices } = require('playwright');
 const sim = require('../tests/fixtures/source-sim.js'), oh = require('../tests/fixtures/official-hazards-sim.js');
+const { personal } = require('../tests/fixtures/em-profile.js');
 const root = path.resolve(__dirname, '..'), shots = process.argv[2] || null;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
 const server = http.createServer((req, res) => { const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\//, ''); const f = path.resolve(root, rel || 'index.html');
@@ -46,7 +47,7 @@ async function open(page, loc, scenario, { phone = false, cmh = scenario, now = 
   p.on('pageerror', (e) => errors.push(e.message.split('\n')[0]));
   await p.clock.install({ time: new Date(now) });
   await p.addInitScript((fx) => { localStorage.setItem('fo_analytics_optout', '1'); localStorage.setItem('ops_theme', JSON.stringify(fx.theme)); window.__OFFICIAL_HAZARDS_FIXTURE = fx; }, { ...fixture(scenario, cmh, now), theme });
-  await p.goto(`${base}/${page}?lat=${loc.lat}&lon=${loc.lon}&name=${encodeURIComponent(loc.name)}`);
+  await p.goto(personal(`${base}/${page}?lat=${loc.lat}&lon=${loc.lon}&name=${encodeURIComponent(loc.name)}`));
   return { ctx, p, errors };
 }
 const ready = (p, sel) => p.waitForFunction((s) => { const e = document.querySelector(s); return e && !e.hidden && e.getAttribute('aria-busy') === 'false'; }, sel, { timeout: 30000 });

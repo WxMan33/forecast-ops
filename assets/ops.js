@@ -257,7 +257,11 @@
     n.textContent = head.toUpperCase();
     $("siteSub").textContent = rest || `${loc.lat.toFixed(3)}, ${loc.lon.toFixed(3)}`;
     n.parentElement.title = `${loc.name} (${loc.lat.toFixed(4)}, ${loc.lon.toFixed(4)})`;
-    try { history.replaceState(null, "", shareUrl()); } catch (e) { /* file:// may refuse */ }
+    /* the page's own address keeps a chosen data profile, so a reload stays on it (Model Blend and Winter now default to
+       commercial); links built for sharing or other pages never carry it, so Brad's personal view is never handed on */
+    try { const u = new URL(shareUrl()), d = new URLSearchParams(location.search).get("data");
+      if (d === "personal" || d === "commercial") u.searchParams.set("data", d);
+      history.replaceState(null, "", u.toString()); } catch (e) { /* file:// may refuse */ }
   }
   function setLocation(next) {
     loc = { name: next.name, lat: +(+next.lat).toFixed(4), lon: +(+next.lon).toFixed(4) };
