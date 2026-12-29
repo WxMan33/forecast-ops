@@ -55,7 +55,9 @@ const GRID = { properties: { updateTime: iso(NOW - H), validTimes: `${iso(D0)}/P
     { validTime: `${iso(D0 + 6 * H)}/PT6H`, value: [{ weather: 'snow', coverage: 'likely', intensity: 'moderate' }] },
     { validTime: `${iso(D0 + 12 * H)}/PT3H`, value: [{ weather: 'freezing_rain', coverage: 'chance', intensity: 'light' }] }] } } };
 let grid = GRID;
+/* DRY24: the dry grid with snow and ice amounts for the first 24 h only (00Z Dec 27 to 00Z Dec 28, Sun 7 PM EST), so the NWS stops early */
 const DRY = JSON.parse(JSON.stringify(GRID)); DRY.properties.snowfallAmount.values.forEach((x) => (x.value = 0)); DRY.properties.iceAccumulation.values.forEach((x) => (x.value = 0)); DRY.properties.weather.values = [];
+const DRY24 = JSON.parse(JSON.stringify(DRY)); ['snowfallAmount', 'iceAccumulation'].forEach((k) => { DRY24.properties[k].values = DRY24.properties[k].values.slice(0, 4); });
 function nws(u) {
   const p = u.pathname;
   if (p.startsWith('/points/')) return { properties: { gridId: 'ILN', gridX: 30, gridY: 40, timeZone: 'America/New_York', forecast: 'https://api.weather.gov/gridpoints/ILN/30,40/forecast',
@@ -94,7 +96,7 @@ async function open(browser, base, where, { profile = 'commercial', phone = fals
     if (u.origin === base) return r.continue();
     if (RESTRICTED.some((x) => x.test(u.hostname))) { st.restricted[key(u)] = (st.restricted[key(u)] || 0) + 1; return r.abort(); }
     if (!ALLOWED.some((x) => x.test(u.hostname))) { st.outside[key(u)] = (st.outside[key(u)] || 0) + 1; return r.abort(); }
-    if (u.hostname === 'api.weather.gov') return r.fulfill({ status: 200, headers: CORS, contentType: 'application/geo+json', body: JSON.stringify(nws(u)) });
+    if (u.hostname === 'api.weather.gov') { const b = nws(u); return b ? r.fulfill({ status: 200, headers: CORS, contentType: 'application/geo+json', body: JSON.stringify(b) }) : r.fulfill({ status: 503, headers: CORS, body: '' }); } // a null grid: the NWS grid fails
     return r.fulfill({ status: 404, headers: CORS, body: '' });
   });
   await ctx.addInitScript((w) => { localStorage.setItem('beta_analytics_optout', '1'); localStorage.setItem('fo_analytics_optout', '1'); localStorage.setItem('ops_cvg_default_v1', 'true'); if (w) localStorage.setItem('ops_winter_win', JSON.stringify(w)); }, win);
@@ -189,6 +191,21 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       check(/Official NWS forecast: snow 0, ice 0/.test(v.lead) && /NBM snow odds: none in this run/.test(v.lead), 'dry: the lead shows the measured NWS zeros and says this NBM run has no snow odds');
       check(/Not available yet/.test(v.odds) && !v.oddsRows.length, 'dry: no odds in this run, so the note stays and no 0% is drawn');
       check(!st.errors.length && !Object.keys(st.restricted).length, 'dry: no page errors, no restricted request'); await ctx.close(); }
+    /* 4c. ws4's review (#84 8198526761): never an all-clear past what the sources cover. NWS amounts for 24 of the 72 h and
+       no point site: dry is said only through the NWS reach. The NWS grid failing with no point site: no source covers it */
+    { const { ctx, p, st } = await open(browser, base, DOWNTOWN, { nwsGrid: DRY24 }), v = await read(p);
+      check(v.leadKind === 'dry-partial' && /No snow or ice amounts are forecast through Sun 7 PM EST; after that, no source covers this window/.test(v.lead) && !/forecast in this window/.test(v.lead), `partial: dry only through the NWS reach, then "no source covers" (${v.lead.slice(0, 140)})`);
+      check(!st.errors.length, 'partial: no page errors'); await ctx.close(); }
+    { const { ctx, p, st } = await open(browser, base, DOWNTOWN, { nwsGrid: null }), v = await read(p);
+      check(v.leadKind === 'none' && /No source covers this window/.test(v.lead) && !/No snow or ice amounts are forecast/.test(v.lead) && /Official NWS forecast: no snow or ice amounts came back/.test(v.lead) && /NWS amounts: none came back/.test(v.lead) && !/through —/.test(v.lead), `no source: says no source covers the window, never "no snow" (${v.lead.slice(0, 400)})`);
+      check(!st.errors.length && !Object.keys(st.restricted).length, 'no source: no page errors, no restricted request'); await ctx.close(); }
+    { const WC = require('../assets/winter-commercial.js'), s0 = Date.parse('2026-12-27T03:00Z');
+      const h = WC.leadHtml({ used: {}, missing: [], notHere: [{ name: 'NBM' }, { name: 'HRRR' }], nwsOk: false, nwsReason: '503', nwsReach: null, nbmReach: null, odds: null, reach: null,
+        amounts: [{ s: s0, e: s0 + 6 * H, nbm: null, nwsSnow: null, nwsIce: null }], total: { s: s0, e: s0 + 72 * H, nbm: null, nwsSnow: null, nwsIce: null } }, 'America/New_York');
+      check(/data-lead="none"/.test(h) && /No source covers this window/.test(h) && /not available \(503\)/.test(h) && !/No snow or ice amounts are forecast/.test(h), 'no source (NWS answer failed, no NBM): "No source covers this window", never "no snow"') }
+    /* 4d. only the NBM has snow (NWS dry): the headline names NBM guidance, not the forecast */
+    { const { ctx, p } = await open(browser, base, AIRPORT, { nwsGrid: DRY }), v = await read(p);
+      check(v.leadKind === 'wet-nbm' && /Snow shows in NBM guidance in this window/.test(v.lead) && /none in the official NWS forecast/.test(v.lead) && !/Snow or ice is forecast/.test(v.lead), `NBM only: the headline says NBM guidance, and that the NWS forecast has none (${v.lead.slice(0, 160)})`); await ctx.close(); }
     /* 5. the 24 h window */
     { const { ctx, p } = await open(browser, base, AIRPORT, { win: 24, files: { nbm: ODDS54, hrrr: SAMPLE.hrrr } }), v = await read(p);
       const raw = rawNbmSnow('cvg', Math.floor(NOW / H) * H, Math.floor(NOW / H) * H + 24 * H), tot = v.amt[v.amt.length - 1];
