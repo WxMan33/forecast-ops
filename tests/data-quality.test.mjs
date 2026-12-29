@@ -65,6 +65,34 @@ ok("summarize and onAxis", () => {
   assert.deepEqual(q.precipitation.map((x) => x && x.code), [null, "na", null, "missing"], "no doc time -> null; ok -> null");
 });
 
+ok("the producer's format (forecast-ops 24493f5a): quality in each member block, reasons and version at the top", () => {
+  const doc = { qualityVersion: 1, indexing: "indices into times", cycle: "2026-12-28T18:00:00Z", times: times.slice(0, 4),
+    qualityReasons: { frozen_precip_percent: { na: "percent frozen undefined: no precipitation" }, precipitation: { na: "carried by a 3 h window" } },
+    unavailableHours: { frozen_precip_percent: [1] }, // legacy fields stay; in a versioned file they are not read
+    points: [{ id: "cvg", members: {
+      control: { hourly: { frozen_precip_percent: [null, 40, null, 0] }, quality: { frozen_precip_percent: { na: [0, 2] } } },
+      member01: { hourly: { frozen_precip_percent: [null, null, 10, null] }, quality: { frozen_precip_percent: { na: [0, 1, 3] } } },
+      member02: { hourly: { frozen_precip_percent: [5, null, 5, 5] } } } }] };
+  const at = (m, i) => qualityAt(doc, "frozen_precip_percent", i, { point: "cvg", member: m });
+  assert.deepEqual(at("control", 0), { code: "na", reason: "percent frozen undefined: no precipitation" });
+  assert.equal(at("control", 3).code, "ok", "a 0 with no entry is a real zero");
+  assert.deepEqual([at("member01", 1).code, at("member01", 2).code], ["na", "ok"], "each member reads its own block");
+  assert.equal(at("member02", 1).code, "missing", "a member with no block in a versioned file: an unflagged null is missing, not ok or na");
+  assert.equal(at("member02", 0).code, "ok");
+  assert.equal(qualityAt(doc, "frozen_precip_percent", 0).code, "na", "default: the first point and member");
+  assert.deepEqual(summarize(doc), { frozen_precip_percent: { na: 5, ok: 6, missing: 1 } });
+});
+
+ok("a file written by ws2's writer (24493f5a, offline build, hour 2 not published): its codes and reasons, never the shim", () => {
+  const w = read("./fixtures/dq/writer-hrrr-offline.json");
+  assert.equal(typeof w.quality, "string", "the top-level quality is a description, not codes");
+  assert.deepEqual(qualityAt(w, "precipitation", 0), { code: "na", reason: "no accumulation window at the analysis time (f000)" });
+  assert.deepEqual(qualityAt(w, "temperature_2m", 2), { code: "upstream_unavailable", reason: "forecast-hour file not published" }, "the reason without its step count");
+  assert.equal(qualityAt(w, "precipitation", 2).code, "upstream_unavailable");
+  assert.deepEqual(summarize(w), { temperature_2m: { ok: 3, upstream_unavailable: 1 }, precipitation: { na: 1, ok: 2, upstream_unavailable: 1 } });
+  assert.equal(describe(qualityAt(w, "temperature_2m", 2)), "Not published by the source (forecast-hour file not published)");
+});
+
 /* real files from main */
 const nbm = read("./fixtures/dq/nbm-sites.json"), gfs = read("./fixtures/dq/gfs-sites.json"), ifs = read("./fixtures/dq/ifs-sites.json"), hrrr = read("./fixtures/dq/hrrr-sites.json");
 const gefs = read("../docs/beta/points-sample/gefs-sites.json");

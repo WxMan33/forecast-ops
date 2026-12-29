@@ -522,11 +522,11 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
       const w = await runCase('&points=sample', { nbm: old, gefs: pointsAt('gefs', 4, false) });
       check(/NOAA NBM: this run doesn't reach these hours, not used/.test(w.v.all) && !/NOAA NBM/.test(w.v.line), 'a run that reaches none of these hours: left out and named'); }
     /* 12. data quality (assets/data-quality.js, codes v1): an hour no source has a value for says why, in the source's own
-       words, and never reads 0. NBM's gusts for three event hours are marked "not published" in a quality block (the
-       producer's format) and the NWS grid sends no gusts, so the blended gust is missing there. */
+       words, and never reads 0. NBM's gusts for three event hours are marked "not published" in each member's quality block
+       (the producer's format, forecast-ops 24493f5a) and the NWS grid sends no gusts, so the blended gust is missing there. */
     { const nb = pointsAt('nbm', 3, false), from = Date.parse('2026-11-12T22:00Z'), to = from + 2 * 3600e3, idx = nb.times.map((t, i) => [Date.parse(t), i]).filter(([t]) => t >= from && t <= to).map(([, i]) => i);
-      nb.points.forEach((pt) => { const g = pt.members.deterministic.hourly.wind_gusts_10m; idx.forEach((i) => { g[i] = null; }); });
-      nb.qualityVersion = 1; nb.quality = { wind_gusts_10m: { upstream_unavailable: idx } }; nb.qualityReasons = { wind_gusts_10m: { upstream_unavailable: 'test: no gust record at this hour' } };
+      nb.points.forEach((pt) => { const d = pt.members.deterministic, g = d.hourly.wind_gusts_10m; idx.forEach((i) => { g[i] = null; }); d.quality = { wind_gusts_10m: { upstream_unavailable: idx } }; });
+      nb.qualityVersion = 1; nb.qualityReasons = { wind_gusts_10m: { upstream_unavailable: 'test: no gust record at this hour' } };
       const gridPatch = (g) => { g.properties.windGust = { uom: 'wmoUnit:km_h-1', values: [] }; return g; };
       const { ctx, p, st } = await open(browser, base, { points: { nbm: nb }, events: [AIR], gridPatch });
       await p.goto(`${base}/event-beta.html?data=commercial&ev=${AIR.id}`); await settle(p);

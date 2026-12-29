@@ -6,10 +6,12 @@
    a hour whose amount is carried by a longer reported window), "upstream_unavailable" (the source didn't publish it),
    "missing" (expected, not there), "stale" (too old to use), "error" (could not be read).
 
-   File encoding (producer side, ws2): value arrays keep null as today. Optional
+   File encoding (producer side, ws2, forecast-ops 24493f5a): value arrays keep null as today. At the top of the file
      qualityVersion: 1
-     quality:        { [field]: { [code]: [time indices] } }
      qualityReasons: { [field]: { [code]: "plain text" } }
+   and in EACH MEMBER BLOCK, next to hourly (nulls differ by point and member)
+     quality:        { [field]: { [code]: [time indices] } }
+   A flat series doc carries quality at its top level.
    Legacy files carry unavailableHours: { [field]: [time indices] } and unavailableWhy: { [field]: ["text", …] }; both
    stay, and the legacy shim below reads them when "quality" is absent.
 
@@ -40,13 +42,14 @@ const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 const own = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
 
 /* the member series a selection names, or null */
-function member(doc, sel = {}) {
+function pick(doc, sel = {}) {
   if (!doc || !Array.isArray(doc.points)) return null;
   const p = sel.point == null ? doc.points[0] : doc.points.find((x) => x && x.id === sel.point);
   if (!p || !p.members) return null;
   const name = sel.member == null ? Object.keys(p.members)[0] : sel.member;
-  return name == null ? null : p.members[name] || null;
+  return name == null || !p.members[name] ? null : { key: `${p.id}|${name}`, block: p.members[name] };
 }
+const member = (doc, sel) => { const m = pick(doc, sel); return m ? m.block : null; };
 
 /* the value array for a field, or null when the doc has none */
 export function series(doc, field, sel = {}) {
@@ -65,35 +68,42 @@ function intervals(doc, field, sel) {
 const timeAt = (doc, i) => { const t = Array.isArray(doc.times) ? doc.times[i] : null; const ms = typeof t === "number" ? t : Date.parse(t); return Number.isFinite(ms) ? ms : null; };
 
 /* the producer's own words for a field and code, tidied of internal detail ("(file has […])", "(3 steps)") */
+const tidy = (s) => String(s).replace(/\s*\(file has [^)]*\)/g, "").replace(/\s*\(\d+ steps?\)/g, "").trim();
 function reasonOf(doc, field, code) {
   const r = doc.qualityReasons && doc.qualityReasons[field] && doc.qualityReasons[field][code];
-  return typeof r === "string" && r.trim() ? r.trim() : null;
+  return typeof r === "string" && tidy(r) ? tidy(r) : null;
 }
 function legacyWhy(doc, field) {
   const w = doc.unavailableWhy && doc.unavailableWhy[field], list = Array.isArray(w) ? w : typeof w === "string" ? [w] : [];
-  const tidy = [...new Set(list.map((s) => String(s).replace(/\s*\(file has [^)]*\)/g, "").replace(/\s*\(\d+ steps?\)/g, "").trim()).filter(Boolean))];
-  return tidy.length ? tidy.join("; ") : null;
+  const out = [...new Set(list.map(tidy).filter(Boolean))];
+  return out.length ? out.join("; ") : null;
 }
 
-/* per-field index -> code from an explicit "quality" block (built once per doc and field) */
+/* per-field index -> code from an explicit "quality" block (built once per doc, series and field). A point file's block
+   is the selected member's; a file that declares qualityVersion is read this way even where a member has no block (no
+   entries: a value is ok, a null missing). Without either, null (the legacy shim applies). */
 const CACHE = new WeakMap();
-function explicit(doc, field) {
-  if (!doc.quality || typeof doc.quality !== "object") return null;
-  let byField = CACHE.get(doc); if (!byField) { byField = new Map(); CACHE.set(doc, byField); }
-  if (byField.has(field)) return byField.get(field);
-  const at = new Map(), q = doc.quality[field];
+function explicit(doc, field, sel) {
+  const m = Array.isArray(doc.points) ? pick(doc, sel) : null;
+  const block = m ? (m.block.quality && typeof m.block.quality === "object" ? m.block.quality : doc.quality) : doc.quality;
+  if (!(block && typeof block === "object") && !(doc.qualityVersion >= 1)) return null;
+  let byKey = CACHE.get(doc); if (!byKey) { byKey = new Map(); CACHE.set(doc, byKey); }
+  const key = `${m ? m.key : ""}|${field}`;
+  if (byKey.has(key)) return byKey.get(key);
+  const at = new Map(), q = block && typeof block === "object" ? block[field] : null;
   if (q && typeof q === "object") Object.entries(q).forEach(([code, idx]) => { (Array.isArray(idx) ? idx : []).forEach((i) => { if (Number.isInteger(i) && !at.has(i)) at.set(i, code); }); });
-  byField.set(field, at);
+  byKey.set(key, at);
   return at;
 }
 
-/* { code, reason } for one value. With a "quality" block: its entry, else ok for a value and missing for a null.
+/* { code, reason } for one value. With quality (a member's block, a flat doc's, or qualityVersion declared): its entry,
+   else ok for a value and missing for a null.
    Without one (legacy shim): unavailableHours -> upstream_unavailable (reason from unavailableWhy); a null amount at f0
    -> na; a null hour inside a reported longer window -> na ("represented by interval"); any other null -> missing. */
 export function qualityAt(doc, field, i, sel = {}) {
   if (!doc) return { code: "error", reason: "no data file" };
   const a = series(doc, field, sel), v = a ? a[i] : undefined;
-  const ex = explicit(doc, field);
+  const ex = explicit(doc, field, sel);
   if (ex) {
     const code = ex.get(i);
     if (code && code !== "ok") return { code, reason: reasonOf(doc, field, code) };
