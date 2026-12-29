@@ -24,6 +24,8 @@ const server = http.createServer((req, res) => { const file = path.resolve(root,
 /* every word a reader can see, with each fold opened; the source line's own "no Open-Meteo" is the one allowed mention */
 const meteoWords = (p) => p.evaluate(() => { document.querySelectorAll('details').forEach((d) => { d.open = true; });
   return (document.body.innerText.replace(/\bno Open-Meteo/gi, '').match(/[^.\n]*Open-Meteo[^.\n]*/gi) || []).map((x) => x.trim()); });
+/* the footer credit as a reader sees it */
+const footCredit = (p) => p.evaluate(() => (document.querySelector('.foot-attribution') || {}).innerText || '');
 let failed = 0; const check = (ok, name) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
 
 /* point files moved in time so their run is ageH old at NOW */
@@ -116,6 +118,8 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
     { const { ctx, p, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' });
       check(st.meteo === 0, `CVG airport: no Open-Meteo request (${st.meteo})`);
       { const w = await meteoWords(p); check(!w.length, `CVG airport: no Open-Meteo credit or wording anywhere on the page, folds open (${w.join(' | ')})`); }
+      { const f = await footCredit(p); check(/National Weather Service/.test(f) && /NOAA model data/.test(f) && /ECMWF open data, © ECMWF, CC BY 4\.0/.test(f),
+        `CVG airport: the footer credits the NWS, NOAA and, with the IFS file in use, ECMWF (${f})`); }
       check(await p.evaluate(() => !!document.querySelector('#modelTrendCard .trend-archive-off') && /not shown on the public page/.test(document.querySelector('#modelTrendCard').textContent)),
         'CVG airport: the model run archive says it is not shown on the public page');
       check(!st.trends, `CVG airport: the trend archive, built from Open-Meteo runs, is not loaded (${st.trends || 0} requests)`);
@@ -144,8 +148,9 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       check(!!wetDay && /10 PM–10 PM$/.test(wetDay), `ring files: Nov 12 shows the members' chance with AM timing and its span (${wetDay || cell.map((c) => c.split(' | ')[1]).join(' / ')})`);
       check(!st.errors.length, `ring files: no page errors ${st.errors.join(' | ')}`);
       await ctx.close(); }
-    { const { ctx, st, t } = await open(browser, base, sim.VENUES.cvg);
+    { const { ctx, p, st, t } = await open(browser, base, sim.VENUES.cvg);
       check(st.meteo === 0, `downtown: no Open-Meteo request (${st.meteo})`);
+      { const f = await footCredit(p); check(/NOAA model data/.test(f) && !/ECMWF/.test(f), `downtown: no ECMWF file in use, so no ECMWF credit (${f})`); }
       check(/used: NWS forecast grid ·/.test(t.msg) && /NBM \(no site within 3 km\)/.test(t.msg) && /ECMWF IFS \(no site within 3 km\)/.test(t.msg) && /RRFS \(only at CVG\), RRFS ensemble \(only at CVG\)/.test(t.msg),
         `downtown: only the NWS forecast, each point source named as out of range (${t.msg.slice(0, 160)}…)`);
       check(/^NWS point forecast ×[\d.]+$/.test(t.use), `downtown: the recipe is the NWS forecast alone (In use: ${t.use})`);
@@ -162,12 +167,14 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
        downtown, thunder and ensemble snow odds "not available"; Brad's opt-in keeps Open-Meteo */
     { const { ctx, p, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { profile: '', page: 'index.html' });
       { const w = await meteoWords(p); check(!w.length, `Home, CVG: no Open-Meteo credit or wording anywhere on the page, folds open (${w.join(' | ')})`); }
+      { const f = await footCredit(p); check(/ECMWF open data, © ECMWF, CC BY 4\.0/.test(f), `Home, CVG: the footer credits ECMWF while its file is in use (${f})`); }
       check(st.meteo === 0 && !Object.keys(st.outside).length && !st.errors.length, `Home, CVG, no data=: no Open-Meteo or outside request, no errors (${st.meteo}; ${Object.keys(st.outside).join(', ') || 'none'}; ${st.errors.join(' | ')})`);
       check(/^Commercial profile \(preview\)/.test(t.msg) && /used: NWS forecast grid, NBM /.test(t.msg), `Home, CVG: the source line names the NWS grid and our point files (${t.msg.slice(0, 110)}…)`);
       check(/Thunder\s+not available/.test(t.card) && /Snow \(ens\.\)\s+not available/.test(t.card) && /Thunder signal not available/.test(t.tiles) && /Snow odds not available/.test(t.tiles),
         `Home, CVG: thunder and ensemble snow odds say "not available" (${t.card.replace(/\s+/g, ' ').slice(0, 160)})`);
       await ctx.close(); }
-    { const { ctx, st, t } = await open(browser, base, { lat: 39.1031, lon: -84.512, name: 'Downtown Cincinnati' }, { profile: '', page: 'index.html' });
+    { const { ctx, p, st, t } = await open(browser, base, { lat: 39.1031, lon: -84.512, name: 'Downtown Cincinnati' }, { profile: '', page: 'index.html' });
+      { const f = await footCredit(p); check(/NOAA model data/.test(f) && !/ECMWF/.test(f), `Home, downtown: no ECMWF file in use, so no ECMWF credit (${f})`); }
       check(st.meteo === 0 && /^Not covered: no point site near this location, so this is the NWS forecast only · /.test(t.msg), `Home, downtown: "Not covered" first, no Open-Meteo request (${st.meteo}; ${t.msg.slice(0, 90)}…)`);
       await ctx.close(); }
     { const { ctx, p, st } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { profile: 'personal', page: 'index.html' });

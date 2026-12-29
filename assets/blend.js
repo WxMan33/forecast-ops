@@ -174,6 +174,7 @@
     C.blend.addSources(res, { empty: true }, nw && nw.ok ? N.onAxis(nw, res.ms) : null);
     const got = PS.assemble(res, { files, RF, where, params: SPEC.params });
     res.commercialSources = got;
+    O.creditEcmwf(got.used.some((u) => /^ecmwf_/.test(u.id)));
     SOURCES.forEach((m) => picker.setStatus(m.id, res.models[m.id] ? "ok" : "none"));
     picker.redraw();
     data = res;

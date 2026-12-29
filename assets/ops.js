@@ -154,7 +154,7 @@
     /* beta preview builds (served from the preview host) carry no verification links */
     const preview = /(^|\.)githack\.com$|(^|\.)forecast-ops-beta\.pages\.dev$/.test(location.hostname); // beta preview hosts: no private verification links
     foot.innerHTML = `<div class="foot-top"><span class="foot-brand">${esc(BRAND.name)}${preview ? " · beta preview" : ""}</span><div class="foot-links">${preview ? '<a href="meteorologist-beta.html">Meteorologist beta</a><a href="event-beta.html">Event Manager</a>' : '<a href="verify.html">CVG verification</a><a href="#" id="verifyExport">Export forecast &amp; observation logs</a>'}</div></div>
-      <p class="foot-attribution">Built by ${BRAND.contact ? `<a href="${esc(BRAND.contact)}">${esc(BRAND.owner)}</a>` : esc(BRAND.owner)} · ${document.body.dataset.credit ? esc(document.body.dataset.credit) : Data && Data.commercial ? 'Weather data: <a href="https://www.weather.gov/" target="_blank" rel="noopener">National Weather Service</a> forecasts and alerts, NOAA model data (NBM, GFS, GEFS, HRRR, RRFS) and ECMWF open data (CC BY 4.0)' : 'Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0) · Alerts from <a href="https://www.weather.gov/" target="_blank" rel="noopener">NWS</a>'}</p>
+      <p class="foot-attribution">Built by ${BRAND.contact ? `<a href="${esc(BRAND.contact)}">${esc(BRAND.owner)}</a>` : esc(BRAND.owner)} · ${document.body.dataset.credit ? esc(document.body.dataset.credit) : Data && Data.commercial ? 'Weather data: <a href="https://www.weather.gov/" target="_blank" rel="noopener">National Weather Service</a> forecasts and alerts and NOAA model data (NBM, GFS, GEFS, HRRR, RRFS)<span class="foot-ecmwf" hidden> · ECMWF open data, © ECMWF, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></span>' : 'Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0) · Alerts from <a href="https://www.weather.gov/" target="_blank" rel="noopener">NWS</a>'}</p>
       <p class="foot-disclaimer">Model guidance only. Not an official forecast or warning. NWS is one weighted source in Model Blend; elsewhere NWS values are labelled NWS and shown alongside.</p>`;
     document.body.append(foot);
 
@@ -979,7 +979,10 @@
     if (!info || !info.limited || autoRetries >= 1) return null;
     autoRetries++; const s = Math.min(120, Math.max(15, info.wait || 30)); setTimeout(again, s * 1000); return s;
   }
+  /* commercial footer: the ECMWF credit shows only while the forecast on screen uses an ECMWF open-data file (CC BY 4.0) */
+  function creditEcmwf(on) { document.querySelectorAll(".foot-ecmwf").forEach((e) => { e.hidden = !on; }); }
   window.Ops = {
+    creditEcmwf,
     pct5, Core, BRAND, PRESETS, TIER, maxTier, badge, $, esc, store, css, icon,
     shell, severeViews, msgDetails, loadFailText, retryWhenLimited, beginLoad, pristine, onAlerts, searchPlaces, zoneFor, stateAbbr, onLocation: (f) => locListeners.push(f), get alertState(){return alertState;}, setChip, dataStatus, headline, locationCard, get location() { return loc; }, setLocation, shareUrl,
     Data, getJSON, hasData, savedWeights, savedDays, align: Core.stats.align,

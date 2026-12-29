@@ -111,6 +111,7 @@
     C.blend.addSources(B, BE, nwsOk ? C.nws.onAxis(NW, B.ms) : null);
     const PS = window.PointSources, com = !!B.commercialInputs;
     if (com && !B.commercialSources) B.commercialSources = PS.assemble(B, { ...B.commercialInputs, params: CFG.blend.params });
+    if (com) O.creditEcmwf(B.commercialSources.used.some((u) => /^ecmwf_/.test(u.id)));
     const wsB = {}; Object.keys(RB.ws).forEach((id) => { if (B.models && B.models[id] && RB.ws[id] > 0) wsB[id] = RB.ws[id]; });
     const optB = { rules: RB.rules };
     const planning = window.ForecastClock.periods(C, B.tz, Date.now());
