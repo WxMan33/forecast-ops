@@ -6,7 +6,7 @@
    Below: four large panels in a 2 x 2 grid on one shared hour axis:
      precipitation chance (line + dot per hour, 0-100%, labelled type bands when the type changes),
      temperature (coral; dashed feels like), wind & gusts (teal; dashed gusts; dotted venue limit),
-     lightning potential ("Low throughout" when every hour is covered and Low; otherwise Low / Moderate / High blocks).
+     lightning potential ("Low throughout" when every hour is covered and Low; otherwise Low / Marginal / Elevated / High blocks).
    Missing guidance is labelled "No data", never drawn as zero. Values, flags and types come from the same view the
    page shows (HourlyViews rows, EventHourlyCharts.precipTypes); nothing is recomputed here.
    Drawn with the canvas 2D API so the page's own fonts are used and the PNG is exactly 1920 x 1080. */
@@ -18,10 +18,10 @@
   const PALETTES = {
     light: { name: "light", bg: "#ffffff", text: "#0f172a", muted: "#475569", rule: "#d7dde5", ruleSoft: "#eef1f5", panel: "#f8fafc", border: "#cbd5e1",
       pop: "#0b4f78", temp: "#d4553b", wind: "#127a6c", limit: "#334155", red: "#c62828", sel: "#0b6bcb", dotRing: "#ffffff", lowThroughout: "#3b2a7a",
-      band: { rain: "#3aa757", mix: "#e25ca4", snow: "#3b82f6" }, bandAlpha: 0.18, tier: ["", "#c9bfe6", "#9b87d6", "#5b3fb0"], tierText: ["", "#1e1b4b", "#1e1b4b", "#ffffff"], gap: "#e2e8f0" },
+      band: { rain: "#3aa757", mix: "#e25ca4", snow: "#3b82f6" }, bandAlpha: 0.18, tier: ["", "#d9d1f0", "#b3a3e3", "#7a5cc8", "#4a2f9e"], tierText: ["", "#1e1b4b", "#1e1b4b", "#ffffff", "#ffffff"], gap: "#e2e8f0" },
     dark: { name: "dark", bg: "#0a0f1a", text: "#f1f5f9", muted: "#aab6c8", rule: "#2b3850", ruleSoft: "#1d2840", panel: "#111a2b", border: "#2e3c56",
       pop: "#8fd6ff", temp: "#ff8f75", wind: "#45d6c2", limit: "#d5dde8", red: "#ff6b6b", sel: "#7cc4ff", dotRing: "#111a2b", lowThroughout: "#c9bbff",
-      band: { rain: "#4cc76c", mix: "#f06fb5", snow: "#5b9dff" }, bandAlpha: 0.3, tier: ["", "#4a427e", "#7262cc", "#c9bbff"], tierText: ["", "#ffffff", "#ffffff", "#1e1b4b"], gap: "#27334a" },
+      band: { rain: "#4cc76c", mix: "#f06fb5", snow: "#5b9dff" }, bandAlpha: 0.3, tier: ["", "#433b74", "#5f4fb0", "#9a88e6", "#d2c7ff"], tierText: ["", "#ffffff", "#ffffff", "#1e1b4b", "#1e1b4b"], gap: "#27334a" },
   };
   let C = PALETTES.light;
   const FONT = (w, px) => `${w} ${px}px Archivo, "Segoe UI", system-ui, sans-serif`;
@@ -33,7 +33,7 @@
   /* lightning summary: "Low throughout" only when every shown hour is covered and Low */
   function lightningSummary(V, ids) {
     const cells = ids.map((i) => (V.rows.find((r) => r.key === "lightning") || { cells: [] }).cells[i]);
-    const lv = cells.map((c) => (!c || c.state === "missing" ? null : { Low: 1, Moderate: 2, High: 3 }[c.text] ?? null));
+    const lv = cells.map((c) => (!c || c.state === "missing" ? null : { Low: 1, Marginal: 2, Elevated: 3, High: 4 }[c.text] ?? null));
     ids.forEach((i, k) => { if (!V.hrs[i] || V.hrs[i].state !== "ok") lv[k] = null; });
     return { levels: lv, allLow: lv.length > 0 && lv.every((v) => v === 1) };
   }
@@ -207,12 +207,12 @@
           text("Low is not zero · every event hour covered", x + w / 2, (T + B) / 2 + 60, { font: FONT(600, 26), color: C.muted, align: "center" });
           return;
         } else {
-          keyItems([["solid", C.tier[1], "Low"], ["solid", C.tier[2], "Moderate"], ["solid", C.tier[3], "High"], ["gap", null, "No data"]]);
-          const yy = (v) => B - (v / 3) * (B - T);
-          [1, 2, 3].forEach((v) => { g.strokeStyle = C.ruleSoft; g.lineWidth = 1.5; line(L, yy(v), R, yy(v)); text(["", "Low", "Mod", "High"][v], L - 12, yy(v) + 8, { font: FONT(600, 22), color: C.muted, align: "right" }); });
+          keyItems([["solid", C.tier[1], "Low"], ["solid", C.tier[2], "Marginal"], ["solid", C.tier[3], "Elevated"], ["solid", C.tier[4], "High"], ["gap", null, "No data"]]);
+          const yy = (v) => B - (v / 4) * (B - T);
+          [1, 2, 3, 4].forEach((v) => { g.strokeStyle = C.ruleSoft; g.lineWidth = 1.5; line(L, yy(v), R, yy(v)); text(["", "Low", "Marg", "Elev", "High"][v], L - 12, yy(v) + 8, { font: FONT(600, 22), color: C.muted, align: "right" }); });
           gapRuns(levels.map((v) => v == null));
           levels.forEach((v, j) => { if (v == null) return;
-            g.fillStyle = C.tier[v]; roundRect(X(j) - bw * 0.36, yy(v), bw * 0.72, B - yy(v), 4); g.fill(); text(bw >= 80 ? ["", "Low", "Mod", "High"][v] : ["", "L", "M", "H"][v], X(j), B - 12, { font: FONT(800, 20), color: C.tierText[v], align: "center" }); });
+            g.fillStyle = C.tier[v]; roundRect(X(j) - bw * 0.36, yy(v), bw * 0.72, B - yy(v), 4); g.fill(); text(bw >= 80 ? ["", "Low", "Marg", "Elev", "High"][v] : ["", "L", "M", "E", "H"][v], X(j), B - 12, { font: FONT(800, 20), color: C.tierText[v], align: "center" }); });
         }
       }
       /* no sunrise / sunset line in the chart panels: the header's daylight line gives the times (owner direction, #76) */
@@ -242,7 +242,7 @@
           g.fillStyle = C.rule; g.fillRect(x + 8, top, w - 16, 1.5);
           text(plain(r.label), x + 20, cy, { font: FONT(700, lf), max: labW - 30 });
           bids.forEach((i, j) => { const c = r.cells[i] || {}, t = cellText(r, i);
-            if (c.state === "concern" && c.tier) { const tier = { monitor: 1, prepare: 2, action: 3 }[c.tier] || 1; g.globalAlpha = C.name === "dark" ? 0.55 : 0.45; g.fillStyle = tier === 3 ? C.red : C.tier[tier]; g.fillRect(x + labW + j * colW + 3, top + 3, colW - 6, rh - 6); g.globalAlpha = 1; }
+            if (c.state === "concern" && c.tier) { const tier = { monitor: 2, prepare: 3, action: 4 }[c.tier] || 2; g.globalAlpha = C.name === "dark" ? 0.55 : 0.45; g.fillStyle = tier === 4 ? C.red : C.tier[tier]; g.fillRect(x + labW + j * colW + 3, top + 3, colW - 6, rh - 6); g.globalAlpha = 1; }
             if (c.state === "missing") { g.fillStyle = C.gap; g.fillRect(x + labW + j * colW + 3, top + 3, colW - 6, rh - 6); }
             put(t, X(j), cy, FONT(r.key === "phase" ? 600 : 700, r.key === "phase" ? Math.min(px, 24) : px), c.state === "missing" ? C.muted : C.text, colW - 10); }); });
         /* columns: a light rule between hours */

@@ -81,7 +81,7 @@ const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - 
       check(/rain during setup; exact time uncertain/.test(line('rain')), L + ' setup rated for rain with no qualifying hour names the phase and leaves timing uncertain: ' + line('rain'));
     }
     if (sc === 'storm') {
-      check(/^Moderate lightning potential during event \(7–9 PM\)\. This is a forecast, not detected lightning\./.test(line('lightning')), L + ' lightning line says when, and that it is a forecast: ' + line('lightning'));
+      check(/^Elevated lightning potential during event \(7–9 PM\)\. This is a forecast, not detected lightning\./.test(line('lightning')), L + ' lightning line says when, and that it is a forecast: ' + line('lightning'));
     }
     if (sc === 'gaps') {
       check(await p.locator('.pv-hours tr[data-ms="' + Date.parse('2026-11-12T19:00Z') + '"] .pv-nd').count() === 7, L + ' a missing hour reads "no data" in every value column (signal, rain chance, rain amount, temp / feels, wind, gusts, lightning)');

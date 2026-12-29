@@ -74,13 +74,13 @@ const ctxFor = (B, thunderAt) => { const ctx = S.context({ C, T, B, ws, rules: n
   eq(con.rows.find((r) => r.key === "rain").cells[ev10], { state: "concern", tier: S.LEVEL_TIER[p.levels.rain], level: p.levels.rain, word: S.LEVEL_WORD[p.levels.rain], why: `Rain possible this hour; rated ${S.LEVEL_WORD[p.levels.rain].toLowerCase()} for event`, source: "phase" }, "rain at 10 PM carries the event phase's own level");
   eq(con.rows.find((r) => r.key === "wind").cells[ev10].tier, S.LEVEL_TIER[p.levels.wind], "wind at 10 PM carries the phase's wind level");
   const l11 = con.rows.find((r) => r.key === "lightning").cells[ax.findIndex((a) => a.hourText === "11 PM")];
-  eq([l11.state, l11.tier, l11.source, l11.word], ["concern", "prepare", "hour", "Moderate"], "lightning uses the Thunder page's tier for that hour, in plain words (elevated -> Moderate)");
+  eq([l11.state, l11.tier, l11.source, l11.word], ["concern", "prepare", "hour", "Elevated"], "lightning uses the Thunder page's tier for that hour, in plain words (prepare -> Elevated)");
   /* phase summaries come from the same hours as the grid */
   const ps = M.phaseSummaries(S, b, hrs, cov), evS = ps.find((x) => x.key === "event");
   const evHours = cov.map((c, i) => (c.some((x) => x.key === "event") ? i : -1)).filter((i) => i >= 0);
   eq(evS.peakPop.v, Math.max(...evHours.map((i) => hrs[i].pop)), "phase peak hourly rain chance is the highest hourly value among the phase's own grid hours");
   eq(evS.hours, evHours.map((i) => hrs[i].ms), "phase hours are exactly the grid hours the phase overlaps (overnight: 8 PM through the 12 AM hour)");
-  eq([evS.lightning.word, evS.lightning.state], ["Moderate", "ok"], "event lightning potential: strongest hourly tier in plain words");
+  eq([evS.lightning.word, evS.lightning.state], ["Elevated", "ok"], "event lightning potential: strongest hourly tier in plain words");
   const setupS = ps.find((x) => x.key === "setup");
   eq([setupS.lightning.word, setupS.peakPop.v], ["Low", 10], "a quiet phase: lightning Low (a real word, not none), peak rain chance from its hours");
   const tdS = ps.find((x) => x.key === "teardown"), tdHours = evHours.length;
@@ -125,7 +125,7 @@ const ctxFor = (B, thunderAt) => { const ctx = S.context({ C, T, B, ws, rules: n
 eq([S.formatPrecipPercent(0), S.formatPrecipPercent(1), S.formatPrecipPercent(2.4), S.formatPrecipPercent(2.5), S.formatPrecipPercent(12), S.formatPrecipPercent(null)], ["0%", "<5%", "<5%", "5%", "10%", "—"], "a small nonzero chance reads <5%, never 0%; zero stays 0%; missing stays —");
 eq([2.4, 2.5, 4.99, 5].map((x) => [S.formatPrecipPercent(x), S.precipShowsNone(x)]), [["<5%", true], ["5%", false], ["5%", false], ["5%", false]], "one rule for words and numbers: \"No rain expected\" only when the chance displays as <5% or 0%; 2.5 to 4.99 display as 5% and are not called dry");
 eq([0, null, NaN].map((x) => S.precipShowsNone(x)), [true, false, false], "zero shows as none; missing is not dry");
-eq(["normal", "monitor", "prepare", "action", "nodata", null].map(S.lightningWord), ["Low", "Moderate", "Moderate", "High", "Unavailable", "Unavailable"], "lightning words map the Thunder tiers (LOW, MARGINAL, ELEVATED, HIGH); no data is Unavailable");
+eq(["normal", "monitor", "prepare", "action", "nodata", null].map(S.lightningWord), ["Low", "Marginal", "Elevated", "High", "Unavailable", "Unavailable"], "lightning words: one per Thunder tier, Brad's labels (heads-up #84 8197473923); no data is Unavailable");
 eq(M.nwsThunder({ hourly: [{ s: 0, e: 10, short: "Chance Showers And Thunderstorms" }, { s: 10, e: 20, short: "Mostly Cloudy" }, { s: 20, e: 30, short: "Slight Chance T-storms" }] }, 5, 25).map((h) => h.short), ["Chance Showers And Thunderstorms", "Slight Chance T-storms"], "NWS thunder wording inside the window");
 /* ---------- event totals: whole-window blend total, the spread across sources, snow spread returned too ---------- */
 {
