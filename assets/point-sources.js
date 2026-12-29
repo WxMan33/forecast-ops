@@ -46,7 +46,7 @@
       if (bad.length) return miss(bad[0]);
       const md = model(pay, s.kind, f);
       if (!reaches(md)) return miss("this run doesn't reach these hours");
-      add(s.id, s.name, md, { cycle: f.cycle, members: md.n || 0, site: site.id, attribution: pay.source.attribution || null });
+      add(s.id, s.name, md, { cycle: f.cycle, members: md.n || 0, site: site.id, attribution: pay.source.attribution || null, ...(md.interpolated ? { interpolated: Object.keys(md.interpolated) } : {}) });
     });
     /* RRFS at CVG only: the deterministic run and its five members */
     const rrfsMiss = (why) => missing.push({ id: "ncep_rrfs_conus", name: "RRFS", why }, { id: "rrfs_ens", name: "RRFS ensemble", why });
@@ -104,7 +104,9 @@
     const notCovered = !used.length && missing.some((m) => m.why === "no site within 3 km");
     return (notCovered ? `Not covered: no point site near this location, so this is the NWS forecast only · ` : "") +
       `Commercial profile (preview): NWS, NOAA and ECMWF open data only, no Open-Meteo · used: ${u.join(", ") || "none"}` +
-      (missing.length ? ` · not used: ${missing.map((m) => `${m.name} (${m.why})`).join(", ")}` : "");
+      (missing.length ? ` · not used: ${missing.map((m) => `${m.name} (${m.why})`).join(", ")}` : "") +
+      /* hours between 3- and 6-hourly steps are interpolated for instantaneous fields (OpsPoint INTERP, #84 8196405068): said once */
+      (used.some((x) => x.interpolated && x.interpolated.length) ? ` · between 3- and 6-hourly model steps, temperature, dew point and wind are interpolated; precipitation is not` : "");
   }
 
   const PointSources = { SOURCES, assemble, airports, summary, siteNear, runFresh, nearRrfs, HRRR_MAX_AGE_H };

@@ -95,8 +95,11 @@ for (const model of ["hrrr", "gfs", "nbm", "gefs", "ifs", "ens"]) {
   let placed = 0, wrong = 0, invented = 0;
   Object.entries(p.fields).forEach(([k, f]) => { if (!f.values) return; const rows = kind === "ensemble" ? p.members[k] : [f.values];
     blocks.forEach((b, j) => (b.hourly[k] || []).forEach((v, i) => { if (v == null) return; const want = /wind_(speed|gusts)/.test(k) ? v / KN : v; near(rows[j][at.get(Date.parse(file.times[i]))], want) ? placed++ : wrong++; }));
-    rows.forEach((r) => r.forEach((v, i) => { if (v != null && !src.has(Date.parse(p.times[i]))) invented++; })); });
-  ok(placed > 0 && !wrong && !invented, `${model}: ${placed} source values at their times, none moved or invented`);
+    /* between steps, only an instantaneous field may be filled, and only at an hour the payload lists as interpolated */
+    const flagged = new Set((p.interpolated || {})[k] || []);
+    rows.forEach((r) => r.forEach((v, i) => { if (v != null && !src.has(Date.parse(p.times[i])) && !(P.INTERP.has(k) && flagged.has(i))) invented++; })); });
+  ok(placed > 0 && !wrong && !invented, `${model}: ${placed} source values at their times, none moved; nothing invented beyond flagged instantaneous hours`);
+  ok(!p.interpolated || Object.keys(p.interpolated).every((k) => P.INTERP.has(k)), `${model}: only instantaneous fields are interpolated (${Object.keys(p.interpolated || {})})`);
   const sum = (a) => a.reduce((x, v) => x + ((v && v.v != null ? v.v : v) || 0), 0);
   ok(blocks.every((b, j) => { const vals = kind === "ensemble" ? (p.members.precipitation || [])[j] || [] : (p.fields.precipitation || {}).values || [];
     const ivs = kind === "ensemble" ? ((p.memberIntervals || {}).precipitation || [])[j] || [] : (p.fields.precipitation || {}).intervals || [];
@@ -104,7 +107,9 @@ for (const model of ["hrrr", "gfs", "nbm", "gefs", "ifs", "ens"]) {
 }
 { const gfs = P.fromNoaaPoints(JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures/points/gfs.json"), "utf8")));
   ok(gfs.fields.precipitation.values.slice(1, 121).some((v) => v != null) && gfs.fields.precipitation.intervals.length > 0, "GFS: hourly precipitation to f120 kept beside the 3-hourly windows after it");
-  ok(gfs.times.length === 169 && gfs.fields.temperature_2m.values[121] === null && gfs.fields.temperature_2m.values[123] != null, "GFS: 3-hourly steps on an hourly axis, the hours between left null");
+  { const T = gfs.fields.temperature_2m.values;   // the hours between 3-hourly steps: temperature filled linearly and flagged, precipitation never (#84 8196405068)
+    ok(gfs.times.length === 169 && near(T[121], T[120] + (T[123] - T[120]) / 3) && gfs.interpolated.temperature_2m.includes(121) && !gfs.interpolated.temperature_2m.includes(123) && gfs.fields.precipitation.values[121] === null,
+      "GFS: 3-hourly steps on an hourly axis, temperature between them linear and flagged, precipitation left to its windows"); }
   const g = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures/points/gefs.json"), "utf8")), e = P.fromNoaaPoints(g, { kind: "ensemble" });
   ok(e.memberNames[0] === "control" && e.members.temperature_2m.length === 4 && e.memberIntervals.precipitation.length === 4, "GEFS: the control member is kept (first), each member with its own windows");
   ok(P.toModel(e, e.times.map(Date.parse), US).members[0].iv.precipitation.length > 0, "GEFS: toModel gives each member its windows in the page's units");
@@ -149,5 +154,23 @@ ok(near(om.fields.wind_speed_10m.values[0], 5, 1e-5) && om.fields.wind_speed_10m
 ok(near(om.fields.precipitation.values[0], 2.54) && near(om.fields.snowfall.values[0], 2.54) && near(om.fields.visibility.values[0], 10000, 1e-3), "OM inch -> mm, snow inch -> cm, ft -> m");
 ok(om.times[0] === "2026-12-27T00:00:00.000Z" && om.source.license === "non-commercial", "OM times in UTC; licence non-commercial");
 ok(P.validate(om).length === 0 && P.validate(om, { commercial: true }).some((x) => /not cleared/.test(x)), "an OM payload is valid for the personal profile and refused for a commercial page");
+
+/* 4c. hours between 3- and 6-hourly steps (heads-up#84 8196405068, Option A): instantaneous fields only, linear between two
+   real samples at most 6 h apart, wind direction along the shorter arc; never accumulations, gusts or cloud; never past the
+   last sample or across a missing one; every filled hour flagged and carried to the page axis */
+{ const T0 = Date.parse("2026-12-28T12:00Z"), t = (h) => new Date(T0 + h * 3600e3).toISOString().slice(0, 16) + "Z", hrs = [0, 3, 6, 12, 18, 30];
+  const blk = { hourly: { temperature_2m: [0, 3, 9, 3, null, 10], wind_direction_10m: [350, 10, 90, 250, 0, 0], wind_speed_10m: [2, 5, 2, 2, 2, 2], wind_gusts_10m: [5, 8, 5, 5, 5, 5], cloud_cover: [0, 30, 60, 60, 60, 60], precipitation: [null, 3, 3, 6, 6, 12] } };
+  const file = { schema: 2, model: "ifs", cycle: "2026-12-28T12:00:00Z", generatedAt: "2026-12-28T20:00:00Z", license: "CC-BY-4.0", attribution: "© ECMWF (synthetic test values)", times: hrs.map(t),
+    units: { temperature_2m: "°C", wind_direction_10m: "°", wind_speed_10m: "kn", wind_gusts_10m: "kn", cloud_cover: "%", precipitation: "mm" }, points: [{ id: "cvg", lat: 39.04456, lon: -84.67229, members: { deterministic: blk } }] };
+  const p = P.fromNoaaPoints(file), T = p.fields.temperature_2m.values, D = p.fields.wind_direction_10m.values;
+  ok(near(T[1], 1) && near(T[2], 2) && near(T[4], 5) && near(T[5], 7) && near(T[7], 8) && near(T[11], 4), "3- and 6-hourly steps: temperature linear between real samples");
+  ok(T.slice(13, 18).every((v) => v === null) && T.slice(19, 30).every((v) => v === null), "a missing sample stays missing on both sides; a 12 h gap is not filled");
+  ok(T.length === 31 && T[30] === 10 && near(D[1], 356.667, 1e-3) && near(D[2], 3.333, 1e-3) && near(D[9], 170), "never past the last sample; wind direction along the shorter arc (350° → 10° passes 0°)");
+  ok(p.fields.wind_gusts_10m.values[1] === null && p.fields.cloud_cover.values[1] === null && p.fields.precipitation.values[1] === null, "gusts, cloud cover and precipitation are never filled");
+  ok(JSON.stringify(p.interpolated.temperature_2m) === JSON.stringify([1, 2, 4, 5, 7, 8, 9, 10, 11]) && !p.interpolated.precipitation && p.notes.some((x) => /interpolated linearly/.test(x)), "every filled hour is flagged, with a note");
+  const ms = Array.from({ length: 31 }, (_, i) => T0 + i * 3600e3), M = P.toModel(p, ms, {});
+  ok(M.interpolated.temperature_2m.length === 9 && M.interpolated.temperature_2m[0] === T0 + 3600e3 && M.provenance.interpolated.includes("temperature_2m"), "toModel carries the flags onto the page axis");
+  const ens = P.fromNoaaPoints({ ...file, points: [{ ...file.points[0], members: { member01: blk, member02: { hourly: { ...blk.hourly, temperature_2m: [2, 5, 11, 5, null, 12] } } } }] }, { kind: "ensemble" });
+  ok(near(ens.members.temperature_2m[0][1], 1) && near(ens.members.temperature_2m[1][1], 3) && near(ens.fields.temperature_2m.values[1], 2), "ensemble members are filled member by member; the mean follows"); }
 
 console.log(`ok - ${n} point payload checks passed`);
