@@ -90,8 +90,25 @@ def plan(feeds, remote, now, days, lifecycle=None):
     old_index = None
     if INDEX in remote and remote.get("_index_doc") is not None: old_index = remote["_index_doc"]
     uploads, keep_writes, notes = [], [], []
-    pointers = dict((old_index or {}).get("files", {}))   # files missing from today's input keep their last pointer
     after = {k: v for k, v in remote.items() if not k.startswith("_")}
+    # each file's latest.json is what readers follow, so it decides the live last-good slot; the index only fills in
+    # for a file with no pointer. Files missing from today's input keep their last pointer.
+    indexed = dict((old_index or {}).get("files", {}))
+    pointers = {**indexed, **{n: {k: v for k, v in d.items() if k != "written"} for n, d in remote.get("_pointers", {}).items()}}
+    realign = []
+    for n in remote.get("_bad_pointers", []):
+        if n not in pointers: raise Stop(f"{KEEP}{n}/latest.json is unreadable and the index has no entry for it")
+        notes.append(f"{n}: latest.json was unreadable; rewritten from the index")
+    same = lambda a, b: a is not None and b is not None and (a["key"], a["sha256"], a["lastGood"]) == (b["key"], b["sha256"], b["lastGood"])
+    if old_index is not None and any(not same(indexed.get(n), pointers[n]) for n in pointers):
+        # a sync died between a pointer and the index: rewrite the index from the pointers first, so neither names
+        # the slot this sync is about to overwrite
+        fix = {"written": iso(now), "layout": "ws2 keep/runs v1", "files": {n: pointers[n] for n in sorted(pointers)}}
+        for ptr in fix["files"].values():
+            for ref, want in ((ptr["key"], ptr["sha256"]), (ptr["lastGood"]["key"], ptr["lastGood"]["sha256"])):
+                if after.get(ref) != want: raise Stop(f"realigning the index: {ref} is missing or different")
+        realign.append({"key": INDEX, "bytes": len(jbytes(fix)), "cache": CACHE["keep"], "body": "index (realigned)", "doc": fix})
+        notes.append("index disagreed with the pointers (an earlier sync stopped part-way): rewritten from them first")
     for name, (b, doc) in sorted(feeds.items()):
         cyc, h = doc["cycle"], sha(b)
         old = pointers.get(name)
@@ -140,17 +157,19 @@ def plan(feeds, remote, now, days, lifecycle=None):
         if not d["key"].startswith("data/runs/") or d["key"].startswith("data/keep/"): raise Stop(f"refusing to delete {d['key']}")
     writes = [{"key": k, "bytes": len(jbytes(d)), "cache": CACHE["keep"], "body": "pointer", "doc": d} for k, d in pointer_docs.items()]
     writes.append({"key": INDEX, "bytes": len(jbytes(index_doc)), "cache": CACHE["keep"], "body": "index", "doc": index_doc})
-    return {"now": iso(now), "days": days, "lifecycle_rules": rules, "uploads": uploads, "keep": keep_writes,
+    return {"now": iso(now), "days": days, "lifecycle_rules": rules, "realign": realign, "uploads": uploads, "keep": keep_writes,
             "pointers": writes, "deletes": sorted(deletes, key=lambda d: d["key"]), "notes": notes}
 
 
 def apply(p, feeds, bucket, put=None):
-    """Carry out a plan against the stand-in folder, in the safe order: runs/, last-good, pointers, index, then deletes."""
+    """Carry out a plan against the stand-in folder, in the safe order: a realigned index if needed, runs/, last-good,
+    pointers, index, then deletes."""
     root = Path(bucket)
     def _put(key, b):
         dest = root / key; dest.parent.mkdir(parents=True, exist_ok=True)
         tmp = dest.with_suffix(dest.suffix + ".part"); tmp.write_bytes(b); os.replace(tmp, dest)
     put = put or _put
+    for w in p.get("realign", []): put(w["key"], jbytes(w["doc"]))
     for u in p["uploads"] + p["keep"]: put(u["key"], feeds[u["file"]][0])
     for w in p["pointers"]: put(w["key"], jbytes(w["doc"]))
     for d in p["deletes"]: (root / d["key"]).unlink()
@@ -160,14 +179,20 @@ def remote_state(bucket):
     r = read_remote(bucket)
     ip = Path(bucket) / INDEX
     if ip.exists(): r["_index_doc"] = json.loads(ip.read_bytes())
+    r["_pointers"] = {}
+    for lp in sorted((Path(bucket) / KEEP).glob("*/latest.json")):
+        try: d = json.loads(lp.read_bytes())
+        except ValueError: d = None
+        if isinstance(d, dict) and all(k in d for k in ("key", "sha256", "lastGood", "cycle")): r["_pointers"][lp.parent.name] = d
+        else: r.setdefault("_bad_pointers", []).append(lp.parent.name)   # readers fall back on it too; the index fills in
     return r
 
 
 def summary(p):
     mb = lambda n: f"{n / 1e6:.2f} MB"
-    up = sum(u["bytes"] for u in p["uploads"] + p["keep"] + p["pointers"])
+    up = sum(u["bytes"] for u in p.get("realign", []) + p["uploads"] + p["keep"] + p["pointers"])
     lines = [f"plan at {p['now']} (retention {p['days']} days; lifecycle rules checked: {p['lifecycle_rules'] if p['lifecycle_rules'] is not None else 'not given'})",
-             f"  writes (Class A): {len(p['uploads']) + len(p['keep']) + len(p['pointers'])}  ({len(p['uploads'])} runs/, {len(p['keep'])} last-good, {len(p['pointers'])} pointers + index), {mb(up)}",
+             f"  writes (Class A): {len(p.get('realign', [])) + len(p['uploads']) + len(p['keep']) + len(p['pointers'])}  ({len(p['uploads'])} runs/, {len(p['keep'])} last-good, {len(p['pointers'])} pointers + index), {mb(up)}",
              f"  deletes (runs/ only): {len(p['deletes'])}"]
     lines += [f"  + {u['key']}  {mb(u['bytes'])}" for u in p["uploads"]]
     lines += [f"  - {d['key']}" for d in p["deletes"]]

@@ -15,6 +15,8 @@ This follows ws2's design (heads-up #84 8170397774 and addendum 8170416452).
 
 **Why two last-good slots:** with one slot, a sync that died just after overwriting `last-good.json` would leave the live pointer naming a file whose SHA-256 no longer matches. The test that stops the sync after every possible number of writes found this. Each sync now writes the slot the live pointer doesn't name, then flips the pointer. Nothing under `keep/` is ever deleted, only overwritten.
 
+**The live slot comes from each file's `latest.json`**, which is what readers follow, not from the index. If a sync died between a pointer and the index, the next sync first rewrites the index from the pointers, then writes the free slot. ws2 found this in review: before the fix, the next sync could overwrite the slot a pointer still named. An unreadable `latest.json` is rewritten from the index, and the run stops if the index has no entry for it either.
+
 **Write order:** `runs/` files, then last-good, then pointers, then the index, then deletes. If a sync stops at any point, the old index or the new one is whole and valid.
 
 **Pointers are rewritten every sync**, even when nothing changed, so a pointer's age tells a reader when the sync last ran.
@@ -53,6 +55,8 @@ python3 tools/points-r2-plan.py --feeds feeds/points --remote BUCKET_DIR [--life
 - hostile pointers;
 - R2 down and R2 hanging (timeout);
 - second fallback, and every source failing.
+
+**Two-sync crash test** (ws2's case): sync N stops after every possible number of writes, and every `latest.json` and the index are checked after each write of sync N+1. The planner before the fix fails it.
 
 **Mutations caught (10 of 10):**
 - planner: lifecycle accepting `data/`, no missing-object guard, retention ignoring pointers or the two newest, pointers written before files, a single last-good slot, mutable `runs/`;

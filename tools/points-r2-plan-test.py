@@ -165,4 +165,43 @@ assert set(feeds) == {"nbm-sites"} and set(skipped) == {"gfs-sites", "Bad Name"}
 p = m.plan(feeds, m.remote_state(B5), T("2026-12-28T21:00Z"), 7)
 assert not p["uploads"] and p["pointers"][0]["doc"]["cycle"] == "2026-12-28T18:00:00Z"
 
+# 12. two syncs (ws2's case): sync N dies after any number of writes; then every latest.json (what readers follow) and
+#     the index stay valid after EACH write of sync N+1, including the slot it overwrites
+def pointers_ok(bucket):
+    have = m.read_remote(bucket)
+    for lp in (Path(bucket) / m.KEEP).glob("*/latest.json"):
+        d = json.loads(lp.read_text())
+        assert have.get(d["key"]) == d["sha256"] and have.get(d["lastGood"]["key"]) == d["lastGood"]["sha256"], (lp.parent.name, d["lastGood"]["key"])
+    consistent(bucket)
+B6 = tmp / "bucket6"
+write_feeds(F, {"gfs-sites": feed("gfs", "2026-12-28T06:00:00Z"), "nbm-sites": feed("nbm", "2026-12-28T06:00:00Z")}); sync(F, B6, "2026-12-28T08:00Z")
+cyc = ["2026-12-28T12:00:00Z", "2026-12-28T18:00:00Z"]
+write_feeds(F, {"gfs-sites": feed("gfs", cyc[0]), "nbm-sites": feed("nbm", cyc[0])}); f1, _ = m.load_feeds(F)
+p1 = m.plan(f1, m.remote_state(B6), T("2026-12-28T14:00Z"), 7); n1 = len(p1["uploads"] + p1["keep"] + p1["pointers"])
+write_feeds(F, {"gfs-sites": feed("gfs", cyc[1]), "nbm-sites": feed("nbm", cyc[1])}); f2, _ = m.load_feeds(F)
+realigned = 0
+for k in range(n1 + 1):
+    Bk = tmp / f"two{k}"; shutil.copytree(B6, Bk); n = [0]
+    def dying(key, b, Bk=Bk, k=k):
+        if n[0] == k: raise RuntimeError("sync died")
+        n[0] += 1; dest = Bk / key; dest.parent.mkdir(parents=True, exist_ok=True); dest.write_bytes(b)
+    try: m.apply(p1, f1, Bk, put=dying)
+    except RuntimeError: pass
+    pointers_ok(Bk)
+    p2 = m.plan(f2, m.remote_state(Bk), T("2026-12-28T20:00Z"), 7); realigned += bool(p2.get("realign"))
+    def checking(key, b, Bk=Bk):
+        dest = Bk / key; dest.parent.mkdir(parents=True, exist_ok=True); dest.write_bytes(b); pointers_ok(Bk)
+    m.apply(p2, f2, Bk, put=checking)
+    assert consistent(Bk)["files"]["gfs-sites"]["cycle"] == cyc[1]
+assert realigned, "some crash point leaves the index behind a pointer, and the next sync realigns it first"
+
+# 13. an unreadable pointer is rewritten from the index; with no index entry either, the run stops
+Bk = tmp / "two0"; (Bk / f"{m.KEEP}nbm-sites/latest.json").write_text("{not json")
+p = m.plan(f2, m.remote_state(Bk), T("2026-12-28T21:00Z"), 7)
+assert any("unreadable" in n for n in p["notes"]) and any(w["key"].endswith("nbm-sites/latest.json") for w in p["pointers"])
+m.apply(p, f2, Bk); pointers_ok(Bk)
+(Bk / f"{m.KEEP}nbm-sites/latest.json").write_text("[]")
+idx = json.loads((Bk / m.INDEX).read_text()); idx["files"].pop("nbm-sites"); (Bk / m.INDEX).write_text(json.dumps(idx))
+stops(lambda: m.plan(f2, m.remote_state(Bk), T("2026-12-28T22:00Z"), 7), "unreadable")
+
 print("ok - points-r2-plan checks")
