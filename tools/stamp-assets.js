@@ -45,7 +45,7 @@ const hashOf = (rel) => {
 
 function stamp(html, page) {
   const missing = [];
-  let out = html.replace(/\b(href|src)="(assets\/[^"?#]+)(?:\?v=[0-9a-f]*)?"/g, (m, attr, rel) => {
+  let out = html.replace(/\b(href|src)="(assets\/[^"?#]+)(?:\?v=[^"#]*)?"/g, (m, attr, rel) => {
     const h = hashOf(rel);
     if (!h) { missing.push(rel); return m; }
     return `${attr}="${rel}?v=${h}"`;
