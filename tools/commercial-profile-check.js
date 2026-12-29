@@ -358,14 +358,14 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
        commercial blend at CVG at the preferred preset's own weights, are named with ECMWF's CC BY 4.0 credit, and the NOAA-only
        wording is unchanged where no ECMWF file is used */
     { const { v, st, w } = await runCase('', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false), gfs: pointsAt('gfs', 5, false), ifs: pointsAt('ifs', 6, false), ens: pointsAt('ens', 6, false), aifs: pointsAt('aifs', 3, false) });
-      check(/NOAA NBM, GEFS with 31 members, GFS and ECMWF IFS, ECMWF ENS with 50 members, ECMWF AIFS/.test(v.line), `ECMWF at CVG: IFS, ENS (50 members) and AIFS join the blend and are named (${v.line.slice(0, 200)})`);
+      check(/NOAA NBM, GEFS with 31 members, GFS and ECMWF IFS, ECMWF ENS with 50 members, ECMWF AIFS/.test(v.line) && /National Weather Service, NOAA and ECMWF open data only\./.test(v.line), `ECMWF at CVG: IFS, ENS (50 members) and AIFS join the blend and are named (${v.line.slice(0, 200)})`);
       check(/and NOAA NBM, GEFS, GFS, ECMWF IFS, ECMWF ENS, ECMWF AIFS|and NOAA NBM, GEFS, GFS and ECMWF IFS, ECMWF ENS, ECMWF AIFS \(NOAA: public domain; ECMWF open data: © ECMWF, CC BY 4\.0\)/.test(v.foot) && /ECMWF open data: © ECMWF, CC BY 4\.0/.test(v.foot),
         `ECMWF at CVG: the footer credits ECMWF with its CC BY 4.0 licence (${v.foot.slice(0, 220)})`);
       check(/Model runs: NBM .* UTC, .*ECMWF IFS .* UTC, ECMWF ENS .* UTC, ECMWF AIFS .* UTC/.test(v.all), 'ECMWF at CVG: each ECMWF run is named with its time');
       check(w && w.ecmwf_ifs025 === 1.25 && w.ecmwf_ens === 4 && w.ecmwf_aifs025_single === 1, `ECMWF at CVG: blended at the preferred preset's weights, IFS 1.25, ENS 4, AIFS 1 (${JSON.stringify(w)})`);
       check(!Object.keys(st.restricted).length && !st.errors.length, 'ECMWF at CVG: no restricted request, no page error'); }
     { const { v } = await runCase('', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false), ifs: pointsAt('ifs', 40, false) });
-      check(!/ECMWF/.test(v.line.split('. Commercial profile')[0] + v.foot) && /ECMWF IFS: run older than allowed/.test(v.all), `ECMWF IFS, stale run: left out, named as not used, and not credited (${v.line.slice(0, 120)} | ${v.foot.slice(0, 160)} | ${(/.{0,60}ECMWF IFS.{0,60}/.exec(v.all) || ['no ECMWF IFS mention'])[0]})`); }
+      check(!/ECMWF/.test(v.line + v.foot) && /ECMWF IFS: run older than allowed/.test(v.all), `ECMWF IFS, stale run: left out, named as not used, and not credited (${v.line.slice(0, 120)} | ${v.foot.slice(0, 160)} | ${(/.{0,60}ECMWF IFS.{0,60}/.exec(v.all) || ['no ECMWF IFS mention'])[0]})`); }
     { const { v } = await runCase('', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false) }, [DEN]);
       check(/NOAA NBM, GEFS with 31 members/.test(v.line), 'NOAA point files at the Denver site: NBM and GEFS join there too'); }
     /* 9. lightning potential: off on the commercial profile until the NBM thunder tiers are set (beta-ui.js COMMERCIAL_LIGHTNING).

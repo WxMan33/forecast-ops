@@ -64,7 +64,8 @@
     /* ECMWF open data (CC BY 4.0) from our point files (Brad, heads-up#84: "just rewire where it comes from"): IFS, ENS and
        AIFS at the preferred preset's own weights, the same ids Model Blend uses */
     ecmwf_ifs025: PRESET.ecmwf_ifs025, ecmwf_ens: PRESET.ecmwf_ens, ecmwf_aifs025_single: PRESET.ecmwf_aifs025_single }, rules: null, label: "NWS forecast grid",
-    verified: "Commercial profile (preview): National Weather Service, NOAA and ECMWF open data only." };
+    verified: "Commercial profile (preview): National Weather Service and NOAA data only." };
+  const COMMERCIAL_VERIFIED_ECMWF = "Commercial profile (preview): National Weather Service, NOAA and ECMWF open data only."; // only while an ECMWF file is in use
   /* our native RRFS point feed (NOAA, public domain) covers venues within 3 km of CVG; older than the direct reader allows: not used */
   const RRFS_PT = { lat: 39.04456, lon: -84.67229 }, nearRrfs = (w) => Math.hypot((w.lat - RRFS_PT.lat) * 111.2, (w.lon - RRFS_PT.lon) * 86.4) <= 3;
   /* our NOAA point files at fixed sites (feeds/points/<model>-sites.json, ws2's collector): used when a site is within 3 km of
@@ -220,7 +221,7 @@
     const why = (id) => B.whyNot && B.whyNot[id] ? B.whyNot[id] : id === "nws" ? (NW && NW.reason) || "unavailable" : B.status && B.status[id] === "empty" ? "no coverage here" : B.status && B.status[id] === "failed" ? `request failed${B.failures && B.failures[id] ? ` (${B.failures[id].error})` : ""}` : BE && BE.status && Object.entries(BE.status).some(([e, st]) => st !== "ok" && (CFG.blendEns.models.find((m) => m.id === e) || {}).source === id) ? "ensemble unavailable" : BE && BE.empty ? "ensemble did not answer in time" : "no data returned";
     const feeds = { usedIds: requested.filter((id) => ws[id]), used: requested.filter((id) => ws[id]).map((id) => FEED_NAMES[id] || id), missing: requested.filter((id) => !ws[id]).map((id) => ({ id, name: FEED_NAMES[id] || id, why: why(id) })) };
     const problems = [...(B.problems || []), ...(NW && !NW.ok ? [`NWS: ${NW.reason}`] : [])];
-    return { ctx, RB, weights: ws, NW, problems, feeds, market: mk, recipe: RB.label, verified: RB.verified, parts, commercial: !!B.commercial, noaa: noaaInfo(B.noaa), notHere: [...new Set((B.notHere || []).map((id) => FEED_NAMES[id] || id))],
+    return { ctx, RB, weights: ws, NW, problems, feeds, market: mk, recipe: RB.label, verified: B.commercial && B.noaa && B.noaa.some((x) => /^ecmwf_/.test(x.id) && !x.extra) ? COMMERCIAL_VERIFIED_ECMWF : RB.verified, parts, commercial: !!B.commercial, noaa: noaaInfo(B.noaa), notHere: [...new Set((B.notHere || []).map((id) => FEED_NAMES[id] || id))],
       snowFrom: snowSrc === "ncep_nbm_conus" ? "NBM" : snowSrc === "nws_grid" ? "NWS" : null };
   }
 
