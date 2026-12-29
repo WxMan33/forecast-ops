@@ -123,8 +123,9 @@
     return { ...a, times: a.times.concat(keep.map((k) => b.times[k])), cycles: a.cycles.concat(keep.map((k) => b.cycles[k])), values, extendedBy: keep.length ? b.cycle : null };
   }
 
-  /* Browser and check entry point. opts: fetch (url -> Response), gunzip (Uint8Array -> Promise<Uint8Array>), now (ms),
-     maxAgeH (default 12). Returns {ok:true, series, ...} or {ok:false, why} with why one of
+  /* Browser and check entry point. base: the bucket root that run paths are relative to. opts: index (key of the index under
+     base; default "index.json", the pipeline's is "data/conus/severe-hrrr/index.json"), fetch (url -> Response), gunzip
+     (Uint8Array -> Promise<Uint8Array>), now (ms), maxAgeH (default 12). Returns {ok:true, series, ...} or {ok:false, why} with why one of
      not-covered | unavailable | stale | error. */
   async function load(base, lat, lon, opts = {}) {
     const get = opts.fetch || root.fetch, now = opts.now == null ? Date.now() : opts.now, maxAgeH = opts.maxAgeH == null ? 12 : opts.maxAgeH;
@@ -132,7 +133,7 @@
     const url = (p) => `${base.replace(/\/$/, "")}/${p}`;
     const json = async (p) => { const r = await get(url(p)); if (!r.ok) throw new Error(`${p}: HTTP ${r.status}`); return r.json(); };
     try {
-      const pick = pickRuns(await json("index.json"));
+      const pick = pickRuns(await json(opts.index || "index.json"));
       if (pick.why) return { ok: false, why: pick.why };
       const one = async (run) => {
         const man = checkManifest(await json(`${run.path}/manifest.json`)), loc = locate(man, lat, lon);

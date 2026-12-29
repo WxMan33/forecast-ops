@@ -175,6 +175,11 @@ async function loadChecks() {
   delete files["hrrr/18/" + MP.tileName(MP.locate(short.man, ...PTS.Phoenix).tx, MP.locate(short.man, ...PTS.Phoenix).ty)];
   r = await MP.load("https://packs.test/severe", ...PTS.Phoenix, opts);
   t("load: a missing tile is an error with its reason, never a blank series", () => { assert.deepStrictEqual([r.ok, r.why], [false, "error"]); assert(/HTTP 404/.test(r.detail)); });
+  files["data/conus/severe-hrrr/index.json"] = files["index.json"]; seen.length = 0;
+  r = await MP.load("https://packs.test/severe", ...PTS.CVG, { ...opts, index: "data/conus/severe-hrrr/index.json" });
+  t("load: the index is read from the pipeline's key when given; run paths stay relative to the root", () => {
+    assert(r.ok, JSON.stringify(r)); assert.strictEqual(seen[0], "data/conus/severe-hrrr/index.json"); assert(seen.includes("hrrr/18/manifest.json"));
+  });
   delete files["index.json"];
   r = await MP.load("https://packs.test/severe", ...PTS.CVG, opts);
   t("load: no index is an error, not an all-clear", () => assert.deepStrictEqual([r.ok, r.why], [false, "error"]));
