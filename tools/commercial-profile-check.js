@@ -537,6 +537,27 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
       check(!gap.some((c) => /^0\b/.test(c.text)) && rest.every((c) => !/NBM: /.test(c.title)), 'data quality: never shown as 0, and hours NBM has a value for carry no reason');
       check(!Object.keys(st.restricted).length && !st.errors.length, `data quality: no restricted request and no page error${st.errors.length ? ' (' + st.errors[0] + ')' : ''}`);
       await ctx.close(); }
+    /* 13. paid exports (assets/paid-export-guard.js): Print / PDF and the PNG are made only from commercially cleared sources.
+       A clean briefing prints and exports; then NBM's model is relabelled as Open-Meteo after its licence check (a stand-in
+       for a regression that lets one through), and both exports are refused, saying why, with nothing printed or saved. */
+    for (const leak of [false, true]) {
+      const { ctx, p, st } = await open(browser, base, { points: { nbm: pointsAt('nbm', 3, false) }, events: [AIR] });
+      await p.addInitScript((lk) => { window.print = () => { window.__printed = (window.__printed || 0) + 1; };
+        if (!lk) return; let v; Object.defineProperty(window, 'OpsPoint', { configurable: true, get: () => v, set(x) { const t = x.toModel;
+          x.toModel = (pay, ms, pr) => { const m = t(pay, ms, pr); if (/nbm/i.test(pay.source.id)) m.provenance = { ...m.provenance, provider: 'Open-Meteo NBM', license: 'non-commercial' }; return m; }; v = x; } }); }, leak);
+      await p.goto(`${base}/event-beta.html?data=commercial&ev=${AIR.id}`); await settle(p);
+      await p.evaluate(() => document.getElementById('printTop').click());
+      await p.evaluate(() => { window.dispatchEvent(new Event('beforeprint')); document.getElementById('shareImage').click(); });
+      for (let i = 0; i < 40 && !(await p.evaluate(() => document.getElementById('shareMsg').textContent)); i++) { await p.clock.runFor(100); await new Promise((ok) => setTimeout(ok, 50)); }
+      const r = await p.evaluate(() => ({ guard: !!window.PaidExportGuard, printed: window.__printed || 0, refusedSheet: !!document.querySelector('#printView [data-pv=refused]'), sheet: (document.querySelector('#printView') || {}).textContent || '',
+        alert: (document.getElementById('exportMsg') || {}).textContent || '', share: document.getElementById('shareMsg').textContent, png: !!window.__lastHourly, nbmUsed: /NBM/.test(document.getElementById("foot").textContent) }));
+      if (!leak) check(r.guard && r.nbmUsed && r.printed === 1 && !r.refusedSheet && r.sheet.length > 500 && !r.alert && /^Saved .*\.png/.test(r.share) && r.png,
+        `paid exports: a briefing from cleared sources (NWS grid, NOAA NBM) prints and saves its PNG (printed ${r.printed}, "${r.share.slice(0, 40)}")`);
+      else { const why = /^Not exported: the NBM values come from Open-Meteo, which isn't cleared for paid briefings\.$/;
+        check(r.printed === 0 && r.refusedSheet && why.test(r.sheet.trim()) && why.test(r.alert), `paid exports: an Open-Meteo value refuses Print / PDF, and the browser's own print shows the refusal ("${r.alert}")`);
+        check(why.test(r.share) && !r.png, `paid exports: the PNG is refused too, nothing saved ("${r.share}")`); }
+      check(!Object.keys(st.restricted).length && !st.errors.length, `paid exports${leak ? ' (refused)' : ''}: no restricted request and no page error${st.errors.length ? ' (' + st.errors[0] + ')' : ''}`);
+      await ctx.close(); }
   } finally { await browser.close(); server.close(); }
   console.log(failed ? `${failed} commercial-profile check(s) failed` : 'all commercial-profile checks passed');
   process.exit(failed ? 1 : 0);

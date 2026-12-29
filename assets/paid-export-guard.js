@@ -1,0 +1,54 @@
+/* Event Manager: the paid-export guard. On the commercial profile a printout (Print / PDF) or an image export (PNG) is
+   made only when every model value behind it comes from a source cleared for commercial use: a fo-point/1 payload whose
+   licence is public-domain or CC-BY-4.0 (OpsPoint.COMMERCIAL_OK) and whose provider is not Open-Meteo. Anything else (an
+   Open-Meteo model, a non-commercial licence, a model with no source record) refuses the export and names why; the page
+   itself is left as it is. Sample events (made-up weather, labelled as such) and the personal profile (labelled "not for
+   customers") are not paid briefs and are not judged here.
+
+   Where each part of a paid brief comes from (commercial profile):
+   - Hourly temperature, feels-like, rain chance, rain amount, wind and gusts, sky: the blend of the NWS forecast grid
+     (api.weather.gov) with NOAA NBM, GFS and GEFS at our point sites (and RRFS at CVG), each a fo-point/1 payload.
+   - Precipitation type: NWS grid weather, with NOAA HRRR where a site is in range (B.extra, not blended).
+   - Snow and ice amounts: NOAA NBM snowfall labelled model guidance, NWS grid amounts labelled official, never blended.
+   - Snow odds: NOAA NBM's published 6 h probabilities. Lightning: NOAA NBM thunder chance (placeholder tiers).
+   - Official alerts and the NWS forecast wording: api.weather.gov. Sunrise and sunset: NOAA's solar formulas, run locally.
+   - The event, venue and limits: the operator's own entries.
+   Only the model values carry a licence to check; the guard checks every model the briefing holds, used or not.
+
+   PaidExportGuard.check(res) -> { ok, profile, sources: [{ id, provider, license }], problems: [text] } */
+(function (root) {
+  "use strict";
+  const OM = /open[-_ ]?meteo/i; // "Open-Meteo", "open_meteo", "openmeteo"
+  const NAMES = { nws_grid: "NWS forecast grid", ncep_nbm_conus: "NBM", gefs: "GEFS", gfs_native: "GFS", hrrr_point: "HRRR", ncep_rrfs_conus: "RRFS", rrfs_ens: "RRFS members" };
+  const name = (id) => NAMES[id] || id;
+  const cleared = () => (root.OpsPoint && root.OpsPoint.COMMERCIAL_OK) || new Set(["public-domain", "CC-BY-4.0"]);
+
+  /* every model the briefing holds: B.models (blended) and B.extra (read for precipitation type only) */
+  function sourcesOf(res) {
+    const B = res && res.parts && res.parts.B, out = [];
+    [["models", B && B.models], ["extra", B && B.extra]].forEach(([where, set]) => Object.entries(set || {}).forEach(([id, md]) => {
+      const p = (md && md.provenance) || null;
+      out.push({ id, where, provider: p ? p.provider || null : null, license: p ? p.license || null : null, source: p ? p.source || null : null });
+    }));
+    return out;
+  }
+
+  function check(res) {
+    if (!res || !res.ctx) return { ok: false, profile: null, sources: [], problems: ["The briefing hasn't loaded yet."] };
+    if (!res.commercial) return { ok: true, profile: "personal", sources: [], problems: [] };
+    if (res.sample) return { ok: true, profile: "sample", sources: [], problems: [] };
+    const OK = cleared(), sources = sourcesOf(res), problems = [];
+    sources.forEach((s) => {
+      if (!s.provider || !s.license) problems.push(`the ${name(s.id)} values have no source record`);
+      else if ([s.id, s.provider, s.source].some((x) => x && OM.test(x))) problems.push(`the ${name(s.id)} values come from Open-Meteo, which isn't cleared for paid briefings`);
+      else if (!OK.has(s.license)) problems.push(`the ${name(s.id)} values carry a ${s.license} licence, which isn't cleared for paid briefings`);
+    });
+    return { ok: !problems.length, profile: "commercial", sources: sources.map(({ id, provider, license }) => ({ id, provider, license })), problems };
+  }
+  /* the words shown instead of an export, plain and short */
+  const refusal = (g) => `Not exported: ${g.problems[0]}${g.problems.length > 1 ? ` (and ${g.problems.length - 1} more)` : ""}.`;
+
+  const api = { check, refusal, sourcesOf };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  root.PaidExportGuard = api;
+})(typeof self !== "undefined" ? self : globalThis);

@@ -825,24 +825,36 @@
       ${lastRes.commercial ? "" : lastRes.sample ? `<details><summary>How this briefing is built</summary><p class="bx-note">This is sample weather, made up to show how a briefing reads. It is not the Forecast Ops model blend or any model's output. Add your own event for a briefing from the latest guidance.</p></details>` : `<details><summary>How this briefing is built</summary><p class="bx-note">Values are the Forecast Ops model blend (${esc(lastRes.recipe)}${lastRes.market.tuned ? "" : ", unverified for this market"}) at the venue's coordinates, the same calculation as Model Blend. Lightning potential uses the Thunder page's tiers: Low (its LOW tier, not zero), Moderate (MARGINAL or ELEVATED), High (HIGH); hours without thunder guidance read Unavailable. It describes forecast potential, not detected lightning. NWS thunder percentages are rounded to the nearest 5%; a multi-hour NWS value repeats across its interval.${lastView && lastView.V && lastView.V.note ? ` Hour by hour: ${esc(lastView.V.note)} Tap an hour to select it in every chart and the table.` : ""} Ratings use display thresholds: gusts ${thr.gust}/35/45 mph; rain 20/50/70% of ensemble members or 0.02/0.1/0.25″; snow 0.05/0.3/1″; heat 90/95°; feels-like 32/20°. They are not calibrated probabilities. Timing compares when each model source first shows the hazard.</p></details>
       <details><summary>Sources and how recent they are</summary><table class="bx-age"><tbody>${ages.map((a) => `<tr><td>${esc(a.name)}</td><td class="n ${a.late ? "bx-late" : ""}">${a.unknown ? "run time unknown" : esc(fmt.age(a.ageH)) + " old" + (a.late ? " · late" : "")}</td></tr>`).join("")}</tbody></table></details>`}
       <p style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">${lastRes.commercial ? "" : `<a class="bx-btn" href="meteorologist-beta.html?${mq}">Meteorologist view of this venue</a>`}<button class="bx-btn" type="button" id="printBtn">Print / PDF</button></p>`;
-    $("printBtn").addEventListener("click", () => { printView(lastRes); window.print(); });
+    $("printBtn").addEventListener("click", () => { if (printView(lastRes)) window.print(); else refused(lastRes); });
     $("foot").innerHTML = `<span>${lastRes.commercial && !lastRes.sample ? `Built from the NWS forecast grid${lastRes.noaa && lastRes.noaa.names ? ` and NOAA ${lastRes.noaa.names}` : ""}${lastRes.noaa && lastRes.noaa.sample ? ` (NOAA sample data from ${lastRes.noaa.sample}, not current)` : ""}; not an official forecast or warning.` : "Model guidance only, not an official forecast or warning."} Follow NWS warnings and your venue's lightning policy.</span><span>${lastRes.sample ? "Sample weather, not a forecast." : lastRes.commercial ? `Data: National Weather Service forecast grid${lastRes.noaa && lastRes.noaa.names ? ` and NOAA ${lastRes.noaa.names}` : ""} (public domain); map: NOAA HRRR.` : "Personal profile, not for customers: Open-Meteo (non-commercial use), NWS, NOAA HRRR."} ${lastRes.problems.length ? `Partial data: ${esc(lastRes.problems.slice(0, 3).join("; "))}.` : ""}</span><span>Your events and venues are stored only in this browser.</span>`;
   }
 
   /* ---- printout: two US Letter pages for a typical single-day event, built from the same values as the screen ---- */
   function printView(res) {
     const host = $("printView"); if (!host || !lastView || !res) return;
+    /* a paid printout carries only commercially cleared sources (paid-export-guard.js); otherwise the sheet says why */
+    if (!paidCheck(res).ok) { host.innerHTML = `<div class="pv-page" data-pv="refused"><p>${esc(refusalText(res))}</p></div>`; return false; }
     renderSupport(res, lastView.b);
     host.innerHTML = BUI.printMarkup({ ev: ev.day ? { ...ev, name: `${ev.name} · ${ev.day.label}` } : ev, res: { ...res, feeds: res.eventFeeds || res.feeds }, view: lastView, S, U });
     BUI.fitPrint(host); // two sheets whatever the content: tighten spacing on a page that would spill onto a third
-    printReady(true);
+    printReady(true); return true;
   }
+  /* without the guard script a commercial export is refused, never let through */
+  /* a refused export says why where it was asked for: one alert at the top of the page (the Print buttons), or the Share menu's line (the image) */
+  function refused(res) {
+    const t = refusalText(res);
+    let m = $("exportMsg"); if (!m) { m = document.createElement("p"); m.id = "exportMsg"; m.className = "bx-note ev-sharemsg"; m.setAttribute("role", "alert"); document.querySelector("main").prepend(m); }
+    m.textContent = t; return t;
+  }
+  const refusalText = (res) => (window.PaidExportGuard ? window.PaidExportGuard.refusal(paidCheck(res)) : "Not exported: the export check didn't load.");
+  const paidCheck = (res) => (window.PaidExportGuard ? window.PaidExportGuard.check(res) : res && res.commercial && !res.sample ? { ok: false, problems: ["the export check didn't load"] } : { ok: true, problems: [] });
   /* the top Print button is live only once a full briefing exists to print */
   function printReady(on) { const b = $("printTop"); if (!b) return; b.disabled = !on; b.title = on ? "Print or save the two-page briefing" : "Available once the briefing loads"; }
   /* TV displays: a 1920 x 1080 image of the hourly charts, or a link that opens them (no sign-in; the event is in the link) */
   /* ---- sharing: one set of actions, from the Share menu or from Hour by hour ---- */
   async function exportImage(themeSel, msg, layoutSel) {
     if (!lastHourly) { msg.textContent = "The image is available once the hourly forecast covers this event."; return; }
+    if (!paidCheck(lastRes).ok) { msg.textContent = refused(lastRes); return; }
     const when = (ms) => (fin(ms) ? `${new Date(ms).toLocaleString("en-US", { timeZone: ev.tz, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} ${fmt.zone(ms, ev.tz)}` : "Unavailable");
     const now = Date.now(), l = C.time.toLocal(now, ev.tz); // file name: the export time, venue-local
     try {
@@ -884,7 +896,7 @@
   document.addEventListener("click", (e) => { if (e.isTrusted && $("shareMenu").open && !$("shareMenu").contains(e.target) && !(e.target.closest && e.target.closest("[data-open-share]"))) $("shareMenu").open = false; });
   /* the hourly table is on the page: a jump to it scrolls there and moves focus to its heading */
   function jumpHourly() { const d = $("secHourly"), h = $("secHourlyH"); d.scrollIntoView({ behavior: "smooth", block: "start" }); h.tabIndex = -1; h.focus({ preventScroll: true }); }
-  $("printTop").addEventListener("click", () => { if (!lastRes) return; printView(lastRes); window.print(); });
+  $("printTop").addEventListener("click", () => { if (!lastRes) return; if (printView(lastRes)) window.print(); else refused(lastRes); });
   window.addEventListener("beforeprint", () => printView(lastRes));
 
   view();
