@@ -2,6 +2,8 @@
    All sounding math is in ops-core.js (OpsCore.severe). */
 (function () {
   "use strict";
+  /* read before O.shell(), which rewrites the address to the shared lat/lon/name form (as ops-data reads ?data=) */
+  const MODELS_ON = (() => { try { return /[?&]data=personal(&|$)/.test(location.search); } catch (e) { return false; } })();
   const O = window.Ops, $ = O.$, C = O.Core, S = C.severe;
   O.shell("severe", "Severe ingredients"); O.severeViews($("severeViews"), "severe");
 
@@ -24,10 +26,17 @@
   ];
   const KEYS = S.KEYS;
 
+  /* Model guidance (CAPE, shear, SRH, STP, SCP) comes only from Open-Meteo today, which isn't cleared for public use
+     (owner decision, heads-up #84 8189447422). The public page shows none of it and asks Open-Meteo nothing; only the
+     explicit private opt-in (?data=personal) shows it, until a NOAA source is built. Official SPC/NWS and research
+     panels are separate scripts and unaffected. */
+  document.querySelectorAll("[data-models]").forEach((el) => { el.hidden = !MODELS_ON; });
+  $("modelsOff").hidden = MODELS_ON;
+
   let data = null, chart = null, fresh = false, tab = O.store.get("ops_severe_tab", "scp");
   const picker = O.modelPicker($("models"), "ops_severe_models", MODELS, render);
   const showLines = O.linesToggle($("linesBtn"), "ops_severe_lines", () => renderChart());
-  O.locationCard($("locCard"), () => { window.dispatchEvent(new Event("ops:research-location")); run(); });
+  O.locationCard($("locCard"), () => { window.dispatchEvent(new Event("ops:research-location")); if (MODELS_ON) run(); });
   O.eventCard($("evCard"));
   O.onEvent(() => render());
   $("runBtn").addEventListener("click", () => run());
@@ -272,5 +281,6 @@
   }
 
   render();
-  run();
+  if (MODELS_ON) run();
+  else O.setChip("NO MODEL GUIDANCE", "", "Model guidance isn't shown on the public page (no NOAA source yet).");
 })();

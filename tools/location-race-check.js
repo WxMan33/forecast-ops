@@ -39,7 +39,8 @@ async function open(page, { at = A, days = null } = {}) {
   p.on('pageerror', (e) => errors.push(e.message.split('\n')[0]));
   await p.clock.install({ time: new Date(now) });
   await p.addInitScript(([key, d]) => { localStorage.setItem('fo_analytics_optout', '1'); localStorage.setItem('ops_theme', JSON.stringify('light')); if (d) localStorage.setItem(key, JSON.stringify(d)); }, [`ops_${page.replace('.html', '')}_days`, days]);
-  return { ctx, p, st, errors, url: (loc) => `${base}/${page}?lat=${loc.lat}&lon=${loc.lon}&name=${encodeURIComponent(loc.name)}` };
+  /* Severe's model panel loads only with the private opt-in (heads-up #84 8189447422); these races are about that panel */
+  return { ctx, p, st, errors, url: (loc) => `${base}/${page}?lat=${loc.lat}&lon=${loc.lon}&name=${encodeURIComponent(loc.name)}${page === 'severe.html' ? '&data=personal' : ''}` };
 }
 /* everything the page shows except the location card, alerts and the severe research cards (their archive/daily data
    loads on its own schedule, independent of the location forecast, and is covered by the severe research browser
