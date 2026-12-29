@@ -107,6 +107,9 @@
   /* the NOAA models a commercial briefing used: names for credits, a members note, and a sample run (if any) to say so */
   /* extra: read for one panel only (HRRR's precipitation type in the winter box), not blended. It is credited and its
      sample run named like the others, but the blend detail lists blended models only */
+  /* ECMWF's CC BY 4.0 credit with the change notice the licence asks for (coordinator's decision, heads-up#84): one string, so
+     the Event Manager footer, printout and image read alike */
+  const ECMWF_CREDIT = "ECMWF open data: © ECMWF, CC BY 4.0, values extracted and processed by Forecast Ops";
   const noaaInfo = (list = []) => {
     const when = (c) => `${new Date(c).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", timeZone: "UTC" }).replace(/,? (\d+) ([AP]M)/, " $1 $2")} UTC`;
     const runs = [...new Set(list.map((x) => x.sample).filter(Boolean))].sort().reverse().map(when), blended = list.filter((x) => !x.extra), extra = list.filter((x) => x.extra);
@@ -115,7 +118,7 @@
     const two = (f, xs) => { const n = xs.filter((x) => !isEc(x)).map(f).join(", "), e = xs.filter(isEc).map(f).join(", "); return [n && `NOAA ${n}`, e].filter(Boolean).join(" and "); };
     return { names: list.map((x) => x.name).join(", "), detail: blended.map(mem).join(", "),
       credit: two((x) => x.name, list), creditDetail: two(mem, blended), ecmwf: ec,
-      licence: ec ? `${list.some((x) => !isEc(x)) ? "NOAA: public domain; " : ""}ECMWF open data: © ECMWF, CC BY 4.0` : "public domain",
+      licence: ec ? `${list.some((x) => !isEc(x)) ? "NOAA: public domain; " : ""}${ECMWF_CREDIT}` : "public domain",
       runsLabel: ec ? "Model runs" : "NOAA runs",
       extra: extra.map((x) => x.name).join(", "), ensemble: blended.some((x) => x.members), list: blended.map((x) => ({ name: x.name, id: x.id })),
       sample: runs.length ? `the ${runs.join(" and ")} run${runs.length > 1 ? "s" : ""}` : null,
