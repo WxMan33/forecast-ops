@@ -244,6 +244,104 @@ assert m.Collector("gefs", m.dt.datetime(2026, 12, 26, 12, tzinfo=m.UTC), [], me
 assert m.convert("precipitation", 0.0021, "m") == 2.1 and m.convert("cloud_cover", 0.5, "(0 - 1)") == 50.0
 
 
+# ---- Winter parity fields (ws5, heads-up#84 8196818604) ----
+# Day-labelled running totals: HRRR writes ASNOW and FRZR at f24 and f48 as "0-1 day" / "0-2 day acc fcst". They're read in
+# hours only when no hour-labelled window exists, so the GFS (which writes both "18-24 hour" and "0-1 day") is unchanged.
+dl = m.inventory("1:0:d=2026122912:ASNOW:surface:0-1 day acc fcst:\n2:100:d=2026122912:APCP:surface:18-24 hour acc fcst:\n"
+                 "3:200:d=2026122912:APCP:surface:0-1 day acc fcst:\n4:300:d=2026122912:ASNOW:surface:0-2 day acc fcst:\n9:900:d=x:END:x:y:")
+assert m.acc_windows(dl, "ASNOW", "surface", 24) == {0: (0, 99)}, "a 0-1 day total is the 0-24 h window"
+assert m.acc_windows(dl, "ASNOW", "surface", 48) == {0: (300, 899)} and m.acc_windows(dl, "ASNOW", "surface", 23) == {}
+assert m.acc_windows(dl, "APCP", "surface", 24) == {18: (100, 199)}, "an hour-labelled window wins: the GFS keeps its records"
+
+# HRRR snow and ice: each hour is the difference of two running totals; WEASD's own 1 h window is read as published
+HCYC = m.dt.datetime(2026, 12, 29, 12, tzinfo=m.UTC)
+def hrrr_rows(h):
+    tot = "anl" if h == 0 else (f"0-{h // 24} day acc fcst" if h % 24 == 0 else f"0-{h} hour acc fcst")
+    recs = [("ASNOW", tot), ("FRZR", tot), ("WEASD", f"{h} hour fcst")] + ([("WEASD", f"{h-1}-{h} hour acc fcst"), ("WEASD", tot)] if h else [])
+    return m.inventory("\n".join(f"{i+1}:{10000*h + 100*(i+1)}:d=2026122912:{v}:surface:{t}:" for i, (v, t) in enumerate(recs)) + "\n99:99999999:d=x:END:x:y:")
+REC = {}
+for h in range(0, 50):
+    for row, a, b in hrrr_rows(h): REC[a] = (row[3], row[5], h)
+def hrrr_decode(h, rng, var):
+    v, t, hh = REC[rng[0]]
+    assert hh == h and v == var, (h, rng, var)
+    if t.endswith("hour fcst"): raise AssertionError("the snowpack (WEASD N hour fcst) must never be read")
+    if v == "ASNOW": return [0.002 * h if h != 30 else 0.002 * 30 - 0.0000004], "unknown", None  # metres, running total
+    if v == "FRZR": return [0.5 * max(0, h - 40)], "kg m**-2", None
+    if v == "WEASD":
+        if t == f"{h-1}-{h} hour acc fcst": return [1.5], "kg m**-2", None
+        raise AssertionError(f"WEASD must be read from its 1 h window, not {t}")
+hc = m.Collector("hrrr", HCYC, [{"id": "x", "lat": 39.0, "lon": -84.7}])
+hc.m = {**hc.m, "hours": lambda _c: list(range(0, 49)), "fields": {k: v for k, v in hc.m["fields"].items() if k in m.HRRR_WINTER}}
+hc._idx = hrrr_rows; hc.decode = hrrr_decode
+hrs, raw, units, missing, unavailable, errors = hc.run()
+assert not errors and not unavailable and not missing, (errors, unavailable, missing)
+hh, iv = m.hourly_for(raw, {**units, **hc.m["units"]}, 0, hrs, hc.spans, HCYC)
+assert hh["snowfall"][0] is None and all(v == 0.2 for v in hh["snowfall"][1:30] + hh["snowfall"][31:]), hh["snowfall"][20:32]
+assert hh["snowfall"][24] == 0.2 and hh["snowfall"][48] == 0.2, "f24 and f48 ('0-1 day', '0-2 day') minus the hour before"
+assert hh["snow_water_equivalent"][1:] == [1.5] * 48 and hh["freezing_rain"][41:44] == [0.5, 0.5, 0.5] and hh["freezing_rain"][40] == 0.0
+assert not iv, "every HRRR hour is a 1 h value: nothing under intervals"
+assert hc.spans["snowfall"][hrs.index(24)] == (23, 24) and hc.spans["freezing_rain"][hrs.index(48)] == (47, 48)
+assert m.convert("snowfall", -0.0000004, "m") == 0.0, "differencing noise in a running total never goes negative"
+fdh = m.feed_dict("hrrr", HCYC, m.MODELS["hrrr"], "", [], [], {}, {}, {}, {}, {})
+assert "HRRR ASNOW" in fdh["snowfall"] and "running totals" in fdh["snowfall"] and "not WEASD the snowpack" in fdh["snowWaterEquivalent"]
+assert "not ice accretion" in fdh["freezingRain"] and fdh["snowWaterEquivalent"].endswith("no ratio is applied")
+fdg = m.feed_dict("gfs", HCYC, m.MODELS["gfs"], "", [], [], {}, {}, {}, {}, {})
+assert "publishes no snowfall depth" in fdg["snowfall"] and "snowfall" not in m.MODELS["gfs"]["fields"] and "snow_water_equivalent" not in m.MODELS["gfs"]["fields"]
+assert {"rain_flag", "snow_flag", "freezing_rain_flag", "ice_pellets_flag", "surface_pressure", "soil_temperature_0_10cm"} <= set(m.MODELS["gfs"]["fields"])
+assert "GFS TSOIL 0-0.1 m" in fdg["soilTemperature"] and "instantaneous" in fdg["flagTiming"]
+assert "snowfall" not in m.MODELS["gefs"]["fields"] and "snow_water_equivalent" not in m.MODELS["gefs"]["fields"], "GEFS has no snowfall record"
+assert set(m.MODELS["rrfs"]["fields"]) == set(m.COMMON), "RRFS is untouched"
+
+# NBM percentiles: only the 6 h windows ending 00/06/12/18Z through f054, never the 1 h ones; under intervals
+def pct_rows(h):
+    recs = [("ASNOW", f"{h-1}-{h} hour acc@(fcst,dt=1 hour),missing=0", f"{q}% level") for q in (10, 50, 90)]
+    if (12 + h) % 6 == 0 and 6 <= h <= 54:
+        recs += [("ASNOW", f"{h-6}-{h} hour acc@(fcst,dt=6 hour),missing=0", f"{q}% level") for q in (10, 50, 90) if (h, q) != (30, 50)]
+    return m.inventory("\n".join(f"{i+1}:{1000*(i+1)}:d=2026122912:{v}:surface:{t}:{q}" for i, (v, t, q) in enumerate(recs)) + "\n999:999000:d=x:END:x:y:")
+pk = []
+def pct_decode(h, rng, var): pk.append(h); return [0.0254 * (rng[0] // 1000)], "unknown", None
+pc = m.Collector("nbm", HCYC, [{"id": "x", "lat": 39.0, "lon": -84.7}])
+pc.m = {**pc.m, "hours": lambda _c: list(range(1, 49)) + [51, 54, 57, 60], "fields": dict(m.SNOW_PCT)}
+pc._idx = pct_rows; pc.decode = pct_decode
+hrs, raw, units, missing, unavailable, errors = pc.run()
+assert not errors and unavailable == {"snowfall_p50": [hrs.index(30)]}, unavailable
+assert all(h % 6 == 0 for h in pk) and len(pk) == 3 * 9 - 1, "only the 6 h percentile windows are read"
+hh, iv = m.hourly_for(raw, {**units, **m.MODELS["nbm"]["units"]}, 0, hrs, pc.spans, HCYC)
+assert all(v is None for v in hh["snowfall_p50"]) and len(iv["snowfall_p50"]) == 8 and len(iv["snowfall_p90"]) == 9
+assert iv["snowfall_p10"][0] == {"s": "2026-12-29T12:00Z", "e": "2026-12-29T18:00Z", "v": 10.16}, iv["snowfall_p10"][0]
+assert m.find_pct_window(pct_rows(24), "ASNOW", "surface", 18, 24, "50% level") and not m.find_pct_window(pct_rows(24), "ASNOW", "surface", 23, 24, "50% level")
+assert {"ice_accumulation", "snowfall_p10", "snowfall_p50", "snowfall_p90"} <= set(m.MODELS["nbm"]["fields"]) and "snow_liquid_ratio" not in m.MODELS["nbm"]["fields"]
+assert m.FIELD_SET_MODELS["nbm-ratio"] == ("nbm",) and m.FIELD_SET_MODELS["ens-ptype"] == ("ens",), "the costly fields stay opt-in"
+
+# ECMWF: sf (accumulated from the start), ptype, sp and the top soil layer from the open-data index
+ex = "\n".join(json.dumps({"date": "20261229", "time": "0000", "type": t, "step": "24", "levtype": lt, "param": p, "_offset": o, "_length": 10, **x})
+               for t, lt, p, o, x in [("fc", "sfc", "sf", 0, {}), ("fc", "sfc", "ptype", 10, {}), ("fc", "sfc", "sp", 20, {}),
+                                      ("fc", "sol", "sot", 30, {"levelist": "1"}), ("fc", "sol", "sot", 40, {"levelist": "2"}),
+                                      ("pf", "sfc", "sf", 50, {"number": "7"})])
+er = m.ecmwf_inventory(ex)
+assert [r[0][3:7] for r in er] == [["SF", "surface", "0-24 hour acc fcst", ""], ["PTYPE", "surface", "24 hour fcst", ""], ["PRES", "surface", "24 hour fcst", ""],
+                                   ["TSOIL", "soil layer 1", "24 hour fcst", ""], ["SF", "surface", "0-24 hour acc fcst", "ENS=+7"]], [r[0][3:7] for r in er]
+assert m.acc_windows(er, "SF", "surface", 24, m.Collector("ens", HCYC, [], member="p07").ens) == {0: (50, 59)} and m.find(er, "TSOIL", "soil layer 1", "24 hour fcst") == (30, 39)
+assert m.convert("snow_water_equivalent", 0.0021, "m of water equivalent") == 2.1 and m.convert("snow_water_equivalent", 2.1, "kg m**-2") == 2.1
+assert m.convert("snow_water_equivalent", -0.00001, "m of water equivalent") == 0.0 and m.convert("freezing_rain", 1.234, "kg m**-2") == 1.23
+for bad in (("snow_water_equivalent", 1.0, "m"), ("freezing_rain", 1.0, "m"), ("snowfall_p50", 1.0, "kg m**-2")):
+    try: m.convert(*bad); raise AssertionError(f"unknown unit accepted: {bad}")
+    except ValueError: pass
+assert m.convert("snowfall_p50", 0.0254, "m") == 2.54 and m.convert("ptype_code", 5.0000001, "(Code table 4.201)") == 5
+assert m.convert("soil_temperature_l1", 276.6187, "K") == 3.5
+assert "snow_water_equivalent" in m.MODELS["ens"]["fields"] and "ptype_code" not in m.MODELS["ens"]["fields"]
+assert {"snow_water_equivalent", "ptype_code", "surface_pressure", "soil_temperature_l1"} <= set(m.MODELS["ifs"]["fields"]) and "snow_water_equivalent" in m.MODELS["aifs"]["fields"]
+codes = [0, 1, 5, 6, 7, 8, 12, 3, 2, None]
+eh, _ = m.hourly_for({"ptype_code": [codes]}, {"ptype_code": "(Code table 4.201)"}, 0)
+assert eh["ptype"] == [None, "rain", "snow", "snow", "mix", "sleet", "freezing_rain", "freezing_rain", None, None], eh["ptype"]
+eq, er_ = m.quality_for(eh, {}, {"ptype_code": codes}, [f"t{i}" for i in range(10)], list(range(1, 11)), {"ptype_code": {9}}, {}, {"ptype_code": ["no PTYPE record"]}, set())
+assert eq["ptype"] == {"na": [0], "missing": [8], "upstream_unavailable": [9]} and eq["ptype_code"] == {"upstream_unavailable": [9]}, eq
+fdi = m.feed_dict("ifs", HCYC, m.MODELS["ifs"], "", [], [], {}, {}, {}, {}, {})
+assert "12 freezing drizzle -> freezing_rain" in fdi["ptype"] and "instantaneous" in fdi["flagTiming"] and "ECMWF sf" in fdi["snowWaterEquivalent"] and "sot level 1" in fdi["soilTemperature"]
+assert "ECMWF sf" in m.feed_dict("ens", HCYC, m.MODELS["ens"], "", [], [], {}, {}, {}, {}, {})["snowWaterEquivalent"]
+print("ok - winter parity fields")
+
 def check_feed(path):
     f = json.loads(Path(path).read_text())
     assert f["schema"] == 2 and f["method"] == "noaa-points-v1"
@@ -265,14 +363,20 @@ def check_feed(path):
             if name == "thunder_probability": assert all(v is None or 0 <= v <= 100 for v in arr), name
             if name.startswith("snowfall_probability_gt_"): assert all(v is None for v in arr) and "never summed" in f["snowfallProbability"], name
             if name == "snowfall": assert all(v is None or 0 <= v < 200 for v in arr), name
+            if name.startswith("snowfall_p"): assert all(v is None for v in arr) and "never added up" in f["snowfallPercentiles"], name
+            if name == "snow_water_equivalent": assert all(v is None or 0 <= v < 200 for v in arr) and "Not a depth" in f["snowWaterEquivalent"], name
+            if name in ("freezing_rain", "ice_accumulation"): assert all(v is None or 0 <= v < 100 for v in arr), name
+            if name == "ptype_code": assert all(v is None or (isinstance(v, int) and 0 <= v <= 255) for v in arr), name
+            if name == "snow_liquid_ratio": assert all(v is None or 0 <= v <= 100 for v in arr), name
+            if name.startswith("soil_temperature"): assert all(v is None or -60 < v < 70 for v in arr), name
             if name == "surface_pressure": assert all(v is None or 400 < v < 1100 for v in arr), name
             if name in ("cloud_cover", "frozen_precip_percent"): assert all(v is None or 0 <= v <= 100 for v in arr), name
     if "snowfall" in f["units"]:  # only a model's own snowfall, never a conversion (an owner decision)
-        assert f["model"] == "nbm" and "ASNOW" in f["snowfall"] and f["units"]["snowfall"] == "cm", f["snowfall"]
+        assert f["model"] in ("nbm", "hrrr") and "ASNOW" in f["snowfall"] and f["units"]["snowfall"] == "cm", f["snowfall"]
     if "thunder_probability" in f["units"]: assert "window probabilities" in f["thunderProbability"]
     assert f["license"] in ("public-domain", "CC-BY-4.0") and f["accumulation"] == "hour-ending"
     if f["license"] == "CC-BY-4.0": assert "ECMWF" in f["attribution"]
-    assert set(f["units"].values()) <= {"°C", "kn", "m/s", "mm", "cm", "m", "%", "°", "J/kg", "K", "hPa", "0/1", "category"}, f["units"]
+    assert set(f["units"].values()) <= {"°C", "kn", "m/s", "mm", "cm", "m", "%", "°", "J/kg", "K", "hPa", "0/1", "category", "ratio", "code"}, f["units"]
     for p in f["points"]:
         for lab, mem in p["members"].items():
             ivs = mem.get("intervals", {}).get("precipitation", [])

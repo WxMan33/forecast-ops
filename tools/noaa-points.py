@@ -5,7 +5,8 @@ Reads one model cycle from NOAA's public AWS buckets by byte range (the .idx inv
 it with ecCodes and keeps the nearest grid value at each point. No Open-Meteo, no other source is substituted: a field
 or hour that is not in the native file is written as null and recorded under "missing" or "unavailableHours".
 Field names match Open-Meteo's hourly names so existing client code maps one to one. Units: °C, mm, kn, J/kg, m, %.
-Snowfall is not written: turning liquid precipitation into snow depth is a calculation choice left to the owner.
+Snowfall is never computed from precipitation: only a model's own snow fields are written (NBM and HRRR ASNOW as
+snowfall depth; HRRR WEASD windows and ECMWF sf as snow water equivalent), each in the model's own semantics.
 
 Local and read-only: writes only the --out directory. Requires eccodes (the collectors pin 2.50.0).
 """
@@ -32,16 +33,33 @@ SNOW_ODDS_IN = ((0.1, "0p1in", "0.00254"), (1, "1in", "0.0254"), (2, "2in", "0.0
                 (6, "6in", "0.1524"), (8, "8in", "0.2032"), (10, "10in", "0.254"), (12, "12in", "0.3048"))
 SNOW_ODDS = {f"snowfall_probability_gt_{tag}": ("ASNOW", "surface", f"probacc6:prob >{m}") for _, tag, m in SNOW_ODDS_IN}
 SNOW_ODDS_LAST = 54  # NBM publishes 6 h ASNOW exceedance windows ending f006 to f054 only
+# NBM's own snowfall percentiles (Winter parity, heads-up#84 8196818604): ASNOW at the 10th, 50th and 90th percentile of
+# NBM's distribution in each 6 h window ending 00/06/12/18Z, through f054 like the odds. Per window as published: never
+# added across windows (percentiles of separate windows don't add up), never split into hours.
+SNOW_PCT = {f"snowfall_p{q}": ("ASNOW", "surface", f"pctacc6:{q}% level") for q in (10, 50, 90)}
+# Winter fields from the HRRR's own snow and ice (heads-up#84 8196818604, ws0's go-ahead). ASNOW and FRZR are written only
+# as running totals from the cycle start (0-N h, "0-1 day" at f24 and "0-2 day" at f48), so each hour is the difference of
+# two totals (the "acc" path's 0-N minus 0-(N-1)). WEASD as an "(N-1)-N hour acc" window is the snowfall's water
+# equivalent over that hour, not WEASD "N hour fcst" (the snowpack), which is never read.
+HRRR_WINTER = {"snowfall": ("ASNOW", "surface", "acc"), "snow_water_equivalent": ("WEASD", "surface", "acc"),
+               "freezing_rain": ("FRZR", "surface", "acc")}
 
 MODELS = {
     "hrrr": {"root": "https://noaa-hrrr-bdp-pds.s3.amazonaws.com/",
              "key": lambda c, h, e=None: f"hrrr.{c:%Y%m%d}/conus/hrrr.t{c:%H}z.wrfsfcf{h:02d}.grib2",
-             "hours": lambda c: list(range(0, 49 if c.hour % 6 == 0 else 19)), "fields": COMMON,
+             "hours": lambda c: list(range(0, 49 if c.hour % 6 == 0 else 19)), "fields": {**COMMON, **HRRR_WINTER},
+             "units": {"snowfall": "m"},  # ecCodes names HRRR ASNOW's unit "unknown"; GRIB2 0/1/29 total snowfall is metres
              "attribution": "NOAA/NCEP HRRR"},
     "gfs": {"root": "https://noaa-gfs-bdp-pds.s3.amazonaws.com/",
             "key": lambda c, h, e=None: f"gfs.{c:%Y%m%d}/{c:%H}/atmos/gfs.t{c:%H}z.pgrb2.0p25.f{h:03d}",
             "hours": lambda c: list(range(0, 121)) + list(range(123, 241, 3)),  # 3-hourly to f240 (10 days; 12-hourly after)
-            "fields": {**COMMON, "visibility": ("VIS", "surface", "inst"), "cape": ("CAPE", "surface", "inst")},
+            # Winter: the categorical type flags (instantaneous; ptype mapped as for HRRR), surface pressure and the top
+            # soil layer's temperature (warm ground). The GFS has no snowfall record: none is written, none is computed.
+            "fields": {**COMMON, "visibility": ("VIS", "surface", "inst"), "cape": ("CAPE", "surface", "inst"),
+                       "surface_pressure": ("PRES", "surface", "inst"), "rain_flag": ("CRAIN", "surface", "inst"),
+                       "snow_flag": ("CSNOW", "surface", "inst"), "freezing_rain_flag": ("CFRZR", "surface", "inst"),
+                       "ice_pellets_flag": ("CICEP", "surface", "inst"),
+                       "soil_temperature_0_10cm": ("TSOIL", "0-0.1 m below ground", "inst")},
             "attribution": "NOAA/NCEP GFS"},
     "nbm": {"root": "https://noaa-nbm-grib2-pds.s3.amazonaws.com/",
             "key": lambda c, h, e=None: f"blend.{c:%Y%m%d}/{c:%H}/core/blend.t{c:%H}z.core.f{h:03d}.co.grib2",
@@ -64,8 +82,11 @@ MODELS = {
                        "ptype_probability_ice_pellets": ("PTYPE", "surface", "prob:prob >=8 <9"),
                        # NBM's chance of more than N inches of its own snowfall (ASNOW) in each 6 h window ending on
                        # 00/06/12/18Z. Thresholds are published in metres; NBM has no such windows past f054.
-                       **SNOW_ODDS},
-            "units": {"snowfall": "m"},
+                       **SNOW_ODDS,
+                       # Winter: NBM ice accretion (FICEAC, mm: its probability thresholds are 0.254-25.4) and NBM's own
+                       # snowfall percentiles per 6 h window.
+                       "ice_accumulation": ("FICEAC", "surface", "acc"), **SNOW_PCT},
+            "units": {"snowfall": "m", "ice_accumulation": "kg m**-2", **{k: "m" for k in SNOW_PCT}},
             "attribution": "NOAA/NWS National Blend of Models"},
 }
 # RRFS (operational bucket, the one tools/rrfs-point.py reads): 3 km CONUS, hourly, 84 h at 00/06/12/18Z, else 18 h.
@@ -94,7 +115,12 @@ MODELS["gefs"] = {"root": "https://noaa-gefs-pds.s3.amazonaws.com/",
 FIELD_SETS = {"snowmaking": {"surface_pressure": ("PRES", "surface", "inst"), "rain_flag": ("CRAIN", "surface", "inst"),
                              "snow_flag": ("CSNOW", "surface", "inst"), "freezing_rain_flag": ("CFRZR", "surface", "inst"),
                              "ice_pellets_flag": ("CICEP", "surface", "inst")}}
-FIELD_SET_MODELS = {"snowmaking": ("hrrr", "rrfs")}
+# Winter fields kept opt-in until their cost or use is agreed (heads-up#84): NBM's snow-to-liquid ratio (1.2 MB a step,
+# about 135 MB a cycle; its use is owner decision D2) and each ECMWF ENS member's precipitation type (about 1 MB a member
+# a step, about 2.6 GB a cycle).
+FIELD_SETS["nbm-ratio"] = {"snow_liquid_ratio": ("SNOWLR", "surface", "inst")}
+FIELD_SETS["ens-ptype"] = {"ptype_code": ("PTYPE", "surface", "inst")}
+FIELD_SET_MODELS = {"snowmaking": ("hrrr", "rrfs"), "nbm-ratio": ("nbm",), "ens-ptype": ("ens",)}
 FLAG_TYPE = {"rain_flag": "rain", "snow_flag": "snow", "freezing_rain_flag": "freezing_rain", "ice_pellets_flag": "sleet"}
 
 # Unit strings are exactly the ones fo-point/1's adapter accepts: °C, kn, m/s, mm, cm, m, %, °, J/kg, K.
@@ -114,26 +140,38 @@ MODELS["ifs"] = {"root": ECMWF_ROOT, "index": "ecmwf", "license": "CC-BY-4.0", "
                  {"temperature_2m": ("TMP", "2 m above ground", "inst"), "dew_point_2m": ("DPT", "2 m above ground", "inst"),
                   "precipitation": ("APCP", "surface", "acc"), "wind_u_10m": ("UGRD", "10 m above ground", "u"),
                   "wind_v_10m": ("VGRD", "10 m above ground", "v"), "wind_gusts_10m": ("GUST", "surface", "inst"),
-                  "cloud_cover": ("TCDC", "entire atmosphere", "inst"), "cape": ("CAPE", "surface", "inst")},
+                  "cloud_cover": ("TCDC", "entire atmosphere", "inst"), "cape": ("CAPE", "surface", "inst"),
+                  # Winter: snowfall water equivalent (sf), precipitation type (ptype, kept as its code), surface
+                  # pressure and the top soil layer's temperature (sot level 1)
+                  "snow_water_equivalent": ("SF", "surface", "acc"), "ptype_code": ("PTYPE", "surface", "inst"),
+                  "surface_pressure": ("PRES", "surface", "inst"), "soil_temperature_l1": ("TSOIL", "soil layer 1", "inst")},
                  "attribution": "© ECMWF, ECMWF open data (CC BY 4.0), source www.ecmwf.int"}
 MODELS["ens"] = {"root": ECMWF_ROOT, "index": "ecmwf", "license": "CC-BY-4.0", "workers": 3, "ens": r"ENS=\+\d+",
                  "key": lambda c, h, e=None: f"{c:%Y%m%d}/{c:%H}z/ifs/0p25/enfo/{c:%Y%m%d%H}0000-{h}h-enfo-ef.grib2",
                  "hours": ECMWF_HOURS, "members": [f"p{i:02d}" for i in range(1, 51)],
-                 "fields": {"temperature_2m": ("TMP", "2 m above ground", "inst"), "precipitation": ("APCP", "surface", "acc")},
+                 "fields": {"temperature_2m": ("TMP", "2 m above ground", "inst"), "precipitation": ("APCP", "surface", "acc"),
+                            "snow_water_equivalent": ("SF", "surface", "acc")},  # Winter: each member's own snowfall water
                  "attribution": "© ECMWF, ECMWF open data (CC BY 4.0), source www.ecmwf.int"}
 MODELS["aifs"] = {"root": ECMWF_ROOT, "index": "ecmwf", "license": "CC-BY-4.0", "workers": 3,
                   "key": lambda c, h, e=None: f"{c:%Y%m%d}/{c:%H}z/aifs-single/0p25/oper/{c:%Y%m%d%H}0000-{h}h-oper-fc.grib2",
                   "hours": lambda c: list(range(0, 169, 6)), "fields":
                   {"temperature_2m": ("TMP", "2 m above ground", "inst"), "dew_point_2m": ("DPT", "2 m above ground", "inst"),
                    "precipitation": ("APCP", "surface", "acc"), "wind_u_10m": ("UGRD", "10 m above ground", "u"),
-                   "wind_v_10m": ("VGRD", "10 m above ground", "v"), "cloud_cover": ("TCDC", "entire atmosphere", "inst")},
+                   "wind_v_10m": ("VGRD", "10 m above ground", "v"), "cloud_cover": ("TCDC", "entire atmosphere", "inst"),
+                   "snow_water_equivalent": ("SF", "surface", "acc")},
                   "attribution": "© ECMWF, ECMWF open data, AIFS Single (CC BY 4.0), source www.ecmwf.int"}
 UNITS = {"temperature_2m": "°C", "dew_point_2m": "°C", "precipitation": "mm", "wind_speed_10m": "kn", "wind_direction_10m": "°",
          "wind_gusts_10m": "kn", "cape": "J/kg", "visibility": "m", "cloud_cover": "%",
          "frozen_precip_percent": "%", "surface_pressure": "hPa", "rain_flag": "0/1", "snow_flag": "0/1",
          "freezing_rain_flag": "0/1", "ice_pellets_flag": "0/1", "ptype": "category", "snowfall": "cm",
          "thunder_probability": "%", "ptype_probability_rain": "%", "ptype_probability_freezing_rain": "%",
-         "ptype_probability_snow": "%", "ptype_probability_ice_pellets": "%", **{k: "%" for k in SNOW_ODDS}}
+         "ptype_probability_snow": "%", "ptype_probability_ice_pellets": "%", **{k: "%" for k in SNOW_ODDS},
+         "snow_water_equivalent": "mm", "freezing_rain": "mm", "ice_accumulation": "mm", "snow_liquid_ratio": "ratio",
+         "ptype_code": "code", "soil_temperature_0_10cm": "°C", "soil_temperature_l1": "°C", **{k: "cm" for k in SNOW_PCT}}
+SNOW_DEPTH = {"snowfall", *SNOW_PCT}  # a model's own snow depth, published in metres
+# ECMWF ptype (WMO code table 4.201 as ECMWF uses it) -> the shared categories; 0 is "no precipitation". The raw code is
+# kept as ptype_code. Freezing drizzle (12) is shown as freezing rain: a review point (heads-up#84 8196818604)
+ECMWF_PTYPE = {1: "rain", 3: "freezing_rain", 5: "snow", 6: "snow", 7: "mix", 8: "sleet", 12: "freezing_rain"}
 
 
 def fetch(url, rng=None, limit=60_000_000):
@@ -167,7 +205,10 @@ ECMWF_MAP = {  # ECMWF param -> (NOAA-style name, level text) so one selection p
     "2t": ("TMP", "2 m above ground"), "2d": ("DPT", "2 m above ground"), "tp": ("APCP", "surface"),
     "10u": ("UGRD", "10 m above ground"), "10v": ("VGRD", "10 m above ground"), "10fg": ("GUST", "surface"),
     "10fg3": ("GUST", "surface"),  # ECMWF posts the gust since the previous step as 10fg3 at steps 93-144 (3-hourly), 10fg elsewhere
-    "tcc": ("TCDC", "entire atmosphere"), "mucape": ("CAPE", "surface")}
+    "tcc": ("TCDC", "entire atmosphere"), "mucape": ("CAPE", "surface"),
+    "sf": ("SF", "surface"), "ptype": ("PTYPE", "surface"), "sp": ("PRES", "surface")}
+ECMWF_ACC = ("tp", "sf")  # accumulated from the start of the run
+ECMWF_SOIL = {("sot", "1"): ("TSOIL", "soil layer 1")}  # levtype "sol": only the top layer
 
 
 def ecmwf_inventory(text):
@@ -177,10 +218,11 @@ def ecmwf_inventory(text):
     for line in text.splitlines():
         if not line.startswith("{"): continue
         d = json.loads(line)
-        if d.get("levtype") != "sfc" or d.get("param") not in ECMWF_MAP: continue
-        var, level = ECMWF_MAP[d["param"]]
+        if d.get("levtype") == "sol" and (d.get("param"), d.get("levelist")) in ECMWF_SOIL: var, level = ECMWF_SOIL[(d["param"], d["levelist"])]
+        elif d.get("levtype") != "sfc" or d.get("param") not in ECMWF_MAP: continue
+        else: var, level = ECMWF_MAP[d["param"]]
         h = int(d["step"])
-        tt = f"0-{h} hour acc fcst" if d["param"] == "tp" else ("anl" if h == 0 else f"{h} hour fcst")
+        tt = f"0-{h} hour acc fcst" if d["param"] in ECMWF_ACC else ("anl" if h == 0 else f"{h} hour fcst")
         extra = f"ENS=+{int(d['number'])}" if d.get("type") == "pf" else ""
         row = ["0", str(d["_offset"]), f"d={d['date']}{d['time'][:2]}", var, level, tt, extra]
         out.append((row, d["_offset"], d["_offset"] + d["_length"] - 1))
@@ -227,13 +269,22 @@ def prob_windows(rows, var, level, hour):
 
 
 def acc_windows(rows, var, level, hour, ens=None):
-    """{start: byte range} for every 'a-hour hour acc fcst' single-forecast record ending at this hour."""
-    out = {}
+    """{start: byte range} for every 'a-hour hour acc fcst' single-forecast record ending at this hour. Only when there is
+    none, a total labelled in days ('0-1 day acc fcst', as HRRR writes its 24 and 48 h running totals) is read in hours,
+    so models that also write hour-labelled windows keep exactly the records they used before."""
+    out, days = {}, {}
     for row, s, e in rows:
-        m = re.fullmatch(r"(\d+)-(\d+) hour acc fcst", row[5]) if row[3] == var and row[4] == level and plain(row, ens) else None
-        if m and int(m.group(2)) == hour:
-            out[int(m.group(1))] = (s, e)
-    return out
+        if not (row[3] == var and row[4] == level and plain(row, ens)): continue
+        m = re.fullmatch(r"(\d+)-(\d+) hour acc fcst", row[5])
+        if m and int(m.group(2)) == hour: out[int(m.group(1))] = (s, e)
+        d = re.fullmatch(r"(\d+)-(\d+) day acc fcst", row[5])
+        if d and int(d.group(2)) * 24 == hour: days[int(d.group(1)) * 24] = (s, e)
+    return out or days
+
+
+def find_pct_window(rows, var, level, a, b, qualifier):
+    """NBM's percentile record for the 6 h window a-b, e.g. 'ASNOW:surface:18-24 hour acc@(fcst,dt=6 hour),missing=0:50% level'."""
+    return find_prob(rows, var, level, f"{a}-{b} hour acc@(fcst,dt=6 hour),missing=0", qualifier)
 
 
 def lambert_cone(lat1, lat2):
@@ -372,6 +423,15 @@ class Collector:
                     elif h <= SNOW_ODDS_LAST:
                         gap(name, i, f"no {var} {h-6}-{h} h {kind[9:]} record")
                     continue
+                if kind.startswith("pctacc6:"):
+                    # NBM percentiles: one 6 h window ending on a synoptic hour, read exactly like the odds above
+                    if h < 6 or (self.cycle.hour + h) % 6: continue
+                    rng = find_pct_window(rows, var, level, h - 6, h, kind[8:])
+                    if rng is not None:
+                        jobs.append((name, i, h, [(h, rng, var, +1)])); self.spans.setdefault(name, {})[i] = (h - 6, h)
+                    elif h <= SNOW_ODDS_LAST:
+                        gap(name, i, f"no {var} {h-6}-{h} h {kind[8:]} record")
+                    continue
                 if kind.startswith("prob:"):
                     tt = "anl" if h == 0 else f"{h} hour fcst"
                     rng = find_prob(rows, var, level, tt, kind[5:])
@@ -466,9 +526,17 @@ def convert(name, v, unit):
     elif unit in ("m s**-1", "m s-1"): v *= KN
     elif unit in ("kg m**-2", "kg m-2") and name == "precipitation": v = max(v, 0.0)  # mm; tiny negatives from differencing
     elif unit == "m" and name == "precipitation": v = max(v * 1000.0, 0.0)  # ECMWF tp is metres of water
-    elif name == "snowfall":
-        if unit != "m": raise ValueError(f"snowfall in {unit!r}: only metres (NBM ASNOW) are known")
-        return round(max(v * 100.0, 0.0), 2)  # cm
+    elif name in SNOW_DEPTH:
+        if unit != "m": raise ValueError(f"{name} in {unit!r}: only metres (NBM and HRRR ASNOW) are known")
+        return round(max(v * 100.0, 0.0), 2)  # cm; tiny negatives from differencing two running totals
+    elif name == "snow_water_equivalent":
+        if unit == "m of water equivalent": v *= 1000.0  # ECMWF IFS/ENS sf
+        elif unit not in ("kg m**-2", "kg m-2"): raise ValueError(f"snow water in {unit!r}: only kg m**-2 and m of water equivalent are known")
+        return round(max(v, 0.0), 2)  # mm
+    elif name in ("freezing_rain", "ice_accumulation"):
+        if unit not in ("kg m**-2", "kg m-2"): raise ValueError(f"{name} in {unit!r}: only kg m**-2 (mm) is known")
+        return round(max(v, 0.0), 2)  # mm
+    elif name == "ptype_code": return int(round(v))
     elif name == "thunder_probability" or name.startswith(("ptype_probability_", "snowfall_probability_gt_")): return round(min(max(v, 0.0), 100.0), 1)
     elif unit == "(0 - 1)" and name == "cloud_cover": v *= 100.0
     if name == "cloud_cover": v = min(max(v, 0.0), 100.0)
@@ -519,6 +587,8 @@ def hourly_for(raw, units, k, hours=None, spans=None, cycle=None):
             if vals["snow"] == 1: return "snow"
             return None
         hourly["ptype"] = [kind(i) for i in range(len(hourly["rain_flag"]))]
+    elif "ptype_code" in hourly:  # ECMWF: the model's own type code at each time (0 = nothing falling)
+        hourly["ptype"] = [None if c is None else ECMWF_PTYPE.get(c) for c in hourly["ptype_code"]]
     return hourly, intervals
 
 
@@ -526,7 +596,8 @@ QUALITY_CODES = ("na", "upstream_unavailable", "missing", "stale", "error")  # v
 NA_WHY = {"interval": "the source window is longer than an hour: the total is under this member's intervals, never split into hours",
           "analysis": "no accumulation window at the analysis time (f000)",
           "dry": "no precipitation flag set at this hour (CRAIN, CSNOW, CFRZR and CICEP all 0): nothing falling, so no type",
-          "cpofp": "the model writes -50 where no precipitation falls: percent frozen is undefined there"}
+          "cpofp": "the model writes -50 where no precipitation falls: percent frozen is undefined there",
+          "dry_code": "precipitation type code 0 (no precipitation): nothing falling, so no type"}
 
 
 def quality_for(hourly, intervals, raw_k, times, hours, unav, failed, why, acc):
@@ -551,6 +622,11 @@ def quality_for(hourly, intervals, raw_k, times, hours, unav, failed, why, acc):
             if f in ("wind_speed_10m", "wind_direction_10m"):
                 c = next((gap_code(u, i) for u in ("wind_u_10m", "wind_v_10m") if raw_k.get(u, [0] * len(vals))[i] is None), None)
                 mark(f, i, *(c or ("missing", "expected but absent; cause unknown")))
+            elif f == "ptype" and "ptype_code" in hourly:
+                code = hourly["ptype_code"][i]
+                if code is None: mark(f, i, *gap_code("ptype_code", i))
+                elif code == 0: mark(f, i, "na", NA_WHY["dry_code"])
+                else: mark(f, i, "missing", f"precipitation type code {code} has no category here; the raw code is kept in ptype_code")
             elif f == "ptype":
                 flags = [x for x in FLAG_TYPE if hourly.get(x, [None])[i] is None]
                 if flags: mark(f, i, *gap_code(flags[0], i))
@@ -651,9 +727,30 @@ def feed_dict(model, cycle, spec, generated, times, out_points, out_members, mis
             "timezone": "UTC", "times": times, "units": {n: UNITS[n] for n in names if n in UNITS},
             "memberCount": len(out_members), "license": spec.get("license", "public-domain"), "accumulation": "hour-ending",
             "precipitation": "liquid-equivalent total for the hour ending at each time; longer source windows (3 h or 6 h) are under each member's intervals, never split into hours",
-            "snowfall": ("the model's own snowfall (NBM ASNOW), in cm; hour-ending, longer windows under intervals. Never "
-                         "converted from precipitation") if "snowfall" in spec["fields"] else
-                        "not written: converting precipitation to snowfall is an owner decision",
+            "snowfall": (f"the model's own snowfall ({model.upper()} ASNOW, a depth), in cm; hour-ending, longer windows under "
+                         "intervals" + (" (each hour is the difference of two of the HRRR's running totals from the cycle start)"
+                                        if model == "hrrr" else "") + ". Never converted from precipitation")
+                        if "snowfall" in spec["fields"] else
+                        "not written: this model publishes no snowfall depth, and converting precipitation to snowfall is an owner decision",
+            **({"snowWaterEquivalent": ("the model's own snowfall as water, in mm: " + (
+                    "HRRR WEASD accumulated over each hour (the '(N-1)-N hour acc' record), not WEASD the snowpack"
+                    if model == "hrrr" else "ECMWF sf (snowfall water equivalent), accumulated from the run start and differenced "
+                    "per step; steps longer than an hour are under intervals, never split into hours") +
+                    ". Not a depth: no ratio is applied")} if "snow_water_equivalent" in spec["fields"] else {}),
+            **({"freezingRain": "HRRR FRZR: freezing-rain water in mm for the hour ending at each time (the difference of two "
+                                "running totals from the cycle start). Water that fell as freezing rain, not ice accretion"}
+               if "freezing_rain" in spec["fields"] else {}),
+            **({"iceAccumulation": "NBM FICEAC: ice accretion in mm, hour-ending; longer windows under intervals"}
+               if "ice_accumulation" in spec["fields"] else {}),
+            **({"snowfallPercentiles": "NBM's own snowfall (ASNOW) at the 10th, 50th and 90th percentile of its distribution "
+                                       "(snowfall_p10, _p50, _p90), in cm, for each 6 h window ending 00/06/12/18Z through f054. "
+                                       "Under each member's intervals only; percentiles of separate windows are never added up"}
+               if "snowfall_p50" in spec["fields"] else {}),
+            **({"snowLiquidRatio": "NBM SNOWLR: NBM's own snow-to-liquid ratio, instantaneous. Not applied to any other model"}
+               if "snow_liquid_ratio" in spec["fields"] else {}),
+            **({"soilTemperature": "the top soil layer's temperature as the model writes it ("
+                                   + ("GFS TSOIL 0-0.1 m" if model == "gfs" else "ECMWF sot level 1, 0-7 cm") + "), °C"}
+               if any(k.startswith("soil_temperature") for k in spec["fields"]) else {}),
             **({"thunderProbability": "NBM TSTM: the chance of thunder at any time in the window. One-hour windows are in "
                                       "the hourly array (hour-ending); longer windows (3 h, 6 h, 12 h) are under intervals and "
                                       "are window probabilities, never split, summed or averaged into hours"}
@@ -673,6 +770,11 @@ def feed_dict(model, cycle, spec, generated, times, out_points, out_members, mis
                          "unavailable (see the flag's unavailableWhy)",
                 "flagTiming": "rain_flag, snow_flag, freezing_rain_flag and ice_pellets_flag (and so ptype) are instantaneous at each "
                          "time, while precipitation is the total for the hour ending at that time"} if "rain_flag" in spec["fields"] else {}),
+            **({"ptype": "from ECMWF ptype (code table 4.201), kept as ptype_code, instantaneous at each time: 1 rain, 3 freezing "
+                         "rain, 5 snow, 6 wet snow -> snow, 7 rain and snow -> mix, 8 ice pellets -> sleet, 12 freezing drizzle -> "
+                         "freezing_rain; 0 (nothing falling) and any other code -> null",
+                "flagTiming": "ptype_code (and so ptype) is instantaneous at each time, while precipitation is the total for the "
+                              "hour ending at that time"} if "ptype_code" in spec["fields"] else {}),
             **({"wind": "the model writes u and v along its Lambert grid's axes; they are rotated to east and north at each "
                         f"point (cone {stats['windRotation']['cone']}, LoV {stats['windRotation']['LoV']}) before speed and direction"}
                if stats.get("windRotation") else {}),
