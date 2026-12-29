@@ -118,4 +118,18 @@ ok("credits: the Threat Map footer names its own sources, not Open-Meteo (it sho
   assert.ok(/document\.body\.dataset\.credit \? esc\(document\.body\.dataset\.credit\)/.test(fs.readFileSync(path.join(root, "assets", "ops.js"), "utf8")), "the shared footer uses a page's own credit");
 });
 
+ok("a venue's fallback zone: the nearest county's IANA zone, split Gulf County by its line, else longitude (approximate)", () => {
+  const labels = require("../assets/geo/county-labels.json"), table = require("../assets/geo/county-tz.json"), Z = (lat, lon) => T.venueZone(labels, table, lat, lon);
+  for (const [lat, lon, tz, county] of [[39.10, -84.51, "America/New_York", "Hamilton, OH"], [39.05, -84.67, "America/New_York", "Boone, KY"],
+    [37.08, -88.60, "America/Chicago", "McCracken, KY"], [39.74, -104.99, "America/Denver", "Denver, CO"], [39.77, -86.16, "America/Indiana/Indianapolis", "Marion, IN"],
+    [29.81, -85.30, "America/New_York", "Gulf, FL"], [30.11, -85.20, "America/Chicago", "Gulf, FL"]]) {
+    const z = Z(lat, lon); assert.deepStrictEqual([z.tz, z.approx, z.county], [tz, false, county], `${lat},${lon}`);
+  }
+  assert.deepStrictEqual(Z(35.68, -109.05), { tz: "America/Phoenix", approx: true, county: "Apache, AZ" }, "another split county: NWS's first zone, approximate");
+  assert.deepStrictEqual(Z(43.65, -79.38), { tz: "Etc/GMT+5", approx: true, county: null }, "outside the U.S.: longitude, approximate");
+  assert.strictEqual(T.venueZone(null, null, 39.74, -104.99).tz, "Etc/GMT+7", "without the files: longitude");
+  assert.ok(Object.keys(table.county).length > 3200 && table.zones.every((z) => new Intl.DateTimeFormat("en-US", { timeZone: z })), "every county zone is a real IANA zone");
+  assert.deepStrictEqual([-84.5, -104.99, -157.8, 0, 7.5, 139.7].map(T.lonZone), ["Etc/GMT+6", "Etc/GMT+7", "Etc/GMT+11", "Etc/GMT", "Etc/GMT-1", "Etc/GMT-9"]);
+  assert.strictEqual(T.lonZone(NaN), "Etc/GMT");
+});
 console.log(n + " passed");
