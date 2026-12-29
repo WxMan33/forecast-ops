@@ -40,7 +40,8 @@ MODELS = {
              "attribution": "NOAA/NCEP HRRR"},
     "gfs": {"root": "https://noaa-gfs-bdp-pds.s3.amazonaws.com/",
             "key": lambda c, h, e=None: f"gfs.{c:%Y%m%d}/{c:%H}/atmos/gfs.t{c:%H}z.pgrb2.0p25.f{h:03d}",
-            "hours": lambda c: list(range(0, 121)) + list(range(123, 241, 3)),  # 3-hourly to f240 (10 days; 12-hourly after)
+            # hourly to f120, then 3-hourly to f336 (14 days; Brad, #84 via ws0). Published by about +4:58, before the +5:35 job
+            "hours": lambda c: list(range(0, 121)) + list(range(123, 337, 3)),
             "fields": {**COMMON, "visibility": ("VIS", "surface", "inst"), "cape": ("CAPE", "surface", "inst")},
             "attribution": "NOAA/NCEP GFS"},
     "nbm": {"root": "https://noaa-nbm-grib2-pds.s3.amazonaws.com/",
@@ -99,7 +100,8 @@ FLAG_TYPE = {"rain_flag": "rain", "snow_flag": "snow", "freezing_rain_flag": "fr
 
 # Unit strings are exactly the ones fo-point/1's adapter accepts: °C, kn, m/s, mm, cm, m, %, °, J/kg, K.
 # ECMWF open data on AWS (CC BY 4.0, attribution required; not public domain). IFS HRES 0.25°: 3-hourly to 144 h, then
-# 6-hourly (00/12Z to 240 h; 06/18Z to 90 h). ENS: 50 perturbed members (the open ENS stream has no control member);
+# 6-hourly (00/12Z to 360 h; 06/18Z to 90 h). IFS and ENS are collected to 360 h from the 00/12Z runs (Brad, #84: ECMWF cap
+# ~11.2 GB/day); ENS 00Z f360 is posted by about +8:24, before the +8:50 job. ENS: 50 perturbed members (the open ENS stream has no control member);
 # collected for 2 m temperature and precipitation. 10fg is the maximum gust since the previous step; mucape is
 # most-unstable CAPE. AIFS Single (ECMWF's machine-learning model, also CC BY 4.0): 6-hourly from every run, with no
 # gust, CAPE or precipitation type in the open feed; collected to 168 h.
@@ -107,7 +109,7 @@ ECMWF_ROOT = "https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/"
 # The same files on ECMWF's Google Cloud open-data bucket (same paths, same bytes). --mirror gcs selects it; the AWS
 # bucket throttles some clients with 503 SlowDown.
 MIRRORS = {k: {"gcs": "https://storage.googleapis.com/ecmwf-open-data/"} for k in ("ifs", "ens", "aifs")}
-ECMWF_HOURS = lambda c: [h for h in (list(range(0, 145, 3)) + list(range(150, 241, 6))) if h <= (168 if c.hour % 12 == 0 else 90)]
+ECMWF_HOURS = lambda c: [h for h in (list(range(0, 145, 3)) + list(range(150, 361, 6))) if h <= (360 if c.hour % 12 == 0 else 90)]
 MODELS["ifs"] = {"root": ECMWF_ROOT, "index": "ecmwf", "license": "CC-BY-4.0", "workers": 3,
                  "key": lambda c, h, e=None: f"{c:%Y%m%d}/{c:%H}z/ifs/0p25/oper/{c:%Y%m%d%H}0000-{h}h-oper-fc.grib2",
                  "hours": ECMWF_HOURS, "fields":
