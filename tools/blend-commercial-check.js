@@ -14,10 +14,11 @@ const root = path.resolve(__dirname, '..'), NOW = Date.parse('2026-11-11T20:30:0
 /* the commercial allowlist: NWS and our own files, plus the official-hazard panels' public US-government sources (SPC, NWS map
    services, NWPS water, RCC-ACIS climate) and EPA AirNow's own ArcGIS layers */
 const ALLOWED = [/^api\.weather\.gov$/, /^wxman33\.github\.io$/, /^raw\.githubusercontent\.com$/, /^www\.spc\.noaa\.gov$/, /^mapservices\.weather\.noaa\.gov$/,
-  /^api\.water\.noaa\.gov$/, /^data\.rcc-acis\.org$/];
+  /^api\.water\.noaa\.gov$/, /^data\.rcc-acis\.org$/,
+  /^tiles\.openfreemap\.org$/];   // base-map tiles for the Threat Map embedded on Home (free for commercial use, OpenStreetMap data, ODbL)
 const AIRNOW = (u) => u.hostname === 'services.arcgis.com' && u.pathname.startsWith('/cJ9YHowT8TU7DUyn/');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png' };
-const server = http.createServer((req, res) => { const file = path.resolve(root, decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\//, ''));
+const server = http.createServer((req, res) => { const file = path.resolve(root, decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\//, '').replace(/(^|\/)$/, '$1index.html'));   // the site root is Home
   if (!file.startsWith(root + path.sep)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (e, d) => { if (e) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' }); res.end(d); }); });
 let failed = 0; const check = (ok, name) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
@@ -58,7 +59,7 @@ function ringFile(model, n, wetShare) { const H = 3600e3, cycle = Date.parse('20
     points: pts.map((p) => ({ ...p, name: p.id, members: Object.fromEntries(keys.map((k, m) => [k, { hourly: { precipitation: Array(57).fill(null), ...(p.id === 'cvg' ? { temperature_2m: Array(57).fill(5) } : {}) }, intervals: { precipitation:
       Array.from({ length: 56 }, (_, i) => cycle + i * 3 * H).map((s) => ({ s: iso(s), e: iso(s + 3 * H), v: s === s0 && m < Math.round(n * wetShare) ? 1 : 0 })) } }])) })) }; }
 
-async function open(browser, base, where, { profile = 'commercial', hrrr = false, ring = false } = {}) {
+async function open(browser, base, where, { profile = 'commercial', hrrr = false, ring = false, page = 'blend.html' } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'America/New_York' });
   const st = { meteo: 0, outside: {}, points: {}, errors: [] };
   await ctx.route('**/*', async (r) => {
@@ -82,7 +83,14 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
   await ctx.addInitScript(() => { localStorage.setItem('fo_analytics_optout', '1'); localStorage.setItem('beta_analytics_optout', '1'); });
   const p = await ctx.newPage(); p.on('pageerror', (e) => st.errors.push(e.message));
   await p.clock.install({ time: new Date(NOW - 60000) }); await p.clock.pauseAt(new Date(NOW));
-  await p.goto(`${base}/blend.html?${profile ? `data=${profile}&` : ''}lat=${where.lat}&lon=${where.lon}&name=${encodeURIComponent(where.name)}`);
+  await p.goto(`${base}/${page === 'index.html' ? '' : page}?${profile ? `data=${profile}&` : ''}lat=${where.lat}&lon=${where.lon}&name=${encodeURIComponent(where.name)}`);
+  if (page === 'index.html') {   /* Home: wait for its source line, then read it and the first period card */
+    for (let i = 0; i < 120 && !(await p.evaluate(() => (document.getElementById('sumMsg') || {}).textContent || '').catch(() => '')); i++) { await p.clock.runFor(250); await new Promise((r) => setTimeout(r, 40)); }
+    await p.clock.runFor(2000);
+    const t = await p.evaluate(() => ({ msg: document.getElementById('sumMsg').textContent, card: (document.querySelector('#days .daycard') || {}).innerText || '',
+      tiles: [...document.querySelectorAll('[data-status]')].map((e) => e.textContent.trim()).join(' | ') }));
+    return { ctx, p, st, t };
+  }
   for (let i = 0; i < 120 && !(await p.evaluate(() => /In use: /.test(document.body.textContent) && !/Requesting/.test(document.getElementById('runMsg').textContent)).catch(() => false)); i++) {
     await p.clock.runFor(250); await new Promise((r) => setTimeout(r, 40)); }
   await p.clock.runFor(2000);
@@ -144,6 +152,19 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       check(/[?&]data=personal(&|$)/.test(a.search), `personal profile: the page's own address keeps data=personal, so a reload stays on it (${a.search})`);
       check(!a.links.length, `personal profile: no link on the page carries the profile, so it is never handed on (${a.links.join(' ') || 'none'})`);
       await ctx.close(); }
+    /* Home (Brad's Dec 29 line, item 3): the site root opens on the commercial profile; point files at CVG, "Not covered"
+       downtown, thunder and ensemble snow odds "not available"; Brad's opt-in keeps Open-Meteo */
+    { const { ctx, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { profile: '', page: 'index.html' });
+      check(st.meteo === 0 && !Object.keys(st.outside).length && !st.errors.length, `Home, CVG, no data=: no Open-Meteo or outside request, no errors (${st.meteo}; ${Object.keys(st.outside).join(', ') || 'none'}; ${st.errors.join(' | ')})`);
+      check(/^Commercial profile \(preview\)/.test(t.msg) && /used: NWS forecast grid, NBM /.test(t.msg), `Home, CVG: the source line names the NWS grid and our point files (${t.msg.slice(0, 110)}…)`);
+      check(/Thunder\s+not available/.test(t.card) && /Snow \(ens\.\)\s+not available/.test(t.card) && /Thunder signal not available/.test(t.tiles) && /Snow odds not available/.test(t.tiles),
+        `Home, CVG: thunder and ensemble snow odds say "not available" (${t.card.replace(/\s+/g, ' ').slice(0, 160)})`);
+      await ctx.close(); }
+    { const { ctx, st, t } = await open(browser, base, { lat: 39.1031, lon: -84.512, name: 'Downtown Cincinnati' }, { profile: '', page: 'index.html' });
+      check(st.meteo === 0 && /^Not covered: no point site near this location, so this is the NWS forecast only · /.test(t.msg), `Home, downtown: "Not covered" first, no Open-Meteo request (${st.meteo}; ${t.msg.slice(0, 90)}…)`);
+      await ctx.close(); }
+    { const { ctx, st } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { profile: 'personal', page: 'index.html' });
+      check(st.meteo > 0, `Home, personal profile: Open-Meteo is requested as before (${st.meteo})`); await ctx.close(); }
     /* no profile in the address: Model Blend opens on the commercial profile (assets/ops-data.js) */
     { const { ctx, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { profile: '' });
       check(st.meteo === 0 && /Commercial profile/.test(t.msg), `default, no data= in the address: the commercial profile, no Open-Meteo request (${st.meteo})`);
