@@ -8,7 +8,8 @@ const TRENDS_PARAM=(()=>{try{return new URLSearchParams(location.search).get('tr
 function mount({O,C,initialBrief=false}){
  const $=O.$;let state=null,reference=1,chosenDay='',dayExplicit=false,brief=initialBrief,pair=null,lastData=null,lastSnapshot=null;
  /* shared CVG run archive (run-to-run trends); this browser's saved updates stay below as the fallback */
- const AR=root.TrendArchiveUI&&root.TrendArchive?root.TrendArchiveUI.create({E,dayLabel:d=>dayLabel(d),name:id=>(state&&state.names[id])||id,rerender:()=>{if(state)render();},base:TRENDS_PARAM||undefined}):null;
+ /* the CVG trend archive is built from Open-Meteo runs (forecast-ops-maps archive/trends.js): never on the commercial profile */
+ const AR=!(root.OpsData&&root.OpsData.commercial===true)&&root.TrendArchiveUI&&root.TrendArchive?root.TrendArchiveUI.create({E,dayLabel:d=>dayLabel(d),name:id=>(state&&state.names[id])||id,rerender:()=>{if(state)render();},base:TRENDS_PARAM||undefined}):null;
  function applyMode(){document.body.classList.toggle('brief-view',brief);$('briefingView').hidden=!brief;$('viewMode').textContent=brief?'Meteorologist view':'Decision briefing';$('viewMode').setAttribute('aria-pressed',String(brief));const u=new URL(location.href);if(brief)u.searchParams.set('view','brief');else u.searchParams.delete('view');history.replaceState(null,'',u);}
  const mobile=matchMedia('(max-width: 900px)');$('forecastControls').open=!mobile.matches;mobile.addEventListener('change',e=>{$('forecastControls').open=!e.matches;});
  $('viewMode').onclick=()=>{brief=!brief;applyMode();if(state)render();};applyMode();
