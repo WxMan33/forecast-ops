@@ -765,12 +765,13 @@
   const fmtSpan = (w) => `${fmtLocal(w.startLocal)} – ${fmtLocal(w.endLocal, w.endLocal.slice(0, 10) !== w.startLocal.slice(0, 10))}`;
   const zoneAbbr = (ms, tz) => { try { return new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "short" }).formatToParts(new Date(ms)).find((p) => p.type === "timeZoneName").value; } catch (e) { return tz; } };
 
-  /* The location's IANA time zone, from Open-Meteo (cached for a day). */
+  /* The location's IANA time zone, from NWS's own record of the point (api.weather.gov/points, cached for a week: the same
+     request and cache as the alerts card). US points only; anywhere else it throws, and callers already handle that. */
   async function zoneFor(lat, lon) {
-    if (Data.commercial) return Data.nwsZone(lat, lon); // commercial profile: the NWS point's own zone, no Open-Meteo request
-    const j = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m&forecast_days=1&timezone=auto`, 1440);
-    if (j.error || !j.timezone) throw new Error("Couldn't look up the time zone.");
-    return j.timezone;
+    const j = await getJSON(`https://api.weather.gov/points/${Number(lat).toFixed(4)},${Number(lon).toFixed(4)}`, 7 * 24 * 60);
+    const tz = j && j.properties && j.properties.timeZone;
+    if (!tz) throw new Error("Couldn't look up the time zone.");
+    return tz;
   }
 
   /* Event card: pick, create, edit, delete. Saved events keep their ID across edits. */
