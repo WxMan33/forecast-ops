@@ -166,7 +166,7 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
         /* GEFS and IFS give precipitation in 3- or 6-hourly windows; a day whose windows cross midnight shows its range (#84, ws0),
            never a prorated number, and never NaN */
         check(q.length > 0 && q.every((x) => /^\d+\.\d\d(–\d+\.\d\d)?"/.test(x)) && !q.some((x) => /NaN/.test(x)), `CVG airport: days with 3/6-hourly model windows show a precipitation range (${q.slice(0, 4).join(' | ') || 'none'})`); }
-      check(['nbm', 'gfs', 'gefs', 'ifs', 'ens', 'aifs'].every((m) => st.points[m] === 1), `CVG airport: each point file asked once (${JSON.stringify(st.points)})`);
+      check(['nbm', 'gfs', 'gefs', 'ifs', 'ens', 'aifs', 'hrrr'].every((m) => st.points[m] === 1), `CVG airport: each point file asked once (${JSON.stringify(st.points)})`);
       check(!st.errors.length, `CVG airport: no page errors ${st.errors.join(' | ')}`);
       await ctx.close(); }
     { const { ctx, p, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { preset: 'preferred' });
@@ -198,7 +198,11 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       check(st.meteo === 0 && !Object.keys(st.outside).length, `CVG airport + HRRR file: still no Open-Meteo or outside request (${st.meteo})`);
       check(!/HRRR visibility \(/.test(t.msg) && /ECMWF IFS 9 km visibility \(not in ECMWF open data\)/.test(t.msg), `CVG airport + HRRR file: HRRR visibility used; IFS visibility named (${(t.msg.match(/not used: [^·]*/) || ['?'])[0]})`);
       check(/AM fog nearby/.test(t.body) && /LUK/.test(t.body), 'CVG airport + HRRR file: the day row shows fog nearby at LUK (synthetic fog, 4-8 AM)');
-      check(!/HRRR/.test(t.use), `CVG airport + HRRR file: HRRR is still not in the blend (In use: ${t.use})`);
+      /* HRRR in the commercial blend (#84, ws0): its Blend slot (gfs_hrrr, "HRRR (48 h)"), counted once; the file is asked once
+         for both the blend and the airport visibility cue */
+      check(/HRRR \(48 h\) ×[\d.]+/.test(t.use) && (t.use.match(/HRRR/g) || []).length === 1, `CVG airport + HRRR file: HRRR is in the blend once, in its own slot (In use: ${t.use})`);
+      check(/used: [^·]*HRRR \S+ \S+Z/.test(t.msg), `CVG airport + HRRR file: the source line names the HRRR run (${(t.msg.match(/used: [^·]*/) || ['none'])[0]})`);
+      check(st.points.hrrr === 1, `CVG airport + HRRR file: the HRRR file is asked once (${st.points.hrrr})`);
       check(!st.errors.length, `CVG airport + HRRR file: no page errors ${st.errors.join(' | ')}`);
       await ctx.close(); }
     { const { ctx, p, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { ring: true });
