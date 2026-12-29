@@ -100,7 +100,10 @@
   function summary({ used, missing }, nwsOk) {
     const utc = (c) => (c ? ` ${String(c).slice(5, 10).replace("-", "/")} ${String(c).slice(11, 13)}Z` : "");
     const u = [...(nwsOk ? ["NWS forecast grid"] : []), ...used.map((x) => `${x.name}${utc(x.cycle)}${x.members ? ` (${x.members} members)` : ""}`)];
-    return `Commercial profile (preview): NWS, NOAA and ECMWF open data only, no Open-Meteo · used: ${u.join(", ") || "none"}` +
+    /* outside every point site (Brad's Dec 29 line, item 3): said first, in plain words */
+    const notCovered = !used.length && missing.some((m) => m.why === "no site within 3 km");
+    return (notCovered ? `Not covered: no point site near this location, so this is the NWS forecast only · ` : "") +
+      `Commercial profile (preview): NWS, NOAA and ECMWF open data only, no Open-Meteo · used: ${u.join(", ") || "none"}` +
       (missing.length ? ` · not used: ${missing.map((m) => `${m.name} (${m.why})`).join(", ")}` : "");
   }
 

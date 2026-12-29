@@ -135,6 +135,7 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       check(/used: NWS forecast grid ·/.test(t.msg) && /NBM \(no site within 3 km\)/.test(t.msg) && /ECMWF IFS \(no site within 3 km\)/.test(t.msg) && /RRFS \(only at CVG\), RRFS ensemble \(only at CVG\)/.test(t.msg),
         `downtown: only the NWS forecast, each point source named as out of range (${t.msg.slice(0, 160)}…)`);
       check(/^NWS point forecast ×[\d.]+$/.test(t.use), `downtown: the recipe is the NWS forecast alone (In use: ${t.use})`);
+      check(/^Not covered: no point site near this location, so this is the NWS forecast only · Commercial profile/.test(t.msg), `downtown: the status line says "Not covered" first (${t.msg.slice(0, 90)}…)`);
       check(!st.errors.length, `downtown: no page errors ${st.errors.join(' | ')}`);
       await ctx.close(); }
     { const { ctx, p, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { profile: 'personal' });

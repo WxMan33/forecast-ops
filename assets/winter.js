@@ -559,7 +559,10 @@
     const r = comBuild(), n = Object.keys(r.used).length + (r.nwsOk ? 1 : 0);
     O.setChip(n ? "COMMERCIAL" : "NO DATA", n ? undefined : "err");
     O.dataStatus([...(r.nwsOk ? [] : [`NWS: ${r.nwsReason || "no answer"}`]), ...r.missing.map((m) => `${m.name}: ${m.why}`)], tz);
-    $("runMsg").textContent = n ? `Loaded ${n} source${n === 1 ? "" : "s"} on the commercial profile · times in ${tz}` : "No source is available here on the commercial profile.";
+    /* outside every point site (Brad's Dec 29 line, item 3): said first, in plain words */
+    const notCovered = !Object.keys(r.used).length && r.notHere.length > 0;
+    $("runMsg").textContent = !n ? "No source is available here on the commercial profile."
+      : (notCovered ? "Not covered: no point site near this location, so this is the NWS forecast only · " : `Loaded ${n} source${n === 1 ? "" : "s"} on the commercial profile · `) + `times in ${tz}`;
     renderCommercial();
   }
   /* the window picker (24, 48 or 72 h; "Active event" is not offered on this profile) decides how far the amounts run */

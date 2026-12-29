@@ -75,7 +75,7 @@ async function open(browser, base, where, { profile = 'commercial', phone = fals
   await ctx.addInitScript((w) => { localStorage.setItem('beta_analytics_optout', '1'); localStorage.setItem('fo_analytics_optout', '1'); localStorage.setItem('ops_cvg_default_v1', 'true'); if (w) localStorage.setItem('ops_winter_win', JSON.stringify(w)); }, win);
   const p = await ctx.newPage(); p.on('pageerror', (e) => st.errors.push(e.message));
   await p.clock.install({ time: new Date(NOW - 60000) }); await p.clock.pauseAt(new Date(NOW));
-  await p.goto(`${base}/winter.html?data=${profile}&lat=${where.lat}&lon=${where.lon}&name=${encodeURIComponent(where.name)}`);
+  await p.goto(`${base}/winter.html?${profile ? `data=${profile}&` : ''}lat=${where.lat}&lon=${where.lon}&name=${encodeURIComponent(where.name)}`);
   for (let i = 0; i < 120; i++) { if (profile !== 'commercial' || await p.evaluate(() => /Whole window/.test(document.getElementById('amtCard').textContent)).catch(() => false)) break; await p.clock.runFor(250); await new Promise((r) => setTimeout(r, 25)); }
   await p.clock.runFor(1500);
   return { ctx, p, st };
@@ -124,6 +124,7 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
     { const { ctx, p, st } = await open(browser, base, DOWNTOWN), v = await read(p);
       check(v.amtHead.join('|') === 'Hours (EST)|NWS snow (in)|NWS ice (in)' && v.ptHead.join('|') === 'Hours (EST)|NWS', `downtown: NWS columns only (${v.amtHead.join(' | ')}; ${v.ptHead.join(' | ')})`);
       check(/NBM, HRRR: no site near this location/.test(v.sources), 'downtown: sources say NBM and HRRR have no site near here');
+      check(/^Not covered: no point site near this location, so this is the NWS forecast only · times in /.test(v.msg), `downtown: the status line says "Not covered" first (${v.msg})`);
       check(!Object.keys(st.restricted).length && !Object.keys(st.outside).length && !st.errors.length, 'downtown: no restricted or outside request, no errors'); await ctx.close(); }
     /* 4. NBM not published, HRRR older than allowed: each named with its reason, nothing replaces them */
     { const old = JSON.parse(JSON.stringify(SAMPLE.hrrr)); old.cycle = '2026-12-26T12:00:00Z'; old.generatedAt = '2026-12-26T14:20:00Z';
@@ -145,8 +146,13 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       const r = one({ lower: 0, upper: 0.04, exact: false, covers: true }), e = one({ lower: 0.1, upper: 0.104, exact: false, covers: true });
       check(/0\.00–0\.04/.test(r) && /<td>0\.10<\/td>/.test(e), 'ice amounts: a 0.00–0.04" range stays a range; under 0.005" apart reads as one value'); }
     /* 6. control: the personal profile does ask Open-Meteo, so the guard above would have seen it */
-    { const { ctx, st } = await open(browser, base, AIRPORT, { profile: 'personal' });
-      check(Object.keys(st.restricted).some((k) => /open-meteo/.test(k)), `control: the personal profile requests Open-Meteo (${list(st.restricted)})`); await ctx.close(); }
+    { const { ctx, p, st } = await open(browser, base, AIRPORT, { profile: 'personal' });
+      check(Object.keys(st.restricted).some((k) => /open-meteo/.test(k)), `control: the personal profile requests Open-Meteo (${list(st.restricted)})`);
+      const search = await p.evaluate(() => location.search);
+      check(/[?&]data=personal(&|$)/.test(search), `personal profile: the page's own address keeps data=personal, so a reload stays on it (${search})`); await ctx.close(); }
+    /* 7. no profile in the address: Winter opens on the commercial profile (assets/ops-data.js) */
+    { const { ctx, st } = await open(browser, base, AIRPORT, { profile: '' });
+      check(!Object.keys(st.restricted).length && !st.errors.length, `default, no data= in the address: no Open-Meteo request (${list(st.restricted) || 'none'})`); await ctx.close(); }
   } finally { await browser.close(); server.close(); }
   console.log(failed ? `${failed} check(s) failed` : 'ok - winter commercial profile');
   process.exit(failed ? 1 : 0);
