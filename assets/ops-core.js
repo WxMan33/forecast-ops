@@ -328,11 +328,31 @@
        that cover the window. NWS accumulations: from its interval totals, exact when the intervals
        line up with the window, otherwise prorated by overlap and flagged. Returns null or
        {v, members?: [values], prorated?: bool}. own: provider daily value (deterministic only). */
+    /* An accumulation over the hours use (contiguous, hour-ending) from a source's known hourly values plus its longer windows
+       (only those that overlap no known hour; the collector guarantees windows don't overlap each other), through
+       nws.totalOver. Returns null (not covered), {v, windows: true} when the pieces tile the period exactly, or
+       {v: null, ranged: true, range: [lower, upper], windows: true} when a window straddles an edge: lower counts only the
+       pieces inside, upper every overlapping piece. Never prorated. */
+    windowTotal(h, ivs, use, data) {
+      if (!use.length) return null;
+      const s = data.ms[use[0]] - 3600e3, e = data.ms[use[use.length - 1]];
+      if (e - s !== use.length * 3600e3) return null;
+      const hrs = use.filter((i) => h && h[i] != null && isFinite(h[i])).map((i) => ({ s: data.ms[i] - 3600e3, e: data.ms[i], v: Math.max(0, h[i]) }));
+      const t = nws.totalOver([...hrs, ...ivs.filter((x) => !hrs.some((y) => x.s < y.e && y.s < x.e)).map((x) => ({ ...x, v: x.v == null ? null : Math.max(0, x.v) }))], s, e);
+      if (!t.covers) return null;
+      return t.exact ? { v: t.lower, windows: true } : { v: null, ranged: true, range: [t.lower, t.upper], windows: true };
+    },
     sourceValue(md, hv, how, use, data, own) {
       if (!md) return null;
       if (md.kind === "ens") {
-        const mv = md.members.map((mb) => blend.reduce(mb.h[hv], use, how)).filter((x) => x != null);
-        return mv.length ? { v: mv.reduce((s, x) => s + x, 0) / mv.length, members: mv } : null;
+        /* precipitation past a member's hourly range: its own windows, by the same rule as a deterministic model (below) */
+        const one = (mb) => { const x = blend.reduce(mb.h[hv], use, how); if (x != null) return { v: x };
+          return hv === "precipitation" && how === "sum" && data && mb.iv && mb.iv[hv] ? blend.windowTotal(mb.h[hv], mb.iv[hv], use, data) : null; };
+        const got = md.members.map(one).filter(Boolean);
+        if (!got.length) return null;
+        if (got.every((x) => x.v != null)) { const mv = got.map((x) => x.v); return { v: mv.reduce((s, x) => s + x, 0) / mv.length, members: mv, ...(got.some((x) => x.windows) ? { windows: true } : {}) }; }
+        const lo = got.map((x) => (x.v != null ? x.v : x.range[0])), hi = got.map((x) => (x.v != null ? x.v : x.range[1])), mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
+        return { v: null, ranged: true, range: [mean(lo), mean(hi)], n: got.length, windows: true };
       }
       if (md.kind === "nws" && how === "sum" && md.iv && md.iv[hv]) {
         if (!use.length) return null;
@@ -346,12 +366,13 @@
       /* a model's snowfall past its hourly range comes in longer windows (NBM: 6 h past f048): its hours plus whole windows count
          when they fill the window exactly; a window that only partly overlaps gives no total (no prorating) */
       if (hv === "snowfall" && how === "sum" && data && md.iv && md.iv[hv] && use.length && !stats.complete(md.h[hv], use)) {
-        const s = data.ms[use[0]] - 3600e3, e = data.ms[use[use.length - 1]];
-        if (e - s !== use.length * 3600e3) return null;
-        const hrs = use.filter((i) => md.h[hv][i] != null && isFinite(md.h[hv][i])).map((i) => ({ s: data.ms[i] - 3600e3, e: data.ms[i], v: Math.max(0, md.h[hv][i]) }));
-        const t = nws.totalOver([...hrs, ...md.iv[hv].filter((x) => !hrs.some((h) => x.s < h.e && h.s < x.e))], s, e);
-        return t.covers && t.exact ? { v: t.lower, windows: true } : null;
+        const t = blend.windowTotal(md.h[hv], md.iv[hv], use, data);
+        return t && t.v != null ? t : null;
       }
+      /* precipitation past a model's hourly range (3- or 6-hourly windows): the NWS rule, nws.totalOver (#84, ws0). A window
+         inside the period counts fully; one that straddles its edge gives a range (0 to all of it), never a prorated amount */
+      if (hv === "precipitation" && how === "sum" && data && md.iv && md.iv[hv] && use.length && !stats.complete(md.h[hv], use))
+        return blend.windowTotal(md.h[hv], md.iv[hv], use, data);
       if (own != null) return { v: own };
       const v = blend.reduce(md.h[hv], use, how);
       return v == null ? null : { v };
@@ -360,16 +381,22 @@
        their system's weight shared equally) and per-source parts for the driver view. */
     combine(list, wOf) {
       let s = 0, w = 0, sLo = 0, sHi = 0, bounded = false; const vals = [], ws = [], parts = [];
+      let wAll = 0, ranged = false; const rparts = [];
       list.forEach(({ id, r }) => {
         const wi = wOf(id); if (!r || !(wi > 0)) return;
-        s += wi * r.v; w += wi; parts.push({ id, v: r.v, w: wi, n: r.members ? r.members.length : 1, prorated: !!r.prorated, range: r.range || null });
+        /* a ranged source (its windows straddle the period's edge) has no single total: it widens the bounds only, and the
+           blend's own number comes from the sources with a total (#84, ws0 option b) */
+        if (r.ranged) { ranged = true; wAll += wi; sLo += wi * r.range[0]; sHi += wi * r.range[1]; rparts.push({ id, v: null, w: wi, n: r.n || 1, prorated: false, ranged: true, range: r.range, share: 0 }); return; }
+        wAll += wi;
+        s += wi * r.v; w += wi; parts.push({ id, v: r.v, w: wi, n: r.members ? r.members.length : 1, prorated: !!r.prorated, range: r.range || null, ...(r.windows ? { windows: true } : {}) });
         /* a prorated NWS total could lie anywhere in its lower-upper bounds; carry them to the blend */
         if (r.range) { bounded = true; sLo += wi * r.range[0]; sHi += wi * r.range[1]; } else { sLo += wi * r.v; sHi += wi * r.v; }
         if (r.members) r.members.forEach((x) => { vals.push(x); ws.push(wi / r.members.length); }); else { vals.push(r.v); ws.push(wi); }
       });
-      if (!w) return { v: null, p10: null, p90: null, parts };
+      const bounds = ranged ? [sLo / wAll, sHi / wAll] : bounded ? [sLo / w, sHi / w] : null;
+      if (!w) return { v: null, p10: null, p90: null, parts: rparts, bounds, ranged };
       parts.forEach((p) => (p.share = p.w / w));
-      return { v: s / w, p10: stats.weightedQuantile(vals, ws, 0.1), p90: stats.weightedQuantile(vals, ws, 0.9), parts, bounds: bounded ? [sLo / w, sHi / w] : null };
+      return { v: s / w, p10: stats.weightedQuantile(vals, ws, 0.1), p90: stats.weightedQuantile(vals, ws, 0.9), parts: parts.concat(rparts), bounds, ranged };
     },
     /* Chance of at least thr (data units) over the window from ensemble members only: the weighted
        share of members, each system at its own precipitation weight. Other sources' probabilities
@@ -431,7 +458,7 @@
         hi: hi.v, lo: lo.v, qpf: qpf.v, sn: sn.v, pop: pop.v, gust: gust.v, feel: feel.v, dew: dew.v, wind: wind.v, windDir: windDir.deg, windCalm: windDir.calm, windVariable: windDir.variable,
         hiR: [hi.p10, hi.p90], loR: [lo.p10, lo.p90], qpfR: [qpf.p10, qpf.p90], snR: [sn.p10, sn.p90],
         ensR, modelsOnly, modelsOnlyWhy,
-        qpfBounds: qpf.bounds, snBounds: sn.bounds,
+        qpfBounds: qpf.bounds, snBounds: sn.bounds, qpfRanged: !!qpf.ranged,
         chance: blend.ensChance(data, ids, (id) => blend.w(ws, accRules, id, "precipitation"), A, 0.01),
         parts: { hi: hi.parts, lo: lo.parts, qpf: qpf.parts, sn: sn.parts },
         prorated: qpf.parts.some((p) => p.prorated) || sn.parts.some((p) => p.prorated),
@@ -592,7 +619,7 @@
           const parts = full.parts[v.key] || [], value = full[v.key] == null ? null : full[v.key];
           const contributors = parts.map((p) => {
             const md = data.models[p.id], wo = without(p.id), woV = wo && wo[v.key] != null ? wo[v.key] : null;
-            return { id: p.id, share: p.share, v: p.v, members: md && md.kind === "ens" ? { usable: p.n, total: md.members.length } : null, prorated: !!p.prorated,
+            return { id: p.id, share: p.share, v: p.v, members: md && md.kind === "ens" ? { usable: p.n, total: md.members.length } : null, prorated: !!p.prorated, ...(p.ranged ? { ranged: true, range: p.range } : {}),
               withoutValue: woV, effect: value != null && woV != null ? value - woV : null, onlySource: parts.length === 1 };
           }).sort((a, b) => b.share - a.share);
           const have = new Set(parts.map((p) => p.id)), missing = [];

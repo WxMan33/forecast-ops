@@ -152,6 +152,10 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       check(/not used: GFS \(not published yet\), ECMWF ENS \(not published yet\), ECMWF AIFS \(not published yet\)/.test(t.msg), `CVG airport: unpublished GFS, ECMWF ENS and AIFS are named, not replaced (${(t.msg.match(/not used: [^·]*/) || ['?'])[0]})`);
       check(['NWS point forecast', 'NBM', 'GEFS', 'ECMWF IFS', 'RRFS 3 km', 'RRFS ensemble (5 members)'].every((n) => t.use.includes(n + ' ×')) && !/ECMWF AIFS|ECMWF ENS|GFS ×|HRRR/.test(t.use),
         `CVG airport: the recipe uses exactly the sources present (In use: ${t.use})`);
+      { const q = await p.evaluate(() => [...document.querySelectorAll('[data-qpf-range]')].map((x) => x.textContent.replace(/\s+/g, ' ').trim()));
+        /* GEFS and IFS give precipitation in 3- or 6-hourly windows; a day whose windows cross midnight shows its range (#84, ws0),
+           never a prorated number, and never NaN */
+        check(q.length > 0 && q.every((x) => /^\d+\.\d\d(–\d+\.\d\d)?"/.test(x)) && !q.some((x) => /NaN/.test(x)), `CVG airport: days with 3/6-hourly model windows show a precipitation range (${q.slice(0, 4).join(' | ') || 'none'})`); }
       check(['nbm', 'gfs', 'gefs', 'ifs', 'ens', 'aifs'].every((m) => st.points[m] === 1), `CVG airport: each point file asked once (${JSON.stringify(st.points)})`);
       check(!st.errors.length, `CVG airport: no page errors ${st.errors.join(' | ')}`);
       await ctx.close(); }

@@ -262,6 +262,10 @@
     const cell = (day, id) => {
       const v = day.vars[V.key], c = v.contributors.find((x) => x.id === id), miss = v.missing.find((x) => x.id === id);
       const left = day.changes[V.key] && day.changes[V.key].left.includes(id), joined = day.changes[V.key] && day.changes[V.key].joined.includes(id);
+      if (c && c.ranged) {
+        const tip = `${NAMES[id] || id}: its windows (3- or 6-hourly) cross this day's edge, so its total is a range, ${c.range[0].toFixed(dec)}–${c.range[1].toFixed(dec)}${unit} (windows inside the day counted fully, the edge windows from none to all of them); it widens the blend's range and is not in the blend's own number`;
+        return `<td class="num" title="${O.esc(tip)}"><span class="msg">range</span><div class="msg">${c.range[0].toFixed(dec)}–${c.range[1].toFixed(dec)}</div></td>`;
+      }
       if (c) {
         const main = covMode === "effect" ? (c.effect == null ? '<span class="msg">n/a</span>' : sgn(c.effect)) : `${Math.round(c.share * 100)}%`;
         const tip = `${NAMES[id] || id}: ${(c.share * 100).toFixed(1)}% of the ${V.label.toLowerCase()} weight; its own value ${c.v.toFixed(dec)}${unit}` + (c.effect != null ? `; blend ${sgn(c.effect)} versus the same blend without it (${c.withoutValue.toFixed(dec)}${unit})` : c.onlySource ? "; only source, no comparison possible" : "");
@@ -379,7 +383,7 @@
     O.eventTable($("eventCard"), ctx, [
       { label: "Temp", cell: (w) => { const r = row(w); return r.lo == null ? "—" : `<span class="lo">${r.lo.toFixed(0)}°</span>–<span class="hi">${r.hi.toFixed(0)}°</span>`; } },
       { label: "Feels like (min)", cell: (w) => f(row(w).feel, 0, "°") },
-      { label: "Precip", cell: (w) => { const r = row(w); return `${f(r.qpf, 2, '"')}${r.qpfBounds ? ` <span class="msg" title="NWS intervals cross this phase's edges. Its share was prorated assuming a uniform rate; with NWS at its lower or upper bound the blend is this range.">(${r.qpfBounds[0].toFixed(2)}–${r.qpfBounds[1].toFixed(2)})</span>` : ""}`; } },
+      { label: "Precip", cell: (w) => { const r = row(w); return `${f(r.qpf, 2, '"')}${r.qpfBounds ? ` <span class="msg" title="${r.qpfRanged ? "3- or 6-hourly model windows (and any NWS intervals) cross this phase's edges: windows inside count fully, an edge window from none to all of it; with every source at its low or high end the blend is this range. Models with only a range are not in the number." : "NWS intervals cross this phase's edges. Its share was prorated assuming a uniform rate; with NWS at its lower or upper bound the blend is this range."}">(${r.qpfBounds[0].toFixed(2)}–${r.qpfBounds[1].toFixed(2)})</span>` : ""}`; } },
       { label: "Max hourly chance", cell: (w) => O.pct5(row(w).pop) },
       { label: "Snow", cell: (w) => { const v = row(w).sn; return v != null && v >= 0.05 ? f(v, 1, '"') : "—"; } },
       { label: "Peak gust", cell: (w) => f(row(w).gust, 0, " mph") },
@@ -491,12 +495,18 @@
     const hasN = nws && nws.periods && nws.periods.length;
     /* Columns. tier: 1 always shown; 2 moves into the day's details when the table is narrow (< 880 px);
        3 also moves there on phone widths (< 600 px). Breakpoints follow the table's own width. */
+    /* a day whose model totals come from 3- or 6-hourly windows crossing midnight: the range, never a prorated number (#84) */
+    const qpfRangeText = (r) => { const a = r.qpfBounds[0].toFixed(2), b = r.qpfBounds[1].toFixed(2); return a === b ? `${a}"` : `${a}–${b}"`; };
+    const qpfRangeWide = (r) => r.qpfBounds[0].toFixed(2) !== r.qpfBounds[1].toFixed(2);
+    const qpfRangeTip = "Some models give precipitation in 3- or 6-hourly windows that cross midnight. Windows inside the day count fully; a window crossing midnight could fall on either day, so it counts from none to all of it. This range is the blend with every source at its low and high end. Nothing is prorated.";
     const COLS = [
       { l: ["Day"], def: "Calendar day (midnight to midnight local time). Click a row to zoom the chart and see that day's source breakdown. Small impact flags open supporting guidance below the day.", tier: 1, cell: (r) => `<td class="display day"><button type="button" class="detbtn" aria-expanded="false" aria-label="Show details for ${O.fmtDay(r.k)}">▸</button>${O.fmtDay(r.k).replace(/ (\d+)$/, "\u00a0$1")}${cueHtml(patterns.get(r.k), "Hourly blend")}${impactFlags.badges(r.k, dayFlags.get(r.k))}</td>` },
       { l: ["Low"], def: "Blended daily low for the calendar day (midnight to midnight), usually the morning low. Small numbers: weighted guidance spread (10th–90th percentile across all sources; not a calibrated probability).", tier: 1, cell: (r) => r.k === clock.day && (clock.dayLead || clock.forward) ? `<td class="num" title="Morning low elapsed; focus is on upcoming hours">—</td>` : `<td class="num"><span class="lo">${f(r.lo, 0, "°")}</span>${rng(r.loR, 0, r.ensR.lo, moWhy(r, r.modelsOnly && r.modelsOnly.lo))}${recordWatch.badge(r, "lo", O.location, data.tz)}</td>`, txt: (r) => f(r.lo, 0, "°") },
       { l: ["High"], def: "Blended daily high for the calendar day. Small numbers: weighted guidance spread (10th–90th percentile across all sources; not a calibrated probability). Hover a range for the ensembles-only range.", tier: 1, cell: (r) => `<td class="num"><span class="hi">${f(r.hi, 0, "°")}</span>${rng(r.hiR, 0, r.ensR.hi, moWhy(r, r.modelsOnly && r.modelsOnly.hi))}${recordWatch.badge(r, "hi", O.location, data.tz)}</td>`, txt: (r) => f(r.hi, 0, "°") },
       { l: ["Precip"], def: "Blended liquid-equivalent precipitation for the calendar day, with its guidance spread.", tier: 1,
-        cell: (r) => r.qpf == null && r.accGap ? gapCell(r) : `<td class="num">${f(r.qpf, 2, '"')}${rng(r.qpfR, 2, r.ensR.qpf, moWhy(r, r.modelsOnly && r.modelsOnly.qpf))}</td>`, txt: (r) => r.qpf == null && r.accGap ? gapTxt(r) : f(r.qpf, 2, '"') },
+        cell: (r) => r.qpf == null && r.accGap ? gapCell(r) : r.qpf == null && r.qpfRanged && r.qpfBounds ? `<td class="num" data-qpf-range title="${O.esc(qpfRangeTip)}">${qpfRangeText(r)}</td>`
+          : `<td class="num">${f(r.qpf, 2, '"')}${rng(r.qpfR, 2, r.ensR.qpf, moWhy(r, r.modelsOnly && r.modelsOnly.qpf))}${r.qpfRanged && r.qpfBounds && qpfRangeWide(r) ? `<div class="msg" data-qpf-range title="${O.esc(qpfRangeTip)}">${qpfRangeText(r)} with 3/6-h windows</div>` : ""}</td>`,
+        txt: (r) => r.qpf == null && r.accGap ? gapTxt(r) : r.qpf == null && r.qpfRanged && r.qpfBounds ? qpfRangeText(r) : f(r.qpf, 2, '"') },
       { l: ["Snow"], def: O.Data.commercial ? "Blended snowfall (each model's own published snowfall, never converted from rain amounts; not ground accumulation). Shown from 0.05\"." : "Blended snowfall (model snow at Open-Meteo's 7:1 ratio; not ground accumulation). Shown from 0.05\".", tier: 3, cell: (r) => r.sn == null && r.accGap ? gapCell(r) : `<td class="num">${r.sn != null && r.sn >= 0.05 ? f(r.sn, 1, '"') : "—"}</td>`, txt: (r) => r.sn == null && r.accGap ? gapTxt(r) : (r.sn != null && r.sn >= 0.05 ? f(r.sn, 1, '"') : "—") },
       { l: ["Ens. chance", "≥0.01″"], def: "Ensemble threshold chance: the weighted share of ECMWF ENS and GEFS members with at least 0.01 in. over this calendar day. Not the same as the maximum hourly PoP.", tier: 1,
         cell: (r) => !r.chance && r.accGap ? gapCell(r) : `<td class="num">${r.chance ? `<span title="Share of ${r.chance.members} ensemble members with 0.01 in. or more this calendar day, weighted by system">${O.pct5(r.chance.v)}</span>` : "—"}</td>`, txt: (r) => !r.chance && r.accGap ? gapTxt(r) : (r.chance ? `${O.pct5(r.chance.v)} (${r.chance.members} members)` : "—") },
@@ -590,15 +600,16 @@
     if (!r) { el.innerHTML = ""; return; }
     const ids = [...new Set([...r.parts.hi, ...r.parts.lo, ...r.parts.qpf].map((p) => p.id))].sort((a, b) => SOURCES.findIndex((m) => m.id === a) - SOURCES.findIndex((m) => m.id === b));
     const get = (k, id) => r.parts[k].find((p) => p.id === id);
-    const cell = (k, id, d, u) => { const p = get(k, id); return p ? `${p.v.toFixed(d)}${u}${p.prorated ? "*" : ""} <span class="msg">${Math.round(p.share * 100)}%</span>` : '<span class="msg">—</span>'; };
+    const cell = (k, id, d, u) => { const p = get(k, id); return !p ? '<span class="msg">—</span>' : p.ranged ? `${p.range[0].toFixed(d)}–${p.range[1].toFixed(d)}${u}† <span class="msg">range</span>` : `${p.v.toFixed(d)}${u}${p.prorated ? "*" : ""} <span class="msg">${Math.round(p.share * 100)}%</span>`; };
     el.innerHTML = `<div class="section-title">What's driving the blend · ${O.fmtDay(r.k)}</div>
       <p class="section-sub">Each source's own value for this calendar day and its share of the weight for that variable (${O.esc(C.blend.PRESETS[preset].label)}). Ensembles show the mean of their members' own highs, lows and totals.</p>
       <div class="tablewrap" tabindex="0" role="region" aria-label="Forecast detail table; use Previous and Next columns for additional fields"><table><thead><tr><th style="text-align:left">Source</th><th>High · share</th><th>Low · share</th><th>Precip · share</th><th>Members</th></tr></thead><tbody>
       ${ids.map((id) => { const p = get("hi", id) || get("qpf", id) || get("lo", id); return `<tr><td style="text-align:left">${O.esc(NAMES[id] || id)}</td><td class="num">${cell("hi", id, 0, "°")}</td><td class="num">${cell("lo", id, 0, "°")}</td><td class="num">${cell("qpf", id, 2, '"')}</td><td class="num">${p && p.n > 1 ? p.n : "—"}</td></tr>`; }).join("")}
       <tr><td style="text-align:left" class="msg">Weighted guidance spread (10–90%)</td><td class="num msg">${sp(r.hiR, 0)}</td><td class="num msg">${sp(r.loR, 0)}</td><td class="num msg">${sp(r.qpfR, 2)}</td><td></td></tr>
       <tr><td style="text-align:left" class="msg">Ensembles only (10–90%)</td><td class="num msg">${sp(r.ensR.hi, 0)}</td><td class="num msg">${sp(r.ensR.lo, 0)}</td><td class="num msg">${sp(r.ensR.qpf, 2)}</td><td></td></tr>
-      <tr><td style="text-align:left"><b>Blend</b></td><td class="num"><b>${f(r.hi, 0, "°")}</b></td><td class="num"><b>${f(r.lo, 0, "°")}</b></td><td class="num"><b>${f(r.qpf, 2, '"')}</b>${r.qpfBounds ? `<div class="msg" style="font-size:10.5px">${r.qpfBounds[0].toFixed(2)}–${r.qpfBounds[1].toFixed(2)} with NWS at its bounds</div>` : ""}</td><td></td></tr></tbody></table></div>
-      <p class="msg">* NWS total prorated assuming a uniform rate inside intervals that cross the day's edges.</p>`;
+      <tr><td style="text-align:left"><b>Blend</b></td><td class="num"><b>${f(r.hi, 0, "°")}</b></td><td class="num"><b>${f(r.lo, 0, "°")}</b></td><td class="num"><b>${f(r.qpf, 2, '"')}</b>${r.qpfBounds ? `<div class="msg" style="font-size:10.5px">${r.qpfBounds[0].toFixed(2)}–${r.qpfBounds[1].toFixed(2)} ${r.qpfRanged ? "with every source at its bounds" : "with NWS at its bounds"}</div>` : ""}</td><td></td></tr></tbody></table></div>
+      <p class="msg">* NWS total prorated assuming a uniform rate inside intervals that cross the day's edges.</p>${r.parts.qpf.some((p) => p.ranged) ? `
+      <p class="msg">† 3- or 6-hourly model windows cross the day's edges, so that source's total is a range (windows inside the day counted fully, the edge windows from none to all of them), never prorated. It widens the blend's range and is not in the blend's own number.</p>` : ""}`;
   }
 
   /* NWS vs blend over each official NWS period's own hours. */
@@ -793,7 +804,7 @@
       C.blend.dailyRows(data, ws, { rules }).forEach((r) => recs.push(C.verify.record({ kind: "calendar-day", source: `blend:${p}`, location: loc, retrievedAt: at, cycle: null,
         window: { key: r.win, tz: data.tz }, contributors: r.contrib, weights: rules ? { ...ws, rules: {...rules,referenceMs:data.viewedAt} } : ws,
         values: { hi: r.hi, lo: r.lo, qpf: r.qpf, snow: r.sn, gust: r.gust, hiP10P90: r.hiR, loP10P90: r.loR, chance01: r.chance ? r.chance.v : null, nwsPrecipProrated: r.prorated,
-          parts: { hi: r.parts.hi.map((x) => [x.id, x.v, x.w]), lo: r.parts.lo.map((x) => [x.id, x.v, x.w]), qpf: r.parts.qpf.map((x) => [x.id, x.v, x.w]) } } })));
+          parts: { hi: r.parts.hi.map((x) => [x.id, x.v, x.w]), lo: r.parts.lo.map((x) => [x.id, x.v, x.w]), qpf: r.parts.qpf.map((x) => (x.ranged ? [x.id, null, x.w, x.range] : [x.id, x.v, x.w])) } } })));
     });
     if (nws && nws.ok) nws.periods.forEach((p) => recs.push(C.verify.record({ kind: p.isDaytime ? "nws-day" : "nws-night", source: "nws", location: loc, retrievedAt: at,
       cycle: nws.status.updated.forecast ? new Date(nws.status.updated.forecast).toISOString() : null, window: { key: `${p.startTime}/${p.endTime}` }, contributors: [`NWS ${nws.office}`],
