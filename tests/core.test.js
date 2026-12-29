@@ -560,5 +560,24 @@ eq([C.config.metaIds.meteofrance_seamless, C.config.metaIds.jma_seamless], ["met
   eq(C.blend.sourceValue(md, "snowfall", "sum", [0, 1], { ms }).v, 1, "model snowfall: inside the hourly range, the hours alone (unchanged)");
   eq(C.blend.sourceValue({ ...md, iv: { precipitation: md.iv.snowfall } , h: { precipitation: md.h.snowfall } }, "precipitation", "sum", [2, 3, 4, 5, 6, 7], { ms }), null, "model precipitation windows are not used (snowfall only)");
 }
+/* ---------- commercial preferred preset: Brad's first-48 h 2 m temperature weights (heads-up#84 8196485041) ---------- */
+{
+  const B48 = { nws: 4.75, ecmwf_ens: 4, ncep_nbm_conus: 3, gfs_hrrr: 2.5, ncep_rrfs_conus: 2.5, rrfs_ens: 1.5, ecmwf_aifs025_single: 1.25, ecmwf_ifs025: 1,
+    icon_seamless: 1, gem_seamless: 1, ukmo_seamless: 1, gefs: 0.75, meteofrance_seamless: 0.75, gfs_seamless: 0.5 };
+  eq(C.blend.COMMERCIAL_TEMP48.weights, B48, "commercial temp48: exactly Brad's fourteen weights, no others");
+  const P = C.blend.PREFERRED.weights, ws = C.blend.presetWeights("preferred", C.config.blend, {}, { commercial: true }), R = C.blend.presetRules("preferred", { commercial: true });
+  const now = Date.parse("2026-12-29T20:00:00Z"), ms = Array.from({ length: 96 }, (_, i) => now + i * 3600e3), D = { ms, viewedAt: now }, at = (i) => C.blend.periodRules(D, R, [i]);
+  const all = [...new Set([...Object.keys(P), ...Object.keys(B48)])], wAt = (i, v) => Object.fromEntries(all.map((id) => [id, C.blend.w(ws, at(i), id, v)]).filter(([, x]) => x > 0));
+  eq([wAt(0, "temperature_2m"), wAt(47, "temperature_2m")], [B48, B48], "commercial temp48: hours 0 and 47 use Brad's temperature weights");
+  eq([wAt(48, "temperature_2m"), wAt(95, "temperature_2m")], [P, P], "commercial temp48: from hour 48, temperature uses the preferred preset");
+  eq(["precipitation", "wind_gusts_10m", "dew_point_2m"].map((v) => [wAt(0, v), wAt(60, v)]), Array(3).fill([P, P]), "commercial temp48: every other variable keeps the preset at every lead");
+  eq([C.blend.presetWeights("preferred", C.config.blend, {}), C.blend.presetRules("preferred")], [{ ...P }, C.blend.PREFERRED.rules], "personal profile: the preferred preset is unchanged");
+  /* renormalised among the sources present: NWS 10 °F and GFS 20 °F only */
+  const t = ms.map((m) => C.time.toLocal(m, "UTC")), mk = (v) => ({ h: { temperature_2m: ms.map(() => v) }, d: {} });
+  const rows = C.blend.dailyRows({ times: t, ms, tz: "UTC", dtimes: [], viewedAt: now, models: { nws: { ...mk(10), kind: "nws" }, gfs_seamless: mk(20) } }, ws, { rules: R });
+  const d1 = rows.find((r) => r.k === "2026-12-30"), d3 = rows.find((r) => r.k === "2027-01-01");
+  near(d1.hi, (4.75 * 10 + 0.5 * 20) / 5.25, 1e-9, "commercial temp48: a day inside 48 h blends NWS and GFS at 4.75 : 0.5, missing models renormalised out");
+  near(d3.hi, (3 * 10 + 0.75 * 20) / 3.75, 1e-9, "commercial temp48: a day past 48 h blends them at the preset's 3 : 0.75");
+}
 console.log(`ok - ${n} checks passed`);
 

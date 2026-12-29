@@ -217,6 +217,13 @@
     if (["preferred", "custom", null].includes(store.get("ops_blend_preset", null))) store.set("ops_blend_preset", "near48");
     store.set("ops_near48_default_v1", true);
   }
+  /* v3 -> v4 (Brad's first-48 h temperature weights): only a nearTemp still at v3's untouched default is replaced; edited
+     weights, near, far, the preset and the scope stay as the visitor left them */
+  if (store.get("ops_scoped_default_version", null) === Core.blend.CUSTOM_DEFAULTS_V3.id) {
+    const spec = Core.config.blend, old = store.get("ops_blend_period_weights_v1", null), next = Core.blend.upgradeProfilesV4(old, [...spec.extra, ...spec.models]);
+    if (next !== old) { store.set("ops_blend_period_weights_before_" + Core.blend.CUSTOM_DEFAULTS.id, old); store.set("ops_blend_period_weights_v1", next); }
+    store.set("ops_scoped_default_version", Core.blend.CUSTOM_DEFAULTS.id);
+  }
   /* User-requested scoped defaults, installed once without rewriting old recipes. */
   if (store.get("ops_scoped_default_version", null)!==Core.blend.CUSTOM_DEFAULTS.id) {
     const old=store.get("ops_blend_period_weights_v1",null);

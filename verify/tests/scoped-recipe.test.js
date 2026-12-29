@@ -30,8 +30,13 @@ const early = NORM.normalize(raw, { ...cap, startedAt: new Date(Date.parse(R.eff
 ok(!early.blends[R.id] && early.recipesNotApplied.some((x) => x.id === R.id), "not applied to captures made before it existed");
 console.log(`ok - ${n} scoped-recipe checks passed`);
 
-const V3=BL.recipes.find(r=>r.id===C.blend.CUSTOM_DEFAULTS.id);
-eq({weights:V3.weights,rules:V3.rules},{weights:site.ws,rules:site.rules},'v3 matches website defaults');
+/* v3 stays frozen when the website moves on (v4, 2026-12-29: Brad's first-48 h temperature weights); it must still equal the
+   site's defaults with v3's first-48 h temperature weights */
+const V3=BL.recipes.find(r=>r.id===C.blend.CUSTOM_DEFAULTS_V3.id);
+const v3src=[...C.config.blend.extra,...C.config.blend.models].map((m)=>({id:m.id,w:m.w})),v3prof=C.blend.defaultProfiles(v3src);
+v3prof.nearTemp=Object.fromEntries(v3src.map(m=>{const w=C.blend.CUSTOM_DEFAULTS_V3.nearTemp[m.id]||0;return [m.id,{on:w>0,w:w||m.w||0}];}));
+const siteV3=C.blend.scopedWeights(v3prof);
+eq({weights:V3.weights,rules:V3.rules},{weights:siteV3.ws,rules:siteV3.rules},'v3 matches the website defaults of its time');
 eq(U.configHash({weights:V3.weights,rules:V3.rules}),BL.FROZEN[V3.id],'v3 recipe hash is frozen');
 const tuneTime=Date.parse(V3.effectiveFrom)+6*3600e3;
 const tuneStart=Date.parse(new Date(tuneTime).toISOString().slice(0,10)+'T00:00Z');
