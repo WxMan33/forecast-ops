@@ -101,6 +101,10 @@ consistent(B2)
 ok_cf = {"rules": [{"id": "runs-7d", "enabled": True, "conditions": {"prefix": "data/runs/"}, "deleteObjectsTransition": {"condition": {"type": "Age", "maxAge": 604800}}}]}
 ok_s3 = {"Rules": [{"ID": "pts", "Status": "Enabled", "Filter": {"Prefix": "data/runs/points/"}, "Expiration": {"Days": 7}}]}
 assert m.check_lifecycle(ok_cf) == 1 and m.check_lifecycle(ok_s3) == 1 and m.check_lifecycle({"rules": []}) == 0
+assert m.check_lifecycle({"result": ok_cf, "success": True}) == 1 and m.check_lifecycle({"result": {"rules": []}}) == 0
+for bad, why in [({"result": {"rules": [{"id": "env", "conditions": {"prefix": "data/"}}]}, "success": True}, "'data/'"),   # Cloudflare API envelope
+                 ({"lifecycle": [{"id": "x"}]}, "no 'rules'"), ({"rules": ["data/runs/"]}, "list of rules")]:
+    stops(lambda: m.check_lifecycle(bad), why)
 feeds, _ = m.load_feeds(F)
 for bad, why in [({"rules": [{"id": "all", "enabled": True, "conditions": {}}]}, "whole bucket"),
                  ({"rules": [{"id": "data", "enabled": True, "conditions": {"prefix": "data/"}}]}, "'data/'"),

@@ -50,8 +50,14 @@ def rule_prefix(rule):
 
 def check_lifecycle(doc):
     """Stop unless every rule is limited to data/runs/. Disabled rules count too: enabling one later must stay safe."""
-    rules = doc.get("rules", doc.get("Rules", [])) if isinstance(doc, dict) else doc
-    if not isinstance(rules, list): raise Stop("lifecycle: expected a list of rules")
+    if isinstance(doc, dict) and isinstance(doc.get("result"), dict): doc = doc["result"]   # Cloudflare API envelope
+    if isinstance(doc, dict):
+        if "rules" in doc: rules = doc["rules"]
+        elif "Rules" in doc: rules = doc["Rules"]
+        elif not doc: rules = []
+        else: raise Stop("lifecycle: no 'rules' or 'Rules' list in the document (refusing to treat it as no rules)")
+    else: rules = doc
+    if not isinstance(rules, list) or not all(isinstance(r, dict) for r in rules): raise Stop("lifecycle: expected a list of rules")
     for i, r in enumerate(rules):
         p = rule_prefix(r)
         if not p.startswith("data/runs/"):
