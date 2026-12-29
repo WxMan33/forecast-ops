@@ -3,7 +3,8 @@ name: Refresh NOAA point files (feeds/points)
 # minutes are billed). Schedules only run from main, so this file does nothing until it is merged.
 # Two schedules, from measured S3 finish times (ws3, #84 8108123033):
 #   HRRR + NBM at cycle + 2:20 (their 48 h / f168 files are complete by then)        about 2.5 min
-#   GFS + GEFS at cycle + 5:05 (GFS f168 lands about 4.3 h after the cycle, GEFS 4.8 h) about 3.5 min
+#   GFS + GEFS at cycle + 5:35 (GFS f240 lands about 4.6-4.8 h after the cycle; GEFS's last member, p30 f168,
+#     at 5.00 h, Dec 27 18Z to Dec 28 18Z; 5:05 left 5 minutes)                         about 3.5 min
 #   ECMWF at 00/12Z + 8:50, from the Google mirror (Dec 28 00Z: AIFS done 5:32, IFS 7:36, ENS 8:22 after the cycle)
 #     IFS + AIFS about 0.3 GB a run (~0.6 GB/day); ENS adds 3.2 GB a run (~6.4 GB/day), only when ECMWF_ENS is on.
 #     ECMWF open data is CC BY 4.0: every file carries its "© ECMWF" attribution.
@@ -13,7 +14,7 @@ name: Refresh NOAA point files (feeds/points)
 on:
   schedule:
     - cron: "20 2,8,14,20 * * *"
-    - cron: "5 5,11,17,23 * * *"
+    - cron: "35 5,11,17,23 * * *"
     - cron: "50 8,20 * * *"
   workflow_dispatch:
 permissions:
@@ -47,7 +48,7 @@ jobs:
         run: |
           case "$SCHEDULE" in
             "20 2,8,14,20 * * *") jobs="hrrr-sites nbm-sites hrrr-snowmaking-region" ;;
-            "5 5,11,17,23 * * *") jobs="gfs-sites gefs-sites" ;;
+            "35 5,11,17,23 * * *") jobs="gfs-sites gefs-sites" ;;
             "50 8,20 * * *") jobs="ifs-sites aifs-sites" ;;
             *) jobs="hrrr-sites nbm-sites hrrr-snowmaking-region gfs-sites gefs-sites ifs-sites aifs-sites" ;;
           esac
