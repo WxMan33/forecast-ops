@@ -16,7 +16,8 @@ EXPECT = {"arpege": "Etalab-2.0", "gem": "ECCC-End-Use", "icon": "GeoNutzV", "uk
 assert {k: m["license"] for k, m in ip.MODELS.items()} == EXPECT
 assert ip.MODELS["ukmo"]["licenseActual"] == "CC-BY-SA-4.0", "UKMO: ShareAlike, kept off the commercial path"
 assert ip.MODELS["gem"]["attribution"] == "Data Source: Environment and Climate Change Canada" and "AMQPS" in ip.MODELS["gem"]["retrieval"]
-assert ip.MODELS["arpege"]["attribution"] == "Météo-France"
+assert ip.MODELS["arpege"]["attribution"] == "Météo-France" and ip.MODELS["arpege"]["licenseUrl"] == "https://www.etalab.gouv.fr/licence-ouverte-open-licence/", \
+    "ARPEGE carries its Licence Ouverte 2.0 link, printed beside its credit (ws4, #84 8198653063)"
 assert "DWD" in ip.MODELS["icon"]["attribution"] and "GeoNutzV" in ip.MODELS["icon"]["legalNotice"] and "blended" in ip.MODELS["icon"]["changeNotice"]
 for k, m in ip.MODELS.items():
     assert m["terms"].startswith("https://") and m["attribution"] and m["sourceUrl"].startswith("https://"), k

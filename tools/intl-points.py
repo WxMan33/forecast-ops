@@ -119,6 +119,7 @@ MODELS["arpege"] = {"root": MF_ROOT, "decoder": "package", "locator": "nearest",
                                "cloud_cover": ("tcc", "entire atmosphere", "inst")},
                     "none_at_analysis": {"gust"}, "cycles": 6,
                     "license": "Etalab-2.0", "attribution": "Météo-France",
+                    "licenseUrl": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/",
                     "sourceUrl": "https://www.data.gouv.fr/datasets/donnees-arpege-resolution-0-25deg/",
                     "terms": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/"}
 for _m in MODELS.values(): _m.setdefault("license", PENDING)
