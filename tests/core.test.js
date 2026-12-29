@@ -588,11 +588,12 @@ eq([C.config.metaIds.meteofrance_seamless, C.config.metaIds.jma_seamless], ["met
   /* the blend: the number from sources with a total; a ranged source widens the bounds only (shares unchanged), no proration */
   const c = C.blend.combine([{ id: "a", r: { v: 10 } }, { id: "b", r: { v: null, ranged: true, range: [6, 18] } }], (id) => ({ a: 1, b: 3 }[id]));
   eq(c.v, 10, "blend number: the source with a total only");
-  eq(c.bounds, [(10 + 3 * 6) / 4, (10 + 3 * 18) / 4], "blend bounds: every source at its low and high end, at its weight");
+  eq(c.winRange, [(10 + 3 * 6) / 4, (10 + 3 * 18) / 4], "window range: every source at its low and high end, at its weight");
+  eq(c.bounds, null, "the number's own bounds (NWS proration) are not widened by a ranged source (ws2)");
   eq(c.ranged, true, "the blend says a source was ranged");
   eq(c.parts.map((p) => [p.id, p.share, !!p.ranged]), [["a", 1, false], ["b", 0, true]], "a ranged source has no share of the number");
   const only = C.blend.combine([{ id: "b", r: { v: null, ranged: true, range: [6, 18] } }], () => 2);
-  eq([only.v, only.bounds], [null, [6, 18]], "only ranged sources: no number, the range");
+  eq([only.v, only.bounds, only.winRange], [null, null, [6, 18]], "only ranged sources: no number, the window range");
   eq(C.blend.combine([{ id: "a", r: { v: 10 } }], () => 1).bounds, null, "no ranged or prorated source: no bounds, as before");
   /* through aggregate: a day with an hourly model and a 3-hourly model */
   const times = ms.map((m) => new Date(m).toISOString().slice(0, 16)), use = Array.from({ length: 24 }, (_, k) => k + 5);
@@ -600,9 +601,22 @@ eq([C.config.metaIds.meteofrance_seamless, C.config.metaIds.jma_seamless], ["met
   const ag = C.blend.aggregate(data, { gfs_seamless: 1, ecmwf_ifs025: 1 }, use, use);
   near(ag.qpf, 2.4, 1e-9, "aggregate: the number is the hourly model's 24 h total (2.4), the 3-hourly model is not prorated into it");
   eq(ag.qpfRanged, true, "aggregate: says the precipitation had a ranged source");
-  near(ag.qpfBounds[0], (2.4 + 0.3 * 7) / 2, 1e-9, "aggregate: lower bound with IFS's windows inside the day only"); near(ag.qpfBounds[1], (2.4 + 0 + 0.3 * 7 + 0.6) / 2, 1e-9, "aggregate: upper bound with both edge windows");
+  near(ag.qpfWin[0], (2.4 + 0.3 * 7) / 2, 1e-9, "aggregate: window range low end with IFS's windows inside the day only"); near(ag.qpfWin[1], (2.4 + 0 + 0.3 * 7 + 0.6) / 2, 1e-9, "aggregate: high end with both edge windows");
+  eq(ag.qpfBounds, null, "aggregate: no NWS proration, so no bounds on the number");
   eq(ag.prorated, false, "aggregate: nothing prorated");
   near(ag.hi, 6, 1e-9, "aggregate: temperature unaffected");
+  /* ws2's case and a sweep: the number always lies inside its own bounds, whatever ranged sources add */
+  const ws2c = C.blend.combine([{ id: "a", r: { v: 1 } }, { id: "b", r: { v: null, ranged: true, range: [0, 0.2] } }], (id) => ({ a: 1, b: 3 }[id]));
+  eq([ws2c.v, ws2c.bounds], [1, null], "ws2's case: 1.00 x1 + ranged [0, 0.20] x3 gives 1.00, with no bounds that exclude it");
+  near(ws2c.winRange[1], 0.4, 1e-9, "ws2's case: the window range is labelled separately (0.25-0.40)");
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let k = 0; k < 300; k++) {
+    const list = Array.from({ length: 1 + Math.floor(rnd() * 5) }, (_, j) => { const t = rnd(); const lo = rnd() * 2, hi = lo + rnd() * 2;
+      return { id: "s" + j, r: t < 0.3 ? { v: null, ranged: true, range: [lo, hi] } : t < 0.5 ? { v: lo + rnd() * (hi - lo), prorated: true, range: [lo, hi] } : { v: lo } }; });
+    const cc = C.blend.combine(list, () => 0.25 + rnd() * 3);
+    if (cc.v != null && cc.bounds) assert.ok(cc.bounds[0] - 1e-9 <= cc.v && cc.v <= cc.bounds[1] + 1e-9, "the number lies inside its own bounds " + JSON.stringify(cc));
+  }
+  n++;
 }
 console.log(`ok - ${n} checks passed`);
 
