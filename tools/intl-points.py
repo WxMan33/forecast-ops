@@ -12,19 +12,25 @@ quality codes, missing / unavailableHours. Only the download and decode differ, 
   ARPEGE  multi-field GRIB2 packages per lead window, CCSDS-packed, no index: each package is read whole once.
 No Open-Meteo, no substitution: a field or hour that is not in the publisher's files is null with a quality code.
 
-LICENCE: every model here is written with license "pending-review", which the commercial profile refuses
-(assets/ops-point.js COMMERCIAL_OK). A model goes on the commercial path only when the coordinator records its clearance
-and its entry's license is changed to the cleared identifier in a reviewed change.
+LICENCES (source-term review, heads-up#84 8197697769): each file carries its publisher's own licence ID and the terms that
+licence requires, which OpsPoint.LICENSES checks before a commercial page or export may use it:
+  ARPEGE  Etalab-2.0 (Licence Ouverte 2.0): credit "Météo-France", the data's last-update date, the source URL.
+  GEM     ECCC-End-Use: "Data Source: Environment and Climate Change Canada" and the licence link. ECCC's usage policy asks
+          systematic downloads to use its AMQPS notifications; this HTTPS reader is the prototype (see "retrieval").
+  ICON    GeoNutzV: DWD's credit, the legal notice, and a notice that the values were point-extracted and blended.
+  UKMO    pending-review: the Met Office feed is CC BY-SA 4.0 (ShareAlike), refused on the commercial path until reviewed.
+Nothing is relabelled as public domain or CC BY.
 
 Local and read-only: writes only the --out directory. Requires eccodes (2.50.x), numpy and h5py.
 """
-import argparse, concurrent.futures as cf, datetime as dt, hashlib, importlib.util, io, math, re, threading, time, urllib.parse
+import argparse, concurrent.futures as cf, datetime as dt, email.utils, hashlib, importlib.util, io, math, re, threading, time, urllib.parse
 from pathlib import Path
 
 _spec = importlib.util.spec_from_file_location("noaa_points", Path(__file__).with_name("noaa-points.py"))
 nop = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(nop)
 UTC = nop.UTC
 PENDING = "pending-review"
+LAST_MODIFIED = {}  # package URL -> its Last-Modified (UTC ISO), recorded as each package is read
 
 
 def _q(c): return urllib.parse.quote(f"{c:%Y-%m-%dT%H:%M}")
@@ -44,7 +50,11 @@ MODELS = {
                         "wind_v_10m": ("V_10M", "10 m", "v"), "wind_gusts_10m": ("VMAX_10M", "10 m", "inst"),
                         "cloud_cover": ("CLCT", "entire atmosphere", "inst")},
              "none_at_analysis": {"VMAX_10M"}, "cycles": 6,
-             "attribution": "Deutscher Wetterdienst (DWD), ICON, DWD Open Data",
+             "license": "GeoNutzV", "attribution": "Source: Deutscher Wetterdienst (DWD), ICON global",
+             "legalNotice": ("DWD open data under the Geodatennutzungsverordnung (GeoNutzV, "
+                             "https://www.gesetze-im-internet.de/geonutzv/); DWD terms: https://www.dwd.de/EN/service/copyright/copyright_node.html"),
+             "changeNotice": "point-extracted from the native grid and blended with other models by Forecast Ops",
+             "sourceUrl": "https://opendata.dwd.de/weather/nwp/v1/m/icon/p/",
              "terms": "https://www.dwd.de/EN/service/copyright/copyright_node.html"},
     # GEM global (GDPS, 15 km) at 00/12Z: hourly files to 84 h, then 3-hourly to 240 h (the hour folders past 84 h
     # hold only every third hour). Precip-Accum is the total since the run start: a 3 h step is one 3 h interval.
@@ -56,7 +66,11 @@ MODELS = {
                        "wind_v_10m": ("WindV_AGL-10m", "10 m", "v"), "wind_gusts_10m": ("WindGust_AGL-10m", "10 m", "inst"),
                        "cloud_cover": ("TotalCloudCover_Sfc", "entire atmosphere", "inst")},
             "none_at_analysis": set(), "cycles": 12,
-            "attribution": "Environment and Climate Change Canada (ECCC), GDPS, MSC Datamart",
+            "license": "ECCC-End-Use", "attribution": "Data Source: Environment and Climate Change Canada",
+            "licenseUrl": "https://eccc-msc.github.io/open-data/licence/readme_en/",
+            "sourceUrl": "https://dd.weather.gc.ca/today/model_gdps/15km/",
+            "retrieval": ("HTTPS reads of MSC Datamart (prototype). ECCC's usage policy asks systematic downloads to use its AMQPS "
+                          "notification service: https://eccc-msc.github.io/open-data/en/usage-policy/"),
             "terms": "https://eccc-msc.github.io/open-data/licence/readme_en/"},
     # UKMO global (10 km): hourly to 54 h, 3-hourly to 144 h, 6-hourly to 168 h (00/12Z; 06/18Z run to about 69 h).
     # Precipitation is published per window (PT01H, PT03H, PT06H) ending at each step. Wind is published as speed
@@ -74,7 +88,9 @@ MODELS = {
                         "wind_gusts_10m": ("wind_gust_at_10m", "10 m", "inst"),
                         "cloud_cover": ("cloud_amount_of_total_cloud", "entire atmosphere", "inst")},
              "none_at_analysis": set(), "cycles": 12,
+             "license": "pending-review", "licenseActual": "CC-BY-SA-4.0",
              "attribution": "Met Office, global deterministic 10 km, Met Office Open Data on AWS",
+             "sourceUrl": "https://registry.opendata.aws/met-office-global-deterministic/",
              "terms": "https://registry.opendata.aws/met-office-global-deterministic/"},
 }
 # Météo-France ARPEGE global 0.25°: hourly to 48 h, then 3-hourly to 102 h, every 6 h. Published only as large packages
@@ -102,9 +118,12 @@ MODELS["arpege"] = {"root": MF_ROOT, "decoder": "package", "locator": "nearest",
                                "wind_v_10m": ("10v", "10 m", "v"), "wind_gusts_10m": ("gust", "10 m", "inst"),
                                "cloud_cover": ("tcc", "entire atmosphere", "inst")},
                     "none_at_analysis": {"gust"}, "cycles": 6,
-                    "attribution": "Météo-France, ARPEGE, meteo.data.gouv.fr",
+                    "license": "Etalab-2.0", "attribution": "Météo-France",
+                    "sourceUrl": "https://www.data.gouv.fr/datasets/donnees-arpege-resolution-0-25deg/",
                     "terms": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/"}
 for _m in MODELS.values(): _m.setdefault("license", PENDING)
+# source fields written into each file when the model has them (the terms its licence requires, OpsPoint.LICENSES)
+TERM_KEYS = ("sourceUrl", "licenseUrl", "legalNotice", "changeNotice", "retrieval", "licenseActual")
 
 UNIT_ALIASES = {"K": "K", "m s-1": "m s-1", "m s**-1": "m s-1", "m/s": "m s-1", "kg m-2": "kg m-2", "kg m**-2": "kg m-2",
                 "%": "%", "1": "(0 - 1)", "(0 - 1)": "(0 - 1)", "degree": "°", "degrees": "°", "m": "m"}
@@ -317,6 +336,9 @@ class FileCollector:
                     tmp.seek(0); tmp.truncate(); h_ = hashlib.sha256(); n = 0
                     with urllib.request.urlopen(urllib.request.Request(url, headers=dict(nop.UA)), timeout=120) as r:
                         size = int(r.headers.get("Content-Length", -1))
+                        if r.headers.get("Last-Modified"):  # Licence Ouverte asks for the date of the data's last update
+                            with self.lock:
+                                LAST_MODIFIED[url] = email.utils.parsedate_to_datetime(r.headers["Last-Modified"]).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
                         while True:
                             b = r.read(1 << 20)
                             if not b: break
@@ -479,9 +501,16 @@ def build(model, cycle, points, workers):
         nop.Collector = real
     m = MODELS[model]
     feed.update({"method": "intl-points-v1", "source": m["root"], "license": m["license"], "licenseTerms": m["terms"],
-                 "attribution": m["attribution"] + "; point values extracted by Forecast Ops"})
+                 "attribution": m["attribution"]})
+    feed.update({k: m[k] for k in TERM_KEYS if m.get(k)})
+    if model == "arpege":  # Licence Ouverte: the date of the last update of the data used (the newest package's Last-Modified)
+        used = {m["url"](cycle, None, h) for h in m["hours"](cycle)}
+        stamps = [LAST_MODIFIED[u] for u in used if u in LAST_MODIFIED]
+        if len(stamps) != len(used): raise SystemExit("arpege: a package used has no Last-Modified; the licence needs the update date")
+        feed["dataUpdated"] = max(stamps)
     if m["license"] == PENDING:
-        feed["licenseNote"] = "not cleared for commercial use yet: the commercial profile refuses this file until its licence is recorded"
+        feed["licenseNote"] = ("not cleared for commercial use: the commercial profile refuses this file"
+                               + (f" (the feed is {m['licenseActual']}, under review)" if m.get("licenseActual") else ""))
     feed.pop("frozen_precip_percent", None)
     if model == "ukmo":
         feed["wind"] = "published as 10 m speed and from-direction; u and v are formed from them only to write speed and direction"

@@ -74,6 +74,8 @@ jobs:
       - run: python tools/rrfs-point-test.py
       - name: Point files (noaa-points), offline, including the quality contract when present
         run: pip install -q eccodes==2.50.0 && python tools/noaa-points-test.py
+      - name: International point files (intl-points), offline, with the licence gate end to end
+        run: python tools/intl-points-test.py
       - name: Data-quality reader (codes v1), when present
         if: hashFiles('tests/data-quality.test.mjs') != ''
         run: node tests/data-quality.test.mjs
