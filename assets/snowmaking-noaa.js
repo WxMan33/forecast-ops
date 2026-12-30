@@ -20,6 +20,11 @@
   const feedUrl = (D, path) => (D && typeof D.pointsUrl === "function" ? D.pointsUrl(null, undefined, false, { file: path.replace(/^feeds\/points\//, "") }) : path);
   const HRRR_FILE = "feeds/points/hrrr-snowmaking-region.json", NBM_FILE = "feeds/points/nbm-sites.json";
   const FRESH_H = 12;       // a cycle older than this is not used (the Region map's rule)
+  /* parity S2: GFS and ECMWF IFS, for comparison only (the models table and the run board's "models differ"), never in the
+     screen's hours. Their age limits are the site's own (assets/point-sources.js; tests/snowmaking-noaa.test.js checks
+     they match): both run less often than HRRR and NBM and publish later */
+  const MAX_AGE_H = { hrrr: FRESH_H, nbm: FRESH_H, gfs: 30, ifs: 24 };
+  const COMPARE = [{ id: "gfs", file: "feeds/points/gfs-sites.json", name: "GFS" }, { id: "ifs", file: "feeds/points/ifs-sites.json", name: "ECMWF IFS" }];
   const DRY_MM = 0.1;       // a 3 h or 6 h NBM window at or under this is dry (0.004 in, the page's own "no precipitation")
   const BAND_HPA = 30;      // how far the standard-atmosphere pressure could be off (the Blend path's band)
   const NEAR_DEG = 0.01;    // a file entry within this of the resort's point is that point
@@ -33,7 +38,8 @@
   const PTYPES = new Set(["rain", "snow", "sleet", "freezing_rain", "mix"]);
   /* the collector's names behind what this page reads, per model (a gap in any other field doesn't matter here) */
   const USED = { hrrr: ["temperature_2m", "dew_point_2m", "surface_pressure", "wind_speed_10m", "wind_gusts_10m", "precipitation", "rain_flag", "snow_flag", "freezing_rain_flag", "ice_pellets_flag"],
-    nbm: ["temperature_2m", "dew_point_2m", "wind_speed_10m", "wind_gusts_10m"] }; // NBM precipitation and snowfall gaps past 48 h are by design (3 h and 6 h windows), handled per hour
+    nbm: ["temperature_2m", "dew_point_2m", "wind_speed_10m", "wind_gusts_10m"], gfs: ["temperature_2m", "dew_point_2m", "wind_speed_10m", "wind_gusts_10m"],
+    ifs: ["temperature_2m", "dew_point_2m", "wind_speed_10m", "wind_gusts_10m"] }; // NBM precipitation and snowfall gaps past 48 h are by design (3 h and 6 h windows), handled per hour
   const UNITS = { temperature_2m: "°C", dew_point_2m: "°C", surface_pressure: "hPa", wind_speed_10m: "kn", wind_gusts_10m: "kn", precipitation: "mm", snowfall: "cm" };
 
   /* the file's entry for the point, or why the file can't be used (never assumed: a wrong model, unit, licence, an old or
@@ -43,7 +49,7 @@
     if (file.model !== model) return { why: `the file is ${file.model ? String(file.model).toUpperCase() : "an unnamed model"}, not ${model.toUpperCase()}` };
     if (commercial && !COMMERCIAL_OK.has(file.license)) return { why: file.license ? `its licence (${file.license}) isn't cleared for commercial use` : "it states no licence" };
     const age = (now - Date.parse(file.cycle)) / H;
-    if (!(age >= 0 && age <= FRESH_H)) return { why: `${model.toUpperCase()} run ${Number.isFinite(age) ? Math.round(age) + " h old" : "time unknown"}` };
+    if (!(age >= 0 && age <= MAX_AGE_H[model])) return { why: `${model.toUpperCase()} run ${Number.isFinite(age) ? Math.round(age) + " h old" : "time unknown"}` };
     const errs = file.stats && Number.isFinite(file.stats.errorCount) ? file.stats.errorCount : 0;
     const gaps = Object.keys(file.unavailableHours || {}).filter((k) => USED[model].includes(k.split("@")[0])).length;
     if (errs || gaps) return { why: `part of the ${model.toUpperCase()} run failed to download (${errs ? errs + " file errors" : gaps + (gaps === 1 ? " field" : " fields") + " with missing hours"})` };
@@ -84,7 +90,10 @@
      - precipitation stays at the step's resolution and is never split: an hour in a dry step (or a dry 6 h window when the
        step has no total) is dry; an hour in a wet or unknown one has an unknown amount and type (ptype null, "type
        unresolved", never dry). A one-hour step keeps its amount, with snowfall, and no type, as on the Blend path. */
-  function nbmHours(e, C, pHpa) {
+  function nbmHours(e, C, pHpa) { return stepHours(e, C, pHpa, "nbm"); }
+  /* NBM, GFS and IFS share one layout: hourly values, then 3 h or 6 h steps with the longer precipitation windows under
+     intervals. Pressure: the standard atmosphere at the forecast point (none of the three carries surface pressure) */
+  function stepHours(e, C, pHpa, src) {
     const { file, hr, iv } = e, v = (k, i) => (Array.isArray(hr[k]) && Number.isFinite(hr[k][i]) ? hr[k][i] : null);
     const ts = file.times.map((t) => Date.parse(t)), out = [];
     const wins = (iv.precipitation || []).map((w) => ({ s: Date.parse(w.s), e: Date.parse(w.e), v: w.v })).filter((w) => Number.isFinite(w.s) && Number.isFinite(w.e) && Number.isFinite(w.v));
@@ -96,7 +105,7 @@
         const wbF = rh == null || pHpa == null ? null : C.wetBulbF(tF, rh, pHpa);
         const band = wbF == null ? null : Math.max(Math.abs(C.wetBulbF(tF, rh, pHpa + BAND_HPA) - wbF), Math.abs(C.wetBulbF(tF, rh, pHpa - BAND_HPA) - wbF));
         const ws = lerp("wind_speed_10m", i, f), wg = lerp("wind_gusts_10m", i, f);
-        const h = { t, src: "nbm", tempF: tF, tdF: cToF(tdC), rh, pressureHpa: pHpa, pressureSource: "standard", wbF, wbPressureBandF: band == null ? null : +band.toFixed(3),
+        const h = { t, src, tempF: tF, tdF: cToF(tdC), rh, pressureHpa: pHpa, pressureSource: "standard", wbF, wbPressureBandF: band == null ? null : +band.toFixed(3),
           windMph: ws == null ? null : ws * KN_MPH, gustMph: wg == null ? null : wg * KN_MPH, interp: k > 0, stepH,
           ...dirFields(ws, k === 0 ? v("wind_direction_10m", i) : null), borrowed: [] };
         if (stepH === 1 && pr != null) Object.assign(h, { precipIn: pr * MM_IN, snowIn: sn == null ? null : sn * CM_IN });
@@ -113,7 +122,7 @@
 
   /* the page's data from the two files (either may be missing or refused; HRRR is required, since NBM's pressure comes
      from it). Blend hour = HRRR where it has an hour, else NBM. */
-  function build({ hrrr, nbm, site, now, C, commercial = false }) {
+  function build({ hrrr, nbm, gfs = null, ifs = null, site, now, C, commercial = false }) {
     const he = entry(hrrr, "hrrr", site, now, { commercial });
     if (!he.hr) throw new Error(`NOAA HRRR at this resort unavailable (${he.why})`);
     const hH = hrrrHours(he, C);
@@ -125,9 +134,14 @@
     const blend = ts.map((t) => byT.get(t) || nH.find((h) => h.t === t)).filter(Boolean);
     const sources = { hrrr: { name: "HRRR", hours: hH } };
     if (nH.length) sources.nbm = { name: "NBM", hours: nH };
+    const compare = {};
+    COMPARE.forEach((c) => { const f = c.id === "gfs" ? gfs : ifs, ce = f && !f.error ? entry(f, c.id, site, now, { commercial }) : { why: `the ${c.name} file didn't load${f && f.reason ? ` (${f.reason})` : ""}` };
+      const hs = ce.hr ? stepHours(ce, C, pN, c.id) : [];
+      compare[c.id] = { name: c.name, cycle: ce.hr ? f.cycle : null, why: ce.hr ? null : ce.why, missingPoint: !!ce.missingPoint, license: ce.hr ? f.license : null, end: hs.length ? hs[hs.length - 1].t + H : null };
+      if (hs.length) sources[c.id] = { name: c.name, hours: hs, compareOnly: true }; });
     return { blend, sources, trace: null, elevM, elevSource: own ? "site" : "hrrr", elevFt: elevM == null ? null : Math.round(elevM * M_FT / 10) * 10, pressureHpa: pN,
       hrrrCycle: hrrr.cycle, nbmCycle: ne.hr ? nbm.cycle : null, nbmWhy: ne.hr ? null : ne.why, nbmMissingPoint: !!ne.missingPoint,
-      hrrrEnd: hEnd, nbmEnd: nEnd, end: Math.max(hEnd || 0, nEnd || 0) || null };
+      compare, ecmwf: !!sources.ifs, hrrrEnd: hEnd, nbmEnd: nEnd, end: Math.max(hEnd || 0, nEnd || 0) || null };
   }
 
   /* nights past the last NOAA hour, as run-board entries (C.nights lists only nights that have hours) */
@@ -149,15 +163,15 @@
 
   async function load({ site, D, C, now = Date.now() }) {
     const commercial = D.commercial === true;
-    const [hrrr, nbm] = await Promise.all([D.getJSON(feedUrl(D, HRRR_FILE), 15).catch(() => null), D.getJSON(feedUrl(D, NBM_FILE), 15).catch(() => null)]);
-    const b = build({ hrrr, nbm, site, now, C, commercial });
+    const [hrrr, nbm, gfs, ifs] = await Promise.all([HRRR_FILE, NBM_FILE, ...COMPARE.map((c) => c.file)].map((f) => D.getJSON(feedUrl(D, f), 15).catch(() => null)));
+    const b = build({ hrrr, nbm, gfs, ifs, site, now, C, commercial });
     const hr = Math.floor(now / H) * H, cut = (hs) => hs.filter((x) => x.t >= hr - 24 * H);
     b.blend = cut(b.blend); Object.values(b.sources).forEach((s) => { s.hours = cut(s.hours); });
-    return { now: hr, hours: b.blend, fb: b, models: Object.fromEntries(Object.entries(b.sources).map(([id, s]) => [id, s.hours])), meta: {}, srcNames: { hrrr: "HRRR", nbm: "NBM" },
+    return { now: hr, hours: b.blend, fb: b, models: Object.fromEntries(Object.entries(b.sources).map(([id, s]) => [id, s.hours])), meta: {}, srcNames: { hrrr: "HRRR", nbm: "NBM", gfs: "GFS", ifs: "ECMWF IFS" },
       retrievedAt: (hrrr && hrrr.__retrievedAt) || new Date(now).toISOString(), live: true, noaa: true, noaaInfo: b };
   }
 
-  const api = { HRRR_FILE, NBM_FILE, feedUrl, FRESH_H, DRY_MM, BAND_HPA, pStd, zStd, entry, hrrrHours, nbmHours, build, beyondNights, load };
+  const api = { HRRR_FILE, NBM_FILE, COMPARE, MAX_AGE_H, feedUrl, FRESH_H, stepHours, DRY_MM, BAND_HPA, pStd, zStd, entry, hrrrHours, nbmHours, build, beyondNights, load };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof window !== "undefined") window.SnowmakingNoaa = api;
 })();

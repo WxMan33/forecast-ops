@@ -15,7 +15,7 @@ ok(!copies.length, `a copy of the ECMWF credit outside ops-data.js: ${copies.joi
 /* the rule catches a copy */
 ok(NOTICE.test('const C = "ECMWF open data: © ECMWF, CC BY 4.0, values extracted and processed by Forecast Ops";'), "the copy rule finds a literal");
 /* the scripts that credit ECMWF read OpsData.ECMWF_CREDIT, and their pages load ops-data.js before them */
-const USERS = { "assets/beta-ui.js": ["event-beta.html", "meteorologist-beta.html", "docs/beta/event-sample.html"] };
+const USERS = { "assets/beta-ui.js": ["event-beta.html", "meteorologist-beta.html", "docs/beta/event-sample.html"], "assets/snowmaking.js": ["snowmaking.html"] };
 /* every page that loads one of these scripts is listed (beta-ui.js needs OpsData when it loads) */
 const pagesAll = [...fs.readdirSync(root).filter((f) => f.endsWith(".html")), ...fs.readdirSync(path.join(root, "docs/beta")).filter((f) => f.endsWith(".html")).map((f) => "docs/beta/" + f)];
 for (const js of Object.keys(USERS)) { const got = pagesAll.filter((f) => read(f).includes(js)).sort();

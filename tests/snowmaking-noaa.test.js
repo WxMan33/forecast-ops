@@ -29,6 +29,40 @@ test("parity S1 (option B): NOAA hours carry the one model's wind direction; Zon
   A.equal(one.state, "unknown"); A.equal(one.reason, "wind direction from one model only; check the SE drift rule", "never 'models disagree' for one model");
   A.equal(plan(mk({ dirDeg: null, dirCalm: true, dirAgree: false, dirOneModel: true })).state, "ready", "calm hours clear the rule, as on the Blend path");
   A.match(plan(mk({ dirDeg: 290, dirAgree: false })).reason, /^models disagree on wind direction/, "the Blend path's wording is unchanged"); });
+/* parity S2: GFS and ECMWF IFS compared, never blended. Fixtures: the real files' CVG entry (main 82ceb9a8), trimmed; here
+   moved onto the demo resort and shifted 48 h earlier to line up with the HRRR fixture (synthetic placement, real values) */
+const shift = (f, h) => { const c = JSON.parse(JSON.stringify(f)), d = (s) => new Date(Date.parse(s) - h * H).toISOString().slice(0, 16) + "Z";
+  c.cycle = new Date(Date.parse(c.cycle) - h * H).toISOString(); c.times = c.times.map(d); c.points[0].lat = SITE.lat; c.points[0].lon = SITE.lon;
+  Object.values(c.points[0].members.deterministic.intervals || {}).forEach((ws) => ws.forEach((w) => { w.s = d(w.s); w.e = d(w.e); })); return c; };
+const GFS = shift(fx("gfs-cvg-2026122918.json"), 48), IFS = shift(fx("ifs-cvg-2026122912.json"), 48);
+test("parity S2: GFS and IFS age limits are the site's own (point-sources.js)", () => {
+  const P = require("../assets/point-sources.js"), age = (f) => P.SOURCES.find((s) => s.file === f).maxAgeH;
+  A.equal(N.MAX_AGE_H.gfs, age("gfs")); A.equal(N.MAX_AGE_H.ifs, age("ifs")); A.equal(N.MAX_AGE_H.hrrr, N.FRESH_H); A.equal(N.MAX_AGE_H.nbm, N.FRESH_H); });
+test("parity S2: GFS and IFS are compared, never in the screen's hours; standard-atmosphere pressure; ECMWF flagged", () => {
+  const base = N.build({ hrrr: HRRR, nbm: NBM, site: SITE, now: NOW, C }), b = N.build({ hrrr: HRRR, nbm: NBM, gfs: GFS, ifs: IFS, site: SITE, now: NOW, C });
+  A.deepEqual(b.blend, base.blend, "the screen's hours are unchanged");
+  A.deepEqual(Object.keys(b.sources), ["hrrr", "nbm", "gfs", "ifs"]); A.ok(b.sources.gfs.compareOnly && b.sources.ifs.compareOnly);
+  A.ok(b.sources.gfs.hours.every((h) => h.src === "gfs" && h.pressureHpa === b.pressureHpa && h.pressureSource === "standard"));
+  A.ok(b.sources.ifs.hours.some((h) => h.interp) && b.sources.ifs.hours.every((h) => h.src === "ifs"));
+  A.equal(b.ecmwf, true); A.equal(base.ecmwf, false); A.equal(b.compare.ifs.license, "CC-BY-4.0"); A.equal(b.compare.ifs.cycle, IFS.cycle);
+  A.ok(Math.round((NOW - Date.parse(IFS.cycle)) / H) > N.FRESH_H, "an IFS run older than HRRR's 12 h is still used (24 h)");
+  const cw = C.compareWindows(b, C.DEMO_PROFILE, { now: NOW }); A.deepEqual(Object.keys(cw.per), ["hrrr", "nbm", "gfs", "ifs"]); A.equal(cw.per.ifs.name, "ECMWF IFS"); });
+test("parity S2: the run board's 'models differ' now has independent models for nights 4-7", () => {
+  const warm = JSON.parse(JSON.stringify(IFS)); warm.points[0].members.deterministic.hourly.temperature_2m = warm.points[0].members.deterministic.hourly.temperature_2m.map((v) => (v == null ? v : v + 6));
+  const nightsWith = (ifs) => { const b = N.build({ hrrr: HRRR, nbm: NBM, gfs: GFS, ifs, site: SITE, now: NOW, C }), models = Object.fromEntries(Object.entries(b.sources).map(([k, s]) => [k, s.hours]));
+    return C.nights(C.classify(b.blend, C.DEMO_PROFILE), C.DEMO_PROFILE, { tz: TZ, now: NOW, count: 7, models }).filter((n) => n.outlook); };
+  const same = nightsWith(IFS), apart = nightsWith(warm);
+  A.ok(apart.length && apart.every((n) => n.models && n.models.gfs != null && n.models.ifs != null), "GFS and IFS reach nights 4-7");
+  A.ok(apart.every((n) => n.disagree === true && n.spreadF >= 3), "IFS 6 °C warmer: every outlook night reads models differ");
+  A.ok(same.some((n) => n.models && Object.keys(n.models).length >= 2), "the real runs are compared too"); });
+test("parity S2: a GFS or IFS file that can't be used is named, not compared", () => {
+  const old = N.build({ hrrr: HRRR, nbm: NBM, gfs: GFS, ifs: { ...IFS, cycle: new Date(NOW - 25 * H).toISOString() }, site: SITE, now: NOW, C });
+  A.equal(old.sources.ifs, undefined); A.match(old.compare.ifs.why, /IFS run 25 h old/); A.equal(old.ecmwf, false);
+  const off = N.build({ hrrr: HRRR, nbm: NBM, gfs: fx("gfs-cvg-2026122918.json"), ifs: null, site: SITE, now: NOW, C });
+  A.equal(off.sources.gfs, undefined); A.match(off.compare.ifs.why, /didn't load/);
+  A.match(N.build({ hrrr: HRRR, nbm: NBM, gfs: { error: true, reason: "HTTP 404" }, site: SITE, now: NOW, C }).compare.gfs.why, /the GFS file didn't load \(HTTP 404\)/);
+  const nc = N.build({ hrrr: HRRR, nbm: NBM, gfs: GFS, ifs: { ...IFS, license: "CC-BY-NC-4.0" }, site: SITE, now: NOW, C, commercial: true });
+  A.equal(nc.sources.ifs, undefined); A.match(nc.compare.ifs.why, /isn't cleared for commercial use/); });
 test("HRRR hours: 48 hour-starting hours at the resort, its own surface pressure and precipitation type, in page units", () => {
   const b = N.build({ hrrr: HRRR, nbm: null, site: SITE, now: NOW, C }), hs = b.sources.hrrr.hours, raw = HRRR.points.find((p) => p.id === "demo-a").members.deterministic.hourly;
   A.equal(hs.length, 48, "49 times; the last has no next hour, so no amount, and is dropped");

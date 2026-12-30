@@ -37,13 +37,20 @@ async function screen(browser, base, query, { hrrr = HRRR, nbm = NBM } = {}) {
   await page.route('**/*', (r) => { const u = r.request().url();
     if (u.includes('/feeds/points/hrrr-snowmaking-region.json')) return r.fulfill({ body: hrrr, contentType: 'application/json' });
     if (u.includes('/feeds/points/nbm-sites.json')) return r.fulfill({ body: nbm, contentType: 'application/json' });
+    if (/\/feeds\/points\/(gfs|ifs)-sites\.json/.test(u)) return r.fulfill({ status: 404, body: '' });
     if (u.startsWith(base)) return r.continue(); outside.push(u); return r.abort(); });
   await page.goto(base + '/snowmaking.html?' + query); await page.waitForSelector('body[data-ready]', { timeout: 30000 }); await page.waitForTimeout(300);
   const got = await page.evaluate(() => { const tx = (s) => ((document.querySelector(s) || {}).textContent || '').replace(/\s+/g, ' ').trim();
     return { ready: document.body.dataset.ready, profile: document.documentElement.dataset.profile || null, source: tx('#smSource'), head: tx('#smHead'), why: tx('#smHead [data-error]'), region: tx('#smRegion') }; });
   await ctx.close(); return { ...got, errors, openMeteo: outside.filter((u) => /open-meteo\.com/.test(u)), outside };
 }
-async function view(browser, base, { nbm, at = T0, phone = false, shot = null }) {
+/* parity S2: the real GFS and IFS files' CVG entry (main 82ceb9a8, trimmed), moved onto the resort and shifted 48 h earlier
+   to line up with the HRRR fixture (synthetic placement, real values). Every other case answers 404 for them */
+const SHIFTED = (f) => { const j = JSON.parse(fs.readFileSync(path.join(FX, f), 'utf8')), d = (s) => new Date(Date.parse(s) - 48 * 3600e3).toISOString().slice(0, 16) + 'Z';
+  j.cycle = new Date(Date.parse(j.cycle) - 48 * 3600e3).toISOString(); j.times = j.times.map(d); Object.assign(j.points[0], { id: 'demo-a', lat: 39.14717, lon: -84.88726 });
+  Object.values(j.points[0].members.deterministic.intervals || {}).forEach((ws) => ws.forEach((w) => { w.s = d(w.s); w.e = d(w.e); })); return JSON.stringify(j); };
+const GFS_AT = SHIFTED('gfs-cvg-2026122918.json'), IFS_AT = SHIFTED('ifs-cvg-2026122912.json');
+async function view(browser, base, { nbm, gfs = null, ifs = null, at = T0, phone = false, shot = null }) {
   const ctx = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 900 } });
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
@@ -51,6 +58,8 @@ async function view(browser, base, { nbm, at = T0, phone = false, shot = null })
   await page.route('**/*', (r) => { const u = r.request().url();
     if (u.includes('/feeds/points/hrrr-snowmaking-region.json')) return r.fulfill({ body: HRRR, contentType: 'application/json' });
     if (u.includes('/feeds/points/nbm-sites.json')) return r.fulfill({ body: nbm, contentType: 'application/json' });
+    if (u.includes('/feeds/points/gfs-sites.json')) return gfs ? r.fulfill({ body: gfs, contentType: 'application/json' }) : r.fulfill({ status: 404, body: '' });
+    if (u.includes('/feeds/points/ifs-sites.json')) return ifs ? r.fulfill({ body: ifs, contentType: 'application/json' }) : r.fulfill({ status: 404, body: '' });
     return u.startsWith(base) ? r.continue() : r.abort(); });
   await page.goto(base + '/snowmaking.html?site=perfect-north'); await page.waitForSelector('body[data-ready]', { timeout: 30000 }); await page.waitForTimeout(500);
   const got = await page.evaluate(() => { const tx = (s) => (document.querySelector(s) || {}).textContent || '';
@@ -60,7 +69,7 @@ async function view(browser, base, { nbm, at = T0, phone = false, shot = null })
       nights: [...document.querySelectorAll('.sm-night')].map((n) => ({ status: n.dataset.status, text: n.textContent.replace(/\s+/g, ' ').trim() })),
       note: tx('#smNights .sm-note'), models: [...document.querySelectorAll('.sm-mtable tbody th')].map((t) => t.textContent.trim()),
       tl: srcRow ? [...new Set([...srcRow.querySelectorAll('td')].map((t) => t.textContent))] : [],
-      data: tx('#smDetails p'), pressure: tx('#smDetails p[data-pressure]'), overflow: ol ? ol.scrollWidth - ol.clientWidth : null, docOverflow: document.documentElement.scrollWidth - innerWidth }; });
+      data: tx('#smDetails p'), details: tx('#smDetails'), credit: (window.OpsData || {}).ECMWF_CREDIT || '', mline: tx('#smModels .sm-mline'), pressure: tx('#smDetails p[data-pressure]'), overflow: ol ? ol.scrollWidth - ol.clientWidth : null, docOverflow: document.documentElement.scrollWidth - innerWidth }; });
   if (shot && out) await page.screenshot({ path: path.join(out, shot), fullPage: true });
   await ctx.close(); return { ...got, errors };
 }
@@ -95,6 +104,15 @@ async function view(browser, base, { nbm, at = T0, phone = false, shot = null })
     const s = await view(browser, base, { nbm: NBM_AT_RESORT, at: T0 + 13 * 3600e3 });
     check(s.ready === 'error' && !s.errors.length, 'stale HRRR run: not used; the offline Blend fallback shows the unavailable state', { ready: s.ready, errors: s.errors });
 
+    /* parity S2: GFS and ECMWF IFS in the per-model timing and the Details, for comparison only; ECMWF credited only when used */
+    const m = await view(browser, base, { nbm: NBM_AT_RESORT, gfs: GFS_AT, ifs: IFS_AT, shot: 'noaa-compare.png' });
+    check(m.ready === '1' && !m.errors.length && m.models[0] === 'NOAA (HRRR, then NBM)' && m.models.includes('GFS') && m.models.includes('ECMWF IFS') && m.tl.join() === 'HRRR,NBM',
+      'S2: the models table adds GFS and ECMWF IFS; the timeline is still HRRR, then NBM', { models: m.models, tl: m.tl, errors: m.errors });
+    /* here GFS and IFS find a run two nights before NBM's: the line names the days, never "start 1 AM – 2 AM" */
+    check(/^Models differ: start Mon \d+\u202fAM – Wed \d+\u202fAM, end Mon \d+\u202f[AP]M – Wed \d+\u202f[AP]M/.test(m.mline), 'S2: "models differ" names the days when the runs fall on different nights', m.mline);
+    check(/For comparison only, not in these hours: GFS \(to [A-Z][a-z]{2}, [A-Z][a-z]{2} \d+, \d+ [AP]M E[SD]T\) and ECMWF IFS \(to [A-Z][a-z]{2}, [A-Z][a-z]{2} \d+, \d+ [AP]M E[SD]T\)/.test(m.data) && /^ECMWF open data: © ECMWF, CC BY 4\.0, /.test(m.credit) && m.details.includes(m.credit) && /GFS and ECMWF IFS, compared only, use the same standard-atmosphere pressure/.test(m.details),
+      'S2: Details say GFS and IFS are compared only, their pressure, and credit ECMWF', m.details.slice(0, 600));
+    check(!/© ECMWF|CC BY/.test(b.details) && /Not compared: GFS \(the GFS file didn't load \(HTTP 404\)\); ECMWF IFS \(the ECMWF IFS file didn't load \(HTTP 404\)\)/.test(b.data), 'S2: without IFS, no ECMWF credit; the files not compared are named', b.data.slice(-300));
     /* feed path (heads-up#84): on a preview host (no feeds/ there) both files are read from the main Pages site, through
        OpsData.pointsUrl; the page itself is served from this checkout under the preview's address */
     { const PREVIEW = 'https://forecast-ops-beta.pages.dev', MAIN = 'https://wxman33.github.io/forecast-ops/feeds/points/';

@@ -95,7 +95,9 @@
   let modelTable = "";
   function renderModels(cw) {
     const el = $("smModels"); modelTable = ""; if (!cw) { el.hidden = true; return; } el.hidden = false;
-    const span = (a, b) => (a === b ? hourTxt(a) : `${hourTxt(a)} – ${hourTxt(b)}`), names = Object.values(cw.per).map((w) => w.name);
+    /* the day too when the models' times fall on different days (parity S2: GFS or IFS can find a run on another night) */
+    const sameDay = (a, b) => dayTxt(a) === dayTxt(b), at = (t, d) => (d ? `${fmt(t, { weekday: "short" })} ${hourTxt(t)}` : hourTxt(t));
+    const span = (a, b) => (a === b ? hourTxt(a) : `${at(a, !sameDay(a, b))} – ${at(b, !sameDay(a, b))}`), names = Object.values(cw.per).map((w) => w.name);
     let line;
     if (cw.agree) line = `Models agree within 1 h (${names.join(", ")})`;
     else if (cw.spread) line = `Models differ: start ${span(cw.spread.start.min, cw.spread.start.max)}, end ${span(cw.spread.end.min, cw.spread.end.max)}, ${cw.spread.hours.min === cw.spread.hours.max ? cw.spread.hours.min : cw.spread.hours.min + "–" + cw.spread.hours.max} h`;
@@ -461,11 +463,21 @@
       + `Through ${i.hrrrEnd ? at(i.hrrrEnd) : "48 h"}: HRRR, with wet bulb from its temperature, dew point and surface pressure, and rain, snow, sleet and freezing rain from its own precipitation type (sleet counts as mixed). `
       + (i.nbmEnd ? `After that, to ${at(i.nbmEnd)}: NBM, with wet bulb from its temperature and dew point (pressure below). NBM gives a value every 3 hours here: temperature, dew point and wind for the two hours between are drawn straight from one to the next. Its precipitation is a 3-hour total and is never split into hours: an hour in a dry 3 hours is dry, and an hour in a wet one shows as "type unresolved" (NBM has no precipitation type), never as dry. `
         : `${i.nbmMissingPoint ? "This resort isn't on the NBM point list yet, so there is no NOAA guidance after HRRR." : `NBM wasn't usable (${esc(i.nbmWhy)}), so there is no NOAA guidance after HRRR.`} `)
-      + `Nights past the last NOAA hour read "Beyond NOAA guidance". Your Blend recipe isn't used. Retrieved ${esc(fmt(Date.parse(data.retrievedAt), { hour: "numeric", minute: "2-digit", timeZoneName: "short" }))}.`;
+      + compareText(i)
+      + `Nights past the last NOAA hour read "Beyond NOAA guidance". Your Blend recipe isn't used.`
+      + (i.ecmwf ? ` Licence: NOAA, public domain; ${esc(window.OpsData.ECMWF_CREDIT)}.` : "") + ` Retrieved ${esc(fmt(Date.parse(data.retrievedAt), { hour: "numeric", minute: "2-digit", timeZoneName: "short" }))}.`;
+  }
+  /* parity S2: GFS and ECMWF IFS compare with the screen (models table, run board), never feed its hours */
+  function compareText(i) {
+    /* GFS and IFS run 2 weeks ahead: the date as well as the weekday, so "to Tue" is never read as this Tuesday */
+    const at = (ms) => esc(fmt(ms, { weekday: "short", month: "short", day: "numeric", hour: "numeric", timeZoneName: "short" }));
+    const c = i.compare || {}, used = Object.values(c).filter((x) => x.end), not = Object.values(c).filter((x) => !x.end);
+    return (used.length ? `For comparison only, not in these hours: ${used.map((x) => `${esc(x.name)} (to ${at(x.end)})`).join(" and ")}, each with wet bulb from its temperature and dew point at the standard-atmosphere pressure (below); they appear in the per-model timing and the run board's "models differ". ` : "")
+      + (not.length ? `Not compared: ${not.map((x) => `${esc(x.name)} (${x.missingPoint ? "this resort isn't on its point list yet" : esc(x.why)})`).join("; ")}. ` : "");
   }
   function noaaPressure() {
     const i = data.noaaInfo;
-    return `HRRR hours use HRRR's own surface pressure. ${i.nbmEnd ? `NBM carries no pressure, so NBM hours use the standard atmosphere ${i.elevSource === "site" ? `at ${esc(i.elevFt.toLocaleString("en-US"))} ft (${Math.round(i.pressureHpa)} hPa), the USGS 3DEP elevation at the forecast point (it may be the base area: about 1 hPa less per 8 m higher up)` : i.pressureHpa != null ? `at about ${esc(i.elevFt.toLocaleString("en-US"))} ft (${Math.round(i.pressureHpa)} hPa): the height HRRR's median surface pressure here corresponds to, so it is HRRR's pressure carried forward, this week's weather included` : "(height unknown)"}. Weather moves real pressure by a few hPa to about 30 hPa.` : "No standard-atmosphere hours: NBM isn't in use here."}`;
+    return `HRRR hours use HRRR's own surface pressure. ${i.nbmEnd ? `NBM carries no pressure, so NBM hours use the standard atmosphere ${i.elevSource === "site" ? `at ${esc(i.elevFt.toLocaleString("en-US"))} ft (${Math.round(i.pressureHpa)} hPa), the USGS 3DEP elevation at the forecast point (it may be the base area: about 1 hPa less per 8 m higher up)` : i.pressureHpa != null ? `at about ${esc(i.elevFt.toLocaleString("en-US"))} ft (${Math.round(i.pressureHpa)} hPa): the height HRRR's median surface pressure here corresponds to, so it is HRRR's pressure carried forward, this week's weather included` : "(height unknown)"}. Weather moves real pressure by a few hPa to about 30 hPa.` : "No standard-atmosphere hours: NBM isn't in use here."}` + (Object.values(i.compare || {}).some((x) => x.end) ? ` ${Object.values(i.compare).filter((x) => x.end).map((x) => esc(x.name)).join(" and ")}, compared only, ${i.pressureHpa != null ? `use the same standard-atmosphere pressure (${Math.round(i.pressureHpa)} hPa)` : "have no pressure (height unknown), so no wet bulb"}.` : "");
   }
   /* paired-input coverage over the next 72 h (BlendPath trace): the sources used, the least recipe temperature weight retained,
      and heavy drops (a source with 25%+ of that weight missing its dew point) */
