@@ -6,6 +6,9 @@ workflow use them without running that whole suite, so an unrelated assertion in
 feed from being published (ws2's item 6, heads-up#84).
   python tools/point-feed-check.py --feed FILE [FILE ...]   exit 1 (with the assertion) if a feed is malformed
   python tools/point-feed-check.py --publishable FILE       exit 3 (with the reason) if it shouldn't replace the published one
+  python tools/point-feed-check.py --feed FILE --sites POINTS   also: every point in the feed is one of POINTS' reviewed
+      sites for the feed's model (tools/points/points.json or region-snowmaking.json), with the same name and position
+      (Brad's standing venue rule, on the output: whatever the collector was given, nothing off the list is published)
 """
 import argparse, datetime as dt, importlib.util, json, math, sys
 from pathlib import Path
@@ -115,12 +118,34 @@ def publishable(path):
     return True, "ok"
 
 
+FEED_POINT_KEYS = {"id", "name", "lat", "lon", "grid", "members"}
+
+
+def check_sites(path, sites):
+    """Every point in the feed is a reviewed site from the points file SITES for the feed's model: same id, name, lat and
+    lon, and no other keys. A failure names the point by its position only, never by id or name: the reason can reach a
+    public log, and a point that isn't on the list may be a private one."""
+    f = json.loads(Path(path).read_text())
+    listed = {p["id"]: p for p in m.load_points(sites, f["model"])}
+    assert f["points"], "no points"
+    for i, p in enumerate(f["points"]):
+        assert isinstance(p, dict) and set(p) <= FEED_POINT_KEYS, f"point {i}: keys other than {sorted(FEED_POINT_KEYS)}"
+        site = listed.get(p.get("id"))
+        assert site is not None, f"point {i}: not one of {Path(sites).name}'s reviewed sites for {f['model']}"
+        assert all(p.get(k) == site[k] for k in ("name", "lat", "lon")), f"point {i}: name or position differs from {Path(sites).name}"
+    assert len({p["id"] for p in f["points"]}) == len(f["points"]), "a site appears twice"
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0]); ap.add_argument("--feed", nargs="*", default=[])
     ap.add_argument("--publishable", help="exit 3 (with the reason) if this feed should not replace the published one")
+    ap.add_argument("--sites", help="with --feed: the points file the feed's sites must come from")
     a = ap.parse_args(argv)
     if not a.feed and not a.publishable: ap.error("give --feed FILE or --publishable FILE")
-    for p in a.feed: check_feed(p)
+    if a.sites and not a.feed: ap.error("--sites goes with --feed")
+    for p in a.feed:
+        check_feed(p)
+        if a.sites: check_sites(p, a.sites)
     if a.publishable:
         ok, why = publishable(a.publishable)
         print(("publishable: " if ok else "not publishable: ") + why)

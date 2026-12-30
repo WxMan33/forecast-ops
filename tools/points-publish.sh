@@ -4,7 +4,7 @@
 #
 #   tools/points-publish.sh decide JOB NEW DEST STATUS
 #       NEW is the collector's file for JOB, DEST the published copy (feeds/points/JOB.json), STATUS out/status.txt.
-#       NEW replaces DEST only if it passes the feed checks, is publishable (no decode errors, no missing field, no hour lost
+#       NEW replaces DEST only if it passes the feed checks, carries only reviewed sites, is publishable (no decode errors, no missing field, no hour lost
 #       to an unpublished file) and is a strictly newer cycle, compared as times, never as strings. One line goes to STATUS.
 #       Exit 0: updated.  Exit 3: unchanged, already have this cycle or a newer one.  Exit 1: failed or kept the last good file.
 #   tools/points-publish.sh finish OK DIR STATUS
@@ -38,9 +38,18 @@ cadence() {
   esac
 }
 
+# sites JOB: the reviewed points file this job's sites come from (noaa-points.yml's --points for it)
+sites() {
+  case "$1" in
+    hrrr-snowmaking-region) echo tools/points/region-snowmaking.json ;;
+    *) echo tools/points/points.json ;;
+  esac
+}
+
 decide() {
   local j="$1" new="$2" dest="$3" status="$4" why newc oldc
-  if ! $CHECK --feed "$new" > /dev/null 2>&1; then
+  # the feed checks, and every site in it one of the reviewed sites for this job (the reason stays out of the status)
+  if ! $CHECK --feed "$new" --sites "$(sites "$j")" > /dev/null 2>&1; then
     echo "$j: FAILED (feed validation)" >> "$status"; return 1; fi
   # no pipe here: the exit status must be the check's own, whatever the shell's pipefail setting
   if ! why="$($CHECK --publishable "$new" 2>&1)"; then

@@ -138,6 +138,33 @@ check(any("aifs-sites" in l and "25 h old" in l for l in warn) and not any("ifs-
       "ECMWF: 25 h is past twice its 12 h cadence, exactly 24 h is not")
 check(not any("gfs-sites:" in l and "gefs" not in l for l in warn) and not any("notes" in l for l in warn), "a fresh file, or a file that isn't a point job's, never warns")
 
+# ---- (C) Brad's venue rule on the output: a feed carries only reviewed sites from its job's points file, exactly as listed ----
+UNLISTED_NAME, UNLISTED_ID = "Unlisted Private Site", "zz-unlisted"   # made up; stands for any point not on the list
+def with_points(f, fn):
+    f["points"] = fn(json.loads(json.dumps(f["points"]))); return f
+def add_unlisted(pts):
+    x = json.loads(json.dumps(pts[0])); x.update(id=UNLISTED_ID, name=UNLISTED_NAME, lat=39.1, lon=-84.4); return pts + [x]
+def renamed(pts): pts[0]["name"] = "CVG Airport Hotel"; return pts
+def venue_unlisted(pts): pts[1].update(id="v999", name="v999"); return pts
+def moved(pts): pts[0]["lat"] = round(pts[0]["lat"] + 0.02, 5); return pts
+def extra_key(pts): pts[0]["address"] = "1 Example Way"; return pts
+for why, fn in (("a point that isn't on the list", add_unlisted), ("a listed id under another name", renamed),
+                ("a venue-shaped id that isn't listed", venue_unlisted), ("a listed site moved", moved), ("a point with an extra key", extra_key)):
+    rc, out, after, st, summ = run_step({"gfs-sites": feed(C12)}, {"gfs-sites": with_points(feed(C18), fn), "gefs-sites": "fail"})
+    check(after["gfs-sites"]["cycle"] == C12 and "gfs-sites: FAILED (feed validation)" in st, f"sites: {why}: never published, the last good file stays")
+    leak = [x for x in (UNLISTED_ID, UNLISTED_NAME, "CVG Airport Hotel", "1 Example Way") if x in out + st + summ]
+    if leak: check(False, f"sites: {why}: the run's output names it {leak}")
+check(True, "and no run output ever names the refused point")
+REGION = json.loads((ROOT / "feeds/points/hrrr-snowmaking-region.json").read_text())
+def region(cycle): f = json.loads(json.dumps(REGION)); f["cycle"] = cycle; return f
+HRRR_TIMES = "20 2,8,14,20 * * *"   # hrrr-sites, nbm-sites, hrrr-snowmaking-region
+rc, out, after, st, _ = run_step({}, {"hrrr-sites": "fail", "nbm-sites": "fail", "hrrr-snowmaking-region": region(C18)}, schedule=HRRR_TIMES)
+check(after.get("hrrr-snowmaking-region", {}).get("cycle") == C18, "the Snowmaking region job: its sites come from region-snowmaking.json")
+hr = feed(C18); hr["model"] = "hrrr"
+rc, out, after, st, _ = run_step({}, {"hrrr-sites": hr, "nbm-sites": "fail", "hrrr-snowmaking-region": hr}, schedule=HRRR_TIMES)
+check(after.get("hrrr-sites", {}).get("cycle") == C18 and "hrrr-snowmaking-region" not in after and "hrrr-snowmaking-region: FAILED (feed validation)" in st,
+      "points.json's sites under the region job: refused there, published as hrrr-sites")
+
 # ---- the script on its own ----
 SH = ["bash", str(HERE / "points-publish.sh")]
 CHK = f"{sys.executable} {HERE / 'points-publish-test.py'} --as-checker"
