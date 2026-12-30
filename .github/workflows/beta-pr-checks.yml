@@ -87,6 +87,8 @@ jobs:
         run: node tools/record-potential-replay-check.js /tmp/record-potential-replay
       - name: Winter precipitation-type strip and the smallest phone width (320 px; simulated network)
         run: node tools/winter-ptype-strip-check.js
+      - name: Winter status chip says NO DATA when no source loads (commercial profile; simulated network)
+        run: node tools/winter-no-data-check.js
       - name: Winter site timeline prototype (synthetic Dec 24 snow and snow-to-ice cases; nearby sites; phone and 320 px; simulated network)
         run: node tools/winter-timeline-check.js /tmp/winter-timeline
       - name: Official hazards on Model Blend and Severe (synthetic products; quiet, changed location, nearby-only, stale, Wed-Thu overlap, local midnight; phone)

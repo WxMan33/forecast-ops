@@ -557,8 +557,9 @@
     $("runBtn").disabled = false;
     com = { inputs: { nw, files, where, now: Date.now() }, tz };
     const r = comBuild(), n = Object.keys(r.used).length + (r.nwsOk ? 1 : 0);
-    O.setChip(n ? "COMMERCIAL" : "NO DATA", n ? undefined : "err");
-    O.dataStatus([...(r.nwsOk ? [] : [`NWS: ${r.nwsReason || "no answer"}`]), ...r.missing.map((m) => `${m.name}: ${m.why}`)], tz);
+    const problems = [...(r.nwsOk ? [] : [`NWS: ${r.nwsReason || "no answer"}`]), ...r.missing.map((m) => `${m.name}: ${m.why}`)];
+    /* nothing loaded is NO DATA, never "partial" (dataStatus would say PARTIAL DATA for any problem list) */
+    if (n) O.dataStatus(problems, tz); else O.setChip("NO DATA", "err", problems.join("\n") || "No source answered.");
     /* outside every point site (Brad's Dec 29 line, item 3): said first, in plain words */
     const notCovered = !Object.keys(r.used).length && r.notHere.length > 0;
     $("runMsg").textContent = !n ? "No source is available here on the commercial profile."
