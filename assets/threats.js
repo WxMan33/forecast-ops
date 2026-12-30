@@ -991,7 +991,7 @@
     // outlooks: filled in their own day view (outline only when our model is on); outlines as context in Active now
     const ol = !S.layers.severe || !S.show.spc || wv || fv ? [] : day ? outlooks(day) : outlooks(1);
     // WPC excessive rainfall in the day views: filled when it is the only outlook layer on, dashed outlines over SPC otherwise
-    const el = day && !wv && !fv && S.layers.flood && S.show.ero ? eroOut(day) : [], eroFill = !S.layers.severe && !S.model;
+    const el = day && !wv && !fv && S.show.ero ? eroOut(day) : [], eroFill = !S.layers.severe && !S.model;
     drawnSets.el = el; drawnSets.ol = ol; drawnSets.olFilled = !!filledOl(day, wv, fv);
     map.getSource("ero").setData({ type: "FeatureCollection", features: el.map((p) => feature(p, { color: ERO_COLOR[p.category], edge: eroFill ? shade(ERO_COLOR[p.category]) : ERO_COLOR[p.category], fill: eroFill ? 0.5 : 0, w: eroFill ? 1.2 : 2.8 })) });
     const filled = filledOl(day, wv, fv);
@@ -1416,7 +1416,8 @@
      flooding at the venue). Excessive rainfall forecast at the venue: WPC's outlook for that day, in that day's view. */
   const QUICK = {
     gauges: { on: () => S.layers.flood && S.gauges !== "off", set: (on, day, go) => { if (on) { S.layers.flood = true; if (S.gauges === "off") S.gauges = "flood"; if (go && (viewDay() > 1 || winterView() || fireView())) S.view = "active"; if (go && map && mapLoaded && map.getZoom() < 6 && venue) map.easeTo({ center: [venue.lon, venue.lat], zoom: 7, padding: pad(), duration: 500 }); } else S.gauges = "off"; } },
-    ero: { on: () => S.layers.flood && S.show.ero, set: (on, day, go) => { if (on) { S.layers.flood = true; S.show.ero = true; if (go && day && viewDay() !== day) S.view = "day" + day; } else S.show.ero = false; } },
+    /* the rainfall outlook on its own: never turns the Flood layer (or its warnings) on; from Active now it opens Day 1, where it is drawn */
+    ero: { on: () => S.show.ero, set: (on, day, go) => { if (on) { S.show.ero = true; if (go && day && viewDay() !== day) S.view = "day" + day; else if (!viewDay() && !winterView() && !fireView()) S.view = "day1"; } else S.show.ero = false; } },
   }; // from Layers (go false) these never change the selected time or the map view; a suggestion's button (go true) opens the time it names
   const quickNote = (k) => {
     if (k === "gauges") return !isLive() ? "Live only: gauges have no archive here" : viewDay() > 1 || winterView() || fireView() ? "Observations: drawn in Active now and Today" : map && mapLoaded && map.getZoom() < 6 ? "Drawn when zoomed in to a region" : null;
@@ -1885,7 +1886,7 @@
   }
   const autoWhy = { severe: "a severe storm warning, watch or SPC risk near the venue", flood: "a flood alert or excessive-rainfall risk near the venue", tropical: "a tropical alert or NHC area near the venue", fire: "a fire weather alert or SPC fire risk at the venue", smoke: "an air quality alert in the AirNow forecast for the venue" };
   function autoLayers() {
-    if (!S.auto || !isLive()) return;
+    if (!S.auto || !isLive() || !S.warn) return; // warnings hidden: automatic mode switches no hazard layer back on
     const n = autoNeed(); S.autoNeed = n;
     for (const k of ["fire", "smoke"]) { if (n[k] && !S.layers[k]) { S.layers[k] = true; S.autoAdded[k] = true; } else if (!n[k] && S.autoAdded[k]) { S.layers[k] = false; delete S.autoAdded[k]; } }
   }
@@ -1904,7 +1905,7 @@
     autoLayers();
     const extra = { severe: ["md", "spc", "reports"], flood: ["ero"], tropical: ["nhc"] }, need = S.auto && isLive() ? S.autoNeed || {} : null;
     const feedsOf = (k) => (need && extra[k] ? LAYER_FEEDS[k].filter((f) => !extra[k].includes(f) || need[k]) : LAYER_FEEDS[k]);
-    const keys = isLive() ? [...new Set(["alerts", ...Object.keys(LAYER_FEEDS).filter((k) => S.layers[k]).flatMap(feedsOf)])].sort() : [], k = keys.join(",");
+    const keys = isLive() ? [...new Set(["alerts", ...Object.keys(LAYER_FEEDS).filter((k) => S.layers[k]).flatMap(feedsOf), ...(S.show.ero ? ["ero"] : [])])].sort() : [], k = keys.join(",");
     syncZoneArea();
     if (Live.setZoneFamilies) { const zf = isLive() ? Object.keys(LAYER_FEEDS).filter((x) => LAYER_FEEDS[x].includes("alerts")).join(",") : ""; if (zf !== zoneFamKey) { zoneFamKey = zf; Live.setZoneFamilies(zf ? zf.split(",") : []); } } // zone outlines for the hazards shown only
     if (k === feedKey || !Live.setFeeds) return; feedKey = k;
@@ -2247,7 +2248,7 @@
     const i = e.target; if (!i.matches("input")) return;
     if (i.dataset.layer) { S.auto = false; S.layers[i.dataset.layer] = i.checked; if ((!S.layers.winter && winterView()) || (!S.layers.fire && fireView())) S.view = "active"; }
     else if (i.hasAttribute("data-radar")) S.radar = i.checked;
-    else if (i.hasAttribute("data-nws")) { S.warn = i.checked; if (i.checked && !DEFAULT_LAYERS.some((k) => S.layers[k])) { S.auto = false; DEFAULT_LAYERS.forEach((k) => (S.layers[k] = true)); } }
+    else if (i.hasAttribute("data-nws")) { S.warn = i.checked; if (!i.checked) S.auto = false; if (i.checked && !DEFAULT_LAYERS.some((k) => S.layers[k])) { S.auto = false; DEFAULT_LAYERS.forEach((k) => (S.layers[k] = true)); } }
     else if (i.dataset.quick && QUICK[i.dataset.quick]) { S.auto = false; QUICK[i.dataset.quick].set(i.checked); startModel(); }
     else if (i.hasAttribute("data-gauges")) { if (i.checked) S.gauges = i.value; }
     else if (i.dataset.show) S.show[i.dataset.show] = i.checked; // map only: the side panel keeps its forecast
