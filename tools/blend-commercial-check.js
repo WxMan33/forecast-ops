@@ -35,6 +35,12 @@ function at(m, ageH) { const f = JSON.parse(JSON.stringify(FILES[m])), d = Math.
   f.cycle = new Date(Date.parse(f.cycle) + d).toISOString().slice(0, 19) + 'Z'; f.generatedAt = new Date(Date.parse(f.cycle) + 3600e3).toISOString().slice(0, 19) + 'Z'; f.times = f.times.map(mv);
   f.points.forEach((p) => Object.values(p.members).forEach((b) => Object.values(b.intervals || {}).forEach((a) => a.forEach((x) => { x.s = mv(x.s); x.e = mv(x.e); }))));
   delete f.sample; return f; }
+/* a SYNTHETIC NBM run out to 11 days (labelled; not a forecast): the 4 h old sample with 6-hourly steps added past its
+   7-day end, as NBM's own file runs, so the axis has a file reaching past the NWS grid */
+function longNbm() { const f = at('nbm', 4), last = Date.parse(f.times[f.times.length - 1]), end = Date.parse(f.cycle) + 264 * 3600e3, add = [];
+  for (let m = last + 6 * 3600e3; m <= end; m += 6 * 3600e3) add.push(new Date(m).toISOString().slice(0, 16) + 'Z');
+  f.points.forEach((p) => Object.values(p.members).forEach((b) => Object.keys(b.hourly).forEach((k) => { const a = b.hourly[k]; b.hourly[k] = a.concat(add.map(() => a[a.length - 1])); })));
+  f.times = f.times.concat(add); f.synthetic = 'NBM run extended to 11 days for tools/blend-commercial-check.js'; return f; }
 /* a synthetic RRFS point feed at CVG (schema 1, as feeds/rrfs-cvg.json) */
 const RRFS_AT = { lat: 39.04456, lon: -84.67229 };
 function rrfsFeed(ageH = 3) { const init = Math.floor((NOW - ageH * 3600e3) / 3600e3) * 3600e3, n = 61, row = (f) => Array.from({ length: n }, (_, i) => f(i));
@@ -64,7 +70,7 @@ function ringFile(model, n, wetShare) { const H = 3600e3, cycle = Date.parse('20
     points: pts.map((p) => ({ ...p, name: p.id, members: Object.fromEntries(keys.map((k, m) => [k, { hourly: { precipitation: Array(57).fill(null), ...(p.id === 'cvg' ? { temperature_2m: Array(57).fill(5) } : {}) }, intervals: { precipitation:
       Array.from({ length: 56 }, (_, i) => cycle + i * 3 * H).map((s) => ({ s: iso(s), e: iso(s + 3 * H), v: s === s0 && m < Math.round(n * wetShare) ? 1 : 0 })) } }])) })) }; }
 
-async function open(browser, base, where, { profile = 'commercial', hrrr = false, ring = false, page = 'blend.html' } = {}) {
+async function open(browser, base, where, { profile = 'commercial', hrrr = false, ring = false, page = 'blend.html', nbm = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'America/New_York' });
   const st = { meteo: 0, outside: {}, points: {}, errors: [] };
   await ctx.route('**/*', async (r) => {
@@ -72,6 +78,7 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
     const pm = /\/feeds\/points\/([a-z]+)-sites\.json$/.exec(u.pathname);
     if (pm) { st.points[pm[1]] = (st.points[pm[1]] || 0) + 1; const age = { nbm: 4, gefs: 8, ifs: 10 }[pm[1]];
       if (ring && (pm[1] === 'ens' || pm[1] === 'gefs')) return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(ringFile(pm[1], pm[1] === 'ens' ? 50 : 31, pm[1] === 'ens' ? .4 : .2)) });
+      if (pm[1] === 'nbm' && nbm) return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(nbm) });
       if (pm[1] === 'hrrr' && hrrr) return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(hrrrFile()) });
       return age ? r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(at(pm[1], age)) }) : r.fulfill({ status: 404, headers: CORS, body: '' }); }
     if (/\/feeds\/rrfs-cvg\.json$/.test(u.pathname)) return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(rrfsFeed()) });
@@ -180,9 +187,33 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
     { const { ctx, p, st } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { profile: 'personal', page: 'index.html' });
       check(st.meteo > 0, `Home, personal profile: Open-Meteo is requested as before (${st.meteo})`);
       check((await meteoWords(p)).some((x) => /Weather data by Open-Meteo/.test(x)), 'Home, personal profile: the Open-Meteo credit is kept'); await ctx.close(); }
+    /* Brad's #261 preview (heads-up#84 8195963580): a 14-day pick stopped at the NWS grid's ~7-day end. The axis now runs
+       to the furthest fresh point file, capped at the pick, and says honestly which sources the late days rest on */
+    { const NB = longNbm(), nbEnd = Date.parse(NB.times[NB.times.length - 1]);
+      const { ctx, p } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { nbm: NB });
+      const w7 = await p.evaluate(() => document.getElementById('dailyWindow').textContent), cap = new Date(Math.floor(NOW / 3600e3) * 3600e3 + 7 * 86400e3 - 3600e3).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'America/New_York' });
+      check(w7.includes(`Forecast through ${cap};`), `horizon: at 7 days the axis stops at the pick (${cap}), even with NBM running further (${w7})`);
+      await p.selectOption('#days', '14'); await p.click('#runBtn');
+      for (let i = 0; i < 80 && !(await p.evaluate(() => !/Requesting/.test(document.getElementById('runMsg').textContent)).catch(() => false)); i++) { await p.clock.runFor(250); await new Promise((r) => setTimeout(r, 40)); }
+      await p.clock.runFor(2000);
+      const a = await p.evaluate(() => ({ w: document.getElementById('dailyWindow').textContent,
+        rows: [...document.querySelectorAll('#daily tbody tr[data-k]')].map((r) => r.dataset.k) }));
+      const lastDay = new Date(nbEnd).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+      check(a.rows.length > 8 && a.rows[a.rows.length - 1] === lastDay, `horizon: 14 days runs to the NBM file's own end, ${lastDay}, not the grid's 7 (${a.rows.length} days, last ${a.rows[a.rows.length - 1]})`);
+      /* the sim's NWS grid ends Tue Nov 17; the GEFS sample and IFS fixture end Wed Nov 18; the long NBM runs to Sun Nov 22 */
+      check(a.w.endsWith(' Forecast through Sun, Nov 22; after Tue, Nov 17 only NBM, GEFS and ECMWF IFS; after Wed, Nov 18 only NBM.'), `horizon: the line says how far it runs and which sources each late stage rests on (${a.w})`);
+      const PSm = require('../assets/point-sources.js'), d0 = Date.parse('2026-11-17T23:00Z');
+      check(PSm.horizon([{ name: 'NBM', end: d0 - 3600e3 }], d0, d0 + 86400e3) === null, 'horizon: no line when no file runs past the NWS grid');
+      await ctx.close(); }
     /* no profile in the address: Model Blend opens on the commercial profile (assets/ops-data.js) */
     { const { ctx, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { profile: '' });
       check(st.meteo === 0 && /Commercial profile/.test(t.msg), `default, no data= in the address: the commercial profile, no Open-Meteo request (${st.meteo})`);
+      await ctx.close(); }
+    /* Brad's #261 preview (heads-up#84 8195963580): he couldn't find Home. Every page's first tab is labelled HOME, goes to
+       index.html and keeps the location */
+    for (const page of ['blend.html', 'winter.html']) { const { ctx, p } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { page });
+      const home = await p.evaluate(() => { const a = document.querySelector('nav a[href*="index.html"]'); return a ? { text: a.textContent.trim(), href: a.getAttribute('href'), first: a === document.querySelector('nav a') } : null; });
+      check(home && home.text === 'HOME' && home.first && /index\.html\?lat=39\.04/.test(home.href), `${page}: the first tab reads HOME and goes to index.html at this location (${JSON.stringify(home)})`);
       await ctx.close(); }
   } finally { await browser.close(); server.close(); }
   console.log(failed ? `${failed} check(s) failed` : 'all Model Blend commercial-profile checks passed');

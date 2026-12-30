@@ -4,6 +4,9 @@
   const H = 3600e3, esc = x => String(x == null ? '' : x).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   /* part names in sentences: the fixed parts (Setup, Gates, Event, Teardown) read as before, in lower case; a planner's
      own slot keeps its name as typed (PW: "Outdoor ceremony"), with an article after "during" or "for" (PS: "the Outdoor ceremony") */
+  /* lightning words in order (Brad's labels, heads-up #84 8197473923); the top one among raised hours, Marginal at least */
+  const LRANK = { Low: 0, Marginal: 1, Elevated: 2, High: 3 };
+  const topLight = (ws, floor = 'Marginal') => ws.reduce((a, w) => ((LRANK[w] ?? -1) > (LRANK[a] ?? -1) && w !== 'Low' ? w : a), floor);
   const PARTS = ['Setup', 'Gates', 'Event', 'Teardown'];
   const PW = (l) => (PARTS.includes(l) ? String(l).toLowerCase() : String(l == null ? '' : l));
   const PS = (l) => (PARTS.includes(l) ? String(l).toLowerCase() : /^(the|a|an|our|my|day\b|mon|tue|wed|thu|fri|sat|sun)/i.test(String(l).trim()) ? String(l).trim() : `the ${String(l).trim()}`);
@@ -154,7 +157,7 @@
       hours.forEach(x0 => { const x = SH(key) ? { ...x0, ms: x0.ms - H } : x0; if (!x[key].signal) { cur = null; return; } if (cur && cur.to === x.ms) { cur.to += H; cur.hours.push(x); } else out.push(cur = { from: x.ms, to: x.ms + H, hours: [x] }); });
       return out; };
     const phasesIn = (from, to) => b.phases.filter(p => p.startMs < to && p.endMs > from);
-    const peakOf = (key, hs) => key === 'lightning' ? hs.reduce((a, x) => ({Low:0, Moderate:1, High:2}[x.lightning.v] > ({Low:0, Moderate:1, High:2}[a] ?? -1) ? x.lightning.v : a), null)
+    const peakOf = (key, hs) => key === 'lightning' ? hs.reduce((a, x) => (LRANK[x.lightning.v] > (LRANK[a] ?? -1) ? x.lightning.v : a), null)
       : hs.filter(x => fin(x[key].v)).reduce((a, x) => (!a || x[key].v > a.v ? { v: x[key].v, at: x.ms } : a), null);
     const items = [], seen = new Set();
     const build = (key, c) => {
@@ -190,7 +193,7 @@
     let what;
     if (it.key === 'wind') what = it.windows.length ? `Gusts reach your ${it.limit} mph limit (up to ${Math.round(peak)} mph)` : (fin(peak) ? `Gusts up to ${Math.round(peak)} mph, below your ${it.limit} mph limit` : `No gust data, so your ${it.limit} mph limit can't be checked`);
     else if (it.key === 'rain') what = `Rain: ${it.word ? it.word.toLowerCase() : 'possible'}${fin(peak) && peak > 0 ? ` (up to ${Math.round(peak)}% chance)` : ''}`;
-    else if (it.key === 'lightning') { const w = it.windows.map(x => x.peak).filter(Boolean); what = `Lightning potential ${w.includes('High') ? 'high' : w.includes('Moderate') ? 'moderate' : 'possible'} (a forecast, not detected lightning)`; }
+    else if (it.key === 'lightning') { const w = it.windows.map(x => x.peak).filter(Boolean); what = `Lightning potential ${(topLight(w, '') || 'possible').toLowerCase()} (a forecast, not detected lightning)`; }
     else what = `${it.label}${it.word ? `: ${it.word.toLowerCase()}` : ''}`;
     return { what, when: when || 'Exact time uncertain' };
   }
@@ -205,7 +208,7 @@
     const phases = A.phases.map(p => { const w = pos(p.endMs) - pos(p.startMs), main = p.key === 'event';
       return `<span class="at-phase${pr ? ' pv-time-phase' : ''}${main ? ' at-main' + (pr ? ' pv-time-main' : '') : ''}" style="${box(p.startMs, p.endMs)}" data-phase="${esc(p.key)}" title="${esc(p.label)} ${esc(windowText(p.startMs, p.endMs, tz))}">${w >= 9 ? esc(p.label) : ''}</span>`; }).join('');
     const gmax = Math.max(10, Math.ceil(Math.max(A.limit * 1.5, ...inView.map(x => fin(x.wind.v) ? x.wind.v : 0)) / 10) * 10);
-    const LH = { Low: 22, Moderate: 60, High: 100 };
+    const LH = { Low: 22, Marginal: 48, Elevated: 74, High: 100 };
     const bars = key => (A.custom ? A.hours.map(x => ({ ...x, ms: x.ms - A.shift(key) })).filter(x => x.ms + H > s && x.ms < e) : inView).map(x => {
       const c = x[key], miss = c.v == null, t = esc(hourWindow(x.ms, tz));
       if (miss) return `<span class="at-hour at-gap${pr && key === 'rain' ? ' pv-time-hour pv-time-gap' : ''}" style="${box(x.ms, x.ms + H)}" data-ms="${x.ms}" title="${t} · no forecast data"></span>`;
@@ -307,11 +310,11 @@
         const pk = c ? Math.max(...c.ws.map((w) => (w.peak && Number.isFinite(w.peak.v) ? w.peak.v : 0))) : it.peak && it.peak.v;
         out.push({ key: 'wind', text: c ? `Gusts may reach the venue’s ${it.limit} mph limit ${when(c)}; up to ${Math.round(pk)} mph.` : `Gusts up to ${Math.round(pk)} mph, below the venue’s ${it.limit} mph limit.` });
       } else if (it.key === 'lightning') {
-        const w = c && c.ws.some((x) => x.peak === 'High') ? 'High' : 'Moderate';
+        const w = topLight((c ? c.ws : it.windows || []).map((x) => x.peak));
         out.push({ key: 'lightning', text: c ? `${w} lightning potential ${when(c)}. This is a forecast, not detected lightning.` : `${w} lightning potential during ${listWords(it.phaseOnly.map((x) => PS(x)))}. This is a forecast, not detected lightning.` });
       } else out.push({ key: it.key, text: `${it.label}: ${(it.word || '').toLowerCase()}${c ? ` ${when(c)}` : ''}.` });
     });
-    if (!A.items.some((x) => x.key === 'lightning')) out.push({ key: 'lightning', text: lightAll.state === 'missing' ? 'Lightning guidance is unavailable for these hours; follow NWS forecasts and your lightning policy.'
+    if (!A.items.some((x) => x.key === 'lightning')) out.push({ key: 'lightning', text: lightAll.off ? 'Lightning guidance: not available. Follow NWS forecasts and your lightning policy.' : lightAll.state === 'missing' ? 'Lightning guidance is unavailable for these hours; follow NWS forecasts and your lightning policy.'
       : `Lightning potential is ${lightAll.base ? lightAll.base.toLowerCase() : 'low'}${lightAll.limited ? ', with some hours missing guidance' : ''}. This is a forecast, not detected lightning; low is not zero.` });
     if (!A.items.length) out.unshift({ key: 'none', text: incomplete ? `${incomplete}; no weather concern in the hours that have guidance.` : 'No weather concern for the event in the current forecast.' });
     return out;
@@ -346,12 +349,12 @@
         out.push({ key: 'wind', label: 'Wind', text: c ? `Gusts may reach ${lim} ${when(c)}, up to ${Math.round(top(c))} mph.`
           : it.peak && Number.isFinite(it.peak.v) ? `Gusts up to ${Math.round(it.peak.v)} mph, below ${lim}.` : `No gust forecast, so ${lim} can’t be checked.` });
       } else if (it.key === 'lightning') {
-        const w = c && c.ws.some((x) => x.peak === 'High') ? 'High' : 'Moderate';
+        const w = topLight((c ? c.ws : it.windows || []).map((x) => x.peak));
         out.push({ key: 'lightning', label: 'Lightning', text: `${w} chance ${c ? when(c) : only(it)}. This is a forecast, not detected lightning.` });
       } else out.push({ key: it.key, label: it.label, text: `${{ cold: 'Feels like freezing or colder', heat: '90°F or hotter' }[it.key] || (it.level >= 3 ? 'Expected' : it.level === 2 ? 'Likely' : 'Possible')} ${c ? when(c) : only(it)}.` });
     });
     if (!out.some((l) => l.key !== 'official')) out.push({ key: 'none', label: '', text: incomplete ? `${incomplete}; no weather concern in the hours that have guidance.` : 'No weather concern for the event in the current forecast.' });
-    if (lightAll && lightAll.state === 'missing' && !A.items.some((x) => x.key === 'lightning')) out.push({ key: 'nolightning', label: '', text: 'Lightning forecast unavailable for these hours.' });
+    if (lightAll && lightAll.state === 'missing' && !A.items.some((x) => x.key === 'lightning')) out.push({ key: 'nolightning', label: '', text: lightAll.off ? 'Lightning guidance: not available.' : 'Lightning forecast unavailable for these hours.' });
     return out;
   }
   /* page 2's phase column in plain words: "Setup", "Gates from 4:30", "Teardown until 11:30", "Setup until 4:30, then Gates" */
@@ -475,7 +478,7 @@
     const inEvent = (j) => startOf(j) < b.all.endMs && startOf(j) + H > b.all.startMs;
     const hourSpan = (j) => clockSpan(startOf(j), startOf(j) + H, tz, b.all.startMs);
     const lightStart = (j) => V.span[j]; // lightning potential is read at the hour's own time, as the plan lines and the screen read it
-    const LW = { High: 3, Moderate: 2, Elevated: 2, Low: 1 };
+    const LW = { High: 4, Elevated: 3, Marginal: 2, Low: 1 };
     /* page 1 key numbers: the peak hourly rain chance and the forecast lightning potential, over the event hours */
     const evJ = V.span.map((_, j) => j).filter(inEvent);
     const popJ = evJ.filter((j) => okAt(j) && Number.isFinite(V.hrs[j].pop)), popMiss = evJ.length - popJ.length;
@@ -485,11 +488,14 @@
     const peakTxt = peakJ == null ? 'no data for the event hours' : `${dry ? 'No rain expected' : `${U.pct(V.hrs[peakJ].pop)} (${hourSpan(peakJ)})`}${popMiss ? `; ${popMiss} event hour${popMiss > 1 ? 's have' : ' has'} no data` : ''}`;
     const lc = evJ.map((j) => ({ j, c: cell('lightning', j) })), lcOk = lc.filter((x) => okAt(x.j) && x.c && x.c.state !== 'missing');
     const lcHi = lcOk.filter((x) => x.c.state === 'concern'), lcTop = lcHi.reduce((m, x) => Math.max(m, LW[x.c.text] || 2), 0);
-    const lcWord = lcTop >= 3 ? 'High' : lcTop >= 2 ? 'Moderate' : '';
+    const lcWord = ['', '', 'Marginal', 'Elevated', 'High'][lcTop] || '';
     const lcHrs = lcHi.filter((x) => (LW[x.c.text] || 2) === lcTop).map((x) => x.j);
-    const lightTxt = !lcOk.length ? 'unavailable for the event hours' : lcWord
+    const lightTxt = view.lightAll && view.lightAll.off ? 'not available' : !lcOk.length ? 'unavailable for the event hours' : lcWord
       ? `${lcWord}, ${clockSpan(lightStart(lcHrs[0]), lightStart(lcHrs[lcHrs.length - 1]) + H, tz, b.all.startMs)}${lcOk.length < lc.length ? '; some hours unavailable' : ''}`
       : `Low (not zero)${lcOk.length < lc.length ? '; some hours unavailable' : ''}`;
+    /* commercial: the NBM's own peak chance, labelled model guidance (owner decision, heads-up #84 8195527006) */
+    const nbmPk = view.lightAll && !view.lightAll.off && view.lightAll.nbm;
+    const lightNbm = nbmPk ? ` · NBM thunder chance up to ${Math.round(nbmPk.v)}%${nbmPk.win ? ` (for a ${nbmPk.win} h window)` : ''}, model guidance` : '';
     /* the schedule once, as a small by-phase table: exact times (half hours kept) and that phase's weather */
     const phaseWx = (ph) => {
       const js = V.span.map((_, j) => j).filter((j) => startOf(j) < ph.endMs && startOf(j) + H > ph.startMs);
@@ -512,7 +518,7 @@
         <div class="pv-iss">${stamp}</div></header>
       ${LD ? root.EventLead.printLead(LD.L, { tz, next: nextCk, headline: decision }) : `<div class="pv-takeaway"><h2 class="pv-dec">${esc(decision)}</h2>
         <p class="pv-lead-next"><b>Next weather check:</b> ${nextCk ? `${esc(date(nextCk.at, tz))}, ${esc(clock(nextCk.at, tz))} ${esc(zone(nextCk.at, tz))} · ${esc(nextCk.what)}` : 'Now: use radar and lightning detection.'}</p></div>`}
-      <p class="pv-keyline" data-pv="peaks"><span><b>Peak hourly rain chance:</b> ${esc(peakTxt)}</span><span><b>Lightning potential:</b> ${esc(lightTxt)}${res.ctx && res.ctx.th && res.ctx.th.placeholder ? ' (placeholder thresholds, preview)' : ''}</span></p>
+      <p class="pv-keyline" data-pv="peaks"><span><b>Peak hourly rain chance:</b> ${esc(peakTxt)}</span><span><b>Lightning potential:</b> ${esc(lightTxt + lightNbm)}${res.ctx && res.ctx.th && res.ctx.th.placeholder ? ' (placeholder thresholds, preview)' : ''}</span></p>
       ${view.planner && view.planner.print && view.planner.print.length ? `<p class="pv-keyline pv-planner" data-pv="planner">${view.planner.print.map((x) => `<span data-pl="${esc(x.key)}"><b>${esc(x.label)}:</b> ${esc(x.text)}</span>`).join('')}</p>` : ''}
       <h2 class="pv-section">What to plan for</h2>
       <ul class="pv-plan">${lines.map((l) => `<li data-key="${esc(l.key)}">${esc(l.text)}</li>`).join('')}${watch.filter((l) => l.key === 'winter').map((l) => `<li data-key="winter">${esc(l.text)}</li>`).join('')}</ul>

@@ -7,9 +7,13 @@
    the peak is in the second phase), partial (types for part of the day only), frz, unknown (100% with no type
    named), trace (under 40%: no line), missing (the NWS grid and SPC Day 2 failed: "not confirmed", no type, no all-clear).
    Each on desktop and phone, dark and light; the Overview page's embedded card (index.html) for fri-rain, snow, rain-snow, peak-2nd and partial, both themes.
-   Checks: Friday's lead and info line wording; the accent kind; never "Rain or snow"; snow and ice amounts labelled liquid;
-   no accent on an unknown type; the official SPC level colours untouched; text contrast 4.5:1 and the accent mark 3:1 against
-   the card in both themes; no horizontal scroll.
+   Checks, against the day card as redesigned Dec 18-21 (8727a52b most consequential hazard first; f205c932 top concern,
+   how the day goes, then threat rows, each with its source; 1119068c no emoji except one NWS alert marker):
+   Friday's top concern (the precipitation, with its type wording and source), "how the day goes" from the NWS hourly grid,
+   the SPC Day 2 general-thunder line as its own row with source and valid period in the level-0 colour, the precipitation
+   detail line in More (type, peak chance, amounts, liquid labels, the partial and unknown notes) and its accent kind;
+   never "Rain or snow"; no accent on an unknown type; no emoji on the card; "not confirmed" and no all-clear when the grid
+   and SPC Day 2 fail; text contrast 4.5:1 and the accent mark 3:1 against the card in both themes; no horizontal scroll.
    Usage: node tools/threats-precip-type-check.js http://host [outDir]      ONLY=fri-rain,snow for a subset */
 "use strict";
 const { chromium, devices } = require("playwright");
@@ -83,21 +87,47 @@ const read = (f) => f.evaluate(() => {
   const day = document.querySelector('.px-olday[data-ol-day="2026-12-04"]');
   const accs = day ? [...day.querySelectorAll(".px-acc")].map((a) => { const cs = getComputedStyle(a), bg = bgOf(a.parentElement); return { acc: a.dataset.acc, text: a.textContent, mark: ratio(cs.borderLeftColor, bg), text_contrast: ratio(cs.color, bg) }; }) : [];
   const lead = day && day.querySelector("[data-ol-lead]"), info = day ? [...day.querySelectorAll(".px-olinfo")].map((x) => x.textContent) : [], chips = day ? [...day.querySelectorAll(".px-olchip:not(.px-olhl)")].map((x) => ({ t: x.textContent, c: getComputedStyle(x).borderLeftColor })) : [];
-  return { theme: document.documentElement.dataset.theme, have: !!day, lead: lead ? lead.textContent : "", info, unk: day ? [...day.querySelectorAll(".px-olunk")].map((x) => x.textContent) : [], accs, chips,
+  /* the card since the Dec 18-21 redesign (8727a52b, f205c932, 1119068c): the top concern row (or, with none, the lead),
+     "how the day goes" from the NWS hourly grid, then the other at-site threat rows, each text with its own source line */
+  const own = (el) => el ? [...el.childNodes].filter((n) => !(n.nodeType === 1 && n.classList.contains("px-olsrc"))).map((n) => n.textContent).join("").trim() : "";
+  const topEl = day && day.querySelector("[data-ol-top] .px-olrow-top"), howEl = day && day.querySelector("[data-ol-how]");
+  const rowOf = (el) => ({ key: el.dataset.olKey, text: (el.querySelector(".px-olrow-t") || {}).textContent || "", src: (el.querySelector(".px-olsrc") || {}).textContent || "", c: getComputedStyle(el).getPropertyValue("--ol-c").trim() });
+  const top = topEl ? rowOf(topEl) : null, how = own(howEl), howSrc = howEl ? ((howEl.querySelector(".px-olsrc") || {}).textContent || "") : "";
+  const rows = day ? [...day.querySelectorAll(".px-olrows .px-olrow")].map(rowOf) : [];
+  const emoji = day ? (day.textContent.match(/\p{Extended_Pictographic}/gu) || []) : [];
+  const muted = getComputedStyle(document.documentElement).getPropertyValue("--muted").trim(), probe = document.createElement("i");
+  probe.style.color = muted; document.body.appendChild(probe); const mutedRgb = getComputedStyle(probe).color; probe.remove();
+  rows.forEach((r) => { const q = document.createElement("i"); q.style.color = r.c.startsWith("var(") ? muted : r.c; document.body.appendChild(q); r.rgb = getComputedStyle(q).color; q.remove(); });
+  return { theme: document.documentElement.dataset.theme, have: !!day, lead: lead ? lead.textContent : "", top, how, howSrc, rows, emoji, mutedRgb, info, unk: day ? [...day.querySelectorAll(".px-olunk")].map((x) => x.textContent) : [], accs, chips,
     all: [...document.querySelectorAll(".px-olday")].map((x) => x.textContent).join(" | "), head: ((document.querySelector(".px-olhead .px-big") || {}).textContent) || "",
     hscroll: document.documentElement.scrollWidth > window.innerWidth + 1 };
 });
+/* top: Friday's top-concern row (precipitation, from the NWS forecast); lead: the day's lead when there is no top concern;
+   how: "how the day goes" from the NWS hourly grid; spc: the SPC Day 2 general-thunder row; info: the precipitation line
+   in More; acc: accent kinds on the card (the precipitation type; thunder only where it is the lead's own accent) */
+const RAIN_HOW = "Mainly 5 AM–4 PM";
 const EXPECT = {
-  "fri-rain": { lead: "💧Rain likely · ⚡Thunderstorms possible", info: /Rain · peak precipitation chance 100% · about 0\.70 in/, acc: ["rain", "thunder"] },
-  snow: { lead: "❄Snow likely · ⚡Thunderstorms possible", info: /Snow · peak precipitation chance 100% · about 0\.70 in liquid \(melted\) · snow about 4\.0 in/, acc: ["snow", "thunder"] },
-  "rain-snow": { lead: "🌨Precipitation likely: rain changing to snow · ⚡Thunderstorms possible", info: /Rain changing to snow · peak precipitation chance 100% · about 0\.70 in liquid \(melted\)/, acc: ["change", "thunder"] },
-  frz: { lead: "🧊Freezing rain likely · ⚡Thunderstorms possible", info: /Freezing rain · peak precipitation chance 100% · about 0\.70 in liquid \(melted\) · ice about 0\.20 in/, acc: ["ice", "thunder"] },
-  "peak-2nd": { lead: "🌨Precipitation likely: rain changing to snow · ⚡Thunderstorms possible", info: /Rain changing to snow · peak precipitation chance 90%/, acc: ["change", "thunder"] },
-  partial: { lead: "💧Precipitation likely: rain · ⚡Thunderstorms possible", info: /Rain · peak precipitation chance 100%.*\(precipitation type not in the NWS forecast for part of this day\)/, acc: ["rain", "thunder"] },
-  unknown: { lead: "Precipitation likely · ⚡Thunderstorms possible", info: /Peak precipitation chance 100% · about 0\.70 in \(the NWS forecast names no precipitation type for this day\)/, acc: ["thunder"] },
-  trace: { lead: "⚡Thunderstorms possible", info: null, acc: ["thunder"] },
-  missing: { lead: "", info: null, acc: [] },
+  "fri-rain": { top: "Rain likely", how: RAIN_HOW + "; thunder possible 7 AM–10 AM", spc: true, info: /^Rain · peak precipitation chance 100% · about 0\.70 in(NWS forecast)?$/, acc: ["rain"] },
+  snow: { top: "Snow likely", how: RAIN_HOW, spc: true, info: /^Snow · peak precipitation chance 100% · about 0\.70 in liquid \(melted\) · snow about 4\.0 in(NWS forecast)?$/, acc: ["snow"] },
+  "rain-snow": { top: "Precipitation likely: rain changing to snow", how: RAIN_HOW, spc: true, info: /^Rain changing to snow · peak precipitation chance 100% · about 0\.70 in liquid \(melted\)(NWS forecast)?$/, acc: ["change"] },
+  frz: { top: "Freezing rain likely", how: RAIN_HOW, spc: true, info: /^Freezing rain · peak precipitation chance 100% · about 0\.70 in liquid \(melted\) · ice about 0\.20 in(NWS forecast)?$/, acc: ["ice"] },
+  "peak-2nd": { top: "Precipitation likely: rain changing to snow", how: "Mainly 12 PM–midnight", spc: true, info: /^Rain changing to snow · peak precipitation chance 90% · about 0\.70 in liquid \(melted\)(NWS forecast)?$/, acc: ["change"] },
+  partial: { top: "Precipitation likely: rain", how: RAIN_HOW, spc: true, info: /^Rain · peak precipitation chance 100% · about 0\.70 in \(precipitation type not in the NWS forecast for part of this day\)(NWS forecast)?$/, acc: ["rain"] },
+  unknown: { top: "Precipitation likely", how: RAIN_HOW, spc: true, info: /^Peak precipitation chance 100% · about 0\.70 in \(the NWS forecast names no precipitation type for this day\)(NWS forecast)?$/, acc: [] },
+  trace: { top: null, lead: "Thunderstorms possible", how: "", spc: false, info: null, acc: ["thunder"] },
+  missing: { top: null, lead: "", how: "", spc: false, info: null, acc: [] },
 };
+const SPC_SRC = /^SPC Day 2 · Valid Fri 7 AM → Sat 7 AM E[SD]T$/;
+/* the card's structure for a case: returns [ok, what] */
+function cardOk(s, e) {
+  const spcRows = s.rows.filter((r) => r.key === "severe"), bad = [];
+  if (e.top) { if (!s.top || s.top.key !== "precip" || s.top.text !== e.top || s.top.src !== "NWS forecast") bad.push(`top ${JSON.stringify(s.top)}`); }
+  else { if (s.top) bad.push(`unexpected top ${JSON.stringify(s.top)}`); if (s.lead !== e.lead) bad.push(`lead '${s.lead}'`); }
+  if (s.how !== e.how || (e.how && !/^NWS hourly forecast/.test(s.howSrc))) bad.push(`how '${s.how}' (${s.howSrc})`);
+  if (e.spc ? !(spcRows.length === 1 && spcRows[0].text === "Thunderstorms possible" && SPC_SRC.test(spcRows[0].src) && spcRows[0].rgb === s.mutedRgb) : spcRows.length) bad.push(`SPC rows ${JSON.stringify(spcRows)} (level-0 colour ${s.mutedRgb})`);
+  if (s.emoji.length) bad.push(`emoji ${s.emoji.join("")}`);
+  return [!bad.length, bad.join("; ")];
+}
 (async () => {
   const b = await chromium.launch(), only = (process.env.ONLY || "").split(",").filter(Boolean);
   const kinds = Object.keys(EXPECT).filter((k) => !only.length || only.includes(k));
@@ -108,9 +138,11 @@ const EXPECT = {
     await p.screenshot({ path: path.join(OUT, `${kind}-${dev}-${theme}.png`) });
     const base = s.have && s.theme === theme && !errs.length && !s.hscroll && !/Rain or snow/.test(s.all);
     if (kind === "missing") {
-      check(`${tag}: grid and SPC Day 2 failed: no type, no accent, Friday 'not confirmed', no all-clear ('${s.unk.join("; ").slice(0, 120)}')`, base && !s.accs.length && !/Rain|Snow|Precipitation (likely|chance)|precipitation chance/.test(s.all) && s.unk.some((u) => /SPC Day 2 outlook not confirmed/.test(u)) && /not confirmed|Not confirmed/.test(s.all + s.head) && !/No alerts or outlook risks shown at this venue in the next 7 days/.test(s.head), { s, errs });
+      const [ok, what] = cardOk(s, e);
+      check(`${tag}: grid and SPC Day 2 failed: no type, no accent, Friday 'not confirmed', no all-clear ('${s.unk.join("; ").slice(0, 120)}')`, base && ok && !s.accs.length && !/Rain|Snow|Precipitation (likely|chance)|precipitation chance/.test(s.all) && s.unk.some((u) => /^Not confirmed: .*SPC Day 2 outlook.*NWS forecast for the venue/.test(u)) && !/No alerts or outlook risks shown at this venue/.test(s.all.split(" | ")[1] || "") && !/No alerts or outlook risks shown at this venue in the next 7 days/.test(s.head), { s, errs, what });
     } else {
-      check(`${tag}: Friday lead '${s.lead}'`, base && s.lead === e.lead, { s, errs });
+      const [ok, what] = cardOk(s, e);
+      check(`${tag}: Friday card: ${e.top ? `top '${e.top}' (NWS forecast)` : `lead '${e.lead}'`}, how '${e.how}'${e.spc ? ", SPC Day 2 thunder row" : ""}, no emoji`, base && ok, { what, errs });
       check(`${tag}: Friday info ${e.info ? "'" + (s.info[0] || "") + "'" : "has no precipitation line"}`, e.info ? s.info.some((x) => e.info.test(x)) : !s.info.some((x) => /chance \d+%/.test(x)), { info: s.info });
       const kindsSeen = [...new Set(s.accs.map((a) => a.acc))];
       check(`${tag}: accents ${JSON.stringify(kindsSeen)}; text ≥ 4.5:1, mark ≥ 3:1`, JSON.stringify(kindsSeen) === JSON.stringify(e.acc) && s.accs.every((a) => a.text_contrast >= 4.5 && a.mark >= 3), { accs: s.accs });
@@ -121,7 +153,8 @@ const EXPECT = {
     const { ctx, p, f, errs } = await open(b, "desktop", theme, kind, true), s = await read(f), e = EXPECT[kind];
     await f.locator('.px-olday[data-ol-day="2026-12-04"]').scrollIntoViewIfNeeded().catch(() => {}); await p.waitForTimeout(400);
     await p.locator("#threatsCard").screenshot({ path: path.join(OUT, `${kind}-overview-${theme}.png`) }).catch(() => p.screenshot({ path: path.join(OUT, `${kind}-overview-${theme}.png`) }));
-    check(`(overview embed, ${theme}) ${kind}: Friday lead '${s.lead}', accents ${JSON.stringify([...new Set(s.accs.map((a) => a.acc))])}, contrast ok`, s.have && s.lead === e.lead && s.accs.every((a) => a.text_contrast >= 4.5 && a.mark >= 3) && !s.hscroll && !/Rain or snow/.test(s.all), { s, errs });
+    const [ok, what] = cardOk(s, e), seen = [...new Set(s.accs.map((a) => a.acc))];
+    check(`(overview embed, ${theme}) ${kind}: Friday card as on the page (top '${e.top}'), accents ${JSON.stringify(seen)}, contrast ok`, s.have && ok && JSON.stringify(seen) === JSON.stringify(e.acc) && s.accs.every((a) => a.text_contrast >= 4.5 && a.mark >= 3) && !s.hscroll && !/Rain or snow/.test(s.all), { what, errs });
     await ctx.close();
   }
   await b.close();

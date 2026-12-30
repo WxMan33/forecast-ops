@@ -2,7 +2,7 @@
    - Snow and ice amounts: the official NWS forecast grid (snow, ice) beside NOAA NBM's own snowfall (native ASNOW, model
      guidance), from our point file (feeds/points/nbm-sites.json). Never blended, and precipitation is never turned into snow.
    - Precipitation type: NWS wording, the HRRR's own type (feeds/points/hrrr-sites.json, 48 h) and the NBM's chance of each type.
-   - Snow odds from ensembles and the upper-air profiles are not available on this plan: the free ensemble files carry no
+   - Snow odds from ensembles and the upper-air profiles are not in our data yet: the free ensemble files carry no
      snowfall, and our point files carry surface fields only.
    Sites: a point file is used only when one of its sites is within 3 km and its run is fresh enough, as on the Event Manager's
    commercial profile (assets/beta-ui.js); otherwise it is named as not used, with the reason, and nothing replaces it.
@@ -60,6 +60,18 @@
     const amounts = blocks(now, hours).map((b) => ({ ...b, nbm: tot(nbmSnow, b.s, b.e), nwsSnow: tot(nwsSnow, b.s, b.e), nwsIce: tot(nwsIce, b.s, b.e) }));
     const s0 = amounts.length ? amounts[0].s : now, e0 = amounts.length ? amounts[amounts.length - 1].e : now;
     const total = { s: s0, e: e0, nbm: tot(nbmSnow, s0, e0), nwsSnow: tot(nwsSnow, s0, e0), nwsIce: tot(nwsIce, s0, e0) };
+    /* NBM's own published snow odds: the chance of more than 0.1" to 12" of snow in each 6-hour window (00/06/12/18 UTC),
+       read exactly as published (OpsPoint.snowOdds: one record per window, never split, summed or averaged). Each cell keeps
+       its state apart: a published chance (0% is a real zero), not published for that window, past the end of the run, and
+       the window already under way */
+    const odds = (() => {
+      if (!used.nbm) return null;
+      const f = used.nbm.pay.fields, iv = {};
+      P.SNOW_ODDS.forEach((o) => { if (f[o.key] && f[o.key].intervals) iv[o.key] = f[o.key].intervals.map((x) => ({ s: Date.parse(x.s), e: Date.parse(x.e), v: x.v })); });
+      const r = P.snowOdds(iv, s0, e0); if (!r) return null;
+      const last = Date.parse(used.nbm.pay.times[used.nbm.pay.times.length - 1]);
+      return { keys: r.keys, rows: r.rows.map((w) => ({ ...w, underway: w.s < now, pastRun: w.s >= last })) };
+    })();
     /* type in 3-hour blocks over the next 48 h (the HRRR's reach): the most common type each source shows in the block */
     const ms = (b) => Array.from({ length: (b.e - b.s) / H }, (_, i) => b.s + (i + 1) * H); // model values: the hours ending inside the block
     const starts = (b) => Array.from({ length: (b.e - b.s) / H }, (_, i) => b.s + i * H); // NWS wording is a state over intervals: each hour's start
@@ -78,7 +90,7 @@
       }
       return { ...b, nws, hrrr, nbm };
     });
-    return { used, missing, notHere, nwsOk, nwsReason: nw && !nw.ok ? nw.reason : null, amounts, total, ptype,
+    return { used, missing, notHere, odds, nwsOk, nwsReason: nw && !nw.ok ? nw.reason : null, amounts, total, ptype,
       reach: used.hrrr ? Date.parse(used.hrrr.pay.times[used.hrrr.pay.times.length - 1]) : null };
   }
 
@@ -90,7 +102,7 @@
   const day = (m, tz) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(m));
   const zone = (m, tz) => { try { return new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "short" }).formatToParts(new Date(m)).find((x) => x.type === "timeZoneName").value; } catch (e) { return tz; } };
   const span = (b, tz) => `${when(b.s, tz, true)} – ${when(b.e, tz, day(b.s, tz) !== day(b.e, tz))}`;
-  const NA = (what, why, head = "Not available on this plan.") => `<p class="msg unavail"><b>${head}</b> ${esc(what)} ${esc(why)}</p>`;
+  const NA = (what, why, head = "Not in our data yet.") => /* a plain data-availability label (Brad, #261 preview), never "plan" */ `<p class="msg unavail"><b>${head}</b> ${esc(what)} ${esc(why)}</p>`;
   const NOT_AVAILABLE = {
     odds: NA("Snow odds (chance of 1\", 4\" and more).", "NOAA NBM's own snow odds are being added to our point files. The free ensemble files carry no snowfall, and we never turn rain amounts into snow.", "Not available yet."),
     profiles: NA("Upper-air temperature profiles and the profile type.", "Our point files carry surface fields only."),
@@ -109,6 +121,20 @@
     return `<div class="section-title">Precipitation type</div><p class="section-sub">Next 48 hours in 3-hour blocks: NWS wording, the HRRR's own type${r.used.nbm ? " and the NBM's chance of each type falling (they need not add to 100)" : ""}.</p>`
       + `<div class="tablewrap"><table class="wc-ptype"><thead><tr><th>Hours (${esc(zone(r.total.s, tz))})</th><th>NWS</th>${r.used.hrrr ? "<th>HRRR type</th>" : ""}${r.used.nbm ? "<th>NBM chance</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>`;
   }
+  /* the snow odds card: null when the NBM file has none (the page keeps its "not available yet" note). Columns: more than
+     0.1", 1", 2", 4" and 6"; 8" to 12" only when a window gives one of them a chance */
+  const ODDS_LABEL = { "0p1in": '0.1"', "1in": '1"', "2in": '2"', "4in": '4"', "6in": '6"', "8in": '8"', "10in": '10"', "12in": '12"' };
+  function oddsHtml(r, tz) {
+    if (!r.odds || !r.odds.rows.length) return null;
+    const big = new Set(["snowfall_probability_gt_8in", "snowfall_probability_gt_10in", "snowfall_probability_gt_12in"]);
+    const keys = r.odds.keys.filter((o) => !big.has(o.key) || r.odds.rows.some((w) => w.v && w.v[o.key] > 0));
+    const cell = (w, k) => w.pastRun ? '<td class="msg">past the run</td>' : !w.v || w.v[k] == null ? '<td class="msg" title="NBM did not publish this window">not published</td>' : `<td>${Math.round(w.v[k])}%</td>`;
+    const rows = r.odds.rows.map((w) => `<tr><td>${span(w, tz)}${w.underway ? ' <span class="msg">(under way)</span>' : ""}</td>${keys.map((o) => cell(w, o.key)).join("")}</tr>`).join("");
+    /* rows for the page's own <table id="odds"> (already in a .tablewrap) */
+    return `<thead><tr><th>6-hour window (${esc(zone(r.odds.rows[0].s, tz))})</th>${keys.map((o) => `<th>More than ${ODDS_LABEL[o.key.replace("snowfall_probability_gt_", "")]}</th>`).join("")}</tr></thead><tbody>${rows}</tbody>`;
+  }
+  const ODDS_SUB = "NOAA NBM's own published chance of more than each amount of snow in each 6-hour window: model guidance, not the official forecast. 0% is NBM's own zero; \"not published\" means NBM gave no value for that window.";
+
   function sourcesHtml(r) {
     const iso = (c) => `${String(c).slice(0, 13).replace("T", " ")}Z`;
     const used = [r.nwsOk ? "<li><b>NWS forecast grid</b> · official · NOAA/NWS (public domain)</li>" : `<li><b>NWS forecast grid</b>: not available (${esc(r.nwsReason || "no answer")})</li>`,
@@ -119,7 +145,7 @@
       + `<p class="msg" style="margin:6px 0 0">No Open-Meteo request is made on this profile. A source that isn't available is named, never replaced from another provider.</p>`;
   }
 
-  const WinterCommercial = { SOURCES, siteNear, runFresh, readSource, accum, blocks, build, amountsHtml, ptypeHtml, sourcesHtml, NOT_AVAILABLE };
+  const WinterCommercial = { SOURCES, siteNear, runFresh, readSource, accum, blocks, build, amountsHtml, ptypeHtml, oddsHtml, ODDS_SUB, sourcesHtml, NOT_AVAILABLE };
   if (typeof module !== "undefined" && module.exports) module.exports = WinterCommercial;
   root.WinterCommercial = WinterCommercial;
 })(typeof window !== "undefined" ? window : globalThis);

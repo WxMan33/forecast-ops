@@ -130,7 +130,7 @@ const facts = (p) => p.evaluate(() => {
       check(f.targets && !f.labelsTouch, `${L} window bars are at least 44 px touch targets; time labels never touch`);
       check(f.labelsClear, `${L} bar labels and part names are whole and drawn above the selected-hour line`);
       check(theme === 'dark' ? /rgb\((1[0-9]|2[0-9]|[0-9]),/.test(f.panel) && /rgb\(2[0-9]{2},/.test(f.text) : /rgb\(255, 255, 255\)/.test(f.panel) && /rgb\(([0-9]|1[0-9]|2[0-9]),/.test(f.text), `${L} ${theme} theme panel ${f.panel}, text ${f.text}`);
-      check(Object.values(T).every((t) => !t.tier || (t.badge || /^(Moderate|High)$/.test(t.value))), `${L} every coloured tile also says its level in words`);
+      check(Object.values(T).every((t) => !t.tier || (t.badge || /^(Marginal|Elevated|High)$/.test(t.value))), `${L} every coloured tile also says its level in words`);
       if (kind === 'rainy') {
         /* the event's own hours (the hours ending after its start through its end); 1.28 was the old window, one hour early */
         check(T.rain && T.rain.value === '1.20' && /Range across models 0\.\d\d–1\.\d\d in/.test(T.rain.text) && T.rain.tier, `${L} rain total 1.20 in with the range across models, flagged (${T.rain && T.rain.text})`);
@@ -143,7 +143,7 @@ const facts = (p) => p.evaluate(() => {
       }
       if (kind === 'windy') {
         check(T.gust && T.gust.value === '28' && /Around 2 PM/.test(T.gust.text) && T.gust.tier === 'monitor' && T.gust.badge === 'Gusts rating: watch', `${L} gusts flagged: Peak gusts tile 28 mph around 2 PM, Watch (${T.gust && T.gust.text})`);
-        check(T.lightning && T.lightning.value === 'Moderate' && /not detected lightning/.test(T.lightning.text), `${L} lightning flagged: tile with its level word (${T.lightning && T.lightning.text})`);
+        check(T.lightning && T.lightning.value === 'Marginal' && /not detected lightning/.test(T.lightning.text), `${L} lightning flagged: tile with its level word (${T.lightning && T.lightning.text})`);
         check(!T.snow && !f.gustLine, `${L} no snow tile (not wintry) and no duplicate gust line`);
       }
       if (kind === 'wintry') check(T.snow && T.snow.value === '1.9' && T.snow.tier === 'action' && T.snow.badge === 'Snow rating: likely disruptive' && f.types === 'Rain>Mix>Snow', `${L} wintry: snow tile 1.9 in, Likely disruptive (${T.snow && T.snow.text}); types ${f.types}`);

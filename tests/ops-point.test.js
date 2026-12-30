@@ -137,7 +137,7 @@ for (const model of ["hrrr", "gfs", "nbm", "gefs", "ifs", "ens"]) {
   const R = P.fromNoaaPoints(fx("hrrr-sites-ptype.json"), { point: "den" });
   ok(!R.problems && P.validate(R, { commercial: true }).length === 0 && R.fields.ptype && R.fields.surface_pressure.units === "hPa" && !R.fields.snow_flag, "HRRR with native type: valid; ptype and pressure read; the raw 0/1 flags are not fields");
   const T = require("../assets/nbm-thunder-tiers.js");
-  ok(T.status === "placeholder" && T.tierOf(null) === null && T.tierOf(0) === "normal" && T.tierOf(T.thresholds.monitor) === "monitor" && T.tierOf(T.thresholds.action) === "action", "thunder tiers: one isolated mapping, marked placeholder; no data stays no data");
+  ok(T.status === "approved" && T.thresholds.monitor === 10 && T.thresholds.prepare === 25 && T.thresholds.action === 50 && T.tierOf(9.9) === "normal" && T.tierOf(10) === "monitor" && T.tierOf(24.9) === "monitor" && T.tierOf(25) === "prepare" && T.tierOf(49.9) === "prepare" && T.tierOf(50) === "action" && T.tierOf(null) === null && T.tierOf(0) === "normal" && T.tierOf(T.thresholds.monitor) === "monitor" && T.tierOf(T.thresholds.action) === "action", "thunder tiers: one isolated mapping, marked placeholder; no data stays no data");
 }
 
 /* 5. the dormant Open-Meteo adapter: correct SI, but its payloads are refused on a commercial page */

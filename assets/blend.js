@@ -155,6 +155,18 @@
   /* commercial profile (preview, ?data=commercial): the NWS forecast and our own NOAA and ECMWF point files
      (assets/point-sources.js), no Open-Meteo request of any kind: no model, ensemble, visibility, airport, area-chance or
      run-time call. A source the files don't cover here is named as not used, never replaced from another provider. */
+  /* when point files run past the NWS grid: " Forecast through Fri, Jan 8; after Mon, Jan 4 only GFS and NBM; after Thu, Jan 7
+     only NBM." Each stage starts after the local day a source (or the NWS grid) ends */
+  function horizonLine(d) {
+    const h = d && d.horizon; if (!h) return "";
+    const key = (m) => C.time.toLocal(m, d.tz || "UTC").slice(0, 10);
+    const day = (m) => new Date(m).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: d.tz || "UTC" });
+    const words = (a) => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`);
+    const cuts = [h.gridEnd, ...h.late.map((r) => r.end)].sort((a, b) => a - b), stages = []; let prev = "";
+    cuts.forEach((c) => { const names = h.late.filter((r) => key(r.end) > key(c)).map((r) => r.name), sig = names.join("|");
+      if (names.length && sig !== prev && !stages.some((s) => s.k === key(c))) { stages.push({ k: key(c), text: `after ${day(c)} only ${words(names)}` }); prev = sig; } });
+    return stages.length ? ` Forecast through ${day(h.through)}; ${stages.map((s) => s.text).join("; ")}.` : "";
+  }
   async function runCommercial(myRun, where, days) {
     const PS = window.PointSources;
     $("runMsg").className = "msg"; $("runMsg").textContent = "Requesting the NWS forecast and our NOAA and ECMWF point files (commercial profile, no Open-Meteo)…";
@@ -165,7 +177,10 @@
     if (myRun !== runGen) return;
     $("runBtn").disabled = false;
     nws = nw;
-    const res = O.Data.nwsAxis(nw, days);
+    /* the axis runs to the furthest fresh point file (at most the picker's days), not only to the NWS grid's ~7-day end
+       (Brad's #261 preview); days past a file's own end stay empty, never padded */
+    const grid = O.Data.nwsAxis(nw, days), R = PS.reach(files, where);
+    const res = R.length && !grid.empty ? O.Data.nwsAxis(nw, days, Date.now(), Math.max(...R.map((r) => r.end)) + 1) : grid;
     if (res.empty) {
       data = null; refreshHeadsUp(); O.setChip("NO DATA", "err"); $("runMsg").className = "msg err";
       $("runMsg").textContent = `The NWS forecast isn't available here (${(nw && nw.reason) || "no answer"}). The commercial profile uses no other provider.`;
@@ -174,6 +189,7 @@
     C.blend.addSources(res, { empty: true }, nw && nw.ok ? N.onAxis(nw, res.ms) : null);
     const got = PS.assemble(res, { files, RF, where, params: SPEC.params });
     res.commercialSources = got;
+    res.horizon = PS.horizon(R.filter((r) => got.used.some((u) => u.id === r.id)), grid.ms[grid.ms.length - 1], res.ms[res.ms.length - 1]);
     O.creditEcmwf(got.used.some((u) => /^ecmwf_/.test(u.id)));
     SOURCES.forEach((m) => picker.setStatus(m.id, res.models[m.id] ? "ok" : "none"));
     picker.redraw();
@@ -497,7 +513,7 @@
     { /* ensembles down: said once, not on every row, naming the ensembles in this recipe that did not load */
       const m = $("modelsOnlyNote"), on = visibleRows.some((r) => r.modelsOnlyWhy === "down");
       if (m) { m.hidden = !on; if (on) m.innerHTML = modelsOnlyNote(SPEC.extra.filter((e) => e.kind === "ens" && (recipeWs()[e.id] || 0) > 0), (id) => !!(data && data.models[id])); } }
-    { const w = $("dailyWindow"); if (w) w.textContent = `Each row is a calendar day, midnight to midnight, ${O.tzShort(data.tz)} at the forecast point.${hasN ? " NWS columns follow NWS's own night and daytime periods." : ""}`; } // heads-up#76 7960829537
+    { const w = $("dailyWindow"); if (w) w.textContent = `Each row is a calendar day, midnight to midnight, ${O.tzShort(data.tz)} at the forecast point.${hasN ? " NWS columns follow NWS's own night and daytime periods." : ""}${horizonLine(data)}`; } // heads-up#76 7960829537
     $("daily").innerHTML = `<thead><tr>${COLS.map((c, i) => `<th class="${tcls(c)}" scope="col"><button type="button" class="thd" data-i="${i}" aria-describedby="thd${i}">${c.l.map((x, k) => (k ? "<br>" : "") + (/<span/.test(x) ? x : O.esc(x))).join("")}</button><span class="sr" id="thd${i}">${O.esc(c.def)}</span></th>`).join("")}</tr></thead><tbody>` +
       visibleRows.map((r) => `<tr data-k="${r.k}" class="${viewDay === r.k ? "sel" : ""}${r.k === clock.day ? " is-today" : ""}" tabindex="0">${COLS.map((c) => c.cell(r).replace(/^<td( class="([^"]*)")?/, (m, a, cl) => `<td class="${[cl || "", tcls(c)].join(" ").trim()}"`)).join("")}</tr>` +
         `<tr class="detrow" data-for="${r.k}" hidden><td colspan="${COLS.length}"><dl class="detlist">${COLS.filter((c) => c.tier > 1).map((c) => `<div class="${tcls(c)}d"><dt>${c.l.join(" ").replace(/<[^>]+>/g, "")}</dt><dd>${c.txt(r)}</dd></div>`).join("")}</dl></td></tr>` + impactFlags.details(r.k, dayFlags.get(r.k), NAMES, data.tz, COLS.length)).join("") + "</tbody>";

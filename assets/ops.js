@@ -77,7 +77,7 @@
   const PAGES = [
     /* the four core tools after Overview, then Maps (supporting analysis), then Events (a separate workflow). Thunder lives
        under Severe: its page keeps its own address and the Severe tab is marked current there. */
-    { href: "index.html", id: "home", label: "OVERVIEW", icon: "grid" },
+    { href: "index.html", id: "home", label: "HOME", icon: "grid" }, // Brad looked for "Home" (#261 preview); same page as before
     { href: "threats.html", id: "threats", label: "THREATS", icon: "alert" },
     { href: "blend.html", id: "blend", label: "MODEL BLEND", icon: "layers" },
     { href: "severe.html", id: "severe", label: "SEVERE", icon: "tornado", also: ["thunder"] },
@@ -105,6 +105,7 @@
 
   function shell(pageId, title, opts = {}) {
     const fp = opts.forecastPoint !== false, sub = opts.subtitle || SUBTITLES[pageId] || "";
+    keepProfile = opts.keepProfile !== false;
     document.title = `${title} · ${BRAND.name}`;
     /* embed=1 (a page shown inside another page, e.g. the map in the beta briefings): no header,
        navigation, alerts or footer; the theme follows the host page through shared storage */
@@ -250,6 +251,7 @@
   let loc = startupLocation || store.get("ops_loc", DEFAULT_LOC);
   if (!EMBED) store.set("ops_loc", loc); // an embedded page (the Overview's threats map) shows its own venue without moving the saved point
   const locListeners = [];
+  let keepProfile = true; // O.shell(…, {keepProfile: false}): this page's own address never carries ?data= (Severe, #257)
   const shareUrl = (page) => { const u = new URL(page || location.href, location.href); u.search = new URLSearchParams({ lat: loc.lat, lon: loc.lon, name: loc.name }).toString(); return u.toString(); };
   function showLocation() {
     const n = $("siteName"); if (!n) return;
@@ -260,7 +262,7 @@
     /* the page's own address keeps a chosen data profile, so a reload stays on it (Model Blend and Winter now default to
        commercial); links built for sharing or other pages never carry it, so Brad's personal view is never handed on */
     try { const u = new URL(shareUrl()), d = new URLSearchParams(location.search).get("data");
-      if (d === "personal" || d === "commercial") u.searchParams.set("data", d);
+      if (keepProfile && (d === "personal" || d === "commercial")) u.searchParams.set("data", d);
       history.replaceState(null, "", u.toString()); } catch (e) { /* file:// may refuse */ }
   }
   function setLocation(next) {
@@ -765,12 +767,13 @@
   const fmtSpan = (w) => `${fmtLocal(w.startLocal)} – ${fmtLocal(w.endLocal, w.endLocal.slice(0, 10) !== w.startLocal.slice(0, 10))}`;
   const zoneAbbr = (ms, tz) => { try { return new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "short" }).formatToParts(new Date(ms)).find((p) => p.type === "timeZoneName").value; } catch (e) { return tz; } };
 
-  /* The location's IANA time zone, from Open-Meteo (cached for a day). */
+  /* The location's IANA time zone, from NWS's own record of the point (api.weather.gov/points, cached for a week: the same
+     request and cache as the alerts card). US points only; anywhere else it throws, and callers already handle that. */
   async function zoneFor(lat, lon) {
-    if (Data.commercial) return Data.nwsZone(lat, lon); // commercial profile: the NWS point's own zone, no Open-Meteo request
-    const j = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m&forecast_days=1&timezone=auto`, 1440);
-    if (j.error || !j.timezone) throw new Error("Couldn't look up the time zone.");
-    return j.timezone;
+    const j = await getJSON(`https://api.weather.gov/points/${Number(lat).toFixed(4)},${Number(lon).toFixed(4)}`, 7 * 24 * 60);
+    const tz = j && j.properties && j.properties.timeZone;
+    if (!tz) throw new Error("Couldn't look up the time zone.");
+    return tz;
   }
 
   /* Event card: pick, create, edit, delete. Saved events keep their ID across edits. */

@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   const O = window.Ops, $ = O.$, C = O.Core, CFG = C.config;
-  O.shell("home", "Overview");
+  O.shell("home", "Home");
   document.title = O.BRAND.name;
 
   /* core-tool tiles and the quieter links: icons, and links that carry the forecast point like the nav does (Maps and

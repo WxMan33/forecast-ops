@@ -121,8 +121,9 @@ if (require.main === module) (async () => {
     r.repeated.forEach((x) => console.log(`    repeated: ${x}`));
     r.explained.forEach((x) => console.log(`    cache: ${x}`));
     check(r.total <= 46 && r.repeats === 0 && !r.errors.length, `walk: ${r.total} provider requests for 8 page views, none repeating an answered request (was 60)`);
-    const ev = Object.entries(r.perPage).find(([k]) => k.includes('event-beta'));
-    check(ev && ev[1].requests <= 1, `walk: Event Manager after Model Blend reuses its answers (${ev ? ev[1].requests : 0} request, its time-zone lookup)`);
+    /* a page appears in perPage only once it sends a provider request; the walk always visits Event Manager (WALK[2]) */
+    const ev = Object.entries(r.perPage).find(([k]) => k.includes('event-beta')), evReq = ev ? ev[1].requests : 0;
+    check(r.shown.length === WALK.length && evReq === 0, `walk: Event Manager after Model Blend reuses its answers, and its time-zone lookup asks NWS, not Open-Meteo (${evReq} requests)`);
     check(r.shown.every((x) => !/Couldn't|NO DATA|could not be loaded/i.test(x.msg + x.chip + x.decision)), 'walk: every page shows loaded guidance');
     /* 1b. slow page-side handling (deterministic): Model Blend's two 8-day ensemble answers arrive at once but take
        the page 1.5 s longer to read, as on a busy runner. Leaving is decided by what the page has handled, so both are
