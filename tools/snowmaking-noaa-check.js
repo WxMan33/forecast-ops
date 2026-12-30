@@ -24,6 +24,25 @@ const serve = () => http.createServer((req, res) => { const rel = decodeURICompo
 let failed = 0, passed = 0; const check = (ok, name, detail) => { console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok || detail === undefined ? '' : ' :: ' + JSON.stringify(detail))); if (ok) passed++; else failed++; };
 const T0 = Date.parse('2026-12-28T04:00:00Z');
 
+/* parity S6 (heads-up#84 8205523411): the commercial profile and the Region tab on NOAA's file. The Region file here is the
+   real HRRR file with demo-a's values copied to every 1° cell (the fixture holds only the two demo points) */
+const NOT_CLEARED = (j) => JSON.stringify({ ...JSON.parse(j), license: 'CC-BY-NC-4.0' });
+const REGION = (() => { const j = JSON.parse(HRRR), a = j.points.find((x) => x.id === 'demo-a');
+  for (let lat = 37; lat <= 46; lat++) for (let lon = -88; lon <= -80; lon++) j.points.push({ ...a, id: `cell-${lat}-${-lon}`, lat, lon });
+  j.synthetic = 'every 1° cell copies demo-a, for tools/snowmaking-noaa-check.js'; return JSON.stringify(j); })();
+async function screen(browser, base, query, { hrrr = HRRR, nbm = NBM } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } }), page = await ctx.newPage(), errors = [], outside = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.clock.setFixedTime(new Date(T0));
+  await page.route('**/*', (r) => { const u = r.request().url();
+    if (u.includes('/feeds/points/hrrr-snowmaking-region.json')) return r.fulfill({ body: hrrr, contentType: 'application/json' });
+    if (u.includes('/feeds/points/nbm-sites.json')) return r.fulfill({ body: nbm, contentType: 'application/json' });
+    if (u.startsWith(base)) return r.continue(); outside.push(u); return r.abort(); });
+  await page.goto(base + '/snowmaking.html?' + query); await page.waitForSelector('body[data-ready]', { timeout: 30000 }); await page.waitForTimeout(300);
+  const got = await page.evaluate(() => { const tx = (s) => ((document.querySelector(s) || {}).textContent || '').replace(/\s+/g, ' ').trim();
+    return { ready: document.body.dataset.ready, profile: document.documentElement.dataset.profile || null, source: tx('#smSource'), head: tx('#smHead'), why: tx('#smHead [data-error]'), region: tx('#smRegion') }; });
+  await ctx.close(); return { ...got, errors, openMeteo: outside.filter((u) => /open-meteo\.com/.test(u)), outside };
+}
 async function view(browser, base, { nbm, at = T0, phone = false, shot = null }) {
   const ctx = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 900 } });
   const page = await ctx.newPage(), errors = [];
@@ -75,6 +94,23 @@ async function view(browser, base, { nbm, at = T0, phone = false, shot = null })
 
     const s = await view(browser, base, { nbm: NBM_AT_RESORT, at: T0 + 13 * 3600e3 });
     check(s.ready === 'error' && !s.errors.length, 'stale HRRR run: not used; the offline Blend fallback shows the unavailable state', { ready: s.ready, errors: s.errors });
+
+    /* S6: the commercial profile (main's ?data=commercial, OpsData.commercial) on the resort screen: NOAA's files are used,
+       their licence is checked, and nothing reaches Open-Meteo, even when the files can't be used */
+    const c = await screen(browser, base, 'site=perfect-north&data=commercial');
+    check(c.ready === '1' && /^NOAA HRRR, read directly/.test(c.source) && !c.openMeteo.length && !c.errors.length, 'commercial: the resort screen runs on NOAA\'s files, no Open-Meteo request', c);
+    const cx = await screen(browser, base, 'site=perfect-north&data=commercial', { hrrr: NOT_CLEARED(HRRR) });
+    check(cx.ready === 'error' && /Forecast unavailable/.test(cx.head) && /isn't cleared for commercial use/.test(cx.why) && !cx.openMeteo.length && !cx.errors.length,
+      'commercial: a file not cleared for commercial use is refused, with the reason; no Open-Meteo request', { ready: cx.ready, why: cx.why, om: cx.openMeteo });
+    const px = await screen(browser, base, 'site=perfect-north', { hrrr: NOT_CLEARED(HRRR) });
+    check(px.ready === '1' && /^NOAA HRRR, read directly/.test(px.source), 'personal: the same file is used (the licence gate is the commercial profile\'s)', { ready: px.ready, source: px.source });
+    /* S6: the Region tab on NOAA's file */
+    const g = await screen(browser, base, 'site=region', { hrrr: REGION });
+    check(g.ready === '1' && /Favorable in \d+% of the region/.test(g.region) && /NOAA HRRR, read directly/.test(g.source) && !g.openMeteo.length && !g.errors.length,
+      'Region: scored from NOAA\'s HRRR file, no Open-Meteo request', { ready: g.ready, region: g.region.slice(0, 120), source: g.source, om: g.openMeteo });
+    const gx = await screen(browser, base, 'site=region&data=commercial', { hrrr: NOT_CLEARED(REGION) });
+    check(gx.ready === 'error' && /Forecast unavailable/.test(gx.region) && /isn't cleared for commercial use/.test(gx.region) && !gx.openMeteo.length,
+      'Region, commercial: a file not cleared for commercial use is refused, with the reason; no Open-Meteo request', { ready: gx.ready, region: gx.region.slice(0, 200) });
   } finally { await browser.close(); srv.close(); }
   console.log(failed ? `not ok - snowmaking NOAA check: ${failed} failed, ${passed} passed` : `ok - snowmaking NOAA check (${passed})`);
   process.exit(failed ? 1 : 0);
