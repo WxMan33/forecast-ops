@@ -70,8 +70,11 @@ function ringFile(model, n, wetShare) { const H = 3600e3, cycle = Date.parse('20
     points: pts.map((p) => ({ ...p, name: p.id, members: Object.fromEntries(keys.map((k, m) => [k, { hourly: { precipitation: Array(57).fill(null), ...(p.id === 'cvg' ? { temperature_2m: Array(57).fill(5) } : {}) }, intervals: { precipitation:
       Array.from({ length: 56 }, (_, i) => cycle + i * 3 * H).map((s) => ({ s: iso(s), e: iso(s + 3 * H), v: s === s0 && m < Math.round(n * wetShare) ? 1 : 0 })) } }])) })) }; }
 
-async function open(browser, base, where, { profile = 'commercial', hrrr = false, ring = false, page = 'blend.html', nbm = null } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'America/New_York' });
+/* nws: 'grid' answers the NWS forecast grid with 503 (the points lookup and text forecast still answer); 'all' answers every
+   api.weather.gov request with 503. saved: a saved location (with its own zone) instead of one in the address. Service
+   workers are blocked, so no cached answer hides the outage. */
+async function open(browser, base, where, { profile = 'commercial', hrrr = false, ring = false, page = 'blend.html', nbm = null, nws = null, saved = null } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'America/New_York', serviceWorkers: 'block' });
   const st = { meteo: 0, outside: {}, points: {}, errors: [] };
   await ctx.route('**/*', async (r) => {
     const u = new URL(r.request().url());
@@ -88,14 +91,17 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       if (profile === 'personal') { const a = await sim.answer(u.href, {}, NOW, []).catch(() => null); if (a && !a.hang) return r.fulfill({ status: a.status, headers: CORS, contentType: 'application/json', body: a.body }); }
       return r.abort(); }
     if (!ALLOWED.some((x) => x.test(u.hostname)) && !AIRNOW(u)) { st.outside[u.hostname] = (st.outside[u.hostname] || 0) + 1; return r.abort(); }
+    if (u.hostname === 'api.weather.gov' && (nws === 'all' || (nws === 'grid' && /^\/gridpoints\/[^/]+\/[^/]+$/.test(u.pathname)))) { st.nws503 = (st.nws503 || 0) + 1;
+      return r.fulfill({ status: 503, headers: CORS, contentType: 'application/problem+json', body: JSON.stringify({ status: 503, title: 'Service Unavailable' }) }); }
     if (u.hostname === 'api.weather.gov') { const a = await sim.answer(u.href, {}, NOW, []).catch(() => null);
       return a ? r.fulfill({ status: a.status, headers: CORS, contentType: 'application/json', body: a.body }) : r.fulfill({ status: 404, headers: CORS, body: '' }); }
     return r.fulfill({ status: 404, headers: CORS, body: '' });
   });
   await ctx.addInitScript(() => { localStorage.setItem('fo_analytics_optout', '1'); localStorage.setItem('beta_analytics_optout', '1'); });
+  if (saved) await ctx.addInitScript((l) => { if (!sessionStorage.getItem('saved_set')) { localStorage.setItem('ops_cvg_default_v1', 'true'); localStorage.setItem('ops_loc', JSON.stringify(l)); sessionStorage.setItem('saved_set', '1'); } }, saved);
   const p = await ctx.newPage(); p.on('pageerror', (e) => st.errors.push(e.message));
   await p.clock.install({ time: new Date(NOW - 60000) }); await p.clock.pauseAt(new Date(NOW));
-  await p.goto(`${base}/${page === 'index.html' ? '' : page}?${profile ? `data=${profile}&` : ''}lat=${where.lat}&lon=${where.lon}&name=${encodeURIComponent(where.name)}`);
+  await p.goto(`${base}/${page === 'index.html' ? '' : page}?${profile ? `data=${profile}` : ''}${saved ? '' : `${profile ? '&' : ''}lat=${where.lat}&lon=${where.lon}&name=${encodeURIComponent(where.name)}`}`);
   if (page === 'index.html') {   /* Home: wait for its source line, then read it and the first period card */
     for (let i = 0; i < 120 && !(await p.evaluate(() => (document.getElementById('sumMsg') || {}).textContent || '').catch(() => '')); i++) { await p.clock.runFor(250); await new Promise((r) => setTimeout(r, 40)); }
     await p.clock.runFor(2000);
@@ -103,10 +109,11 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       tiles: [...document.querySelectorAll('[data-status]')].map((e) => e.textContent.trim()).join(' | ') }));
     return { ctx, p, st, t };
   }
-  for (let i = 0; i < 120 && !(await p.evaluate(() => /In use: /.test(document.body.textContent) && !/Requesting/.test(document.getElementById('runMsg').textContent)).catch(() => false)); i++) {
+  for (let i = 0; i < 120 && !(await p.evaluate(() => (/In use: /.test(document.body.textContent) || /msg err/.test(document.getElementById('runMsg').className)) && !/Requesting/.test(document.getElementById('runMsg').textContent)).catch(() => false)); i++) {
     await p.clock.runFor(250); await new Promise((r) => setTimeout(r, 40)); }
   await p.clock.runFor(2000);
   const t = await p.evaluate(() => ({ msg: document.getElementById('runMsg').textContent, body: document.body.textContent.replace(/\s+/g, ' '),
+    chip: ((document.getElementById('dataChip') || {}).textContent || '').trim(), rows: document.querySelectorAll('#daily tbody tr[data-k]').length,
     use: ((document.getElementById('recipeNote') || {}).textContent || '').replace(/\s+/g, ' ').replace(/^.*?In use: /, '').replace(/\. .*$/, '') }));
   return { ctx, p, st, t };
 }
@@ -224,6 +231,26 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       check(a.w.endsWith(' Forecast through Sun, Nov 22; after Tue, Nov 17 only NBM, GEFS and ECMWF IFS; after Wed, Nov 18 only NBM.'), `horizon: the line says how far it runs and which sources each late stage rests on (${a.w})`);
       const PSm = require('../assets/point-sources.js'), d0 = Date.parse('2026-11-17T23:00Z');
       check(PSm.horizon([{ name: 'NBM', end: d0 - 3600e3 }], d0, d0 + 86400e3) === null, 'horizon: no line when no file runs past the NWS grid');
+      await ctx.close(); }
+    /* NWS down (heads-up #84; reproduced on main bf646aa3 at CVG: NO DATA with seven fresh point files loaded). With the
+       grid failing, our point files still draw the forecast on the NWS point's zone; the grid is not used or named as used,
+       the chip reads PARTIAL DATA. With all of NWS down, a saved location's own zone is used; without one, nothing is
+       drawn and the page says why. Never Open-Meteo. */
+    { const { ctx, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { nws: 'grid' });
+      check(st.nws503 > 0 && st.meteo === 0 && !Object.keys(st.outside).length && !st.errors.length, `NWS grid down: no Open-Meteo or outside request, no page errors (${st.nws503} answered 503; ${st.errors.join(' | ')})`);
+      check(t.rows >= 5 && /^Commercial profile/.test(t.msg) && /used: NBM /.test(t.msg) && !/NWS forecast grid/.test(t.msg), `NWS grid down: the point files draw the forecast; the grid is not named as used (${t.rows} days; ${t.msg.slice(0, 150)}…)`);
+      check(!/NWS point forecast ×/.test(t.use) && /NBM ×/.test(t.use), `NWS grid down: the recipe has no NWS share (In use: ${t.use})`);
+      check(/^PARTIAL DATA/.test(t.chip) && /times in EST/.test(t.msg), `NWS grid down: the chip reads PARTIAL DATA, times in the NWS point's zone (${t.chip})`);
+      await ctx.close(); }
+    { const { ctx, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { nws: 'all' });
+      check(st.meteo === 0 && !st.errors.length && t.rows === 0 && /^NO DATA/.test(t.chip), `all NWS down, no saved zone: nothing drawn, NO DATA (${t.rows} days; ${t.chip})`);
+      check(/local time zone couldn't be looked up, so our point files aren't shown/.test(t.msg) && !/Open-Meteo request/.test(t.msg), `all NWS down, no saved zone: says why the point files aren't shown (${t.msg})`);
+      await ctx.close(); }
+    for (const [tz, drawn] of [['America/New_York', true], ['EST', false]]) {
+      const { ctx, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { nws: 'all', saved: { name: 'CVG Airport', ...RRFS_AT, tz } });
+      check(st.meteo === 0 && !st.errors.length && (drawn ? t.rows >= 5 && /^PARTIAL DATA/.test(t.chip) && /used: NBM /.test(t.msg) && !/NWS forecast grid/.test(t.msg) && /times in EST/.test(t.msg)
+        : t.rows === 0 && /time zone couldn't be looked up/.test(t.msg)),
+        `all NWS down, saved zone ${tz}: ${drawn ? 'drawn from the point files in that zone, PARTIAL DATA' : 'a fixed offset is not a zone, so nothing is drawn'} (${t.rows} days; ${t.chip}; ${t.msg.slice(0, 120)}…)`);
       await ctx.close(); }
     /* no profile in the address: Model Blend opens on the commercial profile (assets/ops-data.js) */
     { const { ctx, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { profile: '' });
