@@ -76,7 +76,7 @@ with sync_playwright() as p:
    route.fulfill(status=200,content_type='application/json',body=json.dumps({'features':[]} if '/alerts/' in url else fixtures[key]))
   else:route.fulfill(status=404,content_type='application/json',body='{}')
  context.route('**/*',lambda r: r.continue_() if r.request.url.startswith('http://127.0.0.1:') else external(r))
- url=f'http://127.0.0.1:{server.server_port}/blend.html?lat=39.05&lon=-84.66&name=Synthetic+QA'
+ url=f'http://127.0.0.1:{server.server_port}/blend.html?lat=39.05&lon=-84.66&name=Synthetic+QA&data=personal'  # the personal profile: these fixtures stand in for Open-Meteo
  page.goto(url)
  page.wait_for_function('document.querySelector("#modelTrendCard").textContent.includes("first guidance")')
  assert page.locator('#loadGuard').count()==0,errors

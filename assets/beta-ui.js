@@ -72,18 +72,23 @@
     { file: "gfs", id: "gfs_native", kind: "deterministic", name: "GFS", maxAgeH: 30 }, // same job and cadence as GEFS
     { file: "hrrr", id: "hrrr_point", kind: "deterministic", name: "HRRR", maxAgeH: 10, blend: false }]; // HRRR files come 6-hourly, about 2 h 20 min after the cycle: up to ~8.5 h old
   /* lightning potential on the commercial profile: the NBM's own thunder chance, through the isolated tier mapping
-     (assets/nbm-thunder-tiers.js, placeholder thresholds). An hour without an hourly value takes the window it falls in. */
+     (assets/nbm-thunder-tiers.js, 10/25/50 by owner decision). An hour without an hourly value takes the window it falls in;
+     win(m) gives that window's length in hours (3 or 6 past the first 36 h), null for an hourly value, so the page can say
+     the chance is for the whole window, not that hour */
   const nbmThunder = (md, ms) => {
     const T = root.NbmThunderTiers, h = (md && md.h.thunder_probability) || [], iv = (md && md.iv && md.iv.thunder_probability) || [], ix = new Map(ms.map((m, i) => [m, i]));
     if (!T) return null;
-    const pct = (m) => { const i = ix.get(m), v = i == null ? null : h[i]; if (fin(v)) return v; const w = iv.find((x) => x.s <= m - H && m <= x.e); return w && fin(w.v) ? w.v : null; };
+    const winOf = (m) => iv.find((x) => x.s <= m - H && m <= x.e);
+    const hourly = (m) => { const i = ix.get(m), v = i == null ? null : h[i]; return fin(v) ? v : null; };
+    const pct = (m) => { const v = hourly(m); if (v != null) return v; const w = winOf(m); return w && fin(w.v) ? w.v : null; };
+    const win = (m) => { if (hourly(m) != null) return null; const w = winOf(m); return w && fin(w.v) ? Math.round((w.e - w.s) / H) : null; };
     if (!ms.some((m) => pct(m) != null)) return null;
     const at = (m) => T.tierOf(pct(m));
-    return { at, perModel: (id, m) => at(m), ids: ["ncep_nbm_conus"], pct, source: "NBM", placeholder: T.status === "placeholder" };
+    return { at, perModel: (id, m) => at(m), ids: ["ncep_nbm_conus"], pct, win, source: "NBM", placeholder: T.status !== "approved" };
   };
-  /* commercial lightning potential stays off until the NBM thunder tiers are set (owner decision): the briefing says lightning
-     guidance is unavailable, as it does for an NBM file without thunder, and never shows a placeholder tier */
-  const COMMERCIAL_LIGHTNING = false;
+  /* commercial lightning potential: the NBM thunder chance at Brad's 10/25/50 tiers (heads-up #84 8195527006). Without an
+     NBM thunder value the briefing still says lightning guidance is not available (item 1 wording) */
+  const COMMERCIAL_LIGHTNING = true;
   /* the fields the hourly table explains when no source has a value (hourly-views.js QUALITY_FIELD) */
   const QUALITY_FIELDS = ["temperature_2m", "precipitation", "wind_gusts_10m"];
   const dqReady = () => (typeof document === "object" && document && document.readyState === "loading" ? new Promise((ok) => document.addEventListener("DOMContentLoaded", ok, { once: true })) : Promise.resolve());

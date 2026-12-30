@@ -9,6 +9,7 @@
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
 const sim = require('../tests/fixtures/source-sim.js');
 const root = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : path.join(require('node:os').tmpdir(), 'record-potential'));
+const { personal } = require('../tests/fixtures/em-profile.js');
 fs.mkdirSync(out, { recursive: true });
 const PRINT = process.argv.includes('--print'), NOW = Date.parse('2026-11-11T13:30:00Z'), H = 3600e3, DAY0 = Date.parse('2026-11-11T05:00:00Z');
 let failed = 0; const check = (ok, name) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
@@ -66,7 +67,7 @@ async function open(b, base, place, { vp = { width: 1366, height: 900 }, theme =
   const ctx = await b.newContext({ viewport: vp, timezoneId: 'America/New_York' }), p = await ctx.newPage(), errors = [];
   p.on('pageerror', (e) => errors.push(e.message)); await p.clock.install({ time: new Date(NOW) });
   await p.addInitScript((t) => { localStorage.setItem('ops_theme', JSON.stringify(t)); localStorage.setItem('beta_analytics_optout', '1'); }, theme);
-  await route(ctx, base, { snowCmh }); await p.goto(`${base}/blend.html?${q(place)}`);
+  await route(ctx, base, { snowCmh }); await p.goto(personal(`${base}/blend.html?${q(place)}`));
   await p.waitForFunction(() => document.querySelectorAll('#daily tr[data-k]').length >= 5, null, { timeout: 30000 }).catch(() => {});
   await p.waitForTimeout(2500); await p.waitForFunction(() => document.getElementById('recordPotential').dataset.items !== undefined, null, { timeout: 15000 }).catch(() => {}); await p.waitForTimeout(1500); return { ctx, p, errors };
 }

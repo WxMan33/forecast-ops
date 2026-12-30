@@ -77,7 +77,7 @@
   const PAGES = [
     /* the four core tools after Overview, then Maps (supporting analysis), then Events (a separate workflow). Thunder lives
        under Severe: its page keeps its own address and the Severe tab is marked current there. */
-    { href: "index.html", id: "home", label: "OVERVIEW", icon: "grid" },
+    { href: "index.html", id: "home", label: "HOME", icon: "grid" }, // Brad looked for "Home" (#261 preview); same page as before
     { href: "threats.html", id: "threats", label: "THREATS", icon: "alert" },
     { href: "blend.html", id: "blend", label: "MODEL BLEND", icon: "layers" },
     { href: "severe.html", id: "severe", label: "SEVERE", icon: "tornado", also: ["thunder"] },
@@ -105,6 +105,7 @@
 
   function shell(pageId, title, opts = {}) {
     const fp = opts.forecastPoint !== false, sub = opts.subtitle || SUBTITLES[pageId] || "";
+    keepProfile = opts.keepProfile !== false;
     document.title = `${title} · ${BRAND.name}`;
     /* embed=1 (a page shown inside another page, e.g. the map in the beta briefings): no header,
        navigation, alerts or footer; the theme follows the host page through shared storage */
@@ -154,7 +155,7 @@
     /* beta preview builds (served from the preview host) carry no verification links */
     const preview = /(^|\.)githack\.com$|(^|\.)forecast-ops-beta\.pages\.dev$/.test(location.hostname); // beta preview hosts: no private verification links
     foot.innerHTML = `<div class="foot-top"><span class="foot-brand">${esc(BRAND.name)}${preview ? " · beta preview" : ""}</span><div class="foot-links">${preview ? '<a href="meteorologist-beta.html">Meteorologist beta</a><a href="event-beta.html">Event Manager</a>' : '<a href="verify.html">CVG verification</a><a href="#" id="verifyExport">Export forecast &amp; observation logs</a>'}</div></div>
-      <p class="foot-attribution">Built by ${BRAND.contact ? `<a href="${esc(BRAND.contact)}">${esc(BRAND.owner)}</a>` : esc(BRAND.owner)} · ${document.body.dataset.credit ? esc(document.body.dataset.credit) : 'Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0) · Alerts from <a href="https://www.weather.gov/" target="_blank" rel="noopener">NWS</a>'}</p>
+      <p class="foot-attribution">Built by ${BRAND.contact ? `<a href="${esc(BRAND.contact)}">${esc(BRAND.owner)}</a>` : esc(BRAND.owner)} · ${document.body.dataset.credit ? esc(document.body.dataset.credit) : Data && Data.commercial ? 'Weather data: <a href="https://www.weather.gov/" target="_blank" rel="noopener">National Weather Service</a> forecasts and alerts and NOAA model data (NBM, GFS, GEFS, HRRR, RRFS)<span class="foot-ecmwf" hidden> · ECMWF open data, © ECMWF, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></span>' : 'Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0) · Alerts from <a href="https://www.weather.gov/" target="_blank" rel="noopener">NWS</a>'}</p>
       <p class="foot-disclaimer">Model guidance only. Not an official forecast or warning. NWS is one weighted source in Model Blend; elsewhere NWS values are labelled NWS and shown alongside.</p>`;
     document.body.append(foot);
 
@@ -250,6 +251,7 @@
   let loc = startupLocation || store.get("ops_loc", DEFAULT_LOC);
   if (!EMBED) store.set("ops_loc", loc); // an embedded page (the Overview's threats map) shows its own venue without moving the saved point
   const locListeners = [];
+  let keepProfile = true; // O.shell(…, {keepProfile: false}): this page's own address never carries ?data= (Severe, #257)
   const shareUrl = (page) => { const u = new URL(page || location.href, location.href); u.search = new URLSearchParams({ lat: loc.lat, lon: loc.lon, name: loc.name }).toString(); return u.toString(); };
   function showLocation() {
     const n = $("siteName"); if (!n) return;
@@ -257,7 +259,11 @@
     n.textContent = head.toUpperCase();
     $("siteSub").textContent = rest || `${loc.lat.toFixed(3)}, ${loc.lon.toFixed(3)}`;
     n.parentElement.title = `${loc.name} (${loc.lat.toFixed(4)}, ${loc.lon.toFixed(4)})`;
-    try { history.replaceState(null, "", shareUrl()); } catch (e) { /* file:// may refuse */ }
+    /* the page's own address keeps a chosen data profile, so a reload stays on it (Model Blend and Winter now default to
+       commercial); links built for sharing or other pages never carry it, so Brad's personal view is never handed on */
+    try { const u = new URL(shareUrl()), d = new URLSearchParams(location.search).get("data");
+      if (keepProfile && (d === "personal" || d === "commercial")) u.searchParams.set("data", d);
+      history.replaceState(null, "", u.toString()); } catch (e) { /* file:// may refuse */ }
   }
   function setLocation(next) {
     loc = { name: next.name, lat: +(+next.lat).toFixed(4), lon: +(+next.lon).toFixed(4) };
@@ -976,7 +982,10 @@
     if (!info || !info.limited || autoRetries >= 1) return null;
     autoRetries++; const s = Math.min(120, Math.max(15, info.wait || 30)); setTimeout(again, s * 1000); return s;
   }
+  /* commercial footer: the ECMWF credit shows only while the forecast on screen uses an ECMWF open-data file (CC BY 4.0) */
+  function creditEcmwf(on) { document.querySelectorAll(".foot-ecmwf").forEach((e) => { e.hidden = !on; }); }
   window.Ops = {
+    creditEcmwf,
     pct5, Core, BRAND, PRESETS, TIER, maxTier, badge, $, esc, store, css, icon,
     shell, severeViews, msgDetails, loadFailText, retryWhenLimited, beginLoad, pristine, onAlerts, searchPlaces, zoneFor, stateAbbr, onLocation: (f) => locListeners.push(f), get alertState(){return alertState;}, setChip, dataStatus, headline, locationCard, get location() { return loc; }, setLocation, shareUrl,
     Data, getJSON, hasData, savedWeights, savedDays, align: Core.stats.align,

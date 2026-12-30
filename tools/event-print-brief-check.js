@@ -107,10 +107,10 @@ const pdfText = (f, pg) => execFileSync('pdftotext', ['-layout', '-f', String(pg
       if (c.game) {
         const ph = Object.fromEntries(d.phases.map((r) => [r[0], r[1]]));
         check(ph.Setup === '9–11:30 AM' && ph.Gates === '11:30 AM–1 PM' && ph.Game === '1–4:30 PM' && ph.Teardown === '4:30–5 PM', `${L} half-hour boundaries kept (${JSON.stringify(ph)})`);
-        check(/Peak hourly rain chance: 70% \(1–2 PM\)/.test(t1s) && /Lightning potential: Moderate, 1–3 PM/.test(t1s), `${L} peak 70% and moderate lightning named with their hours (${(t1s.match(/Peak hourly[^·]*?Lightning potential: [^.]*?(?=What to plan|$)/) || [''])[0].slice(0, 160)})`);
+        check(/Peak hourly rain chance: 70% \(1–2 PM\)/.test(t1s) && /Lightning potential: Marginal, 1–3 PM/.test(t1s), `${L} peak 70% and marginal lightning named with their hours (${(t1s.match(/Peak hourly[^·]*?Lightning potential: [^.]*?(?=What to plan|$)/) || [''])[0].slice(0, 160)})`);
         const first = d.rows[0] ? d.rows[0][0] : '', last = d.rows.length ? d.rows[d.rows.length - 1][0] : '';
         check(d.rows.length >= 8 && /9 AM|10 AM/.test(first) && /5 PM/.test(last), `${L} page 2 covers setup through teardown (${d.rows.length} hours, ${first} … ${last})`);
-        check(d.rows.some((r) => r.includes('56° / 54°')) && d.rows.some((r) => r.includes('SW 12 mph')) && d.rows.some((r) => r.includes('24 mph')) && d.rows.some((r) => r.includes('0.17 in.')) && d.rows.some((r) => r.includes('Moderate')), `${L} the example's hourly values print (temp/feels, SW wind, 24 mph gust, 0.17 in., moderate lightning)`);
+        check(d.rows.some((r) => r.includes('56° / 54°')) && d.rows.some((r) => r.includes('SW 12 mph')) && d.rows.some((r) => r.includes('24 mph')) && d.rows.some((r) => r.includes('0.17 in.')) && d.rows.some((r) => r.includes('Marginal')), `${L} the example's hourly values print (temp/feels, SW wind, 24 mph gust, 0.17 in., marginal lightning)`);
       }
       if (c.quiet) check(/No weather concern|no weather change/i.test(t1s) && /Lightning potential: Low \(not zero\)/.test(t1s) && d.rows.every((r) => r[2] === '–'), `${L} a quiet event says so, lightning low (not zero), no hour signalled`);
       if (c.missing) check(/Missing guidance:/.test(t1s) && /no data/i.test(t1s) && (t2s.match(/No data/g) || []).length >= 6 && d.rows.some((r) => r[r.length - 1] === 'No data'), `${L} missing hours named on page 1 and written "No data" on page 2, never zero`);

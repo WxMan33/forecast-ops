@@ -6,6 +6,8 @@ const http = require('node:http'), fs = require('node:fs'), path = require('node
 const { createMetaShare, META_RE } = require('../tools/ci-meta-share.js');
 const root = path.resolve(__dirname, '..');
 let n = 0, fails = 0; const ok = (c, m) => { n++; if (!c) { fails++; console.log('FAIL ' + m); } };
+/* the page asks for ?data=personal: the commercial profile is now the default (item 3) and refuses every Open-Meteo
+   request, while CI metadata sharing exists only for the personal profile's Open-Meteo calls */
 const META = 'https://api.open-meteo.com/data/ncep_gfs013/static/meta.json', BAD = 'https://api.open-meteo.com/data/ecmwf_ifs025/static/meta.json';
 (async () => {
   const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x');
@@ -21,7 +23,7 @@ const META = 'https://api.open-meteo.com/data/ncep_gfs013/static/meta.json', BAD
   /* a browser without attach() reaches this simulated provider directly (the stand-in for the network) */
   const direct = (r) => r.fulfill({ status: r.request().url() === BAD ? 500 : 200, headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' }, body: r.request().url() === BAD ? '{"error":true}' : '{"last_run_initialisation_time":1794880000}' });
   const page = async (attach) => { const ctx = await browser.newContext(); if (attach) await share.attach(ctx); else await ctx.route(META_RE, direct);
-    const p = await ctx.newPage(); await p.clock.install({ time: new Date(clockNow()) }); const seen = []; p.on('request', (q) => { if (META_RE.test(q.url())) seen.push(q.url()); }); await p.goto(base); return { ctx, p, seen }; };
+    const p = await ctx.newPage(); await p.clock.install({ time: new Date(clockNow()) }); const seen = []; p.on('request', (q) => { if (META_RE.test(q.url())) seen.push(q.url()); }); await p.goto(base + "?data=personal"); return { ctx, p, seen }; };
   const get = (p, url) => p.evaluate((u) => window.OpsData.getJSON(u, 15).then((j) => ({ from: j.__fromCache, at: j.__retrievedAt, err: !!j.error })), url);
   try {
     let a = await page(true); const r1 = await get(a.p, META), rBad = await get(a.p, BAD); await a.ctx.close();

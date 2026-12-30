@@ -347,9 +347,10 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
       check(!/gfs_native/.test(v.all + v.pdf) && !/GFS/.test(v.line.replace(/GEFS/g, '')), 'native GFS at a venue with no site: not used, and never shown by its raw id'); }
     { const { v } = await runCase('', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false) }, [DEN]);
       check(/NOAA NBM, GEFS with 31 members/.test(v.line), 'NOAA point files at the Denver site: NBM and GEFS join there too'); }
-    /* 9. lightning potential: off on the commercial profile until the NBM thunder tiers are set (beta-ui.js COMMERCIAL_LIGHTNING).
-       Even with NBM thunder at 60% in every hour, the briefing, PDF and TV image say lightning guidance is unavailable, as
-       for an NBM file without thunder, and never show a tier or the word placeholder. */
+    /* 9. lightning potential on the commercial profile: the NBM thunder chance at Brad's tiers, 10/25/50 (heads-up #84
+       8195527006): the tier word and the NBM's own peak chance, labelled model guidance; past the NBM's first 36 h its
+       chance is for a 3 or 6 h window and is said so; Low is never an all-clear; without NBM thunder, item 1's "not
+       available" wording. No placeholder wording anywhere, on the page, the PDF or the TV image. */
     /* the PDF and the TV image of the open page: the print view's text, and the PNG's data drawn on a fresh canvas */
     const exportsOf = async (p) => {
       const pdf = await p.evaluate(() => { window.print = () => {}; const b = document.getElementById('printBtn'); if (b) b.click(); return ((document.getElementById('printView') || {}).textContent || '').replace(/\s+/g, ' '); });
@@ -362,17 +363,41 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
       return { pdf, tv };
     };
     const setHourly = (f, k, v) => { f.points.forEach((p) => Object.values(p.members).forEach((b) => { const a = b.hourly[k]; if (a) b.hourly[k] = a.map((x, i) => (typeof v === 'function' ? v(x, i) : x == null && v != null ? x : v)); })); return f; };
-    { const nb = setHourly(pointsAt('nbm', 3, false), 'thunder_probability', 60);
-      const { v } = await runCase('', { nbm: nb, gefs: pointsAt('gefs', 4, false) });
-      check(/needs thunder guidance this profile does not have yet/.test(v.all) && !/Lightning potential\s*(Low|Moderate|High)/.test(v.all) && !/placeholders|Placeholder/.test(v.all), 'NBM thunder chance 60% in the event hours: lightning stays unavailable, no tier and no placeholder wording');
-      { const { ctx, p } = await open(browser, base, { points: { nbm: setHourly(pointsAt('nbm', 3, false), 'thunder_probability', 60), gefs: pointsAt('gefs', 4, false) }, events: [AIR] });
-        await p.goto(`${base}/event-beta.html?data=commercial&ev=${AIR.id}`); await settle(p); const x = await exportsOf(p); await ctx.close();
-        check(/Lightning potential: unavailable for the event hours/.test(x.pdf) && !/placeholder/i.test(x.pdf), `PDF: lightning unavailable, no placeholder ("${(/Lightning potential: [^·]*/.exec(x.pdf) || [''])[0].slice(0, 80)}")`);
-        check(x.tv && !x.tv.placeholder && !/placeholder/i.test(x.tv.footer) && !x.tv.clipped.length && x.tv.minFont >= 20, `TV image: no placeholder footer; nothing clipped (${x.tv ? x.tv.footer.slice(-60) : 'no image data'})`); }
-      const none = pointsAt('nbm', 3, false); none.points.forEach((p) => { delete p.members.deterministic.hourly.thunder_probability; delete (p.members.deterministic.intervals || {}).thunder_probability; });
-      const w = await runCase('', { nbm: none, gefs: pointsAt('gefs', 4, false) });
-      check(/needs thunder guidance this profile does not have yet/.test(w.v.all) && !/placeholders|Placeholder/.test(w.v.all), 'NBM file without thunder: lightning potential stays unavailable, as worded before');
-      check(!/placeholder/i.test(w.v.pdf || ''), 'NBM file without thunder: the PDF says nothing about placeholder thresholds'); }
+    /* every hover title and label on the page, where the hourly table explains each hour */
+    const titles = (p) => p.evaluate(() => [...document.querySelectorAll('[title],[aria-label]')].map((e) => (e.getAttribute('title') || '') + ' ' + (e.getAttribute('aria-label') || '')).join(' | '));
+    const thunderCase = async (nb) => { const { ctx, p } = await open(browser, base, { points: { nbm: nb, gefs: pointsAt('gefs', 4, false) }, events: [AIR] });
+      await p.goto(`${base}/event-beta.html?data=commercial&ev=${AIR.id}`); await settle(p);
+      const all = await p.evaluate(() => { document.querySelectorAll('details').forEach((d) => (d.open = true)); return document.body.textContent.replace(/\s+/g, ' '); });
+      const t = await titles(p), x = await exportsOf(p); await ctx.close(); return { all, t, ...x }; };
+    const NO_ALLCLEAR = /(?<!not an )all[- ]clear|No lightning expected|no lightning risk|No lightning guidance reaches these hours|[Pp]laceholder/;
+    { const r = await thunderCase(setHourly(pointsAt('nbm', 3, false), 'thunder_probability', 60));
+      check(/Lightning potential\s*High/.test(r.all) && /NBM thunder chance up to 60%\. Model guidance, not detected lightning\./.test(r.all) && !/Lightning guidance: not available/.test(r.all) && !NO_ALLCLEAR.test(r.all),
+        `NBM thunder chance 60% in the event hours: High, the NBM's peak 60% labelled model guidance, no placeholder (${(/Lightning potential.{0,120}/.exec(r.all) || [''])[0]})`);
+      check(/NBM thunder chance 60% this hour/.test(r.t), 'NBM thunder 60%: each hour of the hourly table gives the NBM chance for that hour');
+      check(/Low under 10%, Marginal from 10%, Elevated from 25%, High from 50%/.test(r.all) && !/placeholders still under review/.test(r.all), 'How this briefing is built: the owner tiers 10/25/50 in Brad\'s four words, and no placeholder note');
+      check(/Lightning potential: High, [^·]*· NBM thunder chance up to 60%, model guidance/.test(r.pdf) && !/placeholder/i.test(r.pdf), `PDF: High with the NBM's 60%, model guidance ("${(/Lightning potential: [^<]{0,110}/.exec(r.pdf) || [''])[0]}")`);
+      check(r.tv && !r.tv.placeholder && !/placeholder/i.test(r.tv.footer) && !r.tv.clipped.length && r.tv.minFont >= 20, `TV image: no placeholder footer; nothing clipped (${r.tv ? r.tv.footer.slice(-60) : 'no image data'})`); }
+    { const r = await thunderCase(setHourly(pointsAt('nbm', 3, false), 'thunder_probability', 0));
+      check(/Lightning potential\s*Low/.test(r.all) && /NBM thunder chance up to 0%\. Model guidance, not detected lightning\. Low is not zero\./.test(r.all) && !NO_ALLCLEAR.test(r.all),
+        `NBM thunder chance 0%: Low, "Low is not zero", never an all-clear (${(/Lightning potential.{0,120}/.exec(r.all) || [''])[0]}${(r.all.match(new RegExp('.{0,40}(' + NO_ALLCLEAR.source + ').{0,40}', 'g')) || []).join(' | ')})`); }
+    /* past the NBM's first 36 h: no hourly thunder value, only 6 h windows (30%), as in the real files from day 2 */
+    { const nb = setHourly(pointsAt('nbm', 3, false), 'thunder_probability', () => null);
+      nb.points.forEach((p) => { const d = p.members.deterministic, c = Date.parse(nb.cycle); d.intervals = d.intervals || {};
+        d.intervals.thunder_probability = Array.from({ length: 16 }, (_, k) => ({ s: new Date(c + k * 6 * 3600e3).toISOString().slice(0, 16) + 'Z', e: new Date(c + (k + 1) * 6 * 3600e3).toISOString().slice(0, 16) + 'Z', v: 30 })); });
+      const r = await thunderCase(nb);
+      check(/Lightning potential\s*Elevated/.test(r.all) && /NBM thunder chance up to 30% \(for a 6 h window\)\. Model guidance, not detected lightning\./.test(r.all) && !NO_ALLCLEAR.test(r.all),
+        `NBM 6 h windows only: Elevated (30%), with the chance said to be for a 6 h window (${(/Lightning potential.{0,140}/.exec(r.all) || [''])[0]})`);
+      check(/NBM thunder chance 30% in this 6 h window/.test(r.t) && !/NBM thunder chance 30% this hour/.test(r.t), 'NBM 6 h windows: each hour says its chance is for the 6 h window, never "this hour"');
+      check(/NBM thunder chance up to 30% \(for a 6 h window\), model guidance/.test(r.pdf), `PDF: the window is said ("${(/Lightning potential: [^<]{0,120}/.exec(r.pdf) || [''])[0]}")`); }
+    { const none = pointsAt('nbm', 3, false); none.points.forEach((p) => { delete p.members.deterministic.hourly.thunder_probability; delete (p.members.deterministic.intervals || {}).thunder_probability; });
+      const { v } = await runCase('', { nbm: none, gefs: pointsAt('gefs', 4, false) });
+      check(/needs thunder guidance this profile does not have yet/.test(v.all) && !/placeholders|Placeholder/.test(v.all), 'NBM file without thunder: lightning potential stays unavailable, as worded before');
+      /* Brad's wording (heads-up #84 8189447422 item 1): commercial lightning without a source says "not available", never a
+         phrase about "these hours" that could read as "no lightning expected" */
+      check(/Lightning potential\s*Not available\s*Lightning guidance: not available\./.test(v.all) && /Lightning: Not available/.test(v.all)
+        && !/No lightning guidance reaches these hours|Lightning (guidance|forecast) (is )?unavailable for these hours|Lightning: Unavailable|Lightning potential\s*Unavailable/.test(v.all),
+        `NBM file without thunder: "not available" on the card and every part, with no "these hours" wording (${JSON.stringify([(/Lightning potential.{0,70}/.exec(v.all) || [''])[0]])})`);
+      check(/Lightning potential: not available/.test(v.pdf) && !/placeholder/i.test(v.pdf || ''), 'NBM file without thunder: the PDF says not available, nothing about placeholder thresholds'); }
     /* 10. winter box (owner decision, heads-up#84 8136347406): NOAA guidance first (NBM snowfall and type chances, HRRR
        type), the official NWS forecast apart below it over the same hours; the snow amount is NBM's alone, labelled */
     { const WIN = { ...AIR, id: 'ev_win', name: 'Synthetic Snow Night', times: { setup: '2026-11-11T16:00', start: '2026-11-11T17:00', end: '2026-11-11T20:00' } };

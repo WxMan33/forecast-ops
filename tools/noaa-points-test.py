@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Offline checks for tools/noaa-points.py (no network): record selection, accumulation windows, unit conversion,
 the NBM alternate-row index, and the payload shape. Optional: --feed FILE validates a generated feed."""
-import argparse, importlib.util, json, math, sys
+import argparse, importlib.util, json, math, os, sys
 from pathlib import Path
 
 s = importlib.util.spec_from_file_location("noaa_points", Path(__file__).with_name("noaa-points.py"))
@@ -92,14 +92,31 @@ assert "if flip > plain" in src and "undecided = flip == plain" in src, "runtime
 # model tables
 for name, spec in m.MODELS.items():
     hrs = spec["hours"](m.dt.datetime(2026, 12, 26, 12, tzinfo=m.UTC))
-    assert hrs == sorted(set(hrs)) and hrs[-1] <= {"nbm": 264, "gfs": 240}.get(name, 168), name
+    assert hrs == sorted(set(hrs)) and hrs[-1] <= {"nbm": 264, "gfs": 336, "ifs": 360, "ens": 360}.get(name, 168), name
     assert spec["root"] in ("https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/",) or \
         (spec["root"].startswith("https://noaa-") and spec["root"].endswith(".s3.amazonaws.com/")), "official NOAA/ECMWF AWS buckets only"
 assert "open-meteo.com" not in src.lower() and "http" not in src.replace("https://noaa-", "").replace("https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/", "").replace("https://storage.googleapis.com/ecmwf-open-data/", ""), "official hosts only, no Open-Meteo"
 # the longer outlook (Brad, #84 8155629450): the exact last hours and cadences NOAA publishes
 _c = m.dt.datetime(2026, 12, 26, 12, tzinfo=m.UTC)
 assert nh[-20:] == list(range(171, 193, 3)) + list(range(198, 265, 6)) and len(nh) == 108, nh[-20:]
-assert m.MODELS["gefs"]["hours"](_c) == list(range(0, 169, 3)) and m.MODELS["gfs"]["hours"](_c)[-24:] == list(range(171, 241, 3))
+assert m.MODELS["gefs"]["hours"](_c) == list(range(0, 169, 3)) and m.MODELS["gfs"]["hours"](_c)[-24:] == list(range(267, 337, 3))
+# 14 days (Brad, #84 via ws0): GFS hourly to f120 then 3-hourly to f336; IFS and ENS 00/12Z 3-hourly to f144 then 6-hourly to f360;
+# their 06/18Z runs stay at 90 h (not collected by the job); AIFS and GEFS unchanged
+_g = m.MODELS["gfs"]["hours"](_c)
+assert _g[:121] == list(range(0, 121)) and _g[121:] == list(range(123, 337, 3)) and len(_g) == 193, (len(_g), _g[-3:])
+for _e in ("ifs", "ens"):
+    _h = m.MODELS[_e]["hours"](_c)
+    assert _h == list(range(0, 145, 3)) + list(range(150, 361, 6)) and len(_h) == 85, (_e, len(_h), _h[-3:])
+    assert m.MODELS[_e]["hours"](m.dt.datetime(2026, 12, 26, 18, tzinfo=m.UTC))[-1] == 90 and m.MODELS[_e]["hours"](m.dt.datetime(2026, 12, 26, 0, tzinfo=m.UTC))[-1] == 360
+# the last hour each list asks for is posted before the job that reads it starts (measured Dec 29 from S3/GCS Last-Modified,
+# #84): ENS f360 +8:24 and IFS f360 +7:36 vs the "50 8,20" job; GFS f336 +4:58 vs the "35 5,11,17,23" job. A schedule moved
+# earlier than its last hour fails here
+_yml = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".github", "workflows", "noaa-points.yml")).read()
+for _cron, _posted in (("50 8,20 * * *", {"ens": (8, 24), "ifs": (7, 36)}), ("35 5,11,17,23 * * *", {"gfs": (4, 58)})):
+    assert f'"{_cron}"' in _yml, _cron
+    _mm, _hh = _cron.split()[:2]; _start = int(_hh.split(",")[0]) * 60 + int(_mm)
+    for _mod, (_ph, _pm) in _posted.items():
+        assert _ph * 60 + _pm < _start, (_mod, _cron)
 
 # NBM past f192: 6 h files, each step one 6 h precipitation window, never split into hours (no invented hourly
 # amounts) and never overlapping. Index records copied in shape from the real 2026-12-28 00Z files (f189 to f264).
