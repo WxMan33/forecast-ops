@@ -51,7 +51,7 @@ jobs:
         run: |
           python -m pip install -q --require-hashes -r tools/requirements-gem-amqp.txt
           python tools/gem_amqp.py listen --seconds 120 --out gem-announced.jsonl
-          echo "announcements: $(grep -c '"url"' gem-announced.jsonl || true)"; head -c 600 gem-announced.jsonl; echo
+          echo "announcements: $(grep -c '"url"' gem-announced.jsonl || true)"; cat gem-announced.jsonl   # about 7 lines a cycle (240 h folder, our fields)
           python tools/gem_amqp.py complete gem-announced.jsonl
           status=0; python tools/intl-points.py --model gem --announced gem-announced.jsonl --max-hour 2 --out "$RUNNER_TEMP/gem-probe" || status=$?
           echo "intl-points exit $status (4: no complete cycle announced yet: upstream_unavailable)"

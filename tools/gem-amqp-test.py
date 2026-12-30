@@ -55,11 +55,26 @@ with tempfile.TemporaryDirectory() as t:
     assert ga.complete(f) is None
     write([{"url": url(DATED, "20261229T12", v).replace("/240/", "/084/")} for v in ga.VARS])
     assert ga.complete(f) is None
+    # ECCC's mirrors serve one tree: the 7 fields announced across dd1 and dd2 (probe 2, run 52685577751) are one cycle,
+    # read from the host most of them named
+    mirror = lambda h: DATED.replace("//dd.", f"//{h}.")
+    write([{"url": url(mirror("dd2" if i < 4 else "dd1"), "20261230T00", v)} for i, v in enumerate(ga.VARS)])
+    assert ga.complete(f) == (dt.datetime(2026, 12, 30, 0, tzinfo=UTC), mirror("dd2")), ga.complete(f)
     # without sr3 the listener says upstream_unavailable, in its file and on stdout
     buf = io.StringIO()
     with redirect_stdout(buf): ga.listen(1, f, sr3="no-such-sr3-here")
     assert json.loads(f.read_text()) == {"status": "upstream_unavailable", "reason": "sr3 is not installed"}
     assert "gem: upstream_unavailable: sr3 is not installed" in buf.getvalue()
+    # a listener that connected but heard nothing says so plainly and shows sr3's own lines; a refused broker is named
+    fake = Path(t, "sr3"); fake.write_text("#!/bin/sh\necho \"$FAKE_SR3_LINE\" >&2\nsleep 30\n"); fake.chmod(0o755)
+    for line, failed in (("[INFO] sarracenia.moth.amqp connected to amqps://anonymous@dd.weather.gc.ca/", False),
+                         ("[ERROR] sarracenia.moth.amqp getSetup failed connection to amqps://anonymous@dd.weather.gc.ca/: [Errno 111] Connection refused", True)):
+        buf = io.StringIO(); os.environ["FAKE_SR3_LINE"] = line
+        g = Path(t, "listen.jsonl")
+        with redirect_stdout(buf): ga.listen(2, g, sr3=str(fake))
+        assert line in buf.getvalue(), "sr3's log tail is printed: " + buf.getvalue()
+        assert ("(broker connection failed)" in g.read_text()) == failed, (line, g.read_text())
+    del os.environ["FAKE_SR3_LINE"]
 
     # intl-points: GEM without --cycle needs --announced (never polls); none complete -> exit 4, upstream_unavailable
     run = lambda *a: subprocess.run([sys.executable, str(HERE / "intl-points.py"), "--model", "gem", "--out", t, *a], capture_output=True, text=True)
