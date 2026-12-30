@@ -266,10 +266,12 @@
     return (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(host) ? "" : POINTS_BASE) + (sample ? "docs/beta/points-sample/" : "feeds/points/") + `${file}-sites.json`;
   }
   const restricted = (url) => { try { return RESTRICTED_HOST.test(new URL(String(url).trim(), (root.location && root.location.href) || "https://x.invalid/").hostname); } catch (e) { return true; } };
-  /* data profile: ?data=commercial or ?data=personal; with neither, Event Manager, Model Blend, Winter and Home (the site
-     root or index.html) open on the commercial profile (no Open-Meteo), and every other page on the personal one, as before */
-  const commercial = (() => { try { const q = root.location.search, m = /[?&]data=(commercial|personal)(&|$)/.exec(q);
-    return m ? m[1] === "commercial" : (/\/(event-beta|blend|winter)(\.html)?$/.test(root.location.pathname) || /^\/(forecast-ops\/)?(index\.html)?$/.test(root.location.pathname)); } catch (e) { return false; } })();
+  /* data profile: every page opens on the commercial profile (no Open-Meteo) unless its own address explicitly says
+     ?data=personal (the private opt-in), so the one guard in getJSON covers every page, embedded frames included (the
+     Home threats map), and a new module can't reach Open-Meteo silently. Outside a browser (Node: tests, server-side
+     briefings) there is no page address and the profile stays personal, as before. */
+  const commercialFor = (search) => { const m = /[?&]data=(commercial|personal)(&|$)/.exec(String(search || "")); return !(m && m[1] === "personal"); };
+  const commercial = (() => { try { return commercialFor(root.location.search); } catch (e) { return false; } })();
   /* the profile on <html>, so static copy can say which sources it is about: .personal-only text (Open-Meteo) is hidden on
      commercial and .commercial-only text on personal (assets/ops.css) */
   try { root.document.documentElement.classList.toggle("data-commercial", commercial); } catch (e) { /* no document (node) */ }
@@ -429,7 +431,7 @@
      every page that shows ECMWF data (Event Manager's footer, printout and image; Snowmaking's Details), so they read
      alike. tests/ecmwf-credit.test.js keeps any other copy out */
   const ECMWF_CREDIT = "ECMWF open data: © ECMWF, CC BY 4.0, values extracted and processed by Forecast Ops";
-  const OpsData = { ECMWF_CREDIT, getJSON, retryAfterSeconds, loadModelMeta, fetchModel, pick, loadModels, buildModels, loadEnsemble, buildEnsemble, zeroTinySnowfall, toMeters, loadNWS, nwsAxis, nwsZone, commercial, RRFS_FEED, restricted, pointsUrl, withAxis, directRrfsResponse, loadDirectRrfs };
+  const OpsData = { ECMWF_CREDIT, getJSON, retryAfterSeconds, loadModelMeta, fetchModel, pick, loadModels, buildModels, loadEnsemble, buildEnsemble, zeroTinySnowfall, toMeters, loadNWS, nwsAxis, nwsZone, commercial, commercialFor, RRFS_FEED, restricted, pointsUrl, withAxis, directRrfsResponse, loadDirectRrfs };
   if (typeof module !== "undefined" && module.exports) module.exports = OpsData;
   root.OpsData = OpsData;
 })(typeof self !== "undefined" ? self : globalThis);
