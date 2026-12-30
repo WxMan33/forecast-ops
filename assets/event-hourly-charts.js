@@ -270,7 +270,7 @@
     return { s, e, flags, tiles, gustLine, types: (T.types || []).slice(), parts, missing, gap: T.gap || 0, when, around, clock, dayOf, multiDay };
   }
   const TYPE_WORD = { rain: "Rain", mix: "Mix", snow: "Snow" };
-  function dashboardHtml(V, M, { tz, sel = null, gapText = "", schedule = null } = {}) {
+  function dashboardHtml(V, M, { tz, sel = null, gapText = "", schedule = null, unassessed = "" } = {}) {
     const pos = (ms) => (100 * (Math.max(M.s, Math.min(M.e, ms)) - M.s)) / (M.e - M.s);
     const box = (a, b) => `--l:${pos(a).toFixed(3)}%;--w:${Math.max(0, pos(b) - pos(a)).toFixed(3)}%`;
     const tier = (f) => (f ? ` data-tier="${esc(f.tier)}" style="--tier:var(--${esc(f.tier)})"` : "");
@@ -295,7 +295,8 @@
       const day = M.multiDay && (k === 0 || M.dayOf(c.ms - 1) !== M.dayOf(kept[k - 1].ms)) ? M.dayOf(c.ms - (c.ms === M.e ? 1 : 0)) + " " : "";
       return `<span class="${cls}" style="left:${p.toFixed(3)}%">${esc(day + M.clock(c.ms))}</span>`; }).join("");
     /* gapText (Event Manager): the briefing's own wording for event hours without guidance, so the page says it one way */
-    const none = gapText ? `<p class="evd-none" data-none data-incomplete>${esc(gapText)}. No weather concerns flagged in the hours that have guidance; the missing hours are not an all-clear.</p>`
+    /* unassessed (Event Manager): rain wasn't assessed for the window (the briefing's own wording), so never "no concerns flagged" */
+    const none = unassessed ? `<p class="evd-none" data-none data-unassessed>${gapText ? `${esc(gapText)}. ` : ""}${esc(unassessed)}</p>` : gapText ? `<p class="evd-none" data-none data-incomplete>${esc(gapText)}. No weather concerns flagged in the hours that have guidance; the missing hours are not an all-clear.</p>`
       : `<p class="evd-none" data-none>No weather concerns flagged for your event window.${M.missing ? ` ${M.missing} hour${M.missing > 1 ? "s have" : " has"} no forecast data, so that part is not an all-clear.` : ""}</p>`;
     /* planner-defined slots: the header names the planner's schedule ("Your slots", or the one slot's name) with the saved
        slot times, not the forecast hours behind it (whose first hour starts before the first slot) */
@@ -308,10 +309,10 @@
         `<p class="evd-sel" data-sel aria-live="polite"></p>` : none}</div></section>`;
   }
   /* render into host; tapping a flagged window selects that hour on the page's shared timeline, like the charts */
-  function dashboard(host, { view: V, tz, gustLimit = 25, selected = null, onSelect = () => {}, onOpenHourly = null, gapText = "", schedule = null, sample = false }) {
+  function dashboard(host, { view: V, tz, gustLimit = 25, selected = null, onSelect = () => {}, onOpenHourly = null, gapText = "", schedule = null, sample = false, unassessed = "" }) {
     const M = dashModel(V, { tz, gustLimit, sample });
     let sel = selected;
-    host.innerHTML = dashboardHtml(V, M, { tz, sel, gapText, schedule });
+    host.innerHTML = dashboardHtml(V, M, { tz, sel, gapText, schedule, unassessed });
     const readout = () => {
       const pos = (ms) => (100 * (Math.max(M.s, Math.min(M.e, ms)) - M.s)) / (M.e - M.s), on = sel != null && V.span.includes(sel);
       host.querySelectorAll(".evd-cur").forEach((c) => { c.hidden = !on; if (on) c.style.left = pos(sel + 1800e3).toFixed(3) + "%"; });

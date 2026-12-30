@@ -432,7 +432,7 @@
       const gap = G.missingHours.some((ms) => ms + H > p.startMs && ms < p.endMs); // a part with hours that have no guidance is not "no concern"
       if (!past && !P.covered && gap) return `<div class="bx-phase pending" data-phase="${esc(p.key)}"><div>${partHead(p, i, tz)}<div class="ps">${st("monitor", "Guidance incomplete")} <span class="bx-note">no forecast data for these hours (missing, not zero)</span></div></div></div>`;
       if (!past && !P.covered) return `<div class="bx-phase pending"><div>${partHead(p, i, tz)}<div class="ps">${st(null, "Pending")} <span class="bx-note">in range around ${esc(around(Math.max(now, p.startMs - R.lead)))}</span></div></div></div>`;
-      const lvl = p.level, status = past ? st(null, "Done") : lvl ? st(S.LEVEL_TIER[lvl], `${S.HAZARDS[p.top].label}: ${S.LEVEL_WORD[lvl].toLowerCase()}`) : gap ? st("monitor", "Guidance incomplete") : st(null, "No concern found");
+      const lvl = p.level, status = past ? st(null, "Done") : lvl ? st(S.LEVEL_TIER[lvl], `${S.HAZARDS[p.top].label}: ${S.LEVEL_WORD[lvl].toLowerCase()}`) : gap ? st("monitor", "Guidance incomplete") : b.unassessed && b.unassessed.phases.includes(p.label) ? st(null, "Rain not assessed") : st(null, "No concern found");
       const temp = P.temp ? (Math.round(P.temp.lo) === Math.round(P.temp.hi) ? `${Math.round(P.temp.hi)}°` : `${Math.round(P.temp.lo)}–${Math.round(P.temp.hi)}°`) : "No data";
       const L = P.lightning, lw = lightAll.off ? "Not available" : L.state === "limited" ? `${L.word} · limited guidance` : L.word;
       const lim = !past && PL && PL.sum && PL.sum.chips[p.label], chip = lim ? `<div class="ev-limchip" data-limchip>Your limits: ${esc(lim.join(", "))}</div>` : "";
@@ -760,7 +760,7 @@
     /* the dashboard under the callouts: the same view, the same selected hour */
     if (dashController) dashController.destroy();
     $("evDash").hidden = false;
-    dashController = window.EventHourlyCharts.dashboard($("evDash"), { view: V, tz: ev.tz, gustLimit: ev.gust || 25, sample: !!(lastRes && lastRes.sample), selected: sel0, gapText: lastLead && lastLead.L.gaps.incomplete, schedule: C.event.hasSlots(ev) ? window.EventHourlyCharts.glanceSchedule(C.event.windows(ev)) : null,
+    dashController = window.EventHourlyCharts.dashboard($("evDash"), { view: V, tz: ev.tz, gustLimit: ev.gust || 25, sample: !!(lastRes && lastRes.sample), selected: sel0, gapText: lastLead && lastLead.L.gaps.incomplete, unassessed: (lastLead && lastLead.o.b && lastLead.o.b.unassessed && lastLead.o.b.unassessed.text) || "", schedule: C.event.hasSlots(ev) ? window.EventHourlyCharts.glanceSchedule(C.event.windows(ev)) : null,
       onSelect: (ms) => { if (bus) bus.set(ms, "dashboard"); }, onOpenHourly: () => jumpHourly() });
     lastHourly = { V, nwsTypes, sun }; ["shareImage"].forEach((id) => { $(id).disabled = false; $(id).title = "Save a 1920 × 1080 image of these hours for a TV display"; }); $("evChartsSec").hidden = false;
     /* a display link opens straight to the hourly table (…#hourly) or to the four charts on the page (…#charts) */
