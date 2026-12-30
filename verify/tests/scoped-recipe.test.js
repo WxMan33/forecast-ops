@@ -55,6 +55,8 @@ console.log('Temperature-tuned v3 prospective normalization and unchanged precip
    temperature-tuned comparison set */
 const V4=BL.recipes.find(r=>r.id===C.blend.CUSTOM_DEFAULTS.id);
 ok(V4&&V4.id==='brad-scoped-temp-2026-12-29-v4'&&V4.effectiveFrom&&V4.frozen,'v4 is archived with an effectiveFrom');
+// ws0: a frozen recipe never starts before it is live; v4 starts at the first clean 00Z boundary after the expected merge
+eq(V4.effectiveFrom,'2027-01-01T00:00:00.000Z','v4 starts 2027-01-01T00:00Z, after it ships');
 eq({weights:V4.weights,rules:V4.rules},{weights:site.ws,rules:site.rules},'v4 matches the website defaults');
 eq(U.configHash({weights:V4.weights,rules:V4.rules}),BL.FROZEN[V4.id],'v4 recipe hash is frozen');
 eq(BL.recipes.find(r=>r.rules?.periodWeights?.nearTemp).id,V3.id,'the temperature-tuned comparison set still uses v3');
