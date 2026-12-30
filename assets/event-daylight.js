@@ -65,7 +65,7 @@
     const one = (d) => `<span class="ev-dl-day"><span class="ev-dl-date">${esc(dayLabel(d.date))}</span><span class="ev-dl-t"><span class="k">Sunrise</span> <b data-sunrise="${d.date}">${esc(D.hm(d.rise))}</b></span><span class="ev-dl-t"><span class="k">Sunset</span> <b data-sunset="${d.date}">${esc(D.hm(d.set))}</b></span>${D.zones.length > 1 ? `<span class="ev-dl-zone bx-note">${esc(d.zone)}</span>` : ""}</span>`;
     const days = D.shown.map(one), gap = D.skipped ? `<span class="ev-dl-more bx-note">${D.skipped} more day${D.skipped > 1 ? "s" : ""}</span>` : "";
     if (gap) days.splice(1, 0, gap);
-    return `<div class="ev-daylight" data-days="${D.days.length}"><span class="ev-dl-kick">Daylight</span>${days.join("")}${D.zones.length > 1 ? "" : `<span class="ev-dl-zone bx-note">times ${esc(D.zone)}</span>`}</div>${D.note ? `<p class="ev-dl-note" data-daylight-note>${esc(D.note)}</p>` : ""}`;
+    return `<div class="ev-daylight" data-days="${D.days.length}"><span class="ev-dl-kick">Daylight</span>${days.join("")}${D.zones.length > 1 ? "" : `<span class="ev-dl-zone bx-note">times ${esc(D.zone)}</span>`}</div>`;
   }
   /* page 1 of the printout: one compact line */
   function printLine(D) {

@@ -220,8 +220,9 @@ with sync_playwright() as p:
     assert "fixed snapshot, does not update" in s["cycle"] and "HRRR only, research" in s["cycle"], s
     for day in (1, 2):
         for hz in HAZ:
-            s = pick(page, day, hz)
+            pick(page, day, hz)
             drawn(page)
+            s = snap(page)  # read after the draw: a snapshot taken before drawn() can predate the contour source
             init = "06:00Z" if day == 1 else "12:00Z"
             assert s["pstate"] == "current" and s["panel"] is False, (day, hz, s)
             assert s["cycle"].startswith(f"HRRR 2026-11-21 {init} run (f{'06' if day == 1 else '24'}–{30 if day == 1 else 48}) · Day {day}"), (day, hz, s)
@@ -304,6 +305,24 @@ with sync_playwright() as p:
     page.close()
     print("version mismatch: product vs index -> FEED INVALID; contours vs product -> STALE, browser-built on desktop, withheld on phones")
 
+    # A Day-2-wind-only replay: its storm-report box shows on Day 2 wind, and goes away (no count, no note) on a product
+    # the case doesn't carry, which reads UNAVAILABLE.
+    page = open_page("fresh", "2026-11-21T20:00:00Z")
+    page.select_option("#scCase", "replay-synthetic")
+    s = pick(page, 2, "wind")
+    box = lambda: page.evaluate("({box:!document.getElementById('scReportsWrap').hidden,note:document.getElementById('scReportNote').textContent,count:document.getElementById('scReportCount').textContent})")
+    r = box(); assert r["box"] and r["note"] == "Reports unavailable for this replay.", r
+    # a count left from an earlier view must not survive behind the hidden box (screen readers, ws4 on #209)
+    page.evaluate("document.getElementById('scReportCount').textContent='(12)';document.getElementById('scReports').disabled=false")
+    s = pick(page, 1, "tornado")
+    assert s["pstate"] == "unavailable", s
+    r = box(); assert not r["box"] and r["note"] == "" and r["count"] == "", r
+    assert page.evaluate("document.getElementById('scReports').disabled"), "hidden storm-report checkbox stays enabled"
+    s = pick(page, 2, "wind")
+    r = box(); assert r["box"] and r["note"] == "Reports unavailable for this replay.", r
+    page.close()
+    print("Day-2-wind-only replay: storm-report box on Day 2 wind, hidden on an UNAVAILABLE product, back on Day 2 wind")
+
     # Six-product feed on another grid: dropped, and the case list says so; Day 2 wind still works.
     page = open_page("other-grid", "2026-11-21T20:00:00Z")
     s = snap(page)
@@ -325,7 +344,14 @@ with sync_playwright() as p:
     page.close()
     page = open_page("fresh", "2026-11-21T20:00:00Z", hash_="#severe-conus?day=2&hazard=hail&case=cur6-2026-01-01", click=False)
     s = snap(page)
-    assert "no longer in this feed" in s["status"] or s["case"] == CUR, s
+    assert s["case"] == CUR and "The shared case cur6-2026-01-01 is no longer in this feed; showing " in s["status"], s
+    drawn(page)
+    page.wait_for_timeout(1500)  # after the run has loaded and written its own status, the note is still there
+    s = snap(page)
+    assert "no longer in this feed" in s["status"] and "click the map to read a point" in s["status"], s
+    page.select_option("#scCase", index=1)
+    page.wait_for_timeout(1500)
+    assert "no longer in this feed" not in snap(page)["status"], "choosing another case clears the note"
     page.close()
     page = open_page("fresh", "2026-11-21T20:00:00Z", hash_="#severe-conus", click=False)
     s = snap(page)
@@ -333,12 +359,31 @@ with sync_playwright() as p:
     page.close()
     print("link: #severe-conus?day&hazard&case opens that product; a gone case is named; bare #severe-conus keeps the Day 2 wind default")
 
+    # Superseded wind-only saved forecast (SYNTHETIC "current-synthetic", same issue date as the six-product run): it is not
+    # offered as a second SAVED FORECAST, and an old link or saved hash to it opens the six-product run with a one-line
+    # note, so Day 2 tornado and hail draw instead of reading UNAVAILABLE. Desktop and phone.
+    for dev in (None, phone):
+        page = open_page("fresh", "2026-11-21T20:00:00Z", hash_="#severe-conus?day=1&hazard=wind&case=current-synthetic", device=dev, click=False)
+        s = snap(page)
+        assert sum(o.startswith("SAVED FORECAST") for o in s["options"]) == 1, s
+        assert s["case"] == CUR and s["day"] == 1 and s["hazard"] == "wind" and s["pstate"] == "current", s
+        assert "wind-only saved forecast current-synthetic is part of the six-product run" in s["status"], s
+        drawn(page)
+        for hz in ("tornado", "hail"):
+            s = pick(page, 2, hz)
+            drawn(page)
+            assert s["case"] == CUR and s["pstate"] == "current" and not s["panel"], (hz, s)
+            assert s["hash"] == f"#severe-conus?day=2&hazard={hz}&case={CUR}", s
+        page.close()
+    print("superseded wind-only case: hidden from the picker; its old link opens the six-product run with a note and Day 2 tornado and hail draw (desktop and phone)")
+
     # Phone: the national view renders prebuilt shading for all six products without page overflow.
     page = open_page("fresh", "2026-11-21T20:00:00Z", device=phone)
     for day in (1, 2):
         for hz in HAZ:
-            s = pick(page, day, hz)
+            pick(page, day, hz)
             drawn(page)
+            s = snap(page)  # read after the draw (CI #265: a pre-draw snapshot read contour None while Day 2 tornado was drawing)
             assert s["contour"] == "prebuilt", (day, hz, s)
     over = page.evaluate("document.documentElement.scrollWidth-document.documentElement.clientWidth")
     assert over <= 1, over

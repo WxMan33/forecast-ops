@@ -22,15 +22,16 @@ function product({ date, kind, issued, high, id, cor = false }) {
 }
 const server = http.createServer((req, res) => { const f = path.join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname)); try { res.setHeader('Content-Type', f.endsWith('.js') ? 'application/javascript' : f.endsWith('.css') ? 'text/css' : f.endsWith('.json') ? 'application/json' : 'text/html'); res.end(fs.readFileSync(f)); } catch { res.writeHead(404).end(); } });
 
-async function session(browser, { viewerTz = 'America/New_York', locTz = 'America/New_York', start, theme = 'light', phone = false, omDown = false }) {
+const openMeteoCalls = [];
+async function session(browser, { viewerTz = 'America/New_York', locTz = 'America/New_York', start, theme = 'light', phone = false, nwsDown = false }) {
   const ctx = await browser.newContext({ timezoneId: viewerTz, viewport: phone ? { width: 390, height: 844 } : { width: 1280, height: 1000 } });
   const st = { products: [], nwsDown: false, acisMissing: new Set(), calls: [] };
   await ctx.route('**/*', async (route) => {
     const url = new URL(route.request().url()), reply = (b, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(b) });
     if (url.pathname.endsWith('/assets/climate-station.js')) return route.fulfill({ status: 200, contentType: 'application/javascript', body: `window.ClimateStation={setOverride(){},forPoint:async()=>({pointOffice:'ILN',station:{faa:'CVG',name:'CVG airport',office:'ILN',ll:[-84.67,39.04],km:0,since:1900},alternatives:[],missing:[]})};` });
     if (url.hostname === '127.0.0.1') return route.continue();
-    if (url.hostname === 'api.open-meteo.com') return omDown ? route.abort('failed') : reply({ timezone: locTz });
-    if (url.hostname === 'api.weather.gov' && url.pathname.startsWith('/points/')) return reply({ properties: { gridId: 'ILN', timeZone: locTz } });
+    if (url.hostname === 'api.open-meteo.com') { openMeteoCalls.push(url.href); return route.abort('failed'); } // the page makes none (non-commercial API)
+    if (url.hostname === 'api.weather.gov' && url.pathname.startsWith('/points/')) return nwsDown ? route.abort('failed') : reply({ properties: { gridId: 'ILN', timeZone: locTz } });
     if (url.hostname === 'api.weather.gov' && url.pathname.startsWith('/products/')) {
       st.calls.push(url.pathname);
       if (st.nwsDown) return reply({ title: 'Service Unavailable' }, 503);
@@ -170,12 +171,19 @@ async function advance(p, iso) { await p.clock.setSystemTime(new Date(iso)); awa
     check(/Mon, Nov 9, 2026/.test(await txt(w.p, '#dailyCard [data-daily="yesterday"] h2')), 'time zones: yesterday is Nov 9 at that location');
     await w.ctx.close();
 
-    /* ---- the zone lookup fails: the NWS point's own zone is used, never a longitude guess (GMT-6 for Cincinnati) ---- */
-    const z = await session(browser, { start: '2026-11-12T05:30:00Z', viewerTz: 'Asia/Tokyo', omDown: true });
+    /* ---- the time zone is the NWS point's own: 12:30 AM EST is Nov 12 for a Tokyo viewer (a longitude guess, GMT-6, would say
+       Nov 11). With the NWS point down too, the longitude guess is the last resort, never the viewer's zone ---- */
+    const z = await session(browser, { start: '2026-11-12T05:30:00Z', viewerTz: 'Asia/Tokyo' });
     await z.p.goto(site);
     await until(z.p, () => document.querySelector('#dailyCard [data-daily="today"] h2'));
-    check(/Thursday, November 12, 2026/.test(await txt(z.p, '#sheetTitle')), 'time zones: with the zone lookup down, 12:30 AM EST is Nov 12 (not Nov 11 from a longitude guess) — ' + (await txt(z.p, '#sheetTitle')));
+    check(/Thursday, November 12, 2026/.test(await txt(z.p, '#sheetTitle')), 'time zones: the NWS point zone makes 12:30 AM EST Nov 12 (not Nov 11 from a longitude guess) — ' + (await txt(z.p, '#sheetTitle')));
     await z.ctx.close();
+    const g = await session(browser, { start: '2026-11-12T05:30:00Z', viewerTz: 'Asia/Tokyo', nwsDown: true });
+    await g.p.goto(site);
+    await until(g.p, () => document.querySelector('#sheetTitle') && /\d{4}/.test(document.querySelector('#sheetTitle').textContent));
+    check(/Wednesday, November 11, 2026/.test(await txt(g.p, '#sheetTitle')), 'time zones: with the NWS point down, the longitude guess (GMT-6) gives Nov 11, not Tokyo\'s Nov 12 — ' + (await txt(g.p, '#sheetTitle')));
+    await g.ctx.close();
+    check(openMeteoCalls.length === 0, 'no request to Open-Meteo (its free API is non-commercial)', openMeteoCalls.slice(0, 2));
   } catch (e) { failed++; console.log('FAIL threw: ' + String(e.message || e).split('\n')[0]); }
   finally { await browser.close(); server.close(); }
   console.log(failed ? `${failed} almanac daily checks failed` : 'all almanac daily checks passed');

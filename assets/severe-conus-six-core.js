@@ -58,6 +58,11 @@
   // Case list for the picker: current six-product cases first, then the published Day 2 wind cases (unchanged),
   // then the six-product replays.
   function cases(index,six){const s=six&&six.cases||[];return s.filter(c=>c.kind==='current').concat(index&&index.cases||[],s.filter(c=>c.kind!=='current'));}
+  // A wind-only Day 2 saved forecast is superseded by a current six-product case with the same issue date (the six-product
+  // case carries the same Day 2 wind run plus the other five products). Returns that case, or null.
+  function successor(c,index,six){if(!c||isSix(c)||c.kind!=='current')return null;return (six&&six.cases||[]).find(x=>x.kind==='current'&&x.issue_date===c.issue_date)||null;}
+  // The picker list: cases() without superseded wind-only saved forecasts (old links to them still resolve; see successor).
+  const pickerCases=(index,six)=>cases(index,six).filter(c=>!successor(c,index,six));
   // True once every product of a current six-product case has passed its valid_end.
   const allEnded=(c,now=Date.now())=>isSix(c)&&c.kind==='current'&&Object.values(c.products).every(p=>Date.parse(p.valid_end)<now);
   function caseLabel(c,now=Date.now()){
@@ -70,5 +75,5 @@
   const DEFINITION={tornado:'Chance of a tornado report within 25 miles of a point during the 24-hour window.',
     wind:'Chance of a ≥50 kt thunderstorm wind report within 25 miles of a point during the 24-hour window.',
     hail:'Chance of a ≥1 inch hail report within 25 miles of a point during the 24-hour window.'};
-  return{HAZARDS,DAYS,HZ,LABEL,DEFINITION,key,productName,isSix,product,displayKey,displayEntry,productState,cases,caseLabel,reportNote,missing,allEnded};
+  return{HAZARDS,DAYS,HZ,LABEL,DEFINITION,key,productName,isSix,product,displayKey,displayEntry,productState,cases,pickerCases,successor,caseLabel,reportNote,missing,allEnded};
 });

@@ -7,6 +7,7 @@
    single-window reception; a wedding's custom Outdoor ceremony slot; a multi-day festival, day by day.
    Usage: node tools/event-checkin-check.js [out-dir] [--before]   (--before: captures only, for the pre-fix build) */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
 const args = process.argv.slice(2), BEFORE = args.includes('--before'), out = path.resolve(args.find((a) => !a.startsWith('--')) || path.join(require('node:os').tmpdir(), 'event-checkin')); fs.mkdirSync(out, { recursive: true });
 const here = path.resolve(__dirname, '..');
@@ -22,7 +23,7 @@ async function open(browser, srv, { query, device = PHONE, clock }) {
   const fx = fs.readFileSync(path.join(here, 'tests/fixtures/event-slots-data.js'), 'utf8');
   await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.origin !== srv.base) return r.fulfill({ status: 200, body: '' });
     if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: fx + '\n' + fs.readFileSync(path.join(srv.root, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
-  await p.goto(`${srv.base}/event-beta.html${query}`);
+  await p.goto(personal(`${srv.base}/event-beta.html${query}`));
   await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 25000 }); await p.waitForTimeout(600);
   return { ctx, p, errors };
 }
@@ -47,29 +48,13 @@ const shot = async (p, name) => { await p.locator('#keys').screenshot({ path: pa
       if (!BEFORE) {
         for (const wx of ['dry', 'sunny-wind']) {
           const { ctx, p, errors } = await open(browser, srv, { query: bill + `&wx=${wx}&meta=a`, device, clock: CLOCK });
-          await p.waitForFunction(() => window.EventThreatsLast && document.querySelector('#threats .et-sources'));
-          const venue = await p.evaluate(() => {
-            const sources = document.querySelector('#threats .et-sources');
-            sources.open = true;
-            window.EventThreats.render();
-            return { banner: !!document.querySelector('#etVenueHead'), incomplete: !window.EventThreatsLast.venueConfirmed,
-              sources: !!document.querySelector('#threats .et-sources[open] .et-warn'), callouts: document.getElementById('keys').innerText };
-          });
-          check(!venue.banner && venue.incomplete && venue.sources && !errors.length, `${wx} ${dev}: missing feeds stay under Sources checked without a Venue hazards banner`);
+          const venue = await p.evaluate(() => ({
+            banner: !!document.querySelector('#etVenueHead'),
+            threatScript: [...document.scripts].some((script) => script.src.includes('/assets/event-threats.js')),
+            callouts: document.getElementById('keys').innerText
+          }));
+          check(!venue.banner && !venue.threatScript && !errors.length, `${wx} ${dev}: no expanded Venue hazards panel on production`);
           if (wx === 'sunny-wind') check(/Reach your 25 mph limit/.test(venue.callouts) && /31 mph/.test(venue.callouts), `sunny with wind ${dev}: gusts above the venue limit still appear in the briefing`);
-          else {
-            const warning = await p.evaluate(() => {
-              const data = window.ThreatsLive.snapshot();
-              const product = { id: 'synthetic-flood-warning', family: 'flood', kind: 'warning', event: 'Flash Flood Warning',
-                sourceId: 'nws-alerts', issued: '2026-11-26T18:00:00Z', expires: '2026-11-26T22:00:00Z',
-                geometry: { type: 'Polygon', coordinates: [[[-85, 39], [-84, 39], [-84, 40], [-85, 40], [-85, 39]]] } };
-              window.ThreatsLive.snapshot = () => ({ ...data, products: [product] });
-              window.EventThreats.render();
-              const item = document.querySelector('#threats .et-item[data-kind="warning"]');
-              return !!document.querySelector('#etVenueHead') && !!item && /Flash Flood Warning/.test(item.textContent);
-            });
-            check(warning && !errors.length, `venue warning ${dev}: an overlapping warning still opens the Venue hazards section`);
-          }
           await ctx.close();
         }
       }

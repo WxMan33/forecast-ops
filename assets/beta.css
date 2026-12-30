@@ -157,7 +157,7 @@ body.bx * { font-variant-numeric: tabular-nums; }
 .bx-age th { text-align: left; font: 600 10.5px var(--bx-font); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); padding: 0 6px 4px 0; }
 .bx-age td { padding: 4px 6px 4px 0; border-top: 1px solid var(--bx-rule); }
 .bx-age td.n { text-align: right; white-space: nowrap; }
-.bx-late { color: var(--prepare); font-weight: 700; }
+.bx-late { color: var(--prepare-ink); font-weight: 700; }
 .bx-alerts:empty { display: none; }
 .bx-alert { display: flex; gap: 8px; align-items: baseline; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--action); margin-bottom: 10px; font-weight: 600; font-size: 13.5px; }
 .bx-alert a { margin-left: auto; white-space: nowrap; }
@@ -182,15 +182,13 @@ body.bx * { font-variant-numeric: tabular-nums; }
 .bx-evctx { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; font-size: 13.5px; color: var(--muted); }
 .bx-evctx b { color: var(--text); font-weight: 600; }
 .bx-label { font: 600 10.5px var(--bx-font); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--bx-rule); border-radius: 5px; padding: 1px 5px; }
-/* backup guidance (Open-Meteo down): plain, visible on every screen size, right under the decision */
-.ev-backup { margin: 6px 0 10px; padding: 8px 12px; border: 1px dashed var(--warn, #b45309); border-radius: 8px; font-size: 14px; line-height: 1.4; color: var(--text); background: color-mix(in srgb, var(--warn, #b45309) 8%, transparent); }
-.ev-backup b { color: var(--warn, #b45309); }
 .bx-decision { font: 400 clamp(27px, 7vw, 40px)/1.12 var(--bx-display) !important; letter-spacing: -.01em; margin: 14px 0 4px !important; }
-.bx-decision .hz { color: var(--tier, var(--text)); }
+.bx-decision .hz { color: var(--tier-ink, var(--tier, var(--text))); }
 .bx-keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 14px 0 0; font-size: 15px; }
 .bx-keys dt { color: var(--muted); font-size: 13px; padding-top: 2px; }
 .bx-keys dd { margin: 0; font-weight: 600; }
 .bx-keys dd .bx-note { display: block; font-weight: 400; }
+.bx-keys > p { grid-column: 1 / -1; margin: 0; } /* a status note in place of the callouts (guidance not loaded, rate-limited): the full width, not the label column */
 .bx-sched { margin: 22px 0 6px; }
 .sch-top { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
 .sch-bar { position: relative; display: flex; height: 44px; border-radius: 8px; overflow: hidden; background: var(--bx-quiet); }
@@ -232,7 +230,7 @@ body.bx * { font-variant-numeric: tabular-nums; }
 .bx-form label { display: grid; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
 .bx-form input, .bx-form select { font: 500 15px var(--bx-font); padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); min-width: 0; }
 .bx-form .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.bx-form .err { color: var(--action); font-size: 13px; font-weight: 600; }
+.bx-form .err { color: var(--action-ink); font-size: 13px; font-weight: 600; }
 .bx-btn.primary { background: var(--text); color: var(--bg); border-color: var(--text); }
 .bx-loading { padding: 30px 0; color: var(--muted); }
 .bx-err { padding: 12px; border: 1px solid var(--action); border-radius: 10px; }
@@ -324,6 +322,12 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .ev-slot .bx-check { min-height: 44px; }
 .ev-slot .bx-check input { width: 22px !important; height: 22px; }
 .ev-slot-f { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.ev-slot-ph { display: inline-flex; align-items: center; gap: 6px; }
+.ev-slot-ph select { min-height: 44px; }
+/* a part's planner-set type after its name, and a setup or teardown day on its day button: small, muted, one line */
+.event-planner .bx-phase .lb[data-type]::after { content: attr(data-type); display: inline-block; margin-left: 6px; padding: 0 6px; border: 1px solid var(--line); border-radius: 999px;
+  font-size: 11px; font-weight: 600; line-height: 1.5; letter-spacing: .02em; color: var(--muted); vertical-align: 1px; white-space: nowrap; }
+.event-planner .ev-day .ev-day-k { font-style: normal; font-weight: 600; font-size: 11px; color: var(--muted); }
 .ev-slot-add { justify-self: start; }
 @media (max-width: 400px) { .ev-slot-t { grid-template-columns: 1fr 1fr; } .ev-slot-t label:first-child { grid-column: 1 / -1; } }
 
@@ -621,7 +625,6 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 /* Print / PDF sits right under the event name, before the decision, so it is easy to find. */
 .bx-printbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 10px 0 4px; }
 .bx-print { font-weight: 600; border-width: 1.5px; }
-.bx-head .bx-ask { font-weight: 600; }
 .bx-print span { font-size: 1.15em; margin-right: 2px; }
 .bx-print:disabled { opacity: .5; cursor: default; }
 /* phones: the button stays at the top; its note is kept for screen readers only, so the decision and next check still fit the first screen */
@@ -679,7 +682,7 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .ev-ro { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 8px 0 4px; }
 .ev-ro dt { font-size: 11.5px; color: var(--muted); }
 .ev-ro dd { margin: 2px 0 0; font-weight: 700; font-size: 16px; }
-.ev-ro .ev-lim { display: block; font-size: 11px; color: var(--prepare); }
+.ev-ro .ev-lim { display: block; font-size: 11px; color: var(--prepare-ink); }
 .ev-nd { font-style: normal; font-weight: 400; color: var(--muted); font-size: 13px; }
 .ev-readout .bx-note { margin: 4px 0 0; font-size: 11.5px; }
 @media (max-width: 600px) {
@@ -841,8 +844,6 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
   .pv .pv-alerts { margin: 10pt 0 0; padding: 7pt 10pt; border: 2pt solid #111; display: flex; flex-direction: column; gap: 2pt; font-size: 11pt; }
   .pv .pv-alerts b { text-transform: uppercase; letter-spacing: .6pt; font-size: 9pt; }
   .pv .pv-alerts-off { border-style: dashed; border-width: 1pt; }
-  .pv .pv-backup { margin: 8pt 0 0; padding: 5pt 9pt; border: 1.5pt dashed #111; font-size: 10pt; }
-  .pv .pv-backup b { text-transform: uppercase; letter-spacing: .6pt; font-size: 9pt; margin-right: 4pt; }
   .pv .pv-p1 .pv-takeaway { background: none !important; border: 0; border-left: 4pt solid #111; padding: 2pt 0 2pt 10pt; margin: 14pt 0 6pt; }
   .pv .pv-dec { font-size: 19pt !important; line-height: 1.2 !important; }
   .pv .pv-section { font-size: 12.5pt !important; margin: 16pt 0 6pt !important; padding-bottom: 3pt; border-bottom: .75pt solid #bbb; }
@@ -865,6 +866,7 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
   .pv .pv-hours { font-size: 10.5pt; }
   .pv .pv-hours th { font-size: 8.5pt; color: #111; text-transform: none; letter-spacing: 0; border-bottom: 1pt solid #111; vertical-align: bottom; }
   .pv .pv-hours td, .pv .pv-hours th { padding: 4pt 6pt; border-bottom: .5pt solid #ccc; text-align: left !important; }
+  .pv .pv-hours td.pv-out { color: #6b7280; } /* an amount for an hour before the event: grey, not in its totals */
   .pv .pv-hours td.pv-time { white-space: nowrap; font-weight: 700; }
   .pv .pv-hours .pv-day { display: block; font-weight: 400; font-size: 8.5pt; color: #333; }
   .pv .pv-hours td.pv-over { font-weight: 700; }
@@ -967,8 +969,8 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .evc-flag path{fill:none;stroke:var(--text);stroke-width:1.6}.evc-flag text{font:700 12.5px var(--bx-font);fill:var(--text)}
 .evc-flag-high path{stroke:#d12f2f;stroke-width:2.2}.evc-flag-high text{fill:#d12f2f}
 /* lightning potential: discrete blocks in violet steps, labelled (not alert colours) */
-.evc-tier{stroke:none}.evc-tier-1{fill:#c9bfe6}.evc-tier-2{fill:#9b87d6}.evc-tier-3{fill:#5b3fb0}
-.evc-key .k-tier{width:14px;height:14px;border-radius:2px}.evc-key .k-t1{background:#c9bfe6}.evc-key .k-t2{background:#9b87d6}.evc-key .k-t3{background:#5b3fb0}
+.evc-tier{stroke:none}.evc-tier-1{fill:#d9d1f0}.evc-tier-2{fill:#b3a3e3}.evc-tier-3{fill:#7a5cc8}.evc-tier-4{fill:#4a2f9e}
+.evc-key .k-tier{width:14px;height:14px;border-radius:2px}.evc-key .k-t1{background:#d9d1f0}.evc-key .k-t2{background:#b3a3e3}.evc-key .k-t3{background:#7a5cc8}.evc-key .k-t4{background:#4a2f9e}
 .evc-tiertext{font:700 12px var(--bx-font);fill:#fff;paint-order:stroke;stroke:#2b1f55;stroke-width:2.5px}
 .evc-limittext{font-size:12.5px}
 @media(max-width:600px){.evc-val>b{font-size:23px}.evc-card h3{font-size:16px}.evc-legend{font-size:12.5px;gap:3px 10px}.evc-hour{font-size:15px}.evc-axis{font-size:13.5px}}
@@ -1020,6 +1022,9 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 /* Event Manager cleanup: the site overview's venue time zone, the schedule's per-part daylight tags, the sun markers over
    the hourly charts, the official NWS forecast inside the summary, and the hourly key shown plainly */
 .event-planner .ev-zone { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.event-planner .ev-samplecta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+.event-planner .ev-samplecta[hidden] { display: none; }
+@media print { .event-planner .ev-samplecta { display: none; } }
 .event-planner .ev-zone .ev-zone-short { display: none; }
 @media (max-width: 600px) { .event-planner .ev-zone .ev-zone-long { display: none; } .event-planner .ev-zone .ev-zone-short { display: inline; } }
 .ev-schedule .ev-dl-tag { display: block; margin-top: 3px; font-size: 12.5px; font-style: normal; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
@@ -1054,10 +1059,12 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 @media (max-width:600px){.up-head{position:relative}.up-wsmenu{position:static}.up-wspop{left:0;right:0;width:auto;top:calc(100% + 6px);max-height:75vh;overflow:auto}}
 
 /* level badge (the winter read's sticking levels) */
-.evc-tbadge{display:inline-block;font-weight:800;font-size:11px;letter-spacing:.03em;text-transform:uppercase;color:var(--tier);border:1px solid var(--tier);border-radius:5px;padding:0 5px}
+.evc-tbadge{display:inline-block;font-weight:800;font-size:11px;letter-spacing:.03em;text-transform:uppercase;color:var(--tier-ink,var(--tier));border:1px solid var(--tier);border-radius:5px;padding:0 5px}
 
 /* Event Manager: winter read (what could stick) above the hourly charts */
 .ev-wbox{border:1px solid var(--bx-rule,var(--line));border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:13px;display:grid;gap:6px}.ev-wbox p,.ev-wbox ul{margin:0}.ev-wbox ul{padding-left:18px}
+.ev-wtab{border-collapse:collapse;width:100%;font-size:13px}.ev-wtab th,.ev-wtab td{text-align:left;padding:3px 8px 3px 0;vertical-align:top;border-bottom:1px solid var(--bx-rule,var(--line))}.ev-wtab thead th{font-weight:600;color:var(--muted,inherit)}.ev-wtab tbody th{font-weight:500;white-space:nowrap}
+.ev-wtab tr.ev-wgroup th{font-weight:600;font-size:12px;padding-top:8px;color:var(--muted,inherit);border-bottom:0}.ev-wdiff{border-left:3px solid var(--warn,#b45309);padding-left:8px}
 .ev-wrow{display:grid;grid-template-columns:auto auto;gap:6px 10px;align-items:center;justify-content:start}
 
 /* Event Manager "At a glance": the event totals as large tiles and the hours each flagged hazard covers. Colours are
@@ -1130,9 +1137,9 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 
 /* ---------- Event Manager lead: one event concern first; official alerts and missing guidance labelled apart ---------- */
 .ev-kind { display: inline-block; font: 800 10.5px/1 var(--bx-font, sans-serif); letter-spacing: .04em; text-transform: uppercase; padding: 4px 6px 3px; border-radius: 4px; border: 1px solid currentColor; vertical-align: 1px; white-space: nowrap; }
-.ev-kind[data-kind="forecast"] { color: var(--prepare); }
+.ev-kind[data-kind="forecast"] { color: var(--prepare-ink); }
 .ev-kind[data-kind="none"] { color: var(--muted); }
-.ev-kind[data-kind="missing"] { color: var(--monitor); border-style: dashed; }
+.ev-kind[data-kind="missing"] { color: var(--monitor-ink); border-style: dashed; }
 .ev-kind[data-kind="official"] { color: #fff; background: var(--action); border-color: var(--action); }
 .ev-kind-src { font-size: 12px; color: var(--muted); }
 .ev-lead-when .ev-kind { margin-right: 2px; }
@@ -1208,32 +1215,25 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .event-planner .ev-day.is-on { border-color: var(--text); border-left-color: var(--tier, var(--text)); box-shadow: inset 0 0 0 1px var(--text); }
 .event-planner .ev-day-all { border-left-width: 1px; }
 .event-planner .ev-day:focus-visible { outline: 2px solid var(--accent, #2563eb); outline-offset: 2px; }
+/* phone: each day stacks its name over its status, and the days share the row, so four days plus All fit in 360 px
+   when their statuses are short ("Cold", "Rain"); long statuses ("No data yet") or more days scroll sideways, with a
+   fade at the edge that has more days */
+@media (max-width: 560px) {
+  /* the taller stacked buttons take no more of the first screen: the row's 8 px margin goes, and the decision's 4 px top
+     margin moves above the row, so the day buttons don't sit flush under Share / Edit event */
+  .event-planner .ev-days { margin: 4px 0 0; }
+  .event-planner[data-day] .ev-lead .bx-decision { margin-top: 0 !important; }
+  .event-planner .ev-day { flex: 1 0 auto; flex-direction: column; align-items: center; justify-content: center; gap: 0; padding: 4px 7px; min-height: 44px; border-radius: 12px; line-height: 1.2; }
+  .event-planner .ev-day .ev-day-s { font-size: 12px; }
+}
+@media (max-width: 340px) { .event-planner .ev-days-row { gap: 3px; } .event-planner .ev-day { padding: 4px 4px; } }
+.event-planner .ev-days-row[data-more="right"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+.event-planner .ev-days-row[data-more="left"] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); }
+.event-planner .ev-days-row[data-more="both"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
 @media print { .event-planner .ev-days { display: none !important; } }
 
-/* Forecast Ops navigation in pages with their own header (Event Manager): the standard tab row on wider screens; on
-   phones a labelled Forecast Ops menu with the same destinations, then Meteorologist view as its own item */
-.bx-sitenav { position: relative; z-index: 2; }
-.bx-sitemenu, .bx details.bx-sitemenu { display: none; position: relative; padding: 0; border: 0; } /* not the generic .bx details panel */
-.bx-sitemenu:not([open]) .bx-sitemenu-pop { display: none; } /* closed: no boxes at all (Chromium sizes closed <details> content) */
-.bx-sitemenu > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; font-weight: 600; }
-.bx-sitemenu > summary::-webkit-details-marker { display: none; }
-.bx-sitemenu-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; width: min(320px, calc(100vw - 24px)); padding: 10px; border-radius: 12px;
-  background: var(--bg); border: 1px solid var(--bx-rule); box-shadow: 0 10px 30px rgba(0, 0, 0, .22); display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.bx-sitemenu-h { grid-column: 1 / -1; margin: 0 0 2px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-.bx-sitemenu-pop a { display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--bx-rule); color: var(--text); text-decoration: none; font-size: 12.5px; font-weight: 600; letter-spacing: .03em; }
-.bx-sitemenu-pop a[aria-current="page"] { border-color: var(--accent); background: var(--accent-dim); }
-.bx-sitemenu-pop a svg { flex: none; }
-.bx-sitemenu-pop .bx-sitemenu-met { grid-column: 1 / -1; justify-content: center; margin-top: 4px; letter-spacing: 0; color: var(--accent, #2563eb); }
-@media (max-width: 760px) {
-  .bx-sitenav { display: none !important; }
-  .bx-sitemenu, .bx details.bx-sitemenu { display: flex; align-items: center; } /* flex: the closed <details> adds no extra line box below its summary */
-  .bx-head-in > a.bx-metview { display: none !important; } /* on phones it sits in the Forecast Ops menu */
-  .event-planner .bx-head-in > .bx-sitemenu > summary { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0 10px; box-sizing: border-box; }
-}
-@media print { .bx-sitenav, .bx-sitemenu { display: none !important; } }
-
 /* Event Manager: the operational check when its time has come, and the next model update on its own line */
-.bx .ev-checknow { color: var(--action, #c2410c); font-weight: 800; letter-spacing: .02em; }
+.bx .ev-checknow { color: var(--action-ink, #c2410c); font-weight: 800; letter-spacing: .02em; }
 .bx .ev-model { margin: 4px 0 0; }
 
 /* Ask helper: a still cloud mascot on the launcher (floating layout below); Neil is named only inside the panel */
@@ -1281,11 +1281,6 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .bx .ask-intro { margin: 0 0 10px; line-height: 1.45; }
 .bx .ask-settings { margin: 0 0 12px; padding: 4px 10px 10px; border: 1px solid var(--line, #cbd5e1); border-radius: 10px; }
 .bx .ask-hide { margin-top: 6px; min-height: 36px; padding: 0 10px; border: 0; background: transparent; color: var(--muted); text-decoration: underline; font: inherit; font-size: 13px; cursor: pointer; }
-/* beta: the weather-buddy picker in Settings (pick and rename the helper; main has Neil only) */
-.bx .ask-buddy { margin: 0 0 12px; padding: 10px; border: 1px solid var(--line, #cbd5e1); border-radius: 10px; }
-.bx .ask-picks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
-.bx .ask-pick { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 64px; padding: 6px 2px; border: 1.5px solid var(--line, #cbd5e1); border-radius: 10px; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
-.bx .ask-pick[aria-checked="true"] { border-color: var(--accent, #2563eb); background: color-mix(in srgb, var(--accent, #2563eb) 10%, transparent); }
 .bx-head .bx-ask { font-weight: 600; }
 @media screen { .bx.event-planner:has(.ev-ask.ask-float:not(.ask-hidden)) { padding-bottom: 88px; } } /* room for the floating launcher on screen only; print keeps two pages */
 @media (max-width: 600px) {
@@ -1298,11 +1293,12 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
      header height stay as they were; the venue field gives up the width */
   /* 118 px holds "Enable helper" whole and the row gap with a wider system font (DejaVu Sans, 97 px of text) as well as Inter */
   .event-planner .bx-head #bxCtx { flex: 1 1 calc(100% - 118px); }
-  /* same height as Copy link so the row (and the header) keep their height; an invisible extension makes the tap
-     target 44 px tall, reaching into the row gap above and just below the button, never over the first row */
-  .event-planner .bx-head .bx-ask { order: 3; flex: 0 0 auto; position: relative; min-height: 0; height: 29px; padding: 0 6px; }
+  /* stretched to the row, so it is exactly as tall as Copy link whatever the font measures (28 px with the bundled
+     Archivo, 29 with a fallback) and the row (and the header) keep their height; an invisible extension makes the tap
+     target at least 44 px tall, reaching into the row gap above and just below the button, never over the first row */
+  .event-planner .bx-head .bx-ask { order: 3; flex: 0 0 auto; position: relative; min-height: 0; height: auto; align-self: stretch; padding: 0 6px; }
   .event-planner .bx-head .bx-pp input { text-overflow: ellipsis; }
-  .event-planner .bx-head .bx-ask::after { content: ""; position: absolute; left: -2px; right: -2px; top: -4px; bottom: -13px; } /* beta: 1 px more below with the site navigation row, still 44 px */
+  .event-planner .bx-head .bx-ask::after { content: ""; position: absolute; left: -2px; right: -2px; top: -4px; bottom: -13px; }
   .event-planner .bx-head .bx-ask span { white-space: nowrap; }
   .event-planner .bx-head .bx-ask .bx-ico { display: none; }
 }
@@ -1454,3 +1450,5 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
   .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours2.pv-gustnotes2.pv-snowy col:nth-child(9) { width: 17% !important; }
   .pv :is(.pv-fit2, .pv-fit3) .pv-hours2 td, .pv :is(.pv-fit2, .pv-fit3) .pv-hours2 th { padding-top: 1pt; padding-bottom: 1pt; line-height: 1.15; }
 }
+/* NBM snow odds under the winter box: one row per published 6 h period */
+.ev-odds{margin-top:10px}.ev-odds caption{text-align:left;font-weight:600;font-size:12px;padding-bottom:2px}.ev-odds td{font-variant-numeric:tabular-nums}

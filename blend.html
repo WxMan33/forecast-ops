@@ -6,8 +6,7 @@
 <title>Model Blend</title>
 <meta name="description" content="Weighted multi-model point forecast with spread and model agreement.">
 <link rel="icon" href="assets/icon.svg?v=05c4bd5103" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&display=swap">
+<link rel="stylesheet" href="assets/fonts/archivo-black.css?v=762db27822">
 <!--load-guard--><script>/* Load guard (managed by tools/stamp-assets.js). Shown only if a page script fails to download or throws. */
 (function () { var shown = false;
   function show(msg) { if (shown) return; shown = true;
@@ -25,11 +24,12 @@
     if (st.indexOf(location.origin) >= 0) show("A script error stopped it (" + (r.message || r) + ").");
   });
 })();</script><!--/load-guard-->
-<link rel="stylesheet" href="assets/ops.css?v=c6f8c5e15b">
-<link rel="stylesheet" href="assets/impact-flags.css?v=a0a29c928e">
-<link rel="stylesheet" href="assets/hourly-grid.css?v=01c4429e1e">
-<link rel="stylesheet" href="assets/forecast-focus.css?v=5717bca6bc">
-<link rel="stylesheet" href="assets/forecast-support.css?v=52766a62f7">
+<link rel="stylesheet" href="assets/ops.css?v=7b8617d84b">
+<link rel="stylesheet" href="assets/impact-flags.css?v=d14cc7fe38">
+<link rel="stylesheet" href="assets/hourly-grid.css?v=7dc51cd25f">
+<link rel="stylesheet" href="assets/forecast-focus.css?v=31e85277b0">
+<link rel="stylesheet" href="assets/forecast-support.css?v=4ba075027a">
+<link rel="stylesheet" href="assets/official-hazards.css?v=5fd77cc281">
 </head>
 <body class="forecast-focus">
 <main class="workspace">
@@ -42,13 +42,14 @@
           <select class="input" id="days"><option>3</option><option>5</option><option selected>7</option><option>10</option><option>14</option></select></div>
         <button class="btn" id="runBtn" type="button">FETCH MODELS</button>
       </div>
-      <details class="guidance-details"><summary>Sources &amp; freshness</summary><p class="msg" id="runMsg"></p></details>
+      <details class="guidance-details"><summary>Sources &amp; freshness</summary><p class="msg" id="runMsg"></p><p class="msg" id="ohStatus" aria-live="polite"></p></details>
     </section>
     <section class="card">
       <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px">
         <div class="section-title" style="margin:0">Blend recipe</div>
-        <div class="tabs" id="presetTabs" style="margin:0"></div>
+        <div class="tabs" id="presetTabs" role="tablist" aria-label="Blend recipe" style="margin:0"></div>
       </div>
+      <p class="msg" id="jmaGone" role="status" hidden><b>The Japan model is no longer offered.</b> Pick another model below.</p>
       <details class="fold"><summary>Recipe details</summary><p class="msg" id="recipeNote"></p></details>
     </section>
 
@@ -56,9 +57,13 @@
   </div></details></aside>
 
   <div class="main">
+    <h1 class="sr-only">Model Blend</h1>
+    <p class="sr-only" id="runStatus" role="status"></p>
     <div class="forecast-toolbar" role="navigation" aria-label="Forecast shortcuts"><div class="forecast-jumps"><a class="btn ghost sm" href="#modelTrendCard">Model changes</a><a class="btn ghost sm" href="#timingCard">Timing</a><button class="btn ghost sm" type="button" id="viewMode" aria-pressed="false">Decision briefing</button></div></div>
     <section class="card" id="briefingView" hidden aria-label="Decision briefing"></section>
     <section class="card rp-card" id="recordPotential" aria-label="Forecast record potential" aria-live="polite" hidden></section>
+
+    <section class="card oh" id="officialHazards" aria-labelledby="ohTitle" aria-busy="true" hidden></section>
 
     <section class="card">
       <div class="section-title">Next 24 hours</div>
@@ -75,6 +80,8 @@
         <button class="btn ghost sm" id="wideBtn" type="button" aria-pressed="false">EXPAND TABLE</button>
         </div>
       </div>
+      <p class="daily-window" id="dailyWindow">Each row is a calendar day, midnight to midnight, local time at the forecast point.</p>
+      <p class="msg models-only" id="modelsOnlyNote" hidden><b>Spread: models only.</b> The ensembles didn't load, so the small ranges cover the deterministic models (and NWS) alone and can look narrower than usual.</p>
       <div class="dailywrap"><table id="daily" class="clickable daily"></table></div>
       <div id="thPop" class="thpop" role="tooltip" hidden></div>
       <details class="fold explain" id="dailyExplain">
@@ -102,7 +109,7 @@
     <section class="card" id="forecastChartCard">
       <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px">
         <div class="section-title" id="chartTitle" style="margin:0;flex:1 1 auto">Temperature</div>
-        <div class="tabs" id="range" style="margin:0;flex:0 0 auto"></div>
+        <div class="tabs" id="range" role="tablist" aria-label="Chart hours" style="margin:0;flex:0 0 auto"></div>
       </div>
       <div class="tabs" role="tablist" id="tabs"></div>
       <p class="section-sub" id="chartSub"></p>
@@ -131,27 +138,37 @@
 </main>
 
 <script src="assets/vendor/chart.umd-4.4.1.js?v=74401d738d"></script>
-<script src="assets/forecast-support.js?v=ecd98b7fd3"></script>
-<script src="assets/ops-core.js?v=8d40c63d1e"></script>
-<script src="assets/ops-data.js?v=88ef839e78"></script>
-<script src="assets/ops.js?v=c2a5c43c24"></script>
-<script src="assets/model-trends.js?v=20f2fb637c"></script>
+<script src="assets/forecast-support.js?v=0a6c7dec0a"></script>
+<script src="assets/ops-core.js?v=27a42b3e7f"></script>
+<script src="assets/ops-data.js?v=25d2e2f0b3"></script>
+<script src="assets/ops.js?v=6277f0f69f"></script>
+<script src="assets/model-trends.js?v=3769abe2b7"></script>
 <script src="assets/forecast-clock.js?v=c6df9f20b7"></script>
-<script src="assets/trend-archive-core.js?v=d8ae3dd54e"></script>
-<script src="assets/trend-archive-ui.js?v=fe81166df3"></script>
-<script src="assets/forecast-focus.js?v=54ea2d6232"></script>
+<script src="assets/trend-archive-core.js?v=d958373569"></script>
+<script src="assets/trend-archive-ui.js?v=76c2445677"></script>
+<script src="assets/forecast-focus.js?v=722e66ba6a"></script>
 <script src="assets/climate-station.js?v=80f06ff23b"></script>
-<script src="assets/record-watch.js?v=9cafde82c3"></script>
-<script src="assets/broadcast-pop.js?v=84f0ed2395"></script>
+<script src="assets/record-watch.js?v=ba8de33baa"></script>
+<script src="assets/broadcast-pop.js?v=6476a83d4a"></script>
 <script src="assets/airport-visibility.js?v=d57436f48d"></script>
-<script src="assets/impact-flags.js?v=12771805a4"></script>
-<script src="assets/next48-heads-up.js?v=bfc0cd8a49"></script>
+<script src="assets/cold-season.js?v=091909ec49"></script>
+<script src="assets/impact-flags.js?v=b786f5ad4b"></script>
+<script src="assets/next48-heads-up.js?v=f584b7ae71"></script>
 <script src="assets/hourly-model.js?v=4a9d39462d"></script>
-<script src="assets/hourly-views.js?v=a1fff63aeb"></script>
-<script src="assets/hourly-grid.js?v=45a79d4996"></script>
-<script src="assets/blend.js?v=8e2b1ab00e"></script>
-<script src="assets/beta-config.js?v=69b0bd8aed"></script>
-<script src="assets/beta-analytics.js?v=57c734d2c4"></script>
+<script src="assets/hourly-views.js?v=01865147bb"></script>
+<script src="assets/hourly-grid.js?v=b33d8d0cef"></script>
+<script src="assets/ops-point.js?v=376191179c"></script>
+<script src="assets/point-sources.js?v=9681c0f661"></script>
+<script src="assets/blend.js?v=4e69dd265c"></script>
+<script src="assets/beta-config.js?v=40f228a8fb"></script>
+<script src="assets/beta-analytics.js?v=0509cc9ecc"></script>
+<script src="assets/threats-core.js?v=408e0c2c63"></script>
+<script src="assets/threats-feeds.js?v=d8d1ccc3fb"></script>
+<script src="assets/threats-live.js?v=22ae421870"></script>
+<script src="assets/threats-outlook.js?v=fa62ac8686"></script>
+<script src="assets/official-hazards.js?v=9802ab3cd0"></script>
+<script src="assets/spc-palette.js?v=9576d98918"></script>
+<script src="assets/official-hazards-ui.js?v=a17f83623c"></script>
 <script src="assets/table-pages.js?v=5852a434bf"></script>
 </body>
 </html>

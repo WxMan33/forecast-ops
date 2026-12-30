@@ -6,8 +6,7 @@
 <title>Model Maps</title>
 <meta name="description" content="HRRR model guidance across the Cincinnati Tri-State: temperature, dew point, wind, gusts, cloud cover, precipitation and simulated reflectivity on the native grid.">
 <link rel="icon" href="assets/icon.svg?v=05c4bd5103" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&display=swap">
+<link rel="stylesheet" href="assets/fonts/archivo-black.css?v=762db27822">
 <!--load-guard--><script>/* Load guard (managed by tools/stamp-assets.js). Shown only if a page script fails to download or throws. */
 (function () { var shown = false;
   function show(msg) { if (shown) return; shown = true;
@@ -26,12 +25,13 @@
   });
 })();</script><!--/load-guard-->
 <link rel="stylesheet" href="assets/vendor/maplibre-gl-4.7.1.css?v=576b085fdd">
-<link rel="stylesheet" href="assets/ops.css?v=c6f8c5e15b">
-<link rel="stylesheet" href="assets/maps-conus.css?v=2a0e1562b0">
+<link rel="stylesheet" href="assets/ops.css?v=7b8617d84b">
+<link rel="stylesheet" href="assets/maps-conus.css?v=1a3bf51362">
 </head>
-<body class="maps-page">
+<body class="maps-page" data-credit="Data: NOAA HRRR, NBM and RRFS (public domain) and ECMWF open data (© ECMWF, CC BY 4.0), processed by Forecast Ops">
 <main class="workspace single maps2">
   <div class="main">
+    <h1 class="sr-only">Model Maps</h1>
     <section class="mapstage" id="stage" aria-label="Model map">
       <div id="map" class="mapgl"></div>
       <canvas id="labels" class="maplabels" aria-hidden="true"></canvas>
@@ -74,17 +74,16 @@
     </section>
   </div>
 </main>
-<script src="assets/ops-core.js?v=8d40c63d1e"></script>
-<script src="assets/ops-data.js?v=88ef839e78"></script>
-<script src="assets/ops.js?v=c2a5c43c24"></script>
+<script src="assets/ops-core.js?v=27a42b3e7f"></script>
+<script src="assets/ops-data.js?v=25d2e2f0b3"></script>
+<script src="assets/ops.js?v=6277f0f69f"></script>
 <script src="assets/vendor/maplibre-gl-4.7.1.js?v=be9633c4d8"></script>
-<script src="assets/street-basemap.js?v=492eb1a9e6"></script>
 <script src="assets/maps-core.js?v=1b83c79b60"></script>
 <script src="assets/maps-loader.js?v=21d2de8d6c"></script>
 <script src="assets/maps-conus-core.js?v=4bb1b24b76"></script>
-<script src="assets/maps-conus.js?v=989115093f"></script>
+<script src="assets/maps-conus.js?v=8c9218d3a5"></script>
 <script src="assets/maps-conus-compare.js?v=6e8b235c43"></script>
-<script src="assets/maps.js?v=ee45e00950"></script>
+<script src="assets/maps.js?v=c93f75ae7c"></script>
 <script src="assets/table-pages.js?v=5852a434bf"></script>
 </body>
 </html>

@@ -5,6 +5,7 @@
    match, and the existing Cincinnati overnight and missing-hour fixtures. Real engines and page; data is synthetic.
    Usage: node tools/event-dashboard-check.js [screenshot-dir] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { execFileSync } = require('node:child_process'), { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(require('node:os').tmpdir(), 'event-dashboard')); fs.mkdirSync(out, { recursive: true });
 const ORL = fs.readFileSync(path.join(root, 'tests/fixtures/event-orlando-data.js'), 'utf8'), CIN = fs.readFileSync(path.join(root, 'tests/fixtures/event-polish-data.js'), 'utf8');
@@ -18,7 +19,7 @@ async function open(browser, base, { fixture, query = '', device = PHONE, theme 
   if (clock) await p.clock.install({ time: new Date(clock) });
   await p.addInitScript((t) => { localStorage.setItem('ops_theme', JSON.stringify(t)); localStorage.setItem('beta_analytics_optout', '1'); window.print = () => {}; }, theme);
   await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.origin !== base) return r.fulfill({ status: 200, body: '' }); if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: fixture + '\n' + fs.readFileSync(path.join(root, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
-  await p.goto(`${base}/event-beta.html${query}`);
+  await p.goto(personal(`${base}/event-beta.html${query}`));
   const ok = await p.waitForFunction(() => document.body.dataset.loaded || document.body.dataset.readiness === 'pending', null, { timeout: 20000 }).then(() => true, () => false);
   if (!ok) throw new Error(`page did not load: decision "${await p.locator('#decision').innerText().catch(() => '?')}" errors ${errors.join('; ')}`);
   await p.waitForTimeout(300);
@@ -48,10 +49,19 @@ const firstScreen = (p) => p.evaluate(() => { const vh = innerHeight, dd = [...d
       /* the rain number and the planning impact are separate lines; the concern's hours and parts are in the lead line */
       const leadWhen = await p.locator('[data-lead=when]').innerText();
       check(/^Up to 60% in the likeliest hour/.test(row(f, 'Rain chance')) && /Plan for it\. Cover gear and protect power\./.test(row(f, 'Rain chance')) && !/Plan for it · up to/.test(row(f, 'Rain chance')) && /setup through teardown/.test(leadWhen), `${L} rain chance and planning impact on separate lines; the lead says rain affects setup through teardown (${row(f, 'Rain chance')} | ${leadWhen.replace(/\s+/g, ' ')})`);
-      check(/^(Moderate|High)/.test(row(f, 'Lightning potential')) && /(Mainly|During) setup/.test(row(f, 'Lightning potential')) && /not detected/.test(row(f, 'Lightning potential')), `${L} lightning potential is mainly a setup concern, labelled as forecast potential`);
+      check(/^(Marginal|Elevated|High)/.test(row(f, 'Lightning potential')) && /(Mainly|During) setup/.test(row(f, 'Lightning potential')) && !/not detected/.test(row(f, 'Lightning potential')), `${L} lightning potential is mainly a setup concern; the forecast-potential caveat is said once, on the Lightning chart (Brad 8009494317)`);
+      /* Brad 8009494317: each caveat once on the visible page (closed "More details" not counted): the lightning caveat by the
+         Lightning chart, one footer safety line naming NWS warnings and the venue lightning policy */
+      const once = await p.evaluate(() => { const vis = (e) => e.getClientRects().length && !e.closest('details:not([open])') && !e.closest('.sr-only'); // screen-reader text is not visible copy
+        const txt = [...document.querySelectorAll('body *')].filter((e) => vis(e) && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())).map((e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(''));
+        const all = txt.join(' \n ');
+        return { det: (all.match(/not detected lightning/g) || []).length, onChart: !!document.querySelector('#evCharts [data-variable=thunder], #evCharts .evc-card:last-child') && /not detected lightning/.test((document.querySelector('#evCharts') || {}).innerText || ''),
+          safety: (all.match(/Follow NWS warnings and your venue's lightning policy/g) || []).length, footer: /Follow NWS warnings and your venue's lightning policy/.test(document.getElementById('foot').innerText), pop: /hourly PoP/.test(all) }; });
+      check(!once.pop, `${L} no "hourly PoP" jargon on the page (the Rain chance row has no sub-line)`);
+      check(once.det === 1 && once.onChart && once.safety === 1 && once.footer, `${L} "not detected lightning" once, on the Lightning chart; one safety line, in the footer (${JSON.stringify(once)})`);
       check(/Reach your 25 mph limit/.test(row(f, 'Gusts')) && /(Mainly|During) setup/.test(row(f, 'Gusts')), `${L} gusts reach the 25 mph venue limit, mainly during setup`);
       const keysText = await p.locator('#keys').innerText();
-      check(/Rain chance/.test(keysText) && /Lightning potential\s*(Low|Moderate|High|Unavailable|Not available yet)/.test(keysText) && /Next check/.test(keysText), `${L} callout labels read in sentence case as rendered (the live preview check matches this text)`);
+      check(/Rain chance/.test(keysText) && /Lightning potential\s*(Low|Marginal|Elevated|High|Unavailable|Not available yet)/.test(keysText) && /Next check/.test(keysText), `${L} callout labels read in sentence case as rendered (the live preview check matches this text)`);
       check(row(f, 'Next check').length > 0, `${L} next check with its reason: ${row(f, 'Next check')}`);
       /* the event schedule ("By part of the event"): one card per part with its times, in plain text; no separate time-only
          strip, and no weather bars, legend, badges or hour card */

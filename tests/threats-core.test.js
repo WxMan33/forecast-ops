@@ -97,4 +97,39 @@ ok("contains(): a missing or non-numeric point is never inside (live zone-based 
   const sq = { type: "Polygon", coordinates: [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]] };
   assert.strictEqual(T.contains(sq, null), false); assert.strictEqual(T.contains(sq, undefined), false); assert.strictEqual(T.contains(sq, [NaN, 0.5]), false); assert.strictEqual(T.contains(sq, [0.5, 0.5]), true);
 });
+ok("sweep Dec 26: an expiry on another day names the day; the Day N note names its own day", () => {
+  const fs = require("fs"), path = require("path"); // a warning ending on another day named only the clock time ("Until 4:00 AM EST · 64 h 14 min left")
+  const now = Date.parse("2026-12-26T16:46:00Z"), tz = "America/New_York";
+  assert.strictEqual(T.otherDay("2026-12-26T21:00:00Z", now, tz), false);   // 4 PM today
+  assert.strictEqual(T.otherDay("2026-12-27T04:59:00Z", now, tz), false);   // 11:59 PM today in ET (already tomorrow in UTC)
+  assert.strictEqual(T.otherDay("2026-12-27T05:00:00Z", now, tz), true);    // midnight: tomorrow
+  assert.strictEqual(T.otherDay("2026-12-29T09:00:00Z", now, tz), true);    // 64 h out
+  const src = fs.readFileSync(path.join(__dirname, "..", "assets", "threats.js"), "utf8");
+  assert.ok(!/"Not drawn on the Day 2 map/.test(src), "Day 3 view said Day 2");
+  assert.ok(!/[^.\w]t\(p\.expires\)/.test(src), "an expiry printed without its day (use tEnd)"); // all end-time sites go through tEnd
+  assert.ok(/const tEnd = \(iso\) => t\(iso, T\.otherDay\(iso, now, tz\(\)\)\)/.test(src), "tEnd names the day when it is not today");
+});
+
+ok("credits: the Threat Map footer names its own sources, not Open-Meteo (it shows no Open-Meteo data)", () => {
+  const fs = require("fs"), path = require("path"), root = path.join(__dirname, "..");
+  const body = (/<body[^>]*>/.exec(fs.readFileSync(path.join(root, "threats.html"), "utf8")) || [""])[0], credit = (/data-credit="([^"]*)"/.exec(body) || [])[1] || "";
+  assert.ok(/NOAA/.test(credit) && /AirNow/.test(credit) && /NIFC/.test(credit) && /Iowa Environmental Mesonet/.test(credit), "per-source credit: " + credit);
+  assert.ok(!/Open-Meteo/.test(credit), "no Open-Meteo credit on the Threat Map");
+  assert.ok(/document\.body\.dataset\.credit \? esc\(document\.body\.dataset\.credit\)/.test(fs.readFileSync(path.join(root, "assets", "ops.js"), "utf8")), "the shared footer uses a page's own credit");
+});
+
+ok("a venue's fallback zone: the nearest county's IANA zone, split Gulf County by its line, else longitude (approximate)", () => {
+  const labels = require("../assets/geo/county-labels.json"), table = require("../assets/geo/county-tz.json"), Z = (lat, lon) => T.venueZone(labels, table, lat, lon);
+  for (const [lat, lon, tz, county] of [[39.10, -84.51, "America/New_York", "Hamilton, OH"], [39.05, -84.67, "America/New_York", "Boone, KY"],
+    [37.08, -88.60, "America/Chicago", "McCracken, KY"], [39.74, -104.99, "America/Denver", "Denver, CO"], [39.77, -86.16, "America/Indiana/Indianapolis", "Marion, IN"],
+    [29.81, -85.30, "America/New_York", "Gulf, FL"], [30.11, -85.20, "America/Chicago", "Gulf, FL"]]) {
+    const z = Z(lat, lon); assert.deepStrictEqual([z.tz, z.approx, z.county], [tz, false, county], `${lat},${lon}`);
+  }
+  assert.deepStrictEqual(Z(35.68, -109.05), { tz: "America/Phoenix", approx: true, county: "Apache, AZ" }, "another split county: NWS's first zone, approximate");
+  assert.deepStrictEqual(Z(43.65, -79.38), { tz: "Etc/GMT+5", approx: true, county: null }, "outside the U.S.: longitude, approximate");
+  assert.strictEqual(T.venueZone(null, null, 39.74, -104.99).tz, "Etc/GMT+7", "without the files: longitude");
+  assert.ok(Object.keys(table.county).length > 3200 && table.zones.every((z) => new Intl.DateTimeFormat("en-US", { timeZone: z })), "every county zone is a real IANA zone");
+  assert.deepStrictEqual([-84.5, -104.99, -157.8, 0, 7.5, 139.7].map(T.lonZone), ["Etc/GMT+6", "Etc/GMT+7", "Etc/GMT+11", "Etc/GMT", "Etc/GMT-1", "Etc/GMT-9"]);
+  assert.strictEqual(T.lonZone(NaN), "Etc/GMT");
+});
 console.log(n + " passed");

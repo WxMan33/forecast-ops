@@ -7,8 +7,7 @@
 <meta name="severe-conus-feed" content="https://raw.githubusercontent.com/WxMan33/forecast-ops/claude/severe-conus-preview/">
 <meta name="description" content="Model severe-weather environment: shear, helicity, lapse rates, LCL, STP and SCP, with a hodograph.">
 <link rel="icon" href="assets/icon.svg?v=05c4bd5103" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&display=swap">
+<link rel="stylesheet" href="assets/fonts/archivo-black.css?v=762db27822">
 <!--load-guard--><script>/* Load guard (managed by tools/stamp-assets.js). Shown only if a page script fails to download or throws. */
 (function () { var shown = false;
   function show(msg) { if (shown) return; shown = true;
@@ -26,16 +25,19 @@
     if (st.indexOf(location.origin) >= 0) show("A script error stopped it (" + (r.message || r) + ").");
   });
 })();</script><!--/load-guard-->
-<link rel="stylesheet" href="assets/ops.css?v=c6f8c5e15b">
+<link rel="stylesheet" href="assets/ops.css?v=7b8617d84b">
 <link rel="stylesheet" href="assets/vendor/maplibre-gl-4.7.1.css?v=576b085fdd">
-<link rel="stylesheet" href="assets/severe-research.css?v=90975564ba">
+<link rel="stylesheet" href="assets/severe-research.css?v=05f00ecdf5">
+<link rel="stylesheet" href="assets/official-hazards.css?v=5fd77cc281">
 </head>
 <body>
 <div class="pagehead" id="severeViews"></div>
 <main class="workspace">
-  <aside class="side">
+  <aside class="side" aria-label="Location and run settings"><details class="side-fold" id="sideFold" open>
+    <summary class="side-fold-summary">Location &amp; run settings<span class="side-fold-status" id="sideFoldStatus" aria-live="polite"></span></summary>
+    <div class="side-fold-body">
     <section class="card tight" id="locCard"></section>
-    <section class="card tight">
+    <section class="card tight" data-models>
       <div class="section-title">Run</div>
       <div class="row">
         <div><label class="field-label" for="days">Days</label>
@@ -44,12 +46,26 @@
       </div>
       <p class="msg" id="runMsg" style="margin-top:8px"></p>
     </section>
+    </div></details>
   </aside>
 
   <div class="main">
+    <h1 class="sr-only">Severe</h1>
     <section class="card" id="changes" hidden></section>
 
-    <section class="card">
+    <section class="card oh oh-spc" id="officialSpc" aria-labelledby="ospcTitle" aria-busy="true" hidden></section>
+
+    <section class="card tight" id="nbmSevere" hidden>
+      <div class="section-title">NBM thunder chance</div>
+      <p class="section-sub" id="nbmSevereLine">Loading the NOAA NBM point file…</p>
+    </section>
+
+    <section class="card tight" id="modelsOff" hidden>
+      <div class="section-title">Model guidance</div>
+      <p class="section-sub">Hour-by-hour model guidance (CAPE, shear, SRH, STP and SCP) is not shown on the public page. Its only source today is a third-party model service that isn't cleared for public use, so it stays off until a NOAA source is built. The official SPC and NWS products and the research guidance on this page are unaffected.</p>
+    </section>
+
+    <section class="card" data-models>
       <div class="section-title">Severe environment, hour by hour</div>
       <p class="section-sub">Rates the <b>environment</b> only: whether storms that form could be severe, not whether storms will form. Top row uses blended indices; each model row uses that model's own sounding. <b>Click an hour</b> (or use ← →) to load its hodograph below.</p>
       <div id="strip"><p class="msg">Fetch models to load the signal.</p></div>
@@ -142,7 +158,7 @@
           <div class="sc-legend-block">
             <div class="sr-scale" id="scLegend" aria-label="Probability color scale"></div>
             <p class="sr-caption sc-legend-def" id="scDefinition"></p>
-            <p class="sr-caption sc-boxnote" id="scBoxNote"><b>Dashed box: the original regional box (100°W–75°W, 30°N–45°N).</b> Verified inside this box; outside it skill is limited or untested. Florida and the Gulf Coast show no skill in development testing, so read values there with extra caution.</p>
+            <p class="sr-caption sc-boxnote" id="scBoxNote"><b>The original regional box (100°W–75°W, 30°N–45°N).</b> Verified inside this box; outside it skill is limited or untested. Florida and the Gulf Coast show no skill in development testing, so read values there with extra caution.</p>
           </div>
           <div class="sc-readout" aria-live="polite" aria-atomic="true">
             <div class="sc-readout-main"><span class="sr-value sc-value" id="scValue">—</span><span><span class="sr-sample-name" id="scSample">Saved location</span><span class="sr-caption" id="scState"></span></span></div>
@@ -224,7 +240,7 @@
       </div>
     </details>
 
-    <section class="card">
+    <section class="card" data-models>
       <div class="section-title">Hodograph &amp; sounding summary</div>
       <div class="row" style="margin-bottom:12px">
         <div style="flex:0 1 220px"><label class="field-label" for="hModel">Profile</label><select class="input" id="hModel"></select></div>
@@ -245,13 +261,13 @@
       </div>
     </section>
 
-    <section class="card">
+    <section class="card" data-models>
       <div class="section-title">Day by day</div>
       <p class="section-sub">Blend value first, with the highest single model in brackets, so one model's worst case stays visible. STP and SCP are ≈ fixed-layer estimates.</p>
       <div class="tablewrap"><table id="daily"></table></div>
     </section>
 
-    <section class="card">
+    <section class="card" data-models>
       <div class="section-title" id="chartTitle">SCP</div>
       <div class="tabs" role="tablist" id="tabs"></div>
       <p class="section-sub" id="chartSub"></p>
@@ -263,9 +279,9 @@
     </section>
   </div>
 
-  <aside class="side-extra">
-    <section class="card tight" id="models"></section>
-    <details class="card tight fold">
+  <aside class="side-extra" aria-label="Models and signal guide">
+    <section class="card tight" id="models" data-models></section>
+    <details class="card tight fold" data-models>
       <summary><span class="section-title" style="margin:0">How signals are set</span></summary>
       <div class="stack" style="font-size:12.5px;color:var(--muted);margin-top:10px">
         <div><span class="badge" style="--b:var(--action)">HIGH</span> STP ≥ 1 or SCP ≥ 4.</div>
@@ -276,7 +292,7 @@
         <div>These are Heads-Up status colors used for <b>signal strength in model guidance</b>, not an instruction to act or an official outlook.</div>
       </div>
     </details>
-    <details class="card tight fold">
+    <details class="card tight fold" data-models>
       <summary><span class="section-title" style="margin:0">Ingredient flags</span></summary>
       <div class="stack" style="font-size:12.5px;color:var(--muted);margin-top:10px">
         <div><span class="flag">HAIL</span> CAPE ≥ 1000, 700–500 hPa lapse rate ≥ 7 °C/km, 0–6 km shear ≥ 30 kt.</div>
@@ -285,7 +301,7 @@
         <div>A flag needs every one of its inputs. Missing data never raises or clears a flag.</div>
       </div>
     </details>
-    <details class="card tight fold">
+    <details class="card tight fold" data-models>
       <summary><span class="section-title" style="margin:0">How these are computed</span></summary>
       <div style="font-size:12.5px;color:var(--muted);margin-top:10px">Open-Meteo gives each model's CAPE, CIN and lifted index, plus winds, temperatures and heights on pressure levels. Shear, helicity, Bunkers motion, lapse rates and LCL are calculated here from those levels, about 50–150 hPa apart, and the 10 m wind. STP and SCP are the fixed-layer versions: STP uses 0–1 km SRH and 0–6 km shear, and SCP uses 0–3 km SRH and 0–6 km shear in place of the effective-layer values. Expect a rougher picture than SPC mesoanalysis or a full-resolution sounding. Which kind of CAPE each model reports varies.</div>
     </details>
@@ -293,22 +309,29 @@
 </main>
 
 <script src="assets/vendor/chart.umd-4.4.1.js?v=74401d738d"></script>
-<script src="assets/ops-core.js?v=8d40c63d1e"></script>
-<script src="assets/ops-data.js?v=88ef839e78"></script>
-<script src="assets/ops.js?v=c2a5c43c24"></script>
-<script src="assets/severe.js?v=7a1dc9e710"></script>
+<script src="assets/ops-core.js?v=27a42b3e7f"></script>
+<script src="assets/ops-data.js?v=25d2e2f0b3"></script>
+<script src="assets/ops.js?v=6277f0f69f"></script>
+<script src="assets/nbm-thunder-tiers.js?v=4f2896e85e"></script>
+<script src="assets/nbm-thunder.js?v=4e21098487"></script>
+<script src="assets/severe.js?v=733006e7a8"></script>
 <script src="assets/vendor/maplibre-gl-4.7.1.js?v=be9633c4d8"></script>
 <script src="assets/severe-research-core.js?v=d3ca3809d8"></script>
 <script src="assets/vendor/d3-array-3.2.4.js?v=80aa70d0cd"></script>
 <script src="assets/vendor/d3-contour-4.0.2.js?v=78e1d80350"></script>
 <script src="assets/vendor/d3-delaunay-6.0.4.js?v=efc726aa8a"></script>
-<script src="assets/severe-research-contours.js?v=2f0dc34948"></script>
-<script src="assets/street-basemap.js?v=492eb1a9e6"></script>
+<script src="assets/severe-research-contours.js?v=8dcd6682ae"></script>
 <script src="assets/severe-research-canvas.js?v=264023e357"></script>
 <script src="assets/severe-daily-core.js?v=8b3bc7c800"></script>
-<script src="assets/severe-research.js?v=03d0793629"></script>
-<script src="assets/severe-conus-six-core.js?v=0878795def"></script>
-<script src="assets/severe-conus.js?v=edb249ca8c"></script>
+<script src="assets/severe-research.js?v=4854b37596"></script>
+<script src="assets/severe-conus-six-core.js?v=892054e650"></script>
+<script src="assets/severe-conus.js?v=ccba2eec0e"></script>
+<script src="assets/threats-core.js?v=408e0c2c63"></script>
+<script src="assets/threats-feeds.js?v=d8d1ccc3fb"></script>
+<script src="assets/threats-live.js?v=22ae421870"></script>
+<script src="assets/threats-outlook.js?v=fa62ac8686"></script>
+<script src="assets/official-hazards.js?v=9802ab3cd0"></script>
+<script src="assets/official-hazards-ui.js?v=a17f83623c"></script>
 <script src="assets/table-pages.js?v=5852a434bf"></script>
 </body>
 </html>

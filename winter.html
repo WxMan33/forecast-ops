@@ -6,8 +6,7 @@
 <title>Winter</title>
 <meta name="description" content="Ensemble snowfall odds, accumulation plume and temperature spread for one point.">
 <link rel="icon" href="assets/icon.svg?v=05c4bd5103" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&display=swap">
+<link rel="stylesheet" href="assets/fonts/archivo-black.css?v=762db27822">
 <!--load-guard--><script>/* Load guard (managed by tools/stamp-assets.js). Shown only if a page script fails to download or throws. */
 (function () { var shown = false;
   function show(msg) { if (shown) return; shown = true;
@@ -25,11 +24,11 @@
     if (st.indexOf(location.origin) >= 0) show("A script error stopped it (" + (r.message || r) + ").");
   });
 })();</script><!--/load-guard-->
-<link rel="stylesheet" href="assets/ops.css?v=c6f8c5e15b">
+<link rel="stylesheet" href="assets/ops.css?v=7b8617d84b">
 </head>
 <body class="winter-page">
 <main class="workspace">
-  <aside class="side">
+  <aside class="side" aria-label="Location and event window">
     <section class="card tight" id="locCard"></section>
     <section class="card tight" id="winCard">
       <div class="section-title">Event window</div>
@@ -43,12 +42,15 @@
   </aside>
 
   <div class="main">
+    <h1 class="sr-only">Winter</h1>
+    <section class="card" id="rpCard" hidden aria-labelledby="rpTitle"></section>
 
     <section class="card wread" id="winterRead" aria-labelledby="wrTitle">
       <div class="section-title" id="wrTitle">How much could stick, and when</div>
       <p class="msg" id="wrBody">Loading guidance…</p>
     </section>
     <section class="card" id="changes" hidden></section>
+    <section class="card" id="tlCard" hidden aria-labelledby="tlTitle"></section>
     <h2 class="group-title">Accumulation guidance</h2>
     <section class="card">
       <div class="section-title">Snow odds for the window</div>
@@ -81,7 +83,7 @@
 
   </div>
 
-  <aside class="side-extra">
+  <aside class="side-extra" aria-label="Models and signal guide">
     <section class="card tight" id="models"></section>
     <details class="card tight fold">
       <summary><span class="section-title" style="margin:0">How signals are set</span></summary>
@@ -114,10 +116,12 @@
 </main>
 
 <script src="assets/vendor/chart.umd-4.4.1.js?v=74401d738d"></script>
-<script src="assets/ops-core.js?v=8d40c63d1e"></script>
-<script src="assets/ops-data.js?v=88ef839e78"></script>
-<script src="assets/ops.js?v=c2a5c43c24"></script>
-<script src="assets/winter.js?v=6374fbbee7"></script>
+<script src="assets/ops-core.js?v=27a42b3e7f"></script>
+<script src="assets/ops-data.js?v=25d2e2f0b3"></script>
+<script src="assets/ops.js?v=6277f0f69f"></script>
+<script src="assets/ops-point.js?v=376191179c"></script>
+<script src="assets/winter-commercial.js?v=da602e1822"></script>
+<script src="assets/winter.js?v=c35b7a1e7a"></script>
 <script src="assets/table-pages.js?v=5852a434bf"></script>
 </body>
 </html>

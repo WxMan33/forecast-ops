@@ -235,13 +235,46 @@
     return d.toLocaleString("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric" }) + ", " + t;
   }
   const fmtZ = (iso) => { const d = new Date(iso); return String(d.getUTCHours()).padStart(2, "0") + String(d.getUTCMinutes()).padStart(2, "0") + "Z"; };
+  /* true when iso falls on a different local date than now: an end time on another day must name the day ("Until 4:00 AM EST"
+     64 hours out reads as this morning) */
+  const otherDay = (iso, now, tz) => { const f = (ms) => new Date(ms).toLocaleDateString("en-CA", { timeZone: tz }); return f(Date.parse(iso)) !== f(now); };
   function untilText(iso, now) {
     const m = Math.round((Date.parse(iso) - now) / 60e3);
     if (m <= 0) return "expired";
     return m < 60 ? m + " min left" : Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0") + " min left";
   }
 
+  /* the county nearest a venue, from our county centroids (assets/geo/county-labels.json: name n, state s, FIPS id),
+     within maxKm, among those keep() accepts; null offshore or outside the U.S. */
+  function nearestCounty(fc, lat, lon, { maxKm = 60, keep = () => true } = {}) {
+    let best = null;
+    for (const f of (fc && fc.features) || []) {
+      const c = f && f.geometry && f.geometry.coordinates; if (!c || !keep(f.properties || {})) continue;
+      const km = pointDistance([lon, lat], c).km;
+      if (!best || km < best.km) best = { ...f.properties, km };
+    }
+    return best && best.km <= maxKm ? best : null;
+  }
+  /* split counties whose line we draw ourselves; any other split county takes NWS's first zone, shown as approximate */
+  const SPLIT = { "12045": (lat) => (lat < 29.95 ? "America/New_York" : "America/Chicago") }; // Gulf County, FL: Port St. Joe Eastern, Wewahitchka Central
+  /* a venue's zone when the NWS point record fails: the nearest county's IANA zone from assets/geo/county-tz.json (built
+     from NWS's county zones), else the longitude offset. { tz, approx, county } */
+  function venueZone(labels, table, lat, lon) {
+    const has = (p) => table && table.county && table.county[p.id] != null;
+    const c = nearestCounty(labels, lat, lon, { keep: has });
+    if (!c) return { tz: lonZone(lon), approx: true, county: null };
+    const v = table.county[c.id], county = `${c.n}, ${c.s}`;
+    if (!Array.isArray(v)) return { tz: table.zones[v], approx: false, county };
+    return SPLIT[c.id] ? { tz: SPLIT[c.id](lat, lon), approx: false, county } : { tz: table.zones[v[0]], approx: true, county };
+  }
+  /* a venue's zone when neither the NWS point record nor a county can give one: the standard offset from longitude
+     (no daylight time; shown as approximate), never an outside lookup. Etc/GMT signs are inverted: 105 W is Etc/GMT+7. */
+  function lonZone(lon) {
+    const off = Math.round(lon / 15);
+    return !Number.isFinite(off) || off === 0 ? "Etc/GMT" : `Etc/GMT${off > 0 ? "-" : "+"}${Math.min(Math.abs(off), off > 0 ? 14 : 12)}`;
+  }
+
   return { NEAR_KM, KM_PER_MI, OUTLOOK, OUTLOOK_NAME, OUTLOOK_LEVEL, outlookLabel, contains, nearestEdge, pointDistance, bbox, overlaps, areaKm2,
     relation, relationText, distanceText, expiredUnconfirmed, miles, rank, compare, sort, group, placeName, outlookAt, highestOutlook, changes, sourceState,
-    fmtTime, fmtZ, untilText, polygonsOf, bboxOverlap };
+    fmtTime, fmtZ, otherDay, untilText, polygonsOf, bboxOverlap, nearestCounty, venueZone, lonZone };
 });

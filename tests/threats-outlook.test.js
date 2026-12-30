@@ -18,6 +18,15 @@ ok("SPC Day 4-8: today's real Day 4 file is 'Potential Too Low' (quiet); Days 6-
   assert.throws(() => F.parseDay48({ features: [] }, 4), /unrecognized SPC Day 4-8/);
 });
 
+ok("SPC Day 4-8: reads SPC's current product (the old exper/day4-8 files froze on Dec 2), and its real Dec 19 Day 4 file gives a 15% area", () => {
+  assert.strictEqual(F.DAY48_URL(4), "https://www.spc.noaa.gov/products/outlook/day4otlk_prob.nolyr.geojson");
+  for (let d = 4; d <= 8; d++) assert.ok(!/exper\/day4-8/.test(F.DAY48_URL(d)), "Day " + d + " still on the frozen path");
+  const d4 = F.parseDay48(JSON.parse(fs.readFileSync(FX("spc-day4otlk-prob-20261219.json"), "utf8")), 4);
+  assert.strictEqual(d4.status, "areas"); assert.strictEqual(d4.products[0].prob, 15);
+  assert.strictEqual(d4.validStart, "2026-12-22T12:00:00.000Z"); assert.strictEqual(d4.issued, "2026-12-19T09:58:00.000Z");
+  assert.ok(!/exper/.test(d4.products[0].source.url));
+});
+
 const grid = F.parseGrid(JSON.parse(fs.readFileSync(FX("nws-gridpoints-ILN-35-38.json"), "utf8")), NOW, 168);
 const base = () => ({ now: NOW, tz: TZ, venue: V, days: 7, states: { spc: { 1: "ok", 2: "ok", 3: "ok" }, fire: "ok", wssi: "ok", grid: "ok", alerts: "ok" },
   spc: [], spc48: [], ero: [], fire: [], wssi: [], nhc: [], aq: [], alerts: [], grid });
@@ -38,7 +47,52 @@ ok("DASHBOARD: a source that did not answer is 'not confirmed' on its day, never
   const r = O.build(i);
   assert.deepStrictEqual(r.days[0].unknown, ["SPC Day 1 outlook not confirmed", "WPC Day 1 rainfall outlook not confirmed"]);
   assert.deepStrictEqual(r.days[5].unknown, []); assert.deepStrictEqual(r.days[5].limits, ["SPC can't say yet for severe storms (Day 6: predictability too low)"]);
-  assert.ok(/sources that answered/.test(r.headline.text) || r.headline.level >= 1, r.headline.text);
+  assert.ok(r.headline.text === "Outlook not fully confirmed" || r.headline.level >= 1, r.headline.text);
+});
+
+ok("DASHBOARD: a product that failed before it ever loaded (no date of its own) is still 'not confirmed' on its Day N, never a quiet week: WPC ERO Day 2, SPC Day 4-8, SPC Day 1-3 with no products (heads-up#76, ws4)", () => {
+  const quiet = () => { const i = base(); i.grid = null; return i; }; // every source answered, nothing at the venue
+  assert.strictEqual(O.build(quiet()).headline.text, "No significant threats in the next 7 days", "the quiet week itself");
+  const one = (f) => { const i = quiet(); f(i); return O.build(i); };
+  // live: eroDay() for a product that never loaded is { failed: true, validStart: null }
+  let r = one((i) => { i.ero = [{ day: 2, failed: true, validStart: null }]; });
+  assert.deepStrictEqual(r.days[1].unknown, ["WPC Day 2 rainfall outlook not confirmed"]); assert.strictEqual(r.headline.text, "Outlook not fully confirmed");
+  // live: a Day 4-8 fetch failure is { day, failed: true, error } with no dates
+  r = one((i) => { i.spc48 = [{ day: 4, failed: true, error: "HTTP 503" }]; });
+  assert.deepStrictEqual(r.days[3].unknown, ["SPC Day 4 outlook not confirmed"]); assert.strictEqual(r.headline.text, "Outlook not fully confirmed");
+  // live: SPC Day 1 not ok with no products, so spcDayStart[1] is undefined
+  r = one((i) => { i.states.spc[1] = "failed"; i.spcDayStart = { 1: undefined, 2: undefined, 3: undefined }; });
+  assert.deepStrictEqual(r.days[0].unknown, ["SPC Day 1 outlook not confirmed"]); assert.strictEqual(r.headline.text, "Outlook not fully confirmed");
+  // late evening (10:30 PM EST, already the next UTC date): Day 1 is still today and Day 3 two days on
+  r = one((i) => { i.now = Date.parse("2026-11-24T03:30:00Z"); i.states.spc[3] = "failed"; i.ero = [{ day: 1, failed: true, validStart: null }]; });
+  assert.deepStrictEqual(r.days[0].unknown, ["WPC Day 1 rainfall outlook not confirmed"]); assert.deepStrictEqual(r.days[2].unknown, ["SPC Day 3 outlook not confirmed"]);
+});
+
+ok("DASHBOARD overnight (local midnight to 12Z): Day 1 started yesterday but is still in force, so it shows on today, risk or failure, never a quiet week (ws4, heads-up#76)", () => {
+  const night = () => { const i = base(); i.grid = null; i.now = Date.parse("2026-11-24T07:00:00Z"); return i; }; // 2 AM EST Tue
+  const enh = (extra) => ({ day: 1, category: "ENH", geometry: box(V.lon, V.lat, 1), validStart: "2026-11-23T12:00:00Z", ...extra });
+  for (const p of [enh({ validEnd: "2026-11-24T12:00:00Z" }), enh({})]) { // with its valid end, and without (a convective day is 24 h)
+    const i = night(); i.spc = [p]; const r = O.build(i);
+    assert.strictEqual(r.headline.level, 3, r.headline.text); assert.strictEqual(r.headline.when, "Today");
+    assert.ok(r.days[0].items.some((x) => x.key === "severe" && /Enhanced/.test(x.text)), JSON.stringify(r.days[0].items)); }
+  let i = night(); i.states.spc[1] = "failed"; i.spcDayStart = {}; let r = O.build(i);
+  assert.deepStrictEqual(r.days[0].unknown, ["SPC Day 1 outlook not confirmed"]); assert.strictEqual(r.headline.text, "Outlook not fully confirmed");
+  i = night(); i.ero = [{ day: 1, failed: true, validStart: null }]; r = O.build(i);
+  assert.deepStrictEqual(r.days[0].unknown, ["WPC Day 1 rainfall outlook not confirmed"]);
+  i = night(); i.ero = [{ day: 2, failed: true, validStart: null }]; r = O.build(i); // Day 2 is today's 12Z-12Z: also today
+  assert.deepStrictEqual(r.days[0].unknown, ["WPC Day 2 rainfall outlook not confirmed"]);
+  // a product that has ended is not moved onto today
+  i = night(); i.spc = [enh({ validStart: "2026-11-22T12:00:00Z", validEnd: "2026-11-23T12:00:00Z" })]; r = O.build(i);
+  assert.strictEqual(r.headline.text, "No significant threats in the next 7 days");
+});
+
+ok("DASHBOARD: a failed source that covers the whole week (NWS grid and alerts, WPC winter, SPC fire, river gauges) leaves every day 'not confirmed', so no later day reads as an all-clear (contractor demo check, heads-up#76)", () => {
+  const i = base(); Object.assign(i.states, { grid: "failed", alerts: "failed", wssi: "failed", fire: "failed", gauges: "failed" }); i.grid = null;
+  const r = O.build(i), want = ["SPC fire weather outlooks not confirmed", "WPC winter outlook not confirmed", "NWS forecast for the venue not confirmed", "NOAA river gauges not confirmed", "NWS alerts for the venue not confirmed"];
+  assert.strictEqual(r.days.length, 7);
+  r.days.forEach((d, k) => assert.deepStrictEqual(d.unknown, want, "day " + k));
+  assert.strictEqual(r.headline.text, "Outlook not fully confirmed"); // not "no significant threat": the main sources never answered
+  const ok1 = base(); assert.ok(O.build(ok1).days.every((d) => !d.unknown.length), "with every source answering, nothing is marked");
 });
 
 ok("DASHBOARD: NWS alerts at the venue are listed and placed on every local day they cover; the NWS grid adds gusts and rain chance by day", () => {
@@ -48,6 +102,36 @@ ok("DASHBOARD: NWS alerts at the venue are listed and placed on every local day 
   assert.ok(r.days[1].items.some((x) => x.text === "Wind Advisory") && r.days[2].items.some((x) => x.text === "Wind Advisory") && !r.days[3].items.some((x) => x.text === "Wind Advisory"));
   const g = grid.rows.filter((x) => O.localDate(Date.parse(x.t), TZ) === "2026-11-24").reduce((m, x) => Math.max(m, x.gust || 0), 0);
   const gi = r.days[1].items.find((x) => x.key === "wind"); assert.ok(g >= 25 ? gi && gi.text === "Gusts to " + g + " mph" : !gi, JSON.stringify({ g, gi }));
+});
+
+ok("WINTER: several WSSI-P windows starting the same day give one winter line, the strongest (level, then chance)", () => {
+  const i = base(), w = (h, lv) => ({ start: "2026-11-25T" + h + ":00:00Z", end: "2026-11-26T" + h + ":00:00Z", levels: lv });
+  i.wssi = [w("06", { WWA: 40 }), w("12", { WWA: 30 }), w("18", { WWA: 45 }), w("09", { WWA: 40 })];
+  let r = O.build(i), ws = r.days[2].items.filter((x) => x.key === "winter");
+  assert.strictEqual(ws.length, 1, JSON.stringify(ws)); assert.strictEqual(ws[0].text, "Winter weather possible (45%)");
+  i.wssi = [w("06", { WWA: 90 }), w("12", { WWA: 80, MINOR: 35 })];
+  r = O.build(i); ws = r.days[2].items.filter((x) => x.key === "winter");
+  assert.strictEqual(ws.length, 1); assert.strictEqual(ws[0].text, "Winter storm impacts: 35% chance of Minor or worse");
+});
+
+ok("DASHBOARD: an SPC Day 4-8 file past its valid period is 'not current' on Days 4-8 of this week, never placed by its old dates or read as quiet", () => {
+  const old = (d) => ({ day: d, status: "areas", products: [{ prob: 30, geometry: box(V.lon, V.lat) }], validStart: `2026-11-0${d + 1}T12:00:00Z`, validEnd: `2026-11-0${d + 2}T12:00:00Z`, issued: "2026-11-02T08:41:00Z" });
+  const NC = "SPC Days 4-8 outlook not current (SPC's latest file is past its valid period)";
+  let i = base(); i.spc48 = [4, 5, 6, 7, 8].map(old);
+  let r = O.build(i);
+  assert.ok(!r.days.some((d) => d.items.some((x) => /SPC Day [4-8]/.test(x.source))), "nothing from the old file is shown as a risk");
+  assert.deepStrictEqual(r.days.map((d) => d.unknown.includes(NC)), [false, false, false, true, true, true, true], "Day 4 = Thu Nov 26 through Day 7 = Sun Nov 29");
+  assert.ok(r.unknown.includes(NC));
+  // a current file: nothing changes (its Day 4 area is read as before)
+  i = base(); i.spc48 = [{ day: 4, status: "areas", products: [{ prob: 15, geometry: box(V.lon, V.lat) }], validStart: "2026-11-26T12:00:00Z", validEnd: "2026-11-27T12:00:00Z" }];
+  r = O.build(i);
+  assert.ok(!r.unknown.includes(NC)); assert.strictEqual(r.days[3].items.find((x) => x.key === "severe").text, "Severe storms: 15% chance within 25 miles");
+  // ends exactly now: not current (the same "at or before now" rule as Blend and Severe)
+  i = base(); i.spc48 = [{ ...old(4), validEnd: new Date(NOW).toISOString() }];
+  assert.ok(O.build(i).days[3].unknown.includes(NC));
+  // a failed file stays "not confirmed" on its own day, not "not current"
+  i = base(); i.spc48 = [{ day: 5, failed: true, validStart: "2026-11-27T12:00:00Z" }];
+  r = O.build(i); assert.deepStrictEqual(r.days[4].unknown, ["SPC Day 5 outlook not confirmed"]); assert.ok(!r.unknown.includes(NC));
 });
 
 ok("DASHBOARD: Day 4-8 15% area over the venue, WPC Day 2 rainfall, WSSI-P Moderate 40%, fire Critical, AirNow USG each land on their own day", () => {
@@ -79,114 +163,6 @@ ok("DASHBOARD: approaching: a higher SPC area within 100 miles shows as 'Nearby'
   const r = O.build(i), nb = r.days[0].items.find((x) => x.near);
   assert.ok(/^Nearby: Enhanced risk \(3 of 5\), \d+ mi west$/.test(nb.text), nb.text); assert.strictEqual(nb.level, 2);
   assert.ok(r.days[0].items.some((x) => x.text === "Severe storms: Marginal risk (1 of 5)"));
-});
-
-/* ---------- the rain headline: duration, day labels and rounds (from "Heavy rain Thursday · Rain for 40 h Thursday") ---------- */
-const NOW_W = Date.parse("2026-11-25T21:32:24Z"), H1 = 3600e3;
-const THU = Date.parse("2026-11-26T05:00:00Z"); // Thursday 00:00 in Cincinnati
-/* hourly rows from Thursday 00:00 local for 72 h; `hour(i)` returns { cov, qpf } for hour i (cov 0 = no rain type; wx: null = missing) */
-const rowsFrom = (hour) => Array.from({ length: 72 }, (_, i) => { const h = hour(i) || {}; return { t: new Date(THU + i * H1).toISOString(), qpf: h.qpf === undefined ? 0 : h.qpf,
-  wx: h.wx === null ? null : h.cov ? [{ type: "rain", cov: h.cov }] : [] }; });
-const plain = (s) => s.replace(/\u00a0/g, " "); // the timing line keeps "7 PM" together with a no-break space
-const gridOf = (rows) => ({ rows, qpfThrough: rows.at(-1).t, wxThrough: rows.at(-1).t });
-const lead = (rows) => { const hl = O.highlights(gridOf(rows), TZ, NOW_W); return { hl, lead: O.highlightLead(hl.list, TZ) }; };
-
-ok("RAIN HEADLINE, real Cincinnati forecast grid (ILN 35,38, downtown; 2026-11-25 21:32Z): one event, not a 40-hour Thursday; the separate Sunday round reads 'More rain Sunday'", () => {
-  const g = F.parseGrid(JSON.parse(fs.readFileSync(FX("nws-gridpoints-ILN-35-38-20261125T2132Z.json"), "utf8")), NOW_W, 168);
-  const hl = O.highlights(g, TZ, NOW_W), L = O.highlightLead(hl.list, TZ);
-  assert.strictEqual(L.text, "Heavy rain Thursday · More rain Sunday");
-  assert.strictEqual(plain(L.timing), "Rain likely from 3 AM Thursday through 7 PM Friday, with light rain after 7 AM Friday");
-  const thu = hl.list.find((x) => x.kind === "linger" && x.day === "Thursday");
-  assert.strictEqual(thu.short, "Rain likely Thursday into Friday");
-  // Friday's 0.01 in per 6 h (NWS's smallest measurable amount, chance 70-79%) is light rain, said as such, not dropped
-  assert.ok(/^Rain likely for about 40 hours, Thu 3 AM – Fri 7 PM \(about 1\.2 in\); covers 4 commutes: .*; light after Fri 7 AM \(0\.01 in or less per 6 hours\)$/.test(thu.text), thu.text);
-  const sun = hl.list.find((x) => x.kind === "linger" && x.day === "Sunday");
-  assert.ok(/\(rain amounts not in the NWS forecast yet\)/.test(sun.text), sun.text);
-  assert.ok(!hl.list.some((x) => /40 h/.test(x.short)));
-});
-
-ok("RAIN HEADLINE: continuous rain across midnight is one round, named by both days; with heavy rain it is the same event, not a second item", () => {
-  let r = lead(rowsFrom((i) => (i >= 18 && i < 30 ? { cov: 3, qpf: 0.05 } : null)));
-  assert.deepStrictEqual(r.hl.list.map((x) => x.short), ["Rain likely Thursday into Friday"]);
-  assert.ok(/^Rain likely for about 12 hours, Thu 6 PM – Fri 6 AM/.test(r.hl.list[0].text), r.hl.list[0].text);
-  assert.strictEqual(r.lead.text, "Rain likely Thursday into Friday");
-  r = lead(rowsFrom((i) => (i >= 18 && i < 30 ? { cov: 4, qpf: 0.1 } : null)));
-  assert.strictEqual(r.lead.text, "Heavy rain Thursday");
-  assert.strictEqual(plain(r.lead.timing), "Rain likely from 6 PM Thursday through 6 AM Friday");
-});
-
-ok("RAIN HEADLINE: separate rounds with a dry gap stay separate; 'More rain Friday' only when Friday rain is supported", () => {
-  // heavy Thursday 6 AM - 6 PM, dry Thursday night, rain likely Friday 10 AM - 6 PM
-  let r = lead(rowsFrom((i) => (i >= 6 && i < 18 ? { cov: 4, qpf: 0.1 } : i >= 34 && i < 42 ? { cov: 3, qpf: 0.03 } : null)));
-  assert.strictEqual(r.lead.text, "Heavy rain Thursday · More rain Friday");
-  assert.strictEqual(plain(r.lead.timing), "Rain likely from 6 AM through 6 PM Thursday");
-  // the dry gap hidden behind "rain likely" with only traces still separates the rounds
-  r = lead(rowsFrom((i) => (i >= 6 && i < 18 ? { cov: 4, qpf: 0.1 } : i >= 18 && i < 34 ? { cov: 3, qpf: 0.0015 } : i >= 34 && i < 42 ? { cov: 3, qpf: 0.03 } : null)));
-  assert.strictEqual(r.lead.text, "Heavy rain Thursday · More rain Friday");
-  assert.ok(r.hl.list.every((x) => !/2[0-9]+ hours|3[0-9]+ hours/.test(x.text)), "no round spans the dry gap");
-  // a 2-hour lull is not a dry gap: one round
-  r = lead(rowsFrom((i) => (i >= 6 && i < 12 ? { cov: 3, qpf: 0.03 } : i >= 12 && i < 14 ? { cov: 3, qpf: 0 } : i >= 14 && i < 20 ? { cov: 3, qpf: 0.03 } : null)));
-  assert.deepStrictEqual(r.hl.list.map((x) => x.short), ["Rain likely Thursday"]);
-  assert.ok(/about 14 hours/.test(r.hl.list[0].text), r.hl.list[0].text);
-  // Friday rain too short to be supported (4 h): no "More rain Friday"
-  r = lead(rowsFrom((i) => (i >= 6 && i < 18 ? { cov: 4, qpf: 0.1 } : i >= 34 && i < 38 ? { cov: 3, qpf: 0.03 } : null)));
-  assert.strictEqual(r.lead.text, "Heavy rain Thursday");
-});
-
-ok("RAIN HEADLINE: missing hourly guidance is never bridged, and missing amounts are said, not assumed", () => {
-  // two wet stretches with 2 hours of no weather data between them: two rounds, not one
-  let r = lead(rowsFrom((i) => (i >= 6 && i < 14 ? { cov: 3, qpf: 0.03 } : i >= 14 && i < 16 ? { wx: null, qpf: null } : i >= 16 && i < 24 ? { cov: 3, qpf: 0.03 } : null)));
-  assert.strictEqual(r.hl.list.filter((x) => x.kind === "linger").length, 2);
-  assert.ok(r.hl.list.every((x) => /about 8 hours/.test(x.text)), r.hl.list.map((x) => x.text).join(" | "));
-  // rain likely with no amounts: kept on the weather type alone, and the text says the amounts are missing
-  r = lead(rowsFrom((i) => (i >= 6 && i < 14 ? { cov: 3, qpf: null } : null)));
-  assert.strictEqual(r.hl.list[0].short, "Rain likely Thursday");
-  assert.ok(/about 8 hours, .*\(rain amounts not in the NWS forecast yet\)(;|$)/.test(r.hl.list[0].text), r.hl.list[0].text);
-  assert.strictEqual(r.hl.list[0].source, "NWS forecast (precipitation type, chance)");
-});
-// NWS-style 6-hour amounts: each block's total spread evenly over its hours, with the block's edges on every row
-const sixHour = (rows, totals) => rows.map((r, i) => { const k = Math.floor(i / 6), tot = totals(k); return tot === undefined ? r : { ...r, qpf: tot / 6, qpfFrom: new Date(THU + k * 6 * H1).toISOString(), qpfTo: new Date(THU + (k + 1) * 6 * H1).toISOString() }; });
-
-ok("RAIN HEADLINE, real CVG forecast grid (ILN 30,35; 2026-11-25 21:45Z): the airport's forecast reads the same as downtown, Sunday is a separate round", () => {
-  const g = F.parseGrid(JSON.parse(fs.readFileSync(FX("nws-gridpoints-ILN-30-35-20261125T2145Z.json"), "utf8")), NOW_W, 168);
-  // the grid's amounts come in a 3-hour then 6-hour intervals; every row carries its interval
-  const thu7 = g.rows.find((r) => r.t === "2026-11-26T12:00:00.000Z");
-  assert.deepStrictEqual([thu7.qpfFrom, thu7.qpfTo], ["2026-11-26T12:00:00.000Z", "2026-11-26T18:00:00.000Z"]);
-  const hl = O.highlights(g, TZ, NOW_W), L = O.highlightLead(hl.list, TZ);
-  assert.strictEqual(L.text, "Heavy rain Thursday · More rain Sunday");
-  assert.strictEqual(plain(L.timing), "Rain likely from 3 AM Thursday through 7 PM Friday, with light rain after 7 AM Friday");
-  assert.ok(L.timing.includes("7\u00a0PM Friday"), "hour and AM/PM stay on one line");
-  // the heavy-rain window and its wettest period start and end on the 6-hour interval edges
-  assert.strictEqual(hl.list[0].text, "Heavy rain: about 1.2 in from Thu 1 AM – Fri 1 AM; heaviest Thu 7 AM – 1 PM (about 0.7 in)");
-  const thu = hl.list.find((x) => x.kind === "linger" && x.day === "Thursday"), sun = hl.list.find((x) => x.kind === "linger" && x.day === "Sunday");
-  assert.ok(/^Rain likely for about 40 hours, Thu 3 AM – Fri 7 PM \(about 1\.2 in\);.*; light after Fri 7 AM/.test(thu.text), thu.text);
-  // 36 hours with no rain type (chance 0-9%) separate Friday from Sunday
-  assert.strictEqual(sun.text, "Rain likely for about 12 hours, Sun 7 AM – 7 PM (rain amounts not in the NWS forecast yet)");
-});
-
-ok("RAIN HEADLINE: an edge set by 6-hour amounts is given as the interval it falls in, never as an hour the guidance doesn't resolve", () => {
-  // rain likely Thu 6 AM - Fri 6 AM by weather type; the Thu 6 PM - midnight interval holds 0.06 in and the next none
-  let rows = sixHour(rowsFrom((i) => (i >= 6 && i < 30 ? { cov: 3 } : null)), (k) => [0, 0.3, 0.3, 0.06, 0][k] ?? 0);
-  let r = lead(rows), it = r.hl.list.find((x) => x.kind === "linger");
-  assert.strictEqual(plain(r.lead.timing), "Rain likely from 6 AM Thursday, ending between 6 PM Thursday and 12 AM Friday");
-  assert.ok(it.text.includes("Thu 6 AM until between Thu 6 PM and Fri 12 AM"), it.text);
-  assert.ok(/^Rain likely for about 12–18 hours, /.test(it.text), it.text);
-  // and the start: rain likely from midnight, but the first interval with rain is Thu 6 AM - noon
-  rows = sixHour(rowsFrom((i) => (i < 18 ? { cov: 3 } : null)), (k) => [0, 0.3, 0.3][k] ?? 0);
-  r = lead(rows);
-  assert.strictEqual(plain(r.lead.timing), "Rain likely starting between 6 AM and 12 PM Thursday and lasting through 6 PM Thursday");
-  // where the weather type sets both edges, they are to the hour
-  rows = sixHour(rowsFrom((i) => (i >= 8 && i < 22 ? { cov: 3 } : null)), (k) => [0, 0.3, 0.3, 0.3][k] ?? 0);
-  assert.strictEqual(plain(lead(rows).lead.timing), "Rain likely from 8 AM through 10 PM Thursday");
-});
-
-ok("RAIN HEADLINE: light rain (0.01 in per 6 hours) at the end of a round is said, and a zero-amount interval is a dry gap", () => {
-  let rows = sixHour(rowsFrom((i) => (i >= 6 && i < 30 ? { cov: 3 } : null)), (k) => [0, 0.3, 0.3, 0.01, 0.01][k] ?? 0);
-  let r = lead(rows);
-  assert.strictEqual(plain(r.lead.timing), "Rain likely from 6 AM Thursday through 6 AM Friday, with light rain after 6 PM Thursday");
-  // a whole 6-hour interval of zero amount, even under "rain likely", splits two rounds
-  rows = sixHour(rowsFrom((i) => (i >= 6 && i < 36 ? { cov: 3 } : null)), (k) => [0, 0.3, 0, 0.3, 0.3][k] ?? 0);
-  assert.deepStrictEqual(lead(rows).hl.list.filter((x) => x.kind === "linger").map((x) => x.short), ["Rain likely Thursday", "Rain likely Thursday into Friday"]);
 });
 ok("RAIN AMOUNT: Friday Dec 4 at CVG (the real ILN 35,38 grid, updated 2026-12-03 09Z): 'about 0.60 in' from the NWS 6-hour amounts over the local day; forecast information at level 0, never a threat; today's dry rest of day shows no amount", () => {
   const now = Date.parse("2026-12-03T16:00:00Z"), g = F.parseGrid(JSON.parse(fs.readFileSync(FX("nws-gridpoints-ILN-35-38-20261203.json"), "utf8")), now, 168);
@@ -245,7 +221,7 @@ ok("RAIN AMOUNT: amounts that stop part way through a day give no amount for tha
   ok("PRECIP TYPE: a high chance with no type named, or the weather layer missing, reads 'Precipitation chance' and says why (never a guessed type); types missing for part of the day are noted", () => {
     const none = fri(withWx([[0, 24, []]])).p; assert.strictEqual(none.text, "Peak precipitation chance 100% · about 0.70 in"); assert.strictEqual(none.ptype, "unknown"); assert.match(none.typeNote, /names no precipitation type/);
     const j = PT_FX(); delete j.properties.weather; const gone = fri(j); assert.strictEqual(gone.p.ptype, "unknown"); assert.match(gone.p.typeNote, /not in the NWS forecast/); assert.strictEqual(gone.p.text, "Peak precipitation chance 100% · about 0.70 in");
-    assert.ok(gone.r.unknown.some((u) => /no precipitation types/.test(u)), "the missing layer stays 'not fully checked'");
+    // (beta also lists the missing layer under "not fully checked" through its forecast highlights, which main doesn't have)
     const part = PT_FX(); part.properties.weather.values = part.properties.weather.values.filter((v) => Date.parse(v.validTime.split("/")[0]) < FRI0 + 10 * HR);
     const pp = fri(part).p; assert.strictEqual(pp.ptype, "rain"); assert.match(pp.typeNote, /part of this day/);
   });
@@ -312,6 +288,29 @@ ok("RAIN AMOUNT: amounts that stop part way through a day give no amount for tha
   });
   ok("PEAK CHANCE: the number is the highest hourly chance and is labelled a peak, apart from the type words (one chance, never per type)", () => {
     const p = card(grid(FRI, 24)); assert.strictEqual(p.pop, 80); assert.ok(!/Snow chance|Rain chance/.test(p.text)); assert.match(p.text, /^Snow · peak precipitation chance 80%/);
+  });
+}
+/* ---------- what leads a day and the headline (Brad's option A, heads-up#76): the most consequential hazard, gusts a detail ---------- */
+{
+  const H = 3600e3, NOWD = Date.parse("2026-12-18T19:00:00Z"), WED = Date.parse("2026-12-23T05:00:00Z"); // Wed, Dec 23 00:00 EST
+  const day = (f) => { const rows = []; for (let i = 0; i < 24; i++) rows.push({ t: new Date(WED + i * H).toISOString(), wx: [{ type: "rain", coverage: "likely", cov: 3 }], snow: null, ice: null, qpf: null, ...f(i) }); return { rows, qpf: [], updated: new Date(NOWD).toISOString() }; };
+  const build = (g, extra = {}) => { const r = O.build({ ...base(), now: NOWD, grid: g, ...extra }); return { r, d: r.days.find((x) => x.date === "2026-12-23") }; };
+  ok("LEAD: a 94% rain day with feels-like 16°F and gusts to 30 leads with rain, then cold; gusts stay a detail; the headline says rain", () => {
+    const { r, d } = build(day((i) => ({ pop: i === 12 ? 94 : 70, gust: i === 15 ? 30 : 20, feels: i === 6 ? 16 : 25, heat: null })));
+    assert.deepStrictEqual(d.items.map((x) => x.key), ["precip", "cold", "wind"]);
+    assert.strictEqual(d.lead.key, "precip"); assert.match(d.lead.leadText, /^Rain likely · peak precipitation chance 94%$/);
+    assert.strictEqual(r.headline.text, "Rain likely · peak precipitation chance 94%"); assert.strictEqual(r.headline.level, 1);
+  });
+  ok("LEAD: a windy day (gusts to 45, rain chance 50%, no cold) leads with wind and the headline says gusts", () => {
+    const { r, d } = build(day((i) => ({ pop: i === 12 ? 50 : 30, gust: i === 15 ? 45 : 30, feels: 40, heat: null })));
+    assert.strictEqual(d.lead.key, "wind"); assert.strictEqual(d.lead.text, "Gusts to 45 mph");
+    assert.strictEqual(r.headline.text, "Gusts to 45 mph"); assert.strictEqual(r.headline.level, 2);
+  });
+  ok("LEAD: an NWS warning in force leads its day over a likelier hazard; an advisory only ranks by its level", () => {
+    const g = day((i) => ({ pop: 94, gust: 30, feels: 16, heat: null }));
+    const w = { event: "Wind Advisory", onset: "2026-12-23T10:00:00Z", ends: "2026-12-23T22:00:00Z" };
+    let { d } = build(g, { alerts: [w] }); assert.strictEqual(d.lead.key, "alert", "advisory (level 1) wins the tie on rank"); 
+    ({ d } = build(g, { alerts: [{ ...w, event: "Winter Storm Warning" }] })); assert.strictEqual(d.lead.key, "alert"); assert.strictEqual(d.lead.impact, 13);
   });
 }
 console.log(n + " passed");

@@ -1,0 +1,188 @@
+#!/usr/bin/env node
+/* Winter on the commercial data profile (preview): ?data=commercial reads only the NWS forecast and our NOAA NBM and HRRR
+   point files, and makes no request to a restricted host (Open-Meteo) or outside the commercial allowlist. Snow odds and
+   profiles say plainly that they are not in our data yet. The NBM snow total is checked against a sum taken
+   straight from the raw file. Point files: ws2's checked-in samples (docs/beta/points-sample, real NOAA runs, CC0 / public
+   domain); the NWS grid is synthetic.
+   Cases: CVG airport (both files used) on desktop and phone; downtown Cincinnati (no point site within 3 km: NWS only); the
+   NBM file missing and the HRRR run too old; the 24 h window; the personal profile as a control that the guard sees
+   Open-Meteo requests. Usage: node tools/winter-commercial-check.js */
+'use strict';
+const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
+const root = path.resolve(__dirname, '..'), H = 3600e3;
+const NOW = Date.parse('2026-12-27T03:20:00Z'); // NBM sample run 00Z (3 h old), HRRR sample run 23Z (4 h old)
+const ALLOWED = [/^api\.weather\.gov$/, /^wxman33\.github\.io$/, /^raw\.githubusercontent\.com$/];
+const RESTRICTED = [/(^|\.)open-meteo\.com$/, /^fonts\.(googleapis|gstatic)\.com$/];
+const CORS = { 'Access-Control-Allow-Origin': '*' };
+const SAMPLE = Object.fromEntries(['nbm', 'hrrr'].map((m) => [m, JSON.parse(fs.readFileSync(path.join(root, 'docs/beta/points-sample', m + '-sites.json'), 'utf8'))]));
+/* the CVG sample run has no snow, so a copy gets synthetic snowfall (0.5 cm an hour 05-10Z; 1.2 cm in the first two
+   windows past the hourly part) to give the totals something to add up. Labelled synthetic; the shipped samples are untouched */
+const SNOWY = JSON.parse(JSON.stringify(SAMPLE.nbm));
+{ const b = SNOWY.points.find((x) => x.id === 'cvg').members.deterministic;
+  SNOWY.times.forEach((t, i) => { const h = Date.parse(t); if (h >= Date.parse('2026-12-27T05:00Z') && h <= Date.parse('2026-12-27T10:00Z')) b.hourly.snowfall[i] = 0.5; });
+  b.intervals.snowfall.slice(0, 2).forEach((x) => (x.v = 1.2)); SNOWY.synthetic = 'snowfall added for tools/winter-commercial-check.js'; }
+const FILES = { nbm: SNOWY, hrrr: SAMPLE.hrrr };
+/* SYNTHETIC snow odds (not a forecast), as the collector writes them (tools/noaa-points.py SNOW_ODDS): 6-hour windows on
+   00/06/12/18Z. 00-06Z is under way at NOW; 06-12Z has odds; 12-18Z has a published 0% for 1" and up; 18-24Z has no 1"
+   record (not published); 4" and up are left out of 18-24Z entirely */
+const ODDSY = JSON.parse(JSON.stringify(SNOWY));
+{ const b = ODDSY.points.find((x) => x.id === 'cvg').members.deterministic, W = (h) => ({ s: new Date(Date.parse('2026-12-27T00:00Z') + h * H).toISOString().slice(0, 16) + 'Z', e: new Date(Date.parse('2026-12-27T00:00Z') + (h + 6) * H).toISOString().slice(0, 16) + 'Z' });
+  const T = { '0p1in': [10, 80, 30, 25], '1in': [2, 45, 0, null], '2in': [0, 20, 0, 5], '4in': [0, 5, 0, undefined], '6in': [0, 0, 0, undefined] };
+  Object.entries(T).forEach(([t, vs]) => { const k = `snowfall_probability_gt_${t}`; ODDSY.units[k] = '%';
+    b.intervals[k] = vs.map((v, i) => (v === null || v === undefined ? null : { ...W(i * 6), v })).filter(Boolean); });
+  ODDSY.synthetic = 'snowfall and snow odds added for tools/winter-commercial-check.js'; }
+const AIRPORT = { lat: 39.04456, lon: -84.67229, name: 'CVG Airport' }, DOWNTOWN = { lat: 39.1005, lon: -84.5017, name: 'Downtown Cincinnati' };
+
+/* synthetic NWS grid: 1.0" of snow 06-12Z, 0.10" of ice 12-18Z, wording snow 06-12Z then freezing rain 12-15Z */
+const iso = (ms) => new Date(ms).toISOString().replace('.000Z', '+00:00');
+const D0 = Date.parse('2026-12-27T00:00:00Z');
+const six = (f) => Array.from({ length: 28 }, (_, k) => ({ validTime: `${iso(D0 + k * 6 * H)}/PT6H`, value: f(k) }));
+const GRID = { properties: { updateTime: iso(NOW - H), validTimes: `${iso(D0)}/P7D`,
+  temperature: { uom: 'wmoUnit:degC', values: six(() => -2) },
+  snowfallAmount: { uom: 'wmoUnit:mm', values: six((k) => (k === 1 ? 25.4 : 0)) },
+  iceAccumulation: { uom: 'wmoUnit:mm', values: six((k) => (k === 2 ? 2.54 : 0)) },
+  weather: { values: [
+    { validTime: `${iso(D0 + 6 * H)}/PT6H`, value: [{ weather: 'snow', coverage: 'likely', intensity: 'moderate' }] },
+    { validTime: `${iso(D0 + 12 * H)}/PT3H`, value: [{ weather: 'freezing_rain', coverage: 'chance', intensity: 'light' }] }] } } };
+function nws(u) {
+  const p = u.pathname;
+  if (p.startsWith('/points/')) return { properties: { gridId: 'ILN', gridX: 30, gridY: 40, timeZone: 'America/New_York', forecast: 'https://api.weather.gov/gridpoints/ILN/30,40/forecast',
+    forecastHourly: 'https://api.weather.gov/gridpoints/ILN/30,40/forecast/hourly', forecastGridData: 'https://api.weather.gov/gridpoints/ILN/30,40', relativeLocation: { properties: { city: 'Hebron', state: 'KY' } } } };
+  if (/\/forecast(\/hourly)?$/.test(p)) return { properties: { updateTime: iso(NOW - H), periods: [] } };
+  return GRID;
+}
+
+/* the NBM snow over [s, e] straight from the raw file at a site, in inches: hour-ending values plus the longer windows */
+function rawNbmSnow(site, s, e) {
+  const f = SNOWY, b = f.points.find((p) => p.id === site).members.deterministic, out = [];
+  f.times.forEach((t, i) => { const v = b.hourly.snowfall[i]; if (v != null) out.push({ s: Date.parse(t) - H, e: Date.parse(t), v }); });
+  (b.intervals.snowfall || []).forEach((x) => out.push({ s: Date.parse(x.s), e: Date.parse(x.e), v: x.v }));
+  const inside = out.filter((x) => x.s >= s && x.e <= e), cover = out.filter((x) => x.e > s && x.s < e);
+  return { total: inside.reduce((a, x) => a + x.v, 0) / 2.54, upper: cover.reduce((a, x) => a + x.v, 0) / 2.54 };
+}
+
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const server = http.createServer((req, res) => { const f = path.resolve(root, decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\//, '') || 'index.html');
+  if (!f.startsWith(root)) { res.writeHead(403); return res.end(); } fs.readFile(f, (e, d) => { if (e) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); res.end(d); }); });
+let failed = 0;
+const check = (ok, name) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
+const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') || 'none';
+
+/* every word a reader can see, with each fold opened; the source line's own "no Open-Meteo" is the one allowed mention */
+const meteoWords = (p) => p.evaluate(() => { document.querySelectorAll('details').forEach((d) => { d.open = true; });
+  return (document.body.innerText.replace(/\bno Open-Meteo/gi, '').match(/[^.\n]*Open-Meteo[^.\n]*/gi) || []).map((x) => x.trim()); });
+async function open(browser, base, where, { profile = 'commercial', phone = false, files = FILES, win = null } = {}) {
+  const ctx = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, timezoneId: 'America/New_York' } : { viewport: { width: 1280, height: 960 }, timezoneId: 'America/New_York' });
+  const st = { restricted: {}, outside: {}, points: [], errors: [] }, key = (u) => u.hostname + u.pathname.split('/').slice(0, 3).join('/');
+  await ctx.route('**/*', async (r) => {
+    const u = new URL(r.request().url());
+    const pm = /\/feeds\/points\/(nbm|hrrr|gfs|gefs|ifs|ens|aifs)-sites\.json$/.exec(u.pathname);
+    if (pm) { st.points.push(pm[1]); const f = files[pm[1]]; return f ? r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(f) }) : r.fulfill({ status: 404, headers: CORS, body: '' }); }
+    if (u.origin === base) return r.continue();
+    if (RESTRICTED.some((x) => x.test(u.hostname))) { st.restricted[key(u)] = (st.restricted[key(u)] || 0) + 1; return r.abort(); }
+    if (!ALLOWED.some((x) => x.test(u.hostname))) { st.outside[key(u)] = (st.outside[key(u)] || 0) + 1; return r.abort(); }
+    if (u.hostname === 'api.weather.gov') return r.fulfill({ status: 200, headers: CORS, contentType: 'application/geo+json', body: JSON.stringify(nws(u)) });
+    return r.fulfill({ status: 404, headers: CORS, body: '' });
+  });
+  await ctx.addInitScript((w) => { localStorage.setItem('beta_analytics_optout', '1'); localStorage.setItem('fo_analytics_optout', '1'); localStorage.setItem('ops_cvg_default_v1', 'true'); if (w) localStorage.setItem('ops_winter_win', JSON.stringify(w)); }, win);
+  const p = await ctx.newPage(); p.on('pageerror', (e) => st.errors.push(e.message));
+  await p.clock.install({ time: new Date(NOW - 60000) }); await p.clock.pauseAt(new Date(NOW));
+  await p.goto(`${base}/winter.html?${profile ? `data=${profile}&` : ''}lat=${where.lat}&lon=${where.lon}&name=${encodeURIComponent(where.name)}`);
+  for (let i = 0; i < 120; i++) { if (profile !== 'commercial' || await p.evaluate(() => /Whole window/.test(document.getElementById('amtCard').textContent)).catch(() => false)) break; await p.clock.runFor(250); await new Promise((r) => setTimeout(r, 25)); }
+  await p.clock.runFor(1500);
+  return { ctx, p, st };
+}
+const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementById(id) || {}).textContent || '';
+  const rows = (sel) => [...document.querySelectorAll(sel + ' tbody tr')].map((tr) => [...tr.children].map((td) => td.textContent.trim()));
+  const head = (sel) => [...document.querySelectorAll(sel + ' thead th')].map((th) => th.textContent.trim());
+  return { odds: t('oddsSub') + t('odds'), profiles: t('tSub'), foot: (document.querySelector('.foot-attribution') || {}).textContent || '', button: t('runBtn').trim(),
+    foldsHidden: [...document.querySelectorAll('.side-extra details.fold')].every((d) => d.hidden), amt: rows('.wc-amounts'), amtHead: head('.wc-amounts'), pt: rows('.wc-ptype'), ptHead: head('.wc-ptype'), sources: t('models'), msg: t('runMsg'),
+    hiddenPlume: document.getElementById('chartTitle').closest('.card').hidden, hiddenDaily: document.getElementById('dailyTitle').closest('.card').hidden,
+    overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1 }; });
+
+(async () => {
+  await new Promise((r) => server.listen(0, '127.0.0.1', r)); const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch();
+  try {
+    /* 1. CVG airport, desktop: NWS + NBM + HRRR */
+    { const { ctx, p, st } = await open(browser, base, AIRPORT), v = await read(p);
+      { const w = await meteoWords(p); check(!w.length, `airport: no Open-Meteo credit or wording anywhere on the page, folds open (${w.join(' | ')})`); }
+      check(!Object.keys(st.restricted).length, `airport: no request to a restricted host (${list(st.restricted)})`);
+      check(!Object.keys(st.outside).length, `airport: no request outside the commercial allowlist (${list(st.outside)})`);
+      check(st.points.sort().join() === 'hrrr,nbm', `airport: reads exactly the NBM and HRRR point files (${st.points.join() || 'none'})`);
+      check(/Not available yet/.test(v.odds) && /NBM's own snow odds/.test(v.odds) && /never turn rain/.test(v.odds) && !/on this plan/.test(v.odds), 'airport: snow odds say "Not available yet", and why');
+      /* Brad's #261 preview (heads-up#84 8195963580): a plain data-availability label, never "on this plan" (it reads like a paid tier) */
+      check(/^Not in our data yet\./.test(v.profiles) && /surface fields only/.test(v.profiles) && !/plan/i.test(v.profiles + v.odds), `airport: profiles say "Not in our data yet", and why; no "plan" wording (${v.profiles.slice(0, 90)})`);
+      check(v.hiddenPlume && v.hiddenDaily && v.foldsHidden, 'airport: the ensemble plume, day-by-day cards and ensemble/Open-Meteo notes are hidden');
+      check(/NWS forecast and NOAA NBM and HRRR point files/.test(v.foot) && !/Open-Meteo/.test(v.foot), `airport: the footer credits the NWS and NOAA, not Open-Meteo ("${v.foot.slice(0, 90)}")`);
+      check(/^Load forecast$/i.test(v.button), `airport: the button says Load forecast, not Fetch ensembles ("${v.button}")`);
+      check(v.amtHead.join('|') === 'Hours (EST)|NBM snow (in)|NWS snow (in)|NWS ice (in)', `airport: amounts show NBM beside the NWS, never blended (${v.amtHead.join(' | ')})`);
+      const tot = v.amt[v.amt.length - 1], raw = rawNbmSnow('cvg', Math.floor(NOW / H) * H, Math.floor(NOW / H) * H + 72 * H);
+      const shown = parseFloat(tot[1]);
+      check(raw.total > 1 && tot[0] === 'Whole window' && shown >= raw.total - 0.051 && shown <= raw.upper + 0.051, `airport: NBM 72 h snow ${tot[1]}" matches the raw file sum ${raw.total.toFixed(2)}" (up to ${raw.upper.toFixed(2)}" with windows crossing the edge)`);
+      check(tot[2] === '1.0' && tot[3] === '0.10', `airport: NWS window totals 1.0" snow and 0.10" ice (${tot[2]}, ${tot[3]})`);
+      const b0612 = v.amt.find((r) => /^Sun 1 AM – 7 AM$/.test(r[0]));
+      check(b0612 && b0612[2] === '1.0', `airport: the 06-12Z block (1-7 AM EST) carries the NWS 1.0" (${b0612 ? b0612.join(' | ') : 'no such row'})`);
+      check(v.amt.length === 1 + Math.ceil((72 * H - (6 * H - (Math.floor(NOW / H) * H) % (6 * H))) / (6 * H)) + 1, `airport: 6-hour blocks on the synoptic hours, first one from now (${v.amt.length - 1} rows + total)`);
+      check(v.ptHead.join('|') === 'Hours (EST)|NWS|HRRR type|NBM chance' && v.pt.length === 16, `airport: type table has NWS, HRRR and NBM columns, 16 three-hour blocks (${v.ptHead.join(' | ')}; ${v.pt.length})`);
+      check(v.pt.some((r) => /^Sun 1 AM/.test(r[0]) && r[1] === 'Snow') && v.pt.some((r) => /^Sun 7 AM/.test(r[0]) && r[1] === 'Freezing rain'), 'airport: NWS wording reads Snow 1-4 AM and Freezing rain 7-10 AM EST');
+      check(v.pt.every((r) => r[2] && r[3]), 'airport: every block has an HRRR and an NBM entry (a type, "—", "past the run" or "none 10%+")');
+      check(v.pt.filter((r) => r[2] === 'past the run').length > 0, 'airport: blocks past the 18 h HRRR sample run say so, not a blank');
+      check(/NBM run 2026-12-27 00Z/.test(v.sources) && /HRRR run 2026-12-26 23Z/.test(v.sources) && /No Open-Meteo request/.test(v.sources), 'airport: sources name each run and say no Open-Meteo request is made');
+      check(!st.errors.length, `airport: no page errors (${st.errors.join('; ') || 'none'})`);
+      await ctx.close(); }
+    /* 2. phone, same point */
+    { const { ctx, p, st } = await open(browser, base, AIRPORT, { phone: true }), v = await read(p);
+      check(!v.overflow && !st.errors.length && v.amt.length > 1, `phone: no sideways scroll, no errors, amounts drawn (${v.amt.length} rows)`); await ctx.close(); }
+    /* 3. downtown: no point site within 3 km, so the NWS alone, and the files are named as not near here */
+    { const { ctx, p, st } = await open(browser, base, DOWNTOWN), v = await read(p);
+      check(v.amtHead.join('|') === 'Hours (EST)|NWS snow (in)|NWS ice (in)' && v.ptHead.join('|') === 'Hours (EST)|NWS', `downtown: NWS columns only (${v.amtHead.join(' | ')}; ${v.ptHead.join(' | ')})`);
+      check(/NBM, HRRR: no site near this location/.test(v.sources), 'downtown: sources say NBM and HRRR have no site near here');
+      check(/^Not covered: no point site near this location, so this is the NWS forecast only · times in /.test(v.msg), `downtown: the status line says "Not covered" first (${v.msg})`);
+      check(!Object.keys(st.restricted).length && !Object.keys(st.outside).length && !st.errors.length, 'downtown: no restricted or outside request, no errors'); await ctx.close(); }
+    /* 4. NBM not published, HRRR older than allowed: each named with its reason, nothing replaces them */
+    { const old = JSON.parse(JSON.stringify(SAMPLE.hrrr)); old.cycle = '2026-12-26T12:00:00Z'; old.generatedAt = '2026-12-26T14:20:00Z';
+      const { ctx, p, st } = await open(browser, base, AIRPORT, { files: { nbm: null, hrrr: old } }), v = await read(p);
+      check(/NBM: not used \(point file not published yet\)/.test(v.sources) && /HRRR: not used \(run older than allowed\)/.test(v.sources), 'missing: NBM "not published yet", HRRR "run older than allowed"');
+      check(v.amtHead.length === 3 && v.ptHead.length === 2 && v.amt[v.amt.length - 1][1] === '1.0', 'missing: NWS amounts and wording still shown, alone');
+      check(!Object.keys(st.restricted).length && !st.errors.length, 'missing: still no restricted request, no errors'); await ctx.close(); }
+    /* 5. the 24 h window */
+    { const { ctx, p } = await open(browser, base, AIRPORT, { win: 24 }), v = await read(p);
+      const raw = rawNbmSnow('cvg', Math.floor(NOW / H) * H, Math.floor(NOW / H) * H + 24 * H), tot = v.amt[v.amt.length - 1];
+      check(raw.total > 0.5 && v.amt.length === 6 && Math.abs(parseFloat(tot[1]) - raw.total) < 0.051, `24 h window: 5 blocks + total, NBM ${tot[1]}" = raw ${raw.total.toFixed(2)}"`); await ctx.close(); }
+    /* 5b. a saved "Active event" window is not offered here: the picker reads 72 h and says so, not a hidden swap */
+    { const { ctx, p } = await open(browser, base, AIRPORT, { win: 'event' }), v = await read(p);
+      const sel = await p.evaluate(() => { const o = document.querySelector('#win option[value="event"]'); return { val: document.getElementById('win').value, hidden: !!(o && o.hidden && o.disabled) }; });
+      check(sel.val === '72' && sel.hidden && v.amt.length === 14, `event window: "Active event" not offered, the picker shows 72 h (${sel.val}, ${v.amt.length - 1} blocks)`); await ctx.close(); }
+    /* 5b2. Brad's #261 preview (heads-up#84 8195963580): Winter shows NBM's own published snow odds when the file carries
+       them, each cell in its own state: a chance (0% is NBM's zero), not published, under way. The note stays without them */
+    { const { ctx, p } = await open(browser, base, AIRPORT, { files: { nbm: ODDSY, hrrr: SAMPLE.hrrr } }), v = await read(p);
+      const t = await p.evaluate(() => [...document.querySelectorAll('table#odds.wc-odds tr')].map((tr) => [...tr.cells].map((c) => c.textContent.replace(/\s+/g, ' ').trim())));
+      check(t.length >= 4 && t[0].slice(1).join('|') === 'More than 0.1"|More than 1"|More than 2"|More than 4"|More than 6"', `snow odds: a table with columns 0.1" to 6" (${(t[0] || []).join('|')})`);
+      check(t[1] && /under way/.test(t[1][0]) && t[1][1] === '10%', `snow odds: the window under way is marked and keeps its chance (${(t[1] || []).join('|')})`);
+      check(t[2] && t[2].slice(1).join('|') === '80%|45%|20%|5%|0%', `snow odds: 06-12Z as published, 0% shown as 0% (${(t[2] || []).join('|')})`);
+      check(t[3] && t[3][2] === '0%' && t[4] && t[4][1] === '25%' && t[4][2] === 'not published' && t[4][4] === 'not published', `snow odds: a real 0% and a window NBM didn't publish stay apart (${(t[3] || []).join('|')} / ${(t[4] || []).join('|')})`);
+      check(/NBM's own published chance/.test(v.odds) && !/Not available yet/.test(v.odds), 'snow odds: the note explains the odds; "not available yet" is gone when the file has them');
+      await ctx.close(); }
+    { const WC = require('../assets/winter-commercial.js'), s = Date.parse('2026-12-27T06:00Z');
+      const h = WC.oddsHtml({ odds: { keys: [{ key: 'snowfall_probability_gt_1in' }], rows: [{ s, e: s + 6 * H, v: null, pastRun: true }] } }, 'America/New_York');
+      check(/past the run/.test(h) && !/\d%/.test(h), 'snow odds: a window past the end of the run says so, never 0%');
+      check(WC.oddsHtml({ odds: null }, 'UTC') === null, 'snow odds: no odds in the file, no table (the page keeps its note)'); }
+    /* 5c. ice ranges keep two decimals: 0.00-0.04" is a range, not "0.00" */
+    { const WC = require('../assets/winter-commercial.js'), s0 = Date.parse('2026-12-27T06:00Z'), b = { s: s0, e: s0 + 6 * H };
+      const one = (ice) => WC.amountsHtml({ used: {}, amounts: [{ ...b, nbm: null, nwsSnow: { lower: 0, upper: 0, exact: true, covers: true }, nwsIce: ice }], total: { ...b, nbm: null, nwsSnow: { lower: 0, upper: 0, exact: true, covers: true }, nwsIce: ice } }, 'America/New_York');
+      const r = one({ lower: 0, upper: 0.04, exact: false, covers: true }), e = one({ lower: 0.1, upper: 0.104, exact: false, covers: true });
+      check(/0\.00–0\.04/.test(r) && /<td>0\.10<\/td>/.test(e), 'ice amounts: a 0.00–0.04" range stays a range; under 0.005" apart reads as one value'); }
+    /* 6. control: the personal profile does ask Open-Meteo, so the guard above would have seen it */
+    { const { ctx, p, st } = await open(browser, base, AIRPORT, { profile: 'personal' });
+      check((await meteoWords(p)).some((x) => /Open-Meteo/.test(x)), 'personal profile: the Open-Meteo wording is kept');
+      check(Object.keys(st.restricted).some((k) => /open-meteo/.test(k)), `control: the personal profile requests Open-Meteo (${list(st.restricted)})`);
+      const search = await p.evaluate(() => location.search);
+      check(/[?&]data=personal(&|$)/.test(search), `personal profile: the page's own address keeps data=personal, so a reload stays on it (${search})`); await ctx.close(); }
+    /* 7. no profile in the address: Winter opens on the commercial profile (assets/ops-data.js) */
+    { const { ctx, st } = await open(browser, base, AIRPORT, { profile: '' });
+      check(!Object.keys(st.restricted).length && !st.errors.length, `default, no data= in the address: no Open-Meteo request (${list(st.restricted) || 'none'})`); await ctx.close(); }
+  } finally { await browser.close(); server.close(); }
+  console.log(failed ? `${failed} check(s) failed` : 'ok - winter commercial profile');
+  process.exit(failed ? 1 : 0);
+})();

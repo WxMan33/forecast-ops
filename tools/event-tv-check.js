@@ -8,6 +8,7 @@
    column and any header text shortened with "…". Synthetic weather (tests/fixtures/event-tv-data.js); real page.
    Usage: node tools/event-tv-check.js [screenshot-dir] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(require('node:os').tmpdir(), 'event-tv')); fs.mkdirSync(out, { recursive: true });
 const FIX = fs.readFileSync(path.join(root, 'tests/fixtures/event-tv-data.js'), 'utf8');
@@ -28,7 +29,7 @@ async function open(browser, device, q, { theme = 'dark', ready = () => document
   await p.addInitScript((t) => { localStorage.setItem('ops_theme', JSON.stringify(t)); localStorage.setItem('beta_analytics_optout', '1'); }, theme);
   await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.hostname !== '127.0.0.1') return r.fulfill({ status: 200, body: '' });
     if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: FIX + '\n' + fs.readFileSync(path.join(root, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
-  await p.goto(`${base}/event-beta.html${q}`); await p.waitForFunction(ready, null, { timeout: 30000 }); await p.waitForTimeout(700);
+  await p.goto(personal(`${base}/event-beta.html${q}`)); await p.waitForFunction(ready, null, { timeout: 30000 }); await p.waitForTimeout(700);
   return { ctx, p, errors };
 }
 let base;
@@ -71,7 +72,7 @@ let base;
         return { card: card && card.dataset.variable, glyph: [...g.querySelectorAll('text')].map((x) => x.textContent).join(' '), label: g.dataset.label, title: (g.querySelector('title') || {}).textContent, hit, w: tb.width, lines }; }));
       check(ch.length >= 3 && ch.every((m) => m.glyph === '☀↓ 5:17' && m.lines === 0 && /☀↓ Sunset 5:17 PM/.test(m.label) && m.title === m.label && !m.hit && m.w < 70), `${dev}: each chart marks sunset with a small "☀↓ 5:17" under the hour labels and no line (${ch.length} charts; full label on hover: "${ch[0] && ch[0].label}"); none overlaps an hour label`);
       const line = await p.evaluate(() => ((document.querySelector('#hourlyDaylight [data-sun-marks]') || {}).textContent || '').replace(/\s+/g, ' ').trim());
-      check(/Sunset 5:17 PM/.test(line), `${dev}: the line over the charts names it: "${line}"`);
+      check(line === '', `${dev}: no extra sun line over the charts ("${line}"); each chart marks it (Brad 8009494317)`);
       const card = p.locator('#evCharts [data-variable=pop]'); await card.scrollIntoViewIfNeeded(); await card.screenshot({ path: path.join(out, `tv-chart-${dev}.png`) });
       /* 4. the Share menu: event, table and charts links, and the image (charts or table) */
       await p.evaluate(() => scrollTo(0, 0)); await p.click('#shareMenu > summary'); await p.waitForTimeout(200);
@@ -81,7 +82,8 @@ let base;
       await p.screenshot({ path: path.join(out, `tv-sharemenu-${dev}.png`) });
       await p.click('#shareHourly'); const hourlyUrl = await p.evaluate(() => navigator.clipboard.readText());
       await p.click('#shareCharts'); const chartsUrl = await p.evaluate(() => navigator.clipboard.readText()), msg = await p.locator('#shareMsg').innerText();
-      check(/#hourly$/.test(hourlyUrl) && /#charts$/.test(chartsUrl) && /Charts link copied/.test(msg), `${dev}: links copied: …${hourlyUrl.slice(-8)} and …${chartsUrl.slice(-8)} ("${msg.slice(0, 40)}…")`);
+      const fv = (u) => new URLSearchParams(new URL(u).hash.slice(1)).get('v');
+      check(fv(hourlyUrl) === 'hourly' && fv(chartsUrl) === 'charts' && !/[?&]e=/.test(hourlyUrl) && /Charts link copied/.test(msg), `${dev}: links copied: …${hourlyUrl.slice(-8)} and …${chartsUrl.slice(-8)} ("${msg.slice(0, 40)}…")`);
       /* the PNGs: 1920 x 1080, both layouts, nothing clipped, large type */
       const png = {}; let downloads = 0; p.on('download', () => downloads++);
       for (const layout of ['charts', 'table']) {
@@ -104,17 +106,28 @@ let base;
           const diff = a.panels.map((r) => { const x = Math.round(r.x), y = Math.round(r.y), w = Math.round(r.w), h = Math.round(r.h), pa = ga.getImageData(x, y, w, h).data, pb = gb.getImageData(x, y, w, h).data; let n = 0;
             for (let i = 0; i < pa.length; i += 4) if (pa[i] !== pb[i] || pa[i + 1] !== pb[i + 1] || pa[i + 2] !== pb[i + 2]) n++; return { k: r.k, n }; });
           return { sun: (d.sun || []).length, diff, header: drawn.filter((t) => /Sunrise|Sunset/.test(t)) }; });
-        png[layout] = { size: pngSize(f), name: dl.suggestedFilename(), msg: await p.textContent('#shareMsg'), ink, noLine, ...c };
+        /* missing hours: with every lightning hour missing (an event past the lightning guidance), the panel draws one
+           "No data" per run of missing hours, never one per bar that runs together; labels never overlap */
+        const noData = layout !== 'charts' ? null : await p.evaluate(() => { const d = window.__lastHourly, at = [], orig = CanvasRenderingContext2D.prototype.fillText;
+          const V = Object.assign({}, d.view, { rows: d.view.rows.map((r) => r.key !== 'lightning' ? r : Object.assign({}, r, { cells: r.cells.map(() => ({ state: 'missing', text: '' })) })) });
+          CanvasRenderingContext2D.prototype.fillText = function (t, x, y, ...a) { if (String(t) === 'No data') { const w = this.measureText(t).width, l = this.textAlign === 'center' ? x - w / 2 : this.textAlign === 'right' ? x - w : x; at.push([Math.round(l), Math.round(l + w), Math.round(y)]); } return orig.call(this, t, x, y, ...a); };
+          try { window.EventTvExport.draw(document.createElement('canvas'), Object.assign({}, d, { view: V })); } finally { CanvasRenderingContext2D.prototype.fillText = orig; }
+          const lt = at.filter((r) => r[0] > 960 && r[2] > 800); // the lightning panel's bar labels (bottom right), not its key
+          const overlap = at.some((r, i) => at.some((q, j) => j !== i && q[2] === r[2] && q[0] < r[1] && r[0] < q[1]));
+          return { hours: V.span.length, lightning: lt.length, overlap }; });
+        png[layout] = { size: pngSize(f), name: dl.suggestedFilename(), msg: await p.textContent('#shareMsg'), ink, noLine, noData, ...c };
       }
       check(png.charts.size.join('x') === '1920x1080' && png.charts.layout === 'charts' && png.charts.clipped.length === 0 && png.charts.minFont >= 20 && png.charts.sun === 0, `${dev}: charts PNG ${png.charts.size.join(' × ')} (${png.charts.name}); smallest text ${png.charts.minFont} px; no daylight line in the panels`);
+      const nd = png.charts.noData;
+      check(nd.lightning === 1 && !nd.overlap, `${dev}: every lightning hour missing (${nd.hours} hours): one "No data" label across the run (${nd.lightning} drawn), none overlapping`);
       const nl = png.charts.noLine;
       check(nl.sun >= 1 && nl.diff.every((x) => x.n === 0) && nl.header.some((t) => /Sunrise 7:51 AM/.test(t) && /Sunset 5:17 PM/.test(t)),
         `${dev}: the four chart panels draw no sunrise / sunset line (panels identical with and without the day's ${nl.sun} sunset: ${nl.diff.map((x) => `${x.k} ${x.n} px differ`).join(', ')}); the header still reads "${nl.header[0] || '—'}"`);
       const four = png.charts.ink.map((x) => x.k).join(',') === 'pop,temp,wind,lightning' && png.charts.ink.every((x) => x.ink >= 2 && x.colours >= 4)
         && png.charts.panels.every((r) => r.x >= 0 && r.y >= 0 && r.x + r.w <= 1920 && r.y + r.h <= 1080);
       check(four && downloads === 2 && /1920 × 1080, four charts/.test(png.charts.msg), `${dev}: one file per click (${downloads} for 2 clicks); the charts PNG has all four panels drawn (${png.charts.ink.map((x) => `${x.k} ${x.ink}% ink, ${x.colours} colours`).join('; ')}); "${png.charts.msg.slice(0, 70)}…"`);
-      check(png.table.size.join('x') === '1920x1080' && png.table.layout === 'table' && png.table.clipped.length === 0 && png.table.tablePx >= 30 && png.table.minFont >= 20 && png.table.sun === 1 && /-table-/.test(png.table.name)
-        && JSON.stringify(png.table.rows) === JSON.stringify(['phase', 'hz-rain', 'hz-cold', 'lightning', 'temp', 'feel', 'pop', 'qpf', 'wind', 'gust']), `${dev}: table PNG ${png.table.size.join(' × ')} (${png.table.name}); values at ${png.table.tablePx} px; no clipped text; rows ${png.table.rows.join(', ')}`);
+      check(png.table.size.join('x') === '1920x1080' && png.table.layout === 'table' && png.table.clipped.length === 0 && png.table.tablePx >= 30 && png.table.minFont >= 20 && png.table.sun === 0 && /-table-/.test(png.table.name)
+        && JSON.stringify(png.table.rows) === JSON.stringify(['phase', 'hz-rain', 'hz-cold', 'lightning', 'temp', 'feel', 'pop', 'qpf', 'wind', 'gust']), `${dev}: table PNG ${png.table.size.join(' × ')} (${png.table.name}); values at ${png.table.tablePx} px; no clipped text; no daylight line; rows ${png.table.rows.join(', ')}`);
       /* the in-page way in: under the table and over the charts, one link each that opens the same Share menu */
       await p.keyboard.press('Escape'); await p.evaluate(() => { document.getElementById('shareMenu').open = false; });
       const ways = await p.evaluate(() => [...document.querySelectorAll('[data-open-share]')].map((b) => ({ k: b.dataset.openShare, t: b.textContent, in: b.closest('#secHourly') ? 'hourly' : b.closest('#evChartsSec') ? 'charts' : '?' })));
@@ -144,9 +157,10 @@ let base;
       const { ctx, p, errors } = await open(browser, device, MATCH.replace('&neg=1', '') + '&fail=1' + hash, { ready: () => /could not be loaded/.test(document.getElementById('decision').textContent) });
       let downloads = 0; p.on('download', () => downloads++); await p.waitForTimeout(500);
       await p.evaluate(() => scrollTo(0, 0)); await p.click('#shareMenu > summary'); await p.waitForTimeout(200);
-      const s = await p.evaluate(() => { const b = document.getElementById('shareImage'); return { decision: document.getElementById('decision').textContent, keys: document.getElementById('keys').innerText.trim(), disabled: b.disabled, title: b.title,
+      const s = await p.evaluate(() => { const b = document.getElementById('shareImage'); return { decision: document.getElementById('decision').textContent, keys: document.getElementById('keys').innerText.trim(), heard: (() => { const k = document.getElementById('keys').cloneNode(true); k.querySelectorAll('[aria-hidden="true"]').forEach((e) => e.remove()); return k.textContent.replace(/\s+/g, ' ').trim(); })(), disabled: b.disabled, title: b.title,
         charts: document.querySelectorAll('#evCharts [data-variable], #evCharts svg').length, grid: !!document.querySelector('#evGrid table'), links: ['shareEvent', 'shareHourly', 'shareCharts'].filter((id) => !document.getElementById(id).disabled).length }; });
       check(s.decision === 'Weather guidance could not be loaded.' && /Try ↻ after/.test(s.keys) && !s.charts && !s.grid, `${dev} no forecast${hash ? ' (charts link)' : ''}: "${s.decision}" · "${s.keys}"; no charts or table on the page`);
+      check(!/↻/.test(s.heard) && /Try after/.test(s.heard), `${dev} no forecast: screen readers hear the retry hint without the ↻ glyph ("${s.heard}")`);
       check(s.disabled && s.title === 'Available once the hourly forecast covers this event', `${dev} no forecast: Export image is off ("${s.title}"); the ${s.links} links stay (they load weather when opened)`);
       await p.screenshot({ path: path.join(out, `tv-noforecast-${dev}.png`) });
       await p.evaluate(() => { document.getElementById('shareImage').disabled = false; }); await p.click('#shareImage'); await p.waitForTimeout(1500);

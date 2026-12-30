@@ -88,6 +88,7 @@ The Winter page shows:
 - **Highs and lows from members:** each ensemble member's own daily (or phase) high, low and total is computed first, then the members are averaged. Taking the high of the hourly ensemble mean would flatten the extremes. Members (like models) count only when they cover every hour; dropped members don't shrink the system's weight. ECMWF ENS is 3-hourly at longer leads, so its interpolated hourly peaks can run slightly low.
 - **Weighted guidance spread:** under each daily value, the 10th–90th percentile across all sources, with ensemble members carrying their share of the system weight and NWS, NBM and each model counting once. It mixes ensembles with single forecasts, so it is **not** a calibrated probability. An ensembles-only 10–90% range is kept separately (hover, and in the source breakdown).
 - **Effective shares:** with all ten preferred sources eligible, ECMWF ENS is 23.5%, NWS 17.6%, NBM 11.8%, and HRRR + RRFS deterministic + RRFS ensemble together are 25%. Shares are recalculated for each variable and valid window as coverage changes.
+- **HRRR counted once** (source policy count-once-2026-12-25-v1, December 25, 2026; applied recipe `brad-default-2026-11-03-v2+count-once-2026-12-25-v1`): Open-Meteo's GFS (seamless) repeats HRRR for HRRR's own range, which gave HRRR 1.5 + 0.75 of the weight. Each valid hour is checked: where GFS and HRRR both have at least 5 of the same fields and every one is exactly equal, GFS is left out for that hour, so HRRR counts once at ×1.5. The other sources scale up to fill that share, as they do for any missing value. GFS keeps its ×0.75 wherever any field differs (HRRR's last hours), after HRRR ends, and whenever HRRR did not load. Fields only GFS has are kept. Sources & freshness and the day-by-day contributions table show GFS as "same as HRRR" for those hours. The weights themselves are unchanged. The verification scorer still scores its frozen recipes on the sources as delivered. Owner decision: heads-up#76 8070348525.
 - **NWS highs and lows:** NWS enters the blend's calendar-day high and low through its hourly temperatures. Its official day-high and night-low stay in their own columns and are not used directly.
 - **NWS precip bounds:** when NWS intervals cross a day or phase edge, its share is prorated assuming a uniform rate. The blend at NWS's lower and upper bounds is shown beside the value (hover on days; in brackets for event phases).
 - **Probabilities kept apart:** "Chance ≥0.01″ (ens.)" is the weighted share of ensemble members with measurable precipitation over the same calendar day or phase. Open-Meteo's hourly precipitation_probability (models) and NWS PoP use other thresholds and periods, so they are never mixed into it, and NWS hourly PoP is excluded from the model chance.
@@ -144,6 +145,21 @@ Event times are local to the event's location and stored with its IANA time zone
 
 GitHub Actions (`.github/workflows/tests.yml`) runs the unit and fixture tests on every push, and the live test on every push and every morning. A provider outage is reported as a skipped block with a warning, separately from calculation failures. Passing tests establish correctness, compatibility and plausibility, not forecast accuracy. Results are under the repo's **Actions** tab.
 
+## Accessibility checks
+
+These run with the offline browser checks (`node tools/<name>.js`) and fail the build if something regresses:
+
+- `tools/site-sweep-check.js`, every page on phone and desktop, light and dark:
+  - every visible form control has an accessible name;
+  - Blend's tabs sit in tab lists;
+  - Blend has one level-one heading ("Model Blend"), also with the Decision briefing open;
+  - Blend announces the fetch outcome to screen readers;
+  - text in the tier colours uses the ink tokens (below), in stylesheets, inline styles set by scripts, and `<style>` blocks in pages.
+- `tools/hourly-grid-check.js`: screen readers read the hourly wind cells as shown ("NW 6").
+- `tools/event-firstscreen-check.js`: the phone header's brand link has a name.
+
+**Tier colours as text.** `--monitor`, `--prepare` and `--action` are bright and fail contrast as text on light surfaces. Text uses `--monitor-ink`, `--prepare-ink` and `--action-ink`: the same hue on dark surfaces, and a darker shade (4.5:1 or better) in light theme. Swatches, bars, dots and borders keep the bright token. Inline tier text sets `--tier-ink` beside `--tier`.
+
 ## Data rules
 
 - **Signal and completeness are separate.** Every hour gets a signal level (LOW to HIGH) and, independently, a limited-data flag listing what's missing. Limited hours are hatched on the timelines and tagged LTD in tables. A HIGH hour can also be limited.
@@ -184,5 +200,7 @@ settings and logs (browser localStorage) are not affected.
 ## Third-party code and tokens
 
 Chart.js 4.4.1 is served from this site (`assets/vendor/chart.umd-4.4.1.js`, the unmodified `dist/chart.umd.js` from the npm package, SHA-256 `74401d738dd3e03ee5dfb3b6841210fe2c4ead8a960c4011ca4ba0b78a9fd8f3`, MIT licence in `assets/vendor/chart.js-LICENSE.md`); no page loads scripts from a CDN.
+
+The Event Manager's "Drop a pin" map uses the same Predictable basemap as the Threat Map: `assets/predictable-basemap.js` on the vendored MapLibre 4.7.1 (`assets/vendor/maplibre-gl-4.7.1.js`, loaded from this site on first use), with OpenFreeMap vector tiles and the credit "OpenFreeMap © OpenMapTiles Data from OpenStreetMap" shown on the map. If the map can't load, the dialog says so and coordinates can be typed instead.
 
 The private verification page keeps a GitHub token only while the page is open unless you choose otherwise ("until this tab closes" or, as an explicit opt-in, "on this device"). Every page on wxman33.github.io shares one browser origin, so use a fine-grained token limited to the private data repository.

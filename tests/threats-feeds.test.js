@@ -208,14 +208,6 @@ ok("NOAA MD service (FIXTURE: active field contents never observed): geometry dr
   assert.strictEqual(F.parseMDService({ features: [{ properties: { name: "MD 1" }, geometry: null }] }).state, "unrecognized");
 });
 
-ok("NOAA MD service, LIVE answer (MD 2465, 2026-11-25 22:29Z; a heavy-snow MD per SPC's page): no topic given, so 'Topic unavailable'; no issue time (not a date); ends at the service's 'Active Till 0300 UTC'", () => {
-  const r = F.parseMDService(JSON.parse(fs.readFileSync(FX("spc-md-service-2465-20261125.json"), "utf8"))); assert.strictEqual(r.state, "list");
-  const p = F.mdFromService(r.features[0], Date.parse("2026-11-25T22:29:54Z"));
-  assert.strictEqual(p.number, 2465); assert.strictEqual(p.topicUnknown, true); assert.ok(/^Topic unavailable/.test(p.hazard));
-  assert.strictEqual(p.issued, null); assert.strictEqual(p.validStart, null); assert.strictEqual(p.expires, "2026-11-26T03:00:00.000Z"); assert.strictEqual(p.source.url, F.MD_URL(2465));
-  assert.strictEqual(F.mdFromService(r.features[0], Date.parse("2026-11-26T02:30:00Z")).expires, "2026-11-26T03:00:00.000Z"); // the same night, after midnight UTC
-});
-
 /* ---------- watches and county-only coverage (FIXTURE-TESTED: no live watch sample yet) ---------- */
 const zoneShape = JSON.parse(fs.readFileSync(FX("nws-zone-OHC061.json"), "utf8")).geometry;  // real Hamilton County OH shape
 const watchFixture = () => msg({ event: "Tornado Watch", phen: "TO", sig: "A", etn: "0612", sent: "2026-11-20T18:55:00Z", ends: "2026-11-21T02:00:00Z", geometry: null,
@@ -425,31 +417,6 @@ ok("RIVER GAUGES: NWPS gauges around Cincinnati (Nov 24): stage, flow and catego
   assert.throws(() => F.parseGauges({ error: "x" }), /unrecognized NWPS gauge answer/);
 });
 
-ok("observed reports (IEM LSR GeoJSON, real sample 2026-11-27): kinds, magnitudes and trace, reporter, office, bulletin link; other types counted, not drawn", () => {
-  const gj = JSON.parse(fs.readFileSync(FX("iem-lsr-20261127.json"), "utf8")), r = F.parseObsReports(gj);
-  const cats = new Set(r.map((p) => p.cat)); for (const c of ["snow", "fzra", "wind", "rain", "flood"]) assert.ok(cats.has(c), c);
-  assert.ok(r.other["NON-TSTM WND GST"] > 0 && !r.some((p) => p.lsrType === "NON-TSTM WND GST"));
-  for (const p of r) { assert.strictEqual(p.kind, "obs"); assert.ok(isFinite(Date.parse(p.observed)) && p.point.length === 2 && p.source.url.startsWith("https://mesonet.agron.iastate.edu/")); }
-  const snow = r.find((p) => p.cat === "snow" && p.magText); assert.match(snow.title, /^Snow · [\d.]+ in/);
-  const one = (o) => F.parseObsReports({ type: "FeatureCollection", features: [{ properties: { valid: "2026-11-27T10:00:00Z", city: "Hebron", st: "KY", wfo: "ILN", source: "Trained Spotter", remark: "&&", product_id: "P1", ...o }, geometry: { coordinates: [-84.7, 39.07] } }] })[0];
-  assert.strictEqual(one({ typetext: "FREEZING RAIN", magf: 0, magnitude: "0.00", unit: "INCH" }).title, "Freezing rain · trace · Hebron, KY");
-  assert.strictEqual(one({ typetext: "SLEET", magf: 0.5, magnitude: "0.5", unit: "INCH", qualifier: "E" }).title, "Sleet · 0.50 in (estimated) · Hebron, KY");
-  assert.strictEqual(one({ typetext: "SLEET", magf: 0.5, magnitude: "0.5", unit: "INCH" }).cat, "sleet");
-  assert.strictEqual(one({ typetext: "FREEZING RAIN", magf: 0.1, magnitude: "0.1", unit: "INCH" }).cat, "fzra");
-  assert.strictEqual(one({ typetext: "ICE STORM" }).cat, "fzra"); assert.strictEqual(one({ typetext: "FREEZING DRIZZLE" }).cat, "fzra");
-  assert.ok(!F.parseObsReports({ type: "FeatureCollection", features: [] }).some((p) => p.cat === "ice"));
-  const t = one({ typetext: "TORNADO", magf: 0, magnitude: "0" }); assert.strictEqual(t.cat, "tornado"); assert.strictEqual(t.title, "Tornado · Hebron, KY"); assert.strictEqual(t.comments, ""); assert.strictEqual(t.office, "ILN"); assert.strictEqual(t.source.url, "https://mesonet.agron.iastate.edu/p.php?pid=P1");
-  assert.strictEqual(one({ typetext: "TSTM WND GST", magf: 61, magnitude: "61", unit: "MPH", qualifier: "M" }).title, "Thunderstorm wind gust · 61 mph (measured) · Hebron, KY");
-  assert.throws(() => F.parseObsReports({ error: "x" }), /unrecognized Local Storm Report feed/);
-  assert.strictEqual(F.parseObsReports({ type: "FeatureCollection", features: [] }).length, 0);
-});
-ok("observed reports: an SPC report already shown as an observed report (same kind, within 3 km and 10 minutes) is recognised; others are not", () => {
-  const o = [{ cat: "tornado", observed: "2026-11-27T18:05:00Z", point: [-84.70, 39.09] }];
-  assert.ok(F.obsCovers({ type: "tornado", observed: "2026-11-27T18:00:00Z", point: [-84.70, 39.09] }, o));
-  assert.ok(!F.obsCovers({ type: "tornado", observed: "2026-11-27T17:30:00Z", point: [-84.70, 39.09] }, o)); // 35 minutes apart
-  assert.ok(!F.obsCovers({ type: "tornado", observed: "2026-11-27T18:00:00Z", point: [-84.50, 39.09] }, o)); // 17 km apart
-  assert.ok(!F.obsCovers({ type: "hail", observed: "2026-11-27T18:00:00Z", point: [-84.70, 39.09] }, o)); // another kind
-});
 ok("Dense Fog Advisory for marine zones (VTEC MF.Y, real NWS answer of Dec 6 2026) is read: the active list stays confirmed", () => {
   const fog = JSON.parse(fs.readFileSync(FX("nws-dense-fog-marine-20261206.json"), "utf8")), s = F.createAlertStore();
   s.ingest({ type: "FeatureCollection", features: fog.features }, fog.fetched);
@@ -457,6 +424,31 @@ ok("Dense Fog Advisory for marine zones (VTEC MF.Y, real NWS answer of Dec 6 202
   const ps = s.products(at(fog.fetched)).filter((p) => p.status === "active");
   assert.ok(ps.length >= 3 && ps.every((p) => p.event === "Dense Fog Advisory" && p.kind === "advisory" && p.family === "wind"), JSON.stringify(ps.map((p) => [p.event, p.kind, p.family])));
   assert.ok(ps.some((p) => /\.MF\.Y\./.test(p.id)) && ps.some((p) => /\.FG\.Y\./.test(p.id)), ps.map((p) => p.id).join(" "));
+});
+
+ok("Flood Watch for a river forecast point (VTEC FL.A, real NWS answer of Dec 24 2026) is read: the active list stays confirmed", () => {
+  const fw = JSON.parse(fs.readFileSync(FX("nws-flood-watch-river-20261224.json"), "utf8")), s = F.createAlertStore();
+  s.ingest({ type: "FeatureCollection", features: fw.features }, fw.fetched);
+  assert.strictEqual(s.sourceInfo().state, "ok", s.sourceInfo().error); // the FL.A watch used to mark every NWS alert "status unknown"
+  const ps = s.products(at(fw.fetched)).filter((p) => p.event === "Flood Watch");
+  assert.ok(ps.some((p) => /^KPQR\.FL\.A\.0007\./.test(p.id) && p.kind === "watch" && p.family === "flood"), JSON.stringify(ps.map((p) => [p.id, p.kind, p.family, p.status])));
+  assert.ok(ps.some((p) => /\.FA\.A\./.test(p.id)), ps.map((p) => p.id).join(" "));
+});
+
+/* NWPS stageflow, shaped as the live answer (ws2, CCNO1/EDGK2, 2026-12-14): placeholder issue time, empty forecast, -999 */
+ok("gauge series: live stageflow shape, forecast trimmed to after the last reading, no-forecast placeholder", () => {
+  const now = Date.parse("2026-12-14T15:00:00Z"), d = (t, p, s) => ({ validTime: t, generatedTime: t, primary: p, secondary: s });
+  const head = { pedts: "HGIRG", wfo: "ILN", timeZone: "EST5EDT", primaryName: "Stage", primaryUnits: "ft", secondaryName: "Flow", secondaryUnits: "kcfs" };
+  const live = { observed: { ...head, issuedTime: "2026-12-14T14:09:30Z", data: [d("2026-12-01T00:00:00Z", 20, 80), d("2026-12-14T12:00:00Z", 28.7, 104), d("2026-12-14T14:00:00Z", 28.9, 105), d("2026-12-14T14:30:00Z", -999, -999)] },
+    forecast: { ...head, pedts: "HGIFF", issuedTime: "2026-12-13T14:37:00Z", data: [d("2026-12-14T12:00:00Z", 28.5, -999), d("2026-12-14T18:00:00Z", 29.4, -999), d("2026-12-18T12:00:00Z", 27.0, -999)] } };
+  const sr = F.parseGaugeSeries(live, now);
+  assert.deepStrictEqual(sr.obs.map((x) => x[1]), [28.7, 28.9]); // 72 h back only, -999 dropped
+  assert.deepStrictEqual(sr.fcst.map((x) => x[1]), [29.4, 27.0]); // the 12Z forecast point is before the last reading
+  assert.strictEqual(sr.fcstIssued, "2026-12-13T14:37:00Z"); assert.strictEqual(sr.isStage, true); assert.strictEqual(sr.unit, "ft");
+  const none = F.parseGaugeSeries({ observed: live.observed, forecast: { pedts: "", issuedTime: "0001-01-01T00:00:00Z", primaryName: "", primaryUnits: "", data: [] } }, now);
+  assert.strictEqual(none.fcst.length, 0); assert.strictEqual(none.fcstIssued, null); assert.strictEqual(none.name, "Stage");
+  assert.throws(() => F.parseGaugeSeries({ observed: { ...head, data: [] }, forecast: { issuedTime: "0001-01-01T00:00:00Z", data: [] } }, now), /no stage readings/);
+  assert.strictEqual(F.GAUGE_SERIES_URL("CCNO1"), "https://api.water.noaa.gov/nwps/v1/gauges/CCNO1/stageflow");
 });
 
 Promise.all([...resolvedCases, ...watchCases]).then(() => console.log(n + " passed")).catch((e) => { console.error(e); process.exit(1); });

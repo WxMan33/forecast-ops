@@ -8,6 +8,7 @@
    the closed "More details", and longer coverage and missing-guidance messages neither overflow nor move the
    briefing above them. Usage: node tools/event-firstscreen-check.js [out-dir] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
 const here = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(require('node:os').tmpdir(), 'event-firstscreen')); fs.mkdirSync(out, { recursive: true });
 let failed = 0; const check = (ok, name) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
@@ -38,7 +39,7 @@ const serve = () => new Promise((ok) => { const s = http.createServer((req, res)
       const fx = fs.readFileSync(path.join(here, 'tests/fixtures', c.fx), 'utf8');
       await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.origin !== srv.base) return r.fulfill({ status: 200, body: '', contentType: u.pathname.endsWith('.js') ? 'application/javascript' : 'text/plain' });
         if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: fx + '\n' + fs.readFileSync(path.join(here, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
-      await p.goto(`${srv.base}/event-beta.html${c.q}`); await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 30000 }); await p.waitForTimeout(800);
+      await p.goto(personal(`${srv.base}/event-beta.html${c.q}`)); await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 30000 }); await p.waitForTimeout(800);
       await p.evaluate(() => { window.__settled = true; }); await p.waitForTimeout(1200);
       const m = await p.evaluate(() => { const vh = innerHeight, box = (s) => { const e = document.querySelector(s); if (!e || e.hidden || !e.offsetParent || !e.getBoundingClientRect().height) return null; const r = e.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), text: e.innerText.replace(/\s+/g, ' ').trim() }; };
         return { vh, sw: document.documentElement.scrollWidth > innerWidth + 1, late: +window.__late.toFixed(3), urgent: box('#leadUrgent'), decision: box('#decision'), when: box('[data-lead=when]'), next: box('#keys dd.ev-next'), outlook: box('#outlook'),
@@ -81,7 +82,30 @@ const serve = () => new Promise((ok) => { const s = http.createServer((req, res)
         const wide = [cu, gf].filter((e) => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth + 1).length;
         return { moved: top() !== a.d || nx() !== a.n, wide, sw: document.documentElement.scrollWidth > innerWidth + 1 }; });
       check(!long.moved && !long.wide && !long.sw, `${L} longer coverage and missing-guidance messages stay inside the page and don't move the briefing above them (${JSON.stringify(long)})`);
+      /* the header's brand link keeps a name when its words are hidden on a phone (axe link-name) */
+      const brand = await p.evaluate(() => { const a = document.querySelector('.bx-brand'); return a ? { label: a.getAttribute('aria-label') || '', shown: a.innerText.trim() } : null; });
+      check(!!brand && /^Forecast Ops\b/.test(brand.label) && (!brand.shown || brand.label.startsWith(brand.shown.split('\n')[0])), `${L} the header's Forecast Ops link has a name ("${brand && brand.label}"; shown "${brand && brand.shown.replace(/\n/g, ' ')}")`);
       if (dev === 'phone') await p.screenshot({ path: path.join(out, `phone-${c.name.replace(/ /g, '-')}.png`) });
+      await ctx.close();
+    }
+    /* first visit (no saved event, no link): the sample briefing says it is a sample and offers "+ Add your event" on the
+       first screen, which opens a blank Add event form; an event of the planner's own never shows that offer */
+    for (const [dev, opt] of DEV) for (const [q, sample] of [['', true], [E(wedding) + '&wx=dry&meta=a', false]]) {
+      const L = `${dev} ${sample ? 'first visit (sample)' : 'own event'}:`, ctx = await browser.newContext({ ...opt, timezoneId: 'America/New_York' }), p = await ctx.newPage(), errors = [];
+      p.on('pageerror', (e) => errors.push(e.message)); await p.clock.install({ time: new Date(C1) });
+      await p.addInitScript(() => { localStorage.setItem('beta_analytics_optout', '1'); });
+      const fx = fs.readFileSync(path.join(here, 'tests/fixtures', SLOTS), 'utf8');
+      await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.origin !== srv.base) return r.fulfill({ status: 200, body: '', contentType: 'text/plain' });
+        if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: fx + '\n' + fs.readFileSync(path.join(here, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
+      await p.goto(personal(`${srv.base}/event-beta.html${q}`)); await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 30000 }); await p.waitForTimeout(500);
+      const s = await p.evaluate(() => { const c = document.getElementById('sampleCta'), r = c.getBoundingClientRect(); return { tag: !document.getElementById('sampleTag').hidden, shown: !c.hidden && r.height > 0, onScreen: r.top >= 0 && r.bottom <= innerHeight, text: c.innerText.replace(/\s+/g, ' ').trim() }; });
+      if (!sample) check(!s.tag && !s.shown && !errors.length, `${L} no Sample tag and no "+ Add your event" offer on the planner's own event`);
+      else {
+        check(s.tag && s.shown && s.onScreen && /This is a sample event/.test(s.text) && /\+ Add your event/.test(s.text), `${L} the sample says so and offers "+ Add your event" on the first screen ("${s.text}")`);
+        await p.click('#addOwnBtn'); await p.waitForTimeout(400);
+        const f = await p.evaluate(() => { const t = document.getElementById('editTitle'), n = document.getElementById('fName'), d = t && t.closest('dialog'); return { title: t ? t.textContent : null, name: n ? n.value : null, open: d ? d.open : !!(t && t.offsetParent) }; });
+        check(f.open && f.title === 'Add event' && f.name === '' && !errors.length, `${L} "+ Add your event" opens a blank "${f.title}" form (name "${f.name}"), not the sample's settings; no page errors ${errors.join('; ')}`);
+      }
       await ctx.close();
     }
   } catch (e) { console.log('FAIL ' + (e.stack || e)); failed++; }

@@ -28,7 +28,7 @@
     const out = [];
     C.event.slotList({ ...ev, slots }).forEach((x) => {
       if (!(x.endMs > x.startMs)) return;
-      const base = { name: String(x.name || "Event").trim() || "Event", id: String(x.id || `slot${x.i}`), main: !!x.main };
+      const base = { name: String(x.name || "Event").trim() || "Event", id: String(x.id || `slot${x.i}`), main: !!x.main, ...(["setup", "public", "teardown"].includes(x.phase) ? { phase: x.phase } : {}) };
       if (x.endMs - x.startMs <= 24 * H) { out.push({ ...base, date: C.time.toLocal(x.startMs, ev.tz).slice(0, 10), s: x.startMs, e: x.endMs, fold: x.fold, split: false }); return; }
       let s = x.startMs;
       while (s < x.endMs) {
@@ -53,6 +53,13 @@
     return groups.map((g) => ({ date: g.date, label: dayLabel(g.date), startMs: g.startMs, endMs: g.endMs, pieces: g.pieces }));
   }
   const isMultiDay = (C, ev) => days(C, ev).length > 1;
+  /* what a day is for, from the planner's own part tags: "setup" or "teardown" when every part that day carries that tag,
+     "public" when any part is public; null when a part is untagged, or the day mixes setup and teardown only */
+  function dayType(d) {
+    const t = (d && d.pieces || []).map((p) => p.phase || null); if (!t.length || t.some((x) => !x)) return null;
+    if (t.includes("public")) return "public";
+    return t.every((x) => x === t[0]) ? t[0] : null;
+  }
   /* the next scheduled day: the first with time still ahead; after the last day, the last */
   function defaultDay(list, now) { if (!list.length) return null; const d = list.find((x) => x.endMs > now); return (d || list[list.length - 1]).date; }
   /* the planner's event reduced to one day's scheduled time, as planner-defined slots (names kept). The id stays the
@@ -60,7 +67,7 @@
   function dayEvent(C, ev, date) {
     const list = days(C, ev), i = list.findIndex((x) => x.date === date); if (i < 0) return null;
     const d = list[i], loc = (ms) => C.time.toLocal(ms, ev.tz).slice(0, 16);
-    const slots = d.pieces.map((p) => ({ id: p.id, name: p.name, start: loc(p.s), end: loc(p.e), ...(p.main ? { main: true } : {}), ...(!p.split && p.fold && Object.keys(p.fold).length ? { fold: p.fold } : {}) }));
+    const slots = d.pieces.map((p) => ({ id: p.id, name: p.name, start: loc(p.s), end: loc(p.e), ...(p.main ? { main: true } : {}), ...(p.phase ? { phase: p.phase } : {}), ...(!p.split && p.fold && Object.keys(p.fold).length ? { fold: p.fold } : {}) }));
     const out = { ...ev, slots, times: { start: slots[0].start, end: slots.reduce((m, x) => (x.end > m ? x.end : m), slots[0].end) }, day: { date, label: d.label, index: i, count: list.length } };
     delete out.fold;
     out.dayKey = `${ev.id || "event"}@${date}`;
@@ -82,7 +89,7 @@
     if (top) return { date, state: "concern", tier: top.tier, cover, text: `${top.label}: ${top.word.toLowerCase()}${top.from != null ? ` ${span(top.from, top.to)}` : ""}${cover === "part" ? " · partly covered" : ""}`, short: top.label, slots: top.phases.slice(), key: top.key };
     return { date, state: "clear", tier: null, cover, text: cover === "part" ? "No concern in the hours covered so far · partly covered" : "No concern found", short: cover === "part" ? "Partial data" : "No concern" };
   }
-  const api = { pieces, days, isMultiDay, defaultDay, dayEvent, status, dayLabel };
+  const api = { pieces, days, isMultiDay, dayType, defaultDay, dayEvent, status, dayLabel };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.EventDays = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

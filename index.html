@@ -6,8 +6,7 @@
 <title>Forecast Ops</title>
 <meta name="description" content="Point-forecast summary and tools: multi-model blend, thunder signal, severe environment and ensemble snow odds.">
 <link rel="icon" href="assets/icon.svg?v=05c4bd5103" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&display=swap">
+<link rel="stylesheet" href="assets/fonts/archivo-black.css?v=762db27822">
 <!--load-guard--><script>/* Load guard (managed by tools/stamp-assets.js). Shown only if a page script fails to download or throws. */
 (function () { var shown = false;
   function show(msg) { if (shown) return; shown = true;
@@ -25,16 +24,16 @@
     if (st.indexOf(location.origin) >= 0) show("A script error stopped it (" + (r.message || r) + ").");
   });
 })();</script><!--/load-guard-->
-<link rel="stylesheet" href="assets/ops.css?v=c6f8c5e15b">
+<link rel="stylesheet" href="assets/ops.css?v=7b8617d84b">
 </head>
 <body class="home-page">
 <main class="workspace">
-  <aside class="side">
+  <aside class="side" aria-label="Location">
     <section class="card tight" id="locCard"></section>
-    <section class="card rec-ov" id="recordsCard" aria-label="Weather records and milestones" hidden></section>
   </aside>
 
   <div class="main">
+    <h1 class="sr-only">Forecast Ops</h1>
     <section class="home-start" aria-labelledby="startTitle">
       <h2 class="group-title" id="startTitle">Core tools</h2>
       <nav class="tooltiles" aria-label="Core tools">
@@ -74,7 +73,7 @@
     </nav>
   </div>
 
-  <aside class="side-extra">
+  <aside class="side-extra" aria-label="Color guide and about">
     <details class="card tight fold">
       <summary><span class="section-title" style="margin:0">What the colors mean</span></summary>
       <div class="stack" style="font-size:12.5px;color:var(--muted);margin-top:10px">
@@ -90,16 +89,17 @@
     </details>
     <details class="card tight fold">
       <summary><span class="section-title" style="margin:0">About</span></summary>
-      <p class="msg" style="margin-top:10px">Each page pulls free model data from Open-Meteo straight into your browser. Nothing is stored on a server. Your location, saved places, weights and "last check" snapshots stay on this device. Use the printer button for a clean one-page briefing.</p>
+      <p class="msg" style="margin-top:10px"><span class="personal-only">Each page pulls free model data from Open-Meteo straight into your browser.</span><span class="commercial-only">Each page reads the National Weather Service forecast and our own NOAA and ECMWF model files straight into your browser.</span> Nothing is stored on a server. Your location, saved places, weights and "last check" snapshots stay on this device. Use the printer button for a clean one-page briefing.</p>
     </details>
   </aside>
 </main>
-<script src="assets/ops-core.js?v=8d40c63d1e"></script>
-<script src="assets/ops-data.js?v=88ef839e78"></script>
-<script src="assets/ops.js?v=c2a5c43c24"></script>
+<script src="assets/ops-core.js?v=27a42b3e7f"></script>
+<script src="assets/ops-data.js?v=25d2e2f0b3"></script>
+<script src="assets/ops.js?v=6277f0f69f"></script>
 <script src="assets/forecast-clock.js?v=c6df9f20b7"></script>
-<script src="assets/records-ui.js?v=d161af30c3"></script>
-<script src="assets/overview.js?v=0eb7a6e9f2"></script>
+<script src="assets/ops-point.js?v=376191179c"></script>
+<script src="assets/point-sources.js?v=9681c0f661"></script>
+<script src="assets/overview.js?v=ed316b80ea"></script>
 <script src="assets/table-pages.js?v=5852a434bf"></script>
 </body>
 </html>

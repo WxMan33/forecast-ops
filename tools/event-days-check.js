@@ -4,10 +4,14 @@
    Saturday night, so Sunday has none yet) run through the real engines. Not a forecast.
    Usage: node tools/event-days-check.js [out-dir] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { execFileSync } = require('node:child_process'), { chromium } = require('playwright');
 const args = process.argv.slice(2), ci = args.indexOf('--compare'), other = ci >= 0 ? path.resolve(args[ci + 1]) : null;
 const out = path.resolve(args.find((a, i) => !a.startsWith('--') && (ci < 0 || i !== ci + 1)) || path.join(require('node:os').tmpdir(), 'event-days')); fs.mkdirSync(out, { recursive: true });
 const here = path.resolve(__dirname, '..');
+/* the PNG export's header line for the day being looked at (the export's read-only test hook) */
+const pngWhen = async (p) => { await p.evaluate(() => { window.__lastHourly = null; document.getElementById('shareImage').click(); });
+  await p.waitForFunction(() => window.__lastHourly, null, { timeout: 15000 }).catch(() => {}); return p.evaluate(() => (window.__lastHourly || {}).when || ''); };
 let failed = 0; const check = (ok, name) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
 const PHONE = { viewport: { width: 375, height: 667 }, deviceScaleFactor: 2 };
 const CLOCK = '2026-11-25T14:00:00Z', TOMORROW = '2026-11-26';
@@ -24,7 +28,7 @@ async function open(browser, srv, { fixture, query = '', store = null, device = 
   const fx = fs.readFileSync(path.join(here, 'tests/fixtures', fixture), 'utf8');
   await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.origin !== srv.base) return r.fulfill({ status: 200, body: '' });
     if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: fx + '\n' + fs.readFileSync(path.join(srv.root, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
-  await p.goto(`${srv.base}/event-beta.html${query}`);
+  await p.goto(personal(`${srv.base}/event-beta.html${query}`));
   const ok = await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 25000 }).then(() => true, () => false);
   if (!ok) throw new Error(`page did not load (${query}): ${errors.join('; ')}`);
   await p.waitForTimeout(400);
@@ -53,7 +57,7 @@ const picker = (p) => p.evaluate(() => { const row = document.querySelector('#da
   return { on: document.body.dataset.day, group: row ? row.getAttribute('aria-label') : '', hidden: document.getElementById('dayPick').hidden, height: Math.round(r.height), bottom: Math.round(r.bottom),
     all: (() => { const a = document.querySelector('#dayPick [data-day=all]'); return a ? { on: a.getAttribute('aria-pressed') === 'true', text: a.innerText.replace(/\s+/g, ' ').trim(), label: a.getAttribute('aria-label') } : null; })(),
     days: [...document.querySelectorAll('#dayPick .ev-day[data-day]:not([data-day=all])')].map((b) => ({ day: b.dataset.day, on: b.getAttribute('aria-pressed') === 'true', state: b.dataset.state, tier: b.dataset.tier || null, short: b.innerText.replace(/\s+/g, ' ').trim(), text: b.getAttribute('aria-label') })),
-    search: location.search }; });
+    search: location.search + location.hash }; }); // the day travels in the fragment (#…day=), with the event
 const pick = async (p, d) => { await p.click(`#dayPick [data-day="${d}"]`); await p.waitForFunction((d) => document.body.dataset.day === d && document.body.dataset.loaded && document.body.dataset.leadKind, d, { timeout: 25000 }).catch(() => {});
   await p.waitForFunction((d) => document.body.dataset.day === d && document.body.dataset.loaded, d, { timeout: 25000 }); await p.waitForTimeout(400); };
 (async () => {
@@ -90,6 +94,7 @@ const pick = async (p, d) => { await p.click(`#dayPick [data-day="${d}"]`); awai
         const title = await p.evaluate(() => (document.querySelector('#printView .pv-p1 .pv-title') || {}).textContent || '');
         check(title === 'Riverside weekend festival · Sat, Nov 28' && /Main day/.test(P.p1) && !/Friday set|Closing day/.test(P.p1), `${L} the printout is Saturday's: titled with the day (${title}), its slot only`);
         check(/Hours shown: Sat, Nov 28, 2026 · 10 AM – Sun, Nov 29, 2026 · 12 AM/.test(P.p2) && !/Fri, Nov 27/.test(P.p2) && (P.p2.match(/Sun, Nov 29/g) || []).length === 1, `${L} page 2's hours are Saturday's, 10 AM to midnight (the 11 PM hour ends at 12 AM)`);
+        const pw = await pngWhen(p); check(/^Day 2 of 3 · Sat, Nov 28, 2026/.test(pw), `${L} Saturday's PNG names the day of the set (${pw})`);
       }
 
       await pick(p, '2026-11-29'); x = await texts(p);
@@ -107,7 +112,8 @@ const pick = async (p, d) => { await p.click(`#dayPick [data-day="${d}"]`); awai
       check(/Fri, Nov 27, 2026/.test(x.when) && /Sun, Nov 29/.test(x.when), `${L} All days covers Friday through Sunday (${x.when})`);
       if (dev === 'desktop') { const P = await pdf(p, path.join(out, 'days-all.pdf')), title = await p.evaluate(() => (document.querySelector('#printView .pv-p1 .pv-title') || {}).textContent || '');
         check(P.pages === 2 && title === 'Riverside weekend festival' && /Friday set/.test(P.p1) && /Main day/.test(P.p1) && /Closing day/.test(P.p1), `${L} All days prints the whole event on two pages, every slot in the schedule (${P.pages} pages; ${title})`);
-        check(/First 24 hours only|24 of \d+ planning hours/.test(P.p2.replace(/\s+/g, ' ')), `${L} All days page 2 says which 24 hours it shows`); }
+        check(/First 24 hours only|24 of \d+ planning hours/.test(P.p2.replace(/\s+/g, ' ')), `${L} All days page 2 says which 24 hours it shows`);
+        const pw = await pngWhen(p); check(/^Fri, Nov 27, 2026/.test(pw) && !/^Day \d/.test(pw), `${L} All days PNG covers the whole event, no day number (${pw})`); }
       check(!errors.length, `${L} no page errors ${errors.join('; ')}`);
       await ctx.close();
     }

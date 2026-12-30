@@ -45,7 +45,7 @@
       <label>Venue<select id="fVenueSel">${vns.map(opt).join("")}<option value="" ${venue ? "" : "selected"}>${base && !venue && !base.sample && fin(base.loc.lat) ? "This event's venue (not saved)" : "New venue…"}</option></select></label>
       <div id="fNewVenue" class="bx-subform">
         <label>Venue name<input id="fVenue" maxlength="80" value="${esc(base && !venue && !base.sample ? (fin(base.loc.lat) ? base.loc.name : String(base.loc.name || "").split(",")[0].replace(/^Venue not set$/, "")) : "")}" placeholder="e.g. TQL Stadium"></label>
-        <div><span class="bx-cap" style="display:block;margin-bottom:4px">Find the venue (name or street address)</span><div id="fCity"></div></div>
+        <div><span class="bx-cap" style="display:block;margin-bottom:4px">${window.VenueSearch && window.VenueSearch.provider() === "census" ? "Find the town, then pin the venue" : "Find the venue (name or street address)"}</span><div id="fCity"></div></div>
         <details><summary class="bx-note">Exact coordinates (optional)</summary><div class="two" style="margin-top:8px"><label>Latitude<input id="fLat" inputmode="decimal" value="${fin(city.lat) ? city.lat : ""}"></label><label>Longitude<input id="fLon" inputmode="decimal" value="${fin(city.lon) ? city.lon : ""}"></label></div></details>
         <p class="bx-note" id="fAreaNote" hidden>City-area forecasts are for planning. Choose an exact point to save a venue or open live monitoring.</p>
         <label class="bx-check"><input type="checkbox" id="fSaveVenue" ${base && !base.sample && !venue && fin(base.loc.lat) ? "" : "checked"}> Save this venue and its schedule for future events</label>
@@ -192,15 +192,20 @@
     /* ---- time slots: a planner-defined schedule (one window or several); the stadium template is the form above ---- */
     let slots = base && C.event.hasSlots(base) ? C.event.slotsOf(base) : null;
     const slotDay = (x) => x.start.slice(0, 10), endNext = (x) => x.end.slice(0, 10) > x.start.slice(0, 10);
+    /* the part's type, set by the planner: pre-filled from an obvious name (Load-in → Setup) until the planner picks one,
+       including "Not set", which is then kept; an untagged older part with an unclear name stays "Not set" */
+    const phaseSel = (x) => { const own = E.PHASE_TYPES.includes(x.phase) || x.phase === "none", v = own ? (x.phase === "none" ? "" : x.phase) : E.suggestPhase(x.name) || "";
+      return `<label class="ev-slot-ph">Type<select data-f="phase"${own ? "" : ' data-auto="1"'}><option value="">Not set</option>${E.PHASE_TYPES.map((k) => `<option value="${k}"${k === v ? " selected" : ""}>${E.PHASE_LABEL[k]}</option>`).join("")}</select></label>`; };
     const rowHtml = (x, i, n) => `<li class="ev-slot" data-i="${i}"><div class="ev-slot-h"><label class="ev-slot-name">Slot name<input data-f="name" maxlength="40" value="${esc(x.name)}" required></label>
         ${n > 1 ? `<button type="button" class="bx-btn ev-slot-x" data-x="${i}" aria-label="Remove ${esc(x.name || "this slot")}">Remove</button>` : ""}</div>
       <div class="ev-slot-t"><label>Date<input type="date" data-f="date" value="${esc(slotDay(x))}" required></label><label>Starts<input type="time" data-f="start" value="${esc(x.start.slice(11, 16))}" required></label><label>Ends<input type="time" data-f="end" value="${esc(x.end.slice(11, 16))}" required></label></div>
-      <div class="ev-slot-f">${n > 1 ? `<label class="bx-check"><input type="radio" name="fMain" data-f="main" ${x.main ? "checked" : ""}> Main slot (leads the headline)</label>` : ""}<span class="bx-note" data-next>${endNext(x) ? "Ends the next day" : ""}</span></div></li>`;
+      <div class="ev-slot-f">${phaseSel(x)}${n > 1 ? `<label class="bx-check"><input type="radio" name="fMain" data-f="main" ${x.main ? "checked" : ""}> Main slot (leads the headline)</label>` : ""}<span class="bx-note" data-next>${endNext(x) ? "Ends the next day" : ""}</span></div></li>`;
     /* rows → slots: an end at or before the start is the next day; slots are kept in time order */
     const readRows = () => [...$("fSlots").querySelectorAll(".ev-slot")].map((li, k) => {
       const v = (f) => li.querySelector(`[data-f="${f}"]`), d = v("date").value, a = v("start").value, z = v("end").value, old = slots[+li.dataset.i] || {};
       const start = d && a ? `${d}T${a}` : "", end = d && z ? `${z <= a ? nextDay(d, 1) : d}T${z}` : "";
-      return { id: old.id || E.newSlotId(k), name: v("name").value.trim(), start, end, ...(v("main") && v("main").checked ? { main: true } : {}) }; });
+      const ph = v("phase"), phase = ph ? (ph.value || (ph.dataset.auto ? null : "none")) : (old.phase || null); // auto and empty: never set, so no key
+      return { id: old.id || E.newSlotId(k), name: v("name").value.trim(), start, end, ...(v("main") && v("main").checked ? { main: true } : {}), ...(phase ? { phase } : {}) }; });
     const sortSlots = (a) => a.slice().sort((x, y) => (x.start < y.start ? -1 : x.start > y.start ? 1 : x.end < y.end ? -1 : 1));
     function drawSlots() {
       if (!slots.some((x) => x.main) && slots.length > 1) { const m = C.event.mainOf(slots); if (m >= 0) slots[m] = { ...slots[m], main: true }; }
@@ -213,8 +218,8 @@
       $("fSlotNote").textContent = [...warn.map((w) => `${w} The forecast still covers both.`), dup.length ? `Two slots are called “${cur.find((x) => x.name.toLowerCase() === dup[0]).name}”; different names keep the briefing clear.` : ""].filter(Boolean).join(" ");
       [...$("fSlots").querySelectorAll(".ev-slot")].forEach((li, k) => { const x = cur[k]; li.querySelector("[data-next]").textContent = x.start && x.end && x.end.slice(0, 10) > x.start.slice(0, 10) ? "Ends the next day" : ""; });
     }
-    $("fSlots").addEventListener("input", slotNote);
-    $("fSlots").addEventListener("change", (e) => { if (e.target.dataset.f === "main") { slots = readRows(); slots.forEach((x, i) => { if (!e.target.checked || i !== +e.target.closest(".ev-slot").dataset.i) delete x.main; }); } else if (e.target.dataset.f !== "name") { slots = sortSlots(readRows()); drawSlots(); } slotNote(); });
+    $("fSlots").addEventListener("input", (e) => { if (e.target.dataset.f === "name") { const sel = e.target.closest(".ev-slot").querySelector('[data-f="phase"]'); if (sel && sel.dataset.auto) sel.value = E.suggestPhase(e.target.value) || ""; } slotNote(); });
+    $("fSlots").addEventListener("change", (e) => { if (e.target.dataset.f === "phase") { delete e.target.dataset.auto; slots = readRows(); slotNote(); return; } if (e.target.dataset.f === "main") { slots = readRows(); slots.forEach((x, i) => { if (!e.target.checked || i !== +e.target.closest(".ev-slot").dataset.i) delete x.main; }); } else if (e.target.dataset.f !== "name") { slots = sortSlots(readRows()); drawSlots(); } slotNote(); });
     $("fSlots").addEventListener("click", (e) => { const b = e.target.closest("[data-x]"); if (!b) return; slots = readRows(); if (slots.length < 2) return; const gone = slots.splice(+b.dataset.x, 1)[0]; if (gone.main) slots.forEach((x) => delete x.main); drawSlots();
       const f = $("fSlots").querySelector('[data-f="name"]'); if (f) f.focus(); $("fSlotNote").textContent = `Removed ${gone.name || "the slot"}.`; });
     $("fAddSlot").addEventListener("click", () => { slots = readRows(); const last = slots.reduce((m, x) => (!m || x.end > m.end ? x : m), null), d = last ? last.end.slice(0, 10) : $("fDate").value || defDate;
@@ -315,7 +320,7 @@
     let city = v ? { name: v.city || v.name, lat: v.lat, lon: v.lon, tz: v.tz } : { name: "", lat: null, lon: null, tz: null };
     $("editForm").innerHTML = `<h2 id="editTitle">${v ? "Edit venue" : "Add venue"}</h2>
       <label>Venue name<input id="vName" maxlength="80" value="${esc(v ? v.name : "")}" placeholder="e.g. TQL Stadium"></label>
-      <div><span class="bx-cap" style="display:block;margin-bottom:4px">Find the venue (name or street address)</span><div id="vCity"></div></div>${v && v.address ? `<p class="bx-note" style="margin:0">Address: ${esc(v.address)}</p>` : ""}
+      <div><span class="bx-cap" style="display:block;margin-bottom:4px">${window.VenueSearch && window.VenueSearch.provider() === "census" ? "Find the town, then pin the venue" : "Find the venue (name or street address)"}</span><div id="vCity"></div></div>${v && v.address ? `<p class="bx-note" style="margin:0">Address: ${esc(v.address)}</p>` : ""}
       <details ${v ? "open" : ""}><summary class="bx-note">Exact coordinates</summary><div class="two" style="margin-top:8px"><label>Latitude<input id="vLat" inputmode="decimal" value="${v ? v.lat : ""}"></label><label>Longitude<input id="vLon" inputmode="decimal" value="${v ? v.lon : ""}"></label></div></details>
       <fieldset class="bx-sched-f"><legend>Default schedule</legend>
         <div class="two"><label>Setup starts (hours before)<input type="number" id="vSetup" min="0" max="48" step="0.25" value="${d.setup / 60}"></label><label>Gates open (minutes before)<input type="number" id="vGates" min="0" max="600" step="5" value="${d.gates}"></label></div>

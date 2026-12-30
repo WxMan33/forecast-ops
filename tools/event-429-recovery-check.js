@@ -3,6 +3,7 @@
    forecast cache and Retry-After cooldown are real. Timers run on Playwright's fake clock, paused, so waits are exact.
    Usage: node tools/event-429-recovery-check.js [results.json] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..'), outFile = process.argv[2] || null;
 const server = http.createServer((req, res) => { const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\//, ''); const file = path.resolve(root, rel || 'event-beta.html'); if (!file.startsWith(root + path.sep)) { res.writeHead(403).end(); return; } try { res.setHeader('Content-Type', file.endsWith('.js') ? 'application/javascript' : file.endsWith('.css') ? 'text/css' : file.endsWith('.json') ? 'application/json' : 'text/html'); res.end(fs.readFileSync(file)); } catch { res.writeHead(404).end(); } });
@@ -76,7 +77,7 @@ async function scenario(browser, base, name, { rules = {}, ensRules = {}, steps,
     /* the printout carries no source counts: it matches the screen when its decision and hourly rain chances do */
     printMatches: (document.querySelector('#printView .pv-dec') || {}).textContent === document.getElementById('decision').textContent && [...document.querySelectorAll('#printView td[data-pop]')].map((t) => t.textContent.replace(/\s*Watch$/, '').trim().replace(/^no data$/i, '—')).join() === [...document.querySelectorAll('#evGrid tr[data-row="pop"] td .hg-v')].slice(0, 24).map((t) => t.textContent.trim()).join(), selected: document.body.dataset.selected || '', venue: document.getElementById('evVenue').textContent, update: document.getElementById('briefUpdate').hidden ? '' : document.getElementById('briefUpdate').innerText,
     attempts: (window.EventRecoveryLog || []).map((x) => ({ id: x.id, kind: x.kind, waitMs: x.waitMs, retryAfter: x.retryAfter, outcome: x.outcome, at: x.at })) }));
-  await p.goto(`${base}/event-beta.html?e=${encodeURIComponent(EVENT(PAYCOR))}`);
+  await p.goto(personal(`${base}/event-beta.html?e=${encodeURIComponent(EVENT(PAYCOR))}`));
   const S = { p, state, advance, until, log, seen, check: (ok, msg) => check(ok, `${name}: ${msg}`) };
   await steps(S);
   const final = await state();
@@ -127,18 +128,21 @@ const sentFor = (log, model, kind = 'model', venue = 'paycor', spec = null) => l
 
   /* 2. recovery from zero sources: every deterministic model refused once, no Retry-After */
   /* every model the blend requests is refused, so the first load has no deterministic guidance at all; only the six the
-     recipe uses are worth a retry (the five off-by-default models are not asked again) */
-  const ids = ['ecmwf_ifs025', 'ecmwf_aifs025_single', 'gfs_seamless', 'ncep_nbm_conus', 'gfs_hrrr', 'ncep_rrfs_conus'], unused = ['icon_seamless', 'gem_seamless', 'ukmo_seamless', 'meteofrance_seamless', 'jma_seamless'];
+     recipe uses are worth a retry (the four off-by-default models are not asked again; JMA, rights unconfirmed, is not asked at all) */
+  const ids = ['ecmwf_ifs025', 'ecmwf_aifs025_single', 'gfs_seamless', 'ncep_nbm_conus', 'gfs_hrrr', 'ncep_rrfs_conus'], unused = ['icon_seamless', 'gem_seamless', 'ukmo_seamless', 'meteofrance_seamless'];
   await scenario(browser, base, 'recovery from zero sources', { rules: Object.fromEntries([...ids, ...unused].map((id) => [id, { refuse: 1, forSpec: BLEND }])),
     steps: async ({ p, until, state, log, check }) => {
       await until(() => /slow to answer/.test(document.getElementById('decision').textContent), 15000);
       check(/limiting requests/.test(await p.locator('#keys').innerText()), 'the wait says the service is limiting requests, not a full reload in 20 s');
+      { const w = await p.evaluate(() => { const k = document.getElementById('keys'), n = k.querySelector(':scope > p'); return n ? [Math.round(n.getBoundingClientRect().width), Math.round(k.getBoundingClientRect().width)] : [0, 1]; });
+        check(w[0] >= 0.95 * w[1], `at 390 px the wait note uses the full width of the callouts, not the label column (${w[0]} of ${w[1]} px)`); }
       check(await until(() => !!document.body.dataset.loaded, 30000), 'the briefing appears once the first source answers its retry');
       const s1 = await state();
       check(s1.print && /\b4 of 10\b/.test(s1.cov), `Print is ready on the first recovered briefing (${s1.cov}, after ${s1.firstUsable} ms)`);
       await until(() => document.body.dataset.recovery === 'done', 90000); const s = await state();
       check(ids.every((id) => sentFor(log, id, 'model', 'paycor', BLEND).length === 2), 'each refused model was asked exactly twice: no whole-page reload on top of the targeted retries');
       check(unused.every((id) => sentFor(log, id, 'model', 'paycor', BLEND).length === 1), 'models the recipe does not use are not retried');
+      check(sentFor(log, 'jma_seamless', 'model', 'paycor', BLEND).length === 0, 'JMA is never requested (not a Blend source)');
       check(s.firstUsable >= 8000, `the first usable briefing waits for the first retry (${s.firstUsable} ms), it does not appear from unused models`);
       const at = log.filter((x) => x.n > 1 && x.spec === BLEND).map((x) => x.at).sort((a, b) => a - b);
       check(at.every((t, i) => !i || t - at[i - 1] >= 8000), `retries are spaced by the 8 s default (${at.join(', ')} ms)`);
@@ -185,7 +189,7 @@ const sentFor = (log, model, kind = 'model', venue = 'paycor', spec = null) => l
     const first = await state(), sentBefore = log.length;
     if (clearMidway) await p.evaluate(() => sessionStorage.clear());
     await until(() => document.body.dataset.recovery === 'done', 60000); const s = await state();
-    const after = log.slice(sentBefore), counts = perRequest(log), refused = ['model:ecmwf_ifs025:paycor:temperature_2m', 'model:gfs_seamless:paycor:temperature_2m', 'ens:gfs025:paycor:precipitation']; // ensemble fields are requested in sorted order, so the GEFS request's first field is precipitation
+    const after = log.slice(sentBefore), counts = perRequest(log), refused = ['model:ecmwf_ifs025:paycor:temperature_2m', 'model:gfs_seamless:paycor:temperature_2m', 'ens:gfs025:paycor:temperature_2m'];
     check(after.length === 3 && after.every((x) => refused.includes(`${x.kind}:${x.model}:${x.venue}:${x.spec}`)), `after the first briefing only the 3 refused requests went back over the network (${after.map((x) => `${x.kind}:${x.model}@${x.at}ms→${x.status}`).join(', ')})`);
     check([...counts].every(([k, n]) => (refused.includes(k) ? n === 2 : n === 1)), `every other request was sent exactly once (${counts.size} distinct requests)`);
     check(/6 of 10/.test(first.cov) && /9 of 10/.test(s.cov) && s.printMatches, `previously loaded sources stay, and the printout matches the updated screen (${first.cov} → ${s.cov})`);

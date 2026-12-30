@@ -7,8 +7,7 @@
 <meta name="description" content="Beta: forecast timeline, regional HRRR map, guidance age and model disagreement for meteorologists.">
 <meta name="robots" content="noindex">
 <link rel="icon" href="assets/icon.svg?v=05c4bd5103" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&display=swap">
+<link rel="stylesheet" href="assets/fonts/archivo-black.css?v=762db27822">
 <!--load-guard--><script>/* Load guard (managed by tools/stamp-assets.js). Shown only if a page script fails to download or throws. */
 (function () { var shown = false;
   function show(msg) { if (shown) return; shown = true;
@@ -26,8 +25,8 @@
     if (st.indexOf(location.origin) >= 0) show("A script error stopped it (" + (r.message || r) + ").");
   });
 })();</script><!--/load-guard-->
-<link rel="stylesheet" href="assets/ops.css?v=c6f8c5e15b">
-<link rel="stylesheet" href="assets/beta.css?v=39a287370c">
+<link rel="stylesheet" href="assets/ops.css?v=7b8617d84b">
+<link rel="stylesheet" href="assets/beta.css?v=f562897b3d">
 <style>
   #tools { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   #tools .hubcard { grid-template-rows: auto auto 1fr auto; align-content: stretch; }
@@ -45,9 +44,10 @@
   }
 </style>
 </head>
-<body class="betamenu-page">
+<body class="betamenu-page" data-credit="Data: NWS forecasts and alerts; climate from the NOAA Regional Climate Centers (ACIS)">
 <main class="workspace single">
   <div class="main">
+    <h1 class="sr-only">Meteorologist beta</h1>
     <section class="card betaplace" aria-label="Location">
       <div class="betaplace-row">
         <div class="betaplace-pick"><span class="kick">Forecast point</span><div id="picker"></div></div>
@@ -61,17 +61,17 @@
     <p class="msg betamenu-foot">Beta for colleague testing · <a href="event-beta.html">Event Manager</a> · Model guidance only, not an official forecast. The official NWS forecast is shown, labelled, alongside the blend.</p>
   </div>
 </main>
-<script src="assets/ops-core.js?v=8d40c63d1e"></script>
-<script src="assets/ops-data.js?v=88ef839e78"></script>
-<script src="assets/ops.js?v=c2a5c43c24"></script>
+<script src="assets/ops-core.js?v=27a42b3e7f"></script>
+<script src="assets/ops-data.js?v=25d2e2f0b3"></script>
+<script src="assets/ops.js?v=6277f0f69f"></script>
 <script src="assets/forecast-clock.js?v=c6df9f20b7"></script>
 <script src="assets/climate-station.js?v=80f06ff23b"></script>
-<script src="assets/model-trends.js?v=20f2fb637c"></script>
-<script src="assets/beta-story.js?v=6956329fab"></script>
-<script src="assets/beta-config.js?v=69b0bd8aed"></script>
-<script src="assets/beta-analytics.js?v=57c734d2c4"></script>
-<script src="assets/beta-ui.js?v=2be8bfe0ba"></script>
-<script src="assets/beta-met.js?v=fd5de055fb"></script>
+<script src="assets/model-trends.js?v=3769abe2b7"></script>
+<script src="assets/beta-story.js?v=b7ee423996"></script>
+<script src="assets/beta-config.js?v=40f228a8fb"></script>
+<script src="assets/beta-analytics.js?v=0509cc9ecc"></script>
+<script src="assets/beta-ui.js?v=a128b07fef"></script>
+<script src="assets/beta-met.js?v=71e4401a93"></script>
 <script src="assets/table-pages.js?v=5852a434bf"></script>
 </body>
 </html>

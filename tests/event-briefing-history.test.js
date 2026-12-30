@@ -1,7 +1,7 @@
 'use strict';
 const A=require('node:assert/strict'),{compare,visit,snapshot,KEY}=require('../assets/event-briefing-history.js');let n=0;
 const test=(name,f)=>{f();n++;console.log('PASS '+name)},H=3600e3;
-const make=(at=1)=>({version:1,identity:'same-event',at,gust:25,feeds:['GFS','IFS'],alertsAvailable:true,alerts:[],phases:[{key:'gates',label:'Gates',start:10*H,end:12*H}],hours:[10,11,12].map(i=>({ms:i*H,ok:true,pop:5,gust:15,lightning:0,rain:false}))});
+const make=(at=1)=>({version:2,identity:'same-event',at,gust:25,feeds:['GFS','IFS'],alertsAvailable:true,alerts:[],phases:[{key:'gates',label:'Gates',start:10*H,end:12*H}],hours:[10,11,12].map(i=>({ms:i*H,ok:true,pop:5,gust:15,lightning:0,rain:false}))});
 test('first visit establishes baseline',()=>A.equal(compare(null,make()).state,'first'));
 test('unchanged future hours produce no change',()=>A.equal(compare(make(1),make(2)).state,'same'));
 test('rain entering gates is named',()=>{const b=make(2);b.hours[0].rain=true;A.match(compare(make(),b).items[0].text,/Rain now reaches gates/)});
@@ -10,7 +10,9 @@ test('missing rain guidance is not a previous dry forecast',()=>{const a=make(),
 test('gust limit crossing is named',()=>{const b=make(2);b.hours[1].gust=25;A.equal(compare(make(),b).items[0].kind,'gust-limit')});
 test('already above the gust limit is not a new crossing',()=>{const a=make(),b=make(2);a.hours[0].gust=26;b.hours[0].gust=28;A.equal(compare(a,b).items.length,0)});
 test('missing gusts do not create a crossing',()=>{const a=make(),b=make(2);a.hours.forEach(h=>h.gust=null);b.hours[0].gust=30;A.equal(compare(a,b).items.length,0)});
-test('lightning rising to Moderate is named',()=>{const b=make(2);b.hours[0].lightning=1;A.match(compare(make(),b).items[0].text,/Moderate, up from Low/)});
+test('lightning rising to Marginal is named',()=>{const b=make(2);b.hours[0].lightning=1;A.match(compare(make(),b).items[0].text,/Marginal, up from Low/)});
+test('lightning uses the four words, Elevated and High included',()=>{const a=make(),b=make(2);a.hours[0].lightning=2;b.hours[0].lightning=3;A.match(compare(a,b).items[0].text,/now High, up from Elevated/)});
+test('a version-1 snapshot (Low/Moderate/High) reads as a first look, never a change',()=>{const a=make();a.version=1;a.hours[0].lightning=1;const b=make(2);b.hours[0].lightning=3;A.equal(compare(a,b).state,'first');A.equal(compare(a,b).items.length,0)});
 test('missing lightning never becomes a rise from Low',()=>{const a=make(),b=make(2);a.hours.forEach(h=>h.lightning=null);b.hours[0].lightning=1;A.equal(compare(a,b).items.length,0)});
 test('a real small rain chance is never rounded to zero',()=>{const a=make(),b=make(2);a.hours.forEach(h=>h.pop=1);b.hours.forEach(h=>h.pop=20);A.match(compare(a,b).items[0].text,/from <5% to 20%/)});
 test('routine probability fluctuations stay quiet',()=>{const b=make(2);b.hours[0].pop=10;A.equal(compare(make(),b).items.length,0)});
@@ -37,12 +39,12 @@ test('changed rain contributors cannot create a rain improvement',()=>{const a=m
 test('gusts falling below the venue limit are named with the new peak',()=>{const a=make(),b=make(2);a.hours[1].gust=30;b.hours[1].gust=20;const r=compare(a,b);A.equal(r.items[0].kind,'gust-below');A.match(r.items[0].text,/below your 25 mph venue limit \(peak about 20 mph, down from 30 mph\)/)});
 test('gusts still at the limit are not an improvement',()=>{const a=make(),b=make(2);a.hours[1].gust=32;b.hours[1].gust=26;A.equal(compare(a,b).items.length,0)});
 test('missing gusts never become gusts below the limit',()=>{const a=make(),b=make(2);a.hours[1].gust=30;b.hours.forEach(h=>h.gust=null);A.equal(compare(a,b).items.length,0)});
-test('falling lightning potential never implies permission to resume',()=>{const a=make(),b=make(2);a.hours[0].lightning=2;const t=compare(a,b).items[0].text;A.match(t,/now Low \(not zero\), down from High/);A.match(t,/never permission to resume/);A.doesNotMatch(t,/safe|all clear|resume (play|activities)/i)});
+test('falling lightning potential never implies permission to resume',()=>{const a=make(),b=make(2);a.hours[0].lightning=3;const t=compare(a,b).items[0].text;A.match(t,/now Low \(not zero\), down from High/);A.match(t,/never permission to resume/);A.doesNotMatch(t,/safe|all clear|resume (play|activities)/i)});
 test('missing lightning never becomes a fall to Low',()=>{const a=make(),b=make(2);a.hours[0].lightning=1;b.hours.forEach(h=>h.lightning=null);A.equal(compare(a,b).items.length,0)});
 test('a meaningful drop in rain chance keeps a small chance visible',()=>{const a=make(),b=make(2);a.hours.forEach(h=>h.pop=40);b.hours.forEach(h=>h.pop=2);const r=compare(a,b);A.equal(r.items[0].kind,'rain-chance-down');A.match(r.items[0].text,/fell from 40% to <5%/)});
 test('a small dip in rain chance stays quiet',()=>{const a=make(),b=make(2);a.hours.forEach(h=>h.pop=20);b.hours.forEach(h=>h.pop=10);A.equal(compare(a,b).items.length,0)});
 test('rain clearing is not repeated as a separate chance drop',()=>{const a=make(),b=make(2);a.hours[0].rain=true;a.hours.forEach(h=>h.pop=60);A.deepEqual(compare(a,b).items.map(x=>x.kind),['rain-clear'])});
-test('worsening changes are listed ahead of improvements',()=>{const a=make(),b=make(2);a.hours[0].lightning=2;b.hours[1].gust=30;A.deepEqual(compare(a,b).items.map(x=>x.trend),['worse','better'])});
+test('worsening changes are listed ahead of improvements',()=>{const a=make(),b=make(2);a.hours[0].lightning=3;b.hours[1].gust=30;A.deepEqual(compare(a,b).items.map(x=>x.trend),['worse','better'])});
 test('improvements in past hours are not reported',()=>{const a=make(),b=make(12*H+1);a.hours[0].rain=true;a.hours[0].gust=40;A.equal(compare(a,b).items.length,0)});
 test('changed weights cannot look like improving weather',()=>{const a=make(),b=make(2);a.recipe='x';b.recipe='y';a.hours[0].rain=true;A.equal(compare(a,b).state,'recipe-changed');A.equal(compare(a,b).items.length,0)});
 test('changed coverage cannot look like improving weather',()=>{const a=make(),b=make(2);b.feeds=['GFS'];a.hours[0].gust=40;A.equal(compare(a,b).state,'sources-changed')});

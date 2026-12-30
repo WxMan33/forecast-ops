@@ -50,6 +50,10 @@
   --snow-stick: #1D4ED8;
   color-scheme: light;
 }
+/* Text set in the three tier hues uses these inks: the bright hue on dark surfaces, a darker shade on light ones so it reads at 4.5:1 or better.
+   Swatches, bars, dots and borders keep the bright hue. */
+:root { --monitor-ink: var(--monitor); --prepare-ink: var(--prepare); --action-ink: var(--action); }
+:root[data-theme="light"] { --monitor-ink: #854D0E; --prepare-ink: #C2410C; --action-ink: #B91C1C; }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
@@ -113,8 +117,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   border: 1px solid var(--line); white-space: nowrap;
 }
 .chip.live { color: var(--normal); border-color: color-mix(in srgb, var(--normal) 50%, transparent); }
-.chip.warn { color: var(--monitor); border-color: color-mix(in srgb, var(--monitor) 50%, transparent); }
-.chip.err { color: var(--action); border-color: color-mix(in srgb, var(--action) 50%, transparent); }
+.chip.warn { color: var(--monitor-ink); border-color: color-mix(in srgb, var(--monitor) 50%, transparent); }
+.chip.err { color: var(--action-ink); border-color: color-mix(in srgb, var(--action) 50%, transparent); }
 
 /* ---------- nav (mirrors components/layout/NavBar.tsx) ---------- */
 .navbar {
@@ -140,6 +144,16 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 .side { grid-area: side; display: grid; gap: 12px; }
 .side-extra { grid-area: extra; display: grid; gap: 12px; align-self: start; }
+/* Location and run settings that fold away on a phone (Severe). Desktop: always open, no summary line, same layout as before. */
+.side-fold-body { display: grid; gap: 12px; }
+.side-fold-summary { display: none; }
+@media (max-width: 900px) {
+  .side-fold { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+  .side-fold-summary { display: list-item; cursor: pointer; font-weight: 700; font-size: 13px; padding: 14px; min-height: 44px; box-sizing: border-box; }
+  .side-fold-status { display: block; margin-top: 3px; font-weight: 400; font-size: 12px; color: var(--muted); }
+  .side-fold-status:empty { display: none; }
+  .side-fold-body { padding: 0 10px 10px; }
+}
 .main { grid-area: main; display: grid; gap: 16px; min-width: 0; }
 /* Phones: location + run first, then the forecast, then models and methods. */
 @media (max-width: 900px) { .workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "side" "main" "extra"; } }
@@ -168,12 +182,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .btn.icon { display: inline-flex; align-items: center; gap: 6px; }
 
 .msg { font-size: 12px; color: var(--muted); margin: 0; }
-.msg.err { color: var(--action); }
+.msg.err { color: var(--action-ink); }
 .note {
   border: 1px dashed color-mix(in srgb, var(--monitor) 55%, transparent); color: var(--muted);
   border-radius: 9px; padding: 9px 12px; font-size: 12px;
 }
-.note b { color: var(--monitor); }
+.note b { color: var(--monitor-ink); }
 
 /* search results */
 .results { display: grid; gap: 4px; margin-top: 6px; }
@@ -217,6 +231,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 
 .chartbox { position: relative; height: 380px; }
 .chartbox.short { height: 260px; }
+.chartbox > canvas { max-width: 100%; } /* an undrawn canvas keeps its 300 px default; never wider than its card */
 @media (max-width: 600px) { .chartbox { height: 300px; } .chartbox.short { height: 220px; } .hl-word { font-size: 22px; } .hl-num { font-size: 26px; } }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font-size: 11.5px; color: var(--muted); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
@@ -243,7 +258,7 @@ td.num { font-family: var(--font-mono); font-size: 13px; }
 .strip-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .strip { display: grid; gap: 2px; min-width: 760px; }
 .strip-row { display: grid; gap: 1px; align-items: center; }
-.strip-name { font-size: 11px; font-weight: 700; color: var(--muted); display: flex; gap: 6px; align-items: center; white-space: nowrap; overflow: hidden; text-transform: uppercase; letter-spacing: .3px; }
+.strip-name { font-size: 11px; font-weight: 700; color: var(--muted); display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: center; white-space: nowrap; overflow: hidden; text-transform: uppercase; letter-spacing: .3px; }
 .strip-name.bold { color: var(--text); font-weight: 800; }
 .strip-cell { height: 22px; border-radius: 1px; cursor: pointer; }
 .strip-cell.d0 { box-shadow: inset 2px 0 0 var(--bg); }
@@ -300,7 +315,7 @@ details.fold-inline > summary { cursor: pointer; font-size: 11px; font-weight: 7
 
 /* NWS alerts bar */
 .alerts { background: var(--panel); border-bottom: 1px solid var(--line); padding: 6px 16px; }
-.alerts-inner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--monitor); }
+.alerts-inner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--monitor-ink); }
 .alert-pill {
   display: inline-flex; gap: 6px; align-items: baseline; cursor: pointer;
   font-size: 12px; font-weight: 800; color: var(--text); background: color-mix(in srgb, var(--a) 16%, transparent);
@@ -356,7 +371,7 @@ table.clickable tbody tr.sel td { background: var(--accent-dim); }
 .strip-ev.on { background: color-mix(in srgb, var(--ev) 70%, transparent); }
 .cov { display: inline-block; font-size: 9.5px; font-weight: 800; letter-spacing: .5px; padding: 2px 6px; border-radius: 4px; border: 1px solid; white-space: nowrap; }
 .cov.full { color: var(--normal); border-color: color-mix(in srgb, var(--normal) 55%, transparent); }
-.cov.part { color: var(--monitor); border-color: color-mix(in srgb, var(--monitor) 55%, transparent); }
+.cov.part { color: var(--monitor-ink); border-color: color-mix(in srgb, var(--monitor) 55%, transparent); }
 .cov.none, .cov.past { color: var(--muted); border-color: var(--line); }
 table.evtable tr.evall td { border-top: 2px solid var(--line); font-weight: 700; }
 #eventCard { border-top: 3px solid var(--ev); }
@@ -365,13 +380,13 @@ table.evtable tr.evall td { border-top: 2px solid var(--line); font-weight: 700;
 /* NWS: always visibly a separate source */
 .src-nws { display: inline-block; font-size: 9.5px; font-weight: 800; letter-spacing: .5px; padding: 1px 5px; border-radius: 4px; color: var(--bg); background: var(--ev); vertical-align: middle; }
 th.nwscol, td.nwscol { background: color-mix(in srgb, var(--ev) 7%, transparent); }
-td.diff { color: var(--monitor); font-weight: 800; }
+td.diff { color: var(--monitor-ink); font-weight: 800; }
 .change.diffchip { border-color: color-mix(in srgb, var(--ev) 55%, transparent); }
 
 .pt { display: inline-block; font-size: 9.5px; font-weight: 800; letter-spacing: .5px; padding: 2px 6px; border-radius: 4px; color: #0A0D12; background: var(--c); }
 
 .chk { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); cursor: pointer; }
-.repsens { display: inline-block; font-size: 9.5px; font-weight: 800; letter-spacing: .4px; padding: 2px 5px; border-radius: 4px; color: var(--monitor); border: 1px dashed var(--monitor); }
+.repsens { display: inline-block; font-size: 9.5px; font-weight: 800; letter-spacing: .4px; padding: 2px 5px; border-radius: 4px; color: var(--monitor-ink); border: 1px dashed var(--monitor); }
 
 /* ---------- Daily blend table: fits its column; secondary columns move into row details when narrow ---------- */
 .dailywrap { container-type: inline-size; position: relative; }
@@ -386,11 +401,6 @@ table.daily .thd:focus-visible { outline: 2px solid var(--accent); outline-offse
 table.daily .detbtn { all: unset; cursor: pointer; display: none; width: 1.3em; color: var(--muted); }
 table.daily .detbtn:focus-visible { outline: 2px solid var(--accent); }
 table.daily tr.detrow td { white-space: normal; text-align: left; background: var(--raised); }
-/* secondary backup on Model Blend: NWS forecast days the models do not reach, set apart from the blend */
-.nws-only { margin-top: 14px; }
-.nws-only table.daily caption { caption-side: top; text-align: left; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; font-size: 12px; color: var(--warn, var(--muted)); padding: 0 0 6px; }
-.nws-only table.daily th[scope=row] { text-align: left; white-space: nowrap; font-size: 12px; }
-.nws-only table.daily td:last-child, .nws-only table.daily thead th:last-child, .nws-only table.daily thead th:first-child { text-align: left; white-space: normal; }
 .detlist { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; font-size: 12.5px; }
 .detlist div { display: none; } .detlist dt { color: var(--muted); font-size: 11px; font-weight: 700; } .detlist dd { margin: 0; font-family: var(--font-mono); }
 @container (max-width: 879px) {
@@ -400,6 +410,17 @@ table.daily tr.detrow td { white-space: normal; text-align: left; background: va
   table.daily .t3 { display: none; } .detlist .t3d { display: block; }
   table.daily th, table.daily td { padding: 6px 4px; }
 }
+/* the smallest phones (320 px): the daily table must fit its card. The day name may sit above its date
+   ("WED" over "DEC 23", never "DEC" over "23"), flags get a smaller floor, and the card gives back some side padding.
+   285 px: a 320 px screen gives the table about 270 px; a 360 px screen about 298 px, which keeps its one-line flags. */
+@container (max-width: 285px) {
+  table.daily th, table.daily td { padding: 6px 3px; }
+  table.daily td.day { white-space: normal; min-width: 83px; } /* a 72 px flag box plus padding and the accent edge; the % floor below is not counted by every Chromium */
+  table.daily .impact-flags, table.daily .oh-badges { min-width: 100%; }
+  table.daily .oh-badge { font-size: 9.5px; padding: 1px 3px; overflow-wrap: anywhere; } /* "Thunderstorm" must fit the pill (ws4); a wide fallback font may break the word, never spill it */
+  table.daily td.num .msg { font-size: 9.5px !important; } /* the spread line sets 10.5px inline; ranges stay on one line */
+}
+@media (max-width: 340px) { .card:has(> .dailywrap) { padding-left: 8px; padding-right: 8px; } }
 body.wide-main .workspace { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "side" "extra"; }
 details.fold.explain summary { cursor: pointer; }
 @media print { .detbtn, #wideBtn, .thpop { display: none !important; } table.daily .t2, table.daily .t3 { display: table-cell !important; } table.daily tr.detrow { display: none !important; } }
@@ -457,7 +478,7 @@ textarea.notes { width: 100%; resize: vertical; font: 13px/1.45 var(--font-body,
 .optile .v { font-family: var(--font-mono); font-size: 18px; font-weight: 800; }
 .optile .s { font-size: 11.5px; color: var(--muted); }
 @media print { .wninfo, #wnHow { display: none !important; } .wncard { break-inside: avoid; border: 1px solid #999; } .wngrid { grid-template-columns: 1fr 1fr; } }
-:root[data-theme="light"] .wnbadge.dry, :root[data-theme="light"] .wndep.dry { color: #A16207; }
+:root[data-theme="light"] .wnbadge.dry, :root[data-theme="light"] .wndep.dry { color: var(--monitor-ink); } /* #A16207 was 4.3:1 on the grey "typical" cards */
 :root[data-theme="light"] .wnbadge.wet, :root[data-theme="light"] .wndep.wet { color: #0F766E; }
 
 #factCard { grid-column: 1 / -1; }
@@ -470,8 +491,7 @@ textarea.notes { width: 100%; resize: vertical; font: 13px/1.45 var(--font-body,
   .wnbadge.wet, .wndep.wet { color: #0F766E !important; } .wnbadge.dry, .wndep.dry { color: #A16207 !important; }
 }
 
-/* ==============================================================}
-
+/* =====================================================================
    Design system v2 — reference: the Almanac "Weather numbers" cards.
    Calm structure, large readable values, small uppercase kickers only for
    labels, sentence-case headings, strong color reserved for real conditions.
@@ -500,8 +520,8 @@ td.num { font-size: 13px; }
 .state { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: var(--r-inner); border: 1px dashed var(--line); color: var(--muted); font-size: 13px; line-height: 1.45; }
 .state::before { content: "•"; font-weight: 800; }
 .state.loading::before { content: "…"; } .state.unavail::before { content: "—"; }
-.state.partial { border-color: color-mix(in srgb, var(--monitor) 55%, var(--line)); } .state.partial::before { content: "!"; color: var(--monitor); }
-.state.err { border-style: solid; border-color: color-mix(in srgb, var(--action) 55%, var(--line)); color: var(--text); } .state.err::before { content: "×"; color: var(--action); }
+.state.partial { border-color: color-mix(in srgb, var(--monitor) 55%, var(--line)); } .state.partial::before { content: "!"; color: var(--monitor-ink); }
+.state.err { border-style: solid; border-color: color-mix(in srgb, var(--action) 55%, var(--line)); color: var(--text); } .state.err::before { content: "×"; color: var(--action-ink); }
 /* disclosure buttons (tap and keyboard; never hover-only) */
 .infobtn { all: unset; cursor: pointer; font-size: 12px; font-weight: 700; color: var(--muted); border: 1px solid var(--line); border-radius: 7px; padding: 4px 9px; white-space: nowrap; }
 .infobtn:hover { color: var(--text); } .infobtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -572,7 +592,7 @@ select.input.inline { width: auto; display: inline-block; padding: 3px 8px; font
 .covtab td.cmiss { background: color-mix(in srgb, var(--muted) 7%, transparent); }
 .covtab td.cleft { box-shadow: inset 3px 0 0 var(--prepare); }
 .covtab td.cjoin { box-shadow: inset 3px 0 0 var(--accent); }
-.covtab .cl { font-size: 10.5px; font-weight: 700; color: var(--prepare); text-transform: uppercase; letter-spacing: .04em; }
+.covtab .cl { font-size: 10.5px; font-weight: 700; color: var(--prepare-ink); text-transform: uppercase; letter-spacing: .04em; }
 .covtab tr.covsum td, .covtab tr.covsum th { border-top: 2px solid var(--line); }
 .covtab td.covchg { white-space: normal; min-width: 96px; font-size: 12px; text-align: left; }
 .cyc { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 1px 5px; border-radius: 4px; border: 1px solid var(--line); }
@@ -748,7 +768,7 @@ body:not(.almanac-page) .statusbar:has(.site-id) { display:grid; grid-template-c
  .statusbar:has(.site-id) .hl-label { grid-column:1/-1; }
  .statusbar:has(.site-id) .hl-label>div { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 12px; }
  .statusbar:has(.site-id) .hl-word { font-size:18px; }
- .statusbar:has(.site-id) .hl-num { font-size:20px; white-space:normal; overflow-wrap:break-word; } /* a paired value ("0.0 / 0.0") wraps at its slash instead of running into the next tile */
+ .statusbar:has(.site-id) .hl-num { font-size:20px; white-space:normal; overflow-wrap:anywhere; } /* a long pair ("12.3 / 45.6") wraps in its own column instead of running into the next one */
  .statusbar:has(.site-id) .hl-unit { font-size:10px; }
  .navbar { padding:6px 12px; gap:4px; scrollbar-width:thin; }
  .navbar a { padding:8px 10px; font-size:11px; }
@@ -816,10 +836,17 @@ body.embed .mapstage .maplibregl-ctrl-bottom-right { bottom: 4px; }
 .table-pager{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0;font-size:12px}
 .table-pager[hidden]{display:none}
 .table-pager span{flex:1 1 160px;text-align:center;color:var(--muted)}
-@media(max-width:560px){.table-pager span{order:3;flex-basis:100%;text-align:left}.table-pager button{font-size:10px;padding:6px}}
+@media(max-width:560px){.table-pager span{order:3;flex-basis:100%;text-align:left}.table-pager button{font-size:12px;padding:6px 12px;min-height:44px}} /* phone: hour and table pagers are 44 px tap targets */
 @media print{.table-pager{display:none}}
 
 .strip-scroll{overflow:visible;max-width:100%}.strip{min-width:0}.strip-row>[hidden]{display:none!important}
+/* The shared 48-hour layout (Severe environment, Winter precipitation type): 4 px at the right edge so the selected
+   hour's outline and ring (3 px past its cell) are not cut off, hour labels centred on their hour, a little air under
+   the time headers, and the pager the same 10 px from the headers as the legend is from the grid. Day names stay on
+   the first column of their day. */
+.strip.dense{padding-right:4px}
+.strip.dense .strip-lab:not(.day){display:flex;justify-content:center;height:18px}
+.table-pager:has(+ .strip-scroll .strip.dense){margin-bottom:10px}
 
 /* ---------- start of shift: core-tool tiles, quieter links, Severe views (site revamp) ---------- */
 .home-start { display: grid; gap: 8px; }
@@ -836,7 +863,6 @@ body.embed .mapstage .maplibregl-ctrl-bottom-right { bottom: 4px; }
 .tt-ic { grid-row: 1 / span 3; color: var(--accent); padding-top: 2px; display: flex; }
 .tt-name { font-family: var(--font-display); font-size: 17px; letter-spacing: .3px; line-height: 1.15; }
 .tt-what { font-size: 12.5px; color: var(--muted); line-height: 1.35; }
-.tt-short { display: none; }
 .tt-status { font-size: 12px; margin-top: 4px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 20px; }
 .tt-status .badge { font-size: 10px; padding: 2px 7px; }
 .tooltile:hover { border-color: var(--accent); background: var(--raised); }
@@ -871,6 +897,7 @@ body.embed .mapstage .maplibregl-ctrl-bottom-right { bottom: 4px; }
 .viewtab[aria-current="page"] { background: var(--accent-dim); border-color: var(--accent); box-shadow: inset 0 -3px 0 var(--accent); }
 .vt-q { font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .viewtab[aria-current="page"] .vt-q { color: var(--text); }
+.viewtab[aria-current="page"] .vt-s { color: var(--text); }
 .vt-l { font-family: var(--font-display); font-size: 17px; letter-spacing: .3px; }
 .vt-s { font-size: 12px; color: var(--muted); }
 .viewtabs-x { margin: 6px 2px 0; font-size: 12.5px; color: var(--muted); }
@@ -911,6 +938,8 @@ body.embed .mapstage .maplibregl-ctrl-bottom-right { bottom: 4px; }
 .wr-why summary { cursor: pointer; font-weight: 700; }
 .wr-why .wr-drivers { margin-top: 6px; }
 
+body.winter-page #amtCard:empty { display: none; } /* no amounts yet: no empty card */
+
 /* Winter on a phone: compact location and window controls, then the read, then everything else */
 @media (max-width: 900px) {
   body.winter-page .workspace { grid-template-areas: none; }
@@ -923,16 +952,20 @@ body.embed .mapstage .maplibregl-ctrl-bottom-right { bottom: 4px; }
   body.winter-page .side-extra { order: 5; }
   body.winter-page #locCard > .section-title, body.winter-page #winCard > .section-title { display: none; }
   body.winter-page #locCard .stack { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
-  body.winter-page #locCard .stack > :first-child { grid-column: 1 / -1; } /* the search box gets its own line so its placeholder reads in full */
   body.winter-page #locCard .stack > :not(:nth-child(-n+2)) { grid-column: 1 / -1; }
   body.winter-page #locCard .stack > p:empty { display: none; }
   body.winter-page #locCard .field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   body.winter-page #runMsg { font-size: 11.5px; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; margin-top: 6px !important; }
+  body.winter-page #runMsg:has(.msg-more) { display: block; -webkit-line-clamp: unset; overflow: visible; }
   body.winter-page #winCard .field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .wr-disc { display: none; }
   .wr-cell { padding: 10px 12px; }
   .wr-nums b { font-size: 24px; }
   .wr-grid { gap: 8px; }
+}
+@media (max-width: 479px) {
+  /* side by side, the search box cut its hint short ("City, ZIP, venue or a"): stack it over Quick pick on a phone */
+  body.winter-page #locCard .stack { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Overview tiles on a phone: icon beside the name, one line of description, one status line; all four in view */
@@ -941,96 +974,77 @@ body.embed .mapstage .maplibregl-ctrl-bottom-right { bottom: 4px; }
   .tooltile .tt-ic { grid-row: 1; padding-top: 0; align-items: center; }
   .tooltile > .tt-name { grid-column: 2; align-self: center; }
   .tooltile > .tt-what, .tooltile > .tt-status { grid-column: 1 / -1; }
-  /* a phone shows a short description that fits one line, never a sentence cut off mid-word; the full one stays for screen readers */
-  .tt-what { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .tooltile > .tt-short { display: block; grid-column: 1 / -1; font-size: 12px; color: var(--muted); line-height: 1.35; }
+  .tt-what { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .tt-what { -webkit-line-clamp: 1; }
   .tt-status { margin-top: 2px; line-height: 1.4; font-size: 11.5px; }
   .home-start .group-title { display: none; }
 }
 /* narrowest phones (iPhone SE): the name and its live status; the status is never cut off */
-@media (max-width: 360px) { .tt-what, .tooltile > .tt-short { display: none; } .tt-name { font-size: 14.5px; } }
+@media (max-width: 360px) { .tt-what { display: none; } .tt-name { font-size: 14.5px; } }
 /* Overview: the embedded Weather threats map and 7-day panel */
 .ov-threats { position: relative; height: 620px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
 .ov-threats iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 @media (max-width: 700px) { .ov-threats { height: 640px; } }
+.msg-more { margin-top: 4px; }
+.msg-more summary { cursor: pointer; width: max-content; }
+.msg-more ul { margin: 4px 0 0; padding-left: 18px; }
 
-/* Weather Records & Milestones (records-ui.js): Overview highlights and Almanac "Historical Insights & Fun Facts" */
-.rec-status { display: inline-block; font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line, #3334); color: var(--muted); margin-right: 8px; vertical-align: 1px; white-space: nowrap; }
-.rec-status[data-status="final"] { color: var(--accent); border-color: var(--accent); }
-.rec-status[data-status="preliminary"] { color: var(--monitor, #b45309); border-color: var(--monitor, #b45309); border-style: dashed; }
-/* Record Spotlight (Almanac, top) and the climate-table row badge */
-.rec-spot { border: 2px solid var(--accent); background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 12%, transparent), transparent 60%); }
-.spot-kick { font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
-.spot-star { font-size: 14px; margin-right: 2px; }
-.spot-h { font-size: clamp(19px, 2.6vw, 26px); line-height: 1.2; margin: 0 0 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-.spot-h .rec-status { font-size: 11px; margin: 0; }
-.spot-line { font-size: 16px; margin: 0 0 6px; }
-.spot-line b { font-variant-numeric: tabular-nums; }
-.spot-more { border-top: 1px solid var(--line, #3334); padding-top: 10px; margin-top: 10px; }
-.spot-more .spot-h { font-size: 18px; }
-.spot-link { font-weight: 600; white-space: nowrap; }
-.spot-aside { font-size: 13px; color: var(--muted); margin: 10px 0 0; border-top: 1px dashed var(--line, #3334); padding-top: 8px; }
-.spot-aside .rec-status { margin: 0 4px; }
-.climo-table tr.rec-row > * { background: color-mix(in srgb, var(--accent) 10%, transparent); }
-.climo-table tr.rec-row > th { box-shadow: inset 4px 0 0 var(--accent); }
-.rec-badge { display: inline-block; margin: 2px 0 2px 8px; padding: 1px 7px; border-radius: 999px; border: 1.5px solid var(--accent); color: var(--accent); font: 700 10.5px/1.5 inherit; letter-spacing: .04em; text-transform: uppercase; vertical-align: 2px; white-space: nowrap; }
-.rec-badge[data-status="preliminary"] { border-style: dashed; }
-.rec-status[data-status="unconfirmed"] { color: var(--muted); border-color: var(--muted); }
-.rec-status[data-status="forecast"] { color: var(--muted); border-style: dotted; font-style: italic; }
-.rec-ov-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-bottom: 8px; }
-.rec-ov-h .group-title { margin: 0; }
-.rec-ov-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
-.rec-ov-item { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--line, #3334); border-left: 3px solid var(--accent); border-radius: 10px; }
-.rec-ov-item b { font-size: 15px; line-height: 1.3; }
-.rec-ov-item .rec-status, .rec-fact-h .rec-status { align-self: flex-start; max-width: 100%; white-space: normal; }
-.rec-ov-body { font-size: 13.5px; color: var(--text); line-height: 1.4; }
-.rec-ov-more { font-size: 12.5px; margin-top: 2px; }
-.rec-facts { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 12px; }
-.rec-fact { padding: 12px 0 0; border-top: 1px solid var(--line, #3334); }
-.rec-fact:first-child { border-top: 0; padding-top: 0; }
-.rec-fact-h b { font-size: 16px; }
-.rec-fact p { margin: 6px 0; line-height: 1.45; }
-.rec-ev { font-size: 12.5px; color: var(--muted); }
-.rec-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
-.rec-copytext { flex: 1 1 260px; font-size: 13.5px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 8%, transparent); quotes: none; }
-.rec-copied { font-size: 12px; color: var(--muted); }
-.rec-legend { font-size: 12.5px; }
-.rec-src { font-size: 12px; }
-@media (max-width: 600px) { .rec-ov-list { grid-template-columns: 1fr; } .rec-fact-h b { font-size: 15px; } }
-@media print { .rec-copy button { display: none; } }
-
-/* ---------- site frame: one page width, one tool row ----------
-   Header, tool row, alerts and footer line up with the page content on wide screens (the same left and right edges),
-   so every page sits in one centred column. A page with a wider or narrower layout sets --page-max. */
-:root { --page-max: 1320px; }
-body:has(.workspace.single) { --page-max: 1180px; }
-body:has(.workspace.maps2) { --page-max: 1500px; }
-body.forecast-focus { --page-max: 1440px; }
-body.forecast-focus.brief-view { --page-max: 1160px; }
-@media (min-width: 1101px) {
-  body:not(.bx):not(.threats-page):not(.embed) :is(.statusbar, .navbar, .alerts) { padding-left: max(16px, calc((100% - var(--page-max)) / 2 + 16px)); padding-right: max(16px, calc((100% - var(--page-max)) / 2 + 16px)); }
-  body:not(.bx):not(.threats-page) .foot { max-width: var(--page-max); padding-left: 16px; padding-right: 16px; }
-}
-/* phone: one row of tools that scrolls sideways (44 px targets, icon beside the label) instead of a two-row grid that
-   took a quarter of the first screen; the current tool starts in view and the right edge fades to show there is more */
-@media (max-width: 560px) {
-  body:not(.threats-page) .navbar { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 4px; padding: 6px 8px; scrollbar-width: none; scroll-snap-type: x proximity;
-    -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); }
-  body:not(.threats-page) .navbar::-webkit-scrollbar { display: none; }
-  body:not(.threats-page) .navbar a { flex: none; flex-direction: row; gap: 6px; min-height: 44px; padding: 0 12px; font-size: 11px; letter-spacing: .03em; white-space: nowrap; scroll-snap-align: start; }
-  body:not(.threats-page) .navbar a svg { width: 16px; height: 16px; }
-=======
-/* ---------- phone readability: tap targets and a text floor ----------
-   Controls a thumb has to hit are at least 44 px tall (header icon chips 40 px), and no text is set below 11 px.
-   Event Manager keeps its own tuned first screen; the Threat Map has its own styles. */
-@media (max-width: 560px) {
-  body:not(.bx):not(.threats-page) :is(.btn, .tab, .segb, .infobtn, select.input, input.input) { min-height: 44px; }
-  body:not(.bx):not(.threats-page) :is(a.btn, button.btn, .infobtn) { display: inline-flex; align-items: center; justify-content: center; }
-  body:not(.bx):not(.threats-page) details > summary { min-height: 44px; display: flex; align-items: center; }
-  body:not(.bx):not(.threats-page) .statusbar button.chip { min-height: 40px; min-width: 40px; justify-content: center; }
-  body:not(.bx):not(.threats-page) :is(.chip, .kicker, .badge, .flag, .ltd, .field-label, .btn, .site-sub, .heads-up-label, .repsens) { font-size: 11px; }
-  /* the status chip is a short label in a narrow column: 10 px with tight tracking keeps "GUIDANCE LOADED · 3:48 PM" on its line */
-  body:not(.bx):not(.threats-page) .utility #dataChip { font-size: 10px; letter-spacing: .02em; white-space: nowrap; }
-  body:not(.bx):not(.threats-page) .statusbar:has(.site-id) .utility { max-width: 176px; }
-  body:not(.bx):not(.threats-page) .statusbar .utility { flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
-}
+/* Winter site timeline (PROTOTYPE, heads-up#76 8007524812): forecast cells are filled, observed reports are outlined,
+   hours without data are hatched; "no report" is a plain empty cell */
+.strip-cell.tl { cursor: default; }
+.strip-cell.tl-miss, .sw.tl-miss { background: repeating-linear-gradient(135deg, var(--raised) 0 3px, color-mix(in srgb, var(--muted) 45%, transparent) 3px 4.5px) !important; }
+.strip-cell.tl-obs, .sw.tl-obs { box-shadow: inset 0 0 0 2px var(--text); }
+.strip-cell.tl-none, .sw.tl-none { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+.strip-cell.tl-alt { opacity: .7; }
+.sw.tl-now { background: var(--raised); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.sw.tl-key { width: 14px; height: 10px; border-radius: 2px; display: inline-block; }
+.tl-impact { margin: 8px 0 10px; font-size: 15px; font-weight: 700; line-height: 1.35; }
+.tl-impact .kicker { display: block; margin-bottom: 2px; }
+.tl-kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px 14px; margin: 0 0 10px; }
+.tl-kv div { min-width: 0; }
+.tl-kv dt { font-size: 10.5px; font-weight: 800; letter-spacing: .4px; text-transform: uppercase; color: var(--muted); }
+.tl-kv dd { margin: 1px 0 0; font-size: 13px; overflow-wrap: anywhere; }
+.tl-legend { flex-wrap: wrap; }
+.tl-sites { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+.tl-site { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+.tl-site.tl-self { background: var(--band); }
+.tl-site-h { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.tl-site-h > div { min-width: 0; overflow-wrap: anywhere; }
+.tl-site-t { margin: 4px 0 2px; font-size: 13px; line-height: 1.35; }
+.tl-site .msg { margin: 0; }
+/* Winter replay preview */
+.tl-banner { margin: 6px 0 8px; padding: 6px 10px; border-radius: 6px; font-size: 13px; line-height: 1.35; border: 1px solid var(--line); background: var(--band); }
+.tl-banner.synthetic { border-color: var(--prepare); background: color-mix(in srgb, var(--prepare) 14%, var(--raised)); }
+.tl-switch { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.tl-switch .btn[aria-pressed="true"] { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.tl-a2 { margin: 6px 0; padding: 6px 10px; border-radius: 6px; font-size: 13px; line-height: 1.35; border: 1px solid var(--line); overflow-wrap: anywhere; }
+.tl-a2.on { border-color: #60A5FA; background: color-mix(in srgb, #60A5FA 16%, var(--raised)); }
+.tl-a2.off { background: var(--raised); }
+.tl-src { margin: 4px 0 6px; padding-left: 18px; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.tl-details { font-size: 13px; line-height: 1.4; margin: 6px 0; overflow-wrap: anywhere; }
+.tl-details ul { margin: 4px 0; padding-left: 18px; }
+/* replay links lead with the replay card on phones (it does not use the location or window cards) */
+@media (max-width: 900px) { body.winter-page.tl-replay .main { order: 0; } }
+.tl-unc { margin: 2px 0 6px; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+/* the observed block under the forecast grid: its own heading and tint, same hour columns */
+.strip-row.tl-obs-head { display: block; margin-top: 14px; padding-top: 8px; border-top: 2px dashed var(--line); }
+.tl-obs-title { font-family: var(--font-mono); font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding-bottom: 2px; }
+.strip-row.tl-obs-row { background: var(--band); border-radius: 4px; padding: 3px 0; }
+.tl-leg-h { font-family: var(--font-mono); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-right: 2px; }
+/* replay, kept simple: a tag on model-guidance lines, one Details toggle, one-line site buttons */
+.tl-impact b { font-weight: 700; }
+.tl-tag { display: inline-block; font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; margin-right: 4px; vertical-align: 2px; }
+.tl-also { display: block; font-size: 14px; font-weight: 400; margin-top: 2px; }
+.tl-details > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+.tl-details[open] > summary { margin-bottom: 4px; }
+.tl-dsub { margin: 8px 0 2px; font-size: 13px; }
+.tl-sites-short { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.tl-sites-short .tl-site { padding: 0; }
+.tl-site-b { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 8px 10px; cursor: pointer; border-radius: 8px; }
+.tl-site-b:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tl-site-b[disabled] { cursor: default; }
+.tl-site-b .tl-site-t { display: block; margin: 2px 0 0; }
+.tl-sites-short .tl-site.tl-self { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+/* data profile (assets/ops-data.js sets html.data-commercial): copy about one profile's sources only */
+html.data-commercial .personal-only {display:none !important}
+html:not(.data-commercial) .commercial-only {display:none !important}

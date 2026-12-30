@@ -51,7 +51,8 @@ eq([solo.days[0].vars.hi.contributors[0].effect, solo.days[0].vars.hi.contributo
 /* NWS precipitation intervals that do not cover a day are reported as such */
 const nwsMd = { kind: "nws", h: { temperature_2m: T.map(() => 45) }, iv: { precipitation: [{ s: ms[0] - 3600e3, e: ms[11], v: 0.1 }] } };
 const covN = C.blend.coverage({ times: T, ms, dtimes: [], models: { a: A, nws: nwsMd } }, { a: 1, nws: 1 }, { a: 1, nws: 1 });
-ok(covN.days[2].vars.qpf.missing.some((m) => m.id === "nws" && /intervals do not cover/.test(m.detail)), "NWS precipitation gaps are explained in NWS terms");
+ok(covN.days[1].vars.qpf.missing.some((m) => m.id === "nws" && /intervals do not cover/.test(m.detail)), "NWS precipitation gaps are explained in NWS terms");
+ok(covN.days[2].vars.qpf.missing.some((m) => m.id === "a" && /ending through midnight/.test(m.detail)) && covN.days[2].vars.qpf.value === null, "the last day without its midnight hour: no total, and the panel says why");
 
 /* ---------- real data: a captured GFS response at CVG, plus the same model truncated mid-forecast ---------- */
 const om = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "om-cincinnati-gfs-blend.json"), "utf8"));
@@ -68,4 +69,16 @@ eq(before.map((c) => [c.id, c.share]).sort(), [["gfs_cut", 0.5], ["gfs_seamless"
 /* the full model uses the provider's own daily high where it matches the day; the copy uses its hourly
    maximum. The effect must equal an independent with/without calculation of the displayed rows. */
 near(before.find((c) => c.id === "gfs_cut").effect, rr[0].hi - C.blend.dailyRows(real, { gfs_seamless: 1 })[0].hi, 1e-9, "real GFS: effect equals displayed blend minus the displayed blend without that source");
+/* ---------- option B: a source counted once is labelled, not reported as "no data" ---------- */
+{
+  const F = ["temperature_2m", "dew_point_2m", "wind_speed_10m", "wind_gusts_10m", "wind_direction_10m", "precipitation"];
+  const hr = { h: {}, d: {} }, sm = { h: {}, d: {} };
+  F.forEach((v, k) => { hr.h[v] = T.map((_, i) => (i < 46 ? 20 + k + i / 10 : null)); sm.h[v] = T.map((_, i) => (i < 42 ? hr.h[v][i] : 50 + k)); });
+  const dd = C.blend.addSources({ times: T, ms, dtimes: [], models: { gfs_hrrr: hr, gfs_seamless: sm, a: JSON.parse(JSON.stringify(A)) } }, null, null);
+  const w2 = { gfs_hrrr: 1.5, gfs_seamless: 0.75, a: 1 }, cv = C.blend.coverage(dd, w2, w2);
+  const m0 = cv.days[0].vars.hi.missing.find((x) => x.id === "gfs_seamless"), c1 = cv.days[1].vars.hi.contributors.find((x) => x.id === "gfs_seamless");
+  eq([m0 && m0.reason, m0 && m0.of, m0 && m0.sameHours], ["same-as", "gfs_hrrr", 24], "count once: day 1 GFS shown as same as HRRR (24 of 24 hours), not no data");
+  ok(!!c1 || cv.days[1].vars.hi.missing.some((x) => x.id === "gfs_seamless" && x.reason === "same-as"), "count once: day 2 GFS either contributes on its own hours or is labelled same as HRRR");
+  eq(cv.days[2].vars.hi.contributors.some((x) => x.id === "gfs_seamless"), true, "count once: after HRRR ends, GFS contributes in full");
+}
 console.log(`ok - ${n} source-coverage checks passed`);

@@ -4,8 +4,7 @@
    original grid (maps-core), never from the display. Data: WxMan33/forecast-ops-maps. */
 (function () {
   "use strict";
-  const O = window.Ops, $ = O.$, MC = window.MapsCore, esc = O.esc, ML = window.maplibregl, SB = window.StreetBasemap;
-  const themeName = () => (document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark");
+  const O = window.Ops, $ = O.$, MC = window.MapsCore, esc = O.esc, ML = window.maplibregl;
   const Q = new URLSearchParams(location.search);
   if (Q.get("domain") === "conus" && window.MapsConus) { window.MapsConus.start(); return; } // full-CONUS beta: a separate viewer (maps-conus.js)
   const DATA = (Q.get("data") || "https://wxman33.github.io/forecast-ops-maps/data").replace(/\/$/, ""); // read before the shell rewrites the URL
@@ -112,17 +111,14 @@
       boxes.push([r.left - cr.left - 24, r.top - cr.top - 24, r.right - cr.left + 24, r.bottom - cr.top + 24]);
     });
     const clean = (name) => String(name).normalize("NFKD").replace(/[^\x20-\x7e]/g, "").trim();
-    const features = [], anchors = [], phone = W < 700, z = map.getZoom(), dense = st.street, max = phone ? (dense ? 12 : 8) : dense ? 34 : 22, gap = phone ? (dense ? 85 : 115) : dense ? 92 : 125; // the model-map look plots a value at more places
+    const features = [], anchors = [], phone = W < 700, max = phone ? 8 : 22, gap = phone ? 115 : 125, z = map.getZoom();
     const visible = (lo, la) => { const p = map.project([lo, la]);
       return p.x > 24 && p.y > 20 && p.x < W - 24 && p.y < Hh - 20 && !boxes.some(([a,b,c,d]) => p.x >= a && p.x <= c && p.y >= b && p.y <= d) ? p : null;
     };
     const L = O.location, selected = SITES.find((s) => s[0] === st.selName), venue = selected || (st.view === "venue" && L ? [L.name, +L.lat, +L.lon] : null);
-    /* the value plotted under each name: the native cell at that place, this hour (the same value the inspector reads) */
-    const F = FIELDS[st.field], plot = (lo, la) => { const c = st.P && st.man && st.P.nearest(la, lo); if (!c) return ""; const r = valueAt(st.h, c[0], c[1]);
-      if (r.v == null || !Number.isFinite(r.v)) return ""; if (st.field.startsWith("ref") && r.v < 5) return ""; return r.v.toFixed(F.units === "in" ? 2 : 0); };
-    const add = (name, lo, la, pop, kind) => features.push({ type: "Feature", geometry: { type: "Point", coordinates: [lo, la] }, properties: { name: clean(name) || "Selected site", pop, kind, t: plot(lo, la) } });
+    const add = (name, lo, la, pop, kind) => features.push({ type: "Feature", geometry: { type: "Point", coordinates: [lo, la] }, properties: { name: clean(name) || "Selected site", pop, kind } });
     if (venue && visible(venue[2],venue[1])) add(venue[0],venue[2],venue[1],1e12,"venue");
-    const minPop = dense ? (z < 6.3 ? 40000 : z < 7 ? 20000 : 8000) : z < 6.3 ? 250000 : z < 7 ? 75000 : 15000;
+    const minPop = z < 6.3 ? 250000 : z < 7 ? 75000 : 15000;
     st.base.layers.places.features.filter((f) => f.properties.pop >= minPop).slice().sort((a,b) => b.properties.pop-a.properties.pop).forEach((f) => {
       if (anchors.length >= max) return;
       const [lo,la] = f.geometry.coordinates, p = visible(lo,la);
@@ -135,7 +131,7 @@
     const map = st.map;
     map.addSource("map-labels", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
     map.addLayer({ id: "place-labels", type: "symbol", source: "map-labels", layout: {
-      "text-field": ["case", ["!=", ["get", "t"], ""], ["format", ["get", "name"], { "font-scale": 0.82 }, "\n", {}, ["get", "t"], { "font-scale": 1.18 }], ["get", "name"]], "text-font": st.street ? SB.FONT : ["Open Sans Semibold"], "text-line-height": 1.05,
+      "text-field": ["get", "name"], "text-font": ["Open Sans Semibold"],
       "text-size": ["case", ["==", ["get", "kind"], "venue"], 11.5, [">=", ["get", "pop"], 250000], 13, 11.5],
       "symbol-sort-key": ["-", 0, ["get", "pop"]], "text-padding": 20,
       "text-variable-anchor": ["top", "right", "bottom", "left"], "text-radial-offset": 0.65,
@@ -145,10 +141,8 @@
   }
 
   /* ---------- map, basemap and views ---------- */
-  async function initMap() {
-    /* the street map the Threat Map uses (assets/street-basemap.js); without it in 6 s, our own outline map below */
-    const street = SB ? await SB.load(themeName(), 6000, { variant: "model" }) : null; st.street = !!street;
-    const map = new ML.Map({ container: "map", style: street || { version: 8, glyphs: new URL("assets/maps/fonts/open-sans-v1/{fontstack}/{range}.pbf", location.href).href.replace(/%7B/g, "{").replace(/%7D/g, "}"), sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": palette().land } }] },
+  function initMap() {
+    const map = new ML.Map({ container: "map", style: { version: 8, glyphs: new URL("assets/maps/fonts/open-sans-v1/{fontstack}/{range}.pbf", location.href).href.replace(/%7B/g, "{").replace(/%7D/g, "}"), sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": palette().land } }] },
       center: [-84.5, 39.1], zoom: 6.6, minZoom: 5, maxZoom: 9, attributionControl: false, dragRotate: false, pitchWithRotate: false, renderWorldCopies: false });
     map.touchZoomRotate.disableRotation(); map.addControl(new ML.NavigationControl({ showCompass: false }), "bottom-right");
     map.addControl(new ML.AttributionControl({ compact: true, customAttribution: "NOAA HRRR · US Census (us-atlas) · Natural Earth · GeoNames (CC BY 4.0)" }), "bottom-right");
@@ -161,26 +155,7 @@
     : { land: "#f1f2ee", county: "#b9bec6", state: "#353c47", road: "#c08436", road2: "#d8b98c", river: "#5f9bd0", dma: "#1f6fb0", mask: "#ffffff", maskOp: 0.65 });
   const PAINT = { bg: ["background-color", "land"], mask: ["fill-color", "mask"], "mask-edge": ["line-color", "state"], "rivers-minor": ["line-color", "river"], rivers: ["line-color", "river"], counties: ["line-color", "county"], roads2: ["line-color", "road2"], roads: ["line-color", "road"], states: ["line-color", "state"] };
   function applyPalette() { const C = palette(), map = st.map; Object.entries(PAINT).forEach(([id, [prop, k]]) => map.getLayer(id) && map.setPaintProperty(id, prop, C[k])); if (map.getLayer("mask")) map.setPaintProperty("mask", "fill-opacity", C.maskOp); if (map.getLayer("place-labels")) { map.setPaintProperty("place-labels", "text-color", css("--text", "#e8eaee")); map.setPaintProperty("place-labels", "text-halo-color", css("--bg", "#0b0d12")); } drawLabels(); }
-  /* our layers on the street map, in the Threat Map's order: model field and mask → boundaries (street map's, its clearer
-     state lines, our counties) → see-through roads → the outside-area edge → the street map's labels → our venue label */
-  const STACK = { fills: ["weather", "mask"], boundaries: ["counties"], outlines: ["mask-edge"], labels: ["place-labels"] };
-  function addStreetBasemap() {
-    const map = st.map, b = st.base.layers, C = palette();
-    ["counties"].forEach((k) => b[k] && map.addSource(k, { type: "geojson", data: b[k] }));
-    map.addLayer(layer);
-    map.addSource("mask", { type: "geojson", data: { type: "Feature", geometry: { type: "Polygon", coordinates: [[[-100, 30], [-70, 30], [-70, 48], [-100, 48], [-100, 30]], st.mesh.extent.slice().reverse()] } } });
-    map.addLayer({ id: "mask", type: "fill", source: "mask", paint: { "fill-color": C.mask, "fill-opacity": C.maskOp } });
-    map.addLayer({ id: "mask-edge", type: "line", source: "mask", paint: { "line-color": C.state, "line-width": 1, "line-dasharray": [2, 2], "line-opacity": 0.6 } });
-    if (b.counties) map.addLayer({ id: "counties", type: "line", source: "counties", paint: { "line-color": C.county, "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.3, 9, 0.9], "line-opacity": 0.8 } });
-    SB.stateLines(map, themeName() === "light", { strong: true });
-    addMapLabels(); SB.stack(map, STACK); applyPalette();
-    let swapping = 0;
-    window.addEventListener("ops:theme", async () => { const my = ++swapping, next = await SB.load(themeName(), 6000, { variant: "model" }); if (my !== swapping) return;
-      if (next) { SB.swapTheme(map, next); SB.stateLines(map, themeName() === "light", { strong: true }); SB.stack(map, STACK); } applyPalette(); });
-    map.on("render", drawLabels);
-  }
   function addBasemap() {
-    if (st.street) return addStreetBasemap();
     const map = st.map, b = st.base.layers, C = palette();
     Object.entries(b).filter(([k]) => k !== "dma").forEach(([k, v]) => map.addSource(k, { type: "geojson", data: v }));
     map.addLayer(layer);
@@ -206,9 +181,13 @@
     /* closest zoom = the Cincinnati DMA view. Landscape: the whole DMA fits inside the map (clear of the overlays).
        Portrait phone: the DMA fills the map's height; fitting its width into ~390 px would make 3-km cells ~3 px wide. */
     const c = map.getContainer(), w = c.clientWidth, h = c.clientHeight, PAD = DMAPAD();
-    const zFit = map.cameraForBounds(dma, { padding: PAD }).zoom, mY = (la) => Math.log(Math.tan(Math.PI / 4 + (la * Math.PI) / 360)) / (2 * Math.PI);
+    /* cameraForBounds gives undefined when the map is smaller than the padding (a squeezed or mid-layout container,
+       e.g. while a page is resized or torn down); keep the last limits rather than throw */
+    const camFit = map.cameraForBounds(dma, { padding: PAD }), camExt = map.cameraForBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: 10 });
+    if (!camFit || !camExt) return;
+    const zFit = camFit.zoom, mY = (la) => Math.log(Math.tan(Math.PI / 4 + (la * Math.PI) / 360)) / (2 * Math.PI);
     const zH = Math.log2((h - 40) / (512 * (mY(dma[1][1]) - mY(dma[0][1])))); // a scale limit, so the overlays' padding is not subtracted
-    const zDMA = w >= h ? zFit : Math.max(zFit, zH), zExt = map.cameraForBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: 10 }).zoom;
+    const zDMA = w >= h ? zFit : Math.max(zFit, zH), zExt = camExt.zoom;
     map.setMaxZoom(zDMA); map.setMinZoom(Math.max(4, zExt - 0.6));
     map.setMaxBounds([[Math.min(...xs) - 2.5, Math.min(...ys) - 1.8], [Math.max(...xs) + 2.5, Math.max(...ys) + 1.8]]);
     st.limits = { zDMA, ext: [[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]] };
@@ -216,7 +195,7 @@
   function goView(v, animate = true) {
     if (!st.limits) return;
     const map = st.map, opt = { padding: { top: 70, bottom: 90, left: 16, right: 16 }, duration: animate ? 600 : 0 };
-    if (v === "dma") { const c = map.cameraForBounds(st.base.dma.bounds, { padding: DMAPAD() }); map.easeTo({ center: c.center, zoom: st.limits.zDMA, duration: opt.duration }); } // the DMA view is the closest permitted zoom
+    if (v === "dma") { const c = map.cameraForBounds(st.base.dma.bounds, { padding: DMAPAD() }); if (!c) return; map.easeTo({ center: c.center, zoom: st.limits.zDMA, duration: opt.duration }); } // the DMA view is the closest permitted zoom
     else if (v === "venue") { const L = O.location; if (!st.limits || !L || !st.P.nearest(+L.lat, +L.lon)) { note("The saved venue is outside the model data area."); return; } map.easeTo({ center: [+L.lon, +L.lat], zoom: Math.min(map.getZoom() + 1, map.getMaxZoom()), duration: opt.duration }); }
     else map.fitBounds(TRISTATE, opt); // fixed Tri-State bounds, independent of how large the model data area is
     st.view = v; O.store.set("maps2_view", v); document.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === v))); syncLabels();
@@ -386,7 +365,7 @@
     /* phones: the info box sits just below the (wrapping) control rows */
     const place = () => { $("mapInfo").style.top = innerWidth < 700 ? `${$("mapCtl").offsetTop + $("mapCtl").offsetHeight + 4}px` : ""; };
     if (window.ResizeObserver) new ResizeObserver(place).observe($("mapCtl")); place(); syncLabels();
-    let rz = null; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { limits(); place(); syncLabels(); }, 200); });
+    let rz = null; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { st.map.resize(); limits(); place(); syncLabels(); }, 200); });
     st.layer = layer; window.__maps = st; // test hook (read-only use)
     window.MapEmbed = {
       state: embedState,

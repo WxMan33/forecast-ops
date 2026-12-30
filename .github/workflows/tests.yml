@@ -18,14 +18,19 @@ jobs:
   core:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 20
-      - run: node tests/threats-core.test.js && node tests/threats-colors.test.js && node tests/threats-feeds.test.js && node tests/threats-pns.test.js && node tests/threats-md.test.js && node tests/threats-match.test.js && node tests/threats-outlook.test.js && node tests/threats-rain.test.js && node tests/threats-site.test.js && node tests/threats-radar.test.js && node tests/threats-no-claim.test.js && node tests/threats-functions.test.mjs
+      - run: node tests/event-lead.test.js
+      - run: node tests/self-hosted-fonts.test.js
+      - run: node tests/actions-pinned.test.js
+      - run: node tests/threats-core.test.js && node tests/threats-colors.test.js && node tests/threats-codes.test.js && node tests/threats-feeds.test.js && node tests/threats-match.test.js && node tests/threats-outlook.test.js && node tests/threats-functions.test.mjs
+      - run: node tests/official-hazards.test.js
       - run: node tests/severe-research.test.js
       - run: node tests/severe-daily.test.js
       - run: node tests/severe-contours.test.js
+      - run: node tools/model-pack-check.js
       - run: python tests/severe-daily.test.py
       - run: python tools/severe/model_registry.py --check
       - run: pip install numpy==2.3.5 scipy==1.17.0 shapely==2.2.0 && python tests/severe-display-mask.test.py
@@ -37,6 +42,8 @@ jobs:
       - run: python tests/severe-replay-source.test.py
       - run: node tests/calendar-provider.test.js
       - run: node tests/forecast-support.test.js
+      - run: node tests/winter-negative-snowfall.test.js
+      - run: node tests/winter-snow-hours.test.js
       - run: node tests/core.test.js
       - run: node tests/fixtures.test.js
       - run: node verify/tests/verify.test.js
@@ -62,8 +69,34 @@ jobs:
       - run: node tests/astronomy.test.js
       - run: node tests/record-watch.test.js
       - run: node tests/impact-flags.test.js
+      - run: node tests/point-sources-airports.test.js
+      # unit tests that were in no workflow (heads-up#84); all offline. ci-coverage fails if any test file is left out again
+      - run: node tests/commercial-guard.test.js && node tests/ops-point.test.js && node tests/page-credits.test.js && node tests/ecmwf-credit.test.js && node tests/points-url.test.js
+      - run: node tests/event-days.test.js && node tests/event-planner.test.js && node tests/event-slots.test.js
+      - run: node tests/snow-odds.test.js && node tests/winter-timeline.test.js
+      - run: node tests/ci-coverage.test.js
+      - run: node tests/broadcast-pop-files.test.js
+      - run: node tests/impact-disclosure.test.js
       - run: node tests/next48-heads-up.test.js
+      - run: node tests/impact-cold-season.test.js
       - run: python tools/rrfs-point-test.py
+      - name: Point files (noaa-points), offline, including the quality contract when present
+        run: pip install -q eccodes==2.50.0 && python tools/noaa-points-test.py
+      - name: International point files (intl-points), offline, with the licence gate end to end
+        run: python tools/intl-points-test.py
+      - name: GEM availability from ECCC's AMQPS announcements (gem_amqp), offline, with a fake-broker run through the pinned sr3
+        # its own venv: this job has no setup-python, and on the runner's system Python the pinned install succeeded yet sr3
+        # did not import (PR #276); a venv holds only the pinned, hashed packages
+        run: python -m venv "$RUNNER_TEMP/sr3" && "$RUNNER_TEMP/sr3/bin/python" -m pip install -q --require-hashes -r tools/requirements-gem-amqp.txt && FO_REQUIRE_SR3=1 "$RUNNER_TEMP/sr3/bin/python" tools/gem-amqp-test.py
+      - name: Data-quality reader (codes v1), when present
+        if: hashFiles('tests/data-quality.test.mjs') != ''
+        run: node tests/data-quality.test.mjs
+      - name: Event Manager paid-export guard, when present
+        if: hashFiles('tests/paid-export-guard.test.mjs') != ''
+        run: node tests/paid-export-guard.test.mjs
+      - name: Point files on R2 (sync planner and fallback loader), when present
+        if: hashFiles('tools/points-r2-plan-test.py') != '' && hashFiles('tests/points-r2.test.js') != ''   # both files, not either
+        run: python tools/points-r2-plan-test.py && node tests/points-r2.test.js
       - run: node tests/forecast-clock.test.js
       - run: node tests/scoped-weights.test.js
       - run: node tests/maps.test.js
@@ -77,24 +110,26 @@ jobs:
       - run: node tests/event-backup.test.js
       - run: node tests/event-daylight.test.js
       - run: node tests/event-hourly-charts.test.js
+      - run: node tests/event-ask.test.js
       - run: node tests/event-outlook.test.js
-      - run: node tests/event-lead.test.js
       - run: node tests/hourly-model.test.js
       - run: node tests/event-presets.test.js
       - run: node tests/venue-search.test.js
       - run: node tests/climate-station.test.js
+      - run: node tests/event-totals-window.test.js
+      - run: node tests/predictable-basemap.test.js
       - run: node tools/analytics/build.js --check
       - run: node tools/stamp-assets.js --check
 
   live:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 20
       - run: node tests/live.test.js
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: live-summary
@@ -105,8 +140,8 @@ jobs:
     # this site's code and compares energies and categories (tests/upp/compare.js).
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 20
       - name: Verify the pinned UPP source is unmodified
@@ -129,7 +164,7 @@ jobs:
       - name: Run original UPP and compare
         working-directory: tests/upp
         run: node cases.js && ./upp < cases.txt > fortran.out && head -4 fortran.out && node compare.js
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: upp-comparison
@@ -140,8 +175,8 @@ jobs:
   dashboard-browser:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
       - run: pip install playwright
@@ -153,7 +188,22 @@ jobs:
       - run: python tests/skywatch-race-browser.py
       - run: python tests/maps-browser.py
       - run: python tests/severe-current-browser.py
-      - uses: actions/upload-artifact@v4
+      - run: python tests/severe-conus-feed-browser.py
+      - run: python tests/severe-conus-six-feed-browser.py
+      - name: Threat Map and basemap checks (served from this checkout; recorded or synthetic feeds, basemap tiles from OpenFreeMap)
+        run: |
+          npm install --no-save playwright@1.48.2 && npx playwright install chromium
+          python3 -m http.server 8765 >/dev/null 2>&1 &
+          for i in $(seq 1 20); do curl -fs http://localhost:8765/ >/dev/null && break; sleep 0.5; done
+          node tools/basemap-green-check.js http://localhost:8765 /tmp/basemap-green
+          node tools/threats-a11y-check.js http://localhost:8765 /tmp/threats-a11y
+          node tools/threats-alert-colors-check.js http://localhost:8765 /tmp/threats-alert-colors
+          node tools/threats-county-lines-check.js http://localhost:8765
+          node tools/threats-daycards-check.js http://localhost:8765 /tmp/threats-daycards
+          node tools/threats-gauge-hydrograph-check.js http://localhost:8765 /tmp/threats-gauge-hydrograph
+      - name: Severe and Storm timing public pages (no Open-Meteo; model guidance only with ?data=personal; NOAA NBM thunder chance)
+        run: npm install --no-save playwright@1.48.2 && npx playwright install chromium && node tools/severe-public-check.js && node tools/nbm-thunder-check.js
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: dashboard-browser
@@ -170,8 +220,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 20
       - run: |

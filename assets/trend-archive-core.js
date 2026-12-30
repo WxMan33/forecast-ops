@@ -40,6 +40,23 @@
   const fmt = (field, v) => (field === "qpf" ? `${v.toFixed(2)}″` : field === "sn" ? `${v.toFixed(1)}″` : `${v.toFixed(0)}°F`);
   const sgn = (field, v) => (v > 0 ? "+" : v < 0 ? "−" : "±") + fmt(field, Math.abs(v)).replace("°F", "°");
 
+  /* A calendar day's precipitation from an archived row: the hours ending in (local 00:00, next 00:00],
+     the same 24 hours for every source and run. Rows captured with that rule say qpfRule "hour-ending".
+     Older rows summed the hours labelled 00:00-23:00 (an hour early), so for them only the
+     deterministic timing total, which already uses the hour-ending hours, is used. Negative model
+     amounts count as 0, so a total is never shown as -0.00. Returns {v} or {v: null, why}. */
+  function dayQpf(r) {
+    if (!r) return { v: null, why: "not in this run" };
+    if (r.qpfRule === "hour-ending") return finite(r.qpf) ? { v: Math.max(0, r.qpf) } : { v: null, why: "incomplete hours" };
+    const t = r.timing;
+    if (t && ["wet", "quiet"].includes(t.status) && !t.members && finite(t.total)) return { v: Math.max(0, t.total) };
+    if (t && t.status === "limited" && !t.of) return { v: null, why: "incomplete hours" };
+    if (t && (t.members != null || t.of != null)) return { v: null, why: "ensemble day not archived by hour-ending hours yet" };
+    if (t && t.status === "intervals") return { v: null, why: "NWS intervals not archived by hour-ending hours yet" };
+    return { v: null, why: "unavailable" };
+  }
+  const value = (r, f) => (f === "qpf" ? dayQpf(r).v : r[f]);
+
   /* rows of one source in two runs -> per-day comparable values (identical windows and coverage only) */
   function compareSource(curRows, refRows) {
     const out = [];
@@ -47,10 +64,12 @@
       const p = refRows && refRows[day]; if (!p || !same(r.win, p.win)) return;
       const item = { day, fields: {}, timing: null, limited: [] };
       ["hi", "lo", "qpf", "sn"].forEach((f) => {
-        if (!finite(r[f]) || !finite(p[f])) return;
+        const a = value(r, f), b = value(p, f);
+        if (!finite(a) || !finite(b)) return;
+        if (f === "sn" && r.qpfRule !== p.qpfRule) { item.limited.push("snowfall: the runs add up different hours"); return; }
         if (r.support && p.support && !same(r.support[f], p.support[f])) { item.limited.push(`${f}: member coverage changed`); return; }
         if (f === "qpf" && (r.prorated || p.prorated)) { item.limited.push("precipitation: interval timing limits the comparison"); return; }
-        item.fields[f] = { from: p[f], to: r[f], delta: r[f] - p[f] };
+        item.fields[f] = { from: b, to: a, delta: a - b };
       });
       const a = p.timing, b = r.timing, ok = (t) => t && ["wet", "quiet"].includes(t.status) && !t.members;
       if (ok(a) && ok(b)) item.timing = { from: a, to: b };
@@ -116,6 +135,32 @@
     return { lagH, lines: summarize(perSource, opts), perSource, skipped };
   }
 
-  const api = { VERSION, cycles, cycleId, cycleLabel, pairs, compareSource, summarize, trend, WORD };
+  /* Calendar-day precipitation for each source's newest confirmed run, with the same day from its run
+     lagH hours earlier when that day has the identical window. Sources without a confirmed run (GEM
+     pending, RRFS unavailable, ...) are listed with the archive's reason, never as 0. */
+  function dayTotals(index, files, lagH) {
+    const cyc = (index.cycles || []).slice().sort((a, b) => Date.parse(b.cycle) - Date.parse(a.cycle)), ids = [];
+    cyc.forEach((c) => Object.keys(c.sources || {}).forEach((id) => { if (!ids.includes(id)) ids.push(id); }));
+    const P = new Map(pairs(index, lagH).map((p) => [p.id, p])), top = cyc[0];
+    const rows = ids.map((id) => {
+      const p = P.get(id);
+      if (!p) { const st = cyc.map((c) => c.sources[id]).filter(Boolean), s = st[0]; return { id, run: null, cells: {}, why: `${(s && s.why) || "no confirmed run archived"}${st.length > 1 && st.every((x) => x.identity === s.identity) ? `; ${s.identity} in all ${st.length} archived cycles` : ""}` }; }
+      const a = files[p.cur.file]; if (!a) return { id, run: p.cur.cycle, cells: {}, why: "archive file unavailable" };
+      const b = p.ref ? files[p.ref.file] : null, comparable = !!b && a.tz === b.tz && same(a.loc, b.loc) && a.method === b.method, cells = {};
+      Object.entries(a.rows || {}).forEach(([day, r]) => {
+        const q = dayQpf(r), o = comparable && b.rows && b.rows[day] && same(b.rows[day].win, r.win) ? dayQpf(b.rows[day]) : null;
+        cells[day] = { v: q.v, why: q.why || null, win: r.win, ref: o && o.v != null ? o.v : null, prorated: !!r.prorated };
+      });
+      const s0 = top && top.sources[id], note = s0 && s0.identity !== "confirmed-run" && Date.parse(top.cycle) > p.cur.cycle ? `${cycleLabel(Date.parse(top.cycle))} ${s0.identity}: ${s0.why || "not archived"}` : null;
+      return { id, run: p.cur.cycle, ref: p.ref ? p.ref.cycle : null, cells, note };
+    });
+    /* one window per day: a cell whose window differs from the day's is not shown as that day */
+    const days = [...new Set(rows.flatMap((r) => Object.keys(r.cells)))].sort(), win = {};
+    days.forEach((d) => { const c = rows.map((r) => r.cells[d]).find((x) => x && x.win); win[d] = c ? c.win : null; });
+    rows.forEach((r) => Object.entries(r.cells).forEach(([d, c]) => { if (!same(c.win, win[d])) r.cells[d] = { v: null, why: "different hours from the other models", win: c.win, ref: null }; }));
+    return { lagH, days, win, rows };
+  }
+
+  const api = { VERSION, cycles, cycleId, cycleLabel, pairs, dayQpf, compareSource, summarize, trend, dayTotals, WORD };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.TrendArchive = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

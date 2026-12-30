@@ -32,7 +32,7 @@ function buildData(raw) {
     SRC.ENS_VARS.forEach((v) => { ens.ens[m.id][v] = Object.keys(j.hourly).filter((k) => (k === v || k.startsWith(v + "_")) && Array.isArray(j.hourly[k])).sort((a,b) => a.localeCompare(b)).map((k) => align(j, j.hourly[k])); });
   });
   const nwsAxis = raw.nws && raw.nws.grid ? C.nws.onAxis({ parts: { grid: raw.nws.grid } }, ms) : null;
-  B.addSources(data, ens, nwsAxis);
+  B.addSources(data, ens, nwsAxis, { countOnce: false }); /* frozen recipes are scored on the sources as delivered */
   return data;
 }
 

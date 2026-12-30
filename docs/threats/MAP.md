@@ -1,238 +1,172 @@
-# Weather Threats map: how it behaves now (2026-11-25)
+# Weather Threats map: how it behaves now (combined preview, 2026-11-24)
 
-| Where | What it runs |
+Preview: `https://claude-threats-em-combined.forecast-ops-beta.pages.dev/threats` (branch `claude/threats-em-combined`).
+Shared beta, production and navigation are unchanged. Sources are listed in `SOURCES.md`; the NWS forwarder in `NWS-FUNCTION.md`.
+
+## Next 7 days: the dashboard (the first view on a fresh visit)
+
+A fresh live visit (no `layers`, `view`, selection or aviation in the link) opens on **Next 7 days at <venue>**: a headline naming
+the highest threat ahead (with its day and source), NWS alerts at the venue now or scheduled, then one card per local day. Map
+layers stay off until chosen; the dashboard loads only its own sources (about 45 requests, 3–4 s), and refreshes every 10 minutes.
+
+| Line | Source (at the venue's point) |
 |---|---|
-| Main site: `https://wxman33.github.io/forecast-ops/threats.html`, plus the Overview card | `main` |
-| Shared beta (`beta-previews`, raw.githack.com) | `main`'s map, plus Event Manager's Weather Threats section (beta only) |
-| Rainfall preview: `https://claude-threats-rain.forecast-ops-beta.pages.dev/threats` | `claude/threats-rain` (not on main or the beta yet) |
-| Combined beta preview (rainfall + Event Manager): `https://claude-threats-em-combined.forecast-ops-beta.pages.dev` | `claude/threats-em-combined` (isolated; not the shared beta) |
+| NWS alerts now and scheduled | `api.weather.gov/alerts/active?point=` (through `/api/nws`) |
+| Severe storms | SPC Days 1–3 categorical (highest at the venue) and Days 4–8 15%/30%; Days 6–8 "predictability too low" shown as a limit |
+| Excessive rainfall | WPC Days 1–5 |
+| Winter | WPC WSSI-P (highest level with at least a 30% chance) |
+| Fire weather | SPC fire Days 1–8 |
+| Tropical | NHC cone or 7-day formation area over the venue |
+| River | NOAA gauges within 25 mi forecast or observed at minor flooding or worse |
+| Gusts, heat index, feels-like, rain chance | NWS forecast grid (7 days) |
+| Air quality | AirNow forecast |
+| Nearby | a higher SPC or WPC area within 100 mi, with distance and direction, one level lower |
 
-The main site and the githack betas read the NWS, SPC and WPC files that refuse browsers through the Cloudflare Pages functions
-at `https://forecast-ops-beta.pages.dev/api/…`. NOAA map services (`mapservices.weather.noaa.gov`: radar, rainfall, WPC outlooks,
-WSSI, NHC, MDs) answer browsers directly. Sources are listed in `SOURCES.md`; the NWS forwarder is described in `NWS-FUNCTION.md`.
+Levels (Low, Moderate, High, Extreme) only order and colour; each line keeps the source's wording. A source that doesn't answer
+makes that day "not confirmed", never quiet. Each line opens the map on its view and layer. Logic: `assets/threats-outlook.js`
+(`tests/threats-outlook.test.js`).
 
 ## Opening the map
 
-- **A fresh visit** (no `layers`, `view`, selection or aviation in the link) opens on **Next 7 days at <venue>** in automatic layers
-  (below). A venue link without `tz=` uses the venue's own time zone: the NWS point record first, Open-Meteo as fallback, shown
-  the way people say it ("Eastern Time (EST)", or "EST/EDT" across a clock change).
-- **Links keep their selection.** These restore as sent and switch automatic layers off: `layers=`, `view`, `scope`, `sel`, venue,
-  airports, altitude, `radar`, `pin`, `rain`. `?layers=none` opens with nothing on; `?radar=0` without radar.
-- **Demo and archived samples** open with every layer on.
-
-## Automatic layers (fresh visit, until a layer is chosen)
-
-- **Always:** radar (NOAA MRMS reflectivity) plus the NWS warnings, watches and advisories layers: Severe storms, Flooding, Winter,
-  Heat & cold, Wind & visibility, Tropical and Coastal.
-- **Added only when conditions near the venue call for them** (`autoNeed()` in `assets/threats.js`):
-
-| Added | When |
-|---|---|
-| SPC outlooks, MDs, storm reports | a severe alert within 250 km (about 155 mi), or an SPC risk at the venue in Days 1–3 |
-| WPC excessive rainfall | a flood alert within 250 km, or a WPC rainfall risk at the venue in Days 1–3 |
-| NHC | a tropical alert within 800 km, or an NHC area at the venue in the next 7 days |
-| Fire layer | a fire alert within 150 km, or an SPC fire risk at the venue |
-| Smoke & air layer | an unhealthy AirNow forecast at the venue (Days 1–2) |
-| Rainfall overlay (preview) | Flooding needed: a flood warning or advisory near the venue shows **rain that has fallen**, otherwise **rain still to come** |
-
-- The layer picker says the map is automatic and why each extra is on. Choosing any layer, preset, Show all or Clear all
-  switches to the user's own selection, and nothing changes automatically after that.
-- **River gauges** (NOAA NWPS) load and draw only where a **Flood Warning** (river, areal or flash) is in effect in view. Otherwise
-  their source row says "Not loaded · no flood warning in view", and it updates as the map is panned. The 7-day panel still makes one
-  lookup within 25 mi of the venue for rivers forecast to flood.
-
-## Auto for the site, active alerts and labels (combined preview, `fde6af2`)
-
-- **One site assessment** (`siteAssess()` in `assets/threats.js`) feeds the 7-day dashboard, Auto and the alert strip. It also
-  fixes forecast-only triggers, which read a field the stored answer never had.
-- **Coverage** is decided three ways, then merged:
-  - storm-based warnings by their polygon;
-  - zone-listed alerts by the site's own NWS zones (forecast zone, county, fire-weather zone, from the point record), with no
-    outline needed;
-  - NWS's own point check.
-
-  **Nearby** means the alert's real edge is within 50 mi, outside the alert area. **Coverage unknown** means neither test can
-  answer yet.
-- **7-day answers are cached and requested per site**, so a slow answer for an earlier site can't be stored as the current one
-  (tested A → B → A with B answering last).
-- **A fresh visit opens on the site** at venue zoom, in **Auto for this site**. The summary reads "Auto · Radar + alerts" or
-  "Auto · Flooding + Radar"; any layer change makes it "Manual · …". The picker says why each group is on, and **Return to Auto
-  for this site** restores it. National is one tap away.
-- **Active alerts strip** above the 7 days: **In effect at this site**, **Nearby · outside the alert area**, **Coverage
-  unknown**. Each alert shows:
-  - its official name;
-  - its NWS impact tag (Tornado Emergency, Flash Flood Emergency, Destructive, Considerable);
-  - start and expiration in the site's time;
-  - the issuing office, Show on map, and the NWS bulletin.
-
-  Quiet days read "No significant hazards identified" and keep the expected weather.
-- **Labels:** every area and marker is still drawn. Text priority:
-  - alerts covering the site, emergencies, tornado and the most urgent warning types: any zoom;
-  - other warnings: from zoom 5.5;
-  - advisories: from 6.5.
-- **Flooding group:** gauges within 25 mi of the site at, or forecast to reach, action stage show without a warning. They list
-  now, forecast (with its time) and NWPS flood stages; this covers river, lake and tide gauges. A gauge at minor flooding or
-  worse also switches on the Flooding extras (WPC rainfall and the rainfall overlay).
-- **Checks:** `tools/threats-auto-check.js` 18/18. It covers quiet CVG; WPC-only and SPC-only risk (with that family's NWS alerts
-  removed from the feed); active flooding; a gauge near a site; a critical-alert replay (synthetic Tornado Emergency, desktop and
-  phone); A → B → A; manual links; Return to Auto.
-
-## Next 7 days (the first view)
-
-The headline names the highest threat ahead, with its day and source. Below it: NWS alerts at the venue now or scheduled, then one
-card per local day. Sources at the venue's point:
-- NWS alerts;
-- SPC Days 1–3 (categorical) and Days 4–8 (15%/30%; "predictability too low" shown as a limit, not a failure);
-- WPC excessive rainfall Days 1–5;
-- WPC WSSI-P;
-- SPC fire Days 1–8;
-- NHC;
-- AirNow;
-- NOAA river gauges within 25 mi;
-- NWS grid (gusts, heat index, feels-like, rain chance).
-
-"Nearby" is a higher SPC or WPC area within 100 mi, shown one level lower. A source that doesn't answer makes that day "not
-confirmed", never quiet. About 45 requests, refreshed every 10 minutes; a failed lookup is retried after a minute. The logic is in
-`assets/threats-outlook.js`.
-
-**Forecast highlights for this site** (NWS forecast grid; not alerts or outlooks, and never worded as one):
-- heavy rain: the wettest rolling 24 h of forecast amounts at 1 in or more (`?hlrain=`);
-- wintry mix: snow, sleet or freezing rain at least possible;
-- lingering rain: 6 h or more of rain likely, with the weekday commutes it covers;
-- heat: heat index of 90°F or more (`?hlheat=`).
-
-They lead the panel when no warning covers the site and no official outlook is level 2 or higher. If the grid doesn't load:
-"Forecast highlights not available". If NWS serves the grid with layers empty (this happened on the shared beta on
-2026-11-25: no rain amounts and no weather types, while the rain chance was 100%), the panel says "Not fully checked" and names
-what couldn't be checked, today's card and the lead say not confirmed, and the headline is "in the sources that answered".
-A grid without a heat index (normal outside summer) still counts as checked while temperatures are there. Replay:
-`tools/lib/grid-replay.js` scenario `partial`, `?testreplay=`.
-
-## Rainfall overlays (preview `claude-threats-rain`; with Flooding)
-
-| | Rain that has fallen | Rain still to come |
-|---|---|---|
-| Source | NOAA MRMS QPE (radar-only estimate), image service `obs/mrms_qpe` | WPC QPF, map service `precip/wpc_qpf` |
-| Periods | Past 1, 24 or 72 hours (picker) | Days 1–3 total, or Day 1, 2 or 3. By default it follows the Time tab: Day N view shows Day N, other views show Days 1–3 |
-| Time shown | When the window ended, e.g. "24 hours ending Tue, Nov 24, 10:00 PM EST" | Issuance and exact period, e.g. "Days 1–3: Tue, Nov 24, 7:00 PM EST – Fri, Nov 27, 7:00 PM EST · issued Tue, Nov 24, 5:25 PM EST" |
-| Coverage | CONUS, Alaska, Hawaii, Caribbean; 1 km | CONUS |
-| Drawn as | NOAA-rendered image tiles for the area in view, with NOAA's own colour scale and legend swatches (each window has its own scale) | NOAA-rendered image tiles for the area in view (WPC's colours), with WPC's legend |
-| Refresh | Window list checked every 10 min; new tiles only when a new window ends | Issuance checked every 10 min; new tiles only when WPC issues |
-| Old | Window ended more than 3 h ago: "N h ago (delayed)" | Issued more than 18 h ago, or the period has ended: "older than expected" |
-
-- **Only one rainfall overlay is drawn at a time.** Both use NOAA's rainfall colours, and NOAA's map service can't redraw the WPC
-  areas as outlines: its custom-style option returns empty images, checked 2026-11-25. Turning one on turns the other off. The
-  venue view lists **both amounts**, from point lookups of a few hundred bytes:
-  - fallen: "less than 0.01 in over the past 24 hours · window ended …";
-  - to come: a WPC range such as "1.50–1.75 in · Days 1–3: … · issued …".
-- **Venue amounts from MRMS are converted from millimetres.** The service says inches, but its point values are millimetres; its
-  own rendering classes them as value / 25.4 inches. See `SOURCES.md`.
-- **Nothing reads as "no rain" without an answer.** A refused service shows:
-  - in the source row: "Not responding · not drawn";
-  - in the legend: "Not responding: not drawn";
-  - in the venue view: "… at the venue is unknown".
-
-  An earlier answer that stops refreshing shows "Last answer: … · not responding now". A map image that fails is named in the source
-  row.
-- **Links:** `rain=obs24` (or `obs1`, `obs72`), `rain=fcst` (or `fcst1-3`, `fcst1` … `fcst3`). A rainfall link without
-  `layers=` opens Flooding with it.
+- **A fresh live visit** opens the panel on the 7-day dashboard with the map behind it showing **radar and the current NWS
+  warnings, watches and advisories**: Severe storms (with storm reports and MDs), Flooding, Winter, Heat & cold, Wind & visibility,
+  Tropical and Coastal. Fire, Smoke & air and Aviation stay off until chosen (the heaviest feeds). `?layers=none` opens with
+  nothing on (nothing downloaded for the map), `?radar=0` without radar.
+- **Links keep their selection:** `layers=` (and `view`, `scope`, `sel`, venue, airports, altitude, radar, `pin`) restore as sent. A Planner
+  "View on map" link opens its own layer. Demo and archived samples open with every layer on.
+- A venue link without `tz=` uses the venue's own time zone (looked up), not Eastern.
 
 ## Layers and their feeds
 
-Each layer's feeds load when it's on and stop refreshing when it's off. Turning a layer back on within its refresh interval reuses
+Each layer's feeds load when it is turned on and stop refreshing when it is off; turning it back on within its refresh interval reuses
 what it has. Opening the picker downloads nothing.
 
 | Layer | Feeds |
 |---|---|
-| Severe storms | NWS alerts; SPC MDs, Day 1–3 outlooks and storm reports (automatic: only when called for) |
-| Flooding | NWS alerts (Flash Flood, river and areal Flood Warning, Watch, Advisory); WPC excessive rainfall Days 1–3; river gauges under a flood warning; rainfall overlays (preview) |
+| Severe storms | NWS alerts, SPC MDs (NOAA map service), SPC Day 1–3 outlooks, SPC storm reports (preliminary, last 24 h) |
+| Flooding | NWS alerts (Flash Flood, and river/areal Flood Warning, Watch and Advisory), WPC excessive rainfall Days 1–3, NOAA river gauges in view at regional zoom |
 | Winter | NWS alerts (WSSI-P in the Winter view) |
-| Heat & cold | NWS alerts: Extreme Heat, Heat Advisory, Extreme Cold, Cold Weather Advisory, Wind Chill, Freeze, Frost |
-| Wind & visibility | NWS alerts: High Wind, Wind Advisory, Extreme Wind, Dust, Lake Wind, Dense Fog, Dense Smoke |
 | Fire | NWS alerts, SPC fire outlooks Days 1–8, NIFC incidents |
 | Smoke & air | NOAA HMS smoke, AirNow monitors (venue observations and forecast) |
 | Tropical | NWS alerts, NHC |
 | Coastal | NWS alerts |
-| Aviation | Airports, pilot reports and advisories; GTG and IFI on request |
+| Heat & cold | NWS alerts: Extreme Heat, Heat Advisory, Extreme Cold, Cold Weather Advisory, Wind Chill, Freeze, Frost |
+| Wind & visibility | NWS alerts: High Wind, Wind Advisory, Extreme Wind, Dust, Lake Wind, Dense Fog, Dense Smoke |
+| Aviation | airports, pilot reports and advisories, GTG and IFI on request |
 
-- **Alert outlines** for zone- or county-listed alerts download only for the hazards on, and only for the area in view: the
-  states within half a degree of it. Advisories and statements (the most numerous) load from regional zoom (5). National zoom
-  outlines warnings first, at most 150. Outlines are kept in the browser's Cache Storage for 7 days. Event Manager, which doesn't
-  set an area, is unchanged.
-- **Radar** (Layers › Under the hazards): NOAA MRMS base reflectivity at 60% under the hazards (and above the rainfall overlay),
-  with the image time and age; refreshed every 5 minutes, only while on.
-- **Storm reports:** SPC preliminary tornado, wind and hail reports from the last 24 h, through `/api/spc`.
-- **County lines:** our own US Census file from regional zoom; names from zoom 7.5.
-- **Venue marker:** pin, label and 15-mile ring; switchable, remembered on the device.
-
-## The Overview card (main site front page)
-
-The front page shows Core tools first, then **Weather threats · next 7 days**: the map embedded with `threats.html?embed=1`, then
-changes, then the next 48 hours.
-- The card's map follows the page's **Location** panel (city search, OpenStreetMap venue and address search on Enter, Quick pick
-  including Event Manager venues, coordinates) and the **Event** panel. The front page has one location control.
-- Changing the location moves the embedded map in place without reloading it (`__threats.setVenue`), keeping its layers and time.
-- The embedded map never saves its venue as the site's forecast point.
-- "Open the threats map →" opens the full map on the same point.
+- **Zone outlines** (alerts issued by county or zone) are downloaded only for the hazards on, at most 6 at a time, and kept in the
+  browser's Cache Storage for 7 days.
+- **What changed** fetches the earlier message only when that alert is opened.
+- **Fully contained fires** are hidden unless **Fully contained fires** is ticked in the legend (or a link points to one).
+- **Layers picker:** three things first: **Radar**, **NWS warnings, watches and advisories** (all the hazards that open by default, on or off
+  together) and **Labels** (none at national zoom, names where they fit closer in). Then two one-tap overlays: **River gauges at flood
+  stage** and **Excessive rainfall outlook** (WPC Days 1–3). Hazard-by-hazard layers, aviation, SPC/NHC/reports/observations,
+  county lines, the venue pin, all gauges and All on / All off sit under **More layers and options** (closed, with a count of what is on there).
+- **Show on map** (venue view): at most two suggestions, each with its reason and one button.
+  - **River gauges** when a Flash Flood or Flood Warning, Advisory or Statement covers or is near the venue (live, Active now or
+    Today). The note says that gauges show the observed river stage and crests, not flooding at the venue.
+  - **A gauge's detail** (click or tap the dot, even inside a warning; or choose it from "Under your click"): the gauge's own
+    hydrograph drawn inline from NWPS stageflow (3 days observed, NWS forecast, flood-stage bands), a station-specific
+    "Hydrograph for <LID> on water.noaa.gov" link, and "Also at this gauge" listing any warning or outlook covering it. If the
+    series fails or has no readings it says **Graph unavailable** (never a quiet or empty chart). Archived and demo data have no
+    live series and say so. Check: `node tools/threats-gauge-hydrograph-check.js http://host` (desktop, phone, Overview embed).
+  - **WPC excessive rainfall, Day N** when the venue is inside a Day 1–3 area. It opens that day, and the note says it is a risk, not
+    a warning.
+  - None from a feed that is stale or down. A choice made in Layers stands. "Not now" hides the suggestion until Reset to defaults.
+  - Check: `tools/threats-simplify-check.js` (quiet, active flood, forecast-only, busy, feeds down; desktop, phone, Overview).
+  - Next candidates: `NEXT-LAYERS.md`.
+- **Radar** (Layers › On the map; live only): NOAA MRMS base reflectivity under the hazards at 60%, with the image
+  time and age in the source list; refreshed every 5 minutes only while on.
+- **Storm reports** (with Severe storms, Active now and Day 1): SPC's preliminary tornado (red), wind damage (blue) and hail (green)
+  reports from the last 24 hours, refreshed every 5 minutes. The national panel counts them and lists the strongest few; the venue view
+  lists those within 25 miles; each opens its report (time, place, magnitude, comments, reporting office), marked preliminary.
+  Replay: `?scenario=archive-reports-delaware` (Nov 12, Delaware Valley tornadoes and hail).
+- **County lines** (Layers › More layers and options; on by default; turning them off is remembered on this device under `threats_counties_v2`, and an "off" stored before they became the default (`threats_counties`) is dropped; `?counties=0` / `?counties=1`; Reset to defaults turns them back on; All off leaves them, as basemap context): US Census county lines inside each state at every zoom, faint at the national view and stronger closer in (the lines file loads with the map; county names load from zoom 7)
+  (4.5), county names from zoom 7.5 (below the basemap's town names). Our own files (`assets/geo/`, about 200 KB compressed, built from
+  us-atlas 10m), fetched on the first zoom-in, so the national first visit doesn't download them.
+- **Venue marker** (Layers › On the map): off hides the pin, label and 15-mile ring and the venue strip, for just the map; remembered on
+  this device; choosing the Venue view turns it back on.
 
 ## Reading it
 
-- **Quiet wording follows the layers on.** "No warning layer on" when none is on. An SPC outlook that hasn't answered reads
-  "Risk unknown · … not responding"; WPC's "None Expected" reads as no rainfall risk.
-- **Clicks:** a single feature under the pointer opens directly; overlapping features are listed under **At this spot**, with the
-  highest SPC category once per day.
-- **Next 12 hours at the venue** (on request): the NWS hourly grid's gusts, heat index or feels-like, and rain chance.
+- **Quiet wording follows the layers on:** "No severe storm or winter warning, watch or advisory is in effect at the venue"; with no
+  warning layer on, "No warning layer on". SPC MDs are mentioned only with Severe storms on.
+- **Never a false all-clear:** an SPC outlook that hasn't answered reads "Risk unknown · SPC Day N outlook not responding" (or Loading);
+  WPC's quiet-day "None Expected" reads as no rainfall risk, not an outage.
+- **Clicks:** one thing under the pointer (a dot or an advisory, with nothing else there) opens its details. Several overlapping things
+  open **At this spot**: what was under the click first (pilot reports, SIGMETs, G-AIRMETs, CWAs, fires, monitors, airports, storm points),
+  then the areas covering the spot (warnings, the highest SPC category, smoke areas, fire perimeters). Each row opens its details; Back
+  returns to the list. Dots have a larger hit area on phones.
+- **Alerts on this map** (heads-up#76 7662492329): a chip on the map ("5 alerts on this map") and a row in the Active now panel open
+  a list of the NWS warnings, watches, advisories and statements whose outlines reach into the visible map (on a phone, the part above
+  the sheet's handle), one row per alert ID. Full names, the outline's own swatch, areas and expiration; warnings, then watches, then
+  advisories and statements, the most urgent type first; repeated types grouped (the venue's alert first, tagged "Covers the venue");
+  the venue's status stays at the top. It is built from what the map drew (hazards on in Layers, current only) and recomputed after
+  every pan, zoom, resize, Layers change and feed update. Hovering or selecting a row outlines that alert above every other area, so an
+  advisory under another advisory still shows which outline is its own; a row opens the alert's details and NWS text, Back returns to
+  the list. A tap on the map still lists everything at that spot. A source that is stale or not responding says so ("not an
+  all-clear"); only a fresh answer reads "No NWS warnings, watches or advisories are drawn in this map view". Alerts for hazards off
+  in Layers are counted in a note, not listed.
+- **WWA map labels default off** (same comment): the coded labels (WIY, SUY…) could sit nearer a neighbouring outline than their own
+  where advisories overlap; the list above replaces them. The labels checkbox in Layers still turns them on; Reset to defaults
+  turns them off again. The cleanup and label-study checks turn them on, as a person would, for the scenes about label placement.
+- **Next 12 hours at the venue** (venue view, and in the no-layers panel): on request, the NWS hourly forecast grid for the venue:
+  gust, heat index (or feels-like), rain chance per hour, the peak of each, and the grid's office and update time.
 
 ## Basemap
 
-OpenFreeMap Positron (light) and Dark (dark) vector street maps (OpenStreetMap data via OpenMapTiles), tuned for weather in
-`tuneBasemap`. If OpenFreeMap doesn't answer in 6 s, the map uses the built-in outline map and retries every 5 minutes, keeping
-every overlay. **Licence:** commercial use allowed, no keys or request limits; attribution required (shown from the style); no SLA,
-so the weekly OpenFreeMap downloads are the self-hosting fallback. Terms and dates in `SOURCES.md`.
+The Predictable street map (`assets/predictable-basemap.js`, design in `BASEMAP-DESIGN.md`): our own light and dark style on
+OpenFreeMap vector tiles (OpenMapTiles schema, OpenStreetMap data): streets, towns, water, state and county lines and place names,
+zoom to 16. Weather keeps a fixed order: radar goes in the style's radar slot (under roads and names) and fades at street zoom
+(0.6 to zoom 9, 0.32 by zoom 15); warnings, watches, outlooks and other fills go in its hazard slot (above roads and boundaries, under
+place names); our labels, pins and gauges sit on top. The venue marker reserves its space, so the street map's place names never draw
+under the pin or its name. Route badges are our own rounded labels with an explicit prefix: "I-75" (blue), "US 50" (white), "SR 32" (grey); no
+highway-sign shapes. County lines are ours (below), so the street map is built without its own county layer: never two sets, and
+County lines off hides them all. Switching the page theme swaps the style and keeps the layers. If the tiles' TileJSON doesn't answer in 6 s,
+the built-in outline map (states, lakes, major cities, locally drawn labels); the street map is tried again every 5 minutes, and when it
+answers the map switches to it and keeps every overlay. If the TileJSON answers but the tiles don't (a third or more of the tiles
+in view fail), the outline map's state lines, lakes and cities show under the street map, so the weather never sits on a blank
+map; they hide again only once no tile in view is failing, and are re-checked every 60 s. If the tile host's fonts don't answer
+(6 s), our labels and the style switch to the bundled Open Sans, so warning labels and the venue name still draw. A theme change
+or a retry starts both checks afresh. No API key. **Licence:** free for commercial use; the credit "OpenFreeMap
+© OpenMapTiles Data from OpenStreetMap" (OSM data is ODbL) stays visible on the map, on phones too (one line just above the
+sheet; it was hidden on phones before 2026-12-17), in print, and must go on any export.
 
-**Layer order, bottom to top** (the forecaster's rule, Dec 1): colour fills (alerts, outlooks, winter, smoke, fire, aviation
-guidance) → radar and rainfall → political boundaries → roads (see-through over data) → outlines and markers → labels.
-`stackOurLayers` applies it on every basemap, the offline map included; `tools/threats-basemap-compare.js` checks it.
+## Speed (busy live day, 2026-11-23/24: 565–912 products)
 
-## Stability (2026-11-24)
+- National grouping compares two areas only inside their common box, keeps each pair's answer, and is reused until the active list
+  changes. Zone-listed alerts keep their dissolved outline; each product's relation to the venue is kept per outline.
+- A full redraw takes about 0.2 s (was 8–12 s); a layer toggle with all 8 on 0.65–1.1 s on a headless machine without a GPU
+  (was 25–34 s). Map ready with Severe storms on a phone: about 1.9 s.
 
-- **Redraw loop fixed.** With river gauges on screen, every redraw asked for gauges again, and the cached answer redrew again, so
-  the panel and map redrew about twice a second. Gauges are now asked once per area (15-minute refresh).
-- **Failed lookups back off.** A failed WSSI or 7-day lookup is retried after a minute, not on every redraw.
-- **Area-limited alert outlines.** A venue view went from about 200 outline files (19 MB) to about 30.
-- **Faster 7-day dates.** One date formatter per time zone (this was over a second of CPU).
-- **Measured in a headless test browser without a GPU** (a before/after benchmark, not device timing):
-  - first-load main-thread work went from about 28 s to about 7 s;
-  - the longest freeze went from 0.78 s to about 0.2–0.3 s;
-  - 6–8 venue changes plus a minute idle ran with no crash, against a crash on the 4th change before.
-
-## Checks (`tools/`, against a hosted page)
+## Checks (`tools/`, all against the hosted preview)
 
 | Tool | What it covers | Last result |
 |---|---|---|
-| `threats-rain-check.js` | Rainfall: live, replay (saved NOAA answers, clock pinned: current and delayed), outage, automatic (flood warning: fallen; forecast-only Flood Watch: to come) and manual, switching by tap on a phone, desktop and phone | 23/23 on `490e687` (rainfall preview), with fixes 44/44, request counts 16/16, At this spot 6/6 |
-| `threats-planner-check.js` | Full Threats regression, including Event Manager (combined beta) | 102/102 on the 2026-11-24 release; the earlier suite (103 cases) passed on `00ed0f5`, `de98663`, `7813e4a` and `25b9f10` |
-| `threats-fixes-check.js` | Audit fixes, presets, radar, venue forecast, clicks, venue marker, basemap failover, river gauges under flood warnings | 44/44 on the 2026-11-24 release |
-| `threats-feeds-check.js` | Request counts: fresh visit (automatic), picker, one layer, layer off, links | 16/16 on the 2026-11-24 release |
-| `threats-ux-check.js` | Layout at desktop, 390 and 360 px | 39/39 on the 2026-11-24 release |
-| `threats-point-check.js` | At this spot | 6/6 |
-| `threats-live-warning-check.js` | Live severe-warning checklist, sections 1–3 | Scheduled hourly from Nov 25 19Z through Nov 26 09Z; dry run 6/6 |
+| `threats-planner-check.js` | Full Threats regression | 102/102 on `3f633ee` |
+| `threats-fixes-check.js` | Audit fixes, presets, radar, venue forecast, clicks (overlapping aviation), venue marker, basemap failover and retry, Watch 705 replay | 44/44 on `afe084e` |
+| `threats-feeds-check.js` | Threat-feed request counts: fresh visit and picker 0; one layer only its feeds; off stops refreshes; links | 14/14 |
+| `threats-ux-check.js` | Layout at desktop, 390 and 360 px | 39/39 |
+| `threats-point-check.js` | At this spot (SPC highest category) | 6/6 |
+| `threats-maplist-check.js` | Alerts on this map: TEST REPLAY of overlapping coastal Wind and High Surf Advisories (Mobile to Panama City), a warning and a watch for priority, a Wind Advisory pair (grouping); order, names, areas, venue tags, outline association (hover, select, overlap tap), pan off and back, partial views, Layers and feed changes, failed and empty feeds, resize; both advisories by name in the phone sheet and a phone overlap tap; desktop, phone, narrow Overview embed | 43/43 (local); 43/43 on the hosted preview at 6e4fb728 (its /api/nws proxy answers carry the fixture with an upstream time) |
+| `threats-county-lines-check.js` | County lines on the street map (heads-up#76): the street map's own county layer is left out (never two sets of lines), our county lines show by default, the route badges are sized to their text, and County lines off hides every county line layer; light and dark at zoom 9 | 10/10 (local); 6 fail on a41eaade, where the street map's county lines stayed on |
+| `threats-basemap-check.js` | Street-map outages (TEST REPLAY of the Dec 6 scene; OpenFreeMap requests intercepted): normal; TileJSON blocked or timed out (outline map, retry every 5 min); every tile failing; the whole tile host down (tiles and fonts: outline map plus bundled Open Sans, warning labels still drawn); tiles failing only in part; one tile failing; NWS and radar down; recovery (the street map is taken back, camera, time, layers and weather kept, nothing drawn twice, credit restored, the outline kept hidden for a later outage, a theme change after recovery). Standalone and Overview embed | 202/202 (101 standalone, 101 Overview embed); 32 fail on 28d10f29 (before the outage handling: a blank map under the weather when tiles fail, no warning labels when the tile host is down) |
+| `threats-live-gauge-check.js` | Live river gauges (NWS + NWPS, no fixture): picks an active Flood Warning with NWPS gauges (or `--at=lat,lon`), clicks the highest-category real gauge: its own detail, hydrograph or "Graph unavailable", its water.noaa.gov link, the map credit, no page errors; then that gauge's flood-stage request fails: "Flood stages unavailable", never "No flooding", category kept. Standalone and Overview embed | 22/22 live on 2026-12-17 (SERI3, East Fork White River near Seymour, Minor; NWS Indianapolis Flood Warning) |
+| `threats-basemap-hosted-check.js` | Hosted (live feeds; only the outage scenes abort OpenFreeMap requests in the test browser): served `?v=` stamps (`--expect=`), street map and fonts in use, the credit shown, complete, inside the map and (phone) above the sheet clear of the chips and Legend, the Legend naming only drawn types, standalone and Overview embed, desktop and phone; tiles failing → outline map, tiles and fonts failing → bundled fonts, recovery; print at 1440 and 390 px; `--gauges` runs the live gauge check too | 70/70 (local); on main with the credit fix (CARTO) it fails only the 10 OpenFreeMap-specific checks |
+| `threats-pin-gauge-check.js` | Gauges under the venue pin (live NWS + NWPS; `--at=lat,lon`, or the venue is put on a gauge at an active Flood Warning): on desktop (mouse) and phone (touch) every gauge drawn under the pin's dot or name label opens its own detail when tapped there; a tap on the pin where no dot is still opens the venue view from National; Enter on the pin opens the venue view, never a dot. Before the pass-through fix every under-pin tap opened nothing. Keep `threats-live-gauge-check.js --at=` (a gauge away from the pin) as the release regression; this one covers the near-pin case. | 14/14 live on 2026-12-18 at the DeSoto FL Flood Warning (`--at=27.2117,-81.8867`: ARCF1, NOCF1 and ARHF1 under the pin) and 10/10 at the Lake/Volusia warning (DLAF1); the live site before the fix fails exactly the 6 under-pin taps |
+| `threats-basemap-captures.js` | Comparison captures (findings, not a gate): CONUS, Tri-State, Cincinnati and venue; light and dark; `--device=phone`; `--wx` synthetic TEST radar and an open Legend; `--current-carto` for main | 32 frames (current and proposed), 0 page errors, the credit in every frame |
+| `threats-legend-check.js` | The Legend keys only what is drawn in view (heads-up#76 7678033459): TEST REPLAY of a CVG-like mix (three Flood Warnings, a Wind Advisory under a Winter Weather Advisory, a Severe Thunderstorm Warning; a Flood Watch, a Heat Advisory and a Winter Storm Warning outside the view). The Legend itself is opened and compared with the alerts the map draws in view (type, count, colour as drawn); overlap hover; pan out and back; Flooding off and on; Day 1, Day 2, Next 7 days; an empty view; resize; phone tap; on the phone the open Legend sits above the chips, has no row lit without a touch, scrolls, and closes on a map touch; dimming of the other alerts while a type (Legend hover, keyboard focus, tap) or one alert (list row, selection) is in focus, cleared on leave, a second tap, Back or a map tap; a picked type also cleared by a view change, a scope change, or the type expiring (heads-up#76 7679703940 S1); county lines drawn at the national view (fresh profile, an old stored "0", a deliberate off, All off, Reset to defaults, phone, Overview embed); Overview embed | 85/85 (local, under Inter and under DejaVu Sans as on CI); 72/72 on the hosted preview at 4ad8a88b |
+| `threats-audit.js` | Layer-by-layer audit (findings, not a gate) | `docs/threats/audit/` |
+| `threats-live-warning-check.js` | Checklist sections 1–3 against whatever is live (exit 3 when nothing is); `LIVE_REPLAY=archive-lox` dry run | dry run 6/6; live pending |
 
-The `threats-*-check.js` tools other than the rainfall check live on the combined beta branch (`claude/threats-em-combined`).
-Unit tests: `tests/threats-core`, `threats-feeds`, `threats-match`, `threats-outlook`, `threats-rain` (`.test.js`) and
-`threats-functions.test.mjs`, all run in CI.
+Unit tests: `tests/threats-core.test.js`, `tests/threats-feeds.test.js` (rainfall placeholder, NWS grid, radar time),
+`tests/threats-match.test.js`, `tests/threats-functions.test.mjs` (gridpoints route).
 
 ## Open
 
-- **Live severe warning** (checklist section 1): the automated check runs hourly from Wednesday Nov 25 19Z through Thursday 09Z.
-  Shared-beta navigation sign-off stays open if no eligible warning occurs in that window.
-- **Rainfall overlays:** on the preview only, awaiting sign-off before the shared beta or main.
-- **Next condition sets** (proposed, not built):
-  - fire weather: NWS gust and relative-humidity grids, NOAA satellite fire detections;
-  - smoke: near-surface smoke forecast;
-  - severe: MRMS hail size and rotation tracks;
-  - winter: WPC snowfall chances, NOHRSC snow depth;
-  - heat: NWS HeatRisk;
-  - coastal and tropical: NHC surge, NOAA tide gauges.
-- Basemap licence decision before any paid or high-traffic launch.
-- Live FAA status stays explicitly unavailable; SLD (SIPD) stays out until its source codes are verified.
+- **Live severe warning** (checklist section 1): no TOR/SVR warning has been active in a usable spot. The live check runs from Wednesday
+  Nov 25 19Z (SPC's Marginal risk) hourly through Thursday 09Z, and is what shared-beta navigation waits on.
+- **Basemap licence** decision before any paid or high-traffic launch.
+- Live FAA status stays explicitly unavailable (the FAA blocks Cloudflare); SLD (SIPD) stays out until its source codes are verified.
+- Not planned: a venue forecast in Event Planner (Event Manager's "Hour by hour" already charts rain, temperature and gusts against the
+  venue limit); a radar loop only if wanted (more clutter and downloads).

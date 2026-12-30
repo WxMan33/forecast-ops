@@ -12,6 +12,7 @@
    3. A real event from a shared link: its header "Overview" opens Overview at the event's venue (320 px and desktop).
    Usage: node tools/event-narrow-check.js [screenshot-dir] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
 const sim = require('../tests/fixtures/source-sim.js');
 const root = path.resolve(__dirname, '..'), shots = process.argv[2] || null;
@@ -76,14 +77,14 @@ async function narrow(base) {
   for (const width of [320, 360, 375, 1280]) for (const [st, scenario] of [['quiet', { alerts: { features: [] } }], ['alerts', { alerts: { features: ALERTS } }]]) {
     const { ctx, p, state } = await open(base, width, scenario), tag = `${width} px ${st}`;
     try {
-      await p.goto(base + '/event-beta.html'); await loaded(p);
+      await p.goto(personal(base + '/event-beta.html')); await loaded(p);
       if (st === 'alerts') await waitFor(p, () => !document.getElementById('leadUrgent').hidden, null, 5000);
       const m = await measure(p);
       check(!m.hs, `${tag}: no sideways scroll`);
       check(m.oneRow && m.rows === 1 && m.whole && m.inside, `${tag}: Print, Feedback, reload, theme and Overview on the brand's row, labels whole, inside the screen (${m.taps.map((t) => t[0]).join(' | ')})`);
       if (width < 700) check(!!m.ask && m.ask.beside && m.ask.whole && m.ask.inside && m.ask.tap >= 44, `${tag}: Ask sits beside the venue field on the second row, whole, inside the screen, ${m.ask && m.ask.tap} px tap target ${JSON.stringify(m.ask)}`);
       if (width < 700) check(m.taps.every((t) => t[1] >= 44), `${tag}: every header button is a 44 px tap target (${m.taps.map((t) => `${t[0]} ${t[1]}`).join(', ')})`);
-      check(!!m.overview && m.overview.label === 'Overview' && /\/index\.html\?/.test(m.overview.href), `${tag}: the header link reads "Overview" and leads to Overview (${m.overview && m.overview.href.replace(base, '')})`);
+      check(!!m.overview && m.overview.label === 'Home' && /\/index\.html\?/.test(m.overview.href), `${tag}: the header link reads "Overview" and leads to Overview (${m.overview && m.overview.href.replace(base, '')})`);
       if (st === 'alerts') check(m.banner.length === 2 && m.banner.every((b) => b.whole && b.inside) && /Tornado Warning/.test(m.banner[0].name), `${tag}: both alerts in the banner, most urgent first, names whole and inside the screen (${m.banner.map((b) => b.name).join(' | ')})`);
       else check(m.banner.length === 0, `${tag}: no banner when nothing is in effect`);
       if (shots) { await p.evaluate(() => scrollTo(0, 0)); await p.screenshot({ path: path.join(shots, `narrow-${width}-${st}.png`) }); }
@@ -113,9 +114,9 @@ async function roundTrip(base) {
       await waitFor(p, () => !!document.querySelector('.bx-head-in a.bx-btn'), null, 15000);
       const back = await p.evaluate(() => { const a = [...document.querySelectorAll('.bx-head-in > a.bx-btn')].pop(); return a ? { label: a.textContent.trim(), href: a.href } : null; });
       const bq = back ? new URL(back.href).searchParams : new URLSearchParams();
-      check(!!back && back.label === 'Overview' && same({ lat: +bq.get('lat'), lon: +bq.get('lon'), name: bq.get('name') || '' }, P),
+      check(!!back && back.label === 'Home' && same({ lat: +bq.get('lat'), lon: +bq.get('lon'), name: bq.get('name') || '' }, P),
         `${tag}: the Event Manager's "Overview" link carries the Overview place (${back && back.href.replace(base, '')})`);
-      await Promise.all([p.waitForURL(/index\.html/, { timeout: 15000 }), p.locator('.bx-head-in > a.bx-btn', { hasText: 'Overview' }).click()]);
+      await Promise.all([p.waitForURL(/index\.html/, { timeout: 15000 }), p.locator('.bx-head-in > a.bx-btn', { hasText: 'Home' }).click()]);
       await waitFor(p, () => document.body.innerText.length > 200, null, 15000);
       const end = await where(p);
       check(end.page === 'index.html' && same(end, P) && end.shown.includes(P.name.split(',')[0]), `${tag}: back on Overview at the same place, named on the page (${end.name})`);
@@ -133,16 +134,18 @@ async function sharedEvent(base) {
   for (const width of [320, 1280]) {
     const { ctx, p, state } = await open(base, width, { alerts: { features: [] } }), tag = `${width} px shared event`, V = SHARED.v;
     try {
-      await p.goto(`${base}/event-beta.html?e=${encodeURIComponent(JSON.stringify(SHARED))}`);
+      await p.goto(personal(`${base}/event-beta.html?e=${encodeURIComponent(JSON.stringify(SHARED))}`));
       await waitFor(p, () => document.body.dataset.loaded && !!document.querySelector('.bx-head-in > a.bx-btn'), null, 20000);
       const back = await p.evaluate(() => { const a = [...document.querySelectorAll('.bx-head-in > a.bx-btn')].pop(); return a ? { label: a.textContent.trim(), href: a.href } : null; });
-      const bq = back ? new URL(back.href).searchParams : new URLSearchParams();
-      check(!!back && back.label === 'Overview' && same({ lat: +bq.get('lat'), lon: +bq.get('lon'), name: bq.get('name') || '' }, V),
-        `${tag}: "Overview" carries the event's venue (${back && back.href.replace(base, '')})`);
-      await Promise.all([p.waitForURL(/index\.html/, { timeout: 15000 }), p.locator('.bx-head-in > a.bx-btn', { hasText: 'Overview' }).click()]);
+      /* the venue reaches Overview through this site's own storage: the link's address carries no venue, name or place */
+      const bu = back ? new URL(back.href) : null;
+      check(!!back && back.label === 'Home' && bu.pathname.endsWith('/index.html') && !bu.search && !bu.hash,
+        `${tag}: "Overview" leads to Overview and its address carries no venue (${back && back.href.replace(base, '')})`);
+      await Promise.all([p.waitForURL(/index\.html/, { timeout: 15000 }), p.locator('.bx-head-in > a.bx-btn', { hasText: 'Home' }).click()]);
       await waitFor(p, () => document.body.innerText.length > 200, null, 15000);
       const end = await where(p);
-      check(end.page === 'index.html' && same(end, V) && end.shown.includes('TQL Stadium'), `${tag}: Overview opens at the venue, named on the page (${end.name})`);
+      const at = await p.evaluate(() => JSON.parse(localStorage.getItem('ops_loc') || 'null'));
+      check(end.page === 'index.html' && at && same({ lat: +at.lat, lon: +at.lon, name: at.name || '' }, V) && end.shown.includes('TQL Stadium'), `${tag}: Overview opens at the venue, named on the page (${at && at.name})`);
       check(!state.errors.length, `${tag}: no script errors ${state.errors.join('; ')}`);
     } catch (e) { check(false, `${tag}: ${e.message.split('\n')[0]}`); }
     await ctx.close();

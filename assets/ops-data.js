@@ -111,6 +111,9 @@
     return w;
   }
   async function getJSON(url, cacheMin = 15, headers) {
+    /* commercial profile: one guard for every caller. A source we can't use commercially is refused here, before any
+       request, so a new or forgotten call site fails visibly instead of quietly reaching it */
+    if (commercial && restricted(url)) throw new Error("Not available on the commercial data profile");
     const key = CACHE + url, waits = storeOf(), store = cacheMin ? waits : null;
     if (store) {
       const c = cacheRead(store, key, cacheMin * 60e3);
@@ -148,35 +151,9 @@
   }
 
 
-  /* ---------- the last good forecast, kept as a backup ----------
-     Every model answer that arrives fresh is also kept in this browser (localStorage, so it survives a reload) for the same
-     request. If that request later fails (Open-Meteo overloaded, rate limited or unreachable), the kept answer stands in
-     for up to BACKUP_MAX_H hours, marked __backup with its original retrieval time: it is never presented as current, and
-     the page says which sources are backups and how old they are. Older than that, the source counts as missing and the
-     NWS forecast is the fallback. Room is limited (BACKUP_BYTES); the oldest backups go first, and nothing else stored in
-     the browser is touched. */
-  const BACKUP = "ops_bk:", BACKUP_MAX_H = 12, BACKUP_KEEP_H = 16, BACKUP_BYTES = 3e6;
-  const backupStore = () => { try { return root.localStorage || null; } catch (e) { return null; } };
-  const backupKeys = (st) => { const out = []; try { for (let i = 0; i < st.length; i++) { const k = st.key(i); if (k && k.startsWith(BACKUP)) out.push(k); } } catch (e) { /* none */ } return out; };
-  function backupSave(url, json) {
-    const st = backupStore(); if (!st) return;
-    const at = Date.parse(json.__retrievedAt) || Date.now(), body = {}; Object.keys(json).forEach((k) => { if (!k.startsWith("__")) body[k] = json[k]; });
-    let val; try { val = JSON.stringify({ at, json: body }); } catch (e) { return; }
-    if (val.length > BACKUP_BYTES / 2) return;
-    const entries = backupKeys(st).filter((k) => k !== BACKUP + url).map((k) => { const v = st.getItem(k) || ""; let a = 0; try { a = JSON.parse(v).at || 0; } catch (e) { a = 0; } return { k, a, n: k.length + v.length }; }).sort((x, y) => x.a - y.a);
-    let total = entries.reduce((t, e) => t + e.n, 0) + val.length;
-    for (const e of entries) { if (e.a > Date.now() - BACKUP_KEEP_H * 3600e3 && total <= BACKUP_BYTES) continue; try { st.removeItem(e.k); } catch (x) { /* none */ } total -= e.n; }
-    for (let i = 0; i < 6; i++) { try { st.setItem(BACKUP + url, val); return; } catch (e) { const old = backupKeys(st).filter((k) => k !== BACKUP + url).map((k) => { let a = 0; try { a = JSON.parse(st.getItem(k)).at || 0; } catch (x) { a = 0; } return { k, a }; }).sort((x, y) => x.a - y.a)[0]; if (!old) return; try { st.removeItem(old.k); } catch (x) { return; } } }
-  }
-  function backupFor(url, reason, status) {
-    const st = backupStore(); if (!st) return null;
-    let b = null; try { b = JSON.parse(st.getItem(BACKUP + url) || "null"); } catch (e) { b = null; }
-    if (!b || !Number.isFinite(b.at) || !b.json || Date.now() - b.at > BACKUP_MAX_H * 3600e3) return null;
-    return { ...b.json, __retrievedAt: new Date(b.at).toISOString(), __fromCache: true, __dropped: [], __backup: { at: b.at, reason: reason || "request failed", status: status || null } };
-  }
   /* One model, one request. If Open-Meteo rejects a variable (or a whole pressure level) for
      this model, drop it and retry, so one unsupported field never sinks the whole model. */
-  async function fetchModel(base, params, model, hourly, daily, loc, { backup = true } = {}) {
+  async function fetchModel(base, params, model, hourly, daily, loc) {
     // The native CVG feed is preferred when current; other locations keep their own API grid.
     if (RRFS.has(model) && Math.hypot((+loc.lat - 39.04456) * 111.2, (+loc.lon + 84.67229) * 86.4) <= 3) {
       try { return await loadDirectRrfs(model, params, loc); } catch (e) { /* try provider below */ }
@@ -185,26 +162,19 @@
     const dropped = [];
     for (let attempt = 0; attempt < 8; attempt++) {
       const p = new URLSearchParams({ ...params, ...(RRFS.has(model) ? { cell_selection: "nearest", elevation: "nan" } : {}), latitude: loc.lat, longitude: loc.lon, timezone: "auto", models: model });
-      /* ensemble fields in one fixed order, so pages that ask for the same fields share one cached response (an ensemble
-         call costs Open-Meteo ~9–15 times a plain one; Winter and Model Blend used to fetch each ensemble twice) */
-      const ens = /ensemble-api\./.test(base), order = (a) => (ens ? a.slice().sort() : a);
-      if (hv.length) p.set("hourly", order(hv).join(","));
-      if (dv.length) p.set("daily", order(dv).join(","));
-      /* ensembles run every 6 to 12 hours: an hour-old copy is still the newest run, so they are kept for 60 minutes
-         (deterministic models stay at 15); the retrieval time shown on the page is unchanged */
-      const url = `${base}?${p.toString().replace(/%2C/g, ",")}`;
-      let json; try { json = await getJSON(url); } catch (e) { const b = backup && backupFor(url, e.message); if (b) return b; throw e; }
+      if (hv.length) p.set("hourly", hv.join(","));
+      if (dv.length) p.set("daily", dv.join(","));
+      const json = await getJSON(`${base}?${p.toString().replace(/%2C/g, ",")}`);
       if (!json.error) {
         if (RRFS.has(model) && !S.hasData(json.hourly && json.hourly.temperature_2m)) {
           try { return await loadDirectRrfs(model, params, loc); } catch (e) { json.__rrfsUnavailable = e.message; }
         }
-        if (backup && !json.__fromCache) backupSave(url, json);
         json.__dropped = dropped; return json;
       }
       const why = String(json.reason || "");
       const levels = [...why.matchAll(/(\d{3,4})\s*hPa/gi)].map((m) => `_${m[1]}hPa`);
       const bad = [...hv, ...dv].filter((v) => why.includes(v) || levels.some((l) => v.endsWith(l)));
-      if (!bad.length || json.httpStatus >= 429) { const b = backup && backupFor(url, why || `HTTP ${json.httpStatus}`, json.httpStatus); if (b) return b; const err = new Error(why || "Request failed"); err.httpStatus = json.httpStatus || null; err.retryAfter = json.retryAfter ?? null; throw err; }
+      if (!bad.length || json.httpStatus >= 429) { const err = new Error(why || "Request failed"); err.httpStatus = json.httpStatus || null; err.retryAfter = json.retryAfter ?? null; throw err; }
       dropped.push(...bad);
       hv = hv.filter((v) => !bad.includes(v)); dv = dv.filter((v) => !bad.includes(v));
     }
@@ -249,6 +219,46 @@
     return d;
   }
 
+  /* ---------- commercial data profile (preview): the briefing's time axis from the NWS grid alone ----------
+     No model request is made. Hours run from the current hour to the end of the grid's valid time (at most `days`);
+     the NWS point's own time zone. Returns the same shape as buildModels with no models yet: addSources adds the
+     NWS grid as the one source. Empty (with the reason) when the grid did not load. `until` (ms, optional): the end of the
+     furthest fresh point file; the axis then runs past the grid's end to it, still at most `days` (Brad's #261 preview) */
+  function nwsAxis(NW, days = 7, now = Date.now(), until = null) {
+    const g = NW && NW.ok && NW.parts && NW.parts.grid ? NW.parts.grid.properties : null;
+    if (!g) return { times: [], dtimes: [], tz: null, models: {}, status: { nws: "failed" }, problems: [`NWS: ${(NW && NW.reason) || "unavailable"}`], failures: {}, empty: true };
+    const tz = NW.tz || "UTC", vt = g.validTimes ? Core.nws.interval(g.validTimes) : null, start = Math.floor(now / 3600e3) * 3600e3;
+    const gridEnd = vt ? vt.e : start + days * 86400e3, end = Math.min(Math.max(gridEnd, Number.isFinite(until) ? until : -Infinity), start + days * 86400e3), ms = [];
+    for (let m = start; m < end; m += 3600e3) ms.push(m);
+    const times = ms.map((m) => Core.time.toLocal(m, tz)), dtimes = [...new Set(times.map((t) => t.slice(0, 10)))];
+    return withAxis({ times, dtimes, tz, offset: Core.time.offsetMin(start, tz) * 60, models: {}, status: { nws: "ok" }, problems: [], failures: {}, commercial: true });
+  }
+  /* data profiles. commercial (?data=commercial): NWS and NOAA only, no Open-Meteo request of any kind. personal (today's
+     default, or ?data=personal): Brad's own non-commercial workflow on Open-Meteo, labelled "not for customers" on its
+     footer and PDF. A shared link always opens on commercial (beta-event.js), and the commercial guard below refuses
+     Open-Meteo before the browser cache is read, so a personal session in the same browser can't reach a commercial page. */
+  /* restricted on the commercial profile, judged by the host the browser would really contact (any port, userinfo,
+     protocol-relative or trailing-dot form); an address that can't be parsed is refused too */
+  const RESTRICTED_HOST = /(^|\.)open-meteo\.com\.?$/i;
+  /* our NOAA point files (feeds/points/<model>-sites.json, ws2's scheduled job) are published to main only, so every
+     preview host (pages.dev, githack, the beta repo's Pages) reads them from the main Pages site, which allows any origin;
+     a local server (development, the checks) serves its own copy. The checked-in sample runs (?points=sample) live apart,
+     in docs/beta/points-sample/, so they can never sit at, or merge into, the job's live paths */
+  const POINTS_BASE = "https://wxman33.github.io/forecast-ops/";
+  function pointsUrl(file, href = (root.location && root.location.href) || POINTS_BASE, sample = false) {
+    let host = ""; try { host = new URL(href).hostname; } catch (e) { /* none */ }
+    return (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(host) ? "" : POINTS_BASE) + (sample ? "docs/beta/points-sample/" : "feeds/points/") + `${file}-sites.json`;
+  }
+  const restricted = (url) => { try { return RESTRICTED_HOST.test(new URL(String(url).trim(), (root.location && root.location.href) || "https://x.invalid/").hostname); } catch (e) { return true; } };
+  /* data profile: ?data=commercial or ?data=personal; with neither, Event Manager, Model Blend, Winter and Home (the site
+     root or index.html) open on the commercial profile (no Open-Meteo), and every other page on the personal one, as before */
+  const commercial = (() => { try { const q = root.location.search, m = /[?&]data=(commercial|personal)(&|$)/.exec(q);
+    return m ? m[1] === "commercial" : (/\/(event-beta|blend|winter)(\.html)?$/.test(root.location.pathname) || /^\/(forecast-ops\/)?(index\.html)?$/.test(root.location.pathname)); } catch (e) { return false; } })();
+  /* the profile on <html>, so static copy can say which sources it is about: .personal-only text (Open-Meteo) is hidden on
+     commercial and .commercial-only text on personal (assets/ops.css) */
+  try { root.document.documentElement.classList.toggle("data-commercial", commercial); } catch (e) { /* no document (node) */ }
+  async function nwsZone(lat, lon) { const pt = await nwsPoint(lat, lon); const z = pt && pt.properties && pt.properties.timeZone; if (!z) throw new Error("Couldn't look up the time zone."); return z; }
+
   /* ---------- NWS point forecasts ---------- */
   const NWS_HEADERS = IN_NODE ? { "User-Agent": "(forecast-ops, github.com/WxMan33/forecast-ops)", Accept: "application/geo+json" } : { Accept: "application/geo+json" };
   /* Point -> office/grid mapping, cached for a week in the browser and refreshed after that. */
@@ -274,7 +284,8 @@
       /* stale parts are dropped, never shown as current */
       Object.keys(parts).forEach((k) => { if (parts[k] && status.stale[k]) parts[k] = null; });
       const ok = Object.values(parts).some(Boolean);
-      return { ok, reason: ok ? "" : errors.join("; ") || "NWS unavailable", office: pp.gridId, gridX: pp.gridX, gridY: pp.gridY, tz: pp.timeZone,
+      const ugc = (u) => (typeof u === "string" ? u.split("/").pop() : null); // zone and county codes, e.g. OHZ077, OHC061
+      return { ok, reason: ok ? "" : errors.join("; ") || "NWS unavailable", office: pp.gridId, zone: ugc(pp.forecastZone), county: ugc(pp.county), gridX: pp.gridX, gridY: pp.gridY, tz: pp.timeZone,
         place: pp.relativeLocation && pp.relativeLocation.properties ? `${pp.relativeLocation.properties.city}, ${pp.relativeLocation.properties.state}` : "",
         parts, status, errors, periods: Core.nws.periods(parts.forecast), hourly: Core.nws.hourly(parts.hourly) };
     } catch (e) { return { ok: false, reason: `NWS unavailable (${e.message || e})` }; }
@@ -286,16 +297,13 @@
      result (not enumerable, so it is never copied or serialized): a later retry of one model can rebuild from these
      in memory, on the same time axis, without asking the provider or the tab's cache for the others again */
   const keepOutcomes = (out, outcomes) => Object.defineProperty(out, "outcomes", { value: outcomes, enumerable: false });
-  async function loadModels(spec, { lat, lon, days, ids, backup = true } = {}) {
+  async function loadModels(spec, { lat, lon, days, ids } = {}) {
     const list = spec.models.filter((m) => !ids || ids.includes(m.id));
     const params = { ...spec.params, forecast_days: days || spec.days };
-    const res = await Promise.allSettled(list.map((m) => fetchModel(spec.base, params, m.id, [...spec.hourly, ...((spec.extraHourly || {})[m.id] || [])], spec.daily, { lat, lon }, { backup })));
+    const res = await Promise.allSettled(list.map((m) => fetchModel(spec.base, params, m.id, [...spec.hourly, ...((spec.extraHourly || {})[m.id] || [])], spec.daily, { lat, lon })));
     return buildModels(spec, Object.fromEntries(list.map((m, i) => [m.id, res[i]])));
   }
   /* outcomes: {modelId: settled result}; models are taken in the spec's order, whatever order the outcomes arrived in */
-  /* a backup stands in: the page names it, with the time it was retrieved and its age */
-  function backupNote(m, bk) { const ageH = Math.max(0, (Date.now() - bk.at) / 3600e3);
-    return `Backup · ${m.name}: ${bk.status ? `Open-Meteo answered HTTP ${bk.status}` : String(bk.reason || "request failed").replace(/^HTTP \d+$/, "Open-Meteo $&")}; using its forecast retrieved ${new Date(bk.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} (${ageH < 1 ? "under 1 h" : `${Math.round(ageH)} h`} old)`; }
   function buildModels(spec, outcomes) {
     const list = spec.models.filter((m) => outcomes[m.id]), res = list.map((m) => outcomes[m.id]);
     const status = {}, problems = [], ok = [], failures = {};
@@ -310,7 +318,6 @@
       const missing = spec.require.filter((v) => !S.hasData(h[v]));
       if (missing.length) problems.push(`${m.name}: no ${missing.join(", ")}`);
       status[m.id] = "ok";
-      if (r.value.__backup) problems.push(backupNote(m, r.value.__backup));
       ok.push({ m, j: r.value, h, d, names });
     });
     const waits = Object.values(failures).map((f) => f.retryAfter).filter((x) => x != null);
@@ -322,16 +329,30 @@
       const hh = {}, dd = {};
       names.forEach((v) => (hh[v] = S.align(times, j.hourly.time, toMeters(v, h[v], unitOf(j, v)))));
       (spec.daily || []).forEach((v) => (dd[v] = j.daily ? S.align(dtimes, j.daily.time, d[v]) : dtimes.map(() => null)));
-      models[m.id] = { h: hh, d: dd, elev: j.elevation ?? null, provenance: j.__rrfs || null, retrievedAt: j.__retrievedAt || null, fromCache: !!j.__fromCache, backupAt: j.__backup ? j.__backup.at : null };
+      models[m.id] = { h: hh, d: dd, elev: j.elevation ?? null, provenance: j.__rrfs || null, retrievedAt: j.__retrievedAt || null, fromCache: !!j.__fromCache };
     });
     return keepOutcomes(withAxis({ times, dtimes, tz: master.timezone, offset: master.utc_offset_seconds, models, status, problems, failures }), outcomes);
   }
 
   /* Ensembles for a config spec. Returns {times, tz, ens: {id: {var: [member arrays]}}, status, problems} */
-  async function loadEnsemble(spec, { lat, lon, days, ids, backup = true } = {}) {
+  /* Snowfall at the ensemble ingestion boundary. Providers sometimes send tiny negative amounts (a GEFS member at
+     -0.009 inch, heads-up#76). Owner decision (#76): values from -0.01 inch up to zero count as zero; missing stays
+     missing; anything more negative is passed through unchanged so validation still rejects it. The -0.01 inch limit
+     is converted to the response's own unit (inch, cm or mm); an unknown unit is left untouched. Every value changed
+     here is recorded with its raw value, unit, model, member and provider hour. */
+  const SNOW_TINY = { inch: 0.01, cm: 0.0254, mm: 0.254 };
+  function zeroTinySnowfall(arr, unit, where, log) {
+    const lim = SNOW_TINY[unit]; if (!lim || !Array.isArray(arr)) return arr;
+    return arr.map((x, i) => {
+      if (typeof x !== "number" || !(x < 0) || x < -lim - 1e-9) return x;
+      log.push({ model: where.model, member: where.member, hour: where.times ? where.times[i] : i, raw: x, unit });
+      return 0;
+    });
+  }
+  async function loadEnsemble(spec, { lat, lon, days, ids } = {}) {
     const list = spec.models.filter((m) => !ids || ids.includes(m.id));
     const params = { ...spec.params, forecast_days: days || spec.days };
-    const res = await Promise.allSettled(list.map((m) => fetchModel(spec.base, params, m.id, spec.hourly, null, { lat, lon }, { backup })));
+    const res = await Promise.allSettled(list.map((m) => fetchModel(spec.base, params, m.id, spec.hourly, null, { lat, lon })));
     return buildEnsemble(spec, Object.fromEntries(list.map((m, i) => [m.id, res[i]])));
   }
   function buildEnsemble(spec, outcomes) {
@@ -339,21 +360,22 @@
     const status = {}, problems = [], ok = [], failures = {};
     // Keep empty member arrays in their slots. Filtering each variable independently can shift
     // member identities and attach one member's snow to another member's temperature.
-    const members = (block, v) => Object.keys(block || {}).filter((k) => (k === v || k.startsWith(v + "_")) && Array.isArray(block[k])).sort((a,b) => a.localeCompare(b)).map((k) => block[k]);
+    const memberKeys = (block, v) => Object.keys(block || {}).filter((k) => (k === v || k.startsWith(v + "_")) && Array.isArray(block[k])).sort((a,b) => a.localeCompare(b));
+    const snowfallZeroed = [];
     res.forEach((r, i) => {
       const m = list[i];
       if (r.status !== "fulfilled") { status[m.id] = "failed"; failures[m.id] = { status: r.reason && r.reason.httpStatus || null, retryAfter: r.reason && r.reason.retryAfter != null ? r.reason.retryAfter : null, error: failureText(r.reason) }; problems.push(`${m.name}: unavailable (${failureText(r.reason)})`); return; }
-      const byVar = {}; spec.hourly.forEach((v) => (byVar[v] = members(r.value.hourly, v)));
+      const byVar = {}, hb = r.value.hourly, snowUnit = unitOf(r.value, "snowfall");
+      spec.hourly.forEach((v) => (byVar[v] = memberKeys(hb, v).map((k) => (v === "snowfall" ? zeroTinySnowfall(hb[k], snowUnit, { model: m.id, member: k, times: hb.time }, snowfallZeroed) : hb[k]))));
       if (!byVar[spec.require[0]].some(S.hasData)) { status[m.id] = "empty"; problems.push(`${m.name}: no members here`); return; }
       status[m.id] = "ok";
-      if (r.value.__backup) problems.push(backupNote(m, r.value.__backup));
       ok.push({ m, j: r.value, byVar });
     });
-    if (!ok.length) return keepOutcomes({ times: [], tz: null, ens: {}, status, problems, failures, empty: true }, outcomes);
+    if (!ok.length) return keepOutcomes({ times: [], tz: null, ens: {}, status, problems, failures, snowfallZeroed, empty: true }, outcomes);
     const master = ok.reduce((a, b) => (b.j.hourly.time.length > a.j.hourly.time.length ? b : a)).j;
     const times = master.hourly.time, ens = {};
     ok.forEach(({ m, j, byVar }) => { ens[m.id] = {}; Object.keys(byVar).forEach((v) => (ens[m.id][v] = byVar[v].map((a) => S.align(times, j.hourly.time, a)))); });
-    return keepOutcomes(withAxis({ times, tz: master.timezone, offset: master.utc_offset_seconds, ens, status, problems, failures, sourceProvenance: Object.fromEntries(ok.filter(x => x.j.__rrfs).map(x => [x.m.id, x.j.__rrfs])),
+    return keepOutcomes(withAxis({ times, tz: master.timezone, offset: master.utc_offset_seconds, ens, status, problems, failures, snowfallZeroed, sourceProvenance: Object.fromEntries(ok.filter(x => x.j.__rrfs).map(x => [x.m.id, x.j.__rrfs])),
       retrieved: Object.fromEntries(ok.map(x => [x.m.id, { at: x.j.__retrievedAt || null, fromCache: !!x.j.__fromCache }])) }), outcomes);
   }
 
@@ -387,7 +409,11 @@
     }));
     return out;
   }
-  const OpsData = { getJSON, retryAfterSeconds, loadModelMeta, fetchModel, pick, loadModels, buildModels, loadEnsemble, buildEnsemble, toMeters, loadNWS, withAxis, directRrfsResponse, loadDirectRrfs };
+  /* ECMWF's CC BY 4.0 credit with the change notice the licence asks for (coordinator's decision, heads-up#84). One string for
+     every page that shows ECMWF data (Event Manager's footer, printout and image; Snowmaking's Details), so they read
+     alike. tests/ecmwf-credit.test.js keeps any other copy out */
+  const ECMWF_CREDIT = "ECMWF open data: © ECMWF, CC BY 4.0, values extracted and processed by Forecast Ops";
+  const OpsData = { ECMWF_CREDIT, getJSON, retryAfterSeconds, loadModelMeta, fetchModel, pick, loadModels, buildModels, loadEnsemble, buildEnsemble, zeroTinySnowfall, toMeters, loadNWS, nwsAxis, nwsZone, commercial, RRFS_FEED, restricted, pointsUrl, withAxis, directRrfsResponse, loadDirectRrfs };
   if (typeof module !== "undefined" && module.exports) module.exports = OpsData;
   root.OpsData = OpsData;
 })(typeof self !== "undefined" ? self : globalThis);

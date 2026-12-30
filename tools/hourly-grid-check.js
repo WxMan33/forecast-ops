@@ -52,9 +52,9 @@ const report = (ok, name, detail) => { if (!ok) failed++; console.log(`${ok ? "P
       const at = (h) => g.hours.findIndex((x) => x.startsWith(h));
       const concernRows = [g.rows.lightning ? "lightning" : null, ...["wind", "rain"].filter((k) => g.rows[`hz-${k}`])].filter(Boolean);
       const tiersUsed = new Set(Object.values(g.rows).flat().map((c) => c.tier).filter(Boolean));
-      report(concernRows.length === 3 && g.rows.concern[at("11 PM")].text.endsWith("×3") && g.rows.lightning[at("11 PM")].tier === "prepare" && g.rows.lightning[at("11 PM")].text === "Moderate" && g.rows.lightning[at("10 PM")].tier === "monitor" && g.rows.lightning[at("4 PM")].text === "Low" && g.rows.lightning[at("4 PM")].state === "clear" && Object.keys(g.rows).filter((k) => k.startsWith("hz-")).length === 2 && !g.rows.chance
+      report(concernRows.length === 3 && g.rows.concern[at("11 PM")].text.endsWith("×3") && g.rows.lightning[at("11 PM")].tier === "prepare" && g.rows.lightning[at("11 PM")].text === "Elevated" && g.rows.lightning[at("10 PM")].tier === "monitor" && g.rows.lightning[at("10 PM")].text === "Marginal" && g.rows.lightning[at("4 PM")].text === "Low" && g.rows.lightning[at("4 PM")].state === "clear" && Object.keys(g.rows).filter((k) => k.startsWith("hz-")).length === 2 && !g.rows.chance
         && engine.length > 0 && engine.every((x) => x.want === x.got) && [...tiersUsed].every((t) => ["monitor", "prepare", "action"].includes(t)) && !errors.length,
-        `overlapping concerns (${devName}, ${theme}): lightning, wind and rain each get a row; 11 PM shows all three; every coloured hour matches the engine's phase level; lightning reads Low / Moderate / High from the hour's thunder tier; the ensemble share is not in the event grid`,
+        `overlapping concerns (${devName}, ${theme}): lightning, wind and rain each get a row; 11 PM shows all three; every coloured hour matches the engine's phase level; lightning reads Low / Marginal / Elevated / High from the hour's thunder tier; the ensemble share is not in the event grid`,
         `rows ${concernRows.join(", ")} · 11 PM summary "${g.rows.concern[at("11 PM")].text}" · ${engine.length} coloured hours checked against the engine, ${engine.filter((x) => x.want !== x.got).length} mismatches · tiers ${[...tiersUsed].join(", ")}${errors.length ? " · " + errors.join("; ") : ""}`);
       /* selecting an hour shows its details */
       for(let page=0;page<30&&!(await p.locator('.hg-hb').nth(at("11 PM")).isVisible());page++)await p.locator('[data-hg-next]').click();
@@ -107,6 +107,9 @@ const report = (ok, name, detail) => { if (!ok) failed++; console.log(`${ok ? "P
         && /mph/.test(w.label) && /direction/i.test(w.label) && w.heights.length === 1 && (devName === "phone" ? w.stacked.every((d) => d === "block") : w.stacked.every((d) => d !== "block")) && !errors.length,
         `wind direction (${devName}, ${theme}): "NW 6" before speed, mph in the row label; missing direction shows the speed alone, never north; calm reads Calm; gusts stay separate; ${devName === "phone" ? "direction stacks above speed" : "one line"}; every wind cell the same height`,
         `first "${firstOk >= 0 ? wt(g.rows.wind[firstOk]) : "none"}" · 10 PM "${wt(g.rows.wind[i10])}" · 7 PM "${wt(g.rows.wind[i11])}" · gust 10 PM "${wt(g.rows.gust[i10])}" · label "${w.label}" · heights ${w.heights.join("/")} · display ${[...new Set(w.stacked)].join("/")}`);
+      /* screen readers: the wind cell's own visible text ("NW 6"), not an aria-label on a plain span (axe aria-prohibited-attr) */
+      const sr = await p.evaluate(() => { const cells = [...document.querySelectorAll('tr.hg-row[data-row="wind"] .hg-wind')]; return { n: cells.length, labelled: cells.filter((c) => c.hasAttribute("aria-label")).length, hidden: cells.filter((c) => c.querySelector('.hg-ws[aria-hidden], .hg-wd:not(.hg-wd-none)[aria-hidden]')).length }; });
+      report(sr.n > 0 && !sr.labelled && !sr.hidden, `wind cells (${devName}, ${theme}): screen readers read the shown direction and speed`, JSON.stringify(sr));
       if (devName === "phone") await p.screenshot({ path: `${out}/hourly-event-wind-${devName}-${theme}.png` });
       await ctx.close(); }
     /* ---------- Model Blend view: 24/48/72 hours ---------- */

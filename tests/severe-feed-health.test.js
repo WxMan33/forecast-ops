@@ -11,8 +11,16 @@ const files = Object.fromEntries(['index.json', 'grid.json', 'display-mask.json'
 const index = JSON.parse(files['index.json']);
 const run = day => index.runs.find(r => r.day === day);
 const latest = [run(1).date, run(2).date].sort().at(-1);
-// An hour before the earlier of the two committed windows ends: both runs are then current.
-const nowBoth = Math.min(...[1, 2].map(d => Date.parse(run(d).valid_end))) - 3600000;
+// A clock at which both committed runs are the ones feed_health expects. Each run is the expected one from its
+// deadline on its initialization date (Day 1 12:00 UTC, Day 2 19:15 UTC) for 24 hours. The feed publishes Day 1
+// (about 09:30 UTC) and Day 2 (about 15:30 UTC) separately, so the committed pair can be one cycle apart; the
+// clock is the start of the overlap, after both were prepared. (The old "an hour before the earlier window ends"
+// clock failed every morning between the two publishes.)
+const DEADLINE_MIN = {1: 12 * 60, 2: 19 * 60 + 15};
+const expectedFrom = d => Date.parse(run(d).model_init_time.slice(0, 10) + 'T00:00:00Z') + DEADLINE_MIN[d] * 60000;
+const nowBoth = Math.max(...[1, 2].map(d => Math.max(expectedFrom(d), Date.parse(run(d).prepared_at)))) + 60000;
+if (!(nowBoth < Math.min(...[1, 2].map(d => Math.min(expectedFrom(d) + 86400000, Date.parse(run(d).valid_end))))))
+  throw Error(`committed Day 1 and Day 2 runs are never current together (Day 1 ${run(1).model_init_time}, Day 2 ${run(2).model_init_time})`);
 const sha = b => createHash('sha256').update(b).digest('hex');
 
 // Replace a run file and keep index.json's checksum consistent, as a bad publisher would.
@@ -36,6 +44,10 @@ async function main() {
   const good = await served(files);
   assert.deepEqual(errors(good), [], good.report);
   assert.equal(good.days[1].state, 'current');
+  assert.equal(good.days[2].state, 'current');
+  // The same files a cycle later: a Day 2 that was not replaced is stale, never quiet.
+  const later = await served(files, nowBoth + 86400000);
+  assert.match(errors(later).join('\n'), /Day \d is stale/, later.report);
 
   // Reviewer 1a: Day 1 payload without hail probabilities (checksum kept consistent).
   const noHail = await served(withPayload(1, p => { delete p.probabilities.hail; }));

@@ -4,6 +4,7 @@
    Overview at one location. Reports provider requests per page, identical repeats of a request already answered
    earlier in the walk, and browser-storage writes that failed. Usage: node tools/navigation-cache-check.js [--json] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
 const sim = require('../tests/fixtures/source-sim.js');
 const root = path.resolve(__dirname, '..');
@@ -77,7 +78,7 @@ async function walk({ browser, base, scenario = {}, pages = WALK, between = null
   for (let i = 0; i < pages.length; i++) {
     st.page = `${i + 1}. ${pages[i]}`;
     if (between) await between(i, st, p);
-    await p.goto(`${base}/${pages[i]}?${LOC}`);
+    await p.goto(personal(`${base}/${pages[i]}?${LOC}`)); // Event Manager on the personal profile: this walk measures Open-Meteo reuse
     await p.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
     /* settle: a person stays on the page until its guidance has arrived; leave only once no provider request is
        still being answered (regional requests can start after the main guidance), at most 10 s */
@@ -120,8 +121,9 @@ if (require.main === module) (async () => {
     r.repeated.forEach((x) => console.log(`    repeated: ${x}`));
     r.explained.forEach((x) => console.log(`    cache: ${x}`));
     check(r.total <= 46 && r.repeats === 0 && !r.errors.length, `walk: ${r.total} provider requests for 8 page views, none repeating an answered request (was 60)`);
-    const ev = Object.entries(r.perPage).find(([k]) => k.includes('event-beta'));
-    check(ev && ev[1].requests <= 1, `walk: Event Manager after Model Blend reuses its answers (${ev ? ev[1].requests : 0} request, its time-zone lookup)`);
+    /* a page appears in perPage only once it sends a provider request; the walk always visits Event Manager (WALK[2]) */
+    const ev = Object.entries(r.perPage).find(([k]) => k.includes('event-beta')), evReq = ev ? ev[1].requests : 0;
+    check(r.shown.length === WALK.length && evReq === 0, `walk: Event Manager after Model Blend reuses its answers, and its time-zone lookup asks NWS, not Open-Meteo (${evReq} requests)`);
     check(r.shown.every((x) => !/Couldn't|NO DATA|could not be loaded/i.test(x.msg + x.chip + x.decision)), 'walk: every page shows loaded guidance');
     /* 1b. slow page-side handling (deterministic): Model Blend's two 8-day ensemble answers arrive at once but take
        the page 1.5 s longer to read, as on a busy runner. Leaving is decided by what the page has handled, so both are
@@ -138,15 +140,10 @@ if (require.main === module) (async () => {
     await walk({ browser, base, pages: ['blend.html', 'blend.html', 'blend.html', 'blend.html'], between: async (i, st, p) => {
       if (i === 1) { await p.clock.fastForward(16 * 60e3); st.mark = Object.values(st.perPage).reduce((a, x) => a + x.requests, 0); }
       if (i === 2) { expiryReq = Object.values(st.perPage).reduce((a, x) => a + x.requests, 0) - st.mark; await p.clock.fastForward(16 * 60e3); st.scenario = { forecast: { '*': { status: 500 } }, ensemble: { '*': { status: 500 } } }; }
-      if (i === 3) { failedShown = await p.evaluate(() => document.getElementById('runMsg').textContent + ' || chip: ' + (document.body.textContent.match(/(BACKUP DATA|PARTIAL DATA|NO DATA)/) || [''])[0]); st.scenario = {}; st.mark2 = Object.values(st.perPage).reduce((a, x) => a + x.requests, 0); }
+      if (i === 3) { failedShown = await p.evaluate(() => document.getElementById('runMsg').textContent); st.scenario = {}; st.mark2 = Object.values(st.perPage).reduce((a, x) => a + x.requests, 0); }
     } }).then((w) => { recovered = w.total - (w.perPage['1. blend.html'] ? 0 : 0); recoveredMsg = w.shown[3].msg; });
     check(expiryReq > 0, `expiry: after 16 minutes the same page asks the provider again (${expiryReq} requests)`);
-    /* Model Blend keeps the last good copy as a labelled backup for up to 12 hours: after a failed refresh the copy may be
-       shown, but only with the provider's error named for every model, marked Backup with its age, under a BACKUP DATA chip,
-       never as current guidance. (With no kept copy the failure alone is shown: source-failure-check, "all models 500".) */
-    { const bks = (failedShown.match(/Backup · [^:]+: Open-Meteo answered HTTP 500; using its forecast retrieved [^()]+\((under 1 h|\d+ h) old\)/g) || []).length, nModels = +((failedShown.match(/(\d+) models/) || [])[1] || 0);
-      check((/error for every model \(HTTP 500\)/.test(failedShown) && !/models ·/.test(failedShown)) || (nModels > 0 && bks >= nModels && /chip: BACKUP DATA/.test(failedShown)),
-        `failed refresh after expiry: the failure is shown, and any expired copy only as a labelled backup naming HTTP 500 for each model (${bks} backups for ${nModels} models; "${failedShown.slice(0, 80)}")`); }
+    check(/error for every model \(HTTP 500\)/.test(failedShown) && !/models ·/.test(failedShown), `failed refresh after expiry: the failure is shown, not the expired copy ("${failedShown.slice(0, 80)}")`);
     check(/\d+ models/.test(recoveredMsg) && !/error/i.test(recoveredMsg), `recovery: the next load shows fresh guidance ("${recoveredMsg.slice(0, 60)}")`);
     /* 5. a location change: only the new location is requested, nothing reused from the old one */
     {
@@ -154,8 +151,8 @@ if (require.main === module) (async () => {
       await ctx.route('**/*', async (rt) => { const u = new URL(rt.request().url()); if (u.origin === base) return rt.continue(); if (/^(api|ensemble-api)\.open-meteo\.com$|^api\.weather\.gov$/.test(u.hostname)) { const fr = rt.request().frame(), from = fr ? fr.url() : ''; /* only requests the Columbus page itself starts: the previous page's late requests are abandoned with it */
         if (firstDone && /lat=39\.9612/.test(from) && /forecast|ensemble/.test(u.pathname) && u.searchParams.get('latitude')) seen.push(u.searchParams.get('latitude') + ' ' + (u.searchParams.get('models') || '') + ' d' + u.searchParams.get('forecast_days')); const a = await sim.answer(u.href, {}, NOW, []).catch(() => null); if (!a || a.hang) return rt.fulfill({ status: 503, headers: CORS, body: '' }); return rt.fulfill({ status: a.status, headers: { ...CORS, ...(a.headers || {}) }, contentType: 'application/json', body: a.body }); } return rt.fulfill({ status: 503, headers: CORS, body: '' }); });
       await p.clock.install({ time: new Date(NOW) });
-      await p.goto(`${base}/blend.html?${LOC}`); await p.waitForLoadState('networkidle').catch(() => {}); firstDone = true;
-      await p.goto(`${base}/blend.html?lat=39.9612&lon=-82.9988&name=Columbus%2C%20OH`); await p.waitForLoadState('networkidle').catch(() => {}); await p.waitForTimeout(500);
+      await p.goto(personal(`${base}/blend.html?${LOC}`)); await p.waitForLoadState('networkidle').catch(() => {}); firstDone = true;
+      await p.goto(personal(`${base}/blend.html?lat=39.9612&lon=-82.9988&name=Columbus%2C%20OH`)); await p.waitForLoadState('networkidle').catch(() => {}); await p.waitForTimeout(500);
       const msg = await p.evaluate(() => document.getElementById('runMsg').textContent);
       /* single-point requests are at the new point; regional ones (broadcast rain chance) are centred on it */
       check(seen.length > 0 && seen.every((x) => x.split(' ')[0].split(',').every((la) => Math.abs(+la - 39.9612) <= 1)) && /grid 82,70/.test(msg), `location change: every request the new page makes is for the new location, and the page shows it (${seen.length} requests; ${msg.match(/grid \d+,\d+/) || '—'})${seen.filter((x) => !x.split(' ')[0].split(',').every((la) => Math.abs(+la - 39.9612) <= 1)).map((x) => ' · elsewhere: ' + x).join('')}`);
@@ -165,9 +162,9 @@ if (require.main === module) (async () => {
       const ctx = await browser.newContext(); const p = await ctx.newPage(); let count = 0, counting = false;
       await ctx.route('**/*', async (rt) => { const u = new URL(rt.request().url()); if (u.origin === base) return rt.continue(); if (/^(api|ensemble-api)\.open-meteo\.com$|^api\.weather\.gov$/.test(u.hostname)) { if (counting && /\/v1\/(forecast|ensemble)$/.test(u.pathname)) count++; const a = await sim.answer(u.href, { ensemble: { '*': { realMembers: true } } }, NOW, []).catch(() => null); if (!a || a.hang) return rt.fulfill({ status: 503, headers: CORS, body: '' }); return rt.fulfill({ status: a.status, headers: { ...CORS, ...(a.headers || {}) }, contentType: 'application/json', body: a.body }); } return rt.fulfill({ status: 503, headers: CORS, body: '' }); });
       await p.clock.install({ time: new Date(NOW) });
-      for (const [i, [la, lo]] of locs.entries()) for (const pg of ['blend.html', 'event-beta.html', 'winter.html']) { await p.goto(`${base}/${pg}?lat=${la}&lon=${lo}&name=P${i}`); await p.waitForLoadState('networkidle').catch(() => {}); await p.waitForTimeout(1500); } // regional requests start after the main guidance
+      for (const [i, [la, lo]] of locs.entries()) for (const pg of ['blend.html', 'event-beta.html', 'winter.html']) { await p.goto(personal(`${base}/${pg}?lat=${la}&lon=${lo}&name=P${i}`)); await p.waitForLoadState('networkidle').catch(() => {}); await p.waitForTimeout(1500); } // regional requests start after the main guidance
       counting = true; const [la, lo] = locs[locs.length - 1];
-      await p.goto(`${base}/blend.html?lat=${la}&lon=${lo}&name=P7`); await p.waitForLoadState('networkidle').catch(() => {}); await p.waitForTimeout(500);
+      await p.goto(personal(`${base}/blend.html?lat=${la}&lon=${lo}&name=P7`)); await p.waitForLoadState('networkidle').catch(() => {}); await p.waitForTimeout(500);
       const kchars = await p.evaluate(() => Math.round(Object.keys(sessionStorage).reduce((a, k) => a + k.length + sessionStorage.getItem(k).length, 0) / 1024));
       check(count === 0, `storage pressure: after 8 locations (${kchars} k characters cached) a return to the last one needs no provider request (${count})`);
       await ctx.close(); }

@@ -41,6 +41,13 @@ global.BETA_GEOCODER = { locationiq: { key: "pk.test", origins: ["https://foreca
 eq([V.provider({ origin: "https://forecast-ops-beta.pages.dev" }), V.provider({ origin: "https://raw.githack.com" })], ["locationiq", "nominatim"], "LocationIQ on the Cloudflare beta only; the Githack demo never sends the token");
 global.BETA_GEOCODER = { locationiq: { key: "", origins: ["https://forecast-ops-beta.pages.dev"] } };
 eq(V.provider({ origin: "https://forecast-ops-beta.pages.dev" }), "nominatim", "no token: LocationIQ stays off");
+/* the commercial profile: Census towns from our own file on every origin, no geocoder; the personal profile keeps the old choice */
+{ const keep = globalThis.Ops; globalThis.BETA_GEOCODER = { locationiq: { key: "pk.test", origins: ["https://forecast-ops-beta.pages.dev"] } };
+  globalThis.Ops = { Data: { commercial: true }, searchPlaces: () => Promise.resolve([]) };
+  eq([V.provider({ origin: "https://forecast-ops-beta.pages.dev" }), V.provider({ origin: "https://wxman33.github.io" })], ["locationiq", "census"], "commercial profile: LocationIQ where its key is set for the origin, else Census towns; never Nominatim");
+  globalThis.Ops = { Data: { commercial: false }, searchPlaces: () => Promise.resolve([]) };
+  eq(V.provider({ origin: "https://forecast-ops-beta.pages.dev" }), "locationiq", "personal profile: unchanged");
+  if (keep === undefined) delete globalThis.Ops; else globalThis.Ops = keep; delete globalThis.BETA_GEOCODER; }
 
 /* calendar locations with both a venue name and a street address (Inter&Co Stadium, Orlando: real answers recorded
    2026-11-19; OpenStreetMap names it "Inter.co Stadium" on W Pine St, ~110 m from 655 W Church St) */

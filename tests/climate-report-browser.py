@@ -53,6 +53,11 @@ with sync_playwright() as p:
  assert page.locator('.almhead .astronomy-section').count()==0,'calendar stays separate from sky content' 
  assert page.locator('#notesCard').count()==0
  assert page.locator('.wnbadge.standing').count()>=1
+ # every rank badge says what it ranks against: the same dates in every year (not full months)
+ for c in page.locator('.wncard:has(.wnbadge.standing)').all():
+  span=c.locator('.wnper').text_content().split(' · ')[-1]
+  assert c.locator('.wnbadge.standing + .wnbasis').inner_text()==f'vs. {span} in every year',(span,c.locator('.wnbasis').all_inner_texts())
+ assert page.locator('.wnbasis').count()==page.locator('.wnbadge.standing').count(),'no basis line without a badge'
  assert '${o.days}' not in page.locator('#factCard').inner_text()
  assert not any('forecast.weather.gov' in u or ('api.weather.gov' in u and '/products/' not in u and '/points/' not in u) for u in requests),'only observed climate products, no forecast on Almanac'
  out=root/'tests/out';out.mkdir(exist_ok=True)

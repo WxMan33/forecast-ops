@@ -17,8 +17,8 @@ jobs:
     env:
       BASE: https://raw.githack.com/${{ github.repository }}/${{ github.ref_name }}/
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 20 }
       - run: node tests/forecast-support.test.js && node tests/beta-story.test.js && node tests/beta-analytics.test.js && node tests/event-store.test.js && node tests/event-times.test.js && node tests/event-backup.test.js && node tests/hourly-model.test.js && node tests/event-presets.test.js && node tests/event-briefing-history.test.js && node tests/event-ops-handoff.test.js && node tests/event-briefing-ui.test.js && node tests/calendar-provider.test.js && node tests/venue-search.test.js && node tests/climate-report.test.js && node tests/climate-station.test.js && node tests/weather-history.test.js && node tests/source-failure.test.js && node tests/forecast-cache.test.js && node tests/wind-direction.test.js && node tests/climate-daily.test.js && node tests/climate-period-records.test.js
       # system packages come from the Ubuntu mirrors; when the runner can't reach them, install the browser alone
@@ -84,12 +84,14 @@ jobs:
   pages:
     name: Cloudflare Pages calendar origin
     runs-on: ubuntu-latest
+    permissions:
+      contents: read   # checks only, never pushes; the screenshot push is in the preview job
     timeout-minutes: 25
     env:
       PAGES: https://forecast-ops-beta.pages.dev/
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 20 }
       # system packages come from the Ubuntu mirrors; when the runner can't reach them, install the browser alone
       # (the runner image already carries Chromium's libraries) and say so, rather than skipping every check

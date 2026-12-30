@@ -18,8 +18,8 @@ jobs:
       OPENBLAS_NUM_THREADS: '1'
       OMP_NUM_THREADS: '2'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
       - run: pip install numpy==2.3.5 scipy==1.17.0 scikit-learn==1.9.1 joblib==1.5.2 threadpoolctl==3.6.0
@@ -34,7 +34,7 @@ jobs:
       - run: python tools/severe/train_trees.py --history tests/out/tree-history --labels tests/out/tree-labels --output tests/out/tree-candidate
       - run: python tools/severe/compare_daily.py --original research/severe/baseline-v07/development-scores.json --candidate tests/out/tree-candidate/development-scores.json --output tests/out/tree-candidate/comparison.json
       - run: pip freeze > tests/out/tree-candidate/environment.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: severe-tree-candidate-v08

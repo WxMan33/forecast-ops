@@ -69,14 +69,13 @@
   /* retrieval times in the location's zone, with the zone named (a viewer elsewhere never sees an unlabelled own-zone time) */
   const stampTxt = (r) => (r ? `${new Date(r.at).toLocaleString("en-US", { timeZone: (CLIM && CLIM.tz) || undefined, month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" })}${r.stale ? ` (saved copy; refresh failed: ${r.error})` : r.cached ? " (from this browser's cache)" : ""}` : "—");
 
+  /* the location's time zone: the NWS point's own (api.weather.gov, public domain; the same request the station search
+     makes), kept 30 days. With no answer, the location's standard offset from its longitude (approximate), never the
+     viewer's own time zone. No Open-Meteo request (its free API is non-commercial). */
   async function tzOf(lat, lon) {
-    const r = await cached(`tz:${lat.toFixed(3)},${lon.toFixed(3)}`, 30 * D, () => getJ(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&timezone=auto&forecast_days=1&daily=temperature_2m_max`).then((j) => (j && j.timezone ? { tz: j.timezone } : { error: "no timezone" })));
+    const r = await cached(`tz:${lat.toFixed(3)},${lon.toFixed(3)}`, 30 * D, () => getJ(`https://api.weather.gov/points/${lat.toFixed(4)},${lon.toFixed(4)}`, { headers: { Accept: "application/geo+json" } })
+      .then((pt) => { const z = pt && pt.properties && pt.properties.timeZone; return z ? { tz: z } : { error: (pt && pt.error) || "no time zone in the NWS point" }; }));
     if (r.v && r.v.tz) return r.v.tz;
-    /* lookup unavailable: the NWS point's own time zone (the same request the station search makes) */
-    const pt = await getJ(`https://api.weather.gov/points/${lat.toFixed(4)},${lon.toFixed(4)}`, { headers: { Accept: "application/geo+json" } });
-    const z = pt && pt.properties && pt.properties.timeZone;
-    if (z) { cset(`tz:${lat.toFixed(3)},${lon.toFixed(3)}`, { tz: z }); return z; }
-    /* neither: the location's standard offset from its longitude (approximate), never the viewer's own time zone */
     const off = Math.round(lon / 15); return off === 0 ? "Etc/GMT" : `Etc/GMT${off > 0 ? "-" : "+"}${Math.abs(off)}`;
   }
   const fetchJSON = (url, opt) => getJ(url, opt);
@@ -90,7 +89,6 @@
     if (my !== run) return;
     locTz = tzP;
     if (!chosen) { sel = todayIn(tzP); $("almDate").value = sel; } // "today" is the selected location's today
-    insights({ sel, today: todayIn(tzP), recRows: null, oRows: null }); // the market's records pack: needs no station lookup or climate query
     const res = await window.ClimateStation.forPoint(loc, { fetchJSON }).catch((e) => ({ station: null, alternatives: [], missing: [`Climate station lookup failed (${(e && e.message) || e}).`] }));
     if (my !== run) return; // a slow answer for an earlier point never replaces the current one
     const next = fromStation(res);
@@ -326,34 +324,8 @@
     /* weather numbers run through the same cutoff as the sheet's totals */
     climData = { R, nRows, oRows, thru: cutoff, sel, status, reportDate, met: cutoffSeason, obsErr, rankMonthP: col(1), rankSeasonP: col(2), rankSeasonT: col(3), rankMonthT: col(4) };
     renderDaily({ today, rpt, acisRows, nRows, show: reportDate === today });
-    insights({ sel, today, recRows, oRows });
-    renderClimateSheet(el, { reportDate, status, cutoff, pending, today, dailyNWS, nws, check: rpt && rpt.check, nRows, oRows, R, periodRecords, recThru, errors: [nor, rec, obs].filter(x => x?.v?.error && !x.stale).map(x => x.v.error), stale: [nor, rec, obs].filter(x => x?.stale).map(x => x.error) }); markSpot();
+    renderClimateSheet(el, { reportDate, status, cutoff, pending, today, dailyNWS, nws, check: rpt && rpt.check, nRows, oRows, R, periodRecords, recThru, errors: [nor, rec, obs].filter(x => x?.v?.error && !x.stale).map(x => x.v.error), stale: [nor, rec, obs].filter(x => x?.stale).map(x => x.error) });
     facts();
-  }
-  /* Historical Insights & Fun Facts (RecordsUI): the market's records pack when there is one; otherwise daily records from
-     the calendar-day history loaded above plus the selected day's own observation. Today's values are interim and never
-     judged. These values aren't checked against NCEI's quality-controlled archive (that check is per value and lives in
-     the records pack builder), so their status is "unconfirmed" (Archive confirmation unavailable), never inferred from
-     their age. */
-  function insights({ sel, today, recRows, oRows }) {
-    const host = $("insightsCard"); if (!host || !window.RecordsUI) return;
-    const E = window.RecordsEngine, own = (oRows || []).find((r) => r[0] === sel), rows = (recRows || []).concat(own ? [own] : []);
-    const cal = E && rows.length && sel < today ? { market: { id: CLIM.recordsSid, name: (O.location && O.location.name || CLIM.recordsName).split(",")[0], country: "US", units: { precip: "in", temp: "F" },
-        record: { sid: CLIM.recordsSid, name: CLIM.recordsName, kind: CLIM.threaded === false ? "station" : "threaded" } },
-      S: { maxt: E.series(rows, 1), mint: E.series(rows, 2), pcpn: E.series(rows, 3), snow: E.series(rows, 4) }, status: "unconfirmed" } : null;
-    window.RecordsUI.almanac(host, { lat: O.location.lat, lon: O.location.lon, date: sel, calendarDay: cal }).catch(() => { host.hidden = true; });
-    /* Record Spotlight at the top: the same findings, in words, with the climate-table row marked */
-    const spot = $("recSpot"); if (!spot || !window.RecordsUI.spotlight) return;
-    const rowHref = (d, row) => { const u = new URL(location.href); u.searchParams.set("date", d); u.hash = `climo-${row}`; return u.pathname.split("/").pop() + u.search + u.hash; };
-    window.RecordsUI.spotlight(spot, { lat: O.location.lat, lon: O.location.lon, date: sel, today, calendarDay: cal, where: CLIM.obsSid || "", rowHref })
-      .then((r) => { if (r && r.date === sel) { spotMarks = r; markSpot(); } }).catch(() => { spot.hidden = true; });
-  }
-  let spotMarks = null;
-  /* badge the climate-table row of the selected date's record; jump to it when the link asked for it (#climo-...) */
-  function markSpot() {
-    const card = $("climCard"); if (!card || !window.RecordsUI || !window.RecordsUI.markRows) return;
-    window.RecordsUI.markRows(card, spotMarks && spotMarks.date === sel ? spotMarks.marks : []);
-    const h = location.hash; if (/^#climo-[\w-]+$/.test(h) && !markSpot.done) { const r = document.getElementById(h.slice(1)); if (r) { markSpot.done = true; r.scrollIntoView({ block: "center" }); } }
   }
   function renderClimateSheet(el, d) {
     const report = window.ClimateReport.build(A, { date: d.reportDate, observations: d.oRows, normals: d.nRows, records: d.R, periodRecords: d.periodRecords, status: d.status, cutoff: d.cutoff, pending: d.pending });
@@ -374,7 +346,7 @@
       const detail = x.n ? `${x.n} complete historical periods, ${x.from}–${x.to}; ${x.excluded} incomplete periods excluded. Same printed calendar dates in each year.` : '';
       return (years.length > 4 ? `<details class="climo-record-ties"><summary>${years.length} tied years</summary><small>${esc(years.join(', '))}</small></details>` : years.length ? `<small>${esc(years.join(', '))}</small>` : '') + (detail ? `<small title="${esc(detail)}">${x.n} complete ${r.id === 'snwd' ? 'years' : 'periods'}</small>` : '');
     };
-    const row = r => `<tr data-climo-row="${r.id}" id="climo-${r.id}"><th scope="row">${esc(r.label)}${r.from ? `<small>${esc(short(r.from))}–${esc(short(r.to))}${r.partial ? " · later days pending" : ""}</small>` : ""}</th><td class="climo-observed" data-label="Observed">${number(r.observed, r.decimals)}${r.observed.reason ? `<small>${esc(r.observed.reason)}</small>` : ""}</td><td data-label="Record">${number(r.record, r.decimals)}${recordYears(r)}</td><td data-label="Normal">${number(r.normal, r.decimals)}</td><td data-label="Departure" class="${r.departure?.value > 0 ? "climo-above" : r.departure?.value < 0 ? "climo-below" : ""}">${number(r.departure, r.decimals, true)}</td><td data-label="Last year">${number(r.lastYear, r.decimals)}${r.lastYear?.reason ? `<small>${esc(r.lastYear.reason)}</small>` : ""}</td></tr>`;
+    const row = r => `<tr data-climo-row="${r.id}"><th scope="row">${esc(r.label)}${r.from ? `<small>${esc(short(r.from))}–${esc(short(r.to))}${r.partial ? " · later days pending" : ""}</small>` : ""}</th><td class="climo-observed" data-label="Observed">${number(r.observed, r.decimals)}${r.observed.reason ? `<small>${esc(r.observed.reason)}</small>` : ""}</td><td data-label="Record">${number(r.record, r.decimals)}${recordYears(r)}</td><td data-label="Normal">${number(r.normal, r.decimals)}</td><td data-label="Departure" class="${r.departure?.value > 0 ? "climo-above" : r.departure?.value < 0 ? "climo-below" : ""}">${number(r.departure, r.decimals, true)}</td><td data-label="Last year">${number(r.lastYear, r.decimals)}${r.lastYear?.reason ? `<small>${esc(r.lastYear.reason)}</small>` : ""}</td></tr>`;
     /* completeness of the selected day: which daily values are reported */
     const dayIds = ["maxt", "mint", "pcpn", "snow"], dayRows = report.sections.flatMap((x) => x.rows).filter((r) => dayIds.includes(r.id) || (r.id === "pcpn" || r.id === "snow"));
     const reported = dayRows.filter((r) => r.observed && (r.observed.value != null || r.observed.trace)).length;
@@ -441,7 +413,7 @@
       const t = A.meanTemps(d.oRows, d.nRows, p.from, d.thru), pr = A.accumulate(d.oRows, d.nRows, p.from, d.thru, 3);
       /* temperature */
       const rt = p.rankT ? A.rankBoth(p.rankT, y) : null, lt = t.complete ? A.leadRank(rt, t.departure) : null;
-      cards.push(card({ id: `${p.key}T`, period: `${p.label} · ${span}`, kind: "Temperature", days, rank: rt, lead: lt, words: { high: "warmest", low: "coldest" },
+      cards.push(card({ id: `${p.key}T`, period: `${p.label} · ${span}`, basis: `vs. ${span} in every year`, kind: "Temperature", days, rank: rt, lead: lt, words: { high: "warmest", low: "coldest" },
         primary: t.mean != null ? `${t.mean.toFixed(1)}°F` : "—", primaryNote: "mean temperature",
         dep: t.complete ? { v: t.departure, txt: t.departure === 0 ? "at normal" : `${sgn(t.departure, 1, "°F")} ${t.departure > 0 ? "above" : "below"} normal`, cls: t.departure > 0 ? "warm" : t.departure < 0 ? "cold" : "" } : null,
         support: t.meanHigh != null ? `Mean high ${t.meanHigh.toFixed(1)}° · mean low ${t.meanLow.toFixed(1)}°${t.normalMean != null && !t.normalMissing.length ? ` · normal ${t.normalMean.toFixed(1)}°` : ""}` : "",
@@ -451,7 +423,7 @@
       /* precipitation */
       const rp = p.rankP ? A.rankBoth(p.rankP, y) : null, lp = pr.complete ? A.leadRank(rp, pr.departure) : null;
       const pct = pr.complete && pr.normal ? Math.round((pr.total / pr.normal) * 100) : null;
-      cards.push(card({ id: `${p.key}P`, period: `${p.label} · ${span}`, kind: "Precipitation", days, rank: rp, lead: lp, words: { high: "wettest", low: "driest" },
+      cards.push(card({ id: `${p.key}P`, period: `${p.label} · ${span}`, basis: `vs. ${span} in every year`, kind: "Precipitation", days, rank: rp, lead: lp, words: { high: "wettest", low: "driest" },
         primary: !pr.complete ? "—" : pr.traceOnly ? "Trace" : `${pr.total.toFixed(2)}″`, primaryNote: "total",
         dep: pr.complete && pr.departure != null ? { v: pr.departure, txt: pr.departure === 0 ? "at normal" : `${sgn(pr.departure, 2, "″")} ${pr.departure > 0 ? "above" : "below"} normal`, cls: pr.departure > 0 ? "wet" : pr.departure < 0 ? "dry" : "" } : null,
         support: pr.normal != null && !pr.normalMissing.length ? `Normal ${pr.normal.toFixed(2)}″${pct != null ? ` · ${pct}% of normal` : ""}` : "",
@@ -494,7 +466,8 @@
     const det = `${o.id}Det`;
     return `<article class="wncard ${level}">
       <div class="wnhead"><span class="wnper">${esc(o.period)}</span><span class="wnkind">${esc(o.kind)}</span></div>
-      ${head && !o.incomplete ? `<div class="wnbadge standing ${level === "strong" ? "emph" : level === "notable" ? "noteworthy" : "quiet"} ${L.side === "high" ? (o.kind === "Temperature" ? "warm" : "wet") : (o.kind === "Temperature" ? "cold" : "dry")}">${esc(head)}</div>` : ""}
+      ${head && !o.incomplete ? `<div class="wnbadge standing ${level === "strong" ? "emph" : level === "notable" ? "noteworthy" : "quiet"} ${L.side === "high" ? (o.kind === "Temperature" ? "warm" : "wet") : (o.kind === "Temperature" ? "cold" : "dry")}">${esc(head)}</div>
+      <div class="wnbasis">${esc(o.basis)}</div>` : ""}
       <div class="wnbig">${o.primary}<small>${esc(o.primaryNote)}</small></div>
       ${o.incomplete ? `<div class="wndep unavail">Incomplete: ${esc(o.incomplete)}. No departure or rank.</div>` : o.dep ? `<div class="wndep ${o.dep.cls}">${esc(o.dep.txt)}</div>` : ""}
       ${o.support ? `<div class="wnsup">${esc(o.support)}</div>` : ""}

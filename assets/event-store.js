@@ -33,12 +33,22 @@
     return t.slots.map(([name, a, b, main], i) => ({ id: newSlotId(i), name, start: addMin(`${date}T00:00`, a), end: addMin(`${date}T00:00`, b), ...(main ? { main: true } : {}) }));
   }
   const newSlotId = (i = 0) => `sl_${Date.now().toString(36)}${i}${Math.random().toString(36).slice(2, 5)}`;
-  /* a slot as stored: name, start, end, and main/fold only when set */
+  /* a slot as stored: name, start, end, and main/fold/phase only when set */
   const LOCALRE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+  /* What a part of the schedule is for, set by the planner: setup, public hours or teardown. "none" records that the
+     planner chose "Not set" (so the editor stops suggesting); a part without the key was never tagged (older events).
+     Only setup/public/teardown are shown anywhere; nothing here changes a forecast, limit or threshold. */
+  const PHASE_TYPES = ["setup", "public", "teardown"], PHASE_LABEL = { setup: "Setup", public: "Public", teardown: "Teardown" };
+  const phaseOf = (x) => (x && PHASE_TYPES.includes(x.phase) ? x.phase : null);
+  /* the editor's suggestion from an obvious name; a name that fits none, or more than one, gets none */
+  const PHASE_NAMES = { setup: /\b(set[- ]?up|load[- ]?in|build|install|rigging)\b/i, teardown: /\b(tear[- ]?down|load[- ]?out|strike|break[- ]?down|clean[- ]?up)\b/i,
+    public: /\b(gates?|doors|show|shows|ceremony|reception|concert|performance|festival|game|race|parade|public)\b/i };
+  function suggestPhase(name) { const hit = PHASE_TYPES.filter((k) => PHASE_NAMES[k].test(String(name || ""))); return hit.length === 1 ? hit[0] : null; }
   function cleanSlot(x, i) {
     if (!x || typeof x !== "object") return null;
     const out = { id: typeof x.id === "string" && x.id ? x.id.slice(0, 40) : `s${i + 1}`, name: typeof x.name === "string" ? x.name.slice(0, 40) : "", start: typeof x.start === "string" ? x.start : "", end: typeof x.end === "string" ? x.end : "" };
     if (x.main === true) out.main = true;
+    if (PHASE_TYPES.includes(x.phase) || x.phase === "none") out.phase = x.phase;
     if (x.fold && typeof x.fold === "object") { const f = {}; if (x.fold.start === 1) f.start = 1; if (x.fold.end === 1) f.end = 1; if (Object.keys(f).length) out.fold = f; }
     return out;
   }
@@ -514,7 +524,7 @@
     return { ...plan.summary, replaced, replaceAll, preferences: applied };
   }
 
-  const api = { TEMPLATES, templateSlots, newSlotId, cleanSlot, presetsOf, defsFor, newPresetId, BACKUP_KIND, BACKUP_VERSION, PREFS, PREF_KEYS, preferences, backup, readBackup, planRestore, applyRestore, storageOk, wallAt, wallMs, localMs, instantsOf, foldsFor, schedule, scheduleAt, msOf, BUILTIN, matchVenue, rememberAlias, norm, mergeImported, confirmVenue, importEvents, STD, STATUS, applyDefaults, offsetsOf, overridesOf, statusOf, order, fromCalendar, addMin, diffMin,
+  const api = { TEMPLATES, templateSlots, newSlotId, cleanSlot, PHASE_TYPES, PHASE_LABEL, phaseOf, suggestPhase, presetsOf, defsFor, newPresetId, BACKUP_KIND, BACKUP_VERSION, PREFS, PREF_KEYS, preferences, backup, readBackup, planRestore, applyRestore, storageOk, wallAt, wallMs, localMs, instantsOf, foldsFor, schedule, scheduleAt, msOf, BUILTIN, matchVenue, rememberAlias, norm, mergeImported, confirmVenue, importEvents, STD, STATUS, applyDefaults, offsetsOf, overridesOf, statusOf, order, fromCalendar, addMin, diffMin,
     events, venues, saveEvent, getEvent, removeEvent, saveVenue, getVenue, removeVenue, last, setLast, migrate, EV_KEY, VN_KEY };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.EventStore = api;

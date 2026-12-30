@@ -77,7 +77,7 @@
   const PAGES = [
     /* the four core tools after Overview, then Maps (supporting analysis), then Events (a separate workflow). Thunder lives
        under Severe: its page keeps its own address and the Severe tab is marked current there. */
-    { href: "index.html", id: "home", label: "OVERVIEW", icon: "grid" },
+    { href: "index.html", id: "home", label: "HOME", icon: "grid" }, // Brad looked for "Home" (#261 preview); same page as before
     { href: "threats.html", id: "threats", label: "THREATS", icon: "alert" },
     { href: "blend.html", id: "blend", label: "MODEL BLEND", icon: "layers" },
     { href: "severe.html", id: "severe", label: "SEVERE", icon: "tornado", also: ["thunder"] },
@@ -87,17 +87,25 @@
     { href: "event-beta.html#upcoming", id: "events", label: "EVENTS", icon: "calendar" },
   ];
 
-  /* the site's tool links, for pages that build their own header (Event Manager): the same destinations, labels and
-     icons as the tab row; href(p) gives each address (e.g. carrying a venue as the forecast point) */
-  const navLinks = (pageId, href = (p) => p.href) => PAGES.map((p) =>
-    `<a href="${esc(href(p))}" data-nav="${p.id}"${p.id === pageId || (p.also || []).includes(pageId) ? ' aria-current="page"' : ""}>${icon(p.icon)}${p.label}</a>`).join("");
   /* opts: { subtitle, forecastPoint (default true): show the forecast point and its NWS alerts } */
   const SUBTITLES = { betamenu: "Meteorologist beta · choose a tool", home: "Start of shift: what needs attention, and where to work", blend: "Weighted guidance from models, ensembles and NWS", thunder: "Severe · when storms might happen: thunder signal hour by hour", severe: "Severe · what could make storms severe: shear, helicity, soundings", winter: "Snow odds, precipitation type and profiles", almanac: "Sun, moon and daily climate for the selected point", maps: "In development · HRRR 3 km, Cincinnati Tri-State only" };
-  /* verification is a private owner tool (it reads the private data repository with a token): its links show only in a
-     browser that has loaded it once; everyone else never sees a form they cannot use */
-  const VERIFY_USER = (() => { try { return localStorage.getItem("fo_verify") === "1"; } catch (e) { return false; } })();
+  /* Location and run settings fold away on a phone, as Blend's do; the run status (models loaded, a provider limiting
+     requests) stays visible in the summary line, so folding never hides a problem (heads-up#76 7960829537). */
+  function foldSide() {
+    const d = $("sideFold"); if (!d) return;
+    const mq = matchMedia("(max-width: 900px)");
+    d.open = !mq.matches;
+    mq.addEventListener("change", (e) => { d.open = !e.matches; });
+    const msg = $("runMsg"), st = $("sideFoldStatus");
+    if (msg && st) { const sync = () => { const c = msg.cloneNode(true); c.querySelectorAll("details").forEach((x) => x.remove()); const t = c.textContent.replace(/\s+/g, " ").trim(); if (st.textContent !== t) st.textContent = t; }; new MutationObserver(sync).observe(msg, { childList: true, characterData: true, subtree: true }); sync(); }
+    /* a link to something inside (a shared location card, say) opens it */
+    const openFor = () => { const h = decodeURIComponent(location.hash.slice(1)); const t = h && document.getElementById(h); if (t && d.contains(t)) d.open = true; };
+    window.addEventListener("hashchange", openFor); openFor();
+  }
+
   function shell(pageId, title, opts = {}) {
     const fp = opts.forecastPoint !== false, sub = opts.subtitle || SUBTITLES[pageId] || "";
+    keepProfile = opts.keepProfile !== false;
     document.title = `${title} · ${BRAND.name}`;
     /* embed=1 (a page shown inside another page, e.g. the map in the beta briefings): no header,
        navigation, alerts or footer; the theme follows the host page through shared storage */
@@ -138,17 +146,16 @@
     alerts.className = "alerts";
     alerts.hidden = true;
     document.body.prepend(header, nav, alerts);
-    /* phone: the tool row scrolls sideways; start it with the current tool in view */
-    requestAnimationFrame(() => { const cur = nav.querySelector('[aria-current="page"]'); if (cur && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = Math.max(0, cur.offsetLeft - (nav.clientWidth - cur.offsetWidth) / 2); });
-    if (!VERIFY_USER) document.querySelectorAll('a[href^="verify.html"]').forEach((a) => { a.hidden = true; });
     { const h = $("headline"); shellHeadline = h ? h.innerHTML : null; }
+    foldSide();
 
+    /* a page that uses other sources names them in <body data-credit>; otherwise the Open-Meteo + NWS credit */
     const foot = document.createElement("footer");
     foot.className = "foot";
     /* beta preview builds (served from the preview host) carry no verification links */
     const preview = /(^|\.)githack\.com$|(^|\.)forecast-ops-beta\.pages\.dev$/.test(location.hostname); // beta preview hosts: no private verification links
-    foot.innerHTML = `<div class="foot-top"><span class="foot-brand">${esc(BRAND.name)}${preview ? " · beta preview" : ""}</span><div class="foot-links">${preview ? '<a href="meteorologist-beta.html">Meteorologist beta</a><a href="event-beta.html">Event Manager</a>' : (VERIFY_USER ? '<a href="verify.html">CVG verification</a><a href="#" id="verifyExport">Export forecast &amp; observation logs</a>' : '')}</div></div>
-      <p class="foot-attribution">Built by ${BRAND.contact ? `<a href="${esc(BRAND.contact)}">${esc(BRAND.owner)}</a>` : esc(BRAND.owner)} · Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0) · Alerts from <a href="https://www.weather.gov/" target="_blank" rel="noopener">NWS</a></p>
+    foot.innerHTML = `<div class="foot-top"><span class="foot-brand">${esc(BRAND.name)}${preview ? " · beta preview" : ""}</span><div class="foot-links">${preview ? '<a href="meteorologist-beta.html">Meteorologist beta</a><a href="event-beta.html">Event Manager</a>' : '<a href="verify.html">CVG verification</a><a href="#" id="verifyExport">Export forecast &amp; observation logs</a>'}</div></div>
+      <p class="foot-attribution">Built by ${BRAND.contact ? `<a href="${esc(BRAND.contact)}">${esc(BRAND.owner)}</a>` : esc(BRAND.owner)} · ${document.body.dataset.credit ? esc(document.body.dataset.credit) : Data && Data.commercial ? 'Weather data: <a href="https://www.weather.gov/" target="_blank" rel="noopener">National Weather Service</a> forecasts and alerts and NOAA model data (NBM, GFS, GEFS, HRRR, RRFS)<span class="foot-ecmwf" hidden> · ECMWF open data, © ECMWF, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></span>' : 'Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0) · Alerts from <a href="https://www.weather.gov/" target="_blank" rel="noopener">NWS</a>'}</p>
       <p class="foot-disclaimer">Model guidance only. Not an official forecast or warning. NWS is one weighted source in Model Blend; elsewhere NWS values are labelled NWS and shown alongside.</p>`;
     document.body.append(foot);
 
@@ -172,12 +179,12 @@
     if (title) c.title = title; else c.removeAttribute("title");
   }
   /* Standard chip after a fetch: "GUIDANCE · 2:15P" or "PARTIAL · 2:15P" with the reasons on hover. */
-  function dataStatus(problems) {
-    const t = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(" ", "").toUpperCase();
-    /* every gap filled by a kept backup: say BACKUP DATA (with each source's age on hover), not that it all loaded fresh */
-    const isBk = (p) => /(^|· )Backup · /.test(p), tip = () => problems.map((p) => p.replace(/(^|· )Backup · /, "$1")).join("\n");
-    if (problems.length && problems.every(isBk)) setChip(`BACKUP DATA · ${t}`, "warn", tip());
-    else if (problems.length) setChip(`PARTIAL DATA · ${t}`, "warn", tip());
+  /* Secondary detail for a status line: per-source reasons behind a small Details control. */
+  const msgDetails = (notes) => (notes && notes.length ? `<details class="msg-more"><summary>Details</summary><ul>${notes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>` : "");
+  /* tz: the page's stated zone (data.tz), so the chip's time matches "times in EST" elsewhere on the page */
+  function dataStatus(problems, tz) {
+    const t = Core.time.clockStamp(Date.now(), tz);
+    if (problems.length) setChip(`PARTIAL DATA · ${t}`, "warn", problems.join("\n"));
     else setChip(`GUIDANCE LOADED · ${t}`, "live", "All requested models returned data.");
   }
 
@@ -228,7 +235,9 @@
   const DEFAULT_LOC = { name: PRESETS[0][0], lat: PRESETS[0][1], lon: PRESETS[0][2] };
   function fromUrl() {
     try {
-      const q = new URLSearchParams(location.search), lat = parseFloat(q.get("lat")), lon = parseFloat(q.get("lon"));
+      /* the place can also come in the fragment (#lat=…), which is never sent to a server: the Event Manager's map uses it */
+      const s = new URLSearchParams(location.search), h = new URLSearchParams(/=/.test(location.hash) ? location.hash.slice(1) : ""), q = s.has("lat") ? s : h;
+      const lat = parseFloat(q.get("lat")), lon = parseFloat(q.get("lon"));
       if (isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) return { name: q.get("name") || `${lat.toFixed(3)}, ${lon.toFixed(3)}`, lat, lon };
     } catch (e) { /* ignore */ }
     return null;
@@ -242,6 +251,7 @@
   let loc = startupLocation || store.get("ops_loc", DEFAULT_LOC);
   if (!EMBED) store.set("ops_loc", loc); // an embedded page (the Overview's threats map) shows its own venue without moving the saved point
   const locListeners = [];
+  let keepProfile = true; // O.shell(…, {keepProfile: false}): this page's own address never carries ?data= (Severe, #257)
   const shareUrl = (page) => { const u = new URL(page || location.href, location.href); u.search = new URLSearchParams({ lat: loc.lat, lon: loc.lon, name: loc.name }).toString(); return u.toString(); };
   function showLocation() {
     const n = $("siteName"); if (!n) return;
@@ -249,7 +259,11 @@
     n.textContent = head.toUpperCase();
     $("siteSub").textContent = rest || `${loc.lat.toFixed(3)}, ${loc.lon.toFixed(3)}`;
     n.parentElement.title = `${loc.name} (${loc.lat.toFixed(4)}, ${loc.lon.toFixed(4)})`;
-    try { history.replaceState(null, "", shareUrl()); } catch (e) { /* file:// may refuse */ }
+    /* the page's own address keeps a chosen data profile, so a reload stays on it (Model Blend and Winter now default to
+       commercial); links built for sharing or other pages never carry it, so Brad's personal view is never handed on */
+    try { const u = new URL(shareUrl()), d = new URLSearchParams(location.search).get("data");
+      if (keepProfile && (d === "personal" || d === "commercial")) u.searchParams.set("data", d);
+      history.replaceState(null, "", u.toString()); } catch (e) { /* file:// may refuse */ }
   }
   function setLocation(next) {
     loc = { name: next.name, lat: +(+next.lat).toFixed(4), lon: +(+next.lon).toFixed(4) };
@@ -355,7 +369,7 @@
     const venueBtn = (q) => `<button type="button" class="loc-venue" data-venue>${icon("pin", 13)} Search venues &amp; addresses for “${esc(q)}”</button>`;
     const drawCities = (q, r, note) => {
       $("locResults").innerHTML = (r.length ? r.map((x, i) => `<button type="button" data-i="${i}">${esc(x.name)} <small>${esc([x.admin1, x.country_code].filter(Boolean).join(", "))}</small></button>`).join("")
-        : `<p class="msg">${note || "No cities or towns match."}</p>`) + venueBtn(q);
+        : `<p class="msg">${note || (/^\d{5}$/.test(q.trim()) ? "Press Enter to search this ZIP code." : "No cities or towns match.")}</p>`) + (r.length ? '<p class="msg loc-attr">Places: U.S. Census Bureau</p>' : "") + venueBtn(q);
       $("locResults").querySelectorAll("[data-i]").forEach((b) => b.addEventListener("click", () => {
         const x = r[b.dataset.i];
         setLocation({ name: [x.name, x.admin1 && x.country_code === "US" ? stateAbbr(x.admin1) : x.country_code].filter(Boolean).join(", "), lat: x.latitude, lon: x.longitude });
@@ -391,18 +405,21 @@
       }, 300);
     });
   }
-  /* Place search (Open-Meteo geocoding), shared by the location card and the betas.
-     raw: the provider's results as-is; otherwise {name: "City, ST", city, state, country, county, lat, lon, tz, pop}. */
-  async function searchPlaces(q, { raw = false, usOnly = false, count = 6 } = {}) {
-    const j = await getJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=${usOnly ? Math.max(count, 10) : count}&language=en&format=json`, 0);
-    let r = j.results || [];
-    if (usOnly) r = r.filter((x) => x.country_code === "US").slice(0, count);
-    if (raw) return r;
-    return r.map((x) => ({ name: [x.name, x.admin1 && x.country_code === "US" ? stateAbbr(x.admin1) : x.country_code].filter(Boolean).join(", "), city: x.name, state: x.admin1 ? stateAbbr(x.admin1) : "",
-      country: x.country_code, county: x.admin2 || "", lat: x.latitude, lon: x.longitude, tz: x.timezone || null, pop: x.population || null }));
+  /* Place search, shared by the location card and the betas: U.S. Census places (public domain), loaded once on the
+     first search. raw: { name, admin1, country_code, latitude, longitude, population } as the location card draws them;
+     otherwise { name: "City, ST", city, state, country, county, lat, lon, tz, pop }. tz is null: callers that need it
+     look it up from the point (Event Manager uses zoneFor). Venues and addresses go through venue-search.js. */
+  const PLACES_URL = new URL("../data/census/us-places.json", (document.currentScript && document.currentScript.src) || location.href).href;
+  let placesList = null;
+  const loadPlaces = () => (placesList = placesList || fetch(PLACES_URL).then((r) => { if (!r.ok) throw Error("places " + r.status); return r.json(); }).catch((e) => { placesList = null; throw e; }));
+  async function searchPlaces(q, { raw = false, count = 6 } = {}) {
+    const r = Core.places.match(await loadPlaces(), q, { count, states: STATES });
+    if (raw) return r.map((x) => ({ name: x.name, admin1: STATE_NAME[x.st] || x.st, country_code: "US", latitude: x.lat, longitude: x.lon, population: x.pop || null }));
+    return r.map((x) => ({ name: `${x.name}, ${x.st}`, city: x.name, state: x.st, country: "US", county: "", lat: x.lat, lon: x.lon, tz: null, pop: x.pop || null }));
   }
   const STATES = { Alabama: "AL", Alaska: "AK", Arizona: "AZ", Arkansas: "AR", California: "CA", Colorado: "CO", Connecticut: "CT", Delaware: "DE", Florida: "FL", Georgia: "GA", Hawaii: "HI", Idaho: "ID", Illinois: "IL", Indiana: "IN", Iowa: "IA", Kansas: "KS", Kentucky: "KY", Louisiana: "LA", Maine: "ME", Maryland: "MD", Massachusetts: "MA", Michigan: "MI", Minnesota: "MN", Mississippi: "MS", Missouri: "MO", Montana: "MT", Nebraska: "NE", Nevada: "NV", "New Hampshire": "NH", "New Jersey": "NJ", "New Mexico": "NM", "New York": "NY", "North Carolina": "NC", "North Dakota": "ND", Ohio: "OH", Oklahoma: "OK", Oregon: "OR", Pennsylvania: "PA", "Rhode Island": "RI", "South Carolina": "SC", "South Dakota": "SD", Tennessee: "TN", Texas: "TX", Utah: "UT", Vermont: "VT", Virginia: "VA", Washington: "WA", "West Virginia": "WV", Wisconsin: "WI", Wyoming: "WY", "District of Columbia": "DC" };
   const stateAbbr = (s) => STATES[s] || s;
+  const STATE_NAME = Object.fromEntries(Object.entries(STATES).map(([n, a]) => [a, n]));
 
   /* NWS point alerts are shared with the forecast heads-up, separate from model screens. */
   let alertState={status:"loading",items:[],locationKey:null,tz:"UTC",retrievedAt:null}, alertGeneration=0,alertRefresh=null;
@@ -613,11 +630,23 @@
   /* Individual model line: faded so the blend stays dominant. */
   const modelLine = (label, data, color, extra = {}) => ({ label, data, borderColor: color + "B3", borderWidth: 1.25, pointRadius: 0, tension: 0.25, spanGaps: true, order: 3, ...extra });
 
+  /* A pager button that disables itself on the first or last page would drop keyboard focus to the page: hand it to the
+     other button, or to the strip when both are off. */
+  function keepPagerFocus(nav, had, sc) {
+    if (!had || !had.disabled) return;
+    const other = nav.querySelector(had.hasAttribute('data-strip-prev') ? '[data-strip-next]' : '[data-strip-prev]');
+    (other && !other.disabled && !nav.hidden ? other : sc).focus();
+  }
+
   /* ---------- hourly tier strip: labelled, with NOW and a selectable hour ---------- */
-  function tierStrip(el, times, rows, { nowIdx = -1, sel = null, onPick, bands = [] } = {}) {
+  /* dense: an opt-in for a page that wants about two days at once (Severe). With a fine pointer and at least 700 px of
+     strip it shows up to 48 hours at 16 px a column, and names the day over the first column of each page; a phone or touch screen keeps the default 24-hour, 28 px paging.
+     A dense strip also takes the shared 48-hour layout it has in common with Winter's precipitation type: a 150 px name
+     gutter, hour labels centred on their hour, and room at the right edge for the selected hour's outline (the .strip.dense rules in ops.css). */
+  function tierStrip(el, times, rows, { nowIdx = -1, sel = null, onPick, bands = [], dense = false } = {}) {
     if(el._stripDispose)el._stripDispose();
-    const n = times.length;
-    const tpl = `grid-template-columns:140px repeat(${n},minmax(5px,1fr))`;
+    const n = times.length, labMax = dense ? 150 : 140;
+    const tpl = `grid-template-columns:${labMax}px repeat(${n},minmax(5px,1fr))`;
     const dayRow = `<div class="strip-row" style="${tpl}"><div></div>${times.map((t, i) => `<div class="strip-lab day">${hourOf(t) === 0 || i === 0 ? fmtDay(dayOf(t)).slice(0, 3) : ""}</div>`).join("")}</div>`;
     const hrRow = `<div class="strip-row" style="${tpl}"><div></div>${times.map((t, i) => `<div class="strip-lab${i === nowIdx ? " now" : ""}">${i === nowIdx ? "NOW" : hourOf(t) % 6 === 0 && hourOf(t) !== 0 ? fmtHour(hourOf(t)) : ""}</div>`).join("")}</div>`;
     const body = rows.map((r) => `<div class="strip-row" style="${tpl}"><div class="strip-name${r.bold ? " bold" : ""}"><span class="sw" style="background:${r.color}"></span>${esc(r.name)}</div>` +
@@ -627,17 +656,20 @@
         return `<div class="strip-cell${hourOf(t) === 0 ? " d0" : ""}${i === nowIdx ? " now" : ""}${i === sel ? " sel" : ""}" data-i="${i}" style="background:${bg}" title="${esc(r.name)} · ${fmtWhen(t)} · ${TIER[tr].word}${lim ? ` · limited data (missing ${esc(a.missing.join(", "))})` : ""}"></div>`; }).join("") + `</div>`).join("");
     const ph = times.map((_, i) => { const b = bands.find((x) => i >= x.i0 && i <= x.i1); return b ? b.label : ""; });
     const evRow = bands.length ? `<div class="strip-row" style="${tpl}"><div class="strip-name bold" style="color:var(--ev)">EVENT</div>${times.map((_, i) => `<div class="strip-ev${ph[i] ? " on" : ""}" title="${esc(ph[i])}">${ph[i] && ph[i] !== ph[i - 1] ? esc(ph[i].toUpperCase()) : ""}</div>`).join("")}</div>` : "";
-    el.innerHTML = `<div class="tablewrap strip-scroll" tabindex="0" aria-label="Hourly signal. Click an hour, or use the arrow keys, for details."><div class="strip">${dayRow}${hrRow}${evRow}${body}</div></div>`;
+    el.innerHTML = `<div class="tablewrap strip-scroll" tabindex="0" aria-label="Hourly signal. Click an hour, or use the arrow keys, for details."><div class="strip${dense ? " dense" : ""}">${dayRow}${hrRow}${evRow}${body}</div></div>`;
     const sc = el.firstChild;
     let pageStart=Number(el.dataset.stripPage)||0,perPage=12;
     const nav=document.createElement('div');nav.className='table-pager';nav.innerHTML='<button class="btn ghost sm" type="button" data-strip-prev>← Earlier hours</button><span aria-live="polite"></span><button class="btn ghost sm" type="button" data-strip-next>Later hours →</button>';el.prepend(nav);
     function page(initial=false){
-      const label=Math.min(140,sc.clientWidth*.4);perPage=Math.max(1,Math.min(24,Math.floor((sc.clientWidth-label)/28)));
+      const label=Math.min(labMax,sc.clientWidth*.4),wide=dense&&sc.clientWidth>=700&&matchMedia('(pointer: fine)').matches;perPage=Math.max(1,Math.min(wide?48:24,Math.floor((sc.clientWidth-label)/(wide?16:28))));
       const picked=sel??Math.max(0,nowIdx);if(initial&&(picked<pageStart||picked>=pageStart+perPage))pageStart=Math.floor(picked/perPage)*perPage;
       pageStart=Math.max(0,Math.min(pageStart,Math.max(0,n-perPage)));const end=Math.min(n,pageStart+perPage);
       sc.querySelectorAll('.strip-row').forEach(row=>{row.style.gridTemplateColumns=label+'px repeat('+Math.max(1,end-pageStart)+',minmax(0,1fr))';Array.from(row.children).forEach((c,i)=>{c.hidden=i>0&&(i-1<pageStart||i-1>=end)})});
+      if(dense)sc.querySelectorAll('.strip-lab.day').forEach((c,i)=>{c.textContent=hourOf(times[i])===0||i===0||i===pageStart?fmtDay(dayOf(times[i])).slice(0,3):''});
       nav.querySelector('span').textContent=n?`${fmtWhen(times[pageStart])} – ${fmtWhen(times[end-1])} · ${pageStart+1}–${end} of ${n} hours`:'No hours';
+      const had=nav.contains(document.activeElement)?document.activeElement:null;
       nav.querySelector('[data-strip-prev]').disabled=pageStart===0;nav.querySelector('[data-strip-next]').disabled=end===n;nav.hidden=n<=perPage;el.dataset.stripPage=String(pageStart);
+      keepPagerFocus(nav,had,sc);
     }
     nav.querySelector('[data-strip-prev]').onclick=()=>{pageStart-=perPage;page()};nav.querySelector('[data-strip-next]').onclick=()=>{pageStart+=perPage;page()};
     const ro=new ResizeObserver(()=>page(true));ro.observe(sc);el._stripDispose=()=>ro.disconnect();page(true);
@@ -651,20 +683,39 @@
 
   }
 
+  /* A pager button that disables itself on the first or last page would drop keyboard focus to the page: hand it to the
+     other button, or to the strip when both are off. */
+  function keepPagerFocus(nav, had, sc) {
+    if (!had || !had.disabled) return;
+    const other = nav.querySelector(had.hasAttribute('data-strip-prev') ? '[data-strip-next]' : '[data-strip-prev]');
+    (other && !other.disabled && !nav.hidden ? other : sc).focus();
+  }
+
   /* Hour pages for a strip a page draws itself (Winter's precipitation type): the same paging as tierStrip, so a
-     phone never needs a sideways drag. Single-cell rows (group headings) span the whole width and are left alone. */
-  function stripPager(sc, times, { sel = null, nowIdx = -1, labelMax = 150 } = {}) {
+     phone never needs a sideways drag. Single-cell rows (group headings) span the whole width and are left alone.
+     dense: an opt-in for a strip that wants about two days at once (Winter's precipitation type). With a fine pointer and
+     at least 700 px of strip it shows up to 48 hours at 16 px a column and names the day over the first column of each
+     page; a phone or touch screen keeps the default 24-hour, 28 px paging. */
+  function stripPager(sc, times, { sel = null, nowIdx = -1, labelMax = 150, dense = false, start = null } = {}) {
     const host = sc.parentElement; if (!host) return;
     if (host._pagerDispose) host._pagerDispose();
+    const fresh = host.dataset.stripPage == null; // first paint for this card: no page chosen yet
     const n = times.length; let pageStart = Number(host.dataset.stripPage) || 0, perPage = 12;
+    if (dense) { const st = sc.querySelector('.strip'); if (st) st.classList.add('dense'); }
     const nav = document.createElement('div'); nav.className = 'table-pager'; nav.innerHTML = '<button class="btn ghost sm" type="button" data-strip-prev>← Earlier hours</button><span aria-live="polite"></span><button class="btn ghost sm" type="button" data-strip-next>Later hours →</button>'; sc.before(nav);
     function page(initial = false) {
-      const label = Math.min(labelMax, sc.clientWidth * .4); perPage = Math.max(1, Math.min(24, Math.floor((sc.clientWidth - label) / 28)));
+      const label = Math.min(labelMax, sc.clientWidth * .4), wide = dense && sc.clientWidth >= 700 && matchMedia('(pointer: fine)').matches; perPage = Math.max(1, Math.min(wide ? 48 : 24, Math.floor((sc.clientWidth - label) / (wide ? 16 : 28))));
       const picked = sel ?? Math.max(0, nowIdx); if (initial && (picked < pageStart || picked >= pageStart + perPage)) pageStart = Math.floor(picked / perPage) * perPage;
+      /* start: the hour worth opening on (e.g. one before the first precipitation). Used on the first paint only, and only
+         when the default page would leave it in its last two columns or off the page, as on a phone's short pages. */
+      if (initial && fresh && start != null && start >= pageStart + perPage - 2) pageStart = start;
       pageStart = Math.max(0, Math.min(pageStart, Math.max(0, n - perPage))); const end = Math.min(n, pageStart + perPage);
       sc.querySelectorAll('.strip-row').forEach((row) => { if (row.children.length < 2) return; row.style.gridTemplateColumns = label + 'px repeat(' + Math.max(1, end - pageStart) + ',minmax(0,1fr))'; Array.from(row.children).forEach((c, i) => { c.hidden = i > 0 && (i - 1 < pageStart || i - 1 >= end); }); });
+      if (dense) sc.querySelectorAll('.strip-lab.day').forEach((c, i) => { c.textContent = hourOf(times[i]) === 0 || i === 0 || i === pageStart ? fmtDay(dayOf(times[i])).slice(0, 3) : ''; });
       nav.querySelector('span').textContent = n ? `${fmtWhen(times[pageStart])} – ${fmtWhen(times[end - 1])} · ${pageStart + 1}–${end} of ${n} hours` : 'No hours';
+      const had = nav.contains(document.activeElement) ? document.activeElement : null;
       nav.querySelector('[data-strip-prev]').disabled = pageStart === 0; nav.querySelector('[data-strip-next]').disabled = end === n; nav.hidden = n <= perPage; host.dataset.stripPage = String(pageStart);
+      keepPagerFocus(nav, had, sc);
     }
     nav.querySelector('[data-strip-prev]').onclick = () => { pageStart -= perPage; page(); }; nav.querySelector('[data-strip-next]').onclick = () => { pageStart += perPage; page(); };
     const ro = new ResizeObserver(() => page(true)); ro.observe(sc); host._pagerDispose = () => ro.disconnect(); page(true);
@@ -716,11 +767,13 @@
   const fmtSpan = (w) => `${fmtLocal(w.startLocal)} – ${fmtLocal(w.endLocal, w.endLocal.slice(0, 10) !== w.startLocal.slice(0, 10))}`;
   const zoneAbbr = (ms, tz) => { try { return new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "short" }).formatToParts(new Date(ms)).find((p) => p.type === "timeZoneName").value; } catch (e) { return tz; } };
 
-  /* The location's IANA time zone, from Open-Meteo (cached for a day). */
+  /* The location's IANA time zone, from NWS's own record of the point (api.weather.gov/points, cached for a week: the same
+     request and cache as the alerts card). US points only; anywhere else it throws, and callers already handle that. */
   async function zoneFor(lat, lon) {
-    const j = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m&forecast_days=1&timezone=auto`, 1440);
-    if (j.error || !j.timezone) throw new Error("Couldn't look up the time zone.");
-    return j.timezone;
+    const j = await getJSON(`https://api.weather.gov/points/${Number(lat).toFixed(4)},${Number(lon).toFixed(4)}`, 7 * 24 * 60);
+    const tz = j && j.properties && j.properties.timeZone;
+    if (!tz) throw new Error("Couldn't look up the time zone.");
+    return tz;
   }
 
   /* Event card: pick, create, edit, delete. Saved events keep their ID across edits. */
@@ -733,7 +786,7 @@
       if (editing) { drawEditor(); return; }
       container.innerHTML = `<div class="section-title">Event</div>
         <div class="stack">
-          <select class="input" id="evSel"><option value="">No event (general forecast)</option>${list.map((e) => `<option value="${e.id}"${ev && ev.id === e.id ? " selected" : ""}>${esc(e.name)}</option>`).join("")}</select>
+          <select class="input" id="evSel" aria-label="Event"><option value="">No event (general forecast)</option>${list.map((e) => `<option value="${e.id}"${ev && ev.id === e.id ? " selected" : ""}>${esc(e.name)}</option>`).join("")}</select>
           ${ev ? `<div class="msg">${esc(ev.loc.name)} · times in ${esc(zoneAbbr(EV.windows(ev)[0] ? EV.windows(ev)[0].startMs : Date.now(), ev.tz))}<br>${EV.windows(ev).filter((w) => w.key !== "all").map((w) => `<b style="color:var(--text)">${esc(w.label)}</b> ${esc(fmtSpan(w))}`).join("<br>")}</div>` : '<p class="msg">Save an event to see setup, gates, the event itself and teardown on every page.</p>'}
           <div class="row">
             <button class="btn ghost sm" id="evNew" type="button">+ NEW</button>
@@ -905,8 +958,8 @@
       { id: "severe", href: "severe.html", q: "What could make them severe?", label: "Severe ingredients", sub: "Shear, helicity, composite parameters, soundings" },
     ];
     const draw = () => {
-      host.innerHTML = `<nav class="viewtabs" aria-label="Severe views">${V.map((v) => `<a class="viewtab" href="${esc(shareUrl(v.href))}"${v.id === active ? ' aria-current="page"' : ""}><span class="vt-q">${esc(v.q)}</span><span class="vt-l">${esc(v.label)}</span><span class="vt-s">${esc(v.sub)}</span></a>`).join("")}</nav>
-        <p class="viewtabs-x"><span class="flag">EXPERIMENTAL</span> <a href="${esc(shareUrl("severe.html#severe-daily"))}">Daily severe probability research and historical replays</a> sit under Severe ingredients.</p>`;
+      host.innerHTML = `<nav class="viewtabs-nav" aria-label="Severe views"><div class="viewtabs">${V.map((v) => `<a class="viewtab" href="${esc(shareUrl(v.href))}"${v.id === active ? ' aria-current="page"' : ""}><span class="vt-q">${esc(v.q)}</span><span class="vt-l">${esc(v.label)}</span><span class="vt-s">${esc(v.sub)}</span></a>`).join("")}</div>
+        <p class="viewtabs-x"><span class="flag">EXPERIMENTAL</span> <a href="${esc(shareUrl("severe.html#severe-daily"))}">Daily severe probability research and historical replays</a> sit under Severe ingredients.</p></nav>`;
     };
     draw(); locListeners.push(draw);
   }
@@ -929,9 +982,12 @@
     if (!info || !info.limited || autoRetries >= 1) return null;
     autoRetries++; const s = Math.min(120, Math.max(15, info.wait || 30)); setTimeout(again, s * 1000); return s;
   }
+  /* commercial footer: the ECMWF credit shows only while the forecast on screen uses an ECMWF open-data file (CC BY 4.0) */
+  function creditEcmwf(on) { document.querySelectorAll(".foot-ecmwf").forEach((e) => { e.hidden = !on; }); }
   window.Ops = {
+    creditEcmwf,
     pct5, Core, BRAND, PRESETS, TIER, maxTier, badge, $, esc, store, css, icon,
-    shell, PAGES, navLinks, severeViews, loadFailText, retryWhenLimited, beginLoad, pristine, onAlerts, searchPlaces, zoneFor, stateAbbr, onLocation: (f) => locListeners.push(f), get alertState(){return alertState;}, setChip, dataStatus, headline, locationCard, get location() { return loc; }, setLocation, shareUrl,
+    shell, severeViews, msgDetails, loadFailText, retryWhenLimited, beginLoad, pristine, onAlerts, searchPlaces, zoneFor, stateAbbr, onLocation: (f) => locListeners.push(f), get alertState(){return alertState;}, setChip, dataStatus, headline, locationCard, get location() { return loc; }, setLocation, shareUrl,
     Data, getJSON, hasData, savedWeights, savedDays, align: Core.stats.align,
     nowIndex, hourOf, dayOf, fmtDay, fmtHour, fmtWhen, tzShort, hourLabels, dayGroups,
     blendSeries: Core.stats.blendSeries, weightedQuantile: Core.stats.weightedQuantile,

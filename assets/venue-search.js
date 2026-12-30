@@ -156,17 +156,26 @@
      OpenStreetMap service OPE uses, suitable only for these occasional, user-started, reviewed searches. */
   /* LocationIQ (Search by LocationIQ.com) on its authorized origin when a token is set; elsewhere (e.g. the Githack demo)
      the reviewed public search. Cached responses: 48 h for LocationIQ (free-plan terms), 30 days otherwise. */
+  /* the commercial profile (Event Manager's default, preview; owner decision, heads-up#84): LocationIQ where its key is set
+     for this origin, never Nominatim; without the key, or once LocationIQ refuses it, U.S. Census town names from our own
+     copy of the places list (public domain, no outside request), and the venue itself is a dropped pin near the town */
+  let refused = false;
+  const commercial = () => !!(root.Ops && root.Ops.Data && root.Ops.Data.commercial && root.Ops.searchPlaces);
   function provider(loc = root.location) {
-    const c = root.BETA_GEOCODER || {}, l = c.locationiq || {};
-    if (l.key && loc && Array.isArray(l.origins) && l.origins.includes(loc.origin)) return "locationiq";
-    return "nominatim";
+    const c = root.BETA_GEOCODER || {}, l = c.locationiq || {}, liq = !!(l.key && loc && Array.isArray(l.origins) && l.origins.includes(loc.origin));
+    if (commercial()) return liq && !refused ? "locationiq" : "census";
+    return liq && !refused ? "locationiq" : "nominatim"; // personal profile: a refused key goes back to the public search
   }
   const PROVIDERS = {
     nominatim: { url: ENDPOINT, ttl: 30 * DAY, params: (q) => ({ format: "jsonv2", addressdetails: "1", countrycodes: "us", limit: "6", q }) },
     locationiq: { url: "https://us1.locationiq.com/v1/search", ttl: 2 * DAY, params: (q) => ({ key: (root.BETA_GEOCODER.locationiq || {}).key, format: "json", addressdetails: "1", namedetails: "1", countrycodes: "us", limit: "6", q }) },
   };
-  const attribution = () => (provider() === "locationiq" ? '<a class="vs-attr" href="https://locationiq.com" target="_blank" rel="noopener">Search by LocationIQ.com</a>' : '<span class="vs-attr">Search: © OpenStreetMap contributors</span>');
+  const attribution = () => (provider() === "census" ? '<span class="vs-attr">Towns: U.S. Census Bureau (public domain)</span>' : provider() === "locationiq" ? '<a class="vs-attr" href="https://locationiq.com" target="_blank" rel="noopener">Search by LocationIQ.com</a>' : '<span class="vs-attr">Search: © OpenStreetMap contributors</span>');
+  /* Census towns as area results: the town's own point, never taken for a venue */
+  const census = (q) => root.Ops.searchPlaces(q).then((r) => r.map((x) => ({ name: x.name, address: "Town centre · U.S. Census", state: x.state, settlement: "town",
+    lat: +(+x.lat).toFixed(5), lon: +(+x.lon).toFixed(5), kind: "area", type: "census/place" })));
   function search(q) {
+    if (provider() === "census") return census(q);
     const P = PROVIDERS[provider()];
     const key = CACHE + provider() + ":" + norm(q), s = store();
     try { const c = s && JSON.parse(s.getItem(key)); if (c && Date.now() - c.at < P.ttl) return Promise.resolve(c.places); if (c) s.removeItem(key); } catch (e) { /* ignore */ }
@@ -174,66 +183,78 @@
       const wait = Math.max(0, last + 1100 - Date.now()); if (wait) await new Promise((ok) => setTimeout(ok, wait)); last = Date.now();
       const u = new URL(P.url); Object.entries(P.params(q)).forEach(([k, v]) => u.searchParams.set(k, v));
       const ctl = typeof AbortController === "function" ? new AbortController() : null, to = ctl && setTimeout(() => ctl.abort(), 15000);
-      try { const r = await fetch(u, { headers: { Accept: "application/json" }, signal: ctl && ctl.signal }); if (r.status === 404) return []; if (!r.ok) throw new Error(`HTTP ${r.status}`); const places = parse(await r.json());
+      try { const r = await fetch(u, { headers: { Accept: "application/json" }, signal: ctl && ctl.signal }); if (r.status === 404) return [];
+        if (r.status === 401 || r.status === 403) refused = true; // a key this origin may not use: town search for the rest of the visit
+        if (!r.ok) throw new Error(`HTTP ${r.status}`); const places = parse(await r.json());
         try { s && s.setItem(key, JSON.stringify({ at: Date.now(), places })); } catch (e) { /* storage full */ } return places; }
       finally { if (to) clearTimeout(to); }
     };
     const p = chain.then(run, run); chain = p.catch(() => {}); return p;
   }
-  /* ---------------- browser: drop a pin (MapLibre, vendored, + OpenFreeMap: the standard basemap in every product; loaded on first use) ----------------
-     OpenFreeMap: commercial use allowed, no keys or request limits, attribution shown by MapLibre from the style. The style is
-     fetched with a 6 s deadline; without it the picker says so and coordinates can still be typed. */
-  let mapLib = null;
-  const loadMapLibre = () => mapLib || (mapLib = new Promise((ok, no) => {
+  /* ---------------- browser: drop a pin (the shared Predictable basemap: our vendored MapLibre with PB.style() on
+     OpenFreeMap vector tiles, the same map and credit as the Threat Map; MapLibre loads on first use, same origin) ---------------- */
+  let maplib = null;
+  const MAP_FAIL = "The map didn't load.";
+  const loadMap = () => maplib || (maplib = new Promise((ok, no) => {
+    if (!root.PB) return no(new Error(MAP_FAIL));
     if (root.maplibregl) return ok(root.maplibregl);
-    const base = (root.document.querySelector('script[src*="venue-search.js"]') || {}).src || "assets/venue-search.js", dir = base.replace(/venue-search\.js.*$/, "");
-    const css = root.document.createElement("link"); css.rel = "stylesheet"; css.href = dir + "vendor/maplibre-gl-4.7.1.css"; root.document.head.append(css);
-    const s = root.document.createElement("script"); s.src = dir + "vendor/maplibre-gl-4.7.1.js"; s.onload = () => ok(root.maplibregl); s.onerror = () => { mapLib = null; no(new Error("The map didn't load.")); }; root.document.head.append(s);
+    const css = root.document.createElement("link"); css.rel = "stylesheet"; css.href = "assets/vendor/maplibre-gl-4.7.1.css"; root.document.head.append(css);
+    const s = root.document.createElement("script"); s.src = "assets/vendor/maplibre-gl-4.7.1.js"; s.onload = () => (root.maplibregl ? ok(root.maplibregl) : no(new Error(MAP_FAIL)));
+    s.onerror = () => { maplib = null; no(new Error(MAP_FAIL)); }; root.document.head.append(s);
   }));
-  const OFM = { light: "https://tiles.openfreemap.org/styles/positron", dark: "https://tiles.openfreemap.org/styles/dark" };
-  async function ofmStyle() {
-    const dark = (root.document.documentElement.dataset.theme || "") === "dark" || (!root.document.documentElement.dataset.theme && root.matchMedia && root.matchMedia("(prefers-color-scheme: dark)").matches);
-    const c = new AbortController(), timer = setTimeout(() => c.abort(), 6000);
-    try { const r = await fetch(OFM[dark ? "dark" : "light"], { signal: c.signal }); if (!r.ok) throw Error("HTTP " + r.status); const j = await r.json(); if (!j.layers) throw Error("not a style"); return j; }
-    finally { clearTimeout(timer); }
-  }
-  function pinDialog(start) {
+  function pinDialog(start, { near = false } = {}) { // near: open over a town, no pin until the planner places one
     return new Promise((done) => {
       const d = root.document.createElement("dialog"); d.className = "vs-pin";
       d.innerHTML = `<form method="dialog" class="bx-form"><h2>Drop a pin at the venue</h2><p class="bx-note" style="margin:0">Tap the map where the event is; drag the pin to adjust. The forecast uses this exact point.</p>
         <div class="vs-map" id="vsMap"></div><p class="bx-note" id="vsPinAt" style="margin:0">No pin yet.</p>
         <div style="display:flex;gap:8px;justify-content:flex-end"><button class="bx-btn" value="cancel">Cancel</button><button class="bx-btn primary" value="ok" id="vsPinOk" disabled>Use this point</button></div></form>`;
       root.document.body.append(d); d.showModal();
-      let pin = null, map = null;
-      Promise.all([loadMapLibre(), ofmStyle()]).then(([ml, style]) => {
-        map = new ml.Map({ container: d.querySelector("#vsMap"), style, center: start ? [start.lon, start.lat] : [-84.51, 39.1], zoom: start ? 15.5 : 10.5, dragRotate: false, pitchWithRotate: false, attributionControl: false });
-        map.addControl(new ml.AttributionControl({ compact: true }), "bottom-right"); map.addControl(new ml.NavigationControl({ showCompass: false }), "top-right"); map.touchZoomRotate.disableRotation();
-        let m = null; const set = (ll) => { pin = { lat: +ll.lat.toFixed(5), lon: +ll.lng.toFixed(5) }; if (!m) { m = new ml.Marker({ draggable: true, color: "#e0262b" }).setLngLat(ll).addTo(map); m.on("dragend", () => set(m.getLngLat())); } else m.setLngLat(ll); d.querySelector("#vsPinAt").textContent = `Pin at ${pin.lat}, ${pin.lon}`; d.querySelector("#vsPinOk").disabled = false; };
-        map.on("click", (e) => set(e.lngLat)); if (start) set({ lat: start.lat, lng: start.lon });
-        setTimeout(() => map.resize(), 50);
-      }).catch((e) => { d.querySelector("#vsMap").innerHTML = `<p class="err" style="padding:12px">${String(e.message || "The map didn't load")}. Enter coordinates instead.</p>`; });
-      d.addEventListener("close", () => { const v = d.returnValue === "ok" ? pin : null; if (map) map.remove(); d.remove(); done(v); });
+      let pin = null, map = null, failed = false;
+      const box = d.querySelector("#vsMap");
+      /* style, TileJSON or tiles unreachable before the map first loads (or nothing within 15 s): say so and keep the coordinates route */
+      const fail = (e) => { if (failed) return; failed = true; try { if (map) map.remove(); } catch (x) { /* already gone */ } map = null;
+        box.innerHTML = `<p class="err" style="padding:12px">${String((e && e.message) || MAP_FAIL)} Enter coordinates instead.</p>`; };
+      loadMap().then((ml) => {
+        if (!d.isConnected) return;
+        const theme = root.document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+        map = new ml.Map({ container: box, style: root.PB.style({ theme }), center: start ? [start.lon, start.lat] : [-84.51, 39.1], zoom: start ? (near ? 12 : 15) : 10,
+          maxZoom: 18, dragRotate: false, pitchWithRotate: false, attributionControl: false });
+        map.addControl(new ml.AttributionControl({ compact: false }), "bottom-right"); // the OpenFreeMap / OpenMapTiles / OpenStreetMap credit stays visible
+        map.addControl(new ml.NavigationControl({ showCompass: false }), "top-right");
+        root.PB.attachShields(map);
+        let loaded = false; const timer = setTimeout(() => { if (!loaded) fail(); }, 15000);
+        map.on("load", () => { loaded = true; clearTimeout(timer); map.resize(); });
+        map.on("error", (e) => { if (!loaded && !(e && e.tile)) { clearTimeout(timer); fail(); } }); // one missing tile is not a failed map
+        let m = null; const set = (ll) => { pin = { lat: +ll.lat.toFixed(5), lon: +ll.lng.toFixed(5) };
+          if (!m) { m = new ml.Marker({ draggable: true, color: "#2563eb" }).setLngLat([pin.lon, pin.lat]).addTo(map); m.on("dragend", () => set(m.getLngLat())); } else m.setLngLat([pin.lon, pin.lat]);
+          d.querySelector("#vsPinAt").textContent = `Pin at ${pin.lat}, ${pin.lon}`; d.querySelector("#vsPinOk").disabled = false; };
+        map.on("click", (e) => set(e.lngLat)); if (start && !near) set({ lat: start.lat, lng: start.lon });
+        setTimeout(() => { if (map) map.resize(); }, 50);
+      }).catch(fail);
+      d.addEventListener("close", () => { const v = d.returnValue === "ok" ? pin : null; try { if (map) map.remove(); } catch (x) { /* gone */ } d.remove(); done(v); });
     });
   }
 
   /* ---------------- browser: venue picker (search box, candidates, drop a pin) ----------------
      onPick(place) with { name, address, lat, lon, kind } */
-  function picker(host, { initial = "", onPick, onNewSearch, allowArea = false, label = "Venue name or street address" } = {}) { // searches only on Search / Enter
-    const esc = root.Ops.esc, id = `vs${Math.random().toString(36).slice(2, 8)}`;
+  function picker(host, { initial = "", onPick, onNewSearch, allowArea = false, label: label0 } = {}) { // searches only on Search / Enter
+    const esc = root.Ops.esc, id = `vs${Math.random().toString(36).slice(2, 8)}`, towns = provider() === "census";
+    const label = label0 || (towns ? "Town, e.g. Cincinnati, OH" : "Venue name or street address");
     host.innerHTML = `<div class="vs"><div class="vs-row"><input type="search" class="vs-q" id="${id}" aria-label="${esc(label)}" placeholder="${esc(label)}" value="${esc(initial)}"><button type="button" class="bx-btn vs-go">Search</button><button type="button" class="bx-btn vs-pinbtn">Drop a pin</button></div>
       <div class="vs-msg bx-note" aria-live="polite"></div><div class="vs-res"></div><div class="vs-foot bx-note">${attribution()}</div></div>`;
-    const q = host.querySelector(".vs-q"), msg = host.querySelector(".vs-msg"), res = host.querySelector(".vs-res");
+    const q = host.querySelector(".vs-q"), msg = host.querySelector(".vs-msg"), res = host.querySelector(".vs-res"), foot = host.querySelector(".vs-foot");
     let searchId = 0;
     const show = (places, note) => {
       msg.textContent = note || "";
       res.innerHTML = places.map((p, i) => `<button type="button" class="vs-hit" data-i="${i}"><b>${esc(p.kind === "area" ? `Use ${p.name} for planning` : p.name)}</b><span class="bx-note">${esc(p.address || p.label || "")}${p.kind === "area" ? " · area forecast" : ""}${matchNote(p)}</span></button>`).join("");
       res.querySelectorAll(".vs-hit").forEach((b) => b.addEventListener("click", () => { const p = places[+b.dataset.i]; res.innerHTML = ""; msg.textContent = `Selected: ${p.name}${p.address ? " · " + p.address : ""}`; if (onPick) onPick(p); }));
     };
-    const go = async () => {
+    const go = async (retry = false) => {
       const text = q.value.trim(); if (!text) return;
       const id = ++searchId;
       if (onNewSearch) onNewSearch();
       msg.textContent = "Searching…"; res.innerHTML = "";
+      if (provider() === "census") return goTowns(text, id);
       try {
         if (splitLocation(text)) { /* "venue, street address": venue name + city first, the address checks it or stands in */
           const r = await resolve(text); if (id !== searchId) return;
@@ -247,14 +268,32 @@
         if (!exact.length && cities.length) show(cities.slice(0, 6), "Choose a city for an area forecast, or search for a venue or street address for a site-specific forecast.");
         else if (!exact.length) show([], places.length ? `Only a ${places[0].kind === "street" ? "street" : "city or area"} matches "${text}". Search for the venue name or street address, or drop a pin.` : `No place found for "${text}". Try the venue name with its city, or drop a pin.`);
         else show(exact.slice(0, 6), exact.length > 1 ? "Choose the place:" : "");
-      } catch (e) { if (id === searchId) show([], "Venue search is unavailable right now. Drop a pin or enter coordinates."); }
+      } catch (e) { if (id !== searchId) return;
+        if (commercial()) { foot.innerHTML = '<span class="vs-attr">Towns: U.S. Census Bureau (public domain)</span>'; return goTowns(text, id, "Address search isn't available, so this searches towns. "); }
+        /* personal profile: a key LocationIQ refused hands this search, and the rest of the visit, to the public search once */
+        if (refused && !retry && provider() === "nominatim") { foot.innerHTML = attribution(); return go(true); }
+        show([], "Venue search is unavailable right now. Drop a pin or enter coordinates."); }
+    };
+    /* commercial profile: towns only. Planning forms may use a town for an area forecast; elsewhere a town opens the map
+       over it, and the planner pins the venue */
+    /* towns from our own file, never LocationIQ again (after a refused key, a rate limit, a timeout or no answer) */
+    const goTowns = async (text, id, why = "") => {
+      let places; try { places = await census(text); } catch (e) { if (id === searchId) show([], "Town search is unavailable right now. Drop a pin or enter coordinates."); return; }
+      if (id !== searchId) return;
+      if (!places.length) return show([], `${why}No U.S. town matches “${text}”. Search covers town names only here: drop a pin at the venue or enter coordinates.`);
+      if (allowArea) return show(places.slice(0, 6), `${why}Choose a town for an area forecast, or drop a pin at the venue for a site-specific forecast.`);
+      msg.textContent = `${why}Choose the town, then pin the venue on the map:`;
+      res.innerHTML = places.slice(0, 6).map((p, i) => `<button type="button" class="vs-hit" data-i="${i}"><b>${esc(p.name)}</b><span class="bx-note">Pin the venue near here</span></button>`).join("");
+      res.querySelectorAll(".vs-hit").forEach((b) => b.addEventListener("click", async () => { const t = places[+b.dataset.i], k = ++searchId, p = await pinDialog(t, { near: true });
+        if (!p || k !== searchId) return; res.innerHTML = ""; const place = { name: `Pin near ${t.name}`, address: `Pin at ${p.lat}, ${p.lon}`, lat: p.lat, lon: p.lon, kind: "pin" };
+        msg.textContent = `Selected: pin at ${p.lat}, ${p.lon} near ${t.name}`; if (onPick) onPick(place); }));
     };
     q.addEventListener("input", () => {
       searchId++;
       show([], "");
       if (onNewSearch) onNewSearch();
     });
-    host.querySelector(".vs-go").addEventListener("click", go);
+    host.querySelector(".vs-go").addEventListener("click", () => go());
     q.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); go(); } });
     host.querySelector(".vs-pinbtn").addEventListener("click", async () => { const id = ++searchId, p = await pinDialog(null); if (p && id === searchId) { const place = { name: q.value.trim() || "Dropped pin", address: `Pin at ${p.lat}, ${p.lon}`, lat: p.lat, lon: p.lon, kind: "pin" }; msg.textContent = `Selected: ${place.address}`; res.innerHTML = ""; if (onPick) onPick(place); } });
     return { search: go, set(v) { q.value = v; } };

@@ -113,6 +113,43 @@ ok(checks.every((c, i) => !i || checks[i - 1].at <= c.at), "check times are in o
 const s1 = S.sampleEvent(C, now, TZ, 1); eq(C.event.validate(s1), [], "sample event is valid");
 eq(s1.times.start.slice(0, 10), "2026-11-11", "sample defaults to tomorrow");
 eq(S.pickSample(ctx, C, TZ).times.start.slice(0, 10), "2026-11-11", "picker chooses the evening with rain");
+/* wedding sample (?sample=wedding): the coming Saturday, inside the 7-day guidance; a Saturday rolls to Sunday */
+{
+  const noonOn = (d) => Date.parse(`${d}T17:00:00Z`); // noon EST
+  [["2026-11-10", "2026-11-14"], ["2026-11-13", "2026-11-14"], ["2026-11-14", "2026-11-15"], ["2026-11-15", "2026-11-21"], ["2026-12-21", "2026-12-26"]].forEach(([today, want]) => {
+    const w = S.weddingSample(C, noonOn(today), TZ);
+    eq(w.times.start, `${want}T13:00`, `wedding sample from ${today}: ${want}`);
+    eq(C.event.validate(w), [], `wedding sample from ${today} is valid`);
+  });
+  const w = S.weddingSample(C, noonOn("2026-12-21"), TZ);
+  eq([w.sample, w.picked, w.kind, w.loc.name, w.slots.map((x) => x.name).join("/"), w.slots.filter((x) => x.main).map((x) => x.name)[0]],
+    [true, true, "wedding", "Ault Park, Cincinnati, OH", "Vendor setup/Outdoor ceremony/Reception", "Outdoor ceremony"], "wedding sample: public park, wedding slots, ceremony leads");
+  const link = S.eventFromParam(S.eventToParam(w), C);
+  eq([link.slots.length, link.kind, link.limits.rain], [3, "wedding", 0.1], "wedding sample survives a share link");
+}
+/* festival sample (?sample=festival): load-in the day before, Gates + Show on two public days (day 1 past midnight),
+   next-morning teardown; four briefing days; overnight gaps unscheduled; everything inside the 7-day guidance */
+{
+  const DY = require("../assets/event-days.js");
+  const noonOn = (d) => Date.parse(`${d}T17:00:00Z`);
+  // today -> first public day: Saturday when 2-4 days ahead, otherwise three days out
+  [["2026-12-22", "2026-12-26"], ["2026-12-24", "2026-12-26"], ["2026-12-25", "2026-12-28"], ["2026-12-26", "2026-12-29"], ["2026-12-27", "2026-12-30"]].forEach(([today, d1]) => {
+    const f = S.festivalSample(C, noonOn(today), TZ), last = f.slots[f.slots.length - 1].end.slice(0, 10);
+    eq(f.slots[1].start, `${d1}T11:00`, `festival sample from ${today}: first public day ${d1}`);
+    eq(C.event.validate(f), [], `festival sample from ${today} is valid`);
+    ok((Date.parse(last) - Date.parse(today)) / 864e5 <= 6, `festival sample from ${today}: teardown within 6 days`);
+  });
+  const f = S.festivalSample(C, noonOn("2026-12-22"), TZ), days = DY.days(C, f);
+  eq(days.map((d) => d.date), ["2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28"], "festival: load-in, two public days, teardown");
+  eq(DY.pieces(C, f).filter((p) => p.date === "2026-12-26").map((p) => p.name), ["Gates", "Show"], "festival day 1: Gates then Show (past midnight)");
+  eq(f.slots[2].end, "2026-12-27T01:00", "festival day 1 finishes overnight");
+  const sched = C.event.slotList({ ...f, slots: C.event.slotsOf(f) }).reduce((h, x) => h + (x.endMs - x.startMs) / 36e5, 0);
+  eq(sched, 10 + 1 + 13 + 1 + 10 + 6, "festival: only scheduled hours (41 h of 78) count; the overnight gaps are not scheduled");
+  eq([f.loc.name, f.kind, f.limits.rain], ["Washington Park, Cincinnati, OH", "festival", 0.3], "festival sample: public park, festival limits");
+  const link = S.eventFromParam(S.eventToParam(f), C);
+  eq([link.slots.length, link.slots.map((x) => x[0] || x.name).join("/")], [6, "Load-in/Gates/Show/Gates/Show/Teardown"], "festival sample survives a share link");
+  eq(Object.keys(S.SAMPLES).sort(), ["festival", "wedding"], "sample kinds offered by ?sample=");
+}
 /* disagreement: the quick read reports split timing */
 const d = S.disagreement(ctx, at(1, 12), at(2, 0));
 eq(d.precip.wet, 3, "all three sources wet"); eq(d.timing.level, "some", "3-hour onset spread is 'some disagreement'");

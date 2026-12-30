@@ -26,8 +26,9 @@ function capture(C,data,loc,at=Date.now()){
   for(const r of rows){const d=groups.find(x=>x.k===r.k);if(!d?.idx.length)continue;const first=data.ms[d.idx[0]],last=data.ms[d.idx.at(-1)];
    const start=C.time.toUtc(r.k+'T00:00',data.tz),next=new Date(Date.parse(r.k+'T00:00:00Z')+86400000).toISOString().slice(0,10),end=C.time.toUtc(next+'T00:00',data.tz);
    if(first!==start||last!==end-H||d.idx.length!==(end-start)/H||d.idx.some((i,j)=>data.ms[i]!==start+j*H))continue; // no shrinking/partial calendar-day comparisons
-   const support={};for(const [key,hv] of [['hi','temperature_2m'],['lo','temperature_2m'],['qpf','precipitation'],['sn','snowfall'],['gust','wind_gusts_10m']])support[key]=md.kind==='ens'?(md.members||[]).map((m,i)=>C.stats.complete(m.h[hv],d.idx)?i:null).filter(x=>x!=null):[id];
-   by[r.k]={win:[start,end],lo:r.lo,hi:r.hi,qpf:r.qpf,sn:r.sn,gust:r.gust,support,prorated:!!r.prorated,qpfBounds:r.qpfBounds||null,timing:timing(md,data.ms,start,end)};
+   const acc=C.blend.dayAcc(data,d),support={};for(const [key,hv] of [['hi','temperature_2m'],['lo','temperature_2m'],['qpf','precipitation'],['sn','snowfall'],['gust','wind_gusts_10m']])support[key]=md.kind==='ens'?(md.members||[]).map((m,i)=>C.stats.complete(m.h[hv],key==='qpf'||key==='sn'?acc:d.idx)?i:null).filter(x=>x!=null):[id];
+   /* qpf/sn: the hours ending in (00:00, 24:00] (blend.dailyRows); qpfRule marks rows made that way, since older rows summed the hours an hour early */
+   by[r.k]={win:[start,end],lo:r.lo,hi:r.hi,qpf:r.qpf,sn:r.sn,qpfRule:'hour-ending',gust:r.gust,support,prorated:!!r.prorated,qpfBounds:r.qpfBounds||null,timing:timing(md,data.ms,start,end)};
   }
   const confirmed=md.provenance?.provider==='NOAA native GRIB2'?md.provenance.cycle:null;
   snap.models[id]={kind:md.kind||'det',confirmedCycle:confirmed,retrievedAt:md.retrievedAt||null,rows:by};
@@ -38,7 +39,7 @@ function signature(s){return JSON.stringify({method:s.method,models:Object.fromE
 function history(previous,current){const a=(Array.isArray(previous)?previous:[]).filter(x=>x.version===1&&x.method===current.method&&same(x.loc,current.loc)&&x.tz===current.tz).slice(-6);if(a.length&&signature(a.at(-1))===signature(current))return {items:a,current:a.at(-1),changed:false};return {items:a.concat(current).slice(-6),current,changed:true};}
 function compare(current,previous){const changes=[],coverage=[],fields={lo:3,hi:3,qpf:.1,sn:.5,gust:8};if(!previous||current.method!==previous.method||current.tz!==previous.tz||!same(current.loc,previous.loc))return {changes,coverage};
  for(const [id,m] of Object.entries(current.models)){const old=previous.models[id];if(!old)continue;for(const [day,r] of Object.entries(m.rows)){const p=old.rows[day];if(!p||!same(r.win,p.win)||m.kind!==old.kind)continue;
-  for(const [field,min] of Object.entries(fields)){if(!finite(r[field])||!finite(p[field]))continue;const changedSupport=!same(r.support[field],p.support[field]);if(changedSupport||(field==='qpf'&&(r.prorated||p.prorated))){if(Math.abs(r[field]-p[field])>=min)coverage.push({id,day,field,reason:changedSupport?'member coverage changed':'NWS interval timing limits the comparison'});continue;}
+  for(const [field,min] of Object.entries(fields)){if(!finite(r[field])||!finite(p[field]))continue;if((field==='qpf'||field==='sn')&&r.qpfRule!==p.qpfRule)continue;/* totals over different hours are not compared */const changedSupport=!same(r.support[field],p.support[field]);if(changedSupport||(field==='qpf'&&(r.prorated||p.prorated))){if(Math.abs(r[field]-p[field])>=min)coverage.push({id,day,field,reason:changedSupport?'member coverage changed':'NWS interval timing limits the comparison'});continue;}
    if(Math.abs(r[field]-p[field])>=min)changes.push({id,day,field,from:p[field],to:r[field],delta:r[field]-p[field],window:r.win});
   }
   const a=p.timing,b=r.timing;

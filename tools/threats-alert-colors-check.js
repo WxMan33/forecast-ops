@@ -39,7 +39,7 @@ async function open(b, dev, o = {}) {
   p.on("pageerror", (e) => errs.push(e.message.slice(0, 200)));
   const host = new URL(HOST).host;
   await p.route(/.*/, (r) => { const u = new URL(r.request().url());
-    if (u.host === host || /basemaps|openfreemap|cartocdn|protomaps|fonts|glyphs|sprite|unpkg|jsdelivr|cdnjs/.test(u.href)) return r.continue();
+    if (u.host === host || /openfreemap|protomaps|fonts|glyphs|sprite|unpkg|jsdelivr|cdnjs/.test(u.href)) return r.continue();
     if (/\/alerts\/active/.test(u.pathname)) return r.fulfill({ status: 200, headers: { "content-type": "application/geo+json", ...CORS }, body: JSON.stringify(alerts(Date.now())) });
     return r.fulfill({ status: 200, headers: { "content-type": "application/json", ...CORS }, body: '{"type":"FeatureCollection","features":[]}' }); });
   const qs = `lat=${V.lat}&lon=${V.lon}&name=${encodeURIComponent(V.name)}&radar=0${UI ? "&ui=" + UI : ""}`;

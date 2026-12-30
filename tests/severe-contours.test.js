@@ -48,8 +48,18 @@ for(let k=0;k<400;k++){const pt=[-85+.2*((k*37%400)+.5)/400,39+.2*((k*91%400)+.5
 faithful('synthetic',grid,values,m);
 
 assert.equal(G.blend('#ffffff','#000000',.3),'rgb(77,77,77)');assert.equal(G.blend('#35852a','#ffffff',1),'rgb(53,133,42)');
-assert.equal(G.color(null),null);assert.equal(G.color(0),null);assert.equal(G.color(.0009),null);assert.equal(G.color(.001),'#cfd8de');assert.equal(G.color(.019),'#a3adb5');assert.equal(G.color(.02),'#35852a');assert.equal(G.color(.15),'#ed3026');
+assert.equal(G.color(null),null);assert.equal(G.color(0),null);assert.equal(G.color(.0009),null);assert.equal(G.color(.001),'#dde2e7');assert.equal(G.color(.019),'#aab4be');assert.equal(G.color(.02),'#5d7891');assert.equal(G.color(.15),'#e9622a');assert.equal(G.color(.6),'#6e0016');assert.equal(G.color(1),'#6e0016');
 assert.notEqual(G.BANDS[0][1].toLowerCase(),'#f1f1f1','the lowest band must differ from the light basemap');
+{ // Ordered risk theme: cutoffs fixed; slate -> amber -> orange -> red, red only at the top.
+  assert.deepEqual(G.BANDS.map(b=>b[0]),[.001,.01,.02,.03,.05,.10,.15,.30,.45,.60],'probability cutoffs are unchanged');
+  const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255),lin=c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4;
+  const lum=h=>{const [r,g,b]=rgb(h).map(lin);return .2126*r+.7152*g+.0722*b;};
+  const hue=h=>{const [r,g,b]=rgb(h),mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;if(!d)return null;const x=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;return (x*60+360)%360;};
+  const warm=G.BANDS.filter(b=>b[0]>=.03);
+  for(const [t,c] of warm){const h=hue(c);assert.ok(h!==null&&(h<=60||h>=345),'band '+t+' is amber, orange or red (no purple or navy above red): '+c);}
+  for(let i=1;i<warm.length;i++)assert.ok(lum(warm[i][1])<lum(warm[i-1][1]),'warm bands darken steadily toward the top: '+warm[i][2]);
+  const top=G.BANDS[G.BANDS.length-1],[r,g,b]=rgb(top[1]);assert.ok(r>2*g&&r>2*b,'the top band is red');assert.equal(top[2],'60%+','the top band carries a clear numeric label');
+}
 assert.equal(G.contours(m,Array(9).fill(null)).features.length,0,'no contours from unavailable data');
 assert.equal(G.contours(m,Array(9).fill(0)).features.length,0,'zero is valid but below the display threshold');
 assert.equal(G.isolines(m,Array(9).fill(null)).features.length,0);

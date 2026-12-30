@@ -40,7 +40,7 @@ jobs:
       OPENBLAS_NUM_THREADS: '1'
       OMP_NUM_THREADS: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Select the explicit run request
         id: request
         env:
@@ -74,7 +74,7 @@ jobs:
               for key in ('date','day','model','model_sha256'):f.write(f'{key}={request[key]}\n')
               f.write(f"skip={'true' if skip else 'false'}\n")
           PY
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         if: steps.request.outputs.skip != 'true'
         with:
           python-version: '3.12'
@@ -102,7 +102,7 @@ jobs:
           # The loop is tested against an isolated remote in tests/severe-publish.test.py.
           bash tools/severe/publish_feed.sh --source tests/out/current-daily --model "$MODEL" \
             --branch "$BRANCH" --attempts 4 --report tests/out/current-daily/publish-report.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always() && steps.request.outputs.skip != 'true'
         with:
           name: severe-current-research-day${{ steps.request.outputs.day }}-${{ github.run_id }}

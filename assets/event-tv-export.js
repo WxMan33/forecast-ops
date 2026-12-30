@@ -6,7 +6,7 @@
    Below: four large panels in a 2 x 2 grid on one shared hour axis:
      precipitation chance (line + dot per hour, 0-100%, labelled type bands when the type changes),
      temperature (coral; dashed feels like), wind & gusts (teal; dashed gusts; dotted venue limit),
-     lightning potential ("Low throughout" when every hour is covered and Low; otherwise Low / Moderate / High blocks).
+     lightning potential ("Low throughout" when every hour is covered and Low; otherwise Low / Marginal / Elevated / High blocks).
    Missing guidance is labelled "No data", never drawn as zero. Values, flags and types come from the same view the
    page shows (HourlyViews rows, EventHourlyCharts.precipTypes); nothing is recomputed here.
    Drawn with the canvas 2D API so the page's own fonts are used and the PNG is exactly 1920 x 1080. */
@@ -18,10 +18,10 @@
   const PALETTES = {
     light: { name: "light", bg: "#ffffff", text: "#0f172a", muted: "#475569", rule: "#d7dde5", ruleSoft: "#eef1f5", panel: "#f8fafc", border: "#cbd5e1",
       pop: "#0b4f78", temp: "#d4553b", wind: "#127a6c", limit: "#334155", red: "#c62828", sel: "#0b6bcb", dotRing: "#ffffff", lowThroughout: "#3b2a7a",
-      band: { rain: "#3aa757", mix: "#e25ca4", snow: "#3b82f6" }, bandAlpha: 0.18, tier: ["", "#c9bfe6", "#9b87d6", "#5b3fb0"], tierText: ["", "#1e1b4b", "#1e1b4b", "#ffffff"], gap: "#e2e8f0" },
+      band: { rain: "#3aa757", mix: "#e25ca4", snow: "#3b82f6" }, bandAlpha: 0.18, tier: ["", "#d9d1f0", "#b3a3e3", "#7a5cc8", "#4a2f9e"], tierText: ["", "#1e1b4b", "#1e1b4b", "#ffffff", "#ffffff"], gap: "#e2e8f0" },
     dark: { name: "dark", bg: "#0a0f1a", text: "#f1f5f9", muted: "#aab6c8", rule: "#2b3850", ruleSoft: "#1d2840", panel: "#111a2b", border: "#2e3c56",
       pop: "#8fd6ff", temp: "#ff8f75", wind: "#45d6c2", limit: "#d5dde8", red: "#ff6b6b", sel: "#7cc4ff", dotRing: "#111a2b", lowThroughout: "#c9bbff",
-      band: { rain: "#4cc76c", mix: "#f06fb5", snow: "#5b9dff" }, bandAlpha: 0.3, tier: ["", "#4a427e", "#7262cc", "#c9bbff"], tierText: ["", "#ffffff", "#ffffff", "#1e1b4b"], gap: "#27334a" },
+      band: { rain: "#4cc76c", mix: "#f06fb5", snow: "#5b9dff" }, bandAlpha: 0.3, tier: ["", "#433b74", "#5f4fb0", "#9a88e6", "#d2c7ff"], tierText: ["", "#ffffff", "#ffffff", "#1e1b4b", "#1e1b4b"], gap: "#27334a" },
   };
   let C = PALETTES.light;
   const FONT = (w, px) => `${w} ${px}px Archivo, "Segoe UI", system-ui, sans-serif`;
@@ -33,7 +33,7 @@
   /* lightning summary: "Low throughout" only when every shown hour is covered and Low */
   function lightningSummary(V, ids) {
     const cells = ids.map((i) => (V.rows.find((r) => r.key === "lightning") || { cells: [] }).cells[i]);
-    const lv = cells.map((c) => (!c || c.state === "missing" ? null : { Low: 1, Moderate: 2, High: 3 }[c.text] ?? null));
+    const lv = cells.map((c) => (!c || c.state === "missing" ? null : { Low: 1, Marginal: 2, Elevated: 3, High: 4 }[c.text] ?? null));
     ids.forEach((i, k) => { if (!V.hrs[i] || V.hrs[i].state !== "ok") lv[k] = null; });
     return { levels: lv, allLow: lv.length > 0 && lv.every((v) => v === 1) };
   }
@@ -57,7 +57,7 @@
     text(d.title, PAD, Y.title, { font: FONT(800, fitPx(d.title, 800, 56, 1260)), max: 1260 });
     { const det = [d.venue, d.when].filter(Boolean).join("  ·  "); text(det, PAD, Y.details, { font: FONT(500, fitPx(det, 500, 30, 1260)), color: C.muted, max: 1260 }); }
     const widthOf = (t, f) => { g.font = f; return g.measureText(t).width; };
-    let daylightAt = "none"; canvas.daylightNotePx = null; canvas.lightningNote = null;
+    let daylightAt = "none"; canvas.daylightNotePx = null; canvas.lightningNote = null; canvas.winterNote = null;
     if (dlLine) {
       /* the sunrise / sunset line, readable across a room. The schedule note ("Sunset during the event (5:17 PM).") follows on
          the same row: the header has no spare row (the takeaway and the rule at 214 sit just below, and the panels stay put),
@@ -75,22 +75,46 @@
       }
     }
     text(d.takeaway || "", PAD, Y.take, { font: FONT(700, 36), max: W - 2 * PAD });
-    text("Forecast updated", W - PAD, 70, { font: FONT(500, 24), color: C.muted, align: "right" });
-    text(d.updated || "Unavailable", W - PAD, 108, { font: FONT(700, 32), align: "right" });
-    text(MODEL_NOTE, W - PAD, 140, { font: MODEL_FONT, color: C.muted, align: "right" });
+    /* a sample's image never carries a forecast time: cropped, it must still read as sample weather */
+    text(d.sample ? "Sample weather" : "Forecast updated", W - PAD, 70, { font: FONT(500, 24), color: C.muted, align: "right" });
+    text(d.sample ? "Not a forecast" : d.updated || "Unavailable", W - PAD, 108, { font: FONT(700, 32), align: "right" });
+    if (!d.sample) text(MODEL_NOTE, W - PAD, 140, { font: MODEL_FONT, color: C.muted, align: "right" }); // the sample stamp already says "Not a forecast"
     g.fillStyle = C.rule; g.fillRect(PAD, 214, W - 2 * PAD, 2);
     const top0 = 236, gap = 24;
+    /* the licence credits (DWD, ECCC, Météo-France: PaidExportGuard.creditLine) print in full, never cut, under the footer
+       line at the same 20 px, wrapped between words; each line they need takes 26 px from the panels' height */
+    const CREDIT_LH = 26, creditLines = [];
+    if (d.credits) { g.font = FONT(500, 20); let line = "";
+      const room = W - 2 * PAD, words = [];
+      /* a word wider than the line (a long licence URL) is broken after its "/", "." or "-", else anywhere, so nothing runs off the image */
+      for (const w of String(d.credits).split(/\s+/)) {
+        if (g.measureText(w).width <= room) { words.push({ w, glue: " " }); continue; }
+        let rest = w;
+        while (g.measureText(rest).width > room) {
+          let cut = rest.length; while (cut > 1 && g.measureText(rest.slice(0, cut)).width > room) cut--;
+          const soft = Math.max(rest.lastIndexOf("/", cut - 1), rest.lastIndexOf(".", cut - 1), rest.lastIndexOf("-", cut - 1)) + 1;
+          if (soft > cut / 2) cut = soft;
+          words.push({ w: rest.slice(0, cut), glue: rest === w ? " " : "" }); rest = rest.slice(cut);
+        }
+        if (rest) words.push({ w: rest, glue: "" });
+      }
+      for (const { w, glue } of words) { const t = line ? line + glue + w : w; if (line && g.measureText(t).width > room) { creditLines.push(line); line = w; } else line = t; }
+      if (line) creditLines.push(line);
+      canvas.creditMaxPx = Math.max(...creditLines.map((t) => g.measureText(t).width)); }
+    const footH = 58 + CREDIT_LH * creditLines.length;
     canvas.layout = d.layout === "table" ? "table" : "charts"; canvas.clipped = []; canvas.sunLines = 0; canvas.panels = [];
-    if (canvas.layout === "table") table(PAD, top0, W - 2 * PAD, HGT - top0 - 58);
+    if (canvas.layout === "table") table(PAD, top0, W - 2 * PAD, HGT - top0 - footH);
     else {
       /* ---- 2 x 2 panels ---- */
-      const pw = (W - 2 * PAD - gap) / 2, ph = (HGT - top0 - 58 - gap) / 2;
+      const pw = (W - 2 * PAD - gap) / 2, ph = (HGT - top0 - footH - gap) / 2;
       const panels = [["pop", 0, 0], ["temp", 1, 0], ["wind", 0, 1], ["lightning", 1, 1]];
       canvas.panels = panels.map(([k, cx, cy]) => { const x = PAD + cx * (pw + gap), y = top0 + cy * (ph + gap); panel(k, x, y, pw, ph); return { k, x, y, w: pw, h: ph }; }); // where each panel is (read by the TV check)
     }
     /* ---- footer ---- */
-    const foot = `${cut ? `First ${ids.length} of ${total} event hours · ` : ""}${V.custom ? "Chance, rain and gusts: the hour ending at each time · " : ""}Times are the venue's local time${d.zone ? ` (${d.zone})` : ""} · Forecast Ops · NOAA/NWS and Open-Meteo guidance`;
-    text(foot, PAD, HGT - 22, { font: FONT(500, 20), color: C.muted });
+    const foot = `${cut ? `First ${ids.length} of ${total} event hours · ` : ""}${V.custom ? "Chance, rain and gusts: the hour ending at each time · " : ""}Times are the venue's local time${d.zone ? ` (${d.zone})` : ""} · Forecast Ops · ${d.sample ? "Sample weather, not a forecast" : d.commercial ? `NWS forecast grid${d.noaaCredit ? ` and ${d.noaaCredit}` : d.noaa ? ` and NOAA ${d.noaa}` : ""} (${d.noaaLicence || "public domain"})` : "Personal profile, not for customers: NOAA/NWS and Open-Meteo (non-commercial)"}${d.lightningPlaceholder ? " · Lightning thresholds are placeholders (preview)" : ""}`;
+    canvas.footer = foot; canvas.credits = d.credits || ""; canvas.creditLines = creditLines;
+    text(foot, PAD, HGT - 22 - CREDIT_LH * creditLines.length, { font: FONT(500, 20), color: C.muted });
+    creditLines.forEach((t, i) => text(t, PAD, HGT - 22 - CREDIT_LH * (creditLines.length - 1 - i), { font: FONT(500, 20), color: C.muted }));
     canvas.daylight = daylightAt;
     canvas.theme = C.name; canvas.minFontPx = minFont; canvas.lightning = lightningSummary(V, ids).allLow ? "low-throughout" : "blocks"; canvas.typeMode = tsum.mode;
     return canvas;
@@ -99,13 +123,33 @@
       g.fillStyle = C.panel; g.strokeStyle = C.border; g.lineWidth = 2; roundRect(x, y, w, h, 14); g.fill(); g.stroke();
       const title = { pop: "Precipitation chance", temp: "Temperature", wind: "Wind & gusts", lightning: "Lightning potential" }[key];
       text(title, x + 24, y + 46, { font: FONT(800, 32) });
+      /* the commercial winter amounts for the event hours (the panel's own hours: "Snow: NWS ~0.7 in, NBM 0.8 in · Ice: NWS ~0.01 in"),
+         right of the precipitation title: one line at 20 px, else two, else "Snow and ice: see the briefing" (canvas.winterNote says which) */
+      if (key === "pop" && d.winter) {
+        const sub = d.winter, sf = FONT(600, 20), room = x + w - 24 - (x + 24 + widthOf(title, FONT(800, 32)) + 24), Rx = x + w - 24;
+        if (widthOf(sub, sf) <= room) { text(sub, Rx, y + 46, { font: sf, color: C.muted, align: "right" }); canvas.winterNote = "one line"; }
+        else {
+          /* two lines: broken between "·" groups when that fits, else between words, at the most even split */
+          const evenest = (parts, sep) => { let b0 = null; for (let i = 1; i < parts.length; i++) { const a = parts.slice(0, i).join(sep), b2 = parts.slice(i).join(sep), m = Math.max(widthOf(a, sf), widthOf(b2, sf)); if (!b0 || m < b0.m) b0 = { a, b: b2, m }; } return b0; };
+          const byGroup = evenest(sub.split(" · "), " · "); let best = byGroup && byGroup.m <= room ? byGroup : evenest(sub.split(" "), " ");
+          if (best && best.m <= room) { text(best.a, Rx, y + 30, { font: sf, color: C.muted, align: "right" }); text(best.b, Rx, y + 53, { font: sf, color: C.muted, align: "right" }); canvas.winterNote = "two lines"; }
+          else if (widthOf("Snow and ice: see the briefing", sf) <= room) { text("Snow and ice: see the briefing", Rx, y + 46, { font: sf, color: C.muted, align: "right" }); canvas.winterNote = "pointer"; }
+          else canvas.winterNote = "left out";
+        }
+      }
       const hz = { pop: "hz-rain", wind: "hz-wind" }[key], flagged = hz && rows[hz] && ids.some((i) => rows[hz].cells[i] && rows[hz].cells[i].state === "concern");
       const L = x + 84, R = x + w - 24, T = y + (flagged ? 150 : 116), B = y + h - 62, n = ids.length, bw = (R - L) / n, X = (j) => L + (j + 0.5) * bw;
       /* hour labels: every hour when they fit at 24 px, otherwise every 2nd or 3rd */
       const hourLabels = () => { g.font = FONT(700, 24); const wide = Math.max(...ids.map((i) => g.measureText(V.axis[i].hourText).width)), every = Math.max(1, Math.ceil((wide + 14) / bw));
         ids.forEach((i, j) => { if (j % every) return; text(V.axis[i].hourText, X(j), B + 36, { font: FONT(700, 24), align: "center" }); }); };
       const missing = (i) => !V.hrs[i] || V.hrs[i].state !== "ok";
-      const gaps = (val) => ids.forEach((i, j) => { if (val(i) != null) return; g.fillStyle = C.gap; g.fillRect(L + j * bw + 2, T, bw - 4, B - T); text(bw >= 70 ? "No data" : "", X(j), (T + B) / 2 + 8, { font: FONT(700, 20), color: C.muted, align: "center" }); });
+      /* missing hours: a shaded bar each, and one "No data" per run of consecutive missing hours, centred on the run when
+         the run is wide enough for it (never one label per bar, which runs together when bars are narrow) */
+      const gapRuns = (miss) => { miss.forEach((m, j) => { if (!m) return; g.fillStyle = C.gap; g.fillRect(L + j * bw + 2, T, bw - 4, B - T); });
+        const f = FONT(700, 20), need = widthOf("No data", f) + 12;
+        for (let j = 0; j < miss.length; j++) { if (!miss[j]) continue; let k = j; while (k + 1 < miss.length && miss[k + 1]) k++;
+          if ((k - j + 1) * bw - 4 >= need) text("No data", (X(j) + X(k)) / 2, (T + B) / 2 + 8, { font: f, color: C.muted, align: "center" }); j = k; } };
+      const gaps = (val) => gapRuns(ids.map((i) => val(i) == null));
       const grid = (lo, hi, ticks, fmt) => ticks.forEach((v) => { const yy = B - ((v - lo) / (hi - lo)) * (B - T); g.strokeStyle = C.rule; g.lineWidth = 1.5; line(L, yy, R, yy); text(fmt(v), L - 12, yy + 8, { font: FONT(600, 22), color: C.muted, align: "right" }); });
       const series = (vals, lo, hi, color, { dash = false, width = 5, dots = false } = {}) => { const yy = (v) => B - ((v - lo) / (hi - lo)) * (B - T);
         g.strokeStyle = color; g.lineWidth = width; g.setLineDash(dash ? [16, 10] : []); g.lineJoin = "round"; g.lineCap = "round"; let open = false; g.beginPath();
@@ -185,22 +229,16 @@
           text("Low is not zero · every event hour covered", x + w / 2, (T + B) / 2 + 60, { font: FONT(600, 26), color: C.muted, align: "center" });
           return;
         } else {
-          keyItems([["solid", C.tier[1], "Low"], ["solid", C.tier[2], "Moderate"], ["solid", C.tier[3], "High"], ["gap", null, "No data"]]);
-          const yy = (v) => B - (v / 3) * (B - T);
-          [1, 2, 3].forEach((v) => { g.strokeStyle = C.ruleSoft; g.lineWidth = 1.5; line(L, yy(v), R, yy(v)); text(["", "Low", "Mod", "High"][v], L - 12, yy(v) + 8, { font: FONT(600, 22), color: C.muted, align: "right" }); });
-          levels.forEach((v, j) => { if (v == null) { g.fillStyle = C.gap; g.fillRect(L + j * bw + 2, T, bw - 4, B - T); text(bw >= 70 ? "No data" : "", X(j), (T + B) / 2 + 8, { font: FONT(700, 20), color: C.muted, align: "center" }); return; }
-            g.fillStyle = C.tier[v]; roundRect(X(j) - bw * 0.36, yy(v), bw * 0.72, B - yy(v), 4); g.fill(); text(bw >= 80 ? ["", "Low", "Mod", "High"][v] : ["", "L", "M", "H"][v], X(j), B - 12, { font: FONT(800, 20), color: C.tierText[v], align: "center" }); });
+          keyItems([["solid", C.tier[1], "Low"], ["solid", C.tier[2], "Marginal"], ["solid", C.tier[3], "Elevated"], ["solid", C.tier[4], "High"], ["gap", null, "No data"]]);
+          const yy = (v) => B - (v / 4) * (B - T);
+          [1, 2, 3, 4].forEach((v) => { g.strokeStyle = C.ruleSoft; g.lineWidth = 1.5; line(L, yy(v), R, yy(v)); text(["", "Low", "Marg", "Elev", "High"][v], L - 12, yy(v) + 8, { font: FONT(600, 22), color: C.muted, align: "right" }); });
+          gapRuns(levels.map((v) => v == null));
+          levels.forEach((v, j) => { if (v == null) return;
+            g.fillStyle = C.tier[v]; roundRect(X(j) - bw * 0.36, yy(v), bw * 0.72, B - yy(v), 4); g.fill(); text(bw >= 80 ? ["", "Low", "Marg", "Elev", "High"][v] : ["", "L", "M", "E", "H"][v], X(j), B - 12, { font: FONT(800, 20), color: C.tierText[v], align: "center" }); });
         }
       }
       /* no sunrise / sunset line in the chart panels: the header's daylight line gives the times (owner direction, #76) */
       hourLabels();
-    }
-    /* sunrise / sunset in the table image: a faint dashed line at the exact time inside the hour cell it falls in (the
-       cells are hour intervals; the words are in the header's daylight line). d.sun: EventDaylight.sunMarks ({ kind, ms, col, from }). */
-    function sunLines(L, T, B, bw, cols) {
-      (d.sun || []).forEach((m) => { const j = fin(m.ms) && fin(m.from) ? cols.findIndex((i) => V.span[i] === m.col) : -1; if (j < 0) return;
-        const sx = L + (j + (m.ms - m.from) / 3600e3) * bw; g.strokeStyle = C.muted; g.lineWidth = 2; g.setLineDash([6, 6]); line(sx, T, sx, B); g.setLineDash([]);
-        canvas.sunLines = (canvas.sunLines || 0) + 1; });
     }
     /* ---- the hourly table, as the page shows it: one column per hour, the page's own cell text. Up to 12 hours in one
        band; 13–24 hours in two bands stacked (the first half, then the second), each with its own hour row, so a long
@@ -211,15 +249,14 @@
       const rh = Math.min(84, Math.floor((h - bgap * (bands - 1) - 8 * bands) / (bands * (rs.length + 1)))), plain = (t) => String(t || "").replace(/^[^A-Za-z0-9]+/, "").trim();
       const cellText = (r, i) => { const c = r.cells[i]; if (!c) return ""; if (c.wind) return `${c.wind.dir || ""} ${c.wind.spd}`.trim(); return c.text == null ? "" : String(c.text); };
       /* one type size for every hour and value: the largest (34 px down to 20 px) at which every cell fits its column and row */
-      const fits = (px) => { g.font = FONT(700, px); return px <= rh * 0.62 && ids.every((i) => g.measureText(V.axis[i].hourText).width <= colW - 10) && rs.every((r) => ids.every((i) => g.measureText(cellText(r, i)).width <= colW - 10)); };
+      const fits = (px) => { g.font = FONT(800, px); if (px > rh * 0.62 || !ids.every((i) => g.measureText(V.axis[i].hourText).width <= colW - 10)) return false; g.font = FONT(700, px); return rs.every((r) => ids.every((i) => g.measureText(cellText(r, i)).width <= colW - 10)); };
       let px = 34; while (px > 20 && !fits(px)) px -= 2; canvas.tablePx = px; canvas.tableBands = bands;
       const lf = Math.max(20, Math.min(28, Math.floor(rh * 0.5)));
       for (let bi = 0; bi < bands; bi++) {
         const bids = ids.slice(bi * per, (bi + 1) * per), y0 = y + bi * (rh * (rs.length + 1) + 8 + bgap), hgt = rh * (rs.length + 1);
         g.fillStyle = C.panel; g.strokeStyle = C.border; g.lineWidth = 2; roundRect(x, y0, w, hgt + 8, 14); g.fill(); g.stroke();
         const X = (j) => x + labW + (j + 0.5) * colW, put = (t, cx, cy, font, color, maxW) => { g.font = font; if (g.measureText(t).width > maxW) canvas.clipped.push(t); text(t, cx, cy, { font, color, align: "center" }); };
-        /* the sunrise / sunset line at its exact time, drawn first and faint so the hours and values read on top of it */
-        g.globalAlpha = 0.45; sunLines(x + labW, y0 + 8, y0 + hgt, colW, bids); g.globalAlpha = 1;
+        /* no sunrise / sunset line in the table either: the header's daylight line gives the times (owner direction, #76) */
         /* header row: the hours, all on one baseline */
         const hy = y0 + 4 + rh * 0.66; text(bands > 1 ? (bi ? "Then" : "Local time") : "Local time", x + 20, hy, { font: FONT(700, Math.min(26, lf)), color: C.muted });
         bids.forEach((i, j) => put(V.axis[i].hourText, X(j), hy, FONT(800, px), C.text, colW - 10));
@@ -227,7 +264,7 @@
           g.fillStyle = C.rule; g.fillRect(x + 8, top, w - 16, 1.5);
           text(plain(r.label), x + 20, cy, { font: FONT(700, lf), max: labW - 30 });
           bids.forEach((i, j) => { const c = r.cells[i] || {}, t = cellText(r, i);
-            if (c.state === "concern" && c.tier) { const tier = { monitor: 1, prepare: 2, action: 3 }[c.tier] || 1; g.globalAlpha = C.name === "dark" ? 0.55 : 0.45; g.fillStyle = tier === 3 ? C.red : C.tier[tier]; g.fillRect(x + labW + j * colW + 3, top + 3, colW - 6, rh - 6); g.globalAlpha = 1; }
+            if (c.state === "concern" && c.tier) { const tier = { monitor: 2, prepare: 3, action: 4 }[c.tier] || 2; g.globalAlpha = C.name === "dark" ? 0.55 : 0.45; g.fillStyle = tier === 4 ? C.red : C.tier[tier]; g.fillRect(x + labW + j * colW + 3, top + 3, colW - 6, rh - 6); g.globalAlpha = 1; }
             if (c.state === "missing") { g.fillStyle = C.gap; g.fillRect(x + labW + j * colW + 3, top + 3, colW - 6, rh - 6); }
             put(t, X(j), cy, FONT(r.key === "phase" ? 600 : 700, r.key === "phase" ? Math.min(px, 24) : px), c.state === "missing" ? C.muted : C.text, colW - 10); }); });
         /* columns: a light rule between hours */
