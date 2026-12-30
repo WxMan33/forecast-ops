@@ -12,9 +12,11 @@
 #       that has stopped updating: the job itself stays green, so this is the only sign), prints STATUS, adds it to the
 #       step summary, and exits 1 if no model succeeded (OK = 0).
 #       Stale files are a warning, never a failure: turning the job red changes alerting, which is Brad's call.
-# POINTS_CHECK replaces the checker (default: python tools/noaa-points-test.py) and NOW the clock, for the offline test.
+# POINTS_CHECK replaces the checker (default: python tools/point-feed-check.py) and NOW the clock, for the offline test.
 set -uo pipefail
-CHECK="${POINTS_CHECK:-python tools/noaa-points-test.py}"
+# the feed checks on their own (not tools/noaa-points-test.py's whole suite: one unrelated assertion there would block
+# every model)
+CHECK="${POINTS_CHECK:-python tools/point-feed-check.py}"
 
 # cycle FILE: the file's cycle as UTC "YYYY-MM-DDTHH:MM:SSZ", or nothing (exit 1) if it has none or it isn't a time
 cycle() {

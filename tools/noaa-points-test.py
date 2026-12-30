@@ -350,105 +350,11 @@ assert m.Collector("gefs", m.dt.datetime(2026, 12, 26, 12, tzinfo=m.UTC), [], me
 assert m.convert("precipitation", 0.0021, "m") == 2.1 and m.convert("cloud_cover", 0.5, "(0 - 1)") == 50.0
 
 
-def check_feed(path):
-    f = json.loads(Path(path).read_text())
-    assert f["schema"] == 2 and f["method"] == "noaa-points-v1"
-    n = len(f["times"])
-    assert n and f["points"]
-    for p in f["points"]:
-        assert p["grid"]["dist_km"] < 20, p["grid"]
-        assert p["members"], "at least one member"
-        for name, arr in ((n, a) for mem in p["members"].values() for n, a in mem["hourly"].items()):
-            assert len(arr) == n, name
-            assert name in f["units"], name
-            if name == "ptype": assert "instantaneous" in f["flagTiming"], "say the flags are instantaneous"
-            if name == "ptype": assert all(v in (None, "rain", "snow", "sleet", "freezing_rain", "mix") for v in arr); continue
-            assert all(v is None or (isinstance(v, (int, float)) and math.isfinite(v)) for v in arr), name
-            if name == "temperature_2m": assert all(v is None or -60 < v < 55 for v in arr)
-            if name == "precipitation": assert all(v is None or 0 <= v < 300 for v in arr)
-            if name.endswith("_flag"): assert all(v in (None, 0, 1) for v in arr), name
-            if name.startswith("ptype_probability_"): assert all(v is None or 0 <= v <= 100 for v in arr) and "Unconditional" in f["ptypeProbability"], name
-            if name in ("thunder_probability", "nbm_pop"): assert all(v is None or 0 <= v <= 100 for v in arr), name
-            if name.startswith("snowfall_probability_gt_"): assert all(v is None for v in arr) and "never summed" in f["snowfallProbability"], name
-            if name == "snowfall": assert all(v is None or 0 <= v < 200 for v in arr), name
-            if name == "surface_pressure": assert all(v is None or 400 < v < 1100 for v in arr), name
-            if name in ("cloud_cover", "frozen_precip_percent"): assert all(v is None or 0 <= v <= 100 for v in arr), name
-    if "snowfall" in f["units"]:  # only a model's own snowfall, never a conversion (an owner decision)
-        assert f["model"] in ("nbm", "hrrr") and f"{f['model'].upper()} ASNOW" in f["snowfall"] and f["units"]["snowfall"] == "cm", f["snowfall"]
-    if "thunder_probability" in f["units"]: assert "window probabilities" in f["thunderProbability"]
-    if "nbm_pop" in f["units"]:  # NBM's own PoP, labelled as such, only from NBM
-        assert f["model"] == "nbm" and "NBM PoP" in f["nbmPop"] and "window probabilities" in f["nbmPop"]
-    assert "precipitation_probability" not in f["units"], "no point file carries an unlabelled PoP"
-    if "soil_temperature_0cm" in f["units"]:  # HRRR's TSOIL 0 m, from the wrfprs file
-        assert f["model"] == "hrrr" and "TSOIL" in f["soilTemperature"] and f["units"]["soil_temperature_0cm"] == "°C"
-        assert all(-60 < v < 70 for pt in f["points"] for mb in pt["members"].values() for v in mb["hourly"]["soil_temperature_0cm"] if v is not None)
-    if "temperature_2m_max" in f["units"]:  # NBM's own 12 h extremes, as window values only
-        assert f["model"] == "nbm" and "12 h maximum" in f["temperatureExtremes"] and f["units"]["temperature_2m_min"] == "°C"
-        for pt in f["points"]:
-            for mb in pt["members"].values():
-                for k in ("temperature_2m_max", "temperature_2m_min"):
-                    assert all(v is None for v in mb["hourly"].get(k, [])), f"{k}: window values never in hours"
-                    for x in mb.get("intervals", {}).get(k, []):
-                        s0, e0 = dt.datetime.fromisoformat(x["s"].replace("Z", "+00:00")), dt.datetime.fromisoformat(x["e"].replace("Z", "+00:00"))
-                        assert e0 - s0 == dt.timedelta(hours=12) and e0.hour == (0 if k.endswith("max") else 12) and -60 < x["v"] < 55, (k, x)
-    assert f["license"] in ("public-domain", "CC-BY-4.0") and f["accumulation"] == "hour-ending"
-    if f["license"] == "CC-BY-4.0": assert "ECMWF" in f["attribution"]
-    assert set(f["units"].values()) <= {"°C", "kn", "m/s", "mm", "cm", "m", "%", "°", "J/kg", "K", "hPa", "0/1", "category"}, f["units"]
-    for p in f["points"]:
-        for lab, mem in p["members"].items():
-            ivs = mem.get("intervals", {}).get("precipitation", [])
-            spans = [(x["s"], x["e"]) for x in ivs]
-            assert spans == sorted(spans) and all(a[1] <= b[0] for a, b in zip(spans, spans[1:])), f"{lab}: intervals overlap"
-            assert all(x["v"] >= 0 for x in ivs)
-            odds = [mem.get("intervals", {}).get(k, []) for k in m.SNOW_ODDS]  # 6 h windows ending 00/06/12/18Z, 0-100 %
-            for x in (x for o in odds for x in o):
-                s_, e_ = (m.dt.datetime.strptime(x[k], "%Y-%m-%dT%H:%MZ") for k in ("s", "e"))
-                assert e_ - s_ == m.dt.timedelta(hours=6) and e_.hour % 6 == 0 and 0 <= x["v"] <= 100, x
-            byw = {}
-            for o in odds:
-                for x in o: byw.setdefault(x["s"], []).append(x["v"])
-            assert all(all(a >= b - 0.05 for a, b in zip(v, v[1:])) for v in byw.values() if len(v) == len(odds)), f"{lab}: odds rise with the threshold"
-            hourly = mem["hourly"].get("precipitation", [])
-            for t, v in zip(f["times"], hourly):
-                if v is not None:  # an hourly total never sits inside an interval
-                    assert not any(s < t <= e for s, e in spans), f"{lab}: hourly {t} inside an interval"
-    check_quality(f)
-    print(f"ok - feed {f['model']} {f['cycle']}: {n} steps, {len(f['points'])} points, missing {sorted(f['missing'])}")
-
-
-def check_quality(f):
-    """Data-quality contract v1: every null has exactly one code, no value has one, codes and indices are valid, and
-    every code used has a reason."""
-    assert f.get("qualityVersion") == 1 and "indices into times" in f["indexing"], "quality contract v1 header"
-    n = len(f["times"])
-    for p in f["points"]:
-        for lab, mem in p["members"].items():
-            q = mem["quality"]
-            for name, arr in mem["hourly"].items():
-                coded = {}
-                for code, ix in q.get(name, {}).items():
-                    assert code in m.QUALITY_CODES, f"{p['id']}/{lab}/{name}: unknown code {code}"
-                    assert ix == sorted(set(ix)) and all(0 <= i < n for i in ix), f"{p['id']}/{lab}/{name}/{code}: bad indices"
-                    assert f["qualityReasons"].get(name, {}).get(code), f"{name}/{code}: no reason given"
-                    for i in ix:
-                        assert i not in coded, f"{p['id']}/{lab}/{name}: index {i} has two codes"
-                        coded[i] = code
-                nulls = {i for i, v in enumerate(arr) if v is None}
-                assert nulls == set(coded), (f"{p['id']}/{lab}/{name}: unflagged nulls {sorted(nulls - set(coded))[:5]}, "
-                                             f"codes on values {sorted(set(coded) - nulls)[:5]}")
-            assert set(q) <= set(mem["hourly"]), f"{p['id']}/{lab}: quality for a field not in hourly"
-
-
-def publishable(path):
-    """(ok, reason). A feed is published only if it decoded cleanly: no errors, no missing field, and no hour lost to a
-    file that wasn't published yet. Gaps that are part of the model's design (hours between 3 or 6 h windows,
-    visibility past its range) don't block."""
-    f = json.load(open(path))
-    if f["stats"]["errorCount"]: return False, f"{f['stats']['errorCount']} decode errors"
-    if f["missing"]: return False, f"missing fields: {sorted(f['missing'])}"
-    lost = sorted(k for k, v in f["unavailableWhy"].items() for r in (v if isinstance(v, list) else v) if "not published" in r)
-    if lost: return False, f"hours lost to unpublished files in {lost}"
-    return True, "ok"
+# the feed checks the workflow runs before publishing live in tools/point-feed-check.py, so the workflow can run them
+# without this whole suite; this suite runs exactly the same functions
+_fc = importlib.util.spec_from_file_location("point_feed_check", Path(__file__).with_name("point-feed-check.py"))
+_fcm = importlib.util.module_from_spec(_fc); _fc.loader.exec_module(_fcm)
+check_feed, check_quality, publishable = _fcm.check_feed, _fcm.check_quality, _fcm.publishable
 
 
 ap = argparse.ArgumentParser(); ap.add_argument("--feed", nargs="*", default=[])

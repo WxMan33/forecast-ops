@@ -7,29 +7,18 @@ feeds/points is ever committed), and the evidence upload's paths against what th
 eccodes.
   python tools/points-publish-test.py                 checks the workflow as it is
   POINTS_WORKFLOW=FILE python tools/points-publish-test.py   the same checks against another copy of noaa-points.yml
-The checker is noaa-points-test.py's own check_feed and publishable, taken from its source, with its exit codes; the
-rest of that suite (run on its own in CI) is not re-run once per fixture."""
+The checker is tools/point-feed-check.py, the same check_feed and publishable noaa-points-test.py runs."""
 import ast, importlib.util, json, math, os, shutil, subprocess, sys, tempfile, datetime as dt
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 
-if sys.argv[1:2] == ["--as-checker"]:   # stands in for `python tools/noaa-points-test.py --feed F | --publishable F`
-    spec = importlib.util.spec_from_file_location("noaa_points", HERE / "noaa-points.py")
-    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
-    g = {"json": json, "math": math, "Path": Path, "dt": dt, "m": m, "sys": sys}
-    for node in ast.parse((HERE / "noaa-points-test.py").read_text()).body:
-        if isinstance(node, ast.FunctionDef) and node.name in ("check_feed", "check_quality", "publishable"):
-            exec(compile(ast.Module([node], []), "noaa-points-test.py", "exec"), g)
-    a = sys.argv[2:]
-    if a[:1] == ["--feed"]:
-        for p in a[1:]: g["check_feed"](p)
-        sys.exit(0)
-    if a[:1] == ["--publishable"]:
-        ok, why = g["publishable"](a[1]); print(("publishable: " if ok else "not publishable: ") + why)
-        sys.exit(0 if ok else 3)
-    sys.exit(2)
+if sys.argv[1:2] == ["--as-checker"]:   # stands in for `python tools/noaa-points-test.py --feed F | --publishable F`, which
+    # an older noaa-points.yml calls: the same checks and exit codes, from tools/point-feed-check.py
+    spec = importlib.util.spec_from_file_location("point_feed_check", HERE / "point-feed-check.py")
+    fc = importlib.util.module_from_spec(spec); spec.loader.exec_module(fc)
+    sys.exit(fc.main(sys.argv[2:]))
 
 if sys.argv[1:2] == ["--as-collector"]:   # stands in for tools/noaa-points.py: writes this job's fixture, or fails
     a = sys.argv[2:]; out = Path(a[a.index("--out") + 1]); model = a[a.index("--model") + 1]
@@ -165,6 +154,23 @@ rc, dest, st = decide(feed("2026-12-30T18:00:00"), json.dumps(feed(C12))); check
 rc, dest, st = decide(feed(C18), "{not json"); check(rc == 0 and json.loads(dest)["cycle"] == C18, "decide: an unreadable published file is replaced by a good one")
 rc, dest, st = decide(feed("2026-12-30T13:00:00+01:00"), json.dumps(feed(C12))); check(rc == 3, "decide: 13:00+01:00 is 12Z, the same cycle: unchanged")
 r = subprocess.run(SH + ["bogus"], capture_output=True, text=True); check(r.returncode == 2, "an unknown command: usage, exit 2")
+
+# item 6: the default checker runs the feed checks on their own, so an unrelated failing assertion anywhere in
+# noaa-points-test.py's suite (here, injected into a copy of tools/) never stops a valid feed from being published
+t = Path(tempfile.mkdtemp()); shutil.copytree(HERE, t / "tools", ignore=shutil.ignore_patterns("__pycache__"))
+suite = t / "tools/noaa-points-test.py"
+suite.write_text(suite.read_text().replace("\nrows = m.inventory(idx)\n", "\nrows = m.inventory(idx)\nassert False, 'an unrelated suite assertion'\n", 1))
+broken = subprocess.run([sys.executable, str(suite)], capture_output=True, text=True, cwd=t)
+(t / "new.json").write_text(json.dumps(feed(C18))); (t / "dest.json").write_text(json.dumps(feed(C12)))
+env = {k: v for k, v in os.environ.items() if k != "POINTS_CHECK"}
+env["PATH"] = f"{t}:{env['PATH']}"; (t / "python").write_text(f"#!/bin/sh\nexec {sys.executable} \"$@\"\n"); (t / "python").chmod(0o755)
+r = subprocess.run(["bash", "tools/points-publish.sh", "decide", "gfs-sites", "new.json", "dest.json", "st.txt"], cwd=t, env=env, capture_output=True, text=True)
+check(broken.returncode != 0 and r.returncode == 0 and json.loads((t / "dest.json").read_text())["cycle"] == C18,
+      f"an unrelated failing assertion in noaa-points-test's suite doesn't block a valid feed ({(t / 'st.txt').read_text().strip() if (t / 'st.txt').exists() else r.stderr[-120:]})")
+(t / "bad.json").write_text(json.dumps(feed(C18, errors=1)))
+r = subprocess.run(["bash", "tools/points-publish.sh", "decide", "gfs-sites", "bad.json", "dest.json", "st2.txt"], cwd=t, env=env, capture_output=True, text=True)
+check(r.returncode == 1 and "KEPT" in (t / "st2.txt").read_text(), "and the default checker still keeps a feed with decode errors out")
+shutil.rmtree(t, ignore_errors=True)
 
 # ---- the workflow calls the script, and nothing else decides ----
 check('bash tools/points-publish.sh decide "$j" "$dir/$model/latest.json" "feeds/points/$j.json" out/status.txt' in STEP
