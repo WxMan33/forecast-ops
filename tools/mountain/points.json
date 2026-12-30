@@ -1,0 +1,12 @@
+{
+  "area": "Berthoud Pass corridor, Colorado (public test area; no resort affiliation)",
+  "tz": "America/Denver",
+  "points": [
+    { "id": "base", "label": "Base", "name": "Winter Park (Fraser River at Winter Park)", "lat": 39.9000, "lon": -105.7761, "elevM": 2772,
+      "elevSource": "IEM CO_DCP station FRWC2 metadata (USGS stream gage site)", "station": "FRWC2" },
+    { "id": "mid", "label": "Mid", "name": "Berthoud Summit SNOTEL", "lat": 39.8039, "lon": -105.7779, "elevM": 3444,
+      "elevSource": "IEM CO_DCP station BTSC2 metadata; NRCS SNOTEL site 335 lists 11,300 ft (3,444 m)", "station": "BTSC2" },
+    { "id": "summit", "label": "Summit (ridge)", "name": "Berthoud Pass AWOS (Colorado Mines Peak)", "lat": 39.7939, "lon": -105.7639, "elevM": 3792,
+      "elevSource": "IEM CO_ASOS station 0CO metadata", "station": "0CO" }
+  ]
+}

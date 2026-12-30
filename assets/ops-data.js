@@ -161,7 +161,7 @@
     let hv = hourly.slice(), dv = (daily || []).slice();
     const dropped = [];
     for (let attempt = 0; attempt < 8; attempt++) {
-      const p = new URLSearchParams({ ...params, ...(RRFS.has(model) ? { cell_selection: "nearest", elevation: "nan" } : {}), latitude: loc.lat, longitude: loc.lon, timezone: "auto", models: model });
+      const p = new URLSearchParams({ ...params, ...(RRFS.has(model) ? { cell_selection: "nearest", elevation: "nan" } : loc.elevation != null && isFinite(loc.elevation) ? { elevation: String(Math.round(+loc.elevation)) } : {}), latitude: loc.lat, longitude: loc.lon, timezone: "auto", models: model });
       if (hv.length) p.set("hourly", hv.join(","));
       if (dv.length) p.set("daily", dv.join(","));
       const json = await getJSON(`${base}?${p.toString().replace(/%2C/g, ",")}`);
@@ -245,9 +245,10 @@
      a local server (development, the checks) serves its own copy. The checked-in sample runs (?points=sample) live apart,
      in docs/beta/points-sample/, so they can never sit at, or merge into, the job's live paths */
   const POINTS_BASE = "https://wxman33.github.io/forecast-ops/";
-  function pointsUrl(file, href = (root.location && root.location.href) || POINTS_BASE, sample = false) {
+  /* opts.file: a whole file name for a feed that isn't "<model>-sites.json" (Snowmaking's hrrr-snowmaking-region.json) */
+  function pointsUrl(file, href = (root.location && root.location.href) || POINTS_BASE, sample = false, opts = {}) {
     let host = ""; try { host = new URL(href).hostname; } catch (e) { /* none */ }
-    return (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(host) ? "" : POINTS_BASE) + (sample ? "docs/beta/points-sample/" : "feeds/points/") + `${file}-sites.json`;
+    return (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(host) ? "" : POINTS_BASE) + (sample ? "docs/beta/points-sample/" : "feeds/points/") + ((opts && opts.file) || `${file}-sites.json`);
   }
   const restricted = (url) => { try { return RESTRICTED_HOST.test(new URL(String(url).trim(), (root.location && root.location.href) || "https://x.invalid/").hostname); } catch (e) { return true; } };
   /* data profile: ?data=commercial or ?data=personal; with neither, Event Manager, Model Blend, Winter and Home (the site
@@ -297,10 +298,12 @@
      result (not enumerable, so it is never copied or serialized): a later retry of one model can rebuild from these
      in memory, on the same time axis, without asking the provider or the tab's cache for the others again */
   const keepOutcomes = (out, outcomes) => Object.defineProperty(out, "outcomes", { value: outcomes, enumerable: false });
-  async function loadModels(spec, { lat, lon, days, ids } = {}) {
+  /* elevation (m, optional): the point's elevation for the provider's downscaling (zones on one site). Absent, requests
+     are exactly as before. RRFS keeps its own native-cell rule. */
+  async function loadModels(spec, { lat, lon, days, ids, elevation } = {}) {
     const list = spec.models.filter((m) => !ids || ids.includes(m.id));
     const params = { ...spec.params, forecast_days: days || spec.days };
-    const res = await Promise.allSettled(list.map((m) => fetchModel(spec.base, params, m.id, [...spec.hourly, ...((spec.extraHourly || {})[m.id] || [])], spec.daily, { lat, lon })));
+    const res = await Promise.allSettled(list.map((m) => fetchModel(spec.base, params, m.id, [...spec.hourly, ...((spec.extraHourly || {})[m.id] || [])], spec.daily, { lat, lon, elevation })));
     return buildModels(spec, Object.fromEntries(list.map((m, i) => [m.id, res[i]])));
   }
   /* outcomes: {modelId: settled result}; models are taken in the spec's order, whatever order the outcomes arrived in */
@@ -349,10 +352,10 @@
       return 0;
     });
   }
-  async function loadEnsemble(spec, { lat, lon, days, ids } = {}) {
+  async function loadEnsemble(spec, { lat, lon, days, ids, elevation } = {}) {
     const list = spec.models.filter((m) => !ids || ids.includes(m.id));
     const params = { ...spec.params, forecast_days: days || spec.days };
-    const res = await Promise.allSettled(list.map((m) => fetchModel(spec.base, params, m.id, spec.hourly, null, { lat, lon })));
+    const res = await Promise.allSettled(list.map((m) => fetchModel(spec.base, params, m.id, spec.hourly, null, { lat, lon, elevation })));
     return buildEnsemble(spec, Object.fromEntries(list.map((m, i) => [m.id, res[i]])));
   }
   function buildEnsemble(spec, outcomes) {

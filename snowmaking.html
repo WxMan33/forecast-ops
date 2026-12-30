@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Snowmaking Outlook (prototype)</title>
+<meta name="description" content="Prototype: hours suited to snowmaking at one public demo resort location, from forecast wet bulb, wind and precipitation.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="assets/icon.svg?v=05c4bd5103" type="image/svg+xml">
+<script>try { var t = JSON.parse(localStorage.getItem("ops_theme") || "null"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<!--load-guard--><script>/* Load guard (managed by tools/stamp-assets.js). Shown only if a page script fails to download or throws. */
+(function () { var shown = false;
+  function show(msg) { if (shown) return; shown = true;
+    var go = function () { var b = document.createElement("div"); b.setAttribute("role", "alert"); b.id = "loadGuard";
+      b.style.cssText = "position:sticky;top:0;z-index:9999;margin:0;padding:10px 16px;background:#7a1f12;color:#fff;font:600 14px/1.4 system-ui,sans-serif;display:flex;gap:12px;align-items:center;flex-wrap:wrap";
+      b.innerHTML = '<span>This page didn\u2019t finish loading. <span style="font-weight:400"></span></span><button type="button" style="font:inherit;padding:4px 12px;border-radius:6px;border:1px solid #fff;background:#fff;color:#7a1f12;cursor:pointer">Reload</button>';
+      b.querySelector("span span").textContent = msg; b.querySelector("button").onclick = function () { location.reload(); };
+      document.body.insertBefore(b, document.body.firstChild); };
+    if (document.body) go(); else document.addEventListener("DOMContentLoaded", go); }
+  window.addEventListener("error", function (e) { var t = e.target;
+    if (t && (t.tagName === "SCRIPT" || (t.tagName === "LINK" && t.rel === "stylesheet")) && (t.src || t.href || "").indexOf(location.origin) === 0) show("A site file (" + (t.src || t.href).split("/").pop().split("?")[0] + ") could not be downloaded.");
+    else if (e.filename && e.filename.indexOf(location.origin) === 0) show("A script error stopped it (" + e.message + ").");
+  }, true);
+  window.addEventListener("unhandledrejection", function (e) { var r = e.reason, st = (r && r.stack) || "";
+    if (st.indexOf(location.origin) >= 0) show("A script error stopped it (" + (r.message || r) + ").");
+  });
+})();</script><!--/load-guard-->
+<link rel="stylesheet" href="assets/fonts/archivo.css?v=6b9e5f1b73">
+<link rel="stylesheet" href="assets/vendor/maplibre-gl-4.7.1.css?v=576b085fdd">
+<link rel="stylesheet" href="assets/ops.css?v=7b8617d84b">
+<link rel="stylesheet" href="assets/snowmaking.css?v=1b048f9a11">
+</head>
+<body class="sm-body">
+<main class="sm-page">
+  <header class="sm-top">
+    <div><h1 class="sm-title">Snowmaking Outlook <span class="sm-proto">Prototype</span></h1>
+      <p class="sm-site"><span id="smSite"></span> <span class="sm-sub">public demo location, not affiliated</span></p></div>
+    <div class="sm-topr"><nav class="sm-tabs" id="smSites" aria-label="Demo location"></nav><button class="sm-btn" type="button" id="smAddEv">Add event</button><button class="sm-btn" type="button" id="smCopy">Copy link</button><span class="sm-copymsg" id="smCopyMsg" role="status" aria-live="polite"></span></div>
+    <!-- mode switch: Snowmaking, "New snow & operations" (?mode=operations, assets/mountain.js) or "Resort map" (?mode=resort, assets/resort.js) -->
+    <nav class="sm-tabs sm-mode" id="smMode" aria-label="Mode"><a class="sm-tab" href="?" aria-current="page" data-mode="snowmaking">Snowmaking</a><a class="sm-tab" href="?mode=operations" data-mode="operations">New snow &amp; operations</a><a class="sm-tab" href="?mode=resort" data-mode="resort">Resort map</a></nav>
+  </header>
+  <p class="sm-source" id="smSource"></p>
+  <section class="card sm-evform" id="smEvForm" hidden></section>
+  <div class="sm-decide">
+  <section class="card sm-head" id="smHead" aria-live="polite"><p class="sm-when">Loading forecast…</p></section>
+  <section class="card sm-surface" id="smSurface"></section>
+  </div>
+  <section class="card sm-events" id="smEvents" hidden></section>
+  <section class="card sm-zonecard" id="smZones"></section>
+  <section class="card" id="smRegion" hidden></section>
+  <section class="card" id="smNights"></section>
+  <section class="sm-models" id="smModels" hidden></section>
+  <section class="card" id="smTimeline"></section>
+  <section class="card" id="smProfile"></section>
+  <section class="card sm-handcard" id="smHandoff"></section>
+  <section class="card sm-equip" id="smEquip"></section>
+  <section class="card sm-details" id="smDetails"></section>
+</main>
+<main class="sm-page rm-page" id="rmPage" hidden>
+  <section class="card sm-head" id="rmHead" aria-live="polite"><p class="sm-when">Loading…</p></section>
+  <div class="rm-split"><section class="card rm-mapcard"><div class="rm-map" id="rmMap" role="region" aria-label="Lift map"></div></section>
+    <section class="card rm-listcard"><h2 class="sr-only">Lifts by type</h2><div id="rmList"></div></section></div>
+  <section class="card" id="rmCard" aria-live="polite"></section>
+  <section class="card sm-details" id="rmDetails"></section>
+</main>
+<main class="sm-page mt-page" id="mtPage" hidden>
+  <section class="card sm-head mt-head" id="mtHead" aria-live="polite"><p class="sm-when">Loading…</p></section>
+  <section class="card" id="mtChecks"></section>
+  <section class="card mt-board" id="mtBoard"></section>
+  <section class="card" id="mtReport"></section>
+  <section class="card" id="mtObs"></section>
+  <section class="card" id="mtGroom"></section>
+  <section class="card" id="mtLifts"></section>
+  <section class="card mt-patrol" id="mtPatrol"></section>
+  <section class="card" id="mtOps"></section>
+  <section class="card sm-details" id="mtDetails"></section>
+</main>
+<script src="assets/ops-core.js?v=27a42b3e7f"></script>
+<script src="assets/ops-data.js?v=a3ff0cf6de"></script>
+<script src="assets/blend-path.js?v=94a94ef4ab"></script>
+<script src="assets/event-store.js?v=79b48dbac3"></script>
+<script src="assets/event-planner.js?v=53d458707a"></script>
+<script src="assets/beta-story.js?v=b7ee423996"></script>
+<script src="assets/snowmaking-core.js?v=f367255134"></script>
+<script src="assets/snowmaking-cases.js?v=84c4bc23c4"></script>
+<script src="assets/vendor/maplibre-gl-4.7.1.js?v=be9633c4d8"></script>
+<script src="assets/predictable-basemap.js?v=55500bf537"></script>
+<script src="assets/snowmaking-noaa.js?v=c227d02fcf"></script>
+<script src="assets/snowmaking-region.js?v=69a6500754"></script>
+<script src="assets/snowmaking-events.js?v=751f91d7dd"></script>
+<script src="assets/snowmaking-equipment.js?v=725f4de7c7"></script>
+<script src="assets/resort-core.js?v=5a4beff08e"></script>
+<script src="assets/resort-forecast-points.js?v=ca4d492c8e"></script>
+<script src="assets/resort.js?v=49222bbb32"></script>
+<script src="assets/mountain-core.js?v=14bf6e8e87"></script>
+<script src="assets/shift-board-core.js?v=4eff30e8b0"></script>
+<script src="assets/mountain-ops-data.js?v=7c75f77d2e"></script>
+<script src="assets/mountain-cases.js?v=1b5a511395"></script>
+<script src="assets/mountain.js?v=a50002a0a7"></script>
+<script src="assets/snowmaking.js?v=eac1c40b68"></script>
+</body>
+</html>

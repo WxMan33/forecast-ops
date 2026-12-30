@@ -1,0 +1,17 @@
+{
+ "about": "Public demo locations for the Snowmaking Outlook (forecast-ops #223). Coordinates are the OpenStreetMap features named below; no participation by either resort is implied. Per-model grid-cell elevations are pending: Open-Meteo's daily request limit was exhausted on Dec 24, so they will be added from its elevation=nan answers once it resets.",
+ "sites": [
+  {"id": "perfect-north", "name": "Perfect North Slopes", "state": "IN", "lat": 39.14717, "lon": -84.88726,
+   "source": "OpenStreetMap relation 19915884 (landuse=winter_sports), area centroid",
+   "stations": [
+    {"id": "KCVG", "name": "Cincinnati/Northern Kentucky Intl", "lat": 39.0431, "lon": -84.6717, "elevation_m": 267, "km": 21.9},
+    {"id": "KHLB", "name": "Batesville", "lat": 39.3445, "lon": -85.2583, "elevation_m": 296, "km": 38.8},
+    {"id": "KHAO", "name": "Hamilton", "lat": 39.3638, "lon": -84.5219, "elevation_m": 188, "km": 39.6},
+    {"id": "KLUK", "name": "Cincinnati Lunken", "lat": 39.1033, "lon": -84.4186, "elevation_m": 155, "km": 40.7, "note": "Ohio River valley floor; cold-pool and fog bias likely"}]},
+  {"id": "snow-trails", "name": "Snow Trails", "state": "OH", "lat": 40.67253, "lon": -82.50079,
+   "source": "OpenStreetMap way 1017893267 (Snow Trails Lodge building)",
+   "stations": [
+    {"id": "KMFD", "name": "Mansfield Lahm", "lat": 40.82, "lon": -82.52, "elevation_m": 395, "km": 16.5}]}
+ ],
+ "station_source": "Iowa Environmental Mesonet ASOS network metadata (mesonet.agron.iastate.edu), read Dec 24 2026"
+}
