@@ -230,7 +230,9 @@
      and is marked partial: status.nws "failed", partial "nws", the NWS reason in problems and nwsReason. Callers skip the
      NWS-only parts and don't list the NWS grid as used. With no known zone it stays empty, with pointsOnly true (our files
      are there; local time can't be labelled without the zone). Official alerts are a separate path, untouched. */
-  const validZone = (z) => { if (typeof z !== "string" || !z) return null; try { new Intl.DateTimeFormat("en-US", { timeZone: z }); return z; } catch (e) { return null; } };
+  /* an IANA Area/City zone only: Intl also accepts "EST", "UTC" or "Etc/GMT+5", fixed offsets that would put the wrong
+     local day on a forecast across a DST change (ws2's review) */
+  const validZone = (z) => { if (typeof z !== "string" || !/^(Africa|America|Antarctica|Asia|Atlantic|Australia|Europe|Indian|Pacific)\/[A-Za-z0-9_+\-\/]+$/.test(z)) return null; try { new Intl.DateTimeFormat("en-US", { timeZone: z }); return z; } catch (e) { return null; } };
   function nwsAxis(NW, days = 7, now = Date.now(), until = null, zone = null) {
     const g = NW && NW.ok && NW.parts && NW.parts.grid ? NW.parts.grid.properties : null;
     if (!g) {
