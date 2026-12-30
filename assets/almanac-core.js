@@ -46,6 +46,8 @@
     const list = ((json && json.phasedata) || []).map((x) => ({ phase: x.phase, ms: Date.parse(`${x.year}-${pad(x.month)}-${pad(x.day)}T${x.time}:00Z`) })).filter((x) => isFinite(x.ms)).sort((a, b) => a.ms - b.ms);
     return list.find((x) => x.ms > afterMs) || null;
   }
+  /* where "Next" phase counts from: the sheet day's start, or now when the sheet is today (never a phase already past) */
+  const phaseFrom = (dayStartMs, dayEndMs, now) => (now >= dayStartMs && now < dayEndMs ? now : dayStartMs);
 
   /* ---------- NOAA Solar Calculator algorithm (gml.noaa.gov/grad/solcalc) ----------
      The same equations the NOAA GML calculator and its yearly tables use (Meeus-based), so rise and
@@ -217,7 +219,7 @@
       normalHigh: r1(nh), normalLow: r1(nl), normalMean: nh == null ? null : r1((nh + nl) / 2),
       departure: complete ? r1((mh + ml) / 2 - (nh + nl) / 2) : null };
   }
-  const API = { rankBoth, leadRank, ordinal, monthWeightingNote, metSeason, meanTemps, noaaSun, eventMs, solarNoonMs, roundMin, fmtHMS, fmtDelta, jdOf, usnoInstant, parseOneDay, daylightMin, fmtDur, daylightChange, nextPhase, val, show, records, accumulate, dryStreak, countDays, rank, addDays, dayDiff };
+  const API = { rankBoth, leadRank, ordinal, monthWeightingNote, metSeason, meanTemps, noaaSun, eventMs, solarNoonMs, roundMin, fmtHMS, fmtDelta, jdOf, usnoInstant, parseOneDay, daylightMin, fmtDur, daylightChange, nextPhase, phaseFrom, val, show, records, accumulate, dryStreak, countDays, rank, addDays, dayDiff };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   root.AlmanacCore = API;
 })(typeof self !== "undefined" ? self : globalThis);

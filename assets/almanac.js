@@ -210,7 +210,7 @@
     if (!pending) note("usno", { at: a, error: a.v && a.v.error, api: m && m.apiversion });
     const t = (ms) => (ms == null ? "—" : hm(A.roundMin(ms), tz));
     const ch = s.daylightSec != null && p.daylightSec != null ? s.daylightSec - p.daylightSec : null;
-    const np = ph && ph.v && !ph.v.error ? A.nextPhase(ph.v, C.time.toUtc(`${sel}T00:00`, tz)) : null;
+    const np = ph && ph.v && !ph.v.error ? A.nextPhase(ph.v, A.phaseFrom(C.time.toUtc(`${sel}T00:00`, tz), C.time.toUtc(`${A.addDays(sel, 1)}T00:00`, tz), Date.now())) : null;
     const waxing = m && m.phase ? /Waxing|First Quarter|New/.test(m.phase) : true;
     const zone = C.time.abbr(s.set || s.rise || Date.now(), tz);
     const uid = "sunDet";
