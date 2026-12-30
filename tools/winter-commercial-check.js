@@ -21,7 +21,20 @@ const SNOWY = JSON.parse(JSON.stringify(SAMPLE.nbm));
 { const b = SNOWY.points.find((x) => x.id === 'cvg').members.deterministic;
   SNOWY.times.forEach((t, i) => { const h = Date.parse(t); if (h >= Date.parse('2026-12-27T05:00Z') && h <= Date.parse('2026-12-27T10:00Z')) b.hourly.snowfall[i] = 0.5; });
   b.intervals.snowfall.slice(0, 2).forEach((x) => (x.v = 1.2)); SNOWY.synthetic = 'snowfall added for tools/winter-commercial-check.js'; }
-const FILES = { nbm: SNOWY, hrrr: SAMPLE.hrrr };
+/* the ensembles for the day-by-day temperatures and the temperature chart (assets/winter-commercial-daily.js): ws2's GEFS
+   sample (a real NOAA run) as a current file, and a SYNTHETIC ECMWF ENS file (not a forecast): the GEFS members relabelled
+   as 50 ENS members, each 1 °C warmer, one member with a missing 06Z value. Labelled synthetic; the shipped samples are untouched */
+const GEFS = JSON.parse(fs.readFileSync(path.join(root, 'docs/beta/points-sample/gefs-sites.json'), 'utf8')); delete GEFS.sample; GEFS.synthetic = 'GEFS sample served as current for tools/winter-commercial-check.js';
+const ENS = (() => { const f = JSON.parse(JSON.stringify(GEFS)); f.model = 'ens'; f.license = 'CC-BY-4.0'; f.synthetic = 'GEFS sample relabelled as ECMWF ENS (+1 °C), tools/winter-commercial-check.js';
+  f.points.forEach((pt) => { const src = Object.values(pt.members); pt.members = Object.fromEntries(Array.from({ length: 50 }, (_, k) => { const a = src[k % src.length].hourly.temperature_2m.map((v) => (v == null ? null : v + 1));
+    if (k === 7) a[f.times.indexOf('2026-12-27T06:00Z')] = null; return [`member${String(k + 1).padStart(2, '0')}`, { hourly: { temperature_2m: a, precipitation: a.map(() => 0) } }]; })); });
+  return f; })();
+const FILES = { nbm: SNOWY, hrrr: SAMPLE.hrrr, gefs: GEFS, ens: ENS };
+/* ECMWF ENS as it really is past 144 h: 6-hourly. The synthetic ENS above with its in-between 3-hourly steps dropped after
+   144 h, beside the 3-hourly GEFS (ws9's review, heads-up#84 8226045089) */
+const ENS6 = (() => { const f = JSON.parse(JSON.stringify(ENS)), c = Date.parse(f.cycle), keep = f.times.map((t) => { const h = (Date.parse(t) - c) / H; return h <= 144 || h % 6 === 0; });
+  f.times = f.times.filter((_, i) => keep[i]); f.points.forEach((pt) => Object.values(pt.members).forEach((m) => Object.keys(m.hourly).forEach((k) => (m.hourly[k] = m.hourly[k].filter((_, i) => keep[i])))));
+  f.synthetic += '; 6-hourly after 144 h'; return f; })();
 /* SYNTHETIC snow odds (not a forecast), as the collector writes them (tools/noaa-points.py SNOW_ODDS): 6-hour windows on
    00/06/12/18Z. 00-06Z is under way at NOW; 06-12Z has odds; 12-18Z has a published 0% for 1" and up; 18-24Z has no 1"
    record (not published); 4" and up are left out of 18-24Z entirely */
@@ -98,6 +111,8 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
   return { odds: t('oddsSub') + t('odds'), profiles: t('tSub'), foot: (document.querySelector('.foot-attribution') || {}).textContent || '', button: t('runBtn').trim(),
     foldsHidden: [...document.querySelectorAll('.side-extra details.fold')].every((d) => d.hidden), amt: rows('.wc-amounts'), amtHead: head('.wc-amounts'), pt: rows('.wc-ptype'), ptHead: head('.wc-ptype'), sources: t('models'), msg: t('runMsg'),
     hiddenPlume: document.getElementById('chartTitle').closest('.card').hidden, hiddenDaily: document.getElementById('dailyTitle').closest('.card').hidden,
+    daily: rows('#daily'), dailyHead: head('#daily'), dailyCap: (document.querySelector('#daily caption') || {}).textContent || '', dailyTitle: t('dailyTitle'), dailyText: t('daily'),
+    chartTitle: t('chartTitle'), chartSub: t('chartSub'), tabsHidden: document.getElementById('tabs').hidden, legend: t('legend'),
     overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1 }; });
 
 (async () => {
@@ -109,11 +124,27 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       { const w = await meteoWords(p); check(!w.length, `airport: no Open-Meteo credit or wording anywhere on the page, folds open (${w.join(' | ')})`); }
       check(!Object.keys(st.restricted).length, `airport: no request to a restricted host (${list(st.restricted)})`);
       check(!Object.keys(st.outside).length, `airport: no request outside the commercial allowlist (${list(st.outside)})`);
-      check(st.points.sort().join() === 'hrrr,nbm', `airport: reads exactly the NBM and HRRR point files (${st.points.join() || 'none'})`);
+      check(st.points.sort().join() === 'ens,gefs,hrrr,nbm', `airport: reads exactly the NBM, HRRR, GEFS and ECMWF ENS point files, each once (${st.points.join() || 'none'})`);
       check(/Not available yet/.test(v.odds) && /NBM's own snow odds/.test(v.odds) && /never turn rain/.test(v.odds) && !/on this plan/.test(v.odds), 'airport: snow odds say "Not available yet", and why');
       /* Brad's #261 preview (heads-up#84 8195963580): a plain data-availability label, never "on this plan" (it reads like a paid tier) */
       check(/^Not in our data yet\./.test(v.profiles) && /surface fields only/.test(v.profiles) && !/plan/i.test(v.profiles + v.odds), `airport: profiles say "Not in our data yet", and why; no "plan" wording (${v.profiles.slice(0, 90)})`);
-      check(v.hiddenPlume && v.hiddenDaily && v.foldsHidden, 'airport: the ensemble plume, day-by-day cards and ensemble/Open-Meteo notes are hidden');
+      check(v.foldsHidden, 'airport: the ensemble and Open-Meteo notes are hidden');
+      /* day by day: temperatures from the GEFS and ECMWF ENS members at today's Winter weights; no snow columns (no ensemble
+         snowfall, never made from precipitation); each value checked against the module run here on the same files */
+      { const WD = require('../assets/winter-commercial-daily.js'), Core = require('../assets/ops-core.js');
+        const R = WD.read({ files: [GEFS, ENS], where: AIRPORT, weights: Object.fromEntries(Core.config.winter.models.map((m) => [m.id, m.w])), now: NOW }), s0 = Math.floor(NOW / H) * H;
+        const want = WD.days(R, s0, s0 + 72 * H, 'America/New_York').map((d) => (d.few ? ['too few samples for a low or high'] : [d.lo == null ? '—' : Math.round(d.lo) + '°', d.hi == null ? '—' : Math.round(d.hi) + '°', `${d.used}/${d.total}`]));
+        check(!v.hiddenDaily && v.dailyHead.join('|') === 'Day|Samples|Median low|Median high|Members' && !/snow/i.test(v.dailyHead.join(' ')),
+          `airport: the day-by-day card shows temperatures only, no snow columns (${v.dailyHead.join(' | ')})`);
+        check(JSON.stringify(v.daily.map((x) => x.slice(2))) === JSON.stringify(want) && want.length >= 3, `airport: each day's median low, high and members match the files (${JSON.stringify(v.daily.map((x) => x.slice(2)))} vs ${JSON.stringify(want)})`);
+        check(v.daily.some((x) => /\/81$/.test(x[4])) && /all day, every 3 h/.test(v.dailyText), `airport: 31 GEFS + 50 ENS members, 3-hourly samples (${v.daily.map((x) => x[1] + ' ' + x[4]).join('; ')})`);
+        { const d0 = v.daily[0] || [];
+          check(/^only 1 sample \(SAT 10p\)$/.test(d0[1] || '') && d0[2] === 'too few samples for a low or high', `airport: tonight's one sample before midnight is not shown as a low and a high (${d0.join(' | ')})`); }
+        check(v.daily.some((x) => x[4] === '80/81'), `airport: the ENS member with a missing 06Z value is left out of that day, never filled (${v.daily.map((x) => x[4]).join(', ')})`);
+        check(/its own model's steps/.test(v.dailyCap) && /miss the true one by a degree or two/.test(v.dailyCap) && /left out, not filled/.test(v.dailyCap) && /GEFS \(31\) and ECMWF ENS \(50\)/.test(v.dailyCap),
+          `airport: the card says how the values were sampled and which members (${v.dailyCap.slice(0, 140)}…)`);
+        check(!v.hiddenPlume && v.chartTitle === 'Temperature' && v.tabsHidden && /left out of it/.test(v.chartSub) && /81|GEFS \(31\)/.test(v.legend),
+          `airport: the chart is the members' temperature, no plume or snow-per-hour tab (${v.chartTitle}; tabs hidden ${v.tabsHidden})`); }
       check(/NWS forecast and NOAA NBM and HRRR point files/.test(v.foot) && !/Open-Meteo/.test(v.foot), `airport: the footer credits the NWS and NOAA, not Open-Meteo ("${v.foot.slice(0, 90)}")`);
       check(/^Load forecast$/i.test(v.button), `airport: the button says Load forecast, not Fetch ensembles ("${v.button}")`);
       check(v.amtHead.join('|') === 'Hours (EST)|NBM snow (in)|NWS snow (in)|NWS ice (in)', `airport: amounts show NBM beside the NWS, never blended (${v.amtHead.join(' | ')})`);
@@ -138,6 +169,8 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
     { const { ctx, p, st } = await open(browser, base, DOWNTOWN), v = await read(p);
       check(v.amtHead.join('|') === 'Hours (EST)|NWS snow (in)|NWS ice (in)' && v.ptHead.join('|') === 'Hours (EST)|NWS', `downtown: NWS columns only (${v.amtHead.join(' | ')}; ${v.ptHead.join(' | ')})`);
       check(/NBM, HRRR: no site near this location/.test(v.sources), 'downtown: sources say NBM and HRRR have no site near here');
+      check(!v.hiddenDaily && /Ensemble temperatures aren't available here \(GEFS: no site within 3 km of this location · ECMWF ENS: no site within 3 km of this location\)/.test(v.dailyText) && v.hiddenPlume,
+        `downtown: the day-by-day card says the ensembles have no site here, and no chart (${v.dailyText.slice(0, 160)})`);
       check(/^Not covered: no point site near this location, so this is the NWS forecast only · times in /.test(v.msg), `downtown: the status line says "Not covered" first (${v.msg})`);
       check(!Object.keys(st.restricted).length && !Object.keys(st.outside).length && !st.errors.length, 'downtown: no restricted or outside request, no errors'); await ctx.close(); }
     /* 4. NBM not published, HRRR older than allowed: each named with its reason, nothing replaces them */
@@ -150,6 +183,19 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
     { const { ctx, p } = await open(browser, base, AIRPORT, { win: 24 }), v = await read(p);
       const raw = rawNbmSnow('cvg', Math.floor(NOW / H) * H, Math.floor(NOW / H) * H + 24 * H), tot = v.amt[v.amt.length - 1];
       check(raw.total > 0.5 && v.amt.length === 6 && Math.abs(parseFloat(tot[1]) - raw.total) < 0.051, `24 h window: 5 blocks + total, NBM ${tot[1]}" = raw ${raw.total.toFixed(2)}"`); await ctx.close(); }
+    /* 5a. the 7-day window, ECMWF ENS 6-hourly after 144 h: its members stay in every day (a step only GEFS has is not a
+       missing value), each day's values equal the module's, and the chart's member count never alternates */
+    { const { ctx, p } = await open(browser, base, AIRPORT, { win: 168, files: { ...FILES, ens: ENS6 } }), v = await read(p);
+      const WD = require('../assets/winter-commercial-daily.js'), Core = require('../assets/ops-core.js'), s0 = Math.floor(NOW / H) * H;
+      const R = WD.read({ files: [GEFS, ENS6], where: AIRPORT, weights: Object.fromEntries(Core.config.winter.models.map((m) => [m.id, m.w])), now: NOW });
+      const want = WD.days(R, s0, s0 + 168 * H, 'America/New_York').map((d) => (d.few ? ['too few samples for a low or high'] : [d.lo == null ? '—' : Math.round(d.lo) + '°', d.hi == null ? '—' : Math.round(d.hi) + '°', `${d.used}/${d.total}`]));
+      const S = WD.series(R, s0, s0 + 168 * H), late = S.filter((x) => x.ms - Date.parse(ENS6.cycle) > 144 * H);
+      check(v.daily.length >= 7 && JSON.stringify(v.daily.map((x) => x.slice(2))) === JSON.stringify(want) && !v.daily.some((x) => /^(31|50)\/81$/.test(x[4] || '')),
+        `7 days: ECMWF ENS stays in every day, values match the module (${v.daily.map((x) => x[4] || x[2]).join(', ')})`);
+      check(v.daily.some((x) => /^GEFS .*every 3 h · ECMWF ENS .*every 3 h, then 6 h$/.test(x[1])) && v.daily.some((x) => /^GEFS .*every 3 h · ECMWF ENS .*every 6 h$/.test(x[1])), `7 days: a day says each model's spacing (${v.daily.map((x) => x[1]).slice(-3).join(' | ')})`);
+      check(late.length >= 2 && late.every((x, i) => i === 0 || x.ms - late[i - 1].ms === 6 * H) && new Set(S.filter((x) => x.total === 81).map((x) => x.used)).size <= 2 && !S.some((x, i) => i > 1 && x.total !== S[i - 1].total && S[i - 1].total !== S[i - 2].total),
+        `7 days: the chart goes 6-hourly with ECMWF ENS, member count never alternating (${S.map((x) => x.total).slice(-12).join(' ')})`);
+      check(/its own model's steps/.test(v.dailyCap) && /every 6 hours after 6 days/.test(v.dailyCap) && /steps both models share/.test(v.chartSub), '7 days: the notes say each model keeps its own steps'); await ctx.close(); }
     /* 5b. a saved "Active event" window is not offered here: the picker reads 72 h and says so, not a hidden swap */
     { const { ctx, p } = await open(browser, base, AIRPORT, { win: 'event' }), v = await read(p);
       const sel = await p.evaluate(() => { const o = document.querySelector('#win option[value="event"]'); return { val: document.getElementById('win').value, hidden: !!(o && o.hidden && o.disabled) }; });
