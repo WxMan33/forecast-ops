@@ -4,11 +4,11 @@
   /* Model guidance comes only from Open-Meteo today, which isn't cleared for public use (owner rule, heads-up #84
      8189447422; Storm timing decided by the coordinator under it). The public page asks Open-Meteo nothing: it shows
      the official NWS thunder chance alone, and the model views only with the private opt-in (?data=personal). Read
-     before O.shell(), which rewrites the address and draws the footer credit. */
+     before O.shell(), which rewrites the address (dropping the opt-in, as Severe does) and draws the footer credit. */
   const MODELS_ON = (() => { try { return /[?&]data=personal(&|$)/.test(location.search); } catch (e) { return false; } })();
   if (!MODELS_ON) document.body.dataset.credit = "Weather data: National Weather Service forecast grid (public domain)";
   const O = window.Ops, $ = O.$, C = O.Core;
-  O.shell("thunder", "Storm timing"); O.severeViews($("severeViews"), "thunder");
+  O.shell("thunder", "Storm timing", { keepProfile: false }); O.severeViews($("severeViews"), "thunder");
 
   /* Models, variables and request settings are shared with the overview: OpsCore.config.thunder */
   const SPEC = C.config.thunder, MODELS = SPEC.models;
