@@ -866,6 +866,7 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
   .pv .pv-hours { font-size: 10.5pt; }
   .pv .pv-hours th { font-size: 8.5pt; color: #111; text-transform: none; letter-spacing: 0; border-bottom: 1pt solid #111; vertical-align: bottom; }
   .pv .pv-hours td, .pv .pv-hours th { padding: 4pt 6pt; border-bottom: .5pt solid #ccc; text-align: left !important; }
+  .pv .pv-hours td.pv-out { color: #6b7280; } /* an amount for an hour before the event: grey, not in its totals */
   .pv .pv-hours td.pv-time { white-space: nowrap; font-weight: 700; }
   .pv .pv-hours .pv-day { display: block; font-weight: 400; font-size: 8.5pt; color: #333; }
   .pv .pv-hours td.pv-over { font-weight: 700; }
@@ -968,8 +969,8 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .evc-flag path{fill:none;stroke:var(--text);stroke-width:1.6}.evc-flag text{font:700 12.5px var(--bx-font);fill:var(--text)}
 .evc-flag-high path{stroke:#d12f2f;stroke-width:2.2}.evc-flag-high text{fill:#d12f2f}
 /* lightning potential: discrete blocks in violet steps, labelled (not alert colours) */
-.evc-tier{stroke:none}.evc-tier-1{fill:#c9bfe6}.evc-tier-2{fill:#9b87d6}.evc-tier-3{fill:#5b3fb0}
-.evc-key .k-tier{width:14px;height:14px;border-radius:2px}.evc-key .k-t1{background:#c9bfe6}.evc-key .k-t2{background:#9b87d6}.evc-key .k-t3{background:#5b3fb0}
+.evc-tier{stroke:none}.evc-tier-1{fill:#d9d1f0}.evc-tier-2{fill:#b3a3e3}.evc-tier-3{fill:#7a5cc8}.evc-tier-4{fill:#4a2f9e}
+.evc-key .k-tier{width:14px;height:14px;border-radius:2px}.evc-key .k-t1{background:#d9d1f0}.evc-key .k-t2{background:#b3a3e3}.evc-key .k-t3{background:#7a5cc8}.evc-key .k-t4{background:#4a2f9e}
 .evc-tiertext{font:700 12px var(--bx-font);fill:#fff;paint-order:stroke;stroke:#2b1f55;stroke-width:2.5px}
 .evc-limittext{font-size:12.5px}
 @media(max-width:600px){.evc-val>b{font-size:23px}.evc-card h3{font-size:16px}.evc-legend{font-size:12.5px;gap:3px 10px}.evc-hour{font-size:15px}.evc-axis{font-size:13.5px}}
@@ -1062,6 +1063,8 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 
 /* Event Manager: winter read (what could stick) above the hourly charts */
 .ev-wbox{border:1px solid var(--bx-rule,var(--line));border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:13px;display:grid;gap:6px}.ev-wbox p,.ev-wbox ul{margin:0}.ev-wbox ul{padding-left:18px}
+.ev-wtab{border-collapse:collapse;width:100%;font-size:13px}.ev-wtab th,.ev-wtab td{text-align:left;padding:3px 8px 3px 0;vertical-align:top;border-bottom:1px solid var(--bx-rule,var(--line))}.ev-wtab thead th{font-weight:600;color:var(--muted,inherit)}.ev-wtab tbody th{font-weight:500;white-space:nowrap}
+.ev-wtab tr.ev-wgroup th{font-weight:600;font-size:12px;padding-top:8px;color:var(--muted,inherit);border-bottom:0}.ev-wdiff{border-left:3px solid var(--warn,#b45309);padding-left:8px}
 .ev-wrow{display:grid;grid-template-columns:auto auto;gap:6px 10px;align-items:center;justify-content:start}
 
 /* Event Manager "At a glance": the event totals as large tiles and the hours each flagged hazard covers. Colours are
@@ -1290,11 +1293,12 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
      header height stay as they were; the venue field gives up the width */
   /* 118 px holds "Enable helper" whole and the row gap with a wider system font (DejaVu Sans, 97 px of text) as well as Inter */
   .event-planner .bx-head #bxCtx { flex: 1 1 calc(100% - 118px); }
-  /* same height as Copy link so the row (and the header) keep their height; an invisible extension makes the tap
-     target 44 px tall, reaching into the row gap above and just below the button, never over the first row */
-  .event-planner .bx-head .bx-ask { order: 3; flex: 0 0 auto; position: relative; min-height: 0; height: 29px; padding: 0 6px; }
+  /* stretched to the row, so it is exactly as tall as Copy link whatever the font measures (28 px with the bundled
+     Archivo, 29 with a fallback) and the row (and the header) keep their height; an invisible extension makes the tap
+     target at least 44 px tall, reaching into the row gap above and just below the button, never over the first row */
+  .event-planner .bx-head .bx-ask { order: 3; flex: 0 0 auto; position: relative; min-height: 0; height: auto; align-self: stretch; padding: 0 6px; }
   .event-planner .bx-head .bx-pp input { text-overflow: ellipsis; }
-  .event-planner .bx-head .bx-ask::after { content: ""; position: absolute; left: -2px; right: -2px; top: -4px; bottom: -12px; }
+  .event-planner .bx-head .bx-ask::after { content: ""; position: absolute; left: -2px; right: -2px; top: -4px; bottom: -13px; }
   .event-planner .bx-head .bx-ask span { white-space: nowrap; }
   .event-planner .bx-head .bx-ask .bx-ico { display: none; }
 }
@@ -1446,3 +1450,5 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
   .pv :is(.pv-fit1, .pv-fit2, .pv-fit3) .pv-hours2.pv-gustnotes2.pv-snowy col:nth-child(9) { width: 17% !important; }
   .pv :is(.pv-fit2, .pv-fit3) .pv-hours2 td, .pv :is(.pv-fit2, .pv-fit3) .pv-hours2 th { padding-top: 1pt; padding-bottom: 1pt; line-height: 1.15; }
 }
+/* NBM snow odds under the winter box: one row per published 6 h period */
+.ev-odds{margin-top:10px}.ev-odds caption{text-align:left;font-weight:600;font-size:12px;padding-bottom:2px}.ev-odds td{font-variant-numeric:tabular-nums}

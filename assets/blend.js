@@ -43,6 +43,8 @@
   /* weight profiles and the recipe come from the shared Blend path (assets/blend-path.js), the same code other pages read */
   const BP = window.BlendPath;
   let weightProfiles=BP.profiles(O.store,SOURCES,SPEC,C,{write:true,presetId:preset});
+  /* JMA is no longer a source (rights unconfirmed); a saved recipe that had it on is noted when nothing else is left */
+  const jmaSaved=[weightProfiles?.near,weightProfiles?.far,weightProfiles?.nearTemp,O.store.get("ops_blend_models",null)].some(p=>p&&p.jma_seamless&&p.jma_seamless.on);
   const picker = O.modelPicker($("models"), "ops_blend_models", SOURCES, (id)=>{
     const edited=picker.state(),scopes=weightScope==="all"?["near","nearTemp","far"]:[weightScope];
     for(const scope of scopes){if(id)weightProfiles[scope][id]={...edited[id]};else weightProfiles[scope]=JSON.parse(JSON.stringify(edited));}
@@ -94,6 +96,7 @@
     $("runMsg").className = "msg"; $("runMsg").textContent = `Requesting ${MODELS.length} models, ECMWF ENS, GEFS, RRFS ensemble and the NWS point forecast…`;
     announce("Fetching models…");
     const where = { lat: O.location.lat, lon: O.location.lon }, days = +$("days").value;
+    if (O.Data.commercial) return runCommercial(myRun, where, days);
     // Native IFS 9 km visibility is a separate diagnostic; never add it to blend sources or weights.
     const visibilitySpec = { id: "visibility", base: SPEC.base, params: SPEC.params, days: 3, require: ["visibility"], models: [{ id: "ecmwf_ifs", name: "ECMWF IFS 9 km visibility" }], hourly: ["visibility", "temperature_2m", "dew_point_2m", "precipitation", "snowfall", "weather_code"], daily: [] };
     const [core, vis, airports] = await Promise.all([BP.load(O, { ...where, days }),
@@ -131,7 +134,7 @@
     window.BroadcastPoP.load(where,days,O.Data).then(area=>{if(data!==regionalData)return;area.tz=data.tz;data.broadcast=area;renderDaily();}).catch(()=>{if(data===regionalData){data.broadcast={status:'unavailable',systems:[]};renderDaily();}});
     data.nwsAxis = nws && nws.ok ? N.onAxis(nws, data.ms) : null;
     const ensProb = C.config.blendEns.models.filter((m) => !data.models[m.source]).map((m) => (en.problems || []).find((x) => x.startsWith(m.name + ":")) || `${m.name}: unavailable`);
-    O.dataStatus([...res.problems, ...ensProb, ...(nws && !nws.ok ? [`NWS: ${nws.reason}`] : nws && nws.errors && nws.errors.length ? nws.errors.map((x) => `NWS ${x}`) : [])]);
+    O.dataStatus([...res.problems, ...ensProb, ...(nws && !nws.ok ? [`NWS: ${nws.reason}`] : nws && nws.errors && nws.errors.length ? nws.errors.map((x) => `NWS ${x}`) : [])], data.tz);
     const ensTxt = C.config.blendEns.models.filter((m) => data.models[m.source]).map((m) => `${m.name.replace(/ \(\d+ members\)$/, "")} ${data.models[m.source].n}`).join(", ");
     $("runMsg").textContent = `${MODELS.filter((m) => res.models[m.id]).length} models` + (ensTxt ? ` · ensembles ${ensTxt} members` : " · ensembles unavailable") + (res.problems.length ? ` · ${res.problems.join(" · ")}` : "") +
       ` · NWS ${nws && nws.ok ? `${nws.office} grid ${nws.gridX},${nws.gridY}` : "unavailable"} · times in ${O.tzShort(data.tz)}`;
@@ -139,6 +142,68 @@
     announce(`Forecast loaded: ${MODELS.filter((m) => res.models[m.id]).length} models${res.problems.length ? `, ${res.problems.length} with problems` : ""}.`);
     if (native.length) $("runMsg").textContent += ` · RRFS: NOAA native CVG grid, ${native[0][1].provenance.cycle.slice(0,16).replace("T"," ")} UTC; temperature/precip/snow and visibility where available; no elevation adjustment`;
     fresh = true; meta = null; loadMeta();
+    render();
+  }
+
+  /* commercial profile (preview, ?data=commercial): the NWS forecast and our own NOAA and ECMWF point files
+     (assets/point-sources.js), no Open-Meteo request of any kind: no model, ensemble, visibility, airport, area-chance or
+     run-time call. A source the files don't cover here is named as not used, never replaced from another provider. */
+  /* when point files run past the NWS grid: " Forecast through Fri, Jan 8; after Mon, Jan 4 only GFS and NBM; after Thu, Jan 7
+     only NBM." Each stage starts after the local day a source (or the NWS grid) ends */
+  function horizonLine(d) {
+    const h = d && d.horizon; if (!h) return "";
+    const key = (m) => C.time.toLocal(m, d.tz || "UTC").slice(0, 10);
+    const day = (m) => new Date(m).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: d.tz || "UTC" });
+    const words = (a) => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`);
+    const cuts = [h.gridEnd, ...h.late.map((r) => r.end)].sort((a, b) => a - b), stages = []; let prev = "";
+    cuts.forEach((c) => { const names = h.late.filter((r) => key(r.end) > key(c)).map((r) => r.name), sig = names.join("|");
+      if (names.length && sig !== prev && !stages.some((s) => s.k === key(c))) { stages.push({ k: key(c), text: `after ${day(c)} only ${words(names)}` }); prev = sig; } });
+    return stages.length ? ` Forecast through ${day(h.through)}; ${stages.map((s) => s.text).join("; ")}.` : "";
+  }
+  async function runCommercial(myRun, where, days) {
+    const PS = window.PointSources;
+    $("runMsg").className = "msg"; $("runMsg").textContent = "Requesting the NWS forecast and our NOAA and ECMWF point files (commercial profile, no Open-Meteo)…";
+    const [nw, RF, HF, ...files] = await Promise.all([O.Data.loadNWS(where),
+      PS.nearRrfs(where) ? O.Data.getJSON(O.Data.RRFS_FEED, 2).catch(() => null) : null,
+      O.Data.getJSON(O.Data.pointsUrl("hrrr"), 10).catch(() => null),
+      ...PS.SOURCES.map((s) => O.Data.getJSON(O.Data.pointsUrl(s.file), 10).catch(() => null))]);
+    if (myRun !== runGen) return;
+    $("runBtn").disabled = false;
+    nws = nw;
+    /* the axis runs to the furthest fresh point file (at most the picker's days), not only to the NWS grid's ~7-day end
+       (Brad's #261 preview); days past a file's own end stay empty, never padded */
+    const grid = O.Data.nwsAxis(nw, days), R = PS.reach(files, where);
+    const res = R.length && !grid.empty ? O.Data.nwsAxis(nw, days, Date.now(), Math.max(...R.map((r) => r.end)) + 1) : grid;
+    if (res.empty) {
+      data = null; refreshHeadsUp(); O.setChip("NO DATA", "err"); $("runMsg").className = "msg err";
+      $("runMsg").textContent = `The NWS forecast isn't available here (${(nw && nw.reason) || "no answer"}). The commercial profile uses no other provider.`;
+      announce($("runMsg").textContent); O.headline({ tier: "nodata", word: "NO DATA" }); render(); return;
+    }
+    C.blend.addSources(res, { empty: true }, nw && nw.ok ? N.onAxis(nw, res.ms) : null);
+    const got = PS.assemble(res, { files, RF, where, params: SPEC.params });
+    res.commercialSources = got;
+    res.horizon = PS.horizon(R.filter((r) => got.used.some((u) => u.id === r.id)), grid.ms[grid.ms.length - 1], res.ms[res.ms.length - 1]);
+    O.creditEcmwf(got.used.some((u) => /^ecmwf_/.test(u.id)));
+    SOURCES.forEach((m) => picker.setStatus(m.id, res.models[m.id] ? "ok" : "none"));
+    picker.redraw();
+    data = res;
+    data.pointKey = `${Number(where.lat).toFixed(4)},${Number(where.lon).toFixed(4)}`;
+    data.visibilityPoint = window.AirportVisibility.identify(where);
+    /* airport visibility from our own HRRR file (a diagnostic beside the blend, never in it) */
+    const vis = PS.airports(data, { file: HF, where, params: SPEC.params });
+    data.visibilitySites = vis.sites; data.visibilitySources = vis.point;
+    got.missing.push(...vis.missing);
+    /* Broadcast PoP (preview) from our own GEFS and ENS files: the site and its 80 km ring, 3-6 h windows ending in each day */
+    const byFile = Object.fromEntries(PS.SOURCES.map((s, k) => [s.file, files[k]]));
+    data.broadcast = window.BroadcastPoP.fromFiles(where, { gefs: byFile.gefs, ens: byFile.ens });
+    data.broadcast.tz = data.tz;
+    if (data.broadcast.missing.some((m) => m.why !== "no site within 3 km")) got.missing.push(...data.broadcast.missing);
+    data.viewedAt = Date.now();
+    data.nwsAxis = nws && nws.ok ? N.onAxis(nws, data.ms) : null;
+    O.dataStatus([...(res.problems || []), ...got.missing.map((m) => `${m.name}: ${m.why}`)], data.tz);
+    $("runMsg").textContent = PS.summary(got, !!(nws && nws.ok)) + ` · times in ${O.tzShort(data.tz)}`;
+    announce(`Forecast loaded on the commercial profile: ${got.used.length + (nws && nws.ok ? 1 : 0)} sources, ${got.missing.length} not used.`);
+    fresh = true; meta = {};
     render();
   }
 
@@ -156,13 +221,16 @@
   function runCell(id) {
     const md = data.models[id];
     if (!md) return '<span class="msg">—</span>';
+    if (md.payload && md.provenance && md.provenance.cycle)
+      return `<b>${utc(md.provenance.cycle)}</b> <span class="cyc conf">from the file</span><div class="msg">${O.esc(md.payload.source.provider)} point file${md.provenance.attribution ? ` · ${O.esc(md.provenance.attribution)}` : ""}</div>`;
     if (md.provenance && md.provenance.provider === "NOAA native GRIB2")
       return `<b>${utc(md.provenance.cycle)}</b> <span class="cyc conf">confirmed</span><div class="msg">NOAA GRIB2 init; feed built ${utc(md.provenance.generatedAt)}</div>`;
     if (id === "nws") { const u = nws && nws.status && nws.status.updated && nws.status.updated.grid; return u ? `updated ${O.esc(local(u))} <span class="cyc conf">from NWS</span><div class="msg">issuance, not a model run</div>` : '<span class="msg">update time unavailable</span>'; }
     const m = meta && meta[id];
+    if (!(id in C.config.metaIds)) return '<span class="msg">run time not reported by provider</span>';
     if (!meta) return '<span class="msg">checking…</span>';
     if (!m || m.error) return '<span class="msg">no run information</span>';
-    return `${utc(m.lastRunInit)} <span class="cyc rep">provider-reported</span>${SEAMLESS.has(id) ? '<div class="msg">seamless: combines runs</div>' : ""}`;
+    return `${utc(m.lastRunInit)} <span class="cyc rep">provider-reported</span>${SEAMLESS.has(id) ? '<div class="msg">global run (seamless: combines runs)</div>' : ""}`;
   }
   /* option B (heads-up#76 8070348525): where a source repeats another one exactly, it is counted once */
   function sameAsNote(id) {
@@ -211,7 +279,7 @@
         ${ids.map((id) => { const md = data.models[id], h = cov.horizons[id] || {};
           return `<tr><td style="text-align:left">${O.esc(NAMES[id] || id)}</td><td class="num">${md && md.retrievedAt ? `${O.esc(local(Date.parse(md.retrievedAt)))}${md.fromCache ? '<div class="msg">from this browser\'s cache</div>' : ""}` : '<span class="msg">—</span>'}</td><td style="text-align:left">${md ? runCell(id) + sameAsNote(id) : '<span class="msg">unavailable this run</span>'}</td><td class="num">${fmtH(h.temperature)}</td><td class="num">${id === "nws" ? '<span class="msg">intervals</span>' : fmtH(h.precipitation)}</td><td class="num">${md && md.kind === "ens" ? md.members.length : "—"}</td></tr>`; }).join("")}
         </tbody></table></div>
-        <p class="msg"><span class="cyc conf">confirmed</span> = stated by the data itself (NOAA GRIB2 initialization; NWS update time). <span class="cyc rep">provider-reported</span> = the latest run Open-Meteo's metadata reports when checked; Open-Meteo responses do not say which run produced them, so the forecast may come from that run or an earlier one. Horizon = last hour with a value.</p>
+        <p class="msg"><span class="cyc conf">confirmed</span> = stated by the data itself (NOAA GRIB2 initialization; NWS update time). <span class="personal-only"><span class="cyc rep">provider-reported</span> = the latest run Open-Meteo's metadata reports when checked; Open-Meteo responses do not say which run produced them, so the forecast may come from that run or an earlier one. </span>Horizon = last hour with a value.</p>
       </details>`;
     el.querySelectorAll("[data-cv]").forEach((b) => b.addEventListener("click", () => { covVar = b.dataset.cv; O.store.set("ops_cov_var", covVar); renderCoverage(); }));
     el.querySelectorAll("[data-cm]").forEach((b) => b.addEventListener("click", () => { covMode = b.dataset.cm; O.store.set("ops_cov_mode", covMode); renderCoverage(); }));
@@ -219,9 +287,11 @@
 
   /* Current weights: the chosen preset applied to sources that returned data; rules = per-variable factors. */
   const recipeNow = () => BP.recipe(O.store, C, { sources: SOURCES, spec: SPEC, presetId: preset, profilesIn: weightProfiles, custom: picker.weights() });
+  const recipeWs = () => recipeNow().ws;
   const W = () => BP.present(recipeNow(), data);
   const R = () => recipeNow().rules;
-  const OPTS = () => ({ rules: R() });
+  /* recipe: the weights before unloaded sources drop out, so a missing ensemble can be named (daily "models only") */
+  const OPTS = () => ({ rules: R(), recipe: recipeWs() });
   const wv = (id, v) => C.blend.w(W(), R(), id, v);
   const active = (v) => (data ? SOURCES.filter((m) => wv(m.id, v) > 0 && data.models[m.id] && O.hasData(data.models[m.id].h[v])) : []);
   const series = (v, ms) => ms.map((m) => ({ w: (i) => C.blend.hourWeight(data, W(), R(), m.id, v, i), data: data.models[m.id].h[v] }));
@@ -269,6 +339,7 @@
     const p = C.blend.PRESETS[preset], w = data ? W() : null, rules = R();
     const mig = O.store.get("ops_blend_migrated", null), v3 = O.store.get("ops_blend_v3", null);
     const tw = (id) => { const t = C.blend.w(w, rules, id, "temperature_2m"); return t !== w[id] ? ` (temps ×${t})` : ""; };
+    $("jmaGone").hidden = !(jmaSaved && w && !Object.keys(w).length);
     $("recipeNote").innerHTML = `${O.esc(p.note)}${w ? ` In use: ${Object.keys(w).map((id) => `${O.esc(NAMES[id])} ×${w[id]}${tw(id)}`).join(", ") || "none"}.` : ""}` +
       ` <span class="msg" data-source-policy="${O.esc(C.blend.SOURCE_POLICY.id)}">${O.esc(C.blend.SOURCE_POLICY.label)}: ${O.esc(C.blend.SOURCE_POLICY.note)}${preset === "preferred" ? ` Recipe ${O.esc(C.blend.PREFERRED.appliedId)}.` : ""}</span>` +
       (preset !== "custom" ? ' <span class="msg">The Custom weights list below edits your own preset.</span>' : "") +
@@ -407,17 +478,17 @@
        3 also moves there on phone widths (< 600 px). Breakpoints follow the table's own width. */
     const COLS = [
       { l: ["Day"], def: "Calendar day (midnight to midnight local time). Click a row to zoom the chart and see that day's source breakdown. Small impact flags open supporting guidance below the day.", tier: 1, cell: (r) => `<td class="display day"><button type="button" class="detbtn" aria-expanded="false" aria-label="Show details for ${O.fmtDay(r.k)}">▸</button>${O.fmtDay(r.k).replace(/ (\d+)$/, "\u00a0$1")}${cueHtml(patterns.get(r.k), "Hourly blend")}${impactFlags.badges(r.k, dayFlags.get(r.k))}</td>` },
-      { l: ["Low"], def: "Blended daily low for the calendar day (midnight to midnight), usually the morning low. Small numbers: weighted guidance spread (10th–90th percentile across all sources; not a calibrated probability).", tier: 1, cell: (r) => r.k === clock.day && (clock.dayLead || clock.forward) ? `<td class="num" title="Morning low elapsed; focus is on upcoming hours">—</td>` : `<td class="num"><span class="lo">${f(r.lo, 0, "°")}</span>${rng(r.loR, 0, r.ensR.lo)}${recordWatch.badge(r, "lo", O.location, data.tz)}</td>`, txt: (r) => f(r.lo, 0, "°") },
-      { l: ["High"], def: "Blended daily high for the calendar day. Small numbers: weighted guidance spread (10th–90th percentile across all sources; not a calibrated probability). Hover a range for the ensembles-only range.", tier: 1, cell: (r) => `<td class="num"><span class="hi">${f(r.hi, 0, "°")}</span>${rng(r.hiR, 0, r.ensR.hi)}${recordWatch.badge(r, "hi", O.location, data.tz)}</td>`, txt: (r) => f(r.hi, 0, "°") },
+      { l: ["Low"], def: "Blended daily low for the calendar day (midnight to midnight), usually the morning low. Small numbers: weighted guidance spread (10th–90th percentile across all sources; not a calibrated probability).", tier: 1, cell: (r) => r.k === clock.day && (clock.dayLead || clock.forward) ? `<td class="num" title="Morning low elapsed; focus is on upcoming hours">—</td>` : `<td class="num"><span class="lo">${f(r.lo, 0, "°")}</span>${rng(r.loR, 0, r.ensR.lo, moWhy(r, r.modelsOnly && r.modelsOnly.lo))}${recordWatch.badge(r, "lo", O.location, data.tz)}</td>`, txt: (r) => f(r.lo, 0, "°") },
+      { l: ["High"], def: "Blended daily high for the calendar day. Small numbers: weighted guidance spread (10th–90th percentile across all sources; not a calibrated probability). Hover a range for the ensembles-only range.", tier: 1, cell: (r) => `<td class="num"><span class="hi">${f(r.hi, 0, "°")}</span>${rng(r.hiR, 0, r.ensR.hi, moWhy(r, r.modelsOnly && r.modelsOnly.hi))}${recordWatch.badge(r, "hi", O.location, data.tz)}</td>`, txt: (r) => f(r.hi, 0, "°") },
       { l: ["Precip"], def: "Blended liquid-equivalent precipitation for the calendar day, with its guidance spread.", tier: 1,
-        cell: (r) => r.qpf == null && r.accGap ? gapCell(r) : `<td class="num">${f(r.qpf, 2, '"')}${rng(r.qpfR, 2, r.ensR.qpf)}</td>`, txt: (r) => r.qpf == null && r.accGap ? gapTxt(r) : f(r.qpf, 2, '"') },
-      { l: ["Snow"], def: "Blended snowfall (model snow at Open-Meteo's 7:1 ratio; not ground accumulation). Shown from 0.05\".", tier: 3, cell: (r) => r.sn == null && r.accGap ? gapCell(r) : `<td class="num">${r.sn != null && r.sn >= 0.05 ? f(r.sn, 1, '"') : "—"}</td>`, txt: (r) => r.sn == null && r.accGap ? gapTxt(r) : (r.sn != null && r.sn >= 0.05 ? f(r.sn, 1, '"') : "—") },
+        cell: (r) => r.qpf == null && r.accGap ? gapCell(r) : `<td class="num">${f(r.qpf, 2, '"')}${rng(r.qpfR, 2, r.ensR.qpf, moWhy(r, r.modelsOnly && r.modelsOnly.qpf))}</td>`, txt: (r) => r.qpf == null && r.accGap ? gapTxt(r) : f(r.qpf, 2, '"') },
+      { l: ["Snow"], def: O.Data.commercial ? "Blended snowfall (each model's own published snowfall, never converted from rain amounts; not ground accumulation). Shown from 0.05\"." : "Blended snowfall (model snow at Open-Meteo's 7:1 ratio; not ground accumulation). Shown from 0.05\".", tier: 3, cell: (r) => r.sn == null && r.accGap ? gapCell(r) : `<td class="num">${r.sn != null && r.sn >= 0.05 ? f(r.sn, 1, '"') : "—"}</td>`, txt: (r) => r.sn == null && r.accGap ? gapTxt(r) : (r.sn != null && r.sn >= 0.05 ? f(r.sn, 1, '"') : "—") },
       { l: ["Ens. chance", "≥0.01″"], def: "Ensemble threshold chance: the weighted share of ECMWF ENS and GEFS members with at least 0.01 in. over this calendar day. Not the same as the maximum hourly PoP.", tier: 1,
         cell: (r) => !r.chance && r.accGap ? gapCell(r) : `<td class="num">${r.chance ? `<span title="Share of ${r.chance.members} ensemble members with 0.01 in. or more this calendar day, weighted by system">${O.pct5(r.chance.v)}</span>` : "—"}</td>`, txt: (r) => !r.chance && r.accGap ? gapTxt(r) : (r.chance ? `${O.pct5(r.chance.v)} (${r.chance.members} members)` : "—") },
       { l: ["Max hourly", "PoP"], def: "Highest hourly precipitation probability from the deterministic models during the day (blended). An hourly figure, not a chance for the whole day, and not comparable to the ensemble threshold chance.", tier: 3, cell: (r) => `<td class="num">${O.pct5(r.pop)}</td>`, txt: (r) => O.pct5(r.pop) },
       { l: ["Broadcast", "PoP"], def: "Experimental regional planning guidance: ensemble chance of ≥0.01 inch at a typical sampled location during this calendar day (remaining hours for today). Equal average of nine points spanning roughly 160 km, weighted between Euro ENS and GEFS. Not the chance of rain anywhere in the region. Timing and ≥0.5 inch/3 h heavier-burst signals are separate annotations. Partial data are labeled; no missing hour becomes dry.", tier: 2,
-        cell:r=>{const b=window.BroadcastPoP.assess(data.broadcast,r.k,C,W(),R(),data.viewedAt);return `<td class="num" title="${O.esc(b?`${b.areaLabel}; ${b.points} points; ${b.systems.join(' + ')}; model guidance, not calibrated probability`:data.broadcast?'Regional ensemble guidance unavailable':'Regional ensemble guidance loading')}">${b?`<strong>${O.pct5(b.probability)}</strong><div class="msg">${O.esc(C.stats.roundProbability(b.probability)===0?"Mostly dry":b.timing)}</div>${b.heavyShare>=.2?'<div class="msg">Heavier burst signal</div>':''}${b.partial?`<div class="msg">${O.esc(b.systems[0])} only</div>`:''}`:'<span class="msg">'+(data.broadcast?'Unavailable':'Loading…')+'</span>'}</td>`;},
-        txt:r=>{const b=window.BroadcastPoP.assess(data.broadcast,r.k,C,W(),R(),data.viewedAt);return b?O.pct5(b.probability)+' · '+(C.stats.roundProbability(b.probability)===0?'Mostly dry':b.timing)+(b.heavyShare>=.2?' · heavier burst signal':'')+(b.partial?' · '+b.systems[0]+' only':''):'Regional guidance unavailable';} },
+        cell:r=>{const b=window.BroadcastPoP.assess(data.broadcast,r.k,C,W(),R(),data.viewedAt);return `<td class="num" title="${O.esc(b?`${b.areaLabel}; ${b.points} points; ${b.systems.join(' + ')}; model guidance, not calibrated probability`:data.broadcast?'Regional ensemble guidance unavailable':'Regional ensemble guidance loading')}">${b?`<strong>${O.pct5(b.probability)}</strong><div class="msg">${O.esc(C.stats.roundProbability(b.probability)===0?"Mostly dry":b.timing)}</div>${b.heavyShare>=.2?'<div class="msg">Heavier burst signal</div>':''}${b.partial?`<div class="msg">${O.esc(b.systems[0])} only</div>`:''}${b.spanLabel?`<div class="msg">${O.esc(b.spanLabel)}</div>`:''}`:'<span class="msg">'+(data.broadcast?'Unavailable':'Loading…')+'</span>'}</td>`;},
+        txt:r=>{const b=window.BroadcastPoP.assess(data.broadcast,r.k,C,W(),R(),data.viewedAt);return b?O.pct5(b.probability)+' · '+(C.stats.roundProbability(b.probability)===0?'Mostly dry':b.timing)+(b.heavyShare>=.2?' · heavier burst signal':'')+(b.partial?' · '+b.systems[0]+' only':'')+(b.spanLabel?' · '+b.spanLabel:''):'Regional guidance unavailable';} },
       { l: ["Peak", "gust"], def: "Blended highest hourly wind gust during the day.", tier: 3, cell: (r) => `<td class="num">${f(r.gust, 0, " mph")}</td>`, txt: (r) => f(r.gust, 0, " mph") },
       { l: ["Temp", "agreement"], def: "How close the sources' daily highs are: TIGHT ≤ 3°F apart, FAIR ≤ 6°F, WIDE more. Says nothing about rain or timing.", tier: 2,
         cell: (r) => `<td title="${r.contrib.length} sources with a complete day: ${r.contrib.map((id) => NAMES[id]).join(", ")}">${meter(r.ag.level)}<span class="msg" style="color:var(--text);font-weight:700">${r.ag.word}</span></td>`, txt: (r) => `${r.ag.word} (${r.contrib.length} sources)` },
@@ -429,7 +500,10 @@
       ] : []),
     ];
     const tcls = (c) => `t${c.tier}${c.nws ? " nwscol" : ""}`;
-    { const w = $("dailyWindow"); if (w) w.textContent = `Each row is a calendar day, midnight to midnight, ${O.tzShort(data.tz)} at the forecast point.${hasN ? " NWS columns follow NWS's own night and daytime periods." : ""}`; } // heads-up#76 7960829537
+    { /* ensembles down: said once, not on every row, naming the ensembles in this recipe that did not load */
+      const m = $("modelsOnlyNote"), on = visibleRows.some((r) => r.modelsOnlyWhy === "down");
+      if (m) { m.hidden = !on; if (on) m.innerHTML = modelsOnlyNote(SPEC.extra.filter((e) => e.kind === "ens" && (recipeWs()[e.id] || 0) > 0), (id) => !!(data && data.models[id])); } }
+    { const w = $("dailyWindow"); if (w) w.textContent = `Each row is a calendar day, midnight to midnight, ${O.tzShort(data.tz)} at the forecast point.${hasN ? " NWS columns follow NWS's own night and daytime periods." : ""}${horizonLine(data)}`; } // heads-up#76 7960829537
     $("daily").innerHTML = `<thead><tr>${COLS.map((c, i) => `<th class="${tcls(c)}" scope="col"><button type="button" class="thd" data-i="${i}" aria-describedby="thd${i}">${c.l.map((x, k) => (k ? "<br>" : "") + (/<span/.test(x) ? x : O.esc(x))).join("")}</button><span class="sr" id="thd${i}">${O.esc(c.def)}</span></th>`).join("")}</tr></thead><tbody>` +
       visibleRows.map((r) => `<tr data-k="${r.k}" class="${viewDay === r.k ? "sel" : ""}${r.k === clock.day ? " is-today" : ""}" tabindex="0">${COLS.map((c) => c.cell(r).replace(/^<td( class="([^"]*)")?/, (m, a, cl) => `<td class="${[cl || "", tcls(c)].join(" ").trim()}"`)).join("")}</tr>` +
         `<tr class="detrow" data-for="${r.k}" hidden><td colspan="${COLS.length}"><dl class="detlist">${COLS.filter((c) => c.tier > 1).map((c) => `<div class="${tcls(c)}d"><dt>${c.l.join(" ").replace(/<[^>]+>/g, "")}</dt><dd>${c.txt(r)}</dd></div>`).join("")}</dl></td></tr>` + impactFlags.details(r.k, dayFlags.get(r.k), NAMES, data.tz, COLS.length)).join("") + "</tbody>";
@@ -478,7 +552,19 @@
   applyWide(O.store.get("ops_blend_wide", false));
   $("wideBtn").addEventListener("click", () => { const on = !document.body.classList.contains("wide-main"); O.store.set("ops_blend_wide", on); applyWide(on); renderChart(); });
 
-  const rng = (a, d = 0, ens) => (a && a[0] != null && a[1] != null && a[1] - a[0] >= (d ? 0.005 : 0.5) ? `<div class="msg" style="font-size:10.5px" title="Weighted guidance spread (10th–90th percentile across all sources; ensemble members share their system's weight). Not a calibrated probability.${ens ? ` Ensembles alone: ${ens[0].toFixed(d)}–${ens[1].toFixed(d)}.` : ""}">${a[0].toFixed(d)}–${a[1].toFixed(d)}</div>` : "");
+  /* modelsOnly: no ensemble value for this field and day although the recipe weights one, so the spread is models only.
+     "down" (no weighted ensemble loaded) is said once above the table; "range" (past an ensemble's forecast length) only here */
+  const MODELS_ONLY = { down: "Models only, ensembles unavailable: this range covers the deterministic models (and NWS) alone, so it can look narrower than usual.",
+    range: "Beyond the ensembles' forecast range: this range covers the deterministic models (and NWS) only." };
+  const moWhy = (r, on) => (on ? r.modelsOnlyWhy : null);
+  /* the line above the table: which of the recipe's ensembles did not load ("RRFS ensemble (5 members)" → "RRFS ensemble") */
+  const modelsOnlyNote = (wanted, loaded) => {
+    const down = wanted.filter((e) => !loaded(e.id)).map((e) => O.esc(e.name.replace(/\s*\(.*\)$/, ""))), some = down.length < wanted.length;
+    const list = down.length > 2 ? down.slice(0, -1).join(", ") + " and " + down[down.length - 1] : down.join(" and ");
+    return `<b>Spread: models only.</b> ${list || "The ensembles"} didn't load, so ${some ? "on days no other ensemble covers, " : ""}the small ranges cover the deterministic models (and NWS) alone and can look narrower than usual.`;
+  };
+  const rng = (a, d = 0, ens, modelsOnly) => (a && a[0] != null && a[1] != null && a[1] - a[0] >= (d ? 0.005 : 0.5) ? `<div class="msg" style="font-size:10.5px" title="Weighted guidance spread (10th–90th percentile across all sources; ensemble members share their system's weight). Not a calibrated probability.${ens ? ` Ensembles alone: ${ens[0].toFixed(d)}–${ens[1].toFixed(d)}.` : ""}${modelsOnly && MODELS_ONLY[modelsOnly] ? " " + MODELS_ONLY[modelsOnly] : ""}">${a[0].toFixed(d)}–${a[1].toFixed(d)}</div>` : "");
+
 
   const sp = (a, d) => (a && a[0] != null ? `${a[0].toFixed(d)}–${a[1].toFixed(d)}` : "—");
   /* Source comparison for the selected day (or the first day): what is driving the blend. */

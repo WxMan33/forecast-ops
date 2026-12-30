@@ -111,6 +111,9 @@
     return w;
   }
   async function getJSON(url, cacheMin = 15, headers) {
+    /* commercial profile: one guard for every caller. A source we can't use commercially is refused here, before any
+       request, so a new or forgotten call site fails visibly instead of quietly reaching it */
+    if (commercial && restricted(url)) throw new Error("Not available on the commercial data profile");
     const key = CACHE + url, waits = storeOf(), store = cacheMin ? waits : null;
     if (store) {
       const c = cacheRead(store, key, cacheMin * 60e3);
@@ -215,6 +218,46 @@
     d.times = inst.ms.map((m) => Core.time.toLocal(m, d.tz));
     return d;
   }
+
+  /* ---------- commercial data profile (preview): the briefing's time axis from the NWS grid alone ----------
+     No model request is made. Hours run from the current hour to the end of the grid's valid time (at most `days`);
+     the NWS point's own time zone. Returns the same shape as buildModels with no models yet: addSources adds the
+     NWS grid as the one source. Empty (with the reason) when the grid did not load. `until` (ms, optional): the end of the
+     furthest fresh point file; the axis then runs past the grid's end to it, still at most `days` (Brad's #261 preview) */
+  function nwsAxis(NW, days = 7, now = Date.now(), until = null) {
+    const g = NW && NW.ok && NW.parts && NW.parts.grid ? NW.parts.grid.properties : null;
+    if (!g) return { times: [], dtimes: [], tz: null, models: {}, status: { nws: "failed" }, problems: [`NWS: ${(NW && NW.reason) || "unavailable"}`], failures: {}, empty: true };
+    const tz = NW.tz || "UTC", vt = g.validTimes ? Core.nws.interval(g.validTimes) : null, start = Math.floor(now / 3600e3) * 3600e3;
+    const gridEnd = vt ? vt.e : start + days * 86400e3, end = Math.min(Math.max(gridEnd, Number.isFinite(until) ? until : -Infinity), start + days * 86400e3), ms = [];
+    for (let m = start; m < end; m += 3600e3) ms.push(m);
+    const times = ms.map((m) => Core.time.toLocal(m, tz)), dtimes = [...new Set(times.map((t) => t.slice(0, 10)))];
+    return withAxis({ times, dtimes, tz, offset: Core.time.offsetMin(start, tz) * 60, models: {}, status: { nws: "ok" }, problems: [], failures: {}, commercial: true });
+  }
+  /* data profiles. commercial (?data=commercial): NWS and NOAA only, no Open-Meteo request of any kind. personal (today's
+     default, or ?data=personal): Brad's own non-commercial workflow on Open-Meteo, labelled "not for customers" on its
+     footer and PDF. A shared link always opens on commercial (beta-event.js), and the commercial guard below refuses
+     Open-Meteo before the browser cache is read, so a personal session in the same browser can't reach a commercial page. */
+  /* restricted on the commercial profile, judged by the host the browser would really contact (any port, userinfo,
+     protocol-relative or trailing-dot form); an address that can't be parsed is refused too */
+  const RESTRICTED_HOST = /(^|\.)open-meteo\.com\.?$/i;
+  /* our NOAA point files (feeds/points/<model>-sites.json, ws2's scheduled job) are published to main only, so every
+     preview host (pages.dev, githack, the beta repo's Pages) reads them from the main Pages site, which allows any origin;
+     a local server (development, the checks) serves its own copy. The checked-in sample runs (?points=sample) live apart,
+     in docs/beta/points-sample/, so they can never sit at, or merge into, the job's live paths */
+  const POINTS_BASE = "https://wxman33.github.io/forecast-ops/";
+  function pointsUrl(file, href = (root.location && root.location.href) || POINTS_BASE, sample = false) {
+    let host = ""; try { host = new URL(href).hostname; } catch (e) { /* none */ }
+    return (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(host) ? "" : POINTS_BASE) + (sample ? "docs/beta/points-sample/" : "feeds/points/") + `${file}-sites.json`;
+  }
+  const restricted = (url) => { try { return RESTRICTED_HOST.test(new URL(String(url).trim(), (root.location && root.location.href) || "https://x.invalid/").hostname); } catch (e) { return true; } };
+  /* data profile: ?data=commercial or ?data=personal; with neither, Event Manager, Model Blend, Winter and Home (the site
+     root or index.html) open on the commercial profile (no Open-Meteo), and every other page on the personal one, as before */
+  const commercial = (() => { try { const q = root.location.search, m = /[?&]data=(commercial|personal)(&|$)/.exec(q);
+    return m ? m[1] === "commercial" : (/\/(event-beta|blend|winter)(\.html)?$/.test(root.location.pathname) || /^\/(forecast-ops\/)?(index\.html)?$/.test(root.location.pathname)); } catch (e) { return false; } })();
+  /* the profile on <html>, so static copy can say which sources it is about: .personal-only text (Open-Meteo) is hidden on
+     commercial and .commercial-only text on personal (assets/ops.css) */
+  try { root.document.documentElement.classList.toggle("data-commercial", commercial); } catch (e) { /* no document (node) */ }
+  async function nwsZone(lat, lon) { const pt = await nwsPoint(lat, lon); const z = pt && pt.properties && pt.properties.timeZone; if (!z) throw new Error("Couldn't look up the time zone."); return z; }
 
   /* ---------- NWS point forecasts ---------- */
   const NWS_HEADERS = IN_NODE ? { "User-Agent": "(forecast-ops, github.com/WxMan33/forecast-ops)", Accept: "application/geo+json" } : { Accept: "application/geo+json" };
@@ -368,7 +411,7 @@
     }));
     return out;
   }
-  const OpsData = { getJSON, retryAfterSeconds, loadModelMeta, fetchModel, pick, loadModels, buildModels, loadEnsemble, buildEnsemble, zeroTinySnowfall, toMeters, loadNWS, withAxis, directRrfsResponse, loadDirectRrfs };
+  const OpsData = { getJSON, retryAfterSeconds, loadModelMeta, fetchModel, pick, loadModels, buildModels, loadEnsemble, buildEnsemble, zeroTinySnowfall, toMeters, loadNWS, nwsAxis, nwsZone, commercial, RRFS_FEED, restricted, pointsUrl, withAxis, directRrfsResponse, loadDirectRrfs };
   if (typeof module !== "undefined" && module.exports) module.exports = OpsData;
   root.OpsData = OpsData;
 })(typeof self !== "undefined" ? self : globalThis);

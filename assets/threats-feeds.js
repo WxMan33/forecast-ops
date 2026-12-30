@@ -883,14 +883,15 @@
   /* ---------- SPC Days 4-8 severe probability (any severe, within 25 miles): 15% or 30% areas, or a statement for the day ----------
      With no area, SPC's one feature says why: "Potential Too Low" (no area expected: quiet) or "Predictability Too Low" (SPC
      can't say yet: unknown, never quiet). */
-  const DAY48_URL = (d) => "https://www.spc.noaa.gov/products/exper/day4-8/day" + d + "prob.nolyr.geojson";
+  // SPC moved Day 4-8 in December 2026: the old exper/day4-8 files stopped updating on Dec 2.
+  const DAY48_URL = (d) => "https://www.spc.noaa.gov/products/outlook/day" + d + "otlk_prob.nolyr.geojson";
   function parseDay48(gj, day) {
     if (!gj || !Array.isArray(gj.features) || !gj.features.length) throw Error("unrecognized SPC Day 4-8 answer");
     const P0 = gj.features[0].properties || {}, start = P0.VALID_ISO ? new Date(P0.VALID_ISO).toISOString() : null, end = P0.EXPIRE_ISO ? new Date(P0.EXPIRE_ISO).toISOString() : null;
     const issued = P0.ISSUE_ISO ? new Date(P0.ISSUE_ISO).toISOString() : P0.ISSUE ? new Date(Date.UTC(+P0.ISSUE.slice(0, 4), +P0.ISSUE.slice(4, 6) - 1, +P0.ISSUE.slice(6, 8), +P0.ISSUE.slice(8, 10), +P0.ISSUE.slice(10, 12))).toISOString() : null;
     if (!start || !end) throw Error("SPC Day 4-8 valid times missing");
     const products = gj.features.filter((f) => +(f.properties || {}).DN > 0 && f.geometry && /Polygon/.test(f.geometry.type)).map((f) => ({ id: "spc-d" + day + "-" + f.properties.DN + "-" + start, kind: "outlook", program: "spc48", family: "severe", day, prob: +f.properties.DN,
-      category: f.properties.DN + "%", geometry: f.geometry, validStart: start, validEnd: end, issued, title: "Day " + day + " severe probability " + f.properties.DN + "%", source: { name: "SPC Day 4-8 outlook", url: "https://www.spc.noaa.gov/products/exper/day4-8/" } }));
+      category: f.properties.DN + "%", geometry: f.geometry, validStart: start, validEnd: end, issued, title: "Day " + day + " severe probability " + f.properties.DN + "%", source: { name: "SPC Day 4-8 outlook", url: "https://www.spc.noaa.gov/products/outlook/day48otlk.html" } }));
     const label = String(P0.LABEL || "");
     return { day, products, validStart: start, validEnd: end, issued, status: products.length ? "areas" : /predictability/i.test(label) ? "predictability-too-low" : /potential/i.test(label) ? "potential-too-low" : "none", label };
   }

@@ -4,6 +4,7 @@
    Writes each scenario's PDF, plus grayscale PNGs of both pages, to the directory given (default: <tmp>/event-attention).
    Usage: node tools/event-attention-check.js [output-dir] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { execFileSync } = require('node:child_process'), { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(require('node:os').tmpdir(), 'event-attention')); fs.mkdirSync(out, { recursive: true });
 const fixture = fs.readFileSync(path.join(root, 'tests/fixtures/event-polish-data.js'), 'utf8');
@@ -22,7 +23,7 @@ const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - 
     p.on('pageerror', e => errors.push(e.message)); await p.clock.install({ time: new Date('2026-11-11T20:30:00Z') });
     await p.addInitScript(() => { localStorage.setItem('ops_theme', JSON.stringify('light')); localStorage.setItem('beta_analytics_optout', '1'); window.print = () => { window.__printed = (window.__printed || 0) + 1; }; });
     await ctx.route('**/*', r => { const u = new URL(r.request().url()); if (u.origin !== base) return r.fulfill({ status: 200, body: '', contentType: u.pathname.endsWith('.js') ? 'application/javascript' : 'text/plain' }); if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: fixture + '\n' + fs.readFileSync(path.join(root, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
-    await p.goto(base + '/event-beta.html' + (sc === 'base' ? '' : '?' + sc.split('+').map(k => k + '=1').join('&') + '&day=all')); // day=all: multi-day scenarios as one whole-event briefing await p.waitForFunction(() => document.body.dataset.loaded, { timeout: 15000 });
+    await p.goto(personal(base + '/event-beta.html' + (sc === 'base' ? '' : '?' + sc.split('+').map(k => k + '=1').join('&') + '&day=all'))); // day=all: multi-day scenarios as one whole-event briefing await p.waitForFunction(() => document.body.dataset.loaded, { timeout: 15000 });
     if (sc === 'base') {
       const top = await p.evaluate(() => { const b = document.getElementById('printTop'), r = b.getBoundingClientRect(); return { text: b.innerText, disabled: b.disabled, inView: r.top >= 0 && r.bottom <= innerHeight, beforeDecision: !!(b.compareDocumentPosition(document.getElementById('decision')) & Node.DOCUMENT_POSITION_FOLLOWING) }; });
       check(/Print \/ PDF/.test(top.text) && !top.disabled && top.inView && top.beforeDecision, 'top Print / PDF button is enabled, above the decision and in the first screen ' + JSON.stringify(top));
@@ -80,7 +81,7 @@ const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - 
       check(/rain during setup; exact time uncertain/.test(line('rain')), L + ' setup rated for rain with no qualifying hour names the phase and leaves timing uncertain: ' + line('rain'));
     }
     if (sc === 'storm') {
-      check(/^Moderate lightning potential during event \(7–9 PM\)\. This is a forecast, not detected lightning\./.test(line('lightning')), L + ' lightning line says when, and that it is a forecast: ' + line('lightning'));
+      check(/^Elevated lightning potential during event \(7–9 PM\)\. This is a forecast, not detected lightning\./.test(line('lightning')), L + ' lightning line says when, and that it is a forecast: ' + line('lightning'));
     }
     if (sc === 'gaps') {
       check(await p.locator('.pv-hours tr[data-ms="' + Date.parse('2026-11-12T19:00Z') + '"] .pv-nd').count() === 7, L + ' a missing hour reads "no data" in every value column (signal, rain chance, rain amount, temp / feels, wind, gusts, lightning)');

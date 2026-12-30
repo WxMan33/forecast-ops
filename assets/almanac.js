@@ -69,14 +69,13 @@
   /* retrieval times in the location's zone, with the zone named (a viewer elsewhere never sees an unlabelled own-zone time) */
   const stampTxt = (r) => (r ? `${new Date(r.at).toLocaleString("en-US", { timeZone: (CLIM && CLIM.tz) || undefined, month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" })}${r.stale ? ` (saved copy; refresh failed: ${r.error})` : r.cached ? " (from this browser's cache)" : ""}` : "—");
 
+  /* the location's time zone: the NWS point's own (api.weather.gov, public domain; the same request the station search
+     makes), kept 30 days. With no answer, the location's standard offset from its longitude (approximate), never the
+     viewer's own time zone. No Open-Meteo request (its free API is non-commercial). */
   async function tzOf(lat, lon) {
-    const r = await cached(`tz:${lat.toFixed(3)},${lon.toFixed(3)}`, 30 * D, () => getJ(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&timezone=auto&forecast_days=1&daily=temperature_2m_max`).then((j) => (j && j.timezone ? { tz: j.timezone } : { error: "no timezone" })));
+    const r = await cached(`tz:${lat.toFixed(3)},${lon.toFixed(3)}`, 30 * D, () => getJ(`https://api.weather.gov/points/${lat.toFixed(4)},${lon.toFixed(4)}`, { headers: { Accept: "application/geo+json" } })
+      .then((pt) => { const z = pt && pt.properties && pt.properties.timeZone; return z ? { tz: z } : { error: (pt && pt.error) || "no time zone in the NWS point" }; }));
     if (r.v && r.v.tz) return r.v.tz;
-    /* lookup unavailable: the NWS point's own time zone (the same request the station search makes) */
-    const pt = await getJ(`https://api.weather.gov/points/${lat.toFixed(4)},${lon.toFixed(4)}`, { headers: { Accept: "application/geo+json" } });
-    const z = pt && pt.properties && pt.properties.timeZone;
-    if (z) { cset(`tz:${lat.toFixed(3)},${lon.toFixed(3)}`, { tz: z }); return z; }
-    /* neither: the location's standard offset from its longitude (approximate), never the viewer's own time zone */
     const off = Math.round(lon / 15); return off === 0 ? "Etc/GMT" : `Etc/GMT${off > 0 ? "-" : "+"}${Math.abs(off)}`;
   }
   const fetchJSON = (url, opt) => getJ(url, opt);
@@ -414,7 +413,7 @@
       const t = A.meanTemps(d.oRows, d.nRows, p.from, d.thru), pr = A.accumulate(d.oRows, d.nRows, p.from, d.thru, 3);
       /* temperature */
       const rt = p.rankT ? A.rankBoth(p.rankT, y) : null, lt = t.complete ? A.leadRank(rt, t.departure) : null;
-      cards.push(card({ id: `${p.key}T`, period: `${p.label} · ${span}`, kind: "Temperature", days, rank: rt, lead: lt, words: { high: "warmest", low: "coldest" },
+      cards.push(card({ id: `${p.key}T`, period: `${p.label} · ${span}`, basis: `vs. ${span} in every year`, kind: "Temperature", days, rank: rt, lead: lt, words: { high: "warmest", low: "coldest" },
         primary: t.mean != null ? `${t.mean.toFixed(1)}°F` : "—", primaryNote: "mean temperature",
         dep: t.complete ? { v: t.departure, txt: t.departure === 0 ? "at normal" : `${sgn(t.departure, 1, "°F")} ${t.departure > 0 ? "above" : "below"} normal`, cls: t.departure > 0 ? "warm" : t.departure < 0 ? "cold" : "" } : null,
         support: t.meanHigh != null ? `Mean high ${t.meanHigh.toFixed(1)}° · mean low ${t.meanLow.toFixed(1)}°${t.normalMean != null && !t.normalMissing.length ? ` · normal ${t.normalMean.toFixed(1)}°` : ""}` : "",
@@ -424,7 +423,7 @@
       /* precipitation */
       const rp = p.rankP ? A.rankBoth(p.rankP, y) : null, lp = pr.complete ? A.leadRank(rp, pr.departure) : null;
       const pct = pr.complete && pr.normal ? Math.round((pr.total / pr.normal) * 100) : null;
-      cards.push(card({ id: `${p.key}P`, period: `${p.label} · ${span}`, kind: "Precipitation", days, rank: rp, lead: lp, words: { high: "wettest", low: "driest" },
+      cards.push(card({ id: `${p.key}P`, period: `${p.label} · ${span}`, basis: `vs. ${span} in every year`, kind: "Precipitation", days, rank: rp, lead: lp, words: { high: "wettest", low: "driest" },
         primary: !pr.complete ? "—" : pr.traceOnly ? "Trace" : `${pr.total.toFixed(2)}″`, primaryNote: "total",
         dep: pr.complete && pr.departure != null ? { v: pr.departure, txt: pr.departure === 0 ? "at normal" : `${sgn(pr.departure, 2, "″")} ${pr.departure > 0 ? "above" : "below"} normal`, cls: pr.departure > 0 ? "wet" : pr.departure < 0 ? "dry" : "" } : null,
         support: pr.normal != null && !pr.normalMissing.length ? `Normal ${pr.normal.toFixed(2)}″${pct != null ? ` · ${pct}% of normal` : ""}` : "",
@@ -467,7 +466,8 @@
     const det = `${o.id}Det`;
     return `<article class="wncard ${level}">
       <div class="wnhead"><span class="wnper">${esc(o.period)}</span><span class="wnkind">${esc(o.kind)}</span></div>
-      ${head && !o.incomplete ? `<div class="wnbadge standing ${level === "strong" ? "emph" : level === "notable" ? "noteworthy" : "quiet"} ${L.side === "high" ? (o.kind === "Temperature" ? "warm" : "wet") : (o.kind === "Temperature" ? "cold" : "dry")}">${esc(head)}</div>` : ""}
+      ${head && !o.incomplete ? `<div class="wnbadge standing ${level === "strong" ? "emph" : level === "notable" ? "noteworthy" : "quiet"} ${L.side === "high" ? (o.kind === "Temperature" ? "warm" : "wet") : (o.kind === "Temperature" ? "cold" : "dry")}">${esc(head)}</div>
+      <div class="wnbasis">${esc(o.basis)}</div>` : ""}
       <div class="wnbig">${o.primary}<small>${esc(o.primaryNote)}</small></div>
       ${o.incomplete ? `<div class="wndep unavail">Incomplete: ${esc(o.incomplete)}. No departure or rank.</div>` : o.dep ? `<div class="wndep ${o.dep.cls}">${esc(o.dep.txt)}</div>` : ""}
       ${o.support ? `<div class="wnsup">${esc(o.support)}</div>` : ""}

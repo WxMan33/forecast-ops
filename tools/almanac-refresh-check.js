@@ -32,7 +32,7 @@ const assert = require('node:assert/strict');
           window.ClimateStation={setOverride:(_p,faa)=>selected=faa||'CVG',forPoint:async()=>({pointOffice:'ILN',station:stations.find(s=>s.faa===selected),alternatives:stations,missing:[],override:selected!=='CVG'})}; })();`});
       }
       if (url.hostname==='127.0.0.1') return route.continue();
-      if (url.hostname==='api.open-meteo.com') return reply({timezone:'America/New_York'});
+      if (url.hostname==='api.weather.gov' && url.pathname.startsWith('/points/')) return reply({properties:{gridId:'ILN',timeZone:'America/New_York'}});
       if (url.hostname==='api.weather.gov' && url.pathname.includes('/products/')) {
         calls.push(url.pathname);
         const station = url.pathname.split('/').pop();

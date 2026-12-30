@@ -10,6 +10,7 @@
    Also: the removed blocks stay off the screen, and the order is banner, site, summary, next check, then the schedule.
    Usage: node tools/event-alerts-check.js [screenshot-dir] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
 const sim = require('../tests/fixtures/source-sim.js');
 const root = path.resolve(__dirname, '..'), shots = process.argv[2] || null;
@@ -76,7 +77,7 @@ async function cases(base) {
     const dev = phone ? 'phone' : 'desktop';
     /* 1. the quiet Sawyer Point view: no alert in effect */
     { const { ctx, p, state } = await open(base, { phone, scenario: { alerts: { features: [] } } });
-      await p.goto(base + '/event-beta.html'); await settled(p); await waitFor(p, () => /checked/.test(document.getElementById('alertsStatus').textContent), null, 5000);
+      await p.goto(personal(base + '/event-beta.html')); await settled(p); await waitFor(p, () => /checked/.test(document.getElementById('alertsStatus').textContent), null, 5000);
       const s = await read(p);
       check(!s.shown && s.boxEmptyHidden && s.items.length === 0, `${dev} quiet Sawyer Point: no banner, no empty box`);
       check(clean(s), `${dev} quiet: no "No active official alerts" line, no Outlooks link, no lower alert block, and none of the removed blocks ("What would change the plan", "Why this is flagged", NWS forecast periods) (${JSON.stringify({ none: s.none, outlooks: s.outlooks, lower: s.lowerBlock, ...s.removed })})`);
@@ -87,7 +88,7 @@ async function cases(base) {
     /* 2. one watch, one warning, one advisory, each on its own */
     for (const [k, event, level] of ONE) {
       const f = A(event, -1, 5), { ctx, p, state } = await open(base, { phone, scenario: { alerts: { features: [f] } } });
-      await p.goto(base + '/event-beta.html'); await settled(p); await waitFor(p, () => !document.getElementById('leadUrgent').hidden, null, 5000);
+      await p.goto(personal(base + '/event-beta.html')); await settled(p); await waitFor(p, () => !document.getElementById('leadUrgent').hidden, null, 5000);
       const s = await read(p), it = s.items[0] || {};
       check(s.shown && s.items.length === 1 && it.level === level && it.name === `${event} in effect` && /^until \d{1,2}(:\d\d)? [AP]M Wed$/.test(it.until) && it.link === f.properties['@id'],
         `${dev} ${k}: the banner shows the ${event} once, with its expiration (${it.until}) and the official bulletin (${it.link.replace(B, '…/')})`);
@@ -100,7 +101,7 @@ async function cases(base) {
     { const feats = [A('Wind Advisory', -3, 9), A('Tornado Watch', -2, 4), A('Severe Thunderstorm Warning', -0.5, 0.5), A('Tornado Warning', -0.2, 0.6), A('Severe Thunderstorm Warning', -0.1, 1.2),
         A('Winter Storm Warning', 10, 30), A('Frost Advisory', -14, -6), A('Hazardous Weather Outlook', -8, 16), A('Special Weather Statement', -0.5, 1)];
       const { ctx, p, state } = await open(base, { phone, scenario: { alerts: { features: feats } } });
-      await p.goto(base + '/event-beta.html'); await settled(p); await waitFor(p, () => !document.getElementById('leadUrgent').hidden, null, 5000);
+      await p.goto(personal(base + '/event-beta.html')); await settled(p); await waitFor(p, () => !document.getElementById('leadUrgent').hidden, null, 5000);
       const s = await read(p), names = s.items.map((x) => x.name.replace(/ in effect$/, ''));
       check(JSON.stringify(names) === JSON.stringify(['Tornado Warning', 'Severe Thunderstorm Warning', 'Tornado Watch', 'Wind Advisory']), `${dev} mixed: warnings first (tornado before severe thunderstorm), then the watch, then the advisory; each once (${names.join(' · ')})`);
       const svr = s.items.find((x) => /Severe Thunderstorm/.test(x.name)) || {};
@@ -114,14 +115,14 @@ async function cases(base) {
   /* 4. never a banner: an outlook alone; only a product that starts later and an expired one */
   for (const [k, feats] of [['an outlook alone', [A('Hazardous Weather Outlook', -6, 18)]], ['a later product and an expired one', [A('Winter Storm Watch', 6, 30), A('Frost Advisory', -14, -6)]]]) {
     const { ctx, p, state } = await open(base, { phone: true, scenario: { alerts: { features: feats } } });
-    await p.goto(base + '/event-beta.html'); await settled(p); await waitFor(p, () => /checked/.test(document.getElementById('alertsStatus').textContent), null, 5000);
+    await p.goto(personal(base + '/event-beta.html')); await settled(p); await waitFor(p, () => /checked/.test(document.getElementById('alertsStatus').textContent), null, 5000);
     const s = await read(p);
     check(!s.shown && s.items.length === 0 && clean(s) && /no watch, warning or advisory in effect/.test(s.status), `${k}: no banner (${s.status})`);
     check(!state.errors.length, `${k}: no script errors ${state.errors.join('; ')}`); await ctx.close();
   }
   /* 5. the alert feed fails: no banner, no "none"; Sources says the check failed */
   { const { ctx, p, state } = await open(base, { phone: true, scenario: { alerts: { status: 500 } } });
-    await p.goto(base + '/event-beta.html'); await settled(p); await waitFor(p, () => /could not be checked/.test(document.getElementById('alertsStatus').textContent), null, 8000);
+    await p.goto(personal(base + '/event-beta.html')); await settled(p); await waitFor(p, () => /could not be checked/.test(document.getElementById('alertsStatus').textContent), null, 8000);
     const s = await read(p);
     check(!s.shown && clean(s) && s.statusInSources && /^Official alerts could not be checked \(\d{1,2}(:\d\d)? [AP]M\)\. No banner above does not mean none is in effect; check weather\.gov\.$/.test(s.status),
       `feed failure: no banner and no "none" line; Sources and model details says the check failed (${s.status})`);
@@ -131,7 +132,9 @@ async function cases(base) {
      banner once the forecast arrives */
   { const warn = A('Severe Thunderstorm Warning', -0.5, 2);
     const { ctx, p, state } = await open(base, { phone: true, scenario: { alerts: { features: [warn] }, delay: (u) => (u.hostname === 'api.weather.gov' ? 0 : 4000) } });
-    await p.goto(base + '/event-beta.html');
+    // an own event at the sample's venue: the public samples read sample weather with no network wait (event-sample-guidance.js)
+    const own = { n: 'Riverfront Music Night', v: { name: 'Sawyer Point, Cincinnati, OH', lat: 39.0966, lon: -84.4996 }, z: 'America/New_York', t: { start: '2026-11-12T17:00', end: '2026-11-12T22:00' } };
+    await p.goto(personal(base + '/event-beta.html?e=' + encodeURIComponent(JSON.stringify(own))));
     const early = await waitFor(p, () => !document.getElementById('leadUrgent').hidden, null, 3500), s0 = await read(p);
     check(early && !s0.loaded && s0.items.length === 1 && /Severe Thunderstorm Warning in effect/.test(s0.items[0].name), `alerts first: the warning is in the banner before the forecast has loaded (decision "${s0.decision}")`);
     await settled(p, 30000); await waitFor(p, () => document.body.dataset.loaded, null, 10000); const s1 = await read(p);
@@ -139,10 +142,10 @@ async function cases(base) {
     check(!state.errors.length, `alerts first: no script errors ${state.errors.join('; ')}`); await ctx.close(); }
   /* 7. a pending briefing (the event is beyond the forecast's reach): an advisory in effect at the venue now is still shown */
   { const adv = A('Wind Advisory', -2, 10), { ctx, p, state } = await open(base, { phone: true, scenario: { alerts: { features: [adv] } } });
-    await p.goto(base + '/event-beta.html'); await settled(p);
+    await p.goto(personal(base + '/event-beta.html')); await settled(p);
     await p.evaluate((e) => window.EventStore.saveEvent(e), { id: 'ev_far', name: 'Synthetic Winter Market', loc: { name: sim.VENUES.cvg.name, lat: sim.VENUES.cvg.lat, lon: sim.VENUES.cvg.lon }, tz: 'America/New_York',
       times: { setup: '2026-12-05T09:00', start: '2026-12-05T11:00', end: '2026-12-05T16:00', teardown: '2026-12-05T18:00' }, gust: 25 });
-    await p.goto(base + '/event-beta.html?ev=ev_far'); await settled(p); await waitFor(p, () => !document.getElementById('leadUrgent').hidden, null, 5000);
+    await p.goto(personal(base + '/event-beta.html?ev=ev_far')); await settled(p); await waitFor(p, () => !document.getElementById('leadUrgent').hidden, null, 5000);
     const s = await read(p);
     check(/pending/i.test(s.decision) && s.items.length === 1 && /Wind Advisory in effect/.test(s.items[0].name) && s.order && clean(s), `pending briefing: the Wind Advisory in effect now is in the banner above the site ("${s.decision}")`);
     check(!state.errors.length, `pending: no script errors ${state.errors.join('; ')}`); await ctx.close(); }

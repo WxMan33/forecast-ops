@@ -8,14 +8,17 @@ const percent=x=>x>0&&Math.round(x/5)*5===0?'<5%':`${Math.round(x/5)*5}%`;
 const identity=(ev,b)=>JSON.stringify([ev.loc.lat,ev.loc.lon,ev.tz,ev.gust||25,b.phases.map(p=>[p.key,p.startMs,p.endMs])]);
 /* recipe = the weights the planner's recipe asks for, not which models happened to answer: a failed model is a
     coverage change (feeds), never a weight change */
+/* version 2: lightning is stored on the four-word scale (Low 0, Marginal 1, Elevated 2, High 3; heads-up #84 8197473923).
+   A version-1 snapshot used Low/Moderate/High, which can't be mapped, so it reads as a first look, never as a change */
+const VERSION=2;
 function snapshot(ev,b,V,res){
  const row=k=>V.rows.find(r=>r.key===k),sources=(h,key)=>Object.entries(res.ctx.B.models).filter(([id,m])=>(res.ctx.ws[id]||0)>0&&finite(m.h?.[key]?.[h.i??res.ctx.B.ms.indexOf(h.ms)])).map(([id])=>id+':'+res.ctx.C.blend.hourWeight(res.ctx.B,res.ctx.ws,res.ctx.rules,id,key,h.i??res.ctx.B.ms.indexOf(h.ms))).sort().join(','),alerts=(res.alerts||[]).filter(a=>(!a.ends||Date.parse(a.ends)>res.ctx.now)&&(a.ends?Date.parse(a.ends)>b.all.startMs:res.ctx.now>=b.all.startMs&&res.ctx.now<b.all.endMs)&&(!a.starts||Date.parse(a.starts)<b.all.endMs)).map(a=>({event:String(a.event||'NWS alert').slice(0,100),id:String(a.url||a.event||'').slice(0,300),ends:a.ends||null}));
- return {version:1,identity:identity(ev,b),at:res.ctx.now,recipe:JSON.stringify([Object.entries(res.RB&&res.RB.ws?Object.fromEntries(Object.entries(res.RB.ws).filter(([,w])=>w>0)):res.ctx.ws).sort(),res.ctx.rules||null,res.ctx.thRecipe||null]),gust:ev.gust||25,feeds:[...(res.feeds?.used||[])].sort(),readiness:res.readiness||null,alertsAvailable:res.alertsAvailable===true,alerts,
- phases:b.phases.map(p=>({key:p.key,label:p.label,start:p.startMs,end:p.endMs,levels:p.levels})),hours:V.hrs.slice(0,240).map((h,i)=>({ms:h.ms,ok:h.state==='ok',popSources:sources(h,'precipitation_probability'),rainSources:sources(h,'precipitation_probability')+'|'+sources(h,'precipitation'),gustSources:sources(h,'wind_gusts_10m'),lightningSources:(res.ctx.th?.ids||[]).filter(id=>{const t=res.ctx.th.perModel(id,h.ms);return t&&t!=='nodata'}).sort().join(','),pop:finite(h.pop)?h.pop:null,gust:finite(h.gust)?h.gust:null,lightning:row('lightning')?.cells[i]?.state==='missing'?null:({Low:0,Moderate:1,High:2}[row('lightning')?.cells[i]?.text]??null),rain:finite(h.pop)||finite(h.qpf)?['concern','flag'].includes(row('hz-rain')?.cells[i]?.state):null}))};
+ return {version:VERSION,identity:identity(ev,b),at:res.ctx.now,recipe:JSON.stringify([Object.entries(res.RB&&res.RB.ws?Object.fromEntries(Object.entries(res.RB.ws).filter(([,w])=>w>0)):res.ctx.ws).sort(),res.ctx.rules||null,res.ctx.thRecipe||null]),gust:ev.gust||25,feeds:[...(res.feeds?.used||[])].sort(),readiness:res.readiness||null,alertsAvailable:res.alertsAvailable===true,alerts,
+ phases:b.phases.map(p=>({key:p.key,label:p.label,start:p.startMs,end:p.endMs,levels:p.levels})),hours:V.hrs.slice(0,240).map((h,i)=>({ms:h.ms,ok:h.state==='ok',popSources:sources(h,'precipitation_probability'),rainSources:sources(h,'precipitation_probability')+'|'+sources(h,'precipitation'),gustSources:sources(h,'wind_gusts_10m'),lightningSources:(res.ctx.th?.ids||[]).filter(id=>{const t=res.ctx.th.perModel(id,h.ms);return t&&t!=='nodata'}).sort().join(','),pop:finite(h.pop)?h.pop:null,gust:finite(h.gust)?h.gust:null,lightning:row('lightning')?.cells[i]?.state==='missing'?null:({Low:0,Marginal:1,Elevated:2,High:3}[row('lightning')?.cells[i]?.text]??null),rain:finite(h.pop)||finite(h.qpf)?['concern','flag'].includes(row('hz-rain')?.cells[i]?.state):null}))};
 }
 function compare(old,now){
  const out={state:'first',previousAt:old?.at||null,items:[]};
- if(!old||old.version!==1||!Array.isArray(old.hours)||!Array.isArray(old.phases)||!Array.isArray(old.feeds)||!Array.isArray(old.alerts)||old.hours.some(h=>!h||!finite(h.ms)))return out;
+ if(!old||old.version!==VERSION||!Array.isArray(old.hours)||!Array.isArray(old.phases)||!Array.isArray(old.feeds)||!Array.isArray(old.alerts)||old.hours.some(h=>!h||!finite(h.ms)))return out;
  if(old.identity!==now.identity){out.state='event-changed';return out}
  if(!(old.at<now.at)){out.state='same';return out}
  const aKeys=new Set((old.alerts||[]).map(a=>a.id));
@@ -51,7 +54,7 @@ function compare(old,now){
  if(!wet.length&&next-prev>=15)out.items.push({kind:'rain-chance',trend:'worse',priority:5,phase:p.key,from:prev,to:next});
  else if(!(wasWet.length&&!wet.length)&&prev-next>=15)out.items.push({kind:'rain-chance-down',trend:'better',priority:9,phase:p.key,from:prev,to:next})}
  }
- const W=['Low','Moderate','High'],list=xs=>xs.length<3?xs.join(' and '):xs.slice(0,-1).join(', ')+' and '+xs.at(-1),label=k=>PS(now.phases.find(p=>p.key===k).label),r=Math.round;
+ const W=['Low','Marginal','Elevated','High'],list=xs=>xs.length<3?xs.join(' and '):xs.slice(0,-1).join(', ')+' and '+xs.at(-1),label=k=>PS(now.phases.find(p=>p.key===k).label),r=Math.round;
  /* one line per kind of change: phases joined, worst-case values kept */
  const TEXT={'rain-later':(w,a,b)=>`The first rain signal during ${w} shifted about ${Math.round((b-a)/H)} hours later in the same forecast hours. This is a timing change, not an all-clear.`,'rain-earlier':(w,a,b)=>`The first rain signal during ${w} shifted about ${Math.round((a-b)/H)} hours earlier in the same forecast hours.`,
  'rain-window':(w)=>`Rain now reaches ${w}. The previous briefing had no hourly rain signal there.`,'rain-clear':(w)=>`Rain no longer reaches ${w}. The previous briefing had an hourly rain signal there; the same hours now show none.`,
@@ -65,7 +68,7 @@ function compare(old,now){
 }
 function visit(storage,id,current){
  let all={};try{const raw=JSON.parse(storage.getItem(KEY)||'{}');if(raw&&typeof raw==='object'&&!Array.isArray(raw))all=raw}catch{}
- const valid=Object.fromEntries(Object.entries(all).filter(([k,v])=>k.length<350&&v?.version===1&&finite(v.at)&&current.at-v.at<30*864e5));
+ const valid=Object.fromEntries(Object.entries(all).filter(([k,v])=>k.length<350&&v?.version===VERSION&&finite(v.at)&&current.at-v.at<30*864e5));
  const result=compare(valid[id],current);result.stored=true;
  if(current.hours.some(h=>h.ok)){valid[id]=current;const keep=Object.entries(valid).sort((a,b)=>b[1].at-a[1].at).slice(0,25);try{storage.setItem(KEY,JSON.stringify(Object.fromEntries(keep)))}catch{result.stored=false}}
  return result;

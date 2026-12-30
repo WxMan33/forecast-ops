@@ -10,6 +10,7 @@
    odd minutes and a teardown past midnight, and slots with lightning guidance missing.
    Usage: node tools/event-part-cards-check.js [screenshot-dir] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(require('node:os').tmpdir(), 'event-part-cards')); fs.mkdirSync(out, { recursive: true });
 const server = http.createServer((req, res) => { const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\//, ''); const file = path.resolve(root, rel || 'event-beta.html');
@@ -40,7 +41,7 @@ const DEVICES = { desktop: { viewport: { width: 1280, height: 900 }, deviceScale
     await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.hostname !== '127.0.0.1') return r.fulfill({ status: 503, body: '' });
       if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: FIX + '\n' + fs.readFileSync(path.join(root, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
     const p = await ctx.newPage(); p.on('pageerror', (x) => errors.push(x.message)); if (c.clock) await p.clock.install({ time: new Date(c.clock) });
-    await p.goto(base + 'event-beta.html' + (c.link ? '?e=' + encodeURIComponent(JSON.stringify(c.link)) : `?ev=${c.stored.id}`) + c.q);
+    await p.goto(personal(base + 'event-beta.html' + (c.link ? '?e=' + encodeURIComponent(JSON.stringify(c.link)) : `?ev=${c.stored.id}`) + c.q));
     const ok = await p.waitForFunction((n) => document.querySelectorAll('#phases .bx-phase [data-row="gust"]').length >= n, c.parts, { timeout: 60000 }).then(() => true, () => false);
     await p.waitForTimeout(400);
     const m = ok ? await p.evaluate(() => {

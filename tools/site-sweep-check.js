@@ -172,8 +172,9 @@ async function measure(p, W) {
         await p.click('#viewMode'); await p.waitForTimeout(300);
         check(bh.open && bh.h1.length === 1 && bh.h1[0] === 'Model Blend', `${label}: Decision briefing open, one level-one heading (${JSON.stringify(bh)})`); }
       /* the fetch outcome is announced: the run message itself sits in a folded panel */
+      /* Model Blend opens on the commercial profile by default (assets/ops-data.js), which announces its sources, not models */
       if (page === 'blend.html') { const rs = await p.evaluate(() => { const s = document.getElementById('runStatus'); return s ? { role: s.getAttribute('role'), text: s.textContent.trim(), folded: !!s.closest('details:not([open])') } : null; });
-        check(!!rs && rs.role === 'status' && /^Forecast loaded: \d+ models/.test(rs.text) && !rs.folded, `${label}: the fetch outcome is announced to screen readers (${JSON.stringify(rs)})`); }
+        check(!!rs && rs.role === 'status' && /^Forecast loaded(: \d+ models| on the commercial profile: \d+ sources?, \d+ not used\.$)/.test(rs.text) && !rs.folded, `${label}: the fetch outcome is announced to screen readers (${JSON.stringify(rs)})`); }
       /* the Daily table carries no bare asterisk (NWS proration notes and bounds live in the day's source details), and no legend for one */
       if (page === 'blend.html') { const st = await p.evaluate(() => { const d = document.getElementById('daily'), n = document.getElementById('dailyNote');
           return { rows: d ? d.querySelectorAll('tbody tr').length : 0, table: d ? (d.textContent.match(/.{0,30}\*.{0,30}/g) || []) : [], note: n ? (n.textContent.match(/.{0,30}\*.{0,30}/g) || []) : [] }; });

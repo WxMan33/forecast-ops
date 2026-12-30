@@ -16,6 +16,7 @@
    Every case: exactly two pages, nothing clipped, no text under 7.5 pt, and nothing that needs color or shade to read.
    Usage: node tools/event-print-check.js [out-dir] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { execFileSync } = require('node:child_process'), { chromium } = require('playwright');
 const here = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(require('node:os').tmpdir(), 'event-print')); fs.mkdirSync(out, { recursive: true });
 let failed = 0; const check = (ok, name) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
@@ -34,6 +35,7 @@ const CASES = [
   { name: 'stadium with gates', q: '', fx: TG, clock: C2, gates: true, limit: true },
   { name: 'wedding with a gap', q: E(wedding, 30) + '&wx=gap&meta=a', fx: SL, clock: C1, limit: '30 mph limit' }, // the venue's own limit
   { name: 'multi-day, Saturday', q: E(fest) + '&wx=festival&meta=a&day=2026-11-28', fx: SL, clock: C1, limit: true },
+  { name: 'multi-day, Sunday not in range yet', q: E(fest) + '&wx=festival&meta=a&day=2026-11-29', fx: SL, clock: C1, pending: true }, // the screen says "Weather briefing pending"
   { name: 'multi-day, All days', q: E(fest, 0) + '&wx=festival&meta=a&day=all', fx: SL, clock: C1, limit: '25 mph default limit', first24: true }, // no limit saved
   { name: 'partial guidance', q: '?tg=missing', fx: TG, clock: C2, missing: true, limit: true },
   { name: 'active warning', q: '?tg=warning', fx: TG, clock: C2, warn: true, limit: true },
@@ -54,7 +56,7 @@ const lum = (rgb) => { const m = String(rgb).match(/[\d.]+/g); if (!m) return nu
       const fx = fs.readFileSync(path.join(here, 'tests/fixtures', c.fx), 'utf8');
       await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.origin !== base) return r.fulfill({ status: 200, body: '', contentType: u.pathname.endsWith('.js') ? 'application/javascript' : 'text/plain' });
         if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: fx + '\n' + fs.readFileSync(path.join(here, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
-      await p.goto(`${base}/event-beta.html${c.q}`); await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 30000 }); await p.waitForTimeout(600);
+      await p.goto(personal(`${base}/event-beta.html${c.q}`)); await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 30000 }); await p.waitForTimeout(600);
       await p.emulateMedia({ media: 'print' }); await p.setViewportSize({ width: Math.round(7.4 * 96), height: 1056 }); await p.evaluate(() => window.dispatchEvent(new Event('beforeprint'))); await p.waitForTimeout(300);
       const d = await p.evaluate(() => { const pv = document.getElementById('printView'), p1 = pv.querySelector('.pv-p1'), p2 = pv.querySelector('.pv-p2'), at = p2 && p2.querySelector('.at');
         const pos = (root, sel) => { const e = root && root.querySelector(sel); return e ? Math.round(e.getBoundingClientRect().top) : null; };
@@ -86,9 +88,12 @@ const lum = (rgb) => { const m = String(rgb).match(/[\d.]+/g); if (!m) return nu
       if (c.longVenue) check(/Lakeside Pavilion \(synthetic\), Ohio$/.test(d.venueText.trim()), `${L} the long venue name (shared links keep up to 80 characters) is printed in full`);
       if (c.longSched) check(['Vendor load-in', 'Bridal portraits', 'Cocktail hour on the lawn', 'Sparkler send-off'].every((x) => d.p1.includes(x)), `${L} all ${c.longSched} slots are named on page 1`);
       /* page 1: decision and timing */
-      check(/Next weather check/.test(d.p1) && /Schedule and weather by part/.test(d.p1) && d.leadTop != null, `${L} page 1 has the concern, the schedule (once, by part) and the next weather check`);
+      check(/Next weather check/.test(d.p1) && /Schedule and weather by part/.test(d.p1) && (c.pending || d.leadTop != null), `${L} page 1 has the concern, the schedule (once, by part) and the next weather check`);
       check(d.urgentTop == null && !d.official && !/Official NWS alert|Flash Flood Warning|No active official alerts|none active for the site|could not be checked/i.test(d.p1 + ' ' + d.p2), `${L} no official alert block or alert status on either page${c.warn ? ' (the active warning stays on the screen)' : ''}`);
       if (c.gates) check(/Gates\s*6:30–9 AM/.test(d.p1), `${L} the schedule shows the gates window`);
+      if (c.pending) check(/Weather briefing pending/.test(d.p1) && /missing, not “no concern”/.test(d.p1) && !/No weather concern/i.test(d.p1 + d.p2), `${L} prints as pending, never "No weather concern"`);
+      if (c.pending) { const nx = (d.p1.match(/Next weather check:[^\n]*/) || [''])[0];
+        check(/The hourly forecast starts covering the event/.test(nx) && /\d{1,2}(:\d\d)? [AP]M/.test(nx) && !/Before/.test(nx), `${L} the next check is when the hourly forecast reaches the event, not the event morning ("${nx}")`); }
       if (c.missing) check(/Missing guidance:/.test(d.p1) && /9–11 AM/.test(d.p1), `${L} page 1 names the missing 9–11 AM hours`);
       check(!/pending Check again/.test(d.p1) && !/\. no weather change/.test(d.p1), `${L} page 1 sentences end and begin cleanly`);
       /* page 2, from the PDF's own text: "When to watch", then the titled table; no bars and no key */
@@ -103,7 +108,7 @@ const lum = (rgb) => { const m = String(rgb).match(/[\d.]+/g); if (!m) return nu
       check(hz.length <= 3 && hz.every((l) => WIN.test(l.text) || /exact time (is )?uncertain/.test(l.text)) && hz.every((l) => named(l.text)) && hz.every((l) => l.text.replace(/ No forecast for [^.]*\./, '').replace(/ Exact time uncertain[^.]*\./, '').length <= (twoWin(l.text) ? 230 : 190)), // only a line naming two actual windows gets more room; a missing-guidance note is extra
         `${L} each concern names the time window and the part of the event in one short line (${hz.map((l) => l.text).join(' | ') || 'none'})`);
       check(hz.every((l) => t1.includes(l.text.slice(0, 40))), `${L} the concern lines are in the PDF text as printed`);
-      if (!hz.length) check(d.wl.some((l) => l.key === 'none' && /no weather concern/i.test(l.text)), `${L} a quiet event says so in one line`);
+      if (!hz.length && !c.pending) check(d.wl.some((l) => l.key === 'none' && /no weather concern/i.test(l.text)), `${L} a quiet event says so in one line`);
       const both = t1 + ' ' + t2.replace(/\s+/g, ' ');
       check((both.match(/in the heaviest hour/g) || []).length <= 1 && (both.match(/over (the event|your slots)/g) || []).length <= 1, `${L} the rain amount and the heaviest hour are stated once`);
       /* grayscale: every flagged hour carries a word, and a missing value is written out */

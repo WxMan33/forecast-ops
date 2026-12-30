@@ -12,12 +12,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 20 }
       - name: Unit tests
         run: |
-          for t in calendar-provider forecast-support core fixtures source-failure forecast-cache beta-story beta-analytics event-store event-times event-backup event-daylight hourly-model event-presets event-slots event-days event-briefing-history event-ops-handoff event-briefing-ui event-lead almanac climate-report climate-daily climate-period-records climate-station weather-history record-watch event-ask event-planner winter-timeline; do
+          for t in calendar-provider forecast-support core page-credits ops-point commercial-guard points-url fixtures source-failure forecast-cache beta-story beta-analytics event-store event-times event-backup event-daylight hourly-model event-presets event-slots event-totals-window event-days event-briefing-history event-ops-handoff event-briefing-ui event-lead almanac climate-report climate-daily climate-period-records climate-station weather-history record-watch event-ask event-planner winter-timeline winter-snow-hours; do
             echo "::group::$t"; node tests/$t.test.js || { echo "::error::$t failed"; exit 1; }; echo "::endgroup::"
           done
       - run: node tools/stamp-assets.js --check
@@ -28,6 +28,10 @@ jobs:
         run: node tools/calendar-main-check.js
       - name: Missing, failed and delayed sources (simulated network; Event Manager and Model Blend)
         run: node tools/source-failure-check.js /tmp/source-failure
+      - name: Commercial profile reaches only allowed sources
+        run: node tools/commercial-profile-check.js
+      - name: A saved Blend recipe naming JMA can't bring it back (simulated network)
+        run: node tools/blend-saved-jma-check.js
       - name: Location switches on Thunder, Severe and Winter (simulated network; slow A/fast B, failed B/late A, loading, partial, rapid settings)
         run: node tools/location-race-check.js
       - name: Forecast reuse across pages (simulated network; walk, expiry, failed refresh, recovery, location change, full storage)
@@ -47,6 +51,7 @@ jobs:
           node tools/event-hourly-charts-check.js /tmp/event-hourly-charts
           node tests/event-outlook.test.js && node tools/event-outlook-check.js /tmp/event-outlook
           node tools/event-share-check.js /tmp/event-share
+          node tools/event-sample-saved-check.js /tmp/event-sample-saved
           node tools/event-workspace-check.js /tmp/event-workspace
           node tools/event-daylight-check.js /tmp/event-daylight
           node tools/event-map-check.js /tmp/event-map
@@ -64,6 +69,7 @@ jobs:
           node tools/event-rain-rounding-check.js /tmp/event-rain-rounding
           node tools/event-part-cards-check.js /tmp/event-part-cards
           node tools/event-pin-map-check.js /tmp/event-pin-map
+          node tools/event-narrow-check.js /tmp/event-narrow
       - name: Hourly grid fixtures (offline)
         run: |
           python3 -m http.server 8765 >/dev/null 2>&1 &
@@ -87,7 +93,7 @@ jobs:
         run: node tools/site-sweep-check.js /tmp/site-sweep
       - name: Keep the screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: offline-check-screens
           path: |

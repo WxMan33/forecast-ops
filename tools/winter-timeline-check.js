@@ -29,6 +29,7 @@
    Usage: node tools/winter-timeline-check.js [screenshot-dir] */
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium, devices } = require('playwright');
+const { personal } = require('../tests/fixtures/em-profile.js');
 const root = path.resolve(__dirname, '..'), shots = process.argv[2] || null;
 if (shots) fs.mkdirSync(shots, { recursive: true });
 const H = 3600e3, CORS = { 'Access-Control-Allow-Origin': '*' };
@@ -151,7 +152,7 @@ async function open(c, base, url, opts) {
   const [name, lat, lon] = PRE[c.site];
   const obs = c.obs.map((o, k) => ({ schema: 1, kind: 'observation', id: 'ob_t' + k, validUtc: o.at, recordedAt: o.at, location: { lat, lon, name }, types: o.types, mixed: false, certainty: 'certain', intensity: null, source: 'My own observation', notes: '' }));
   await p.addInitScript((obs) => { localStorage.setItem('ops_theme', JSON.stringify('light')); localStorage.setItem('fo_analytics_optout', '1'); localStorage.setItem('beta_analytics_optout', '1'); localStorage.setItem('ops_obs', JSON.stringify(obs)); }, obs);
-  await p.goto(`${base}/winter.html?lat=${lat}&lon=${lon}&name=${encodeURIComponent(name)}${url}`);
+  await p.goto(personal(`${base}/winter.html?lat=${lat}&lon=${lon}&name=${encodeURIComponent(name)}${url}`));
   return { ctx, p, state };
 }
 async function waitFor(p, fn, arg, ms) { const end = Date.now() + ms; let last = Date.now(); for (;;) { if (await p.evaluate(fn, arg).catch(() => false)) return true; if (Date.now() >= end) return false; await sleep(25); const now = Date.now(); await p.clock.runFor(Math.max(1, now - last)).catch(() => {}); last = now; } }
@@ -275,6 +276,7 @@ const sepOf = (p, idp) => p.evaluate((idp) => {
         missOf: (() => { const o = {}; rows.forEach((r) => { const c = cells(r); o[r.querySelector('.strip-name').textContent.trim()] = c.filter((x) => x.classList.contains('tl-miss')).length; }); return o; })(),
         obsCells: cells(rows[rows.length - 1]).map((c) => (c.classList.contains('tl-miss') ? 'miss' : c.classList.contains('tl-obs') ? 'obs' : 'none')),
         obsTitles: cells(rows[rows.length - 1]).map((c) => c.title), total: cells(rows[0]).length,
+        sh: (document.getElementById('rpSH') || {}).textContent ? document.getElementById('rpSH').textContent.replace(/\s+/g, ' ') : '', hrrrTitles: cells(row('Snow · HRRR')).map((c) => c.title),
         sites: [...document.querySelectorAll('#rpRegion .tl-site')].map((li) => li.querySelector('.tl-site-t').textContent.trim()), selfSite: (document.querySelector('#rpRegion .tl-site.tl-self') || {}).textContent || '',
         pressed: [...card.querySelectorAll('.tl-switch [aria-pressed="true"]')].map((b) => b.textContent.trim()),
         top: Math.round(card.getBoundingClientRect().top + scrollY), headBottom: Math.round(document.getElementById('rpA2').getBoundingClientRect().bottom + scrollY), vh: innerHeight,
@@ -292,8 +294,11 @@ const sepOf = (p, idp) => p.evaluate((idp) => {
       check(r.impact === 'Model guidance Snow possible · models range from 0 to 1.8 inches', 'replay dec24: models disagree, so the headline gives their range (never a middle value), tagged model guidance', r.impact);
       check(!r.detailsOpen && /Snow by model \(hours still to come\): HRRR 1\.8 in · RRFS 0 in at 7:1, the production baseline · RRFS ASNOW 0 in/.test(r.details), 'replay dec24: each model\'s amount (HRRR, RRFS 7:1 baseline, RRFS ASNOW) sits behind the closed Details toggle', r.details.slice(0, 200));
       check(!r.a2on && r.a2 === 'No model agreement on snow · not an all-clear', 'replay dec24: no agreement badge, one short line saying it is not an all-clear', r.a2);
-      check(/Either model: HRRR/.test(r.a2d) && /Unavailable: HRRR no data FRI DEC 25 8a – 7p \(11 h\)/.test(r.a2d), 'replay dec24: details keep EITHER and the unavailable HRRR hours apart', r.a2d);
-      check(/9p – FRI DEC 25 8a snow: HRRR only \(RRFS dry\)/.test(r.src) && /last hour FRI DEC 25 7a/.test(r.src), 'replay dec24: source details keep the HRRR-only overnight tail and where the HRRR run ends', r.src);
+      check(/Either model: HRRR/.test(r.a2d) && /Unavailable: HRRR no data FRI DEC 25 7a – 7p \(12 h\)/.test(r.a2d), 'replay dec24: details keep EITHER and the unavailable HRRR hours apart (from the 7–8 AM hour, after its last valid time)', r.a2d);
+      check(/10p – 11p snow: HRRR only \(RRFS dry\)/.test(r.src) && /FRI DEC 25 12a – 5a snow: HRRR only \(RRFS dry\)/.test(r.src) && !/9p – FRI DEC 25 8a/.test(r.src) && /last hour FRI DEC 25 6a/.test(r.src), 'replay dec24: source details keep the HRRR-only overnight tail (measurable or 0.1" hours only, heads-up#76 8073766950) and where the HRRR run ends (its last hour, 6–7 AM, ends at its last valid time)', r.src);
+      check(/HRRR: measurable with snow signal \d+ h · flurries possible \d+ h · new snow 0\.1" or more \d+ h · dry type flag, not shown 3 h/.test(r.sh) && /the model's precipitation and snow for that hour and the observed report from it sit together/.test(r.sh), 'replay dec24: details count snow hours by kind (candidate), dry flags counted apart, and say the valid-window convention', r.sh);
+      const dryT = D24.sites[0].models.hrrr.slice(1).map((x, i) => (x && x.ty === 'snow' && x.p === 0 && !(x.sn > 0) ? r.hrrrTitles[i] : null)).filter((x) => x != null);
+      check(dryT.length === 3 && dryT.every((t) => !/type|snow signal/.test(t.replace(/" snow/, ''))) && r.hrrrTitles.some((t) => /model type signal: snow · 0\.0\d" precip/.test(t)) && r.hrrrTitles.some((t) => /flurries possible/.test(t)), 'replay dec24: a dry type flag is left out of the cell title; measurable hours say "model type signal: snow" with the amount, sub-0.01" hours "flurries possible"', dryT.slice(0, 2));
       check(r.names.includes('Snow · HRRR') && !r.names.includes('Snow · RRFS') && !r.names.includes('ASNOW · RRFS') && !r.names.includes('Ice · NWS') && /Not shown \(nothing all window\): Snow · RRFS, ASNOW · RRFS, Ice · NWS, Vis · NWS/.test(r.details), 'replay dec24: lanes with nothing all window (RRFS 7:1, ASNOW, ice, visibility) are left out and named in Details', { n: r.names });
       const nullsH = D24.sites[0].models.hrrr.filter((x) => x == null).length;
       check(r.missOf['Snow · HRRR'] === nullsH, `replay dec24: every hour HRRR has no record is hatched, never dry (${nullsH})`, r.missOf);

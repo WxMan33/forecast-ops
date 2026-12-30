@@ -30,10 +30,12 @@
   /* The model for the page. windows: C.event.windows(ev); rows: blend.dailyRows on the 10-day load (or null when it
      failed); hourlyEndMs: first hour the hourly briefing does NOT cover; R: BetaStory.readiness; day(ms): venue-local
      YYYY-MM-DD; now. */
-  function build({ windows, rows, hourlyEndMs, R, day, now, outlookEndMs }) {
+  /* offered: false on the commercial profile, which has no daily outlook past the hourly range: only the timing */
+  function build({ windows, rows, hourlyEndMs, R, day, now, outlookEndMs, offered = true }) {
     const all = windows.find((w) => w.key === "all") || { startMs: Math.min(...windows.map((w) => w.startMs)), endMs: Math.max(...windows.map((w) => w.endMs)) };
     const parts = windows.filter((w) => w.key !== "all" && w.endMs > now);
     if (!parts.length || !R || R.state === "ready" || R.state === "past") return { state: "none" };
+    if (!offered) return { state: "later", hourly: R.state, firstAt: R.firstAt, readyAt: R.readyAt };
     /* event dates whose hours are not all inside the hourly range */
     const dates = [];
     parts.forEach((p) => { for (let t = Math.max(p.startMs, hourlyEndMs); t < p.endMs; t += H) { const k = day(t); let d = dates.find((x) => x.k === k);
@@ -58,6 +60,8 @@
     const timing = m.hourly === "pending"
       ? `Hourly guidance should reach ${esc(f.first || "setup")} around <b>${esc(f.when(m.firstAt))}</b> and the whole event around <b>${esc(f.when(m.readyAt))}</b>.`
       : `The rest of the event should come into hourly range around <b>${esc(f.when(m.readyAt))}</b>.`;
+    if (m.state === "later") return `<div class="ev-outlook" data-outlook="later"><h3>Early weather outlook</h3>
+      <p class="ev-ol-lead">Forecast figures start when guidance reaches the event's dates.</p><p class="bx-note">${timing}</p>${remind}</div>`;
     if (m.state === "beyond") return `<div class="ev-outlook" data-outlook="beyond"><h3>Early weather outlook</h3>
       <p class="ev-ol-lead">This event is past the 10-day outlook. A lot can change this far out.</p>
       <p class="bx-note">The daily outlook should start covering it around <b>${esc(f.when(m.outlookAt))}</b>. ${timing}</p>${remind}</div>`;

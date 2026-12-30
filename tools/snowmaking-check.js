@@ -48,6 +48,9 @@ function blendAnswer(u) {
   if (model === 'gfs_hrrr') for (let i = 36; i < 48; i++) hourly.dew_point_2m[i] = null; // HRRR without dew point for 12 h: its weight is renormalized
   return { latitude: 39.15, longitude: -84.88, elevation: 160, timezone: 'GMT', utc_offset_seconds: 0, hourly };
 }
+/* this check covers the Blend fallback (?data=personal) and the unavailable screens, so NOAA's point files are never usable
+   here, even where the checkout carries live copies (feeds/points on main); snowmaking-noaa-check covers the NOAA path */
+const local = (r, u) => (/\/feeds\/points\//.test(u) ? r.fulfill({ status: 404, body: '' }) : r.continue());
 const forecastRoute = (r, u, onAsk) => { const sp = new URL(u).searchParams; if (onAsk) onAsk(sp); return r.fulfill({ contentType: 'application/json', body: JSON.stringify(blendAnswer(u)) }); };
 (async () => {
   const srv = serve().listen(0, '127.0.0.1'); await new Promise((r) => srv.once('listening', r));
@@ -57,7 +60,7 @@ const forecastRoute = (r, u, onAsk) => { const sp = new URL(u).searchParams; if 
       const ctx = await browser.newContext({ ...opt, timezoneId: 'America/New_York' }), page = await ctx.newPage(), errors = [], outside = [], asked = [];
       page.on('pageerror', (e) => errors.push(e.message));
       await ctx.route('**/*', (r) => { const u = r.request().url();
-        if (u.startsWith('http://127.0.0.1')) return r.continue();
+        if (u.startsWith('http://127.0.0.1')) return local(r, u);
         if (u.startsWith('https://api.open-meteo.com/v1/forecast')) { asked.push(new URL(u).searchParams.get('models')); return forecastRoute(r, u); }
         if (/open-meteo\.com\/data\/.*meta\.json/.test(u)) return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ last_run_initialisation_time: Math.floor(Date.now() / 1000) - 3 * 3600 }) });
         if (/ensemble-api\.open-meteo\.com|api\.weather\.gov|raw\.githubusercontent\.com\/WxMan33\/forecast-ops\/main\/feeds\//.test(u)) return r.abort(); // the Blend page's own ensemble, NWS and native RRFS requests, refused here
@@ -171,7 +174,7 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
   { // visual clarity: the decision on the first screen, side by side on desktop, stacked on phones, no sideways scroll
     for (const w of [1366, 390, 320]) for (const id of ['sustained', 'split', 'rainmorning', 'unavailable']) {
       const ctx = await browser.newContext({ viewport: { width: w, height: 800 }, timezoneId: 'America/New_York' }), page = await ctx.newPage();
-      await ctx.route('**/*', (r) => (r.request().url().startsWith('http://127.0.0.1') ? r.continue() : r.abort()));
+      await ctx.route('**/*', (r) => (r.request().url().startsWith('http://127.0.0.1') ? local(r, r.request().url()) : r.abort()));
       await page.goto(base + (id === 'unavailable' ? '?data=personal' : `?case=${id}`)); await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 20000 }).catch(() => {});
       const v = await page.evaluate(() => { const box = (q) => { const e = document.querySelector(q); if (!e || e.hidden || !e.offsetParent) return null; const b = e.getBoundingClientRect(); return { t: b.top, b: b.bottom, l: b.left }; };
         return { hx: document.documentElement.scrollWidth - innerWidth, head: box('#smHead'), surf: box('#smSurface'), big: box('.sm-big'), limit: box('#smHead .sm-limit'), tent: box('[data-tentative-line]'),
@@ -190,7 +193,7 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
     const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, timezoneId: 'America/New_York', permissions: ['clipboard-read', 'clipboard-write'] }), page = await ctx.newPage(), errs = [];
     page.on('pageerror', (e) => errs.push(e.message));
     await ctx.addInitScript(() => { localStorage.setItem('fo_analytics_optout', '1'); }); // Event Manager's analytics beacon stays off in this offline check (a beacon is not routed)
-    await ctx.route('**/*', (r) => (r.request().url().startsWith('http://127.0.0.1') ? r.continue() : r.abort()));
+    await ctx.route('**/*', (r) => (r.request().url().startsWith('http://127.0.0.1') ? local(r, r.request().url()) : r.abort()));
     const ready = async (u) => { await page.goto(base + u); await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 20000 }).catch(() => {}); };
     await ready('?case=sustained');
     const clean = await page.evaluate(() => ({ strip: !document.getElementById('smEvents').hidden, evRow: [...document.querySelectorAll('.sm-tl th.sm-rh')].some((t) => t.textContent === 'Event'), add: !!document.getElementById('smAddEv') && !document.getElementById('smAddEv').hidden }));
@@ -245,7 +248,7 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
   }
   { // events on a phone: strip, watch and form fit with no sideways scroll
     for (const w of [390, 320]) { const ctx = await browser.newContext({ viewport: { width: w, height: 800 }, timezoneId: 'America/New_York' }), page = await ctx.newPage();
-      await ctx.route('**/*', (r) => (r.request().url().startsWith('http://127.0.0.1') ? r.continue() : r.abort()));
+      await ctx.route('**/*', (r) => (r.request().url().startsWith('http://127.0.0.1') ? local(r, r.request().url()) : r.abort()));
       await page.goto(base + '?case=race'); await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 20000 }).catch(() => {});
       const a = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); await page.click('#smAddEv'); await page.waitForTimeout(100);
       const b = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
@@ -254,7 +257,7 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
   { // equipment and additive profiles (#223 8041044228): closed by default, separate from the forecast, versioned, no automatic uplift
     const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, timezoneId: 'America/New_York' }), page = await ctx.newPage(), errs = [];
     page.on('pageerror', (e) => errs.push(e.message));
-    await ctx.route('**/*', (r) => (r.request().url().startsWith('http://127.0.0.1') ? r.continue() : r.abort()));
+    await ctx.route('**/*', (r) => (r.request().url().startsWith('http://127.0.0.1') ? local(r, r.request().url()) : r.abort()));
     const ready = async (u) => { await page.goto(base + u); await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 20000 }).catch(() => {}); };
     await ready('?case=humid');
     const head0 = await page.locator('#smHead').innerText(), tl0 = await page.locator('#smTimeline').innerHTML();
@@ -280,14 +283,14 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
     check(errs.length === 0, `equipment: no script errors (${errs.join('; ')})`);
     await ctx.close();
     for (const w of [390, 320]) { const c2 = await browser.newContext({ viewport: { width: w, height: 800 }, timezoneId: 'America/New_York' }), p2 = await c2.newPage();
-      await c2.route('**/*', (r) => (r.request().url().startsWith('http://127.0.0.1') ? r.continue() : r.abort()));
+      await c2.route('**/*', (r) => (r.request().url().startsWith('http://127.0.0.1') ? local(r, r.request().url()) : r.abort()));
       await p2.goto(base + '?case=humid'); await p2.waitForFunction(() => document.body.dataset.ready, null, { timeout: 20000 }).catch(() => {});
       await p2.click('#smEquip summary'); await p2.click('[data-sub=ex] summary'); await p2.click('[data-sub=src] summary');
       check(await p2.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1, `equipment ${w}: the open section fits (the gun table scrolls inside its own frame)`); await c2.close(); }
   }
   { // share: Copy link carries the resort and the frozen sample, nothing else
     const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, timezoneId: 'America/New_York', permissions: ['clipboard-read', 'clipboard-write'] }), page = await ctx.newPage();
-    await ctx.route('**/*', (r) => (r.request().url().startsWith('http://127.0.0.1') ? r.continue() : r.abort()));
+    await ctx.route('**/*', (r) => (r.request().url().startsWith('http://127.0.0.1') ? local(r, r.request().url()) : r.abort()));
     await page.goto(base + '?case=rainmorning&site=snow-trails'); await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 20000 }).catch(() => {});
     await page.click('#smCopy'); await page.waitForTimeout(200);
     const got = await page.evaluate(async () => ({ msg: document.getElementById('smCopyMsg').textContent, link: document.getElementById('smCopy').dataset.link, clip: await navigator.clipboard.readText().catch(() => '') }));
@@ -299,7 +302,7 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
     const ctx = await browser.newContext({ ...DESK, timezoneId: 'America/New_York' }), page = await ctx.newPage(), lats = [], errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await ctx.route('**/*', (r) => { const u = r.request().url();
-      if (u.startsWith('http://127.0.0.1')) return r.continue();
+      if (u.startsWith('http://127.0.0.1')) return local(r, u);
       if (u.startsWith('https://api.open-meteo.com/v1/forecast')) return forecastRoute(r, u, (sp) => { if (sp.get('models') === 'gfs_seamless') lats.push(sp.get('latitude')); });
       if (/meta\.json/.test(u)) return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ last_run_initialisation_time: Math.floor(Date.now() / 1000) - 3600 }) });
       return r.abort(); });
@@ -320,7 +323,7 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
       const ctx = await browser.newContext({ ...opt, timezoneId: 'America/New_York' }), page = await ctx.newPage(), errors = [], asked = [];
       page.on('pageerror', (e) => errors.push(e.message));
       await ctx.route('**/*', (r) => { const u = r.request().url();
-        if (u.startsWith('http://127.0.0.1')) return r.continue();
+        if (u.startsWith('http://127.0.0.1')) return local(r, u);
         if (u.startsWith('https://api.open-meteo.com/v1/forecast')) { const sp = new URL(u).searchParams, lat = sp.get('latitude').split(','), lon = sp.get('longitude').split(',');
           asked.push(lat.length); const pts = lat.map((a, i) => ({ lat: +a, lon: +lon[i] })), ans = K.region(pts), shift = Math.floor(Date.now() / 3600e3) * 3600e3 - K.NOW;
           ans.forEach((a) => { a.hourly.time = a.hourly.time.map((t) => t + shift / 1000); });

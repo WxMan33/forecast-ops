@@ -426,6 +426,139 @@ eq(C.verify.record({ kind: "daily", source: "nws", values: { hi: 60 } }).schema,
   const off = C.blend.addSources(mk(), null, null, { countOnce: false }); eq([off.models.gfs_seamless.h.temperature_2m, off.countedOnce], [sm.temperature_2m, undefined], "count once: the verification scorer opts out");
   eq(C.blend.PREFERRED.appliedId, C.blend.PREFERRED.id + "+" + C.blend.SOURCE_POLICY.id, "count once: applied recipe version names the weights and the source policy");
   const noH = mk(); delete noH.models.gfs_hrrr; C.blend.addSources(noH, null, null); eq([noH.models.gfs_seamless.h.temperature_2m, noH.countedOnce], [sm.temperature_2m, {}], "count once: no HRRR loaded, GFS kept in full");
+  /* owner decision (a): native GFS is its own model, so it keeps its weight beside HRRR even where its values equal HRRR's */
+  const nat = mk(); nat.models.gfs_native = nat.models.gfs_seamless; delete nat.models.gfs_seamless;
+  nat.models.gfs_native.h = JSON.parse(JSON.stringify(hr)); C.blend.addSources(nat, null, null);
+  eq([nat.models.gfs_native.h.temperature_2m, nat.models.gfs_native.sameAs, nat.countedOnce], [hr.temperature_2m, undefined, {}], "option (a): native GFS is never counted once, even at hours equal to HRRR");
+  eq(C.blend.DUPLICATES.map((d) => d.id), ["gfs_seamless"], "option (a): count-once covers the aliased source only (Open-Meteo's GFS seamless)");
+}
+/* Event Manager's winter box leaves out UKMO (CC BY-SA); the Winter page keeps it */
+{
+  const em = C.config.emWinterDet.models.map((m) => m.id), page = C.config.winterDet.models.map((m) => m.id);
+  eq(em.includes("ukmo_seamless"), false, "EM winter box: no UKMO");
+  eq(em, page.filter((id) => id !== "ukmo_seamless"), "EM winter box: every other deterministic model kept, same order");
+  eq(page.includes("ukmo_seamless"), true, "Winter page: UKMO unchanged");
+  eq(C.config.emWinterDet.hourly, C.config.winterDet.hourly, "EM winter box: same variables");
+  const src = require("fs").readFileSync(require("path").join(__dirname, "..", "assets", "beta-event.js"), "utf8");
+  assert.ok(/DS = C\.config\.emWinterDet/.test(src) && !/C\.config\.winterDet/.test(src), "Event Manager reads the UKMO-free set"); n++;
+}
+/* JMA (rights unconfirmed) is not a Blend source, so no preset or saved recipe can bring it in */
+{
+  eq(C.config.blend.models.some((m) => m.id === "jma_seamless"), false, "JMA: not in the Blend source list");
+  eq("jma_seamless" in C.blend.presetWeights("equal", C.config.blend, {}), false, "JMA: not in the Equal raw consensus preset");
+  eq(Object.keys(C.blend.presetWeights("equal", C.config.blend, {})).sort(), C.config.blend.models.map((m) => m.id).filter((id) => id !== "ncep_nbm_conus").sort(), "Equal preset: every other raw model, NBM excluded");
+}
+/* place search over the Census places list (public domain), replacing Open-Meteo geocoding */
+{
+  const P = C.places, ST = { Ohio: "OH", Kentucky: "KY", Missouri: "MO", Louisiana: "LA", Indiana: "IN", "District of Columbia": "DC" };
+  const L = [["Florence", "AL", 34.83, -87.66, 42437], ["Florence", "KY", 38.99, -84.65, 32917], ["Cincinnati", "OH", 39.14, -84.51, 311097], ["Cinco Bayou", "FL", 30.42, -86.61, 469],
+    ["Cincinnati", "AR", 36.05, -94.53, 0], ["St. Louis", "MO", 38.64, -90.24, 281754], ["St. Louis Park", "MN", 44.95, -93.35, 49697], ["East St. Louis", "IL", 38.62, -90.13, 17144],
+    ["Metairie", "LA", 30.0, -90.18, 0], ["Washington", "DC", 38.9, -77.02, 678972], ["Cañon City", "CO", 38.44, -105.24, 17210], ["Kansas City", "MO", 39.13, -94.55, 510704]];
+  const names = (q, o) => P.match(L, q, { states: ST, ...o }).map((r) => `${r.name}, ${r.st}`);
+  eq(names("Cincinnati"), ["Cincinnati, OH", "Cincinnati, AR"], "places: exact name first, a CDP (no estimate) after");
+  eq(names("cinc"), ["Cincinnati, OH", "Cinco Bayou, FL", "Cincinnati, AR"], "places: prefix match, bigger place first, CDP last");
+  eq(names("Florence, KY"), ["Florence, KY"], "places: 'City, ST' narrows to the state");
+  eq(names("florence kentucky"), ["Florence, KY"], "places: a full state name narrows too");
+  eq(names("Saint Louis", { count: 2 }), ["St. Louis, MO", "St. Louis Park, MN"], "places: Saint = St., periods ignored");
+  eq(names("louis"), ["St. Louis, MO", "St. Louis Park, MN", "East St. Louis, IL"], "places: a word inside the name matches, bigger places first");
+  eq(names("canon city"), ["Cañon City, CO"], "places: accents ignored");
+  eq(names("Kansas City"), ["Kansas City, MO"], "places: 'City' is part of the name");
+  eq(names("Metairie"), ["Metairie, LA"], "places: unincorporated places (CDPs) are found");
+  eq(names("x"), [], "places: one letter returns nothing");
+  eq(names("Kansas City MO"), ["Kansas City, MO"], "places: a multi-word city plus a state, no comma (ws2's review)");
+  eq(names("florence kentucky"), ["Florence, KY"], "places: a full state name without a comma");
+  const L2 = [["O'Fallon", "MO", 38.78, -90.7, 94216], ["Charleston", "WV", 38.35, -81.63, 46838], ["Charleston", "SC", 32.82, -79.96, 155369], ["Virginia Beach", "VA", 36.78, -76.02, 455618], ["Salt Lake City", "UT", 40.78, -111.93, 209593]];
+  const n2 = (q) => P.match(L2, q, { states: { "West Virginia": "WV", "South Carolina": "SC", Virginia: "VA", Missouri: "MO", Utah: "UT" } }).map((r) => `${r.name}, ${r.st}`);
+  eq(n2("Charleston West Virginia"), ["Charleston, WV"], "places: a two-word state name, longest first (not Virginia)");
+  eq(n2("Salt Lake City UT"), ["Salt Lake City, UT"], "places: three-word city plus a state code");
+  eq(n2("Virginia Beach"), ["Virginia Beach, VA"], "places: a state name at the start is part of the city");
+  eq([n2("O Fallon"), n2("ofallon"), n2("O'Fallon")], [["O'Fallon, MO"], ["O'Fallon, MO"], ["O'Fallon, MO"]], "places: spaces and apostrophes don't matter (O'Fallon)");
+  eq(P.match(L, "Washington, DC")[0], undefined, "places: without the states map, ', DC' is part of the query");
+  eq(P.match(L, "Washington, DC", { states: ST })[0], { name: "Washington", st: "DC", lat: 38.9, lon: -77.02, pop: 678972 }, "places: result shape");
+  /* the Census Bureau is credited wherever place-search results show (location card and the betas' city picker) */
+  const src = (f) => require("fs").readFileSync(require("path").join(__dirname, "..", "assets", f), "utf8");
+  assert.ok(/Places: U\.S\. Census Bureau/.test(src("ops.js")) && /show\(r, "Places: U\.S\. Census Bureau"\)/.test(src("beta-ui.js")), "places: Census credit on search results"); n++;
+  assert.ok(!/geocoding-api\.open-meteo\.com/.test(src("ops.js") + src("beta-ui.js")), "places: no Open-Meteo geocoding left"); n++;
+  /* the shipped list: well formed, and the big "City" names kept whole (a build once stripped "City": "Kansas, MO") */
+  const real = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "..", "data", "census", "us-places.json"), "utf8"));
+  assert.ok(real.length > 30000 && real.every((r) => r.length === 5 && typeof r[0] === "string" && /^[A-Z]{2}$/.test(r[1]) && isFinite(r[2]) && isFinite(r[3]) && Number.isInteger(r[4])), "places data: [name, ST, lat, lon, pop] rows"); n++;
+  for (const q of ["Kansas City MO", "Fort Wayne IN", "Salt Lake City UT", "Las Vegas NV", "Saint Paul MN", "Mt Pleasant SC"])
+    assert.ok(P.match(real, q, { states: { Indiana: "IN", Missouri: "MO", Utah: "UT", Nevada: "NV", Minnesota: "MN", "South Carolina": "SC" }, count: 1 }).length === 1, "places data: finds " + q), n++;
+  for (const [nm, st] of [["Kansas City", "MO"], ["Oklahoma City", "OK"], ["Salt Lake City", "UT"], ["Jersey City", "NJ"], ["Carson City", "NV"], ["Nashville", "TN"], ["Louisville", "KY"], ["Honolulu", "HI"], ["Boise", "ID"], ["Cincinnati", "OH"]])
+    eq(P.match(real, `${nm}, ${st}`, { states: { x: st }, count: 1 }).map((r) => r.name + ", " + r.st)[0], `${nm}, ${st}`, `places data: ${nm}, ${st} is findable`);
+  /* a search opens the forecast on land: San Francisco's Census internal point was ~31 km offshore near the Farallones,
+     Corpus Christi's ~22 km east of downtown at the bay's far edge (tools/build-us-places.py POINT_FIX) */
+  const km = (a, b) => Math.hypot((a[1] - b[1]) * 111.2 * Math.cos(a[0] * Math.PI / 180), (a[0] - b[0]) * 111.2);
+  for (const [nm, st, at] of [["San Francisco", "CA", [37.7793, -122.4193]], ["Corpus Christi", "TX", [27.8006, -97.3964]]]) {
+    const r = real.find((x) => x[0] === nm && x[1] === st);
+    assert.ok(r && km([r[2], r[3]], at) < 8, `places data: ${nm}, ${st} opens near downtown, not over water (${r && r[2]}, ${r && r[3]})`); n++;
+  }
+}
+/* ---------- spread marked "models only" when weighted ensembles are missing ----------
+   Synthetic values in the pattern of the Dec 24 CVG replay: with the ensembles gone the precipitation spread narrowed
+   from 0.11–1.19 in. to 0.32–0.41 in. and nothing on the page said so. */
+{
+  const T = Array.from({ length: 25 }, (_, i) => new Date(Date.UTC(2026, 11, 24, i)).toISOString().slice(0, 16)), ms = T.map((_, i) => Date.UTC(2026, 11, 24, i));
+  const det = (t, p) => ({ h: { temperature_2m: T.map(() => t), precipitation: T.map((_, i) => (i ? p / 24 : 0)) }, d: {} });
+  const mem = (t, p) => ({ h: { temperature_2m: T.map(() => t), precipitation: T.map((_, i) => (i ? p / 24 : 0)) } });
+  const ens = { kind: "ens", n: 4, members: [mem(55, 0.05), mem(57, 0.2), mem(59, 0.9), mem(61, 1.3)] };
+  ens.h = { temperature_2m: T.map(() => 58) };
+  const ws = { a: 1, b: 1, ecmwf_ens: 4 };
+  const full = C.blend.dailyRows({ times: T, ms, dtimes: [], models: { a: det(58, 0.32), b: det(60, 0.42), ecmwf_ens: ens } }, ws)[0];
+  eq(full.modelsOnly, { hi: false, lo: false, qpf: false }, "models only: ensembles present, spread is not marked");
+  const lost = C.blend.dailyRows({ times: T, ms, dtimes: [], models: { a: det(58, 0.32), b: det(60, 0.42) } }, ws)[0];
+  eq(lost.modelsOnly, { hi: true, lo: true, qpf: true }, "models only: recipe weights ECMWF ENS but it did not load, every spread is marked");
+  eq(lost.ensR, { hi: null, lo: null, qpf: null }, "models only: no ensembles-only range to show");
+  assert.ok(lost.qpfR[1] - lost.qpfR[0] < (full.qpfR[1] - full.qpfR[0]) / 2, "models only: the models-only spread is the narrower one the marker warns about"); n++;
+  const pageWs = C.blend.dailyRows({ times: T, ms, dtimes: [], models: { a: det(58, 0.32), b: det(60, 0.42) } }, { a: 1, b: 1 }, { recipe: ws })[0];
+  eq(pageWs.modelsOnly, { hi: true, lo: true, qpf: true }, "models only: the page drops unloaded sources from ws, opts.recipe still names the missing ensemble");
+  const noEnsRecipe = C.blend.dailyRows({ times: T, ms, dtimes: [], models: { a: det(58, 0.32), b: det(60, 0.42) } }, { a: 1, b: 1 })[0];
+  eq(noEnsRecipe.modelsOnly, { hi: false, lo: false, qpf: false }, "models only: a recipe with no ensemble weight is not flagged");
+  const partial = C.blend.dailyRows({ times: T, ms, dtimes: [], models: { a: det(58, 0.32), b: det(60, 0.42), ecmwf_ens: { kind: "ens", n: 1, members: [{ h: { temperature_2m: T.map(() => 58) } }], h: { temperature_2m: T.map(() => 58) } } } }, ws)[0];
+  eq(partial.modelsOnly, { hi: false, lo: false, qpf: true }, "models only: judged per field (ensemble temperature but no ensemble precipitation)");
+  eq([full.modelsOnlyWhy, lost.modelsOnlyWhy, pageWs.modelsOnlyWhy, noEnsRecipe.modelsOnlyWhy], [null, "down", "down", null], "models only: \"down\" when no weighted ensemble loaded, nothing when not models only");
+  /* an RRFS-only recipe past RRFS's forecast length: the ensemble loaded but has no value for the day, so "range", not "down" */
+  const short = (v) => T.map(() => v); // values for Dec 24 only; the Dec 26 hours added below are null
+  const rr = { kind: "ens", n: 2, members: [{ h: { temperature_2m: short(56), precipitation: short(0.01) } }, { h: { temperature_2m: short(60), precipitation: short(0.03) } }], h: { temperature_2m: short(58) } };
+  const T2 = T.map((t) => t.replace("2026-12-24", "2026-12-26")), ms2 = ms.map((m) => m + 2 * 864e5);
+  const lateData = { times: T.concat(T2.slice(1)), ms: ms.concat(ms2.slice(1)), dtimes: [], models: {
+    a: { h: { temperature_2m: T.concat(T2.slice(1)).map(() => 58), precipitation: T.concat(T2.slice(1)).map((_, i) => (i ? 0.01 : 0)) }, d: {} },
+    b: { h: { temperature_2m: T.concat(T2.slice(1)).map(() => 61), precipitation: T.concat(T2.slice(1)).map((_, i) => (i ? 0.02 : 0)) }, d: {} },
+    rrfs_ens: { ...rr, members: rr.members.map((m) => ({ h: { temperature_2m: m.h.temperature_2m.concat(T2.slice(1).map(() => null)), precipitation: m.h.precipitation.concat(T2.slice(1).map(() => null)) } })), h: { temperature_2m: rr.h.temperature_2m.concat(T2.slice(1).map(() => null)) } } } };
+  const late = C.blend.dailyRows(lateData, { a: 1, b: 1, rrfs_ens: 1 });
+  const lastDay = late[late.length - 1];
+  eq([late[0].modelsOnlyWhy, lastDay.modelsOnly.hi, lastDay.modelsOnlyWhy], [null, true, "range"], "models only: past a loaded ensemble's range the reason is \"range\", not ensembles down");
+  /* ws4's mixed case: the recipe also weights ECMWF ENS, which did not load, so past RRFS's range the reason is "down" */
+  const mixed = C.blend.dailyRows(lateData, { a: 1, b: 1, rrfs_ens: 1 }, { recipe: { a: 1, b: 1, rrfs_ens: 1, ecmwf_ens: 4 } });
+  eq(mixed[mixed.length - 1].modelsOnlyWhy, "down", "models only: one wanted ensemble down and another past its range reads \"down\"");
+}
+/* run-time metadata is asked only for sources whose provider publishes it: no RRFS ensemble meta.json exists (404) */
+eq("rrfs_ens" in C.config.metaIds, false, "meta ids: RRFS ensemble not asked for a run time it has no file for");
+eq(Object.values(C.config.metaIds).includes("ncep_rrfs_conus_ensemble"), false, "meta ids: no request to the missing RRFS ensemble metadata");
+eq([C.config.metaIds.meteofrance_seamless, C.config.metaIds.jma_seamless], ["meteofrance_arpege_world025", undefined], "meta ids: Météo-France reports its global run time; JMA is leaving Blend, so it has no meta id");
+/* status chip time names its zone: the page's stated zone, not a bare browser clock (heads-up#76 8098509375) */
+{
+  const at = Date.UTC(2026, 11, 26, 21, 48);
+  eq(C.time.clockStamp(at, "America/New_York"), "4:48PM EST", "chip time: page zone with abbreviation");
+  eq(C.time.clockStamp(at, "America/Denver"), "2:48PM MST", "chip time: follows the forecast point's zone, not the browser's");
+  eq(C.time.clockStamp(Date.UTC(2026, 6, 4, 21, 48), "America/New_York"), "5:48PM EDT", "chip time: daylight time named EDT");
+  assert.ok(/^\d{1,2}:\d{2}(AM|PM) \S+$/.test(C.time.clockStamp(at)), "chip time: no page zone still carries a zone name"); n++;
+  eq(C.time.clockStamp(at, "Not/AZone").split(" ").length, 2, "chip time: a bad zone falls back to the browser clock, still labelled");
+}
+/* a model's snowfall past its hourly range (NBM: 6-hour windows past f048): its hours plus whole windows count only when they
+   fill the window exactly; a window that only partly overlaps gives null, never a prorated total */
+{
+  const t0 = Date.UTC(2026, 10, 13, 0), ms = Array.from({ length: 12 }, (_, k) => t0 + (k + 1) * 3600e3);
+  const md = { kind: "model", h: { snowfall: ms.map((m, k) => (k < 2 ? 0.5 : null)) },
+    iv: { snowfall: [{ s: t0 + 2 * 3600e3, e: t0 + 8 * 3600e3, v: 3 }, { s: t0 + 8 * 3600e3, e: t0 + 14 * 3600e3, v: 6 }] } };
+  const at = (a, b) => C.blend.sourceValue(md, "snowfall", "sum", Array.from({ length: b - a + 1 }, (_, k) => a + k), { ms });
+  near(at(0, 7) && at(0, 7).v, 4, 1e-9, "model snowfall: two hours (0.5 each) plus one whole 6-hour window (3)");
+  eq(at(0, 7).windows, true, "model snowfall: a total built with windows says so");
+  eq(at(2, 7) && at(2, 7).v, 3, "model snowfall: one window that fills the event exactly");
+  eq(at(0, 4), null, "model snowfall: a window only partly inside the event gives no total");
+  eq(at(3, 8), null, "model snowfall: an event straddling two windows gives no total");
+  eq(C.blend.sourceValue(md, "snowfall", "sum", [0, 1], { ms }).v, 1, "model snowfall: inside the hourly range, the hours alone (unchanged)");
+  eq(C.blend.sourceValue({ ...md, iv: { precipitation: md.iv.snowfall } , h: { precipitation: md.h.snowfall } }, "precipitation", "sum", [2, 3, 4, 5, 6, 7], { ms }), null, "model precipitation windows are not used (snowfall only)");
 }
 console.log(`ok - ${n} checks passed`);
 

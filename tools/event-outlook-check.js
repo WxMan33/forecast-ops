@@ -4,6 +4,7 @@
    10-day daily outlook. Real page and engines; synthetic data; fixed clocks. Phone and desktop screenshots.
    Usage: node tools/event-outlook-check.js [screenshot-dir] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(require('node:os').tmpdir(), 'event-outlook')); fs.mkdirSync(out, { recursive: true });
 const FIX = fs.readFileSync(path.join(root, 'tests/fixtures/event-outlook-data.js'), 'utf8');
@@ -21,7 +22,7 @@ async function open(browser, base, cov, clock, device) {
   await p.addInitScript(() => { localStorage.setItem('ops_theme', JSON.stringify('light')); localStorage.setItem('beta_analytics_optout', '1'); });
   await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.origin !== base) return r.fulfill({ status: 200, body: '' });
     if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: FIX + '\n' + fs.readFileSync(path.join(root, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
-  await p.goto(`${base}/event-beta.html?cov=${cov}`);
+  await p.goto(personal(`${base}/event-beta.html?cov=${cov}`));
   await p.waitForFunction(() => document.body.dataset.readiness && document.body.dataset.readiness !== '', null, { timeout: 20000 });
   await p.waitForTimeout(600);
   return { ctx, p, errors };

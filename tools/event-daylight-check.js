@@ -5,6 +5,7 @@
    (tests/fixtures/event-winter-data.js); real page; sun times from the Almanac's NOAA calculation.
    Usage: node tools/event-daylight-check.js [screenshot-dir]   (needs pdftotext) */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { execFileSync } = require('node:child_process'), { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(require('node:os').tmpdir(), 'event-daylight')); fs.mkdirSync(out, { recursive: true });
 const FIX = fs.readFileSync(path.join(root, 'tests/fixtures/event-winter-data.js'), 'utf8');
@@ -67,7 +68,7 @@ const row = (p) => p.evaluate(() => { const el = document.querySelector('#daylig
     /* 1. the review case: shown at once, before (and without) any forecast */
     const xr = expect(RACE);
     for (const [dev, device] of [['phone', PHONE], ['desktop', DESK]]) {
-      const { ctx, p, errors } = await open(browser, device, RACE); await p.goto(`${base}/event-beta.html?ev=${RACE.id}`); await p.waitForFunction(() => document.querySelector('#daylight .ev-daylight'), null, { timeout: 15000 });
+      const { ctx, p, errors } = await open(browser, device, RACE); await p.goto(personal(`${base}/event-beta.html?ev=${RACE.id}`)); await p.waitForFunction(() => document.querySelector('#daylight .ev-daylight'), null, { timeout: 15000 });
       const f = await row(p);
       check(f.shown && f.dates.join() === 'Thu, Nov 26' && f.rise.join() === '7:33 AM' && f.set.join() === '5:17 PM' && /times EST/.test(f.text) && f.fits, `${dev} race: "${f.text}" above the parts of the event, with no forecast yet ("${f.decision.slice(0, 40)}")`);
       /* Brad 8009494317: sunrise and sunset once on screen (the Daylight strip and each part's tag); the schedule note stays in print and on the TV image */ check(f.note === '' && xr.note === 'Setup starts before sunrise (7:33 AM).', `${dev} race: the note ("${xr.note}") is not repeated on screen ("${f.note}"); each part carries its own tag`);
@@ -84,7 +85,7 @@ const row = (p) => p.evaluate(() => { const el = document.querySelector('#daylig
        the TV image in Light and Dark, and the Almanac for the same place and date */
     { const want = DL.lineText(xr);
       const { ctx, p, errors } = await open(browser, PHONE, RACE, { fixture: true, clock: '2026-11-25T15:00:00Z' });
-      await p.goto(`${base}/event-beta.html?ev=${RACE.id}#hourly`); await p.waitForFunction(() => document.body.dataset.loaded && document.querySelector('#evCharts .evc-card') && !document.getElementById('shareImage').disabled, null, { timeout: 30000 }); await p.waitForTimeout(800);
+      await p.goto(personal(`${base}/event-beta.html?ev=${RACE.id}#hourly`)); await p.waitForFunction(() => document.body.dataset.loaded && document.querySelector('#evCharts .evc-card') && !document.getElementById('shareImage').disabled, null, { timeout: 30000 }); await p.waitForTimeout(800);
       /* over the charts: only the sunrise and sunset inside the hours shown (the race runs 5 AM to noon: the sunrise); the
          sunset stays in the daylight row of "By part of the event". Each chart marks the sunrise at its exact time, labelled
          (no hover). The charts are on the page (not under "More details"). */
@@ -122,7 +123,7 @@ const row = (p) => p.evaluate(() => { const el = document.querySelector('#daylig
        scale, 16 minutes past the 5 PM label. The sunrise is outside the hours shown, so it is not marked there. */
     for (const [dev, device] of [['phone', PHONE], ['desktop', DESK]]) {
       const xs = expect(SUNDAY), { ctx, p, errors } = await open(browser, device, SUNDAY, { fixture: true, clock: '2026-12-12T15:00:00Z' });
-      await p.goto(`${base}/event-beta.html?ev=${SUNDAY.id}#hourly`); await p.waitForFunction(() => document.body.dataset.loaded && document.querySelector('#evCharts .evc-card') && !document.getElementById('shareImage').disabled, null, { timeout: 30000 }); await p.waitForTimeout(800);
+      await p.goto(personal(`${base}/event-beta.html?ev=${SUNDAY.id}#hourly`)); await p.waitForFunction(() => document.body.dataset.loaded && document.querySelector('#evCharts .evc-card') && !document.getElementById('shareImage').disabled, null, { timeout: 30000 }); await p.waitForTimeout(800);
       const at = (h, m) => Date.parse(`2026-12-13T${h}:${m}:00-05:00`);
       /* choose the 6 PM hour in the data table: every chart moves to it (on a phone the charts show six hours at a time) */
       await p.evaluate((ms) => { document.getElementById('secDetails').open = true; document.querySelector(`#evGrid button[data-ms="${ms}"]`).click(); }, at('18', '00')); await p.waitForTimeout(400);
@@ -147,7 +148,7 @@ const row = (p) => p.evaluate(() => { const el = document.querySelector('#daylig
        (the hour 5–6 PM), in the charts and in the data table; the sunrise stays in the site overview and the daylight row */
     for (const [dev, device] of [['phone', PHONE], ['desktop', DESK]]) {
       const { ctx, p, errors } = await open(browser, device, SUNDAY_STD, { fixture: true, clock: '2026-12-12T15:00:00Z' });
-      await p.goto(`${base}/event-beta.html?ev=${SUNDAY_STD.id}#hourly`); await p.waitForFunction(() => document.body.dataset.loaded && document.querySelector('#evCharts .evc-card') && !document.getElementById('shareImage').disabled, null, { timeout: 30000 }); await p.waitForTimeout(800);
+      await p.goto(personal(`${base}/event-beta.html?ev=${SUNDAY_STD.id}#hourly`)); await p.waitForFunction(() => document.body.dataset.loaded && document.querySelector('#evCharts .evc-card') && !document.getElementById('shareImage').disabled, null, { timeout: 30000 }); await p.waitForTimeout(800);
       const at = (h, m) => Date.parse(`2026-12-13T${h}:${m}:00-05:00`);
       await p.evaluate((ms) => { document.getElementById('secDetails').open = true; document.querySelector(`#evGrid button[data-ms="${ms}"]`).click(); }, at('17', '00')); await p.waitForTimeout(400);
       const s = await p.evaluate(() => { const card = document.querySelector('#evCharts [data-variable=pop]'), col = (ms) => { const g = card.querySelector(`[data-hour="${ms}"] rect`); return g ? [+g.getAttribute('x'), +g.getAttribute('x') + +g.getAttribute('width')] : null; };
@@ -181,7 +182,7 @@ const row = (p) => p.evaluate(() => { const el = document.querySelector('#daylig
     /* 1e. a page edge (phone, six hours a page): the sunset 16 minutes past the last label of one page is marked on that
        page, and not on the next page (it is before that page's first label) */
     { const { ctx, p, errors } = await open(browser, PHONE, EDGE, { fixture: true, clock: '2026-12-12T15:00:00Z' });
-      await p.goto(`${base}/event-beta.html?ev=${EDGE.id}#hourly`); await p.waitForFunction(() => document.body.dataset.loaded && document.querySelector('#evCharts .evc-card') && !document.getElementById('shareImage').disabled, null, { timeout: 30000 }); await p.waitForTimeout(800);
+      await p.goto(personal(`${base}/event-beta.html?ev=${EDGE.id}#hourly`)); await p.waitForFunction(() => document.body.dataset.loaded && document.querySelector('#evCharts .evc-card') && !document.getElementById('shareImage').disabled, null, { timeout: 30000 }); await p.waitForTimeout(800);
       const at = (h, m) => Date.parse(`2026-12-13T${h}:${m}:00-05:00`);
       await p.waitForTimeout(300); // the charts are on the page
       while (await p.locator('#evCharts [data-move="-1"]').isEnabled()) { await p.locator('#evCharts [data-move="-1"]').click(); await p.waitForTimeout(150); }
@@ -198,7 +199,7 @@ const row = (p) => p.evaluate(() => { const el = document.querySelector('#daylig
       check(!errors.length, `page edge (phone): no script errors ${errors.join('; ')}`); await ctx.close();
     }
     { const xd = expect(DUSK), DLline = DL.lineText(xd), { ctx, p, errors } = await open(browser, DESK, DUSK, { fixture: true });
-      await p.goto(`${base}/event-beta.html?ev=${DUSK.id}`); await p.waitForFunction(() => document.body.dataset.loaded && !document.getElementById('shareImage').disabled, null, { timeout: 20000 }); await p.waitForTimeout(500);
+      await p.goto(personal(`${base}/event-beta.html?ev=${DUSK.id}`)); await p.waitForFunction(() => document.body.dataset.loaded && !document.getElementById('shareImage').disabled, null, { timeout: 20000 }); await p.waitForTimeout(500);
       const f = await row(p);
       check(f.shown && /^Sunset during (setup|gates|the event)/.test(xd.note) && f.note === '' && f.set.join() === xd.hm(xd.days[0].set), `crosses sunset: "${f.text}" · "${f.note}" (ready briefing)`);
       await p.locator('#secTimeline').screenshot({ path: path.join(out, 'daylight-dusk-desktop.png') });
@@ -214,7 +215,7 @@ const row = (p) => p.evaluate(() => { const el = document.querySelector('#daylig
       check(!errors.length, `crosses sunset: no script errors ${errors.join('; ')}`); await ctx.close(); }
     /* 3. overnight and 4. a daylight-saving change date (both pending: no forecast reaches them) */
     for (const [what, e] of [['overnight', NIGHT], ['spring-forward date', DST]]) {
-      const x = expect(e), { ctx, p, errors } = await open(browser, PHONE, e); await p.goto(`${base}/event-beta.html?ev=${e.id}`); await p.waitForFunction(() => document.querySelector('#daylight .ev-daylight'), null, { timeout: 15000 });
+      const x = expect(e), { ctx, p, errors } = await open(browser, PHONE, e); await p.goto(personal(`${base}/event-beta.html?ev=${e.id}`)); await p.waitForFunction(() => document.querySelector('#daylight .ev-daylight'), null, { timeout: 15000 });
       const f = await row(p);
       check(f.shown && JSON.stringify(f.rise) === JSON.stringify(x.shown.map((d) => x.hm(d.rise))) && JSON.stringify(f.set) === JSON.stringify(x.shown.map((d) => x.hm(d.set))) && f.dates.length === x.shown.length && f.note === '' && f.fits,
         `${what}: "${f.text}"${f.note ? ` · "${f.note}"` : ''}`);

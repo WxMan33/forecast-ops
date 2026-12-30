@@ -43,7 +43,7 @@ console.log(`ok - ${n} hourly chart type checks passed`);
   const view = ({ gusts = [12, 14, 18, 16, 15, 13], rain = [null, "Likely", "Likely", "Plan", null, null], wind = null, light = null, temp = 50, totals = {} } = {}) => {
     const span = Array.from({ length: 6 }, (_, i) => t0 + i * H);
     const cells = (words, tierOf) => words.map((w) => (w ? { state: "concern", tier: tierOf[w], text: w } : { state: "clear", text: "–" }));
-    const LV = { Watch: "monitor", Plan: "prepare", Likely: "action" }, LT = { Moderate: "monitor", High: "action" };
+    const LV = { Watch: "monitor", Plan: "prepare", Likely: "action" }, LT = { Marginal: "monitor", Elevated: "prepare", High: "action" };
     const rows = [{ key: "phase", cells: [] }, { key: "hz-rain", label: "☂ Rain", cells: cells(rain, LV) }];
     if (wind) rows.push({ key: "hz-wind", label: "≋ Wind", cells: cells(wind, LV) });
     rows.push({ key: "lightning", label: "ϟ Lightning", cells: cells(light || Array(6).fill(null), LT) });
@@ -59,7 +59,7 @@ console.log(`ok - ${n} hourly chart type checks passed`);
   eq([!!tile(M, "snow"), !!tile(M, "lightning")], [false, false], "no snow tile when not wintry; no lightning tile when lightning is not flagged");
   eq(M.flags.map((f) => [f.key, f.tier, f.word, f.hours, f.runs.map((r) => r.parts.map((p) => p.tier).join("+"))]), [["rain", "action", "Likely disruptive", "7 AM–10 AM", ["action+prepare"]]], "window row: the concern hours as one run, coloured by level");
   eq(M.types, ["rain", "mix", "rain"], "precipitation type sequence");
-  const W = E.dashModel(view({ gusts: [20, 27, 31, 22, 18, 16], wind: [null, "Watch", "Watch", null, null, "Watch"], light: [null, null, "Moderate", "High", null, null] }), { tz: "America/New_York", gustLimit: 25 });
+  const W = E.dashModel(view({ gusts: [20, 27, 31, 22, 18, 16], wind: [null, "Watch", "Watch", null, null, "Watch"], light: [null, null, "Elevated", "High", null, null] }), { tz: "America/New_York", gustLimit: 25 });
   eq([tile(W, "gust").value, tile(W, "gust").sub[0], tile(W, "gust").flag.word, W.gustLine], ["31", "Around 8 AM · your limit 25 mph", "Watch", null], "gusts flagged: a full tile with the highest hourly gust and when");
   eq(W.flags.find((f) => f.key === "wind").hours, "7 AM–9 AM, 11 AM–11:30 AM", "two separate gust windows; the last ends where the event ends (11:30)");
   eq([tile(W, "lightning").value, tile(W, "lightning").flag.tier, W.flags.find((f) => f.key === "lightning").hours], ["High", "action", "8 AM–10 AM"], "lightning flagged: a tile with the peak level word");

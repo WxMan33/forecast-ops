@@ -181,9 +181,13 @@
     /* closest zoom = the Cincinnati DMA view. Landscape: the whole DMA fits inside the map (clear of the overlays).
        Portrait phone: the DMA fills the map's height; fitting its width into ~390 px would make 3-km cells ~3 px wide. */
     const c = map.getContainer(), w = c.clientWidth, h = c.clientHeight, PAD = DMAPAD();
-    const zFit = map.cameraForBounds(dma, { padding: PAD }).zoom, mY = (la) => Math.log(Math.tan(Math.PI / 4 + (la * Math.PI) / 360)) / (2 * Math.PI);
+    /* cameraForBounds gives undefined when the map is smaller than the padding (a squeezed or mid-layout container,
+       e.g. while a page is resized or torn down); keep the last limits rather than throw */
+    const camFit = map.cameraForBounds(dma, { padding: PAD }), camExt = map.cameraForBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: 10 });
+    if (!camFit || !camExt) return;
+    const zFit = camFit.zoom, mY = (la) => Math.log(Math.tan(Math.PI / 4 + (la * Math.PI) / 360)) / (2 * Math.PI);
     const zH = Math.log2((h - 40) / (512 * (mY(dma[1][1]) - mY(dma[0][1])))); // a scale limit, so the overlays' padding is not subtracted
-    const zDMA = w >= h ? zFit : Math.max(zFit, zH), zExt = map.cameraForBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: 10 }).zoom;
+    const zDMA = w >= h ? zFit : Math.max(zFit, zH), zExt = camExt.zoom;
     map.setMaxZoom(zDMA); map.setMinZoom(Math.max(4, zExt - 0.6));
     map.setMaxBounds([[Math.min(...xs) - 2.5, Math.min(...ys) - 1.8], [Math.max(...xs) + 2.5, Math.max(...ys) + 1.8]]);
     st.limits = { zDMA, ext: [[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]] };
@@ -191,7 +195,7 @@
   function goView(v, animate = true) {
     if (!st.limits) return;
     const map = st.map, opt = { padding: { top: 70, bottom: 90, left: 16, right: 16 }, duration: animate ? 600 : 0 };
-    if (v === "dma") { const c = map.cameraForBounds(st.base.dma.bounds, { padding: DMAPAD() }); map.easeTo({ center: c.center, zoom: st.limits.zDMA, duration: opt.duration }); } // the DMA view is the closest permitted zoom
+    if (v === "dma") { const c = map.cameraForBounds(st.base.dma.bounds, { padding: DMAPAD() }); if (!c) return; map.easeTo({ center: c.center, zoom: st.limits.zDMA, duration: opt.duration }); } // the DMA view is the closest permitted zoom
     else if (v === "venue") { const L = O.location; if (!st.limits || !L || !st.P.nearest(+L.lat, +L.lon)) { note("The saved venue is outside the model data area."); return; } map.easeTo({ center: [+L.lon, +L.lat], zoom: Math.min(map.getZoom() + 1, map.getMaxZoom()), duration: opt.duration }); }
     else map.fitBounds(TRISTATE, opt); // fixed Tri-State bounds, independent of how large the model data area is
     st.view = v; O.store.set("maps2_view", v); document.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === v))); syncLabels();
@@ -361,7 +365,7 @@
     /* phones: the info box sits just below the (wrapping) control rows */
     const place = () => { $("mapInfo").style.top = innerWidth < 700 ? `${$("mapCtl").offsetTop + $("mapCtl").offsetHeight + 4}px` : ""; };
     if (window.ResizeObserver) new ResizeObserver(place).observe($("mapCtl")); place(); syncLabels();
-    let rz = null; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { limits(); place(); syncLabels(); }, 200); });
+    let rz = null; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { st.map.resize(); limits(); place(); syncLabels(); }, 200); });
     st.layer = layer; window.__maps = st; // test hook (read-only use)
     window.MapEmbed = {
       state: embedState,

@@ -6,6 +6,7 @@
    "More details" (#secDetails), which each case opens first; the export image and hourly display link are the Share menu's.
    Usage: node tools/event-hourly-charts-check.js [screenshot-dir] */
 'use strict';
+const { personal } = require('../tests/fixtures/em-profile.js');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(require('node:os').tmpdir(), 'event-hourly-charts')); fs.mkdirSync(out, { recursive: true });
 const FIXES = { winter: fs.readFileSync(path.join(root, 'tests/fixtures/event-winter-data.js'), 'utf8'), orlando: fs.readFileSync(path.join(root, 'tests/fixtures/event-orlando-data.js'), 'utf8') };
@@ -23,7 +24,7 @@ async function open(browser, base, wx, device, theme, lightning = false) {
   await p.addInitScript((t) => { localStorage.setItem('ops_theme', JSON.stringify(t)); localStorage.setItem('beta_analytics_optout', '1'); window.print = () => {}; }, theme);
   await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.origin !== base) return r.fulfill({ status: 200, body: '' });
     if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: FIX + '\n' + fs.readFileSync(path.join(root, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
-  await p.goto(`${base}/event-beta.html?wx=${wx}${lightning ? '&lightning=1' : ''}`);
+  await p.goto(personal(`${base}/event-beta.html?wx=${wx}${lightning ? '&lightning=1' : ''}`));
   await p.waitForFunction(() => document.body.dataset.loaded, null, { timeout: 20000 });
   await p.evaluate(() => { document.getElementById('secDetails').open = true; document.getElementById('evCharts').scrollIntoView(); }); await p.waitForTimeout(400);
   return { ctx, p, errors };
@@ -129,10 +130,11 @@ const facts = (p) => p.evaluate(() => {
       check(f.targets && !f.labelsTouch, `${L} window bars are at least 44 px touch targets; time labels never touch`);
       check(f.labelsClear, `${L} bar labels and part names are whole and drawn above the selected-hour line`);
       check(theme === 'dark' ? /rgb\((1[0-9]|2[0-9]|[0-9]),/.test(f.panel) && /rgb\(2[0-9]{2},/.test(f.text) : /rgb\(255, 255, 255\)/.test(f.panel) && /rgb\(([0-9]|1[0-9]|2[0-9]),/.test(f.text), `${L} ${theme} theme panel ${f.panel}, text ${f.text}`);
-      check(Object.values(T).every((t) => !t.tier || (t.badge || /^(Moderate|High)$/.test(t.value))), `${L} every coloured tile also says its level in words`);
+      check(Object.values(T).every((t) => !t.tier || (t.badge || /^(Marginal|Elevated|High)$/.test(t.value))), `${L} every coloured tile also says its level in words`);
       if (kind === 'rainy') {
-        check(T.rain && T.rain.value === '1.28' && /Range across models 0\.\d\d–1\.\d\d in/.test(T.rain.text) && T.rain.tier, `${L} rain total 1.28 in with the range across models, flagged (${T.rain && T.rain.text})`);
-        check(T.rate && T.rate.value === '0.17' && /^Heaviest rain rate 0\.17 in\/hr/.test(T.rate.text) && /Around 5 PM/.test(T.rate.text) && /^Rain total 1\.28 in /.test(T.rain.text), `${L} heaviest rain rate 0.17 in/hr around 5 PM, the total in in (${T.rate && T.rate.text})`);
+        /* the event's own hours (the hours ending after its start through its end); 1.28 was the old window, one hour early */
+        check(T.rain && T.rain.value === '1.20' && /Range across models 0\.\d\d–1\.\d\d in/.test(T.rain.text) && T.rain.tier, `${L} rain total 1.20 in with the range across models, flagged (${T.rain && T.rain.text})`);
+        check(T.rate && T.rate.value === '0.17' && /^Heaviest rain rate 0\.17 in\/hr/.test(T.rate.text) && /Around 5 PM/.test(T.rate.text) && /^Rain total 1\.20 in /.test(T.rain.text), `${L} heaviest rain rate 0.17 in/hr around 5 PM, the total in in (${T.rate && T.rate.text})`);
         check(Object.values(T).every((t) => t.cover === 'all' && !/Partial coverage|No data/.test(t.text)), `${L} full coverage: no coverage note on any tile`);
         check(!T.gust && /^Gusts up to 16 mph · below your 25 mph limit, not a concern$/.test(f.gustLine || ''), `${L} gusts not flagged: no tile, one muted line (${f.gustLine})`);
         check(T.snow && T.snow.value === '0.3' && /7:1, before melting/.test(T.snow.text), `${L} a mix hour makes the event wintry: snow tile 0.3 in (${T.snow && T.snow.text})`);
@@ -141,7 +143,7 @@ const facts = (p) => p.evaluate(() => {
       }
       if (kind === 'windy') {
         check(T.gust && T.gust.value === '28' && /Around 2 PM/.test(T.gust.text) && T.gust.tier === 'monitor' && T.gust.badge === 'Gusts rating: watch', `${L} gusts flagged: Peak gusts tile 28 mph around 2 PM, Watch (${T.gust && T.gust.text})`);
-        check(T.lightning && T.lightning.value === 'Moderate' && /not detected lightning/.test(T.lightning.text), `${L} lightning flagged: tile with its level word (${T.lightning && T.lightning.text})`);
+        check(T.lightning && T.lightning.value === 'Marginal' && /not detected lightning/.test(T.lightning.text), `${L} lightning flagged: tile with its level word (${T.lightning && T.lightning.text})`);
         check(!T.snow && !f.gustLine, `${L} no snow tile (not wintry) and no duplicate gust line`);
       }
       if (kind === 'wintry') check(T.snow && T.snow.value === '1.9' && T.snow.tier === 'action' && T.snow.badge === 'Snow rating: likely disruptive' && f.types === 'Rain>Mix>Snow', `${L} wintry: snow tile 1.9 in, Likely disruptive (${T.snow && T.snow.text}); types ${f.types}`);
@@ -223,7 +225,7 @@ const facts = (p) => p.evaluate(() => {
           if (u.pathname === '/assets/beta-event.js') return r.fulfill({ contentType: 'application/javascript', body: FIX + '\n' + fs.readFileSync(path.join(root, 'assets/beta-event.js'), 'utf8') }); return r.continue(); });
         await q.goto(url); await q.waitForFunction(() => document.querySelector('#evCharts .evc-card'), null, { timeout: 20000 }); await q.waitForTimeout(500);
         const v = await q.evaluate(() => ({ shown: (() => { const d = document.getElementById('secHourly'); return !d.hidden && d.getBoundingClientRect().height > 0 && !!document.querySelector('#evGrid table'); })(), scrolled: Math.round(scrollY), top: Math.round(document.getElementById('secHourly').getBoundingClientRect().top), name: document.getElementById('evName').textContent, stored: Object.keys(localStorage).filter((k) => /beta_events/.test(k)).length }));
-        check(/#hourly$/.test(url) && /[?&]e=/.test(url) && v.shown && v.scrolled > 0 && v.top >= -2 && v.top < 200 && /FC Cincinnati/.test(v.name) && !errs2.length, `display link opens Hour by hour in a signed-out browser (section with its table, scrolled ${v.scrolled}px, ${v.top}px from top, "${v.name}")`);
+        check(new URLSearchParams(new URL(url).hash.slice(1)).get('v') === 'hourly' && new URLSearchParams(new URL(url).hash.slice(1)).has('e') && !/[?&]e=/.test(url) && v.shown && v.scrolled > 0 && v.top >= -2 && v.top < 200 && /FC Cincinnati/.test(v.name) && !errs2.length, `display link opens Hour by hour in a signed-out browser (section with its table, scrolled ${v.scrolled}px, ${v.top}px from top, "${v.name}")`);
         await ctx2.close();
       } else await ctx.close();
     }

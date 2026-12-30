@@ -7,8 +7,7 @@
 <meta name="description" content="Preview: official severe warnings, watches, SPC Mesoscale Discussions and Day 1–2 outlooks on one map, with a venue view.">
 <meta name="robots" content="noindex">
 <link rel="icon" href="assets/icon.svg?v=05c4bd5103" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&display=swap">
+<link rel="stylesheet" href="assets/fonts/archivo-black.css?v=762db27822">
 <!--load-guard--><script>/* Load guard (managed by tools/stamp-assets.js). Shown only if a page script fails to download or throws. */
 (function () { var shown = false;
   function show(msg) { if (shown) return; shown = true;
@@ -27,10 +26,10 @@
   });
 })();</script><!--/load-guard-->
 <link rel="stylesheet" href="assets/vendor/maplibre-gl-4.7.1.css?v=576b085fdd">
-<link rel="stylesheet" href="assets/ops.css?v=b0965ef914">
-<link rel="stylesheet" href="assets/threats.css?v=bd78f7c394">
+<link rel="stylesheet" href="assets/ops.css?v=7b8617d84b">
+<link rel="stylesheet" href="assets/threats.css?v=69f68c71f0">
 </head>
-<body class="threats-page">
+<body class="threats-page" data-credit="Data: NOAA (NWS, SPC, WPC, NHC, NESDIS), FAA, EPA AirNow, NIFC; archived NWS texts via Iowa Environmental Mesonet">
 <main class="tx" id="tx">
   <h1 class="sr-only">Weather threats</h1>
   <div class="tx-demo noprint" id="txDemo" role="region" aria-label="Demo controls">
@@ -88,7 +87,7 @@
       <div class="tx-top" id="txTop">
        <div class="tx-toolbar" id="txToolbar" role="toolbar" aria-label="Map controls: time, layers and map area">
         <div class="tx-when" id="txWhen">
-          <button type="button" class="tx-lyrbtn" id="txWhenBtn" aria-expanded="false" aria-controls="txWhenPop" aria-haspopup="true"><span class="tx-gl">Time</span><span class="tx-lyrsum" id="txWhenSum">Active now</span><span class="tx-caret" aria-hidden="true">▾</span></button>
+          <button type="button" class="tx-lyrbtn" id="txWhenBtn" aria-expanded="false" aria-controls="txWhenPop" aria-haspopup="true"><span class="tx-gl">Time</span> <span class="tx-lyrsum" id="txWhenSum">Active now</span><span class="tx-caret" aria-hidden="true">▾</span></button>
           <div class="tx-whenpop" id="txWhenPop" hidden>
             <div class="tx-time" role="group" aria-label="Forecast time: changes what time the map shows">
               <button type="button" class="tx-tb" data-view="outlook" aria-pressed="false">Next 7 days</button>
@@ -102,7 +101,7 @@
           </div>
         </div>
         <div class="tx-lyr" id="txLyr">
-          <button type="button" class="tx-lyrbtn" id="txLayersBtn" aria-expanded="false" aria-controls="txLayersPop" aria-haspopup="true"><span class="tx-gl">Layers</span><span class="tx-lyrsum" id="txLayersSum">None selected</span><span class="tx-caret" aria-hidden="true">▾</span></button>
+          <button type="button" class="tx-lyrbtn" id="txLayersBtn" aria-expanded="false" aria-controls="txLayersPop" aria-haspopup="true"><span class="tx-gl">Layers</span> <span class="tx-lyrsum" id="txLayersSum">None selected</span><span class="tx-caret" aria-hidden="true">▾</span></button>
           <div class="tx-lyrpop" id="txLayersPop" hidden role="group" aria-label="Layers: turn hazards on or off (several can be on together)">
             <p class="tx-lyrauto" id="txAutoNote" hidden></p>
             <fieldset class="tx-lyrfs tx-lyrmain"><legend>On the map</legend>
@@ -182,25 +181,25 @@
     </aside>
   </div>
 </main>
-<script src="assets/ops-core.js?v=b72418df92"></script>
-<script src="assets/ops-data.js?v=e1c5304b67"></script>
-<script src="assets/ops.js?v=4e1ec76653"></script>
+<script src="assets/ops-core.js?v=27a42b3e7f"></script>
+<script src="assets/ops-data.js?v=d8e25c9b10"></script>
+<script src="assets/ops.js?v=6277f0f69f"></script>
 <script src="assets/vendor/maplibre-gl-4.7.1.js?v=be9633c4d8"></script>
 <script src="assets/predictable-basemap.js?v=55500bf537"></script>
 <script src="assets/vendor/d3-array-3.2.4.js?v=80aa70d0cd"></script>
 <script src="assets/vendor/d3-contour-4.0.2.js?v=78e1d80350"></script>
 <script src="assets/vendor/d3-delaunay-6.0.4.js?v=efc726aa8a"></script>
 <script src="assets/threats-contours.js?v=2f0dc34948"></script>
-<script src="assets/threats-core.js?v=082bdb6545"></script>
+<script src="assets/threats-core.js?v=408e0c2c63"></script>
 <script src="assets/threats-demo.js?v=ecef6ab463"></script>
 <script src="assets/severe-daily-core.js?v=8b3bc7c800"></script>
-<script src="assets/threats-feeds.js?v=77cef25d14"></script>
+<script src="assets/threats-feeds.js?v=d8d1ccc3fb"></script>
 <script src="assets/threats-enroute.js?v=aa01a5cebb"></script>
 <script src="assets/threats-gtg.js?v=90a6946eed"></script>
 <script src="assets/threats-ifi.js?v=1a8301f4fa"></script>
-<script src="assets/threats-outlook.js?v=99aaeb5204"></script>
+<script src="assets/threats-outlook.js?v=fa62ac8686"></script>
 <script src="assets/threats-live.js?v=22ae421870"></script>
 <script src="assets/nws-alert-colors.js?v=833f771362"></script>
-<script src="assets/threats.js?v=9ad58c31c3"></script>
+<script src="assets/threats.js?v=9184bfcac4"></script>
 </body>
 </html>

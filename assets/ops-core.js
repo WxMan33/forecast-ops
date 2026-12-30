@@ -113,6 +113,13 @@
       }
       return { ms, mode, consistent: !tz || ms.every((m, i) => time.toLocal(m, tz) === times[i].slice(0, 16)) };
     },
+    /* Status-chip clock with its zone named, e.g. "4:48PM EST": in the page's zone when given (the zone the page says its
+       times are in), else the browser's. Never a bare clock time. */
+    clockStamp(ms, tz) {
+      let t; try { t = new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz || undefined }); } catch (e) { t = new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }); tz = undefined; }
+      const z = time.abbr(ms, tz || undefined);
+      return t.replace(/\s/g, "").toUpperCase() + (z ? " " + z : "");
+    },
     /* Short zone name at an instant, e.g. "EDT". */
     abbr(ms, tz) { try { return new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "short" }).formatToParts(new Date(ms)).find((p) => p.type === "timeZoneName").value; } catch (e) { return ""; } },
   };
@@ -151,14 +158,15 @@
         { id: "gem_seamless", name: "GEM", w: 1, on: false },
         { id: "ukmo_seamless", name: "UKMO", w: 1, on: false },
         { id: "meteofrance_seamless", name: "Météo-France", w: 0.75, on: false },
-        { id: "jma_seamless", name: "JMA", w: 0.75, on: false },
+        /* JMA is not offered: its redistribution and commercial terms are unconfirmed. Off by default before, it still
+           came in through the "Equal raw consensus" preset or a custom recipe. Saved weights naming it are ignored. */
       ],
       /* Sources inside the blend that are not Open-Meteo deterministic models. Each has ONE total
          weight; an ensemble's weight is shared equally by its members, so member count never decides
          its influence. Default weights here are the user's stated preference, not verified skill. */
       extra: [
         { id: "nws", name: "NWS point forecast", w: 3, kind: "nws", note: "NWS gridded forecast. Precip and snow come from its multi-hour interval totals." },
-        { id: "ecmwf_ens", name: "ECMWF ENS", w: 4, kind: "ens", ens: "ecmwf_ifs025", note: "51 members; the system's weight is shared by its members." },
+        { id: "ecmwf_ens", name: "ECMWF ENS", w: 4, kind: "ens", ens: "ecmwf_ifs025", note: "The system's weight is shared by its members." },
         { id: "gefs", name: "GEFS", w: 0.75, kind: "ens", ens: "gfs025", note: "31 members; the system's weight is shared by its members." },
         { id: "rrfs_ens", name: "RRFS ensemble (5 members)", w: 1.25, kind: "ens", ens: "ncep_rrfs_conus_ensemble", note: "Five RRFS perturbed members, not the full time-lagged REFS product. One system weight shared across its five members. Only covered variables and windows contribute." },
       ],
@@ -197,10 +205,11 @@
     },
     /* Ensembles used inside the blend (temperature and precipitation). */
     /* Open-Meteo metadata ids (static/meta.json) per blend source: provider-reported latest run. Seamless
-       products combine several runs; the listed component is the global one. */
+       products combine several runs; the listed component is the global one. The RRFS ensemble has no metadata file
+       (static/meta.json answers 404, checked Dec 26), so it is left out rather than asked and failed on every load. */
     metaIds: { ecmwf_ifs025: "ecmwf_ifs025", ecmwf_aifs025_single: "ecmwf_aifs025_single", gfs_seamless: "ncep_gfs013", ncep_nbm_conus: "ncep_nbm_conus", gfs_hrrr: "ncep_hrrr_conus",
-      ncep_rrfs_conus: "ncep_rrfs_conus", rrfs_ens: "ncep_rrfs_conus_ensemble", icon_seamless: "dwd_icon", gem_seamless: "cmc_gem_gdps", ukmo_seamless: "ukmo_global_deterministic_10km",
-      ecmwf_ens: "ecmwf_ifs025_ensemble", gefs: "ncep_gefs025" },
+      ncep_rrfs_conus: "ncep_rrfs_conus", icon_seamless: "dwd_icon", gem_seamless: "cmc_gem_gdps", ukmo_seamless: "ukmo_global_deterministic_10km",
+      meteofrance_seamless: "meteofrance_arpege_world025", ecmwf_ens: "ecmwf_ifs025_ensemble", gefs: "ncep_gefs025" },
     blendEns: {
       id: "blendEns", base: ENSEMBLE, params: US, days: 7, ensemble: true, require: ["temperature_2m"],
       models: [
@@ -334,6 +343,15 @@
         const p = nws.prorate(md.iv[hv], s, e);
         return p == null ? null : { v: p, prorated: true, range: [t.lower, t.upper] };
       }
+      /* a model's snowfall past its hourly range comes in longer windows (NBM: 6 h past f048): its hours plus whole windows count
+         when they fill the window exactly; a window that only partly overlaps gives no total (no prorating) */
+      if (hv === "snowfall" && how === "sum" && data && md.iv && md.iv[hv] && use.length && !stats.complete(md.h[hv], use)) {
+        const s = data.ms[use[0]] - 3600e3, e = data.ms[use[use.length - 1]];
+        if (e - s !== use.length * 3600e3) return null;
+        const hrs = use.filter((i) => md.h[hv][i] != null && isFinite(md.h[hv][i])).map((i) => ({ s: data.ms[i] - 3600e3, e: data.ms[i], v: Math.max(0, md.h[hv][i]) }));
+        const t = nws.totalOver([...hrs, ...md.iv[hv].filter((x) => !hrs.some((h) => x.s < h.e && h.s < x.e))], s, e);
+        return t.covers && t.exact ? { v: t.lower, windows: true } : null;
+      }
       if (own != null) return { v: own };
       const v = blend.reduce(md.h[hv], use, how);
       return v == null ? null : { v };
@@ -399,10 +417,20 @@
       const wind = one("wind_speed_10m", "max", idx, null);
       const windDir = blend.windDirection(data, ids, (id) => blend.w(ws, rules, id, "wind_speed_10m"), idx);
       const srcHighs = hi.parts.map((p) => p.v);
+      const ensR = { hi: eq("temperature_2m", "max", idx), lo: eq("temperature_2m", "min", idx), qpf: eq("precipitation", "sum", A) };
+      /* modelsOnly: the recipe (opts.recipe: weights before unloaded sources drop out; else ws) weights an ensemble but none
+         has a value for this field and window, so the spread covers
+         deterministic models (and NWS) only and can look narrower than usual; pages label it instead of narrowing silently */
+      const recipe = opts.recipe || ws, wantedEns = config.blend.extra.filter((e) => e.kind === "ens" && (recipe[e.id] || 0) > 0), ensWanted = wantedEns.length > 0;
+      const modelsOnly = { hi: ensWanted && hi.v != null && !ensR.hi, lo: ensWanted && lo.v != null && !ensR.lo, qpf: ensWanted && qpf.v != null && !ensR.qpf };
+      /* why: "down" when any of the recipe's ensembles did not load (the same for every day, so pages say it once);
+         "range" when all of them loaded but none has a value here, usually past their forecast length (e.g. RRFS after
+         ~60 h). The recipe says which ensembles were wanted; ws (unloaded sources dropped) says which loaded. */
+      const modelsOnlyWhy = !(modelsOnly.hi || modelsOnly.lo || modelsOnly.qpf) ? null : wantedEns.every((e) => (ws[e.id] || 0) > 0 && data.models[e.id]) ? "range" : "down";
       return {
         hi: hi.v, lo: lo.v, qpf: qpf.v, sn: sn.v, pop: pop.v, gust: gust.v, feel: feel.v, dew: dew.v, wind: wind.v, windDir: windDir.deg, windCalm: windDir.calm, windVariable: windDir.variable,
         hiR: [hi.p10, hi.p90], loR: [lo.p10, lo.p90], qpfR: [qpf.p10, qpf.p90], snR: [sn.p10, sn.p90],
-        ensR: { hi: eq("temperature_2m", "max", idx), lo: eq("temperature_2m", "min", idx), qpf: eq("precipitation", "sum", A) },
+        ensR, modelsOnly, modelsOnlyWhy,
         qpfBounds: qpf.bounds, snBounds: sn.bounds,
         chance: blend.ensChance(data, ids, (id) => blend.w(ws, accRules, id, "precipitation"), A, 0.01),
         parts: { hi: hi.parts, lo: lo.parts, qpf: qpf.parts, sn: sn.parts },
@@ -1565,6 +1593,39 @@
       const status = both ? "both" : per.some((x) => x.none) || per.length < 2 ? "unavailable" : either.length ? "either" : "none";
       return { status, both, either, missing, hours: idx.length };
     },
+    /* Snow hours, replay preview candidate (heads-up#76 8073766950; archive only, not live). Two scores kept apart:
+       A "measurable precip with snow indicated": the model's own snow signal AND at least 0.01" hourly liquid equivalent;
+       B new snowfall of 0.1" or more in the hour. B is never ORed into A, and snowfall under the A gate stays in totals.
+       Flurries: a snow signal with positive precipitation (or positive model snow) under 0.01". Dry flag: a snow signal with neither;
+       the operator view leaves those out. Valid window: a replay model row holds APCP and ASNOW accumulated over the
+       hour ending at its valid time, and its type flag at that instant, so a flag is not evidence of snow all hour.
+       in: rows [{p, sn, ty} | null]; out: {hours: [{signal, a, b, flurries, dryFlag, missing}], counts} */
+    SH: { liqIn: 0.01, snowIn: 0.1 },
+    snowHours(rows) {
+      const P = winter.SH, e = 1e-9;
+      const hours = rows.map((r) => {
+        if (r == null) return { missing: true, signal: null, a: null, b: null, flurries: null, dryFlag: null };
+        /* the archive rounds precipitation to 0.001": an hour at 0.000 with positive model snow still had some, so it is flurries */
+        const signal = r.ty === "snow", p = r.p == null ? null : r.p, some = p != null && (p > 0 || (r.sn || 0) > 0);
+        return { missing: false, signal, a: signal && p != null ? p >= P.liqIn - e : signal ? null : false,
+          b: r.sn == null ? null : r.sn >= P.snowIn - e, flurries: signal && some && p < P.liqIn - e, dryFlag: signal && p === 0 && !some };
+      });
+      const c = (k) => hours.filter((h) => h[k] === true).length;
+      return { hours, counts: { a: c("a"), b: c("b"), flurries: c("flurries"), dryFlag: c("dryFlag"), signal: c("signal"), missing: c("missing"),
+        precipMissing: hours.filter((h) => h.signal && h.a === null).length } };
+    },
+    /* Archive model rows hold precipitation and snow for the hour ENDING at their valid time (row i: valid start + i h).
+       A timeline column i is the hour from start + i h to start + (i + 1) h, the hour its observed report comes from.
+       So column i takes row i + 1, and the last column, whose hour ends past the rows, has no data (null, never dry). */
+    hourEndingToColumns(rows) { return rows.map((_, i) => (i + 1 < rows.length ? rows[i + 1] : null)); },
+    /* Observed snow occurrence for one hour, kept apart from the model scores: "snow" (snow reported with 0.01" or more,
+       or with no precipitation amount), "trace" (snow reported, less than 0.01"), "none", or null when the report is missing.
+       in: {types: ["snow"|...], p: inches | null} | null */
+    observedSnow(o) {
+      if (o == null || !Array.isArray(o.types)) return null;
+      if (!o.types.includes("snow")) return "none";
+      return o.p != null && o.p < winter.SH.liqIn - 1e-9 ? "trace" : "snow";
+    },
     topImpact(t, fmt, range = null) {
       const T = winter.TL, n = (x, d = 1) => (x < 10 ? x.toFixed(d) : x.toFixed(0)), rng = range || ((a, b) => `${fmt(a)} – ${fmt(b)}`);
       const known = t.hours.some((h) => !h.past && (h.model.type !== undefined || h.nws.type !== undefined || h.nws.gustMph != null || h.nws.visMi != null));
@@ -1601,6 +1662,9 @@
     hourly: ["temperature_2m", "dew_point_2m", "wet_bulb_temperature_2m", "precipitation", "rain", "showers", "snowfall", "weather_code", "surface_pressure", "soil_temperature_0cm",
       ...LEVELS.filter((p) => p >= 500).flatMap((p) => [`temperature_${p}hPa`, `geopotential_height_${p}hPa`, `relative_humidity_${p}hPa`])],
   };
+  /* Event Manager's winter box: the same deterministic set without UKMO. UKMO data is CC BY-SA, whose share-alike term
+     could attach to a paid brief that adapts it; the other sources are public domain or CC BY. The Winter page keeps UKMO. */
+  config.emWinterDet = { ...config.winterDet, id: "emWinterDet", models: config.winterDet.models.filter((m) => m.id !== "ukmo_seamless") };
 
   /* ======================= verification records ======================= */
   /* One record per source per valid window, so alternatives can later be scored against observations. */
@@ -1611,7 +1675,39 @@
     },
   };
 
-  const OpsCore = { stats, time, TIERS, maxTier, config, blend, thunder, severe, winter, changes, event, nws, verify, MS };
+  /* U.S. place search over the Census places list (data/census/us-places.json: [name, state, lat, lon, pop], public
+     domain). match(list, query, { count, states }) -> [{ name, st, lat, lon, pop }]: exact name first, then names that
+     start with the query, then names with a word that does; bigger places first within each; places with
+     pop 0 (no 2020 count, or a count of 0) after places of any size. "City, ST", "City ST" or "City, State" narrows to that state (states: name -> abbreviation). */
+  const places = {
+    keys: new WeakMap(),
+    norm(s) {
+      return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[.'’]/g, "").replace(/[^a-z0-9]+/g, " ").trim()
+        .replace(/\b(saint)\b/g, "st").replace(/\b(mount)\b/g, "mt").replace(/\b(fort)\b/g, "ft");
+    },
+    match(list, query, { count = 6, states = {} } = {}) {
+      let q = String(query || "").trim(), st = null;
+      const abbr = new Set(Object.values(states)), byName = Object.fromEntries(Object.entries(states).map(([n, a]) => [places.norm(n), a]));
+      /* the state, if any, is the last 1-3 words ("Kansas City MO", "Charleston West Virginia"), longest first */
+      const words = q.split(/[\s,]+/).filter(Boolean);
+      for (let k = Math.min(3, words.length - 1); k >= 1; k--) {
+        const t = words.slice(-k).join(" "), a = k === 1 && t.length === 2 && abbr.has(t.toUpperCase()) ? t.toUpperCase() : byName[places.norm(t)];
+        if (a) { q = words.slice(0, -k).join(" "); st = a; break; }
+      }
+      const n = places.norm(q), n0 = n.replace(/ /g, ""); if (n.length < 2) return [];
+      let keys = places.keys.get(list); if (!keys) places.keys.set(list, (keys = list.map((r) => { const k = places.norm(r[0]); return [k, k.replace(/ /g, "")]; }))); // once per list
+      const hits = [];
+      for (let i = 0; i < list.length; i++) {
+        const r = list[i]; if (st && r[1] !== st) continue;
+        const [k, k0] = keys[i];
+        const tier = k === n ? 0 : k.startsWith(n) || k0.startsWith(n0) ? 1 : (" " + k).includes(" " + n) ? 2 : -1; // spaces ignored: "O Fallon" = "OFallon" = O'Fallon
+        if (tier >= 0) hits.push([tier, r]);
+      }
+      hits.sort((a, b) => a[0] - b[0] || (b[1][4] > 0) - (a[1][4] > 0) || b[1][4] - a[1][4]);
+      return hits.slice(0, count).map(([, r]) => ({ name: r[0], st: r[1], lat: r[2], lon: r[3], pop: r[4] }));
+    },
+  };
+  const OpsCore = { stats, time, TIERS, maxTier, config, blend, thunder, severe, winter, changes, event, nws, verify, places, MS };
   if (typeof module !== "undefined" && module.exports) module.exports = OpsCore;
   root.OpsCore = OpsCore;
 })(typeof self !== "undefined" ? self : globalThis);

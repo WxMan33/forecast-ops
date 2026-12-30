@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   const O = window.Ops, $ = O.$, C = O.Core, CFG = C.config;
-  O.shell("home", "Overview");
+  O.shell("home", "Home");
   document.title = O.BRAND.name;
 
   /* core-tool tiles and the quieter links: icons, and links that carry the forecast point like the nav does (Maps and
@@ -68,6 +68,22 @@
     /* Same requests as the tool pages for forecast reuse across navigation. */
     const bDays = Math.max(3, O.savedDays(CFG.blend));
     let data;
+    /* commercial profile (Brad's Dec 29 line, item 3): the NWS forecast and our own NOAA and ECMWF point files, through the
+       same assembly as Model Blend (assets/point-sources.js), with no Open-Meteo request of any kind. Thunder and the
+       ensemble snow odds say "not available", as on Event Manager; a place outside our point sites says "Not covered". */
+    if (O.Data.commercial) {
+      const PS = window.PointSources;
+      const [NW, RF, ...files] = await Promise.all([O.Data.loadNWS(where), PS.nearRrfs(where) ? O.Data.getJSON(O.Data.RRFS_FEED, 2).catch(() => null) : null,
+        ...PS.SOURCES.map((s) => O.Data.getJSON(O.Data.pointsUrl(s.file), 10).catch(() => null))]);
+      if (request !== runGen) return;
+      $("days").setAttribute("aria-busy", "false");
+      const B = O.Data.nwsAxis(NW, bDays);
+      if (B.empty) { showUnavailable(); return; }
+      B.commercialInputs = { files, RF, where }; B.problems = B.problems || []; B.viewedAt = Date.now();
+      viewState = { B, T: { empty: true, problems: [], commercial: true }, W: { empty: true, problems: [], commercial: true }, NW, BE: { empty: true }, RB, wsT, wsW };
+      renderLoaded(viewState);
+      return;   // the Open-Meteo requests below are never reached on the commercial profile
+    }
     try {
       data = await Promise.all([
         O.Data.loadModels(CFG.blend, { ...where, days: bDays }),
@@ -93,6 +109,9 @@
   function renderLoaded({B,T,W,NW,BE,RB,wsT,wsW}, record=true) {
     const nwsOk = NW && NW.ok;
     C.blend.addSources(B, BE, nwsOk ? C.nws.onAxis(NW, B.ms) : null);
+    const PS = window.PointSources, com = !!B.commercialInputs;
+    if (com && !B.commercialSources) B.commercialSources = PS.assemble(B, { ...B.commercialInputs, params: CFG.blend.params });
+    if (com) O.creditEcmwf(B.commercialSources.used.some((u) => /^ecmwf_/.test(u.id)));
     const wsB = {}; Object.keys(RB.ws).forEach((id) => { if (B.models && B.models[id] && RB.ws[id] > 0) wsB[id] = RB.ws[id]; });
     const optB = { rules: RB.rules };
     const planning = window.ForecastClock.periods(C, B.tz, Date.now());
@@ -129,8 +148,8 @@
         <div class="msg">${localStamp(r.period.s)}–${localStamp(r.period.e)} · ${O.tzShort(B.tz)}</div>
         <div class="r"><span>Precip</span><b>${f(r.qpf, 2, '"')} · ${O.pct5(r.pop)}</b></div>
         <div class="r"><span>Peak gust</span><b>${f(r.gust, 0, " mph")}</b></div>
-        <div class="r"><span>Snow (ens.)</span><b>${!w || !w.st.used ? "—" : `any ${pctTxt(w.st.P[0.1])} · 1"+ ${pctTxt(w.st.P[1])}`}</b></div>
-        <div class="r" style="align-items:center"><span>Thunder</span><a href="thunder.html" style="text-decoration:none">${O.badge({ tier: t, limited: lim.length > 0, missing: miss })}</a></div>
+        <div class="r"><span>Snow (ens.)</span><b>${com ? '<span class="msg">not available</span>' : !w || !w.st.used ? "—" : `any ${pctTxt(w.st.P[0.1])} · 1"+ ${pctTxt(w.st.P[1])}`}</b></div>
+        <div class="r" style="align-items:center"><span>Thunder</span>${com ? '<b><span class="msg">not available</span></b>' : `<a href="thunder.html" style="text-decoration:none">${O.badge({ tier: t, limited: lim.length > 0, missing: miss })}</a>`}</div>
         ${hot.length ? `<div class="msg">thunder signal ${O.fmtHour(O.hourOf(T.times[hot[0]]))}–${O.fmtHour((O.hourOf(T.times[hot[hot.length - 1]]) + 1) % 24)}</div>` : ""}
         ${nwsOk ? (() => { const p=NW.periods.find(p=>p.isDaytime===(r.period.kind==='high')&&p.s<r.period.e&&p.e>r.period.s);return p?`<div class="r nwsrow"><span><span class="src-nws">NWS</span> ${O.esc(p.name)}</span><b>${p.temp}°</b></div><div class="msg">${O.esc(p.short)}</div>`:''; })() : ""}
         <div class="msg">${r.contrib.length} blend sources · ${w ? `${w.st.used}/${w.st.total} members` : "no ensemble"}</div>
@@ -148,19 +167,20 @@
       word: planning.remaining || planning.primary[0].label==='Tonight' ? "TONIGHT + TOMORROW" : "NEXT 48 HOURS", note: "Planning periods · low/high explicitly labeled",
       stats: [
         { num: f(qpf, 2, '"'), unit: "total precip" },
-        { num: pctTxt(p1), unit: 'chance of 1"+ snow' },
-        { num: O.TIER[worst].word, unit: "thunder signal", color: O.TIER[worst].rank >= 1 ? O.TIER[worst].color : undefined },
+        { num: com ? "—" : pctTxt(p1), unit: com ? "snow odds not available" : 'chance of 1"+ snow' },
+        com ? { num: "—", unit: "thunder not available" } : { num: O.TIER[worst].word, unit: "thunder signal", color: O.TIER[worst].rank >= 1 ? O.TIER[worst].color : undefined },
       ],
     });
     /* tile status lines: the same numbers as the snapshot below, so the tiles never say something the panel doesn't */
     { const hi = rows.filter((r) => r.period.kind === "high").map((r) => r.hi).filter((x) => x != null), lo = rows.filter((r) => r.period.kind === "low").map((r) => r.lo).filter((x) => x != null),   /* the same high/low the period cards show */
       hotAll = cards.flatMap((c) => c.hot);
       tileStatus("blend", `48 h: <b>${f(qpf, 2, '"')}</b> precip${hi.length ? ` · high <b>${Math.round(Math.max(...hi))}°</b>` : ""}${lo.length ? ` · low <b>${Math.round(Math.min(...lo))}°</b>` : ""}`);
-      tileStatus("severe", `Thunder signal ${O.badge(worst)}${hotAll.length && TH ? ` <span class="msg">${O.fmtDay(O.dayOf(T.times[hotAll[0]])).slice(0, 3)} ${O.fmtHour(O.hourOf(T.times[hotAll[0]]))}</span>` : ""}`, worst);
+      if (com) tileStatus("severe", '<span class="msg">Thunder signal not available</span>'); else tileStatus("severe", `Thunder signal ${O.badge(worst)}${hotAll.length && TH ? ` <span class="msg">${O.fmtDay(O.dayOf(T.times[hotAll[0]])).slice(0, 3)} ${O.fmtHour(O.hourOf(T.times[hotAll[0]]))}</span>` : ""}`, worst);
       const wt = p1 == null ? null : p1 >= 0.4 ? "prepare" : p1 >= 0.1 ? "monitor" : "normal";
-      tileStatus("winter", p1 == null ? '<span class="msg">Snow odds unavailable</span>' : `1"+ snow in 48 h: <b>${pctTxt(p1)}</b>`, wt); }
-    O.dataStatus([...(nwsOk ? (NW.errors || []).map((x) => `NWS ${x}`) : [`NWS: ${NW ? NW.reason : "unavailable"}`]), ...B.problems.map((p) => `Blend · ${p}`), ...T.problems.map((p) => `Thunder · ${p}`), ...W.problems.map((p) => `Winter · ${p}`)]);
-    $("sumMsg").textContent = `${Object.keys(wsB).length} blend sources (${O.esc(C.blend.PRESETS[RB.preset].label)}) · ${TH ? TH.ids.length : 0} thunder models · ${mem.length} ensemble members · ${O.tzShort(B.tz)}`;
+      tileStatus("winter", com ? '<span class="msg">Snow odds not available</span>' : p1 == null ? '<span class="msg">Snow odds unavailable</span>' : `1"+ snow in 48 h: <b>${pctTxt(p1)}</b>`, wt); }
+    O.dataStatus([...(nwsOk ? (NW.errors || []).map((x) => `NWS ${x}`) : [`NWS: ${NW ? NW.reason : "unavailable"}`]), ...B.problems.map((p) => `Blend · ${p}`), ...T.problems.map((p) => `Thunder · ${p}`), ...W.problems.map((p) => `Winter · ${p}`), ...(com ? B.commercialSources.missing.map((m) => `${m.name}: ${m.why}`) : [])], B.tz);
+    if (com) $("sumMsg").textContent = `${PS.summary(B.commercialSources, !!nwsOk)} · ${O.tzShort(B.tz)}`;
+    else $("sumMsg").textContent = `${Object.keys(wsB).length} blend sources (${O.esc(C.blend.PRESETS[RB.preset].label)}) · ${TH ? TH.ids.length : 0} thunder models · ${mem.length} ensemble members · ${O.tzShort(B.tz)}`;
 
     const recipeKey = `${RB.preset}|${CFG.fingerprint(wsB)}|${CFG.fingerprint(wsT)}|${CFG.fingerprint(wsW)}|${JSON.stringify(RB.rules)}`;
     renderEventBriefing(B, T, W, TH, mem, wsB, nwsOk ? NW : null, optB, recipeKey);

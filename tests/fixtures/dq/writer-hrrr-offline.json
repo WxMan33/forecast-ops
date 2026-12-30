@@ -1,0 +1,110 @@
+{
+ "schema": 2,
+ "method": "noaa-points-v1",
+ "model": "hrrr",
+ "cycle": "2026-12-26T12:00:00Z",
+ "generatedAt": "2026-12-29T02:48:11Z",
+ "source": "https://noaa-hrrr-bdp-pds.s3.amazonaws.com/",
+ "attribution": "NOAA/NCEP HRRR via NOAA Open Data Dissemination; point values extracted by Forecast Ops",
+ "timezone": "UTC",
+ "times": [
+  "2026-12-26T12:00Z",
+  "2026-12-26T13:00Z",
+  "2026-12-26T14:00Z",
+  "2026-12-26T15:00Z"
+ ],
+ "units": {
+  "precipitation": "mm",
+  "temperature_2m": "\u00b0C"
+ },
+ "memberCount": 1,
+ "license": "public-domain",
+ "accumulation": "hour-ending",
+ "precipitation": "liquid-equivalent total for the hour ending at each time; longer source windows (3 h or 6 h) are under each member's intervals, never split into hours",
+ "snowfall": "not written: converting precipitation to snowfall is an owner decision",
+ "frozen_precip_percent": "GEFS CPOFP as published; null where the model has no precipitation (it writes -50 there)",
+ "qualityVersion": 1,
+ "quality": "each member's quality gives, for every field with a null, {code: [indices into times]}: na (not applicable: no accumulation at f000, an hour represented by an interval, no precipitation type when nothing is falling, percent frozen where nothing falls), upstream_unavailable (the source has no record for that step, checked against its index), missing (expected but absent, cause unknown), stale (carried from an older cycle) or error (our decode failed). Every null has exactly one code; any value with no code is ok, so a 0 is a real zero. qualityReasons gives the reason text per field and code",
+ "qualityReasons": {
+  "precipitation": {
+   "na": "no accumulation window at the analysis time (f000)",
+   "upstream_unavailable": "forecast-hour file not published (1 steps)"
+  },
+  "temperature_2m": {
+   "upstream_unavailable": "forecast-hour file not published (1 steps)"
+  }
+ },
+ "indexing": "unavailableHours and quality list indices into times (0-based), not forecast hours",
+ "points": [
+  {
+   "id": "cvg",
+   "name": "CVG",
+   "lat": 39.0,
+   "lon": -84.7,
+   "grid": {
+    "index": 0,
+    "lat": 39.0,
+    "lon": -84.7,
+    "dist_km": 1.0
+   },
+   "members": {
+    "deterministic": {
+     "hourly": {
+      "temperature_2m": [
+       0.0,
+       1.0,
+       null,
+       3.0
+      ],
+      "precipitation": [
+       null,
+       1.0,
+       null,
+       1.0
+      ]
+     },
+     "quality": {
+      "temperature_2m": {
+       "upstream_unavailable": [
+        2
+       ]
+      },
+      "precipitation": {
+       "na": [
+        0
+       ],
+       "upstream_unavailable": [
+        2
+       ]
+      }
+     }
+    }
+   }
+  }
+ ],
+ "missing": {},
+ "unavailableHours": {
+  "temperature_2m": [
+   2
+  ],
+  "precipitation": [
+   2
+  ]
+ },
+ "unavailableWhy": {
+  "temperature_2m": [
+   "forecast-hour file not published (1 steps)"
+  ],
+  "precipitation": [
+   "forecast-hour file not published (1 steps)"
+  ]
+ },
+ "stats": {
+  "messages": 5,
+  "bytes": 0,
+  "seconds": 0.0,
+  "errors": [],
+  "errorCount": 0
+ },
+ "note": "Produced by ws2's quality writer (forecast-ops 24493f5a, tools/noaa-points.py build) offline: tools/noaa-points-test.py offline_build(missing_hours=(2,)), synthetic network, forecast hour 2 not published. Not a forecast."
+}

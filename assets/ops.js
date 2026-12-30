@@ -77,7 +77,7 @@
   const PAGES = [
     /* the four core tools after Overview, then Maps (supporting analysis), then Events (a separate workflow). Thunder lives
        under Severe: its page keeps its own address and the Severe tab is marked current there. */
-    { href: "index.html", id: "home", label: "OVERVIEW", icon: "grid" },
+    { href: "index.html", id: "home", label: "HOME", icon: "grid" }, // Brad looked for "Home" (#261 preview); same page as before
     { href: "threats.html", id: "threats", label: "THREATS", icon: "alert" },
     { href: "blend.html", id: "blend", label: "MODEL BLEND", icon: "layers" },
     { href: "severe.html", id: "severe", label: "SEVERE", icon: "tornado", also: ["thunder"] },
@@ -105,6 +105,7 @@
 
   function shell(pageId, title, opts = {}) {
     const fp = opts.forecastPoint !== false, sub = opts.subtitle || SUBTITLES[pageId] || "";
+    keepProfile = opts.keepProfile !== false;
     document.title = `${title} · ${BRAND.name}`;
     /* embed=1 (a page shown inside another page, e.g. the map in the beta briefings): no header,
        navigation, alerts or footer; the theme follows the host page through shared storage */
@@ -148,12 +149,13 @@
     { const h = $("headline"); shellHeadline = h ? h.innerHTML : null; }
     foldSide();
 
+    /* a page that uses other sources names them in <body data-credit>; otherwise the Open-Meteo + NWS credit */
     const foot = document.createElement("footer");
     foot.className = "foot";
     /* beta preview builds (served from the preview host) carry no verification links */
     const preview = /(^|\.)githack\.com$|(^|\.)forecast-ops-beta\.pages\.dev$/.test(location.hostname); // beta preview hosts: no private verification links
     foot.innerHTML = `<div class="foot-top"><span class="foot-brand">${esc(BRAND.name)}${preview ? " · beta preview" : ""}</span><div class="foot-links">${preview ? '<a href="meteorologist-beta.html">Meteorologist beta</a><a href="event-beta.html">Event Manager</a>' : '<a href="verify.html">CVG verification</a><a href="#" id="verifyExport">Export forecast &amp; observation logs</a>'}</div></div>
-      <p class="foot-attribution">Built by ${BRAND.contact ? `<a href="${esc(BRAND.contact)}">${esc(BRAND.owner)}</a>` : esc(BRAND.owner)} · Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0) · Alerts from <a href="https://www.weather.gov/" target="_blank" rel="noopener">NWS</a></p>
+      <p class="foot-attribution">Built by ${BRAND.contact ? `<a href="${esc(BRAND.contact)}">${esc(BRAND.owner)}</a>` : esc(BRAND.owner)} · ${document.body.dataset.credit ? esc(document.body.dataset.credit) : Data && Data.commercial ? 'Weather data: <a href="https://www.weather.gov/" target="_blank" rel="noopener">National Weather Service</a> forecasts and alerts and NOAA model data (NBM, GFS, GEFS, HRRR, RRFS)<span class="foot-ecmwf" hidden> · ECMWF open data, © ECMWF, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></span>' : 'Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0) · Alerts from <a href="https://www.weather.gov/" target="_blank" rel="noopener">NWS</a>'}</p>
       <p class="foot-disclaimer">Model guidance only. Not an official forecast or warning. NWS is one weighted source in Model Blend; elsewhere NWS values are labelled NWS and shown alongside.</p>`;
     document.body.append(foot);
 
@@ -179,8 +181,9 @@
   /* Standard chip after a fetch: "GUIDANCE · 2:15P" or "PARTIAL · 2:15P" with the reasons on hover. */
   /* Secondary detail for a status line: per-source reasons behind a small Details control. */
   const msgDetails = (notes) => (notes && notes.length ? `<details class="msg-more"><summary>Details</summary><ul>${notes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>` : "");
-  function dataStatus(problems) {
-    const t = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(" ", "").toUpperCase();
+  /* tz: the page's stated zone (data.tz), so the chip's time matches "times in EST" elsewhere on the page */
+  function dataStatus(problems, tz) {
+    const t = Core.time.clockStamp(Date.now(), tz);
     if (problems.length) setChip(`PARTIAL DATA · ${t}`, "warn", problems.join("\n"));
     else setChip(`GUIDANCE LOADED · ${t}`, "live", "All requested models returned data.");
   }
@@ -232,7 +235,9 @@
   const DEFAULT_LOC = { name: PRESETS[0][0], lat: PRESETS[0][1], lon: PRESETS[0][2] };
   function fromUrl() {
     try {
-      const q = new URLSearchParams(location.search), lat = parseFloat(q.get("lat")), lon = parseFloat(q.get("lon"));
+      /* the place can also come in the fragment (#lat=…), which is never sent to a server: the Event Manager's map uses it */
+      const s = new URLSearchParams(location.search), h = new URLSearchParams(/=/.test(location.hash) ? location.hash.slice(1) : ""), q = s.has("lat") ? s : h;
+      const lat = parseFloat(q.get("lat")), lon = parseFloat(q.get("lon"));
       if (isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) return { name: q.get("name") || `${lat.toFixed(3)}, ${lon.toFixed(3)}`, lat, lon };
     } catch (e) { /* ignore */ }
     return null;
@@ -246,6 +251,7 @@
   let loc = startupLocation || store.get("ops_loc", DEFAULT_LOC);
   if (!EMBED) store.set("ops_loc", loc); // an embedded page (the Overview's threats map) shows its own venue without moving the saved point
   const locListeners = [];
+  let keepProfile = true; // O.shell(…, {keepProfile: false}): this page's own address never carries ?data= (Severe, #257)
   const shareUrl = (page) => { const u = new URL(page || location.href, location.href); u.search = new URLSearchParams({ lat: loc.lat, lon: loc.lon, name: loc.name }).toString(); return u.toString(); };
   function showLocation() {
     const n = $("siteName"); if (!n) return;
@@ -253,7 +259,11 @@
     n.textContent = head.toUpperCase();
     $("siteSub").textContent = rest || `${loc.lat.toFixed(3)}, ${loc.lon.toFixed(3)}`;
     n.parentElement.title = `${loc.name} (${loc.lat.toFixed(4)}, ${loc.lon.toFixed(4)})`;
-    try { history.replaceState(null, "", shareUrl()); } catch (e) { /* file:// may refuse */ }
+    /* the page's own address keeps a chosen data profile, so a reload stays on it (Model Blend and Winter now default to
+       commercial); links built for sharing or other pages never carry it, so Brad's personal view is never handed on */
+    try { const u = new URL(shareUrl()), d = new URLSearchParams(location.search).get("data");
+      if (keepProfile && (d === "personal" || d === "commercial")) u.searchParams.set("data", d);
+      history.replaceState(null, "", u.toString()); } catch (e) { /* file:// may refuse */ }
   }
   function setLocation(next) {
     loc = { name: next.name, lat: +(+next.lat).toFixed(4), lon: +(+next.lon).toFixed(4) };
@@ -359,7 +369,7 @@
     const venueBtn = (q) => `<button type="button" class="loc-venue" data-venue>${icon("pin", 13)} Search venues &amp; addresses for “${esc(q)}”</button>`;
     const drawCities = (q, r, note) => {
       $("locResults").innerHTML = (r.length ? r.map((x, i) => `<button type="button" data-i="${i}">${esc(x.name)} <small>${esc([x.admin1, x.country_code].filter(Boolean).join(", "))}</small></button>`).join("")
-        : `<p class="msg">${note || "No cities or towns match."}</p>`) + venueBtn(q);
+        : `<p class="msg">${note || (/^\d{5}$/.test(q.trim()) ? "Press Enter to search this ZIP code." : "No cities or towns match.")}</p>`) + (r.length ? '<p class="msg loc-attr">Places: U.S. Census Bureau</p>' : "") + venueBtn(q);
       $("locResults").querySelectorAll("[data-i]").forEach((b) => b.addEventListener("click", () => {
         const x = r[b.dataset.i];
         setLocation({ name: [x.name, x.admin1 && x.country_code === "US" ? stateAbbr(x.admin1) : x.country_code].filter(Boolean).join(", "), lat: x.latitude, lon: x.longitude });
@@ -395,18 +405,21 @@
       }, 300);
     });
   }
-  /* Place search (Open-Meteo geocoding), shared by the location card and the betas.
-     raw: the provider's results as-is; otherwise {name: "City, ST", city, state, country, county, lat, lon, tz, pop}. */
-  async function searchPlaces(q, { raw = false, usOnly = false, count = 6 } = {}) {
-    const j = await getJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=${usOnly ? Math.max(count, 10) : count}&language=en&format=json`, 0);
-    let r = j.results || [];
-    if (usOnly) r = r.filter((x) => x.country_code === "US").slice(0, count);
-    if (raw) return r;
-    return r.map((x) => ({ name: [x.name, x.admin1 && x.country_code === "US" ? stateAbbr(x.admin1) : x.country_code].filter(Boolean).join(", "), city: x.name, state: x.admin1 ? stateAbbr(x.admin1) : "",
-      country: x.country_code, county: x.admin2 || "", lat: x.latitude, lon: x.longitude, tz: x.timezone || null, pop: x.population || null }));
+  /* Place search, shared by the location card and the betas: U.S. Census places (public domain), loaded once on the
+     first search. raw: { name, admin1, country_code, latitude, longitude, population } as the location card draws them;
+     otherwise { name: "City, ST", city, state, country, county, lat, lon, tz, pop }. tz is null: callers that need it
+     look it up from the point (Event Manager uses zoneFor). Venues and addresses go through venue-search.js. */
+  const PLACES_URL = new URL("../data/census/us-places.json", (document.currentScript && document.currentScript.src) || location.href).href;
+  let placesList = null;
+  const loadPlaces = () => (placesList = placesList || fetch(PLACES_URL).then((r) => { if (!r.ok) throw Error("places " + r.status); return r.json(); }).catch((e) => { placesList = null; throw e; }));
+  async function searchPlaces(q, { raw = false, count = 6 } = {}) {
+    const r = Core.places.match(await loadPlaces(), q, { count, states: STATES });
+    if (raw) return r.map((x) => ({ name: x.name, admin1: STATE_NAME[x.st] || x.st, country_code: "US", latitude: x.lat, longitude: x.lon, population: x.pop || null }));
+    return r.map((x) => ({ name: `${x.name}, ${x.st}`, city: x.name, state: x.st, country: "US", county: "", lat: x.lat, lon: x.lon, tz: null, pop: x.pop || null }));
   }
   const STATES = { Alabama: "AL", Alaska: "AK", Arizona: "AZ", Arkansas: "AR", California: "CA", Colorado: "CO", Connecticut: "CT", Delaware: "DE", Florida: "FL", Georgia: "GA", Hawaii: "HI", Idaho: "ID", Illinois: "IL", Indiana: "IN", Iowa: "IA", Kansas: "KS", Kentucky: "KY", Louisiana: "LA", Maine: "ME", Maryland: "MD", Massachusetts: "MA", Michigan: "MI", Minnesota: "MN", Mississippi: "MS", Missouri: "MO", Montana: "MT", Nebraska: "NE", Nevada: "NV", "New Hampshire": "NH", "New Jersey": "NJ", "New Mexico": "NM", "New York": "NY", "North Carolina": "NC", "North Dakota": "ND", Ohio: "OH", Oklahoma: "OK", Oregon: "OR", Pennsylvania: "PA", "Rhode Island": "RI", "South Carolina": "SC", "South Dakota": "SD", Tennessee: "TN", Texas: "TX", Utah: "UT", Vermont: "VT", Virginia: "VA", Washington: "WA", "West Virginia": "WV", Wisconsin: "WI", Wyoming: "WY", "District of Columbia": "DC" };
   const stateAbbr = (s) => STATES[s] || s;
+  const STATE_NAME = Object.fromEntries(Object.entries(STATES).map(([n, a]) => [a, n]));
 
   /* NWS point alerts are shared with the forecast heads-up, separate from model screens. */
   let alertState={status:"loading",items:[],locationKey:null,tz:"UTC",retrievedAt:null}, alertGeneration=0,alertRefresh=null;
@@ -754,11 +767,13 @@
   const fmtSpan = (w) => `${fmtLocal(w.startLocal)} – ${fmtLocal(w.endLocal, w.endLocal.slice(0, 10) !== w.startLocal.slice(0, 10))}`;
   const zoneAbbr = (ms, tz) => { try { return new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "short" }).formatToParts(new Date(ms)).find((p) => p.type === "timeZoneName").value; } catch (e) { return tz; } };
 
-  /* The location's IANA time zone, from Open-Meteo (cached for a day). */
+  /* The location's IANA time zone, from NWS's own record of the point (api.weather.gov/points, cached for a week: the same
+     request and cache as the alerts card). US points only; anywhere else it throws, and callers already handle that. */
   async function zoneFor(lat, lon) {
-    const j = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m&forecast_days=1&timezone=auto`, 1440);
-    if (j.error || !j.timezone) throw new Error("Couldn't look up the time zone.");
-    return j.timezone;
+    const j = await getJSON(`https://api.weather.gov/points/${Number(lat).toFixed(4)},${Number(lon).toFixed(4)}`, 7 * 24 * 60);
+    const tz = j && j.properties && j.properties.timeZone;
+    if (!tz) throw new Error("Couldn't look up the time zone.");
+    return tz;
   }
 
   /* Event card: pick, create, edit, delete. Saved events keep their ID across edits. */
@@ -967,7 +982,10 @@
     if (!info || !info.limited || autoRetries >= 1) return null;
     autoRetries++; const s = Math.min(120, Math.max(15, info.wait || 30)); setTimeout(again, s * 1000); return s;
   }
+  /* commercial footer: the ECMWF credit shows only while the forecast on screen uses an ECMWF open-data file (CC BY 4.0) */
+  function creditEcmwf(on) { document.querySelectorAll(".foot-ecmwf").forEach((e) => { e.hidden = !on; }); }
   window.Ops = {
+    creditEcmwf,
     pct5, Core, BRAND, PRESETS, TIER, maxTier, badge, $, esc, store, css, icon,
     shell, severeViews, msgDetails, loadFailText, retryWhenLimited, beginLoad, pristine, onAlerts, searchPlaces, zoneFor, stateAbbr, onLocation: (f) => locListeners.push(f), get alertState(){return alertState;}, setChip, dataStatus, headline, locationCard, get location() { return loc; }, setLocation, shareUrl,
     Data, getJSON, hasData, savedWeights, savedDays, align: Core.stats.align,
