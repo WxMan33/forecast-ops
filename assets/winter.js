@@ -577,19 +577,26 @@
     $("dailyTitle").textContent = DAILY0.title; $("daily").innerHTML = DAILY0.daily; $("chartTitle").textContent = DAILY0.chartTitle;
     $("chartSub").innerHTML = DAILY0.chartSub; $("legend").innerHTML = DAILY0.legend; $("tabs").hidden = DAILY0.tabs;
   }
+  /* the lead card is block content (paragraphs and a list), so it replaces the card's body, as the personal read does */
+  const comLead = (html) => { $("winterRead").innerHTML = `<div class="section-title" id="wrTitle">How much could stick, and when</div><div id="wrBody" class="wc-leadbox">${html}</div>`; };
   function renderCommercial() {
     const WC = window.WinterCommercial;
-    ["winterRead", "changes", "tlCard"].forEach((id) => { const el = $(id); if (el) el.hidden = true; });
+    ["changes", "tlCard"].forEach((id) => { const el = $(id); if (el) el.hidden = true; });
+    $("winterRead").hidden = false;
     $("runBtn").textContent = "Load forecast";
     const evOpt = $("win").querySelector('option[value="event"]');  // an event window has no meaning here: offer 24, 48 or 72 h only
     if (evOpt) { evOpt.hidden = evOpt.disabled = true; if ($("win").value === "event") $("win").value = "72"; }
     document.querySelectorAll(".side-extra details.fold").forEach((d) => { d.hidden = true; }); // ensemble signals, model-type methods, Open-Meteo snow notes
-    $("oddsSub").innerHTML = WC.NOT_AVAILABLE.odds; $("odds").innerHTML = ""; $("odds").classList.remove("wc-odds");
+    $("oddsSub").innerHTML = WC.NOT_AVAILABLE.odds; $("odds").innerHTML = ""; $("odds").classList.remove("wc-odds"); $("odds").parentElement.classList.remove("strip-scroll");
     $("tTitle").textContent = "Upper-air profiles"; $("tTabs").hidden = true; $("tChart").parentElement.hidden = true; $("tLegend").innerHTML = ""; $("tSub").innerHTML = WC.NOT_AVAILABLE.profiles;
     if (!com) { comReset(); const w = '<p class="msg">Loading the NWS forecast and our NOAA point files…</p>';
-      $("amtCard").innerHTML = `<div class="section-title">Snow and ice amounts</div>${w}`; $("ptCard").innerHTML = `<div class="section-title">Precipitation type</div>${w}`; $("models").innerHTML = ""; return; }
+      $("amtCard").innerHTML = `<div class="section-title">Snow and ice amounts</div>${w}`; $("ptCard").innerHTML = `<div class="section-title">Precipitation type</div>${w}`; $("models").innerHTML = ""; comLead(w); return; }
     const r = comBuild();
     const oh = WC.oddsHtml(r, com.tz); if (oh) { $("oddsSub").textContent = WC.ODDS_SUB; $("odds").innerHTML = oh; $("odds").classList.add("wc-odds"); } // else the "not available yet" note stays
+    /* up to five short percentage columns fit a phone whole, so they skip the column pager (table-pages.js leaves a
+       .strip-scroll wrapper alone); with the 8, 10 and 12 in columns it pages like the other detailed tables */
+    $("odds").parentElement.classList.toggle("strip-scroll", !!oh && $("odds").rows[0].cells.length - 1 <= 5);
+    comLead(WC.leadHtml(r, com.tz));
     $("amtCard").innerHTML = WC.amountsHtml(r, com.tz);
     $("ptCard").innerHTML = WC.ptypeHtml(r, com.tz);
     $("models").innerHTML = WC.sourcesHtml(r);

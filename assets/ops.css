@@ -930,6 +930,13 @@ body.embed .mapstage .maplibregl-ctrl-bottom-right { bottom: 4px; }
 .wr-nums span { font-size: 12px; color: var(--muted); }
 .wr-line { margin: 8px 0 0; font-size: 13.5px; line-height: 1.5; }
 .wr-note { margin: 8px 0 0; font-size: 12px; color: var(--muted); line-height: 1.45; }
+/* Winter, commercial profile: the lead card and the NBM snow-odds table */
+.wc-lead { margin: 0 0 6px; font-size: 15px; line-height: 1.4; }
+.wc-lead-amts { margin: 4px 0 0; padding-left: 18px; font-size: 13.5px; line-height: 1.5; }
+table.wc-odds td, table.wc-odds th { text-align: right; white-space: nowrap; }
+table.wc-odds td:first-child, table.wc-odds th:first-child { text-align: left; }
+table.wc-odds td.msg { white-space: normal; text-align: right; }
+@media (max-width: 560px) { table.wc-odds { width: 100%; font-size: 13px; } table.wc-odds td, table.wc-odds th { padding-left: 4px; padding-right: 4px; } table.wc-odds td:first-child, table.wc-odds th { white-space: normal; } table.wc-odds td.msg { font-size: 12px; } }
 .wr-surf { display: grid; gap: 8px; }
 .wr-surf > div { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13.5px; font-weight: 600; }
 .wr-drivers, .wr-call { margin: 10px 0 0; padding-left: 18px; font-size: 12.5px; line-height: 1.5; color: var(--text); }
