@@ -40,7 +40,9 @@ test("parity S2: GFS and IFS age limits are the site's own (point-sources.js)", 
   A.equal(N.MAX_AGE_H.gfs, age("gfs")); A.equal(N.MAX_AGE_H.ifs, age("ifs")); A.equal(N.MAX_AGE_H.hrrr, N.FRESH_H); A.equal(N.MAX_AGE_H.nbm, N.FRESH_H); });
 test("parity S2: GFS and IFS are compared, never in the screen's hours; standard-atmosphere pressure; ECMWF flagged", () => {
   const base = N.build({ hrrr: HRRR, nbm: NBM, site: SITE, now: NOW, C }), b = N.build({ hrrr: HRRR, nbm: NBM, gfs: GFS, ifs: IFS, site: SITE, now: NOW, C });
-  A.deepEqual(b.blend, base.blend, "the screen's hours are unchanged");
+  /* option C: GFS and IFS take part in the direction (below); everything else in the screen's hours is unchanged */
+  const noDir = (hs) => hs.map((h) => Object.fromEntries(Object.entries(h).filter(([k]) => !/^dir/.test(k))));
+  A.deepEqual(noDir(b.blend), noDir(base.blend), "the screen's hours are unchanged, direction aside");
   A.deepEqual(Object.keys(b.sources), ["hrrr", "nbm", "gfs", "ifs"]); A.ok(b.sources.gfs.compareOnly && b.sources.ifs.compareOnly);
   A.ok(b.sources.gfs.hours.every((h) => h.src === "gfs" && h.pressureHpa === b.pressureHpa && h.pressureSource === "standard"));
   A.ok(b.sources.ifs.hours.some((h) => h.interp) && b.sources.ifs.hours.every((h) => h.src === "ifs"));
@@ -63,6 +65,44 @@ test("parity S2: a GFS or IFS file that can't be used is named, not compared", (
   A.match(N.build({ hrrr: HRRR, nbm: NBM, gfs: { error: true, reason: "HTTP 404" }, site: SITE, now: NOW, C }).compare.gfs.why, /the GFS file didn't load \(HTTP 404\)/);
   const nc = N.build({ hrrr: HRRR, nbm: NBM, gfs: GFS, ifs: { ...IFS, license: "CC-BY-NC-4.0" }, site: SITE, now: NOW, C, commercial: true });
   A.equal(nc.sources.ifs, undefined); A.match(nc.compare.ifs.why, /isn't cleared for commercial use/); });
+
+/* parity option C: wind direction agreed across the screen's model (HRRR, then NBM), GFS and IFS, at Blend's DIR_AGREE */
+const hr = (t, src, deg, extra = {}) => ({ t, src, dirDeg: deg, dirCalm: false, dirVariable: false, dirAgree: false, dirOneModel: true, interp: false, windMph: 8, ...extra });
+const srcs = (t, d) => ({ hrrr: { hours: [hr(t, "hrrr", d.hrrr)] }, gfs: { hours: d.gfs === undefined ? [] : [hr(t, "gfs", d.gfs, d.gfsX)] }, ifs: { hours: d.ifs === undefined ? [] : [hr(t, "ifs", d.ifs, d.ifsX)] } });
+test("option C: equal-weight mean of HRRR, GFS and IFS; Blend's DIR_AGREE, unchanged", () => {
+  A.deepEqual(N.DIR_AGREE, require("../assets/blend-path.js").DIR_AGREE); A.deepEqual(N.DIR_AGREE, { spreadDeg: 45, minAgreement: 0.8 });
+  const one = (d) => N.agreeDirs([hr(NOW, "hrrr", d.hrrr)], srcs(NOW, d))[0];
+  const a = one({ hrrr: 100, gfs: 130, ifs: 160 }); // mean 130, widest gap 30
+  A.equal(a.dirDeg, 130); A.equal(a.dirAgree, true); A.equal(a.dirOneModel, false); A.equal(a.dirSpreadDeg, 30); A.equal(a.dirOwnDeg, 100); A.deepEqual(a.dirModels, { hrrr: 100, gfs: 130, ifs: 160 });
+  const w = one({ hrrr: 350, gfs: 10 }); A.equal(w.dirDeg, 0); A.equal(w.dirAgree, true, "across north: 350 and 10 average to 0, not 180");
+  const d = one({ hrrr: 90, gfs: 180 }); A.equal(d.dirAgree, false, "90 apart: spread 45 but agreement 0.71 < 0.8"); A.equal(d.dirOneModel, false);
+  const s = one({ hrrr: 100, gfs: 150, ifs: 150 }); A.equal(s.dirSpreadDeg, 34); A.equal(s.dirAgree, true);
+  const f = one({ hrrr: 60, gfs: 160, ifs: 160 }); A.equal(f.dirAgree, false, "HRRR 67 deg from the mean");
+  const solo = one({ hrrr: 100 }); A.equal(solo.dirOneModel, true); A.equal(solo.dirAgree, false); A.equal(solo.dirDeg, 100);
+  const lerp = one({ hrrr: 100, gfs: 130, ifs: 160, ifsX: { interp: true } }); A.deepEqual(Object.keys(lerp.dirModels), ["hrrr", "gfs"], "a drawn-between IFS hour never counts");
+  const calm = N.agreeDirs([hr(NOW, "hrrr", null, { dirCalm: true, windMph: 0 })], srcs(NOW, { hrrr: null, gfs: 130, ifs: 160 }))[0];
+  A.equal(calm.dirCalm, true); A.equal(calm.dirDeg, null, "calm only from the screen's own model: GFS and IFS don't add a direction"); });
+test("option C: NBM is the screen's model in its own hours; HRRR's file never adds to an NBM hour", () => {
+  const t = NOW + 60 * H, b = N.agreeDirs([hr(t, "nbm", 200)], { hrrr: { hours: [hr(t, "hrrr", 20)] }, nbm: { hours: [hr(t, "nbm", 200)] }, gfs: { hours: [hr(t, "gfs", 210)] }, ifs: { hours: [] } })[0];
+  A.deepEqual(b.dirModels, { nbm: 200, gfs: 210 }); A.equal(b.dirAgree, true); A.equal(b.dirDeg, 205); });
+test("option C: where HRRR alone would trip Zone B's SE rule, the agreed mean does not (the behaviour change)", () => {
+  /* Zone B: no wind from SE (112.5-157.5 deg). HRRR 125 (SE) on its own: one model, so the zone is unknown, as before.
+     With GFS 95 and IFS 100 the mean is 107 (ESE): the three agree within 45 deg, so the SE rule reads 107 and clears. */
+  const t0 = Date.parse("2026-12-29T03:00:00Z"), hours = Array.from({ length: 6 }, (_, k) => t0 + k * H);
+  const mk = (deg, src = "hrrr") => hours.map((t) => ({ ...hr(t, src, deg), tempF: 20, rh: 60, pressureHpa: 990, windMph: 5, gustMph: 8 }));
+  const sources = { hrrr: { hours: mk(125) }, gfs: { hours: mk(95, "gfs") }, ifs: { hours: mk(100, "ifs") } };
+  const alone = mk(125), agreed = N.agreeDirs(mk(125), sources);
+  A.ok(agreed.every((h) => h.dirDeg === 107 && h.dirAgree && h.dirOwnDeg === 125), "mean 107, agreed, HRRR's own 125 kept");
+  const zone = (hs) => C.zonePlan(C.classify(hs, C.DEMO_PROFILE), C.DEMO_PROFILE, { net: { start: t0, end: t0 + 6 * H } }, null, { now: t0 }).rows.find((r) => r.zone.id === "b");
+  const z0 = zone(alone), z1 = zone(agreed);
+  A.equal(z0.state, "unknown"); A.match(z0.reason, /wind direction from one model only/);
+  A.equal(z1.state, "ready", `with agreement the SE rule reads 107 (ESE) and clears (${z1.state}: ${z1.reason})`);
+  /* the same mean the other way: HRRR 100 (ESE) alone, GFS and IFS 130 and 140 (SE) put the mean at 123 (SE): blocked */
+  const back = N.agreeDirs(mk(100), { hrrr: { hours: mk(100) }, gfs: { hours: mk(130, "gfs") }, ifs: { hours: mk(140, "ifs") } });
+  A.equal(back[0].dirDeg, 123); A.equal(zone(back).state, "out", `HRRR alone (ESE) is outvoted by the agreed mean (SE): ${zone(back).reason}`);
+  /* and where the models disagree, it stays unknown, now worded as a disagreement */
+  const split = N.agreeDirs(mk(125), { ...sources, gfs: { hours: mk(30, "gfs") }, ifs: { hours: mk(220, "ifs") } });
+  const z2 = zone(split); A.equal(z2.state, "unknown"); A.match(z2.reason, /models disagree on wind direction/); });
 test("HRRR hours: 48 hour-starting hours at the resort, its own surface pressure and precipitation type, in page units", () => {
   const b = N.build({ hrrr: HRRR, nbm: null, site: SITE, now: NOW, C }), hs = b.sources.hrrr.hours, raw = HRRR.points.find((p) => p.id === "demo-a").members.deterministic.hourly;
   A.equal(hs.length, 48, "49 times; the last has no next hour, so no amount, and is dropped");

@@ -68,6 +68,33 @@
      wind_direction_10m, NBM's own). One model is never "agreed" (dirAgree false, dirOneModel true), so a zone's drift rule
      stays a check; a calm hour (speed 0) clears it, as on the Blend path. A direction between NBM's 3-hour steps is not
      interpolated (unknown) */
+  /* Blend's own agreement rule (BlendPath.DIR_AGREE: spread <= 45 deg and agreement >= 0.8), unchanged */
+  const DIR_AGREE = ((typeof window !== "undefined" && window.BlendPath) || require("./blend-path.js")).DIR_AGREE;
+  const DIR_MODELS = ["hrrr", "nbm", "gfs", "ifs"], DIR_NAMES = { hrrr: "HRRR", nbm: "NBM", gfs: "GFS", ifs: "ECMWF IFS" };
+  /* parity option C (heads-up#84, coordinator's decision): a screen hour's wind direction is the equal-weight vector mean of
+     the directions that exist at that exact hour, from the screen's own model (HRRR, then NBM) and GFS and IFS, as Blend
+     does with its recipe's weights. A model counts only with its own value at that hour (never a drawn-between hour) and
+     wind above calm. Agreement as Blend: dirAgree when the widest gap from the mean is within DIR_AGREE.spreadDeg and the
+     mean vector's length is at least DIR_AGREE.minAgreement. One direction alone is still one model (dirOneModel, never
+     agreement); calm comes from the screen's own model only. dirModels keeps each model's own direction for Details. */
+  function agreeDirs(blend, sources) {
+    const at = Object.fromEntries(DIR_MODELS.filter((id) => sources[id]).map((id) => [id, new Map(sources[id].hours.map((h) => [h.t, h]))]));
+    return blend.map((h) => {
+      if (h.dirCalm === true) return h;
+      const got = [], screen = h.src;
+      for (const id of DIR_MODELS) {
+        if (id !== screen && (id === "hrrr" || id === "nbm")) continue; // the screen's own model, then the two compared ones
+        const x = id === screen ? h : at[id] && at[id].get(h.t);
+        if (x && !x.interp && Number.isFinite(x.dirDeg)) got.push({ id, deg: x.dirDeg });
+      }
+      if (got.length < 2) return got.length ? { ...h, dirModels: Object.fromEntries(got.map((g) => [g.id, g.deg])) } : h;
+      let u = 0, v = 0; got.forEach((g) => { const r = g.deg * Math.PI / 180; u += Math.sin(r); v += Math.cos(r); });
+      const mean = ((Math.atan2(u, v) * 180 / Math.PI) + 360) % 360, agreement = Math.hypot(u, v) / got.length;
+      const gap = (d) => Math.abs(((d - mean) % 360 + 540) % 360 - 180), spread = Math.max(...got.map((g) => gap(g.deg)));
+      return { ...h, dirDeg: Math.round(mean) % 360, dirOwnDeg: Number.isFinite(h.dirDeg) ? h.dirDeg : null, dirModels: Object.fromEntries(got.map((g) => [g.id, g.deg])),
+        dirAgreement: +agreement.toFixed(3), dirSpreadDeg: Math.round(spread), dirAgree: spread <= DIR_AGREE.spreadDeg && agreement >= DIR_AGREE.minAgreement, dirOneModel: false };
+    });
+  }
   const dirFields = (speedKn, deg) => ({ dirDeg: Number.isFinite(speedKn) && speedKn > 0 && Number.isFinite(deg) ? deg : null, dirCalm: speedKn === 0,
     dirVariable: false, dirAgree: false, dirOneModel: true });
   /* hour-ending records (precipitation is the total for the hour ENDING at t; temperature, wind and HRRR's type flags are
@@ -139,7 +166,7 @@
       const hs = ce.hr ? stepHours(ce, C, pN, c.id) : [];
       compare[c.id] = { name: c.name, cycle: ce.hr ? f.cycle : null, why: ce.hr ? null : ce.why, missingPoint: !!ce.missingPoint, license: ce.hr ? f.license : null, end: hs.length ? hs[hs.length - 1].t + H : null };
       if (hs.length) sources[c.id] = { name: c.name, hours: hs, compareOnly: true }; });
-    return { blend, sources, trace: null, elevM, elevSource: own ? "site" : "hrrr", elevFt: elevM == null ? null : Math.round(elevM * M_FT / 10) * 10, pressureHpa: pN,
+    return { blend: agreeDirs(blend, sources), sources, trace: null, elevM, elevSource: own ? "site" : "hrrr", elevFt: elevM == null ? null : Math.round(elevM * M_FT / 10) * 10, pressureHpa: pN,
       hrrrCycle: hrrr.cycle, nbmCycle: ne.hr ? nbm.cycle : null, nbmWhy: ne.hr ? null : ne.why, nbmMissingPoint: !!ne.missingPoint,
       compare, ecmwf: !!sources.ifs, hrrrEnd: hEnd, nbmEnd: nEnd, end: Math.max(hEnd || 0, nEnd || 0) || null };
   }
@@ -171,7 +198,7 @@
       retrievedAt: (hrrr && hrrr.__retrievedAt) || new Date(now).toISOString(), live: true, noaa: true, noaaInfo: b };
   }
 
-  const api = { HRRR_FILE, NBM_FILE, COMPARE, MAX_AGE_H, feedUrl, FRESH_H, stepHours, DRY_MM, BAND_HPA, pStd, zStd, entry, hrrrHours, nbmHours, build, beyondNights, load };
+  const api = { HRRR_FILE, NBM_FILE, COMPARE, MAX_AGE_H, DIR_AGREE, DIR_MODELS, DIR_NAMES, agreeDirs, feedUrl, FRESH_H, stepHours, DRY_MM, BAND_HPA, pStd, zStd, entry, hrrrHours, nbmHours, build, beyondNights, load };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof window !== "undefined") window.SnowmakingNoaa = api;
 })();

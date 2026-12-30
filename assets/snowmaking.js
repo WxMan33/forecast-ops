@@ -467,6 +467,22 @@
       + `Nights past the last NOAA hour read "Beyond NOAA guidance". Your Blend recipe isn't used.`
       + (i.ecmwf ? ` Licence: NOAA, public domain; ${esc(window.OpsData.ECMWF_CREDIT)}.` : "") + ` Retrieved ${esc(fmt(Date.parse(data.retrievedAt), { hour: "numeric", minute: "2-digit", timeZoneName: "short" }))}.`;
   }
+  /* parity option C: which models' wind directions agreed, hour by hour over the next 72 h, in runs of the same answer */
+  function dirAgreeText() {
+    const N = window.SnowmakingNoaa, nm = (ids) => { const n = ids.map((id) => N.DIR_NAMES[id] || id); return n.length > 1 ? `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}` : n[0]; };
+    /* runs of the same answer (agree, disagree, one model, none, calm); IFS has a direction every 3 h only, so a run lists
+       every model that took part in it */
+    const kind = (h) => { const n = Object.keys(h.dirModels || {}).length; return h.dirCalm === true ? "calm" : n >= 2 ? (h.dirAgree ? "agree" : "disagree") : n ? "one" : "none"; };
+    const hs = data.hours.filter((h) => h.t >= data.now && h.t < data.now + 72 * H), runs = [];
+    hs.forEach((h) => { const k = kind(h), r = runs[runs.length - 1], ids = Object.keys(h.dirModels || {});
+      if (r && r.k === k && h.t === r.end) { r.end = h.t + H; ids.forEach((id) => r.ids.add(id)); if (h.dirSpreadDeg != null) r.sp = Math.max(r.sp ?? 0, h.dirSpreadDeg); }
+      else runs.push({ k, start: h.t, end: h.t + H, ids: new Set(ids), sp: h.dirSpreadDeg ?? null }); });
+    const order = (set) => N.DIR_MODELS.filter((id) => set.has(id));
+    const txt = (r) => ({ calm: "calm, no direction needed", none: "no direction", one: `one model only (${nm(order(r.ids))}): never agreement`,
+      agree: `${nm(order(r.ids))} agree (widest gap ${r.sp}°)`, disagree: `${nm(order(r.ids))} disagree (widest gap ${r.sp}°)` })[r.k];
+    return `<p data-dir-agree><b>Wind direction.</b> Each hour's direction is the equal-weight average of the directions at that exact hour from ${esc(data.noaaInfo.nbmEnd ? "HRRR (then NBM)" : "HRRR")}, GFS and ECMWF IFS, as the Blend path averages its models. A model counts only with its own value at that hour (never one drawn between its steps) and wind above calm. They agree when none is more than ${N.DIR_AGREE.spreadDeg}° from the average and they mostly point the same way (Blend's rule). A zone's "no wind from" rule reads the agreed direction; one model alone, or models that disagree, leave it to the crew. Next 72 h:</p>
+      <ul class="sm-dirlist" data-dir-runs>${runs.map((r) => `<li data-dir-run="${r.k}">${esc(range(r.start, r.end))}: ${esc(txt(r))}</li>`).join("")}</ul>`;
+  }
   /* parity S2: GFS and ECMWF IFS compare with the screen (models table, run board), never feed its hours */
   function compareText(i) {
     /* GFS and IFS run 2 weeks ahead: the date as well as the weekday, so "to Tue" is never read as this Tuesday */
@@ -512,6 +528,7 @@
       <p><b>Usable time.</b> The weather window minus setup, then cut at the clear-by time and minus teardown. A window shorter than the minimum is "shortened" and the next one is shown. A window already under way counts from now.</p>
       <p><b>Surface plan.</b> Guns off is the end of the usable window. A groom window is offered only from guns off plus staging/curing to the guest opening, when it is long enough, dry and every hour has data. Rain is liquid precipitation in the next 30 h (Blend has no rain field, so precipitation with a wet bulb above freezing counts). "Inspect from" is the first dry hour with the air at or below freezing: a forecast hint, not a surface check.</p>
       <p><b>Wet bulb.</b> ${esc(C.METHOD)}</p>
+      ${data.live && data.noaa ? dirAgreeText() : ""}
       ${data.live && data.noaa ? `<p data-pressure><b>Pressure.</b> ${noaaPressure()}${lastBand != null ? ` For the ${lastUsable ? "usable window" : "next 24 h"} here, a 30 hPa error would move the wet bulb up to ${lastBand.toFixed(2)} °F.` : ""}</p>` : ""}
       ${data.live && !data.noaa && window.BlendPath && !isRegion ? `<p data-pressure><b>Pressure.</b> ${esc(window.BlendPath.PRESSURE_METHOD)}${lastBand != null ? ` For the ${lastUsable ? "usable window" : "next 24 h"} here: up to ${lastBand.toFixed(2)} °F.` : ""}</p>` : ""}
       <p><b>Status.</b> Favorable: wet bulb at or below the start limit, wind and gusts within limits, no rain or mixed precipitation. Marginal: wet bulb between the start and stop limits, or wind, gusts, rain or mixed precipitation over the limits. Too warm: wet bulb above the stop limit. Data unavailable: an input is missing.</p>

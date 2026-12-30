@@ -69,7 +69,7 @@ async function view(browser, base, { nbm, gfs = null, ifs = null, at = T0, phone
       nights: [...document.querySelectorAll('.sm-night')].map((n) => ({ status: n.dataset.status, text: n.textContent.replace(/\s+/g, ' ').trim() })),
       note: tx('#smNights .sm-note'), models: [...document.querySelectorAll('.sm-mtable tbody th')].map((t) => t.textContent.trim()),
       tl: srcRow ? [...new Set([...srcRow.querySelectorAll('td')].map((t) => t.textContent))] : [],
-      data: tx('#smDetails p'), details: tx('#smDetails'), credit: (window.OpsData || {}).ECMWF_CREDIT || '', mline: tx('#smModels .sm-mline'), pressure: tx('#smDetails p[data-pressure]'), overflow: ol ? ol.scrollWidth - ol.clientWidth : null, docOverflow: document.documentElement.scrollWidth - innerWidth }; });
+      data: tx('#smDetails p'), details: tx('#smDetails'), dirRuns: [...document.querySelectorAll('[data-dir-runs] li')].map((li) => [li.dataset.dirRun, li.textContent.replace(/\s+/g, ' ').trim()]), credit: (window.OpsData || {}).ECMWF_CREDIT || '', mline: tx('#smModels .sm-mline'), pressure: tx('#smDetails p[data-pressure]'), overflow: ol ? ol.scrollWidth - ol.clientWidth : null, docOverflow: document.documentElement.scrollWidth - innerWidth }; });
   if (shot && out) await page.screenshot({ path: path.join(out, shot), fullPage: true });
   await ctx.close(); return { ...got, errors };
 }
@@ -113,6 +113,10 @@ async function view(browser, base, { nbm, gfs = null, ifs = null, at = T0, phone
     check(/For comparison only, not in these hours: GFS \(to [A-Z][a-z]{2}, [A-Z][a-z]{2} \d+, \d+ [AP]M E[SD]T\) and ECMWF IFS \(to [A-Z][a-z]{2}, [A-Z][a-z]{2} \d+, \d+ [AP]M E[SD]T\)/.test(m.data) && /^ECMWF open data: © ECMWF, CC BY 4\.0, /.test(m.credit) && m.details.includes(m.credit) && /GFS and ECMWF IFS, compared only, use the same standard-atmosphere pressure/.test(m.details),
       'S2: Details say GFS and IFS are compared only, their pressure, and credit ECMWF', m.details.slice(0, 600));
     check(!/© ECMWF|CC BY/.test(b.details) && /Not compared: GFS \(the GFS file didn't load \(HTTP 404\)\); ECMWF IFS \(the ECMWF IFS file didn't load \(HTTP 404\)\)/.test(b.data), 'S2: without IFS, no ECMWF credit; the files not compared are named', b.data.slice(-300));
+    /* parity option C: Details list which models' wind directions agreed, hour by hour, over the next 72 h */
+    check(/Wind direction\. Each hour's direction is the equal-weight average/.test(m.details) && m.dirRuns.length > 0 && m.dirRuns.some(([k, t]) => k === 'agree' && /HRRR, GFS and ECMWF IFS agree \(widest gap \d+°\)/.test(t))
+      && m.dirRuns.every(([k]) => ['agree', 'disagree', 'one', 'none', 'calm'].includes(k)), 'option C: Details list the models that agreed on wind direction, hour by hour', m.dirRuns.slice(0, 4));
+    check(b.dirRuns.length > 0 && !b.dirRuns.some(([, t]) => /GFS|IFS/.test(t)), 'option C: without GFS and IFS files, only HRRR and NBM appear', b.dirRuns.slice(0, 3));
     /* feed path (heads-up#84): on a preview host (no feeds/ there) both files are read from the main Pages site, through
        OpsData.pointsUrl; the page itself is served from this checkout under the preview's address */
     { const PREVIEW = 'https://forecast-ops-beta.pages.dev', MAIN = 'https://wxman33.github.io/forecast-ops/feeds/points/';
