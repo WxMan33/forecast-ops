@@ -381,6 +381,14 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
       await ctx.close(); }
     { const { v } = await runCase('', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false), ifs: pointsAt('ifs', 40, false) });
       check(!/ECMWF/.test(v.line + v.foot) && /ECMWF IFS: run older than allowed/.test(v.all), `ECMWF IFS, stale run: left out, named as not used, and not credited (${v.line.slice(0, 120)} | ${v.foot.slice(0, 160)} | ${(/.{0,60}ECMWF IFS.{0,60}/.exec(v.all) || ['no ECMWF IFS mention'])[0]})`); }
+    /* ECMWF files are collected on the 00Z and 12Z runs only, so a 20 h-old AIFS run is the latest one and is used (it was refused
+       at 14 h for hours each day, live check heads-up#84 8207122260); a 30 h-old one is past 24 h and is refused */
+    { const { v } = await runCase('', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false), aifs: pointsAt('aifs', 20, false) });
+      check(/ECMWF AIFS/.test(v.line) && /ECMWF AIFS/.test(v.foot) && !/ECMWF AIFS: run older than allowed/.test(v.all),
+        `ECMWF AIFS 20 h old (the latest twice-daily run): used and credited (${v.line.slice(0, 160)} | ${(/.{0,60}ECMWF AIFS.{0,60}/.exec(v.all) || ['no ECMWF AIFS mention'])[0]})`); }
+    { const { v } = await runCase('', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false), aifs: pointsAt('aifs', 30, false) });
+      check(!/ECMWF/.test(v.line + v.foot) && /ECMWF AIFS: run older than allowed/.test(v.all),
+        `ECMWF AIFS 30 h old: left out, named as not used, and not credited (${v.line.slice(0, 120)} | ${(/.{0,60}ECMWF AIFS.{0,60}/.exec(v.all) || ['no ECMWF AIFS mention'])[0]})`); }
     { const { v } = await runCase('', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false) }, [DEN]);
       check(/NOAA NBM, GEFS with 31 members/.test(v.line), 'NOAA point files at the Denver site: NBM and GEFS join there too'); }
     /* 9. lightning potential on the commercial profile: the NBM thunder chance at Brad's tiers, 10/25/50 (heads-up #84
