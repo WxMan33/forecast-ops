@@ -32,6 +32,8 @@ jobs:
         run: node tools/commercial-profile-check.js
       - name: A saved Blend recipe naming JMA can't bring it back (simulated network)
         run: node tools/blend-saved-jma-check.js
+      - name: Model Blend location switch clears the old point's forecast (simulated network; held answer, refresh, A to B to A)
+        run: node tools/blend-location-switch-check.js
       - name: Location switches on Thunder, Severe and Winter (simulated network; slow A/fast B, failed B/late A, loading, partial, rapid settings)
         run: node tools/location-race-check.js
       - name: Forecast reuse across pages (simulated network; walk, expiry, failed refresh, recovery, location change, full storage)

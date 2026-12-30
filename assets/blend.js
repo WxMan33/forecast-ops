@@ -101,8 +101,11 @@
     O.setChip("FETCHING…");
     $("runMsg").className = "msg"; $("runMsg").textContent = `Requesting ${MODELS.length} models, ECMWF ENS, GEFS, RRFS ensemble and the NWS point forecast…`;
     announce("Fetching models…");
-    const where = { lat: O.location.lat, lon: O.location.lon }, days = +$("days").value;
-    if (O.Data.commercial) return runCommercial(myRun, where, days);
+    const where = { lat: O.location.lat, lon: O.location.lon }, days = +$("days").value, here = { name: O.location.name, ...where };
+    /* a new point: the previous point's forecast leaves the page now, never shown (or briefed, printed or recorded) under
+       the new name while this one loads; a refresh at the same point keeps it on screen (as thunder.js clears on load) */
+    if (data && data.pointKey !== `${Number(where.lat).toFixed(4)},${Number(where.lon).toFixed(4)}`) { data = null; nws = null; meta = null; refreshHeadsUp(); render(); }
+    if (O.Data.commercial) return runCommercial(myRun, where, days, here);
     // Native IFS 9 km visibility is a separate diagnostic; never add it to blend sources or weights.
     const visibilitySpec = { id: "visibility", base: SPEC.base, params: SPEC.params, days: 3, require: ["visibility"], models: [{ id: "ecmwf_ifs", name: "ECMWF IFS 9 km visibility" }], hourly: ["visibility", "temperature_2m", "dew_point_2m", "precipitation", "snowfall", "weather_code"], daily: [] };
     const [res, nw, en, vis, airports] = await Promise.all([O.Data.loadModels(SPEC, { ...where, days }), O.Data.loadNWS(where),
@@ -133,6 +136,7 @@
     }
     data = res;
     data.pointKey=`${Number(where.lat).toFixed(4)},${Number(where.lon).toFixed(4)}`;
+    data.loc = here; // the point this forecast is for: the briefing and the verification records name it, not the location card
     data.visibilityPoint = window.AirportVisibility.identify(where);
     data.visibilitySites = airports;
     data.visibilitySources = vis.empty || !vis.models.ecmwf_ifs ? {} : { ecmwf_ifs: { ...vis.models.ecmwf_ifs, h: Object.fromEntries(Object.entries(vis.models.ecmwf_ifs.h).map(([v, a]) => [v, C.stats.align(data.ms, vis.ms, a)])) } };
@@ -167,7 +171,7 @@
       if (names.length && sig !== prev && !stages.some((s) => s.k === key(c))) { stages.push({ k: key(c), text: `after ${day(c)} only ${words(names)}` }); prev = sig; } });
     return stages.length ? ` Forecast through ${day(h.through)}; ${stages.map((s) => s.text).join("; ")}.` : "";
   }
-  async function runCommercial(myRun, where, days) {
+  async function runCommercial(myRun, where, days, here) {
     const PS = window.PointSources;
     $("runMsg").className = "msg"; $("runMsg").textContent = "Requesting the NWS forecast and our NOAA and ECMWF point files (commercial profile, no Open-Meteo)…";
     const [nw, RF, HF, ...files] = await Promise.all([O.Data.loadNWS(where),
@@ -195,6 +199,7 @@
     picker.redraw();
     data = res;
     data.pointKey = `${Number(where.lat).toFixed(4)},${Number(where.lon).toFixed(4)}`;
+    data.loc = here;
     data.visibilityPoint = window.AirportVisibility.identify(where);
     /* airport visibility from our own HRRR file (a diagnostic beside the blend, never in it) */
     const vis = PS.airports(data, { file: HF, where, params: SPEC.params });
@@ -779,7 +784,7 @@
 
   /* Verification records: what each source said for each window, for later scoring. */
   function logRecords() {
-    const at = new Date().toISOString(), loc = { lat: O.location.lat, lon: O.location.lon, name: O.location.name }, recs = [];
+    const at = new Date().toISOString(), src = data.loc || O.location, loc = { lat: src.lat, lon: src.lon, name: src.name }, recs = [];
     const presets = ["near48", "preferred", "custom", "equal", "nbm"];
     presets.forEach((p) => {
       const base = p==="custom"?C.blend.scopedWeights(weightProfiles).ws:C.blend.presetWeights(p, SPEC, picker.weights()), ws = {}; Object.keys(base).forEach((id) => { if (data.models[id]) ws[id] = base[id]; });
