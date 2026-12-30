@@ -66,8 +66,8 @@
   const failureText = (e) => e && e.httpStatus ? `HTTP ${e.httpStatus}` : e && e.timeout ? "timed out" : (e && e.message) || "unknown error";
   /* ---------- the shared forecast cache (this tab's sessionStorage) ----------
      Key: the exact request URL (location, variables, models, window). Each entry keeps the time it was retrieved and its
-     own expiry. A failed answer is never stored. When storage is full, room is made only from these cache entries:
-     expired ones first, then the oldest. Identical requests already in flight share one provider request. */
+     own expiry. A failed answer is never stored, nor one too large to keep (CACHE_MAX_CHARS). When storage is full, room
+     is made only from these cache entries: expired ones first, then the oldest. Identical requests already in flight share one provider request. */
   const CACHE = "ops_c:", inflight = new Map();
   const storeOf = () => { try { return root.sessionStorage || null; } catch (e) { return null; } };
   function cacheRead(store, key, maxMs) {
@@ -82,8 +82,12 @@
     for (let k = 0; k < n; k++) { const key = store.key(k); if (!key || !key.startsWith(CACHE)) continue; let c = null; try { c = JSON.parse(store.getItem(key)); } catch (e) { /* unreadable */ } out.push({ key, at: c && Number.isFinite(c.at) ? c.at : 0, exp: c && Number.isFinite(c.exp) ? c.exp : (c && c.at ? c.at + 15 * 60e3 : 0) }); }
     return out;
   }
+  /* an answer longer than this (characters; a browser's sessionStorage holds about 5 million) is returned but never stored:
+     trying would evict every other entry and still fail (a 7 MB point file did, ws13's gate on the release train) */
+  const CACHE_MAX_CHARS = 2e6;
   function cacheWrite(store, key, entry) {
     const text = JSON.stringify(entry);
+    if (text.length + key.length > CACHE_MAX_CHARS) return false;
     for (let attempt = 0; attempt < 6; attempt++) {
       try { store.setItem(key, text); return true; } catch (e) {
         const all = cacheEntries(store).filter((x) => x.key !== key); if (!all.length) return false;
@@ -223,10 +227,28 @@
      No model request is made. Hours run from the current hour to the end of the grid's valid time (at most `days`);
      the NWS point's own time zone. Returns the same shape as buildModels with no models yet: addSources adds the
      NWS grid as the one source. Empty (with the reason) when the grid did not load. `until` (ms, optional): the end of the
-     furthest fresh point file; the axis then runs past the grid's end to it, still at most `days` (Brad's #261 preview) */
-  function nwsAxis(NW, days = 7, now = Date.now(), until = null) {
+     furthest fresh point file; the axis then runs past the grid's end to it, still at most `days` (Brad's #261 preview).
+     Without the grid (NWS down, heads-up#84 8224476606 item 2) the briefing no longer disappears when our own point files
+     are current: with `until` and a known time zone (the NWS point's, else `zone`, the caller's own: the event's venue zone
+     or the saved place's; an IANA name, never guessed) the axis runs from the current hour to `until`, still at most `days`,
+     and is marked partial: status.nws "failed", partial "nws", the NWS reason in problems and nwsReason. Callers skip the
+     NWS-only parts and don't list the NWS grid as used. With no known zone it stays empty, with pointsOnly true (our files
+     are there; local time can't be labelled without the zone). Official alerts are a separate path, untouched. */
+  /* an IANA Area/City zone only: Intl also accepts "EST", "UTC" or "Etc/GMT+5", fixed offsets that would put the wrong
+     local day on a forecast across a DST change (ws2's review) */
+  const validZone = (z) => { if (typeof z !== "string" || !/^(Africa|America|Antarctica|Asia|Atlantic|Australia|Europe|Indian|Pacific)\/[A-Za-z0-9_+\-\/]+$/.test(z)) return null; try { new Intl.DateTimeFormat("en-US", { timeZone: z }); return z; } catch (e) { return null; } };
+  function nwsAxis(NW, days = 7, now = Date.now(), until = null, zone = null) {
     const g = NW && NW.ok && NW.parts && NW.parts.grid ? NW.parts.grid.properties : null;
-    if (!g) return { times: [], dtimes: [], tz: null, models: {}, status: { nws: "failed" }, problems: [`NWS: ${(NW && NW.reason) || "unavailable"}`], failures: {}, empty: true };
+    if (!g) {
+      const reason = (NW && NW.reason) || "unavailable", tz = validZone(NW && NW.tz) || validZone(zone), start = Math.floor(now / 3600e3) * 3600e3, ms = [];
+      if (Number.isFinite(until) && tz) for (let m = start; m < Math.min(until, start + days * 86400e3); m += 3600e3) ms.push(m);
+      if (!ms.length) return { times: [], dtimes: [], tz: null, models: {}, status: { nws: "failed" }, failures: {}, empty: true,
+        problems: [`NWS: ${reason}`, ...(Number.isFinite(until) && !tz ? ["Our point files are available, but the local time zone couldn't be looked up without NWS"] : [])],
+        ...(Number.isFinite(until) && !tz ? { pointsOnly: true } : {}) };
+      const times = ms.map((m) => Core.time.toLocal(m, tz)), dtimes = [...new Set(times.map((t) => t.slice(0, 10)))];
+      return withAxis({ times, dtimes, tz, offset: Core.time.offsetMin(start, tz) * 60, models: {}, status: { nws: "failed" }, problems: [`NWS: ${reason}`],
+        failures: {}, commercial: true, partial: "nws", nwsReason: reason });
+    }
     const tz = NW.tz || "UTC", vt = g.validTimes ? Core.nws.interval(g.validTimes) : null, start = Math.floor(now / 3600e3) * 3600e3;
     const gridEnd = vt ? vt.e : start + days * 86400e3, end = Math.min(Math.max(gridEnd, Number.isFinite(until) ? until : -Infinity), start + days * 86400e3), ms = [];
     for (let m = start; m < end; m += 3600e3) ms.push(m);
@@ -250,10 +272,12 @@
     return (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(host) ? "" : POINTS_BASE) + (sample ? "docs/beta/points-sample/" : "feeds/points/") + `${file}-sites.json`;
   }
   const restricted = (url) => { try { return RESTRICTED_HOST.test(new URL(String(url).trim(), (root.location && root.location.href) || "https://x.invalid/").hostname); } catch (e) { return true; } };
-  /* data profile: ?data=commercial or ?data=personal; with neither, Event Manager, Model Blend, Winter and Home (the site
-     root or index.html) open on the commercial profile (no Open-Meteo), and every other page on the personal one, as before */
-  const commercial = (() => { try { const q = root.location.search, m = /[?&]data=(commercial|personal)(&|$)/.exec(q);
-    return m ? m[1] === "commercial" : (/\/(event-beta|blend|winter)(\.html)?$/.test(root.location.pathname) || /^\/(forecast-ops\/)?(index\.html)?$/.test(root.location.pathname)); } catch (e) { return false; } })();
+  /* data profile: every page opens on the commercial profile (no Open-Meteo) unless its own address explicitly says
+     ?data=personal (the private opt-in), so the one guard in getJSON covers every page, embedded frames included (the
+     Home threats map), and a new module can't reach Open-Meteo silently. Outside a browser (Node: tests, server-side
+     briefings) there is no page address and the profile stays personal, as before. */
+  const commercialFor = (search) => { const m = /[?&]data=(commercial|personal)(&|$)/.exec(String(search || "")); return !(m && m[1] === "personal"); };
+  const commercial = (() => { try { return commercialFor(root.location.search); } catch (e) { return false; } })();
   /* the profile on <html>, so static copy can say which sources it is about: .personal-only text (Open-Meteo) is hidden on
      commercial and .commercial-only text on personal (assets/ops.css) */
   try { root.document.documentElement.classList.toggle("data-commercial", commercial); } catch (e) { /* no document (node) */ }
@@ -413,7 +437,7 @@
      every page that shows ECMWF data (Event Manager's footer, printout and image; Snowmaking's Details), so they read
      alike. tests/ecmwf-credit.test.js keeps any other copy out */
   const ECMWF_CREDIT = "ECMWF open data: © ECMWF, CC BY 4.0, values extracted and processed by Forecast Ops";
-  const OpsData = { ECMWF_CREDIT, getJSON, retryAfterSeconds, loadModelMeta, fetchModel, pick, loadModels, buildModels, loadEnsemble, buildEnsemble, zeroTinySnowfall, toMeters, loadNWS, nwsAxis, nwsZone, commercial, RRFS_FEED, restricted, pointsUrl, withAxis, directRrfsResponse, loadDirectRrfs };
+  const OpsData = { ECMWF_CREDIT, getJSON, retryAfterSeconds, loadModelMeta, fetchModel, pick, loadModels, buildModels, loadEnsemble, buildEnsemble, zeroTinySnowfall, toMeters, loadNWS, nwsAxis, nwsZone, commercial, commercialFor, RRFS_FEED, restricted, pointsUrl, withAxis, directRrfsResponse, loadDirectRrfs };
   if (typeof module !== "undefined" && module.exports) module.exports = OpsData;
   root.OpsData = OpsData;
 })(typeof self !== "undefined" ? self : globalThis);

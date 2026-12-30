@@ -21,6 +21,14 @@ near(S.stp(1500, 500, 150, 20 / MS), 1, 1e-9, "STP unity case");
 near(S.scp(1000, 50, 20 / MS), 1, 1e-9, "SCP unity case");
 near(S.fromDir({ u: 0, v: -10 }), 0, 1e-9, "wind from north");
 
+/* ---------- the PoP's source is labelled (ws13's gate, option C): NWS gridpoint PoP is a 6/12-h period chance ---------- */
+{ const ms = [Date.UTC(2026, 0, 4, 15)], B = { ms, times: ["2026-01-04T15:00"], models: { nws_grid: { kind: "nws", h: { precipitation_probability: [70], temperature_2m: [5] } }, ncep_nbm_conus: { kind: "point", h: { precipitation_probability: [40], temperature_2m: [6] } } } };
+  const r1 = C.blend.windowRow(B, { nws_grid: 1 }, [0], [0]), r2 = C.blend.windowRow(B, { nws_grid: 1, ncep_nbm_conus: 1 }, [0], [0]), r3 = C.blend.windowRow(B, { ncep_nbm_conus: 1 }, [0], [0]);
+  eq([r1.pop, r1.popSrc, C.blend.popSource(r1.popSrc)], [70, ["nws_grid"], { key: "nws", text: "NWS period chance" }], "PoP from the NWS grid only: labelled an NWS period chance, value unchanged");
+  eq([r2.pop, C.blend.popSource(r2.popSrc).key], [55, "mixed"], "NBM and NWS together: labelled as both, the same blended value as before");
+  eq([r3.pop, C.blend.popSource(r3.popSrc)], [40, null], "NBM PoP alone: no source label");
+  eq(C.blend.popSource(["nws"]).key, "nws", "the personal profile's NWS id is named the same way"); }
+
 /* ---------- signal and data completeness are separate ---------- */
 eq(S.assess({ cape: 50, bs6: null, srh1: null, srh3: null, lcl: 900 }), { tier: "normal", limited: true, missing: ["0–6 km shear", "0–1 km SRH", "0–3 km SRH"] }, "severe: low CAPE with no winds is LOW *and* limited");
 eq(S.assess({ cape: 1500, bs6: 45, srh1: null, srh3: null, lcl: 800, scp: null, stp: null }).tier, "prepare", "severe: elevated from CAPE+shear even with SRH missing");
@@ -71,6 +79,14 @@ eq(rows[0].win, "2026-11-03T00:00/2026-11-03T23:00", "blend: row records its val
   const R48 = C.blend.dailyRows(mk(48, rain), { g: 1 });
   eq([R48[1].qpf, R48[1].hi], [null, 50], "daily qpf: a day without its midnight hour is unavailable, not a shorter sum");
   eq([R48[1].accGap, R48[0].accGap, R[1].accGap], [{ ends: "2026-12-23T23:00" }, null, null], "the last day says why its total is missing (the forecast ends 11 PM); whole days carry no gap");
+  /* an axis that starts at the current hour (10 AM): today's total is missing because it starts after midnight, not because
+     the forecast ends (ws11's report: "forecast ends 11 PM" on today) */
+  { const D10 = mk(49, rain), cut = (a) => a.slice(10); const Dc = { ...D10, times: cut(D10.times), ms: cut(D10.ms), models: { g: { h: { temperature_2m: cut(D10.models.g.h.temperature_2m), precipitation: cut(D10.models.g.h.precipitation) }, d: {} } } };
+    const Rc = C.blend.dailyRows(Dc, { g: 1 });
+    eq([Rc[0].qpf, Rc[0].accGap], [null, { starts: "2026-12-22T10:00" }], "today from 10 AM: no total, and the gap says where the day starts, not that the forecast ends");
+    eq([Rc.length, Rc[1].accGap], [2, null], "the whole day after it has no gap");
+    const D11 = mk(48, rain), Dd2 = { ...D11, times: cut(D11.times), ms: cut(D11.ms), models: { g: { h: { temperature_2m: cut(D11.models.g.h.temperature_2m), precipitation: cut(D11.models.g.h.precipitation) }, d: {} } } };
+    eq(C.blend.dailyRows(Dd2, { g: 1 })[1].accGap, { ends: "2026-12-23T23:00" }, "a day the forecast stops inside still says where it ends"); }
   /* local-day boundaries across DST (true instants, local labels as ops-data withAxis makes them): the fall-back day adds
      25 hours, the spring-forward day 23; a source whose horizon ends inside a day is left out of that day's total
      (never a shorter sum), and a day no source covers to midnight has no total and says where the forecast ends */
@@ -558,7 +574,86 @@ eq([C.config.metaIds.meteofrance_seamless, C.config.metaIds.jma_seamless], ["met
   eq(at(0, 4), null, "model snowfall: a window only partly inside the event gives no total");
   eq(at(3, 8), null, "model snowfall: an event straddling two windows gives no total");
   eq(C.blend.sourceValue(md, "snowfall", "sum", [0, 1], { ms }).v, 1, "model snowfall: inside the hourly range, the hours alone (unchanged)");
-  eq(C.blend.sourceValue({ ...md, iv: { precipitation: md.iv.snowfall } , h: { precipitation: md.h.snowfall } }, "precipitation", "sum", [2, 3, 4, 5, 6, 7], { ms }), null, "model precipitation windows are not used (snowfall only)");
+  /* precipitation windows now count, by the NWS totalOver rule (#84, ws0): see the block below */
+  eq(C.blend.sourceValue({ ...md, iv: { precipitation: md.iv.snowfall } , h: { precipitation: md.h.snowfall } }, "precipitation", "sum", [2, 3, 4, 5, 6, 7], { ms }), { v: 3, windows: true }, "model precipitation: one window that fills the period exactly");
+  eq(at(0, 4), null, "model snowfall stays exact-only: a straddling window still gives null, not a range");
+}
+/* precipitation from 3- or 6-hourly windows (#84, ws0: "use the NWS rule exactly (C.nws.totalOver). A window inside a day
+   counts fully; a window straddling midnight contributes a range (0 to full), shown as a range, not prorated"), and the
+   blend's own number from sources with a total only (option b) */
+{
+  const H = 3600e3, t0 = Date.UTC(2026, 11, 30, 0), ms = Array.from({ length: 30 }, (_, k) => t0 + (k + 1) * H);
+  const w3 = (vals) => vals.map((v, k) => ({ s: t0 + k * 3 * H, e: t0 + (k + 1) * 3 * H, v }));   // 00Z-aligned 3-hourly windows
+  const nul = ms.map(() => null), det = { kind: "point", h: { precipitation: nul }, iv: { precipitation: w3([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) } };
+  const sv = (md, a, b) => C.blend.sourceValue(md, "precipitation", "sum", Array.from({ length: b - a + 1 }, (_, k) => a + k), { ms });
+  eq(sv(det, 0, 5), { v: 3, windows: true }, "windows inside the period count fully (00-03Z 1 + 03-06Z 2)");
+  eq(sv(det, 0, 23), { v: 36, windows: true }, "a day of whole windows is exact");
+  eq(sv(det, 5, 28), { v: null, ranged: true, range: [3 + 4 + 5 + 6 + 7 + 8 + 9, 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9 + 10], windows: true },
+    "a 05Z-05Z day: the windows straddling each edge count from none to all of them (lower 42, upper 54), never prorated");
+  eq(sv(det, 1, 1), { v: null, ranged: true, range: [0, 1], windows: true }, "one hour inside a window: 0 to the window");
+  eq(sv({ kind: "point", h: { precipitation: nul }, iv: { precipitation: w3([1, null, 3]) } }, 0, 8), null, "a missing window: not covered");
+  eq(sv({ kind: "point", h: { precipitation: nul }, iv: { precipitation: w3([1, 2]) } }, 0, 8), null, "windows that stop early: not covered");
+  const hourly = { kind: "point", h: { precipitation: ms.map(() => 0.5) }, iv: { precipitation: w3([9, 9, 9]) } };
+  eq(sv(hourly, 0, 5), { v: 3 }, "hourly values that fill the period are used alone (windows untouched)");
+  eq(sv({ kind: "point", h: { precipitation: nul } }, 0, 5), null, "no windows: no total, as before");
+  /* ensembles: each member by the same rule, then the mean */
+  const mb = (vals) => ({ h: { precipitation: nul }, iv: { precipitation: w3(vals) } }), ens = { kind: "ens", members: [mb([1, 1, 1, 1, 1, 1, 1, 1, 1, 1]), mb([3, 3, 3, 3, 3, 3, 3, 3, 3, 3])] };
+  eq(sv(ens, 0, 23), { v: 16, members: [8, 24], windows: true }, "ensemble, whole windows: each member's total, then the mean");
+  eq(sv(ens, 5, 28), { v: null, ranged: true, range: [14, 18], n: 2, windows: true }, "ensemble, straddling windows: the mean of the members' lower and upper ends");
+  eq(sv({ kind: "ens", members: [mb([1, 1]), { h: { precipitation: ms.map(() => 0.25) } }] }, 0, 5), { v: 1.75, members: [2, 1.5], windows: true }, "ensemble: a member with hours and one with windows");
+  /* ensemble chance of 0.01+ from members' windows (commercial GEFS and ENS are 3- or 6-hourly): each member decides
+     from its own total, or from a window range that decides; an undecided member means no chance (ws13's Blend report) */
+  const ch = (models, a, b) => C.blend.ensChance({ ms, models }, Object.keys(models), () => 1, Array.from({ length: b - a + 1 }, (_, k) => a + k), 0.01);
+  const wet = mb([0, 0, 0.2, 0, 0, 0, 0, 0, 0, 0]), dry = mb([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), edge = mb([0, 0.3, 0, 0, 0, 0, 0, 0, 0, 0]);
+  eq(ch({ e: { kind: "ens", members: [wet, dry, wet, dry] } }, 0, 23), { v: 50, members: 4 }, "ens chance from windows: 2 of 4 members wet");
+  eq(ch({ e: { kind: "ens", members: [wet, dry] }, g: { kind: "ens", members: [wet, wet, wet, dry] } }, 0, 23), { v: 62.5, members: 6 }, "two systems, each its own share, equal weights");
+  eq(ch({ e: { kind: "ens", members: [wet, dry] } }, 5, 28), { v: 50, members: 2 }, "a 05Z day: the wet window is inside, the dry member's range is all below 0.01");
+  eq(ch({ e: { kind: "ens", members: [edge, dry] } }, 5, 28), { v: null, open: true }, "a member whose only rain is in a window straddling the edge: undecided, no chance");
+  eq(ch({ e: { kind: "ens", members: [{ h: { precipitation: ms.map(() => 0.005) } }, { h: { precipitation: ms.map(() => 0) } }] } }, 0, 5), { v: 50, members: 2 }, "hourly members unchanged");
+  /* the day row: an undecided chance is flagged (chanceOpen), and a gust that stops being hourly inside the day is flagged
+     (gustEnds) rather than a bare dash */
+  { const g = ms.map((t, k) => (k < 10 ? 20 : k % 3 === 0 ? 25 : null)), data = { ms, times: ms.map((t) => new Date(t).toISOString().slice(0, 16)), models: { e: { kind: "ens", members: [edge, dry] }, gfs: { kind: "point", h: { wind_gusts_10m: g, temperature_2m: ms.map(() => 5) } } } };
+    const row = (a, b) => C.blend.aggregate(data, { e: 1, gfs: 1 }, Array.from({ length: b - a + 1 }, (_, k) => a + k));
+    const r1 = row(5, 28), r0 = row(0, 8);
+    eq([r1.chance, r1.chanceOpen], [null, true], "row: an undecided chance is null and flagged open");
+    eq([r1.gust, r1.gustEnds], [null, true], "row: gusts that turn 3-hourly inside the day: no peak, flagged gustEnds");
+    eq([r0.gust, r0.gustEnds], [20, false], "row: hourly gusts through the window: the peak, no flag");
+    /* ws9: only gusts that sit on 3- or 6-hourly steps say "hourly data ends here"; a hole in hourly gusts (a 4-hour gap) does not */
+    const holey = { ...data, models: { gfs: { kind: "point", h: { wind_gusts_10m: ms.map((t, k) => (k >= 3 && k <= 6 ? null : 20)), temperature_2m: ms.map(() => 5) } } } };
+    const rh = C.blend.aggregate(holey, { gfs: 1 }, Array.from({ length: 10 }, (_, k) => k));
+    eq([rh.gust, rh.gustEnds], [null, false], "row: a hole in hourly gusts: no peak, and no 'hourly data ends here' flag"); }
+  /* the blend: the number from sources with a total; a ranged source widens the bounds only (shares unchanged), no proration */
+  const c = C.blend.combine([{ id: "a", r: { v: 10 } }, { id: "b", r: { v: null, ranged: true, range: [6, 18] } }], (id) => ({ a: 1, b: 3 }[id]));
+  eq(c.v, 10, "blend number: the source with a total only");
+  eq(c.winRange, [(10 + 3 * 6) / 4, (10 + 3 * 18) / 4], "window range: every source at its low and high end, at its weight");
+  eq(c.bounds, null, "the number's own bounds (NWS proration) are not widened by a ranged source (ws2)");
+  eq(c.ranged, true, "the blend says a source was ranged");
+  eq(c.parts.map((p) => [p.id, p.share, !!p.ranged]), [["a", 1, false], ["b", 0, true]], "a ranged source has no share of the number");
+  const only = C.blend.combine([{ id: "b", r: { v: null, ranged: true, range: [6, 18] } }], () => 2);
+  eq([only.v, only.bounds, only.winRange], [null, null, [6, 18]], "only ranged sources: no number, the window range");
+  eq(C.blend.combine([{ id: "a", r: { v: 10 } }], () => 1).bounds, null, "no ranged or prorated source: no bounds, as before");
+  /* through aggregate: a day with an hourly model and a 3-hourly model */
+  const times = ms.map((m) => new Date(m).toISOString().slice(0, 16)), use = Array.from({ length: 24 }, (_, k) => k + 5);
+  const data = { ms, times, models: { gfs_seamless: { kind: "point", h: { precipitation: ms.map(() => 0.1), temperature_2m: ms.map(() => 5) } }, ecmwf_ifs025: { kind: "point", h: { precipitation: nul, temperature_2m: ms.map(() => 7) }, iv: { precipitation: w3([0, 0, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.6]) } } } };
+  const ag = C.blend.aggregate(data, { gfs_seamless: 1, ecmwf_ifs025: 1 }, use, use);
+  near(ag.qpf, 2.4, 1e-9, "aggregate: the number is the hourly model's 24 h total (2.4), the 3-hourly model is not prorated into it");
+  eq(ag.qpfRanged, true, "aggregate: says the precipitation had a ranged source");
+  near(ag.qpfWin[0], (2.4 + 0.3 * 7) / 2, 1e-9, "aggregate: window range low end with IFS's windows inside the day only"); near(ag.qpfWin[1], (2.4 + 0 + 0.3 * 7 + 0.6) / 2, 1e-9, "aggregate: high end with both edge windows");
+  eq(ag.qpfBounds, null, "aggregate: no NWS proration, so no bounds on the number");
+  eq(ag.prorated, false, "aggregate: nothing prorated");
+  near(ag.hi, 6, 1e-9, "aggregate: temperature unaffected");
+  /* ws2's case and a sweep: the number always lies inside its own bounds, whatever ranged sources add */
+  const ws2c = C.blend.combine([{ id: "a", r: { v: 1 } }, { id: "b", r: { v: null, ranged: true, range: [0, 0.2] } }], (id) => ({ a: 1, b: 3 }[id]));
+  eq([ws2c.v, ws2c.bounds], [1, null], "ws2's case: 1.00 x1 + ranged [0, 0.20] x3 gives 1.00, with no bounds that exclude it");
+  near(ws2c.winRange[1], 0.4, 1e-9, "ws2's case: the window range is labelled separately (0.25-0.40)");
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let k = 0; k < 300; k++) {
+    const list = Array.from({ length: 1 + Math.floor(rnd() * 5) }, (_, j) => { const t = rnd(); const lo = rnd() * 2, hi = lo + rnd() * 2;
+      return { id: "s" + j, r: t < 0.3 ? { v: null, ranged: true, range: [lo, hi] } : t < 0.5 ? { v: lo + rnd() * (hi - lo), prorated: true, range: [lo, hi] } : { v: lo } }; });
+    const cc = C.blend.combine(list, () => 0.25 + rnd() * 3);
+    if (cc.v != null && cc.bounds) assert.ok(cc.bounds[0] - 1e-9 <= cc.v && cc.v <= cc.bounds[1] + 1e-9, "the number lies inside its own bounds " + JSON.stringify(cc));
+  }
+  n++;
 }
 console.log(`ok - ${n} checks passed`);
 

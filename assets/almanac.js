@@ -109,15 +109,20 @@
     climate(my, today, future).catch((e) => { fail("climCard", "Daily climate")(e); fail("factCard", "Weather numbers")(e); });
   }
 
+  function retry(res) {
+    if (!res.error) return;
+    const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.style.cursor = "pointer"; b.id = "climRetry"; b.textContent = "Try again"; b.addEventListener("click", () => render()); $("climMeta").append(" ", b);
+  }
   /* climate station: shown prominently, changeable to another verified station */
   function stationHeader(res, loc, c) {
     if (!c) {
       $("climName").textContent = "No verified station"; $("climMeta").textContent = (res.missing || []).join(" "); $("climStn").innerHTML = ""; $("climStn").hidden = true;
-      if (res.error) { const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.style.cursor = "pointer"; b.id = "climRetry"; b.textContent = "Try again"; b.addEventListener("click", () => render()); $("climMeta").append(" ", b); }
+      retry(res);
       return;
     }
     $("climName").textContent = `${c.obsName} · ${c.obsSid}`;
     $("climMeta").textContent = `NWS ${c.office} climate site, ${Math.round(c.station.km)} km from ${loc.name.split(",")[0]} · records: ${c.threaded ? `${c.recordsName} (${c.recordsSid}) since ${c.firstYear}` : `station record since ${c.firstYear}`}${c.office !== res.pointOffice ? ` · outside the point's NWS ${res.pointOffice} area` : ""}${c.missing.length ? " · " + c.missing.join(" ") : ""}`;
+    retry(res); // a station chosen while some candidates got no answer is shown, not saved
     const alts = res.alternatives || [];
     $("climStn").hidden = alts.length < 2;
     $("climStn").innerHTML = `<option value="auto">Nearest official site (default)</option>` + alts.map((a) => `<option value="${esc(a.faa)}" ${res.override && a.faa === c.obsSid ? "selected" : ""}>${esc(a.faa)} · ${esc(a.name)} · NWS ${esc(a.office)} · ${Math.round(a.km)} km${a.thr ? " · city record" : ""}</option>`).join("");
@@ -205,7 +210,7 @@
     if (!pending) note("usno", { at: a, error: a.v && a.v.error, api: m && m.apiversion });
     const t = (ms) => (ms == null ? "—" : hm(A.roundMin(ms), tz));
     const ch = s.daylightSec != null && p.daylightSec != null ? s.daylightSec - p.daylightSec : null;
-    const np = ph && ph.v && !ph.v.error ? A.nextPhase(ph.v, C.time.toUtc(`${sel}T00:00`, tz)) : null;
+    const np = ph && ph.v && !ph.v.error ? A.nextPhase(ph.v, A.phaseFrom(C.time.toUtc(`${sel}T00:00`, tz), C.time.toUtc(`${A.addDays(sel, 1)}T00:00`, tz), Date.now())) : null;
     const waxing = m && m.phase ? /Waxing|First Quarter|New/.test(m.phase) : true;
     const zone = C.time.abbr(s.set || s.rise || Date.now(), tz);
     const uid = "sunDet";

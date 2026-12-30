@@ -70,6 +70,15 @@ test('when storage is full of current entries, the oldest forecast entries give 
   for (let i = 0; i < 9; i++) await D.getJSON(U('m' + i));
   const keys = s.keys(); A.ok(keys.some((k) => k.endsWith('models=m8')), 'the newest answer was stored'); A.ok(!keys.some((k) => k.endsWith('models=m0')), 'the oldest gave way');
 });
+test('an answer too large to keep is returned but not stored, and the entries already kept stay (no eviction for it)', async () => {
+  /* ws13's gate on the release train: a 7 MB point file made the cache evict every other entry and then fail to store it */
+  const D = setup(2e6); const s = globalThis.sessionStorage;
+  for (let i = 0; i < 5; i++) await D.getJSON(U('k' + i));
+  answer = () => ({ status: 200, body: { pad: 'z'.repeat(2.5e6) } });
+  const big = await D.getJSON(U('big')); A.equal(big.pad.length, 2.5e6, 'the large answer is still returned');
+  const keys = s.keys(); A.ok(!keys.some((k) => k.endsWith('models=big')), 'the large answer is not stored');
+  A.equal([0, 1, 2, 3, 4].filter((i) => keys.some((k) => k.endsWith('models=k' + i))).length, 5, 'every entry already kept is still there');
+});
 test('a request that opts out of caching is never cached or shared', async () => {
   const D = setup(); await Promise.all([D.getJSON(U('gfs_seamless'), 0), D.getJSON(U('gfs_seamless'), 0)]); A.equal(calls.length, 2);
 });

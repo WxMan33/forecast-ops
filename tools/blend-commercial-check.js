@@ -41,6 +41,12 @@ function longNbm() { const f = at('nbm', 4), last = Date.parse(f.times[f.times.l
   for (let m = last + 6 * 3600e3; m <= end; m += 6 * 3600e3) add.push(new Date(m).toISOString().slice(0, 16) + 'Z');
   f.points.forEach((p) => Object.values(p.members).forEach((b) => Object.keys(b.hourly).forEach((k) => { const a = b.hourly[k]; b.hourly[k] = a.concat(add.map(() => a[a.length - 1])); })));
   f.times = f.times.concat(add); f.synthetic = 'NBM run extended to 11 days for tools/blend-commercial-check.js'; return f; }
+/* NBM PoP (SYNTHETIC values, labelled): the 4 h old NBM sample with the collector's nbm_pop field added, 35 % in every
+   1 h window to f048 and a 90 % 6 h window after it, which must never reach an hourly figure */
+function popNbm() { const f = at('nbm', 4), c = Date.parse(f.cycle); f.units = { ...f.units, nbm_pop: '%' };
+  f.points.forEach((p) => Object.values(p.members).forEach((b) => { b.hourly.nbm_pop = f.times.map((t) => (Date.parse(t) - c <= 48 * 3600e3 ? 35 : null));
+    b.intervals = { ...(b.intervals || {}), nbm_pop: [{ s: new Date(c + 48 * 3600e3).toISOString().slice(0, 16) + 'Z', e: new Date(c + 54 * 3600e3).toISOString().slice(0, 16) + 'Z', v: 90 }] }; }));
+  f.synthetic = 'NBM PoP values are synthetic (tools/blend-commercial-check.js)'; return f; }
 /* a synthetic RRFS point feed at CVG (schema 1, as feeds/rrfs-cvg.json) */
 const RRFS_AT = { lat: 39.04456, lon: -84.67229 };
 function rrfsFeed(ageH = 3) { const init = Math.floor((NOW - ageH * 3600e3) / 3600e3) * 3600e3, n = 61, row = (f) => Array.from({ length: n }, (_, i) => f(i));
@@ -70,8 +76,11 @@ function ringFile(model, n, wetShare) { const H = 3600e3, cycle = Date.parse('20
     points: pts.map((p) => ({ ...p, name: p.id, members: Object.fromEntries(keys.map((k, m) => [k, { hourly: { precipitation: Array(57).fill(null), ...(p.id === 'cvg' ? { temperature_2m: Array(57).fill(5) } : {}) }, intervals: { precipitation:
       Array.from({ length: 56 }, (_, i) => cycle + i * 3 * H).map((s) => ({ s: iso(s), e: iso(s + 3 * H), v: s === s0 && m < Math.round(n * wetShare) ? 1 : 0 })) } }])) })) }; }
 
-async function open(browser, base, where, { profile = 'commercial', hrrr = false, ring = false, page = 'blend.html', nbm = null } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'America/New_York' });
+/* nws: 'grid' answers the NWS forecast grid with 503 (the points lookup and text forecast still answer); 'all' answers every
+   api.weather.gov request with 503. saved: a saved location (with its own zone) instead of one in the address. Service
+   workers are blocked, so no cached answer hides the outage. */
+async function open(browser, base, where, { profile = 'commercial', hrrr = false, ring = false, page = 'blend.html', nbm = null, aifs = null, nws = null, saved = null } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'America/New_York', serviceWorkers: 'block' });
   const st = { meteo: 0, outside: {}, points: {}, errors: [] };
   await ctx.route('**/*', async (r) => {
     const u = new URL(r.request().url());
@@ -79,6 +88,8 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
     if (pm) { st.points[pm[1]] = (st.points[pm[1]] || 0) + 1; const age = { nbm: 4, gefs: 8, ifs: 10 }[pm[1]];
       if (ring && (pm[1] === 'ens' || pm[1] === 'gefs')) return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(ringFile(pm[1], pm[1] === 'ens' ? 50 : 31, pm[1] === 'ens' ? .4 : .2)) });
       if (pm[1] === 'nbm' && nbm) return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(nbm) });
+      /* aifs: age in hours of an AIFS file (the IFS fixture relabelled, SYNTHETIC as an AIFS run); without it AIFS is a 404 */
+      if (pm[1] === 'aifs' && aifs != null) return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify({ ...at('ifs', aifs), model: 'aifs', synthetic: 'IFS fixture relabelled as AIFS for tools/blend-commercial-check.js' }) });
       if (pm[1] === 'hrrr' && hrrr) return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(hrrrFile()) });
       return age ? r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(at(pm[1], age)) }) : r.fulfill({ status: 404, headers: CORS, body: '' }); }
     if (/\/feeds\/rrfs-cvg\.json$/.test(u.pathname)) return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(rrfsFeed()) });
@@ -88,14 +99,17 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       if (profile === 'personal') { const a = await sim.answer(u.href, {}, NOW, []).catch(() => null); if (a && !a.hang) return r.fulfill({ status: a.status, headers: CORS, contentType: 'application/json', body: a.body }); }
       return r.abort(); }
     if (!ALLOWED.some((x) => x.test(u.hostname)) && !AIRNOW(u)) { st.outside[u.hostname] = (st.outside[u.hostname] || 0) + 1; return r.abort(); }
+    if (u.hostname === 'api.weather.gov' && (nws === 'all' || (nws === 'grid' && /^\/gridpoints\/[^/]+\/[^/]+$/.test(u.pathname)))) { st.nws503 = (st.nws503 || 0) + 1;
+      return r.fulfill({ status: 503, headers: CORS, contentType: 'application/problem+json', body: JSON.stringify({ status: 503, title: 'Service Unavailable' }) }); }
     if (u.hostname === 'api.weather.gov') { const a = await sim.answer(u.href, {}, NOW, []).catch(() => null);
       return a ? r.fulfill({ status: a.status, headers: CORS, contentType: 'application/json', body: a.body }) : r.fulfill({ status: 404, headers: CORS, body: '' }); }
     return r.fulfill({ status: 404, headers: CORS, body: '' });
   });
   await ctx.addInitScript(() => { localStorage.setItem('fo_analytics_optout', '1'); localStorage.setItem('beta_analytics_optout', '1'); });
+  if (saved) await ctx.addInitScript((l) => { if (!sessionStorage.getItem('saved_set')) { localStorage.setItem('ops_cvg_default_v1', 'true'); localStorage.setItem('ops_loc', JSON.stringify(l)); sessionStorage.setItem('saved_set', '1'); } }, saved);
   const p = await ctx.newPage(); p.on('pageerror', (e) => st.errors.push(e.message));
   await p.clock.install({ time: new Date(NOW - 60000) }); await p.clock.pauseAt(new Date(NOW));
-  await p.goto(`${base}/${page === 'index.html' ? '' : page}?${profile ? `data=${profile}&` : ''}lat=${where.lat}&lon=${where.lon}&name=${encodeURIComponent(where.name)}`);
+  await p.goto(`${base}/${page === 'index.html' ? '' : page}?${profile ? `data=${profile}` : ''}${saved ? '' : `${profile ? '&' : ''}lat=${where.lat}&lon=${where.lon}&name=${encodeURIComponent(where.name)}`}`);
   if (page === 'index.html') {   /* Home: wait for its source line, then read it and the first period card */
     for (let i = 0; i < 120 && !(await p.evaluate(() => (document.getElementById('sumMsg') || {}).textContent || '').catch(() => '')); i++) { await p.clock.runFor(250); await new Promise((r) => setTimeout(r, 40)); }
     await p.clock.runFor(2000);
@@ -103,10 +117,11 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       tiles: [...document.querySelectorAll('[data-status]')].map((e) => e.textContent.trim()).join(' | ') }));
     return { ctx, p, st, t };
   }
-  for (let i = 0; i < 120 && !(await p.evaluate(() => /In use: /.test(document.body.textContent) && !/Requesting/.test(document.getElementById('runMsg').textContent)).catch(() => false)); i++) {
+  for (let i = 0; i < 120 && !(await p.evaluate(() => (/In use: /.test(document.body.textContent) || /msg err/.test(document.getElementById('runMsg').className)) && !/Requesting/.test(document.getElementById('runMsg').textContent)).catch(() => false)); i++) {
     await p.clock.runFor(250); await new Promise((r) => setTimeout(r, 40)); }
   await p.clock.runFor(2000);
   const t = await p.evaluate(() => ({ msg: document.getElementById('runMsg').textContent, body: document.body.textContent.replace(/\s+/g, ' '),
+    chip: ((document.getElementById('dataChip') || {}).textContent || '').trim(), rows: document.querySelectorAll('#daily tbody tr[data-k]').length,
     use: ((document.getElementById('recipeNote') || {}).textContent || '').replace(/\s+/g, ' ').replace(/^.*?In use: /, '').replace(/\. .*$/, '') }));
   return { ctx, p, st, t };
 }
@@ -119,6 +134,30 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       `module: every source unpublished -> nothing used, each named with a reason (${got.missing.map((m) => m.why).join('; ')})`);
     check(PS.SOURCES.every((s) => require('../assets/ops-core.js').config.blend.models.concat(require('../assets/ops-core.js').config.blend.extra).some((m) => m.id === s.id)),
       'module: every point source takes a slot the Model Blend already has (no new weight)'); }
+  /* NBM PoP: its 1 h windows become NBM's hourly precipitation probability, credited as NBM PoP; its 6 h window never does */
+  { const P = require('../assets/ops-point.js'), f = popNbm(), ms = f.times.map((t) => Date.parse(t)).filter((m, i, a) => i === 0 || m - a[i - 1] === 3600e3);
+    const B = { ms, models: {} }, got = PS.assemble(B, { files: PS.SOURCES.map((s) => (s.file === 'nbm' ? f : null)), RF: null, where: RRFS_AT, params: {}, P, now: NOW });
+    const pp = ((B.models.ncep_nbm_conus || { h: {} }).h.precipitation_probability || []).filter((v) => v != null);
+    check(pp.length > 0 && pp.every((v) => v === 35), `module: NBM PoP fills NBM's hourly precipitation probability, never the 6 h window (${[...new Set(pp)].join(',') || 'none'})`);
+    check(got.used.some((u) => u.id === 'ncep_nbm_conus' && u.pop === 'NBM PoP') && /max hourly PoP is NBM PoP/.test(PS.summary(got, true)), `module: the source line names NBM PoP (${PS.summary(got, true).slice(-90)})`);
+    const B2 = { ms, models: {} }, g2 = PS.assemble(B2, { files: PS.SOURCES.map((s) => (s.file === 'nbm' ? at('nbm', 4) : null)), RF: null, where: RRFS_AT, params: {}, P, now: NOW });
+    check(!g2.used.some((u) => u.pop) && !/NBM PoP/.test(PS.summary(g2, true)), 'module: a file without nbm_pop credits no NBM PoP'); }
+
+  /* 3- and 6-hourly files count toward daily highs and lows (#84 8196405068, Option A): the real IFS run (3-hourly, 6-hourly
+     after f144) at CVG gives a high and low on every whole local day it covers, days 3-7 included, from its own samples
+     plus linear hours between them; precipitation is never filled */
+  { const P = require('../assets/ops-point.js'), C = require('../assets/ops-core.js'), f = FILES.ifs, cyc = Date.parse(f.cycle), tz = 'America/New_York', H = 3600e3;
+    const ms = []; for (let m = cyc; m <= Date.parse(f.times.at(-1)); m += H) ms.push(m);
+    const B = { ms, times: ms.map((m) => C.time.toLocal(m, tz)), tz, models: {} }, k = PS.SOURCES.findIndex((s) => s.file === 'ifs');
+    const got = PS.assemble(B, { files: PS.SOURCES.map((_, j) => (j === k ? f : null)), where: RRFS_AT, params: C.config.blend.params, P, now: Date.parse(f.generatedAt) }), md = B.models.ecmwf_ifs025;
+    const days = C.time.dayGroups(B.times).filter((d) => d.idx.length === 24 && B.ms[d.idx[0]] === C.time.toUtc(d.k + 'T00:00', tz));
+    const hl = days.map((d) => ({ k: d.k, hi: C.blend.sourceValue(md, 'temperature_2m', 'max', d.idx, B), lo: C.blend.sourceValue(md, 'temperature_2m', 'min', d.idx, B) }));
+    const d37 = hl.slice(1, 6);
+    check(md && d37.length === 5 && d37.every((x) => x.hi && x.lo && x.lo.v <= x.hi.v), `IFS 3/6-hourly: a high and low on days 3-7 at CVG (${hl.map((x) => `${x.k.slice(5)} ${x.hi ? x.hi.v.toFixed(0) : '-'}/${x.lo ? x.lo.v.toFixed(0) : '-'}`).join(', ')})`);
+    const src = new Set(f.times.map(Date.parse)), T = md.h.temperature_2m;
+    check(T.every((v, i) => v == null || src.has(B.ms[i]) || md.interpolated.temperature_2m.includes(B.ms[i])) && md.h.precipitation.every((v, i) => v == null || src.has(B.ms[i])),
+      'IFS 3/6-hourly: every hour off the run\'s steps is a flagged temperature fill; no precipitation is filled');
+    check(got.used[0].interpolated && /between 3- and 6-hourly model steps, temperature, apparent temperature, dew point, wind and pressure are interpolated; precipitation is not/.test(PS.summary(got, true)), 'IFS 3/6-hourly: the source line says which fields are interpolated'); }
 
   await new Promise((r) => server.listen(0, '127.0.0.1', r)); const base = 'http://127.0.0.1:' + server.address().port, browser = await chromium.launch();
   try {
@@ -136,8 +175,19 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       check(/not used: GFS \(not published yet\), ECMWF ENS \(not published yet\), ECMWF AIFS \(not published yet\)/.test(t.msg), `CVG airport: unpublished GFS, ECMWF ENS and AIFS are named, not replaced (${(t.msg.match(/not used: [^·]*/) || ['?'])[0]})`);
       check(['NWS point forecast', 'NBM', 'GEFS', 'ECMWF IFS', 'RRFS 3 km', 'RRFS ensemble (5 members)'].every((n) => t.use.includes(n + ' ×')) && !/ECMWF AIFS|ECMWF ENS|GFS ×|HRRR/.test(t.use),
         `CVG airport: the recipe uses exactly the sources present (In use: ${t.use})`);
+      { const q = await p.evaluate(() => [...document.querySelectorAll('[data-qpf-range]')].map((x) => x.textContent.replace(/\s+/g, ' ').trim()));
+        /* GEFS and IFS give precipitation in 3- or 6-hourly windows; a day whose windows cross midnight shows its range (#84, ws0),
+           never a prorated number, and never NaN */
+        check(q.length > 0 && q.every((x) => /^(counting the 3\/6-h window models: )?\d+\.\d\d(–\d+\.\d\d)?"†?$/.test(x)) && !q.some((x) => /NaN/.test(x)), `CVG airport: days with 3/6-hourly model windows show a precipitation range, labelled where a number sits beside it (${q.slice(0, 6).join(' | ') || 'none'})`); }
       check(['nbm', 'gfs', 'gefs', 'ifs', 'ens', 'aifs'].every((m) => st.points[m] === 1), `CVG airport: each point file asked once (${JSON.stringify(st.points)})`);
       check(!st.errors.length, `CVG airport: no page errors ${st.errors.join(' | ')}`);
+      await ctx.close(); }
+    /* ECMWF files land from the 00/12Z runs only, so a 20 h-old AIFS run is the latest one and is used (it was refused at 14 h for
+       hours each day, heads-up#84 8207122260); a 30 h-old one is past 24 h and is named, not used */
+    for (const [age, used] of [[20, true], [30, false]]) { const { ctx, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { aifs: age });
+      const u = (t.msg.match(/used: [^·]*/) || ['?'])[0], n = (t.msg.match(/not used: [^·]*/) || ['?'])[0];
+      check(used ? /ECMWF AIFS \S+ \S+Z/.test(u) && /ECMWF AIFS ×/.test(t.use) : /ECMWF AIFS \(older than allowed\)/.test(n) && !/ECMWF AIFS/.test(t.use),
+        `CVG airport, ECMWF AIFS ${age} h old: ${used ? 'used, with its run' : 'named as older than allowed, not used'} (${used ? u : n})`);
       await ctx.close(); }
     { const { ctx, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { hrrr: true });
       check(st.meteo === 0 && !Object.keys(st.outside).length, `CVG airport + HRRR file: still no Open-Meteo or outside request (${st.meteo})`);
@@ -145,6 +195,17 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       check(/AM fog nearby/.test(t.body) && /LUK/.test(t.body), 'CVG airport + HRRR file: the day row shows fog nearby at LUK (synthetic fog, 4-8 AM)');
       check(!/HRRR/.test(t.use), `CVG airport + HRRR file: HRRR is still not in the blend (In use: ${t.use})`);
       check(!st.errors.length, `CVG airport + HRRR file: no page errors ${st.errors.join(' | ')}`);
+      await ctx.close(); }
+    /* NBM PoP on the page: the day table's max hourly column is headed NBM PoP and shows NBM's hourly chance (35 %), never its 6 h window (90 %) */
+    { const { ctx, p, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { nbm: popNbm() });
+      const col = await p.evaluate(() => { const th = [...document.querySelectorAll('#daily thead th')], i = th.findIndex((h) => /Max hourly/.test(h.textContent));
+        return { head: i < 0 ? '' : th[i].textContent.replace(/\s+/g, ' ').trim(), cells: [...document.querySelectorAll('#daily tbody tr')].map((r) => (r.children[i] || {}).textContent || '') }; });
+      check(/NBM PoP/.test(col.head) && col.cells[0] === '35%' && !col.cells.includes('90%'), `NBM PoP: the column says NBM PoP and day 1 shows 35% (${col.head}: ${col.cells.join(' / ')})`);
+      check(/max hourly PoP is NBM PoP/.test(t.msg) && st.meteo === 0, `NBM PoP: the source line names it; still no Open-Meteo (${t.msg.slice(-80)})`);
+      { const lab = await p.evaluate(() => ({ tab: [...document.querySelectorAll('#tabs .tab')].map((b) => b.textContent.trim()).find((x) => /precip chance/i.test(x)) || '',
+          tile: [...document.querySelectorAll('#tiles .tile')].map((e) => e.innerText.replace(/\s+/g, ' ')).find((x) => /24 h precip/i.test(x)) || '' }));
+        check(/^precip chance \(nbm\)$/i.test(lab.tab) && /max hourly NBM PoP 35%/.test(lab.tile), `NBM PoP: the chart tab and the 24 h tile say NBM (${lab.tab} | ${lab.tile})`); }
+      check(!st.errors.length, `NBM PoP: no page errors ${st.errors.join(' | ')}`);
       await ctx.close(); }
     { const { ctx, p, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { ring: true });
       const cell = await p.evaluate(() => [...document.querySelectorAll('td[title*="egional"]')].map((td) => td.title + ' | ' + td.textContent.replace(/\s+/g, ' ')));
@@ -165,6 +226,8 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       check(!st.errors.length, `downtown: no page errors ${st.errors.join(' | ')}`);
       await ctx.close(); }
     { const { ctx, p, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { profile: 'personal' });
+      { const tab = await p.evaluate(() => [...document.querySelectorAll('#tabs .tab')].map((b) => b.textContent.trim()).find((x) => /precip chance/i.test(x)) || '');
+        check(/^precip chance$/i.test(tab) && !/NBM PoP/.test(t.body), `personal: labels unchanged, no NBM PoP wording (${tab})`); }
       check(st.meteo > 0 && !/Commercial profile/.test(t.msg), `control, personal profile: Open-Meteo is requested as before (${st.meteo}), no commercial line`);
       const a = await p.evaluate(() => ({ search: location.search, links: [...document.querySelectorAll('a[href]')].map((x) => x.href).filter((h) => /[?&]data=/.test(h) && h.split('#')[0] !== location.href.split('#')[0]) })); // in-page jumps (#timingCard) are this page
       check(/[?&]data=personal(&|$)/.test(a.search), `personal profile: the page's own address keeps data=personal, so a reload stays on it (${a.search})`);
@@ -198,12 +261,42 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       await p.clock.runFor(2000);
       const a = await p.evaluate(() => ({ w: document.getElementById('dailyWindow').textContent,
         rows: [...document.querySelectorAll('#daily tbody tr[data-k]')].map((r) => r.dataset.k) }));
+      /* ws13's reds (b) and (c): the ensemble chance comes from the members' 3/6-hourly windows (a % on days they decide;
+         "—" titled "a forecast window crosses midnight" where one doesn't), and a gust past the hourly data says so */
+      { const c = await p.evaluate(() => { const col = (name) => [...document.querySelectorAll('#daily thead th')].findIndex((x) => x.textContent.startsWith(name));
+          const ec = col('Ens. chance'), gc = col('Peakgust'), rows = [...document.querySelectorAll('#daily tbody tr[data-k]')];
+          return rows.map((r) => ({ k: r.dataset.k, ens: r.cells[ec].textContent.trim(), gust: r.cells[gc].textContent.trim(),
+            open: (r.cells[ec].querySelector('[data-chance-open]') || {}).title || '', ends: (r.cells[gc].querySelector('[data-gust-ends]') || {}).title || '' })); });
+        check(c.some((r) => /^\d+%$/.test(r.ens)), `Blend, commercial: the ensemble 0.01" chance has a value on days the window members decide (${c.map((r) => r.ens).join(' ')})`);
+        check(c.some((r) => r.open) && c.filter((r) => r.open).every((r) => r.ens === '—' && /crosses midnight/.test(r.open)), `Blend, commercial: an undecided day shows "—" titled "a forecast window crosses midnight" (${c.filter((r) => r.open).map((r) => r.k).join(' ') || 'none'})`);
+        check(c.some((r) => r.ends) && c.every((r) => r.gust !== '—' || (r.ends && /Hourly data ends here/.test(r.ends))) && c.every((r) => !r.ends || r.gust === '—'),
+          `Blend, commercial: every gust dash past the hourly data is titled "Hourly data ends here" (${c.map((r) => r.gust + (r.ends ? '*' : '')).join(' ')})`); }
       const lastDay = new Date(nbEnd).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
       check(a.rows.length > 8 && a.rows[a.rows.length - 1] === lastDay, `horizon: 14 days runs to the NBM file's own end, ${lastDay}, not the grid's 7 (${a.rows.length} days, last ${a.rows[a.rows.length - 1]})`);
       /* the sim's NWS grid ends Tue Nov 17; the GEFS sample and IFS fixture end Wed Nov 18; the long NBM runs to Sun Nov 22 */
       check(a.w.endsWith(' Forecast through Sun, Nov 22; after Tue, Nov 17 only NBM, GEFS and ECMWF IFS; after Wed, Nov 18 only NBM.'), `horizon: the line says how far it runs and which sources each late stage rests on (${a.w})`);
       const PSm = require('../assets/point-sources.js'), d0 = Date.parse('2026-11-17T23:00Z');
       check(PSm.horizon([{ name: 'NBM', end: d0 - 3600e3 }], d0, d0 + 86400e3) === null, 'horizon: no line when no file runs past the NWS grid');
+      await ctx.close(); }
+    /* NWS down (heads-up #84; reproduced on main bf646aa3 at CVG: NO DATA with seven fresh point files loaded). With the
+       grid failing, our point files still draw the forecast on the NWS point's zone; the grid is not used or named as used,
+       the chip reads PARTIAL DATA. With all of NWS down, a saved location's own zone is used; without one, nothing is
+       drawn and the page says why. Never Open-Meteo. */
+    { const { ctx, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { nws: 'grid' });
+      check(st.nws503 > 0 && st.meteo === 0 && !Object.keys(st.outside).length && !st.errors.length, `NWS grid down: no Open-Meteo or outside request, no page errors (${st.nws503} answered 503; ${st.errors.join(' | ')})`);
+      check(t.rows >= 5 && /^Commercial profile/.test(t.msg) && /used: NBM /.test(t.msg) && !/NWS forecast grid/.test(t.msg), `NWS grid down: the point files draw the forecast; the grid is not named as used (${t.rows} days; ${t.msg.slice(0, 150)}…)`);
+      check(!/NWS point forecast ×/.test(t.use) && /NBM ×/.test(t.use), `NWS grid down: the recipe has no NWS share (In use: ${t.use})`);
+      check(/^PARTIAL DATA/.test(t.chip) && /times in EST/.test(t.msg), `NWS grid down: the chip reads PARTIAL DATA, times in the NWS point's zone (${t.chip})`);
+      await ctx.close(); }
+    { const { ctx, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { nws: 'all' });
+      check(st.meteo === 0 && !st.errors.length && t.rows === 0 && /^NO DATA/.test(t.chip), `all NWS down, no saved zone: nothing drawn, NO DATA (${t.rows} days; ${t.chip})`);
+      check(/local time zone couldn't be looked up, so our point files aren't shown/.test(t.msg) && !/Open-Meteo request/.test(t.msg), `all NWS down, no saved zone: says why the point files aren't shown (${t.msg})`);
+      await ctx.close(); }
+    for (const [tz, drawn] of [['America/New_York', true], ['EST', false]]) {
+      const { ctx, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { nws: 'all', saved: { name: 'CVG Airport', ...RRFS_AT, tz } });
+      check(st.meteo === 0 && !st.errors.length && (drawn ? t.rows >= 5 && /^PARTIAL DATA/.test(t.chip) && /used: NBM /.test(t.msg) && !/NWS forecast grid/.test(t.msg) && /times in EST/.test(t.msg)
+        : t.rows === 0 && /time zone couldn't be looked up/.test(t.msg)),
+        `all NWS down, saved zone ${tz}: ${drawn ? 'drawn from the point files in that zone, PARTIAL DATA' : 'a fixed offset is not a zone, so nothing is drawn'} (${t.rows} days; ${t.chip}; ${t.msg.slice(0, 120)}…)`);
       await ctx.close(); }
     /* no profile in the address: Model Blend opens on the commercial profile (assets/ops-data.js) */
     { const { ctx, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { profile: '' });

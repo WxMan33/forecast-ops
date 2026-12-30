@@ -485,7 +485,8 @@
     const peakJ = popJ.reduce((m, j) => (m == null || V.hrs[j].pop > V.hrs[m].pop ? j : m), null);
     /* under 5% in every hour: no peak hour to name */
     const dry = peakJ != null && U.pctNone(V.hrs[peakJ].pop); /* the shared rule: "No rain expected" only when the hour shows 0% or <5% */
-    const peakTxt = peakJ == null ? 'no data for the event hours' : `${dry ? 'No rain expected' : `${U.pct(V.hrs[peakJ].pop)} (${hourSpan(peakJ)})`}${popMiss ? `; ${popMiss} event hour${popMiss > 1 ? 's have' : ' has'} no data` : ''}`;
+    const popSrcT = peakJ == null || dry || !(window.OpsCore && window.OpsCore.blend.popSource) ? null : window.OpsCore.blend.popSource(V.hrs[peakJ].popSrc);
+    const peakTxt = peakJ == null ? 'no data for the event hours' : `${dry ? 'No rain expected' : `${U.pct(V.hrs[peakJ].pop)} (${hourSpan(peakJ)}${popSrcT ? `, ${popSrcT.text}` : ''})`}${popMiss ? `; ${popMiss} event hour${popMiss > 1 ? 's have' : ' has'} no data` : ''}`;
     const lc = evJ.map((j) => ({ j, c: cell('lightning', j) })), lcOk = lc.filter((x) => okAt(x.j) && x.c && x.c.state !== 'missing');
     const lcHi = lcOk.filter((x) => x.c.state === 'concern'), lcTop = lcHi.reduce((m, x) => Math.max(m, LW[x.c.text] || 2), 0);
     const lcWord = ['', '', 'Marginal', 'Elevated', 'High'][lcTop] || '';

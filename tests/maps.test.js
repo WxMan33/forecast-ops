@@ -87,4 +87,17 @@ eq(PL.nearest(39.12, -84.63), [201, 76], "points within half a cell share the ce
 eq([PL.nearest(19.8, -100), PL.nearest(30, -134.9 - 0.25), PL.nearest(30, 179)], [null, null, null], "outside the crop (south, west, across the dateline): no value is invented");
 ok(Math.abs(K.cellMetres(LL, 0) - 27798) < 2 && Math.abs(K.cellMetres(LL, 60) - 13899) < 2 && K.cellMetres(g, 40) === g.DxInMetres, "cell width: 0.25 degree of longitude narrows with latitude; Lambert cells are DxInMetres");
 ok(K.meshStep(LL) === 2 && K.meshStep(g) === 8 && K.meshError(PL, LL.nx, LL.ny, MC.merc, K.meshStep(LL)) < 0.01, "drawing mesh on the lat-lon crop (every 2 cells) places cells to within 1% of a cell (Mercator y is not linear in latitude)");
+/* run age (sweep item 5, heads-up#84): the newest run's age against the model's allowance; a stopped pipeline reads stale */
+{
+  const idx = { runs: [{ cycle: "2026-12-30T12:00:00Z" }, { cycle: "2026-12-30T13:00:00Z" }] }, at = (iso) => Date.parse(iso);
+  eq(K.runAge(idx, at("2026-12-30T15:00:00Z"), 4), { ageH: 2, stale: false }, "HRRR 2 h after the newest run: current");
+  eq(K.runAge(idx, at("2027-01-02T13:00:00Z"), 4), { ageH: 72, stale: true }, "72 h later: stale, whatever order the runs are listed in");
+  eq(K.runAge(idx, at("2026-12-30T17:00:00Z"), 4).stale, false, "exactly at the allowance: still current");
+  eq(K.runAge({ runs: [] }, at("2026-12-30T15:00:00Z"), 4), null, "no runs: no age");
+  eq(K.runAge({ runs: [{ cycle: "nonsense" }] }, at("2026-12-30T15:00:00Z"), 4), null, "unreadable cycle: no age, never 'current'");
+  const src = fs.readFileSync(path.join(__dirname, "..", "assets", "maps-conus.js"), "utf8");
+  const allow = Object.fromEntries([...src.matchAll(/index: "conus\/(?:(\w+)\/)?index\.json", staleH: (\d+)/g)].map((m) => [m[1] || "hrrr", +m[2]]));
+  eq(allow, { hrrr: 4, rrfs: 10, nbm: 5, ecmwf: 26 }, "every CONUS model has its own allowance");
+  eq((src.match(/K\.runAge\(st\.index, Date\.now\(\), M\.staleH\)/g) || []).length, 2, "the map text and the run menu both use it");
+}
 console.log(`ok - ${n} model-map checks passed (real HRRR package + synthetic cases + CONUS lat-lon projection)`);

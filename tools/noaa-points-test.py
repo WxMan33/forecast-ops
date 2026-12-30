@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Offline checks for tools/noaa-points.py (no network): record selection, accumulation windows, unit conversion,
 the NBM alternate-row index, and the payload shape. Optional: --feed FILE validates a generated feed."""
-import argparse, importlib.util, json, math, os, sys
+import argparse, datetime as dt, importlib.util, json, math, os, re, sys
 from pathlib import Path
 
 s = importlib.util.spec_from_file_location("noaa_points", Path(__file__).with_name("noaa-points.py"))
@@ -41,9 +41,55 @@ for f in ("points.json", "region-snowmaking.json"):
     assert m.load_points(root / f), f"{f} must pass its own validator"
 # demo-a and demo-b: the Snowmaking resort screens' two public demo points (the Region file has them too), for NBM past
 # HRRR's 48 h and the GFS and IFS comparisons
-assert [p["id"] for p in m.load_points(root / "points.json")] == ["cvg", "den", "v001", "demo-a", "demo-b"], "the listed sites, no others"
 assert m.load_points(root / "points.json")[2] == {"id": "v001", "name": "v001", "lat": 39.08, "lon": -84.5351, "kind": "venue"}, \
     "v001: its public ID only (heads-up#84 8205181206, a one-time exception for this point)"
+# the Broadcast PoP ring: 8 points 80 km around cvg, as assets/broadcast-pop.js grid() samples, in the GEFS and ENS files only,
+# precipitation only (Model Blend's commercial Broadcast PoP reads exactly cvg plus cvg-r*: 8 of them, or it is unavailable)
+RING = [f"cvg-r{d}" for d in ("sw", "s", "se", "w", "e", "nw", "n", "ne")]
+SITES = ["cvg", "den", "v001", "demo-a", "demo-b", "dayton", "columbus", "indianapolis", "louisville", "lexington", "kday", "kcmh", "kind", "ksdf", "klex", "denver"]
+assert [p["id"] for p in m.load_points(root / "points.json")] == SITES + RING, "the listed sites, no others"
+for mod in ("gefs", "ens"):
+    pts_ = m.load_points(root / "points.json", mod)
+    assert [p["id"] for p in pts_] == SITES + RING, mod
+    assert all(p.get("fields") == ["precipitation"] for p in pts_ if p["id"] in RING) and all("fields" not in p for p in pts_[:len(SITES)]), "ring: precipitation only"
+for mod in sorted(set(m.MODELS) - {"gefs", "ens"}):
+    assert [p["id"] for p in m.load_points(root / "points.json", mod)] == SITES, f"{mod}: the ring is GEFS's and ENS's only"
+assert all("models" not in p for p in m.load_points(root / "points.json", "ens")), "the models list never reaches a feed"
+# every built-in quick pick (assets/ops.js PRESETS, shown by the Model Blend and the Event Manager) has a site within 3 km
+# in every collector's list, as assets/point-sources.js siteNear() needs, so it gets the full commercial blend, not "NWS only,
+# 1 MODEL" (heads-up#84, ws13). The one exception is named: TQL Stadium is a venue, not cleared for listing (Brad's standing
+# venue rule), so it stays on the NWS grid and the page says "Not covered" there.
+NWS_ONLY_PICKS = {"TQL Stadium, Cincinnati, OH": "a venue not cleared for the point list"}
+_ops = (Path(__file__).parent.parent / "assets" / "ops.js").read_text()
+_presets = re.search(r"const PRESETS = \[(.*?)\n  \];", _ops, re.S)
+assert _presets, "assets/ops.js: PRESETS not found"
+PICKS = [(n, float(a), float(b)) for n, a, b in re.findall(r'\["([^"]+)",\s*(-?[\d.]+),\s*(-?[\d.]+)\]', _presets.group(1))]
+assert len(PICKS) >= 7, f"assets/ops.js: only {len(PICKS)} quick picks read"
+def _km(a, b, c, d): return math.hypot((a - c) * 111.2, (b - d) * 111.2 * math.cos(math.radians(a)))
+for mod in sorted(m.MODELS):
+    near_ = {n: min((_km(la, lo, p["lat"], p["lon"]) for p in m.load_points(root / "points.json", mod) if not p.get("fields")), default=1e9) for n, la, lo in PICKS}
+    far_ = sorted(n for n, d in near_.items() if d > 3 and n not in NWS_ONLY_PICKS)
+    assert not far_, f"{mod}: quick picks with no full site within 3 km: {far_}"
+    assert all(near_[n] > 3 for n in NWS_ONLY_PICKS if n in near_), f"{mod}: an NWS-only quick pick now has a site; take it off NWS_ONLY_PICKS"
+assert set(NWS_ONLY_PICKS) <= {n for n, *_ in PICKS}, "NWS_ONLY_PICKS names a quick pick that no longer exists"
+# The verification sites for those cities (heads-up#84, ws0: forecasts are scored at the observing station, never
+# at a city centre, and the cities are 9-16.5 km from their airports, past siteNear()'s 3 km). Each airport needs a FULL site
+# in every collector, at its NWS station's coordinates (api.weather.gov/stations, checked 2026-12-30), so the commercial
+# blend scored there is the one the page shows there.
+AIRPORTS = {"KDAY": (39.90611, -84.21861), "KCMH": (39.9907, -82.87691), "KIND": (39.72518, -86.2816), "KSDF": (38.17406, -85.7365), "KLEX": (38.0339, -84.61146)}
+for mod in sorted(m.MODELS):
+    full_ = [p for p in m.load_points(root / "points.json", mod) if not p.get("fields")]
+    far_ = sorted(k for k, (la, lo) in AIRPORTS.items() if min(_km(la, lo, p["lat"], p["lon"]) for p in full_) > 0.1)
+    assert not far_, f"{mod}: verification airports with no full site at the station: {far_}"
+# Denver's city centre: a public reference point (heads-up#84, ws0 go 8231652561 follow-up; ws14's precipitation guidance
+# bench), 26 km from the DEN airport site, so it needs its own full site in every collector.
+for mod in sorted(m.MODELS):
+    full_ = [p for p in m.load_points(root / "points.json", mod) if not p.get("fields")]
+    assert min(_km(39.7392, -104.9903, p["lat"], p["lon"]) for p in full_) <= 0.1, f"{mod}: no full site at Denver's city centre"
+cvg_ = m.load_points(root / "points.json", "ens")[0]
+dy_, dx_ = 80 / 111.2, 80 / (111.2 * math.cos(math.radians(cvg_["lat"])))
+want_ = {(round(cvg_["lat"] + y * dy_, 4), round(cvg_["lon"] + x * dx_, 4)) for y in (-1, 0, 1) for x in (-1, 0, 1) if (y, x) != (0, 0)}
+assert {(p["lat"], p["lon"]) for p in m.load_points(root / "points.json", "ens") if p["id"] in RING} == want_, "the ring is the page's own 3x3 grid minus the centre"
 def refused(doc, text):
     try: m.check_points(doc)
     except SystemExit as e: assert text in str(e), (text, str(e)); return
@@ -70,6 +116,35 @@ refused({"points": [{**ok, "lon": "-84.5"}]}, "lon '-84.5' is outside")
 refused({"points": [{**ok, "lat": True}]}, "lat True is outside")
 try: m.load_points(root / "missing.json"); raise AssertionError("missing file accepted")
 except SystemExit as e: assert "cannot read" in str(e)
+# per-site models and fields: limited to known collectors and to those collectors' own fields
+refused({"points": [{**ok, "models": "hrrr"}]}, "models must be a non-empty list")
+refused({"points": [{**ok, "models": []}]}, "models must be a non-empty list")
+refused({"points": [{**ok, "models": ["openmeteo"]}]}, "models must be a non-empty list")
+assert m.check_points({"points": [{**ok, "models": ["gefs", "ens"]}]}), "a models list of known collectors is fine"
+refused({"points": [{**ok, "fields": "precipitation"}]}, "fields must be a non-empty list")
+refused({"points": [{**ok, "models": ["ens"], "fields": ["visibility"]}]}, "fields must be a non-empty list of its collectors' fields")
+assert m.check_points({"points": [{**ok, "models": ["ens"], "fields": ["precipitation"]}]})
+_tmp = Path(__import__("tempfile").mkdtemp()) / "p.json"
+_tmp.write_text(json.dumps({"points": [{**ok, "models": ["hrrr"]}]}))
+try: m.load_points(_tmp, "nbm"); raise AssertionError("a file with no sites for this model must stop the run")
+except SystemExit as e: assert "no sites for nbm" in str(e)
+# build_sets keeps only a site's listed fields in the feed, hourly, intervals and quality alike (a stub collector, no download)
+class _StubC:
+    def __init__(self, model, cycle, points, workers, member=None, grid=None):
+        self.points, self.spans, self.why, self.evidence, self.bytes, self.failed = points, {}, {}, [], 0, {}
+        if grid is not None: grid["g"] = [{"index": i, "lat": q["lat"], "lon": q["lon"], "dist_km": 1.0} for i, q in enumerate(points)]
+    def run(self):
+        n = len(self.points)
+        return [0, 6], {"temperature_2m": [[1.0, 2.0]] * n, "precipitation": [[None, 0.5]] * n}, {"temperature_2m": "K", "precipitation": "kg m**-2"}, None, {}, []
+_C0, m.Collector = m.Collector, _StubC
+try:
+    (fs_, _), = m.build_sets("ens", m.dt.datetime(2026, 12, 28, 12, tzinfo=m.UTC), [[{"id": "aa", "name": "A", "lat": 39.0, "lon": -84.0},
+        {"id": "bb", "name": "B", "lat": 39.5, "lon": -84.0, "fields": ["precipitation"]}]], 1)
+finally: m.Collector = _C0
+_mm = [next(iter(p_["members"].values())) for p_ in fs_["points"]]
+assert "temperature_2m" in _mm[0]["hourly"] and set(_mm[1]["hourly"]) == {"precipitation"}, _mm
+assert set(_mm[1].get("intervals", {})) <= {"precipitation"} and set(_mm[1]["quality"]) <= {"precipitation"}, _mm[1]
+assert all(set(p_) == {"id", "name", "lat", "lon", "grid", "members"} for p_ in fs_["points"]), "fields never reaches a feed's point"
 print("ok - point files")
 
 # NBM alternate-row correction: the shared helpers Collector.decode (and tools/grid-pack.py) call, on fake fields
@@ -275,90 +350,11 @@ assert m.Collector("gefs", m.dt.datetime(2026, 12, 26, 12, tzinfo=m.UTC), [], me
 assert m.convert("precipitation", 0.0021, "m") == 2.1 and m.convert("cloud_cover", 0.5, "(0 - 1)") == 50.0
 
 
-def check_feed(path):
-    f = json.loads(Path(path).read_text())
-    assert f["schema"] == 2 and f["method"] == "noaa-points-v1"
-    n = len(f["times"])
-    assert n and f["points"]
-    for p in f["points"]:
-        assert p["grid"]["dist_km"] < 20, p["grid"]
-        assert p["members"], "at least one member"
-        for name, arr in ((n, a) for mem in p["members"].values() for n, a in mem["hourly"].items()):
-            assert len(arr) == n, name
-            assert name in f["units"], name
-            if name == "ptype": assert "instantaneous" in f["flagTiming"], "say the flags are instantaneous"
-            if name == "ptype": assert all(v in (None, "rain", "snow", "sleet", "freezing_rain", "mix") for v in arr); continue
-            assert all(v is None or (isinstance(v, (int, float)) and math.isfinite(v)) for v in arr), name
-            if name == "temperature_2m": assert all(v is None or -60 < v < 55 for v in arr)
-            if name == "precipitation": assert all(v is None or 0 <= v < 300 for v in arr)
-            if name.endswith("_flag"): assert all(v in (None, 0, 1) for v in arr), name
-            if name.startswith("ptype_probability_"): assert all(v is None or 0 <= v <= 100 for v in arr) and "Unconditional" in f["ptypeProbability"], name
-            if name == "thunder_probability": assert all(v is None or 0 <= v <= 100 for v in arr), name
-            if name.startswith("snowfall_probability_gt_"): assert all(v is None for v in arr) and "never summed" in f["snowfallProbability"], name
-            if name == "snowfall": assert all(v is None or 0 <= v < 200 for v in arr), name
-            if name == "surface_pressure": assert all(v is None or 400 < v < 1100 for v in arr), name
-            if name in ("cloud_cover", "frozen_precip_percent"): assert all(v is None or 0 <= v <= 100 for v in arr), name
-    if "snowfall" in f["units"]:  # only a model's own snowfall, never a conversion (an owner decision)
-        assert f["model"] == "nbm" and "ASNOW" in f["snowfall"] and f["units"]["snowfall"] == "cm", f["snowfall"]
-    if "thunder_probability" in f["units"]: assert "window probabilities" in f["thunderProbability"]
-    assert f["license"] in ("public-domain", "CC-BY-4.0") and f["accumulation"] == "hour-ending"
-    if f["license"] == "CC-BY-4.0": assert "ECMWF" in f["attribution"]
-    assert set(f["units"].values()) <= {"°C", "kn", "m/s", "mm", "cm", "m", "%", "°", "J/kg", "K", "hPa", "0/1", "category"}, f["units"]
-    for p in f["points"]:
-        for lab, mem in p["members"].items():
-            ivs = mem.get("intervals", {}).get("precipitation", [])
-            spans = [(x["s"], x["e"]) for x in ivs]
-            assert spans == sorted(spans) and all(a[1] <= b[0] for a, b in zip(spans, spans[1:])), f"{lab}: intervals overlap"
-            assert all(x["v"] >= 0 for x in ivs)
-            odds = [mem.get("intervals", {}).get(k, []) for k in m.SNOW_ODDS]  # 6 h windows ending 00/06/12/18Z, 0-100 %
-            for x in (x for o in odds for x in o):
-                s_, e_ = (m.dt.datetime.strptime(x[k], "%Y-%m-%dT%H:%MZ") for k in ("s", "e"))
-                assert e_ - s_ == m.dt.timedelta(hours=6) and e_.hour % 6 == 0 and 0 <= x["v"] <= 100, x
-            byw = {}
-            for o in odds:
-                for x in o: byw.setdefault(x["s"], []).append(x["v"])
-            assert all(all(a >= b - 0.05 for a, b in zip(v, v[1:])) for v in byw.values() if len(v) == len(odds)), f"{lab}: odds rise with the threshold"
-            hourly = mem["hourly"].get("precipitation", [])
-            for t, v in zip(f["times"], hourly):
-                if v is not None:  # an hourly total never sits inside an interval
-                    assert not any(s < t <= e for s, e in spans), f"{lab}: hourly {t} inside an interval"
-    check_quality(f)
-    print(f"ok - feed {f['model']} {f['cycle']}: {n} steps, {len(f['points'])} points, missing {sorted(f['missing'])}")
-
-
-def check_quality(f):
-    """Data-quality contract v1: every null has exactly one code, no value has one, codes and indices are valid, and
-    every code used has a reason."""
-    assert f.get("qualityVersion") == 1 and "indices into times" in f["indexing"], "quality contract v1 header"
-    n = len(f["times"])
-    for p in f["points"]:
-        for lab, mem in p["members"].items():
-            q = mem["quality"]
-            for name, arr in mem["hourly"].items():
-                coded = {}
-                for code, ix in q.get(name, {}).items():
-                    assert code in m.QUALITY_CODES, f"{p['id']}/{lab}/{name}: unknown code {code}"
-                    assert ix == sorted(set(ix)) and all(0 <= i < n for i in ix), f"{p['id']}/{lab}/{name}/{code}: bad indices"
-                    assert f["qualityReasons"].get(name, {}).get(code), f"{name}/{code}: no reason given"
-                    for i in ix:
-                        assert i not in coded, f"{p['id']}/{lab}/{name}: index {i} has two codes"
-                        coded[i] = code
-                nulls = {i for i, v in enumerate(arr) if v is None}
-                assert nulls == set(coded), (f"{p['id']}/{lab}/{name}: unflagged nulls {sorted(nulls - set(coded))[:5]}, "
-                                             f"codes on values {sorted(set(coded) - nulls)[:5]}")
-            assert set(q) <= set(mem["hourly"]), f"{p['id']}/{lab}: quality for a field not in hourly"
-
-
-def publishable(path):
-    """(ok, reason). A feed is published only if it decoded cleanly: no errors, no missing field, and no hour lost to a
-    file that wasn't published yet. Gaps that are part of the model's design (hours between 3 or 6 h windows,
-    visibility past its range) don't block."""
-    f = json.load(open(path))
-    if f["stats"]["errorCount"]: return False, f"{f['stats']['errorCount']} decode errors"
-    if f["missing"]: return False, f"missing fields: {sorted(f['missing'])}"
-    lost = sorted(k for k, v in f["unavailableWhy"].items() for r in (v if isinstance(v, list) else v) if "not published" in r)
-    if lost: return False, f"hours lost to unpublished files in {lost}"
-    return True, "ok"
+# the feed checks the workflow runs before publishing live in tools/point-feed-check.py, so the workflow can run them
+# without this whole suite; this suite runs exactly the same functions
+_fc = importlib.util.spec_from_file_location("point_feed_check", Path(__file__).with_name("point-feed-check.py"))
+_fcm = importlib.util.module_from_spec(_fc); _fc.loader.exec_module(_fcm)
+check_feed, check_quality, publishable = _fcm.check_feed, _fcm.check_quality, _fcm.publishable
 
 
 ap = argparse.ArgumentParser(); ap.add_argument("--feed", nargs="*", default=[])
@@ -369,6 +365,116 @@ if a.publishable:
     ok, why = publishable(a.publishable)
     print(("publishable: " if ok else "not publishable: ") + why)
     if not ok: sys.exit(3)
+# NBM PoP: NBM's own APCP >0.254 mm window probability, picked by its exact qualifier and never mixed up with TSTM, another
+# threshold or plain APCP (index lines as NBM writes them, f042 of a 12Z run)
+_idx = m.inventory("\n".join([
+    "1:0:d=2026123012:APCP:surface:41-42 hour acc fcst:",
+    "2:100:d=2026123012:APCP:surface:41-42 hour acc fcst:prob >0.254:prob fcst 255/255",
+    "3:200:d=2026123012:APCP:surface:36-42 hour acc fcst:prob >0.254:prob fcst 255/255",
+    "4:300:d=2026123012:APCP:surface:41-42 hour acc fcst:prob >2.54:prob fcst 255/255",
+    "5:400:d=2026123012:TSTM:surface:41-42 hour acc fcst:probability forecast",
+    "6:500:d=2026123012:TSTM:surface:36-42 hour acc fcst:probability forecast",
+    "7:600:d=2026123012:TMP:2 m above ground:42 hour fcst:"]))
+assert m.prob_windows(_idx, "APCP", "surface", 42, "prob >0.254") == {41: (100, 199), 36: (200, 299)}, "NBM PoP: only the >0.254 mm windows"
+assert m.prob_windows(_idx, "TSTM", "surface", 42) == {41: (400, 499), 36: (500, 599)}, "TSTM unchanged"
+assert m.prob_windows(_idx, "APCP", "surface", 42) == {}, "plain APCP and other thresholds are never a window probability"
+assert m.MODELS["nbm"]["fields"]["nbm_pop"] == ("APCP", "surface", "probwin:prob >0.254") and m.UNITS["nbm_pop"] == "%"
+assert all("nbm_pop" not in m.MODELS[k]["fields"] for k in m.MODELS if k != "nbm"), "PoP only from NBM"
+assert all("precipitation_probability" not in m.MODELS[k]["fields"] for k in m.MODELS), \
+    "named nbm_pop, so pages (ops-point FIELDS) skip it until they are wired to label it NBM PoP"
+# Winter fields (ws5, #14): NBM's own 12 h max/min picked by exact window and statistic (never its ens std dev or the other
+# extreme), and HRRR's own snowfall as a running total; index lines as NBM and HRRR write them
+_ix = m.inventory("\n".join([
+    "1:0:d=2026123006:TMAX:2 m above ground:6-18 hour max fcst:",
+    "2:100:d=2026123006:TMAX:2 m above ground:6-18 hour max fcst:ens std dev",
+    "3:200:d=2026123006:TMIN:2 m above ground:6-18 hour min fcst:",
+    "4:300:d=2026123006:TMP:2 m above ground:18 hour fcst:"]))
+assert m.extreme_window(_ix, "TMAX", "2 m above ground", 6, 18, "max") == (0, 99), "the plain max record, not its std dev"
+assert m.extreme_window(_ix, "TMIN", "2 m above ground", 6, 18, "min") == (200, 299)
+assert m.extreme_window(_ix, "TMAX", "2 m above ground", 6, 18, "min") is None and m.extreme_window(_ix, "TMAX", "2 m above ground", 0, 18, "max") is None
+assert m.MODELS["nbm"]["fields"]["temperature_2m_max"] == ("TMAX", "2 m above ground", "ext12:max") and m.MODELS["nbm"]["fields"]["temperature_2m_min"][2] == "ext12:min"
+assert m.MODELS["hrrr"]["fields"]["snowfall"] == ("ASNOW", "surface", "acc") and m.UNITS["temperature_2m_max"] == "°C"
+assert all("temperature_2m_max" not in m.MODELS[k]["fields"] for k in m.MODELS if k != "nbm"), "12 h extremes only from NBM"
+assert all(k in ("nbm", "hrrr") or "snowfall" not in m.MODELS[k]["fields"] for k in m.MODELS), "snowfall only where the model writes its own"
+# wgrib2's whole-day form: HRRR's running ASNOW total at f024 is '0-1 day acc fcst'; it counts as 0-24, never over an hour-form record
+_dx = m.inventory("\n".join(["1:0:d=2026123012:ASNOW:surface:0-1 day acc fcst:", "2:100:d=2026123012:APCP:surface:0-1 day acc fcst:",
+                              "3:200:d=2026123012:APCP:surface:0-24 hour acc fcst:", "4:300:d=2026123012:APCP:surface:23-24 hour acc fcst:"]))
+assert m.acc_windows(_dx, "ASNOW", "surface", 24) == {0: (0, 99)}, "0-1 day is 0-24"
+assert m.acc_windows(_dx, "APCP", "surface", 24) == {0: (200, 299), 23: (300, None)}, "the day form only where no hour form ends"
+# the real GFS 2026-12-30 00Z index lines: at f120 the running total is written '0-5 day acc' beside the 6 h window. The
+# step f119 -> f120 must stay (114-120) - (114-119), never (0-120) - (0-119) (ws9, #84)
+_g119 = m.inventory("596:425486377:d=2026123000:APCP:surface:114-119 hour acc fcst:\n597:425841928:d=2026123000:APCP:surface:0-119 hour acc fcst:\n598:426200000:d=2026123000:END:x:y:")
+_g120 = m.inventory("596:424532174:d=2026123000:APCP:surface:114-120 hour acc fcst:\n597:424902269:d=2026123000:APCP:surface:0-5 day acc fcst:\n598:425300000:d=2026123000:END:x:y:")
+assert m.acc_windows(_g120, "APCP", "surface", 120) == {114: (424532174, 424902268)}, m.acc_windows(_g120, "APCP", "surface", 120)
+_gc = m.Collector("gfs", m.dt.datetime(2026, 12, 30, 0, tzinfo=m.UTC), [{"id": "x", "lat": 39.0, "lon": -84.7}])
+_gc.m = {**_gc.m, "hours": lambda _c: [119, 120], "fields": {"precipitation": ("APCP", "surface", "acc")}}
+_gc._idx = {119: _g119, 120: _g120}.get
+_seen = []
+_gc.decode = lambda h, rng, var: (_seen.append((h, rng)) or [1.0], "kg m**-2", None)
+_gc.run()
+assert (120, (424532174, 424902268)) in _seen and (119, (425486377, 425841927)) in _seen, _seen  # f120: (114-120) - (114-119)
+assert not any(r[0] == 424902269 for _, r in _seen), "the '0-5 day' running total is never read at f120"
+assert _gc.spans["precipitation"][1] == (119, 120)
+assert m.acc_windows(_dx, "ASNOW", "surface", 23) == {}
+# "soil" (ws5, #14): HRRR TSOIL 0 m only from the wrfprs file, opt-in, and only HRRR has it
+assert m.FIELD_SETS["soil"] == {"soil_temperature_0cm": ("TSOIL", "0-0 m below ground", "inst@prs")} and m.FIELD_SET_MODELS["soil"] == ("hrrr",)
+assert "soil_temperature_0cm" not in m.MODELS["hrrr"]["fields"], "opt-in: not in the default HRRR fields"
+_c = m.Collector("hrrr", dt.datetime(2026, 12, 30, 12), [{"id": "x", "lat": 39.0, "lon": -84.7}], 1)
+assert _c.url(7).endswith("hrrr.20261230/conus/hrrr.t12z.wrfsfcf07.grib2") and _c.url(7, "prs").endswith("hrrr.20261230/conus/hrrr.t12z.wrfprsf07.grib2")
+assert m.UNITS["soil_temperature_0cm"] == "°C"
+# nearest_cell (ws6's port, #88 8226572275): ecCodes' own find_nearest answers on the real 2026-12-30 12Z grids (HRRR, NBM:
+# Lambert; GFS: 0.25° lat/lon), recorded from codes_grib_find_nearest: [lat, lon, index, km]. CVG, DEN, SEA, MIA, MSP, a
+# point at HRRR's southern edge, one 485 km off HRRR's grid (ecCodes asked instead) and one in Canada
+_nn = {"hrrr":{"geo":{"type":"lambert","Ni":1799,"Nj":1059,"lat1":21.138123,"lon1":237.280472,"LaD":38.5,"LoV":262.5,"Latin1":38.5,"Latin2":38.5,"Dx":3000.0,"Dy":3000.0,"R":6371229.0},"ecCodes":[[39.0442,-84.6723,1035692,0.841],[39.8617,-104.6731,1058507,1.572],[47.45,-122.31,1703930,1.144],[25.79,-80.29,197575,0.663],[44.88,-93.22,1384443,1.163],[21.4,-122.72,17993,1.056],[52.6,-61.0,1905068,484.973],[49.9,-100.0,1718883,1.409]]},"nbm":{"geo":{"type":"lambert","Ni":2345,"Nj":1597,"lat1":19.229,"lon1":233.7234,"LaD":25.0,"LoV":265.0,"Latin1":25.0,"Latin2":25.0,"Dx":2539.703,"Dy":2539.703,"R":6371200.0},"ecCodes":[[39.0442,-84.6723,1734605,0.359],[39.8617,-104.6731,1815981,1.208],[47.45,-122.31,2821449,0.679],[25.79,-80.29,400517,0.503],[44.88,-93.22,2332277,1.077],[21.4,-122.72,143209,1.528],[52.6,-61.0,3505740,0.954],[49.9,-100.0,2897206,0.915]]},"gfs":{"geo":{"type":"regular_ll","Ni":1440,"Nj":721,"lat0":90.0,"lon0":0.0,"di":0.25,"dj":0.25,"jsign":-1,"R":6371229.0},"ecCodes":[[39.0442,-84.6723,294861,8.32],[39.8617,-104.6731,290461,14.051],[47.45,-122.31,245751,7.159],[25.79,-80.29,371199,5.986],[44.88,-93.22,260267,13.551],[21.4,-122.72,395509,11.545],[52.6,-61.0,217196,11.12],[49.9,-100.0,231440,11.12]]}}
+for _mdl, _f in _nn.items():
+    for _la, _lo, _ix, _km in _f["ecCodes"]:
+        _r = m.nearest_cell(_f["geo"], _la, _lo)
+        if _r[3] > m.off_grid_km(_f["geo"]):
+            assert _km > m.off_grid_km(_f["geo"]), (_mdl, _la, _lo, _r, _km)  # off the grid: ecCodes answers, never nearest_cell
+            continue
+        assert _r[0] == _ix and abs(_r[3] - _km) < 0.01, (_mdl, _la, _lo, _r, _ix, _km)
+assert sum(m.nearest_cell(_nn['hrrr']['geo'], la, lo)[3] > m.off_grid_km(_nn['hrrr']['geo']) for la, lo, *_ in _nn['hrrr']['ecCodes']) == 1
+_k = {"gridType": "lambert", "shapeOfTheEarth": 6, "iScansNegatively": 0, "jScansPositively": 0, "jPointsAreConsecutive": 0}
+assert m.grid_geometry(_k.get) is None, "a grid stored top-down is left to ecCodes"
+assert m.grid_geometry({**_k, "jScansPositively": 1, "shapeOfTheEarth": 0}.get) is None, "an unknown earth shape too"
+assert m.grid_geometry({"gridType": "reduced_gg"}.get) is None
+# a regional lat/lon crop that doesn't hold the point (ws6: 100x50 at 50N, -100): no cell, so None and ecCodes answers
+_crop = {"type": "regular_ll", "Ni": 100, "Nj": 50, "lat0": 50.0, "lon0": -100.0, "di": 0.25, "dj": 0.25, "jsign": -1, "R": 6371229.0}
+assert m.nearest_cell(_crop, 61.17, -150.0) is None and m.nearest_cell(_crop, 45.0, -90.0)[0] == 20 * 100 + 40
+# the collector asks ecCodes only for the first point on the grid (a check on nearest_cell) and for points off the grid; a
+# disagreement stops the decode. A stand-in for ecCodes, on HRRR's real geometry, counts the questions.
+import types as _types
+_geo = _nn["hrrr"]["geo"]
+_keys = {"dataDate": 20261230, "dataTime": 1200, "endStep": 1, "gridType": "lambert", "numberOfDataPoints": _geo["Ni"] * _geo["Nj"],
+         "latitudeOfFirstGridPointInDegrees": _geo["lat1"], "longitudeOfFirstGridPointInDegrees": _geo["lon1"], "alternativeRowScanning": 0,
+         "shapeOfTheEarth": 6, "iScansNegatively": 0, "jScansPositively": 1, "jPointsAreConsecutive": 0, "Nx": _geo["Ni"], "Ny": _geo["Nj"],
+         "LaDInDegrees": _geo["LaD"], "LoVInDegrees": _geo["LoV"], "Latin1InDegrees": _geo["Latin1"], "Latin2InDegrees": _geo["Latin2"],
+         "DxInMetres": _geo["Dx"], "DyInMetres": _geo["Dy"], "radius": _geo["R"], "missingValue": 9999, "units": "K"}
+_asked, _lie = [], [False]
+def _fn(g, lat, lon, npoints=1):
+    _asked.append((round(lat, 4), round(lon % 360, 4)))
+    i, la, lo, d = m.nearest_cell(_geo, lat, lon)
+    return [{"index": i + (1 if _lie[0] else 0), "lat": la, "lon": lo % 360, "distance": d}]
+_fake = _types.SimpleNamespace(codes_new_from_message=lambda b: "g", codes_get=lambda g, k: _keys[k], codes_release=lambda g: None,
+                               codes_grib_find_nearest=_fn, codes_get_values=lambda g: [float(i % 997) for i in range(_keys["numberOfDataPoints"])])
+_real_ec, _real_fetch = sys.modules.get("eccodes"), m.fetch
+sys.modules["eccodes"], m.fetch = _fake, lambda url, rng=None, **kw: b"grib"
+try:
+    _pts = [{"id": "off", "lat": 52.6, "lon": -61.0}, {"id": "cvg", "lat": 39.0442, "lon": -84.6723},
+            {"id": "den", "lat": 39.8617, "lon": -104.6731}, {"id": "sea", "lat": 47.45, "lon": -122.31}]
+    _c = m.Collector("hrrr", m.dt.datetime(2026, 12, 30, 12, tzinfo=m.UTC), _pts, 1)
+    _vals, _u, _near = _c.decode(1, (0, 9), "TMP")
+    assert _asked == [(52.6, 299.0), (39.0442, 275.3277)], _asked  # the off-grid point and the first point on the grid only
+    assert [n["index"] for n in _near] == [m.nearest_cell(_geo, p["lat"], p["lon"])[0] for p in _pts]
+    assert _vals == [float(n["index"] % 997) for n in _near] and _near[2]["dist_km"] == 1.57
+    _asked.clear(); _lie[0] = True
+    _c = m.Collector("hrrr", m.dt.datetime(2026, 12, 30, 12, tzinfo=m.UTC), _pts[1:], 1)
+    try: _c.decode(1, (0, 9), "TMP"); raise AssertionError("a disagreement with ecCodes must stop the decode")
+    except ValueError as e: assert "disagrees with ecCodes at cvg" in str(e), e
+finally:
+    m.fetch = _real_fetch
+    if _real_ec is None: sys.modules.pop("eccodes", None)
+    else: sys.modules["eccodes"] = _real_ec
 print("ok - noaa-points offline checks")
 
 
@@ -601,7 +707,18 @@ assert 'ECMWF_ENS: "on"' in wf and wf.count("ECMWF_ENS:") == 1, "one ENS switch,
 assert '- cron: "50 8,20 * * *"' in wf
 assert jobs_for("50 8,20 * * *", "off") == ["ifs-sites", "aifs-sites"]
 assert jobs_for("50 8,20 * * *", "on") == ["ifs-sites", "aifs-sites", "ens-sites"]
-assert '- cron: "35 5,11,17,23 * * *"' in wf and jobs_for("35 5,11,17,23 * * *", "on") == ["gfs-sites", "gefs-sites"], "GFS + GEFS at cycle + 5:35"
+assert '- cron: "35 5,11,17,23 * * *"' in wf and jobs_for("35 5,11,17,23 * * *", "on") == ["gfs-sites", "gefs-sites", "rrfs-sites", "rrfsens-sites"], \
+    "GFS + GEFS + RRFS + RRFS ensemble at cycle + 5:35 (no new schedule)"
+assert {"rrfs-sites", "rrfsens-sites"} <= set(jobs_for("", "off")), "a manual run collects RRFS too"
+assert 'rrfs-sites|rrfsens-sites) args="--model ${j%-sites} --every 6" ;;' in wf, "RRFS: only the 6-hourly runs reach f084 / f060"
+# RRFS ensemble (ws9): five perturbed members, one per file, hourly to f060, the fields the blend reads
+_rc = m.dt.datetime(2026, 12, 29, 12, tzinfo=m.UTC)
+assert m.MODELS["rrfsens"]["key"](_rc, 6, "p03") == "rrfsens.20261229/12/m003/rrfs.t12z.m003.2dfldnomads.3km.f006.conus.grib2"
+assert m.MODELS["rrfsens"]["members"] == ["p01", "p02", "p03", "p04", "p05"] and m.MODELS["rrfsens"]["hours"](_rc) == list(range(61))
+assert m.Collector("rrfsens", _rc, [], member="p03").ens == r"ENS=\+3", "each member file is read for its own member only"
+assert m.plain(["1", "0", "d", "TMP", "2 m above ground", "6 hour fcst", "ENS=+3"], m.MODELS["rrfsens"]["ens"])
+assert set(m.MODELS["rrfsens"]["fields"]) == {"temperature_2m", "dew_point_2m", "precipitation", "wind_u_10m", "wind_v_10m", "wind_gusts_10m"}
+assert m.MODELS["rrfsens"]["root"] == m.MODELS["rrfs"]["root"] == "https://noaa-rrfs-ops-pds.s3.amazonaws.com/" and "license" not in m.MODELS["rrfsens"], "NOAA: public domain"
 assert '"5 5,11,17,23' not in wf, "the old 5:05 time is gone everywhere (cron and job selection move together)"
 for sch in ("20 2,8,14,20 * * *", "35 5,11,17,23 * * *"):
     assert not {"ifs-sites", "aifs-sites", "ens-sites"} & set(jobs_for(sch, "on")), f"no ECMWF on the NOAA schedule {sch}"

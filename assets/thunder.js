@@ -4,11 +4,11 @@
   /* Model guidance comes only from Open-Meteo today, which isn't cleared for public use (owner rule, heads-up #84
      8189447422; Storm timing decided by the coordinator under it). The public page asks Open-Meteo nothing: it shows
      the official NWS thunder chance alone, and the model views only with the private opt-in (?data=personal). Read
-     before O.shell(), which rewrites the address and draws the footer credit. */
+     before O.shell(), which rewrites the address (dropping the opt-in, as Severe does) and draws the footer credit. */
   const MODELS_ON = (() => { try { return /[?&]data=personal(&|$)/.test(location.search); } catch (e) { return false; } })();
   if (!MODELS_ON) document.body.dataset.credit = "Weather data: National Weather Service forecast grid (public domain)";
   const O = window.Ops, $ = O.$, C = O.Core;
-  O.shell("thunder", "Storm timing"); O.severeViews($("severeViews"), "thunder");
+  O.shell("thunder", "Storm timing", { keepProfile: false }); O.severeViews($("severeViews"), "thunder");
 
   /* Models, variables and request settings are shared with the overview: OpsCore.config.thunder */
   const SPEC = C.config.thunder, MODELS = SPEC.models;
@@ -208,10 +208,10 @@
     $("nbmThunderTable").innerHTML = '<tbody><tr><td class="msg">Loading the NBM point file…</td></tr></tbody>'; $("nbmThunderMsg").textContent = "";
     const [nw, nbmFile] = await Promise.all([O.Data.loadNWS(where), O.Data.getJSON(O.Data.pointsUrl("nbm"), 10).catch(() => null)]);
     if (my !== runGen) return;
-    const NB = window.NbmThunder.read(nbmFile, where), tzN = (nw && nw.tz) || "America/New_York";
+    const NB = window.NbmThunder.read(nbmFile, where), tzN = (nw && nw.tz) || null; // no NWS zone: UTC, said so, never Eastern by default
     const nbPeak = renderNbm(NB, tzN);
     const g = nw && nw.ok && nw.parts && nw.parts.grid ? nw.parts.grid.properties : null;
-    const tz = (nw && nw.tz) || "America/New_York", now = Date.now(), until = now + 72 * 3600e3;
+    const tz = (nw && nw.tz) || "UTC", now = Date.now(), until = now + 72 * 3600e3;
     const ivs = g && g.probabilityOfThunder ? C.nws.intervals({ ...g.probabilityOfThunder, uom: "percent" }).filter((x) => x.e > now && x.s < until) : [];
     if (!g || !ivs.length) {
       const why = !nw || !nw.ok ? (nw && nw.reason) || "NWS unavailable" : !g ? "the NWS forecast grid didn't load" : "the NWS grid publishes no thunder chance for the next 3 days here";
@@ -242,8 +242,9 @@
       $("nbmThunderMsg").textContent = NB.state === "not-covered" ? "Our NOAA point files cover only a few fixed sites; elsewhere use the NWS thunder chance above." : "";
       return null;
     }
+    const known = !!tz; tz = tz || "UTC";
     const at = (ms) => C.time.toLocal(ms, tz), span = (x) => `${O.fmtLocal(at(x.s))}–${O.fmtLocal(at(x.e), at(x.e).slice(0, 10) !== at(x.s).slice(0, 10))}`;
-    $("nbmThunderTable").innerHTML = `<thead><tr><th>Time (${O.esc(O.tzShort(tz))})</th><th>Chance of thunder</th><th>Tier</th></tr></thead><tbody>` +
+    $("nbmThunderTable").innerHTML = `<thead><tr><th${known ? "" : " data-tz-unknown"}>Time (${known ? O.esc(O.tzShort(tz)) : "UTC: the location's time zone is unknown"})</th><th>Chance of thunder</th><th>Tier</th></tr></thead><tbody>` +
       rows.map((x) => `<tr data-nbm-row${x.window ? " data-window" : ""}><td>${O.esc(span(x))}${x.window ? ` <span class="msg">${O.esc(N.spanNote(x))}</span>` : ""}</td><td class="num">${Math.round(x.v)}%</td><td>${O.badge(N.tierOf(x.v))}</td></tr>`).join("") + "</tbody>";
     $("nbmThunderMsg").textContent = `${N.LABEL}, NBM ${new Date(NB.cycle).toISOString().slice(11, 13)}Z run, site ${NB.site.id.toUpperCase()}. ${N.NOT_ALL_CLEAR}`;
     return N.peak(NB, now, now + 24 * 3600e3);

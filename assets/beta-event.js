@@ -135,7 +135,7 @@
     pendingCity = null;
     if (isStored()) E.setLast(ev.id);
     if (!fin(ev.loc.lat) || !fin(ev.loc.lon)) { context(); $("decision").textContent = "Venue needs confirmation"; $("keys").innerHTML = '<dt>Next</dt><dd>Pick the venue to get a site-specific forecast.<span class="bx-note">Use Edit to choose a saved venue or search its city.</span></dd>'; return; }
-    const where = { lat: ev.loc.lat, lon: ev.loc.lon }, mk = S.market(ev.loc.lat, ev.loc.lon);
+    const where = { lat: ev.loc.lat, lon: ev.loc.lon, tz: ev.tz || null }, mk = S.market(ev.loc.lat, ev.loc.lon); // tz: the venue's zone, for the axis when NWS is down
     picker.setCurrent({ name: ev.loc.name }); document.body.dataset.place = ev.loc.name; document.body.dataset.loaded = ""; document.body.dataset.office = ""; document.body.dataset.tz = ev.tz; document.body.dataset.market = mk.tuned ? "tuned" : "default";
     context();
     $("briefUpdate").hidden = true; $("opsHandoff").hidden = true; $("secTimeline").hidden = true; $("gapFlag").hidden = true; printReady(false);
@@ -168,7 +168,7 @@
         $("keys").innerHTML = `<p class="bx-note">The forecast service is limiting requests. Trying ${limited.length} source${limited.length > 1 ? "s" : ""} again one at a time, the first in ${Math.ceil(first)} seconds${limited[0].retryAfter != null ? " as the service asked" : ""}.</p>`; startRecovery(g, where, res, alertsPromise, t0, { fromEmpty: true }); return; }
       const wait = Math.max(20, fin(res.retryAfter) ? res.retryAfter : 0);
       if (!retried && wait <= 120) { retried = true; $("decision").textContent = "Guidance is slow to answer…"; $("keys").innerHTML = `<p class="bx-note">Trying again in ${wait} seconds.</p>`; setTimeout(() => { if (g === gen) run({ auto: true }); }, wait * 1000); return; }
-      $("decision").textContent = "Weather guidance could not be loaded."; $("keys").innerHTML = `<p class="bx-note">${wait > 120 ? `The guidance service asked us to wait about ${Math.ceil(wait / 60)} minutes. Try <span aria-hidden="true">↻</span> after ${esc(fmt.clock(Date.now() + wait * 1000, ev.tz))}.` : "Try <span aria-hidden='true'>↻</span> in a minute."}</p>`; retried = false; return;
+      $("decision").textContent = "Weather guidance could not be loaded."; $("keys").innerHTML = `<p class="bx-note">${res.pointsOnly && res.problems[1] ? `${esc(res.problems[1])}. ` : ""}${wait > 120 ? `The guidance service asked us to wait about ${Math.ceil(wait / 60)} minutes. Try <span aria-hidden="true">↻</span> after ${esc(fmt.clock(Date.now() + wait * 1000, ev.tz))}.` : "Try <span aria-hidden='true'>↻</span> in a minute."}</p>`; retried = false; return;
     }
     retried = false;
     if (!res.NW || !res.NW.ok) U.track("load_failed", { what: "nws" });
@@ -437,7 +437,7 @@
       const L = P.lightning, lw = lightAll.off ? "Not available" : L.state === "limited" ? `${L.word} · limited guidance` : L.word;
       const lim = !past && PL && PL.sum && PL.sum.chips[p.label], chip = lim ? `<div class="ev-limchip" data-limchip>Your limits: ${esc(lim.join(", "))}</div>` : "";
       return `<div class="bx-phase ${past ? "past" : ""}" data-phase="${esc(p.key)}"><div>${partHead(p, i, tz)}<div class="ps">${status}</div></div><div class="tp">${temp}</div>
-        <div class="mt">${chip}<span data-row="rain">Rain <span class="nw"><b data-peak>${esc(P.peakPop ? (U.pctNone(P.peakPop.v) ? "No rain expected" : U.pct(P.peakPop.v)) : "No data")}</b>${P.peakPop && !U.pctNone(P.peakPop.v) ? ` <span class="bx-note">${esc(BUI.hourWindow(P.peakPop.at, tz))}</span>` : ""}</span></span><span data-row="light">Lightning: <b data-light>${esc(lw)}</b></span><span data-row="gust">Gusts to <b>${esc(P.gust ? mph(P.gust.v) : "No data")}</b></span></div></div>`;
+        <div class="mt">${chip}<span data-row="rain">Rain <span class="nw"><b data-peak>${esc(P.peakPop ? (U.pctNone(P.peakPop.v) ? "No rain expected" : U.pct(P.peakPop.v)) : "No data")}</b>${P.peakPop && !U.pctNone(P.peakPop.v) ? ` <span class="bx-note">${esc(BUI.hourWindow(P.peakPop.at, tz))}</span>` : ""}${popSrcNote(P.peakPop)}</span></span><span data-row="light">Lightning: <b data-light>${esc(lw)}</b></span><span data-row="gust">Gusts to <b>${esc(P.gust ? mph(P.gust.v) : "No data")}</b></span></div></div>`;
     }).join("");
     {
       $("nwsEv").innerHTML = thunderNote(nwsTh, lightAll, tz); }
@@ -505,6 +505,8 @@
   };
   /* ---- the briefing's callouts: rain, lightning potential, and the third concern (gusts against the venue limit unless
      another hazard ranks higher), then the next check. Values come from the briefing engine and the attention model. ---- */
+  /* where a rain chance came from: an NWS period chance (6 or 12 h, repeated per hour) is named so, not "hourly" */
+  const popSrcNote = (pk) => { const s = pk && C.blend.popSource ? C.blend.popSource(pk.src) : null; return s ? ` <span class="bx-note" data-pop-src="${s.key}">${esc(s.text)}</span>` : ""; };
   function callouts({ A, PS, live, peak, lightAll, op = null, R, tz, now, gapText = "", gapAll = "", PR = plannerRows(null) }) {
     /* the lead above already gives the primary concern's hours; its callout keeps only where in the schedule it falls */
     const item = (k) => A.items.find((x) => x.key === k), when = (it) => { const f = BUI.focusOf(it, A.phases), lead = A.items[0] === it && f.text;
@@ -519,9 +521,9 @@
       return it && it.word ? `<span class="bx-note ev-impact" data-impact><b>${esc(it.word)}.</b> ${esc(line || "")}</span>` : ""; };
     const sub = (it) => (it === primary && it.word ? impact(it) : `<span class="bx-note">${it && it.word ? `<b>${esc(it.word)}.</b> ` : ""}${esc(when(it))}</span>`);
     /* the rain number is the highest single-hour chance of rain (HourlyModel.phaseSummaries peakPop), so it says so */
-    const rainDd = rain ? `<dd${tierCls(rain)}>Up to ${esc(U.pct(peak ? peak.v : (rain.peak && rain.peak.v)))} in the likeliest hour${sub(rain)}</dd>`
-      : peak && gapText ? `<dd class="ev-c" data-incomplete>Up to ${esc(U.pct(peak.v))} in hours with guidance<span class="bx-note">${esc(gapText)}.</span></dd>`
-      : peak ? `<dd class="ev-c">Peak hourly ${esc(U.pct(peak.v))}<span class="bx-note">${esc(fmt.day(peak.at, tz))}, ${esc(BUI.hourWindow(peak.at, tz))} · no rain concern for the plan</span></dd>`
+    const rainDd = rain ? `<dd${tierCls(rain)}>Up to ${esc(U.pct(peak ? peak.v : (rain.peak && rain.peak.v)))} in the likeliest hour${popSrcNote(peak)}${sub(rain)}</dd>`
+      : peak && gapText ? `<dd class="ev-c" data-incomplete>Up to ${esc(U.pct(peak.v))} in hours with guidance${popSrcNote(peak)}<span class="bx-note">${esc(gapText)}.</span></dd>`
+      : peak ? `<dd class="ev-c">${(() => { const s = C.blend.popSource ? C.blend.popSource(peak.src) : null; return s && s.key === "nws" ? `<span data-pop-src="nws">${esc(s.text)}</span>` : s ? `Peak hourly (<span data-pop-src="mixed">${esc(s.text)}</span>)` : "Peak hourly"; })()} ${esc(U.pct(peak.v))}<span class="bx-note">${esc(fmt.day(peak.at, tz))}, ${esc(BUI.hourWindow(peak.at, tz))} · no rain concern for the plan</span></dd>`
       : `<dd class="ev-c">${live.length ? "Unavailable" : "Not in range yet"}<span class="bx-note">${live.length ? "No hourly rain chance came back for these hours (not zero). Try <span aria-hidden='true'>↻</span> later." : ""}</span></dd>`;
     const lnote = gapAll && lightAll.limited && lightAll.base === "Low" ? "Low is not zero; some hours have no data." : lightAll.note; // shorter when the lead already names the missing hours
     /* NBM thunder tiers on the commercial profile are placeholders until reviewed: said on the row itself */
@@ -814,11 +816,12 @@
       host.querySelectorAll("[data-remind]").forEach((a) => a.addEventListener("click", () => U.track("reminder_exported", { via: a.dataset.remind })));
     };
     const start = Math.min(...windows.map((w) => w.startMs));
-    if (res.commercial) { show([], false); return; } // commercial profile: no daily outlook past the hourly range, so no request
     if (start >= now + (window.EventOutlook.OUTLOOK_DAYS - 1) * 864e5) { show([]); return; } // past the daily outlook: no request
     host.hidden = false; host.innerHTML = '<p class="bx-note">Loading the early outlook…</p>';
-    U.outlook({ lat: ev.loc.lat, lon: ev.loc.lon }, { ws: (res.RB || {}).ws || ctx.ws, rules: (res.RB || {}).rules || ctx.rules, NW: res.NW })
-      .then((r) => show(r.empty ? null : r.rows), () => show(null));
+    /* commercial profile: the same 10-day outlook from our point files (parity with personal); a venue whose files reach
+       no further than the hourly range (or none at all) keeps the timing-only outlook, never "could not be loaded" */
+    U.outlook({ lat: ev.loc.lat, lon: ev.loc.lon, tz: ev.tz || null }, { ws: (res.RB || {}).ws || ctx.ws, rules: (res.RB || {}).rules || ctx.rules, NW: res.NW })
+      .then((r) => (res.commercial && (r.empty || r.through == null || r.through < hourlyEndMs) ? show([], false) : show(r.empty ? null : r.rows)), () => show(res.commercial ? [] : null, !res.commercial));
   }
   function remindHtml(atMs, label) {
     const r = S.reminder(ev, atMs, link()), ics = "data:text/calendar;charset=utf-8," + encodeURIComponent(r.ics);
@@ -841,7 +844,7 @@
       <details><summary>Sources and how recent they are</summary><table class="bx-age"><tbody>${ages.map((a) => `<tr><td>${esc(a.name)}</td><td class="n ${a.late ? "bx-late" : ""}">${a.unknown ? "run time unknown" : esc(fmt.age(a.ageH)) + " old" + (a.late ? " · late" : "")}</td></tr>`).join("")}</tbody></table></details>`}
       <p style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">${lastRes.commercial ? "" : `<a class="bx-btn" href="meteorologist-beta.html?${mq}">Meteorologist view of this venue</a>`}<button class="bx-btn" type="button" id="printBtn">Print / PDF</button></p>`;
     $("printBtn").addEventListener("click", () => { if (printView(lastRes)) window.print(); else refused(lastRes); });
-    $("foot").innerHTML = `<span>${lastRes.commercial && !lastRes.sample ? `Built from the NWS forecast grid${lastRes.noaa && lastRes.noaa.names ? ` and ${lastRes.noaa.credit}` : ""}${lastRes.noaa && lastRes.noaa.sample ? ` (NOAA sample data from ${lastRes.noaa.sample}, not current)` : ""}; not an official forecast or warning.` : "Model guidance only, not an official forecast or warning."} Follow NWS warnings and your venue's lightning policy.</span><span>${lastRes.sample ? "Sample weather, not a forecast." : lastRes.commercial ? `Data: National Weather Service forecast grid${lastRes.noaa && lastRes.noaa.names ? ` and ${lastRes.noaa.credit}` : ""} (${(lastRes.noaa && lastRes.noaa.licence) || "public domain"}); map: NOAA HRRR.` : "Personal profile, not for customers: Open-Meteo (non-commercial use), NWS, NOAA HRRR."} ${lastRes.problems.length ? `Partial data: ${esc(lastRes.problems.slice(0, 3).join("; "))}.` : ""}</span>${creditsHtml(lastRes)}<span>Your events and venues are stored only in this browser.</span>`;
+    $("foot").innerHTML = `<span>${lastRes.commercial && !lastRes.sample ? `Built from ${lastRes.nwsDown ? (lastRes.noaa && lastRes.noaa.names ? `${lastRes.noaa.credit} (the NWS forecast grid is unavailable)` : "no NWS forecast grid (unavailable)") : `the NWS forecast grid${lastRes.noaa && lastRes.noaa.names ? ` and ${lastRes.noaa.credit}` : ""}`}${lastRes.noaa && lastRes.noaa.sample ? ` (NOAA sample data from ${lastRes.noaa.sample}, not current)` : ""}; not an official forecast or warning.` : "Model guidance only, not an official forecast or warning."} Follow NWS warnings and your venue's lightning policy.</span><span>${lastRes.sample ? "Sample weather, not a forecast." : lastRes.commercial ? `Data: ${lastRes.nwsDown ? "" : "National Weather Service forecast grid"}${lastRes.noaa && lastRes.noaa.names ? `${lastRes.nwsDown ? "" : " and "}${lastRes.noaa.credit}` : ""} (${(lastRes.noaa && lastRes.noaa.licence) || "public domain"}); map: NOAA HRRR.` : "Personal profile, not for customers: Open-Meteo (non-commercial use), NWS, NOAA HRRR."} ${lastRes.problems.length ? `Partial data: ${esc(lastRes.problems.slice(0, 3).join("; "))}.` : ""}</span>${creditsHtml(lastRes)}<span>Your events and venues are stored only in this browser.</span>`;
   }
 
   /* ---- printout: two US Letter pages for a typical single-day event, built from the same values as the screen ---- */

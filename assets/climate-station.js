@@ -46,19 +46,26 @@
     const sites = meta.meta.filter((s) => s.ll && s.sids.some((x) => / 1$/.test(x)) && s.sids.some((x) => / 3$/.test(x)))
       .map((s) => ({ faa: s.sids.find((x) => / 3$/.test(x)).split(" ")[0], name: titleCase(s.name), ll: s.ll, km: km(lat, lon, s.ll[1], s.ll[0]) }))
       .sort((a, b) => a.km - b.km).slice(0, 12);
+    /* a check that got no answer is not "no data": it makes the result an error (never cached; the page offers Try again) */
+    const unanswered = [], failed = (j, what) => { const bad = !j || !!j.error; if (bad) unanswered.push(what); return bad; };
     /* official daily climate reporting site: NWS issues a CLI product for it; its issuing office */
-    await Promise.all(sites.map(async (s) => { const j = await nws(`${NWS}/products?type=CLI&location=${encodeURIComponent(s.faa)}&limit=1`); const g = j && j["@graph"] && j["@graph"][0]; s.cli = !!g; s.office = g ? office(g.issuingOffice) : null; }));
+    await Promise.all(sites.map(async (s) => { const j = await nws(`${NWS}/products?type=CLI&location=${encodeURIComponent(s.faa)}&limit=1`); failed(j, `NWS climate reports (${s.faa})`); const g = j && j["@graph"] && j["@graph"][0]; s.cli = !!g; s.office = g ? office(g.issuingOffice) : null; }));
     const cli = sites.filter((s) => s.cli).slice(0, 6);
     /* threaded city records and usable recent observations + normals */
     const thr = cli.length ? await post("/StnMeta", { sids: cli.map((s) => s.faa + "thr").join(","), meta: "name,sids,valid_daterange", elems: "maxt" }) : { meta: [] };
+    failed(thr, "RCC-ACIS threaded records");
     const thrBy = new Map(((thr && thr.meta) || []).map((t) => [t.sids[0].split(" ")[0].replace(/thr$/, ""), t]));
     await Promise.all(cli.map(async (s) => {
       const t = thrBy.get(s.faa); s.thr = t ? { sid: s.faa + "thr", name: `${titleCase(t.name)} threaded record`, since: t.valid_daterange && t.valid_daterange[0] ? +t.valid_daterange[0][0].slice(0, 4) : null } : null;
       const d = await post("/StnData", { sid: s.faa, sdate: day(now - 10 * D), edate: day(now - D), elems: [{ name: "maxt" }, { name: "maxt", normal: "1" }], meta: ["valid_daterange", "tzo"] });
+      failed(d, `RCC-ACIS daily data (${s.faa})`);
       const rows = (d && d.data) || []; s.obsOk = rows.filter((r) => r[1] !== "M" && r[1] != null).length >= 5; s.normalsOk = rows.filter((r) => r[2] !== "M" && r[2] != null).length >= 5;
       s.since = d && d.meta && d.meta.valid_daterange && d.meta.valid_daterange[0] && d.meta.valid_daterange[0][0] ? +d.meta.valid_daterange[0][0].slice(0, 4) : null;
     }));
-    return { pointOffice, ...choose(pointOffice, cli), checked: sites.length };
+    const r = { pointOffice, ...choose(pointOffice, cli), checked: sites.length };
+    if (!unanswered.length) return r;
+    const why = `Not every candidate station could be checked (no answer from ${unanswered.length > 2 ? `${unanswered.slice(0, 2).join(", ")} and ${unanswered.length - 2} more` : unanswered.join(" and ")}), so this choice is not saved. Try again in a minute.`;
+    return { ...r, missing: [why, ...r.missing.filter((m) => !/^No usable/.test(m))], error: true }; // unanswered is not "none usable"
   }
 
   /* cached, with a per-point override; the override must be one of the verified alternatives */

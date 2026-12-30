@@ -5,6 +5,8 @@ name: Refresh NOAA point files (feeds/points)
 #   HRRR + NBM at cycle + 2:20 (their 48 h / f168 files are complete by then)        about 2.5 min
 #   GFS + GEFS at cycle + 5:35 (GFS f240 lands about 4.6-4.8 h after the cycle; GEFS's last member, p30 f168,
 #     at 5.00 h, Dec 27 18Z to Dec 28 18Z; 5:05 left 5 minutes)                         about 3.5 min
+#   RRFS 3 km (to f084) + RRFS ensemble (5 members, to f060), 00/06/12/18Z, in the same run: both complete about
+#     3.5 h after the cycle (Dec 29 00/06/12Z). Measured on 12Z: 1.0 GB + 2.5 GB a run, about 25 s + 65 s
 #   ECMWF at 00/12Z + 8:50, from the Google mirror (Dec 28 00Z: AIFS done 5:32, IFS 7:36, ENS 8:22 after the cycle)
 #     IFS + AIFS about 0.3 GB a run (~0.6 GB/day); ENS adds 3.2 GB a run (~6.4 GB/day), only when ECMWF_ENS is on.
 #     ECMWF open data is CC BY 4.0: every file carries its "© ECMWF" attribution.
@@ -57,6 +59,7 @@ jobs:
           echo "intl-points exit $status (4: no complete cycle announced yet: upstream_unavailable)"
           [ "$status" = 0 ] || [ "$status" = 4 ]
       - name: Collect, check and stage each model on its own
+        id: collect
         if: inputs.gem_probe != 'on'
         env:
           SCHEDULE: ${{ github.event.schedule }}
@@ -65,9 +68,9 @@ jobs:
         run: |
           case "$SCHEDULE" in
             "20 2,8,14,20 * * *") jobs="hrrr-sites nbm-sites hrrr-snowmaking-region" ;;
-            "35 5,11,17,23 * * *") jobs="gfs-sites gefs-sites" ;;
+            "35 5,11,17,23 * * *") jobs="gfs-sites gefs-sites rrfs-sites rrfsens-sites" ;;
             "50 8,20 * * *") jobs="ifs-sites aifs-sites" ;;
-            *) jobs="hrrr-sites nbm-sites hrrr-snowmaking-region gfs-sites gefs-sites ifs-sites aifs-sites" ;;
+            *) jobs="hrrr-sites nbm-sites hrrr-snowmaking-region gfs-sites gefs-sites rrfs-sites rrfsens-sites ifs-sites aifs-sites" ;;
           esac
           if [ "$ECMWF_ENS" = on ] && [[ " $jobs " == *" ifs-sites "* ]]; then jobs="$jobs ens-sites"; fi
           mkdir -p feeds/points out
@@ -78,6 +81,8 @@ jobs:
               # 6-hourly runs (48 h, long complete when the job starts): an hourly run can be caught mid-publish (Dec 28 01Z)
               hrrr-sites) args="--model hrrr --every 6 --fields snowmaking --also-points tools/points/region-snowmaking.json --also-out out/hrrr-snowmaking-region --also-every 6" ;;
               hrrr-snowmaking-region) args="--model hrrr --every 6 --fields snowmaking --points tools/points/region-snowmaking.json" ;;
+              # RRFS and its ensemble: only the 6-hourly runs reach f084 / f060 (the hourly runs stop at f018)
+              rrfs-sites|rrfsens-sites) args="--model ${j%-sites} --every 6" ;;
               # ECMWF's Google Cloud bucket: same files as AWS, which throttles some clients with 503 SlowDown
               ifs-sites|aifs-sites|ens-sites) args="--model ${j%-sites} --mirror gcs" ;;
               *) args="--model ${j%-sites}" ;;
@@ -87,21 +92,13 @@ jobs:
               echo "$j: from the hrrr-sites pass"   # checked and published below exactly like a file of its own
             elif ! python tools/noaa-points.py $args --workers 12 --out "$dir"; then
               echo "$j: FAILED (collector error)" >> out/status.txt; failed=$((failed+1)); continue; fi
-            new="$dir/$model/latest.json"
-            if ! python tools/noaa-points-test.py --feed "$new" > /dev/null; then
-              echo "$j: FAILED (feed validation)" >> out/status.txt; failed=$((failed+1)); continue; fi
-            # no pipe here: the exit status must be the check's own, whatever the shell's pipefail setting
-            if ! why="$(python tools/noaa-points-test.py --publishable "$new" 2>&1)"; then
-              echo "$j: KEPT last good file (${why##*$'\n'})" >> out/status.txt; failed=$((failed+1)); continue; fi
-            dest="feeds/points/$j.json"
-            newc="$(python -c "import json,sys;print(json.load(open(sys.argv[1]))['cycle'])" "$new")"
-            oldc="$(python -c "import json,sys;print(json.load(open(sys.argv[1]))['cycle'])" "$dest" 2>/dev/null || echo none)"
-            if [ "$oldc" != none ] && ! [[ "$newc" > "$oldc" ]]; then   # ISO times: only a strictly newer cycle replaces
-              echo "$j: unchanged (have $oldc, new run $newc)" >> out/status.txt; ok=$((ok+1)); continue; fi
-            cp "$new" "$dest"; echo "$j: updated to $newc" >> out/status.txt; ok=$((ok+1))
+            # checks, publishable, strictly newer cycle (as times), then copy: tools/points-publish.sh, tested offline by
+            # tools/points-publish-test.py. Exit 0 updated, 3 unchanged, anything else failed or kept the last good file
+            rc=0; bash tools/points-publish.sh decide "$j" "$dir/$model/latest.json" "feeds/points/$j.json" out/status.txt || rc=$?
+            if [ "$rc" = 0 ] || [ "$rc" = 3 ]; then ok=$((ok+1)); else failed=$((failed+1)); fi
           done
-          cat out/status.txt; cat out/status.txt >> "$GITHUB_STEP_SUMMARY"
-          if [ "$ok" = 0 ]; then echo "every model failed"; exit 1; fi
+          # warns (never fails) about any published file more than twice its cadence old; exits 1 if every model failed
+          bash tools/points-publish.sh finish "$ok" feeds/points out/status.txt
       - name: Publish feeds/points (same-origin, read by Event Manager and Snowmaking)
         if: inputs.gem_probe != 'on'
         run: |
@@ -118,11 +115,14 @@ jobs:
           done
           exit 1
       - name: Keep this run's files as evidence
-        if: always()
+        # whenever the collect step ran, even if it failed; not for the GEM probe or when the offline checks stopped the job
+        # before it, since then there is nothing to keep
+        if: always() && steps.collect.outcome != 'skipped'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: noaa-points-run
           path: |
             out/status.txt
             out/**/latest.json
+          if-no-files-found: error   # the collect step always writes out/status.txt: if it's missing, the layout changed
           retention-days: 14

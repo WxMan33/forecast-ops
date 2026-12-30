@@ -557,8 +557,9 @@
     $("runBtn").disabled = false;
     com = { inputs: { nw, files, where, now: Date.now() }, tz };
     const r = comBuild(), n = Object.keys(r.used).length + (r.nwsOk ? 1 : 0);
-    O.setChip(n ? "COMMERCIAL" : "NO DATA", n ? undefined : "err");
-    O.dataStatus([...(r.nwsOk ? [] : [`NWS: ${r.nwsReason || "no answer"}`]), ...r.missing.map((m) => `${m.name}: ${m.why}`)], tz);
+    const problems = [...(r.nwsOk ? [] : [`NWS: ${r.nwsReason || "no answer"}`]), ...r.missing.map((m) => `${m.name}: ${m.why}`)];
+    /* nothing loaded is NO DATA, never "partial" (dataStatus would say PARTIAL DATA for any problem list) */
+    if (n) O.dataStatus(problems, tz); else O.setChip("NO DATA", "err", problems.join("\n") || "No source answered.");
     /* outside every point site (Brad's Dec 29 line, item 3): said first, in plain words */
     const notCovered = !Object.keys(r.used).length && r.notHere.length > 0;
     $("runMsg").textContent = !n ? "No source is available here on the commercial profile."
@@ -567,9 +568,17 @@
   }
   /* the window picker (24, 48 or 72 h; "Active event" is not offered on this profile) decides how far the amounts run */
   const comBuild = () => window.WinterCommercial.build({ ...com.inputs, hours: +$("win").value || 72, P: window.OpsPoint, N: C.nws });
+  /* the day-by-day and chart cards as the page first draws them: a new load (another location, the button) puts them back
+     exactly, so nothing of the last location's table or chart stays behind, hidden or not, while the next one loads */
+  const DAILY0 = { title: $("dailyTitle").textContent, daily: $("daily").innerHTML, chartTitle: $("chartTitle").textContent, chartSub: $("chartSub").innerHTML, legend: $("legend").innerHTML, tabs: $("tabs").hidden };
+  function comReset() {
+    $("dailyTitle").closest(".card").hidden = true; $("chartTitle").closest(".card").hidden = true;
+    if (chart) { chart.destroy(); chart = null; }
+    $("dailyTitle").textContent = DAILY0.title; $("daily").innerHTML = DAILY0.daily; $("chartTitle").textContent = DAILY0.chartTitle;
+    $("chartSub").innerHTML = DAILY0.chartSub; $("legend").innerHTML = DAILY0.legend; $("tabs").hidden = DAILY0.tabs;
+  }
   function renderCommercial() {
     const WC = window.WinterCommercial;
-    ["dailyTitle", "chartTitle"].forEach((id) => { $(id).closest(".card").hidden = true; });
     ["winterRead", "changes", "tlCard"].forEach((id) => { const el = $(id); if (el) el.hidden = true; });
     $("runBtn").textContent = "Load forecast";
     const evOpt = $("win").querySelector('option[value="event"]');  // an event window has no meaning here: offer 24, 48 or 72 h only
@@ -577,13 +586,65 @@
     document.querySelectorAll(".side-extra details.fold").forEach((d) => { d.hidden = true; }); // ensemble signals, model-type methods, Open-Meteo snow notes
     $("oddsSub").innerHTML = WC.NOT_AVAILABLE.odds; $("odds").innerHTML = ""; $("odds").classList.remove("wc-odds");
     $("tTitle").textContent = "Upper-air profiles"; $("tTabs").hidden = true; $("tChart").parentElement.hidden = true; $("tLegend").innerHTML = ""; $("tSub").innerHTML = WC.NOT_AVAILABLE.profiles;
-    if (!com) { const w = '<p class="msg">Loading the NWS forecast and our NOAA point files…</p>';
+    if (!com) { comReset(); const w = '<p class="msg">Loading the NWS forecast and our NOAA point files…</p>';
       $("amtCard").innerHTML = `<div class="section-title">Snow and ice amounts</div>${w}`; $("ptCard").innerHTML = `<div class="section-title">Precipitation type</div>${w}`; $("models").innerHTML = ""; return; }
     const r = comBuild();
     const oh = WC.oddsHtml(r, com.tz); if (oh) { $("oddsSub").textContent = WC.ODDS_SUB; $("odds").innerHTML = oh; $("odds").classList.add("wc-odds"); } // else the "not available yet" note stays
     $("amtCard").innerHTML = WC.amountsHtml(r, com.tz);
     $("ptCard").innerHTML = WC.ptypeHtml(r, com.tz);
     $("models").innerHTML = WC.sourcesHtml(r);
+    comDaily(r);
+  }
+  /* commercial: day-by-day temperatures and the temperature chart from our GEFS and ECMWF ENS point files, at today's
+     Winter weights (assets/winter-commercial-daily.js). The files load once per forecast load; nothing is filled between
+     their steps and a missing value stays missing. Snow by day is NOAA NBM's alone (one model), from the forecast load's
+     NBM file: its own snowfall total and its own published 6-hour chances, never from the ensembles or rain amounts. */
+  let comEns = null;
+  function comDaily(r) {
+    const WD = window.WinterCommercialDaily, key = com.inputs.now, dCard = $("dailyTitle").closest(".card"), cCard = $("chartTitle").closest(".card");
+    if (!comEns || comEns.key !== key) {
+      const mine = (comEns = { key, files: null });
+      Promise.all(WD.SOURCES.map((s) => O.Data.getJSON(O.Data.pointsUrl(s.file), 10).catch(() => null))).then((files) => {
+        if (comEns !== mine || !com || com.inputs.now !== key) return; mine.files = files; renderCommercial(); });
+      comReset(); return;
+    }
+    if (!comEns.files) { comReset(); return; }
+    const R = WD.read({ files: comEns.files, where: com.inputs.where, weights: Object.fromEntries(C.config.winter.models.map((m) => [m.id, m.w])), now: com.inputs.now });
+    const tz = com.tz, s = Math.floor(com.inputs.now / 3600e3) * 3600e3, e = s + (+$("win").value || 72) * 3600e3;
+    const loc = (m) => C.time.toLocal(m, tz), when = (m) => O.fmtWhen(loc(m)), esc = O.esc;
+    const notUsed = [...R.missing, ...R.notHere].map((m) => `${esc(m.name)}: ${esc(m.why)}`).join(" · ");
+    dCard.hidden = false;
+    $("dailyTitle").textContent = `Day by day, within the ${+$("win").value || 72}-hour window`;
+    /* NBM snow by day: rows are the window's local days, whatever the ensembles reach */
+    const WCm = window.WinterCommercial, nbmWhy = r.used.nbm ? "" : ([...r.missing, ...r.notHere].find((m) => m.name === "NBM") || { why: "not used" }).why;
+    const snow = WD.snowDays({ bounds: WD.dayBounds(s, e, tz), nbm: r.used.nbm ? WCm.accum(r.used.nbm.pay, "snowfall") : null, odds: r.odds, totalOver: C.nws.totalOver });
+    const have = R.members.length > 0, used = Object.values(R.used).map((u) => `${esc(u.name)} (${u.members})`).join(" and ");
+    const days = have ? WD.days(R, s, e, tz) : [], deg = (v, c) => (v == null ? "—" : `<span class="${c}">${Math.round(v)}°</span>`);
+    const tempNote = have ? `${esc(WD.SUB.daily)} Members: ${used}${notUsed ? ` · not used: ${notUsed}` : ""}.` : `Ensemble temperatures aren't available here (${notUsed || "no ensemble point file"}). Not in our data for this location.`;
+    const tempCells = (d) => !have ? `<td class="num msg" colspan="4">—</td>` : !d ? `<td class="num msg" colspan="4">no ensemble values for this day</td>` :
+      `<td class="num">${esc(WD.samples(d, when))}</td>` + (d.few ? `<td class="num msg" colspan="3">too few samples for a low or high</td>` :
+        `<td class="num">${deg(d.lo, "lo")}</td><td class="num">${deg(d.hi, "hi")}</td><td class="num" title="${d.gaps ? `${d.gaps} members with a missing value that day left out` : "every member complete"}">${d.used}/${d.total}</td>`);
+    const snowCells = (x) => `<td class="num" data-wcd-snow${x.total && !x.total.covers ? ' title="NBM does not cover the whole day"' : ""}>${WD.snowCell(x)}</td><td class="num" data-wcd-chance>${esc(WD.chanceCell(x))}</td>`;
+    $("daily").innerHTML = `<caption class="section-sub" data-wcd-sub>${tempNote} <span data-wcd-snowsub>${esc(WD.SUB.snow)}${nbmWhy ? ` NBM: ${esc(nbmWhy)}.` : ""}</span></caption>` +
+      `<thead><tr><th>Day</th><th>Samples</th><th>Median low</th><th>Median high</th><th>Members</th><th>NBM snow, one model (in)</th><th>NBM chance of 1"+ in a 6 h window</th></tr></thead><tbody>` +
+      snow.map((x) => `<tr data-k="${x.k}"><td class="display" style="font-size:12px">${O.fmtDay(x.k)}</td>${tempCells(days.find((d) => d.k === x.k))}${snowCells(x)}</tr>`).join("") + "</tbody>";
+    if (!have) { cCard.hidden = true; if (chart) { chart.destroy(); chart = null; } return; }
+    /* the temperature chart: the members' 10th, 50th and 90th percentile at their own steps */
+    const S = WD.series(R, s, e);
+    cCard.hidden = !S.length; if (!S.length) return;
+    $("chartTitle").textContent = "Temperature"; $("tabs").hidden = true; $("chartSub").textContent = WD.SUB.chart;
+    const times = S.map((x) => loc(x.ms)), labels = O.hourLabels(times, S.map((x) => x.ms), tz), fg = O.css("--text");
+    const ds = [
+      { label: "10th pct", data: S.map((x) => x.p10), borderWidth: 0, pointRadius: 0, fill: false, order: 3 },
+      { label: "90th pct", data: S.map((x) => x.p90), borderWidth: 0, pointRadius: 0, fill: "-1", backgroundColor: O.css("--band"), order: 3 },
+      { label: "Median", data: S.map((x) => x.p50), borderColor: fg, borderWidth: 3, pointRadius: 0, tension: 0.25, spanGaps: false, order: 1 },
+      { label: "32°F", data: S.map(() => 32), borderColor: O.css("--cold"), borderWidth: 1.5, borderDash: [5, 4], pointRadius: 0, hideTip: true, order: 2 },
+    ];
+    const base = O.chartBase({ labels, hours: times.map(O.hourOf), nowIdx: -1, unit: "°F", yTitle: "°F" });
+    $("legend").innerHTML = `<span><i class="sw" style="background:${fg};height:4px"></i>Median</span><span><i class="sw" style="background:var(--band);height:10px"></i>10–90% range</span><span><i class="sw" style="background:var(--cold)"></i>Freezing</span><span>${used} members</span>`;
+    if (chart) chart.destroy();
+    $("chart").parentElement.hidden = false; $("chart").setAttribute("aria-label", "Ensemble temperature chart");
+    chart = new Chart($("chart"), { type: "line", data: { labels, datasets: ds }, options: base.options, plugins: base.plugins });
   }
   async function rpLoad(cs) {
     if (rp.data[cs]) return rp.data[cs];

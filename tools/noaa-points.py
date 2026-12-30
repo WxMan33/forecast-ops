@@ -9,7 +9,7 @@ Snowfall is not written: turning liquid precipitation into snow depth is a calcu
 
 Local and read-only: writes only the --out directory. Requires eccodes (the collectors pin 2.50.0).
 """
-import argparse, concurrent.futures as cf, datetime as dt, hashlib, json, math, re, threading, time, urllib.request
+import argparse, concurrent.futures as cf, datetime as dt, hashlib, json, math, re, threading, time, urllib.parse, urllib.request
 from pathlib import Path
 
 UTC = dt.timezone.utc
@@ -36,7 +36,12 @@ SNOW_ODDS_LAST = 54  # NBM publishes 6 h ASNOW exceedance windows ending f006 to
 MODELS = {
     "hrrr": {"root": "https://noaa-hrrr-bdp-pds.s3.amazonaws.com/",
              "key": lambda c, h, e=None: f"hrrr.{c:%Y%m%d}/conus/hrrr.t{c:%H}z.wrfsfcf{h:02d}.grib2",
-             "hours": lambda c: list(range(0, 49 if c.hour % 6 == 0 else 19)), "fields": COMMON,
+             # the pressure-level file, for fields the surface file lacks (kind "inst@prs"): read only when such a field is asked for
+             "files": {"prs": lambda c, h, e=None: f"hrrr.{c:%Y%m%d}/conus/hrrr.t{c:%H}z.wrfprsf{h:02d}.grib2"},
+             "hours": lambda c: list(range(0, 49 if c.hour % 6 == 0 else 19)),
+             # ASNOW: HRRR's own snowfall (ws5, Winter #14), a running total from the cycle start (0-h), differenced to
+             # hour-ending like GFS precipitation. Native model snowfall, never a conversion from precipitation.
+             "fields": {**COMMON, "snowfall": ("ASNOW", "surface", "acc")}, "units": {"snowfall": "m"},  # ecCodes: "unknown"; GRIB2 0/1/29 is metres
              "attribution": "NOAA/NCEP HRRR"},
     "gfs": {"root": "https://noaa-gfs-bdp-pds.s3.amazonaws.com/",
             "key": lambda c, h, e=None: f"gfs.{c:%Y%m%d}/{c:%H}/atmos/gfs.t{c:%H}z.pgrb2.0p25.f{h:03d}",
@@ -57,6 +62,15 @@ MODELS = {
                        # Native NBM fields (ws4/ws0): ASNOW is the Blend's own snowfall (metres; ecCodes names its unit
                        # "unknown"), not a conversion from precipitation. TSTM is the probability of thunder in a window.
                        "snowfall": ("ASNOW", "surface", "acc"), "thunder_probability": ("TSTM", "surface", "probwin"),
+                       # NBM PoP: NBM's own probability of at least 0.254 mm (0.01 in) in a window, chained end to end like
+                       # TSTM (1 h windows to f048, then 6 h); labelled NBM PoP wherever it is shown, never NWS PoP. Named nbm_pop, not
+                       # precipitation_probability, so no page takes it up until one is wired to show it with that label.
+                       "nbm_pop": ("APCP", "surface", "probwin:prob >0.254"),
+                       # NBM's own 12 h maximum and minimum 2 m temperature (ws5, Winter #14): true daily highs and lows, not the
+                       # extremes of sampled hours. Fixed UTC windows: the max over 12-00Z (US daytime), the min over 00-12Z
+                       # (US night), f012 to f264. Window values under intervals, never spread into hours.
+                       "temperature_2m_max": ("TMAX", "2 m above ground", "ext12:max"),
+                       "temperature_2m_min": ("TMIN", "2 m above ground", "ext12:min"),
                        # NBM PTYPE probabilities (code table 4.201), instantaneous at each hour, unconditional (they
                        # include the chance of no precipitation, so the four don't sum to 100). Flat fields (ws4).
                        "ptype_probability_rain": ("PTYPE", "surface", "prob:prob >=1 <2"),
@@ -75,6 +89,13 @@ MODELS["rrfs"] = {"root": "https://noaa-rrfs-ops-pds.s3.amazonaws.com/",
                   "hours": lambda c: list(range(0, 85 if c.hour % 6 == 0 else 19)),
                   "fields": {**COMMON, "cloud_cover": ("TCDC", "entire atmosphere (considered as a single layer)", "inst")},
                   "attribution": "NOAA/NCEP RRFS"}
+# RRFS ensemble (same bucket): five perturbed members m001-m005, 3 km CONUS, hourly to f060 at 00/06/12/18Z; one member per
+# file ("2dfldnomads", ENS=+N). Members only, no control and no time-lagged REFS. The fields the blend reads.
+MODELS["rrfsens"] = {"root": "https://noaa-rrfs-ops-pds.s3.amazonaws.com/",
+                     "key": lambda c, h, e: f"rrfsens.{c:%Y%m%d}/{c:%H}/m{int(e[1:]):03d}/rrfs.t{c:%H}z.m{int(e[1:]):03d}.2dfldnomads.3km.f{h:03d}.conus.grib2",
+                     "hours": lambda c: list(range(0, 61)), "members": [f"p{i:02d}" for i in range(1, 6)], "ens": r"ENS=\+\d+",
+                     "fields": {k: COMMON[k] for k in ("temperature_2m", "dew_point_2m", "precipitation", "wind_u_10m", "wind_v_10m", "wind_gusts_10m")},
+                     "attribution": "NOAA/NCEP RRFS ensemble"}
 # GEFS 0.25° "s" files: control (gec00) and 30 perturbed members (gep01..gep30), 3-hourly. Kept at f168: f240
 # posts about 5.5 h after the cycle, after this job starts, so a longer list would always step back a cycle (ws3,
 # heads-up#84). Records carry an ENS=
@@ -95,7 +116,10 @@ MODELS["gefs"] = {"root": "https://noaa-gefs-pds.s3.amazonaws.com/",
 FIELD_SETS = {"snowmaking": {"surface_pressure": ("PRES", "surface", "inst"), "rain_flag": ("CRAIN", "surface", "inst"),
                              "snow_flag": ("CSNOW", "surface", "inst"), "freezing_rain_flag": ("CFRZR", "surface", "inst"),
                              "ice_pellets_flag": ("CICEP", "surface", "inst")}}
-FIELD_SET_MODELS = {"snowmaking": ("hrrr", "rrfs")}
+# "soil" (ws5, Winter #14): HRRR's own skin-level soil temperature (TSOIL 0 m), for pavement and ground cold; it is only
+# in HRRR's wrfprs file (1.93 MB a record, about 97 MB per 48 h run with that file's index), so it is opt-in.
+FIELD_SETS["soil"] = {"soil_temperature_0cm": ("TSOIL", "0-0 m below ground", "inst@prs")}
+FIELD_SET_MODELS = {"snowmaking": ("hrrr", "rrfs"), "soil": ("hrrr",)}
 FLAG_TYPE = {"rain_flag": "rain", "snow_flag": "snow", "freezing_rain_flag": "freezing_rain", "ice_pellets_flag": "sleet"}
 
 # Unit strings are exactly the ones fo-point/1's adapter accepts: °C, kn, m/s, mm, cm, m, %, °, J/kg, K.
@@ -134,8 +158,38 @@ UNITS = {"temperature_2m": "°C", "dew_point_2m": "°C", "precipitation": "mm", 
          "wind_gusts_10m": "kn", "cape": "J/kg", "visibility": "m", "cloud_cover": "%",
          "frozen_precip_percent": "%", "surface_pressure": "hPa", "rain_flag": "0/1", "snow_flag": "0/1",
          "freezing_rain_flag": "0/1", "ice_pellets_flag": "0/1", "ptype": "category", "snowfall": "cm",
-         "thunder_probability": "%", "ptype_probability_rain": "%", "ptype_probability_freezing_rain": "%",
+         "thunder_probability": "%", "nbm_pop": "%", "temperature_2m_max": "°C", "temperature_2m_min": "°C", "soil_temperature_0cm": "°C", "ptype_probability_rain": "%", "ptype_probability_freezing_rain": "%",
          "ptype_probability_snow": "%", "ptype_probability_ice_pellets": "%", **{k: "%" for k in SNOW_ODDS}}
+
+
+class HostDown(OSError):
+    """A host still answering 5xx, or timing out or refusing connections, after fetch()'s retries: the host is the problem,
+    not the file (a missing file is FileNotFoundError). on_one_host() then runs the whole cycle again on the other
+    official copy of the files."""
+
+
+HOST_DOWN = []  # URLs given up on with HostDown since on_one_host() last reset it; one entry per request
+
+
+def host_down_error(e):
+    """True for a failure that says the host is unwell, not that the file is missing or wrong."""
+    if isinstance(e, urllib.error.HTTPError): return e.code >= 500
+    return isinstance(e, (urllib.error.URLError, TimeoutError, ConnectionError))  # a dropped connection is a ConnectionError
+
+
+def give_up(url, e):
+    """The error to raise after the last try: HostDown (recorded) when the host is unwell, else the error itself."""
+    if not host_down_error(e): return e
+    HOST_DOWN.append(url)
+    return HostDown(f"{urllib.parse.urlsplit(url).netloc}: {e}")
+
+
+def given_up_on(url):
+    """True once a request to this URL's host has been given up on as HostDown in this cycle: the cycle runs again from
+    the other copy anyway, so its other requests stop at once instead of each waiting out its retries (ws3 saw a run sit
+    14 minutes on AWS 503s while the Google copy answered)."""
+    host = urllib.parse.urlsplit(url).netloc
+    return any(urllib.parse.urlsplit(u).netloc == host for u in list(HOST_DOWN))
 
 
 def fetch(url, rng=None, limit=60_000_000):
@@ -143,6 +197,7 @@ def fetch(url, rng=None, limit=60_000_000):
     if rng: h["Range"] = "bytes=%d-%d" % rng
     tries = 8 if "ecmwf" in url else 4
     for attempt in range(tries):
+        if given_up_on(url): raise HostDown(f"{urllib.parse.urlsplit(url).netloc}: given up on earlier in this cycle")
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=40) as r:
                 if rng and (r.status != 206 or r.headers.get("Content-Range", "").split("/")[0] != "bytes %d-%d" % rng):
@@ -153,9 +208,9 @@ def fetch(url, rng=None, limit=60_000_000):
             return b
         except urllib.error.HTTPError as e:
             if e.code == 404: raise FileNotFoundError(url)
-            if attempt == tries - 1: raise
-        except Exception:
-            if attempt == tries - 1: raise
+            if attempt == tries - 1: raise give_up(url, e) from e
+        except Exception as e:
+            if attempt == tries - 1: raise give_up(url, e) from e
         time.sleep((1 + attempt * 2) * (2 if "ecmwf" in url else 1))
 
 
@@ -217,25 +272,41 @@ def find_prob_window(rows, var, level, a, b, qualifier):
     return find_prob(rows, var, level, f"{a}-{b} hour acc fcst", qualifier)
 
 
-def prob_windows(rows, var, level, hour):
-    """{start: byte range} for every 'a-hour hour acc fcst' window-probability record (e.g. NBM TSTM) ending at this hour."""
+def extreme_window(rows, var, level, a, b, how):
+    """The single-forecast 'a-b hour max fcst' (or min) record, e.g. NBM 'TMAX:2 m above ground:6-18 hour max fcst'."""
+    for row, s, e in rows:
+        if row[3] == var and row[4] == level and row[5] == f"{a}-{b} hour {how} fcst" and not [x for x in row[6:] if x]:
+            return (s, e)
+    return None
+
+
+def prob_windows(rows, var, level, hour, qualifier=None):
+    """{start: byte range} for every 'a-hour hour acc fcst' window-probability record ending at this hour: NBM TSTM's
+    plain "probability forecast" ones, or with a qualifier those carrying exactly it (NBM PoP: 'APCP:surface:5-6 hour acc
+    fcst:prob >0.254:prob fcst 255/255')."""
     out = {}
     for row, s, e in rows:
         extra = [x for x in row[6:] if x]
-        m = re.fullmatch(r"(\d+)-(\d+) hour acc fcst", row[5]) if row[3] == var and row[4] == level and extra == ["probability forecast"] else None
+        mine = (len(extra) >= 1 and extra[0] == qualifier) if qualifier else extra == ["probability forecast"]
+        m = re.fullmatch(r"(\d+)-(\d+) hour acc fcst", row[5]) if row[3] == var and row[4] == level and mine else None
         if m and int(m.group(2)) == hour:
             out[int(m.group(1))] = (s, e)
     return out
 
 
 def acc_windows(rows, var, level, hour, ens=None):
-    """{start: byte range} for every 'a-hour hour acc fcst' single-forecast record ending at this hour."""
-    out = {}
+    """{start: byte range} for every 'a-hour hour acc fcst' single-forecast record ending at this hour. wgrib2 writes whole
+    days as days ('ASNOW:surface:0-1 day acc fcst' at HRRR f024, '0-2 day' at f048). Those are read only where no
+    hour-form window ends at this hour: GFS writes its running total as '0-5 day acc' at f120 beside '114-120 hour acc', and
+    taking it there would switch the chain to (0-120)-(0-119) (ws9, #84)."""
+    out, days = {}, {}
     for row, s, e in rows:
-        m = re.fullmatch(r"(\d+)-(\d+) hour acc fcst", row[5]) if row[3] == var and row[4] == level and plain(row, ens) else None
-        if m and int(m.group(2)) == hour:
-            out[int(m.group(1))] = (s, e)
-    return out
+        m = re.fullmatch(r"(\d+)-(\d+) (hour|day) acc fcst", row[5]) if row[3] == var and row[4] == level and plain(row, ens) else None
+        if not m: continue
+        k = 24 if m.group(3) == "day" else 1
+        if int(m.group(2)) * k == hour:
+            (days if k == 24 else out)[int(m.group(1)) * k] = (s, e)
+    return out or days
 
 
 def lambert_cone(lat1, lat2):
@@ -250,6 +321,93 @@ def earth_relative(u, v, lon, cone, lov):
     angle = cone x (lon - LoV); u_e = u cos + v sin, v_e = -u sin + v cos)."""
     a = math.radians(cone * ((((lon - lov) + 180) % 360) - 180))
     return u * math.cos(a) + v * math.sin(a), -u * math.sin(a) + v * math.cos(a)
+
+
+def _wrap180(x): return ((x + 180) % 360) - 180
+
+
+def _dist_km(lat1, lon1, lat2, lon2, r_km):
+    a = math.sin(math.radians(lat2 - lat1) / 2) ** 2 + \
+        math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(math.radians(lon2 - lon1) / 2) ** 2
+    return 2 * r_km * math.asin(min(1.0, math.sqrt(a)))
+
+
+def grid_geometry(get):
+    """The grid's shape for nearest_cell, from GRIB keys (get(key) -> value), or None for a grid it does not handle (the
+    caller then asks ecCodes for every point). Distances use the grid's own earth radius, as ecCodes does. ws6's port (#88 8226572275): Lambert conformal on a sphere (HRRR, RRFS, NBM)
+    and regular lat/lon (GFS, GEFS, ECMWF), stored in the usual scanning order only."""
+    t = get("gridType")
+    if t == "lambert":
+        if get("shapeOfTheEarth") not in (1, 6) or get("iScansNegatively") != 0 or get("jScansPositively") != 1 \
+                or get("jPointsAreConsecutive") != 0:
+            return None
+        return {"type": "lambert", "Ni": get("Nx"), "Nj": get("Ny"), "lat1": get("latitudeOfFirstGridPointInDegrees"),
+                "lon1": get("longitudeOfFirstGridPointInDegrees"), "LaD": get("LaDInDegrees"), "LoV": get("LoVInDegrees"),
+                "Latin1": get("Latin1InDegrees"), "Latin2": get("Latin2InDegrees"), "Dx": get("DxInMetres"), "Dy": get("DyInMetres"),
+                "R": float(get("radius"))}
+    if t == "regular_ll":
+        if get("shapeOfTheEarth") not in (0, 1, 6) or get("iScansNegatively") != 0 or get("jPointsAreConsecutive") != 0: return None
+        return {"type": "regular_ll", "R": float(get("radius")), "Ni": get("Ni"), "Nj": get("Nj"), "lat0": get("latitudeOfFirstGridPointInDegrees"),
+                "lon0": get("longitudeOfFirstGridPointInDegrees"), "di": get("iDirectionIncrementInDegrees"),
+                "dj": get("jDirectionIncrementInDegrees"), "jsign": 1 if get("jScansPositively") == 1 else -1}
+    return None
+
+
+def _lambert(g):
+    """Forward (lat, lon -> x, y metres) and inverse Lambert conformal on the grid's sphere, origin at the first grid point."""
+    p1, p2, R = math.radians(g["Latin1"]), math.radians(g["Latin2"]), g["R"]
+    t = lambda p: math.tan(math.pi / 4 + p / 2)
+    n = lambert_cone(g["Latin1"], g["Latin2"])
+    F = math.cos(p1) * t(p1) ** n / n
+    rho = lambda lat: R * F / t(math.radians(lat)) ** n
+    rho0 = rho(g["LaD"])
+
+    def fwd(lat, lon):
+        th, r = n * math.radians(_wrap180(lon - g["LoV"])), rho(lat)
+        return r * math.sin(th), rho0 - r * math.cos(th)
+
+    def inv(x, y):
+        sg = 1 if n > 0 else -1
+        r, th = sg * math.hypot(x, rho0 - y), math.atan2(sg * x, sg * (rho0 - y))
+        return math.degrees(2 * math.atan((R * F / r) ** (1 / n)) - math.pi / 2), _wrap180(g["LoV"] + math.degrees(th) / n)
+    x1, y1 = fwd(g["lat1"], g["lon1"])
+    return fwd, inv, x1, y1
+
+
+def off_grid_km(g):
+    """Farther than this from its nearest cell, a point is off the grid (one grid step)."""
+    return max(g["Dx"], g["Dy"]) / 1000 if g["type"] == "lambert" else max(g["di"], g["dj"]) * 111.2
+
+
+def nearest_cell(g, lat, lon):
+    """ecCodes' nearest grid point without ecCodes' search: the closest by great-circle distance among the candidates around
+    the point (the 4 surrounding on lat/lon; a 4x4 window in Lambert x/y, clamped onto the grid, which is ecCodes' edge
+    answer). Returns (index on the regular grid, as codes_grib_find_nearest gives it, lat, lon, km), or None. ws6 matched ecCodes at
+    54 points on NBM and HRRR; the collector still checks one point per grid against ecCodes and refuses on a mismatch."""
+    best = None
+
+    def consider(j, i, plat, plon, r_km):
+        nonlocal best
+        d = _dist_km(lat, lon, plat, plon, r_km)
+        if best is None or d < best[4]: best = (j, i, plat, plon, d)
+    if g["type"] == "regular_ll":
+        fj, fi = (lat - g["lat0"]) / (g["jsign"] * g["dj"]), ((lon - g["lon0"]) % 360) / g["di"]
+        for j in (math.floor(fj), math.ceil(fj)):
+            for i0 in (math.floor(fi), math.ceil(fi)):
+                i = i0 % g["Ni"]
+                if 0 <= j < g["Nj"]: consider(j, i, g["lat0"] + g["jsign"] * g["dj"] * j, _wrap180(g["lon0"] + g["di"] * i), g["R"] / 1000)
+    else:
+        fwd, inv, x1, y1 = g.get("_proj") or _lambert(g)
+        x, y = fwd(lat, lon)
+        fi = min(max((x - x1) / g["Dx"], 0), g["Ni"] - 1)
+        fj = min(max((y - y1) / g["Dy"], 0), g["Nj"] - 1)
+        for j in range(math.floor(fj) - 1, math.floor(fj) + 3):
+            for i in range(math.floor(fi) - 1, math.floor(fi) + 3):
+                if 0 <= j < g["Nj"] and 0 <= i < g["Ni"]:
+                    plat, plon = inv(x1 + i * g["Dx"], y1 + j * g["Dy"]); consider(j, i, plat, plon, g["R"] / 1000)
+    if best is None: return None  # a regional grid that doesn't hold the point: the caller asks ecCodes (ws6's review)
+    j, i, plat, plon, d = best
+    return j * g["Ni"] + i, plat, plon, d
 
 
 IDX_CACHE, IDX_LOCK = {}, threading.Lock()  # an ensemble file's index serves every member
@@ -286,11 +444,12 @@ class Collector:
         self.grid, self.lock, self.evidence, self.bytes = grid if grid is not None else {}, threading.Lock(), [], 0
         self.rot, self.rot_lons = {}, None  # grid-relative winds: {var: (cone, LoV)} and the grid-cell longitudes
 
-    def url(self, h): return self.m["root"] + self.m["key"](self.cycle, h, self.member)
+    def url(self, h, file=None):
+        return self.m["root"] + (self.m["files"][file] if file else self.m["key"])(self.cycle, h, self.member)
 
-    def decode(self, h, rng, var):
+    def decode(self, h, rng, var, file=None):
         from eccodes import codes_new_from_message, codes_get, codes_grib_find_nearest, codes_release
-        blob = fetch(self.url(h), rng)
+        blob = fetch(self.url(h, file), rng)
         g = codes_new_from_message(blob)
         try:
             if codes_get(g, "dataDate") != int(self.cycle.strftime("%Y%m%d")) or codes_get(g, "dataTime") != self.cycle.hour * 100:
@@ -317,12 +476,28 @@ class Collector:
                         a = np.asarray(field, dtype=float).reshape(-1, nx)
                         a[a == codes_get(g, "missingValue")] = np.nan
                         undecided = odd_rows_mirrored(a) is None  # e.g. an all-zero precipitation field: can't tell, so don't cache
+                    # ecCodes' find_nearest costs ~1.3 s a point on NBM, 0.6 s on HRRR (ws6, #88): it is asked for the first
+                    # point only, as a check on nearest_cell, which places the rest. Any disagreement stops the run.
+                    geo = grid_geometry(lambda k: codes_get(g, k))
+                    if geo and geo["type"] == "lambert": geo["_proj"] = _lambert(geo)
+                    checked = False  # the first point on the grid is checked against ecCodes
                     for p in self.points:
-                        n = dict(codes_grib_find_nearest(g, p["lat"], p["lon"] % 360, npoints=1)[0])
-                        idx = n["index"]
+                        mine = nearest_cell(geo, p["lat"], p["lon"]) if geo else None
+                        on = mine is not None and mine[3] <= off_grid_km(geo)
+                        # off the grid (more than one grid step from any cell) ecCodes' edge answer can differ: ask ecCodes
+                        if not on or not checked:
+                            n = dict(codes_grib_find_nearest(g, p["lat"], p["lon"] % 360, npoints=1)[0])
+                            idx, plat, plon, dist = n["index"], n["lat"], n["lon"], n["distance"]
+                            if on:
+                                checked = True
+                                if mine[0] != idx or abs(_wrap180(mine[2] - plon)) > 1e-3 or abs(mine[1] - plat) > 1e-3 \
+                                        or abs(mine[3] - dist) > 0.01:
+                                    raise ValueError(f"nearest_cell disagrees with ecCodes at {p['id']}: {mine} vs "
+                                                     f"{(idx, plat, plon, dist)} ({geo['type']})")
+                        else:
+                            idx, plat, plon, dist = mine
                         if boustro: idx = mirror_odd_row_index(idx, nx)
-                        near.append({"index": idx, "lat": round(n["lat"], 4), "lon": round(((n["lon"] + 180) % 360) - 180, 4),
-                                     "dist_km": round(n["distance"], 2)})
+                        near.append({"index": idx, "lat": round(plat, 4), "lon": round(_wrap180(plon), 4), "dist_km": round(dist, 2)})
                     if not (boustro and undecided):
                         self.grid[gid] = near
                 else:
@@ -347,7 +522,8 @@ class Collector:
                     self.rot_lons = [n["lon"] for n in near]
             with self.lock:
                 self.bytes += len(blob)
-                self.evidence.append({"hour": h, "var": var, "bytes": [rng[0], rng[1]], "sha256": hashlib.sha256(blob).hexdigest(), "units": units})
+                self.evidence.append({"hour": h, "var": var, "bytes": [rng[0], rng[1]], "sha256": hashlib.sha256(blob).hexdigest(), "units": units,
+                                      **({"file": file} if file else {})})
             return vals, units, near
         finally:
             codes_release(g)
@@ -358,6 +534,10 @@ class Collector:
         with cf.ThreadPoolExecutor(self.workers) as ex:
             for h, res in zip(hours, ex.map(lambda h: self._idx(h), hours)):
                 idx[h] = res
+        alt = {}  # other files' indexes per hour, only for files a field asks for ("inst@prs")
+        for f in sorted({k.split("@", 1)[1] for (_, _, k) in self.m["fields"].values() if "@" in k}):
+            with cf.ThreadPoolExecutor(self.workers) as ex:
+                alt[f] = dict(zip(hours, ex.map(lambda h: self._idx(h, f), hours)))
         have = [h for h in hours if idx[h] is not None]
         if not have: raise SystemExit(f"{self.name} {self.cycle:%Y%m%d%H}: no .idx files found")
         jobs, missing, unavailable, why = [], {}, {}, {}
@@ -368,17 +548,29 @@ class Collector:
             why.setdefault(name, {}).setdefault(reason, 0)
             why[name][reason] += 1
         for name, (var, level, kind) in self.m["fields"].items():
+            kind, _, file = kind.partition("@")
+            file = file or None
             covered = 0  # probwin: windows are chained end to end from the cycle start, never overlapping
             for i, h in enumerate(hours):
-                rows = idx[h]
+                rows = idx[h] if file is None else alt[file][h]
                 if rows is None:
-                    gap(name, i, "forecast-hour file not published"); continue
-                if kind == "probwin":
-                    win = prob_windows(rows, var, level, h)
+                    gap(name, i, "forecast-hour file not published" if file is None else f"{file} file not published for this hour"); continue
+                if kind == "probwin" or kind.startswith("probwin:"):
+                    win = prob_windows(rows, var, level, h, kind[8:] or None)
                     if covered in win:
                         jobs.append((name, i, h, [(h, win[covered], var, +1)])); self.spans.setdefault(name, {})[i] = (covered, h); covered = h
                     else:
                         gap(name, i, f"no {var} window from f{covered:03d} to this hour (file has {sorted(f'{x}-{h}' for x in win)})")
+                    continue
+                if kind.startswith("ext12:"):
+                    # a 12 h window ending at 00Z (max) or 12Z (min) valid time; other hours have none
+                    how = kind[6:]
+                    if h < 12 or (self.cycle.hour + h) % 24 != (0 if how == "max" else 12): continue
+                    rng = extreme_window(rows, var, level, h - 12, h, how)
+                    if rng is not None:
+                        jobs.append((name, i, h, [(h, rng, var, +1)])); self.spans.setdefault(name, {})[i] = (h - 12, h)
+                    else:
+                        gap(name, i, f"no {var} {h-12}-{h} h {how} record")
                     continue
                 if kind.startswith("probacc6:"):
                     # one 6 h window ending on a synoptic hour (00/06/12/18Z valid), never chained or summed
@@ -417,7 +609,7 @@ class Collector:
                     tt = "anl" if h == 0 else f"{h} hour fcst"
                     rng = find(rows, var, level, tt, self.ens)
                     if rng is None: gap(name, i, f"no {var} {level} record at this hour")
-                    else: jobs.append((name, i, h, [(h, rng, var, +1)]))
+                    else: jobs.append((name, i, h, [(h, rng, var, +1) + ((file,) if file else ())]))
         n = len(hours)
         raw = {name: [[None] * n for _ in self.points] for name in self.m["fields"]}
         units = {}
@@ -425,8 +617,8 @@ class Collector:
         def do(job):
             name, i, h, parts = job
             tot = None
-            for (hh, rng, var, sign) in parts:
-                vals, u, _ = self.decode(hh, rng, var)
+            for (hh, rng, var, sign, *f) in parts:
+                vals, u, _ = self.decode(hh, rng, var, *f)
                 units[name] = self.m.get("units", {}).get(name, u) if u in ("unknown", "") else u
                 tot = [None if v is None else sign * v for v in vals] if tot is None else \
                       [None if (a is None or b is None) else a + sign * b for a, b in zip(tot, vals)]
@@ -462,9 +654,9 @@ class Collector:
                     if u is not None and v is not None: raw[un][k][i], raw[vn][k][i] = earth_relative(u, v, lon, cone, lov)
         self.rotated = {"cone": round(cone, 6), "LoV": lov}
 
-    def _idx(self, h):
+    def _idx(self, h, file=None):
         ecm = self.m.get("index") == "ecmwf"
-        u = self.url(h)[:-len(".grib2")] + ".index" if ecm else self.url(h) + ".idx"
+        u = self.url(h, file)[:-len(".grib2")] + ".index" if ecm else self.url(h, file) + ".idx"
         with IDX_LOCK:
             if u in IDX_CACHE: return IDX_CACHE[u]
         try:
@@ -484,9 +676,9 @@ def convert(name, v, unit):
     elif unit in ("kg m**-2", "kg m-2") and name == "precipitation": v = max(v, 0.0)  # mm; tiny negatives from differencing
     elif unit == "m" and name == "precipitation": v = max(v * 1000.0, 0.0)  # ECMWF tp is metres of water
     elif name == "snowfall":
-        if unit != "m": raise ValueError(f"snowfall in {unit!r}: only metres (NBM ASNOW) are known")
+        if unit != "m": raise ValueError(f"snowfall in {unit!r}: only metres (NBM and HRRR ASNOW) are known")
         return round(max(v * 100.0, 0.0), 2)  # cm
-    elif name == "thunder_probability" or name.startswith(("ptype_probability_", "snowfall_probability_gt_")): return round(min(max(v, 0.0), 100.0), 1)
+    elif name in ("thunder_probability", "nbm_pop") or name.startswith(("ptype_probability_", "snowfall_probability_gt_")): return round(min(max(v, 0.0), 100.0), 1)
     elif unit == "(0 - 1)" and name == "cloud_cover": v *= 100.0
     if name == "cloud_cover": v = min(max(v, 0.0), 100.0)
     if name == "surface_pressure": return round(v / 100.0, 1) if unit == "Pa" else round(v, 1)
@@ -607,7 +799,7 @@ def build_sets(model, cycle, point_sets, workers):
     for ps in point_sets: bounds.append(range(lo, lo + len(ps))); lo += len(ps)
     grid, out_members, unavailable, why, errors, ev, nbytes, hours = {}, {}, {}, {}, [], [], 0, None
     quality, reasons = {}, {}  # member label -> [per point {field: {code: [indices]}}]; field -> code -> {reason}
-    acc = {n for n, (_, _, kind) in spec["fields"].items() if kind in ("acc", "probwin")}
+    acc = {n for n, (_, _, kind) in spec["fields"].items() if kind in ("acc", "probwin") or kind.startswith(("probwin:", "ext12:"))}
     missing = [{} for _ in point_sets]
     rotated = None
     for mem in members:
@@ -649,9 +841,10 @@ def build_sets(model, cycle, point_sets, workers):
         out_points = []
         for k in rows:
             p, near = points[k], (next(iter(grid.values()))[k] if grid else None)
+            keep = (lambda d: {n: v for n, v in (d or {}).items() if n in p["fields"]}) if "fields" in p else (lambda d: d or {})
             out_points.append({**{x: p[x] for x in ("id", "name", "lat", "lon")}, "grid": near,
-                               "members": {lab: {"hourly": per[k][0], **({"intervals": per[k][1]} if per[k][1] else {}),
-                                                 "quality": quality[lab][k]}
+                               "members": {lab: {"hourly": keep(per[k][0]), **({"intervals": keep(per[k][1])} if keep(per[k][1]) else {}),
+                                                 "quality": keep(quality[lab][k])}
                                            for lab, per in out_members.items()}})
         used = {(f, code) for p in out_points for mm in p["members"].values() for f, codes in mm["quality"].items() for code in codes}
         qr = {}  # reasons for the codes this file uses only (one pass can serve several files)
@@ -668,13 +861,23 @@ def feed_dict(model, cycle, spec, generated, times, out_points, out_members, mis
             "timezone": "UTC", "times": times, "units": {n: UNITS[n] for n in names if n in UNITS},
             "memberCount": len(out_members), "license": spec.get("license", "public-domain"), "accumulation": "hour-ending",
             "precipitation": "liquid-equivalent total for the hour ending at each time; longer source windows (3 h or 6 h) are under each member's intervals, never split into hours",
-            "snowfall": ("the model's own snowfall (NBM ASNOW), in cm; hour-ending, longer windows under intervals. Never "
+            "snowfall": (f"the model's own snowfall ({model.upper()} ASNOW), in cm; hour-ending, longer windows under intervals. Never "
                          "converted from precipitation") if "snowfall" in spec["fields"] else
                         "not written: converting precipitation to snowfall is an owner decision",
+            **({"temperatureExtremes": "NBM's own 12 h maximum (12-00Z) and minimum (00-12Z) 2 m temperature, in °C, as "
+                                       "window values under intervals: true highs and lows, not the extremes of sampled hours"}
+               if "temperature_2m_max" in spec["fields"] else {}),
+            **({"soilTemperature": "HRRR's own soil temperature at 0 m (TSOIL from the wrfprs file), in °C, at each hour: the "
+                                   "ground's skin temperature, not air or pavement"} if "soil_temperature_0cm" in spec["fields"] else {}),
             **({"thunderProbability": "NBM TSTM: the chance of thunder at any time in the window. One-hour windows are in "
                                       "the hourly array (hour-ending); longer windows (3 h, 6 h, 12 h) are under intervals and "
                                       "are window probabilities, never split, summed or averaged into hours"}
                if "thunder_probability" in spec["fields"] else {}),
+            **({"nbmPop": "NBM PoP: NBM's own probability of at least 0.254 mm (0.01 in) of precipitation in the "
+                                            "window, in %. One-hour windows are in the hourly array (hour-ending, to f048); longer "
+                                            "windows (6 h) are under intervals and are window probabilities, never split, summed or "
+                                            "averaged into hours. It is NBM PoP, not the NWS forecast's PoP"}
+               if "nbm_pop" in spec["fields"] else {}),
             **({"ptypeProbability": "NBM PTYPE probabilities (code table 4.201: rain 1, freezing rain 3, snow 5-6, ice pellets 8), "
                                     "instantaneous at each time, in %. Unconditional: they include the chance of no "
                                     "precipitation, so the four do not sum to 100"} if "ptype_probability_rain" in spec["fields"] else {}),
@@ -710,14 +913,15 @@ def feed_dict(model, cycle, spec, generated, times, out_points, out_members, mis
 def exists(url):
     """True if the object is there (HEAD: no body is downloaded), False on 404; other errors retry, then raise."""
     for attempt in range(4):
+        if given_up_on(url): raise HostDown(f"{urllib.parse.urlsplit(url).netloc}: given up on earlier in this cycle")
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=dict(UA), method="HEAD"), timeout=40) as r:
                 return 200 <= r.status < 300
         except urllib.error.HTTPError as e:
             if e.code == 404: return False
-            if attempt == 3: raise
-        except Exception:
-            if attempt == 3: raise
+            if attempt == 3: raise give_up(url, e) from e
+        except Exception as e:
+            if attempt == 3: raise give_up(url, e) from e
         time.sleep(1 + attempt * 2)
 
 
@@ -756,6 +960,9 @@ def latest_cycle(model, now=None, every=None):
 # A site is exactly {id, name, lat, lon} plus an optional kind. Anything else is refused, so no customer, event,
 # booking or contact detail can ride along. kind "venue" is a publicly cleared venue (Brad's standing rule,
 # heads-up#84 8136347406): its name must be its public point ID and nothing more. Uncleared venues are never listed.
+# An optional "models" list limits a site to those collectors (e.g. airports only HRRR's visibility needs), so the
+# other files don't grow for it; downloads don't change either way, since whole fields are read. An optional "fields"
+# list keeps only those output fields for the site (the Broadcast PoP ring needs precipitation alone).
 POINT_KEYS, POINT_KINDS, FILE_KEYS = {"id", "name", "lat", "lon"}, {"reference", "venue"}, {"note", "points"}
 POINT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{1,31}")
 VENUE_ID = re.compile(r"v\d{3,}")  # a venue's public point ID: v001, v002, ... never a name
@@ -779,8 +986,14 @@ def check_points(doc, where="points file"):
     for i, p in enumerate(pts):
         at = f"points[{i}]"
         if not isinstance(p, dict): bad(f"{at} must be an object")
-        extra, missing = set(p) - POINT_KEYS - {"kind"}, POINT_KEYS - set(p)
-        if extra: bad(f"{at} has fields that are not allowed: {sorted(extra)} (allowed: id, name, lat, lon, kind)")
+        extra, missing = set(p) - POINT_KEYS - {"kind", "models", "fields"}, POINT_KEYS - set(p)
+        if extra: bad(f"{at} has fields that are not allowed: {sorted(extra)} (allowed: id, name, lat, lon, kind, models, fields)")
+        if "models" in p and (not isinstance(p["models"], list) or not p["models"] or any(m not in MODELS for m in p["models"])):
+            bad(f"{at} models must be a non-empty list of {sorted(MODELS)}")
+        if "fields" in p:
+            known = {f for m in (p.get("models") or MODELS) if m in MODELS for f in MODELS[m]["fields"]}
+            if not isinstance(p["fields"], list) or not p["fields"] or any(f not in known for f in p["fields"]):
+                bad(f"{at} fields must be a non-empty list of its collectors' fields")
         if missing: bad(f"{at} is missing {sorted(missing)}")
         if not isinstance(p["id"], str) or not POINT_ID.fullmatch(p["id"]): bad(f"{at} id {p['id']!r} must be 2-32 of a-z 0-9 _ -")
         if p["id"] in seen: bad(f"{at} repeats id {p['id']!r}")
@@ -799,10 +1012,13 @@ def check_points(doc, where="points file"):
     return pts
 
 
-def load_points(path):
+def load_points(path, model=None):
+    """The validated sites for this model: those with no "models" list, or whose list names it (without the list)."""
     try: doc = json.loads(Path(path).read_text())
     except (OSError, ValueError) as e: raise SystemExit(f"{path}: cannot read ({e})")
-    return check_points(doc, str(path))
+    pts = [{k: v for k, v in p.items() if k != "models"} for p in check_points(doc, str(path)) if model is None or model in p.get("models", [model])]
+    if not pts: raise SystemExit(f"{path}: no sites for {model}")
+    return pts
 
 
 def main():
@@ -816,6 +1032,8 @@ def main():
     ap.add_argument("--workers", type=int, default=12)
     ap.add_argument("--fields", action="append", default=[], choices=sorted(FIELD_SETS), help="add an opt-in field set")
     ap.add_argument("--mirror", default="aws", help="aws (default) or another official mirror listed in MIRRORS for the model")
+    ap.add_argument("--no-fallback", action="store_true", help="don't run a cycle again from the other official copy of the "
+                    "files (ECMWF: AWS and Google Cloud) when this one is down")
     ap.add_argument("--out", required=True, help="output directory; writes <model>/<cycle>.json, <model>/latest.json and evidence")
     ap.add_argument("--also-points", help="a second points file, written to --also-out from the same download and decode "
                     "pass when its cycle (picked with --also-every) is the same; otherwise it gets its own pass, as a separate run would")
@@ -823,33 +1041,89 @@ def main():
     ap.add_argument("--also-every", type=int, choices=(1, 3, 6, 12), help="--every for --also-points")
     a = ap.parse_args()
     if bool(a.also_points) != bool(a.also_out): ap.error("--also-points and --also-out go together")
-    pts = load_points(a.points)
+    pts = load_points(a.points, a.model)
     for fs in a.fields:
         if a.model not in FIELD_SET_MODELS[fs]: ap.error(f"--fields {fs} is for {', '.join(FIELD_SET_MODELS[fs])}")
         MODELS[a.model] = {**MODELS[a.model], "fields": {**MODELS[a.model]["fields"], **FIELD_SETS[fs]}}
     if a.mirror != "aws":
         root = MIRRORS.get(a.model, {}).get(a.mirror) or ap.error(f"no {a.mirror} mirror for {a.model}")
         MODELS[a.model] = {**MODELS[a.model], "root": root, "workers": 12}
-    cycle = dt.datetime.strptime(a.cycle, "%Y%m%d%H").replace(tzinfo=UTC) if a.cycle else latest_cycle(a.model, every=a.every)
+    global FALLBACK
+    FALLBACK = not a.no_fallback
+    cycle = dt.datetime.strptime(a.cycle, "%Y%m%d%H").replace(tzinfo=UTC) if a.cycle else \
+        on_one_host(a.model, "latest cycle", lambda: latest_cycle(a.model, every=a.every))
     if a.max_hour is not None:
         orig = MODELS[a.model]["hours"]
         MODELS[a.model]["hours"] = lambda c: [h for h in orig(c) if h <= a.max_hour]
+    one = lambda c, ps: on_one_host(a.model, f"{c:%Y%m%d%H}", lambda: build(a.model, c, ps, a.workers))
     if not a.also_points:
-        write(a.model, cycle, *build(a.model, cycle, pts, a.workers), a.out); return
-    also = load_points(a.also_points)
+        write(a.model, cycle, *one(cycle, pts), a.out); return
+    also = load_points(a.also_points, a.model)
     try:
-        also_cycle = cycle if a.cycle else latest_cycle(a.model, every=a.also_every)
+        also_cycle = cycle if a.cycle else on_one_host(a.model, "latest cycle (--also-points)", lambda: latest_cycle(a.model, every=a.also_every))
     except SystemExit as e:
         also_cycle = None; print(f"--also-points: {e}")
     if also_cycle == cycle:  # one pass for both
-        (f1, ev), (f2, _) = build_sets(a.model, cycle, [pts, also], a.workers)
+        (f1, ev), (f2, _) = on_one_host(a.model, f"{cycle:%Y%m%d%H}", lambda: build_sets(a.model, cycle, [pts, also], a.workers))
         write(a.model, cycle, f1, ev, a.out, "shared pass"); write(a.model, cycle, f2, ev, a.also_out, "shared pass"); return
-    write(a.model, cycle, *build(a.model, cycle, pts, a.workers), a.out)
+    write(a.model, cycle, *one(cycle, pts), a.out)
     if also_cycle is None: return
     try:  # its own pass, exactly as a separate run; a failure here leaves --also-out empty and does not fail the main file
-        write(a.model, also_cycle, *build(a.model, also_cycle, also, a.workers), a.also_out, "own pass, different cycle")
+        write(a.model, also_cycle, *one(also_cycle, also), a.also_out, "own pass, different cycle")
     except (Exception, SystemExit) as e:  # the collector's own failures are SystemExit ("no .idx files found")
         print(f"--also-points {also_cycle:%Y%m%d%H}: failed ({str(e)[:200]})")
+
+
+FALLBACK = True  # --no-fallback turns it off
+BASE_WORKERS = {k: v.get("workers", 12) for k, v in MODELS.items()}  # as defined, before --mirror changes a model
+
+
+def other_copy(model):
+    """The other official copy of this model's files (ECMWF's AWS bucket <-> its Google Cloud mirror: same paths, same
+    bytes), with the worker count that copy is run with, or None for a model with one copy."""
+    gcs = MIRRORS.get(model, {}).get("gcs")
+    if not gcs: return None
+    return (ECMWF_ROOT, BASE_WORKERS[model]) if MODELS[model]["root"] == gcs else (gcs, 12)
+
+
+def on_one_host(model, what, fn):
+    """fn() is one cycle's work (finding the cycle, or building it). If the model's host is down for any of it (HostDown
+    raised, or any request given up on as HostDown), all of it runs again on the other official copy, never a mix: one
+    cycle's steps all come from one host. Prints which host served every step."""
+    host = lambda r: urllib.parse.urlsplit(r).netloc
+    first, alt = MODELS[model]["root"], other_copy(model) if FALLBACK else None
+    del HOST_DOWN[:]
+    try:
+        r, err = fn(), None
+    except HostDown as e:
+        r, err = None, e
+    down = list(HOST_DOWN) or ([str(err)] if err else [])
+    if not down:
+        print(f"{model} {what}: every step from {host(first)}"); return r
+    if not alt:
+        print(f"{model} {what}: {host(first)} down for {len(down)} request(s); no other copy of these files")
+        if err: raise err
+        return r
+    print(f"{model} {what}: {host(first)} down for {len(down)} request(s) (first {down[0][:160]}); "
+          f"running all of it again from {host(alt[0])}")
+    saved = MODELS[model]
+    MODELS[model] = {**saved, "root": alt[0], "workers": alt[1]}
+    del HOST_DOWN[:]
+    try:
+        r2, err2 = fn(), None
+    except HostDown as e:
+        r2, err2 = None, e
+    finally:
+        MODELS[model] = saved
+    down2 = list(HOST_DOWN) or ([str(err2)] if err2 else [])
+    if not down2:
+        print(f"{model} {what}: every step from {host(alt[0])} (fallback)"); return r2
+    print(f"{model} {what}: {host(alt[0])} down too for {len(down2)} request(s)")
+    if r is not None and (r2 is None or len(down) <= len(down2)):
+        print(f"{model} {what}: keeping the {host(first)} result, every step from {host(first)}"); return r
+    if r2 is not None:
+        print(f"{model} {what}: keeping the {host(alt[0])} result, every step from {host(alt[0])}"); return r2
+    raise err2 or err
 
 
 def write(model, cycle, feed, ev, out, note=None):
