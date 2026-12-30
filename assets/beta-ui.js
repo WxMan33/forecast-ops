@@ -107,9 +107,9 @@
   /* the NOAA models a commercial briefing used: names for credits, a members note, and a sample run (if any) to say so */
   /* extra: read for one panel only (HRRR's precipitation type in the winter box), not blended. It is credited and its
      sample run named like the others, but the blend detail lists blended models only */
-  /* ECMWF's CC BY 4.0 credit with the change notice the licence asks for (coordinator's decision, heads-up#84): one string, so
-     the Event Manager footer, printout and image read alike */
-  const ECMWF_CREDIT = "ECMWF open data: © ECMWF, CC BY 4.0, values extracted and processed by Forecast Ops";
+  /* ECMWF's CC BY 4.0 credit (one string, in ops-data.js), so the Event Manager footer, printout and image read alike, and
+     match the other pages that show ECMWF data */
+  const ECMWF_CREDIT = root.OpsData.ECMWF_CREDIT;
   const noaaInfo = (list = []) => {
     const when = (c) => `${new Date(c).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", timeZone: "UTC" }).replace(/,? (\d+) ([AP]M)/, " $1 $2")} UTC`;
     const runs = [...new Set(list.map((x) => x.sample).filter(Boolean))].sort().reverse().map(when), blended = list.filter((x) => !x.extra), extra = list.filter((x) => x.extra);
