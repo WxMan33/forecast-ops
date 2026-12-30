@@ -28,7 +28,9 @@ check("…and the page headline, the plan lines and the watch lines say the same
   assert.equal(U.headline({ ...wet, coverage: "full" }, "x", {}), wet.unassessed.text);
   const A = { items: [] }, lines = U.planLines(A, wet, { state: "ok", base: "Low" }, TZ, (v) => v + "%");
   assert.ok(lines.some((l) => l.key === "none" && l.text === wet.unassessed.text)); assert.ok(!lines.some((l) => /no weather concern/i.test(l.text)));
-  const W = U.watchLines({ A, b: wet, T: null, lightAll: { state: "ok", base: "Low" }, tz: TZ }); assert.ok(!W.some((l) => /no weather concern/i.test(l.text))); });
+  const W = U.watchLines({ A, b: wet, T: null, lightAll: { state: "ok", base: "Low" }, tz: TZ }); assert.ok(!W.some((l) => /no weather concern/i.test(l.text)));
+  const once = (L) => L.filter((l) => l.text.includes(wet.unassessed.text)).length;
+  assert.equal(once(lines), 1, "exactly one unassessed plan line with no other concern"); assert.equal(once(W), 1, "exactly one unassessed watch line with no other concern"); });
 check("a dry window resolves: a real 0% ensemble chance and the normal all-clear (no new threshold)", () => {
   const p = dry.phases.find((x) => x.r); assert.equal(p.r.chanceV, 0); assert.equal(dry.unassessed, null); assert.match(S.decision(dry).text, /No weather concern/); });
 check("no ensemble at all but a real amount: rain is assessed by the amount, as before (the normal all-clear)", () => {
