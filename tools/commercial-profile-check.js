@@ -34,6 +34,14 @@ function rrfsFeed(ageH = 3) { const init = NOW - ageH * 3600e3 - ((NOW - ageH * 
 
 /* ws2's checked-in NOAA sample point files (docs/beta/points-sample/), moved in time so their run is `ageH` old at NOW; `sample` as given */
 const POINTS = Object.fromEntries(['nbm', 'gefs', 'hrrr', 'gfs'].map((m) => [m, JSON.parse(fs.readFileSync(path.join(root, 'docs/beta/points-sample', m + '-sites.json'), 'utf8'))]));
+/* ECMWF open data (CC BY 4.0): the IFS file is a real run (Dec 27 12Z, ws2's collector) at CVG and DEN. AIFS and ENS are
+   SYNTHETIC test files built from it and labelled so (not forecasts): AIFS as IFS's twin, ENS as 50 members offset by up to ±2 °C */
+POINTS.ifs = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/points-ecmwf/ifs-sites.json'), 'utf8'));
+POINTS.aifs = { ...JSON.parse(JSON.stringify(POINTS.ifs)), model: 'aifs', method: 'synthetic', note: 'SYNTHETIC test file built from the IFS fixture, not a forecast' };
+POINTS.ens = (() => { const f = JSON.parse(JSON.stringify(POINTS.ifs)); f.model = 'ens'; f.method = 'synthetic'; f.note = 'SYNTHETIC test file built from the IFS fixture, not a forecast'; f.memberCount = 50;
+  f.points.forEach((p) => { const d = p.members.deterministic; p.members = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`member${String(i + 1).padStart(2, '0')}`,
+    { hourly: { temperature_2m: d.hourly.temperature_2m.map((v) => (v == null ? null : v + (i - 24.5) * 0.08)), precipitation: d.hourly.precipitation }, intervals: d.intervals }])); });
+  return f; })();
 function pointsAt(m, ageH, sample) { const f = JSON.parse(JSON.stringify(POINTS[m])), d = Math.floor((NOW - ageH * 3600e3) / 3600e3) * 3600e3 - Date.parse(f.cycle), mv = (t) => new Date(Date.parse(t) + d).toISOString().slice(0, 16) + 'Z';
   f.cycle = new Date(Date.parse(f.cycle) + d).toISOString().slice(0, 19) + 'Z'; f.generatedAt = new Date(Date.parse(f.cycle) + 3600e3).toISOString().slice(0, 19) + 'Z'; f.times = f.times.map(mv);
   f.points.forEach((p) => Object.values(p.members).forEach((b) => Object.values(b.intervals || {}).forEach((a) => a.forEach((x) => { x.s = mv(x.s); x.e = mv(x.e); }))));
@@ -46,7 +54,7 @@ async function open(browser, base, { phone = false, seed = true, scenario = {}, 
   await ctx.route('**/*', async (r) => {
     const u = new URL(r.request().url());
     if (u.origin === base && /\/data\/census\/us-places\.json$/.test(u.pathname)) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(PLACES) });
-    if (u.origin === base && points && /\/(feeds\/points|docs\/beta\/points-sample)\/(nbm|gefs|hrrr|gfs)-sites\.json$/.test(u.pathname)) { const m = /(nbm|gefs|hrrr|gfs)-sites/.exec(u.pathname)[1]; return typeof points[m] === 'number' ? r.fulfill({ status: points[m], contentType: 'application/json', body: '{}' }) : typeof points[m] === 'string' ? r.fulfill({ status: 200, contentType: 'text/html', body: points[m] }) : points[m] ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(points[m]) }) : r.fulfill({ status: 404, body: '' }); }
+    if (u.origin === base && points && /\/(feeds\/points|docs\/beta\/points-sample)\/(nbm|gefs|hrrr|gfs|ifs|ens|aifs)-sites\.json$/.test(u.pathname) && /(nbm|gefs|hrrr|gfs|ifs|ens|aifs)-sites/.exec(u.pathname)[1] in points) { const m = /(nbm|gefs|hrrr|gfs|ifs|ens|aifs)-sites/.exec(u.pathname)[1]; return typeof points[m] === 'number' ? r.fulfill({ status: points[m], contentType: 'application/json', body: '{}' }) : typeof points[m] === 'string' ? r.fulfill({ status: 200, contentType: 'text/html', body: points[m] }) : points[m] ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(points[m]) }) : r.fulfill({ status: 404, body: '' }); }
     /* geocoder: this page's origin gets a LocationIQ key (a test one) and LocationIQ answers from geocoder(url) */
     if (geocoder && u.origin === base && /\/assets\/beta-config\.js$/.test(u.pathname)) { const orig = await r.fetch();
       return r.fulfill({ status: 200, contentType: 'application/javascript', body: (await orig.text()) + `\nwindow.BETA_GEOCODER = { locationiq: { key: "pk.test", origins: [${JSON.stringify(base)}] } };` }); }
@@ -305,7 +313,8 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
       const v = await p.evaluate(() => { document.querySelectorAll('details').forEach((d) => (d.open = true)); const t = (s) => ((document.querySelector(s) || {}).textContent || '').replace(/\s+/g, ' ');
         const all = document.body.textContent.replace(/\s+/g, ' '); window.print = () => {}; const pb = document.getElementById('printBtn'); if (pb) pb.click();
         return { line: t('#blendLine'), foot: t('#foot'), ens: !!document.querySelector('#ensDetail'), all, pdf: t('#printView') }; });
-      await ctx.close(); return { v, st }; };
+      const w = await p.evaluate(() => window.__lastWeights || null);
+      await ctx.close(); return { v, st, w }; };
     { const { v, st } = await runCase('', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false) });
       check(!/cover the whole event/.test(v.line), `full runs, GEFS 3- and 6-hourly steps included: no short-run note (${v.line.slice(-80)})`);
       check(/NOAA NBM, GEFS with 31 members/.test(v.line) && /and NOAA NBM, GEFS \(public domain\)/.test(v.foot) && v.ens && !/sample/.test(v.line), `NOAA point files, recent run: NBM and GEFS (31 members) join, named on the sources line and footer, with the members detail ("${v.line.slice(0, 120)}")`);
@@ -345,6 +354,18 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
       check(/NOAA NBM, GEFS with 31 members/.test(v.line) && !/GFS(?! *with)/.test(v.line.replace(/GEFS/g, '')) && /NOAA GFS point file: older than allowed, not used/.test(v.all), 'native GFS point file, stale run: left out and named'); }
     { const { v } = await runCase('', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false), gfs: pointsAt('gfs', 5, false) }, [EVENT]);
       check(!/gfs_native/.test(v.all + v.pdf) && !/GFS/.test(v.line.replace(/GEFS/g, '')), 'native GFS at a venue with no site: not used, and never shown by its raw id'); }
+    /* Brad (heads-up#84, "just rewire where it comes from"): ECMWF IFS, ENS and AIFS from our open-data point files join the
+       commercial blend at CVG at the preferred preset's own weights, are named with ECMWF's CC BY 4.0 credit, and the NOAA-only
+       wording is unchanged where no ECMWF file is used */
+    { const { v, st, w } = await runCase('', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false), gfs: pointsAt('gfs', 5, false), ifs: pointsAt('ifs', 6, false), ens: pointsAt('ens', 6, false), aifs: pointsAt('aifs', 3, false) });
+      check(/NOAA NBM, GEFS with 31 members, GFS and ECMWF IFS, ECMWF ENS with 50 members, ECMWF AIFS/.test(v.line) && /National Weather Service, NOAA and ECMWF open data only\./.test(v.line), `ECMWF at CVG: IFS, ENS (50 members) and AIFS join the blend and are named (${v.line.slice(0, 200)})`);
+      check(/and NOAA NBM, GEFS, GFS, ECMWF IFS, ECMWF ENS, ECMWF AIFS|and NOAA NBM, GEFS, GFS and ECMWF IFS, ECMWF ENS, ECMWF AIFS \(NOAA: public domain; ECMWF open data: © ECMWF, CC BY 4\.0\)/.test(v.foot) && /ECMWF open data: © ECMWF, CC BY 4\.0/.test(v.foot),
+        `ECMWF at CVG: the footer credits ECMWF with its CC BY 4.0 licence (${v.foot.slice(0, 220)})`);
+      check(/Model runs: NBM .* UTC, .*ECMWF IFS .* UTC, ECMWF ENS .* UTC, ECMWF AIFS .* UTC/.test(v.all), 'ECMWF at CVG: each ECMWF run is named with its time');
+      check(w && w.ecmwf_ifs025 === 1.25 && w.ecmwf_ens === 4 && w.ecmwf_aifs025_single === 1, `ECMWF at CVG: blended at the preferred preset's weights, IFS 1.25, ENS 4, AIFS 1 (${JSON.stringify(w)})`);
+      check(!Object.keys(st.restricted).length && !st.errors.length, 'ECMWF at CVG: no restricted request, no page error'); }
+    { const { v } = await runCase('', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false), ifs: pointsAt('ifs', 40, false) });
+      check(!/ECMWF/.test(v.line + v.foot) && /ECMWF IFS: run older than allowed/.test(v.all), `ECMWF IFS, stale run: left out, named as not used, and not credited (${v.line.slice(0, 120)} | ${v.foot.slice(0, 160)} | ${(/.{0,60}ECMWF IFS.{0,60}/.exec(v.all) || ['no ECMWF IFS mention'])[0]})`); }
     { const { v } = await runCase('', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false) }, [DEN]);
       check(/NOAA NBM, GEFS with 31 members/.test(v.line), 'NOAA point files at the Denver site: NBM and GEFS join there too'); }
     /* 9. lightning potential on the commercial profile: the NBM thunder chance at Brad's tiers, 10/25/50 (heads-up #84

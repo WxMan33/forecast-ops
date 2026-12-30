@@ -90,7 +90,7 @@
       canvas.panels = panels.map(([k, cx, cy]) => { const x = PAD + cx * (pw + gap), y = top0 + cy * (ph + gap); panel(k, x, y, pw, ph); return { k, x, y, w: pw, h: ph }; }); // where each panel is (read by the TV check)
     }
     /* ---- footer ---- */
-    const foot = `${cut ? `First ${ids.length} of ${total} event hours · ` : ""}${V.custom ? "Chance, rain and gusts: the hour ending at each time · " : ""}Times are the venue's local time${d.zone ? ` (${d.zone})` : ""} · Forecast Ops · ${d.sample ? "Sample weather, not a forecast" : d.commercial ? `NWS forecast grid${d.noaa ? ` and NOAA ${d.noaa}` : ""} (public domain)` : "Personal profile, not for customers: NOAA/NWS and Open-Meteo (non-commercial)"}${d.lightningPlaceholder ? " · Lightning thresholds are placeholders (preview)" : ""}`;
+    const foot = `${cut ? `First ${ids.length} of ${total} event hours · ` : ""}${V.custom ? "Chance, rain and gusts: the hour ending at each time · " : ""}Times are the venue's local time${d.zone ? ` (${d.zone})` : ""} · Forecast Ops · ${d.sample ? "Sample weather, not a forecast" : d.commercial ? `NWS forecast grid${d.noaaCredit ? ` and ${d.noaaCredit}` : d.noaa ? ` and NOAA ${d.noaa}` : ""} (${d.noaaLicence || "public domain"})` : "Personal profile, not for customers: NOAA/NWS and Open-Meteo (non-commercial)"}${d.lightningPlaceholder ? " · Lightning thresholds are placeholders (preview)" : ""}`;
     canvas.footer = foot;
     text(foot, PAD, HGT - 22, { font: FONT(500, 20), color: C.muted });
     canvas.daylight = daylightAt;

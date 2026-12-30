@@ -60,8 +60,12 @@
   const COMMERCIAL_RECIPE = { preset: "commercial", ws: { nws_grid: PRESET.nws, ncep_rrfs_conus: PRESET.ncep_rrfs_conus, rrfs_ens: PRESET.rrfs_ens, ncep_nbm_conus: PRESET.ncep_nbm_conus, gefs: PRESET.gefs,
     /* native GFS keeps the recipe's GFS weight at every hour, HRRR's 48 h included (owner decision (a), heads-up#84): it is a
        separate model from HRRR, so count-once (which drops only an exact repeat, Open-Meteo's GFS seamless) never applies */
-    gfs_native: PRESET.gfs_seamless }, rules: null, label: "NWS forecast grid",
+    gfs_native: PRESET.gfs_seamless,
+    /* ECMWF open data (CC BY 4.0) from our point files (Brad, heads-up#84: "just rewire where it comes from"): IFS, ENS and
+       AIFS at the preferred preset's own weights, the same ids Model Blend uses */
+    ecmwf_ifs025: PRESET.ecmwf_ifs025, ecmwf_ens: PRESET.ecmwf_ens, ecmwf_aifs025_single: PRESET.ecmwf_aifs025_single }, rules: null, label: "NWS forecast grid",
     verified: "Commercial profile (preview): National Weather Service and NOAA data only." };
+  const COMMERCIAL_VERIFIED_ECMWF = "Commercial profile (preview): National Weather Service, NOAA and ECMWF open data only."; // only while an ECMWF file is in use
   /* our native RRFS point feed (NOAA, public domain) covers venues within 3 km of CVG; older than the direct reader allows: not used */
   const RRFS_PT = { lat: 39.04456, lon: -84.67229 }, nearRrfs = (w) => Math.hypot((w.lat - RRFS_PT.lat) * 111.2, (w.lon - RRFS_PT.lon) * 86.4) <= 3;
   /* our NOAA point files at fixed sites (feeds/points/<model>-sites.json, ws2's collector): used when a site is within 3 km of
@@ -70,7 +74,12 @@
   /* blend: false keeps a file out of the blend (HRRR here gives the winter box its precipitation type only) */
   const POINT_SOURCES = [{ file: "nbm", id: "ncep_nbm_conus", kind: "deterministic", name: "NBM", maxAgeH: 18 }, { file: "gefs", id: "gefs", kind: "ensemble", name: "GEFS", maxAgeH: 30 },
     { file: "gfs", id: "gfs_native", kind: "deterministic", name: "GFS", maxAgeH: 30 }, // same job and cadence as GEFS
-    { file: "hrrr", id: "hrrr_point", kind: "deterministic", name: "HRRR", maxAgeH: 10, blend: false }]; // HRRR files come 6-hourly, about 2 h 20 min after the cycle: up to ~8.5 h old
+    { file: "hrrr", id: "hrrr_point", kind: "deterministic", name: "HRRR", maxAgeH: 10, blend: false },
+    /* ECMWF open data, as Model Blend reads it (assets/point-sources.js): IFS and ENS from the 00/12Z runs, AIFS from every
+       run; ages allow for ECMWF's posting delay */
+    { file: "ifs", id: "ecmwf_ifs025", kind: "deterministic", name: "ECMWF IFS", maxAgeH: 24, ecmwf: true },
+    { file: "ens", id: "ecmwf_ens", kind: "ensemble", name: "ECMWF ENS", maxAgeH: 24, ecmwf: true },
+    { file: "aifs", id: "ecmwf_aifs025_single", kind: "deterministic", name: "ECMWF AIFS", maxAgeH: 14, ecmwf: true }]; // HRRR files come 6-hourly, about 2 h 20 min after the cycle: up to ~8.5 h old
   /* lightning potential on the commercial profile: the NBM's own thunder chance, through the isolated tier mapping
      (assets/nbm-thunder-tiers.js, 10/25/50 by owner decision). An hour without an hourly value takes the window it falls in;
      win(m) gives that window's length in hours (3 or 6 past the first 36 h), null for an hourly value, so the page can say
@@ -101,7 +110,13 @@
   const noaaInfo = (list = []) => {
     const when = (c) => `${new Date(c).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", timeZone: "UTC" }).replace(/,? (\d+) ([AP]M)/, " $1 $2")} UTC`;
     const runs = [...new Set(list.map((x) => x.sample).filter(Boolean))].sort().reverse().map(when), blended = list.filter((x) => !x.extra), extra = list.filter((x) => x.extra);
-    return { names: list.map((x) => x.name).join(", "), detail: blended.map((x) => x.name + (x.members ? ` with ${x.members} members` : "")).join(", "),
+    /* credits name ECMWF, and its CC BY 4.0 licence, only when an ECMWF file is in use; otherwise the wording is NOAA's alone */
+    const isEc = (x) => /^ecmwf_/.test(x.id), mem = (x) => x.name + (x.members ? ` with ${x.members} members` : ""), ec = list.some(isEc);
+    const two = (f, xs) => { const n = xs.filter((x) => !isEc(x)).map(f).join(", "), e = xs.filter(isEc).map(f).join(", "); return [n && `NOAA ${n}`, e].filter(Boolean).join(" and "); };
+    return { names: list.map((x) => x.name).join(", "), detail: blended.map(mem).join(", "),
+      credit: two((x) => x.name, list), creditDetail: two(mem, blended), ecmwf: ec,
+      licence: ec ? `${list.some((x) => !isEc(x)) ? "NOAA: public domain; " : ""}ECMWF open data: © ECMWF, CC BY 4.0` : "public domain",
+      runsLabel: ec ? "Model runs" : "NOAA runs",
       extra: extra.map((x) => x.name).join(", "), ensemble: blended.some((x) => x.members), list: blended.map((x) => ({ name: x.name, id: x.id })),
       sample: runs.length ? `the ${runs.join(" and ")} run${runs.length > 1 ? "s" : ""}` : null,
       /* each current run and where its point file was read ("wxman33.github.io/forecast-ops", or "this site" locally) */
@@ -177,16 +192,16 @@
         const s = POINT_SOURCES[k];
         /* a file that came back but can't be read (a web page sent for it, or JSON without points) is named unreadable; a
            server error or a remembered 429/503 wait, unavailable; one not published yet (404) or not answering, left out quietly */
-        if (f && (f.error ? f.httpStatus !== 404 : !Array.isArray(f.points))) { const w = f.error && (f.httpStatus || f.__notSent) ? "unavailable" : "unreadable"; (B.problems = B.problems || []).push(`NOAA ${s.name} point file: ${w}, not used`); not([s.id], `point file ${w}`); return; }
+        if (f && (f.error ? f.httpStatus !== 404 : !Array.isArray(f.points))) { const w = f.error && (f.httpStatus || f.__notSent) ? "unavailable" : "unreadable"; (B.problems = B.problems || []).push(`${s.ecmwf ? "" : "NOAA "}${s.name} point file: ${w}, not used`); not([s.id], `point file ${w}`); return; }
         if (!f || f.error) { not([s.id], f ? "point file not published yet" : "point file did not answer"); return; }
         const site = siteNear(f, where);
         if (!site) { B.notHere.push(s.id); return; }
         if (f.sample && !pointsSample) { not([s.id], "only a sample run is available"); return; } // a checked-in sample run: only on request
-        if (!f.sample && !runFresh(f, s.maxAgeH)) { (B.problems = B.problems || []).push(`NOAA ${s.name} point file: older than allowed, not used`); not([s.id], "run older than allowed"); return; }
+        if (!f.sample && !runFresh(f, s.maxAgeH)) { (B.problems = B.problems || []).push(`${s.ecmwf ? "" : "NOAA "}${s.name} point file: older than allowed, not used`); not([s.id], "run older than allowed"); return; }
         const pay = P.fromNoaaPoints(f, { point: site.id, kind: s.kind }), bad = pay.error ? [pay.error] : [...(pay.problems || []), ...P.validate(pay, { commercial: true })];
-        if (bad.length) { (B.problems = B.problems || []).push(`NOAA ${s.name}: ${bad[0]}`); not([s.id], bad[0]); return; }
+        if (bad.length) { (B.problems = B.problems || []).push(`${s.ecmwf ? "" : "NOAA "}${s.name}: ${bad[0]}`); not([s.id], bad[0]); return; }
         const M = P.toModel(pay, B.ms, CFG.blend.params), { ptype, ...h } = M.h;
-        if (!Object.values(h).some((a) => a.some((v) => v != null))) { (B.problems = B.problems || []).push(`NOAA ${s.name}: this run doesn't reach these hours, not used`); not([s.id], "this run doesn't reach these hours"); return; }
+        if (!Object.values(h).some((a) => a.some((v) => v != null))) { (B.problems = B.problems || []).push(`${s.ecmwf ? "" : "NOAA "}${s.name}: this run doesn't reach these hours, not used`); not([s.id], "this run doesn't reach these hours"); return; }
         const md = { ...M, h, ptype, kind: s.kind === "ensemble" ? "ens" : "model", n: M.members ? M.members.length : undefined, retrievedAt: f.__retrievedAt || null, fromCache: !!f.__fromCache, payload: pay };
         if (s.blend === false) { (B.extra = B.extra || {})[s.id] = md; B.noaa.push({ name: s.name, id: s.id, extra: true, sample: f.sample ? f.cycle : null, cycle: f.cycle, from: O.Data.pointsUrl(s.file) }); return; }
         /* why an hour has no value (data-quality.js codes v1), per page hour, for the hourly table's hover; deterministic
@@ -211,7 +226,7 @@
     const why = (id) => B.whyNot && B.whyNot[id] ? B.whyNot[id] : id === "nws" ? (NW && NW.reason) || "unavailable" : B.status && B.status[id] === "empty" ? "no coverage here" : B.status && B.status[id] === "failed" ? `request failed${B.failures && B.failures[id] ? ` (${B.failures[id].error})` : ""}` : BE && BE.status && Object.entries(BE.status).some(([e, st]) => st !== "ok" && (CFG.blendEns.models.find((m) => m.id === e) || {}).source === id) ? "ensemble unavailable" : BE && BE.empty ? "ensemble did not answer in time" : "no data returned";
     const feeds = { usedIds: requested.filter((id) => ws[id]), used: requested.filter((id) => ws[id]).map((id) => FEED_NAMES[id] || id), missing: requested.filter((id) => !ws[id]).map((id) => ({ id, name: FEED_NAMES[id] || id, why: why(id) })) };
     const problems = [...(B.problems || []), ...(NW && !NW.ok ? [`NWS: ${NW.reason}`] : [])];
-    return { ctx, RB, NW, problems, feeds, market: mk, recipe: RB.label, verified: RB.verified, parts, commercial: !!B.commercial, noaa: noaaInfo(B.noaa), notHere: [...new Set((B.notHere || []).map((id) => FEED_NAMES[id] || id))],
+    return { ctx, RB, weights: ws, NW, problems, feeds, market: mk, recipe: RB.label, verified: B.commercial && B.noaa && B.noaa.some((x) => /^ecmwf_/.test(x.id) && !x.extra) ? COMMERCIAL_VERIFIED_ECMWF : RB.verified, parts, commercial: !!B.commercial, noaa: noaaInfo(B.noaa), notHere: [...new Set((B.notHere || []).map((id) => FEED_NAMES[id] || id))],
       snowFrom: snowSrc === "ncep_nbm_conus" ? "NBM" : snowSrc === "nws_grid" ? "NWS" : null };
   }
 
@@ -262,7 +277,7 @@
     return { log, parts };
   }
   /* "Model blend: default recipe · 9 of 13 sources · missing RRFS 3 km (no coverage here)" */
-  const blendLine = (res) => res.commercial ? `NWS forecast grid${res.NW && res.NW.status && res.NW.status.ageH && Number.isFinite(res.NW.status.ageH.grid) ? `, updated ${fmt.age(res.NW.status.ageH.grid)} ago` : ""}${res.noaa && res.noaa.detail ? ` · NOAA ${res.noaa.detail}` : ""}${res.noaa && res.noaa.extra ? ` · NOAA ${res.noaa.extra} for precipitation type` : ""}${res.noaa && res.noaa.sample ? ` · sample data from ${res.noaa.sample}, not current` : ""}` : `${res.recipe}${res.market.tuned ? "" : " · unverified for this market"} · ${res.feeds.used.length} of ${res.feeds.used.length + res.feeds.missing.length} sources${res.feeds.missing.length ? ` · missing ${res.feeds.missing.map((m) => `${m.name} (${m.why})`).join(", ")}` : ""}`;
+  const blendLine = (res) => res.commercial ? `NWS forecast grid${res.NW && res.NW.status && res.NW.status.ageH && Number.isFinite(res.NW.status.ageH.grid) ? `, updated ${fmt.age(res.NW.status.ageH.grid)} ago` : ""}${res.noaa && res.noaa.detail ? ` · ${res.noaa.creditDetail}` : ""}${res.noaa && res.noaa.extra ? ` · NOAA ${res.noaa.extra} for precipitation type` : ""}${res.noaa && res.noaa.sample ? ` · sample data from ${res.noaa.sample}, not current` : ""}` : `${res.recipe}${res.market.tuned ? "" : " · unverified for this market"} · ${res.feeds.used.length} of ${res.feeds.used.length + res.feeds.missing.length} sources${res.feeds.missing.length ? ` · missing ${res.feeds.missing.map((m) => `${m.name} (${m.why})`).join(", ")}` : ""}`;
   /* the official NWS point forecast, labelled as NWS and kept separate from the blend */
   function nwsBlock(res, tz, { from = null, to = null, max = 4 } = {}) {
     const NW = res.NW;
