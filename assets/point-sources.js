@@ -13,10 +13,11 @@
     { file: "nbm", id: "ncep_nbm_conus", kind: "deterministic", name: "NBM", maxAgeH: 18 },
     { file: "gfs", id: "gfs_seamless", kind: "deterministic", name: "GFS", maxAgeH: 30 },
     { file: "gefs", id: "gefs", kind: "ensemble", name: "GEFS", maxAgeH: 30 },
-    /* ECMWF open data: IFS and ENS from the 00/12Z runs, AIFS from every run; ages allow for ECMWF's posting delay */
+    /* ECMWF open data: all three files land from the 00/12Z runs only, so each is kept up to 24 h, allowing for ECMWF's
+       posting delay (14 h for AIFS assumed 6-hourly collection) */
     { file: "ifs", id: "ecmwf_ifs025", kind: "deterministic", name: "ECMWF IFS", maxAgeH: 24 },
     { file: "ens", id: "ecmwf_ens", kind: "ensemble", name: "ECMWF ENS", maxAgeH: 24 },
-    { file: "aifs", id: "ecmwf_aifs025_single", kind: "deterministic", name: "ECMWF AIFS", maxAgeH: 14 },
+    { file: "aifs", id: "ecmwf_aifs025_single", kind: "deterministic", name: "ECMWF AIFS", maxAgeH: 24 },
   ];
   /* our native RRFS point feed (one point, CVG) */
   const RRFS_PT = { lat: 39.04456, lon: -84.67229 };
