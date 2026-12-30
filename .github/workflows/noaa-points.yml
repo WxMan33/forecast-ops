@@ -59,6 +59,7 @@ jobs:
           echo "intl-points exit $status (4: no complete cycle announced yet: upstream_unavailable)"
           [ "$status" = 0 ] || [ "$status" = 4 ]
       - name: Collect, check and stage each model on its own
+        id: collect
         if: inputs.gem_probe != 'on'
         env:
           SCHEDULE: ${{ github.event.schedule }}
@@ -114,11 +115,14 @@ jobs:
           done
           exit 1
       - name: Keep this run's files as evidence
-        if: always()
+        # whenever the collect step ran, even if it failed; not for the GEM probe or when the offline checks stopped the job
+        # before it, since then there is nothing to keep
+        if: always() && steps.collect.outcome != 'skipped'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: noaa-points-run
           path: |
             out/status.txt
             out/**/latest.json
+          if-no-files-found: error   # the collect step always writes out/status.txt: if it's missing, the layout changed
           retention-days: 14

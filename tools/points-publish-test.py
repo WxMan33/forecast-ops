@@ -2,7 +2,9 @@
 """Offline checks for the feeds/points publish decision: noaa-points.yml's own "Collect, check and stage each model on its
 own" step, run as GitHub runs it (bash -eo pipefail), with the collector replaced by fixture feeds. The fixtures are copies
 of the published feeds/points/gfs-sites.json (public sites only) with their cycle and stats changed. Also direct checks
-of tools/points-publish.sh. No network, no eccodes.
+of tools/points-publish.sh. Then the "Publish feeds/points" step in a throwaway git repo with a local remote (only
+feeds/points is ever committed), and the evidence upload's paths against what the collect step writes. No network, no
+eccodes.
   python tools/points-publish-test.py                 checks the workflow as it is
   POINTS_WORKFLOW=FILE python tools/points-publish-test.py   the same checks against another copy of noaa-points.yml
 The checker is noaa-points-test.py's own check_feed and publishable, taken from its source, with its exit codes; the
@@ -62,6 +64,10 @@ def step_block(wf, name):
     return "\n".join(body) + "\n"
 STEP = step_block(WF, "Collect, check and stage each model on its own")
 GFS_TIMES = "35 5,11,17,23 * * *"   # gfs-sites and gefs-sites
+# the evidence upload: its paths, and that a missing file is an error, not a warning
+_ev = WF[WF.index("- name: Keep this run's files as evidence"):]; _ev = _ev[:_ev.index("retention-days")]
+EVIDENCE_PATHS = [l.strip() for l in _ev[_ev.index("path: |") + 7:_ev.index("if-no-files-found") if "if-no-files-found" in _ev else None].splitlines() if l.strip()]
+EVIDENCE = []
 
 def run_step(published, runs, now="2026-12-30T18:00:00Z", schedule=GFS_TIMES):
     """Runs the step in a fresh folder. published: {job: feed} already in feeds/points; runs: {job: feed | "fail"}.
@@ -88,6 +94,8 @@ esac
         try: after[p.stem] = json.loads(p.read_text())
         except ValueError: after[p.stem] = p.read_text()
     status = (d / "out/status.txt").read_text() if (d / "out/status.txt").exists() else ""
+    global EVIDENCE   # what the evidence step's paths match in this run's folder
+    EVIDENCE = sorted(str(x.relative_to(d)) for pat in EVIDENCE_PATHS for x in d.glob(pat) if x.is_file())
     res = (r.returncode, r.stdout, after, status, (d / "summary.md").read_text())
     shutil.rmtree(d, ignore_errors=True)
     return res
@@ -119,9 +127,14 @@ check(rc == 1 and "every model failed" in out, "every model failed or kept: the 
 
 rc, out, after, st, _ = run_step({}, {"gfs-sites": "fail", "gefs-sites": "fail"})
 check(rc == 1 and "every model failed" in out, "every collector failed: the step fails")
+check(EVIDENCE == ["out/status.txt"], f"and the evidence upload still finds the status file ({EVIDENCE})")
 
 rc, out, after, st, _ = run_step({}, {"gfs-sites": feed(C18), "gefs-sites": "fail"})
 check(rc == 0 and after["gfs-sites"]["cycle"] == C18, "nothing published yet: the first good file is published")
+check(EVIDENCE == ["out/gfs-sites/gfs/latest.json", "out/status.txt"], f"the evidence paths match what the step writes ({EVIDENCE})")
+check("if-no-files-found: error" in _ev and "if: always() && steps.collect.outcome != 'skipped'" in _ev
+      and "        id: collect\n" in WF[WF.index("- name: Collect, check and stage"):][:120],
+      "evidence: a missing file fails the upload, which runs whenever the collect step ran (not for the GEM probe)")
 
 # stale: the model keeps running but never moves (here gefs's new run is always the cycle it has). The job is green; only
 # a warning says so. Twice the cadence: GFS and GEFS 6 h, ECMWF 12 h
@@ -157,6 +170,56 @@ r = subprocess.run(SH + ["bogus"], capture_output=True, text=True); check(r.retu
 check('bash tools/points-publish.sh decide "$j" "$dir/$model/latest.json" "feeds/points/$j.json" out/status.txt' in STEP
       and "bash tools/points-publish.sh finish \"$ok\" feeds/points out/status.txt" in STEP and '[[ "$newc" > "$oldc" ]]' not in STEP,
       "noaa-points.yml publishes through tools/points-publish.sh")
+
+# ---- "Publish feeds/points": only feeds/points is ever committed, in a throwaway repo with a local remote ----
+PUB = step_block(WF, "Publish feeds/points (same-origin, read by Event Manager and Snowmaking)")
+def git(d, *a, check_=True):
+    return subprocess.run(["git", "-C", str(d), *a], capture_output=True, text=True, check=check_)
+def publish(prep):
+    """A remote with one commit, a clone that is the runner's checkout; prep(clone) sets up the run's state. Returns
+    (exit code, stdout, the remote's commits, the files the remote's newest commit changed)."""
+    t = Path(tempfile.mkdtemp()); remote, w = t / "remote.git", t / "work"
+    genv = {**os.environ, "GIT_CONFIG_GLOBAL": str(t / "gitconfig"), "GIT_CONFIG_NOSYSTEM": "1", "HOME": str(t)}
+    (t / "gitconfig").write_text("[init]\n\tdefaultBranch = main\n[pull]\n\trebase = false\n")
+    subprocess.run(["git", "init", "-q", "--bare", str(remote)], env=genv, check=True)
+    subprocess.run(["git", "clone", "-q", str(remote), str(w)], env=genv, check=True, capture_output=True)
+    (w / "feeds/points").mkdir(parents=True); (w / "feeds/points/gfs-sites.json").write_text(json.dumps(feed(C12)))
+    (w / "README.md").write_text("x\n")
+    for c in (["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "start"], ["push", "-q", "-u", "origin", "main"]):
+        subprocess.run(["git", "-C", str(w), *c], env=genv, check=True, capture_output=True)
+    prep(w, t, genv)
+    (t / "pub.sh").write_text(PUB)
+    r = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", str(t / "pub.sh")], cwd=w, env=genv, capture_output=True, text=True, timeout=120)
+    log = subprocess.run(["git", "-C", str(remote), "log", "--format=%s", "main"], env=genv, capture_output=True, text=True).stdout.split("\n")[:-1]
+    changed = subprocess.run(["git", "-C", str(remote), "show", "--name-only", "--format=", "main"], env=genv, capture_output=True, text=True).stdout.split()
+    shutil.rmtree(t, ignore_errors=True)
+    return r.returncode, r.stdout + r.stderr, log, changed
+def new_feed(w, t, e): (w / "feeds/points/gfs-sites.json").write_text(json.dumps(feed(C18)))
+rc, out, log, changed = publish(new_feed)
+check(rc == 0 and log[0] == "data: refresh NOAA point files (feeds/points)" and changed == ["feeds/points/gfs-sites.json"], f"a new point file: committed and pushed, nothing else ({changed})")
+def strays(w, t, e):
+    new_feed(w, t, e); (w / "out/gfs-sites").mkdir(parents=True); (w / "out/status.txt").write_text("s"); (w / "secret.json").write_text("{}")
+rc, out, log, changed = publish(strays)
+check(rc == 0 and changed == ["feeds/points/gfs-sites.json"], f"run evidence and other untracked files next to it are never committed ({changed})")
+def staged_outside(w, t, e):
+    new_feed(w, t, e); (w / "out").mkdir(); (w / "out/status.txt").write_text("s"); subprocess.run(["git", "-C", str(w), "add", "out/status.txt"], env=e, check=True)
+rc, out, log, changed = publish(staged_outside)
+check(rc == 1 and "refusing: staged outside feeds/points: out/status.txt" in out and log == ["start"], f"a file an earlier step staged outside feeds/points: refused, nothing committed or pushed ({log})")
+def deleted_outside(w, t, e):
+    new_feed(w, t, e); subprocess.run(["git", "-C", str(w), "rm", "-q", "README.md"], env=e, check=True)
+rc, out, log, changed = publish(deleted_outside)
+check(rc == 1 and "README.md" in out and log == ["start"], "a deletion staged outside feeds/points: refused too")
+rc, out, log, changed = publish(lambda w, t, e: None)
+check(rc == 0 and "nothing new" in out and log == ["start"], "nothing new: no commit")
+def remote_moved(w, t, e):
+    new_feed(w, t, e); o = t / "other"
+    subprocess.run(["git", "clone", "-q", str(t / "remote.git"), str(o)], env=e, check=True, capture_output=True)
+    (o / "docs.md").write_text("d\n")
+    for c in (["add", "-A"], ["-c", "user.name=o", "-c", "user.email=o@o", "commit", "-qm", "someone else"], ["push", "-q"]):
+        subprocess.run(["git", "-C", str(o), *c], env=e, check=True, capture_output=True)
+rc, out, log, changed = publish(remote_moved)
+check(rc == 0 and log[:2] == ["data: refresh NOAA point files (feeds/points)", "someone else"] and changed == ["feeds/points/gfs-sites.json"],
+      f"the remote moved on meanwhile: rebased onto it and pushed ({log})")
 
 print(f"{'FAILED' if fails else 'passed'}: {len(fails)} failure(s)")
 sys.exit(1 if fails else 0)
