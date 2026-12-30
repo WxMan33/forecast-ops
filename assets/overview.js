@@ -46,11 +46,11 @@
 
   let runGen = 0, viewState = null;
   const restorePanels = O.pristine(["days", "remainingToday", "sumMsg", "changes", "eventCard"]);
-  function showUnavailable() {
+  function showUnavailable(why = "") {
     O.setChip("NO DATA", "err");
     O.headline({ tier: "nodata", word: "NO DATA" });
     ["blend", "severe", "winter"].forEach((k) => tileStatus(k, '<span class="msg">Guidance unavailable</span>'));
-    $("days").innerHTML = '<div class="state err">Forecast guidance is unavailable for this location. <button type="button" class="btn ghost sm" id="retryOverview">Retry forecast</button></div>';
+    $("days").innerHTML = `<div class="state err">${why ? `${O.esc(why)}. ` : "Forecast guidance is unavailable for this location. "}<button type="button" class="btn ghost sm" id="retryOverview">Retry forecast</button></div>`;
     $("retryOverview").addEventListener("click", run);
   }
   $("ovHow").addEventListener("click", (e) => { const pn = $("ovHowPanel"); pn.hidden = !pn.hidden; e.currentTarget.setAttribute("aria-expanded", String(!pn.hidden)); });
@@ -79,8 +79,10 @@
       $("days").setAttribute("aria-busy", "false");
       /* the axis runs to the furthest fresh point file here (at most the saved days), as Model Blend's does (blend.js
          runCommercial); hours past each file's own end stay empty */
-      const R = PS.reach(files, where), B = R.length ? O.Data.nwsAxis(NW, bDays, Date.now(), Math.max(...R.map((r) => r.end)) + 1) : O.Data.nwsAxis(NW, bDays);
-      if (B.empty) { showUnavailable(); return; }
+      /* with the NWS grid down the axis still runs over our point files (ws3's nwsAxis contract, heads-up#84 8224942600),
+         in the NWS point's zone or the saved place's own, never a guessed one; without either it says why (pointsOnly) */
+      const R = PS.reach(files, where), B = O.Data.nwsAxis(NW, bDays, Date.now(), R.length ? Math.max(...R.map((r) => r.end)) + 1 : null, O.location.tz || null);
+      if (B.empty) { showUnavailable(B.pointsOnly ? B.problems[1] : ""); return; }
       B.commercialInputs = { files, RF, where }; B.problems = B.problems || []; B.viewedAt = Date.now();
       viewState = { B, T: { empty: true, problems: [], commercial: true }, W: { empty: true, problems: [], commercial: true }, NW, BE: { empty: true }, RB, wsT, wsW };
       renderLoaded(viewState);
@@ -109,7 +111,7 @@
     renderLoaded(viewState);
   }
   function renderLoaded({B,T,W,NW,BE,RB,wsT,wsW}, record=true) {
-    const nwsOk = NW && NW.ok;
+    const nwsOk = NW && NW.ok && B.partial !== "nws"; // the grid down (partial): nothing NWS is shown or listed as used
     C.blend.addSources(B, BE, nwsOk ? C.nws.onAxis(NW, B.ms) : null);
     const PS = window.PointSources, com = !!B.commercialInputs;
     if (com && !B.commercialSources) B.commercialSources = PS.assemble(B, { ...B.commercialInputs, params: CFG.blend.params });
@@ -180,7 +182,7 @@
       if (com) tileStatus("severe", '<span class="msg">Thunder signal not available</span>'); else tileStatus("severe", `Thunder signal ${O.badge(worst)}${hotAll.length && TH ? ` <span class="msg">${O.fmtDay(O.dayOf(T.times[hotAll[0]])).slice(0, 3)} ${O.fmtHour(O.hourOf(T.times[hotAll[0]]))}</span>` : ""}`, worst);
       const wt = p1 == null ? null : p1 >= 0.4 ? "prepare" : p1 >= 0.1 ? "monitor" : "normal";
       tileStatus("winter", com ? '<span class="msg">Snow odds not available</span>' : p1 == null ? '<span class="msg">Snow odds unavailable</span>' : `1"+ snow in 48 h: <b>${pctTxt(p1)}</b>`, wt); }
-    O.dataStatus([...(nwsOk ? (NW.errors || []).map((x) => `NWS ${x}`) : [`NWS: ${NW ? NW.reason : "unavailable"}`]), ...B.problems.map((p) => `Blend · ${p}`), ...T.problems.map((p) => `Thunder · ${p}`), ...W.problems.map((p) => `Winter · ${p}`), ...(com ? B.commercialSources.missing.map((m) => `${m.name}: ${m.why}`) : [])], B.tz);
+    O.dataStatus([...(nwsOk ? (NW.errors || []).map((x) => `NWS ${x}`) : [`NWS: ${B.partial === "nws" ? (B.nwsReason !== "unavailable" && B.nwsReason) || (NW && (NW.errors || []).join("; ")) || "unavailable" : (NW && NW.reason) || "unavailable"}`]), ...B.problems.filter((p) => !(B.partial === "nws" && /^NWS: /.test(p))).map((p) => `Blend · ${p}`), ...T.problems.map((p) => `Thunder · ${p}`), ...W.problems.map((p) => `Winter · ${p}`), ...(com ? B.commercialSources.missing.map((m) => `${m.name}: ${m.why}`) : [])], B.tz);
     if (com) $("sumMsg").textContent = `${PS.summary(B.commercialSources, !!nwsOk)} · ${O.tzShort(B.tz)}`;
     else $("sumMsg").textContent = `${Object.keys(wsB).length} blend sources (${O.esc(C.blend.PRESETS[RB.preset].label)}) · ${TH ? TH.ids.length : 0} thunder models · ${mem.length} ensemble members · ${O.tzShort(B.tz)}`;
 

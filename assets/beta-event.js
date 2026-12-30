@@ -135,7 +135,7 @@
     pendingCity = null;
     if (isStored()) E.setLast(ev.id);
     if (!fin(ev.loc.lat) || !fin(ev.loc.lon)) { context(); $("decision").textContent = "Venue needs confirmation"; $("keys").innerHTML = '<dt>Next</dt><dd>Pick the venue to get a site-specific forecast.<span class="bx-note">Use Edit to choose a saved venue or search its city.</span></dd>'; return; }
-    const where = { lat: ev.loc.lat, lon: ev.loc.lon }, mk = S.market(ev.loc.lat, ev.loc.lon);
+    const where = { lat: ev.loc.lat, lon: ev.loc.lon, tz: ev.tz || null }, mk = S.market(ev.loc.lat, ev.loc.lon); // tz: the venue's zone, for the axis when NWS is down
     picker.setCurrent({ name: ev.loc.name }); document.body.dataset.place = ev.loc.name; document.body.dataset.loaded = ""; document.body.dataset.office = ""; document.body.dataset.tz = ev.tz; document.body.dataset.market = mk.tuned ? "tuned" : "default";
     context();
     $("briefUpdate").hidden = true; $("opsHandoff").hidden = true; $("secTimeline").hidden = true; $("gapFlag").hidden = true; printReady(false);
@@ -168,7 +168,7 @@
         $("keys").innerHTML = `<p class="bx-note">The forecast service is limiting requests. Trying ${limited.length} source${limited.length > 1 ? "s" : ""} again one at a time, the first in ${Math.ceil(first)} seconds${limited[0].retryAfter != null ? " as the service asked" : ""}.</p>`; startRecovery(g, where, res, alertsPromise, t0, { fromEmpty: true }); return; }
       const wait = Math.max(20, fin(res.retryAfter) ? res.retryAfter : 0);
       if (!retried && wait <= 120) { retried = true; $("decision").textContent = "Guidance is slow to answer…"; $("keys").innerHTML = `<p class="bx-note">Trying again in ${wait} seconds.</p>`; setTimeout(() => { if (g === gen) run({ auto: true }); }, wait * 1000); return; }
-      $("decision").textContent = "Weather guidance could not be loaded."; $("keys").innerHTML = `<p class="bx-note">${wait > 120 ? `The guidance service asked us to wait about ${Math.ceil(wait / 60)} minutes. Try <span aria-hidden="true">↻</span> after ${esc(fmt.clock(Date.now() + wait * 1000, ev.tz))}.` : "Try <span aria-hidden='true'>↻</span> in a minute."}</p>`; retried = false; return;
+      $("decision").textContent = "Weather guidance could not be loaded."; $("keys").innerHTML = `<p class="bx-note">${res.pointsOnly && res.problems[1] ? `${esc(res.problems[1])}. ` : ""}${wait > 120 ? `The guidance service asked us to wait about ${Math.ceil(wait / 60)} minutes. Try <span aria-hidden="true">↻</span> after ${esc(fmt.clock(Date.now() + wait * 1000, ev.tz))}.` : "Try <span aria-hidden='true'>↻</span> in a minute."}</p>`; retried = false; return;
     }
     retried = false;
     if (!res.NW || !res.NW.ok) U.track("load_failed", { what: "nws" });
@@ -818,7 +818,7 @@
     host.hidden = false; host.innerHTML = '<p class="bx-note">Loading the early outlook…</p>';
     /* commercial profile: the same 10-day outlook from our point files (parity with personal); a venue whose files reach
        no further than the hourly range (or none at all) keeps the timing-only outlook, never "could not be loaded" */
-    U.outlook({ lat: ev.loc.lat, lon: ev.loc.lon }, { ws: (res.RB || {}).ws || ctx.ws, rules: (res.RB || {}).rules || ctx.rules, NW: res.NW })
+    U.outlook({ lat: ev.loc.lat, lon: ev.loc.lon, tz: ev.tz || null }, { ws: (res.RB || {}).ws || ctx.ws, rules: (res.RB || {}).rules || ctx.rules, NW: res.NW })
       .then((r) => (res.commercial && (r.empty || r.through == null || r.through < hourlyEndMs) ? show([], false) : show(r.empty ? null : r.rows)), () => show(res.commercial ? [] : null, !res.commercial));
   }
   function remindHtml(atMs, label) {
@@ -842,7 +842,7 @@
       <details><summary>Sources and how recent they are</summary><table class="bx-age"><tbody>${ages.map((a) => `<tr><td>${esc(a.name)}</td><td class="n ${a.late ? "bx-late" : ""}">${a.unknown ? "run time unknown" : esc(fmt.age(a.ageH)) + " old" + (a.late ? " · late" : "")}</td></tr>`).join("")}</tbody></table></details>`}
       <p style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">${lastRes.commercial ? "" : `<a class="bx-btn" href="meteorologist-beta.html?${mq}">Meteorologist view of this venue</a>`}<button class="bx-btn" type="button" id="printBtn">Print / PDF</button></p>`;
     $("printBtn").addEventListener("click", () => { if (printView(lastRes)) window.print(); else refused(lastRes); });
-    $("foot").innerHTML = `<span>${lastRes.commercial && !lastRes.sample ? `Built from the NWS forecast grid${lastRes.noaa && lastRes.noaa.names ? ` and ${lastRes.noaa.credit}` : ""}${lastRes.noaa && lastRes.noaa.sample ? ` (NOAA sample data from ${lastRes.noaa.sample}, not current)` : ""}; not an official forecast or warning.` : "Model guidance only, not an official forecast or warning."} Follow NWS warnings and your venue's lightning policy.</span><span>${lastRes.sample ? "Sample weather, not a forecast." : lastRes.commercial ? `Data: National Weather Service forecast grid${lastRes.noaa && lastRes.noaa.names ? ` and ${lastRes.noaa.credit}` : ""} (${(lastRes.noaa && lastRes.noaa.licence) || "public domain"}); map: NOAA HRRR.` : "Personal profile, not for customers: Open-Meteo (non-commercial use), NWS, NOAA HRRR."} ${lastRes.problems.length ? `Partial data: ${esc(lastRes.problems.slice(0, 3).join("; "))}.` : ""}</span>${creditsHtml(lastRes)}<span>Your events and venues are stored only in this browser.</span>`;
+    $("foot").innerHTML = `<span>${lastRes.commercial && !lastRes.sample ? `Built from ${lastRes.nwsDown ? (lastRes.noaa && lastRes.noaa.names ? `${lastRes.noaa.credit} (the NWS forecast grid is unavailable)` : "no NWS forecast grid (unavailable)") : `the NWS forecast grid${lastRes.noaa && lastRes.noaa.names ? ` and ${lastRes.noaa.credit}` : ""}`}${lastRes.noaa && lastRes.noaa.sample ? ` (NOAA sample data from ${lastRes.noaa.sample}, not current)` : ""}; not an official forecast or warning.` : "Model guidance only, not an official forecast or warning."} Follow NWS warnings and your venue's lightning policy.</span><span>${lastRes.sample ? "Sample weather, not a forecast." : lastRes.commercial ? `Data: ${lastRes.nwsDown ? "" : "National Weather Service forecast grid"}${lastRes.noaa && lastRes.noaa.names ? `${lastRes.nwsDown ? "" : " and "}${lastRes.noaa.credit}` : ""} (${(lastRes.noaa && lastRes.noaa.licence) || "public domain"}); map: NOAA HRRR.` : "Personal profile, not for customers: Open-Meteo (non-commercial use), NWS, NOAA HRRR."} ${lastRes.problems.length ? `Partial data: ${esc(lastRes.problems.slice(0, 3).join("; "))}.` : ""}</span>${creditsHtml(lastRes)}<span>Your events and venues are stored only in this browser.</span>`;
   }
 
   /* ---- printout: two US Letter pages for a typical single-day event, built from the same values as the screen ---- */

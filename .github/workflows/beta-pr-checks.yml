@@ -32,6 +32,8 @@ jobs:
         run: node tools/commercial-profile-check.js
       - name: Commercial profile parity past the NWS grid (Event Manager 10-day outlook, Home axis; simulated network)
         run: node tools/commercial-outlook-check.js
+      - name: Commercial profile with the NWS grid down (point files keep the forecast, partial; simulated network)
+        run: node tools/commercial-nws-down-check.js
       - name: A saved Blend recipe naming JMA can't bring it back (simulated network)
         run: node tools/blend-saved-jma-check.js
       - name: Model Blend location switch clears the old point's forecast (simulated network; held answer, refresh, A to B to A)
