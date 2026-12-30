@@ -568,9 +568,17 @@
   }
   /* the window picker (24, 48 or 72 h; "Active event" is not offered on this profile) decides how far the amounts run */
   const comBuild = () => window.WinterCommercial.build({ ...com.inputs, hours: +$("win").value || 72, P: window.OpsPoint, N: C.nws });
+  /* the day-by-day and chart cards as the page first draws them: a new load (another location, the button) puts them back
+     exactly, so nothing of the last location's table or chart stays behind, hidden or not, while the next one loads */
+  const DAILY0 = { title: $("dailyTitle").textContent, daily: $("daily").innerHTML, chartTitle: $("chartTitle").textContent, chartSub: $("chartSub").innerHTML, legend: $("legend").innerHTML, tabs: $("tabs").hidden };
+  function comReset() {
+    $("dailyTitle").closest(".card").hidden = true; $("chartTitle").closest(".card").hidden = true;
+    if (chart) { chart.destroy(); chart = null; }
+    $("dailyTitle").textContent = DAILY0.title; $("daily").innerHTML = DAILY0.daily; $("chartTitle").textContent = DAILY0.chartTitle;
+    $("chartSub").innerHTML = DAILY0.chartSub; $("legend").innerHTML = DAILY0.legend; $("tabs").hidden = DAILY0.tabs;
+  }
   function renderCommercial() {
     const WC = window.WinterCommercial;
-    ["dailyTitle", "chartTitle"].forEach((id) => { $(id).closest(".card").hidden = true; });
     ["winterRead", "changes", "tlCard"].forEach((id) => { const el = $(id); if (el) el.hidden = true; });
     $("runBtn").textContent = "Load forecast";
     const evOpt = $("win").querySelector('option[value="event"]');  // an event window has no meaning here: offer 24, 48 or 72 h only
@@ -578,7 +586,7 @@
     document.querySelectorAll(".side-extra details.fold").forEach((d) => { d.hidden = true; }); // ensemble signals, model-type methods, Open-Meteo snow notes
     $("oddsSub").innerHTML = WC.NOT_AVAILABLE.odds; $("odds").innerHTML = ""; $("odds").classList.remove("wc-odds");
     $("tTitle").textContent = "Upper-air profiles"; $("tTabs").hidden = true; $("tChart").parentElement.hidden = true; $("tLegend").innerHTML = ""; $("tSub").innerHTML = WC.NOT_AVAILABLE.profiles;
-    if (!com) { const w = '<p class="msg">Loading the NWS forecast and our NOAA point files…</p>';
+    if (!com) { comReset(); const w = '<p class="msg">Loading the NWS forecast and our NOAA point files…</p>';
       $("amtCard").innerHTML = `<div class="section-title">Snow and ice amounts</div>${w}`; $("ptCard").innerHTML = `<div class="section-title">Precipitation type</div>${w}`; $("models").innerHTML = ""; return; }
     const r = comBuild();
     const oh = WC.oddsHtml(r, com.tz); if (oh) { $("oddsSub").textContent = WC.ODDS_SUB; $("odds").innerHTML = oh; $("odds").classList.add("wc-odds"); } // else the "not available yet" note stays
@@ -598,9 +606,9 @@
       const mine = (comEns = { key, files: null });
       Promise.all(WD.SOURCES.map((s) => O.Data.getJSON(O.Data.pointsUrl(s.file), 10).catch(() => null))).then((files) => {
         if (comEns !== mine || !com || com.inputs.now !== key) return; mine.files = files; renderCommercial(); });
-      return;
+      comReset(); return;
     }
-    if (!comEns.files) return;
+    if (!comEns.files) { comReset(); return; }
     const R = WD.read({ files: comEns.files, where: com.inputs.where, weights: Object.fromEntries(C.config.winter.models.map((m) => [m.id, m.w])), now: com.inputs.now });
     const tz = com.tz, s = Math.floor(com.inputs.now / 3600e3) * 3600e3, e = s + (+$("win").value || 72) * 3600e3;
     const loc = (m) => C.time.toLocal(m, tz), when = (m) => O.fmtWhen(loc(m)), esc = O.esc;
