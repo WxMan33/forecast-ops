@@ -134,9 +134,17 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       { const WD = require('../assets/winter-commercial-daily.js'), Core = require('../assets/ops-core.js');
         const R = WD.read({ files: [GEFS, ENS], where: AIRPORT, weights: Object.fromEntries(Core.config.winter.models.map((m) => [m.id, m.w])), now: NOW }), s0 = Math.floor(NOW / H) * H;
         const want = WD.days(R, s0, s0 + 72 * H, 'America/New_York').map((d) => (d.few ? ['too few samples for a low or high'] : [d.lo == null ? '—' : Math.round(d.lo) + '°', d.hi == null ? '—' : Math.round(d.hi) + '°', `${d.used}/${d.total}`]));
-        check(!v.hiddenDaily && v.dailyHead.join('|') === 'Day|Samples|Median low|Median high|Members' && !/snow/i.test(v.dailyHead.join(' ')),
-          `airport: the day-by-day card shows temperatures only, no snow columns (${v.dailyHead.join(' | ')})`);
-        check(JSON.stringify(v.daily.map((x) => x.slice(2))) === JSON.stringify(want) && want.length >= 3, `airport: each day's median low, high and members match the files (${JSON.stringify(v.daily.map((x) => x.slice(2)))} vs ${JSON.stringify(want)})`);
+        check(!v.hiddenDaily && v.dailyHead.join('|') === 'Day|Samples|Median low|Median high|Members|NBM snow, one model (in)|NBM chance of 1"+ in a 6 h window',
+          `airport: the day-by-day card: ensemble temperatures, then NBM snow labelled one model and 6 h window (${v.dailyHead.join(' | ')})`);
+        /* NBM snow by day against a sum taken straight from the raw file: whole intervals inside the day, and a range when
+           midnight splits a 6-hour window; no chance column value without NBM odds in the file */
+        const fmt = (x) => (x < 0.05 ? (x > 0 ? 'T' : '0') : x.toFixed(1));
+        const wantSnow = WD.dayBounds(s0, s0 + 72 * H, 'America/New_York').map((b) => { const t = rawNbmSnow('cvg', b.s, b.e); return Math.abs(t.upper - t.total) < 0.05 ? fmt(t.total) : `${fmt(t.total)}–${fmt(t.upper)}`; });
+        check(JSON.stringify(v.daily.map((x) => x[x.length - 2])) === JSON.stringify(wantSnow) && v.daily.some((x) => /–/.test(x[x.length - 2])) && v.daily.some((x) => +x[x.length - 2] >= 0.5),
+          `airport: NBM snow by day equals the raw file's sum, a split window as a range (${v.daily.map((x) => x[x.length - 2]).join(', ')} vs ${wantSnow.join(', ')})`);
+        check(v.daily.every((x) => x[x.length - 1] === '—') && /NOAA NBM alone \(one model/.test(v.dailyCap) && /in a 6 h window touching that day/.test(v.dailyCap) && /Never made from rain amounts/.test(v.dailyCap),
+          `airport: no NBM odds in this file, so the chance column is blank, and the note says one model and 6 h window (${v.daily.map((x) => x[x.length - 1]).join(', ')})`);
+        check(JSON.stringify(v.daily.map((x) => x.slice(2, x.length - 2))) === JSON.stringify(want) && want.length >= 3, `airport: each day's median low, high and members match the files (${JSON.stringify(v.daily.map((x) => x.slice(2)))} vs ${JSON.stringify(want)})`);
         check(v.daily.some((x) => /\/81$/.test(x[4])) && /all day, every 3 h/.test(v.dailyText), `airport: 31 GEFS + 50 ENS members, 3-hourly samples (${v.daily.map((x) => x[1] + ' ' + x[4]).join('; ')})`);
         { const d0 = v.daily[0] || [];
           check(/^only 1 sample \(SAT 10p\)$/.test(d0[1] || '') && d0[2] === 'too few samples for a low or high', `airport: tonight's one sample before midnight is not shown as a low and a high (${d0.join(' | ')})`); }
@@ -190,7 +198,7 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       const R = WD.read({ files: [GEFS, ENS6], where: AIRPORT, weights: Object.fromEntries(Core.config.winter.models.map((m) => [m.id, m.w])), now: NOW });
       const want = WD.days(R, s0, s0 + 168 * H, 'America/New_York').map((d) => (d.few ? ['too few samples for a low or high'] : [d.lo == null ? '—' : Math.round(d.lo) + '°', d.hi == null ? '—' : Math.round(d.hi) + '°', `${d.used}/${d.total}`]));
       const S = WD.series(R, s0, s0 + 168 * H), late = S.filter((x) => x.ms - Date.parse(ENS6.cycle) > 144 * H);
-      check(v.daily.length >= 7 && JSON.stringify(v.daily.map((x) => x.slice(2))) === JSON.stringify(want) && !v.daily.some((x) => /^(31|50)\/81$/.test(x[4] || '')),
+      check(v.daily.length >= 7 && JSON.stringify(v.daily.map((x) => x.slice(2, x.length - 2))) === JSON.stringify(want) && !v.daily.some((x) => /^(31|50)\/81$/.test(x[4] || '')),
         `7 days: ECMWF ENS stays in every day, values match the module (${v.daily.map((x) => x[4] || x[2]).join(', ')})`);
       check(v.daily.some((x) => /^GEFS .*every 3 h · ECMWF ENS .*every 3 h, then 6 h$/.test(x[1])) && v.daily.some((x) => /^GEFS .*every 3 h · ECMWF ENS .*every 6 h$/.test(x[1])), `7 days: a day says each model's spacing (${v.daily.map((x) => x[1]).slice(-3).join(' | ')})`);
       check(late.length >= 2 && late.every((x, i) => i === 0 || x.ms - late[i - 1].ms === 6 * H) && new Set(S.filter((x) => x.total === 81).map((x) => x.used)).size <= 2 && !S.some((x, i) => i > 1 && x.total !== S[i - 1].total && S[i - 1].total !== S[i - 2].total),
@@ -209,6 +217,13 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       check(t[2] && t[2].slice(1).join('|') === '80%|45%|20%|5%|0%', `snow odds: 06-12Z as published, 0% shown as 0% (${(t[2] || []).join('|')})`);
       check(t[3] && t[3][2] === '0%' && t[4] && t[4][1] === '25%' && t[4][2] === 'not published' && t[4][4] === 'not published', `snow odds: a real 0% and a window NBM didn't publish stay apart (${(t[3] || []).join('|')} / ${(t[4] || []).join('|')})`);
       check(/NBM's own published chance/.test(v.odds) && !/Not available yet/.test(v.odds), 'snow odds: the note explains the odds; "not available yet" is gone when the file has them');
+      /* the day-by-day chance column: the highest published 1"+ chance among the 6-hour windows touching each local day, with
+         how many of them NBM published; an unpublished window is never 0%. Sat Dec 26 (EST) touches 00-06Z only (2%); Sun Dec 27
+         touches 00-06Z (2%), 06-12Z (45%), 12-18Z (0%), 18-24Z (none) and 00-06Z Dec 28 (none). No ensembles here: the
+         temperature cells say so and the snow columns still show */
+      const ch = v.daily.map((x) => x[x.length - 1]);
+      check(ch[0] === '2%' && ch[1] === '45% (3 of 5 windows)' && ch.slice(2).every((x) => x === 'not published'), `day by day: NBM's 1"+ chance per day, unpublished windows counted, never 0% (${ch.join(' | ')})`);
+      check(/Ensemble temperatures aren't available here/.test(v.dailyCap) && v.daily.length === 4 && v.daily.every((x) => x[1] === '—'), `day by day: without the ensembles the snow columns stay, the temperatures say why (${v.daily.map((x) => x[1]).join(', ')})`);
       await ctx.close(); }
     { const WC = require('../assets/winter-commercial.js'), s = Date.parse('2026-12-27T06:00Z');
       const h = WC.oddsHtml({ odds: { keys: [{ key: 'snowfall_probability_gt_1in' }], rows: [{ s, e: s + 6 * H, v: null, pastRun: true }] } }, 'America/New_York');

@@ -133,9 +133,54 @@ t("coverage, age and units: named, never used", () => {
   A.equal(WD.read({ files: [{ error: true, httpStatus: 404 }, null], where: CVG, weights: W, now: NOW }).missing[0].why, "point file not published yet");
   A.equal(WD.read({ files: [{ ...file("gefs", 3, () => 1), sample: true }, null], where: CVG, weights: W, now: NOW }).missing[0].why, "sample run, not current");
 });
-t("no snowfall here, and the notes say how the values were sampled", () => {
-  A.doesNotMatch(fs.readFileSync(path.join(__dirname, "..", "assets", "winter-commercial-daily.js"), "utf8").replace(/\/\*[\s\S]*?\*\//g, ""), /snowfall|precipitation/i, "the module never reads precipitation or snowfall");
+t("no snowfall from the ensembles, never from precipitation, and the notes say how the values were sampled", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "assets", "winter-commercial-daily.js"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  A.doesNotMatch(src, /precipitation/i, "the module never reads precipitation");
+  const reader = src.slice(src.indexOf("function readSystem"), src.indexOf("function read("));
+  A.ok(reader.length > 100); A.doesNotMatch(reader, /snow/i, "the ensemble reader reads temperature only");
+  A.match(reader, /hourly\.temperature_2m/);
   A.match(WD.SUB.daily, /its own model.s steps/); A.match(WD.SUB.daily, /every 6 hours after 6 days/); A.match(WD.SUB.daily, /miss the true one/); A.match(WD.SUB.daily, /left out, not filled/);
   A.match(WD.SUB.chart, /left out/);
+});
+/* ---- NBM snow by day (one model) ---- */
+const iv = (h0, h1, v) => ({ s: C0 + h0 * H, e: C0 + h1 * H, v });
+t("day bounds: the window's local days, the first and last clipped", () => {
+  const b = WD.dayBounds(C0 + 2 * H, C0 + 50 * H, TZ);
+  A.deepEqual(b.map((x) => [x.k, (x.s - C0) / H, (x.e - C0) / H]), [["2026-12-29", 2, 5], ["2026-12-30", 5, 29], ["2026-12-31", 29, 50]]);
+});
+t("NBM snow by day: whole intervals inside the day; midnight splitting a 6 h window gives a range, never a share", () => {
+  /* hourly to 48 h, then 6 h windows on 00/06/12/18Z; local midnight (05Z) falls inside the 00-06Z windows */
+  const nbm = [...Array.from({ length: 48 }, (_, k) => iv(k, k + 1, k >= 10 && k < 20 ? 0.1 : 0)), iv(48, 54, 1.2), iv(54, 60, 0), iv(60, 66, 0), iv(66, 72, 0), iv(72, 78, 0.6)];
+  const d = WD.snowDays({ bounds: WD.dayBounds(C0 + 5 * H, C0 + 77 * H, TZ), nbm, odds: null, totalOver: C.nws.totalOver });
+  A.deepEqual(d.map((x) => x.k), ["2026-12-30", "2026-12-31", "2027-01-01"]);
+  A.equal(WD.snowCell(d[0]), "1.0", "ten hours of 0.1\" inside Dec 30");
+  A.equal(WD.snowCell(d[1]), "0–1.2", "Dec 31 ends at 05Z inside the 00-06Z window of 1.2\": a range, not a share");
+  A.equal(WD.snowCell(d[2]), "0–1.8");
+  A.equal(d[0].chance, null); A.equal(WD.chanceCell(d[0]), "—");
+});
+t("NBM snow by day: a missing value or the end of the run leaves the day uncovered (n/a), never 0", () => {
+  const nbm = Array.from({ length: 48 }, (_, k) => iv(k, k + 1, 0)).filter((x) => x.s !== C0 + 12 * H); // 12-13Z missing
+  const d = WD.snowDays({ bounds: WD.dayBounds(C0 + 5 * H, C0 + 53 * H, TZ), nbm, odds: null, totalOver: C.nws.totalOver });
+  A.equal(WD.snowCell(d[0]), "n/a"); A.equal(d[0].total.covers, false);
+  A.equal(WD.snowCell(d[1]), "n/a", "the run ends at 48 h, before the day does");
+  const no = WD.snowDays({ bounds: WD.dayBounds(C0, C0 + 24 * H, TZ), nbm: null, odds: null, totalOver: C.nws.totalOver });
+  A.equal(WD.snowCell(no[0]), "—", "NBM not used here");
+  A.equal(WD.snowCell({ total: { covers: true, exact: true, lower: 0.03, upper: 0.03 } }), "T"); A.equal(WD.snowCell({ total: { covers: true, exact: true, lower: 0, upper: 0 } }), "0");
+});
+t("NBM chance of 1\"+ by day: the highest published 6 h window touching the day; unpublished or past the run never reads 0%", () => {
+  const w = (h, v, extra = {}) => ({ s: C0 + h * H, e: C0 + (h + 6) * H, v: v === undefined ? null : { [WD.ODDS_KEY]: v, snowfall_probability_gt_0p1in: 99 }, ...extra });
+  const odds = { rows: [w(0, 2), w(6, 45), w(12, 0), w(18, null), w(24, undefined), w(30, 70, { pastRun: true })] };
+  const d = WD.snowDays({ bounds: WD.dayBounds(C0 + 5 * H, C0 + 36 * H, TZ), nbm: null, odds, totalOver: C.nws.totalOver });
+  A.equal(WD.chanceCell(d[0]), "45% (3 of 5 windows)", "00-06Z, 06-12Z and 12-18Z published (0% is NBM's own zero); 18-24Z and 00-06Z not");
+  A.equal(WD.chanceCell(d[1]), "not published", "00-06Z not published, 06-12Z past the run: never 0% and never 70%");
+  A.equal(WD.chanceCell({ chance: { windows: 2, published: 2, best: 0 } }), "0%");
+  A.equal(WD.ODDS_KEY, "snowfall_probability_gt_1in", "the 1\" chance, never the 0.1\" one");
+});
+t("snow labels: one model, 6 h window, NBM's own values, never from rain", () => {
+  A.match(WD.SUB.snow, /NOAA NBM alone \(one model/); A.match(WD.SUB.snow, /in a 6 h window/); A.match(WD.SUB.snow, /a range/);
+  A.match(WD.SUB.snow, /not published/); A.match(WD.SUB.snow, /Never made from rain amounts/); A.doesNotMatch(WD.SUB.snow, /7:1|ratio/);
+  const src = fs.readFileSync(path.join(__dirname, "..", "assets", "winter.js"), "utf8");
+  A.match(src, /<th>NBM snow, one model \(in\)<\/th><th>NBM chance of 1"\+ in a 6 h window<\/th>/);
+  A.match(src, /WD\.snowDays\(\{ bounds: WD\.dayBounds\(s, e, tz\), nbm: r\.used\.nbm \? WCm\.accum\(r\.used\.nbm\.pay, "snowfall"\) : null, odds: r\.odds, totalOver: C\.nws\.totalOver \}\)/);
 });
 console.log(`${n} passed`);
