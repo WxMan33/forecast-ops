@@ -20,13 +20,13 @@
   const NOAA_TXT = { publisher: "NOAA", endorse: "Not endorsed by NOAA", proj: "the model's own Lambert conformal projection",
     runs: "Runs appear hour by hour as NOAA posts them; the 00, 06, 12 and 18 UTC runs go to 48 hours, the others to 18." };
   const MODELS = {
-    hrrr: { key: "hrrr", name: "HRRR", res: "3 km", label: "HRRR 3 km", index: "conus/index.json", credit: "NOAA/NCEP HRRR", source: "NOAA/NCEP HRRR (NOAA Open Data Dissemination)",
+    hrrr: { key: "hrrr", name: "HRRR", res: "3 km", label: "HRRR 3 km", index: "conus/index.json", staleH: 4, credit: "NOAA/NCEP HRRR", source: "NOAA/NCEP HRRR (NOAA Open Data Dissemination)",
       about: "NOAA HRRR, full CONUS 3 km grid (1799 × 1059 cells)", ...NOAA_TXT },
-    rrfs: { key: "rrfs", name: "RRFS", res: "3 km", label: "RRFS 3 km", index: "conus/rrfs/index.json", credit: "NOAA/NCEP RRFS", source: "NOAA/NCEP RRFS (NOAA Open Data Dissemination)",
+    rrfs: { key: "rrfs", name: "RRFS", res: "3 km", label: "RRFS 3 km", index: "conus/rrfs/index.json", staleH: 10, credit: "NOAA/NCEP RRFS", source: "NOAA/NCEP RRFS (NOAA Open Data Dissemination)",
       about: "NOAA/NCEP RRFS (Rapid Refresh Forecast System), full CONUS 3 km grid (1799 × 1059 cells, the HRRR grid)", r2only: true, ...NOAA_TXT },
-    nbm: { key: "nbm", name: "NBM", res: "2.5 km", label: "NBM 2.5 km", index: "conus/nbm/index.json", credit: "NOAA/NWS National Blend of Models", source: "NOAA/NWS National Blend of Models (NOAA Open Data Dissemination)",
+    nbm: { key: "nbm", name: "NBM", res: "2.5 km", label: "NBM 2.5 km", index: "conus/nbm/index.json", staleH: 5, credit: "NOAA/NWS National Blend of Models", source: "NOAA/NWS National Blend of Models (NOAA Open Data Dissemination)",
       about: "NOAA/NWS National Blend of Models (NBM), full CONUS 2.5 km grid (2345 × 1597 cells)", ...NOAA_TXT },
-    ecmwf: { key: "ecmwf", name: "ECMWF", res: "0.25°", label: "ECMWF IFS 0.25°", index: "conus/ecmwf/index.json", r2only: true,
+    ecmwf: { key: "ecmwf", name: "ECMWF", res: "0.25°", label: "ECMWF IFS 0.25°", index: "conus/ecmwf/index.json", staleH: 26, r2only: true,
       credit: "© ECMWF, CC BY 4.0 (open data; cropped and encoded by Forecast Ops)", source: "ECMWF IFS open data, © ECMWF, CC BY 4.0 (open data; cropped and encoded by Forecast Ops)",
       about: "ECMWF IFS open data (© ECMWF, CC BY 4.0), native 0.25° cells cropped to 20–55°N, 135–60°W (301 × 141 cells, never resampled)",
       publisher: "ECMWF", endorse: "Not endorsed by ECMWF", proj: "the model's own latitude-longitude grid",
@@ -449,8 +449,9 @@
   function info() {
     if (!st.man) return; const m = st.man, F = FIELDS[st.field], fh = fhNow(), valid = Date.parse(m.valid[fh]), init = Date.parse(m.cycle);
     const w = st.want || wanted(), every = 2 ** w.L, loopReady = m.hours.filter((h) => frameReady(h, w)).length;
-    if (st.gapValid != null) { $("mapInfo").innerHTML = `${PANEL ? `<b class="panel${PANEL === "B" ? " b" : ""}">${esc(PANEL)}</b> ` : ""}<b class="fld">${M.name} ${esc(fmtUTC(init))} run · ${esc(F.label)}</b><div class="msg"><b>No forecast hour at ${esc(fmtLocal(st.gapValid))}</b></div>`; share(); return; }
-    $("mapInfo").innerHTML = `${PANEL ? `<b class="panel${PANEL === "B" ? " b" : ""}">${esc(PANEL)}</b> ` : ""}<b class="fld">${M.label}<span class="wide-only"> CONUS</span> · ${esc(F.label)}${F.units ? ` <span class="unit">(${esc(F.units)})</span>` : ""}</b><div>Init <b>${esc(fmtUTC(init))}</b> · F${String(fh).padStart(2, "0")} · valid <b>${esc(fmtLocal(valid))}</b><span class="wide-only"> (${esc(fmtUTC(valid))})</span></div>` +
+    const age = K.runAge(st.index, Date.now(), M.staleH), staleMsg = age && age.stale ? `<div class="msg" data-stale><span class="unavail">Stale: the newest ${esc(M.name)} run is ${age.ageH.toFixed(1)} h old (new runs normally post within ${M.staleH} h); these maps may be out of date.</span></div>` : "";
+    if (st.gapValid != null) { $("mapInfo").innerHTML = `${PANEL ? `<b class="panel${PANEL === "B" ? " b" : ""}">${esc(PANEL)}</b> ` : ""}<b class="fld">${M.name} ${esc(fmtUTC(init))} run · ${esc(F.label)}</b>${staleMsg}<div class="msg"><b>No forecast hour at ${esc(fmtLocal(st.gapValid))}</b></div>`; share(); return; }
+    $("mapInfo").innerHTML = `${PANEL ? `<b class="panel${PANEL === "B" ? " b" : ""}">${esc(PANEL)}</b> ` : ""}<b class="fld">${M.label}<span class="wide-only"> CONUS</span> · ${esc(F.label)}${F.units ? ` <span class="unit">(${esc(F.units)})</span>` : ""}</b><div>Init <b>${esc(fmtUTC(init))}</b> · F${String(fh).padStart(2, "0")} · valid <b>${esc(fmtLocal(valid))}</b><span class="wide-only"> (${esc(fmtUTC(valid))})</span></div>${staleMsg}` +
       (F.window ? `<div class="msg">${esc(windowText(F, fh))}</div>` : "") + (F.note ? `<div class="msg fnote">${esc(F.note)}</div>` : "") +
       `<div class="msg">${every === 1 ? `Every native ${M.res} cell at this zoom` : `Every ${every === 2 ? "2nd" : "4th"} native cell<span class="wide-only"> at this zoom</span>; zoom in for every cell`}<span class="wide-only"> · click for the cell's own value</span></div>`;
     $("tlValid").textContent = `${fmtLocal(valid)} · F${String(fh).padStart(2, "0")}`; $("hourSl").value = String(st.h);
@@ -591,7 +592,9 @@
   }
 
   /* ---------- runs, hours, loop ---------- */
-  function runLabel(r) { const c = Date.parse(r.cycle); return `${fmtUTC(c)} · ${r.status === "in progress" ? `F00–F${String(Math.max(...r.hours)).padStart(2, "0")} so far` : `${r.hoursExpected} h`}${r === st.index.runs[0] ? " · newest" : ""}`; }
+  function runLabel(r) { const c = Date.parse(r.cycle); return `${fmtUTC(c)} · ${r.status === "in progress" ? `F00–F${String(Math.max(...r.hours)).padStart(2, "0")} so far` : `${r.hoursExpected} h`}${r === st.index.runs[0] ? newestNote() : ""}`; }
+  /* the run menu's "newest" says when that newest run is stale */
+  function newestNote() { const a = K.runAge(st.index, Date.now(), M.staleH); return a && a.stale ? ` · newest, ${Math.round(a.ageH)} h old (stale)` : " · newest"; }
   async function openRun(id, keepValid, fhWanted) {
     stop(); const r = st.index.runs.find((x) => x.id === id) || st.index.runs[0];
     const prevValid = keepValid && st.man ? Date.parse(st.man.valid[fhNow()]) : null;
