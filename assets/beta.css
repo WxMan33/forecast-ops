@@ -755,6 +755,7 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .event-planner .ev-sched .bx-phase .tm .nw { white-space: nowrap; }
 .event-planner .ev-sched .bx-phase .ev-dl-tag { grid-row: 3; grid-column: 1 / -1; display: block; margin-top: 3px; font-size: 12px; font-style: normal; font-weight: 600; line-height: 1.35; color: var(--text); overflow-wrap: anywhere; }
 .event-planner .ev-sched .bx-phase .ev-dl-tag::before { content: "☀ "; font-weight: 400; }
+.event-planner .ev-sched .bx-phase .ev-dl-tag[data-daylight-tag="afterDark"]::before, .event-planner .ev-sched .bx-phase .ev-dl-tag[data-daylight-tag="beforeRise"]::before { content: "☾ "; }
 .event-planner .ev-sched .bx-phase .ps { grid-row: 4; grid-column: 1 / -1; margin-top: 6px; font-size: 13.5px; line-height: 1.3; min-width: 0; }
 .event-planner .ev-sched .bx-phase .ps .bx-st { align-items: baseline; }
 .event-planner .ev-sched .bx-phase .ps .bx-st::before { transform: translateY(1px); }
@@ -1029,6 +1030,8 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 @media (max-width: 600px) { .event-planner .ev-zone .ev-zone-long { display: none; } .event-planner .ev-zone .ev-zone-short { display: inline; } }
 .ev-schedule .ev-dl-tag { display: block; margin-top: 3px; font-size: 12.5px; font-style: normal; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
 .ev-schedule .ev-dl-tag::before { content: "☀ "; font-weight: 400; }
+/* a dark part ("After dark", "Before sunrise") gets the moon, not the sun (heads-up #84 8231473365) */
+.ev-schedule .ev-dl-tag[data-daylight-tag="afterDark"]::before, .ev-schedule .ev-dl-tag[data-daylight-tag="beforeRise"]::before { content: "☾ "; }
 /* the marks line wraps between its parts on a phone; "(☀↓ just after the 5 PM label)" stays together */
 .ev-dl-marks .ev-dl-seg { white-space: normal; }
 .ev-dl-marks .ev-dl-col { white-space: nowrap; }
