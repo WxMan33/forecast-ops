@@ -84,7 +84,13 @@ test("option C: equal-weight mean of HRRR, GFS and IFS; Blend's DIR_AGREE, uncha
   A.equal(calm.dirCalm, true); A.equal(calm.dirDeg, null, "calm only from the screen's own model: GFS and IFS don't add a direction"); });
 test("option C: NBM is the screen's model in its own hours; HRRR's file never adds to an NBM hour", () => {
   const t = NOW + 60 * H, b = N.agreeDirs([hr(t, "nbm", 200)], { hrrr: { hours: [hr(t, "hrrr", 20)] }, nbm: { hours: [hr(t, "nbm", 200)] }, gfs: { hours: [hr(t, "gfs", 210)] }, ifs: { hours: [] } })[0];
-  A.deepEqual(b.dirModels, { nbm: 200, gfs: 210 }); A.equal(b.dirAgree, true); A.equal(b.dirDeg, 205); });
+  A.deepEqual(b.dirModels, { nbm: 200, gfs: 210 }); A.equal(b.dirAgree, true); A.equal(b.dirDeg, 205);
+  /* an NBM between-step hour (no direction of its own) where only GFS has one: GFS's, one model, never agreement (ws4) */
+  const g = N.agreeDirs([hr(t, "nbm", null, { interp: true })], { nbm: { hours: [] }, gfs: { hours: [hr(t, "gfs", 140)] }, ifs: { hours: [] } })[0];
+  A.equal(g.dirDeg, 140); A.equal(g.dirOneModel, true); A.equal(g.dirAgree, false); A.deepEqual(g.dirModels, { gfs: 140 }); A.equal(g.dirOwnDeg, null);
+  const t0 = Date.parse("2026-12-29T03:00:00Z"), hs = Array.from({ length: 6 }, (_, k) => ({ ...g, t: t0 + k * H, tempF: 20, rh: 60, pressureHpa: 990, windMph: 5, gustMph: 8 }));
+  const zb = C.zonePlan(C.classify(hs, C.DEMO_PROFILE), C.DEMO_PROFILE, { net: { start: t0, end: t0 + 6 * H } }, null, { now: t0 }).rows.find((r) => r.zone.id === "b");
+  A.equal(zb.state, "unknown"); A.match(zb.reason, /^wind direction from one model only/, "the zone says one model, as Details does"); });
 test("option C: where HRRR alone would trip Zone B's SE rule, the agreed mean does not (the behaviour change)", () => {
   /* Zone B: no wind from SE (112.5-157.5 deg). HRRR 125 (SE) on its own: one model, so the zone is unknown, as before.
      With GFS 95 and IFS 100 the mean is 107 (ESE): the three agree within 45 deg, so the SE rule reads 107 and clears. */

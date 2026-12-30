@@ -479,7 +479,7 @@
       else runs.push({ k, start: h.t, end: h.t + H, ids: new Set(ids), sp: h.dirSpreadDeg ?? null }); });
     const order = (set) => N.DIR_MODELS.filter((id) => set.has(id));
     const txt = (r) => ({ calm: "calm, no direction needed", none: "no direction", one: `one model only (${nm(order(r.ids))}): never agreement`,
-      agree: `${nm(order(r.ids))} agree (widest gap ${r.sp}°)`, disagree: `${nm(order(r.ids))} disagree (widest gap ${r.sp}°)` })[r.k];
+      agree: `${nm(order(r.ids))} agree (at most ${r.sp}° from their average)`, disagree: `${nm(order(r.ids))} disagree (up to ${r.sp}° from their average)` })[r.k];
     return `<p data-dir-agree><b>Wind direction.</b> Each hour's direction is the equal-weight average of the directions at that exact hour from ${esc(data.noaaInfo.nbmEnd ? "HRRR (then NBM)" : "HRRR")}, GFS and ECMWF IFS, as the Blend path averages its models. A model counts only with its own value at that hour (never one drawn between its steps) and wind above calm. They agree when none is more than ${N.DIR_AGREE.spreadDeg}° from the average and they mostly point the same way (Blend's rule). A zone's "no wind from" rule reads the agreed direction; one model alone, or models that disagree, leave it to the crew. Next 72 h:</p>
       <ul class="sm-dirlist" data-dir-runs>${runs.map((r) => `<li data-dir-run="${r.k}">${esc(range(r.start, r.end))}: ${esc(txt(r))}</li>`).join("")}</ul>`;
   }

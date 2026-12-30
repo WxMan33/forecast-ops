@@ -114,7 +114,7 @@ async function view(browser, base, { nbm, gfs = null, ifs = null, at = T0, phone
       'S2: Details say GFS and IFS are compared only, their pressure, and credit ECMWF', m.details.slice(0, 600));
     check(!/© ECMWF|CC BY/.test(b.details) && /Not compared: GFS \(the GFS file didn't load \(HTTP 404\)\); ECMWF IFS \(the ECMWF IFS file didn't load \(HTTP 404\)\)/.test(b.data), 'S2: without IFS, no ECMWF credit; the files not compared are named', b.data.slice(-300));
     /* parity option C: Details list which models' wind directions agreed, hour by hour, over the next 72 h */
-    check(/Wind direction\. Each hour's direction is the equal-weight average/.test(m.details) && m.dirRuns.length > 0 && m.dirRuns.some(([k, t]) => k === 'agree' && /HRRR, GFS and ECMWF IFS agree \(widest gap \d+°\)/.test(t))
+    check(/Wind direction\. Each hour's direction is the equal-weight average/.test(m.details) && m.dirRuns.length > 0 && m.dirRuns.some(([k, t]) => k === 'agree' && /HRRR, GFS and ECMWF IFS agree \(at most \d+° from their average\)/.test(t))
       && m.dirRuns.every(([k]) => ['agree', 'disagree', 'one', 'none', 'calm'].includes(k)), 'option C: Details list the models that agreed on wind direction, hour by hour', m.dirRuns.slice(0, 4));
     check(b.dirRuns.length > 0 && !b.dirRuns.some(([, t]) => /GFS|IFS/.test(t)), 'option C: without GFS and IFS files, only HRRR and NBM appear', b.dirRuns.slice(0, 3));
     /* feed path (heads-up#84): on a preview host (no feeds/ there) both files are read from the main Pages site, through

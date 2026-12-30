@@ -87,7 +87,10 @@
         const x = id === screen ? h : at[id] && at[id].get(h.t);
         if (x && !x.interp && Number.isFinite(x.dirDeg)) got.push({ id, deg: x.dirDeg });
       }
-      if (got.length < 2) return got.length ? { ...h, dirModels: Object.fromEntries(got.map((g) => [g.id, g.deg])) } : h;
+      /* one direction, whichever model it is from (on an NBM between-step hour it can be GFS's): that model's, one model,
+         never agreement, so the zone and Details both say "one model only" */
+      if (got.length === 1) return { ...h, dirDeg: got[0].deg, dirOwnDeg: Number.isFinite(h.dirDeg) ? h.dirDeg : null, dirModels: { [got[0].id]: got[0].deg }, dirAgree: false, dirOneModel: true };
+      if (!got.length) return h;
       let u = 0, v = 0; got.forEach((g) => { const r = g.deg * Math.PI / 180; u += Math.sin(r); v += Math.cos(r); });
       const mean = ((Math.atan2(u, v) * 180 / Math.PI) + 360) % 360, agreement = Math.hypot(u, v) / got.length;
       const gap = (d) => Math.abs(((d - mean) % 360 + 540) % 360 - 180), spread = Math.max(...got.map((g) => gap(g.deg)));
