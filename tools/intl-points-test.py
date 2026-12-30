@@ -265,4 +265,20 @@ if a.publishable:
     ok, why = publishable(a.publishable)
     print(("publishable: " if ok else "not publishable: ") + why)
     if not ok: sys.exit(3)
+# ---- sites: main() reads points.json for its own model, so the GEFS/ENS-only Broadcast PoP ring (cvg-r*) never reaches
+# an ICON, GEM, UKMO or ARPEGE file (ws3, #84). build() is stubbed to capture the sites; nothing is downloaded ----
+_doc = json.loads(Path(__file__).with_name("points").joinpath("points.json").read_text())
+_mine = [p["id"] for p in _doc["points"] if "models" not in p]
+assert any("models" in p for p in _doc["points"]), "points.json has sites limited to other collectors"
+_orig = (ip.build, sys.argv)
+class _Got(Exception): pass
+def _cap(model, cycle, pts, workers): raise _Got([p["id"] for p in pts])
+ip.build = _cap
+try:
+    for _m in sorted(ip.MODELS):
+        sys.argv = ["intl-points.py", "--model", _m, "--cycle", "2026122912", "--out", "/nonexistent"]
+        try: ip.main(); raise AssertionError(f"{_m}: build() not reached")
+        except _Got as g: assert g.args[0] == _mine, (_m, g.args[0])
+finally:
+    ip.build, sys.argv = _orig
 print("ok - intl-points offline checks")

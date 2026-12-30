@@ -565,7 +565,7 @@ def main():
     ap.add_argument("--announced", help="GEM: the announcements tools/gem_amqp.py listen wrote; the newest cycle they show "
                     "complete is read, at the announced address. Without --cycle, GEM needs this (no HTTPS polling)")
     a = ap.parse_args()
-    pts = nop.load_points(a.points)
+    pts = nop.load_points(a.points, a.model)  # sites limited to other collectors (the cvg-r* ring: GEFS and ENS) stay out
     if a.model == "gem" and not a.cycle:
         cycle = announced_cycle(a.announced)
     else:
