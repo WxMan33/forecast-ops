@@ -220,8 +220,9 @@ with sync_playwright() as p:
     assert "fixed snapshot, does not update" in s["cycle"] and "HRRR only, research" in s["cycle"], s
     for day in (1, 2):
         for hz in HAZ:
-            s = pick(page, day, hz)
+            pick(page, day, hz)
             drawn(page)
+            s = snap(page)  # read after the draw: a snapshot taken before drawn() can predate the contour source
             init = "06:00Z" if day == 1 else "12:00Z"
             assert s["pstate"] == "current" and s["panel"] is False, (day, hz, s)
             assert s["cycle"].startswith(f"HRRR 2026-11-21 {init} run (f{'06' if day == 1 else '24'}–{30 if day == 1 else 48}) · Day {day}"), (day, hz, s)
@@ -380,8 +381,9 @@ with sync_playwright() as p:
     page = open_page("fresh", "2026-11-21T20:00:00Z", device=phone)
     for day in (1, 2):
         for hz in HAZ:
-            s = pick(page, day, hz)
+            pick(page, day, hz)
             drawn(page)
+            s = snap(page)  # read after the draw (CI #265: a pre-draw snapshot read contour None while Day 2 tornado was drawing)
             assert s["contour"] == "prebuilt", (day, hz, s)
     over = page.evaluate("document.documentElement.scrollWidth-document.documentElement.clientWidth")
     assert over <= 1, over
