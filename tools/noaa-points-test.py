@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Offline checks for tools/noaa-points.py (no network): record selection, accumulation windows, unit conversion,
 the NBM alternate-row index, and the payload shape. Optional: --feed FILE validates a generated feed."""
-import argparse, importlib.util, json, math, os, sys
+import argparse, datetime as dt, importlib.util, json, math, os, sys
 from pathlib import Path
 
 s = importlib.util.spec_from_file_location("noaa_points", Path(__file__).with_name("noaa-points.py"))
@@ -343,11 +343,20 @@ def check_feed(path):
             if name == "surface_pressure": assert all(v is None or 400 < v < 1100 for v in arr), name
             if name in ("cloud_cover", "frozen_precip_percent"): assert all(v is None or 0 <= v <= 100 for v in arr), name
     if "snowfall" in f["units"]:  # only a model's own snowfall, never a conversion (an owner decision)
-        assert f["model"] == "nbm" and "ASNOW" in f["snowfall"] and f["units"]["snowfall"] == "cm", f["snowfall"]
+        assert f["model"] in ("nbm", "hrrr") and f"{f['model'].upper()} ASNOW" in f["snowfall"] and f["units"]["snowfall"] == "cm", f["snowfall"]
     if "thunder_probability" in f["units"]: assert "window probabilities" in f["thunderProbability"]
     if "nbm_pop" in f["units"]:  # NBM's own PoP, labelled as such, only from NBM
         assert f["model"] == "nbm" and "NBM PoP" in f["nbmPop"] and "window probabilities" in f["nbmPop"]
     assert "precipitation_probability" not in f["units"], "no point file carries an unlabelled PoP"
+    if "temperature_2m_max" in f["units"]:  # NBM's own 12 h extremes, as window values only
+        assert f["model"] == "nbm" and "12 h maximum" in f["temperatureExtremes"] and f["units"]["temperature_2m_min"] == "°C"
+        for pt in f["points"]:
+            for mb in pt["members"].values():
+                for k in ("temperature_2m_max", "temperature_2m_min"):
+                    assert all(v is None for v in mb["hourly"].get(k, [])), f"{k}: window values never in hours"
+                    for x in mb.get("intervals", {}).get(k, []):
+                        s0, e0 = dt.datetime.fromisoformat(x["s"].replace("Z", "+00:00")), dt.datetime.fromisoformat(x["e"].replace("Z", "+00:00"))
+                        assert e0 - s0 == dt.timedelta(hours=12) and e0.hour == (0 if k.endswith("max") else 12) and -60 < x["v"] < 55, (k, x)
     assert f["license"] in ("public-domain", "CC-BY-4.0") and f["accumulation"] == "hour-ending"
     if f["license"] == "CC-BY-4.0": assert "ECMWF" in f["attribution"]
     assert set(f["units"].values()) <= {"°C", "kn", "m/s", "mm", "cm", "m", "%", "°", "J/kg", "K", "hPa", "0/1", "category"}, f["units"]
@@ -433,6 +442,40 @@ assert m.MODELS["nbm"]["fields"]["nbm_pop"] == ("APCP", "surface", "probwin:prob
 assert all("nbm_pop" not in m.MODELS[k]["fields"] for k in m.MODELS if k != "nbm"), "PoP only from NBM"
 assert all("precipitation_probability" not in m.MODELS[k]["fields"] for k in m.MODELS), \
     "named nbm_pop, so pages (ops-point FIELDS) skip it until they are wired to label it NBM PoP"
+# Winter fields (ws5, #14): NBM's own 12 h max/min picked by exact window and statistic (never its ens std dev or the other
+# extreme), and HRRR's own snowfall as a running total; index lines as NBM and HRRR write them
+_ix = m.inventory("\n".join([
+    "1:0:d=2026123006:TMAX:2 m above ground:6-18 hour max fcst:",
+    "2:100:d=2026123006:TMAX:2 m above ground:6-18 hour max fcst:ens std dev",
+    "3:200:d=2026123006:TMIN:2 m above ground:6-18 hour min fcst:",
+    "4:300:d=2026123006:TMP:2 m above ground:18 hour fcst:"]))
+assert m.extreme_window(_ix, "TMAX", "2 m above ground", 6, 18, "max") == (0, 99), "the plain max record, not its std dev"
+assert m.extreme_window(_ix, "TMIN", "2 m above ground", 6, 18, "min") == (200, 299)
+assert m.extreme_window(_ix, "TMAX", "2 m above ground", 6, 18, "min") is None and m.extreme_window(_ix, "TMAX", "2 m above ground", 0, 18, "max") is None
+assert m.MODELS["nbm"]["fields"]["temperature_2m_max"] == ("TMAX", "2 m above ground", "ext12:max") and m.MODELS["nbm"]["fields"]["temperature_2m_min"][2] == "ext12:min"
+assert m.MODELS["hrrr"]["fields"]["snowfall"] == ("ASNOW", "surface", "acc") and m.UNITS["temperature_2m_max"] == "°C"
+assert all("temperature_2m_max" not in m.MODELS[k]["fields"] for k in m.MODELS if k != "nbm"), "12 h extremes only from NBM"
+assert all(k in ("nbm", "hrrr") or "snowfall" not in m.MODELS[k]["fields"] for k in m.MODELS), "snowfall only where the model writes its own"
+# wgrib2's whole-day form: HRRR's running ASNOW total at f024 is '0-1 day acc fcst'; it counts as 0-24, never over an hour-form record
+_dx = m.inventory("\n".join(["1:0:d=2026123012:ASNOW:surface:0-1 day acc fcst:", "2:100:d=2026123012:APCP:surface:0-1 day acc fcst:",
+                              "3:200:d=2026123012:APCP:surface:0-24 hour acc fcst:", "4:300:d=2026123012:APCP:surface:23-24 hour acc fcst:"]))
+assert m.acc_windows(_dx, "ASNOW", "surface", 24) == {0: (0, 99)}, "0-1 day is 0-24"
+assert m.acc_windows(_dx, "APCP", "surface", 24) == {0: (200, 299), 23: (300, None)}, "the day form only where no hour form ends"
+# the real GFS 2026-12-30 00Z index lines: at f120 the running total is written '0-5 day acc' beside the 6 h window. The
+# step f119 -> f120 must stay (114-120) - (114-119), never (0-120) - (0-119) (ws9, #84)
+_g119 = m.inventory("596:425486377:d=2026123000:APCP:surface:114-119 hour acc fcst:\n597:425841928:d=2026123000:APCP:surface:0-119 hour acc fcst:\n598:426200000:d=2026123000:END:x:y:")
+_g120 = m.inventory("596:424532174:d=2026123000:APCP:surface:114-120 hour acc fcst:\n597:424902269:d=2026123000:APCP:surface:0-5 day acc fcst:\n598:425300000:d=2026123000:END:x:y:")
+assert m.acc_windows(_g120, "APCP", "surface", 120) == {114: (424532174, 424902268)}, m.acc_windows(_g120, "APCP", "surface", 120)
+_gc = m.Collector("gfs", m.dt.datetime(2026, 12, 30, 0, tzinfo=m.UTC), [{"id": "x", "lat": 39.0, "lon": -84.7}])
+_gc.m = {**_gc.m, "hours": lambda _c: [119, 120], "fields": {"precipitation": ("APCP", "surface", "acc")}}
+_gc._idx = {119: _g119, 120: _g120}.get
+_seen = []
+_gc.decode = lambda h, rng, var: (_seen.append((h, rng)) or [1.0], "kg m**-2", None)
+_gc.run()
+assert (120, (424532174, 424902268)) in _seen and (119, (425486377, 425841927)) in _seen, _seen  # f120: (114-120) - (114-119)
+assert not any(r[0] == 424902269 for _, r in _seen), "the '0-5 day' running total is never read at f120"
+assert _gc.spans["precipitation"][1] == (119, 120)
+assert m.acc_windows(_dx, "ASNOW", "surface", 23) == {}
 print("ok - noaa-points offline checks")
 
 

@@ -36,7 +36,10 @@ SNOW_ODDS_LAST = 54  # NBM publishes 6 h ASNOW exceedance windows ending f006 to
 MODELS = {
     "hrrr": {"root": "https://noaa-hrrr-bdp-pds.s3.amazonaws.com/",
              "key": lambda c, h, e=None: f"hrrr.{c:%Y%m%d}/conus/hrrr.t{c:%H}z.wrfsfcf{h:02d}.grib2",
-             "hours": lambda c: list(range(0, 49 if c.hour % 6 == 0 else 19)), "fields": COMMON,
+             "hours": lambda c: list(range(0, 49 if c.hour % 6 == 0 else 19)),
+             # ASNOW: HRRR's own snowfall (ws5, Winter #14), a running total from the cycle start (0-h), differenced to
+             # hour-ending like GFS precipitation. Native model snowfall, never a conversion from precipitation.
+             "fields": {**COMMON, "snowfall": ("ASNOW", "surface", "acc")}, "units": {"snowfall": "m"},  # ecCodes: "unknown"; GRIB2 0/1/29 is metres
              "attribution": "NOAA/NCEP HRRR"},
     "gfs": {"root": "https://noaa-gfs-bdp-pds.s3.amazonaws.com/",
             "key": lambda c, h, e=None: f"gfs.{c:%Y%m%d}/{c:%H}/atmos/gfs.t{c:%H}z.pgrb2.0p25.f{h:03d}",
@@ -61,6 +64,11 @@ MODELS = {
                        # TSTM (1 h windows to f048, then 6 h); labelled NBM PoP wherever it is shown, never NWS PoP. Named nbm_pop, not
                        # precipitation_probability, so no page takes it up until one is wired to show it with that label.
                        "nbm_pop": ("APCP", "surface", "probwin:prob >0.254"),
+                       # NBM's own 12 h maximum and minimum 2 m temperature (ws5, Winter #14): true daily highs and lows, not the
+                       # extremes of sampled hours. Fixed UTC windows: the max over 12-00Z (US daytime), the min over 00-12Z
+                       # (US night), f012 to f264. Window values under intervals, never spread into hours.
+                       "temperature_2m_max": ("TMAX", "2 m above ground", "ext12:max"),
+                       "temperature_2m_min": ("TMIN", "2 m above ground", "ext12:min"),
                        # NBM PTYPE probabilities (code table 4.201), instantaneous at each hour, unconditional (they
                        # include the chance of no precipitation, so the four don't sum to 100). Flat fields (ws4).
                        "ptype_probability_rain": ("PTYPE", "surface", "prob:prob >=1 <2"),
@@ -138,7 +146,7 @@ UNITS = {"temperature_2m": "°C", "dew_point_2m": "°C", "precipitation": "mm", 
          "wind_gusts_10m": "kn", "cape": "J/kg", "visibility": "m", "cloud_cover": "%",
          "frozen_precip_percent": "%", "surface_pressure": "hPa", "rain_flag": "0/1", "snow_flag": "0/1",
          "freezing_rain_flag": "0/1", "ice_pellets_flag": "0/1", "ptype": "category", "snowfall": "cm",
-         "thunder_probability": "%", "nbm_pop": "%", "ptype_probability_rain": "%", "ptype_probability_freezing_rain": "%",
+         "thunder_probability": "%", "nbm_pop": "%", "temperature_2m_max": "°C", "temperature_2m_min": "°C", "ptype_probability_rain": "%", "ptype_probability_freezing_rain": "%",
          "ptype_probability_snow": "%", "ptype_probability_ice_pellets": "%", **{k: "%" for k in SNOW_ODDS}}
 
 
@@ -221,6 +229,14 @@ def find_prob_window(rows, var, level, a, b, qualifier):
     return find_prob(rows, var, level, f"{a}-{b} hour acc fcst", qualifier)
 
 
+def extreme_window(rows, var, level, a, b, how):
+    """The single-forecast 'a-b hour max fcst' (or min) record, e.g. NBM 'TMAX:2 m above ground:6-18 hour max fcst'."""
+    for row, s, e in rows:
+        if row[3] == var and row[4] == level and row[5] == f"{a}-{b} hour {how} fcst" and not [x for x in row[6:] if x]:
+            return (s, e)
+    return None
+
+
 def prob_windows(rows, var, level, hour, qualifier=None):
     """{start: byte range} for every 'a-hour hour acc fcst' window-probability record ending at this hour: NBM TSTM's
     plain "probability forecast" ones, or with a qualifier those carrying exactly it (NBM PoP: 'APCP:surface:5-6 hour acc
@@ -236,13 +252,18 @@ def prob_windows(rows, var, level, hour, qualifier=None):
 
 
 def acc_windows(rows, var, level, hour, ens=None):
-    """{start: byte range} for every 'a-hour hour acc fcst' single-forecast record ending at this hour."""
-    out = {}
+    """{start: byte range} for every 'a-hour hour acc fcst' single-forecast record ending at this hour. wgrib2 writes whole
+    days as days ('ASNOW:surface:0-1 day acc fcst' at HRRR f024, '0-2 day' at f048). Those are read only where no
+    hour-form window ends at this hour: GFS writes its running total as '0-5 day acc' at f120 beside '114-120 hour acc', and
+    taking it there would switch the chain to (0-120)-(0-119) (ws9, #84)."""
+    out, days = {}, {}
     for row, s, e in rows:
-        m = re.fullmatch(r"(\d+)-(\d+) hour acc fcst", row[5]) if row[3] == var and row[4] == level and plain(row, ens) else None
-        if m and int(m.group(2)) == hour:
-            out[int(m.group(1))] = (s, e)
-    return out
+        m = re.fullmatch(r"(\d+)-(\d+) (hour|day) acc fcst", row[5]) if row[3] == var and row[4] == level and plain(row, ens) else None
+        if not m: continue
+        k = 24 if m.group(3) == "day" else 1
+        if int(m.group(2)) * k == hour:
+            (days if k == 24 else out)[int(m.group(1)) * k] = (s, e)
+    return out or days
 
 
 def lambert_cone(lat1, lat2):
@@ -387,6 +408,16 @@ class Collector:
                     else:
                         gap(name, i, f"no {var} window from f{covered:03d} to this hour (file has {sorted(f'{x}-{h}' for x in win)})")
                     continue
+                if kind.startswith("ext12:"):
+                    # a 12 h window ending at 00Z (max) or 12Z (min) valid time; other hours have none
+                    how = kind[6:]
+                    if h < 12 or (self.cycle.hour + h) % 24 != (0 if how == "max" else 12): continue
+                    rng = extreme_window(rows, var, level, h - 12, h, how)
+                    if rng is not None:
+                        jobs.append((name, i, h, [(h, rng, var, +1)])); self.spans.setdefault(name, {})[i] = (h - 12, h)
+                    else:
+                        gap(name, i, f"no {var} {h-12}-{h} h {how} record")
+                    continue
                 if kind.startswith("probacc6:"):
                     # one 6 h window ending on a synoptic hour (00/06/12/18Z valid), never chained or summed
                     if h < 6 or (self.cycle.hour + h) % 6: continue
@@ -491,7 +522,7 @@ def convert(name, v, unit):
     elif unit in ("kg m**-2", "kg m-2") and name == "precipitation": v = max(v, 0.0)  # mm; tiny negatives from differencing
     elif unit == "m" and name == "precipitation": v = max(v * 1000.0, 0.0)  # ECMWF tp is metres of water
     elif name == "snowfall":
-        if unit != "m": raise ValueError(f"snowfall in {unit!r}: only metres (NBM ASNOW) are known")
+        if unit != "m": raise ValueError(f"snowfall in {unit!r}: only metres (NBM and HRRR ASNOW) are known")
         return round(max(v * 100.0, 0.0), 2)  # cm
     elif name in ("thunder_probability", "nbm_pop") or name.startswith(("ptype_probability_", "snowfall_probability_gt_")): return round(min(max(v, 0.0), 100.0), 1)
     elif unit == "(0 - 1)" and name == "cloud_cover": v *= 100.0
@@ -614,7 +645,7 @@ def build_sets(model, cycle, point_sets, workers):
     for ps in point_sets: bounds.append(range(lo, lo + len(ps))); lo += len(ps)
     grid, out_members, unavailable, why, errors, ev, nbytes, hours = {}, {}, {}, {}, [], [], 0, None
     quality, reasons = {}, {}  # member label -> [per point {field: {code: [indices]}}]; field -> code -> {reason}
-    acc = {n for n, (_, _, kind) in spec["fields"].items() if kind in ("acc", "probwin") or kind.startswith("probwin:")}
+    acc = {n for n, (_, _, kind) in spec["fields"].items() if kind in ("acc", "probwin") or kind.startswith(("probwin:", "ext12:"))}
     missing = [{} for _ in point_sets]
     rotated = None
     for mem in members:
@@ -676,9 +707,12 @@ def feed_dict(model, cycle, spec, generated, times, out_points, out_members, mis
             "timezone": "UTC", "times": times, "units": {n: UNITS[n] for n in names if n in UNITS},
             "memberCount": len(out_members), "license": spec.get("license", "public-domain"), "accumulation": "hour-ending",
             "precipitation": "liquid-equivalent total for the hour ending at each time; longer source windows (3 h or 6 h) are under each member's intervals, never split into hours",
-            "snowfall": ("the model's own snowfall (NBM ASNOW), in cm; hour-ending, longer windows under intervals. Never "
+            "snowfall": (f"the model's own snowfall ({model.upper()} ASNOW), in cm; hour-ending, longer windows under intervals. Never "
                          "converted from precipitation") if "snowfall" in spec["fields"] else
                         "not written: converting precipitation to snowfall is an owner decision",
+            **({"temperatureExtremes": "NBM's own 12 h maximum (12-00Z) and minimum (00-12Z) 2 m temperature, in °C, as "
+                                       "window values under intervals: true highs and lows, not the extremes of sampled hours"}
+               if "temperature_2m_max" in spec["fields"] else {}),
             **({"thunderProbability": "NBM TSTM: the chance of thunder at any time in the window. One-hour windows are in "
                                       "the hourly array (hour-ending); longer windows (3 h, 6 h, 12 h) are under intervals and "
                                       "are window probabilities, never split, summed or averaged into hours"}
