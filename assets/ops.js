@@ -149,13 +149,15 @@
     { const h = $("headline"); shellHeadline = h ? h.innerHTML : null; }
     foldSide();
 
-    /* a page that uses other sources names them in <body data-credit>; otherwise the Open-Meteo + NWS credit */
+    /* a page that uses other sources names them in <body data-credit>; otherwise the Open-Meteo + NWS credit. <body
+       data-credit-extra> adds a credit for something the page embeds (Home's Threat Map card names EPA AirNow), whichever
+       credit is shown (tools/airnow-credit-check.js) */
     const foot = document.createElement("footer");
     foot.className = "foot";
     /* beta preview builds (served from the preview host) carry no verification links */
     const preview = /(^|\.)githack\.com$|(^|\.)forecast-ops-beta\.pages\.dev$/.test(location.hostname); // beta preview hosts: no private verification links
     foot.innerHTML = `<div class="foot-top"><span class="foot-brand">${esc(BRAND.name)}${preview ? " · beta preview" : ""}</span><div class="foot-links">${preview ? '<a href="meteorologist-beta.html">Meteorologist beta</a><a href="event-beta.html">Event Manager</a>' : '<a href="verify.html">CVG verification</a><a href="#" id="verifyExport">Export forecast &amp; observation logs</a>'}</div></div>
-      <p class="foot-attribution">Built by ${BRAND.contact ? `<a href="${esc(BRAND.contact)}">${esc(BRAND.owner)}</a>` : esc(BRAND.owner)} · ${document.body.dataset.credit ? esc(document.body.dataset.credit) : Data && Data.commercial ? 'Weather data: <a href="https://www.weather.gov/" target="_blank" rel="noopener">National Weather Service</a> forecasts and alerts and NOAA model data (NBM, GFS, GEFS, HRRR, RRFS)<span class="foot-ecmwf" hidden> · ECMWF open data, © ECMWF, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></span>' : 'Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0) · Alerts from <a href="https://www.weather.gov/" target="_blank" rel="noopener">NWS</a>'}</p>
+      <p class="foot-attribution">Built by ${BRAND.contact ? `<a href="${esc(BRAND.contact)}">${esc(BRAND.owner)}</a>` : esc(BRAND.owner)} · ${document.body.dataset.credit ? esc(document.body.dataset.credit) : Data && Data.commercial ? 'Weather data: <a href="https://www.weather.gov/" target="_blank" rel="noopener">National Weather Service</a> forecasts and alerts and NOAA model data (NBM, GFS, GEFS, HRRR, RRFS)<span class="foot-ecmwf" hidden> · ECMWF open data, © ECMWF, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></span>' : 'Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0) · Alerts from <a href="https://www.weather.gov/" target="_blank" rel="noopener">NWS</a>'}${document.body.dataset.creditExtra ? ` · <span class="foot-extra">${esc(document.body.dataset.creditExtra)}</span>` : ""}</p>
       <p class="foot-disclaimer">Model guidance only. Not an official forecast or warning. NWS is one weighted source in Model Blend; elsewhere NWS values are labelled NWS and shown alongside.</p>`;
     document.body.append(foot);
 

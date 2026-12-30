@@ -95,6 +95,8 @@ jobs:
         run: node tools/winter-timeline-check.js /tmp/winter-timeline
       - name: Official hazards on Model Blend and Severe (synthetic products; quiet, changed location, nearby-only, stale, Wed-Thu overlap, local midnight; phone)
         run: node tools/official-hazards-check.js /tmp/official-hazards
+      - name: AirNow requested only where shown (none on Blend and Severe) and credited wherever shown (every page; simulated network)
+        run: node tools/airnow-credit-check.js
       - name: Whole-site layout sweep (every page; phone and desktop; light and dark; simulated network)
         run: node tools/site-sweep-check.js /tmp/site-sweep
       - name: Keep the screenshots

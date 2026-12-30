@@ -198,8 +198,11 @@
      WSSI-P at the point, NHC, AirNow forecast. Feeds the map already has fresh are not downloaded again. */
   const outlookCache = { key: null, at: 0, data: null, pending: null };
   const fresh = (info, min = 10) => info && info.lastOk && Date.now() - Date.parse(info.lastOk) < min * 60e3;
-  async function outlookFor(lat, lon) {
-    const key = (+lat).toFixed(4) + "," + (+lon).toFixed(4);
+  /* air: false skips the AirNow and NOAA smoke lookups (aqFor) for a caller that never shows air quality (the Official hazards
+     panel on Blend and Severe keeps only NWS, SPC, WPC and NHC items), so those pages make no AirNow request; data.aq is then
+     empty and states.aq is "skipped". The Threat Map leaves it on (the default) */
+  async function outlookFor(lat, lon, { air = true } = {}) {
+    const key = (+lat).toFixed(4) + "," + (+lon).toFixed(4) + (air ? "" : "|no-air");
     if (outlookCache.key === key && outlookCache.data && Date.now() - outlookCache.at < 10 * 60e3) return outlookCache.data;
     if (outlookCache.pending && outlookCache.key === key) return outlookCache.pending;
     outlookCache.key = key;
@@ -207,7 +210,7 @@
       const now = Date.now(), errs = {};
       const shared = [fresh(outlooks[1].sourceInfo()) ? null : refreshOutlooks(), fresh(ero[1].sourceInfo()) ? null : refreshERO(), fresh(fire[1].windrh.sourceInfo(), 30) ? null : refreshFire(), nhc.lastOk && Date.now() - Date.parse(nhc.lastOk) < 30 * 60e3 ? null : refreshNHC()].filter(Boolean);
       const [, wssiR, aqR, spc48, ero45, alertsR, gridR, gaugeR] = await Promise.allSettled([
-        Promise.allSettled(shared), wssiFor(+lat, +lon), aqFor(+lat, +lon),
+        Promise.allSettled(shared), wssiFor(+lat, +lon), air ? aqFor(+lat, +lon) : null,
         Promise.all([4, 5, 6, 7, 8].map((d) => get(F.DAY48_URL(d), "json").then((j) => F.parseDay48(j, d)).catch((e) => ({ day: d, failed: true, error: e.message })))),
         Promise.all([4, 5].map((d) => get(wpcUrl(d), "json").then((j) => { const r = F.parseERO(j, d, NWS.mode === "function" ? "wpc" : "mapservice"); return { day: d, products: r.products, validStart: r.validStart, validEnd: r.validEnd }; }).catch((e) => ({ day: d, failed: true, error: e.message })))),
         get(nwsUrl("https://api.weather.gov/alerts/active?point=" + key), "json"),
@@ -219,10 +222,10 @@
       const wins = new Map(); for (const p of wssi.products) if (p.pointHit && Math.abs(p.pointHit[0] - lon) < 1e-3 && Math.abs(p.pointHit[1] - lat) < 1e-3) { const w = wins.get(p.validStart) || { start: p.validStart, end: p.validEnd, levels: {} }; w.levels[p.category] = Math.max(w.levels[p.category] || 0, p.prob); wins.set(p.validStart, w); }
       const s123 = [1, 2, 3].map(spcDay), grid = gridR.status === "fulfilled" ? F.parseGrid(gridR.value.raw, now, 168) : null;
       const data = { at: new Date(now).toISOString(),
-        states: { gauges: gaugeR.status === "fulfilled" ? "ok" : "failed", spc: { 1: s123[0].state, 2: s123[1].state, 3: s123[2].state }, fire: fire[1].windrh.sourceInfo().lastOk ? "ok" : "failed", wssi: wssi.state === "ok" || wssi.lastOk ? "ok" : "failed", grid: grid ? "ok" : "failed", alerts: alertsR.status === "fulfilled" ? "ok" : "failed", aq: aq.fcst && aq.fcst.state },
+        states: { gauges: gaugeR.status === "fulfilled" ? "ok" : "failed", spc: { 1: s123[0].state, 2: s123[1].state, 3: s123[2].state }, fire: fire[1].windrh.sourceInfo().lastOk ? "ok" : "failed", wssi: wssi.state === "ok" || wssi.lastOk ? "ok" : "failed", grid: grid ? "ok" : "failed", alerts: alertsR.status === "fulfilled" ? "ok" : "failed", aq: air ? aq.fcst && aq.fcst.state : "skipped" },
         spc: s123.flatMap((x) => x.products), spcDayStart: { 1: (s123[0].products[0] || {}).validStart, 2: (s123[1].products[0] || {}).validStart, 3: (s123[2].products[0] || {}).validStart },
         spc48: spc48.status === "fulfilled" ? spc48.value : [], ero: [...[1, 2, 3].map(eroDay), ...(ero45.status === "fulfilled" ? ero45.value : [])], fire: fireP, wssi: [...wins.values()],
-        nhc: nhc.products || [], aq: aq.products.filter((p) => p.kind === "aqfcst"), gauges: gaugeR.status === "fulfilled" ? gaugeR.value : [], alerts: alertsR.status === "fulfilled" ? (alertsR.value.features || []).map((f) => f.properties) : [],
+        nhc: nhc.products || [], aq: air ? aq.products.filter((p) => p.kind === "aqfcst") : [], gauges: gaugeR.status === "fulfilled" ? gaugeR.value : [], alerts: alertsR.status === "fulfilled" ? (alertsR.value.features || []).map((f) => f.properties) : [],
         grid, gridInfo: gridR.status === "fulfilled" ? { office: gridR.value.office, cell: gridR.value.grid, updated: gridR.value.updated } : null,
         errors: { alerts: alertsR.status === "rejected" ? alertsR.reason.message : null, grid: gridR.status === "rejected" ? gridR.reason.message : null } };
       outlookCache.data = data; outlookCache.at = Date.now(); return data;
