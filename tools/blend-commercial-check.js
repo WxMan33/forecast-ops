@@ -186,6 +186,9 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
         return { head: i < 0 ? '' : th[i].textContent.replace(/\s+/g, ' ').trim(), cells: [...document.querySelectorAll('#daily tbody tr')].map((r) => (r.children[i] || {}).textContent || '') }; });
       check(/NBM PoP/.test(col.head) && col.cells[0] === '35%' && !col.cells.includes('90%'), `NBM PoP: the column says NBM PoP and day 1 shows 35% (${col.head}: ${col.cells.join(' / ')})`);
       check(/max hourly PoP is NBM PoP/.test(t.msg) && st.meteo === 0, `NBM PoP: the source line names it; still no Open-Meteo (${t.msg.slice(-80)})`);
+      { const lab = await p.evaluate(() => ({ tab: [...document.querySelectorAll('#tabs .tab')].map((b) => b.textContent.trim()).find((x) => /precip chance/i.test(x)) || '',
+          tile: [...document.querySelectorAll('#tiles .tile')].map((e) => e.innerText.replace(/\s+/g, ' ')).find((x) => /24 h precip/i.test(x)) || '' }));
+        check(/^precip chance \(nbm\)$/i.test(lab.tab) && /max hourly NBM PoP 35%/.test(lab.tile), `NBM PoP: the chart tab and the 24 h tile say NBM (${lab.tab} | ${lab.tile})`); }
       check(!st.errors.length, `NBM PoP: no page errors ${st.errors.join(' | ')}`);
       await ctx.close(); }
     { const { ctx, p, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { ring: true });
@@ -207,6 +210,8 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       check(!st.errors.length, `downtown: no page errors ${st.errors.join(' | ')}`);
       await ctx.close(); }
     { const { ctx, p, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { profile: 'personal' });
+      { const tab = await p.evaluate(() => [...document.querySelectorAll('#tabs .tab')].map((b) => b.textContent.trim()).find((x) => /precip chance/i.test(x)) || '');
+        check(/^precip chance$/i.test(tab) && !/NBM PoP/.test(t.body), `personal: labels unchanged, no NBM PoP wording (${tab})`); }
       check(st.meteo > 0 && !/Commercial profile/.test(t.msg), `control, personal profile: Open-Meteo is requested as before (${st.meteo}), no commercial line`);
       const a = await p.evaluate(() => ({ search: location.search, links: [...document.querySelectorAll('a[href]')].map((x) => x.href).filter((h) => /[?&]data=/.test(h) && h.split('#')[0] !== location.href.split('#')[0]) })); // in-page jumps (#timingCard) are this page
       check(/[?&]data=personal(&|$)/.test(a.search), `personal profile: the page's own address keeps data=personal, so a reload stays on it (${a.search})`);
