@@ -228,6 +228,7 @@ jobs:
           node tools/threats-county-lines-check.js http://localhost:8765
           node tools/threats-daycards-check.js http://localhost:8765 /tmp/threats-daycards
           node tools/threats-gauge-hydrograph-check.js http://localhost:8765 /tmp/threats-gauge-hydrograph
+          node tools/threats-ero-alone-check.js http://localhost:8765
       - name: Severe and Storm timing public pages (no Open-Meteo; model guidance only with ?data=personal; NOAA NBM thunder chance; NWS alerts URLs NWS accepts)
         run: npm install --no-save playwright@1.48.2 && npx playwright install chromium && node tools/severe-public-check.js && node tools/nbm-thunder-check.js && node tools/alerts-url-check.js
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
