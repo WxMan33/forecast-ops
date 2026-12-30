@@ -19,10 +19,10 @@
   const PALETTES = {
     light: { name: "light", bg: "#ffffff", text: "#0f172a", muted: "#475569", rule: "#d7dde5", ruleSoft: "#eef1f5", panel: "#f8fafc", border: "#cbd5e1",
       pop: "#0b4f78", temp: "#d4553b", wind: "#127a6c", limit: "#334155", red: "#c62828", sel: "#0b6bcb", dotRing: "#ffffff", lowThroughout: "#0f172a",
-      band: { rain: "#3aa757", mix: "#e25ca4", snow: "#3b82f6" }, bandAlpha: 0.18, tier: ["", "#cdd2d8", "#f2cc3d", "#ef8a1f", "#d42a2a"], tierText: ["", "#17202a", "#17202a", "#17202a", "#ffffff"], tierEdge: "#6b7682", gap: "#e2e8f0" },
+      band: { rain: "#3aa757", mix: "#e25ca4", snow: "#3b82f6" }, bandAlpha: 0.18, tier: ["", "#cdd2d8", "#f2cc3d", "#ef8a1f", "#d42a2a"], tierText: ["", "#17202a", "#17202a", "#17202a", "#ffffff"], tierEdge: "#6b7682", edged: [1, 2, 3], gap: "#e2e8f0" },
     dark: { name: "dark", bg: "#0a0f1a", text: "#f1f5f9", muted: "#aab6c8", rule: "#2b3850", ruleSoft: "#1d2840", panel: "#111a2b", border: "#2e3c56",
       pop: "#8fd6ff", temp: "#ff8f75", wind: "#45d6c2", limit: "#d5dde8", red: "#ff6b6b", sel: "#7cc4ff", dotRing: "#111a2b", lowThroughout: "#f1f5f9",
-      band: { rain: "#4cc76c", mix: "#f06fb5", snow: "#5b9dff" }, bandAlpha: 0.3, tier: ["", "#9aa4af", "#f0c93a", "#f2822c", "#e72336"], tierText: ["", "#17202a", "#17202a", "#17202a", "#ffffff"], tierEdge: null, gap: "#27334a" },
+      band: { rain: "#4cc76c", mix: "#f06fb5", snow: "#5b9dff" }, bandAlpha: 0.3, tier: ["", "#9aa4af", "#f0c93a", "#f2822c", "#e72336"], tierText: ["", "#17202a", "#17202a", "#17202a", "#ffffff"], tierEdge: null, edged: [], gap: "#27334a" },
   };
   let C = PALETTES.light;
   const FONT = (w, px) => `${w} ${px}px Archivo, "Segoe UI", system-ui, sans-serif`;
@@ -161,7 +161,7 @@
       const keyItems = (items) => { let kx = x + 24; items.forEach(([kind, color, label]) => { const ky = y + 84;
         if (kind === "line" || kind === "dash" || kind === "dot") { g.strokeStyle = color; g.lineWidth = kind === "dot" ? 3 : 5; g.setLineDash(kind === "dash" ? [12, 8] : kind === "dot" ? [3, 6] : []); line(kx, ky - 8, kx + 40, ky - 8); g.setLineDash([]); kx += 50; }
         else if (kind === "box") { g.globalAlpha = 0.35; g.fillStyle = color; g.fillRect(kx, ky - 22, 26, 26); g.globalAlpha = 1; kx += 34; }
-        else if (kind === "solid") { g.fillStyle = color; g.fillRect(kx, ky - 22, 26, 26); if (color === C.tier[1] && C.tierEdge) { g.strokeStyle = C.tierEdge; g.lineWidth = 1.5; g.strokeRect(kx, ky - 22, 26, 26); } kx += 34; }
+        else if (kind === "solid") { g.fillStyle = color; g.fillRect(kx, ky - 22, 26, 26); if (C.tierEdge && C.edged.some((v) => color === C.tier[v])) { g.strokeStyle = C.tierEdge; g.lineWidth = 1.5; g.strokeRect(kx, ky - 22, 26, 26); } kx += 34; }
         else if (kind === "gapdash") { g.save(); g.setLineDash([5, 4]); g.strokeStyle = C.muted; g.lineWidth = 2; g.strokeRect(kx + 1, ky - 21, 24, 24); g.restore(); kx += 34; }
         else if (kind === "gap") { g.fillStyle = C.gap; g.fillRect(kx, ky - 22, 26, 26); kx += 34; }
         else if (kind === "between") { g.globalAlpha = 0.5; g.fillStyle = C.muted; g.fillRect(kx, ky - 22, 26, 26); g.globalAlpha = 1; kx += 34; }
@@ -238,7 +238,7 @@
           [1, 2, 3, 4].forEach((v) => { g.strokeStyle = C.ruleSoft; g.lineWidth = 1.5; line(L, yy(v), R, yy(v)); text(["", "Low", "Marg", "Elev", "High"][v], L - 12, yy(v) + 8, { font: FONT(600, 22), color: C.muted, align: "right" }); });
           gapRuns(levels.map((v) => v == null), true);
           levels.forEach((v, j) => { if (v == null) return;
-            g.fillStyle = C.tier[v]; roundRect(X(j) - bw * 0.36, yy(v), bw * 0.72, B - yy(v), 4); g.fill(); if (v === 1 && C.tierEdge) { g.strokeStyle = C.tierEdge; g.lineWidth = 1.5; g.stroke(); } text(bw >= 80 ? ["", "Low", "Marg", "Elev", "High"][v] : ["", "L", "M", "E", "H"][v], X(j), B - 12, { font: FONT(800, 20), color: C.tierText[v], align: "center" }); });
+            g.fillStyle = C.tier[v]; roundRect(X(j) - bw * 0.36, yy(v), bw * 0.72, B - yy(v), 4); g.fill(); if (C.tierEdge && C.edged.includes(v)) { g.strokeStyle = C.tierEdge; g.lineWidth = 1.5; g.stroke(); } text(bw >= 80 ? ["", "Low", "Marg", "Elev", "High"][v] : ["", "L", "M", "E", "H"][v], X(j), B - 12, { font: FONT(800, 20), color: C.tierText[v], align: "center" }); });
         }
       }
       /* no sunrise / sunset line in the chart panels: the header's daylight line gives the times (owner direction, #76) */

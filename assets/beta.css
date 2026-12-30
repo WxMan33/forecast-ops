@@ -971,8 +971,8 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .evc-flag-high path{stroke:#d12f2f;stroke-width:2.2}.evc-flag-high text{fill:#d12f2f}
 /* lightning potential: discrete blocks on the shared --lt-* scale (assets/ops.css), each with its tier word, so the
    tier never rests on colour alone; bar height carries the order too. Low is outlined (pale on a light page). */
-.evc-tier{stroke:none}.evc-tier-1{fill:var(--lt-low);stroke:var(--lt-edge);stroke-width:1}.evc-tier-2{fill:var(--lt-marginal)}.evc-tier-3{fill:var(--lt-elevated)}.evc-tier-4{fill:var(--lt-high)}
-.evc-key .k-tier{width:14px;height:14px;border-radius:2px;box-sizing:border-box}.evc-key .k-t1{background:var(--lt-low);border:1px solid var(--lt-edge)}.evc-key .k-t2{background:var(--lt-marginal)}.evc-key .k-t3{background:var(--lt-elevated)}.evc-key .k-t4{background:var(--lt-high)}
+.evc-tier{stroke:none}.evc-tier-1{fill:var(--lt-low);stroke:var(--lt-edge);stroke-width:1}.evc-tier-2{fill:var(--lt-marginal);stroke:var(--lt-edge);stroke-width:1}.evc-tier-3{fill:var(--lt-elevated);stroke:var(--lt-edge);stroke-width:1}.evc-tier-4{fill:var(--lt-high)}
+.evc-key .k-tier{width:14px;height:14px;border-radius:2px;box-sizing:border-box}.evc-key .k-t1{background:var(--lt-low);border:1px solid var(--lt-edge)}.evc-key .k-t2{background:var(--lt-marginal);border:1px solid var(--lt-edge)}.evc-key .k-t3{background:var(--lt-elevated);border:1px solid var(--lt-edge)}.evc-key .k-t4{background:var(--lt-high)}
 .evc-key .k-tnone{background:none;border:1.5px dashed var(--lt-none)}
 .evc-lightning .evc-gap{fill:none;stroke:var(--lt-none);stroke-width:1.5;stroke-dasharray:4 3;opacity:1}
 .evc-tiertext{font:700 12px var(--bx-font);fill:var(--lt-ink)}.evc-tiertext.evc-tt4{fill:var(--lt-ink-high);paint-order:stroke;stroke:#5a0f16;stroke-width:2px}
