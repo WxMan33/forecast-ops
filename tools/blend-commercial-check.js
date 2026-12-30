@@ -41,6 +41,12 @@ function longNbm() { const f = at('nbm', 4), last = Date.parse(f.times[f.times.l
   for (let m = last + 6 * 3600e3; m <= end; m += 6 * 3600e3) add.push(new Date(m).toISOString().slice(0, 16) + 'Z');
   f.points.forEach((p) => Object.values(p.members).forEach((b) => Object.keys(b.hourly).forEach((k) => { const a = b.hourly[k]; b.hourly[k] = a.concat(add.map(() => a[a.length - 1])); })));
   f.times = f.times.concat(add); f.synthetic = 'NBM run extended to 11 days for tools/blend-commercial-check.js'; return f; }
+/* NBM PoP (SYNTHETIC values, labelled): the 4 h old NBM sample with the collector's nbm_pop field added, 35 % in every
+   1 h window to f048 and a 90 % 6 h window after it, which must never reach an hourly figure */
+function popNbm() { const f = at('nbm', 4), c = Date.parse(f.cycle); f.units = { ...f.units, nbm_pop: '%' };
+  f.points.forEach((p) => Object.values(p.members).forEach((b) => { b.hourly.nbm_pop = f.times.map((t) => (Date.parse(t) - c <= 48 * 3600e3 ? 35 : null));
+    b.intervals = { ...(b.intervals || {}), nbm_pop: [{ s: new Date(c + 48 * 3600e3).toISOString().slice(0, 16) + 'Z', e: new Date(c + 54 * 3600e3).toISOString().slice(0, 16) + 'Z', v: 90 }] }; }));
+  f.synthetic = 'NBM PoP values are synthetic (tools/blend-commercial-check.js)'; return f; }
 /* a synthetic RRFS point feed at CVG (schema 1, as feeds/rrfs-cvg.json) */
 const RRFS_AT = { lat: 39.04456, lon: -84.67229 };
 function rrfsFeed(ageH = 3) { const init = Math.floor((NOW - ageH * 3600e3) / 3600e3) * 3600e3, n = 61, row = (f) => Array.from({ length: n }, (_, i) => f(i));
@@ -119,6 +125,14 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       `module: every source unpublished -> nothing used, each named with a reason (${got.missing.map((m) => m.why).join('; ')})`);
     check(PS.SOURCES.every((s) => require('../assets/ops-core.js').config.blend.models.concat(require('../assets/ops-core.js').config.blend.extra).some((m) => m.id === s.id)),
       'module: every point source takes a slot the Model Blend already has (no new weight)'); }
+  /* NBM PoP: its 1 h windows become NBM's hourly precipitation probability, credited as NBM PoP; its 6 h window never does */
+  { const P = require('../assets/ops-point.js'), f = popNbm(), ms = f.times.map((t) => Date.parse(t)).filter((m, i, a) => i === 0 || m - a[i - 1] === 3600e3);
+    const B = { ms, models: {} }, got = PS.assemble(B, { files: PS.SOURCES.map((s) => (s.file === 'nbm' ? f : null)), RF: null, where: RRFS_AT, params: {}, P, now: NOW });
+    const pp = ((B.models.ncep_nbm_conus || { h: {} }).h.precipitation_probability || []).filter((v) => v != null);
+    check(pp.length > 0 && pp.every((v) => v === 35), `module: NBM PoP fills NBM's hourly precipitation probability, never the 6 h window (${[...new Set(pp)].join(',') || 'none'})`);
+    check(got.used.some((u) => u.id === 'ncep_nbm_conus' && u.pop === 'NBM PoP') && /max hourly PoP is NBM PoP/.test(PS.summary(got, true)), `module: the source line names NBM PoP (${PS.summary(got, true).slice(-90)})`);
+    const B2 = { ms, models: {} }, g2 = PS.assemble(B2, { files: PS.SOURCES.map((s) => (s.file === 'nbm' ? at('nbm', 4) : null)), RF: null, where: RRFS_AT, params: {}, P, now: NOW });
+    check(!g2.used.some((u) => u.pop) && !/NBM PoP/.test(PS.summary(g2, true)), 'module: a file without nbm_pop credits no NBM PoP'); }
 
   await new Promise((r) => server.listen(0, '127.0.0.1', r)); const base = 'http://127.0.0.1:' + server.address().port, browser = await chromium.launch();
   try {
@@ -145,6 +159,14 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       check(/AM fog nearby/.test(t.body) && /LUK/.test(t.body), 'CVG airport + HRRR file: the day row shows fog nearby at LUK (synthetic fog, 4-8 AM)');
       check(!/HRRR/.test(t.use), `CVG airport + HRRR file: HRRR is still not in the blend (In use: ${t.use})`);
       check(!st.errors.length, `CVG airport + HRRR file: no page errors ${st.errors.join(' | ')}`);
+      await ctx.close(); }
+    /* NBM PoP on the page: the day table's max hourly column is headed NBM PoP and shows NBM's hourly chance (35 %), never its 6 h window (90 %) */
+    { const { ctx, p, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { nbm: popNbm() });
+      const col = await p.evaluate(() => { const th = [...document.querySelectorAll('#daily thead th')], i = th.findIndex((h) => /Max hourly/.test(h.textContent));
+        return { head: i < 0 ? '' : th[i].textContent.replace(/\s+/g, ' ').trim(), cells: [...document.querySelectorAll('#daily tbody tr')].map((r) => (r.children[i] || {}).textContent || '') }; });
+      check(/NBM PoP/.test(col.head) && col.cells[0] === '35%' && !col.cells.includes('90%'), `NBM PoP: the column says NBM PoP and day 1 shows 35% (${col.head}: ${col.cells.join(' / ')})`);
+      check(/max hourly PoP is NBM PoP/.test(t.msg) && st.meteo === 0, `NBM PoP: the source line names it; still no Open-Meteo (${t.msg.slice(-80)})`);
+      check(!st.errors.length, `NBM PoP: no page errors ${st.errors.join(' | ')}`);
       await ctx.close(); }
     { const { ctx, p, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { ring: true });
       const cell = await p.evaluate(() => [...document.querySelectorAll('td[title*="egional"]')].map((td) => td.title + ' | ' + td.textContent.replace(/\s+/g, ' ')));
