@@ -110,6 +110,29 @@ async function event(browser, base, ev, opts) { const { ctx, p, st } = await ope
       check(!/Open-Meteo/.test(o.text), 'commercial, 8 days out: the outlook names no Open-Meteo');
       check(!st.errors.length, `commercial, 8 days out: no page errors${st.errors.length ? ' (' + st.errors[0] + ')' : ''}`);
       await ctx.close(); }
+    /* 1b. ws13's cross-product gate, by source (option C): Event Manager's rain chance and Model Blend's max hourly PoP for the
+       event's day agree where they come from the same source (Event Manager's peak over the event hours never above Blend's
+       day max); where Event Manager's comes from the NWS grid (a 6/12-h period chance) it is labelled so, and Blend's isn't */
+    for (const d of [3, 5]) { const ev = at(d, `ev_pp${d}`), day = ev.times.start.slice(0, 10), { ctx } = await event(browser, base, ev, { points: LONG });
+      const em = await ctx.pages()[0].evaluate(() => [...document.querySelectorAll('[data-row="rain"]')].map((x) => ({ v: (x.querySelector('[data-peak]') || {}).textContent || '', src: (x.querySelector('[data-pop-src]') || { dataset: {} }).dataset.popSrc || '' })));
+      await ctx.close();
+      const { ctx: bc, p: bp } = await open(browser, base, { points: LONG, seed: false });
+      await bp.goto(`${base}/blend.html?${new URLSearchParams({ data: 'commercial', lat: AIR.loc.lat, lon: AIR.loc.lon, name: AIR.loc.name })}`);
+      for (let i = 0; i < 160 && !(await bp.evaluate(() => document.querySelectorAll('#daily tbody tr[data-k]').length).catch(() => 0)); i++) { await bp.clock.runFor(250); await new Promise((r) => setTimeout(r, 25)); }
+      await bp.clock.runFor(1500);
+      const bl = await bp.evaluate((k) => { const c = [...document.querySelectorAll('#daily thead th')].findIndex((x) => /^Max hourly/.test(x.textContent)), r = document.querySelector(`#daily tbody tr[data-k="${k}"]`);
+        return r && r.cells[c] ? r.cells[c].textContent.trim() : null; }, day);
+      await bc.close();
+      const pc = (t) => (/^(\d+)%$/.test(t.trim()) ? +t.trim().slice(0, -1) : null), blV = pc(bl || ''), withV = em.filter((x) => pc(x.v) != null);
+      check(bl != null && withV.length > 0 && withV.every((x) => x.src === 'nws' || (blV != null && pc(x.v) <= blV)),
+        `+${d} days (${day}): Event Manager's rain chance matches Blend where the source is the same, and is labelled "NWS period chance" where it isn't (Blend ${bl}; Event Manager ${withV.map((x) => x.v + (x.src ? ' [' + x.src + ']' : '')).join(', ')})`); }
+    /* 1c. the outlook names its number honestly: the peak hourly chance, never "whole day", and its source when it is NWS */
+    { const { ctx, o } = await event(browser, base, at(8, 'ev_ol8'), { points: LONG });
+      const lab = await ctx.pages()[0].evaluate(() => [...document.querySelectorAll('#outlook .ev-ol-day[data-day]')].map((c) => { const dt = [...c.querySelectorAll('dt')].find((x) => /chance/i.test(x.textContent));
+        return { dt: dt ? dt.textContent.replace(/\s+/g, ' ').trim() : '', v: ((c.querySelector('[data-ol-pop]') || {}).textContent || '').trim() }; }));
+      await ctx.close();
+      check(lab.length > 0 && lab.every((x) => /^Peak hourly chance/.test(x.dt) && !/whole day/i.test(x.dt)) && !/Chance of precipitation, whole day/.test(o.text),
+        `outlook: the chance is labelled "Peak hourly chance", not "whole day" (${lab.map((x) => x.dt + ' = ' + x.v).join('; ') || 'no card'})`); }
     /* 2. the same event when the files end inside the hourly range (7-day runs): the timing-only outlook, never a failure */
     { const { ctx, o } = await event(browser, base, at(8, 'ev_o8s'), { points: SHORT });
       check(o.state === 'later' && /Forecast figures start when guidance reaches the event's dates/.test(o.text) && !/could not be loaded/.test(o.text),

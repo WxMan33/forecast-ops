@@ -15,6 +15,8 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const pct5 = (v) => (fin(v) ? Math.max(0, Math.min(100, Math.round(v / 5) * 5)) : null);
 
+  /* the PoP's source label (OpsCore blend.popSource), when OpsCore is loaded */
+  const popSrcOf = (d) => (root.OpsCore && root.OpsCore.blend && root.OpsCore.blend.popSource ? root.OpsCore.blend.popSource(d.popSrc) : null);
   /* the likely type for one day, only when the guidance supports it */
   function dayType(r) {
     if (!fin(r.pop) && !fin(r.qpf)) return { kind: "unknown", text: "Precipitation type: not available" };
@@ -44,7 +46,7 @@
     const lastDaily = rows && rows.length ? rows[rows.length - 1].k : null;
     const days = dates.map((d) => { const r = byDay.get(d.k);
       if (!r) return { k: d.k, parts: d.parts, covered: false };
-      return { k: d.k, parts: d.parts, covered: true, hi: fin(r.hi) ? Math.round(r.hi) : null, lo: fin(r.lo) ? Math.round(r.lo) : null, pop: pct5(r.pop), type: dayType(r) }; });
+      return { k: d.k, parts: d.parts, covered: true, hi: fin(r.hi) ? Math.round(r.hi) : null, lo: fin(r.lo) ? Math.round(r.lo) : null, pop: pct5(r.pop), popSrc: r.popSrc || null, type: dayType(r) }; });
     const outlookAt = Math.max(now, all.startMs - (OUTLOOK_DAYS - 1) * D);
     /* past the daily outlook: the whole event starts after its last day (known from the rows, or by date when the
        outlook was not loaded because the event is too far out) */
@@ -69,7 +71,7 @@
       <p class="bx-note">The daily outlook could not be loaded just now. ${timing}</p>${remind}</div>`;
     const cards = m.days.map((d) => d.covered ? `<div class="ev-ol-day" data-day="${esc(d.k)}"><div class="ev-ol-date">${esc(f.dayName(d.k))}<span class="bx-note"> · ${esc(d.parts.join(", "))}</span></div>
         <dl class="ev-ol-vals"><div><dt>High / low</dt><dd><b>${d.hi == null ? "No data" : d.hi + "°"}</b> / <b>${d.lo == null ? "No data" : d.lo + "°"}</b></dd></div>
-        <div><dt>Chance of precipitation, whole day</dt><dd><b data-ol-pop>${d.pop == null ? "No data" : d.pop + "%"}</b></dd></div></dl>
+        <div><dt>Peak hourly chance${(() => { const s = popSrcOf(d); return s ? ` <span class="bx-note" data-pop-src="${s.key}">(${esc(s.text)})</span>` : ""; })()}</dt><dd><b data-ol-pop>${d.pop == null ? "No data" : d.pop + "%"}</b></dd></div></dl>
         <p class="ev-ol-type" data-ol-type="${d.type.kind}">${esc(d.type.text)}</p>
         <p class="bx-note ev-ol-period">For the whole day, midnight to midnight venue time, not the event hours.</p></div>`
       : `<div class="ev-ol-day ev-ol-out" data-day="${esc(d.k)}"><div class="ev-ol-date">${esc(f.dayName(d.k))}<span class="bx-note"> · ${esc(d.parts.join(", "))}</span></div><p class="bx-note">Past the 10-day outlook: no numbers yet.</p></div>`).join("");

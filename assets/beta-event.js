@@ -437,7 +437,7 @@
       const L = P.lightning, lw = lightAll.off ? "Not available" : L.state === "limited" ? `${L.word} · limited guidance` : L.word;
       const lim = !past && PL && PL.sum && PL.sum.chips[p.label], chip = lim ? `<div class="ev-limchip" data-limchip>Your limits: ${esc(lim.join(", "))}</div>` : "";
       return `<div class="bx-phase ${past ? "past" : ""}" data-phase="${esc(p.key)}"><div>${partHead(p, i, tz)}<div class="ps">${status}</div></div><div class="tp">${temp}</div>
-        <div class="mt">${chip}<span data-row="rain">Rain <span class="nw"><b data-peak>${esc(P.peakPop ? (U.pctNone(P.peakPop.v) ? "No rain expected" : U.pct(P.peakPop.v)) : "No data")}</b>${P.peakPop && !U.pctNone(P.peakPop.v) ? ` <span class="bx-note">${esc(BUI.hourWindow(P.peakPop.at, tz))}</span>` : ""}</span></span><span data-row="light">Lightning: <b data-light>${esc(lw)}</b></span><span data-row="gust">Gusts to <b>${esc(P.gust ? mph(P.gust.v) : "No data")}</b></span></div></div>`;
+        <div class="mt">${chip}<span data-row="rain">Rain <span class="nw"><b data-peak>${esc(P.peakPop ? (U.pctNone(P.peakPop.v) ? "No rain expected" : U.pct(P.peakPop.v)) : "No data")}</b>${P.peakPop && !U.pctNone(P.peakPop.v) ? ` <span class="bx-note">${esc(BUI.hourWindow(P.peakPop.at, tz))}</span>` : ""}${popSrcNote(P.peakPop)}</span></span><span data-row="light">Lightning: <b data-light>${esc(lw)}</b></span><span data-row="gust">Gusts to <b>${esc(P.gust ? mph(P.gust.v) : "No data")}</b></span></div></div>`;
     }).join("");
     {
       $("nwsEv").innerHTML = thunderNote(nwsTh, lightAll, tz); }
@@ -505,6 +505,8 @@
   };
   /* ---- the briefing's callouts: rain, lightning potential, and the third concern (gusts against the venue limit unless
      another hazard ranks higher), then the next check. Values come from the briefing engine and the attention model. ---- */
+  /* where a rain chance came from: an NWS period chance (6 or 12 h, repeated per hour) is named so, not "hourly" */
+  const popSrcNote = (pk) => { const s = pk && C.blend.popSource ? C.blend.popSource(pk.src) : null; return s ? ` <span class="bx-note" data-pop-src="${s.key}">${esc(s.text)}</span>` : ""; };
   function callouts({ A, PS, live, peak, lightAll, op = null, R, tz, now, gapText = "", gapAll = "", PR = plannerRows(null) }) {
     /* the lead above already gives the primary concern's hours; its callout keeps only where in the schedule it falls */
     const item = (k) => A.items.find((x) => x.key === k), when = (it) => { const f = BUI.focusOf(it, A.phases), lead = A.items[0] === it && f.text;
@@ -519,9 +521,9 @@
       return it && it.word ? `<span class="bx-note ev-impact" data-impact><b>${esc(it.word)}.</b> ${esc(line || "")}</span>` : ""; };
     const sub = (it) => (it === primary && it.word ? impact(it) : `<span class="bx-note">${it && it.word ? `<b>${esc(it.word)}.</b> ` : ""}${esc(when(it))}</span>`);
     /* the rain number is the highest single-hour chance of rain (HourlyModel.phaseSummaries peakPop), so it says so */
-    const rainDd = rain ? `<dd${tierCls(rain)}>Up to ${esc(U.pct(peak ? peak.v : (rain.peak && rain.peak.v)))} in the likeliest hour${sub(rain)}</dd>`
-      : peak && gapText ? `<dd class="ev-c" data-incomplete>Up to ${esc(U.pct(peak.v))} in hours with guidance<span class="bx-note">${esc(gapText)}.</span></dd>`
-      : peak ? `<dd class="ev-c">Peak hourly ${esc(U.pct(peak.v))}<span class="bx-note">${esc(fmt.day(peak.at, tz))}, ${esc(BUI.hourWindow(peak.at, tz))} · no rain concern for the plan</span></dd>`
+    const rainDd = rain ? `<dd${tierCls(rain)}>Up to ${esc(U.pct(peak ? peak.v : (rain.peak && rain.peak.v)))} in the likeliest hour${popSrcNote(peak)}${sub(rain)}</dd>`
+      : peak && gapText ? `<dd class="ev-c" data-incomplete>Up to ${esc(U.pct(peak.v))} in hours with guidance${popSrcNote(peak)}<span class="bx-note">${esc(gapText)}.</span></dd>`
+      : peak ? `<dd class="ev-c">${(() => { const s = C.blend.popSource ? C.blend.popSource(peak.src) : null; return s && s.key === "nws" ? `<span data-pop-src="nws">${esc(s.text)}</span>` : s ? `Peak hourly (<span data-pop-src="mixed">${esc(s.text)}</span>)` : "Peak hourly"; })()} ${esc(U.pct(peak.v))}<span class="bx-note">${esc(fmt.day(peak.at, tz))}, ${esc(BUI.hourWindow(peak.at, tz))} · no rain concern for the plan</span></dd>`
       : `<dd class="ev-c">${live.length ? "Unavailable" : "Not in range yet"}<span class="bx-note">${live.length ? "No hourly rain chance came back for these hours (not zero). Try <span aria-hidden='true'>↻</span> later." : ""}</span></dd>`;
     const lnote = gapAll && lightAll.limited && lightAll.base === "Low" ? "Low is not zero; some hours have no data." : lightAll.note; // shorter when the lead already names the missing hours
     /* NBM thunder tiers on the commercial profile are placeholders until reviewed: said on the row itself */

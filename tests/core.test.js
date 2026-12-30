@@ -21,6 +21,14 @@ near(S.stp(1500, 500, 150, 20 / MS), 1, 1e-9, "STP unity case");
 near(S.scp(1000, 50, 20 / MS), 1, 1e-9, "SCP unity case");
 near(S.fromDir({ u: 0, v: -10 }), 0, 1e-9, "wind from north");
 
+/* ---------- the PoP's source is labelled (ws13's gate, option C): NWS gridpoint PoP is a 6/12-h period chance ---------- */
+{ const ms = [Date.UTC(2026, 0, 4, 15)], B = { ms, times: ["2026-01-04T15:00"], models: { nws_grid: { kind: "nws", h: { precipitation_probability: [70], temperature_2m: [5] } }, ncep_nbm_conus: { kind: "point", h: { precipitation_probability: [40], temperature_2m: [6] } } } };
+  const r1 = C.blend.windowRow(B, { nws_grid: 1 }, [0], [0]), r2 = C.blend.windowRow(B, { nws_grid: 1, ncep_nbm_conus: 1 }, [0], [0]), r3 = C.blend.windowRow(B, { ncep_nbm_conus: 1 }, [0], [0]);
+  eq([r1.pop, r1.popSrc, C.blend.popSource(r1.popSrc)], [70, ["nws_grid"], { key: "nws", text: "NWS period chance" }], "PoP from the NWS grid only: labelled an NWS period chance, value unchanged");
+  eq([r2.pop, C.blend.popSource(r2.popSrc).key], [55, "mixed"], "NBM and NWS together: labelled as both, the same blended value as before");
+  eq([r3.pop, C.blend.popSource(r3.popSrc)], [40, null], "NBM PoP alone: no source label");
+  eq(C.blend.popSource(["nws"]).key, "nws", "the personal profile's NWS id is named the same way"); }
+
 /* ---------- signal and data completeness are separate ---------- */
 eq(S.assess({ cape: 50, bs6: null, srh1: null, srh3: null, lcl: 900 }), { tier: "normal", limited: true, missing: ["0–6 km shear", "0–1 km SRH", "0–3 km SRH"] }, "severe: low CAPE with no winds is LOW *and* limited");
 eq(S.assess({ cape: 1500, bs6: 45, srh1: null, srh3: null, lcl: 800, scp: null, stp: null }).tier, "prepare", "severe: elevated from CAPE+shear even with SRH missing");

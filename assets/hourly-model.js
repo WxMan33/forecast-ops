@@ -47,7 +47,7 @@
     /* an amount can't be negative: a source's small negative hourly accumulation (Open-Meteo sometimes spreads an upstream
        multi-hour total that way) would otherwise blend to a little below zero and print as "-0.00" */
     const amt = (x) => (fin(x) ? Math.max(0, x) : x);
-    const val = { temp: r.hi, tempR: r.hiR, feel: r.feel, dew: r.dew, pop: r.pop, qpf: amt(r.qpf), sn: amt(r.sn), wind: r.wind, windDir: r.windDir, windCalm: r.windCalm, windVariable: r.windVariable, gust: r.gust, chance: r.chance ? r.chance.v / 100 : null, chanceInfo: r.chance || null };
+    const val = { temp: r.hi, tempR: r.hiR, feel: r.feel, dew: r.dew, pop: r.pop, popSrc: r.popSrc, qpf: amt(r.qpf), sn: amt(r.sn), wind: r.wind, windDir: r.windDir, windCalm: r.windCalm, windVariable: r.windVariable, gust: r.gust, chance: r.chance ? r.chance.v / 100 : null, chanceInfo: r.chance || null };
     const has = ["temp", "feel", "pop", "qpf", "wind", "gust"].some((k) => fin(val[k]));
     return { ms, i, state: has ? "ok" : "nodata", ...val, n: r.contrib.length, contrib: r.contrib, parts: r.parts, prorated: r.prorated, thunder: th ? th.at(ms) : null };
   }
@@ -135,7 +135,7 @@
       const lightning = !idxAt.length ? { word: "Unavailable", state: "missing" } : !thI.length ? { word: "Unavailable", state: "missing", why: "No lightning guidance reaches these hours" }
         : { word: S.lightningWord(hrs[worst].thunder), tier: hrs[worst].thunder, at: hrs[worst].ms, state: thI.length < idxAt.length ? "limited" : "ok", missing: idxAt.length - thI.length };
       return { key: p.key, label: p.label, startMs: p.startMs, endMs: p.endMs, hours: idx.map((i) => hrs[i].ms), covered: ok.length, of: idx.length,
-        peakPop: peak == null ? null : { v: hrs[peak].pop, at: hrs[peak].ms - sh }, popMissing: ok.length - popI.length,
+        peakPop: peak == null ? null : { v: hrs[peak].pop, at: hrs[peak].ms - sh, src: hrs[peak].popSrc || null }, popMissing: ok.length - popI.length,
         temp: temps.length ? { lo: Math.min(...temps), hi: Math.max(...temps) } : null, gust: gust == null ? null : { v: hrs[gust].gust, at: hrs[gust].ms - sh }, lightning,
         level: p.level || 0, top: p.top || null, ensemble: p.r && p.r.chanceV != null ? p.r.chanceV : null };
     });

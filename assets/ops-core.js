@@ -311,6 +311,13 @@
       const tot = ids.reduce((t, id) => t + blend.w(ws, rules, id, v), 0);
       return ids.map((id) => ({ id, share: tot ? blend.w(ws, rules, id, v) / tot : 0 })).sort((a, b) => b.share - a.share);
     },
+    /* The source label for a PoP (popSrc from aggregate): null when no NWS value is in it; NWS gridpoint PoP comes in 6- or
+       12-hour periods repeated across each hour (ws14, heads-up#84 8231548533), so it is named as a period chance, never
+       "hourly". Labels only: what is blended is unchanged. */
+    popSource(src) {
+      if (!src || !src.length) return null; const n = src.filter((id) => id === "nws" || id === "nws_grid").length;
+      return !n ? null : n === src.length ? { key: "nws", text: "NWS period chance" } : { key: "mixed", text: "NBM + NWS period chance" };
+    },
     /* Hard exclusions: values that are not comparable are never mixed in. NWS hourly PoP uses a
        different threshold and period from Open-Meteo's precipitation_probability. */
     EXCLUDE: { nws: ["precipitation_probability"] },
@@ -463,6 +470,8 @@
          ~60 h). The recipe says which ensembles were wanted; ws (unloaded sources dropped) says which loaded. */
       const modelsOnlyWhy = !(modelsOnly.hi || modelsOnly.lo || modelsOnly.qpf) ? null : wantedEns.every((e) => (ws[e.id] || 0) > 0 && data.models[e.id]) ? "range" : "down";
       return {
+        /* which sources the PoP came from (ids with a share), so pages can say an NWS period chance is one (ws13's gate) */
+        popSrc: pop.v == null ? null : pop.parts.filter((p) => p.share > 0).map((p) => p.id),
         hi: hi.v, lo: lo.v, qpf: qpf.v, sn: sn.v, pop: pop.v, gust: gust.v, feel: feel.v, dew: dew.v, wind: wind.v, windDir: windDir.deg, windCalm: windDir.calm, windVariable: windDir.variable,
         hiR: [hi.p10, hi.p90], loR: [lo.p10, lo.p90], qpfR: [qpf.p10, qpf.p90], snR: [sn.p10, sn.p90],
         ensR, modelsOnly, modelsOnlyWhy,
