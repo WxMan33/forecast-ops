@@ -165,6 +165,14 @@ rc, out, after, st, _ = run_step({}, {"hrrr-sites": hr, "nbm-sites": "fail", "hr
 check(after.get("hrrr-sites", {}).get("cycle") == C18 and "hrrr-snowmaking-region" not in after and "hrrr-snowmaking-region: FAILED (feed validation)" in st,
       "points.json's sites under the region job: refused there, published as hrrr-sites")
 
+# every job the workflow can run has a cadence, so none can go stale without a warning: all of them, from the step's own
+# job selection (the catch-all list, plus ens-sites from the ENS switch), published 100 h ago
+import re as _re
+ALL_JOBS = _re.search(r'\*\) jobs="([^"]+)"', STEP).group(1).split() + ["ens-sites"]
+rc, out, after, st, _ = run_step({j: feed("2026-12-26T14:00:00Z") for j in ALL_JOBS}, {"gfs-sites": feed(C18), "gefs-sites": "fail"})
+silent = [j for j in ALL_JOBS if j != "gfs-sites" and not any(l.startswith("::warning") and f"::{j}:" in l for l in out.splitlines())]
+check(not silent and len(ALL_JOBS) >= 10, f"every job the workflow runs warns when its file is stale ({len(ALL_JOBS)} jobs; silent: {silent})")
+
 # ---- the script on its own ----
 SH = ["bash", str(HERE / "points-publish.sh")]
 CHK = f"{sys.executable} {HERE / 'points-publish-test.py'} --as-checker"
