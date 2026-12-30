@@ -41,9 +41,24 @@ for f in ("points.json", "region-snowmaking.json"):
     assert m.load_points(root / f), f"{f} must pass its own validator"
 # demo-a and demo-b: the Snowmaking resort screens' two public demo points (the Region file has them too), for NBM past
 # HRRR's 48 h and the GFS and IFS comparisons
-assert [p["id"] for p in m.load_points(root / "points.json")] == ["cvg", "den", "v001", "demo-a", "demo-b"], "the listed sites, no others"
 assert m.load_points(root / "points.json")[2] == {"id": "v001", "name": "v001", "lat": 39.08, "lon": -84.5351, "kind": "venue"}, \
     "v001: its public ID only (heads-up#84 8205181206, a one-time exception for this point)"
+# the Broadcast PoP ring: 8 points 80 km around cvg, as assets/broadcast-pop.js grid() samples, in the GEFS and ENS files only,
+# precipitation only (Model Blend's commercial Broadcast PoP reads exactly cvg plus cvg-r*: 8 of them, or it is unavailable)
+RING = [f"cvg-r{d}" for d in ("sw", "s", "se", "w", "e", "nw", "n", "ne")]
+SITES = ["cvg", "den", "v001", "demo-a", "demo-b"]
+assert [p["id"] for p in m.load_points(root / "points.json")] == SITES + RING, "the listed sites, no others"
+for mod in ("gefs", "ens"):
+    pts_ = m.load_points(root / "points.json", mod)
+    assert [p["id"] for p in pts_] == SITES + RING, mod
+    assert all(p.get("fields") == ["precipitation"] for p in pts_ if p["id"] in RING) and all("fields" not in p for p in pts_[:5]), "ring: precipitation only"
+for mod in sorted(set(m.MODELS) - {"gefs", "ens"}):
+    assert [p["id"] for p in m.load_points(root / "points.json", mod)] == SITES, f"{mod}: the ring is GEFS's and ENS's only"
+assert all("models" not in p for p in m.load_points(root / "points.json", "ens")), "the models list never reaches a feed"
+cvg_ = m.load_points(root / "points.json", "ens")[0]
+dy_, dx_ = 80 / 111.2, 80 / (111.2 * math.cos(math.radians(cvg_["lat"])))
+want_ = {(round(cvg_["lat"] + y * dy_, 4), round(cvg_["lon"] + x * dx_, 4)) for y in (-1, 0, 1) for x in (-1, 0, 1) if (y, x) != (0, 0)}
+assert {(p["lat"], p["lon"]) for p in m.load_points(root / "points.json", "ens") if p["id"] in RING} == want_, "the ring is the page's own 3x3 grid minus the centre"
 def refused(doc, text):
     try: m.check_points(doc)
     except SystemExit as e: assert text in str(e), (text, str(e)); return
@@ -70,6 +85,35 @@ refused({"points": [{**ok, "lon": "-84.5"}]}, "lon '-84.5' is outside")
 refused({"points": [{**ok, "lat": True}]}, "lat True is outside")
 try: m.load_points(root / "missing.json"); raise AssertionError("missing file accepted")
 except SystemExit as e: assert "cannot read" in str(e)
+# per-site models and fields: limited to known collectors and to those collectors' own fields
+refused({"points": [{**ok, "models": "hrrr"}]}, "models must be a non-empty list")
+refused({"points": [{**ok, "models": []}]}, "models must be a non-empty list")
+refused({"points": [{**ok, "models": ["openmeteo"]}]}, "models must be a non-empty list")
+assert m.check_points({"points": [{**ok, "models": ["gefs", "ens"]}]}), "a models list of known collectors is fine"
+refused({"points": [{**ok, "fields": "precipitation"}]}, "fields must be a non-empty list")
+refused({"points": [{**ok, "models": ["ens"], "fields": ["visibility"]}]}, "fields must be a non-empty list of its collectors' fields")
+assert m.check_points({"points": [{**ok, "models": ["ens"], "fields": ["precipitation"]}]})
+_tmp = Path(__import__("tempfile").mkdtemp()) / "p.json"
+_tmp.write_text(json.dumps({"points": [{**ok, "models": ["hrrr"]}]}))
+try: m.load_points(_tmp, "nbm"); raise AssertionError("a file with no sites for this model must stop the run")
+except SystemExit as e: assert "no sites for nbm" in str(e)
+# build_sets keeps only a site's listed fields in the feed, hourly, intervals and quality alike (a stub collector, no download)
+class _StubC:
+    def __init__(self, model, cycle, points, workers, member=None, grid=None):
+        self.points, self.spans, self.why, self.evidence, self.bytes, self.failed = points, {}, {}, [], 0, {}
+        if grid is not None: grid["g"] = [{"index": i, "lat": q["lat"], "lon": q["lon"], "dist_km": 1.0} for i, q in enumerate(points)]
+    def run(self):
+        n = len(self.points)
+        return [0, 6], {"temperature_2m": [[1.0, 2.0]] * n, "precipitation": [[None, 0.5]] * n}, {"temperature_2m": "K", "precipitation": "kg m**-2"}, None, {}, []
+_C0, m.Collector = m.Collector, _StubC
+try:
+    (fs_, _), = m.build_sets("ens", m.dt.datetime(2026, 12, 28, 12, tzinfo=m.UTC), [[{"id": "aa", "name": "A", "lat": 39.0, "lon": -84.0},
+        {"id": "bb", "name": "B", "lat": 39.5, "lon": -84.0, "fields": ["precipitation"]}]], 1)
+finally: m.Collector = _C0
+_mm = [next(iter(p_["members"].values())) for p_ in fs_["points"]]
+assert "temperature_2m" in _mm[0]["hourly"] and set(_mm[1]["hourly"]) == {"precipitation"}, _mm
+assert set(_mm[1].get("intervals", {})) <= {"precipitation"} and set(_mm[1]["quality"]) <= {"precipitation"}, _mm[1]
+assert all(set(p_) == {"id", "name", "lat", "lon", "grid", "members"} for p_ in fs_["points"]), "fields never reaches a feed's point"
 print("ok - point files")
 
 # NBM alternate-row correction: the shared helpers Collector.decode (and tools/grid-pack.py) call, on fake fields
