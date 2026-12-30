@@ -89,6 +89,8 @@ jobs:
         run: node tools/winter-ptype-strip-check.js
       - name: Winter status chip says NO DATA when no source loads (commercial profile; simulated network)
         run: node tools/winter-no-data-check.js
+      - name: Thunder NBM times when the NWS zone is unknown (UTC, said so; never Eastern by default; simulated network)
+        run: node tools/thunder-tz-check.js
       - name: Winter site timeline prototype (synthetic Dec 24 snow and snow-to-ice cases; nearby sites; phone and 320 px; simulated network)
         run: node tools/winter-timeline-check.js /tmp/winter-timeline
       - name: Official hazards on Model Blend and Severe (synthetic products; quiet, changed location, nearby-only, stale, Wed-Thu overlap, local midnight; phone)
