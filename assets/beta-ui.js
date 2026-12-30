@@ -74,12 +74,12 @@
   /* blend: false keeps a file out of the blend (HRRR here gives the winter box its precipitation type only) */
   const POINT_SOURCES = [{ file: "nbm", id: "ncep_nbm_conus", kind: "deterministic", name: "NBM", maxAgeH: 18 }, { file: "gefs", id: "gefs", kind: "ensemble", name: "GEFS", maxAgeH: 30 },
     { file: "gfs", id: "gfs_native", kind: "deterministic", name: "GFS", maxAgeH: 30 }, // same job and cadence as GEFS
-    { file: "hrrr", id: "hrrr_point", kind: "deterministic", name: "HRRR", maxAgeH: 10, blend: false },
-    /* ECMWF open data, as Model Blend reads it (assets/point-sources.js): IFS and ENS from the 00/12Z runs, AIFS from every
-       run; ages allow for ECMWF's posting delay */
+    { file: "hrrr", id: "hrrr_point", kind: "deterministic", name: "HRRR", maxAgeH: 10, blend: false }, // HRRR files come 6-hourly, about 2 h 20 min after the cycle: up to ~8.5 h old
+    /* ECMWF open data, as Model Blend reads it (assets/point-sources.js): all three files land from the 00/12Z runs only, so each
+       is kept up to 24 h, allowing for ECMWF's posting delay (14 h for AIFS assumed 6-hourly collection) */
     { file: "ifs", id: "ecmwf_ifs025", kind: "deterministic", name: "ECMWF IFS", maxAgeH: 24, ecmwf: true },
     { file: "ens", id: "ecmwf_ens", kind: "ensemble", name: "ECMWF ENS", maxAgeH: 24, ecmwf: true },
-    { file: "aifs", id: "ecmwf_aifs025_single", kind: "deterministic", name: "ECMWF AIFS", maxAgeH: 24, ecmwf: true }]; // ECMWF files are collected on the 00Z and 12Z runs only, so all three get 24 h (14 h assumed 6-hourly collection) // HRRR files come 6-hourly, about 2 h 20 min after the cycle: up to ~8.5 h old
+    { file: "aifs", id: "ecmwf_aifs025_single", kind: "deterministic", name: "ECMWF AIFS", maxAgeH: 24, ecmwf: true }];
   /* lightning potential on the commercial profile: the NBM's own thunder chance, through the isolated tier mapping
      (assets/nbm-thunder-tiers.js, 10/25/50 by owner decision). An hour without an hourly value takes the window it falls in;
      win(m) gives that window's length in hours (3 or 6 past the first 36 h), null for an hourly value, so the page can say
