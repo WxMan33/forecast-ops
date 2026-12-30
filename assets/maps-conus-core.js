@@ -165,6 +165,14 @@
   /* drawing mesh spacing in native cells: 8 on the 3 km Lambert grids; 2 on a 0.25 degree lat-lon grid, whose cells are 8x
      larger and whose Mercator y is not linear in latitude (meshError: 8 -> 0.04 cell, 2 -> 0.003 cell over the CONUS crop) */
   const meshStep = (grid) => (isLatLon(grid) ? 2 : 8);
-  const api = { VERSION, MISS, decodeTile, latlonProjector, projectorFor, isLatLon, cellMetres, meshStep, windowDiff, coarsenRegion, roundHalfEven, packIndex, packRanges, levelInfo, tileDims, tileName, levelFor, tilesFor, scaleOf, valueAt, gridMesh, meshError, lut };
+  /* how old the newest published run is: a stopped pipeline must not show its last run as current (Tri-State: maps.js refresh).
+     staleH is the model's own allowance (its run cadence plus how late its runs usually post). */
+  function runAge(index, now, staleH) {
+    const cycles = ((index && index.runs) || []).map((r) => Date.parse(r.cycle)).filter(Number.isFinite);
+    if (!cycles.length) return null;
+    const ageH = (now - Math.max(...cycles)) / 3600e3;
+    return { ageH, stale: !(ageH <= staleH) };
+  }
+  const api = { runAge, VERSION, MISS, decodeTile, latlonProjector, projectorFor, isLatLon, cellMetres, meshStep, windowDiff, coarsenRegion, roundHalfEven, packIndex, packRanges, levelInfo, tileDims, tileName, levelFor, tilesFor, scaleOf, valueAt, gridMesh, meshError, lut };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.MapsConusCore = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
