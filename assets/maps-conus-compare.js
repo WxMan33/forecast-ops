@@ -5,7 +5,7 @@
    Run totals of different lengths are flagged; a valid time one run doesn't cover is said so in that panel. */
 (function () {
   "use strict";
-  const O = window.Ops, $ = O.$, esc = O.esc, Q = new URLSearchParams(location.search), TZ = "America/New_York";
+  const O = window.Ops, MC = window.MapsCore, $ = O.$, esc = O.esc, Q = new URLSearchParams(location.search), TZ = "America/New_York";
   const DATA = window.MapsConus.DATA, SITE = DATA.replace(/\/data$/, "");   /* the same data host as the single-run viewer (assets/maps-conus.js) */
   const PHONE = () => innerWidth < 700;
   const fmtLocal = (ms) => new Date(ms).toLocaleString("en-US", { timeZone: TZ, weekday: "short", month: "short", day: "numeric", hour: "numeric", timeZoneName: "short" });
@@ -51,7 +51,7 @@
   }
   function frameSrc(k) {
     const q = new URLSearchParams({ domain: "conus", embed: "1", panel: k, run: st.run[k].id, field: st.field, ...(st.values ? {} : { values: "0" }), ...(st.shade !== 100 ? { shade: String(st.shade) } : {}) });
-    withModel(q); if (Q.get("data")) q.set("data", Q.get("data"));
+    withModel(q); if (MC.dataHost(Q)) q.set("data", MC.dataHost(Q));
     if (st.view) q.set("map", `${st.view[1].toFixed(4)},${st.view[0].toFixed(4)},${st.view[2].toFixed(2)}`);
     if (st.valid != null) q.set("valid", new Date(st.valid).toISOString());
     return `maps.html?${q.toString()}`;
@@ -97,9 +97,9 @@
   }
   function share() {
     const q = new URLSearchParams({ domain: "conus", compare: "1", a: st.run.A.id, ...(st.run.B ? { b: st.run.B.id } : {}), field: st.field, valid: new Date(st.valid).toISOString() });
-    withModel(q); if (Q.get("data")) q.set("data", Q.get("data")); if (st.view) q.set("map", `${st.view[1].toFixed(3)},${st.view[0].toFixed(3)},${st.view[2].toFixed(2)}`); if (!st.values) q.set("values", "0"); if (st.shade !== 100) q.set("shade", String(st.shade));
+    withModel(q); if (MC.dataHost(Q)) q.set("data", MC.dataHost(Q)); if (st.view) q.set("map", `${st.view[1].toFixed(3)},${st.view[0].toFixed(3)},${st.view[2].toFixed(2)}`); if (!st.values) q.set("values", "0"); if (st.shade !== 100) q.set("shade", String(st.shade));
     try { history.replaceState(null, "", `${location.pathname}?${q.toString()}`); } catch (e) { /* file:// */ }
-    const s = withModel(new URLSearchParams({ domain: "conus", run: st.run.A.id, field: st.field })); if (Q.get("data")) s.set("data", Q.get("data"));
+    const s = withModel(new URLSearchParams({ domain: "conus", run: st.run.A.id, field: st.field })); if (MC.dataHost(Q)) s.set("data", MC.dataHost(Q));
     const hA = fhAt("A", st.valid); if (hA != null) s.set("fh", String(hA)); if (st.view) s.set("map", q.get("map")); if (st.shade !== 100) s.set("shade", String(st.shade)); if (!st.values) s.set("values", "0");
     $("cmpSingle").href = `maps.html?${s.toString()}`;
   }

@@ -100,7 +100,7 @@ jobs:
         run: python tools/points-r2-plan-test.py && node tests/points-r2.test.js
       - run: node tests/forecast-clock.test.js
       - run: node tests/scoped-weights.test.js
-      - run: node tests/maps.test.js
+      - run: node tests/maps.test.js && node tests/maps-data-host.test.js
       - run: node tests/maps-loader.test.js
       - run: node tests/maps-surface.test.js
       - run: node tests/trend-archive.test.js
