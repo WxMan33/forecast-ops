@@ -584,13 +584,14 @@
     $("amtCard").innerHTML = WC.amountsHtml(r, com.tz);
     $("ptCard").innerHTML = WC.ptypeHtml(r, com.tz);
     $("models").innerHTML = WC.sourcesHtml(r);
-    comDaily();
+    comDaily(r);
   }
   /* commercial: day-by-day temperatures and the temperature chart from our GEFS and ECMWF ENS point files, at today's
      Winter weights (assets/winter-commercial-daily.js). The files load once per forecast load; nothing is filled between
-     their steps and a missing value stays missing. Snow by day is not built here. */
+     their steps and a missing value stays missing. Snow by day is NOAA NBM's alone (one model), from the forecast load's
+     NBM file: its own snowfall total and its own published 6-hour chances, never from the ensembles or rain amounts. */
   let comEns = null;
-  function comDaily() {
+  function comDaily(r) {
     const WD = window.WinterCommercialDaily, key = com.inputs.now, dCard = $("dailyTitle").closest(".card"), cCard = $("chartTitle").closest(".card");
     if (!comEns || comEns.key !== key) {
       const mine = (comEns = { key, files: null });
@@ -605,18 +606,20 @@
     const notUsed = [...R.missing, ...R.notHere].map((m) => `${esc(m.name)}: ${esc(m.why)}`).join(" · ");
     dCard.hidden = false;
     $("dailyTitle").textContent = `Day by day, within the ${+$("win").value || 72}-hour window`;
-    if (!R.members.length) {
-      $("daily").innerHTML = `<tbody><tr><td class="msg">Ensemble temperatures aren't available here (${notUsed || "no ensemble point file"}). Not in our data for this location.</td></tr></tbody>`;
-      cCard.hidden = true; if (chart) { chart.destroy(); chart = null; } return;
-    }
-    const used = Object.values(R.used).map((u) => `${esc(u.name)} (${u.members})`).join(" and ");
-    const days = WD.days(R, s, e, tz), deg = (v, c) => (v == null ? "—" : `<span class="${c}">${Math.round(v)}°</span>`);
-    $("daily").innerHTML = `<caption class="section-sub" data-wcd-sub>${esc(WD.SUB.daily)} Members: ${used}${notUsed ? ` · not used: ${notUsed}` : ""}.</caption>` +
-      `<thead><tr><th>Day</th><th>Samples</th><th>Median low</th><th>Median high</th><th>Members</th></tr></thead><tbody>` +
-      days.map((d) => { const span = esc(WD.samples(d, when));
-        return `<tr data-k="${d.k}"><td class="display" style="font-size:12px">${O.fmtDay(d.k)}</td><td class="num">${span}</td>` +
-          (d.few ? `<td class="num msg" colspan="3">too few samples for a low or high</td></tr>` :
-          `<td class="num">${deg(d.lo, "lo")}</td><td class="num">${deg(d.hi, "hi")}</td><td class="num" title="${d.gaps ? `${d.gaps} members with a missing value that day left out` : "every member complete"}">${d.used}/${d.total}</td></tr>`); }).join("") + "</tbody>";
+    /* NBM snow by day: rows are the window's local days, whatever the ensembles reach */
+    const WCm = window.WinterCommercial, nbmWhy = r.used.nbm ? "" : ([...r.missing, ...r.notHere].find((m) => m.name === "NBM") || { why: "not used" }).why;
+    const snow = WD.snowDays({ bounds: WD.dayBounds(s, e, tz), nbm: r.used.nbm ? WCm.accum(r.used.nbm.pay, "snowfall") : null, odds: r.odds, totalOver: C.nws.totalOver });
+    const have = R.members.length > 0, used = Object.values(R.used).map((u) => `${esc(u.name)} (${u.members})`).join(" and ");
+    const days = have ? WD.days(R, s, e, tz) : [], deg = (v, c) => (v == null ? "—" : `<span class="${c}">${Math.round(v)}°</span>`);
+    const tempNote = have ? `${esc(WD.SUB.daily)} Members: ${used}${notUsed ? ` · not used: ${notUsed}` : ""}.` : `Ensemble temperatures aren't available here (${notUsed || "no ensemble point file"}). Not in our data for this location.`;
+    const tempCells = (d) => !have ? `<td class="num msg" colspan="4">—</td>` : !d ? `<td class="num msg" colspan="4">no ensemble values for this day</td>` :
+      `<td class="num">${esc(WD.samples(d, when))}</td>` + (d.few ? `<td class="num msg" colspan="3">too few samples for a low or high</td>` :
+        `<td class="num">${deg(d.lo, "lo")}</td><td class="num">${deg(d.hi, "hi")}</td><td class="num" title="${d.gaps ? `${d.gaps} members with a missing value that day left out` : "every member complete"}">${d.used}/${d.total}</td>`);
+    const snowCells = (x) => `<td class="num" data-wcd-snow${x.total && !x.total.covers ? ' title="NBM does not cover the whole day"' : ""}>${WD.snowCell(x)}</td><td class="num" data-wcd-chance>${esc(WD.chanceCell(x))}</td>`;
+    $("daily").innerHTML = `<caption class="section-sub" data-wcd-sub>${tempNote} <span data-wcd-snowsub>${esc(WD.SUB.snow)}${nbmWhy ? ` NBM: ${esc(nbmWhy)}.` : ""}</span></caption>` +
+      `<thead><tr><th>Day</th><th>Samples</th><th>Median low</th><th>Median high</th><th>Members</th><th>NBM snow, one model (in)</th><th>NBM chance of 1"+ in a 6 h window</th></tr></thead><tbody>` +
+      snow.map((x) => `<tr data-k="${x.k}"><td class="display" style="font-size:12px">${O.fmtDay(x.k)}</td>${tempCells(days.find((d) => d.k === x.k))}${snowCells(x)}</tr>`).join("") + "</tbody>";
+    if (!have) { cCard.hidden = true; if (chart) { chart.destroy(); chart = null; } return; }
     /* the temperature chart: the members' 10th, 50th and 90th percentile at their own steps */
     const S = WD.series(R, s, e);
     cCard.hidden = !S.length; if (!S.length) return;
