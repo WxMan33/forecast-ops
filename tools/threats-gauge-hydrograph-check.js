@@ -149,6 +149,15 @@ const graphLoaded = (f) => f.waitForFunction(() => { const h = document.querySel
 const back = (f) => f.evaluate(() => { const T = window.__threats; T.S.sel = null; T.S.point = null; T.S.pointHits = null; T.drawAll(); });
 const GL = (lid) => { const g = G.find((x) => x[0] === lid); return [g[3], g[2]]; };
 
+/* evidence screenshots: let the map settle first, freeze CSS animations, and allow one retry. A phone screenshot timed out
+   once on CI after "fonts loaded" while the map was still redrawing (PR #274, job 162976871329). A screenshot is evidence,
+   not a check: no assertion depends on it, and a second timeout still fails the run */
+async function shot(s, target, file) {
+  await s.f.evaluate(() => new Promise((r) => { const m = window.__threats && window.__threats.map; if (!m || !m.isMoving() && m.loaded()) return r(); m.once("idle", r); setTimeout(r, 5000); })).catch(() => {});
+  const opts = { path: path.join(OUT, file), animations: "disabled", timeout: 45000 };
+  try { await target.screenshot(opts); } catch (e) { if (!/Timeout/.test(String(e))) throw e; console.log(`retrying screenshot ${file}: ${String(e).split("\n")[0]}`); await target.screenshot(opts); }
+}
+
 async function gaugeOpens(run, s, sc, lid, extra) {
   await hit(run, s, GL(lid)); await graphLoaded(s.f); const d = await panel(s.f);
   check(`${sc}: ${lid} opens its own detail (not a list)`, d.sel === "gauge-" + lid && !d.point, d);
@@ -167,11 +176,11 @@ async function gaugeOpens(run, s, sc, lid, extra) {
     check(`${sc}: synthetic gauges drawn in view`, n >= (run.dev === "phone" ? 3 : 5), n);
     // A: standalone
     await gaugeOpens(run, s, sc, "STND1");
-    await (run.fe ? run.fe : s.p).screenshot({ path: path.join(OUT, `${sc}-A-standalone.png`) });
+    await shot(s, run.fe ? run.fe : s.p, `${sc}-A-standalone.png`);
     await back(s.f);
     // B: inside the Flood Warning
     await gaugeOpens(run, s, sc, "INWA1", async (d) => check(`${sc}: INWA1 warning still one tap away (Also at this gauge)`, d.also.some((id) => /FL\.W\.0099/.test(id)), d.also));
-    await (run.fe ? run.fe : s.p).screenshot({ path: path.join(OUT, `${sc}-B-in-warning.png`) });
+    await shot(s, run.fe ? run.fe : s.p, `${sc}-B-in-warning.png`);
     if (run.name !== "embed") {
       const ok = await s.f.evaluate(() => { const x = [...document.querySelectorAll('#txPanelBody [data-gauge-also] ~ [data-id]')].find((e) => /FL\.W\.0099/.test(e.dataset.id)); if (!x) return false; x.click(); return true; });
       await s.p.waitForTimeout(400); const w = await panel(s.f);
@@ -188,14 +197,14 @@ async function gaugeOpens(run, s, sc, lid, extra) {
       await s.f.evaluate(() => document.querySelector('#txPanelBody [data-id="gauge-PAIR2"]').click()); await graphLoaded(s.f); const c = await panel(s.f);
       check(`${sc}: gauge chosen from the list shows its graph`, c.sel === "gauge-PAIR2" && c.hydro === "ok" && c.svg, c);
       check(`${sc}: chosen gauge link is station-specific`, !!c.link && /\/gauges\/pair2$/.test(c.link.href), c.link);
-      await s.p.screenshot({ path: path.join(OUT, `${sc}-C-from-list.png`) });
+      await shot(s, s.p, `${sc}-C-from-list.png`);
       await back(s.f);
       // D: the series fails
       await hit(run, s, GL("FAIL1")); await graphLoaded(s.f); const fd = await panel(s.f);
       check(`${sc}: failed series shows "Graph unavailable"`, fd.hydro === "failed" && /Graph unavailable/.test(fd.hydroText) && !fd.svg, fd);
       check(`${sc}: unavailable is not read as normal (category kept, wording explicit)`, /Minor flooding/.test(fd.head) && /says nothing about the river/.test(fd.hydroText), fd);
       check(`${sc}: NOAA link still offered when the graph fails`, !!fd.link && /\/gauges\/fail1$/.test(fd.link.href), fd.link);
-      await s.p.screenshot({ path: path.join(OUT, `${sc}-D-series-failed.png`) });
+      await shot(s, s.p, `${sc}-D-series-failed.png`);
       await back(s.f);
       // E: no readings
       await hit(run, s, GL("EMPT1")); await graphLoaded(s.f); const ed = await panel(s.f);
@@ -205,7 +214,7 @@ async function gaugeOpens(run, s, sc, lid, extra) {
       await hit(run, s, GL("NOFC1")); await graphLoaded(s.f); const nf = await panel(s.f);
       check(`${sc}: no-forecast gauge draws the observed graph`, nf.hydro === "ok" && nf.svg && !nf.fc, nf);
       check(`${sc}: no-forecast reads "no NWS forecast", never a 0001 date or unavailable`, /no NWS forecast/.test(nf.hydroText) && !/0001|\b1\/1\/1\b|Graph unavailable/.test(nf.all) && !/NWS forecast · /.test(nf.hydroText), nf.hydroText);
-      await s.p.screenshot({ path: path.join(OUT, `${sc}-F-no-forecast.png`) });
+      await shot(s, s.p, `${sc}-F-no-forecast.png`);
       await back(s.f);
       // G: the forecast starts before the latest reading: the line starts at the latest reading and only moves forward
       await hit(run, s, GL("BACK1")); await graphLoaded(s.f); const bk = await panel(s.f);
@@ -218,7 +227,7 @@ async function gaugeOpens(run, s, sc, lid, extra) {
       check(`${sc}: observed-only reads "No flood stages defined", never below flood stage or no flooding`, /No flood stages defined/.test(oo.all) && !/Below flood stage|No flooding/.test(oo.all), oo.all.slice(0, 400));
       check(`${sc}: observed-only never prints -999 or a 0001 date`, !/-999|0001|\b1\/1\/1\b/.test(oo.all) && /no NWS forecast/.test(oo.hydroText), oo.hydroText);
       check(`${sc}: observed-only shows no "stages unavailable" note (its stages loaded; there are none)`, !(await s.f.evaluate(() => !!document.querySelector("#txPanelBody [data-hydro-stages]"))));
-      await s.p.screenshot({ path: path.join(OUT, `${sc}-H-observed-only.png`) });
+      await shot(s, s.p, `${sc}-H-observed-only.png`);
       await back(s.f);
       // I: the flood-stage request fails, the series answers
       await hit(run, s, GL("DETF1")); await graphLoaded(s.f); const df = await panel(s.f);
@@ -226,7 +235,7 @@ async function gaugeOpens(run, s, sc, lid, extra) {
       check(`${sc}: stages unavailable: category kept, never "No flooding"`, /Action stage/.test(df.all) && !/No flooding/.test(df.hydroText), df.hydroText);
       const note = await s.f.evaluate(() => { const n = document.querySelector("#txPanelBody [data-hydro-stages=failed]"); return n ? { text: n.innerText, role: n.getAttribute("role") } : null; });
       check(`${sc}: stages unavailable: the panel says the flood stages could not be loaded (status, not silence)`, !!note && /Flood stages unavailable/.test(note.text) && /DETF1/.test(note.text) && note.role === "status", note);
-      await s.p.screenshot({ path: path.join(OUT, `${sc}-I-stages-failed.png`) });
+      await shot(s, s.p, `${sc}-I-stages-failed.png`);
       await back(s.f);
     }
     check(`${sc}: no page errors`, !s.errs.length, s.errs);
