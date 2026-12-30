@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Offline checks for tools/noaa-points.py (no network): record selection, accumulation windows, unit conversion,
 the NBM alternate-row index, and the payload shape. Optional: --feed FILE validates a generated feed."""
-import argparse, datetime as dt, importlib.util, json, math, os, sys
+import argparse, datetime as dt, importlib.util, json, math, os, re, sys
 from pathlib import Path
 
 s = importlib.util.spec_from_file_location("noaa_points", Path(__file__).with_name("noaa-points.py"))
@@ -46,15 +46,32 @@ assert m.load_points(root / "points.json")[2] == {"id": "v001", "name": "v001", 
 # the Broadcast PoP ring: 8 points 80 km around cvg, as assets/broadcast-pop.js grid() samples, in the GEFS and ENS files only,
 # precipitation only (Model Blend's commercial Broadcast PoP reads exactly cvg plus cvg-r*: 8 of them, or it is unavailable)
 RING = [f"cvg-r{d}" for d in ("sw", "s", "se", "w", "e", "nw", "n", "ne")]
-SITES = ["cvg", "den", "v001", "demo-a", "demo-b"]
+SITES = ["cvg", "den", "v001", "demo-a", "demo-b", "dayton", "columbus", "indianapolis", "louisville", "lexington"]
 assert [p["id"] for p in m.load_points(root / "points.json")] == SITES + RING, "the listed sites, no others"
 for mod in ("gefs", "ens"):
     pts_ = m.load_points(root / "points.json", mod)
     assert [p["id"] for p in pts_] == SITES + RING, mod
-    assert all(p.get("fields") == ["precipitation"] for p in pts_ if p["id"] in RING) and all("fields" not in p for p in pts_[:5]), "ring: precipitation only"
+    assert all(p.get("fields") == ["precipitation"] for p in pts_ if p["id"] in RING) and all("fields" not in p for p in pts_[:len(SITES)]), "ring: precipitation only"
 for mod in sorted(set(m.MODELS) - {"gefs", "ens"}):
     assert [p["id"] for p in m.load_points(root / "points.json", mod)] == SITES, f"{mod}: the ring is GEFS's and ENS's only"
 assert all("models" not in p for p in m.load_points(root / "points.json", "ens")), "the models list never reaches a feed"
+# every built-in quick pick (assets/ops.js PRESETS, shown by the Model Blend and the Event Manager) has a site within 3 km
+# in every collector's list, as assets/point-sources.js siteNear() needs, so it gets the full commercial blend, not "NWS only,
+# 1 MODEL" (heads-up#84, ws13). The one exception is named: TQL Stadium is a venue, not cleared for listing (Brad's standing
+# venue rule), so it stays on the NWS grid and the page says "Not covered" there.
+NWS_ONLY_PICKS = {"TQL Stadium, Cincinnati, OH": "a venue not cleared for the point list"}
+_ops = (Path(__file__).parent.parent / "assets" / "ops.js").read_text()
+_presets = re.search(r"const PRESETS = \[(.*?)\n  \];", _ops, re.S)
+assert _presets, "assets/ops.js: PRESETS not found"
+PICKS = [(n, float(a), float(b)) for n, a, b in re.findall(r'\["([^"]+)",\s*(-?[\d.]+),\s*(-?[\d.]+)\]', _presets.group(1))]
+assert len(PICKS) >= 7, f"assets/ops.js: only {len(PICKS)} quick picks read"
+def _km(a, b, c, d): return math.hypot((a - c) * 111.2, (b - d) * 111.2 * math.cos(math.radians(a)))
+for mod in sorted(m.MODELS):
+    near_ = {n: min((_km(la, lo, p["lat"], p["lon"]) for p in m.load_points(root / "points.json", mod) if not p.get("fields")), default=1e9) for n, la, lo in PICKS}
+    far_ = sorted(n for n, d in near_.items() if d > 3 and n not in NWS_ONLY_PICKS)
+    assert not far_, f"{mod}: quick picks with no full site within 3 km: {far_}"
+    assert all(near_[n] > 3 for n in NWS_ONLY_PICKS if n in near_), f"{mod}: an NWS-only quick pick now has a site; take it off NWS_ONLY_PICKS"
+assert set(NWS_ONLY_PICKS) <= {n for n, *_ in PICKS}, "NWS_ONLY_PICKS names a quick pick that no longer exists"
 cvg_ = m.load_points(root / "points.json", "ens")[0]
 dy_, dx_ = 80 / 111.2, 80 / (111.2 * math.cos(math.radians(cvg_["lat"])))
 want_ = {(round(cvg_["lat"] + y * dy_, 4), round(cvg_["lon"] + x * dx_, 4)) for y in (-1, 0, 1) for x in (-1, 0, 1) if (y, x) != (0, 0)}

@@ -1,11 +1,16 @@
 {
-  "note": "Public sites only. One entry per site: {id, name, lat, lon} plus optional kind, models (the collectors that read the site; none means all) and fields (the output fields kept for it; none means all). The cvg-r* sites are the Model Blend's Broadcast PoP ring: eight points 80 km around CVG, exactly as assets/broadcast-pop.js grid() samples, in the GEFS and ENS files only, precipitation only. kind \"reference\" (default) is a public reference point such as an airport. kind \"venue\" is a venue cleared for public listing under Brad's standing rule (heads-up#84 8136347406): its coordinates are already public and the booking permits listing the location; its id is its public point ID (v followed by 3 or more digits, e.g. v001) and its name repeats that ID, nothing else. Never add customer, event, booking or contact details, and never list an uncleared venue (those stay on the NWS grid). tools/noaa-points.py refuses any other field.",
+  "note": "Public sites only. One entry per site: {id, name, lat, lon} plus optional kind, models (the collectors that read the site; none means all) and fields (the output fields kept for it; none means all). The city centres (dayton through lexington) are the public quick picks in assets/ops.js PRESETS, so each gets the full commercial blend; tools/noaa-points-test.py checks every quick pick has a site within 3 km or is named there as NWS-only. The cvg-r* sites are the Model Blend's Broadcast PoP ring: eight points 80 km around CVG, exactly as assets/broadcast-pop.js grid() samples, in the GEFS and ENS files only, precipitation only. kind \"reference\" (default) is a public reference point such as an airport. kind \"venue\" is a venue cleared for public listing under Brad's standing rule (heads-up#84 8136347406): its coordinates are already public and the booking permits listing the location; its id is its public point ID (v followed by 3 or more digits, e.g. v001) and its name repeats that ID, nothing else. Never add customer, event, booking or contact details, and never list an uncleared venue (those stay on the NWS grid). tools/noaa-points.py refuses any other field.",
   "points": [
     {"id": "cvg", "name": "CVG", "lat": 39.04456, "lon": -84.67229},
     {"id": "den", "name": "Denver (DEN)", "lat": 39.8561, "lon": -104.6737},
     {"id": "v001", "name": "v001", "lat": 39.0800, "lon": -84.5351, "kind": "venue"},
     {"id": "demo-a", "name": "Demo A", "lat": 39.14717, "lon": -84.88726},
     {"id": "demo-b", "name": "Demo B", "lat": 40.67253, "lon": -82.50079},
+    {"id": "dayton", "name": "Dayton, OH", "lat": 39.7589, "lon": -84.1916},
+    {"id": "columbus", "name": "Columbus, OH", "lat": 39.9612, "lon": -82.9988},
+    {"id": "indianapolis", "name": "Indianapolis, IN", "lat": 39.7684, "lon": -86.1581},
+    {"id": "louisville", "name": "Louisville, KY", "lat": 38.2527, "lon": -85.7585},
+    {"id": "lexington", "name": "Lexington, KY", "lat": 38.0406, "lon": -84.5037},
     {"id": "cvg-rsw", "name": "CVG ring SW (80 km)", "lat": 38.3251, "lon": -85.5986, "models": ["gefs", "ens"], "fields": ["precipitation"]},
     {"id": "cvg-rs", "name": "CVG ring S (80 km)", "lat": 38.3251, "lon": -84.6723, "models": ["gefs", "ens"], "fields": ["precipitation"]},
     {"id": "cvg-rse", "name": "CVG ring SE (80 km)", "lat": 38.3251, "lon": -83.746, "models": ["gefs", "ens"], "fields": ["precipitation"]},
