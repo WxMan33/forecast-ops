@@ -26,13 +26,17 @@ const isAirNow = (u) => (u.hostname === 'services.arcgis.com' && /Air(%20| )?Now
 
 async function open(browser, base, page, { airnow = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'America/New_York' });
-  const st = { airnow: [], errors: [] };
+  const st = { airnow: [], alerts: [], errors: [] };
   await ctx.route('**/*', async (r) => {
     const u = new URL(r.request().url());
     if (u.origin === base) return r.continue();
     if (isAirNow(u)) { st.airnow.push(u.hostname + u.pathname.slice(0, 60)); const a = airnow && airnow(u);
       return r.fulfill({ status: 200, headers: CORS, contentType: a ? a.type : 'application/json', body: a ? a.body : '{"features":[]}' }); }
     if (u.hostname === 'api.weather.gov') {
+      /* the alerts lookup by point: NWS answers 400 unless point is "lat,lon" (ws13's gate: a cache-key suffix in the URL
+         lost Blend's and Severe's live warnings), so the simulator does too */
+      if (u.pathname === '/alerts/active' && u.searchParams.has('point')) { const pt = u.searchParams.get('point'); st.alerts.push(pt);
+        if (!/^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/.test(pt)) return r.fulfill({ status: 400, headers: CORS, contentType: 'application/problem+json', body: JSON.stringify({ title: 'Bad Request', detail: 'Invalid point' }) }); }
       const a = await sim.answer(u.href, {}, NOW, []).catch(() => null);
       if (a && !a.hang) return r.fulfill({ status: a.status, headers: { ...CORS, ...(a.headers || {}) }, contentType: 'application/json', body: a.body });
     }
@@ -71,6 +75,7 @@ async function settle(p) { await p.evaluate(async () => { for (let y = 0; y < do
       await p.waitForTimeout(1500);
       check(done, `${page}: the Official hazards panel loaded or reported (${done})`);
       check(st.airnow.length === 0, `${page}: no AirNow request (${st.airnow.join(', ') || 'none'})`);
+      check(st.alerts.length > 0 && st.alerts.every((x) => /^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/.test(x)), `${page}: the NWS alerts lookup asks for the plain point "lat,lon", so live warnings still load (${[...new Set(st.alerts)].join(' ; ') || 'no alerts request'})`);
       const n = await p.evaluate(async () => { await window.ThreatsLive.outlookFor(39.0446, -84.6723); return true; }).catch((e) => e.message);
       await p.waitForTimeout(500);
       check(n === true && st.airnow.length >= 2, `${page}: control: outlookFor with its default (the Threat Map's) asks AirNow, so the counter sees it (${st.airnow.length})`);

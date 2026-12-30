@@ -202,7 +202,8 @@
      panel on Blend and Severe keeps only NWS, SPC, WPC and NHC items), so those pages make no AirNow request; data.aq is then
      empty and states.aq is "skipped". The Threat Map leaves it on (the default) */
   async function outlookFor(lat, lon, { air = true } = {}) {
-    const key = (+lat).toFixed(4) + "," + (+lon).toFixed(4) + (air ? "" : "|no-air");
+    /* pt is the point every lookup asks for; key adds "|no-air" for the cache only, never in a URL (NWS answers 400 to it) */
+    const pt = (+lat).toFixed(4) + "," + (+lon).toFixed(4), key = pt + (air ? "" : "|no-air");
     if (outlookCache.key === key && outlookCache.data && Date.now() - outlookCache.at < 10 * 60e3) return outlookCache.data;
     if (outlookCache.pending && outlookCache.key === key) return outlookCache.pending;
     outlookCache.key = key;
@@ -213,7 +214,7 @@
         Promise.allSettled(shared), wssiFor(+lat, +lon), air ? aqFor(+lat, +lon) : null,
         Promise.all([4, 5, 6, 7, 8].map((d) => get(F.DAY48_URL(d), "json").then((j) => F.parseDay48(j, d)).catch((e) => ({ day: d, failed: true, error: e.message })))),
         Promise.all([4, 5].map((d) => get(wpcUrl(d), "json").then((j) => { const r = F.parseERO(j, d, NWS.mode === "function" ? "wpc" : "mapservice"); return { day: d, products: r.products, validStart: r.validStart, validEnd: r.validEnd }; }).catch((e) => ({ day: d, failed: true, error: e.message })))),
-        get(nwsUrl("https://api.weather.gov/alerts/active?point=" + key), "json"),
+        get(nwsUrl("https://api.weather.gov/alerts/active?point=" + pt), "json"),
         venueForecast(lat, lon), gaugesIn([+lon - 0.5, +lat - 0.38, +lon + 0.5, +lat + 0.38])]);
       const spcDay = (d) => { const c = outlooks[d].current(now), i = outlooks[d].sourceInfo(); return { state: i.lastOk ? "ok" : "failed", products: c.products.map((p) => ({ ...p, day: d })) }; };
       const eroDay = (d) => { const c = ero[d].current(now), i = ero[d].sourceInfo(); return i.lastOk ? { day: d, products: c.products, validStart: c.validStart || (c.products[0] || {}).validStart } : { day: d, failed: true, validStart: null }; };
