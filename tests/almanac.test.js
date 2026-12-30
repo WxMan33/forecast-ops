@@ -110,4 +110,13 @@ eq([A.metSeason("2026-11-02").start, A.metSeason("2027-02-28").start, A.metSeaso
   eq(/each day counts equally/.test(A.monthWeightingNote("2026-09-01", "2026-11-29")) && /Average of months/.test(A.monthWeightingNote("2026-09-01", "2026-11-29")), true, "season to date: the note explains days vs ACIS's Average of months");
   eq(A.monthWeightingNote("2026-11-01", "2026-11-29"), "", "month to date: no note (both methods agree within one month)");
   eq(A.monthWeightingNote("2026-12-01", "2027-01-15") !== "", true, "a season that crosses the year still gets the note"); }
+/* "Next" moon phase on today's sheet counts from now, so a phase earlier today is never "next" (Denver, 11:30 PM MST Dec 30) */
+{
+  const ph = { phasedata: [{ phase: "Last Quarter", year: 2026, month: 12, day: 30, time: "18:59" }, { phase: "New Moon", year: 2027, month: 1, day: 7, time: "20:24" }] };
+  const start = Date.parse("2026-12-30T07:00:00Z"), end = Date.parse("2026-12-31T07:00:00Z"), late = Date.parse("2026-12-31T06:30:00Z");
+  eq(A.nextPhase(ph, A.phaseFrom(start, end, late)).phase, "New Moon", "today's sheet at 11:30 PM: the 11:59 AM Last Quarter is past, so Next is New Moon");
+  eq(A.nextPhase(ph, A.phaseFrom(start, end, Date.parse("2026-12-30T15:00:00Z"))).phase, "Last Quarter", "today's sheet at 8 AM: Last Quarter later today is next");
+  eq(A.nextPhase(ph, A.phaseFrom(start, end, Date.parse("2027-01-02T12:00:00Z"))).phase, "Last Quarter", "a past day's sheet counts from that day's start");
+  eq(/A\.nextPhase\(ph\.v, A\.phaseFrom\(/.test(fs.readFileSync(path.join(__dirname, "..", "assets", "almanac.js"), "utf8")), true, "the Almanac page counts Next from phaseFrom");
+}
 console.log(`ok - ${n} almanac checks passed`);
