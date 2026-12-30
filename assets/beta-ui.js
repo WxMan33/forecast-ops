@@ -74,12 +74,12 @@
   /* blend: false keeps a file out of the blend (HRRR here gives the winter box its precipitation type only) */
   const POINT_SOURCES = [{ file: "nbm", id: "ncep_nbm_conus", kind: "deterministic", name: "NBM", maxAgeH: 18 }, { file: "gefs", id: "gefs", kind: "ensemble", name: "GEFS", maxAgeH: 30 },
     { file: "gfs", id: "gfs_native", kind: "deterministic", name: "GFS", maxAgeH: 30 }, // same job and cadence as GEFS
-    { file: "hrrr", id: "hrrr_point", kind: "deterministic", name: "HRRR", maxAgeH: 10, blend: false },
-    /* ECMWF open data, as Model Blend reads it (assets/point-sources.js): IFS and ENS from the 00/12Z runs, AIFS from every
-       run; ages allow for ECMWF's posting delay */
+    { file: "hrrr", id: "hrrr_point", kind: "deterministic", name: "HRRR", maxAgeH: 10, blend: false }, // HRRR files come 6-hourly, about 2 h 20 min after the cycle: up to ~8.5 h old
+    /* ECMWF open data, as Model Blend reads it (assets/point-sources.js): all three files land from the 00/12Z runs only, so each
+       is kept up to 24 h, allowing for ECMWF's posting delay (14 h for AIFS assumed 6-hourly collection) */
     { file: "ifs", id: "ecmwf_ifs025", kind: "deterministic", name: "ECMWF IFS", maxAgeH: 24, ecmwf: true },
     { file: "ens", id: "ecmwf_ens", kind: "ensemble", name: "ECMWF ENS", maxAgeH: 24, ecmwf: true },
-    { file: "aifs", id: "ecmwf_aifs025_single", kind: "deterministic", name: "ECMWF AIFS", maxAgeH: 14, ecmwf: true }]; // HRRR files come 6-hourly, about 2 h 20 min after the cycle: up to ~8.5 h old
+    { file: "aifs", id: "ecmwf_aifs025_single", kind: "deterministic", name: "ECMWF AIFS", maxAgeH: 24, ecmwf: true }];
   /* lightning potential on the commercial profile: the NBM's own thunder chance, through the isolated tier mapping
      (assets/nbm-thunder-tiers.js, 10/25/50 by owner decision). An hour without an hourly value takes the window it falls in;
      win(m) gives that window's length in hours (3 or 6 past the first 36 h), null for an hourly value, so the page can say
@@ -104,6 +104,15 @@
   const pointsSample = (() => { try { return /[?&]points=sample(&|$)/.test(root.location.search); } catch (e) { return false; } })();
   const siteNear = (f, w) => (f && f.points || []).find((p) => Math.hypot((w.lat - p.lat) * 111.2, (w.lon - p.lon) * 111.2 * Math.cos((w.lat * Math.PI) / 180)) <= 3);
   const runFresh = (f, maxH, now = Date.now()) => { const i = Date.parse(f && f.cycle), g = Date.parse(f && f.generatedAt); return Number.isFinite(i) && Number.isFinite(g) && now - i <= maxH * 3600e3 && i <= now && g <= now + 5 * 60e3; };
+  /* the end of the furthest point file this venue would use (a site within 3 km, a fresh run or the requested sample, in
+     the blend): the commercial axis runs past the NWS grid's end to it, as Model Blend's does (blend.js runCommercial);
+     hours past each file's own end stay empty */
+  const fileReach = (PF, where) => (PF || []).reduce((end, f, k) => { const s = POINT_SOURCES[k];
+    if (!f || f.error || !Array.isArray(f.points) || !Array.isArray(f.times) || !f.times.length || s.blend === false || !siteNear(f, where) || (f.sample ? !pointsSample : !runFresh(f, s.maxAgeH))) return end;
+    const t = Date.parse(f.times[f.times.length - 1]); return Number.isFinite(t) && (end == null || t > end) ? t : end; }, null);
+  /* with the NWS grid down (ws3's nwsAxis contract, heads-up#84 8224942600) the axis still runs over our point files, in the
+     venue's own zone (where.tz, the event's; never guessed), marked partial; see assemble */
+  const commercialAxis = (NW, days, PF, where) => { const until = fileReach(PF, where); return O.Data.nwsAxis(NW, days, Date.now(), until == null ? null : until + 1, where.tz || null); };
   /* the NOAA models a commercial briefing used: names for credits, a members note, and a sample run (if any) to say so */
   /* extra: read for one panel only (HRRR's precipitation type in the winter box), not blended. It is credited and its
      sample run named like the others, but the blend detail lists blended models only */
@@ -137,7 +146,7 @@
       const NW = await capped(O.Data.loadNWS(where).catch((e) => ({ ok: false, reason: `NWS unavailable (${e.message || e})` })), 15000, { ok: false, reason: "NWS did not respond within 15 s" });
       const [RF, ...PF] = await Promise.all([nearRrfs(where) ? capped(O.Data.getJSON(O.Data.RRFS_FEED, 2).catch(() => null), 10000, null) : null,
         ...POINT_SOURCES.map((s) => capped(O.Data.getJSON(O.Data.pointsUrl(s.file, undefined, pointsSample), 10).catch(() => null), 10000, null))]);
-      return assemble(where, { B: O.Data.nwsAxis(NW, days), NW, BE: { empty: true }, TH: null, META: {}, days, RF, PF });
+      return assemble(where, { B: commercialAxis(NW, days, PF, where), NW, BE: { empty: true }, TH: null, META: {}, days, RF, PF });
     }
     const [B, NW, BE, TH, META] = await Promise.all([
       O.Data.loadModels(CFG.blend, { ...where, days }),
@@ -152,7 +161,19 @@
      and recipe), for events the 7-day hourly briefing doesn't fully reach. Separate from the briefing's own load, so
      the hourly briefing is unchanged. Returns { rows } (blend.dailyRows) or { empty } when the models did not load. */
   async function outlook(where, { ws, rules, NW, days = 10 } = {}) {
-    if (O.Data.commercial) return { empty: true }; // commercial profile (preview): no 10-day model outlook
+    /* commercial profile: the same 10 days from the NWS grid and our point files (the briefing's own assembly and recipe),
+       no Open-Meteo request. Days past every file's end have no row (missing stays missing); `through` is the last hour any
+       file reaches, so the page can tell a venue with nothing past the hourly range */
+    if (O.Data.commercial) {
+      const [RF, ...PF] = await Promise.all([nearRrfs(where) ? O.Data.getJSON(O.Data.RRFS_FEED, 2).catch(() => null) : null,
+        ...POINT_SOURCES.map((s) => O.Data.getJSON(O.Data.pointsUrl(s.file, undefined, pointsSample), 10).catch(() => null))]);
+      const B = commercialAxis(NW, days, PF, where);
+      if (B.empty) return { empty: true };
+      const got = assemble(where, { B, NW, BE: { empty: true }, TH: null, META: {}, days, RF, PF });
+      if (got.empty) return { empty: true };
+      const w = {}; Object.keys(ws || {}).forEach((id) => { if (B.models[id] && ws[id] > 0) w[id] = ws[id]; });
+      return { rows: C.blend.dailyRows(B, w, { rules }), tz: B.tz, days, through: fileReach(PF, where) };
+    }
     const capped = (p, ms, late) => Promise.race([p, new Promise((ok) => setTimeout(() => ok(late), ms))]);
     const [B, BE] = await Promise.all([O.Data.loadModels(CFG.blend, { ...where, days }),
       capped(O.Data.loadEnsemble(CFG.blendEns, { ...where, days }).catch(() => ({ empty: true })), 20000, { empty: true })]);
@@ -163,20 +184,25 @@
   }
   /* the briefing's inputs → the briefing's result. Recovery re-runs this with the sources that have since answered. */
   function assemble(where, parts) {
-    const { B, NW, BE, TH, META } = parts, mk = S.market(where.lat, where.lon), RB = B.commercial ? COMMERCIAL_RECIPE : recipeFor(mk);
-    if (B.empty) return { empty: true, problems: B.problems || [], retryAfter: B.retryAfter ?? null, NW, market: mk, parts };
+    const { B, BE, TH, META } = parts, mk = S.market(where.lat, where.lon), RB = B.commercial ? COMMERCIAL_RECIPE : recipeFor(mk);
+    if (B.empty) return { empty: true, problems: B.problems || [], retryAfter: B.retryAfter ?? null, NW: parts.NW, market: mk, parts, ...(B.pointsOnly ? { pointsOnly: true } : {}) };
+    /* the NWS grid down with our point files current (B.partial "nws"): every NWS-only part (periods, hourly, thunder, the
+       grid's own columns) reads as unavailable, with the grid's reason, and the point files are assembled as usual */
+    const nwsDown = B.partial === "nws", NW = nwsDown ? { ok: false, reason: (B.nwsReason && B.nwsReason !== "unavailable" ? B.nwsReason : parts.NW && (parts.NW.errors || []).join("; ")) || "unavailable" } : parts.NW;
     C.blend.addSources(B, BE, NW && NW.ok ? C.nws.onAxis(NW, B.ms) : null);
     /* the commercial profile's one source is the NWS grid, its own rain chance included (named as the NWS chance) */
     /* read through the shared point payload (fo-point/1): adapter -> licence check -> the page's units and axis */
-    if (B.commercial && B.models.nws) {
-      const P = root.OpsPoint, pay = P.fromNwsGrid(NW.parts.grid, { lat: where.lat, lon: where.lon, from: B.ms[0], hours: B.ms.length }), bad = P.validate(pay, { commercial: true });
-      if (bad.length) (B.problems = B.problems || []).push(`NWS forecast grid: ${bad[0]}`);
+    if (B.commercial && (B.models.nws || nwsDown)) {
+      const P = root.OpsPoint, pay = nwsDown ? null : P.fromNwsGrid(NW.parts.grid, { lat: where.lat, lon: where.lon, from: B.ms[0], hours: B.ms.length }), bad = nwsDown ? [] : P.validate(pay, { commercial: true });
+      if (nwsDown) { /* no grid: nothing NWS on the axis */ }
+      else if (bad.length) (B.problems = B.problems || []).push(`NWS forecast grid: ${bad[0]}`);
       else { const M = P.toModel(pay, B.ms, CFG.blend.params), { ptype, ...h } = M.h; B.models.nws_grid = { ...M, kind: "nws", h, ptype, iv: { precipitation: M.iv.precipitation || [], snowfall: M.iv.snowfall || [], ice_accumulation: M.iv.ice_accumulation || [] }, payload: pay }; }
       delete B.models.nws; B.noaa = [];
       /* why each NOAA source isn't used here (feeds.missing reasons), and which ones this venue isn't covered by at all: no
          point site within 3 km (or, for RRFS, not at CVG). Those aren't missing, the NWS grid is the designed source there */
       B.whyNot = {}; B.notHere = [];
       const not = (ids, why) => ids.forEach((id) => (B.whyNot[id] = why));
+      if (nwsDown) not(["nws_grid"], `NWS forecast unavailable (${NW.reason})`);
       /* at CVG: the RRFS deterministic run and its members, through the same payload and licence check */
       if (!nearRrfs(where)) B.notHere.push("ncep_rrfs_conus", "rrfs_ens");
       else if (!parts.RF || parts.RF.error) not(["ncep_rrfs_conus", "rrfs_ens"], parts.RF ? "RRFS point feed unavailable" : "RRFS point feed did not answer");
@@ -228,8 +254,8 @@
     const requested = Object.keys(RB.ws).filter((id) => RB.ws[id] > 0 && !(B.notHere || []).includes(id));
     const why = (id) => B.whyNot && B.whyNot[id] ? B.whyNot[id] : id === "nws" ? (NW && NW.reason) || "unavailable" : B.status && B.status[id] === "empty" ? "no coverage here" : B.status && B.status[id] === "failed" ? `request failed${B.failures && B.failures[id] ? ` (${B.failures[id].error})` : ""}` : BE && BE.status && Object.entries(BE.status).some(([e, st]) => st !== "ok" && (CFG.blendEns.models.find((m) => m.id === e) || {}).source === id) ? "ensemble unavailable" : BE && BE.empty ? "ensemble did not answer in time" : "no data returned";
     const feeds = { usedIds: requested.filter((id) => ws[id]), used: requested.filter((id) => ws[id]).map((id) => FEED_NAMES[id] || id), missing: requested.filter((id) => !ws[id]).map((id) => ({ id, name: FEED_NAMES[id] || id, why: why(id) })) };
-    const problems = [...(B.problems || []), ...(NW && !NW.ok ? [`NWS: ${NW.reason}`] : [])];
-    return { ctx, RB, weights: ws, NW, problems, feeds, market: mk, recipe: RB.label, verified: B.commercial && B.noaa && B.noaa.some((x) => /^ecmwf_/.test(x.id) && !x.extra) ? COMMERCIAL_VERIFIED_ECMWF : RB.verified, parts, commercial: !!B.commercial, noaa: noaaInfo(B.noaa), notHere: [...new Set((B.notHere || []).map((id) => FEED_NAMES[id] || id))],
+    const problems = [...(B.problems || []).map((x) => (nwsDown && /^NWS: /.test(x) ? `NWS: ${NW.reason}` : x)), ...(NW && !NW.ok && !nwsDown ? [`NWS: ${NW.reason}`] : [])];  // partial: the axis already named it
+    return { ctx, RB, weights: ws, NW, problems, feeds, ...(nwsDown ? { nwsDown: true } : {}), market: mk, recipe: RB.label, verified: B.commercial && B.noaa && B.noaa.some((x) => /^ecmwf_/.test(x.id) && !x.extra) ? COMMERCIAL_VERIFIED_ECMWF : RB.verified, parts, commercial: !!B.commercial, noaa: noaaInfo(B.noaa), notHere: [...new Set((B.notHere || []).map((id) => FEED_NAMES[id] || id))],
       snowFrom: snowSrc === "ncep_nbm_conus" ? "NBM" : snowSrc === "nws_grid" ? "NWS" : null };
   }
 
@@ -280,7 +306,7 @@
     return { log, parts };
   }
   /* "Model blend: default recipe · 9 of 13 sources · missing RRFS 3 km (no coverage here)" */
-  const blendLine = (res) => res.commercial ? `NWS forecast grid${res.NW && res.NW.status && res.NW.status.ageH && Number.isFinite(res.NW.status.ageH.grid) ? `, updated ${fmt.age(res.NW.status.ageH.grid)} ago` : ""}${res.noaa && res.noaa.detail ? ` · ${res.noaa.creditDetail}` : ""}${res.noaa && res.noaa.extra ? ` · NOAA ${res.noaa.extra} for precipitation type` : ""}${res.noaa && res.noaa.sample ? ` · sample data from ${res.noaa.sample}, not current` : ""}` : `${res.recipe}${res.market.tuned ? "" : " · unverified for this market"} · ${res.feeds.used.length} of ${res.feeds.used.length + res.feeds.missing.length} sources${res.feeds.missing.length ? ` · missing ${res.feeds.missing.map((m) => `${m.name} (${m.why})`).join(", ")}` : ""}`;
+  const blendLine = (res) => res.commercial ? `${res.nwsDown ? `NWS forecast unavailable (${esc(res.NW.reason)})` : "NWS forecast grid"}${res.NW && res.NW.status && res.NW.status.ageH && Number.isFinite(res.NW.status.ageH.grid) ? `, updated ${fmt.age(res.NW.status.ageH.grid)} ago` : ""}${res.noaa && res.noaa.detail ? ` · ${res.noaa.creditDetail}` : ""}${res.noaa && res.noaa.extra ? ` · NOAA ${res.noaa.extra} for precipitation type` : ""}${res.noaa && res.noaa.sample ? ` · sample data from ${res.noaa.sample}, not current` : ""}` : `${res.recipe}${res.market.tuned ? "" : " · unverified for this market"} · ${res.feeds.used.length} of ${res.feeds.used.length + res.feeds.missing.length} sources${res.feeds.missing.length ? ` · missing ${res.feeds.missing.map((m) => `${m.name} (${m.why})`).join(", ")}` : ""}`;
   /* the official NWS point forecast, labelled as NWS and kept separate from the blend */
   function nwsBlock(res, tz, { from = null, to = null, max = 4 } = {}) {
     const NW = res.NW;

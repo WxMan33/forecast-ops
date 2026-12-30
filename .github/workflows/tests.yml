@@ -72,7 +72,7 @@ jobs:
       - run: node tests/point-sources-airports.test.js
       # unit tests that were in no workflow (heads-up#84); all offline. ci-coverage fails if any test file is left out again
       - run: node tests/live-outage.test.js && node tests/live-skip-streak.test.js
-      - run: node tests/commercial-guard.test.js && node tests/data-profile.test.js && node tests/ops-point.test.js && node tests/page-credits.test.js && node tests/ecmwf-credit.test.js && node tests/points-url.test.js
+      - run: node tests/commercial-guard.test.js && node tests/data-profile.test.js && node tests/ops-point.test.js && node tests/page-credits.test.js && node tests/ecmwf-credit.test.js && node tests/winter-commercial-daily.test.js && node tests/points-url.test.js
       - run: node tests/event-days.test.js && node tests/event-planner.test.js && node tests/event-slots.test.js
       - run: node tests/snow-odds.test.js && node tests/winter-timeline.test.js
       - run: node tests/ci-coverage.test.js
@@ -226,8 +226,8 @@ jobs:
           node tools/threats-county-lines-check.js http://localhost:8765
           node tools/threats-daycards-check.js http://localhost:8765 /tmp/threats-daycards
           node tools/threats-gauge-hydrograph-check.js http://localhost:8765 /tmp/threats-gauge-hydrograph
-      - name: Severe and Storm timing public pages (no Open-Meteo; model guidance only with ?data=personal; NOAA NBM thunder chance)
-        run: npm install --no-save playwright@1.48.2 && npx playwright install chromium && node tools/severe-public-check.js && node tools/nbm-thunder-check.js
+      - name: Severe and Storm timing public pages (no Open-Meteo; model guidance only with ?data=personal; NOAA NBM thunder chance; NWS alerts URLs NWS accepts)
+        run: npm install --no-save playwright@1.48.2 && npx playwright install chromium && node tools/severe-public-check.js && node tools/nbm-thunder-check.js && node tools/alerts-url-check.js
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

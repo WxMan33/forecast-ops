@@ -311,6 +311,13 @@
       const tot = ids.reduce((t, id) => t + blend.w(ws, rules, id, v), 0);
       return ids.map((id) => ({ id, share: tot ? blend.w(ws, rules, id, v) / tot : 0 })).sort((a, b) => b.share - a.share);
     },
+    /* The source label for a PoP (popSrc from aggregate): null when no NWS value is in it; NWS gridpoint PoP comes in 6- or
+       12-hour periods repeated across each hour (ws14, heads-up#84 8231548533), so it is named as a period chance, never
+       "hourly". Labels only: what is blended is unchanged. */
+    popSource(src) {
+      if (!src || !src.length) return null; const n = src.filter((id) => id === "nws" || id === "nws_grid").length;
+      return !n ? null : n === src.length ? { key: "nws", text: "NWS period chance" } : { key: "mixed", text: "NBM + NWS period chance" };
+    },
     /* Hard exclusions: values that are not comparable are never mixed in. NWS hourly PoP uses a
        different threshold and period from Open-Meteo's precipitation_probability. */
     EXCLUDE: { nws: ["precipitation_probability"] },
@@ -402,12 +409,19 @@
     /* Chance of at least thr (data units) over the window from ensemble members only: the weighted
        share of members, each system at its own precipitation weight. Other sources' probabilities
        use different thresholds and periods, so they are not mixed in. */
+    /* Each member's total is found as sourceValue finds it: its hours, else its own 3- or 6-hourly windows (commercial
+       GEFS and ENS). A member whose windows straddle the period's edge has a range: it counts only when the range decides
+       (low end at or above thr: yes; high end below: no). If any member stays undecided, no chance (v null, open: true): never
+       a split invented; pages say a forecast window crosses midnight. */
     ensChance(data, ids, wOf, use, thr) {
-      let t = 0, w = 0, n = 0;
+      let t = 0, w = 0, n = 0, open = false;
       ids.forEach((id) => { const md = data.models[id]; if (!md || md.kind !== "ens") return; const wi = wOf(id); if (!(wi > 0)) return;
-        const mv = md.members.map((mb) => blend.reduce(mb.h.precipitation, use, "sum")).filter((x) => x != null); if (!mv.length) return;
-        t += wi * mv.filter((x) => x >= thr).length / mv.length; w += wi; n += mv.length; });
-      return w ? { v: (100 * t) / w, members: n } : null;
+        const mv = md.members.map((mb) => { const x = blend.reduce(mb.h.precipitation, use, "sum"); if (x != null) return x >= thr;
+          const r = mb.iv && mb.iv.precipitation ? blend.windowTotal(mb.h.precipitation, mb.iv.precipitation, use, data) : null; if (!r) return null;
+          if (r.v != null) return r.v >= thr; return r.range[0] >= thr ? true : r.range[1] < thr ? false : undefined; }).filter((x) => x !== null);
+        if (!mv.length) return; if (mv.includes(undefined)) { open = true; return; }
+        t += wi * mv.filter(Boolean).length / mv.length; w += wi; n += mv.length; });
+      return open ? { v: null, open: true } : w ? { v: (100 * t) / w, members: n } : null;
     },
     /* Wind direction (degrees the wind blows FROM) for the hours in idx: each source's wind as a vector (speed and
        direction), combined at the source's blend weight for sustained wind; an ensemble is the mean of its members'
@@ -456,15 +470,27 @@
          ~60 h). The recipe says which ensembles were wanted; ws (unloaded sources dropped) says which loaded. */
       const modelsOnlyWhy = !(modelsOnly.hi || modelsOnly.lo || modelsOnly.qpf) ? null : wantedEns.every((e) => (ws[e.id] || 0) > 0 && data.models[e.id]) ? "range" : "down";
       return {
+        /* which sources the PoP came from (ids with a share), so pages can say an NWS period chance is one (ws13's gate) */
+        popSrc: pop.v == null ? null : pop.parts.filter((p) => p.share > 0).map((p) => p.id),
         hi: hi.v, lo: lo.v, qpf: qpf.v, sn: sn.v, pop: pop.v, gust: gust.v, feel: feel.v, dew: dew.v, wind: wind.v, windDir: windDir.deg, windCalm: windDir.calm, windVariable: windDir.variable,
         hiR: [hi.p10, hi.p90], loR: [lo.p10, lo.p90], qpfR: [qpf.p10, qpf.p90], snR: [sn.p10, sn.p90],
         ensR, modelsOnly, modelsOnlyWhy,
         qpfBounds: qpf.bounds, snBounds: sn.bounds, qpfRanged: !!qpf.ranged, qpfWin: qpf.winRange,
-        chance: blend.ensChance(data, ids, (id) => blend.w(ws, accRules, id, "precipitation"), A, 0.01),
+        ...(() => { const c = blend.ensChance(data, ids, (id) => blend.w(ws, accRules, id, "precipitation"), A, 0.01); return { chance: c && c.v != null ? c : null, chanceOpen: !!(c && c.open) }; })(),
+        /* no peak gust because the hourly gusts stop inside this window (past f120 every source is 3- or 6-hourly, and gusts are
+           neither interpolated nor windowed): pages say "hourly data ends here" instead of a bare dash */
+        gustEnds: gust.v == null && ids.some((id) => { const md = data.models[id]; return md && (md.kind === "ens" ? md.members || [] : [md]).some((m) => blend.steppedHours(m.h && m.h.wind_gusts_10m, idx)); }),
         parts: { hi: hi.parts, lo: lo.parts, qpf: qpf.parts, sn: sn.parts },
         prorated: qpf.parts.some((p) => p.prorated) || sn.parts.some((p) => p.prorated),
         ag: blend.agreement(srcHighs), contrib: hi.parts.map((p) => p.id),
       };
+    },
+    /* Values that sit on 3- or 6-hourly steps within idx: at least one 3- or 6-hour gap between valued hours, and no other
+       gap but hourly (1). A hole in hourly data (a gap of 2, 4 or 5 hours) is not steps (ws9, gustEnds). */
+    steppedHours(a, idx) {
+      if (!a || !idx || !idx.length) return false;
+      const v = idx.filter((i) => a[i] != null && isFinite(a[i])), g = v.slice(1).map((i, k) => i - v[k]);
+      return g.some((x) => x === 3 || x === 6) && g.every((x) => x === 1 || x === 3 || x === 6);
     },
     /* One model's value for a calendar day (kept for callers that need a single source). */
     modelDay(md, d, hv, dv, how, dtimes) {
@@ -679,9 +705,14 @@
       return time.dayGroups(data.times).filter((d) => d.idx.length >= 12).map((d) => {
         const own = (id, dv, hv) => (SUMS.includes(dv) ? null : blend.ownDaily(data.models[id], d, dv, dt, hv));
         const acc = blend.dayAcc(data, d), r = blend.aggregate(data, ws, d.idx, acc, { ...opts, own });
-        /* accGap: the day's totals are unavailable because the guidance stops before its last hour (to midnight);
-           ends: the last hourly label it has (local wall clock), so pages can say "forecast ends 11 PM", never a blank */
-        return { k: d.k, win: time.windowKey(data.times, d.idx), hours: d.idx.length, ...r, accGap: acc.length ? null : { ends: data.times[d.idx[d.idx.length - 1]] } };
+        /* accGap: the day's totals are unavailable because the hours don't run midnight to midnight. ends: the last
+           hourly label (local wall clock) when the guidance stops before the day's last hour, so pages can say "forecast
+           ends 11 PM"; starts: the first label when the day begins after midnight (today, on an axis that starts at the
+           current hour), so pages say "from 10 AM" instead of blaming the end. Never a blank */
+        const I = d.idx, nx = I[I.length - 1] + 1, fromMidnight = time.hourOf(data.times[I[0]]) === 0,
+          toMidnight = nx < data.times.length && time.dayOf(data.times[nx]) !== d.k && time.hourOf(data.times[nx]) === 0;
+        return { k: d.k, win: time.windowKey(data.times, d.idx), hours: d.idx.length, ...r,
+          accGap: acc.length ? null : { ...(fromMidnight ? {} : { starts: data.times[I[0]] }), ...(!fromMidnight && toMidnight ? {} : { ends: data.times[I[I.length - 1]] }) } };
       });
     },
   };

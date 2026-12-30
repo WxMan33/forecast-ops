@@ -66,8 +66,8 @@
   const failureText = (e) => e && e.httpStatus ? `HTTP ${e.httpStatus}` : e && e.timeout ? "timed out" : (e && e.message) || "unknown error";
   /* ---------- the shared forecast cache (this tab's sessionStorage) ----------
      Key: the exact request URL (location, variables, models, window). Each entry keeps the time it was retrieved and its
-     own expiry. A failed answer is never stored. When storage is full, room is made only from these cache entries:
-     expired ones first, then the oldest. Identical requests already in flight share one provider request. */
+     own expiry. A failed answer is never stored, nor one too large to keep (CACHE_MAX_CHARS). When storage is full, room
+     is made only from these cache entries: expired ones first, then the oldest. Identical requests already in flight share one provider request. */
   const CACHE = "ops_c:", inflight = new Map();
   const storeOf = () => { try { return root.sessionStorage || null; } catch (e) { return null; } };
   function cacheRead(store, key, maxMs) {
@@ -82,8 +82,12 @@
     for (let k = 0; k < n; k++) { const key = store.key(k); if (!key || !key.startsWith(CACHE)) continue; let c = null; try { c = JSON.parse(store.getItem(key)); } catch (e) { /* unreadable */ } out.push({ key, at: c && Number.isFinite(c.at) ? c.at : 0, exp: c && Number.isFinite(c.exp) ? c.exp : (c && c.at ? c.at + 15 * 60e3 : 0) }); }
     return out;
   }
+  /* an answer longer than this (characters; a browser's sessionStorage holds about 5 million) is returned but never stored:
+     trying would evict every other entry and still fail (a 7 MB point file did, ws13's gate on the release train) */
+  const CACHE_MAX_CHARS = 2e6;
   function cacheWrite(store, key, entry) {
     const text = JSON.stringify(entry);
+    if (text.length + key.length > CACHE_MAX_CHARS) return false;
     for (let attempt = 0; attempt < 6; attempt++) {
       try { store.setItem(key, text); return true; } catch (e) {
         const all = cacheEntries(store).filter((x) => x.key !== key); if (!all.length) return false;
@@ -230,7 +234,9 @@
      and is marked partial: status.nws "failed", partial "nws", the NWS reason in problems and nwsReason. Callers skip the
      NWS-only parts and don't list the NWS grid as used. With no known zone it stays empty, with pointsOnly true (our files
      are there; local time can't be labelled without the zone). Official alerts are a separate path, untouched. */
-  const validZone = (z) => { if (typeof z !== "string" || !z) return null; try { new Intl.DateTimeFormat("en-US", { timeZone: z }); return z; } catch (e) { return null; } };
+  /* an IANA Area/City zone only: Intl also accepts "EST", "UTC" or "Etc/GMT+5", fixed offsets that would put the wrong
+     local day on a forecast across a DST change (ws2's review) */
+  const validZone = (z) => { if (typeof z !== "string" || !/^(Africa|America|Antarctica|Asia|Atlantic|Australia|Europe|Indian|Pacific)\/[A-Za-z0-9_+\-\/]+$/.test(z)) return null; try { new Intl.DateTimeFormat("en-US", { timeZone: z }); return z; } catch (e) { return null; } };
   function nwsAxis(NW, days = 7, now = Date.now(), until = null, zone = null) {
     const g = NW && NW.ok && NW.parts && NW.parts.grid ? NW.parts.grid.properties : null;
     if (!g) {

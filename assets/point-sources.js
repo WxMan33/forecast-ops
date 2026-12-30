@@ -13,10 +13,11 @@
     { file: "nbm", id: "ncep_nbm_conus", kind: "deterministic", name: "NBM", maxAgeH: 18 },
     { file: "gfs", id: "gfs_seamless", kind: "deterministic", name: "GFS", maxAgeH: 30 },
     { file: "gefs", id: "gefs", kind: "ensemble", name: "GEFS", maxAgeH: 30 },
-    /* ECMWF open data: IFS and ENS from the 00/12Z runs, AIFS from every run; ages allow for ECMWF's posting delay */
+    /* ECMWF open data: all three files land from the 00/12Z runs only, so each is kept up to 24 h, allowing for ECMWF's
+       posting delay (14 h for AIFS assumed 6-hourly collection) */
     { file: "ifs", id: "ecmwf_ifs025", kind: "deterministic", name: "ECMWF IFS", maxAgeH: 24 },
     { file: "ens", id: "ecmwf_ens", kind: "ensemble", name: "ECMWF ENS", maxAgeH: 24 },
-    { file: "aifs", id: "ecmwf_aifs025_single", kind: "deterministic", name: "ECMWF AIFS", maxAgeH: 14 },
+    { file: "aifs", id: "ecmwf_aifs025_single", kind: "deterministic", name: "ECMWF AIFS", maxAgeH: 24 },
   ];
   /* our native RRFS point feed (one point, CVG) */
   const RRFS_PT = { lat: 39.04456, lon: -84.67229 };
@@ -28,13 +29,25 @@
 
   /* B: the page's axis ({ms, models, ...}); files: one per SOURCES entry (null = not fetched or no answer); RF: the RRFS feed
      or null. Adds B.models[id] for each source used; returns { used: [{id, name, cycle, members}], missing: [{id, name, why}] }. */
+  /* NBM PoP (the collector's nbm_pop field): NBM's own chance of at least 0.01 in. in each window. Its 1 h windows (to f048)
+     are hourly precipitation probability, so they fill the Blend's max hourly PoP, labelled NBM PoP. Its 6 h windows
+     are a different period and never go into an hourly figure. Nothing else changes in the file. */
+  function nbmPop(f) {
+    if (!f || !Array.isArray(f.points) || !(f.units || {}).nbm_pop) return f;
+    const move = (d) => { if (!d || !("nbm_pop" in d)) return d; const { nbm_pop: v, ...rest } = d; return { ...rest, precipitation_probability: v }; };
+    const drop = (d) => { if (!d || !("nbm_pop" in d)) return d; const { nbm_pop: _, ...rest } = d; return rest; };
+    const { nbm_pop: u, ...units } = f.units;
+    return { ...f, units: { ...units, precipitation_probability: u }, points: f.points.map((p) => ({ ...p, members: Object.fromEntries(Object.entries(p.members || {}).map(([k, m]) =>
+      [k, { ...m, hourly: move(m.hourly), ...(m.intervals ? { intervals: drop(m.intervals) } : {}), ...(m.quality ? { quality: move(m.quality) } : {}) }])) })) };
+  }
+
   function assemble(B, { files = [], RF = null, where, params, P = root.OpsPoint, now = Date.now() }) {
     const used = [], missing = [], add = (id, name, md, extra) => { B.models[id] = md; used.push({ id, name, ...extra }); };
     const model = (pay, kind, f) => { const M = P.toModel(pay, B.ms, params), { ptype, ...h } = M.h;
       return { ...M, h, ptype, kind: kind === "ensemble" ? "ens" : "model", n: M.members ? M.members.length : undefined, retrievedAt: (f && f.__retrievedAt) || null, payload: pay }; };
     const reaches = (md) => Object.values(md.h).some((a) => a.some((v) => v != null)) || Object.values(md.iv || {}).some((a) => a && a.length);
-    files.forEach((f, k) => {
-      const s = SOURCES[k], miss = (why) => missing.push({ id: s.id, name: s.name, why });
+    files.forEach((f0, k) => {
+      const s = SOURCES[k], miss = (why) => missing.push({ id: s.id, name: s.name, why }), f = s.file === "nbm" ? nbmPop(f0) : f0;
       if (!f) return miss("not available");
       if (f.error) return miss(f.httpStatus === 404 ? "not published yet" : "unavailable");
       if (!Array.isArray(f.points)) return miss("unreadable");
@@ -46,7 +59,9 @@
       if (bad.length) return miss(bad[0]);
       const md = model(pay, s.kind, f);
       if (!reaches(md)) return miss("this run doesn't reach these hours");
-      add(s.id, s.name, md, { cycle: f.cycle, members: md.n || 0, site: site.id, attribution: pay.source.attribution || null, ...(md.interpolated ? { interpolated: Object.keys(md.interpolated) } : {}) });
+      const pop = s.file === "nbm" && (md.h.precipitation_probability || []).some((v) => v != null);
+      add(s.id, s.name, md, { cycle: f.cycle, members: md.n || 0, site: site.id, attribution: pay.source.attribution || null,
+        ...(md.interpolated ? { interpolated: Object.keys(md.interpolated) } : {}), ...(pop ? { pop: "NBM PoP" } : {}) });
     });
     /* RRFS at CVG only: the deterministic run and its five members */
     const rrfsMiss = (why) => missing.push({ id: "ncep_rrfs_conus", name: "RRFS", why }, { id: "rrfs_ens", name: "RRFS ensemble", why });
@@ -123,10 +138,11 @@
       `Commercial profile (preview): NWS, NOAA and ECMWF open data only, no Open-Meteo · used: ${u.join(", ") || "none"}` +
       (missing.length ? ` · not used: ${missing.map((m) => `${m.name} (${m.why})`).join(", ")}` : "") +
       /* hours between 3- and 6-hourly steps are interpolated for instantaneous fields (OpsPoint INTERP, #84 8196405068): said once */
-      (used.some((x) => x.interpolated && x.interpolated.length) ? ` · between 3- and 6-hourly model steps, temperature, apparent temperature, dew point, wind and pressure are interpolated; precipitation is not` : "");
+      (used.some((x) => x.interpolated && x.interpolated.length) ? ` · between 3- and 6-hourly model steps, temperature, apparent temperature, dew point, wind and pressure are interpolated; precipitation is not` : "") +
+      (used.some((x) => x.pop) ? " · max hourly PoP is NBM PoP (NBM's own hourly chance of 0.01 in., first 48 h)" : "");
   }
 
-  const PointSources = { SOURCES, assemble, reach, horizon, airports, summary, siteNear, runFresh, nearRrfs, HRRR_MAX_AGE_H };
+  const PointSources = { SOURCES, nbmPop, assemble, reach, horizon, airports, summary, siteNear, runFresh, nearRrfs, HRRR_MAX_AGE_H };
   if (typeof module !== "undefined" && module.exports) module.exports = PointSources;
   else root.PointSources = PointSources;
 })(typeof window !== "undefined" ? window : globalThis);
