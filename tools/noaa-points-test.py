@@ -39,7 +39,9 @@ assert not m.plain(["1", "0", "d", "TMP", "2 m above ground", "9 hour fcst", "EN
 root = Path(__file__).with_name("points")
 for f in ("points.json", "region-snowmaking.json"):
     assert m.load_points(root / f), f"{f} must pass its own validator"
-assert [p["id"] for p in m.load_points(root / "points.json")] == ["cvg", "den", "v001"], "the listed sites, no others"
+# demo-a and demo-b: the Snowmaking resort screens' two public demo points (the Region file has them too), for NBM past
+# HRRR's 48 h and the GFS and IFS comparisons
+assert [p["id"] for p in m.load_points(root / "points.json")] == ["cvg", "den", "v001", "demo-a", "demo-b"], "the listed sites, no others"
 assert m.load_points(root / "points.json")[2] == {"id": "v001", "name": "v001", "lat": 39.08, "lon": -84.5351, "kind": "venue"}, \
     "v001: its public ID only (heads-up#84 8205181206, a one-time exception for this point)"
 def refused(doc, text):
