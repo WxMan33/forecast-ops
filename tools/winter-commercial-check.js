@@ -20,7 +20,12 @@ const SAMPLE = Object.fromEntries(['nbm', 'hrrr'].map((m) => [m, JSON.parse(fs.r
 const SNOWY = JSON.parse(JSON.stringify(SAMPLE.nbm));
 { const b = SNOWY.points.find((x) => x.id === 'cvg').members.deterministic;
   SNOWY.times.forEach((t, i) => { const h = Date.parse(t); if (h >= Date.parse('2026-12-27T05:00Z') && h <= Date.parse('2026-12-27T10:00Z')) b.hourly.snowfall[i] = 0.5; });
-  b.intervals.snowfall.slice(0, 2).forEach((x) => (x.v = 1.2)); SNOWY.synthetic = 'snowfall added for tools/winter-commercial-check.js'; }
+  b.intervals.snowfall.slice(0, 2).forEach((x) => (x.v = 1.2)); SNOWY.synthetic = 'snowfall added for tools/winter-commercial-check.js';
+  /* SYNTHETIC NBM 12 h extremes (not a forecast), as the collector writes them (#306): a maximum of 2 °C for 12-00Z Dec 27
+     (7 AM-7 PM EST) and a minimum of -4 °C for 00-12Z Dec 28 (7 PM Dec 27 - 7 AM Dec 28 EST) */
+  SNOWY.units.temperature_2m_max = '°C'; SNOWY.units.temperature_2m_min = '°C';
+  b.intervals.temperature_2m_max = [{ s: '2026-12-27T12:00Z', e: '2026-12-28T00:00Z', v: 2 }];
+  b.intervals.temperature_2m_min = [{ s: '2026-12-28T00:00Z', e: '2026-12-28T12:00Z', v: -4 }]; SNOWY.synthetic += '; NBM 12 h max/min added'; }
 /* the ensembles for the day-by-day temperatures and the temperature chart (assets/winter-commercial-daily.js): ws2's GEFS
    sample (a real NOAA run) as a current file, and a SYNTHETIC ECMWF ENS file (not a forecast): the GEFS members relabelled
    as 50 ENS members, each 1 °C warmer, one member with a missing 06Z value. Labelled synthetic; the shipped samples are untouched */
@@ -117,7 +122,7 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
   return { odds: t('oddsSub') + t('odds'), profiles: t('tSub'), foot: (document.querySelector('.foot-attribution') || {}).textContent || '', button: t('runBtn').trim(),
     foldsHidden: [...document.querySelectorAll('.side-extra details.fold')].every((d) => d.hidden), amt: rows('.wc-amounts'), amtHead: head('.wc-amounts'), amtSub: t('amtCard'), pt: rows('.wc-ptype'), ptHead: head('.wc-ptype'), sources: t('models'), msg: t('runMsg'),
     hiddenPlume: document.getElementById('chartTitle').closest('.card').hidden, hiddenDaily: document.getElementById('dailyTitle').closest('.card').hidden,
-    daily: rows('#daily'), dailyHead: head('#daily'), dailyCap: (document.querySelector('#daily caption') || {}).textContent || '', dailyTitle: t('dailyTitle'), dailyText: t('daily'),
+    daily: rows('#daily'), nbmT: [...document.querySelectorAll('#daily td[data-wcd-nbmt]')].map((td) => td.textContent.trim()), dailyHead: head('#daily'), dailyCap: (document.querySelector('#daily caption') || {}).textContent || '', dailyTitle: t('dailyTitle'), dailyText: t('daily'),
     chartTitle: t('chartTitle'), chartSub: t('chartSub'), tabsHidden: document.getElementById('tabs').hidden, legend: t('legend'),
     overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1 }; });
 
@@ -140,8 +145,14 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       { const WD = require('../assets/winter-commercial-daily.js'), Core = require('../assets/ops-core.js');
         const R = WD.read({ files: [GEFS, ENS], where: AIRPORT, weights: Object.fromEntries(Core.config.winter.models.map((m) => [m.id, m.w])), now: NOW }), s0 = Math.floor(NOW / H) * H;
         const want = WD.days(R, s0, s0 + 72 * H, 'America/New_York').map((d) => (d.few ? ['too few samples for a low or high'] : [d.lo == null ? '—' : Math.round(d.lo) + '°', d.hi == null ? '—' : Math.round(d.hi) + '°', `${d.used}/${d.total}`]));
-        check(!v.hiddenDaily && v.dailyHead.join('|') === 'Day|Samples|Median low|Median high|Members|NBM snow, one model (in)|NBM chance of 1"+ in a 6 h window',
+        check(!v.hiddenDaily && v.dailyHead.join('|') === 'Day|Samples|Median low|Median high|Members|NBM 12 h low / high|NBM snow, one model (in)|NBM chance of 1"+ in a 6 h window',
           `airport: the day-by-day card: ensemble temperatures, then NBM snow labelled one model and 6 h window (${v.dailyHead.join(' | ')})`);
+        /* NBM's own 12 h low / high (synthetic windows above): the 7 AM-7 PM maximum on Dec 27, the 7 PM-7 AM minimum on the morning
+           it ends (Dec 28); no other day gets either, and the caption names the windows in local time */
+        check(JSON.stringify(v.nbmT) === JSON.stringify(['— / —', '— / 36°', '25° / —', '— / —']),
+          `airport: NBM's 12 h high on its own day and its low on the morning it ends, nothing else filled (${v.nbmT.join(', ')})`);
+        check(/NOAA NBM's own 12-hour minimum \(7 PM to 7 AM, so the low shown on a day began the evening before\) and maximum \(7 AM to 7 PM\)/.test(v.dailyCap) && /not the official forecast/.test(v.dailyCap),
+          `airport: the caption names NBM's own 12 h windows and says model guidance (${(v.dailyCap.match(/NBM low \/ high:[^.]*/) || [''])[0].slice(0, 120)})`);
         /* NBM snow by day against a sum taken straight from the raw file: whole intervals inside the day, and a range when
            midnight splits a 6-hour window; no chance column value without NBM odds in the file */
         const fmt = (x) => (x < 0.05 ? (x > 0 ? 'T' : '0') : x.toFixed(1));
@@ -150,7 +161,7 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
           `airport: NBM snow by day equals the raw file's sum, a split window as a range (${v.daily.map((x) => x[x.length - 2]).join(', ')} vs ${wantSnow.join(', ')})`);
         check(v.daily.every((x) => x[x.length - 1] === '—') && /NOAA NBM alone \(one model/.test(v.dailyCap) && /in a 6 h window touching that day/.test(v.dailyCap) && /Never made from rain amounts/.test(v.dailyCap),
           `airport: no NBM odds in this file, so the chance column is blank, and the note says one model and 6 h window (${v.daily.map((x) => x[x.length - 1]).join(', ')})`);
-        check(JSON.stringify(v.daily.map((x) => x.slice(2, x.length - 2))) === JSON.stringify(want) && want.length >= 3, `airport: each day's median low, high and members match the files (${JSON.stringify(v.daily.map((x) => x.slice(2)))} vs ${JSON.stringify(want)})`);
+        check(JSON.stringify(v.daily.map((x) => x.slice(2, x.length - 3))) === JSON.stringify(want) && want.length >= 3, `airport: each day's median low, high and members match the files (${JSON.stringify(v.daily.map((x) => x.slice(2)))} vs ${JSON.stringify(want)})`);
         check(v.daily.some((x) => /\/81$/.test(x[4])) && /all day, every 3 h/.test(v.dailyText), `airport: 31 GEFS + 50 ENS members, 3-hourly samples (${v.daily.map((x) => x[1] + ' ' + x[4]).join('; ')})`);
         { const d0 = v.daily[0] || [];
           check(/^only 1 sample \(SAT 10p\)$/.test(d0[1] || '') && d0[2] === 'too few samples for a low or high', `airport: tonight's one sample before midnight is not shown as a low and a high (${d0.join(' | ')})`); }
@@ -209,7 +220,7 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       const R = WD.read({ files: [GEFS, ENS6], where: AIRPORT, weights: Object.fromEntries(Core.config.winter.models.map((m) => [m.id, m.w])), now: NOW });
       const want = WD.days(R, s0, s0 + 168 * H, 'America/New_York').map((d) => (d.few ? ['too few samples for a low or high'] : [d.lo == null ? '—' : Math.round(d.lo) + '°', d.hi == null ? '—' : Math.round(d.hi) + '°', `${d.used}/${d.total}`]));
       const S = WD.series(R, s0, s0 + 168 * H), late = S.filter((x) => x.ms - Date.parse(ENS6.cycle) > 144 * H);
-      check(v.daily.length >= 7 && JSON.stringify(v.daily.map((x) => x.slice(2, x.length - 2))) === JSON.stringify(want) && !v.daily.some((x) => /^(31|50)\/81$/.test(x[4] || '')),
+      check(v.daily.length >= 7 && JSON.stringify(v.daily.map((x) => x.slice(2, x.length - 3))) === JSON.stringify(want) && !v.daily.some((x) => /^(31|50)\/81$/.test(x[4] || '')),
         `7 days: ECMWF ENS stays in every day, values match the module (${v.daily.map((x) => x[4] || x[2]).join(', ')})`);
       check(v.daily.some((x) => /^GEFS .*every 3 h · ECMWF ENS .*every 3 h, then 6 h$/.test(x[1])) && v.daily.some((x) => /^GEFS .*every 3 h · ECMWF ENS .*every 6 h$/.test(x[1])), `7 days: a day says each model's spacing (${v.daily.map((x) => x[1]).slice(-3).join(' | ')})`);
       check(late.length >= 2 && late.every((x, i) => i === 0 || x.ms - late[i - 1].ms === 6 * H) && new Set(S.filter((x) => x.total === 81).map((x) => x.used)).size <= 2 && !S.some((x, i) => i > 1 && x.total !== S[i - 1].total && S[i - 1].total !== S[i - 2].total),

@@ -183,4 +183,26 @@ t("snow labels: one model, 6 h window, NBM's own values, never from rain", () =>
   A.match(src, /<th>NBM snow, one model \(in\)<\/th><th>NBM chance of 1"\+ in a 6 h window<\/th>/);
   A.match(src, /WD\.snowDays\(\{ bounds: WD\.dayBounds\(s, e, tz\), nbm: r\.used\.nbm \? WCm\.accum\(r\.used\.nbm\.pay, "snowfall"\) : null, odds: r\.odds, totalOver: C\.nws\.totalOver \}\)/);
 });
+/* NBM's own 12 h low and high (SYNTHETIC windows, not a forecast): the maximum goes to the local day its whole window falls
+   on, the minimum to the morning it ends; a window across midnight is never moved to a neighbouring day */
+t("NBM 12 h low / high: the high on its own day, the low on the morning it ends, nothing moved across midnight", () => {
+  const D = Date.parse("2027-01-02T00:00:00Z"), w = (sH, eH, c) => ({ s: iso(D + sH * H), e: iso(D + eH * H), v: c });
+  const hi = [w(12, 24, 5), w(36, 48, 10)], lo = [w(0, 12, -5), w(24, 36, 0)];  // °C: highs 41°/50°F, lows 23°/32°F
+  const b = WD.dayBounds(D, D + 72 * H, TZ), r = WD.nbmTemps({ bounds: b, hi, lo, tz: TZ }), at = (k) => r.find((x) => x.k === k);
+  A.equal(WD.nbmTempCell(at("2027-01-02")), "23° / 41°");   // low 7 PM Jan 1 – 7 AM Jan 2, high 7 AM – 7 PM Jan 2 EST
+  A.equal(WD.nbmTempCell(at("2027-01-03")), "32° / 50°");
+  A.equal(WD.nbmTempCell(at("2027-01-01")), "— / —");       // the window that ends on Jan 2 is never shown on Jan 1
+  A.equal(WD.nbmTempCell(at("2027-01-04")), "— / —");       // past NBM's windows: nothing, never a guess
+  A.equal(WD.nbmTempCell(undefined), "—");
+  /* in Tokyo (UTC+9) the 12-00Z "maximum" runs 9 PM to 9 AM: it falls on no single day, so no day shows it */
+  const tk = WD.nbmTemps({ bounds: WD.dayBounds(D, D + 72 * H, "Asia/Tokyo"), hi, lo: [], tz: "Asia/Tokyo" });
+  A.ok(tk.every((x) => !x.hi), "a maximum window across local midnight is shown on no day");
+  /* a null value is not a temperature */
+  A.equal(WD.nbmTempCell(WD.nbmTemps({ bounds: b, hi: [w(12, 24, null)], lo: [], tz: TZ })[0]), "— / —");
+  A.match(WD.nbmTempSub(TZ), /minimum \(7 PM to 7 AM, so the low shown on a day began the evening before\) and maximum \(7 AM to 7 PM\)/);
+  A.match(WD.nbmTempSub("America/Denver"), /5 PM to 5 AM/);
+  /* the page wires NBM's own fields, never the ensembles, into the column */
+  const src = fs.readFileSync(path.join(__dirname, "..", "assets", "winter.js"), "utf8");
+  A.match(src, /hi: \(r\.used\.nbm\.pay\.fields\.temperature_2m_max \|\| \{\}\)\.intervals, lo: \(r\.used\.nbm\.pay\.fields\.temperature_2m_min \|\| \{\}\)\.intervals/);
+});
 console.log(`${n} passed`);

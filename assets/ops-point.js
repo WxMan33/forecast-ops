@@ -30,6 +30,8 @@
     surface_pressure: "hPa", // for wet bulb (Snowmaking); passed through in hPa
     /* the NBM's chance of each type falling in the hour, unconditional (they need not sum to 100) */
     ptype_probability_rain: "%", ptype_probability_freezing_rain: "%", ptype_probability_snow: "%", ptype_probability_ice_pellets: "%",
+    /* NBM's own 12 h maximum (12-00Z) and minimum (00-12Z) 2 m temperature (#306): window values under intervals only */
+    temperature_2m_max: "degC", temperature_2m_min: "degC",
   };
   /* NBM snow odds (ws2's collector, heads-up#84 8162342267): the chance of more than N inches of NBM's own snowfall in each
      published 6 h window ending 00/06/12/18Z, through f054. Window probabilities: never added across windows or split into hours */
@@ -39,7 +41,10 @@
   /* window probabilities: a value under intervals is the chance at any time in the window; never split, summed or averaged
      into hours. Hourly values of these fields are the chance in the hour ending then */
   const WINDOWED = new Set(["thunder_probability", ...SNOW_ODDS.map((o) => o.key)]);
-  const ivOk = (k) => ACCUM.has(k) || WINDOWED.has(k);
+  /* window extremes: the true highest or lowest temperature in the window, never read as an hourly value, interpolated,
+     split or averaged over ensemble members */
+  const EXTREMES = new Set(["temperature_2m_max", "temperature_2m_min"]);
+  const ivOk = (k) => ACCUM.has(k) || WINDOWED.has(k) || EXTREMES.has(k);
   const PTYPES = new Set(["rain", "snow", "sleet", "freezing_rain", "mix"]);
   /* licences a commercial page may show, each with the source fields it must carry; anything else (including
      "pending-review" and any ShareAlike or non-commercial licence) is refused by validate(…, {commercial: true}).
@@ -93,6 +98,7 @@
         if (k === "ptype" ? f.values.some((v) => v != null && !PTYPES.has(v)) : f.values.some((v) => v != null && !fin(v))) out.push(`${k}: a value is not a number or null`);
       }
       /* an accumulation may carry hour-ending values and longer windows together (the source guarantees they don't overlap) */
+      if (f && f.values && EXTREMES.has(k)) out.push(`${k}: a window extreme has intervals only, no hourly values`);
       if (f && f.intervals) { if (!ivOk(k)) out.push(`${k}: only accumulations and window probabilities may use intervals`); else badIv(f.intervals) && out.push(`${k}: a bad interval`); }
       if (f && !f.values && !f.intervals) out.push(`${k}: neither values nor intervals`);
     });
@@ -231,12 +237,12 @@
       if (!(k in FIELDS)) return;
       /* a window probability (thunder, snow odds) is never averaged over ensemble members: the mean of members' chances is not a
          chance anyone published, so an ensemble file's window probabilities are left out (ws3, #84) */
-      if (kind === "ensemble" && WINDOWED.has(k)) return;
+      if (kind === "ensemble" && (WINDOWED.has(k) || EXTREMES.has(k))) return;
       if (k === "ptype") { if (kind !== "ensemble") fields.ptype = { units: "category", values: spread(blocks[0].hourly.ptype.map((v) => (PTYPES.has(v) ? v : null))) }; return; }
       const u = unitOf(k);
       if (!u || u[0] !== FIELDS[k]) { problems.push(`${k}: unit ${JSON.stringify((file.units || {})[k])} not accepted`); return; }
       if (blocks.some((b) => b.intervals && b.intervals[k]) && !ivOk(k)) { problems.push(`${k}: intervals on a field that is not an accumulation or a window probability`); return; }
-      const hasVals = blocks.some((b) => b.hourly && b.hourly[k]);
+      const hasVals = !EXTREMES.has(k) && blocks.some((b) => b.hourly && b.hourly[k]);
       const rows = hasVals ? blocks.map((b) => (b.hourly[k] || []).map((v) => (v == null || !fin(v) ? null : u[1](v)))) : null;
       if (rows && rows.some((r) => r.length !== src.length)) { problems.push(`${k}: values don't match the times`); return; }
       const ivs = ivOk(k) ? blocks.map((b) => ivOf(b, k, u)) : null, anyIv = ivs && ivs.some((x) => x.length);
