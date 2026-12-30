@@ -95,6 +95,22 @@ async function view(browser, base, { nbm, at = T0, phone = false, shot = null })
     const s = await view(browser, base, { nbm: NBM_AT_RESORT, at: T0 + 13 * 3600e3 });
     check(s.ready === 'error' && !s.errors.length, 'stale HRRR run: not used; the offline Blend fallback shows the unavailable state', { ready: s.ready, errors: s.errors });
 
+    /* feed path (heads-up#84): on a preview host (no feeds/ there) both files are read from the main Pages site, through
+       OpsData.pointsUrl; the page itself is served from this checkout under the preview's address */
+    { const PREVIEW = 'https://forecast-ops-beta.pages.dev', MAIN = 'https://wxman33.github.io/forecast-ops/feeds/points/';
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } }), page = await ctx.newPage(), asked = [], errors = [];
+      page.on('pageerror', (e) => errors.push(String(e))); await page.clock.setFixedTime(new Date(T0));
+      await page.route('**/*', (r) => { const u = r.request().url();
+        if (u.startsWith(MAIN)) { asked.push(u.slice(MAIN.length)); return r.fulfill({ body: /hrrr-snowmaking-region/.test(u) ? HRRR : NBM, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' } }); }
+        if (u.startsWith(PREVIEW + '/')) { const rel = decodeURIComponent(new URL(u).pathname).replace(/^\//, ''), f = path.resolve(root, rel);
+          if (/^feeds\//.test(rel) || !f.startsWith(root + path.sep) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { asked.push('preview:' + rel); return r.fulfill({ status: 404, body: '' }); }
+          return r.fulfill({ path: f }); }
+        return r.abort(); });
+      await page.goto(PREVIEW + '/snowmaking.html?site=perfect-north'); await page.waitForSelector('body[data-ready]', { timeout: 30000 });
+      const pv = await page.evaluate(() => ({ ready: document.body.dataset.ready, source: (document.querySelector('#smSource') || {}).textContent || '' }));
+      check(pv.ready === '1' && /^NOAA HRRR, read directly/.test(pv.source) && asked.includes('hrrr-snowmaking-region.json') && asked.includes('nbm-sites.json') && !asked.some((a) => /^preview:feeds/.test(a)) && !errors.length,
+        'preview host: both feeds come from the main Pages site, none from the preview', { ...pv, asked, errors });
+      await ctx.close(); }
     /* S6: the commercial profile (main's ?data=commercial, OpsData.commercial) on the resort screen: NOAA's files are used,
        their licence is checked, and nothing reaches Open-Meteo, even when the files can't be used */
     const c = await screen(browser, base, 'site=perfect-north&data=commercial');

@@ -15,6 +15,9 @@
   "use strict";
   const H = 3600e3, KN_MPH = 1.150779, MM_IN = 1 / 25.4, CM_IN = 1 / 2.54, M_FT = 3.28084;
   const Core = (typeof window !== "undefined" && window.SnowmakingCore) || (typeof require === "function" ? require("./snowmaking-core.js") : null);
+  /* where a feed is read: OpsData.pointsUrl (the main Pages site from a preview host, which carries no feeds/; a local
+     server's own copy), else the relative path */
+  const feedUrl = (D, path) => (D && typeof D.pointsUrl === "function" ? D.pointsUrl(null, undefined, false, { file: path.replace(/^feeds\/points\//, "") }) : path);
   const HRRR_FILE = "feeds/points/hrrr-snowmaking-region.json", NBM_FILE = "feeds/points/nbm-sites.json";
   const FRESH_H = 12;       // a cycle older than this is not used (the Region map's rule)
   const DRY_MM = 0.1;       // a 3 h or 6 h NBM window at or under this is dry (0.004 in, the page's own "no precipitation")
@@ -146,7 +149,7 @@
 
   async function load({ site, D, C, now = Date.now() }) {
     const commercial = D.commercial === true;
-    const [hrrr, nbm] = await Promise.all([D.getJSON(HRRR_FILE, 15).catch(() => null), D.getJSON(NBM_FILE, 15).catch(() => null)]);
+    const [hrrr, nbm] = await Promise.all([D.getJSON(feedUrl(D, HRRR_FILE), 15).catch(() => null), D.getJSON(feedUrl(D, NBM_FILE), 15).catch(() => null)]);
     const b = build({ hrrr, nbm, site, now, C, commercial });
     const hr = Math.floor(now / H) * H, cut = (hs) => hs.filter((x) => x.t >= hr - 24 * H);
     b.blend = cut(b.blend); Object.values(b.sources).forEach((s) => { s.hours = cut(s.hours); });
@@ -154,7 +157,7 @@
       retrievedAt: (hrrr && hrrr.__retrievedAt) || new Date(now).toISOString(), live: true, noaa: true, noaaInfo: b };
   }
 
-  const api = { HRRR_FILE, NBM_FILE, FRESH_H, DRY_MM, BAND_HPA, pStd, zStd, entry, hrrrHours, nbmHours, build, beyondNights, load };
+  const api = { HRRR_FILE, NBM_FILE, feedUrl, FRESH_H, DRY_MM, BAND_HPA, pStd, zStd, entry, hrrrHours, nbmHours, build, beyondNights, load };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof window !== "undefined") window.SnowmakingNoaa = api;
 })();

@@ -245,9 +245,10 @@
      a local server (development, the checks) serves its own copy. The checked-in sample runs (?points=sample) live apart,
      in docs/beta/points-sample/, so they can never sit at, or merge into, the job's live paths */
   const POINTS_BASE = "https://wxman33.github.io/forecast-ops/";
-  function pointsUrl(file, href = (root.location && root.location.href) || POINTS_BASE, sample = false) {
+  /* opts.file: a whole file name for a feed that isn't "<model>-sites.json" (Snowmaking's hrrr-snowmaking-region.json) */
+  function pointsUrl(file, href = (root.location && root.location.href) || POINTS_BASE, sample = false, opts = {}) {
     let host = ""; try { host = new URL(href).hostname; } catch (e) { /* none */ }
-    return (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(host) ? "" : POINTS_BASE) + (sample ? "docs/beta/points-sample/" : "feeds/points/") + `${file}-sites.json`;
+    return (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(host) ? "" : POINTS_BASE) + (sample ? "docs/beta/points-sample/" : "feeds/points/") + ((opts && opts.file) || `${file}-sites.json`);
   }
   const restricted = (url) => { try { return RESTRICTED_HOST.test(new URL(String(url).trim(), (root.location && root.location.href) || "https://x.invalid/").hostname); } catch (e) { return true; } };
   /* data profile: ?data=commercial or ?data=personal; with neither, Event Manager, Model Blend, Winter and Home (the site

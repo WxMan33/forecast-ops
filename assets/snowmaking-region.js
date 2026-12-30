@@ -62,7 +62,7 @@
     const cells = C.grid(BOX), points = [...cells, ...sites.map((s) => ({ lat: s.lat, lon: s.lon, site: s }))];
     if (caseId) return { points, cells: cells.length, answers: K.region(points), now: K.NOW, live: false, caseTitle: "Regional sample (" + (K.CASES[caseId] ? K.CASES[caseId].title : caseId) + ")" };
     const now = Date.now();
-    const file = await D.getJSON(NATIVE, 15).catch(() => null), nat = nativeAnswers(file, points, now, { commercial: D.commercial === true });
+    const file = await D.getJSON(window.SnowmakingNoaa ? window.SnowmakingNoaa.feedUrl(D, NATIVE) : NATIVE, 15).catch(() => null), nat = nativeAnswers(file, points, now, { commercial: D.commercial === true });
     if (nat.answers) return { points, cells: cells.length, answers: nat.answers, now: Math.floor(now / C.H) * C.H, live: true, native: true, cycle: file.cycle,
       retrievedAt: (file && file.__retrievedAt) || new Date().toISOString(), generatedAt: file.generatedAt || null };
     /* no Open-Meteo request unless the URL explicitly opts in to the private profile (?data=personal); the commercial
