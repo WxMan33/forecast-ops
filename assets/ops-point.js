@@ -103,11 +103,13 @@
       if (f && !f.values && !f.intervals) out.push(`${k}: neither values nor intervals`);
     });
     Object.entries(p.members || {}).forEach(([k, ms]) => {
-      if (!(k in FIELDS) || k === "ptype") out.push(`members: unknown field ${k}`);
+      if (EXTREMES.has(k)) out.push(`members: ${k} is a window extreme; an ensemble's window extremes are left out`);
+      else if (!(k in FIELDS) || k === "ptype") out.push(`members: unknown field ${k}`);
       else if (!Array.isArray(ms) || ms.some((m) => !Array.isArray(m) || (t && m.length !== t.length))) out.push(`members.${k}: each member needs one value per time`);
     });
     Object.entries(p.memberIntervals || {}).forEach(([k, ms]) => {
-      if (!ivOk(k)) out.push(`memberIntervals: ${k} is not an accumulation or a window probability`);
+      if (EXTREMES.has(k)) out.push(`memberIntervals: ${k} is a window extreme; an ensemble's window extremes are left out`);
+      else if (!ivOk(k)) out.push(`memberIntervals: ${k} is not an accumulation or a window probability`);
       else if (!Array.isArray(ms) || ms.some((m) => !Array.isArray(m) || badIv(m))) out.push(`memberIntervals.${k}: a bad interval`);
     });
     return out;

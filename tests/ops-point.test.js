@@ -185,6 +185,10 @@ ok(P.validate(om).length === 0 && P.validate(om, { commercial: true }).some((x) 
   ok(P.validate(p1, { commercial: true }).length === 0, "NBM 12 h max/min validate: " + P.validate(p1, { commercial: true }).join("; "));
   ok(P.validate({ ...p1, fields: { ...p1.fields, temperature_2m_max: { units: "degC", values: [null, 9, null] } } }).some((m) => /window extreme has intervals only/.test(m)), "an hourly array on a window extreme is refused");
   const ens = P.fromNoaaPoints({ ...nbm, points: [{ ...nbm.points[0], members: { member01: blk, member02: blk } }] }, { kind: "ensemble" });
-  ok(!("temperature_2m_max" in ens.fields) && !("temperature_2m_min" in ens.fields), "an ensemble file's window extremes are left out, never averaged"); }
+  ok(!("temperature_2m_max" in ens.fields) && !("temperature_2m_min" in ens.fields), "an ensemble file's window extremes are left out, never averaged");
+  /* and validate refuses them in an ensemble payload as main does (ws2's review, #84 8237023135): as members or member intervals */
+  const ensBad = (extra) => P.validate({ ...ens, ...extra });
+  ok(ensBad({ members: { ...(ens.members || {}), temperature_2m_max: [[null, null, null], [null, null, null]] } }).some((m) => /members: temperature_2m_max is a window extreme/.test(m)), "validate refuses window extremes as ensemble members");
+  ok(ensBad({ memberIntervals: { temperature_2m_min: [[{ s: "2026-12-31T00:00Z", e: "2026-12-31T12:00Z", v: -5 }], []] } }).some((m) => /memberIntervals: temperature_2m_min is a window extreme/.test(m)), "validate refuses window extremes as ensemble member intervals"); }
 
 console.log(`ok - ${n} point payload checks passed`);
