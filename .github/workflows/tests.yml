@@ -72,7 +72,7 @@ jobs:
       - run: node tests/point-sources-airports.test.js
       # unit tests that were in no workflow (heads-up#84); all offline. ci-coverage fails if any test file is left out again
       - run: node tests/live-outage.test.js && node tests/live-skip-streak.test.js
-      - run: node tests/commercial-guard.test.js && node tests/ops-point.test.js && node tests/page-credits.test.js && node tests/ecmwf-credit.test.js && node tests/points-url.test.js
+      - run: node tests/commercial-guard.test.js && node tests/data-profile.test.js && node tests/ops-point.test.js && node tests/page-credits.test.js && node tests/ecmwf-credit.test.js && node tests/points-url.test.js
       - run: node tests/event-days.test.js && node tests/event-planner.test.js && node tests/event-slots.test.js
       - run: node tests/snow-odds.test.js && node tests/winter-timeline.test.js
       - run: node tests/ci-coverage.test.js
@@ -100,7 +100,7 @@ jobs:
         run: python tools/points-r2-plan-test.py && node tests/points-r2.test.js
       - run: node tests/forecast-clock.test.js
       - run: node tests/scoped-weights.test.js
-      - run: node tests/maps.test.js
+      - run: node tests/maps.test.js && node tests/maps-data-host.test.js
       - run: node tests/maps-loader.test.js
       - run: node tests/maps-surface.test.js
       - run: node tests/trend-archive.test.js

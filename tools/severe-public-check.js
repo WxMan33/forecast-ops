@@ -104,6 +104,7 @@ server.listen(0, '127.0.0.1', async () => {
     const tOwn = await open(browser, base, LOC + '&data=personal', undefined, 'thunder.html', {});
     check(tOwn.om.length >= 6 && tOwn.shown === tOwn.blocks && !tOwn.note && !tOwn.nwsShown, `Storm timing, opt-in: the model views load as today (${tOwn.om.length} Open-Meteo requests), the NWS-only table and note are hidden`, `${tOwn.shown}/${tOwn.blocks}`);
     check(/Open-Meteo/.test(tOwn.credit), 'Storm timing, opt-in: the footer keeps the Open-Meteo + NWS credit');
+    check(!/data=personal/.test(tOwn.href), 'Storm timing, opt-in: the page address it leaves for sharing drops the opt-in, as Severe does', tOwn.href);
   } catch (e) { check(false, 'threw: ' + e.message); }
   await browser.close(); server.close();
   console.log(failed ? `${failed} severe public checks failed` : 'all severe public checks passed');

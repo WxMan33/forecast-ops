@@ -136,6 +136,10 @@
     return out;
   }
 
-  const api = { VERSION, projector, field, precip, SCALES, color, mmToIn, mesh, merc, scaleU, colorTable, STEPPED };
+  /* ?data= overrides the maps' data host, but only with an http(s) address: the same parameter is the site's data profile
+     (?data=personal / ?data=commercial, assets/ops-data.js), which must never be read as a host (it fetched
+     personal/index.json and broke the map) nor copied into a map link */
+  const dataHost = (q) => { const v = q && typeof q.get === "function" ? q.get("data") : null; return typeof v === "string" && /^https?:\/\/[^\s/]+(\/\S*)?$/i.test(v.trim()) ? v.trim() : null; };
+  const api = { VERSION, dataHost, projector, field, precip, SCALES, color, mmToIn, mesh, merc, scaleU, colorTable, STEPPED };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.MapsCore = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
