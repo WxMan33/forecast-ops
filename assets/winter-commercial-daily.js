@@ -116,11 +116,53 @@
     return main + (d.out.length ? ` · ${d.out.join(", ")}: too few samples, left out` : "");
   }
 
+  /* ---- NBM snow by day (one model) ----
+     The local days of [s, e) as hour-aligned bounds: [{ k, s, e }], the first and last clipped to the window */
+  function dayBounds(s, e, tz) {
+    const out = [];
+    for (let m = Math.floor(s / H) * H; m < e; m += H) { const k = dayKey(m, tz), d = out[out.length - 1]; if (d && d.k === k) d.e = m + H; else out.push({ k, s: Math.max(m, s), e: m + H }); }
+    if (out.length) out[out.length - 1].e = Math.min(out[out.length - 1].e, e);
+    return out;
+  }
+  const ODDS_KEY = "snowfall_probability_gt_1in";
+  /* per day: NBM's own snowfall total over the day's hours (totalOver: whole intervals only, so a 6-hour window split by
+     midnight gives a range, never a share; a missing value leaves the day uncovered, never 0), and the highest of NBM's
+     published chances of more than 1" in the 6-hour windows touching the day, with how many of those windows NBM published
+     (an unpublished window is never read as 0%). nbm: snowfall intervals in inches (WinterCommercial.accum), or null when
+     NBM is not used here; odds: WinterCommercial.build's odds (rows of 6-hour windows), or null */
+  function snowDays({ bounds, nbm, odds, totalOver }) {
+    return bounds.map((b) => {
+      const total = nbm ? totalOver(nbm, b.s, b.e) : null;
+      let chance = null;
+      if (odds && odds.rows) {
+        const ws = odds.rows.filter((w) => w.s < b.e && w.e > b.s), pub = ws.filter((w) => !w.pastRun && w.v && fin(w.v[ODDS_KEY]));
+        chance = { windows: ws.length, published: pub.length, best: pub.length ? Math.max(...pub.map((w) => w.v[ODDS_KEY])) : null };
+      }
+      return { ...b, total, chance };
+    });
+  }
+  /* cells: the day's NBM total as the Winter amounts table writes it ("T" under 0.05", a range when a window is split, "n/a"
+     when NBM does not cover the whole day), and the chance */
+  function snowCell(x) {
+    const t = x.total;
+    if (t == null) return "—";
+    if (!t.covers) return "n/a";
+    const f = (v) => (v < 0.05 ? (v > 0 ? "T" : "0") : v.toFixed(1));
+    return t.exact || Math.abs(t.upper - t.lower) < 0.05 ? f(t.lower) : `${f(t.lower)}–${f(t.upper)}`;
+  }
+  function chanceCell(x) {
+    const c = x.chance;
+    if (!c) return "—";
+    if (!c.published) return "not published";
+    return `${Math.round(c.best)}%${c.published < c.windows ? ` (${c.published} of ${c.windows} windows)` : ""}`;
+  }
+
   const SUB = {
     daily: "Median low and high across the GEFS and ECMWF ENS members (model guidance, not the official forecast). Each member's low and high come from its own model's steps (GEFS every 3 hours; ECMWF ENS every 3 hours, then every 6 hours after 6 days), so a sampled low or high can miss the true one by a degree or two. A member with a missing value that day is left out, not filled; a model with fewer than 3 samples in a day is left out of that day, and a day with none shows no low or high.",
+    snow: "Snow columns: NOAA NBM alone (one model, model guidance, not the official forecast). Snow is NBM's own snowfall over the day's hours in the window; when midnight splits one of its 6-hour windows the day shows a range, and \"n/a\" means NBM does not cover the whole day. Chance is the highest of NBM's own published chances of more than 1\" in a 6 h window touching that day; \"not published\" means NBM gave none (it publishes them only out to about 54 hours). Never made from rain amounts.",
     chart: "Weighted 10th, 50th and 90th percentile 2 m temperature across the GEFS and ECMWF ENS members, at the steps both models share (every 3 hours, every 6 hours once ECMWF ENS is); a member with no value at a step is left out of it. The dashed line is 32°F.",
   };
-  const WinterCommercialDaily = { samples, MIN_STEPS, SOURCES, siteNear, runFresh, wq, read, series, days, dayKey, SUB };
+  const WinterCommercialDaily = { dayBounds, snowDays, snowCell, chanceCell, ODDS_KEY, samples, MIN_STEPS, SOURCES, siteNear, runFresh, wq, read, series, days, dayKey, SUB };
   root.WinterCommercialDaily = WinterCommercialDaily;
   if (typeof module !== "undefined" && module.exports) module.exports = WinterCommercialDaily;
 })(typeof window !== "undefined" ? window : globalThis);
