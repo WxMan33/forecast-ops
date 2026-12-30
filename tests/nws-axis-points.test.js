@@ -22,7 +22,7 @@ ok(!a.empty && a.tz === NY && a.ms.length === 120 && a.nwsReason === "NWS points
 ok(D.nwsAxis(allDown, 3, NOW, START + 300 * H, NY).ms.length === 72, "never past the picker's days");
 
 // never guessed: no zone (or a bad one) stays empty, with pointsOnly and an honest line
-for (const z of [null, "", "Eastern", "Not/AZone"]) {
+for (const z of [null, "", "Eastern", "Not/AZone", "EST", "UTC", "Etc/GMT+5", "EST5EDT", "US/Eastern"]) {  // fixed offsets and aliases too (ws2)
   a = D.nwsAxis(allDown, 7, NOW, until, z);
   ok(a.empty === true && a.pointsOnly === true && a.tz === null && a.times.length === 0, `no usable zone (${JSON.stringify(z)}): empty, pointsOnly`);
   ok(a.problems[0] === "NWS: NWS points lookup failed" && /time zone couldn't be looked up/.test(a.problems[1]), "no zone: says why");

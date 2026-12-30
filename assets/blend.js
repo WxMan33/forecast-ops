@@ -183,17 +183,23 @@
     nws = nw;
     /* the axis runs to the furthest fresh point file (at most the picker's days), not only to the NWS grid's ~7-day end
        (Brad's #261 preview); days past a file's own end stay empty, never padded */
-    const grid = O.Data.nwsAxis(nw, days), R = PS.reach(files, where);
-    const res = R.length && !grid.empty ? O.Data.nwsAxis(nw, days, Date.now(), Math.max(...R.map((r) => r.end)) + 1) : grid;
+    /* NWS down (heads-up #84): with the grid missing, the axis still runs over our own point files, in the zone NWS gave
+       (its points lookup) or the saved location's own IANA zone; nwsAxis refuses anything else. Then the grid is not used,
+       not named as used, and the forecast reads PARTIAL DATA with the reason (res.problems). */
+    const R = PS.reach(files, where), until = R.length ? Math.max(...R.map((r) => r.end)) + 1 : null;
+    const grid = O.Data.nwsAxis(nw, days), res = until != null ? O.Data.nwsAxis(nw, days, Date.now(), until, O.location.tz || null) : grid;
+    const gridOk = !grid.empty && !res.partial, nwOk = !!(nw && nw.ok && gridOk);
     if (res.empty) {
       data = null; refreshHeadsUp(); O.setChip("NO DATA", "err"); $("runMsg").className = "msg err";
-      $("runMsg").textContent = `The NWS forecast isn't available here (${(nw && nw.reason) || "no answer"}). The commercial profile uses no other provider.`;
+      $("runMsg").textContent = res.pointsOnly
+        ? `The NWS forecast isn't available here (${(nw && nw.reason) || "no answer"}), and without it the local time zone couldn't be looked up, so our point files aren't shown. The commercial profile uses no other provider.`
+        : `The NWS forecast isn't available here (${(nw && nw.reason) || "no answer"}). The commercial profile uses no other provider.`;
       announce($("runMsg").textContent); O.headline({ tier: "nodata", word: "NO DATA" }); render(); return;
     }
-    C.blend.addSources(res, { empty: true }, nw && nw.ok ? N.onAxis(nw, res.ms) : null);
+    C.blend.addSources(res, { empty: true }, nwOk ? N.onAxis(nw, res.ms) : null);
     const got = PS.assemble(res, { files, RF, where, params: SPEC.params });
     res.commercialSources = got;
-    res.horizon = PS.horizon(R.filter((r) => got.used.some((u) => u.id === r.id)), grid.ms[grid.ms.length - 1], res.ms[res.ms.length - 1]);
+    res.horizon = gridOk ? PS.horizon(R.filter((r) => got.used.some((u) => u.id === r.id)), grid.ms[grid.ms.length - 1], res.ms[res.ms.length - 1]) : null;
     O.creditEcmwf(got.used.some((u) => /^ecmwf_/.test(u.id)));
     SOURCES.forEach((m) => picker.setStatus(m.id, res.models[m.id] ? "ok" : "none"));
     picker.redraw();
@@ -211,10 +217,10 @@
     data.broadcast.tz = data.tz;
     if (data.broadcast.missing.some((m) => m.why !== "no site within 3 km")) got.missing.push(...data.broadcast.missing);
     data.viewedAt = Date.now();
-    data.nwsAxis = nws && nws.ok ? N.onAxis(nws, data.ms) : null;
+    data.nwsAxis = nwOk ? N.onAxis(nws, data.ms) : null;
     O.dataStatus([...(res.problems || []), ...got.missing.map((m) => `${m.name}: ${m.why}`)], data.tz);
-    $("runMsg").textContent = PS.summary(got, !!(nws && nws.ok)) + ` · times in ${O.tzShort(data.tz)}`;
-    announce(`Forecast loaded on the commercial profile: ${got.used.length + (nws && nws.ok ? 1 : 0)} sources, ${got.missing.length} not used.`);
+    $("runMsg").textContent = PS.summary(got, nwOk) + ` · times in ${O.tzShort(data.tz)}`;
+    announce(`Forecast loaded on the commercial profile: ${got.used.length + (nwOk ? 1 : 0)} sources, ${got.missing.length} not used.`);
     fresh = true; meta = {};
     render();
   }
