@@ -81,8 +81,9 @@ with tempfile.TemporaryDirectory() as t:
 try:
     import sarracenia, sarracenia.config as sc
     from sarracenia.flow import Flow
-except ImportError:
-    if os.environ.get("FO_REQUIRE_SR3") == "1": raise SystemExit("FO_REQUIRE_SR3=1 but sr3 is not installed")
+except ImportError as e:
+    # name what failed to import, so a broken install is told apart from a missing one
+    if os.environ.get("FO_REQUIRE_SR3") == "1": raise SystemExit(f"FO_REQUIRE_SR3=1 but sr3 did not import ({type(e).__name__}: {e}) under {sys.executable}")
     print("ok - gem-amqp offline checks (sr3 not installed: the fake-broker run skipped)"); raise SystemExit(0)
 
 with tempfile.TemporaryDirectory() as home:
