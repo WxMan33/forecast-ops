@@ -26,7 +26,10 @@ const ALERTS = { type: "FeatureCollection", features: [{ type: "Feature", geomet
   severity: "Moderate", certainty: "Likely", urgency: "Expected", areaDesc: "Coastal zone (TEST REPLAY)", affectedZones: [], geocode: { UGC: [], SAME: [] }, references: [],
   parameters: { VTEC: [`/O.NEW.KILN.CF.W.0002.${vt(NOW - H)}-${vt(NOW + 6 * H)}/`] } } }] };
 const d1 = Date.parse("2026-12-03T12:00:00Z");
-const ERO = (day) => ({ type: "FeatureCollection", features: day === 1
+/* Day 1 Slight and Day 4 Marginal at the venue, Days 2-3 "None Expected"; Day 5 fails (see the route) */
+const ERO = (day) => ({ type: "FeatureCollection", features: day === 4
+  ? [{ type: "Feature", geometry: box(V.lon + 0.3, V.lat, 2.5, 1.6), properties: { OUTLOOK: "Marginal Risk (at least 5%)", ISSUE_TIME: sp(NOW - 5 * H), START_TIME: sp(d1 + 3 * 24 * H), END_TIME: sp(d1 + 4 * 24 * H) } }]
+  : day === 1
   ? [{ type: "Feature", geometry: box(V.lon, V.lat, 2, 1.4), properties: { OUTLOOK: "Slight Risk (at least 15%)", ISSUE_TIME: sp(NOW - 3 * H), START_TIME: sp(d1), END_TIME: sp(d1 + 24 * H) } }]
   : [{ type: "Feature", geometry: { type: "Point", coordinates: [-98, 39] }, properties: { OUTLOOK: "None Expected", ISSUE_TIME: sp(NOW - 3 * H), START_TIME: sp(d1 + (day - 1) * 24 * H), END_TIME: sp(d1 + day * 24 * H) } }] });
 let fails = 0; const ok = (n, c, x) => { console.log((c ? "PASS " : "FAIL ") + n + (c ? "" : " :: " + JSON.stringify(x).slice(0, 600))); if (!c) fails++; };
@@ -45,6 +48,7 @@ const settle = (p) => p.evaluate(async () => { const m = window.__threats.map; a
     await p.route(/.*/, (r) => { const u = new URL(r.request().url()), J = { "content-type": "application/geo+json", "access-control-allow-origin": "*" };
       if (/\/alerts\/active/.test(u.pathname)) return r.fulfill({ status: 200, headers: J, body: JSON.stringify(ALERTS) });
       const m = /wpc_precip_hazards\/MapServer\/(\d)\/query/.exec(u.pathname) || /\/api\/wpc\/ero\/day(\d)/.exec(u.pathname);
+      if (m && +m[1] + (m[0].includes("MapServer") ? 1 : 0) === 5) return r.fulfill({ status: 500, headers: { "access-control-allow-origin": "*" }, body: "" });
       if (m) return r.fulfill({ status: 200, headers: J, body: JSON.stringify(ERO(+m[1] + (m[0].includes("MapServer") ? 1 : 0))) });
       if (u.host === host || u.protocol === "data:" || /openfreemap/.test(u.host)) return r.continue();
       return r.fulfill({ status: 404, headers: { "access-control-allow-origin": "*" }, body: "" }); });
@@ -96,7 +100,29 @@ const settle = (p) => p.evaluate(async () => { const m = window.__threats.map; a
     await settle(p);
     s = await state(p);
     ok(`${dev}: warnings hidden: automatic mode switches no hazard layer on`, s.layers === before && s.alerts === 0 && s.ero > 0, { before, s });
-    ok(`${dev}: no page errors`, errs.length === 0, errs);
+    /* Rainfall · 5 days: the outlook alone, Days 1-5, each day's valid period from the product; a day that failed never reads as no risk */
+    await p.evaluate(() => { const b = document.querySelector('[data-view="rain"]'); if (b) b.click(); });
+    await settle(p);
+    await p.evaluate(() => { const b = document.querySelector("[data-rday='4']"); if (b) b.click(); });
+    await settle(p);
+    s = await state(p);
+    if (SHOTS) { await p.evaluate(async ([lon, lat]) => { const m = window.__threats.map; m.jumpTo({ center: [lon, lat], zoom: 5.6 }); await new Promise((r) => m.once("idle", r)); }, [V.lon, V.lat]); await p.screenshot({ path: `${SHOTS}/${dev}-rain-day4.png` }); }
+    const r4 = await p.evaluate(() => ({ panel: (document.getElementById("txPanelBody") || {}).textContent || "", valid: (document.getElementById("txValid") || {}).textContent || "", lg: ((document.querySelector('#txLegend [data-lg-group="ero"]') || {}).textContent || "") }));
+    ok(`${dev}: Rainfall · 5 days, Day 4: draws WPC's Day 4 area and nothing current`, s.view === "rain" && s.ero > 0 && s.alerts === 0 && /Day 4/.test(r4.lg), { s, lg: r4.lg });
+    const pc = await p.evaluate(() => getComputedStyle(document.getElementById("txPeek")).getPropertyValue("--peek-c").trim().toUpperCase());
+    ok(`${dev}: Day 4: the phone sheet's colour bar is the outlook's own Marginal green, not a warning colour`, pc === "#8BD28B", pc);
+    ok(`${dev}: Day 4: the venue's category and the product's own valid period and issue time`, /Marginal risk \(1 of 4\)/.test(r4.panel) && /Dec 6/.test(r4.valid) && /Dec 7/.test(r4.valid) && /issued/.test(r4.valid), { valid: r4.valid, panel: r4.panel.slice(0, 300) });
+    await p.evaluate(() => { const b = document.querySelector("[data-rday='5']"); if (b) b.click(); });
+    await settle(p);
+    s = await state(p);
+    const r5 = await p.evaluate(() => (document.getElementById("txPanelBody") || {}).textContent || "");
+    ok(`${dev}: Day 5 failed to load: says not available, never no risk`, s.ero === 0 && /not available/i.test(r5) && /Not a sign of no risk/.test(r5) && !/No excessive rainfall area/.test(r5), r5.slice(0, 400));
+    await p.evaluate(() => { const b = document.querySelector("[data-rday='2']"); if (b) b.click(); });
+    await settle(p);
+    const r2 = await p.evaluate(() => (document.getElementById("txPanelBody") || {}).textContent || "");
+    ok(`${dev}: Day 2 with WPC's own "None Expected", or not confirmed: never a made-up area`, (await state(p)).ero === 0 && (/No excessive rainfall areas \(WPC, Day 2\)/.test(r2) || /Not a sign of no risk/.test(r2)), r2.slice(0, 300));
+    const drawErr = await p.evaluate(() => (window.__threats.drawErrors || []).map((x) => x.stage + ": " + x.message));
+    ok(`${dev}: no page errors and no caught draw errors`, errs.length === 0 && drawErr.length === 0, { errs, drawErr });
     await ctx.close();
   }
   await b.close();
