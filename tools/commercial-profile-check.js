@@ -528,7 +528,19 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
         await o.ctx.close(); }
       check(!Object.keys(st.restricted).length && !Object.keys(st.outside).length && !st.errors.length, `winter box: restricted ${list(st.restricted)}; outside ${list(st.outside)}; errors ${st.errors.length}`);
       const cred = await p.evaluate(() => ({ line: (document.querySelector('#blendLine') || {}).textContent || '', foot: (document.querySelector('#foot') || {}).textContent || '' }));
-      check(/NOAA HRRR for precipitation type/.test(cred.line) && !/NBM, HRRR|GEFS[^·]*HRRR/.test(cred.line.split('for precipitation type')[0].replace(/NOAA HRRR $/, '')) && /NOAA NBM, GEFS, HRRR/.test(cred.foot), `HRRR credited: on the sources line as precipitation type only, and in the footer (${cred.line.slice(0, 160)})`);
+      /* HRRR is blended on commercial now (#84, ws0: Brad's 2.50) and still gives the winter box its type (rows above) */
+      /* the Event Manager's commercial recipe is Model Blend's commercial preferred, per variable (Brad, #84 via ws0): his weights
+         for 2 m temperature in the first 48 h (HRRR 2.5, NWS 4.75), the preset's weights otherwise (HRRR 1.5), this page's feeds only */
+      { const R = await p.evaluate(() => JSON.parse(JSON.stringify(window.BetaUI.COMMERCIAL_RECIPE || {})));
+        const pw = (R.rules && R.rules.periodWeights) || {}; R.ws = R.ws || {}; pw.near = pw.near || {}; pw.far = pw.far || {};
+        check(R.rules && R.rules.commercialTemp48 && pw.nearTemp && pw.nearTemp.hrrr_point === 2.5 && pw.nearTemp.nws_grid === 4.75 && pw.nearTemp.gfs_native === 0.5
+          && pw.near.hrrr_point === 1.5 && pw.far.hrrr_point === 1.5 && pw.near.nws_grid === 3 && R.ws.hrrr_point === 2.5
+          && Object.keys(R.ws).every((id) => ['nws_grid', 'ncep_rrfs_conus', 'rrfs_ens', 'ncep_nbm_conus', 'gefs', 'gfs_native', 'hrrr_point'].includes(id)),
+          `Event Manager commercial recipe = Blend's commercial preferred per variable, on this page's feeds (${JSON.stringify({ ws: R.ws, nearTemp: pw.nearTemp && { hrrr: pw.nearTemp.hrrr_point, nws: pw.nearTemp.nws_grid }, near: pw.near && pw.near.hrrr_point })})`); }
+      /* ws2's B1 follow-up: GEFS is 3-hourly, so the source line says once that the hours between are interpolated (as Blend and Home do) */
+      check(/between 3- and 6-hourly model steps, temperature, dew point and wind are interpolated; precipitation is not/.test(cred.line) && (cred.line.match(/interpolated/g) || []).length === 1,
+        `Event Manager source line: the interpolated hours are named once (${cred.line.slice(0, 220)})`);
+      check(/NOAA NBM, GEFS with \d+ members, HRRR\b/.test(cred.line) && !/for precipitation type/.test(cred.line) && /NOAA NBM, GEFS, HRRR/.test(cred.foot), `HRRR credited: among the blended models on the sources line, and in the footer (${cred.line.slice(0, 160)})`);
       await ctx.close(); }
     /* HRRR comes 6-hourly: a 10-hour-old run is still used; a sample HRRR run is named in the "not current" note */
     { const WIN = { ...AIR, id: 'ev_win2', name: 'Synthetic Snow Night', times: { setup: '2026-11-11T16:00', start: '2026-11-11T17:00', end: '2026-11-11T20:00' } };
@@ -536,9 +548,9 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
       hr.times = hr.times.concat(Array.from({ length: 12 }, (_, k) => new Date(Date.parse(hr.times[hr.times.length - 1]) + (k + 1) * 3600e3).toISOString().slice(0, 16) + 'Z'));
       hr.points.forEach((p) => Object.values(p.members).forEach((b) => Object.keys(b.hourly).forEach((k) => { const a = b.hourly[k]; b.hourly[k] = a.concat(Array(12).fill(a[a.length - 1])); })));
       const { v } = await runCase('', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false), hrrr: hr }, [WIN]);
-      check(/NOAA HRRR for precipitation type/.test(v.line) && !/HRRR point file: older than allowed/.test(v.all), 'HRRR run 9 hours old: still used (limit 10 h; files come 6-hourly, ~2 h 20 min after the cycle)');
+      check(/GEFS with \d+ members, HRRR\b/.test(v.line) && !/HRRR point file: older than allowed/.test(v.all), 'HRRR run 9 hours old: still used in the blend (limit 10 h; files come 6-hourly, ~2 h 20 min after the cycle)');
       const smp = await runCase('&points=sample', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false), hrrr: pointsAt('hrrr', 1, true) }, [WIN]);
-      check(/HRRR for precipitation type · sample data from the .* run, not current/.test(smp.v.line) && !/cover the whole event/.test(smp.v.line), `HRRR sample run, alone among live runs: named in the "not current" note (${smp.v.line.slice(-130)})`); }
+      check(/HRRR\b.* sample data from the .* run, not current/.test(smp.v.line) && !/for precipitation type/.test(smp.v.line) && !/cover the whole event/.test(smp.v.line), `HRRR sample run, alone among live runs: named in the "not current" note (${smp.v.line.slice(-130)})`); }
     /* 11. a run that stops before the event ends is named; a run that reaches none of the page's hours is named as not used */
     { const cut = (f, hrs) => { const keep = f.times.length - hrs; f.times = f.times.slice(0, keep); f.points.forEach((p) => Object.values(p.members).forEach((b) => { Object.keys(b.hourly).forEach((k) => (b.hourly[k] = b.hourly[k].slice(0, keep))); b.intervals = {}; })); return f; };
       const nb = pointsAt('nbm', 3, false), endAt = Date.parse('2026-11-12T22:00:00-05:00') - 2 * 3600e3, n = nb.times.filter((t) => Date.parse(t) <= endAt).length;

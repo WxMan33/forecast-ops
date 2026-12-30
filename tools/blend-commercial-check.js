@@ -70,7 +70,7 @@ function ringFile(model, n, wetShare) { const H = 3600e3, cycle = Date.parse('20
     points: pts.map((p) => ({ ...p, name: p.id, members: Object.fromEntries(keys.map((k, m) => [k, { hourly: { precipitation: Array(57).fill(null), ...(p.id === 'cvg' ? { temperature_2m: Array(57).fill(5) } : {}) }, intervals: { precipitation:
       Array.from({ length: 56 }, (_, i) => cycle + i * 3 * H).map((s) => ({ s: iso(s), e: iso(s + 3 * H), v: s === s0 && m < Math.round(n * wetShare) ? 1 : 0 })) } }])) })) }; }
 
-async function open(browser, base, where, { profile = 'commercial', hrrr = false, ring = false, page = 'blend.html', nbm = null } = {}) {
+async function open(browser, base, where, { profile = 'commercial', hrrr = false, ring = false, page = 'blend.html', nbm = null, preset = null, stored = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'America/New_York' });
   const st = { meteo: 0, outside: {}, points: {}, errors: [] };
   await ctx.route('**/*', async (r) => {
@@ -93,6 +93,12 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
     return r.fulfill({ status: 404, headers: CORS, body: '' });
   });
   await ctx.addInitScript(() => { localStorage.setItem('fo_analytics_optout', '1'); localStorage.setItem('beta_analytics_optout', '1'); });
+  /* a returning visitor who chose a preset (the one-time default installers in ops.js and blend.js already ran) */
+  if (preset) await ctx.addInitScript(([pr, id]) => { if (localStorage.getItem('ops_blend_preset')) return; localStorage.setItem('ops_near48_default_v1', 'true'); localStorage.setItem('ops_scoped_default_version', JSON.stringify(id));
+    localStorage.setItem('ops_blend_cfg_v', '3'); localStorage.setItem('ops_blend_preset', JSON.stringify(pr)); }, [preset, require('../assets/ops-core.js').blend.CUSTOM_DEFAULTS.id]);
+  /* a returning visitor's saved settings, written once before the first load (not again on reload) */
+  if (stored) await ctx.addInitScript((kv) => { if (localStorage.getItem('__seeded')) return; localStorage.setItem('__seeded', '1');
+    for (const [k, v] of Object.entries(kv)) localStorage.setItem(k, JSON.stringify(v)); }, stored);
   const p = await ctx.newPage(); p.on('pageerror', (e) => st.errors.push(e.message));
   await p.clock.install({ time: new Date(NOW - 60000) }); await p.clock.pauseAt(new Date(NOW));
   await p.goto(`${base}/${page === 'index.html' ? '' : page}?${profile ? `data=${profile}&` : ''}lat=${where.lat}&lon=${where.lon}&name=${encodeURIComponent(where.name)}`);
@@ -120,6 +126,22 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
     check(PS.SOURCES.every((s) => require('../assets/ops-core.js').config.blend.models.concat(require('../assets/ops-core.js').config.blend.extra).some((m) => m.id === s.id)),
       'module: every point source takes a slot the Model Blend already has (no new weight)'); }
 
+  /* 3- and 6-hourly files count toward daily highs and lows (#84 8196405068, Option A): the real IFS run (3-hourly, 6-hourly
+     after f144) at CVG gives a high and low on every whole local day it covers, days 3-7 included, from its own samples
+     plus linear hours between them; precipitation is never filled */
+  { const P = require('../assets/ops-point.js'), C = require('../assets/ops-core.js'), f = FILES.ifs, cyc = Date.parse(f.cycle), tz = 'America/New_York', H = 3600e3;
+    const ms = []; for (let m = cyc; m <= Date.parse(f.times.at(-1)); m += H) ms.push(m);
+    const B = { ms, times: ms.map((m) => C.time.toLocal(m, tz)), tz, models: {} }, k = PS.SOURCES.findIndex((s) => s.file === 'ifs');
+    const got = PS.assemble(B, { files: PS.SOURCES.map((_, j) => (j === k ? f : null)), where: RRFS_AT, params: C.config.blend.params, P, now: Date.parse(f.generatedAt) }), md = B.models.ecmwf_ifs025;
+    const days = C.time.dayGroups(B.times).filter((d) => d.idx.length === 24 && B.ms[d.idx[0]] === C.time.toUtc(d.k + 'T00:00', tz));
+    const hl = days.map((d) => ({ k: d.k, hi: C.blend.sourceValue(md, 'temperature_2m', 'max', d.idx, B), lo: C.blend.sourceValue(md, 'temperature_2m', 'min', d.idx, B) }));
+    const d37 = hl.slice(1, 6);
+    check(md && d37.length === 5 && d37.every((x) => x.hi && x.lo && x.lo.v <= x.hi.v), `IFS 3/6-hourly: a high and low on days 3-7 at CVG (${hl.map((x) => `${x.k.slice(5)} ${x.hi ? x.hi.v.toFixed(0) : '-'}/${x.lo ? x.lo.v.toFixed(0) : '-'}`).join(', ')})`);
+    const src = new Set(f.times.map(Date.parse)), T = md.h.temperature_2m;
+    check(T.every((v, i) => v == null || src.has(B.ms[i]) || md.interpolated.temperature_2m.includes(B.ms[i])) && md.h.precipitation.every((v, i) => v == null || src.has(B.ms[i])),
+      'IFS 3/6-hourly: every hour off the run\'s steps is a flagged temperature fill; no precipitation is filled');
+    check(got.used[0].interpolated && /between 3- and 6-hourly model steps, temperature, dew point and wind are interpolated; precipitation is not/.test(PS.summary(got, true)), 'IFS 3/6-hourly: the source line says which fields are interpolated'); }
+
   await new Promise((r) => server.listen(0, '127.0.0.1', r)); const base = 'http://127.0.0.1:' + server.address().port, browser = await chromium.launch();
   try {
     { const { ctx, p, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' });
@@ -136,14 +158,51 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       check(/not used: GFS \(not published yet\), ECMWF ENS \(not published yet\), ECMWF AIFS \(not published yet\)/.test(t.msg), `CVG airport: unpublished GFS, ECMWF ENS and AIFS are named, not replaced (${(t.msg.match(/not used: [^·]*/) || ['?'])[0]})`);
       check(['NWS point forecast', 'NBM', 'GEFS', 'ECMWF IFS', 'RRFS 3 km', 'RRFS ensemble (5 members)'].every((n) => t.use.includes(n + ' ×')) && !/ECMWF AIFS|ECMWF ENS|GFS ×|HRRR/.test(t.use),
         `CVG airport: the recipe uses exactly the sources present (In use: ${t.use})`);
-      check(['nbm', 'gfs', 'gefs', 'ifs', 'ens', 'aifs'].every((m) => st.points[m] === 1), `CVG airport: each point file asked once (${JSON.stringify(st.points)})`);
+      { const rn = await p.evaluate(() => document.getElementById('recipeNote').textContent.replace(/\s+/g, ' '));
+        /* a new visitor lands on Custom: the weighted models with no data on this profile are named, not dropped silently */
+        check(/Not in the commercial blend here yet, so left out and the rest renormalised: [^.]*ECMWF ENS[^.]*ICON[^.]*\./.test(rn) && !/left out[^.]*(NBM|GEFS|ECMWF IFS|NWS point)/.test(rn),
+          `CVG airport, Custom: weighted models without data here are named as left out (${(rn.match(/Not in the commercial[^.]*\./) || ['none'])[0]})`); }
+      { const q = await p.evaluate(() => [...document.querySelectorAll('[data-qpf-range]')].map((x) => x.textContent.replace(/\s+/g, ' ').trim()));
+        /* GEFS and IFS give precipitation in 3- or 6-hourly windows; a day whose windows cross midnight shows its range (#84, ws0),
+           never a prorated number, and never NaN */
+        check(q.length > 0 && q.every((x) => /^(counting the 3\/6-h window models: )?\d+\.\d\d(–\d+\.\d\d)?"†?$/.test(x)) && !q.some((x) => /NaN/.test(x)), `CVG airport: days with 3/6-hourly model windows show a precipitation range, labelled where a number sits beside it (${q.slice(0, 6).join(' | ') || 'none'})`); }
+      check(['nbm', 'gfs', 'gefs', 'ifs', 'ens', 'aifs', 'hrrr'].every((m) => st.points[m] === 1), `CVG airport: each point file asked once (${JSON.stringify(st.points)})`);
       check(!st.errors.length, `CVG airport: no page errors ${st.errors.join(' | ')}`);
       await ctx.close(); }
+    { const { ctx, p, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { preset: 'preferred' });
+      /* Brad's first-48 h temperature weights on the commercial preferred preset (#84 8196485041), each model with data named with
+         its weight, the rest named as left out (renormalised); no "no extra temperature multiplier" claim */
+      { const rn = await p.evaluate(() => document.getElementById('recipeNote').textContent.replace(/\s+/g, ' '));
+        check(/First 48 h, 2 m temperature \(Brad's weights\): NWS point forecast ×4\.75, NBM ×3, RRFS 3 km ×2\.5, RRFS ensemble \(5 members\) ×1\.5, ECMWF IFS ×1, GEFS ×0\.75\./.test(rn)
+          && /Not in the commercial blend here yet, so left out and the rest renormalised: ECMWF ENS, HRRR \(48 h\), ECMWF AIFS, ICON, GEM, UKMO, Météo-France, GFS\./.test(rn)
+          && /Other variables, and temperature after 48 h, use the weights above\./.test(rn) && !/No extra temperature multiplier/.test(rn), `CVG airport: the recipe names Brad's first-48 h temperature weights and what is left out (${(rn.match(/First 48 h[^]*?above\./) || [rn.slice(0, 200)])[0]})`); }
+      check(/^NWS point forecast ×3, GEFS ×0\.75, RRFS ensemble \(5 members\) ×1\.25, ECMWF IFS ×1\.25, NBM ×2, RRFS 3 km ×1\.5$/.test(t.use), `preferred: "In use" lists the preset's own weights, not the first-48 h temperature ones (${t.use})`);
+      check(st.meteo === 0 && !st.errors.length, `preferred: no Open-Meteo request, no page errors ${st.errors.join(' | ')}`);
+      await ctx.close(); }
+    /* v3 -> v4 (Brad's first-48 h temperature weights, #84): a visitor still on v3's untouched first-48 h temperature default gets
+       v4's; one who edited it keeps the edit; near, far, the preset and the scope stay as they were in both cases */
+    { const OC = require('../assets/ops-core.js'), B = OC.blend, SRC = [...OC.config.blend.extra, ...OC.config.blend.models], def = B.defaultProfiles(SRC);
+      const v3 = () => ({ near: def.near, far: def.far, nearTemp: Object.fromEntries(SRC.map((m) => { const w = B.CUSTOM_DEFAULTS_V3.nearTemp[m.id] || 0; return [m.id, { on: w > 0, w: w || m.w || 0 }]; })) });
+      const edited = v3(); edited.nearTemp.gfs_hrrr = { on: true, w: 1.75 };
+      for (const [name, prof] of [['untouched v3', v3()], ['edited v3', edited]]) {
+        const { ctx, p, st } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { stored: { ops_near48_default_v1: true, ops_scoped_default_version: B.CUSTOM_DEFAULTS_V3.id,
+          ops_blend_cfg_v: 3, ops_blend_preset: 'custom', ops_blend_weight_scope: 'near', ops_blend_period_weights_v1: prof } });
+        const got = await p.evaluate(() => Object.fromEntries(['ops_scoped_default_version', 'ops_blend_preset', 'ops_blend_weight_scope', 'ops_blend_period_weights_v1'].map((k) => [k, JSON.parse(localStorage.getItem(k))])));
+        const want = name === 'untouched v3' ? B.scopeWeights(def.nearTemp) : B.scopeWeights(prof.nearTemp), have = B.scopeWeights(got.ops_blend_period_weights_v1.nearTemp);
+        check(got.ops_scoped_default_version === B.CUSTOM_DEFAULTS.id && JSON.stringify(have) === JSON.stringify(want)
+          && JSON.stringify(got.ops_blend_period_weights_v1.near) === JSON.stringify(prof.near) && JSON.stringify(got.ops_blend_period_weights_v1.far) === JSON.stringify(prof.far)
+          && got.ops_blend_preset === 'custom' && got.ops_blend_weight_scope === 'near' && !st.errors.length,
+          `${name}: first-48 h temperature weights ${name === 'untouched v3' ? 'become v4 (NWS ×4.75)' : 'keep the edit (HRRR ×1.75)'}; near, far, preset and scope unchanged (${JSON.stringify(have)}; ${got.ops_scoped_default_version}; ${got.ops_blend_preset}/${got.ops_blend_weight_scope}) ${st.errors.join(' | ')}`);
+        await ctx.close(); } }
     { const { ctx, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { hrrr: true });
       check(st.meteo === 0 && !Object.keys(st.outside).length, `CVG airport + HRRR file: still no Open-Meteo or outside request (${st.meteo})`);
       check(!/HRRR visibility \(/.test(t.msg) && /ECMWF IFS 9 km visibility \(not in ECMWF open data\)/.test(t.msg), `CVG airport + HRRR file: HRRR visibility used; IFS visibility named (${(t.msg.match(/not used: [^·]*/) || ['?'])[0]})`);
       check(/AM fog nearby/.test(t.body) && /LUK/.test(t.body), 'CVG airport + HRRR file: the day row shows fog nearby at LUK (synthetic fog, 4-8 AM)');
-      check(!/HRRR/.test(t.use), `CVG airport + HRRR file: HRRR is still not in the blend (In use: ${t.use})`);
+      /* HRRR in the commercial blend (#84, ws0): its Blend slot (gfs_hrrr, "HRRR (48 h)"), counted once; the file is asked once
+         for both the blend and the airport visibility cue */
+      check(/HRRR \(48 h\) ×[\d.]+/.test(t.use) && (t.use.match(/HRRR/g) || []).length === 1, `CVG airport + HRRR file: HRRR is in the blend once, in its own slot (In use: ${t.use})`);
+      check(/used: [^·]*HRRR \S+ \S+Z/.test(t.msg), `CVG airport + HRRR file: the source line names the HRRR run (${(t.msg.match(/used: [^·]*/) || ['none'])[0]})`);
+      check(st.points.hrrr === 1, `CVG airport + HRRR file: the HRRR file is asked once (${st.points.hrrr})`);
       check(!st.errors.length, `CVG airport + HRRR file: no page errors ${st.errors.join(' | ')}`);
       await ctx.close(); }
     { const { ctx, p, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { ring: true });

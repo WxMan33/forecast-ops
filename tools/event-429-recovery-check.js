@@ -34,7 +34,15 @@ function ensembleBody(u) {
 }
 
 /* scenario: rules[model] = { refuse: n (first n answers are 429), retryAfter, wet, delayMs (real time, for the late-answer case) } */
-async function scenario(browser, base, name, { rules = {}, ensRules = {}, steps, init = null, knownErrors = [] }) {
+/* The visitor in these scenarios keeps a saved Custom profile whose first-48 h temperature weights are the ten sources of
+   the v3 default, so the counts below test 429 recovery, not the recipe: Custom v4's default (Brad's fourteen first-48 h
+   temperature weights, assets/ops-core.js CUSTOM_DEFAULTS) also weights ICON, GEM, UKMO and Meteo-France. A visitor on that
+   default is checked once at the end (14 sources). */
+const CORE = require('../assets/ops-core.js'), BSPEC = CORE.config.blend, V3T = CORE.blend.CUSTOM_DEFAULTS_V3.nearTemp;
+const TEN = (() => { const p = CORE.blend.defaultProfiles([...BSPEC.extra, ...BSPEC.models]);
+  return { ...p, nearTemp: Object.fromEntries(Object.entries(p.nearTemp).map(([id, x]) => [id, { ...x, on: id in V3T, w: V3T[id] ?? x.w }])) }; })();
+const SAVED_TEN = { ops_blend_period_weights_v1: TEN, ops_blend_preset: 'custom', ops_blend_weight_scope: 'nearTemp', ops_scoped_default_version: CORE.blend.CUSTOM_DEFAULTS.id };
+async function scenario(browser, base, name, { rules = {}, ensRules = {}, steps, init = null, knownErrors = [], saved = SAVED_TEN }) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: TZ }), p = await ctx.newPage(), errors = [], log = [];
   p.on('pageerror', (e) => errors.push(e.message));
   /* the clock is paused at T0 and moves only when a step runs it. clock.install alone leaves it also following real time,
@@ -46,6 +54,7 @@ async function scenario(browser, base, name, { rules = {}, ensRules = {}, steps,
   await p.clock.install({ time: new Date(T0 - 60000) });
   await p.clock.pauseAt(new Date(T0));
   await p.addInitScript(() => { localStorage.setItem('beta_analytics_optout', '1'); window.print = () => {}; });
+  if (saved) await p.addInitScript((kv) => Object.entries(kv).forEach(([k, v]) => localStorage.setItem(k, JSON.stringify(v))), saved);
   if (init) await p.addInitScript(init);
   const seen = {}; let inflight = 0, peakRetryOverlap = 0;
   const pageNow = () => p.evaluate(() => Date.now()).catch(() => null);
@@ -202,6 +211,13 @@ const sentFor = (log, model, kind = 'model', venue = 'paycor', spec = null) => l
     /* existing on main: beta-analytics.js reads root.sessionStorage outside a try when it loads; tracked separately */
     knownErrors: [/^The operation is insecure\.$/] });
   await scenario(browser, base, 'session storage cleared during recovery', { ...partialRules, steps: noCacheSteps(true) });
+  /* a visitor on Custom v4's default: Brad's first-48 h temperature weights also use ICON, GEM, UKMO and Meteo-France, so the
+     briefing counts fourteen sources (all but the mocked NWS outage answer) */
+  await scenario(browser, base, 'Custom v4 default', { saved: null, steps: async ({ until, state, check }) => {
+    check(await until(() => !!document.body.dataset.loaded, 30000), 'the briefing loads');
+    const s = await state();
+    check(/13 of 14/.test(s.cov), `a visitor on the v4 default has fourteen model sources, all but NWS answering (${s.cov})`);
+  } });
 
   if (outFile) fs.writeFileSync(outFile, JSON.stringify(results, null, 1));
 })().catch((e) => { failed++; console.error(e); }).finally(async () => { server.close(); console.log(failed ? `${failed} recovery checks failed` : 'all recovery checks passed'); process.exitCode = failed ? 1 : 0; process.exit(); });
