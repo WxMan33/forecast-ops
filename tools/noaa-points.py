@@ -9,7 +9,7 @@ Snowfall is not written: turning liquid precipitation into snow depth is a calcu
 
 Local and read-only: writes only the --out directory. Requires eccodes (the collectors pin 2.50.0).
 """
-import argparse, concurrent.futures as cf, datetime as dt, hashlib, json, math, re, threading, time, urllib.request
+import argparse, concurrent.futures as cf, datetime as dt, hashlib, json, math, re, threading, time, urllib.parse, urllib.request
 from pathlib import Path
 
 UTC = dt.timezone.utc
@@ -155,11 +155,42 @@ UNITS = {"temperature_2m": "°C", "dew_point_2m": "°C", "precipitation": "mm", 
          "ptype_probability_snow": "%", "ptype_probability_ice_pellets": "%", **{k: "%" for k in SNOW_ODDS}}
 
 
+class HostDown(OSError):
+    """A host still answering 5xx, or timing out or refusing connections, after fetch()'s retries: the host is the problem,
+    not the file (a missing file is FileNotFoundError). on_one_host() then runs the whole cycle again on the other
+    official copy of the files."""
+
+
+HOST_DOWN = []  # URLs given up on with HostDown since on_one_host() last reset it; one entry per request
+
+
+def host_down_error(e):
+    """True for a failure that says the host is unwell, not that the file is missing or wrong."""
+    if isinstance(e, urllib.error.HTTPError): return e.code >= 500
+    return isinstance(e, (urllib.error.URLError, TimeoutError, ConnectionError))  # a dropped connection is a ConnectionError
+
+
+def give_up(url, e):
+    """The error to raise after the last try: HostDown (recorded) when the host is unwell, else the error itself."""
+    if not host_down_error(e): return e
+    HOST_DOWN.append(url)
+    return HostDown(f"{urllib.parse.urlsplit(url).netloc}: {e}")
+
+
+def given_up_on(url):
+    """True once a request to this URL's host has been given up on as HostDown in this cycle: the cycle runs again from
+    the other copy anyway, so its other requests stop at once instead of each waiting out its retries (ws3 saw a run sit
+    14 minutes on AWS 503s while the Google copy answered)."""
+    host = urllib.parse.urlsplit(url).netloc
+    return any(urllib.parse.urlsplit(u).netloc == host for u in list(HOST_DOWN))
+
+
 def fetch(url, rng=None, limit=60_000_000):
     h = dict(UA)
     if rng: h["Range"] = "bytes=%d-%d" % rng
     tries = 8 if "ecmwf" in url else 4
     for attempt in range(tries):
+        if given_up_on(url): raise HostDown(f"{urllib.parse.urlsplit(url).netloc}: given up on earlier in this cycle")
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=40) as r:
                 if rng and (r.status != 206 or r.headers.get("Content-Range", "").split("/")[0] != "bytes %d-%d" % rng):
@@ -170,9 +201,9 @@ def fetch(url, rng=None, limit=60_000_000):
             return b
         except urllib.error.HTTPError as e:
             if e.code == 404: raise FileNotFoundError(url)
-            if attempt == tries - 1: raise
-        except Exception:
-            if attempt == tries - 1: raise
+            if attempt == tries - 1: raise give_up(url, e) from e
+        except Exception as e:
+            if attempt == tries - 1: raise give_up(url, e) from e
         time.sleep((1 + attempt * 2) * (2 if "ecmwf" in url else 1))
 
 
@@ -875,14 +906,15 @@ def feed_dict(model, cycle, spec, generated, times, out_points, out_members, mis
 def exists(url):
     """True if the object is there (HEAD: no body is downloaded), False on 404; other errors retry, then raise."""
     for attempt in range(4):
+        if given_up_on(url): raise HostDown(f"{urllib.parse.urlsplit(url).netloc}: given up on earlier in this cycle")
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=dict(UA), method="HEAD"), timeout=40) as r:
                 return 200 <= r.status < 300
         except urllib.error.HTTPError as e:
             if e.code == 404: return False
-            if attempt == 3: raise
-        except Exception:
-            if attempt == 3: raise
+            if attempt == 3: raise give_up(url, e) from e
+        except Exception as e:
+            if attempt == 3: raise give_up(url, e) from e
         time.sleep(1 + attempt * 2)
 
 
@@ -993,6 +1025,8 @@ def main():
     ap.add_argument("--workers", type=int, default=12)
     ap.add_argument("--fields", action="append", default=[], choices=sorted(FIELD_SETS), help="add an opt-in field set")
     ap.add_argument("--mirror", default="aws", help="aws (default) or another official mirror listed in MIRRORS for the model")
+    ap.add_argument("--no-fallback", action="store_true", help="don't run a cycle again from the other official copy of the "
+                    "files (ECMWF: AWS and Google Cloud) when this one is down")
     ap.add_argument("--out", required=True, help="output directory; writes <model>/<cycle>.json, <model>/latest.json and evidence")
     ap.add_argument("--also-points", help="a second points file, written to --also-out from the same download and decode "
                     "pass when its cycle (picked with --also-every) is the same; otherwise it gets its own pass, as a separate run would")
@@ -1007,26 +1041,82 @@ def main():
     if a.mirror != "aws":
         root = MIRRORS.get(a.model, {}).get(a.mirror) or ap.error(f"no {a.mirror} mirror for {a.model}")
         MODELS[a.model] = {**MODELS[a.model], "root": root, "workers": 12}
-    cycle = dt.datetime.strptime(a.cycle, "%Y%m%d%H").replace(tzinfo=UTC) if a.cycle else latest_cycle(a.model, every=a.every)
+    global FALLBACK
+    FALLBACK = not a.no_fallback
+    cycle = dt.datetime.strptime(a.cycle, "%Y%m%d%H").replace(tzinfo=UTC) if a.cycle else \
+        on_one_host(a.model, "latest cycle", lambda: latest_cycle(a.model, every=a.every))
     if a.max_hour is not None:
         orig = MODELS[a.model]["hours"]
         MODELS[a.model]["hours"] = lambda c: [h for h in orig(c) if h <= a.max_hour]
+    one = lambda c, ps: on_one_host(a.model, f"{c:%Y%m%d%H}", lambda: build(a.model, c, ps, a.workers))
     if not a.also_points:
-        write(a.model, cycle, *build(a.model, cycle, pts, a.workers), a.out); return
+        write(a.model, cycle, *one(cycle, pts), a.out); return
     also = load_points(a.also_points, a.model)
     try:
-        also_cycle = cycle if a.cycle else latest_cycle(a.model, every=a.also_every)
+        also_cycle = cycle if a.cycle else on_one_host(a.model, "latest cycle (--also-points)", lambda: latest_cycle(a.model, every=a.also_every))
     except SystemExit as e:
         also_cycle = None; print(f"--also-points: {e}")
     if also_cycle == cycle:  # one pass for both
-        (f1, ev), (f2, _) = build_sets(a.model, cycle, [pts, also], a.workers)
+        (f1, ev), (f2, _) = on_one_host(a.model, f"{cycle:%Y%m%d%H}", lambda: build_sets(a.model, cycle, [pts, also], a.workers))
         write(a.model, cycle, f1, ev, a.out, "shared pass"); write(a.model, cycle, f2, ev, a.also_out, "shared pass"); return
-    write(a.model, cycle, *build(a.model, cycle, pts, a.workers), a.out)
+    write(a.model, cycle, *one(cycle, pts), a.out)
     if also_cycle is None: return
     try:  # its own pass, exactly as a separate run; a failure here leaves --also-out empty and does not fail the main file
-        write(a.model, also_cycle, *build(a.model, also_cycle, also, a.workers), a.also_out, "own pass, different cycle")
+        write(a.model, also_cycle, *one(also_cycle, also), a.also_out, "own pass, different cycle")
     except (Exception, SystemExit) as e:  # the collector's own failures are SystemExit ("no .idx files found")
         print(f"--also-points {also_cycle:%Y%m%d%H}: failed ({str(e)[:200]})")
+
+
+FALLBACK = True  # --no-fallback turns it off
+BASE_WORKERS = {k: v.get("workers", 12) for k, v in MODELS.items()}  # as defined, before --mirror changes a model
+
+
+def other_copy(model):
+    """The other official copy of this model's files (ECMWF's AWS bucket <-> its Google Cloud mirror: same paths, same
+    bytes), with the worker count that copy is run with, or None for a model with one copy."""
+    gcs = MIRRORS.get(model, {}).get("gcs")
+    if not gcs: return None
+    return (ECMWF_ROOT, BASE_WORKERS[model]) if MODELS[model]["root"] == gcs else (gcs, 12)
+
+
+def on_one_host(model, what, fn):
+    """fn() is one cycle's work (finding the cycle, or building it). If the model's host is down for any of it (HostDown
+    raised, or any request given up on as HostDown), all of it runs again on the other official copy, never a mix: one
+    cycle's steps all come from one host. Prints which host served every step."""
+    host = lambda r: urllib.parse.urlsplit(r).netloc
+    first, alt = MODELS[model]["root"], other_copy(model) if FALLBACK else None
+    del HOST_DOWN[:]
+    try:
+        r, err = fn(), None
+    except HostDown as e:
+        r, err = None, e
+    down = list(HOST_DOWN) or ([str(err)] if err else [])
+    if not down:
+        print(f"{model} {what}: every step from {host(first)}"); return r
+    if not alt:
+        print(f"{model} {what}: {host(first)} down for {len(down)} request(s); no other copy of these files")
+        if err: raise err
+        return r
+    print(f"{model} {what}: {host(first)} down for {len(down)} request(s) (first {down[0][:160]}); "
+          f"running all of it again from {host(alt[0])}")
+    saved = MODELS[model]
+    MODELS[model] = {**saved, "root": alt[0], "workers": alt[1]}
+    del HOST_DOWN[:]
+    try:
+        r2, err2 = fn(), None
+    except HostDown as e:
+        r2, err2 = None, e
+    finally:
+        MODELS[model] = saved
+    down2 = list(HOST_DOWN) or ([str(err2)] if err2 else [])
+    if not down2:
+        print(f"{model} {what}: every step from {host(alt[0])} (fallback)"); return r2
+    print(f"{model} {what}: {host(alt[0])} down too for {len(down2)} request(s)")
+    if r is not None and (r2 is None or len(down) <= len(down2)):
+        print(f"{model} {what}: keeping the {host(first)} result, every step from {host(first)}"); return r
+    if r2 is not None:
+        print(f"{model} {what}: keeping the {host(alt[0])} result, every step from {host(alt[0])}"); return r2
+    raise err2 or err
 
 
 def write(model, cycle, feed, ev, out, note=None):
