@@ -30,8 +30,13 @@ const early = NORM.normalize(raw, { ...cap, startedAt: new Date(Date.parse(R.eff
 ok(!early.blends[R.id] && early.recipesNotApplied.some((x) => x.id === R.id), "not applied to captures made before it existed");
 console.log(`ok - ${n} scoped-recipe checks passed`);
 
-const V3=BL.recipes.find(r=>r.id===C.blend.CUSTOM_DEFAULTS.id);
-eq({weights:V3.weights,rules:V3.rules},{weights:site.ws,rules:site.rules},'v3 matches website defaults');
+/* v3 stays frozen when the website moves on (v4, 2026-12-29: Brad's first-48 h temperature weights); it must still equal the
+   site's defaults with v3's first-48 h temperature weights */
+const V3=BL.recipes.find(r=>r.id===C.blend.CUSTOM_DEFAULTS_V3.id);
+const v3src=[...C.config.blend.extra,...C.config.blend.models].map((m)=>({id:m.id,w:m.w})),v3prof=C.blend.defaultProfiles(v3src);
+v3prof.nearTemp=Object.fromEntries(v3src.map(m=>{const w=C.blend.CUSTOM_DEFAULTS_V3.nearTemp[m.id]||0;return [m.id,{on:w>0,w:w||m.w||0}];}));
+const siteV3=C.blend.scopedWeights(v3prof);
+eq({weights:V3.weights,rules:V3.rules},{weights:siteV3.ws,rules:siteV3.rules},'v3 matches the website defaults of its time');
 eq(U.configHash({weights:V3.weights,rules:V3.rules}),BL.FROZEN[V3.id],'v3 recipe hash is frozen');
 const tuneTime=Date.parse(V3.effectiveFrom)+6*3600e3;
 const tuneStart=Date.parse(new Date(tuneTime).toISOString().slice(0,10)+'T00:00Z');
@@ -46,3 +51,14 @@ ok(tuned.hourly.temperature_2m['blend:'+V3.id][ti]>tuned.hourly.temperature_2m['
 ok(next.shares.near.temperature_2m.find(x=>x[0]==='gfs_hrrr')[1]<next.shares.near.precipitation.find(x=>x[0]==='gfs_hrrr')[1],'archive records distinct temperature and precipitation shares');
 ok(SC.retrospective(V3.id,{startedAt:new Date(Date.parse(V3.effectiveFrom)-1000).toISOString()}),'v3 cannot score earlier captures as prospective');
 console.log('Temperature-tuned v3 prospective normalization and unchanged precipitation checks pass');
+/* v4 (Brad, #84): frozen as its own recipe, equal to the website's current defaults; v3 above stays frozen and keeps the
+   temperature-tuned comparison set */
+const V4=BL.recipes.find(r=>r.id===C.blend.CUSTOM_DEFAULTS.id);
+ok(V4&&V4.id==='brad-scoped-temp-2026-12-29-v4'&&V4.effectiveFrom&&V4.frozen,'v4 is archived with an effectiveFrom');
+// ws0: a frozen recipe never starts before it is live; v4 starts at the first clean 00Z boundary after the expected merge
+eq(V4.effectiveFrom,'2027-01-01T00:00:00.000Z','v4 starts 2027-01-01T00:00Z, after it ships');
+eq({weights:V4.weights,rules:V4.rules},{weights:site.ws,rules:site.rules},'v4 matches the website defaults');
+eq(U.configHash({weights:V4.weights,rules:V4.rules}),BL.FROZEN[V4.id],'v4 recipe hash is frozen');
+eq(BL.recipes.find(r=>r.rules?.periodWeights?.nearTemp).id,V3.id,'the temperature-tuned comparison set still uses v3');
+ok(SC.retrospective(V4.id,{startedAt:new Date(Date.parse(V4.effectiveFrom)-1000).toISOString()}),'v4 cannot score earlier captures as prospective');
+console.log('v4 frozen recipe checks pass');

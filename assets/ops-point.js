@@ -129,6 +129,9 @@
     const out = { kind: p.members ? "ens" : "point", h, iv, provenance: { cycle: p.run, provider: p.source.product || p.source.provider, license: p.source.license, source: p.source.id, ...Object.fromEntries(TERM_FIELDS.filter((k) => p.source[k]).map((k) => [k, p.source[k]])) },
       retrievedAt: p.retrievedAt || p.generatedAt || null, fromCache: !!p.fromCache, schema: SCHEMA };
     if (p.members) out.members = Object.entries(p.members).reduce((acc, [k, mm]) => { const c = converter(k, params); mm.forEach((a, j) => { (acc[j] = acc[j] || { h: {} }).h[k] = ms.map((m) => { const i = at.get(m), v = i == null ? null : a[i]; return v == null ? null : c(v); }); }); return acc; }, []);
+    /* filled hours (fromNoaaPoints): field -> valid times (ms) on this axis, so a page can label them */
+    if (p.interpolated) { const at0 = new Set(ms); out.interpolated = Object.fromEntries(Object.entries(p.interpolated).map(([k, ix]) => [k, ix.map((i) => Date.parse(p.times[i])).filter((m) => at0.has(m))]));
+      out.provenance.interpolated = Object.keys(p.interpolated); }
     if (p.memberIntervals) Object.entries(p.memberIntervals).forEach(([k, mm]) => { const c = converter(k, params); out.members = out.members || []; mm.forEach((a, j) => { const m = (out.members[j] = out.members[j] || { h: {} }); (m.iv = m.iv || {})[k] = toIv(a, c); }); });
     return out;
   }
@@ -188,6 +191,13 @@
   const FILE_UNIT = { "°C": ["degC", (v) => v], "K": ["K", (v) => v], "kn": ["m/s", (v) => v / 1.943844], "m/s": ["m/s", (v) => v], "mm": ["mm", (v) => v], "cm": ["cm", (v) => v],
     "m": ["m", (v) => v], "%": ["%", (v) => v], "°": ["deg", (v) => v], "J/kg": ["J/kg", (v) => v], "Pa": ["hPa", (v) => v / 100], "hPa": ["hPa", (v) => v] };
   const PROVIDERS = { ifs: "ECMWF", ens: "ECMWF", nbm: "NOAA/NWS", icon: "DWD", gem: "ECCC", ukmo: "Met Office", arpege: "Météo-France" };
+  /* Hours between a point file's 3- or 6-hourly steps (heads-up#84 8196405068, Option A, parity with what Open-Meteo served):
+     INSTANTANEOUS fields only are filled, linearly between two real samples at most 6 h apart; wind direction along the
+     shorter arc. Accumulations, window probabilities, gusts (a maximum over the step), cloud cover (a time average in some
+     files), visibility, CAPE and type are never filled. Nothing is extended past the first or last sample, and a missing
+     sample stays missing on both sides. Every filled hour is listed in the payload's "interpolated" (field -> hour indexes). */
+  const INTERP = new Set(["temperature_2m", "dew_point_2m", "apparent_temperature", "wind_speed_10m", "wind_direction_10m", "surface_pressure"]);
+  const INTERP_MAX_H = 6;
   const isoH = (m) => new Date(m).toISOString();
   function fromNoaaPoints(file, { point = null, kind = "deterministic", now = Date.now() } = {}) {
     if (!file || (file.schema !== 1 && file.schema !== 2)) return { error: "not a NOAA point file (schema 1 or 2)" };
@@ -198,12 +208,22 @@
     const keys = Object.keys(pt.members || {}), memberKeys = [...keys.filter((k) => k === "control"), ...keys.filter((k) => /^member\d+$/.test(k)).sort()];
     const blocks = kind === "ensemble" ? memberKeys.map((k) => pt.members[k]) : [pt.members && pt.members.deterministic].filter(Boolean);
     if (!blocks.length) return { error: `no ${kind} data for ${pt.id || "the point"}` };
-    /* the file's valid times (hourly, then 3- or 6-hourly) -> one hourly axis; an instant between two steps stays null, never interpolated */
+    /* the file's valid times (hourly, then 3- or 6-hourly) -> one hourly axis; an instant between two steps stays null, except
+       for the instantaneous fields in INTERP (above) */
     const n = (blocks[0].hourly && blocks[0].hourly.temperature_2m || []).length, init = Date.parse(file.cycle);
     const src = file.schema === 2 && Array.isArray(file.times) ? file.times.map((t) => Date.parse(t)) : Array.from({ length: n }, (_, i) => init + i * H);
     if (!src.length || src.some((m, i) => isNaN(m) || (i && m <= src[i - 1]) || m % H)) return { error: "times are not increasing whole hours" };
     const times = Array.from({ length: (src[src.length - 1] - src[0]) / H + 1 }, (_, i) => isoH(src[0] + i * H)), slot = src.map((m) => (m - src[0]) / H);
     const spread = (arr) => { const out = new Array(times.length).fill(null); arr.forEach((v, i) => { out[slot[i]] = v; }); return out; };
+    const filled = {};   // field -> Set of hour indexes filled between steps (any member)
+    const spreadI = (arr, k) => { const out = spread(arr); if (!INTERP.has(k)) return out;
+      for (let i = 0; i + 1 < arr.length; i++) {
+        const a = arr[i], b = arr[i + 1], gap = slot[i + 1] - slot[i];
+        if (gap < 2 || gap > INTERP_MAX_H || a == null || b == null) continue;
+        const d = k === "wind_direction_10m" ? ((((b - a) % 360) + 540) % 360) - 180 : b - a;
+        for (let j = 1; j < gap; j++) { let v = a + (d * j) / gap; if (k === "wind_direction_10m") v = ((v % 360) + 360) % 360;
+          out[slot[i] + j] = v; (filled[k] = filled[k] || new Set()).add(slot[i] + j); } }
+      return out; };
     const fields = {}, members = {}, memberIntervals = {}, problems = [], unitOf = (k) => FILE_UNIT[(file.units || {})[k]];
     const ivOf = (b, k, u) => (b.intervals && b.intervals[k] || []).map((x) => ({ s: isoH(Date.parse(x.s)), e: isoH(Date.parse(x.e)), v: x.v == null || !fin(x.v) ? null : u[1](x.v) }));
     const names = new Set(blocks.flatMap((b) => [...Object.keys(b.hourly || {}), ...Object.keys(b.intervals || {})]));
@@ -222,19 +242,21 @@
       const ivs = ivOk(k) ? blocks.map((b) => ivOf(b, k, u)) : null, anyIv = ivs && ivs.some((x) => x.length);
       if (kind === "ensemble") {
         const f = (fields[k] = { units: FIELDS[k] });
-        if (rows) { members[k] = rows.map(spread); f.values = times.map((_, i) => { const xs = members[k].map((r) => r[i]).filter((v) => v != null); return xs.length ? xs.reduce((a, c) => a + c, 0) / xs.length : null; }); }
+        if (rows) { members[k] = rows.map((r) => spreadI(r, k)); f.values = times.map((_, i) => { const xs = members[k].map((r) => r[i]).filter((v) => v != null); return xs.length ? xs.reduce((a, c) => a + c, 0) / xs.length : null; }); }
         if (anyIv) { memberIntervals[k] = ivs;
           /* the mean over members of each window every member has */
           const by = new Map(); ivs.forEach((a) => a.forEach((x) => { const key = x.s + "|" + x.e; if (x.v != null) (by.get(key) || by.set(key, []).get(key)).push(x.v); }));
           f.intervals = [...by].filter(([, v]) => v.length === ivs.length).map(([key, v]) => { const [s0, e0] = key.split("|"); return { s: s0, e: e0, v: v.reduce((a, c) => a + c, 0) / v.length }; }); }
       } else {
         const f = (fields[k] = { units: FIELDS[k] });
-        if (rows) f.values = spread(rows[0]);
+        if (rows) f.values = spreadI(rows[0], k);
         if (anyIv) f.intervals = ivs[0];
       }
     });
     const model = file.schema === 1 ? (kind === "ensemble" ? "rrfs_ens" : "rrfs") : file.model;
-    const notes = [file.snowMethod, file.visibilityMethod, ...Object.values(file.derived || {})].filter(Boolean);
+    const interpolated = Object.fromEntries(Object.entries(filled).map(([k, set]) => [k, [...set].sort((a, b) => a - b)]));
+    const notes = [file.snowMethod, file.visibilityMethod, ...Object.values(file.derived || {}),
+      ...(Object.keys(interpolated).length ? [`hours between the file's 3- and 6-hourly steps interpolated linearly (${Object.keys(interpolated).join(", ")}); accumulations and probabilities are not`] : [])].filter(Boolean);
     const provider = PROVIDERS[model] || (/ECMWF/.test(file.attribution || "") ? "ECMWF" : "NOAA/NCEP");
     return { schema: SCHEMA, point: { lat: pt.lat, lon: pt.lon, ...(pt.grid && fin(pt.grid.elev_m) ? { elev_m: pt.grid.elev_m } : {}) },
       source: { id: model, provider, product: `${String(model).toUpperCase()} (Forecast Ops point file)`, url: file.source || null,
@@ -242,6 +264,7 @@
       run: file.cycle, generatedAt: file.generatedAt, step: 3600, times, fields,
       ...(kind === "ensemble" && Object.keys(members).length ? { members } : {}), ...(kind === "ensemble" && Object.keys(memberIntervals).length ? { memberIntervals } : {}),
       ...(kind === "ensemble" ? { memberNames: memberKeys } : {}),
+      ...(Object.keys(interpolated).length ? { interpolated } : {}),
       notes, missing: file.missing || {}, unavailableHours: file.unavailableHours || {}, ...(problems.length ? { problems } : {}) };
   }
 
@@ -279,7 +302,7 @@
     }
     return { keys: have, rows };
   }
-  const OpsPoint = { SCHEMA, FIELDS, ACCUM, WINDOWED, COMMERCIAL_OK, LICENSES, missingTerms, credit, SNOW_ODDS, snowOdds, validate, converter, toModel, fromNwsGrid, fromNoaaPoints, fromOpenMeteo, nwsPtype };
+  const OpsPoint = { SCHEMA, FIELDS, ACCUM, WINDOWED, INTERP, INTERP_MAX_H, COMMERCIAL_OK, LICENSES, missingTerms, credit, SNOW_ODDS, snowOdds, validate, converter, toModel, fromNwsGrid, fromNoaaPoints, fromOpenMeteo, nwsPtype };
   if (typeof module !== "undefined" && module.exports) module.exports = OpsPoint;
   root.OpsPoint = OpsPoint;
 })(typeof self !== "undefined" ? self : globalThis);

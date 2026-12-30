@@ -328,11 +328,31 @@
        that cover the window. NWS accumulations: from its interval totals, exact when the intervals
        line up with the window, otherwise prorated by overlap and flagged. Returns null or
        {v, members?: [values], prorated?: bool}. own: provider daily value (deterministic only). */
+    /* An accumulation over the hours use (contiguous, hour-ending) from a source's known hourly values plus its longer windows
+       (only those that overlap no known hour; the collector guarantees windows don't overlap each other), through
+       nws.totalOver. Returns null (not covered), {v, windows: true} when the pieces tile the period exactly, or
+       {v: null, ranged: true, range: [lower, upper], windows: true} when a window straddles an edge: lower counts only the
+       pieces inside, upper every overlapping piece. Never prorated. */
+    windowTotal(h, ivs, use, data) {
+      if (!use.length) return null;
+      const s = data.ms[use[0]] - 3600e3, e = data.ms[use[use.length - 1]];
+      if (e - s !== use.length * 3600e3) return null;
+      const hrs = use.filter((i) => h && h[i] != null && isFinite(h[i])).map((i) => ({ s: data.ms[i] - 3600e3, e: data.ms[i], v: Math.max(0, h[i]) }));
+      const t = nws.totalOver([...hrs, ...ivs.filter((x) => !hrs.some((y) => x.s < y.e && y.s < x.e)).map((x) => ({ ...x, v: x.v == null ? null : Math.max(0, x.v) }))], s, e);
+      if (!t.covers) return null;
+      return t.exact ? { v: t.lower, windows: true } : { v: null, ranged: true, range: [t.lower, t.upper], windows: true };
+    },
     sourceValue(md, hv, how, use, data, own) {
       if (!md) return null;
       if (md.kind === "ens") {
-        const mv = md.members.map((mb) => blend.reduce(mb.h[hv], use, how)).filter((x) => x != null);
-        return mv.length ? { v: mv.reduce((s, x) => s + x, 0) / mv.length, members: mv } : null;
+        /* precipitation past a member's hourly range: its own windows, by the same rule as a deterministic model (below) */
+        const one = (mb) => { const x = blend.reduce(mb.h[hv], use, how); if (x != null) return { v: x };
+          return hv === "precipitation" && how === "sum" && data && mb.iv && mb.iv[hv] ? blend.windowTotal(mb.h[hv], mb.iv[hv], use, data) : null; };
+        const got = md.members.map(one).filter(Boolean);
+        if (!got.length) return null;
+        if (got.every((x) => x.v != null)) { const mv = got.map((x) => x.v); return { v: mv.reduce((s, x) => s + x, 0) / mv.length, members: mv, ...(got.some((x) => x.windows) ? { windows: true } : {}) }; }
+        const lo = got.map((x) => (x.v != null ? x.v : x.range[0])), hi = got.map((x) => (x.v != null ? x.v : x.range[1])), mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
+        return { v: null, ranged: true, range: [mean(lo), mean(hi)], n: got.length, windows: true };
       }
       if (md.kind === "nws" && how === "sum" && md.iv && md.iv[hv]) {
         if (!use.length) return null;
@@ -346,12 +366,13 @@
       /* a model's snowfall past its hourly range comes in longer windows (NBM: 6 h past f048): its hours plus whole windows count
          when they fill the window exactly; a window that only partly overlaps gives no total (no prorating) */
       if (hv === "snowfall" && how === "sum" && data && md.iv && md.iv[hv] && use.length && !stats.complete(md.h[hv], use)) {
-        const s = data.ms[use[0]] - 3600e3, e = data.ms[use[use.length - 1]];
-        if (e - s !== use.length * 3600e3) return null;
-        const hrs = use.filter((i) => md.h[hv][i] != null && isFinite(md.h[hv][i])).map((i) => ({ s: data.ms[i] - 3600e3, e: data.ms[i], v: Math.max(0, md.h[hv][i]) }));
-        const t = nws.totalOver([...hrs, ...md.iv[hv].filter((x) => !hrs.some((h) => x.s < h.e && h.s < x.e))], s, e);
-        return t.covers && t.exact ? { v: t.lower, windows: true } : null;
+        const t = blend.windowTotal(md.h[hv], md.iv[hv], use, data);
+        return t && t.v != null ? t : null;
       }
+      /* precipitation past a model's hourly range (3- or 6-hourly windows): the NWS rule, nws.totalOver (#84, ws0). A window
+         inside the period counts fully; one that straddles its edge gives a range (0 to all of it), never a prorated amount */
+      if (hv === "precipitation" && how === "sum" && data && md.iv && md.iv[hv] && use.length && !stats.complete(md.h[hv], use))
+        return blend.windowTotal(md.h[hv], md.iv[hv], use, data);
       if (own != null) return { v: own };
       const v = blend.reduce(md.h[hv], use, how);
       return v == null ? null : { v };
@@ -360,16 +381,23 @@
        their system's weight shared equally) and per-source parts for the driver view. */
     combine(list, wOf) {
       let s = 0, w = 0, sLo = 0, sHi = 0, bounded = false; const vals = [], ws = [], parts = [];
+      let wAll = 0, aLo = 0, aHi = 0, ranged = false; const rparts = [];
       list.forEach(({ id, r }) => {
         const wi = wOf(id); if (!r || !(wi > 0)) return;
-        s += wi * r.v; w += wi; parts.push({ id, v: r.v, w: wi, n: r.members ? r.members.length : 1, prorated: !!r.prorated, range: r.range || null });
+        /* a ranged source (its windows straddle the period's edge) has no single total: it is not in the blend's number
+           (sources with a total only, #84 ws0 option b) and only enters winRange, a separate, labelled quantity (every source
+           at its low and high end). bounds stay the number's own (NWS proration), so the number is always inside them (ws2) */
+        if (r.ranged) { ranged = true; wAll += wi; aLo += wi * r.range[0]; aHi += wi * r.range[1]; rparts.push({ id, v: null, w: wi, n: r.n || 1, prorated: false, ranged: true, range: r.range, share: 0 }); return; }
+        wAll += wi; aLo += wi * (r.range ? r.range[0] : r.v); aHi += wi * (r.range ? r.range[1] : r.v);
+        s += wi * r.v; w += wi; parts.push({ id, v: r.v, w: wi, n: r.members ? r.members.length : 1, prorated: !!r.prorated, range: r.range || null, ...(r.windows ? { windows: true } : {}) });
         /* a prorated NWS total could lie anywhere in its lower-upper bounds; carry them to the blend */
         if (r.range) { bounded = true; sLo += wi * r.range[0]; sHi += wi * r.range[1]; } else { sLo += wi * r.v; sHi += wi * r.v; }
         if (r.members) r.members.forEach((x) => { vals.push(x); ws.push(wi / r.members.length); }); else { vals.push(r.v); ws.push(wi); }
       });
-      if (!w) return { v: null, p10: null, p90: null, parts };
+      const bounds = bounded && w ? [sLo / w, sHi / w] : null, winRange = ranged ? [aLo / wAll, aHi / wAll] : null;
+      if (!w) return { v: null, p10: null, p90: null, parts: rparts, bounds, ranged, winRange };
       parts.forEach((p) => (p.share = p.w / w));
-      return { v: s / w, p10: stats.weightedQuantile(vals, ws, 0.1), p90: stats.weightedQuantile(vals, ws, 0.9), parts, bounds: bounded ? [sLo / w, sHi / w] : null };
+      return { v: s / w, p10: stats.weightedQuantile(vals, ws, 0.1), p90: stats.weightedQuantile(vals, ws, 0.9), parts: parts.concat(rparts), bounds, ranged, winRange };
     },
     /* Chance of at least thr (data units) over the window from ensemble members only: the weighted
        share of members, each system at its own precipitation weight. Other sources' probabilities
@@ -431,7 +459,7 @@
         hi: hi.v, lo: lo.v, qpf: qpf.v, sn: sn.v, pop: pop.v, gust: gust.v, feel: feel.v, dew: dew.v, wind: wind.v, windDir: windDir.deg, windCalm: windDir.calm, windVariable: windDir.variable,
         hiR: [hi.p10, hi.p90], loR: [lo.p10, lo.p90], qpfR: [qpf.p10, qpf.p90], snR: [sn.p10, sn.p90],
         ensR, modelsOnly, modelsOnlyWhy,
-        qpfBounds: qpf.bounds, snBounds: sn.bounds,
+        qpfBounds: qpf.bounds, snBounds: sn.bounds, qpfRanged: !!qpf.ranged, qpfWin: qpf.winRange,
         chance: blend.ensChance(data, ids, (id) => blend.w(ws, accRules, id, "precipitation"), A, 0.01),
         parts: { hi: hi.parts, lo: lo.parts, qpf: qpf.parts, sn: sn.parts },
         prorated: qpf.parts.some((p) => p.prorated) || sn.parts.some((p) => p.prorated),
@@ -471,19 +499,50 @@
       /* Exact ten-source screenshot: no hidden variable or temperature multiplier. */
       rules: null,
     },
-    presetRules(preset) { return preset === "near48" ? { near48: true } : preset === "preferred" ? blend.PREFERRED.rules : null; },
-    presetWeights(preset, spec, custom) {
+    /* Commercial profile, "Your preferred weighting": Brad's own weights for 2 m temperature in the first 48 h (his Custom
+       weights, First 48 h · temperature; owner direction recorded heads-up#84 8196485041, numbers approved by Brad through the
+       coordinator). Every other variable, and temperature after 48 h, keeps the preferred preset. A model not collected or not
+       cleared for commercial use has no data, so it drops out and the rest renormalise (the page names it). */
+    COMMERCIAL_TEMP48: {
+      id: "brad-commercial-temp48-2026-12-29-v1",
+      weights: { nws: 4.75, ecmwf_ens: 4, ncep_nbm_conus: 3, gfs_hrrr: 2.5, ncep_rrfs_conus: 2.5, rrfs_ens: 1.5, ecmwf_aifs025_single: 1.25, ecmwf_ifs025: 1,
+        icon_seamless: 1, gem_seamless: 1, ukmo_seamless: 1, gefs: 0.75, meteofrance_seamless: 0.75, gfs_seamless: 0.5 },
+    },
+    /* opts.commercial: the commercial profile's preferred preset (above); the personal profile and every other preset are unchanged */
+    presetRules(preset, opts = {}) {
+      if (opts.commercial && preset === "preferred") { const base = { ...blend.PREFERRED.weights };
+        return { commercialTemp48: blend.COMMERCIAL_TEMP48.id, periodWeights: { near: base, far: base, nearTemp: { ...blend.COMMERCIAL_TEMP48.weights } } }; }
+      return preset === "near48" ? { near48: true } : preset === "preferred" ? blend.PREFERRED.rules : null; },
+    presetWeights(preset, spec, custom, opts = {}) {
+      /* the gate (a source counts only with a weight above 0): every source either recipe weights; periodRules sets the values */
+      if (opts.commercial && preset === "preferred") { const a = blend.PREFERRED.weights, b = blend.COMMERCIAL_TEMP48.weights, out = {};
+        for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) out[id] = Math.max(a[id] || 0, b[id] || 0);
+        return out; }
       if (preset === "preferred" || preset === "near48") return { ...blend.PREFERRED.weights };
       if (preset === "nbm") return { ncep_nbm_conus: 1 };
       if (preset === "equal") { const w = {}; spec.models.forEach((m) => { if (m.id !== "ncep_nbm_conus") w[m.id] = 1; }); return w; }
       return { ...custom };
     },
     /* Resolve a separate, versioned website preset. The frozen preferred recipe is unchanged. */
+    /* v4 (heads-up#84 8196485041): First 48 h · temperature is Brad's own fourteen weights (COMMERCIAL_TEMP48); near and far
+       are v3's. Installed over v3 only where a visitor's nearTemp is still v3's untouched default (assets/ops.js). */
     CUSTOM_DEFAULTS: {
-      id: "brad-scoped-temp-2026-11-05-v3",
+      id: "brad-scoped-temp-2026-12-29-v4",
       near: {nws:4,ecmwf_ens:3,gefs:0.75,rrfs_ens:2,ecmwf_ifs025:1,ecmwf_aifs025_single:0.75,gfs_seamless:0.5,ncep_nbm_conus:3,gfs_hrrr:3,ncep_rrfs_conus:3},
       far: {nws:3,ecmwf_ens:4,gefs:1,rrfs_ens:0.5,ecmwf_ifs025:1.25,ecmwf_aifs025_single:1,gfs_seamless:0.75,ncep_nbm_conus:2,gfs_hrrr:0,ncep_rrfs_conus:0.5},
-      nearTemp: {nws:4,ecmwf_ens:4,gefs:0.75,rrfs_ens:1.5,ecmwf_ifs025:1,ecmwf_aifs025_single:1.25,gfs_seamless:0.5,ncep_nbm_conus:3,gfs_hrrr:2.5,ncep_rrfs_conus:2.5},
+      nearTemp: {nws:4.75,ecmwf_ens:4,ncep_nbm_conus:3,gfs_hrrr:2.5,ncep_rrfs_conus:2.5,rrfs_ens:1.5,ecmwf_aifs025_single:1.25,ecmwf_ifs025:1,icon_seamless:1,gem_seamless:1,ukmo_seamless:1,gefs:0.75,meteofrance_seamless:0.75,gfs_seamless:0.5},
+    },
+    /* the previous default's nearTemp, to recognise a visitor who never edited it */
+    CUSTOM_DEFAULTS_V3: { id: "brad-scoped-temp-2026-11-05-v3", nearTemp: {nws:4,ecmwf_ens:4,gefs:0.75,rrfs_ens:1.5,ecmwf_ifs025:1,ecmwf_aifs025_single:1.25,gfs_seamless:0.5,ncep_nbm_conus:3,gfs_hrrr:2.5,ncep_rrfs_conus:2.5} },
+    /* a profile scope ({id: {on, w}}) as the weights in use ({id: w}, on and above 0) */
+    scopeWeights(scope) { return Object.fromEntries(Object.entries(scope || {}).filter(([, x]) => x && x.on && Number.isFinite(x.w) && x.w > 0).map(([id, x]) => [id, x.w])); },
+    /* v3 -> v4: nearTemp becomes v4's only when it is exactly v3's untouched default; anything edited is kept, and so are near,
+       far, the preset and the scope. Returns the profiles to store (unchanged object when nothing is replaced). */
+    upgradeProfilesV4(profiles, sources) {
+      if (!profiles || !profiles.nearTemp) return profiles;
+      const same = (a, b) => { const ka = Object.keys(a).sort(), kb = Object.keys(b).sort(); return ka.length === kb.length && ka.every((k, i) => k === kb[i] && a[k] === b[k]); };
+      if (!same(blend.scopeWeights(profiles.nearTemp), blend.CUSTOM_DEFAULTS_V3.nearTemp)) return profiles;
+      return { ...profiles, nearTemp: blend.defaultProfiles(sources).nearTemp };
     },
     defaultProfiles(sources) {
       return Object.fromEntries(["near","far","nearTemp"].map(scope=>[scope,Object.fromEntries(sources.map(m=>{const w=blend.CUSTOM_DEFAULTS[scope][m.id]||0;return [m.id,{on:w>0,w:w||m.w||0}];}))]));
@@ -498,7 +557,8 @@
       if(rules?.periodWeights&&idx.length){
         const now=rules.referenceMs||data.viewedAt||Date.now(),{near,far,nearTemp}=rules.periodWeights;
         const average=early=>Object.fromEntries([...new Set([...Object.keys(early),...Object.keys(far)])].map(id=>[id,idx.reduce((sum,i)=>sum+((data.ms[i]>=now&&data.ms[i]<now+48*3600000?early:far)[id]||0),0)/idx.length]));
-        return {...rules,absoluteWeights:average(near),...(nearTemp?{absoluteByVar:{temperature_2m:average(nearTemp)}}:{})};
+        /* a caller's own per-variable rule (the Event Manager's snowfall source) is kept beside the first-48 h temperature one */
+        return {...rules,absoluteWeights:average(near),...(nearTemp?{absoluteByVar:{...(rules.absoluteByVar||{}),temperature_2m:average(nearTemp)}}:{})};
       }
       if (!rules?.near48 || !idx.length) return rules;
       const now = rules.referenceMs || data.viewedAt || Date.now(), byVar = { ...(rules.byVar || {}) };
@@ -592,7 +652,7 @@
           const parts = full.parts[v.key] || [], value = full[v.key] == null ? null : full[v.key];
           const contributors = parts.map((p) => {
             const md = data.models[p.id], wo = without(p.id), woV = wo && wo[v.key] != null ? wo[v.key] : null;
-            return { id: p.id, share: p.share, v: p.v, members: md && md.kind === "ens" ? { usable: p.n, total: md.members.length } : null, prorated: !!p.prorated,
+            return { id: p.id, share: p.share, v: p.v, members: md && md.kind === "ens" ? { usable: p.n, total: md.members.length } : null, prorated: !!p.prorated, ...(p.ranged ? { ranged: true, range: p.range } : {}),
               withoutValue: woV, effect: value != null && woV != null ? value - woV : null, onlySource: parts.length === 1 };
           }).sort((a, b) => b.share - a.share);
           const have = new Set(parts.map((p) => p.id)), missing = [];
