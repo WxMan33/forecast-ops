@@ -11,7 +11,7 @@
   /* Data host: the isolated Model Maps preview (raw.githack.com) reads the R2 bucket, refreshed alongside the GitHub Pages
      build and the only host with RRFS, ECMWF and NBM through Day 3; everywhere else keeps GitHub Pages. ?data= overrides both. */
   const DATA_HOSTS = { r2: "https://pub-d40aeef98e1146a78125908fd1f9c48f.r2.dev/data", pages: "https://wxman33.github.io/forecast-ops-maps/data" };
-  const DATA = (Q.get("data") || (location.hostname === "raw.githack.com" ? DATA_HOSTS.r2 : DATA_HOSTS.pages)).replace(/\/$/, "");
+  const DATA = (MC.dataHost(Q) || (location.hostname === "raw.githack.com" ? DATA_HOSTS.r2 : DATA_HOSTS.pages)).replace(/\/$/, "");
   const SITE = DATA.replace(/\/data$/, "");
   const PHONE = () => innerWidth < 700;
   /* the models this viewer can show; each is published in the same conus-v1 format under its own run list. r2only: published
@@ -577,13 +577,13 @@
   function compareLink() {
     const runs = st.index.runs.slice().sort((a, b) => Date.parse(b.cycle) - Date.parse(a.cycle)), i = runs.findIndex((r) => r.id === st.run.id), b = runs[i + 1] || runs[i - 1];
     const q = new URLSearchParams({ domain: "conus", compare: "1", a: st.run.id, b: b ? b.id : st.run.id, field: st.field, valid: st.man.valid[fhNow()] });
-    if (M.key !== "hrrr") q.set("model", M.key); if (st.shade !== 100) q.set("shade", String(st.shade)); if (!st.values) q.set("values", "0"); if (Q.get("data")) q.set("data", Q.get("data")); const c = st.map.getCenter(); q.set("map", `${c.lat.toFixed(3)},${c.lng.toFixed(3)},${st.map.getZoom().toFixed(2)}`);
+    if (M.key !== "hrrr") q.set("model", M.key); if (st.shade !== 100) q.set("shade", String(st.shade)); if (!st.values) q.set("values", "0"); if (MC.dataHost(Q)) q.set("data", MC.dataHost(Q)); const c = st.map.getCenter(); q.set("map", `${c.lat.toFixed(3)},${c.lng.toFixed(3)},${st.map.getZoom().toFixed(2)}`);
     return `${location.pathname}?${q.toString()}`;
   }
   /* ---------- shareable link ---------- */
   function share() {
     if (!st.man || !st.map || EMBED) return; const c = st.map.getCenter(), q = new URLSearchParams();
-    q.set("domain", "conus"); if (M.key !== "hrrr") q.set("model", M.key); if (Q.get("data")) q.set("data", Q.get("data"));
+    q.set("domain", "conus"); if (M.key !== "hrrr") q.set("model", M.key); if (MC.dataHost(Q)) q.set("data", MC.dataHost(Q));
     q.set("run", st.run.id); q.set("fh", String(fhNow())); q.set("field", st.field); if (!st.values) q.set("values", "0"); if (st.shade !== 100) q.set("shade", String(st.shade));
     q.set("map", `${c.lat.toFixed(3)},${c.lng.toFixed(3)},${st.map.getZoom().toFixed(2)}`);
     if (st.selPt) q.set("pt", `${st.selPt[0].toFixed(4)},${st.selPt[1].toFixed(4)}`);
