@@ -8,6 +8,11 @@
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(require('node:os').tmpdir(), 'snowmaking-check')); fs.mkdirSync(out, { recursive: true });
 const K = require('../assets/snowmaking-cases.js');
+/* One clock for the whole check: the frozen cases' own time (K.NOW, Thu Dec 24 3 PM EST). Every page's clock is pinned to
+   it (newContext below) and the synthetic live answers are built from it, so the result can't depend on when the check
+   runs. Before this the page ran on the real clock and the answers were shifted by whole days from it, which failed the
+   live and Region checks at some hours (11 failures at about 09:45 UTC, none at about 04:00) */
+const AT = K.NOW;
 const serve = () => http.createServer((req, res) => { const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\//, ''); const file = path.resolve(root, rel || 'index.html');
   if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) { res.writeHead(404).end(); return; }
   const type = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' }[path.extname(file)] || 'application/octet-stream';
@@ -33,9 +38,8 @@ const EXPECT = { // headline = next USABLE window (demo profile: 90 min setup, 5
    so the page must carry on without them. */
 function blendAnswer(u) {
   const sp = new URL(u).searchParams, model = sp.get('models'), names = (sp.get('hourly') || '').split(','), c = K.CASES.sustained;
-  /* shifted by whole days, so the case's nights stay at their own clock times whatever hour the check runs (a part-day
-     shift moved the cold night out of the 6 PM - 9 AM window and failed the live checks at some hours) */
-  const shift = Math.round((Date.now() - K.NOW) / 86400e3) * 86400e3;
+  /* the case at its own times: the pages' clocks are pinned to AT (= K.NOW) */
+  const shift = AT - K.NOW;
   const src = model === 'gfs_seamless' || model === 'ncep_rrfs_conus' ? c.hours : model === 'gfs_hrrr' ? c.hours.slice(0, 48) : model === 'ecmwf_ifs025' ? c.models.ecmwf_ifs025 : null;
   const list = src || c.hours.slice(0, 24), es = (t) => 6.112 * Math.exp(17.62 * t / (t + 243.12));
   const td = (h) => { if (!Number.isFinite(h.tempF) || !Number.isFinite(h.rh)) return null; const t = (h.tempF - 32) * 5 / 9, g = Math.log(Math.max(h.rh, 1) / 100 * es(t) / 6.112); return (243.12 * g / (17.62 - g)) * 9 / 5 + 32; };
@@ -55,6 +59,11 @@ const forecastRoute = (r, u, onAsk) => { const sp = new URL(u).searchParams; if 
 (async () => {
   const srv = serve().listen(0, '127.0.0.1'); await new Promise((r) => srv.once('listening', r));
   const base = `http://127.0.0.1:${srv.address().port}/snowmaking.html`, browser = await chromium.launch();
+  /* every page runs at AT, whatever the real time */
+  const open = browser.newContext.bind(browser);
+  browser.newContext = async (o) => { const c = await open(o); await c.clock.setFixedTime(new Date(AT)); return c; };
+  { const c = await browser.newContext({}), p = await c.newPage(), t = await p.evaluate(() => Date.now()); await c.close();
+    check(t === AT, `every page's clock is pinned to the cases' time (${new Date(t).toISOString()})`); }
   for (const [dev, opt] of [['desktop', DESK], ['phone', PHONE]]) {
     for (const id of [...Object.keys(EXPECT), 'live']) {
       const ctx = await browser.newContext({ ...opt, timezoneId: 'America/New_York' }), page = await ctx.newPage(), errors = [], outside = [], asked = [];
@@ -62,7 +71,7 @@ const forecastRoute = (r, u, onAsk) => { const sp = new URL(u).searchParams; if 
       await ctx.route('**/*', (r) => { const u = r.request().url();
         if (u.startsWith('http://127.0.0.1')) return local(r, u);
         if (u.startsWith('https://api.open-meteo.com/v1/forecast')) { asked.push(new URL(u).searchParams.get('models')); return forecastRoute(r, u); }
-        if (/open-meteo\.com\/data\/.*meta\.json/.test(u)) return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ last_run_initialisation_time: Math.floor(Date.now() / 1000) - 3 * 3600 }) });
+        if (/open-meteo\.com\/data\/.*meta\.json/.test(u)) return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ last_run_initialisation_time: Math.floor(AT / 1000) - 3 * 3600 }) });
         if (/ensemble-api\.open-meteo\.com|api\.weather\.gov|raw\.githubusercontent\.com\/WxMan33\/forecast-ops\/main\/feeds\//.test(u)) return r.abort(); // the Blend page's own ensemble, NWS and native RRFS requests, refused here
         if (/^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(u)) return r.abort(); // the Archivo webfont Event Manager also loads (falls back to system fonts offline)
         outside.push(u); return r.abort(); });
@@ -304,7 +313,7 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
     await ctx.route('**/*', (r) => { const u = r.request().url();
       if (u.startsWith('http://127.0.0.1')) return local(r, u);
       if (u.startsWith('https://api.open-meteo.com/v1/forecast')) return forecastRoute(r, u, (sp) => { if (sp.get('models') === 'gfs_seamless') lats.push(sp.get('latitude')); });
-      if (/meta\.json/.test(u)) return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ last_run_initialisation_time: Math.floor(Date.now() / 1000) - 3600 }) });
+      if (/meta\.json/.test(u)) return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ last_run_initialisation_time: Math.floor(AT / 1000) - 3600 }) });
       return r.abort(); });
     await page.goto(base + '?data=personal'); await page.waitForFunction(() => document.body.dataset.ready);
     check((await page.textContent('#smSite')) === 'Perfect North Slopes area, IN' && lats[0] === '39.14717', `desktop sites: Perfect North by default (${lats[0]})`);
@@ -325,10 +334,10 @@ models: document.querySelector('[data-models]')?.dataset.models, mline: document
       await ctx.route('**/*', (r) => { const u = r.request().url();
         if (u.startsWith('http://127.0.0.1')) return local(r, u);
         if (u.startsWith('https://api.open-meteo.com/v1/forecast')) { const sp = new URL(u).searchParams, lat = sp.get('latitude').split(','), lon = sp.get('longitude').split(',');
-          asked.push(lat.length); const pts = lat.map((a, i) => ({ lat: +a, lon: +lon[i] })), ans = K.region(pts), shift = Math.floor(Date.now() / 3600e3) * 3600e3 - K.NOW;
+          asked.push(lat.length); const pts = lat.map((a, i) => ({ lat: +a, lon: +lon[i] })), ans = K.region(pts), shift = Math.floor(AT / 3600e3) * 3600e3 - K.NOW;
           ans.forEach((a) => { a.hourly.time = a.hourly.time.map((t) => t + shift / 1000); });
           return r.fulfill({ contentType: 'application/json', body: JSON.stringify(ans) }); }
-        if (/meta\.json/.test(u)) return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ last_run_initialisation_time: Math.floor(Date.now() / 1000) - 3600 }) });
+        if (/meta\.json/.test(u)) return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ last_run_initialisation_time: Math.floor(AT / 1000) - 3600 }) });
         return r.abort(); });
       await page.goto(base + '?site=region' + (mode === 'case' ? '&case=sustained' : '&data=personal'));
       await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 20000 }).catch(() => {});
