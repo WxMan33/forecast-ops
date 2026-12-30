@@ -3,7 +3,7 @@
    and the rainfall outlook (which lives under Flood) disappeared too: there was no way to see the outlook without the flood
    warnings drawn over it. Now the switch hides NWS alerts on the map for this visit only (never saved), the outlook stays with
    its own legend and day, a "Warnings hidden" chip brings them back in one tap, and a reload shows warnings again.
-   TEST REPLAY: a synthetic Flash Flood Warning and a synthetic WPC Day 1 Slight risk around a CVG test point; the clock is held.
+   TEST REPLAY: a synthetic Flash Flood Warning, a synthetic Coastal Flood Warning (another family) and a synthetic WPC Day 1 Slight risk around a CVG test point; the clock is held.
    Only the page and the street map's tiles load; every other feed answers 404 (the side panel says so, which is not tested here).
    Usage: node tools/threats-ero-alone-check.js http://host [screenshotDir] */
 "use strict";
@@ -19,7 +19,12 @@ const ALERTS = { type: "FeatureCollection", features: [{ type: "Feature", geomet
   id: "urn:test:ero:ff", "@id": "https://api.weather.gov/alerts/urn:test:ero:ff", event: "Flash Flood Warning", sent: iso(NOW - H), effective: iso(NOW - H), onset: iso(NOW - H), expires: iso(NOW + 3 * H), ends: iso(NOW + 3 * H),
   senderName: "NWS Wilmington OH (TEST REPLAY)", headline: "Flash Flood Warning (TEST REPLAY)", description: "TEST REPLAY.", instruction: "TEST REPLAY", messageType: "Alert", status: "Actual", category: "Met",
   severity: "Severe", certainty: "Likely", urgency: "Immediate", areaDesc: "Boone, KY (TEST REPLAY)", affectedZones: [], geocode: { UGC: [], SAME: [] }, references: [],
-  parameters: { VTEC: [`/O.NEW.KILN.FF.W.0001.${vt(NOW - H)}-${vt(NOW + 3 * H)}/`] } } }] };
+  parameters: { VTEC: [`/O.NEW.KILN.FF.W.0001.${vt(NOW - H)}-${vt(NOW + 3 * H)}/`] } } },
+  { type: "Feature", geometry: box(V.lon + 0.45, V.lat - 0.15, 0.15, 0.1), properties: {
+  id: "urn:test:ero:cf", "@id": "https://api.weather.gov/alerts/urn:test:ero:cf", event: "Coastal Flood Warning", sent: iso(NOW - H), effective: iso(NOW - H), onset: iso(NOW - H), expires: iso(NOW + 6 * H), ends: iso(NOW + 6 * H),
+  senderName: "NWS Wilmington OH (TEST REPLAY)", headline: "Coastal Flood Warning (TEST REPLAY, coastal family)", description: "TEST REPLAY.", instruction: "TEST REPLAY", messageType: "Alert", status: "Actual", category: "Met",
+  severity: "Moderate", certainty: "Likely", urgency: "Expected", areaDesc: "Coastal zone (TEST REPLAY)", affectedZones: [], geocode: { UGC: [], SAME: [] }, references: [],
+  parameters: { VTEC: [`/O.NEW.KILN.CF.W.0002.${vt(NOW - H)}-${vt(NOW + 6 * H)}/`] } } }] };
 const d1 = Date.parse("2026-12-03T12:00:00Z");
 const ERO = (day) => ({ type: "FeatureCollection", features: day === 1
   ? [{ type: "Feature", geometry: box(V.lon, V.lat, 2, 1.4), properties: { OUTLOOK: "Slight Risk (at least 15%)", ISSUE_TIME: sp(NOW - 3 * H), START_TIME: sp(d1), END_TIME: sp(d1 + 24 * H) } }]
@@ -28,7 +33,7 @@ let fails = 0; const ok = (n, c, x) => { console.log((c ? "PASS " : "FAIL ") + n
 const state = (p) => p.evaluate(() => { const T = window.__threats, s = T.map.getSource("ero"), d = (s.serialize && s.serialize().data) || s._data;
   const nws = document.querySelector("#txLayersPop input[data-nws]"), chip = document.querySelector("[data-warn-show]");
   return { alerts: (T.mapAlerts() || []).length, ero: (d && d.features || []).length, legend: !!document.querySelector('#txLegend [data-lg-group="ero"]'),
-    nws: nws && nws.checked, panel: /Flash Flood Warning/.test((document.getElementById("txPanel") || {}).textContent || ""), chip: chip ? chip.textContent.trim() : null, sum: (document.getElementById("txLayersSum") || {}).textContent || "", view: T.S.view, saved: JSON.stringify(Object.assign({}, localStorage, sessionStorage)) }; });
+    nws: nws && nws.checked, panel: /Flash Flood Warning/.test((document.getElementById("txPanel") || {}).textContent || ""), chip: chip ? chip.textContent.trim() : null, sum: (document.getElementById("txLayersSum") || {}).textContent || "", view: T.S.view, flood: T.S.layers.flood, auto: T.S.auto, layers: JSON.stringify(T.S.layers), saved: JSON.stringify(Object.assign({}, localStorage, sessionStorage)) }; });
 const settle = (p) => p.evaluate(async () => { const m = window.__threats.map; await new Promise((r) => (m.loaded() ? r() : m.once("idle", r))); await new Promise((r) => setTimeout(r, 400)); });
 (async () => {
   const b = await chromium.launch();
@@ -51,7 +56,7 @@ const settle = (p) => p.evaluate(async () => { const m = window.__threats.map; a
     await p.evaluate(() => { const i = document.querySelector('#txLayersPop input[data-quick="ero"]'); if (!i.checked) { i.checked = true; i.dispatchEvent(new Event("change", { bubbles: true })); } });
     await settle(p);
     let s = await state(p);
-    ok(`${dev}: Day 1 with the outlook on draws the outlook and the flood warning`, s.view === "day1" && s.ero > 0 && s.legend && s.alerts === 1 && s.nws !== false && !s.chip, s);
+    ok(`${dev}: Day 1 with the outlook on draws the outlook, the flood warning and a coastal-family warning`, s.view === "day1" && s.ero > 0 && s.legend && s.alerts === 2 && s.nws !== false && !s.chip, s);
     /* hide NWS warnings */
     await p.evaluate(() => { const i = document.querySelector("#txLayersPop input[data-nws]"); i.checked = false; i.dispatchEvent(new Event("change", { bubbles: true })); });
     await settle(p);
@@ -66,7 +71,7 @@ const settle = (p) => p.evaluate(async () => { const m = window.__threats.map; a
     if (await p.locator("[data-warn-show]").count()) await p.locator("[data-warn-show]").first().click();
     await settle(p);
     s = await state(p);
-    ok(`${dev}: one tap on the chip brings the warnings back and the chip goes`, s.alerts === 1 && s.ero > 0 && s.nws === true && !s.chip, s);
+    ok(`${dev}: one tap on the chip brings the warnings back and the chip goes`, s.alerts === 2 && s.ero > 0 && s.nws === true && !s.chip, s);
     /* session only: hide, reload, warnings are back */
     await p.evaluate(() => { const i = document.querySelector("#txLayersPop input[data-nws]"); i.checked = false; i.dispatchEvent(new Event("change", { bubbles: true })); });
     await settle(p);
@@ -75,7 +80,22 @@ const settle = (p) => p.evaluate(async () => { const m = window.__threats.map; a
     await p.waitForFunction(() => (window.__threats.mapAlerts() || []).length > 0, null, { timeout: 60000 }).catch(() => {});
     await settle(p);
     s = await state(p);
-    ok(`${dev}: after a reload warnings are shown again (default on)`, s.alerts === 1 && s.nws !== false && !s.chip, s);
+    ok(`${dev}: after a reload warnings are shown again (default on)`, s.alerts === 2 && s.nws !== false && !s.chip, s);
+    await p.evaluate(() => { const f = document.querySelector('#txLayersPop input[data-layer="flood"]'); f.checked = false; f.dispatchEvent(new Event("change", { bubbles: true }));
+      const e = document.querySelector('#txLayersPop input[data-quick="ero"]'); e.checked = false; e.dispatchEvent(new Event("change", { bubbles: true })); window.__threats.S.view = "active"; window.__threats.drawAll(); });
+    await settle(p);
+    await p.evaluate(() => { const e = document.querySelector('#txLayersPop input[data-quick="ero"]'); e.checked = true; e.dispatchEvent(new Event("change", { bubbles: true })); });
+    await settle(p);
+    s = await state(p);
+    ok(`${dev}: the ERO switch alone (Flooding off, from Active now): opens Day 1 and draws the outlook without turning Flooding on`, s.view === "day1" && s.ero > 0 && s.legend && s.flood === false && s.alerts === 1, s);
+    /* automatic mode switches nothing back on while warnings are hidden */
+    await p.evaluate(() => { const T = window.__threats; T.S.auto = true; const i = document.querySelector("#txLayersPop input[data-nws]"); i.checked = false; i.dispatchEvent(new Event("change", { bubbles: true })); });
+    await settle(p);
+    const before = (await state(p)).layers;
+    await p.evaluate(() => { const T = window.__threats; T.S.auto = true; T.drawAll(); });
+    await settle(p);
+    s = await state(p);
+    ok(`${dev}: warnings hidden: automatic mode switches no hazard layer on`, s.layers === before && s.alerts === 0 && s.ero > 0, { before, s });
     ok(`${dev}: no page errors`, errs.length === 0, errs);
     await ctx.close();
   }
