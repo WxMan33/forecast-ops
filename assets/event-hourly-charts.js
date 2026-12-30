@@ -144,7 +144,7 @@
         const v = value(s, i), prob = thunderPct(i);
         if (v !== null) marks += `<rect x="${x(j) - bw * 0.36}" y="${y(v)}" width="${bw * 0.72}" height="${base - y(v)}" rx="3" class="evc-tier evc-tier-${v}"/>`;
         const label = prob || (v === null ? "" : bw >= 64 ? text(s.key, i) : text(s.key, i)[0]);
-        if (label) marks += `<text x="${x(j)}" y="${base - 7}" text-anchor="middle" class="${v === null ? "evc-gaptext" : "evc-tiertext"}"${prob ? ' data-thunder-pct' : ''}>${esc(label)}</text>`;
+        if (label) marks += `<text x="${x(j)}" y="${base - 7}" text-anchor="middle" class="${v === null ? "evc-gaptext" : `evc-tiertext evc-tt${v}`}"${prob ? ' data-thunder-pct' : ''}>${esc(label)}</text>`;
       });
       const line = (key, secondary) => { let path = "", open = false;
         ids.forEach((i, j) => { const v = key === s.key ? value(s, i) : V.hrs[i]?.state === "ok" && fin(V.hrs[i][key]) ? V.hrs[i][key] : null; if (v === null) { open = false; return; } path += (open ? " L" : " M") + x(j) + "," + y(v); open = true; });
@@ -171,7 +171,7 @@
       if (s.key === "pop") return `<p class="evc-legend">${sw("k-line k-dots", "Chance of precipitation each hour (0–100%)")}${tsum.mode === "bands" ? sw("k-band k-rain", "☂ Rain") + sw("k-band k-mix", "✱ Mix") + sw("k-band k-snow", "❄ Snow") + sw("k-band k-unc", "? Type uncertain (unshaded)") : `<span class="evc-key evc-type" data-type-summary="${tsum.mode}">${esc(tsum.text)}</span>`}${sw("k-gap", "No data: guidance missing, not 0%")}${hasBetween ? sw("k-between", "Gap: between your time slots, not in the event totals") : ""}${V.custom ? `<span class="evc-key" data-interval-note>Chance, amount and gusts: the hour ending at each time</span>` : ""}</p>`;
       if (s.key === "temp") return `<p class="evc-legend">${sw("k-line", "Temperature")}${sw("k-line k-dash", "Feels like")}</p>`;
       if (s.key === "wind") return `<p class="evc-legend">${sw("k-line", "Sustained wind")}${sw("k-line k-dash", "Gusts")}${sw("k-limit", "Venue gust limit")}</p>`;
-      return `<p class="evc-legend"><span class="evc-key">Model tier</span>${sw("k-tier k-t1", "Low")}${sw("k-tier k-t2", "Marginal")}${sw("k-tier k-t3", "Elevated")}${sw("k-tier k-t4", "High")}</p>`;
+      return `<p class="evc-legend"><span class="evc-key">Model tier</span>${sw("k-tier k-t1", "Low")}${sw("k-tier k-t2", "Marginal")}${sw("k-tier k-t3", "Elevated")}${sw("k-tier k-t4", "High")}${sw("k-tier k-tnone", "No data")}</p>`;
     }
     draw();
     let frame = null;
