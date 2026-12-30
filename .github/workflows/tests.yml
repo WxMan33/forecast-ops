@@ -23,7 +23,7 @@ jobs:
         with:
           node-version: 20
       - run: node tests/event-lead.test.js
-      - run: node tests/snowmaking.test.js && node tests/snowmaking-wetbulb.test.js && node tests/snowmaking-physics.test.js && node tests/snowmaking-events.test.js && node tests/snowmaking-equipment.test.js && node tests/mountain.test.js
+      - run: node tests/snowmaking.test.js && node tests/snowmaking-wetbulb.test.js && node tests/snowmaking-physics.test.js && node tests/snowmaking-events.test.js && node tests/snowmaking-equipment.test.js && node tests/mountain.test.js && node tests/snowmaking-noaa.test.js && node tests/snowmaking-native-region.test.js && node tests/blend-path.test.js && node tests/snowmaking-ci.test.js
       - run: node tests/self-hosted-fonts.test.js
       - run: node tests/actions-pinned.test.js
       - run: node tests/threats-core.test.js && node tests/threats-colors.test.js && node tests/threats-codes.test.js && node tests/threats-feeds.test.js && node tests/threats-match.test.js && node tests/threats-outlook.test.js && node tests/threats-functions.test.mjs
