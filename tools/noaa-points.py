@@ -36,7 +36,12 @@ SNOW_ODDS_LAST = 54  # NBM publishes 6 h ASNOW exceedance windows ending f006 to
 MODELS = {
     "hrrr": {"root": "https://noaa-hrrr-bdp-pds.s3.amazonaws.com/",
              "key": lambda c, h, e=None: f"hrrr.{c:%Y%m%d}/conus/hrrr.t{c:%H}z.wrfsfcf{h:02d}.grib2",
-             "hours": lambda c: list(range(0, 49 if c.hour % 6 == 0 else 19)), "fields": COMMON,
+             # the pressure-level file, for fields the surface file lacks (kind "inst@prs"): read only when such a field is asked for
+             "files": {"prs": lambda c, h, e=None: f"hrrr.{c:%Y%m%d}/conus/hrrr.t{c:%H}z.wrfprsf{h:02d}.grib2"},
+             "hours": lambda c: list(range(0, 49 if c.hour % 6 == 0 else 19)),
+             # ASNOW: HRRR's own snowfall (ws5, Winter #14), a running total from the cycle start (0-h), differenced to
+             # hour-ending like GFS precipitation. Native model snowfall, never a conversion from precipitation.
+             "fields": {**COMMON, "snowfall": ("ASNOW", "surface", "acc")}, "units": {"snowfall": "m"},  # ecCodes: "unknown"; GRIB2 0/1/29 is metres
              "attribution": "NOAA/NCEP HRRR"},
     "gfs": {"root": "https://noaa-gfs-bdp-pds.s3.amazonaws.com/",
             "key": lambda c, h, e=None: f"gfs.{c:%Y%m%d}/{c:%H}/atmos/gfs.t{c:%H}z.pgrb2.0p25.f{h:03d}",
@@ -61,6 +66,11 @@ MODELS = {
                        # TSTM (1 h windows to f048, then 6 h); labelled NBM PoP wherever it is shown, never NWS PoP. Named nbm_pop, not
                        # precipitation_probability, so no page takes it up until one is wired to show it with that label.
                        "nbm_pop": ("APCP", "surface", "probwin:prob >0.254"),
+                       # NBM's own 12 h maximum and minimum 2 m temperature (ws5, Winter #14): true daily highs and lows, not the
+                       # extremes of sampled hours. Fixed UTC windows: the max over 12-00Z (US daytime), the min over 00-12Z
+                       # (US night), f012 to f264. Window values under intervals, never spread into hours.
+                       "temperature_2m_max": ("TMAX", "2 m above ground", "ext12:max"),
+                       "temperature_2m_min": ("TMIN", "2 m above ground", "ext12:min"),
                        # NBM PTYPE probabilities (code table 4.201), instantaneous at each hour, unconditional (they
                        # include the chance of no precipitation, so the four don't sum to 100). Flat fields (ws4).
                        "ptype_probability_rain": ("PTYPE", "surface", "prob:prob >=1 <2"),
@@ -99,7 +109,10 @@ MODELS["gefs"] = {"root": "https://noaa-gefs-pds.s3.amazonaws.com/",
 FIELD_SETS = {"snowmaking": {"surface_pressure": ("PRES", "surface", "inst"), "rain_flag": ("CRAIN", "surface", "inst"),
                              "snow_flag": ("CSNOW", "surface", "inst"), "freezing_rain_flag": ("CFRZR", "surface", "inst"),
                              "ice_pellets_flag": ("CICEP", "surface", "inst")}}
-FIELD_SET_MODELS = {"snowmaking": ("hrrr", "rrfs")}
+# "soil" (ws5, Winter #14): HRRR's own skin-level soil temperature (TSOIL 0 m), for pavement and ground cold; it is only
+# in HRRR's wrfprs file (1.93 MB a record, about 97 MB per 48 h run with that file's index), so it is opt-in.
+FIELD_SETS["soil"] = {"soil_temperature_0cm": ("TSOIL", "0-0 m below ground", "inst@prs")}
+FIELD_SET_MODELS = {"snowmaking": ("hrrr", "rrfs"), "soil": ("hrrr",)}
 FLAG_TYPE = {"rain_flag": "rain", "snow_flag": "snow", "freezing_rain_flag": "freezing_rain", "ice_pellets_flag": "sleet"}
 
 # Unit strings are exactly the ones fo-point/1's adapter accepts: °C, kn, m/s, mm, cm, m, %, °, J/kg, K.
@@ -138,7 +151,7 @@ UNITS = {"temperature_2m": "°C", "dew_point_2m": "°C", "precipitation": "mm", 
          "wind_gusts_10m": "kn", "cape": "J/kg", "visibility": "m", "cloud_cover": "%",
          "frozen_precip_percent": "%", "surface_pressure": "hPa", "rain_flag": "0/1", "snow_flag": "0/1",
          "freezing_rain_flag": "0/1", "ice_pellets_flag": "0/1", "ptype": "category", "snowfall": "cm",
-         "thunder_probability": "%", "nbm_pop": "%", "ptype_probability_rain": "%", "ptype_probability_freezing_rain": "%",
+         "thunder_probability": "%", "nbm_pop": "%", "temperature_2m_max": "°C", "temperature_2m_min": "°C", "soil_temperature_0cm": "°C", "ptype_probability_rain": "%", "ptype_probability_freezing_rain": "%",
          "ptype_probability_snow": "%", "ptype_probability_ice_pellets": "%", **{k: "%" for k in SNOW_ODDS}}
 
 
@@ -221,6 +234,14 @@ def find_prob_window(rows, var, level, a, b, qualifier):
     return find_prob(rows, var, level, f"{a}-{b} hour acc fcst", qualifier)
 
 
+def extreme_window(rows, var, level, a, b, how):
+    """The single-forecast 'a-b hour max fcst' (or min) record, e.g. NBM 'TMAX:2 m above ground:6-18 hour max fcst'."""
+    for row, s, e in rows:
+        if row[3] == var and row[4] == level and row[5] == f"{a}-{b} hour {how} fcst" and not [x for x in row[6:] if x]:
+            return (s, e)
+    return None
+
+
 def prob_windows(rows, var, level, hour, qualifier=None):
     """{start: byte range} for every 'a-hour hour acc fcst' window-probability record ending at this hour: NBM TSTM's
     plain "probability forecast" ones, or with a qualifier those carrying exactly it (NBM PoP: 'APCP:surface:5-6 hour acc
@@ -236,13 +257,18 @@ def prob_windows(rows, var, level, hour, qualifier=None):
 
 
 def acc_windows(rows, var, level, hour, ens=None):
-    """{start: byte range} for every 'a-hour hour acc fcst' single-forecast record ending at this hour."""
-    out = {}
+    """{start: byte range} for every 'a-hour hour acc fcst' single-forecast record ending at this hour. wgrib2 writes whole
+    days as days ('ASNOW:surface:0-1 day acc fcst' at HRRR f024, '0-2 day' at f048). Those are read only where no
+    hour-form window ends at this hour: GFS writes its running total as '0-5 day acc' at f120 beside '114-120 hour acc', and
+    taking it there would switch the chain to (0-120)-(0-119) (ws9, #84)."""
+    out, days = {}, {}
     for row, s, e in rows:
-        m = re.fullmatch(r"(\d+)-(\d+) hour acc fcst", row[5]) if row[3] == var and row[4] == level and plain(row, ens) else None
-        if m and int(m.group(2)) == hour:
-            out[int(m.group(1))] = (s, e)
-    return out
+        m = re.fullmatch(r"(\d+)-(\d+) (hour|day) acc fcst", row[5]) if row[3] == var and row[4] == level and plain(row, ens) else None
+        if not m: continue
+        k = 24 if m.group(3) == "day" else 1
+        if int(m.group(2)) * k == hour:
+            (days if k == 24 else out)[int(m.group(1)) * k] = (s, e)
+    return out or days
 
 
 def lambert_cone(lat1, lat2):
@@ -257,6 +283,93 @@ def earth_relative(u, v, lon, cone, lov):
     angle = cone x (lon - LoV); u_e = u cos + v sin, v_e = -u sin + v cos)."""
     a = math.radians(cone * ((((lon - lov) + 180) % 360) - 180))
     return u * math.cos(a) + v * math.sin(a), -u * math.sin(a) + v * math.cos(a)
+
+
+def _wrap180(x): return ((x + 180) % 360) - 180
+
+
+def _dist_km(lat1, lon1, lat2, lon2, r_km):
+    a = math.sin(math.radians(lat2 - lat1) / 2) ** 2 + \
+        math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(math.radians(lon2 - lon1) / 2) ** 2
+    return 2 * r_km * math.asin(min(1.0, math.sqrt(a)))
+
+
+def grid_geometry(get):
+    """The grid's shape for nearest_cell, from GRIB keys (get(key) -> value), or None for a grid it does not handle (the
+    caller then asks ecCodes for every point). Distances use the grid's own earth radius, as ecCodes does. ws6's port (#88 8226572275): Lambert conformal on a sphere (HRRR, RRFS, NBM)
+    and regular lat/lon (GFS, GEFS, ECMWF), stored in the usual scanning order only."""
+    t = get("gridType")
+    if t == "lambert":
+        if get("shapeOfTheEarth") not in (1, 6) or get("iScansNegatively") != 0 or get("jScansPositively") != 1 \
+                or get("jPointsAreConsecutive") != 0:
+            return None
+        return {"type": "lambert", "Ni": get("Nx"), "Nj": get("Ny"), "lat1": get("latitudeOfFirstGridPointInDegrees"),
+                "lon1": get("longitudeOfFirstGridPointInDegrees"), "LaD": get("LaDInDegrees"), "LoV": get("LoVInDegrees"),
+                "Latin1": get("Latin1InDegrees"), "Latin2": get("Latin2InDegrees"), "Dx": get("DxInMetres"), "Dy": get("DyInMetres"),
+                "R": float(get("radius"))}
+    if t == "regular_ll":
+        if get("shapeOfTheEarth") not in (0, 1, 6) or get("iScansNegatively") != 0 or get("jPointsAreConsecutive") != 0: return None
+        return {"type": "regular_ll", "R": float(get("radius")), "Ni": get("Ni"), "Nj": get("Nj"), "lat0": get("latitudeOfFirstGridPointInDegrees"),
+                "lon0": get("longitudeOfFirstGridPointInDegrees"), "di": get("iDirectionIncrementInDegrees"),
+                "dj": get("jDirectionIncrementInDegrees"), "jsign": 1 if get("jScansPositively") == 1 else -1}
+    return None
+
+
+def _lambert(g):
+    """Forward (lat, lon -> x, y metres) and inverse Lambert conformal on the grid's sphere, origin at the first grid point."""
+    p1, p2, R = math.radians(g["Latin1"]), math.radians(g["Latin2"]), g["R"]
+    t = lambda p: math.tan(math.pi / 4 + p / 2)
+    n = lambert_cone(g["Latin1"], g["Latin2"])
+    F = math.cos(p1) * t(p1) ** n / n
+    rho = lambda lat: R * F / t(math.radians(lat)) ** n
+    rho0 = rho(g["LaD"])
+
+    def fwd(lat, lon):
+        th, r = n * math.radians(_wrap180(lon - g["LoV"])), rho(lat)
+        return r * math.sin(th), rho0 - r * math.cos(th)
+
+    def inv(x, y):
+        sg = 1 if n > 0 else -1
+        r, th = sg * math.hypot(x, rho0 - y), math.atan2(sg * x, sg * (rho0 - y))
+        return math.degrees(2 * math.atan((R * F / r) ** (1 / n)) - math.pi / 2), _wrap180(g["LoV"] + math.degrees(th) / n)
+    x1, y1 = fwd(g["lat1"], g["lon1"])
+    return fwd, inv, x1, y1
+
+
+def off_grid_km(g):
+    """Farther than this from its nearest cell, a point is off the grid (one grid step)."""
+    return max(g["Dx"], g["Dy"]) / 1000 if g["type"] == "lambert" else max(g["di"], g["dj"]) * 111.2
+
+
+def nearest_cell(g, lat, lon):
+    """ecCodes' nearest grid point without ecCodes' search: the closest by great-circle distance among the candidates around
+    the point (the 4 surrounding on lat/lon; a 4x4 window in Lambert x/y, clamped onto the grid, which is ecCodes' edge
+    answer). Returns (index on the regular grid, as codes_grib_find_nearest gives it, lat, lon, km), or None. ws6 matched ecCodes at
+    54 points on NBM and HRRR; the collector still checks one point per grid against ecCodes and refuses on a mismatch."""
+    best = None
+
+    def consider(j, i, plat, plon, r_km):
+        nonlocal best
+        d = _dist_km(lat, lon, plat, plon, r_km)
+        if best is None or d < best[4]: best = (j, i, plat, plon, d)
+    if g["type"] == "regular_ll":
+        fj, fi = (lat - g["lat0"]) / (g["jsign"] * g["dj"]), ((lon - g["lon0"]) % 360) / g["di"]
+        for j in (math.floor(fj), math.ceil(fj)):
+            for i0 in (math.floor(fi), math.ceil(fi)):
+                i = i0 % g["Ni"]
+                if 0 <= j < g["Nj"]: consider(j, i, g["lat0"] + g["jsign"] * g["dj"] * j, _wrap180(g["lon0"] + g["di"] * i), g["R"] / 1000)
+    else:
+        fwd, inv, x1, y1 = g.get("_proj") or _lambert(g)
+        x, y = fwd(lat, lon)
+        fi = min(max((x - x1) / g["Dx"], 0), g["Ni"] - 1)
+        fj = min(max((y - y1) / g["Dy"], 0), g["Nj"] - 1)
+        for j in range(math.floor(fj) - 1, math.floor(fj) + 3):
+            for i in range(math.floor(fi) - 1, math.floor(fi) + 3):
+                if 0 <= j < g["Nj"] and 0 <= i < g["Ni"]:
+                    plat, plon = inv(x1 + i * g["Dx"], y1 + j * g["Dy"]); consider(j, i, plat, plon, g["R"] / 1000)
+    if best is None: return None  # a regional grid that doesn't hold the point: the caller asks ecCodes (ws6's review)
+    j, i, plat, plon, d = best
+    return j * g["Ni"] + i, plat, plon, d
 
 
 IDX_CACHE, IDX_LOCK = {}, threading.Lock()  # an ensemble file's index serves every member
@@ -293,11 +406,12 @@ class Collector:
         self.grid, self.lock, self.evidence, self.bytes = grid if grid is not None else {}, threading.Lock(), [], 0
         self.rot, self.rot_lons = {}, None  # grid-relative winds: {var: (cone, LoV)} and the grid-cell longitudes
 
-    def url(self, h): return self.m["root"] + self.m["key"](self.cycle, h, self.member)
+    def url(self, h, file=None):
+        return self.m["root"] + (self.m["files"][file] if file else self.m["key"])(self.cycle, h, self.member)
 
-    def decode(self, h, rng, var):
+    def decode(self, h, rng, var, file=None):
         from eccodes import codes_new_from_message, codes_get, codes_grib_find_nearest, codes_release
-        blob = fetch(self.url(h), rng)
+        blob = fetch(self.url(h, file), rng)
         g = codes_new_from_message(blob)
         try:
             if codes_get(g, "dataDate") != int(self.cycle.strftime("%Y%m%d")) or codes_get(g, "dataTime") != self.cycle.hour * 100:
@@ -324,12 +438,28 @@ class Collector:
                         a = np.asarray(field, dtype=float).reshape(-1, nx)
                         a[a == codes_get(g, "missingValue")] = np.nan
                         undecided = odd_rows_mirrored(a) is None  # e.g. an all-zero precipitation field: can't tell, so don't cache
+                    # ecCodes' find_nearest costs ~1.3 s a point on NBM, 0.6 s on HRRR (ws6, #88): it is asked for the first
+                    # point only, as a check on nearest_cell, which places the rest. Any disagreement stops the run.
+                    geo = grid_geometry(lambda k: codes_get(g, k))
+                    if geo and geo["type"] == "lambert": geo["_proj"] = _lambert(geo)
+                    checked = False  # the first point on the grid is checked against ecCodes
                     for p in self.points:
-                        n = dict(codes_grib_find_nearest(g, p["lat"], p["lon"] % 360, npoints=1)[0])
-                        idx = n["index"]
+                        mine = nearest_cell(geo, p["lat"], p["lon"]) if geo else None
+                        on = mine is not None and mine[3] <= off_grid_km(geo)
+                        # off the grid (more than one grid step from any cell) ecCodes' edge answer can differ: ask ecCodes
+                        if not on or not checked:
+                            n = dict(codes_grib_find_nearest(g, p["lat"], p["lon"] % 360, npoints=1)[0])
+                            idx, plat, plon, dist = n["index"], n["lat"], n["lon"], n["distance"]
+                            if on:
+                                checked = True
+                                if mine[0] != idx or abs(_wrap180(mine[2] - plon)) > 1e-3 or abs(mine[1] - plat) > 1e-3 \
+                                        or abs(mine[3] - dist) > 0.01:
+                                    raise ValueError(f"nearest_cell disagrees with ecCodes at {p['id']}: {mine} vs "
+                                                     f"{(idx, plat, plon, dist)} ({geo['type']})")
+                        else:
+                            idx, plat, plon, dist = mine
                         if boustro: idx = mirror_odd_row_index(idx, nx)
-                        near.append({"index": idx, "lat": round(n["lat"], 4), "lon": round(((n["lon"] + 180) % 360) - 180, 4),
-                                     "dist_km": round(n["distance"], 2)})
+                        near.append({"index": idx, "lat": round(plat, 4), "lon": round(_wrap180(plon), 4), "dist_km": round(dist, 2)})
                     if not (boustro and undecided):
                         self.grid[gid] = near
                 else:
@@ -354,7 +484,8 @@ class Collector:
                     self.rot_lons = [n["lon"] for n in near]
             with self.lock:
                 self.bytes += len(blob)
-                self.evidence.append({"hour": h, "var": var, "bytes": [rng[0], rng[1]], "sha256": hashlib.sha256(blob).hexdigest(), "units": units})
+                self.evidence.append({"hour": h, "var": var, "bytes": [rng[0], rng[1]], "sha256": hashlib.sha256(blob).hexdigest(), "units": units,
+                                      **({"file": file} if file else {})})
             return vals, units, near
         finally:
             codes_release(g)
@@ -365,6 +496,10 @@ class Collector:
         with cf.ThreadPoolExecutor(self.workers) as ex:
             for h, res in zip(hours, ex.map(lambda h: self._idx(h), hours)):
                 idx[h] = res
+        alt = {}  # other files' indexes per hour, only for files a field asks for ("inst@prs")
+        for f in sorted({k.split("@", 1)[1] for (_, _, k) in self.m["fields"].values() if "@" in k}):
+            with cf.ThreadPoolExecutor(self.workers) as ex:
+                alt[f] = dict(zip(hours, ex.map(lambda h: self._idx(h, f), hours)))
         have = [h for h in hours if idx[h] is not None]
         if not have: raise SystemExit(f"{self.name} {self.cycle:%Y%m%d%H}: no .idx files found")
         jobs, missing, unavailable, why = [], {}, {}, {}
@@ -375,17 +510,29 @@ class Collector:
             why.setdefault(name, {}).setdefault(reason, 0)
             why[name][reason] += 1
         for name, (var, level, kind) in self.m["fields"].items():
+            kind, _, file = kind.partition("@")
+            file = file or None
             covered = 0  # probwin: windows are chained end to end from the cycle start, never overlapping
             for i, h in enumerate(hours):
-                rows = idx[h]
+                rows = idx[h] if file is None else alt[file][h]
                 if rows is None:
-                    gap(name, i, "forecast-hour file not published"); continue
+                    gap(name, i, "forecast-hour file not published" if file is None else f"{file} file not published for this hour"); continue
                 if kind == "probwin" or kind.startswith("probwin:"):
                     win = prob_windows(rows, var, level, h, kind[8:] or None)
                     if covered in win:
                         jobs.append((name, i, h, [(h, win[covered], var, +1)])); self.spans.setdefault(name, {})[i] = (covered, h); covered = h
                     else:
                         gap(name, i, f"no {var} window from f{covered:03d} to this hour (file has {sorted(f'{x}-{h}' for x in win)})")
+                    continue
+                if kind.startswith("ext12:"):
+                    # a 12 h window ending at 00Z (max) or 12Z (min) valid time; other hours have none
+                    how = kind[6:]
+                    if h < 12 or (self.cycle.hour + h) % 24 != (0 if how == "max" else 12): continue
+                    rng = extreme_window(rows, var, level, h - 12, h, how)
+                    if rng is not None:
+                        jobs.append((name, i, h, [(h, rng, var, +1)])); self.spans.setdefault(name, {})[i] = (h - 12, h)
+                    else:
+                        gap(name, i, f"no {var} {h-12}-{h} h {how} record")
                     continue
                 if kind.startswith("probacc6:"):
                     # one 6 h window ending on a synoptic hour (00/06/12/18Z valid), never chained or summed
@@ -424,7 +571,7 @@ class Collector:
                     tt = "anl" if h == 0 else f"{h} hour fcst"
                     rng = find(rows, var, level, tt, self.ens)
                     if rng is None: gap(name, i, f"no {var} {level} record at this hour")
-                    else: jobs.append((name, i, h, [(h, rng, var, +1)]))
+                    else: jobs.append((name, i, h, [(h, rng, var, +1) + ((file,) if file else ())]))
         n = len(hours)
         raw = {name: [[None] * n for _ in self.points] for name in self.m["fields"]}
         units = {}
@@ -432,8 +579,8 @@ class Collector:
         def do(job):
             name, i, h, parts = job
             tot = None
-            for (hh, rng, var, sign) in parts:
-                vals, u, _ = self.decode(hh, rng, var)
+            for (hh, rng, var, sign, *f) in parts:
+                vals, u, _ = self.decode(hh, rng, var, *f)
                 units[name] = self.m.get("units", {}).get(name, u) if u in ("unknown", "") else u
                 tot = [None if v is None else sign * v for v in vals] if tot is None else \
                       [None if (a is None or b is None) else a + sign * b for a, b in zip(tot, vals)]
@@ -469,9 +616,9 @@ class Collector:
                     if u is not None and v is not None: raw[un][k][i], raw[vn][k][i] = earth_relative(u, v, lon, cone, lov)
         self.rotated = {"cone": round(cone, 6), "LoV": lov}
 
-    def _idx(self, h):
+    def _idx(self, h, file=None):
         ecm = self.m.get("index") == "ecmwf"
-        u = self.url(h)[:-len(".grib2")] + ".index" if ecm else self.url(h) + ".idx"
+        u = self.url(h, file)[:-len(".grib2")] + ".index" if ecm else self.url(h, file) + ".idx"
         with IDX_LOCK:
             if u in IDX_CACHE: return IDX_CACHE[u]
         try:
@@ -491,7 +638,7 @@ def convert(name, v, unit):
     elif unit in ("kg m**-2", "kg m-2") and name == "precipitation": v = max(v, 0.0)  # mm; tiny negatives from differencing
     elif unit == "m" and name == "precipitation": v = max(v * 1000.0, 0.0)  # ECMWF tp is metres of water
     elif name == "snowfall":
-        if unit != "m": raise ValueError(f"snowfall in {unit!r}: only metres (NBM ASNOW) are known")
+        if unit != "m": raise ValueError(f"snowfall in {unit!r}: only metres (NBM and HRRR ASNOW) are known")
         return round(max(v * 100.0, 0.0), 2)  # cm
     elif name in ("thunder_probability", "nbm_pop") or name.startswith(("ptype_probability_", "snowfall_probability_gt_")): return round(min(max(v, 0.0), 100.0), 1)
     elif unit == "(0 - 1)" and name == "cloud_cover": v *= 100.0
@@ -614,7 +761,7 @@ def build_sets(model, cycle, point_sets, workers):
     for ps in point_sets: bounds.append(range(lo, lo + len(ps))); lo += len(ps)
     grid, out_members, unavailable, why, errors, ev, nbytes, hours = {}, {}, {}, {}, [], [], 0, None
     quality, reasons = {}, {}  # member label -> [per point {field: {code: [indices]}}]; field -> code -> {reason}
-    acc = {n for n, (_, _, kind) in spec["fields"].items() if kind in ("acc", "probwin") or kind.startswith("probwin:")}
+    acc = {n for n, (_, _, kind) in spec["fields"].items() if kind in ("acc", "probwin") or kind.startswith(("probwin:", "ext12:"))}
     missing = [{} for _ in point_sets]
     rotated = None
     for mem in members:
@@ -676,9 +823,14 @@ def feed_dict(model, cycle, spec, generated, times, out_points, out_members, mis
             "timezone": "UTC", "times": times, "units": {n: UNITS[n] for n in names if n in UNITS},
             "memberCount": len(out_members), "license": spec.get("license", "public-domain"), "accumulation": "hour-ending",
             "precipitation": "liquid-equivalent total for the hour ending at each time; longer source windows (3 h or 6 h) are under each member's intervals, never split into hours",
-            "snowfall": ("the model's own snowfall (NBM ASNOW), in cm; hour-ending, longer windows under intervals. Never "
+            "snowfall": (f"the model's own snowfall ({model.upper()} ASNOW), in cm; hour-ending, longer windows under intervals. Never "
                          "converted from precipitation") if "snowfall" in spec["fields"] else
                         "not written: converting precipitation to snowfall is an owner decision",
+            **({"temperatureExtremes": "NBM's own 12 h maximum (12-00Z) and minimum (00-12Z) 2 m temperature, in °C, as "
+                                       "window values under intervals: true highs and lows, not the extremes of sampled hours"}
+               if "temperature_2m_max" in spec["fields"] else {}),
+            **({"soilTemperature": "HRRR's own soil temperature at 0 m (TSOIL from the wrfprs file), in °C, at each hour: the "
+                                   "ground's skin temperature, not air or pavement"} if "soil_temperature_0cm" in spec["fields"] else {}),
             **({"thunderProbability": "NBM TSTM: the chance of thunder at any time in the window. One-hour windows are in "
                                       "the hourly array (hour-ending); longer windows (3 h, 6 h, 12 h) are under intervals and "
                                       "are window probabilities, never split, summed or averaged into hours"}

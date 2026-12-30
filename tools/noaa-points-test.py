@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Offline checks for tools/noaa-points.py (no network): record selection, accumulation windows, unit conversion,
 the NBM alternate-row index, and the payload shape. Optional: --feed FILE validates a generated feed."""
-import argparse, importlib.util, json, math, os, sys
+import argparse, datetime as dt, importlib.util, json, math, os, sys
 from pathlib import Path
 
 s = importlib.util.spec_from_file_location("noaa_points", Path(__file__).with_name("noaa-points.py"))
@@ -343,11 +343,23 @@ def check_feed(path):
             if name == "surface_pressure": assert all(v is None or 400 < v < 1100 for v in arr), name
             if name in ("cloud_cover", "frozen_precip_percent"): assert all(v is None or 0 <= v <= 100 for v in arr), name
     if "snowfall" in f["units"]:  # only a model's own snowfall, never a conversion (an owner decision)
-        assert f["model"] == "nbm" and "ASNOW" in f["snowfall"] and f["units"]["snowfall"] == "cm", f["snowfall"]
+        assert f["model"] in ("nbm", "hrrr") and f"{f['model'].upper()} ASNOW" in f["snowfall"] and f["units"]["snowfall"] == "cm", f["snowfall"]
     if "thunder_probability" in f["units"]: assert "window probabilities" in f["thunderProbability"]
     if "nbm_pop" in f["units"]:  # NBM's own PoP, labelled as such, only from NBM
         assert f["model"] == "nbm" and "NBM PoP" in f["nbmPop"] and "window probabilities" in f["nbmPop"]
     assert "precipitation_probability" not in f["units"], "no point file carries an unlabelled PoP"
+    if "soil_temperature_0cm" in f["units"]:  # HRRR's TSOIL 0 m, from the wrfprs file
+        assert f["model"] == "hrrr" and "TSOIL" in f["soilTemperature"] and f["units"]["soil_temperature_0cm"] == "°C"
+        assert all(-60 < v < 70 for pt in f["points"] for mb in pt["members"].values() for v in mb["hourly"]["soil_temperature_0cm"] if v is not None)
+    if "temperature_2m_max" in f["units"]:  # NBM's own 12 h extremes, as window values only
+        assert f["model"] == "nbm" and "12 h maximum" in f["temperatureExtremes"] and f["units"]["temperature_2m_min"] == "°C"
+        for pt in f["points"]:
+            for mb in pt["members"].values():
+                for k in ("temperature_2m_max", "temperature_2m_min"):
+                    assert all(v is None for v in mb["hourly"].get(k, [])), f"{k}: window values never in hours"
+                    for x in mb.get("intervals", {}).get(k, []):
+                        s0, e0 = dt.datetime.fromisoformat(x["s"].replace("Z", "+00:00")), dt.datetime.fromisoformat(x["e"].replace("Z", "+00:00"))
+                        assert e0 - s0 == dt.timedelta(hours=12) and e0.hour == (0 if k.endswith("max") else 12) and -60 < x["v"] < 55, (k, x)
     assert f["license"] in ("public-domain", "CC-BY-4.0") and f["accumulation"] == "hour-ending"
     if f["license"] == "CC-BY-4.0": assert "ECMWF" in f["attribution"]
     assert set(f["units"].values()) <= {"°C", "kn", "m/s", "mm", "cm", "m", "%", "°", "J/kg", "K", "hPa", "0/1", "category"}, f["units"]
@@ -433,6 +445,99 @@ assert m.MODELS["nbm"]["fields"]["nbm_pop"] == ("APCP", "surface", "probwin:prob
 assert all("nbm_pop" not in m.MODELS[k]["fields"] for k in m.MODELS if k != "nbm"), "PoP only from NBM"
 assert all("precipitation_probability" not in m.MODELS[k]["fields"] for k in m.MODELS), \
     "named nbm_pop, so pages (ops-point FIELDS) skip it until they are wired to label it NBM PoP"
+# Winter fields (ws5, #14): NBM's own 12 h max/min picked by exact window and statistic (never its ens std dev or the other
+# extreme), and HRRR's own snowfall as a running total; index lines as NBM and HRRR write them
+_ix = m.inventory("\n".join([
+    "1:0:d=2026123006:TMAX:2 m above ground:6-18 hour max fcst:",
+    "2:100:d=2026123006:TMAX:2 m above ground:6-18 hour max fcst:ens std dev",
+    "3:200:d=2026123006:TMIN:2 m above ground:6-18 hour min fcst:",
+    "4:300:d=2026123006:TMP:2 m above ground:18 hour fcst:"]))
+assert m.extreme_window(_ix, "TMAX", "2 m above ground", 6, 18, "max") == (0, 99), "the plain max record, not its std dev"
+assert m.extreme_window(_ix, "TMIN", "2 m above ground", 6, 18, "min") == (200, 299)
+assert m.extreme_window(_ix, "TMAX", "2 m above ground", 6, 18, "min") is None and m.extreme_window(_ix, "TMAX", "2 m above ground", 0, 18, "max") is None
+assert m.MODELS["nbm"]["fields"]["temperature_2m_max"] == ("TMAX", "2 m above ground", "ext12:max") and m.MODELS["nbm"]["fields"]["temperature_2m_min"][2] == "ext12:min"
+assert m.MODELS["hrrr"]["fields"]["snowfall"] == ("ASNOW", "surface", "acc") and m.UNITS["temperature_2m_max"] == "°C"
+assert all("temperature_2m_max" not in m.MODELS[k]["fields"] for k in m.MODELS if k != "nbm"), "12 h extremes only from NBM"
+assert all(k in ("nbm", "hrrr") or "snowfall" not in m.MODELS[k]["fields"] for k in m.MODELS), "snowfall only where the model writes its own"
+# wgrib2's whole-day form: HRRR's running ASNOW total at f024 is '0-1 day acc fcst'; it counts as 0-24, never over an hour-form record
+_dx = m.inventory("\n".join(["1:0:d=2026123012:ASNOW:surface:0-1 day acc fcst:", "2:100:d=2026123012:APCP:surface:0-1 day acc fcst:",
+                              "3:200:d=2026123012:APCP:surface:0-24 hour acc fcst:", "4:300:d=2026123012:APCP:surface:23-24 hour acc fcst:"]))
+assert m.acc_windows(_dx, "ASNOW", "surface", 24) == {0: (0, 99)}, "0-1 day is 0-24"
+assert m.acc_windows(_dx, "APCP", "surface", 24) == {0: (200, 299), 23: (300, None)}, "the day form only where no hour form ends"
+# the real GFS 2026-12-30 00Z index lines: at f120 the running total is written '0-5 day acc' beside the 6 h window. The
+# step f119 -> f120 must stay (114-120) - (114-119), never (0-120) - (0-119) (ws9, #84)
+_g119 = m.inventory("596:425486377:d=2026123000:APCP:surface:114-119 hour acc fcst:\n597:425841928:d=2026123000:APCP:surface:0-119 hour acc fcst:\n598:426200000:d=2026123000:END:x:y:")
+_g120 = m.inventory("596:424532174:d=2026123000:APCP:surface:114-120 hour acc fcst:\n597:424902269:d=2026123000:APCP:surface:0-5 day acc fcst:\n598:425300000:d=2026123000:END:x:y:")
+assert m.acc_windows(_g120, "APCP", "surface", 120) == {114: (424532174, 424902268)}, m.acc_windows(_g120, "APCP", "surface", 120)
+_gc = m.Collector("gfs", m.dt.datetime(2026, 12, 30, 0, tzinfo=m.UTC), [{"id": "x", "lat": 39.0, "lon": -84.7}])
+_gc.m = {**_gc.m, "hours": lambda _c: [119, 120], "fields": {"precipitation": ("APCP", "surface", "acc")}}
+_gc._idx = {119: _g119, 120: _g120}.get
+_seen = []
+_gc.decode = lambda h, rng, var: (_seen.append((h, rng)) or [1.0], "kg m**-2", None)
+_gc.run()
+assert (120, (424532174, 424902268)) in _seen and (119, (425486377, 425841927)) in _seen, _seen  # f120: (114-120) - (114-119)
+assert not any(r[0] == 424902269 for _, r in _seen), "the '0-5 day' running total is never read at f120"
+assert _gc.spans["precipitation"][1] == (119, 120)
+assert m.acc_windows(_dx, "ASNOW", "surface", 23) == {}
+# "soil" (ws5, #14): HRRR TSOIL 0 m only from the wrfprs file, opt-in, and only HRRR has it
+assert m.FIELD_SETS["soil"] == {"soil_temperature_0cm": ("TSOIL", "0-0 m below ground", "inst@prs")} and m.FIELD_SET_MODELS["soil"] == ("hrrr",)
+assert "soil_temperature_0cm" not in m.MODELS["hrrr"]["fields"], "opt-in: not in the default HRRR fields"
+_c = m.Collector("hrrr", dt.datetime(2026, 12, 30, 12), [{"id": "x", "lat": 39.0, "lon": -84.7}], 1)
+assert _c.url(7).endswith("hrrr.20261230/conus/hrrr.t12z.wrfsfcf07.grib2") and _c.url(7, "prs").endswith("hrrr.20261230/conus/hrrr.t12z.wrfprsf07.grib2")
+assert m.UNITS["soil_temperature_0cm"] == "°C"
+# nearest_cell (ws6's port, #88 8226572275): ecCodes' own find_nearest answers on the real 2026-12-30 12Z grids (HRRR, NBM:
+# Lambert; GFS: 0.25° lat/lon), recorded from codes_grib_find_nearest: [lat, lon, index, km]. CVG, DEN, SEA, MIA, MSP, a
+# point at HRRR's southern edge, one 485 km off HRRR's grid (ecCodes asked instead) and one in Canada
+_nn = {"hrrr":{"geo":{"type":"lambert","Ni":1799,"Nj":1059,"lat1":21.138123,"lon1":237.280472,"LaD":38.5,"LoV":262.5,"Latin1":38.5,"Latin2":38.5,"Dx":3000.0,"Dy":3000.0,"R":6371229.0},"ecCodes":[[39.0442,-84.6723,1035692,0.841],[39.8617,-104.6731,1058507,1.572],[47.45,-122.31,1703930,1.144],[25.79,-80.29,197575,0.663],[44.88,-93.22,1384443,1.163],[21.4,-122.72,17993,1.056],[52.6,-61.0,1905068,484.973],[49.9,-100.0,1718883,1.409]]},"nbm":{"geo":{"type":"lambert","Ni":2345,"Nj":1597,"lat1":19.229,"lon1":233.7234,"LaD":25.0,"LoV":265.0,"Latin1":25.0,"Latin2":25.0,"Dx":2539.703,"Dy":2539.703,"R":6371200.0},"ecCodes":[[39.0442,-84.6723,1734605,0.359],[39.8617,-104.6731,1815981,1.208],[47.45,-122.31,2821449,0.679],[25.79,-80.29,400517,0.503],[44.88,-93.22,2332277,1.077],[21.4,-122.72,143209,1.528],[52.6,-61.0,3505740,0.954],[49.9,-100.0,2897206,0.915]]},"gfs":{"geo":{"type":"regular_ll","Ni":1440,"Nj":721,"lat0":90.0,"lon0":0.0,"di":0.25,"dj":0.25,"jsign":-1,"R":6371229.0},"ecCodes":[[39.0442,-84.6723,294861,8.32],[39.8617,-104.6731,290461,14.051],[47.45,-122.31,245751,7.159],[25.79,-80.29,371199,5.986],[44.88,-93.22,260267,13.551],[21.4,-122.72,395509,11.545],[52.6,-61.0,217196,11.12],[49.9,-100.0,231440,11.12]]}}
+for _mdl, _f in _nn.items():
+    for _la, _lo, _ix, _km in _f["ecCodes"]:
+        _r = m.nearest_cell(_f["geo"], _la, _lo)
+        if _r[3] > m.off_grid_km(_f["geo"]):
+            assert _km > m.off_grid_km(_f["geo"]), (_mdl, _la, _lo, _r, _km)  # off the grid: ecCodes answers, never nearest_cell
+            continue
+        assert _r[0] == _ix and abs(_r[3] - _km) < 0.01, (_mdl, _la, _lo, _r, _ix, _km)
+assert sum(m.nearest_cell(_nn['hrrr']['geo'], la, lo)[3] > m.off_grid_km(_nn['hrrr']['geo']) for la, lo, *_ in _nn['hrrr']['ecCodes']) == 1
+_k = {"gridType": "lambert", "shapeOfTheEarth": 6, "iScansNegatively": 0, "jScansPositively": 0, "jPointsAreConsecutive": 0}
+assert m.grid_geometry(_k.get) is None, "a grid stored top-down is left to ecCodes"
+assert m.grid_geometry({**_k, "jScansPositively": 1, "shapeOfTheEarth": 0}.get) is None, "an unknown earth shape too"
+assert m.grid_geometry({"gridType": "reduced_gg"}.get) is None
+# a regional lat/lon crop that doesn't hold the point (ws6: 100x50 at 50N, -100): no cell, so None and ecCodes answers
+_crop = {"type": "regular_ll", "Ni": 100, "Nj": 50, "lat0": 50.0, "lon0": -100.0, "di": 0.25, "dj": 0.25, "jsign": -1, "R": 6371229.0}
+assert m.nearest_cell(_crop, 61.17, -150.0) is None and m.nearest_cell(_crop, 45.0, -90.0)[0] == 20 * 100 + 40
+# the collector asks ecCodes only for the first point on the grid (a check on nearest_cell) and for points off the grid; a
+# disagreement stops the decode. A stand-in for ecCodes, on HRRR's real geometry, counts the questions.
+import types as _types
+_geo = _nn["hrrr"]["geo"]
+_keys = {"dataDate": 20261230, "dataTime": 1200, "endStep": 1, "gridType": "lambert", "numberOfDataPoints": _geo["Ni"] * _geo["Nj"],
+         "latitudeOfFirstGridPointInDegrees": _geo["lat1"], "longitudeOfFirstGridPointInDegrees": _geo["lon1"], "alternativeRowScanning": 0,
+         "shapeOfTheEarth": 6, "iScansNegatively": 0, "jScansPositively": 1, "jPointsAreConsecutive": 0, "Nx": _geo["Ni"], "Ny": _geo["Nj"],
+         "LaDInDegrees": _geo["LaD"], "LoVInDegrees": _geo["LoV"], "Latin1InDegrees": _geo["Latin1"], "Latin2InDegrees": _geo["Latin2"],
+         "DxInMetres": _geo["Dx"], "DyInMetres": _geo["Dy"], "radius": _geo["R"], "missingValue": 9999, "units": "K"}
+_asked, _lie = [], [False]
+def _fn(g, lat, lon, npoints=1):
+    _asked.append((round(lat, 4), round(lon % 360, 4)))
+    i, la, lo, d = m.nearest_cell(_geo, lat, lon)
+    return [{"index": i + (1 if _lie[0] else 0), "lat": la, "lon": lo % 360, "distance": d}]
+_fake = _types.SimpleNamespace(codes_new_from_message=lambda b: "g", codes_get=lambda g, k: _keys[k], codes_release=lambda g: None,
+                               codes_grib_find_nearest=_fn, codes_get_values=lambda g: [float(i % 997) for i in range(_keys["numberOfDataPoints"])])
+_real_ec, _real_fetch = sys.modules.get("eccodes"), m.fetch
+sys.modules["eccodes"], m.fetch = _fake, lambda url, rng=None, **kw: b"grib"
+try:
+    _pts = [{"id": "off", "lat": 52.6, "lon": -61.0}, {"id": "cvg", "lat": 39.0442, "lon": -84.6723},
+            {"id": "den", "lat": 39.8617, "lon": -104.6731}, {"id": "sea", "lat": 47.45, "lon": -122.31}]
+    _c = m.Collector("hrrr", m.dt.datetime(2026, 12, 30, 12, tzinfo=m.UTC), _pts, 1)
+    _vals, _u, _near = _c.decode(1, (0, 9), "TMP")
+    assert _asked == [(52.6, 299.0), (39.0442, 275.3277)], _asked  # the off-grid point and the first point on the grid only
+    assert [n["index"] for n in _near] == [m.nearest_cell(_geo, p["lat"], p["lon"])[0] for p in _pts]
+    assert _vals == [float(n["index"] % 997) for n in _near] and _near[2]["dist_km"] == 1.57
+    _asked.clear(); _lie[0] = True
+    _c = m.Collector("hrrr", m.dt.datetime(2026, 12, 30, 12, tzinfo=m.UTC), _pts[1:], 1)
+    try: _c.decode(1, (0, 9), "TMP"); raise AssertionError("a disagreement with ecCodes must stop the decode")
+    except ValueError as e: assert "disagrees with ecCodes at cvg" in str(e), e
+finally:
+    m.fetch = _real_fetch
+    if _real_ec is None: sys.modules.pop("eccodes", None)
+    else: sys.modules["eccodes"] = _real_ec
 print("ok - noaa-points offline checks")
 
 
