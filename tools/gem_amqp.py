@@ -21,7 +21,7 @@ then skipped for that run and the published file ages (the client shows it as st
 Messages are acknowledged as they are read, so a cycle is seen by one run only: if that run fails later, GEM waits for
 the next cycle (12 h). The queue name is fixed so the queue survives between runs; ECCC asks that it name the user.
 """
-import argparse, datetime as dt, json, os, re, shutil, subprocess, sys, tempfile
+import argparse, datetime as dt, json, os, re, shutil, subprocess, sys, tempfile, urllib.parse
 from pathlib import Path
 
 UTC = dt.timezone.utc
@@ -99,10 +99,14 @@ def listen(seconds, out, sr3="sr3"):
             log = (r.stdout + r.stderr)[-2000:]
         except subprocess.TimeoutExpired as e:  # the normal end: sr3 runs until stopped
             log = ((e.stdout or b"").decode(errors="replace") + (e.stderr or b"").decode(errors="replace"))[-2000:]
+    # sr3's own last lines, so a run shows whether it connected (the broker is public and anonymous: nothing secret)
+    tail = log.strip().splitlines()[-15:]
+    print("sr3 log (last lines):" if tail else "sr3 log: (empty)"); [print("  " + l) for l in tail]
     got = sum(1 for _ in read(out))
     if not got:
-        reason = "no announcement received" + (" (broker connection failed)" if re.search(r"(?i)connect|refused|unreachable|timed out", log) else "")
-        return unavailable(out, reason)
+        # failure words only: a line saying it "connected" is not a failure
+        failed = re.search(r"(?i)failed connection|connection (refused|reset|failed)|refused|unreachable|timed out|name or service not known|certificate verify failed", log)
+        return unavailable(out, "no announcement received" + (" (broker connection failed)" if failed else ""))
     print(f"gem: {got} announcements for the {LAST_HOUR} h folder")
 
 
@@ -124,9 +128,13 @@ def complete(path, vars_=VARS):
         tail = f"{run:%H}/{LAST_HOUR:03d}/{url.rsplit('/', 1)[-1]}"
         if not url.endswith("/" + tail): continue
         seen.setdefault(run, {})[m["var"]] = url[: -len(tail)]
+    # ECCC's mirrors (dd, dd1, dd2.weather.gc.ca) serve one tree and announcements name any of them, so a root is compared
+    # by its path below the host; the host returned is the one most of the cycle's announcements named
+    path = lambda root: urllib.parse.urlsplit(root).path
     for run in sorted(seen, reverse=True):
-        roots = {seen[run][v] for v in vars_ if v in seen[run]}
-        if all(v in seen[run] for v in vars_) and len(roots) == 1: return run, roots.pop()
+        roots = [seen[run][v] for v in vars_ if v in seen[run]]
+        if all(v in seen[run] for v in vars_) and len({path(r) for r in roots}) == 1:
+            return run, max(roots, key=roots.count)
     return None
 
 
