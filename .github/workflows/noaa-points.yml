@@ -17,6 +17,12 @@ on:
     - cron: "35 5,11,17,23 * * *"
     - cron: "50 8,20 * * *"
   workflow_dispatch:
+    inputs:
+      gem_probe:
+        description: "on: only check GEM's AMQPS announcements (tools/gem_amqp.py) and read 3 hours of the announced cycle; nothing is published"
+        type: choice
+        options: ["off", "on"]
+        default: "off"
 permissions:
   contents: write
 concurrency:
@@ -36,11 +42,22 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
-      - name: Install pinned GRIB decoder
-        run: python -m pip install eccodes==2.50.0 numpy
+      - name: Install pinned GRIB decoder (and h5py, for the Met Office NetCDF4 files tools/intl-points.py reads)
+        run: python -m pip install eccodes==2.50.0 numpy h5py==3.16.0
       - name: Offline checks
         run: python tools/noaa-points-test.py
+      - name: GEM AMQPS probe (manual, nothing published)
+        if: inputs.gem_probe == 'on'
+        run: |
+          python -m pip install -q --require-hashes -r tools/requirements-gem-amqp.txt
+          python tools/gem_amqp.py listen --seconds 120 --out gem-announced.jsonl
+          echo "announcements: $(grep -c '"url"' gem-announced.jsonl || true)"; head -c 600 gem-announced.jsonl; echo
+          python tools/gem_amqp.py complete gem-announced.jsonl
+          status=0; python tools/intl-points.py --model gem --announced gem-announced.jsonl --max-hour 2 --out "$RUNNER_TEMP/gem-probe" || status=$?
+          echo "intl-points exit $status (4: no complete cycle announced yet: upstream_unavailable)"
+          [ "$status" = 0 ] || [ "$status" = 4 ]
       - name: Collect, check and stage each model on its own
+        if: inputs.gem_probe != 'on'
         env:
           SCHEDULE: ${{ github.event.schedule }}
           # The one ENS switch: "on" adds the 50-member ECMWF ensemble (~10.3 GB/day more downloads at f360); "off" keeps IFS + AIFS
@@ -86,6 +103,7 @@ jobs:
           cat out/status.txt; cat out/status.txt >> "$GITHUB_STEP_SUMMARY"
           if [ "$ok" = 0 ]; then echo "every model failed"; exit 1; fi
       - name: Publish feeds/points (same-origin, read by Event Manager and Snowmaking)
+        if: inputs.gem_probe != 'on'
         run: |
           git config user.name "forecast-ops NOAA points collector"
           git config user.email "actions@users.noreply.github.com"

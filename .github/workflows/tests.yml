@@ -70,6 +70,11 @@ jobs:
       - run: node tests/record-watch.test.js
       - run: node tests/impact-flags.test.js
       - run: node tests/point-sources-airports.test.js
+      # unit tests that were in no workflow (heads-up#84); all offline. ci-coverage fails if any test file is left out again
+      - run: node tests/commercial-guard.test.js && node tests/ops-point.test.js && node tests/page-credits.test.js && node tests/ecmwf-credit.test.js && node tests/points-url.test.js
+      - run: node tests/event-days.test.js && node tests/event-planner.test.js && node tests/event-slots.test.js
+      - run: node tests/snow-odds.test.js && node tests/winter-timeline.test.js
+      - run: node tests/ci-coverage.test.js
       - run: node tests/broadcast-pop-files.test.js
       - run: node tests/impact-disclosure.test.js
       - run: node tests/next48-heads-up.test.js
@@ -79,6 +84,10 @@ jobs:
         run: pip install -q eccodes==2.50.0 && python tools/noaa-points-test.py
       - name: International point files (intl-points), offline, with the licence gate end to end
         run: python tools/intl-points-test.py
+      - name: GEM availability from ECCC's AMQPS announcements (gem_amqp), offline, with a fake-broker run through the pinned sr3
+        # its own venv: this job has no setup-python, and on the runner's system Python the pinned install succeeded yet sr3
+        # did not import (PR #276); a venv holds only the pinned, hashed packages
+        run: python -m venv "$RUNNER_TEMP/sr3" && "$RUNNER_TEMP/sr3/bin/python" -m pip install -q --require-hashes -r tools/requirements-gem-amqp.txt && FO_REQUIRE_SR3=1 "$RUNNER_TEMP/sr3/bin/python" tools/gem-amqp-test.py
       - name: Data-quality reader (codes v1), when present
         if: hashFiles('tests/data-quality.test.mjs') != ''
         run: node tests/data-quality.test.mjs

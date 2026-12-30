@@ -255,6 +255,28 @@ def earth_relative(u, v, lon, cone, lov):
 IDX_CACHE, IDX_LOCK = {}, threading.Lock()  # an ensemble file's index serves every member
 
 
+def mirror_odd_row_index(idx, nx):
+    """NBM writes alternate rows in opposite directions (GRIB alternativeRowScanning). ecCodes locates a point on the regular
+    grid, but the values array keeps file order, so on odd rows the column is mirrored. Shared with tools/grid-pack.py."""
+    row, col = divmod(idx, nx)
+    return row * nx + (nx - 1 - col) if row % 2 else idx
+
+
+def odd_rows_mirrored(a):
+    """Check on the data that mirroring the odd rows of a 2-D field (rows x nx, missing as NaN) is what makes neighbouring
+    rows agree. True: mirrored rows agree better. None: a tie (e.g. an all-zero precipitation field), so the caller can't tell
+    and must not cache. Raises if the plain order agrees better, or nothing can be compared: ecCodes may already re-order
+    values, and guessing would put every odd-row point on the wrong side of the grid."""
+    import numpy as np
+    even = a[0:-1:2][: a[1::2].shape[0]]
+    plain = np.nanmean(np.abs(a[1::2] - even)) if a.shape[0] > 1 else np.nan
+    flip = np.nanmean(np.abs(a[1::2, ::-1] - even)) if a.shape[0] > 1 else np.nan
+    if not (np.isfinite(flip) and np.isfinite(plain)) or flip > plain:
+        raise ValueError(f"alternate-row check failed (mirrored {flip:.3f} vs plain {plain:.3f}): "
+                         "ecCodes may already re-order values; refusing to guess")
+    return None if flip == plain else True
+
+
 class Collector:
     def __init__(self, model, cycle, points, workers=12, member=None, grid=None):
         self.m, self.name, self.cycle, self.points, self.workers, self.member = MODELS[model], model, cycle, points, workers, member
@@ -294,18 +316,11 @@ class Collector:
                         field = codes_get_values(g)
                         a = np.asarray(field, dtype=float).reshape(-1, nx)
                         a[a == codes_get(g, "missingValue")] = np.nan
-                        plain = np.nanmean(np.abs(a[1::2] - a[0:-1:2][: a[1::2].shape[0]]))
-                        flip = np.nanmean(np.abs(a[1::2, ::-1] - a[0:-1:2][: a[1::2].shape[0]]))
-                        if flip > plain or not (np.isfinite(flip) and np.isfinite(plain)):
-                            raise ValueError(f"alternate-row check failed (mirrored {flip:.3f} vs plain {plain:.3f}): "
-                                             "ecCodes may already re-order values; refusing to guess")
-                        undecided = flip == plain  # e.g. an all-zero precipitation field: can't tell, so don't cache
+                        undecided = odd_rows_mirrored(a) is None  # e.g. an all-zero precipitation field: can't tell, so don't cache
                     for p in self.points:
                         n = dict(codes_grib_find_nearest(g, p["lat"], p["lon"] % 360, npoints=1)[0])
                         idx = n["index"]
-                        if boustro:
-                            row, col = divmod(idx, nx)
-                            if row % 2: idx = row * nx + (nx - 1 - col)
+                        if boustro: idx = mirror_odd_row_index(idx, nx)
                         near.append({"index": idx, "lat": round(n["lat"], 4), "lon": round(((n["lon"] + 180) % 360) - 180, 4),
                                      "dist_km": round(n["distance"], 2)})
                     if not (boustro and undecided):
