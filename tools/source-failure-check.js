@@ -220,7 +220,7 @@ async function raceChecks(base) {
   /* Model Blend: the same */
   { const { ctx, p, state } = await open(base);
     state.scenario = { delay: { cvg: 2500 } };
-    await p.goto(base + '/blend.html');
+    await p.goto(personal(base + '/blend.html'));
     await pass(p, 300);
     await p.locator('#locPreset').selectOption({ label: 'Columbus, OH' }).catch(async () => { const v = await p.locator('#locPreset option', { hasText: 'Columbus' }).first().getAttribute('value'); await p.locator('#locPreset').selectOption(v); });
     await waitFor(p, () => /grid 82,70/.test(document.getElementById('runMsg')?.textContent || ''), null, 20000);
@@ -238,7 +238,7 @@ async function raceChecks(base) {
 async function blendChecks(base) {
   for (const [label, scenario] of [['one model 429', { forecast: { gfs_seamless: { status: 429 } } }], ['all models 500', { forecast: { '*': { status: 500 } }, ensemble: { '*': { status: 500 } } }], ['all models 429', { forecast: { '*': { status: 429 } }, ensemble: { '*': { status: 429 } } }], ['all models unreachable', { forecast: { '*': { hang: true } }, ensemble: { '*': { hang: true } } }], ['NWS down', { nws: { status: 503 }, alerts: { status: 500 } }]]) {
     const { ctx, p, state } = await open(base); state.scenario = scenario;
-    await p.goto(base + '/blend.html');
+    await p.goto(personal(base + '/blend.html'));
     await waitFor(p, () => !document.getElementById('runBtn')?.disabled && /models|Couldn't/.test(document.getElementById('runMsg')?.textContent || ''), null, 40000);
     const m = await text(p, '#runMsg');
     if (label === 'one model 429') check(/GFS: request failed \(HTTP 429\)/.test(m), 'blend: a rate-limited model is named with its HTTP status (' + m.slice(0, 160) + ')');

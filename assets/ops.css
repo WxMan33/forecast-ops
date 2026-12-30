@@ -1045,3 +1045,6 @@ body.winter-page #amtCard:empty { display: none; } /* no amounts yet: no empty c
 .tl-site-b[disabled] { cursor: default; }
 .tl-site-b .tl-site-t { display: block; margin: 2px 0 0; }
 .tl-sites-short .tl-site.tl-self { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+/* data profile (assets/ops-data.js sets html.data-commercial): copy about one profile's sources only */
+html.data-commercial .personal-only {display:none !important}
+html:not(.data-commercial) .commercial-only {display:none !important}

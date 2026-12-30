@@ -18,6 +18,7 @@
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), zlib = require('node:zlib'), { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(require('node:os').tmpdir(), 'record-potential-replay')); fs.mkdirSync(out, { recursive: true });
+const { personal } = require('../tests/fixtures/em-profile.js');
 const load = (f) => JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(root, 'tests/fixtures/blend', f))));
 const CVG = load('cvg-real-20261127.json.gz'), LAS = load('las-real-20261127.json.gz'), used = new Set();
 let F = CVG;
@@ -35,7 +36,7 @@ async function open(b, base, { vp = { width: 1366, height: 900 }, theme = 'light
     if (!hit) return rt.fulfill({ status: 503, body: '' }); used.add(hit);
     const body = edit && /StnData/.test(u.pathname) && /interval/.test(hit.body || '') && JSON.parse(hit.body).edate.slice(5) === edit.md ? editHigh(hit.text, edit.top) : hit.text;
     return rt.fulfill({ status: 200, headers: { 'content-type': hit.type, 'access-control-allow-origin': '*' }, body }); });
-  await p.goto(`${base}/blend.html?${F.query}`);
+  await p.goto(personal(`${base}/blend.html?${F.query}`));
   /* both inputs loaded: the daily table, and Record watch active (its note names the station) */
   await p.waitForFunction(() => document.querySelectorAll('#daily tr[data-k]').length >= 3 && /Record watch:/.test(document.getElementById('dailyNote').textContent), null, { timeout: 60000 }).catch(() => {});
   await p.waitForTimeout(4000); return { ctx, p, errors };

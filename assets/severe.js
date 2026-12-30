@@ -6,7 +6,9 @@
   const MODELS_ON = (() => { try { return /[?&]data=personal(&|$)/.test(location.search); } catch (e) { return false; } })();
   if (!MODELS_ON) document.body.dataset.credit = "Official outlooks: NOAA Storm Prediction Center and National Weather Service · Research guidance: NOAA HRRR (public domain)";
   const O = window.Ops, $ = O.$, C = O.Core, S = C.severe;
-  O.shell("severe", "Severe ingredients"); O.severeViews($("severeViews"), "severe");
+  /* keepProfile: false: the private opt-in is read above and dropped from the address, so a shared or copied link opens the
+     public page (#257); other pages keep ?data= in their own address so a reload stays on it (#261) */
+  O.shell("severe", "Severe ingredients", { keepProfile: false }); O.severeViews($("severeViews"), "severe");
 
   /* Models, variables and request settings: OpsCore.config.severe */
   const SPEC = C.config.severe, MODELS = SPEC.models;

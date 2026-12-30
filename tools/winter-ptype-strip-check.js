@@ -18,6 +18,7 @@
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium, devices } = require('playwright');
 const sim = require('../tests/fixtures/source-sim.js');
+const { personal } = require('../tests/fixtures/em-profile.js');
 const root = path.resolve(__dirname, '..'), shots = process.argv[2] || null;
 if (shots) fs.mkdirSync(shots, { recursive: true });
 const NOW = Date.parse('2026-11-11T20:30:00Z'), H = 3600e3, DAY0 = sim.DAY0;
@@ -86,7 +87,7 @@ async function open(base, opts) {
 async function waitFor(p, fn, arg, ms) { const end = Date.now() + ms; let last = Date.now(); for (;;) { if (await p.evaluate(fn, arg).catch(() => false)) return true; if (Date.now() >= end) return false; await sleep(25); const now = Date.now(); await p.clock.runFor(Math.max(1, now - last)).catch(() => {}); last = now; } }
 async function load(base, opts) {
   const o = await open(base, opts);
-  await o.p.goto(`${base}/winter.html?lat=39.9612&lon=-82.9988&name=${encodeURIComponent('Columbus, OH')}`);
+  await o.p.goto(personal(`${base}/winter.html?lat=39.9612&lon=-82.9988&name=${encodeURIComponent('Columbus, OH')}`));
   const ok = await waitFor(o.p, () => !!document.querySelector('#ptStrip .strip-cell') && !!document.querySelector('#ptCard .table-pager'), null, 40000);
   if (!ok) throw new Error('the precipitation type strip did not render');
   await o.p.locator('#ptCard').scrollIntoViewIfNeeded(); await sleep(150);
@@ -209,7 +210,7 @@ async function smallPhone(base) {
   const over = () => ({ page: document.documentElement.scrollWidth, w: document.documentElement.clientWidth, chart: (() => { const c = document.getElementById('tChart'), b = c && c.closest('.chartbox'); return c ? { right: Math.round(c.getBoundingClientRect().right), box: Math.round(b.getBoundingClientRect().right) } : null; })() });
   try {
     await p.route('**/*', (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
-    await p.goto(base + '/winter.html', { waitUntil: 'load' });
+    await p.goto(personal(base + '/winter.html'), { waitUntil: 'load' });
     const first = await p.evaluate(over);
     check(first.page <= first.w + 1 && first.chart && first.chart.right <= first.chart.box + 1, `${tag}: no sideways scroll on first paint (page ${first.page}/${first.w}, chart right ${first.chart && first.chart.right} in a card ending ${first.chart && first.chart.box})`);
   } catch (e) { check(false, `${tag} first paint: ${e.message.split('\n')[0]}`); }

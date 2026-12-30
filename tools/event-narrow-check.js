@@ -84,7 +84,7 @@ async function narrow(base) {
       check(m.oneRow && m.rows === 1 && m.whole && m.inside, `${tag}: Print, Feedback, reload, theme and Overview on the brand's row, labels whole, inside the screen (${m.taps.map((t) => t[0]).join(' | ')})`);
       if (width < 700) check(!!m.ask && m.ask.beside && m.ask.whole && m.ask.inside && m.ask.tap >= 44, `${tag}: Ask sits beside the venue field on the second row, whole, inside the screen, ${m.ask && m.ask.tap} px tap target ${JSON.stringify(m.ask)}`);
       if (width < 700) check(m.taps.every((t) => t[1] >= 44), `${tag}: every header button is a 44 px tap target (${m.taps.map((t) => `${t[0]} ${t[1]}`).join(', ')})`);
-      check(!!m.overview && m.overview.label === 'Overview' && /\/index\.html\?/.test(m.overview.href), `${tag}: the header link reads "Overview" and leads to Overview (${m.overview && m.overview.href.replace(base, '')})`);
+      check(!!m.overview && m.overview.label === 'Home' && /\/index\.html\?/.test(m.overview.href), `${tag}: the header link reads "Overview" and leads to Overview (${m.overview && m.overview.href.replace(base, '')})`);
       if (st === 'alerts') check(m.banner.length === 2 && m.banner.every((b) => b.whole && b.inside) && /Tornado Warning/.test(m.banner[0].name), `${tag}: both alerts in the banner, most urgent first, names whole and inside the screen (${m.banner.map((b) => b.name).join(' | ')})`);
       else check(m.banner.length === 0, `${tag}: no banner when nothing is in effect`);
       if (shots) { await p.evaluate(() => scrollTo(0, 0)); await p.screenshot({ path: path.join(shots, `narrow-${width}-${st}.png`) }); }
@@ -114,9 +114,9 @@ async function roundTrip(base) {
       await waitFor(p, () => !!document.querySelector('.bx-head-in a.bx-btn'), null, 15000);
       const back = await p.evaluate(() => { const a = [...document.querySelectorAll('.bx-head-in > a.bx-btn')].pop(); return a ? { label: a.textContent.trim(), href: a.href } : null; });
       const bq = back ? new URL(back.href).searchParams : new URLSearchParams();
-      check(!!back && back.label === 'Overview' && same({ lat: +bq.get('lat'), lon: +bq.get('lon'), name: bq.get('name') || '' }, P),
+      check(!!back && back.label === 'Home' && same({ lat: +bq.get('lat'), lon: +bq.get('lon'), name: bq.get('name') || '' }, P),
         `${tag}: the Event Manager's "Overview" link carries the Overview place (${back && back.href.replace(base, '')})`);
-      await Promise.all([p.waitForURL(/index\.html/, { timeout: 15000 }), p.locator('.bx-head-in > a.bx-btn', { hasText: 'Overview' }).click()]);
+      await Promise.all([p.waitForURL(/index\.html/, { timeout: 15000 }), p.locator('.bx-head-in > a.bx-btn', { hasText: 'Home' }).click()]);
       await waitFor(p, () => document.body.innerText.length > 200, null, 15000);
       const end = await where(p);
       check(end.page === 'index.html' && same(end, P) && end.shown.includes(P.name.split(',')[0]), `${tag}: back on Overview at the same place, named on the page (${end.name})`);
@@ -139,9 +139,9 @@ async function sharedEvent(base) {
       const back = await p.evaluate(() => { const a = [...document.querySelectorAll('.bx-head-in > a.bx-btn')].pop(); return a ? { label: a.textContent.trim(), href: a.href } : null; });
       /* the venue reaches Overview through this site's own storage: the link's address carries no venue, name or place */
       const bu = back ? new URL(back.href) : null;
-      check(!!back && back.label === 'Overview' && bu.pathname.endsWith('/index.html') && !bu.search && !bu.hash,
+      check(!!back && back.label === 'Home' && bu.pathname.endsWith('/index.html') && !bu.search && !bu.hash,
         `${tag}: "Overview" leads to Overview and its address carries no venue (${back && back.href.replace(base, '')})`);
-      await Promise.all([p.waitForURL(/index\.html/, { timeout: 15000 }), p.locator('.bx-head-in > a.bx-btn', { hasText: 'Overview' }).click()]);
+      await Promise.all([p.waitForURL(/index\.html/, { timeout: 15000 }), p.locator('.bx-head-in > a.bx-btn', { hasText: 'Home' }).click()]);
       await waitFor(p, () => document.body.innerText.length > 200, null, 15000);
       const end = await where(p);
       const at = await p.evaluate(() => JSON.parse(localStorage.getItem('ops_loc') || 'null'));

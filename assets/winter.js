@@ -2,6 +2,8 @@
 (function () {
   "use strict";
   const O = window.Ops, $ = O.$, C = O.Core, W = C.winter;
+  /* the commercial profile credits only what it uses (the footer is drawn by O.shell) */
+  if (O.Data.commercial) document.body.dataset.credit = "Data: NWS forecast and NOAA NBM and HRRR point files (public domain), processed by Forecast Ops";
   O.shell("winter", "Winter");
 
   /* Ensembles and request settings are shared with the overview: OpsCore.config.winter */
@@ -36,6 +38,7 @@
   const restorePanels = O.pristine(["chartTitle", "chartSub", "legend", "oddsSub", "odds", "dailyTitle", "daily", "changes", "eventCard", "amtCard", "ptCard", "tTitle", "tSub", "tChart", "tLegend"]);
   async function run() {
     const my = ++runGen;
+    if (O.Data.commercial) return runCommercial(my);
     $("runBtn").disabled = true; O.beginLoad(picker, ENS.map((e) => e.id));
     data = null; det = null; nwsW = null; selH = null; delete $("ptCard").dataset.stripPage; if (tChart) { tChart.destroy(); tChart = null; } restorePanels(); $("tlCard").hidden = true; $("tlCard").innerHTML = ""; render(); // the previous point's ensembles and profiles leave the page now
     $("runMsg").className = "msg"; $("runMsg").textContent = `Requesting ${ENS.length} ensembles…`;
@@ -86,6 +89,7 @@
   const winText = () => ($("win").value === "event" ? "event" : $("win").selectedOptions[0].text);
 
   function render() {
+    if (O.Data.commercial) return renderCommercial();
     if (!data) {
       $("odds").innerHTML = '<tbody><tr><td class="msg">No ensemble loaded yet.</td></tr></tbody>';
       /* nothing loaded: say so in each place, rather than leaving a blank table and an empty chart area (heads-up#76 7960829537) */
@@ -538,6 +542,48 @@
     const q = new URLSearchParams(location.hash.slice(1)); q.set("replay", cs); q.set("site", site);
     try { history.replaceState(null, "", `${location.pathname}${location.search}#${q.toString().replace(/=(&|$)/g, "$1")}`); } catch (e) { location.hash = q.toString(); }
     rpRender();
+  }
+  /* commercial profile (preview, ?data=commercial): the NWS forecast and our NOAA NBM and HRRR point files only, through
+     assets/winter-commercial.js; no Open-Meteo request of any kind. The ensemble odds and the profiles say plainly that they
+     are not in our data yet. */
+  let com = null;
+  async function runCommercial(my) {
+    const WC = window.WinterCommercial, where = { lat: O.location.lat, lon: O.location.lon };
+    $("runBtn").disabled = true; O.beginLoad(null); com = null; renderCommercial();
+    $("runMsg").className = "msg"; $("runMsg").textContent = "Requesting the NWS forecast and our NOAA point files (commercial profile, no Open-Meteo)…";
+    const [nw, ...files] = await Promise.all([O.Data.loadNWS(where), ...WC.SOURCES.map((s) => O.Data.getJSON(O.Data.pointsUrl(s.file), 10).catch(() => null))]);
+    let tz = "UTC"; try { tz = await O.Data.nwsZone(where.lat, where.lon); } catch (e) { /* times stay in UTC */ }
+    if (my !== runGen) return;
+    $("runBtn").disabled = false;
+    com = { inputs: { nw, files, where, now: Date.now() }, tz };
+    const r = comBuild(), n = Object.keys(r.used).length + (r.nwsOk ? 1 : 0);
+    O.setChip(n ? "COMMERCIAL" : "NO DATA", n ? undefined : "err");
+    O.dataStatus([...(r.nwsOk ? [] : [`NWS: ${r.nwsReason || "no answer"}`]), ...r.missing.map((m) => `${m.name}: ${m.why}`)], tz);
+    /* outside every point site (Brad's Dec 29 line, item 3): said first, in plain words */
+    const notCovered = !Object.keys(r.used).length && r.notHere.length > 0;
+    $("runMsg").textContent = !n ? "No source is available here on the commercial profile."
+      : (notCovered ? "Not covered: no point site near this location, so this is the NWS forecast only · " : `Loaded ${n} source${n === 1 ? "" : "s"} on the commercial profile · `) + `times in ${tz}`;
+    renderCommercial();
+  }
+  /* the window picker (24, 48 or 72 h; "Active event" is not offered on this profile) decides how far the amounts run */
+  const comBuild = () => window.WinterCommercial.build({ ...com.inputs, hours: +$("win").value || 72, P: window.OpsPoint, N: C.nws });
+  function renderCommercial() {
+    const WC = window.WinterCommercial;
+    ["dailyTitle", "chartTitle"].forEach((id) => { $(id).closest(".card").hidden = true; });
+    ["winterRead", "changes", "tlCard"].forEach((id) => { const el = $(id); if (el) el.hidden = true; });
+    $("runBtn").textContent = "Load forecast";
+    const evOpt = $("win").querySelector('option[value="event"]');  // an event window has no meaning here: offer 24, 48 or 72 h only
+    if (evOpt) { evOpt.hidden = evOpt.disabled = true; if ($("win").value === "event") $("win").value = "72"; }
+    document.querySelectorAll(".side-extra details.fold").forEach((d) => { d.hidden = true; }); // ensemble signals, model-type methods, Open-Meteo snow notes
+    $("oddsSub").innerHTML = WC.NOT_AVAILABLE.odds; $("odds").innerHTML = ""; $("odds").classList.remove("wc-odds");
+    $("tTitle").textContent = "Upper-air profiles"; $("tTabs").hidden = true; $("tChart").parentElement.hidden = true; $("tLegend").innerHTML = ""; $("tSub").innerHTML = WC.NOT_AVAILABLE.profiles;
+    if (!com) { const w = '<p class="msg">Loading the NWS forecast and our NOAA point files…</p>';
+      $("amtCard").innerHTML = `<div class="section-title">Snow and ice amounts</div>${w}`; $("ptCard").innerHTML = `<div class="section-title">Precipitation type</div>${w}`; $("models").innerHTML = ""; return; }
+    const r = comBuild();
+    const oh = WC.oddsHtml(r, com.tz); if (oh) { $("oddsSub").textContent = WC.ODDS_SUB; $("odds").innerHTML = oh; $("odds").classList.add("wc-odds"); } // else the "not available yet" note stays
+    $("amtCard").innerHTML = WC.amountsHtml(r, com.tz);
+    $("ptCard").innerHTML = WC.ptypeHtml(r, com.tz);
+    $("models").innerHTML = WC.sourcesHtml(r);
   }
   async function rpLoad(cs) {
     if (rp.data[cs]) return rp.data[cs];

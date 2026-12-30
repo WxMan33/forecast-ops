@@ -17,7 +17,8 @@
     const start = Math.floor(now / H) * H;
     const morning = (data.ms || []).map((ms, i) => ({ ms, i, local: C.time.toLocal(ms, data.tz) })).filter(p => p.ms >= start && p.local.slice(0, 10) === day && +p.local.slice(11, 13) >= 3 && +p.local.slice(11, 13) < 9);
     return [['gfs_hrrr', 'HRRR'], ['ncep_rrfs_conus', 'RRFS 3 km'], ['ecmwf_ifs', 'ECMWF IFS 9 km']].map(([id, name]) => {
-      const model = id === 'ecmwf_ifs' ? data.visibilitySources?.[id] || data.models?.[id] : data.models?.[id], h = model?.h || {};
+      // a visibility-only source (IFS visibility; HRRR on the commercial profile, which doesn't blend it) comes first
+      const model = data.visibilitySources?.[id] || data.models?.[id], h = model?.h || {};
       const points = morning.map(p => ({ ...p, value: h.visibility?.[p.i] })).filter(p => finite(p.value) && p.value >= 0 && p.value <= 200000);
       const rawLow = consecutive(points.filter(p => p.value <= 3 * MILE));
       const dry = p => { const rain=h.precipitation?.[p.i], snow=h.snowfall?.[p.i], code=h.weather_code?.[p.i];return finite(rain)&&rain>=0&&rain<=.001&&!(finite(snow)&&snow>.001)&&!(finite(code)&&code>=51&&code<=99); };

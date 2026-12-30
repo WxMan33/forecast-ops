@@ -29,6 +29,7 @@
    Usage: node tools/winter-timeline-check.js [screenshot-dir] */
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium, devices } = require('playwright');
+const { personal } = require('../tests/fixtures/em-profile.js');
 const root = path.resolve(__dirname, '..'), shots = process.argv[2] || null;
 if (shots) fs.mkdirSync(shots, { recursive: true });
 const H = 3600e3, CORS = { 'Access-Control-Allow-Origin': '*' };
@@ -151,7 +152,7 @@ async function open(c, base, url, opts) {
   const [name, lat, lon] = PRE[c.site];
   const obs = c.obs.map((o, k) => ({ schema: 1, kind: 'observation', id: 'ob_t' + k, validUtc: o.at, recordedAt: o.at, location: { lat, lon, name }, types: o.types, mixed: false, certainty: 'certain', intensity: null, source: 'My own observation', notes: '' }));
   await p.addInitScript((obs) => { localStorage.setItem('ops_theme', JSON.stringify('light')); localStorage.setItem('fo_analytics_optout', '1'); localStorage.setItem('beta_analytics_optout', '1'); localStorage.setItem('ops_obs', JSON.stringify(obs)); }, obs);
-  await p.goto(`${base}/winter.html?lat=${lat}&lon=${lon}&name=${encodeURIComponent(name)}${url}`);
+  await p.goto(personal(`${base}/winter.html?lat=${lat}&lon=${lon}&name=${encodeURIComponent(name)}${url}`));
   return { ctx, p, state };
 }
 async function waitFor(p, fn, arg, ms) { const end = Date.now() + ms; let last = Date.now(); for (;;) { if (await p.evaluate(fn, arg).catch(() => false)) return true; if (Date.now() >= end) return false; await sleep(25); const now = Date.now(); await p.clock.runFor(Math.max(1, now - last)).catch(() => {}); last = now; } }
