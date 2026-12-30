@@ -120,6 +120,22 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
     check(PS.SOURCES.every((s) => require('../assets/ops-core.js').config.blend.models.concat(require('../assets/ops-core.js').config.blend.extra).some((m) => m.id === s.id)),
       'module: every point source takes a slot the Model Blend already has (no new weight)'); }
 
+  /* 3- and 6-hourly files count toward daily highs and lows (#84 8196405068, Option A): the real IFS run (3-hourly, 6-hourly
+     after f144) at CVG gives a high and low on every whole local day it covers, days 3-7 included, from its own samples
+     plus linear hours between them; precipitation is never filled */
+  { const P = require('../assets/ops-point.js'), C = require('../assets/ops-core.js'), f = FILES.ifs, cyc = Date.parse(f.cycle), tz = 'America/New_York', H = 3600e3;
+    const ms = []; for (let m = cyc; m <= Date.parse(f.times.at(-1)); m += H) ms.push(m);
+    const B = { ms, times: ms.map((m) => C.time.toLocal(m, tz)), tz, models: {} }, k = PS.SOURCES.findIndex((s) => s.file === 'ifs');
+    const got = PS.assemble(B, { files: PS.SOURCES.map((_, j) => (j === k ? f : null)), where: RRFS_AT, params: C.config.blend.params, P, now: Date.parse(f.generatedAt) }), md = B.models.ecmwf_ifs025;
+    const days = C.time.dayGroups(B.times).filter((d) => d.idx.length === 24 && B.ms[d.idx[0]] === C.time.toUtc(d.k + 'T00:00', tz));
+    const hl = days.map((d) => ({ k: d.k, hi: C.blend.sourceValue(md, 'temperature_2m', 'max', d.idx, B), lo: C.blend.sourceValue(md, 'temperature_2m', 'min', d.idx, B) }));
+    const d37 = hl.slice(1, 6);
+    check(md && d37.length === 5 && d37.every((x) => x.hi && x.lo && x.lo.v <= x.hi.v), `IFS 3/6-hourly: a high and low on days 3-7 at CVG (${hl.map((x) => `${x.k.slice(5)} ${x.hi ? x.hi.v.toFixed(0) : '-'}/${x.lo ? x.lo.v.toFixed(0) : '-'}`).join(', ')})`);
+    const src = new Set(f.times.map(Date.parse)), T = md.h.temperature_2m;
+    check(T.every((v, i) => v == null || src.has(B.ms[i]) || md.interpolated.temperature_2m.includes(B.ms[i])) && md.h.precipitation.every((v, i) => v == null || src.has(B.ms[i])),
+      'IFS 3/6-hourly: every hour off the run\'s steps is a flagged temperature fill; no precipitation is filled');
+    check(got.used[0].interpolated && /between 3- and 6-hourly model steps, temperature, apparent temperature, dew point, wind and pressure are interpolated; precipitation is not/.test(PS.summary(got, true)), 'IFS 3/6-hourly: the source line says which fields are interpolated'); }
+
   await new Promise((r) => server.listen(0, '127.0.0.1', r)); const base = 'http://127.0.0.1:' + server.address().port, browser = await chromium.launch();
   try {
     { const { ctx, p, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' });
@@ -136,6 +152,10 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       check(/not used: GFS \(not published yet\), ECMWF ENS \(not published yet\), ECMWF AIFS \(not published yet\)/.test(t.msg), `CVG airport: unpublished GFS, ECMWF ENS and AIFS are named, not replaced (${(t.msg.match(/not used: [^·]*/) || ['?'])[0]})`);
       check(['NWS point forecast', 'NBM', 'GEFS', 'ECMWF IFS', 'RRFS 3 km', 'RRFS ensemble (5 members)'].every((n) => t.use.includes(n + ' ×')) && !/ECMWF AIFS|ECMWF ENS|GFS ×|HRRR/.test(t.use),
         `CVG airport: the recipe uses exactly the sources present (In use: ${t.use})`);
+      { const q = await p.evaluate(() => [...document.querySelectorAll('[data-qpf-range]')].map((x) => x.textContent.replace(/\s+/g, ' ').trim()));
+        /* GEFS and IFS give precipitation in 3- or 6-hourly windows; a day whose windows cross midnight shows its range (#84, ws0),
+           never a prorated number, and never NaN */
+        check(q.length > 0 && q.every((x) => /^(counting the 3\/6-h window models: )?\d+\.\d\d(–\d+\.\d\d)?"†?$/.test(x)) && !q.some((x) => /NaN/.test(x)), `CVG airport: days with 3/6-hourly model windows show a precipitation range, labelled where a number sits beside it (${q.slice(0, 6).join(' | ') || 'none'})`); }
       check(['nbm', 'gfs', 'gefs', 'ifs', 'ens', 'aifs'].every((m) => st.points[m] === 1), `CVG airport: each point file asked once (${JSON.stringify(st.points)})`);
       check(!st.errors.length, `CVG airport: no page errors ${st.errors.join(' | ')}`);
       await ctx.close(); }
