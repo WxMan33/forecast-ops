@@ -293,7 +293,7 @@ def check_feed(path):
             if name == "precipitation": assert all(v is None or 0 <= v < 300 for v in arr)
             if name.endswith("_flag"): assert all(v in (None, 0, 1) for v in arr), name
             if name.startswith("ptype_probability_"): assert all(v is None or 0 <= v <= 100 for v in arr) and "Unconditional" in f["ptypeProbability"], name
-            if name == "thunder_probability": assert all(v is None or 0 <= v <= 100 for v in arr), name
+            if name in ("thunder_probability", "nbm_pop"): assert all(v is None or 0 <= v <= 100 for v in arr), name
             if name.startswith("snowfall_probability_gt_"): assert all(v is None for v in arr) and "never summed" in f["snowfallProbability"], name
             if name == "snowfall": assert all(v is None or 0 <= v < 200 for v in arr), name
             if name == "surface_pressure": assert all(v is None or 400 < v < 1100 for v in arr), name
@@ -301,6 +301,9 @@ def check_feed(path):
     if "snowfall" in f["units"]:  # only a model's own snowfall, never a conversion (an owner decision)
         assert f["model"] == "nbm" and "ASNOW" in f["snowfall"] and f["units"]["snowfall"] == "cm", f["snowfall"]
     if "thunder_probability" in f["units"]: assert "window probabilities" in f["thunderProbability"]
+    if "nbm_pop" in f["units"]:  # NBM's own PoP, labelled as such, only from NBM
+        assert f["model"] == "nbm" and "NBM PoP" in f["nbmPop"] and "window probabilities" in f["nbmPop"]
+    assert "precipitation_probability" not in f["units"], "no point file carries an unlabelled PoP"
     assert f["license"] in ("public-domain", "CC-BY-4.0") and f["accumulation"] == "hour-ending"
     if f["license"] == "CC-BY-4.0": assert "ECMWF" in f["attribution"]
     assert set(f["units"].values()) <= {"°C", "kn", "m/s", "mm", "cm", "m", "%", "°", "J/kg", "K", "hPa", "0/1", "category"}, f["units"]
@@ -369,6 +372,23 @@ if a.publishable:
     ok, why = publishable(a.publishable)
     print(("publishable: " if ok else "not publishable: ") + why)
     if not ok: sys.exit(3)
+# NBM PoP: NBM's own APCP >0.254 mm window probability, picked by its exact qualifier and never mixed up with TSTM, another
+# threshold or plain APCP (index lines as NBM writes them, f042 of a 12Z run)
+_idx = m.inventory("\n".join([
+    "1:0:d=2026123012:APCP:surface:41-42 hour acc fcst:",
+    "2:100:d=2026123012:APCP:surface:41-42 hour acc fcst:prob >0.254:prob fcst 255/255",
+    "3:200:d=2026123012:APCP:surface:36-42 hour acc fcst:prob >0.254:prob fcst 255/255",
+    "4:300:d=2026123012:APCP:surface:41-42 hour acc fcst:prob >2.54:prob fcst 255/255",
+    "5:400:d=2026123012:TSTM:surface:41-42 hour acc fcst:probability forecast",
+    "6:500:d=2026123012:TSTM:surface:36-42 hour acc fcst:probability forecast",
+    "7:600:d=2026123012:TMP:2 m above ground:42 hour fcst:"]))
+assert m.prob_windows(_idx, "APCP", "surface", 42, "prob >0.254") == {41: (100, 199), 36: (200, 299)}, "NBM PoP: only the >0.254 mm windows"
+assert m.prob_windows(_idx, "TSTM", "surface", 42) == {41: (400, 499), 36: (500, 599)}, "TSTM unchanged"
+assert m.prob_windows(_idx, "APCP", "surface", 42) == {}, "plain APCP and other thresholds are never a window probability"
+assert m.MODELS["nbm"]["fields"]["nbm_pop"] == ("APCP", "surface", "probwin:prob >0.254") and m.UNITS["nbm_pop"] == "%"
+assert all("nbm_pop" not in m.MODELS[k]["fields"] for k in m.MODELS if k != "nbm"), "PoP only from NBM"
+assert all("precipitation_probability" not in m.MODELS[k]["fields"] for k in m.MODELS), \
+    "named nbm_pop, so pages (ops-point FIELDS) skip it until they are wired to label it NBM PoP"
 print("ok - noaa-points offline checks")
 
 

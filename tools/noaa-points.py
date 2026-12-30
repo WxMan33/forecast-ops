@@ -57,6 +57,10 @@ MODELS = {
                        # Native NBM fields (ws4/ws0): ASNOW is the Blend's own snowfall (metres; ecCodes names its unit
                        # "unknown"), not a conversion from precipitation. TSTM is the probability of thunder in a window.
                        "snowfall": ("ASNOW", "surface", "acc"), "thunder_probability": ("TSTM", "surface", "probwin"),
+                       # NBM PoP: NBM's own probability of at least 0.254 mm (0.01 in) in a window, chained end to end like
+                       # TSTM (1 h windows to f048, then 6 h); labelled NBM PoP wherever it is shown, never NWS PoP. Named nbm_pop, not
+                       # precipitation_probability, so no page takes it up until one is wired to show it with that label.
+                       "nbm_pop": ("APCP", "surface", "probwin:prob >0.254"),
                        # NBM PTYPE probabilities (code table 4.201), instantaneous at each hour, unconditional (they
                        # include the chance of no precipitation, so the four don't sum to 100). Flat fields (ws4).
                        "ptype_probability_rain": ("PTYPE", "surface", "prob:prob >=1 <2"),
@@ -134,7 +138,7 @@ UNITS = {"temperature_2m": "°C", "dew_point_2m": "°C", "precipitation": "mm", 
          "wind_gusts_10m": "kn", "cape": "J/kg", "visibility": "m", "cloud_cover": "%",
          "frozen_precip_percent": "%", "surface_pressure": "hPa", "rain_flag": "0/1", "snow_flag": "0/1",
          "freezing_rain_flag": "0/1", "ice_pellets_flag": "0/1", "ptype": "category", "snowfall": "cm",
-         "thunder_probability": "%", "ptype_probability_rain": "%", "ptype_probability_freezing_rain": "%",
+         "thunder_probability": "%", "nbm_pop": "%", "ptype_probability_rain": "%", "ptype_probability_freezing_rain": "%",
          "ptype_probability_snow": "%", "ptype_probability_ice_pellets": "%", **{k: "%" for k in SNOW_ODDS}}
 
 
@@ -217,12 +221,15 @@ def find_prob_window(rows, var, level, a, b, qualifier):
     return find_prob(rows, var, level, f"{a}-{b} hour acc fcst", qualifier)
 
 
-def prob_windows(rows, var, level, hour):
-    """{start: byte range} for every 'a-hour hour acc fcst' window-probability record (e.g. NBM TSTM) ending at this hour."""
+def prob_windows(rows, var, level, hour, qualifier=None):
+    """{start: byte range} for every 'a-hour hour acc fcst' window-probability record ending at this hour: NBM TSTM's
+    plain "probability forecast" ones, or with a qualifier those carrying exactly it (NBM PoP: 'APCP:surface:5-6 hour acc
+    fcst:prob >0.254:prob fcst 255/255')."""
     out = {}
     for row, s, e in rows:
         extra = [x for x in row[6:] if x]
-        m = re.fullmatch(r"(\d+)-(\d+) hour acc fcst", row[5]) if row[3] == var and row[4] == level and extra == ["probability forecast"] else None
+        mine = (len(extra) >= 1 and extra[0] == qualifier) if qualifier else extra == ["probability forecast"]
+        m = re.fullmatch(r"(\d+)-(\d+) hour acc fcst", row[5]) if row[3] == var and row[4] == level and mine else None
         if m and int(m.group(2)) == hour:
             out[int(m.group(1))] = (s, e)
     return out
@@ -373,8 +380,8 @@ class Collector:
                 rows = idx[h]
                 if rows is None:
                     gap(name, i, "forecast-hour file not published"); continue
-                if kind == "probwin":
-                    win = prob_windows(rows, var, level, h)
+                if kind == "probwin" or kind.startswith("probwin:"):
+                    win = prob_windows(rows, var, level, h, kind[8:] or None)
                     if covered in win:
                         jobs.append((name, i, h, [(h, win[covered], var, +1)])); self.spans.setdefault(name, {})[i] = (covered, h); covered = h
                     else:
@@ -486,7 +493,7 @@ def convert(name, v, unit):
     elif name == "snowfall":
         if unit != "m": raise ValueError(f"snowfall in {unit!r}: only metres (NBM ASNOW) are known")
         return round(max(v * 100.0, 0.0), 2)  # cm
-    elif name == "thunder_probability" or name.startswith(("ptype_probability_", "snowfall_probability_gt_")): return round(min(max(v, 0.0), 100.0), 1)
+    elif name in ("thunder_probability", "nbm_pop") or name.startswith(("ptype_probability_", "snowfall_probability_gt_")): return round(min(max(v, 0.0), 100.0), 1)
     elif unit == "(0 - 1)" and name == "cloud_cover": v *= 100.0
     if name == "cloud_cover": v = min(max(v, 0.0), 100.0)
     if name == "surface_pressure": return round(v / 100.0, 1) if unit == "Pa" else round(v, 1)
@@ -607,7 +614,7 @@ def build_sets(model, cycle, point_sets, workers):
     for ps in point_sets: bounds.append(range(lo, lo + len(ps))); lo += len(ps)
     grid, out_members, unavailable, why, errors, ev, nbytes, hours = {}, {}, {}, {}, [], [], 0, None
     quality, reasons = {}, {}  # member label -> [per point {field: {code: [indices]}}]; field -> code -> {reason}
-    acc = {n for n, (_, _, kind) in spec["fields"].items() if kind in ("acc", "probwin")}
+    acc = {n for n, (_, _, kind) in spec["fields"].items() if kind in ("acc", "probwin") or kind.startswith("probwin:")}
     missing = [{} for _ in point_sets]
     rotated = None
     for mem in members:
@@ -675,6 +682,11 @@ def feed_dict(model, cycle, spec, generated, times, out_points, out_members, mis
                                       "the hourly array (hour-ending); longer windows (3 h, 6 h, 12 h) are under intervals and "
                                       "are window probabilities, never split, summed or averaged into hours"}
                if "thunder_probability" in spec["fields"] else {}),
+            **({"nbmPop": "NBM PoP: NBM's own probability of at least 0.254 mm (0.01 in) of precipitation in the "
+                                            "window, in %. One-hour windows are in the hourly array (hour-ending, to f048); longer "
+                                            "windows (6 h) are under intervals and are window probabilities, never split, summed or "
+                                            "averaged into hours. It is NBM PoP, not the NWS forecast's PoP"}
+               if "nbm_pop" in spec["fields"] else {}),
             **({"ptypeProbability": "NBM PTYPE probabilities (code table 4.201: rain 1, freezing rain 3, snow 5-6, ice pellets 8), "
                                     "instantaneous at each time, in %. Unconditional: they include the chance of no "
                                     "precipitation, so the four do not sum to 100"} if "ptype_probability_rain" in spec["fields"] else {}),
