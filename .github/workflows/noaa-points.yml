@@ -91,21 +91,13 @@ jobs:
               echo "$j: from the hrrr-sites pass"   # checked and published below exactly like a file of its own
             elif ! python tools/noaa-points.py $args --workers 12 --out "$dir"; then
               echo "$j: FAILED (collector error)" >> out/status.txt; failed=$((failed+1)); continue; fi
-            new="$dir/$model/latest.json"
-            if ! python tools/noaa-points-test.py --feed "$new" > /dev/null; then
-              echo "$j: FAILED (feed validation)" >> out/status.txt; failed=$((failed+1)); continue; fi
-            # no pipe here: the exit status must be the check's own, whatever the shell's pipefail setting
-            if ! why="$(python tools/noaa-points-test.py --publishable "$new" 2>&1)"; then
-              echo "$j: KEPT last good file (${why##*$'\n'})" >> out/status.txt; failed=$((failed+1)); continue; fi
-            dest="feeds/points/$j.json"
-            newc="$(python -c "import json,sys;print(json.load(open(sys.argv[1]))['cycle'])" "$new")"
-            oldc="$(python -c "import json,sys;print(json.load(open(sys.argv[1]))['cycle'])" "$dest" 2>/dev/null || echo none)"
-            if [ "$oldc" != none ] && ! [[ "$newc" > "$oldc" ]]; then   # ISO times: only a strictly newer cycle replaces
-              echo "$j: unchanged (have $oldc, new run $newc)" >> out/status.txt; ok=$((ok+1)); continue; fi
-            cp "$new" "$dest"; echo "$j: updated to $newc" >> out/status.txt; ok=$((ok+1))
+            # checks, publishable, strictly newer cycle (as times), then copy: tools/points-publish.sh, tested offline by
+            # tools/points-publish-test.py. Exit 0 updated, 3 unchanged, anything else failed or kept the last good file
+            rc=0; bash tools/points-publish.sh decide "$j" "$dir/$model/latest.json" "feeds/points/$j.json" out/status.txt || rc=$?
+            if [ "$rc" = 0 ] || [ "$rc" = 3 ]; then ok=$((ok+1)); else failed=$((failed+1)); fi
           done
-          cat out/status.txt; cat out/status.txt >> "$GITHUB_STEP_SUMMARY"
-          if [ "$ok" = 0 ]; then echo "every model failed"; exit 1; fi
+          # warns (never fails) about any published file more than twice its cadence old; exits 1 if every model failed
+          bash tools/points-publish.sh finish "$ok" feeds/points out/status.txt
       - name: Publish feeds/points (same-origin, read by Event Manager and Snowmaking)
         if: inputs.gem_probe != 'on'
         run: |
