@@ -593,6 +593,15 @@ eq([C.config.metaIds.meteofrance_seamless, C.config.metaIds.jma_seamless], ["met
   eq(sv(ens, 0, 23), { v: 16, members: [8, 24], windows: true }, "ensemble, whole windows: each member's total, then the mean");
   eq(sv(ens, 5, 28), { v: null, ranged: true, range: [14, 18], n: 2, windows: true }, "ensemble, straddling windows: the mean of the members' lower and upper ends");
   eq(sv({ kind: "ens", members: [mb([1, 1]), { h: { precipitation: ms.map(() => 0.25) } }] }, 0, 5), { v: 1.75, members: [2, 1.5], windows: true }, "ensemble: a member with hours and one with windows");
+  /* ensemble chance of 0.01+ from members' windows (commercial GEFS and ENS are 3- or 6-hourly): each member decides
+     from its own total, or from a window range that decides; an undecided member means no chance (ws13's Blend report) */
+  const ch = (models, a, b) => C.blend.ensChance({ ms, models }, Object.keys(models), () => 1, Array.from({ length: b - a + 1 }, (_, k) => a + k), 0.01);
+  const wet = mb([0, 0, 0.2, 0, 0, 0, 0, 0, 0, 0]), dry = mb([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), edge = mb([0, 0.3, 0, 0, 0, 0, 0, 0, 0, 0]);
+  eq(ch({ e: { kind: "ens", members: [wet, dry, wet, dry] } }, 0, 23), { v: 50, members: 4 }, "ens chance from windows: 2 of 4 members wet");
+  eq(ch({ e: { kind: "ens", members: [wet, dry] }, g: { kind: "ens", members: [wet, wet, wet, dry] } }, 0, 23), { v: 62.5, members: 6 }, "two systems, each its own share, equal weights");
+  eq(ch({ e: { kind: "ens", members: [wet, dry] } }, 5, 28), { v: 50, members: 2 }, "a 05Z day: the wet window is inside, the dry member's range is all below 0.01");
+  eq(ch({ e: { kind: "ens", members: [edge, dry] } }, 5, 28), null, "a member whose only rain is in a window straddling the edge: undecided, no chance");
+  eq(ch({ e: { kind: "ens", members: [{ h: { precipitation: ms.map(() => 0.005) } }, { h: { precipitation: ms.map(() => 0) } }] } }, 0, 5), { v: 50, members: 2 }, "hourly members unchanged");
   /* the blend: the number from sources with a total; a ranged source widens the bounds only (shares unchanged), no proration */
   const c = C.blend.combine([{ id: "a", r: { v: 10 } }, { id: "b", r: { v: null, ranged: true, range: [6, 18] } }], (id) => ({ a: 1, b: 3 }[id]));
   eq(c.v, 10, "blend number: the source with a total only");

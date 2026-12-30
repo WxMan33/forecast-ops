@@ -402,12 +402,18 @@
     /* Chance of at least thr (data units) over the window from ensemble members only: the weighted
        share of members, each system at its own precipitation weight. Other sources' probabilities
        use different thresholds and periods, so they are not mixed in. */
+    /* Each member's total is found as sourceValue finds it: its hours, else its own 3- or 6-hourly windows (commercial
+       GEFS and ENS). A member whose windows straddle the period's edge has a range: it counts only when the range decides
+       (low end at or above thr: yes; high end below: no). If any member stays undecided, no chance: never a split invented. */
     ensChance(data, ids, wOf, use, thr) {
-      let t = 0, w = 0, n = 0;
+      let t = 0, w = 0, n = 0, open = false;
       ids.forEach((id) => { const md = data.models[id]; if (!md || md.kind !== "ens") return; const wi = wOf(id); if (!(wi > 0)) return;
-        const mv = md.members.map((mb) => blend.reduce(mb.h.precipitation, use, "sum")).filter((x) => x != null); if (!mv.length) return;
-        t += wi * mv.filter((x) => x >= thr).length / mv.length; w += wi; n += mv.length; });
-      return w ? { v: (100 * t) / w, members: n } : null;
+        const mv = md.members.map((mb) => { const x = blend.reduce(mb.h.precipitation, use, "sum"); if (x != null) return x >= thr;
+          const r = mb.iv && mb.iv.precipitation ? blend.windowTotal(mb.h.precipitation, mb.iv.precipitation, use, data) : null; if (!r) return null;
+          if (r.v != null) return r.v >= thr; return r.range[0] >= thr ? true : r.range[1] < thr ? false : undefined; }).filter((x) => x !== null);
+        if (!mv.length) return; if (mv.includes(undefined)) { open = true; return; }
+        t += wi * mv.filter(Boolean).length / mv.length; w += wi; n += mv.length; });
+      return w && !open ? { v: (100 * t) / w, members: n } : null;
     },
     /* Wind direction (degrees the wind blows FROM) for the hours in idx: each source's wind as a vector (speed and
        direction), combined at the source's blend weight for sustained wind; an ensemble is the mean of its members'
