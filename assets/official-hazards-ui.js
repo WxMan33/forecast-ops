@@ -215,7 +215,7 @@
     try {
       const fx = window.__OFFICIAL_HAZARDS_FIXTURE;
       const pick = (list) => (list.find((x) => Math.abs(x.lat - l.lat) < 0.05 && Math.abs(x.lon - l.lon) < 0.05) || {}).data;
-      const data = fx ? (Array.isArray(fx.data) ? pick(fx.data) : fx.data) : await window.ThreatsLive.outlookFor(l.lat, l.lon);
+      const data = fx ? (Array.isArray(fx.data) ? pick(fx.data) : fx.data) : await window.ThreatsLive.outlookFor(l.lat, l.lon, { air: false }); // this panel never shows air quality: no AirNow request
       if (!data) throw Error("no answer for this location");
       const tz = fx ? fx.tz : await tzFor(l);
       if (my !== gen) return;
