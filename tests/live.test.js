@@ -87,6 +87,8 @@ const hourly = (d) => d.ms && d.ms.length > 0 && d.ms.every((m, i) => i === 0 ||
 /* A provider being down is not a calculation failure: report it separately and skip that block. */
 let skips = 0;
 const providerDown = (what, cond, why) => { if (!cond) return false; skips++; console.log(`  SKIP provider unavailable: ${what}${why ? ` (${why})` : ""}`); console.log(`::warning::Provider unavailable during live test: ${what}`); return true; };
+/* thunder and winter: skip only a full outage (every request refused); see tests/live-outage.js */
+const { allRefused, outageWhy } = require("./live-outage.js");
 
 /* the diagnostic summary is written however the run ends, so a crash or failure still leaves what was checked */
 const out = { at: new Date().toISOString(), places: [] };
@@ -141,6 +143,8 @@ function writeSummary(status, error) {
     const T = await D.loadModels(C.config.thunder, { ...where, days: 3 });
     const tws = C.config.defaultWeights(C.config.thunder);
     console.log(`  thunder: ${Object.keys(T.models).length} models ok · problems: ${T.problems.join(" | ") || "none"}`);
+    if (providerDown(`Open-Meteo thunder at ${P.name}: every request refused (network error or HTTP 429)`, allRefused(T), outageWhy(T))) rec.thunder = { skipped: "provider outage" };
+    else {
     ok(Object.keys(T.models).length >= 3, "thunder: at least 3 models");
     usable("thunder", T, C.config.thunder);
     const TH = C.thunder.hourly(T, tws);
@@ -149,6 +153,7 @@ function writeSummary(status, error) {
     ok(between(TH.cape.mean, -50, 8000), `thunder: CAPE in J/kg range (blend ${range(TH.cape.mean)}; ${TH.ids.map((id) => `${id} ${range(T.models[id].h.cape)}`).join("; ")})`);
     ok(TH.assess.every((a) => C.TIERS[a.tier] && typeof a.limited === "boolean"), "thunder: assessments well formed");
     rec.thunder = { models: TH.ids, limitedHours: TH.assess.filter((a) => a.limited).length, worst: C.maxTier(TH.assess.map((a) => a.tier)) };
+    }
 
     /* severe */
     const Sv = await D.loadModels(C.config.severe, { ...where, days: 2 });
@@ -179,6 +184,8 @@ function writeSummary(status, error) {
     const W = await D.loadEnsemble(C.config.winter, where);
     const counts = Object.fromEntries(Object.keys(W.ens).map((id) => [id, W.ens[id].snowfall.length]));
     console.log(`  winter: members ${JSON.stringify(counts)} · problems: ${W.problems.join(" | ") || "none"}`);
+    if (providerDown(`Open-Meteo winter ensembles at ${P.name}: every request refused (network error or HTTP 429)`, allRefused(W), outageWhy(W))) rec.winter = { skipped: "provider outage" };
+    else {
     ok((counts.gfs025 || 0) >= 20, "winter: GEFS returns 20+ members");
     ok((counts.ecmwf_ifs025 || 0) >= 40, "winter: ECMWF ENS returns 40+ members");
     ok(hourly(W), "winter: hourly time axis with no gaps");
@@ -188,6 +195,7 @@ function writeSummary(status, error) {
     console.log(`  winter 72 h: ${st.used}/${st.total} complete members · ${st.partial} partial · P(1"+) ${st.P[1] == null ? "—" : Math.round(st.P[1] * 100) + "%"}`);
     ok(st.used > 0, "winter: some members cover the first 72 h completely");
     rec.winter = { counts, used: st.used, partial: st.partial, total: st.total, P1: st.P[1], p50: st.p50 };
+    }
 
     /* ---------- NWS point forecast through the site's loader ---------- */
     const NW = await D.loadNWS(where);
