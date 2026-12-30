@@ -223,10 +223,26 @@
      No model request is made. Hours run from the current hour to the end of the grid's valid time (at most `days`);
      the NWS point's own time zone. Returns the same shape as buildModels with no models yet: addSources adds the
      NWS grid as the one source. Empty (with the reason) when the grid did not load. `until` (ms, optional): the end of the
-     furthest fresh point file; the axis then runs past the grid's end to it, still at most `days` (Brad's #261 preview) */
-  function nwsAxis(NW, days = 7, now = Date.now(), until = null) {
+     furthest fresh point file; the axis then runs past the grid's end to it, still at most `days` (Brad's #261 preview).
+     Without the grid (NWS down, heads-up#84 8224476606 item 2) the briefing no longer disappears when our own point files
+     are current: with `until` and a known time zone (the NWS point's, else `zone`, the caller's own: the event's venue zone
+     or the saved place's; an IANA name, never guessed) the axis runs from the current hour to `until`, still at most `days`,
+     and is marked partial: status.nws "failed", partial "nws", the NWS reason in problems and nwsReason. Callers skip the
+     NWS-only parts and don't list the NWS grid as used. With no known zone it stays empty, with pointsOnly true (our files
+     are there; local time can't be labelled without the zone). Official alerts are a separate path, untouched. */
+  const validZone = (z) => { if (typeof z !== "string" || !z) return null; try { new Intl.DateTimeFormat("en-US", { timeZone: z }); return z; } catch (e) { return null; } };
+  function nwsAxis(NW, days = 7, now = Date.now(), until = null, zone = null) {
     const g = NW && NW.ok && NW.parts && NW.parts.grid ? NW.parts.grid.properties : null;
-    if (!g) return { times: [], dtimes: [], tz: null, models: {}, status: { nws: "failed" }, problems: [`NWS: ${(NW && NW.reason) || "unavailable"}`], failures: {}, empty: true };
+    if (!g) {
+      const reason = (NW && NW.reason) || "unavailable", tz = validZone(NW && NW.tz) || validZone(zone), start = Math.floor(now / 3600e3) * 3600e3, ms = [];
+      if (Number.isFinite(until) && tz) for (let m = start; m < Math.min(until, start + days * 86400e3); m += 3600e3) ms.push(m);
+      if (!ms.length) return { times: [], dtimes: [], tz: null, models: {}, status: { nws: "failed" }, failures: {}, empty: true,
+        problems: [`NWS: ${reason}`, ...(Number.isFinite(until) && !tz ? ["Our point files are available, but the local time zone couldn't be looked up without NWS"] : [])],
+        ...(Number.isFinite(until) && !tz ? { pointsOnly: true } : {}) };
+      const times = ms.map((m) => Core.time.toLocal(m, tz)), dtimes = [...new Set(times.map((t) => t.slice(0, 10)))];
+      return withAxis({ times, dtimes, tz, offset: Core.time.offsetMin(start, tz) * 60, models: {}, status: { nws: "failed" }, problems: [`NWS: ${reason}`],
+        failures: {}, commercial: true, partial: "nws", nwsReason: reason });
+    }
     const tz = NW.tz || "UTC", vt = g.validTimes ? Core.nws.interval(g.validTimes) : null, start = Math.floor(now / 3600e3) * 3600e3;
     const gridEnd = vt ? vt.e : start + days * 86400e3, end = Math.min(Math.max(gridEnd, Number.isFinite(until) ? until : -Infinity), start + days * 86400e3), ms = [];
     for (let m = start; m < end; m += 3600e3) ms.push(m);
