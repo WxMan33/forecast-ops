@@ -559,6 +559,8 @@
     if (my !== runGen) return;
     $("runBtn").disabled = false;
     com = { inputs: { nw, files, ensFiles, where, now: Date.now() }, tz };
+    /* parity G5: one snapshot per fresh load (not per redraw), whole days only, in its own store (not the personal page's) */
+    com.snapPair = O.trackChanges("winter-commercial", WC.changeSnap(comBuild(), tz));
     const r = comBuild(), n = Object.keys(r.used).length + (r.nwsOk ? 1 : 0);
     O.setChip(n ? "COMMERCIAL" : "NO DATA", n ? undefined : "err");
     O.dataStatus([...(r.nwsOk ? [] : [`NWS: ${r.nwsReason || "no answer"}`]), ...r.missing.map((m) => `${m.name}: ${m.why}`)], tz);
@@ -632,7 +634,8 @@
   function renderCommercial() {
     const WC = window.WinterCommercial;
     $("chartTitle").closest(".card").hidden = true; $("tabs").hidden = true;
-    ["changes", "tlCard"].forEach((id) => { const el = $(id); if (el) el.hidden = true; });
+    { const el = $("tlCard"); if (el) el.hidden = true; }
+    O.renderChanges($("changes"), com && com.snapPair, WC.CHANGE_SPEC, WC.CHANGE_NAMES); // hidden until there is an earlier load to compare
     $("winterRead").hidden = false;
     $("runBtn").textContent = "Load forecast";
     const evOpt = $("win").querySelector('option[value="event"]');  // an event window has no meaning here: offer 24, 48 or 72 h only

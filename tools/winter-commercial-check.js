@@ -361,6 +361,19 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       check(/NOAA GEFS 31 members, weight 1; ECMWF ENS 50 members, weight 1\.25/.test(c.sub) && /From Tue 10 AM only NOAA GEFS has values\./.test(c.sub), `pooled: the note gives each weight and says where ENS stops (${c.sub})`);
       check(/ECMWF ENS open data \(© ECMWF, CC BY 4\.0\)/.test(c.foot) && !/IFS/.test(c.foot) && /ECMWF ENS run 2026-12-27 00Z · site .* · 50 members, 2 m temperature only · © ECMWF.*licence/.test(c.src) && !st.errors.length, `pooled: ECMWF ENS credited (footer and sources) (${c.foot.slice(-110)})`);
       await ctx.close(); }
+    /* 4e5. parity G5 (heads-up#84 8204094257): changes since the last load, whole local days only, each source's own single-figure
+       snowfall, the earlier page's 0.5" step. First load: nothing to compare. 31 minutes later NBM's Sunday snow is 1" more */
+    { const files = { nbm: JSON.parse(JSON.stringify(NBM_W)), hrrr: HRRR_W, ifs: IFS_W }, { ctx, p, st } = await open(browser, base, AIRPORT, { files });
+      const first = await p.evaluate(() => document.getElementById('changes').hidden);
+      const nb = files.nbm.points.find((x) => x.id === 'cvg').members.deterministic, i = files.nbm.times.findIndex((t) => Date.parse(t) === Date.parse('2026-12-27T18:00Z'));
+      nb.hourly.snowfall[i] += { m: 0.0254, cm: 2.54, mm: 25.4 }[files.nbm.units.snowfall];
+      await p.clock.pauseAt(new Date(NOW + 31 * 60e3)); await p.click('#runBtn');
+      for (let k = 0; k < 60 && !(await p.evaluate(() => !document.getElementById('changes').hidden)); k++) await p.clock.runFor(500);
+      const ch = await p.evaluate(() => ({ hidden: document.getElementById('changes').hidden, items: [...document.querySelectorAll('#changes .change')].map((x) => x.textContent), text: document.getElementById('changes').textContent }));
+      check(first && i > 0 && !ch.hidden && ch.items.length === 1 && /▲ Sun, Dec 27 · NBM snow 1\.0" → 2\.0"/.test(ch.items[0]) && /Since your last check/.test(ch.text) && !st.errors.length,
+        `changes: hidden on the first load; then only NBM's Sunday rise is listed (${first}; ${ch.items.join(' / ')})`);
+      check(await p.evaluate(() => Object.keys(localStorage).some((k) => /^ops_snap2_winter-commercial_/.test(k)) && !Object.keys(localStorage).some((k) => /^ops_snap2_winter_/.test(k))), 'changes: stored apart from the personal page\'s snapshots');
+      await ctx.close(); }
     /* 4f. phone with every new column: no sideways scroll */
     { const { ctx, p, st } = await open(browser, base, AIRPORT, { phone: true, files: { nbm: NBM_W, hrrr: HRRR_W, ifs: IFS_W, gefs: GEFS } }), v = await read(p);
       check(!v.overflow && !st.errors.length && v.amt.length > 1, `fields, phone: no sideways scroll, no errors (${v.amt.length} rows)`);

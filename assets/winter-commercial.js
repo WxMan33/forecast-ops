@@ -403,6 +403,21 @@
     return { labels: S.ms.map((m) => when(m, tz, true)), hours: S.ms.map((m) => hr(m)), t: S.t, td: S.td, ifs: S.ifs && S.ifs.some(fin) ? S.ifs : null, nws: S.nws && S.nws.some(fin) ? S.nws : null,
       sub: `${names ? `Temperature and dew point: the mean of ${names} at each hour (equal weight, each where it has a value${thru.length ? `; ${thru.join(", ")}` : ""}), as the earlier page blended its models.` : ""}${S.ifs ? " ECMWF IFS temperature as its own points (3-hourly)." : ""}${S.nws ? " The NWS temperature dashed." : ""} The dashed blue line is 32°F. Wet-bulb isn't drawn yet: our files carry no wet-bulb, and how to compute one hasn't been decided. Model guidance beside the official forecast, never blended with it.` };
   }
+  /* changes since the last load (parity G5): the earlier page snapshotted whole calendar days only (a sliding "next 72 hours"
+     covers different hours every load) and compared them with OpsCore.changes.diff. Here each whole local day keeps each
+     source's own snowfall when it is a single figure (a range, where an interval crosses midnight, isn't compared); the
+     reporting step is the earlier page's 0.5" for snowfall amounts (its "median" row). Stored apart from the personal page's */
+  const CHANGE_SPEC = [["nws", "NWS snow"], ["nbm", "NBM snow"], ["hrrr", "HRRR snow"]].map(([k, label]) => ({ k, label, min: 0.5, fmt: (v) => `${v.toFixed(1)}"` }));
+  function changeSnap(r, tz) {
+    const one = (t) => (t && t.covers && (t.exact || Math.abs(t.upper - t.lower) < 1e-9) ? t.lower : null), rows = {};
+    (r.days || []).filter((d) => d.whole).forEach((d) => {
+      const v = { nws: one(d.nwsSnow), nbm: one(d.nbm), hrrr: d.hrrrSnow === "past" ? null : one(d.hrrrSnow) };
+      rows[d.k] = { label: new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric" }).format(new Date(d.s)), win: `${d.s}-${d.e}`,
+        contrib: Object.keys(v).filter((k) => v[k] != null), ...v };
+    });
+    return { cfg: "winter-commercial-1", rows };
+  }
+  const CHANGE_NAMES = { nws: "the NWS forecast", nbm: "NOAA NBM", hrrr: "NOAA HRRR" };
   const DAILY_SUB = "Each source's own snowfall and ice for each day of the window (or the part of it inside the window), never computed from precipitation; model guidance beside the official NWS forecast, never blended. n/a: the source doesn't cover the whole day. Lows and highs from the hourly 2 m temperature, shown only when every hour is there.";
   /* NBM's snowfall range: its own 10th, 50th and 90th percentile in each published 6-hour period, as published */
   function rangeHtml(r, tz) {
@@ -449,7 +464,7 @@
       + `<p class="msg" style="margin:6px 0 0">No Open-Meteo request is made on this profile. A source that isn't available is named, never replaced from another provider.</p>`;
   }
 
-  const WinterCommercial = { SOURCES, siteNear, runFresh, readSource, accum, blocks, build, ENS_SOURCES, amountsHtml, dailyHtml, DAILY_SUB, tempChart, rateChart, sfcChart, ptypeHtml, oddsHtml, ODDS_SUB, lead, leadHtml, sourcesHtml, NOT_AVAILABLE };
+  const WinterCommercial = { SOURCES, siteNear, runFresh, readSource, accum, blocks, build, ENS_SOURCES, amountsHtml, dailyHtml, DAILY_SUB, tempChart, rateChart, sfcChart, changeSnap, CHANGE_SPEC, CHANGE_NAMES, ptypeHtml, oddsHtml, ODDS_SUB, lead, leadHtml, sourcesHtml, NOT_AVAILABLE };
   if (typeof module !== "undefined" && module.exports) module.exports = WinterCommercial;
   root.WinterCommercial = WinterCommercial;
 })(typeof window !== "undefined" ? window : globalThis);
