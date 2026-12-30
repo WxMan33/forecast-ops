@@ -285,6 +285,93 @@ def earth_relative(u, v, lon, cone, lov):
     return u * math.cos(a) + v * math.sin(a), -u * math.sin(a) + v * math.cos(a)
 
 
+def _wrap180(x): return ((x + 180) % 360) - 180
+
+
+def _dist_km(lat1, lon1, lat2, lon2, r_km):
+    a = math.sin(math.radians(lat2 - lat1) / 2) ** 2 + \
+        math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(math.radians(lon2 - lon1) / 2) ** 2
+    return 2 * r_km * math.asin(min(1.0, math.sqrt(a)))
+
+
+def grid_geometry(get):
+    """The grid's shape for nearest_cell, from GRIB keys (get(key) -> value), or None for a grid it does not handle (the
+    caller then asks ecCodes for every point). Distances use the grid's own earth radius, as ecCodes does. ws6's port (#88 8226572275): Lambert conformal on a sphere (HRRR, RRFS, NBM)
+    and regular lat/lon (GFS, GEFS, ECMWF), stored in the usual scanning order only."""
+    t = get("gridType")
+    if t == "lambert":
+        if get("shapeOfTheEarth") not in (1, 6) or get("iScansNegatively") != 0 or get("jScansPositively") != 1 \
+                or get("jPointsAreConsecutive") != 0:
+            return None
+        return {"type": "lambert", "Ni": get("Nx"), "Nj": get("Ny"), "lat1": get("latitudeOfFirstGridPointInDegrees"),
+                "lon1": get("longitudeOfFirstGridPointInDegrees"), "LaD": get("LaDInDegrees"), "LoV": get("LoVInDegrees"),
+                "Latin1": get("Latin1InDegrees"), "Latin2": get("Latin2InDegrees"), "Dx": get("DxInMetres"), "Dy": get("DyInMetres"),
+                "R": float(get("radius"))}
+    if t == "regular_ll":
+        if get("shapeOfTheEarth") not in (0, 1, 6) or get("iScansNegatively") != 0 or get("jPointsAreConsecutive") != 0: return None
+        return {"type": "regular_ll", "R": float(get("radius")), "Ni": get("Ni"), "Nj": get("Nj"), "lat0": get("latitudeOfFirstGridPointInDegrees"),
+                "lon0": get("longitudeOfFirstGridPointInDegrees"), "di": get("iDirectionIncrementInDegrees"),
+                "dj": get("jDirectionIncrementInDegrees"), "jsign": 1 if get("jScansPositively") == 1 else -1}
+    return None
+
+
+def _lambert(g):
+    """Forward (lat, lon -> x, y metres) and inverse Lambert conformal on the grid's sphere, origin at the first grid point."""
+    p1, p2, R = math.radians(g["Latin1"]), math.radians(g["Latin2"]), g["R"]
+    t = lambda p: math.tan(math.pi / 4 + p / 2)
+    n = lambert_cone(g["Latin1"], g["Latin2"])
+    F = math.cos(p1) * t(p1) ** n / n
+    rho = lambda lat: R * F / t(math.radians(lat)) ** n
+    rho0 = rho(g["LaD"])
+
+    def fwd(lat, lon):
+        th, r = n * math.radians(_wrap180(lon - g["LoV"])), rho(lat)
+        return r * math.sin(th), rho0 - r * math.cos(th)
+
+    def inv(x, y):
+        sg = 1 if n > 0 else -1
+        r, th = sg * math.hypot(x, rho0 - y), math.atan2(sg * x, sg * (rho0 - y))
+        return math.degrees(2 * math.atan((R * F / r) ** (1 / n)) - math.pi / 2), _wrap180(g["LoV"] + math.degrees(th) / n)
+    x1, y1 = fwd(g["lat1"], g["lon1"])
+    return fwd, inv, x1, y1
+
+
+def off_grid_km(g):
+    """Farther than this from its nearest cell, a point is off the grid (one grid step)."""
+    return max(g["Dx"], g["Dy"]) / 1000 if g["type"] == "lambert" else max(g["di"], g["dj"]) * 111.2
+
+
+def nearest_cell(g, lat, lon):
+    """ecCodes' nearest grid point without ecCodes' search: the closest by great-circle distance among the candidates around
+    the point (the 4 surrounding on lat/lon; a 4x4 window in Lambert x/y, clamped onto the grid, which is ecCodes' edge
+    answer). Returns (index on the regular grid, as codes_grib_find_nearest gives it, lat, lon, km), or None. ws6 matched ecCodes at
+    54 points on NBM and HRRR; the collector still checks one point per grid against ecCodes and refuses on a mismatch."""
+    best = None
+
+    def consider(j, i, plat, plon, r_km):
+        nonlocal best
+        d = _dist_km(lat, lon, plat, plon, r_km)
+        if best is None or d < best[4]: best = (j, i, plat, plon, d)
+    if g["type"] == "regular_ll":
+        fj, fi = (lat - g["lat0"]) / (g["jsign"] * g["dj"]), ((lon - g["lon0"]) % 360) / g["di"]
+        for j in (math.floor(fj), math.ceil(fj)):
+            for i0 in (math.floor(fi), math.ceil(fi)):
+                i = i0 % g["Ni"]
+                if 0 <= j < g["Nj"]: consider(j, i, g["lat0"] + g["jsign"] * g["dj"] * j, _wrap180(g["lon0"] + g["di"] * i), g["R"] / 1000)
+    else:
+        fwd, inv, x1, y1 = g.get("_proj") or _lambert(g)
+        x, y = fwd(lat, lon)
+        fi = min(max((x - x1) / g["Dx"], 0), g["Ni"] - 1)
+        fj = min(max((y - y1) / g["Dy"], 0), g["Nj"] - 1)
+        for j in range(math.floor(fj) - 1, math.floor(fj) + 3):
+            for i in range(math.floor(fi) - 1, math.floor(fi) + 3):
+                if 0 <= j < g["Nj"] and 0 <= i < g["Ni"]:
+                    plat, plon = inv(x1 + i * g["Dx"], y1 + j * g["Dy"]); consider(j, i, plat, plon, g["R"] / 1000)
+    if best is None: return None  # a regional grid that doesn't hold the point: the caller asks ecCodes (ws6's review)
+    j, i, plat, plon, d = best
+    return j * g["Ni"] + i, plat, plon, d
+
+
 IDX_CACHE, IDX_LOCK = {}, threading.Lock()  # an ensemble file's index serves every member
 
 
@@ -351,12 +438,28 @@ class Collector:
                         a = np.asarray(field, dtype=float).reshape(-1, nx)
                         a[a == codes_get(g, "missingValue")] = np.nan
                         undecided = odd_rows_mirrored(a) is None  # e.g. an all-zero precipitation field: can't tell, so don't cache
+                    # ecCodes' find_nearest costs ~1.3 s a point on NBM, 0.6 s on HRRR (ws6, #88): it is asked for the first
+                    # point only, as a check on nearest_cell, which places the rest. Any disagreement stops the run.
+                    geo = grid_geometry(lambda k: codes_get(g, k))
+                    if geo and geo["type"] == "lambert": geo["_proj"] = _lambert(geo)
+                    checked = False  # the first point on the grid is checked against ecCodes
                     for p in self.points:
-                        n = dict(codes_grib_find_nearest(g, p["lat"], p["lon"] % 360, npoints=1)[0])
-                        idx = n["index"]
+                        mine = nearest_cell(geo, p["lat"], p["lon"]) if geo else None
+                        on = mine is not None and mine[3] <= off_grid_km(geo)
+                        # off the grid (more than one grid step from any cell) ecCodes' edge answer can differ: ask ecCodes
+                        if not on or not checked:
+                            n = dict(codes_grib_find_nearest(g, p["lat"], p["lon"] % 360, npoints=1)[0])
+                            idx, plat, plon, dist = n["index"], n["lat"], n["lon"], n["distance"]
+                            if on:
+                                checked = True
+                                if mine[0] != idx or abs(_wrap180(mine[2] - plon)) > 1e-3 or abs(mine[1] - plat) > 1e-3 \
+                                        or abs(mine[3] - dist) > 0.01:
+                                    raise ValueError(f"nearest_cell disagrees with ecCodes at {p['id']}: {mine} vs "
+                                                     f"{(idx, plat, plon, dist)} ({geo['type']})")
+                        else:
+                            idx, plat, plon, dist = mine
                         if boustro: idx = mirror_odd_row_index(idx, nx)
-                        near.append({"index": idx, "lat": round(n["lat"], 4), "lon": round(((n["lon"] + 180) % 360) - 180, 4),
-                                     "dist_km": round(n["distance"], 2)})
+                        near.append({"index": idx, "lat": round(plat, 4), "lon": round(_wrap180(plon), 4), "dist_km": round(dist, 2)})
                     if not (boustro and undecided):
                         self.grid[gid] = near
                 else:

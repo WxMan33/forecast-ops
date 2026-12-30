@@ -485,6 +485,59 @@ assert "soil_temperature_0cm" not in m.MODELS["hrrr"]["fields"], "opt-in: not in
 _c = m.Collector("hrrr", dt.datetime(2026, 12, 30, 12), [{"id": "x", "lat": 39.0, "lon": -84.7}], 1)
 assert _c.url(7).endswith("hrrr.20261230/conus/hrrr.t12z.wrfsfcf07.grib2") and _c.url(7, "prs").endswith("hrrr.20261230/conus/hrrr.t12z.wrfprsf07.grib2")
 assert m.UNITS["soil_temperature_0cm"] == "°C"
+# nearest_cell (ws6's port, #88 8226572275): ecCodes' own find_nearest answers on the real 2026-12-30 12Z grids (HRRR, NBM:
+# Lambert; GFS: 0.25° lat/lon), recorded from codes_grib_find_nearest: [lat, lon, index, km]. CVG, DEN, SEA, MIA, MSP, a
+# point at HRRR's southern edge, one 485 km off HRRR's grid (ecCodes asked instead) and one in Canada
+_nn = {"hrrr":{"geo":{"type":"lambert","Ni":1799,"Nj":1059,"lat1":21.138123,"lon1":237.280472,"LaD":38.5,"LoV":262.5,"Latin1":38.5,"Latin2":38.5,"Dx":3000.0,"Dy":3000.0,"R":6371229.0},"ecCodes":[[39.0442,-84.6723,1035692,0.841],[39.8617,-104.6731,1058507,1.572],[47.45,-122.31,1703930,1.144],[25.79,-80.29,197575,0.663],[44.88,-93.22,1384443,1.163],[21.4,-122.72,17993,1.056],[52.6,-61.0,1905068,484.973],[49.9,-100.0,1718883,1.409]]},"nbm":{"geo":{"type":"lambert","Ni":2345,"Nj":1597,"lat1":19.229,"lon1":233.7234,"LaD":25.0,"LoV":265.0,"Latin1":25.0,"Latin2":25.0,"Dx":2539.703,"Dy":2539.703,"R":6371200.0},"ecCodes":[[39.0442,-84.6723,1734605,0.359],[39.8617,-104.6731,1815981,1.208],[47.45,-122.31,2821449,0.679],[25.79,-80.29,400517,0.503],[44.88,-93.22,2332277,1.077],[21.4,-122.72,143209,1.528],[52.6,-61.0,3505740,0.954],[49.9,-100.0,2897206,0.915]]},"gfs":{"geo":{"type":"regular_ll","Ni":1440,"Nj":721,"lat0":90.0,"lon0":0.0,"di":0.25,"dj":0.25,"jsign":-1,"R":6371229.0},"ecCodes":[[39.0442,-84.6723,294861,8.32],[39.8617,-104.6731,290461,14.051],[47.45,-122.31,245751,7.159],[25.79,-80.29,371199,5.986],[44.88,-93.22,260267,13.551],[21.4,-122.72,395509,11.545],[52.6,-61.0,217196,11.12],[49.9,-100.0,231440,11.12]]}}
+for _mdl, _f in _nn.items():
+    for _la, _lo, _ix, _km in _f["ecCodes"]:
+        _r = m.nearest_cell(_f["geo"], _la, _lo)
+        if _r[3] > m.off_grid_km(_f["geo"]):
+            assert _km > m.off_grid_km(_f["geo"]), (_mdl, _la, _lo, _r, _km)  # off the grid: ecCodes answers, never nearest_cell
+            continue
+        assert _r[0] == _ix and abs(_r[3] - _km) < 0.01, (_mdl, _la, _lo, _r, _ix, _km)
+assert sum(m.nearest_cell(_nn['hrrr']['geo'], la, lo)[3] > m.off_grid_km(_nn['hrrr']['geo']) for la, lo, *_ in _nn['hrrr']['ecCodes']) == 1
+_k = {"gridType": "lambert", "shapeOfTheEarth": 6, "iScansNegatively": 0, "jScansPositively": 0, "jPointsAreConsecutive": 0}
+assert m.grid_geometry(_k.get) is None, "a grid stored top-down is left to ecCodes"
+assert m.grid_geometry({**_k, "jScansPositively": 1, "shapeOfTheEarth": 0}.get) is None, "an unknown earth shape too"
+assert m.grid_geometry({"gridType": "reduced_gg"}.get) is None
+# a regional lat/lon crop that doesn't hold the point (ws6: 100x50 at 50N, -100): no cell, so None and ecCodes answers
+_crop = {"type": "regular_ll", "Ni": 100, "Nj": 50, "lat0": 50.0, "lon0": -100.0, "di": 0.25, "dj": 0.25, "jsign": -1, "R": 6371229.0}
+assert m.nearest_cell(_crop, 61.17, -150.0) is None and m.nearest_cell(_crop, 45.0, -90.0)[0] == 20 * 100 + 40
+# the collector asks ecCodes only for the first point on the grid (a check on nearest_cell) and for points off the grid; a
+# disagreement stops the decode. A stand-in for ecCodes, on HRRR's real geometry, counts the questions.
+import types as _types
+_geo = _nn["hrrr"]["geo"]
+_keys = {"dataDate": 20261230, "dataTime": 1200, "endStep": 1, "gridType": "lambert", "numberOfDataPoints": _geo["Ni"] * _geo["Nj"],
+         "latitudeOfFirstGridPointInDegrees": _geo["lat1"], "longitudeOfFirstGridPointInDegrees": _geo["lon1"], "alternativeRowScanning": 0,
+         "shapeOfTheEarth": 6, "iScansNegatively": 0, "jScansPositively": 1, "jPointsAreConsecutive": 0, "Nx": _geo["Ni"], "Ny": _geo["Nj"],
+         "LaDInDegrees": _geo["LaD"], "LoVInDegrees": _geo["LoV"], "Latin1InDegrees": _geo["Latin1"], "Latin2InDegrees": _geo["Latin2"],
+         "DxInMetres": _geo["Dx"], "DyInMetres": _geo["Dy"], "radius": _geo["R"], "missingValue": 9999, "units": "K"}
+_asked, _lie = [], [False]
+def _fn(g, lat, lon, npoints=1):
+    _asked.append((round(lat, 4), round(lon % 360, 4)))
+    i, la, lo, d = m.nearest_cell(_geo, lat, lon)
+    return [{"index": i + (1 if _lie[0] else 0), "lat": la, "lon": lo % 360, "distance": d}]
+_fake = _types.SimpleNamespace(codes_new_from_message=lambda b: "g", codes_get=lambda g, k: _keys[k], codes_release=lambda g: None,
+                               codes_grib_find_nearest=_fn, codes_get_values=lambda g: [float(i % 997) for i in range(_keys["numberOfDataPoints"])])
+_real_ec, _real_fetch = sys.modules.get("eccodes"), m.fetch
+sys.modules["eccodes"], m.fetch = _fake, lambda url, rng=None, **kw: b"grib"
+try:
+    _pts = [{"id": "off", "lat": 52.6, "lon": -61.0}, {"id": "cvg", "lat": 39.0442, "lon": -84.6723},
+            {"id": "den", "lat": 39.8617, "lon": -104.6731}, {"id": "sea", "lat": 47.45, "lon": -122.31}]
+    _c = m.Collector("hrrr", m.dt.datetime(2026, 12, 30, 12, tzinfo=m.UTC), _pts, 1)
+    _vals, _u, _near = _c.decode(1, (0, 9), "TMP")
+    assert _asked == [(52.6, 299.0), (39.0442, 275.3277)], _asked  # the off-grid point and the first point on the grid only
+    assert [n["index"] for n in _near] == [m.nearest_cell(_geo, p["lat"], p["lon"])[0] for p in _pts]
+    assert _vals == [float(n["index"] % 997) for n in _near] and _near[2]["dist_km"] == 1.57
+    _asked.clear(); _lie[0] = True
+    _c = m.Collector("hrrr", m.dt.datetime(2026, 12, 30, 12, tzinfo=m.UTC), _pts[1:], 1)
+    try: _c.decode(1, (0, 9), "TMP"); raise AssertionError("a disagreement with ecCodes must stop the decode")
+    except ValueError as e: assert "disagrees with ecCodes at cvg" in str(e), e
+finally:
+    m.fetch = _real_fetch
+    if _real_ec is None: sys.modules.pop("eccodes", None)
+    else: sys.modules["eccodes"] = _real_ec
 print("ok - noaa-points offline checks")
 
 
