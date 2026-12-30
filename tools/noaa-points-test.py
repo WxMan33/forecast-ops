@@ -348,6 +348,9 @@ def check_feed(path):
     if "nbm_pop" in f["units"]:  # NBM's own PoP, labelled as such, only from NBM
         assert f["model"] == "nbm" and "NBM PoP" in f["nbmPop"] and "window probabilities" in f["nbmPop"]
     assert "precipitation_probability" not in f["units"], "no point file carries an unlabelled PoP"
+    if "soil_temperature_0cm" in f["units"]:  # HRRR's TSOIL 0 m, from the wrfprs file
+        assert f["model"] == "hrrr" and "TSOIL" in f["soilTemperature"] and f["units"]["soil_temperature_0cm"] == "°C"
+        assert all(-60 < v < 70 for pt in f["points"] for mb in pt["members"].values() for v in mb["hourly"]["soil_temperature_0cm"] if v is not None)
     if "temperature_2m_max" in f["units"]:  # NBM's own 12 h extremes, as window values only
         assert f["model"] == "nbm" and "12 h maximum" in f["temperatureExtremes"] and f["units"]["temperature_2m_min"] == "°C"
         for pt in f["points"]:
@@ -476,6 +479,12 @@ assert (120, (424532174, 424902268)) in _seen and (119, (425486377, 425841927)) 
 assert not any(r[0] == 424902269 for _, r in _seen), "the '0-5 day' running total is never read at f120"
 assert _gc.spans["precipitation"][1] == (119, 120)
 assert m.acc_windows(_dx, "ASNOW", "surface", 23) == {}
+# "soil" (ws5, #14): HRRR TSOIL 0 m only from the wrfprs file, opt-in, and only HRRR has it
+assert m.FIELD_SETS["soil"] == {"soil_temperature_0cm": ("TSOIL", "0-0 m below ground", "inst@prs")} and m.FIELD_SET_MODELS["soil"] == ("hrrr",)
+assert "soil_temperature_0cm" not in m.MODELS["hrrr"]["fields"], "opt-in: not in the default HRRR fields"
+_c = m.Collector("hrrr", dt.datetime(2026, 12, 30, 12), [{"id": "x", "lat": 39.0, "lon": -84.7}], 1)
+assert _c.url(7).endswith("hrrr.20261230/conus/hrrr.t12z.wrfsfcf07.grib2") and _c.url(7, "prs").endswith("hrrr.20261230/conus/hrrr.t12z.wrfprsf07.grib2")
+assert m.UNITS["soil_temperature_0cm"] == "°C"
 print("ok - noaa-points offline checks")
 
 

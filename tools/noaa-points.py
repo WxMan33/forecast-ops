@@ -36,6 +36,8 @@ SNOW_ODDS_LAST = 54  # NBM publishes 6 h ASNOW exceedance windows ending f006 to
 MODELS = {
     "hrrr": {"root": "https://noaa-hrrr-bdp-pds.s3.amazonaws.com/",
              "key": lambda c, h, e=None: f"hrrr.{c:%Y%m%d}/conus/hrrr.t{c:%H}z.wrfsfcf{h:02d}.grib2",
+             # the pressure-level file, for fields the surface file lacks (kind "inst@prs"): read only when such a field is asked for
+             "files": {"prs": lambda c, h, e=None: f"hrrr.{c:%Y%m%d}/conus/hrrr.t{c:%H}z.wrfprsf{h:02d}.grib2"},
              "hours": lambda c: list(range(0, 49 if c.hour % 6 == 0 else 19)),
              # ASNOW: HRRR's own snowfall (ws5, Winter #14), a running total from the cycle start (0-h), differenced to
              # hour-ending like GFS precipitation. Native model snowfall, never a conversion from precipitation.
@@ -107,7 +109,10 @@ MODELS["gefs"] = {"root": "https://noaa-gefs-pds.s3.amazonaws.com/",
 FIELD_SETS = {"snowmaking": {"surface_pressure": ("PRES", "surface", "inst"), "rain_flag": ("CRAIN", "surface", "inst"),
                              "snow_flag": ("CSNOW", "surface", "inst"), "freezing_rain_flag": ("CFRZR", "surface", "inst"),
                              "ice_pellets_flag": ("CICEP", "surface", "inst")}}
-FIELD_SET_MODELS = {"snowmaking": ("hrrr", "rrfs")}
+# "soil" (ws5, Winter #14): HRRR's own skin-level soil temperature (TSOIL 0 m), for pavement and ground cold; it is only
+# in HRRR's wrfprs file (1.93 MB a record, about 97 MB per 48 h run with that file's index), so it is opt-in.
+FIELD_SETS["soil"] = {"soil_temperature_0cm": ("TSOIL", "0-0 m below ground", "inst@prs")}
+FIELD_SET_MODELS = {"snowmaking": ("hrrr", "rrfs"), "soil": ("hrrr",)}
 FLAG_TYPE = {"rain_flag": "rain", "snow_flag": "snow", "freezing_rain_flag": "freezing_rain", "ice_pellets_flag": "sleet"}
 
 # Unit strings are exactly the ones fo-point/1's adapter accepts: °C, kn, m/s, mm, cm, m, %, °, J/kg, K.
@@ -146,7 +151,7 @@ UNITS = {"temperature_2m": "°C", "dew_point_2m": "°C", "precipitation": "mm", 
          "wind_gusts_10m": "kn", "cape": "J/kg", "visibility": "m", "cloud_cover": "%",
          "frozen_precip_percent": "%", "surface_pressure": "hPa", "rain_flag": "0/1", "snow_flag": "0/1",
          "freezing_rain_flag": "0/1", "ice_pellets_flag": "0/1", "ptype": "category", "snowfall": "cm",
-         "thunder_probability": "%", "nbm_pop": "%", "temperature_2m_max": "°C", "temperature_2m_min": "°C", "ptype_probability_rain": "%", "ptype_probability_freezing_rain": "%",
+         "thunder_probability": "%", "nbm_pop": "%", "temperature_2m_max": "°C", "temperature_2m_min": "°C", "soil_temperature_0cm": "°C", "ptype_probability_rain": "%", "ptype_probability_freezing_rain": "%",
          "ptype_probability_snow": "%", "ptype_probability_ice_pellets": "%", **{k: "%" for k in SNOW_ODDS}}
 
 
@@ -314,11 +319,12 @@ class Collector:
         self.grid, self.lock, self.evidence, self.bytes = grid if grid is not None else {}, threading.Lock(), [], 0
         self.rot, self.rot_lons = {}, None  # grid-relative winds: {var: (cone, LoV)} and the grid-cell longitudes
 
-    def url(self, h): return self.m["root"] + self.m["key"](self.cycle, h, self.member)
+    def url(self, h, file=None):
+        return self.m["root"] + (self.m["files"][file] if file else self.m["key"])(self.cycle, h, self.member)
 
-    def decode(self, h, rng, var):
+    def decode(self, h, rng, var, file=None):
         from eccodes import codes_new_from_message, codes_get, codes_grib_find_nearest, codes_release
-        blob = fetch(self.url(h), rng)
+        blob = fetch(self.url(h, file), rng)
         g = codes_new_from_message(blob)
         try:
             if codes_get(g, "dataDate") != int(self.cycle.strftime("%Y%m%d")) or codes_get(g, "dataTime") != self.cycle.hour * 100:
@@ -375,7 +381,8 @@ class Collector:
                     self.rot_lons = [n["lon"] for n in near]
             with self.lock:
                 self.bytes += len(blob)
-                self.evidence.append({"hour": h, "var": var, "bytes": [rng[0], rng[1]], "sha256": hashlib.sha256(blob).hexdigest(), "units": units})
+                self.evidence.append({"hour": h, "var": var, "bytes": [rng[0], rng[1]], "sha256": hashlib.sha256(blob).hexdigest(), "units": units,
+                                      **({"file": file} if file else {})})
             return vals, units, near
         finally:
             codes_release(g)
@@ -386,6 +393,10 @@ class Collector:
         with cf.ThreadPoolExecutor(self.workers) as ex:
             for h, res in zip(hours, ex.map(lambda h: self._idx(h), hours)):
                 idx[h] = res
+        alt = {}  # other files' indexes per hour, only for files a field asks for ("inst@prs")
+        for f in sorted({k.split("@", 1)[1] for (_, _, k) in self.m["fields"].values() if "@" in k}):
+            with cf.ThreadPoolExecutor(self.workers) as ex:
+                alt[f] = dict(zip(hours, ex.map(lambda h: self._idx(h, f), hours)))
         have = [h for h in hours if idx[h] is not None]
         if not have: raise SystemExit(f"{self.name} {self.cycle:%Y%m%d%H}: no .idx files found")
         jobs, missing, unavailable, why = [], {}, {}, {}
@@ -396,11 +407,13 @@ class Collector:
             why.setdefault(name, {}).setdefault(reason, 0)
             why[name][reason] += 1
         for name, (var, level, kind) in self.m["fields"].items():
+            kind, _, file = kind.partition("@")
+            file = file or None
             covered = 0  # probwin: windows are chained end to end from the cycle start, never overlapping
             for i, h in enumerate(hours):
-                rows = idx[h]
+                rows = idx[h] if file is None else alt[file][h]
                 if rows is None:
-                    gap(name, i, "forecast-hour file not published"); continue
+                    gap(name, i, "forecast-hour file not published" if file is None else f"{file} file not published for this hour"); continue
                 if kind == "probwin" or kind.startswith("probwin:"):
                     win = prob_windows(rows, var, level, h, kind[8:] or None)
                     if covered in win:
@@ -455,7 +468,7 @@ class Collector:
                     tt = "anl" if h == 0 else f"{h} hour fcst"
                     rng = find(rows, var, level, tt, self.ens)
                     if rng is None: gap(name, i, f"no {var} {level} record at this hour")
-                    else: jobs.append((name, i, h, [(h, rng, var, +1)]))
+                    else: jobs.append((name, i, h, [(h, rng, var, +1) + ((file,) if file else ())]))
         n = len(hours)
         raw = {name: [[None] * n for _ in self.points] for name in self.m["fields"]}
         units = {}
@@ -463,8 +476,8 @@ class Collector:
         def do(job):
             name, i, h, parts = job
             tot = None
-            for (hh, rng, var, sign) in parts:
-                vals, u, _ = self.decode(hh, rng, var)
+            for (hh, rng, var, sign, *f) in parts:
+                vals, u, _ = self.decode(hh, rng, var, *f)
                 units[name] = self.m.get("units", {}).get(name, u) if u in ("unknown", "") else u
                 tot = [None if v is None else sign * v for v in vals] if tot is None else \
                       [None if (a is None or b is None) else a + sign * b for a, b in zip(tot, vals)]
@@ -500,9 +513,9 @@ class Collector:
                     if u is not None and v is not None: raw[un][k][i], raw[vn][k][i] = earth_relative(u, v, lon, cone, lov)
         self.rotated = {"cone": round(cone, 6), "LoV": lov}
 
-    def _idx(self, h):
+    def _idx(self, h, file=None):
         ecm = self.m.get("index") == "ecmwf"
-        u = self.url(h)[:-len(".grib2")] + ".index" if ecm else self.url(h) + ".idx"
+        u = self.url(h, file)[:-len(".grib2")] + ".index" if ecm else self.url(h, file) + ".idx"
         with IDX_LOCK:
             if u in IDX_CACHE: return IDX_CACHE[u]
         try:
@@ -713,6 +726,8 @@ def feed_dict(model, cycle, spec, generated, times, out_points, out_members, mis
             **({"temperatureExtremes": "NBM's own 12 h maximum (12-00Z) and minimum (00-12Z) 2 m temperature, in °C, as "
                                        "window values under intervals: true highs and lows, not the extremes of sampled hours"}
                if "temperature_2m_max" in spec["fields"] else {}),
+            **({"soilTemperature": "HRRR's own soil temperature at 0 m (TSOIL from the wrfprs file), in °C, at each hour: the "
+                                   "ground's skin temperature, not air or pavement"} if "soil_temperature_0cm" in spec["fields"] else {}),
             **({"thunderProbability": "NBM TSTM: the chance of thunder at any time in the window. One-hour windows are in "
                                       "the hourly array (hour-ending); longer windows (3 h, 6 h, 12 h) are under intervals and "
                                       "are window probabilities, never split, summed or averaged into hours"}
