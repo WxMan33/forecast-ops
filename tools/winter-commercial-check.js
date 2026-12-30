@@ -42,6 +42,11 @@ const IFS = (() => { const c0 = Date.parse('2026-12-27T00:00:00Z'), n = 49, time
     attribution: '© ECMWF, ECMWF open data (CC BY 4.0), source www.ecmwf.int; point values extracted by Forecast Ops', times,
     units: { temperature_2m: '°C', ptype: 'category', ptype_code: 'code' }, points: SAMPLE.nbm.points.map(pt), synthetic: 'IFS file for tools/winter-commercial-check.js' }; })();
 const FILES = { nbm: SNOWY, hrrr: SAMPLE.hrrr, ifs: IFS };
+/* SYNTHETIC ECMWF ENS file (not a forecast): 50 members, 3-hourly from 00Z to f60 only, every member at 2 °C (35.6 °F), CC BY 4.0 */
+const ENSF = (() => { const c0 = Date.parse('2026-12-27T00:00:00Z'), times = Array.from({ length: 21 }, (_, i) => new Date(c0 + i * 3 * H).toISOString().slice(0, 16) + 'Z');
+  const pt = (p) => ({ id: p.id, lat: p.lat, lon: p.lon, name: p.name, members: Object.fromEntries(Array.from({ length: 50 }, (_, k) => [`member${String(k + 1).padStart(2, '0')}`, { hourly: { temperature_2m: times.map(() => 2), precipitation: times.map(() => 1) } }])) });
+  return { schema: 2, method: 'noaa-points-v1', model: 'ens', cycle: '2026-12-27T00:00:00Z', generatedAt: '2026-12-27T02:50:00Z', license: 'CC-BY-4.0', attribution: '© ECMWF, ECMWF open data (CC BY 4.0), source www.ecmwf.int; point values extracted by Forecast Ops', times,
+    units: { temperature_2m: '°C', precipitation: 'mm' }, points: SAMPLE.nbm.points.map(pt), synthetic: 'ENS file for tools/winter-commercial-check.js' }; })();
 /* SYNTHETIC GEFS ensemble file (not a forecast), the collector's shape: 3-hourly from 00Z to f168, control + 30 members.
    Member j has 2 m temperature -5 + 0.2 j °C at every step (so the 10th, 50th and 90th percentiles of all 31 are -4.4, -2.0 and
    0.4 °C = 24.08, 28.4 and 32.72 °F), and precipitation, which must never become snow. member30 has no value at 06Z */
@@ -165,7 +170,7 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       { const w = await meteoWords(p); check(!w.length, `airport: no Open-Meteo credit or wording anywhere on the page, folds open (${w.join(' | ')})`); }
       check(!Object.keys(st.restricted).length, `airport: no request to a restricted host (${list(st.restricted)})`);
       check(!Object.keys(st.outside).length, `airport: no request outside the commercial allowlist (${list(st.outside)})`);
-      check(st.points.sort().join() === 'gefs,hrrr,ifs,nbm', `airport: reads exactly the NBM, HRRR, ECMWF IFS and GEFS point files (${st.points.join() || 'none'})`);
+      check(st.points.sort().join() === 'ens,gefs,hrrr,ifs,nbm', `airport: reads exactly the NBM, HRRR, ECMWF IFS, GEFS and ECMWF ENS point files (${st.points.join() || 'none'})`);
       /* parity G2: with no GEFS file the temperature chart stays hidden, and the sources say why */
       check(!(await p.evaluate(() => !!document.querySelector('#ctabs [data-ct=temp]'))) && /NOAA GEFS<\/b>: not used \(point file not published yet\)/.test(await p.evaluate(() => document.getElementById('models').innerHTML)), 'temperature spread: no tab with no GEFS file, named in the sources');
       check(/Not available yet/.test(v.odds) && /NBM's own snow odds/.test(v.odds) && /never turn rain/.test(v.odds) && !/on this plan/.test(v.odds), 'airport: snow odds say "Not available yet", and why');
@@ -325,9 +330,25 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
           labels: ch ? ch.data.labels : [], ds: ch ? ch.data.datasets.map((d) => [d.label, d.data.slice(0, 2).map((x) => Math.round(x * 100) / 100)]) : [], src: document.getElementById('models').textContent,
           amt: document.getElementById('amtCard').textContent + document.getElementById('winterRead').textContent + document.getElementById('daily').textContent }; });
       check(c.shown && c.tabs && c.title === 'Temperature spread: NOAA GEFS ensemble' && c.labels.length === 24 && c.labels[0] === 'Sun 1 AM', `temperature spread: shown, 24 steps in the 72 h window from Sun 1 AM EST (${c.title}; ${c.labels.length}; ${c.labels[0]})`);
-      check(JSON.stringify(c.ds) === JSON.stringify([['10th pct', [24.04, 24.08]], ['90th pct', [32.4, 32.72]], ['Median', [28.22, 28.4]], ['32°F', [32, 32]]]), `temperature spread: 10th, 50th and 90th of the members present (30 at 06Z, 31 at 09Z) (${JSON.stringify(c.ds)})`);
-      check(/NOAA GEFS's 31 members: the 10th, 50th and 90th percentile of 2 m temperature at each 3-hour step, from the members with a value at that step/.test(c.sub) && /At 1 step some members have no value and are left out\./.test(c.sub), `temperature spread: the note, and the step with a missing member (${c.sub})`);
+      check(JSON.stringify(c.ds) === JSON.stringify([['10th pct', [23.72, 24.08]], ['90th pct', [32.36, 32.72]], ['Median', [28.04, 28.4]], ['32°F', [32, 32]]]), `temperature spread: the old tab's weighted percentile (stepped, OpsCore.stats.weightedQuantile) of the members present (30 at 06Z, 31 at 09Z) (${JSON.stringify(c.ds)})`);
+      check(/pooled across NOAA GEFS \(NOAA GEFS 31 members, weight 1; each member weighs its ensemble's weight over its member count, the recipe the earlier page used\), from the members with a value at that step/.test(c.sub) && /ICON and GEM ensembles aren't in our data\./.test(c.sub) && /At 1 step some members have no value and are left out\./.test(c.sub), `temperature spread: the note, and the step with a missing member (${c.sub})`);
       check(/NOAA GEFS run 2026-12-27 00Z · site .* · 31 members, 2 m temperature only · NOAA \(public domain\)/.test(c.src) && !/GEFS/.test(c.amt) && !st.errors.length, 'temperature spread: GEFS in the sources, temperature only; never in the amounts, lead or day by day');
+      await ctx.close(); }
+    /* 4e4. parity G2b (ws0, heads-up#84): GEFS and ECMWF ENS pooled by the old tab's rule (OpsCore.config.winter weights GEFS 1,
+       ENS 1.25, each member its ensemble's weight over its member count; stepped weighted percentile). ENS stops at f60. With both:
+       10th = the 7th coldest GEFS member (-3.8 °C = 25.16 °F; 7 x 1/31 of 1/2.25 first reaches 10%), 50th and 90th = ENS (35.6 °F);
+       after f60, GEFS alone. No IFS file here, so the footer credits ECMWF ENS alone */
+    { const { ctx, p, st } = await open(browser, base, AIRPORT, { files: { nbm: SNOWY, hrrr: SAMPLE.hrrr, ifs: null, gefs: GEFS, ens: ENSF } });
+      await p.click('#ctabs [data-ct=temp]'); await p.clock.runFor(200);
+      const c = await p.evaluate(() => { const ch = Chart.getChart('chart'), L = ch.data.labels, d = (k) => ch.data.datasets.find((x) => x.label === k).data.map((x) => Math.round(x * 100) / 100);
+        return { title: document.getElementById('chartTitle').textContent, sub: document.getElementById('chartSub').textContent, leg: document.getElementById('legend').textContent, L, p10: d('10th pct'), p50: d('Median'), p90: d('90th pct'),
+          foot: (document.querySelector('.foot-attribution') || {}).textContent || '', src: document.getElementById('models').textContent }; });
+      const k60 = c.L.indexOf('Tue 7 AM'), k63 = c.L.indexOf('Tue 10 AM');
+      check(c.title === 'Temperature spread: NOAA GEFS + ECMWF ENS ensembles' && /Members: NOAA GEFS \(31\) \+ ECMWF ENS \(50\)/.test(c.leg), `pooled: title and legend name both ensembles (${c.title}; ${c.leg})`);
+      check(c.p10[0] === 25.16 && c.p50[0] === 35.6 && c.p90[0] === 35.6 && c.p10[1] === 25.16 && c.p50[1] === 35.6 && k60 > 0 && c.p50[k60] === 35.6 && c.p10[k63] === 24.08 && c.p50[k63] === 28.4 && c.p90[k63] === 32.72,
+        `pooled: weighted by the old recipe while both reach, GEFS alone after ENS stops (${c.p10[0]}/${c.p50[0]}/${c.p90[0]}; at ${c.L[k60]} ${c.p50[k60]}; at ${c.L[k63]} ${c.p10[k63]}/${c.p50[k63]}/${c.p90[k63]})`);
+      check(/NOAA GEFS 31 members, weight 1; ECMWF ENS 50 members, weight 1\.25/.test(c.sub) && /From Tue 10 AM only NOAA GEFS has values\./.test(c.sub), `pooled: the note gives each weight and says where ENS stops (${c.sub})`);
+      check(/ECMWF ENS open data \(© ECMWF, CC BY 4\.0\)/.test(c.foot) && !/IFS/.test(c.foot) && /ECMWF ENS run 2026-12-27 00Z · site .* · 50 members, 2 m temperature only · © ECMWF.*licence/.test(c.src) && !st.errors.length, `pooled: ECMWF ENS credited (footer and sources) (${c.foot.slice(-110)})`);
       await ctx.close(); }
     /* 4f. phone with every new column: no sideways scroll */
     { const { ctx, p, st } = await open(browser, base, AIRPORT, { phone: true, files: { nbm: NBM_W, hrrr: HRRR_W, ifs: IFS_W, gefs: GEFS } }), v = await read(p);

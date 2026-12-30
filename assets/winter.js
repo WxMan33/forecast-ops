@@ -3,7 +3,7 @@
   "use strict";
   const O = window.Ops, $ = O.$, C = O.Core, W = C.winter;
   /* the commercial profile credits only what it uses (the footer is drawn by O.shell); ECMWF is added once its file is used */
-  const CREDIT = "Data: NWS forecast and NOAA NBM and HRRR point files (public domain)", ECMWF_CREDIT = " and ECMWF IFS open data (© ECMWF, CC BY 4.0)", BY = ", processed by Forecast Ops";
+  const CREDIT = "Data: NWS forecast and NOAA NBM and HRRR point files (public domain)", BY = ", processed by Forecast Ops";
   if (O.Data.commercial) document.body.dataset.credit = CREDIT + BY;
   O.shell("winter", "Winter");
 
@@ -569,10 +569,11 @@
     renderCommercial();
   }
   /* the window picker (24, 48 or 72 h; "Active event" is not offered on this profile) decides how far the amounts run */
-  const comBuild = () => window.WinterCommercial.build({ ...com.inputs, hours: +$("win").value || 72, P: window.OpsPoint, N: C.nws, tz: com.tz });
+  /* the ensembles' weights are the old Temperature tab's recipe defaults (OpsCore.config.winter: GEFS 1, ECMWF ENS 1.25) */
+  const comBuild = () => window.WinterCommercial.build({ ...com.inputs, hours: +$("win").value || 72, P: window.OpsPoint, N: C.nws, tz: com.tz, ensWeights: C.config.defaultWeights(SPEC) });
   /* the lead card is block content (paragraphs and a list), so it replaces the card's body, as the personal read does */
   /* the footer's credit follows what this load used: ECMWF (CC BY 4.0) only when its point file is in use (ws4, #84 8199470130) */
-  const comCredit = (ifs) => { const t = CREDIT + (ifs ? ECMWF_CREDIT : "") + BY, f = document.querySelector(".foot-attribution"), n = f && f.lastChild;
+  const comCredit = (any, ifs, ens) => { const t = CREDIT + (any ? ` and ECMWF ${[ifs ? "IFS" : "", ens ? "ENS" : ""].filter(Boolean).join(" and ")} open data (© ECMWF, CC BY 4.0)` : "") + BY, f = document.querySelector(".foot-attribution"), n = f && f.lastChild;
     document.body.dataset.credit = t; if (n && n.nodeType === 3 && /Data: NWS forecast/.test(n.textContent)) n.textContent = ` · ${t}`; };
   const comLead = (html) => { $("winterRead").innerHTML = `<div class="section-title" id="wrTitle">How much could stick, and when</div><div id="wrBody" class="wc-leadbox">${html}</div>`; };
   /* the chart card on this profile (parity G2, G3): "Snow per hour" from each model's own hourly snowfall, and the GEFS
@@ -589,7 +590,7 @@
     if (chart) chart.destroy();
     $("chart").parentElement.hidden = false;
     if (cur.id === "temp") {
-      $("chartTitle").textContent = `Temperature spread: ${c.name} ensemble`;
+      $("chartTitle").textContent = `Temperature spread: ${c.name} ensemble${c.name.includes(" + ") ? "s" : ""}`;
       $("chartSub").textContent = c.sub + (c.short ? ` At ${c.short} step${c.short === 1 ? "" : "s"} some members have no value and are left out.` : "");
       const base = O.chartBase({ labels: c.labels, hours: c.hours, nowIdx: -1, unit: "°F", yTitle: "°F" });
       $("chart").setAttribute("aria-label", `${c.name} 2 m temperature: 10th, 50th and 90th percentile`);
@@ -598,7 +599,7 @@
         { label: "90th pct", data: c.p90, borderWidth: 0, pointRadius: 0, fill: "-1", backgroundColor: O.css("--band"), order: 3 },
         { label: "Median", data: c.p50, borderColor: fg, borderWidth: 3, pointRadius: 0, tension: 0.25, order: 1 },
         { label: "32°F", data: c.labels.map(() => 32), borderColor: O.css("--cold"), borderWidth: 1.5, borderDash: [5, 4], pointRadius: 0, hideTip: true, order: 2 }] }, options: base.options, plugins: base.plugins });
-      $("legend").innerHTML = `<span><i class="sw" style="background:${fg};height:4px"></i>Median</span><span><i class="sw" style="background:var(--band);height:10px"></i>10–90% range</span><span><i class="sw" style="background:var(--cold)"></i>Freezing (32°F)</span>`;
+      $("legend").innerHTML = `<span><i class="sw" style="background:${fg};height:4px"></i>Median</span><span><i class="sw" style="background:var(--band);height:10px"></i>10–90% range</span><span><i class="sw" style="background:var(--cold)"></i>Freezing (32°F)</span><span class="wc-members">Members: ${O.esc(c.members)}</span>`;
     } else {
       $("chartTitle").textContent = "Snow per hour, by model";
       $("chartSub").textContent = c.sub;
@@ -622,7 +623,7 @@
     if (!com) { const w = '<p class="msg">Loading the NWS forecast and our NOAA point files…</p>'; $("dailyTitle").closest(".card").hidden = true;
       $("amtCard").innerHTML = `<div class="section-title">Snow and ice amounts</div>${w}`; $("ptCard").innerHTML = `<div class="section-title">Precipitation type</div>${w}`; $("models").innerHTML = ""; comLead(w); return; }
     const r = comBuild();
-    comCredit(!!r.used.ifs);
+    comCredit(r.ecmwf, !!r.used.ifs, (r.ens || []).some((x) => x.total && x.license === "CC-BY-4.0"));
     const oh = WC.oddsHtml(r, com.tz); if (oh) { $("oddsSub").textContent = WC.ODDS_SUB; $("odds").innerHTML = oh; $("odds").classList.add("wc-odds"); } // else the "not available yet" note stays
     /* up to five short percentage columns fit a phone whole, so they skip the column pager (table-pages.js leaves a
        .strip-scroll wrapper alone); with the 8, 10 and 12 in columns it pages like the other detailed tables */
