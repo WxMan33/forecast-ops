@@ -553,11 +553,12 @@
     const WC = window.WinterCommercial, where = { lat: O.location.lat, lon: O.location.lon };
     $("runBtn").disabled = true; O.beginLoad(null); com = null; renderCommercial();
     $("runMsg").className = "msg"; $("runMsg").textContent = "Requesting the NWS forecast and our NOAA point files (commercial profile, no Open-Meteo)…";
-    const [nw, ...files] = await Promise.all([O.Data.loadNWS(where), ...WC.SOURCES.map((s) => O.Data.getJSON(O.Data.pointsUrl(s.file), 10).catch(() => null))]);
+    const [nw, ...all] = await Promise.all([O.Data.loadNWS(where), ...[...WC.SOURCES, ...WC.ENS_SOURCES].map((s) => O.Data.getJSON(O.Data.pointsUrl(s.file), 10).catch(() => null))]);
+    const files = all.slice(0, WC.SOURCES.length), ensFiles = all.slice(WC.SOURCES.length);
     let tz = "UTC"; try { tz = await O.Data.nwsZone(where.lat, where.lon); } catch (e) { /* times stay in UTC */ }
     if (my !== runGen) return;
     $("runBtn").disabled = false;
-    com = { inputs: { nw, files, where, now: Date.now() }, tz };
+    com = { inputs: { nw, files, ensFiles, where, now: Date.now() }, tz };
     const r = comBuild(), n = Object.keys(r.used).length + (r.nwsOk ? 1 : 0);
     O.setChip(n ? "COMMERCIAL" : "NO DATA", n ? undefined : "err");
     O.dataStatus([...(r.nwsOk ? [] : [`NWS: ${r.nwsReason || "no answer"}`]), ...r.missing.map((m) => `${m.name}: ${m.why}`)], tz);
@@ -576,7 +577,7 @@
   const comLead = (html) => { $("winterRead").innerHTML = `<div class="section-title" id="wrTitle">How much could stick, and when</div><div id="wrBody" class="wc-leadbox">${html}</div>`; };
   function renderCommercial() {
     const WC = window.WinterCommercial;
-    $("chartTitle").closest(".card").hidden = true;
+    $("chartTitle").closest(".card").hidden = true; $("tabs").hidden = true;
     ["changes", "tlCard"].forEach((id) => { const el = $(id); if (el) el.hidden = true; });
     $("winterRead").hidden = false;
     $("runBtn").textContent = "Load forecast";
@@ -598,6 +599,22 @@
     const amt = () => { $("amtCard").innerHTML = WC.amountsHtml(r, com.tz, { ten: O.store.get("ops_winter_ten", false) === true }); };
     amt(); $("amtCard").onchange = (ev) => { if (ev.target.classList.contains("wc-ten")) { O.store.set("ops_winter_ten", ev.target.checked); amt(); } };
     $("ptCard").innerHTML = WC.ptypeHtml(r, com.tz);
+    /* temperature spread from the GEFS members (parity G2): the personal page's Temperature tab, on our ensemble file */
+    const tc = WC.tempChart(r, com.tz), cc = $("chartTitle").closest(".card");
+    cc.hidden = !tc;
+    if (tc) {
+      $("chartTitle").textContent = `Temperature spread: ${tc.name} ensemble`;
+      $("chartSub").textContent = tc.sub + (tc.short ? ` At ${tc.short} step${tc.short === 1 ? "" : "s"} some members have no value and are left out.` : "");
+      const fg = O.css("--text"), base = O.chartBase({ labels: tc.labels, hours: tc.hours, nowIdx: -1, unit: "°F", yTitle: "°F" });
+      if (chart) chart.destroy();
+      $("chart").setAttribute("aria-label", `${tc.name} 2 m temperature: 10th, 50th and 90th percentile`); $("chart").parentElement.hidden = false;
+      chart = new Chart($("chart"), { type: "line", data: { labels: tc.labels, datasets: [
+        { label: "10th pct", data: tc.p10, borderWidth: 0, pointRadius: 0, fill: false, order: 3 },
+        { label: "90th pct", data: tc.p90, borderWidth: 0, pointRadius: 0, fill: "-1", backgroundColor: O.css("--band"), order: 3 },
+        { label: "Median", data: tc.p50, borderColor: fg, borderWidth: 3, pointRadius: 0, tension: 0.25, order: 1 },
+        { label: "32°F", data: tc.labels.map(() => 32), borderColor: O.css("--cold"), borderWidth: 1.5, borderDash: [5, 4], pointRadius: 0, hideTip: true, order: 2 }] }, options: base.options, plugins: base.plugins });
+      $("legend").innerHTML = `<span><i class="sw" style="background:${fg};height:4px"></i>Median</span><span><i class="sw" style="background:var(--band);height:10px"></i>10–90% range</span><span><i class="sw" style="background:var(--cold)"></i>Freezing (32°F)</span>`;
+    }
     /* day by day (parity G1): each source's own amounts per local day, lows and highs */
     const dh = WC.dailyHtml(r, com.tz), dc = $("dailyTitle").closest(".card");
     dc.hidden = !dh; $("dailyTitle").textContent = `Day by day, within the ${+$("win").value || 72}-hour window`; $("daily").innerHTML = dh;

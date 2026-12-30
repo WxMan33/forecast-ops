@@ -13,6 +13,9 @@
   const H = 3600e3, CM_IN = 2.54;
   /* ECMWF IFS (open data, CC BY 4.0, credited on the page) gives its own precipitation type; same age limit as point-sources.js */
   const SOURCES = [{ file: "nbm", name: "NBM", maxAgeH: 18 }, { file: "hrrr", name: "HRRR", maxAgeH: 10 }, { file: "ifs", name: "ECMWF IFS", maxAgeH: 24 }];
+  /* ensemble files, read for their members' 2 m temperature only (parity G2): NOAA GEFS, 31 members, public domain. GEFS
+     publishes no snowfall, and its snowfall is never inferred from precipitation */
+  const ENS_SOURCES = [{ file: "gefs", name: "NOAA GEFS", maxAgeH: 18 }];
   /* ECMWF type code 12 is freezing drizzle: named apart from freezing rain (ws2, #84), never merged into it */
   const TYPE = { rain: "Rain", snow: "Snow", sleet: "Sleet", freezing_rain: "Freezing rain", freezing: "Freezing rain", mix: "Mix", freezing_drizzle: "Freezing rain/drizzle" }; // NWS says "freezing"
   const NBM_TYPE = [["snow", "ptype_probability_snow"], ["sleet", "ptype_probability_ice_pellets"], ["freezing_rain", "ptype_probability_freezing_rain"], ["rain", "ptype_probability_rain"]];
@@ -33,6 +36,22 @@
     if (bad.length) return { why: bad[0] };
     return { pay, site };
   }
+
+  /* an ensemble file at the nearest site: its members' values as published (missing members stay missing) */
+  function readEns(s, f, where, P, now) {
+    if (!f) return { why: "point file did not answer" };
+    if (f.error) return { why: f.httpStatus === 404 ? "point file not published yet" : "point file unavailable" };
+    if (!Array.isArray(f.points)) return { why: "point file unreadable" };
+    const site = siteNear(f, where);
+    if (!site) return { why: "no site within 3 km of this location", notHere: true };
+    if (!runFresh(f, s.maxAgeH, now)) return { why: "run older than allowed" };
+    const pay = P.fromNoaaPoints(f, { point: site.id, kind: "ensemble" });
+    if (pay.error) return { why: pay.error };
+    if (!pay.members || !pay.members.temperature_2m) return { why: "no member temperatures in the file" };
+    return { pay, site };
+  }
+  /* a percentile of the values present (equal weight, linear between ranks) */
+  const quant = (xs, q) => { const a = [...xs].sort((x, y) => x - y), h = (a.length - 1) * q, i = Math.floor(h); return a.length ? a[i] + (a[Math.min(i + 1, a.length - 1)] - a[i]) * (h - i) : null; };
 
   /* an accumulation as intervals in inches: each hourly value is the hour ending at its time; longer windows as given.
      Snowfall comes in cm, liquid amounts (ice, freezing rain, snow water) in mm */
@@ -56,7 +75,7 @@
   }
 
   /* everything the page draws, from the NWS answer (OpsData.loadNWS), the two point files and the NWS axis helpers (OpsCore.nws) */
-  function build({ nw, files, where, now, hours = 72, P, N, tz = "UTC" }) {
+  function build({ nw, files, where, now, hours = 72, P, N, tz = "UTC", ensFiles = [] }) {
     const used = {}, missing = [], notHere = [];
     SOURCES.forEach((s, k) => { const r = readSource(s, files[k], where, P, now); if (r.pay) used[s.file] = { ...r, name: s.name, cycle: files[k].cycle }; else (r.notHere ? notHere : missing).push({ name: s.name, why: r.why }); });
     const nwsOk = !!(nw && nw.ok), grid = nwsOk ? nw.parts.grid : null;
@@ -119,6 +138,17 @@
           nbm: tot(nbmSnow, d.s, d.e), nwsSnow: tot(nwsSnow, d.s, d.e), nwsIce: tot(nwsIce, d.s, d.e), nbmT, nwsT };
       });
     })();
+    /* temperature spread (parity G2, heads-up#84 8204094257): at each ensemble step in the window, the 10th, 50th and 90th
+       percentile of the members that have a value at that step (missing members are left out, and counted) */
+    const ens = ENS_SOURCES.map((src, k) => {
+      const r = readEns(src, ensFiles[k], where, P, now);
+      if (!r.pay) return { name: src.name, why: r.why };
+      const M = r.pay.members.temperature_2m, total = M.length, rows = [];
+      r.pay.times.forEach((t, i) => { const m = Date.parse(t); if (m <= s0 || m > e0) return;
+        const xs = M.map((a) => a[i]).filter(fin).map((c) => c * 9 / 5 + 32); if (!xs.length) return;
+        rows.push({ m, n: xs.length, p10: quant(xs, 0.1), p50: quant(xs, 0.5), p90: quant(xs, 0.9) }); });
+      return { name: src.name, cycle: ensFiles[k].cycle, site: r.site, license: r.pay.source.license, total, rows };
+    });
     /* type in 3-hour blocks over the next 48 h (the HRRR's reach): the most common type each source shows in the block */
     const ms = (b) => Array.from({ length: (b.e - b.s) / H }, (_, i) => b.s + (i + 1) * H); // model values: the hours ending inside the block
     const starts = (b) => Array.from({ length: (b.e - b.s) / H }, (_, i) => b.s + i * H); // NWS wording is a state over intervals: each hour's start
@@ -145,7 +175,7 @@
       nbmReach: nbmSnow && nbmSnow.length ? Math.max(...nbmSnow.map((x) => x.e)) : null,
       /* how far each source's snow and its ice amounts reach: a dry headline says no snow, or no ice, only that far (ws4) */
       reachOf: { snow: { nws: lastE(nwsSnow), nbm: lastE(nbmSnow), hrrr: hrrrSnow ? hrrrEnd : null }, ice: { nws: lastE(nwsIce), nbm: lastE(nbmIce), hrrr: hrrrIce ? hrrrEnd : null } },
-      hrrrTotal, range, hrrrEnd, days,
+      hrrrTotal, range, hrrrEnd, days, ens,
       byModel: [
         used.hrrr && (hrrrSnow || hrrrSwe) && { name: "NOAA HRRR", e: hrrrEnd, snow: hrrrSnow ? (hrrrTotal ? hrrrTotal.snow : null) : undefined, swe: hrrrSwe ? (hrrrTotal ? hrrrTotal.swe : null) : undefined },
         used.nbm && { name: "NOAA NBM", e: e0, snow: total.nbm, swe: undefined },
@@ -307,6 +337,15 @@
     return `<thead><tr><th>Day</th><th>Hours (${esc(zone(D[0].s, tz))})</th>${cols.map(([h]) => `<th>${h}</th>`).join("")}</tr></thead><tbody>`
       + D.map((d) => `<tr><td>${day(d)}</td><td>${hrs(d)}</td>${cols.map(([, f]) => `<td>${f(d)}</td>`).join("")}</tr>`).join("") + "</tbody>";
   }
+  /* the temperature chart's datasets and labels (drawn by winter.js with Chart.js), or null with no ensemble */
+  function tempChart(r, tz) {
+    const x = (r.ens || []).find((e) => e.rows && e.rows.length); if (!x) return null;
+    const hr = (m) => +new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", hourCycle: "h23" }).format(new Date(m)) % 24;
+    return { name: x.name, total: x.total, labels: x.rows.map((w) => when(w.m, tz, true)), hours: x.rows.map((w) => hr(w.m)),
+      p10: x.rows.map((w) => w.p10), p50: x.rows.map((w) => w.p50), p90: x.rows.map((w) => w.p90), n: x.rows.map((w) => w.n),
+      sub: `${x.name}'s ${x.total} members: the 10th, 50th and 90th percentile of 2 m temperature at each ${x.rows.length > 1 ? `${(x.rows[1].m - x.rows[0].m) / H}-hour ` : ""}step, from the members with a value at that step (equal weight). The dashed line is 32°F. Model guidance, not the official forecast.`,
+      short: x.rows.filter((w) => w.n < x.total).length };
+  }
   const DAILY_SUB = "Each source's own snowfall and ice for each day of the window (or the part of it inside the window), never computed from precipitation; model guidance beside the official NWS forecast, never blended. n/a: the source doesn't cover the whole day. Lows and highs from the hourly 2 m temperature, shown only when every hour is there.";
   /* NBM's snowfall range: its own 10th, 50th and 90th percentile in each published 6-hour period, as published */
   function rangeHtml(r, tz) {
@@ -347,12 +386,13 @@
       /* each file's own licence: NOAA public domain; ECMWF open data under CC BY 4.0, credited with its attribution */
       ...Object.values(r.used).map((u) => `<li><b>${u.name}</b> run ${iso(u.cycle)} · site ${esc(u.site.name || u.site.id)} · ${u.pay.source.license === "CC-BY-4.0" ? `${esc(u.pay.source.attribution || "© ECMWF")} · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">licence</a>` : "NOAA (public domain)"}</li>`)];
     const not = r.missing.map((m) => `<li><b>${m.name}</b>: not used (${esc(m.why)})</li>`);
+    (r.ens || []).forEach((x) => used.push(x.rows ? `<li><b>${x.name}</b> run ${iso(x.cycle)} · site ${esc(x.site.name || x.site.id)} · ${x.total} members, 2 m temperature only · NOAA (public domain)</li>` : `<li><b>${x.name}</b>: not used (${esc(x.why)})</li>`));
     const here = r.notHere.length ? [`<li class="msg">${r.notHere.map((m) => m.name).join(", ")}: no site near this location; the NWS forecast covers it.</li>`] : [];
     return `<div class="section-title">Sources (commercial profile)</div><ul class="wc-sources">${[...used, ...not, ...here].join("")}</ul>`
       + `<p class="msg" style="margin:6px 0 0">No Open-Meteo request is made on this profile. A source that isn't available is named, never replaced from another provider.</p>`;
   }
 
-  const WinterCommercial = { SOURCES, siteNear, runFresh, readSource, accum, blocks, build, amountsHtml, dailyHtml, DAILY_SUB, ptypeHtml, oddsHtml, ODDS_SUB, lead, leadHtml, sourcesHtml, NOT_AVAILABLE };
+  const WinterCommercial = { SOURCES, siteNear, runFresh, readSource, accum, blocks, build, ENS_SOURCES, amountsHtml, dailyHtml, DAILY_SUB, tempChart, ptypeHtml, oddsHtml, ODDS_SUB, lead, leadHtml, sourcesHtml, NOT_AVAILABLE };
   if (typeof module !== "undefined" && module.exports) module.exports = WinterCommercial;
   root.WinterCommercial = WinterCommercial;
 })(typeof window !== "undefined" ? window : globalThis);

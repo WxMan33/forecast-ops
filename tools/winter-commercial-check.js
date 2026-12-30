@@ -42,6 +42,14 @@ const IFS = (() => { const c0 = Date.parse('2026-12-27T00:00:00Z'), n = 49, time
     attribution: '© ECMWF, ECMWF open data (CC BY 4.0), source www.ecmwf.int; point values extracted by Forecast Ops', times,
     units: { temperature_2m: '°C', ptype: 'category', ptype_code: 'code' }, points: SAMPLE.nbm.points.map(pt), synthetic: 'IFS file for tools/winter-commercial-check.js' }; })();
 const FILES = { nbm: SNOWY, hrrr: SAMPLE.hrrr, ifs: IFS };
+/* SYNTHETIC GEFS ensemble file (not a forecast), the collector's shape: 3-hourly from 00Z to f168, control + 30 members.
+   Member j has 2 m temperature -5 + 0.2 j °C at every step (so the 10th, 50th and 90th percentiles of all 31 are -4.4, -2.0 and
+   0.4 °C = 24.08, 28.4 and 32.72 °F), and precipitation, which must never become snow. member30 has no value at 06Z */
+const GEFS = (() => { const c0 = Date.parse('2026-12-27T00:00:00Z'), times = Array.from({ length: 57 }, (_, i) => new Date(c0 + i * 3 * H).toISOString().slice(0, 16) + 'Z');
+  const mem = (j) => ({ hourly: { temperature_2m: times.map((t) => (j === 30 && t === '2026-12-27T06:00Z' ? null : -5 + 0.2 * j)), precipitation: times.map(() => 1) } });
+  const pt = (p) => ({ id: p.id, lat: p.lat, lon: p.lon, name: p.name, members: Object.fromEntries([['control', mem(0)], ...Array.from({ length: 30 }, (_, k) => [`member${String(k + 1).padStart(2, '0')}`, mem(k + 1)])]) });
+  return { schema: 2, method: 'noaa-points-v1', model: 'gefs', cycle: '2026-12-27T00:00:00Z', generatedAt: '2026-12-27T02:40:00Z', license: 'public-domain', times,
+    units: { temperature_2m: '°C', precipitation: 'mm' }, points: SAMPLE.nbm.points.map(pt), synthetic: 'GEFS file for tools/winter-commercial-check.js' }; })();
 /* SYNTHETIC IFS snow water (not a forecast): ECMWF sf in 3 h windows, as the collector writes it, 3 mm in each of 06-09Z and
    09-12Z (6 mm in all), 0 otherwise. Water only: ECMWF publishes no snowfall depth */
 const IFS_W = JSON.parse(JSON.stringify(IFS));
@@ -157,7 +165,9 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       { const w = await meteoWords(p); check(!w.length, `airport: no Open-Meteo credit or wording anywhere on the page, folds open (${w.join(' | ')})`); }
       check(!Object.keys(st.restricted).length, `airport: no request to a restricted host (${list(st.restricted)})`);
       check(!Object.keys(st.outside).length, `airport: no request outside the commercial allowlist (${list(st.outside)})`);
-      check(st.points.sort().join() === 'hrrr,ifs,nbm', `airport: reads exactly the NBM, HRRR and ECMWF IFS point files (${st.points.join() || 'none'})`);
+      check(st.points.sort().join() === 'gefs,hrrr,ifs,nbm', `airport: reads exactly the NBM, HRRR, ECMWF IFS and GEFS point files (${st.points.join() || 'none'})`);
+      /* parity G2: with no GEFS file the temperature chart stays hidden, and the sources say why */
+      check(v.hiddenPlume && /NOAA GEFS<\/b>: not used \(point file not published yet\)/.test(await p.evaluate(() => document.getElementById('models').innerHTML)), 'temperature spread: hidden with no GEFS file, named in the sources');
       check(/Not available yet/.test(v.odds) && /NBM's own snow odds/.test(v.odds) && /never turn rain/.test(v.odds) && !/on this plan/.test(v.odds), 'airport: snow odds say "Not available yet", and why');
       /* Brad's #261 preview (heads-up#84 8195963580): a plain data-availability label, never "on this plan" (it reads like a paid tier) */
       check(/^Not in our data yet\./.test(v.profiles) && /surface fields only/.test(v.profiles) && !/plan/i.test(v.profiles + v.odds), `airport: profiles say "Not in our data yet", and why; no "plan" wording (${v.profiles.slice(0, 90)})`);
@@ -298,8 +308,19 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       SAME.synthetic = 'snowfall 07-12Z added for tools/winter-commercial-check.js';
       const { ctx, p } = await open(browser, base, AIRPORT, { files: { nbm: SAME, hrrr: HRRR_W, ifs: IFS } }), v = await read(p);
       check(/: snow from Sun 1 AM EST \(NWS; HRRR and NBM guidance\); freezing rain from Sun 1 AM EST \(HRRR guidance\)/.test(v.lead), `same block: NBM is named beside the HRRR, the NWS apart (${(v.lead.match(/forecast in this window[^.]*/) || [''])[0]})`); await ctx.close(); }
+    /* 4e3. parity G2 (heads-up#84 8204094257): the GEFS members' temperature spread, missing members left out and counted */
+    { const { ctx, p, st } = await open(browser, base, AIRPORT, { files: { ...FILES, gefs: GEFS } }), v = await read(p);
+      const c = await p.evaluate(() => { const ch = window.Chart && Chart.getChart('chart'), card = document.getElementById('chartTitle').closest('.card');
+        return { shown: !card.hidden, title: document.getElementById('chartTitle').textContent, sub: document.getElementById('chartSub').textContent, tabs: document.getElementById('tabs').hidden,
+          labels: ch ? ch.data.labels : [], ds: ch ? ch.data.datasets.map((d) => [d.label, d.data.slice(0, 2).map((x) => Math.round(x * 100) / 100)]) : [], src: document.getElementById('models').textContent,
+          amt: document.getElementById('amtCard').textContent + document.getElementById('winterRead').textContent + document.getElementById('daily').textContent }; });
+      check(c.shown && c.tabs && c.title === 'Temperature spread: NOAA GEFS ensemble' && c.labels.length === 24 && c.labels[0] === 'Sun 1 AM', `temperature spread: shown, 24 steps in the 72 h window from Sun 1 AM EST (${c.title}; ${c.labels.length}; ${c.labels[0]})`);
+      check(JSON.stringify(c.ds) === JSON.stringify([['10th pct', [24.04, 24.08]], ['90th pct', [32.4, 32.72]], ['Median', [28.22, 28.4]], ['32°F', [32, 32]]]), `temperature spread: 10th, 50th and 90th of the members present (30 at 06Z, 31 at 09Z) (${JSON.stringify(c.ds)})`);
+      check(/NOAA GEFS's 31 members: the 10th, 50th and 90th percentile of 2 m temperature at each 3-hour step, from the members with a value at that step/.test(c.sub) && /At 1 step some members have no value and are left out\./.test(c.sub), `temperature spread: the note, and the step with a missing member (${c.sub})`);
+      check(/NOAA GEFS run 2026-12-27 00Z · site .* · 31 members, 2 m temperature only · NOAA \(public domain\)/.test(c.src) && !/GEFS/.test(c.amt) && !st.errors.length, 'temperature spread: GEFS in the sources, temperature only; never in the amounts, lead or day by day');
+      await ctx.close(); }
     /* 4f. phone with every new column: no sideways scroll */
-    { const { ctx, p, st } = await open(browser, base, AIRPORT, { phone: true, files: { nbm: NBM_W, hrrr: HRRR_W, ifs: IFS_W } }), v = await read(p);
+    { const { ctx, p, st } = await open(browser, base, AIRPORT, { phone: true, files: { nbm: NBM_W, hrrr: HRRR_W, ifs: IFS_W, gefs: GEFS } }), v = await read(p);
       check(!v.overflow && !st.errors.length && v.amt.length > 1, `fields, phone: no sideways scroll, no errors (${v.amt.length} rows)`);
       await p.tap('input.wc-ten'); await p.clock.runFor(200);
       check(await p.evaluate(() => document.querySelectorAll('table.wc-swe tr:first-child th').length === 4 && document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'fields, phone: the 10:1 column fits too'); await ctx.close(); }
