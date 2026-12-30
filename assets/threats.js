@@ -584,7 +584,7 @@
     h += `<div class="px-h"><span>Outlook areas · Day ${d}</span><span>${ol[0] ? "issued " + esc(T.fmtZ(ol[0].issued)) : ""}</span></div>`
       + (ol.length ? ol.slice().sort((a, b) => FX.ERO_CATS.indexOf(b.category) - FX.ERO_CATS.indexOf(a.category)).map((p) => item(p, { tag: at && p.id === at.id ? "Highest category at the venue" : "" })).join("") : `<p class="px-empty">${esc(eroDayWord(d))}</p>`);
     h += outlookNotice("ero" + d);
-    h += `<p class="lg-note">Rainfall · 5 days shows only WPC's Excessive Rainfall Outlook. Current NWS warnings and SPC outlooks are not drawn here: see Active now and Days 1–3.</p>`;
+    h += `<p class="lg-note">Rainfall · 5 days shows only WPC's Excessive Rainfall Outlook. Current NWS warnings, radar and SPC outlooks are not drawn here: see Active now and Days 1–3.</p>`;
     return h;
   }
   function firePanel() {
@@ -1728,7 +1728,7 @@
     if (avOnly() && !S.sel && !S.point) { const a = avSummary(); return [a.head, a.sub]; }
     if (!S.pin && !S.sel && !S.point && !viewDay() && !winterView() && !fireView() && !rainView()) { const n = active().length; return ["National map", n ? n + " active · tap for the list" : srcOn("alerts") ? "Nothing active for the layers on" : "Open Layers to add warnings"]; }
     if (S.sel) { const p = byId(S.sel); return p ? [p.kind === "outlook" ? "Day " + p.day + " · " + olabel(p) : p.title, "Tap for details"] : ["", ""]; }
-    if (rainView()) { const at = T.outlookAt(eroOut(S.rday), [venue.lon, venue.lat]); return ["Excessive rainfall at " + venue.name + " · WPC Day " + S.rday, at ? lastKnownArea("ero" + S.rday, FX.ERO_NAME[at.category] + " risk (" + (FX.ERO_CATS.indexOf(at.category) + 1) + " of 4)") : eroDayWord(S.rday)]; }
+    if (rainView()) { const at = T.outlookAt(eroOut(S.rday), [venue.lon, venue.lat]); return ["Excessive rainfall at " + venue.name + " · WPC Day " + S.rday, at ? lastKnownArea("ero" + S.rday, FX.ERO_NAME[at.category] + " risk (" + (FX.ERO_CATS.indexOf(at.category) + 1) + " of 4)") : eroOut(S.rday).length ? "Below Marginal (no area at the venue)" : eroDayWord(S.rday)]; }
     if (fireView()) { const a = fireAt(S.fday), top = a.windrh || a.dryt; return ["Fire weather at " + venue.name + " · " + FDAY_NAME(S.fday), top ? lastKnownArea("fire" + S.fday, fireCatText(top)) : sayNone("fire" + S.fday, "No fire weather area at the venue", "Fire weather")]; }
     if (winterView()) { const w = curWin(), o = w ? venueWssi().get(w.start) || {} : {}, lv = topLevel(o); return ["Winter outlook at " + venue.name, w ? winShort(w) + " · " + (lv ? pctTxt(o[lv]) + " at least " + (lv === "WWA" ? "winter weather" : WLEVEL_LABEL[lv]) : "under 30% for any level") : "Loading"]; }
     if (viewDay()) { const o = T.outlookAt(outlooks(viewDay()), [venue.lon, venue.lat]); return ["Day " + viewDay() + " at " + venue.name, o ? lastKnownArea("day" + viewDay(), "Highest: " + T.outlookLabel(o.category)) : olUnknown(viewDay()) || sayNone("day" + viewDay(), "No severe risk area", "Severe risk")]; }
@@ -1955,7 +1955,7 @@
   }
   function ensureRadar() {
     if (!map || !mapLoaded) return;
-    const on = S.radar && isLive() && !!Live.radarTime;
+    const on = S.radar && isLive() && !!Live.radarTime && !rainView(); // Rainfall · 5 days: no current radar under a future outlook
     if (!on) { if (radar.timer) { clearInterval(radar.timer); radar.timer = null; } radar.state = "off"; if (map.getLayer("radar")) map.setLayoutProperty("radar", "visibility", "none"); return; }
     if (!radar.timer) { radar.state = radar.lastOk ? radar.state : "loading"; radarTick(); radar.timer = setInterval(radarTick, 5 * 60e3); }
     if (!radar.valid) return;

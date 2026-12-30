@@ -26,9 +26,11 @@ const ALERTS = { type: "FeatureCollection", features: [{ type: "Feature", geomet
   severity: "Moderate", certainty: "Likely", urgency: "Expected", areaDesc: "Coastal zone (TEST REPLAY)", affectedZones: [], geocode: { UGC: [], SAME: [] }, references: [],
   parameters: { VTEC: [`/O.NEW.KILN.CF.W.0002.${vt(NOW - H)}-${vt(NOW + 6 * H)}/`] } } }] };
 const d1 = Date.parse("2026-12-03T12:00:00Z");
-/* Day 1 Slight and Day 4 Marginal at the venue, Days 2-3 "None Expected"; Day 5 fails (see the route) */
+/* Day 1 Slight and Day 4 Marginal at the venue, Day 3 Marginal far away, Day 2 "None Expected"; Day 5 fails (see the route) */
 const ERO = (day) => ({ type: "FeatureCollection", features: day === 4
   ? [{ type: "Feature", geometry: box(V.lon + 0.3, V.lat, 2.5, 1.6), properties: { OUTLOOK: "Marginal Risk (at least 5%)", ISSUE_TIME: sp(NOW - 5 * H), START_TIME: sp(d1 + 3 * 24 * H), END_TIME: sp(d1 + 4 * 24 * H) } }]
+  : day === 3 // an area far from the venue (Texas): the venue is below Marginal
+  ? [{ type: "Feature", geometry: box(-97.5, 31, 1.5, 1), properties: { OUTLOOK: "Marginal Risk (at least 5%)", ISSUE_TIME: sp(NOW - 4 * H), START_TIME: sp(d1 + 2 * 24 * H), END_TIME: sp(d1 + 3 * 24 * H) } }]
   : day === 1
   ? [{ type: "Feature", geometry: box(V.lon, V.lat, 2, 1.4), properties: { OUTLOOK: "Slight Risk (at least 15%)", ISSUE_TIME: sp(NOW - 3 * H), START_TIME: sp(d1), END_TIME: sp(d1 + 24 * H) } }]
   : [{ type: "Feature", geometry: { type: "Point", coordinates: [-98, 39] }, properties: { OUTLOOK: "None Expected", ISSUE_TIME: sp(NOW - 3 * H), START_TIME: sp(d1 + (day - 1) * 24 * H), END_TIME: sp(d1 + day * 24 * H) } }] });
@@ -111,11 +113,19 @@ const settle = (p) => p.evaluate(async () => { const m = window.__threats.map; a
     ok(`${dev}: Rainfall · 5 days, Day 4: draws WPC's Day 4 area and nothing current`, s.view === "rain" && s.ero > 0 && s.alerts === 0 && /Day 4/.test(r4.lg), { s, lg: r4.lg });
     const pc = await p.evaluate(() => getComputedStyle(document.getElementById("txPeek")).getPropertyValue("--peek-c").trim().toUpperCase());
     ok(`${dev}: Day 4: the phone sheet's colour bar is the outlook's own Marginal green, not a warning colour`, pc === "#8BD28B", pc);
+    const rad = await p.evaluate(() => { const T = window.__threats; return { on: T.S.radar, vis: T.map.getLayer("radar") ? T.map.getLayoutProperty("radar", "visibility") : "absent" }; });
+    await p.evaluate(() => { const T = window.__threats; T.S.rday = 3; T.drawAll(); }); await settle(p);
+    const pk3 = await p.evaluate(() => (document.getElementById("txPeek2") || {}).textContent || "");
+    await p.evaluate(() => { const T = window.__threats; T.S.rday = 4; T.drawAll(); }); await settle(p);
+    ok(`${dev}: Day 3 (an area, none at the venue): the phone sheet says Below Marginal, never blank`, /Below Marginal/.test(pk3), pk3);
+    ok(`${dev}: Day 4: no current radar drawn under the future outlook`, rad.vis !== "visible", rad);
     ok(`${dev}: Day 4: the venue's category and the product's own valid period and issue time`, /Marginal risk \(1 of 4\)/.test(r4.panel) && /Dec 6/.test(r4.valid) && /Dec 7/.test(r4.valid) && /issued/.test(r4.valid), { valid: r4.valid, panel: r4.panel.slice(0, 300) });
     await p.evaluate(() => { const b = document.querySelector("[data-rday='5']"); if (b) b.click(); });
     await settle(p);
     s = await state(p);
     const r5 = await p.evaluate(() => (document.getElementById("txPanelBody") || {}).textContent || "");
+    const pk5 = await p.evaluate(() => (document.getElementById("txPeek2") || {}).textContent || "");
+    ok(`${dev}: Day 5 failed: the phone sheet says not available too`, /not available/i.test(pk5), pk5);
     ok(`${dev}: Day 5 failed to load: says not available, never no risk`, s.ero === 0 && /not available/i.test(r5) && /Not a sign of no risk/.test(r5) && !/No excessive rainfall area/.test(r5), r5.slice(0, 400));
     await p.evaluate(() => { const b = document.querySelector("[data-rday='2']"); if (b) b.click(); });
     await settle(p);
