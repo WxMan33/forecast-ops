@@ -18,7 +18,8 @@
     { id: "temp", label: "Temperature", v: "temperature_2m", unit: "°F", nws: true },
     { id: "dew", label: "Dew point", v: "dew_point_2m", unit: "°F", nws: true },
     { id: "feel", label: "Feels like", v: "apparent_temperature", unit: "°F", nws: true },
-    { id: "pop", label: "Precip chance", v: "precipitation_probability", unit: "%", min: 0, max: 100, nws: true },
+    /* commercial: the only hourly precipitation probability is NBM's own (NBM PoP, first 48 h), so it says so */
+    { id: "pop", label: O.Data.commercial ? "Precip chance (NBM)" : "Precip chance", v: "precipitation_probability", unit: "%", min: 0, max: 100, nws: true },
     { id: "qpf", label: "Precip (accum.)", v: "precipitation", unit: "in", accum: true, dec: 2, nwsAcc: "qpf" },
     { id: "snow", label: "Snow (accum.)", v: "snowfall", unit: "in", accum: true, dec: 1, nwsAcc: "snow" },
     { id: "wind", label: "Wind", v: "wind_speed_10m", unit: "mph", zero: true, nws: true },
@@ -395,7 +396,7 @@
       { label: "Temp", cell: (w) => { const r = row(w); return r.lo == null ? "—" : `<span class="lo">${r.lo.toFixed(0)}°</span>–<span class="hi">${r.hi.toFixed(0)}°</span>`; } },
       { label: "Feels like (min)", cell: (w) => f(row(w).feel, 0, "°") },
       { label: "Precip", cell: (w) => { const r = row(w); return `${r.qpf == null && r.qpfWin ? `<span data-qpf-range title="${O.esc(qpfRangeTip)}">${qpfRangeText(r.qpfWin)}</span>` : f(r.qpf, 2, '"')}${r.qpf != null && r.qpfWin && qpfRangeWide(r.qpfWin) ? ` <span class="msg" data-qpf-range title="${O.esc(qpfRangeTip)}">counting the 3/6-h window models: ${qpfRangeText(r.qpfWin)}</span>` : ""}${r.qpfBounds ? ` <span class="msg" title="NWS intervals cross this phase's edges. Its share was prorated assuming a uniform rate; with NWS at its lower or upper bound the blend is this range.">(${r.qpfBounds[0].toFixed(2)}–${r.qpfBounds[1].toFixed(2)})</span>` : ""}`; } },
-      { label: "Max hourly chance", cell: (w) => O.pct5(row(w).pop) },
+      { label: O.Data.commercial ? "Max hourly NBM PoP" : "Max hourly chance", cell: (w) => O.pct5(row(w).pop) },
       { label: "Snow", cell: (w) => { const v = row(w).sn; return v != null && v >= 0.05 ? f(v, 1, '"') : "—"; } },
       { label: "Peak gust", cell: (w) => f(row(w).gust, 0, " mph") },
       { label: "Temp agreement", cell: (w) => { const a = row(w).ag; return `${meter(a.level)}${a.word}`; } },
@@ -677,7 +678,7 @@
       word, note: `${C.blend.PRESETS[preset].label} · next 24 h`,
       stats: [
         { num: `${f(lo, 0, "°")} / ${f(hi, 0, "°")}`, unit: "lo / hi" },
-        { num: f(qpf, 2, '"'), unit: `precip · max hourly ${O.pct5(pop)}` },
+        { num: f(qpf, 2, '"'), unit: `precip · max hourly ${O.Data.commercial ? "NBM PoP " : ""}${O.pct5(pop)}` },
         { num: f(gust, 0, " mph"), unit: "peak gust" },
       ],
     });
@@ -690,7 +691,7 @@
     $("tiles").innerHTML = [
       [clock.forward ? "Tonight low" : clock.dayLead ? "Today high" : "Blend now", f(clock.forward ? nightRow?.lo : clock.dayLead ? todayRow?.hi : tNow, 0, "°F"), clock.forward ? "Upcoming night hours · through 6 AM" : clock.dayLead ? "Upcoming daytime hours · through 6 PM" : spreadNow ? `sources ${spreadNow[0].toFixed(0)}–${spreadNow[1].toFixed(0)}° · not an observation` : "not an observation"],
       [clock.forward ? "Tomorrow high" : clock.dayLead ? "Tonight low" : "24 h low / high", clock.forward ? f(dayRow?.hi,0,"°F") : clock.dayLead ? f(nightRow?.lo,0,"°F") : `${f(lo, 0, "°")} / ${f(hi, 0, "°")}`, clock.forward ? "6 AM–6 PM local" : clock.dayLead ? "6 PM–6 AM local" : `${tm.length} sources in blend`],
-      ["24 h precip", f(qpf, 2, '"'), `max hourly chance ${O.pct5(pop)}`],
+      ["24 h precip", f(qpf, 2, '"'), `max hourly ${O.Data.commercial ? "NBM PoP" : "chance"} ${O.pct5(pop)}`],
       ["24 h snow", sn != null && sn >= 0.05 ? f(sn, 1, '"') : "—", "blended snow"],
       ["Peak gust", f(gust, 0, " mph"), "blended, next 24 h"],
       [clock.forward ? "Tomorrow's temp agreement" : "Today's temp agreement", today ? today.ag.word : "—", today && today.ag.n > 1 ? `highs ${today.ag.lo.toFixed(0)}–${today.ag.hi.toFixed(0)}°` : "needs 2+ models"],
