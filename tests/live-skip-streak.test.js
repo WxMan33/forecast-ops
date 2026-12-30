@@ -47,6 +47,42 @@ ok(iPrev > live.indexOf("node tests/live.test.js") && iPrev < iGuard && iGuard <
 ok((live.match(/if: always\(\) && github\.event_name == 'schedule'/g) || []).length === 2, "both streak steps run on scheduled runs only, and even when the live test failed");
 ok(/run: node tools\/live-skip-streak\.js tests\/out\/live-summary\.json tests\/out\/prev\/live-summary\.json/.test(live), "the guard reads this run's and the previous run's summary");
 ok(/runs\?event=schedule&branch=main/.test(live) && /select\(\.id != \$GITHUB_RUN_ID\)/.test(live) && /\.name == "live-summary"/.test(live) && /name: live-summary\n\s+path: tests\/out\/live-summary\.json/.test(live), "the previous run is the last other scheduled run on main, and its artifact is the one this job uploads");
+/* the previous-summary step itself, run as the workflow runs it, with a stub gh: a run that is found but whose summary can't
+   be read warns (the count would otherwise start over silently, ws3's note); no previous run says so without a warning;
+   a readable summary is unpacked */
+{
+  const m = /- name: Previous scheduled run's live summary\n[\s\S]*?\n        run: \|\n([\s\S]*?)\n      - name: /.exec(live);
+  ok(!!m, "the previous-summary step's script is found");
+  const script = m ? m[1].replace(/^ {10}/gm, "") : "exit 9";
+  const D = fs.mkdtempSync(path.join(os.tmpdir(), "skip-prev-")), bin = path.join(D, "bin"); fs.mkdirSync(bin);
+  /* stub gh: GH_RUNS answers the runs lookup, GH_ART the artifacts lookup, GH_ZIP=1 serves a zip holding a summary */
+  fs.writeFileSync(path.join(bin, "gh"), `#!/bin/bash
+case "$*" in
+  *"/runs?"*) [ -n "$GH_RUNS" ] && echo "$GH_RUNS"; exit 0 ;;
+  *"/artifacts --jq"*|*"/artifacts "*) [ "$GH_ART" = fail ] && exit 1; [ -n "$GH_ART" ] && echo "$GH_ART"; exit 0 ;;
+  *"/zip"*) [ "$GH_ZIP" = 1 ] || exit 1; cat "$ZIPFILE"; exit 0 ;;
+esac
+exit 1
+`, { mode: 0o755 });
+  const zdir = path.join(D, "z"); fs.mkdirSync(zdir); fs.writeFileSync(path.join(zdir, "live-summary.json"), JSON.stringify({ at: "prev", skipped: [] }));
+  const zip = path.join(D, "s.zip"); const hasZip = cp.spawnSync("zip", ["-q", "-j", zip, path.join(zdir, "live-summary.json")]).status === 0;
+  const step = (env) => { const w = fs.mkdtempSync(path.join(D, "w-")); const r = cp.spawnSync("bash", ["-e", "-c", script], { cwd: w, encoding: "utf8",
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GITHUB_REPOSITORY: "o/r", GITHUB_RUN_ID: "1", RUNNER_TEMP: w, ZIPFILE: zip, GH_RUNS: "", GH_ART: "", GH_ZIP: "", ...env } });
+    return { ...r, have: fs.existsSync(path.join(w, "tests/out/prev/live-summary.json")) }; };
+  const warn = /::warning::Previous scheduled run 42 was found but its live-summary could not be read/;
+  let r = step({});
+  ok(r.status === 0 && !/::warning::/.test(r.stdout) && /no previous scheduled run/.test(r.stdout), `no previous run: no warning, says counts start (${r.stdout.trim()})`);
+  r = step({ GH_RUNS: "42" });
+  ok(r.status === 0 && warn.test(r.stdout), `run found, no live-summary artifact (expired or missing): warns (${r.stdout.trim()})`);
+  r = step({ GH_RUNS: "42", GH_ART: "fail" });
+  ok(r.status === 0 && warn.test(r.stdout), `run found, artifact lookup fails: warns, and the step itself still passes (${r.stdout.trim()})`);
+  r = step({ GH_RUNS: "42", GH_ART: "7" });
+  ok(r.status === 0 && warn.test(r.stdout), `run found, artifact download fails: warns (${r.stdout.trim()})`);
+  if (hasZip) { r = step({ GH_RUNS: "42", GH_ART: "7", GH_ZIP: "1" });
+    ok(r.status === 0 && r.have && !/::warning::/.test(r.stdout), `run found and its summary unpacked: no warning (${r.stdout.trim()} ${r.stderr.trim()})`); }
+  else ok(false, "zip is available to build the test artifact");
+  fs.rmSync(D, { recursive: true, force: true });
+}
 const LT = fs.readFileSync(path.join(__dirname, "live.test.js"), "utf8");
 ok(/skipped\.push\(what\)/.test(LT) && /skips, skipped,/.test(LT), "live.test.js records every skipped block in its summary");
 console.log(fails ? `${fails}/${checks} skip-streak checks failed` : `ok - ${checks} skip-streak checks passed`);

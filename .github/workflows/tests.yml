@@ -144,7 +144,9 @@ jobs:
           prev=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/tests.yml/runs?event=schedule&branch=main&per_page=10" --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID)][0].id // empty" || true)
           art=$([ -n "$prev" ] && gh api "repos/$GITHUB_REPOSITORY/actions/runs/$prev/artifacts" --jq '[.artifacts[] | select(.name == "live-summary" and (.expired | not))][0].id // empty' || true)
           if [ -n "$art" ] && gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$art/zip" > "$RUNNER_TEMP/prev.zip"; then unzip -o -q "$RUNNER_TEMP/prev.zip" -d tests/out/prev || true; fi
-          ls tests/out/prev/live-summary.json 2>/dev/null || echo "no previous scheduled summary (run ${prev:-none}): counts start here"
+          if [ ! -f tests/out/prev/live-summary.json ]; then
+            if [ -n "$prev" ]; then echo "::warning::Previous scheduled run $prev was found but its live-summary could not be read: the consecutive-skip count starts over this run"; else echo "no previous scheduled run: counts start here"; fi
+          fi
       - name: Fail after 3 consecutive scheduled skips of the same block
         if: always() && github.event_name == 'schedule'
         run: node tools/live-skip-streak.js tests/out/live-summary.json tests/out/prev/live-summary.json
