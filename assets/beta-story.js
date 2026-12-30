@@ -239,7 +239,7 @@
        amount is a window that straddles the part (qpfRanged). A missing chance with a real amount is assessed by the amount,
        and hours with no guidance at all keep the existing "guidance is incomplete" wording (EventLead.gaps), as before. Such a part is never called "no concern". Levels and thresholds are unchanged. */
     const rainOpen = live.filter((p) => p.levels.rain === 0 && !fin(p.r.chanceV) && (p.r.chanceOpen || (!fin(p.r.qpf) && p.r.qpfRanged)));
-    const unassessed = !rainOpen.length ? null : { key: "rain", phases: rainOpen.map((p) => p.label), open: rainOpen.some((p) => p.r.chanceOpen),
+    const unassessed = !rainOpen.length ? null : { key: "rain", phases: rainOpen.map((p) => p.label), open: rainOpen.some((p) => p.r.chanceOpen), short: "rain not assessed (forecasts give 3- to 6-hour rain totals here)",
       text: `Rain not assessed for ${rainOpen.length === live.length ? "this window" : rainOpen.map((p) => (["Setup", "Gates", "Event", "Teardown"].includes(p.label) ? `the ${p.label.toLowerCase()}` : p.label)).join(" and ")} (${"forecasts give 3- to 6-hour rain totals here"}).` };
     return { ev, phases: rows, all, hours, concerns, top: concerns[0] || null, coverage, thresholds: thr, spans, custom, unassessed };
   }

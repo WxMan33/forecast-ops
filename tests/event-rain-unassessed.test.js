@@ -34,6 +34,13 @@ check("a dry window resolves: a real 0% ensemble chance and the normal all-clear
 check("no ensemble at all but a real amount: rain is assessed by the amount, as before (the normal all-clear)", () => {
   const c = S.context({ C, T, B: { times: ms.map((m) => C.time.toLocal(m, TZ)), ms, tz: TZ, dtimes: [], models: { d: det } }, ws: { d: 1 }, rules: null, now: at(0, 10) }), b = S.eventBrief(c, ev);
   assert.equal(b.unassessed, null); assert.match(S.decision(b).text, /No weather concern/); });
+check("alongside another concern (gusts), the unassessed rain still gets its own plan and watch line; the headline stays the gust concern", () => {
+  const gusty = { ...det, h: { ...det.h, wind_gusts_10m: ms.map((m) => (m === at(1, 10) ? 38 : 10)) } };
+  const c = S.context({ C, T, B: { times: ms.map((m) => C.time.toLocal(m, TZ)), ms, tz: TZ, dtimes: [], models: { d: gusty, e: { kind: "ens", members: [0.2, 0.15, 0, 0.3].map(member) } } }, ws: { d: 1, e: 1 }, rules: null, now: at(0, 10) });
+  const b = S.eventBrief(c, ev); assert.equal(b.top && b.top.key, "wind"); assert.ok(b.unassessed);
+  const A = { items: [{ key: "wind", label: "Wind", word: "Plan for it", level: 2, phases: ["Event"], windows: [], phaseOnly: ["Event"] }] };
+  assert.ok(U.planLines(A, b, { state: "ok", base: "Low" }, TZ, (v) => v + "%").some((l) => l.key === "unassessed" && l.text === b.unassessed.text), "plan line");
+  assert.ok(U.watchLines({ A, b, T: null, lightAll: { state: "ok", base: "Low" }, tz: TZ }).some((l) => l.key === "unassessed" && l.text === b.unassessed.text), "watch line"); });
 check("rain levels are unchanged: the same inputs score the same level as before", () => {
   assert.equal(S.HAZARDS.rain.level({ chanceV: null, qpf: 0.01 }), 0); assert.equal(S.HAZARDS.rain.level({ chanceV: null, qpf: 0.02 }), 1); assert.equal(S.HAZARDS.rain.level({ chanceV: 0.2, qpf: null }), 1); });
 console.log(`ok - ${n} rain-not-assessed checks passed`);

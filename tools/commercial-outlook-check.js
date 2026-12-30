@@ -154,10 +154,11 @@ async function event(browser, base, ev, opts) { const { ctx, p, st } = await ope
       const seen = async (wet) => { const { ctx, p, st } = await open(browser, base, { events: [ev], points: files(wet), gridPatch });
         await p.goto(`${base}/event-beta.html?ev=${ev.id}`); await settle(p); await p.clock.runFor(1000);
         const r = await p.evaluate(() => ({ decision: (document.getElementById('decision') || {}).textContent || '', parts: [...document.querySelectorAll('.bx-phase .ps')].map((x) => x.textContent.replace(/\s+/g, ' ').trim()),
-          none: (document.querySelector('[data-none]') || {}).textContent || '', all: document.body.innerText })); await ctx.close(); return { ...r, errors: st.errors }; };
+          none: (document.querySelector('[data-none]') || {}).textContent || '', rainRow: ((document.querySelector('#keys dd.ev-c') || {}).textContent || '').replace(/\s+/g, ' '), all: document.body.innerText })); await ctx.close(); return { ...r, errors: st.errors }; };
       const w = await seen(6), d = await seen(0);
       check(/^Rain not assessed for this window/.test(w.decision.trim()) && !/no weather concern/i.test(w.decision) && !/no weather concerns? (flagged|for)/i.test(w.all),
         `rain not assessed: a 1-hour event inside a wet 3-hour ensemble window, NWS 79%, amounts dry, says so and never "No weather concern" ("${w.decision.trim().slice(0, 110)}")`);
+      check(/rain not assessed/.test(w.rainRow) && !/no rain concern/.test(w.rainRow), `rain not assessed: the Rain chance row says so, not "no rain concern for the plan" (${w.rainRow.slice(0, 120)})`);
       check(w.parts.some((x) => /Rain not assessed/.test(x)) && !w.parts.some((x) => /No concern found/.test(x)), `rain not assessed: the part row says "Rain not assessed", not "No concern found" (${w.parts.join(' | ').slice(0, 120)})`);
       check(/^No (weather )?concern/i.test(d.decision.trim()) && !/not assessed/i.test(d.all), `rain not assessed: the same event with every window dry keeps the normal all-clear ("${d.decision.trim().slice(0, 90)}")`);
       check(!w.errors.length && !d.errors.length, `rain not assessed: no page errors${(w.errors[0] || d.errors[0]) ? ' (' + (w.errors[0] || d.errors[0]) + ')' : ''}`); }

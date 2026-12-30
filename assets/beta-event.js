@@ -412,7 +412,7 @@
       /* the next model update, on its own line under the callouts: it comes from this browser's model metadata */
       { const m = $("modelNext"); if (m) { m.hidden = !mu; m.textContent = mu ? `Next model update: ${String(mu.name).replace(/ \(.*\)$/, "")}, ${fmt.time(mu.at, tz)}` : ""; } }
       setTimeout(refreshCheck, 0);
-      $("keys").innerHTML = callouts({ A, PS, live, peak, lightAll, op, R, tz, now, gapText: G.incompleteRain, gapAll: G.incomplete, PR: plannerRows(PL) });
+      $("keys").innerHTML = callouts({ A, PS, live, peak, lightAll, op, R, tz, now, gapText: G.incompleteRain, gapAll: G.incomplete, PR: plannerRows(PL), un: b.unassessed });
     }
     $("coverage").querySelectorAll("[data-remind]").forEach((a) => a.addEventListener("click", () => U.track("reminder_exported", { via: a.dataset.remind })));
     earlyOutlook(res, R, around);
@@ -507,7 +507,7 @@
      another hazard ranks higher), then the next check. Values come from the briefing engine and the attention model. ---- */
   /* where a rain chance came from: an NWS period chance (6 or 12 h, repeated per hour) is named so, not "hourly" */
   const popSrcNote = (pk) => { const s = pk && C.blend.popSource ? C.blend.popSource(pk.src) : null; return s ? ` <span class="bx-note" data-pop-src="${s.key}">${esc(s.text)}</span>` : ""; };
-  function callouts({ A, PS, live, peak, lightAll, op = null, R, tz, now, gapText = "", gapAll = "", PR = plannerRows(null) }) {
+  function callouts({ A, PS, live, peak, lightAll, op = null, R, tz, now, gapText = "", gapAll = "", PR = plannerRows(null), un = null }) {
     /* the lead above already gives the primary concern's hours; its callout keeps only where in the schedule it falls */
     const item = (k) => A.items.find((x) => x.key === k), when = (it) => { const f = BUI.focusOf(it, A.phases), lead = A.items[0] === it && f.text;
       return [f.text, f.from != null && !lead ? fmt.span(f.from, f.to, tz) : ""].filter(Boolean).join(" · "); };
@@ -523,7 +523,7 @@
     /* the rain number is the highest single-hour chance of rain (HourlyModel.phaseSummaries peakPop), so it says so */
     const rainDd = rain ? `<dd${tierCls(rain)}>Up to ${esc(U.pct(peak ? peak.v : (rain.peak && rain.peak.v)))} in the likeliest hour${popSrcNote(peak)}${sub(rain)}</dd>`
       : peak && gapText ? `<dd class="ev-c" data-incomplete>Up to ${esc(U.pct(peak.v))} in hours with guidance${popSrcNote(peak)}<span class="bx-note">${esc(gapText)}.</span></dd>`
-      : peak ? `<dd class="ev-c">${(() => { const s = C.blend.popSource ? C.blend.popSource(peak.src) : null; return s && s.key === "nws" ? `<span data-pop-src="nws">${esc(s.text)}</span>` : s ? `Peak hourly (<span data-pop-src="mixed">${esc(s.text)}</span>)` : "Peak hourly"; })()} ${esc(U.pct(peak.v))}<span class="bx-note">${esc(fmt.day(peak.at, tz))}, ${esc(BUI.hourWindow(peak.at, tz))} · no rain concern for the plan</span></dd>`
+      : peak ? `<dd class="ev-c">${(() => { const s = C.blend.popSource ? C.blend.popSource(peak.src) : null; return s && s.key === "nws" ? `<span data-pop-src="nws">${esc(s.text)}</span>` : s ? `Peak hourly (<span data-pop-src="mixed">${esc(s.text)}</span>)` : "Peak hourly"; })()} ${esc(U.pct(peak.v))}<span class="bx-note">${esc(fmt.day(peak.at, tz))}, ${esc(BUI.hourWindow(peak.at, tz))} · ${un ? `<span data-unassessed>${esc(un.short)}</span>` : "no rain concern for the plan"}</span></dd>`
       : `<dd class="ev-c">${live.length ? "Unavailable" : "Not in range yet"}<span class="bx-note">${live.length ? "No hourly rain chance came back for these hours (not zero). Try <span aria-hidden='true'>↻</span> later." : ""}</span></dd>`;
     const lnote = gapAll && lightAll.limited && lightAll.base === "Low" ? "Low is not zero; some hours have no data." : lightAll.note; // shorter when the lead already names the missing hours
     /* NBM thunder tiers on the commercial profile are placeholders until reviewed: said on the row itself */
