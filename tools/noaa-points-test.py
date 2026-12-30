@@ -39,7 +39,11 @@ assert not m.plain(["1", "0", "d", "TMP", "2 m above ground", "9 hour fcst", "EN
 root = Path(__file__).with_name("points")
 for f in ("points.json", "region-snowmaking.json"):
     assert m.load_points(root / f), f"{f} must pass its own validator"
-assert [p["id"] for p in m.load_points(root / "points.json")] == ["cvg", "den"], "no sites added by this change"
+# demo-a and demo-b: the Snowmaking resort screens' two public demo points (the Region file has them too), for NBM past
+# HRRR's 48 h and the GFS and IFS comparisons
+assert [p["id"] for p in m.load_points(root / "points.json")] == ["cvg", "den", "v001", "demo-a", "demo-b"], "the listed sites, no others"
+assert m.load_points(root / "points.json")[2] == {"id": "v001", "name": "v001", "lat": 39.08, "lon": -84.5351, "kind": "venue"}, \
+    "v001: its public ID only (heads-up#84 8205181206, a one-time exception for this point)"
 def refused(doc, text):
     try: m.check_points(doc)
     except SystemExit as e: assert text in str(e), (text, str(e)); return
@@ -68,13 +72,22 @@ try: m.load_points(root / "missing.json"); raise AssertionError("missing file ac
 except SystemExit as e: assert "cannot read" in str(e)
 print("ok - point files")
 
-# NBM alternate-row correction, through Collector.decode's index logic on a fake 4x3 grid
-def fix(idx, nx):
-    row, col = divmod(idx, nx)
-    return row * nx + (nx - 1 - col) if row % 2 else idx
-assert [fix(i, 4) for i in range(12)] == [0, 1, 2, 3, 7, 6, 5, 4, 8, 9, 10, 11]
+# NBM alternate-row correction: the shared helpers Collector.decode (and tools/grid-pack.py) call, on fake fields
+assert [m.mirror_odd_row_index(i, 4) for i in range(12)] == [0, 1, 2, 3, 7, 6, 5, 4, 8, 9, 10, 11], "odd rows mirrored on a 4x3 grid"
+import numpy as np
+smooth = np.add.outer(np.arange(6.0), np.arange(5.0) * 3)          # a field that varies smoothly across rows and columns
+as_written = smooth.copy(); as_written[1::2] = as_written[1::2, ::-1]  # how NBM writes it: odd rows reversed
+assert m.odd_rows_mirrored(as_written) is True, "file-order NBM field: mirroring odd rows makes neighbours agree"
+assert all(as_written.ravel()[m.mirror_odd_row_index(r * 5 + c, 5)] == smooth[r, c] for r in range(6) for c in range(5)), \
+    "every point reads its own value through the mirrored index"
+for bad, why in ((smooth, "already in grid order"), (np.full((4, 5), np.nan), "nothing to compare"), (smooth[:1], "one row")):
+    try: m.odd_rows_mirrored(bad); raise AssertionError(f"{why}: accepted")
+    except ValueError as e: assert "alternate-row check failed" in str(e), (why, e)
+assert m.odd_rows_mirrored(np.zeros((4, 5))) is None, "an all-zero field is a tie: undecided, so the grid is not cached"
+holey = as_written.copy(); holey[2, 1] = np.nan
+assert m.odd_rows_mirrored(holey) is True, "missing values (NaN) are skipped"
 src = Path(__file__).with_name("noaa-points.py").read_text()
-assert 'codes_get(g, "alternativeRowScanning") == 1' in src and "row * nx + (nx - 1 - col)" in src
+assert 'codes_get(g, "alternativeRowScanning") == 1' in src and "idx = mirror_odd_row_index(idx, nx)" in src
 
 # snowmaking field set: flags -> ptype mapping
 raw = {"rain_flag": [[1, 0, 1, 0, None, 1, 1]], "snow_flag": [[0, 1, 1, 0, 0, 1, 0]], "freezing_rain_flag": [[0, 0, 0, 0, 0, 1, 0]],
@@ -87,7 +100,8 @@ assert hh["surface_pressure"][0] == 987.7 and hh["rain_flag"][:4] == [1, 0, 1, 0
 # NBM: hourly through f048, 6-hourly cycles only (ws3 review)
 nh = m.MODELS["nbm"]["hours"](m.dt.datetime(2026, 12, 26, 12, tzinfo=m.UTC))
 assert nh[:48] == list(range(1, 49)) and nh[48:50] == [51, 54], nh[:52]
-assert "if flip > plain" in src and "undecided = flip == plain" in src, "runtime guard on the alternate-row flip; a tie is not cached"
+assert "undecided = odd_rows_mirrored(a) is None" in src and "if not (boustro and undecided):" in src, \
+    "decode runs the alternate-row guard on the data; a tie is not cached"
 
 # model tables
 for name, spec in m.MODELS.items():

@@ -81,18 +81,40 @@
     if (!d.sample) text(MODEL_NOTE, W - PAD, 140, { font: MODEL_FONT, color: C.muted, align: "right" }); // the sample stamp already says "Not a forecast"
     g.fillStyle = C.rule; g.fillRect(PAD, 214, W - 2 * PAD, 2);
     const top0 = 236, gap = 24;
+    /* the licence credits (DWD, ECCC, Météo-France: PaidExportGuard.creditLine) print in full, never cut, under the footer
+       line at the same 20 px, wrapped between words; each line they need takes 26 px from the panels' height */
+    const CREDIT_LH = 26, creditLines = [];
+    if (d.credits) { g.font = FONT(500, 20); let line = "";
+      const room = W - 2 * PAD, words = [];
+      /* a word wider than the line (a long licence URL) is broken after its "/", "." or "-", else anywhere, so nothing runs off the image */
+      for (const w of String(d.credits).split(/\s+/)) {
+        if (g.measureText(w).width <= room) { words.push({ w, glue: " " }); continue; }
+        let rest = w;
+        while (g.measureText(rest).width > room) {
+          let cut = rest.length; while (cut > 1 && g.measureText(rest.slice(0, cut)).width > room) cut--;
+          const soft = Math.max(rest.lastIndexOf("/", cut - 1), rest.lastIndexOf(".", cut - 1), rest.lastIndexOf("-", cut - 1)) + 1;
+          if (soft > cut / 2) cut = soft;
+          words.push({ w: rest.slice(0, cut), glue: rest === w ? " " : "" }); rest = rest.slice(cut);
+        }
+        if (rest) words.push({ w: rest, glue: "" });
+      }
+      for (const { w, glue } of words) { const t = line ? line + glue + w : w; if (line && g.measureText(t).width > room) { creditLines.push(line); line = w; } else line = t; }
+      if (line) creditLines.push(line);
+      canvas.creditMaxPx = Math.max(...creditLines.map((t) => g.measureText(t).width)); }
+    const footH = 58 + CREDIT_LH * creditLines.length;
     canvas.layout = d.layout === "table" ? "table" : "charts"; canvas.clipped = []; canvas.sunLines = 0; canvas.panels = [];
-    if (canvas.layout === "table") table(PAD, top0, W - 2 * PAD, HGT - top0 - 58);
+    if (canvas.layout === "table") table(PAD, top0, W - 2 * PAD, HGT - top0 - footH);
     else {
       /* ---- 2 x 2 panels ---- */
-      const pw = (W - 2 * PAD - gap) / 2, ph = (HGT - top0 - 58 - gap) / 2;
+      const pw = (W - 2 * PAD - gap) / 2, ph = (HGT - top0 - footH - gap) / 2;
       const panels = [["pop", 0, 0], ["temp", 1, 0], ["wind", 0, 1], ["lightning", 1, 1]];
       canvas.panels = panels.map(([k, cx, cy]) => { const x = PAD + cx * (pw + gap), y = top0 + cy * (ph + gap); panel(k, x, y, pw, ph); return { k, x, y, w: pw, h: ph }; }); // where each panel is (read by the TV check)
     }
     /* ---- footer ---- */
-    const foot = `${cut ? `First ${ids.length} of ${total} event hours · ` : ""}${V.custom ? "Chance, rain and gusts: the hour ending at each time · " : ""}Times are the venue's local time${d.zone ? ` (${d.zone})` : ""} · Forecast Ops · ${d.sample ? "Sample weather, not a forecast" : d.commercial ? `NWS forecast grid${d.noaa ? ` and NOAA ${d.noaa}` : ""} (public domain)` : "Personal profile, not for customers: NOAA/NWS and Open-Meteo (non-commercial)"}${d.lightningPlaceholder ? " · Lightning thresholds are placeholders (preview)" : ""}`;
-    canvas.footer = foot;
-    text(foot, PAD, HGT - 22, { font: FONT(500, 20), color: C.muted });
+    const foot = `${cut ? `First ${ids.length} of ${total} event hours · ` : ""}${V.custom ? "Chance, rain and gusts: the hour ending at each time · " : ""}Times are the venue's local time${d.zone ? ` (${d.zone})` : ""} · Forecast Ops · ${d.sample ? "Sample weather, not a forecast" : d.commercial ? `NWS forecast grid${d.noaaCredit ? ` and ${d.noaaCredit}` : d.noaa ? ` and NOAA ${d.noaa}` : ""} (${d.noaaLicence || "public domain"})` : "Personal profile, not for customers: NOAA/NWS and Open-Meteo (non-commercial)"}${d.lightningPlaceholder ? " · Lightning thresholds are placeholders (preview)" : ""}`;
+    canvas.footer = foot; canvas.credits = d.credits || ""; canvas.creditLines = creditLines;
+    text(foot, PAD, HGT - 22 - CREDIT_LH * creditLines.length, { font: FONT(500, 20), color: C.muted });
+    creditLines.forEach((t, i) => text(t, PAD, HGT - 22 - CREDIT_LH * (creditLines.length - 1 - i), { font: FONT(500, 20), color: C.muted }));
     canvas.daylight = daylightAt;
     canvas.theme = C.name; canvas.minFontPx = minFont; canvas.lightning = lightningSummary(V, ids).allLow ? "low-throughout" : "blocks"; canvas.typeMode = tsum.mode;
     return canvas;
