@@ -261,6 +261,16 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       await p.clock.runFor(2000);
       const a = await p.evaluate(() => ({ w: document.getElementById('dailyWindow').textContent,
         rows: [...document.querySelectorAll('#daily tbody tr[data-k]')].map((r) => r.dataset.k) }));
+      /* ws13's reds (b) and (c): the ensemble chance comes from the members' 3/6-hourly windows (a % on days they decide;
+         "—" titled "a forecast window crosses midnight" where one doesn't), and a gust past the hourly data says so */
+      { const c = await p.evaluate(() => { const col = (name) => [...document.querySelectorAll('#daily thead th')].findIndex((x) => x.textContent.startsWith(name));
+          const ec = col('Ens. chance'), gc = col('Peakgust'), rows = [...document.querySelectorAll('#daily tbody tr[data-k]')];
+          return rows.map((r) => ({ k: r.dataset.k, ens: r.cells[ec].textContent.trim(), gust: r.cells[gc].textContent.trim(),
+            open: (r.cells[ec].querySelector('[data-chance-open]') || {}).title || '', ends: (r.cells[gc].querySelector('[data-gust-ends]') || {}).title || '' })); });
+        check(c.some((r) => /^\d+%$/.test(r.ens)), `Blend, commercial: the ensemble 0.01" chance has a value on days the window members decide (${c.map((r) => r.ens).join(' ')})`);
+        check(c.some((r) => r.open) && c.filter((r) => r.open).every((r) => r.ens === '—' && /crosses midnight/.test(r.open)), `Blend, commercial: an undecided day shows "—" titled "a forecast window crosses midnight" (${c.filter((r) => r.open).map((r) => r.k).join(' ') || 'none'})`);
+        check(c.some((r) => r.ends) && c.every((r) => r.gust !== '—' || (r.ends && /Hourly data ends here/.test(r.ends))) && c.every((r) => !r.ends || r.gust === '—'),
+          `Blend, commercial: every gust dash past the hourly data is titled "Hourly data ends here" (${c.map((r) => r.gust + (r.ends ? '*' : '')).join(' ')})`); }
       const lastDay = new Date(nbEnd).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
       check(a.rows.length > 8 && a.rows[a.rows.length - 1] === lastDay, `horizon: 14 days runs to the NBM file's own end, ${lastDay}, not the grid's 7 (${a.rows.length} days, last ${a.rows[a.rows.length - 1]})`);
       /* the sim's NWS grid ends Tue Nov 17; the GEFS sample and IFS fixture end Wed Nov 18; the long NBM runs to Sun Nov 22 */

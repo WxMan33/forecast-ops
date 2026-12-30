@@ -600,8 +600,16 @@ eq([C.config.metaIds.meteofrance_seamless, C.config.metaIds.jma_seamless], ["met
   eq(ch({ e: { kind: "ens", members: [wet, dry, wet, dry] } }, 0, 23), { v: 50, members: 4 }, "ens chance from windows: 2 of 4 members wet");
   eq(ch({ e: { kind: "ens", members: [wet, dry] }, g: { kind: "ens", members: [wet, wet, wet, dry] } }, 0, 23), { v: 62.5, members: 6 }, "two systems, each its own share, equal weights");
   eq(ch({ e: { kind: "ens", members: [wet, dry] } }, 5, 28), { v: 50, members: 2 }, "a 05Z day: the wet window is inside, the dry member's range is all below 0.01");
-  eq(ch({ e: { kind: "ens", members: [edge, dry] } }, 5, 28), null, "a member whose only rain is in a window straddling the edge: undecided, no chance");
+  eq(ch({ e: { kind: "ens", members: [edge, dry] } }, 5, 28), { v: null, open: true }, "a member whose only rain is in a window straddling the edge: undecided, no chance");
   eq(ch({ e: { kind: "ens", members: [{ h: { precipitation: ms.map(() => 0.005) } }, { h: { precipitation: ms.map(() => 0) } }] } }, 0, 5), { v: 50, members: 2 }, "hourly members unchanged");
+  /* the day row: an undecided chance is flagged (chanceOpen), and a gust that stops being hourly inside the day is flagged
+     (gustEnds) rather than a bare dash */
+  { const g = ms.map((t, k) => (k < 10 ? 20 : k % 3 === 0 ? 25 : null)), data = { ms, times: ms.map((t) => new Date(t).toISOString().slice(0, 16)), models: { e: { kind: "ens", members: [edge, dry] }, gfs: { kind: "point", h: { wind_gusts_10m: g, temperature_2m: ms.map(() => 5) } } } };
+    const row = (a, b) => C.blend.aggregate(data, { e: 1, gfs: 1 }, Array.from({ length: b - a + 1 }, (_, k) => a + k));
+    const r1 = row(5, 28), r0 = row(0, 8);
+    eq([r1.chance, r1.chanceOpen], [null, true], "row: an undecided chance is null and flagged open");
+    eq([r1.gust, r1.gustEnds], [null, true], "row: gusts that turn 3-hourly inside the day: no peak, flagged gustEnds");
+    eq([r0.gust, r0.gustEnds], [20, false], "row: hourly gusts through the window: the peak, no flag"); }
   /* the blend: the number from sources with a total; a ranged source widens the bounds only (shares unchanged), no proration */
   const c = C.blend.combine([{ id: "a", r: { v: 10 } }, { id: "b", r: { v: null, ranged: true, range: [6, 18] } }], (id) => ({ a: 1, b: 3 }[id]));
   eq(c.v, 10, "blend number: the source with a total only");

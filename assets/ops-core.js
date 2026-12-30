@@ -404,7 +404,8 @@
        use different thresholds and periods, so they are not mixed in. */
     /* Each member's total is found as sourceValue finds it: its hours, else its own 3- or 6-hourly windows (commercial
        GEFS and ENS). A member whose windows straddle the period's edge has a range: it counts only when the range decides
-       (low end at or above thr: yes; high end below: no). If any member stays undecided, no chance: never a split invented. */
+       (low end at or above thr: yes; high end below: no). If any member stays undecided, no chance (v null, open: true): never
+       a split invented; pages say a forecast window crosses midnight. */
     ensChance(data, ids, wOf, use, thr) {
       let t = 0, w = 0, n = 0, open = false;
       ids.forEach((id) => { const md = data.models[id]; if (!md || md.kind !== "ens") return; const wi = wOf(id); if (!(wi > 0)) return;
@@ -413,7 +414,7 @@
           if (r.v != null) return r.v >= thr; return r.range[0] >= thr ? true : r.range[1] < thr ? false : undefined; }).filter((x) => x !== null);
         if (!mv.length) return; if (mv.includes(undefined)) { open = true; return; }
         t += wi * mv.filter(Boolean).length / mv.length; w += wi; n += mv.length; });
-      return w && !open ? { v: (100 * t) / w, members: n } : null;
+      return open ? { v: null, open: true } : w ? { v: (100 * t) / w, members: n } : null;
     },
     /* Wind direction (degrees the wind blows FROM) for the hours in idx: each source's wind as a vector (speed and
        direction), combined at the source's blend weight for sustained wind; an ensemble is the mean of its members'
@@ -466,7 +467,10 @@
         hiR: [hi.p10, hi.p90], loR: [lo.p10, lo.p90], qpfR: [qpf.p10, qpf.p90], snR: [sn.p10, sn.p90],
         ensR, modelsOnly, modelsOnlyWhy,
         qpfBounds: qpf.bounds, snBounds: sn.bounds, qpfRanged: !!qpf.ranged, qpfWin: qpf.winRange,
-        chance: blend.ensChance(data, ids, (id) => blend.w(ws, accRules, id, "precipitation"), A, 0.01),
+        ...(() => { const c = blend.ensChance(data, ids, (id) => blend.w(ws, accRules, id, "precipitation"), A, 0.01); return { chance: c && c.v != null ? c : null, chanceOpen: !!(c && c.open) }; })(),
+        /* no peak gust because the hourly gusts stop inside this window (past f120 every source is 3- or 6-hourly, and gusts are
+           neither interpolated nor windowed): pages say "hourly data ends here" instead of a bare dash */
+        gustEnds: gust.v == null && ids.some((id) => { const md = data.models[id]; return md && (md.kind === "ens" ? md.members || [] : [md]).some((m) => { const a = m.h && m.h.wind_gusts_10m; return a && idx.some((i) => a[i] != null); }); }),
         parts: { hi: hi.parts, lo: lo.parts, qpf: qpf.parts, sn: sn.parts },
         prorated: qpf.parts.some((p) => p.prorated) || sn.parts.some((p) => p.prorated),
         ag: blend.agreement(srcHighs), contrib: hi.parts.map((p) => p.id),
