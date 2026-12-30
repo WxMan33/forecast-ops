@@ -59,6 +59,10 @@ async function loadWith({ commercial, file, search = "" }) {
   let out, err; try { out = await w.SnowmakingRegion.load({ sites: [{ id: "a", ...SITES[0] }, { id: "b", ...SITES[1] }] }); } catch (e) { err = e; }
   return { asked, out, err, om: asked.filter((u) => /open-meteo\.com/.test(u)).length };
 }
+test("parity S7: a wind gap in any point's quality refuses the Region file, as on the resort screen", () => {
+  const f = JSON.parse(JSON.stringify(FILE)); f.points[40].members.deterministic.quality = { wind_speed_10m: { upstream_unavailable: [3] } };
+  const r = R.nativeAnswers(f, POINTS, NOW); A.equal(r.answers, undefined); A.match(r.why, /part of the HRRR run failed to download \(wind missing at 1 point-hour\)/);
+  f.points[40].members.deterministic.quality = { wind_speed_10m: { na: [0] } }; A.ok(R.nativeAnswers(f, POINTS, NOW).answers, "na doesn't count"); });
 (async () => {
   const a = await loadWith({ commercial: true, file: FILE }); A.ok(a.out && a.out.native, String(a.err)); A.equal(a.om, 0);
   const b = await loadWith({ commercial: true, file: null }); A.match(String(b.err), /Native NOAA data unavailable/); A.equal(b.om, 0, "commercial, no file: no Open-Meteo request");

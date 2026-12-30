@@ -12,6 +12,12 @@ const onSite = (f) => { const c = JSON.parse(JSON.stringify(f)); c.points[0].lat
 const NBM = onSite(NBM0);
 const runBoard = (b) => N.beyondNights(C.nights(C.classify(b.blend, C.DEMO_PROFILE), C.DEMO_PROFILE, { tz: TZ, now: NOW, count: 7 }), { now: NOW, end: b.end, tz: TZ, localParts: C.localParts });
 
+test("parity S7: a wind gap in the point's own quality refuses the run (the collector records none in unavailableHours); 'na' doesn't", () => {
+  const withQ = (q) => { const c = JSON.parse(JSON.stringify(HRRR)); c.points.find((p) => p.id === "demo-a").members.deterministic.quality = q; return c; };
+  const bad = N.entry(withQ({ wind_speed_10m: { upstream_unavailable: [5, 6] }, wind_gusts_10m: { error: [6, 7] } }), "hrrr", SITE, NOW);
+  A.equal(bad.file, undefined); A.match(bad.why, /part of the HRRR run failed to download \(wind missing at 3 hours\)/);
+  A.ok(N.entry(withQ({ wind_speed_10m: { na: [0] }, visibility: { upstream_unavailable: [1, 2] } }), "hrrr", SITE, NOW).file, "by design (na) and fields the page doesn't read don't count");
+  A.equal(C.windGaps({ quality: { wind_gusts_10m: { stale: [1], missing: [2] } } }), 2); A.equal(C.windGaps({}), 0); A.equal(C.windGaps(null), 0); });
 test("HRRR hours: 48 hour-starting hours at the resort, its own surface pressure and precipitation type, in page units", () => {
   const b = N.build({ hrrr: HRRR, nbm: null, site: SITE, now: NOW, C }), hs = b.sources.hrrr.hours, raw = HRRR.points.find((p) => p.id === "demo-a").members.deterministic.hourly;
   A.equal(hs.length, 48, "49 times; the last has no next hour, so no amount, and is dropped");

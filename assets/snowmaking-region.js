@@ -48,6 +48,10 @@
     if (errs || gaps) return { why: `part of the HRRR run failed to download (${errs ? errs + " file errors" : gaps + (gaps === 1 ? " field" : " fields") + " with missing hours"})` };
     const out = points.map((p) => { const m = file.points.find((x) => Math.abs(x.lat - p.lat) < 0.01 && Math.abs(x.lon - p.lon) < 0.01); return m ? payload(file, m) : null; });
     if (out.some((x) => !x)) return { why: "the file does not cover every cell" };
+    /* parity S7: wind gaps live in each point's quality (SnowmakingCore.windGaps, the resort screen's rule) */
+    const wg = points.reduce((n, p) => { const m = file.points.find((x) => Math.abs(x.lat - p.lat) < 0.01 && Math.abs(x.lon - p.lon) < 0.01);
+      return n + C.windGaps(m.members && m.members.deterministic); }, 0);
+    if (wg) return { why: `part of the HRRR run failed to download (wind missing at ${wg} point-${wg === 1 ? "hour" : "hours"})` };
     const need = ["temperature_2m", "dew_point_2m", "surface_pressure", "ptype"].filter((k) => !out[0].fields[k]);
     return need.length ? { why: `the file lacks ${need.join(", ")}` } : { answers: out };
   }

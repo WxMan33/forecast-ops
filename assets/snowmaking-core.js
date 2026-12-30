@@ -414,5 +414,14 @@
     for (const L of [P.startWbF, P.stopWbF]) if (r === L && v !== L) return ((v > L ? Math.ceil(v * 10 - 1e-9) : Math.floor(v * 10 + 1e-9)) / 10).toFixed(1);
     return String(r);
   };
-  return { H, METHOD, wbText, wetBulbC, wetBulbF, stullC, fToC, cToF, DEMO_PROFILE, cleanProfile, precipKind, classifyHour, classify, runs, nextWindow, afterCue, nights, localParts, REASON_TEXT, grid, hoursFromAnswer, hoursFromPoint, magnusRh, regionTonight, hourStarting, hourStartingBlend, fromBlend, compareWindows, nextLocal, netWindow, nextUsable, isWet, surfacePlan, DIRS, BANDS, GUNS, DEMO_ZONES, cleanZones, inSector, zonePlan };
+  /* parity S7: a partly failed wind run in NOAA's point files. The collector (data-quality contract v1) derives wind speed
+     from u and v and records a wind gap only in each point's own quality, never in unavailableHours (tools/noaa-points.py
+     drops u and v there). The resort screen and the Region tab both use this. "na" (by design) never counts */
+  const GAP_CODES = ["upstream_unavailable", "missing", "stale", "error"];
+  function windGaps(member) {
+    const q = (member && member.quality) || {}, ix = new Set();
+    ["wind_speed_10m", "wind_gusts_10m"].forEach((f) => GAP_CODES.forEach((c) => ((q[f] || {})[c] || []).forEach((i) => ix.add(i))));
+    return ix.size;
+  }
+  return { H, METHOD, windGaps, wbText, wetBulbC, wetBulbF, stullC, fToC, cToF, DEMO_PROFILE, cleanProfile, precipKind, classifyHour, classify, runs, nextWindow, afterCue, nights, localParts, REASON_TEXT, grid, hoursFromAnswer, hoursFromPoint, magnusRh, regionTonight, hourStarting, hourStartingBlend, fromBlend, compareWindows, nextLocal, netWindow, nextUsable, isWet, surfacePlan, DIRS, BANDS, GUNS, DEMO_ZONES, cleanZones, inSector, zonePlan };
 });

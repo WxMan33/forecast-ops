@@ -14,6 +14,7 @@
 (function () {
   "use strict";
   const H = 3600e3, KN_MPH = 1.150779, MM_IN = 1 / 25.4, CM_IN = 1 / 2.54, M_FT = 3.28084;
+  const Core = (typeof window !== "undefined" && window.SnowmakingCore) || (typeof require === "function" ? require("./snowmaking-core.js") : null);
   const HRRR_FILE = "feeds/points/hrrr-snowmaking-region.json", NBM_FILE = "feeds/points/nbm-sites.json";
   const FRESH_H = 12;       // a cycle older than this is not used (the Region map's rule)
   const DRY_MM = 0.1;       // a 3 h or 6 h NBM window at or under this is dry (0.004 in, the page's own "no precipitation")
@@ -49,6 +50,8 @@
     if (!pt) return { why: `this resort isn't in the ${model.toUpperCase()} file yet`, missingPoint: true };
     const hr = pt.members && pt.members.deterministic && pt.members.deterministic.hourly;
     if (!hr || !Array.isArray(hr.temperature_2m)) return { why: `the ${model.toUpperCase()} entry has no hourly values` };
+    const wg = Core.windGaps(pt.members.deterministic);
+    if (wg) return { why: `part of the ${model.toUpperCase()} run failed to download (wind missing at ${wg} ${wg === 1 ? "hour" : "hours"})` };
     return { file, pt, hr, iv: (pt.members.deterministic.intervals || {}) };
   }
 
