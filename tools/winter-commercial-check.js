@@ -29,7 +29,13 @@ const ENS = (() => { const f = JSON.parse(JSON.stringify(GEFS)); f.model = 'ens'
   f.points.forEach((pt) => { const src = Object.values(pt.members); pt.members = Object.fromEntries(Array.from({ length: 50 }, (_, k) => { const a = src[k % src.length].hourly.temperature_2m.map((v) => (v == null ? null : v + 1));
     if (k === 7) a[f.times.indexOf('2026-12-27T06:00Z')] = null; return [`member${String(k + 1).padStart(2, '0')}`, { hourly: { temperature_2m: a, precipitation: a.map(() => 0) } }]; })); });
   return f; })();
-const FILES = { nbm: SNOWY, hrrr: SAMPLE.hrrr, gefs: GEFS, ens: ENS };
+/* SYNTHETIC HRRR snowfall (not a forecast): a copy of the HRRR sample (an 18 h run, 23Z, which predates the collector's
+   ASNOW field) given the field as the collector writes it, in cm, hour-ending: 0.8 cm an hour for the hours ending 07-10Z,
+   0 elsewhere. The run ends at 17Z, so the 12-18Z block is past it. Labelled synthetic; the shipped sample is untouched */
+const HRRRSNOW = JSON.parse(JSON.stringify(SAMPLE.hrrr));
+{ HRRRSNOW.units.snowfall = 'cm'; HRRRSNOW.synthetic = 'HRRR snowfall added for tools/winter-commercial-check.js';
+  HRRRSNOW.points.forEach((pt) => { const b = pt.members.deterministic; b.hourly.snowfall = HRRRSNOW.times.map((t) => { const h = Date.parse(t); return pt.id === 'cvg' && h >= Date.parse('2026-12-27T07:00Z') && h <= Date.parse('2026-12-27T10:00Z') ? 0.8 : 0; }); }); }
+const FILES = { nbm: SNOWY, hrrr: HRRRSNOW, gefs: GEFS, ens: ENS };
 /* ECMWF ENS as it really is past 144 h: 6-hourly. The synthetic ENS above with its in-between 3-hourly steps dropped after
    144 h, beside the 3-hourly GEFS (ws9's review, heads-up#84 8226045089) */
 const ENS6 = (() => { const f = JSON.parse(JSON.stringify(ENS)), c = Date.parse(f.cycle), keep = f.times.map((t) => { const h = (Date.parse(t) - c) / H; return h <= 144 || h % 6 === 0; });
@@ -109,7 +115,7 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
   const rows = (sel) => [...document.querySelectorAll(sel + ' tbody tr')].map((tr) => [...tr.children].map((td) => td.textContent.trim()));
   const head = (sel) => [...document.querySelectorAll(sel + ' thead th')].map((th) => th.textContent.trim());
   return { odds: t('oddsSub') + t('odds'), profiles: t('tSub'), foot: (document.querySelector('.foot-attribution') || {}).textContent || '', button: t('runBtn').trim(),
-    foldsHidden: [...document.querySelectorAll('.side-extra details.fold')].every((d) => d.hidden), amt: rows('.wc-amounts'), amtHead: head('.wc-amounts'), pt: rows('.wc-ptype'), ptHead: head('.wc-ptype'), sources: t('models'), msg: t('runMsg'),
+    foldsHidden: [...document.querySelectorAll('.side-extra details.fold')].every((d) => d.hidden), amt: rows('.wc-amounts'), amtHead: head('.wc-amounts'), amtSub: t('amtCard'), pt: rows('.wc-ptype'), ptHead: head('.wc-ptype'), sources: t('models'), msg: t('runMsg'),
     hiddenPlume: document.getElementById('chartTitle').closest('.card').hidden, hiddenDaily: document.getElementById('dailyTitle').closest('.card').hidden,
     daily: rows('#daily'), dailyHead: head('#daily'), dailyCap: (document.querySelector('#daily caption') || {}).textContent || '', dailyTitle: t('dailyTitle'), dailyText: t('daily'),
     chartTitle: t('chartTitle'), chartSub: t('chartSub'), tabsHidden: document.getElementById('tabs').hidden, legend: t('legend'),
@@ -155,13 +161,18 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
           `airport: the chart is the members' temperature, no plume or snow-per-hour tab (${v.chartTitle}; tabs hidden ${v.tabsHidden})`); }
       check(/NWS forecast and NOAA NBM and HRRR point files/.test(v.foot) && !/Open-Meteo/.test(v.foot), `airport: the footer credits the NWS and NOAA, not Open-Meteo ("${v.foot.slice(0, 90)}")`);
       check(/^Load forecast$/i.test(v.button), `airport: the button says Load forecast, not Fetch ensembles ("${v.button}")`);
-      check(v.amtHead.join('|') === 'Hours (EST)|NBM snow (in)|NWS snow (in)|NWS ice (in)', `airport: amounts show NBM beside the NWS, never blended (${v.amtHead.join(' | ')})`);
+      check(v.amtHead.join('|') === 'Hours (EST)|NBM snow (in)|HRRR snow, 48 h (in)|NWS snow (in)|NWS ice (in)', `airport: amounts show NBM and the HRRR beside the NWS, each its own column, never blended (${v.amtHead.join(' | ')})`);
+      /* the HRRR's own snowfall per block, against the raw synthetic file: 4 h x 0.8 cm in 06-12Z; n/a once the 18 h run ends (17Z) */
+      { const at = (re) => v.amt.find((x) => re.test(x[0])), b0612 = at(/^Sun 1 AM – 7 AM$/), b1218 = at(/^Sun 7 AM – 1 PM$/), want = (4 * 0.8 / 2.54).toFixed(1);
+        check(b0612 && b0612[2] === want && v.amt[0][2] === '0', `airport: HRRR snow is its own file's sum, ${want}" in 06-12Z and 0 before (${b0612 ? b0612[2] : 'no row'}, ${v.amt[0][2]})`);
+        check(b1218 && b1218[2] === 'n/a' && v.amt[v.amt.length - 1][2] === 'n/a', `airport: past the end of the HRRR run its snow reads n/a, never 0, and so does the whole window (${b1218 ? b1218[2] : 'no row'}, ${v.amt[v.amt.length - 1][2]})`);
+        check(/NBM's and the HRRR's own snowfall/.test(v.amtSub) && /HRRR runs about 48 hours: n\/a past that/.test(v.amtSub), `airport: the card names both models' own snowfall and the HRRR's reach ("${v.amtSub.slice(0, 120)}")`); }
       const tot = v.amt[v.amt.length - 1], raw = rawNbmSnow('cvg', Math.floor(NOW / H) * H, Math.floor(NOW / H) * H + 72 * H);
       const shown = parseFloat(tot[1]);
       check(raw.total > 1 && tot[0] === 'Whole window' && shown >= raw.total - 0.051 && shown <= raw.upper + 0.051, `airport: NBM 72 h snow ${tot[1]}" matches the raw file sum ${raw.total.toFixed(2)}" (up to ${raw.upper.toFixed(2)}" with windows crossing the edge)`);
-      check(tot[2] === '1.0' && tot[3] === '0.10', `airport: NWS window totals 1.0" snow and 0.10" ice (${tot[2]}, ${tot[3]})`);
+      check(tot[3] === '1.0' && tot[4] === '0.10', `airport: NWS window totals 1.0" snow and 0.10" ice (${tot[3]}, ${tot[4]})`);
       const b0612 = v.amt.find((r) => /^Sun 1 AM – 7 AM$/.test(r[0]));
-      check(b0612 && b0612[2] === '1.0', `airport: the 06-12Z block (1-7 AM EST) carries the NWS 1.0" (${b0612 ? b0612.join(' | ') : 'no such row'})`);
+      check(b0612 && b0612[3] === '1.0', `airport: the 06-12Z block (1-7 AM EST) carries the NWS 1.0" (${b0612 ? b0612.join(' | ') : 'no such row'})`);
       check(v.amt.length === 1 + Math.ceil((72 * H - (6 * H - (Math.floor(NOW / H) * H) % (6 * H))) / (6 * H)) + 1, `airport: 6-hour blocks on the synoptic hours, first one from now (${v.amt.length - 1} rows + total)`);
       check(v.ptHead.join('|') === 'Hours (EST)|NWS|HRRR type|NBM chance' && v.pt.length === 16, `airport: type table has NWS, HRRR and NBM columns, 16 three-hour blocks (${v.ptHead.join(' | ')}; ${v.pt.length})`);
       check(v.pt.some((r) => /^Sun 1 AM/.test(r[0]) && r[1] === 'Snow') && v.pt.some((r) => /^Sun 7 AM/.test(r[0]) && r[1] === 'Freezing rain'), 'airport: NWS wording reads Snow 1-4 AM and Freezing rain 7-10 AM EST');
@@ -212,6 +223,8 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
        them, each cell in its own state: a chance (0% is NBM's zero), not published, under way. The note stays without them */
     { const { ctx, p } = await open(browser, base, AIRPORT, { files: { nbm: ODDSY, hrrr: SAMPLE.hrrr } }), v = await read(p);
       const t = await p.evaluate(() => [...document.querySelectorAll('table#odds.wc-odds tr')].map((tr) => [...tr.cells].map((c) => c.textContent.replace(/\s+/g, ' ').trim())));
+      /* the shipped HRRR sample predates the ASNOW field: no HRRR snow column at all, rather than a column of dashes or zeros */
+      check(v.amtHead.join('|') === 'Hours (EST)|NBM snow (in)|NWS snow (in)|NWS ice (in)' && !/HRRR/.test(v.amtSub), `HRRR file without snowfall: no HRRR snow column and no HRRR in the note (${v.amtHead.join(' | ')})`);
       check(t.length >= 4 && t[0].slice(1).join('|') === 'More than 0.1"|More than 1"|More than 2"|More than 4"|More than 6"', `snow odds: a table with columns 0.1" to 6" (${(t[0] || []).join('|')})`);
       check(t[1] && /under way/.test(t[1][0]) && t[1][1] === '10%', `snow odds: the window under way is marked and keeps its chance (${(t[1] || []).join('|')})`);
       check(t[2] && t[2].slice(1).join('|') === '80%|45%|20%|5%|0%', `snow odds: 06-12Z as published, 0% shown as 0% (${(t[2] || []).join('|')})`);

@@ -1,6 +1,7 @@
 /* Winter on the commercial data profile (preview, ?data=commercial): direct sources only, no Open-Meteo request.
-   - Snow and ice amounts: the official NWS forecast grid (snow, ice) beside NOAA NBM's own snowfall (native ASNOW, model
-     guidance), from our point file (feeds/points/nbm-sites.json). Never blended, and precipitation is never turned into snow.
+   - Snow and ice amounts: the official NWS forecast grid (snow, ice) beside NOAA NBM's and the HRRR's own snowfall (each
+     model's native ASNOW, model guidance; HRRR to the end of its run, about 48 h), from our point files (feeds/points/nbm-sites.json,
+     hrrr-sites.json). Never blended, and precipitation is never turned into snow.
    - Precipitation type: NWS wording, the HRRR's own type (feeds/points/hrrr-sites.json, 48 h) and the NBM's chance of each type.
    - Snow odds from ensembles and the upper-air profiles are not in our data yet: the free ensemble files carry no
      snowfall, and our point files carry surface fields only.
@@ -56,10 +57,12 @@
     const nwsOk = !!(nw && nw.ok), grid = nwsOk ? nw.parts.grid : null;
     const nwsIv = (k) => (grid && grid.properties[k] ? N.intervals(grid.properties[k]) : null);
     const nwsSnow = nwsIv("snowfallAmount"), nwsIce = nwsIv("iceAccumulation"), nbmSnow = used.nbm ? accum(used.nbm.pay, "snowfall") : null;
+    /* the HRRR's own snowfall (ASNOW), only when its file carries it (files before the collector added it have no column) */
+    const hrrrSnow = used.hrrr && used.hrrr.pay.fields.snowfall ? accum(used.hrrr.pay, "snowfall") : null;
     const tot = (ivs, s, e) => { if (!ivs) return null; const t = N.totalOver(ivs, s, e); return t.covers ? t : { covers: false }; };
-    const amounts = blocks(now, hours).map((b) => ({ ...b, nbm: tot(nbmSnow, b.s, b.e), nwsSnow: tot(nwsSnow, b.s, b.e), nwsIce: tot(nwsIce, b.s, b.e) }));
+    const amounts = blocks(now, hours).map((b) => ({ ...b, nbm: tot(nbmSnow, b.s, b.e), hrrr: tot(hrrrSnow, b.s, b.e), nwsSnow: tot(nwsSnow, b.s, b.e), nwsIce: tot(nwsIce, b.s, b.e) }));
     const s0 = amounts.length ? amounts[0].s : now, e0 = amounts.length ? amounts[amounts.length - 1].e : now;
-    const total = { s: s0, e: e0, nbm: tot(nbmSnow, s0, e0), nwsSnow: tot(nwsSnow, s0, e0), nwsIce: tot(nwsIce, s0, e0) };
+    const total = { s: s0, e: e0, nbm: tot(nbmSnow, s0, e0), hrrr: tot(hrrrSnow, s0, e0), nwsSnow: tot(nwsSnow, s0, e0), nwsIce: tot(nwsIce, s0, e0) };
     /* NBM's own published snow odds: the chance of more than 0.1" to 12" of snow in each 6-hour window (00/06/12/18 UTC),
        read exactly as published (OpsPoint.snowOdds: one record per window, never split, summed or averaged). Each cell keeps
        its state apart: a published chance (0% is a real zero), not published for that window, past the end of the run, and
@@ -109,9 +112,9 @@
   };
 
   function amountsHtml(r, tz) {
-    const anyNbm = !!r.used.nbm, head = `<tr><th>Hours (${esc(zone(r.total.s, tz))})</th>${anyNbm ? '<th title="NOAA NBM snowfall: model guidance, not the official forecast">NBM snow (in)</th>' : ""}<th title="Official NWS forecast">NWS snow (in)</th><th title="Official NWS forecast">NWS ice (in)</th></tr>`;
-    const row = (b, label) => `<tr${label ? ' class="total"' : ""}><td>${label || span(b, tz)}</td>${anyNbm ? `<td>${amt(b.nbm)}</td>` : ""}<td>${amt(b.nwsSnow)}</td><td>${amt(b.nwsIce, 2)}</td></tr>`;
-    return `<div class="section-title">Snow and ice amounts</div><p class="section-sub">The official NWS forecast${anyNbm ? " beside NOAA NBM's own snowfall (model guidance, shown separately and never blended)" : ""}. A range means an interval crosses the block's edge. T = a trace.</p>`
+    const anyNbm = !!r.used.nbm, anyHrrr = !!(r.total && r.total.hrrr), head = `<tr><th>Hours (${esc(zone(r.total.s, tz))})</th>${anyNbm ? '<th title="NOAA NBM snowfall: model guidance, not the official forecast">NBM snow (in)</th>' : ""}${anyHrrr ? '<th title="The HRRR\'s own snowfall: model guidance, not the official forecast. n/a past the end of its run">HRRR snow, 48 h (in)</th>' : ""}<th title="Official NWS forecast">NWS snow (in)</th><th title="Official NWS forecast">NWS ice (in)</th></tr>`;
+    const row = (b, label) => `<tr${label ? ' class="total"' : ""}><td>${label || span(b, tz)}</td>${anyNbm ? `<td>${amt(b.nbm)}</td>` : ""}${anyHrrr ? `<td>${amt(b.hrrr)}</td>` : ""}<td>${amt(b.nwsSnow)}</td><td>${amt(b.nwsIce, 2)}</td></tr>`;
+    return `<div class="section-title">Snow and ice amounts</div><p class="section-sub">The official NWS forecast${anyNbm || anyHrrr ? ` beside ${anyNbm && anyHrrr ? "NOAA NBM's and the HRRR's" : anyNbm ? "NOAA NBM's" : "the HRRR's"} own snowfall (model guidance, each shown separately and never blended)` : ""}.${anyHrrr ? " The HRRR runs about 48 hours: n/a past that." : ""} A range means an interval crosses the block's edge. T = a trace.</p>`
       + `<div class="tablewrap"><table class="wc-amounts"><thead>${head}</thead><tbody>${r.amounts.map((b) => row(b)).join("")}${row(r.total, "<b>Whole window</b>")}</tbody></table></div>`;
   }
   function ptypeHtml(r, tz) {
