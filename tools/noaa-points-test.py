@@ -46,7 +46,7 @@ assert m.load_points(root / "points.json")[2] == {"id": "v001", "name": "v001", 
 # the Broadcast PoP ring: 8 points 80 km around cvg, as assets/broadcast-pop.js grid() samples, in the GEFS and ENS files only,
 # precipitation only (Model Blend's commercial Broadcast PoP reads exactly cvg plus cvg-r*: 8 of them, or it is unavailable)
 RING = [f"cvg-r{d}" for d in ("sw", "s", "se", "w", "e", "nw", "n", "ne")]
-SITES = ["cvg", "den", "v001", "demo-a", "demo-b", "dayton", "columbus", "indianapolis", "louisville", "lexington"]
+SITES = ["cvg", "den", "v001", "demo-a", "demo-b", "dayton", "columbus", "indianapolis", "louisville", "lexington", "kday", "kcmh", "kind", "ksdf", "klex", "denver"]
 assert [p["id"] for p in m.load_points(root / "points.json")] == SITES + RING, "the listed sites, no others"
 for mod in ("gefs", "ens"):
     pts_ = m.load_points(root / "points.json", mod)
@@ -72,6 +72,20 @@ for mod in sorted(m.MODELS):
     assert not far_, f"{mod}: quick picks with no full site within 3 km: {far_}"
     assert all(near_[n] > 3 for n in NWS_ONLY_PICKS if n in near_), f"{mod}: an NWS-only quick pick now has a site; take it off NWS_ONLY_PICKS"
 assert set(NWS_ONLY_PICKS) <= {n for n, *_ in PICKS}, "NWS_ONLY_PICKS names a quick pick that no longer exists"
+# The verification sites for those cities (heads-up#84, ws0: forecasts are scored at the observing station, never
+# at a city centre, and the cities are 9-16.5 km from their airports, past siteNear()'s 3 km). Each airport needs a FULL site
+# in every collector, at its NWS station's coordinates (api.weather.gov/stations, checked 2026-12-30), so the commercial
+# blend scored there is the one the page shows there.
+AIRPORTS = {"KDAY": (39.90611, -84.21861), "KCMH": (39.9907, -82.87691), "KIND": (39.72518, -86.2816), "KSDF": (38.17406, -85.7365), "KLEX": (38.0339, -84.61146)}
+for mod in sorted(m.MODELS):
+    full_ = [p for p in m.load_points(root / "points.json", mod) if not p.get("fields")]
+    far_ = sorted(k for k, (la, lo) in AIRPORTS.items() if min(_km(la, lo, p["lat"], p["lon"]) for p in full_) > 0.1)
+    assert not far_, f"{mod}: verification airports with no full site at the station: {far_}"
+# Denver's city centre: a public reference point (heads-up#84, ws0 go 8231652561 follow-up; ws14's precipitation guidance
+# bench), 26 km from the DEN airport site, so it needs its own full site in every collector.
+for mod in sorted(m.MODELS):
+    full_ = [p for p in m.load_points(root / "points.json", mod) if not p.get("fields")]
+    assert min(_km(39.7392, -104.9903, p["lat"], p["lon"]) for p in full_) <= 0.1, f"{mod}: no full site at Denver's city centre"
 cvg_ = m.load_points(root / "points.json", "ens")[0]
 dy_, dx_ = 80 / 111.2, 80 / (111.2 * math.cos(math.radians(cvg_["lat"])))
 want_ = {(round(cvg_["lat"] + y * dy_, 4), round(cvg_["lon"] + x * dx_, 4)) for y in (-1, 0, 1) for x in (-1, 0, 1) if (y, x) != (0, 0)}
