@@ -38,10 +38,7 @@ function ensembleBody(u) {
    the v3 default, so the counts below test 429 recovery, not the recipe: Custom v4's default (Brad's fourteen first-48 h
    temperature weights, assets/ops-core.js CUSTOM_DEFAULTS) also weights ICON, GEM, UKMO and Meteo-France. A visitor on that
    default is checked once at the end (14 sources). */
-const CORE = require('../assets/ops-core.js'), BSPEC = CORE.config.blend, V3T = CORE.blend.CUSTOM_DEFAULTS_V3.nearTemp;
-const TEN = (() => { const p = CORE.blend.defaultProfiles([...BSPEC.extra, ...BSPEC.models]);
-  return { ...p, nearTemp: Object.fromEntries(Object.entries(p.nearTemp).map(([id, x]) => [id, { ...x, on: id in V3T, w: V3T[id] ?? x.w }])) }; })();
-const SAVED_TEN = { ops_blend_period_weights_v1: TEN, ops_blend_preset: 'custom', ops_blend_weight_scope: 'nearTemp', ops_scoped_default_version: CORE.blend.CUSTOM_DEFAULTS.id };
+const { savedV3Profile, seedProfile } = require('../tests/fixtures/custom-v3-profile.js'), SAVED_TEN = savedV3Profile();
 async function scenario(browser, base, name, { rules = {}, ensRules = {}, steps, init = null, knownErrors = [], saved = SAVED_TEN }) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: TZ }), p = await ctx.newPage(), errors = [], log = [];
   p.on('pageerror', (e) => errors.push(e.message));
@@ -54,7 +51,7 @@ async function scenario(browser, base, name, { rules = {}, ensRules = {}, steps,
   await p.clock.install({ time: new Date(T0 - 60000) });
   await p.clock.pauseAt(new Date(T0));
   await p.addInitScript(() => { localStorage.setItem('beta_analytics_optout', '1'); window.print = () => {}; });
-  if (saved) await p.addInitScript((kv) => Object.entries(kv).forEach(([k, v]) => localStorage.setItem(k, JSON.stringify(v))), saved);
+  if (saved) await p.addInitScript(seedProfile, saved);
   if (init) await p.addInitScript(init);
   const seen = {}; let inflight = 0, peakRetryOverlap = 0;
   const pageNow = () => p.evaluate(() => Date.now()).catch(() => null);

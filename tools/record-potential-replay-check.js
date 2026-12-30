@@ -19,6 +19,9 @@
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), zlib = require('node:zlib'), { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..'), out = path.resolve(process.argv[2] || path.join(require('node:os').tmpdir(), 'record-potential-replay')); fs.mkdirSync(out, { recursive: true });
 const { personal } = require('../tests/fixtures/em-profile.js');
+/* The recordings were made with the v3 Custom default (ten first-48 h temperature sources). A v4 visitor would also ask for
+   ICON, GEM, UKMO and Meteo-France, which aren't in the recordings (503 here), so the replay keeps the recording's profile. */
+const { savedV3Profile, seedProfile } = require('../tests/fixtures/custom-v3-profile.js');
 const load = (f) => JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(root, 'tests/fixtures/blend', f))));
 const CVG = load('cvg-real-20261127.json.gz'), LAS = load('las-real-20261127.json.gz'), used = new Set();
 let F = CVG;
@@ -31,6 +34,7 @@ async function open(b, base, { vp = { width: 1366, height: 900 }, theme = 'light
   const ctx = await b.newContext({ viewport: vp, timezoneId: F.tz || 'America/New_York' }), p = await ctx.newPage(), errors = [];
   p.on('pageerror', (e) => errors.push(e.message)); await p.clock.install({ time: new Date(clock) });
   await p.addInitScript((t) => { localStorage.setItem('ops_theme', JSON.stringify(t)); localStorage.setItem('beta_analytics_optout', '1'); }, theme);
+  await p.addInitScript(seedProfile, savedV3Profile());
   await ctx.route('**/*', (rt) => { const q = rt.request(), u = new URL(q.url()); if (u.origin === base) return rt.continue();
     const hit = F.requests.find((x) => x.method === q.method() && x.url === q.url() && (x.body || '') === (q.postData() || ''));
     if (!hit) return rt.fulfill({ status: 503, body: '' }); used.add(hit);
