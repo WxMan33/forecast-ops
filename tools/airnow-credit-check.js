@@ -24,13 +24,14 @@ let failed = 0; const check = (ok, name) => { console.log((ok ? 'PASS ' : 'FAIL 
    own /airnow-area proxy */
 const isAirNow = (u) => (u.hostname === 'services.arcgis.com' && /Air(%20| )?Now|AirNow/i.test(u.pathname)) || /(^|\.)airnow(tech)?\.(gov|org)$/.test(u.hostname) || /\/airnow-area\b/.test(u.pathname);
 
-async function open(browser, base, page) {
+async function open(browser, base, page, { airnow = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'America/New_York' });
   const st = { airnow: [], errors: [] };
   await ctx.route('**/*', async (r) => {
     const u = new URL(r.request().url());
     if (u.origin === base) return r.continue();
-    if (isAirNow(u)) { st.airnow.push(u.hostname + u.pathname.slice(0, 60)); return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: '{"features":[]}' }); }
+    if (isAirNow(u)) { st.airnow.push(u.hostname + u.pathname.slice(0, 60)); const a = airnow && airnow(u);
+      return r.fulfill({ status: 200, headers: CORS, contentType: a ? a.type : 'application/json', body: a ? a.body : '{"features":[]}' }); }
     if (u.hostname === 'api.weather.gov') {
       const a = await sim.answer(u.href, {}, NOW, []).catch(() => null);
       if (a && !a.hang) return r.fulfill({ status: a.status, headers: { ...CORS, ...(a.headers || {}) }, contentType: 'application/json', body: a.body });
@@ -89,6 +90,23 @@ async function settle(p) { await p.evaluate(async () => { for (let y = 0; y < do
       const { ctx, p } = await open(browser, base, 'index.html'); await p.waitForTimeout(1500);
       const foot = await p.evaluate(() => (document.querySelector('footer.foot .foot-extra') || {}).textContent || '');
       check(foot === 'Weather threats card: ' + credit && /EPA AirNow/.test(foot), `index.html: the footer credits the embedded Threat Map's sources as threats.html does ("${foot}")`);
+      await ctx.close(); }
+    /* 2c. AirNow data itself, not just a source name (ws7's note, heads-up#84 8227982683): a SYNTHETIC "Unhealthy" AirNow
+       forecast for today (not a real forecast) for CVG's reporting area. Home's embedded Threat Map shows it in its 7-day
+       panel; the guard sees that text in the frame and finds Home's footer credit; with the credit taken away it fails */
+    { const day = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: '2-digit', month: '2-digit', day: '2-digit' }).format(new Date()); // MM/DD/YY
+      const dat = `${day}|${day}||EST|1|F|Y|Cincinnati|OH|39.1000|-84.5100|PM2.5|160|Unhealthy|No||Synthetic test agency (not a forecast)`;
+      const airnow = (u) => /AirNow_National_Air_Quality_Index/.test(decodeURIComponent(u.pathname)) ? { type: 'application/json', body: JSON.stringify({ features: [{ attributes: { RAName: 'Cincinnati', RACode: 'OH001' } }] }) }
+        : u.hostname === 'files.airnowtech.org' ? { type: 'text/plain', body: dat + '\n' } : null;
+      const { ctx, p } = await open(browser, base, 'index.html', { airnow }); await settle(p);
+      const frame = () => p.frames().find((f) => /threats\.html/.test(f.url()));
+      let seen = ''; for (let i = 0; i < 60 && !seen; i++) { const f = frame(); seen = f ? await f.evaluate(() => ((document.body.innerText || '').match(/Air quality: Unhealthy[^\n]*/) || [''])[0]).catch(() => '') : ''; if (!seen) await p.waitForTimeout(250); }
+      const g1 = await gap(p);
+      await p.evaluate(() => { const x = document.querySelector('footer.foot .foot-extra'); if (x) x.remove(); });
+      const g2 = await gap(p);
+      /* the guard's own pattern (docGap) matches the data line by itself, not only the panel's static source list */
+      check(/AQI 160/.test(seen) && /AirNow|\bAQI\b/.test(seen) && !g1.gap && g1.credited, `index.html: a synthetic Unhealthy AirNow forecast shows in the embedded Threat Map ("${seen}") and Home's footer credits it`);
+      check(g2.gap, `index.html: with Home's AirNow credit taken away, the guard catches the AirNow data in the frame (${g2.gap})`);
       await ctx.close(); }
     /* 2b. the guard fails when it should: Blend given AirNow text and no credit, then with the credit */
     { const { ctx, p } = await open(browser, base, 'blend.html'); await p.waitForTimeout(1500);
