@@ -814,11 +814,12 @@
       host.querySelectorAll("[data-remind]").forEach((a) => a.addEventListener("click", () => U.track("reminder_exported", { via: a.dataset.remind })));
     };
     const start = Math.min(...windows.map((w) => w.startMs));
-    if (res.commercial) { show([], false); return; } // commercial profile: no daily outlook past the hourly range, so no request
     if (start >= now + (window.EventOutlook.OUTLOOK_DAYS - 1) * 864e5) { show([]); return; } // past the daily outlook: no request
     host.hidden = false; host.innerHTML = '<p class="bx-note">Loading the early outlook…</p>';
+    /* commercial profile: the same 10-day outlook from our point files (parity with personal); a venue whose files reach
+       no further than the hourly range (or none at all) keeps the timing-only outlook, never "could not be loaded" */
     U.outlook({ lat: ev.loc.lat, lon: ev.loc.lon }, { ws: (res.RB || {}).ws || ctx.ws, rules: (res.RB || {}).rules || ctx.rules, NW: res.NW })
-      .then((r) => show(r.empty ? null : r.rows), () => show(null));
+      .then((r) => (res.commercial && (r.empty || r.through == null || r.through < hourlyEndMs) ? show([], false) : show(r.empty ? null : r.rows)), () => show(res.commercial ? [] : null, !res.commercial));
   }
   function remindHtml(atMs, label) {
     const r = S.reminder(ev, atMs, link()), ics = "data:text/calendar;charset=utf-8," + encodeURIComponent(r.ics);

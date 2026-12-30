@@ -104,6 +104,13 @@
   const pointsSample = (() => { try { return /[?&]points=sample(&|$)/.test(root.location.search); } catch (e) { return false; } })();
   const siteNear = (f, w) => (f && f.points || []).find((p) => Math.hypot((w.lat - p.lat) * 111.2, (w.lon - p.lon) * 111.2 * Math.cos((w.lat * Math.PI) / 180)) <= 3);
   const runFresh = (f, maxH, now = Date.now()) => { const i = Date.parse(f && f.cycle), g = Date.parse(f && f.generatedAt); return Number.isFinite(i) && Number.isFinite(g) && now - i <= maxH * 3600e3 && i <= now && g <= now + 5 * 60e3; };
+  /* the end of the furthest point file this venue would use (a site within 3 km, a fresh run or the requested sample, in
+     the blend): the commercial axis runs past the NWS grid's end to it, as Model Blend's does (blend.js runCommercial);
+     hours past each file's own end stay empty */
+  const fileReach = (PF, where) => (PF || []).reduce((end, f, k) => { const s = POINT_SOURCES[k];
+    if (!f || f.error || !Array.isArray(f.points) || !Array.isArray(f.times) || !f.times.length || s.blend === false || !siteNear(f, where) || (f.sample ? !pointsSample : !runFresh(f, s.maxAgeH))) return end;
+    const t = Date.parse(f.times[f.times.length - 1]); return Number.isFinite(t) && (end == null || t > end) ? t : end; }, null);
+  const commercialAxis = (NW, days, PF, where) => { const until = fileReach(PF, where); return O.Data.nwsAxis(NW, days, Date.now(), until == null ? null : until + 1); };
   /* the NOAA models a commercial briefing used: names for credits, a members note, and a sample run (if any) to say so */
   /* extra: read for one panel only (HRRR's precipitation type in the winter box), not blended. It is credited and its
      sample run named like the others, but the blend detail lists blended models only */
@@ -137,7 +144,7 @@
       const NW = await capped(O.Data.loadNWS(where).catch((e) => ({ ok: false, reason: `NWS unavailable (${e.message || e})` })), 15000, { ok: false, reason: "NWS did not respond within 15 s" });
       const [RF, ...PF] = await Promise.all([nearRrfs(where) ? capped(O.Data.getJSON(O.Data.RRFS_FEED, 2).catch(() => null), 10000, null) : null,
         ...POINT_SOURCES.map((s) => capped(O.Data.getJSON(O.Data.pointsUrl(s.file, undefined, pointsSample), 10).catch(() => null), 10000, null))]);
-      return assemble(where, { B: O.Data.nwsAxis(NW, days), NW, BE: { empty: true }, TH: null, META: {}, days, RF, PF });
+      return assemble(where, { B: commercialAxis(NW, days, PF, where), NW, BE: { empty: true }, TH: null, META: {}, days, RF, PF });
     }
     const [B, NW, BE, TH, META] = await Promise.all([
       O.Data.loadModels(CFG.blend, { ...where, days }),
@@ -152,7 +159,19 @@
      and recipe), for events the 7-day hourly briefing doesn't fully reach. Separate from the briefing's own load, so
      the hourly briefing is unchanged. Returns { rows } (blend.dailyRows) or { empty } when the models did not load. */
   async function outlook(where, { ws, rules, NW, days = 10 } = {}) {
-    if (O.Data.commercial) return { empty: true }; // commercial profile (preview): no 10-day model outlook
+    /* commercial profile: the same 10 days from the NWS grid and our point files (the briefing's own assembly and recipe),
+       no Open-Meteo request. Days past every file's end have no row (missing stays missing); `through` is the last hour any
+       file reaches, so the page can tell a venue with nothing past the hourly range */
+    if (O.Data.commercial) {
+      const [RF, ...PF] = await Promise.all([nearRrfs(where) ? O.Data.getJSON(O.Data.RRFS_FEED, 2).catch(() => null) : null,
+        ...POINT_SOURCES.map((s) => O.Data.getJSON(O.Data.pointsUrl(s.file, undefined, pointsSample), 10).catch(() => null))]);
+      const B = commercialAxis(NW, days, PF, where);
+      if (B.empty) return { empty: true };
+      const got = assemble(where, { B, NW, BE: { empty: true }, TH: null, META: {}, days, RF, PF });
+      if (got.empty) return { empty: true };
+      const w = {}; Object.keys(ws || {}).forEach((id) => { if (B.models[id] && ws[id] > 0) w[id] = ws[id]; });
+      return { rows: C.blend.dailyRows(B, w, { rules }), tz: B.tz, days, through: fileReach(PF, where) };
+    }
     const capped = (p, ms, late) => Promise.race([p, new Promise((ok) => setTimeout(() => ok(late), ms))]);
     const [B, BE] = await Promise.all([O.Data.loadModels(CFG.blend, { ...where, days }),
       capped(O.Data.loadEnsemble(CFG.blendEns, { ...where, days }).catch(() => ({ empty: true })), 20000, { empty: true })]);
