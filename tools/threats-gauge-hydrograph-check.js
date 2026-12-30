@@ -122,12 +122,25 @@ async function at(run, f, lonlat) {
 }
 async function hit(run, s, lonlat) {
   /* bring the target into the open part of the map (a phone's sheet covers the lower half; the embed is narrow) */
-  await s.f.evaluate(async (ll) => { const T = window.__threats; if (T.S.sheet === "open" && matchMedia("(max-width: 760px)").matches) { document.getElementById("txSheetBtn").click(); await new Promise((r) => setTimeout(r, 900)); } const m = T.map, h = m.getCanvas().clientHeight; m.easeTo({ center: ll, offset: [0, -Math.round(h * 0.22)], duration: 0 }); await new Promise((r) => m.once("idle", r)); await new Promise((r) => setTimeout(r, 300)); }, lonlat);
+  await s.f.evaluate(async (ll) => { const T = window.__threats; if (T.S.sheet === "open" && matchMedia("(max-width: 760px)").matches) { document.getElementById("txSheetBtn").click(); await new Promise((r) => setTimeout(r, 900)); } const m = T.map, h = m.getCanvas().clientHeight; m.easeTo({ center: ll, offset: [0, -Math.round(h * 0.22)], duration: 0 }); await new Promise((r) => m.once("idle", r)); await new Promise((r) => setTimeout(r, 300));
+    /* the target must be on the map itself, not under the toolbar or the sheet: a camera move the page starts on its own (the
+       sheet's padding easeTo) can be cut short and leave the offset jump under the toolbar, where a tap reaches no map (CI, three PR
+       heads: sel null, point false). If it is covered, pan it to the middle of the clear band and check again; the tap itself
+       is unchanged */
+    for (let i = 0; i < 4; i++) {
+      const c = m.getCanvas().getBoundingClientRect(), p = m.project(ll), el = document.elementFromPoint(c.left + p.x, c.top + p.y);
+      if (el === m.getCanvas()) break;
+      const top = Math.max(c.top, (document.getElementById("txToolbar") || { getBoundingClientRect: () => ({ bottom: c.top }) }).getBoundingClientRect().bottom);
+      const sheet = document.getElementById("txPanel"), sb = sheet && getComputedStyle(sheet).position === "fixed" ? sheet.getBoundingClientRect().top : c.bottom;
+      const bottom = Math.min(c.bottom, sb), tx = c.left + c.width / 2, ty = (top + bottom) / 2;
+      m.panBy([c.left + p.x - tx, c.top + p.y - ty], { duration: 0 }); await new Promise((r) => m.once("idle", r)); await new Promise((r) => setTimeout(r, 300));
+    } }, lonlat);
   const q = await at(run, s.f, lonlat); if (run.dev === "phone") await s.p.touchscreen.tap(q.x, q.y); else await s.p.mouse.click(q.x, q.y); await s.p.waitForTimeout(500);
 }
 const panel = (f) => f.evaluate(() => { const b = document.getElementById("txPanelBody"), T = window.__threats, h = b.querySelector("[data-hydro]"), a = b.querySelector("[data-hydro-link]");
   return { sel: T.S.sel, point: !!T.S.point, title: (b.querySelector(".px-title") || {}).textContent || "", hydro: h ? h.dataset.hydro : null, hydroText: h ? h.textContent.trim().slice(0, 240) : "", svg: !!(h && h.querySelector("svg.hg path.hg-obs")),
     fc: !!(h && h.querySelector("svg.hg path.hg-fc")), bands: h ? h.querySelectorAll("svg.hg rect").length : 0, bandRects: h ? h.querySelectorAll('svg.hg rect[opacity=".3"]').length : 0, link: a ? { href: a.href, text: a.textContent } : null,
+    ids: [...b.querySelectorAll("[data-id]")].map((x) => x.dataset.id),
     also: [...b.querySelectorAll("[data-gauge-also] ~ [data-id]")].map((x) => x.dataset.id), under: [...b.querySelectorAll('[data-spot="under"] ~ [data-id]')].map((x) => x.dataset.id), head: (b.querySelector(".px-headline") || {}).textContent || "",
     all: b.textContent, fcStartX: (() => { const q = h && h.querySelector("svg.hg path.hg-fc"); const m = q && /^M([\d.]+)/.exec(q.getAttribute("d")); return m ? +m[1] : null; })(),
     fcXs: (() => { const q = h && h.querySelector("svg.hg path.hg-fc"); return q ? [...q.getAttribute("d").matchAll(/[ML]([\d.]+) /g)].map((m) => +m[1]) : []; })(),
@@ -165,7 +178,7 @@ async function gaugeOpens(run, s, sc, lid, extra) {
       check(`${sc}: the warning opens from the gauge detail`, ok && /FL\.W\.0099/.test(w.sel || ""), w.sel);
       await back(s.f);
       await hit(run, s, [-84.8, 38.7]); const sp = await panel(s.f);
-      check(`${sc}: a click in the warning away from gauges lists the warning`, sp.point && sp.sel === null, sp);
+      check(`${sc}: a click in the warning away from gauges lists the warning`, sp.point && sp.sel === null && sp.ids.some((id) => /FL\.W\.0099/.test(id)) && !sp.ids.some((id) => /^gauge-/.test(id)), sp);
       await back(s.f);
     }
     if (run.name === "desktop") {
