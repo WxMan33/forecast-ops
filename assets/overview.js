@@ -137,6 +137,10 @@
 
     const f = (x, d = 0, u = "") => (x == null ? "—" : x.toFixed(d).replace(/^-0(?=\.0+$|$)/, "0") + u);
     const pctTxt = (p) => O.pct5(p == null ? null : p * 100);
+    /* commercial: the blend's own ensembles in this period and their members, as the footer lists them (GEFS 31, ENS 50);
+       the Winter snowfall ensemble isn't loaded on this profile, so "no ensemble" would contradict the footer. None: no clause */
+    const ensTxt = (r) => { const e = com ? B.commercialSources.used.filter((u) => u.members && r.contrib.includes(u.id)) : [];
+      return e.length ? ` · ${e.map((u) => `${u.name.replace(/^ECMWF /, "")} ${u.members}`).join(" · ")} members` : ""; };
     const cards = rows.map((r, n) => {
       const ti = TH ? T.ms.map((t,i)=>({t,i})).filter(x=>x.t>=r.period.s&&x.t<r.period.e).map(x=>x.i) : [], ta = ti.map((i) => TH.assess[i]);
       const t = ta.length ? O.maxTier(ta.map((a) => a.tier)) : "nodata";
@@ -156,7 +160,7 @@
         <div class="r" style="align-items:center"><span>Thunder</span>${com ? '<b><span class="msg">not available</span></b>' : `<a href="thunder.html" style="text-decoration:none">${O.badge({ tier: t, limited: lim.length > 0, missing: miss })}</a>`}</div>
         ${hot.length ? `<div class="msg">thunder signal ${O.fmtHour(O.hourOf(T.times[hot[0]]))}–${O.fmtHour((O.hourOf(T.times[hot[hot.length - 1]]) + 1) % 24)}</div>` : ""}
         ${nwsOk ? (() => { const p=NW.periods.find(p=>p.isDaytime===(r.period.kind==='high')&&p.s<r.period.e&&p.e>r.period.s);return p?`<div class="r nwsrow"><span><span class="src-nws">NWS</span> ${O.esc(p.name)}</span><b>${p.temp}°</b></div><div class="msg">${O.esc(p.short)}</div>`:''; })() : ""}
-        <div class="msg">${r.contrib.length} blend sources · ${w ? `${w.st.used}/${w.st.total} members` : "no ensemble"}</div>
+        <div class="msg">${r.contrib.length} blend sources${com ? ensTxt(r) : ` · ${w ? `${w.st.used}/${w.st.total} members` : "no ensemble"}`}</div>
       </div>`).join("");
 
     /* headline over the same three calendar days */

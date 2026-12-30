@@ -131,6 +131,20 @@ async function event(browser, base, ev, opts) { const { ctx, p, st } = await ope
       const q = new URLSearchParams({ data: 'commercial', lat: AIR.loc.lat, lon: AIR.loc.lon, name: AIR.loc.name });
       await p.goto(`${base}/?${q}`); for (let i = 0; i < 120 && !(await p.evaluate(() => (document.getElementById('sumMsg') || {}).textContent || '').catch(() => '')); i++) { await p.clock.runFor(250); await new Promise((r) => setTimeout(r, 40)); }
       await p.clock.runFor(2000); const axes = await p.evaluate(() => window.__axes); await ctx.close(); return { hours: Math.max(0, ...axes), st }; };
+    /* 6. Home on the commercial profile: each period names the blend's own ensembles and members (as the footer does),
+       never "no ensemble" (the Winter snowfall ensemble isn't loaded on this profile) */
+    /* the ENS file as a SYNTHETIC hourly run (constant values, labelled; not a forecast), so it covers whole 12-hour periods */
+    const hourlyEns = (() => { const f = JSON.parse(JSON.stringify(LONG.ens)), c = Date.parse(f.cycle), t = Array.from({ length: 96 }, (_, i) => new Date(c + i * 3600e3).toISOString().slice(0, 16) + 'Z');
+      f.times = t; f.note = 'SYNTHETIC hourly test file for tools/commercial-outlook-check.js, not a forecast';
+      f.points.forEach((pt) => Object.values(pt.members).forEach((b) => { b.hourly = { temperature_2m: t.map(() => 5), precipitation: t.map(() => 0) }; delete b.intervals; })); return f; })();
+    { const { ctx, p } = await open(browser, base, { points: { ...LONG, ens: hourlyEns }, seed: false });
+      const q = new URLSearchParams({ data: 'commercial', lat: AIR.loc.lat, lon: AIR.loc.lon, name: AIR.loc.name });
+      await p.goto(`${base}/?${q}`); for (let i = 0; i < 120 && !(await p.evaluate(() => (document.getElementById('sumMsg') || {}).textContent || '').catch(() => '')); i++) { await p.clock.runFor(250); await new Promise((r) => setTimeout(r, 40)); }
+      await p.clock.runFor(2000);
+      const v = await p.evaluate(() => ({ lines: [...document.querySelectorAll('#days .daycard > .msg:last-child')].map((x) => x.textContent), sum: (document.getElementById('sumMsg') || {}).textContent || '' }));
+      check(v.lines.length > 0 && v.lines.every((x) => !/no ensemble/.test(x) && /ENS 50 members$/.test(x)) && /ECMWF ENS[^,]*\(50 members\)/.test(v.sum),
+        `Home, commercial: each period names the blend's own ensembles and members, matching the footer ("${v.lines[0] || 'no card'}")`);
+      await ctx.close(); }
     { const s = await home(SHORT), l = await home(LONG);
       check(l.hours > s.hours && l.hours <= 240 && s.hours > 0, `Home, commercial, 10 days asked: the forecast axis runs past the NWS grid to the files' end, at most 10 days (${l.hours} h with files to 11-15 days, ${s.hours} h with 7-day files)`); }
   } finally { await browser.close(); server.close(); }
