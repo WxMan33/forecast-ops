@@ -162,6 +162,19 @@
       return rows.length ? { rows, used: E.map(({ name, total, w }) => ({ name, total, w })) } : null;
     })();
     ens.forEach((x) => { delete x.M; delete x.at; });
+    /* surface temperatures (parity G4): the old "Surface T / Td / wet-bulb" tab blended the deterministic models with equal
+       weight (OpsCore.stats.blendSeries' mean). Here the hourly models (HRRR, NBM) are blended the same way at each hour, each
+       only where it has a value; ECMWF IFS, 3-hourly, is drawn as its own points rather than joining the mean every third hour;
+       the NWS temperature as before. Wet-bulb: the old line was the old provider's derived field, which our files don't carry */
+    const sfc = (() => {
+      const ms = Array.from({ length: (e0 - s0) / H + 1 }, (_, i) => s0 + i * H), F = (v) => (fin(v) ? v * 9 / 5 + 32 : null);
+      const mean = (k) => ms.map((m) => { const xs = [used.hrrr, used.nbm].filter(Boolean).map((u) => F(valueAt(u.pay, k, m))).filter(fin); return xs.length ? xs.reduce((a, c) => a + c, 0) / xs.length : null; });
+      const t = mean("temperature_2m"), td = mean("dew_point_2m"), ifs = used.ifs ? ms.map((m) => F(valueAt(used.ifs.pay, "temperature_2m", m))) : null;
+      const nAx = nwsOk ? N.onAxis(nw, ms) : null;
+      if (!t.some(fin) && !(ifs && ifs.some(fin)) && !(nAx && nAx.temperature_2m.some(fin))) return null;
+      const hr = (u) => (u ? Date.parse(u.pay.times[u.pay.times.length - 1]) : null);
+      return { ms, t, td, ifs, nws: nAx ? nAx.temperature_2m : null, models: [used.hrrr && { name: "HRRR", e: hr(used.hrrr) }, used.nbm && { name: "NBM", e: hr(used.nbm) }].filter(Boolean) };
+    })();
     /* snow per hour (G3): one-hour values only, on the window's hours (hour ending) */
     const rate = (() => {
       const hrs = Array.from({ length: (e0 - s0) / H }, (_, i) => s0 + (i + 1) * H);
@@ -195,7 +208,7 @@
       nbmReach: nbmSnow && nbmSnow.length ? Math.max(...nbmSnow.map((x) => x.e)) : null,
       /* how far each source's snow and its ice amounts reach: a dry headline says no snow, or no ice, only that far (ws4) */
       reachOf: { snow: { nws: lastE(nwsSnow), nbm: lastE(nbmSnow), hrrr: hrrrSnow ? hrrrEnd : null }, ice: { nws: lastE(nwsIce), nbm: lastE(nbmIce), hrrr: hrrrIce ? hrrrEnd : null } },
-      hrrrTotal, range, hrrrEnd, days, ens, pool, rate, ecmwf: !!used.ifs || ens.some((x) => x.total && x.license === "CC-BY-4.0"),
+      hrrrTotal, range, hrrrEnd, days, ens, pool, rate, sfc, ecmwf: !!used.ifs || ens.some((x) => x.total && x.license === "CC-BY-4.0"),
       byModel: [
         used.hrrr && (hrrrSnow || hrrrSwe) && { name: "NOAA HRRR", e: hrrrEnd, snow: hrrrSnow ? (hrrrTotal ? hrrrTotal.snow : null) : undefined, swe: hrrrSwe ? (hrrrTotal ? hrrrTotal.swe : null) : undefined },
         used.nbm && { name: "NOAA NBM", e: e0, snow: total.nbm, swe: undefined },
@@ -379,7 +392,16 @@
     const hr = (m) => +new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", hourCycle: "h23" }).format(new Date(m)) % 24;
     const ends = R.series.map((x) => { let j = -1; x.data.forEach((v, i) => { if (fin(v)) j = i; }); return j < 0 ? null : `${x.name} through ${when(R.ms[j], tz, true)}`; }).filter(Boolean);
     return { labels: R.ms.map((m) => when(m, tz, true)), hours: R.ms.map((m) => hr(m)), series: R.series.filter((x) => x.data.some(fin)),
-      sub: `Each model's own snowfall in each hour (the hour ending at the time shown), where it publishes one-hour values: ${ends.join("; ")}. Longer windows aren't split into hours, and nothing is computed from precipitation. Model guidance, side by side and never blended; the official NWS amounts are in the table below.` };
+      sub: `Each model's own snowfall in each hour (the hour ending at the time shown), where it publishes one-hour values: ${ends.join("; ")}. Longer windows aren't split into hours, and nothing is computed from precipitation. Model guidance, side by side and never blended; the official NWS amounts are in the table below. (The earlier page showed the ensemble median and 90th percentile here; no ensemble snowfall is in our data.)` };
+  }
+  /* the surface chart (G4): datasets and labels for winter.js */
+  function sfcChart(r, tz) {
+    const S = r.sfc; if (!S) return null;
+    const hr = (m) => +new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", hourCycle: "h23" }).format(new Date(m)) % 24;
+    const thru = S.models.filter((x) => x.e != null && x.e < S.ms[S.ms.length - 1]).map((x) => `${x.name} through ${when(x.e, tz, true)}`);
+    const names = S.models.map((x) => x.name).join(" and ");
+    return { labels: S.ms.map((m) => when(m, tz, true)), hours: S.ms.map((m) => hr(m)), t: S.t, td: S.td, ifs: S.ifs && S.ifs.some(fin) ? S.ifs : null, nws: S.nws && S.nws.some(fin) ? S.nws : null,
+      sub: `${names ? `Temperature and dew point: the mean of ${names} at each hour (equal weight, each where it has a value${thru.length ? `; ${thru.join(", ")}` : ""}), as the earlier page blended its models.` : ""}${S.ifs ? " ECMWF IFS temperature as its own points (3-hourly)." : ""}${S.nws ? " The NWS temperature dashed." : ""} The dashed blue line is 32°F. Wet-bulb isn't drawn yet: our files carry no wet-bulb, and how to compute one hasn't been decided. Model guidance beside the official forecast, never blended with it.` };
   }
   const DAILY_SUB = "Each source's own snowfall and ice for each day of the window (or the part of it inside the window), never computed from precipitation; model guidance beside the official NWS forecast, never blended. n/a: the source doesn't cover the whole day. Lows and highs from the hourly 2 m temperature, shown only when every hour is there.";
   /* NBM's snowfall range: its own 10th, 50th and 90th percentile in each published 6-hour period, as published */
@@ -427,7 +449,7 @@
       + `<p class="msg" style="margin:6px 0 0">No Open-Meteo request is made on this profile. A source that isn't available is named, never replaced from another provider.</p>`;
   }
 
-  const WinterCommercial = { SOURCES, siteNear, runFresh, readSource, accum, blocks, build, ENS_SOURCES, amountsHtml, dailyHtml, DAILY_SUB, tempChart, rateChart, ptypeHtml, oddsHtml, ODDS_SUB, lead, leadHtml, sourcesHtml, NOT_AVAILABLE };
+  const WinterCommercial = { SOURCES, siteNear, runFresh, readSource, accum, blocks, build, ENS_SOURCES, amountsHtml, dailyHtml, DAILY_SUB, tempChart, rateChart, sfcChart, ptypeHtml, oddsHtml, ODDS_SUB, lead, leadHtml, sourcesHtml, NOT_AVAILABLE };
   if (typeof module !== "undefined" && module.exports) module.exports = WinterCommercial;
   root.WinterCommercial = WinterCommercial;
 })(typeof window !== "undefined" ? window : globalThis);

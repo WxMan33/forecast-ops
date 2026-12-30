@@ -609,6 +609,26 @@
       $("legend").innerHTML = c.series.map((x, k) => `<span><i class="sw" style="background:${O.modelColor(k)}"></i>${O.esc(x.name)}</span>`).join("");
     }
   }
+  /* surface temperatures (parity G4) in the temperatures card; upper-air profiles stay "not in our data yet" */
+  let sfcChart = null;
+  function comSfc(r) {
+    const c = window.WinterCommercial.sfcChart(r, com.tz);
+    let sub = document.querySelector(".wc-sfc-sub"); if (!sub) { sub = document.createElement("p"); sub.className = "section-sub wc-sfc-sub"; $("tSub").after(sub); }
+    if (sfcChart) { sfcChart.destroy(); sfcChart = null; }
+    $("tTitle").textContent = c ? "Surface temperatures (upper-air profiles not in our data yet)" : "Upper-air profiles";
+    sub.hidden = !c; $("tChart").parentElement.hidden = !c; $("tLegend").innerHTML = "";
+    if (!c) return;
+    sub.textContent = c.sub;
+    const fg = O.css("--text"), base = O.chartBase({ labels: c.labels, hours: c.hours, nowIdx: -1, unit: "°F", yTitle: "°F" });
+    const ds = [{ label: "Temperature", data: c.t, borderColor: O.css("--warm"), borderWidth: 2.5, pointRadius: 0, tension: 0.2 },
+      { label: "Dew point", data: c.td, borderColor: O.css("--cold"), borderWidth: 2, pointRadius: 0, tension: 0.2 },
+      ...(c.ifs ? [{ label: "ECMWF IFS temperature", data: c.ifs, borderColor: fg, backgroundColor: fg, showLine: false, pointRadius: 3 }] : []),
+      ...(c.nws ? [{ label: "NWS temperature", data: c.nws, borderColor: O.css("--ev"), borderWidth: 2, borderDash: [7, 4], pointRadius: 0 }] : []),
+      { label: "32°F", data: c.labels.map(() => 32), borderColor: "#60A5FA", borderWidth: 1.25, borderDash: [3, 3], pointRadius: 0, hideTip: true }];
+    $("tChart").setAttribute("aria-label", "Surface temperature and dew point: model mean, ECMWF IFS, NWS");
+    sfcChart = new Chart($("tChart"), { type: "line", data: { labels: c.labels, datasets: ds }, options: base.options, plugins: base.plugins });
+    $("tLegend").innerHTML = ds.filter((d) => !d.hideTip).map((d) => `<span><i class="sw" style="background:${d.borderColor}"></i>${O.esc(d.label)}</span>`).join("");
+  }
   function renderCommercial() {
     const WC = window.WinterCommercial;
     $("chartTitle").closest(".card").hidden = true; $("tabs").hidden = true;
@@ -634,6 +654,7 @@
     amt(); $("amtCard").onchange = (ev) => { if (ev.target.classList.contains("wc-ten")) { O.store.set("ops_winter_ten", ev.target.checked); amt(); } };
     $("ptCard").innerHTML = WC.ptypeHtml(r, com.tz);
     comChart(r);
+    comSfc(r);
     /* day by day (parity G1): each source's own amounts per local day, lows and highs */
     const dh = WC.dailyHtml(r, com.tz), dc = $("dailyTitle").closest(".card");
     dc.hidden = !dh; $("dailyTitle").textContent = `Day by day, within the ${+$("win").value || 72}-hour window`; $("daily").innerHTML = dh;
