@@ -330,9 +330,13 @@
 
   const f = (x, d = 0, u = "") => (x == null ? "—" : x.toFixed(d).replace(/^-0(?=\.0+$|$)/, "0") + u);
   /* a day total the guidance can't make because it ends before the day's last hour: said, never a blank or a dash */
-  const endsAt = (r) => { const h = +r.accGap.ends.slice(11, 13); return h === 0 ? "midnight" : h === 12 ? "noon" : `${h % 12} ${h < 12 ? "AM" : "PM"}`; };
-  const gapCell = (r) => `<td class="num"><span class="msg acc-gap" style="display:inline-block;white-space:normal;max-width:5.2em;line-height:1.2;font-size:12px" title="Day totals add the hours ending 1 AM through midnight; this forecast ends at ${endsAt(r)}, so the last hour of the day is not in it.">n/a<br><small>forecast ends ${endsAt(r)}</small></span></td>`;
-  const gapTxt = (r) => `unavailable (forecast ends ${endsAt(r)})`;
+  const clock = (t) => { const h = +t.slice(11, 13); return h === 0 ? "midnight" : h === 12 ? "noon" : `${h % 12} ${h < 12 ? "AM" : "PM"}`; };
+  const endsAt = (r) => clock(r.accGap.ends);
+  /* a day that starts after midnight (today, from the current hour) says where it starts; one the guidance stops inside, where it ends */
+  const gapCell = (r) => !r.accGap.ends
+    ? `<td class="num"><span class="msg acc-gap" style="display:inline-block;white-space:normal;max-width:5.2em;line-height:1.2;font-size:12px" title="Day totals add the hours ending 1 AM through midnight; this day's forecast starts at ${clock(r.accGap.starts)}, so the earlier hours are not in it.">n/a<br><small>from ${clock(r.accGap.starts)}</small></span></td>`
+    : `<td class="num"><span class="msg acc-gap" style="display:inline-block;white-space:normal;max-width:5.2em;line-height:1.2;font-size:12px" title="Day totals add the hours ending 1 AM through midnight; this forecast ends at ${endsAt(r)}, so the last hour of the day is not in it.">n/a<br><small>forecast ends ${endsAt(r)}</small></span></td>`;
+  const gapTxt = (r) => (!r.accGap.ends ? `unavailable (forecast from ${clock(r.accGap.starts)})` : `unavailable (forecast ends ${endsAt(r)})`);
   const meter = (lvl) => `<span class="meter" aria-hidden="true">${[1, 2, 3].map((k) => `<i class="${k <= lvl ? "on" : ""}"></i>`).join("")}</span>`;
   const tz = () => data.tz;
   const local = (ms) => O.fmtLocal(C.time.toLocal(ms, tz()));

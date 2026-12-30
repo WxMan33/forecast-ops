@@ -679,9 +679,14 @@
       return time.dayGroups(data.times).filter((d) => d.idx.length >= 12).map((d) => {
         const own = (id, dv, hv) => (SUMS.includes(dv) ? null : blend.ownDaily(data.models[id], d, dv, dt, hv));
         const acc = blend.dayAcc(data, d), r = blend.aggregate(data, ws, d.idx, acc, { ...opts, own });
-        /* accGap: the day's totals are unavailable because the guidance stops before its last hour (to midnight);
-           ends: the last hourly label it has (local wall clock), so pages can say "forecast ends 11 PM", never a blank */
-        return { k: d.k, win: time.windowKey(data.times, d.idx), hours: d.idx.length, ...r, accGap: acc.length ? null : { ends: data.times[d.idx[d.idx.length - 1]] } };
+        /* accGap: the day's totals are unavailable because the hours don't run midnight to midnight. ends: the last
+           hourly label (local wall clock) when the guidance stops before the day's last hour, so pages can say "forecast
+           ends 11 PM"; starts: the first label when the day begins after midnight (today, on an axis that starts at the
+           current hour), so pages say "from 10 AM" instead of blaming the end. Never a blank */
+        const I = d.idx, nx = I[I.length - 1] + 1, fromMidnight = time.hourOf(data.times[I[0]]) === 0,
+          toMidnight = nx < data.times.length && time.dayOf(data.times[nx]) !== d.k && time.hourOf(data.times[nx]) === 0;
+        return { k: d.k, win: time.windowKey(data.times, d.idx), hours: d.idx.length, ...r,
+          accGap: acc.length ? null : { ...(fromMidnight ? {} : { starts: data.times[I[0]] }), ...(!fromMidnight && toMidnight ? {} : { ends: data.times[I[I.length - 1]] }) } };
       });
     },
   };

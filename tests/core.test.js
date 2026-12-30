@@ -71,6 +71,14 @@ eq(rows[0].win, "2026-11-03T00:00/2026-11-03T23:00", "blend: row records its val
   const R48 = C.blend.dailyRows(mk(48, rain), { g: 1 });
   eq([R48[1].qpf, R48[1].hi], [null, 50], "daily qpf: a day without its midnight hour is unavailable, not a shorter sum");
   eq([R48[1].accGap, R48[0].accGap, R[1].accGap], [{ ends: "2026-12-23T23:00" }, null, null], "the last day says why its total is missing (the forecast ends 11 PM); whole days carry no gap");
+  /* an axis that starts at the current hour (10 AM): today's total is missing because it starts after midnight, not because
+     the forecast ends (ws11's report: "forecast ends 11 PM" on today) */
+  { const D10 = mk(49, rain), cut = (a) => a.slice(10); const Dc = { ...D10, times: cut(D10.times), ms: cut(D10.ms), models: { g: { h: { temperature_2m: cut(D10.models.g.h.temperature_2m), precipitation: cut(D10.models.g.h.precipitation) }, d: {} } } };
+    const Rc = C.blend.dailyRows(Dc, { g: 1 });
+    eq([Rc[0].qpf, Rc[0].accGap], [null, { starts: "2026-12-22T10:00" }], "today from 10 AM: no total, and the gap says where the day starts, not that the forecast ends");
+    eq([Rc.length, Rc[1].accGap], [2, null], "the whole day after it has no gap");
+    const D11 = mk(48, rain), Dd2 = { ...D11, times: cut(D11.times), ms: cut(D11.ms), models: { g: { h: { temperature_2m: cut(D11.models.g.h.temperature_2m), precipitation: cut(D11.models.g.h.precipitation) }, d: {} } } };
+    eq(C.blend.dailyRows(Dd2, { g: 1 })[1].accGap, { ends: "2026-12-23T23:00" }, "a day the forecast stops inside still says where it ends"); }
   /* local-day boundaries across DST (true instants, local labels as ops-data withAxis makes them): the fall-back day adds
      25 hours, the spring-forward day 23; a source whose horizon ends inside a day is left out of that day's total
      (never a shorter sum), and a day no source covers to midnight has no total and says where the forecast ends */
