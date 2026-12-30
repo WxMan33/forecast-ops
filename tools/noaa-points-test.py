@@ -801,7 +801,18 @@ assert 'ECMWF_ENS: "on"' in wf and wf.count("ECMWF_ENS:") == 1, "one ENS switch,
 assert '- cron: "50 8,20 * * *"' in wf
 assert jobs_for("50 8,20 * * *", "off") == ["ifs-sites", "aifs-sites"]
 assert jobs_for("50 8,20 * * *", "on") == ["ifs-sites", "aifs-sites", "ens-sites"]
-assert '- cron: "35 5,11,17,23 * * *"' in wf and jobs_for("35 5,11,17,23 * * *", "on") == ["gfs-sites", "gefs-sites"], "GFS + GEFS at cycle + 5:35"
+assert '- cron: "35 5,11,17,23 * * *"' in wf and jobs_for("35 5,11,17,23 * * *", "on") == ["gfs-sites", "gefs-sites", "rrfs-sites", "rrfsens-sites"], \
+    "GFS + GEFS + RRFS + RRFS ensemble at cycle + 5:35 (no new schedule)"
+assert {"rrfs-sites", "rrfsens-sites"} <= set(jobs_for("", "off")), "a manual run collects RRFS too"
+assert 'rrfs-sites|rrfsens-sites) args="--model ${j%-sites} --every 6" ;;' in wf, "RRFS: only the 6-hourly runs reach f084 / f060"
+# RRFS ensemble (ws9): five perturbed members, one per file, hourly to f060, the fields the blend reads
+_rc = m.dt.datetime(2026, 12, 29, 12, tzinfo=m.UTC)
+assert m.MODELS["rrfsens"]["key"](_rc, 6, "p03") == "rrfsens.20261229/12/m003/rrfs.t12z.m003.2dfldnomads.3km.f006.conus.grib2"
+assert m.MODELS["rrfsens"]["members"] == ["p01", "p02", "p03", "p04", "p05"] and m.MODELS["rrfsens"]["hours"](_rc) == list(range(61))
+assert m.Collector("rrfsens", _rc, [], member="p03").ens == r"ENS=\+3", "each member file is read for its own member only"
+assert m.plain(["1", "0", "d", "TMP", "2 m above ground", "6 hour fcst", "ENS=+3"], m.MODELS["rrfsens"]["ens"])
+assert set(m.MODELS["rrfsens"]["fields"]) == {"temperature_2m", "dew_point_2m", "precipitation", "wind_u_10m", "wind_v_10m", "wind_gusts_10m"}
+assert m.MODELS["rrfsens"]["root"] == m.MODELS["rrfs"]["root"] == "https://noaa-rrfs-ops-pds.s3.amazonaws.com/" and "license" not in m.MODELS["rrfsens"], "NOAA: public domain"
 assert '"5 5,11,17,23' not in wf, "the old 5:05 time is gone everywhere (cron and job selection move together)"
 for sch in ("20 2,8,14,20 * * *", "35 5,11,17,23 * * *"):
     assert not {"ifs-sites", "aifs-sites", "ens-sites"} & set(jobs_for(sch, "on")), f"no ECMWF on the NOAA schedule {sch}"

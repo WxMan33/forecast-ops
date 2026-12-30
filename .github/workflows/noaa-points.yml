@@ -5,6 +5,8 @@ name: Refresh NOAA point files (feeds/points)
 #   HRRR + NBM at cycle + 2:20 (their 48 h / f168 files are complete by then)        about 2.5 min
 #   GFS + GEFS at cycle + 5:35 (GFS f240 lands about 4.6-4.8 h after the cycle; GEFS's last member, p30 f168,
 #     at 5.00 h, Dec 27 18Z to Dec 28 18Z; 5:05 left 5 minutes)                         about 3.5 min
+#   RRFS 3 km (to f084) + RRFS ensemble (5 members, to f060), 00/06/12/18Z, in the same run: both complete about
+#     3.5 h after the cycle (Dec 29 00/06/12Z). Measured on 12Z: 1.0 GB + 2.5 GB a run, about 25 s + 65 s
 #   ECMWF at 00/12Z + 8:50, from the Google mirror (Dec 28 00Z: AIFS done 5:32, IFS 7:36, ENS 8:22 after the cycle)
 #     IFS + AIFS about 0.3 GB a run (~0.6 GB/day); ENS adds 3.2 GB a run (~6.4 GB/day), only when ECMWF_ENS is on.
 #     ECMWF open data is CC BY 4.0: every file carries its "© ECMWF" attribution.
@@ -65,9 +67,9 @@ jobs:
         run: |
           case "$SCHEDULE" in
             "20 2,8,14,20 * * *") jobs="hrrr-sites nbm-sites hrrr-snowmaking-region" ;;
-            "35 5,11,17,23 * * *") jobs="gfs-sites gefs-sites" ;;
+            "35 5,11,17,23 * * *") jobs="gfs-sites gefs-sites rrfs-sites rrfsens-sites" ;;
             "50 8,20 * * *") jobs="ifs-sites aifs-sites" ;;
-            *) jobs="hrrr-sites nbm-sites hrrr-snowmaking-region gfs-sites gefs-sites ifs-sites aifs-sites" ;;
+            *) jobs="hrrr-sites nbm-sites hrrr-snowmaking-region gfs-sites gefs-sites rrfs-sites rrfsens-sites ifs-sites aifs-sites" ;;
           esac
           if [ "$ECMWF_ENS" = on ] && [[ " $jobs " == *" ifs-sites "* ]]; then jobs="$jobs ens-sites"; fi
           mkdir -p feeds/points out
@@ -78,6 +80,8 @@ jobs:
               # 6-hourly runs (48 h, long complete when the job starts): an hourly run can be caught mid-publish (Dec 28 01Z)
               hrrr-sites) args="--model hrrr --every 6 --fields snowmaking --also-points tools/points/region-snowmaking.json --also-out out/hrrr-snowmaking-region --also-every 6" ;;
               hrrr-snowmaking-region) args="--model hrrr --every 6 --fields snowmaking --points tools/points/region-snowmaking.json" ;;
+              # RRFS and its ensemble: only the 6-hourly runs reach f084 / f060 (the hourly runs stop at f018)
+              rrfs-sites|rrfsens-sites) args="--model ${j%-sites} --every 6" ;;
               # ECMWF's Google Cloud bucket: same files as AWS, which throttles some clients with 503 SlowDown
               ifs-sites|aifs-sites|ens-sites) args="--model ${j%-sites} --mirror gcs" ;;
               *) args="--model ${j%-sites}" ;;

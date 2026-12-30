@@ -89,6 +89,13 @@ MODELS["rrfs"] = {"root": "https://noaa-rrfs-ops-pds.s3.amazonaws.com/",
                   "hours": lambda c: list(range(0, 85 if c.hour % 6 == 0 else 19)),
                   "fields": {**COMMON, "cloud_cover": ("TCDC", "entire atmosphere (considered as a single layer)", "inst")},
                   "attribution": "NOAA/NCEP RRFS"}
+# RRFS ensemble (same bucket): five perturbed members m001-m005, 3 km CONUS, hourly to f060 at 00/06/12/18Z; one member per
+# file ("2dfldnomads", ENS=+N). Members only, no control and no time-lagged REFS. The fields the blend reads.
+MODELS["rrfsens"] = {"root": "https://noaa-rrfs-ops-pds.s3.amazonaws.com/",
+                     "key": lambda c, h, e: f"rrfsens.{c:%Y%m%d}/{c:%H}/m{int(e[1:]):03d}/rrfs.t{c:%H}z.m{int(e[1:]):03d}.2dfldnomads.3km.f{h:03d}.conus.grib2",
+                     "hours": lambda c: list(range(0, 61)), "members": [f"p{i:02d}" for i in range(1, 6)], "ens": r"ENS=\+\d+",
+                     "fields": {k: COMMON[k] for k in ("temperature_2m", "dew_point_2m", "precipitation", "wind_u_10m", "wind_v_10m", "wind_gusts_10m")},
+                     "attribution": "NOAA/NCEP RRFS ensemble"}
 # GEFS 0.25° "s" files: control (gec00) and 30 perturbed members (gep01..gep30), 3-hourly. Kept at f168: f240
 # posts about 5.5 h after the cycle, after this job starts, so a longer list would always step back a cycle (ws3,
 # heads-up#84). Records carry an ENS=
