@@ -167,7 +167,7 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       check(!Object.keys(st.outside).length, `airport: no request outside the commercial allowlist (${list(st.outside)})`);
       check(st.points.sort().join() === 'gefs,hrrr,ifs,nbm', `airport: reads exactly the NBM, HRRR, ECMWF IFS and GEFS point files (${st.points.join() || 'none'})`);
       /* parity G2: with no GEFS file the temperature chart stays hidden, and the sources say why */
-      check(v.hiddenPlume && /NOAA GEFS<\/b>: not used \(point file not published yet\)/.test(await p.evaluate(() => document.getElementById('models').innerHTML)), 'temperature spread: hidden with no GEFS file, named in the sources');
+      check(!(await p.evaluate(() => !!document.querySelector('#ctabs [data-ct=temp]'))) && /NOAA GEFS<\/b>: not used \(point file not published yet\)/.test(await p.evaluate(() => document.getElementById('models').innerHTML)), 'temperature spread: no tab with no GEFS file, named in the sources');
       check(/Not available yet/.test(v.odds) && /NBM's own snow odds/.test(v.odds) && /never turn rain/.test(v.odds) && !/on this plan/.test(v.odds), 'airport: snow odds say "Not available yet", and why');
       /* Brad's #261 preview (heads-up#84 8195963580): a plain data-availability label, never "on this plan" (it reads like a paid tier) */
       check(/^Not in our data yet\./.test(v.profiles) && /surface fields only/.test(v.profiles) && !/plan/i.test(v.profiles + v.odds), `airport: profiles say "Not in our data yet", and why; no "plan" wording (${v.profiles.slice(0, 90)})`);
@@ -178,7 +178,8 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       check(/Official NWS forecast: snow 1\.0", ice 0\.10"/.test(v.lead) && /NOAA NBM snowfall \(model guidance, its own snow\): /.test(v.lead), 'lead: the official NWS amounts and the NBM guidance amount are separate lines');
       check(/isn't judged yet/.test(v.lead) && /not snow depth/.test(v.lead) && !/7:1/.test(v.lead), 'lead: pavement vs grass is plainly not judged yet; snowfall is not depth; no 7:1');
       check(/NBM snow odds: none in this run/.test(v.lead) && !/NBM snow odds<\/b>, highest/.test(v.lead) && /HRRR type through/.test(v.lead) && /NWS amounts through/.test(v.lead), `lead: without odds in the file it says so; coverage names where each source stops (${(v.lead.match(/Covered:[^]*?guessed/) || [''])[0]})`);
-      check(v.hiddenPlume && !v.hiddenDaily && v.foldsHidden, 'airport: the ensemble plume and ensemble/Open-Meteo notes are hidden; the day-by-day card is shown (parity G1)');
+      { const ct = await p.evaluate(() => [...document.querySelectorAll('#ctabs .tab')].map((b) => b.textContent).join('|') + '/' + document.getElementById('tabs').hidden + '/' + document.getElementById('chartTitle').textContent);
+        check(!v.hiddenPlume && ct === 'Snow per hour/true/Snow per hour, by model' && !v.hiddenDaily && v.foldsHidden, `airport: the chart card shows Snow per hour (G3), the ensemble tabs and Open-Meteo notes are hidden; the day-by-day card is shown (G1) (${ct})`); }
       check(/NWS forecast and NOAA NBM and HRRR point files/.test(v.foot) && !/Open-Meteo/.test(v.foot), `airport: the footer credits the NWS and NOAA, not Open-Meteo ("${v.foot.slice(0, 90)}")`);
       check(/^Load forecast$/i.test(v.button), `airport: the button says Load forecast, not Fetch ensembles ("${v.button}")`);
       check(v.amtHead.join('|') === 'Hours (EST)|NBM snow (in)|NWS snow (in)|NWS ice (in)', `airport: amounts show NBM beside the NWS, never blended (${v.amtHead.join(' | ')})`);
@@ -284,6 +285,14 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       const { ctx, p } = await open(browser, base, AIRPORT, { files: { nbm: COLD, hrrr: HRRR_W, ifs: IFS_W } });
       const sun = await p.evaluate(() => [...document.querySelectorAll('#daily tr')].map((tr) => [...tr.cells].map((c) => c.textContent.trim()).join('|')).find((x) => /^Sun, Dec 27/.test(x)) || '');
       check(i > 0 && /\|35° · 43°\|28° · 28°$/.test(sun), `day by day: the next midnight's cold hour stays out of Sunday's NBM low (${sun})`); await ctx.close(); }
+      /* parity G3 (heads-up#84 8204094257): snow per hour, each model's own one-hour snowfall; HRRR_W has 0.5 cm in each hour
+         ending 07-12Z Dec 27 (0.2 in), and its run ends at 17Z (Sun 12 PM EST); nothing past a model's hourly values, nothing from precipitation */
+      { const g3 = await p.evaluate(() => { const ch = Chart.getChart('chart'); return { title: document.getElementById('chartTitle').textContent, sub: document.getElementById('chartSub').textContent,
+          labels: ch.data.labels, ds: ch.data.datasets.map((d) => ({ n: d.label, v: d.data.map((x) => (x == null ? null : Math.round(x * 1000) / 1000)) })), leg: document.getElementById('legend').textContent }; });
+        const H3 = g3.ds.find((d) => d.n === 'HRRR'), i7 = g3.labels.indexOf('Sun 2 AM'), last = H3 ? H3.v.reduce((j, x, k) => (x == null ? j : k), -1) : -1;
+        check(g3.title === 'Snow per hour, by model' && g3.labels.length === 72 && g3.labels[0] === 'Sat 11 PM' && g3.ds.map((d) => d.n).join() === 'HRRR,NBM' && /HRRR.*NBM/.test(g3.leg), `snow per hour: HRRR and NBM lines over the window's 72 hours (${g3.title}; ${g3.labels.length}; ${g3.ds.map((d) => d.n)})`);
+        check(i7 > 0 && H3.v[i7] === 0.197 && H3.v[i7 - 1] === 0 && g3.labels[last] === 'Sun 12 PM' && H3.v.slice(last + 1).every((x) => x == null), `snow per hour: the HRRR's own 0.2 in hours, and its line stops at the end of its run (${H3 && H3.v.slice(0, 12)}; last ${g3.labels[last]})`);
+        check(/HRRR through Sun 12 PM; NBM through Mon 7 PM\./.test(g3.sub) && /Longer windows aren't split into hours, and nothing is computed from precipitation/.test(g3.sub), `snow per hour: the note names how far each model's hourly values go (${g3.sub.slice(0, 160)})`); }
       check(v.amtHead.join('|') === 'Hours (EST)|HRRR snow (in)|NBM snow (in)|NWS snow (in)|HRRR freezing rain (in)|NBM ice (in)|NWS ice (in)', `fields: snow then ice columns, the HRRR first, the official NWS last in each (${v.amtHead.join(' | ')})`);
       const row = (lab) => v.amt.find((r) => r[0] === lab) || [];
       check(row('Sun 1 AM – 7 AM')[1] === '1.2' && row('Sun 1 AM – 7 AM')[3] === '1.0', `fields: 06-12Z, HRRR 1.2" of its own snow beside the NWS 1.0" (${row('Sun 1 AM – 7 AM').join(' | ')})`);
@@ -310,6 +319,7 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       check(/: snow from Sun 1 AM EST \(NWS; HRRR and NBM guidance\); freezing rain from Sun 1 AM EST \(HRRR guidance\)/.test(v.lead), `same block: NBM is named beside the HRRR, the NWS apart (${(v.lead.match(/forecast in this window[^.]*/) || [''])[0]})`); await ctx.close(); }
     /* 4e3. parity G2 (heads-up#84 8204094257): the GEFS members' temperature spread, missing members left out and counted */
     { const { ctx, p, st } = await open(browser, base, AIRPORT, { files: { ...FILES, gefs: GEFS } }), v = await read(p);
+      await p.click('#ctabs [data-ct=temp]'); await p.clock.runFor(200);
       const c = await p.evaluate(() => { const ch = window.Chart && Chart.getChart('chart'), card = document.getElementById('chartTitle').closest('.card');
         return { shown: !card.hidden, title: document.getElementById('chartTitle').textContent, sub: document.getElementById('chartSub').textContent, tabs: document.getElementById('tabs').hidden,
           labels: ch ? ch.data.labels : [], ds: ch ? ch.data.datasets.map((d) => [d.label, d.data.slice(0, 2).map((x) => Math.round(x * 100) / 100)]) : [], src: document.getElementById('models').textContent,

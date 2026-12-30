@@ -575,6 +575,39 @@
   const comCredit = (ifs) => { const t = CREDIT + (ifs ? ECMWF_CREDIT : "") + BY, f = document.querySelector(".foot-attribution"), n = f && f.lastChild;
     document.body.dataset.credit = t; if (n && n.nodeType === 3 && /Data: NWS forecast/.test(n.textContent)) n.textContent = ` · ${t}`; };
   const comLead = (html) => { $("winterRead").innerHTML = `<div class="section-title" id="wrTitle">How much could stick, and when</div><div id="wrBody" class="wc-leadbox">${html}</div>`; };
+  /* the chart card on this profile (parity G2, G3): "Snow per hour" from each model's own hourly snowfall, and the GEFS
+     members' temperature spread; a tab only for what the files have; the reader's tab is remembered */
+  function comChart(r) {
+    const WC = window.WinterCommercial, cc = $("chartTitle").closest(".card");
+    const tabs = [{ id: "rate", label: "Snow per hour", c: WC.rateChart(r, com.tz) }, { id: "temp", label: "Temperature spread", c: WC.tempChart(r, com.tz) }].filter((t) => t.c);
+    cc.hidden = !tabs.length; if (!tabs.length) return;
+    let ct = $("ctabs"); if (!ct) { ct = document.createElement("div"); ct.className = "tabs"; ct.id = "ctabs"; ct.setAttribute("role", "tablist"); $("tabs").after(ct); }
+    const want = O.store.get("ops_winter_ctab", "rate"), cur = tabs.find((t) => t.id === want) || tabs[0];
+    ct.innerHTML = tabs.map((t) => `<button class="tab" role="tab" data-ct="${t.id}" aria-selected="${t === cur}">${t.label}</button>`).join("");
+    ct.onclick = (ev) => { const b = ev.target.closest("[data-ct]"); if (b) { O.store.set("ops_winter_ctab", b.dataset.ct); comChart(r); } };
+    const fg = O.css("--text"), c = cur.c;
+    if (chart) chart.destroy();
+    $("chart").parentElement.hidden = false;
+    if (cur.id === "temp") {
+      $("chartTitle").textContent = `Temperature spread: ${c.name} ensemble`;
+      $("chartSub").textContent = c.sub + (c.short ? ` At ${c.short} step${c.short === 1 ? "" : "s"} some members have no value and are left out.` : "");
+      const base = O.chartBase({ labels: c.labels, hours: c.hours, nowIdx: -1, unit: "°F", yTitle: "°F" });
+      $("chart").setAttribute("aria-label", `${c.name} 2 m temperature: 10th, 50th and 90th percentile`);
+      chart = new Chart($("chart"), { type: "line", data: { labels: c.labels, datasets: [
+        { label: "10th pct", data: c.p10, borderWidth: 0, pointRadius: 0, fill: false, order: 3 },
+        { label: "90th pct", data: c.p90, borderWidth: 0, pointRadius: 0, fill: "-1", backgroundColor: O.css("--band"), order: 3 },
+        { label: "Median", data: c.p50, borderColor: fg, borderWidth: 3, pointRadius: 0, tension: 0.25, order: 1 },
+        { label: "32°F", data: c.labels.map(() => 32), borderColor: O.css("--cold"), borderWidth: 1.5, borderDash: [5, 4], pointRadius: 0, hideTip: true, order: 2 }] }, options: base.options, plugins: base.plugins });
+      $("legend").innerHTML = `<span><i class="sw" style="background:${fg};height:4px"></i>Median</span><span><i class="sw" style="background:var(--band);height:10px"></i>10–90% range</span><span><i class="sw" style="background:var(--cold)"></i>Freezing (32°F)</span>`;
+    } else {
+      $("chartTitle").textContent = "Snow per hour, by model";
+      $("chartSub").textContent = c.sub;
+      const base = O.chartBase({ labels: c.labels, hours: c.hours, nowIdx: -1, unit: "in", dec: 2, yTitle: "Snow per hour (in)", beginAtZero: true });
+      $("chart").setAttribute("aria-label", `Each model's own hourly snowfall: ${c.series.map((x) => x.name).join(", ")}`);
+      chart = new Chart($("chart"), { type: "line", data: { labels: c.labels, datasets: c.series.map((x, k) => ({ label: x.name, data: x.data, borderColor: O.modelColor(k), borderWidth: 2.5, pointRadius: 0, stepped: true, spanGaps: false })) }, options: base.options, plugins: base.plugins });
+      $("legend").innerHTML = c.series.map((x, k) => `<span><i class="sw" style="background:${O.modelColor(k)}"></i>${O.esc(x.name)}</span>`).join("");
+    }
+  }
   function renderCommercial() {
     const WC = window.WinterCommercial;
     $("chartTitle").closest(".card").hidden = true; $("tabs").hidden = true;
@@ -599,22 +632,7 @@
     const amt = () => { $("amtCard").innerHTML = WC.amountsHtml(r, com.tz, { ten: O.store.get("ops_winter_ten", false) === true }); };
     amt(); $("amtCard").onchange = (ev) => { if (ev.target.classList.contains("wc-ten")) { O.store.set("ops_winter_ten", ev.target.checked); amt(); } };
     $("ptCard").innerHTML = WC.ptypeHtml(r, com.tz);
-    /* temperature spread from the GEFS members (parity G2): the personal page's Temperature tab, on our ensemble file */
-    const tc = WC.tempChart(r, com.tz), cc = $("chartTitle").closest(".card");
-    cc.hidden = !tc;
-    if (tc) {
-      $("chartTitle").textContent = `Temperature spread: ${tc.name} ensemble`;
-      $("chartSub").textContent = tc.sub + (tc.short ? ` At ${tc.short} step${tc.short === 1 ? "" : "s"} some members have no value and are left out.` : "");
-      const fg = O.css("--text"), base = O.chartBase({ labels: tc.labels, hours: tc.hours, nowIdx: -1, unit: "°F", yTitle: "°F" });
-      if (chart) chart.destroy();
-      $("chart").setAttribute("aria-label", `${tc.name} 2 m temperature: 10th, 50th and 90th percentile`); $("chart").parentElement.hidden = false;
-      chart = new Chart($("chart"), { type: "line", data: { labels: tc.labels, datasets: [
-        { label: "10th pct", data: tc.p10, borderWidth: 0, pointRadius: 0, fill: false, order: 3 },
-        { label: "90th pct", data: tc.p90, borderWidth: 0, pointRadius: 0, fill: "-1", backgroundColor: O.css("--band"), order: 3 },
-        { label: "Median", data: tc.p50, borderColor: fg, borderWidth: 3, pointRadius: 0, tension: 0.25, order: 1 },
-        { label: "32°F", data: tc.labels.map(() => 32), borderColor: O.css("--cold"), borderWidth: 1.5, borderDash: [5, 4], pointRadius: 0, hideTip: true, order: 2 }] }, options: base.options, plugins: base.plugins });
-      $("legend").innerHTML = `<span><i class="sw" style="background:${fg};height:4px"></i>Median</span><span><i class="sw" style="background:var(--band);height:10px"></i>10–90% range</span><span><i class="sw" style="background:var(--cold)"></i>Freezing (32°F)</span>`;
-    }
+    comChart(r);
     /* day by day (parity G1): each source's own amounts per local day, lows and highs */
     const dh = WC.dailyHtml(r, com.tz), dc = $("dailyTitle").closest(".card");
     dc.hidden = !dh; $("dailyTitle").textContent = `Day by day, within the ${+$("win").value || 72}-hour window`; $("daily").innerHTML = dh;

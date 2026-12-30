@@ -149,6 +149,13 @@
         rows.push({ m, n: xs.length, p10: quant(xs, 0.1), p50: quant(xs, 0.5), p90: quant(xs, 0.9) }); });
       return { name: src.name, cycle: ensFiles[k].cycle, site: r.site, license: r.pay.source.license, total, rows };
     });
+    /* snow per hour (G3): one-hour values only, on the window's hours (hour ending) */
+    const rate = (() => {
+      const hrs = Array.from({ length: (e0 - s0) / H }, (_, i) => s0 + (i + 1) * H);
+      const one = (ivs) => { if (!ivs) return null; const by = new Map(ivs.filter((x) => x.e - x.s === H).map((x) => [x.e, x.v])); return hrs.map((m) => (by.has(m) ? by.get(m) : null)); };
+      const series = [hrrrSnow && { name: "HRRR", data: one(hrrrSnow) }, nbmSnow && { name: "NBM", data: one(nbmSnow) }].filter(Boolean);
+      return series.length ? { ms: hrs, series } : null;
+    })();
     /* type in 3-hour blocks over the next 48 h (the HRRR's reach): the most common type each source shows in the block */
     const ms = (b) => Array.from({ length: (b.e - b.s) / H }, (_, i) => b.s + (i + 1) * H); // model values: the hours ending inside the block
     const starts = (b) => Array.from({ length: (b.e - b.s) / H }, (_, i) => b.s + i * H); // NWS wording is a state over intervals: each hour's start
@@ -175,7 +182,7 @@
       nbmReach: nbmSnow && nbmSnow.length ? Math.max(...nbmSnow.map((x) => x.e)) : null,
       /* how far each source's snow and its ice amounts reach: a dry headline says no snow, or no ice, only that far (ws4) */
       reachOf: { snow: { nws: lastE(nwsSnow), nbm: lastE(nbmSnow), hrrr: hrrrSnow ? hrrrEnd : null }, ice: { nws: lastE(nwsIce), nbm: lastE(nbmIce), hrrr: hrrrIce ? hrrrEnd : null } },
-      hrrrTotal, range, hrrrEnd, days, ens,
+      hrrrTotal, range, hrrrEnd, days, ens, rate,
       byModel: [
         used.hrrr && (hrrrSnow || hrrrSwe) && { name: "NOAA HRRR", e: hrrrEnd, snow: hrrrSnow ? (hrrrTotal ? hrrrTotal.snow : null) : undefined, swe: hrrrSwe ? (hrrrTotal ? hrrrTotal.swe : null) : undefined },
         used.nbm && { name: "NOAA NBM", e: e0, snow: total.nbm, swe: undefined },
@@ -346,6 +353,16 @@
       sub: `${x.name}'s ${x.total} members: the 10th, 50th and 90th percentile of 2 m temperature at each ${x.rows.length > 1 ? `${(x.rows[1].m - x.rows[0].m) / H}-hour ` : ""}step, from the members with a value at that step (equal weight). The dashed line is 32°F. Model guidance, not the official forecast.`,
       short: x.rows.filter((w) => w.n < x.total).length };
   }
+  /* "Snow per hour" (parity G3): each model's own snowfall in each hour it publishes as a one-hour value (HRRR ASNOW, NBM
+     ASNOW), never a longer window split into hours and never computed from precipitation; a line stops where hourly values
+     stop. The personal tab showed the ensemble median and 90th percentile; these are deterministic models, side by side */
+  function rateChart(r, tz) {
+    const R = r.rate; if (!R || !R.series.some((x) => x.data.some(fin))) return null;
+    const hr = (m) => +new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", hourCycle: "h23" }).format(new Date(m)) % 24;
+    const ends = R.series.map((x) => { let j = -1; x.data.forEach((v, i) => { if (fin(v)) j = i; }); return j < 0 ? null : `${x.name} through ${when(R.ms[j], tz, true)}`; }).filter(Boolean);
+    return { labels: R.ms.map((m) => when(m, tz, true)), hours: R.ms.map((m) => hr(m)), series: R.series.filter((x) => x.data.some(fin)),
+      sub: `Each model's own snowfall in each hour (the hour ending at the time shown), where it publishes one-hour values: ${ends.join("; ")}. Longer windows aren't split into hours, and nothing is computed from precipitation. Model guidance, side by side and never blended; the official NWS amounts are in the table below.` };
+  }
   const DAILY_SUB = "Each source's own snowfall and ice for each day of the window (or the part of it inside the window), never computed from precipitation; model guidance beside the official NWS forecast, never blended. n/a: the source doesn't cover the whole day. Lows and highs from the hourly 2 m temperature, shown only when every hour is there.";
   /* NBM's snowfall range: its own 10th, 50th and 90th percentile in each published 6-hour period, as published */
   function rangeHtml(r, tz) {
@@ -392,7 +409,7 @@
       + `<p class="msg" style="margin:6px 0 0">No Open-Meteo request is made on this profile. A source that isn't available is named, never replaced from another provider.</p>`;
   }
 
-  const WinterCommercial = { SOURCES, siteNear, runFresh, readSource, accum, blocks, build, ENS_SOURCES, amountsHtml, dailyHtml, DAILY_SUB, tempChart, ptypeHtml, oddsHtml, ODDS_SUB, lead, leadHtml, sourcesHtml, NOT_AVAILABLE };
+  const WinterCommercial = { SOURCES, siteNear, runFresh, readSource, accum, blocks, build, ENS_SOURCES, amountsHtml, dailyHtml, DAILY_SUB, tempChart, rateChart, ptypeHtml, oddsHtml, ODDS_SUB, lead, leadHtml, sourcesHtml, NOT_AVAILABLE };
   if (typeof module !== "undefined" && module.exports) module.exports = WinterCommercial;
   root.WinterCommercial = WinterCommercial;
 })(typeof window !== "undefined" ? window : globalThis);
