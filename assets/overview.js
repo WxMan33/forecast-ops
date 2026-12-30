@@ -77,7 +77,9 @@
         ...PS.SOURCES.map((s) => O.Data.getJSON(O.Data.pointsUrl(s.file), 10).catch(() => null))]);
       if (request !== runGen) return;
       $("days").setAttribute("aria-busy", "false");
-      const B = O.Data.nwsAxis(NW, bDays);
+      /* the axis runs to the furthest fresh point file here (at most the saved days), as Model Blend's does (blend.js
+         runCommercial); hours past each file's own end stay empty */
+      const R = PS.reach(files, where), B = R.length ? O.Data.nwsAxis(NW, bDays, Date.now(), Math.max(...R.map((r) => r.end)) + 1) : O.Data.nwsAxis(NW, bDays);
       if (B.empty) { showUnavailable(); return; }
       B.commercialInputs = { files, RF, where }; B.problems = B.problems || []; B.viewedAt = Date.now();
       viewState = { B, T: { empty: true, problems: [], commercial: true }, W: { empty: true, problems: [], commercial: true }, NW, BE: { empty: true }, RB, wsT, wsW };
