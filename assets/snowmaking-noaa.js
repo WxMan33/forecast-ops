@@ -55,6 +55,12 @@
     return { file, pt, hr, iv: (pt.members.deterministic.intervals || {}) };
   }
 
+  /* parity S1 (ws0's option B, heads-up#84): the wind direction from the one model at each hour (HRRR's earth-relative
+     wind_direction_10m, NBM's own). One model is never "agreed" (dirAgree false, dirOneModel true), so a zone's drift rule
+     stays a check; a calm hour (speed 0) clears it, as on the Blend path. A direction between NBM's 3-hour steps is not
+     interpolated (unknown) */
+  const dirFields = (speedKn, deg) => ({ dirDeg: Number.isFinite(speedKn) && speedKn > 0 && Number.isFinite(deg) ? deg : null, dirCalm: speedKn === 0,
+    dirVariable: false, dirAgree: false, dirOneModel: true });
   /* hour-ending records (precipitation is the total for the hour ENDING at t; temperature, wind and HRRR's type flags are
      instantaneous at t), shifted to the page's hour-starting convention with SnowmakingCore.hourStarting */
   function hrrrHours(e, C) {
@@ -65,7 +71,7 @@
       const pr = v("precipitation", i), pt = Array.isArray(hr.ptype) && PTYPES.has(hr.ptype[i]) ? hr.ptype[i] : null;
       return { t: Date.parse(t), src: "hrrr", tempF: tF, tdF: cToF(tdC), rh, pressureHpa: p, pressureSource: "model", wbF, wbPressureBandF: null,
         windMph: v("wind_speed_10m", i) == null ? null : v("wind_speed_10m", i) * KN_MPH, gustMph: v("wind_gusts_10m", i) == null ? null : v("wind_gusts_10m", i) * KN_MPH,
-        precipIn: pr == null ? null : pr * MM_IN, ptype: pt, borrowed: [] };
+        precipIn: pr == null ? null : pr * MM_IN, ptype: pt, ...dirFields(v("wind_speed_10m", i), v("wind_direction_10m", i)), borrowed: [] };
     });
     return C.hourStarting(raw).filter((h) => h.precipIn != null || h.ptype != null); // the last hour has no next hour: no amount, not used
   }
@@ -88,7 +94,8 @@
         const band = wbF == null ? null : Math.max(Math.abs(C.wetBulbF(tF, rh, pHpa + BAND_HPA) - wbF), Math.abs(C.wetBulbF(tF, rh, pHpa - BAND_HPA) - wbF));
         const ws = lerp("wind_speed_10m", i, f), wg = lerp("wind_gusts_10m", i, f);
         const h = { t, src: "nbm", tempF: tF, tdF: cToF(tdC), rh, pressureHpa: pHpa, pressureSource: "standard", wbF, wbPressureBandF: band == null ? null : +band.toFixed(3),
-          windMph: ws == null ? null : ws * KN_MPH, gustMph: wg == null ? null : wg * KN_MPH, interp: k > 0, stepH, borrowed: [] };
+          windMph: ws == null ? null : ws * KN_MPH, gustMph: wg == null ? null : wg * KN_MPH, interp: k > 0, stepH,
+          ...dirFields(ws, k === 0 ? v("wind_direction_10m", i) : null), borrowed: [] };
         if (stepH === 1 && pr != null) Object.assign(h, { precipIn: pr * MM_IN, snowIn: sn == null ? null : sn * CM_IN });
         else {
           const tot = pr != null ? pr : (wins.find((w) => w.s <= t && w.e >= t + H) || {}).v;

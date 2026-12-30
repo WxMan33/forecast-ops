@@ -18,6 +18,17 @@ test("parity S7: a wind gap in the point's own quality refuses the run (the coll
   A.equal(bad.file, undefined); A.match(bad.why, /part of the HRRR run failed to download \(wind missing at 3 hours\)/);
   A.ok(N.entry(withQ({ wind_speed_10m: { na: [0] }, visibility: { upstream_unavailable: [1, 2] } }), "hrrr", SITE, NOW).file, "by design (na) and fields the page doesn't read don't count");
   A.equal(C.windGaps({ quality: { wind_gusts_10m: { stale: [1], missing: [2] } } }), 2); A.equal(C.windGaps({}), 0); A.equal(C.windGaps(null), 0); });
+test("parity S1 (option B): NOAA hours carry the one model's wind direction; Zone B's drift rule stays a check, calm hours clear it", () => {
+  const b = N.build({ hrrr: HRRR, nbm: NBM, site: SITE, now: NOW, C }), raw = HRRR.points.find((p) => p.id === "demo-a").members.deterministic.hourly;
+  const h3 = b.sources.hrrr.hours[3]; A.equal(h3.dirOneModel, true); A.equal(h3.dirAgree, false);
+  A.equal(h3.dirDeg, raw.wind_speed_10m[3] > 0 ? raw.wind_direction_10m[3] : null, "HRRR's own earth-relative direction at that hour");
+  const nb = b.sources.nbm.hours; A.ok(nb.some((h) => h.interp) && nb.filter((h) => h.interp).every((h) => h.dirDeg === null), "no direction is interpolated between NBM's steps");
+  const t0 = Date.parse("2026-12-29T03:00:00Z"), mk = (o) => Array.from({ length: 6 }, (_, k) => ({ t: t0 + k * H, tempF: 20, rh: 60, pressureHpa: 990, windMph: 5, gustMph: 8, ...o }));
+  const plan = (hs) => { const cl = C.classify(hs, C.DEMO_PROFILE); return C.zonePlan(cl, C.DEMO_PROFILE, { net: { start: t0, end: t0 + 6 * H } }, null, { now: t0 }).rows.find((r) => r.zone.id === "b"); };
+  const one = plan(mk({ dirDeg: 290, dirCalm: false, dirAgree: false, dirOneModel: true }));
+  A.equal(one.state, "unknown"); A.equal(one.reason, "wind direction from one model only; check the SE drift rule", "never 'models disagree' for one model");
+  A.equal(plan(mk({ dirDeg: null, dirCalm: true, dirAgree: false, dirOneModel: true })).state, "ready", "calm hours clear the rule, as on the Blend path");
+  A.match(plan(mk({ dirDeg: 290, dirAgree: false })).reason, /^models disagree on wind direction/, "the Blend path's wording is unchanged"); });
 test("HRRR hours: 48 hour-starting hours at the resort, its own surface pressure and precipitation type, in page units", () => {
   const b = N.build({ hrrr: HRRR, nbm: null, site: SITE, now: NOW, C }), hs = b.sources.hrrr.hours, raw = HRRR.points.find((p) => p.id === "demo-a").members.deterministic.hourly;
   A.equal(hs.length, 48, "49 times; the last has no next hour, so no amount, and is dropped");
