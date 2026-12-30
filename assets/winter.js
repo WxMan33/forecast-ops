@@ -568,7 +568,7 @@
     renderCommercial();
   }
   /* the window picker (24, 48 or 72 h; "Active event" is not offered on this profile) decides how far the amounts run */
-  const comBuild = () => window.WinterCommercial.build({ ...com.inputs, hours: +$("win").value || 72, P: window.OpsPoint, N: C.nws });
+  const comBuild = () => window.WinterCommercial.build({ ...com.inputs, hours: +$("win").value || 72, P: window.OpsPoint, N: C.nws, tz: com.tz });
   /* the lead card is block content (paragraphs and a list), so it replaces the card's body, as the personal read does */
   /* the footer's credit follows what this load used: ECMWF (CC BY 4.0) only when its point file is in use (ws4, #84 8199470130) */
   const comCredit = (ifs) => { const t = CREDIT + (ifs ? ECMWF_CREDIT : "") + BY, f = document.querySelector(".foot-attribution"), n = f && f.lastChild;
@@ -576,7 +576,7 @@
   const comLead = (html) => { $("winterRead").innerHTML = `<div class="section-title" id="wrTitle">How much could stick, and when</div><div id="wrBody" class="wc-leadbox">${html}</div>`; };
   function renderCommercial() {
     const WC = window.WinterCommercial;
-    ["dailyTitle", "chartTitle"].forEach((id) => { $(id).closest(".card").hidden = true; });
+    $("chartTitle").closest(".card").hidden = true;
     ["changes", "tlCard"].forEach((id) => { const el = $(id); if (el) el.hidden = true; });
     $("winterRead").hidden = false;
     $("runBtn").textContent = "Load forecast";
@@ -585,7 +585,7 @@
     document.querySelectorAll(".side-extra details.fold").forEach((d) => { d.hidden = true; }); // ensemble signals, model-type methods, Open-Meteo snow notes
     $("oddsSub").innerHTML = WC.NOT_AVAILABLE.odds; $("odds").innerHTML = ""; $("odds").classList.remove("wc-odds"); $("odds").parentElement.classList.remove("strip-scroll");
     $("tTitle").textContent = "Upper-air profiles"; $("tTabs").hidden = true; $("tChart").parentElement.hidden = true; $("tLegend").innerHTML = ""; $("tSub").innerHTML = WC.NOT_AVAILABLE.profiles;
-    if (!com) { const w = '<p class="msg">Loading the NWS forecast and our NOAA point files…</p>';
+    if (!com) { const w = '<p class="msg">Loading the NWS forecast and our NOAA point files…</p>'; $("dailyTitle").closest(".card").hidden = true;
       $("amtCard").innerHTML = `<div class="section-title">Snow and ice amounts</div>${w}`; $("ptCard").innerHTML = `<div class="section-title">Precipitation type</div>${w}`; $("models").innerHTML = ""; comLead(w); return; }
     const r = comBuild();
     comCredit(!!r.used.ifs);
@@ -598,6 +598,10 @@
     const amt = () => { $("amtCard").innerHTML = WC.amountsHtml(r, com.tz, { ten: O.store.get("ops_winter_ten", false) === true }); };
     amt(); $("amtCard").onchange = (ev) => { if (ev.target.classList.contains("wc-ten")) { O.store.set("ops_winter_ten", ev.target.checked); amt(); } };
     $("ptCard").innerHTML = WC.ptypeHtml(r, com.tz);
+    /* day by day (parity G1): each source's own amounts per local day, lows and highs */
+    const dh = WC.dailyHtml(r, com.tz), dc = $("dailyTitle").closest(".card");
+    dc.hidden = !dh; $("dailyTitle").textContent = `Day by day, within the ${+$("win").value || 72}-hour window`; $("daily").innerHTML = dh;
+    let ds = dc.querySelector(".wc-daily-sub"); if (!ds) { ds = document.createElement("p"); ds.className = "section-sub wc-daily-sub"; $("dailyTitle").after(ds); } ds.textContent = WC.DAILY_SUB;
     $("models").innerHTML = WC.sourcesHtml(r);
   }
   async function rpLoad(cs) {

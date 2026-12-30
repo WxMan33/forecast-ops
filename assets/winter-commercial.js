@@ -56,7 +56,7 @@
   }
 
   /* everything the page draws, from the NWS answer (OpsData.loadNWS), the two point files and the NWS axis helpers (OpsCore.nws) */
-  function build({ nw, files, where, now, hours = 72, P, N }) {
+  function build({ nw, files, where, now, hours = 72, P, N, tz = "UTC" }) {
     const used = {}, missing = [], notHere = [];
     SOURCES.forEach((s, k) => { const r = readSource(s, files[k], where, P, now); if (r.pay) used[s.file] = { ...r, name: s.name, cycle: files[k].cycle }; else (r.notHere ? notHere : missing).push({ name: s.name, why: r.why }); });
     const nwsOk = !!(nw && nw.ok), grid = nwsOk ? nw.parts.grid : null;
@@ -102,6 +102,23 @@
       const last = Date.parse(used.nbm.pay.times[used.nbm.pay.times.length - 1]);
       return { keys: r.keys, rows: r.rows.map((w) => ({ ...w, underway: w.s < now, pastRun: w.s >= last })) };
     })();
+    /* day by day (Winter parity G1, heads-up#84 8204094257): the window cut at local midnights. Each source's own snowfall
+       (and ice) over the day, never computed from precipitation; a source that doesn't cover the whole day reads n/a. Lows and
+       highs: NBM's and the NWS's hourly 2 m temperature over the day's hours, only when every hour is there */
+    const days = (() => {
+      const key = (m) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(m));
+      const out = [];
+      for (let m = s0; m < e0; m += H) { const k = key(m), d = out[out.length - 1]; if (d && d.k === k) d.e = m + H; else out.push({ k, s: m, e: m + H }); }
+      const nAx = nwsOk ? N.onAxis(nw, Array.from({ length: (e0 - s0) / H }, (_, i) => s0 + i * H)) : null;
+      const lohi = (xs) => (xs.length && xs.every(fin) ? { lo: Math.min(...xs), hi: Math.max(...xs) } : null);
+      return out.map((d) => {
+        const hrs = Array.from({ length: (d.e - d.s) / H }, (_, i) => d.s + i * H);
+        const nbmT = used.nbm ? lohi(hrs.map((m) => { const c = valueAt(used.nbm.pay, "temperature_2m", m); return fin(c) ? c * 9 / 5 + 32 : null; })) : null; // instantaneous: the day's own hours, 00:00 to 23:00, like the NWS (ws4, 8204365524)
+        const nwsT = nAx && nAx.temperature_2m ? lohi(hrs.map((m) => nAx.temperature_2m[(m - s0) / H])) : null; // state at each hour's start
+        return { ...d, whole: key(d.s - H) !== d.k && key(d.e) !== d.k, hrrrSnow: hrrrEnd != null && d.s >= hrrrEnd ? "past" : tot(hrrrSnow, d.s, d.e),
+          nbm: tot(nbmSnow, d.s, d.e), nwsSnow: tot(nwsSnow, d.s, d.e), nwsIce: tot(nwsIce, d.s, d.e), nbmT, nwsT };
+      });
+    })();
     /* type in 3-hour blocks over the next 48 h (the HRRR's reach): the most common type each source shows in the block */
     const ms = (b) => Array.from({ length: (b.e - b.s) / H }, (_, i) => b.s + (i + 1) * H); // model values: the hours ending inside the block
     const starts = (b) => Array.from({ length: (b.e - b.s) / H }, (_, i) => b.s + i * H); // NWS wording is a state over intervals: each hour's start
@@ -128,7 +145,7 @@
       nbmReach: nbmSnow && nbmSnow.length ? Math.max(...nbmSnow.map((x) => x.e)) : null,
       /* how far each source's snow and its ice amounts reach: a dry headline says no snow, or no ice, only that far (ws4) */
       reachOf: { snow: { nws: lastE(nwsSnow), nbm: lastE(nbmSnow), hrrr: hrrrSnow ? hrrrEnd : null }, ice: { nws: lastE(nwsIce), nbm: lastE(nbmIce), hrrr: hrrrIce ? hrrrEnd : null } },
-      hrrrTotal, range, hrrrEnd,
+      hrrrTotal, range, hrrrEnd, days,
       byModel: [
         used.hrrr && (hrrrSnow || hrrrSwe) && { name: "NOAA HRRR", e: hrrrEnd, snow: hrrrSnow ? (hrrrTotal ? hrrrTotal.snow : null) : undefined, swe: hrrrSwe ? (hrrrTotal ? hrrrTotal.swe : null) : undefined },
         used.nbm && { name: "NOAA NBM", e: e0, snow: total.nbm, swe: undefined },
@@ -274,6 +291,23 @@
     return `<div class="section-title" style="margin-top:14px">Snow by model: its own snowfall and snow water</div><p class="section-sub">Each model's own snowfall where it publishes one, beside its snow water (melted), for this window or to the end of its run. Model guidance, not the official forecast. Snowfall is shown only where a model publishes its own; snow water is never made into a snowfall forecast.</p>`
       + `<div class="tablewrap strip-scroll"><table class="wc-swe"><thead><tr><th>Model</th><th>Its own snowfall (in)</th><th>Snow water, melted (in)</th>${on ? "<th>10:1 scenario (in)</th>" : ""}</tr></thead><tbody>${B.map((m) => `<tr><td>${m.name}${thru(m)}</td><td>${snow(m)}</td><td>${swe(m)}</td>${on ? `<td>${ten(m)}</td>` : ""}</tr>`).join("")}</tbody></table></div>` + toggle + tenNote;
   }
+  /* day by day: the personal page's daily table, from each source's own amounts (G1) */
+  function dailyHtml(r, tz) {
+    const D = r.days || []; if (!D.length) return "";
+    const hu = r.used.hrrr ? r.used.hrrr.pay.fields : {};
+    const day = (d) => new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric" }).format(new Date(d.s));
+    const hrs = (d) => (d.whole ? "All day" : `${when(d.s, tz)}–${when(d.e, tz)}`);
+    const deg = (t, k) => (t ? `${Math.round(t[k])}°` : '<span class="msg">—</span>');
+    const cols = [
+      hu.snowfall && ["HRRR snow (in)", (d) => (d.hrrrSnow === "past" ? '<span class="msg">past the run</span>' : amt(d.hrrrSnow))],
+      r.used.nbm && ["NBM snow (in)", (d) => amt(d.nbm)],
+      ["NWS snow (in)", (d) => amt(d.nwsSnow)], ["NWS ice (in)", (d) => amt(d.nwsIce, 2)],
+      r.used.nbm && ["NBM low · high", (d) => `<span class="lo">${deg(d.nbmT, "lo")}</span> · <span class="hi">${deg(d.nbmT, "hi")}</span>`],
+      r.nwsOk && ["NWS low · high", (d) => `<span class="lo">${deg(d.nwsT, "lo")}</span> · <span class="hi">${deg(d.nwsT, "hi")}</span>`]].filter(Boolean);
+    return `<thead><tr><th>Day</th><th>Hours (${esc(zone(D[0].s, tz))})</th>${cols.map(([h]) => `<th>${h}</th>`).join("")}</tr></thead><tbody>`
+      + D.map((d) => `<tr><td>${day(d)}</td><td>${hrs(d)}</td>${cols.map(([, f]) => `<td>${f(d)}</td>`).join("")}</tr>`).join("") + "</tbody>";
+  }
+  const DAILY_SUB = "Each source's own snowfall and ice for each day of the window (or the part of it inside the window), never computed from precipitation; model guidance beside the official NWS forecast, never blended. n/a: the source doesn't cover the whole day. Lows and highs from the hourly 2 m temperature, shown only when every hour is there.";
   /* NBM's snowfall range: its own 10th, 50th and 90th percentile in each published 6-hour period, as published */
   function rangeHtml(r, tz) {
     const R = r.range; if (!R) return "";
@@ -318,7 +352,7 @@
       + `<p class="msg" style="margin:6px 0 0">No Open-Meteo request is made on this profile. A source that isn't available is named, never replaced from another provider.</p>`;
   }
 
-  const WinterCommercial = { SOURCES, siteNear, runFresh, readSource, accum, blocks, build, amountsHtml, ptypeHtml, oddsHtml, ODDS_SUB, lead, leadHtml, sourcesHtml, NOT_AVAILABLE };
+  const WinterCommercial = { SOURCES, siteNear, runFresh, readSource, accum, blocks, build, amountsHtml, dailyHtml, DAILY_SUB, ptypeHtml, oddsHtml, ODDS_SUB, lead, leadHtml, sourcesHtml, NOT_AVAILABLE };
   if (typeof module !== "undefined" && module.exports) module.exports = WinterCommercial;
   root.WinterCommercial = WinterCommercial;
 })(typeof window !== "undefined" ? window : globalThis);

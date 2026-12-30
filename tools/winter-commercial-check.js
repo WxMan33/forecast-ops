@@ -168,7 +168,7 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       check(/Official NWS forecast: snow 1\.0", ice 0\.10"/.test(v.lead) && /NOAA NBM snowfall \(model guidance, its own snow\): /.test(v.lead), 'lead: the official NWS amounts and the NBM guidance amount are separate lines');
       check(/isn't judged yet/.test(v.lead) && /not snow depth/.test(v.lead) && !/7:1/.test(v.lead), 'lead: pavement vs grass is plainly not judged yet; snowfall is not depth; no 7:1');
       check(/NBM snow odds: none in this run/.test(v.lead) && !/NBM snow odds<\/b>, highest/.test(v.lead) && /HRRR type through/.test(v.lead) && /NWS amounts through/.test(v.lead), `lead: without odds in the file it says so; coverage names where each source stops (${(v.lead.match(/Covered:[^]*?guessed/) || [''])[0]})`);
-      check(v.hiddenPlume && v.hiddenDaily && v.foldsHidden, 'airport: the ensemble plume, day-by-day cards and ensemble/Open-Meteo notes are hidden');
+      check(v.hiddenPlume && !v.hiddenDaily && v.foldsHidden, 'airport: the ensemble plume and ensemble/Open-Meteo notes are hidden; the day-by-day card is shown (parity G1)');
       check(/NWS forecast and NOAA NBM and HRRR point files/.test(v.foot) && !/Open-Meteo/.test(v.foot), `airport: the footer credits the NWS and NOAA, not Open-Meteo ("${v.foot.slice(0, 90)}")`);
       check(/^Load forecast$/i.test(v.button), `airport: the button says Load forecast, not Fetch ensembles ("${v.button}")`);
       check(v.amtHead.join('|') === 'Hours (EST)|NBM snow (in)|NWS snow (in)|NWS ice (in)', `airport: amounts show NBM beside the NWS, never blended (${v.amtHead.join(' | ')})`);
@@ -260,6 +260,20 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
         check(/a fixed what-if, not a forecast of snow depth/.test(on.note) && !/10:1/.test(on.lead) && !/7:1|Kuchera/.test(on.all), '10:1: labelled a what-if, never in the lead; still no 7:1 or Kuchera'); }
       { await p.reload(); for (let i = 0; i < 60 && !(await p.evaluate(() => !!document.querySelector('table.wc-swe')).catch(() => false)); i++) await p.clock.runFor(500);
         check(await p.evaluate(() => document.querySelectorAll('table.wc-swe tr:first-child th').length === 4 && document.querySelector('input.wc-ten').checked), '10:1: the reader\'s choice is remembered'); }
+      /* parity G1 (heads-up#84 8204094257): day by day from each source's own amounts, cut at local midnights; n/a where a
+         source doesn't cover the whole day, "past the run" after the HRRR's end; lows and highs only when every hour is there */
+      { const dd = await p.evaluate(() => [document.getElementById('dailyTitle').textContent, (document.querySelector('.wc-daily-sub') || {}).textContent || '', ...[...document.querySelectorAll('#daily tr')].map((tr) => [...tr.cells].map((c) => c.textContent.trim()).join('|'))]);
+        check(dd[0] === 'Day by day, within the 72-hour window' && dd[2] === 'Day|Hours (EST)|HRRR snow (in)|NBM snow (in)|NWS snow (in)|NWS ice (in)|NBM low · high|NWS low · high' && dd.length === 7
+          && /^Sat, Dec 26\|10 PM–12 AM\|/.test(dd[3]) && dd[4] === 'Sun, Dec 27|All day|n/a|1.0|1.0|0.10|35° · 43°|28° · 28°' && /^Mon, Dec 28\|All day\|past the run\|.*\|— · —\|28° · 28°$/.test(dd[5]) && /^Tue, Dec 29\|12 AM–10 PM\|past the run\|/.test(dd[6]),
+          `day by day: per local day, own amounts, n/a / past the run, lows and highs only when whole (${dd.slice(2).join(' / ')})`);
+        check(/never computed from precipitation/.test(dd[1]) && /never blended/.test(dd[1]), 'day by day: the note says own amounts only, never blended'); }
+    /* ws4 (8204365524): 2 m temperature is instantaneous, so a day's low and high read its own hours, 00:00 to 23:00 local, like the
+       NWS column; the next midnight (Mon 12 AM EST = 05Z Dec 28), made the coldest hour here, belongs to Monday, not Sunday */
+    { const COLD = JSON.parse(JSON.stringify(NBM_W)), cb = COLD.points.find((x) => x.id === 'cvg').members.deterministic, i = COLD.times.indexOf('2026-12-28T05:00Z');
+      cb.hourly.temperature_2m[i] = -20; COLD.synthetic = 'NBM_W with -20 °C at 05Z Dec 28 for tools/winter-commercial-check.js';
+      const { ctx, p } = await open(browser, base, AIRPORT, { files: { nbm: COLD, hrrr: HRRR_W, ifs: IFS_W } });
+      const sun = await p.evaluate(() => [...document.querySelectorAll('#daily tr')].map((tr) => [...tr.cells].map((c) => c.textContent.trim()).join('|')).find((x) => /^Sun, Dec 27/.test(x)) || '');
+      check(i > 0 && /\|35° · 43°\|28° · 28°$/.test(sun), `day by day: the next midnight's cold hour stays out of Sunday's NBM low (${sun})`); await ctx.close(); }
       check(v.amtHead.join('|') === 'Hours (EST)|HRRR snow (in)|NBM snow (in)|NWS snow (in)|HRRR freezing rain (in)|NBM ice (in)|NWS ice (in)', `fields: snow then ice columns, the HRRR first, the official NWS last in each (${v.amtHead.join(' | ')})`);
       const row = (lab) => v.amt.find((r) => r[0] === lab) || [];
       check(row('Sun 1 AM – 7 AM')[1] === '1.2' && row('Sun 1 AM – 7 AM')[3] === '1.0', `fields: 06-12Z, HRRR 1.2" of its own snow beside the NWS 1.0" (${row('Sun 1 AM – 7 AM').join(' | ')})`);
