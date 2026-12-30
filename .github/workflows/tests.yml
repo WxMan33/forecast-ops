@@ -71,6 +71,7 @@ jobs:
       - run: node tests/impact-flags.test.js
       - run: node tests/point-sources-airports.test.js
       # unit tests that were in no workflow (heads-up#84); all offline. ci-coverage fails if any test file is left out again
+      - run: node tests/nws-versions.test.js
       - run: node tests/commercial-guard.test.js && node tests/ops-point.test.js && node tests/page-credits.test.js && node tests/ecmwf-credit.test.js && node tests/points-url.test.js
       - run: node tests/event-days.test.js && node tests/event-planner.test.js && node tests/event-slots.test.js
       - run: node tests/snow-odds.test.js && node tests/winter-timeline.test.js
