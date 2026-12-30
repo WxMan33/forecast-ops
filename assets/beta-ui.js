@@ -79,7 +79,7 @@
        run; ages allow for ECMWF's posting delay */
     { file: "ifs", id: "ecmwf_ifs025", kind: "deterministic", name: "ECMWF IFS", maxAgeH: 24, ecmwf: true },
     { file: "ens", id: "ecmwf_ens", kind: "ensemble", name: "ECMWF ENS", maxAgeH: 24, ecmwf: true },
-    { file: "aifs", id: "ecmwf_aifs025_single", kind: "deterministic", name: "ECMWF AIFS", maxAgeH: 14, ecmwf: true }]; // HRRR files come 6-hourly, about 2 h 20 min after the cycle: up to ~8.5 h old
+    { file: "aifs", id: "ecmwf_aifs025_single", kind: "deterministic", name: "ECMWF AIFS", maxAgeH: 24, ecmwf: true }]; // ECMWF files are collected on the 00Z and 12Z runs only, so all three get 24 h (14 h assumed 6-hourly collection) // HRRR files come 6-hourly, about 2 h 20 min after the cycle: up to ~8.5 h old
   /* lightning potential on the commercial profile: the NBM's own thunder chance, through the isolated tier mapping
      (assets/nbm-thunder-tiers.js, 10/25/50 by owner decision). An hour without an hourly value takes the window it falls in;
      win(m) gives that window's length in hours (3 or 6 past the first 36 h), null for an hourly value, so the page can say
