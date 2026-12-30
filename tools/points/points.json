@@ -2,6 +2,7 @@
   "note": "Public sites only. One entry per site: {id, name, lat, lon} plus optional kind. kind \"reference\" (default) is a public reference point such as an airport. kind \"venue\" is a venue cleared for public listing under Brad's standing rule (heads-up#84 8136347406): its coordinates are already public and the booking permits listing the location; its id is its public point ID (v followed by 3 or more digits, e.g. v001) and its name repeats that ID, nothing else. Never add customer, event, booking or contact details, and never list an uncleared venue (those stay on the NWS grid). tools/noaa-points.py refuses any other field.",
   "points": [
     {"id": "cvg", "name": "CVG", "lat": 39.04456, "lon": -84.67229},
-    {"id": "den", "name": "Denver (DEN)", "lat": 39.8561, "lon": -104.6737}
+    {"id": "den", "name": "Denver (DEN)", "lat": 39.8561, "lon": -104.6737},
+    {"id": "v001", "name": "v001", "lat": 39.0800, "lon": -84.5351, "kind": "venue"}
   ]
 }
