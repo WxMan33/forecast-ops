@@ -6,7 +6,8 @@
    Payload:
      { schema: "fo-point/1",
        point: { lat, lon, elev_m? },
-       source: { id, provider, product, url?, license },     license: "public-domain" | "CC-BY-4.0" | ... (never "non-commercial")
+       source: { id, provider, product, url?, license, ...terms },  license: one of LICENSES below (never "non-commercial");
+                                                            terms: the fields that licence requires (attribution, dataUpdated, ...)
        run: ISO,            model initialisation; for the NWS grid its updateTime
        generatedAt: ISO,    when the payload was built
        step: 3600, times: [ISO UTC, hourly, no gaps],
@@ -40,8 +41,32 @@
   const WINDOWED = new Set(["thunder_probability", ...SNOW_ODDS.map((o) => o.key)]);
   const ivOk = (k) => ACCUM.has(k) || WINDOWED.has(k);
   const PTYPES = new Set(["rain", "snow", "sleet", "freezing_rain", "mix"]);
-  /* licences a commercial page may show; anything else is refused by validate(…, {commercial: true}) */
-  const COMMERCIAL_OK = new Set(["public-domain", "CC-BY-4.0"]);
+  /* licences a commercial page may show, each with the source fields it must carry; anything else (including
+     "pending-review" and any ShareAlike or non-commercial licence) is refused by validate(…, {commercial: true}).
+     The three agency licences are the source-term review's (heads-up#84 8197697769); each is the licence's own ID, never
+     relabelled as public domain or CC BY:
+       Etalab-2.0         Météo-France (Licence Ouverte 2.0): credit "Météo-France", the data's last-update date, source URL
+       ECCC-End-Use       ECCC Data Servers End-use Licence: "Data Source: Environment and Climate Change Canada", licence link
+       GeoNutzV           DWD (Geodatennutzungsverordnung): DWD credit, legal notice, and a notice of the change made */
+  const LICENSES = {
+    "public-domain": { requires: [] },
+    "CC-BY-4.0": { requires: ["attribution"] },
+    "Etalab-2.0": { requires: ["attribution", "dataUpdated", "sourceUrl"] },
+    "ECCC-End-Use": { requires: ["attribution", "licenseUrl"] },
+    "GeoNutzV": { requires: ["attribution", "legalNotice", "changeNotice"] },
+  };
+  const COMMERCIAL_OK = new Set(Object.keys(LICENSES));
+  /* the source fields a licence requires that this source lacks ([] when complete or the licence is not listed) */
+  const missingTerms = (src) => ((LICENSES[src && src.license] || { requires: [] }).requires).filter((k) => !(src[k] && String(src[k]).trim()));
+  /* the credit line a served forecast or export must show for a source ("" for public domain) */
+  function credit(src) {
+    if (!src || !src.attribution) return "";
+    const parts = [src.attribution];
+    if (src.license === "Etalab-2.0" && src.dataUpdated) parts.push(`data updated ${String(src.dataUpdated).slice(0, 10)}`);
+    if (src.changeNotice) parts.push(src.changeNotice);
+    return parts.join(", ");
+  }
+  const TERM_FIELDS = ["attribution", "dataUpdated", "sourceUrl", "licenseUrl", "legalNotice", "changeNotice"];
   const fin = (x) => typeof x === "number" && Number.isFinite(x);
 
   /* problems with a payload, [] when valid */
@@ -54,6 +79,7 @@
     if (!p.source || !p.source.id || !p.source.provider || !p.source.license) out.push("source.id/provider/license missing");
     else if (commercial && !COMMERCIAL_OK.has(p.source.license)) out.push(`source licence ${p.source.license} is not cleared for commercial use`);
     else if (/^CC-BY/.test(p.source.license) && !p.source.attribution) out.push("a CC BY source needs source.attribution");
+    else missingTerms(p.source).forEach((k) => out.push(`a ${p.source.license} source needs source.${k}`));
     if (isNaN(Date.parse(p.run))) out.push("run is not a time");
     if (p.step !== 3600) out.push("step must be 3600");
     const t = Array.isArray(p.times) ? p.times.map(Date.parse) : null;
@@ -100,7 +126,7 @@
       if (f.values) h[k] = ms.map((m) => { const i = at.get(m), v = i == null ? null : f.values[i]; return v == null ? null : k === "ptype" ? v : c(v); });
       if (f.intervals) iv[k] = toIv(f.intervals, c);
     });
-    const out = { kind: p.members ? "ens" : "point", h, iv, provenance: { cycle: p.run, provider: p.source.product || p.source.provider, license: p.source.license, source: p.source.id, ...(p.source.attribution ? { attribution: p.source.attribution } : {}) },
+    const out = { kind: p.members ? "ens" : "point", h, iv, provenance: { cycle: p.run, provider: p.source.product || p.source.provider, license: p.source.license, source: p.source.id, ...Object.fromEntries(TERM_FIELDS.filter((k) => p.source[k]).map((k) => [k, p.source[k]])) },
       retrievedAt: p.retrievedAt || p.generatedAt || null, fromCache: !!p.fromCache, schema: SCHEMA };
     if (p.members) out.members = Object.entries(p.members).reduce((acc, [k, mm]) => { const c = converter(k, params); mm.forEach((a, j) => { (acc[j] = acc[j] || { h: {} }).h[k] = ms.map((m) => { const i = at.get(m), v = i == null ? null : a[i]; return v == null ? null : c(v); }); }); return acc; }, []);
     if (p.memberIntervals) Object.entries(p.memberIntervals).forEach(([k, mm]) => { const c = converter(k, params); out.members = out.members || []; mm.forEach((a, j) => { const m = (out.members[j] = out.members[j] || { h: {} }); (m.iv = m.iv || {})[k] = toIv(a, c); }); });
@@ -161,7 +187,7 @@
      own windows, and fields are the member mean. Provider: ECMWF for ifs/ens, NOAA/NWS for the NBM, else NOAA/NCEP. */
   const FILE_UNIT = { "°C": ["degC", (v) => v], "K": ["K", (v) => v], "kn": ["m/s", (v) => v / 1.943844], "m/s": ["m/s", (v) => v], "mm": ["mm", (v) => v], "cm": ["cm", (v) => v],
     "m": ["m", (v) => v], "%": ["%", (v) => v], "°": ["deg", (v) => v], "J/kg": ["J/kg", (v) => v], "Pa": ["hPa", (v) => v / 100], "hPa": ["hPa", (v) => v] };
-  const PROVIDERS = { ifs: "ECMWF", ens: "ECMWF", nbm: "NOAA/NWS" };
+  const PROVIDERS = { ifs: "ECMWF", ens: "ECMWF", nbm: "NOAA/NWS", icon: "DWD", gem: "ECCC", ukmo: "Met Office", arpege: "Météo-France" };
   const isoH = (m) => new Date(m).toISOString();
   function fromNoaaPoints(file, { point = null, kind = "deterministic", now = Date.now() } = {}) {
     if (!file || (file.schema !== 1 && file.schema !== 2)) return { error: "not a NOAA point file (schema 1 or 2)" };
@@ -212,7 +238,7 @@
     const provider = PROVIDERS[model] || (/ECMWF/.test(file.attribution || "") ? "ECMWF" : "NOAA/NCEP");
     return { schema: SCHEMA, point: { lat: pt.lat, lon: pt.lon, ...(pt.grid && fin(pt.grid.elev_m) ? { elev_m: pt.grid.elev_m } : {}) },
       source: { id: model, provider, product: `${String(model).toUpperCase()} (Forecast Ops point file)`, url: file.source || null,
-        license: file.license || (file.schema === 1 ? "public-domain" : null), ...(file.attribution ? { attribution: file.attribution } : {}) },
+        license: file.license || (file.schema === 1 ? "public-domain" : null), ...Object.fromEntries(TERM_FIELDS.filter((k) => file[k]).map((k) => [k, file[k]])) },
       run: file.cycle, generatedAt: file.generatedAt, step: 3600, times, fields,
       ...(kind === "ensemble" && Object.keys(members).length ? { members } : {}), ...(kind === "ensemble" && Object.keys(memberIntervals).length ? { memberIntervals } : {}),
       ...(kind === "ensemble" ? { memberNames: memberKeys } : {}),
@@ -253,7 +279,7 @@
     }
     return { keys: have, rows };
   }
-  const OpsPoint = { SCHEMA, FIELDS, ACCUM, WINDOWED, COMMERCIAL_OK, SNOW_ODDS, snowOdds, validate, converter, toModel, fromNwsGrid, fromNoaaPoints, fromOpenMeteo, nwsPtype };
+  const OpsPoint = { SCHEMA, FIELDS, ACCUM, WINDOWED, COMMERCIAL_OK, LICENSES, missingTerms, credit, SNOW_ODDS, snowOdds, validate, converter, toModel, fromNwsGrid, fromNoaaPoints, fromOpenMeteo, nwsPtype };
   if (typeof module !== "undefined" && module.exports) module.exports = OpsPoint;
   root.OpsPoint = OpsPoint;
 })(typeof self !== "undefined" ? self : globalThis);

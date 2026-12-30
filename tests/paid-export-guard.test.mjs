@@ -40,4 +40,23 @@ ok("ws3's nits: no source at all is refused; Open-Meteo named only in the attrib
   assert.equal(G.check(res({ ...CLEAN, ifs: ec("© ECMWF") })).ok, true, "ECMWF open data with its attribution passes");
   assert.match(G.check(res({ ...CLEAN, ifs: ec(null) })).problems[0], /ifs values are CC BY but carry no attribution/);
 });
+ok("agency licences: refused while OpsPoint isn't loaded; with it, each passes only with its required fields, and credits are returned", () => {
+  const dwd = { provenance: { provider: "DWD", license: "GeoNutzV", source: "icon", attribution: "Source: Deutscher Wetterdienst (DWD), ICON global",
+    legalNotice: "https://www.gesetze-im-internet.de/geonutzv/", changeNotice: "point-extracted and blended by Forecast Ops" } };
+  const mf = { provenance: { provider: "Météo-France", license: "Etalab-2.0", source: "arpege", attribution: "Météo-France",
+    dataUpdated: "2026-12-29T14:52:11Z", sourceUrl: "https://www.data.gouv.fr/datasets/donnees-arpege-resolution-0-25deg/" } };
+  const mo = { provenance: { provider: "Met Office", license: "pending-review", source: "ukmo", attribution: "Met Office" } };
+  const saved = globalThis.OpsPoint; delete globalThis.OpsPoint;
+  assert.match(G.check(res({ ...CLEAN, icon: dwd })).problems[0], /icon values carry a GeoNutzV licence, which isn't cleared/);
+  require("../assets/ops-point.js");
+  try {
+    const g = G.check(res({ ...CLEAN, icon: dwd, arpege: mf }));
+    assert.equal(g.ok, true, g.problems.join("; "));
+    assert.ok(g.credits.includes("Météo-France, data updated 2026-12-29"), g.credits.join(" | "));
+    assert.ok(g.credits.some((c) => /Deutscher Wetterdienst/.test(c) && /blended/.test(c)), g.credits.join(" | "));
+    const { dataUpdated, ...noDate } = mf.provenance;
+    assert.match(G.check(res({ ...CLEAN, arpege: { provenance: noDate } })).problems[0], /arpege values carry a Etalab-2.0 licence but no dataUpdated$/);
+    assert.match(G.check(res({ ...CLEAN, ukmo: mo })).problems[0], /ukmo values carry a pending-review licence, which isn't cleared/);
+  } finally { if (saved) globalThis.OpsPoint = saved; else delete globalThis.OpsPoint; }
+});
 console.log(`${n} checks passed`);
