@@ -70,7 +70,7 @@ function ringFile(model, n, wetShare) { const H = 3600e3, cycle = Date.parse('20
     points: pts.map((p) => ({ ...p, name: p.id, members: Object.fromEntries(keys.map((k, m) => [k, { hourly: { precipitation: Array(57).fill(null), ...(p.id === 'cvg' ? { temperature_2m: Array(57).fill(5) } : {}) }, intervals: { precipitation:
       Array.from({ length: 56 }, (_, i) => cycle + i * 3 * H).map((s) => ({ s: iso(s), e: iso(s + 3 * H), v: s === s0 && m < Math.round(n * wetShare) ? 1 : 0 })) } }])) })) }; }
 
-async function open(browser, base, where, { profile = 'commercial', hrrr = false, ring = false, page = 'blend.html', nbm = null } = {}) {
+async function open(browser, base, where, { profile = 'commercial', hrrr = false, ring = false, page = 'blend.html', nbm = null, aifs = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'America/New_York' });
   const st = { meteo: 0, outside: {}, points: {}, errors: [] };
   await ctx.route('**/*', async (r) => {
@@ -79,6 +79,8 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
     if (pm) { st.points[pm[1]] = (st.points[pm[1]] || 0) + 1; const age = { nbm: 4, gefs: 8, ifs: 10 }[pm[1]];
       if (ring && (pm[1] === 'ens' || pm[1] === 'gefs')) return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(ringFile(pm[1], pm[1] === 'ens' ? 50 : 31, pm[1] === 'ens' ? .4 : .2)) });
       if (pm[1] === 'nbm' && nbm) return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(nbm) });
+      /* aifs: age in hours of an AIFS file (the IFS fixture relabelled, SYNTHETIC as an AIFS run); without it AIFS is a 404 */
+      if (pm[1] === 'aifs' && aifs != null) return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify({ ...at('ifs', aifs), model: 'aifs', synthetic: 'IFS fixture relabelled as AIFS for tools/blend-commercial-check.js' }) });
       if (pm[1] === 'hrrr' && hrrr) return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(hrrrFile()) });
       return age ? r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(at(pm[1], age)) }) : r.fulfill({ status: 404, headers: CORS, body: '' }); }
     if (/\/feeds\/rrfs-cvg\.json$/.test(u.pathname)) return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(rrfsFeed()) });
@@ -138,6 +140,13 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
         `CVG airport: the recipe uses exactly the sources present (In use: ${t.use})`);
       check(['nbm', 'gfs', 'gefs', 'ifs', 'ens', 'aifs'].every((m) => st.points[m] === 1), `CVG airport: each point file asked once (${JSON.stringify(st.points)})`);
       check(!st.errors.length, `CVG airport: no page errors ${st.errors.join(' | ')}`);
+      await ctx.close(); }
+    /* ECMWF files land from the 00/12Z runs only, so a 20 h-old AIFS run is the latest one and is used (it was refused at 14 h for
+       hours each day, heads-up#84 8207122260); a 30 h-old one is past 24 h and is named, not used */
+    for (const [age, used] of [[20, true], [30, false]]) { const { ctx, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { aifs: age });
+      const u = (t.msg.match(/used: [^·]*/) || ['?'])[0], n = (t.msg.match(/not used: [^·]*/) || ['?'])[0];
+      check(used ? /ECMWF AIFS \S+ \S+Z/.test(u) && /ECMWF AIFS ×/.test(t.use) : /ECMWF AIFS \(older than allowed\)/.test(n) && !/ECMWF AIFS/.test(t.use),
+        `CVG airport, ECMWF AIFS ${age} h old: ${used ? 'used, with its run' : 'named as older than allowed, not used'} (${used ? u : n})`);
       await ctx.close(); }
     { const { ctx, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { hrrr: true });
       check(st.meteo === 0 && !Object.keys(st.outside).length, `CVG airport + HRRR file: still no Open-Meteo or outside request (${st.meteo})`);
