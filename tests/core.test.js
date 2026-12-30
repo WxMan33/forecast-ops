@@ -609,7 +609,11 @@ eq([C.config.metaIds.meteofrance_seamless, C.config.metaIds.jma_seamless], ["met
     const r1 = row(5, 28), r0 = row(0, 8);
     eq([r1.chance, r1.chanceOpen], [null, true], "row: an undecided chance is null and flagged open");
     eq([r1.gust, r1.gustEnds], [null, true], "row: gusts that turn 3-hourly inside the day: no peak, flagged gustEnds");
-    eq([r0.gust, r0.gustEnds], [20, false], "row: hourly gusts through the window: the peak, no flag"); }
+    eq([r0.gust, r0.gustEnds], [20, false], "row: hourly gusts through the window: the peak, no flag");
+    /* ws9: only gusts that sit on 3- or 6-hourly steps say "hourly data ends here"; a hole in hourly gusts (a 4-hour gap) does not */
+    const holey = { ...data, models: { gfs: { kind: "point", h: { wind_gusts_10m: ms.map((t, k) => (k >= 3 && k <= 6 ? null : 20)), temperature_2m: ms.map(() => 5) } } } };
+    const rh = C.blend.aggregate(holey, { gfs: 1 }, Array.from({ length: 10 }, (_, k) => k));
+    eq([rh.gust, rh.gustEnds], [null, false], "row: a hole in hourly gusts: no peak, and no 'hourly data ends here' flag"); }
   /* the blend: the number from sources with a total; a ranged source widens the bounds only (shares unchanged), no proration */
   const c = C.blend.combine([{ id: "a", r: { v: 10 } }, { id: "b", r: { v: null, ranged: true, range: [6, 18] } }], (id) => ({ a: 1, b: 3 }[id]));
   eq(c.v, 10, "blend number: the source with a total only");

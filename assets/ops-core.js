@@ -470,11 +470,18 @@
         ...(() => { const c = blend.ensChance(data, ids, (id) => blend.w(ws, accRules, id, "precipitation"), A, 0.01); return { chance: c && c.v != null ? c : null, chanceOpen: !!(c && c.open) }; })(),
         /* no peak gust because the hourly gusts stop inside this window (past f120 every source is 3- or 6-hourly, and gusts are
            neither interpolated nor windowed): pages say "hourly data ends here" instead of a bare dash */
-        gustEnds: gust.v == null && ids.some((id) => { const md = data.models[id]; return md && (md.kind === "ens" ? md.members || [] : [md]).some((m) => { const a = m.h && m.h.wind_gusts_10m; return a && idx.some((i) => a[i] != null); }); }),
+        gustEnds: gust.v == null && ids.some((id) => { const md = data.models[id]; return md && (md.kind === "ens" ? md.members || [] : [md]).some((m) => blend.steppedHours(m.h && m.h.wind_gusts_10m, idx)); }),
         parts: { hi: hi.parts, lo: lo.parts, qpf: qpf.parts, sn: sn.parts },
         prorated: qpf.parts.some((p) => p.prorated) || sn.parts.some((p) => p.prorated),
         ag: blend.agreement(srcHighs), contrib: hi.parts.map((p) => p.id),
       };
+    },
+    /* Values that sit on 3- or 6-hourly steps within idx: at least one 3- or 6-hour gap between valued hours, and no other
+       gap but hourly (1). A hole in hourly data (a gap of 2, 4 or 5 hours) is not steps (ws9, gustEnds). */
+    steppedHours(a, idx) {
+      if (!a || !idx || !idx.length) return false;
+      const v = idx.filter((i) => a[i] != null && isFinite(a[i])), g = v.slice(1).map((i, k) => i - v[k]);
+      return g.some((x) => x === 3 || x === 6) && g.every((x) => x === 1 || x === 3 || x === 6);
     },
     /* One model's value for a calendar day (kept for callers that need a single source). */
     modelDay(md, d, hv, dv, how, dtimes) {
