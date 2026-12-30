@@ -266,6 +266,17 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       const h = WC.leadHtml({ used: {}, missing: [], notHere: [{ name: 'NBM' }, { name: 'HRRR' }], nwsOk: false, nwsReason: '503', nwsReach: null, nbmReach: null, odds: null, reach: null,
         amounts: [{ s: s0, e: s0 + 6 * H, nbm: null, nwsSnow: null, nwsIce: null }], total: { s: s0, e: s0 + 72 * H, nbm: null, nwsSnow: null, nwsIce: null } }, 'America/New_York');
       check(/data-lead="none"/.test(h) && /No source covers this window/.test(h) && /not available \(503\)/.test(h) && !/No snow or ice amounts are forecast/.test(h), 'no source (NWS answer failed, no NBM): "No source covers this window", never "no snow"') }
+    /* 4c2. mixed headline (ws9's review, heads-up#84 8237375409): NBM snow starts before the NWS snow, so its own start is named
+       as NBM guidance beside the NWS starts; when both start together it is not repeated. Direct calls, SYNTHETIC blocks */
+    { const WC = require('../assets/winter-commercial.js'), s0 = Date.parse('2026-12-27T06:00Z'), T = (v) => ({ lower: v, upper: v, exact: true, covers: true });
+      const blk = (j, nbm, sn) => ({ s: s0 + j * 6 * H, e: s0 + (j + 1) * 6 * H, nbm: T(nbm), nwsSnow: T(sn), nwsIce: T(0) });
+      const mk = (a) => ({ used: { nbm: {} }, missing: [], notHere: [], nwsOk: true, nwsReach: s0 + 24 * H, nbmReach: s0 + 24 * H, odds: null, reach: null,
+        amounts: a, total: { s: s0, e: s0 + 24 * H, nbm: T(1), nwsSnow: T(1), nwsIce: T(0) } });
+      const apart = WC.leadHtml(mk([blk(0, 0.5, 0), blk(1, 0.5, 1), blk(2, 0, 0), blk(3, 0, 0)]), 'America/New_York');
+      const same = WC.leadHtml(mk([blk(0, 0.5, 1), blk(1, 0.5, 0), blk(2, 0, 0), blk(3, 0, 0)]), 'America/New_York');
+      check(/data-lead="wet"/.test(apart) && /snow from Sun 7 AM EST \(NWS\); snow from Sun 1 AM EST \(NBM guidance\)/.test(apart),
+        `mixed headline: NBM's earlier start is named as NBM guidance beside the NWS start (${(apart.match(/window<\/b>[^<]*/) || [''])[0]})`);
+      check(/snow from Sun 1 AM EST \(NWS\)/.test(same) && !/NBM guidance\)/.test(same), 'mixed headline: a shared start is said once, as NWS'); }
     /* 4d. only the NBM has snow (NWS dry): the headline names NBM guidance, not the forecast */
     { const { ctx, p } = await open(browser, base, AIRPORT, { nwsGrid: DRY }), v = await read(p);
       check(v.leadKind === 'wet-nbm' && /Snow shows in NBM guidance in this window/.test(v.lead) && /none in the official NWS forecast/.test(v.lead) && !/Snow or ice is forecast/.test(v.lead), `NBM only: the headline says NBM guidance, and that the NWS forecast has none (${v.lead.slice(0, 160)})`); await ctx.close(); }
