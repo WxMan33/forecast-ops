@@ -71,6 +71,7 @@ jobs:
       - run: node tests/impact-flags.test.js
       - run: node tests/point-sources-airports.test.js
       # unit tests that were in no workflow (heads-up#84); all offline. ci-coverage fails if any test file is left out again
+      - run: node tests/live-outage.test.js && node tests/live-skip-streak.test.js
       - run: node tests/commercial-guard.test.js && node tests/ops-point.test.js && node tests/page-credits.test.js && node tests/ecmwf-credit.test.js && node tests/points-url.test.js
       - run: node tests/event-days.test.js && node tests/event-planner.test.js && node tests/event-slots.test.js
       - run: node tests/snow-odds.test.js && node tests/winter-timeline.test.js
@@ -123,12 +124,32 @@ jobs:
 
   live:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read   # the previous scheduled run's live-summary artifact, read with this run's own token (no secret)
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 20
       - run: node tests/live.test.js
+      # Consecutive-skip guard (tools/live-skip-streak.js), scheduled runs only: fail once the same block has been
+      # skipped as "provider unavailable" on 3 scheduled runs in a row. The count is carried in the live-summary artifact.
+      - name: Previous scheduled run's live summary
+        if: always() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p tests/out/prev
+          prev=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/tests.yml/runs?event=schedule&branch=main&per_page=10" --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID)][0].id // empty" || true)
+          art=$([ -n "$prev" ] && gh api "repos/$GITHUB_REPOSITORY/actions/runs/$prev/artifacts" --jq '[.artifacts[] | select(.name == "live-summary" and (.expired | not))][0].id // empty' || true)
+          if [ -n "$art" ] && gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$art/zip" > "$RUNNER_TEMP/prev.zip"; then unzip -o -q "$RUNNER_TEMP/prev.zip" -d tests/out/prev || true; fi
+          if [ ! -f tests/out/prev/live-summary.json ]; then
+            if [ -n "$prev" ]; then echo "::warning::Previous scheduled run $prev was found but its live-summary could not be read: the consecutive-skip count starts over this run"; else echo "no previous scheduled run: counts start here"; fi
+          fi
+      - name: Fail after 3 consecutive scheduled skips of the same block
+        if: always() && github.event_name == 'schedule'
+        run: node tools/live-skip-streak.js tests/out/live-summary.json tests/out/prev/live-summary.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
