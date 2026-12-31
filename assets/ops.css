@@ -1063,3 +1063,49 @@ body.winter-page #amtCard:empty { display: none; } /* no amounts yet: no empty c
 /* data profile (assets/ops-data.js sets html.data-commercial): copy about one profile's sources only */
 html.data-commercial .personal-only {display:none !important}
 html:not(.data-commercial) .commercial-only {display:none !important}
+/* Winter: the observation log folds under its own heading (opened on click); the count sits beside the title */
+details.obs-fold > summary { justify-content: flex-start; }
+details.obs-fold > summary::after { margin-left: auto; }
+details.obs-fold[open] > summary { margin-bottom: 8px; }
+/* Winter, commercial: a folded run of table rows reads as one line with its cutoff and a button that shows the rows */
+tr.wc-fold > td { text-align: left !important; white-space: normal !important; color: var(--muted); font-size: 13px; line-height: 1.45; }
+tr.wc-fold .btn { margin-left: 6px; vertical-align: baseline; }
+/* Winter, commercial: NBM snow-odds heatmap. The number in each cell is the value; colour is a secondary scale (legend) */
+table.wc-heat { border-collapse: separate; border-spacing: 2px; font-size: 12.5px; }
+table.wc-heat th { font-weight: 600; color: var(--muted); white-space: nowrap; text-align: center; padding: 4px 6px; }
+table.wc-heat tbody th { text-align: left; }
+table.wc-heat td { text-align: center; padding: 6px 4px; min-width: 52px; border-radius: 4px; font-variant-numeric: tabular-nums; color: var(--text); }
+.wc-heat .h0, .wc-heat-legend .h0 { background: color-mix(in srgb, var(--snow-stick) 4%, transparent); }
+.wc-heat .h1, .wc-heat-legend .h1 { background: color-mix(in srgb, var(--snow-stick) 16%, transparent); }
+.wc-heat .h2, .wc-heat-legend .h2 { background: color-mix(in srgb, var(--snow-stick) 34%, transparent); }
+.wc-heat .h3, .wc-heat-legend .h3 { background: color-mix(in srgb, var(--snow-stick) 56%, transparent); }
+.wc-heat .h4, .wc-heat-legend .h4 { background: color-mix(in srgb, var(--snow-stick) 80%, transparent); color: #fff; }
+.wc-heat .hx, .wc-heat-legend .hx { background: repeating-linear-gradient(45deg, transparent 0 4px, color-mix(in srgb, var(--muted) 25%, transparent) 4px 6px); color: var(--muted); }
+.wc-heat-legend i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.wc-heat-end { margin: 4px 0 6px; }
+.wc-heat-now { font-weight: 500; text-transform: none; letter-spacing: 0; }
+details.wc-odds-fold { margin-top: 8px; }
+details.wc-odds-fold > summary { cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 600; }
+/* its own wrapper (not .tablewrap: the column pager leaves it whole); it scrolls sideways inside the card on a phone */
+.wc-heat-wrap { overflow-x: auto; max-width: 100%; }
+.wc-heat-wrap:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Winter, commercial: the running-total chart leads the amounts card; the exact table is closed under it */
+.wc-run .wr-h { margin-top: 4px; }
+details.wc-amt-fold { margin-top: 10px; }
+details.wc-amt-fold > summary { cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 600; }
+/* Winter, commercial: the type grid (DashUI.sourceStrip) leads the type card; the exact table is closed under it */
+.wc-tgrid { margin: 6px 0 4px; }
+details.wc-pt-fold { margin-top: 8px; }
+details.wc-pt-fold > summary { cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 600; }
+.wc-tlegend .wc-tnd { height: 10px; background: repeating-linear-gradient(135deg, var(--nodata) 0 3px, transparent 3px 6px); }
+.wc-tlegend .wc-tend { height: 10px; background: transparent; border-left: 1px dashed var(--line); }
+/* Winter, commercial: the header in plain numbers (DashUI pieces): source chips, then the official NWS card beside the
+   guidance rows from 900 px, stacked below that */
+.wc-head { margin: 10px 0 8px; display: grid; gap: 10px; }
+.wc-head-grid { display: grid; gap: 10px; }
+@media (min-width: 900px) { .wc-head-grid { grid-template-columns: minmax(220px, 1fr) 2fr; align-items: start; } }
+.wc-head-rows { padding-top: 4px; padding-bottom: 4px; }
+.wc-head-rows .dash-row:first-child { border-top: 0; }
+/* the type grid's not-available cell: "—" inside the hatch (legend: not available) */
+.wc-tgrid .strip-cell.dash-nd { display: flex; align-items: center; justify-content: center; font: 800 10px/1 var(--font-mono, monospace); color: var(--text); }
+.wc-tlegend .wc-tnd { display: inline-flex; align-items: center; justify-content: center; font: 800 9px/1 var(--font-mono, monospace); color: var(--text); font-style: normal; }

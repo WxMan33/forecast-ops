@@ -35,6 +35,11 @@
      panels are separate scripts and unaffected. */
   document.querySelectorAll("[data-models]").forEach((el) => { el.hidden = !MODELS_ON; });
   $("modelsOff").hidden = MODELS_ON; $("nbmSevere").hidden = MODELS_ON;
+  /* Dashboard layout (P1 restore, heads-up#84 8241141249; shared pieces in assets/dash-ui.js): a freshness chip, the official
+     SPC card beside the guidance summary, and the NBM thunder chance over the next 72 hours. Layout only: the values are the
+     NBM card's own (NbmThunder.read / peak / tierOf) and the official card is unchanged. */
+  const D = window.DashUI;
+  if (D) { D.ensureStyle(); $("dashFresh").hidden = MODELS_ON; }
   /* NOAA NBM thunder chance over the next 24 h (owner approval, heads-up #84 8195527006): the peak and its tier, model
      guidance only; the hours are on Storm timing. Where no point file covers the venue, it says so; never an all-clear */
   let nbmGen = 0;
@@ -45,9 +50,51 @@
     if (my !== nbmGen) return;
     const NB = N.read(f, where), now = Date.now(), p = NB.state === "ok" ? N.peak(NB, now, now + 24 * 3600e3) : null;
     const link = ' <a href="thunder.html">Hour by hour on Storm timing</a>.';
+    if (D && !MODELS_ON) {
+      const tz = await O.zoneFor(where.lat, where.lon).catch(() => null) || Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (my !== nbmGen) return;
+      nbmDash(N, NB, now, p, tz);
+    }
     $("nbmSevereLine").innerHTML = p
-      ? `Next 24 h: up to <b>${Math.round(p.v)}%</b> ${O.badge(N.tierOf(p.v))}${p.window ? ` <span class="msg">(${O.esc(N.spanNote(p))})</span>` : ""} · ${O.esc(N.LABEL)}, site ${O.esc(NB.site.id.toUpperCase())}. ${O.esc(N.NOT_ALL_CLEAR)}${link}`
+      ? (D && !MODELS_ON ? "" : `Next 24 h: up to <b>${Math.round(p.v)}%</b> ${O.badge(N.tierOf(p.v))}${p.window ? ` <span class="msg">(${O.esc(N.spanNote(p))})</span>` : ""} · `) + `${O.esc(N.LABEL)}, site ${O.esc(NB.site.id.toUpperCase())}. ${O.esc(N.NOT_ALL_CLEAR)}${link}`
       : `NBM thunder chance: ${NB.state === "not-covered" ? "not covered here" : "not available"} (${O.esc(NB.state === "ok" ? "this NBM run doesn't reach the next 24 h" : NB.why)}). Not an all-clear.${link}`;
+  }
+
+  /* A: the NBM point file's chip; C: the next-24-h peak (the model-guidance note card below says that panel isn't shown); D: 12 six-hour columns over 72 h, each the
+     peak chance in it (NbmThunder.peak, as the card does for 24 h). Columns past the NBM's last step are marked as ended, never
+     drawn as zero. Where no point file covers the venue, or it is stale or missing, every piece says so */
+  function nbmDash(N, NB, now, p, tz) {
+    const H = 3600e3, H6 = 6 * H, at = (ms, o) => new Date(ms).toLocaleString("en-US", { timeZone: tz, ...o });
+    /* columns on the NBM windows' own edges (00, 06, 12, 18 UTC; its 3 h windows end on 3-hourly UTC times), so each column
+       holds whole rows and no NBM value is shown in two columns. A row that would cross a column edge ends that column at the
+       row's own end instead. Labels are local; a day name marks each local day's first column */
+    const cyc = NB.cycle ? at(Date.parse(NB.cycle), { timeZone: "UTC", hour: "2-digit", hourCycle: "h23" }) + "Z" : "";
+    $("dashFresh").innerHTML = D.freshnessChips([{ name: "NBM", label: cyc, state: NB.state === "ok" ? "fresh" : NB.state === "stale" ? "stale" : "missing", title: NB.why || N.LABEL }]);
+    const word = (v) => { const t = N.tierOf(v); return t && O.TIER[t] ? O.TIER[t].word : ""; };
+    $("nbmSevereRows").innerHTML = D.summaryRow(p
+      ? { what: "Next 24 h", value: `up to ${Math.round(p.v)}% · ${word(p.v)}`, when: `${at(p.s, { weekday: "short" })} ${at(p.s, { hour: "numeric" })}` /* "Thu 5 PM" in every browser: older ICU joins the two with a comma */ + (p.window ? ` (${N.spanNote(p)})` : "") }
+      : { what: "Next 24 h", state: NB.state === "ok" ? "out" : "missing", stateText: NB.state === "not-covered" ? "not covered here" : "not available" });
+    const rows = NB.state === "ok" ? NB.rows : [], lastE = rows.length ? rows[rows.length - 1].e : -Infinity;
+    const cells = [], labels = [], cols = [];
+    let s = Math.floor(now / H6) * H6, prevDay = null;
+    for (let k = 0; k < 12; k++) {
+      let e = s + H6; const cross = rows.find((x) => x.s < e && x.e > e); if (cross) e = cross.e;
+      const day = at(s, { weekday: "short" }), h = at(s, { hour: "numeric" }).replace(" ", "").toLowerCase();
+      labels.push(prevDay !== null && day !== prevDay ? { text: day, day: true } : h); prevDay = day;
+      cols.push({ s, e });
+      if (s < lastE) { const x = N.peak(NB, s, e); cells[k] = x ? { color: O.TIER[N.tierOf(x.v)] ? O.TIER[N.tierOf(x.v)].color : null, title: `up to ${Math.round(x.v)}% (${N.spanNote(x)})` } : null; }
+      s = e;
+    }
+    window.__severeDash = { cols }; // test hook: the column spans (ms)
+    const used = cells.length; // cells past the last step stay ended
+    const endText = NB.state === "ok" ? "NBM run ends here" : NB.state === "not-covered" ? "not covered here" : "not available";
+    $("dashStripBody").innerHTML = D.sourceStrip([{ name: "NBM", cells: cells.slice(0, used), endText }], { labels, now: 0 });
+    /* legend: the page's own tier words and colours; the hatched and ended states spelled out (not only a tooltip) */
+    const sw = (cls, text, bg) => `<span><i class="sw ${cls}"${bg ? ` style="background:${bg};height:10px"` : ""}></i>${O.esc(text)}</span>`;
+    $("dashStripLegend").innerHTML = (NB.state === "ok"
+      ? ["normal", "monitor", "prepare", "action"].map((k) => sw("", O.TIER[k].word, O.TIER[k].color)).join("") + sw("dash-nd", "not available") + (used < cols.length ? sw("dash-end", endText) : "")
+      : sw("dash-end", endText));
+    $("dashStrip").hidden = false;
   }
 
   let data = null, chart = null, fresh = false, tab = O.store.get("ops_severe_tab", "scp");

@@ -915,12 +915,17 @@
   /* Observation log: what actually happened, recorded separately from every forecast. */
   const OBS_TYPES = [["snow", "Snow"], ["rain", "Rain"], ["sleet", "Sleet / ice pellets"], ["freezing_rain", "Freezing rain"], ["freezing_drizzle", "Freezing drizzle"], ["drizzle", "Drizzle"], ["graupel", "Graupel"], ["none", "No precipitation"]];
   const OBS_SOURCES = ["My own observation", "Trained spotter", "ASOS / METAR", "mPING", "Social media / other", "Unknown"];
-  function obsCard(container) {
+  /* opts.collapsed: the log sits closed under its own heading (Winter, P1 restore: lower down, not lost). It says how many
+     observations are saved here, opens on click, and stays as the user left it when it redraws (a save, a new location) */
+  function obsCard(container, opts = {}) {
     if (!container) return;
+    let open = !opts.collapsed;
     const draw = () => {
+      const fold = container.querySelector("details.obs-fold"); if (fold) open = fold.open;
       const list = store.get(LOG_KEYS.observations, []).filter((o) => Math.abs(o.location.lat - loc.lat) < 0.3 && Math.abs(o.location.lon - loc.lon) < 0.3).slice(-8).reverse();
       const now = new Date(Date.now() - new Date().getTimezoneOffset() * 60e3).toISOString().slice(0, 16);
-      container.innerHTML = `<div class="section-title">Observation log</div>
+      const n = list.length, head = `<span class="section-title" style="margin:0">Observation log</span> <span class="msg" data-obs-count>${n ? `${n} saved here` : "none saved here yet"}</span>`;
+      container.innerHTML = `${opts.collapsed ? `<details class="fold obs-fold"${open ? " open" : ""}><summary>${head}</summary>` : '<div class="section-title">Observation log</div>'}
         <p class="section-sub">Record what actually fell, including mixes and uncertain reports. Stored separately from forecasts and exported with them. NWS wording is a forecast, not an observation.</p>
         <div class="stack">
           <div class="row"><div><label class="field-label" for="obsTime">Observed at (your clock)</label><input class="input mono" type="datetime-local" id="obsTime" value="${now}"></div>
@@ -932,7 +937,7 @@
           <div class="row"><button class="btn sm" id="obsSave" type="button">SAVE OBSERVATION</button><button class="btn ghost sm" id="obsExport" type="button">EXPORT ALL LOGS</button></div>
           <p class="msg" id="obsMsg"></p>
           ${list.length ? `<div class="tablewrap"><table><thead><tr><th>Observed</th><th style="text-align:left">Types</th><th>Certainty</th><th style="text-align:left">Source</th><th></th></tr></thead><tbody>${list.map((o) => `<tr><td class="num">${esc(new Date(o.validUtc).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }))}</td><td style="text-align:left">${esc(o.types.join(", ").replace(/_/g, " "))}${o.intensity ? ` <span class="msg">(${esc(o.intensity)})</span>` : ""}</td><td>${esc(o.certainty)}</td><td style="text-align:left">${esc(o.source)}</td><td><button class="btn ghost sm" data-del="${esc(o.id)}" type="button">×</button></td></tr>`).join("")}</tbody></table></div>` : '<p class="msg">No observations saved for this location yet.</p>'}
-        </div>`;
+        </div>${opts.collapsed ? "</details>" : ""}`;
       $("obsExport").addEventListener("click", exportVerify);
       $("obsSave").addEventListener("click", () => {
         const types = [...container.querySelectorAll(".chk input:checked")].map((x) => x.value);

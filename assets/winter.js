@@ -577,8 +577,38 @@
     $("dailyTitle").textContent = DAILY0.title; $("daily").innerHTML = DAILY0.daily; $("chartTitle").textContent = DAILY0.chartTitle;
     $("chartSub").innerHTML = DAILY0.chartSub; $("legend").innerHTML = DAILY0.legend; $("tabs").hidden = DAILY0.tabs;
   }
-  /* the lead card is block content (paragraphs and a list), so it replaces the card's body, as the personal read does */
-  const comLead = (html) => { $("winterRead").innerHTML = `<div class="section-title" id="wrTitle">How much could stick, and when</div><div id="wrBody" class="wc-leadbox">${html}</div>`; };
+  /* the lead card is block content (paragraphs and a list), so it replaces the card's body, as the personal read does. Its title
+     names forecast snow and ice, not what sticks: this profile does not judge surface accumulation (Brad, heads-up#84) */
+  const comLead = (html) => { $("winterRead").innerHTML = `<div class="section-title" id="wrTitle">Forecast snow and ice, and when</div><div id="wrBody" class="wc-leadbox">${html}</div>`; };
+  /* with the heatmap drawn, the exact odds table is the drilldown: closed under it, every window still there; without it
+     (a new load, no odds in the file) the table stands where it was */
+  function oddsFold(on) {
+    const tw = $("odds").closest(".tablewrap"); let fold = tw.closest("details.wc-odds-fold");
+    if (on && !fold) { fold = document.createElement("details"); fold.className = "wc-odds-fold"; fold.innerHTML = "<summary>Every 6-hour window, as a table</summary>"; tw.before(fold); fold.append(tw); }
+    if (!on && fold) { fold.before(tw); fold.remove(); }
+  }
+  /* the running-total chart in the amounts card: one line per source (WinterCommercial.runTotals), each stopping where its
+     source stops with a dot there; a range where an interval crosses the window's start is a thin band. Never summed */
+  let amtChart = null;
+  function amtRunChart(r, tz) {
+    if (amtChart) { amtChart.destroy(); amtChart = null; }
+    const cv = $("amtChart"); if (!cv) return;
+    const RT = window.WinterCommercial.runTotals(r, C.nws), box = cv.closest("[data-wc-run]");
+    if (!RT.lines.length) { box.hidden = true; return; }
+    const loc = (m) => C.time.toLocal(m, tz), times = RT.ends.map(loc), labels = O.hourLabels(times, RT.ends, tz);
+    const col = { nws: O.css("--text"), nbm: O.css("--snow-stick"), hrrr: O.css("--warm") } /* NWS in the text colour, apart from the HRRR's warm line */, ds = [];
+    RT.lines.forEach((L) => {
+      const last = L.pts.reduce((k, p, i) => (p ? i : k), -1), c = col[L.id];
+      ds.push({ label: L.name, data: L.pts.map((p) => (p ? +p.lo.toFixed(2) : null)), borderColor: c, backgroundColor: c, borderWidth: L.official ? 3 : 2, borderDash: L.official ? [] : [6, 3],
+        pointRadius: L.pts.map((p, i) => (i === last && L.short ? 4 : 0)), pointBorderWidth: 2, pointBackgroundColor: L.gap ? O.css("--panel") : c, spanGaps: false, tension: 0, order: 1 });
+      if (L.pts.some((p) => p && p.hi - p.lo > 0.005))
+        ds.push({ label: `${L.name}, upper end of range`, data: L.pts.map((p) => (p ? +p.hi.toFixed(2) : null)), borderWidth: 0, pointRadius: 0, fill: "-1", backgroundColor: c + "33", spanGaps: false, order: 2, hideTip: true });
+    });
+    const base = O.chartBase({ labels, hours: times.map(O.hourOf), nowIdx: -1, unit: '"', dec: 1, yTitle: "in", beginAtZero: true });
+    const at = (m) => `${window.WinterCommercial.when(m, tz, true)} ${O.tzShort(tz)}`;
+    $("amtLegend").innerHTML = RT.lines.map((L) => `<span data-run-line="${L.id}"><i class="sw" style="background:${col[L.id]}${L.official ? ";height:4px" : ""}"></i>${O.esc(L.name)}${L.gap ? ` · no value for ${O.esc(window.WinterCommercial.span(L.gap, tz))} ${O.esc(O.tzShort(tz))}, so no running total past ${O.esc(at(L.gap.s))} ○` : L.short && L.end ? ` · its run ends ${O.esc(at(L.reach && L.reach > L.end ? L.reach : L.end))}; the line stops at ${O.esc(at(L.end))}, the last whole block ●` : ""}</span>`).join("");
+    amtChart = new Chart(cv, { type: "line", data: { labels, datasets: ds }, options: base.options, plugins: base.plugins });
+  }
   function renderCommercial() {
     const WC = window.WinterCommercial;
     ["changes", "tlCard"].forEach((id) => { const el = $(id); if (el) el.hidden = true; });
@@ -587,19 +617,25 @@
     const evOpt = $("win").querySelector('option[value="event"]');  // an event window has no meaning here: offer 24, 48 or 72 h only
     if (evOpt) { evOpt.hidden = evOpt.disabled = true; if ($("win").value === "event") $("win").value = "72"; }
     document.querySelectorAll(".side-extra details.fold").forEach((d) => { d.hidden = true; }); // ensemble signals, model-type methods, Open-Meteo snow notes
+    oddsFold(false);
+    const heat = $("oddsHeat") || (() => { const d = document.createElement("div"); d.id = "oddsHeat"; $("odds").parentElement.before(d); return d; })(); heat.innerHTML = "";
     $("oddsSub").innerHTML = WC.NOT_AVAILABLE.odds; $("odds").innerHTML = ""; $("odds").classList.remove("wc-odds"); $("odds").parentElement.classList.remove("strip-scroll");
     $("tTitle").textContent = "Upper-air profiles"; $("tTabs").hidden = true; $("tChart").parentElement.hidden = true; $("tLegend").innerHTML = ""; $("tSub").innerHTML = WC.NOT_AVAILABLE.profiles;
     if (!com) { comReset(); const w = '<p class="msg">Loading the NWS forecast and our NOAA point files…</p>';
       $("amtCard").innerHTML = `<div class="section-title">Snow and ice amounts</div>${w}`; $("ptCard").innerHTML = `<div class="section-title">Precipitation type</div>${w}`; $("models").innerHTML = ""; comLead(w); return; }
     const r = comBuild();
-    const oh = WC.oddsHtml(r, com.tz); if (oh) { $("oddsSub").textContent = WC.ODDS_SUB; $("odds").innerHTML = oh; $("odds").classList.add("wc-odds"); } // else the "not available yet" note stays
+    const oh = WC.oddsHtml(r, com.tz); if (oh) { $("oddsSub").textContent = WC.ODDS_SUB; $("odds").innerHTML = oh; $("odds").classList.add("wc-odds"); heat.innerHTML = WC.oddsHeatHtml(r, com.tz) || ""; }
+    oddsFold(!!heat.innerHTML); // else the "not available yet" note stays
     /* up to five short percentage columns fit a phone whole, so they skip the column pager (table-pages.js leaves a
        .strip-scroll wrapper alone); with the 8, 10 and 12 in columns it pages like the other detailed tables */
     $("odds").parentElement.classList.toggle("strip-scroll", !!oh && $("odds").rows[0].cells.length - 1 <= 5);
+    if (window.DashUI) window.DashUI.ensureStyle(document);
     comLead(WC.leadHtml(r, com.tz));
-    $("amtCard").innerHTML = WC.amountsHtml(r, com.tz);
+    $("amtCard").innerHTML = WC.amountsHtml(r, com.tz); amtRunChart(r, com.tz);
     $("ptCard").innerHTML = WC.ptypeHtml(r, com.tz);
-    $("models").innerHTML = WC.sourcesHtml(r);
+    /* the sources list and what each covers: the details section (ws3's E), folded on a phone, open on a wide screen */
+    $("models").innerHTML = window.DashUI ? window.DashUI.detailsSection("Sources and what each covers", WC.sourcesHtml(r)) : WC.sourcesHtml(r);
+    if (window.DashUI) window.DashUI.applyDetails($("models"));
     comDaily(r);
   }
   /* commercial: day-by-day temperatures and the temperature chart from our GEFS and ECMWF ENS point files, at today's
@@ -629,7 +665,7 @@
     const days = have ? WD.days(R, s, e, tz) : [], deg = (v, c) => (v == null ? "—" : `<span class="${c}">${Math.round(v)}°</span>`);
     const tempNote = have ? `${esc(WD.SUB.daily)} Members: ${used}${notUsed ? ` · not used: ${notUsed}` : ""}.` : `Ensemble temperatures aren't available here (${notUsed || "no ensemble point file"}). Not in our data for this location.`;
     const tempCells = (d) => !have ? `<td class="num msg" colspan="4">—</td>` : !d ? `<td class="num msg" colspan="4">no ensemble values for this day</td>` :
-      `<td class="num">${esc(WD.samples(d, when))}</td>` + (d.few ? `<td class="num msg" colspan="3">too few samples for a low or high</td>` :
+      `<td class="num">${esc(WD.samples(d, when))}</td>` + (d.few ? `<td class="num msg">too few samples for a low or high</td><td class="num msg">—</td><td class="num msg">—</td>` : /* one cell per column (no colspan), so table-pages.js pages this row with the rest */
         `<td class="num">${deg(d.lo, "lo")}</td><td class="num">${deg(d.hi, "hi")}</td><td class="num" title="${d.gaps ? `${d.gaps} members with a missing value that day left out` : "every member complete"}">${d.used}/${d.total}</td>`);
     /* NBM's own 12 h low and high, beside the ensemble medians, never mixed into them */
     const nbmT = r.used.nbm ? WD.nbmTemps({ bounds: WD.dayBounds(s, e, tz), hi: (r.used.nbm.pay.fields.temperature_2m_max || {}).intervals, lo: (r.used.nbm.pay.fields.temperature_2m_min || {}).intervals, tz }) : null;
@@ -870,7 +906,14 @@
   }
 
   render();
-  O.obsCard($("obsCard"));
+  /* folded table rows (winter-commercial.js foldRows): the button shows or hides the rows it stands for; nothing is lost */
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-fold-open]"); if (!b) return;
+    const open = b.getAttribute("aria-expanded") !== "true", tb = b.closest("tbody");
+    tb.querySelectorAll(`tr[data-fold-of="${b.dataset.foldOpen}"]`).forEach((tr) => { tr.hidden = !open; });
+    b.setAttribute("aria-expanded", String(open)); b.textContent = open ? b.dataset.closeLabel : b.dataset.openLabel;
+  });
+  O.obsCard($("obsCard"), { collapsed: true }); // lower down and closed, never lost: it opens on click and says what is saved
   rpRender();
   run();
 })();
