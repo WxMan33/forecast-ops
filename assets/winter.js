@@ -871,7 +871,7 @@
   }
 
   render();
-  O.obsCard($("obsCard"));
+  O.obsCard($("obsCard"), { collapsed: true }); // lower down and closed, never lost: it opens on click and says what is saved
   rpRender();
   run();
 })();

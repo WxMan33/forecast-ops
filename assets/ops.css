@@ -1063,3 +1063,7 @@ body.winter-page #amtCard:empty { display: none; } /* no amounts yet: no empty c
 /* data profile (assets/ops-data.js sets html.data-commercial): copy about one profile's sources only */
 html.data-commercial .personal-only {display:none !important}
 html:not(.data-commercial) .commercial-only {display:none !important}
+/* Winter: the observation log folds under its own heading (opened on click); the count sits beside the title */
+details.obs-fold > summary { justify-content: flex-start; }
+details.obs-fold > summary::after { margin-left: auto; }
+details.obs-fold[open] > summary { margin-bottom: 8px; }

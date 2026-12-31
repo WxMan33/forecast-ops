@@ -308,6 +308,17 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       const raw = rawNbmSnow('cvg', Math.floor(NOW / H) * H, Math.floor(NOW / H) * H + 24 * H), tot = v.amt[v.amt.length - 1];
       check(raw.total > 0.5 && v.amt.length === 6 && Math.abs(parseFloat(tot[1]) - raw.total) < 0.051, `24 h window: 5 blocks + total, NBM ${tot[1]}" = raw ${raw.total.toFixed(2)}"`);
       check(v.oddsRows.length === 5, `24 h window: the odds follow the window (5 periods) (${v.oddsRows.length})`); await ctx.close(); }
+    /* 4f. the observation log sits lower down, closed, never lost (P1 restore): it says what is saved here, opens on click,
+       and stays open with the new count after a save */
+    { const { ctx, p, st } = await open(browser, base, AIRPORT), q = () => p.evaluate(() => { const d = document.querySelector('#obsCard details.obs-fold');
+        return d ? { open: d.open, count: (d.querySelector('[data-obs-count]') || {}).textContent || '', formShown: !!document.getElementById('obsSave') && document.getElementById('obsSave').checkVisibility() } : null; });
+      const a0 = await q();
+      check(a0 && !a0.open && a0.count === 'none saved here yet' && !a0.formShown, `observation log: closed at first, says none saved here yet, form hidden (${JSON.stringify(a0)})`);
+      await p.click('#obsCard details.obs-fold > summary'); const a1 = await q();
+      check(a1 && a1.open && a1.formShown, 'observation log: opens on click and shows the form');
+      await p.check('#obsCard .chk input[value="snow"]'); await p.click('#obsSave'); await p.waitForTimeout(200); const a2 = await q();
+      check(a2 && a2.open && a2.count === '1 saved here', `observation log: a save keeps it open and counts it (${JSON.stringify(a2)})`);
+      check(!st.errors.length, 'observation log: no page errors'); await ctx.close(); }
     /* 4e. the same airport page under an older ICU ("Sun, 1 AM"): the same labels, rows and lead as on a current browser */
     { const { ctx, p, st } = await open(browser, base, AIRPORT, { oldIcu: true }), v = await read(p);
       const emu = await p.evaluate(() => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric' }).format(new Date('2026-12-27T06:00Z')));
