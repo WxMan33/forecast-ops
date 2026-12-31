@@ -186,14 +186,16 @@
       r.iv.nbm && { id: "nbm", name: "NOAA NBM snowfall (model guidance)", ivs: r.iv.nbm, reach: r.nbmReach },
       r.iv.hrrr && { id: "hrrr", name: "HRRR snowfall (model guidance)", ivs: r.iv.hrrr, reach: r.reach }].filter(Boolean);
     return { ends, lines: src.map((x) => {
-      let stop = false;
+      /* a block with no value stops the line there: past it the running total is unknown, never carried on as if the block
+         were 0. A block missing before the source's last value is a gap (hollow marker), one past it is the run's end (●) */
+      let stop = false, gap = null;
       const pts = ends.map((t, i) => { if (stop) return null; if (i === 0) return { lo: 0, hi: 0 };
-        const v = N.totalOver(x.ivs, r.total.s, t); if (!v.covers) { stop = true; return null; } return { lo: v.lower, hi: v.upper }; });
+        const v = N.totalOver(x.ivs, r.total.s, t); if (!v.covers) { stop = true; if (x.reach && t <= x.reach) gap = { s: ends[i - 1], e: t }; return null; } return { lo: v.lower, hi: v.upper }; });
       const lastI = pts.reduce((k, p, i) => (p ? i : k), -1);
-      return { id: x.id, name: x.name, official: !!x.official, pts, end: lastI > 0 ? ends[lastI] : null, short: lastI < ends.length - 1, reach: x.reach }; }) };
+      return { id: x.id, name: x.name, official: !!x.official, pts, end: lastI > 0 ? ends[lastI] : null, short: lastI < ends.length - 1, reach: x.reach, gap }; }) };
   }
   /* the chart's caption names only the sources it draws */
-  const RUN_SUB = (nws, models) => `Each source's own forecast snowfall added up from the start of the window: ${[nws ? "the official NWS forecast" : "", models.length ? `${models.join(" and ")} modeled snowfall (model guidance)` : ""].filter(Boolean).join(", and ")}. ${nws && models.length || models.length > 1 ? "Each has its own line, never added together; a" : "A"} line stops where its source stops (●). A shaded band is a range where an interval crosses the window's start. Forecast snowfall, not what builds up on the ground or on roads.`;
+  const RUN_SUB = (nws, models) => `Each source's own forecast snowfall added up from the start of the window: ${[nws ? "the official NWS forecast" : "", models.length ? `${models.join(" and ")} modeled snowfall (model guidance)` : ""].filter(Boolean).join(", and ")}. ${nws && models.length || models.length > 1 ? "Each has its own line, never added together; a" : "A"} line stops where its source stops (●) or at a block it has no value for (○). A shaded band is a range where an interval crosses the window's start. Forecast snowfall, not what builds up on the ground or on roads.`;
 
   /* ---- folds (P1 restore): a run of rows that say the same true thing reads as one line, with its cutoff, and opens on
      click. Only measured zeros fold; n/a never becomes 0; a gap inside a source's reach never folds; nothing is said past a
@@ -324,7 +326,7 @@
       + `<p class="msg" style="margin:6px 0 0">No Open-Meteo request is made on this profile. A source that isn't available is named, never replaced from another provider.</p>`;
   }
 
-  const WinterCommercial = { SOURCES, siteNear, runFresh, readSource, accum, blocks, build, amountsHtml, ptypeHtml, oddsHtml, ODDS_SUB, ODDS_BINS, oddsHeatHtml, runTotals, RUN_SUB, when, FOLD, lead, leadHtml, LEAD_SCOPE, LEAD_DEPTH, sourcesHtml, NOT_AVAILABLE };
+  const WinterCommercial = { SOURCES, siteNear, runFresh, readSource, accum, blocks, build, amountsHtml, ptypeHtml, oddsHtml, ODDS_SUB, ODDS_BINS, oddsHeatHtml, runTotals, RUN_SUB, span, when, FOLD, lead, leadHtml, LEAD_SCOPE, LEAD_DEPTH, sourcesHtml, NOT_AVAILABLE };
   if (typeof module !== "undefined" && module.exports) module.exports = WinterCommercial;
   root.WinterCommercial = WinterCommercial;
 })(typeof window !== "undefined" ? window : globalThis);

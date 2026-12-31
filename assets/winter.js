@@ -600,13 +600,13 @@
     RT.lines.forEach((L) => {
       const last = L.pts.reduce((k, p, i) => (p ? i : k), -1), c = col[L.id];
       ds.push({ label: L.name, data: L.pts.map((p) => (p ? +p.lo.toFixed(2) : null)), borderColor: c, backgroundColor: c, borderWidth: L.official ? 3 : 2, borderDash: L.official ? [] : [6, 3],
-        pointRadius: L.pts.map((p, i) => (i === last && L.short ? 4 : 0)), spanGaps: false, tension: 0, order: 1 });
+        pointRadius: L.pts.map((p, i) => (i === last && L.short ? 4 : 0)), pointBorderWidth: 2, pointBackgroundColor: L.gap ? O.css("--panel") : c, spanGaps: false, tension: 0, order: 1 });
       if (L.pts.some((p) => p && p.hi - p.lo > 0.005))
         ds.push({ label: `${L.name}, upper end of range`, data: L.pts.map((p) => (p ? +p.hi.toFixed(2) : null)), borderWidth: 0, pointRadius: 0, fill: "-1", backgroundColor: c + "33", spanGaps: false, order: 2, hideTip: true });
     });
     const base = O.chartBase({ labels, hours: times.map(O.hourOf), nowIdx: -1, unit: '"', dec: 1, yTitle: "in", beginAtZero: true });
     const at = (m) => `${window.WinterCommercial.when(m, tz, true)} ${O.tzShort(tz)}`;
-    $("amtLegend").innerHTML = RT.lines.map((L) => `<span data-run-line="${L.id}"><i class="sw" style="background:${col[L.id]}${L.official ? ";height:4px" : ""}"></i>${O.esc(L.name)}${L.short && L.end ? ` · its run ends ${O.esc(at(L.reach && L.reach > L.end ? L.reach : L.end))}; the line stops at ${O.esc(at(L.end))}, the last whole block ●` : ""}</span>`).join("");
+    $("amtLegend").innerHTML = RT.lines.map((L) => `<span data-run-line="${L.id}"><i class="sw" style="background:${col[L.id]}${L.official ? ";height:4px" : ""}"></i>${O.esc(L.name)}${L.gap ? ` · no value for ${O.esc(window.WinterCommercial.span(L.gap, tz))} ${O.esc(O.tzShort(tz))}, so no running total past ${O.esc(at(L.gap.s))} ○` : L.short && L.end ? ` · its run ends ${O.esc(at(L.reach && L.reach > L.end ? L.reach : L.end))}; the line stops at ${O.esc(at(L.end))}, the last whole block ●` : ""}</span>`).join("");
     amtChart = new Chart(cv, { type: "line", data: { labels, datasets: ds }, options: base.options, plugins: base.plugins });
   }
   function renderCommercial() {

@@ -43,6 +43,11 @@ const HRRRSNOW = JSON.parse(JSON.stringify(SAMPLE.hrrr));
 { HRRRSNOW.units.snowfall = 'cm'; HRRRSNOW.synthetic = 'HRRR snowfall added for tools/winter-commercial-check.js';
   HRRRSNOW.points.forEach((pt) => { const b = pt.members.deterministic; b.hourly.snowfall = HRRRSNOW.times.map((t) => { const h = Date.parse(t); return pt.id === 'cvg' && h >= Date.parse('2026-12-27T07:00Z') && h <= Date.parse('2026-12-27T10:00Z') ? 0.8 : 0; }); }); }
 const FILES = { nbm: SNOWY, hrrr: HRRRSNOW, gefs: GEFS, ens: ENS };
+/* SYNTHETIC gap (not a forecast): SNOWY with NBM's hourly snowfall removed for the hours ending 13-18Z Dec 27, one 6 h block
+   inside the run (ws4: the running-total line must break there, never draw through it as 0) */
+const SNOWGAP = JSON.parse(JSON.stringify(SNOWY)); SNOWGAP.synthetic += '; NBM snowfall removed for 12-18Z Dec 27 (a gap)';
+{ const b = SNOWGAP.points.find((x) => x.id === 'cvg').members.deterministic;
+  SNOWGAP.times.forEach((t, i) => { const h = Date.parse(t); if (h > Date.parse('2026-12-27T12:00Z') && h <= Date.parse('2026-12-27T18:00Z')) b.hourly.snowfall[i] = null; }); }
 /* Brad (heads-up#84): modelled snowfall is kept apart from surface accumulation and travel impacts. Outside the card's title
    and its one scope sentence, the commercial lead never says stick, accumulate, build up, roads or travel */
 const WC0 = require('../assets/winter-commercial.js'), LEAD_TITLE = 'Forecast snow and ice, and when';
@@ -240,6 +245,17 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       check(/NBM run 2026-12-27 00Z/.test(v.sources) && /HRRR run 2026-12-26 23Z/.test(v.sources) && /No Open-Meteo request/.test(v.sources), 'airport: sources name each run and say no Open-Meteo request is made');
       check(!st.errors.length, `airport: no page errors (${st.errors.join('; ') || 'none'})`);
       await ctx.close(); }
+    /* 1d. a gap inside NBM's run: the table says n/a for that block and for the whole window; the running-total line stops at
+       the gap with a hollow marker and the legend names the missing block, never carrying on as if it were 0 */
+    { const { ctx, p, st } = await open(browser, base, AIRPORT, { files: { ...FILES, nbm: SNOWGAP } }), v = await read(p);
+      const g = await p.evaluate(() => { const c = Chart.getChart(document.getElementById('amtChart')), d = c.data.datasets.find((x) => x.label === 'NOAA NBM snowfall (model guidance)');
+        return { data: d.data, hollow: d.pointBackgroundColor !== d.borderColor, legend: document.querySelector('#amtLegend [data-run-line="nbm"]').textContent }; });
+      const gapRow = v.amt.find((x) => /^Sun 7 AM – 1 PM/.test(x[0])) || [], tot = v.amt.find((x) => /^Whole window/.test(x[0])) || [], k = g.data.findIndex((x) => x == null);
+      check(gapRow[1] === 'n/a' && tot[1] === 'n/a', `gap: the table gives n/a for the missing NBM block and for the whole window (${gapRow.join(' | ')} / ${tot.join(' | ')})`);
+      check(k === 3 && g.data.slice(k).every((x) => x == null) && Math.abs(g.data[2] - 1.2) < 0.051 && g.hollow,
+        `gap: the NBM line stops at the block before the gap with a hollow marker (${g.data.slice(0, 5).join(', ')}), never drawn through it as 0; no running total past it, as the whole window is n/a`);
+      check(g.legend === 'NOAA NBM snowfall (model guidance) · no value for Sun 7 AM – 1 PM EST, so no running total past Sun 7 AM EST ○', `gap: the legend names the missing block (${g.legend})`);
+      check(!st.errors.length, 'gap: no page errors'); await ctx.close(); }
     /* 1b. NBM odds to f054 in the file: the lead quotes the highest single 6 h period for more than 0.1" and 1", with the
        period, never a sum, and says the odds stop at f054 (Tue 1 AM EST); no signal tier is made from them */
     { const { ctx, p, st } = await open(browser, base, AIRPORT, { files: { nbm: ODDS54, hrrr: SAMPLE.hrrr } }), v = await read(p);
