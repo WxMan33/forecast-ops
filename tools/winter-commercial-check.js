@@ -330,6 +330,18 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
     { const { ctx, p, st } = await open(browser, base, AIRPORT, { nwsGrid: ICEHR }), v = await read(p);
       check(/ice from Sun 8 AM EST \(NWS\)/.test(v.lead), `NWS hourly ice: "ice from" is the first hour with any amount (Sun 8 AM EST), not the block start (${(v.lead.match(/ice from[^;.]*/) || [''])[0]})`);
       check(!st.errors.length, 'NWS hourly ice: no page errors'); await ctx.close(); }
+    /* 1h. the NWS grid answer failed, NBM and HRRR present: missing NWS data is never an absence. Blocks still fold on the
+       HRRR and NBM, but no fold names the NWS; the table says the NWS forecast is not available (ws13's review of #323, ws0) */
+    { const { ctx, p, st } = await open(browser, base, AIRPORT, { nwsGrid: null }); await p.waitForSelector('.wc-ptype tbody tr', { state: 'attached' });
+      const o = await p.evaluate(() => ({ folds: [...document.querySelectorAll('.wc-ptype tr.wc-fold')].map((t) => t.textContent),
+        nws: [...document.querySelectorAll('.wc-ptype tbody tr:not(.wc-fold)')].map((t) => (t.cells[1] || {}).textContent) }));
+      check(o.folds.length > 0 && !o.folds.some((f) => /NWS/.test(f)) && o.folds.every((f) => /no precipitation type from (HRRR|NBM)/.test(f)), `NWS failed: blocks fold on the HRRR and NBM, and no fold names the NWS (${o.folds.length} folds: ${(o.folds[0] || '').slice(0, 110)})`);
+      check(o.nws.length > 0 && o.nws.every((x) => x === 'NWS forecast not available'), `NWS failed: every block's NWS cell says "NWS forecast not available" (${[...new Set(o.nws)].join(' | ')})`);
+      check(!st.errors.length && !Object.keys(st.restricted).length, 'NWS failed: no page errors, no Open-Meteo'); await ctx.close(); }
+    /* 1h'. the NWS answered with no precipitation wording (dry): b.nws is null, and the fold still names the NWS */
+    { const { ctx, p } = await open(browser, base, AIRPORT, { nwsGrid: DRY }); await p.waitForSelector('.wc-ptype tbody tr', { state: 'attached' });
+      const f = await p.evaluate(() => [...document.querySelectorAll('.wc-ptype tr.wc-fold')].map((t) => t.textContent));
+      check(f.length > 0 && f.some((x) => /no precipitation type from NWS/.test(x)), `NWS dry: the fold still names the NWS as giving no type (${(f[0] || '').slice(0, 110)})`); await ctx.close(); }
     /* 1b. NBM odds to f054 in the file: the lead quotes the highest single 6 h period for more than 0.1" and 1", with the
        period, never a sum, and says the odds stop at f054 (Tue 1 AM EST); no signal tier is made from them */
     { const { ctx, p, st } = await open(browser, base, AIRPORT, { files: { nbm: ODDS54, hrrr: SAMPLE.hrrr } }), v = await read(p);

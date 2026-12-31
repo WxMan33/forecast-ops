@@ -107,7 +107,7 @@
       }
       return { ...b, nws, hrrr, nbm };
     });
-    return { iv: { nbm: nbmSnow, hrrr: hrrrSnow, nwsSnow, nwsIce }, used, missing, notHere, odds, nwsOk, nwsReason: nw && !nw.ok ? nw.reason : null, amounts, total, ptype,
+    return { iv: { nbm: nbmSnow, hrrr: hrrrSnow, nwsSnow, nwsIce }, used, missing, notHere, odds, nwsOk, nwsGridOk: !!grid, nwsReason: nw && !nw.ok ? nw.reason : null, amounts, total, ptype,
       reach: used.hrrr ? Date.parse(used.hrrr.pay.times[used.hrrr.pay.times.length - 1]) : null,
       nwsReach: nwsSnow && nwsSnow.length ? Math.max(...nwsSnow.map((x) => x.e)) : null,
       nbmReach: nbmSnow && nbmSnow.length ? Math.max(...nbmSnow.map((x) => x.e)) : null };
@@ -268,6 +268,7 @@
     zeros: (when, srcs) => `${when}: 0 from ${listAnd(srcs)}.`,
     ended: (name, t) => `${name}: no data after ${t} (its run ends there).`,
     noType: (when, srcs) => `${when}: no precipitation type from ${listOr(srcs)}. That isn't a forecast of no precipitation; see amounts.`,
+    nwsNa: "NWS forecast not available",
     openOdds: "Show all 6-hour periods", openBlocks: "Show each block", close: "Hide them",
   };
   /* rows: [{ html, key }] in order; key null = never folds. A run of 2+ rows with the same key becomes one summary row
@@ -345,13 +346,16 @@
   function ptypeHtml(r, tz) {
     const t = (k) => (k ? k.map((x) => TYPE[x] || x).join(" / ") : "—");
     const nbm = (xs) => (xs == null ? "—" : xs.length ? xs.map(([k, v]) => `${TYPE[k]} ${Math.round(v)}%`).join(" · ") : '<span class="msg">none 10%+</span>');
-    const html = (b) => `<tr><td>${span(b, tz)}</td><td>${t(b.nws)}</td>${r.used.hrrr ? `<td>${r.reach && b.s >= r.reach ? '<span class="msg">past the run</span>' : b.hrrr == null ? '<span class="msg" title="a type flag is missing for this block">—</span>' : b.hrrr.length ? t(b.hrrr) : '<span class="msg">none</span>'}</td>` : ""}${r.used.nbm ? `<td>${nbm(b.nbm)}</td>` : ""}</tr>`;
+    const html = (b) => `<tr><td>${span(b, tz)}</td><td>${r.nwsGridOk ? t(b.nws) : `<span class="msg">${esc(FOLD.nwsNa)}</span>`}</td>${r.used.hrrr ? `<td>${r.reach && b.s >= r.reach ? '<span class="msg">past the run</span>' : b.hrrr == null ? '<span class="msg" title="a type flag is missing for this block">—</span>' : b.hrrr.length ? t(b.hrrr) : '<span class="msg">none</span>'}</td>` : ""}${r.used.nbm ? `<td>${nbm(b.nbm)}</td>` : ""}</tr>`;
     /* a block folds when no source shown gives a type: NWS wording without one, the HRRR's type empty (or its run ended), NBM
        with no type at 10% or more. NBM with no values for the block, or the HRRR with a type flag missing, is a gap, never folded */
     const key = (b) => { const none = [], ended = [];
-      if (b.nws && b.nws.length) return null; none.push("NWS");
+      /* the NWS is named only when its grid answered: a failed NWS is never "no type from NWS" (ws13's review, ws0). b.nws null
+         with the grid present is NWS wording with no precipitation (dry), which does fold */
+      if (r.nwsGridOk) { if (b.nws && b.nws.length) return null; none.push("NWS"); }
       if (r.used.hrrr) { if (r.reach && b.s >= r.reach) ended.push("HRRR"); else if (b.hrrr == null || b.hrrr.length) return null; else none.push("HRRR"); } // a missing flag is a gap, never folded
       if (r.used.nbm) { if (b.nbm == null || b.nbm.length) return null; none.push("NBM (none at 10% or more)"); }
+      if (!none.length) return null; // no source shown says "no type": nothing to fold on
       return `${none.join("+")}|${ended.join("+")}`; };
     const ncols = 2 + (r.used.hrrr ? 1 : 0) + (r.used.nbm ? 1 : 0);
     const rows = foldRows(r.ptype.map((b) => ({ html: html(b), key: key(b), b })), ncols, (run) => {
