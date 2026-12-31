@@ -631,6 +631,7 @@
     $("odds").parentElement.classList.toggle("strip-scroll", !!oh && $("odds").rows[0].cells.length - 1 <= 5);
     comLead(WC.leadHtml(r, com.tz));
     $("amtCard").innerHTML = WC.amountsHtml(r, com.tz); amtRunChart(r, com.tz);
+    if (window.DashUI) window.DashUI.ensureStyle(document);
     $("ptCard").innerHTML = WC.ptypeHtml(r, com.tz);
     $("models").innerHTML = WC.sourcesHtml(r);
     comDaily(r);

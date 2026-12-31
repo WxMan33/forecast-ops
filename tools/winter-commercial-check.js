@@ -315,6 +315,30 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
           `running total: the HRRR line stops at its last whole block (1.3"), never drawn as 0 past it; the legend gives its run's real end (${rc && rc.legend})`); }
       check(rc && /never added together/.test(rc.sub) && /not what builds up on the ground or on roads/.test(rc.sub) && !/accumulat/i.test(rc.title + rc.sub + rc.legend) && rc.tableClosed,
         'running total: says each source is never added together and is not what builds up on the ground; never "accumulation"; the exact table is closed under it');
+      /* the type grid (DashUI.sourceStrip): rows NWS, HRRR, NBM on the table's 16 blocks; the HRRR row ends after its run with
+         the strip's end marker and FOLD.ended, never coloured or DRY; the exact table is the closed drilldown */
+      const tg = await p.evaluate(() => ({ rows: [...document.querySelectorAll('[data-wc-tgrid] .dash-srow')].map((r) => ({ name: r.dataset.source, cells: [...r.querySelectorAll('.strip-cell')].map((c) => ({ cls: c.className, title: c.title, bg: c.style.background, text: c.textContent })) })),
+        box: (() => { const b = document.querySelector('[data-wc-tgrid] [data-dash="strip"]'); return b ? { role: b.getAttribute('role'), label: b.getAttribute('aria-label'), tab: b.getAttribute('tabindex') } : null; })(),
+        legend: [...document.querySelectorAll('[data-wc-tgrid] .wc-tlegend > span')].map((x) => x.textContent).join(' | '), closed: !!document.querySelector('details.wc-pt-fold:not([open]) table.wc-ptype') }));
+      const tr = (n) => tg.rows.find((x) => x.name === n) || { cells: [] }, hr = tr('HRRR').cells, ended = hr.filter((c) => /dash-end/.test(c.cls));
+      check(tg.rows.map((x) => x.name).join('|') === 'NWS|HRRR|NBM' && tg.rows.every((x) => x.cells.length === 16) && /\bnow\b/.test(tr('NWS').cells[0].cls), `type grid: one row per source on the 16 blocks, the first marked now (${tg.rows.map((x) => x.name + ':' + x.cells.length).join(' ')})`);
+      check(tr('NWS').cells[1].title === 'NWS (official), Sun 1 AM – 4 AM EST: Snow' && tr('NWS').cells[3].title === 'NWS (official), Sun 7 AM – 10 AM EST: Freezing rain' && /no precipitation type/.test(tr('NWS').cells[5].title),
+        `type grid: each cell names its source, block and type (${tr('NWS').cells.slice(1, 4).map((c) => c.title).join(' / ')})`);
+      check(ended.length === 11 && hr.slice(5).every((c) => /dash-end/.test(c.cls) && !c.bg && c.title === 'HRRR: no data after Sun 12 PM EST (its run ends there).'),
+        `type grid: the HRRR row ends after its run with the end marker and FOLD.ended, never coloured or DRY (${ended.length} ended)`);
+      check(tg.legend === 'S snow | R rain | FZRA freezing rain | DRY no type | no data | past the end of a run' && tg.closed,
+        `type grid: a legend of the codes, DRY, no data and a run's end; the exact table is closed under it (${tg.legend})`);
+      /* rendered (ws3's 1b): every cell prints its code; DRY prints DRY; the HRRR's ended cells print nothing; the scrolling box is a
+         named region */
+      check(tr('NWS').cells.slice(0, 5).map((c) => c.text).join(',') === 'DRY,S,S,FZRA,DRY' && hr.slice(0, 5).every((c) => c.text === 'DRY') && hr.slice(5).every((c) => c.text === '') && tr('NBM').cells.every((c) => c.text !== ''),
+        `type grid: every cell prints its code, ended cells nothing (NWS ${tr('NWS').cells.slice(0, 5).map((c) => c.text).join(',')}; NBM ${tr('NBM').cells.slice(0, 8).map((c) => c.text).join(',')})`);
+      check(tg.box && tg.box.role === 'region' && tg.box.label === 'Precipitation type' && tg.box.tab === '0', `type grid: the scrolling box is a named, focusable region (${JSON.stringify(tg.box)})`);
+      { const B = (h) => Date.parse('2026-12-27T03:00Z') + h * H, G = WC0.typeStrip({ nwsOk: true, used: { nbm: {} }, reach: null,
+          ptype: [{ s: B(0), e: B(3), nws: ['snow', 'rain'], nbm: [['snow', 60], ['rain', 20]] }, { s: B(3), e: B(6), nws: [], nbm: null }, { s: B(6), e: B(9), nws: ['freezing'], nbm: [] }] }, 'America/New_York');
+        const [nws, nbm] = G.rows, j = (x) => JSON.stringify(x);
+        check(j(nws.cells.map((c) => c.text)) === j(['S/R', 'DRY', 'FZRA']) && j(nws.cells[0].colors) === j(['#60A5FA', '#2DD4BF']) && nws.cells[1].color === 'var(--line)' && nws.cells[2].color === '#F472B6'
+          && nbm.cells[1] === null && nbm.cells[2].text === 'DRY' && nbm.cells[0].title === 'NBM chance (model guidance), Sat 10 PM – Sun 1 AM EST: Snow 60% · Rain 20%' && G.rows.every((r) => r.cells.every((c) => c === null || /^#[0-9A-F]{6}$|^var\(--[a-z-]+\)$/i.test(c.color || '') || (c.colors || []).every((x) => /^#[0-9A-F]{6}$/i.test(x)))),
+          `type grid cells: a code on every cell, two types split (colors), DRY in a neutral colour, NBM without values null (no data), colours only #hex or var(--…) (${nws.cells.map((c) => c.text).join(', ')})`); }
       check(!st.errors.length, 'folds: no page errors'); await ctx.close(); }
     /* 2. phone, same point, with odds in the file so the table is drawn */
     { const { ctx, p, st } = await open(browser, base, AIRPORT, { phone: true, files: { nbm: ODDS54, hrrr: SAMPLE.hrrr } }), v = await read(p);

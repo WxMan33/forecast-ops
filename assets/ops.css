@@ -1093,3 +1093,9 @@ details.wc-odds-fold > summary { cursor: pointer; color: var(--muted); font-size
 .wc-run .wr-h { margin-top: 4px; }
 details.wc-amt-fold { margin-top: 10px; }
 details.wc-amt-fold > summary { cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 600; }
+/* Winter, commercial: the type grid (DashUI.sourceStrip) leads the type card; the exact table is closed under it */
+.wc-tgrid { margin: 6px 0 4px; }
+details.wc-pt-fold { margin-top: 8px; }
+details.wc-pt-fold > summary { cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 600; }
+.wc-tlegend .wc-tnd { height: 10px; background: repeating-linear-gradient(135deg, var(--nodata) 0 3px, transparent 3px 6px); }
+.wc-tlegend .wc-tend { height: 10px; background: transparent; border-left: 1px dashed var(--line); }

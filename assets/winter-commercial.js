@@ -253,6 +253,28 @@
       return esc([FOLD.zeros(win, z.split("+").map((n) => (n === "NWS" ? "NWS snow and ice" : n))), ...(ended ? ended.split("+").map((n) => FOLD.ended(n, `${when(reachOf(n), tz, true)} ${zone(reachOf(n), tz)}`)) : [])].join(" "));
     }, FOLD.openBlocks);
   }
+  /* the type grid (P1 restore): rows and axis for DashUI.sourceStrip, one row per source on the same 3-hour blocks as the
+     table. Codes and colours are the personal page's (winter.js TYPE), so both profiles read alike. Each cell prints its code
+     (cell.text, ws3's commit 1b), a block with two types is split (cell.colors). A source with no type in a block is DRY
+     in a neutral colour, never blank. NBM with no values for a block is null (hatched: no data); the HRRR stops after its
+     run, so later blocks get the strip's end marker with FOLD.ended, never a colour or DRY. The codes are short (S, R, FZRA,
+     PL, MIX) to fit the strip's 34 px columns; the colours are the personal page's. The scrolling box is named for screen
+     readers (axis.label, ws3's 1c: role region, the card's title) */
+  const TYPE_CODE = { rain: ["R", "#2DD4BF"], snow: ["S", "#60A5FA"], freezing_rain: ["FZRA", "#F472B6"], freezing: ["FZRA", "#F472B6"], sleet: ["PL", "#FB923C"], mix: ["MIX", "#A78BFA"] };
+  const DRY = { text: "DRY", color: "var(--line)" };
+  function typeStrip(r, tz) {
+    const code = (k) => TYPE_CODE[k] || ["?", "var(--muted)"], zs = (b) => `${span(b, tz)} ${zone(b.s, tz)}`;
+    const cellOf = (ks, src, b, pct) => { if (!ks.length) return { ...DRY, title: `${src}, ${zs(b)}: no precipitation type` };
+      const two = ks.slice(0, 2), name = ks.map((k, i) => `${TYPE[k] || k}${pct ? ` ${Math.round(pct[i])}%` : ""}`).join(pct ? " · " : " / ");
+      return two.length > 1 ? { text: two.map((k) => code(k)[0]).join("/"), colors: two.map((k) => code(k)[1]), title: `${src}, ${zs(b)}: ${name}` }
+        : { text: code(two[0])[0], color: code(two[0])[1], title: `${src}, ${zs(b)}: ${name}` }; };
+    const at = (m) => `${when(m, tz, true)} ${zone(m, tz)}`, rows = [];
+    if (r.nwsOk) rows.push({ name: "NWS", cells: r.ptype.map((b) => cellOf(b.nws || [], "NWS (official)", b)) });
+    if (r.used.hrrr) { const cut = r.ptype.findIndex((b) => r.reach && b.s >= r.reach);
+      rows.push({ name: "HRRR", cells: (cut < 0 ? r.ptype : r.ptype.slice(0, cut)).map((b) => cellOf(b.hrrr || [], "HRRR (model guidance)", b)), endText: FOLD.ended("HRRR", at(r.reach)) }); }
+    if (r.used.nbm) rows.push({ name: "NBM", cells: r.ptype.map((b) => (b.nbm == null ? null : cellOf(b.nbm.map(([k]) => k), "NBM chance (model guidance)", b, b.nbm.map(([, v]) => v)))) });
+    return { rows, axis: { labels: r.ptype.map((b) => when(b.s, tz, day(b.s, tz) !== day(b.s - 3 * H, tz))), now: 0 } };
+  }
   function ptypeHtml(r, tz) {
     const t = (k) => (k ? k.map((x) => TYPE[x] || x).join(" / ") : "—");
     const nbm = (xs) => (xs == null ? "—" : xs.length ? xs.map(([k, v]) => `${TYPE[k]} ${Math.round(v)}%`).join(" · ") : '<span class="msg">none 10%+</span>');
@@ -269,8 +291,14 @@
       const [none, ended] = run[0].key.split("|"), win = `${span({ s: run[0].b.s, e: run[run.length - 1].b.e }, tz)} ${esc(zone(run[0].b.s, tz))}`;
       return esc([FOLD.noType(win, none.split("+")), ...(ended ? [FOLD.ended("HRRR", `${when(r.reach, tz, true)} ${zone(r.reach, tz)}`)] : [])].join(" "));
     }, FOLD.openBlocks);
+    /* with the grid drawn (DashUI loaded and a source row), the exact table is its drilldown, closed under it */
+    const g = root.DashUI && r.ptype.length ? typeStrip(r, tz) : null;
+    const seen = g ? [...new Set(r.ptype.flatMap((b) => [...(b.nws || []), ...(b.hrrr || []), ...(b.nbm || []).map(([k]) => k)]).values())].filter((k) => TYPE_CODE[k]) : [];
+    const legend = `<div class="legend wc-tlegend">${[...new Map(seen.map((k) => [TYPE_CODE[k][0], [TYPE_CODE[k][1], TYPE[k] || k]])).entries()].map(([c, [col, name]]) => `<span><i class="sw" style="background:${col};height:10px"></i>${c} ${esc(c === "PL" ? "sleet (ice pellets)" : name.toLowerCase())}</span>`).join("")}<span><i class="sw" style="background:var(--line);height:10px"></i>DRY no type</span><span><i class="sw wc-tnd"></i>no data</span><span><i class="sw wc-tend"></i>past the end of a run</span></div>`;
+    const gridOpen = g && g.rows.length ? `<div class="wc-tgrid" data-wc-tgrid>${root.DashUI.sourceStrip(g.rows, { ...g.axis, label: "Precipitation type" })}${legend}</div><details class="wc-pt-fold"><summary>Every block, as a table (type)</summary>` : "";
     return `<div class="section-title">Precipitation type</div><p class="section-sub">Next 48 hours in 3-hour blocks: NWS wording, the HRRR's own type${r.used.nbm ? " and the NBM's chance of each type falling (they need not add to 100)" : ""}.</p>`
-      + `<div class="tablewrap"><table class="wc-ptype"><thead><tr><th>Hours (${esc(zone(r.total.s, tz))})</th><th>NWS</th>${r.used.hrrr ? "<th>HRRR type</th>" : ""}${r.used.nbm ? "<th>NBM chance</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>`;
+      + gridOpen
+      + `<div class="tablewrap"><table class="wc-ptype"><thead><tr><th>Hours (${esc(zone(r.total.s, tz))})</th><th>NWS</th>${r.used.hrrr ? "<th>HRRR type</th>" : ""}${r.used.nbm ? "<th>NBM chance</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>${gridOpen ? "</details>" : ""}`;
   }
   /* the snow odds card: null when the NBM file has none (the page keeps its "not available yet" note). Columns: more than
      0.1", 1", 2", 4" and 6"; 8" to 12" only when a window gives one of them a chance */
@@ -326,7 +354,7 @@
       + `<p class="msg" style="margin:6px 0 0">No Open-Meteo request is made on this profile. A source that isn't available is named, never replaced from another provider.</p>`;
   }
 
-  const WinterCommercial = { SOURCES, siteNear, runFresh, readSource, accum, blocks, build, amountsHtml, ptypeHtml, oddsHtml, ODDS_SUB, ODDS_BINS, oddsHeatHtml, runTotals, RUN_SUB, span, when, FOLD, lead, leadHtml, LEAD_SCOPE, LEAD_DEPTH, sourcesHtml, NOT_AVAILABLE };
+  const WinterCommercial = { SOURCES, siteNear, runFresh, readSource, accum, blocks, build, amountsHtml, ptypeHtml, oddsHtml, ODDS_SUB, ODDS_BINS, oddsHeatHtml, runTotals, RUN_SUB, span, typeStrip, TYPE_CODE, when, FOLD, lead, leadHtml, LEAD_SCOPE, LEAD_DEPTH, sourcesHtml, NOT_AVAILABLE };
   if (typeof module !== "undefined" && module.exports) module.exports = WinterCommercial;
   root.WinterCommercial = WinterCommercial;
 })(typeof window !== "undefined" ? window : globalThis);
