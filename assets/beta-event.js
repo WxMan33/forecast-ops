@@ -282,22 +282,19 @@
     { const sun = $("evSun"), t0 = D && window.EventDaylight.lineText ? window.EventDaylight.lineText(D) : "", t = D && D.zones.length === 1 ? t0.replace(new RegExp(` ${D.zone}$`), "") : t0; // one zone: already named in "Venue time"
       if (sun) { sun.textContent = ""; sun.hidden = true; void t; } } // Brad 8009494317: sunrise/sunset once, in the Daylight strip
     $("secTimeline").hidden = false;
-    /* each part daylight affects: starts before sunrise, has a sunrise or sunset inside it, or runs after dark */
-    dayTags = window.EventDaylight && window.EventDaylight.phaseTags ? window.EventDaylight.phaseTags(D, phases) : [];
-    /* the parts need no forecast: each with its name, times and daylight tag at once (loading, pending or failed); the
-       briefing replaces these cards with the same parts and their weather */
+    /* sunrise and sunset sit once, in the Daylight strip above the parts: no part card repeats a sun time or a
+       "Daylight" / "After dark" label (Brad, #84 8241171041, superseding the per-part tags of 8231473365) */
+    /* the parts need no forecast: each with its name and times at once (loading, pending or failed); the briefing
+       replaces these cards with the same parts and their weather */
     $("phases").innerHTML = phases.map((p, i) => `<div class="bx-phase pending" data-phase="${esc(p.key)}"><div>${partHead(p, i, ev.tz)}</div></div>`).join("");
   }
-  /* shown on each part's row in "By part of the event" */
-  let dayTags = [];
   /* a part's time range, each end kept whole so a time never wraps away from its AM/PM; the text is fmt.span's, unchanged */
   const spanHtml = (a, b, tz) => esc(fmt.span(a, b, tz)).split(" – ").map((x) => `<span class="nw">${x}</span>`).join(" – ");
   /* the part's name: the first child of .nm, so checks and the printout keep reading the label the same way */
   /* the part's planner-set type (Setup, Public, Teardown), drawn after its name from data-type (CSS), so the name's own
      text, which checks and the printout read, is unchanged; nothing for an untagged part */
   const partKind = (p) => { const sl = (ev.slots || []).find((x) => x.id === p.id), t = E.phaseOf(sl); return t ? ` data-phase-type="${t}" data-type="${E.PHASE_LABEL[t]}"` : ""; };
-  const partHead = (p, i, tz) => `<div class="nm"><span class="lb"${partKind(p)}>${esc(p.label)}</span> <span class="tm">${spanHtml(p.startMs, p.endMs, tz)}</span>${dayTag(i)}</div>`;
-  const dayTag = (i) => { const T = dayTags[i]; return T && T.length ? ` <em class="ev-dl-tag" data-daylight-tag="${esc(T.map((t) => t.kind).join(" "))}">${esc(T.map((t) => t.text).join(" · ")).replace(/\b(\d{1,2}(?::\d\d)? [AP]M)\b/g, '<span class="nw">$1</span>')}</em>` : ""; };
+  const partHead = (p, i, tz) => `<div class="nm"><span class="lb"${partKind(p)}>${esc(p.label)}</span> <span class="tm">${spanHtml(p.startMs, p.endMs, tz)}</span></div>`;
   /* the rain-timing state the briefing uses for slots shorter than an hour, so the support panel says the same thing */
   function rainLimitedOf(b) {
     const t = b && (b.concerns || []).map((c) => c.key === "rain" && c.timing).find(Boolean);
@@ -437,7 +434,7 @@
       const L = P.lightning, lw = lightAll.off ? "Not available" : L.state === "limited" ? `${L.word} · limited guidance` : L.word;
       const lim = !past && PL && PL.sum && PL.sum.chips[p.label], chip = lim ? `<div class="ev-limchip" data-limchip>Your limits: ${esc(lim.join(", "))}</div>` : "";
       return `<div class="bx-phase ${past ? "past" : ""}" data-phase="${esc(p.key)}"><div>${partHead(p, i, tz)}<div class="ps">${status}</div></div><div class="tp">${temp}</div>
-        <div class="mt">${chip}<span data-row="rain">Rain <span class="nw"><b data-peak>${esc(P.peakPop ? (U.pctNone(P.peakPop.v) ? "No rain expected" : U.pct(P.peakPop.v)) : "No data")}</b>${P.peakPop && !U.pctNone(P.peakPop.v) ? ` <span class="bx-note">${esc(BUI.hourWindow(P.peakPop.at, tz))}</span>` : ""}${popSrcNote(P.peakPop)}</span></span><span data-row="light">Lightning: <b data-light>${esc(lw)}</b></span><span data-row="gust">Gusts to <b>${esc(P.gust ? mph(P.gust.v) : "No data")}</b></span></div></div>`;
+        <div class="mt">${chip}<span data-row="rain">Rain <span class="nw"><b data-peak>${esc(P.peakPop ? (U.pctNone(P.peakPop.v) ? "No rain expected" : U.pct(P.peakPop.v)) : "No data")}</b>${P.peakPop && !U.pctNone(P.peakPop.v) ? ` <span class="bx-note">${esc(BUI.hourWindow(P.peakPop.at, tz))}</span>` : ""}</span>${popSrcNote(P.peakPop)}</span><span data-row="light">Lightning: <b data-light>${esc(lw)}</b></span><span data-row="gust">Gusts to <b>${esc(P.gust ? mph(P.gust.v) : "No data")}</b></span></div></div>`;
     }).join("");
     {
       $("nwsEv").innerHTML = thunderNote(nwsTh, lightAll, tz); }

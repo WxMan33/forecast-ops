@@ -111,7 +111,9 @@
     const spans = ws.length > 1 ? `${ws.slice(0, 2).map((w) => span(w.from, w.to, tz)).join(' and ')}${ws.length > 2 ? ` and ${ws.length - 2} more` : ''}` : '';
     const when = top && fin(top.from) ? `${wd(spans ? ws[0].from : top.from, tz)} ${spans || span(top.from, top.to, tz)}` : ''; // the headline names the hazard; times are venue-local (zone in the header)
     const implication = top ? (IMPLICATION[top.key] || [])[top.level] || '' : kind === 'missing' ? 'Treat it as unconfirmed until the guidance returns.' : b.unassessed ? b.unassessed.text : 'no weather change needed.'; // never an all-clear when rain wasn't assessed
-    return { kind, top, item, gaps: G, official: OF, phases, hit, focus, when, implication, watch: watchFor(o, { top, hit, G }), changes: changes(o, { top, hit, evp, G, spans, ws }), evidence: evidence(o, focus) };
+    /* no ranked concern and no gap, but rain wasn't assessed (b.unassessed): the chip says so, never "No forecast concern" */
+    const unassessed = kind === 'none' && !!b.unassessed;
+    return { kind, unassessed, top, item, gaps: G, official: OF, phases, hit, focus, when, implication, watch: watchFor(o, { top, hit, G }), changes: changes(o, { top, hit, evp, G, spans, ws }), evidence: evidence(o, focus) };
   }
   /* heavier rain at the busiest moment: the heaviest hour(s) of the blend's hourly rain amounts (V.hrs qpf; ties at the
      two decimals the page shows) falling in gates ("lineup" for a race or run) and/or within an hour of the event start.
@@ -201,11 +203,11 @@
   }
 
   /* ---- screen ---- */
-  const KIND = { forecast: 'Forecast concern', none: 'No forecast concern', missing: 'Missing guidance', official: 'Official alert' };
+  const KIND = { forecast: 'Forecast concern', none: 'No forecast concern', unassessed: 'Rain not assessed', missing: 'Missing guidance', official: 'Official alert' };
   const tag = (k, extra = '') => `<span class="ev-kind" data-kind="${k}">${esc(KIND[k])}</span>${extra}`;
   const alertLine = (a, tz, lat, lon) => `<div class="bx-alert${URGENT.test(a.event || '') ? ' ev-urgent' : ''}" role="alert" data-official="${URGENT.test(a.event || '') ? 'urgent' : 'active'}">${tag('official')}<b>${esc(a.event)} in effect</b>${a.ends ? `<span class="bx-note">until ${esc(clock(Date.parse(a.ends), tz))} ${esc(wd(Date.parse(a.ends), tz))}</span>` : ''}<a href="https://forecast.weather.gov/MapClick.php?lat=${esc(lat)}&lon=${esc(lon)}" target="_blank" rel="noopener">NWS ↗</a></div>`;
   /* the lead's top part: kind, then (with #decision placed between by the page) when, phases, implication, urgent alerts */
-  function leadKind(L) { return tag(L.kind); }
+  function leadKind(L) { return tag(L.kind === 'none' && L.unassessed ? 'unassessed' : L.kind); }
   function leadHtml(L, { tz, lat, lon }) {
     const hit = L.phases.filter((p) => p.hit), all = L.phases.length > 1 && hit.length === L.phases.length, P = L.phases;
     const whole = P.length ? (P.length === 1 ? PW(P[0].label) : `${PW(P[0].label)} through ${PW(P[P.length - 1].label)}`) : 'the event'; // one part: named once
