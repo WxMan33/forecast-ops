@@ -265,7 +265,12 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
           `airport: the card says how the values were sampled and which members (${v.dailyCap.slice(0, 140)}…)`);
         check(!v.hiddenPlume && v.chartTitle === 'Temperature' && v.tabsHidden && /left out of it/.test(v.chartSub) && /81|GEFS \(31\)/.test(v.legend),
           `airport: the chart is the members' temperature, no plume or snow-per-hour tab (${v.chartTitle}; tabs hidden ${v.tabsHidden})`); }
-      check(/NWS forecast and NOAA NBM and HRRR point files/.test(v.foot) && !/Open-Meteo/.test(v.foot), `airport: the footer credits the NWS and NOAA, not Open-Meteo ("${v.foot.slice(0, 90)}")`);
+      check(/NWS forecast and NOAA NBM, HRRR and GEFS point files/.test(v.foot) && !/Open-Meteo/.test(v.foot), `airport: the footer credits the NWS and NOAA, not Open-Meteo ("${v.foot.slice(0, 90)}")`);
+      /* the ECMWF ENS file is used here (day-by-day temperatures), so ECMWF's credit and its terms show in the footer (OpsData) */
+      { const ec = await p.evaluate(() => { const s = document.querySelector('.foot-attribution .foot-ecmwf'), d = document.querySelector('.foot details.foot-terms');
+          return { line: s && !s.hidden ? s.textContent : '', terms: d && !d.hidden ? d.textContent : '' }; });
+        check(ec.line === ' · Based on data and products of ECMWF (CC BY 4.0, modified)' && /does not accept any liability whatsoever/.test(ec.terms),
+          `airport: with the ECMWF ENS file in use, the footer shows ECMWF's credit and terms ("${ec.line}" | ${ec.terms.slice(0, 60)})`); }
       check(/^Load forecast$/i.test(v.button), `airport: the button says Load forecast, not Fetch ensembles ("${v.button}")`);
       check(v.amtHead.join('|') === 'Hours (EST)|NBM snow (in)|HRRR snow, 48 h (in)|NWS snow (in)|NWS ice (in)', `airport: amounts show NBM and the HRRR beside the NWS, each its own column, never blended (${v.amtHead.join(' | ')})`);
       /* the HRRR's own snowfall per block, against the raw synthetic file: 4 h x 0.8 cm in 06-12Z; n/a once the 18 h run ends (17Z) */
@@ -462,6 +467,10 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       check(ph.oneLine, 'phone: a percentage such as "30%" stays on one line'); await ctx.close(); }
     /* 3. downtown: no point site within 3 km, so the NWS alone, and the files are named as not near here */
     { const { ctx, p, st } = await open(browser, base, DOWNTOWN), v = await read(p);
+      /* no point file reaches downtown, so no ECMWF value is shown and ECMWF's credit and terms stay hidden */
+      { const ec = await p.evaluate(() => { const s = document.querySelector('.foot-attribution .foot-ecmwf'), d = document.querySelector('.foot details.foot-terms');
+          return { line: !!s && !s.hidden, terms: !!d && !d.hidden, have: !!s && !!d }; });
+        check(ec.have && !ec.line && !ec.terms, `downtown: no ECMWF file in use, so ECMWF's credit and terms stay hidden (${JSON.stringify(ec)})`); }
       check(v.amtHead.join('|') === 'Hours (EST)|NWS snow (in)|NWS ice (in)' && v.ptHead.join('|') === 'Hours (EST)|NWS', `downtown: NWS columns only (${v.amtHead.join(' | ')}; ${v.ptHead.join(' | ')})`);
       check(/NBM, HRRR: no site near this location, so no chip for them above; the NWS forecast covers it/.test(v.sources) && v.head && v.head.chips.every((c) => !/^(NBM|HRRR)/.test(c)), `downtown: sources say NBM and HRRR have no site near here, which is why they have no chip (${v.head && v.head.chips.join(' ')})`);
       check(!v.hiddenDaily && /Ensemble temperatures aren't available here \(GEFS: no site within 3 km of this location · ECMWF ENS: no site within 3 km of this location\)/.test(v.dailyText) && v.hiddenPlume,

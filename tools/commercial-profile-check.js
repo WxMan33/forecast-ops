@@ -359,14 +359,15 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
        wording is unchanged where no ECMWF file is used */
     { const { v, st, w } = await runCase('', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false), gfs: pointsAt('gfs', 5, false), ifs: pointsAt('ifs', 6, false), ens: pointsAt('ens', 6, false), aifs: pointsAt('aifs', 3, false) });
       check(/NOAA NBM, GEFS with 31 members, GFS and ECMWF IFS, ECMWF ENS with 50 members, ECMWF AIFS/.test(v.line) && /National Weather Service, NOAA and ECMWF open data only\./.test(v.line), `ECMWF at CVG: IFS, ENS (50 members) and AIFS join the blend and are named (${v.line.slice(0, 200)})`);
-      check(/and NOAA NBM, GEFS, GFS, ECMWF IFS, ECMWF ENS, ECMWF AIFS|and NOAA NBM, GEFS, GFS and ECMWF IFS, ECMWF ENS, ECMWF AIFS \(NOAA: public domain; ECMWF open data: © ECMWF, CC BY 4\.0, values extracted and processed by Forecast Ops\)/.test(v.foot) && /ECMWF open data: © ECMWF, CC BY 4\.0/.test(v.foot),
-        `ECMWF at CVG: the footer credits ECMWF with its CC BY 4.0 licence (${v.foot.slice(0, 220)})`);
+      check(/and NOAA NBM, GEFS, GFS, ECMWF IFS, ECMWF ENS, ECMWF AIFS|and NOAA NBM, GEFS, GFS and ECMWF IFS, ECMWF ENS, ECMWF AIFS \(NOAA: public domain; Based on data and products of ECMWF \(CC BY 4\.0, modified\)\)/.test(v.foot) && /Based on data and products of ECMWF \(CC BY 4\.0, modified\)/.test(v.foot),
+        `ECMWF at CVG: the footer credits ECMWF in its service wording (${v.foot.slice(0, 220)})`);
       check(/Model runs: NBM .* UTC, .*ECMWF IFS .* UTC, ECMWF ENS .* UTC, ECMWF AIFS .* UTC/.test(v.all), 'ECMWF at CVG: each ECMWF run is named with its time');
       check(w && w.ecmwf_ifs025 === 1.25 && w.ecmwf_ens === 4 && w.ecmwf_aifs025_single === 1, `ECMWF at CVG: blended at the preferred preset's weights, IFS 1.25, ENS 4, AIFS 1 (${JSON.stringify(w)})`);
       check(!Object.keys(st.restricted).length && !st.errors.length, 'ECMWF at CVG: no restricted request, no page error'); }
-    /* ECMWF's credit, with the CC BY 4.0 change notice, reads the same on the page footer, the printout and the image, once each:
-       the licence-credits line (14) does not repeat it */
-    { const EC = 'ECMWF open data: © ECMWF, CC BY 4.0, values extracted and processed by Forecast Ops';
+    /* ECMWF's credit, in ECMWF's service wording (short line, then ECMWF's full terms: OpsData), reads the same on the page
+       footer, the printout and the image, once each: the licence-credits line (14) does not repeat it */
+    { const EC = 'Based on data and products of ECMWF (CC BY 4.0, modified)';
+      const TERMS = 'This service is based on data and products of the European Centre for Medium-Range Weather Forecasts (ECMWF). Source: www.ecmwf.int. Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Values extracted and processed by Forecast Ops (modified). ECMWF does not accept any liability whatsoever for any error or omission in the data, their availability, or for any loss or damage arising from their use.';
       const { ctx, p, st } = await open(browser, base, { points: { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false), gfs: pointsAt('gfs', 5, false), ifs: pointsAt('ifs', 6, false), ens: pointsAt('ens', 6, false), aifs: pointsAt('aifs', 3, false) }, events: [AIR], rrfs: null });
       await p.addInitScript(() => { window.print = () => {}; });
       await p.goto(`${base}/event-beta.html?data=commercial&ev=${AIR.id}`); await settle(p);
@@ -374,9 +375,9 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
       for (let i = 0; i < 40 && !(await p.evaluate(() => document.getElementById('shareMsg').textContent)); i++) { await p.clock.runFor(100); await new Promise((ok) => setTimeout(ok, 50)); }
       const r = await p.evaluate(() => { const t = (s) => ((document.querySelector(s) || {}).textContent || '').replace(/\s+/g, ' '), L = window.__lastHourly;
         const cv = L ? window.EventTvExport.draw(document.createElement('canvas'), L) : null; return { foot: t('#foot'), pdf: t('#printView'), img: cv ? cv.footer + ' ' + (cv.credits || '') : '' }; });
-      const n = (x) => x.split(EC).length - 1, ecAll = (x) => (x.match(/© ECMWF/g) || []).length;
+      const n = (x) => x.split(EC).length - 1, ecAll = (x) => (x.match(/based on data and products of (ECMWF|the European Centre)|©\s*ECMWF/gi) || []).length, nt = (x) => x.split(TERMS).length - 1;
       for (const [k, x] of [['footer', r.foot], ['printout', r.pdf], ['image', r.img]])
-        check(n(x) === 1 && ecAll(x) === 1 && !/Credits:/.test(x), `ECMWF at CVG, ${k}: "${EC}" once, no other ECMWF credit, no "Credits:" line (${n(x)}x exact, ${ecAll(x)}x © ECMWF${/Credits:/.test(x) ? ', Credits line present' : ''})`);
+        check(n(x) === 1 && nt(x) === 1 && ecAll(x) === 2 && !/Credits:/.test(x), `ECMWF at CVG, ${k}: "${EC}" once and ECMWF's full terms once, no other ECMWF credit, no "Credits:" line (${n(x)}x short, ${nt(x)}x terms, ${ecAll(x)}x any ECMWF credit${/Credits:/.test(x) ? ', Credits line present' : ''})`);
       check(!Object.keys(st.restricted).length && !st.errors.length, 'ECMWF credit: no restricted request, no page error');
       await ctx.close(); }
     { const { v } = await runCase('', { nbm: pointsAt('nbm', 3, false), gefs: pointsAt('gefs', 4, false), ifs: pointsAt('ifs', 40, false) });

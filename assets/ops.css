@@ -758,6 +758,9 @@ body:not(.almanac-page) .statusbar:has(.site-id) { display:grid; grid-template-c
 .foot-links a:hover { color:var(--accent); text-decoration:underline; }
 .foot p { margin:6px 0 0; max-width:110ch; }
 .foot-attribution { color:var(--muted); }
+.foot-terms, .ecmwf-terms { color:var(--muted); font-size:.85em; }
+.foot-terms summary, .ecmwf-terms summary { cursor:pointer; width:max-content; }
+.foot-terms p, .ecmwf-terms p { margin:4px 0 0; max-width:80ch; }
 .foot-disclaimer { font-size:11px; }
 @media (max-width:1100px) {
  body:not(.almanac-page) .statusbar:has(.site-id) { grid-template-columns:minmax(0,1fr) auto; gap:12px; }

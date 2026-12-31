@@ -19,6 +19,7 @@
      that needs its own (publisher, endorsement, projection, run schedule, field notes). */
   const NOAA_TXT = { publisher: "NOAA", endorse: "Not endorsed by NOAA", proj: "the model's own Lambert conformal projection",
     runs: "Runs appear hour by hour as NOAA posts them; the 00, 06, 12 and 18 UTC runs go to 48 hours, the others to 18." };
+  const EC = window.OpsData.ECMWF_CREDIT;
   const MODELS = {
     hrrr: { key: "hrrr", name: "HRRR", res: "3 km", label: "HRRR 3 km", index: "conus/index.json", staleH: 4, credit: "NOAA/NCEP HRRR", source: "NOAA/NCEP HRRR (NOAA Open Data Dissemination)",
       about: "NOAA HRRR, full CONUS 3 km grid (1799 × 1059 cells)", ...NOAA_TXT },
@@ -27,8 +28,9 @@
     nbm: { key: "nbm", name: "NBM", res: "2.5 km", label: "NBM 2.5 km", index: "conus/nbm/index.json", staleH: 5, credit: "NOAA/NWS National Blend of Models", source: "NOAA/NWS National Blend of Models (NOAA Open Data Dissemination)",
       about: "NOAA/NWS National Blend of Models (NBM), full CONUS 2.5 km grid (2345 × 1597 cells)", ...NOAA_TXT },
     ecmwf: { key: "ecmwf", name: "ECMWF", res: "0.25°", label: "ECMWF IFS 0.25°", index: "conus/ecmwf/index.json", staleH: 26, r2only: true,
-      credit: "© ECMWF, CC BY 4.0 (open data; cropped and encoded by Forecast Ops)", source: "ECMWF IFS open data, © ECMWF, CC BY 4.0 (open data; cropped and encoded by Forecast Ops)",
-      about: "ECMWF IFS open data (© ECMWF, CC BY 4.0), native 0.25° cells cropped to 20–55°N, 135–60°W (301 × 141 cells, never resampled)",
+      /* ECMWF's credit is the shared string (OpsData.ECMWF_CREDIT; ops-data.js loads before this script); the page footer holds ECMWF's full terms */
+      credit: `ECMWF IFS open data · ${EC}`, source: `ECMWF IFS open data (cropped and encoded by Forecast Ops) · ${EC}`,
+      about: `ECMWF IFS open data (${EC}), native 0.25° cells cropped to 20–55°N, 135–60°W (301 × 141 cells, never resampled)`,
       publisher: "ECMWF", endorse: "Not endorsed by ECMWF", proj: "the model's own latitude-longitude grid",
       runs: "The 00 and 12 UTC runs appear step by step as ECMWF posts them, every 3 hours to 120 hours (there are no 1-hour fields).",
       gustLabel: "Surface wind gust (max over preceding period)",
