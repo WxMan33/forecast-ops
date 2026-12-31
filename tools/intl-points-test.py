@@ -282,7 +282,7 @@ try:
         except _Got as g: assert g.args[0] == _mine, (_m, g.args[0])
 finally:
     ip.build, sys.argv = _orig
-# ---- GEM terms and fetch (ws11, register r21): the ECCC licence link and processed-by notice, and ONE whole-file GET per
+# ---- GEM terms and fetch (ws11, register r23): the ECCC licence link and processed-by notice, and ONE whole-file GET per
 #      announced file (no Range blocks: about 958 requests a run, ~1,900 a day, far under MSC's 86,400) ----
 assert ip.MODELS["gem"]["licenseUrl"] == "https://eccc-msc.github.io/open-data/en/licence/" == ip.MODELS["gem"]["terms"]
 assert "processed by Forecast Ops" in ip.MODELS["gem"]["changeNotice"] and FEEDS["gem"]["changeNotice"] == ip.MODELS["gem"]["changeNotice"]
@@ -315,7 +315,7 @@ assert not _gate({**FEEDS["gem"], "licenseUrl": "https://eccc-msc.github.io/open
 assert not _gate({k: v for k, v in FEEDS["gem"].items() if k != "changeNotice"}), "ECCC: values are labelled as processed by Forecast Ops"
 assert not _gate({**FEEDS["gem"], "attribution": "Environment Canada"}), "ECCC: the exact credit line"
 # --manifest: the licence preflight manifest of a whole GEM cycle (tools/gem-collect.sh checks it before the read) lists
-# exactly the files the read fetches, downloads nothing, and the register (tools/licence, r21 row eccc-gdps-15km) allows
+# exactly the files the read fetches, downloads nothing, and the register (tools/licence, r23 row eccc-gdps-15km) allows
 # every one at scope P: a field or path the register does not cover fails here, offline, before any run
 with tempfile.TemporaryDirectory() as _t:
     _orig = (ip.build, sys.argv, ip.nop.fetch)

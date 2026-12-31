@@ -9,7 +9,7 @@ humanize==4.17.0 --hash=sha256:02d0899527760efe18011944f882df4970943b4cdff7b5a0b
 jsonpickle==5.0.0 --hash=sha256:792063dc3ef20c2b7e121b66b222e3dac3dbdc487085707a559535111cee696a
 psutil==7.2.2 --hash=sha256:076a2d2f923fd4821644f5ba89f059523da90dc9014e85f8e45a5774ca5bc6f9
 watchdog==7.1.1 --hash=sha256:3bc20dfaf25567fff733f9108f74fda0a32925975ed9bc07118f153730ae5f6f
-# GRIB reading in the same dedicated venv (register rows python-scientific and eccodes; r21). Installed with the
+# GRIB reading in the same dedicated venv (register rows python-scientific and eccodes; r23). Installed with the
 # lines above into a fresh venv, then pip is removed, so the licence preflight's --strict-env sees only registered packages.
 eccodes==2.50.0 --hash=sha256:1c391099685092ffba426741315230fbc9deb8b87e93b4330ba84df04144448c
 eccodeslib==2.50.2.38 --hash=sha256:551d21478dfb45fd411b573119d4fdda7046e96abc8bacf7deba1372fc31a93b

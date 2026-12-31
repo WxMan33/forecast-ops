@@ -83,7 +83,7 @@ _ev = WF[WF.index("- name: Keep this run's files as evidence"):]; _ev = _ev[:_ev
 EVIDENCE_PATHS = [l.strip() for l in _ev[_ev.index("path: |") + 7:_ev.index("if-no-files-found") if "if-no-files-found" in _ev else None].splitlines() if l.strip()]
 EVIDENCE = []
 
-CALLS, AUDIT = [], []
+CALLS, AUDIT, TMPLEFT = [], [], []
 def run_step(published, runs, now="2026-12-30T18:00:00Z", schedule=GFS_TIMES, step=None):
     """Runs the step in a fresh folder. published: {job: feed} already in feeds/points; runs: {job: feed | "fail"}.
     Returns (exit code, stdout, {job: published feed after}, status.txt, step summary)."""
@@ -104,11 +104,11 @@ case "$1" in
 esac
 """)
     (d / "bin/python").chmod(0o755); (d / "step.sh").write_text(step or STEP); (d / "summary.md").write_text("")
-    (d / "venv/bin").mkdir(parents=True); (d / "venv/bin/python").symlink_to(d / "bin/python")   # GEM's venv (tools/gem-collect.sh)
+    (d / "tmpdir").mkdir(); (d / "venv/bin").mkdir(parents=True); (d / "venv/bin/python").symlink_to(d / "bin/python")   # GEM's venv (tools/gem-collect.sh)
     if runs.get("gem-sr3") != "missing": (d / "venv/bin/sr3").write_text("#!/bin/sh\n"); (d / "venv/bin/sr3").chmod(0o755)
     env = {**os.environ, "PATH": f"{d / 'bin'}:{os.environ['PATH']}", "SCHEDULE": schedule, "ECMWF_ENS": "on",
            "FAKE_RUNS": str(d / "runs.json"), "FAKE_LOG": str(d / "calls.log"), "GEM_VENV": str(d / "venv"),
-           "RUNNER_TEMP": str(d / "tmp"), "NOW": now, "GITHUB_STEP_SUMMARY": str(d / "summary.md")}
+           "RUNNER_TEMP": str(d / "tmp"), "TMPDIR": str(d / "tmpdir"), "NOW": now, "GITHUB_STEP_SUMMARY": str(d / "summary.md")}
     env.pop("POINTS_CHECK", None)
     r = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", str(d / "step.sh")], cwd=d, env=env,
                        capture_output=True, text=True, timeout=300)
@@ -121,7 +121,8 @@ esac
     EVIDENCE = sorted(str(x.relative_to(d)) for pat in EVIDENCE_PATHS for x in d.glob(pat) if x.is_file())
     global CALLS
     CALLS = (d / "calls.log").read_text().splitlines() if (d / "calls.log").exists() else []
-    global AUDIT
+    global AUDIT, TMPLEFT
+    TMPLEFT = sorted(p.name for p in (d / "tmpdir").iterdir())
     AUDIT = [json.loads(l) for l in (d / "out/licence-audit.jsonl").read_text().splitlines()] if (d / "out/licence-audit.jsonl").exists() else []
     res = (r.returncode, r.stdout, after, status, (d / "summary.md").read_text())
     shutil.rmtree(d, ignore_errors=True)
@@ -223,12 +224,13 @@ rc, out, after, st, _ = run_step({"gem-sites": gem(C12)}, {"gfs-sites": "fail", 
 check(after["gem-sites"]["cycle"] == C12 and "gem-sites: FAILED (feed validation)" in st, "GEM: a file without its ECCC terms (change notice) is refused at publish")
 rc, out, after, st, _ = run_step({"gem-sites": gem(C12)}, {"gfs-sites": feed(C18), "gefs-sites": "fail", "gem-sites": "fail"})
 check(after["gem-sites"]["cycle"] == C12 and "gem-sites: FAILED (collector error)" in st, "GEM: a failed collector is FAILED, the last good file stays")
-# GEM's licence preflight (tools/licence, r21; tools/gem-collect.sh): each check runs immediately before what it guards, a
+# GEM's licence preflight (tools/licence, r23; tools/gem-collect.sh): each check runs immediately before what it guards, a
 # refusal stops there (nothing past it runs), and every decision is in the run's audit file
 GEM_ORDER = ["preflight:build", "venv", "pip install", "pip uninstall", "preflight:run:strict", "listen", "manifest",
              "preflight:download:strict", "read"]
 rc, out, after, st, _ = run_step({"gem-sites": gem(C12)}, {"gfs-sites": "fail", "gefs-sites": "fail", "gem-sites": gem("2026-12-31T00:00:00Z")})
 check(CALLS == GEM_ORDER, f"GEM: the pins are checked before the install, the strict venv before the listen, the exact files before the read ({CALLS})")
+check(TMPLEFT == [], f"GEM: tools/gem-collect.sh leaves no temporary folder behind ({TMPLEFT})")
 check([x["action"] for x in AUDIT] == ["build", "run", "download"] and "out/licence-audit.jsonl" in EVIDENCE,
       f"GEM: the three preflight decisions are kept as evidence ({AUDIT})")
 for action, stop in (("build", "venv"), ("run", "listen"), ("download", "read")):

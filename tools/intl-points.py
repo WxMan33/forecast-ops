@@ -71,7 +71,7 @@ MODELS = {
                        "wind_v_10m": ("WindV_AGL-10m", "10 m", "v"), "wind_gusts_10m": ("WindGust_AGL-10m", "10 m", "inst"),
                        "cloud_cover": ("TotalCloudCover_Sfc", "entire atmosphere", "inst")},
             "none_at_analysis": set(), "cycles": 12,
-            # ECCC End-use Licence (ws11, r21): credit line exact; values are ours, never presented as ECCC's
+            # ECCC End-use Licence (ws11, r23): credit line exact; values are ours, never presented as ECCC's
             "license": "ECCC-End-Use", "attribution": "Data Source: Environment and Climate Change Canada",
             "licenseUrl": "https://eccc-msc.github.io/open-data/en/licence/",
             "changeNotice": "point-extracted and processed by Forecast Ops; not an official ECCC product",

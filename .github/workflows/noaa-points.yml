@@ -95,7 +95,7 @@ jobs:
             elif [ "$j" = gem-sites ]; then
               # GEM's cycle comes from ECCC's AMQPS announcements, never from polling (ECCC's terms for systematic downloads).
               # Exit 4: no newer complete cycle announced (at 11/23Z, or 00Z's files not out yet): unchanged, last file kept
-              # tools/gem-collect.sh runs the licence preflight (r21; strict, audited to out/licence-audit.jsonl) before the
+              # tools/gem-collect.sh runs the licence preflight (r23; strict, audited to out/licence-audit.jsonl) before the
               # install, the listen and the read. Exit 5: refused, nothing past the refused step ran
               rc=0; bash tools/gem-collect.sh "$dir" --newer-than feeds/points/gem-sites.json || rc=$?
               if [ "$rc" = 4 ]; then echo "$j: unchanged (no newer complete cycle announced)" >> out/status.txt; ok=$((ok+1)); continue; fi

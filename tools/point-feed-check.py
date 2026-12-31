@@ -58,7 +58,7 @@ def check_feed(path):
                     for x in mb.get("intervals", {}).get(k, []):
                         s0, e0 = dt.datetime.fromisoformat(x["s"].replace("Z", "+00:00")), dt.datetime.fromisoformat(x["e"].replace("Z", "+00:00"))
                         assert e0 - s0 == dt.timedelta(hours=12) and e0.hour == (0 if k.endswith("max") else 12) and -60 < x["v"] < 55, (k, x)
-    # ECCC End-use Licence: GEM only (ws11, register r21), with its exact credit, licence link and a processed-by notice
+    # ECCC End-use Licence: GEM only (ws11, register r23), with its exact credit, licence link and a processed-by notice
     if f["license"] == "ECCC-End-Use":
         assert f["model"] == "gem" and f["attribution"] == "Data Source: Environment and Climate Change Canada", (f["model"], f["attribution"])
         assert f["licenseUrl"] == "https://eccc-msc.github.io/open-data/en/licence/" and "processed by Forecast Ops" in f.get("changeNotice", ""), "ECCC: licence link and change notice"

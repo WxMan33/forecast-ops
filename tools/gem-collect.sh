@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # GEM (ECCC GDPS 15 km) from ECCC's AMQPS announcements, for the noaa-points workflow: the collector job and the manual probe.
-# Licence register r21 (tools/licence): rows eccc-gdps-15km (data) and gem-amqp-client (packages). Every step that installs,
+# Licence register r23 (tools/licence): rows eccc-gdps-15km (data) and gem-amqp-client (packages). Every step that installs,
 # runs or downloads is checked by the licence preflight first (fail-closed, audited), and a refusal stops it there:
 #   1. the package pins (tools/requirements-gem-amqp.txt), before they are installed;
 #   2. the venv as installed (--strict-env: no unregistered distribution), before sr3 runs;
@@ -12,7 +12,7 @@ set -uo pipefail
 out="$1"; shift
 V="${GEM_VENV:-${RUNNER_TEMP:-/tmp}/gem-venv}"
 A="${LICENCE_AUDIT:-out/licence-audit.jsonl}"
-W="$(mktemp -d)"
+W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT   # the announcements are copied to OUT_DIR; the audit keeps each manifest's SHA-256
 mkdir -p "$(dirname "$A")" "$out"
 preflight() {   # preflight PYTHON MANIFEST [--strict-env]: exit 5 on a refusal
   local py="$1" m="$2"; shift 2
