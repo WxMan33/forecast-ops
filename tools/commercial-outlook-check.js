@@ -133,6 +133,35 @@ async function event(browser, base, ev, opts) { const { ctx, p, st } = await ope
       await ctx.close();
       check(lab.length > 0 && lab.every((x) => /^Peak hourly chance/.test(x.dt) && !/whole day/i.test(x.dt)) && !/Chance of precipitation, whole day/.test(o.text),
         `outlook: the chance is labelled "Peak hourly chance", not "whole day" (${lab.map((x) => x.dt + ' = ' + x.v).join('; ') || 'no card'})`); }
+    /* 1d. rain not assessed (heads-up#84 8235591977): a 1-hour event 4 days out (9–10 AM EST = 14–15Z) inside a 3-hour ensemble
+       window (12–15Z). SYNTHETIC files (not forecasts): the deterministic files and the NWS grid dry, a 79% NWS chance; the ENS
+       and GEFS members carry rain only as 3-hour windows. Wet windows leave the ensemble chance open and the amount below rain's
+       lowest level: never "No weather concern". All-dry windows give a real 0% and the normal all-clear. */
+    { const day = new Date(NOW + 4 * 864e5).toISOString().slice(0, 10), s0 = Date.parse(day + 'T14:00:00Z');
+      const ev = { ...AIR, id: 'ev_ra', name: 'Synthetic Ceremony', times: { start: local(s0), end: local(s0 + 3600e3) } };
+      const iso = (m) => new Date(m).toISOString().slice(0, 16) + 'Z';
+      const dryDet = (f) => { const g = JSON.parse(JSON.stringify(f)); g.method = 'synthetic'; g.note = 'SYNTHETIC: dry, for the rain-not-assessed check; not a forecast';
+        g.points.forEach((pt) => Object.values(pt.members).forEach((b) => { if (b.hourly.precipitation) b.hourly.precipitation = b.hourly.precipitation.map((v) => (v == null ? null : 0));
+          if (b.intervals && b.intervals.precipitation) b.intervals.precipitation = b.intervals.precipitation.map((x) => ({ ...x, v: 0 })); })); return g; };
+      const windowsOnly = (f, wetMm) => { const g = JSON.parse(JSON.stringify(f)), t0 = Date.parse(g.times[0]), t1 = Date.parse(g.times[g.times.length - 1]); g.method = 'synthetic';
+        g.note = 'SYNTHETIC: members with 3-hour rain windows only, for the rain-not-assessed check; not a forecast';
+        g.points.forEach((pt) => Object.entries(pt.members).forEach(([k, b], j) => { b.hourly.precipitation = b.hourly.precipitation.map(() => null); const w = [];
+          for (let m = Math.ceil(t0 / 108e5) * 108e5; m + 108e5 <= t1; m += 108e5) w.push({ s: iso(m), e: iso(m + 108e5), v: m === s0 - 72e5 && j % 2 === 0 ? wetMm : 0 });
+          b.intervals = { ...(b.intervals || {}), precipitation: w }; })); return g; };
+      const gridPatch = (g) => { const pr = g.properties || {}; if (pr.quantitativePrecipitation) pr.quantitativePrecipitation.values = pr.quantitativePrecipitation.values.map((x) => ({ ...x, value: 0 }));
+        if (pr.probabilityOfPrecipitation) pr.probabilityOfPrecipitation.values = pr.probabilityOfPrecipitation.values.map((x) => ({ ...x, value: 79 })); return g; };
+      const files = (wet) => ({ nbm: dryDet(LONG.nbm), gfs: dryDet(LONG.gfs), ifs: dryDet(LONG.ifs), gefs: windowsOnly(LONG.gefs, wet), ens: windowsOnly(LONG.ens, wet) });
+      const seen = async (wet) => { const { ctx, p, st } = await open(browser, base, { events: [ev], points: files(wet), gridPatch });
+        await p.goto(`${base}/event-beta.html?ev=${ev.id}`); await settle(p); await p.clock.runFor(1000);
+        const r = await p.evaluate(() => ({ decision: (document.getElementById('decision') || {}).textContent || '', parts: [...document.querySelectorAll('.bx-phase .ps')].map((x) => x.textContent.replace(/\s+/g, ' ').trim()),
+          none: (document.querySelector('[data-none]') || {}).textContent || '', rainRow: ((document.querySelector('#keys dd.ev-c') || {}).textContent || '').replace(/\s+/g, ' '), all: document.body.innerText })); await ctx.close(); return { ...r, errors: st.errors }; };
+      const w = await seen(6), d = await seen(0);
+      check(/^Rain not assessed for this window/.test(w.decision.trim()) && !/no weather concern/i.test(w.decision) && !/no weather concerns? (flagged|for)/i.test(w.all),
+        `rain not assessed: a 1-hour event inside a wet 3-hour ensemble window, NWS 79%, amounts dry, says so and never "No weather concern" ("${w.decision.trim().slice(0, 110)}")`);
+      check(/rain not assessed/.test(w.rainRow) && !/no rain concern/.test(w.rainRow), `rain not assessed: the Rain chance row says so, not "no rain concern for the plan" (${w.rainRow.slice(0, 120)})`);
+      check(w.parts.some((x) => /Rain not assessed/.test(x)) && !w.parts.some((x) => /No concern found/.test(x)), `rain not assessed: the part row says "Rain not assessed", not "No concern found" (${w.parts.join(' | ').slice(0, 120)})`);
+      check(/^No (weather )?concern/i.test(d.decision.trim()) && !/not assessed/i.test(d.all), `rain not assessed: the same event with every window dry keeps the normal all-clear ("${d.decision.trim().slice(0, 90)}")`);
+      check(!w.errors.length && !d.errors.length, `rain not assessed: no page errors${(w.errors[0] || d.errors[0]) ? ' (' + (w.errors[0] || d.errors[0]) + ')' : ''}`); }
     /* 2. the same event when the files end inside the hourly range (7-day runs): the timing-only outlook, never a failure */
     { const { ctx, o } = await event(browser, base, at(8, 'ev_o8s'), { points: SHORT });
       check(o.state === 'later' && /Forecast figures start when guidance reaches the event's dates/.test(o.text) && !/could not be loaded/.test(o.text),

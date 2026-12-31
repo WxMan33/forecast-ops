@@ -100,6 +100,7 @@
 .tx-chip { font: 600 12.5px var(--font-body); background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; cursor: pointer; text-align: left; box-shadow: 0 2px 10px rgba(0,0,0,.25); }
 .tx-chip.warn { border-color: var(--monitor); }
 .tx-chip .k { font-weight: 800; letter-spacing: .4px; margin-right: 4px; }
+.tx-chip-warn { border-color: var(--text); }  /* NWS warnings hidden on the map: always visible while they are, one tap shows them */
 
 /* legend, bottom right above the zoom buttons */
 .tx-legend { position: absolute; right: 10px; bottom: 34px; max-width: min(268px, calc(100% - 20px)); max-height: calc(100% - 120px); overflow: auto;

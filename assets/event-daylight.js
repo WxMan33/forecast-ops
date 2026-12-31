@@ -91,20 +91,24 @@
      row and note just above already give it): a part that starts before sunrise, has a sunrise or sunset inside it, or runs
      after dark. Venue-local times, dated when the event spans more than one date. A part that spans a whole night (over 18
      hours) isn't tagged, as in the note. -> one array of { kind, text } per part, in the parts' order */
+  /* each part's tag in "By part of the event" (Brad, heads-up #84 8231473365). The shared daylight row has the exact
+     sunrise and sunset with their dates, so a card names only its own transition, by its time and without a date
+     ("Sunset 5:25 PM", "Sunrise 7:57 AM"; both, in order, for a part over a whole night). A part with none inside it is
+     "Daylight", "After dark" (after a sunset) or "Before sunrise" (dark early on the date of a sunrise to come). No tag
+     with no daylight data, or for a part longer than 18 h (multi-day: the row has the dates). -> [[{ kind, text }]] */
   function phaseTags(D, phases) {
-    if (!D || !D.marks) return phases.map(() => []);
-    const dated = D.days.length > 1, at = (ms) => `${dated ? `${dayLabel(D.ymd(ms))} ` : ""}${D.hm(ms)}`;
+    if (!D || !D.marks || !D.marks.length) return phases.map(() => []);
     return phases.map((p) => {
       if (!(p.endMs > p.startMs) || p.endMs - p.startMs > 18 * 3600e3) return [];
-      const prev = D.marks.filter((m) => m.ms <= p.startMs).pop(), next = D.marks.find((m) => m.ms > p.startMs), out = [];
-      if (prev && prev.kind === "set") {
-        /* dark at the start: early morning (sunrise later that date) or evening (after that date's sunset) */
-        if (next && next.kind === "rise" && D.ymd(next.ms) === D.ymd(p.startMs) && D.ymd(prev.ms) !== D.ymd(p.startMs)) out.push({ kind: "beforeRise", text: dated ? `Starts before sunrise (${at(next.ms)})` : "Starts before sunrise" });
-        else out.push({ kind: "afterDark", text: `After dark (sunset ${at(prev.ms)})` });
-      }
-      /* the sunrise that ends a dark start is already named in "Starts before sunrise" */
-      D.marks.filter((m) => m.ms > p.startMs && m.ms < p.endMs && !(out[0] && out[0].kind === "beforeRise" && m === next)).forEach((m) => out.push(m.kind === "set" ? { kind: "set", text: `Sunset ${at(m.ms)}, then dark` } : { kind: "rise", text: `Sunrise ${at(m.ms)}` }));
-      return out;
+      const inside = D.marks.filter((m) => m.ms > p.startMs && m.ms < p.endMs);
+      if (inside.length) return inside.map((m) => (m.kind === "set" ? { kind: "set", text: `Sunset ${D.hm(m.ms)}` } : { kind: "rise", text: `Sunrise ${D.hm(m.ms)}` }));
+      const prev = D.marks.filter((m) => m.ms <= p.startMs).pop(), next = D.marks.find((m) => m.ms > p.startMs);
+      const dark = prev ? prev.kind === "set" : next ? next.kind === "rise" : null;
+      if (dark == null) return [];
+      if (!dark) return [{ kind: "day", text: "Daylight" }];
+      /* dark early on the date of the next sunrise (and not after a sunset on that same date): before sunrise */
+      const early = next && next.kind === "rise" && D.ymd(next.ms) === D.ymd(p.startMs) && !(prev && D.ymd(prev.ms) === D.ymd(p.startMs));
+      return [early ? { kind: "beforeRise", text: "Before sunrise" } : { kind: "afterDark", text: "After dark" }];
     });
   }
   /* sunrises and sunsets inside the hours the hourly view shows, for markers at the exact venue-local time; dated when the

@@ -173,4 +173,22 @@ ok(P.validate(om).length === 0 && P.validate(om, { commercial: true }).some((x) 
   const ens = P.fromNoaaPoints({ ...file, points: [{ ...file.points[0], members: { member01: blk, member02: { hourly: { ...blk.hourly, temperature_2m: [2, 5, 11, 5, null, 12] } } } }] }, { kind: "ensemble" });
   ok(near(ens.members.temperature_2m[0][1], 1) && near(ens.members.temperature_2m[1][1], 3) && near(ens.fields.temperature_2m.values[1], 2), "ensemble members are filled member by member; the mean follows"); }
 
+/* NBM's own 12 h max/min (#306): window values under intervals only. An hourly array beside them is not read (a window
+   extreme is no hour's value), never interpolated, and an ensemble file's are left out (a mean of members' extremes is not one) */
+{ const times = ["2026-12-31T12:00Z", "2026-12-31T13:00Z", "2026-12-31T14:00Z"];
+  const blk = { hourly: { temperature_2m: [1, 2, 3], temperature_2m_max: [null, 9, null] }, intervals: { temperature_2m_max: [{ s: "2026-12-31T12:00Z", e: "2027-01-01T00:00Z", v: 6.3 }],
+    temperature_2m_min: [{ s: "2026-12-31T00:00Z", e: "2026-12-31T12:00Z", v: -5.6 }] } };
+  const nbm = { schema: 2, model: "nbm", cycle: "2026-12-31T12:00:00Z", generatedAt: "2026-12-31T13:30:00Z", source: "https://noaa-nbm-grib2-pds.s3.amazonaws.com/", license: "public-domain",
+    attribution: "NOAA/NWS NBM", times, units: { temperature_2m: "°C", temperature_2m_max: "°C", temperature_2m_min: "°C" }, points: [{ id: "x", lat: 39, lon: -84, members: { deterministic: blk } }] };
+  const p1 = P.fromNoaaPoints(nbm, { point: "x", kind: "deterministic" }), mx = p1.fields.temperature_2m_max;
+  ok(mx && !mx.values && mx.intervals.length === 1 && near(mx.intervals[0].v, 6.3) && mx.units === "degC" && near(p1.fields.temperature_2m_min.intervals[0].v, -5.6), "NBM 12 h max/min: window values under intervals only, in degC; the hourly array is not read");
+  ok(P.validate(p1, { commercial: true }).length === 0, "NBM 12 h max/min validate: " + P.validate(p1, { commercial: true }).join("; "));
+  ok(P.validate({ ...p1, fields: { ...p1.fields, temperature_2m_max: { units: "degC", values: [null, 9, null] } } }).some((m) => /window extreme has intervals only/.test(m)), "an hourly array on a window extreme is refused");
+  const ens = P.fromNoaaPoints({ ...nbm, points: [{ ...nbm.points[0], members: { member01: blk, member02: blk } }] }, { kind: "ensemble" });
+  ok(!("temperature_2m_max" in ens.fields) && !("temperature_2m_min" in ens.fields), "an ensemble file's window extremes are left out, never averaged");
+  /* and validate refuses them in an ensemble payload as main does (ws2's review, #84 8237023135): as members or member intervals */
+  const ensBad = (extra) => P.validate({ ...ens, ...extra });
+  ok(ensBad({ members: { ...(ens.members || {}), temperature_2m_max: [[null, null, null], [null, null, null]] } }).some((m) => /members: temperature_2m_max is a window extreme/.test(m)), "validate refuses window extremes as ensemble members");
+  ok(ensBad({ memberIntervals: { temperature_2m_min: [[{ s: "2026-12-31T00:00Z", e: "2026-12-31T12:00Z", v: -5 }], []] } }).some((m) => /memberIntervals: temperature_2m_min is a window extreme/.test(m)), "validate refuses window extremes as ensemble member intervals"); }
+
 console.log(`ok - ${n} point payload checks passed`);

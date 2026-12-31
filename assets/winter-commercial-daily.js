@@ -157,12 +157,33 @@
     return `${Math.round(c.best)}%${c.published < c.windows ? ` (${c.published} of ${c.windows} windows)` : ""}`;
   }
 
+  /* ---- NBM's own 12 h low and high by day (one model) ----
+     NBM publishes its maximum for 12-00Z and its minimum for 00-12Z (7 AM-7 PM and 7 PM-7 AM Eastern Standard Time). A day
+     gets the maximum whose whole window falls on that local day, and the minimum whose window ends that morning (it starts the
+     evening before); anything else is not shown, never moved to a neighbouring day. hi, lo: the payload's interval lists
+     (OpsPoint, °C), or null when NBM is not used here */
+  function nbmTemps({ bounds, hi, lo, tz }) {
+    const C2F = (c) => c * 9 / 5 + 32, ivs = (a) => (a || []).filter((x) => fin(x.v)).map((x) => ({ s: Date.parse(x.s), e: Date.parse(x.e), v: C2F(x.v) }));
+    const H_ = ivs(hi), L_ = ivs(lo);
+    return bounds.map((b) => ({ k: b.k,
+      hi: H_.find((x) => dayKey(x.s, tz) === b.k && dayKey(x.e - 1, tz) === b.k) || null,
+      lo: L_.find((x) => dayKey(x.e - 1, tz) === b.k) || null }));
+  }
+  /* the cell: "low° / high°", each "—" when NBM has no such window on that day */
+  const nbmTempCell = (x) => (!x ? "—" : `${x.lo ? Math.round(x.lo.v) + "°" : "—"} / ${x.hi ? Math.round(x.hi.v) + "°" : "—"}`);
+  /* the caption, with NBM's windows in the page's time zone (standard time) */
+  function nbmTempSub(tz) {
+    const h = (iso) => new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric" }).format(new Date(iso)).replace(/\s/g, " ");
+    const a = h("2027-01-15T12:00:00Z"), b = h("2027-01-15T00:00:00Z");
+    return `NBM overnight low (${b}–${a}) and daytime high (${a}–${b}). Model guidance, not the official forecast.`; // Brad's wording (heads-up#84, via ws0)
+  }
+
   const SUB = {
     daily: "Median low and high across the GEFS and ECMWF ENS members (model guidance, not the official forecast). Each member's low and high come from its own model's steps (GEFS every 3 hours; ECMWF ENS every 3 hours, then every 6 hours after 6 days), so a sampled low or high can miss the true one by a degree or two. A member with a missing value that day is left out, not filled; a model with fewer than 3 samples in a day is left out of that day, and a day with none shows no low or high.",
     snow: "Snow columns: NOAA NBM alone (one model, model guidance, not the official forecast). Snow is NBM's own snowfall over the day's hours in the window; when midnight splits one of its 6-hour windows the day shows a range, and \"n/a\" means NBM does not cover the whole day. Chance is the highest of NBM's own published chances of more than 1\" in a 6 h window touching that day; \"not published\" means NBM gave none (it publishes them only out to about 54 hours). Never made from rain amounts.",
     chart: "Weighted 10th, 50th and 90th percentile 2 m temperature across the GEFS and ECMWF ENS members, at the steps both models share (every 3 hours, every 6 hours once ECMWF ENS is); a member with no value at a step is left out of it. The dashed line is 32°F.",
   };
-  const WinterCommercialDaily = { dayBounds, snowDays, snowCell, chanceCell, ODDS_KEY, samples, MIN_STEPS, SOURCES, siteNear, runFresh, wq, read, series, days, dayKey, SUB };
+  const WinterCommercialDaily = { nbmTemps, nbmTempCell, nbmTempSub, dayBounds, snowDays, snowCell, chanceCell, ODDS_KEY, samples, MIN_STEPS, SOURCES, siteNear, runFresh, wq, read, series, days, dayKey, SUB };
   root.WinterCommercialDaily = WinterCommercialDaily;
   if (typeof module !== "undefined" && module.exports) module.exports = WinterCommercialDaily;
 })(typeof window !== "undefined" ? window : globalThis);

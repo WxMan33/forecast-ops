@@ -144,7 +144,7 @@
         const v = value(s, i), prob = thunderPct(i);
         if (v !== null) marks += `<rect x="${x(j) - bw * 0.36}" y="${y(v)}" width="${bw * 0.72}" height="${base - y(v)}" rx="3" class="evc-tier evc-tier-${v}"/>`;
         const label = prob || (v === null ? "" : bw >= 64 ? text(s.key, i) : text(s.key, i)[0]);
-        if (label) marks += `<text x="${x(j)}" y="${base - 7}" text-anchor="middle" class="${v === null ? "evc-gaptext" : "evc-tiertext"}"${prob ? ' data-thunder-pct' : ''}>${esc(label)}</text>`;
+        if (label) marks += `<text x="${x(j)}" y="${base - 7}" text-anchor="middle" class="${v === null ? "evc-gaptext" : `evc-tiertext evc-tt${v}`}"${prob ? ' data-thunder-pct' : ''}>${esc(label)}</text>`;
       });
       const line = (key, secondary) => { let path = "", open = false;
         ids.forEach((i, j) => { const v = key === s.key ? value(s, i) : V.hrs[i]?.state === "ok" && fin(V.hrs[i][key]) ? V.hrs[i][key] : null; if (v === null) { open = false; return; } path += (open ? " L" : " M") + x(j) + "," + y(v); open = true; });
@@ -171,7 +171,7 @@
       if (s.key === "pop") return `<p class="evc-legend">${sw("k-line k-dots", "Chance of precipitation each hour (0–100%)")}${tsum.mode === "bands" ? sw("k-band k-rain", "☂ Rain") + sw("k-band k-mix", "✱ Mix") + sw("k-band k-snow", "❄ Snow") + sw("k-band k-unc", "? Type uncertain (unshaded)") : `<span class="evc-key evc-type" data-type-summary="${tsum.mode}">${esc(tsum.text)}</span>`}${sw("k-gap", "No data: guidance missing, not 0%")}${hasBetween ? sw("k-between", "Gap: between your time slots, not in the event totals") : ""}${V.custom ? `<span class="evc-key" data-interval-note>Chance, amount and gusts: the hour ending at each time</span>` : ""}</p>`;
       if (s.key === "temp") return `<p class="evc-legend">${sw("k-line", "Temperature")}${sw("k-line k-dash", "Feels like")}</p>`;
       if (s.key === "wind") return `<p class="evc-legend">${sw("k-line", "Sustained wind")}${sw("k-line k-dash", "Gusts")}${sw("k-limit", "Venue gust limit")}</p>`;
-      return `<p class="evc-legend"><span class="evc-key">Model tier</span>${sw("k-tier k-t1", "Low")}${sw("k-tier k-t2", "Marginal")}${sw("k-tier k-t3", "Elevated")}${sw("k-tier k-t4", "High")}</p>`;
+      return `<p class="evc-legend"><span class="evc-key">Model tier</span>${sw("k-tier k-t1", "Low")}${sw("k-tier k-t2", "Marginal")}${sw("k-tier k-t3", "Elevated")}${sw("k-tier k-t4", "High")}${sw("k-tier k-tnone", "No data")}</p>`;
     }
     draw();
     let frame = null;
@@ -270,7 +270,7 @@
     return { s, e, flags, tiles, gustLine, types: (T.types || []).slice(), parts, missing, gap: T.gap || 0, when, around, clock, dayOf, multiDay };
   }
   const TYPE_WORD = { rain: "Rain", mix: "Mix", snow: "Snow" };
-  function dashboardHtml(V, M, { tz, sel = null, gapText = "", schedule = null } = {}) {
+  function dashboardHtml(V, M, { tz, sel = null, gapText = "", schedule = null, unassessed = "" } = {}) {
     const pos = (ms) => (100 * (Math.max(M.s, Math.min(M.e, ms)) - M.s)) / (M.e - M.s);
     const box = (a, b) => `--l:${pos(a).toFixed(3)}%;--w:${Math.max(0, pos(b) - pos(a)).toFixed(3)}%`;
     const tier = (f) => (f ? ` data-tier="${esc(f.tier)}" style="--tier:var(--${esc(f.tier)})"` : "");
@@ -295,7 +295,8 @@
       const day = M.multiDay && (k === 0 || M.dayOf(c.ms - 1) !== M.dayOf(kept[k - 1].ms)) ? M.dayOf(c.ms - (c.ms === M.e ? 1 : 0)) + " " : "";
       return `<span class="${cls}" style="left:${p.toFixed(3)}%">${esc(day + M.clock(c.ms))}</span>`; }).join("");
     /* gapText (Event Manager): the briefing's own wording for event hours without guidance, so the page says it one way */
-    const none = gapText ? `<p class="evd-none" data-none data-incomplete>${esc(gapText)}. No weather concerns flagged in the hours that have guidance; the missing hours are not an all-clear.</p>`
+    /* unassessed (Event Manager): rain wasn't assessed for the window (the briefing's own wording), so never "no concerns flagged" */
+    const none = unassessed ? `<p class="evd-none" data-none data-unassessed>${gapText ? `${esc(gapText)}. ` : ""}${esc(unassessed)}</p>` : gapText ? `<p class="evd-none" data-none data-incomplete>${esc(gapText)}. No weather concerns flagged in the hours that have guidance; the missing hours are not an all-clear.</p>`
       : `<p class="evd-none" data-none>No weather concerns flagged for your event window.${M.missing ? ` ${M.missing} hour${M.missing > 1 ? "s have" : " has"} no forecast data, so that part is not an all-clear.` : ""}</p>`;
     /* planner-defined slots: the header names the planner's schedule ("Your slots", or the one slot's name) with the saved
        slot times, not the forecast hours behind it (whose first hour starts before the first slot) */
@@ -308,10 +309,10 @@
         `<p class="evd-sel" data-sel aria-live="polite"></p>` : none}</div></section>`;
   }
   /* render into host; tapping a flagged window selects that hour on the page's shared timeline, like the charts */
-  function dashboard(host, { view: V, tz, gustLimit = 25, selected = null, onSelect = () => {}, onOpenHourly = null, gapText = "", schedule = null, sample = false }) {
+  function dashboard(host, { view: V, tz, gustLimit = 25, selected = null, onSelect = () => {}, onOpenHourly = null, gapText = "", schedule = null, sample = false, unassessed = "" }) {
     const M = dashModel(V, { tz, gustLimit, sample });
     let sel = selected;
-    host.innerHTML = dashboardHtml(V, M, { tz, sel, gapText, schedule });
+    host.innerHTML = dashboardHtml(V, M, { tz, sel, gapText, schedule, unassessed });
     const readout = () => {
       const pos = (ms) => (100 * (Math.max(M.s, Math.min(M.e, ms)) - M.s)) / (M.e - M.s), on = sel != null && V.span.includes(sel);
       host.querySelectorAll(".evd-cur").forEach((c) => { c.hidden = !on; if (on) c.style.left = pos(sel + 1800e3).toFixed(3) + "%"; });

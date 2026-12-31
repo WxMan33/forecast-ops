@@ -110,7 +110,7 @@
     const BU = o.BUI || root.EventBriefingUI, ws = top && item && item.key === top.key && BU && BU.rounds ? BU.rounds(item, b, A) : [];
     const spans = ws.length > 1 ? `${ws.slice(0, 2).map((w) => span(w.from, w.to, tz)).join(' and ')}${ws.length > 2 ? ` and ${ws.length - 2} more` : ''}` : '';
     const when = top && fin(top.from) ? `${wd(spans ? ws[0].from : top.from, tz)} ${spans || span(top.from, top.to, tz)}` : ''; // the headline names the hazard; times are venue-local (zone in the header)
-    const implication = top ? (IMPLICATION[top.key] || [])[top.level] || '' : kind === 'missing' ? 'Treat it as unconfirmed until the guidance returns.' : 'no weather change needed.';
+    const implication = top ? (IMPLICATION[top.key] || [])[top.level] || '' : kind === 'missing' ? 'Treat it as unconfirmed until the guidance returns.' : b.unassessed ? b.unassessed.text : 'no weather change needed.'; // never an all-clear when rain wasn't assessed
     return { kind, top, item, gaps: G, official: OF, phases, hit, focus, when, implication, watch: watchFor(o, { top, hit, G }), changes: changes(o, { top, hit, evp, G, spans, ws }), evidence: evidence(o, focus) };
   }
   /* heavier rain at the busiest moment: the heaviest hour(s) of the blend's hourly rain amounts (V.hrs qpf; ties at the

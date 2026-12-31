@@ -577,19 +577,26 @@
     $("dailyTitle").textContent = DAILY0.title; $("daily").innerHTML = DAILY0.daily; $("chartTitle").textContent = DAILY0.chartTitle;
     $("chartSub").innerHTML = DAILY0.chartSub; $("legend").innerHTML = DAILY0.legend; $("tabs").hidden = DAILY0.tabs;
   }
+  /* the lead card is block content (paragraphs and a list), so it replaces the card's body, as the personal read does */
+  const comLead = (html) => { $("winterRead").innerHTML = `<div class="section-title" id="wrTitle">How much could stick, and when</div><div id="wrBody" class="wc-leadbox">${html}</div>`; };
   function renderCommercial() {
     const WC = window.WinterCommercial;
-    ["winterRead", "changes", "tlCard"].forEach((id) => { const el = $(id); if (el) el.hidden = true; });
+    ["changes", "tlCard"].forEach((id) => { const el = $(id); if (el) el.hidden = true; });
+    $("winterRead").hidden = false;
     $("runBtn").textContent = "Load forecast";
     const evOpt = $("win").querySelector('option[value="event"]');  // an event window has no meaning here: offer 24, 48 or 72 h only
     if (evOpt) { evOpt.hidden = evOpt.disabled = true; if ($("win").value === "event") $("win").value = "72"; }
     document.querySelectorAll(".side-extra details.fold").forEach((d) => { d.hidden = true; }); // ensemble signals, model-type methods, Open-Meteo snow notes
-    $("oddsSub").innerHTML = WC.NOT_AVAILABLE.odds; $("odds").innerHTML = ""; $("odds").classList.remove("wc-odds");
+    $("oddsSub").innerHTML = WC.NOT_AVAILABLE.odds; $("odds").innerHTML = ""; $("odds").classList.remove("wc-odds"); $("odds").parentElement.classList.remove("strip-scroll");
     $("tTitle").textContent = "Upper-air profiles"; $("tTabs").hidden = true; $("tChart").parentElement.hidden = true; $("tLegend").innerHTML = ""; $("tSub").innerHTML = WC.NOT_AVAILABLE.profiles;
     if (!com) { comReset(); const w = '<p class="msg">Loading the NWS forecast and our NOAA point files…</p>';
-      $("amtCard").innerHTML = `<div class="section-title">Snow and ice amounts</div>${w}`; $("ptCard").innerHTML = `<div class="section-title">Precipitation type</div>${w}`; $("models").innerHTML = ""; return; }
+      $("amtCard").innerHTML = `<div class="section-title">Snow and ice amounts</div>${w}`; $("ptCard").innerHTML = `<div class="section-title">Precipitation type</div>${w}`; $("models").innerHTML = ""; comLead(w); return; }
     const r = comBuild();
     const oh = WC.oddsHtml(r, com.tz); if (oh) { $("oddsSub").textContent = WC.ODDS_SUB; $("odds").innerHTML = oh; $("odds").classList.add("wc-odds"); } // else the "not available yet" note stays
+    /* up to five short percentage columns fit a phone whole, so they skip the column pager (table-pages.js leaves a
+       .strip-scroll wrapper alone); with the 8, 10 and 12 in columns it pages like the other detailed tables */
+    $("odds").parentElement.classList.toggle("strip-scroll", !!oh && $("odds").rows[0].cells.length - 1 <= 5);
+    comLead(WC.leadHtml(r, com.tz));
     $("amtCard").innerHTML = WC.amountsHtml(r, com.tz);
     $("ptCard").innerHTML = WC.ptypeHtml(r, com.tz);
     $("models").innerHTML = WC.sourcesHtml(r);
@@ -624,10 +631,14 @@
     const tempCells = (d) => !have ? `<td class="num msg" colspan="4">—</td>` : !d ? `<td class="num msg" colspan="4">no ensemble values for this day</td>` :
       `<td class="num">${esc(WD.samples(d, when))}</td>` + (d.few ? `<td class="num msg" colspan="3">too few samples for a low or high</td>` :
         `<td class="num">${deg(d.lo, "lo")}</td><td class="num">${deg(d.hi, "hi")}</td><td class="num" title="${d.gaps ? `${d.gaps} members with a missing value that day left out` : "every member complete"}">${d.used}/${d.total}</td>`);
+    /* NBM's own 12 h low and high, beside the ensemble medians, never mixed into them */
+    const nbmT = r.used.nbm ? WD.nbmTemps({ bounds: WD.dayBounds(s, e, tz), hi: (r.used.nbm.pay.fields.temperature_2m_max || {}).intervals, lo: (r.used.nbm.pay.fields.temperature_2m_min || {}).intervals, tz }) : null;
+    const anyNbmT = !!(nbmT && nbmT.some((x) => x.hi || x.lo));
+    const nbmTCell = (k) => { const x = nbmT && nbmT.find((y) => y.k === k); return anyNbmT ? `<td class="num" data-wcd-nbmt${x && (x.lo || x.hi) ? ` title="${esc([x.lo && `low ${when(x.lo.s)} – ${when(x.lo.e)}`, x.hi && `high ${when(x.hi.s)} – ${when(x.hi.e)}`].filter(Boolean).join(" · "))}"` : ""}>${WD.nbmTempCell(x)}</td>` : ""; };
     const snowCells = (x) => `<td class="num" data-wcd-snow${x.total && !x.total.covers ? ' title="NBM does not cover the whole day"' : ""}>${WD.snowCell(x)}</td><td class="num" data-wcd-chance>${esc(WD.chanceCell(x))}</td>`;
-    $("daily").innerHTML = `<caption class="section-sub" data-wcd-sub>${tempNote} <span data-wcd-snowsub>${esc(WD.SUB.snow)}${nbmWhy ? ` NBM: ${esc(nbmWhy)}.` : ""}</span></caption>` +
-      `<thead><tr><th>Day</th><th>Samples</th><th>Median low</th><th>Median high</th><th>Members</th><th>NBM snow, one model (in)</th><th>NBM chance of 1"+ in a 6 h window</th></tr></thead><tbody>` +
-      snow.map((x) => `<tr data-k="${x.k}"><td class="display" style="font-size:12px">${O.fmtDay(x.k)}</td>${tempCells(days.find((d) => d.k === x.k))}${snowCells(x)}</tr>`).join("") + "</tbody>";
+    $("daily").innerHTML = `<caption class="section-sub" data-wcd-sub>${tempNote} ${anyNbmT ? `<span data-wcd-nbmtsub>${esc(WD.nbmTempSub(tz))}</span> ` : ""}<span data-wcd-snowsub>${esc(WD.SUB.snow)}${nbmWhy ? ` NBM: ${esc(nbmWhy)}.` : ""}</span></caption>` +
+      `<thead><tr><th>Day</th><th>Samples</th><th>Median low</th><th>Median high</th><th>Members</th>${anyNbmT ? "<th>NBM 12 h low / high</th>" : ""}<th>NBM snow, one model (in)</th><th>NBM chance of 1"+ in a 6 h window</th></tr></thead><tbody>` +
+      snow.map((x) => `<tr data-k="${x.k}"><td class="display" style="font-size:12px">${O.fmtDay(x.k)}</td>${tempCells(days.find((d) => d.k === x.k))}${nbmTCell(x.k)}${snowCells(x)}</tr>`).join("") + "</tbody>";
     if (!have) { cCard.hidden = true; if (chart) { chart.destroy(); chart = null; } return; }
     /* the temperature chart: the members' 10th, 50th and 90th percentile at their own steps */
     const S = WD.series(R, s, e);

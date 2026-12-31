@@ -66,4 +66,37 @@ eq(day({ setup: "2026-11-25T08:00", start: "2026-11-25T10:00", end: "2026-11-27T
 const den = day({ start: "2026-11-26T17:00", end: "2026-11-26T19:00" }, { lat: 39.7439, lon: -105.0201 }, "America/Denver");
 eq([den.zone, /^4:\d\d PM$/.test(den.hm(den.days[0].set)), den.note], ["MST", true, "The whole event is after sunset (" + den.hm(den.days[0].set) + ")."], "Denver: venue-local MST");
 eq(D.compute({ A, C, windows: C.event.windows({ tz, times: { start: "2026-11-26T17:00", end: "2026-11-26T19:00" } }), lat: NaN, lon: NaN, tz }), null, "no venue coordinates: no row");
+/* ---- each part's tag in "By part of the event" (Brad, heads-up #84 8231473365): the shared daylight row keeps the exact
+   sunrise and sunset with their dates; a card names only its own transition, by time ("Sunset 5:20 PM"), and otherwise
+   just "Daylight", "After dark" or "Before sunrise", with no date and no repeated sunset time. Event records are synthetic. ---- */
+{
+  const tagsOf = (times, zone = tz, fold) => { const w = C.event.windows({ tz: zone, times, fold }); return D.phaseTags(D.compute({ A, C, windows: w, lat: TQL.lat, lon: TQL.lon, tz: zone }), w).map((T) => T.map((t) => t.text).join(" · ")); };
+  const kinds = (times) => { const w = C.event.windows({ tz, times }); return D.phaseTags(D.compute({ A, C, windows: w, lat: TQL.lat, lon: TQL.lon, tz }), w).map((T) => T.map((t) => t.kind).join(" ")); };
+  /* parts: setup, gates, event, teardown, whole event (the last is not shown as a card) */
+  eq(tagsOf({ setup: "2026-11-26T05:00", gates: "2026-11-26T06:30", start: "2026-11-26T09:00", end: "2026-11-26T10:30", teardown: "2026-11-26T12:00" }),
+    ["Before sunrise", "Sunrise 7:33 AM", "Daylight", "Daylight", "Sunrise 7:33 AM"], "race: dark setup before sunrise; gates span the sunrise (its time); the rest is daylight");
+  eq(tagsOf({ setup: "2026-11-21T14:00", gates: "2026-11-21T16:30", start: "2026-11-21T17:30", end: "2026-11-21T19:30", teardown: "2026-11-21T21:30" }),
+    ["Daylight", "Sunset 5:20 PM", "After dark", "After dark", "Sunset 5:20 PM"], "dusk: the part the sun sets in has its time; later parts just 'After dark'");
+  eq(kinds({ setup: "2026-11-21T14:00", gates: "2026-11-21T16:30", start: "2026-11-21T17:30", end: "2026-11-21T19:30", teardown: "2026-11-21T21:30" }),
+    ["day", "set", "afterDark", "afterDark", "set"], "dusk: the tag kinds (for the card's marker)");
+  eq(tagsOf({ setup: "2026-11-21T09:00", gates: "2026-11-21T11:30", start: "2026-11-21T13:00", end: "2026-11-21T15:00", teardown: "2026-11-21T16:30" }),
+    ["Daylight", "Daylight", "Daylight", "Daylight", "Daylight"], "daytime match: every part 'Daylight'");
+  /* overnight across midnight: no date in any card (the row has both dates); the sunrise inside teardown by its time only */
+  const ov = tagsOf({ setup: "2026-12-31T18:00", start: "2026-12-31T21:00", end: "2027-01-01T01:00", teardown: "2027-01-01T08:30" });
+  eq(ov, ["After dark", "After dark", "Sunrise 7:57 AM", "Sunrise 7:57 AM"], "overnight: dark parts 'After dark', the sunrise by its time, no date");
+  ok(ov.every((t) => !/Dec|Jan|Thu|Fri|\(|then dark/.test(t)), "overnight: no date, no repeated sunset, no 'then dark'");
+  /* a part spanning both a sunset and the next sunrise names both, in order */
+  eq(tagsOf({ setup: "2026-12-31T16:00", start: "2026-12-31T16:30", end: "2027-01-01T08:30" }).slice(0, 2), ["Daylight", "Sunset 5:25 PM · Sunrise 7:57 AM"], "a part over a whole night: its sunset, then its sunrise");
+  /* starts exactly at sunset: dark from the start */
+  const set = D.sunOn(A, C, "2026-11-21", TQL.lat, TQL.lon, tz).set, loc = (ms) => C.time.toLocal(ms, tz).slice(0, 16);
+  eq(tagsOf({ start: loc(set + 60e3), end: loc(set + 2 * 3600e3) })[0], "After dark", "a part that starts just after sunset: 'After dark'");
+  /* daylight-saving: across the fall-back night each part's time is in its own zone, still without a date */
+  eq(tagsOf({ setup: "2026-10-31T20:00", start: "2026-10-31T22:00", end: "2026-11-01T02:00", teardown: "2026-11-01T08:00" }, tz, { end: 1 }), ["After dark", "After dark", "Sunrise 7:06 AM", "Sunrise 7:06 AM"], "across the fall-back change: the sunrise in EST, no date");
+  /* missing daylight data: no tag, never a guess */
+  eq(D.phaseTags(null, [{ startMs: 0, endMs: 3600e3 }]), [[]], "no daylight data: no tag");
+  eq(D.phaseTags({ marks: [] }, [{ startMs: 0, endMs: 3600e3 }]), [[]], "no sunrise or sunset known: no tag");
+  /* parts longer than 18 h (multi-day): no tag, as before; the row has the dates */
+  eq(tagsOf({ setup: "2026-11-25T08:00", start: "2026-11-25T10:00", end: "2026-11-29T18:00", teardown: "2026-11-29T20:00" })[1], "", "a multi-day part: no tag");
+}
+
 console.log(`event daylight: ${n} checks passed`);

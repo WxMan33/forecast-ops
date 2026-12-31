@@ -83,7 +83,7 @@ const RECEPTION = [['Reception', `${D}T17:00`, `${D}T22:00`]], NIGHT = [['Night 
       console.log('   decision: ' + x.decision); console.log('   lead: ' + x.lead);
       check(/Reception/.test(x.decision) && /rain/i.test(x.decision), `${L} the decision names the Reception (${x.decision})`);
       check(x.schedule === 'Reception Thu 5 PM – 10 PM', `${L} the schedule (By part of the event) is one slot (${x.schedule})`);
-      check(JSON.stringify(x.dayTags) === JSON.stringify(['Reception: Sunset 5:17 PM, then dark']), `${L} the slot the sun sets in is tagged with the venue-local sunset (${x.dayTags.join('; ')})`);
+      check(JSON.stringify(x.dayTags) === JSON.stringify(['Reception: Sunset 5:17 PM']), `${L} the slot the sun sets in is tagged with the venue-local sunset, by its time only (${x.dayTags.join('; ')})`);
       check(x.glance === 'Reception · 5–10 PM', `${L} At a glance is headed with the slot and its saved times (${x.glance})`);
       check(/Reception 5–10 PM/.test(x.lead) || /Reception/.test(x.lead), `${L} the lead names the slot`);
       check(!/Between slots/.test(x.dash) && !/Totals cover your slots/.test(x.why), `${L} no gap wording for one window`);
@@ -100,7 +100,7 @@ const RECEPTION = [['Reception', `${D}T17:00`, `${D}T22:00`]], NIGHT = [['Night 
       check(/Outdoor ceremony 4–4:30 PM/.test(x.lead), `${L} the lead lists the Outdoor ceremony and its time`);
       { const a = await quietAlerts(p); check(QUIET(a), `${L} no alert in effect: no banner and no "none" card on screen; Sources says the check found none (${JSON.stringify(a)})`); }
       check(x.schedule === 'Vendor setup Thu 1 PM – 3 PM Outdoor ceremony Thu 4 PM – 4:30 PM Reception Thu 5 PM – 10 PM', `${L} the schedule (By part of the event) lists the three slots (${x.schedule})`);
-      check(JSON.stringify(x.dayTags) === JSON.stringify(['Reception: Sunset 5:17 PM, then dark']), `${L} only the slot the sun sets in is tagged (${x.dayTags.join('; ')})`);
+      check(JSON.stringify(x.dayTags) === JSON.stringify(['Vendor setup: Daylight', 'Outdoor ceremony: Daylight', 'Reception: Sunset 5:17 PM']), `${L} only the slot the sun sets in has a time; the daytime slots say 'Daylight' (${x.dayTags.join('; ')})`);
       check(x.glance === 'Your slots · 1–10 PM', `${L} At a glance is headed with the saved slot times, not the stadium wording (${x.glance})`);
       const lanes = await p.evaluate(() => [...document.querySelectorAll('#evDash .evd-part')].map((e) => e.getAttribute('title')));
       check(lanes.length === 3 && /^Vendor setup/.test(lanes[0]) && /^Outdoor ceremony/.test(lanes[1]) && /^Reception/.test(lanes[2]), `${L} the timeline ("When conditions could affect the event") lanes use the slot names (${lanes.join(' · ')})`);
@@ -183,7 +183,7 @@ const RECEPTION = [['Reception', `${D}T17:00`, `${D}T22:00`]], NIGHT = [['Night 
     { const { ctx, p, errors } = await open(browser, srv, { fixture: 'event-slots-data.js', query: link('Night market', NIGHT) + '&wx=night' }); const x = await texts(p), L = 'overnight:';
       console.log('   decision: ' + x.decision);
       check(/^Night market Thu 9 PM – Fri 3 AM$/.test(x.schedule), `${L} one slot across midnight (${x.schedule})`);
-      check(JSON.stringify(x.dayTags) === JSON.stringify(['Night market: After dark (sunset Thu, Nov 26 5:17 PM)']), `${L} the overnight slot is tagged as after dark, dated (${x.dayTags.join('; ')})`);
+      check(JSON.stringify(x.dayTags) === JSON.stringify(['Night market: After dark']), `${L} the overnight slot is tagged 'After dark', with no date or sunset time (the daylight row has them) (${x.dayTags.join('; ')})`);
       check(/gust/i.test(x.decision) || /wind/i.test(x.decision) || /Night market/.test(x.lead), `${L} the briefing reads the night hours (${x.decision})`);
       const P = await pdf(p, path.join(out, 'overnight.pdf'));
       check(P.pages === 2 && /Night market/.test(P.p1), `${L} two-page PDF (${P.pages} pages)`);
@@ -248,7 +248,7 @@ const RECEPTION = [['Reception', `${D}T17:00`, `${D}T22:00`]], NIGHT = [['Night 
     const mine = await stadium(srv, 'this');
     ['link', 'stored'].forEach((k) => { const x = mine[k];
       check(x.schedule === 'Setup Thu 1 PM – 5 PM Gates Thu 5 PM – 7:30 PM Event Thu 7:30 PM – 9:30 PM Teardown Thu 9:30 PM – 11:30 PM' && x.pages === 2 && !x.errors.length, `stadium ${k}: the fixed parts as before (${x.schedule}); two-page PDF`);
-      check(JSON.stringify(x.dayTags) === JSON.stringify(['Gates: Sunset 5:29 PM, then dark', 'Event: After dark (sunset 5:29 PM)', 'Teardown: After dark (sunset 5:29 PM)']), `stadium ${k}: gates tagged with the sunset, the event and teardown as after dark (${x.dayTags.join('; ')})`);
+      check(JSON.stringify(x.dayTags) === JSON.stringify(['Setup: Daylight', 'Gates: Sunset 5:29 PM', 'Event: After dark', 'Teardown: After dark']), `stadium ${k}: gates tagged with the sunset time, the event and teardown just 'After dark', setup 'Daylight' (${x.dayTags.join('; ')})`);
       fs.writeFileSync(path.join(out, `stadium-${k}-this.txt`), ['decision', 'when', 'lead', 'keys', 'after', 'schedule', 'phases', 'dash', 'changes', 'pdf1'].map((f) => `## ${f}\n${x[f]}`).join('\n\n')); });
     if (other) {
       const o = await serve(other), theirs = await stadium(o, 'other');

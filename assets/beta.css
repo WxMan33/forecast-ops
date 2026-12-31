@@ -755,6 +755,7 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 .event-planner .ev-sched .bx-phase .tm .nw { white-space: nowrap; }
 .event-planner .ev-sched .bx-phase .ev-dl-tag { grid-row: 3; grid-column: 1 / -1; display: block; margin-top: 3px; font-size: 12px; font-style: normal; font-weight: 600; line-height: 1.35; color: var(--text); overflow-wrap: anywhere; }
 .event-planner .ev-sched .bx-phase .ev-dl-tag::before { content: "☀ "; font-weight: 400; }
+.event-planner .ev-sched .bx-phase .ev-dl-tag[data-daylight-tag="afterDark"]::before, .event-planner .ev-sched .bx-phase .ev-dl-tag[data-daylight-tag="beforeRise"]::before { content: "☾ "; }
 .event-planner .ev-sched .bx-phase .ps { grid-row: 4; grid-column: 1 / -1; margin-top: 6px; font-size: 13.5px; line-height: 1.3; min-width: 0; }
 .event-planner .ev-sched .bx-phase .ps .bx-st { align-items: baseline; }
 .event-planner .ev-sched .bx-phase .ps .bx-st::before { transform: translateY(1px); }
@@ -968,10 +969,13 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 /* flagged hours: labelled brackets; red only for the highest level */
 .evc-flag path{fill:none;stroke:var(--text);stroke-width:1.6}.evc-flag text{font:700 12.5px var(--bx-font);fill:var(--text)}
 .evc-flag-high path{stroke:#d12f2f;stroke-width:2.2}.evc-flag-high text{fill:#d12f2f}
-/* lightning potential: discrete blocks in violet steps, labelled (not alert colours) */
-.evc-tier{stroke:none}.evc-tier-1{fill:#d9d1f0}.evc-tier-2{fill:#b3a3e3}.evc-tier-3{fill:#7a5cc8}.evc-tier-4{fill:#4a2f9e}
-.evc-key .k-tier{width:14px;height:14px;border-radius:2px}.evc-key .k-t1{background:#d9d1f0}.evc-key .k-t2{background:#b3a3e3}.evc-key .k-t3{background:#7a5cc8}.evc-key .k-t4{background:#4a2f9e}
-.evc-tiertext{font:700 12px var(--bx-font);fill:#fff;paint-order:stroke;stroke:#2b1f55;stroke-width:2.5px}
+/* lightning potential: discrete blocks on the shared --lt-* scale (assets/ops.css), each with its tier word, so the
+   tier never rests on colour alone; bar height carries the order too. Low is outlined (pale on a light page). */
+.evc-tier{stroke:none}.evc-tier-1{fill:var(--lt-low);stroke:var(--lt-edge);stroke-width:1}.evc-tier-2{fill:var(--lt-marginal);stroke:var(--lt-edge);stroke-width:1}.evc-tier-3{fill:var(--lt-elevated);stroke:var(--lt-edge);stroke-width:1}.evc-tier-4{fill:var(--lt-high)}
+.evc-key .k-tier{width:14px;height:14px;border-radius:2px;box-sizing:border-box}.evc-key .k-t1{background:var(--lt-low);border:1px solid var(--lt-edge)}.evc-key .k-t2{background:var(--lt-marginal);border:1px solid var(--lt-edge)}.evc-key .k-t3{background:var(--lt-elevated);border:1px solid var(--lt-edge)}.evc-key .k-t4{background:var(--lt-high)}
+.evc-key .k-tnone{background:none;border:1.5px dashed var(--lt-none)}
+.evc-lightning .evc-gap{fill:none;stroke:var(--lt-none);stroke-width:1.5;stroke-dasharray:4 3;opacity:1}
+.evc-tiertext{font:700 12px var(--bx-font);fill:var(--lt-ink)}.evc-tiertext.evc-tt4{fill:var(--lt-ink-high);paint-order:stroke;stroke:#5a0f16;stroke-width:2px}
 .evc-limittext{font-size:12.5px}
 @media(max-width:600px){.evc-val>b{font-size:23px}.evc-card h3{font-size:16px}.evc-legend{font-size:12.5px;gap:3px 10px}.evc-hour{font-size:15px}.evc-axis{font-size:13.5px}}
 .evc-share{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0 0}.evc-share .bx-note{flex-basis:100%;margin:0}
@@ -1029,6 +1033,8 @@ body[data-view="upcoming"] #picker { visibility: hidden; }
 @media (max-width: 600px) { .event-planner .ev-zone .ev-zone-long { display: none; } .event-planner .ev-zone .ev-zone-short { display: inline; } }
 .ev-schedule .ev-dl-tag { display: block; margin-top: 3px; font-size: 12.5px; font-style: normal; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
 .ev-schedule .ev-dl-tag::before { content: "☀ "; font-weight: 400; }
+/* a dark part ("After dark", "Before sunrise") gets the moon, not the sun (heads-up #84 8231473365) */
+.ev-schedule .ev-dl-tag[data-daylight-tag="afterDark"]::before, .ev-schedule .ev-dl-tag[data-daylight-tag="beforeRise"]::before { content: "☾ "; }
 /* the marks line wraps between its parts on a phone; "(☀↓ just after the 5 PM label)" stays together */
 .ev-dl-marks .ev-dl-seg { white-space: normal; }
 .ev-dl-marks .ev-dl-col { white-space: nowrap; }

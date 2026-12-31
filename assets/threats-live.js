@@ -7,7 +7,8 @@
   const F = window.ThreatsFeeds, D = window.SevereDailyCore;
   const MODEL_BASE = "https://raw.githubusercontent.com/WxMan33/forecast-ops/main/assets/severe-daily/"; // the Severe viewer's published feed
   const alerts = F.createAlertStore(), outlooks = { 1: F.createOutlookStore(1), 2: F.createOutlookStore(2), 3: F.createOutlookStore(3) };
-  const ero = { 1: F.createEROStore(1), 2: F.createEROStore(2), 3: F.createEROStore(3) };
+  /* WPC excessive rainfall, Days 1-5 (WPC issues Days 4-5 too; same service, layers 3 and 4, or /api/wpc/ero/day4-5) */
+  const ERO_DAYS = [1, 2, 3, 4, 5], ero = Object.fromEntries(ERO_DAYS.map((d) => [d, F.createEROStore(d)]));
   /* SPC fire weather outlooks: wind/RH and dry thunderstorm parts for Days 1-8 (Days 3-8 probabilistic) */
   const FIRE_DAYS = [1, 2, 3, 4, 5, 6, 7, 8], FIRE_PARTS = ["windrh", "dryt"];
   const fire = {}; for (const d of FIRE_DAYS) fire[d] = { windrh: F.createFireStore(d, "windrh"), dryt: F.createFireStore(d, "dryt") };
@@ -210,10 +211,10 @@
     outlookCache.pending = (async () => {
       const now = Date.now(), errs = {};
       const shared = [fresh(outlooks[1].sourceInfo()) ? null : refreshOutlooks(), fresh(ero[1].sourceInfo()) ? null : refreshERO(), fresh(fire[1].windrh.sourceInfo(), 30) ? null : refreshFire(), nhc.lastOk && Date.now() - Date.parse(nhc.lastOk) < 30 * 60e3 ? null : refreshNHC()].filter(Boolean);
-      const [, wssiR, aqR, spc48, ero45, alertsR, gridR, gaugeR] = await Promise.allSettled([
+      const [, wssiR, aqR, spc48, , alertsR, gridR, gaugeR] = await Promise.allSettled([
         Promise.allSettled(shared), wssiFor(+lat, +lon), air ? aqFor(+lat, +lon) : null,
         Promise.all([4, 5, 6, 7, 8].map((d) => get(F.DAY48_URL(d), "json").then((j) => F.parseDay48(j, d)).catch((e) => ({ day: d, failed: true, error: e.message })))),
-        Promise.all([4, 5].map((d) => get(wpcUrl(d), "json").then((j) => { const r = F.parseERO(j, d, NWS.mode === "function" ? "wpc" : "mapservice"); return { day: d, products: r.products, validStart: r.validStart, validEnd: r.validEnd }; }).catch((e) => ({ day: d, failed: true, error: e.message })))),
+        Promise.resolve([]), // Days 4-5: refreshed with Days 1-3 above, read from the same stores
         get(nwsUrl("https://api.weather.gov/alerts/active?point=" + pt), "json"),
         venueForecast(lat, lon), gaugesIn([+lon - 0.5, +lat - 0.38, +lon + 0.5, +lat + 0.38])]);
       const spcDay = (d) => { const c = outlooks[d].current(now), i = outlooks[d].sourceInfo(); return { state: i.lastOk ? "ok" : "failed", products: c.products.map((p) => ({ ...p, day: d })) }; };
@@ -225,7 +226,7 @@
       const data = { at: new Date(now).toISOString(),
         states: { gauges: gaugeR.status === "fulfilled" ? "ok" : "failed", spc: { 1: s123[0].state, 2: s123[1].state, 3: s123[2].state }, fire: fire[1].windrh.sourceInfo().lastOk ? "ok" : "failed", wssi: wssi.state === "ok" || wssi.lastOk ? "ok" : "failed", grid: grid ? "ok" : "failed", alerts: alertsR.status === "fulfilled" ? "ok" : "failed", aq: air ? aq.fcst && aq.fcst.state : "skipped" },
         spc: s123.flatMap((x) => x.products), spcDayStart: { 1: (s123[0].products[0] || {}).validStart, 2: (s123[1].products[0] || {}).validStart, 3: (s123[2].products[0] || {}).validStart },
-        spc48: spc48.status === "fulfilled" ? spc48.value : [], ero: [...[1, 2, 3].map(eroDay), ...(ero45.status === "fulfilled" ? ero45.value : [])], fire: fireP, wssi: [...wins.values()],
+        spc48: spc48.status === "fulfilled" ? spc48.value : [], ero: ERO_DAYS.map(eroDay), fire: fireP, wssi: [...wins.values()],
         nhc: nhc.products || [], aq: air ? aq.products.filter((p) => p.kind === "aqfcst") : [], gauges: gaugeR.status === "fulfilled" ? gaugeR.value : [], alerts: alertsR.status === "fulfilled" ? (alertsR.value.features || []).map((f) => f.properties) : [],
         grid, gridInfo: gridR.status === "fulfilled" ? { office: gridR.value.office, cell: gridR.value.grid, updated: gridR.value.updated } : null,
         errors: { alerts: alertsR.status === "rejected" ? alertsR.reason.message : null, grid: gridR.status === "rejected" ? gridR.reason.message : null } };
@@ -313,7 +314,7 @@
     emit();
   }
   async function refreshERO() {
-    await Promise.all([1, 2, 3].map(async (d) => {
+    await Promise.all(ERO_DAYS.map(async (d) => {
       const tried = nowIso(), meta = {};
       try {
         const body = await get(wpcUrl(d), "json", meta);
@@ -528,11 +529,11 @@
     const ps = alerts.products(now), ai = alerts.sourceInfo();
     const mdList = md.products.filter((p) => p.expires == null || Date.parse(p.expires) > now);
     const o = { 1: outlooks[1].current(now), 2: outlooks[2].current(now), 3: outlooks[3].current(now) };
-    const e = { 1: ero[1].current(now), 2: ero[2].current(now), 3: ero[3].current(now) };
+    const e = Object.fromEntries(ERO_DAYS.map((d) => [d, ero[d].current(now)]));
     const wsp = wssi.products.filter((p) => Date.parse(p.validEnd) > now);
     const fireP = FIRE_DAYS.flatMap((d) => FIRE_PARTS.flatMap((part) => fire[d][part].current(now).products));
     const lsrP = lsr.products.filter((p) => now - Date.parse(p.observed) < 24 * 3600e3 && Date.parse(p.observed) <= now + 5 * 60e3);
-    const products = [...gauges.byId.values(), ...lsrP, ...ps.filter((p) => p.status === "active" || p.status === "lapsed").map(withZones), ...wsp, ...mdList, ...o[1].products, ...o[2].products, ...o[3].products, ...e[1].products, ...e[2].products, ...e[3].products, ...fireP, ...nifc.products, ...hms.products, ...aq.products, ...nhc.products, ...tcw.products, ...av.products, ...enr.products, ...faa.products];
+    const products = [...gauges.byId.values(), ...lsrP, ...ps.filter((p) => p.status === "active" || p.status === "lapsed").map(withZones), ...wsp, ...mdList, ...o[1].products, ...o[2].products, ...o[3].products, ...ERO_DAYS.flatMap((d) => e[d].products), ...fireP, ...nifc.products, ...hms.products, ...aq.products, ...nhc.products, ...tcw.products, ...av.products, ...enr.products, ...faa.products];
     const src = (info, count, extra) => ({ state: info.state === "ok" ? "ok" : "failed", lastOk: info.lastOk, count, error: info.error, ...extra });
     return {
       live: true, clock: new Date(now).toISOString(), products,
@@ -545,6 +546,8 @@
         day3: src(outlooks[3].sourceInfo(), o[3].products.length, { outlook: o[3].status, validEnd: o[3].validEnd }),
         ero1: src(ero[1].sourceInfo(), e[1].products.length, { outlook: e[1].status, validEnd: e[1].validEnd, issued: e[1].issued, via: ero[1].sourceInfo().via }),
         ero2: src(ero[2].sourceInfo(), e[2].products.length, { outlook: e[2].status, validEnd: e[2].validEnd, issued: e[2].issued, via: ero[2].sourceInfo().via }),
+        ero4: src(ero[4].sourceInfo(), e[4].products.length, { outlook: e[4].status, validEnd: e[4].validEnd, issued: e[4].issued, via: ero[4].sourceInfo().via }),
+        ero5: src(ero[5].sourceInfo(), e[5].products.length, { outlook: e[5].status, validEnd: e[5].validEnd, issued: e[5].issued, via: ero[5].sourceInfo().via }),
         wssip: wssi.state === "never" || (wssiPending && !wssi.lastOk) ? { state: "pending", lastOk: null, count: 0 } : src({ state: wssi.state === "ok" ? "ok" : "failed", lastOk: wssi.lastOk, error: wssi.error }, wsp.length, { validEnd: wssi.reachEnd, issued: wssi.issued, unavailable: wssi.unavailable || [] }),
         ...fireSources(now),
         awc: av.state === "never" ? { state: av.key ? "pending" : "na", lastOk: null, count: 0 } : { state: av.state, lastOk: av.lastOk, count: av.products.length, error: av.error },

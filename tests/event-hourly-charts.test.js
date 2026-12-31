@@ -33,6 +33,16 @@ console.log(`ok - ${n} hourly chart type checks passed`);
     assert(ok, `${P.name} palette contrast ${JSON.stringify(r)}`); n++;
     console.log(`  ${P.name}: text ${r.text.toFixed(1)}, muted ${r.muted.toFixed(1)}, lines ${r.lines.toFixed(1)}, band labels ${r.bands.toFixed(1)}, chance line over bands ${r.popOverBands.toFixed(1)}, lightning labels ${r.tiers.toFixed(1)}`);
   }
+  /* a tier block too faint to see on the panel (< 3:1) is outlined, in the TV image and on the page (WCAG 1.4.11): light Low, Marginal (ws3) and Elevated */
+  for (const P of Object.values(X.PALETTES)) for (const v of [1, 2, 3, 4]) {
+    if (ratio(P.tier[v], P.panel) >= 3) continue;
+    assert(P.tierEdge && (P.edged || []).includes(v) && ratio(P.tierEdge, P.panel) >= 3, `${P.name}: tier ${v} is ${ratio(P.tier[v], P.panel).toFixed(2)}:1 on the panel and needs an outline`); n++;
+  }
+  const css = require("fs").readFileSync(require("path").join(__dirname, "../assets/beta.css"), "utf8");
+  for (const v of new Set(Object.values(X.PALETTES).flatMap((P) => P.edged || []))) {
+    assert(new RegExp(`\\.evc-tier-${v}\\{[^}]*stroke:var\\(--lt-edge\\)`).test(css), `page chart: tier ${v} block outlined with --lt-edge`); n++;
+    assert(new RegExp(`\\.k-t${v}\\{[^}]*border:[^;}]*var\\(--lt-edge\\)`).test(css), `page legend: tier ${v} swatch outlined with --lt-edge`); n++;
+  }
   console.log(`ok - ${n} checks including TV palette contrast`);
 }
 

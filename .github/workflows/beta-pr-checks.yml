@@ -93,6 +93,8 @@ jobs:
         run: node tools/winter-ptype-strip-check.js
       - name: Winter status chip says NO DATA when no source loads (commercial profile; simulated network)
         run: node tools/winter-no-data-check.js
+      - name: Winter on the commercial profile (lead card, NBM snow odds as published, NWS and models' own amounts, day by day, type; no Open-Meteo; phone)
+        run: node tools/winter-commercial-check.js
       - name: Thunder NBM times when the NWS zone is unknown (UTC, said so; never Eastern by default; simulated network)
         run: node tools/thunder-tz-check.js
       - name: Winter site timeline prototype (synthetic Dec 24 snow and snow-to-ice cases; nearby sites; phone and 320 px; simulated network)
