@@ -39,7 +39,8 @@ def _sigmoid(z):
 def fit_logistic(rows, y, names, c=1.0, tol=1e-8, max_iter=100):
     """L2-regularised logistic regression: minimises mean log-loss + (1/(2 C n)) * |w|^2 (the intercept is not penalised),
     on features standardised with the training rows only. Solved by Newton's method (IRLS) with step halving, iterated
-    until the largest gradient component is below `tol` or the Newton step is below 1e-10 (converged to rounding); a fit that doesn't converge in `max_iter` steps raises
+    until the largest gradient component is below `tol`, or the Newton step is below 1e-10 with the gradient below 1e-6
+    (converged to rounding). A step that raises the loss is never accepted. A fit that doesn't converge in `max_iter` steps raises
     RuntimeError (ws12 item 2: solver accuracy, not tuning; C stays fixed). The model records the iteration count."""
     n0 = len(rows)
     mu = [sum(r[nm] for r in rows) / n0 for nm in names]
@@ -73,14 +74,18 @@ def fit_logistic(rows, y, names, c=1.0, tol=1e-8, max_iter=100):
         if gmax < tol:
             return {"names": names, "mu": mu, "sd": sd, "w": beta[1:], "b": beta[0], "iterations": it - 1, "grad_max": gmax}
         step = _solve(h, g)
-        if max(abs(s) for s in step) < 1e-10:
+        if max(abs(s) for s in step) < 1e-10:  # converged to rounding, but only near a stationary point (ws12 nit 2)
+            if gmax >= 1e-6:
+                raise RuntimeError("Newton step vanished with gradient %.3g still large" % gmax)
             return {"names": names, "mu": mu, "sd": sd, "w": beta[1:], "b": beta[0], "iterations": it - 1, "grad_max": gmax}
         f0, t_ = loss(beta), 1.0
         while True:
             new = [bi - t_ * si for bi, si in zip(beta, step)]
-            if loss(new) <= f0 or t_ < 1e-8:
+            if loss(new) <= f0:
                 break
             t_ /= 2.0
+            if t_ < 1e-8:  # never accept a step that raises the loss (ws12 nit 1)
+                raise RuntimeError("line search failed: no step lowers the loss")
         beta = new
     raise RuntimeError("logistic fit did not converge in %d Newton steps" % max_iter)
 

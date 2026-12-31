@@ -110,6 +110,21 @@ try:
     check("r2: near-separable data with a weak penalty still converges (step halving)", True)
 except RuntimeError:
     check("r2: near-separable data with a weak penalty still converges (step halving)", False)
+_solve0 = K._solve
+_nr, _ny = [u["x"] for u in units], [u["y"] for u in units]
+K._solve = lambda h, g: [-x for x in _solve0(h, g)]  # an uphill step: the line search must refuse it, not accept it
+try:
+    K.fit_logistic(_nr, _ny, W.E5_CAND)
+    check("r2 nit 1: a failed line search raises instead of accepting a step that raises the loss", False)
+except RuntimeError as e:
+    check("r2 nit 1: a failed line search raises instead of accepting a step that raises the loss", "line search" in str(e))
+K._solve = lambda h, g: [0.0] * len(g)  # a vanishing step far from the optimum must not count as converged
+try:
+    K.fit_logistic(_nr, _ny, W.E5_CAND)
+    check("r2 nit 2: a vanishing step with a large gradient raises", False)
+except RuntimeError:
+    check("r2 nit 2: a vanishing step with a large gradient raises", True)
+K._solve = _solve0
 _pf = K.power_floor
 K.power_floor = lambda *a, **kw: False
 check("r2: null_check fails if any dataset is underpowered", not K.null_check(W.E5_BASE, W.E5_CAND, n=2)[0])

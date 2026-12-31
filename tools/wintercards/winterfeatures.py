@@ -99,9 +99,15 @@ def layer_mean(profile, key, top=2000.0):
 
 
 def snsq(profile, t2_c, rh2):
-    """Snow squall parameter, Banacos et al. (2014) JOM 2(12) eq. (1), read from the article:
-    ((mean RH sfc-2 km - 60%) / 15%) * ((4 K - (theta_e at 2 km - theta_e at sfc)) / 4 K) * (mean wind sfc-2 km / 9 m/s);
-    zero if either of the first two factors is negative, and zero where the 2 m wet-bulb exceeds 1 C.
+    """Snow squall parameter: Banacos, P. C., A. N. Loconto and G. A. DeVoir, 2014: Snow squalls: forecasting and hazard
+    mitigation. J. Operational Meteor., 2 (12), 130-151, doi:10.15191/nwajom.2014.0212. Eq. (1), read from the rendered
+    article page (PDF page 13), because the PDF text layer garbles it. Term by term, as implemented here:
+      SNSQ = F_RH * F_THE * F_WIND, where
+      F_RH   = (RHbar - 60 %) / 15 %,    RHbar = mean relative humidity, surface (2 m) to 2 km AGL (height-weighted, layer_mean);
+      F_THE  = (4 K - dTHE) / 4 K,       dTHE  = theta_e at 2 km AGL minus theta_e at the surface (2 m), Bolton (1980);
+      F_WIND = Vbar / 9 m s-1,           Vbar  = mean wind speed, surface to 2 km AGL (height-weighted, layer_mean);
+      SNSQ = 0 if F_RH < 0 or F_THE < 0 (either or both), and
+      SNSQ = 0 where the 2 m wet-bulb temperature exceeds 1 C (Stull 2011 wet-bulb from 2 m T and RH).
     profile: ascending levels [{'z' (m AGL), 't_k', 'rh', 'p', 'u', 'v'}], first level at the surface (2 m). Returns None if incomplete."""
     if not profile or profile[0]["z"] > 10.0 or any(lv.get(k) is None for lv in profile for k in ("z", "t_k", "rh", "p", "u", "v")):
         return None
