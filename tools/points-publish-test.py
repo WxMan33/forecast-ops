@@ -20,13 +20,38 @@ if sys.argv[1:2] == ["--as-checker"]:   # stands in for `python tools/noaa-point
     fc = importlib.util.module_from_spec(spec); spec.loader.exec_module(fc)
     sys.exit(fc.main(sys.argv[2:]))
 
+def _log(what):   # the order of the GEM steps, for the licence-preflight ordering checks
+    with open(os.environ["FAKE_LOG"], "a") as f: f.write(what + "\n")
+def _runs(): return json.loads(Path(os.environ["FAKE_RUNS"]).read_text())
+
 if sys.argv[1:2] == ["--as-collector"]:   # stands in for tools/noaa-points.py: writes this job's fixture, or fails
     a = sys.argv[2:]; out = Path(a[a.index("--out") + 1]); model = a[a.index("--model") + 1]
-    spec = json.loads(Path(os.environ["FAKE_RUNS"]).read_text()).get(out.name)
+    spec = _runs().get(out.name)
+    if model == "gem": _log("manifest" if "--manifest" in a else "read")
     if spec is None or spec == "fail": sys.exit(1)
+    if "--manifest" in a:   # tools/intl-points.py --manifest: the preflight manifest of the files it would read, nothing else
+        if spec == "none-newer": sys.exit(4)
+        Path(a[a.index("--manifest") + 1]).write_text(json.dumps({"action": "download", "scope": "P", "data": ["https://dd.weather.gc.ca/x"]}))
+        sys.exit(0)
     (out / model).mkdir(parents=True, exist_ok=True)
+    if spec == "none-newer": sys.exit(4)   # tools/intl-points.py: no newer complete cycle announced
     (out / model / "latest.json").write_text(json.dumps(spec))
     sys.exit(0)
+
+if sys.argv[1:2] == ["--as-gem-listen"]:   # stands in for `python tools/gem_amqp.py listen --seconds N --out F`
+    a = sys.argv[2:]; Path(a[a.index("--out") + 1]).write_text(""); _log("listen")
+    sys.exit(1 if _runs().get("gem-listen") == "fail" else 0)
+
+if sys.argv[1:2] == ["--as-preflight"]:   # stands in for `python -I tools/licence/preflight.py check --manifest M --audit A [--strict-env]`
+    a = sys.argv[3:]; action = json.loads(Path(a[a.index("--manifest") + 1]).read_text())["action"]
+    _log(f"preflight:{action}" + (":strict" if "--strict-env" in a else ""))
+    refused = _runs().get("refuse") == action
+    with open(a[a.index("--audit") + 1], "a") as f: f.write(json.dumps({"action": action, "decision": "REFUSE" if refused else "ALLOW"}) + "\n")
+    sys.exit(1 if refused else 0)
+
+if sys.argv[1:2] == ["--as-pip"]:   # `python -m venv V`, `V/bin/python -m pip install|uninstall ...`: logged, nothing installed
+    _log(" ".join(sys.argv[3:5]) if sys.argv[3] == "pip" else "venv")
+    sys.exit(1 if sys.argv[3:5] == ["pip", "install"] and _runs().get("gem-install") == "fail" else 0)
 
 fails = []
 def check(ok, what):
@@ -58,7 +83,8 @@ _ev = WF[WF.index("- name: Keep this run's files as evidence"):]; _ev = _ev[:_ev
 EVIDENCE_PATHS = [l.strip() for l in _ev[_ev.index("path: |") + 7:_ev.index("if-no-files-found") if "if-no-files-found" in _ev else None].splitlines() if l.strip()]
 EVIDENCE = []
 
-def run_step(published, runs, now="2026-12-30T18:00:00Z", schedule=GFS_TIMES):
+CALLS, AUDIT = [], []
+def run_step(published, runs, now="2026-12-30T18:00:00Z", schedule=GFS_TIMES, step=None):
     """Runs the step in a fresh folder. published: {job: feed} already in feeds/points; runs: {job: feed | "fail"}.
     Returns (exit code, stdout, {job: published feed after}, status.txt, step summary)."""
     d = Path(tempfile.mkdtemp()); (d / "tools").symlink_to(HERE); (d / "feeds/points").mkdir(parents=True)
@@ -69,12 +95,20 @@ def run_step(published, runs, now="2026-12-30T18:00:00Z", schedule=GFS_TIMES):
 case "$1" in
   tools/noaa-points.py) shift; exec {sys.executable} {HERE / 'points-publish-test.py'} --as-collector "$@" ;;
   tools/noaa-points-test.py) shift; exec {sys.executable} {HERE / 'points-publish-test.py'} --as-checker "$@" ;;
+  tools/intl-points.py) shift; exec {sys.executable} {HERE / 'points-publish-test.py'} --as-collector "$@" ;;
+  tools/gem_amqp.py) shift 2; exec {sys.executable} {HERE / 'points-publish-test.py'} --as-gem-listen "$@" ;;
+  -m) exec {sys.executable} {HERE / 'points-publish-test.py'} --as-pip "$@" ;;
+  -I) if [ "$2" = tools/licence/preflight.py ]; then shift 2; exec {sys.executable} {HERE / 'points-publish-test.py'} --as-preflight "$@"; fi
+      exec {sys.executable} "$@" ;;
   *) exec {sys.executable} "$@" ;;
 esac
 """)
-    (d / "bin/python").chmod(0o755); (d / "step.sh").write_text(STEP); (d / "summary.md").write_text("")
+    (d / "bin/python").chmod(0o755); (d / "step.sh").write_text(step or STEP); (d / "summary.md").write_text("")
+    (d / "venv/bin").mkdir(parents=True); (d / "venv/bin/python").symlink_to(d / "bin/python")   # GEM's venv (tools/gem-collect.sh)
+    if runs.get("gem-sr3") != "missing": (d / "venv/bin/sr3").write_text("#!/bin/sh\n"); (d / "venv/bin/sr3").chmod(0o755)
     env = {**os.environ, "PATH": f"{d / 'bin'}:{os.environ['PATH']}", "SCHEDULE": schedule, "ECMWF_ENS": "on",
-           "FAKE_RUNS": str(d / "runs.json"), "NOW": now, "GITHUB_STEP_SUMMARY": str(d / "summary.md")}
+           "FAKE_RUNS": str(d / "runs.json"), "FAKE_LOG": str(d / "calls.log"), "GEM_VENV": str(d / "venv"),
+           "RUNNER_TEMP": str(d / "tmp"), "NOW": now, "GITHUB_STEP_SUMMARY": str(d / "summary.md")}
     env.pop("POINTS_CHECK", None)
     r = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", str(d / "step.sh")], cwd=d, env=env,
                        capture_output=True, text=True, timeout=300)
@@ -85,6 +119,10 @@ esac
     status = (d / "out/status.txt").read_text() if (d / "out/status.txt").exists() else ""
     global EVIDENCE   # what the evidence step's paths match in this run's folder
     EVIDENCE = sorted(str(x.relative_to(d)) for pat in EVIDENCE_PATHS for x in d.glob(pat) if x.is_file())
+    global CALLS
+    CALLS = (d / "calls.log").read_text().splitlines() if (d / "calls.log").exists() else []
+    global AUDIT
+    AUDIT = [json.loads(l) for l in (d / "out/licence-audit.jsonl").read_text().splitlines()] if (d / "out/licence-audit.jsonl").exists() else []
     res = (r.returncode, r.stdout, after, status, (d / "summary.md").read_text())
     shutil.rmtree(d, ignore_errors=True)
     return res
@@ -116,14 +154,15 @@ check(rc == 1 and "every model failed" in out, "every model failed or kept: the 
 
 rc, out, after, st, _ = run_step({}, {"gfs-sites": "fail", "gefs-sites": "fail"})
 check(rc == 1 and "every model failed" in out, "every collector failed: the step fails")
-check(EVIDENCE == ["out/status.txt"], f"and the evidence upload still finds the status file ({EVIDENCE})")
+check(EVIDENCE == ["out/licence-audit.jsonl", "out/status.txt"], f"and the evidence upload still finds the status file ({EVIDENCE})")
 
 rc, out, after, st, _ = run_step({}, {"gfs-sites": feed(C18), "gefs-sites": "fail"})
 check(rc == 0 and after["gfs-sites"]["cycle"] == C18, "nothing published yet: the first good file is published")
-check(EVIDENCE == ["out/gfs-sites/gfs/latest.json", "out/status.txt"], f"the evidence paths match what the step writes ({EVIDENCE})")
-check("if-no-files-found: error" in _ev and "if: always() && steps.collect.outcome != 'skipped'" in _ev
+check(EVIDENCE == ["out/gfs-sites/gfs/latest.json", "out/licence-audit.jsonl", "out/status.txt"], f"the evidence paths match what the step writes ({EVIDENCE})")
+check("if-no-files-found: error" in _ev and "if: always() && (steps.collect.outcome != 'skipped' || steps.probe.outcome != 'skipped')" in _ev
+      and "        id: probe\n" in WF[WF.index("- name: GEM AMQPS probe"):][:200]
       and "        id: collect\n" in WF[WF.index("- name: Collect, check and stage"):][:120],
-      "evidence: a missing file fails the upload, which runs whenever the collect step ran (not for the GEM probe)")
+      "evidence: a missing file fails the upload, which runs whenever the collect step or the GEM probe ran")
 
 # stale: the model keeps running but never moves (here gefs's new run is always the cycle it has). The job is green; only
 # a warning says so. Twice the cadence: GFS and GEFS 6 h, ECMWF 12 h
@@ -164,6 +203,54 @@ hr = feed(C18); hr["model"] = "hrrr"
 rc, out, after, st, _ = run_step({}, {"hrrr-sites": hr, "nbm-sites": "fail", "hrrr-snowmaking-region": hr}, schedule=HRRR_TIMES)
 check(after.get("hrrr-sites", {}).get("cycle") == C18 and "hrrr-snowmaking-region" not in after and "hrrr-snowmaking-region: FAILED (feed validation)" in st,
       "points.json's sites under the region job: refused there, published as hrrr-sites")
+
+# GEM (ws9): in the 5:35 run, from the AMQPS announcements. A newer cycle is published like any model's; no newer cycle
+# announced (intl-points exit 4) is unchanged and counts as a success; a failed listen or collector is FAILED
+gem = lambda c: {**feed(c), "model": "gem", "method": "intl-points-v1", "license": "ECCC-End-Use",   # as tools/intl-points.py writes it
+                 "attribution": "Data Source: Environment and Climate Change Canada", "licenseUrl": "https://eccc-msc.github.io/open-data/en/licence/",
+                 "changeNotice": "point-extracted and processed by Forecast Ops; not an official ECCC product"}
+rc, out, after, st, _ = run_step({"gem-sites": gem(C12)}, {"gfs-sites": "fail", "gefs-sites": "fail", "gem-sites": gem("2026-12-31T00:00:00Z")})
+check(rc == 0 and after["gem-sites"]["cycle"] == "2026-12-31T00:00:00Z" and "gem-sites: updated to 2026-12-31T00:00:00Z" in st,
+      f"GEM: a newer announced cycle replaces the published file ({st.splitlines()[-1:]})")
+check(EVIDENCE.count("out/gem-sites/gem/latest.json") == 1, f"GEM: its run file is kept as evidence ({EVIDENCE})")
+rc, out, after, st, _ = run_step({"gem-sites": gem(C12)}, {"gfs-sites": "fail", "gefs-sites": "fail", "gem-sites": "none-newer"})
+check(rc == 0 and after["gem-sites"]["cycle"] == C12 and "gem-sites: unchanged (no newer complete cycle announced)" in st,
+      "GEM: no newer complete cycle announced: unchanged, the published file stays, and the step is not failed")
+rc, out, after, st, _ = run_step({"gem-sites": gem(C12)}, {"gfs-sites": feed(C18), "gefs-sites": "fail", "gem-sites": gem("2026-12-31T00:00:00Z"), "gem-listen": "fail"})
+check(rc == 0 and after["gem-sites"]["cycle"] == C12 and "gem-sites: FAILED (collector error)" in st and "gfs-sites: updated" in st,
+      "GEM: a failed listen is FAILED, nothing is read, and the other models still publish")
+rc, out, after, st, _ = run_step({"gem-sites": gem(C12)}, {"gfs-sites": "fail", "gefs-sites": "fail", "gem-sites": {**gem("2026-12-31T00:00:00Z"), "changeNotice": ""}})
+check(after["gem-sites"]["cycle"] == C12 and "gem-sites: FAILED (feed validation)" in st, "GEM: a file without its ECCC terms (change notice) is refused at publish")
+rc, out, after, st, _ = run_step({"gem-sites": gem(C12)}, {"gfs-sites": feed(C18), "gefs-sites": "fail", "gem-sites": "fail"})
+check(after["gem-sites"]["cycle"] == C12 and "gem-sites: FAILED (collector error)" in st, "GEM: a failed collector is FAILED, the last good file stays")
+# GEM's licence preflight (tools/licence, r21; tools/gem-collect.sh): each check runs immediately before what it guards, a
+# refusal stops there (nothing past it runs), and every decision is in the run's audit file
+GEM_ORDER = ["preflight:build", "venv", "pip install", "pip uninstall", "preflight:run:strict", "listen", "manifest",
+             "preflight:download:strict", "read"]
+rc, out, after, st, _ = run_step({"gem-sites": gem(C12)}, {"gfs-sites": "fail", "gefs-sites": "fail", "gem-sites": gem("2026-12-31T00:00:00Z")})
+check(CALLS == GEM_ORDER, f"GEM: the pins are checked before the install, the strict venv before the listen, the exact files before the read ({CALLS})")
+check([x["action"] for x in AUDIT] == ["build", "run", "download"] and "out/licence-audit.jsonl" in EVIDENCE,
+      f"GEM: the three preflight decisions are kept as evidence ({AUDIT})")
+for action, stop in (("build", "venv"), ("run", "listen"), ("download", "read")):
+    rc, out, after, st, _ = run_step({"gem-sites": gem(C12)}, {"gfs-sites": feed(C18), "gefs-sites": "fail", "gem-sites": gem("2026-12-31T00:00:00Z"), "refuse": action})
+    check(CALLS == GEM_ORDER[:GEM_ORDER.index(stop)] and after["gem-sites"]["cycle"] == C12 and "gfs-sites: updated" in st
+          and "gem-sites: FAILED (refused by the licence preflight)" in st and AUDIT[-1] == {"action": action, "decision": "REFUSE"},
+          f"GEM: a {action} refusal stops before '{stop}', is FAILED, and the other models still publish ({CALLS})")
+rc, out, after, st, _ = run_step({"gem-sites": gem(C12)}, {"gfs-sites": "fail", "gefs-sites": "fail", "gem-sites": "none-newer"})
+check(CALLS == GEM_ORDER[:GEM_ORDER.index("preflight:download:strict")], f"GEM: no newer cycle: nothing to check or read ({CALLS})")
+rc, out, after, st, _ = run_step({"gem-sites": gem(C12)}, {"gfs-sites": feed(C18), "gefs-sites": "fail", "gem-sites": gem("2026-12-31T00:00:00Z"), "gem-sr3": "missing"})
+check("listen" not in CALLS and "gem-sites: FAILED (collector error)" in st,
+      "GEM: sr3 missing from the venv is FAILED, never unchanged")
+rc, out, after, st, _ = run_step({"gem-sites": gem(C12)}, {"gfs-sites": feed(C18), "gefs-sites": "fail", "gem-sites": gem("2026-12-31T00:00:00Z"), "gem-install": "fail"})
+check(CALLS == GEM_ORDER[:3] and "gem-sites: FAILED (collector error)" in st, f"GEM: a failed install is FAILED ({CALLS})")
+PROBE = step_block(WF, "GEM AMQPS probe (manual, nothing published)")
+rc, out, after, st, _ = run_step({}, {"gem-probe": gem("2026-12-31T00:00:00Z")}, step=PROBE)
+check(rc == 0 and CALLS == GEM_ORDER and "out/licence-audit.jsonl" in EVIDENCE and "gem probe: exit 0" in st,
+      f"GEM probe: the same three checks, in order, kept as evidence ({CALLS})")
+rc, out, after, st, _ = run_step({}, {"gem-probe": gem("2026-12-31T00:00:00Z"), "refuse": "download"}, step=PROBE)
+check(rc != 0 and "read" not in CALLS and "exit 5" in st, f"GEM probe: a refusal fails the probe and nothing is read ({CALLS})")
+rc, out, after, st, _ = run_step({}, {"gfs-sites": "fail", "gefs-sites": "fail", "gem-sites": gem(C18)}, schedule=HRRR_TIMES)
+check("gem-sites" not in after and "gem-sites" not in st, "GEM: not in the HRRR run")
 
 # every job the workflow can run has a cadence, so none can go stale without a warning: all of them, from the step's own
 # job selection (the catch-all list, plus ens-sites from the ENS switch), published 100 h ago

@@ -7,6 +7,9 @@ name: Refresh NOAA point files (feeds/points)
 #     at 5.00 h, Dec 27 18Z to Dec 28 18Z; 5:05 left 5 minutes)                         about 3.5 min
 #   RRFS 3 km (to f084) + RRFS ensemble (5 members, to f060), 00/06/12/18Z, in the same run: both complete about
 #     3.5 h after the cycle (Dec 29 00/06/12Z). Measured on 12Z: 1.0 GB + 2.5 GB a run, about 25 s + 65 s
+#   GEM (ECCC GDPS 15 km) at 00/12Z + 5:35, in the GFS run: its 240 h files land about cycle + 4:48 (Dec 31 00Z 4:48:47,
+#     12Z 4:48:17) and are announced over AMQPS within a minute; ECCC's durable queue (tools/gem_amqp.py, expire 2 d)
+#     holds the announcements until this run drains them, so the run need not be listening as they land (#84 8260088329)
 #   ECMWF at 00/12Z + 8:50, from the Google mirror (Dec 28 00Z: AIFS done 5:32, IFS 7:36, ENS 8:22 after the cycle)
 #     IFS + AIFS about 0.3 GB a run (~0.6 GB/day); ENS adds 3.2 GB a run (~6.4 GB/day), only when ECMWF_ENS is on.
 #     ECMWF open data is CC BY 4.0: every file carries its "© ECMWF" attribution.
@@ -50,13 +53,12 @@ jobs:
         run: python tools/noaa-points-test.py
       - name: GEM AMQPS probe (manual, nothing published)
         if: inputs.gem_probe == 'on'
+        id: probe
         run: |
-          python -m pip install -q --require-hashes -r tools/requirements-gem-amqp.txt
-          python tools/gem_amqp.py listen --seconds 120 --out gem-announced.jsonl
-          echo "announcements: $(grep -c '"url"' gem-announced.jsonl || true)"; cat gem-announced.jsonl   # about 7 lines a cycle (240 h folder, our fields)
-          python tools/gem_amqp.py complete gem-announced.jsonl
-          status=0; python tools/intl-points.py --model gem --announced gem-announced.jsonl --max-hour 2 --out "$RUNNER_TEMP/gem-probe" || status=$?
-          echo "intl-points exit $status (4: no complete cycle announced yet: upstream_unavailable)"
+          # the same licence-checked path as the collector (tools/gem-collect.sh: preflight before install, listen and read)
+          mkdir -p out; status=0; bash tools/gem-collect.sh "$RUNNER_TEMP/gem-probe" --max-hour 2 || status=$?
+          echo "announcements: $(grep -c '"url"' "$RUNNER_TEMP/gem-probe/announced.jsonl" || true)"
+          echo "gem probe: exit $status (4: no complete cycle announced yet; 5: refused by the licence preflight)" | tee out/status.txt
           [ "$status" = 0 ] || [ "$status" = 4 ]
       - name: Collect, check and stage each model on its own
         id: collect
@@ -68,13 +70,13 @@ jobs:
         run: |
           case "$SCHEDULE" in
             "20 2,8,14,20 * * *") jobs="hrrr-sites nbm-sites hrrr-snowmaking-region" ;;
-            "35 5,11,17,23 * * *") jobs="gfs-sites gefs-sites rrfs-sites rrfsens-sites" ;;
+            "35 5,11,17,23 * * *") jobs="gfs-sites gefs-sites rrfs-sites rrfsens-sites gem-sites" ;;
             "50 8,20 * * *") jobs="ifs-sites aifs-sites" ;;
-            *) jobs="hrrr-sites nbm-sites hrrr-snowmaking-region gfs-sites gefs-sites rrfs-sites rrfsens-sites ifs-sites aifs-sites" ;;
+            *) jobs="hrrr-sites nbm-sites hrrr-snowmaking-region gfs-sites gefs-sites rrfs-sites rrfsens-sites gem-sites ifs-sites aifs-sites" ;;
           esac
           if [ "$ECMWF_ENS" = on ] && [[ " $jobs " == *" ifs-sites "* ]]; then jobs="$jobs ens-sites"; fi
           mkdir -p feeds/points out
-          ok=0; failed=0; : > out/status.txt
+          ok=0; failed=0; : > out/status.txt; : > out/licence-audit.jsonl   # both kept as evidence, even on a run without GEM
           for j in $jobs; do
             case "$j" in
               # one HRRR download and decode pass also writes the Snowmaking region when both pick the same cycle. Both use the
@@ -90,6 +92,15 @@ jobs:
             model="${j%%-*}"; dir="out/$j"
             if [ "$j" = hrrr-snowmaking-region ] && [ -f "$dir/$model/latest.json" ]; then
               echo "$j: from the hrrr-sites pass"   # checked and published below exactly like a file of its own
+            elif [ "$j" = gem-sites ]; then
+              # GEM's cycle comes from ECCC's AMQPS announcements, never from polling (ECCC's terms for systematic downloads).
+              # Exit 4: no newer complete cycle announced (at 11/23Z, or 00Z's files not out yet): unchanged, last file kept
+              # tools/gem-collect.sh runs the licence preflight (r21; strict, audited to out/licence-audit.jsonl) before the
+              # install, the listen and the read. Exit 5: refused, nothing past the refused step ran
+              rc=0; bash tools/gem-collect.sh "$dir" --newer-than feeds/points/gem-sites.json || rc=$?
+              if [ "$rc" = 4 ]; then echo "$j: unchanged (no newer complete cycle announced)" >> out/status.txt; ok=$((ok+1)); continue; fi
+              if [ "$rc" = 5 ]; then echo "$j: FAILED (refused by the licence preflight)" >> out/status.txt; failed=$((failed+1)); continue; fi
+              if [ "$rc" != 0 ]; then echo "$j: FAILED (collector error)" >> out/status.txt; failed=$((failed+1)); continue; fi
             elif ! python tools/noaa-points.py $args --workers 12 --out "$dir"; then
               echo "$j: FAILED (collector error)" >> out/status.txt; failed=$((failed+1)); continue; fi
             # checks, publishable, strictly newer cycle (as times), then copy: tools/points-publish.sh, tested offline by
@@ -115,14 +126,15 @@ jobs:
           done
           exit 1
       - name: Keep this run's files as evidence
-        # whenever the collect step ran, even if it failed; not for the GEM probe or when the offline checks stopped the job
-        # before it, since then there is nothing to keep
-        if: always() && steps.collect.outcome != 'skipped'
+        # whenever the collect step or the GEM probe ran, even if it failed (not when the offline checks stopped the job first):
+        # the status, the files, and the licence preflight's audit records (tools/licence; the GEM checks write them)
+        if: always() && (steps.collect.outcome != 'skipped' || steps.probe.outcome != 'skipped')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: noaa-points-run
           path: |
             out/status.txt
             out/**/latest.json
+            out/licence-audit.jsonl
           if-no-files-found: error   # the collect step always writes out/status.txt: if it's missing, the layout changed
           retention-days: 14

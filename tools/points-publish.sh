@@ -33,7 +33,7 @@ PY
 cadence() {
   case "$1" in
     hrrr-sites|hrrr-snowmaking-region|nbm-sites|gfs-sites|gefs-sites|rrfs-sites|rrfsens-sites) echo 6 ;;   # RRFS: --every 6
-    ifs-sites|aifs-sites|ens-sites) echo 12 ;;
+    ifs-sites|aifs-sites|ens-sites|gem-sites) echo 12 ;;   # GEM: 00/12Z
     *) return 1 ;;
   esac
 }

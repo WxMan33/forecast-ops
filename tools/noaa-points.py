@@ -13,7 +13,7 @@ import argparse, concurrent.futures as cf, datetime as dt, hashlib, json, math, 
 from pathlib import Path
 
 UTC = dt.timezone.utc
-UA = {"User-Agent": "forecast-ops point collector"}
+UA = {"User-Agent": "forecast-ops point collector (+github.com/WxMan33/forecast-ops)"}  # the project, not a person (ws11)
 KN = 1.943844492  # knots per m/s
 
 # name -> (GRIB shortName in the .idx, level text, kind). kind: inst | acc | u | v | speed | dir

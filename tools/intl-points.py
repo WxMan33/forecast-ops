@@ -23,7 +23,7 @@ Nothing is relabelled as public domain or CC BY.
 
 Local and read-only: writes only the --out directory. Requires eccodes (2.50.x), numpy and h5py.
 """
-import argparse, concurrent.futures as cf, datetime as dt, email.utils, hashlib, importlib.util, io, math, re, threading, time, urllib.parse
+import argparse, concurrent.futures as cf, datetime as dt, email.utils, hashlib, importlib.util, io, json, math, re, threading, time, urllib.parse
 from pathlib import Path
 
 _spec = importlib.util.spec_from_file_location("noaa_points", Path(__file__).with_name("noaa-points.py"))
@@ -71,11 +71,13 @@ MODELS = {
                        "wind_v_10m": ("WindV_AGL-10m", "10 m", "v"), "wind_gusts_10m": ("WindGust_AGL-10m", "10 m", "inst"),
                        "cloud_cover": ("TotalCloudCover_Sfc", "entire atmosphere", "inst")},
             "none_at_analysis": set(), "cycles": 12,
+            # ECCC End-use Licence (ws11, r21): credit line exact; values are ours, never presented as ECCC's
             "license": "ECCC-End-Use", "attribution": "Data Source: Environment and Climate Change Canada",
-            "licenseUrl": "https://eccc-msc.github.io/open-data/licence/readme_en/",
+            "licenseUrl": "https://eccc-msc.github.io/open-data/en/licence/",
+            "changeNotice": "point-extracted and processed by Forecast Ops; not an official ECCC product",
             "sourceUrl": "https://dd.weather.gc.ca/today/model_gdps/15km/",
             "retrieval": GEM_PROTOTYPE,
-            "terms": "https://eccc-msc.github.io/open-data/licence/readme_en/"},
+            "terms": "https://eccc-msc.github.io/open-data/en/licence/"},
     # UKMO global (10 km): hourly to 54 h, 3-hourly to 144 h, 6-hourly to 168 h (00/12Z; 06/18Z run to about 69 h).
     # Precipitation is published per window (PT01H, PT03H, PT06H) ending at each step. Wind is published as speed
     # and from-direction; u and v are formed from them only so the shared code can write speed and direction.
@@ -564,6 +566,8 @@ def main():
                     "complete cycle is not newer than its cycle (a run that would only repeat the published one)")
     ap.add_argument("--announced", help="GEM: the announcements tools/gem_amqp.py listen wrote; the newest cycle they show "
                     "complete is read, at the announced address. Without --cycle, GEM needs this (no HTTPS polling)")
+    ap.add_argument("--manifest", help="write the licence preflight manifest (tools/licence) for this run: every file URL it "
+                    "would read, scope P; download nothing. The workflow checks it before the read")
     a = ap.parse_args()
     pts = nop.load_points(a.points, a.model)  # sites limited to other collectors (the cvg-r* ring: GEFS and ENS) stay out
     if a.model == "gem" and not a.cycle:
@@ -575,6 +579,12 @@ def main():
     if a.max_hour is not None:
         orig = MODELS[a.model]["hours"]
         MODELS[a.model]["hours"] = lambda c: [h for h in orig(c) if h <= a.max_hour]
+    if a.manifest:
+        m = MODELS[a.model]
+        urls = sorted({m["url"](cycle, f[0], h) for h in m["hours"](cycle) for f in m["fields"].values()})
+        Path(a.manifest).write_text(json.dumps({"job": f"{a.model}-sites {cycle:%Y%m%d%H}", "worker": "noaa-points workflow",
+                                                "action": "download", "scope": "P", "cost_estimate_usd": 0, "data": urls}, indent=1))
+        print(f"{a.model} {cycle:%Y%m%d%H}: manifest of {len(urls)} files written to {a.manifest}; nothing downloaded"); return
     nop.write(a.model, cycle, *build(a.model, cycle, pts, a.workers), a.out)
 
 

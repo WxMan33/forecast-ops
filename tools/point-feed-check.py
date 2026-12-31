@@ -19,7 +19,7 @@ m = importlib.util.module_from_spec(_s); _s.loader.exec_module(m)
 
 def check_feed(path):
     f = json.loads(Path(path).read_text())
-    assert f["schema"] == 2 and f["method"] == "noaa-points-v1"
+    assert f["schema"] == 2 and (f["method"] == "noaa-points-v1" or (f["method"] == "intl-points-v1" and f["model"] == "gem")), (f["method"], f["model"])
     n = len(f["times"])
     assert n and f["points"]
     for p in f["points"]:
@@ -58,7 +58,11 @@ def check_feed(path):
                     for x in mb.get("intervals", {}).get(k, []):
                         s0, e0 = dt.datetime.fromisoformat(x["s"].replace("Z", "+00:00")), dt.datetime.fromisoformat(x["e"].replace("Z", "+00:00"))
                         assert e0 - s0 == dt.timedelta(hours=12) and e0.hour == (0 if k.endswith("max") else 12) and -60 < x["v"] < 55, (k, x)
-    assert f["license"] in ("public-domain", "CC-BY-4.0") and f["accumulation"] == "hour-ending"
+    # ECCC End-use Licence: GEM only (ws11, register r21), with its exact credit, licence link and a processed-by notice
+    if f["license"] == "ECCC-End-Use":
+        assert f["model"] == "gem" and f["attribution"] == "Data Source: Environment and Climate Change Canada", (f["model"], f["attribution"])
+        assert f["licenseUrl"] == "https://eccc-msc.github.io/open-data/en/licence/" and "processed by Forecast Ops" in f.get("changeNotice", ""), "ECCC: licence link and change notice"
+    assert f["license"] in ("public-domain", "CC-BY-4.0", "ECCC-End-Use") and f["accumulation"] == "hour-ending"
     if f["license"] == "CC-BY-4.0": assert "ECMWF" in f["attribution"]
     assert set(f["units"].values()) <= {"°C", "kn", "m/s", "mm", "cm", "m", "%", "°", "J/kg", "K", "hPa", "0/1", "category"}, f["units"]
     for p in f["points"]:

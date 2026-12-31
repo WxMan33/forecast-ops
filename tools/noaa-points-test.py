@@ -707,8 +707,16 @@ assert 'ECMWF_ENS: "on"' in wf and wf.count("ECMWF_ENS:") == 1, "one ENS switch,
 assert '- cron: "50 8,20 * * *"' in wf
 assert jobs_for("50 8,20 * * *", "off") == ["ifs-sites", "aifs-sites"]
 assert jobs_for("50 8,20 * * *", "on") == ["ifs-sites", "aifs-sites", "ens-sites"]
-assert '- cron: "35 5,11,17,23 * * *"' in wf and jobs_for("35 5,11,17,23 * * *", "on") == ["gfs-sites", "gefs-sites", "rrfs-sites", "rrfsens-sites"], \
-    "GFS + GEFS + RRFS + RRFS ensemble at cycle + 5:35 (no new schedule)"
+assert '- cron: "35 5,11,17,23 * * *"' in wf and jobs_for("35 5,11,17,23 * * *", "on") == ["gfs-sites", "gefs-sites", "rrfs-sites", "rrfsens-sites", "gem-sites"], \
+    "GFS + GEFS + RRFS + RRFS ensemble + GEM at cycle + 5:35 (no new schedule)"
+assert "gem-sites" in jobs_for("", "off") and jobs_for("20 2,8,14,20 * * *", "on").count("gem-sites") == 0, "GEM: the 5:35 run and manual runs only"
+# GEM (ws9, #84 8260088329): the cycle comes only from the AMQPS announcements in ECCC's durable queue, never from polling,
+# and a run with no newer complete cycle announced keeps the published file
+_g = wf[wf.index('elif [ "$j" = gem-sites ]; then'):wf.index('elif ! python tools/noaa-points.py')]
+assert 'bash tools/gem-collect.sh "$dir" --newer-than feeds/points/gem-sites.json' in _g and "--cycle" not in _g
+_gc = (Path(__file__).with_name("gem-collect.sh")).read_text()   # the licence-checked GEM run (its order: tools/points-publish-test.py)
+assert "--only-binary=:all: --require-hashes -r tools/requirements-gem-amqp.txt" in _gc and "tools/gem_amqp.py listen --seconds 120" in _gc
+assert '--model gem --announced "$W/announced.jsonl"' in _gc and "--cycle" not in _gc and _gc.count("tools/licence/preflight.py check") == 1
 assert {"rrfs-sites", "rrfsens-sites"} <= set(jobs_for("", "off")), "a manual run collects RRFS too"
 assert 'rrfs-sites|rrfsens-sites) args="--model ${j%-sites} --every 6" ;;' in wf, "RRFS: only the 6-hourly runs reach f084 / f060"
 # RRFS ensemble (ws9): five perturbed members, one per file, hourly to f060, the fields the blend reads
