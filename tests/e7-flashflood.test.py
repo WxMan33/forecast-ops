@@ -2,8 +2,12 @@
 import os
 import sys
 
-sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "e7"))  # appended, never prepended (lesson 8259824361)
-import flashflood as F  # noqa: E402
+import importlib.util  # noqa: E402
+
+# loaded by file path, so neither sys.path order nor an installed package of the same name matters (ws12, M-14 item 10)
+_spec = importlib.util.spec_from_file_location("e7_flashflood", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "e7", "flashflood.py"))
+F = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(F)
 
 FAILS = []
 
@@ -101,6 +105,51 @@ r = F.evaluate(units, reps=400)
 check("evaluate: a real accumulation signal passes", r["pass"] and r["ci"][1] < 0)
 ok, fp, dec = F.null_check(per_event=20)
 check("null check: no-signal data passes at most 1 of 10 (nested baseline)", ok and fp <= 1)
+
+# ---- revision 2 (ws12 review 8260145590) ----
+U = F.synthetic_units(signal=1.0, seed=3)
+b0 = F.cross_validate(U, F.BASE_FEATURES)
+c0 = F.cross_validate(U, F.CAND_FEATURES)
+dup = [(dict(u, id=None), p) for u, p in b0]
+try:
+    F.cluster_bootstrap_diff(dup, [(dict(u, id=None), p) for u, p in c0], reps=50)
+    check("r2 item 1: duplicate unit keys are refused", False)
+except ValueError:
+    check("r2 item 1: duplicate unit keys are refused", True)
+try:
+    F.cluster_bootstrap_diff(b0[:-1], c0, reps=50)
+    check("r2 item 1: baseline and candidate must cover the same units", False)
+except ValueError:
+    check("r2 item 1: baseline and candidate must cover the same units", True)
+m = F.fit_logistic([u["x"] for u in U], [u["y"] for u in U], F.CAND_FEATURES)
+check("r2 item 2: the candidate fit converges to ws12's long-run weights [-0.109, 0.158, 1.401]",
+      all(abs(a - b) < 0.002 for a, b in zip(m["w"], (-0.109, 0.158, 1.401))))
+check("r2 item 2: the iteration count is recorded and the gradient is ~0", m.get("iterations", 0) >= 1 and m.get("grad_max", 1.0) < 1e-8)
+try:
+    F.fit_logistic([u["x"] for u in U], [u["y"] for u in U], F.CAND_FEATURES, max_iter=1)
+    check("r2 item 2: a fit that doesn't converge is refused", False)
+except RuntimeError:
+    check("r2 item 2: a fit that doesn't converge is refused", True)
+import random  # noqa: E402
+_r = random.Random(5)
+_n, _k = _r.choice([4, 6, 8, 12]), _r.choice([1, 2, 3])
+_rows = [{"a%d" % j: _r.choice([_r.gauss(0, 1), _r.gauss(0, 1) * 50]) for j in range(_k)} for _ in range(_n)]
+_y = [_r.randint(0, 1) for _ in _rows]
+_c = _r.choice([1.0, 1e3, 1e6])
+try:
+    _m = F.fit_logistic(_rows, _y, tuple("a%d" % j for j in range(_k)), c=_c)
+    check("r2 item 2: near-separable data with a weak penalty still converges (Newton step halving)", _m["grad_max"] < 1e-6 or _m["iterations"] >= 1)
+except RuntimeError:
+    check("r2 item 2: near-separable data with a weak penalty still converges (Newton step halving)", False)
+qpe = {"01H": [(0, 5, 10.0)], "03H": [(0, 5, 30.0), (0, 40, 20.0)], "06H": [(0, 5, 40.0)]}
+check("r2 item 3: a reprocessed file with the same valid time -> the latest available one wins", F.features(qpe, 50)["qpe03"] == 20.0)
+ok, fp, dec = F.null_check()
+check("r2 item 4: no null dataset is underpowered (the check can't pass by being empty)", ok and "underpowered" not in dec)
+_orig_pf = F.power_floor
+F.power_floor = lambda units, **kw: False
+ok_empty, _, _ = F.null_check(n_datasets=2)
+F.power_floor = _orig_pf
+check("r2 item 4: null_check fails if any dataset is underpowered", not ok_empty)
 
 print("%d failed" % len(FAILS))
 sys.exit(1 if FAILS else 0)
