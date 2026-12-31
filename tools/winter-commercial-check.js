@@ -43,6 +43,13 @@ const HRRRSNOW = JSON.parse(JSON.stringify(SAMPLE.hrrr));
 { HRRRSNOW.units.snowfall = 'cm'; HRRRSNOW.synthetic = 'HRRR snowfall added for tools/winter-commercial-check.js';
   HRRRSNOW.points.forEach((pt) => { const b = pt.members.deterministic; b.hourly.snowfall = HRRRSNOW.times.map((t) => { const h = Date.parse(t); return pt.id === 'cvg' && h >= Date.parse('2026-12-27T07:00Z') && h <= Date.parse('2026-12-27T10:00Z') ? 0.8 : 0; }); }); }
 const FILES = { nbm: SNOWY, hrrr: HRRRSNOW, gefs: GEFS, ens: ENS };
+/* Brad (heads-up#84): modelled snowfall is kept apart from surface accumulation and travel impacts. Outside the card's title
+   and its one scope sentence, the commercial lead never says stick, accumulate, build up, roads or travel */
+const WC0 = require('../assets/winter-commercial.js'), LEAD_TITLE = 'Forecast snow and ice, and when';
+const scopeHits = (txt) => (txt.replace(LEAD_TITLE, '').split(WC0.LEAD_SCOPE).join(' ').match(/stick|accumulat|build(s)? up|roads?\b|travel/gi) || []);
+/* the old footnote's first half stays (ws0 on ws9's review: Brad's pick did not remove it); its pavement/grass clause goes */
+const LEAD_DEPTH = 'Forecast snowfall before melting, not snow depth.';
+const scopeOk = (txt) => txt.includes(WC0.LEAD_SCOPE) && txt.includes(LEAD_DEPTH) && !/pavement|grass/i.test(txt) && !scopeHits(txt).length && !/could stick/.test(txt); // variant A: no "stick" in the title either
 /* ECMWF ENS as it really is past 144 h: 6-hourly. The synthetic ENS above with its in-between 3-hourly steps dropped after
    144 h, beside the 3-hourly GEFS (ws9's review, heads-up#84 8226045089) */
 const ENS6 = (() => { const f = JSON.parse(JSON.stringify(ENS)), c = Date.parse(f.cycle), keep = f.times.map((t) => { const h = (Date.parse(t) - c) / H; return h <= 144 || h % 6 === 0; });
@@ -169,7 +176,10 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       check(!v.leadHidden && v.leadKind === 'wet' && /Snow or ice is forecast in this window/.test(v.lead), `lead: shown, and says snow or ice is forecast (${v.lead.slice(0, 120)})`);
       check(/snow from Sun 1 AM EST \(NWS\)/.test(v.lead) && /ice from Sun 7 AM EST \(NWS\)/.test(v.lead), 'lead: NWS snow from 1 AM and ice from 7 AM, each named as NWS');
       check(/Official NWS forecast: snow 1\.0", ice 0\.10"/.test(v.lead) && /NOAA NBM snowfall \(model guidance, its own snow\): /.test(v.lead), 'lead: the official NWS amounts and the NBM guidance amount are separate lines');
-      check(/isn't judged yet/.test(v.lead) && /not snow depth/.test(v.lead) && !/7:1/.test(v.lead), 'lead: pavement vs grass is plainly not judged yet; snowfall is not depth; no 7:1');
+      check(v.lead.indexOf(LEAD_DEPTH) > v.lead.indexOf('Covered:') && v.lead.indexOf('Covered:') > 0, `lead: "${LEAD_DEPTH}" stays as the card's last note, after what each source covers`);
+      check(v.lead.includes(WC0.LEAD_SCOPE) && v.lead.indexOf(WC0.LEAD_SCOPE) < v.lead.indexOf('Official NWS forecast') && !/7:1/.test(v.lead), 'lead: right under the headline, forecast amounts are not what builds up on the ground or roads; no 7:1');
+      check(scopeOk(v.lead), `lead: no accumulation, sticking, road or travel claim outside the one scope sentence (${scopeHits(v.lead).join(', ')})`);
+      check(v.lead.startsWith(LEAD_TITLE), `lead: the title names forecast snow and ice, never what sticks (${v.lead.slice(0, 40)})`);
       check(/NBM snow odds: none in this run/.test(v.lead) && !/NBM snow odds<\/b>, highest/.test(v.lead) && /HRRR type through/.test(v.lead) && /NWS amounts through/.test(v.lead), `lead: without odds in the file it says so; coverage names where each source stops (${(v.lead.match(/Covered:[^]*?guessed/) || [''])[0]})`);
       check(v.foldsHidden, 'airport: the ensemble and Open-Meteo notes are hidden');
       /* day by day: temperatures from the GEFS and ECMWF ENS members at today's Winter weights; no snow columns (no ensemble
@@ -259,6 +269,7 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       check(!Object.keys(st.restricted).length && !st.errors.length, 'missing: still no restricted request, no errors'); await ctx.close(); }
     /* 4b. a dry window: the NWS grid and the NBM sample carry no snow or ice, and that run carries no snow odds */
     { const { ctx, p, st } = await open(browser, base, AIRPORT, { files: { nbm: SAMPLE.nbm, hrrr: SAMPLE.hrrr }, nwsGrid: DRY }), v = await read(p);
+      check(scopeOk(v.lead), `dry: the lead makes no accumulation or travel claim (${scopeHits(v.lead).join(', ')})`);
       check(v.leadKind === 'dry' && /No snow or ice amounts are forecast in this window/.test(v.lead) && !/is forecast in this window/.test(v.lead), `dry: the lead says plainly that no snow or ice amounts are forecast (${v.lead.slice(0, 110)})`);
       check(/Official NWS forecast: snow 0, ice 0/.test(v.lead) && /NBM snow odds: none in this run/.test(v.lead), 'dry: the lead shows the measured NWS zeros and says this NBM run has no snow odds');
       check(/Not available yet/.test(v.odds) && !v.oddsRows.length, 'dry: no odds in this run, so the note stays and no 0% is drawn');
@@ -269,6 +280,7 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       check(v.leadKind === 'dry-partial' && /No snow or ice amounts are forecast through Sun 7 PM EST; after that, no source covers this window/.test(v.lead) && !/forecast in this window/.test(v.lead), `partial: dry only through the NWS reach, then "no source covers" (${v.lead.slice(0, 140)})`);
       check(!st.errors.length, 'partial: no page errors'); await ctx.close(); }
     { const { ctx, p, st } = await open(browser, base, DOWNTOWN, { nwsGrid: null }), v = await read(p);
+      check(scopeOk(v.lead), `no source: the lead makes no accumulation or travel claim (${scopeHits(v.lead).join(', ')})`);
       check(v.leadKind === 'none' && /No source covers this window/.test(v.lead) && !/No snow or ice amounts are forecast/.test(v.lead) && /Official NWS forecast: no snow or ice amounts came back/.test(v.lead) && /NWS amounts: none came back/.test(v.lead) && !/through —/.test(v.lead), `no source: says no source covers the window, never "no snow" (${v.lead.slice(0, 400)})`);
       check(!st.errors.length && !Object.keys(st.restricted).length, 'no source: no page errors, no restricted request'); await ctx.close(); }
     { const WC = require('../assets/winter-commercial.js'), s0 = Date.parse('2026-12-27T03:00Z');
@@ -285,9 +297,11 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       const same = WC.leadHtml(mk([blk(0, 0.5, 1), blk(1, 0.5, 0), blk(2, 0, 0), blk(3, 0, 0)]), 'America/New_York');
       check(/data-lead="wet"/.test(apart) && /snow from Sun 7 AM EST \(NWS\); snow from Sun 1 AM EST \(NBM guidance\)/.test(apart),
         `mixed headline: NBM's earlier start is named as NBM guidance beside the NWS start (${(apart.match(/window<\/b>[^<]*/) || [''])[0]})`);
+      check([apart, same].every((h) => scopeOk(h.replace(/<[^>]+>/g, ''))), 'mixed headline: no accumulation or travel claim outside the scope sentence');
       check(/snow from Sun 1 AM EST \(NWS\)/.test(same) && !/NBM guidance\)/.test(same), 'mixed headline: a shared start is said once, as NWS'); }
     /* 4d. only the NBM has snow (NWS dry): the headline names NBM guidance, not the forecast */
     { const { ctx, p } = await open(browser, base, AIRPORT, { nwsGrid: DRY }), v = await read(p);
+      check(scopeOk(v.lead), `NBM only: the lead makes no accumulation or travel claim (${scopeHits(v.lead).join(', ')})`);
       check(v.leadKind === 'wet-nbm' && /Snow shows in NBM guidance in this window/.test(v.lead) && /none in the official NWS forecast/.test(v.lead) && !/Snow or ice is forecast/.test(v.lead), `NBM only: the headline says NBM guidance, and that the NWS forecast has none (${v.lead.slice(0, 160)})`); await ctx.close(); }
     /* 5. the 24 h window */
     { const { ctx, p } = await open(browser, base, AIRPORT, { win: 24, files: { nbm: ODDS54, hrrr: SAMPLE.hrrr } }), v = await read(p);

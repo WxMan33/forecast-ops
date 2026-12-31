@@ -577,8 +577,9 @@
     $("dailyTitle").textContent = DAILY0.title; $("daily").innerHTML = DAILY0.daily; $("chartTitle").textContent = DAILY0.chartTitle;
     $("chartSub").innerHTML = DAILY0.chartSub; $("legend").innerHTML = DAILY0.legend; $("tabs").hidden = DAILY0.tabs;
   }
-  /* the lead card is block content (paragraphs and a list), so it replaces the card's body, as the personal read does */
-  const comLead = (html) => { $("winterRead").innerHTML = `<div class="section-title" id="wrTitle">How much could stick, and when</div><div id="wrBody" class="wc-leadbox">${html}</div>`; };
+  /* the lead card is block content (paragraphs and a list), so it replaces the card's body, as the personal read does. Its title
+     names forecast snow and ice, not what sticks: this profile does not judge surface accumulation (Brad, heads-up#84) */
+  const comLead = (html) => { $("winterRead").innerHTML = `<div class="section-title" id="wrTitle">Forecast snow and ice, and when</div><div id="wrBody" class="wc-leadbox">${html}</div>`; };
   function renderCommercial() {
     const WC = window.WinterCommercial;
     ["changes", "tlCard"].forEach((id) => { const el = $(id); if (el) el.hidden = true; });
