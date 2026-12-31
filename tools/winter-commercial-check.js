@@ -155,8 +155,9 @@ const nbmChance = (pct) => { const f = JSON.parse(JSON.stringify(SAMPLE.nbm)); f
     ['ptype_probability_snow', 'ptype_probability_ice_pellets', 'ptype_probability_freezing_rain'].forEach((k) => { if (h[k]) h[k][i] = k === 'ptype_probability_snow' && on ? pct : 0; }); if (h.snowfall && h.snowfall[i] != null) h.snowfall[i] = 0; }); });
   return f; };
 const NBM9 = nbmChance(9), NBM10 = nbmChance(10);
+let nwsAllDown = false; // the NWS points lookup fails too (a full NWS outage)
 function nws(u) {
-  const p = u.pathname;
+  const p = u.pathname; if (nwsAllDown) return null;
   if (p.startsWith('/points/')) return { properties: { gridId: 'ILN', gridX: 30, gridY: 40, timeZone: 'America/New_York', forecast: 'https://api.weather.gov/gridpoints/ILN/30,40/forecast',
     forecastHourly: 'https://api.weather.gov/gridpoints/ILN/30,40/forecast/hourly', forecastGridData: 'https://api.weather.gov/gridpoints/ILN/30,40', relativeLocation: { properties: { city: 'Hebron', state: 'KY' } } } };
   if (/\/forecast(\/hourly)?$/.test(p)) return { properties: { updateTime: iso(NOW - H), periods: [] } };
@@ -182,8 +183,8 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
 /* every word a reader can see, with each fold opened; the source line's own "no Open-Meteo" is the one allowed mention */
 const meteoWords = (p) => p.evaluate(() => { document.querySelectorAll('details').forEach((d) => { d.open = true; });
   return (document.body.innerText.replace(/\bno Open-Meteo/gi, '').match(/[^.\n]*Open-Meteo[^.\n]*/gi) || []).map((x) => x.trim()); });
-async function open(browser, base, where, { profile = 'commercial', phone = false, files = FILES, win = null, nwsGrid = GRID, oldIcu = false } = {}) {
-  grid = nwsGrid;
+async function open(browser, base, where, { profile = 'commercial', phone = false, files = FILES, win = null, nwsGrid = GRID, oldIcu = false, nwsDown = false, saved = null } = {}) {
+  grid = nwsGrid; nwsAllDown = nwsDown;
   const ctx = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, timezoneId: 'America/New_York' } : { viewport: { width: 1280, height: 960 }, timezoneId: 'America/New_York' });
   const st = { restricted: {}, outside: {}, points: [], errors: [] }, key = (u) => u.hostname + u.pathname.split('/').slice(0, 3).join('/');
   await ctx.route('**/*', async (r) => {
@@ -205,7 +206,7 @@ async function open(browser, base, where, { profile = 'commercial', phone = fals
       formatToParts(d) { const p = super.formatToParts(d);
         return p.map((x, i) => (x.type !== 'literal' ? x : this.wh && p[i - 1] && p[i - 1].type === 'weekday' ? { type: 'literal', value: ', ' } : this.h && p[i + 1] && p[i + 1].type === 'dayPeriod' ? { type: 'literal', value: '\u202f' } : x)); } }
     Intl.DateTimeFormat = Old; });
-  await ctx.addInitScript((w) => { localStorage.setItem('beta_analytics_optout', '1'); localStorage.setItem('fo_analytics_optout', '1'); localStorage.setItem('ops_cvg_default_v1', 'true'); if (w) localStorage.setItem('ops_winter_win', JSON.stringify(w)); }, win);
+  await ctx.addInitScript((w) => { localStorage.setItem('beta_analytics_optout', '1'); localStorage.setItem('fo_analytics_optout', '1'); localStorage.setItem('ops_cvg_default_v1', 'true'); if (w.win) localStorage.setItem('ops_winter_win', JSON.stringify(w.win)); if (w.saved) localStorage.setItem('ops_loc', JSON.stringify(w.saved)); }, { win, saved });
   const p = await ctx.newPage(); p.on('pageerror', (e) => st.errors.push(e.message));
   await p.clock.install({ time: new Date(NOW - 60000) }); await p.clock.pauseAt(new Date(NOW));
   await p.goto(`${base}/winter.html?${profile ? `data=${profile}&` : ''}lat=${where.lat}&lon=${where.lon}&name=${encodeURIComponent(where.name)}`);
@@ -380,6 +381,26 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
     { const { ctx, p } = await open(browser, base, AIRPORT, { nwsGrid: DRY }); await p.waitForSelector('.wc-ptype tbody tr', { state: 'attached' });
       const f = await p.evaluate(() => [...document.querySelectorAll('.wc-ptype tr.wc-fold')].map((t) => t.textContent));
       check(f.length > 0 && f.some((x) => /no precipitation type from NWS/.test(x)), `NWS dry: the fold still names the NWS as giving no type (${(f[0] || '').slice(0, 110)})`); await ctx.close(); }
+    /* 1i. the NWS fully down (its points lookup too): the zone is never guessed. At our public site (within 3 km) its own zone is
+       used; with no known zone the times stay in UTC and say so (P12, the standing rule in #84 8225489823) */
+    { const { ctx, p, st } = await open(browser, base, AIRPORT, { nwsDown: true }), v = await read(p);
+      check(/\(Sat 10 PM – Tue 10 PM EST\)/.test(v.lead) && !/UTC/.test(v.lead), `NWS down at the CVG site: the lead's times are in the site's own zone, EST, never UTC (${v.lead.slice(0, 160)})`);
+      check(!st.errors.length && !Object.keys(st.restricted).length, 'NWS down at the CVG site: no page errors, no Open-Meteo'); await ctx.close(); }
+    { const { ctx, p, st } = await open(browser, base, DOWNTOWN, { nwsDown: true }), v = await read(p);
+      check(/UTC: the location's time zone is unknown/.test(v.lead) && !/EST|EDT|CST|MST|PST/.test(v.lead), `NWS down, no site near: the times stay in UTC and say the zone is unknown, never a guessed zone (${v.lead.slice(0, 200)})`);
+      check(!st.errors.length && !Object.keys(st.restricted).length, 'NWS down, no site near: no page errors, no Open-Meteo'); await ctx.close(); }
+    /* the venue picked there: its own zone (venue-search.js, by state; Central here so it can't be the site's or a default) */
+    { const { ctx, p, st } = await open(browser, base, DOWNTOWN, { nwsDown: true, saved: { ...DOWNTOWN, tz: 'America/Chicago' } }), v = await read(p);
+      check(/\(Sat 9 PM – Tue 9 PM CST\)/.test(v.lead) && !/UTC/.test(v.lead), `NWS down at a picked venue: the venue's own zone (${v.lead.slice(0, 160)})`);
+      check(!st.errors.length && !Object.keys(st.restricted).length, 'NWS down at a picked venue: no page errors'); await ctx.close(); }
+    /* a fixed offset saved as a zone is not a zone (as Model Blend): UTC, labelled unknown */
+    { const { ctx, p } = await open(browser, base, DOWNTOWN, { nwsDown: true, saved: { ...DOWNTOWN, tz: 'EST' } }), v = await read(p);
+      check(/UTC: the location's time zone is unknown/.test(v.lead), `NWS down, "EST" saved as the zone: not used, UTC labelled unknown (${v.lead.slice(0, 160)})`); await ctx.close(); }
+    { const { ctx, p } = await open(browser, base, DOWNTOWN, { nwsDown: true, saved: { ...AIRPORT, tz: 'America/Chicago' } }), v = await read(p);
+      check(/UTC: the location's time zone is unknown/.test(v.lead) && !/CST/.test(v.lead), `NWS down, a venue zone saved for another point: not used (${v.lead.slice(0, 160)})`); await ctx.close(); }
+    { const WC = require('../assets/winter-commercial.js');
+      check(WC.zoneFor([FILES.nbm], { lat: 39.8561, lon: -104.6737 }, null) === 'America/Denver' && WC.zoneFor([FILES.nbm], DOWNTOWN, null) === null && WC.zoneFor([], AIRPORT, null) === null
+        && WC.zoneFor([FILES.nbm], AIRPORT, 'America/Chicago') === 'America/Chicago', 'zoneFor: the den site is Mountain; no site near or no file: null; a picked venue wins'); }
     /* 1b. NBM odds to f054 in the file: the lead quotes the highest single 6 h period for more than 0.1" and 1", with the
        period, never a sum, and says the odds stop at f054 (Tue 1 AM EST); no signal tier is made from them */
     { const { ctx, p, st } = await open(browser, base, AIRPORT, { files: { nbm: ODDS54, hrrr: SAMPLE.hrrr } }), v = await read(p);

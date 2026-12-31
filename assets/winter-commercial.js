@@ -19,6 +19,15 @@
   const FLAGS = ["rain_flag", "snow_flag", "freezing_rain_flag", "ice_pellets_flag"];
   const kmTo = (w, p) => Math.hypot((w.lat - p.lat) * 111.2, (w.lon - p.lon) * 111.2 * Math.cos((w.lat * Math.PI) / 180));
   const siteNear = (f, w) => (f && f.points || []).find((p) => kmTo(w, p) <= 3);
+  /* The zone when the NWS gave none (its points lookup failed): never guessed (not the browser's, not Eastern by default).
+     The picked venue's own zone, else our public site's zone when a loaded point file has the site within 3 km, else
+     null: times then stay in UTC and say the zone is unknown (FOLD.tzUnknown). P12. */
+  const SITE_ZONE = { cvg: "America/New_York", den: "America/Denver" };
+  const zoneFor = (files, where, ownTz) => {
+    if (ownTz) return ownTz;
+    for (const f of files || []) { const p = siteNear(f, where); if (p && SITE_ZONE[p.id]) return SITE_ZONE[p.id]; }
+    return null;
+  };
   const runFresh = (f, maxH, now) => { const i = Date.parse(f && f.cycle), g = Date.parse(f && f.generatedAt); return Number.isFinite(i) && Number.isFinite(g) && now - i <= maxH * H && i <= now && g <= now + 5 * 60e3; };
 
   /* one point file -> { pay } or { why }. A file not published yet (404) or not answering is "not published yet" / "did not answer" */
@@ -178,11 +187,12 @@
     return t.exact || Math.abs(t.upper - t.lower) < (d === 2 ? 0.005 : 0.05) ? f(t.lower) : `${f(t.lower)}–${f(t.upper)}`; };
   /* "Sun 1 AM" / "1 AM", built from the parts so every browser writes the same: older ICU (Chromium 130, CI's) puts a comma
      after the weekday ("Sun, 1 AM") and some put a narrow no-break space before AM */
-  const when = (m, tz, withDay) => { const p = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: withDay ? "short" : undefined, hour: "numeric" }).formatToParts(new Date(m));
+  /* tz null: the location's zone is unknown; times are in UTC and labelled so */
+  const when = (m, tz, withDay) => { const p = new Intl.DateTimeFormat("en-US", { timeZone: tz || "UTC", weekday: withDay ? "short" : undefined, hour: "numeric" }).formatToParts(new Date(m));
     const v = (t) => (p.find((x) => x.type === t) || {}).value || "";
     return [withDay ? v("weekday") : "", v("hour"), v("dayPeriod")].filter(Boolean).join(" "); };
-  const day = (m, tz) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(m));
-  const zone = (m, tz) => { try { return new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "short" }).formatToParts(new Date(m)).find((x) => x.type === "timeZoneName").value; } catch (e) { return tz; } };
+  const day = (m, tz) => new Intl.DateTimeFormat("en-CA", { timeZone: tz || "UTC", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(m));
+  const zone = (m, tz) => { if (!tz) return FOLD.tzUnknown; try { return new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "short" }).formatToParts(new Date(m)).find((x) => x.type === "timeZoneName").value; } catch (e) { return tz; } };
   const span = (b, tz) => `${when(b.s, tz, true)} – ${when(b.e, tz, day(b.s, tz) !== day(b.e, tz))}`;
   const NA = (what, why, head = "Not in our data yet.") => /* a plain data-availability label (Brad, #261 preview), never "plan" */ `<p class="msg unavail"><b>${head}</b> ${esc(what)} ${esc(why)}</p>`;
   const NOT_AVAILABLE = {
@@ -315,6 +325,7 @@
     ended: (name, t) => (name === "NWS" ? `NWS: no forecast after ${t}.` : `${name}: no data after ${t} (its run ends there).`),
     noType: (when, srcs) => `${when}: no precipitation type from ${listOr(srcs)}. That isn't a forecast of no precipitation; see amounts.`,
     nwsNa: "NWS forecast not available",
+    tzUnknown: "UTC: the location's time zone is unknown",
     openOdds: "Show all 6-hour periods", openBlocks: "Show each block", close: "Hide them",
   };
   /* rows: [{ html, key }] in order; key null = never folds. A run of 2+ rows with the same key becomes one summary row
@@ -477,7 +488,7 @@
       + `<p class="msg" style="margin:6px 0 0">No Open-Meteo request is made on this profile. A source that isn't available is named, never replaced from another provider.</p>`;
   }
 
-  const WinterCommercial = { SOURCES, siteNear, runFresh, readSource, accum, blocks, build, amountsHtml, ptypeHtml, oddsHtml, ODDS_SUB, ODDS_BINS, oddsHeatHtml, runTotals, RUN_SUB, span, typeStrip, TYPE_CODE, when, FOLD, lead, leadHtml, LEAD_SCOPE, LEAD_DEPTH, sourcesHtml, NOT_AVAILABLE };
+  const WinterCommercial = { SOURCES, siteNear, zoneFor, runFresh, readSource, accum, blocks, build, amountsHtml, ptypeHtml, oddsHtml, ODDS_SUB, ODDS_BINS, oddsHeatHtml, runTotals, RUN_SUB, span, typeStrip, TYPE_CODE, when, FOLD, lead, leadHtml, LEAD_SCOPE, LEAD_DEPTH, sourcesHtml, NOT_AVAILABLE };
   if (typeof module !== "undefined" && module.exports) module.exports = WinterCommercial;
   root.WinterCommercial = WinterCommercial;
 })(typeof window !== "undefined" ? window : globalThis);

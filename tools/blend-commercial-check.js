@@ -80,9 +80,10 @@ function ringFile(model, n, wetShare) { const H = 3600e3, cycle = Date.parse('20
       Array.from({ length: 56 }, (_, i) => cycle + i * 3 * H).map((s) => ({ s: iso(s), e: iso(s + 3 * H), v: s === s0 && m < Math.round(n * wetShare) ? 1 : 0 })) } }])) })) }; }
 
 /* nws: 'grid' answers the NWS forecast grid with 503 (the points lookup and text forecast still answer); 'all' answers every
-   api.weather.gov request with 503. saved: a saved location (with its own zone) instead of one in the address. Service
+   api.weather.gov request with 503. saved: a saved location (with its own zone) instead of one in the address (link: and the
+   address too, as pages link to each other with ?lat=&lon=). Service
    workers are blocked, so no cached answer hides the outage. */
-async function open(browser, base, where, { profile = 'commercial', hrrr = false, ring = false, page = 'blend.html', nbm = null, aifs = null, nws = null, saved = null } = {}) {
+async function open(browser, base, where, { profile = 'commercial', hrrr = false, ring = false, page = 'blend.html', nbm = null, aifs = null, nws = null, saved = null, link = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'America/New_York', serviceWorkers: 'block' });
   const st = { meteo: 0, outside: {}, points: {}, errors: [] };
   await ctx.route('**/*', async (r) => {
@@ -119,7 +120,7 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
   if (saved) await ctx.addInitScript((l) => { if (!sessionStorage.getItem('saved_set')) { localStorage.setItem('ops_cvg_default_v1', 'true'); localStorage.setItem('ops_loc', JSON.stringify(l)); sessionStorage.setItem('saved_set', '1'); } }, saved);
   const p = await ctx.newPage(); p.on('pageerror', (e) => st.errors.push(e.message));
   await p.clock.install({ time: new Date(NOW - 60000) }); await p.clock.pauseAt(new Date(NOW));
-  await p.goto(`${base}/${page === 'index.html' ? '' : page}?${profile ? `data=${profile}` : ''}${saved ? '' : `${profile ? '&' : ''}lat=${where.lat}&lon=${where.lon}&name=${encodeURIComponent(where.name)}`}`);
+  await p.goto(`${base}/${page === 'index.html' ? '' : page}?${profile ? `data=${profile}` : ''}${saved && !link ? '' : `${profile ? '&' : ''}lat=${where.lat}&lon=${where.lon}&name=${encodeURIComponent(where.name)}`}`);
   if (page === 'index.html') {   /* Home: wait for its source line, then read it and the first period card */
     for (let i = 0; i < 120 && !(await p.evaluate(() => (document.getElementById('sumMsg') || {}).textContent || '').catch(() => '')); i++) { await p.clock.runFor(250); await new Promise((r) => setTimeout(r, 40)); }
     await p.clock.runFor(2000);
@@ -405,6 +406,15 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
         : t.rows === 0 && /time zone couldn't be looked up/.test(t.msg)),
         `all NWS down, saved zone ${tz}: ${drawn ? 'drawn from the point files in that zone, PARTIAL DATA' : 'a fixed offset is not a zone, so nothing is drawn'} (${t.rows} days; ${t.chip}; ${t.msg.slice(0, 120)}…)`);
       await ctx.close(); }
+    /* P12.3 (ws4): a link to the saved point (?lat=&lon=, as every page links) keeps that point's own zone (saved, or the venue
+       picked from search), so with all NWS down Model Blend draws our point files on it, PARTIAL DATA, instead of NO DATA (failed
+       on the parent: the address dropped the zone). A pin anywhere else has no zone: still NO DATA, saying why */
+    { const { ctx, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { nws: 'all', link: true, saved: { name: 'CVG Airport', ...RRFS_AT, tz: 'America/New_York' } });
+      check(st.meteo === 0 && !st.errors.length && t.rows >= 5 && /^PARTIAL DATA/.test(t.chip) && /used: NBM /.test(t.msg) && /times in EST/.test(t.msg),
+        `all NWS down, a link to the saved venue: drawn from the point files on the venue's zone, PARTIAL DATA (${t.rows} days; ${t.chip}; ${t.msg.slice(0, 120)}…)`); await ctx.close(); }
+    { const { ctx, st, t } = await open(browser, base, { lat: 39.0550, lon: -84.6650, name: 'Pin near the airport' }, { nws: 'all', link: true, saved: { name: 'CVG Airport', ...RRFS_AT, tz: 'America/New_York' } });
+      check(st.meteo === 0 && !st.errors.length && t.rows === 0 && /^NO DATA/.test(t.chip) && /local time zone couldn't be looked up/.test(t.msg),
+        `all NWS down, a pin near the CVG site with no venue (the saved zone is another point's): NO DATA, saying why (${t.rows} days; ${t.chip}; ${t.msg.slice(0, 120)}…)`); await ctx.close(); }
     /* no profile in the address: Model Blend opens on the commercial profile (assets/ops-data.js) */
     { const { ctx, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { profile: '' });
       check(st.meteo === 0 && /Commercial profile/.test(t.msg), `default, no data= in the address: the commercial profile, no Open-Meteo request (${st.meteo})`);
