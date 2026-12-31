@@ -871,6 +871,13 @@
   }
 
   render();
+  /* folded table rows (winter-commercial.js foldRows): the button shows or hides the rows it stands for; nothing is lost */
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-fold-open]"); if (!b) return;
+    const open = b.getAttribute("aria-expanded") !== "true", tb = b.closest("tbody");
+    tb.querySelectorAll(`tr[data-fold-of="${b.dataset.foldOpen}"]`).forEach((tr) => { tr.hidden = !open; });
+    b.setAttribute("aria-expanded", String(open)); b.textContent = open ? b.dataset.closeLabel : b.dataset.openLabel;
+  });
   O.obsCard($("obsCard"), { collapsed: true }); // lower down and closed, never lost: it opens on click and says what is saved
   rpRender();
   run();

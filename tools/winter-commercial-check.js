@@ -148,13 +148,16 @@ async function open(browser, base, where, { profile = 'commercial', phone = fals
   return { ctx, p, st };
 }
 const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementById(id) || {}).textContent || '';
-  const rows = (sel) => [...document.querySelectorAll(sel + ' tbody tr')].map((tr) => [...tr.children].map((td) => td.textContent.trim()));
+  /* every data row, folded or not (a fold hides rows, never drops them); the fold lines themselves are read apart */
+  const rows = (sel) => [...document.querySelectorAll(sel + ' tbody tr:not(.wc-fold)')].map((tr) => [...tr.children].map((td) => td.textContent.trim()));
+  const folds = (sel) => [...document.querySelectorAll(sel + ' tbody tr.wc-fold')].map((tr) => ({ text: (tr.querySelector('[data-fold-text]') || {}).textContent || '',
+    rows: document.querySelectorAll(sel + ` tbody tr[data-fold-of="${tr.dataset.fold}"]`).length, hidden: [...document.querySelectorAll(sel + ` tbody tr[data-fold-of="${tr.dataset.fold}"]`)].every((x) => x.hidden) }));
   const head = (sel) => [...document.querySelectorAll(sel + ' thead th')].map((th) => th.textContent.trim());
   return { odds: t('oddsSub') + t('odds'), oddsHead: head('.wc-odds'), oddsRows: rows('.wc-odds'), lead: t('winterRead'), leadHidden: document.getElementById('winterRead').hidden,
     leadKind: (document.querySelector('[data-lead]') || {}).dataset ? (document.querySelector('[data-lead]') || { dataset: {} }).dataset.lead : null, profiles: t('tSub'), foot: (document.querySelector('.foot-attribution') || {}).textContent || '', button: t('runBtn').trim(),
     foldsHidden: [...document.querySelectorAll('.side-extra details.fold')].every((d) => d.hidden), amt: rows('.wc-amounts'), amtHead: head('.wc-amounts'), amtSub: t('amtCard'), pt: rows('.wc-ptype'), ptHead: head('.wc-ptype'), sources: t('models'), msg: t('runMsg'),
     hiddenPlume: document.getElementById('chartTitle').closest('.card').hidden, hiddenDaily: document.getElementById('dailyTitle').closest('.card').hidden,
-    daily: rows('#daily'), nbmT: [...document.querySelectorAll('#daily td[data-wcd-nbmt]')].map((td) => td.textContent.trim()), dailyHead: head('#daily'), dailyCap: (document.querySelector('#daily caption') || {}).textContent || '', dailyTitle: t('dailyTitle'), dailyText: t('daily'),
+    daily: rows('#daily'), foldAmt: folds('.wc-amounts'), foldOdds: folds('.wc-odds'), foldPt: folds('.wc-ptype'), nbmT: [...document.querySelectorAll('#daily td[data-wcd-nbmt]')].map((td) => td.textContent.trim()), dailyHead: head('#daily'), dailyCap: (document.querySelector('#daily caption') || {}).textContent || '', dailyTitle: t('dailyTitle'), dailyText: t('daily'),
     chartTitle: t('chartTitle'), chartSub: t('chartSub'), tabsHidden: document.getElementById('tabs').hidden, legend: t('legend'),
     overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1 }; });
 
@@ -244,6 +247,27 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       check(/NBM snow odds through Tue 1 AM EST/.test(v.lead), `lead with odds: coverage says the NBM odds stop at f054 (${(v.lead.match(/Covered:[^]*?guessed/) || [''])[0]})`);
       check(!/HIGH|ELEVATED|MARGINAL/.test(v.odds + v.lead) && !st.errors.length, 'lead with odds: no signal tier is made from NBM odds; no page errors');
       await ctx.close(); }
+    /* 1c. folds (P1 restore; wording drafts with ws4/Brad, strings in WinterCommercial.FOLD): runs that say one true thing read
+       as one line with its cutoff and open on click. Only measured zeros fold, n/a never reads 0, a gap inside a source's
+       reach never folds, nothing is said past a cutoff */
+    { const { ctx, p, st } = await open(browser, base, AIRPORT, { files: { ...FILES, nbm: ODDS54 } }), v = await read(p);
+      check(v.foldOdds.length === 1 && v.foldOdds[0].text === 'No NBM snow odds after Tue 1 AM EST (the last window this run publishes).' && v.foldOdds[0].rows === 4 && v.foldOdds[0].hidden,
+        `folds: NBM odds past the last published window are one line with its cutoff, 4 windows hidden (${JSON.stringify(v.foldOdds)})`);
+      const gap = await p.evaluate(() => { const tr = [...document.querySelectorAll('.wc-odds tbody tr')].find((x) => /^Sun 7 AM – 1 PM/.test(x.textContent.trim())); return tr ? { hidden: tr.hidden, folded: tr.hasAttribute('data-fold-of'), text: tr.textContent } : null; });
+      check(gap && !gap.hidden && !gap.folded && /not published/.test(gap.text), 'folds: a window NBM skipped inside its reach stays its own "not published" row');
+      check(v.foldAmt.length === 2 && v.foldAmt[0].text === 'Sun 1 PM – Mon 7 PM EST: 0 from NBM and NWS snow and ice. HRRR: no data after Sun 12 PM EST (its run ends there).' && v.foldAmt[0].rows === 5
+        && v.foldAmt[1].text === 'Tue 7 AM – 10 PM EST: 0 from NBM and NWS snow and ice. HRRR: no data after Sun 12 PM EST (its run ends there).' && v.foldAmt[1].rows === 3,
+        `folds: amounts runs of measured zeros, with the HRRR named as ended, never 0 (${v.foldAmt.map((f) => f.text + ' [' + f.rows + ']').join(' | ')})`);
+      { const hid = await p.evaluate(() => [...document.querySelectorAll('.wc-amounts tbody tr[data-fold-of]')].map((tr) => [...tr.children].slice(1).map((td) => td.textContent.trim())));
+        const vis = v.amt.filter((x) => !/^Whole window/.test(x[0]));
+        check(hid.length === 8 && hid.every((c) => c.every((x) => x === '0' || x === '0.00' || x === 'n/a')) && vis.some((x) => x[0] === 'Sun 7 AM – 1 PM' && x[4] === '0.10') && vis.length === 13,
+          `folds: a folded block holds only zeros and ended n/a; the 0.10" ice block and the 0.5" blocks stay; every block is still in the table (${hid.length} folded of ${vis.length})`); }
+      check(v.foldPt.length === 1 && /^Sun 7 PM – Mon 10 PM EST: no precipitation type from NWS or NBM \(none at 10% or more\)\. That isn't a forecast of no precipitation; see amounts\. HRRR: no data after Sun 12 PM EST \(its run ends there\)\.$/.test(v.foldPt[0].text) && v.foldPt[0].rows === 9,
+        `folds: type blocks with no type from any source, never read as dry (${JSON.stringify(v.foldPt)})`);
+      await p.click('.wc-odds [data-fold-open]');
+      const after = await p.evaluate(() => { const b = document.querySelector('.wc-odds [data-fold-open]'); return { label: b.textContent, exp: b.getAttribute('aria-expanded'), shown: [...document.querySelectorAll('.wc-odds tr[data-fold-of]')].every((x) => !x.hidden) }; });
+      check(after.label === 'Hide them' && after.exp === 'true' && after.shown, `folds: the button shows every folded window, then reads "Hide them" (${JSON.stringify(after)})`);
+      check(!st.errors.length, 'folds: no page errors'); await ctx.close(); }
     /* 2. phone, same point, with odds in the file so the table is drawn */
     { const { ctx, p, st } = await open(browser, base, AIRPORT, { phone: true, files: { nbm: ODDS54, hrrr: SAMPLE.hrrr } }), v = await read(p);
       check(!v.overflow && !st.errors.length && v.amt.length > 1, `phone: no sideways scroll, no errors, amounts drawn (${v.amt.length} rows)`);

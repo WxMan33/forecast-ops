@@ -176,16 +176,75 @@
     return out.join("");
   }
 
+  /* ---- folds (P1 restore): a run of rows that say the same true thing reads as one line, with its cutoff, and opens on
+     click. Only measured zeros fold; n/a never becomes 0; a gap inside a source's reach never folds; nothing is said past a
+     cutoff. Every user-facing fold string is here, so the approved wording drops in (drafts: heads-up#84, ws4) ---- */
+  const listOr = (xs) => (xs.length < 3 ? xs.join(" or ") : `${xs.slice(0, -1).join(", ")} or ${xs[xs.length - 1]}`);
+  const listAnd = (xs) => (xs.length < 3 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+  const FOLD = {
+    oddsPast: (t) => `No NBM snow odds after ${t} (the last window this run publishes).`,
+    zeros: (when, srcs) => `${when}: 0 from ${listAnd(srcs)}.`,
+    ended: (name, t) => `${name}: no data after ${t} (its run ends there).`,
+    noType: (when, srcs) => `${when}: no precipitation type from ${listOr(srcs)}. That isn't a forecast of no precipitation; see amounts.`,
+    openOdds: "Show all 6-hour periods", openBlocks: "Show each block", close: "Hide them",
+  };
+  /* rows: [{ html, key }] in order; key null = never folds. A run of 2+ rows with the same key becomes one summary row
+     (colspan) and the rows themselves, hidden, with a button that shows them; the page wires the button (winter.js) */
+  let foldSeq = 0;
+  function foldRows(rows, ncols, summary, openLabel) {
+    const out = []; let i = 0;
+    while (i < rows.length) {
+      let j = i; while (rows[i].key != null && j + 1 < rows.length && rows[j + 1].key === rows[i].key) j++;
+      if (rows[i].key == null || j === i) { out.push(rows[i].html); i++; continue; }
+      const id = `wcf${++foldSeq}`, run = rows.slice(i, j + 1);
+      out.push(`<tr class="wc-fold" data-fold="${id}"><td colspan="${ncols}"><span data-fold-text>${summary(run)}</span> <button class="btn ghost sm" type="button" data-fold-open="${id}" data-open-label="${esc(openLabel)}" data-close-label="${esc(FOLD.close)}" aria-expanded="false">${esc(openLabel)}</button></td></tr>`);
+      run.forEach((x) => out.push(x.html.replace(/^<tr/, `<tr hidden data-fold-of="${id}"`)));
+      i = j + 1;
+    }
+    return out.join("");
+  }
+
   function amountsHtml(r, tz) {
     const anyNbm = !!r.used.nbm, anyHrrr = !!(r.total && r.total.hrrr), head = `<tr><th>Hours (${esc(zone(r.total.s, tz))})</th>${anyNbm ? '<th title="NOAA NBM snowfall: model guidance, not the official forecast">NBM snow (in)</th>' : ""}${anyHrrr ? '<th title="The HRRR\'s own snowfall: model guidance, not the official forecast. n/a past the end of its run">HRRR snow, 48 h (in)</th>' : ""}<th title="Official NWS forecast">NWS snow (in)</th><th title="Official NWS forecast">NWS ice (in)</th></tr>`;
     const row = (b, label) => `<tr${label ? ' class="total"' : ""}><td>${label || span(b, tz)}</td>${anyNbm ? `<td>${amt(b.nbm)}</td>` : ""}${anyHrrr ? `<td>${amt(b.hrrr)}</td>` : ""}<td>${amt(b.nwsSnow)}</td><td>${amt(b.nwsIce, 2)}</td></tr>`;
     return `<div class="section-title">Snow and ice amounts</div><p class="section-sub">The official NWS forecast${anyNbm || anyHrrr ? ` beside ${anyNbm && anyHrrr ? "NOAA NBM's and the HRRR's" : anyNbm ? "NOAA NBM's" : "the HRRR's"} own snowfall (model guidance, each shown separately and never blended)` : ""}.${anyHrrr ? " The HRRR runs about 48 hours: n/a past that." : ""} A range means an interval crosses the block's edge. T = a trace.</p>`
-      + `<div class="tablewrap"><table class="wc-amounts"><thead>${head}</thead><tbody>${r.amounts.map((b) => row(b)).join("")}${row(r.total, "<b>Whole window</b>")}</tbody></table></div>`;
+      + `<div class="tablewrap"><table class="wc-amounts"><thead>${head}</thead><tbody>${amountRows(r, tz, row, anyNbm, anyHrrr)}${row(r.total, "<b>Whole window</b>")}</tbody></table></div>`;
+  }
+  /* a block folds when every source shown reads a measured 0 (snow under the table's 0, ice 0.00), or has ended: its reach is
+     at or before the block's start. A source that covers only part of a block, or has a gap, keeps the block unfolded */
+  function amountRows(r, tz, row, anyNbm, anyHrrr) {
+    const cols = [anyNbm && { name: "NBM", k: "nbm", reach: r.nbmReach, min: SNOW_SHOWN }, anyHrrr && { name: "HRRR", k: "hrrr", reach: r.reach, min: SNOW_SHOWN },
+      { name: "NWS", k: "nwsSnow", reach: r.nwsReach, min: SNOW_SHOWN, ice: true }].filter(Boolean);
+    const state = (b) => { const z = [], ended = [];
+      for (const c of cols) {
+        const t = b[c.k], ti = c.ice ? b.nwsIce : null;
+        if (t && t.covers && t.upper === 0 && (!c.ice || (ti && ti.covers && ti.upper === 0))) z.push(c.name);
+        else if (c.reach != null && b.s >= c.reach && (!t || !t.covers)) ended.push(c.name);
+        else return null; }
+      return z.length ? `${z.join("+")}|${ended.join("+")}` : null; };
+    const rows = r.amounts.map((b) => ({ html: row(b), key: state(b), b }));
+    return foldRows(rows, 1 + cols.length + 1, (run) => {
+      const [z, ended] = run[0].key.split("|"), win = `${span({ s: run[0].b.s, e: run[run.length - 1].b.e }, tz)} ${esc(zone(run[0].b.s, tz))}`;
+      const reachOf = (n) => cols.find((c) => c.name === n).reach;
+      return esc([FOLD.zeros(win, z.split("+").map((n) => (n === "NWS" ? "NWS snow and ice" : n))), ...(ended ? ended.split("+").map((n) => FOLD.ended(n, `${when(reachOf(n), tz, true)} ${zone(reachOf(n), tz)}`)) : [])].join(" "));
+    }, FOLD.openBlocks);
   }
   function ptypeHtml(r, tz) {
     const t = (k) => (k ? k.map((x) => TYPE[x] || x).join(" / ") : "—");
     const nbm = (xs) => (xs == null ? "—" : xs.length ? xs.map(([k, v]) => `${TYPE[k]} ${Math.round(v)}%`).join(" · ") : '<span class="msg">none 10%+</span>');
-    const rows = r.ptype.map((b) => `<tr><td>${span(b, tz)}</td><td>${t(b.nws)}</td>${r.used.hrrr ? `<td>${r.reach && b.s >= r.reach ? '<span class="msg">past the run</span>' : t(b.hrrr)}</td>` : ""}${r.used.nbm ? `<td>${nbm(b.nbm)}</td>` : ""}</tr>`).join("");
+    const html = (b) => `<tr><td>${span(b, tz)}</td><td>${t(b.nws)}</td>${r.used.hrrr ? `<td>${r.reach && b.s >= r.reach ? '<span class="msg">past the run</span>' : t(b.hrrr)}</td>` : ""}${r.used.nbm ? `<td>${nbm(b.nbm)}</td>` : ""}</tr>`;
+    /* a block folds when no source shown gives a type: NWS wording without one, the HRRR's type empty (or its run ended), NBM
+       with no type at 10% or more. NBM with no values for the block is a gap, never folded */
+    const key = (b) => { const none = [], ended = [];
+      if (b.nws && b.nws.length) return null; none.push("NWS");
+      if (r.used.hrrr) { if (r.reach && b.s >= r.reach) ended.push("HRRR"); else if (b.hrrr && b.hrrr.length) return null; else none.push("HRRR"); }
+      if (r.used.nbm) { if (b.nbm == null || b.nbm.length) return null; none.push("NBM (none at 10% or more)"); }
+      return `${none.join("+")}|${ended.join("+")}`; };
+    const ncols = 2 + (r.used.hrrr ? 1 : 0) + (r.used.nbm ? 1 : 0);
+    const rows = foldRows(r.ptype.map((b) => ({ html: html(b), key: key(b), b })), ncols, (run) => {
+      const [none, ended] = run[0].key.split("|"), win = `${span({ s: run[0].b.s, e: run[run.length - 1].b.e }, tz)} ${esc(zone(run[0].b.s, tz))}`;
+      return esc([FOLD.noType(win, none.split("+")), ...(ended ? [FOLD.ended("HRRR", `${when(r.reach, tz, true)} ${zone(r.reach, tz)}`)] : [])].join(" "));
+    }, FOLD.openBlocks);
     return `<div class="section-title">Precipitation type</div><p class="section-sub">Next 48 hours in 3-hour blocks: NWS wording, the HRRR's own type${r.used.nbm ? " and the NBM's chance of each type falling (they need not add to 100)" : ""}.</p>`
       + `<div class="tablewrap"><table class="wc-ptype"><thead><tr><th>Hours (${esc(zone(r.total.s, tz))})</th><th>NWS</th>${r.used.hrrr ? "<th>HRRR type</th>" : ""}${r.used.nbm ? "<th>NBM chance</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>`;
   }
@@ -200,7 +259,11 @@
     /* a window with nothing published in any column (or past the run) says so once across the row, so the words don't set
        every column's width on a phone; a window with some values keeps each cell's own state */
     const whole = (w) => w.pastRun ? "past the run" : !w.v || keys.every((o) => w.v[o.key] == null) ? "not published" : null;
-    const rows = r.odds.rows.map((w) => `<tr><td>${span(w, tz)}${w.underway ? ' <span class="msg">(under way)</span>' : ""}</td>${whole(w) ? `<td class="msg" colspan="${keys.length}"${w.pastRun ? "" : ' title="NBM did not publish this window"'}>${whole(w)}</td>` : keys.map((o) => cell(w, o.key)).join("")}</tr>`).join("");
+    const rowHtml = (w) => `<tr><td>${span(w, tz)}${w.underway ? ' <span class="msg">(under way)</span>' : ""}</td>${whole(w) ? `<td class="msg" colspan="${keys.length}"${w.pastRun ? "" : ' title="NBM did not publish this window"'}>${whole(w)}</td>` : keys.map((o) => cell(w, o.key)).join("")}</tr>`;
+    /* windows after the last one this run publishes fold into one line with that cutoff; a gap inside it stays its own row */
+    const lastPub = r.odds.rows.reduce((k, w, i) => (whole(w) ? k : i), -1), cut = lastPub >= 0 ? r.odds.rows[lastPub].e : null;
+    const rows = foldRows(r.odds.rows.map((w, i) => ({ html: rowHtml(w), key: cut != null && i > lastPub ? "past" : null })), keys.length + 1,
+      () => esc(FOLD.oddsPast(`${when(cut, tz, true)} ${zone(cut, tz)}`)), FOLD.openOdds);
     /* rows for the page's own <table id="odds"> (already in a .tablewrap) */
     return `<thead><tr><th>6-hour window (${esc(zone(r.odds.rows[0].s, tz))})</th>${keys.map((o) => `<th>More than ${ODDS_LABEL[o.key.replace("snowfall_probability_gt_", "")]}</th>`).join("")}</tr></thead><tbody>${rows}</tbody>`;
   }
@@ -216,7 +279,7 @@
       + `<p class="msg" style="margin:6px 0 0">No Open-Meteo request is made on this profile. A source that isn't available is named, never replaced from another provider.</p>`;
   }
 
-  const WinterCommercial = { SOURCES, siteNear, runFresh, readSource, accum, blocks, build, amountsHtml, ptypeHtml, oddsHtml, ODDS_SUB, when, lead, leadHtml, LEAD_SCOPE, LEAD_DEPTH, sourcesHtml, NOT_AVAILABLE };
+  const WinterCommercial = { SOURCES, siteNear, runFresh, readSource, accum, blocks, build, amountsHtml, ptypeHtml, oddsHtml, ODDS_SUB, when, FOLD, lead, leadHtml, LEAD_SCOPE, LEAD_DEPTH, sourcesHtml, NOT_AVAILABLE };
   if (typeof module !== "undefined" && module.exports) module.exports = WinterCommercial;
   root.WinterCommercial = WinterCommercial;
 })(typeof window !== "undefined" ? window : globalThis);

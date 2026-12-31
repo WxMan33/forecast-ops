@@ -1067,3 +1067,6 @@ html:not(.data-commercial) .commercial-only {display:none !important}
 details.obs-fold > summary { justify-content: flex-start; }
 details.obs-fold > summary::after { margin-left: auto; }
 details.obs-fold[open] > summary { margin-bottom: 8px; }
+/* Winter, commercial: a folded run of table rows reads as one line with its cutoff and a button that shows the rows */
+tr.wc-fold > td { text-align: left !important; white-space: normal !important; color: var(--muted); font-size: 13px; line-height: 1.45; }
+tr.wc-fold .btn { margin-left: 6px; vertical-align: baseline; }
