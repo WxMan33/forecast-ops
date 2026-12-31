@@ -9,7 +9,7 @@
 
   /* ---------- time: weekday + clock + zone, with a relative hint ---------- */
   const fmt = {
-    time(ms, tz) { return new Date(ms).toLocaleString("en-US", { timeZone: tz, weekday: "short", hour: "numeric", minute: new Date(ms).getUTCMinutes() ? "2-digit" : undefined }); },
+    time(ms, tz) { const d = new Date(ms); return `${d.toLocaleString("en-US", { timeZone: tz, weekday: "short" })} ${d.toLocaleString("en-US", { timeZone: tz, hour: "numeric", minute: d.getUTCMinutes() ? "2-digit" : undefined })}`; }, // apart: older ICU adds a comma
     clock(ms, tz) { return new Date(ms).toLocaleString("en-US", { timeZone: tz, hour: "numeric", minute: new Date(ms).getUTCMinutes() ? "2-digit" : undefined }); },
     day(ms, tz) { return new Date(ms).toLocaleDateString("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric" }); },
     zone(ms, tz) { return new Date(ms).toLocaleTimeString("en-US", { timeZone: tz, timeZoneName: "short" }).split(" ").pop(); },
@@ -116,8 +116,8 @@
   /* the NOAA models a commercial briefing used: names for credits, a members note, and a sample run (if any) to say so */
   /* extra: read for one panel only (HRRR's precipitation type in the winter box), not blended. It is credited and its
      sample run named like the others, but the blend detail lists blended models only */
-  /* ECMWF's CC BY 4.0 credit (one string, in ops-data.js), so the Event Manager footer, printout and image read alike, and
-     match the other pages that show ECMWF data */
+  /* ECMWF's credit (one string, in ops-data.js), so the Event Manager footer, printout and image read alike, and match the
+     other pages that show ECMWF data; ECMWF's full terms (OpsData.ECMWF_TERMS) go under it */
   const ECMWF_CREDIT = root.OpsData.ECMWF_CREDIT;
   const noaaInfo = (list = []) => {
     const when = (c) => `${new Date(c).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", timeZone: "UTC" }).replace(/,? (\d+) ([AP]M)/, " $1 $2")} UTC`;
@@ -128,6 +128,7 @@
     return { names: list.map((x) => x.name).join(", "), detail: blended.map(mem).join(", "),
       credit: two((x) => x.name, list), creditDetail: two(mem, blended), ecmwf: ec,
       licence: ec ? `${list.some((x) => !isEc(x)) ? "NOAA: public domain; " : ""}${ECMWF_CREDIT}` : "public domain",
+      licenceHtml: ec ? `${list.some((x) => !isEc(x)) ? "NOAA: public domain; " : ""}${root.OpsData.ecmwfCreditHtml()}` : "public domain",
       runsLabel: ec ? "Model runs" : "NOAA runs",
       extra: extra.map((x) => x.name).join(", "), ensemble: blended.some((x) => x.members), list: blended.map((x) => ({ name: x.name, id: x.id })),
       sample: runs.length ? `the ${runs.join(" and ")} run${runs.length > 1 ? "s" : ""}` : null,

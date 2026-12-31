@@ -46,7 +46,8 @@ let base;
             heights: ths.map((th) => Math.round(th.querySelector('.hg-hb').getBoundingClientRect().height)),
             marks: ths.filter((th) => th.querySelector('.hg-mark')).map((th) => { const m = th.querySelector('.hg-mark'), r = m.getBoundingClientRect(), hb = th.querySelector('.hg-hb').getBoundingClientRect();
               const rg = document.createRange(); rg.selectNodeContents(th.querySelector('.hg-hb').firstChild); const tr = rg.getBoundingClientRect();
-              return { hour: th.querySelector('.hg-hb').textContent.trim(), h: r.height, crosses: r.bottom > tr.top, sr: m.textContent, onlySr: [...m.childNodes].every((n) => n.nodeType === 1 && n.classList.contains('sr-only')) }; }),
+              const cx = (r.left + r.right) / 2, tr0 = th.getBoundingClientRect(), nx = th.nextElementSibling && th.nextElementSibling.getBoundingClientRect();
+              return { hour: th.querySelector('.hg-hb').textContent.trim(), h: r.height, frac: nx ? (cx - (tr0.left + tr0.right) / 2) / ((nx.left + nx.right) / 2 - (tr0.left + tr0.right) / 2) : (cx - (tr0.left + tr0.right) / 2) / tr0.width, fits: r.left >= tr0.left - 0.5 && r.right <= tr0.right + 0.5, crosses: r.bottom > tr.top, sr: m.textContent, onlySr: [...m.childNodes].every((n) => n.nodeType === 1 && n.classList.contains('sr-only')) }; }),
             day: [...document.querySelectorAll('#evGrid .hg-day:not([hidden])')].map((d) => d.textContent.trim()), next: !document.querySelector('#evGrid [data-hg-next]').disabled }; }));
         if (!pages[k].next) break; await p.click('#evGrid [data-hg-next]'); await p.waitForTimeout(150);
       }
@@ -54,6 +55,9 @@ let base;
       const all = [...new Set(pages.flatMap((x) => x.hours))], oneLine = pages.every((x) => new Set(x.tops).size === 1 && new Set(x.heights).size === 1), m5 = pages.flatMap((x) => x.marks);
       check(all.join(',').replace(' EST', '') === '1 PM,2 PM,3 PM,4 PM,5 PM,6 PM,7 PM,8 PM' && oneLine, `${dev}: every hour label sits on one baseline on every page of the table (${pages.map((x) => x.tops.join('/')).join(' | ')})`);
       check(m5.length >= 1 && m5.every((m) => m.hour === '5 PM') && m5[0].hour === '5 PM' && m5[0].h <= 6 && !m5[0].crosses && m5[0].onlySr && /Sunset 5:17 PM/.test(m5[0].sr), `${dev}: the 5 PM cell has only a short tick at 5:17 (screen-reader text "${m5[0] && m5[0].sr}"), not a second line of text`);
+      /* Brad (#84 8256476765): the tick goes by its real time between the hour labels' centres: 5:17 is 17/60 of the way
+         from the 5 PM label to the 6 PM label, so right of the 5 PM label, not just before it */
+      check(m5.length >= 1 && m5.every((m) => Math.abs(m.frac - 17 / 60) < 0.03 && m.fits), `${dev}: the 5:17 PM sunset tick sits 17/60 of the way from the 5 PM label to the 6 PM label, inside its cell (${m5.map((m) => `${m.hour} ${m.frac.toFixed(3)}${m.fits ? '' : ' clipped'}`).join(', ')})`);
       check(pages.some((x) => x.day.some((d) => /^Wed, Dec 16 · ☀↓ Sunset 5:17 PM$/.test(d))), `${dev}: the date bar reads "${pages[0].day.join(' / ')}"`);
       await p.locator('#evGrid').scrollIntoViewIfNeeded(); await p.locator('#evGrid').screenshot({ path: path.join(out, `tv-table-${dev}.png`) });
       /* 2. rain amount: the 8 PM hour (one source -0.001 in) reads "0"; no minus sign in any amount on the page */

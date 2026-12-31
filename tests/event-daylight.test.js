@@ -99,4 +99,29 @@ eq(D.compute({ A, C, windows: C.event.windows({ tz, times: { start: "2026-11-26T
   eq(tagsOf({ setup: "2026-11-25T08:00", start: "2026-11-25T10:00", end: "2026-11-29T18:00", teardown: "2026-11-29T20:00" })[1], "", "a multi-day part: no tag");
 }
 
+
+/* ---- the hour-by-hour table's sunrise/sunset tick (Brad, #84 8256476765): each hour label marks its column's time at the
+   column's centre, so a tick goes by its real fraction between adjacent label centres, never from a column's left edge ---- */
+{ const G = require("../assets/hourly-grid.js"), H = 3600e3, at = (s) => Date.parse(s);
+  const hours = (from, n) => Array.from({ length: n }, (_, i) => at(from) + i * H);
+  const ax = hours("2026-12-13T15:00:00-05:00", 4); // 3, 4, 5, 6 PM EST
+  ok(typeof G.markPlace === "function", "HourlyGrid.markPlace exists");
+  const p = (t, a = ax) => G.markPlace(a, t), r6 = (q) => q && { ms: q.ms, at: +q.at.toFixed(6) };
+  eq(p(at("2026-12-13T17:25:00-05:00")), r6({ ms: ax[2], at: 0.5 + 25 / 60 }), "5:25 PM sits 25/60 of the way from the 5 PM label to the 6 PM label, in the 5 PM column");
+  eq(p(at("2026-12-13T17:00:00-05:00")), r6({ ms: ax[2], at: 0.5 }), "an exact 5:00 PM sits on the 5 PM label");
+  eq(p(at("2026-12-13T16:45:00-05:00")), r6({ ms: ax[2], at: 0.25 }), "4:45 PM crosses into the 5 PM column, a quarter before its label");
+  eq(p(at("2026-12-13T14:40:00-05:00")), r6({ ms: ax[0], at: 0.5 - 20 / 60 }), "before the first label, within half an hour: the first column, left of its label");
+  eq(p(at("2026-12-13T14:20:00-05:00")), null, "more than half an hour before the first label: not on this table");
+  eq(p(at("2026-12-13T18:20:00-05:00")), r6({ ms: ax[3], at: 0.5 + 20 / 60 }), "past the last label, within half an hour: the last column, right of its label");
+  eq(p(at("2026-12-13T18:40:00-05:00")), null, "more than half an hour past the last label: not on this table");
+  /* DST: the labels are instants, so the fraction is by real time; the repeated 1 AM hour (Nov 1) is two columns an hour apart */
+  const fall = hours("2026-11-01T00:00:00-04:00", 4); // 12 AM EDT, 1 AM EDT, 1 AM EST, 2 AM EST
+  eq(p(at("2026-11-01T01:30:00-05:00"), fall), r6({ ms: fall[3], at: 0 }), "fall back: 1:30 AM EST is halfway from the second 1 AM label to 2 AM");
+  const spring = hours("2026-03-08T00:00:00-05:00", 4); // 12 AM EST, 1 AM EST, 3 AM EDT, 4 AM EDT
+  eq(p(at("2026-03-08T03:15:00-04:00"), spring), r6({ ms: spring[2], at: 0.75 }), "spring forward: 3:15 AM EDT is 15/60 past the 3 AM label");
+  /* a gap in the columns (hours between slots left out): the fraction is of the real time between the two labels */
+  const gap = [at("2026-12-13T16:00:00-05:00"), at("2026-12-13T18:00:00-05:00")];
+  eq(p(at("2026-12-13T17:00:00-05:00"), gap), r6({ ms: gap[1], at: 0 }), "two hours between labels: 5 PM is halfway between the 4 PM and 6 PM labels");
+}
+
 console.log(`event daylight: ${n} checks passed`);

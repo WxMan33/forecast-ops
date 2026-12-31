@@ -27,9 +27,9 @@ const CVG = 'lat=39.0446&lon=-84.6723&name=CVG%20airport', NYC = 'lat=40.7128&lo
 
 /* SYNTHETIC nbm-sites.json at CVG: hourly for 36 h from the cycle (a peak of 55% at hour 10), then four 3 h windows; the
    run ends 48 h after the cycle, so the last columns of a 72 h strip are past its end */
-function nbmFile({ cycle = Math.floor(Date.now() / H) * H - 2 * H, aligned = true } = {}) {
+function nbmFile({ cycle = Math.floor(Date.now() / H) * H - 2 * H, aligned = true, spike = null } = {}) {
   const hrs = 36, times = [], hv = [];
-  for (let i = 0; i < hrs; i++) { times.push(iso(cycle + i * H)); hv.push(i === 10 ? 55 : i < 6 ? 0 : i < 20 ? 12 : 30); }
+  for (let i = 0; i < hrs; i++) { times.push(iso(cycle + i * H)); hv.push(spike && i === spike.i ? spike.v : i === 10 ? 55 : i < 6 ? 0 : i < 20 ? 12 : 30); }
   /* real NBM 3 h windows end on 3-hourly UTC times (as the live file does); aligned: false starts them 1 h off, to test a
      window that would cross a column edge */
   const end = cycle + hrs * H, w0 = aligned ? Math.ceil(end / (3 * H)) * 3 * H : Math.ceil(end / (3 * H)) * 3 * H + H;
@@ -47,9 +47,10 @@ function nws(u) {
   return { properties: { updateTime: upd, validTimes: `${new Date(t0).toISOString()}/P7D` } };
 }
 
-async function open(browser, base, query, file, viewport = { width: 1366, height: 900 }, shot = null, init = null) {
+async function open(browser, base, query, file, viewport = { width: 1366, height: 900 }, shot = null, init = null, clockAt = null) {
   const ctx = await browser.newContext({ viewport, serviceWorkers: 'block' }), p = await ctx.newPage(), om = [], errors = [];
   if (init) await ctx.addInitScript(init);
+  if (clockAt != null) { await p.clock.install({ time: new Date(clockAt - 60000) }); await p.clock.pauseAt(new Date(clockAt)); }
   p.on('pageerror', (e) => errors.push(String(e)));
   await ctx.route('**/*', (rt) => {
     const u = new URL(rt.request().url());
@@ -98,6 +99,11 @@ server.listen(0, '127.0.0.1', async () => {
     { const oldIcu = `(() => { const f = Date.prototype.toLocaleString; Date.prototype.toLocaleString = function (l, o) { const s = f.call(this, l, o); return o && o.weekday && o.hour && !o.month ? s.replace(/^(\\w{3}) /, '$1, ') : s; }; })();`;
       const old = await open(browser, base, CVG, nbmFile(), undefined, null, oldIcu);
       check(old.row && old.row.text === wantRow, `summary under an older ICU (weekday and hour joined with a comma): still "${wantRow}"`, old.row && old.row.text); }
+    /* ws13 (review of #323): the strip's first column counts only from now, the same window as "Next 24 h". At 16:30Z (the
+       12-18Z column), an 80% hour at 14-15Z, already past, must not colour that column or reach the summary */
+    { const T = Date.parse('2026-12-31T16:30:00Z'), past = await open(browser, base, CVG, nbmFile({ cycle: Date.parse('2026-12-31T14:00:00Z'), spike: { i: 0, v: 80 } }), undefined, null, null, T);
+      check(past.cells[0] && !/80%/.test(past.cells[0].title) && past.row && !/80%/.test(past.row.text) && /up to 55%/.test(past.row.text),
+        `strip column 0 counts from now: an 80% hour already past colours neither the "now" column nor the summary (column 0 "${past.cells[0] && past.cells[0].title}"; summary "${past.row && past.row.text}")`); }
     check(/not a warning/.test(ok.line) && /not zero/.test(ok.line) && /Storm timing/.test(ok.line) && !/\d+%/.test(ok.line), 'the NBM card line keeps its note and link, without repeating the summary row\'s number (ws4)', ok.line.slice(0, 160));
     check(ok.stripShown && ok.cells.length === 12 && ok.ticks.length === 12, '72 h strip: 12 six-hour columns', `${ok.cells.length} cells, ${ok.ticks.length} ticks`);
     check(!!ok.cells[0] && /now/.test(ok.cells[0].cls), 'the first column holds now');

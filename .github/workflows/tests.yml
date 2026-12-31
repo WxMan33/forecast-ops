@@ -70,6 +70,7 @@ jobs:
       - run: node tests/climate-period-records.test.js
       - run: node tests/astronomy.test.js
       - run: node tests/skywatch-iss.test.js
+      - run: node tests/almanac-credits.test.js
       - run: node tests/record-watch.test.js
       - run: node tests/impact-flags.test.js
       - run: node tests/point-sources-airports.test.js
@@ -126,6 +127,7 @@ jobs:
       - run: node tests/hourly-model.test.js
       - run: node tests/event-presets.test.js
       - run: node tests/venue-search.test.js
+      - run: node tests/weekday-hour-products.test.js
       - run: node tests/climate-station.test.js
       - run: node tests/event-totals-window.test.js
       - run: node tests/predictable-basemap.test.js

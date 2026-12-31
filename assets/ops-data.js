@@ -433,11 +433,21 @@
     }));
     return out;
   }
-  /* ECMWF's CC BY 4.0 credit with the change notice the licence asks for (coordinator's decision, heads-up#84). One string for
-     every page that shows ECMWF data (Event Manager's footer, printout and image; Snowmaking's Details), so they read
-     alike. tests/ecmwf-credit.test.js keeps any other copy out */
-  const ECMWF_CREDIT = "ECMWF open data: © ECMWF, CC BY 4.0, values extracted and processed by Forecast Ops";
-  const OpsData = { ECMWF_CREDIT, getJSON, retryAfterSeconds, loadModelMeta, fetchModel, pick, loadModels, buildModels, loadEnsemble, buildEnsemble, zeroTinySnowfall, toMeters, loadNWS, nwsAxis, nwsZone, commercial, commercialFor, RRFS_FEED, restricted, pointsUrl, withAxis, directRrfsResponse, loadDirectRrfs };
+  /* ECMWF's credit in its own service wording (ECMWF's open-data licence page; ws11's register, heads-up#84). The short form is
+     always visible wherever ECMWF values are shown; the full terms (ECMWF's sentence, the source, the licence, the change
+     notice and ECMWF's disclaimer, verbatim) sit in a Details under it, or print in full on paper. One copy of each string,
+     here: tests/ecmwf-credit.test.js keeps any other copy out (ECMWF can ask for its attribution to change or go) */
+  const ECMWF_URL = "https://www.ecmwf.int/", CC_BY_URL = "https://creativecommons.org/licenses/by/4.0/";
+  const ECMWF_CREDIT = "Based on data and products of ECMWF (CC BY 4.0, modified)";
+  const ECMWF_TERMS = "This service is based on data and products of the European Centre for Medium-Range Weather Forecasts (ECMWF). "
+    + "Source: www.ecmwf.int. Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Values extracted and processed by Forecast Ops (modified). "
+    + "ECMWF does not accept any liability whatsoever for any error or omission in the data, their availability, or for any loss or damage arising from their use.";
+  const ecmwfLink = (href, text) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
+  /* the short line with "ECMWF" and "CC BY 4.0" linked (inline: fits a sentence or a footer line) */
+  const ecmwfCreditHtml = () => `Based on data and products of ${ecmwfLink(ECMWF_URL, "ECMWF")} (${ecmwfLink(CC_BY_URL, "CC BY 4.0")}, modified)`;
+  /* the full terms in a Details (a block: put it after a paragraph, never inside one) */
+  const ecmwfTermsHtml = (cls = "ecmwf-terms") => `<details class="${cls}"><summary>ECMWF terms</summary><p>${ECMWF_TERMS.replace("Source: www.ecmwf.int.", `Source: ${ecmwfLink(ECMWF_URL, "www.ecmwf.int")}.`).replace(`(${CC_BY_URL})`, `(${ecmwfLink(CC_BY_URL, CC_BY_URL)})`)}</p></details>`;
+  const OpsData = { ECMWF_CREDIT, ECMWF_TERMS, ECMWF_URL, CC_BY_URL, ecmwfCreditHtml, ecmwfTermsHtml, getJSON, retryAfterSeconds, loadModelMeta, fetchModel, pick, loadModels, buildModels, loadEnsemble, buildEnsemble, zeroTinySnowfall, toMeters, loadNWS, nwsAxis, nwsZone, commercial, commercialFor, RRFS_FEED, restricted, pointsUrl, withAxis, directRrfsResponse, loadDirectRrfs };
   if (typeof module !== "undefined" && module.exports) module.exports = OpsData;
   root.OpsData = OpsData;
 })(typeof self !== "undefined" ? self : globalThis);

@@ -98,16 +98,19 @@ const NQ = "Inter & Co Stadium, Orlando, FL", AQ = "655 W Church St, Orlando, FL
   r = await V.resolve(ORL, async () => []); eq(r.status, "unknown", "nothing found: unknown");
 })().then(() => cacheChecks()).catch((e) => { console.error(e); process.exit(1); });
 
-/* cached LocationIQ responses expire after 48 hours (free-plan terms); saved venues are separate user records */
+/* cached LocationIQ responses expire after 24 hours (inside the free plan's 48 h); saved venues are separate user records */
 async function cacheChecks() {
   const mem = {}; global.localStorage = { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: (k) => { delete mem[k]; } };
   const calls = []; global.fetch = async (u) => { calls.push(String(u)); return { ok: true, status: 200, json: async () => classic(F["Paycor Stadium"]) }; };
   global.location = { origin: "https://forecast-ops-beta.pages.dev" }; global.BETA_GEOCODER = { locationiq: { key: "pk.beta", origins: ["https://forecast-ops-beta.pages.dev"] } };
   await V.search("Paycor Stadium");
   ok(calls.length === 1 && /us1\.locationiq\.com\/v1\/search/.test(calls[0]) && /key=pk\.beta/.test(calls[0]) && /namedetails=1/.test(calls[0]), "LocationIQ request with the beta token");
-  await V.search("Paycor Stadium"); eq(calls.length, 1, "a repeat search within 48 h uses the cached response");
-  const k = Object.keys(mem).find((x) => x.startsWith("venue_geo_v3:locationiq:")), c = JSON.parse(mem[k]); c.at = Date.now() - 49 * 3600e3; mem[k] = JSON.stringify(c);
-  await V.search("Paycor Stadium"); eq(calls.length, 2, "after 48 h the cached response is dropped and searched again");
+  await V.search("Paycor Stadium"); eq(calls.length, 1, "a repeat search within 24 h uses the cached response");
+  const k = Object.keys(mem).find((x) => x.startsWith("venue_geo_v3:locationiq:")), c = JSON.parse(mem[k]); c.at = Date.now() - 25 * 3600e3; mem[k] = JSON.stringify(c);
+  await V.search("Paycor Stadium"); eq(calls.length, 2, "after 24 h (well inside the free plan's 48 h limit) the cached response is dropped and searched again");
+  /* r19: LocationIQ's link plus the OpenStreetMap data credit, ODbL 1.0 linked */
+  { const a = V.attribution();
+    ok(/>Search by LocationIQ\.com<\/a>/.test(a) && /href="https:\/\/locationiq\.com"/.test(a) && /Data © <a href="https:\/\/www\.openstreetmap\.org\/copyright"[^>]*>OpenStreetMap<\/a> contributors, <a href="https:\/\/opendatacommons\.org\/licenses\/odbl\/1-0\/"[^>]*>ODbL 1\.0<\/a>/.test(a), `LocationIQ attribution with the OSM ODbL credit: ${a}`); }
   global.location = { origin: "https://raw.githack.com" }; await V.search("TQL Stadium");
   ok(/nominatim\.openstreetmap\.org/.test(calls[2]) && !/pk\.beta/.test(calls[2]), "the demo host's search never carries the LocationIQ token");
   console.log(`ok - ${n} venue search checks passed`);

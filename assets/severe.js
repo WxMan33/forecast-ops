@@ -82,7 +82,9 @@
       const day = at(s, { weekday: "short" }), h = at(s, { hour: "numeric" }).replace(" ", "").toLowerCase();
       labels.push(prevDay !== null && day !== prevDay ? { text: day, day: true } : h); prevDay = day;
       cols.push({ s, e });
-      if (s < lastE) { const x = N.peak(NB, s, e); cells[k] = x ? { color: O.TIER[N.tierOf(x.v)] ? O.TIER[N.tierOf(x.v)].color : null, title: `up to ${Math.round(x.v)}% (${N.spanNote(x)})` } : null; }
+      /* the first column counts only from now, the same window as "Next 24 h", so an hour already past never colours it
+         (ws13's review of #323) */
+      if (s < lastE) { const x = N.peak(NB, k === 0 ? Math.max(s, now) : s, e); cells[k] = x ? { color: O.TIER[N.tierOf(x.v)] ? O.TIER[N.tierOf(x.v)].color : null, title: `up to ${Math.round(x.v)}% (${N.spanNote(x)})` } : null; }
       s = e;
     }
     window.__severeDash = { cols }; // test hook: the column spans (ms)
