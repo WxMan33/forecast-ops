@@ -402,7 +402,9 @@ ok("STORM REPORTS: SPC's filtered reports for Nov 12, 2026 (Delaware tornadoes):
   /* SPC's Comments column is HOLD for product use (ws11's register, via ws0): no field and no remark text survives parsing;
      the office is read from the trailing "(PHI)" first, and the event fields stay */
   assert.ok(!("comments" in t), "no comments field"); assert.ok(r.every((x) => !("comments" in x)), "no report keeps a comments field");
-  assert.ok(!/On the afternoon|EF-1 tornado/.test(JSON.stringify(r)), "no remark text anywhere in a parsed report");
+  /* the fixture's remarks are synthetic (licence register: real SPC remarks are not served); they must still never survive parsing */
+  assert.ok(/Synthetic test remark\. \(PHI\)/.test(fs.readFileSync(FX("spc-reports-261112-filtered.csv"), "utf8")), "the fixture carries a remark to drop");
+  assert.ok(!/Synthetic test remark/.test(JSON.stringify(r)), "no remark text anywhere in a parsed report");
   assert.deepStrictEqual([t.office, t.location, t.state, typeof t.county, t.magnitude], ["PHI", t.location, "DE", "string", null]); assert.ok(t.location && t.county, "location and county kept");
   const h0 = r.find((x) => x.type === "hail"); assert.ok(h0.office && /^[A-Z]{3}$/.test(h0.office) && h0.magnitude > 0 && h0.magText && h0.location && h0.county && h0.state, "a hail report keeps office, magnitude, location, county, state");
   /* the Threat Map reads no remark text: the popup and the list row show only event fields */

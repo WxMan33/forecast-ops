@@ -1,7 +1,8 @@
 {
   "schema": "licence-register/1",
-  "revision": "r24",
-  "updated": "2027-01-01T00:00Z",
+  "revision": "r25",
+  "updated": "2026-12-31T22:32Z",
+  "updated_note": "r19-r24 updated stamps were nominal and ran ahead of real UTC; from r25 they are real UTC.",
   "human_register": "https://github.com/WxMan33/heads-up/issues/84#issuecomment-8257418735",
   "owner": "ws11 (with ws2 for data and ws9)",
   "rules": [
@@ -10,6 +11,20 @@
     "P CLEAR means only that the licence permits it; product use still needs Brad.",
     "commercial_path: viable = P CLEAR; conditional = P HOLD with a known path (compliance step, credit, review); none = no path; unknown = not assessed. Only viable rows may become product dependencies.",
     "This file and the human register must agree. Change both in the same revision."
+  ],
+  "review_candidates": [
+    {
+      "id": "ncei-ads-daily-summaries",
+      "what": "NOAA NCEI Access Data Service, daily summaries API (www.ncei.noaa.gov/access/services/data/v1)",
+      "status": "candidate for review only; not started; no download, test or integration until a register row clears it",
+      "note": "Possible US climate alternative to RCC-ACIS (HOLD). GHCN-Daily includes internationally restricted observations: US stations and fields only, if ever cleared."
+    },
+    {
+      "id": "ncei-lcd-us",
+      "what": "NOAA NCEI Local Climatological Data, US (gov.noaa.ncdc:C00684)",
+      "status": "candidate for review only; not started; no download, test or integration until a register row clears it",
+      "note": "Possible US climate alternative to RCC-ACIS; the existing historical-station collector would be reused, not duplicated."
+    }
   ],
   "product_hosts_note": "Record only: hosts the first-party pages and the API use, with product verdicts (C3, #84 8259788243). The preflight never matches these; research jobs still need a row in rows. Each entry's scope says what the verdict covers; a host-only lookup is not enough (the IEM host, for example, is CLEAR only for verbatim NWS text). nominatim.openstreetmap.org is used on the personal profile only and is not on the commercial path.",
   "product_hosts": [
@@ -54,7 +69,7 @@
       "commercial_path": "viable",
       "conditions": [
         "No implied NOAA/NWS endorsement; never present modified content as official; copyright notice on works made mostly of NWS material; generic User-Agent; retries at least 1 minute apart.",
-        "SPC storm-report Comments: HOLD; drop at parse time, keep event fields and office id."
+        "SPC storm-report Comments: HOLD for display AND redistribution. Strip them at the first point we touch the data (our proxy functions/api/spc, before any cache, and any fixture or archived sample our site serves), keeping the event fields and the trailing (XXX) office id; a browser-side drop is a second guard only."
       ]
     },
     {
@@ -312,6 +327,7 @@
       "commercial_path": "unknown",
       "conditions": [
         "Ambiguous: access 'may be subject to Service Charges and a Service Agreement'. Pending one outreach decision by Brad.",
+        "Evidence (r25; #84 8264490979, pages re-read by ws11 2026-12-31): ecmwf.int open-data page: the subset is 'free of charge', under 'CC-BY-4.0 licence and the ECMWF Terms of Use', and 'may be redistributed and used commercially, subject to appropriate attribution', but the same page says accessing it or arranging delivery 'may be subject to Service Charges and a Service Agreement'. Ordering page: open data needs no ordering; Service Agreements are a separate section. Licences page: a Real-time Service Agreement has 'no charge for the data itself; however, Volume Band and Service Pack Charges apply' (bespoke delivery). AWS Open Data registry: s3://ecmwf-forecasts (eu-central-1), no account, CC-BY-4.0 and ECMWF Terms of Use; ECMWF lists AWS, Azure and GCP replicas. Our collector reads only those public mirrors. The evidence favours the public subset, but the caveat sentence keeps P HOLD. Owner outreach in progress: Brad is handling ECMWF contact himself (#84 8267257729); teams do not contact ECMWF; P HOLD stays until Brad shares a written answer.",
         "Exact service attribution on every surface meanwhile."
       ]
     },
@@ -418,8 +434,11 @@
       "id": "page-epa-airnow",
       "scope": "the AirNow layers and files only",
       "hosts": [
-        "services.arcgis.com/cJ9YHowT8TU7DUyn",
+        "services.arcgis.com",
         "files.airnowtech.org"
+      ],
+      "paths": [
+        "services.arcgis.com/cJ9YHowT8TU7DUyn/"
       ],
       "used_by": [
         "Blend"
@@ -632,6 +651,7 @@
     },
     {
       "id": "page-nominatim",
+      "personal_only": true,
       "scope": "personal-profile venue search in the browser only (never the commercial profile)",
       "hosts": [
         "nominatim.openstreetmap.org"
