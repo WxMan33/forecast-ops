@@ -1,0 +1,1418 @@
+{
+  "schema": "licence-register/1",
+  "revision": "r23",
+  "updated": "2026-12-31T23:30Z",
+  "human_register": "https://github.com/WxMan33/heads-up/issues/84#issuecomment-8257418735",
+  "owner": "ws11 (with ws2 for data and ws9)",
+  "rules": [
+    "Fail closed: anything absent, HOLD or REJECT in the requested scope is refused.",
+    "R = local research use (download, test, train, benchmark, replay; no redistribution). P = product (commercial, derived forecasts, API/SaaS).",
+    "P CLEAR means only that the licence permits it; product use still needs Brad.",
+    "commercial_path: viable = P CLEAR; conditional = P HOLD with a known path (compliance step, credit, review); none = no path; unknown = not assessed. Only viable rows may become product dependencies.",
+    "This file and the human register must agree. Change both in the same revision."
+  ],
+  "product_hosts_note": "Record only: hosts the first-party pages and the API use, with product verdicts (C3, #84 8259788243). The preflight never matches these; research jobs still need a row in rows. Each entry's scope says what the verdict covers; a host-only lookup is not enough (the IEM host, for example, is CLEAR only for verbatim NWS text). nominatim.openstreetmap.org is used on the personal profile only and is not on the commercial path.",
+  "product_hosts": [
+    {
+      "id": "page-nws-api",
+      "scope": "whole host",
+      "hosts": [
+        "api.weather.gov"
+      ],
+      "used_by": [
+        "Blend",
+        "Winter",
+        "Home",
+        "API"
+      ],
+      "terms": "weather.gov/disclaimer; API doc: 'intended to be open data, free to use for any purpose'",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "CLEAR"
+      },
+      "commercial_path": "viable",
+      "conditions": [
+        "No implied NOAA/NWS endorsement; never present modified content as official; copyright notice on works made mostly of NWS material; generic User-Agent; retries at least 1 minute apart."
+      ]
+    },
+    {
+      "id": "page-spc-nwsmaps",
+      "scope": "whole host",
+      "hosts": [
+        "www.spc.noaa.gov",
+        "mapservices.weather.noaa.gov"
+      ],
+      "used_by": [
+        "Blend",
+        "Threats"
+      ],
+      "terms": "weather.gov/disclaimer",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "CLEAR"
+      },
+      "commercial_path": "viable",
+      "conditions": [
+        "No implied NOAA/NWS endorsement; never present modified content as official; copyright notice on works made mostly of NWS material; generic User-Agent; retries at least 1 minute apart.",
+        "SPC storm-report Comments: HOLD; drop at parse time, keep event fields and office id."
+      ]
+    },
+    {
+      "id": "page-wpc",
+      "scope": "whole host",
+      "hosts": [
+        "www.wpc.ncep.noaa.gov"
+      ],
+      "used_by": [
+        "Blend",
+        "Threats"
+      ],
+      "terms": "footer links weather.gov/disclaimer",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "CLEAR"
+      },
+      "commercial_path": "viable",
+      "conditions": [
+        "No implied NOAA/NWS endorsement; never present modified content as official; copyright notice on works made mostly of NWS material; generic User-Agent; retries at least 1 minute apart.",
+        "ERO from /exper/: use the operational path or label it 'experimental (WPC)'."
+      ]
+    },
+    {
+      "id": "page-nhc",
+      "scope": "whole host",
+      "hosts": [
+        "www.nhc.noaa.gov",
+        "mapservices.weather.noaa.gov"
+      ],
+      "paths": [
+        "mapservices.weather.noaa.gov/tropical/"
+      ],
+      "used_by": [
+        "Threats"
+      ],
+      "terms": "nhc.noaa.gov/disclaimer.shtml: 'public domain ... may be used freely by the public'",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "CLEAR"
+      },
+      "commercial_path": "viable",
+      "conditions": [
+        "Not modified and presented as official; NHC: 'This server is however not an official source for these products', so point users to official advisories."
+      ]
+    },
+    {
+      "id": "page-nwps",
+      "scope": "whole host",
+      "hosts": [
+        "api.water.noaa.gov"
+      ],
+      "used_by": [
+        "Blend"
+      ],
+      "terms": "no own terms page; NWS terms; 17 USC 105",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "CLEAR"
+      },
+      "commercial_path": "viable",
+      "conditions": [
+        "No implied NOAA/NWS endorsement; never present modified content as official; copyright notice on works made mostly of NWS material; generic User-Agent; retries at least 1 minute apart.",
+        "NWM/HEFS output labelled 'not an official forecast'."
+      ]
+    },
+    {
+      "id": "page-awc-us",
+      "scope": "US-originated METAR, TAF, SIGMET, G-AIRMET, PIREP",
+      "split_by": "station or FIR id (US-originated only), not path: the /api/awc proxy must check it",
+      "hosts": [
+        "aviationweather.gov"
+      ],
+      "used_by": [
+        "/api/awc proxy"
+      ],
+      "terms": "AWC data API v4.42 links weather.gov/disclaimer",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "CLEAR"
+      },
+      "commercial_path": "viable",
+      "conditions": [
+        "US-originated data only; non-US METAR, TAF and SIGMET are HOLD (row page-awc-non-us). The proxy needs a US-only check (isd-history CTRY US or the metar-us-awc prefix rule).",
+        "100 requests per minute; custom User-Agent; prefer the cache files."
+      ]
+    },
+    {
+      "id": "page-awc-non-us",
+      "scope": "non-US station or FIR data",
+      "split_by": "station or FIR id (non-US), not path",
+      "hosts": [
+        "aviationweather.gov"
+      ],
+      "used_by": [
+        "/api/awc proxy"
+      ],
+      "terms": "AWC is silent on rights in other states' data",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "HOLD"
+      },
+      "commercial_path": "unknown",
+      "conditions": [
+        "Refuse non-US ids in the proxy."
+      ]
+    },
+    {
+      "id": "page-nomads-ifi-gtg",
+      "scope": "IFI and GTG products only",
+      "hosts": [
+        "nomads.ncep.noaa.gov"
+      ],
+      "used_by": [
+        "icing/turbulence proxies"
+      ],
+      "terms": "weather.gov/disclaimer; SCN 21-32; SCN 25-80",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "CLEAR"
+      },
+      "commercial_path": "viable",
+      "conditions": [
+        "120 hits per minute per IP; 10 s between grib-filter fetches.",
+        "Label: supplementary guidance, not for flight operations; use with AIRMETs, SIGMETs and PIREPs."
+      ]
+    },
+    {
+      "id": "page-nesdis-hms",
+      "scope": "whole host",
+      "hosts": [
+        "www.ospo.noaa.gov",
+        "satepsanone.nesdis.noaa.gov"
+      ],
+      "used_by": [
+        "Threats"
+      ],
+      "terms": "product page; noaa.gov/disclaimer; NOAA work, 17 USC 105",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "CLEAR"
+      },
+      "commercial_path": "viable",
+      "conditions": [
+        "Show its caveats: fire positions may be offset; gaps are not back-filled; smoke may be incomplete."
+      ]
+    },
+    {
+      "id": "page-noaa-point-feeds",
+      "scope": "our NOAA point feed files only",
+      "hosts": [
+        "wxman33.github.io",
+        "raw.githubusercontent.com"
+      ],
+      "paths": [
+        "wxman33.github.io/forecast-ops/feeds/points/nbm-sites.json",
+        "wxman33.github.io/forecast-ops/feeds/points/hrrr-sites.json",
+        "wxman33.github.io/forecast-ops/feeds/points/hrrr-snowmaking-region.json",
+        "wxman33.github.io/forecast-ops/feeds/points/gfs-sites.json",
+        "wxman33.github.io/forecast-ops/feeds/points/gefs-sites.json",
+        "wxman33.github.io/forecast-ops/feeds/points/rrfs-sites.json",
+        "wxman33.github.io/forecast-ops/feeds/points/rrfsens-sites.json",
+        "raw.githubusercontent.com/WxMan33/forecast-ops/main/feeds/points/nbm-sites.json",
+        "raw.githubusercontent.com/WxMan33/forecast-ops/main/feeds/points/hrrr-sites.json",
+        "raw.githubusercontent.com/WxMan33/forecast-ops/main/feeds/points/hrrr-snowmaking-region.json",
+        "raw.githubusercontent.com/WxMan33/forecast-ops/main/feeds/points/gfs-sites.json",
+        "raw.githubusercontent.com/WxMan33/forecast-ops/main/feeds/points/gefs-sites.json",
+        "raw.githubusercontent.com/WxMan33/forecast-ops/main/feeds/points/rrfs-sites.json",
+        "raw.githubusercontent.com/WxMan33/forecast-ops/main/feeds/points/rrfsens-sites.json",
+        "wxman33.github.io/forecast-ops/feeds/rrfs-cvg.json",
+        "wxman33.github.io/forecast-ops/feeds/rrfs-cvg-manifest.json",
+        "raw.githubusercontent.com/WxMan33/forecast-ops/main/feeds/rrfs-cvg.json",
+        "raw.githubusercontent.com/WxMan33/forecast-ops/main/feeds/rrfs-cvg-manifest.json"
+      ],
+      "used_by": [
+        "Blend",
+        "Winter",
+        "API"
+      ],
+      "terms": "NODD (NBM, HRRR, GFS, GEFS, RRFS)",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "CLEAR"
+      },
+      "commercial_path": "viable",
+      "conditions": [
+        "NOAA credit."
+      ]
+    },
+    {
+      "id": "page-openfreemap",
+      "scope": "whole host",
+      "hosts": [
+        "tiles.openfreemap.org"
+      ],
+      "used_by": [
+        "Home map"
+      ],
+      "terms": "openfreemap.org/tos (2026-12-19); OSM attribution guidelines",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "CLEAR"
+      },
+      "commercial_path": "viable",
+      "conditions": [
+        "Client-side map only; 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap' visible; no proxying or automated collection, never through the API; may stop without notice."
+      ]
+    },
+    {
+      "id": "page-nws-text-via-iem",
+      "scope": "verbatim NWS text products only (archived TCV samples); nothing else from this host",
+      "hosts": [
+        "mesonet.agron.iastate.edu"
+      ],
+      "used_by": [
+        "Home",
+        "Threats (archived TCV replay samples)"
+      ],
+      "terms": "17 USC 105; IEM disclaimer: 'public domain and may be used freely by anyone for any lawful purpose'",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "CLEAR"
+      },
+      "commercial_path": "viable",
+      "conditions": [
+        "Verbatim NWS text products only; credit the National Weather Service; an archived sample is never shown as a current warning. The iem row stays HOLD for everything IEM compiles or derives."
+      ]
+    },
+    {
+      "id": "page-ecmwf-open-data",
+      "scope": "our ECMWF point feed files",
+      "hosts": [
+        "wxman33.github.io",
+        "raw.githubusercontent.com"
+      ],
+      "paths": [
+        "wxman33.github.io/forecast-ops/feeds/points/ifs-sites.json",
+        "wxman33.github.io/forecast-ops/feeds/points/aifs-sites.json",
+        "wxman33.github.io/forecast-ops/feeds/points/ens-sites.json",
+        "raw.githubusercontent.com/WxMan33/forecast-ops/main/feeds/points/ifs-sites.json",
+        "raw.githubusercontent.com/WxMan33/forecast-ops/main/feeds/points/aifs-sites.json",
+        "raw.githubusercontent.com/WxMan33/forecast-ops/main/feeds/points/ens-sites.json"
+      ],
+      "used_by": [
+        "Blend",
+        "Winter",
+        "Maps",
+        "API point feeds"
+      ],
+      "terms": "ecmwf.int open data; apps.ecmwf.int/datasets/licences/general (CC BY 4.0)",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "HOLD"
+      },
+      "commercial_path": "unknown",
+      "conditions": [
+        "Ambiguous: access 'may be subject to Service Charges and a Service Agreement'. Pending one outreach decision by Brad.",
+        "Exact service attribution on every surface meanwhile."
+      ]
+    },
+    {
+      "id": "page-maps-noaa",
+      "scope": "our NOAA map tiles (HRRR, NBM, RRFS) and their indexes, by path",
+      "hosts": [
+        "pub-d40aeef98e1146a78125908fd1f9c48f.r2.dev",
+        "wxman33.github.io"
+      ],
+      "paths": [
+        "wxman33.github.io/forecast-ops-maps/data/index.json",
+        "wxman33.github.io/forecast-ops-maps/data/hrrr/",
+        "wxman33.github.io/forecast-ops-maps/data/conus/index.json",
+        "wxman33.github.io/forecast-ops-maps/data/conus/hrrr/",
+        "wxman33.github.io/forecast-ops-maps/data/conus/nbm/",
+        "wxman33.github.io/forecast-ops-maps/data/conus/rrfs/",
+        "pub-d40aeef98e1146a78125908fd1f9c48f.r2.dev/data/conus/index.json",
+        "pub-d40aeef98e1146a78125908fd1f9c48f.r2.dev/data/conus/hrrr/",
+        "pub-d40aeef98e1146a78125908fd1f9c48f.r2.dev/data/conus/nbm/",
+        "pub-d40aeef98e1146a78125908fd1f9c48f.r2.dev/data/conus/rrfs/"
+      ],
+      "used_by": [
+        "Maps"
+      ],
+      "terms": "NODD (HRRR, NBM, RRFS), as the source rows",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "CLEAR"
+      },
+      "commercial_path": "viable",
+      "conditions": [
+        "NOAA credit; modified data not presented as official.",
+        "A path ending in index.json is that exact file; any other path under data/ not listed here or in page-maps-ecmwf / page-maps-trends-cvg is uncovered and so HOLD."
+      ]
+    },
+    {
+      "id": "page-maps-ecmwf",
+      "scope": "our ECMWF IFS map tiles",
+      "hosts": [
+        "pub-d40aeef98e1146a78125908fd1f9c48f.r2.dev",
+        "wxman33.github.io"
+      ],
+      "paths": [
+        "wxman33.github.io/forecast-ops-maps/data/conus/ecmwf/",
+        "pub-d40aeef98e1146a78125908fd1f9c48f.r2.dev/data/conus/ecmwf/"
+      ],
+      "used_by": [
+        "Maps"
+      ],
+      "terms": "as page-ecmwf-open-data (CC BY 4.0; access 'may be subject to Service Charges and a Service Agreement')",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "HOLD"
+      },
+      "commercial_path": "unknown",
+      "conditions": [
+        "HOLD with page-ecmwf-open-data, pending Brad's outreach decision; exact ECMWF attribution meanwhile."
+      ]
+    },
+    {
+      "id": "page-maps-trends-cvg",
+      "scope": "the Blend page's run-to-run trend archive for CVG (one file per cycle, all models)",
+      "hosts": [
+        "wxman33.github.io"
+      ],
+      "paths": [
+        "wxman33.github.io/forecast-ops-maps/data/trends/CVG/"
+      ],
+      "used_by": [
+        "Blend"
+      ],
+      "terms": "mixes NOAA (NBM, GFS, GEFS, NWS snapshots) with ECMWF (IFS, ENS, AIFS) values",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "HOLD"
+      },
+      "commercial_path": "unknown",
+      "conditions": [
+        "A mixed file takes the worst verdict: HOLD while any file carries ECMWF values. A NOAA-only split of the archive would be CLEAR."
+      ]
+    },
+    {
+      "id": "page-rcc-acis",
+      "scope": "whole host",
+      "hosts": [
+        "data.rcc-acis.org"
+      ],
+      "used_by": [
+        "Blend",
+        "Almanac"
+      ],
+      "terms": "rcc-acis.org/disclaimer.html",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "HOLD"
+      },
+      "commercial_path": "unknown",
+      "conditions": [
+        "Silent on commercial use and redistribution; pending Brad's outreach decision."
+      ]
+    },
+    {
+      "id": "page-epa-airnow",
+      "scope": "the AirNow layers and files only",
+      "hosts": [
+        "services.arcgis.com/cJ9YHowT8TU7DUyn",
+        "files.airnowtech.org"
+      ],
+      "used_by": [
+        "Blend"
+      ],
+      "terms": "AirNow Data Exchange Guidelines (Aug 2025); FAQ",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "HOLD"
+      },
+      "commercial_path": "unknown",
+      "conditions": [
+        "Products using the data must be made known to the agencies; sign-and-return agreement; unaltered; 'preliminary' label; no database building."
+      ]
+    },
+    {
+      "id": "page-faa-nas",
+      "scope": "whole host",
+      "hosts": [
+        "nasstatus.faa.gov"
+      ],
+      "used_by": [
+        "on demand"
+      ],
+      "terms": "no terms on the site; faa.gov/web_policies/disclaimer: 'U.S. Government-authorized use only'",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "HOLD"
+      },
+      "commercial_path": "unknown",
+      "conditions": [
+        "Ambiguous for automated retrieval by a commercial product; pending Brad."
+      ]
+    },
+    {
+      "id": "page-nifc-wfigs",
+      "scope": "the WFIGS incident location and perimeter layers",
+      "hosts": [
+        "services3.arcgis.com"
+      ],
+      "used_by": [
+        "on demand"
+      ],
+      "terms": "ArcGIS item licence: disclaimer only, no grant; credits include NASF",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "HOLD"
+      },
+      "commercial_path": "unknown",
+      "conditions": [
+        "No licence grant; state or local contributions possible; pending Brad."
+      ]
+    },
+    {
+      "id": "page-locationiq",
+      "scope": "in-page venue search in the browser only",
+      "split_by": "caller: the customer's browser calls the host directly",
+      "hosts": [
+        "us1.locationiq.com"
+      ],
+      "used_by": [
+        "venue search (commercial profile)"
+      ],
+      "terms": "locationiq.com/pricing; locationiq.com/tos (updated 2026-03-31); locationiq.com/attribution",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "CLEAR"
+      },
+      "commercial_path": "viable",
+      "conditions": [
+        "Free plan: 'You can use our free plan in commercial projects if you spread the love by adding a prominent link back to us ... <a href='https://locationiq.com'>Search by LocationIQ.com</a>'.",
+        "'Data © OpenStreetMap contributors, ODbL 1.0' with the ODbL linked.",
+        "Free account: cache request-response pairs for at most 48 hours; 5000 requests/day, 2/second; plain message on 429.",
+        "Privacy policy must say typed venue names and IP addresses go to LocationIQ."
+      ]
+    },
+    {
+      "id": "api-locationiq-passthrough",
+      "scope": "serving LocationIQ results through our own API",
+      "split_by": "caller: our own server or API calls the host",
+      "hosts": [
+        "us1.locationiq.com"
+      ],
+      "used_by": [
+        "(not used) geocoding through /v1 or MCP"
+      ],
+      "terms": "locationiq.com/tos: licence is 'nonsublicensable, nontransferable'",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "HOLD"
+      },
+      "commercial_path": "unknown",
+      "conditions": [
+        "Needs LocationIQ's written consent."
+      ]
+    },
+    {
+      "id": "page-google-apps-script-analytics",
+      "scope": "beta analytics collector",
+      "hosts": [
+        "script.google.com"
+      ],
+      "used_by": [
+        "beta analytics (beta-analytics.js)"
+      ],
+      "terms": "Google account-level terms (not read: depends on the account Brad uses)",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "HOLD"
+      },
+      "commercial_path": "unknown",
+      "conditions": [
+        "Payload is allowlisted and anonymous with opt-out; still a Google-hosted collector: account and terms are Brad's; privacy-policy mention."
+      ]
+    },
+    {
+      "id": "page-google-calendar",
+      "scope": "Calendar API v3 read-only scopes only",
+      "hosts": [
+        "www.googleapis.com"
+      ],
+      "used_by": [
+        "calendar import (event-beta.html)"
+      ],
+      "terms": "Google API Services User Data Policy (Limited Use)",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "HOLD"
+      },
+      "commercial_path": "unknown",
+      "conditions": [
+        "calendar.events.readonly is a sensitive scope: a public launch needs Google OAuth app verification (Brad's, account-level); unverified apps show a warning and have a user cap."
+      ]
+    },
+    {
+      "id": "page-nasa-iss",
+      "scope": "Cincinnati ISS sighting table: NASA's city page, our collector, and our feed file",
+      "hosts": [
+        "iss-sts.hqmce.nasa.gov",
+        "raw.githubusercontent.com",
+        "wxman33.github.io"
+      ],
+      "paths": [
+        "iss-sts.hqmce.nasa.gov/sts-config/cities.json",
+        "iss-sts.hqmce.nasa.gov/iss-sts-cities-html/United_States-Ohio-Cincinnati.html",
+        "raw.githubusercontent.com/WxMan33/forecast-ops/main/feeds/iss-cincinnati.json",
+        "wxman33.github.io/forecast-ops/feeds/iss-cincinnati.json"
+      ],
+      "used_by": [
+        "Almanac (skywatch)",
+        "Refresh Cincinnati astronomy workflow"
+      ],
+      "terms": "nasa.gov/nasa-brand-center/images-and-media/: 'NASA content... generally are not subject to copyright in the United States.' 'NASA content used in a factual manner that does not imply endorsement may be used without needing explicit permission. NASA should be acknowledged as the source of the material.' Commercial use 'must not explicitly or implicitly convey NASA's endorsement'. nasa.gov/spot-the-station/: 'NASA provides this information for use by the public.' Station trajectory generated by NASA JSC flight controllers.",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "CLEAR"
+      },
+      "commercial_path": "viable",
+      "conditions": [
+        "Credit 'ISS sighting times: NASA Spot the Station' with a link; we present the parsed table factually and never claim copyright in it.",
+        "No implied NASA endorsement; no NASA insignia, logotype or identifiers (not public domain).",
+        "Times are NASA's predictions; trajectories change about three times a week, so keep the staleness rule and point users to NASA for current passes.",
+        "Automated access: no NASA statement either way. Keep it to this one city page and the city index, at most every 6 hours, with conditional requests (If-Modified-Since/ETag) where the server supports them; no other pages."
+      ]
+    },
+    {
+      "id": "page-imo-sky-events",
+      "scope": "short reviewed list of meteor-shower dates in our own words (assets/sky-events.json)",
+      "hosts": [
+        "wxman33.github.io"
+      ],
+      "paths": [
+        "wxman33.github.io/forecast-ops/assets/sky-events.json"
+      ],
+      "used_by": [
+        "Almanac (skywatch)"
+      ],
+      "terms": "imo.net/about/using-imo-data/: 'You may use, reproduce and share data published by the IMO, such as the Meteor Shower Calendar... for any purpose, without asking us first', 'including in commercial apps and services'. Ask first only to reproduce the calendar 'in full or in substantial part'.",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "CLEAR"
+      },
+      "commercial_path": "viable",
+      "conditions": [
+        "Credit 'Source: International Meteor Organization (IMO) - www.imo.net', link to https://www.imo.net, and name the edition (IMO Meteor Shower Calendar 2026; the 2027 edition for 2027 dates).",
+        "Short extracts only; no IMO logo or implied endorsement; peak dates and rates are IMO estimates; say which values are ours."
+      ]
+    },
+    {
+      "id": "research-severe-feeds",
+      "scope": "experimental severe research feeds shown on severe.html (research only, not a forecast)",
+      "hosts": [
+        "raw.githubusercontent.com"
+      ],
+      "paths": [
+        "raw.githubusercontent.com/WxMan33/forecast-ops/claude/severe-conus-preview/",
+        "raw.githubusercontent.com/WxMan33/forecast-ops/main/assets/severe-daily/"
+      ],
+      "used_by": [
+        "Severe (research view)"
+      ],
+      "terms": "our own research output; each input is governed by its own row, which the preflight checks",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "HOLD"
+      },
+      "commercial_path": "unknown",
+      "conditions": [
+        "Not part of the commercial profile; a product use needs its own review."
+      ]
+    },
+    {
+      "id": "page-usno-aa",
+      "scope": "in-page USNO AA data API results (sun and moon times, moon phases) in the browser only (not our API)",
+      "hosts": [
+        "aa.usno.navy.mil"
+      ],
+      "paths": [
+        "aa.usno.navy.mil/api/"
+      ],
+      "used_by": [
+        "Almanac"
+      ],
+      "terms": "aa.usno.navy.mil/about/PrivacyNotice: 'All information on this site is considered public information and may be distributed or copied unless otherwise specified. Use of appropriate byline/photo/image credits is requested.'; aa.usno.navy.mil/faq/lawyers: 'There is no charge for these data services'; US Navy work (17 USC 105)",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "CLEAR"
+      },
+      "commercial_path": "viable",
+      "conditions": [
+        "Credit: 'Sun and moon times: U.S. Naval Observatory'. No implied Navy endorsement; no Navy seals or logos.",
+        "Computed, 'provided without seal or certification': never presented as certified or observed.",
+        "No ID parameter (registering one means emailing USNO: outreach).",
+        "Customers' browsers call a .mil host: name USNO in the privacy policy's third-party list."
+      ]
+    }
+  ],
+  "rows": [
+    {
+      "id": "hrrr-nodd",
+      "kind": "data",
+      "name": "HRRR, NODD bucket, all GRIB2 fields, archive 2014+",
+      "sources": [{"s3": "noaa-hrrr-bdp-pds"}],
+      "verdict": {"R": "CLEAR", "P": "CLEAR"},
+      "commercial_path": "viable",
+      "attribution": "NOAA HRRR; no endorsement; modified data not presented as original NOAA data",
+      "cost_ceiling_usd": 0,
+      "evidence": ["registry.opendata.aws/noaa-hrrr-pds: NODD text"]
+    },
+    {
+      "id": "hrrr-zarr-utah",
+      "kind": "data",
+      "name": "HRRR Zarr copy, University of Utah",
+      "sources": [{"s3": "hrrrzarr"}],
+      "verdict": {"R": "HOLD", "P": "HOLD"},
+      "commercial_path": "unknown",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "rap-nodd",
+      "kind": "data",
+      "name": "RAP, NODD bucket",
+      "sources": [{"s3": "noaa-rap-pds"}],
+      "verdict": {"R": "CLEAR", "P": "CLEAR"},
+      "commercial_path": "viable",
+      "attribution": "NOAA RAP; no endorsement",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "goes-abi",
+      "kind": "data",
+      "name": "GOES-16/18/19 ABI L1b and L2, full archive",
+      "sources": [
+        {"s3": "noaa-goes16", "prefix": "ABI-L1b-"},
+        {"s3": "noaa-goes16", "prefix": "ABI-L2-"},
+        {"s3": "noaa-goes18", "prefix": "ABI-L1b-"},
+        {"s3": "noaa-goes18", "prefix": "ABI-L2-"},
+        {"s3": "noaa-goes19", "prefix": "ABI-L1b-"},
+        {"s3": "noaa-goes19", "prefix": "ABI-L2-"}
+      ],
+      "verdict": {"R": "CLEAR", "P": "CLEAR"},
+      "commercial_path": "viable",
+      "attribution": "NOAA GOES; no endorsement",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "goes-glm-lcfa",
+      "kind": "data",
+      "name": "GOES GLM L2 LCFA, and our own gridding of it",
+      "sources": [
+        {"s3": "noaa-goes16", "prefix": "GLM-L2-LCFA/"},
+        {"s3": "noaa-goes18", "prefix": "GLM-L2-LCFA/"},
+        {"s3": "noaa-goes19", "prefix": "GLM-L2-LCFA/"}
+      ],
+      "verdict": {"R": "CLEAR", "P": "CLEAR"},
+      "commercial_path": "viable",
+      "conditions": ["No safety use without Brad (C5). Label it satellite total lightning, not ground strokes."],
+      "attribution": "NOAA GOES GLM; no endorsement",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "nexrad-l2-l3",
+      "kind": "data",
+      "name": "NEXRAD Level II and Level III, Unidata NODD buckets",
+      "sources": [{"s3": "unidata-nexrad-level2"}, {"s3": "unidata-nexrad-level2-chunks"}, {"s3": "unidata-nexrad-level3"}],
+      "verdict": {"R": "CLEAR", "P": "CLEAR"},
+      "commercial_path": "viable",
+      "attribution": "NOAA NEXRAD; no endorsement",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "mrms-core",
+      "kind": "data",
+      "name": "MRMS operational core fields, NODD archive (Oct 2020+) and live NCEP 2D",
+      "sources": [
+        {"s3": "noaa-mrms-pds", "field_regex": "^[A-Za-z]+/([A-Za-z0-9_\\-]+?)_[0-9]{2}\\.[0-9]{2}/"},
+        {"https": "mrms.ncep.noaa.gov", "prefix": "/data/2D/", "field_regex": "^/data/2D/([A-Za-z0-9_\\-]+?)(?:_[0-9]{2}\\.[0-9]{2})?/"}
+      ],
+      "fields": ["MergedReflectivityQCComposite", "MergedReflectivityQC", "PrecipRate", "VIL", "MESH", "RotationTrack*min", "RotationTrackML*min"],
+      "verdict": {"R": "CLEAR", "P": "CLEAR"},
+      "commercial_path": "viable",
+      "conditions": ["Record the MRMS version per case (v12 from 2020-10-14).", "Product display must carry: \"Radar data: NOAA/NSSL MRMS. Data Source: Environment and Climate Change Canada.\" No logos."],
+      "attribution": "Radar data: NOAA/NSSL MRMS. Data Source: Environment and Climate Change Canada.",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "mrms-batch2",
+      "kind": "data",
+      "name": "MRMS operational second batch (ws8)",
+      "sources": [
+        {"s3": "noaa-mrms-pds", "field_regex": "^[A-Za-z]+/([A-Za-z0-9_\\-]+?)_[0-9]{2}\\.[0-9]{2}/"},
+        {"https": "mrms.ncep.noaa.gov", "prefix": "/data/2D/", "field_regex": "^/data/2D/([A-Za-z0-9_\\-]+?)(?:_[0-9]{2}\\.[0-9]{2})?/"}
+      ],
+      "fields": ["SeamlessHSR", "SeamlessHSRHeight", "PrecipFlag", "RadarOnly_QPE_01H", "RadarOnly_QPE_03H", "RadarOnly_QPE_06H", "EchoTop_18", "EchoTop_50", "MergedAzShear_0-2kmAGL", "MergedAzShear_3-6kmAGL", "ReflectivityAtLowestAltitude"],
+      "verdict": {"R": "CLEAR", "P": "CLEAR"},
+      "commercial_path": "viable",
+      "conditions": ["Record the MRMS version per case.", "Product display must carry the two-part MRMS/ECCC credit."],
+      "attribution": "Radar data: NOAA/NSSL MRMS. Data Source: Environment and Climate Change Canada.",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "mrms-held",
+      "kind": "data",
+      "name": "MRMS fields on HOLD (multi-sensor QPE, gauge index, ANC, FLASH, lightning jump, other radar-only until requested)",
+      "sources": [
+        {"s3": "noaa-mrms-pds", "field_regex": "^[A-Za-z]+/([A-Za-z0-9_\\-]+?)_[0-9]{2}\\.[0-9]{2}/"},
+        {"https": "mrms.ncep.noaa.gov", "prefix": "/data/2D/", "field_regex": "^/data/2D/([A-Za-z0-9_\\-]+?)(?:_[0-9]{2}\\.[0-9]{2})?/"}
+      ],
+      "fields": ["MultiSensor_QPE_*", "GaugeInflIndex_*", "ANC_*", "FLASH_*", "LightningJump*", "VII", "POSH", "SHI", "RadarQualityIndex", "Reflectivity_*C", "BrightBand*"],
+      "verdict": {"R": "HOLD", "P": "HOLD"},
+      "commercial_path": "unknown",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "mrms-nldn",
+      "kind": "data",
+      "name": "MRMS NLDN-derived lightning fields",
+      "sources": [
+        {"s3": "noaa-mrms-pds", "field_regex": "^[A-Za-z]+/([A-Za-z0-9_\\-]+?)_[0-9]{2}\\.[0-9]{2}/"},
+        {"https": "mrms.ncep.noaa.gov", "prefix": "/data/2D/", "field_regex": "^/data/2D/([A-Za-z0-9_\\-]+?)(?:_[0-9]{2}\\.[0-9]{2})?/"}
+      ],
+      "fields": ["NLDN_*", "LightningProbabilityNext*"],
+      "verdict": {"R": "REJECT", "P": "REJECT"},
+      "commercial_path": "none",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "sevir",
+      "kind": "data",
+      "name": "SEVIR (dropped by ws0)",
+      "sources": [{"s3": "sevir"}],
+      "verdict": {"R": "HOLD", "P": "HOLD"},
+      "commercial_path": "none",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "myrorss",
+      "kind": "data",
+      "name": "MYRORSS",
+      "sources": [{"s3": "noaa-oar-myrorss-pds"}],
+      "verdict": {"R": "HOLD", "P": "HOLD"},
+      "commercial_path": "unknown",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "igra-us",
+      "kind": "data",
+      "name": "IGRA v2, US NWS stations",
+      "sources": [{"https": "www.ncei.noaa.gov", "prefix": "/data/integrated-global-radiosonde-archive/", "station_regex": "/([A-Z]{2}[A-Z0-9]{9})-(?:data|drvd)", "station_match": "^US"}],
+      "verdict": {"R": "CLEAR", "P": "CLEAR"},
+      "commercial_path": "viable",
+      "attribution": "Durre, I., et al. (2016) Integrated Global Radiosonde Archive (IGRA), Version 2. NOAA NCEI. DOI:10.7289/V5X63K0Q",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "igra-non-us",
+      "kind": "data",
+      "name": "IGRA v2, non-US stations",
+      "sources": [{"https": "www.ncei.noaa.gov", "prefix": "/data/integrated-global-radiosonde-archive/", "station_regex": "/([A-Z]{2}[A-Z0-9]{9})-(?:data|drvd)", "station_not_match": "^US"}],
+      "verdict": {"R": "HOLD", "P": "HOLD"},
+      "commercial_path": "unknown",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "metar-us-awc",
+      "kind": "data",
+      "name": "METAR via aviationweather.gov, US stations",
+      "sources": [{"https": "aviationweather.gov", "prefix": "/api/data/metar", "station_query": "ids", "query_keys": ["ids", "format", "hours", "date", "taf"], "station_match": "^(K[A-Z0-9]{3}|P[AFGHOPW][A-Z0-9]{2}|TJ[A-Z0-9]{2}|TIST|TISX|NSTU)$"}],
+      "verdict": {"R": "CLEAR", "P": "CLEAR"},
+      "commercial_path": "viable",
+      "conditions": ["At most 100 requests per minute; generic custom User-Agent."],
+      "attribution": "no endorsement; NWS name and logo are trademarks",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "metar-non-us",
+      "kind": "data",
+      "name": "METAR via aviationweather.gov, non-US stations",
+      "sources": [{"https": "aviationweather.gov", "prefix": "/api/data/metar", "station_query": "ids", "query_keys": ["ids", "format", "hours", "date", "taf"], "station_not_match": "^(K[A-Z0-9]{3}|P[AFGHOPW][A-Z0-9]{2}|TJ[A-Z0-9]{2}|TIST|TISX|NSTU)$"}],
+      "verdict": {"R": "HOLD", "P": "HOLD"},
+      "commercial_path": "unknown",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "isd-us",
+      "kind": "data",
+      "name": "NCEI ISD / Global Hourly, NODD buckets and NCEI's own access directory, US stations",
+      "sources": [
+        {"s3": "noaa-isd-pds", "prefix": "data/", "station_regex": "/([0-9A-Z]{6}-[0-9]{5})-[0-9]{4}", "station_isd_country": "US"},
+        {"s3": "noaa-isd-pds", "prefix": "csv/", "station_regex": "/([0-9A-Z]{6}[0-9]{5})\\.csv", "station_isd_country": "US"},
+        {"s3": "noaa-global-hourly-pds", "station_regex": "^[0-9]{4}/([0-9A-Z]{6}[0-9]{5})\\.csv", "station_isd_country": "US"}, {"https": "www.ncei.noaa.gov", "prefix": "/data/global-hourly/access/", "station_regex": "^/data/global-hourly/access/[0-9]{4}/([0-9A-Z]{6}[0-9]{5})\\.csv$", "station_isd_country": "US"}
+      ],
+      "verdict": {"R": "CLEAR", "P": "CLEAR"},
+      "commercial_path": "viable",
+      "attribution": "NOAA National Centers for Environmental Information (2001): Global Surface Hourly [subset]. [access date]",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "isd-metadata",
+      "kind": "data",
+      "name": "ISD station history and inventory files (needed for the US-station check)",
+      "sources": [{"s3": "noaa-isd-pds", "exact": ["isd-history.csv", "isd-history.txt", "isd-inventory.csv", "isd-inventory.txt"]}],
+      "verdict": {"R": "CLEAR", "P": "CLEAR"},
+      "commercial_path": "viable",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "isd-non-us",
+      "kind": "data",
+      "name": "NCEI ISD / Global Hourly, non-US stations",
+      "sources": [
+        {"s3": "noaa-isd-pds", "prefix": "data/", "station_regex": "/([0-9A-Z]{6}-[0-9]{5})-[0-9]{4}", "station_isd_country_not": "US"},
+        {"s3": "noaa-isd-pds", "prefix": "csv/", "station_regex": "/([0-9A-Z]{6}[0-9]{5})\\.csv", "station_isd_country_not": "US"},
+        {"s3": "noaa-global-hourly-pds", "station_regex": "^[0-9]{4}/([0-9A-Z]{6}[0-9]{5})\\.csv", "station_isd_country_not": "US"}, {"https": "www.ncei.noaa.gov", "prefix": "/data/global-hourly/access/", "station_regex": "^/data/global-hourly/access/[0-9]{4}/([0-9A-Z]{6}[0-9]{5})\\.csv$", "station_isd_country_not": "US"}
+      ],
+      "verdict": {"R": "HOLD", "P": "HOLD"},
+      "commercial_path": "unknown",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "asos-1min-5min-ncei",
+      "kind": "data",
+      "name": "NCEI 1-minute (DSI 6405) and 5-minute (DSI 6401) ASOS, NCEI direct",
+      "sources": [
+        {"https": "www.ncei.noaa.gov", "prefix": "/data/automated-surface-observing-system-five-minute/"},
+        {"https": "www.ncei.noaa.gov", "prefix": "/data/automated-surface-observing-system-one-minute-pg1/"},
+        {"https": "www.ncei.noaa.gov", "prefix": "/data/automated-surface-observing-system-one-minute-pg2/"}
+      ],
+      "verdict": {"R": "CLEAR", "P": "CLEAR"},
+      "commercial_path": "viable",
+      "attribution": "NOAA NWS, U.S. FAA, U.S. DoD, NOAA NCEI (2005): [1- or 5-Minute] Surface Weather Observations from the ASOS Network. [subset]. [access date]",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "nws-lsr",
+      "kind": "data",
+      "name": "NWS Local Storm Reports via the NWS API, event fields only",
+      "sources": [{"https": "api.weather.gov", "prefix": "/products/types/LSR"}, {"https": "api.weather.gov", "exact": ["/products"], "query_keys": ["type", "office", "start", "end", "limit"], "query_equals": {"type": "LSR"}}, {"https": "api.weather.gov", "prefix": "/products/", "requires_parent": "nws-lsr", "id_regex": "^/products/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"}],
+      "verdict": {"R": "CLEAR", "P": "CLEAR"},
+      "commercial_path": "viable",
+      "conditions": ["Event fields only: drop free-text remarks, and do not keep raw product text.", "Products fetched by id must give their LSR listing as parent, the downloaded listing as parent_file with its parent_sha256 (the id must be an LSR entry in it), and must pass check_nws_product(product, audit, expected_id) after fetch (audited; deletes on mismatch).", "Generic User-Agent."],
+      "forbidden_columns": ["remarks", "remark"],
+      "forbidden_column_regex": "remark|narrative|comment|text",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "iem",
+      "kind": "data",
+      "name": "Iowa Environmental Mesonet",
+      "sources": [{"https": "mesonet.agron.iastate.edu"}],
+      "verdict": {"R": "HOLD", "P": "HOLD"},
+      "commercial_path": "unknown",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "spc-reports",
+      "kind": "data",
+      "name": "SPC daily storm report CSVs, fields only",
+      "sources": [{"https": "www.spc.noaa.gov", "prefix": "/climo/reports/", "suffix": ".csv"}],
+      "verdict": {"R": "CLEAR", "P": "CLEAR"},
+      "commercial_path": "viable",
+      "conditions": ["Drop the free-text Comments column."],
+      "forbidden_columns": ["comments"],
+      "forbidden_column_regex": "remark|narrative|comment",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "storm-events",
+      "kind": "data",
+      "name": "NCEI Storm Events Database, event fields",
+      "sources": [{"https": "www.ncei.noaa.gov", "prefix": "/pub/data/swdi/stormevents/csvfiles/"}],
+      "verdict": {"R": "CLEAR", "P": "CLEAR"},
+      "commercial_path": "viable",
+      "conditions": ["Drop the narrative columns.", "Pin each file by name, size and SHA-256 after fetch (files are reissued)."],
+      "forbidden_columns": ["EPISODE_NARRATIVE", "EVENT_NARRATIVE"],
+      "forbidden_column_regex": "narrative|remark|comment",
+      "hash_after_fetch": true,
+      "attribution": "Cite the NCEI Storm Events Database; no endorsement",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "swdi-nx3",
+      "kind": "data",
+      "name": "NCEI SWDI NEXRAD signature layers (proxy truth only)",
+      "sources": [{"https": "www.ncei.noaa.gov", "prefix": "/swdiws/", "field_regex": "^/swdiws/[a-z]+/([a-z0-9]+)"}],
+      "fields": ["nx3hail", "nx3meso", "nx3tvs", "nx3structure"],
+      "verdict": {"R": "CLEAR", "P": "CLEAR"},
+      "commercial_path": "viable",
+      "conditions": ["Proxy truth only. Absence of SWDI data is not evidence of no severe weather."],
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "swdi-nldn",
+      "kind": "data",
+      "name": "NCEI SWDI NLDN layer",
+      "sources": [{"https": "www.ncei.noaa.gov", "prefix": "/swdiws/", "field_regex": "^/swdiws/[a-z]+/([a-z0-9]+)"}],
+      "fields": ["nldn"],
+      "verdict": {"R": "REJECT", "P": "REJECT"},
+      "commercial_path": "none",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "eccc-gdps-15km",
+      "kind": "data",
+      "name": "ECCC GDPS (GEM global) 15 km GRIB2 from MSC Datamart, 00/12Z, 7 point-feed fields",
+      "sources": [
+        {
+          "https": "dd.weather.gc.ca",
+          "prefix": "/",
+          "field_regex": "^/(?P<date>[0-9]{8})/WXO-DD/model_gdps/15km/(?P<run>00|12)/(?P<step>[0-9]{3})/(?P=date)T(?P=run)Z_MSC_GDPS_(?P<field>[A-Za-z0-9-]+_[A-Za-z0-9-]+)_LatLon0\\.15_PT(?P=step)H\\.grib2$"
+        },
+        {
+          "https": "dd1.weather.gc.ca",
+          "prefix": "/",
+          "field_regex": "^/(?P<date>[0-9]{8})/WXO-DD/model_gdps/15km/(?P<run>00|12)/(?P<step>[0-9]{3})/(?P=date)T(?P=run)Z_MSC_GDPS_(?P<field>[A-Za-z0-9-]+_[A-Za-z0-9-]+)_LatLon0\\.15_PT(?P=step)H\\.grib2$"
+        },
+        {
+          "https": "dd2.weather.gc.ca",
+          "prefix": "/",
+          "field_regex": "^/(?P<date>[0-9]{8})/WXO-DD/model_gdps/15km/(?P<run>00|12)/(?P<step>[0-9]{3})/(?P=date)T(?P=run)Z_MSC_GDPS_(?P<field>[A-Za-z0-9-]+_[A-Za-z0-9-]+)_LatLon0\\.15_PT(?P=step)H\\.grib2$"
+        }
+      ],
+      "fields": [
+        "AirTemp_AGL-2m",
+        "DewPoint_AGL-2m",
+        "Precip-Accum_Sfc",
+        "WindU_AGL-10m",
+        "WindV_AGL-10m",
+        "WindGust_AGL-10m",
+        "TotalCloudCover_Sfc"
+      ],
+      "verdict": {
+        "R": "CLEAR",
+        "P": "CLEAR"
+      },
+      "commercial_path": "viable",
+      "licence": "Environment and Climate Change Canada Data Servers End-use Licence, v2.1.1 (August 2026), eccc-msc.github.io/open-data/en/licence/: 'a worldwide, royalty-free, perpetual, non-exclusive licence to use the Information, including for commercial purposes'; may 'Copy, modify, publish, translate, adapt, distribute or otherwise use the Information in any medium, mode or format for any lawful purpose'.",
+      "attribution": "Data Source: Environment and Climate Change Canada (with a link to eccc-msc.github.io/open-data/en/licence/ where possible); values point-extracted and processed by Forecast Ops",
+      "conditions": [
+        "No suggestion of official status or ECCC endorsement; no ECCC names, crests or logos as branding.",
+        "MSC Service Usage Policy (eccc-msc.github.io/open-data/en/usage-policy/): systematic retrieval only through the AMQPS notification service (anonymous public account; exchange xpublic, topicPrefix v02.post); download only announced file URLs; no directory listings; whole-file GETs; well under 86,400 requests a day; meaningful User-Agent; no no-cache headers.",
+        "A new field, product or host needs a new ruling.",
+        "Hard-gate record: five gem_probe workflow_dispatch runs (52672570281, 52685577751, 52800637736, 52902904210, 53002430008; 2026-12-30/31) ran metpx-sr3 3.4.0 and read about 31 MB each before this row existed; nothing was published."
+      ],
+      "evidence": [
+        "eccc-msc.github.io/open-data/en/faq/: 'Yes, it is possible to use our data for profit-making purposes.'",
+        "eccc-msc.github.io/open-data/en/: 'The End-use Licence determines the conditions for using the data and information.'"
+      ],
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "usgs-gauges",
+      "kind": "data",
+      "name": "USGS stream gauges, USGS-collected values only",
+      "sources": [{"https": "api.waterdata.usgs.gov", "prefix": "/ogcapi/", "query_keys": ["monitoring_location_id", "parameter_code", "datetime", "time", "limit", "offset", "f", "bbox", "properties", "skipGeometry", "statistic_id", "agency_code"]}],
+      "verdict": {"R": "CLEAR", "P": "CLEAR"},
+      "commercial_path": "viable",
+      "conditions": ["Drop values from non-USGS agencies. Recent values are provisional."],
+      "attribution": "Credit: U.S. Geological Survey",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "usgs-tnm",
+      "kind": "data",
+      "name": "USGS WBD, NHDPlus HR and 3DEP elevation",
+      "sources": [{"s3": "prd-tnm", "prefix": "StagedProducts/Hydrography/"}, {"s3": "prd-tnm", "prefix": "StagedProducts/Elevation/"}, {"s3": "usgs-lidar-public"}, {"https": "tnmaccess.nationalmap.gov", "prefix": "/api/", "query_keys": ["datasets", "bbox", "prodFormats", "max", "offset", "outputFormat", "polyCode", "polyType", "q"]}],
+      "verdict": {"R": "CLEAR", "P": "CLEAR"},
+      "commercial_path": "viable",
+      "attribution": "Credit: U.S. Geological Survey",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "paid-lightning",
+      "kind": "data",
+      "name": "Paid or non-commercial lightning networks (NLDN, GLD360, ENTLN, Blitzortung, WWLLN)",
+      "sources": [],
+      "verdict": {"R": "REJECT", "P": "REJECT"},
+      "commercial_path": "none",
+      "cost_ceiling_usd": 0
+    },
+
+    {
+      "id": "metpy",
+      "kind": "software",
+      "packages": [{"name": "metpy", "version": "1.7.1"}],
+      "licence": "BSD-3-Clause",
+      "verdict": {"R": "CLEAR", "P": "CLEAR"},
+      "commercial_path": "viable",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "pysteps",
+      "kind": "software",
+      "packages": [{"name": "pysteps", "version": "2.1.0"}],
+      "licence": "BSD-3-Clause",
+      "requires_rows": ["opencv"],
+      "verdict": {"R": "CLEAR", "P": "HOLD"},
+      "commercial_path": "conditional",
+      "conditions": ["P: LGPL review (FFmpeg, Qt), or a build without them. Prefer opencv-python-headless (#84 8257790313)."],
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "opencv",
+      "kind": "software",
+      "packages": [{"name": "opencv-python", "version": "5.1.0.95"}, {"name": "opencv-python-headless", "version": "5.1.0.95"}],
+      "licence": "Apache-2.0; wheels bundle FFmpeg (LGPL-2.1); non-headless wheels bundle Qt 5 (LGPL-3)",
+      "verdict": {"R": "CLEAR", "P": "HOLD"},
+      "commercial_path": "conditional",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "tobac",
+      "kind": "software",
+      "packages": [{"name": "tobac", "version": "1.6.4"}, {"name": "scitools-iris", "version": "3.16.2"}, {"name": "trackpy", "version": "0.7"}],
+      "licence": "BSD-3-Clause",
+      "requires_rows": ["geos-stack"],
+      "verdict": {"R": "CLEAR", "P": "HOLD"},
+      "commercial_path": "conditional",
+      "conditions": ["Never install the [examples] or [all] extras (healpy, GPL-2)."],
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "geos-stack",
+      "kind": "software",
+      "packages": [{"name": "shapely", "version": "2.2.0"}, {"name": "cartopy", "version": "0.26.0"}],
+      "licence": "BSD-3-Clause; bundles GEOS (LGPL-2.1, dynamic)",
+      "verdict": {"R": "CLEAR", "P": "HOLD"},
+      "commercial_path": "conditional",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "pyart",
+      "kind": "software",
+      "packages": [{"name": "arm-pyart", "version": "2.4.2"}, {"name": "xradar", "version": "0.14.0"}, {"name": "cmweather", "version": "0.3.2"}, {"name": "open-radar-data", "version": "0.9.0"}],
+      "licence": "BSD-3-Clause (code only); open-radar-data 0.9.0 MIT, package only, inheriting this row's P HOLD; its sample files are data and are not cleared",
+      "requires_rows": ["geos-stack"],
+      "verdict": {"R": "CLEAR", "P": "HOLD"},
+      "commercial_path": "conditional",
+      "conditions": ["Do not use open-radar-data sample files."],
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "wradlib",
+      "kind": "software",
+      "packages": [{"name": "wradlib", "version": "2.9.8"}],
+      "licence": "code MIT; docs and notebooks CC BY-SA 4.0",
+      "verdict": {"R": "CLEAR", "P": "HOLD"},
+      "commercial_path": "conditional",
+      "conditions": ["Do not copy notebook code into our code."],
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "python-scientific",
+      "kind": "software",
+      "name": "Core scientific Python stack (MetPy, pySTEPS and job dependencies)",
+      "packages": [
+        {"name": "numpy", "version": "2.6.0"},
+        {"name": "scipy", "version": "1.18.1"},
+        {"name": "xarray", "version": "2026.12.0"},
+        {"name": "pandas", "version": "3.1.2"},
+        {"name": "pint", "version": "0.26.2"},
+        {"name": "pooch", "version": "1.9.0"},
+        {"name": "pyproj", "version": "3.8.0"},
+        {"name": "matplotlib", "version": "3.11.2"},
+        {"name": "traitlets", "version": "5.16.1"},
+        {"name": "numpy", "version": "2.3.5"},
+        {"name": "netcdf4", "version": "1.7.6"},
+        {"name": "cftime", "version": "1.6.7"},
+        {"name": "h5py", "version": "3.16.0"},
+        {"name": "contourpy", "version": "1.4.0"},
+        {"name": "cycler", "version": "0.12.1"},
+        {"name": "fonttools", "version": "4.69.1"},
+        {"name": "kiwisolver", "version": "1.5.1"},
+        {"name": "pillow", "version": "13.0.0"},
+        {"name": "pyparsing", "version": "3.3.4"},
+        {"name": "python-dateutil", "version": "4.0.0"},
+        {"name": "packaging", "version": "26.4"},
+        {"name": "flexcache", "version": "0.3"},
+        {"name": "flexparser", "version": "0.4"}
+      ],
+      "licence": "numpy BSD-3-Clause AND 0BSD AND MIT AND CC0-1.0; scipy BSD-3; xarray Apache-2.0; pandas BSD-3; pint BSD-3; pooch BSD-3; pyproj MIT (bundles PROJ, MIT); matplotlib PSF-style Matplotlib licence; traitlets BSD-3 (PyPI metadata, read 2026-12-31). numpy/scipy wheels bundle OpenBLAS (BSD-3), libgfortran/libgomp (GPL-3 with the GCC Runtime Library Exception) and libquadmath (LGPL-2.1, dynamic). r16 additions: netCDF4 MIT and cftime MIT (netCDF4 wheels bundle HDF5 BSD-style, netCDF-C BSD-3, libcurl curl licence, OpenSSL Apache-2.0, zlib); h5py BSD-3 (bundles HDF5); contourpy BSD-3; cycler BSD; fonttools MIT; kiwisolver BSD; pillow MIT-CMU (bundles libjpeg-turbo, libpng, libtiff, libwebp, openjpeg, lcms2, zlib, harfbuzz, FreeType under the FreeType licence option); pyparsing MIT; python-dateutil BSD-3; packaging Apache-2.0 OR BSD-2; flexcache BSD; flexparser BSD-3",
+      "verdict": {"R": "CLEAR", "P": "CLEAR"},
+      "commercial_path": "viable",
+      "conditions": ["Keep licence notices; list the bundled runtime libraries on the notices page."],
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "python-support",
+      "kind": "software",
+      "name": "Small permissive support packages pulled in by the cleared stack",
+      "packages": [
+        {"name": "attrs", "version": "26.1.0"},
+        {"name": "certifi", "version": "2026.11.20"},
+        {"name": "cffi", "version": "2.1.1"},
+        {"name": "pycparser", "version": "3.12"},
+        {"name": "charset-normalizer", "version": "3.5.3"},
+        {"name": "click", "version": "8.5.1"},
+        {"name": "idna", "version": "3.22"},
+        {"name": "platformdirs", "version": "4.16.0"},
+        {"name": "requests", "version": "2.34.2"},
+        {"name": "urllib3", "version": "2.8.1"},
+        {"name": "typing-extensions", "version": "4.16.0"},
+        {"name": "tzdata", "version": "2026.6"},
+        {"name": "jsmin", "version": "3.0.1"},
+        {"name": "jsonschema", "version": "4.26.0"},
+        {"name": "jsonschema-specifications", "version": "2025.9.1"},
+        {"name": "referencing", "version": "0.37.0"},
+        {"name": "rpds-py", "version": "2026.12.2"},
+        {"name": "findlibs", "version": "0.1.5"}
+      ],
+      "licence": "PyPI metadata, read 2026-12-31: attrs MIT; certifi MPL-2.0 (file-level copyleft: unmodified use is fine; modified MPL files would have to be published); cffi MIT-0; pycparser BSD-3; charset-normalizer MIT; click BSD-3; idna BSD-3; platformdirs MIT; requests Apache-2.0; urllib3 MIT; typing-extensions PSF-2.0; tzdata Apache-2.0; jsmin MIT; jsonschema MIT; jsonschema-specifications MIT; referencing MIT; rpds-py MIT; findlibs Apache-2.0",
+      "verdict": {"R": "CLEAR", "P": "CLEAR"},
+      "commercial_path": "viable",
+      "conditions": ["Keep notices. Do not modify certifi's files (MPL-2.0)."],
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "python-test-tools",
+      "kind": "software",
+      "name": "Test runner packages (tests only, not job code)",
+      "packages": [
+        {"name": "pytest", "version": "9.2.0"},
+        {"name": "iniconfig", "version": "2.3.1"},
+        {"name": "pluggy", "version": "1.7.0"},
+        {"name": "pygments", "version": "2.21.1"}
+      ],
+      "licence": "pytest MIT; iniconfig MIT; pluggy MIT; Pygments BSD-2 (PyPI metadata, read 2026-12-31)",
+      "verdict": {"R": "CLEAR", "P": "CLEAR"},
+      "commercial_path": "viable",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "python-tracker-envs",
+      "kind": "software",
+      "name": "Packages in ws14's tracker environments (env-tobac, env-tint, env-pfx-lean, env-prep) not covered by other rows",
+      "packages": [
+        {"name": "aiobotocore", "version": "3.11.0"},
+        {"name": "aiohappyeyeballs", "version": "2.7.1"},
+        {"name": "aiohttp", "version": "3.14.5"},
+        {"name": "aioitertools", "version": "0.13.0"},
+        {"name": "aiosignal", "version": "1.4.0"},
+        {"name": "appdirs", "version": "1.4.4"},
+        {"name": "astropy-iers-data", "version": "0.2026.12.28.0.32.20"},
+        {"name": "astropy", "version": "8.0.3"},
+        {"name": "asttokens", "version": "3.0.2"},
+        {"name": "attrs", "version": "26.2.0"},
+        {"name": "botocore", "version": "1.44.23"},
+        {"name": "cf-units", "version": "3.3.1"},
+        {"name": "cloudpickle", "version": "3.1.3"},
+        {"name": "dask", "version": "2026.11.0"},
+        {"name": "distributed", "version": "2026.11.0"},
+        {"name": "donfig", "version": "0.8.1.post1"},
+        {"name": "entrypoints", "version": "0.4.2"},
+        {"name": "executing", "version": "2.3.0"},
+        {"name": "frozenlist", "version": "1.8.0"},
+        {"name": "fsspec", "version": "2026.9.0"},
+        {"name": "google-crc32c", "version": "1.9.1"},
+        {"name": "h5netcdf", "version": "1.9.0"},
+        {"name": "healpix", "version": "2025.1"},
+        {"name": "imageio", "version": "2.39.0"},
+        {"name": "intake-xarray", "version": "0.7.0"},
+        {"name": "intake", "version": "0.7.0"},
+        {"name": "ipython", "version": "9.19.1"},
+        {"name": "ipython-pygments-lexers", "version": "1.2.0"},
+        {"name": "jedi", "version": "0.20.2"},
+        {"name": "jinja2", "version": "3.1.6"},
+        {"name": "jmespath", "version": "1.1.0"},
+        {"name": "joblib", "version": "1.6.0"},
+        {"name": "lat-lon-parser", "version": "1.3.1"},
+        {"name": "lazy-loader", "version": "0.6"},
+        {"name": "locket", "version": "1.0.0"},
+        {"name": "looseversion", "version": "1.3.0"},
+        {"name": "markupsafe", "version": "3.0.4"},
+        {"name": "matplotlib-inline", "version": "0.2.2"},
+        {"name": "msgpack", "version": "1.2.4"},
+        {"name": "msgspec", "version": "0.23.0"},
+        {"name": "multidict", "version": "7.3.0"},
+        {"name": "narwhals", "version": "2.31.0"},
+        {"name": "networkx", "version": "3.7"},
+        {"name": "numcodecs", "version": "0.18.0"},
+        {"name": "parso", "version": "0.8.8"},
+        {"name": "partd", "version": "1.4.2"},
+        {"name": "pexpect", "version": "4.9.0"},
+        {"name": "prompt-toolkit", "version": "3.0.53"},
+        {"name": "propcache", "version": "0.5.4"},
+        {"name": "psutil", "version": "7.2.2"},
+        {"name": "ptyprocess", "version": "0.7.0"},
+        {"name": "pure-eval", "version": "0.2.4"},
+        {"name": "pyarrow", "version": "27.0.0"},
+        {"name": "pyerfa", "version": "2.0.1.5"},
+        {"name": "pyshp", "version": "3.2.1"},
+        {"name": "python-dateutil", "version": "2.9.0.post0"},
+        {"name": "pytz", "version": "2026.6"},
+        {"name": "pyyaml", "version": "6.0.5"},
+        {"name": "s3fs", "version": "2026.9.0"},
+        {"name": "scikit-image", "version": "0.26.0"},
+        {"name": "scikit-learn", "version": "1.10.0"},
+        {"name": "six", "version": "1.17.0"},
+        {"name": "sortedcontainers", "version": "2.4.0"},
+        {"name": "stack-data", "version": "0.6.3"},
+        {"name": "tblib", "version": "3.2.2"},
+        {"name": "threadpoolctl", "version": "3.8.0"},
+        {"name": "tifffile", "version": "2026.12.12"},
+        {"name": "toolz", "version": "1.2.0"},
+        {"name": "tornado", "version": "6.6.2"},
+        {"name": "wcwidth", "version": "0.9.7"},
+        {"name": "wrapt", "version": "2.5.2"},
+        {"name": "xmltodict", "version": "1.1.1"},
+        {"name": "xxhash", "version": "4.1.0"},
+        {"name": "yarl", "version": "1.25.1"},
+        {"name": "zarr", "version": "3.5.0"},
+        {"name": "zict", "version": "3.0.0"}
+      ],
+      "licence": "PyPI metadata at these versions, read 2026-12-31 (ws14's list, 16:19Z): aiobotocore Apache-2.0; aiohappyeyeballs PSF-2.0; aiohttp Apache-2.0 AND MIT; aioitertools MIT; aiosignal Apache-2.0; appdirs MIT; astropy-iers-data BSD-3-Clause; astropy BSD-3-Clause; asttokens Apache-2.0; attrs MIT; botocore Apache-2.0; cf-units BSD-3-Clause; cloudpickle BSD-3-Clause; dask BSD-3-Clause; distributed BSD-3-Clause; donfig MIT; entrypoints MIT (installed wheel metadata, ws14; PyPI has no licence field); executing MIT; frozenlist Apache-2.0; fsspec BSD-3-Clause; google-crc32c Apache-2.0; h5netcdf BSD-3-Clause; healpix BSD-3-Clause; imageio BSD-2-Clause; intake-xarray BSD-2-Clause; intake BSD-2-Clause; ipython BSD-3-Clause; ipython-pygments-lexers BSD-3-Clause; jedi MIT; jinja2 BSD-3-Clause; jmespath MIT; joblib BSD-3-Clause; lat-lon-parser CC0-1.0; lazy-loader BSD-3-Clause; locket BSD-2-Clause; looseversion PSF-2.0; markupsafe BSD-3-Clause; matplotlib-inline BSD-3-Clause; msgpack Apache-2.0; msgspec BSD-3-Clause; multidict Apache-2.0; narwhals MIT; networkx BSD-3-Clause; numcodecs MIT; parso MIT; partd BSD-3-Clause; pexpect ISC; prompt-toolkit BSD-3-Clause; propcache Apache-2.0; psutil BSD-3-Clause; ptyprocess ISC; pure-eval MIT; pyarrow Apache-2.0; pyerfa BSD-3-Clause; pyshp MIT; python-dateutil Apache-2.0 OR BSD-3-Clause; pytz MIT; pyyaml MIT; s3fs BSD-3-Clause; scikit-image BSD-3-Clause; scikit-learn BSD-3-Clause; six MIT; sortedcontainers Apache-2.0; stack-data MIT; tblib BSD-2-Clause; threadpoolctl BSD-3-Clause; tifffile BSD-3-Clause; toolz BSD-3-Clause; tornado Apache-2.0; wcwidth MIT; wrapt BSD-2-Clause; xmltodict MIT; xxhash BSD-2-Clause; yarl Apache-2.0; zarr MIT; zict BSD-3-Clause. pyarrow wheels bundle C++ libraries under permissive licences (Apache-2.0 overall). No GPL, LGPL or AGPL in metadata.",
+      "verdict": {"R": "CLEAR", "P": "CLEAR"},
+      "commercial_path": "viable",
+      "conditions": ["Keep notices. healpix (BSD) is not the denied healpy."],
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "cpython",
+      "kind": "software",
+      "name": "CPython interpreters (record only; the preflight does not check the interpreter)",
+      "interpreters": [{"name": "CPython", "version": "3.12.13"}, {"name": "CPython", "version": "3.13.18"}],
+      "licence": "PSF-2.0",
+      "verdict": {"R": "CLEAR", "P": "CLEAR"},
+      "commercial_path": "viable",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "gem-amqp-client",
+      "kind": "software",
+      "name": "MSC Sarracenia (sr3) AMQP subscriber and its dependencies, for the GEM collector (tools/requirements-gem-amqp.txt, hash-pinned)",
+      "packages": [
+        {
+          "name": "metpx-sr3",
+          "version": "3.4.0"
+        },
+        {
+          "name": "amqp",
+          "version": "5.4.2"
+        },
+        {
+          "name": "vine",
+          "version": "5.1.0"
+        },
+        {
+          "name": "appdirs",
+          "version": "1.4.4"
+        },
+        {
+          "name": "humanfriendly",
+          "version": "10.1"
+        },
+        {
+          "name": "humanize",
+          "version": "4.17.0"
+        },
+        {
+          "name": "jsonpickle",
+          "version": "5.0.0"
+        },
+        {
+          "name": "psutil",
+          "version": "7.2.2"
+        },
+        {
+          "name": "watchdog",
+          "version": "7.1.1"
+        }
+      ],
+      "licence": "PyPI metadata, read 2026-12-31: metpx-sr3 GPLv2; amqp BSD; vine BSD; appdirs MIT; humanfriendly MIT; humanize MIT; jsonpickle BSD-3-Clause; psutil BSD-3-Clause; watchdog Apache-2.0",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "CLEAR"
+      },
+      "commercial_path": "viable",
+      "conditions": [
+        "metpx-sr3 is GPLv2: run it as our own collector tool only; never vendor, ship or link it into anything we distribute.",
+        "Keep notices."
+      ],
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "cfgrib-eccodes",
+      "kind": "software",
+      "packages": [{"name": "cfgrib", "version": "0.9.15.1"}, {"name": "eccodes", "version": "2.51.0"}, {"name": "eccodeslib", "version": "2.50.2.38"}, {"name": "eccodes", "version": "2.50.0"}, {"name": "eckitlib", "version": "2.5.1.38"}],
+      "licence": "Apache-2.0; eccodeslib bundles libaec (BSD-2), openjp2 (BSD-2), libpng; eckitlib Apache-2.0 (SPDX header in its PyPI description; no licence metadata field)",
+      "verdict": {"R": "CLEAR", "P": "CLEAR"},
+      "commercial_path": "viable",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "tint",
+      "kind": "software",
+      "git": [{"repo": "openradar/TINT", "commit": "7b56075a67c2ef3b9938e7ef7207080d828b7f2f"}],
+      "licence": "BSD-2-Clause",
+      "requires_rows": ["pyart", "geos-stack"],
+      "verdict": {"R": "CLEAR", "P": "HOLD"},
+      "commercial_path": "conditional",
+      "conditions": ["Do not use the ffmpeg animation path. Baseline only."],
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "lrose-titan",
+      "kind": "software",
+      "git": [{"repo": "NCAR/lrose-core", "commit": "1d67ca0953f07a6808d1c3f59581c4086d54a0ad"}, {"repo": "NCAR/lrose-titan", "commit": "d6afd6e9c6f8e59b5adaf316a5cedd6df80566b3"}],
+      "licence": "UCAR BSD-3 style; links FFTW 3.3.10 (GPL-2.0-or-later)",
+      "requires_rows": ["hdf5-src", "netcdf-c-src"],
+      "verdict": {"R": "CLEAR", "P": "HOLD"},
+      "commercial_path": "conditional",
+      "conditions": ["Internal use only: never distribute binaries (FFTW GPL).", "Mark any modified code."],
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "hdf5-src",
+      "kind": "software",
+      "sources_tar": [{"url": "https://github.com/HDFGroup/hdf5/archive/refs/tags/hdf5-1_10_10.tar.gz", "sha256": "563940efec30ec027108bc425f45488ce98d356798bdf743441e574c2d52dd54"}],
+      "licence": "The HDF Group BSD-style",
+      "verdict": {"R": "CLEAR", "P": "CLEAR"},
+      "commercial_path": "viable",
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "netcdf-c-src",
+      "kind": "software",
+      "sources_tar": [{"url": "https://github.com/Unidata/netcdf-c/archive/refs/tags/v4.9.2.tar.gz", "sha256": "bc104d101278c68b303359b3dc4192f81592ae8640f1aee486921138f7f88cb7"}],
+      "licence": "Unidata BSD-3 style",
+      "verdict": {"R": "CLEAR", "P": "CLEAR"},
+      "commercial_path": "viable",
+      "conditions": ["Build with DAP, byte-range, NCZarr, plugins and libxml2 off."],
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "pyflextrkr-lean",
+      "kind": "software",
+      "git": [{"repo": "FlexTRKR/PyFLEXTRKR", "commit": "eb569e3302e185c24228ae8f8999d0ef11dd33b6"}],
+      "packages": [{"name": "pyflextrkr", "version": "2026.07.0"}],
+      "licence": "PNNL BSD-3 style",
+      "verdict": {"R": "CLEAR", "P": "HOLD"},
+      "commercial_path": "conditional",
+      "conditions": ["Lean set only: installed with --no-deps; no easygems, xesmf or healpy."],
+      "cost_ceiling_usd": 0
+    },
+    {
+      "id": "denied-packages",
+      "kind": "software",
+      "name": "Packages that must not be installed in any job environment",
+      "packages": [{"name": "healpy", "version": "*"}, {"name": "easygems", "version": "*"}],
+      "licence": "healpy GPL-2.0-only; easygems no declared licence",
+      "verdict": {"R": "REJECT", "P": "REJECT"},
+      "commercial_path": "none",
+      "deny_if_installed": true,
+      "cost_ceiling_usd": 0
+    }
+  ]
+}

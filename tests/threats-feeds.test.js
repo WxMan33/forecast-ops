@@ -451,4 +451,23 @@ ok("gauge series: live stageflow shape, forecast trimmed to after the last readi
   assert.strictEqual(F.GAUGE_SERIES_URL("CCNO1"), "https://api.water.noaa.gov/nwps/v1/gauges/CCNO1/stageflow");
 });
 
+/* a weekday with a time reads "Thu 5 PM" in every browser: an older ICU (Chromium 130, CI) joins the two with a comma
+   ("Thu, 5 PM") when they're asked for in one call (PR 323, ws4 8259055762); F.wkTime formats them apart */
+ok("weekday and time: no comma under an older ICU (emulated), same text under a newer one", () => {
+  const at = Date.parse("2026-12-31T22:00:00Z"), at2 = Date.parse("2026-12-31T22:30:00Z"), tz = "America/New_York";
+  assert.strictEqual(typeof F.wkTime, "function", "F.wkTime exists");
+  const want = [F.wkTime(at, tz), F.wkTime(at2, tz, true)];
+  assert.deepStrictEqual(want, ["Thu 5 PM", "Thu 5:30 PM"]);
+  const real = Date.prototype.toLocaleString;
+  Date.prototype.toLocaleString = function (l, o) { const s = real.call(this, l, o); return o && o.weekday && o.hour && !o.month ? s.replace(/^(\w{3}),? /, "$1, ") : s; };
+  try {
+    assert.strictEqual(new Date(at).toLocaleString("en-US", { timeZone: tz, weekday: "short", hour: "numeric" }), "Thu, 5 PM", "the emulation does reproduce the older ICU");
+    assert.deepStrictEqual([F.wkTime(at, tz), F.wkTime(at2, tz, true)], want, "the same text under the older ICU");
+  } finally { Date.prototype.toLocaleString = real; }
+  /* the Threat Map's weekday+time texts use it (the aviation "Observed" time and the WSSI window), not a joined call */
+  const src = fs.readFileSync(path.join(__dirname, "..", "assets", "threats.js"), "utf8");
+  assert.ok(/const t0 = \(iso\) => FX\.wkTime\(/.test(src) && /const winShort = \(w\) => FX\.wkTime\(/.test(src), "threats.js t0 and winShort use FX.wkTime");
+  assert.ok(!/toLocaleString\([^)]*weekday: "short", hour: "numeric"/.test(src), "threats.js has no weekday+hour in one toLocaleString call");
+});
+
 Promise.all([...resolvedCases, ...watchCases]).then(() => console.log(n + " passed")).catch((e) => { console.error(e); process.exit(1); });
