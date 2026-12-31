@@ -171,8 +171,8 @@ await ok("SPC: the forwarder strips each report's Comments before answering (lic
   const raw = fs.readFileSync(path.join(ROOT, "tests/fixtures/threats/spc-reports-261112-filtered.csv"), "utf8");
   globalThis.fetch = async (url) => new Response(raw, { status: 200 }); clock += 600e3; // past the 2-minute cache
   const r = await get(spcf, "/api/spc/reports/yesterday"); assert.strictEqual(r.status, 200); const out = await r.text();
-  assert.ok(/On the afternoon of November 12th/.test(raw), "the fixture carries remark text");
-  assert.ok(!/On the afternoon|EF-1 tornado|tornado touched down/i.test(out), "no remark text in the forwarder's answer");
+  assert.ok(/,Synthetic test remark\. \(PHI\)$/m.test(raw), "the fixture carries remark text (synthetic: real SPC remarks are not served)");
+  assert.ok(!/Synthetic test remark/.test(out), "no remark text in the forwarder's answer");
   const a = raw.split(/\r?\n/).filter((l) => l.trim()), b = out.split(/\r?\n/).filter((l) => l.trim());
   assert.strictEqual(b.length, a.length, "one line out for each line in");
   a.forEach((l, i) => {
