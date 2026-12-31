@@ -1,4 +1,5 @@
-# Runs the math tests on every push, and the live Open-Meteo check on push, daily and on demand.
+# Runs the math tests on every push, and the live check on push, daily and on demand. The live check is on the commercial
+# profile: NWS fetched live, our NOAA/ECMWF point files from this checkout, and no Open-Meteo request (I-5, heads-up#84).
 # This only tests; the website itself is published by GitHub Pages from the main branch.
 name: Tests
 
@@ -46,6 +47,7 @@ jobs:
       - run: node tests/winter-snow-hours.test.js
       - run: node tests/core.test.js && node tests/nws-axis-points.test.js
       - run: node tests/fixtures.test.js
+      - run: node tests/live-fixtures.test.js && node tests/live-commercial.test.js
       - run: node verify/tests/verify.test.js
       - run: node tests/almanac.test.js
       - run: node tests/rrfs.test.js
@@ -140,6 +142,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 20
+      # commercial profile: NWS live, our point files from this checkout, no Open-Meteo (the guard fails the run if asked)
       - run: node tests/live.test.js
       # Consecutive-skip guard (tools/live-skip-streak.js), scheduled runs only: fail once the same block has been
       # skipped as "provider unavailable" on 3 scheduled runs in a row. The count is carried in the live-summary artifact.

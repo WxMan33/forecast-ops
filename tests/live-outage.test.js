@@ -1,6 +1,6 @@
 /* The live test may skip its thunder or winter block only when EVERY request in it was refused (network error or
    HTTP 429). Built from the site's own loaders (buildModels/buildEnsemble) with the errors fetchModel throws, so the
-   failure records are the real ones. Also checks that live.test.js gates both blocks on this rule and nothing looser. */
+   failure records are the real ones. Also checks that live.test.js skips nothing but NWS (since I-5 it asks Open-Meteo nothing). */
 const fs = require("fs");
 const path = require("path");
 const C = require("../assets/ops-core.js");
@@ -34,12 +34,15 @@ for (const [label, spec, build] of [["thunder", C.config.thunder, D.buildModels]
   ok(!allRefused({ status: {}, failures: {} }), `${label}: no requests at all is not an outage`);
 }
 ok(refused({ status: 429 }) && refused({ status: null, error: "network error: fetch failed" }) && !refused({ status: null, error: "timed out" }) && !refused({ status: 503 }) && !refused(undefined), "refused(): only HTTP 429 or a network error");
-/* live.test.js: both blocks gated on allRefused, the old checks unchanged inside */
+/* live.test.js asks Open-Meteo nothing since I-5 (heads-up#84; the commercial profile, tests/live-commercial.test.js), so
+   its thunder and winter blocks no longer have an Open-Meteo outage to gate: they run on our point files every time. The
+   same rule still holds there: a skip can never hide a failed check. The only block it may skip is NWS, and only when the
+   NWS point forecast didn't load; the checks that replaced the Open-Meteo ones are still there */
 const src = fs.readFileSync(path.join(__dirname, "live.test.js"), "utf8");
-ok(/require\("\.\/live-outage\.js"\)/.test(src), "live.test.js uses tests/live-outage.js");
-ok(/providerDown\([^\n]*thunder[^\n]*allRefused\(T\)[^\n]*\n\s*else \{\n\s*ok\(Object\.keys\(T\.models\)\.length >= 3, "thunder: at least 3 models"\)/.test(src), "live.test.js: thunder skips only on allRefused(T), then runs the unchanged checks");
-ok(/providerDown\([^\n]*winter[^\n]*allRefused\(W\)[^\n]*\n\s*else \{\n\s*ok\(\(counts\.gfs025 \|\| 0\) >= 20, "winter: GEFS returns 20\+ members"\)/.test(src), "live.test.js: winter skips only on allRefused(W), then runs the unchanged checks");
-for (const msg of ['"thunder: at least 3 models"', '"winter: GEFS returns 20+ members"', '"winter: ECMWF ENS returns 40+ members"', "thunder: CAPE in J/kg range", '"winter: some members cover the first 72 h completely"'])
-  ok(src.includes(msg), `live.test.js still checks ${msg}`);
+const skipsAt = [...src.matchAll(/providerDown\(([^\n]*)/g)].map((m) => m[1]).filter((a) => !/^what, cond, why/.test(a));
+ok(skipsAt.length === 1 && /^`NWS at \$\{PL\.name\}`, !NW\.ok, NW\.reason\)/.test(skipsAt[0]), `live.test.js: the only skip is NWS not loading (${skipsAt.length}: ${skipsAt.join(" | ").slice(0, 160)})`);
+ok(!/allRefused|open-meteo\.com\/v1|loadModels\(|loadEnsemble\(/.test(src.replace(/\/\*[\s\S]*?\*\//g, "")), "live.test.js: no Open-Meteo loader or outage gate left in its code");
+for (const msg of ["thunder: CAPE from at least 2 point sources", "thunder: NBM thunder chance read at this site", "winter daily: GEFS 20+ and ECMWF ENS 40+ members", "winter: NBM and HRRR point files used", "blend gefs: ensemble members load", "blend ecmwf_ens: ensemble members load"])
+  ok(src.includes(msg), `live.test.js still checks "${msg}"`);
 console.log(fails ? `${fails}/${checks} live-outage checks failed` : `ok - ${checks} live-outage checks passed`);
 process.exit(fails ? 1 : 0);
