@@ -426,6 +426,18 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
         check(j(nws.cells.map((c) => c.text)) === j(['S/R', 'DRY', 'FZRA']) && j(nws.cells[0].colors) === j(['#60A5FA', '#2DD4BF']) && nws.cells[1].color === '#94A3B8' && nws.cells[2].color === '#F472B6'
           && nbm.cells[1] === null && nbm.cells[2].text === '<10' && nbm.cells[2].color !== nws.cells[1].color && /: none 10%\+$/.test(nbm.cells[2].title) && nbm.cells[0].title === 'NBM chance (model guidance), Sat 10 PM – Sun 1 AM EST: Snow 60% · Rain 20%' && G.rows.every((r) => r.cells.every((c) => c === null || /^#[0-9A-F]{6}$|^var\(--[a-z-]+\)$/i.test(c.color || '') || (c.colors || []).every((x) => /^#[0-9A-F]{6}$/i.test(x)))),
           `type grid cells: a code on every cell, two types split (colors), DRY in a neutral colour, NBM without values null (no data), colours only #hex or var(--…) (${nws.cells.map((c) => c.text).join(', ')})`); }
+      /* ws13's review of #323: inside the NWS grid's validTimes, wording without precipitation is DRY; past their end the NWS
+         row ends with the strip's marker (no forecast), never DRY; with the NWS fetch failed there is no NWS row at all */
+      { const B = (h) => Date.parse('2026-12-27T03:00Z') + h * H, blk = (k, nws) => ({ s: B(3 * k), e: B(3 * k + 3), nws, nbm: null });
+        const pt = [blk(0, ['snow']), blk(1, null), blk(2, null), blk(3, null)];
+        const G = WC0.typeStrip({ nwsOk: true, used: { nbm: {} }, reach: null, nwsTypeEnd: B(6), ptype: pt }, 'America/New_York'), nws = G.rows[0];
+        const F = WC0.typeStrip({ nwsOk: true, used: { nbm: {} }, reach: null, nwsTypeEnd: B(48), ptype: pt }, 'America/New_York').rows[0];
+        const M = WC0.typeStrip({ nwsOk: true, used: { nbm: {} }, reach: null, nwsTypeEnd: B(4), ptype: pt }, 'America/New_York').rows[0];
+        const X = WC0.typeStrip({ nwsOk: false, used: { nbm: {} }, reach: null, nwsTypeEnd: null, ptype: pt }, 'America/New_York');
+        const XG = WC0.typeStrip({ nwsOk: true, nwsGridOk: false, used: { nbm: {} }, reach: null, nwsTypeEnd: null, ptype: pt }, 'America/New_York');
+        check(nws.name === 'NWS' && nws.cells.length === 2 && nws.cells[0].text === 'S' && nws.cells[1].text === 'DRY' && nws.endText === 'NWS: no forecast after Sun 4 AM EST.'
+          && F.cells.length === 4 && F.cells.slice(1).every((c) => c.text === 'DRY') && M.cells.length === 2 && M.cells[0].text === 'S' && M.cells[1] === null && !X.rows.some((r) => r.name === 'NWS') && !XG.rows.some((r) => r.name === 'NWS'),
+          `type grid, NWS coverage: dry inside the grid's validTimes, ended after them, no row when the NWS failed (cells ${nws.cells.map((c) => c.text).join(',')}; end "${nws.endText}"; full ${F.cells.map((c) => c.text).join(',')}; end mid-block ${M.cells.map((c) => (c ? c.text : 'gap')).join(',')}; failed rows ${X.rows.map((r) => r.name).join(',')}; grid failed rows ${XG.rows.map((r) => r.name).join(',')})`); }
       /* ws4's screenshot pass: the DRY code reads on its cell in both themes (WCAG 4.5:1); the NWS running-total line is the
          text colour, apart from the HRRR's; the guidance group heading never says accumulation */
       const lum = (c) => { const m = c.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]; };

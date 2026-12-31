@@ -110,6 +110,9 @@
     return { iv: { nbm: nbmSnow, hrrr: hrrrSnow, nwsSnow, nwsIce }, used, missing, notHere, odds, nwsOk, nwsGridOk: !!grid, nwsReason: nw && !nw.ok ? nw.reason : null, amounts, total, ptype,
       reach: used.hrrr ? Date.parse(used.hrrr.pay.times[used.hrrr.pay.times.length - 1]) : null,
       nwsReach: nwsSnow && nwsSnow.length ? Math.max(...nwsSnow.map((x) => x.e)) : null,
+      /* the end of the NWS grid's own validTimes: past it the NWS gives no weather wording at all, so no type is no data, not
+         dry. Inside it, wording without precipitation is dry (ws13's review of #323) */
+      nwsTypeEnd: grid && grid.properties.validTimes ? (N.interval(grid.properties.validTimes) || {}).e ?? null : null,
       nbmReach: nbmSnow && nbmSnow.length ? Math.max(...nbmSnow.map((x) => x.e)) : null };
   }
 
@@ -266,7 +269,7 @@
   const FOLD = {
     oddsPast: (t) => `No NBM snow odds after ${t} (the last window this run publishes).`,
     zeros: (when, srcs) => `${when}: 0 from ${listAnd(srcs)}.`,
-    ended: (name, t) => `${name}: no data after ${t} (its run ends there).`,
+    ended: (name, t) => (name === "NWS" ? `NWS: no forecast after ${t}.` : `${name}: no data after ${t} (its run ends there).`),
     noType: (when, srcs) => `${when}: no precipitation type from ${listOr(srcs)}. That isn't a forecast of no precipitation; see amounts.`,
     nwsNa: "NWS forecast not available",
     openOdds: "Show all 6-hour periods", openBlocks: "Show each block", close: "Hide them",
@@ -336,7 +339,9 @@
       return two.length > 1 ? { text: two.map((k) => code(k)[0]).join("/"), colors: two.map((k) => code(k)[1]), title: `${src}, ${zs(b)}: ${name}` }
         : { text: code(two[0])[0], color: code(two[0])[1], title: `${src}, ${zs(b)}: ${name}` }; };
     const at = (m) => `${when(m, tz, true)} ${zone(m, tz)}`, rows = [];
-    if (r.nwsOk) rows.push({ name: "NWS", cells: r.ptype.map((b) => cellOf(b.nws || [], "NWS (official)", b)) });
+    /* no NWS row when its grid failed (OpsData.loadNWS is ok when any part answers): no wording is no data, never DRY */
+    if (r.nwsOk && r.nwsGridOk !== false) { const cut = r.nwsTypeEnd == null ? -1 : r.ptype.findIndex((b) => b.s >= r.nwsTypeEnd);
+      rows.push({ name: "NWS", cells: (cut < 0 ? r.ptype : r.ptype.slice(0, cut)).map((b) => (r.nwsTypeEnd != null && b.e > r.nwsTypeEnd && !(b.nws && b.nws.length) ? null : cellOf(b.nws || [], "NWS (official)", b))), ...(r.nwsTypeEnd != null ? { endText: FOLD.ended("NWS", at(r.nwsTypeEnd)) } : {}) }); }
     if (r.used.hrrr) { const cut = r.ptype.findIndex((b) => r.reach && b.s >= r.reach);
       rows.push({ name: "HRRR", cells: (cut < 0 ? r.ptype : r.ptype.slice(0, cut)).map((b) => (b.hrrr == null ? null : cellOf(b.hrrr, "HRRR (model guidance)", b))), endText: FOLD.ended("HRRR", at(r.reach)) }); }
     /* NBM with no type at 10% or more is not DRY: its chances are unconditional and under 10%, so a neutral "<10" cell */
@@ -346,13 +351,16 @@
   function ptypeHtml(r, tz) {
     const t = (k) => (k ? k.map((x) => TYPE[x] || x).join(" / ") : "—");
     const nbm = (xs) => (xs == null ? "—" : xs.length ? xs.map(([k, v]) => `${TYPE[k]} ${Math.round(v)}%`).join(" · ") : '<span class="msg">none 10%+</span>');
-    const html = (b) => `<tr><td>${span(b, tz)}</td><td>${r.nwsGridOk ? t(b.nws) : `<span class="msg">${esc(FOLD.nwsNa)}</span>`}</td>${r.used.hrrr ? `<td>${r.reach && b.s >= r.reach ? '<span class="msg">past the run</span>' : b.hrrr == null ? '<span class="msg" title="a type flag is missing for this block">—</span>' : b.hrrr.length ? t(b.hrrr) : '<span class="msg">none</span>'}</td>` : ""}${r.used.nbm ? `<td>${nbm(b.nbm)}</td>` : ""}</tr>`;
+    const nwsPast = (b) => r.nwsTypeEnd != null && b.s >= r.nwsTypeEnd;
+    const nwsPart = (b) => r.nwsTypeEnd != null && b.s < r.nwsTypeEnd && b.e > r.nwsTypeEnd && !(b.nws && b.nws.length); // straddles the end with no type: a gap, never dry
+    const html = (b) => `<tr><td>${span(b, tz)}</td><td>${!r.nwsGridOk ? `<span class="msg">${esc(FOLD.nwsNa)}</span>` : nwsPast(b) ? '<span class="msg">past the forecast</span>' : nwsPart(b) ? '<span class="msg" title="the NWS forecast ends inside this block">—</span>' : t(b.nws)}</td>${r.used.hrrr ? `<td>${r.reach && b.s >= r.reach ? '<span class="msg">past the run</span>' : b.hrrr == null ? '<span class="msg" title="a type flag is missing for this block">—</span>' : b.hrrr.length ? t(b.hrrr) : '<span class="msg">none</span>'}</td>` : ""}${r.used.nbm ? `<td>${nbm(b.nbm)}</td>` : ""}</tr>`;
     /* a block folds when no source shown gives a type: NWS wording without one, the HRRR's type empty (or its run ended), NBM
        with no type at 10% or more. NBM with no values for the block, or the HRRR with a type flag missing, is a gap, never folded */
     const key = (b) => { const none = [], ended = [];
       /* the NWS is named only when its grid answered: a failed NWS is never "no type from NWS" (ws13's review, ws0). b.nws null
-         with the grid present is NWS wording with no precipitation (dry), which does fold */
-      if (r.nwsGridOk) { if (b.nws && b.nws.length) return null; none.push("NWS"); }
+         with the grid present is NWS wording with no precipitation (dry), which does fold; past the grid's validTimes the NWS has
+         ended, and a block straddling that end with no type is a gap */
+      if (r.nwsGridOk) { if (nwsPart(b)) return null; if (nwsPast(b)) ended.push("NWS"); else if (b.nws && b.nws.length) return null; else none.push("NWS"); }
       if (r.used.hrrr) { if (r.reach && b.s >= r.reach) ended.push("HRRR"); else if (b.hrrr == null || b.hrrr.length) return null; else none.push("HRRR"); } // a missing flag is a gap, never folded
       if (r.used.nbm) { if (b.nbm == null || b.nbm.length) return null; none.push("NBM (none at 10% or more)"); }
       if (!none.length) return null; // no source shown says "no type": nothing to fold on
@@ -360,7 +368,8 @@
     const ncols = 2 + (r.used.hrrr ? 1 : 0) + (r.used.nbm ? 1 : 0);
     const rows = foldRows(r.ptype.map((b) => ({ html: html(b), key: key(b), b })), ncols, (run) => {
       const [none, ended] = run[0].key.split("|"), win = `${span({ s: run[0].b.s, e: run[run.length - 1].b.e }, tz)} ${esc(zone(run[0].b.s, tz))}`;
-      return esc([FOLD.noType(win, none.split("+")), ...(ended ? [FOLD.ended("HRRR", `${when(r.reach, tz, true)} ${zone(r.reach, tz)}`)] : [])].join(" "));
+      const endAt = { NWS: r.nwsTypeEnd, HRRR: r.reach };
+      return esc([...(none ? [FOLD.noType(win, none.split("+"))] : []), ...(ended ? ended.split("+").map((n) => FOLD.ended(n, `${when(endAt[n], tz, true)} ${zone(endAt[n], tz)}`)) : [])].join(" "));
     }, FOLD.openBlocks);
     /* with the grid drawn (DashUI loaded and a source row), the exact table is its drilldown, closed under it */
     const g = root.DashUI && r.ptype.length ? typeStrip(r, tz) : null;
