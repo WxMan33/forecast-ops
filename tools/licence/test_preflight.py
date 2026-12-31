@@ -401,6 +401,14 @@ class Software(unittest.TestCase):
                         clash = [o for o in seen if q.startswith(o) or o.startswith(q)]
                         self.assertFalse(clash, "%s: %s overlaps %s" % (x["id"], q, clash))
                     seen |= set(mine)
+        # The maps split: index files and NOAA directories CLEAR, the ECMWF directory and the mixed trend archive HOLD.
+        ids = {h["id"]: h for h in reg["product_hosts"]}
+        self.assertNotIn("page-maps-r2", ids)
+        for q in ids["page-maps-noaa"]["paths"]:
+            self.assertNotIn("ecmwf", q)
+            self.assertTrue(q.endswith("/") or q.endswith("/index.json"), q)
+        self.assertEqual(ids["page-maps-ecmwf"]["verdict"]["P"], "HOLD")
+        self.assertEqual(ids["page-maps-trends-cvg"]["verdict"]["P"], "HOLD")
         # A CLEAR product host must not open research downloads beyond the rows.
         for url in ("https://api.weather.gov/points/39.0446,-84.6723", "https://nasstatus.faa.gov/api/airport-status-information",
                     "https://tiles.openfreemap.org/planet"):

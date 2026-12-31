@@ -1,7 +1,7 @@
 {
   "schema": "licence-register/1",
-  "revision": "r22",
-  "updated": "2026-12-31T23:00Z",
+  "revision": "r23",
+  "updated": "2026-12-31T23:30Z",
   "human_register": "https://github.com/WxMan33/heads-up/issues/84#issuecomment-8257418735",
   "owner": "ws11 (with ws2 for data and ws9)",
   "rules": [
@@ -316,27 +316,82 @@
       ]
     },
     {
-      "id": "page-maps-r2",
-      "scope": "our tiles, per source",
+      "id": "page-maps-noaa",
+      "scope": "our NOAA map tiles (HRRR, NBM, RRFS) and their indexes, by path",
       "hosts": [
         "pub-d40aeef98e1146a78125908fd1f9c48f.r2.dev",
         "wxman33.github.io"
       ],
       "paths": [
-        "pub-d40aeef98e1146a78125908fd1f9c48f.r2.dev/data/",
-        "wxman33.github.io/forecast-ops-maps/data/"
+        "wxman33.github.io/forecast-ops-maps/data/index.json",
+        "wxman33.github.io/forecast-ops-maps/data/hrrr/",
+        "wxman33.github.io/forecast-ops-maps/data/conus/index.json",
+        "wxman33.github.io/forecast-ops-maps/data/conus/hrrr/",
+        "wxman33.github.io/forecast-ops-maps/data/conus/nbm/",
+        "wxman33.github.io/forecast-ops-maps/data/conus/rrfs/",
+        "pub-d40aeef98e1146a78125908fd1f9c48f.r2.dev/data/conus/index.json",
+        "pub-d40aeef98e1146a78125908fd1f9c48f.r2.dev/data/conus/hrrr/",
+        "pub-d40aeef98e1146a78125908fd1f9c48f.r2.dev/data/conus/nbm/",
+        "pub-d40aeef98e1146a78125908fd1f9c48f.r2.dev/data/conus/rrfs/"
       ],
       "used_by": [
         "Maps"
       ],
-      "terms": "inherits each tile's source",
+      "terms": "NODD (HRRR, NBM, RRFS), as the source rows",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "CLEAR"
+      },
+      "commercial_path": "viable",
+      "conditions": [
+        "NOAA credit; modified data not presented as official.",
+        "A path ending in index.json is that exact file; any other path under data/ not listed here or in page-maps-ecmwf / page-maps-trends-cvg is uncovered and so HOLD."
+      ]
+    },
+    {
+      "id": "page-maps-ecmwf",
+      "scope": "our ECMWF IFS map tiles",
+      "hosts": [
+        "pub-d40aeef98e1146a78125908fd1f9c48f.r2.dev",
+        "wxman33.github.io"
+      ],
+      "paths": [
+        "wxman33.github.io/forecast-ops-maps/data/conus/ecmwf/",
+        "pub-d40aeef98e1146a78125908fd1f9c48f.r2.dev/data/conus/ecmwf/"
+      ],
+      "used_by": [
+        "Maps"
+      ],
+      "terms": "as page-ecmwf-open-data (CC BY 4.0; access 'may be subject to Service Charges and a Service Agreement')",
       "verdict": {
         "R": "CLEAR",
         "P": "HOLD"
       },
       "commercial_path": "unknown",
       "conditions": [
-        "NOAA tiles CLEAR; ECMWF tiles HOLD (as page-ecmwf-open-data)."
+        "HOLD with page-ecmwf-open-data, pending Brad's outreach decision; exact ECMWF attribution meanwhile."
+      ]
+    },
+    {
+      "id": "page-maps-trends-cvg",
+      "scope": "the Blend page's run-to-run trend archive for CVG (one file per cycle, all models)",
+      "hosts": [
+        "wxman33.github.io"
+      ],
+      "paths": [
+        "wxman33.github.io/forecast-ops-maps/data/trends/CVG/"
+      ],
+      "used_by": [
+        "Blend"
+      ],
+      "terms": "mixes NOAA (NBM, GFS, GEFS, NWS snapshots) with ECMWF (IFS, ENS, AIFS) values",
+      "verdict": {
+        "R": "CLEAR",
+        "P": "HOLD"
+      },
+      "commercial_path": "unknown",
+      "conditions": [
+        "A mixed file takes the worst verdict: HOLD while any file carries ECMWF values. A NOAA-only split of the archive would be CLEAR."
       ]
     },
     {
@@ -577,12 +632,12 @@
     },
     {
       "id": "page-usno-aa",
-      "scope": "in-page sun and moon times in the browser only (not the API)",
+      "scope": "in-page USNO AA data API results (sun and moon times, moon phases) in the browser only (not our API)",
       "hosts": [
         "aa.usno.navy.mil"
       ],
       "paths": [
-        "aa.usno.navy.mil/api/rstt/oneday"
+        "aa.usno.navy.mil/api/"
       ],
       "used_by": [
         "Almanac"
