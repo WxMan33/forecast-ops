@@ -71,6 +71,8 @@ const text = (html) => html.replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").repl
   A.match(h, /^<div class="dash-row" data-dash="guidance" data-state="ok"/);
   A.match(text(h), /^Severe storms Prepare · HAIL Thu 4 PM → 9 PM 3 of 4 models ▲/);
   A.match(h, /<details class="fold dash-why">/, "the reasons fold away under the row");
+  A.match(h.replace(/<[^>]*>/g, ""), /^Severe storms Prepare · HAIL Thu 4 PM → 9 PM 3 of 4 models ▲/, "the parts are separated by spaces in the text itself (screen readers, copy), not only by markup");
+  A.equal(D.summaryRow({ what: "Snow", state: "missing" }).replace(/<[^>]*>/g, ""), "Snow Not available");
   const miss = D.summaryRow({ what: "Severe storms", state: "missing" });
   A.equal(text(miss), "Severe storms Not available", "guidance missing: explicit, never blank and never quiet");
   A.match(miss, /data-state="missing"/);
@@ -102,6 +104,25 @@ const text = (html) => html.replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").repl
   A.match(h, /data-source="NBM"[^]*?title="Not available"/, "with explicit words when none are given");
   A.doesNotMatch(h.match(/data-source="RRFS".*?<!--\/row-->/)[0], /var\(--normal\)"[^>]*class="strip-cell dash-end/, "ended cells carry no colour");
   A.match(D.sourceStrip([], axis), /Not available/, "no rows: explicit, never blank");
+  // a cell with no usable colour is no data (hatched), never an unfilled cell that reads as quiet (ws4, 8244456475)
+  const odd = D.sourceStrip([{ name: "X", cells: [{ title: "t" }, { color: "" }, { color: "red;background-image:url(x)" }, { color: "#22c55e" }, { color: "var(--monitor)" }, { color: "#abc" }] }], { labels: ["a", "b", "c", "d", "e", "f"] });
+  const oc = [...odd.matchAll(/<span class="strip-cell([^"]*)"([^>]*)>/g)].map((c) => [c[1].trim(), (c[2].match(/style="([^"]*)"/) || [])[1] || ""]);
+  A.deepEqual(oc.map((c) => c[0]), ["dash-nd", "dash-nd", "dash-nd", "", "", ""], "no colour, an empty colour or an unsafe colour: hatched as no data");
+  A.deepEqual(oc.map((c) => c[1]), ["", "", "", "background:#22c55e", "background:var(--monitor)", "background:#abc"], "only #hex or var(--…) reaches the style attribute");
+  A.doesNotMatch(odd, /url\(|red;/, "an unsafe colour never reaches the markup");
+  // a visible short code in a cell (S, R, FZRA, PL), escaped, so a type reads without colour or hover (ws5, 8244480912)
+  const tx = D.sourceStrip([{ name: "HRRR", cells: [{ color: "var(--snow)", text: "S", title: "Snow" }, { colors: ["var(--snow)", "#ff00aa"], text: "S/FZRA" }, { colors: ["#fff", "url(x)"], text: "x" }, { colors: ["#fff"], text: "y" }, { color: "#abc", text: "<b>" }] }], { labels: ["a", "b", "c", "d", "e"] });
+  const tc = [...tx.matchAll(/<span class="strip-cell([^"]*)"([^>]*)>([^<]*)<\/span>/g)].map((c) => ({ cls: c[1].trim(), style: (c[2].match(/style="([^"]*)"/) || [])[1] || "", text: c[3] }));
+  A.deepEqual(tc[0], { cls: "dash-tx", style: "background:var(--snow)", text: "S" }, "a cell's text is shown in the cell");
+  A.equal(tc[1].text, "S/FZRA");
+  A.equal(tc[1].style, "background:linear-gradient(90deg, var(--snow) 0 50%, #ff00aa 50% 100%)", "two types: a split cell, two halves with a hard edge, each colour checked");
+  A.deepEqual([tc[2].cls, tc[2].style, tc[2].text], ["dash-nd", "", ""], "a split with an unsafe colour: no data, and its text is not shown as if it were");
+  A.deepEqual([tc[3].cls, tc[3].style], ["dash-nd", ""], "colors must be exactly two");
+  A.equal(tc[4].text, "&lt;b&gt;", "cell text is escaped");
+  A.doesNotMatch(D.sourceStrip([{ name: "N", cells: [{ color: "#abc" }] }], { labels: ["a"] }), /dash-tx/, "no text: no text class");
+  // with text in its cells the strip keeps room for the codes and scrolls in its own box on a phone, never clipping them
+  A.match(tx, /<div class="dash-strip strip-scroll dash-wide" data-dash="strip" tabindex="0"><div class="strip dash-sgrid" style="min-width:234px">/, "text cells: a minimum width (64 px names + 34 px a column), scrollable and keyboard-focusable");
+  A.match(D.sourceStrip([{ name: "N", cells: [{ color: "#abc" }] }], { labels: ["a"] }), /<div class="dash-strip strip-scroll" data-dash="strip"><div class="strip dash-sgrid">/, "colour-only strips still fit the screen");
 }
 
 /* ---------- E: detailsSection: collapsed on phones, open on wide screens ---------- */

@@ -14,6 +14,10 @@
   const WORDS = { stale: "STALE", missing: "MISSING", na: "Not available", sources: "Sources" };
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const has = (v) => v != null && v !== "";
+  /* strip colours: #hex or an ops.css variable only; anything else is treated as no data */
+  const okColor = (c) => typeof c === "string" && /^(#[0-9a-f]{3}|#[0-9a-f]{6}|var\(--[a-z0-9-]+\))$/i.test(c);
+  /* a cell's background: one colour, or colors: [a, b] for a block with two types (two halves, a hard edge); null when unusable */
+  const bgOf = (c) => (!c ? null : Array.isArray(c.colors) ? (c.colors.length === 2 && c.colors.every(okColor) ? `linear-gradient(90deg, ${c.colors[0]} 0 50%, ${c.colors[1]} 50% 100%)` : null) : okColor(c.color) ? c.color : null);
   const safeUrl = (u) => (/^https?:\/\//i.test(String(u || "")) ? String(u) : null);
   const stateLine = (state, words) => `<p class="dash-state" data-state="${esc(state)}">${esc(words)}</p>`;
 
@@ -45,14 +49,16 @@
   function summaryRow(o) {
     const c = o || {}, what = `<span class="dash-what">${esc(has(c.what) ? c.what : WORDS.na)}</span>`;
     const st = c.state === "missing" || c.state === "out" ? c.state : has(c.value) ? "ok" : "missing";
-    if (st !== "ok") return `<div class="dash-row" data-dash="guidance" data-state="${st}">${what}<span class="dash-val dash-na">${esc(has(c.stateText) ? c.stateText : WORDS.na)}</span></div>`;
+    if (st !== "ok") return `<div class="dash-row" data-dash="guidance" data-state="${st}">${what} <span class="dash-val dash-na">${esc(has(c.stateText) ? c.stateText : WORDS.na)}</span></div>`;
     const part = (cls, v) => (has(v) ? `<span class="${cls}">${esc(v)}</span>` : "");
     const why = has(c.why) ? `<details class="fold dash-why"><summary>${esc(has(c.whyLabel) ? c.whyLabel : WORDS.sources)}</summary>${c.why}</details>` : "";
-    return `<div class="dash-row" data-dash="guidance" data-state="ok">${what}${part("dash-val", c.value)}${part("dash-when", c.when)}${part("dash-agree", c.agree)}${part("dash-trend", c.trend)}${why}</div>`;
+    const parts = [what, part("dash-val", c.value), part("dash-when", c.when), part("dash-agree", c.agree), part("dash-trend", c.trend), why].filter(Boolean);
+    return `<div class="dash-row" data-dash="guidance" data-state="ok">${parts.join(" ")}</div>`; // spaces so the row reads as words, not run together
   }
 
-  /* D: rows [{ name, cells: [{ color, title } | null], endText? }], axis { labels: [...], now? }.
-     null inside a row = no data for that step (hatched). Steps after a row's last cell = its data has ended (marked,
+  /* D: rows [{ name, cells: [{ color | colors: [a, b], text?, title? } | null], endText? }], axis { labels: [...], now? }.
+     text is a short visible code (S, R, FZRA, PL) so a type reads without colour or hover.
+     null, or a cell without a usable #hex or var(--…) colour (or pair), inside a row = no data for that step (hatched). Steps after a row's last cell = its data has ended (marked,
      never coloured, never zero). A row with no cells is ended from the start. */
   function sourceStrip(rows, axis) {
     const ax = axis || {}, labels = Array.isArray(ax.labels) ? ax.labels : [], n = labels.length;
@@ -65,13 +71,16 @@
       let h = "";
       for (let i = 0; i < n; i++) {
         if (i >= cells.length) h += `<span class="strip-cell dash-end${now(i)}" title="${esc(endWords)}"></span>`;
-        else if (cells[i] == null) h += `<span class="strip-cell dash-nd${now(i)}" title="${esc(WORDS.na)}"></span>`;
-        else { const c = cells[i]; h += `<span class="strip-cell${now(i)}"${has(c.color) ? ` style="background:${esc(c.color)}"` : ""}${has(c.title) ? ` title="${esc(c.title)}"` : ""}></span>`; }
+        else if (!bgOf(cells[i])) h += `<span class="strip-cell dash-nd${now(i)}" title="${esc(WORDS.na)}"></span>`;
+        else { const c = cells[i], tx = has(c.text);
+          h += `<span class="strip-cell${tx ? " dash-tx" : ""}${now(i)}" style="background:${bgOf(c)}"${has(c.title) ? ` title="${esc(c.title)}"` : ""}>${tx ? esc(c.text) : ""}</span>`; }
       }
       return `<div class="strip-row dash-srow" ${cols} data-source="${esc(r.name)}"><span class="strip-name">${esc(r.name)}</span>${h}</div><!--/row-->`;
     };
     const axisRow = `<div class="strip-row dash-axis" ${cols} aria-hidden="true"><span></span>${labels.map((l) => `<span class="dash-tick">${esc(l)}</span>`).join("")}</div>`;
-    return `<div class="dash-strip strip-scroll" data-dash="strip"><div class="strip dash-sgrid">${list.map(row).join("")}${axisRow}</div></div>`;
+    /* with visible codes, keep 34 px a column and let the strip scroll in its own box (focusable) rather than clip them */
+    const wide = list.some((r) => Array.isArray(r.cells) && r.cells.some((c) => c && has(c.text) && bgOf(c)));
+    return `<div class="dash-strip strip-scroll${wide ? ' dash-wide" data-dash="strip" tabindex="0"' : '" data-dash="strip"'}><div class="strip dash-sgrid"${wide ? ` style="min-width:${64 + 34 * n}px"` : ""}>${list.map(row).join("")}${axisRow}</div></div>`;
   }
 
   /* E: folded on phones and open on wide screens (applyDetails), or always open with { collapsedOnPhone: false } */
@@ -88,6 +97,7 @@
   /* layout styles, injected once; colours come from ops.css variables */
   const CSS = [
     ".dash-fresh{display:flex;flex-wrap:wrap;gap:6px}",
+    ".dash-bc{display:grid;gap:16px;min-width:0}@media (min-width:900px){.dash-bc{grid-template-columns:minmax(0,3fr) minmax(0,2fr);align-items:start}}",
     ".dash-official{border-left:4px solid var(--accent)}",
     ".dash-h{font-size:12px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:var(--muted);margin:0 0 8px}",
     ".dash-oitem{padding:4px 0;font-weight:700}.dash-valid{font-weight:400;color:var(--muted)}",
@@ -97,6 +107,8 @@
     ".dash-when,.dash-agree{color:var(--muted)}.dash-why{flex-basis:100%}",
     ".strip-cell.dash-nd{background:repeating-linear-gradient(135deg,var(--nodata) 0 3px,transparent 3px 6px)}",
     ".strip-cell.dash-end{background:transparent;border-left:1px dashed var(--line)}",
+    ".dash-strip.dash-wide{overflow-x:auto}",
+    ".strip-cell.dash-tx{display:flex;align-items:center;justify-content:center;overflow:hidden;white-space:nowrap;font:800 9px/1 var(--font-mono,monospace);color:#0b0f14;text-shadow:0 0 2px rgba(255,255,255,.7)}",
     ".dash-tick{font-size:10px;color:var(--muted);overflow:hidden;white-space:nowrap}",
     "@media (max-width:600px){.dash-axis .dash-tick{overflow:visible}.dash-axis .dash-tick:nth-child(2n+1){visibility:hidden}}",
   ].join("\n");
