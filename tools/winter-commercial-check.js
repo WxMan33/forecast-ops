@@ -680,10 +680,17 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       check(/0\.00–0\.04/.test(r) && /<td>0\.10<\/td>/.test(e), 'ice amounts: a 0.00–0.04" range stays a range; under 0.005" apart reads as one value'); }
     /* 6. control: the personal profile does ask Open-Meteo, so the guard above would have seen it */
     { const { ctx, p, st } = await open(browser, base, AIRPORT, { profile: 'personal' });
+      await p.waitForSelector('#obsCard details.obs-fold', { state: 'attached' }); // read before meteoWords opens every fold
+      const logOpen = await p.evaluate(() => document.querySelector('#obsCard details.obs-fold').open);
       check((await meteoWords(p)).some((x) => /Open-Meteo/.test(x)), 'personal profile: the Open-Meteo wording is kept');
       check(Object.keys(st.restricted).some((k) => /open-meteo/.test(k)), `control: the personal profile requests Open-Meteo (${list(st.restricted)})`);
       const search = await p.evaluate(() => location.search);
-      check(/[?&]data=personal(&|$)/.test(search), `personal profile: the page's own address keeps data=personal, so a reload stays on it (${search})`); await ctx.close(); }
+      check(/[?&]data=personal(&|$)/.test(search), `personal profile: the page's own address keeps data=personal, so a reload stays on it (${search})`);
+      /* Brad's preview list (P11): on personal Winter too, the observation log is closed by default and the guidance heading is
+         "Snow guidance", never accumulation */
+      const pv = await p.evaluate(() => ({ heads: [...document.querySelectorAll('h2.group-title')].map((h) => h.textContent) }));
+      check(logOpen === false, `personal profile: the observation log is closed by default (open=${logOpen})`);
+      check(pv.heads.includes('Snow guidance') && !pv.heads.some((h) => /accumulat/i.test(h)), `personal profile: the guidance heading is "Snow guidance" (${pv.heads.join(' | ')})`); await ctx.close(); }
     /* 7. no profile in the address: Winter opens on the commercial profile (assets/ops-data.js) */
     { const { ctx, st } = await open(browser, base, AIRPORT, { profile: '' });
       check(!Object.keys(st.restricted).length && !st.errors.length, `default, no data= in the address: no Open-Meteo request (${list(st.restricted) || 'none'})`); await ctx.close(); }
