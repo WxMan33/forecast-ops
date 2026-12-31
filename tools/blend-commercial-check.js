@@ -26,6 +26,8 @@ const meteoWords = (p) => p.evaluate(() => { document.querySelectorAll('details'
   return (document.body.innerText.replace(/\bno Open-Meteo/gi, '').match(/[^.\n]*Open-Meteo[^.\n]*/gi) || []).map((x) => x.trim()); });
 /* the footer credit as a reader sees it */
 const footCredit = (p) => p.evaluate(() => (document.querySelector('.foot-attribution') || {}).innerText || '');
+/* ECMWF's full terms (OpsData.ECMWF_TERMS) in the footer's Details, shown with the short line */
+const ecTerms = (p) => p.evaluate(() => { const d = document.querySelector('.foot details.foot-terms'); return !!d && !d.hidden && /^ECMWF terms/.test(d.textContent) && /does not accept any liability whatsoever/.test(d.textContent) && d.textContent.includes(window.OpsData.ECMWF_TERMS); });
 let failed = 0; const check = (ok, name) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failed++; };
 
 /* point files moved in time so their run is ageH old at NOW */
@@ -164,7 +166,7 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
     { const { ctx, p, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' });
       check(st.meteo === 0, `CVG airport: no Open-Meteo request (${st.meteo})`);
       { const w = await meteoWords(p); check(!w.length, `CVG airport: no Open-Meteo credit or wording anywhere on the page, folds open (${w.join(' | ')})`); }
-      { const f = await footCredit(p); check(/National Weather Service/.test(f) && /NOAA model data/.test(f) && /ECMWF open data, © ECMWF, CC BY 4\.0/.test(f),
+      { const f = await footCredit(p); check(/National Weather Service/.test(f) && /NOAA model data/.test(f) && /Based on data and products of ECMWF \(CC BY 4\.0, modified\)/.test(f) && await ecTerms(p),
         `CVG airport: the footer credits the NWS, NOAA and, with the IFS file in use, ECMWF (${f})`); }
       check(await p.evaluate(() => !!document.querySelector('#modelTrendCard .trend-archive-off') && /not shown on the public page/.test(document.querySelector('#modelTrendCard').textContent)),
         'CVG airport: the model run archive says it is not shown on the public page');
@@ -178,7 +180,13 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       { const q = await p.evaluate(() => [...document.querySelectorAll('[data-qpf-range]')].map((x) => x.textContent.replace(/\s+/g, ' ').trim()));
         /* GEFS and IFS give precipitation in 3- or 6-hourly windows; a day whose windows cross midnight shows its range (#84, ws0),
            never a prorated number, and never NaN */
-        check(q.length > 0 && q.every((x) => /^(counting the 3\/6-h window models: )?\d+\.\d\d(–\d+\.\d\d)?"†?$/.test(x)) && !q.some((x) => /NaN/.test(x)), `CVG airport: days with 3/6-hourly model windows show a precipitation range, labelled where a number sits beside it (${q.slice(0, 6).join(' | ') || 'none'})`); }
+        check(q.length > 0 && q.every((x) => /^(counting the 3\/6-h window models: )?\d+\.\d\d(–\d+\.\d\d)?"†?$/.test(x)) && !q.some((x) => /NaN/.test(x)), `CVG airport: days with 3/6-hourly model windows show a precipitation range, labelled where a number sits beside it (${q.slice(0, 6).join(' | ') || 'none'})`);
+        /* dense table (Brad, #84 8256215539): no explanatory prose inside a cell; each † range is also in the day's details */
+        const d = await p.evaluate(() => ({ n: document.querySelectorAll('#daily [data-qpf-range]').length, prose: [...document.querySelectorAll('#daily tbody tr[data-k] td')].map((td) => td.textContent).filter((x) => /counting the|window models/.test(x)),
+          tips: [...document.querySelectorAll('#daily tbody tr[data-k] [data-qpf-range]')].every((x) => /3- or 6-hourly windows/.test(x.title)),
+          det: [...document.querySelectorAll('#daily tbody tr[data-k]')].filter((tr) => tr.querySelector('[data-qpf-range]') && /†/.test(tr.textContent))
+            .every((tr) => /window models: \d/.test((document.querySelector(`#daily tr.detrow[data-for="${tr.dataset.k}"]`) || {}).textContent || '')) }));
+        check(d.n > 0 && !d.prose.length && d.tips && d.det, `CVG airport: no method prose in the cells; each range keeps its tooltip, and the day's details name the window-model range (${d.n} ranges; ${d.prose[0] || 'no prose'}; tips ${d.tips}; details ${d.det})`); }
       check(['nbm', 'gfs', 'gefs', 'ifs', 'ens', 'aifs'].every((m) => st.points[m] === 1), `CVG airport: each point file asked once (${JSON.stringify(st.points)})`);
       check(!st.errors.length, `CVG airport: no page errors ${st.errors.join(' | ')}`);
       await ctx.close(); }
@@ -211,9 +219,45 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       const cell = await p.evaluate(() => [...document.querySelectorAll('td[title*="egional"]')].map((td) => td.title + ' | ' + td.textContent.replace(/\s+/g, ' ')));
       check(st.meteo === 0, `ring files: no Open-Meteo request (${st.meteo})`);
       check(!/Broadcast PoP/.test(t.msg), `ring files: both Broadcast PoP systems used (${(t.msg.match(/not used: [^·]*/) || ['none'])[0]})`);
-      check(cell.some((c) => /windows ending this day \(\w{3} 10 PM to \w{3} 10 PM\); 9 points; Euro ENS \+ GEFS/.test(c) && /10 PM–10 PM/.test(c.split(' | ')[1])), `ring files: a day shows the chance with its span, 9 points, both systems (${cell[1] || cell[0] || 'no cell'})`);
+      check(cell.some((c) => /windows ending this day \(\w{3} 10 PM to \w{3} 10 PM\); 9 points; Euro ENS \+ GEFS/.test(c)), `ring files: a day's tooltip gives the span, 9 points, both systems (${cell[1] || cell[0] || 'no cell'})`);
+      /* dense table (Brad, #84 8256215539): the cell is the chance and one short timing line; the span sits in the tooltip and the day's details */
       const wetDay = cell.map((c) => c.split(' | ')[1]).find((x) => /^[1-9]\d?%AM/.test(x));
-      check(!!wetDay && /10 PM–10 PM$/.test(wetDay), `ring files: Nov 12 shows the members' chance with AM timing and its span (${wetDay || cell.map((c) => c.split(' | ')[1]).join(' / ')})`);
+      check(!!wetDay && /^[1-9]\d?%AM$/.test(wetDay), `ring files: Nov 12 shows the members' chance and its AM timing, nothing more in the cell (${wetDay || cell.map((c) => c.split(' | ')[1]).join(' / ')})`);
+      const dense = await p.evaluate(() => { const rows = [...document.querySelectorAll('#daily tbody tr[data-k]')], k = rows[0].dataset.k, btn = rows[0].querySelector('.detbtn');
+        const vis = !!btn && getComputedStyle(btn).display !== 'none'; if (btn) btn.click();
+        const det = document.querySelector(`#daily tr.detrow[data-for="${k}"]`);
+        return { hs: rows.map((r) => Math.round(r.getBoundingClientRect().height)), vis, det: det && !det.hidden ? det.textContent.replace(/\s+/g, ' ') : '',
+          hi: rows.map((r) => r.children[2].textContent.replace(/\s+/g, ' ').trim()) }; });
+      check(Math.max(...dense.hs) <= 40, `ring files, 1280 px: every day row is at most 40 px tall, so many days fit (${dense.hs.join(', ')})`);
+      check(dense.hi.every((x) => /^\d+°( \d+–\d+)?$/.test(x)) && dense.hi.filter((x) => / \d+–\d+$/.test(x)).length >= 5, `ring files: the high keeps its spread beside it, on the same line (${dense.hi.slice(0, 3).join(' | ')})`);
+      check(dense.vis && /Broadcast PoP\s*\d+% · AM · 10 PM–10 PM/.test(dense.det), `ring files, 1280 px: the day's details open from its row and keep the Broadcast PoP span (${dense.det.slice(0, 160) || 'no details'})`);
+      /* Forecast tools (Brad, #84 8256429475): no row of their own above the hazards; in the Run card under Fetch models, the main
+         column starting level with the Location card; in the briefing, at the top of the main column; one group, moved, never copied */
+      const tl = () => p.evaluate(() => { const t = document.getElementById('forecastTools'), main = document.querySelector('.main');
+        if (!t) return { missing: 'no #forecastTools group', n: document.querySelectorAll('#viewMode').length };
+        const first = [...main.children].find((e) => e.offsetParent !== null && !e.classList.contains('sr-only') && e.getBoundingClientRect().height > 2);
+        return { n: document.querySelectorAll('#viewMode').length, inRun: t.parentElement.id === 'runCard' && t.previousElementSibling === document.querySelector('#runCard .row'),
+          afterControls: t.parentElement.classList.contains('side') && t.previousElementSibling === document.getElementById('forecastControls'), inMain: t.parentElement === main,
+          shown: t.offsetParent !== null, controlsOpen: document.getElementById('forecastControls').open, first: first ? first.id || first.className : '',
+          dy: first ? Math.round(first.getBoundingClientRect().top - document.getElementById('locCard').getBoundingClientRect().top) : null,
+          labels: [...t.querySelectorAll('a,button')].map((e) => e.textContent.trim()).join(' | ') }; });
+      { const a = await tl(); check(a.n === 1 && a.inRun && a.shown && a.first !== 'forecast-toolbar' && Math.abs(a.dy) <= 2 && a.labels === 'Model changes | Timing | Decision briefing',
+          `ring files, 1280 px: Forecast tools sit in the Run card under Fetch models, and the main column starts level with the Location card (${JSON.stringify(a)})`);
+        await p.focus('#viewMode'); await p.keyboard.press('Enter'); await p.clock.runFor(500);
+        const b = await tl(); check(b.inMain && b.shown && /Meteorologist view/.test(b.labels), `ring files, 1280 px: in the briefing (opened by keyboard) the tools move to the top of the main column and stay visible (${JSON.stringify(b)})`);
+        await p.focus('#viewMode'); await p.keyboard.press('Enter'); await p.clock.runFor(500);
+        const c = await tl(); check(c.inRun && c.n === 1, `ring files, 1280 px: back from the briefing, the tools return to the Run card (${JSON.stringify(c)})`);
+        /* ws13's QA of train A: with "Location & forecast controls" folded on desktop (its summary is hidden above 900 px, so folded
+           only by a script or a resize; a toggle event either way) the tools are never hidden inside it (Decision briefing included) */
+        await p.evaluate(() => { document.getElementById('forecastControls').open = false; }); await p.clock.runFor(500);
+        const d = await tl(), vm = await p.isVisible('#viewMode');
+        check(!d.controlsOpen && d.afterControls && d.shown && vm && d.n === 1, `ring files, 1280 px: with the controls folded, the tools sit just under them and Decision briefing stays visible (${JSON.stringify(d)}; #viewMode visible ${vm})`);
+        await p.evaluate(() => { document.getElementById('forecastControls').open = true; }); await p.clock.runFor(500);
+        const e = await tl(); check(e.controlsOpen && e.inRun && e.shown && e.n === 1, `ring files, 1280 px: unfolded again, the tools return to the Run card (${JSON.stringify(e)})`); }
+      await p.setViewportSize({ width: 390, height: 900 }); await p.clock.runFor(500);
+      { const a = await tl(); check(a.afterControls && a.shown && !a.controlsOpen && a.n === 1, `ring files, 390 px phone: with the controls folded, the tools sit just under them and stay visible (${JSON.stringify(a)})`); }
+      const ph = await p.evaluate(() => [...document.querySelectorAll('#daily tbody tr[data-k]')].map((r) => Math.round(r.getBoundingClientRect().height)));
+      check(Math.max(...ph) <= 44, `ring files, 390 px phone: every day row is at most 44 px tall (${ph.join(', ')})`);
       check(!st.errors.length, `ring files: no page errors ${st.errors.join(' | ')}`);
       await ctx.close(); }
     { const { ctx, p, st, t } = await open(browser, base, sim.VENUES.cvg);
@@ -237,7 +281,7 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
        downtown, thunder and ensemble snow odds "not available"; Brad's opt-in keeps Open-Meteo */
     { const { ctx, p, st, t } = await open(browser, base, { ...RRFS_AT, name: 'CVG Airport' }, { profile: '', page: 'index.html' });
       { const w = await meteoWords(p); check(!w.length, `Home, CVG: no Open-Meteo credit or wording anywhere on the page, folds open (${w.join(' | ')})`); }
-      { const f = await footCredit(p); check(/ECMWF open data, © ECMWF, CC BY 4\.0/.test(f), `Home, CVG: the footer credits ECMWF while its file is in use (${f})`); }
+      { const f = await footCredit(p); check(/Based on data and products of ECMWF \(CC BY 4\.0, modified\)/.test(f) && await ecTerms(p), `Home, CVG: the footer credits ECMWF while its file is in use (${f})`); }
       check(st.meteo === 0 && !Object.keys(st.outside).length && !st.errors.length, `Home, CVG, no data=: no Open-Meteo or outside request, no errors (${st.meteo}; ${Object.keys(st.outside).join(', ') || 'none'}; ${st.errors.join(' | ')})`);
       check(/^Commercial profile \(preview\)/.test(t.msg) && /used: NWS forecast grid, NBM /.test(t.msg), `Home, CVG: the source line names the NWS grid and our point files (${t.msg.slice(0, 110)}…)`);
       check(/Thunder\s+not available/.test(t.card) && /Snow \(ens\.\)\s+not available/.test(t.card) && /Thunder signal not available/.test(t.tiles) && /Snow odds not available/.test(t.tiles),

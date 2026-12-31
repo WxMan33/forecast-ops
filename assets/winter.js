@@ -3,7 +3,7 @@
   "use strict";
   const O = window.Ops, $ = O.$, C = O.Core, W = C.winter;
   /* the commercial profile credits only what it uses (the footer is drawn by O.shell) */
-  if (O.Data.commercial) document.body.dataset.credit = "Data: NWS forecast and NOAA NBM and HRRR point files (public domain), processed by Forecast Ops";
+  if (O.Data.commercial) document.body.dataset.credit = "Data: NWS forecast and NOAA NBM, HRRR and GEFS point files (public domain), processed by Forecast Ops";
   O.shell("winter", "Winter");
 
   /* Ensembles and request settings are shared with the overview: OpsCore.config.winter */
@@ -651,8 +651,10 @@
         if (comEns !== mine || !com || com.inputs.now !== key) return; mine.files = files; renderCommercial(); });
       comReset(); return;
     }
+    O.creditEcmwf(false);
     if (!comEns.files) { comReset(); return; }
     const R = WD.read({ files: comEns.files, where: com.inputs.where, weights: Object.fromEntries(C.config.winter.models.map((m) => [m.id, m.w])), now: com.inputs.now });
+    O.creditEcmwf(!!R.used.ens); // ECMWF's credit and terms show in the footer while the ECMWF ENS file is used
     const tz = com.tz, s = Math.floor(com.inputs.now / 3600e3) * 3600e3, e = s + (+$("win").value || 72) * 3600e3;
     const loc = (m) => C.time.toLocal(m, tz), when = (m) => O.fmtWhen(loc(m)), esc = O.esc;
     const notUsed = [...R.missing, ...R.notHere].map((m) => `${esc(m.name)}: ${esc(m.why)}`).join(" · ");

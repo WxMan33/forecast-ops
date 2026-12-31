@@ -168,9 +168,11 @@
   }
   const PROVIDERS = {
     nominatim: { url: ENDPOINT, ttl: 30 * DAY, params: (q) => ({ format: "jsonv2", addressdetails: "1", countrycodes: "us", limit: "6", q }) },
-    locationiq: { url: "https://us1.locationiq.com/v1/search", ttl: 2 * DAY, params: (q) => ({ key: (root.BETA_GEOCODER.locationiq || {}).key, format: "json", addressdetails: "1", namedetails: "1", countrycodes: "us", limit: "6", q }) },
+    locationiq: { url: "https://us1.locationiq.com/v1/search", ttl: DAY /* 24 h: well inside the free plan's 48 h cache limit, allowing for clock skew and write time (r19, ws11) */, params: (q) => ({ key: (root.BETA_GEOCODER.locationiq || {}).key, format: "json", addressdetails: "1", namedetails: "1", countrycodes: "us", limit: "6", q }) },
   };
-  const attribution = () => (provider() === "census" ? '<span class="vs-attr">Towns: U.S. Census Bureau (public domain)</span>' : provider() === "locationiq" ? '<a class="vs-attr" href="https://locationiq.com" target="_blank" rel="noopener">Search by LocationIQ.com</a>' : '<span class="vs-attr">Search: © OpenStreetMap contributors</span>');
+  const attribution = () => (provider() === "census" ? '<span class="vs-attr">Towns: U.S. Census Bureau (public domain)</span>' : provider() === "locationiq"
+    /* LocationIQ's terms (licence register r19): its link, and the OpenStreetMap data credit with the ODbL linked */
+    ? '<span class="vs-attr"><a href="https://locationiq.com" target="_blank" rel="noopener">Search by LocationIQ.com</a> · Data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a></span>' : '<span class="vs-attr">Search: © OpenStreetMap contributors</span>');
   /* Census towns as area results: the town's own point, never taken for a venue */
   const census = (q) => root.Ops.searchPlaces(q).then((r) => r.map((x) => ({ name: x.name, address: "Town centre · U.S. Census", state: x.state, settlement: "town",
     lat: +(+x.lat).toFixed(5), lon: +(+x.lon).toFixed(5), kind: "area", type: "census/place" })));

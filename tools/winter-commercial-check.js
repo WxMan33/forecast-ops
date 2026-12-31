@@ -43,6 +43,19 @@ const HRRRSNOW = JSON.parse(JSON.stringify(SAMPLE.hrrr));
 { HRRRSNOW.units.snowfall = 'cm'; HRRRSNOW.synthetic = 'HRRR snowfall added for tools/winter-commercial-check.js';
   HRRRSNOW.points.forEach((pt) => { const b = pt.members.deterministic; b.hourly.snowfall = HRRRSNOW.times.map((t) => { const h = Date.parse(t); return pt.id === 'cvg' && h >= Date.parse('2026-12-27T07:00Z') && h <= Date.parse('2026-12-27T10:00Z') ? 0.8 : 0; }); }); }
 const FILES = { nbm: SNOWY, hrrr: HRRRSNOW, gefs: GEFS, ens: ENS };
+/* SYNTHETIC (not a forecast), ws13's case (#84): snow in the HRRR only. Its own snowfall 0.7 cm an hour, hour-ending, for the
+   five hours ending 09-13Z Dec 27 (NOW's next hour + 5 h; 3.5 cm, snow 08-13Z = Sun 3-8 AM EST), with its type snow and its
+   snow flag set those hours; every other flag as in the sample. NWS and NBM stay dry */
+const HRRRONLY = JSON.parse(JSON.stringify(HRRRSNOW)); HRRRONLY.synthetic = 'HRRR-only snow 08-13Z Dec 27 for tools/winter-commercial-check.js';
+/* SYNTHETIC (ws8's review of train A): no HRRR snowfall, its type freezing rain (ptype and flag set, other flags 0) for the hours ending
+   14-16Z Dec 27 at cvg; with NBM snow the lead must name the freezing rain too */
+const HRRRFZ = JSON.parse(JSON.stringify(HRRRSNOW)); HRRRFZ.synthetic = 'HRRR freezing rain type 13-16Z Dec 27, no snowfall';
+HRRRFZ.points.forEach((pt) => { const h = pt.members.deterministic.hourly; h.snowfall = h.snowfall.map(() => 0);
+  HRRRFZ.times.forEach((t, i) => { const on = pt.id === 'cvg' && Date.parse(t) >= Date.parse('2026-12-27T14:00Z') && Date.parse(t) <= Date.parse('2026-12-27T16:00Z');
+    if (on) { ['rain_flag', 'snow_flag', 'ice_pellets_flag'].forEach((k) => { if (h[k]) h[k][i] = 0; }); if (h.freezing_rain_flag) h.freezing_rain_flag[i] = 1; if (h.ptype) h.ptype[i] = 'freezing_rain'; } }); });
+const HRRRDRY = JSON.parse(JSON.stringify(HRRRSNOW)); HRRRDRY.synthetic = 'HRRR snowfall 0 at every hour'; HRRRDRY.points.forEach((pt) => { const b = pt.members.deterministic.hourly; b.snowfall = b.snowfall.map(() => 0); });
+HRRRONLY.points.forEach((pt) => { const b = pt.members.deterministic.hourly; HRRRONLY.times.forEach((t, i) => { const h = Date.parse(t), on = pt.id === 'cvg' && h >= Date.parse('2026-12-27T09:00Z') && h <= Date.parse('2026-12-27T13:00Z');
+  b.snowfall[i] = on ? 0.7 : 0; if (on) { if (b.ptype) b.ptype[i] = 'snow'; if (b.snow_flag) b.snow_flag[i] = 1; } }); });
 /* SYNTHETIC (not a forecast): NBM snowfall only in its 6 h window 00-06Z Dec 29 (1.2 cm; Mon 7 PM - Tue 1 AM EST), past its
    hourly values, so the onset is that NBM window, crossing midnight, never "from" a time */
 const NBM6 = JSON.parse(JSON.stringify(SAMPLE.nbm)); NBM6.synthetic = 'NBM snowfall 1.2 cm in its 6 h window 00-06Z Dec 29 only';
@@ -127,6 +140,18 @@ ICEHR.properties.iceAccumulation.values = [...ICEHR.properties.iceAccumulation.v
 /* DRY24: the dry grid with snow and ice amounts for the first 24 h only (00Z Dec 27 to 00Z Dec 28, Sun 7 PM EST), so the NWS stops early */
 const DRY = JSON.parse(JSON.stringify(GRID)); DRY.properties.snowfallAmount.values.forEach((x) => (x.value = 0)); DRY.properties.iceAccumulation.values.forEach((x) => (x.value = 0)); DRY.properties.weather.values = [];
 const DRY24 = JSON.parse(JSON.stringify(DRY)); ['snowfallAmount', 'iceAccumulation'].forEach((k) => { DRY24.properties[k].values = DRY24.properties[k].values.slice(0, 4); });
+/* SYNTHETIC (ws13, #84): an ice-type-only day, the NWS wording freezing rain 12-15Z with every amount 0; and a trace day, the
+   wording snow 06-12Z with 1 mm (0.04") of snow 06-12Z, under the table's rounding */
+const FZRAONLY = JSON.parse(JSON.stringify(DRY)); FZRAONLY.properties.weather.values = [{ validTime: `${iso(D0 + 12 * H)}/PT3H`, value: [{ weather: 'freezing_rain', coverage: 'chance', intensity: 'light' }] }];
+const TRACEDAY = JSON.parse(JSON.stringify(DRY)); TRACEDAY.properties.snowfallAmount.values[1].value = 1;
+TRACEDAY.properties.weather.values = [{ validTime: `${iso(D0 + 6 * H)}/PT6H`, value: [{ weather: 'snow', coverage: 'chance', intensity: 'light' }] }];
+/* SYNTHETIC (ws13): NBM's snow-type chance at 9% (the grid's "<10") and at 10% (listed), 06-12Z Dec 27, every other type
+   chance 0 and snowfall 0: the lead names a signal only where the grid shows the type */
+const nbmChance = (pct) => { const f = JSON.parse(JSON.stringify(SAMPLE.nbm)); f.synthetic = `NBM snow-type chance ${pct}% 06-12Z Dec 27`;
+  f.points.forEach((pt) => { const h = pt.members.deterministic.hourly; f.times.forEach((t, i) => { const m = Date.parse(t), on = pt.id === 'cvg' && m > Date.parse('2026-12-27T06:00Z') && m <= Date.parse('2026-12-27T12:00Z');
+    ['ptype_probability_snow', 'ptype_probability_ice_pellets', 'ptype_probability_freezing_rain'].forEach((k) => { if (h[k]) h[k][i] = k === 'ptype_probability_snow' && on ? pct : 0; }); if (h.snowfall && h.snowfall[i] != null) h.snowfall[i] = 0; }); });
+  return f; };
+const NBM9 = nbmChance(9), NBM10 = nbmChance(10);
 function nws(u) {
   const p = u.pathname;
   if (p.startsWith('/points/')) return { properties: { gridId: 'ILN', gridX: 30, gridY: 40, timeZone: 'America/New_York', forecast: 'https://api.weather.gov/gridpoints/ILN/30,40/forecast',
@@ -230,7 +255,7 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       check(v.lead.includes(WC0.LEAD_SCOPE) && v.lead.indexOf(WC0.LEAD_SCOPE) < v.lead.indexOf('Official NWS forecast') && !/7:1/.test(v.lead), 'lead: right under the headline, forecast amounts are not what builds up on the ground or roads; no 7:1');
       check(scopeOk(v.lead), `lead: no accumulation, sticking, road or travel claim outside the one scope sentence (${scopeHits(v.lead).join(', ')})`);
       check(v.lead.startsWith(LEAD_TITLE), `lead: the title names forecast snow and ice, never what sticks (${v.lead.slice(0, 40)})`);
-      check(v.head && v.head.rows.includes('NBM snow odds | none in this run [missing]') && /HRRR type through/.test(v.lead) && /NWS amounts through/.test(v.lead), `lead: without odds in the file it says so; coverage names where each source stops (${(v.lead.match(/Covered:[^]*?guessed/) || [''])[0]})`);
+      check(v.head && v.head.rows.includes('NBM snow odds | none in this run [missing]') && /HRRR type and snowfall through/.test(v.lead) && /NWS amounts through/.test(v.lead), `lead: without odds in the file it says so; coverage names where each source stops (${(v.lead.match(/Covered:[^]*?guessed/) || [''])[0]})`);
       check(v.foldsHidden, 'airport: the ensemble and Open-Meteo notes are hidden');
       /* day by day: temperatures from the GEFS and ECMWF ENS members at today's Winter weights; no snow columns (no ensemble
          snowfall, never made from precipitation); each value checked against the module run here on the same files */
@@ -265,7 +290,12 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
           `airport: the card says how the values were sampled and which members (${v.dailyCap.slice(0, 140)}…)`);
         check(!v.hiddenPlume && v.chartTitle === 'Temperature' && v.tabsHidden && /left out of it/.test(v.chartSub) && /81|GEFS \(31\)/.test(v.legend),
           `airport: the chart is the members' temperature, no plume or snow-per-hour tab (${v.chartTitle}; tabs hidden ${v.tabsHidden})`); }
-      check(/NWS forecast and NOAA NBM and HRRR point files/.test(v.foot) && !/Open-Meteo/.test(v.foot), `airport: the footer credits the NWS and NOAA, not Open-Meteo ("${v.foot.slice(0, 90)}")`);
+      check(/NWS forecast and NOAA NBM, HRRR and GEFS point files/.test(v.foot) && !/Open-Meteo/.test(v.foot), `airport: the footer credits the NWS and NOAA, not Open-Meteo ("${v.foot.slice(0, 90)}")`);
+      /* the ECMWF ENS file is used here (day-by-day temperatures), so ECMWF's credit and its terms show in the footer (OpsData) */
+      { const ec = await p.evaluate(() => { const s = document.querySelector('.foot-attribution .foot-ecmwf'), d = document.querySelector('.foot details.foot-terms');
+          return { line: s && !s.hidden ? s.textContent : '', terms: d && !d.hidden ? d.textContent : '' }; });
+        check(ec.line === ' · Based on data and products of ECMWF (CC BY 4.0, modified)' && /does not accept any liability whatsoever/.test(ec.terms),
+          `airport: with the ECMWF ENS file in use, the footer shows ECMWF's credit and terms ("${ec.line}" | ${ec.terms.slice(0, 60)})`); }
       check(/^Load forecast$/i.test(v.button), `airport: the button says Load forecast, not Fetch ensembles ("${v.button}")`);
       check(v.amtHead.join('|') === 'Hours (EST)|NBM snow (in)|HRRR snow, 48 h (in)|NWS snow (in)|NWS ice (in)', `airport: amounts show NBM and the HRRR beside the NWS, each its own column, never blended (${v.amtHead.join(' | ')})`);
       /* the HRRR's own snowfall per block, against the raw synthetic file: 4 h x 0.8 cm in 06-12Z; n/a once the 18 h run ends (17Z) */
@@ -426,6 +456,18 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
         check(j(nws.cells.map((c) => c.text)) === j(['S/R', 'DRY', 'FZRA']) && j(nws.cells[0].colors) === j(['#60A5FA', '#2DD4BF']) && nws.cells[1].color === '#94A3B8' && nws.cells[2].color === '#F472B6'
           && nbm.cells[1] === null && nbm.cells[2].text === '<10' && nbm.cells[2].color !== nws.cells[1].color && /: none 10%\+$/.test(nbm.cells[2].title) && nbm.cells[0].title === 'NBM chance (model guidance), Sat 10 PM – Sun 1 AM EST: Snow 60% · Rain 20%' && G.rows.every((r) => r.cells.every((c) => c === null || /^#[0-9A-F]{6}$|^var\(--[a-z-]+\)$/i.test(c.color || '') || (c.colors || []).every((x) => /^#[0-9A-F]{6}$/i.test(x)))),
           `type grid cells: a code on every cell, two types split (colors), DRY in a neutral colour, NBM without values null (no data), colours only #hex or var(--…) (${nws.cells.map((c) => c.text).join(', ')})`); }
+      /* ws13's review of #323: inside the NWS grid's validTimes, wording without precipitation is DRY; past their end the NWS
+         row ends with the strip's marker (no forecast), never DRY; with the NWS fetch failed there is no NWS row at all */
+      { const B = (h) => Date.parse('2026-12-27T03:00Z') + h * H, blk = (k, nws) => ({ s: B(3 * k), e: B(3 * k + 3), nws, nbm: null });
+        const pt = [blk(0, ['snow']), blk(1, null), blk(2, null), blk(3, null)];
+        const G = WC0.typeStrip({ nwsOk: true, used: { nbm: {} }, reach: null, nwsTypeEnd: B(6), ptype: pt }, 'America/New_York'), nws = G.rows[0];
+        const F = WC0.typeStrip({ nwsOk: true, used: { nbm: {} }, reach: null, nwsTypeEnd: B(48), ptype: pt }, 'America/New_York').rows[0];
+        const M = WC0.typeStrip({ nwsOk: true, used: { nbm: {} }, reach: null, nwsTypeEnd: B(4), ptype: pt }, 'America/New_York').rows[0];
+        const X = WC0.typeStrip({ nwsOk: false, used: { nbm: {} }, reach: null, nwsTypeEnd: null, ptype: pt }, 'America/New_York');
+        const XG = WC0.typeStrip({ nwsOk: true, nwsGridOk: false, used: { nbm: {} }, reach: null, nwsTypeEnd: null, ptype: pt }, 'America/New_York');
+        check(nws.name === 'NWS' && nws.cells.length === 2 && nws.cells[0].text === 'S' && nws.cells[1].text === 'DRY' && nws.endText === 'NWS: no forecast after Sun 4 AM EST.'
+          && F.cells.length === 4 && F.cells.slice(1).every((c) => c.text === 'DRY') && M.cells.length === 2 && M.cells[0].text === 'S' && M.cells[1] === null && !X.rows.some((r) => r.name === 'NWS') && !XG.rows.some((r) => r.name === 'NWS'),
+          `type grid, NWS coverage: dry inside the grid's validTimes, ended after them, no row when the NWS failed (cells ${nws.cells.map((c) => c.text).join(',')}; end "${nws.endText}"; full ${F.cells.map((c) => c.text).join(',')}; end mid-block ${M.cells.map((c) => (c ? c.text : 'gap')).join(',')}; failed rows ${X.rows.map((r) => r.name).join(',')}; grid failed rows ${XG.rows.map((r) => r.name).join(',')})`); }
       /* ws4's screenshot pass: the DRY code reads on its cell in both themes (WCAG 4.5:1); the NWS running-total line is the
          text colour, apart from the HRRR's; the guidance group heading never says accumulation */
       const lum = (c) => { const m = c.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]; };
@@ -450,6 +492,10 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       check(ph.oneLine, 'phone: a percentage such as "30%" stays on one line'); await ctx.close(); }
     /* 3. downtown: no point site within 3 km, so the NWS alone, and the files are named as not near here */
     { const { ctx, p, st } = await open(browser, base, DOWNTOWN), v = await read(p);
+      /* no point file reaches downtown, so no ECMWF value is shown and ECMWF's credit and terms stay hidden */
+      { const ec = await p.evaluate(() => { const s = document.querySelector('.foot-attribution .foot-ecmwf'), d = document.querySelector('.foot details.foot-terms');
+          return { line: !!s && !s.hidden, terms: !!d && !d.hidden, have: !!s && !!d }; });
+        check(ec.have && !ec.line && !ec.terms, `downtown: no ECMWF file in use, so ECMWF's credit and terms stay hidden (${JSON.stringify(ec)})`); }
       check(v.amtHead.join('|') === 'Hours (EST)|NWS snow (in)|NWS ice (in)' && v.ptHead.join('|') === 'Hours (EST)|NWS', `downtown: NWS columns only (${v.amtHead.join(' | ')}; ${v.ptHead.join(' | ')})`);
       check(/NBM, HRRR: no site near this location, so no chip for them above; the NWS forecast covers it/.test(v.sources) && v.head && v.head.chips.every((c) => !/^(NBM|HRRR)/.test(c)), `downtown: sources say NBM and HRRR have no site near here, which is why they have no chip (${v.head && v.head.chips.join(' ')})`);
       check(!v.hiddenDaily && /Ensemble temperatures aren't available here \(GEFS: no site within 3 km of this location · ECMWF ENS: no site within 3 km of this location\)/.test(v.dailyText) && v.hiddenPlume,
@@ -471,6 +517,27 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       check(v.head && /^Snow 0 /.test(v.head.official[0] || '') && /^Ice 0(\.00")? /.test(v.head.official[1] || '') && v.head.rows.includes('NBM snow odds | none in this run [missing]'), `dry: the official card shows the measured NWS zeros (0, never blank) and a row says this NBM run has no snow odds (${v.head && v.head.official.join(' / ')})`);
       check(/Not available yet/.test(v.odds) && !v.oddsRows.length, 'dry: no odds in this run, so the note stays and no 0% is drawn');
       check(!st.errors.length && !Object.keys(st.restricted).length, 'dry: no page errors, no restricted request'); await ctx.close(); }
+    /* 4b2. ws13 (#84): snow in the HRRR alone, NWS and NBM dry. The lead never says "No snow or ice amounts" while a source
+       shows snow: it names the HRRR as guidance, gives its hourly start, and says the others show none */
+    { const { ctx, p, st } = await open(browser, base, AIRPORT, { files: { nbm: SAMPLE.nbm, hrrr: HRRRONLY }, nwsGrid: DRY }), v = await read(p);
+      check(v.leadKind === 'wet-hrrr' && !/No snow or ice amounts/.test(v.lead) && /Snow shows in HRRR guidance in this window/.test(v.lead) && /snow from Sun 3 AM EST \(HRRR guidance\)/.test(v.lead)
+        && /none in NBM guidance/.test(v.lead) && /none in the official NWS forecast/.test(v.lead) && !/Snow or ice is forecast/.test(v.lead),
+        `HRRR only: the lead names the HRRR's snow from 3 AM as guidance, and NBM and NWS as none; never the dry headline (${v.lead.slice(0, 220)})`);
+      check(scopeOk(v.lead), `HRRR only: no accumulation or travel claim (${scopeHits(v.lead).join(', ')})`);
+      check(/HRRR type and snowfall through/.test(v.lead), `HRRR only: the covered line says the HRRR's snowfall is read (${(v.lead.match(/Covered:[^.]*/) || [''])[0]})`);
+      check(!st.errors.length && !Object.keys(st.restricted).length, 'HRRR only: no page errors, no restricted request'); await ctx.close(); }
+    /* 4b3. ws13 (#84): no amount to show, but a frozen type (FZRA in the NWS wording) or a trace of snow: never the dry headline */
+    for (const [name, grid, want] of [['ice type only', FZRAONLY, /freezing rain Sun 7 AM – 10 AM EST \(NWS forecast wording\)/], ['trace day', TRACEDAY, /a trace of snow Sun 1 AM – 7 AM EST \(NWS\)/]]) {
+      const { ctx, p, st } = await open(browser, base, AIRPORT, { files: { nbm: SAMPLE.nbm, hrrr: SAMPLE.hrrr }, nwsGrid: grid }), v = await read(p);
+      check(v.leadKind === 'signal' && !/No snow or ice amounts/.test(v.lead) && /No measurable snow or ice is forecast, but/.test(v.lead) && want.test(v.lead) && scopeOk(v.lead),
+        `${name}: the lead says no measurable amount but names what shows, in its window and source; never the dry headline (${v.lead.slice(0, 220)})`);
+      check(!st.errors.length, `${name}: no page errors`); await ctx.close(); }
+    /* 4b4. ws13: the lead's NBM type signal uses the grid's own 10% line: 9% (grid "<10") is no signal, 10% is */
+    for (const [pct, file] of [[9, NBM9], [10, NBM10]]) {
+      const { ctx, p } = await open(browser, base, AIRPORT, { files: { nbm: file, hrrr: SAMPLE.hrrr }, nwsGrid: DRY }), v = await read(p);
+      const grid = await p.evaluate(() => { const r = [...document.querySelectorAll('[data-wc-tgrid] .dash-srow')].find((x) => x.dataset.source === 'NBM'); return r ? [...r.querySelectorAll('.strip-cell')].map((c) => c.textContent.trim()).join(' ') : ''; });
+      check(pct === 9 ? v.leadKind !== 'signal' && !/NBM guidance\)/.test(v.lead) && !/\bS\b/.test(grid) && /<10/.test(grid) : v.leadKind === 'signal' && /snow Sun 1 AM – 4 AM EST \(NBM guidance\)|snow Sun 4 AM – 7 AM EST \(NBM guidance\)/.test(v.lead) && /\bS\b/.test(grid),
+        `NBM snow type ${pct}%: the lead ${pct === 9 ? 'names no NBM signal (the grid shows <10)' : 'names the NBM snow signal the grid shows'} (${v.lead.slice(0, 200)}; grid ${grid.slice(0, 120)})`); await ctx.close(); }
     /* 4c. ws4's review (#84 8198526761): never an all-clear past what the sources cover. NWS amounts for 24 of the 72 h and
        no point site: dry is said only through the NWS reach. The NWS grid failing with no point site: no source covers it */
     { const { ctx, p, st } = await open(browser, base, DOWNTOWN, { nwsGrid: DRY24 }), v = await read(p);
@@ -484,6 +551,20 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       const h = WC.leadHtml({ used: {}, missing: [], notHere: [{ name: 'NBM' }, { name: 'HRRR' }], nwsOk: false, nwsReason: '503', nwsReach: null, nbmReach: null, odds: null, reach: null,
         amounts: [{ s: s0, e: s0 + 6 * H, nbm: null, nwsSnow: null, nwsIce: null }], total: { s: s0, e: s0 + 72 * H, nbm: null, nwsSnow: null, nwsIce: null } }, 'America/New_York');
       check(/data-lead="none"/.test(h) && /No source covers this window/.test(h) && /not available \(503\)/.test(h) && !/No snow or ice amounts are forecast/.test(h), 'no source (NWS answer failed, no NBM): "No source covers this window", never "no snow"');
+      /* ws9's review of train A (rows 2 and 6): (1) a type signal with no amount source at all never says "no measurable snow
+         or ice is forecast"; (3) the HRRR's own snowfall reach alone makes a dry headline partial, never "No source covers";
+         (2) a table block straddling the NWS grid's end never folds into "no type from NWS" */
+      { const hrrrOnly = (snow, ptypeHrrr) => ({ used: { hrrr: {} }, missing: [], notHere: [{ name: 'NBM' }], nwsOk: false, nwsReason: '503', nwsReach: null, nbmReach: null, odds: null,
+          reach: s0 + 18 * H, iv: snow ? { hrrr: [{ s: s0, e: s0 + H, v: 0 }] } : {}, ptype: [{ s: s0, e: s0 + 3 * H, nws: null, hrrr: ptypeHrrr, nbm: null }],
+          amounts: [{ s: s0, e: s0 + 6 * H, nbm: null, nwsSnow: null, nwsIce: null, hrrr: snow ? { covers: true, upper: 0 } : null }], total: { s: s0, e: s0 + 72 * H, nbm: null, nwsSnow: null, nwsIce: null } });
+        const sig = WC.leadHtml(hrrrOnly(false, ['snow']), 'America/New_York'), dry = WC.leadHtml(hrrrOnly(true, []), 'America/New_York');
+        check(/data-lead="signal"/.test(sig) && /No source gives snow or ice amounts for this window, but snow shows in HRRR guidance in this window/.test(sig) && !/No measurable snow or ice is forecast/.test(sig),
+          `type only, no amount source: "No source gives snow or ice amounts for this window, but snow shows in HRRR guidance" (${(sig.match(/data-lead="signal"><b>[^<]*/) || [''])[0]})`);
+        check(/data-lead="dry-partial"/.test(dry) && !/No source covers this window/.test(dry), `HRRR-only dry (NWS down, no NBM): a partial dry headline from the HRRR's reach, never "No source covers" (${(dry.match(/data-lead="[a-z-]+"/) || [''])[0]})`);
+        const B = (h) => s0 + h * H, blk = (k) => ({ s: B(3 * k), e: B(3 * k + 3), nws: null, hrrr: null, nbm: [] });
+        const tb = WC.ptypeHtml({ nwsOk: true, nwsGridOk: true, nwsTypeEnd: B(4), used: { nbm: {} }, reach: null, total: { s: B(0), e: B(12) }, ptype: [blk(0), blk(1), blk(2), blk(3)] }, 'America/New_York');
+        const straddle = (tb.match(/<tr[^>]*>(?:(?!<\/tr>)[^])*the NWS forecast ends inside this block(?:(?!<\/tr>)[^])*<\/tr>/) || [''])[0];
+        check(straddle && !/data-fold-of/.test(straddle) && !/: no precipitation type from NWS/.test(tb), 'type table: the block straddling the NWS end stands alone, never folded into "no type from NWS"'); }
       /* with the shared pieces (ws4's note 1): NWS down and an NWS answer without amounts never look the same in the official card */
       globalThis.DashUI = require('../assets/dash-ui.js');
       const base = { used: {}, missing: [], notHere: [{ name: 'NBM' }, { name: 'HRRR' }], nwsReach: null, nbmReach: null, odds: null, reach: null,
@@ -505,10 +586,19 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
         `mixed headline: NBM's earlier start is named as NBM guidance beside the NWS start (${(apart.match(/window<\/b>[^<]*/) || [''])[0]})`);
       check([apart, same].every((h) => scopeOk(h.replace(/<[^>]+>/g, ''))), 'mixed headline: no accumulation or travel claim outside the scope sentence');
       check(/snow forecast Sun 1 AM – 7 AM EST \(NWS\)/.test(same) && !/NBM guidance\)/.test(same), 'mixed headline: a shared window is said once, as NWS'); }
-    /* 4d. only the NBM has snow (NWS dry): the headline names NBM guidance, not the forecast */
-    { const { ctx, p } = await open(browser, base, AIRPORT, { nwsGrid: DRY }), v = await read(p);
+    /* 4d. only the NBM has snow (NWS dry, the HRRR's snowfall 0): the headline names NBM guidance, not the forecast, and says
+       the HRRR and NWS show none */
+    { const { ctx, p } = await open(browser, base, AIRPORT, { nwsGrid: DRY, files: { ...FILES, hrrr: HRRRDRY } }), v = await read(p);
       check(scopeOk(v.lead), `NBM only: the lead makes no accumulation or travel claim (${scopeHits(v.lead).join(', ')})`);
-      check(v.leadKind === 'wet-nbm' && /Snow shows in NBM guidance in this window/.test(v.lead) && /none in the official NWS forecast/.test(v.lead) && !/Snow or ice is forecast/.test(v.lead), `NBM only: the headline says NBM guidance, and that the NWS forecast has none (${v.lead.slice(0, 160)})`); await ctx.close(); }
+      check(v.leadKind === 'wet-nbm' && /Snow shows in NBM guidance in this window/.test(v.lead) && /none in HRRR guidance/.test(v.lead) && /none in the official NWS forecast/.test(v.lead) && !/Snow or ice is forecast/.test(v.lead), `NBM only: the headline says NBM guidance, and that the HRRR and the NWS forecast have none (${v.lead.slice(0, 220)})`); await ctx.close(); }
+    /* 4d2. both models have snow (NWS dry): both named as guidance, each with its own hourly start */
+    { const { ctx, p } = await open(browser, base, AIRPORT, { nwsGrid: DRY }), v = await read(p);
+      check(v.leadKind === 'wet-nbm' && /Snow shows in NBM and HRRR guidance in this window/.test(v.lead) && /\(NBM guidance\); snow from Sun 1 AM EST \(HRRR guidance\); none in the official NWS forecast/.test(v.lead) && !/Snow or ice is forecast/.test(v.lead),
+        `NBM and HRRR: both named as guidance, the HRRR's hourly start Sun 1 AM; NWS none (${v.lead.slice(0, 240)})`); await ctx.close(); }
+    /* 4d3. NBM snow plus an HRRR freezing-rain type, no NWS ice amount (ws8): the lead names both, the ice type with its block */
+    { const { ctx, p } = await open(browser, base, AIRPORT, { nwsGrid: DRY, files: { ...FILES, hrrr: HRRRFZ } }), v = await read(p);
+      check(v.leadKind === 'wet-nbm' && /Snow shows in NBM guidance in this window, and freezing rain shows in HRRR guidance/.test(v.lead) && /freezing rain [^;]*\(HRRR guidance; no ice amount\)/.test(v.lead),
+        `NBM snow + HRRR freezing rain: the lead names both, freezing rain with its block (${v.lead.slice(0, 300)})`); await ctx.close(); }
     /* 5. the 24 h window */
     { const { ctx, p } = await open(browser, base, AIRPORT, { win: 24, files: { nbm: ODDS54, hrrr: SAMPLE.hrrr } }), v = await read(p);
       const raw = rawNbmSnow('cvg', Math.floor(NOW / H) * H, Math.floor(NOW / H) * H + 24 * H), tot = v.amt[v.amt.length - 1];

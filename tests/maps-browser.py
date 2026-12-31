@@ -193,7 +193,8 @@ with sync_playwright() as p:
  page.evaluate("MapsConus.api.point(39.1,-84.5)")
  page.wait_for_function("document.querySelector('#inspect').innerText.includes('40.0 °F')")
  assert 'centred at 39.0000, -84.5000' in page.locator('#inspect').inner_text(),page.locator('#inspect').inner_text()
- assert '© ECMWF, CC BY 4.0' in page.locator('.maplibregl-ctrl-attrib').inner_text()
+ assert 'Based on data and products of ECMWF (CC BY 4.0, modified)' in page.locator('.maplibregl-ctrl-attrib').inner_text()
+ assert page.locator('.foot details.foot-terms').count()==1 and 'does not accept any liability whatsoever' in page.locator('.foot details.foot-terms').text_content(),'the footer carries ECMWF terms'
  assert page.locator('#fieldSel option[value="refc"]').count()==0,'fields ECMWF does not publish are not offered'
  # ECMWF snowfall: the 10:1 field keeps its label; the Kuchera run total and its same-window 6-h/12-h fields are offered beside it
  opts=dict(page.evaluate("[...document.querySelectorAll('#fieldSel option')].map(o=>[o.value,o.textContent])"))

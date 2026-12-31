@@ -909,16 +909,17 @@
       if (!line.trim()) continue;
       const h = /^Time,(F_Scale|Speed|Size),/.exec(line); if (h) { type = { F_Scale: "tornado", Speed: "wind", Size: "hail" }[h[1]]; continue; }
       if (!type) throw Error("storm report before a section header");
-      const f = line.split(","), [tm, mag, loc, county, st, la, lo] = f, comments = f.slice(7).join(",").trim();
+      /* SPC's Comments column is HOLD for product use (ws11's licence register, via ws0): only the issuing office is read from
+         its trailing "(ILN)", then the remark text is discarded here, so no page can show it */
+      const f = line.split(","), [tm, mag, loc, county, st, la, lo] = f, office = (/\(([A-Z]{3})\)\s*$/.exec(f.slice(7).join(",").trim()) || [])[1] || null;
       const lat = +la, lon = +lo, hh = +String(tm).slice(0, 2), mm = +String(tm).slice(2, 4);
       if (!/^\d{4}$/.test(tm) || !isFinite(lat) || !isFinite(lon) || hh > 23 || mm > 59) continue; // a malformed line is skipped, never guessed
       const t = new Date(d0 + (hh < 12 ? 864e5 : 0) + hh * 3600e3 + mm * 60e3).toISOString();
       const m = mag === "UNK" || mag === "" ? null : type === "hail" ? +mag / 100 : type === "wind" ? +mag : mag;
       const magText = type === "tornado" ? (m ? m : "rating not given") : type === "hail" ? (m ? m.toFixed(2) + " in" : "size not given") : (m ? m + " mph" : "speed not given");
-      const office = (/\(([A-Z]{3})\)\s*$/.exec(comments) || [])[1] || null;
       out.push({ id: "lsr-" + type + "-" + t + "-" + lat + "," + lon, kind: "lsr", family: "severe", sourceId: "spc-reports", program: "spc-reports", type, magnitude: m, magText,
         event: { tornado: "Tornado report", wind: "Wind damage report", hail: "Hail report" }[type], title: { tornado: "Tornado", wind: "Wind damage", hail: "Hail" }[type] + (type === "tornado" ? "" : " · " + magText) + " · " + loc + ", " + st,
-        observed: t, issued: t, location: loc, county, state: st, comments, office, point: [lon, lat], geometry: null, label: [lon, lat],
+        observed: t, issued: t, location: loc, county, state: st, office, point: [lon, lat], geometry: null, label: [lon, lat],
         source: { name: "SPC storm reports (preliminary)", url: "https://www.spc.noaa.gov/climo/reports/" } });
     }
     return out;
