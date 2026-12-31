@@ -413,15 +413,49 @@
        GEFS and ENS). A member whose windows straddle the period's edge has a range: it counts only when the range decides
        (low end at or above thr: yes; high end below: no). If any member stays undecided, no chance (v null, open: true): never
        a split invented; pages say a forecast window crosses midnight. */
-    ensChance(data, ids, wOf, use, thr) {
-      let t = 0, w = 0, n = 0, open = false;
+    /* strict (a span from ensSpan, which every member's windows tile): a member whose total isn't exact is missing, not
+       undecided, so it leaves numerator and denominator; under half of the loaded members kept: no chance (few: true). */
+    ensChance(data, ids, wOf, use, thr, strict = false) {
+      let t = 0, w = 0, n = 0, all = 0, open = false; const used = []; // the systems whose members are counted (pages name them)
       ids.forEach((id) => { const md = data.models[id]; if (!md || md.kind !== "ens") return; const wi = wOf(id); if (!(wi > 0)) return;
+        all += md.members.length;
         const mv = md.members.map((mb) => { const x = blend.reduce(mb.h.precipitation, use, "sum"); if (x != null) return x >= thr;
           const r = mb.iv && mb.iv.precipitation ? blend.windowTotal(mb.h.precipitation, mb.iv.precipitation, use, data) : null; if (!r) return null;
-          if (r.v != null) return r.v >= thr; return r.range[0] >= thr ? true : r.range[1] < thr ? false : undefined; }).filter((x) => x !== null);
+          if (r.v != null) return r.v >= thr; if (strict) return null; return r.range[0] >= thr ? true : r.range[1] < thr ? false : undefined; }).filter((x) => x !== null);
         if (!mv.length) return; if (mv.includes(undefined)) { open = true; return; }
-        t += wi * mv.filter(Boolean).length / mv.length; w += wi; n += mv.length; });
-      return open ? { v: null, open: true } : w ? { v: (100 * t) / w, members: n } : null;
+        t += wi * mv.filter(Boolean).length / mv.length; w += wi; n += mv.length; used.push(id); });
+      if (strict && w && n < all / 2) return { v: null, few: true, members: n, total: all };
+      return open ? { v: null, open: true } : w ? { v: (100 * t) / w, members: n, total: all, systems: used } : null;
+    },
+    /* P12 (ws4/ws8): the span for a day's ensemble chance when the members' 3- or 6-hourly windows don't meet at local midnight.
+       As Broadcast PoP: windows ending this day. One span for every loaded ensemble, from the window edges they all share: its end
+       is the last shared edge at or before the day's end, its start the last at or before the day's start (the day before's end),
+       so spans tile the days and no window is split. Midnights are the day's own UTC instants (DST moves the span). Only the
+       systems whose data reaches both midnights take part (an edge at or before the day's start and one at or after its end):
+       a short-range ensemble ending inside the day, even hourly to 7 PM, sets no edges and is not counted, so a part of a day is
+       never shown as the day. Returns {use, s, e, ids} (hour-ending indices inside, the span, the
+       systems taking part), or null: no system takes part, no shared edges, or the axis doesn't hold the span. */
+    ensSpan(data, ids, wOf, use) {
+      if (!use.length || !data.ms) return null;
+      const H = 3600e3, d0 = data.ms[use[0]] - H, d1 = data.ms[use[use.length - 1]];
+      const ens = ids.filter((id) => { const md = data.models[id]; return md && md.kind === "ens" && wOf(id) > 0 && (md.members || []).length; });
+      const edgesOf = (md) => { const E = new Set();
+        md.members.forEach((mb) => { const h = mb.h && mb.h.precipitation;
+          if (h) data.ms.forEach((m, i) => { if (h[i] != null && isFinite(h[i])) { E.add(m); E.add(m - H); } });
+          ((mb.iv && mb.iv.precipitation) || []).forEach((x) => { E.add(x.s); E.add(x.e); }); });
+        return E; };
+      const reach = 6 * H, all = ens.map((id) => [id, edgesOf(data.models[id])]).filter(([, E]) => { const v = [...E]; return v.length && Math.min(...v) <= d0 && Math.max(...v) >= d1; });
+      if (!all.length) return null;
+      const sys = all.map(([id]) => id), sets = all.map(([, E]) => E), shared = [...sets[0]].filter((m) => sets.every((S) => S.has(m))).sort((a, b) => a - b);
+      const lastAtOrBefore = (m) => { let r = null; for (const x of shared) { if (x <= m) r = x; else break; } return r; };
+      /* a partial day 1 (the page's hours start inside the day, ws8): from the first shared edge at or after that start */
+      const a0 = data.ms[0] - H, e = lastAtOrBefore(d1); let s = lastAtOrBefore(d0);
+      if (s != null && s < a0) s = shared.find((x) => x >= a0);
+      if (s == null || e == null || e <= s) return null;
+      const idx = []; data.ms.forEach((m, i) => { if (m > s && m <= e) idx.push(i); });
+      if (idx.length !== Math.round((e - s) / H)) return null;
+      if ((s < d0 - reach && s >= a0) || e < d1 - reach) return null;
+      return { use: idx, s, e, ids: sys };
     },
     /* Wind direction (degrees the wind blows FROM) for the hours in idx: each source's wind as a vector (speed and
        direction), combined at the source's blend weight for sustained wind; an ensemble is the mean of its members'
@@ -488,7 +522,14 @@
         hiR: [hi.p10, hi.p90], loR: [lo.p10, lo.p90], qpfR: [qpf.p10, qpf.p90], snR: [sn.p10, sn.p90],
         ensR, modelsOnly, modelsOnlyWhy,
         qpfBounds: qpf.bounds, snBounds: sn.bounds, qpfRanged: !!qpf.ranged, qpfWin: qpf.winRange,
-        ...(() => { const c = blend.ensChance(data, ids, (id) => blend.w(ws, accRules, id, "precipitation"), A, 0.01); return { chance: c && c.v != null ? c : null, chanceOpen: !!(c && c.open) }; })(),
+        /* the span only for a calendar day in the Model Blend day table (opts.daySpan), where the page labels it; any other window
+           (an event phase, an hour) keeps its own hours, and a member's window crossing its edge stays undecided */
+        ...(() => { const wOf = (id) => blend.w(ws, accRules, id, "precipitation"), sp = opts.daySpan ? blend.ensSpan(data, ids, wOf, A) : null;
+          /* the day's own hours when the shared edges meet midnight; otherwise the span, labelled by the page */
+          const day = sp && sp.s === data.ms[A[0]] - 3600e3 && sp.e === data.ms[A[A.length - 1]];
+          const c = sp && !day ? blend.ensChance(data, sp.ids, wOf, sp.use, 0.01, true) : blend.ensChance(data, ids, wOf, A, 0.01);
+          const span = sp && !day ? { s: sp.s, e: sp.e } : null;
+          return { chance: c && c.v != null ? { ...c, span } : null, chanceOpen: !!(c && c.open), chanceFew: c && c.few ? { members: c.members, total: c.total, span } : null }; })(),
         /* no peak gust because the hourly gusts stop inside this window (past f120 every source is 3- or 6-hourly, and gusts are
            neither interpolated nor windowed): pages say "hourly data ends here" instead of a bare dash */
         gustEnds: gust.v == null && ids.some((id) => { const md = data.models[id]; return md && (md.kind === "ens" ? md.members || [] : [md]).some((m) => blend.steppedHours(m.h && m.h.wind_gusts_10m, idx)); }),

@@ -279,6 +279,15 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       { const a = await tl(); check(a.afterControls && a.shown && !a.controlsOpen && a.n === 1, `ring files, 390 px phone: with the controls folded, the tools sit just under them and stay visible (${JSON.stringify(a)})`); }
       const ph = await p.evaluate(() => [...document.querySelectorAll('#daily tbody tr[data-k]')].map((r) => Math.round(r.getBoundingClientRect().height)));
       check(Math.max(...ph) <= 44, `ring files, 390 px phone: every day row is at most 44 px tall (${ph.join(', ')})`);
+      /* P12.2 (ws8's condition): the ens. 0.01" column and Broadcast PoP read the same span wherever their window edges coincide
+         (both 3-hourly here), so the two columns in one row can't drift apart */
+      { const both = await p.evaluate(() => { const th = [...document.querySelectorAll('#daily thead th')], ec = th.findIndex((x) => x.textContent.startsWith('Ens. chance'));
+          return [...document.querySelectorAll('#daily tbody tr[data-k]')].map((r) => { const b = [...r.cells].find((td) => /egional/.test(td.title || ''));
+            const eT = (r.cells[ec].querySelector('span[title]') || {}).title || '', h = eT.match(/windows ending this day \(\w{3} (\d{1,2} [AP]M) to \w{3} (\d{1,2} [AP]M) [A-Z]{3,4}\)/);
+            return { k: r.dataset.k, ens: h ? `${h[1]}–${h[2]}` : '',
+              bc: b ? ((b.title.match(/windows (\d{1,2} [AP]M–\d{1,2} [AP]M)/) || [])[1] || '') : '' }; }).filter((r) => r.ens && r.bc); }); // Broadcast PoP's span is in its tooltip (train A, Brad's dense table)
+        check(both.length >= 3 && both.every((r) => r.ens === r.bc),
+          `ring files: the ens. 0.01" span equals Broadcast PoP's on every day both show one, tooltip to tooltip (${both.map((r) => `${r.k.slice(5)} ${r.ens} = ${r.bc}`).join(' | ') || 'none'})`); }
       check(!st.errors.length, `ring files: no page errors ${st.errors.join(' | ')}`);
       await ctx.close(); }
     { const { ctx, p, st, t } = await open(browser, base, sim.VENUES.cvg);
@@ -330,10 +339,26 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
          "—" titled "a forecast window crosses midnight" where one doesn't), and a gust past the hourly data says so */
       { const c = await p.evaluate(() => { const col = (name) => [...document.querySelectorAll('#daily thead th')].findIndex((x) => x.textContent.startsWith(name));
           const ec = col('Ens. chance'), gc = col('Peakgust'), rows = [...document.querySelectorAll('#daily tbody tr[data-k]')];
-          return rows.map((r) => ({ k: r.dataset.k, ens: r.cells[ec].textContent.trim(), gust: r.cells[gc].textContent.trim(),
-            open: (r.cells[ec].querySelector('[data-chance-open]') || {}).title || '', ends: (r.cells[gc].querySelector('[data-gust-ends]') || {}).title || '' })); });
-        check(c.some((r) => /^\d+%$/.test(r.ens)), `Blend, commercial: the ensemble 0.01" chance has a value on days the window members decide (${c.map((r) => r.ens).join(' ')})`);
-        check(c.some((r) => r.open) && c.filter((r) => r.open).every((r) => r.ens === '—' && /crosses midnight/.test(r.open)), `Blend, commercial: an undecided day shows "—" titled "a forecast window crosses midnight" (${c.filter((r) => r.open).map((r) => r.k).join(' ') || 'none'})`);
+          return rows.map((r) => ({ k: r.dataset.k, ens: r.cells[ec].textContent.trim().replace(/\s+/g, ' '), gust: r.cells[gc].textContent.trim(),
+            open: (r.cells[ec].querySelector('[data-chance-open]') || {}).title || '', ends: (r.cells[gc].querySelector('[data-gust-ends]') || {}).title || '',
+            span: (r.cells[ec].querySelector('[data-chance-span]') || {}).dataset?.chanceSpan || '', title: (r.cells[ec].querySelector('span[title]') || {}).title || '',
+            det: ([...document.querySelectorAll(`#daily tr.detrow[data-for="${r.dataset.k}"] dt`)].find((x) => /Ens\. chance/.test(x.textContent)) || {}).nextElementSibling?.textContent || '' })); });
+        /* P12.2 (ws4/ws8): the members' 3-hourly windows end at 03Z, not Eastern midnight (05Z), which left most days undecided ("—",
+           a2c96922). Each day is now the span of windows ending in it, 10 PM to 10 PM EST: every day GEFS covers has a %, its span
+           and dates in the title and the row's details (the cell shows just the %, as Broadcast PoP: Brad's dense table); none undecided. Nov 16 (GEFS alone) matches a hand count from the file. */
+        const G8 = at('gefs', 8), gEnd = Date.parse(G8.times[G8.times.length - 1]), H = 3600e3, endOf = (k) => Date.parse(k + 'T05:00Z') + 24 * H;
+        const cov = c.filter((r) => endOf(r.k) - 6 * H <= gEnd);
+        check(cov.length >= 5 && cov.every((r) => /^\d+%$/.test(r.ens) && r.span === '10 PM–10 PM EST' && /windows ending this day \(\w{3} 10 PM to \w{3} 10 PM EST\)/.test(r.title) && /windows ending this day \(\w{3} 10 PM to \w{3} 10 PM EST\)/.test(r.det)) && !c.some((r) => r.open),
+          `Blend, commercial: every day GEFS covers has the ensemble 0.01" chance over the windows ending that day, 10 PM–10 PM EST, just the % in the cell, the span in the title and in the row's details for touch; none undecided (${c.map((r) => `${r.ens} ${r.span}`).join(' | ')}; details: ${(cov[0] || {}).det})`);
+        { const s0 = Date.parse('2026-11-16T03:00Z'), mem = Object.values(G8.points.find((x) => x.id === 'cvg').members).map((m) => m.intervals.precipitation.filter((w) => Date.parse(w.e) > s0 && Date.parse(w.e) <= s0 + 24 * H));
+          /* GEFS alone counts that day (ENS isn't loaded; the RRFS ensemble ends Nov 14, so it takes no part): wet = members whose 8
+             windows ending in the span sum to 0.01 in. or more (the file is in mm: 0.254 mm), n = members with all 8 windows. Pages
+             round a chance to the nearest 5 % (stats.roundProbability: Math.round(v / 5) * 5, as Broadcast PoP's O.pct5), so
+             8 of 31 = 25.8 % shows 25 % */
+          const kept = mem.filter((w) => w.length === 8 && w.every((x) => x.v != null)), wet = kept.filter((w) => w.reduce((t, x) => t + Math.max(0, x.v), 0) >= 0.254 - 1e-9).length;
+          const raw = (100 * wet) / kept.length, want = Math.round(raw / 5) * 5, d = c.find((r) => r.k === '2026-11-16');
+          check(d && d.ens === `${want}%` && d.span === '10 PM–10 PM EST' && kept.length === 31 && /^Share of 31 ensemble members \(GEFS only\) with/.test(d.title),
+            `Blend, commercial: Nov 16 matches a hand count of the GEFS file's windows ending that day: ${wet} of ${kept.length} GEFS members = ${raw.toFixed(1)}%, nearest 5% = ${want}%; the title names GEFS only (page ${d && d.ens}; ${d && d.title.slice(0, 60)})`); }
         check(c.some((r) => r.ends) && c.every((r) => r.gust !== '—' || (r.ends && /Hourly data ends here/.test(r.ends))) && c.every((r) => !r.ends || r.gust === '—'),
           `Blend, commercial: every gust dash past the hourly data is titled "Hourly data ends here" (${c.map((r) => r.gust + (r.ends ? '*' : '')).join(' ')})`); }
       const lastDay = new Date(nbEnd).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
@@ -343,6 +368,23 @@ async function open(browser, base, where, { profile = 'commercial', hrrr = false
       const PSm = require('../assets/point-sources.js'), d0 = Date.parse('2026-11-17T23:00Z');
       check(PSm.horizon([{ name: 'NBM', end: d0 - 3600e3 }], d0, d0 + 86400e3) === null, 'horizon: no line when no file runs past the NWS grid');
       await ctx.close(); }
+    /* P12.2 at DEN on its own zone (a saved location with its zone, all NWS down, as below): Mountain midnight is 07Z, so the days
+       are the windows ending in them: every day GEFS covers has a chance, the dry days unchanged from a2c96922, and the span reads
+       11 PM–11 PM MST */
+    { const DEN = { name: 'Denver Airport', lat: 39.8561, lon: -104.6737 }, { ctx, p, st } = await open(browser, base, DEN, { nbm: longNbm(), nws: 'all', saved: { ...DEN, tz: 'America/Denver' } });
+      await p.selectOption('#days', '14'); await p.click('#runBtn');
+      for (let i = 0; i < 80 && !(await p.evaluate(() => !/Requesting/.test(document.getElementById('runMsg').textContent)).catch(() => false)); i++) { await p.clock.runFor(250); await new Promise((r) => setTimeout(r, 40)); }
+      await p.clock.runFor(2000);
+      const c = await p.evaluate(() => { const ec = [...document.querySelectorAll('#daily thead th')].findIndex((x) => x.textContent.startsWith('Ens. chance'));
+        return { msg: document.getElementById('runMsg').textContent, rows: [...document.querySelectorAll('#daily tbody tr[data-k]')].map((r) => ({ k: r.dataset.k, ens: r.cells[ec].textContent.trim().replace(/\s+/g, ' '),
+          span: (r.cells[ec].querySelector('[data-chance-span]') || {}).dataset?.chanceSpan || '' })) }; });
+      const G8 = at('gefs', 8), gEnd = Date.parse(G8.times[G8.times.length - 1]), H = 3600e3, cov = c.rows.filter((r) => Date.parse(r.k + 'T07:00Z') + 18 * H <= gEnd);
+      /* passes on a2c96922 too: the dry days, with no rain in a window crossing midnight, were decided then and read the same now */
+      check(/times in MST/.test(c.msg) && cov.length >= 6 && cov.slice(0, 5).every((r) => /^0%/.test(r.ens)), `Blend, commercial at DEN (MST): the dry days read 0% as before (${cov.slice(0, 5).map((r) => r.ens).join(' | ')})`);
+      /* fails on a2c96922 at Nov 17: Mountain midnight (07Z) misses the 06Z edges too, and that day's rain sat in a window crossing it */
+      check(cov.every((r) => /^\d+%/.test(r.ens)), `Blend, commercial at DEN (MST): every day GEFS covers has the ensemble 0.01" chance (${c.rows.map((r) => r.ens).join(' | ')})`);
+      check(cov.every((r) => r.span === '11 PM–11 PM MST'), `Blend, commercial at DEN: the days are the windows ending in them, 11 PM–11 PM MST (${cov.map((r) => r.span || 'no span').join(' | ')})`);
+      check(!st.errors.length && st.meteo === 0, 'Blend, commercial at DEN: no page errors, no Open-Meteo'); await ctx.close(); }
     /* NWS down (heads-up #84; reproduced on main bf646aa3 at CVG: NO DATA with seven fresh point files loaded). With the
        grid failing, our point files still draw the forecast on the NWS point's zone; the grid is not used or named as used,
        the chip reads PARTIAL DATA. With all of NWS down, a saved location's own zone is used; without one, nothing is

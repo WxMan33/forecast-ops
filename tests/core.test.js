@@ -605,23 +605,66 @@ eq([C.config.metaIds.meteofrance_seamless, C.config.metaIds.jma_seamless], ["met
      from its own total, or from a window range that decides; an undecided member means no chance (ws13's Blend report) */
   const ch = (models, a, b) => C.blend.ensChance({ ms, models }, Object.keys(models), () => 1, Array.from({ length: b - a + 1 }, (_, k) => a + k), 0.01);
   const wet = mb([0, 0, 0.2, 0, 0, 0, 0, 0, 0, 0]), dry = mb([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), edge = mb([0, 0.3, 0, 0, 0, 0, 0, 0, 0, 0]);
-  eq(ch({ e: { kind: "ens", members: [wet, dry, wet, dry] } }, 0, 23), { v: 50, members: 4 }, "ens chance from windows: 2 of 4 members wet");
-  eq(ch({ e: { kind: "ens", members: [wet, dry] }, g: { kind: "ens", members: [wet, wet, wet, dry] } }, 0, 23), { v: 62.5, members: 6 }, "two systems, each its own share, equal weights");
-  eq(ch({ e: { kind: "ens", members: [wet, dry] } }, 5, 28), { v: 50, members: 2 }, "a 05Z day: the wet window is inside, the dry member's range is all below 0.01");
+  eq(ch({ e: { kind: "ens", members: [wet, dry, wet, dry] } }, 0, 23), { v: 50, members: 4, total: 4, systems: ["e"] }, "ens chance from windows: 2 of 4 members wet");
+  eq(ch({ e: { kind: "ens", members: [wet, dry] }, g: { kind: "ens", members: [wet, wet, wet, dry] } }, 0, 23), { v: 62.5, members: 6, total: 6, systems: ["e", "g"] }, "two systems, each its own share, equal weights");
+  eq(ch({ e: { kind: "ens", members: [wet, dry] } }, 5, 28), { v: 50, members: 2, total: 2, systems: ["e"] }, "a 05Z day: the wet window is inside, the dry member's range is all below 0.01");
   eq(ch({ e: { kind: "ens", members: [edge, dry] } }, 5, 28), { v: null, open: true }, "a member whose only rain is in a window straddling the edge: undecided, no chance");
-  eq(ch({ e: { kind: "ens", members: [{ h: { precipitation: ms.map(() => 0.005) } }, { h: { precipitation: ms.map(() => 0) } }] } }, 0, 5), { v: 50, members: 2 }, "hourly members unchanged");
+  eq(ch({ e: { kind: "ens", members: [{ h: { precipitation: ms.map(() => 0.005) } }, { h: { precipitation: ms.map(() => 0) } }] } }, 0, 5), { v: 50, members: 2, total: 2, systems: ["e"] }, "hourly members unchanged");
   /* the day row: an undecided chance is flagged (chanceOpen), and a gust that stops being hourly inside the day is flagged
      (gustEnds) rather than a bare dash */
   { const g = ms.map((t, k) => (k < 10 ? 20 : k % 3 === 0 ? 25 : null)), data = { ms, times: ms.map((t) => new Date(t).toISOString().slice(0, 16)), models: { e: { kind: "ens", members: [edge, dry] }, gfs: { kind: "point", h: { wind_gusts_10m: g, temperature_2m: ms.map(() => 5) } } } };
     const row = (a, b) => C.blend.aggregate(data, { e: 1, gfs: 1 }, Array.from({ length: b - a + 1 }, (_, k) => a + k));
     const r1 = row(5, 28), r0 = row(0, 8);
     eq([r1.chance, r1.chanceOpen], [null, true], "row: an undecided chance is null and flagged open");
+    /* P12.2: as a Model Blend day-table day (daySpan) it is the span of windows ending in it, 03Z-03Z, where the edge member's
+       03Z-06Z window counts wholly; any other window (an event phase) keeps the open chance above */
+    { const d1 = C.blend.aggregate(data, { e: 1, gfs: 1 }, Array.from({ length: 24 }, (_, k) => 5 + k), null, { daySpan: true });
+      eq([d1.chance && d1.chance.v, d1.chance && d1.chance.span, d1.chanceOpen], [50, { s: t0 + 3 * H, e: t0 + 27 * H }, false], "row (day table): a 05Z day over 3 h windows: the span 03Z-03Z, decided"); }
     eq([r1.gust, r1.gustEnds], [null, true], "row: gusts that turn 3-hourly inside the day: no peak, flagged gustEnds");
     eq([r0.gust, r0.gustEnds], [20, false], "row: hourly gusts through the window: the peak, no flag");
     /* ws9: only gusts that sit on 3- or 6-hourly steps say "hourly data ends here"; a hole in hourly gusts (a 4-hour gap) does not */
     const holey = { ...data, models: { gfs: { kind: "point", h: { wind_gusts_10m: ms.map((t, k) => (k >= 3 && k <= 6 ? null : 20)), temperature_2m: ms.map(() => 5) } } } };
     const rh = C.blend.aggregate(holey, { gfs: 1 }, Array.from({ length: 10 }, (_, k) => k));
     eq([rh.gust, rh.gustEnds], [null, false], "row: a hole in hourly gusts: no peak, and no 'hourly data ends here' flag"); }
+  /* P12.2 (ws4/ws8): when the members' windows don't meet local midnight, the day's chance is over the span of windows ending that
+     day, from the edges both systems share (as Broadcast PoP): an Eastern day (05Z to 05Z) with 6 h ENS and 3 h GEFS windows is
+     00Z to 00Z (7 PM to 7 PM EST). Every window wholly in one day; a member missing a window leaves both counts; under half: none */
+  { const T0 = Date.UTC(2026, 11, 30, 0), M = Array.from({ length: 54 }, (_, k) => T0 + (k + 1) * H);
+    const win = (n, step, wetAt, gap) => ({ h: { precipitation: M.map(() => null) }, iv: { precipitation: Array.from({ length: Math.floor(54 / step) }, (_, k) => ({ s: T0 + k * step * H, e: T0 + (k + 1) * step * H,
+      v: gap != null && k * step === gap ? null : wetAt.includes(k * step) ? 0.05 : 0 })) } });
+    /* ENS (6 h): wet 18Z-00Z (this day), wet 00Z-06Z next (the next day: it ends there), dry, dry. GEFS (3 h): wet 21Z-00Z, dry, wet 03Z-06Z, dry */
+    const E = [win(0, 6, [18]), win(0, 6, [24]), win(0, 6, []), win(0, 6, [])], G = [win(0, 3, [21]), win(0, 3, []), win(0, 3, [3]), win(0, 3, [])];
+    const D = (e, g) => ({ ms: M, times: M.map((t) => new Date(t).toISOString().slice(0, 16)), models: { e: { kind: "ens", members: e }, g: { kind: "ens", members: g } } });
+    const day = (a, b) => Array.from({ length: b - a + 1 }, (_, k) => a + k), one = () => 1;
+    eq(C.blend.ensSpan(D(E, G), ["e", "g"], one, day(5, 28)), { use: day(0, 23), s: T0, e: T0 + 24 * H, ids: ["e", "g"] }, "span: an Eastern day (05Z-05Z) is 00Z-00Z, the last shared edge at or before each midnight");
+    eq(C.blend.ensSpan(D(E, []), ["e"], one, day(28, 52)).s, T0 + 24 * H, "span: the next day starts where this one ends (spans tile the days)");
+    /* a short-range ensemble (hourly, ending 15Z on this day) sets no edges for the span and is not counted */
+    const short = { h: { precipitation: M.map((t, k) => (k < 15 ? 0.05 : null)) } };
+    eq(C.blend.ensSpan({ ...D(E, G), models: { ...D(E, G).models, r: { kind: "ens", members: [short, short] } } }, ["e", "g", "r"], one, day(5, 28)), { use: day(0, 23), s: T0, e: T0 + 24 * H, ids: ["e", "g"] }, "span: a short-range ensemble ending inside the day takes no part");
+    /* an hourly ensemble alone, ending 5 h before the day's end (7 PM EST): its data ends, it doesn't merely miss midnight, so no
+       span: never "12 AM to 7 PM" shown as the day (the record-watch replay at CVG caught this) */
+    { const late = { h: { precipitation: M.map((t, k) => (k < 24 ? 0.05 : null)) } };
+      eq(C.blend.ensSpan({ ms: M, models: { r: { kind: "ens", members: [late, late] } } }, ["r"], one, day(5, 28)), null, "span: an hourly ensemble ending at 7 PM local: no span (data ends inside the day)"); }
+    eq(C.blend.ensSpan(D(E.map(() => win(0, 6, [])).map((m) => ({ ...m, iv: { precipitation: m.iv.precipitation.filter((x) => x.e <= T0 + 18 * H) } })), []), ["e"], one, day(5, 28)), null, "span: windows ending 6 h or more before the day's end: no span (data ends)");
+    const row = (d, a, b) => C.blend.aggregate(d, { e: 1, g: 1 }, day(a, b), null, { daySpan: true });
+    eq(C.blend.aggregate(D(E, G), { e: 1, g: 1 }, day(5, 28)).chance, null, "row: the same hours without daySpan (an event window): no span, the straddling members leave it open");
+    const r1 = row(D(E, G), 5, 28), r2 = row(D(E, G), 28, 52);
+    eq([r1.chance.v, r1.chance.members, r1.chance.total, r1.chance.span], [37.5, 8, 8, { s: T0, e: T0 + 24 * H }], "row: hand count 1 of 4 ENS + 2 of 4 GEFS, equal weights: 37.5%, over 00Z-00Z");
+    eq(r1.chance.systems, ["e", "g"], "row: the systems counted are named (both)");
+    { const gOnly = row(D(E.map((m) => ({ ...m, iv: { precipitation: m.iv.precipitation.filter((x) => x.e <= T0 + 12 * H) } })), G), 5, 28);
+      eq([gOnly.chance.v, gOnly.chance.members, gOnly.chance.total, gOnly.chance.systems], [50, 4, 4, ["g"]], "row: ENS ending before the day takes no part: GEFS only, named so (2 of 4)"); }
+    /* ws8: a deliberately partial day 1 (the page's hours start at 8 AM EST, 13Z) still shows, from the first shared edge at or after
+       that start: 18Z to 00Z, "1 PM to 7 PM EST", never dropped by the both-midnights rule (hand count: 1 of 4 ENS, 1 of 4 GEFS) */
+    { const M2 = Array.from({ length: 40 }, (_, k) => T0 + (14 + k) * H), D2 = { ms: M2, times: M2.map((t) => new Date(t).toISOString().slice(0, 16)), models: D(E, G).models };
+      const p1 = C.blend.aggregate(D2, { e: 1, g: 1 }, day(0, 15), null, { daySpan: true });
+      eq([p1.chance && p1.chance.v, p1.chance && p1.chance.span, p1.chance && p1.chance.members], [25, { s: T0 + 18 * H, e: T0 + 24 * H }, 8], "row: a partial day 1 (hours from 8 AM EST): the span from the first shared edge after, 1 PM to 7 PM EST"); }
+    eq(r2.chance.v, 12.5, "row: the next day: the ENS window 00Z-06Z counts there, wholly (no member split: 1 of 4 ENS, 0 of 4 GEFS)");
+    const miss = row(D([win(0, 6, [18], 12), ...E.slice(1)], G), 5, 28);
+    eq([miss.chance.v, miss.chance.members, miss.chance.total], [25, 7, 8], "row: an ENS member missing a window in the span leaves both counts (0 of 3 ENS, 2 of 4 GEFS)");
+    const few = row(D(E.map((m) => win(0, 6, [], 6)), G.map((m, k) => (k ? win(0, 3, [], 9) : m))), 5, 28);
+    eq([few.chance, few.chanceFew && few.chanceFew.members], [null, 1], "row: 1 of 8 members left: no chance (under half), the count kept for the page");
+    const hourly = { ms: M, times: M.map((t) => new Date(t).toISOString().slice(0, 16)), models: { e: { kind: "ens", members: [{ h: { precipitation: M.map(() => 0.01) } }, { h: { precipitation: M.map(() => 0) } }] } } };
+    eq([row(hourly, 5, 28).chance.v, row(hourly, 5, 28).chance.span], [50, null], "row: hourly members: the calendar day itself, no span"); }
   /* P12.1: hourly chances that END inside the day: the highest before the end, with where they end (popPart); a hole is not an
      end, and a day with under 1 h covered (one hour-ending value) has none */
   { const pp = (f) => ({ ms, times: ms.map((t) => new Date(t).toISOString().slice(0, 16)), models: { nbm: { kind: "point", h: { precipitation_probability: ms.map((t, k) => f(k)), temperature_2m: ms.map(() => 5) } } } });
