@@ -596,7 +596,7 @@
     const RT = window.WinterCommercial.runTotals(r, C.nws), box = cv.closest("[data-wc-run]");
     if (!RT.lines.length) { box.hidden = true; return; }
     const loc = (m) => C.time.toLocal(m, tz), times = RT.ends.map(loc), labels = O.hourLabels(times, RT.ends, tz);
-    const col = { nws: O.css("--action"), nbm: O.css("--snow-stick"), hrrr: O.css("--warm") }, ds = [];
+    const col = { nws: O.css("--text"), nbm: O.css("--snow-stick"), hrrr: O.css("--warm") } /* NWS in the text colour, apart from the HRRR's warm line */, ds = [];
     RT.lines.forEach((L) => {
       const last = L.pts.reduce((k, p, i) => (p ? i : k), -1), c = col[L.id];
       ds.push({ label: L.name, data: L.pts.map((p) => (p ? +p.lo.toFixed(2) : null)), borderColor: c, backgroundColor: c, borderWidth: L.official ? 3 : 2, borderDash: L.official ? [] : [6, 3],

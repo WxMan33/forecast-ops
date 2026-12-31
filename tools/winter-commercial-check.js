@@ -43,6 +43,10 @@ const HRRRSNOW = JSON.parse(JSON.stringify(SAMPLE.hrrr));
 { HRRRSNOW.units.snowfall = 'cm'; HRRRSNOW.synthetic = 'HRRR snowfall added for tools/winter-commercial-check.js';
   HRRRSNOW.points.forEach((pt) => { const b = pt.members.deterministic; b.hourly.snowfall = HRRRSNOW.times.map((t) => { const h = Date.parse(t); return pt.id === 'cvg' && h >= Date.parse('2026-12-27T07:00Z') && h <= Date.parse('2026-12-27T10:00Z') ? 0.8 : 0; }); }); }
 const FILES = { nbm: SNOWY, hrrr: HRRRSNOW, gefs: GEFS, ens: ENS };
+/* SYNTHETIC (not a forecast): HRRRSNOW with its four type flags null at every hour, as a file with the flags missing. The
+   collector writes ptype null for that and for dry alike (tools/noaa-points.py kind()), so only the flags tell them apart */
+const NOFLAGS = JSON.parse(JSON.stringify(HRRRSNOW)); NOFLAGS.synthetic += '; type flags null (missing)';
+NOFLAGS.points.forEach((pt) => { const h = pt.members.deterministic.hourly; ['rain_flag', 'snow_flag', 'freezing_rain_flag', 'ice_pellets_flag'].forEach((k) => { h[k] = h[k].map(() => null); }); });
 /* SYNTHETIC gap (not a forecast): SNOWY with NBM's hourly snowfall removed for the hours ending 13-18Z Dec 27, one 6 h block
    inside the run (ws4: the running-total line must break there, never draw through it as 0) */
 const SNOWGAP = JSON.parse(JSON.stringify(SNOWY)); SNOWGAP.synthetic += '; NBM snowfall removed for 12-18Z Dec 27 (a gap)';
@@ -253,6 +257,15 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       check(/NBM run 2026-12-27 00Z/.test(v.sources) && /HRRR run 2026-12-26 23Z/.test(v.sources) && /No Open-Meteo request/.test(v.sources), 'airport: sources name each run and say no Open-Meteo request is made');
       check(!st.errors.length, `airport: no page errors (${st.errors.join('; ') || 'none'})`);
       await ctx.close(); }
+    /* 1e. ws13's QA: HRRR type flags missing are no data (hatched, "—" in the table, never folded as no type), never DRY */
+    { const { ctx, p, st } = await open(browser, base, AIRPORT, { files: { ...FILES, hrrr: NOFLAGS } }), v = await read(p);
+      const g = await p.evaluate(() => { const r = document.querySelector('[data-wc-tgrid] .dash-srow[data-source="HRRR"]'); return r ? [...r.querySelectorAll('.strip-cell')].map((c) => (/dash-nd/.test(c.className) ? `nd${c.textContent}` : /dash-end/.test(c.className) ? `end${c.textContent}` : c.textContent)) : null; });
+      const lg = await p.evaluate(() => [...document.querySelectorAll('[data-wc-tgrid] .wc-tlegend > span')].map((x) => x.textContent));
+      const hcol = v.pt.map((x) => x[2]).slice(0, 5), folds = await p.evaluate(() => [...document.querySelectorAll('.wc-ptype tr.wc-fold')].map((t) => t.textContent));
+      check(g && g.slice(0, 5).every((x) => x === 'nd—') && g.slice(5).every((x) => x === 'end') && !g.includes('DRY'), `no HRRR flags: its cells are hatched with "—" inside its run and ended (empty) after it, never DRY (${g && g.join(',')})`);
+      check(lg.includes('—not available') && !lg.some((x) => /no data/.test(x)), `no HRRR flags: the type grid's legend calls the hatched "—" cell "not available", never "no data" (${lg.join(' | ')})`);
+      check(hcol.every((x) => x === '—') && !folds.some((f) => /no precipitation type from[^.]*HRRR/.test(f)), `no HRRR flags: the table shows "—" and never folds the HRRR as giving no type (${hcol.join(',')})`);
+      check(!st.errors.length, 'no HRRR flags: no page errors'); await ctx.close(); }
     /* 1d. a gap inside NBM's run: the table says n/a for that block and for the whole window; the running-total line stops at
        the gap with a hollow marker and the legend names the missing block, never carrying on as if it were 0 */
     { const { ctx, p, st } = await open(browser, base, AIRPORT, { files: { ...FILES, nbm: SNOWGAP } }), v = await read(p);
@@ -335,19 +348,30 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
         `type grid: each cell names its source, block and type (${tr('NWS').cells.slice(1, 4).map((c) => c.title).join(' / ')})`);
       check(ended.length === 11 && hr.slice(5).every((c) => /dash-end/.test(c.cls) && !c.bg && c.title === 'HRRR: no data after Sun 12 PM EST (its run ends there).'),
         `type grid: the HRRR row ends after its run with the end marker and FOLD.ended, never coloured or DRY (${ended.length} ended)`);
-      check(tg.legend === 'S snow | R rain | FZRA freezing rain | DRY no type | no data | past the end of a run' && tg.closed,
+      check(tg.legend === 'S snow | R rain | FZRA freezing rain | DRY no type | <10 NBM: none 10%+ | —not available | past the end of a run' && tg.closed,
         `type grid: a legend of the codes, DRY, no data and a run's end; the exact table is closed under it (${tg.legend})`);
       /* rendered (ws3's 1b): every cell prints its code; DRY prints DRY; the HRRR's ended cells print nothing; the scrolling box is a
          named region */
-      check(tr('NWS').cells.slice(0, 5).map((c) => c.text).join(',') === 'DRY,S,S,FZRA,DRY' && hr.slice(0, 5).every((c) => c.text === 'DRY') && hr.slice(5).every((c) => c.text === '') && tr('NBM').cells.every((c) => c.text !== ''),
+      check(tr('NWS').cells.slice(0, 5).map((c) => c.text).join(',') === 'DRY,S,S,FZRA,DRY' && hr.slice(0, 5).every((c) => c.text === 'DRY') && hr.slice(5).every((c) => c.text === '') && tr('NBM').cells.every((c) => c.text !== '' && c.text !== 'DRY') && tr('NBM').cells.some((c) => c.text === '<10' && /: none 10%\+$/.test(c.title)),
         `type grid: every cell prints its code, ended cells nothing (NWS ${tr('NWS').cells.slice(0, 5).map((c) => c.text).join(',')}; NBM ${tr('NBM').cells.slice(0, 8).map((c) => c.text).join(',')})`);
       check(tg.box && tg.box.role === 'region' && tg.box.label === 'Precipitation type' && tg.box.tab === '0', `type grid: the scrolling box is a named, focusable region (${JSON.stringify(tg.box)})`);
       { const B = (h) => Date.parse('2026-12-27T03:00Z') + h * H, G = WC0.typeStrip({ nwsOk: true, used: { nbm: {} }, reach: null,
           ptype: [{ s: B(0), e: B(3), nws: ['snow', 'rain'], nbm: [['snow', 60], ['rain', 20]] }, { s: B(3), e: B(6), nws: [], nbm: null }, { s: B(6), e: B(9), nws: ['freezing'], nbm: [] }] }, 'America/New_York');
         const [nws, nbm] = G.rows, j = (x) => JSON.stringify(x);
-        check(j(nws.cells.map((c) => c.text)) === j(['S/R', 'DRY', 'FZRA']) && j(nws.cells[0].colors) === j(['#60A5FA', '#2DD4BF']) && nws.cells[1].color === 'var(--line)' && nws.cells[2].color === '#F472B6'
-          && nbm.cells[1] === null && nbm.cells[2].text === 'DRY' && nbm.cells[0].title === 'NBM chance (model guidance), Sat 10 PM – Sun 1 AM EST: Snow 60% · Rain 20%' && G.rows.every((r) => r.cells.every((c) => c === null || /^#[0-9A-F]{6}$|^var\(--[a-z-]+\)$/i.test(c.color || '') || (c.colors || []).every((x) => /^#[0-9A-F]{6}$/i.test(x)))),
+        check(j(nws.cells.map((c) => c.text)) === j(['S/R', 'DRY', 'FZRA']) && j(nws.cells[0].colors) === j(['#60A5FA', '#2DD4BF']) && nws.cells[1].color === '#94A3B8' && nws.cells[2].color === '#F472B6'
+          && nbm.cells[1] === null && nbm.cells[2].text === '<10' && nbm.cells[2].color !== nws.cells[1].color && /: none 10%\+$/.test(nbm.cells[2].title) && nbm.cells[0].title === 'NBM chance (model guidance), Sat 10 PM – Sun 1 AM EST: Snow 60% · Rain 20%' && G.rows.every((r) => r.cells.every((c) => c === null || /^#[0-9A-F]{6}$|^var\(--[a-z-]+\)$/i.test(c.color || '') || (c.colors || []).every((x) => /^#[0-9A-F]{6}$/i.test(x)))),
           `type grid cells: a code on every cell, two types split (colors), DRY in a neutral colour, NBM without values null (no data), colours only #hex or var(--…) (${nws.cells.map((c) => c.text).join(', ')})`); }
+      /* ws4's screenshot pass: the DRY code reads on its cell in both themes (WCAG 4.5:1); the NWS running-total line is the
+         text colour, apart from the HRRR's; the guidance group heading never says accumulation */
+      const lum = (c) => { const m = c.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]; };
+      const contrast = async () => p.evaluate(() => { const c = [...document.querySelectorAll('[data-wc-tgrid] .strip-cell.dash-tx')].find((x) => x.textContent === 'DRY'); const st = getComputedStyle(c); return [st.color, st.backgroundColor]; });
+      const ratio = ([fg, bg]) => { const a = lum(fg), b = lum(bg); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
+      const dark = ratio(await contrast()); await p.evaluate(() => document.documentElement.setAttribute('data-theme', 'light')); const light = ratio(await contrast()); await p.evaluate(() => document.documentElement.removeAttribute('data-theme'));
+      check(dark >= 4.5 && light >= 4.5, `type grid: the DRY code reads on its cell in both themes (contrast ${dark.toFixed(1)}:1 dark, ${light.toFixed(1)}:1 light)`);
+      const lc = await p.evaluate(() => { const c = Chart.getChart(document.getElementById('amtChart')), col = (k) => (c.data.datasets.find((d) => d.label === k) || {}).borderColor;
+        return { nws: col('NWS snow (official forecast)'), hrrr: col('HRRR snowfall (model guidance)'), text: getComputedStyle(document.documentElement).getPropertyValue('--text').trim(), heads: [...document.querySelectorAll('h2.group-title')].map((h) => h.textContent) }; });
+      check(lc.nws && lc.nws.toLowerCase() === lc.text.toLowerCase() && lc.nws.toLowerCase() !== (lc.hrrr || '').toLowerCase(), `running total: the NWS line is the text colour, apart from the HRRR's (${lc.nws} vs ${lc.hrrr})`);
+      check(lc.heads.includes('Snow guidance') && !lc.heads.some((h) => /accumulat/i.test(h)), `the guidance group heading is "Snow guidance", never accumulation (${lc.heads.join(' | ')})`);
       check(!st.errors.length, 'folds: no page errors'); await ctx.close(); }
     /* 2. phone, same point, with odds in the file so the table is drawn */
     { const { ctx, p, st } = await open(browser, base, AIRPORT, { phone: true, files: { nbm: ODDS54, hrrr: SAMPLE.hrrr } }), v = await read(p);
@@ -362,7 +386,7 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
     /* 3. downtown: no point site within 3 km, so the NWS alone, and the files are named as not near here */
     { const { ctx, p, st } = await open(browser, base, DOWNTOWN), v = await read(p);
       check(v.amtHead.join('|') === 'Hours (EST)|NWS snow (in)|NWS ice (in)' && v.ptHead.join('|') === 'Hours (EST)|NWS', `downtown: NWS columns only (${v.amtHead.join(' | ')}; ${v.ptHead.join(' | ')})`);
-      check(/NBM, HRRR: no site near this location/.test(v.sources), 'downtown: sources say NBM and HRRR have no site near here');
+      check(/NBM, HRRR: no site near this location, so no chip for them above; the NWS forecast covers it/.test(v.sources) && v.head && v.head.chips.every((c) => !/^(NBM|HRRR)/.test(c)), `downtown: sources say NBM and HRRR have no site near here, which is why they have no chip (${v.head && v.head.chips.join(' ')})`);
       check(!v.hiddenDaily && /Ensemble temperatures aren't available here \(GEFS: no site within 3 km of this location · ECMWF ENS: no site within 3 km of this location\)/.test(v.dailyText) && v.hiddenPlume,
         `downtown: the day-by-day card says the ensembles have no site here, and no chart (${v.dailyText.slice(0, 160)})`);
       check(/Not available yet/.test(v.odds) && !v.oddsRows.length, 'downtown: snow odds keep the "not available yet" note, with no table');

@@ -1106,3 +1106,6 @@ details.wc-pt-fold > summary { cursor: pointer; color: var(--muted); font-size: 
 @media (min-width: 900px) { .wc-head-grid { grid-template-columns: minmax(220px, 1fr) 2fr; align-items: start; } }
 .wc-head-rows { padding-top: 4px; padding-bottom: 4px; }
 .wc-head-rows .dash-row:first-child { border-top: 0; }
+/* the type grid's not-available cell: "—" inside the hatch (legend: not available) */
+.wc-tgrid .strip-cell.dash-nd { display: flex; align-items: center; justify-content: center; font: 800 10px/1 var(--font-mono, monospace); color: var(--text); }
+.wc-tlegend .wc-tnd { display: inline-flex; align-items: center; justify-content: center; font: 800 9px/1 var(--font-mono, monospace); color: var(--text); font-style: normal; }

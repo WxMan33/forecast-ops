@@ -16,6 +16,7 @@
   const TYPE = { rain: "Rain", snow: "Snow", sleet: "Sleet", freezing_rain: "Freezing rain", freezing: "Freezing rain", mix: "Mix" }; // NWS says "freezing"
   const NBM_TYPE = [["snow", "ptype_probability_snow"], ["sleet", "ptype_probability_ice_pellets"], ["freezing_rain", "ptype_probability_freezing_rain"], ["rain", "ptype_probability_rain"]];
   const fin = (v) => typeof v === "number" && isFinite(v);
+  const FLAGS = ["rain_flag", "snow_flag", "freezing_rain_flag", "ice_pellets_flag"];
   const kmTo = (w, p) => Math.hypot((w.lat - p.lat) * 111.2, (w.lon - p.lon) * 111.2 * Math.cos((w.lat * Math.PI) / 180));
   const siteNear = (f, w) => (f && f.points || []).find((p) => kmTo(w, p) <= 3);
   const runFresh = (f, maxH, now) => { const i = Date.parse(f && f.cycle), g = Date.parse(f && f.generatedAt); return Number.isFinite(i) && Number.isFinite(g) && now - i <= maxH * H && i <= now && g <= now + 5 * 60e3; };
@@ -30,7 +31,11 @@
     if (!runFresh(f, s.maxAgeH, now)) return { why: "run older than allowed" };
     const pay = P.fromNoaaPoints(f, { point: site.id, kind: "deterministic" }), bad = pay.error ? [pay.error] : [...(pay.problems || []), ...P.validate(pay, { commercial: true })];
     if (bad.length) return { why: bad[0] };
-    return { pay, site };
+    /* the collector's type flags (CRAIN, CSNOW, CFRZR, CICEP), which fromNoaaPoints leaves out: the page needs them to tell a
+       dry hour (all four present and 0) from a missing one (any null), since the collector writes ptype null for both */
+    const pt = f.points.find((x) => x.id === site.id), hh = pt && pt.members && pt.members.deterministic && pt.members.deterministic.hourly;
+    const flags = hh && FLAGS.some((k) => Array.isArray(hh[k])) ? { at: new Map(f.times.map((t, i) => [Date.parse(t), i])), v: FLAGS.map((k) => hh[k] || []) } : null;
+    return { pay, site, flags };
   }
 
   /* an accumulation as intervals in inches: each hourly value is the hour ending at its time; longer windows as given */
@@ -84,7 +89,15 @@
     const ptype = blocks(now, 48, 3).map((b) => {
       const hrs = ms(b);
       const nws = nwsAx ? mode(starts(b).map((m) => nwsAx.ptype[axMs.indexOf(m)])) : null;
-      const hrrr = used.hrrr ? mode(hrs.map((m) => valueAt(used.hrrr.pay, "ptype", m))) : null;
+      /* HRRR: the most common type in the block's hours; with none, [] (DRY) only when every hour inside its run has all four
+         flags present and 0. Any flag missing is no data (null), never DRY (ws13's QA) */
+      let hrrr = null;
+      if (used.hrrr) {
+        const last = Date.parse(used.hrrr.pay.times[used.hrrr.pay.times.length - 1]), inRun = hrs.filter((m) => m <= last);
+        hrrr = mode(inRun.map((m) => valueAt(used.hrrr.pay, "ptype", m)));
+        if (!hrrr && inRun.length) { const F = used.hrrr.flags, dry = (m) => { const i = F ? F.at.get(m) : undefined; return i !== undefined && F.v.every((a) => a[i] === 0); };
+          hrrr = inRun.every(dry) ? [] : null; }
+      }
       /* NBM: each type's highest chance in the block (they need not sum to 100); 10% or more is listed, highest first */
       let nbm = null;
       if (used.nbm) {
@@ -290,7 +303,13 @@
      PL, MIX) to fit the strip's 34 px columns; the colours are the personal page's. The scrolling box is named for screen
      readers (axis.label, ws3's 1c: role region, the card's title) */
   const TYPE_CODE = { rain: ["R", "#2DD4BF"], snow: ["S", "#60A5FA"], freezing_rain: ["FZRA", "#F472B6"], freezing: ["FZRA", "#F472B6"], sleet: ["PL", "#FB923C"], mix: ["MIX", "#A78BFA"] };
-  const DRY = { text: "DRY", color: "var(--line)" };
+  /* DRY is a fixed mid-grey, not a theme colour: the strip prints its codes in dark ink, which must read on it in both
+     themes (about 7:1); solid, so it never looks like the hatched no-data cell (ws4's screenshot pass) */
+  const DRY = { text: "DRY", color: "#94A3B8" };
+  const UNDER10 = { text: "<10", color: "#E2E8F0" }; // NBM: no type at 10% or more; pale, apart from DRY and from no data
+  /* a type the source didn't publish for a block (the strip's hatched no-data cell) prints "—" inside the hatch, so it never
+     reads as blank or as DRY (ws0); the legend calls it "not available" */
+  const notAvail = (html) => html.replace(/(<span class="strip-cell dash-nd[^"]*"[^>]*>)<\/span>/g, "$1—</span>");
   function typeStrip(r, tz) {
     const code = (k) => TYPE_CODE[k] || ["?", "var(--muted)"], zs = (b) => `${span(b, tz)} ${zone(b.s, tz)}`;
     const cellOf = (ks, src, b, pct) => { if (!ks.length) return { ...DRY, title: `${src}, ${zs(b)}: no precipitation type` };
@@ -300,19 +319,20 @@
     const at = (m) => `${when(m, tz, true)} ${zone(m, tz)}`, rows = [];
     if (r.nwsOk) rows.push({ name: "NWS", cells: r.ptype.map((b) => cellOf(b.nws || [], "NWS (official)", b)) });
     if (r.used.hrrr) { const cut = r.ptype.findIndex((b) => r.reach && b.s >= r.reach);
-      rows.push({ name: "HRRR", cells: (cut < 0 ? r.ptype : r.ptype.slice(0, cut)).map((b) => cellOf(b.hrrr || [], "HRRR (model guidance)", b)), endText: FOLD.ended("HRRR", at(r.reach)) }); }
-    if (r.used.nbm) rows.push({ name: "NBM", cells: r.ptype.map((b) => (b.nbm == null ? null : cellOf(b.nbm.map(([k]) => k), "NBM chance (model guidance)", b, b.nbm.map(([, v]) => v)))) });
+      rows.push({ name: "HRRR", cells: (cut < 0 ? r.ptype : r.ptype.slice(0, cut)).map((b) => (b.hrrr == null ? null : cellOf(b.hrrr, "HRRR (model guidance)", b))), endText: FOLD.ended("HRRR", at(r.reach)) }); }
+    /* NBM with no type at 10% or more is not DRY: its chances are unconditional and under 10%, so a neutral "<10" cell */
+    if (r.used.nbm) rows.push({ name: "NBM", cells: r.ptype.map((b) => (b.nbm == null ? null : !b.nbm.length ? { ...UNDER10, title: `NBM chance (model guidance), ${zs(b)}: none 10%+` } : cellOf(b.nbm.map(([k]) => k), "NBM chance (model guidance)", b, b.nbm.map(([, v]) => v)))) });
     return { rows, axis: { labels: r.ptype.map((b) => when(b.s, tz, day(b.s, tz) !== day(b.s - 3 * H, tz))), now: 0 } };
   }
   function ptypeHtml(r, tz) {
     const t = (k) => (k ? k.map((x) => TYPE[x] || x).join(" / ") : "—");
     const nbm = (xs) => (xs == null ? "—" : xs.length ? xs.map(([k, v]) => `${TYPE[k]} ${Math.round(v)}%`).join(" · ") : '<span class="msg">none 10%+</span>');
-    const html = (b) => `<tr><td>${span(b, tz)}</td><td>${t(b.nws)}</td>${r.used.hrrr ? `<td>${r.reach && b.s >= r.reach ? '<span class="msg">past the run</span>' : t(b.hrrr)}</td>` : ""}${r.used.nbm ? `<td>${nbm(b.nbm)}</td>` : ""}</tr>`;
+    const html = (b) => `<tr><td>${span(b, tz)}</td><td>${t(b.nws)}</td>${r.used.hrrr ? `<td>${r.reach && b.s >= r.reach ? '<span class="msg">past the run</span>' : b.hrrr == null ? '<span class="msg" title="a type flag is missing for this block">—</span>' : b.hrrr.length ? t(b.hrrr) : '<span class="msg">none</span>'}</td>` : ""}${r.used.nbm ? `<td>${nbm(b.nbm)}</td>` : ""}</tr>`;
     /* a block folds when no source shown gives a type: NWS wording without one, the HRRR's type empty (or its run ended), NBM
-       with no type at 10% or more. NBM with no values for the block is a gap, never folded */
+       with no type at 10% or more. NBM with no values for the block, or the HRRR with a type flag missing, is a gap, never folded */
     const key = (b) => { const none = [], ended = [];
       if (b.nws && b.nws.length) return null; none.push("NWS");
-      if (r.used.hrrr) { if (r.reach && b.s >= r.reach) ended.push("HRRR"); else if (b.hrrr && b.hrrr.length) return null; else none.push("HRRR"); }
+      if (r.used.hrrr) { if (r.reach && b.s >= r.reach) ended.push("HRRR"); else if (b.hrrr == null || b.hrrr.length) return null; else none.push("HRRR"); } // a missing flag is a gap, never folded
       if (r.used.nbm) { if (b.nbm == null || b.nbm.length) return null; none.push("NBM (none at 10% or more)"); }
       return `${none.join("+")}|${ended.join("+")}`; };
     const ncols = 2 + (r.used.hrrr ? 1 : 0) + (r.used.nbm ? 1 : 0);
@@ -323,8 +343,8 @@
     /* with the grid drawn (DashUI loaded and a source row), the exact table is its drilldown, closed under it */
     const g = root.DashUI && r.ptype.length ? typeStrip(r, tz) : null;
     const seen = g ? [...new Set(r.ptype.flatMap((b) => [...(b.nws || []), ...(b.hrrr || []), ...(b.nbm || []).map(([k]) => k)]).values())].filter((k) => TYPE_CODE[k]) : [];
-    const legend = `<div class="legend wc-tlegend">${[...new Map(seen.map((k) => [TYPE_CODE[k][0], [TYPE_CODE[k][1], TYPE[k] || k]])).entries()].map(([c, [col, name]]) => `<span><i class="sw" style="background:${col};height:10px"></i>${c} ${esc(c === "PL" ? "sleet (ice pellets)" : name.toLowerCase())}</span>`).join("")}<span><i class="sw" style="background:var(--line);height:10px"></i>DRY no type</span><span><i class="sw wc-tnd"></i>no data</span><span><i class="sw wc-tend"></i>past the end of a run</span></div>`;
-    const gridOpen = g && g.rows.length ? `<div class="wc-tgrid" data-wc-tgrid>${root.DashUI.sourceStrip(g.rows, { ...g.axis, label: "Precipitation type" })}${legend}</div><details class="wc-pt-fold"><summary>Every block, as a table (type)</summary>` : "";
+    const legend = `<div class="legend wc-tlegend">${[...new Map(seen.map((k) => [TYPE_CODE[k][0], [TYPE_CODE[k][1], TYPE[k] || k]])).entries()].map(([c, [col, name]]) => `<span><i class="sw" style="background:${col};height:10px"></i>${c} ${esc(c === "PL" ? "sleet (ice pellets)" : name.toLowerCase())}</span>`).join("")}<span><i class="sw" style="background:${DRY.color};height:10px"></i>DRY no type</span>${r.ptype.some((b) => b.nbm && !b.nbm.length) ? `<span><i class="sw" style="background:${UNDER10.color};height:10px"></i>&lt;10 NBM: none 10%+</span>` : ""}<span><i class="sw wc-tnd">—</i>not available</span><span><i class="sw wc-tend"></i>past the end of a run</span></div>`;
+    const gridOpen = g && g.rows.length ? `<div class="wc-tgrid" data-wc-tgrid>${notAvail(root.DashUI.sourceStrip(g.rows, { ...g.axis, label: "Precipitation type" }))}${legend}</div><details class="wc-pt-fold"><summary>Every block, as a table (type)</summary>` : "";
     return `<div class="section-title">Precipitation type</div><p class="section-sub">Next 48 hours in 3-hour blocks: NWS wording, the HRRR's own type${r.used.nbm ? " and the NBM's chance of each type falling (they need not add to 100)" : ""}.</p>`
       + gridOpen
       + `<div class="tablewrap"><table class="wc-ptype"><thead><tr><th>Hours (${esc(zone(r.total.s, tz))})</th><th>NWS</th>${r.used.hrrr ? "<th>HRRR type</th>" : ""}${r.used.nbm ? "<th>NBM chance</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>${gridOpen ? "</details>" : ""}`;
@@ -378,7 +398,7 @@
     const used = [r.nwsOk ? "<li><b>NWS forecast grid</b> · official · NOAA/NWS (public domain)</li>" : `<li><b>NWS forecast grid</b>: not available (${esc(r.nwsReason || "no answer")})</li>`,
       ...Object.values(r.used).map((u) => `<li><b>${u.name}</b> run ${iso(u.cycle)} · site ${esc(u.site.name || u.site.id)} · NOAA (public domain)</li>`)];
     const not = r.missing.map((m) => `<li><b>${m.name}</b>: not used (${esc(m.why)})</li>`);
-    const here = r.notHere.length ? [`<li class="msg">${r.notHere.map((m) => m.name).join(", ")}: no site near this location; the NWS forecast covers it.</li>`] : [];
+    const here = r.notHere.length ? [`<li class="msg">${r.notHere.map((m) => m.name).join(", ")}: no site near this location, so no chip for ${r.notHere.length > 1 ? "them" : "it"} above; the NWS forecast covers it.</li>`] : [];
     return `<div class="section-title">Sources (commercial profile)</div><ul class="wc-sources">${[...used, ...not, ...here].join("")}</ul>`
       + `<p class="msg" style="margin:6px 0 0">No Open-Meteo request is made on this profile. A source that isn't available is named, never replaced from another provider.</p>`;
   }
