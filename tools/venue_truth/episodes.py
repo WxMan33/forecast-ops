@@ -1,0 +1,159 @@
+"""M-16a Live Venue episode truth: three truths, scored separately, each a pure function on one venue's time series.
+Synthetic fixtures only until data; standard library only; no network.
+
+  rain_episodes(frames, window)            arrival/departure and the gaps inside each episode (MRMS PrecipRate)
+  lightning_clearance(flashes, files, venue, window)   30-minute all-clear after the last nearby flash (GLM); takes no rain input
+
+Times are UTC seconds. A data gap in the window refuses the whole window (fail closed): a dry or clear period is never invented.
+All thresholds are PROVISIONAL (ws8, #84): Brad-facing wording only after his approval.
+"""
+import math
+
+# ---- provisional thresholds (ws8 M-16a spec; names are the contract, values may change) ----
+RAIN_RATE_MM_H = 0.25         # MRMS PrecipRate at or above this (~0.01 in/h, measurable), max within RAIN_RADIUS_KM, is "wet";
+                              # 0.1 is MRMS's smallest step and fires on speckle and virga (ws8 ruling, #84)
+RAIN_RADIUS_KM = 2.0
+ONSET_PERSIST_S = 10 * 60     # a wet run must last at least this long to start an episode
+GAP_MIN_S = 10 * 60           # a dry spell inside an episode this long or longer (and shorter than END_DRY_S) is a gap
+END_DRY_S = 30 * 60           # a dry spell this long ends the episode
+MRMS_MAX_GAP_S = 4 * 60       # frames further apart than this (or a missing value) refuse the window
+LIGHTNING_RADIUS_KM = 16.0934  # 10 statute miles, inclusive
+CLEAR_AFTER_S = 30 * 60       # all-clear this long after the last nearby flash; a new flash restarts it
+GLM_FILE_S = 20               # GLM L2 LCFA files every 20 s; any missing one refuses the window
+
+
+class DataGap(Exception):
+    """A data gap in the window. cause: 'mrms_gap' or 'glm_missing' (counted per event by evaluate_windows)."""
+
+    def __init__(self, cause, msg):
+        super().__init__(msg)
+        self.cause = cause
+
+
+def km(a, b):
+    la1, lo1, la2, lo2 = map(math.radians, (a[0], a[1], b[0], b[1]))
+    h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+    return 2 * 6371.0088 * math.asin(min(1.0, math.sqrt(h)))
+
+
+def frame_rate(pixels, venue):
+    """One MRMS frame -> max PrecipRate (mm/h) over pixels within RAIN_RADIUS_KM of the venue, or None if any such pixel is
+    missing or there are none. pixels: [((lat, lon), rate or None)]."""
+    near = [r for ll, r in pixels if km(ll, venue) <= RAIN_RADIUS_KM]
+    if not near or any(r is None for r in near):
+        return None
+    return max(near)
+
+
+def _check_frames(frames, window):
+    t0, t1 = window
+    ts = [t for t, _ in frames]
+    if not frames or ts != sorted(ts) or len(set(ts)) != len(ts):
+        raise DataGap("mrms_gap", "frames missing, unsorted or duplicated")
+    if ts[0] - t0 > MRMS_MAX_GAP_S or t1 - ts[-1] > MRMS_MAX_GAP_S:
+        raise DataGap("mrms_gap", "window edge not covered")
+    for (a, ra), (b, _) in zip(frames, frames[1:]):
+        if b - a > MRMS_MAX_GAP_S:
+            raise DataGap("mrms_gap", "MRMS gap %d s at %d" % (b - a, a))
+    for t, r in frames:
+        if r is None:
+            raise DataGap("mrms_gap", "missing MRMS value at %d" % t)
+
+
+def rain_episodes(frames, window):
+    """frames: [(t, rate mm/h)] for one venue (rate from frame_rate), covering window = (t0, t1).
+    Returns [{'start', 'end', 'gaps': [(start, end)], 'left_censored', 'right_censored'}].
+      start: first wet frame of a run lasting >= ONSET_PERSIST_S (run = first wet frame to the first dry frame after it);
+      end: first dry frame of a dry spell lasting >= END_DRY_S (None if still raining or not yet dry that long at t1);
+      gaps: dry spells inside the episode lasting GAP_MIN_S .. END_DRY_S (exclusive);
+      left_censored: wet at the window start, or the onset is within END_DRY_S of it (may be a gap's end, not a new episode).
+    Raises DataGap rather than inventing a dry period."""
+    _check_frames(frames, window)
+    t0, t1 = window
+    wet = [(t, r >= RAIN_RATE_MM_H) for t, r in frames]
+    # runs of equal state: (state, start, end_exclusive) where end is the next run's start or t1
+    runs = []
+    for i, (t, w) in enumerate(wet):
+        if not runs or runs[-1][0] != w:
+            if runs:
+                runs[-1][2] = t
+            runs.append([w, t, None])
+    runs[-1][2] = t1
+    eps, cur = [], None
+    for k, (w, a, b) in enumerate(runs):
+        last = k == len(runs) - 1
+        if cur is None:
+            if w and (b - a >= ONSET_PERSIST_S or (k == 0 and a <= t0 + MRMS_MAX_GAP_S)):
+                cur = {"start": a, "end": None, "gaps": [], "left_censored": a - t0 < END_DRY_S, "right_censored": False}
+                if last:
+                    cur["right_censored"] = True
+                    eps.append(cur)
+            continue
+        if w:
+            if last:
+                cur["right_censored"] = True
+                eps.append(cur)
+            continue
+        dry = b - a
+        if dry >= END_DRY_S:
+            cur["end"] = a
+            eps.append(cur)
+            cur = None
+        elif last:
+            cur["right_censored"] = True
+            eps.append(cur)
+        elif dry >= GAP_MIN_S:
+            cur["gaps"].append((a, b))
+    return eps
+
+
+def lightning_clearance(flashes, file_starts, venue, window):
+    """flashes: [(t, lat, lon)] GLM flash centroids (parallax-corrected, as in the L2 file); file_starts: start times of the
+    GLM files present; venue: (lat, lon); window: (t0, t1). No rain input, by design.
+    Returns {'alerts': [{'start', 'last_flash', 'all_clear', 'flashes'}], 'clear_known_from': t0 + CLEAR_AFTER_S}.
+      An alert starts at the first flash within LIGHTNING_RADIUS_KM; all_clear = last such flash + CLEAR_AFTER_S, and any
+      new flash before then restarts it. all_clear is None if it falls after t1.
+      clear_known_from: flashes before t0 are unseen, so "clear" can't be stated before this time.
+    Raises DataGap if any 20 s file in the window is missing."""
+    t0, t1 = window
+    have = set(file_starts)
+    t = t0 - (t0 % GLM_FILE_S)
+    while t < t1:
+        if t not in have:
+            raise DataGap("glm_missing", "missing GLM file at %d" % t)
+        t += GLM_FILE_S
+    near = sorted(ft for ft, la, lo in flashes if t0 <= ft <= t1 and km((la, lo), venue) <= LIGHTNING_RADIUS_KM)
+    alerts = []
+    for ft in near:
+        if alerts and ft < alerts[-1]["last_flash"] + CLEAR_AFTER_S:
+            alerts[-1]["last_flash"] = ft
+            alerts[-1]["flashes"] += 1
+        else:
+            alerts.append({"start": ft, "last_flash": ft, "flashes": 1})
+    for a in alerts:
+        a["all_clear"] = a["last_flash"] + CLEAR_AFTER_S if a["last_flash"] + CLEAR_AFTER_S <= t1 else None
+    return {"alerts": alerts, "clear_known_from": t0 + CLEAR_AFTER_S}
+
+
+def evaluate_windows(items):
+    """Run both truths over many venue windows and count refusals by cause (ws8: report the refusal rate per event; if GLM
+    gaps refuse more than ~10% of windows, a later candidate narrows the refusal to windows touching the decision).
+    items: [{'event', 'venue', 'window', 'frames', 'flashes', 'files'}]. The two truths are refused independently."""
+    out = {"rain": [], "lightning": [], "refused": {"mrms_gap": 0, "glm_missing": 0}, "per_event": {}}
+    for it in items:
+        pe = out["per_event"].setdefault(it["event"], {"windows": 0, "rain_refused": 0, "lightning_refused": 0})
+        pe["windows"] += 1
+        try:
+            out["rain"].append((it["event"], it["window"], rain_episodes(it["frames"], it["window"])))
+        except DataGap as e:
+            out["refused"][e.cause] += 1
+            pe["rain_refused"] += 1
+        try:
+            out["lightning"].append((it["event"], it["window"], lightning_clearance(it["flashes"], it["files"], it["venue"], it["window"])))
+        except DataGap as e:
+            out["refused"][e.cause] += 1
+            pe["lightning_refused"] += 1
+    for pe in out["per_event"].values():
+        pe["rain_refusal_rate"] = pe["rain_refused"] / pe["windows"]
+        pe["lightning_refusal_rate"] = pe["lightning_refused"] / pe["windows"]
+    return out

@@ -1,0 +1,163 @@
+"""M-16a venue episode truth on synthetic fixtures: boundaries, censoring and data-gap refusal. No network, no data.
+Test point: CVG (39.0446, -84.6723), public."""
+import importlib.util
+import inspect
+import math
+import os
+import sys
+
+_spec = importlib.util.spec_from_file_location("venue_episodes", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "venue_truth", "episodes.py"))
+E = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(E)
+
+FAILS = []
+CVG = (39.0446, -84.6723)
+M = 60
+
+
+def check(name, cond):
+    print(("PASS " if cond else "FAIL ") + name)
+    if not cond:
+        FAILS.append(name)
+
+
+def series(wet_minutes, n=240, rate=1.0, dry=0.0):
+    """One frame per minute for n minutes; minutes in wet_minutes have `rate`, others `dry`."""
+    w = set(wet_minutes)
+    return [(i * M, rate if i in w else dry) for i in range(n)], (0, n * M)
+
+
+def offset(lat, lon, km_north):
+    return (lat + km_north / 111.195, lon)
+
+
+# ---- constants (provisional; pinned so a change is deliberate) ----
+check("constants: as specified by ws8", (E.RAIN_RATE_MM_H, E.RAIN_RADIUS_KM, E.ONSET_PERSIST_S, E.GAP_MIN_S, E.END_DRY_S, E.MRMS_MAX_GAP_S,
+                                          E.CLEAR_AFTER_S, E.GLM_FILE_S) == (0.25, 2.0, 600, 600, 1800, 240, 1800, 20))
+check("constants: 10 statute miles", abs(E.LIGHTNING_RADIUS_KM - 10 * 1.609344) < 1e-3)
+
+# ---- frame reduction ----
+px = [(offset(*CVG, 1.9), 0.3), (offset(*CVG, 2.1), 9.0), (CVG, 0.0)]
+check("frame: max over pixels within 2 km only", E.frame_rate(px, CVG) == 0.3)
+check("frame: a missing pixel within 2 km -> None", E.frame_rate(px + [(offset(*CVG, 1.0), None)], CVG) is None)
+check("frame: a missing pixel beyond 2 km is ignored", E.frame_rate(px + [(offset(*CVG, 3.0), None)], CVG) == 0.3)
+check("frame: no pixel within 2 km -> None", E.frame_rate([(offset(*CVG, 5.0), 1.0)], CVG) is None)
+
+# ---- onset persistence 9/10 min ----
+f, w = series(range(60, 69))
+check("onset: 9 wet minutes is not an episode", E.rain_episodes(f, w) == [])
+f, w = series(range(60, 70))
+ep = E.rain_episodes(f, w)
+check("onset: 10 wet minutes starts an episode at the first wet frame", len(ep) == 1 and ep[0]["start"] == 60 * M)
+check("onset: and it ends at the first dry frame once dry >= 30 min", ep[0]["end"] == 70 * M and not ep[0]["right_censored"])
+f, w = series(range(60, 70), rate=0.25)
+check("threshold: exactly 0.25 mm/h is wet", len(E.rain_episodes(f, w)) == 1)
+f, w = series(range(60, 70), rate=0.249)
+check("threshold: just below 0.25 mm/h is dry (0.1 speckle never starts an episode)", E.rain_episodes(f, w) == [])
+
+# ---- gaps and ends 9 / 10 / 29 / 30 min ----
+def two_runs(dry_len):
+    return series(list(range(60, 80)) + list(range(80 + dry_len, 100 + dry_len)))
+
+
+f, w = two_runs(9)
+ep = E.rain_episodes(f, w)
+check("gap: a 9-minute dry spell is not a gap", len(ep) == 1 and ep[0]["gaps"] == [])
+f, w = two_runs(10)
+ep = E.rain_episodes(f, w)
+check("gap: a 10-minute dry spell is a gap with start and end", len(ep) == 1 and ep[0]["gaps"] == [(80 * M, 90 * M)])
+f, w = two_runs(29)
+ep = E.rain_episodes(f, w)
+check("gap: a 29-minute dry spell is still a gap", len(ep) == 1 and ep[0]["gaps"] == [(80 * M, 109 * M)])
+f, w = two_runs(30)
+ep = E.rain_episodes(f, w)
+check("end: a 30-minute dry spell ends the episode; the next wet run is a new one",
+      len(ep) == 2 and ep[0]["end"] == 80 * M and ep[1]["start"] == 110 * M and ep[0]["gaps"] == [])
+f, w = series(list(range(60, 80)) + list(range(110, 115)))
+check("end: after an end, a short wet run (5 min) is not a new episode", len(E.rain_episodes(f, w)) == 1)
+
+# ---- censoring ----
+f, w = series(range(0, 5))
+ep = E.rain_episodes(f, w)
+check("left: wet at the window start is a left-censored episode, even if short", len(ep) == 1 and ep[0]["left_censored"] and ep[0]["start"] == 0)
+f, w = series(range(20, 40))
+check("left: an onset within 30 min of the start may be a gap's end -> left-censored", E.rain_episodes(f, w)[0]["left_censored"])
+f, w = series(range(30, 50))
+check("left: an onset 30 min after the start is a real onset", not E.rain_episodes(f, w)[0]["left_censored"])
+f, w = series(range(200, 240))
+ep = E.rain_episodes(f, w)
+check("right: raining at the window end -> no end, right-censored", ep[0]["end"] is None and ep[0]["right_censored"])
+f, w = series(list(range(150, 180)) + list(range(195, 240)))
+ep = E.rain_episodes(f, w)
+check("right: an episode with a gap that is raining again at the window end is kept, right-censored, with its gap",
+      len(ep) == 1 and ep[0]["right_censored"] and ep[0]["end"] is None and ep[0]["gaps"] == [(180 * M, 195 * M)])
+f, w = series(range(200, 220))
+ep = E.rain_episodes(f, w)
+check("right: dry for only 20 min at the end -> no end, right-censored, no gap", ep[0]["end"] is None and ep[0]["right_censored"] and ep[0]["gaps"] == [])
+f, w = series(range(231, 240))
+check("right: a 9-minute wet run cut off by the window end is not an episode", E.rain_episodes(f, w) == [])
+
+# ---- MRMS data gaps ----
+f, w = series(range(60, 80))
+for bad, name in ((f[:100] + f[105:], "a 6-minute frame gap"), ([(t, None) if t == 90 * M else (t, r) for t, r in f], "a missing value"),
+                  (f[5:], "an uncovered window start"), (f[:-5], "an uncovered window end"), (f[:50] + [f[49]] + f[50:], "a duplicated frame")):
+    try:
+        E.rain_episodes(bad, w)
+        check("refuse: %s" % name, False)
+    except E.DataGap:
+        check("refuse: %s (no dry period invented)" % name, True)
+fr = [(i * 4 * M, 0.0) for i in range(61)]
+check("refuse: frames exactly 4 min apart are fine", E.rain_episodes(fr, (0, 240 * M)) == [])
+
+# ---- lightning ----
+def files(t0, t1):
+    return list(range(t0, t1, 20))
+
+
+W = (0, 3 * 3600)
+F = files(*W)
+check("signature: lightning takes no rain input", list(inspect.signature(E.lightning_clearance).parameters) == ["flashes", "file_starts", "venue", "window"])
+near = offset(*CVG, 16.0)
+far = offset(*CVG, 16.2)
+r = E.lightning_clearance([(600, *near)], F, CVG, W)
+check("radius: a flash at 16.0 km starts an alert", len(r["alerts"]) == 1 and r["alerts"][0]["start"] == 600)
+check("clear: all-clear 30 min after the last flash", r["alerts"][0]["all_clear"] == 600 + 1800)
+check("radius: a flash at 16.2 km is ignored", E.lightning_clearance([(600, *far)], F, CVG, W)["alerts"] == [])
+r = E.lightning_clearance([(600, *near), (600 + 1799, *near)], F, CVG, W)
+check("restart: a flash 29:59 later restarts the 30-min clock (one alert)",
+      len(r["alerts"]) == 1 and r["alerts"][0]["all_clear"] == 600 + 1799 + 1800 and r["alerts"][0]["flashes"] == 2)
+r = E.lightning_clearance([(600, *near), (600 + 1800, *near)], F, CVG, W)
+check("restart: a flash exactly at the all-clear starts a new alert", len(r["alerts"]) == 2)
+r = E.lightning_clearance([(W[1] - 60, *near)], F, CVG, W)
+check("right: an all-clear after the window end is None", r["alerts"][0]["all_clear"] is None)
+r = E.lightning_clearance([], F, CVG, W)
+check("left: 'clear' is only known from window start + 30 min", r["clear_known_from"] == 1800 and r["alerts"] == [])
+check("window: flashes outside the window are not used", E.lightning_clearance([(-10, *near), (W[1] + 10, *near)], F, CVG, W)["alerts"] == [])
+try:
+    E.lightning_clearance([], [t for t in F if t != 3600], CVG, W)
+    check("refuse: one missing 20 s GLM file", False)
+except E.DataGap:
+    check("refuse: one missing 20 s GLM file (no clear period invented)", True)
+check("km: 16.0 km offset measures 16.0 km", abs(E.km(CVG, near) - 16.0) < 0.01)
+
+# ---- refusal counts by cause (ws8) ----
+good_f, good_w = series(range(60, 80))
+gap_f = good_f[:100] + good_f[105:]
+lw = (0, good_w[1])
+items = [{"event": "A", "venue": CVG, "window": lw, "frames": good_f, "flashes": [], "files": files(*lw)},
+         {"event": "A", "venue": CVG, "window": lw, "frames": gap_f, "flashes": [], "files": files(*lw)},
+         {"event": "B", "venue": CVG, "window": lw, "frames": good_f, "flashes": [], "files": [x for x in files(*lw) if x != 600]},
+         {"event": "B", "venue": CVG, "window": lw, "frames": gap_f, "flashes": [(600, *near)], "files": [x for x in files(*lw) if x != 620]}]
+ev = E.evaluate_windows(items)
+check("refusals: counted by cause", ev["refused"] == {"mrms_gap": 2, "glm_missing": 2})
+check("refusals: rates per event, rain and lightning separately",
+      ev["per_event"]["A"] == {"windows": 2, "rain_refused": 1, "lightning_refused": 0, "rain_refusal_rate": 0.5, "lightning_refusal_rate": 0.0}
+      and ev["per_event"]["B"]["lightning_refusal_rate"] == 1.0 and ev["per_event"]["B"]["rain_refusal_rate"] == 0.5)
+check("refusals: a refused rain window doesn't refuse its lightning (independent)", len(ev["lightning"]) == 2 and len(ev["rain"]) == 2)
+try:
+    E.rain_episodes(gap_f, lw)
+except E.DataGap as e:
+    check("refusals: an MRMS gap carries cause mrms_gap", e.cause == "mrms_gap")
+
+print("%d failed" % len(FAILS))
+sys.exit(1 if FAILS else 0)
