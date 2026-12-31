@@ -336,8 +336,8 @@
   const endsAt = (r) => clock(r.accGap.ends);
   /* a day that starts after midnight (today, from the current hour) says where it starts; one the guidance stops inside, where it ends */
   const gapCell = (r) => !r.accGap.ends
-    ? `<td class="num"><span class="msg acc-gap" style="display:inline-block;line-height:1.2;font-size:12px" title="Day totals add the hours ending 1 AM through midnight; this day's forecast starts at ${clock(r.accGap.starts)}, so the earlier hours are not in it.">n/a<br><small>from ${clock(r.accGap.starts)}</small></span></td>`
-    : `<td class="num"><span class="msg acc-gap" style="display:inline-block;line-height:1.2;font-size:12px" title="Day totals add the hours ending 1 AM through midnight; this forecast ends at ${endsAt(r)}, so the last hour of the day is not in it.">n/a<br><small>ends ${endsAt(r)}</small></span></td>`;
+    ? `<td class="num"><span class="msg acc-gap" style="display:inline-block;line-height:1.2;font-size:12px" title="Day totals add the hours ending 1 AM through midnight; this day's forecast starts at ${clock(r.accGap.starts)}, so the earlier hours are not in it.">n/a<br><small>from ${clock(r.accGap.starts).replace(" ", "\u00a0")}</small></span></td>`
+    : `<td class="num"><span class="msg acc-gap" style="display:inline-block;line-height:1.2;font-size:12px" title="Day totals add the hours ending 1 AM through midnight; this forecast ends at ${endsAt(r)}, so the last hour of the day is not in it.">n/a<br><small>ends ${endsAt(r).replace(" ", "\u00a0")}</small></span></td>`;
   const gapTxt = (r) => (!r.accGap.ends ? `unavailable (forecast from ${clock(r.accGap.starts)})` : `unavailable (forecast ends ${endsAt(r)})`);
   /* no single number: a forecast window crosses midnight (ensemble chance), or the hourly gusts end inside the day */
   const openCell = `<span class="msg" data-chance-open title="A forecast window crosses midnight, so some members can't be counted for this day">—</span>`;
