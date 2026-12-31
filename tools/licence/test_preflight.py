@@ -51,6 +51,25 @@ class Data(unittest.TestCase):
         u2 = "https://s3.amazonaws.com/noaa-rap-pds/rap.20240101/x"
         self.assertEqual(run(job(data=[u2]))["decision"], "ALLOW")
 
+    def test_eccc_gdps_fields(self):
+        g = "https://%s/20261231/WXO-DD/model_gdps/15km/12/%s/20261231T12Z_MSC_GDPS_%s_LatLon0.15_PT%sH.grib2"
+        for host in ("dd.weather.gc.ca", "dd1.weather.gc.ca", "dd2.weather.gc.ca"):
+            for f in ("AirTemp_AGL-2m", "WindGust_AGL-10m", "TotalCloudCover_Sfc", "Precip-Accum_Sfc"):
+                u = g % (host, "087", f, "087")
+                self.assertEqual(run(job("P", data=[u]))["decision"], "ALLOW", u)
+        for u in (g % ("dd.weather.gc.ca", "003", "Snow-Depth_Sfc", "003"),              # field not ruled
+                  "https://dd.weather.gc.ca/20261231/WXO-DD/model_gdps/15km/12/003/",       # directory listing
+                  "https://dd.weather.gc.ca/20261231/WXO-DD/model_rdps/10km/12/003/x.grib2",  # other model
+                  "https://dd3.weather.gc.ca/20261231/WXO-DD/model_gdps/15km/12/087/20261231T12Z_MSC_GDPS_AirTemp_AGL-2m_LatLon0.15_PT087H.grib2"):
+            self.assertEqual(refused(job(data=[u]))["decision"], "REFUSE", u)
+
+    def test_gem_amqp_client_pins(self):
+        pk = ["metpx-sr3==3.4.0", "amqp==5.4.2", "vine==5.1.0", "appdirs==1.4.4", "humanfriendly==10.1",
+              "humanize==4.17.0", "jsonpickle==5.0.0", "psutil==7.2.2", "watchdog==7.1.1"]
+        self.assertEqual(run(job("P", action="run", packages=pk))["decision"], "ALLOW")
+        for p in ("metpx-sr3==3.5.0", "metpx-sr3"):
+            self.assertEqual(refused(job(action="run", packages=[p]))["decision"], "REFUSE", p)
+
     def test_mrms_fields(self):
         for f in ("MergedReflectivityQCComposite", "MESH", "RotationTrack60min",
                   "RotationTrackML30min", "SeamlessHSR", "MergedAzShear_0-2kmAGL", "RadarOnly_QPE_01H"):
