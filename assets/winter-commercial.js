@@ -121,7 +121,11 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const amt = (t, d = 1) => { if (t == null) return "—"; if (!t.covers) return '<span class="msg" title="This run does not cover the whole block">n/a</span>'; const f = (v) => (v < 0.05 && d === 1 ? (v > 0 ? "T" : "0") : v.toFixed(d));
     return t.exact || Math.abs(t.upper - t.lower) < (d === 2 ? 0.005 : 0.05) ? f(t.lower) : `${f(t.lower)}–${f(t.upper)}`; };
-  const when = (m, tz, withDay) => new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: withDay ? "short" : undefined, hour: "numeric" }).format(new Date(m));
+  /* "Sun 1 AM" / "1 AM", built from the parts so every browser writes the same: older ICU (Chromium 130, CI's) puts a comma
+     after the weekday ("Sun, 1 AM") and some put a narrow no-break space before AM */
+  const when = (m, tz, withDay) => { const p = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: withDay ? "short" : undefined, hour: "numeric" }).formatToParts(new Date(m));
+    const v = (t) => (p.find((x) => x.type === t) || {}).value || "";
+    return [withDay ? v("weekday") : "", v("hour"), v("dayPeriod")].filter(Boolean).join(" "); };
   const day = (m, tz) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(m));
   const zone = (m, tz) => { try { return new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "short" }).formatToParts(new Date(m)).find((x) => x.type === "timeZoneName").value; } catch (e) { return tz; } };
   const span = (b, tz) => `${when(b.s, tz, true)} – ${when(b.e, tz, day(b.s, tz) !== day(b.e, tz))}`;
@@ -207,7 +211,7 @@
       + `<p class="msg" style="margin:6px 0 0">No Open-Meteo request is made on this profile. A source that isn't available is named, never replaced from another provider.</p>`;
   }
 
-  const WinterCommercial = { SOURCES, siteNear, runFresh, readSource, accum, blocks, build, amountsHtml, ptypeHtml, oddsHtml, ODDS_SUB, lead, leadHtml, sourcesHtml, NOT_AVAILABLE };
+  const WinterCommercial = { SOURCES, siteNear, runFresh, readSource, accum, blocks, build, amountsHtml, ptypeHtml, oddsHtml, ODDS_SUB, when, lead, leadHtml, sourcesHtml, NOT_AVAILABLE };
   if (typeof module !== "undefined" && module.exports) module.exports = WinterCommercial;
   root.WinterCommercial = WinterCommercial;
 })(typeof window !== "undefined" ? window : globalThis);

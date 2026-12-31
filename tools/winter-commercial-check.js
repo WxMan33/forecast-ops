@@ -109,7 +109,7 @@ const list = (o) => Object.entries(o).map(([k, n]) => `${k}×${n}`).join(', ') |
 /* every word a reader can see, with each fold opened; the source line's own "no Open-Meteo" is the one allowed mention */
 const meteoWords = (p) => p.evaluate(() => { document.querySelectorAll('details').forEach((d) => { d.open = true; });
   return (document.body.innerText.replace(/\bno Open-Meteo/gi, '').match(/[^.\n]*Open-Meteo[^.\n]*/gi) || []).map((x) => x.trim()); });
-async function open(browser, base, where, { profile = 'commercial', phone = false, files = FILES, win = null, nwsGrid = GRID } = {}) {
+async function open(browser, base, where, { profile = 'commercial', phone = false, files = FILES, win = null, nwsGrid = GRID, oldIcu = false } = {}) {
   grid = nwsGrid;
   const ctx = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, timezoneId: 'America/New_York' } : { viewport: { width: 1280, height: 960 }, timezoneId: 'America/New_York' });
   const st = { restricted: {}, outside: {}, points: [], errors: [] }, key = (u) => u.hostname + u.pathname.split('/').slice(0, 3).join('/');
@@ -123,6 +123,15 @@ async function open(browser, base, where, { profile = 'commercial', phone = fals
     if (u.hostname === 'api.weather.gov') { const b = nws(u); return b ? r.fulfill({ status: 200, headers: CORS, contentType: 'application/geo+json', body: JSON.stringify(b) }) : r.fulfill({ status: 503, headers: CORS, body: '' }); } // a null grid: the NWS grid fails
     return r.fulfill({ status: 404, headers: CORS, body: '' });
   });
+  /* an older ICU (CI's Chromium 130, Node 20): weekday + hour reads "Sun, 1 AM", with a narrow no-break space before AM/PM.
+     PR #321's offline job failed on exactly this (heads-up#84); the page must write the same labels on either */
+  if (oldIcu) await ctx.addInitScript(() => { const Real = Intl.DateTimeFormat;
+    class Old extends Real {
+      constructor(l, o) { super(l, o); this.wh = !!(o && o.weekday && o.hour); this.h = !!(o && o.hour); }
+      format(d) { let t = super.format(d); if (this.wh) t = t.replace(/^([A-Z][a-z]{2}) /, '$1, '); return this.h ? t.replace(/ (AM|PM)\b/g, '\u202f$1') : t; }
+      formatToParts(d) { const p = super.formatToParts(d);
+        return p.map((x, i) => (x.type !== 'literal' ? x : this.wh && p[i - 1] && p[i - 1].type === 'weekday' ? { type: 'literal', value: ', ' } : this.h && p[i + 1] && p[i + 1].type === 'dayPeriod' ? { type: 'literal', value: '\u202f' } : x)); } }
+    Intl.DateTimeFormat = Old; });
   await ctx.addInitScript((w) => { localStorage.setItem('beta_analytics_optout', '1'); localStorage.setItem('fo_analytics_optout', '1'); localStorage.setItem('ops_cvg_default_v1', 'true'); if (w) localStorage.setItem('ops_winter_win', JSON.stringify(w)); }, win);
   const p = await ctx.newPage(); p.on('pageerror', (e) => st.errors.push(e.message));
   await p.clock.install({ time: new Date(NOW - 60000) }); await p.clock.pauseAt(new Date(NOW));
@@ -285,6 +294,13 @@ const read = (p) => p.evaluate(() => { const t = (id) => (document.getElementByI
       const raw = rawNbmSnow('cvg', Math.floor(NOW / H) * H, Math.floor(NOW / H) * H + 24 * H), tot = v.amt[v.amt.length - 1];
       check(raw.total > 0.5 && v.amt.length === 6 && Math.abs(parseFloat(tot[1]) - raw.total) < 0.051, `24 h window: 5 blocks + total, NBM ${tot[1]}" = raw ${raw.total.toFixed(2)}"`);
       check(v.oddsRows.length === 5, `24 h window: the odds follow the window (5 periods) (${v.oddsRows.length})`); await ctx.close(); }
+    /* 4e. the same airport page under an older ICU ("Sun, 1 AM"): the same labels, rows and lead as on a current browser */
+    { const { ctx, p, st } = await open(browser, base, AIRPORT, { oldIcu: true }), v = await read(p);
+      const emu = await p.evaluate(() => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric' }).format(new Date('2026-12-27T06:00Z')));
+      check(emu === 'Sun,\u202f1\u202fAM'.replace('\u202f1', ' 1'), `older ICU emulated in the page (${JSON.stringify(emu)})`);
+      check(v.amt.some((r) => /^Sun 1 AM – 7 AM$/.test(r[0])) && /snow from Sun 1 AM EST \(NWS\)/.test(v.lead) && /NWS amounts through Tue 10 PM EST/.test(v.lead) && !/[A-Z][a-z]{2},|\u202f/.test(v.lead + v.amt.map((r) => r[0]).join('')),
+        `older ICU: amounts rows and the lead read "Sun 1 AM", never "Sun, 1 AM" (${v.amt.map((r) => r[0]).slice(0, 3).join(' | ')}; ${(v.lead.match(/snow from[^;.]*/) || [''])[0]})`);
+      check(!st.errors.length, 'older ICU: no page errors'); await ctx.close(); }
     /* 5a. the 7-day window, ECMWF ENS 6-hourly after 144 h: its members stay in every day (a step only GEFS has is not a
        missing value), each day's values equal the module's, and the chart's member count never alternates */
     { const { ctx, p } = await open(browser, base, AIRPORT, { win: 168, files: { ...FILES, ens: ENS6 } }), v = await read(p);
