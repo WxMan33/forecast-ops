@@ -9,7 +9,7 @@
 
   /* ---------- time: weekday + clock + zone, with a relative hint ---------- */
   const fmt = {
-    time(ms, tz) { return new Date(ms).toLocaleString("en-US", { timeZone: tz, weekday: "short", hour: "numeric", minute: new Date(ms).getUTCMinutes() ? "2-digit" : undefined }); },
+    time(ms, tz) { const d = new Date(ms); return `${d.toLocaleString("en-US", { timeZone: tz, weekday: "short" })} ${d.toLocaleString("en-US", { timeZone: tz, hour: "numeric", minute: d.getUTCMinutes() ? "2-digit" : undefined })}`; }, // apart: older ICU adds a comma
     clock(ms, tz) { return new Date(ms).toLocaleString("en-US", { timeZone: tz, hour: "numeric", minute: new Date(ms).getUTCMinutes() ? "2-digit" : undefined }); },
     day(ms, tz) { return new Date(ms).toLocaleDateString("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric" }); },
     zone(ms, tz) { return new Date(ms).toLocaleTimeString("en-US", { timeZone: tz, timeZoneName: "short" }).split(" ").pop(); },

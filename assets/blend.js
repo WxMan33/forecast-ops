@@ -447,7 +447,7 @@
       const said = [...new Set(g.map((h) => h.short))], pop = Math.max(...g.map((h) => h.pop || 0)), period = t(g[0].s) + "–" + t(g.at(-1).e) + " " + C.time.abbr(g[0].s, tz);
       // the closed day line names the hazard only (a desktop cap must never cut its words); hours go in the title, details and Next 48
       return { kind: "snow", origin: "nws-point", agency: "NWS", label: words, chipLabel: words, part, start: g[0].s, end: g.at(-1).e, pop, sources: [],
-        criteria: `NWS hourly point forecast for this location: ${said.join("; ")}, ${period}${pop ? `, hourly chance up to ${pop}%` : ""}${upd ? `. Updated ${new Date(upd).toLocaleString("en-US", { timeZone: tz, weekday: "short", hour: "numeric", minute: "2-digit" })}` : ""}. Official point forecast, not model guidance; the forecast office's discussion is separate context.` };
+        criteria: `NWS hourly point forecast for this location: ${said.join("; ")}, ${period}${pop ? `, hourly chance up to ${pop}%` : ""}${upd ? `. Updated ${new Date(upd).toLocaleString("en-US", { timeZone: tz, weekday: "short" })} ${new Date(upd).toLocaleString("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" })}` : ""}. Official point forecast, not model guidance; the forecast office's discussion is separate context.` };
     });
   }
   // official hazards load on their own clock: redraw the daily table only when its winter flags change

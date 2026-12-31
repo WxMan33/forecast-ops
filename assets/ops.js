@@ -445,7 +445,7 @@
       publishAlerts({status:"ready",items:f,locationKey:key,tz:zone,retrievedAt:j.__retrievedAt||new Date().toISOString()});
       if(!f.length)return;
       const col=p=>["var(--muted)","var(--monitor)","var(--prepare)","var(--action)"][rank(p)];
-      const until=p=>{const e=p.ends||p.expires;return e?` until ${new Date(e).toLocaleString([], {timeZone:zone,weekday:"short",hour:"numeric",minute:"2-digit",timeZoneName:"short"})}`:"";};
+      const until=p=>{const e=p.ends||p.expires;return e?` until ${new Date(e).toLocaleString([], {timeZone:zone,weekday:"short"})} ${new Date(e).toLocaleString([], {timeZone:zone,hour:"numeric",minute:"2-digit",timeZoneName:"short"})}`:"";}; /* weekday and time apart: older ICU joins them with a comma */
       box.innerHTML=`<div class="alerts-inner">${icon("alert",15)}<span class="kicker" style="color:var(--text)">NWS ACTIVE</span>`+f.map((p,i)=>`<button type="button" class="alert-pill" data-i="${i}" style="--a:${col(p)}">${esc(p.event)}<span class="msg">${esc(until(p))}</span></button>`).join("")+`</div><div class="alert-detail" id="alertDetail" hidden></div>`;
       box.hidden=false;
       box.querySelectorAll(".alert-pill").forEach(b=>b.addEventListener("click",()=>{const p=f[b.dataset.i],d=$("alertDetail"),same=d.dataset.i===b.dataset.i&&!d.hidden;d.hidden=same;d.dataset.i=b.dataset.i;d.innerHTML=`<b>${esc(p.headline||p.event)}</b><p>${esc((p.description||"").slice(0,1200))}</p>${p.instruction?`<p><b>Instructions:</b> ${esc(p.instruction.slice(0,600))}</p>`:""}<p class="msg">${esc(p.senderName||"")} · <a href="https://alerts.weather.gov/" target="_blank" rel="noopener">alerts.weather.gov</a></p>`;}));
@@ -739,7 +739,7 @@
     if (!el) return;
     if (!pair || !pair.prev) { el.hidden = true; return; }
     const res = Core.changes.diff(pair.prev, pair.cur, spec), nm = (id) => names[id] || id;
-    const when = new Date(pair.prev.at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
+    const when = `${new Date(pair.prev.at).toLocaleString([], { weekday: "short" })} ${new Date(pair.prev.at).toLocaleString([], { hour: "numeric", minute: "2-digit" })}`; // apart: older ICU adds a comma
     const notes = [];
     if (res.cfgChanged) notes.push("Your model selection or weights changed since then, so some differences come from that.");
     res.contribChanged.forEach((c) => notes.push(`${c.label}: ${[c.added.length ? "now includes " + c.added.map(nm).join(", ") : "", c.removed.length ? "no longer includes " + c.removed.map(nm).join(", ") : ""].filter(Boolean).join("; ")}.`));
@@ -936,7 +936,7 @@
           <div><label class="field-label" for="obsNote">Notes (accumulation, road state, timing…)</label><input class="input" id="obsNote" placeholder="e.g. sleet mixing in at 7:40, 0.5&quot; on grass"></div>
           <div class="row"><button class="btn sm" id="obsSave" type="button">SAVE OBSERVATION</button><button class="btn ghost sm" id="obsExport" type="button">EXPORT ALL LOGS</button></div>
           <p class="msg" id="obsMsg"></p>
-          ${list.length ? `<div class="tablewrap"><table><thead><tr><th>Observed</th><th style="text-align:left">Types</th><th>Certainty</th><th style="text-align:left">Source</th><th></th></tr></thead><tbody>${list.map((o) => `<tr><td class="num">${esc(new Date(o.validUtc).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }))}</td><td style="text-align:left">${esc(o.types.join(", ").replace(/_/g, " "))}${o.intensity ? ` <span class="msg">(${esc(o.intensity)})</span>` : ""}</td><td>${esc(o.certainty)}</td><td style="text-align:left">${esc(o.source)}</td><td><button class="btn ghost sm" data-del="${esc(o.id)}" type="button">×</button></td></tr>`).join("")}</tbody></table></div>` : '<p class="msg">No observations saved for this location yet.</p>'}
+          ${list.length ? `<div class="tablewrap"><table><thead><tr><th>Observed</th><th style="text-align:left">Types</th><th>Certainty</th><th style="text-align:left">Source</th><th></th></tr></thead><tbody>${list.map((o) => `<tr><td class="num">${esc(`${new Date(o.validUtc).toLocaleString([], { weekday: "short" })} ${new Date(o.validUtc).toLocaleString([], { hour: "numeric", minute: "2-digit" })}`)}</td><td style="text-align:left">${esc(o.types.join(", ").replace(/_/g, " "))}${o.intensity ? ` <span class="msg">(${esc(o.intensity)})</span>` : ""}</td><td>${esc(o.certainty)}</td><td style="text-align:left">${esc(o.source)}</td><td><button class="btn ghost sm" data-del="${esc(o.id)}" type="button">×</button></td></tr>`).join("")}</tbody></table></div>` : '<p class="msg">No observations saved for this location yet.</p>'}
         </div>${opts.collapsed ? "</details>" : ""}`;
       $("obsExport").addEventListener("click", exportVerify);
       $("obsSave").addEventListener("click", () => {

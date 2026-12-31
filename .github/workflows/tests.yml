@@ -124,6 +124,7 @@ jobs:
       - run: node tests/hourly-model.test.js
       - run: node tests/event-presets.test.js
       - run: node tests/venue-search.test.js
+      - run: node tests/weekday-hour-products.test.js
       - run: node tests/climate-station.test.js
       - run: node tests/event-totals-window.test.js
       - run: node tests/predictable-basemap.test.js

@@ -13,7 +13,7 @@ function mount({O,C,initialBrief=false}){
  function applyMode(){document.body.classList.toggle('brief-view',brief);$('briefingView').hidden=!brief;$('viewMode').textContent=brief?'Meteorologist view':'Decision briefing';$('viewMode').setAttribute('aria-pressed',String(brief));const u=new URL(location.href);if(brief)u.searchParams.set('view','brief');else u.searchParams.delete('view');history.replaceState(null,'',u);}
  const mobile=matchMedia('(max-width: 900px)');$('forecastControls').open=!mobile.matches;mobile.addEventListener('change',e=>{$('forecastControls').open=!e.matches;});
  $('viewMode').onclick=()=>{brief=!brief;applyMode();if(state)render();};applyMode();
- function nowFormat(t){return new Date(t).toLocaleString('en-US',{timeZone:state.data.tz,weekday:'short',hour:'numeric',minute:'2-digit',timeZoneName:'short'});}
+ function nowFormat(t){const d=new Date(t),z=state.data.tz;return d.toLocaleString('en-US',{timeZone:z,weekday:'short'})+' '+d.toLocaleString('en-US',{timeZone:z,hour:'numeric',minute:'2-digit',timeZoneName:'short'});} /* apart: older ICU adds a comma */
  function dayLabel(d){return O.fmtDay(d);}
  function update(data,{record=false,names={},rows=[],ctx=null}={}){state={data,names,rows,ctx};if(lastData!==data){lastSnapshot=T.capture(C,data,data.loc||O.location,data.viewedAt||Date.now());lastData=data;}const current=lastSnapshot;const key=current.loc.join(',')+'|'+data.tz;const old=read()[key]?.items||[];
  pair=T.history(old,current);if(record&&pair.changed)save(key,pair.items);
